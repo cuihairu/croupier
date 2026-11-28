@@ -1,9 +1,11 @@
-// Agent → Provider 入站派发路径测试（覆盖 handleAgentRequest /
-// TCPTransport::DispatchInbound worker 池 / WriteResponseSilently /
-// ParseTCPAddress 边界 / ParseMessage 失败路径）。
+// Tests for the Agent → Provider inbound dispatch path (covers
+// handleAgentRequest / TCPTransport::DispatchInbound worker pool /
+// WriteResponseSilently / ParseTCPAddress edge cases / ParseMessage failure
+// paths).
 //
-// RawFakeAgent 用原生 socket 而非 SDK TCPServer——TCPServer 只能被动
-// 应答，无法主动向 Provider 推请求（invoke/heartbeat）。
+// RawFakeAgent uses raw sockets instead of the SDK TCPServer — TCPServer can
+// only answer passively and cannot proactively push requests
+// (invoke/heartbeat) to the Provider.
 #include <gtest/gtest.h>
 #include "croupier/sdk/croupier_client.h"
 #include "croupier/sdk/protocol.h"
@@ -61,7 +63,8 @@ bool ReadAll(socket_t sock, void* buf, size_t len) {
     return true;
 }
 
-// 原生 fake agent：握手应答 ProviderConnect，之后可主动推任意请求帧。
+// Raw fake agent: answers the ProviderConnect handshake, then can
+// proactively push arbitrary request frames.
 class RawFakeAgent {
 public:
     RawFakeAgent() {
@@ -92,7 +95,7 @@ public:
     void AcceptAndHandshake() {
         conn_ = ::accept(listen_fd_, nullptr, nullptr);
         ASSERT_NE(conn_, INVALID_SOCK);
-        // 读 ProviderConnectRequest，应答带 session_id。
+        // Read ProviderConnectRequest and answer with a session_id.
         auto first = ReadFrame();
         ASSERT_EQ(first.msg_id, protocol::MSG_PROVIDER_CONNECT_REQUEST);
         v1::ProviderConnectResponse resp;
@@ -107,16 +110,19 @@ public:
         WriteFrame(msg_id, req_id, body);
     }
 
-    // 接受客户端的重连（drain 恢复 / 断线重连均会发起二次握手）。
+    // Accept a reconnect from the client (both drain recovery and
+    // disconnect-reconnect initiate a second handshake).
     void AcceptAndHandshakeAgain() {
         if (conn_ != INVALID_SOCK) closesocket(conn_);
         conn_ = INVALID_SOCK;
         AcceptAndHandshake();
     }
 
-    // 循环接受重连握手，直到 StopListener() 关闭监听。drain 恢复与心跳
-    // 失败重试可能触发多次重连，逐一应答可避免无人 accept 导致客户端
-    // 注册等待超时（历史 40s 卡死根因）。
+    // Accept reconnect handshakes in a loop until StopListener() closes the
+    // listener. Drain recovery and heartbeat-failure retry may trigger
+    // multiple reconnects; answering each one avoids a stuck accept that
+    // leaves the client's registration waiting until timeout (root cause of
+    // a historical 40s hang).
     void AcceptAndHandshakeLoop() {
         while (true) {
             int fd = ::accept(listen_fd_, nullptr, nullptr);
@@ -138,8 +144,9 @@ public:
 
     void StopListener() {
         if (listen_fd_ != INVALID_SOCK) {
-            // close() 不会唤醒阻塞中的 accept：必须先 shutdown 使
-            // accept 立即返回，否则循环握手线程永远无法退出。
+            // close() does not wake a blocked accept: shutdown() must come
+            // first so accept() returns immediately, otherwise the handshake
+            // loop thread can never exit.
             ::shutdown(listen_fd_, SHUT_RDWR);
             closesocket(listen_fd_);
             listen_fd_ = INVALID_SOCK;
@@ -158,8 +165,10 @@ public:
         return protocol::ParseMessage(payload);
     }
 
-    // 读一帧并等待其 req_id 匹配（响应可能乱序，跳过其它帧缓存起来由
-    // 调用方后续取用——本测试文件场景为顺序小流量，直接读到即断言）。
+    // Read frames until the req_id matches (responses may arrive out of
+    // order; other frames are skipped and left for the caller — this test
+    // file only sees small sequential traffic, so reading directly and
+    // asserting on it is sufficient).
     protocol::ParsedMessage ReadResponseFor(uint32_t req_id) {
         for (int i = 0; i < 16; ++i) {
             auto m = ReadFrame();
@@ -169,9 +178,11 @@ public:
         return protocol::ParseMessage({});
     }
 
-    // 软读一帧：连接关闭或读超时返回 false 而非判失败。用于 drain 拒绝
-    // 响应这类"尽力而为"的帧——客户端完成 drain 恢复即关闭旧连接，
-    // 拒绝帧是否写出与恢复动作存在合法竞态。
+    // Soft-read one frame: connection close or read timeout returns false
+    // instead of counting as failure. Used for best-effort frames such as the
+    // drain rejection response — the client closes the old connection as soon
+    // as drain recovery completes, so whether the rejection frame gets
+    // written races legally with the recovery action.
     bool TryReadFrame(protocol::ParsedMessage& out) {
         EnsureRecvTimeout();
         uint8_t hdr[4] = {0};
@@ -184,8 +195,9 @@ public:
         return true;
     }
 
-    // 带 deadline 的软响应等待：匹配 req_id 返回 true；连接先关闭
-    // （对端恢复重连）返回 false，由调用方决定语义。
+    // Soft response wait with a deadline: returns true when req_id matches;
+    // returns false if the connection closes first (peer recovered and
+    // reconnected); the caller decides the semantics.
     bool TryReadResponseFor(uint32_t req_id, protocol::ParsedMessage& out, int timeout_ms) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         while (std::chrono::steady_clock::now() < deadline) {
@@ -200,7 +212,8 @@ public:
     }
 
 private:
-    // 给当前连接设置 200ms 接收超时，使软读在无数据时不阻塞。
+    // Set a 200ms receive timeout on the current connection so soft reads do
+    // not block when no data arrives.
     void EnsureRecvTimeout() {
         if (conn_ == INVALID_SOCK) return;
         struct timeval tv {};
@@ -233,7 +246,7 @@ ClientConfig ProviderConfig(const std::string& addr) {
     config.agent_addr = addr;
     config.timeout_seconds = 5;
     config.connect_timeout_seconds = 2;
-    config.heartbeat_interval = 30; // 拉长心跳间隔，避免与断言交错
+    config.heartbeat_interval = 30; // stretch the heartbeat interval to avoid interleaving with assertions
     config.disable_logging = true;
     return config;
 }
@@ -295,13 +308,14 @@ TEST(ProviderInboundTest, AgentInvokeUnknownFunctionReturnsEmpty) {
 
     agent.PushRequest(protocol::MSG_INVOKE_REQUEST, 9002, InvokeBody("missing.fn", ""));
     auto resp = agent.ReadResponseFor(9002);
-    EXPECT_TRUE(resp.body.empty()); // 未注册函数 → 空响应体
+    EXPECT_TRUE(resp.body.empty()); // unregistered function → empty response body
     client.Close();
 }
 
 TEST(ProviderInboundTest, AgentInvokeGarbageBodyIsContained) {
-    // 无效 protobuf 体：ParseMessage 抛出由 handleAgentRequest 捕获，
-    // 回空响应（不崩连接、不断会话）。
+    // Invalid protobuf body: the ParseMessage throw is caught by
+    // handleAgentRequest, which replies with an empty response (no connection
+    // crash, no session drop).
     RawFakeAgent agent;
     std::thread agent_thread([&] { agent.AcceptAndHandshake(); });
 
@@ -322,7 +336,7 @@ TEST(ProviderInboundTest, AgentInvokeGarbageBodyIsContained) {
     auto resp = agent.ReadResponseFor(9003);
     EXPECT_TRUE(resp.body.empty());
 
-    // 连接仍可用：后续合法请求正常应答。
+    // The connection stays usable: later valid requests are answered normally.
     agent.PushRequest(protocol::MSG_INVOKE_REQUEST, 9004, InvokeBody("test.echo", "still-alive"));
     auto resp2 = agent.ReadResponseFor(9004);
     v1::InvokeResponse parsed;
@@ -349,13 +363,15 @@ TEST(ProviderInboundTest, AgentHeartbeatPongKeepsSessionAlive) {
 
     agent.PushRequest(protocol::MSG_PROVIDER_HEARTBEAT_REQUEST, 9005, {});
     auto resp = agent.ReadResponseFor(9005);
-    // 空 ProviderHeartbeatResponse 序列化为空体，但帧本身到达即证明 pong 路径。
+    // An empty ProviderHeartbeatResponse serializes to an empty body, but the
+    // frame arriving at all proves the pong path.
     EXPECT_EQ(resp.msg_id, protocol::MSG_PROVIDER_HEARTBEAT_RESPONSE);
     client.Close();
 }
 
 TEST(ProviderInboundTest, ConcurrentInvocationsAllAnswered) {
-    // 有界 worker 池并发派发：N 个并发 invoke 全部应答且 payload 正确。
+    // Bounded worker-pool concurrent dispatch: N concurrent invokes are all
+    // answered with correct payloads.
     RawFakeAgent agent;
     std::thread agent_thread([&] { agent.AcceptAndHandshake(); });
 
@@ -382,20 +398,21 @@ TEST(ProviderInboundTest, ConcurrentInvocationsAllAnswered) {
     int ok = 0;
     for (uint32_t i = 0; i < kTotal; ++i) {
         auto resp = agent.ReadFrame();
-        if (resp.body.empty()) continue; // 队列饱和时的快速失败也合法
+        if (resp.body.empty()) continue; // fast failure on queue saturation is also legal
         v1::InvokeResponse parsed;
         if (parsed.ParseFromArray(resp.body.data(), static_cast<int>(resp.body.size())) &&
             parsed.payload().rfind("done:", 0) == 0) {
             ++ok;
         }
     }
-    // 慢 handler 30ms × 16 / worker 数——余量充足，全部应答。
+    // Slow handler 30ms × 16 / worker count — ample headroom, all answered.
     EXPECT_EQ(ok, kTotal);
     client.Close();
 }
 
 TEST(ClientAddressTest, InvalidTCPAddressesRejected) {
-    // Connect() 内部捕获 ParseTCPAddress 异常返回 false（不外抛）。
+    // Connect() catches the ParseTCPAddress exception internally and returns
+    // false (does not rethrow).
     const std::string bad_addresses[] = {"127.0.0.1", "no-port", "[::1]", "[::1]noport",
                                          "127.0.0.1:notaport", "127.0.0.1:0", "127.0.0.1:70000"};
     for (const std::string& bad : bad_addresses) {
@@ -405,7 +422,8 @@ TEST(ClientAddressTest, InvalidTCPAddressesRejected) {
 }
 
 TEST(ClientAddressTest, HTTPSchemeRejectedForTCPClient) {
-    // http:// 属 Invoker 的 Server 地址，Provider TCP 客户端必须拒绝。
+    // http:// is a Server address for the Invoker; the Provider TCP client
+    // must reject it.
     CroupierClient client(ProviderConfig("http://127.0.0.1:18780"));
     EXPECT_FALSE(client.Connect());
 }
@@ -416,8 +434,9 @@ TEST(ClientAddressTest, HTTPSchemeRejectedForTCPClient) {
 namespace croupier::sdk::test {
 namespace {
 
-// Agent 下发 drain：客户端立即回空确认并置位 IsDraining；
-// drain 期间新 Invoke 被拒（错误 payload）；恢复后状态清除。
+// Agent issues drain: the client immediately replies with an empty ack and
+// sets IsDraining; new Invokes during drain are rejected (error payload);
+// the state clears after recovery.
 TEST(ProviderInboundTest, AgentDrainAcksRejectsInvokeAndRecovers) {
     RawFakeAgent agent;
     std::thread agent_thread([&] { agent.AcceptAndHandshake(); });
@@ -441,22 +460,28 @@ TEST(ProviderInboundTest, AgentDrainAcksRejectsInvokeAndRecovers) {
 
     EXPECT_FALSE(client.IsDraining());
 
-    // 在途调用先行：handler 睡 120ms，drain 必须等它完成。
-    // 固定 30ms 不保证 handler 已进入（慢机上 drain 先于在途登记到达会让
-    // 恢复抢先完成、拒绝断言失效）——改为轮询确认在途已真正执行。
+    // In-flight call goes first: the handler sleeps 120ms, drain must wait
+    // for it to finish. A fixed 30ms does not guarantee the handler has been
+    // entered (on slow machines drain can arrive before the in-flight
+    // registration, letting recovery finish first and invalidating the
+    // rejection assertion) — so we poll to confirm the in-flight call truly
+    // executed.
     agent.PushRequest(protocol::MSG_INVOKE_REQUEST, 9101, InvokeBody("test.echo", "inflight"));
     for (int i = 0; i < 200 && calls.load() == 0; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     ASSERT_EQ(calls.load(), 1);
 
-    // 推 drain 请求（req_id 9102）
+    // Push the drain request (req_id 9102)
     agent.PushRequest(protocol::MSG_PROVIDER_DRAIN_REQUEST, 9102, {});
 
-    // drain 期间的新 Invoke 被拒（handler 不应执行）。
-    // 拒绝响应是尽力而为：客户端完成 drain 恢复即关闭旧连接，拒绝帧
-    // 是否写出与恢复动作存在合法竞态（慢机上恢复可能先于 dispatch）。
-    // 读到响应则严格断言内容；连接先关闭则仅依赖 calls 断言不变量。
+    // A new Invoke during drain is rejected (the handler must not run).
+    // The rejection response is best-effort: the client closes the old
+    // connection once drain recovery completes, so whether the rejection
+    // frame gets written races legally with the recovery action (on slow
+    // machines recovery may beat dispatch).
+    // If the response is read, assert its content strictly; if the
+    // connection closes first, rely only on the calls invariant.
     agent.PushRequest(protocol::MSG_INVOKE_REQUEST, 9103, InvokeBody("test.echo", "rejected"));
     protocol::ParsedMessage rejected{};
     bool seen_reject = agent.TryReadResponseFor(9103, rejected, 2000);
@@ -465,19 +490,22 @@ TEST(ProviderInboundTest, AgentDrainAcksRejectsInvokeAndRecovers) {
         ASSERT_TRUE(rejected_resp.ParseFromArray(rejected.body.data(), static_cast<int>(rejected.body.size())));
         EXPECT_NE(rejected_resp.payload().find("provider is draining"), std::string::npos);
     }
-    EXPECT_EQ(calls.load(), 1); // 只有在途那次执行了
+    EXPECT_EQ(calls.load(), 1); // only the in-flight call executed
 
-    // drain 确认帧（空 ProviderDrainResponse）。若 9103 的等待已把连接
-    // 耗尽（EOF），ack 可能同样未写出——软读尽力断言。
+    // Drain ack frame (empty ProviderDrainResponse). If waiting on 9103
+    // already drained the connection (EOF), the ack may likewise never be
+    // written — soft-read and assert best-effort.
     protocol::ParsedMessage ack{};
     if (agent.TryReadResponseFor(9102, ack, 1000)) {
         EXPECT_EQ(ack.msg_id, protocol::MSG_PROVIDER_DRAIN_RESPONSE);
         EXPECT_TRUE(ack.body.empty());
     }
 
-    // 等在途完成 + 恢复（auto_reconnect 默认 true → 重连重注册）。
-    // 循环应答任意次重连：drain 恢复与心跳失败都可能触发再重连，
-    // 只应答一次会让后续注册等待超时（历史 40s 卡死）。
+    // Wait for the in-flight call to finish + recovery (auto_reconnect
+    // defaults to true → reconnect and re-register). Answer any number of
+    // reconnects in a loop: both drain recovery and heartbeat failure can
+    // trigger another reconnect; answering only once leaves later
+    // registrations waiting until timeout (historical 40s hang).
     std::thread reconnect_thread([&] { agent.AcceptAndHandshakeLoop(); });
     for (int i = 0; i < 100 && client.IsDraining(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -489,7 +517,8 @@ TEST(ProviderInboundTest, AgentDrainAcksRejectsInvokeAndRecovers) {
     reconnect_thread.join();
 }
 
-// drain 幂等：重复请求只回确认，不重复触发恢复。
+// Drain idempotency: repeated requests only get an ack, recovery is not
+// triggered again.
 TEST(ProviderInboundTest, AgentDrainIsIdempotent) {
     RawFakeAgent agent;
     std::thread agent_thread([&] { agent.AcceptAndHandshake(); });
@@ -519,7 +548,7 @@ TEST(ProviderInboundTest, AgentDrainIsIdempotent) {
 
 }  // namespace
 
-// ===== F：控制面 manifest 上传——端到端帧回路 =====
+// ===== F: control-plane manifest upload — end-to-end frame loop =====
 
 namespace {
 
@@ -576,7 +605,8 @@ std::string gzip_decompress(const std::string& compressed) {
 }  // namespace
 
 TEST(ManifestUploadTest, UploadsGzippedManifestToControlPlane) {
-    // Agent（复用 RawFakeAgent 完整握手）+ 控制面（独立监听）
+    // Agent (reusing RawFakeAgent for the full handshake) + control plane
+    // (separate listener)
     RawFakeAgent agent;
     std::thread agent_thread([&] { agent.AcceptAndHandshake(); });
 
@@ -610,7 +640,7 @@ TEST(ManifestUploadTest, UploadsGzippedManifestToControlPlane) {
         EXPECT_NE(decompressed.find("player.ban"), std::string::npos);
         got_manifest.store(true);
 
-        // 回确认帧
+        // Reply with the ack frame
         ::croupier::agent::v1::RegisterCapabilitiesResponse ack;
         std::string ack_out;
         ack.SerializeToString(&ack_out);
@@ -646,7 +676,8 @@ TEST(ManifestUploadTest, UploadsGzippedManifestToControlPlane) {
         return std::string("ok");
     }));
 
-    // Connect 内部：agent 握手成功后向控制面上传 manifest（best-effort）
+    // Inside Connect: after the agent handshake succeeds, the manifest is
+    // uploaded to the control plane (best-effort)
     ASSERT_TRUE(client.Connect());
     control_thread.join();
     agent_thread.join();
@@ -659,7 +690,7 @@ TEST(ManifestUploadTest, UploadsGzippedManifestToControlPlane) {
 
 namespace croupier::sdk::test {
 
-// ===== F：Provider 侧入站 payload 校验 =====
+// ===== F: Provider-side inbound payload validation =====
 
 TEST(ProviderInboundTest, InputValidationRejectsInvalidPayload) {
     RawFakeAgent agent;
@@ -684,7 +715,8 @@ TEST(ProviderInboundTest, InputValidationRejectsInvalidPayload) {
     ASSERT_TRUE(client.Connect());
     agent_thread.join();
 
-    // 缺 required 字段：回错误 payload，handler 不被调用
+    // Missing required field: replies with an error payload, the handler is
+    // not called
     agent.PushRequest(protocol::MSG_INVOKE_REQUEST, 9101, InvokeBody("player.ban", "{}"));
     auto resp = agent.ReadResponseFor(9101);
     v1::InvokeResponse parsed;
@@ -730,7 +762,7 @@ TEST(ProviderInboundTest, InputValidationDisabledKeepsLegacyBehavior) {
     std::thread agent_thread([&] { agent.AcceptAndHandshake(); });
 
     ClientConfig config = ProviderConfig(agent.address());
-    // validate_input_payloads 默认 false
+    // validate_input_payloads defaults to false
     CroupierClient client(config);
     FunctionDescriptor desc;
     desc.id = "player.ban";
@@ -764,7 +796,7 @@ TEST(ProviderInboundTest, InputValidationSkipsWhenSchemaMissing) {
     config.validate_input_payloads = true;
     CroupierClient client(config);
     FunctionDescriptor desc;
-    desc.id = "player.free";  // 未声明 input_schema
+    desc.id = "player.free";  // no input_schema declared
     desc.version = "1.0.0";
     ASSERT_TRUE(client.RegisterFunction(
         desc, [](const std::string&, const std::string&) { return std::string("ok"); }));

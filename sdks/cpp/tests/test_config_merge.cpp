@@ -5,7 +5,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 测试夹具：配置合并测试
+// Test fixture: config merge tests
 class ConfigMergeTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -13,10 +13,10 @@ protected:
     }
 
     void TearDown() override {
-        // 清理
+        // Cleanup
     }
 
-    // 辅助函数：创建基础配置
+    // Helper: create the base config
     ClientConfig CreateBaseConfig() {
         ClientConfig config;
         config.game_id = "base-game";
@@ -28,7 +28,7 @@ protected:
         return config;
     }
 
-    // 辅助函数：创建覆盖配置
+    // Helper: create the overlay config
     ClientConfig CreateOverlayConfig() {
         ClientConfig config;
         config.game_id = "overlay-game";
@@ -42,28 +42,28 @@ protected:
     std::unique_ptr<ClientConfigLoader> loader;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ConfigMergeTest, MergeConfigsBasic) {
-    // RED: 测试基本配置合并
+    // RED: test basic config merge
     ClientConfig base = CreateBaseConfig();
     ClientConfig overlay = CreateOverlayConfig();
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    // overlay 的值应该覆盖 base
+    // overlay values should override base
     EXPECT_EQ(result.game_id, "overlay-game");
     EXPECT_EQ(result.env, "production");
     EXPECT_EQ(result.agent_addr, "192.168.1.1:8080");
     EXPECT_EQ(result.timeout_seconds, 60);
-    EXPECT_FALSE(result.insecure);  // 布尔值总是应用
+    EXPECT_FALSE(result.insecure);  // booleans are always applied
 
-    // base 中独有的值应该保留
+    // values unique to base should be preserved
     EXPECT_EQ(result.service_id, "base-service");
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsOverlayPriority) {
-    // RED: 测试 overlay 优先级
+    // RED: test overlay priority
     ClientConfig base;
     base.game_id = "base-game";
     base.env = "development";
@@ -71,21 +71,21 @@ TEST_F(ConfigMergeTest, MergeConfigsOverlayPriority) {
     base.agent_addr = "127.0.0.1:19090";
 
     ClientConfig overlay;
-    overlay.game_id = "overlay-game";  // 覆盖
-    overlay.env = "";  // 空，不覆盖
-    overlay.service_id = "";  // 空，不覆盖
-    overlay.agent_addr = "10.0.0.1:9999";  // 覆盖
+    overlay.game_id = "overlay-game";  // overrides
+    overlay.env = "";  // empty, does not override
+    overlay.service_id = "";  // empty, does not override
+    overlay.agent_addr = "10.0.0.1:9999";  // overrides
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    EXPECT_EQ(result.game_id, "overlay-game");  // 被覆盖
-    EXPECT_EQ(result.env, "development");  // 保留 base 值
-    EXPECT_EQ(result.service_id, "base-service");  // 保留 base 值
-    EXPECT_EQ(result.agent_addr, "10.0.0.1:9999");  // 被覆盖
+    EXPECT_EQ(result.game_id, "overlay-game");  // overridden
+    EXPECT_EQ(result.env, "development");  // base value preserved
+    EXPECT_EQ(result.service_id, "base-service");  // base value preserved
+    EXPECT_EQ(result.agent_addr, "10.0.0.1:9999");  // overridden
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsPartialOverride) {
-    // RED: 测试部分覆盖
+    // RED: test partial override
     ClientConfig base;
     base.game_id = "base-game";
     base.env = "development";
@@ -94,22 +94,22 @@ TEST_F(ConfigMergeTest, MergeConfigsPartialOverride) {
     base.timeout_seconds = 30;
 
     ClientConfig overlay;
-    overlay.game_id = "overlay-game";  // 只覆盖部分字段
+    overlay.game_id = "overlay-game";  // overrides only some fields
     overlay.timeout_seconds = 60;
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    EXPECT_EQ(result.game_id, "overlay-game");  // 被覆盖
-    EXPECT_EQ(result.env, "development");  // 保留 base 值
-    EXPECT_EQ(result.service_id, "base-service");  // 保留 base 值
-    EXPECT_EQ(result.agent_addr, "127.0.0.1:19091");  // 保留 base 值
-    EXPECT_EQ(result.timeout_seconds, 60);  // 被覆盖
+    EXPECT_EQ(result.game_id, "overlay-game");  // overridden
+    EXPECT_EQ(result.env, "development");  // base value preserved
+    EXPECT_EQ(result.service_id, "base-service");  // base value preserved
+    EXPECT_EQ(result.agent_addr, "127.0.0.1:19091");  // base value preserved
+    EXPECT_EQ(result.timeout_seconds, 60);  // overridden
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsEmptyBase) {
-    // RED: 测试空 base 配置
-    ClientConfig base;  // 默认构造，所有字段为空或默认值
-    base.service_id = "base-service";  // 设置一个字段
+    // RED: test empty base config
+    ClientConfig base;  // default-constructed, all fields empty or default
+    base.service_id = "base-service";  // set one field
 
     ClientConfig overlay;
     overlay.game_id = "overlay-game";
@@ -118,22 +118,22 @@ TEST_F(ConfigMergeTest, MergeConfigsEmptyBase) {
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    // overlay 的值应该应用
+    // overlay values should be applied
     EXPECT_EQ(result.game_id, "overlay-game");
     EXPECT_EQ(result.env, "production");
     EXPECT_EQ(result.agent_addr, "192.168.1.1:8080");
-    EXPECT_EQ(result.service_id, "base-service");  // base 的值保留
+    EXPECT_EQ(result.service_id, "base-service");  // base value preserved
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsEmptyOverlay) {
-    // RED: 测试空 overlay 配置
+    // RED: test empty overlay config
     ClientConfig base = CreateBaseConfig();
 
-    ClientConfig overlay;  // 空 overlay
+    ClientConfig overlay;  // empty overlay
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    // 应该完全使用 base 的值
+    // base values should be used entirely
     EXPECT_EQ(result.game_id, "base-game");
     EXPECT_EQ(result.env, "development");
     EXPECT_EQ(result.service_id, "base-service");
@@ -142,7 +142,7 @@ TEST_F(ConfigMergeTest, MergeConfigsEmptyOverlay) {
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsHeaders) {
-    // RED: 测试 headers 合并
+    // RED: test headers merge
     ClientConfig base;
     base.game_id = "base-game";
     base.headers["X-Base-Header"] = "base-value";
@@ -151,22 +151,22 @@ TEST_F(ConfigMergeTest, MergeConfigsHeaders) {
     ClientConfig overlay;
     overlay.game_id = "overlay-game";
     overlay.headers["X-Overlay-Header"] = "overlay-value";
-    overlay.headers["X-Common-Header"] = "common-overlay-value";  // 覆盖 base 的值
+    overlay.headers["X-Common-Header"] = "common-overlay-value";  // overrides the base value
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    // 检查 game_id
+    // check game_id
     EXPECT_EQ(result.game_id, "overlay-game");
 
-    // 检查 headers
+    // check headers
     EXPECT_EQ(result.headers.size(), 3U);
-    EXPECT_EQ(result.headers["X-Base-Header"], "base-value");  // base 的保留
-    EXPECT_EQ(result.headers["X-Overlay-Header"], "overlay-value");  // overlay 的添加
-    EXPECT_EQ(result.headers["X-Common-Header"], "common-overlay-value");  // overlay 覆盖 base
+    EXPECT_EQ(result.headers["X-Base-Header"], "base-value");  // base entry preserved
+    EXPECT_EQ(result.headers["X-Overlay-Header"], "overlay-value");  // overlay entry added
+    EXPECT_EQ(result.headers["X-Common-Header"], "common-overlay-value");  // overlay overrides base
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsSecurityConfig) {
-    // RED: 测试安全配置合并
+    // RED: test security config merge
     ClientConfig base;
     base.game_id = "base-game";
     base.cert_file = "/base/cert.pem";
@@ -177,24 +177,24 @@ TEST_F(ConfigMergeTest, MergeConfigsSecurityConfig) {
 
     ClientConfig overlay;
     overlay.game_id = "overlay-game";
-    overlay.cert_file = "/overlay/cert.pem";  // 覆盖
-    overlay.key_file = "";  // 空，不覆盖
-    overlay.ca_file = "/overlay/ca.pem";  // 覆盖
-    overlay.server_name = "";  // 空，不覆盖
-    overlay.insecure = false;  // 布尔值总是应用
+    overlay.cert_file = "/overlay/cert.pem";  // overrides
+    overlay.key_file = "";  // empty, does not override
+    overlay.ca_file = "/overlay/ca.pem";  // overrides
+    overlay.server_name = "";  // empty, does not override
+    overlay.insecure = false;  // booleans are always applied
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
     EXPECT_EQ(result.game_id, "overlay-game");
-    EXPECT_EQ(result.cert_file, "/overlay/cert.pem");  // 被覆盖
-    EXPECT_EQ(result.key_file, "/base/key.pem");  // 保留 base 值
-    EXPECT_EQ(result.ca_file, "/overlay/ca.pem");  // 被覆盖
-    EXPECT_EQ(result.server_name, "base.example.com");  // 保留 base 值
-    EXPECT_FALSE(result.insecure);  // 布尔值总是被应用
+    EXPECT_EQ(result.cert_file, "/overlay/cert.pem");  // overridden
+    EXPECT_EQ(result.key_file, "/base/key.pem");  // base value preserved
+    EXPECT_EQ(result.ca_file, "/overlay/ca.pem");  // overridden
+    EXPECT_EQ(result.server_name, "base.example.com");  // base value preserved
+    EXPECT_FALSE(result.insecure);  // booleans are always applied
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsAuthConfig) {
-    // RED: 测试认证配置合并
+    // RED: test auth config merge
     ClientConfig base;
     base.game_id = "base-game";
     base.auth_token = "Bearer base-token";
@@ -203,20 +203,20 @@ TEST_F(ConfigMergeTest, MergeConfigsAuthConfig) {
 
     ClientConfig overlay;
     overlay.game_id = "overlay-game";
-    overlay.auth_token = "Bearer overlay-token";  // 覆盖
-    overlay.provider_lang = "";  // 空，不覆盖
-    overlay.provider_sdk = "";  // 空，不覆盖
+    overlay.auth_token = "Bearer overlay-token";  // overrides
+    overlay.provider_lang = "";  // empty, does not override
+    overlay.provider_sdk = "";  // empty, does not override
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
     EXPECT_EQ(result.game_id, "overlay-game");
-    EXPECT_EQ(result.auth_token, "Bearer overlay-token");  // 被覆盖
-    EXPECT_EQ(result.provider_lang, "cpp");  // 保留 base 值
-    EXPECT_EQ(result.provider_sdk, "croupier-cpp-sdk");  // 保留 base 值
+    EXPECT_EQ(result.auth_token, "Bearer overlay-token");  // overridden
+    EXPECT_EQ(result.provider_lang, "cpp");  // base value preserved
+    EXPECT_EQ(result.provider_sdk, "croupier-cpp-sdk");  // base value preserved
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsComplexTypes) {
-    // RED: 测试复杂类型合并
+    // RED: test complex type merge
     ClientConfig base;
     base.game_id = "base-game";
     base.timeout_seconds = 30;
@@ -227,40 +227,40 @@ TEST_F(ConfigMergeTest, MergeConfigsComplexTypes) {
 
     ClientConfig overlay;
     overlay.game_id = "overlay-game";
-    overlay.timeout_seconds = 60;  // 覆盖（> 0）
-    overlay.timeout_seconds = 0;  // 不覆盖（= 0）
-    overlay.auto_reconnect = false;  // 布尔值总是应用
+    overlay.timeout_seconds = 60;  // overrides (> 0)
+    overlay.timeout_seconds = 0;  // does not override (= 0)
+    overlay.auto_reconnect = false;  // booleans are always applied
     overlay.headers["X-Overlay"] = "overlay-value";
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
     EXPECT_EQ(result.game_id, "overlay-game");
-    EXPECT_EQ(result.timeout_seconds, 30);  // 0 不覆盖，保留 base 的 30
-    EXPECT_FALSE(result.auto_reconnect);  // 布尔值被应用
-    EXPECT_EQ(result.reconnect_interval_seconds, 5);  // 保留 base 值
-    EXPECT_EQ(result.reconnect_max_attempts, 0);  // 保留 base 值
+    EXPECT_EQ(result.timeout_seconds, 30);  // 0 does not override, base's 30 preserved
+    EXPECT_FALSE(result.auto_reconnect);  // boolean applied
+    EXPECT_EQ(result.reconnect_interval_seconds, 5);  // base value preserved
+    EXPECT_EQ(result.reconnect_max_attempts, 0);  // base value preserved
 
-    // 检查 headers
+    // check headers
     EXPECT_EQ(result.headers.size(), 2U);
     EXPECT_EQ(result.headers["X-Base"], "base-value");
     EXPECT_EQ(result.headers["X-Overlay"], "overlay-value");
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsAllEmptyFields) {
-    // RED: 测试所有字段都为空的情况
-    ClientConfig base;  // 所有字段都是默认值/空
-    ClientConfig overlay;  // 所有字段都是默认值/空
+    // RED: test the case where all fields are empty
+    ClientConfig base;  // all fields default/empty
+    ClientConfig overlay;  // all fields default/empty
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    // 结果应该也是默认值
+    // the result should also be defaults
     EXPECT_TRUE(result.game_id.empty());
-    EXPECT_TRUE(result.env.empty() || result.env == "development");  // 可能有默认值
-    EXPECT_TRUE(result.agent_addr.empty() || result.agent_addr == "127.0.0.1:19091");  // 可能有默认值
+    EXPECT_TRUE(result.env.empty() || result.env == "development");  // may have a default value
+    EXPECT_TRUE(result.agent_addr.empty() || result.agent_addr == "127.0.0.1:19091");  // may have a default value
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsNumericValues) {
-    // RED: 测试数值型配置合并
+    // RED: test numeric config merge
     ClientConfig base;
     base.game_id = "base-game";
     base.timeout_seconds = 30;
@@ -270,29 +270,29 @@ TEST_F(ConfigMergeTest, MergeConfigsNumericValues) {
 
     ClientConfig overlay;
     overlay.game_id = "overlay-game";
-    overlay.timeout_seconds = 90;  // > 0，应该覆盖
-    overlay.timeout_seconds = 0;  // = 0，不覆盖
-    overlay.heartbeat_interval = 120;  // 覆盖
-    overlay.reconnect_interval_seconds = 0;  // = 0，不覆盖
-    overlay.reconnect_max_attempts = 5;  // 覆盖
+    overlay.timeout_seconds = 90;  // > 0, should override
+    overlay.timeout_seconds = 0;  // = 0, does not override
+    overlay.heartbeat_interval = 120;  // overrides
+    overlay.reconnect_interval_seconds = 0;  // = 0, does not override
+    overlay.reconnect_max_attempts = 5;  // overrides
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
     EXPECT_EQ(result.game_id, "overlay-game");
-    EXPECT_EQ(result.timeout_seconds, 30);  // 0 不覆盖，保留 30
-    EXPECT_EQ(result.heartbeat_interval, 120);  // 被覆盖
-    EXPECT_EQ(result.reconnect_interval_seconds, 5);  // 0 不覆盖，保留 5
-    EXPECT_EQ(result.reconnect_max_attempts, 5);  // 被覆盖
+    EXPECT_EQ(result.timeout_seconds, 30);  // 0 does not override, 30 preserved
+    EXPECT_EQ(result.heartbeat_interval, 120);  // overridden
+    EXPECT_EQ(result.reconnect_interval_seconds, 5);  // 0 does not override, 5 preserved
+    EXPECT_EQ(result.reconnect_max_attempts, 5);  // overridden
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsMultipleOverlays) {
-    // RED: 测试多次合并（链式合并）
+    // RED: test multiple merges (chained merges)
     ClientConfig base;
     base.game_id = "base-game";
     base.env = "development";
     base.timeout_seconds = 30;
 
-    // 第一次合并
+    // first merge
     ClientConfig overlay1;
     overlay1.game_id = "overlay1-game";
     overlay1.agent_addr = "192.168.1.1:8080";
@@ -300,44 +300,44 @@ TEST_F(ConfigMergeTest, MergeConfigsMultipleOverlays) {
 
     ClientConfig result1 = loader->MergeConfigs(base, overlay1);
     EXPECT_EQ(result1.game_id, "overlay1-game");
-    EXPECT_EQ(result1.env, "development");  // 保留 base
-    EXPECT_EQ(result1.agent_addr, "192.168.1.1:8080");  // 来自 overlay1
-    EXPECT_EQ(result1.timeout_seconds, 60);  // 来自 overlay1
+    EXPECT_EQ(result1.env, "development");  // preserved from base
+    EXPECT_EQ(result1.agent_addr, "192.168.1.1:8080");  // from overlay1
+    EXPECT_EQ(result1.timeout_seconds, 60);  // from overlay1
 
-    // 第二次合并（基于第一次的结果）
+    // second merge (based on the first result)
     ClientConfig overlay2;
-    overlay2.agent_addr = result1.agent_addr;  // 显式保留第一次的结果
-    overlay2.env = "production";  // 覆盖
-    overlay2.timeout_seconds = 90;  // 覆盖上次的 60
+    overlay2.agent_addr = result1.agent_addr;  // explicitly keeps the first result
+    overlay2.env = "production";  // overrides
+    overlay2.timeout_seconds = 90;  // overrides the previous 60
 
     ClientConfig result2 = loader->MergeConfigs(result1, overlay2);
-    EXPECT_EQ(result2.game_id, "overlay1-game");  // 保留第一次的结果
-    EXPECT_EQ(result2.env, "production");  // 被覆盖
-    EXPECT_EQ(result2.agent_addr, "192.168.1.1:8080");  // 保留第一次的结果
-    EXPECT_EQ(result2.timeout_seconds, 90);  // 被第二次覆盖
+    EXPECT_EQ(result2.game_id, "overlay1-game");  // first result preserved
+    EXPECT_EQ(result2.env, "production");  // overridden
+    EXPECT_EQ(result2.agent_addr, "192.168.1.1:8080");  // first result preserved
+    EXPECT_EQ(result2.timeout_seconds, 90);  // overridden by the second merge
 }
 
 TEST_F(ConfigMergeTest, MergeConfigsPreservesBaseDefaults) {
-    // RED: 测试合并保留 base 的默认值
-    ClientConfig base = CreateBaseConfig();  // 有完整的配置
+    // RED: test that merging preserves base defaults
+    ClientConfig base = CreateBaseConfig();  // has a complete config
     base.headers["X-Default"] = "default-value";
 
     ClientConfig overlay;
-    overlay.game_id = "overlay-game";  // 只覆盖一个字段
+    overlay.game_id = "overlay-game";  // overrides only one field
 
     ClientConfig result = loader->MergeConfigs(base, overlay);
 
-    // 被覆盖的字段
+    // overridden field
     EXPECT_EQ(result.game_id, "overlay-game");
 
-    // 未被覆盖的字段应该保留
+    // non-overridden fields should be preserved
     EXPECT_EQ(result.env, "development");
     EXPECT_EQ(result.service_id, "base-service");
     EXPECT_EQ(result.agent_addr, "127.0.0.1:19091");
     EXPECT_EQ(result.timeout_seconds, 30);
     EXPECT_TRUE(result.insecure);
 
-    // headers 应该完整保留
+    // headers should be fully preserved
     EXPECT_EQ(result.headers.size(), 1U);
     EXPECT_EQ(result.headers["X-Default"], "default-value");
 }

@@ -6,7 +6,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 测试夹具：安全配置验证测试
+// Test fixture: security config validation tests
 class ConfigSecurityTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -14,19 +14,19 @@ protected:
     }
 
     void TearDown() override {
-        // 清理测试文件
+        // clean up test files
         for (const auto& file : test_files) {
             std::remove(file.c_str());
         }
         test_files.clear();
 
-        // 清理 TLS 测试文件
+        // clean up TLS test files
         std::remove("test_cert.pem");
         std::remove("test_key.pem");
         std::remove("test_ca.pem");
     }
 
-    // 辅助函数：创建临时测试文件
+    // Helper: create a temporary test file
     std::string CreateTempFile(const std::string& content) {
         std::string filename = "test_security_config_" + std::to_string(test_files.size()) + ".json";
         std::ofstream file(filename);
@@ -36,7 +36,7 @@ protected:
         return filename;
     }
 
-    // 辅助函数：创建测试 TLS 证书文件
+    // Helper: create test TLS certificate files
     void CreateTestTLSFiles() {
         std::ofstream cert("test_cert.pem");
         cert << "-----BEGIN CERTIFICATE-----\n";
@@ -61,10 +61,10 @@ protected:
     std::vector<std::string> test_files;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigValid) {
-    // RED: 测试有效的 TLS 配置（文件存在）
+    // RED: test a valid TLS config (files exist)
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -79,12 +79,12 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigValid) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该没有错误（文件都存在）
+    // there should be no errors (all files exist)
     EXPECT_TRUE(errors.empty()) << "Expected no errors, but got: " << (errors.empty() ? "" : errors[0]);
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingCertFile) {
-    // RED: 测试缺少证书文件
+    // RED: test a missing certificate file
     std::string config_json = R"({
         "game_id": "test-game",
         "insecure": false,
@@ -95,14 +95,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingCertFile) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：cert_file is required
+    // there should be an error: cert_file is required
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("cert_file is required") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigCertFileNotFound) {
-    // RED: 测试证书文件不存在
+    // RED: test a certificate file that does not exist
     std::string config_json = R"({
         "game_id": "test-game",
         "insecure": false,
@@ -114,14 +114,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigCertFileNotFound) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：cert_file does not exist
+    // there should be an error: cert_file does not exist
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("cert_file does not exist") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingKeyFile) {
-    // RED: 测试缺少密钥文件
+    // RED: test a missing key file
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -135,14 +135,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingKeyFile) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：key_file is required
+    // there should be an error: key_file is required
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("key_file is required") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigKeyFileNotFound) {
-    // RED: 测试密钥文件不存在
+    // RED: test a key file that does not exist
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -156,14 +156,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigKeyFileNotFound) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：key_file does not exist
+    // there should be an error: key_file does not exist
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("key_file does not exist") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingCaFile) {
-    // RED: 测试缺少 CA 文件
+    // RED: test a missing CA file
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -177,14 +177,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingCaFile) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：ca_file is required
+    // there should be an error: ca_file is required
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("ca_file is required") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigCaFileNotFound) {
-    // RED: 测试 CA 文件不存在
+    // RED: test a CA file that does not exist
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -198,14 +198,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigCaFileNotFound) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：ca_file does not exist
+    // there should be an error: ca_file does not exist
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("ca_file does not exist") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigWithServerName) {
-    // RED: 测试 TLS 配置带 server_name
+    // RED: test a TLS config with server_name
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -220,12 +220,12 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigWithServerName) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该没有错误
+    // there should be no errors
     EXPECT_TRUE(errors.empty());
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingServerName) {
-    // RED: 测试缺少 server_name
+    // RED: test a missing server_name
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -240,14 +240,14 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigMissingServerName) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：server_name is required
+    // there should be an error: server_name is required
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("server_name is required") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateTlsConfigInsecureFlag) {
-    // RED: 测试 insecure=true 时不需要 TLS 配置
+    // RED: test that insecure=true does not require TLS config
     std::string config_json = R"({
         "game_id": "test-game",
         "insecure": true
@@ -256,12 +256,12 @@ TEST_F(ConfigSecurityTest, ValidateTlsConfigInsecureFlag) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // insecure=true 时，不需要 TLS 配置，应该没有错误
+    // with insecure=true, no TLS config is needed, so there should be no errors
     EXPECT_TRUE(errors.empty());
 }
 
 TEST_F(ConfigSecurityTest, ValidateAuthConfigValid) {
-    // RED: 测试有效的认证配置
+    // RED: test a valid auth config
     std::string config_json = R"({
         "game_id": "test-game",
         "auth_token": "Bearer my-jwt-token-12345"
@@ -270,12 +270,12 @@ TEST_F(ConfigSecurityTest, ValidateAuthConfigValid) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该没有错误
+    // there should be no errors
     EXPECT_TRUE(errors.empty());
 }
 
 TEST_F(ConfigSecurityTest, ValidateAuthTokenWithBearerPrefix) {
-    // RED: 测试 auth_token 带 Bearer 前缀
+    // RED: test auth_token with a Bearer prefix
     std::string config_json = R"({
         "game_id": "test-game",
         "auth_token": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
@@ -284,13 +284,13 @@ TEST_F(ConfigSecurityTest, ValidateAuthTokenWithBearerPrefix) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该没有错误
+    // there should be no errors
     EXPECT_TRUE(errors.empty());
     EXPECT_EQ(config.auth_token, "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
 }
 
 TEST_F(ConfigSecurityTest, ValidateAuthTokenWithoutBearerPrefix) {
-    // RED: 测试 auth_token 不带 Bearer 前缀
+    // RED: test auth_token without a Bearer prefix
     std::string config_json = R"({
         "game_id": "test-game",
         "auth_token": "my-token-without-bearer"
@@ -299,14 +299,14 @@ TEST_F(ConfigSecurityTest, ValidateAuthTokenWithoutBearerPrefix) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：auth_token should start with 'Bearer '
+    // there should be an error: auth_token should start with 'Bearer '
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("auth_token should start with 'Bearer '") != std::string::npos; }));
 }
 
 TEST_F(ConfigSecurityTest, ValidateAuthTokenEmpty) {
-    // RED: 测试空 auth_token（允许）
+    // RED: test an empty auth_token (allowed)
     std::string config_json = R"({
         "game_id": "test-game",
         "auth_token": ""
@@ -315,12 +315,12 @@ TEST_F(ConfigSecurityTest, ValidateAuthTokenEmpty) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 空 auth_token 是允许的，不应该有错误
+    // an empty auth_token is allowed, so there should be no errors
     EXPECT_TRUE(errors.empty());
 }
 
 TEST_F(ConfigSecurityTest, ValidateAuthConfigWithHeaders) {
-    // RED: 测试认证配置带 headers
+    // RED: test an auth config with headers
     std::string config_json = R"({
         "game_id": "test-game",
         "auth_token": "Bearer token123",
@@ -333,13 +333,13 @@ TEST_F(ConfigSecurityTest, ValidateAuthConfigWithHeaders) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该没有错误
+    // there should be no errors
     EXPECT_TRUE(errors.empty());
     EXPECT_EQ(config.headers.size(), 2U);
 }
 
 TEST_F(ConfigSecurityTest, ValidateSecurityConfigProduction) {
-    // RED: 测试生产环境安全配置
+    // RED: test production security config
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -356,14 +356,14 @@ TEST_F(ConfigSecurityTest, ValidateSecurityConfigProduction) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 生产环境应该有完整的安全配置
+    // production should have a complete security config
     EXPECT_TRUE(errors.empty());
     EXPECT_FALSE(config.insecure);
     EXPECT_FALSE(config.auth_token.empty());
 }
 
 TEST_F(ConfigSecurityTest, ValidateSecurityConfigDevelopment) {
-    // RED: 测试开发环境可以使用 insecure=true
+    // RED: test that development may use insecure=true
     std::string config_json = R"({
         "game_id": "dev-game",
         "env": "development",
@@ -373,13 +373,13 @@ TEST_F(ConfigSecurityTest, ValidateSecurityConfigDevelopment) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 开发环境允许 insecure=true
+    // development allows insecure=true
     EXPECT_TRUE(errors.empty());
     EXPECT_TRUE(config.insecure);
 }
 
 TEST_F(ConfigSecurityTest, ValidateSecurityConfigStaging) {
-    // RED: 测试预发布环境应该使用 TLS
+    // RED: test that staging should use TLS
     CreateTestTLSFiles();
 
     std::string config_json = R"({
@@ -395,16 +395,16 @@ TEST_F(ConfigSecurityTest, ValidateSecurityConfigStaging) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 预发布环境应该有 TLS
+    // staging should have TLS
     EXPECT_TRUE(errors.empty());
     EXPECT_EQ(config.env, "staging");
 }
 
 TEST_F(ConfigSecurityTest, ValidateSecurityConfigPartial) {
-    // RED: 测试部分 TLS 配置（缺少某些文件）
+    // RED: test a partial TLS config (some files missing)
     CreateTestTLSFiles();
 
-    // 有 cert 和 key，但缺少 ca
+    // cert and key present, but ca missing
     std::string config_json = R"({
         "game_id": "test-game",
         "insecure": false,
@@ -417,7 +417,7 @@ TEST_F(ConfigSecurityTest, ValidateSecurityConfigPartial) {
     ClientConfig config = loader->LoadFromJson(config_json);
     std::vector<std::string> errors = loader->ValidateConfig(config);
 
-    // 应该有错误：缺少 ca_file
+    // there should be an error: ca_file missing
     EXPECT_FALSE(errors.empty());
     EXPECT_TRUE(std::any_of(errors.begin(), errors.end(),
         [](const std::string& err) { return err.find("ca_file") != std::string::npos; }));

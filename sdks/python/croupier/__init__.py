@@ -104,7 +104,7 @@ class FunctionDescriptor:
 
 
 def _normalize_hint_key(hint: str) -> Optional[str]:
-    """校验并归一 hint 键：x_/X- 变体统一为 x- 形式。"""
+    """Validate and normalize a hint key: x_/X- variants become x- form."""
     trimmed = (hint or "").strip()
     if not trimmed:
         return None
@@ -117,7 +117,7 @@ def _normalize_hint_key(hint: str) -> Optional[str]:
 
 
 def set_field_hint(desc: FunctionDescriptor, field: str, hint: str, value: object) -> FunctionDescriptor:
-    """F14：向 input_schema 的 properties[field] 合并单个呈现 hint（x-ui 契约）。"""
+    """F14: merge a single presentation hint into input_schema properties[field] (x-ui contract)."""
     if not (field or "").strip():
         raise ValueError("field key is required for set_field_hint")
     normalized = _normalize_hint_key(hint)
@@ -138,7 +138,7 @@ def set_field_hint(desc: FunctionDescriptor, field: str, hint: str, value: objec
 
 
 def set_field_widget(desc: FunctionDescriptor, field: str, widget: str) -> FunctionDescriptor:
-    """等价于 set_field_hint(desc, field, "x-widget", widget)。"""
+    """Equivalent to set_field_hint(desc, field, "x-widget", widget)."""
     if not (widget or "").strip():
         raise ValueError("widget is required for set_field_widget")
     return set_field_hint(desc, field, "x-widget", widget)
@@ -157,9 +157,9 @@ class ClientConfig:
     agent_id: Optional[str] = None
     heartbeat_interval: int = 60
     timeout_seconds: int = 30
-    # 入站调用 worker 数。0（默认）= max(2, CPU)；1 = 串行模式：handler
-    # 顺序执行、互不并发——单线程游戏服务器应设为 1。心跳走独立控制
-    # 车道不受影响。
+    # Number of inbound workers. 0 (default) = max(2, CPU); 1 = serial mode:
+    # handlers run sequentially without concurrency — single-threaded game servers should use 1.
+    # Heartbeats use the separate control lane and are unaffected.
     inbound_workers: int = 0
     control_addr: Optional[str] = None
     cert_file: Optional[str] = None
@@ -170,7 +170,7 @@ class ClientConfig:
     headers: Dict[str, str] = field(default_factory=dict)
     provider_lang: str = "python"
     provider_sdk: str = "croupier-python-sdk"
-    # F15：provider 侧入站校验（按函数声明的 input schema），默认关闭
+    # F15: provider-side inbound validation (against the function's declared input schema), off by default
     validate_input_payloads: bool = False
     auto_reconnect: bool = True
     reconnect_interval: float = 1.0
@@ -180,7 +180,7 @@ class ClientConfig:
     log_level: str = "INFO"
     enable_file_transfer: bool = False
     max_file_size: int = 10 * 1024 * 1024
-    # F：下发文件仅落盘至此暂存目录（不自动应用）
+    # F: downloaded files are staged only in this directory (not applied automatically)
     file_staging_dir: str = "./croupier-staging"
     # Optional RetryConfig (defined in croupier.invoker); aligns the provider
     # client config surface with the Go/Java SDKs. Typed as Any to avoid a
@@ -263,14 +263,14 @@ class CroupierClient:
             self._connected = True
             LOG.info("Client connected with %d functions", len(self._handlers))
 
-        # F：控制面 manifest 上传（审查发现 #2）：fire-and-forget——
-        # 控制面慢/不可达不得拖慢注册主路径（方法内部已 fail-open）
+        # F: control-plane manifest upload (review finding #2): fire-and-forget —
+        # a slow/unreachable control plane must not delay the registration path (the method fails open internally)
         threading.Thread(
             target=self._maybe_register_capabilities, daemon=True
         ).start()
 
     def _maybe_register_capabilities(self) -> None:
-        """向控制面（control_addr）上传能力清单；失败仅告警不影响连接。"""
+        """Upload the capability manifest to the control plane (control_addr); failures only warn and do not affect the connection."""
         control_addr = getattr(self._config, "control_addr", None)
         if not control_addr:
             return
@@ -300,7 +300,7 @@ class CroupierClient:
             finally:
                 transport.close()
             LOG.info("Capabilities registered to control plane: %s", control_addr)
-        except Exception as error:  # noqa: BLE001 — 上传失败不影响注册
+        except Exception as error:  # noqa: BLE001 — upload failures do not affect registration
             LOG.warning("Failed to register capabilities: %s", error)
 
     def disconnect(self) -> None:
@@ -354,8 +354,8 @@ class CroupierClient:
 
     def get_provider_connect_request(self) -> provider_pb2.ProviderConnectRequest:  # type: ignore[name-defined]
         """Build a provider connect request for the agent."""
-        # 握手鉴权（CR-FIX-11）：authToken 是平台保留键，agent 校验后
-        # 丢弃——绝不入会话元数据。未配置 token 时不携带该键。
+        # Handshake authentication (CR-FIX-11): authToken is a platform-reserved key, validated then
+        # discarded by the agent — never included in session metadata. Omitted when no token is configured.
         metadata: dict = {}
         if self._config.auth_token and self._config.auth_token.strip():
             metadata["authToken"] = self._config.auth_token.strip()
@@ -371,10 +371,10 @@ class CroupierClient:
         )
 
     def _validate_inbound_payload(self, function_id: str, payload: bytes) -> None:
-        """F15：按函数声明的 input schema 校验入站 payload。
+        """F15: validate the inbound payload against the function's declared input schema.
 
-        开关关闭 / 未注册 / schema 缺失时跳过（服务端仍是权威校验方）；
-        校验失败抛 ValueError("payload validation failed: ...")。
+        Skipped when the switch is off / function unregistered / schema missing (the server remains the authoritative validator);
+        validation failures raise ValueError("payload validation failed: ...").
         """
         if not getattr(self._config, "validate_input_payloads", False):
             return
@@ -640,14 +640,14 @@ class CroupierClient:
         return b""
 
     def _handle_inbound_file_push(self, body: bytes) -> bytes:
-        """F：文件下发接收（hotpatch P1 传输层）。
+        """F: file push reception (hotpatch P1 transport layer).
 
-        wire 与 Go/JS 一致（protobuf 兼容手写编解码）：
+        Wire format matches Go/JS (protobuf-compatible hand-written codec):
           FilePushRequest  { 1: transfer_id, 2: file_name, 3: content_sha256, 4: data }
           FilePushResponse { 1: transfer_id, 2: ok, 3: stored_path, 4: error }
-        安全链全部强制：总开关 → 大小上限 → 仅 basename（拒穿越）→
-        sha256 → 原子落盘暂存目录。**不自动应用**——应用由后续
-        hotpatch runner 单独编排。任何失败回 error 响应。
+        The full security chain is enforced: master switch → size limit → basename only (reject traversal) →
+        sha256 → atomic write into the staging directory. **Never applied automatically** — application is orchestrated
+        separately by the hotpatch runner. Any failure returns an error response.
         """
 
         def _fail(message: str) -> bytes:
@@ -690,13 +690,13 @@ class CroupierClient:
 
     @staticmethod
     def _decode_file_push_request(body: bytes):
-        """手写 protobuf wire 解码：FilePushRequest 四字段（长度限定）。
+        """Hand-written protobuf wire decode for the four FilePushRequest fields (length-delimited).
 
-        C-012：畸形字节串不再崩溃或静默截断——varint 解码先查边界（截断
-        抛 ValueError 而非 IndexError），超过 64 位 varint 上限（10 字节）抛
-        ValueError；length-delimited 字段长度超出剩余 body 抛 ValueError 而
-        非静默截断（此前 `body[idx:idx+length]` 越界被 Python 静默截短，
-        下游 checksum 比对会基于被截短内容误判）。
+        C-012: malformed byte strings no longer crash or silently truncate — varint decoding checks bounds first (truncation
+        raises ValueError rather than IndexError), exceeding the 64-bit varint limit (10 bytes) raises
+        ValueError; a length-delimited field whose length exceeds the remaining body raises ValueError rather
+        than silently truncating (previously `body[idx:idx+length]` out-of-range slicing was silently shortened by Python,
+        causing downstream checksum comparison to misjudge based on truncated content).
         """
         idx = 0
         fields: dict = {}
@@ -710,7 +710,7 @@ class CroupierClient:
                 raise ValueError(f"unsupported wire type {wire_type}")
             length = 0
             shift = 0
-            for _ in range(10):  # 64-bit varint 至多 10 字节
+            for _ in range(10):  # a 64-bit varint uses at most 10 bytes
                 if idx >= n:
                     raise ValueError("truncated varint length")
                 byte = body[idx]
@@ -733,7 +733,7 @@ class CroupierClient:
 
     @staticmethod
     def _encode_file_push_response(transfer_id: str, ok: bool, stored_path: str, error: str) -> bytes:
-        """手写 protobuf wire 编码 FilePushResponse。"""
+        """Hand-written protobuf wire encoding for FilePushResponse."""
 
         def _field(field_number: int, value: bytes) -> bytes:
             out = bytes([(field_number << 3) | 2])
@@ -765,9 +765,9 @@ class CroupierClient:
             with self._active_call_tracker():
                 result = self.invoke(req.function_id, req.payload, dict(req.metadata))
         except Exception as exc:
-            # 对齐 Go SDK（tcp_manager.invoke / transport inboundWorker）：
-            # handler/校验错误必须回错误 payload 帧而非吞掉，否则调用方
-            # 只能阻塞到自身 deadline（BUG-038：校验错呈现为 15s 超时）。
+            # Align with the Go SDK (tcp_manager.invoke / transport inboundWorker):
+            # handler/validation errors must be returned as an error payload frame rather than swallowed, otherwise the caller
+            # can only block until its own deadline (BUG-038: a validation error appeared as a 15s timeout).
             LOG.error("Invoke handler error for %s: %s", req.function_id, exc)
             resp = invocation_pb2.InvokeResponse(
                 payload=json.dumps({"error": str(exc)}).encode("utf-8")

@@ -29,7 +29,7 @@ async def sync_invoke_example() -> None:
     # Import Invoker (async version)
     from croupier import create_invoker
 
-    # L3 调用方仅访问 Server HTTP API；Provider TCP 注册链路不用于此处。
+    # L3 callers only access the Server HTTP API; the Provider TCP registration path is not used here.
     config = InvokerConfig(
         address="http://127.0.0.1:18780/api/v1",
         timeout=30000,
@@ -79,7 +79,7 @@ async def async_task_example() -> None:
 
     from croupier import create_invoker
 
-    # 创建独立 Server HTTP Invoker。
+    # Create a separate Server HTTP Invoker.
     invoker = create_invoker(InvokerConfig(address="http://127.0.0.1:18780/api/v1"))
 
     try:
@@ -137,7 +137,7 @@ async def task_cancel_example() -> None:
 
     from croupier import create_invoker
 
-    # 创建独立 Server HTTP Invoker。
+    # Create a separate Server HTTP Invoker.
     invoker = create_invoker(InvokerConfig(address="http://127.0.0.1:18780/api/v1"))
 
     try:
@@ -183,7 +183,7 @@ async def schema_validation_example() -> None:
 
     from croupier import create_invoker
 
-    # 创建独立 Server HTTP Invoker。
+    # Create a separate Server HTTP Invoker.
     invoker = create_invoker(InvokerConfig(address="http://127.0.0.1:18780/api/v1"))
 
     try:

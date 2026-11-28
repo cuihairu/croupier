@@ -7,7 +7,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 测试夹具：环境变量覆盖测试
+// Test fixture: environment variable override tests
 class ConfigEnvironmentTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -15,7 +15,7 @@ protected:
     }
 
     void TearDown() override {
-        // 清理所有测试设置的环境变量
+        // Clear all environment variables set by tests
         UnsetEnv("CROUPIER_GAME_ID");
         UnsetEnv("CROUPIER_ENV");
         UnsetEnv("CROUPIER_SERVICE_ID");
@@ -28,14 +28,14 @@ protected:
         UnsetEnv("CROUPIER_RECONNECT_MAX_ATTEMPTS");
         UnsetEnv("CUSTOM_PREFIX_GAME_ID");
 
-        // 清理测试文件
+        // Clean up test files
         for (const auto& file : test_files) {
             std::remove(file.c_str());
         }
         test_files.clear();
     }
 
-    // 辅助函数：创建临时测试文件
+    // Helper: create a temporary test file
     std::string CreateTempFile(const std::string& content) {
         std::string filename = "test_env_config_" + std::to_string(test_files.size()) + ".json";
         std::ofstream file(filename);
@@ -45,7 +45,7 @@ protected:
         return filename;
     }
 
-    // 辅助函数：设置环境变量
+    // Helper: set an environment variable
     void SetEnv(const std::string& name, const std::string& value) {
 #ifdef _WIN32
         _putenv_s(name.c_str(), value.c_str());
@@ -54,7 +54,7 @@ protected:
 #endif
     }
 
-    // 辅助函数：取消设置环境变量
+    // Helper: unset an environment variable
     void UnsetEnv(const std::string& name) {
 #ifdef _WIN32
         _putenv_s(name.c_str(), "");
@@ -67,10 +67,10 @@ protected:
     std::vector<std::string> test_files;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideGameId) {
-    // RED: 测试环境变量覆盖 game_id
+    // RED: test environment variable override of game_id
     std::string base_config = R"({
         "game_id": "base-game",
         "env": "development"
@@ -78,19 +78,19 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideGameId) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置环境变量
+    // Set environment variables
     SetEnv("CROUPIER_GAME_ID", "env-game-override");
 
-    // 加载配置，应该被环境变量覆盖
+    // Load config; the environment variable should override the file value
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
 
     EXPECT_EQ(config.game_id, "env-game-override");
-    // 其他字段保持原值
+    // Other fields keep their original values
     EXPECT_EQ(config.env, "development");
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideEnv) {
-    // RED: 测试环境变量覆盖 env
+    // RED: test environment variable override of env
     std::string base_config = R"({
         "game_id": "test-game",
         "env": "development"
@@ -98,7 +98,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideEnv) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置环境变量
+    // Set environment variables
     SetEnv("CROUPIER_ENV", "production");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -108,7 +108,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideEnv) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideAgentAddr) {
-    // RED: 测试环境变量覆盖 agent_addr
+    // RED: test environment variable override of agent_addr
     std::string base_config = R"({
         "game_id": "test-game",
         "agent_addr": "127.0.0.1:19090"
@@ -116,7 +116,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideAgentAddr) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置环境变量
+    // Set environment variables
     SetEnv("CROUPIER_AGENT_ADDR", "192.168.1.100:8080");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -125,7 +125,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideAgentAddr) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideAuthToken) {
-    // RED: 测试环境变量覆盖 auth_token
+    // RED: test environment variable override of auth_token
     std::string base_config = R"({
         "game_id": "test-game",
         "auth_token": "base-token"
@@ -133,7 +133,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideAuthToken) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置环境变量
+    // Set environment variables
     SetEnv("CROUPIER_AUTH_TOKEN", "Bearer env-token-xyz");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -142,7 +142,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideAuthToken) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideMultiple) {
-    // RED: 测试多个环境变量同时覆盖
+    // RED: test multiple environment variables overriding at once
     std::string base_config = R"({
         "game_id": "base-game",
         "env": "development",
@@ -152,7 +152,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideMultiple) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置多个环境变量
+    // Set multiple environment variables
     SetEnv("CROUPIER_GAME_ID", "multi-override-game");
     SetEnv("CROUPIER_ENV", "staging");
     SetEnv("CROUPIER_AGENT_ADDR", "10.0.0.1:9999");
@@ -162,12 +162,12 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideMultiple) {
     EXPECT_EQ(config.game_id, "multi-override-game");
     EXPECT_EQ(config.env, "staging");
     EXPECT_EQ(config.agent_addr, "10.0.0.1:9999");
-    // 未设置的保持原值
+    // Unset fields keep their original values
     EXPECT_EQ(config.service_id, "base-service");
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideCustomPrefix) {
-    // RED: 测试自定义环境变量前缀
+    // RED: test a custom environment variable prefix
     std::string base_config = R"({
         "game_id": "base-game",
         "env": "development"
@@ -175,7 +175,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideCustomPrefix) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 使用自定义前缀设置环境变量
+    // Set environment variables using the custom prefix
     SetEnv("CUSTOM_PREFIX_GAME_ID", "custom-prefix-game");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CUSTOM_PREFIX_");
@@ -184,7 +184,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideCustomPrefix) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideEmpty) {
-    // RED: 测试环境变量为空时使用配置文件值
+    // RED: test that config file values are used when no environment variable is set
     std::string base_config = R"({
         "game_id": "config-file-game",
         "env": "production"
@@ -192,7 +192,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideEmpty) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 不设置任何环境变量，应该使用配置文件的值
+    // No environment variables set; config file values should be used
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
 
     EXPECT_EQ(config.game_id, "config-file-game");
@@ -200,7 +200,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideEmpty) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanInsecure) {
-    // RED: 测试布尔环境变量覆盖 - insecure
+    // RED: test boolean environment variable override - insecure
     std::string base_config = R"({
         "game_id": "test-game",
         "insecure": false
@@ -208,7 +208,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanInsecure) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置为 true
+    // Set to true
     SetEnv("CROUPIER_INSECURE", "true");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -217,7 +217,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanInsecure) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanAutoReconnect) {
-    // RED: 测试布尔环境变量覆盖 - auto_reconnect
+    // RED: test boolean environment variable override - auto_reconnect
     std::string base_config = R"({
         "game_id": "test-game",
         "auto_reconnect": false
@@ -225,7 +225,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanAutoReconnect) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置为 "1"
+    // Set to "1"
     SetEnv("CROUPIER_AUTO_RECONNECT", "1");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -234,7 +234,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanAutoReconnect) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideNumericTimeout) {
-    // RED: 测试数字环境变量覆盖 - timeout_seconds
+    // RED: test numeric environment variable override - timeout_seconds
     std::string base_config = R"({
         "game_id": "test-game",
         "timeout_seconds": 30
@@ -242,7 +242,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideNumericTimeout) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置超时为 60 秒
+    // Set timeout to 60 seconds
     SetEnv("CROUPIER_TIMEOUT_SECONDS", "60");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -251,7 +251,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideNumericTimeout) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideReconnectConfig) {
-    // RED: 测试重连配置环境变量覆盖
+    // RED: test environment variable override of reconnect settings
     std::string base_config = R"({
         "game_id": "test-game",
         "reconnect_interval_seconds": 5,
@@ -260,7 +260,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideReconnectConfig) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置重连配置
+    // Set reconnect settings
     SetEnv("CROUPIER_RECONNECT_INTERVAL_SECONDS", "10");
     SetEnv("CROUPIER_RECONNECT_MAX_ATTEMPTS", "5");
 
@@ -271,7 +271,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideReconnectConfig) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanVariants) {
-    // RED: 测试布尔值的各种变体
+    // RED: test various boolean value spellings
     std::string base_config = R"({
         "game_id": "test-game",
         "insecure": false,
@@ -280,9 +280,9 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanVariants) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 测试 "yes"
+    // Test "yes"
     SetEnv("CROUPIER_INSECURE", "yes");
-    // 测试 "True" (大小写混合)
+    // Test "True" (mixed case)
     SetEnv("CROUPIER_AUTO_RECONNECT", "True");
 
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
@@ -292,7 +292,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideBooleanVariants) {
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideInvalidNumeric) {
-    // RED: 测试无效数字环境变量时保持原值
+    // RED: test that an invalid numeric environment variable keeps the original value
     std::string base_config = R"({
         "game_id": "test-game",
         "timeout_seconds": 30
@@ -300,17 +300,17 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideInvalidNumeric) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置无效数字
+    // Set an invalid number
     SetEnv("CROUPIER_TIMEOUT_SECONDS", "not-a-number");
 
-    // 应该保持原值，并输出错误信息
+    // The original value should be kept and an error message emitted
     ClientConfig config = loader->LoadWithEnvironmentOverrides(config_file, "CROUPIER_");
 
-    EXPECT_EQ(config.timeout_seconds, 30); // 保持原值
+    EXPECT_EQ(config.timeout_seconds, 30); // keep the original value
 }
 
 TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideSecurityConfig) {
-    // RED: 测试安全配置环境变量覆盖
+    // RED: test environment variable override of security settings
     std::string base_config = R"({
         "game_id": "test-game",
         "cert_file": "/path/to/cert.pem",
@@ -319,7 +319,7 @@ TEST_F(ConfigEnvironmentTest, LoadWithEnvironmentOverrideSecurityConfig) {
 
     std::string config_file = CreateTempFile(base_config);
 
-    // 设置安全配置环境变量
+    // Set security configuration environment variables
     SetEnv("CROUPIER_CERT_FILE", "/env/path/cert.pem");
     SetEnv("CROUPIER_KEY_FILE", "/env/path/key.pem");
     SetEnv("CROUPIER_CA_FILE", "/env/path/ca.pem");

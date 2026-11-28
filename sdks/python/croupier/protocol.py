@@ -28,7 +28,7 @@ MSG_HEARTBEAT_RESPONSE = 0x010104
 MSG_REGISTER_CAPABILITIES_REQ = 0x010105
 MSG_REGISTER_CAPABILITIES_RESP = 0x010106
 
-# F：文件下发原语（hotpatch P1 传输层）
+# F: file push primitive (hotpatch P1 transport layer)
 MSG_PROVIDER_FILE_PUSH_REQ = 0x050109
 MSG_PROVIDER_FILE_PUSH_RESP = 0x05010A
 
@@ -193,10 +193,11 @@ def is_response(msg_id: int) -> bool:
     return msg_id % 2 == 0 and msg_id not in (MSG_TASK_EVENT, MSG_METRIC_EVENT)
 
 
-# 会话/传输控制消息集合（对齐 Go pkg/protocol.IsControlRequest）：
-# 心跳、注册、drain 走独立派发车道，业务洪峰打满业务队列时控制面
-# 依然可达——否则心跳被 fail-fast 拒绝 → 对端判定会话死亡 → 过载
-# 升级为连接雪崩（见 docs/architecture/sdk-wire-protocol.md 双车道）。
+# Session/transport control message set (aligned with Go pkg/protocol.IsControlRequest):
+# Heartbeat, register, and drain use a separate dispatch lane so the control plane stays
+# reachable when a business spike fills the business queue — otherwise heartbeats are
+# fail-fast rejected → the peer declares the session dead → overload escalates into a
+# connection avalanche (see docs/architecture/sdk-wire-protocol.md, two-lane design).
 CONTROL_REQUESTS = frozenset(
     {
         MSG_REGISTER_REQUEST,
@@ -212,7 +213,7 @@ CONTROL_REQUESTS = frozenset(
 
 
 def is_control_request(msg_id: int) -> bool:
-    """控制消息（心跳/注册/drain）走独立车道，永不 fail-fast。"""
+    """Control messages (heartbeat/register/drain) use a separate lane and are never fail-fast rejected."""
     return msg_id in CONTROL_REQUESTS
 
 

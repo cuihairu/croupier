@@ -1,4 +1,4 @@
-"""F：文件下发接收——Python wire 编解码与安全链测试。"""
+"""F: file push reception — Python wire codec and security chain tests."""
 
 import hashlib
 import json
@@ -11,7 +11,7 @@ from croupier.protocol import MSG_PROVIDER_FILE_PUSH_REQ
 
 
 def encode_file_push(transfer_id: str, file_name: str, sha256: str, data: bytes) -> bytes:
-    """手写 protobuf wire 编码 FilePushRequest（与 Go/JS 一致）。"""
+    """Hand-encode FilePushRequest in protobuf wire format (consistent with Go/JS)."""
 
     def varint(value: int) -> bytes:
         out = b""
@@ -36,7 +36,7 @@ def encode_file_push(transfer_id: str, file_name: str, sha256: str, data: bytes)
 
 
 def decode_file_push_response(raw: bytes) -> dict:
-    """手写 protobuf wire 解码 FilePushResponse。"""
+    """Hand-decode FilePushResponse from protobuf wire format."""
     idx = 0
     out: dict = {1: "", 2: False, 3: "", 4: ""}
     while idx < len(raw):

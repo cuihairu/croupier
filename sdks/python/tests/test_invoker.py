@@ -245,7 +245,7 @@ def test_retry_repeats_retryable_server_failures() -> None:
 
 
 def test_write_not_retried_by_default_and_marked_unknown() -> None:
-    """首个 POST 副作用后连接被切断：默认单发，失败标 result-unknown（AUD-068）。"""
+    """Connection cut after the first POST has side effects: single send by default, failure marked result-unknown (AUD-068)."""
     attempts = 0
 
     def responder(_method: str, _path: str, _headers: Dict[str, str], _body: Any) -> Tuple[int, Any]:
@@ -263,7 +263,7 @@ def test_write_not_retried_by_default_and_marked_unknown() -> None:
 
 
 def test_write_5xx_not_retried_by_default_and_marked_unknown() -> None:
-    """可重试 5xx 丢失：默认门控下单发并标 result-unknown（AUD-068 验收主用例）。"""
+    """Retryable 5xx lost: under the default gate, send once and mark result-unknown (AUD-068 primary acceptance case)."""
     attempts = 0
 
     def responder(_method: str, _path: str, _headers: Dict[str, str], _body: Any) -> Tuple[int, Any]:

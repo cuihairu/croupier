@@ -12,9 +12,9 @@ using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 using namespace croupier::sdk::utils;
 
-// ========== 性能测试套件 ==========
+// ========== Performance test suite ==========
 
-// 辅助函数：测量执行时间
+// Helper: measure execution time
 template<typename Func>
 auto MeasureTime(const std::string& label, Func&& func) {
     auto start = std::chrono::high_resolution_clock::now();
@@ -25,7 +25,7 @@ auto MeasureTime(const std::string& label, Func&& func) {
     return duration;
 }
 
-// 辅助函数：生成随机字符串
+// Helper: generate a random string
 std::string GenerateRandomString(size_t length) {
     const char charset[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     std::random_device rd;
@@ -40,7 +40,7 @@ std::string GenerateRandomString(size_t length) {
     return result;
 }
 
-// 测试配置加载性能
+// Test config loading performance
 TEST(PerformanceTest, ConfigLoadingSpeed) {
     ClientConfigLoader loader;
 
@@ -53,7 +53,7 @@ TEST(PerformanceTest, ConfigLoadingSpeed) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试JSON解析性能
+// Test JSON parsing performance
 TEST(PerformanceTest, JSONParsingSpeed) {
     JsonUtils json_utils;
     std::string json_data = R"({"key":"value","number":123,"nested":{"data":"test"}})";
@@ -67,7 +67,7 @@ TEST(PerformanceTest, JSONParsingSpeed) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试大型JSON解析性能
+// Test large JSON parsing performance
 TEST(PerformanceTest, LargeJSONParsing) {
     JsonUtils json_utils;
 
@@ -88,7 +88,7 @@ TEST(PerformanceTest, LargeJSONParsing) {
     EXPECT_LT(duration.count(), 5000); // Should complete in less than 5 seconds
 }
 
-// 测试字符串操作性能
+// Test string operation performance
 TEST(PerformanceTest, StringOperations) {
     auto duration = MeasureTime("String concatenations", [&]() {
         std::string result;
@@ -100,7 +100,7 @@ TEST(PerformanceTest, StringOperations) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试vector性能
+// Test vector performance
 TEST(PerformanceTest, VectorOperations) {
     auto duration = MeasureTime("Vector push_back 100000 items", [&]() {
         std::vector<int> vec;
@@ -113,7 +113,7 @@ TEST(PerformanceTest, VectorOperations) {
     EXPECT_LT(duration.count(), 100); // Should complete in less than 100ms
 }
 
-// 测试map性能
+// Test map performance
 TEST(PerformanceTest, MapOperations) {
     auto duration = MeasureTime("Map insert 10000 items", [&]() {
         std::map<std::string, int> map;
@@ -125,7 +125,7 @@ TEST(PerformanceTest, MapOperations) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试内存分配性能
+// Test memory allocation performance
 TEST(PerformanceTest, MemoryAllocation) {
     auto duration = MeasureTime("Allocate and free 1000 buffers", [&]() {
         for (int i = 0; i < 1000; i++) {
@@ -137,7 +137,7 @@ TEST(PerformanceTest, MemoryAllocation) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试文件I/O性能
+// Test file I/O performance
 TEST(PerformanceTest, FileIO) {
     std::string test_file = "perf_test_temp.json";
 
@@ -167,7 +167,7 @@ TEST(PerformanceTest, FileIO) {
     EXPECT_LT(read_duration.count(), 1000);
 }
 
-// 测试线程创建性能
+// Test thread creation performance
 TEST(PerformanceTest, ThreadCreation) {
     auto duration = MeasureTime("Create and join 100 threads", [&]() {
         std::vector<std::thread> threads;
@@ -184,7 +184,7 @@ TEST(PerformanceTest, ThreadCreation) {
     EXPECT_LT(duration.count(), 5000); // Should complete in less than 5 seconds
 }
 
-// 测试锁性能
+// Test lock performance
 TEST(PerformanceTest, LockPerformance) {
     std::mutex mutex;
     int counter = 0;
@@ -200,7 +200,7 @@ TEST(PerformanceTest, LockPerformance) {
     EXPECT_EQ(counter, 100000);
 }
 
-// 测试原子操作性能
+// Test atomic operation performance
 TEST(PerformanceTest, AtomicPerformance) {
     std::atomic<int> counter(0);
 
@@ -214,7 +214,7 @@ TEST(PerformanceTest, AtomicPerformance) {
     EXPECT_EQ(counter.load(), 100000);
 }
 
-// 测试客户端创建性能
+// Test client creation performance
 TEST(PerformanceTest, ClientCreation) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -228,7 +228,7 @@ TEST(PerformanceTest, ClientCreation) {
     EXPECT_LT(duration.count(), 5000); // Should complete in less than 5 seconds
 }
 
-// 测试并发JSON解析性能
+// Test concurrent JSON parsing performance
 TEST(PerformanceTest, ConcurrentJSONParsing) {
     const int num_threads = 4;
     const int num_operations = 250;
@@ -252,7 +252,7 @@ TEST(PerformanceTest, ConcurrentJSONParsing) {
     EXPECT_LT(duration.count(), 2000); // Should complete in less than 2 seconds
 }
 
-// 测试排序性能
+// Test sorting performance
 TEST(PerformanceTest, SortingPerformance) {
     std::vector<int> data(100000);
     std::random_device rd;
@@ -271,7 +271,7 @@ TEST(PerformanceTest, SortingPerformance) {
     EXPECT_TRUE(std::is_sorted(data.begin(), data.end()));
 }
 
-// 测试查找性能
+// Test lookup performance
 TEST(PerformanceTest, LookupPerformance) {
     std::map<std::string, int> map;
 
@@ -289,7 +289,7 @@ TEST(PerformanceTest, LookupPerformance) {
     EXPECT_LT(duration.count(), 100); // Should be very fast
 }
 
-// 测试字符串格式化性能
+// Test string formatting performance
 TEST(PerformanceTest, StringFormatting) {
     auto duration = MeasureTime("String formatting 10000 times", [&]() {
         for (int i = 0; i < 10000; i++) {
@@ -300,7 +300,7 @@ TEST(PerformanceTest, StringFormatting) {
     EXPECT_LT(duration.count(), 500); // Should complete in less than 500ms
 }
 
-// 测试随机数生成性能
+// Test random number generation performance
 TEST(PerformanceTest, RandomNumberGeneration) {
     std::random_device rd;
     std::mt19937 gen(rd());
@@ -316,7 +316,7 @@ TEST(PerformanceTest, RandomNumberGeneration) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试哈希计算性能
+// Test hash calculation performance
 TEST(PerformanceTest, HashCalculation) {
     std::hash<std::string> hasher;
     std::string data = "test_string_for_hashing";
@@ -331,7 +331,7 @@ TEST(PerformanceTest, HashCalculation) {
     EXPECT_LT(duration.count(), 100); // Should be very fast
 }
 
-// 测试深拷贝性能
+// Test deep copy performance
 TEST(PerformanceTest, DeepCopyPerformance) {
     std::map<std::string, std::vector<int>> source;
 
@@ -347,7 +347,7 @@ TEST(PerformanceTest, DeepCopyPerformance) {
     EXPECT_LT(duration.count(), 100); // Should be fast
 }
 
-// 测试动态分配性能
+// Test dynamic allocation performance
 TEST(PerformanceTest, DynamicAllocation) {
     auto duration = MeasureTime("Dynamic allocation 10000 times", [&]() {
         for (int i = 0; i < 10000; i++) {
@@ -360,7 +360,7 @@ TEST(PerformanceTest, DynamicAllocation) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试异常处理性能
+// Test exception handling performance
 TEST(PerformanceTest, ExceptionHandling) {
     auto duration = MeasureTime("Exception handling 1000 times", [&]() {
         for (int i = 0; i < 1000; i++) {
@@ -375,7 +375,7 @@ TEST(PerformanceTest, ExceptionHandling) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试虚函数调用性能
+// Test virtual function call performance
 TEST(PerformanceTest, VirtualFunctionCall) {
     struct Base {
         virtual int Calculate(int x) = 0;
@@ -402,7 +402,7 @@ TEST(PerformanceTest, VirtualFunctionCall) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试shared_ptr性能
+// Test shared_ptr performance
 TEST(PerformanceTest, SharedPtrPerformance) {
     auto duration = MeasureTime("Shared_ptr operations 10000 times", [&]() {
         auto ptr = std::make_shared<int>(42);
@@ -416,7 +416,7 @@ TEST(PerformanceTest, SharedPtrPerformance) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试正则表达式性能
+// Test regular expression performance
 TEST(PerformanceTest, RegexPerformance) {
     std::regex pattern(R"(\d{3}-\d{3}-\d{4})");
     std::string text = "Phone: 123-456-7890";
@@ -431,7 +431,7 @@ TEST(PerformanceTest, RegexPerformance) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试时间转换性能
+// Test time conversion performance
 TEST(PerformanceTest, TimeConversion) {
     auto duration = MeasureTime("Time operations 10000 times", [&]() {
         for (int i = 0; i < 10000; i++) {
@@ -445,7 +445,7 @@ TEST(PerformanceTest, TimeConversion) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试类型转换性能
+// Test type conversion performance
 TEST(PerformanceTest, TypeConversion) {
     auto duration = MeasureTime("Type conversions 100000 times", [&]() {
         for (int i = 0; i < 100000; i++) {
@@ -460,7 +460,7 @@ TEST(PerformanceTest, TypeConversion) {
     EXPECT_LT(duration.count(), 2000); // Should complete in less than 2 seconds
 }
 
-// 测试容器迭代性能
+// Test container iteration performance
 TEST(PerformanceTest, ContainerIteration) {
     std::vector<int> vec(100000);
     for (size_t i = 0; i < vec.size(); i++) {
@@ -478,7 +478,7 @@ TEST(PerformanceTest, ContainerIteration) {
     EXPECT_LT(duration.count(), 100); // Should be very fast
 }
 
-// 测试内存拷贝性能
+// Test memory copy performance
 TEST(PerformanceTest, MemoryCopy) {
     std::vector<int> source(100000);
     std::vector<int> dest(100000);
@@ -495,7 +495,7 @@ TEST(PerformanceTest, MemoryCopy) {
     EXPECT_EQ(source, dest);
 }
 
-// 测试条件分支性能
+// Test conditional branching performance
 TEST(PerformanceTest, ConditionalBranching) {
     auto duration = MeasureTime("Conditional branching 1000000 times", [&]() {
         int count = 0;
@@ -514,7 +514,7 @@ TEST(PerformanceTest, ConditionalBranching) {
     EXPECT_LT(duration.count(), 100); // Should be very fast
 }
 
-// 测试循环性能
+// Test loop performance
 TEST(PerformanceTest, LoopPerformance) {
     auto duration = MeasureTime("Loop 10000000 iterations", [&]() {
         volatile int sum = 0;
@@ -526,7 +526,7 @@ TEST(PerformanceTest, LoopPerformance) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 测试函数调用开销
+// Test function call overhead
 TEST(PerformanceTest, FunctionCallOverhead) {
     std::function<int(int)> func = [](int x) {
         return x * 2;
@@ -543,7 +543,7 @@ TEST(PerformanceTest, FunctionCallOverhead) {
     EXPECT_LT(duration.count(), 2000); // Should complete in less than 2 seconds
 }
 
-// 测试lambda性能
+// Test lambda performance
 TEST(PerformanceTest, LambdaPerformance) {
     auto lambda = [](int x) { return x * x; };
 
@@ -558,7 +558,7 @@ TEST(PerformanceTest, LambdaPerformance) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 压力测试：高负载
+// Stress test: high load
 TEST(PerformanceTest, HighLoadStress) {
     const int num_operations = 100000;
 
@@ -582,7 +582,7 @@ TEST(PerformanceTest, HighLoadStress) {
     EXPECT_LT(duration.count(), 5000); // Should complete in less than 5 seconds
 }
 
-// 内存使用测试
+// Memory usage test
 TEST(PerformanceTest, MemoryUsage) {
     size_t initial_memory = 0;
 
@@ -597,7 +597,7 @@ TEST(PerformanceTest, MemoryUsage) {
     EXPECT_LT(duration.count(), 1000); // Should complete in less than 1 second
 }
 
-// 吞吐量测试
+// Throughput test
 TEST(PerformanceTest, Throughput) {
     const int num_items = 100000;
     std::vector<std::string> items;

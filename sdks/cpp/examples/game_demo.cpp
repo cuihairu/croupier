@@ -62,23 +62,23 @@ static std::string player_fields_schema(bool with_required) {
 }
 
 static std::pair<std::string, std::string> demo_schema_for(const std::string& id) {
-    // 与 Go/Python/Java/JS demo 契约逐一对齐（六语言共享同一契约槽位，
-    // 任一语言的简形状/包装形态都会在其他 SDK 重连时覆盖正确 schema，
-    // 造成页面绑定反复 stale——线上实证）。基准 = Go demo main.go。
+    // Aligned one-to-one with the Go/Python/Java/JS demo contract (all six languages share the same contract slots;
+    // a simplified/wrapped shape in any language overwrites the correct schema on other SDKs' reconnects,
+    // leaving page bindings stale repeatedly — observed in production). Reference = Go demo main.go.
     const std::string dt = "{\"type\":\"string\",\"format\":\"date-time\"}";
     const std::string id_required_in = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + "},\"required\":[\"id\"]}";
-    // delete 类输出与 Go/Python/Java demo 对齐：{id, deleted}（required）。
-    // 此前 player.delete 声明 {playerId}、order.delete 声明 {deleted}，
-    // 六语言共享契约槽位下 schema 互相覆盖。
+    // Delete outputs align with the Go/Python/Java demos: {id, deleted} (required).
+    // Previously player.delete declared {playerId} and order.delete declared {deleted},
+    // so the schemas overwrote each other across the six languages' shared contract slots.
     const std::string delete_out = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + ",\"deleted\":{\"type\":\"boolean\"}},\"required\":[\"id\",\"deleted\"]}";
     const std::string pagination_in = "{\"type\":\"object\",\"properties\":{\"page\":{\"type\":\"integer\",\"minimum\":1},\"pageSize\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100}}}";
-    // 各资源平铺输出（含时间戳字段），与 Go demo 的 *Schema 常量一致。
+    // Flat outputs for each resource (including timestamp fields), consistent with the Go demo's *Schema constants.
     const std::string player_out = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + ",\"name\":" + SCHEMA_STR + ",\"level\":" + SCHEMA_INT + ",\"vip\":" + SCHEMA_INT + ",\"gold\":" + SCHEMA_INT + ",\"status\":" + SCHEMA_STR + ",\"server\":" + SCHEMA_STR + ",\"createdAt\":" + dt + ",\"updatedAt\":" + dt + ",\"lastLoginAt\":" + dt + ",\"profile\":" + SCHEMA_OBJ + "}}";
     const std::string order_out = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + ",\"playerId\":" + SCHEMA_STR + ",\"productId\":" + SCHEMA_STR + ",\"amount\":" + SCHEMA_INT + ",\"currency\":" + SCHEMA_STR + ",\"status\":" + SCHEMA_STR + ",\"channel\":" + SCHEMA_STR + ",\"createdAt\":" + dt + ",\"updatedAt\":" + dt + ",\"attributes\":" + SCHEMA_OBJ + "}}";
     const std::string leaderboard_out = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + ",\"playerId\":" + SCHEMA_STR + ",\"playerName\":" + SCHEMA_STR + ",\"score\":" + SCHEMA_INT + ",\"rank\":" + SCHEMA_INT + ",\"updatedAt\":" + dt + "}}";
     const std::string inventory_out = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + ",\"templateId\":" + SCHEMA_STR + ",\"name\":" + SCHEMA_STR + ",\"quantity\":" + SCHEMA_INT + ",\"rarity\":" + SCHEMA_STR + ",\"updatedAt\":" + dt + "}}";
     const std::string mail_out = "{\"type\":\"object\",\"properties\":{\"id\":" + std::string(SCHEMA_STR) + ",\"playerId\":" + SCHEMA_STR + ",\"title\":" + SCHEMA_STR + ",\"content\":" + SCHEMA_STR + ",\"status\":" + SCHEMA_STR + ",\"reward\":" + SCHEMA_OBJ + ",\"sentAt\":" + dt + ",\"updatedAt\":" + dt + ",\"expireAt\":" + dt + "}}";
-    // 列表分页输出与 Go demo demoCollectionSchema 对齐（items 为具体记录 schema）。
+    // Paginated list output aligned with the Go demo's demoCollectionSchema (items is the concrete record schema).
     auto collection = [](const std::string& item) {
         return "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":" + item + "},\"total\":{\"type\":\"integer\"},\"page\":{\"type\":\"integer\"},\"pageSize\":{\"type\":\"integer\"}},\"required\":[\"items\",\"total\",\"page\",\"pageSize\"]}";
     };

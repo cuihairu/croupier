@@ -44,7 +44,7 @@ public:
                 (void)request.ParseFromArray(body.data(), static_cast<int>(body.size()));
                 last_service_id_ = request.service_id();
                 last_function_count_ = static_cast<int>(request.functions_size());
-                // CR-FIX-11：捕获握手 metadata["authToken"]（平台保留键）。
+                // CR-FIX-11: capture the handshake metadata["authToken"] (platform-reserved key).
                 if (request.metadata().count("authToken") > 0) {
                     last_auth_token_ = request.metadata().at("authToken");
                 } else {
@@ -145,8 +145,8 @@ TEST(ProviderLifecycleTest, ConnectRegistersFunctionsAndReceivesSession) {
 }
 
 TEST(ProviderLifecycleTest, ConnectCarriesAuthTokenInMetadata) {
-    // CR-FIX-11：authToken 注入握手 metadata["authToken"]（平台保留键，
-    // agent 校验后丢弃）；未配置时不携带该键。
+    // CR-FIX-11: authToken is injected into handshake metadata["authToken"] (a platform-reserved key,
+    // validated then discarded by the agent); omitted when not configured.
     FakeAgent agent;
     ClientConfig config = ProviderConfig(agent.address(), /*heartbeat_interval=*/60);
     config.auth_token = "  secret  ";
@@ -250,7 +250,7 @@ TEST(ProviderLifecycleTest, ReconnectsAfterAgentRestart) {
     // Kill and immediately restart the agent on the same port. The client's
     // existing TCP session dies, so the next heartbeat fails and triggers a
     // reconnect, which can succeed because the listener is already back.
-    // （快重启场景：第一次重连即成功，不经过 Connect() 失败路径。）
+    // (Fast-restart scenario: the first reconnect succeeds immediately, without going through the Connect() failure path.)
     agent.stop();
     agent.restart();
 
@@ -266,10 +266,10 @@ TEST(ProviderLifecycleTest, ReconnectsAfterAgentRestart) {
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
 }
 
-// 慢重启自愈回归（2026-09-11 线上 cpp demo 挂起）：agent 停机窗口跨过至少
-// 一次失败的重连尝试后恢复，client 必须继续重试而不是放弃。修复前
-// stopHeartbeatLoop 的 self-stop 分支置位 should_stop_heartbeat_，
-// reconnectLoop 在第一次 Connect() 失败后即静默退出、永不恢复。
+// Slow-restart self-healing regression (2026-09-11: the production cpp demo hung): after the agent outage
+// window spans at least one failed reconnect attempt before recovery, the client must keep retrying instead of
+// giving up. Before the fix, the self-stop branch in stopHeartbeatLoop set should_stop_heartbeat_,
+// and reconnectLoop silently exited after the first Connect() failure and never recovered.
 TEST(ProviderLifecycleTest, ReconnectsAfterSlowAgentRestart) {
     FakeAgent agent;
     ClientConfig config = ProviderConfig(agent.address(), /*heartbeat_interval=*/1);
@@ -279,8 +279,8 @@ TEST(ProviderLifecycleTest, ReconnectsAfterSlowAgentRestart) {
     ASSERT_TRUE(client.Connect());
     EXPECT_EQ(1, agent.connect_requests());
 
-    // agent 停机 8s：心跳失败触发重连，第一次尝试撞上无 listener 的端口
-    // 失败（connection refused），此后进入 5s 重试等待。
+    // Agent down for 8s: heartbeat failure triggers a reconnect; the first attempt hits a port with no listener
+    // and fails (connection refused), then a 5s retry wait follows.
     agent.stop();
     std::this_thread::sleep_for(std::chrono::seconds(8));
 
@@ -313,15 +313,15 @@ TEST(ProviderLifecycleTest, CloseClearsState) {
 
 namespace croupier::sdk::test {
 
-// 单线程游戏服兼容：inbound_workers=1 → 入站 worker 池为 1（handler 串行）。
+// Single-threaded game server compatibility: inbound_workers=1 → inbound worker pool of 1 (serial handlers).
 TEST(ProviderLifecycleTest, InboundWorkersSerialMode) {
     EXPECT_EQ(1, [] {
         ::croupier::sdk::TCPTransport::SetInboundWorkerCount(1);
         const int n = ::croupier::sdk::TCPTransport::InboundWorkerCount();
-        ::croupier::sdk::TCPTransport::SetInboundWorkerCount(0); // 恢复默认
+        ::croupier::sdk::TCPTransport::SetInboundWorkerCount(0); // restore the default
         return n;
     }());
-    // 恢复后回到默认（>=2）
+    // Back to the default after restoring (>=2)
     EXPECT_GE(::croupier::sdk::TCPTransport::InboundWorkerCount(), 2);
 }
 

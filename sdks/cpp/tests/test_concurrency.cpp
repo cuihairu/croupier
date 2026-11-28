@@ -13,9 +13,9 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// ========== 并发测试套件 ==========
+// ========== Concurrency test suite ==========
 
-// 测试多线程创建客户端
+// Test creating clients from multiple threads
 TEST(ConcurrencyTest, MultipleClientsCreation) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -41,7 +41,7 @@ TEST(ConcurrencyTest, MultipleClientsCreation) {
     EXPECT_EQ(success_count.load(), num_threads);
 }
 
-// 测试多线程配置加载
+// Test concurrent config loading from multiple threads
 TEST(ConcurrencyTest, ConcurrentConfigLoad) {
     const int num_threads = 20;
     std::vector<std::thread> threads;
@@ -67,7 +67,7 @@ TEST(ConcurrencyTest, ConcurrentConfigLoad) {
     EXPECT_EQ(success_count.load(), num_threads);
 }
 
-// 测试多线程 JSON 解析
+// Test concurrent JSON parsing from multiple threads
 TEST(ConcurrencyTest, ConcurrentJSONParsing) {
     const int num_threads = 10;
     const int num_operations = 100;
@@ -97,7 +97,7 @@ TEST(ConcurrencyTest, ConcurrentJSONParsing) {
     EXPECT_EQ(success_count.load(), num_threads * num_operations);
 }
 
-// 测试共享数据访问
+// Test shared data access
 TEST(ConcurrencyTest, SharedConfigAccess) {
     const int num_threads = 10;
     const int num_operations = 1000;
@@ -125,7 +125,7 @@ TEST(ConcurrencyTest, SharedConfigAccess) {
     EXPECT_EQ(read_count.load(), num_threads * num_operations);
 }
 
-// 测试竞态条件
+// Test race conditions
 TEST(ConcurrencyTest, RaceConditionTest) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -146,7 +146,7 @@ TEST(ConcurrencyTest, RaceConditionTest) {
     EXPECT_EQ(counter.load(), num_threads * 1000);
 }
 
-// 测试死锁场景
+// Test deadlock scenarios
 TEST(ConcurrencyTest, NoDeadlockWithMultipleLocks) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -175,7 +175,7 @@ TEST(ConcurrencyTest, NoDeadlockWithMultipleLocks) {
     EXPECT_EQ(success_count.load(), num_threads);
 }
 
-// 测试读写锁模式
+// Test read/write lock pattern
 TEST(ConcurrencyTest, ReadWritePattern) {
     const int num_readers = 10;
     const int num_writers = 2;
@@ -216,7 +216,7 @@ TEST(ConcurrencyTest, ReadWritePattern) {
     EXPECT_EQ(write_count.load(), num_writers * 100);
 }
 
-// 测试线程局部存储
+// Test thread-local storage
 TEST(ConcurrencyTest, ThreadLocalData) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -240,7 +240,7 @@ TEST(ConcurrencyTest, ThreadLocalData) {
     EXPECT_EQ(success_count.load(), num_threads);
 }
 
-// 测试同步点
+// Test synchronization points
 TEST(ConcurrencyTest, BarrierSynchronization) {
     const int num_threads = 5;
     std::vector<std::thread> threads;
@@ -272,7 +272,7 @@ TEST(ConcurrencyTest, BarrierSynchronization) {
     EXPECT_EQ(phase2_count.load(), num_threads);
 }
 
-// 测试latch同步
+// Test latch synchronization
 TEST(ConcurrencyTest, LatchSynchronization) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -299,7 +299,7 @@ TEST(ConcurrencyTest, LatchSynchronization) {
     }
 }
 
-// 测试条件变量
+// Test condition variables
 TEST(ConcurrencyTest, ConditionVariableNotification) {
     std::mutex mutex;
     std::condition_variable cv;
@@ -333,7 +333,7 @@ TEST(ConcurrencyTest, ConditionVariableNotification) {
     EXPECT_EQ(processed_count.load(), num_threads);
 }
 
-// 测试原子操作
+// Test atomic operations
 TEST(ConcurrencyTest, AtomicOperations) {
     const int num_threads = 10;
     const int num_operations = 1000;
@@ -358,7 +358,7 @@ TEST(ConcurrencyTest, AtomicOperations) {
     EXPECT_EQ(counter.load(), num_threads * num_operations);
 }
 
-// 测试 CAS (Compare-And-Swap)
+// Test CAS (Compare-And-Swap)
 TEST(ConcurrencyTest, CompareAndSwap) {
     const int num_threads = 10;
     const int num_operations = 100;
@@ -387,7 +387,7 @@ TEST(ConcurrencyTest, CompareAndSwap) {
     EXPECT_EQ(value.load(), success_count.load());
 }
 
-// 测试内存顺序
+// Test memory ordering
 TEST(ConcurrencyTest, MemoryOrdering) {
     std::atomic<int> data1(0);
     std::atomic<int> data2(0);
@@ -410,7 +410,7 @@ TEST(ConcurrencyTest, MemoryOrdering) {
     reader.join();
 }
 
-// 测试高并发场景
+// Test high-concurrency scenario
 TEST(ConcurrencyTest, HighConcurrencyStress) {
     const int num_threads = 50;
     const int num_operations = 1000;
@@ -432,7 +432,7 @@ TEST(ConcurrencyTest, HighConcurrencyStress) {
     EXPECT_EQ(total_operations.load(), num_threads * num_operations);
 }
 
-// 测试线程池模式
+// Test thread pool pattern
 TEST(ConcurrencyTest, ThreadPoolPattern) {
     const int num_workers = 4;
     const int num_tasks = 20;
@@ -489,7 +489,7 @@ TEST(ConcurrencyTest, ThreadPoolPattern) {
     EXPECT_EQ(completed_tasks.load(), num_tasks);
 }
 
-// 测试生产者-消费者模式
+// Test producer-consumer pattern
 TEST(ConcurrencyTest, ProducerConsumer) {
     const int num_producers = 3;
     const int num_consumers = 2;
@@ -548,7 +548,7 @@ TEST(ConcurrencyTest, ProducerConsumer) {
     EXPECT_EQ(consumed_count.load(), num_producers * items_per_producer);
 }
 
-// 测试并发创建销毁
+// Test concurrent creation and destruction
 TEST(ConcurrencyTest, RapidCreateDestroy) {
     const int num_threads = 10;
     const int num_iterations = 100;
@@ -578,7 +578,7 @@ TEST(ConcurrencyTest, RapidCreateDestroy) {
     EXPECT_EQ(success_count.load(), num_threads * num_iterations);
 }
 
-// 测试超时场景
+// Test timeout scenarios
 TEST(ConcurrencyTest, TimeoutScenarios) {
     std::mutex mutex;
     std::condition_variable cv;
@@ -601,7 +601,7 @@ TEST(ConcurrencyTest, TimeoutScenarios) {
     notifier.join();
 }
 
-// 测试递归锁
+// Test recursive lock
 TEST(ConcurrencyTest, RecursiveLock) {
     std::recursive_mutex mutex;
     int counter = 0;
@@ -624,7 +624,7 @@ TEST(ConcurrencyTest, RecursiveLock) {
     EXPECT_EQ(counter, 3);
 }
 
-// 测试once_flag
+// Test once_flag
 TEST(ConcurrencyTest, CallOnce) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -646,7 +646,7 @@ TEST(ConcurrencyTest, CallOnce) {
     EXPECT_EQ(init_count.load(), 1);
 }
 
-// 测试并发vector操作
+// Test concurrent vector operations
 TEST(ConcurrencyTest, ConcurrentVectorPushBack) {
     const int num_threads = 10;
     const int num_operations = 100;
@@ -670,7 +670,7 @@ TEST(ConcurrencyTest, ConcurrentVectorPushBack) {
     EXPECT_EQ(vec.size(), num_threads * num_operations);
 }
 
-// 测试并发map操作
+// Test concurrent map operations
 TEST(ConcurrencyTest, ConcurrentMapOperations) {
     const int num_threads = 10;
     const int num_operations = 100;

@@ -1,6 +1,6 @@
-"""Coverage 收尾：补齐 __init__ / dispatcher / invoker / openapi / tcp 剩余未覆盖行。
+"""Coverage closeout: fill remaining uncovered lines in __init__ / dispatcher / invoker / openapi / tcp.
 
-只新增测试，不改动产品代码。覆盖目标见各 test 的注释。
+Tests only; product code unchanged. Coverage targets are described in each test's comments.
 """
 
 import hashlib
@@ -40,7 +40,7 @@ from fake_agent import FakePeer
 
 
 def encode_file_push(transfer_id: str, file_name: str, sha256: str, data: bytes) -> bytes:
-    """手写 protobuf wire 编码 FilePushRequest（与 test_file_push 保持一致）。"""
+    """Manually encode FilePushRequest in protobuf wire format (kept in sync with test_file_push)."""
 
     def varint(value: int) -> bytes:
         out = b""
@@ -65,7 +65,7 @@ def encode_file_push(transfer_id: str, file_name: str, sha256: str, data: bytes)
 
 
 def decode_file_push_response(raw: bytes) -> dict:
-    """手写 protobuf wire 解码 FilePushResponse -> {1:id, 2:ok, 3:path, 4:error}。"""
+    """Manually decode FilePushResponse from protobuf wire format -> {1:id, 2:ok, 3:path, 4:error}."""
     idx = 0
     out: dict = {1: "", 2: False, 3: "", 4: ""}
     while idx < len(raw):
@@ -116,7 +116,7 @@ def make_push_client(staging: str, max_size: int = 1024) -> CroupierClient:
 
 
 def test_load_proto_module_unloadable_spec(monkeypatch):
-    """spec_from_file_location 返回 None 时抛 ImportError（防御分支）。"""
+    """Raise ImportError when spec_from_file_location returns None (defensive branch)."""
     module_name = "croupier.agent.v1.register_pb2"
     monkeypatch.delitem(sys.modules, module_name, raising=False)
     monkeypatch.setattr(
@@ -132,7 +132,7 @@ def test_normalize_hint_key_blank_returns_none():
 
 
 def test_set_field_hint_underscore_key_normalized():
-    """x_ 前缀变体应归一为 x- 形式。"""
+    """The x_ prefix variant should be normalized to x- form."""
     descriptor = set_field_hint(
         FunctionDescriptor(id="player.ban", version="1.0.0"),
         "id",
@@ -150,7 +150,7 @@ def test_set_field_widget_blank_rejected():
 
 
 def test_capabilities_upload_success(tmp_path):
-    """能力清单上传成功路径：对端按协议回 req+1 响应 → LOG.info 成功分支。"""
+    """Capability-list upload success path: peer replies with req+1 per protocol -> LOG.info success branch."""
     peer = FakePeer()
     try:
         config = ClientConfig(control_addr=peer.addr(), timeout_seconds=5)
@@ -176,37 +176,37 @@ def make_validating_client(schema) -> CroupierClient:
 
 
 def test_validate_inbound_unknown_function_skips():
-    """无 descriptor 的函数直接跳过校验（服务端仍是权威校验方）。"""
+    """Functions without a descriptor skip validation (the server remains the authoritative validator)."""
     client = CroupierClient(ClientConfig(validate_input_payloads=True))
-    # 不应抛错
+    # must not raise
     client._validate_inbound_payload("missing.fn", b"{}")
 
 
 def test_validate_inbound_bytes_schema():
-    """bytes 形态 input_schema 应先解码为 JSON dict 再校验。"""
+    """Bytes-form input_schema should be decoded to a JSON dict before validation."""
     client = make_validating_client(json.dumps({"type": "object"}).encode())
-    client._validate_inbound_payload("f.demo", b"{}")  # 通过
+    client._validate_inbound_payload("f.demo", b"{}")  # passes
     with pytest.raises(ValueError, match="payload must be valid JSON"):
         client._validate_inbound_payload("f.demo", b"not-json")
 
 
 def test_validate_inbound_string_schema():
-    """str(JSON) 形态 input_schema 走 json.loads 后校验。"""
+    """String(JSON)-form input_schema goes through json.loads before validation."""
     client = make_validating_client('{"type":"object","required":["id"]}')
-    client._validate_inbound_payload("f.demo", b'{"id":"p1"}')  # 通过
+    client._validate_inbound_payload("f.demo", b'{"id":"p1"}')  # passes
     with pytest.raises(ValueError, match="payload validation failed"):
         client._validate_inbound_payload("f.demo", b"{}")
 
 
 def test_validate_inbound_non_dict_schema_skips():
-    """schema 非 dict（如空字符串）时跳过校验。"""
+    """Skip validation when schema is not a dict (e.g. empty string)."""
     client = make_validating_client("")
-    # 若未跳过，invalid JSON 会先抛错
+    # If not skipped, invalid JSON would raise first
     client._validate_inbound_payload("f.demo", b"not-json")
 
 
 def test_inbound_dispatch_stream_task_not_found():
-    """MSG_STREAM_TASK_REQUEST 分发：未知 task 返回 error 事件。"""
+    """MSG_STREAM_TASK_REQUEST dispatch: an unknown task returns an error event."""
     client = CroupierClient(ClientConfig())
     client.register_function(
         FunctionDescriptor(id="player.ban", version="1.0.0"), lambda m, p: b"ok"
@@ -222,7 +222,7 @@ def test_inbound_dispatch_stream_task_not_found():
 
 
 def test_inbound_dispatch_file_push_disabled(tmp_path):
-    """MSG_PROVIDER_FILE_PUSH_REQ 分发：未开启时拒绝。"""
+    """MSG_PROVIDER_FILE_PUSH_REQ dispatch: reject when the feature is disabled."""
     config = ClientConfig(enable_file_transfer=False, file_staging_dir=str(tmp_path))
     client = CroupierClient(config)
     raw = client._handle_inbound(protocol.MSG_PROVIDER_FILE_PUSH_REQ, 7, b"")
@@ -248,7 +248,7 @@ def test_file_push_missing_checksum_rejected(tmp_path):
 
 
 def test_file_push_staging_escape_rejected(tmp_path, monkeypatch):
-    """abspath 防御分支：暂存目录被解析为不一致路径时拒绝。"""
+    """abspath defensive branch: reject when the staging dir resolves to a different path."""
     staging = str(tmp_path / "staging")
     client = make_push_client(staging)
     data = b"x"
@@ -273,7 +273,7 @@ def test_decode_file_push_request_rejects_non_length_wire_type():
 
 
 def _decode_varint(value: int) -> bytes:
-    """长度 varint 编码（与 test_file_push.encode_file_push 同形）。"""
+    """Encode a length varint (same shape as test_file_push.encode_file_push)."""
     out = b""
     while value >= 0x80:
         out += bytes([(value & 0x7F) | 0x80])
@@ -286,29 +286,29 @@ def _field(field_number: int, value: bytes) -> bytes:
 
 
 def test_decode_file_push_request_truncated_varint_rejected():
-    """C-012：长度 varint 截断 → ValueError，而非 IndexError 崩溃。"""
-    # field 1 标记后跟 0x80（MSB 置位表示续字节），body 即结束
+    """C-012: truncated length varint -> ValueError instead of an IndexError crash."""
+    # field 1 tag followed by 0x80 (MSB set means a continuation byte), then body ends
     with pytest.raises(ValueError, match="truncated varint length"):
         CroupierClient._decode_file_push_request(b"\x0a\x80")
 
 
 def test_decode_file_push_request_varint_overflow_rejected():
-    """C-012：超过 10 字节（64 位上限）的 varint → ValueError。"""
-    body = b"\x0a" + b"\x80" * 10  # 11 个续字节，无终止
+    """C-012: varint longer than 10 bytes (64-bit limit) -> ValueError."""
+    body = b"\x0a" + b"\x80" * 10  # 11 continuation bytes, no terminator
     with pytest.raises(ValueError, match="varint length overflows 64 bits"):
         CroupierClient._decode_file_push_request(body)
 
 
 def test_decode_file_push_request_length_exceeds_body_rejected():
-    """C-012：声明长度超出剩余 body → ValueError，不再静默截断。"""
-    # field 1，声明 100 字节，但 body 只剩 5 字节 → 必须抛错
+    """C-012: declared length exceeds remaining body -> ValueError instead of silent truncation."""
+    # field 1 declares 100 bytes but only 5 remain in body -> must raise
     body = b"\x0a" + _decode_varint(100) + b"hello"
     with pytest.raises(ValueError, match="exceeds body"):
         CroupierClient._decode_file_push_request(body)
 
 
 def test_decode_file_push_request_valid_still_decodes():
-    """C-012 回归：合法请求照常解码（不因新校验破坏正常路径）。"""
+    """C-012 regression: valid requests still decode (new checks do not break the happy path)."""
     sha = "ab" * 32
     body = (
         _field(1, b"t-12")
@@ -324,7 +324,7 @@ def test_decode_file_push_request_valid_still_decodes():
 
 
 def test_encode_file_push_response_multibyte_varint():
-    """长度 ≥ 0x80 的字段值应编码为多字节 varint。"""
+    """Field values with length >= 0x80 should encode as multi-byte varints."""
     transfer_id = "t" * 300
     stored_path = "p" * 300
     error = "e" * 300
@@ -338,7 +338,7 @@ def test_encode_file_push_response_multibyte_varint():
 
 
 def test_active_call_tracker_exit_swallows_acquire_failure():
-    """__exit__ 中 acquire 异常必须被吞掉（drain 协调不能被信号量异常打断）。"""
+    """Exceptions from acquire in __exit__ must be swallowed (drain coordination must not break on semaphore errors)."""
 
     class _BrokenSemaphore:
         def __init__(self) -> None:
@@ -354,12 +354,12 @@ def test_active_call_tracker_exit_swallows_acquire_failure():
     client._active_calls = _BrokenSemaphore()
     tracker = client._active_call_tracker()
     tracker.__enter__()
-    tracker.__exit__(None, None, None)  # 不应抛错
+    tracker.__exit__(None, None, None)  # must not raise
     assert client._active_calls._counter == 0
 
 
 def test_drain_and_reconnect_timeout_logged(monkeypatch):
-    """30 秒排空超时分支：打桩 time.monotonic 直接越过 deadline。"""
+    """30-second drain timeout branch: stub time.monotonic to jump past the deadline."""
     client = CroupierClient(ClientConfig(auto_reconnect=False))
     client._active_calls._counter = 2  # type: ignore[attr-defined]
 
@@ -377,7 +377,7 @@ def test_drain_and_reconnect_timeout_logged(monkeypatch):
 
 def test_send_drain_complete_without_session_is_noop():
     client = CroupierClient(ClientConfig())
-    client._send_drain_complete()  # 未连接：静默返回
+    client._send_drain_complete()  # disconnected: return silently
 
 
 def test_start_heartbeat_loop_skips_when_thread_alive():
@@ -386,7 +386,7 @@ def test_start_heartbeat_loop_skips_when_thread_alive():
     try:
         assert client._heartbeat_thread is not None and client._heartbeat_thread.is_alive()
         first = client._heartbeat_thread
-        client._start_heartbeat_loop()  # 存活时不应重建线程
+        client._start_heartbeat_loop()  # must not recreate the thread while it is alive
         assert client._heartbeat_thread is first
     finally:
         client._heartbeat_stop.set()
@@ -395,7 +395,7 @@ def test_start_heartbeat_loop_skips_when_thread_alive():
 
 
 def test_heartbeat_loop_without_auto_reconnect_continues():
-    """auto_reconnect=False 时心跳失败仅告警并 continue。"""
+    """With auto_reconnect=False, heartbeat failure only warns and continues."""
 
     class _OneShotEvent:
         def __init__(self) -> None:
@@ -419,7 +419,7 @@ def test_heartbeat_loop_without_auto_reconnect_continues():
     client._send_heartbeat = _broken_heartbeat
     stop_event = _OneShotEvent()
     client._heartbeat_stop = stop_event  # type: ignore[assignment]
-    client._heartbeat_loop()  # 应跑完一轮后退出，不抛错
+    client._heartbeat_loop()  # should run one iteration and exit without raising
     assert stop_event._calls == 2
 
 
@@ -427,7 +427,7 @@ def test_heartbeat_loop_without_auto_reconnect_continues():
 
 
 def test_clear_handles_queue_emptied_between_checks(monkeypatch):
-    """clear() 的 queue.Empty 竞态分支：empty() 为 False 但 get_nowait 抛空。"""
+    """clear() queue.Empty race branch: empty() returns False but get_nowait raises empty."""
 
     class _RacyQueue:
         def empty(self) -> bool:
@@ -438,14 +438,14 @@ def test_clear_handles_queue_emptied_between_checks(monkeypatch):
 
     dispatcher = MainThreadDispatcher.get_instance()
     monkeypatch.setattr(dispatcher, "_queue", _RacyQueue())
-    dispatcher.clear()  # 不应抛错
+    dispatcher.clear()  # must not raise
 
 
 # ---- croupier/invoker.py --------------------------------------------------
 
 
 def test_ssl_context_loads_client_cert_chain(tmp_path):
-    """https + 双向 TLS：load_cert_chain 成功加载客户端证书。"""
+    """HTTPS + mutual TLS: load_cert_chain successfully loads the client certificate."""
     pytest.importorskip("cryptography")
     import datetime
 
@@ -499,7 +499,7 @@ def test_retry_delay_applies_jitter():
     )
     for _ in range(20):
         delay = _retry_delay_seconds(0, retry)
-        # 100ms ±50% 抖动 → [50, 150]ms
+        # 100ms +/- 50% jitter -> [50, 150]ms
         assert 0.04 <= delay <= 0.16
 
 
@@ -549,7 +549,7 @@ def test_close_swallows_socket_close_failure():
     sock = mock.Mock()
     sock.close.side_effect = OSError("already closed")
     transport._sock = sock
-    transport.close()  # 不应抛错
+    transport.close()  # must not raise
     assert transport._sock is None
     assert not transport.is_connected()
 
@@ -558,5 +558,5 @@ def test_reader_loop_breaks_when_socket_missing():
     transport = TCPTransport(address="127.0.0.1:1")
     transport._running = True
     transport._sock = None
-    transport._reader_loop()  # 应立即退出
+    transport._reader_loop()  # should exit immediately
     assert not transport._running or True

@@ -6,21 +6,21 @@
 
 using namespace croupier::sdk;
 
-// 工具函数测试类
+// Utility function test class
 class UtilsTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        // 初始化测试环境
+        // Initialize the test environment
     }
 
     void TearDown() override {
-        // 清理测试环境
+        // Clean up the test environment
     }
 };
 
-// 测试配置验证函数
+// Test config validation
 TEST_F(UtilsTest, ClientConfigValidation) {
-    // 测试有效配置
+    // Test a valid config
     {
         ClientConfig valid_config;
         valid_config.game_id = "test-game";
@@ -28,40 +28,40 @@ TEST_F(UtilsTest, ClientConfigValidation) {
         valid_config.service_id = "test-service";
         valid_config.agent_addr = "127.0.0.1:19090";
 
-        // 创建客户端应该成功
+        // Creating the client should succeed
         EXPECT_NO_THROW({
             CroupierClient client(valid_config);
         });
     }
 
-    // 测试空 game_id
+    // Test an empty game_id
     {
         ClientConfig invalid_config;
-        invalid_config.game_id = "";  // 空的 game_id
+        invalid_config.game_id = "";  // empty game_id
         invalid_config.env = "development";
         invalid_config.service_id = "test-service";
 
-        // 应该能创建，但会有警告
+        // Should still be creatable, with a warning
         EXPECT_NO_THROW({
             CroupierClient client(invalid_config);
         });
     }
 
-    // 测试无效环境
+    // Test an invalid environment
     {
         ClientConfig config;
         config.game_id = "test-game";
-        config.env = "invalid-environment";  // 无效环境
+        config.env = "invalid-environment";  // invalid environment
         config.service_id = "test-service";
 
-        // 应该能创建，但会有警告
+        // Should still be creatable, with a warning
         EXPECT_NO_THROW({
             CroupierClient client(config);
         });
     }
 }
 
-// 测试 InvokeOptions 创建和验证
+// Test InvokeOptions creation and validation
 TEST_F(UtilsTest, InvokeOptionsCreation) {
     InvokeOptions options;
     options.idempotency_key = "test-key-123";
@@ -82,7 +82,7 @@ TEST_F(UtilsTest, InvokeOptionsCreation) {
     EXPECT_EQ(options.metadata["session_id"], "session456");
 }
 
-// 测试路由策略验证
+// Test routing strategy validation
 TEST_F(UtilsTest, RouteValidation) {
     std::vector<std::string> valid_routes = {"lb", "broadcast", "targeted", "hash"};
 
@@ -90,13 +90,13 @@ TEST_F(UtilsTest, RouteValidation) {
         InvokeOptions options;
         options.route = route;
 
-        // 所有这些都应该是有效的路由类型
+        // All of these should be valid routing types
         EXPECT_FALSE(options.route.empty());
         EXPECT_TRUE(route == "lb" || route == "broadcast" || route == "targeted" || route == "hash");
     }
 }
 
-// 测试TaskEvent结构
+// Test the TaskEvent struct
 TEST_F(UtilsTest, TaskEventCreation) {
     TaskEvent event;
     event.event_type = "progress";
@@ -111,7 +111,7 @@ TEST_F(UtilsTest, TaskEventCreation) {
     EXPECT_TRUE(event.error.empty());
     EXPECT_FALSE(event.done);
 
-    // 测试完成事件
+    // Test a done event
     TaskEvent done_event;
     done_event.event_type = "done";
     done_event.task_id = "job-123";
@@ -122,7 +122,7 @@ TEST_F(UtilsTest, TaskEventCreation) {
     EXPECT_EQ(done_event.event_type, "done");
 }
 
-// 测试错误事件
+// Test an error event
 TEST_F(UtilsTest, TaskEventError) {
     TaskEvent error_event;
     error_event.event_type = "error";
@@ -135,7 +135,7 @@ TEST_F(UtilsTest, TaskEventError) {
     EXPECT_TRUE(error_event.done);
 }
 
-// 测试 FunctionDescriptor 创建
+// Test FunctionDescriptor creation
 TEST_F(UtilsTest, FunctionDescriptorCreation) {
     FunctionDescriptor desc;
     desc.id = "player.ban";
@@ -155,20 +155,20 @@ TEST_F(UtilsTest, FunctionDescriptorCreation) {
     EXPECT_EQ(desc.permission, "player.ban");
 }
 
-// 测试配置边界条件
+// Test config boundary conditions
 TEST_F(UtilsTest, ConfigurationBoundaryConditions) {
-    // 测试超长字符串
+    // Test an overly long string
     ClientConfig config;
-    config.game_id = std::string(1000, 'a'); // 1000 字符的game_id
+    config.game_id = std::string(1000, 'a'); // a 1000-char game_id
     config.env = "development";
     config.service_id = "test";
 
-    // 应该能处理长字符串
+    // Should handle long strings
     EXPECT_NO_THROW({
         CroupierClient client(config);
     });
 
-    // 测试特殊字符
+    // Test special characters
     ClientConfig special_config;
     special_config.game_id = "test-game-#@$%";
     special_config.env = "development";
@@ -179,24 +179,24 @@ TEST_F(UtilsTest, ConfigurationBoundaryConditions) {
     });
 }
 
-// 测试超时配置
+// Test timeout configuration
 TEST_F(UtilsTest, TimeoutConfiguration) {
     ClientConfig config;
     config.game_id = "test";
     config.env = "development";
-    config.timeout_seconds = 60; // 1分钟超时
+    config.timeout_seconds = 60; // 1-minute timeout
 
     EXPECT_EQ(config.timeout_seconds, 60);
 
-    // 测试极端值
-    config.timeout_seconds = 0; // 立即超时
+    // Test extreme values
+    config.timeout_seconds = 0; // immediate timeout
     EXPECT_EQ(config.timeout_seconds, 0);
 
-    config.timeout_seconds = 3600; // 1小时超时
+    config.timeout_seconds = 3600; // 1-hour timeout
     EXPECT_EQ(config.timeout_seconds, 3600);
 }
 
-// 测试认证配置
+// Test authentication configuration
 TEST_F(UtilsTest, AuthenticationConfiguration) {
     ClientConfig config;
     config.game_id = "test";
@@ -211,7 +211,7 @@ TEST_F(UtilsTest, AuthenticationConfiguration) {
     EXPECT_EQ(config.headers["X-Client-Version"], "1.0.0");
 }
 
-// 测试 TLS 配置
+// Test TLS configuration
 TEST_F(UtilsTest, TLSConfiguration) {
     ClientConfig config;
     config.game_id = "test";
@@ -229,7 +229,7 @@ TEST_F(UtilsTest, TLSConfiguration) {
     EXPECT_FALSE(config.server_name.empty());
 }
 
-// 测试幂等键生成逻辑
+// Test idempotency key generation logic
 TEST_F(UtilsTest, IdempotencyKeyGeneration) {
     std::string key1 = utils::NewIdempotencyKey();
     std::string key2 = utils::NewIdempotencyKey();

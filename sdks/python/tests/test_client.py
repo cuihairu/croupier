@@ -743,8 +743,8 @@ def test_get_provider_connect_request():
 
 
 def test_provider_connect_request_carries_auth_token():
-    """CR-FIX-11：authToken 注入握手 metadata["authToken"]（平台保留键，
-    agent 校验后丢弃）。未配置 token 时不携带该键。"""
+    """CR-FIX-11: authToken injected into handshake metadata["authToken"] (a platform-reserved key
+    that the agent validates and discards). The key is absent when no token is configured."""
     config = croupier.ClientConfig(
         service_id="auth-svc", service_version="1.0.0", auth_token=" secret "
     )
@@ -759,7 +759,7 @@ def test_provider_connect_request_carries_auth_token():
 
 
 def test_provider_connect_request_omits_blank_auth_token():
-    """未配置 / 空白 token：metadata 不携带 authToken 键。"""
+    """No / blank token: metadata does not carry the authToken key."""
     for token in (None, "   "):
         config = croupier.ClientConfig(
             service_id="auth-svc", service_version="1.0.0", auth_token=token

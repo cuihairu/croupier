@@ -10,9 +10,9 @@ using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 using namespace croupier::sdk::utils;
 
-// ========== 错误恢复测试套件 ==========
+// ========== Error recovery test suite ==========
 
-// 测试配置文件不存在时的恢复
+// Test recovery when the config file does not exist
 TEST(ErrorRecovery, ConfigFileNotFound) {
     ClientConfigLoader loader;
 
@@ -28,7 +28,7 @@ TEST(ErrorRecovery, ConfigFileNotFound) {
     }
 }
 
-// 测试无效配置的恢复
+// Test recovery from an invalid config
 TEST(ErrorRecovery, InvalidConfigRecovery) {
     ClientConfigLoader loader;
 
@@ -49,7 +49,7 @@ TEST(ErrorRecovery, InvalidConfigRecovery) {
     std::remove("invalid_config.json");
 }
 
-// 测试连接失败后的恢复
+// Test recovery after a connection failure
 TEST(ErrorRecovery, ConnectionFailureRecovery) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -67,7 +67,7 @@ TEST(ErrorRecovery, ConnectionFailureRecovery) {
     }
 }
 
-// 测试JSON解析错误恢复
+// Test JSON parse error recovery
 TEST(ErrorRecovery, JSONParseErrorRecovery) {
     JsonUtils json_utils;
     std::string invalid_json = R"({"key": value})"; // Missing quotes
@@ -96,7 +96,7 @@ TEST(ErrorRecovery, JSONEmptyStringRecovery) {
     EXPECT_TRUE(result.is_discarded() || result.empty());
 }
 
-// 测试空配置恢复
+// Test recovery from an empty config
 TEST(ErrorRecovery, EmptyConfigRecovery) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -115,7 +115,7 @@ TEST(ErrorRecovery, EmptyConfigRecovery) {
     }
 }
 
-// 测试超时恢复
+// Test timeout recovery
 TEST(ErrorRecovery, TimeoutRecovery) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -131,7 +131,7 @@ TEST(ErrorRecovery, TimeoutRecovery) {
     }
 }
 
-// 测试内存分配失败恢复
+// Test memory allocation failure recovery
 TEST(ErrorRecovery, MemoryAllocationFailure) {
     // Note: This test is theoretical as modern systems
     // typically kill the process rather than throw bad_alloc
@@ -145,7 +145,7 @@ TEST(ErrorRecovery, MemoryAllocationFailure) {
     }
 }
 
-// 测试文件权限错误
+// Test file permission errors
 TEST(ErrorRecovery, FilePermissionError) {
     std::ofstream file("readonly.json");
     file << R"({"test":"data"})";
@@ -163,7 +163,7 @@ TEST(ErrorRecovery, FilePermissionError) {
     std::remove("readonly.json");
 }
 
-// 测试无效地址格式恢复
+// Test recovery from an invalid address format
 TEST(ErrorRecovery, InvalidAddressFormat) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -193,7 +193,7 @@ TEST(ErrorRecovery, InvalidAddressFormat) {
     }
 }
 
-// 测试空字符串处理
+// Test empty string handling
 TEST(ErrorRecovery, EmptyStringHandling) {
     JsonUtils json_utils;
 
@@ -209,7 +209,7 @@ TEST(ErrorRecovery, EmptyStringHandling) {
     EXPECT_TRUE(payload.empty());
 }
 
-// 测试null指针处理
+// Test null pointer handling
 TEST(ErrorRecovery, NullPointerHandling) {
     CroupierClient* client = nullptr;
 
@@ -222,7 +222,7 @@ TEST(ErrorRecovery, NullPointerHandling) {
     }
 }
 
-// 测试异常传播
+// Test exception propagation
 TEST(ErrorRecovery, ExceptionPropagation) {
     ClientConfigLoader loader;
 
@@ -235,7 +235,7 @@ TEST(ErrorRecovery, ExceptionPropagation) {
     }
 }
 
-// 测试资源清理
+// Test resource cleanup
 TEST(ErrorRecovery, ResourceCleanup) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -253,7 +253,7 @@ TEST(ErrorRecovery, ResourceCleanup) {
     EXPECT_TRUE(true);
 }
 
-// 测试并发错误恢复
+// Test concurrent error recovery
 TEST(ErrorRecovery, ConcurrentErrorRecovery) {
     const int num_threads = 10;
     std::vector<std::thread> threads;
@@ -281,7 +281,7 @@ TEST(ErrorRecovery, ConcurrentErrorRecovery) {
     EXPECT_EQ(success_count.load(), num_threads);
 }
 
-// 测试数据损坏恢复
+// Test data corruption recovery
 TEST(ErrorRecovery, DataCorruptionRecovery) {
     JsonUtils json_utils;
 
@@ -304,7 +304,7 @@ TEST(ErrorRecovery, DataCorruptionRecovery) {
     }
 }
 
-// 测试数值溢出恢复
+// Test numeric overflow recovery
 TEST(ErrorRecovery, NumericOverflowRecovery) {
     // Int overflow
     int max_int = std::numeric_limits<int>::max();
@@ -318,7 +318,7 @@ TEST(ErrorRecovery, NumericOverflowRecovery) {
     EXPECT_GT(large_value, 0);
 }
 
-// 测试字符串编码错误
+// Test string encoding errors
 TEST(ErrorRecovery, StringEncodingError) {
     std::string invalid_utf8 = "Invalid UTF-8: \xFF\xFE";
 
@@ -326,7 +326,7 @@ TEST(ErrorRecovery, StringEncodingError) {
     EXPECT_GT(invalid_utf8.length(), 0);
 }
 
-// 测试文件不存在
+// Test file not found
 TEST(ErrorRecovery, FileNotExist) {
     ClientConfigLoader loader;
 
@@ -340,7 +340,7 @@ TEST(ErrorRecovery, FileNotExist) {
     }
 }
 
-// 测试网络不可达恢复
+// Test network unreachable recovery
 TEST(ErrorRecovery, NetworkUnreachable) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -358,7 +358,7 @@ TEST(ErrorRecovery, NetworkUnreachable) {
     }
 }
 
-// 测试配置合并错误
+// Test config merge errors
 TEST(ErrorRecovery, ConfigMergeError) {
     ClientConfigLoader loader;
     ClientConfig config1 = loader.CreateDefaultConfig();
@@ -372,7 +372,7 @@ TEST(ErrorRecovery, ConfigMergeError) {
     EXPECT_GE(config2.timeout_seconds, 0);
 }
 
-// 测试重复注册恢复
+// Test duplicate registration recovery
 TEST(ErrorRecovery, DuplicateRegistrationRecovery) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -393,7 +393,7 @@ TEST(ErrorRecovery, DuplicateRegistrationRecovery) {
     EXPECT_TRUE(second_result);
 }
 
-// 测试部分失败恢复
+// Test partial failure recovery
 TEST(ErrorRecovery, PartialFailureRecovery) {
     ClientConfigLoader loader;
     std::vector<ClientConfig> configs;
@@ -415,7 +415,7 @@ TEST(ErrorRecovery, PartialFailureRecovery) {
     EXPECT_GE(configs.size(), 0U);
 }
 
-// 测试日志配置错误
+// Test logging config errors
 TEST(ErrorRecovery, LoggingError) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -432,7 +432,7 @@ TEST(ErrorRecovery, LoggingError) {
     }
 }
 
-// 测试内存不足恢复
+// Test out-of-memory recovery
 TEST(ErrorRecovery, OutOfMemoryRecovery) {
     // Allocate and deallocate large blocks
     for (int i = 0; i < 10; i++) {
@@ -450,7 +450,7 @@ TEST(ErrorRecovery, OutOfMemoryRecovery) {
     EXPECT_TRUE(true);
 }
 
-// 测试无效参数处理
+// Test invalid parameter handling
 TEST(ErrorRecovery, InvalidParameterHandling) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -468,7 +468,7 @@ TEST(ErrorRecovery, InvalidParameterHandling) {
     EXPECT_GT(config.timeout_seconds, 0);
 }
 
-// 测试线程意外终止
+// Test unexpected thread termination
 TEST(ErrorRecovery, ThreadTerminationRecovery) {
     std::atomic<bool> running(true);
 
@@ -493,7 +493,7 @@ TEST(ErrorRecovery, ThreadTerminationRecovery) {
     EXPECT_TRUE(true);
 }
 
-// 测试配置回滚
+// Test config rollback
 TEST(ErrorRecovery, ConfigRollback) {
     ClientConfigLoader loader;
     ClientConfig original = loader.CreateDefaultConfig();
@@ -508,7 +508,7 @@ TEST(ErrorRecovery, ConfigRollback) {
     EXPECT_EQ(original.agent_addr, original_addr);
 }
 
-// 测试状态不一致恢复
+// Test state inconsistency recovery
 TEST(ErrorRecovery, StateInconsistencyRecovery) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -528,7 +528,7 @@ TEST(ErrorRecovery, StateInconsistencyRecovery) {
     }
 }
 
-// 测试依赖缺失恢复
+// Test missing dependency recovery
 TEST(ErrorRecovery, MissingDependencyRecovery) {
     // This is a theoretical test as we can't easily
     // simulate missing dependencies in a running test
@@ -544,7 +544,7 @@ TEST(ErrorRecovery, MissingDependencyRecovery) {
     }
 }
 
-// 测试资源泄漏预防
+// Test resource leak prevention
 TEST(ErrorRecovery, ResourceLeakPrevention) {
     // Create and destroy many resources
     for (int i = 0; i < 1000; i++) {
@@ -563,7 +563,7 @@ TEST(ErrorRecovery, ResourceLeakPrevention) {
     EXPECT_TRUE(true);
 }
 
-// 测试版本兼容性
+// Test version compatibility
 TEST(ErrorRecovery, VersionCompatibility) {
     std::vector<std::string> versions = {
         "1.0.0",
@@ -581,7 +581,7 @@ TEST(ErrorRecovery, VersionCompatibility) {
     }
 }
 
-// 测试边界值错误
+// Test boundary value errors
 TEST(ErrorRecovery, BoundaryValueErrors) {
     int zero = 0;
     int negative = -1;

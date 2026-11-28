@@ -1,9 +1,9 @@
-// 双车道派发（CR-FIX-08，控制优先级）：业务洪峰下心跳依然可达。
+// Dual-lane dispatch (CR-FIX-08, control priority): heartbeats stay reachable under business traffic spikes.
 //
-// 回归背景：业务/控制共队列时，业务 handler 洪峰打满队列 → 心跳被
-// fail-fast 拒绝 → Agent 判定会话死亡 → 过载升级为连接雪崩。双车道后
-// 控制消息（心跳/注册/drain）走独立单 worker 车道，永不拒绝。
-// 与 Go/JS/Java/Python 同一 golden 场景（业务饱和下心跳延迟上界）。
+// Regression background: when business and control share a queue, a flood of business handlers fills it → heartbeats get
+// fail-fast rejected → the Agent declares the session dead → overload escalates into a connection avalanche. With dual lanes,
+// control messages (heartbeat/registration/drain) use a separate single-worker lane and are never rejected.
+// Same golden scenario as Go/JS/Java/Python (upper bound on heartbeat latency under business saturation).
 #include <gtest/gtest.h>
 
 #include "croupier/sdk/protocol.h"
@@ -58,15 +58,15 @@ bool ReadAll(socket_t sock, void* buf, size_t len) {
     return true;
 }
 
-// 极简假 Agent：监听一个回环端口，accept 后可推请求帧/读响应帧。
-// 不做 ProviderConnect 握手——被测对象是裸 TCPTransport（握手在
-// CroupierClient 层，与本场景无关）。
+// Minimal fake Agent: listens on a loopback port; after accept it can push request frames/read response frames.
+// No ProviderConnect handshake — the subject under test is the bare TCPTransport (the handshake lives in
+// the CroupierClient layer and is irrelevant to this scenario).
 class FakeListener {
 public:
     FakeListener() {
-        // 构造器内不用 gtest 断言（ASSERT_ 在构造器中只 return 不中止
-        // 用例，对象半构造会引发连锁崩溃）——用抛异常 helper，与
-        // test_provider_inbound 的 RawFakeAgent 同款。
+        // Do not use gtest assertions in the constructor (ASSERT_ in a constructor only returns without aborting the
+        // test case; a half-constructed object causes cascading crashes) — use a throwing helper, same as
+        // RawFakeAgent in test_provider_inbound.
         auto fatal = [](bool ok, const char* what) {
             if (!ok) throw std::runtime_error(what);
         };
@@ -96,7 +96,7 @@ public:
         ASSERT_NE(conn_, INVALID_SOCK);
         struct timeval tv {};
         tv.tv_sec = 0;
-        tv.tv_usec = 200 * 1000; // 200ms 软读超时
+        tv.tv_usec = 200 * 1000; // 200ms soft read timeout
         ::setsockopt(conn_, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     }
 
@@ -111,8 +111,8 @@ public:
         ASSERT_TRUE(SendAll(conn_, wrapped.data(), wrapped.size()));
     }
 
-    // 在 deadline 内读指定 req_id 的响应；跳过的帧不缓存（本场景只需
-    // 目标帧，乱序帧忽略即可）。超时返回 false。
+    // Read the response for the given req_id within the deadline; skipped frames are not buffered (this scenario only needs
+    // the target frame, out-of-order frames can be ignored). Returns false on timeout.
     bool TryReadResponseFor(uint32_t req_id, protocol::ParsedMessage& out, int timeout_ms) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         while (std::chrono::steady_clock::now() < deadline) {
@@ -137,8 +137,8 @@ private:
     int port_{0};
 };
 
-// SetInboundWorkerCount 是进程级 static 覆盖：测试结束恢复默认，
-// 避免污染同二进制内其它用例的 worker 数。
+// SetInboundWorkerCount is a process-wide static override: restore the default when the test ends,
+// so other cases in the same binary are not affected.
 class WorkerCountGuard {
 public:
     explicit WorkerCountGuard(int workers) { TCPTransport::SetInboundWorkerCount(workers); }
@@ -146,7 +146,7 @@ public:
 };
 
 TEST(DualLaneTest, IsControlRequestClassification) {
-    // 控制车道成员与 Go/JS/Java/Python 同一清单。
+    // The control-lane membership list matches Go/JS/Java/Python.
     EXPECT_TRUE(protocol::IsControlRequest(protocol::MSG_REGISTER_REQUEST));
     EXPECT_TRUE(protocol::IsControlRequest(protocol::MSG_HEARTBEAT_REQUEST));
     EXPECT_TRUE(protocol::IsControlRequest(protocol::MSG_REGISTER_CAPABILITIES_REQ));
@@ -162,7 +162,7 @@ TEST(DualLaneTest, IsControlRequestClassification) {
 }
 
 TEST(DualLaneTest, HeartbeatSurvivesBusinessSaturation) {
-    WorkerCountGuard guard(1); // 单业务 worker → 队列易打满
+    WorkerCountGuard guard(1); // Single business worker → queue fills up easily
     FakeListener agent;
     std::thread accept_thread([&] { agent.Accept(); });
 
@@ -173,13 +173,13 @@ TEST(DualLaneTest, HeartbeatSurvivesBusinessSaturation) {
             return std::vector<uint8_t>({'p', 'o', 'n', 'g'});
         }
         business_entered.store(true);
-        std::this_thread::sleep_for(std::chrono::seconds(3)); // 占住唯一业务 worker
+        std::this_thread::sleep_for(std::chrono::seconds(3)); // Occupy the only business worker
         return std::vector<uint8_t>{};
     });
-    transport.Connect(); // void 返回；连通性由后续帧收发隐式验证
+    transport.Connect(); // Returns void; connectivity is verified implicitly by subsequent frame exchange
     accept_thread.join();
 
-    // 打满业务车道：worker 1 个 + 队列上限 4 → 连发 6 个业务请求。
+    // Saturate the business lane: 1 worker + queue limit 4 → send 6 business requests in a row.
     for (uint32_t req_id = 101; req_id <= 106; ++req_id) {
         agent.PushRequest(protocol::MSG_INVOKE_REQUEST, req_id, {});
     }
@@ -189,7 +189,7 @@ TEST(DualLaneTest, HeartbeatSurvivesBusinessSaturation) {
     }
     ASSERT_TRUE(business_entered.load()) << "business handler should have started";
 
-    // 洪峰中的心跳：控制车道必须即时应答（延迟上界 2s，业务阻塞 3s）。
+    // Heartbeat during the spike: the control lane must answer promptly (latency upper bound 2s, business blocked for 3s).
     const auto start = std::chrono::steady_clock::now();
     agent.PushRequest(protocol::MSG_PROVIDER_HEARTBEAT_REQUEST, 900, {});
     protocol::ParsedMessage hb {};
@@ -203,7 +203,7 @@ TEST(DualLaneTest, HeartbeatSurvivesBusinessSaturation) {
     EXPECT_EQ(hb_body, "pong");
     EXPECT_LT(elapsed, 2000) << "control lane too slow under load: " << elapsed << "ms";
 
-    // 对照：业务队列满 → 新业务请求被 fail-fast 回空响应。
+    // Control case: business queue full → a new business request is fail-fast answered with an empty response.
     agent.PushRequest(protocol::MSG_INVOKE_REQUEST, 901, {});
     protocol::ParsedMessage ff {};
     ASSERT_TRUE(agent.TryReadResponseFor(901, ff, 2000))

@@ -1,12 +1,12 @@
 // Croupier SDK field hints helper (x-ui-* presentation contract).
 //
-// 契约：docs/architecture/presentation-hints.md
-// 用法：
+// Contract: docs/architecture/presentation-hints.md
+// Usage:
 //   FunctionDescriptor desc = ...;
 //   croupier::sdk::SetFieldWidget(desc, "id", "Select");
 //   croupier::sdk::SetFieldHint(desc, "id", "x-options-source", {{"functionId","player.list"}});
 //
-// 依赖 nlohmann/json（vcpkg PUBLIC 依赖，SDK 使用方已可用）。
+// Requires nlohmann/json (a PUBLIC vcpkg dependency, already available to SDK consumers).
 
 #pragma once
 
@@ -19,9 +19,9 @@
 
 namespace croupier::sdk {
 
-// 向 input_schema 的 properties[field] 合并单个 x-* hint。
-// schema 为空时创建 object 骨架；重复设置覆盖；
-// hint 非法（非 x-/x_ 前缀）或 field 为空返回 false 且不修改 descriptor。
+// Merge a single x-* hint into properties[field] of input_schema.
+// Creates an object skeleton when the schema is empty; repeated sets overwrite;
+// an invalid hint (no x-/x_ prefix) or an empty field returns false without modifying the descriptor.
 inline bool SetFieldHint(FunctionDescriptor& descriptor, const std::string& field,
                          const std::string& hint, const nlohmann::json& value) {
     if (field.empty() || hint.size() < 3) {
@@ -62,7 +62,7 @@ inline bool SetFieldHint(FunctionDescriptor& descriptor, const std::string& fiel
     return true;
 }
 
-// 等价于 SetFieldHint(descriptor, field, "x-widget", widget)。
+// Equivalent to SetFieldHint(descriptor, field, "x-widget", widget).
 inline bool SetFieldWidget(FunctionDescriptor& descriptor, const std::string& field,
                            const std::string& widget) {
     if (widget.empty()) {

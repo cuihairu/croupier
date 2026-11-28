@@ -62,7 +62,7 @@ class AgentPackageTests(unittest.TestCase):
                 (folder / name).write_bytes(b"binary")
             manifest = PACKAGER.package_agents(ROOT, folder, folder / "out", "linux", "arm", ["sidecar", "devops"])
             self.assertEqual(len(manifest["agents"]), 2)
-            # capture（CDC 依赖）与 synthetics（32 位未验证）都不允许进 ARMv7 包。
+            # Neither capture (CDC dependency) nor synthetics (unverified on 32-bit) may go into the ARMv7 package.
             for role in ("capture", "synthetics"):
                 with self.subTest(role=role), self.assertRaisesRegex(ValueError, "64-bit"):
                     PACKAGER.package_agents(ROOT, folder, folder / f"invalid-{role}", "linux", "arm", [role])

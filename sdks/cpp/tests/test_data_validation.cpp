@@ -10,28 +10,28 @@ using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 using namespace croupier::sdk::utils;
 
-// ========== 数据验证测试套件 ==========
+// ========== Data validation test suite ==========
 
-// 辅助函数：检查字符串是否为有效JSON
+// Helper: check whether a string is valid JSON
 bool IsValidJSON(const std::string& str) {
     JsonUtils json_utils;
     auto result = json_utils.Parse(str);
     return !result.is_discarded();
 }
 
-// 辅助函数：验证电子邮件格式
+// Helper: validate email format
 bool IsValidEmail(const std::string& email) {
     std::regex email_pattern(R"([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})");
     return std::regex_match(email, email_pattern);
 }
 
-// 辅助函数：验证URL格式
+// Helper: validate URL format
 bool IsValidURL(const std::string& url) {
     std::regex url_pattern(R"(^[a-zA-Z][a-zA-Z0-9+.-]*://.*)");
     return std::regex_match(url, url_pattern);
 }
 
-// 测试配置验证
+// Config validation
 TEST(DataValidation, ConfigValidation) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -53,7 +53,7 @@ TEST(DataValidation, ConfigValidation) {
                 config.env == "staging");
 }
 
-// 测试JSON验证
+// JSON validation
 TEST(DataValidation, JSONValidation) {
     JsonUtils json_utils;
 
@@ -83,7 +83,7 @@ TEST(DataValidation, JSONValidation) {
     EXPECT_FALSE(IsValidJSON("{invalid}"));
 }
 
-// 测试字符串验证
+// String validation
 TEST(DataValidation, StringValidation) {
     // Empty strings
     std::string empty_string;
@@ -109,7 +109,7 @@ TEST(DataValidation, StringValidation) {
     EXPECT_GT(unicode.length(), 10);
 }
 
-// 测试数值验证
+// Numeric validation
 TEST(DataValidation, NumericValidation) {
     // Integer values
     int positive = 100;
@@ -139,7 +139,7 @@ TEST(DataValidation, NumericValidation) {
     EXPECT_TRUE(std::isnan(nan));
 }
 
-// 测试布尔值验证
+// Boolean validation
 TEST(DataValidation, BooleanValidation) {
     bool true_value = true;
     bool false_value = false;
@@ -155,7 +155,7 @@ TEST(DataValidation, BooleanValidation) {
     EXPECT_EQ(false_str, "false");
 }
 
-// 测试数组验证
+// Array validation
 TEST(DataValidation, ArrayValidation) {
     std::vector<int> empty_array;
     std::vector<int> non_empty = {1, 2, 3, 4, 5};
@@ -172,7 +172,7 @@ TEST(DataValidation, ArrayValidation) {
     EXPECT_GE(non_empty.capacity(), non_empty.size());
 }
 
-// 测试map验证
+// Map validation
 TEST(DataValidation, MapValidation) {
     std::map<std::string, int> empty_map;
     std::map<std::string, int> non_empty = {{"key1", 1}, {"key2", 2}};
@@ -189,7 +189,7 @@ TEST(DataValidation, MapValidation) {
     EXPECT_EQ(non_empty["key1"], 1);
 }
 
-// 测试地址验证
+// Address validation
 TEST(DataValidation, AddressValidation) {
     std::vector<std::string> valid_addresses = {
         "tcp://127.0.0.1:19090",
@@ -218,7 +218,7 @@ TEST(DataValidation, AddressValidation) {
     }
 }
 
-// 测试端口验证
+// Port validation
 TEST(DataValidation, PortValidation) {
     std::vector<int> valid_ports = {1, 80, 443, 19090, 65535};
 
@@ -234,7 +234,7 @@ TEST(DataValidation, PortValidation) {
     }
 }
 
-// 测试ID验证
+// ID validation
 TEST(DataValidation, IDValidation) {
     // Valid IDs
     std::vector<std::string> valid_ids = {
@@ -263,7 +263,7 @@ TEST(DataValidation, IDValidation) {
     }
 }
 
-// 测试版本号验证
+// Version number validation
 TEST(DataValidation, VersionValidation) {
     std::vector<std::string> valid_versions = {
         "1.0.0",
@@ -287,7 +287,7 @@ TEST(DataValidation, VersionValidation) {
     }
 }
 
-// 测试时间戳验证
+// Timestamp validation
 TEST(DataValidation, TimestampValidation) {
     // Unix timestamps
     int64_t timestamp_zero = 0;
@@ -303,7 +303,7 @@ TEST(DataValidation, TimestampValidation) {
     EXPECT_LT(timestamp_now, 4102444800000); // 2100-01-01
 }
 
-// 测试元数据验证
+// Metadata validation
 TEST(DataValidation, MetadataValidation) {
     std::map<std::string, std::string> metadata = {
         {"key1", "value1"},
@@ -322,7 +322,7 @@ TEST(DataValidation, MetadataValidation) {
     EXPECT_TRUE(metadata["empty_key"].empty());
 }
 
-// 测试路径验证
+// Path validation
 TEST(DataValidation, PathValidation) {
     std::vector<std::string> valid_paths = {
         "/path/to/file.txt",
@@ -341,7 +341,7 @@ TEST(DataValidation, PathValidation) {
     EXPECT_TRUE(path_traversal.find("..") != std::string::npos);
 }
 
-// 测试编码验证
+// Encoding validation
 TEST(DataValidation, EncodingValidation) {
     // UTF-8 string
     std::string utf8_string = u8"Hello 你好 🚀";
@@ -356,7 +356,7 @@ TEST(DataValidation, EncodingValidation) {
                             [](unsigned char c) { return c < 128; }));
 }
 
-// 测试边界值验证
+// Boundary value validation
 TEST(DataValidation, BoundaryValidation) {
     // Integer boundaries
     int int_max = std::numeric_limits<int>::max();
@@ -373,7 +373,7 @@ TEST(DataValidation, BoundaryValidation) {
     EXPECT_EQ(size_zero, 0);
 }
 
-// 测试枚举验证
+// Enum validation
 TEST(DataValidation, EnumValidation) {
     enum class Status { Pending, Running, Completed, Failed };
 
@@ -383,7 +383,7 @@ TEST(DataValidation, EnumValidation) {
     EXPECT_LT(static_cast<int>(valid_status), 4);
 }
 
-// 测试范围验证
+// Range validation
 TEST(DataValidation, RangeValidation) {
     int value = 50;
 
@@ -398,7 +398,7 @@ TEST(DataValidation, RangeValidation) {
     EXPECT_LE(percentage, 100.0);
 }
 
-// 测试格式验证
+// Format validation
 TEST(DataValidation, FormatValidation) {
     // UUID format (simplified)
     std::string uuid = "550e8400-e29b-41d4-a716-446655440000";
@@ -416,7 +416,7 @@ TEST(DataValidation, FormatValidation) {
     EXPECT_FALSE(IsValidEmail(invalid_email));
 }
 
-// 测试长度验证
+// Length validation
 TEST(DataValidation, LengthValidation) {
     std::string short_string = "abc";
     std::string long_string(10000, 'x');
@@ -433,7 +433,7 @@ TEST(DataValidation, LengthValidation) {
     EXPECT_GT(long_string.length(), max_length);
 }
 
-// 测试字符验证
+// Character validation
 TEST(DataValidation, CharacterValidation) {
     // Alphanumeric string
     std::string alphanumeric = "abc123ABC";
@@ -454,7 +454,7 @@ TEST(DataValidation, CharacterValidation) {
                             [](char c) { return std::isalpha(c); }));
 }
 
-// 测试JSON Schema验证
+// JSON Schema validation
 TEST(DataValidation, JSONSchemaValidation) {
     JsonUtils json_utils;
 
@@ -475,7 +475,7 @@ TEST(DataValidation, JSONSchemaValidation) {
     EXPECT_FALSE(parsed_missing.contains("value"));
 }
 
-// 测试类型验证
+// Type validation
 TEST(DataValidation, TypeValidation) {
     JsonUtils json_utils;
 
@@ -503,7 +503,7 @@ TEST(DataValidation, TypeValidation) {
     EXPECT_TRUE(parsed["object"].is_object());
 }
 
-// 测试正则表达式验证
+// Regex validation
 TEST(DataValidation, RegexValidation) {
     std::regex pattern(R"(\d{3}-\d{2}-\d{4})"); // SSN format
 
@@ -514,7 +514,7 @@ TEST(DataValidation, RegexValidation) {
     EXPECT_FALSE(std::regex_match(invalid, pattern));
 }
 
-// 测试数据一致性验证
+// Data consistency validation
 TEST(DataValidation, DataConsistencyValidation) {
     // Start time should be before end time
     auto start_time = std::chrono::system_clock::now();
@@ -529,7 +529,7 @@ TEST(DataValidation, DataConsistencyValidation) {
     EXPECT_TRUE(data.contains("child"));
 }
 
-// 测试安全性验证
+// Security validation
 TEST(DataValidation, SecurityValidation) {
     // SQL injection check
     std::vector<std::string> potentially_dangerous = {

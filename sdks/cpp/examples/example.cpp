@@ -4,7 +4,7 @@
 
 using namespace croupier::sdk;
 
-// 简单的SampleHandler器
+// Simple SampleHandler
 std::string HelloHandler(const std::string& context, const std::string& payload) {
     std::cout << "🎯 Hello Function被Invoke！" << std::endl;
     std::cout << "   Context: " << context << std::endl;
@@ -37,7 +37,7 @@ int main() {
         // CreateClient
         CroupierClient client(config);
 
-        // Register简单Function
+        // Register a simple Function
         FunctionDescriptor desc;
         desc.id = "example.hello";
         desc.version = "1.0.0";
@@ -52,7 +52,7 @@ int main() {
 
         std::cout << "✅ FunctionRegisterSuccess!" << std::endl;
 
-        // 尝试Connect到 Agent
+        // Try to Connect to the Agent
         std::cout << "🔌 尝试Connect到 Agent..." << std::endl;
 
         bool connected = client.Connect();
@@ -61,10 +61,10 @@ int main() {
             std::cout << "🚀 StartService..." << std::endl;
             std::cout << "💡 在生产环境中，这里会保持运行等待Invoke" << std::endl;
 
-            // 在Sample中，我们不阻塞，而是Simulate运行
+            // In this sample we do not block; instead we Simulate execution
             std::cout << "📡 SimulateHandler请求..." << std::endl;
 
-            // SimulateHandler一个请求
+            // SimulateHandler one request
             std::string result = HelloHandler("example-context", R"({"test": "data"})");
             std::cout << "📤 Handler结果: " << result << std::endl;
 

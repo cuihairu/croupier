@@ -54,7 +54,7 @@ int TCPTransport::InboundWorkerCount() {
 
 void TCPTransport::SetInboundHandler(InboundHandler handler) {
     inbound_handler_ = std::move(handler);
-    // 已启动的池同步更新 handler（重连复用同一 transport 的场景）。
+    // Synchronously update the handler on a running pool (reconnect reusing the same transport).
     if (inbound_pool_) {
         std::lock_guard<std::mutex> lock(inbound_pool_->mu);
         inbound_pool_->handler = inbound_handler_;
@@ -66,9 +66,9 @@ void TCPTransport::SetInboundHandler(InboundHandler handler) {
 }
 
 void TCPTransport::StartPoolWorkers(const std::shared_ptr<InboundPool>& pool, int workers) {
-    // worker 捕获 pool 的 shared_ptr（不捕获 this）：Close/析构置 stopping
-    // 后 worker 自行退出，pool 状态由最后一个引用负责释放——修复
-    // 「worker for(;;) 永不退出、析构销毁被等待中的 mutex/cv」挂起。
+    // Workers capture a shared_ptr to the pool (not this): after Close/destructor set stopping,
+    // workers exit themselves; the last reference releases pool state — fixes the
+    // "worker for(;;) never exits, destructor destroys the waiting mutex/cv" hang.
     for (int i = 0; i < workers; ++i) {
         auto owned = pool;
         pool->threads.emplace_back([owned] {
@@ -78,7 +78,7 @@ void TCPTransport::StartPoolWorkers(const std::shared_ptr<InboundPool>& pool, in
                     std::unique_lock<std::mutex> lock(owned->mu);
                     owned->cv.wait(lock, [&owned] { return !owned->queue.empty() || owned->stopping; });
                     if (owned->queue.empty()) {
-                        return;  // stopping 且无积压：退出
+                        return;  // stopping and no backlog: exit
                     }
                     task = std::move(owned->queue.front());
                     owned->queue.pop();
@@ -93,8 +93,8 @@ void TCPTransport::StartPoolWorkers(const std::shared_ptr<InboundPool>& pool, in
                     std::cerr << "[ERROR] inbound handler: " << e.what() << '\n';
                     resp.clear();
                 }
-                // AUD-013：5 参版持连接级写锁 write-all——多 worker 并发
-                // 响应写不锁会交错字节流、破坏帧边界。
+                // AUD-013: the 5-arg version holds the connection-level write lock for write-all — without
+                // it, multi-worker concurrent response writes interleave the byte stream and break frame boundaries.
                 WriteResponseOnSocket(owned->sock, protocol::GetResponseMsgID(mid), rid, resp,
                                       owned->write_mu);
                 owned->queued.fetch_sub(1);
@@ -117,49 +117,52 @@ void TCPTransport::DispatchInbound(uint32_t msg_id, uint32_t req_id, std::vector
     if (!inbound_handler_) {
         return;
     }
-    // 双车道（CR-FIX-08）：控制消息（心跳/注册/drain）走独立单 worker
-    // 车道，永不 fail-fast——业务队列打满（快速失败）不得饿死控制帧，
-    // 否则 Agent 误判会话死亡，过载升级为连接雪崩。与 Go/JS/Java/
-    // Python 同规则（protocol::IsControlRequest 同一清单）。
+    // Dual lanes (CR-FIX-08): control messages (heartbeat/register/drain) go through a
+    // dedicated single-worker lane that never fails fast — the business queue hitting
+    // capacity (fast-fail) must not starve control frames; otherwise the Agent misjudges
+    // the session as dead, and overload escalates into a connection avalanche. Same rule
+    // as Go/JS/Java/Python (protocol::IsControlRequest is the same list).
     if (protocol::IsControlRequest(msg_id)) {
         if (!control_pool_) {
             control_pool_ = std::make_shared<InboundPool>();
             control_pool_->handler = inbound_handler_;
             control_pool_->sock = socket_;
-            // AUD-013：响应写与 Call 共用连接级写锁（同一 socket）。
+            // AUD-013: response writes and Call share the connection-level write lock (same socket).
             control_pool_->write_mu = write_mu_;
             StartPoolWorkers(control_pool_, 1);
         }
         EnqueueOnPool(control_pool_, msg_id, req_id, std::move(body));
         return;
     }
-    // 业务车道：惰性启动固定 worker 池（默认 = 硬件并发数）。
+    // Business lane: lazily start a fixed-size worker pool (default = hardware concurrency).
     if (!inbound_pool_) {
         inbound_pool_ = std::make_shared<InboundPool>();
         inbound_pool_->handler = inbound_handler_;
         inbound_pool_->sock = socket_;
-        inbound_pool_->write_mu = write_mu_;  // AUD-013：同一连接级写锁
+        inbound_pool_->write_mu = write_mu_;  // AUD-013: same connection-level write lock
         StartPoolWorkers(inbound_pool_, InboundWorkerCount());
     }
     const int workers = InboundWorkerCount();
     if (inbound_pool_->queued.load() >= workers * 4) {
-        // 队列满：立即回空响应，Agent 侧 failover 接管。
+        // Queue full: immediately reply with an empty response; the Agent-side failover takes over.
         {
             std::ostringstream oss;
             oss << "inbound queue full, fast-failing req_id=" << req_id;
             Logger::GetInstance().Warn("TCPTransport", oss.str());
         }
-        // AUD-013：与 worker 响应写同一把连接级写锁。
+        // AUD-013: the same connection-level write lock the worker response writes use.
         WriteResponseOnSocket(socket_, protocol::GetResponseMsgID(msg_id), req_id, {}, write_mu_);
         return;
     }
     EnqueueOnPool(inbound_pool_, msg_id, req_id, std::move(body));
 }
 
-// WriteResponseOnSocket 向指定 fd 尽力写一帧（fd 已关闭时仅返回 EBADF，
-// 不影响调用方）。静态函数：worker 持 pool->sock 值，析构后仍安全。
-// AUD-013：4 参版保留兼容（无连接锁，仅单写者/测试路径）；真实响应
-// 写一律走 5 参版（连接级写锁 + write-all）。
+// WriteResponseOnSocket best-effort writes one frame to the given fd (only returns EBADF
+// when the fd is already closed, which does not affect the caller). Static function:
+// workers hold a copy of pool->sock, safe after destruction.
+// AUD-013: the 4-arg version is kept for compatibility (no connection lock, single-writer/
+// test paths only); real response writes always go through the 5-arg version
+// (connection-level write lock + write-all).
 void TCPTransport::WriteResponseOnSocket(socket_t sock, uint32_t resp_msg_id, uint32_t req_id,
                                          const std::vector<uint8_t>& body) {
     WriteResponseOnSocket(sock, resp_msg_id, req_id, body, nullptr);
@@ -179,11 +182,13 @@ void TCPTransport::WriteResponseOnSocket(socket_t sock, uint32_t resp_msg_id, ui
         wrapped[2] = static_cast<uint8_t>((frame.size() >> 8) & 0xFF);
         wrapped[3] = static_cast<uint8_t>(frame.size() & 0xFF);
         std::memcpy(wrapped.data() + 4, frame.data(), frame.size());
-        // AUD-013：write-all 循环写完整帧——C-014 只保证失败可见，单次
-        // send 的合法短写（阻塞 socket 被信号打断 / 非阻塞发送缓冲不足）
-        // 返回部分字节数后旧实现静默返回，对端帧解析从此错位。write_mu
-        // 非空时在连接级锁内完成整帧写。失败已在 WriteAll 内记录（best-
-        // effort 语义保留：不抛，对端按帧不完整/超时收口）。
+        // AUD-013: write-all loops until the whole frame is written — C-014 only makes failures
+        // visible; a legitimate short write from send (blocking socket interrupted by a signal /
+        // non-blocking send buffer too small) returns a partial byte count, and the old
+        // implementation returned silently, misaligning the peer's frame parsing. When
+        // write_mu is non-null, the whole frame is written under the connection-level lock.
+        // WriteAll already logs failures (best-effort semantics retained: no throw, the peer
+        // closes out via incomplete frame / timeout).
         WriteAll(sock, reinterpret_cast<const char*>(wrapped.data()), wrapped.size(),
                  write_mu, "response frame");
     } catch (const std::exception& e) {

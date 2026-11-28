@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""六语言 demo 契约互比（基准 = Go demo sdks/go/examples/demo/main.go）。
+"""Cross-compare the six-language demo contracts (baseline = Go demo sdks/go/examples/demo/main.go).
 
-背景（2026-09-20 线上事故）：六语言 demo 容器向同一 (game_id, env) scope 注册
-同名函数，registry 最新注册胜出（UpsertContract 仅在语义相等时跳过写）。任一
-语言的 schema 缺约束（如 js demo 的 i() 产出裸 {"type":"integer"} 缺 minimum）
-都会在其他语言重连时把正确 schema 覆盖掉，已发布页面冻结的 digest 随之失配，
-input_schema_stale 每次重启复现。40ea68422 / e8d0fb5a7 两轮人工对齐均漏槽位，
-故收敛为机器互比：本脚本从六份 demo 源码解析契约槽位（input/output schema +
-version/resource/operation/capability/execution/risk/approval），以 Go 为基准
-逐一比对，任何漂移即非零退出。
+Background (2026-09-20 production incident): demo containers in all six languages registered
+the same function names into the same (game_id, env) scope, and the latest registration won
+(UpsertContract only skips the write when semantically equal). A schema missing a constraint
+in any language (e.g. the js demo i() emitting a bare {"type":"integer"} without minimum)
+overwrote the correct schema when another language reconnected; the digest frozen into
+published pages then went stale and input_schema_stale reappeared on every restart. Two
+rounds of manual alignment (40ea68422 / e8d0fb5a7) both missed slots, so the check was
+collapsed into a machine comparison: this script parses contract slots from the six demo
+sources (input/output schema + version/resource/operation/capability/execution/risk/approval)
+and compares each against the Go baseline; any drift exits non-zero.
 
-解析器与源码形态耦合（有意的）：各 demo 的 schema 段保持「可文本解析」的
-字面量/常量折叠形态是约定的一部分——把 schema 藏进运行时构造会让互比失明。
-退出码：0 = 六语言逐槽一致；1 = 存在漂移；2 = 解析失败（文件缺失或某语言
-解析出 0 个函数，视为解析器腐化，同样拦截）。
+The parsers are deliberately coupled to the source shape: keeping each demo's schema section
+in a text-parseable literal/constant-folded form is part of the contract — hiding schemas
+inside runtime construction would blind this comparison.
+Exit codes: 0 = all six languages match slot by slot; 1 = drift exists; 2 = parse failure
+(missing file, or a language parsing to 0 functions — treated as parser rot and blocked too).
 """
 
 from __future__ import annotations
@@ -48,10 +51,10 @@ class Contract:
     output_schema: object
 
 
-# ---------------------------------------------------------------- 公共工具
+# ---------------------------------------------------------------- shared helpers
 
 def split_concat(expr: str) -> list[str]:
-    """按顶层 '+' 切分字符串拼接表达式（引号内的 + 不切）。"""
+    """Split a string concatenation expression on top-level '+' (a + inside quotes is kept)."""
     parts, buf, in_str, escape = [], [], False, False
     for ch in expr:
         if in_str:
@@ -77,7 +80,7 @@ def split_concat(expr: str) -> list[str]:
 
 
 def unquote(tok: str) -> str:
-    """C 系转义的双引号字符串字面量 → 原文。"""
+    """Unescape a C-family double-quoted string literal -> raw text."""
     tok = tok.strip()
     if tok.startswith("`"):  # Go raw string
         return tok[1:-1]
@@ -88,7 +91,7 @@ def unquote(tok: str) -> str:
 
 
 def fold(expr: str, env: dict[str, str]) -> str:
-    """常量折叠字符串拼接：字面量 + 标识符（查 env）。"""
+    """Constant-fold a string concatenation: literals + identifiers (looked up in env)."""
     out = []
     for tok in split_concat(expr):
         if tok.startswith('"') or tok.startswith("`"):
@@ -109,16 +112,17 @@ def parse_schema(text: str, where: str):
 
 
 def join_statement(text: str, start: int) -> tuple[str, int]:
-    """从 start 起取到语句结束分号（跨行拼接），返回 (语句, 结束位置)。"""
+    """Take from start up to the statement-ending semicolon (joined across lines); returns (statement, end offset)."""
     end = text.index(";", start)
     return text[start:end], end
 
 
 def balanced_span(text: str, start: int, open_ch: str, close_ch: str, where: str) -> str:
-    """text[start:] 必须以 open_ch 开头，返回匹配的平衡括号内容（不含两端括号）。
+    """text[start:] must start with open_ch; returns the balanced-bracket body (brackets excluded).
 
-    跳过字符串字面量与转义，嵌套计数——正则的懒惰匹配会在嵌套
-    逗号/括号处错误切分（csharp switch 臂、cpp 多行 slot 实证），必须用扫描。
+    Skips string literals and escapes while counting nesting — lazy regex
+    matching mis-splits on nested commas/brackets (proven by csharp switch arms
+    and multi-line cpp slots), so a scan is mandatory.
     """
     if not text.startswith(open_ch, start):
         raise ValueError(f"{where}: expected '{open_ch}' at offset {start}")
@@ -153,7 +157,7 @@ def balanced_parens(text: str, start: int) -> str:
 
 
 def split_top_commas(s: str) -> list[str]:
-    """按顶层逗号切分（括号深度 0、不在字符串内）。"""
+    """Split on top-level commas (paren depth 0, not inside a string)."""
     parts, buf, depth, in_str, esc = [], [], 0, False, False
     for ch in s:
         if in_str:
@@ -182,7 +186,7 @@ def split_top_commas(s: str) -> list[str]:
     return parts
 
 
-# ---------------------------------------------------------------- Go（基准）
+# ---------------------------------------------------------------- Go (baseline)
 
 GO_DESC = re.compile(
     r'ID:\s*"(?P<id>[\w.]+)",\s*Version:\s*"(?P<version>[^"]+)",\s*'
@@ -267,7 +271,7 @@ def extract_python(text: str) -> dict[str, Contract]:
     return out
 
 
-# ---------------------------------------------------------------- JS（与 Python 同构：JSON.parse 字面量槽位）
+# ---------------------------------------------------------------- JS (isomorphic to Python: JSON.parse literal slots)
 
 JS_CONST = re.compile(r"(?:export )?const ([A-Z_]+): Record<string, unknown> = JSON\.parse\('([^']*)'\);")
 JS_EXPR_IN = re.compile(r'"(?P<id>[\w.]+)":\s*\{\s*input:\s*(?P<input>JSON\.parse\(\'[^\']*\'\)|[A-Z_]+|COLLECTION\([A-Z_]+\)),\s*'
@@ -279,8 +283,8 @@ def extract_js(text: str) -> dict[str, Contract]:
     env: dict[str, str] = {}
     for m in JS_CONST.finditer(text):
         env[m.group(1)] = m.group(2)
-    # COLLECTION(item) 折叠模板（与 Go demoCollectionSchema / C# Collection 同构；
-    # js 运行时收 schema 对象经 JSON.stringify 嵌入，折叠时直接取常量文本）
+    # COLLECTION(item) folding template (isomorphic to Go demoCollectionSchema / C# Collection;
+    # the js runtime embeds the schema object via JSON.stringify, so folding takes the constant text directly)
     coll = re.search(
         r"const COLLECTION = \(item: Record<string, unknown>\) => JSON\.parse\('(.*?)' \+ JSON\.stringify\(item\) \+ '(.*)'\);",
         text,
@@ -301,10 +305,10 @@ def extract_js(text: str) -> dict[str, Contract]:
         fn = m.group("id")
         out[fn] = Contract(
             version="1.0.0",
-            resource="",  # 元组侧补齐
+            resource="",  # filled in by the tuple pass
             operation="",
             capability="",
-            execution="sync",  # js 注册循环固定 sync
+            execution="sync",  # the js registration loop is hardwired to sync
             risk="",
             approval_required=False,
             approval_policy_key="",
@@ -316,7 +320,7 @@ def extract_js(text: str) -> dict[str, Contract]:
         if fn not in out:
             continue
         risk = m.group("risk")
-        # js 注册循环从 risk 推导 approval（danger → {id}.double_check），与 Go 显式声明等价
+        # the js registration loop derives approval from risk (danger -> {id}.double_check), equivalent to Go's explicit declaration
         out[fn].resource = m.group("resource")
         out[fn].operation = m.group("op")
         out[fn].capability = m.group("cap")
@@ -369,7 +373,7 @@ def extract_csharp(text: str) -> dict[str, Contract]:
     def call(name: str, args: str) -> str:
         if name == "BuildObj":
             parts = re.findall(r'"((?:[^"\\]|\\.)*)"|new\[\]\s*\{([^}]*)\}|(\w+)', args)
-            # 简化：第一参数是字符串表达式（可能为标识符），第二参数（可选）为 new[] {...}
+            # simplified: the first argument is a string expression (possibly an identifier), the second (optional) is new[] {...}
             m2 = re.match(r'^(.*?)(?:,\s*new\[\]\s*\{([^}]*)\})?$', args, re.S)
             props_expr, req = m2.group(1), m2.group(2)
             props = fold(props_expr, env)
@@ -379,7 +383,7 @@ def extract_csharp(text: str) -> dict[str, Contract]:
                 schema = schema[:-1] + ',"required":' + json.dumps(keys, separators=(",", ":")) + '}'
             return schema
         if name == "Collection":
-            # 参数可能是嵌套调用（Collection(BuildObj(X))）——递归求值
+            # arguments may be nested calls (Collection(BuildObj(X))) — evaluate recursively
             item = eval_csharp_expr(args, call, env)
             return (
                 '{"type":"object","properties":{"items":{"type":"array","items":' + item +
@@ -391,7 +395,7 @@ def extract_csharp(text: str) -> dict[str, Contract]:
     switch = re.search(r'SchemasFor\(string id\) => id switch\s*\{(.*)\n    \};', text, re.S)
     if not switch:
         raise ValueError("csharp: SchemasFor switch not found")
-    # 臂内表达式含嵌套括号/字符串逗号，懒惰正则会错误切分——按平衡括号扫描取参
+    # arm expressions contain nested brackets and commas inside strings that lazy regex would mis-split — take args via balanced-bracket scanning
     for m in re.finditer(r'"(?P<id>[\w.]+)" => \(', switch.group(1)):
         args = split_top_commas(balanced_parens(switch.group(1), m.end() - 1))
         if len(args) != 2:
@@ -410,7 +414,7 @@ def extract_csharp(text: str) -> dict[str, Contract]:
         if fn not in slots:
             continue
         risk = m.group("risk")
-        # csharp 注册循环从 risk 推导 approval（danger → {id}.double_check）
+        # the csharp registration loop derives approval from risk (danger -> {id}.double_check)
         out[fn] = Contract(
             version="1.0.0",
             resource=m.group("resource"),
@@ -447,10 +451,10 @@ def extract_cpp(text: str) -> dict[str, Contract]:
         merged = dict(env)
         if extra:
             merged.update(extra)
-        # std::string(X) 是 C++ 显式构造，折叠时视同标识符 X
+        # std::string(X) is an explicit C++ construction; treat it as identifier X when folding
         return fold(re.sub(r"std::string\((\w+)\)", r"\1", expr), merged)
 
-    # 布尔参数化辅助：player_fields_schema(bool) —— 局部 required 变量 + 三元 + 返回拼接
+    # Boolean-parameterized helper: player_fields_schema(bool) — a local required variable + ternary + concatenated return
     pfm = re.search(r"static std::string player_fields_schema\(bool \w+\) \{(.*?)\n\}", text, re.S)
     if not pfm:
         raise ValueError("cpp: player_fields_schema not found")
@@ -459,13 +463,13 @@ def extract_cpp(text: str) -> dict[str, Contract]:
     if not tern:
         raise ValueError("cpp: player_fields_schema 三元未匹配")
     pf_var = tern.group(1)
-    # 外层捕获已吃掉结尾 \n}，return 模板直接取 return 之后到语句尾
+    # the outer capture already consumed the trailing \n}; the return template is what follows "return" to the statement end
     ret_i = pf_body.find("return")
     if ret_i < 0:
         raise ValueError("cpp: player_fields_schema return 未找到")
     pf_template = pf_body[ret_i + len("return"):].strip().rstrip(";").strip()
 
-    # demo_schema_for 函数体内的 const std::string 常量与无参 lambda
+    # const std::string constants and zero-arg lambdas inside the demo_schema_for function body
     fnbody = re.search(r"demo_schema_for\(const std::string& id\) \{(.*?)\n\}", text, re.S)
     if not fnbody:
         raise ValueError("cpp: demo_schema_for not found")
@@ -475,7 +479,7 @@ def extract_cpp(text: str) -> dict[str, Contract]:
     for m in re.finditer(r"auto (\w+) = \[\]\(\) \{\s*return (.*?);\s*\};", body_text, re.S):
         env[m.group(1)] = cpp_fold(m.group(2))
 
-    # collection(item) lambda：带参模板
+    # collection(item) lambda: a parameterized template
     coll = re.search(r"auto collection = \[\]\(const std::string& (\w+)\) \{\s*return (.*?);\s*\};", body_text, re.S)
     if not coll:
         raise ValueError("cpp: collection lambda not found")
@@ -490,13 +494,13 @@ def extract_cpp(text: str) -> dict[str, Contract]:
             if name == "player_fields_schema":
                 lit = tern.group(2) if arg == "true" else tern.group(3)
                 return cpp_fold(pf_template, {pf_var: unquote(lit)})
-            if name in env:  # 无参 lambda 以 () 调用
+            if name in env:  # zero-arg lambdas are invoked with ()
                 return env[name]
             raise ValueError(f"cpp: unknown call {name}({arg[:40]})")
-        # 单字面量 / 跨常量拼接 / 裸常量标识符统一走折叠
+        # single literals / cross-constant concatenations / bare constant identifiers all go through folding
         return cpp_fold(ex)
 
-    # slot 对是多行 {input, output}，字符串里满是花括号/逗号——必须平衡扫描
+    # slot pairs are multi-line {input, output}; the strings are full of braces/commas — balanced scanning is mandatory
     slots: dict[str, tuple[str, str]] = {}
     for m in re.finditer(r'if \(id == "(?P<id>[\w.]+)"\) return \{', body_text):
         pair = split_top_commas(balanced_span(body_text, m.end() - 1, "{", "}", f"cpp slot {m.group('id')}"))
@@ -512,8 +516,8 @@ def extract_cpp(text: str) -> dict[str, Contract]:
         fn = m.group("id")
         if fn not in slots:
             continue
-        # approval 来自 reg() 显式尾参（非 risk 推导）：平衡扫描取整个调用，
-        # 尾部若为字符串字面量即 approval_policy
+        # approval comes from an explicit trailing arg of reg() (not derived from risk): balanced-scan the whole call,
+        # a trailing string literal is then approval_policy
         call_args = balanced_parens(text, m.start() + len("reg"))
         pm = re.search(r',\s*"(?P<policy>(?:[^"\\]|\\.)*)"\s*$', call_args)
         policy = pm.group("policy") if pm else ""
@@ -532,7 +536,7 @@ def extract_cpp(text: str) -> dict[str, Contract]:
     return out
 
 
-# ---------------------------------------------------------------- 比对
+# ---------------------------------------------------------------- comparison
 
 FIELDS = [
     ("version", lambda c: c.version),
@@ -590,8 +594,8 @@ def main() -> int:
 
     baseline = extracted["go"]
     failures = 0
-    # 函数集完整性：被 ≥2 个语言注册的函数视为共享契约槽位，必须六语言同步
-    # 存在——两方同名不同形正是契约振荡源；单语言独有无振荡面，仅记 note。
+    # Function-set completeness: functions registered by >= 2 languages count as shared contract slots
+    # and must exist in all six languages — same name with a different shape across two sides is exactly the contract oscillation source; single-language-only functions have no oscillation surface and only get a note.
     all_fns = sorted(set().union(*(set(c) for c in extracted.values())))
     for fn in all_fns:
         holders = [name for name, _, _ in LANGS if fn in extracted[name]]

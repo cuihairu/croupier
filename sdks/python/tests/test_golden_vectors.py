@@ -1,8 +1,8 @@
-"""CR-FIX-05 跨 SDK 行为级契约 golden 向量测试（Python SDK 面）。
+"""CR-FIX-05 cross-SDK behavioral contract golden vector tests (Python SDK side).
 
-读取 proto/contracts/golden_vectors.json（语言中立字节向量），断言本 SDK 的
-new_message 产出与向量 frame 逐字节一致，且 parse_message 能还原出
-(version, msg_id, req_id, body)。任一 wire 语义漂移即失败。
+Reads proto/contracts/golden_vectors.json (language-neutral byte vectors) and asserts
+that this SDK's new_message output matches the vector frames byte for byte and that
+parse_message restores (version, msg_id, req_id, body). Any wire-semantics drift fails.
 """
 
 import json
@@ -19,7 +19,7 @@ from croupier.protocol import (
 
 REPO = Path(__file__).resolve().parents[2]
 if not (REPO / "proto").exists():
-    # 测试从仓库根或子目录运行：兜底向上查找 proto/。
+    # Tests run from the repo root or a subdirectory: backstop by searching upward for proto/.
     for cand in Path(__file__).resolve().parents:
         if (cand / "proto" / "contracts").exists():
             REPO = cand
@@ -49,7 +49,7 @@ def test_golden_vectors_wire_frames():
 
 
 def test_golden_vectors_msg_ids_are_known():
-    """向量使用的 msgId 必须映射到本 SDK 已知常量（契约面不漂移）。"""
+    """The msgId used by the vectors must map to a known constant in this SDK (the contract surface must not drift)."""
     v = VECTORS["vectors"]
     assert int(v["register_request"]["msgId"], 16) == MSG_REGISTER_REQUEST
     assert int(v["heartbeat_request"]["msgId"], 16) == MSG_HEARTBEAT_REQUEST

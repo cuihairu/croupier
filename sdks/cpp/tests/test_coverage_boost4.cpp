@@ -1,7 +1,7 @@
 // Copyright 2025 Croupier Authors
 // Licensed under the Apache License, Version 2.0
 
-// Fourth coverage boost: file push wire/staging (F: 文件下发), provider
+// Fourth coverage boost: file push wire/staging (F: file distribution), provider
 // registration descriptor round-trip, TCP transport/server edge paths
 // (DNS failure, timeouts, malformed frames, inbound dispatch backpressure),
 // invoker header/URL/retry edge cases, plus targeted module edges
@@ -1601,10 +1601,11 @@ TEST(ConfigLoaderBoost4Test, ValidateConfigCollectsSecurityErrors) {
 }
 
 TEST(ClientSecurityBoost4Test, SecureModeRejectsTlsNotImplemented) {
-    // AUD-014：insecure=false（请求 secure 模式，注册时向 Agent 声明 tls）
-    // 时 C++ TCP transport 未实现 TLS——必须显式拒绝连接而非静默降级明文
-    // （矩阵已同步标注）。地址可解析即可：guard 在任何网络 I/O 前触发，
-    // 无需可达 Agent（127.0.0.1:1 不可达，但 guard 先于 Connect 抛出）。
+    // AUD-014: with insecure=false (secure mode requested, tls declared to the Agent at
+    // registration), the C++ TCP transport has no TLS — it must explicitly reject the
+    // connection rather than silently downgrading to plaintext (the matrix is marked too).
+    // A resolvable address is enough: the guard fires before any network I/O, so no reachable
+    // Agent is needed (127.0.0.1:1 is unreachable, but the guard throws before Connect).
     ClientConfig config = Boost4ProviderConfig("127.0.0.1:1");
     config.insecure = false;
     CroupierClient client(config);
@@ -2348,37 +2349,39 @@ TEST(TCPTransportBoost4Test, WriteResponseOnInvalidSocketIsNoop) {
 }
 
 TEST(TCPTransportBoost4Test, WriteResponseOnClosedSocketDoesNotThrow) {
-    // C-014：send 失败（fd 已关闭 → EBADF）不再静默吞掉——至少记录日志且
-    // 不抛异常（best-effort 语义保留，错误可见）。
+    // C-014: send failure (closed fd -> EBADF) is no longer silently swallowed — it is at
+    // least logged and does not throw (best-effort semantics retained, errors made visible).
 #ifdef _WIN32
     GTEST_SKIP() << "closed-socket probe is Linux-specific";
 #else
     raw_socket_t fd = ::socket(AF_INET, SOCK_STREAM, 0);
     ASSERT_GE(fd, 0);
-    ::close(fd);  // send() 此后返回 EBADF
+    ::close(fd);  // send() now returns EBADF
     EXPECT_NO_THROW(TCPTransport::WriteResponseOnSocket(fd, protocol::MSG_INVOKE_RESPONSE, 1, {}));
 #endif
 }
 
 TEST(TCPTransportBoost4Test, WriteResponseOnSocketWriteAllSurvivesShortWrite) {
-    // AUD-013：合法短写（非阻塞 socket + 发送缓冲 < 帧长）下 send 返回
-    // 部分字节数——旧实现单次 send 只判负数，正数短写静默返回，尾字节
-    // 永久丢失，对端按长度前缀解析从此错位。write-all 必须循环补写至
-    // 整帧完成（对端持续排空使 EAGAIN 重试前进）。
+    // AUD-013: a legitimate short write (non-blocking socket + send buffer < frame length) makes
+    // send return a partial byte count — the old implementation only checked for negatives, so
+    // a positive short write returned silently, tail bytes were lost forever, and the peer's
+    // length-prefix parsing went out of alignment. write-all must loop until the whole frame is
+    // written (peer keeps draining so EAGAIN retries make progress).
 #ifdef _WIN32
     GTEST_SKIP() << "short-write probe is Linux-specific";
 #else
     int sv[2];
     ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, sv), 0);
-    // 发送端非阻塞 + 最小发送缓冲（Linux 下限 2048，内核倍增 4096），
-    // 帧体远大于缓冲 → 首个 send() 必然短写。
+    // Sender is non-blocking with the minimum send buffer (Linux floor 2048, doubled by the
+    // kernel to 4096); the frame body far exceeds the buffer -> the first send() must short-write.
     int sndbuf = 4096;
     ASSERT_EQ(::setsockopt(sv[0], SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf)), 0);
     int flags = ::fcntl(sv[0], F_GETFL, 0);
     ASSERT_GE(flags, 0);
     ASSERT_EQ(::fcntl(sv[0], F_SETFL, flags | O_NONBLOCK), 0);
-    // 对端读超时兜底：若 write-all 回归导致整帧缺尾字节，reader 不永久
-    // 阻塞（否则测试挂死而非干净失败），超时后断言 got == total 红。
+    // Peer read timeout backstop: if a write-all regression drops tail bytes, the reader must
+    // not block forever (a hung test rather than a clean failure); after timeout, the
+    // got == total assertion fails red.
     struct timeval tv = {10, 0};
     ASSERT_EQ(::setsockopt(sv[1], SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)), 0);
 
@@ -2386,7 +2389,8 @@ TEST(TCPTransportBoost4Test, WriteResponseOnSocketWriteAllSurvivesShortWrite) {
     auto frame = protocol::NewMessage(protocol::MSG_INVOKE_RESPONSE, 42, body);
     const size_t total = 4 + frame.size();
 
-    // 对端并发排空：发送缓冲满时 EAGAIN 重试依赖对端读走字节才能前进。
+    // Peer drains concurrently: when the send buffer is full, EAGAIN retries only progress once
+    // the peer reads bytes away.
     std::vector<uint8_t> received(total, 0);
     size_t got = 0;
     std::thread reader([&] {
@@ -2405,8 +2409,9 @@ TEST(TCPTransportBoost4Test, WriteResponseOnSocketWriteAllSurvivesShortWrite) {
     raw_closesocket(sv[1]);
     ASSERT_EQ(got, total);
 
-    // 整帧到达：长度前缀 == frame.size()，载荷逐字节等于 NewMessage 产物
-    //（旧实现 here 得到截断帧：got < total 或长度前缀后面的载荷缺尾）。
+    // Whole frame arrived: length prefix == frame.size(), payload matches NewMessage byte for
+    // byte (the old implementation got a truncated frame here: got < total, or missing tail
+    // bytes after the length prefix).
     const uint32_t len = (static_cast<uint32_t>(received[0]) << 24) |
                          (static_cast<uint32_t>(received[1]) << 16) |
                          (static_cast<uint32_t>(received[2]) << 8) |
@@ -2417,10 +2422,12 @@ TEST(TCPTransportBoost4Test, WriteResponseOnSocketWriteAllSurvivesShortWrite) {
 }
 
 TEST(TCPTransportBoost4Test, WriteResponseConcurrentFramesStayWhole) {
-    // AUD-013：连接级写锁——多 worker 并发 write-all 无锁时，A 帧的尾半
-    // 与 B 帧的头半会在字节流上拼接，对端按长度前缀解析从此错位。共享
-    // 同一把锁的响应写必须整帧不混：每帧体为线程专属常量字节，读端逐帧
-    // 校验长度前缀 + req_id + 体一致性（交错必然打破体均一性）。
+    // AUD-013: connection-level write lock — without a lock, multi-worker concurrent write-all
+    // splices the tail half of frame A onto the head half of frame B on the byte stream, and
+    // peer length-prefix parsing goes out of alignment. Response writes sharing one lock must
+    // keep whole frames unmixed: each frame body is a thread-specific constant byte, and the
+    // reader validates length prefix + req_id + body uniformity per frame (interleaving
+    // necessarily breaks uniformity).
 #ifdef _WIN32
     GTEST_SKIP() << "concurrent probe is Linux-specific";
 #else
@@ -2431,13 +2438,15 @@ TEST(TCPTransportBoost4Test, WriteResponseConcurrentFramesStayWhole) {
     int flags = ::fcntl(sv[0], F_GETFL, 0);
     ASSERT_GE(flags, 0);
     ASSERT_EQ(::fcntl(sv[0], F_SETFL, flags | O_NONBLOCK), 0);
-    // 对端读超时兜底：帧交错/缺字节时 reader 不永久阻塞（防测试挂死）。
+    // Peer read timeout backstop: the reader must not block forever on interleaved/missing bytes
+    // (prevents a hung test).
     struct timeval tv = {10, 0};
     ASSERT_EQ(::setsockopt(sv[1], SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)), 0);
 
     constexpr int kThreads = 8;
     constexpr int kFramesPerThread = 20;
-    // 帧体 > 发送缓冲：write-all 必跨多次 send，无锁才存在交错机会。
+    // Frame body > send buffer: write-all must span multiple sends; only without a lock can
+    // interleaving occur.
     constexpr size_t kBodyBytes = 16 * 1024;
     std::vector<std::vector<uint8_t>> bodies(static_cast<size_t>(kThreads));
     for (int t = 0; t < kThreads; ++t) {
@@ -2451,7 +2460,8 @@ TEST(TCPTransportBoost4Test, WriteResponseConcurrentFramesStayWhole) {
 
     std::vector<uint8_t> all;
     all.reserve(expect);
-    // 对端排空线程（writer join 前必须并发读，否则缓冲满 EAGAIN 永不前进）。
+    // Peer drain thread (must read concurrently before joining writers, otherwise a full buffer
+    // leaves EAGAIN retries stuck forever).
     std::thread reader([&] {
         std::vector<uint8_t> buf(64 * 1024);
         while (all.size() < expect) {
@@ -2478,7 +2488,8 @@ TEST(TCPTransportBoost4Test, WriteResponseConcurrentFramesStayWhole) {
     raw_closesocket(sv[1]);
     ASSERT_EQ(all.size(), expect);
 
-    // 逐帧校验：长度前缀一致、req_id 解码回线程号、体全为该线程专属字节。
+    // Per-frame validation: matching length prefix, req_id decoding back to the thread number,
+    // and a body made entirely of that thread's dedicated byte.
     std::vector<int> seen(static_cast<size_t>(kThreads), 0);
     size_t off = 0;
     while (off < all.size()) {

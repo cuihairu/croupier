@@ -6,7 +6,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 测试夹具：客户端初始化测试
+// Test fixture: client initialization tests
 class ClientInitializationTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -14,14 +14,14 @@ protected:
     }
 
     void TearDown() override {
-        // 清理测试文件
+        // Clean up test files
         for (const auto& file : test_files) {
             std::remove(file.c_str());
         }
         test_files.clear();
     }
 
-    // 辅助函数：创建临时测试文件
+    // Helper: create a temporary test file
     std::string CreateTempFile(const std::string& filename, const std::string& content) {
         std::ofstream file(filename);
         file << content;
@@ -30,12 +30,12 @@ protected:
         return filename;
     }
 
-    // 辅助函数：创建默认配置
+    // Helper: create a default config
     ClientConfig CreateDefaultConfig() {
         return loader->CreateDefaultConfig();
     }
 
-    // 辅助函数：创建自定义配置
+    // Helper: create a custom config
     ClientConfig CreateCustomConfig() {
         ClientConfig config;
         config.game_id = "test-game";
@@ -50,51 +50,51 @@ protected:
     std::vector<std::string> test_files;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ClientInitializationTest, InitializeClientDefaultConfig) {
-    // RED: 测试使用默认配置初始化客户端
+    // RED: initialize the client with the default config
     ClientConfig config = CreateDefaultConfig();
 
-    // 验证默认配置已创建
+    // Verify the default config was created
     EXPECT_FALSE(config.game_id.empty());
     EXPECT_EQ(config.env, "development");
     EXPECT_EQ(config.agent_addr, "127.0.0.1:19091");
 
-    // 创建客户端实例（不连接，仅测试构造）
+    // Create a client instance (no connect; constructor test only)
     EXPECT_NO_THROW({
         CroupierClient client(config);
     });
 
-    // 客户端应该能够成功创建
+    // The client should be created successfully
     CroupierClient client(config);
 
-    // 初始状态应该是未连接
+    // Initial state should be disconnected
     EXPECT_FALSE(client.IsConnected());
 }
 
 TEST_F(ClientInitializationTest, InitializeClientCustomConfig) {
-    // RED: 测试使用自定义配置初始化客户端
+    // RED: initialize the client with a custom config
     ClientConfig config = CreateCustomConfig();
 
-    // 验证自定义配置
+    // Verify the custom config
     EXPECT_EQ(config.game_id, "test-game");
     EXPECT_EQ(config.env, "testing");
     EXPECT_EQ(config.service_id, "test-service");
 
-    // 创建客户端实例
+    // Create a client instance
     EXPECT_NO_THROW({
         CroupierClient client(config);
     });
 
     CroupierClient client(config);
 
-    // 初始状态应该是未连接
+    // Initial state should be disconnected
     EXPECT_FALSE(client.IsConnected());
 }
 
 TEST_F(ClientInitializationTest, InitializeClientConfigFile) {
-    // RED: 测试从配置文件初始化客户端
+    // RED: initialize the client from a config file
     std::string config_content = R"({
         "game_id": "file-game",
         "env": "development",
@@ -105,15 +105,15 @@ TEST_F(ClientInitializationTest, InitializeClientConfigFile) {
 
     std::string config_file = CreateTempFile("test_client_config.json", config_content);
 
-    // 从文件加载配置
+    // Load the config from file
     ClientConfig config = loader->LoadFromFile(config_file);
 
-    // 验证配置已正确加载
+    // Verify the config loaded correctly
     EXPECT_EQ(config.game_id, "file-game");
     EXPECT_EQ(config.service_id, "file-service");
     EXPECT_EQ(config.timeout_seconds, 45);
 
-    // 创建客户端实例
+    // Create a client instance
     EXPECT_NO_THROW({
         CroupierClient client(config);
     });
@@ -123,55 +123,55 @@ TEST_F(ClientInitializationTest, InitializeClientConfigFile) {
 }
 
 TEST_F(ClientInitializationTest, InitializeClientMultipleTimesProtection) {
-    // RED: 测试多次初始化客户端的保护
+    // RED: test protection against initializing the client multiple times
     ClientConfig config = CreateCustomConfig();
 
-    // 创建多个客户端实例（每个实例独立）
+    // Create multiple client instances (each one independent)
     CroupierClient client1(config);
     CroupierClient client2(config);
 
-    // 两个客户端应该都是独立的实例
+    // Both clients should be independent instances
     EXPECT_FALSE(client1.IsConnected());
     EXPECT_FALSE(client2.IsConnected());
 
-    // 每个客户端可以独立管理
-    // 这里只是测试不会因为多个实例而崩溃
+    // Each client can be managed independently
+    // Here we only test that multiple instances do not cause a crash
     SUCCEED();
 }
 
 TEST_F(ClientInitializationTest, InitializeClientInvalidConfig) {
-    // RED: 测试无效配置初始化失败
+    // RED: test that initialization fails with an invalid config
     ClientConfig config;
 
-    // 设置无效的 agent 地址（缺少端口）
+    // Set an invalid agent address (missing port)
     config.agent_addr = "invalid-address";
     config.game_id = "test-game";
 
-    // 配置验证应该失败
+    // Config validation should fail
     std::vector<std::string> errors = loader->ValidateConfig(config);
     EXPECT_FALSE(errors.empty());
 
-    // 客户端仍然可以创建（验证在使用时才执行）
+    // The client can still be created (validation is deferred to use)
     CroupierClient client(config);
 
-    // 但是连接时会失败（不实际连接，只验证逻辑）
-    // 这里我们只测试客户端可以被创建
+    // But connecting would fail (no actual connect; logic check only)
+    // Here we only test that the client can be created
     EXPECT_FALSE(client.IsConnected());
 }
 
 TEST_F(ClientInitializationTest, InitializeClientMissingRequiredField) {
-    // RED: 测试缺少必填字段
+    // RED: test a missing required field
     ClientConfig config;
 
-    // game_id 是必填字段
+    // game_id is a required field
     config.game_id = "";
     config.env = "development";
 
-    // 加载空 JSON
+    // Load empty JSON
     std::string empty_json = "{}";
     config = loader->LoadFromJson(empty_json);
 
-    // 如果 game_id 为空，验证应该失败
+    // If game_id is empty, validation should fail
     if (config.game_id.empty()) {
         std::vector<std::string> errors = loader->ValidateConfig(config);
         EXPECT_FALSE(errors.empty());
@@ -180,98 +180,98 @@ TEST_F(ClientInitializationTest, InitializeClientMissingRequiredField) {
                 return err.find("game_id") != std::string::npos;
             }));
     } else {
-        // 如果有默认 game_id，验证应该通过
+        // If a default game_id is present, validation should pass
         std::vector<std::string> errors = loader->ValidateConfig(config);
         EXPECT_TRUE(errors.empty());
     }
 
-    // 客户端可以创建
+    // The client can be created
     CroupierClient client(config);
     EXPECT_FALSE(client.IsConnected());
 }
 
 TEST_F(ClientInitializationTest, GetInitializationState) {
-    // RED: 测试获取初始化状态
+    // RED: test getting the initialization state
     ClientConfig config = CreateCustomConfig();
 
-    // 创建客户端
+    // Create a client
     CroupierClient client(config);
 
-    // 初始状态应该是未连接
+    // Initial state should be disconnected
     EXPECT_FALSE(client.IsConnected());
 
-    // 获取本地地址（未连接时可能为空）
+    // Get the local address (may be empty while disconnected)
     EXPECT_FALSE(client.IsConnected());
 }
 
 TEST_F(ClientInitializationTest, IsInitializedAfterSuccess) {
-    // RED: 测试成功创建后的状态
+    // RED: test the state after successful creation
     ClientConfig config = CreateCustomConfig();
 
-    // 创建客户端（构造成功）
+    // Create a client (construction succeeds)
     CroupierClient client(config);
 
-    // 验证客户端已正确初始化
+    // Verify the client was initialized correctly
     EXPECT_FALSE(client.IsConnected());
 
-    // 客户端对象存在且可用
+    // The client object exists and is usable
     SUCCEED();
 }
 
 TEST_F(ClientInitializationTest, IsInitializedAfterFailure) {
-    // RED: 测试失败后的状态处理
+    // RED: test state handling after failure
     ClientConfig config;
 
-    // 使用无效配置
+    // Use an invalid config
     config.game_id = "";
     config.agent_addr = "";
 
-    // 客户端仍然可以创建（验证是延迟的）
+    // The client can still be created (validation is deferred)
     CroupierClient client(config);
 
-    // 状态应该是未连接
+    // State should be disconnected
     EXPECT_FALSE(client.IsConnected());
 
-    // 客户端对象存在但可能处于无效状态
+    // The client object exists but may be in an invalid state
     SUCCEED();
 }
 
 TEST_F(ClientInitializationTest, CleanupAfterInitialization) {
-    // RED: 测试初始化后的清理
+    // RED: test cleanup after initialization
     ClientConfig config = CreateCustomConfig();
 
     {
-        // 创建客户端实例（作用域内）
+        // Create a client instance (inner scope)
         CroupierClient client(config);
         EXPECT_FALSE(client.IsConnected());
 
-        // 显式关闭
+        // Close explicitly
         client.Close();
     }
 
-    // 离开作用域，析构函数被调用
-    // 应该没有内存泄漏或崩溃
+    // Leaving scope; the destructor is invoked
+    // There should be no memory leak or crash
     SUCCEED();
 }
 
 TEST_F(ClientInitializationTest, ReinitializeAfterCleanup) {
-    // RED: 测试清理后重新初始化
+    // RED: test re-initialization after cleanup
     ClientConfig config = CreateCustomConfig();
 
     {
-        // 第一个客户端实例
+        // First client instance
         CroupierClient client1(config);
         EXPECT_FALSE(client1.IsConnected());
         client1.Close();
     }
 
     {
-        // 第二个客户端实例（重新初始化）
+        // Second client instance (re-initialization)
         CroupierClient client2(config);
         EXPECT_FALSE(client2.IsConnected());
         client2.Close();
     }
 
-    // 两个实例应该都能正常创建和销毁
+    // Both instances should be created and destroyed cleanly
     SUCCEED();
 }

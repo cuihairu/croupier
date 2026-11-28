@@ -1,9 +1,10 @@
-"""BUG-038 回归：同步 invoke 的 handler 异常必须回错误响应帧，不吞。
+"""BUG-038 regression: handler exceptions during synchronous invoke must produce an error response frame, not be swallowed.
 
-修复前：`_handle_inbound_invoke` 抛出的异常被 transport `_process_inbound`
-的 except 分支吞掉（只打日志不回帧），调用方阻塞到自身 deadline
-（15s 超时假象）。对齐 Go SDK：invoke 错误回 `InvokeResponse{"error":...}`
-payload 帧；transport 层兜底回空 body 帧（「失败也要答 Agent」）。
+Before the fix: exceptions raised by `_handle_inbound_invoke` were swallowed by the
+transport `_process_inbound` except branch (logged but no frame returned), leaving
+callers blocked until their own deadline (a 15s timeout illusion). Aligned with the
+Go SDK: invoke errors return an `InvokeResponse{"error":...}` payload frame; the
+transport layer backstops with an empty-body frame ("failures must still answer the Agent").
 """
 
 import json
@@ -48,7 +49,7 @@ def parse_invoke_response(body: bytes):
 
 
 def test_handler_exception_returns_error_payload():
-    """handler 抛异常 → 错误 payload 帧秒回，不再冒泡吞掉。"""
+    """When the handler raises, an error payload frame returns immediately instead of being swallowed."""
     client = make_client(lambda metadata, payload: (_ for _ in ()).throw(ValueError("playerId and templateId are required")))
     body = client._handle_inbound_invoke(invoke_request("inventory.grant", {"playerId": "p1"}))
     resp = parse_invoke_response(body)
@@ -57,7 +58,7 @@ def test_handler_exception_returns_error_payload():
 
 
 def test_unregistered_function_returns_error_payload():
-    """未注册函数 → 错误 payload 帧（修复前 raise 被吞 → 调用方超时）。"""
+    """Unregistered function → error payload frame (before the fix the raise was swallowed → caller timed out)."""
     client = make_client(lambda metadata, payload: b"ok")
     body = client._handle_inbound_invoke(invoke_request("player.ban", {"id": "p1"}))
     resp = parse_invoke_response(body)
@@ -66,7 +67,7 @@ def test_unregistered_function_returns_error_payload():
 
 
 def test_handler_success_path_unchanged():
-    """正常路径不受影响：payload 原样回。"""
+    """Happy path unaffected: the payload is returned verbatim."""
     client = make_client(lambda metadata, payload: json.dumps({"ok": True}).encode())
     body = client._handle_inbound_invoke(invoke_request("inventory.grant", {"playerId": "p1", "templateId": "sword_01"}))
     resp = parse_invoke_response(body)
@@ -74,7 +75,7 @@ def test_handler_success_path_unchanged():
 
 
 def test_transport_fallback_always_answers():
-    """transport 兜底：handler 漏网异常（如反序列化失败）也回空 body 帧。"""
+    """Transport backstop: handler exceptions that slip through (e.g. deserialization failures) also return an empty-body frame."""
     transport = TCPTransport()
     transport.set_handler(
         lambda msg_id, req_id, body: (_ for _ in ()).throw(RuntimeError("boom"))
@@ -82,7 +83,7 @@ def test_transport_fallback_always_answers():
     sent = []
     with mock.patch.object(transport, "send_response", side_effect=lambda m, r, b: sent.append((m, r, b))):
         msg_id = protocol.MSG_INVOKE_REQUEST
-        transport._process_inbound(msg_id, req_id=42, body=b"\xff")  # 非法 protobuf
+        transport._process_inbound(msg_id, req_id=42, body=b"\xff")  # invalid protobuf
     assert len(sent) == 1
     resp_msg_id, req_id, resp_body = sent[0]
     assert resp_msg_id == protocol.get_response_msg_id(msg_id)
@@ -91,7 +92,7 @@ def test_transport_fallback_always_answers():
 
 
 def test_transport_success_path_sends_handler_body():
-    """对照：handler 正常返回时 transport 回 handler body。"""
+    """Control: when the handler returns normally, the transport returns the handler body."""
     transport = TCPTransport()
     transport.set_handler(lambda msg_id, req_id, body: b"handled")
     sent = []

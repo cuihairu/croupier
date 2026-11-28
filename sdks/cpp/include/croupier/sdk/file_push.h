@@ -1,10 +1,10 @@
-// F：文件下发原语（hotpatch P1 传输层）——wire 编解码 + 校验 + 暂存落盘。
+// F: file push primitive (hotpatch P1 transport layer) — wire codec + validation + staged write.
 //
-// 安全链全部强制：总开关 → 大小上限 → 仅 basename（拒穿越）→
-// sha256 → 原子落盘暂存目录。**不自动应用**——应用由后续
-// hotpatch runner 单独编排。
+// The full security chain is enforced: master switch → size limit → basename only (reject traversal) →
+// sha256 → atomic write into the staging directory. **Never applied automatically** — application is
+// orchestrated separately by the hotpatch runner.
 //
-// wire（protobuf 兼容，与 Go/Java/JS/Python 手写编解码同构）：
+// Wire format (protobuf-compatible, isomorphic with the Go/Java/JS/Python hand-written codecs):
 //   FilePushRequest  { 1: transferId, 2: fileName, 3: contentSha256(hex), 4: data }
 //   FilePushResponse { 1: transferId, 2: ok, 3: storedPath, 4: error }
 
@@ -56,7 +56,7 @@ inline std::string Sha256Hex(const std::vector<uint8_t>& data) {
     return out;
 }
 
-// 手写 protobuf wire 解码（length-delimited 四字段，未知字段跳过）。
+// Hand-written protobuf wire decode (four length-delimited fields, unknown fields skipped).
 inline FilePushRequest DecodeFilePushRequest(const std::vector<uint8_t>& body) {
     FilePushRequest req;
     size_t idx = 0;
@@ -101,7 +101,7 @@ inline FilePushRequest DecodeFilePushRequest(const std::vector<uint8_t>& body) {
                 req.data = value;
                 break;
             default:
-                break;  // 未知字段跳过
+                break;  // skip unknown fields
         }
     }
     return req;
@@ -130,7 +130,7 @@ inline std::vector<uint8_t> EncodeFilePushResponse(const FilePushResponse& resp)
     return out;
 }
 
-// 校验文件名仅含 basename 且落点仍在暂存目录内。
+// Validate that the file name is a bare basename and the target stays inside the staging directory.
 inline bool SafeStagingPath(const std::string& stagingDir, const std::string& fileName,
                             std::string& outPath) {
     if (fileName.empty() || fileName == "." || fileName == "..") return false;
@@ -143,7 +143,7 @@ inline bool SafeStagingPath(const std::string& stagingDir, const std::string& fi
     return true;
 }
 
-// 原子写：同目录临时文件 + rename。
+// Atomic write: temporary file in the same directory + rename.
 inline bool AtomicWriteFile(const std::string& target, const std::vector<uint8_t>& data) {
     const std::string tmp = target + ".push-tmp";
     std::FILE* file = std::fopen(tmp.c_str(), "wb");

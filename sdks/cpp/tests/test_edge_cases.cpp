@@ -10,9 +10,9 @@ using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 using namespace croupier::sdk::utils;
 
-// ========== 边缘情况测试套件 ==========
+// ========== Edge case test suite ==========
 
-// 测试极端配置值
+// Test extreme configuration values
 TEST(EdgeCasesConfig, ZeroTimeout) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -74,7 +74,7 @@ TEST(EdgeCasesConfig, EmptyEnvironment) {
     EXPECT_TRUE(config.env.empty());
 }
 
-// 测试极端字符串值
+// Test extreme string values
 TEST(EdgeCasesStrings, EmptyFunctionId) {
     std::string function_id = "";
     std::string payload = "{}";
@@ -123,7 +123,7 @@ TEST(EdgeCasesStrings, PayloadWithNullBytes) {
     EXPECT_EQ(payload.length(), 11);
 }
 
-// 测试数值边界
+// Test numeric boundaries
 TEST(EdgeCasesNumbers, MaxPortNumber) {
     ClientConfigLoader loader;
     ClientConfig config = loader.CreateDefaultConfig();
@@ -167,7 +167,7 @@ TEST(EdgeCasesNumbers, NegativeTimeout) {
     EXPECT_EQ(config.timeout_seconds, -1);
 }
 
-// 测试 JSON 边界情况
+// Test JSON edge cases
 TEST(EdgeCasesJSON, EmptyJSON) {
     JsonUtils json_utils;
     std::string json = "{}";
@@ -244,7 +244,7 @@ TEST(EdgeCasesJSON, MalformedObject) {
     EXPECT_TRUE(parsed.is_discarded());
 }
 
-// 测试时间边界情况
+// Test time boundaries
 TEST(EdgeCasesTime, MinTimestamp) {
     int64_t timestamp = std::numeric_limits<int64_t>::min();
 
@@ -269,7 +269,7 @@ TEST(EdgeCasesTime, UnixEpoch) {
     EXPECT_EQ(timestamp, 0);
 }
 
-// 测试元数据边界情况
+// Test metadata boundaries
 TEST(EdgeCasesMetadata, EmptyMetadata) {
     std::map<std::string, std::string> metadata;
 
@@ -336,7 +336,7 @@ TEST(EdgeCasesMetadata, UnicodeInValue) {
     EXPECT_TRUE(metadata["emoji"].find("😀") != std::string::npos);
 }
 
-// 测试 ID 边界情况
+// Test ID boundaries
 TEST(EdgeCasesIDs, EmptyId) {
     std::string id = "";
 
@@ -369,7 +369,7 @@ TEST(EdgeCasesIDs, IdWithOnlyDots) {
     EXPECT_EQ(id.length(), 3);
 }
 
-// 测试布尔值边界情况
+// Test boolean boundaries
 TEST(EdgeCasesBoolean, TrueValue) {
     bool enabled = true;
 
@@ -390,7 +390,7 @@ TEST(EdgeCasesBoolean, StringToBoolean) {
     EXPECT_EQ(false_str, "false");
 }
 
-// 测试数组边界情况
+// Test array boundaries
 TEST(EdgeCasesArrays, EmptyArray) {
     std::vector<std::string> array;
 
@@ -423,7 +423,7 @@ TEST(EdgeCasesArrays, ArrayWithDuplicates) {
     EXPECT_EQ(array[1], array[2]);
 }
 
-// 测试文件路径边界情况
+// Test file path boundaries
 TEST(EdgeCasesPaths, EmptyPath) {
     std::string path = "";
 
@@ -454,7 +454,7 @@ TEST(EdgeCasesPaths, VeryLongPath) {
     EXPECT_EQ(path.length(), 10000);
 }
 
-// 测试并发边界情况
+// Test concurrency boundaries
 TEST(EdgeCasesConcurrency, ZeroThreads) {
     int num_threads = 0;
 
@@ -478,7 +478,7 @@ TEST(EdgeCasesConcurrency, RapidCreateDestroy) {
     SUCCEED();
 }
 
-// 测试错误边界情况
+// Test error boundaries
 TEST(EdgeCasesErrors, NullPointerCheck) {
     CroupierClient* client = nullptr;
 
@@ -494,7 +494,7 @@ TEST(EdgeCasesErrors, InvalidMemoryAccess) {
     EXPECT_LE(vec.size(), 3U);
 }
 
-// 测试浮点数边界情况
+// Test floating-point boundaries
 TEST(EdgeCasesFloat, PositiveInfinity) {
     double value = std::numeric_limits<double>::infinity();
 
@@ -535,7 +535,7 @@ TEST(EdgeCasesFloat, SmallestDenormal) {
     EXPECT_LT(value, std::numeric_limits<double>::min());
 }
 
-// 测试字符边界情况
+// Test character boundaries
 TEST(EdgeCasesChar, NullChar) {
     char c = '\0';
 
@@ -562,7 +562,7 @@ TEST(EdgeCasesChar, ExtendedASCII) {
     EXPECT_EQ(extended_chars.size(), 128U);
 }
 
-// 测试版本号边界情况
+// Test version number boundaries
 TEST(EdgeCasesVersion, EmptyVersion) {
     std::string version = "";
 
@@ -592,7 +592,7 @@ TEST(EdgeCasesVersion, VersionWithManyComponents) {
     EXPECT_EQ(count, 9);
 }
 
-// 测试状态边界情况
+// Test state boundaries
 TEST(EdgeCasesState, UnknownState) {
     std::string state = "unknown_state";
 
@@ -611,7 +611,7 @@ TEST(EdgeCasesState, StateWithSpecialChars) {
     EXPECT_TRUE(state.find('\n') != std::string::npos);
 }
 
-// 测试连接字符串边界情况
+// Test connection string boundaries
 TEST(EdgeCasesConnection, InvalidProtocol) {
     std::string address = "invalid://127.0.0.1:19090";
 
@@ -648,7 +648,7 @@ TEST(EdgeCasesConnection, LocalhostVariations) {
     EXPECT_EQ(addresses.size(), 4U);
 }
 
-// 测试重复操作边界情况
+// Test repeated-operation boundaries
 TEST(EdgeCasesRepetition, RepeatedInitialization) {
     for (int i = 0; i < 100; i++) {
         ClientConfigLoader loader;
@@ -669,7 +669,7 @@ TEST(EdgeCasesRepetition, RepeatedConfigLoad) {
     SUCCEED();
 }
 
-// 测试内存边界情况
+// Test memory boundaries
 TEST(EdgeCasesMemory, StackAllocation) {
     char buffer[1024 * 1024]; // 1MB on stack
 
@@ -684,7 +684,7 @@ TEST(EdgeCasesMemory, LargeStringCopy) {
     EXPECT_EQ(copy.length(), 10 * 1024 * 1024);
 }
 
-// 测试类型转换边界情况
+// Test type conversion boundaries
 TEST(EdgeCasesConversion, StringToIntMax) {
     std::string str = std::to_string(std::numeric_limits<int>::max());
 

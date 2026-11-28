@@ -8,40 +8,40 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 辅助函数：应用环境变量覆盖（CI中使用）
+// Helper: apply environment-variable overrides (used in CI)
 static void ApplyEnvTimeoutOverride(ClientConfig& config) {
     if (const char* timeout_env = std::getenv("CROUPIER_SDK_TIMEOUT_SECONDS")) {
         try {
             config.timeout_seconds = std::stoi(timeout_env);
         } catch (...) {
-            // 保持默认值
+            // Keep the default value
         }
     }
 }
 
-// 测试夹具：客户端生命周期测试
+// Test fixture: client lifecycle tests
 class ClientLifecycleTest : public ::testing::Test {
 protected:
     void SetUp() override {
         loader = std::make_unique<ClientConfigLoader>();
         config = loader->CreateDefaultConfig();
 
-        // 使用非阻塞模式进行测试
+        // Use non-blocking mode for testing
         config.blocking_connect = false;
         config.auto_reconnect = false;
 
-        // 支持通过环境变量覆盖 timeout_seconds（CI中使用）
+        // Support overriding timeout_seconds via an environment variable (used in CI)
         if (const char* timeout_env = std::getenv("CROUPIER_SDK_TIMEOUT_SECONDS")) {
             try {
                 config.timeout_seconds = std::stoi(timeout_env);
             } catch (...) {
-                // 保持默认值
+                // Keep the default value
             }
         }
 
         client = std::make_unique<CroupierClient>(config);
 
-        // 注册一个测试函数以满足 CroupierClient::Connect() 的要求
+        // Register a test function to satisfy the CroupierClient::Connect() requirement
         FunctionDescriptor test_desc;
         test_desc.id = "test.lifecycle.function";
         test_desc.version = "1.0.0";
@@ -61,7 +61,7 @@ protected:
             try {
                 client->Close();
             } catch (...) {
-                // 忽略关闭时的异常
+                // Ignore exceptions during close
             }
         }
     }
@@ -71,41 +71,41 @@ protected:
     std::unique_ptr<CroupierClient> client;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ClientLifecycleTest, ClientStartStop) {
-    // RED: 测试启动和停止客户端
-    // 初始状态
+    // RED: test client startup and shutdown
+    // Initial state
     EXPECT_FALSE(client->IsConnected());
 
-    // 连接到 agent
+    // Connect to the agent
     [[maybe_unused]] bool connected = client->Connect();
 
-    // 尝试获取本地地址
+    // Try to obtain the local address
 
-    // 停止客户端
+    // Stop the client
     client->Close();
 
-    // 停止后应该是未连接状态
+    // Should be disconnected after stopping
     bool stopped = client->IsConnected();
     EXPECT_FALSE(stopped);
 
-    // 验证生命周期可以正常完成
+    // Verify the lifecycle completes normally
     SUCCEED();
 }
 
 TEST_F(ClientLifecycleTest, ServeMethod) {
-    // RED: 测试 Serve() 方法
-    // 注意：Serve() 是阻塞调用，不能在单元测试中直接调用
-    // 这里我们验证客户端对象可以被正确创建和配置
+    // RED: test the Serve() method
+    // Note: Serve() is a blocking call and cannot be invoked directly in a unit test
+    // Here we verify the client object can be created and configured correctly
 
-    // 创建用于 Serve 的客户端
+    // Create a client for Serve
     ClientConfig serve_config = loader->CreateDefaultConfig();
     serve_config.blocking_connect = false;
-    ApplyEnvTimeoutOverride(serve_config);  // CI中应用短超时
+    ApplyEnvTimeoutOverride(serve_config);  // apply a short timeout in CI
     CroupierClient serve_client(serve_config);
 
-    // 注册测试函数
+    // Register the test function
     FunctionDescriptor desc;
     desc.id = "test.serve.function";
     desc.version = "1.0.0";
@@ -118,23 +118,23 @@ TEST_F(ClientLifecycleTest, ServeMethod) {
     };
     serve_client.RegisterFunction(desc, handler);
 
-    // 连接
+    // Connect
     serve_client.Connect();
 
-    // 验证客户端已准备好可以 Serve（虽然没有实际调用）
+    // Verify the client is ready to Serve (though not actually called)
     EXPECT_TRUE(true);
 
-    // 清理
+    // Clean up
     serve_client.Close();
 }
 
 TEST_F(ClientLifecycleTest, ResourceCleanup) {
-    // RED: 测试资源清理验证
+    // RED: verify resource cleanup
     {
-        // 创建临时客户端
+        // Create a temporary client
         CroupierClient temp_client(config);
 
-        // 注册测试函数
+        // Register the test function
         FunctionDescriptor desc;
         desc.id = "test.cleanup.function";
         desc.version = "1.0.0";
@@ -147,42 +147,42 @@ TEST_F(ClientLifecycleTest, ResourceCleanup) {
         };
         temp_client.RegisterFunction(desc, handler);
 
-        // 连接
+        // Connect
         temp_client.Connect();
 
-        // 离开作用域，析构函数应该自动清理资源
+        // Leaving scope: the destructor should clean up resources automatically
     }
 
-    // 如果没有内存泄漏或崩溃，测试通过
+    // The test passes if there is no memory leak or crash
     SUCCEED();
 }
 
 TEST_F(ClientLifecycleTest, StateTransitions) {
-    // RED: 测试状态转换验证
-    // 状态转换：未连接 -> 连接中 -> 已连接/连接失败 -> 已关闭 -> 未连接
+    // RED: verify state transitions
+    // State transitions: disconnected -> connecting -> connected/connection failed -> closed -> disconnected
 
-    // 初始状态：未连接
+    // Initial state: disconnected
     bool state_initial = client->IsConnected();
     EXPECT_FALSE(state_initial);
 
-    // 连接尝试
+    // Connection attempt
     client->Connect();
     [[maybe_unused]] bool state_connecting_or_connected = client->IsConnected();
 
-    // 关闭
+    // Close
     client->Close();
     bool state_closed = client->IsConnected();
     EXPECT_FALSE(state_closed);
 
-    // 验证状态转换逻辑
+    // Verify state transition logic
     SUCCEED();
 }
 
 TEST_F(ClientLifecycleTest, MultipleStartStopCycles) {
-    // RED: 测试多次启动停止循环
-    // 非阻塞模式下，Connect() 会立即返回，无需 sleep 等待
+    // RED: test repeated start/stop cycles
+    // In non-blocking mode, Connect() returns immediately; no sleep wait is needed
 
-    // 辅助函数：为客户端注册测试函数
+    // Helper: register a test function for a client
     auto register_test_func = [](CroupierClient& cl) {
         FunctionDescriptor desc;
         desc.id = "test.cycle.function";
@@ -197,76 +197,76 @@ TEST_F(ClientLifecycleTest, MultipleStartStopCycles) {
         cl.RegisterFunction(desc, handler);
     };
 
-    // 第一次循环
+    // First cycle
     {
         ClientConfig cfg = loader->CreateDefaultConfig();
         cfg.blocking_connect = false;
         cfg.auto_reconnect = false;
-        ApplyEnvTimeoutOverride(cfg);  // CI中应用短超时
+        ApplyEnvTimeoutOverride(cfg);  // apply a short timeout in CI
         CroupierClient client1(cfg);
         register_test_func(client1);
         client1.Connect();
         client1.Close();
     }
 
-    // 第二次循环
+    // Second cycle
     {
         ClientConfig cfg = loader->CreateDefaultConfig();
         cfg.blocking_connect = false;
         cfg.auto_reconnect = false;
-        ApplyEnvTimeoutOverride(cfg);  // CI中应用短超时
+        ApplyEnvTimeoutOverride(cfg);  // apply a short timeout in CI
         CroupierClient client2(cfg);
         register_test_func(client2);
         client2.Connect();
         client2.Close();
     }
 
-    // 第三次循环
+    // Third cycle
     {
         ClientConfig cfg = loader->CreateDefaultConfig();
         cfg.blocking_connect = false;
         cfg.auto_reconnect = false;
-        ApplyEnvTimeoutOverride(cfg);  // CI中应用短超时
+        ApplyEnvTimeoutOverride(cfg);  // apply a short timeout in CI
         CroupierClient client3(cfg);
         register_test_func(client3);
         client3.Connect();
         client3.Close();
     }
 
-    // 验证可以多次创建和销毁客户端
+    // Verify clients can be created and destroyed repeatedly
     SUCCEED();
 }
 
 TEST_F(ClientLifecycleTest, StopWithoutStart) {
-    // RED: 测试未启动就停止
-    // 创建新客户端但不连接
+    // RED: test stopping without starting
+    // Create a new client but do not connect
     ClientConfig new_config = loader->CreateDefaultConfig();
     CroupierClient new_client(new_config);
 
-    // 直接关闭（未连接状态）
+    // Close directly (disconnected state)
     new_client.Close();
 
-    // 应该不会崩溃或抛出异常
+    // It should not crash or throw an exception
     bool is_connected = new_client.IsConnected();
     EXPECT_FALSE(is_connected);
 
-    // 再次关闭（幂等性）
+    // Close again (idempotency)
     new_client.Close();
 
     EXPECT_FALSE(new_client.IsConnected());
 }
 
 TEST_F(ClientLifecycleTest, CompleteLifecycle) {
-    // RED: 测试完整生命周期
-    // 1. 创建客户端
+    // RED: test the full lifecycle
+    // 1. Create the client
     ClientConfig lifecycle_config = loader->CreateDefaultConfig();
     lifecycle_config.service_id = "lifecycle-test";
     lifecycle_config.game_id = "test-game";
-    ApplyEnvTimeoutOverride(lifecycle_config);  // CI中应用短超时
+    ApplyEnvTimeoutOverride(lifecycle_config);  // apply a short timeout in CI
 
     CroupierClient lifecycle_client(lifecycle_config);
 
-    // 2. 注册函数
+    // 2. Register the function
     FunctionDescriptor desc;
     desc.id = "test.function";
     desc.version = "1.0.0";
@@ -281,19 +281,19 @@ TEST_F(ClientLifecycleTest, CompleteLifecycle) {
     bool registered = lifecycle_client.RegisterFunction(desc, handler);
     EXPECT_TRUE(registered);
 
-    // 3. 连接到 agent
+    // 3. Connect to the agent
     lifecycle_client.Connect();
 
-    // 4. 获取状态
+    // 4. Get the status
     [[maybe_unused]] bool connected = lifecycle_client.IsConnected();
 
-    // 5. 关闭连接
+    // 5. Close the connection
     lifecycle_client.Close();
 
-    // 6. 验证最终状态
+    // 6. Verify the final state
     bool final_state = lifecycle_client.IsConnected();
     EXPECT_FALSE(final_state);
 
-    // 完整生命周期成功完成
+    // Full lifecycle completed successfully
     SUCCEED();
 }

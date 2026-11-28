@@ -42,7 +42,7 @@ constexpr uint32_t MSG_HEARTBEAT_RESPONSE = 0x010104;
 constexpr uint32_t MSG_REGISTER_CAPABILITIES_REQ = 0x010105;
 constexpr uint32_t MSG_REGISTER_CAPABILITIES_RESP = 0x010106;
 
-// F：文件下发原语（hotpatch P1 传输层）
+// F: file push primitive (hotpatch P1 transport layer)
 constexpr uint32_t MSG_PROVIDER_FILE_PUSH_REQ = 0x050109;
 constexpr uint32_t MSG_PROVIDER_FILE_PUSH_RESP = 0x05010A;
 
@@ -253,9 +253,10 @@ inline std::string MsgIDString(uint32_t msg_id) {
     }
 }
 
-// 控制消息集合（心跳/注册/drain）：双车道派发的控制车道成员，与
-// Go/JS/Python 同一清单。控制帧走独立车道永不 fail-fast——业务队列
-// 打满不得饿死心跳，否则 Agent 误判会话死亡、过载升级为连接雪崩。
+// Control message set (heartbeat/register/drain): members of the control lane in two-lane
+// dispatch, aligned with the same list in Go/JS/Python. Control frames use a separate lane
+// and are never fail-fast rejected — a full business queue must not starve heartbeats, or
+// the Agent declares the session dead and overload escalates into a connection avalanche.
 inline bool IsControlRequest(uint32_t msg_id) {
     switch (msg_id) {
         case MSG_REGISTER_REQUEST:

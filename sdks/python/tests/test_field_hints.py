@@ -1,4 +1,4 @@
-"""F14 验收测试：set_field_hint / set_field_widget 便捷层。"""
+"""F14 acceptance test: set_field_hint / set_field_widget convenience layer."""
 
 import json
 

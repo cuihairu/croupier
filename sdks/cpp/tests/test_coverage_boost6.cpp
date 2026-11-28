@@ -352,8 +352,8 @@ TEST(Boost6ClientStateTest, StopJoinsHeartbeatThread) {
     CroupierClient client(Boost6ProviderConfig("127.0.0.1:19091"));
     auto* impl = client.impl_.get();
     impl->running_ = true;
-    impl->startHeartbeatLoop();  // 心跳线程在 100ms 粒度睡眠循环中
-    client.Stop();               // 置位 + join；死锁即测试挂起（=失败信号）
+    impl->startHeartbeatLoop();  // Heartbeat thread in a 100ms-granularity sleep loop
+    client.Stop();               // Signal + join; a deadlock hangs the test (= failure signal)
     EXPECT_FALSE(client.IsConnected());
 }
 

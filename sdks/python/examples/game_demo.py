@@ -623,10 +623,10 @@ def _list_output(item: dict[str, Any] | None = None) -> dict[str, Any]:
 LIST_OUTPUT: dict[str, Any] = _list_output()
 
 SCHEMAS: dict[str, dict[str, dict[str, Any]]] = {
-    # 与 Go SDK demo（sdks/go/examples/demo/main.go）19 个共享契约槽位逐字对齐。
-    # 六语言心跳重注册会互相覆盖同一契约行——任何形状差异都会在线上表现为
-    # schema_breaking_change 反复翻转与页面 bindingFreshness 持续 stale。
-    # 修改这里之前先改 Go 基准，再逐语言同步（勿手工增删字段）。
+    # Verbatim alignment with the 19 shared contract slots in the Go SDK demo (sdks/go/examples/demo/main.go).
+    # Heartbeat re-registration across the six languages overwrites the same contract rows — any shape difference
+    # shows up in production as repeated schema_breaking_change flapping and persistently stale page bindingFreshness.
+    # Before changing this, update the Go reference first, then sync each language (do not add or remove fields by hand).
     "player.create": {
         "input": json.loads('''{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"level":{"type":"integer"},"vip":{"type":"integer"},"gold":{"type":"integer"},"status":{"type":"string"},"server":{"type":"string"},"profile":{"type":"object"}}}'''),
         "output": json.loads('''{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"level":{"type":"integer"},"vip":{"type":"integer"},"gold":{"type":"integer"},"status":{"type":"string"},"server":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"},"lastLoginAt":{"type":"string","format":"date-time"},"profile":{"type":"object"}}}'''),

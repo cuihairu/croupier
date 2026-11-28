@@ -1,8 +1,8 @@
-// 针对覆盖率缺口的补充用例：
-// - TCP 非阻塞连接 select() 超时分支（backlog 占满、SYN 被静默丢弃）
-// - LoadFromJson 非法 JSON 的异常路径
-// - FilePush 响应编码边界（空字段 / 全字段）
-// - HTTP transport 经基类指针析构（虚析构）
+// Supplemental cases covering coverage gaps:
+// - TCP non-blocking connect select() timeout branch (backlog full, SYN silently dropped)
+// - LoadFromJson exception path for invalid JSON
+// - FilePush response encoding boundaries (empty fields / all fields)
+// - HTTP transport destruction through a base-class pointer (virtual destructor)
 #include <gtest/gtest.h>
 
 #include "croupier/sdk/config/client_config_loader.h"
@@ -23,8 +23,8 @@
 namespace croupier::sdk::test {
 namespace {
 
-// 监听 127.0.0.1 随机端口、从不 accept 的裸 socket 服务端。
-// backlog 极小，用于占满 accept 队列制造连接挂起。
+// Bare socket server listening on a random 127.0.0.1 port that never accepts.
+// Tiny backlog, used to fill the accept queue and create a hanging connection.
 class NeverAcceptServer {
 public:
     NeverAcceptServer() {
@@ -54,7 +54,7 @@ public:
 
     int port() const { return port_; }
 
-    // 用阻塞连接占满 accept 队列（握手完成即入队，无需服务端 accept）。
+    // Fill the accept queue with blocking connects (a completed handshake enqueues without a server accept).
     void FillBacklog(int count) {
         for (int i = 0; i < count; ++i) {
             int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -80,11 +80,11 @@ private:
 
 }  // namespace
 
-// backlog 占满后 SYN 被内核静默丢弃（Linux 默认 tcp_abort_on_overflow=0），
-// 非阻塞 connect 返回 EINPROGRESS 后 select() 应走到超时分支并抛错。
+// When the backlog is full, SYN is silently dropped by the kernel (Linux default tcp_abort_on_overflow=0),
+// so after non-blocking connect returns EINPROGRESS, select() should take the timeout branch and throw.
 TEST(TCPTransportCoverage, ConnectSelectTimeoutWhenBacklogFull) {
     NeverAcceptServer server;
-    server.FillBacklog(2);  // backlog=1：两条 filler 确保队列占满
+    server.FillBacklog(2);  // backlog=1: two fillers ensure the queue is full
 
     bool threw = false;
     try {
@@ -98,8 +98,8 @@ TEST(TCPTransportCoverage, ConnectSelectTimeoutWhenBacklogFull) {
     EXPECT_TRUE(threw);
 }
 
-// 非阻塞 connect 立即失败分支：Linux 下向广播地址 255.255.255.255 发起
-// connect（未设置 SO_BROADCAST）会同步返回 EACCES，而非 EINPROGRESS。
+// Non-blocking connect immediate-failure branch: on Linux, connecting to the broadcast address 255.255.255.255
+// without SO_BROADCAST set returns EACCES synchronously instead of EINPROGRESS.
 TEST(TCPTransportCoverage, ConnectFailsImmediatelyOnBroadcastAddress) {
     bool threw = false;
     try {
@@ -113,19 +113,19 @@ TEST(TCPTransportCoverage, ConnectFailsImmediatelyOnBroadcastAddress) {
     EXPECT_TRUE(threw);
 }
 
-// headers 字段类型错误（非 object）会使 .items() 抛 type_error，
-// 应被 LoadFromJson 的 catch 包装为带上下文的 runtime_error。
-// 语法非法 / 类型异常的配置内容都会在 LoadFromJson 抛 runtime_error，
-// 不会把部分解析的结果泄漏给调用方。
+// A wrong type for the headers field (non-object) makes .items() throw a type_error,
+// which LoadFromJson should wrap in a contextual runtime_error via its catch block.
+// Syntactically invalid / type-invalid config content makes LoadFromJson throw runtime_error,
+// never leaking partially parsed results to the caller.
 TEST(ClientConfigLoaderCoverage, LoadFromJsonInvalidContentThrows) {
     config::ClientConfigLoader loader;
     ASSERT_THROW(loader.LoadFromJson("{not valid json"), std::runtime_error);
-    // 类型异常的 headers 不抛错但也不产生头部项（安全 getter 语义）。
+    // Type-invalid headers do not throw but produce no header entries (safe getter semantics).
     ClientConfig config = loader.LoadFromJson("{\"headers\": 5}");
     EXPECT_TRUE(config.headers.empty());
 }
 
-// 响应编码：空字段（早退分支）与全字段（完整编码路径）都要稳定。
+// Response encoding must be stable for empty fields (early-return branch) and all fields (full encoding path).
 TEST(FilePushCoverage, EncodeResponseEmptyAndFull) {
     FilePushResponse empty;
     empty.ok = false;
@@ -148,8 +148,8 @@ TEST(FilePushCoverage, EncodeResponseEmptyAndFull) {
     EXPECT_EQ(full_bytes[6], 0x01);
     EXPECT_EQ(full_bytes[7], 0x1A);
 
-    // 请求解码：手工构造 wire（field1 transfer_id + field2 file_name +
-    // field3 sha + field4 data + 未知 field9 跳过）。
+    // Request decoding: construct wire by hand (field1 transfer_id + field2 file_name +
+    // field3 sha + field4 data + unknown field9 to skip).
     std::vector<uint8_t> body;
     auto appendField = [&body](uint64_t field, const std::string& value) {
         AppendVarint(body, (field << 3) | 2);
@@ -169,11 +169,11 @@ TEST(FilePushCoverage, EncodeResponseEmptyAndFull) {
     EXPECT_EQ(decoded.data, (std::vector<uint8_t>{1, 2, 3}));
 }
 
-// 工厂返回的对象经 shared_ptr<HTTPTransport> 基类指针销毁（虚析构路径）。
+// Factory-returned object destroyed through a shared_ptr<HTTPTransport> base pointer (virtual destructor path).
 TEST(HTTPTransportCoverage, FactoryObjectDestroyedThroughBasePointer) {
     std::shared_ptr<HTTPTransport> transport = NewDefaultHTTPTransport();
     ASSERT_NE(transport, nullptr);
-    transport.reset();  // 虚析构在此触发
+    transport.reset();  // Virtual destructor is triggered here
 }
 
 }  // namespace croupier::sdk::test

@@ -309,10 +309,10 @@ TEST(TCPTransportBoost5Test, InboundHandlerExceptionAnswersEmptyResponse) {
 // ---------------------------------------------------------------------------
 
 TEST(TCPTransportBoost5Test, ConcurrentCloseRacesPendingCall) {
-    // Watchdog：本测试历史上因 Close()/Call() 对 pending latch 的
-    // use-after-free 出现无限 futex 等待/堆损坏（根因已在
-    // TCPTransport::Close 修复：latch 改 shared_ptr 所有权）。防御
-    // 回归：120s 未跑完即 SIGALRM 终止，避免 CI 挂到 job 超时。
+    // Watchdog: this test historically hung with an infinite futex wait / heap
+    // corruption caused by a use-after-free on a pending latch in Close()/Call()
+    // (root cause fixed in TCPTransport::Close: latch switched to shared_ptr ownership). Defensive
+    // regression: SIGALRM terminates the test if it runs past 120s, so CI does not hang until job timeout.
 #ifndef _WIN32
     ::signal(SIGALRM, SIG_DFL);
     ::alarm(120);
@@ -347,7 +347,7 @@ TEST(TCPTransportBoost5Test, ConcurrentCloseRacesPendingCall) {
         agent.DropConnection();
     }
 #ifndef _WIN32
-    ::alarm(0);  // 解除 watchdog
+    ::alarm(0);  // Disarm watchdog
 #endif
 }
 

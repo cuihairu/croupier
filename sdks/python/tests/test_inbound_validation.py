@@ -1,4 +1,4 @@
-"""F15 验收测试：provider 侧入站 payload 校验。"""
+"""F15 acceptance test: provider-side inbound payload validation."""
 
 import json
 from unittest import mock

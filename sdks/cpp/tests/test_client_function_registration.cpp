@@ -5,7 +5,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 测试夹具：函数注册测试
+// Test fixture: function registration tests
 class ClientFunctionRegistrationTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -15,10 +15,10 @@ protected:
     }
 
     void TearDown() override {
-        // 清理
+        // Clean up
     }
 
-    // 辅助函数：创建基本的函数描述符
+    // Helper: create a basic function descriptor
     FunctionDescriptor CreateBasicFunctionDescriptor(const std::string& id) {
         FunctionDescriptor desc;
         desc.id = id;
@@ -30,7 +30,7 @@ protected:
         return desc;
     }
 
-    // 辅助函数：创建简单的函数处理器
+    // Helper: create a simple function handler
     FunctionHandler CreateSimpleHandler(const std::string& response) {
         return [response](const std::string& context, const std::string& payload) -> std::string {
             return response;
@@ -42,61 +42,61 @@ protected:
     std::unique_ptr<CroupierClient> client;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ClientFunctionRegistrationTest, RegisterSingleFunction) {
-    // RED: 测试注册单个函数
+    // RED: test registering a single function
     FunctionDescriptor desc = CreateBasicFunctionDescriptor("test.function");
 
-    // 创建函数处理器
+    // Create the function handler
     FunctionHandler handler = CreateSimpleHandler("{\"result\":\"success\"}");
 
-    // 注册函数
+    // Register the function
     bool success = client->RegisterFunction(desc, handler);
 
-    // 注册应该成功
+    // Registration should succeed
     EXPECT_TRUE(success);
 }
 
 TEST_F(ClientFunctionRegistrationTest, RegisterMultipleFunctions) {
-    // RED: 测试注册多个不同函数
-    // 创建第一个函数
+    // RED: test registering multiple different functions
+    // Create the first function
     FunctionDescriptor func1 = CreateBasicFunctionDescriptor("test.function1");
     FunctionHandler handler1 = CreateSimpleHandler("{\"result\":\"function1\"}");
 
     bool success1 = client->RegisterFunction(func1, handler1);
     EXPECT_TRUE(success1);
 
-    // 创建第二个函数
+    // Create the second function
     FunctionDescriptor func2 = CreateBasicFunctionDescriptor("test.function2");
     FunctionHandler handler2 = CreateSimpleHandler("{\"result\":\"function2\"}");
 
     bool success2 = client->RegisterFunction(func2, handler2);
     EXPECT_TRUE(success2);
 
-    // 创建第三个函数
+    // Create the third function
     FunctionDescriptor func3 = CreateBasicFunctionDescriptor("test.function3");
     FunctionHandler handler3 = CreateSimpleHandler("{\"result\":\"function3\"}");
 
     bool success3 = client->RegisterFunction(func3, handler3);
     EXPECT_TRUE(success3);
 
-    // 所有函数都应该成功注册
+    // All functions should register successfully
     EXPECT_TRUE(success1 && success2 && success3);
 }
 
 TEST_F(ClientFunctionRegistrationTest, FunctionDescriptorValidation) {
-    // RED: 测试函数描述符验证
+    // RED: test function descriptor validation
     FunctionDescriptor desc = CreateBasicFunctionDescriptor("validated.function");
 
-    // 验证所有必填字段都已设置
+    // Verify all required fields are set
     EXPECT_FALSE(desc.id.empty());
     EXPECT_FALSE(desc.version.empty());
     EXPECT_FALSE(desc.resource.empty());
     EXPECT_FALSE(desc.risk.empty());
     EXPECT_FALSE(desc.operation.empty());
 
-    // 验证字段值
+    // Verify field values
     EXPECT_EQ(desc.id, "validated.function");
     EXPECT_EQ(desc.version, "1.0.0");
     EXPECT_EQ(desc.resource, "player");
@@ -104,17 +104,17 @@ TEST_F(ClientFunctionRegistrationTest, FunctionDescriptorValidation) {
     EXPECT_EQ(desc.operation, "create");
     EXPECT_TRUE(desc.enabled);
 
-    // 注册应该成功
+    // Registration should succeed
     FunctionHandler handler = CreateSimpleHandler("{\"result\":\"ok\"}");
     bool success = client->RegisterFunction(desc, handler);
     EXPECT_TRUE(success);
 }
 
 TEST_F(ClientFunctionRegistrationTest, FunctionHandlerInvocation) {
-    // RED: 测试函数处理器调用
+    // RED: test function handler invocation
     FunctionDescriptor desc = CreateBasicFunctionDescriptor("invokable.function");
 
-    // 创建一个可以验证的处理器
+    // Create a handler whose effects can be verified
     std::string received_context;
     std::string received_payload;
     bool handler_called = false;
@@ -128,26 +128,26 @@ TEST_F(ClientFunctionRegistrationTest, FunctionHandlerInvocation) {
         return "{\"result\":\"handler_executed\"}";
     };
 
-    // 注册函数
+    // Register the function
     bool success = client->RegisterFunction(desc, handler);
     EXPECT_TRUE(success);
 
-    // 注意：这里我们只测试处理器可以被创建和注册
-    // 实际调用需要连接到 agent，这会在连接测试中覆盖
+    // Note: here we only test that a handler can be created and registered;
+    // actual invocation requires a connection to the agent and is covered in the connection tests
     SUCCEED();
 }
 
 TEST_F(ClientFunctionRegistrationTest, RegisterDuplicateFunction) {
-    // RED: 测试注册相同函数ID（覆盖行为）
+    // RED: test registering the same function ID (override behavior)
     FunctionDescriptor func1 = CreateBasicFunctionDescriptor("duplicate.function");
     func1.version = "1.0.0";
     FunctionHandler handler1 = CreateSimpleHandler("{\"version\":\"1.0.0\"}");
 
-    // 第一次注册
+    // First registration
     bool success1 = client->RegisterFunction(func1, handler1);
     EXPECT_TRUE(success1);
 
-    // 使用相同ID注册第二个版本（应该覆盖）
+    // Register a second version with the same ID (should override)
     FunctionDescriptor func2 = CreateBasicFunctionDescriptor("duplicate.function");
     func2.version = "2.0.0";
     FunctionHandler handler2 = CreateSimpleHandler("{\"version\":\"2.0.0\"}");
@@ -155,35 +155,35 @@ TEST_F(ClientFunctionRegistrationTest, RegisterDuplicateFunction) {
     bool success2 = client->RegisterFunction(func2, handler2);
     EXPECT_TRUE(success2);
 
-    // 第二次注册也应该成功（覆盖或更新）
+    // The second registration should also succeed (override or update)
     SUCCEED();
 }
 
 TEST_F(ClientFunctionRegistrationTest, RegisterInvalidFunctionMissingFields) {
-    // RED: 测试无效函数（缺少必填字段）
+    // RED: test an invalid function (missing required fields)
     FunctionDescriptor desc;
 
-    // 不设置 id（必填字段）
+    // Do not set id (a required field)
     desc.id = "";
     desc.version = "1.0.0";
     desc.resource = "test";
 
     FunctionHandler handler = CreateSimpleHandler("{\"result\":\"test\"}");
 
-    // 注册可能失败或拒绝
+    // Registration may fail or be rejected
     bool success = client->RegisterFunction(desc, handler);
 
-    // 期望注册失败或被拒绝
-    // 具体行为取决于实现，这里我们只验证不会崩溃
+    // Expect registration to fail or be rejected;
+    // the exact behavior depends on the implementation, here we only verify no crash
     if (desc.id.empty()) {
-        // 如果 ID 为空，应该返回 false
+        // An empty ID should return false
         EXPECT_FALSE(success);
     }
 }
 
 TEST_F(ClientFunctionRegistrationTest, FunctionEnabledDisabled) {
-    // RED: 测试函数启用/禁用状态
-    // 创建启用的函数
+    // RED: test function enabled/disabled state
+    // Create an enabled function
     FunctionDescriptor enabled_func = CreateBasicFunctionDescriptor("enabled.function");
     enabled_func.enabled = true;
     FunctionHandler handler1 = CreateSimpleHandler("{\"status\":\"enabled\"}");
@@ -192,7 +192,7 @@ TEST_F(ClientFunctionRegistrationTest, FunctionEnabledDisabled) {
     EXPECT_TRUE(success1);
     EXPECT_TRUE(enabled_func.enabled);
 
-    // 创建禁用的函数
+    // Create a disabled function
     FunctionDescriptor disabled_func = CreateBasicFunctionDescriptor("disabled.function");
     disabled_func.enabled = false;
     FunctionHandler handler2 = CreateSimpleHandler("{\"status\":\"disabled\"}");
@@ -201,12 +201,12 @@ TEST_F(ClientFunctionRegistrationTest, FunctionEnabledDisabled) {
     EXPECT_TRUE(success2);
     EXPECT_FALSE(disabled_func.enabled);
 
-    // 两个函数都应该能注册成功
+    // Both functions should register successfully
     EXPECT_TRUE(success1 && success2);
 }
 
 TEST_F(ClientFunctionRegistrationTest, FunctionMetadataCompleteness) {
-    // RED: 测试函数元数据完整性
+    // RED: test function metadata completeness
     FunctionDescriptor desc;
     desc.id = "complete.function";
     desc.version = "1.2.3";
@@ -215,7 +215,7 @@ TEST_F(ClientFunctionRegistrationTest, FunctionMetadataCompleteness) {
     desc.operation = "grant";
     desc.enabled = true;
 
-    // 验证所有元数据字段
+    // Verify all metadata fields
     EXPECT_EQ(desc.id, "complete.function");
     EXPECT_EQ(desc.version, "1.2.3");
     EXPECT_EQ(desc.resource, "item");
@@ -223,11 +223,11 @@ TEST_F(ClientFunctionRegistrationTest, FunctionMetadataCompleteness) {
     EXPECT_EQ(desc.operation, "grant");
     EXPECT_TRUE(desc.enabled);
 
-    // 验证风险等级是合法的
+    // Verify the risk level is valid
     bool valid_risk = (desc.risk == "safe" || desc.risk == "warning" || desc.risk == "high" || desc.risk == "danger");
     EXPECT_TRUE(valid_risk);
 
-    // 注册函数
+    // Register the function
     FunctionHandler handler = CreateSimpleHandler("{\"metadata\":\"complete\"}");
     bool success = client->RegisterFunction(desc, handler);
     EXPECT_TRUE(success);

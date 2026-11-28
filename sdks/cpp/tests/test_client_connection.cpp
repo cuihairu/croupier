@@ -6,7 +6,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 辅助函数：为客户端注册一个测试函数
+// Helper: register a test function on the client
 static void RegisterTestFunction(CroupierClient& cl) {
     FunctionDescriptor desc;
     desc.id = "test.temp.function";
@@ -21,40 +21,40 @@ static void RegisterTestFunction(CroupierClient& cl) {
     cl.RegisterFunction(desc, handler);
 }
 
-// 辅助函数：应用环境变量覆盖（CI中使用）
+// Helper: apply environment variable overrides (used in CI)
 static void ApplyEnvTimeoutOverride(ClientConfig& config) {
     if (const char* timeout_env = std::getenv("CROUPIER_SDK_TIMEOUT_SECONDS")) {
         try {
             config.timeout_seconds = std::stoi(timeout_env);
         } catch (...) {
-            // 保持默认值
+            // keep the default value
         }
     }
 }
 
-// 测试夹具：连接管理测试
+// Test fixture: connection management tests
 class ClientConnectionTest : public ::testing::Test {
 protected:
     void SetUp() override {
         loader = std::make_unique<ClientConfigLoader>();
         config = loader->CreateDefaultConfig();
 
-        // 使用非阻塞模式进行测试，避免在没有 agent 时卡住
+        // use non-blocking mode in tests to avoid hanging when no agent is present
         config.blocking_connect = false;
-        config.auto_reconnect = false;  // 禁用自动重连，加快测试
+        config.auto_reconnect = false;  // disable auto reconnect to speed up tests
 
-        // 支持通过环境变量覆盖 timeout_seconds（CI中使用）
+        // allow overriding timeout_seconds via environment variable (used in CI)
         if (const char* timeout_env = std::getenv("CROUPIER_SDK_TIMEOUT_SECONDS")) {
             try {
                 config.timeout_seconds = std::stoi(timeout_env);
             } catch (...) {
-                // 保持默认值
+                // keep the default value
             }
         }
 
         client = std::make_unique<CroupierClient>(config);
 
-        // 注册一个测试函数以满足 CroupierClient::Connect() 的要求
+        // register a test function to satisfy CroupierClient::Connect()
         FunctionDescriptor test_desc;
         test_desc.id = "test.connection.function";
         test_desc.version = "1.0.0";
@@ -80,186 +80,186 @@ protected:
     std::unique_ptr<CroupierClient> client;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ClientConnectionTest, ConnectToAgent) {
-    // RED: 测试连接到 agent
-    // 初始状态应该是未连接
+    // RED: test connecting to an agent
+    // initial state should be disconnected
     EXPECT_FALSE(client->IsConnected());
 
-    // 尝试连接（非阻塞模式）
+    // attempt to connect (non-blocking mode)
     [[maybe_unused]] bool success = client->Connect();
 
-    // 在没有真实 agent 的情况下，连接可能失败
-    // 这里我们测试 Connect() API 可以正常调用而不崩溃
-    // 连接结果取决于 agent 是否可用
+    // without a real agent the connection may fail
+    // here we only verify the Connect() API can be called without crashing
+    // the connection outcome depends on agent availability
     SUCCEED();
 }
 
 TEST_F(ClientConnectionTest, IsConnectedStatus) {
-    // RED: 测试检查连接状态
-    // 初始状态应该是未连接
+    // RED: test checking connection status
+    // initial state should be disconnected
     bool initially_connected = client->IsConnected();
     EXPECT_FALSE(initially_connected);
 
-    // 尝试连接
+    // attempt to connect
     client->Connect();
 
-    // 检查连接状态（可能仍然是 false，因为没有 agent）
+    // check connection status (may still be false since no agent exists)
     [[maybe_unused]] bool connected_after_attempt = client->IsConnected();
 
-    // 验证 IsConnected() API 可以正常调用
+    // verify the IsConnected() API can be called without issue
     SUCCEED();
 }
 
 TEST_F(ClientConnectionTest, DisconnectFromAgent) {
-    // RED: 测试断开连接
-    // 尝试连接
+    // RED: test disconnecting
+    // attempt to connect
     client->Connect();
 
-    // 关闭连接
+    // close the connection
     client->Close();
 
-    // 关闭后应该是未连接状态
+    // after close the state should be disconnected
     bool connected_after_close = client->IsConnected();
     EXPECT_FALSE(connected_after_close);
 }
 
 TEST_F(ClientConnectionTest, BlockingConnect) {
-    // RED: 测试阻塞连接模式
-    // 创建阻塞模式的配置
+    // RED: test blocking connect mode
+    // create a blocking-mode config
     ClientConfig blocking_config = loader->CreateDefaultConfig();
     blocking_config.blocking_connect = true;
-    blocking_config.timeout_seconds = 1;  // 短超时，避免测试卡住太久
+    blocking_config.timeout_seconds = 1;  // short timeout so the test does not hang for long
 
     CroupierClient blocking_client(blocking_config);
-    RegisterTestFunction(blocking_client);  // 注册测试函数
+    RegisterTestFunction(blocking_client);  // register a test function
 
-    // 验证配置已应用
+    // verify the config was applied
     EXPECT_TRUE(blocking_config.blocking_connect);
 
-    // 尝试阻塞连接（如果没有 agent，会在超时后返回）
+    // attempt a blocking connect (returns after timeout when no agent exists)
     [[maybe_unused]] bool success = blocking_client.Connect();
 
-    // 测试完成后关闭
+    // close when the test is done
     blocking_client.Close();
 
-    // 验证 API 可以正常调用
+    // verify the API can be called without issue
     SUCCEED();
 }
 
 TEST_F(ClientConnectionTest, NonBlockingConnect) {
-    // RED: 测试非阻塞连接模式
-    // 创建非阻塞模式的配置
+    // RED: test non-blocking connect mode
+    // create a non-blocking-mode config
     ClientConfig non_blocking_config = loader->CreateDefaultConfig();
     non_blocking_config.blocking_connect = false;
     non_blocking_config.connect_timeout_seconds = 1;
-    ApplyEnvTimeoutOverride(non_blocking_config);  // CI中应用短超时
+    ApplyEnvTimeoutOverride(non_blocking_config);  // apply short timeout in CI
 
     CroupierClient non_blocking_client(non_blocking_config);
-    RegisterTestFunction(non_blocking_client);  // 注册测试函数
+    RegisterTestFunction(non_blocking_client);  // register a test function
 
-    // 验证配置已应用
+    // verify the config was applied
     EXPECT_FALSE(non_blocking_config.blocking_connect);
 
-    // 非阻塞连接应该立即返回
+    // a non-blocking connect should return immediately
     [[maybe_unused]] bool success = non_blocking_client.Connect();
 
-    // 验证 API 可以正常调用
+    // verify the API can be called without issue
     SUCCEED();
 
     non_blocking_client.Close();
 }
 
 TEST_F(ClientConnectionTest, ConnectionTimeout) {
-    // RED: 测试连接超时
-    // 创建短超时配置
+    // RED: test connection timeout
+    // create a short-timeout config
     ClientConfig timeout_config = loader->CreateDefaultConfig();
-    timeout_config.timeout_seconds = 1;  // 1秒超时
+    timeout_config.timeout_seconds = 1;  // 1 second timeout
     timeout_config.blocking_connect = true;
 
     CroupierClient timeout_client(timeout_config);
-    RegisterTestFunction(timeout_client);  // 注册测试函数
+    RegisterTestFunction(timeout_client);  // register a test function
 
-    // 记录开始时间
-    // 注意：这里不使用时间测量，因为单元测试不应该依赖时间
+    // record the start time
+    // note: no time measurement is used here because unit tests should not depend on timing
 
-    // 尝试连接（会在超时后返回）
+    // attempt to connect (returns after the timeout)
     timeout_client.Connect();
 
-    // 验证客户端不会永久阻塞
+    // verify the client does not block forever
     SUCCEED();
 
     timeout_client.Close();
 }
 
 TEST_F(ClientConnectionTest, AutoReconnect) {
-    // RED: 测试自动重连
-    // 创建启用自动重连的配置
+    // RED: test auto reconnect
+    // create a config with auto reconnect enabled
     ClientConfig reconnect_config = loader->CreateDefaultConfig();
     reconnect_config.auto_reconnect = true;
     reconnect_config.reconnect_interval_seconds = 1;
-    reconnect_config.reconnect_max_attempts = 3;  // 最多重试3次
+    reconnect_config.reconnect_max_attempts = 3;  // retry at most 3 times
     reconnect_config.blocking_connect = false;
-    ApplyEnvTimeoutOverride(reconnect_config);  // CI中应用短超时
+    ApplyEnvTimeoutOverride(reconnect_config);  // apply short timeout in CI
 
     CroupierClient reconnect_client(reconnect_config);
-    RegisterTestFunction(reconnect_client);  // 注册测试函数
+    RegisterTestFunction(reconnect_client);  // register a test function
 
-    // 验证配置已应用
+    // verify the config was applied
     EXPECT_TRUE(reconnect_config.auto_reconnect);
     EXPECT_EQ(reconnect_config.reconnect_max_attempts, 3);
 
-    // 尝试连接
+    // attempt to connect
     reconnect_client.Connect();
 
-    // 验证 API 可以正常调用
+    // verify the API can be called without issue
     SUCCEED();
 
     reconnect_client.Close();
 }
 
 TEST_F(ClientConnectionTest, MultipleConnectionAttempts) {
-    // RED: 测试多次连接尝试
-    // 第一次连接
+    // RED: test multiple connection attempts
+    // first connection
     [[maybe_unused]] bool first_attempt = client->Connect();
 
-    // 关闭
+    // close
     client->Close();
 
-    // 第二次连接
+    // second connection
     [[maybe_unused]] bool second_attempt = client->Connect();
 
-    // 再次关闭
+    // close again
     client->Close();
 
-    // 第三次连接
+    // third connection
     [[maybe_unused]] bool third_attempt = client->Connect();
 
-    // 最后关闭
+    // final close
     client->Close();
 
-    // 验证可以多次尝试连接而不会崩溃
+    // verify connecting can be attempted repeatedly without crashing
     SUCCEED();
 }
 
 TEST_F(ClientConnectionTest, ConnectionStateChanges) {
-    // RED: 测试连接状态转换
-    // 状态转换：未连接 -> 连接中 -> 已连接/连接失败 -> 断开 -> 未连接
+    // RED: test connection state transitions
+    // state transitions: disconnected -> connecting -> connected/failed -> closed -> disconnected
 
-    // 初始状态：未连接
+    // initial state: disconnected
     bool state1 = client->IsConnected();
     EXPECT_FALSE(state1);
 
-    // 尝试连接：连接中/已连接/连接失败
+    // attempt to connect: connecting/connected/failed
     client->Connect();
     [[maybe_unused]] bool state2 = client->IsConnected();
 
-    // 关闭连接：回到未连接状态
+    // close the connection: back to disconnected
     client->Close();
     bool state3 = client->IsConnected();
     EXPECT_FALSE(state3);
 
-    // 验证状态转换逻辑
+    // verify the state transition logic
     SUCCEED();
 }

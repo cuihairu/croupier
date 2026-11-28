@@ -1,8 +1,9 @@
-"""双车道派发（控制优先级）：业务洪峰下心跳依然可达。
+"""Two-lane dispatch (control priority): heartbeats remain reachable during business traffic spikes.
 
-回归背景：业务/控制共队列时，业务 handler 洪峰打满队列 → 心跳被
-fail-fast 拒绝 → Agent 判定会话死亡 → 过载升级为连接雪崩。
-双车道后控制消息（心跳/注册/drain）走独立车道，永不拒绝。
+Regression background: when business and control traffic shared a queue, a burst of
+business handlers filled the queue → heartbeats were fail-fast rejected → the Agent
+declared the session dead → overload escalated into a connection avalanche. With two
+lanes, control messages (heartbeat/register/drain) use a separate lane and are never rejected.
 """
 
 import threading
@@ -37,7 +38,7 @@ def test_is_control_request_classification():
 
 
 def test_control_lane_survives_business_saturation():
-    """业务队列被慢 handler 打满后，心跳仍必须在时限内得到响应。"""
+    """Even after slow handlers fill the business queue, heartbeats must be answered within the deadline."""
     agent = FakeAgent()
     try:
         t = TCPTransport(agent.addr(), inbound_workers=1)
@@ -46,7 +47,7 @@ def test_control_lane_survives_business_saturation():
         def handler(msg_id: int, req_id: int, body: bytes) -> bytes:
             if msg_id == protocol.MSG_PROVIDER_HEARTBEAT_REQUEST:
                 return b"pong"
-            # 业务消息：占住唯一业务 worker（未完成前队列随即打满）
+            # Business message: occupies the sole business worker (the queue fills up soon after)
             slow_entered.set()
             time.sleep(3.0)
             return b""
@@ -54,12 +55,12 @@ def test_control_lane_survives_business_saturation():
         t.set_handler(handler)
         t.connect()
         try:
-            # 打满业务车道：worker 1 个 + 队列上限 4 → 连发 6 个业务请求
+            # Fill the business lane: 1 worker + queue limit 4 → send 6 business requests in a row
             for req_id in range(101, 107):
                 agent.push(protocol.MSG_INVOKE_REQUEST, req_id, b"")
             assert slow_entered.wait(2.0), "business handler should have started"
 
-            # 洪峰中的心跳：双车道下应立即被控制车道处理
+            # Heartbeat amid the spike: with two lanes it should be handled immediately by the control lane
             start = time.monotonic()
             agent.push(protocol.MSG_PROVIDER_HEARTBEAT_REQUEST, 900, b"")
             resp = agent.wait_response(900, timeout=2.0)
@@ -69,7 +70,7 @@ def test_control_lane_survives_business_saturation():
             assert resp[1] == b"pong"
             assert elapsed < 2.0, f"control lane too slow under load: {elapsed:.2f}s"
 
-            # 对照：业务队列满 → 新业务请求被 fail-fast 回空响应
+            # Control: business queue full → a new business request gets a fail-fast empty response
             agent.push(protocol.MSG_INVOKE_REQUEST, 901, b"")
             resp2 = agent.wait_response(901, timeout=2.0)
             assert resp2 is not None, "saturated business lane must fast-fail with a frame"

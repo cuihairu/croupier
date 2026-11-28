@@ -1,4 +1,4 @@
-// F：SetFieldHint/SetFieldWidget（x-ui 呈现契约便捷层）单测。
+// F: unit tests for SetFieldHint/SetFieldWidget (x-ui presentation contract convenience layer).
 
 #include "croupier/sdk/field_hints.h"
 

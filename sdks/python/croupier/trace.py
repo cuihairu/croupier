@@ -1,9 +1,10 @@
-"""OTel trace 传播（一期·无依赖版）。
+"""OTel trace propagation (phase one, dependency-free).
 
-平台在 invoke 的 handler context JSON（即 metadata 序列化）里携带 W3C
-``traceparent`` 与冗余明文 ``trace_id``（见
-docs/architecture/sdk-otel-propagation.md）。本模块提供读取辅助——游戏方
-据此做日志关联，或接入自己的 OTel 体系（SDK 不内置 exporter/自动埋点）。
+The platform carries W3C ``traceparent`` and a redundant plaintext ``trace_id``
+in the invoke handler context JSON (i.e. serialized metadata); see
+docs/architecture/sdk-otel-propagation.md. This module provides read helpers so
+game teams can correlate logs or plug into their own OTel setup (the SDK ships no
+exporter/auto-instrumentation).
 """
 
 from __future__ import annotations
@@ -16,14 +17,15 @@ METADATA_TRACE_ID = "traceId"
 
 
 def trace_parent_from_context(context_json: str) -> str:
-    """从 handler context JSON 提取 W3C traceparent（无则空串）。"""
+    """Extract the W3C traceparent from handler context JSON (empty string if absent)."""
     return _field(context_json, METADATA_TRACEPARENT)
 
 
 def trace_id_from_context(context_json: str) -> str:
-    """从 handler context JSON 提取 trace_id 明文（无则空串）。
+    """Extract the plaintext trace_id from handler context JSON (empty string if absent).
 
-    可直接拼进游戏方日志/错误信息，去 Jaeger/Grafana 查询整条链路。
+    Can be concatenated directly into game-side logs/error messages to query the whole
+    trace in Jaeger/Grafana.
     """
     return _field(context_json, METADATA_TRACE_ID)
 

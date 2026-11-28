@@ -347,24 +347,24 @@ public:
     std::optional<std::thread::id> heartbeat_thread_id_;
     std::string last_error_;
 
-    // AUD-072：传输层断开（对端 EOF / 网络错误）时的即时唤醒通道。断开
-    // 回调跑在传输层读线程上，只做状态翻转 + 置位 kick；真正的重连拨号
-    // 仍由心跳线程的 reconnectLoop() 执行（该线程已 detach，不存在自
-    // join）。kick 参与心跳睡眠的轮询条件，让等待最多 100ms（一个睡眠
-    // 片）就被截断，而不是等满一个 heartbeat_interval（默认 60s）才发现
-    // 连接已死。注意：这里刻意不用条件变量——心跳线程是 detach 的，
-    // Stop() 返回后 Impl 成员即可被析构，cv/mutex 会在 wait_for 内踩已
-    // 释放内存（曾实测 malloc(): unaligned tcache chunk 崩溃）；裸原子
-    // 轮询与既有停机语义完全兼容。
+    // AUD-072: immediate-wake channel for a transport-layer disconnect (peer EOF / network error). Disconnect
+    // callback runs on the transport read thread and only flips state + sets the kick; the actual reconnect dial
+    // is still performed by the heartbeat thread's reconnectLoop() (that thread is detached, so no self-
+    // join). The kick participates in the heartbeat sleep polling condition so the wait is truncated within at
+    // most 100ms (one sleep slice) instead of waiting out a full heartbeat_interval (60s default) before
+    // discovering the connection is dead. Note: a condition variable is deliberately not used — the heartbeat
+    // thread is detached, so Impl members may be destructed once Stop() returns and the cv/mutex would touch
+    // already-freed memory inside wait_for (a malloc(): unaligned tcache chunk crash was actually measured);
+    // a bare atomic poll is fully compatible with the existing shutdown semantics.
     std::atomic<bool> heartbeat_kick_{false};
 
-    // Drain 状态：收到 ProviderDrainRequest 后置位——拒绝新 Invoke，
-    // 在途调用清零后复用 RegisterAllFunctions 恢复会话（对齐 C# 参考实现）。
+    // Drain state: set once a ProviderDrainRequest is received — reject new Invokes,
+    // and once in-flight calls reach zero reuse RegisterAllFunctions to recover the session (aligned with the C# reference impl).
     std::atomic<bool> draining_{false};
     std::atomic<int64_t> inflight_calls_{0};
 
-    // Reconnection state：重连跑在心跳线程上（reconnectLoop），无独立
-    // 重连线程；is_reconnecting_ 防外部并发触发重入。
+    // Reconnection state: reconnection runs on the heartbeat thread (reconnectLoop), no dedicated
+    // reconnect thread; is_reconnecting_ prevents external concurrent re-entry.
     std::atomic<bool> is_reconnecting_{false};
 
     explicit Impl(const ClientConfig& config) : config_(config) {
@@ -424,15 +424,15 @@ public:
         }
         try {
             const auto agent_address = ParseTCPAddress(config_.agent_addr);
-            ensureTransportSecurityAllowed();  // AUD-014：secure 模式未实现 TLS，显式拒绝
+            ensureTransportSecurityAllowed();  // AUD-014: secure mode does not implement TLS; reject explicitly
             std::unique_ptr<TCPTransport> replacement =
                 std::make_unique<TCPTransport>(agent_address.host, agent_address.port, config_.timeout_seconds * 1000);
             replacement->SetConnectTimeout(config_.connect_timeout_seconds * 1000);
             replacement->SetInboundHandler([this](uint32_t msg_id, uint32_t req_id, const std::vector<uint8_t>& body) {
                 return handleAgentRequest(msg_id, req_id, body);
             });
-            // AUD-072：对端断开（EOF/网络错误）即时触发重连（见
-            // OnTransportDisconnected——回调只翻转状态并踢醒心跳线程）。
+            // AUD-072: a peer disconnect (EOF/network error) immediately triggers reconnection (see
+            // OnTransportDisconnected — the callback only flips state and kicks the heartbeat thread).
             replacement->SetDisconnectCallback([this]() { OnTransportDisconnected(); });
             replacement->Connect();
             std::string session_id = registerWithAgent(*replacement);
@@ -450,14 +450,14 @@ public:
         }
     }
 
-    // 在途调用 RAII 计数：drain 恢复以其清零为信号。
+    // In-flight call RAII counter: drain recovery uses it reaching zero as the signal.
     struct InflightGuard {
         explicit InflightGuard(Impl* impl) : impl_(impl) { impl_->inflight_calls_.fetch_add(1); }
         ~InflightGuard() { impl_->inflight_calls_.fetch_sub(1); }
         Impl* impl_;
     };
 
-    // 等待在途调用完成（最多 30s），随后按 auto_reconnect 语义恢复会话。
+    // Wait for in-flight calls to finish (up to 30s), then recover the session per the auto_reconnect semantics.
     void DrainAndRecover() {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (inflight_calls_.load() > 0 && std::chrono::steady_clock::now() < deadline
@@ -480,12 +480,12 @@ public:
         draining_.store(false);
     }
 
-    // handleAgentRequest 处理 Agent -> Provider 调用（invoke / start task），
-    // 由 TCPTransport 的有界 worker 池并发执行（读循环只投递）。
+    // handleAgentRequest handles Agent -> Provider calls (invoke / start task),
+    // executed concurrently by TCPTransport's bounded worker pool (the read loop only dispatches).
     std::vector<uint8_t> handleAgentRequest(uint32_t msg_id, uint32_t /*req_id*/, const std::vector<uint8_t>& body) {
         try {
             if (msg_id == protocol::MSG_PROVIDER_DRAIN_REQUEST) {
-                // 幂等：重复 drain 只回确认。置位后异步等待在途清零再恢复。
+                // Idempotent: a repeated drain only acknowledges. Once set, asynchronously wait for in-flight to reach zero, then recover.
                 if (!draining_.exchange(true)) {
                     SDK_LOG_INFO("Drain requested");
                     std::thread([this]() { DrainAndRecover(); }).detach();
@@ -494,7 +494,7 @@ public:
                 return SerializeMessage(resp);
             }
             if (msg_id == protocol::MSG_PROVIDER_FILE_PUSH_REQ) {
-                // F：文件下发接收（校验链在 file_push.h/Impl 内）
+                // F: incoming file-push receive (the validation chain lives in file_push.h/Impl)
                 auto req = DecodeFilePushRequest(body);
                 FilePushResponse resp;
                 resp.transfer_id = req.transfer_id;
@@ -519,7 +519,7 @@ public:
                 } else if (req.content_sha256.empty()) {
                     resp.error = "contentSha256 is required";
                 } else if (Sha256Hex(req.data) != req.content_sha256) {
-                    // 大小写不敏感比对
+                    // case-insensitive comparison
                     std::string actual = Sha256Hex(req.data);
                     std::string expected = req.content_sha256;
                     for (auto& c : expected) c = static_cast<char>(std::tolower(c));
@@ -539,7 +539,7 @@ public:
                 return EncodeFilePushResponse(resp);
             }
             if (msg_id == protocol::MSG_INVOKE_REQUEST) {
-                // drain 期间拒绝新调用，等待 Agent 停止投递。
+                // During drain, reject new calls and wait for the Agent to stop dispatching.
                 if (draining_.load()) {
                     ::croupier::sdk::v1::InvokeResponse resp;
                     resp.set_payload("{\"error\":\"provider is draining\"}");
@@ -555,9 +555,9 @@ public:
                 std::string context = "{}";
                 std::string payload(req.payload().begin(), req.payload().end());
 
-                // Provider 侧入站校验（可选）：按函数声明的 input schema 校验
-                // payload，失败回错误响应，handler 不被调用（服务端仍是权威
-                // 校验方）。schema 缺失/为空跳过。
+                // Provider-side inbound validation (optional): validate the payload against the function-declared input schema;
+                // on failure reply with an error response and the handler is not invoked (the server
+                // remains the authority validator). A missing/empty schema skips validation.
                 if (config_.validate_input_payloads) {
                     std::string input_schema;
                     {
@@ -582,7 +582,7 @@ public:
                 return SerializeMessage(resp);
             }
             if (msg_id == protocol::MSG_PROVIDER_HEARTBEAT_REQUEST) {
-                // keepalive pong（agent 侧探针）
+                // keepalive pong (agent-side probe)
                 ::croupier::sdk::v1::ProviderHeartbeatResponse resp;
                 return SerializeMessage(resp);
             }
@@ -592,9 +592,9 @@ public:
         return {};
     }
 
-    // AUD-014：请求安全模式（insecure=false，注册时向 Agent 声明 tls）时
-    // C++ TCP transport 未实现 TLS——显式拒绝连接而非静默降级明文（矩阵
-    // 已同步标注）。insecure=true（默认）保持明文直连不变。
+    // AUD-014: when secure mode is requested (insecure=false, declaring tls to the Agent at registration),
+    // the C++ TCP transport does not implement TLS — reject the connection explicitly rather than silently downgrading to plaintext (the matrix
+    // has been annotated accordingly). insecure=true (default) keeps plaintext direct connection unchanged.
     void ensureTransportSecurityAllowed() const {
         if (!config_.insecure) {
             throw std::runtime_error(
@@ -616,14 +616,14 @@ public:
 
         try {
             const auto agent_address = ParseTCPAddress(config_.agent_addr);
-            ensureTransportSecurityAllowed();  // AUD-014：secure 模式未实现 TLS，显式拒绝
+            ensureTransportSecurityAllowed();  // AUD-014: secure mode does not implement TLS; reject explicitly
             auto transport =
                 std::make_unique<TCPTransport>(agent_address.host, agent_address.port, config_.timeout_seconds * 1000);
             transport->SetInboundHandler([this](uint32_t msg_id, uint32_t req_id, const std::vector<uint8_t>& body) {
                 return handleAgentRequest(msg_id, req_id, body);
             });
-            // AUD-072：对端断开（EOF/网络错误）即时触发重连（见
-            // OnTransportDisconnected——回调只翻转状态并踢醒心跳线程）。
+            // AUD-072: a peer disconnect (EOF/network error) immediately triggers reconnection (see
+            // OnTransportDisconnected — the callback only flips state and kicks the heartbeat thread).
             transport->SetDisconnectCallback([this]() { OnTransportDisconnected(); });
             transport->Connect();
             std::string session_id = registerWithAgent(*transport);
@@ -643,7 +643,7 @@ public:
             startHeartbeatLoop();
             SDK_LOG_INFO("Connected to agent at " + NormalizeTCPAddress(config_.agent_addr));
 
-            // 控制面 manifest 上传（best-effort，不阻断注册结果）
+            // Control-plane manifest upload (best-effort; does not affect the registration result)
             maybeRegisterCapabilities();
 
             return true;
@@ -682,7 +682,7 @@ public:
         SDK_LOG_INFO("Stopping Croupier client...");
 
         // Always stop heartbeat loop to avoid std::terminate on thread destruction.
-        // 重连跑在心跳线程上，置位 + join 已覆盖其退出。
+        // Reconnection runs on the heartbeat thread; the stopHeartbeatLoop flag + join already cover its exit.
         stopHeartbeatLoop();
 
         closeTransport();
@@ -707,7 +707,7 @@ public:
         }
     }
 
-    // 构建控制面能力清单（provider 元数据 + 函数摘要），与 JS/C#/Go 同构。
+    // Build the control-plane capability list (provider metadata + function summaries), isomorphic with JS/C#/Go.
     std::string buildManifestJson() const {
         std::string json = "{\"provider\":{";
         json += "\"id\":\"" + EscapeJsonString(
@@ -739,7 +739,7 @@ public:
         return json;
     }
 
-    // gzip 压缩（RFC 1952 envelope）：zlib deflate + windowBits 15+16。
+    // gzip compression (RFC 1952 envelope): zlib deflate + windowBits 15+16.
     static std::vector<uint8_t> GzipCompress(const std::string& data) {
         std::vector<uint8_t> out;
         z_stream stream{};
@@ -764,15 +764,15 @@ public:
         return out;
     }
 
-    // 向控制面（config_.control_addr）上传能力清单。
-    // 独立短连接 + 超时；任何失败仅告警，不影响已完成的函数注册。
+    // Upload the capability list to the control plane (config_.control_addr).
+    // A separate short-lived connection with a timeout; any failure only warns and does not affect the already-completed function registration.
     void maybeRegisterCapabilities() {
         if (config_.control_addr.empty()) {
             return;
         }
         try {
             const auto address = ParseTCPAddress(config_.control_addr);
-            ensureTransportSecurityAllowed();  // AUD-014：secure 模式未实现 TLS，显式拒绝
+            ensureTransportSecurityAllowed();  // AUD-014: secure mode does not implement TLS; reject explicitly
             TCPTransport control(address.host, address.port, 5000);
             control.Connect();
 
@@ -808,8 +808,8 @@ public:
         request.set_protocol_version("1.0.0");
         request.set_transport_security_mode(config_.insecure ? "plaintext" : "tls");
         request.add_supported_transports("tcp");
-        // 握手鉴权（CR-FIX-11）：authToken 是平台保留键，agent 校验后丢弃，
-        // 绝不入会话元数据。未配置 token 时不携带该键。
+        // Handshake auth (CR-FIX-11): authToken is a platform-reserved key; the agent validates it and then discards it,
+        // and it never enters session metadata. When no token is configured the key is not carried at all.
         {
             std::string token = config_.auth_token;
             const auto first = token.find_first_not_of(" \t\r\n");
@@ -917,11 +917,11 @@ public:
             heartbeat_thread_id_ = std::this_thread::get_id();
             const auto interval = std::max(1, config_.heartbeat_interval);
             while (!should_stop_heartbeat_) {
-                // AUD-072：可中断睡眠——传输层断开回调置位 kick，睡眠片
-                // 条件里带上 kick，最多 100ms 内心跳即醒来探测连接
-                // （IsConnected()==false → 抛出 → reconnectLoop），不再等
-                // 满整个 interval 才发现断连。保持裸 sleep_for 轮询（线程
-                // 已 detach，不得在成员 mutex/cv 上等待——见成员注释）。
+                // AUD-072: interruptible sleep — the transport-disconnect callback sets the kick; the sleep slice
+                // condition includes the kick, so the heartbeat wakes within at most 100ms to probe the connection
+                // (IsConnected()==false → throws → reconnectLoop), instead of waiting out
+                // the entire interval before noticing the disconnect. Keep the bare sleep_for poll (the thread is
+                // already detached and must not wait on a member mutex/cv — see the member comment).
                 for (int elapsed = 0; elapsed < interval * 10 && !should_stop_heartbeat_ && !heartbeat_kick_;
                      ++elapsed) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -929,7 +929,7 @@ public:
                 if (should_stop_heartbeat_) {
                     break;
                 }
-                heartbeat_kick_ = false;  // 消费本次唤醒（无论来源）
+                heartbeat_kick_ = false;  // Consume this wakeup (regardless of source)
 
                 try {
                     sendHeartbeat();
@@ -948,12 +948,12 @@ public:
     }
 
     void stopHeartbeatLoop() {
-        // Self-stop（心跳线程经 Connect() 失败路径进入）：直接返回，绝不
-        // 置位 should_stop_heartbeat_ —— 置位会让同线程上 reconnectLoop()
-        // 的循环条件立即失效，重连在第一次失败后永久放弃（2026-09-11
-        // 线上 cpp demo 挂起根因）。心跳线程的退出由 reconnectLoop 返回后
-        // 的 break 完成。注意不能以 joinable() 作前提：线程已 detach，
-        // joinable() 恒为 false，只能比较线程 id。
+        // Self-stop (the heartbeat thread enters via the Connect() failure path): return directly, never
+        // set should_stop_heartbeat_ — setting it would make the loop condition of reconnectLoop() on the same
+        // thread fail immediately, and reconnection would be permanently given up after the first failure (root cause of the 2026-09-11
+        // cpp demo hang in production). The heartbeat thread exits via the break after reconnectLoop returns.
+        // Note: joinable() must not be used as a precondition — the thread is already detached,
+        // joinable() is always false; only the thread id can be compared.
         if (heartbeat_thread_id_.has_value() &&
             *heartbeat_thread_id_ == std::this_thread::get_id()) {
             return;
@@ -964,25 +964,25 @@ public:
         }
     }
 
-    // AUD-072：传输层读循环失去连接（对端 EOF / 网络错误）后的回调。
-    // 跑在传输层读线程上——必须严格非阻塞：不拨号、不 join、不做业务，
-    // 只翻转状态并置位 kick（心跳线程的睡眠片轮询最多 100ms 内消费），
-    // 让 reconnectLoop() 立即开始（重连拨号全程在心跳线程上执行，该线程
-    // 已 detach，无自 join 风险）。
+    // AUD-072: callback after the transport read loop loses the connection (peer EOF / network error).
+    // Runs on the transport read thread — must be strictly non-blocking: no dialing, no joining, no business logic,
+    // only flips state and sets the kick (consumed by the heartbeat sleep-slice poll within at most 100ms),
+    // so reconnectLoop() starts immediately (the whole reconnect dial runs on the heartbeat thread, which
+    // is detached, with no self-join risk).
     void OnTransportDisconnected() {
         try {
             connected_ = false;
-            // 刻意不写 last_error_：它是普通 std::string，而心跳线程的
-            // 失败路径会并发写同一字符串（本回调 kick 心跳后，心跳立即
-            // 抛 "heartbeat transport is not connected" 并记录）——两个
-            // 线程并发赋值 std::string 是数据竞争（堆破坏风险）。错误
-            // 记录交给心跳失败路径，本回调只翻转状态 + 置位 kick。
+            // last_error_ is deliberately not written here: it is a plain std::string, and the heartbeat thread's
+            // failure path concurrently writes the same string (right after this callback kicks the heartbeat, the heartbeat
+            // immediately throws "heartbeat transport is not connected" and records it) — two
+            // threads concurrently assigning a std::string is a data race (heap corruption risk). The
+            // error record is left to the heartbeat failure path; this callback only flips state + sets the kick.
             if (running_.load()) {
                 heartbeat_kick_.store(true);
             }
         } catch (...) {
-            // 绝不让异常穿越回传输层读线程（PublishDisconnect 已有兜底，
-            // 这里保持回调体本身无异常抛出）。
+            // Never let an exception escape back into the transport read thread (PublishDisconnect already has a backstop,
+            // keep the callback body itself free of exceptions).
         }
     }
 
@@ -1043,8 +1043,8 @@ bool CroupierClient::IsConnected() const {
     return impl_->IsConnected();
 }
 
-// AUD-014：最近一次连接/注册失败原因（空=无失败）。secure 模式（insecure
-// =false）拒绝信息经此暴露，供调用方区分「TLS 未实现被拒」与网络失败。
+// AUD-014: reason for the most recent connection/registration failure (empty = no failure). Secure mode (insecure
+// =false) rejection info is exposed via LastError so callers can tell a "TLS not implemented rejection" apart from a network failure.
 const std::string& CroupierClient::LastError() const {
     return impl_->LastError();
 }

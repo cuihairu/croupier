@@ -7,7 +7,7 @@
 using namespace croupier::sdk;
 using namespace croupier::sdk::config;
 
-// 测试夹具：Config Loading Tests
+// Test fixture: Config Loading Tests
 class ConfigLoadingTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -15,14 +15,14 @@ protected:
     }
 
     void TearDown() override {
-        // 清理测试文件
+        // Clean up test files
         for (const auto& file : test_files) {
             std::remove(file.c_str());
         }
         test_files.clear();
     }
 
-    // 辅助函数：创建临时测试文件
+    // Helper: create a temporary test file
     std::string CreateTempFile(const std::string& content) {
         std::string filename = "test_config_" + std::to_string(test_files.size()) + ".json";
         std::ofstream file(filename);
@@ -36,10 +36,10 @@ protected:
     std::vector<std::string> test_files;
 };
 
-// ========== 测试用例 ==========
+// ========== Test cases ==========
 
 TEST_F(ConfigLoadingTest, LoadFromFileValid) {
-    // RED: 测试加载有效的配置文件
+    // RED: test loading a valid config file
     std::string valid_config = R"({
         "game_id": "test-game",
         "env": "development",
@@ -49,7 +49,7 @@ TEST_F(ConfigLoadingTest, LoadFromFileValid) {
 
     std::string config_file = CreateTempFile(valid_config);
 
-    // 应该成功加载，不抛出异常
+    // Loading should succeed without throwing
     EXPECT_NO_THROW({
         ClientConfig config = loader->LoadFromFile(config_file);
         EXPECT_EQ(config.game_id, "test-game");
@@ -60,35 +60,35 @@ TEST_F(ConfigLoadingTest, LoadFromFileValid) {
 }
 
 TEST_F(ConfigLoadingTest, LoadFromFileNotFound) {
-    // RED: 测试文件不存在的情况
+    // RED: test the case where the file does not exist
     std::string non_existent_file = "non_existent_config_12345.json";
 
-    // 应该抛出异常
+    // Should throw an exception
     EXPECT_THROW({
         loader->LoadFromFile(non_existent_file);
     }, std::runtime_error);
 }
 
 TEST_F(ConfigLoadingTest, LoadFromFileInvalidJson) {
-    // RED: 测试无效的 JSON 格式
+    // RED: test invalid JSON format
     std::string invalid_json = "{ this is not valid json }";
     std::string config_file = CreateTempFile(invalid_json);
 
-    // 应该抛出异常
+    // Should throw an exception
     EXPECT_THROW({
         loader->LoadFromFile(config_file);
     }, std::runtime_error);
 }
 
 TEST_F(ConfigLoadingTest, LoadFromFileEmptyJson) {
-    // RED: 测试空的 JSON 对象
+    // RED: test an empty JSON object
     std::string empty_json = "{}";
     std::string config_file = CreateTempFile(empty_json);
 
-    // 应该成功加载（使用默认值）
+    // Loading should succeed (using default values)
     EXPECT_NO_THROW({
         ClientConfig config = loader->LoadFromFile(config_file);
-        // 验证默认值
+        // Verify default values
         EXPECT_EQ(config.agent_addr, "127.0.0.1:19091");
         EXPECT_EQ(config.service_id, "cpp-service");
         EXPECT_EQ(config.env, "development");
@@ -96,7 +96,7 @@ TEST_F(ConfigLoadingTest, LoadFromFileEmptyJson) {
 }
 
 TEST_F(ConfigLoadingTest, LoadFromFilePartialConfig) {
-    // RED: 测试部分配置
+    // RED: test a partial config
     std::string partial_config = R"({
         "game_id": "partial-game",
         "env": "staging"
@@ -108,13 +108,13 @@ TEST_F(ConfigLoadingTest, LoadFromFilePartialConfig) {
         ClientConfig config = loader->LoadFromFile(config_file);
         EXPECT_EQ(config.game_id, "partial-game");
         EXPECT_EQ(config.env, "staging");
-        // 其他字段应该使用默认值
+        // Other fields should use defaults
         EXPECT_EQ(config.service_id, "cpp-service");
     });
 }
 
 TEST_F(ConfigLoadingTest, LoadFromJsonStringValid) {
-    // RED: 测试从 JSON 字符串加载
+    // RED: test loading from a JSON string
     std::string json_content = R"({
         "game_id": "json-game",
         "service_id": "json-service",
@@ -130,7 +130,7 @@ TEST_F(ConfigLoadingTest, LoadFromJsonStringValid) {
 }
 
 TEST_F(ConfigLoadingTest, LoadFromJsonStringInvalid) {
-    // RED: 测试无效的 JSON 字符串
+    // RED: test an invalid JSON string
     std::string invalid_json = "{ invalid }";
 
     EXPECT_THROW({

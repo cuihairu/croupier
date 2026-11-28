@@ -82,14 +82,14 @@ TCPTransport::TCPTransport(TCPTransport&& other) noexcept
       read_thread_(std::move(other.read_thread_)),
       inbound_pool_(std::move(other.inbound_pool_)),
       control_pool_(std::move(other.control_pool_)) {
-    // 接管方的 close_called_ 必须复位：否则其析构被幂等守卫跳过，
-    // 被 move 进来的 read_thread_/pool 永不回收 → terminate。
+    // The new owner must reset close_called_: otherwise its destructor skips cleanup via the idempotence guard,
+    // and the moved-in read_thread_/pool are never reclaimed -> terminate.
     close_called_ = other.close_called_;
     other.socket_ = INVALID_SOCKET_VALUE;
     other.connected_ = false;
-    other.close_called_ = true;  // 源对象已掏空，析构 Close 直通 no-op
-    // 被 move 走的源（或被 move 空的源）没有写锁：补一把，保证任何
-    // 后续 Connect/Call/响应写都有锁可用（不会退化为无锁并发写）。
+    other.close_called_ = true;  // the source is emptied out, so its destructor Close goes straight to no-op
+    // A moved-from (or emptied) source has no write lock: install one so any
+    // later Connect/Call/response write has a lock (never degrades to unlocked concurrent writes).
     if (!write_mu_) {
         write_mu_ = std::make_shared<std::mutex>();
     }
@@ -115,8 +115,8 @@ TCPTransport& TCPTransport::operator=(TCPTransport&& other) noexcept {
         inbound_pool_ = std::move(other.inbound_pool_);
         control_pool_ = std::move(other.control_pool_);
 
-        // 目标接管存活连接：close_called_ 复位，析构可正常回收线程；
-        // 源已掏空，置 true 让其析构 Close 直通 no-op。
+        // The target takes over a live connection: reset close_called_ so its destructor can reclaim threads;
+        // the source is emptied, so set true to make its destructor Close a no-op.
         close_called_ = other.close_called_;
         other.socket_ = INVALID_SOCKET_VALUE;
         other.connected_ = false;
@@ -340,10 +340,10 @@ void TCPTransport::DetachPool(std::shared_ptr<InboundPool>& pool) {
     if (!pool) {
         return;
     }
-    // worker 引用 shared_ptr<InboundPool>，detach 后即使仍有 handler 在途，
-    // pool 状态与 socket fd（值拷贝，send 仅得 EBADF）都保持有效——
-    // 不会因 ~TCPTransport 而悬空。join 会阻塞在用户 handler 上，
-    // 这里选择 detach（Go MuxConn 同款语义：不等待业务排空）。
+    // Workers hold a shared_ptr<InboundPool>, so after detach the pool state and socket fd
+    // (a by-value copy; send only gets EBADF) stay valid even with handlers in flight — no
+    // dangling after ~TCPTransport. join would block on user handlers, so detach is chosen
+    // (same semantics as Go MuxConn: do not wait for business drain).
     {
         std::lock_guard<std::mutex> lock(pool->mu);
         pool->stopping = true;
@@ -361,8 +361,8 @@ void TCPTransport::DetachPool(std::shared_ptr<InboundPool>& pool) {
 }
 
 void TCPTransport::Close() {
-    // 幂等：显式 Close 与析构 Close 双跑防护（曾出现 socket/线程被
-    // 二次关闭与 join 的未定义行为）。
+    // Idempotence: guard against explicit Close and destructor Close both running
+    // (double-close and double-join of socket/threads caused undefined behavior before).
     if (close_called_) {
         return;
     }
@@ -379,8 +379,8 @@ void TCPTransport::Close() {
     }
 
     // Signal all waiting responses outside the lock to avoid deadlock.
-    // shared_ptr：Call() 持有 latch 引用期间（锁外 Wait），此处局部
-    // map 析构不会释放仍被等待的 latch（修复 Close/Call 竞争的 UAF）。
+    // shared_ptr: while Call() holds a latch reference (waiting outside the lock), the local
+    // map destructor here cannot free a latch still being waited on (fixes the Close/Call race UAF).
     for (auto& [req_id, latch] : responses_to_signal) {
         if (latch) {
             latch->Signal({}, 0);  // Empty response signals closure
@@ -404,12 +404,12 @@ void TCPTransport::Close() {
         read_thread_.join();
     }
 
-    // Inbound worker 池优雅停机：置 stopping + 唤醒全部 worker；worker
-    // 引用 shared_ptr<InboundPool>，detach 后即使仍有 handler 在途，
-    // pool 状态与 socket fd（值拷贝，send 仅得 EBADF）都保持有效——
-    // 不会因 ~TCPTransport 而悬空。join 会阻塞在用户 handler 上，
-    // 这里选择 detach（Go MuxConn 同款语义：不等待业务排空）。
-    // 业务/控制两条车道同款收编（DetachPool）。
+    // Graceful stop of inbound worker pools: set stopping + wake all workers; workers hold
+    // shared_ptr<InboundPool>, so after detach the pool state and socket fd (a by-value copy;
+    // send only gets EBADF) stay valid even with handlers in flight — no dangling after
+    // ~TCPTransport. join would block on user handlers, so detach is chosen (same semantics
+    // as Go MuxConn: do not wait for business drain). Both business and control lanes are
+    // retired the same way (DetachPool).
     DetachPool(inbound_pool_);
     DetachPool(control_pool_);
 
@@ -477,8 +477,9 @@ std::pair<uint32_t, std::vector<uint8_t>> TCPTransport::Call(
     // Request body
     std::memcpy(frame.data() + 12, data.data(), data.size());
 
-    // Send frame (AUD-013：write-all 在连接级写锁内完成——与入站响应
-    // 帧共用 write_mu_，否则并发的响应写会把请求帧字节流交错切断)。
+    // Send frame (AUD-013: write-all runs under the connection-level write lock — it shares
+    // write_mu_ with inbound response frames; otherwise concurrent response writes interleave
+    // and cut the request frame byte stream).
     if (!WriteAll(socket_, reinterpret_cast<const char*>(frame.data()),
                   frame.size(), write_mu_, "request frame")) {
         // Clean up pending response
@@ -563,11 +564,12 @@ bool TCPTransport::WriteAll(socket_t sock, const char* data, size_t len,
     if (len == 0) {
         return true;
     }
-    // 连接级写锁：串行化同一 socket 上的全部写（Call 请求帧 + 入站响应
-    // 帧），否则并发 write-all 循环会在字节流上交错帧，破坏长度前缀协议。
-    // 锁必须活到整帧写完（lock_guard 写进 if 块会在块尾立即释放，等于
-    // 没锁——并发测试实证抓到过这一版）；write_mu 为空（4 参兼容版）时
-    // 无锁直写，仅单写者/测试路径。
+    // Connection-level write lock: serialize all writes on this socket (Call request frames +
+    // inbound response frames); otherwise concurrent write-all loops interleave frames on the
+    // byte stream and break the length-prefix protocol. The lock must live until the whole
+    // frame is written (a lock_guard scoped to the if block releases at block end, i.e. no
+    // lock at all — a concurrent test caught that version); when write_mu is null (4-arg
+    // compatibility variant), write without a lock, single-writer/test paths only.
     std::unique_lock<std::mutex> lock;
     if (write_mu) {
         lock = std::unique_lock<std::mutex>(*write_mu);
@@ -580,8 +582,8 @@ bool TCPTransport::WriteAll(socket_t sock, const char* data, size_t len,
             int err = WSAGetLastError();
             if (err == WSAEINTR) continue;
             if (err == WSAEWOULDBLOCK) {
-                // 非阻塞 socket 发送缓冲满：短暂等待后重试（阻塞 socket
-                // 不触发，防非阻塞边角自旋）。
+                // Non-blocking socket send buffer full: brief wait then retry (blocking sockets
+                // never hit this; guards against a non-blocking edge-case spin).
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 continue;
             }

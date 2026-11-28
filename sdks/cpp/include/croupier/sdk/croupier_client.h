@@ -62,9 +62,9 @@ struct ClientConfig {
     // ========== Connection Resiliency ==========
     // When true, the SDK will keep trying to reconnect to the Agent and re-register on reconnect.
     bool auto_reconnect = true;
-    // 入站调用 worker 数。0（默认）= 硬件并发（最少 2）；1 = 串行模式：
-    // handler 顺序执行互不并发——单线程游戏服务器应设为 1。心跳走
-    // 独立控制车道不受影响。
+    // Number of inbound workers. 0 (default) = hardware concurrency (min 2); 1 = serial mode:
+    // handlers run sequentially without concurrency — single-threaded game servers should use 1. Heartbeats use
+    // the separate control lane and are unaffected.
     int inbound_workers = 0;
     // Seconds between reconnect attempts (default: 5s).
     int reconnect_interval_seconds = 5;
@@ -237,7 +237,7 @@ struct InvokerConfig {
     // Enabling requires explicit configuration and security review.
     bool enable_file_transfer = false;            // Enable file transfer functionality (default: false)
     int max_file_size = 10485760;                 // Max file size in bytes (default: 10MB)
-    // F：下发文件仅落盘至此暂存目录（不自动应用，hotpatch runner 编排）
+    // F: downloaded files are staged only in this directory (not applied automatically; orchestrated by the hotpatch runner)
     std::string file_staging_dir = "./croupier-staging";
     std::vector<std::string> allowed_extensions;  // Allowed file extensions (whitelist, e.g., ".png", ".jpg")
     std::vector<std::string> allowed_mime_types;  // Allowed MIME types (whitelist, e.g., "image/png")
@@ -307,12 +307,12 @@ public:
     // Check if the client is connected to the agent
     bool IsConnected() const;
 
-    // 最近一次连接/注册失败原因（空=无失败）。AUD-014：secure 模式
-    // （insecure=false）未实现 TLS 时连接被显式拒绝，原因经此暴露。
+    // Reason for the most recent connection/registration failure (empty = no failure). AUD-014: in secure mode
+    // (insecure=false), connections are explicitly rejected when TLS is not implemented; the reason is exposed here.
     const std::string& LastError() const;
 
-    // 是否处于 drain 状态（收到 Agent 的 ProviderDrainRequest 后为 true，
-    // 恢复完成或停止后为 false）
+    // Whether in drain state (true after receiving ProviderDrainRequest from the Agent,
+    // false after recovery completes or the client stops)
     bool IsDraining() const;
 
     // Start serving (blocking call until Stop() is called)

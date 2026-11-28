@@ -130,22 +130,28 @@ public:
     void DispatchInbound(uint32_t msg_id, uint32_t req_id, std::vector<uint8_t> body);
     static void WriteResponseOnSocket(socket_t sock, uint32_t resp_msg_id, uint32_t req_id,
                                        const std::vector<uint8_t>& body);
-    // AUD-013：带连接级写锁版本——write-all 完整写帧并在锁内串行化同一
-    // socket 的全部写（4 参委托版无锁，仅供单写者/测试路径）。Call 请求
-    // 帧经 WriteAll(write_mu_) 与响应帧共用同一把锁，避免并发写交错。
+    // AUD-013: variant with a connection-level write lock -- write-all writes the
+    // complete frame and serializes all writes on the same socket under the lock
+    // (the 4-arg delegating variant is lock-free, for single-writer/test paths only).
+    // Call request frames go through WriteAll(write_mu_) and share one lock with
+    // response frames, avoiding interleaving under concurrent writes.
     static void WriteResponseOnSocket(socket_t sock, uint32_t resp_msg_id, uint32_t req_id,
                                        const std::vector<uint8_t>& body,
                                        const std::shared_ptr<std::mutex>& write_mu);
-    // AUD-013：write-all 写帧——循环 send 至写完（单次 send 只判负会静默
-    // 丢短写尾字节）；EINTR 立即重试、EAGAIN/EWOULDBLOCK 短暂休眠重试
-    // （阻塞 socket 不触发，防非阻塞边角自旋）；真错误记录并返回 false。
-    // write_mu 非空时在锁内完成整帧写（连接级串行化）。
+    // AUD-013: write-all frame writer -- loops on send until the whole buffer
+    // is written (checking only for a negative single send silently drops the
+    // tail of a short write); retries EINTR immediately, and sleeps briefly
+    // before retrying EAGAIN/EWOULDBLOCK (not triggered on blocking sockets;
+    // guards against spinning in the nonblocking corner case); logs real
+    // errors and returns false. When write_mu is non-null, the full frame is
+    // written under the lock (connection-level serialization).
     static bool WriteAll(socket_t sock, const char* data, size_t len,
                          const std::shared_ptr<std::mutex>& write_mu,
                          const char* what);
     static int InboundWorkerCount();
-    // 覆盖默认入站 worker 数（单线程游戏服设 1 = 串行模式：handler
-    // 顺序执行互不并发）。<=0 恢复默认（硬件并发，最少 2）。
+    // Override the default inbound worker count (set 1 for a single-threaded
+    // game server = serial mode: handlers run sequentially without concurrency).
+    // <=0 restores the default (hardware concurrency, minimum 2).
     static void SetInboundWorkerCount(int workers);
 
     /**
@@ -217,10 +223,11 @@ private:
     bool ConnectWithTimeout(int timeout_ms);
     void SetSocketNonBlocking(bool non_blocking);
 
-    // 入站 worker 池共享状态：worker 持 shared_ptr 而非 this——
-    // Close/析构后 worker 仍可安全退出（socket fd 为值拷贝，关闭后
-    // send 仅返回 EBADF），修复「worker for(;;) 永不退出 + 析构成员
-    // 被等待中的线程使用」导致的挂起/use-after-free。
+    // Shared state of the inbound worker pool: workers hold a shared_ptr rather
+    // than this, so workers can still exit safely after Close/destruction (the
+    // socket fd is a value copy; send after close just returns EBADF). Fixes a
+    // hang/use-after-free where "a worker looped in for(;;) forever and members
+    // under destruction were used by a waiting thread".
     struct InboundPool {
         std::mutex mu;
         std::condition_variable cv;
@@ -231,9 +238,11 @@ private:
         std::vector<std::thread> threads;
         InboundHandler handler;
         socket_t sock = INVALID_SOCKET_VALUE;
-        // AUD-013：连接级写锁（与 TCPTransport::write_mu_ 同一对象）。worker
-        // 只持 InboundPool（shared_ptr，不捕获 this），经此触达同一锁，与
-        // Call 的写帧串行化——并发写同一 socket 无锁会交错字节流。
+        // AUD-013: connection-level write lock (the same object as
+        // TCPTransport::write_mu_). Workers hold only InboundPool (shared_ptr,
+        // no captured this) and reach the lock through it, serializing with
+        // Call's frame writes -- concurrent unlocked writes to one socket would
+        // interleave the byte stream.
         std::shared_ptr<std::mutex> write_mu;
     };
 
@@ -242,44 +251,54 @@ private:
     int timeout_ms_;
     int connect_timeout_ms_;  // Separate timeout for connection attempts
     socket_t socket_;
-    // AUD-013：连接级写锁——Call 请求帧与入站响应帧（pool worker）共用
-    // 同一把锁，串行化对同一 socket 的全部写。shared_ptr：worker 只持
-    // InboundPool（不捕获 this），经 pool->write_mu 触达同一锁。构造时
-    // 建立，move 时随池一并转移。
+    // AUD-013: connection-level write lock -- Call request frames and inbound
+    // response frames (pool workers) share one lock, serializing all writes to
+    // the same socket. It is a shared_ptr: workers hold only InboundPool (no
+    // captured this) and reach the same lock via pool->write_mu. Created at
+    // construction and transferred along with the pool on move.
     std::shared_ptr<std::mutex> write_mu_;
     std::atomic<bool> connected_;
     std::atomic<bool> closing_;
-    bool close_called_ = false;  // Close() 幂等：显式 Close + 析构 Close 双跑防护
+    bool close_called_ = false;  // Close() is idempotent: guard against explicit Close + destructor Close both running
     std::atomic<uint32_t> next_req_id_;
-    // AUD-072：连接纪元。Connect() 每次建立新连接前 +1；读循环携带自己
-    // 的纪元退出，PublishDisconnect 仅在纪元仍匹配时发布——旧连接的
-    // 尾巴（迟到的读循环退出）绝不污染新连接的 pending 队列与状态。
+    // AUD-072: connection epoch. Connect() increments it before every new
+    // connection; the read loop exits carrying its own epoch and
+    // PublishDisconnect only publishes when the epoch still matches -- a stale
+    // tail (late read-loop exit) of an old connection must never pollute a new
+    // connection's pending queue and state.
     std::atomic<uint64_t> conn_epoch_{0};
-    // AUD-072：发布断开的互斥锁——epoch 校验 + 状态翻转 + pending 搬空
-    // + 线程自 detach 必须原子；Connect() 重置状态也在锁内，两边互斥。
+    // AUD-072: mutex for publishing a disconnect -- epoch check + state flip
+    // + draining pending + self-detach of the thread must be atomic;
+    // Connect()'s state reset also takes this lock, so the two sides exclude
+    // each other.
     std::mutex disconnect_mu_;
-    // AUD-072：断开回调（读线程退出时触发，见 SetDisconnectCallback）。
+    // AUD-072: disconnect callback (fired when the read thread exits; see SetDisconnectCallback).
     std::function<void()> disconnect_cb_;
-    // shared_ptr 而非 unique_ptr：Call() 在锁外等待期间持有 latch 引用，
-    // Close() move 走整个 map 并 signal 后立即析构局部副本时，等待方
-    // 的引用仍保持 latch 存活——否则等待方会在已释放的 mutex/cv 上
-    // Wait()（use-after-free：表现为无限 futex 等待或堆元数据损坏）。
+    // shared_ptr rather than unique_ptr: Call() holds a latch reference while
+    // waiting outside the lock. If Close() moves out the whole map and destroys
+    // the local copy right after signalling, the waiter's reference keeps the
+    // latch alive -- otherwise the waiter would Wait() on an already destroyed
+    // mutex/cv (use-after-free: manifests as an endless futex wait or heap
+    // metadata corruption).
     std::unordered_map<uint32_t, std::shared_ptr<ResponseLatch>> pending_responses_;
     std::mutex pending_mutex_;
     std::thread read_thread_;
     InboundHandler inbound_handler_;
     std::shared_ptr<InboundPool> inbound_pool_;
-    // 控制车道（心跳/注册/drain）：单 worker 独立队列，永不 fail-fast。
-    // 业务队列打满时控制帧照常处理——否则 Agent 误判会话死亡，过载
-    // 升级为连接雪崩（双车道，与 Go/JS/Java/Python 同规则）。
+    // Control lane (heartbeat/registration/drain): single-worker independent
+    // queue, never fail-fast. Control frames are still processed when the
+    // business queue is full -- otherwise the agent misjudges the session as
+    // dead and overload escalates into a connection avalanche (two lanes,
+    // same rules as Go/JS/Java/Python).
     std::shared_ptr<InboundPool> control_pool_;
 
-    // 双车道公共件：worker 启动与入队（业务/控制车道共用同一池结构）。
+    // Shared helpers for both lanes: worker startup and enqueue (business and control lanes use the same pool structure).
     static void StartPoolWorkers(const std::shared_ptr<InboundPool>& pool, int workers);
     static void EnqueueOnPool(const std::shared_ptr<InboundPool>& pool, uint32_t msg_id,
                               uint32_t req_id, std::vector<uint8_t>&& body);
-    // 停机：置 stopping + 置空 handler/sock + detach 全部 worker（Go
-    // MuxConn 同款语义：不等待业务排空）。业务/控制车道共用。
+    // Shutdown: set stopping + clear handler/sock + detach all workers (same
+    // semantics as Go MuxConn: does not wait for business traffic to drain).
+    // Shared by the business and control lanes.
     static void DetachPool(std::shared_ptr<InboundPool>& pool);
 
     static constexpr size_t FRAME_HEADER_BYTES = 4;
