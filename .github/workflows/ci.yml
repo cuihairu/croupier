@@ -57,6 +57,9 @@ jobs:
           fi
           sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep
           rg --version
+      - name: Check no CJK comments
+        timeout-minutes: 5
+        run: python3 scripts/ci/check_no_cjk_comments.py
       - name: Architecture guard
         timeout-minutes: 5
         run: bash .github/scripts/architecture_guard.sh
