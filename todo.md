@@ -939,9 +939,10 @@
 
 #### 待补齐的分析能力
 
-- [ ] **DATA-033 · P1 · 设计 · 定义游戏内经济事件的权威契约**
+- [x] **DATA-033 · P1 · 设计 · 定义游戏内经济事件的权威契约**（5a74f55cd）
   - 依赖：DATA-001。交付与验收：确定产出、消耗、转移、库存快照的事件字段、币种标识、单位、事务键和权威来源。用至少一套经济账本样本钉住收支平衡与缺测语义。对应 `facade.go:51` 的 economy 待建状态。
-  - 状态／条件：未开始。
+  - 状态／条件：LOCAL VERIFIED（2026-11-29）：契约提案落盘于 `docs/design/economy-events-contract.md` + 中文镜像 `docs/zh/design/economy-events-contract.md`（5a74f55cd）。四类事件（economy.source/sink/transfer/inventory_snapshot）字段、币种注册语义（lowercase snake_case、按 game/env 声明）、基准单位整数、事务键分层（event_id 传输去重 / txn_id 业务首条生效 / reversal_of 只追加反转）、游戏服务器权威（client 源排除）、快照优先的收支平衡不变式与 D4/D8/D9 缺测语义全部钉死；边界声明与 DATA-001 的 owner 已定范围一致，未重开讨论；聚合面保持纸面、facade 保持 `pending_data_source`。账本样本 §7（gameops-demo 风格 user 1001/1002）经本地验证器跑通：`120+(60+20)+30−45+45=230` 与期末快照吻合；去掉反转腿为 185≠230（证明更正腿必须留存）；供给变动 +80 完全由 source 解释（system:* 不计玩家供给）；同 txn_id 换 event_id 与同 event_id 重投两条重放路径均仍平衡；user 1002 双快照 50→50 零流量判定 `no_flow_data`（不称"收支平衡"）、缺失快照判定 `unavailable`/`unverifiable`（不称余额 0）。验证时抓出并修正文档两处自洽错误：供给不变措辞（system 腿是玩家+30、不是玩家供给）、reason 在快照下的必填例外；修正后重跑验证器全 PASS。`cd docs && CI=true pnpm build` EXIT=0（EN+zh 双语渲染、零死链；初版指向仓库源码的相对链接触发 6 死链，已改为 inline code 后复绿）；`bash scripts/dashboard_vnext_guard.sh` PASSED。边界如实：仅契约设计，无存储/ worker / facade 改动，E1–E7 实现与币种注册表存储归属归 DATA-034。
+  - 完成证据：`docs/design/economy-events-contract.md`、`docs/zh/design/economy-events-contract.md`（5a74f55cd）；`/tmp/d033-ledger-verify.py` 本地验证器 ALL PASS（含收支平衡、反转腿、供给不变、双路去重、三类缺测判定）；`/tmp/d033-docs-build3.log` DOCS-EXIT=0；guard PASSED。
 
 - [ ] **DATA-034 · P1 · 实现 · 游戏内通货收支与库存可查询**
   - 依赖：DATA-002, DATA-017, DATA-033。交付与验收：首个已接入游戏可按币种、时间、来源与用途查产出和消耗；库存趋势仅在有权威快照时展示。固定输入核对重复、转移与冲正，并接入域摘要和详情。
