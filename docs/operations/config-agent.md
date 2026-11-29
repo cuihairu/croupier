@@ -197,7 +197,7 @@ Probe results are visible in two places: the node maintenance page's "Probe Summ
 
 ## Dual-Agent / Multi-Agent Deployment
 
-Multiple agents on one host (multiple games or multiple environments): the only configuration deltas to copy are four items — `agent.id`, `agent.gameId/env`, `agent.localAddr`, `agent.httpAddr` (`configs/agent2.yaml` is not committed; operations generate it by copying `configs/agent.yaml` and changing those four items — the `agent2` service in `docker/docker-compose.deploy.yml` mounts that path). The upstream `server.addr` shares the same LB entry point.
+Multiple agents on one host (multiple games or multiple environments): the only configuration deltas to copy are three items — `agent.id`, `agent.gameId/env`, `agent.localAddr` (`agent.httpAddr` is inert; touch it only if a legacy copy already carries a value) — `configs/agent2.yaml` is not committed; operations generate it by copying `configs/agent.yaml` and changing those items — the `agent2` service in `docker/docker-compose.deploy.yml` mounts that path. The upstream `server.addr` shares the same LB entry point.
 
 ## Environment Variables
 
@@ -218,4 +218,4 @@ This binary has no "env overrides YAML" layer — the table below lists runtime 
 
 1. The agent log shows session establishment and successful registration
 2. The Dashboard's "Ops Center → Node Maintenance" shows the agent online with correct labels
-3. Trigger one function call for this agent from the Dashboard to verify the callback path (`httpAddr` correctness)
+3. Trigger one function call for this agent from the Dashboard to verify the dispatch path (rides the agent-dialed session; no callback address involved)

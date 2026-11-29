@@ -25,7 +25,7 @@ features:
     details: OpenAPI/JSON Schema act as the function contract input; the Server recognizes resource capabilities and generates default business pages that can be published directly and edited in place.
   - icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="24" height="24"><path d="M12 3 5 6v5.2c0 4.4 2.9 7.4 7 8.8 4.1-1.4 7-4.4 7-8.8V6l-7-3z"/><path d="M9 10.5h6"/><path d="M9 14h6"/></svg>'
     title: Two-layer policy architecture
-    details: YAML defaults combined with database override policies, supporting low / medium / high / critical four-level risk control.
+    details: YAML defaults combined with database override policies, supporting low / medium / high / danger four-level risk control (`critical` is a legacy input alias for `danger`, `internal/dbenum/p1_enums.go:271`).
   - icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" width="24" height="24"><path d="M9.5 14.5H7a2.5 2.5 0 0 1 0-5h2.5"/><path d="M14.5 9.5H17a2.5 2.5 0 0 1 0 5h-2.5"/><path d="M8.5 12h7"/><circle cx="12" cy="12" r="9" stroke-dasharray="2.5 3.5"/></svg>'
     title: Approvals and audit
     details: Audit and approval follow execution paths and policy. Hash-chain validation is supported; persistence and integrity boundaries are documented in the architecture overview.
@@ -51,7 +51,7 @@ The console uses HTTP/SSE. Agents establish outbound TCP sessions; SDKs connect 
 
 [Explore the current architecture, state ownership and limitations →](/architecture/)
 
-> TLS is configuration-dependent and disabled in development templates. Cluster interconnect relies on trusted network isolation; production approval wiring still uses memory storage. HA routing does not imply HA for every business state.
+> TLS is configuration-dependent and disabled in development templates. Cluster interconnect relies on trusted network isolation; production approvals persist through the SQL/GORM store (`internal/svc/service_context.go:385`), with the in-memory store reserved for dev/tests. HA routing does not imply HA for every business state.
 
 ## Core Capabilities
 
@@ -64,7 +64,7 @@ The console uses HTTP/SSE. Agents establish outbound TCP sessions; SDKs connect 
 
 ### Permissions and security
 
-Authorization is based on a Casbin RBAC/ABAC hybrid model — beyond roles, requests can be allowed or denied by attributes. Policies are two-layer: YAML provides defaults, and database override policies tune them online. Operations carry low / medium / high / critical risk levels; high-risk operations automatically enter the approval flow, and dual-approval rules require multiple confirmations before release.
+Authorization is based on a Casbin RBAC/ABAC hybrid model — beyond roles, requests can be allowed or denied by attributes. Policies are two-layer: YAML provides defaults, and database override policies tune them online. Operations carry low / medium / high / danger risk levels (`critical` is a legacy input alias for `danger`); high-risk operations automatically enter the approval flow, and dual-approval rules require multiple confirmations before release.
 
 ### Scope model
 

@@ -12,8 +12,8 @@ title: 共用核心指标与外部专业分析边界
 | ---------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | 事件/支付接入与 Redis→worker→ClickHouse  | cmd/ingest/cmd/root.go；internal/analytics/mq；internal/analytics/worker/worker.go           | 有实际处理链，仍有 ACK 先于批写持久化等可靠性缺口（ARCH-011/012）                                                         |
 | 关系库概览/付费/行为/留存 API            | internal/api/analytics/{overview,payments,behavior,retention}.go；internal/model/analytics_* | 概览读关系模型，新增还使用本地 Player；留存读取 cohort 表，未找到 UpsertCohort 的生产计算调用；不自动消费 ClickHouse 数据 |
-| ClickHouse 仓库只读查询                  | internal/api/analytics/warehouse.go                                                          | DAU/新增、分钟在线、日收入的查询入口存在；没配置 DSN 会返回未启用。表模型与聚合口径尚有问题                               |
-| 前端概览/实时/留存/付费/仓库页           | web/src/pages/Analytics；web/src/services/api/analytics.ts                                   | 概览转换函数把 d1/d7/d30 固定为 null；概览与仓库来自不同源。有页面不代表已有真实数据闭环                                  |
+| ClickHouse 仓库只读查询                  | internal/api/analytics/warehouse.go                                                          | DAU/新增、分钟在线、日收入的查询入口存在；没配置 DSN 会返回未启用。聚合表已是版本化快照（DATA-003/021）；留存 cohort 仍缺生产写入方                               |
+| 前端概览/实时/留存/付费/仓库页           | web/src/pages/Analytics；web/src/services/api/analytics.ts                                   | 概览转换按 DATA-027 留存指标映射（`ok`/`pending`/`no_source`，`web/src/services/api/analytics.ts:43-47`），渲染真实值或不可用占位而非伪造零；概览与仓库来自不同源。有页面不代表已有真实数据闭环                                  |
 | 扩展安装/配置/开关、导出与受控 HTTP 机制 | internal/api/extension；internal/core/extension；internal/extensions                         | 可复用接入基础，不代表任何外部专业 BI 已接入                                                                              |
 
 控制面函数遥测和玩家行为是不同事件语义。不能把 function.call 数直接当游戏 DAU，也不能把本地 Player CRUD 的新增行数直接当游戏注册用户。
@@ -33,12 +33,14 @@ title: 共用核心指标与外部专业分析边界
 
 ## 已核实的聚合问题与数据缺口
 
-1. `configs/clickhouse/initdb/010_analytics.sql` 的日表使用无版本参数的 ReplacingMergeTree，ORDER BY 却包含 version。不同版本属于不同排序键，`FINAL` 不能按 day/game/env 自动替换。模板“保留最大 version”的注释不符合定义。需迁移现有表并验证多次 flush，而非只改初始化 SQL（DATA-003）。
-2. `worker.go:flush` 每次写 daily_revenue 后清除 revAgg；`touchRevenue` 累计的是本次 flush 间隔，不能直接当全天快照。其 key 未包含 currency，金额也未按 order_id 去重，重放/退款与多币种语义需收口（DATA-004）。
-3. minute_online 将全量 HLL 计数写入 SummingMergeTree；迟到事件令同一分钟再次 flush 时可能把完整快照相加。需要定义快照/增量和近似在线语义（DATA-003）。
-4. 留存缺生产计算链，概览与仓库源不统一；已有模型/查询接口不构成计算/回算与页面闭环（DATA-002/005–008）。
+下列 1-3 项是 2026-10-29 的发现，此后已修复，此处留作历史记录；第 4 项仍然成立。
 
-第 1/3 项结合源码与官方引擎语义判断；本轮未启动真实 ClickHouse 验证数据结果。官方核查日 **2026-10-29**：ReplacingMergeTree 以 ORDER BY 判定重复，显式 ver 参数才参与版本选择；SummingMergeTree 对同键数值求和。见 [ReplacingMergeTree 官方资料](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree)、[SummingMergeTree 官方资料](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/summingmergetree)。仓库驱动 v2.43.0、Compose 模板 23-alpine（浮动标签）；真实服务器版本和迁移行为仍为 NOT RUN。
+1. 已修复（DATA-003）：聚合表现在是 `ReplacingMergeTree(version)` 且 `version` 不在 `ORDER BY` 内（`configs/clickhouse/initdb/010_analytics.sql:20,30,41`），`FINAL` 按 (game, env, day/minute) 保留最大 version。存量卷由一次性迁移 `scripts/clickhouse/011_fix_aggregate_tables.sql` 重建。
+2. 已修复（DATA-021）：`daily_revenue` 不再用内存 `touchRevenue` 累计 flush 间隔增量。Redis 内有持久化累计进度（单 Lua 脚本内完成逐消息 seen 标记 + 严格单调 version INCR，`internal/analytics/worker/worker_revenue_recovery.go:53-107`），写后 ACK 前崩溃可重放且不重复计数，快照行是累计总量（`internal/analytics/worker/worker_agg.go:297-307`）。原发现仍开放的部分：revKey 为 `day|game|env`——key 不含 currency，收入侧订单去重依赖 payments `order_id` 语义。
+3. 已修复（DATA-003）：`minute_online` 是版本化快照表（`ReplacingMergeTree(version)`，`010_analytics.sql:14-21`），不是 Summing——每次 flush 重写该分钟的 HLL 快照、最新 version 胜出；迟到 flush 是替换而非相加。
+4. 仍开放：留存缺生产计算链，概览与仓库源不统一；已有模型/查询接口不构成计算/回算与页面闭环（DATA-002/005–008）。
+
+上文第 1/3 项是 2026-10-29 结合源码与官方引擎语义的结论；修复（DATA-003/021）在那次核查之后落地，修复后的表尚未跑过真实 ClickHouse 结果验证。官方核查日 **2026-10-29**：ReplacingMergeTree 以 ORDER BY 判定重复，显式 ver 参数才参与版本选择；SummingMergeTree 对同键数值求和。见 [ReplacingMergeTree 官方资料](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/replacingmergetree)、[SummingMergeTree 官方资料](https://clickhouse.com/docs/reference/engines/table-engines/mergetree-family/summingmergetree)。仓库驱动 v2.43.0、Compose 模板 23-alpine（浮动标签）；真实服务器版本和迁移行为仍为 NOT RUN。
 
 ## 专业能力通过外部系统集成（目标设计）
 

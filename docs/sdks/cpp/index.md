@@ -21,7 +21,7 @@ The C++ SDK has a clear target role:
 - Actively connects to the Agent's local gateway
 - Handles registration, heartbeats, invocations, and job control over a single session
 - Uses JSON payloads by default
-- Enables TLS on demand
+- TLS is **not implemented** in the C++ transport: requesting secure mode (`insecure=false`) throws at connect (`sdks/cpp/src/croupier_client.cpp:595-602`, AUD-014); plaintext only
 
 This means:
 

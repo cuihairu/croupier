@@ -12,7 +12,7 @@ tag:
 
 # Session 生命周期
 
-> **状态：目标生命周期模型，非完整实现保证（2026-10-29）**。ProviderDrain 当前仅日志与空 ACK，未摘流/等待在途；停机与任务重放仍有缺口。[运行证据与时序图](./runtime-topology) 区分现状与目标。
+> **状态：主体已实现（2026-11-29 复核），任务重放/收敛仍未落地**。路由摘流门禁已生效（`internal/platform/dispatch/dispatcher_routing.go:196`），ProviderDrain 等 in-flight 收口后才 ACK（`internal/agent/local_handler_provider.go:184-207`），服务端停机在有界等待内排空连接（`cmd/server/root.go:451-499`）。持久化任务重放/收敛仍是缺口。[运行证据与时序图](./runtime-topology) 区分现状与目标。
 
 本文档定义 Croupier `shared session runtime` 的最小生命周期模型，重点统一：
 

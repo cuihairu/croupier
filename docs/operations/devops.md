@@ -12,17 +12,18 @@ For operations and release roles: an inventory of this repo's CI/CD pipeline, bu
 
 ## CI/CD Pipeline
 
-`.github/workflows/` holds 26 workflows, grouped by responsibility:
+`.github/workflows/` holds 31 workflows, grouped by responsibility:
 
 | Group       | Files                                                                                                                   | Triggers                                                                        |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | Core CI     | `ci.yml`                                                                                                                | push main + PR (paths-ignore excludes docs-only, `:4-25`)                       |
-| Targeted CI | `ci-dashboard.yml`, `ci-analytics.yml`, `ci-mobile.yml`, six `ci-sdk-*.yml`                                             | push main + PR (path-filtered); dashboard also responds to `v*` tags (`:16-18`) |
+| Targeted CI | `ci-dashboard.yml`, `ci-analytics.yml`, `ci-demo-game.yml`, `ci-mobile.yml`, `ci-mobile-ios.yml`, six `ci-sdk-*.yml`, two `ci-sdk-plugins-*.yml` | push main + PR (path-filtered); dashboard also responds to `v*` tags (`:16-18`) |
 | Security    | `codeql.yml` (push + Monday cron `:24`)                                                                                 | SAST                                                                            |
 | Images      | `docker.yml` (push main + `v*` tag + manual, `:4-26`), `docker-go-sdk-examples.yml` (push main)                         | GHCR image builds                                                               |
-| Release     | `nightly.yml` (cron + manual, `:4-6`), `release.yml` (`v*` tag + manual, `:4-7`), six `release-sdk-*.yml` (manual only) | Release surface                                                                 |
+| Release     | `nightly.yml` (cron + manual, `:4-6`), `release.yml` (`v*` tag + manual, `:4-7`), six `release-sdk-<lang>.yml` plus shared `release-sdk-matrix.yml` / `release-sdk-resolve.yml` (manual only) | Release surface |
 | Deploy      | `deploy-self-hosted.yml` (**manual only**, `:4`)                                                                        | Self-hosted environment deployment                                              |
-| Docs        | `docs-check.yml` (link/term guards), `docs-pages.yml` (Pages publish)                                                   | push/PR/manual                                                                  |
+| Docs        | `docs-check.yml` (link/term guards), `docs-pages.yml` (Pages publish) | push/PR/manual |
+| Automation | `dependabot-auto-merge.yml` | Auto-merge for Dependabot PRs |
 
 **CI - Core job topology**: `lint`/`security`/`test` run as three parallel tracks; `e2e`, `migrate-matrix`, and `capture-matrix` all depend only on `test` (`ci.yml:232`/`:331`/`:432`). Each job's content and guard-script call sites are in the Development lifecycle and release notes.
 
@@ -50,7 +51,7 @@ Agents always dial the Server outbound (control entry `:19090`); the Server neve
 ## Rollback Means
 
 - **The only rollback doc**: `docs/operations/upgrade-rollback.md` (Chinese content; note it is invisible on the site — see the path note at the top) — single-instance upgrade (`:26-37`), HA rolling upgrade (`:41-52`), rollback semantics (`:54-63`).
-- **Core discipline: database migrations are forward-only, there is no down path** (`upgrade-rollback.md:56`). Code-side confirmation: `internal/db/migrate/migrate.go` exports only `EnsureUpToDate` (`:184`) and `CurrentVersion` (`:259`), with no Down/Rollback entry point at all; `MinimumRequiredVersion` (`:48-54`, currently 45) rejects startup on check failure (`:251-252`; an old binary refuses to start against a newer database, `:18`).
+- **Core discipline: database migrations are forward-only, there is no down path** (`upgrade-rollback.md:56`). Code-side confirmation: `internal/db/migrate/migrate.go` exports only `EnsureUpToDate` (`:251`) and `CurrentVersion` (`:345`), with no Down/Rollback entry point at all; `MinimumRequiredVersion` (`:55`, currently 70) rejects startup when the database schema is behind this build's requirement (`:337-338`).
 - **Image rollback**: point `.env`'s `CROUPIER_*_TAG` at an old tag, then `docker compose pull && up -d` (`upgrade-rollback.md:29-31`; the tag surface comes from `docker.yml:68`'s metadata-action main+sha semantics and the tag-trigger semver re-stamp at `:47`).
 - **Binary rollback**: replace the fixed-path file `/opt/croupier/bin/croupier-server` (`deploy-binary.md:63-64`; `install.sh:473-483` overwrites in place without backing up the old version).
 - **Data-plane fallback**: the platform ships built-in backup/restore (`docs/operations/backup-restore.md:46` restore steps, `:75` backup availability verification).

@@ -9,8 +9,8 @@ All screenshots below come from a **real, running Croupier stack** (the docker c
 Screenshot environment:
 
 - Game/environment: `default` / `dev`, with 19 functions registered by the SDK example demo service
-- Data is demo data; some entries in the approval list come from the product's built-in demo approval seeds (auto-seeded in dev mode, in-memory only, rebuilt on restart)
-- Theme: **production builds are pinned to the light theme** (the dark-theme switch drawer is only available in dev mode; the online form is exactly what the screenshots show)
+- Data is demo data; some entries in the approval list come from the product's built-in demo approval seeds (auto-seeded in dev mode, written to the configured approvals store — `internal/svc/approval_seed.go:135`)
+- Theme: **the screenshots show the light preset**, but theme switching (blue/inkpink × light/dark/system) is available in production builds too (`web/src/app.tsx:212,222`, `web/src/utils/themeMode.ts`); the online form is exactly what the screenshots show under the light preset
 - Contrast: the light theme keeps all text/background pairs at WCAG AA or better; the four-combo (blue/inkpink × light/dark) sweep is covered by the dashboard a11y spec (`web/e2e/a11y-dashboard.spec.ts`) and the audit note [2026-10-31 UI audit](../review/2026-10-31-ui-audit-impeccable.md)
 
 ## Login

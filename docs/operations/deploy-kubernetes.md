@@ -153,7 +153,7 @@ volumes:
       name: croupier-agent
 ```
 
-ConfigMap contents (`server.addr` points at the Service DNS; `agent.httpAddr` uses an address reachable by the Server):
+ConfigMap contents (`server.addr` points at the Service DNS; `agent.httpAddr` is inert — kept only for log output, dispatch rides the agent-dialed session):
 
 ```yaml
 server:
@@ -161,10 +161,10 @@ server:
 agent:
   gameId: "demo" # Required
   env: "prod" # Required
-  httpAddr: "croupier-agent.namespace.svc:19091"
+  httpAddr: "" # inert; logged at startup only
 ```
 
-When each Pod needs its own callback address (requires injecting `POD_IP`), use a StatefulSet to pin pod DNS names or write that address into the ConfigMap; this binary does not support expanding environment variables inside YAML values.
+No per-pod callback address is needed: Server→Agent dispatch rides the agent-dialed session, and the local listener (`agent.localAddr`) only serves game-side SDK access within reach of the pod. The binary does not support expanding environment variables inside YAML values.
 
 For cross-cluster / game IDC scenarios: replace the Service with a LoadBalancer or an entry point exposed over a dedicated line/VPN; everything else stays the same.
 

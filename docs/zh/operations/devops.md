@@ -12,17 +12,18 @@ title: DevOps 说明（CI/CD、构建、部署与回滚）
 
 ## CI/CD 流程
 
-`.github/workflows/` 共 26 个 workflow，按职责分组：
+`.github/workflows/` 共 31 个 workflow，按职责分组：
 
 | 分组    | 文件                                                                                                               | 触发                                                                |
 | ------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | 核心 CI | `ci.yml`                                                                                                           | push main + PR（paths-ignore 排除纯文档，`:4-25`）                  |
-| 专项 CI | `ci-dashboard.yml`、`ci-analytics.yml`、`ci-mobile.yml`、六个 `ci-sdk-*.yml`                                       | push main + PR（按路径过滤）；dashboard 另响应 `v*` tag（`:16-18`） |
+| 专项 CI | `ci-dashboard.yml`、`ci-analytics.yml`、`ci-demo-game.yml`、`ci-mobile.yml`、`ci-mobile-ios.yml`、六个 `ci-sdk-*.yml`、两个 `ci-sdk-plugins-*.yml` | push main + PR（按路径过滤）；dashboard 另响应 `v*` tag（`:16-18`） |
 | 安全    | `codeql.yml`（push + 每周一 cron `:24`）                                                                           | SAST                                                                |
 | 镜像    | `docker.yml`（push main + `v*` tag + 手动，`:4-26`）、`docker-go-sdk-examples.yml`（push main）                    | GHCR 镜像构建                                                       |
-| 发布    | `nightly.yml`（cron + 手动，`:4-6`）、`release.yml`（`v*` tag + 手动，`:4-7`）、六个 `release-sdk-*.yml`（仅手动） | 发布面                                                              |
+| 发布    | `nightly.yml`（cron + 手动，`:4-6`）、`release.yml`（`v*` tag + 手动，`:4-7`）、六个 `release-sdk-<lang>.yml` 与共用的 `release-sdk-matrix.yml` / `release-sdk-resolve.yml`（仅手动） | 发布面 |
 | 部署    | `deploy-self-hosted.yml`（**仅手动**，`:4`）                                                                       | 自托管环境部署                                                      |
-| 文档    | `docs-check.yml`（链接/术语守卫）、`docs-pages.yml`（Pages 发布）                                                  | push/PR/手动                                                        |
+| 文档    | `docs-check.yml`（链接/术语守卫）、`docs-pages.yml`（Pages 发布） | push/PR/手动 |
+| 自动化 | `dependabot-auto-merge.yml` | Dependabot PR 自动合并 |
 
 **CI - Core 的 job 拓扑**：`lint`/`security`/`test` 三轨并行，`e2e`、`migrate-matrix`、`capture-matrix` 均只依赖 `test`（`ci.yml:232`/`:331`/`:432`）。各 job 内容与守卫脚本调用点见开发周期与发布说明。
 
@@ -50,7 +51,7 @@ Agent 一律主动出连 Server（控制入口 `:19090`），Server 不反向拨
 ## 回滚手段
 
 - **唯一回滚文档**：`docs/operations/upgrade-rollback.md`（中文内容，注意其站点不可见，见顶部路径口径说明）——单实例升级（`:26-37`）、HA 滚动升级（`:41-52`）、回滚语义（`:54-63`）。
-- **核心纪律：数据库迁移只向前，没有 down 路径**（`upgrade-rollback.md:56`）。代码侧印证：`internal/db/migrate/migrate.go` 仅导出 `EnsureUpToDate`（`:184`）与 `CurrentVersion`（`:259`），无任何 Down/Rollback 入口；`MinimumRequiredVersion`（`:48-54`，当前 45）校验失败即拒绝启动（`:251-252`，旧二进制遇更新库直接拒绝启动，`:18`）。
+- **核心纪律：数据库迁移只向前，没有 down 路径**（`upgrade-rollback.md:56`）。代码侧印证：`internal/db/migrate/migrate.go` 仅导出 `EnsureUpToDate`（`:251`）与 `CurrentVersion`（`:345`），无任何 Down/Rollback 入口；`MinimumRequiredVersion`（`:55`，当前 70）校验失败即拒绝启动（`:337-338`，库结构落后于本构建要求时新二进制直接拒绝启动）。
 - **镜像回滚**：改 `.env` 的 `CROUPIER_*_TAG` 指向旧 tag 后 `docker compose pull && up -d`（`upgrade-rollback.md:29-31`；tag 面来自 `docker.yml:68` 的 metadata-action main+sha 语义与 tag 触发 semver 重注 `:47`）。
 - **二进制回滚**：替换 `/opt/croupier/bin/croupier-server` 固定路径文件（`deploy-binary.md:63-64`；`install.sh:473-483` 覆盖安装不自动备份旧版本）。
 - **数据面兜底**：平台内置备份/恢复（`docs/operations/backup-restore.md:46` 恢复步骤、`:75` 备份可用性验证）。

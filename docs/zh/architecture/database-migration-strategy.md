@@ -20,11 +20,11 @@ Proposed(方向已定,分阶段落地中)。**不要再让生产库在启动时�
 
 ## 背景与现状(实证)
 
-当前实现是"GORM AutoMigrate + 手写补偿钩子 + 散落 SQL"形态,补偿成本已经出现:
+goose 落地前的实现是"GORM AutoMigrate + 手写补偿钩子 + 散落 SQL"形态（本节记录催生版本化迁移的旧状态;goose 链已落地——`internal/db/migrate/migrate.go`、`internal/svc/migrations.go`）,补偿成本当时已经出现:
 
 - `internal/model/migration.go`:AutoMigrate 前必须先跑 `migrateEnumColumns`(注释原话:_AutoMigrate would alter their types which would destroy values_——即不处理会毁数据)、`renameLegacyTables`、`dropLegacyPageUniqueIndexes`,postgres 还需要约束自愈重试循环;之后还有 `CleanupAllLegacy`。这些全是**没有版本化迁移后手写的补偿层**,且会永久存在、持续膨胀。
 - `internal/db/router/router.go`:按 `(game_id, env)` 运行时懒创建物理游戏库(`game_<id>_<env>`),`MigrateGame` 在首开时执行;singleflight 仅进程内去重,**多进程同时启动仍会对同一张表并发 ALTER**。
-- `migrations/001_openapi_schema.sql`、`002_function_openapi_backfill.sql`:已经开始出现游离的 SQL 文件,但没有版本表、没有统一执行器。
+- `migrations/001_openapi_schema.sql`、`002_function_openapi_backfill.sql`:当时已出现游离的 SQL 文件,没有版本表、没有统一执行器（现已移除——被编号 goose 基线 `internal/db/migrate/migrations/0001_baseline.sql` 取代,见下方分阶段落地项）。
 
 ## 方案对比
 

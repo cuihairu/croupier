@@ -16,7 +16,7 @@ tag:
 | 链路              | 方向                      | Server 侧配置                | Agent 侧配置                               |
 | ----------------- | ------------------------- | ---------------------------- | ------------------------------------------ |
 | control transport | Agent → Server `:19090`   | `control.cert / key / ca`    | `outboundTLS.*` + `server.insecure: false` |
-| dispatch 回调     | Server → Agent `httpAddr` | `agentDispatch.toAgentTLS.*` | `tls.*`（本地监听）                        |
+| 派发到 Agent      | Server → Agent，复用已建立的 Agent→Server 会话 | `agentDispatch.toAgentTLS.*`（已解析但当前未被消费） | — |
 | 本地注册          | 游戏服 → Agent `:19091`   | —                            | `tls.*`（是否加密由游戏侧要求决定）        |
 
 Dashboard 的 HTTP `:18780` 应放在前置 nginx/Ingress 之后统一终结 TLS（平台自身不做 HTTPS）。
@@ -44,6 +44,8 @@ control:
   ca: /etc/croupier/tls/ca.pem # Verifies Agent client certificates; empty = one-way TLS
 
 agentDispatch:
+  # toAgentTLS 已解析但当前未被派发路径消费
+  # （派发复用已建立的 Agent->Server 会话）- 预留。
   toAgentTLS:
     enabled: true
     certFile: /etc/croupier/tls/server.pem
@@ -81,5 +83,5 @@ tls: # :19091 local listener (game server → Agent)
 | ----------------------------------------------- | --------------------------------------------------------- |
 | Agent 反复重连报 `connection closed`            | 证书 SAN 不含 LB 地址 → 设 `server.serverName` 或换发证书 |
 | `x509: certificate signed by unknown authority` | 对端 `caFile` 未更新到新 CA                               |
-| 握手成功但任务派发失败                          | 与 TLS 无关——查 `agent.httpAddr` 可达性（见 Agent 配置）  |
+| 握手成功但任务派发失败                          | 与 TLS 无关——派发复用已建立的 Agent→Server 会话；查 agent 注册/会话状态（`agent.httpAddr` 是死字段，仅启动日志回显） |
 | 明文连到 TLS 端口                               | `server.insecure` 与端口实际形态不一致                    |

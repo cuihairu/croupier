@@ -77,13 +77,14 @@ database:
 
 ```bash
 export DATABASE_URL="postgres://user:***@localhost:5432/croupier?sslmode=disable"
-export JWT_SECRET="change-me"
 ./bin/croupier-server --config configs/server.yaml --port 18780
+# JWT secret 无环境变量覆盖：改配置键 auth.jwtSecret（或 vault:// 引用；
+# 开发态未配置时有开发兜底密钥）。
 ```
 
 ## Agent 配置
 
-`configs/agent.yaml` 目前对应 Agent 启动配置：
+`configs/agent.yaml`（docker-compose 模板，下方为节选）对应 Agent 启动配置：
 
 ```yaml
 name: croupier-agent
@@ -92,14 +93,15 @@ port: 19091
 
 server:
   addr: "server:19090"
-  insecure: false
+  insecure: true # compose 模板在可信 compose 网络内默认明文
 
 agent:
-  id: ""
-  gameId: "demo" # Required; startup fails if left empty
-  env: "prod" # Required; startup fails if left empty
-  localAddr: "agent:19091"
+  id: "" # 可选；留空时运行期自动生成
+  gameId: "" # sidecar agent 允许空作用域（按会话解析）；capture/devops/synthetics agent 启动时校验非空
+  env: ""
+  localAddr: "0.0.0.0:19091"
   httpAddr: "agent:19091"
+  labels: {}
 
 upstream:
   heartbeatInterval: 30
@@ -107,7 +109,10 @@ upstream:
   maxRetries: 3
   timeout: 10000
 
-outboundTLS:
+tls: # 本地 gateway 监听（SDK Provider 拨入）；默认关闭
+  enabled: false
+
+outboundTLS: # agent -> server 链路；默认关闭
   enabled: false
 ```
 
@@ -193,7 +198,7 @@ STORAGE_ACCESS_KEY=your-access-key       # Object storage AK (internal/platform/
 STORAGE_SECRET_KEY=your-secret-key       # Object storage SK (same as above)
 ```
 
-JWT secret 不走环境变量，用配置键 `auth.jwtSecret`（或 `auth.jwtSecretFile`）。
+JWT secret 用配置键 `auth.jwtSecret`——没有 `jwtSecretFile` 键，配置值也不做通用 `${VAR}` 展开。值可以是 `vault://` 引用，经 `vault` provider 解析（解析失败启动即失败，`internal/svc/vault.go:56-66`）。未配置时开发态回落开发兜底密钥；生产态拒绝启动（`internal/svc/service_context.go:725-731`、`internal/security/jwtutil/secret.go:43-53`）。
 
 ### Vault
 

@@ -203,25 +203,25 @@ Page Studio 的 `FormPresentationEditor` 对所有含表单的页面（操作页
 | 展示覆盖               | `fields[]` 逐字段覆盖 + `layout`/`groups`/按钮                    | 操作者输入面：如何呈现、哪些字段可见/禁用                                                            |
 | Binding                | `PageBinding.selectors.input.assignments`（Selector AST）         | 调用取值映射：把 form/row/selection/detail/page_state/literal 来源映射到 payload target（`$.` 指针） |
 
-展示覆盖不修改 jsonSchema，Binding 不修改展示。`SchemaFormRenderer` 消费前两者生成输入面；服务端 `buildBindingPayloadFromSelectors`（`internal/api/console/console_execute.go:523`）消费 Binding 与执行上下文生成请求 payload——payload **只**由 selector assignments 构造，未声明 assignment 的字段不进 payload。
+展示覆盖不修改 jsonSchema，Binding 不修改展示。`SchemaFormRenderer` 消费前两者生成输入面；服务端 `buildBindingPayloadFromSelectors`（`internal/api/console/console_execute.go:546`）消费 Binding 与执行上下文生成请求 payload——payload **只**由 selector assignments 构造，未声明 assignment 的字段不进 payload。
 
 **FormFieldSpec 字段两分**：
 
-- **纯展示（不影响调用）**：`label`/`placeholder`/`description`/`role`/`unit`/`perTarget`/`widget`/`width`/`order`/`enumOptions`/`remoteOptions`/`widgetProps`，以及页面级 `layout`/`groups`/`submitButton`/`cancelButton`。`layout` 特例说明边界：`deriveRuntimeSchema` 只把它映射为 `formContext` 布局配置（`web/src/components/SchemaFormRenderer/index.tsx:480-500`），不触碰 schema、校验与 payload——**同一 schema、同一 Binding 下标准与紧凑布局生成相同请求**（SUI-031/036 的设计前提）。
+- **纯展示（不影响调用）**：`label`/`placeholder`/`description`/`role`/`unit`/`perTarget`/`widget`/`width`/`order`/`enumOptions`/`remoteOptions`/`widgetProps`，以及页面级 `layout`/`groups`/`submitButton`/`cancelButton`。`layout` 特例说明边界：`deriveRuntimeSchema` 只把它映射为 `formContext` 布局配置（`web/src/components/SchemaFormRenderer/index.tsx:606-625`），不触碰 schema、校验与 payload——**同一 schema、同一 Binding 下标准与紧凑布局生成相同请求**（SUI-031/036 的设计前提）。
 - **调用相关（影响取值或校验）**：
-  - `defaultValue` —— 表单初值种入：仅补 `undefined` 的字段，绑定注入/`initialValues` 优先，`null`/空串视为已提供不覆盖（`applySpecDefaults`，`index.tsx:412-424`）；
+  - `defaultValue` —— 表单初值种入：仅补 `undefined` 的字段，绑定注入/`initialValues` 优先，`null`/空串视为已提供不覆盖（`applySpecDefaults`，`index.tsx:465`）；
   - `visible`/`visibleWhen`/`disabled` —— 可见性（见下）；
-  - `required`/`validationRules` —— 并入运行时 schema：`required: true` 加入、`required: false` 撤销 schema 原必填、`min`/`max` 按类型映射 ajv 关键字、`pattern` 直写、`custom` 显式告警忽略（`mergeFieldValidity`，`index.tsx:352-408`）。
+  - `required`/`validationRules` —— 并入运行时 schema：`required: true` 加入、`required: false` 撤销 schema 原必填、`min`/`max` 按类型映射 ajv 关键字、`pattern` 直写、`custom` 显式告警忽略（`mergeFieldValidity`，`index.tsx:395`）。
 
 **隐藏字段的三条出口**（SUI-015 的边界）：
 
-1. **值保留**：隐藏（`visibleWhen` 不满足或 `visible: false`，统一谓词 `isFieldHidden`）字段以 `ui:widget: "hidden"` 保留在 schema 中，值保留在表单状态；提交 payload 经唯一投影 `projectSubmitValues`（SUI-014 统一提交取值，`index.tsx:445-450`）生成——隐藏键按当前值剔除、其余键原样保留，原生提交与命令式 `getSubmitValues()`（`index.tsx:661-665`）共用同一条规则；`getValues()` 返回含隐藏字段的全部值，仅用于状态镜像/回显（`index.tsx:680-688`）。
-2. **绑定可达**：隐藏字段的值可经绑定 `{ kind: "form", path }` 进入 payload——服务端从执行上下文 `context.form` 按 path 取值（`resolveSourceValue`，`console_execute.go:593-594`）；浏览器端 `projectBindingContext` 把上下文裁剪到发布 selector 实际引用的字段（`web/src/components/PageRenderer/runtime.ts:78-120`），隐藏字段若被 selector 引用仍随裁剪结果送达。**隐藏且由绑定提供的合法值可执行。**
-3. **服务端兜底**：隐藏必填的豁免只发生在**客户端**运行时 schema（从 `required` 摘除，`index.tsx:538-540`）；服务端在绑定应用之后校验最终 payload——`validateBindingExecutePayload` 对不匹配 input schema 的 payload 返回结构化 422（`console_execute.go:512-544`）。**隐藏且无任何来源（无 assignment、无 literal/default transform 兜底）的必填项因此在服务端得到字段级结构化错误**，不会被静默丢弃后发出错请求。自 SUI-016 起判定引擎与未知字段策略与函数直接调用入口共享：缺少 schema 放行、无法编译的 schema（或非 JSON payload）按缺陷拒绝而非当作无契约，未知字段遵循标准 JSON Schema 语义（未声明 `additionalProperties: false` 即放行）——同一组对照 fixture 锁定两个入口。
+1. **值保留**：隐藏（`visibleWhen` 不满足或 `visible: false`，统一谓词 `isFieldHidden`）字段以 `ui:widget: "hidden"` 保留在 schema 中，值保留在表单状态；提交 payload 经唯一投影 `projectSubmitValues`（SUI-014 统一提交取值，`index.tsx:507`）生成——隐藏键按当前值剔除、其余键原样保留，原生提交与命令式 `getSubmitValues()`（`index.tsx:1037-1043`）共用同一条规则；`getValues()` 返回含隐藏字段的全部值，仅用于状态镜像/回显（`index.tsx:1033`）。
+2. **绑定可达**：隐藏字段的值可经绑定 `{ kind: "form", path }` 进入 payload——服务端从执行上下文 `context.form` 按 path 取值（`resolveSourceValue`，`console_execute.go:608`）；浏览器端 `projectBindingContext` 把上下文裁剪到发布 selector 实际引用的字段（`web/src/components/PageRenderer/runtime.ts:78-120`），隐藏字段若被 selector 引用仍随裁剪结果送达。**隐藏且由绑定提供的合法值可执行。**
+3. **服务端兜底**：隐藏必填的豁免只发生在**客户端**运行时 schema（从 `required` 摘除，`index.tsx:654-676`）；服务端在绑定应用之后校验最终 payload——`validateBindingExecutePayload` 对不匹配 input schema 的 payload 返回结构化 422（`console_execute.go:512-544`）。**隐藏且无任何来源（无 assignment、无 literal/default transform 兜底）的必填项因此在服务端得到字段级结构化错误**，不会被静默丢弃后发出错请求。自 SUI-016 起判定引擎与未知字段策略与函数直接调用入口共享：缺少 schema 放行、无法编译的 schema（或非 JSON payload）按缺陷拒绝而非当作无契约，未知字段遵循标准 JSON Schema 语义（未声明 `additionalProperties: false` 即放行）——同一组对照 fixture 锁定两个入口。
 
 **最终校验顺序**（已按此序实现；SUI-014 统一提交取值后维持）：
 
-- 客户端：绑定注入（弹窗参数/行注入/级联，作为 `initialValues`）→ `applySpecDefaults` 种入 → `deriveRuntimeSchema`（visibleWhen 豁免 required → `mergeFieldValidity` 覆盖合并 → required 字符串补 `minLength: 1`）→ AJV 提交校验 → 唯一投影 `projectSubmitValues` 剔除隐藏键 → `onFinish`。注入是**覆盖**而非补空：注入 JSON 变化时整表重置为种入值（`index.tsx:633-639`）。
+- 客户端：绑定注入（弹窗参数/行注入/级联，作为 `initialValues`）→ `applySpecDefaults` 种入 → `deriveRuntimeSchema`（visibleWhen 豁免 required → `mergeFieldValidity` 覆盖合并 → required 字符串补 `minLength: 1`）→ AJV 提交校验 → 唯一投影 `projectSubmitValues` 剔除隐藏键 → `onFinish`。注入是**覆盖**而非补空：注入 JSON 变化时整表重置为种入值（`index.tsx:975-979`）。
 - 服务端（`executeBindingFromSnapshot`，`console_execute.go:186-202`）：executor bound → binding fresh → governance → **先** `buildBindingPayloadFromSelectors` 应用全部绑定与 default transform → **后** `validateBindingExecutePayload` 校验最终请求 → 幂等占位 → 审批闸 → 下发。即「绑定及明确默认值应用完再校验最终请求」。
 
 **旧页面兼容**：`required`（含 `required: false` 撤销）、`defaultValue`、`visible`/`visibleWhen`、`validationRules` 四类覆盖继续按现语义生效（`web/src/components/SchemaFormRenderer/__tests__/field-validity.test.tsx` 锁定），本节不新增 wire 字段、纯语义澄清。分界同时约束展示变体协议（SUI-031）：变体只允许覆盖纯展示项；调用相关项属于调用契约的一部分，任何变体不得改动。

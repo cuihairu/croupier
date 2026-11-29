@@ -12,7 +12,7 @@ tag:
 
 # Session lifecycle
 
-> **Status: target lifecycle model, not a complete runtime guarantee (2026-10-29).** ProviderDrain only logs/ACKs; routing drain, shutdown and task replay remain incomplete. See [runtime evidence and sequence diagrams](./runtime-topology).
+> **Status: largely implemented (re-checked 2026-11-29); task replay/convergence remains open.** Routing drain gates new dispatch (`internal/platform/dispatch/dispatcher_routing.go:196`), ProviderDrain waits for in-flight completion before ACK (`internal/agent/local_handler_provider.go:184-207`), and server shutdown drains connections under a bounded wait (`cmd/server/root.go:451-499`). Durable task replay/convergence is still incomplete. See [runtime evidence and sequence diagrams](./runtime-topology).
 
 This document defines the minimal lifecycle model of the Croupier `shared session runtime`, focusing on unifying:
 

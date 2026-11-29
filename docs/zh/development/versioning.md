@@ -63,7 +63,9 @@ manifest 必须与它严格相等：
 注释）：
 
 - **overrides 只认 `pnpm-workspace.yaml`**：pnpm 11 只从 `pnpm-workspace.yaml`
-  读 `overrides` 块；`package.json` 顶层的 `overrides` 键会被静默忽略。
+  读 `overrides` 块（`web/pnpm-workspace.yaml:19`）；`package.json` 顶层的
+  `overrides` 键会被 pnpm 忽略（`web/package.json:127` 的块仅为 npm 兼容的死重——
+  修改一律进 workspace 文件）。
 - **安全驱动的最低版本钉定**：override 的存在是为了把传递依赖强制到已修复
   版本（每条注释引用 Dependabot/GHSA）。值形态有两条守则：
   - 范围钉定要圈在一条 major 线内（`>=x.y.z <下一 major`），除非刻意跨

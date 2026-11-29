@@ -4,7 +4,7 @@ title: 四类 Agent 职能、部署与构建产物
 
 # 四类 Agent 职能、部署与构建产物
 
-Croupier 规划四类 Agent，目前有三个可执行入口；synthetics 仍待实现。四类实例均按唯一 `gameId + env` 纳管，网络连接、注册心跳、配置同步与探测内核尽量复用公共能力，独立职责分别装配。
+Croupier 规划四类 Agent，目前四类都有可执行入口（`cmd/synthetics-agent` 已带配置模板与 nightly 包），但 synthetics 能力面窄于其他角色。四类实例均按唯一 `gameId + env` 纳管，网络连接、注册心跳、配置同步与探测内核尽量复用公共能力，独立职责分别装配。
 
 ## 1. 选型总表
 
@@ -13,7 +13,7 @@ Croupier 规划四类 Agent，目前有三个可执行入口；synthetics 仍待
 | sidecar    | 游戏 SDK 函数注册、调用/任务转发、游戏旁路监管与观测 | 游戏服务器本机或可访问游戏服务的网段          | `cmd/sidecar-agent` / `croupier-agent` | SDK 会话与调用主体已有；进程监管等模块实现与 CLI 配置/启动接线仍有差距                                                                             |
 | devops     | 授权人员从后台进入内网机器操作，白名单与审计前置     | 可访问受控主机的内网运维节点                  | `cmd/devops-agent` / `devops-agent`    | 注册、心跳、Broker、白名单、审计先行、SSH 会话中继与服务端回放环已接通（2026-11-14）；后台面板已交付（2026-11-15）；RDP/VNC 与服务端存档取回未交付 |
 | capture    | CDC 捕获业务库变更、过滤及对账/CEP/血缘检测、告警    | 可访问源库复制日志的旁路节点                  | `cmd/capture-agent` / `capture-agent`  | MySQL/MariaDB、PostgreSQL、MongoDB 与规则链已有；位点确认、规则窗口恢复和告警可靠投递仍需收口                                                      |
-| synthetics | 游戏外部及第三方服务主动探测，拉起开发者多语言插件   | 代表玩家或服务消费方的网络位置，可多地域/网段 | 待实现，无入口/二进制/包               | 独立载体、go-plugin 运行时和对应页面待实现，内置 Checker 不等于该 Agent 已完成                                                                     |
+| synthetics | 游戏外部及第三方服务主动探测，拉起开发者多语言插件   | 代表玩家或服务消费方的网络位置，可多地域/网段 | `cmd/synthetics-agent` / `synthetics-agent`（nightly 打包，`nightly.yml:292,306,324`） | HTTP/ICMP 探测与 Python/JS 插件宿主、凭证边界已交付（`agents/synthetics/config/config.go:25-28`）；TCP 目标、Go 插件宿主与控制台页面集未交付 |
 
 `connector-agent` 只是外部系统事件接入路线图占位，不算第五个已实现 Agent。完整职责及页面规划见 [Agent 清单](../design/agents-inventory.md)、[四类后台页面](../design/agent-dashboard-design.md)。
 
@@ -52,13 +52,13 @@ Croupier 规划四类 Agent，目前有三个可执行入口；synthetics 仍待
 - 配置示例：`configs/capture-agent.example.yaml`；安装后配置名为 `capture-agent.yaml`。
 - ARMv7 不支持该依赖组合，选择 amd64/arm64；详见下方构建平台表。
 
-## 5. synthetics：外部游戏与第三方服务探测（待实现）
+## 5. synthetics：外部游戏与第三方服务探测（入口已交付；TCP 目标与 Go 插件宿主待做）
 
 从游戏进程外检查握手、登录及按游戏定义的业务路径，同时检查第三方支付、账号、消息等依赖；目标必填 `targetCategory=game/third_party`，两类均携带 gameId/env，类别与协议/插件能力分别建模。
 
 宿主计划使用 HashiCorp go-plugin 拉起常驻、可复用的开发者程序，通过本地 gRPC IPC 调用；游戏协议由开发者以适合的语言实现，结果回到公共 healthprobe 内核形成阈值、故障窗口与统计。插件故障、端口可达和目标业务可用分别呈现。
 
-本地插件的 gRPC 依赖留在独立探测宿主/插件，游戏 SDK 保持轻量 TCP 接入，Agent→Server 共用 TCP/TLS。插件与 OTel 默认集成、运行时可关及编译裁剪是后续交付要求，当前没有 synthetics 安装命令、可运行配置或 nightly 占位包。见 [go-plugin 调研](../research/synthetics-agent-go-plugin.md)。
+本地插件的 gRPC 依赖留在独立探测宿主/插件，游戏 SDK 保持轻量 TCP 接入，Agent→Server 共用 TCP/TLS。插件与 OTel 默认集成、运行时可关及编译裁剪是后续交付要求；今日 synthetics 已交付可安装二进制（`configs/synthetics-agent.example.yaml` 与 nightly 包），但 TCP 目标与 Go 插件宿主仍未实现。见 [go-plugin 调研](../research/synthetics-agent-go-plugin.md)。
 
 ## 6. 每个实例明确游戏环境
 

@@ -4,7 +4,7 @@ title: The Four Agent Roles, Deployment and Build Artifacts
 
 # The Four Agent Roles, Deployment and Build Artifacts
 
-Croupier plans four agent roles; three have executable entry points today, and synthetics is still to be implemented. All four instance types are managed under a unique `gameId + env`; network connections, registration heartbeat, config sync, and the probing kernel reuse shared capabilities as much as possible, with role-specific responsibilities assembled separately.
+Croupier plans four agent roles; all four have executable entry points today (`cmd/synthetics-agent` ships with its own config template and nightly packages), though synthetics capability is narrower than the other roles. All four instance types are managed under a unique `gameId + env`; network connections, registration heartbeat, config sync, and the probing kernel reuse shared capabilities as much as possible, with role-specific responsibilities assembled separately.
 
 ## 1. Selection Summary
 
@@ -13,7 +13,7 @@ Croupier plans four agent roles; three have executable entry points today, and s
 | sidecar    | Game SDK function registration, invocation/task forwarding, game-side supervision and observability  | On the game server host or a network segment that can reach the game services                     | `cmd/sidecar-agent` / `croupier-agent`           | The SDK session and invocation core exist; the supervision modules' implementation and CLI config/startup wiring still lag                                                                                                     |
 | devops     | Authorized personnel operate intranet machines from the console, with allowlist and audit up front   | An intranet ops node that can reach the controlled hosts                                          | `cmd/devops-agent` / `devops-agent`              | Registration, heartbeat, broker, allowlist, audit-first, SSH session relay, and the server replay ring are wired (2026-11-14); console panel shipped (2026-11-15); RDP/VNC and server-side archive retrieval are not delivered |
 | capture    | CDC capture of business database changes, filtering, reconciliation/CEP/lineage detection, alerting  | A bypass node that can read the source database's replication log                                 | `cmd/capture-agent` / `capture-agent`            | MySQL/MariaDB, PostgreSQL, MongoDB, and the rule chain exist; position confirmation, rule-window recovery, and reliable alert delivery still need tightening                                                                   |
-| synthetics | Active probing of game-external and third-party services, launching developer multi-language plugins | A network position representing players or service consumers, possibly multi-region/multi-segment | To be implemented; no entry point/binary/package | Standalone carrier, go-plugin runtime, and the corresponding pages are to be implemented; the built-in Checker does not mean this Agent is done                                                                                |
+| synthetics | Active probing of game-external and third-party services, launching developer multi-language plugins | A network position representing players or service consumers, possibly multi-region/multi-segment | `cmd/synthetics-agent` / `synthetics-agent` (nightly packages build it, `nightly.yml:292,306,324`) | HTTP/ICMP probes shipped with Python/JS plugin hosts and credential boundary (`agents/synthetics/config/config.go:25-28`); TCP targets, a Go plugin host, and the console page set are not delivered |
 
 `connector-agent` is only a placeholder on the external-system event-ingest roadmap and does not count as a fifth implemented Agent. For full responsibilities and page planning see the [Agent inventory](../design/agents-inventory.md) and the [Four console page sets](../design/agent-dashboard-design.md).
 
@@ -52,13 +52,13 @@ Currently a full alert queue or a send failure can drop alerts, and the relation
 - Config example: `configs/capture-agent.example.yaml`; after installation the config is named `capture-agent.yaml`.
 - ARMv7 does not support this dependency combination — choose amd64/arm64; see the build platform table below.
 
-## 5. synthetics: external game and third-party service probing (to be implemented)
+## 5. synthetics: external game and third-party service probing (entry point shipped; TCP targets and Go plugin host pending)
 
 Checks handshakes, logins, and game-defined business paths from outside the game process, while also checking third-party payment, account, messaging, and other dependencies; targets require `targetCategory=game/third_party`, both categories carry gameId/env, and category vs protocol/plugin capabilities are modeled separately.
 
 The host plans to use HashiCorp go-plugin to launch persistent, reusable developer programs invoked over local gRPC IPC; game protocols are implemented by developers in the language of their choice, and results feed the shared healthprobe kernel for thresholds, failure windows, and statistics. Plugin failure, port reachability, and target business availability are surfaced separately.
 
-The local plugin's gRPC dependency stays in a dedicated probe host/plugin; the game SDK keeps lightweight TCP access, and Agent→Server shares TCP/TLS. Plugin and OTel default integration, runtime shutoff, and compile-time trimming are later delivery requirements; today there is no synthetics install command, runnable config, or nightly placeholder package. See the [go-plugin survey](../research/synthetics-agent-go-plugin.md).
+The local plugin's gRPC dependency stays in a dedicated probe host/plugin; the game SDK keeps lightweight TCP access, and Agent→Server shares TCP/TLS. Plugin and OTel default integration, runtime shutoff, and compile-time trimming are later delivery requirements; today's synthetics ships an installable binary with `configs/synthetics-agent.example.yaml` and nightly packages, but TCP targets and a Go plugin host remain unimplemented. See the [go-plugin survey](../research/synthetics-agent-go-plugin.md).
 
 ## 6. Every Instance Declares Its Game Environment
 

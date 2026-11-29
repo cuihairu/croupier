@@ -65,6 +65,17 @@ API 文档当前处于收敛期。新增或修改接口时按以下规则维护�
 | 术语表                 | `/terms`                                   | `internal/api/terms/`                          |
 | 研发域四族（dev 开关） | `/bugs` `/tools` `/releases` `/hotpatches` | `internal/api/{bug,tool,release,hotpatch}/`    |
 | 扩展域                 | `/extensions` `/platforms` `/agents`       | 扩展域 API 契约基线                            |
+| Ops 域（`/ops` 前缀）  | `POST/GET /ops/provision`、`GET /ops/provision/:runId`、`POST /ops/provision/:runId/{resume,destroy}`、`PUT /ops/provision/:runId/protection`、`DELETE /ops/provision/:runId`（`internal/handler/routes_task.go:223-229`） | 供给引擎 run 生命周期（terraform/tofu） |
+| Ops - 发版编排         | `POST/GET /ops/deployments`、`GET /ops/deployments/:id`、`POST /ops/deployments/:id/{start,rollback}`（`routes_task.go:254-258`） | 部署引擎 |
+| Ops - agent 日志       | `GET /ops/agents/:agentId/logs/search`（`routes_task.go:143`） | agent 日志检索 |
+| Ops - agent 指标历史   | `GET /ops/agent/metrics/history`（`routes_task.go:176`） | agent 指标历史 |
+| Ops - 进程监管         | `GET /ops/agents/:agentId/supervisor`、`.../supervisor/events`、`.../supervisor/logs`（`routes_task.go:84-87`） | 受管进程监管 |
+| Ops - 告警             | `GET /ops/alerts`、`POST /ops/alerts/silence`、`POST /ops/alerts/:id/handle`（`routes_task.go:100-103`；另 `/alerts` 裸族挂 protected 组，`routes.go:111`） | 告警列表/静默/处理 |
+| Ops - capture 闸       | `GET/PUT /ops/capture/gates`、`GET /ops/capture/gates/versions`、`POST /ops/capture/gates/{rollback,validate}`（`routes_task.go:181-186`） | CDC 采集策略闸 |
+| Ops - 成本控制         | `POST /ops/cost/estimate`、`GET /ops/cost/{summary,idle,budget}`、`PUT /ops/cost/budget`（`routes_task.go:244-248`） | 成本估算/闲置回收/预算 |
+| Ops - runbook          | `POST/GET /ops/runbooks`、`GET/DELETE /ops/runbooks/:id`、`POST /ops/runbooks/:id/run`、`GET /ops/runbook-runs`、`GET /ops/runbook-runs/:runId`（`routes_task.go:150-156`） | runbook 自动化（OPS-004/006） |
+| 审批                   | `GET /approvals`、`GET /approvals/:id`、`POST /approvals/:id/{approve,reject}`（挂载 `routes.go:171`，handler `routes_business.go:42-47`）；列表过滤 `page`/`pageSize`/`status`/`actor`/`functionId`/`mine`（`internal/api/approval/dto.go:43-52`） | 双人规则审批 |
+| 审计                   | `GET/POST /audit`、`GET /audit/export`、`GET /audit/chain/verify`（`internal/handler/routes_storage.go:48-51`，挂载 `routes.go:151`） | 审计链查询/导出/完整性校验 |
 
 ## 兼容页
 

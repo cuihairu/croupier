@@ -9,5 +9,5 @@ Use explicit profiles to distinguish runtime environments:
 
 ## Recommendations
 
-- Plaintext is acceptable in development environments
-- Enable TLS or mTLS for cross-host and compliance-sensitive environments
+- Plaintext is the only mode today: the C++ transport does not implement TLS (AUD-014, `sdks/cpp/src/croupier_client.cpp:595-602`)
+- For cross-host and compliance-sensitive environments, use a network-layer mTLS channel in front of the connection until SDK-level TLS lands

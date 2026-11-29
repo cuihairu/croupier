@@ -29,7 +29,7 @@ internal/ 目标的逐包语句覆盖率为 100%。本文档是**唯一豁免清
 
 ### 2. `internal/api/openapi` — unboundFunctionID 的 `"fn-"` 前缀分支
 
-**位置**：`internal/api/openapi/service.go`（`unboundFunctionID` 末尾 `return "fn-" + out`）。
+**位置**：`internal/api/openapi/openapi_binding.go:253`（`unboundFunctionID` 末尾 `return "fn-" + out`；2026-11 openapi 拆分后自 `service.go` 迁出）。
 
 **论证**：函数先把输入归一到字符集 `[a-z0-9._-]`（小写折叠 + 非字符集 rune 逐个替换为 `-`，多字节 rune 不可能存活到输出），再用 `strings.Trim(out, ".-_")` 去首尾。cutset `".-_"` **恰好是字符集内全部非字母数字成员**，因此非空结果的首字符必属 `[a-z0-9]`，前一行 `if out[0]` 的字母数字判断恒为真、恒走 `return out`。`"fn-"` 分支是字符集不变式的自证性兜底。
 

@@ -6,65 +6,49 @@ This page is the canonical entry point for C++ SDK configuration semantics. Conf
 
 ```json
 {
-  "address": "127.0.0.1:19091",
-  "connectTimeoutMs": 5000,
-  "requestTimeoutMs": 30000,
-  "heartbeat": {
-    "intervalMs": 30000
-  },
-  "tls": {
-    "enabled": false,
-    "certFile": "",
-    "keyFile": "",
-    "caFile": "",
-    "serverName": "",
-    "insecureSkipVerify": false
-  },
-  "reconnect": {
-    "enabled": true,
-    "initialDelayMs": 1000,
-    "maxDelayMs": 30000,
-    "multiplier": 2.0,
-    "jitter": 0.2,
-    "steadyStateDelayMs": 30000
-  }
+  "agent_addr": "127.0.0.1:19091",
+  "timeout_seconds": 30,
+  "heartbeat_interval": 30,
+  "insecure": true,
+  "auto_reconnect": true,
+  "reconnect_interval_seconds": 1,
+  "reconnect_max_attempts": 30
 }
 ```
 
 ## Field Reference
 
-| Field                          | Description                                             |
-| ------------------------------ | ------------------------------------------------------- |
-| `address`                      | Address of the Agent's local gateway                    |
-| `connectTimeoutMs`             | Connection timeout                                      |
-| `requestTimeoutMs`             | Per-request timeout                                     |
-| `heartbeat.intervalMs`         | Provider heartbeat interval                             |
-| `tls.enabled`                  | Whether TLS is enabled                                  |
-| `tls.certFile`                 | Client certificate                                      |
-| `tls.keyFile`                  | Client private key                                      |
-| `tls.caFile`                   | CA file                                                 |
-| `tls.serverName`               | Certificate verification name or SNI                    |
-| `tls.insecureSkipVerify`       | Skip verification, development environments only        |
-| `reconnect.enabled`            | Whether automatic reconnection is enabled               |
-| `reconnect.initialDelayMs`     | Initial backoff delay                                   |
-| `reconnect.maxDelayMs`         | Maximum backoff delay                                   |
-| `reconnect.multiplier`         | Exponential backoff multiplier                          |
-| `reconnect.jitter`             | Jitter ratio                                            |
-| `reconnect.steadyStateDelayMs` | Ongoing low-cost retry interval once the cap is reached |
+Keys recognized by `ClientConfigLoader` (`sdks/cpp/src/config/client_config_loader.cpp:79-159`):
+
+| Field                        | Description                                              |
+| ---------------------------- | -------------------------------------------------------- |
+| `game_id` / `env`            | Scope identifiers                                        |
+| `service_id` / `service_version` | Service identity                                    |
+| `agent_addr`                 | Address of the Agent's local gateway                     |
+| `control_addr`               | Control-plane address (optional)                         |
+| `provider_lang` / `provider_sdk` | Provider self-declared language/SDK                  |
+| `timeout_seconds`            | Per-request timeout                                      |
+| `heartbeat_interval`         | Provider heartbeat interval (seconds)                    |
+| `insecure`                   | Plaintext mode; `false` throws (TLS unimplemented)       |
+| `auto_reconnect`             | Automatic reconnection                                   |
+| `reconnect_interval_seconds` | Reconnect retry interval                                 |
+| `reconnect_max_attempts`     | Reconnect attempt cap                                    |
+| `auth.token` (or `auth_token`) | Auth token                                             |
+| `auth.headers` / `headers`   | Extra auth headers                                       |
+| `security.cert_file` / `key_file` / `ca_file` / `server_name` (flat forms accepted) | TLS material fields (accepted for forward compatibility; transport does not use TLS yet) |
 
 ## Configuration Principles
 
 - Keep the field set minimal; only keep capabilities that are explicitly needed today.
-- `SDK <-> Agent` connects to the Agent's local gateway by default; TLS may stay off by default.
-- Enable TLS for cross-host, cross-segment, or compliance-sensitive scenarios; enable mTLS when mutual authentication is required.
-- `tls` is the security configuration of the TCP session, not a new transport kind.
+- `SDK <-> Agent` connects to the Agent's local gateway by default.
+- TLS is not implemented in the C++ transport (AUD-014): only plaintext connects; `insecure=false` throws at connect (`sdks/cpp/src/croupier_client.cpp:595-602`).
 - Reconnection should be on by default so a brief Agent restart does not leave the business process unavailable for long.
 
 ## Profile Overlays
 
 `ClientConfigLoader::LoadProfile(dir, profile)` loads `base.json` first and then overlays `profile + ".json"`. Only fields **explicitly present** in the profile file override the base configuration; omitted fields keep the base value (or `CreateDefaultConfig()` when no base file exists). This applies to booleans and numeric zero values too:
 
-- `{"env": "staging"}` changes only `env`. It does not reset `insecure`, `auto_reconnect`, timeouts, retry counts, or TLS paths from the base file.
+- `{"env": "staging"}` changes only `env`. It does not reset `insecure`, `auto_reconnect`, timeouts, retry counts, or security paths from the base file.
 - `"insecure": false`, `"auto_reconnect": false`, and `"reconnect_max_attempts": 0` are explicit values and do override the base.
 - Security fields are accepted as flat (`ca_file`) or nested (`security.ca_file`) keys, with the nested form winning when both are present. `auth.token`, `auth.headers`, and `headers` likewise overlay the base values.
 - An invalid profile JSON file throws a `std::runtime_error` with the profile path.

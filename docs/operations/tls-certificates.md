@@ -16,7 +16,7 @@ The platform's three internal links each have independent TLS configuration with
 | Link               | Direction                    | Server-side configuration    | Agent-side configuration                                                |
 | ------------------ | ---------------------------- | ---------------------------- | ----------------------------------------------------------------------- |
 | control transport  | Agent → Server `:19090`      | `control.cert / key / ca`    | `outboundTLS.*` + `server.insecure: false`                              |
-| dispatch callback  | Server → Agent `httpAddr`    | `agentDispatch.toAgentTLS.*` | `tls.*` (local listener)                                                |
+| dispatch to Agent  | Server → Agent, down the established Agent→Server session | `agentDispatch.toAgentTLS.*` (parsed but currently not consumed) | — |
 | Local registration | Game server → Agent `:19091` | —                            | `tls.*` (whether to encrypt is decided by the game side's requirements) |
 
 The Dashboard's HTTP `:18780` should sit behind a fronting nginx/Ingress that terminates TLS uniformly (the platform itself does not do HTTPS).
@@ -44,6 +44,8 @@ control:
   ca: /etc/croupier/tls/ca.pem # Verifies Agent client certificates; empty = one-way TLS
 
 agentDispatch:
+  # toAgentTLS is parsed but currently not consumed by the dispatch path
+  # (dispatch rides the established Agent->Server session) - reserved.
   toAgentTLS:
     enabled: true
     certFile: /etc/croupier/tls/server.pem
@@ -81,5 +83,5 @@ tls: # :19091 local listener (game server → Agent)
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Agent reconnects repeatedly with `connection closed` | Certificate SAN does not include the LB address → set `server.serverName` or reissue the certificate |
 | `x509: certificate signed by unknown authority`      | The peer's `caFile` has not been updated to the new CA                                               |
-| Handshake succeeds but job dispatch fails            | Unrelated to TLS — check `agent.httpAddr` reachability (see Agent Configuration)                     |
+| Handshake succeeds but job dispatch fails            | Unrelated to TLS — dispatch rides the established Agent→Server session; check the agent's registration/session state (`agent.httpAddr` is a dead field, logged at startup only) |
 | Plaintext connection to a TLS port                   | `server.insecure` inconsistent with the port's actual form                                           |

@@ -165,25 +165,35 @@ In actual requests, Croupier also applies environment-level governance with `env
 
 ### Available Expressions
 
-| Function               | Description        | Example                                 |
-| ---------------------- | ------------------ | --------------------------------------- |
-| `has_role(role)`       | Check a role       | `has_role('admin')`                     |
-| `has_permission(perm)` | Check a permission | `has_permission('player.view')`         |
-| `==`                   | Equals             | `env == 'prod'`                         |
-| `!=`                   | Not equals         | `env != 'dev'`                          |
-| `&&`                   | Logical AND        | `has_role('admin') && env == 'prod'`    |
-| `\|\|`                 | Logical OR         | `has_role('admin') \|\| has_role('gm')` |
-| `()`                   | Grouping           | `(a \|\| b) && c`                       |
+Evaluator functions implemented by `internal/security/rbac/enhanced.go:114-125`:
+
+| Function               | Description        | Example                         |
+| ---------------------- | ------------------ | ------------------------------- |
+| `has_role(role)`       | Check a role       | `has_role('admin')`             |
+| `has_permission(perm)` | Check a permission | `has_permission('player.view')` |
+| `is_owner(field)`      | Check ownership (empty arg checks common owner fields) | `is_owner('user_id')`           |
+| `time_between(a, b)`   | `HH:MM` window     | `time_between('09:00', '18:00')` |
+| `day_of_week(days...)` | Day-of-week set    | `day_of_week('Mon', 'Fri')`     |
+| `hour_between(a, b)`   | Hour window        | `hour_between(9, 18)`           |
+
+| Operator | Description | Example                              |
+| -------- | ----------- | ------------------------------------ |
+| `&&`     | Logical AND | `has_role('admin') && hour_between(9, 18)` |
+| `\|\|`   | Logical OR  | `has_role('admin') \|\| has_role('gm')`    |
+| `()`     | Grouping    | `(a \|\| b) && c`                    |
 
 ### Available Variables
 
-| Variable     | Type   | Description                            |
-| ------------ | ------ | -------------------------------------- |
-| `user`       | object | Current user information               |
-| `user.roles` | array  | The user's role list                   |
-| `gameId`     | string | Target game ID                         |
-| `env`        | string | Logical environment (dev/staging/prod) |
-| `functionId` | string | The function being invoked             |
+Variables resolved into the evaluation context (`internal/security/rbac/enhanced.go:308-330`):
+
+| Variable         | Type   | Description                    |
+| ---------------- | ------ | ------------------------------ |
+| `user_id`        | string | Current user ID                |
+| `resource.*`     | map    | Resource data being accessed   |
+| `request.*`      | map    | Request parameters             |
+| `now`            | time   | Evaluation time                |
+
+> Wiring status: the enhanced `allow_if` engine lives in `internal/security/rbac` but is not yet called from the function-invocation path — descriptor `auth.allow_if` values are not evaluated at invocation time today (planned; `internal/security/rbac/unified.go:76` builds the context, no external caller).
 
 ## Approval Workflow
 
@@ -224,23 +234,20 @@ stateDiagram-v2
 
 ### Approval API
 
-```bash
-# create an approval request
-POST /api/approvals
-{
-  "function_id": "player.ban",
-  "payload": {...},
-  "reason": "player used cheats"
-}
+Approval requests are created automatically when a high-risk function is invoked — there is no manual create endpoint (`internal/handler/routes_business.go:41-48` registers only list/get/approve/reject).
 
-# list pending approvals
-GET /api/approvals?state=pending
+```bash
+# list approvals (filter by state)
+GET /api/v1/approvals?state=pending
+
+# get one approval
+GET /api/v1/approvals/{id}
 
 # approve
-POST /api/approvals/{id}/approve
+POST /api/v1/approvals/{id}/approve
 
 # reject
-POST /api/approvals/{id}/reject
+POST /api/v1/approvals/{id}/reject
 {
   "reason": "insufficient evidence"
 }
@@ -277,16 +284,7 @@ Every operation is written to the audit log:
 
 ### Sensitive Field Masking
 
-```yaml
-# configure masked fields
-server:
-  audit:
-    sensitive_fields:
-      - "password"
-      - "token"
-      - "secret"
-      - "api_key"
-```
+Masked fields are built-in constants, not a config key (`internal/audit/audit_defaults.go:77`): `password`, `secret`, `token`, `key`, `credential`, `api_key`, `private_key`, `access_token`. The only configurable audit key today is `audit.writeFailurePolicy` (`strict` | `best_effort`, `internal/config/config_storage.go:8-16`).
 
 ### Tamper-Proof Audit Chain
 
@@ -391,6 +389,8 @@ danger:
 ```
 
 ### Policy Management API
+
+> Status: the handlers exist (`internal/api/policy/handler.go:18`) but are **not registered in the live route table** (`internal/handler/routes.go` has no policy family) — the endpoints below are planned, not callable today.
 
 ```bash
 # get a function's effective policy

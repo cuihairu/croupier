@@ -91,8 +91,8 @@ API 路由的注册。
 | `cluster.interconnectTls.insecureSkipVerify`     | `false`（code）    | 对等证书校验                                                     | 对等证书校验跳过                         |
 | `agentDispatch.enableHA`                         | `false`（code）    | HA 特性关                                                        | HA 多实例调度特性生效                    |
 | `agentDispatch.reconnection.enableAutoReconnect` | `false`（code）    | 不自动重连                                                       | 掉线自动重连                             |
-| `agentDispatch.toAgentTLS.enabled`               | `false`（code）    | 明文到 agent                                                     | TLS 到 agent                             |
-| `agentDispatch.toAgentTLS.insecureSkipVerify`    | `false`（code）    | agent 证书校验                                                   | agent 证书校验跳过                       |
+| `agentDispatch.toAgentTLS.enabled`               | `false`（code）    | 配置已存但未被消费（派发复用已建立会话）                         | 相同——已解析但当前不生效（`internal/platform/dispatch/dispatcher.go:277`） |
+| `agentDispatch.toAgentTLS.insecureSkipVerify`    | `false`（code）    | 未被消费（见 `toAgentTLS.enabled` 行）                           | 相同——已解析但当前不生效                 |
 | `approval.allowSelfApprove`                      | `false`（example） | 拒绝自批                                                         | 允许审批人批自己的请求                   |
 | `executionLog.enabled`                           | `false`（code）    | 不写执行日志                                                     | 每次执行写执行日志                       |
 | `descriptors.schemaDiffWarn`                     | `false`（code）    | schema 漂移静默                                                  | schema 漂移记 warning                    |

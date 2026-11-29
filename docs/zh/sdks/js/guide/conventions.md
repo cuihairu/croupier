@@ -66,7 +66,7 @@ await client.connect();
 `registerFromOpenAPI` 在本地解析 OpenAPI 3 JSON（不连接服务端），把每个 operation 转换为 Descriptor v2 的 `FunctionDescriptor` 并注册。handler 通过派生的函数 ID 查找：
 
 ```typescript
-import { createClient, registerFromOpenAPI } from "@croupier/sdk";
+import { createClient, registerFromOpenAPI } from "croupier-js-sdk";
 
 const client = createClient({ serviceId: "my-service" });
 

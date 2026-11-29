@@ -45,8 +45,10 @@ tag:
 | `:19091`                         | Agent   | 本地 TCP gateway，游戏进程或 SDK 接入。            |
 | `:8404`                          | HAProxy | 连接分布统计页。                                   |
 | `GET /healthz`                   | Server  | 存活探针。                                         |
-| `GET /api/v1/monitoring/healthz` | Server  | 监控健康端点。                                     |
-| `GET /api/v1/monitoring/metrics` | Server  | Prometheus 指标，需要认证。                        |
+| `GET /api/v1/monitoring/healthz` | Server  | 监控健康端点。 |
+| `GET /readyz` | Server  | 就绪探针（根路径 + `/api/v1/monitoring/readyz`；集群协调依赖不可用时 503，ARCH-004）。 |
+| `GET /api/v1/monitoring/metrics` | Server  | JSON 运行指标，需要认证（受保护监控路由组，`internal/handler/routes_core.go:32-40`）。 |
+| `GET /metrics/prometheus` | Server  | Prometheus 抓取端点，免认证（`telemetry.prometheus.enabled` 开启时挂载，`internal/handler/routes.go:42-45`）。 |
 | `GET /api/v1`                    | Server  | 版本与功能域元信息。                               |
 
 ## 值班检查顺序

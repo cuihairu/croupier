@@ -75,12 +75,7 @@ telemetry:
 
 ### Agent 指标
 
-| 指标名                                | 类型      | 说明           |
-| ------------------------------------- | --------- | -------------- |
-| `croupier_agent_connected`            | Gauge     | Agent 连接状态 |
-| `croupier_agent_functions_registered` | Gauge     | 已注册函数数   |
-| `croupier_agent_jobs_executed_total`  | Counter   | 累计执行任务数 |
-| `croupier_agent_jobs_duration`        | Histogram | 任务执行时长   |
+Agent 侧进程当前没有 Prometheus 监听——agent 遥测经会话到达 Server（JSON 端点 `GET /api/v1/monitoring/metrics` 与运维页面）；本页早期版本列出的 `croupier_agent_connected` / `croupier_agent_functions_registered` / `croupier_agent_jobs_executed_total` / `croupier_agent_jobs_duration` 在代码库中不存在。
 
 ### 配置抓取
 
@@ -88,19 +83,18 @@ telemetry:
 # prometheus.yml
 scrape_configs:
   - job_name: "croupier-server"
+    metrics_path: /metrics/prometheus
     static_configs:
-      - targets: ["server1:9090", "server2:9090", "server3:9090"]
-
-  - job_name: "croupier-agent"
-    static_configs:
-      - targets: ["agent1:9091", "agent2:9091", "agent3:9091"]
+      - targets: ["server1:18780", "server2:18780", "server3:18780"]
 ```
+
+（HTTP 端口 18780 见 `configs/server.yaml`；只有 Server 进程有 Prometheus 暴露端点，`internal/api/monitoring/prometheus.go`。）
 
 ## Grafana 面板
 
 ### Server 面板
 
-导入 JSON 配置创建面板：
+只有上文「Server 指标」表中列出的指标存在——`croupier_db_up`、`croupier_db_latency_ms`、`croupier_agents_total`、`croupier_agents_healthy`、`croupier_functions_registered`，以及标准 `go_*`/`process_*` 系列。请求速率/时延/按函数计数等指标当前未暴露；该维度请使用执行日志与审计页面。以下示例面板只基于真实指标：
 
 ```json
 {
@@ -108,35 +102,26 @@ scrape_configs:
     "title": "Croupier Server",
     "panels": [
       {
-        "title": "Request Rate",
-        "targets": [
-          {
-            "expr": "rate(croupier_server_requests_total[5m])"
-          }
-        ]
+        "title": "Database Up",
+        "targets": [{ "expr": "croupier_db_up" }]
       },
       {
-        "title": "Request Latency (P99)",
-        "targets": [
-          {
-            "expr": "histogram_quantile(0.99, rate(croupier_server_request_duration_bucket[5m]))"
-          }
-        ]
+        "title": "Database Ping Latency (ms)",
+        "targets": [{ "expr": "croupier_db_latency_ms" }]
       },
       {
-        "title": "Function Calls Top 10",
-        "targets": [
-          {
-            "expr": "topk(10, sum by (function_id) (croupier_server_functions_invoked_total))"
-          }
-        ]
+        "title": "Agents (total vs healthy)",
+        "targets": [{ "expr": "croupier_agents_total" }, { "expr": "croupier_agents_healthy" }]
+      },
+      {
+        "title": "Registered Functions",
+        "targets": [{ "expr": "croupier_functions_registered" }]
       }
     ]
   }
 }
 ```
 
-## 日志配置
 
 ### 日志格式
 
@@ -214,49 +199,19 @@ groups:
 
       # Agent offline
       - alert: CroupierAgentDisconnected
-        expr: croupier_agent_connected == 0
+        expr: croupier_agents_healthy == 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Croupier Agent offline"
-          description: "{{ $labels.instance }} has been offline for over 5 minutes"
+          description: "{{ $labels.instance }}: no healthy agents for over 5 minutes"
 
-      # High error rate
-      - alert: HighErrorRate
-        expr: |
-          rate(croupier_server_requests_total{status="error"}[5m])
-          /
-          rate(croupier_server_requests_total[5m]) > 0.05
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Error rate too high"
-          description: "Error rate exceeds 5%"
-
-      # High latency
-      - alert: HighLatency
-        expr: |
-          histogram_quantile(0.99,
-            rate(croupier_server_request_duration_bucket[5m])
-          ) > 1
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Request latency too high"
-          description: "P99 latency exceeds 1 second"
-
-      # Approval backlog
-      - alert: ApprovalBacklog
-        expr: croupier_server_approvals_pending > 50
-        for: 1h
-        labels:
-          severity: warning
-        annotations:
-          summary: "Approval backlog"
-          description: "Pending approvals exceed 50"
+      # NOTE: request-error-rate / request-latency / pending-approval alerts
+      # are not expressible today — the exposition has no request counters,
+      # latency histograms or approval gauges (see the Server Metrics table).
+      # Alert on the platform metrics and the `up` probe; execution logs and
+      # the approval pages remain the source for those dimensions."
 ```
 
 ### AlertManager 配置
@@ -418,10 +373,10 @@ redis-cli SLOWLOG GET 10
 ```
 croupier_<component>_<metric>_<unit>
 
-Examples:
-- croupier_server_requests_total
-- croupier_agent_functions_registered
-- croupier_job_duration_seconds
+Examples (currently implemented names):
+- croupier_db_latency_ms
+- croupier_agents_healthy
+- croupier_functions_registered
 ```
 
 ### 2. 标签使用

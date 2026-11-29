@@ -22,6 +22,7 @@ Resource Catalog 读取 scope 化、持久化的 FunctionContract、ResourceCapa
 
 ```http
 GET /api/v1/resource-catalog
+GET /api/v1/resource-catalog/categories
 GET /api/v1/resource-catalog/{resourceKey}
 ```
 

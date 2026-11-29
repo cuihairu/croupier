@@ -16,9 +16,9 @@ This document verifies the implementation along the line of "endpoints and probe
 | `GET /api/v1/ops/health`, `POST /api/v1/ops/health/run`, `PUT /api/v1/ops/health` | Auth required | Ops-page health check list; currently only stores configuration and synthesized status                    |
 | `POST /api/v1/ops/probe/diagnose`                                                 | Auth required | Manually executes one configured server probe                                                             |
 
-- Routing: `internal/handler/routes.go:104` mounts the public monitoring group, `internal/handler/routes.go:109` conditionally mounts the Prometheus exposition; `internal/handler/routes.go:331` registers `/healthz`, `internal/handler/routes.go:335` registers `/readyz`, `internal/handler/routes.go:195` mounts the protected `metrics/status` group.
+- Routing: `internal/handler/routes.go:39` mounts the public monitoring group (registered at `internal/handler/routes_core.go:21-33`; `/healthz` at `:25-26` and `/readyz` at `:31-32`, each dual-mounted on the root path); `internal/handler/routes.go:42-45` conditionally mounts the Prometheus exposition; `internal/handler/routes.go:134` mounts the protected `metrics/status` group (`internal/handler/routes_core.go:32-40`).
 - Health aggregation: `internal/api/monitoring/service.go:23` checks the three components; `internal/api/monitoring/service.go:160` executes `SELECT 1` and records latency; `internal/api/monitoring/service.go:170` counts total registered Agents, non-expired Agents, and enabled functions; `internal/api/monitoring/service.go:205` aggregates ops status. `internal/api/monitoring/service.go:228` combines the components' `ok` booleans into overall health.
-- Prometheus endpoint: `internal/config/config.go:382` defines `telemetry.prometheus.enabled/path`, `internal/config/config.go:396` default path is `/metrics/prometheus`. The collector registers Go, process, and platform collectors at `internal/api/monitoring/prometheus.go:88`, with a 5-second database collection timeout (`internal/api/monitoring/prometheus.go:53`).
+- Prometheus endpoint: `internal/config/config_feature_telemetry.go:43-52` defines `telemetry.prometheus.enabled/path` (default path `/metrics/prometheus`). The handler registers Go, process, and platform collectors at `internal/api/monitoring/prometheus.go:96-100`, with a 5-second database collection timeout (`internal/api/monitoring/prometheus.go:60`).
 - **The ops-page health checks currently do not perform real probing**: `internal/api/ops/helpers.go:1071` sets `ok=true` directly for all checks, and `internal/api/ops/helpers.go:1079` notes that tcp/http/https only record synthesized success without making network connections or using `TimeoutMs`. It is not a production health probe.
 - **Plan**: converge the `OpsHealthCheck` executor onto `core/healthprobe`, honoring the configured timeout, expected assertions, and interval; background scheduling reuses the Agent probe state machine, with failure windows converting to Alerts.
 
@@ -47,7 +47,7 @@ The server also has a local probe surface, for dependencies or third-party APIs 
 | `croupier_functions_registered` | Gauge    | Number of currently enabled functions    |
 | `go_*`, `process_*`             | Standard | Go runtime and process metrics           |
 
-Evidence: `internal/api/monitoring/prometheus.go:30` registers metric descriptors, `internal/api/monitoring/prometheus.go:53` collects database metrics at scrape time, `internal/api/monitoring/prometheus.go:69` sends the registry metrics, `internal/api/monitoring/prometheus.go:88` attaches the Go/process standard metrics.
+Evidence: metric descriptors are declared at `internal/api/monitoring/prometheus.go:34-38`, database metrics are collected at scrape time in `Collect` (`internal/api/monitoring/prometheus.go:56-66`, 5s timeout at `:60`), the registry is served via `promhttp.HandlerFor` (`internal/api/monitoring/prometheus.go:102`), and Go/process standard collectors attach in `NewPrometheusHandler` (`internal/api/monitoring/prometheus.go:94-101`).
 
 ### Agent System and Business Metrics
 

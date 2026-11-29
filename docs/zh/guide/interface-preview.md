@@ -5,8 +5,8 @@
 截图环境口径：
 
 - 游戏/环境：`default` / `dev`，函数为 SDK 示例 demo 服务注册的 19 个函数
-- 数据为演示数据；审批列表中的部分条目来自产品内置的演示审批种子（dev 模式自动播种，仅存内存，重启重建）
-- 主题：**生产构建固定亮色主题**（暗色主题切换抽屉仅在 dev 模式提供，线上形态即下图所示）
+- 数据为演示数据；审批列表中的部分条目来自产品内置的演示审批种子（dev 模式自动播种，写入配置的审批存储 —— `internal/svc/approval_seed.go:135`）
+- 主题：**截图为亮色预设形态**，主题切换（blue/inkpink × 亮/暗/跟随系统）在生产构建同样可用（`web/src/app.tsx:212,222`、`web/src/utils/themeMode.ts`）；线上亮色预设形态即下图所示
 - 对比度：亮色主题下所有文本/背景组合均满足 WCAG AA 或更优；四套组合（blue/inkpink × 亮/暗）的巡检由 dashboard a11y 用例覆盖（`web/e2e/a11y-dashboard.spec.ts`），审计结论见[2026-10-31 UI 交付审计](../../review/2026-10-31-ui-audit-impeccable.md)（仅英文版）
 
 ## 登录

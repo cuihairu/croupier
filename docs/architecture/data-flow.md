@@ -73,7 +73,7 @@ Key points:
 When one Agent fronts multiple game services, the Agent selects the target instance through a **Nacos-style two-layer index**:
 
 - **At registration**: the SDK's `ProviderConnectRequest` carries `service_id` and `Metadata` (proto fields `sdk_language`/`sdk_version`/`game_id`/`env` etc.). The Agent registers a `functionId → serviceId → []Instance` two-layer index; instances carry `LastSeen` for health decisions (`internal/platform/agentlocal/store.go`).
-- **At invocation**: `pickInstance` (`internal/agent/local_handler.go`) first fetches the service index by `functionId`; if the invoke metadata carries `serviceId` it lands precisely on that service's instance set, otherwise it merges the instances of every service under the function; it then filters healthy instances by `LastSeen` and load-balances.
+- **At invocation**: `pickInstance` (`internal/agent/local_handler_invoke.go:250`) first fetches the service index by `functionId`; if the invoke metadata carries `serviceId` it lands precisely on that service's instance set, otherwise it merges the instances of every service under the function; it then filters healthy instances by `LastSeen` and load-balances.
 - `Instance.Metadata` passes through SDK metadata (camelCase keys like `sdkLanguage`/`sdkVersion`/`gameId`), ultimately surfaced to opsNodes via `AgentProcess → ProviderSession`.
 
 ## 3. SDK registration to the Agent
@@ -219,7 +219,7 @@ The four state classes must be kept distinct (a review position, adopted): **run
 
 ### 6.3 Probe result upstreaming (an asymmetric policy, decided)
 
-- Healthy state: aggregation/sampling rides the existing MetricsReport batch surface (precedent for folding probe samplers: `upstream.go:622,645`).
+- Healthy state: aggregation/sampling rides the existing MetricsReport batch surface (precedent for folding probe samplers: `internal/app/agent/upstream.go:788-800` with `core/metrics/collector.go:68`).
 - Unhealthy state: failure details and window events go immediately over the SendAlertEvent event surface (the `probe.window`/`probe.detail` kinds); rate-limiting policy never affects the failure path.
 
 ## 7. Analytics ingestion reliability (ARCH-011)

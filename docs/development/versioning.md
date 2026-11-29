@@ -71,9 +71,10 @@ separately; nothing hoists versions across the two.
 Rules that come from real incidents (each `web/pnpm-workspace.yaml` override
 carries a dated rationale comment):
 
-- **Overrides live only in `pnpm-workspace.yaml`**: pnpm 11 reads the
-  `overrides` block exclusively from `pnpm-workspace.yaml`; a top-level
-  `overrides` key in `package.json` is silently ignored.
+- **Overrides live in `pnpm-workspace.yaml`, not `package.json`**: pnpm 11 reads the
+  `overrides` block exclusively from `pnpm-workspace.yaml` (`web/pnpm-workspace.yaml:19`);
+  a top-level `overrides` key in `package.json` is ignored by pnpm (the `web/package.json:127`
+  block is dead weight kept only for npm compatibility — edits must go to the workspace file).
 - **Security-driven minimum-version pins**: overrides exist to force patched
   versions of transitive dependencies (Dependabot/GHSA referenced in each
   comment). Two value-form rules keep them safe:

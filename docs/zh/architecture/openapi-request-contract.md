@@ -1,5 +1,9 @@
 # OpenAPI 3.x 请求契约
 
+> **说明（2026-11-29）**：本页是英文 canonical 规范的**摘要版**，仅保留规范表示与调用输入两节。
+> 抽取规则、面向操作者的输入投影、兼容边界、SUI-008/009/010（引用解析/方言归一/字段方向）、
+> 执行期映射与已知边界等完整章节见英文主文档 [docs/architecture/openapi-request-contract.md](../../architecture/openapi-request-contract.md)；两文暂不对齐全文。
+
 Source 按 operation 存储 `request`，Provider 对同一份文档派生同一个结构。它描述 HTTP 请求。页面布局、组件及样式继续通过数据库中的 UI 配置管理。
 
 ## 规范表示

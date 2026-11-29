@@ -82,6 +82,12 @@ OpenAPI helper 只能解析函数能力契约字段：`operationId/tags/summary/
 | `tls.serverName`               | TLS SNI / 校验名         |
 | `tls.insecureSkipVerify`       | 仅开发环境跳过校验       |
 | `heartbeat.intervalMs`         | 心跳间隔                 |
+
+> **实现现状（2026-11-29）**：上表是跨语言**语义基线**，不等于逐语言实现状态。
+> 当前已知缺口：C++ SDK 仅支持明文连接（`insecure=false` 在
+> `sdks/cpp/src/croupier_client.cpp:595-602` 直接抛错，TLS 未实现，AUD-014 跟踪）；
+> 各语言真实字段名以 [`sdks/SDK_FEATURE_MATRIX.md`](https://github.com/cuihairu/croupier/blob/main/sdks/SDK_FEATURE_MATRIX.md)
+> 与各语言配置文档为准（如 C++ 实际键为 `agent_addr`/`timeout_seconds`/`security.*` 等 snake_case 键）。
 | `reconnect.enabled`            | 自动重连                 |
 | `reconnect.initialDelayMs`     | 初始退避                 |
 | `reconnect.maxDelayMs`         | 最大退避                 |

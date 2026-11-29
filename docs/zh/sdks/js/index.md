@@ -18,7 +18,7 @@ TypeScript-first 的 Node.js SDK，用于连接 Croupier Agent、注册函数并
 - 与 monorepo 的统一协议演进保持对齐
 
 ```ts
-import { setFieldWidget, setFieldHint } from "croupier-sdk";
+import { setFieldWidget, setFieldHint } from "croupier-js-sdk";
 
 let desc = setFieldWidget(
   { id: "player.ban", version: "1.0.0" },
@@ -41,9 +41,9 @@ npm install croupier-js-sdk
 ## 快速开始
 
 ```ts
-import { CroupierClient } from "croupier-js-sdk";
+import { createClient } from "croupier-js-sdk";
 
-const client = new CroupierClient({
+const client = createClient({
   agentAddr: "127.0.0.1:19091",
   gameId: "my-game",
   env: "development",

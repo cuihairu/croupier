@@ -18,7 +18,7 @@ A TypeScript-first Node.js SDK for connecting to the Croupier Agent, registering
 - Aligned with the monorepo's unified protocol evolution
 
 ```ts
-import { setFieldWidget, setFieldHint } from "croupier-sdk";
+import { setFieldWidget, setFieldHint } from "croupier-js-sdk";
 
 let desc = setFieldWidget(
   { id: "player.ban", version: "1.0.0" },
@@ -41,9 +41,9 @@ npm install croupier-js-sdk
 ## Quick Start
 
 ```ts
-import { CroupierClient } from "croupier-js-sdk";
+import { createClient } from "croupier-js-sdk";
 
-const client = new CroupierClient({
+const client = createClient({
   agentAddr: "127.0.0.1:19091",
   gameId: "my-game",
   env: "development",

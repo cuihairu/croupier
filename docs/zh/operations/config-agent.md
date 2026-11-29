@@ -11,7 +11,7 @@ tag:
 
 # Agent 配置指南
 
-对应 `configs/agent.yaml`（仓库内模板）。该二进制**没有环境变量展开层**：配置只从 YAML 读取；运行时环境变量仅 `CROUPIER_CONFIG_DIR` / `CROUPIER_AGENTLOCAL_*` 等（见 agent-config.md 的环境变量表），CLI 参数只有 `--config` 指定配置文件路径。
+对应 `configs/agent.yaml`（仓库内模板）。该二进制**没有环境变量展开层**：配置只从 YAML 读取；运行时环境变量仅 `CROUPIER_CONFIG_DIR` / `CROUPIER_AGENTLOCAL_*` 等（见 agent-config.md 的环境变量表），配置面 CLI 参数是 `--config/-f` 指定配置文件路径（另有 `--mode/-m` 运行模式与 `--debug/-d` 调试日志，`cmd/sidecar-agent/root.go:69-71`）。
 
 ## 全量键参考
 
@@ -31,11 +31,11 @@ tag:
 | `agent.id`                   | `""`                                | 留空自动生成；多 agent 部署建议显式指定（拓扑页可读性）                                           |
 | `agent.gameId` / `agent.env` | 必填                                | 归属绑定；留空启动失败（一个 agent 只属于一个 game+env）                                          |
 | `agent.localAddr`            | 空 → host:port 回落，再 `0.0.0.0:0` | 本地 TCP 监听（游戏服函数注册的入口）                                                             |
-| `agent.httpAddr`             | 必填                                | **Server→Agent 回调地址**；必须是 Server 视角可达的地址（容器网络用服务名，裸金属用 IP）          |
+| `agent.httpAddr`             | 留空                                | **死字段（行为面）**：仅回显在一条启动日志里；回调/派发实际复用本地监听会话，不用该字段（见 dead fields 行） |
 | `agent.labels`               | `{}`                                | 自定义标签（机房/机型等，节点页过滤用）                                                           |
 | `agent.invokeTimeoutMs`      | `15000`                             | Agent→游戏服同步调用的默认预算（ms）；请求 `metadata["timeoutMs"]` 声明更小值时取小者；上限 60000 |
 
-> `httpAddr` 是最常见的部署错误：写成 `0.0.0.0` 或 `localhost` 会导致 Server 回调失败——任务派发/文件传输都不通。
+> `httpAddr` 当前设计中不起作用（仅回显在启动日志里）；派发/回调不依赖它——链路复用 agent 拨入的会话。
 >
 > 注册标签包含 agent 自报的系统标签（`os`/`arch`/`hostname`/`ip` 等）与运行二进制指纹 `agentBinarySha256`（agent-supervisor-design §10.5 的持久化锚点：每次注册自报，随注册标签一起落库；agent 掉线后系统信息用它回答「最后已知指纹」）。该指纹在配置/动态标签合并之后注入——在 `agent.labels` 里显式写同名键无效（计算事实不可覆盖）。
 
@@ -61,8 +61,8 @@ Agent 出站调用游戏侧 Provider（本地网关 `callLocalProvider` 拨号�
 | 键                    | 默认                                        | 说明                               |
 | --------------------- | ------------------------------------------- | ---------------------------------- |
 | `ops.enabled`         | `false`                                     | 系统指标采集与上报（必须显式开启） |
-| `ops.metricsInterval` | `30s`                                       | 采集间隔（也是受管进程的采样间隔） |
-| `ops.metricsEnabled`  | `false`（YAML 默认 false，必须显式置 true） | 指标开关（停采集但保留上报通道）   |
+| `ops.metricsInterval` | `15s`（代码默认，`internal/app/agent/ops_config.go:313`） | 采集间隔（也是受管进程的采样间隔） |
+| `ops.metricsEnabled`  | `true`（缺省键即开启；置 `false` 停采集）   | 指标开关（停采集但保留上报通道）   |
 
 > 注意：更老的部署用过 snake_case 旧键 `ops.metrics_interval` / `ops.metrics_enabled`，为兼容仍会解析；新配置一律用上表的 lowerCamelCase 键。
 > 其余 `ops` 键（`allowRestart` / `allowExec` / `allowUpdate`、`managedProcesses`、
@@ -194,7 +194,7 @@ probe:
 
 ## 双 Agent / 多 Agent 部署
 
-一台宿主机跑多个 agent（多游戏或多环境）：配置复制后只需改四处——`agent.id`、`agent.gameId/env`、`agent.localAddr`、`agent.httpAddr`（`configs/agent2.yaml` 不入库；运维复制 `configs/agent.yaml` 改这四项即可——`docker/docker-compose.deploy.yml` 的 `agent2` 服务挂载该路径）。上游 `server.addr` 共用同一 LB 入口。
+一台宿主机跑多个 agent（多游戏或多环境）：配置复制后只需改三处——`agent.id`、`agent.gameId/env`、`agent.localAddr`（`agent.httpAddr` 不生效；仅当旧副本已带值时才需要处理）——`configs/agent2.yaml` 不入库；运维复制 `configs/agent.yaml` 改这几项即可——`docker/docker-compose.deploy.yml` 的 `agent2` 服务挂载该路径。上游 `server.addr` 共用同一 LB 入口。
 
 ## 环境变量
 
@@ -215,4 +215,4 @@ probe:
 
 1. agent 日志显示会话建立与注册成功
 2. Dashboard「运营中心 → 节点维护」看到 agent 在线且标签正确
-3. 从 Dashboard 触发一次该 agent 的函数调用，验证回调链路（`httpAddr` 正确性）
+3. 从 Dashboard 触发一次该 agent 的函数调用，验证派发链路（复用 agent 拨入的会话，不涉及回调地址）

@@ -86,7 +86,7 @@ Classification rules:
 
 Full gate = `gofmt` + `go build ./...` + `go test -short ./...` + web tsc + web jest + docs build + `dashboard_vnext_guard` + `pnpm format:check`.
 
-> Go tests run **without `-race`**: consistent with `make test` (`go test -v -short ./...`) and CI (`go test ./internal/... ./core/... ./agents/... ./pkg/... ./cmd/...`); none of this repo's existing gates run with `-race`. Known limits (measured 2026-10-14, all pre-existing and unrelated to CI): under full `-race`, the `pkg/protocol` overflow case triggers a `checkptr` fatal, `internal/server` and others mix atomic writes with bare reads in test code, and `internal/hotreload` plugin cases do not pass `-race` through, causing `.so` ABI mismatch; until these are fixed, a full `-race` run cannot go green — a separate quality-engineering item.
+> Go tests run without `-race` in `make test` (`go test -v -short ./...`) and the CI main test gate (`ci.yml:283`, `-covermode=atomic`); selected `-race` coverage exists separately (CI targeted lane `ci.yml:287` for register/devops/capture/sidecar, plus deeper nightly race tests), so the full-tree `-race` gate is still not green. Known limits (measured 2026-10-14, all pre-existing and unrelated to CI): under full `-race`, the `pkg/protocol` overflow case triggers a `checkptr` fatal, `internal/server` and others mix atomic writes with bare reads in test code, and `internal/hotreload` plugin cases do not pass `-race` through, causing `.so` ABI mismatch; until these are fixed, a full `-race` run cannot go green — a separate quality-engineering item.
 
 When to run full: `go.mod`/CI/build-system changes, shared-layer changes, pre-release wrap-up gates. When incremental: day-to-day features, docs, single-package fix commits.
 
@@ -104,12 +104,7 @@ When to run full: `go.mod`/CI/build-system changes, shared-layer changes, pre-re
 ## Release Tagging
 
 - Server / Agent release tags use `v*`, for example `v0.2.0`.
-- SDK release tags use namespaced prefixes:
-  - `sdk-js-v*`
-  - `sdk-python-v*`
-  - `sdk-go-v*`
-  - `sdk-java-v*`
-  - `sdk-cpp-v*`
+- SDK releases use per-language submodule tags of the form `sdks/<lang>/vX.Y.Z` (Go precedent: `release-sdk-go.yml:78,103`; convention documented in `docs/operations/sdk-release.md`); language workflows publish to their registries and C++ attaches artifacts to the release. Never use plain `v*` tags for SDK-only releases — those target the server/agent lane.
 - Do not use plain `v*` tags for SDK-only releases, otherwise you will target the server/agent release lane.
 
 ## Compatibility and Legacy Governance (no-compat-legacy principle)
@@ -141,5 +136,5 @@ This phase does not treat backward compatibility as a constraint. New protocols,
 ## Transport Decision (No gRPC)
 
 - Internal RPC (Server ↔ Agent ↔ SDK) **does not use gRPC**; it uses the self-developed TCP transport + protobuf. This conclusion came out of refactoring away from gRPC's pitfalls and is irreversible.
-- Hard constraint: **no new direct gRPC usage**; the residual `google.golang.org/grpc` in `go.mod` is an indirect dependency only, to be periodically evaluated for removal.
+- Hard constraint: **no new direct gRPC usage**; the residual `google.golang.org/grpc v1.83.2` is still a direct require line in `go.mod:69` (kept for generated-code support, not called by the transport) and is periodically evaluated for removal.
 - New RPC needs go through the self-developed TCP+proto; capabilities like a unified error protocol are built in the self-developed RPC layer (proto `Status`/`RpcError`), not by introducing gRPC.

@@ -43,8 +43,8 @@ graph TB
 
 ### `Agent <-> Server`
 
-- 默认启用 TLS
-- 生产环境推荐 mTLS
+- 默认不启用 TLS：随附模板为明文（`configs/server.yaml` 的 control 块 `cert`/`key` 为空；agent `server.insecure: true`）
+- 加密唯一的 Agent 拨号会话：agent 侧 `server` TLS 字段（`insecure`/`serverName`/`insecureSkipVerify`），server 侧 `control.cert/key/ca`。Server→Agent 派发复用同一会话；`agentDispatch.toAgentTLS` 已解析但当前未被消费（`internal/platform/dispatch/dispatcher.go:277`，无读取方）。生产推荐 mTLS
 - `19090` 应视为内部控制面端口
 
 ### `SDK <-> Agent`

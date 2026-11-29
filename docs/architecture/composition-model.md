@@ -12,7 +12,7 @@ tag:
 
 # Composition model and expressiveness boundaries
 
-> **Status**: Current -- this document is the **design overview** for composite pages / page generation: it defines the mental model, the composition primitives, the expressiveness boundaries, and the extension methodology. Rule details live in pagespec-protocol.md (wire), dashboard-page-model.md (model), and presentation-hints.md (hints); this document does not repeat them. For a newcomer's introduction (why the design exists and how the full flow works), see How the UI is generated: core idea and end-to-end path.
+> **Status**: Current -- this document is the **design overview** for composite pages / page generation: it defines the mental model, the composition primitives, the expressiveness boundaries, and the extension methodology. Rule details live in pagespec-protocol.md (wire), dashboard-page-model.md (model), and the archived presentation-hints.md (`docs/archive/legacy-en/architecture/presentation-hints.md`); this document does not repeat them. For a newcomer's introduction (why the design exists and how the full flow works), see How the UI is generated: core idea and end-to-end path.
 
 ## Positioning: why this is a key product design
 

@@ -16,9 +16,9 @@ title: 运维健康监控说明
 | `GET /api/v1/ops/health`、`POST /api/v1/ops/health/run`、`PUT /api/v1/ops/health` | 需认证   | 运维页健康检查清单；当前只存配置与合成状态                       |
 | `POST /api/v1/ops/probe/diagnose`                                                 | 需认证   | 手动执行一条已配置的 server 探针                                 |
 
-- 路由：`internal/handler/routes.go:101` 挂载公开监控组，`internal/handler/routes.go:104` 按条件挂载 Prometheus 暴露端点；`internal/handler/routes.go:325` 注册 `/healthz`，`internal/handler/routes.go:332` 注册受保护的 `metrics/status`。
+- 路由：`internal/handler/routes.go:39` 挂载公开监控组（注册于 `internal/handler/routes_core.go:21-33`；`/healthz` `:25-26`、`/readyz` `:31-32`，均在根路径双注册）；`internal/handler/routes.go:42-45` 按条件挂载 Prometheus 暴露端点；`internal/handler/routes.go:134` 挂载受保护的 `metrics/status` 组（`internal/handler/routes_core.go:32-40`）。
 - 健康聚合：`internal/api/monitoring/service.go:23` 检查三个组件；`internal/api/monitoring/service.go:97` 执行 `SELECT 1` 并记录延迟；`internal/api/monitoring/service.go:121` 统计已注册 Agent 总数、未过期 Agent 数与启用函数数；`internal/api/monitoring/service.go:156` 聚合运维状态。`internal/api/monitoring/service.go:179` 把各组件的 `ok` 布尔合并为整体健康。
-- Prometheus 端点：`internal/config/config.go:306` 定义 `telemetry.prometheus.enabled/path`，`internal/config/config.go:315` 默认路径为 `/metrics/prometheus`。采集器在 `internal/api/monitoring/prometheus.go:88` 注册 Go、process 与平台采集器，数据库采集超时 5 秒（`internal/api/monitoring/prometheus.go:53`）。
+- Prometheus 端点：`internal/config/config_feature_telemetry.go:43-52` 定义 `telemetry.prometheus.enabled/path`（默认路径 `/metrics/prometheus`）。处理器在 `internal/api/monitoring/prometheus.go:96-100` 注册 Go、process 与平台采集器，数据库采集超时 5 秒（`internal/api/monitoring/prometheus.go:60`）。
 - **运维页健康检查当前不做真实探测**：`internal/api/ops/helpers.go:935` 对所有检查直接置 `ok=true`，`internal/api/ops/helpers.go:942` 注明 tcp/http/https 只记录合成成功，不发网络连接、不使用 `TimeoutMs`。它不是生产健康探针。
 - **计划**：把 `OpsHealthCheck` 执行器收敛到 `core/healthprobe`，遵循配置的超时、期望断言与间隔；后台调度复用 Agent 探测状态机，失败开窗转 Alerts。
 
@@ -47,7 +47,7 @@ Server 还有本地探测面，面向只有 Server 可见的依赖或第三方 A
 | `croupier_functions_registered` | Gauge    | 当前启用函数数           |
 | `go_*`、`process_*`             | 标准指标 | Go 运行时与进程指标      |
 
-证据：`internal/api/monitoring/prometheus.go:30` 注册指标描述符，`internal/api/monitoring/prometheus.go:53` 在抓取时采集数据库指标，`internal/api/monitoring/prometheus.go:69` 送出注册表指标，`internal/api/monitoring/prometheus.go:88` 附加 Go/process 标准指标。
+证据：指标描述符声明于 `internal/api/monitoring/prometheus.go:34-38`，数据库指标在抓取时于 `Collect` 采集（`internal/api/monitoring/prometheus.go:56-66`，超时 5 秒在 `:60`），注册表经 `promhttp.HandlerFor` 对外服务（`internal/api/monitoring/prometheus.go:102`），Go/process 标准采集器在 `NewPrometheusHandler` 附加（`internal/api/monitoring/prometheus.go:94-101`）。
 
 ### Agent 系统与业务指标
 

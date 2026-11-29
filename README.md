@@ -12,7 +12,7 @@
 
 Croupier is a Server / Agent / SDK platform for game operations and control, intended by default for multiple games and multiple environments within a single game company. The architecture has converged on a unified session transport:
 
-- `Agent <-> Server`: TCP session by default; TLS is opt-in via `server.toAgentTLS` (server side) / `server` + `outboundTLS` (agent side), and the bundled development templates default to plaintext
+- `Agent <-> Server`: TCP session by default; TLS is opt-in — the agent dials with the `server` block's TLS fields (`insecure`/`serverName`/`insecureSkipVerify`) against the Server's `control.cert/key/ca`; Server→Agent dispatch rides that same encrypted session (`agentDispatch.toAgentTLS` is parsed but currently inert), and the bundled development templates default to plaintext
 - `SDK <-> Agent`: TCP session by default, TLS off by default and enabled on demand
 - Both links share the same session transport foundation and differ only in the first handshake message and business semantics
 
@@ -23,7 +23,7 @@ Croupier is a Server / Agent / SDK platform for game operations and control, int
 | sidecar | Game function gateway, task forwarding and game-side observation | `croupier-agent`; supervisor wiring, schedule/update lifecycle and function plugins shipped |
 | devops | Allowlisted internal remote access with audit | `devops-agent`; SSH sessions with replay archive shipped; RDP/VNC pending |
 | capture | Database CDC, change rules and alerts | `capture-agent`; MySQL/Mongo/PostgreSQL connectors and checkpoint/alert reliability shipped; source schema history pending |
-| synthetics | External game/service checks with developer plugins | `synthetics-agent`; HTTP/TCP/ICMP probes with Go/Python/JS plugin SDKs and credential boundary shipped |
+| synthetics | External game/service checks with developer plugins | `synthetics-agent`; HTTP/ICMP probes with Python/JS plugin hosts and credential boundary shipped (TCP targets and a Go plugin host are not implemented) |
 
 Each instance explicitly belongs to one `gameId/env`. See the [Agent guide](docs/operations/agent-comparison.md) for roles, deployment and individual nightly packages, and [runtime layout](docs/development/agent-runtime-layout.md) for shared code and remaining migrations. New assets require a successful release run; ARMv7 supports sidecar/devops only.
 

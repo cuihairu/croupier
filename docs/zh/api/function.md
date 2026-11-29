@@ -662,8 +662,15 @@ type functionVersionIndexResponse struct {
 
 ```http
 GET /api/v1/functions/{id}/analytics   # 函数调用分析
+GET /api/v1/functions/{id}/history     # 函数变更历史（分页，新在前）
+GET /api/v1/functions/{id}/version-floor # 单函数版本门槛（GET/PUT/DELETE）
 GET /api/v1/functions/instances        # 全量函数实例
 GET /api/v1/functions/warnings         # 注册警告列表
+GET /api/v1/functions/warnings/filter-options # 警告过滤下拉选项（#34）
+DELETE /api/v1/functions/warnings/{key} # 删除单条警告
+POST /api/v1/functions/warnings/read/{key}     # 标记单条警告已读
+POST /api/v1/functions/warnings/read-all       # 全部标记已读
+DELETE /api/v1/functions/warnings        # 清空全部警告
 GET /api/v1/functions/version-floors   # 全部函数版本门槛
 GET /api/v1/functions/version-history  # 函数历史版本索引（门槛下拉选项，#26）
 GET /api/v1/functions/:id/openapi      # 函数 OpenAPI spec（公开）

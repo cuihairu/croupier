@@ -43,8 +43,8 @@ graph TB
 
 ### `Agent <-> Server`
 
-- TLS enabled by default
-- mTLS recommended in production
+- TLS is opt-in, not default: the bundled templates ship plaintext (`configs/server.yaml` control block has empty `cert`/`key`; agent `server.insecure: true`)
+- Encrypt the single agent-dialed session: agent side `server` TLS fields (`insecure`/`serverName`/`insecureSkipVerify`), server side `control.cert/key/ca`. Server→Agent dispatch rides that same session; `agentDispatch.toAgentTLS` is parsed but currently not consumed (`internal/platform/dispatch/dispatcher.go:277`, no reader). mTLS recommended in production
 - `19090` should be treated as an internal control-plane port
 
 ### `SDK <-> Agent`

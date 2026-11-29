@@ -23,8 +23,7 @@ This document describes Croupier's monitoring, logging, and alerting configurati
 ```mermaid
 graph TB
     subgraph "Croupier Services"
-        Server[Server<br/>:9090 /metrics]
-        Agent[Agent<br/>:9091 /metrics]
+        Server[Server<br/>:18780 /metrics/prometheus]
     end
 
     subgraph "Monitoring Collection"
@@ -40,7 +39,6 @@ graph TB
     end
 
     Server --> Prometheus
-    Agent --> Prometheus
     Prometheus --> Grafana
     Prometheus --> Alertmgr
 ```
@@ -75,12 +73,7 @@ The platform metrics above share the same source and semantics as the JSON endpo
 
 ### Agent Metrics
 
-| Metric name                           | Type      | Description                    |
-| ------------------------------------- | --------- | ------------------------------ |
-| `croupier_agent_connected`            | Gauge     | Agent connection status        |
-| `croupier_agent_functions_registered` | Gauge     | Number of registered functions |
-| `croupier_agent_jobs_executed_total`  | Counter   | Total jobs executed            |
-| `croupier_agent_jobs_duration`        | Histogram | Job execution duration         |
+Agent-side processes expose no Prometheus listener today — agent telemetry reaches the Server through the session (the JSON endpoint `GET /api/v1/monitoring/metrics` and the ops pages); the names `croupier_agent_connected` / `croupier_agent_functions_registered` / `croupier_agent_jobs_executed_total` / `croupier_agent_jobs_duration` in earlier revisions of this page do not exist in the codebase.
 
 ### Configuring Metric Collection
 
@@ -88,19 +81,18 @@ The platform metrics above share the same source and semantics as the JSON endpo
 # prometheus.yml
 scrape_configs:
   - job_name: "croupier-server"
+    metrics_path: /metrics/prometheus
     static_configs:
-      - targets: ["server1:9090", "server2:9090", "server3:9090"]
-
-  - job_name: "croupier-agent"
-    static_configs:
-      - targets: ["agent1:9091", "agent2:9091", "agent3:9091"]
+      - targets: ["server1:18780", "server2:18780", "server3:18780"]
 ```
+
+(HTTP port 18780 per `configs/server.yaml`; the Server is the only process with a Prometheus exposition endpoint, `internal/api/monitoring/prometheus.go`.)
 
 ## Grafana Dashboards
 
 ### Server Dashboard
 
-Import the JSON configuration to create the dashboard:
+Only the metrics in the Server Metrics table above exist — `croupier_db_up`, `croupier_db_latency_ms`, `croupier_agents_total`, `croupier_agents_healthy`, `croupier_functions_registered`, plus the standard `go_*`/`process_*` series. Request-rate / latency / per-function counters are not exposed today; use the execution logs and audit pages for that dimension. Example panels built only on real metrics:
 
 ```json
 {
@@ -108,39 +100,30 @@ Import the JSON configuration to create the dashboard:
     "title": "Croupier Server",
     "panels": [
       {
-        "title": "Request Rate",
-        "targets": [
-          {
-            "expr": "rate(croupier_server_requests_total[5m])"
-          }
-        ]
+        "title": "Database Up",
+        "targets": [{ "expr": "croupier_db_up" }]
       },
       {
-        "title": "Request Latency (P99)",
-        "targets": [
-          {
-            "expr": "histogram_quantile(0.99, rate(croupier_server_request_duration_bucket[5m]))"
-          }
-        ]
+        "title": "Database Ping Latency (ms)",
+        "targets": [{ "expr": "croupier_db_latency_ms" }]
       },
       {
-        "title": "Function Calls Top 10",
-        "targets": [
-          {
-            "expr": "topk(10, sum by (function_id) (croupier_server_functions_invoked_total))"
-          }
-        ]
+        "title": "Agents (total vs healthy)",
+        "targets": [{ "expr": "croupier_agents_total" }, { "expr": "croupier_agents_healthy" }]
+      },
+      {
+        "title": "Registered Functions",
+        "targets": [{ "expr": "croupier_functions_registered" }]
       }
     ]
   }
 }
 ```
 
-## Logging Configuration
 
 ### Log Format
 
-Croupier uses structured JSON logs:
+Croupier logs are structured; the bundled template defaults to console format on stdout (`configs/server.yaml` `log.format: "console"`), and JSON is one switch away:
 
 ```json
 {
@@ -159,15 +142,18 @@ Croupier uses structured JSON logs:
 ### Log Configuration
 
 ```yaml
-server:
-  log:
-    level: info # debug | info | warn | error
-    format: json # console | json
-    file: logs/server.log
-    max_size: 100 # MB
-    max_backups: 3
-    max_age: 7 # days
+log:
+  level: "info" # debug | info | warn | error
+  format: "console" # console | json
+  output: "stdout"
+  file: logs/server.log
+  maxSize: 100 # MB
+  maxBackups: 3
+  maxAge: 7 # days
+  compress: false
 ```
+
+(`log` is a top-level key, not nested under `server`; rotation keys are lowerCamelCase `maxSize`/`maxBackups`/`maxAge`, per `internal/config/config.go:174-181`.)
 
 ### Log Collection (Loki)
 
@@ -214,49 +200,19 @@ groups:
 
       # Agent offline
       - alert: CroupierAgentDisconnected
-        expr: croupier_agent_connected == 0
+        expr: croupier_agents_healthy == 0
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Croupier Agent offline"
-          description: "{{ $labels.instance }} has been offline for over 5 minutes"
+          description: "{{ $labels.instance }}: no healthy agents for over 5 minutes"
 
-      # High error rate
-      - alert: HighErrorRate
-        expr: |
-          rate(croupier_server_requests_total{status="error"}[5m])
-          /
-          rate(croupier_server_requests_total[5m]) > 0.05
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Error rate too high"
-          description: "Error rate exceeds 5%"
-
-      # High latency
-      - alert: HighLatency
-        expr: |
-          histogram_quantile(0.99,
-            rate(croupier_server_request_duration_bucket[5m])
-          ) > 1
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Request latency too high"
-          description: "P99 latency exceeds 1 second"
-
-      # Approval backlog
-      - alert: ApprovalBacklog
-        expr: croupier_server_approvals_pending > 50
-        for: 1h
-        labels:
-          severity: warning
-        annotations:
-          summary: "Approval backlog"
-          description: "Pending approvals exceed 50"
+      # NOTE: request-error-rate / request-latency / pending-approval alerts
+      # are not expressible today — the exposition has no request counters,
+      # latency histograms or approval gauges (see the Server Metrics table).
+      # Alert on the platform metrics and the `up` probe; execution logs and
+      # the approval pages remain the source for those dimensions."
 ```
 
 ### AlertManager Configuration
@@ -418,10 +374,10 @@ redis-cli SLOWLOG GET 10
 ```
 croupier_<component>_<metric>_<unit>
 
-Examples:
-- croupier_server_requests_total
-- croupier_agent_functions_registered
-- croupier_job_duration_seconds
+Examples (currently implemented names):
+- croupier_db_latency_ms
+- croupier_agents_healthy
+- croupier_functions_registered
 ```
 
 ### 2. Label Usage

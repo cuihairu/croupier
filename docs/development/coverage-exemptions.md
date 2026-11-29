@@ -29,7 +29,7 @@ Key invariants (locked by pin tests):
 
 ### 2. `internal/api/openapi` — the `"fn-"` prefix branch of unboundFunctionID
 
-**Location**: `internal/api/openapi/service.go` (the tail `return "fn-" + out` of `unboundFunctionID`).
+**Location**: `internal/api/openapi/openapi_binding.go:253` (the tail `return "fn-" + out` of `unboundFunctionID`; moved from `service.go` in the 2026-11 openapi split).
 
 **Argument**: the function first normalizes the input to the charset `[a-z0-9._-]` (lowercase folding + each out-of-charset rune replaced with `-`; multi-byte runes cannot survive to the output), then trims both ends with `strings.Trim(out, ".-_")`. The cutset `".-_"` is **exactly the set of all non-alphanumeric members of the charset**, so a non-empty result's first character must be in `[a-z0-9]`, the preceding `if out[0]` alphanumeric test is always true, and execution always takes `return out`. The `"fn-"` branch is the self-evidencing fallback of the charset invariant.
 

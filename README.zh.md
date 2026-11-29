@@ -12,7 +12,7 @@
 
 Croupier 是面向游戏运营与控制场景的 Server / Agent / SDK 平台，默认服务于单一游戏公司内部的多个游戏与多个环境。当前架构已经收敛到“统一 session 传输”方向：
 
-- `Agent <-> Server`：默认采用 `TCP session`；`TLS` 为可选开启——服务端经 `server.toAgentTLS`、agent 侧经 `server` + `outboundTLS` 配置，随附开发模板默认为明文
+- `Agent <-> Server`：默认采用 `TCP session`；`TLS` 为可选开启——agent 以 `server` 块的 TLS 字段（`insecure`/`serverName`/`insecureSkipVerify`）拨向 Server 的 `control.cert/key/ca`；Server→Agent 派发复用同一条加密会话（`agentDispatch.toAgentTLS` 已解析但当前不生效），随附开发模板默认为明文
 - `SDK <-> Agent`：默认采用 `TCP session`，默认不启用 `TLS`，按需开启
 - 两条链路共享同一套 session 传输基座，只在首条握手消息和业务语义上区分子协议
 
@@ -53,7 +53,7 @@ Croupier 是面向游戏运营与控制场景的 Server / Agent / SDK 平台，�
 | sidecar    | 游戏函数注册/调用、任务转发与游戏旁挂观测 | `croupier-agent`，监管接线/调度与更新生命周期/函数插件已交付                      |
 | devops     | 内网白名单远程会话与审计                  | `devops-agent`，SSH 会话与回放存档已交付；RDP/VNC 待接                            |
 | capture    | 数据库 CDC、过滤/规则与告警               | `capture-agent`，MySQL/Mongo/PG 连接器与位点/告警可靠性已交付；源 schema 历史待做 |
-| synthetics | 游戏及第三方外部探测、多语言插件宿主      | `synthetics-agent`，HTTP/TCP/ICMP 探测与 Go/Python/JS 插件 SDK、凭证边界已交付    |
+| synthetics | 游戏及第三方外部探测、多语言插件宿主      | `synthetics-agent`，HTTP/ICMP 探测与 Python/JS 插件宿主、凭证边界已交付（TCP 目标与 Go 插件宿主未实现） |
 
 各实例显式配置 `gameId/env`。角色选型、部署与 nightly 独立包见 [Agent 指南](docs/zh/operations/agent-comparison.md)，公共能力和源码归位见 [目录边界](docs/zh/development/agent-runtime-layout.md)。新增独立包需发布工作流成功运行后可下载；ARMv7 只提供 sidecar/devops。
 

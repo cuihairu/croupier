@@ -66,7 +66,7 @@ Semantic constraints:
 `registerFromOpenAPI` parses the OpenAPI 3 JSON locally (no server connection), converts each operation into a Descriptor v2 `FunctionDescriptor`, and registers it. Handlers are looked up by the derived function ID:
 
 ```typescript
-import { createClient, registerFromOpenAPI } from "@croupier/sdk";
+import { createClient, registerFromOpenAPI } from "croupier-js-sdk";
 
 const client = createClient({ serviceId: "my-service" });
 

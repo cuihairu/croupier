@@ -77,13 +77,14 @@ database:
 
 ```bash
 export DATABASE_URL="postgres://user:***@localhost:5432/croupier?sslmode=disable"
-export JWT_SECRET="change-me"
 ./bin/croupier-server --config configs/server.yaml --port 18780
+# JWT secret has no env override: set the auth.jwtSecret config key (or a
+# vault:// reference; dev mode falls back to a development secret).
 ```
 
 ## Agent Configuration
 
-`configs/agent.yaml` currently corresponds to the Agent startup configuration:
+`configs/agent.yaml` (the docker-compose template, abridged below) reflects the Agent startup configuration:
 
 ```yaml
 name: croupier-agent
@@ -92,14 +93,15 @@ port: 19091
 
 server:
   addr: "server:19090"
-  insecure: false
+  insecure: true # compose template ships plaintext inside the trusted compose network
 
 agent:
-  id: ""
-  gameId: "demo" # Required; startup fails if left empty
-  env: "prod" # Required; startup fails if left empty
-  localAddr: "agent:19091"
+  id: "" # optional; auto-generated at runtime when empty
+  gameId: "" # sidecar agent tolerates blank scope (resolved per session); capture/devops/synthetics agents validate non-blank scope at startup
+  env: ""
+  localAddr: "0.0.0.0:19091"
   httpAddr: "agent:19091"
+  labels: {}
 
 upstream:
   heartbeatInterval: 30
@@ -107,7 +109,10 @@ upstream:
   maxRetries: 3
   timeout: 10000
 
-outboundTLS:
+tls: # local gateway listener SDK providers dial into; disabled by default
+  enabled: false
+
+outboundTLS: # agent -> server link; disabled by default
   enabled: false
 ```
 
@@ -193,7 +198,7 @@ STORAGE_ACCESS_KEY=your-access-key       # Object storage AK (internal/platform/
 STORAGE_SECRET_KEY=your-secret-key       # Object storage SK (same as above)
 ```
 
-The JWT secret uses the config key `auth.jwtSecret`; config values are environment-expanded at load, so an environment variable can supply it via `auth.jwtSecret: ${JWT_SECRET}` (there is no separate `jwtSecretFile` key).
+The JWT secret uses the config key `auth.jwtSecret` — there is no `jwtSecretFile` key and no generic `${VAR}` expansion of config values. The value may be a `vault://` reference resolved through the `vault` provider (fail-closed on resolution failure, `internal/svc/vault.go:56-66`). An unconfigured secret falls back to a development secret in dev mode; in production the server refuses to start (`internal/svc/service_context.go:725-731`, `internal/security/jwtutil/secret.go:43-53`).
 
 ### Vault
 

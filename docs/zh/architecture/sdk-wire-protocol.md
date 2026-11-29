@@ -224,7 +224,7 @@ context deadline 的天然 min 语义）：
 - 系统车道自身也有界（防控制面被打爆），但容量独立且永不向对端回 reject
 - fail-fast 的 reject 语义只作用于业务请求，`retry on another instance` 文案不变
 
-实现位置：`MuxConn.dispatchInbound`（`internal/transport/tcp/mux_conn.go`，
+实现位置：`MuxConn.dispatchInbound`（`core/transport/tcp/mux_conn.go:135`；`internal/transport/tcp` 为别名 shim），
 Config `DispatchWorkers`/`BusinessQLen`/`ControlQLen`，默认 NumCPU / workers×4 / 64）
 与 Go SDK `handleInboundRequest`（`sdks/go/pkg/croupier/transport/tcp_client.go`，
 `ctrlInbox` 容量 64 + 单 worker）。测试：`mux_conn_dual_lane_test.go`、`dual_lane_test.go`。
@@ -245,7 +245,7 @@ busy 文案 `retry on another instance` 是给调用方的建议，不是平台�
 | 消息类别         | wire 消息                                                           | 投递语义                                                                                                        | 幂等键                                                                             | 业务队列饱和时                            |
 | ---------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------- |
 | 控制（会话）     | Register / Heartbeat / ProviderConnect / Drain、ServerHello         | 天然幂等；周期性重发即机制（at-least-once 安全）                                                                | 对端身份 + 消息类别；无业务 payload                                                | 永不拒绝——专用控制车道                    |
-| 函数调用         | `InvokeRequest`                                                     | 每次派发尝试 at-most-once；不自动换实例重试                                                                     | 调用方 `metadata["idempotencyKey"]` 端到端透传；平台不去重——重放安全由契约作者负责 | busy 错误帧原样回给调用方                 |
+| 函数调用         | `InvokeRequest`                                                     | 每次派发尝试 at-most-once；不自动换实例重试                                                                     | 调用方 `idempotency_key` wire 字段（`proto/croupier/sdk/v1/invocation.proto:13`）端到端透传；平台不去重——重放安全由契约作者负责 | busy 错误帧原样回给调用方                 |
 | 异步任务启动     | `StartTaskRequest`                                                  | 每候选 at-most-once 投递（仅投递可证明未达上一候选才 failover）；每次尝试独立 `task_runs` 行，失败尝试标 failed | 服务端逐尝试生成 `taskId`；调用方 `metadata["taskId"]` 标记 drain 安全的任务延续   | 空 body 响应帧原样返回；不换实例          |
 | 任务取消         | `CancelTaskRequest`                                                 | best-effort at-most-once，仅路由到归属 agent（不重选）                                                          | `taskId`                                                                           | 空 body 响应帧；结果仅以归属 agent 为权威 |
 | 任务事件         | `TaskEvent`                                                         | at-least-once 读取：服务端事件存储赋每任务序号；消费方经 `StreamTaskAfterSeq` 重放并按其去重                    | 服务端每任务序号（`afterSeq`），非 wire 字段                                       | n/a（服务端事件存储，非入站队列）         |
@@ -253,7 +253,7 @@ busy 文案 `retry on another instance` 是给调用方的建议，不是平台�
 
 已知边界（明示而非隐藏）：
 
-- wire 层无平台级去重：`metadata["idempotencyKey"]` 只是透传约定；业务侧 exactly-once 副作用仍需游戏方回执/去重作为独立契约
+- wire 层无平台级去重：`idempotency_key` 字段只透传不去重；业务侧 exactly-once 副作用仍需游戏方回执/去重作为独立契约
 - `TaskEvent` 的排序是服务端存储序号，不是 wire 字段；单向帧本身不带 `seq`，事件消费方必须依赖 `StreamTaskAfterSeq` 重放而非帧内排序
 - busy 与 handler 错误的响应按 RPC 类型编码（AUD-002）：Invoke 在 `InvokeResponse.payload` 承载 `{"error":...}`；带失败通道的 RPC（`Success`/`Message`/`Error`/`GetTaskResult.State`）返回带错误文本的类型化失败；wire 响应类型没有失败通道的 RPC（`ListProcesses`/`ListServices`/`ListCronJobs`/`GetSupervisorLog`/`GetSystemInfo`/`StartTask`/`Heartbeat`/`Register`）无法表达错误，回空 body——传输层记真实错误日志，调用方看到的是零值。错误文本一律经标准 JSON 编码器，引号/反斜杠/换行不会破坏文档。显式 `overloaded` / `retry_after_ms` wire 字段仍未定义
 - 钉住 busy-never-fails-over 规则的回归测试：`internal/platform/dispatch/dispatcher_delivery_semantics_test.go`
@@ -540,7 +540,7 @@ v1 默认规则：
 - `session_id`
 - `idempotency_key`
 - `traceId`
-  - W3C trace 传播详见 `docs/architecture/sdk-otel-propagation.md`（SDK 只做传播不做导出）
+  - W3C trace 传播详见归档件 `docs/archive/legacy-en/architecture/sdk-otel-propagation.md`（SDK 只做传播不做导出）
 - `gameId`
 - `env`
 - `timeoutMs`

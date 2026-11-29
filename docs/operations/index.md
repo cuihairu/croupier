@@ -35,5 +35,7 @@ Operational documentation for on-call and SRE roles: it answers "how to deploy, 
 | `:19091`       | Agent   | Local TCP, game-server function registration                               |
 | `:8404`        | HAProxy | stats page (for troubleshooting Agent connection distribution)             |
 | `GET /healthz` | Server  | Liveness probe (both the root path and `/api/v1/monitoring/healthz` work)  |
-| `GET /metrics` | Server  | Prometheus metrics (authentication required, `/api/v1/monitoring/metrics`) |
+| `GET /readyz` | Server  | Readiness probe (root + `/api/v1/monitoring/readyz`; 503 when cluster coordination dependencies are unavailable, ARCH-004) |
+| `GET /api/v1/monitoring/metrics` | Server  | JSON runtime metrics (authentication required — protected monitoring group, `internal/handler/routes_core.go:32-40`) |
+| `GET /metrics/prometheus` | Server  | Prometheus exposition, no auth (mounted only when `telemetry.prometheus.enabled`, `internal/handler/routes.go:42-45`) |
 | `GET /api/v1`  | Server  | Version and feature-domain metadata (basis for frontend menu trimming)     |

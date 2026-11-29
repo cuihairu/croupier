@@ -86,7 +86,7 @@ title: 仓库规范
 
 全量门禁 = `gofmt` + `go build ./...` + `go test -short ./...` + web tsc + web jest + docs 构建 + `dashboard_vnext_guard` + `pnpm format:check`。
 
-> Go 测试**不带 `-race`**：与 `make test`（`go test -v -short ./...`）和 CI（`go test ./internal/... ./core/... ./agents/... ./pkg/... ./cmd/...`）口径一致，本仓现有门禁均不以 `-race` 执行。已知边界（2026-10-14 实测，均为存量问题、与 CI 无关）：`-race` 全量下 `pkg/protocol` 溢出用例触发 `checkptr` fatal、`internal/server` 等测试代码存在 atomic 写/裸读混用、`internal/hotreload` 插件用例未透传 `-race` 导致 `.so` ABI 不匹配；修好这些前 `-race` 全量不可绿，属独立质量工程项。
+> `make test`（`go test -v -short ./...`）与 CI 主测试门禁（`ci.yml:283`，`-covermode=atomic`）均不带 `-race`；定向 `-race` 另有覆盖（CI 定向道 `ci.yml:287`，register/devops/capture/sidecar，另有 nightly 深度 race 测试），全量 `-race` 门禁仍不可绿。已知边界（2026-10-14 实测，均为存量问题、与 CI 无关）：`-race` 全量下 `pkg/protocol` 溢出用例触发 `checkptr` fatal、`internal/server` 等测试代码存在 atomic 写/裸读混用、`internal/hotreload` 插件用例未透传 `-race` 导致 `.so` ABI 不匹配；修好这些前 `-race` 全量不可绿，属独立质量工程项。
 
 什么时候全量：`go.mod`/CI/构建系统改动、共享层改动、发布前收尾门禁。什么时候增量：日常功能、文档、单包修复提交。
 
@@ -104,12 +104,7 @@ title: 仓库规范
 ## Release Tagging
 
 - Server / Agent release tags use `v*`, for example `v0.2.0`.
-- SDK release tags use namespaced prefixes:
-  - `sdk-js-v*`
-  - `sdk-python-v*`
-  - `sdk-go-v*`
-  - `sdk-java-v*`
-  - `sdk-cpp-v*`
+- SDK 发布使用各语言 submodule tag `sdks/<lang>/vX.Y.Z`（Go 先例：`release-sdk-go.yml:78,103`；约定见 `docs/operations/sdk-release.md`）；各语言 workflow 发布到对应 registry，C++ 附着到 GitHub release。禁止对 SDK-only 发布使用裸 `v*` tag——那会命中 server/agent 发布道。
 - Do not use plain `v*` tags for SDK-only releases, otherwise you will target the server/agent release lane.
 
 ## 兼容性与遗留治理（无兼容遗留原则）
@@ -141,5 +136,5 @@ title: 仓库规范
 ## 传输层决策(不使用 gRPC)
 
 - 内部 RPC(Server ↔ Agent ↔ SDK)**不使用 gRPC**,用自行开发 TCP transport + protobuf。这是从 gRPC 的坑里重构出来的结论,不可逆。
-- 硬约束:**不得新增 gRPC 直接用法**;`go.mod` 残留的 `google.golang.org/grpc` 仅为间接依赖,需定期评估移除。
+- 硬约束:**不得新增 gRPC 直接用法**;`go.mod` 残留的 `google.golang.org/grpc v1.83.2` 仍是直接 require 行（`go.mod:69`，为生成代码保留、传输层不调用）,需定期评估移除。
 - 新增 RPC 需求走自行开发 TCP+proto;如需统一 error 协议等能力,在自行开发 RPC 层补齐(proto `Status`/`RpcError`),不引入 gRPC。

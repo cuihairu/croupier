@@ -206,8 +206,8 @@ cd sdks/python && pip install .
 server:
   host: 0.0.0.0
   port: 18780 # HTTP listen address
-  control:
-    addr: ":19090" # Control (agent access) listen address
+control:
+  addr: ":19090" # Control (agent access) listen address
 database:
   # Supports sqlite, mysql, postgres, sqlserver
   driver: postgres

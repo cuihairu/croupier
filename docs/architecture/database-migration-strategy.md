@@ -20,11 +20,11 @@ Proposed (direction decided, landing in phases). **Do not let production databas
 
 ## Background and current state (evidence)
 
-The current implementation is the "GORM AutoMigrate + hand-written compensation hooks + scattered SQL" shape, and the compensation cost has already materialized:
+The pre-goose implementation was the "GORM AutoMigrate + hand-written compensation hooks + scattered SQL" shape (this block records the state that motivated the versioned migration; the goose chain has since landed — `internal/db/migrate/migrate.go`, `internal/svc/migrations.go`), and the compensation cost had already materialized:
 
 - `internal/model/migration.go`: before AutoMigrate, `migrateEnumColumns` must run first (the comment's own words: _AutoMigrate would alter their types which would destroy values_ — i.e. skipping it destroys data), plus `renameLegacyTables` and `dropLegacyPageUniqueIndexes`; postgres also needs a constraint self-healing retry loop; afterwards there is `CleanupAllLegacy`. All of these are **hand-written compensation layers that exist because there is no versioned migration**, and they will persist forever and keep growing.
 - `internal/db/router/router.go`: lazily creates physical game databases (`game_<id>_<env>`) at runtime by `(game_id, env)`; `MigrateGame` runs on first open. singleflight only deduplicates within one process — **multiple processes starting at the same time still issue concurrent ALTERs against the same table**.
-- `migrations/001_openapi_schema.sql`, `002_function_openapi_backfill.sql`: stray SQL files have already started to appear, with no version table and no unified executor.
+- `migrations/001_openapi_schema.sql`, `002_function_openapi_backfill.sql`: stray SQL files had appeared, with no version table and no unified executor (since removed — superseded by the numbered goose baseline `internal/db/migrate/migrations/0001_baseline.sql`; see the phased-landing items below).
 
 ## Options compared
 

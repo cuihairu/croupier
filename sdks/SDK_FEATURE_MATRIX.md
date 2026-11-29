@@ -171,7 +171,7 @@ SDK 描述符不承载 UI、菜单、页面分类、多语言标题、页面 sch
 | C++    | ✅ 示例 18 个 descriptor 已用 v2 字段     | ✅ `RegisterFromOpenAPI` 重载              | ctest 全绿；nlohmann_json 解析，无新增依赖                |
 | C#     | ✅ 示例 19 个 descriptor 已用 v2 字段     | ✅ `OpenAPIImporter.RegisterFromOpenAPI`   | dotnet test 全绿；System.Text.Json，禁 dynamic            |
 
-六语言 helper 均为**纯本地解析**（不连 server）：operation → descriptor，扩展键 `x-resource`/`x-operation`/`x-permission`/`x-capability`/`x-execution`/`x-risk`/`x-approval`，`ImportOptions{resourcePrefix, tagPrefix, defaultTimeoutMs, continueOnError}` 语义一致（`defaultTimeoutMs` 仅 Go/C++ 有 timeout 字段可写入，其余语言为对齐保留位，见各语言文档）。Server 侧 OpenAPI Source 上传是控制台能力，与 SDK 本地 helper 互补。
+六语言 helper 均为**纯本地解析**（不连 server）：operation → descriptor，扩展键 `x-resource`/`x-operation`/`x-permission`/`x-capability`/`x-execution`/`x-risk`/`x-approval`，`ImportOptions{resourcePrefix, tagPrefix, defaultTimeoutMs, continueOnError}` 语义一致（`defaultTimeoutMs` 仅 Go 真正写入 timeout 字段；C++ 声明了 `default_timeout_ms` 但 provider wire 契约无 timeout 字段、不落 descriptor（`sdks/cpp/include/croupier/sdk/openapi_importer.h:24-26`），其余语言为对齐保留位，见各语言文档）。Server 侧 OpenAPI Source 上传是控制台能力，与 SDK 本地 helper 互补。
 
 ---
 
@@ -229,8 +229,8 @@ SDK 描述符不承载 UI、菜单、页面分类、多语言标题、页面 sch
 | ---- | ------------------- | ---------------------------------------------------------------------- |
 | C++  | VirtualObject 注册  | 未实现（规划项；本仓无 `RegisterVirtualObject`）                       |
 | C++  | Component 注册      | 未实现（规划项；本仓无 `RegisterComponent` / `LoadComponentFromFile`） |
-| C++  | 动态插件            | 未实现（规划项；本仓无 `plugin/dynamic_loader`）                       |
-| C++  | Lua / Sol2 绑定     | 未实现（规划项；本仓无 `bindings/lua_binding_sol2`）                   |
+| C++  | 动态插件            | 已实现：`include/croupier/sdk/plugin/dynamic_loader.h` + `src/plugin/dynamic_loader.cpp`（`CMakeLists.txt:314,327`）                    |
+| C++  | Lua / Sol2 绑定     | 已实现（条件编译）：`include/croupier/sdk/bindings/lua_binding_sol2.h` + `src/bindings/lua_binding_sol2.cpp`（`CMakeLists.txt:332-333`） |
 | C++  | Skynet 集成         | `skynet/`                                                              |
 | C#   | DI 集成             | `Extensions/ServiceCollectionExtensions`                               |
 | C#   | Unity 适配          | `Unity/CroupierUnityBehaviour`                                         |

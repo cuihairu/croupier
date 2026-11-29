@@ -153,7 +153,7 @@ volumes:
       name: croupier-agent
 ```
 
-ConfigMap 内容（`server.addr` 指向 Service DNS；`agent.httpAddr` 用 Server 可达地址）：
+ConfigMap 内容（`server.addr` 指向 Service DNS；`agent.httpAddr` 不生效——仅启动日志回显，派发复用 agent 拨入的会话）：
 
 ```yaml
 server:
@@ -161,10 +161,10 @@ server:
 agent:
   gameId: "demo" # Required
   env: "prod" # Required
-  httpAddr: "croupier-agent.namespace.svc:19091"
+  httpAddr: "" # 不生效；仅启动日志回显
 ```
 
-每个 Pod 需要独立回调地址时（需注入 `POD_IP`），用 StatefulSet 固定 pod DNS 名或把该地址写进 ConfigMap；该二进制不支持在 YAML 值里展开环境变量。
+无需为每个 Pod 配独立回调地址：Server→Agent 派发复用 agent 拨入的会话，本地监听（`agent.localAddr`）只服务 pod 可达范围内的游戏侧 SDK 接入。该二进制不支持在 YAML 值里展开环境变量。
 
 跨集群/游戏 IDC 场景：把 Service 换成 LoadBalancer 或专线/VPN 暴露的入口，其余不变。
 

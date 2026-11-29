@@ -241,7 +241,7 @@ Behavioral guarantees:
 - The system lane is itself bounded (so the control plane cannot be flooded), but its capacity is independent and it never returns reject to the peer
 - The fail-fast reject semantics apply only to business requests; the `retry on another instance` wording is unchanged
 
-Implementation locations: `MuxConn.dispatchInbound` (`internal/transport/tcp/mux_conn.go`,
+Implementation locations: `MuxConn.dispatchInbound` (`core/transport/tcp/mux_conn.go:135`; `internal/transport/tcp` is an alias shim),
 Config `DispatchWorkers`/`BusinessQLen`/`ControlQLen`, defaults NumCPU / workers×4 / 64)
 and the Go SDK's `handleInboundRequest` (`sdks/go/pkg/croupier/transport/tcp_client.go`,
 `ctrlInbox` capacity 64 + one worker). Tests: `mux_conn_dual_lane_test.go`, `dual_lane_test.go`.
@@ -263,7 +263,7 @@ caller, not a description of platform behavior.
 | Message class           | Wire messages                                                                     | Delivery semantics                                                                                                                                                                               | Idempotency key                                                                                                                          | Under business-queue saturation                                                    |
 | ----------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Control (session)       | Register / Heartbeat / ProviderConnect / Drain, ServerHello                       | Idempotent by design; periodic re-send is the mechanism (at-least-once safe)                                                                                                                     | Peer identity + message kind; no user payload                                                                                            | Never rejected — dedicated control lane                                            |
-| Function invoke         | `InvokeRequest`                                                                   | At-most-once per dispatch attempt; no automatic cross-instance retry                                                                                                                             | Caller-supplied `metadata["idempotencyKey"]` is propagated end to end; the platform does not dedupe — contract authors own replay safety | Busy error frame returned verbatim to the caller                                   |
+| Function invoke         | `InvokeRequest`                                                                   | At-most-once per dispatch attempt; no automatic cross-instance retry                                                                                                                             | The caller-supplied `idempotency_key` wire field (`proto/croupier/sdk/v1/invocation.proto:13`) is propagated end to end; the platform does not dedupe — contract authors own replay safety | Busy error frame returned verbatim to the caller                                   |
 | Async task start        | `StartTaskRequest`                                                                | At-most-once delivery per candidate (failover only when delivery provably did not reach the previous candidate); each attempt gets its own `task_runs` row and failed attempts are marked failed | Server-generated `taskId` per attempt; a caller `metadata["taskId"]` marks a drain-safe continuation                                     | Empty-body response frame returned verbatim; no cross-instance retry               |
 | Task cancel             | `CancelTaskRequest`                                                               | Best-effort at-most-once, routed to the owning agent only (never re-picked)                                                                                                                      | `taskId`                                                                                                                                 | Empty-body response frame; the outcome is authoritative from the owning agent only |
 | Task events             | `TaskEvent`                                                                       | At-least-once reads: the server event store assigns per-task ordering; consumers replay via `StreamTaskAfterSeq` and dedupe by it                                                                | Server-side per-task sequence (`afterSeq`), not a wire field                                                                             | n/a (server-side event store, not an inbound queue)                                |
@@ -271,7 +271,7 @@ caller, not a description of platform behavior.
 
 Known boundaries (stated, not hidden):
 
-- The wire has no platform-level dedup: `metadata["idempotencyKey"]` is a propagation convention. Exactly-once business effects
+- The wire has no platform-level dedup: the `idempotency_key` field is propagated, not deduped. Exactly-once business effects
   still require game-side receipts/deduplication as a separate contract
 - `TaskEvent` ordering is a server-side store sequence, not a wire field; the one-way frame carries no `seq`, so event consumers
   must rely on `StreamTaskAfterSeq` replay rather than in-frame ordering
@@ -583,7 +583,7 @@ Typical protobuf fields:
 - `session_id`
 - `idempotency_key`
 - `traceId`
-  - W3C trace propagation is detailed in `docs/architecture/sdk-otel-propagation.md` (SDKs propagate only, never export)
+  - W3C trace propagation is detailed in the archived `docs/archive/legacy-en/architecture/sdk-otel-propagation.md` (SDKs propagate only, never export)
 - `gameId`
 - `env`
 - `timeoutMs`
@@ -646,7 +646,7 @@ Rules:
 - `cancel_failed` preserves the original business result.
 - The Go SDK ships envelope helpers (`GameOperationResult`, `NewOperationEnvelope`,
   `SucceededWith`, `FailedWith`, `RetryableFailedWith`, `CanceledWith`,
-  `CancelFailedWith`) and the `SetDurableIdempotency` builder method; see
+  `CancelFailedWith`) and the `SetDurableIdempotency` builder method (`sdks/go/function/builder.go:71`); see
   `sdks/go/pkg/croupier/durable.go`.
 
 ### 3. Operations endpoints
