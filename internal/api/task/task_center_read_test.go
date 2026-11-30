@@ -99,7 +99,8 @@ func TestTaskCenterDetailRequiresMatchingScope(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.Equal(t, "permission_denied", body["error"])
 	assert.Contains(t, body["message"], "无权访问该任务")
-	// 无权调用方不得从 details 反推目标任务作用域（scope 泄露）。
+	// An unauthorized caller must not be able to infer the target task scope
+	// from details (scope leak).
 	if details, ok := body["details"].(map[string]any); ok {
 		assert.NotContains(t, details, "taskId")
 		assert.NotContains(t, details, "taskScope")

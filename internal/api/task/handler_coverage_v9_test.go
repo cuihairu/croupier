@@ -24,7 +24,8 @@ func dispatchTaskRunWriterOfV9(svcCtx *svc.ServiceContext) *dispatch.TaskRunWrit
 	return dispatch.NewTaskRunWriterAdapter(model.NewTaskRunModel(svcCtx.DB))
 }
 
-// newHandlerWithRuntimeV9 构造注入 fake runtime 的 Handler，覆盖 service 报错分支。
+// newHandlerWithRuntimeV9 builds a Handler with the fake runtime injected,
+// covering the service error branches.
 func newHandlerWithRuntimeV9(t *testing.T, rt TaskRuntime) *Handler {
 	t.Helper()
 	return NewHandler(&Service{svcCtx: setupSvcCtx(t), runtime: rt})

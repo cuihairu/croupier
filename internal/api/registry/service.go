@@ -28,8 +28,8 @@ func (s *Service) GetRegistry(ctx context.Context, req *RegistryRequest) (*Regis
 	// "permission check only when a username is present" branch was removed —
 	// it inverted privilege (anonymous callers got 200 while a logged-in
 	// operator without registry roles got 403) and contradicted the route's
-	// public whitelist claim. Threat model: docs/operations/access-control.md
-	// 「公开端点白名单」。
+	// public whitelist claim. Threat model: the public-endpoint whitelist in
+	// docs/operations/access-control.md.
 
 	agents := make([]RegistryAgent, 0)
 	functionMap := make(map[string]*RegistryFunction)
