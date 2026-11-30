@@ -10,7 +10,7 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// specErrorDiagnostics 取出 error 级诊断（发布校验未通过项）。
+// specErrorDiagnostics extracts error-level diagnostics (failed publish validation items).
 func specErrorDiagnostics(diags []spec.Diagnostic) []spec.Diagnostic {
 	out := make([]spec.Diagnostic, 0, len(diags))
 	for _, d := range diags {
@@ -21,7 +21,8 @@ func specErrorDiagnostics(diags []spec.Diagnostic) []spec.Diagnostic {
 	return out
 }
 
-// specDiagnosticDetails 把诊断压平成 422 details（稳定机器码 + 可读消息）。
+// specDiagnosticDetails flattens diagnostics into 422 details (stable machine
+// codes plus human-readable messages).
 func specDiagnosticDetails(diags []spec.Diagnostic) map[string]string {
 	out := make(map[string]string, len(diags))
 	for _, d := range diags {
@@ -43,8 +44,9 @@ func pickSelectionValues(raw json.RawMessage, path string) (json.RawMessage, boo
 	if len(raw) == 0 {
 		return nil, false, nil
 	}
-	// 设计债清理：raw 非空已前置保证，validRawJSON 要么报错要么成功，
-	// 原 found==false 分支不可达（下同）。
+	// Design-debt cleanup: raw non-emptiness is guaranteed up front and
+	// validRawJSON either errors or succeeds; the old found==false branch was
+	// unreachable (same below).
 	value, err := validRawJSON(raw, "selection")
 	if err != nil {
 		return nil, false, err
@@ -61,8 +63,9 @@ func pickSelectionValues(raw json.RawMessage, path string) (json.RawMessage, boo
 		}
 		values = append(values, selected)
 	}
-	// 设计债清理：values 元素均为合法 JSON 文档的子树（Unmarshal 切片产物），
-	// Marshal 恒成功，原 err 分支不可达已删除。
+	// Design-debt cleanup: every values element is a subtree of a valid JSON
+	// document (a product of slice Unmarshal), so Marshal always succeeds; the
+	// old err branch was unreachable and has been removed.
 	result, _ := json.Marshal(values)
 	return result, true, nil
 }
@@ -82,9 +85,11 @@ func valueFromRawContext(raw json.RawMessage, path string, sourceName string) (j
 	return selected, ok, nil
 }
 
-// validRawJSON 校验原始 JSON 并返回防御性拷贝。
-// 设计债清理：全部调用方都已前置拦截空输入，且非空输入下要么报错要么成功，
-// 不存在 (nil,false,nil) 形态，bool 返回值与空值短路分支已随签名收紧删除。
+// validRawJSON validates raw JSON and returns a defensive copy.
+// Design-debt cleanup: all callers reject empty input up front, and non-empty
+// input either errors or succeeds — the (nil,false,nil) shape cannot occur, so
+// the bool return value and empty-input short-circuit were removed with the
+// tightened signature.
 func validRawJSON(raw json.RawMessage, sourceName string) (json.RawMessage, error) {
 	if !json.Valid(raw) {
 		return nil, errorx.NewBadRequest(sourceName + " context must be valid JSON")

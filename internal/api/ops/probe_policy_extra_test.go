@@ -1,8 +1,9 @@
 package ops
 
-// probe_policy.go handler 面补测：五个 gin handler 的往返（GET 空形态、PUT
-// 发布递增、dry-run 预检、回滚、版本历史）与坏载荷 400 面。service 语义
-// 分支由 probe_policy_test.go 覆盖。
+// Handler-surface tests for probe_policy.go: round trips of the five gin handlers
+// (GET empty shape, PUT publish increment, dry-run preflight, rollback, version
+// history) plus the bad-payload 400 surface. Service semantics branches are covered
+// by probe_policy_test.go.
 
 import (
 	"encoding/json"
@@ -34,7 +35,7 @@ func TestProbePolicyHandlersRoundTrip(t *testing.T) {
 		return c, w
 	}
 
-	// GET 未发布 → 空形态
+	// GET unpublished → empty shape.
 	c, w := mkCtx(t, http.MethodGet, "/ops/probe/policy", "")
 	h.ProbePolicyGet(c)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -43,12 +44,12 @@ func TestProbePolicyHandlersRoundTrip(t *testing.T) {
 	require.Equal(t, "probe.policy", got.Key)
 	require.Equal(t, 0, got.Version)
 
-	// PUT 坏 JSON → 400
+	// PUT bad JSON → 400.
 	c, w = mkCtx(t, http.MethodPut, "/ops/probe/policy", "{bad")
 	h.ProbePolicyPut(c)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 
-	// PUT 发布 → 200 + 版本号
+	// PUT publish → 200 + version number.
 	c, w = mkCtx(t, http.MethodPut, "/ops/probe/policy",
 		`{"content":"{\"interval\":\"30s\"}","message":"first"}`)
 	h.ProbePolicyPut(c)
@@ -57,7 +58,7 @@ func TestProbePolicyHandlersRoundTrip(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &put))
 	require.Equal(t, 1, put.Version)
 
-	// Validate 坏 JSON → 400；合法 → 200
+	// Validate bad JSON → 400; valid → 200.
 	c, w = mkCtx(t, http.MethodPost, "/ops/probe/policy/validate", "{bad")
 	h.ProbePolicyValidate(c)
 	require.Equal(t, http.StatusBadRequest, w.Code)
@@ -70,7 +71,7 @@ func TestProbePolicyHandlersRoundTrip(t *testing.T) {
 	require.True(t, val.Valid)
 	require.Equal(t, 1, val.Targets)
 
-	// Rollback 坏 JSON → 400；合法（回滚到 v1）→ 200 新版本
+	// Rollback bad JSON → 400; valid (roll back to v1) → 200 with the new version.
 	c, w = mkCtx(t, http.MethodPost, "/ops/probe/policy/rollback", "{bad")
 	h.ProbePolicyRollback(c)
 	require.Equal(t, http.StatusBadRequest, w.Code)
@@ -78,7 +79,7 @@ func TestProbePolicyHandlersRoundTrip(t *testing.T) {
 	h.ProbePolicyRollback(c)
 	require.Equal(t, http.StatusOK, w.Code)
 
-	// Versions → 200 两条历史
+	// Versions → 200 with two history entries.
 	c, w = mkCtx(t, http.MethodGet, "/ops/probe/policy/versions", "")
 	h.ProbePolicyVersionsGet(c)
 	require.Equal(t, http.StatusOK, w.Code)

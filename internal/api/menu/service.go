@@ -52,8 +52,9 @@ func (s *Service) List(ctx context.Context) (*MenuListResponse, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 默认菜单惰性种子（T-M10）：scope 首访且菜单为空时导入骨架，随后
-	// 的 ListByScope 返回种子结果（同请求可见）。
+	// Lazy seeding of default menus (T-M10): on first visit to a scope with no
+	// menus, the skeleton is imported; the subsequent ListByScope returns the
+	// seeded result (visible within the same request).
 	s.svcCtx.MenuSeeder.EnsureSeeded(ctx, gameID, env)
 	items, err := s.menuModel().ListByScope(ctx, gameID, env)
 	if err != nil {
@@ -105,8 +106,8 @@ func (s *Service) Create(ctx context.Context, req *CreateMenuRequest) (*MenuDTO,
 	if req.SortOrder != nil {
 		item.SortOrder = *req.SortOrder
 	}
-	// SetLabels 恒返回 nil（map[string]string 的 Marshal 无出错路径，
-	// 见 model.MenuItem.SetLabels 注释），无需错误分支。
+	// SetLabels always returns nil (Marshal of map[string]string has no error
+	// path; see the model.MenuItem.SetLabels comment), so no error branch is needed.
 	_ = item.SetLabels(req.Labels)
 	if err := s.menuModel().Create(ctx, item); err != nil {
 		return nil, err
@@ -168,8 +169,8 @@ func (s *Service) Update(ctx context.Context, req *UpdateMenuRequest) (*MenuDTO,
 		if err := validateLabels(*req.Labels); err != nil {
 			return nil, err
 		}
-		// SetLabels 恒返回 nil（map[string]string 的 Marshal 无出错路径，
-		// 见 model.MenuItem.SetLabels 注释），无需错误分支。
+		// SetLabels always returns nil (Marshal of map[string]string has no error
+		// path; see the model.MenuItem.SetLabels comment), so no error branch is needed.
 		_ = item.SetLabels(*req.Labels)
 	}
 	if req.Icon != nil {
@@ -223,8 +224,9 @@ func (s *Service) Delete(ctx context.Context, req *UpdateMenuRequest) error {
 		}
 	}
 	toDelete := collectDescendants(id, children)
-	// 先解除页面挂载再删菜单行：失败时最多留下「无页面引用的多余菜单」，
-	// 不会留下指向已删除菜单的悬挂 menu_id。
+	// Clear page menu references before deleting the menu rows: on failure the
+	// worst case is an extra menu with no page references, never a dangling
+	// menu_id pointing at a deleted menu.
 	if s.svcCtx.PageSpecModel != nil {
 		allIDs := append([]uint{id}, toDelete...)
 		if err := s.svcCtx.PageSpecModel.ClearMenuReferences(ctx, gameID, env, allIDs); err != nil {
@@ -291,8 +293,9 @@ func AccessibleTree(ctx context.Context, svcCtx *svc.ServiceContext) ([]*MenuDTO
 	if utils.HasAdminRole(utils.RoleNamesFromModels(roles)) {
 		permIDs = append(permIDs, "admin:all", "*")
 	}
-	// 默认菜单惰性种子（T-M10）：console 导航与 accessible API 共用此入口，
-	// scope 首访且为空时先导入骨架再查树。
+	// Lazy seeding of default menus (T-M10): console navigation and the accessible
+	// API share this entry point; on first visit to an empty scope the skeleton
+	// is imported before the tree is queried.
 	svcCtx.MenuSeeder.EnsureSeeded(ctx, gameID, env)
 	items, err := svcCtx.MenuModel.ListByScope(ctx, gameID, env)
 	if err != nil {
@@ -343,7 +346,8 @@ func filterAccessibleTree(items []model.MenuItem, permIDs []string) []*MenuDTO {
 				ok = false
 			}
 		}
-		// 先落 false 再递归父级：脏数据成环时读到的 false 直接终止递归
+		// Cache false before recursing into parents: if dirty data forms a cycle,
+		// the cached false immediately stops the recursion.
 		accessible[item.ID] = false
 		if ok && item.ParentID != nil {
 			if parent, exists := byID[*item.ParentID]; exists {

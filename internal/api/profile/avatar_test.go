@@ -10,10 +10,10 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// strPtr 让测试里的「显式携带某字段」读起来与调用方语义一致。
+// strPtr keeps "explicitly carrying a field" in tests reading like the caller's intent.
 func strPtr(s string) *string { return &s }
 
-// newAvatarService 造一个带头像 key 的 service（无对象存储）。
+// newAvatarService builds a service with an avatar key (no object storage).
 func newAvatarService(t *testing.T) (*Service, *model.AdminModel, *model.Admin) {
 	t.Helper()
 	db := setupTestDB(t)
@@ -33,9 +33,11 @@ func newAvatarService(t *testing.T) (*Service, *model.AdminModel, *model.Admin) 
 }
 
 // ---------------------------------------------------------------- BUG-012
-// 此前 ProfileUpdateRequest 用裸 string，Go 绑定缺失字段得到空串，service 又
-// 无条件写库四列——于是「只改昵称」清空头像/邮箱/手机，「只改头像」清空昵称/
-// 邮箱/手机。docs/api/profile.md 早已按部分更新语义描述该接口。
+// Previously ProfileUpdateRequest used a bare string; Go binding of a missing
+// field yielded an empty string, and the service unconditionally wrote all
+// four columns — so "nickname only" cleared the avatar/email/phone, and
+// "avatar only" cleared the nickname/email/phone. docs/api/profile.md has
+// described this endpoint with partial-update semantics all along.
 
 func TestUpdateProfile_NicknameOnlyPreservesOtherFields(t *testing.T) {
 	service, adminModel, admin := newAvatarService(t)
@@ -48,7 +50,7 @@ func TestUpdateProfile_NicknameOnlyPreservesOtherFields(t *testing.T) {
 	got, err := adminModel.FindByUsername(context.Background(), admin.Username)
 	require.NoError(t, err)
 	assert.Equal(t, "新昵称", got.Nickname)
-	// 关键断言：未携带的字段必须原样保留
+	// Key assertion: fields not carried must be preserved as-is
 	assert.Equal(t, "old@example.com", got.Email, "只改昵称不应清空邮箱")
 	assert.Equal(t, "13800000000", got.Phone, "只改昵称不应清空手机")
 	assert.Equal(t, "avatars/orig.png", got.Avatar, "只改昵称不应清空头像")
@@ -83,7 +85,7 @@ func TestUpdateProfile_EmptyRequestWritesNothing(t *testing.T) {
 	assert.Equal(t, "avatars/orig.png", got.Avatar)
 }
 
-// 显式传空串 = 显式清空，与「未携带」语义区分开。
+// Explicitly passing an empty string = explicit clear, distinguished from the "not carried" semantics.
 func TestUpdateProfile_ExplicitEmptyStringClearsField(t *testing.T) {
 	service, adminModel, admin := newAvatarService(t)
 
@@ -97,12 +99,13 @@ func TestUpdateProfile_ExplicitEmptyStringClearsField(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "", got.Nickname)
 	assert.Equal(t, "", got.Avatar)
-	// 仍只影响显式携带的字段
+	// Only the explicitly carried fields are affected
 	assert.Equal(t, "old@example.com", got.Email)
 }
 
-// 头像只落**裸对象 key**：签名 URL / 带前缀 URL 都会被归一，否则库里存的是
-// 一条会过期的死链（S3/OSS/COS 默认 15min TTL）。
+// The avatar lands only as a **bare object key**: signed URLs / prefixed URLs
+// are both normalized, otherwise the DB would hold an expiring dead link
+// (S3/OSS/COS default 15min TTL).
 func TestUpdateProfile_AvatarStoredAsBareObjectKey(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -129,7 +132,7 @@ func TestUpdateProfile_AvatarStoredAsBareObjectKey(t *testing.T) {
 	}
 }
 
-// 非约定目录的头像地址直接拒绝，避免把任意 URL 存进库当头像。
+// Avatar addresses outside the conventional directory are rejected outright, to avoid storing arbitrary URLs in the DB as the avatar.
 func TestUpdateProfile_RejectsAvatarOutsidePrefix(t *testing.T) {
 	service, _, admin := newAvatarService(t)
 	_, err := service.UpdateProfile(context.Background(), admin.Username, &ProfileUpdateRequest{
@@ -138,17 +141,17 @@ func TestUpdateProfile_RejectsAvatarOutsidePrefix(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---------------------------------------------------------------- 读取侧
-// 读取时现算 URL：库里是裸 key，响应里是可访问地址。
+// ---------------------------------------------------------------- Read side
+// URLs are computed at read time: the DB holds a bare key, the response carries an accessible URL.
 func TestGetProfile_ResolvesAvatarKeyToURL(t *testing.T) {
 	service, _, admin := newAvatarService(t)
 	resp, err := service.GetProfile(context.Background(), admin.Username)
 	require.NoError(t, err)
-	// 无对象存储时退化为 /uploads/ 相对路径（file 驱动形态）
+	// Without object storage it degrades to a /uploads/ relative path (file-driver form)
 	assert.Equal(t, "/uploads/avatars/orig.png", resp.Avatar)
 }
 
-// 签名 URL 每次读取都重新生成，签名过期不会让头像失效。
+// Signed URLs are regenerated on every read, so signature expiry never breaks the avatar.
 func TestGetProfile_SignsFreshURLOnEveryRead(t *testing.T) {
 	service, _, admin := newAvatarService(t)
 	var first string
@@ -164,7 +167,7 @@ func TestGetProfile_SignsFreshURLOnEveryRead(t *testing.T) {
 	assert.NotEmpty(t, first)
 }
 
-// 缓存失效钩子必须在资料更新后被调用，否则读到旧头像。
+// The cache invalidation hook must be invoked after a profile update, otherwise a stale avatar is read.
 func TestUpdateProfile_InvalidatesAdminCache(t *testing.T) {
 	service, _, admin := newAvatarService(t)
 	var called int

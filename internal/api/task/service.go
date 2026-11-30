@@ -46,8 +46,9 @@ func (s *Service) List(ctx context.Context, req *ListRequest) (*ListResponse, er
 	return &ListResponse{Items: result, Total: int(total), Page: pagination.Page, Size: pagination.PageSize}, nil
 }
 
-// OperatorOptions 操作者聚合选项（#23）：当前 scope（含游戏/环境覆盖语义
-// 与 List 一致）下 distinct actor + 留痕条数，供过滤下拉消费。
+// OperatorOptions aggregates operator choices (#23): distinct actors plus
+// their record counts within the current scope (including game/env override
+// semantics consistent with List), for the filter dropdown.
 func (s *Service) OperatorOptions(ctx context.Context, req *ListRequest) (*OperatorOptionsResponse, error) {
 	if req == nil {
 		req = &ListRequest{}
@@ -72,8 +73,9 @@ func (s *Service) OperatorOptions(ctx context.Context, req *ListRequest) (*Opera
 	return &OperatorOptionsResponse{Items: items}, nil
 }
 
-// statusApprovalRequired 是 StartResponse 在政策要求审批时的请求态
-// （区别于任务运行态 tasks.Status*）：/tasks Start 收到该响应不派发任务。
+// statusApprovalRequired is the request state of StartResponse when a policy
+// requires approval (distinct from the task runtime states tasks.Status*):
+// /tasks Start receiving this response dispatches no task.
 const statusApprovalRequired = "approval_required"
 
 func (s *Service) Start(ctx context.Context, req *StartRequest) (*StartResponse, error) {
@@ -98,9 +100,10 @@ func (s *Service) Start(ctx context.Context, req *StartRequest) (*StartResponse,
 		return nil, err
 	}
 
-	// 主体与 /tasks 专属授权门（与 functionInvoke 同语义：/tasks 不能绕过
-	// 函数级 RBAC）。在 Govern 之前——授权失败必须先于审批创建拒绝，防止
-	// 无权限用户制造审批噪音。
+	// Subject and /tasks-specific authorization gate (same semantics as
+	// functionInvoke: /tasks cannot bypass function-level RBAC). This runs before
+	// Govern — an authorization failure must be rejected before an approval is
+	// created, so unauthorized users cannot generate approval noise.
 	admin, roles, err := utils.LoadCurrentAdmin(ctx, s.svcCtx)
 	if err != nil {
 		return nil, err
@@ -119,8 +122,9 @@ func (s *Service) Start(ctx context.Context, req *StartRequest) (*StartResponse,
 		return nil, err
 	}
 
-	// 执行准入（ARCH-024 统一治理）：禁用/分配/主体/政策审批/输入契约与
-	// functionInvoke、调度触发共用同一条 Govern 链，逐次一致。
+	// Execution admission (ARCH-024 unified governance): disable/assignment/
+	// subject/policy approval/input contract share the same Govern chain as
+	// functionInvoke and schedule triggers, consistently on every call.
 	governed, err := functioninvoke.Govern(ctx, s.svcCtx, &functioninvoke.Request{
 		ID:      functionID,
 		GameID:  gameID,
@@ -132,7 +136,8 @@ func (s *Service) Start(ctx context.Context, req *StartRequest) (*StartResponse,
 		return nil, err
 	}
 	if governed.ApprovalRequired {
-		// 政策要求审批：创建审批请求、不派发任务（与 functionInvoke 一致）。
+		// Policy requires approval: create the approval request and dispatch no
+		// task (consistent with functionInvoke).
 		return &StartResponse{
 			Status:           statusApprovalRequired,
 			ApprovalID:       governed.ApprovalID,
@@ -147,7 +152,7 @@ func (s *Service) Start(ctx context.Context, req *StartRequest) (*StartResponse,
 	if env != "" {
 		metadata["env"] = env
 	}
-	// 记录操作者
+	// Record the operator
 	metadata["actor"] = governed.Admin.Username
 
 	// Dispatch through the same path as mode=task function invocation: the
@@ -309,7 +314,7 @@ func buildItem(run *model.TaskRun) Item {
 	if run.FinishedAt != nil {
 		item.FinishedAt = utils.FormatTimestamp(*run.FinishedAt)
 	}
-	// 计算耗时
+	// Compute duration
 	if run.StartedAt != nil && run.FinishedAt != nil {
 		item.DurationMs = run.FinishedAt.Sub(*run.StartedAt).Milliseconds()
 	}
@@ -340,7 +345,7 @@ func buildDetail(run *model.TaskRun) *DetailResponse {
 	if run.FinishedAt != nil {
 		resp.FinishedAt = utils.FormatTimestamp(*run.FinishedAt)
 	}
-	// 计算耗时
+	// Compute duration
 	if run.StartedAt != nil && run.FinishedAt != nil {
 		resp.DurationMs = run.FinishedAt.Sub(*run.StartedAt).Milliseconds()
 	}

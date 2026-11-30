@@ -106,8 +106,9 @@ func TestNormalizeLanguageV2(t *testing.T) {
 // ──────────────────────────────────────────────────────
 
 func TestValidRawJSONV2(t *testing.T) {
-	// 设计债清理：空值短路分支已删（调用方均前置拦截空输入），签名收紧为
-	// (json.RawMessage, error)。
+	// Tech-debt cleanup: the empty-value short-circuit branch was removed
+	// (all callers pre-reject empty input) and the signature tightened to
+	// (json.RawMessage, error).
 
 	// invalid JSON
 	_, err := validRawJSON(json.RawMessage(`{invalid}`), "test")
@@ -247,7 +248,8 @@ func TestIsJSONPointerV2(t *testing.T) {
 func TestBuildExecutionResultV2(t *testing.T) {
 	ctx := context.Background()
 
-	// 设计债清理：纯构造函数无出错路径，error 返回值已随签名收紧删除。
+	// Tech-debt cleanup: a pure constructor has no failure path; the error
+	// return was removed along with the signature tightening.
 
 	// nil response
 	result := buildExecutionResult(ctx, "req-1", nil)
@@ -263,7 +265,7 @@ func TestBuildExecutionResultV2(t *testing.T) {
 	assert.Equal(t, spec.PageExecutionKindApproval, result.Kind)
 	assert.Equal(t, "approval-1", result.ApprovalID)
 
-	// task response（TaskID 双字段已删，仅剩 TaskId）
+	// task response (the duplicate TaskID field is gone; only TaskId remains)
 	result = buildExecutionResult(ctx, "req-3", &function.FunctionInvokeResponse{TaskId: "task-1"})
 	assert.Equal(t, spec.PageExecutionKindTask, result.Kind)
 	assert.Equal(t, "task-1", result.TaskID)
@@ -951,9 +953,10 @@ func TestServiceMenuMultipleCategoriesV2(t *testing.T) {
 	assert.Equal(t, "mail", resp.Items[1].Key)
 }
 
-// U8：rename/default transform 执行语义（受控执行边界）。
+// U8: rename/default transform execution semantics (controlled execution boundary).
 func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
-	// rename + row：整对象按映射表改名，未映射字段丢弃（受控白名单）
+	// rename + row: the whole object is renamed per the mapping table;
+	// unmapped fields are dropped (controlled whitelist)
 	val, found, err := resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourceRow,
 		Transform: &spec.TransformSpec{
@@ -967,7 +970,7 @@ func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
 	assert.True(t, found)
 	assert.JSONEq(t, `{"player_id":"p1","count":3}`, string(val))
 
-	// rename + selection：逐元素应用
+	// rename + selection: applied element-wise
 	val, found, err = resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourceSelection,
 		Transform: &spec.TransformSpec{
@@ -981,7 +984,7 @@ func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
 	assert.True(t, found)
 	assert.JSONEq(t, `[{"player_id":"a"},{"player_id":"b"}]`, string(val))
 
-	// rename：映射键在源对象缺失 → 输出省略该键（不造 null）
+	// rename: a mapping key missing from the source object → the output omits that key (no null is fabricated)
 	val, found, err = resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourceRow,
 		Transform: &spec.TransformSpec{
@@ -995,7 +998,7 @@ func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
 	assert.True(t, found)
 	assert.JSONEq(t, `{"player_id":"p1"}`, string(val))
 
-	// rename：非对象源 → 显式 422（不静默造空对象）
+	// rename: non-object source → explicit 422 (no silent empty object)
 	_, _, err = resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourceRow,
 		Transform: &spec.TransformSpec{
@@ -1007,7 +1010,7 @@ func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
 	})
 	require.Error(t, err)
 
-	// default：源值缺失 → 兜底
+	// default: source value missing → fall back
 	val, found, err = resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourcePageState,
 		Key:  "filter",
@@ -1022,7 +1025,7 @@ func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
 	assert.True(t, found)
 	assert.JSONEq(t, `{"page":1}`, string(val))
 
-	// default：源值为 null → 兜底
+	// default: source value is null → fall back
 	val, found, err = resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourceForm,
 		Path: "/count",
@@ -1037,7 +1040,7 @@ func TestResolveSelectorValueRenameAndDefaultTransforms(t *testing.T) {
 	assert.True(t, found)
 	assert.JSONEq(t, `0`, string(val))
 
-	// default：源有值 → 不覆盖
+	// default: source has a value → no override
 	val, found, err = resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourceForm,
 		Path: "/count",

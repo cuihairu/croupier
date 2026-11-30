@@ -31,7 +31,8 @@ func NewWatchService(svcCtx *svc.ServiceContext) *WatchService {
 // may be lost, data must be fetched).
 type WatchHandler struct {
 	service *WatchService
-	// interval 轮询间隔；默认 5s，测试可缩短以确定性覆盖 changed/ping 分支。
+	// interval poll interval; defaults to 5s, tests may shorten it to
+	// deterministically cover the changed/ping branches.
 	interval time.Duration
 }
 
@@ -141,8 +142,10 @@ func parseNamespaces(raw string) ([]string, error) {
 		seen[ns] = struct{}{}
 		out = append(out, ns)
 	}
-	// 设计债清理：能走到这里说明 Split 产物中至少一个 namespace 合法且首个必不被
-	// seen 去重（seen 初始为空），out 恒非空，原 len(out)==0 分支不可达已删除。
+	// Design-debt cleanup: reaching this point means at least one of Split's
+	// results is a valid namespace and the first is never deduped by seen (seen
+	// starts empty), so out is always non-empty; the old len(out)==0 branch was
+	// unreachable and has been removed.
 	return out, nil
 }
 
@@ -185,17 +188,20 @@ func NewPublicService(svcCtx *svc.ServiceContext) *PublicService {
 	return &PublicService{svcCtx: svcCtx}
 }
 
-// PublicScope 公开配置读端点的客户端声明作用域（AUD-037）。端点匿名可达、
-// 无鉴权中间件可派生 scope，故 SQL 过滤只能来自客户端显式声明的 game/env；
-// 缺省或半声明一律拒绝（400），绝不回落成全局读。
+// PublicScope is the client-declared scope of the public config read endpoint
+// (AUD-037). The endpoint is anonymously reachable and no auth middleware can
+// derive a scope, so SQL filtering must come from a client-declared game/env;
+// missing or half-declared scopes are always rejected (400), never falling back
+// to a global read.
 type PublicScope struct {
 	GameID string
 	Env    string
 }
 
 // List serves GET /public/configs?gameId=g&env=e&ns=iap&keys=a,b。
-// gameId/env 必填（AUD-037）：缺任一即 400——此前端点只按 namespace/key 过滤，
-// 匿名用户可枚举任意 game/env 的 config_versions 值。
+// gameId/env are required (AUD-037): missing either is a 400 — this endpoint
+// filters only by namespace/key, so anonymous users could enumerate
+// config_versions values of any game/env.
 func (h *PublicHandler) List(c *gin.Context) {
 	namespaces, err := parseNamespaces(c.Query("ns"))
 	if err != nil {
@@ -216,8 +222,9 @@ func (h *PublicHandler) List(c *gin.Context) {
 	response.Success(c, gin.H{"items": items})
 }
 
-// publicScopeFromQuery 提取公开端点的 game/env 声明作用域。半声明（只给
-// gameId 不给 env，或反之）视为无效——单一 game_id 无法唯一确定配置面。
+// publicScopeFromQuery extracts the public endpoint's declared game/env scope.
+// A half declaration (gameId without env, or vice versa) is invalid — a single
+// game_id cannot uniquely determine the config plane.
 func publicScopeFromQuery(c *gin.Context) (PublicScope, bool) {
 	scope := PublicScope{
 		GameID: strings.TrimSpace(c.Query("gameId")),
@@ -226,9 +233,10 @@ func publicScopeFromQuery(c *gin.Context) (PublicScope, bool) {
 	return scope, scope.GameID != "" && scope.Env != ""
 }
 
-// latest 返回声明 scope 内的最新版本。SQL 强制 game_id/env 等值过滤，
-// 返回字段固定为白名单（namespace/key/version/value/format/updatedAt）：
-// message、createdBy、game_id/env 不回传。
+// latest returns the newest version within the declared scope. SQL enforces
+// game_id/env equality filtering; returned fields are a fixed whitelist
+// (namespace/key/version/value/format/updatedAt): message, createdBy, and
+// game_id/env are never echoed back.
 func (s *PublicService) latest(ctx context.Context, namespaces, keys []string, scope PublicScope) ([]gin.H, error) {
 	if s.svcCtx == nil || s.svcCtx.ConfigVersionModel == nil {
 		return []gin.H{}, nil

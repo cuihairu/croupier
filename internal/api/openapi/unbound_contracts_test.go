@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// unboundSpecFixture 两个操作：user.list（无绑定 → unbound）与
-// listPlayers（可显式绑定到运行时 player.list → bound 路径）。
+// unboundSpecFixture has two operations: user.list (no binding -> unbound) and
+// listPlayers (can be explicitly bound to the runtime player.list -> bound path).
 func unboundSpecFixture() map[string]interface{} {
 	return map[string]interface{}{
 		"openapi": "3.0.3",
@@ -67,8 +67,9 @@ func contractsByFunctionID(t *testing.T, s *Service) map[string]*model.FunctionC
 	return out
 }
 
-// T4/D4 验收：上传文档（无 agent 参与）后契约直接落库且 executionState
-// =unbound，functionId 为 operationId 的确定性映射。
+// T4/D4 acceptance: after uploading a document (no agent involved) contracts
+// are persisted directly with executionState=unbound, and functionId is a
+// deterministic mapping of operationId.
 func TestService_CreateSourceGeneratesUnboundContracts(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +82,8 @@ func TestService_CreateSourceGeneratesUnboundContracts(t *testing.T) {
 	require.NotEmpty(t, resp.Source.SourceID)
 
 	contracts := contractsByFunctionID(t, service)
-	// camelCase operationId（listPlayers）归一为平台 functionId 字符集。
+	// A camelCase operationId (listPlayers) is normalized to the platform
+	// functionId character set.
 	for _, functionID := range []string{"user.list", "user.create", "listplayers"} {
 		contract, ok := contracts[functionID]
 		require.True(t, ok, "operation %s should materialize a contract", functionID)
@@ -90,8 +92,9 @@ func TestService_CreateSourceGeneratesUnboundContracts(t *testing.T) {
 	}
 }
 
-// T4 验收：重复上传幂等——CreateSource 后 UpdateSource 同文档，契约不
-// 重建、不翻状态、数量不变。
+// T4 acceptance: repeated uploads are idempotent — CreateSource followed by
+// UpdateSource with the same document leaves contracts unrebuilt, state
+// unchanged, and count stable.
 func TestService_UpdateSourceUnboundContractsIdempotent(t *testing.T) {
 	t.Parallel()
 
@@ -115,8 +118,10 @@ func TestService_UpdateSourceUnboundContractsIdempotent(t *testing.T) {
 	}
 }
 
-// T4 验收：已存在 bound 契约的 operation 不降级——显式绑定（provider）
-// 路径产出的 bound 契约在上传管线重放后保持 bound，未绑定操作仍 unbound。
+// T4 acceptance: operations with an existing bound contract are not
+// downgraded — a bound contract produced by the explicit binding (provider)
+// path stays bound after the upload pipeline replays, while unbound operations
+// remain unbound.
 func TestService_UpdateSourceDoesNotDowngradeBoundContract(t *testing.T) {
 	t.Parallel()
 
@@ -127,7 +132,8 @@ func TestService_UpdateSourceDoesNotDowngradeBoundContract(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// listPlayers 显式绑定到运行时已注册的 player.list（agent fixture）。
+	// listPlayers is explicitly bound to the runtime-registered player.list
+	// (agent fixture).
 	_, err = service.CreateBinding(openAPITestContext(), &OpenAPISourceBindingCreateRequest{
 		SourceID:    created.Source.SourceID,
 		OperationID: "listPlayers",

@@ -10,22 +10,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 以下测试文档化本包中不可达的防御分支（对齐 internal/analytics/mq/deadbranch_doc_test.go 惯例）：
+// The tests below document unreachable defensive branches in this package
+// (following internal/analytics/mq/deadbranch_doc_test.go conventions):
 //
-//  1. demo_constants.go buildDemoConstantTemplate（:69/:81）：两次
-//     json.Marshal 的输入均为 string/[]string/map[string]interface{} 组成的
-//     字面结构，序列化恒成功，错误分支不可触发。
-//  2. demo_constants.go buildDemoConstantTemplates（:107）/SeedDemoConstants
-//     （:119）：错误传播链依赖上述恒不发生的 marshal 错误，同样不可触发。
-//  3. generator.go GenerateSingleFunctionTemplates（:28）：
-//     buildSingleFunctionTemplate 唯一出口为构造字面量并返回（:65），
-//     永不返回 nil，tpl==nil 分支不可触发。
-//  4. generator.go RegenerateFromContracts（:221）：GenerateSingleFunctionTemplates
-//     唯一返回语句为 `return nil`，错误传播分支不可触发；因此 handler.go
-//     Regenerate（:422）的 service 错误分支亦不可触发。
-//  5. handler.go validateTemplateParams（:131）：params 经
-//     json.Unmarshal 得到，[]TemplateParam 中的 RawMessage 字段必然是
-//     合法 JSON 子文档，再 Marshal 恒成功，错误分支不可触发。
+//  1. demo_constants.go buildDemoConstantTemplate (:69/:81): both
+//     json.Marshal calls receive literal structures made of
+//     string/[]string/map[string]interface{}, serialization always
+//     succeeds, and the error branch cannot trigger.
+//  2. demo_constants.go buildDemoConstantTemplates (:107) /
+//     SeedDemoConstants (:119): the error propagation chain depends on the
+//     marshal errors above that never happen, so they cannot trigger either.
+//  3. generator.go GenerateSingleFunctionTemplates (:28):
+//     buildSingleFunctionTemplate has a single exit that constructs a
+//     literal and returns it (:65); it never returns nil, so the
+//     tpl==nil branch cannot trigger.
+//  4. generator.go RegenerateFromContracts (:221):
+//     GenerateSingleFunctionTemplates' only return statement is `return nil`,
+//     so the error propagation branch cannot trigger; consequently the
+//     service error branch of handler.go Regenerate (:422) cannot trigger
+//     either.
+//  5. handler.go validateTemplateParams (:131): params come from
+//     json.Unmarshal, so the RawMessage fields in []TemplateParam are
+//     necessarily valid JSON sub-documents and re-Marshaling always
+//     succeeds; the error branch cannot trigger.
 
 func TestBuildDemoConstantTemplatesNeverFailsV11(t *testing.T) {
 	templates, err := buildDemoConstantTemplates()

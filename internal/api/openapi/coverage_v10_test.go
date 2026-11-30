@@ -1,9 +1,10 @@
 package openapi
 
-// 覆盖目标（组 B）：hasRegisteredFunction 遍历 registry 时跳过 nil 会话条目。
-// 用一个任何 agent/DB 都不持有的 functionID 触发全量遍历（无早退），
-// 使 nil 会话的 continue 分支确定性命中（既有 v9 用例因 map 遍历顺序
-// 随机可能在命中前早退，覆盖率不稳定）。
+// Coverage target (group B): hasRegisteredFunction skips nil session entries
+// when walking the registry. Use a functionID held by no agent/DB to force a
+// full traversal (no early return) so the nil-session continue branch is hit
+// deterministically (existing v9 cases can return early before hitting it due
+// to random map iteration order, making coverage unstable).
 
 import (
 	"context"
@@ -14,9 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// registeredFunctionMetaInScope 的 nil 会话跳过同样受 map 遍历顺序影响：
-// 用一个只存在于 functions 表（registry 无）的 functionID 逼出对 agent
-// 全集的确定性遍历，nil 分支必命中，兜底 DB 路径返回 true。
+// The nil-session skip in registeredFunctionMetaInScope is likewise affected by
+// map iteration order: use a functionID present only in the functions table
+// (not in the registry) to force a deterministic traversal of all agents so the
+// nil branch is always hit and the DB fallback path returns true.
 func TestV10RegisteredFunctionMeta_SkipsNilSessionViaDBFallback(t *testing.T) {
 	service, _ := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	require.NoError(t, service.svcCtx.DB.Create(&model.Function{
@@ -45,18 +47,19 @@ func TestV10HasRegisteredFunction_SkipsNilSessionDeterministically(t *testing.T)
 	store.AgentsUnsafe()["nil-agent-v10"] = nil
 	store.Mu().Unlock()
 
-	// functionID 在任何 agent 与 functions 表都不存在：两个数据源都
-	// 必须被完整遍历（nil 会话条目被跳过），最终返回 false。
+	// The functionID exists in neither any agent nor the functions table: both
+	// data sources must be fully traversed (nil session entries skipped) and
+	// the result is false.
 	assert.False(t, hasRegisteredFunction(context.Background(), service.svcCtx, "definitely.missing.fn.v10"))
 
-	// 缩回去，不影响其他用例的共享 store（每个用例独立 service，
-	// 此处仅为语义完整）。
+	// Shrink it back so other cases sharing the store are unaffected (each
+	// case has its own service; this is purely for semantic completeness).
 	store.Mu().Lock()
 	delete(store.AgentsUnsafe(), "nil-agent-v10")
 	store.Mu().Unlock()
 }
 
-// 已注册函数仍应命中（nil 条目不中断遍历）。
+// A registered function must still be found (nil entries do not break traversal).
 func TestV10HasRegisteredFunction_RegisteredStillFound(t *testing.T) {
 	service, _ := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	store := service.svcCtx.RegistryStore

@@ -1,8 +1,9 @@
-// 覆盖目标（coverage final）：
-//  1. Service.List：src.List 返回错误（路径含 ".." 被 cleanPath 拒绝）
-//     → 错误向上传播（service.go:112）。
-//  2. Service.Write：可写源 ws.Write 失败（gorm create 回调对 config_versions
-//     注入错误，版本写入失败）→ 错误向上传播（service.go:168）。
+// Coverage targets (coverage final):
+//  1. Service.List: src.List returns an error (path containing ".." rejected by cleanPath)
+//     → the error propagates upward (service.go:112).
+//  2. Service.Write: writable source ws.Write fails (gorm create callback injects an
+//     error for config_versions, version write fails) → the error propagates upward
+//     (service.go:168).
 package configexplorer
 
 import (
@@ -28,11 +29,11 @@ func TestList_SourceListError_RejectsTraversalDir(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid path segment")
 }
 
-// explorerCovSchemaCache 供语句表名解析缓存复用。
+// explorerCovSchemaCache is the cache reused for statement table-name resolution.
 var explorerCovSchemaCache = &sync.Map{}
 
-// explorerCovTable 解析当前语句操作的物理表（显式 Table 优先，其次
-// Model/Dest 的 schema）。
+// explorerCovTable resolves the physical table the current statement operates on
+// (explicit Table first, then the schema of Model/Dest).
 func explorerCovTable(tx *gorm.DB) string {
 	if tx.Statement == nil {
 		return ""
@@ -56,8 +57,8 @@ func TestWrite_SourceWriteFails(t *testing.T) {
 	db := svcCtx.DB
 	id := seedBinding(t, db, "demo", "prod", "croupier-src", model.ConfigSourceTypeCroupier, `{}`)
 
-	// croupier 源的应急编辑 = 注册新 ConfigVersion：对 config_versions 的
-	// create 注入错误，模拟版本写入失败。
+	// Emergency edits on a croupier source register a new ConfigVersion: inject an
+	// error into creates on config_versions to simulate a version write failure.
 	require.NoError(t, db.Callback().Create().Before("gorm:create").
 		Register("explorer_cov:write_fail", func(tx *gorm.DB) {
 			if explorerCovTable(tx) == "config_versions" {

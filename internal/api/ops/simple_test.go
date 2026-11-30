@@ -133,14 +133,16 @@ func TestServiceOpsAgentSystemInfo(t *testing.T) {
 	resp, err := s.OpsAgentSystemInfo(ctx, &OpsAgentSystemInfoRequest{AgentID: "agent-1"})
 	require.NoError(t, err)
 	assert.Equal(t, "linux", resp.SystemInfo.OS)
-	// §10.5：降级视图的指纹随注册标签在列。
+	// §10.5: the degraded view carries the fingerprint in the registration labels.
 	assert.Equal(t, "fp-tier3", resp.SystemInfo.AgentBinarySha256)
 	assert.Equal(t, "1.2.3", resp.SystemInfo.AgentVersion)
 }
 
-// TestServiceOpsAgentSystemInfoDBAnchor 钉四级数据面第 4 级：registry 内存
-// 视图没有（会话已过期软删）、DB 里 agent_sessions 行仍在——Unscoped 读出
-// 最后已知版本与指纹，锚点跨 server 重启与会话 TTL 存活。
+// TestServiceOpsAgentSystemInfoDBAnchor pins tier 4 of the four-level data
+// plane: the in-memory registry view is gone (the session expired and was soft
+// deleted) while the agent_sessions row remains in the DB — Unscoped reads back
+// the last known version and fingerprint, so the anchor survives server
+// restarts and session TTL.
 func TestServiceOpsAgentSystemInfoDBAnchor(t *testing.T) {
 	t.Parallel()
 
@@ -171,7 +173,7 @@ func TestServiceOpsAgentSystemInfoDBAnchor(t *testing.T) {
 	assert.Equal(t, "3.4.5", resp.SystemInfo.AgentVersion)
 	assert.Equal(t, "fp-db-anchor", resp.SystemInfo.AgentBinarySha256)
 
-	// DB 里也没有 → 既有 not found 语义不变。
+	// Absent in the DB too -> the existing not found semantics are unchanged.
 	_, err = s.OpsAgentSystemInfo(ctx, &OpsAgentSystemInfoRequest{AgentID: "ghost"})
 	assert.Error(t, err)
 }
@@ -1351,10 +1353,12 @@ func TestOpsAgentProcessSchedulePauseHandler(t *testing.T) {
 	assert.GreaterOrEqual(t, rec.Code, http.StatusBadRequest)
 }
 
-// TestProcessActionHandlersAcceptEmptyBody 钉死进程动作面的绑定形态：面板发的
-// 是无 body POST，bindOpsRequest 的 ShouldBindJSON 对空 body 报 EOF
-// （400 bad_request），三条既有路由在线上一律失效。入参唯一来源是路径
-// （agentId/name），处理器必须走 c.Param 而非 body 绑定。
+// TestProcessActionHandlersAcceptEmptyBody pins the binding shape of the
+// process action endpoints: the panel sends a bodyless POST, and
+// bindOpsRequest's ShouldBindJSON reports EOF on an empty body (400
+// bad_request), so the three existing routes all fail in production. The only
+// input source is the path (agentId/name); handlers must use c.Param rather
+// than body binding.
 func TestProcessActionHandlersAcceptEmptyBody(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)
@@ -1383,9 +1387,10 @@ func TestProcessActionHandlersAcceptEmptyBody(t *testing.T) {
 		if strings.Contains(body, "EOF") {
 			t.Fatalf("%s: empty-body POST rejected at binding: status=%d body=%s", sub, rec.Code, body)
 		}
-		// AUD-047 opaque：内部错误原文（ops client unavailable）只进日志，
-		// 到达服务侧的回归信号改为——绑定未拒（无 EOF）且落 500 opaque 兜底，
-		// 而非绑定层 400。
+		// AUD-047 opaque: the raw internal error (ops client unavailable) only
+		// goes to logs; the regression signal for reaching the service is
+		// instead: binding did not reject (no EOF) and a 500 opaque fallback
+		// was returned, rather than a binding-layer 400.
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(body, "internal_error") {
 			t.Fatalf("%s: request did not reach agent ops service: status=%d body=%s", sub, rec.Code, body)
 		}

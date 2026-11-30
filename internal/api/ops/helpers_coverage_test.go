@@ -9,15 +9,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 覆盖 helpers.go 低覆盖函数的防御分支 + 正常路径（空 ServiceContext）。
+// Coverage for the defensive branches and normal paths (empty ServiceContext)
+// of the low-coverage functions in helpers.go.
 
 func TestOpsAgentsList_NilSvc(t *testing.T) {
-	// nil svcCtx → 空列表
+	// nil svcCtx → empty list
 	resp, err := opsAgentsList(context.Background(), nil, &OpsAgentsListRequest{})
 	require.NoError(t, err)
 	assert.Empty(t, resp.Agents)
 
-	// 空 svcCtx（RegistryStore nil）→ 空列表
+	// empty svcCtx (RegistryStore nil) → empty list
 	resp2, err := opsAgentsList(context.Background(), &svc.ServiceContext{}, &OpsAgentsListRequest{})
 	require.NoError(t, err)
 	assert.Empty(t, resp2.Agents)
@@ -26,7 +27,7 @@ func TestOpsAgentsList_NilSvc(t *testing.T) {
 func TestOpsNodeCommands_Validation(t *testing.T) {
 	svcCtx := &svc.ServiceContext{}
 
-	// nodeId 为空 → BadRequest
+	// empty nodeId → BadRequest
 	_, err := opsNodeDrain(context.Background(), svcCtx, &OpsNodeCommandsRequest{NodeId: ""})
 	assert.Error(t, err)
 
@@ -36,7 +37,7 @@ func TestOpsNodeCommands_Validation(t *testing.T) {
 	_, err = opsNodeUndrain(context.Background(), svcCtx, &OpsNodeCommandsRequest{NodeId: ""})
 	assert.Error(t, err)
 
-	// nodeId 非空但 AgentSessionResolver nil → 内部错误
+	// non-empty nodeId but nil AgentSessionResolver → internal error
 	_, err = opsNodeDrain(context.Background(), svcCtx, &OpsNodeCommandsRequest{NodeId: "node-1"})
 	assert.Error(t, err)
 }
@@ -46,17 +47,17 @@ func TestOpsHealthRun_Validation(t *testing.T) {
 	_, err := opsHealthRun(context.Background(), &svc.ServiceContext{}, nil)
 	assert.Error(t, err)
 
-	// 空 ID → BadRequest
+	// empty ID → BadRequest
 	_, err = opsHealthRun(context.Background(), &svc.ServiceContext{}, &OpsHealthRunRequest{ID: ""})
 	assert.Error(t, err)
 
-	// OpsStateStore nil → 内部错误
+	// nil OpsStateStore → internal error
 	_, err = opsHealthRun(context.Background(), &svc.ServiceContext{}, &OpsHealthRunRequest{ID: "hc-1"})
 	assert.Error(t, err)
 }
 
 func TestOpsBackupDelete_Validation(t *testing.T) {
-	// BackupModel nil → no-op 成功
+	// nil BackupModel → no-op success
 	resp, err := opsBackupDelete(context.Background(), &svc.ServiceContext{}, &OpsBackupDeleteRequest{ID: "bk-1"})
 	require.NoError(t, err)
 	assert.True(t, resp.Deleted)
@@ -69,7 +70,7 @@ func TestOpsBackupDownload_Validation(t *testing.T) {
 }
 
 func TestOpsConfig_NilSettings(t *testing.T) {
-	// 空 svcCtx + settings 未初始化 → 走 env 回落分支
+	// empty svcCtx + uninitialized settings → takes the env fallback branch
 	resp, err := opsConfig(context.Background(), &svc.ServiceContext{}, &OpsConfigRequest{})
 	require.NoError(t, err)
 	assert.NotNil(t, resp)

@@ -68,7 +68,8 @@ func seedLogsFixtures(t *testing.T, db *gorm.DB) {
 	}
 	require.NoError(t, db.Create(&logs).Error)
 	runs := []model.TaskRun{
-		// AUD-058：终态任务需带 finished_at（清理以终态时间为边界）
+		// AUD-058: terminal-state tasks need finished_at (cleanup uses the
+		// terminal timestamp as its cutoff boundary)
 		{Model: gorm.Model{CreatedAt: old, UpdatedAt: old}, TaskID: "t-old", FunctionID: "job.old", Status: "success", FinishedAt: &old},
 		{Model: gorm.Model{CreatedAt: recent, UpdatedAt: recent}, TaskID: "t-new", FunctionID: "job.new", Status: "success", FinishedAt: &recent},
 	}
@@ -86,13 +87,13 @@ func TestLogsGet_SnapshotShape(t *testing.T) {
 
 	var body LogsSnapshotResponse
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	// L3 默认 0 → effective 走配置文件缺省（各 7 天）
+	// L3 defaults to 0 -> effective falls back to config file defaults (7 days each)
 	assert.Equal(t, 0, body.Settings.RetentionDays)
 	assert.Equal(t, 7, body.Effective.ExecutionLogDays)
 	assert.Equal(t, 7, body.Effective.TaskLogDays)
-	// 服务器日志视图：未配置 file 输出 → stdout
+	// Server log view: no file output configured -> stdout
 	assert.Equal(t, "stdout", body.ServerLog.Output)
-	// 三张留痕表体量
+	// Row counts of the three audit-trail tables
 	require.Len(t, body.Tables, 3)
 	byName := map[string]LogTableView{}
 	for _, tv := range body.Tables {
@@ -127,7 +128,7 @@ func TestLogsPut_WriteAndReject(t *testing.T) {
 	initLogsSettings(t)
 	r, _ := setupLogsRouter(t, nil)
 
-	// 合法写入
+	// Valid write
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/ops/logs", strings.NewReader(`{"log.retentionDays":14}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -138,7 +139,7 @@ func TestLogsPut_WriteAndReject(t *testing.T) {
 	assert.Equal(t, 14, body.Settings.RetentionDays)
 	assert.Equal(t, "database", body.Settings.Sources["retentionDays"])
 
-	// 拒绝：未知键 / 负数 / 越界
+	// Rejections: unknown key / negative / out of range
 	cases := []struct {
 		name string
 		body string
@@ -175,7 +176,7 @@ func TestLogsCleanup_DeletesOnlyBeforeCutoff(t *testing.T) {
 	assert.Equal(t, int64(1), body.TaskRunsDeleted)
 	assert.NotEmpty(t, body.Cutoff)
 
-	// 各表仅剩新记录
+	// Only the recent records remain in each table
 	var logCount, runCount int64
 	require.NoError(t, svcCtx.DB.Model(&model.ExecutionLog{}).Count(&logCount).Error)
 	require.NoError(t, svcCtx.DB.Model(&model.TaskRun{}).Count(&runCount).Error)
@@ -206,8 +207,9 @@ func TestLogsCleanup_Rejections(t *testing.T) {
 	}
 }
 
-// TestLogsCleanup_RetentionFanoutPath LogRetention 存在时走 PurgeBefore
-// （multiGame fanout 同路径；单库下行为与直清一致）。
+// TestLogsCleanup_RetentionFanoutPath uses PurgeBefore when LogRetention is
+// present (multiGame fanout takes the same path; on a single database the
+// behavior matches a direct cleanup).
 func TestLogsCleanup_RetentionFanoutPath(t *testing.T) {
 	initLogsSettings(t)
 	r, svcCtx := setupLogsRouter(t, func(s *svc.ServiceContext) {
@@ -232,7 +234,8 @@ func TestLogsCleanup_RetentionFanoutPath(t *testing.T) {
 	assert.Equal(t, int64(2), runCount, "task_runs 不受 execution scope 影响")
 }
 
-// TestBuildServerLogView_FileOutput 配置 file 输出时读目录计数（含当前文件）。
+// TestBuildServerLogView_FileOutput counts directory contents when file output
+// is configured (including the current file).
 func TestBuildServerLogView_FileOutput(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"croupier.log", "croupier-2026-09-01T00-00-00.000.log", "croupier-2026-09-02T00-00-00.000.log", "other.log"} {
@@ -252,7 +255,8 @@ func TestBuildServerLogView_FileOutput(t *testing.T) {
 	assert.Equal(t, 3, view.FileCount, "当前文件 + 两个轮转备份，other.log 不计")
 }
 
-// TestBuildLogTableViews_NilDB 库不可达时 Rows=-1 降级，不 panic。
+// TestBuildLogTableViews_NilDB degrades to Rows=-1 when the database is
+// unreachable, without panicking.
 func TestBuildLogTableViews_NilDB(t *testing.T) {
 	views := buildLogTableViews(&svc.ServiceContext{})
 	require.Len(t, views, 3)

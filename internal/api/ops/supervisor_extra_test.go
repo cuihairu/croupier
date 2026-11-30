@@ -1,13 +1,14 @@
 package ops
 
-// supervisor.go 补测：supervisorStateString 的 STARTING/STOPPING 臂、
-// summarizeSupervised 与 agentSupervisorFromEntry 的 nil 快照跳过、两个
-// supervisor 视图函数的 metrics store 未装配守卫、supervisor 日志拉取的
-// 默认 tail 上限与往返面。
+// Additional coverage for supervisor.go: the STARTING/STOPPING arms of
+// supervisorStateString, the nil-snapshot skips in summarizeSupervised and
+// agentSupervisorFromEntry, the metrics store not-wired guards for the two
+// supervisor view functions, and the default tail cap and round-trip surface
+// of supervisor log fetching.
 //
-// 诚实缺口：opsAgentSupervisorLog 的 svcCtx==nil 守卫不可达——requireAgentScope
-// 先于它检查 svcCtx 并报 "registry store unavailable"，无输入能穿过前者而
-// 保持 svcCtx 为 nil。
+// Honest gap: the svcCtx==nil guard in opsAgentSupervisorLog is unreachable —
+// requireAgentScope checks svcCtx first and reports "registry store
+// unavailable", so no input can pass the former while keeping svcCtx nil.
 
 import (
 	"context"
@@ -28,7 +29,7 @@ func TestSupervisorStateStringStartingStopping(t *testing.T) {
 }
 
 func TestSummarizeSupervisedSkipsNilSnapshot(t *testing.T) {
-	// nil 元素跳过，不 panic；剩余全 RUNNING 无标记 → ok
+	// nil elements are skipped without panic; remaining all RUNNING with no flags → ok
 	s := summarizeSupervised([]*opsv1.SupervisedProcessSnapshot{
 		nil,
 		{Name: "game", State: opsv1.ProcessState_PROCESS_STATE_RUNNING},
@@ -64,7 +65,7 @@ func TestOpsAgentSupervisorMetricsStoreGuards(t *testing.T) {
 }
 
 func TestOpsAgentSupervisorLogBranches(t *testing.T) {
-	// GetClient 失败（resolver 未装配）→ "ops client unavailable"
+	// GetClient failure (resolver not wired) → "ops client unavailable"
 	store := registry.NewStore()
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{AgentID: "a1", GameID: "demo", Env: "prod"}))
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo", Env: "prod"})
@@ -72,7 +73,7 @@ func TestOpsAgentSupervisorLogBranches(t *testing.T) {
 	_, err := opsAgentSupervisorLog(ctx, &svc.ServiceContext{RegistryStore: store}, &OpsAgentSupervisorLogRequest{AgentID: "a1"})
 	require.ErrorContains(t, err, "ops client unavailable")
 
-	// 往返面：MaxBytes<=0 → 默认 tail；罐头内容原样返回
+	// Round-trip surface: MaxBytes<=0 → default tail; canned content returned verbatim
 	caller := &fakeCaller{respFor: map[uint32]proto.Message{
 		protocol.MsgGetSupervisorLogRequest: &opsv1.GetSupervisorLogResponse{Content: []byte("line1\n"), Truncated: true},
 	}}

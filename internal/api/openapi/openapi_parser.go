@@ -42,8 +42,8 @@ func normalizeRawSource(raw json.RawMessage) ([]byte, string, error) {
 	}
 	if json.Valid(trimmed) {
 		var compacted bytes.Buffer
-		// 设计债清理：trimmed 已通过 json.Valid 校验，Compact 对合法 JSON
-		// 恒成功，原 err 分支不可达已删除。
+		// Design-debt cleanup: trimmed has passed json.Valid, so Compact always
+		// succeeds for valid JSON; the unreachable original err branch was removed.
 		_ = json.Compact(&compacted, trimmed)
 		return compacted.Bytes(), "json", nil
 	}
@@ -97,9 +97,10 @@ func (s *Service) parseValidSource(spec json.RawMessage) (*parsedOpenAPISource, 
 	return parsed, format, nil
 }
 
-// parseOpenAPISource 解析并校验 OpenAPI 源，所有失败（扫描/解析/校验/版本）
-// 一律以 Diagnostics 承载而非 error。
-// 设计债清理：原实现的全部出口均返回 nil error，error 返回值已随签名收紧删除。
+// parseOpenAPISource parses and validates an OpenAPI source; all failures (scanning,
+// parsing, validation, version) are reported as Diagnostics rather than errors.
+// Design-debt cleanup: every exit in the original implementation returned a nil error,
+// so the error return was removed with the signature.
 func parseOpenAPISource(raw []byte) *parsedOpenAPISource {
 	parsed := &parsedOpenAPISource{Spec: json.RawMessage(raw)}
 	parsed.Diagnostics = append(parsed.Diagnostics, scanOpenAPISourceRaw(raw)...)
@@ -221,9 +222,10 @@ func extractSourceOperations(doc *openapi3.T, diags []spec.Diagnostic) ([]OpenAP
 		operation.Request = driveropenapi.ExtractRequest(candidate.path, candidate.method, doc.Paths.Find(candidate.path), candidate.op)
 		items = append(items, operation)
 	}
-	// 设计债清理：openAPIMethodOperations 按 (path, method) 唯一产出候选
-	// （pathItem 的每方法字段单值），items 不存在 (Path,Method) 重复对，
-	// 原第三级 OperationID tie-break 恒不可达已删除，两级已构成全序。
+	// Design-debt cleanup: openAPIMethodOperations yields unique candidates by
+	// (path, method) (each method field of a pathItem holds a single value), so items
+	// cannot contain duplicate (Path, Method) pairs. The original third-level OperationID
+	// tie-break was unreachable and was removed; the two existing levels form a total order.
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Path != items[j].Path {
 			return items[i].Path < items[j].Path
@@ -678,9 +680,9 @@ func openAPIRequestSchema(op *openapi3.Operation) string {
 	if len(deduped) > 0 {
 		root["required"] = deduped
 	}
-	// 设计债清理：root 的 properties 值均为 json.Marshal 产物（合法 JSON
-	// 子串），对 map[string]json.RawMessage 再 Marshal 恒成功，
-	// 原 err 分支不可达已删除。
+	// Design-debt cleanup: all properties values in root are json.Marshal outputs
+	// (valid JSON fragments), so re-marshaling map[string]json.RawMessage always succeeds
+	// and the unreachable original err branch was removed.
 	raw, _ := json.Marshal(root)
 	return string(raw)
 }

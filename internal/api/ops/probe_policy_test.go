@@ -12,8 +12,8 @@ func validPolicyContent() string {
 	return `{"interval":"30s","targets":[{"target":"db-primary","interval":"10s"}],"windows":[{"start":"19:00","end":"23:00","interval":"8s"}]}`
 }
 
-// newProbePolicyService 复用 capture gates 的 harness（同构：:memory: sqlite +
-// config_versions 表 + demo/prod scope ctx）。
+// newProbePolicyService reuses the capture gates harness (isomorphic: :memory: sqlite +
+// config_versions table + demo/prod scope ctx).
 func newProbePolicyService(t *testing.T) (*Service, context.Context) {
 	return newCaptureGatesService(t)
 }
@@ -87,11 +87,11 @@ func TestProbePolicyPutValidation(t *testing.T) {
 			t.Fatalf("%s: error code = %d, want 422", name, code)
 		}
 	}
-	// 校验失败不得落版本。
+	// Validation failures must not create a version.
 	if got, err := s.ProbePolicyGet(ctx); err != nil || got.Version != 0 {
 		t.Fatalf("post-validation-failure get = %+v, %v; want unpublished", got, err)
 	}
-	// 未知键放行（前向扩展不需要改面板）。
+	// Unknown keys are allowed (forward extension does not require a panel change).
 	if _, err := s.ProbePolicyPut(ctx, &ProbePolicyPutRequest{Content: `{"interval":"30s","future":{"x":1}}`}); err != nil {
 		t.Fatalf("unknown key must pass: %v", err)
 	}
@@ -119,12 +119,12 @@ func TestProbePolicyValidate(t *testing.T) {
 	} else if code := httpCode(err); code != 422 {
 		t.Fatalf("validate failure: code = %d, want 422", code)
 	}
-	// autoBoost=false 预览。
+	// Preview with autoBoost=false.
 	resp, err = s.ProbePolicyValidate(&ProbePolicyValidateRequest{Content: `{"autoBoost":false}`})
 	if err != nil || resp.AutoBoostOn {
 		t.Fatalf("autoBoost=false summary = %+v, %v", resp, err)
 	}
-	// dry-run 无副作用。
+	// dry-run has no side effects.
 	got, err := s.ProbePolicyGet(context.Background())
 	if err == nil && got.Version != 0 {
 		t.Fatalf("validate must not persist, version = %d", got.Version)
@@ -140,7 +140,7 @@ func TestProbePolicyRollbackAndVersions(t *testing.T) {
 		t.Fatalf("put v2: %v", err)
 	}
 
-	// 回滚到 v1：新版本号 3，内容=v1，版本日志不可变。
+	// Roll back to v1: new version 3, content=v1, version log immutable.
 	resp, err := s.ProbePolicyRollback(ctx, &ProbePolicyRollbackRequest{Version: 1, Message: "undo"})
 	if err != nil {
 		t.Fatalf("rollback: %v", err)
@@ -156,7 +156,7 @@ func TestProbePolicyRollbackAndVersions(t *testing.T) {
 		t.Fatalf("message = %q", rec.Message)
 	}
 
-	// 不存在的版本 → 404；版本号非法 → 422。
+	// Unknown version → 404; invalid version number → 422.
 	if _, err := s.ProbePolicyRollback(ctx, &ProbePolicyRollbackRequest{Version: 9}); err == nil {
 		t.Fatal("unknown version must be rejected")
 	} else if code := httpCode(err); code != 404 {
@@ -166,7 +166,7 @@ func TestProbePolicyRollbackAndVersions(t *testing.T) {
 		t.Fatal("version 0 must be rejected")
 	}
 
-	// 版本历史倒序。
+	// Version history in reverse order.
 	items, err := s.ProbePolicyVersionsGet(ctx)
 	if err != nil {
 		t.Fatalf("versions: %v", err)
@@ -174,7 +174,7 @@ func TestProbePolicyRollbackAndVersions(t *testing.T) {
 	if len(items) != 3 || items[0].Version != 3 || items[2].Version != 1 {
 		t.Fatalf("versions = %+v, want [3 2 1]", items)
 	}
-	// scope 隔离：其他 env 无历史。
+	// Scope isolation: other env has no history.
 	other := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo", Env: "dev"})
 	if items, err := s.ProbePolicyVersionsGet(other); err != nil || len(items) != 0 {
 		t.Fatalf("other env versions = %+v, %v; want empty", items, err)
@@ -183,7 +183,7 @@ func TestProbePolicyRollbackAndVersions(t *testing.T) {
 
 func TestProbePolicyRollbackRejectsContentFailingCurrentValidation(t *testing.T) {
 	s, ctx := newProbePolicyService(t)
-	// 模拟校验规则演进后的存量坏行：直插 model 绕过服务层校验。
+	// Simulate a legacy bad row after validation rules evolved: insert via the model to bypass service-layer validation.
 	if _, err := s.svcCtx.ConfigVersionModel.CreateWithMeta(ctx, model.ConfigVersionPayload{
 		Key: "probe.policy", Content: `{"interval":`, Format: "json",
 		GameID: "demo", Env: "prod", Namespace: model.ConfigNamespaceOps,
@@ -212,13 +212,13 @@ func TestProbePolicyPutOptimisticLock(t *testing.T) {
 	if _, err := s.ProbePolicyPut(ctx, &ProbePolicyPutRequest{Content: `{"interval":"60s"}`, BaseVersion: 1}); err != nil {
 		t.Fatalf("put v2 with base 1: %v", err)
 	}
-	// 基线过期 → 409。
+	// Stale base version → 409.
 	if _, err := s.ProbePolicyPut(ctx, &ProbePolicyPutRequest{Content: validPolicyContent(), BaseVersion: 1}); err == nil {
 		t.Fatal("stale base version must conflict")
 	} else if code := httpCode(err); code != 409 {
 		t.Fatalf("stale base: code = %d, want 409", code)
 	}
-	// 冲突不落版本：latest 仍是 v2。
+	// A conflict creates no version: latest is still v2.
 	if got, err := s.ProbePolicyGet(ctx); err != nil || got.Version != 2 {
 		t.Fatalf("get after conflict = %+v, %v; want v2", got, err)
 	}

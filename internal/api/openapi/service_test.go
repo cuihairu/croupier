@@ -49,9 +49,10 @@ func setupOpenAPITestServiceWithAudit(t *testing.T, permissions ...string) (*Ser
 	return setupOpenAPITestServiceWithDSN(t, ":memory:", permissions...)
 }
 
-// setupOpenAPITestServiceWithDSN 以指定 DSN 构建测试服务。摘要管线用例
-// 需要文件型库：T2 模板联动在事务内经独立连接写全局模板表，:memory: 下
-// 每连接是独立数据库，会得到空库假失败。
+// setupOpenAPITestServiceWithDSN builds a test service with the given DSN. Summary
+// pipeline cases need a file-backed DB: T2 template linkage writes the global template
+// table via a separate connection inside a transaction, and with :memory: each
+// connection is its own database, producing a false empty-DB failure.
 func setupOpenAPITestServiceWithDSN(t *testing.T, dsn string, permissions ...string) (*Service, context.Context, *audit.InMemoryAuditStore) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
@@ -1181,16 +1182,18 @@ func TestService_CreateBindingRebuildsContractAndProposal(t *testing.T) {
 	assert.NotEmpty(t, proposal.PageSpec)
 }
 
-// 不同名绑定（functionId != operationId 派生 ID）取代 operationId 名下的
-// unbound 物料：绑定时即清理（与上传重放的 removeSupersededUnboundContract
-// 对称）。否则资源语义槽位出现同源双候选 → unresolved conflict → resource
-// proposal 被降级 needs_review（real-dashboard openapi-crud 回归，T4 起上传
-// 即物化 unbound 契约后暴露）。同名绑定（T6 原地翻转）不受影响，见上例。
+// A differently-named binding (functionId != the operationId-derived ID) supersedes the
+// unbound artifacts held under the operationId: cleaned up at bind time (symmetric with
+// the upload replay's removeSupersededUnboundContract). Otherwise the resource semantics
+// slot ends up with two candidates from the same source → unresolved conflict → the
+// resource proposal is demoted to needs_review (real-dashboard openapi-crud regression,
+// exposed from T4 on, when upload materializes unbound contracts). Same-name bindings
+// (T6's in-place flip) are unaffected; see the example above.
 func TestService_CreateBindingRemovesSupersededUnboundContract(t *testing.T) {
 	t.Parallel()
 
 	service := setupOpenAPITestService(t)
-	// 绑定目标：与 operationId（player.list）不同名的运行时函数。
+	// Binding target: a runtime function named differently from the operationId (player.list).
 	require.NoError(t, service.svcCtx.RegistryStore.UpsertAgent(&registry.AgentSession{
 		AgentID: "agent-players",
 		GameID:  "demo-game",
@@ -1245,7 +1248,7 @@ func TestService_CreateBindingRemovesSupersededUnboundContract(t *testing.T) {
 	created, err := service.CreateSource(openAPITestContext(), &OpenAPISourceCreateRequest{Spec: rawSpec(t, specDoc)})
 	require.NoError(t, err)
 
-	// 上传即物化：operationId 名下先生成 unbound 契约。
+	// Upload materializes immediately: the unbound contract is created under the operationId first.
 	contractModel := model.NewFunctionContractModel(service.svcCtx.DB)
 	unbound, err := contractModel.FindByScopeAndFunctionID(openAPITestContext(), "demo-game", "development", "player.list")
 	require.NoError(t, err, "上传后应存在 operationId 名下的 unbound 契约")
@@ -1259,14 +1262,14 @@ func TestService_CreateBindingRemovesSupersededUnboundContract(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 被取代的 unbound 行已清理；bound 契约落在绑定函数名下。
+	// The superseded unbound row is cleaned up; the bound contract lives under the bound function.
 	_, err = contractModel.FindByScopeAndFunctionID(openAPITestContext(), "demo-game", "development", "player.list")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "不同名绑定应清理 operationId 名下的 unbound 物料")
 	bound, err := contractModel.FindByScopeAndFunctionID(openAPITestContext(), "demo-game", "development", "players.player.list")
 	require.NoError(t, err)
 	assert.Equal(t, string(dashspec.ExecutionStateBound), bound.ExecutionState)
 
-	// 资源语义无残留冲突，proposal 质量不被降级。
+	// Resource semantics have no residual conflicts; proposal quality is not demoted.
 	semantics, err := model.NewCapabilitySemanticsModel(service.svcCtx.DB).FindByScopeAndResourceKey(openAPITestContext(), "demo-game", "development", "player")
 	require.NoError(t, err)
 	var conflicts []dashspec.SemanticConflict

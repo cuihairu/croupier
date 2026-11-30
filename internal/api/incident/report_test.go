@@ -491,12 +491,12 @@ func TestReportLeaderboard_BoardsAndSort(t *testing.T) {
 		}
 	}
 
-	// 类别视图：按 category_id 分组
+	// Category view: grouped by category_id
 	cat, err := s.ReportLeaderboard(ctx, PeriodWeek, "", ViewCategory, BoardIncidents)
 	if err != nil {
 		t.Fatalf("category board: %v", err)
 	}
-	if len(cat.Rows) != 2 { // qa=2 incidents+1 bug? 不：qa 2 incidents（alice+bob），ops 1 incident + 1 open
+	if len(cat.Rows) != 2 { // qa=2 incidents+1 bug? No: qa has 2 incidents (alice+bob), ops has 1 incident + 1 open
 		t.Fatalf("cat rows = %+v", cat.Rows)
 	}
 	if cat.Rows[0].CategoryID != qa.ID || cat.Rows[0].Value != 3 {
@@ -515,7 +515,7 @@ func TestReportLeaderboard_InvalidArgs(t *testing.T) {
 	}
 }
 
-// ---- 责任人报告 ----
+// ---- Responsibility report ----
 
 func TestReportResponsibility_MatrixAndUnattributed(t *testing.T) {
 	s := setupService(t)
@@ -527,7 +527,7 @@ func TestReportResponsibility_MatrixAndUnattributed(t *testing.T) {
 	}
 	qa := mustCategory(t, s, model.IncidentCatQA)
 	ops := mustCategory(t, s, model.IncidentCatOps)
-	// alice 跨两类别各 1 条；1 条未归因
+	// alice has 1 incident in each of two categories; 1 incident unattributed
 	seedIncident(t, s, qa.ID, p.Start.Add(1*time.Hour), p.Start.Add(3*time.Hour), "", "", model.IncidentRespOperator, "alice")
 	seedIncident(t, s, ops.ID, p.Start.Add(4*time.Hour), p.Start.Add(6*time.Hour), "", "", model.IncidentRespOperator, "alice")
 	seedIncident(t, s, qa.ID, p.Start.Add(7*time.Hour), p.Start.Add(9*time.Hour), "", "", model.IncidentRespUnknown, "")
@@ -536,14 +536,14 @@ func TestReportResponsibility_MatrixAndUnattributed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("responsibility: %v", err)
 	}
-	// 总览：3 事故，2 已解决
+	// Overview: 3 incidents, 2 resolved
 	if resp.Overview.Total.Value == nil || *resp.Overview.Total.Value != 3 {
 		t.Fatalf("overview total = %v", resp.Overview.Total.Value)
 	}
 	if resp.Overview.MTTR.Value == nil || *resp.Overview.MTTR.Value != float64(2*time.Hour.Milliseconds()) {
 		t.Fatalf("overview mttr = %v", resp.Overview.MTTR.Value)
 	}
-	// 类别矩阵：qa=2（alice 1 + 未归因 1），ops=1
+	// Category matrix: qa=2 (alice 1 + unattributed 1), ops=1
 	if len(resp.Categories) != 2 {
 		t.Fatalf("categories = %+v", resp.Categories)
 	}
@@ -554,7 +554,7 @@ func TestReportResponsibility_MatrixAndUnattributed(t *testing.T) {
 	if qaRow.ByResponsible["alice"] != 1 || qaRow.ByResponsible["unknown"] != 1 {
 		t.Fatalf("cat row0 byResponsible = %+v", qaRow.ByResponsible)
 	}
-	// 责任人明细：alice total=2，跨两类
+	// Responsible detail: alice total=2, spanning two categories
 	if len(resp.Responsibles) != 2 { // alice + unknown
 		t.Fatalf("responsibles = %+v", resp.Responsibles)
 	}
@@ -566,7 +566,7 @@ func TestReportResponsibility_MatrixAndUnattributed(t *testing.T) {
 		alice.ByCategory[strconv.FormatUint(uint64(ops.ID), 10)] != 1 {
 		t.Fatalf("alice byCategory = %+v", alice.ByCategory)
 	}
-	// 未归因清单
+	// Unattributed list
 	if len(resp.Unattributed) != 1 || resp.Unattributed[0].CategoryID != qa.ID {
 		t.Fatalf("unattributed = %+v", resp.Unattributed)
 	}
@@ -582,7 +582,7 @@ func TestReportResponsibility_OnlyWeekMonth(t *testing.T) {
 	}
 }
 
-// ---- HTTP 入口 ----
+// ---- HTTP entry points ----
 
 func TestReportHandlers_QueryParsing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -610,7 +610,7 @@ func TestReportHandlers_QueryParsing(t *testing.T) {
 	if w := doJSON(t, router, http.MethodGet, "/incident-reports/responsibility?period=quarter", ""); w.Code != http.StatusBadRequest {
 		t.Fatalf("quarter responsibility = %d, want 400", w.Code)
 	}
-	// 非法 key 形态 → 400
+	// Invalid key shape -> 400
 	if w := doJSON(t, router, http.MethodGet, "/incident-reports/summary?period=week&key=2026-W99", ""); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad key = %d, want 400", w.Code)
 	}

@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// startUploadPipelineTracker 快照采集：成功路径字段齐备；模板快照失败与
-// 提案快照失败分别包装错误。
+// startUploadPipelineTracker snapshot collection: success path has all fields;
+// template snapshot failure and proposal snapshot failure wrap errors separately.
 func TestStartUploadPipelineTrackerBranches(t *testing.T) {
 	t.Run("success snapshots operations diagnostics and maps", func(t *testing.T) {
 		service := setupOpenAPITestService(t)
@@ -50,13 +50,15 @@ func TestStartUploadPipelineTrackerBranches(t *testing.T) {
 	})
 }
 
-// builtinTemplateDigests：分页循环取全（>100 条跨页）、查询失败报错。
+// builtinTemplateDigests: the pagination loop fetches everything (>100 entries
+// across pages) and a query failure surfaces as an error.
 func TestBuiltinTemplateDigestsPaginationAndFailure(t *testing.T) {
 	service := setupOpenAPITestService(t)
 	db := service.svcCtx.DB
 	ctx := openAPITestContext()
 
-	// 105 条内置模板：跨过单页 100 上限，验证翻页终止条件
+	// 105 builtin templates: crosses the 100-per-page limit to verify the
+	// pagination loop's termination condition
 	for i := 0; i < 105; i++ {
 		tpl := &model.ComponentTemplate{
 			Key:      fmt.Sprintf("fn--bulk-%03d", i),
@@ -78,7 +80,7 @@ func TestBuiltinTemplateDigestsPaginationAndFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// proposalKeysInScope：成功聚合 key、查询失败报错。
+// proposalKeysInScope: successfully aggregates keys; a query failure surfaces as an error.
 func TestProposalKeysInScopeBranches(t *testing.T) {
 	service := setupOpenAPITestService(t)
 	db := service.svcCtx.DB
@@ -107,13 +109,13 @@ func TestProposalKeysInScopeBranches(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// rebuildProposalsForUnboundContracts：空清单零成本；DB 故障时资源/独立
-// 函数两条路径分别包装错误。
+// rebuildProposalsForUnboundContracts: empty list is a zero-cost no-op; on DB
+// failure the resource and standalone-function paths each wrap their error.
 func TestRebuildProposalsForUnboundContractsBranches(t *testing.T) {
 	service := setupOpenAPITestService(t)
 	ctx := openAPITestContext()
 
-	// 空清单：no-op
+	// empty list: no-op
 	require.NoError(t, service.rebuildProposalsForUnboundContracts(ctx, "demo-game", "development", nil))
 
 	closed := setupOpenAPITestService(t)
@@ -132,10 +134,13 @@ func TestRebuildProposalsForUnboundContractsBranches(t *testing.T) {
 	assert.Contains(t, err.Error(), "rebuild unbound standalone proposal")
 }
 
-// finishUploadPipeline 剩余分支：模板重建失败仅告警继续；提案重建失败
-// 中断返回错误；后置快照失败（模板/提案表缺失）；摘要 diff 计数
-// （digest 变化计 TemplatesUpdated、新提案计 ProposalsCreated）。
-// 注：模板重建器是进程级单例，本用例不并行（与管线主用例同一约束）。
+// finishUploadPipeline remaining branches: template regen failure only warns
+// and continues; proposal rebuild failure aborts and returns an error;
+// after-snapshot failures (template/proposal tables missing); summary diff
+// counts (digest changes count as TemplatesUpdated, new proposals count as
+// ProposalsCreated). Note: the template regenerator is a process-level
+// singleton, so this test does not run in parallel (same constraint as the
+// main pipeline tests).
 func TestFinishUploadPipelineFailureAndDiffBranches(t *testing.T) {
 	ctx := openAPITestContext()
 
@@ -200,7 +205,7 @@ func TestFinishUploadPipelineFailureAndDiffBranches(t *testing.T) {
 			proposalsBefore: proposalsBefore,
 		}
 
-		// 快照之后：模板 digest 变化 + 新增一条提案
+		// after the snapshot: one template digest changed and one proposal was added
 		tpl.Tree = model.JSON(`[{"type":"fnForm","props":{"functionId":"player.get"}}]`)
 		tpl.Digest = model.ComputeTemplateDigest(tpl.Tree)
 		require.NoError(t, db.Save(tpl).Error)

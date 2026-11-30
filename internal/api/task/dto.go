@@ -17,10 +17,10 @@ type Item struct {
 	GameID     string `json:"gameId,omitempty"`
 	Env        string `json:"env,omitempty"`
 	AgentID    string `json:"agentId,omitempty"`
-	Actor      string `json:"actor,omitempty"`      // 操作者
-	Addr       string `json:"addr,omitempty"`       // Agent 服务地址
-	TraceID    string `json:"traceId,omitempty"`    // 链路追踪 ID
-	DurationMs int64  `json:"durationMs,omitempty"` // 耗时（毫秒）
+	Actor      string `json:"actor,omitempty"`      // Operator
+	Addr       string `json:"addr,omitempty"`       // Agent service address
+	TraceID    string `json:"traceId,omitempty"`    // Trace ID
+	DurationMs int64  `json:"durationMs,omitempty"` // Duration (milliseconds)
 	StartedAt  string `json:"startedAt,omitempty"`
 	FinishedAt string `json:"finishedAt,omitempty"`
 	CreatedAt  string `json:"createdAt,omitempty"`
@@ -32,8 +32,10 @@ type ListRequest struct {
 	FunctionID string `form:"functionId"`
 	GameID     string `form:"gameId"`
 	Env        string `form:"env"`
-	// Actor 按操作者过滤（#23：此前前端发本参数但服务端 DTO 未声明，
-	// BindQueryCompat 不认识即静默丢弃，页面退化为客户端兜底过滤）。
+	// Actor filters by operator (#23: the frontend previously sent this
+	// parameter but the server-side DTO did not declare it, so BindQueryCompat
+	// silently dropped it as unrecognized and the page degraded to client-side
+	// fallback filtering).
 	Actor string `form:"actor"`
 	Page  int    `form:"page,optional,default=1"`
 	Size  int    `form:"size,optional,default=20"`
@@ -46,8 +48,8 @@ type ListResponse struct {
 	Size  int    `json:"pageSize"`
 }
 
-// OperatorOptionsItem GET /api/v1/tasks/operator-options 的选项行：
-// 操作者 + 其留痕条数（value 即 actor 本身）。
+// OperatorOptionsItem is one option row of GET /api/v1/tasks/operator-options:
+// the operator plus its number of audit-trail entries (value is the actor itself).
 type OperatorOptionsItem struct {
 	Value string `json:"value"`
 	Label string `json:"label,omitempty"`
@@ -128,8 +130,9 @@ type StartRequest struct {
 type StartResponse struct {
 	TaskID string `json:"taskId"`
 	Status string `json:"status"`
-	// ApprovalID/ApprovalWorkflow：政策要求审批时返回（ARCH-024，与
-	// functionInvoke 的 ApprovalRequired 响应同构），任务未派发。
+	// ApprovalID/ApprovalWorkflow: returned when the policy requires approval
+	// (ARCH-024, isomorphic to functionInvoke's ApprovalRequired response); the
+	// task is not dispatched.
 	ApprovalID       string `json:"approvalId,omitempty"`
 	ApprovalWorkflow string `json:"approvalWorkflow,omitempty"`
 }

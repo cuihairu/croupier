@@ -11,8 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newMenuAwarePageService 在 page 测试服务上补齐 MenuModel（菜单关联用），
-// 并返回带 scope/身份的 context（与 newPageTestService 同源常量）。
+// newMenuAwarePageService adds MenuModel to the page test service (for menu
+// association) and returns a context with scope/identity (using the same constants
+// as newPageTestService).
 func newMenuAwarePageService(t *testing.T, permissions ...string) (*Service, context.Context, *model.MenuItemModel) {
 	t.Helper()
 	service, _, _ := newPageTestService(t, permissions...)
@@ -47,13 +48,13 @@ func TestSetPageMenuMountAndReadBack(t *testing.T) {
 	require.NotNil(t, resp.MenuID)
 	assert.EqualValues(t, menu.ID, *resp.MenuID)
 
-	// GetDraft 回读
+	// Read back via GetDraft.
 	draft, err := service.GetDraft(ctx, &PageDraftRequest{PageKey: "player.manage"})
 	require.NoError(t, err)
 	require.NotNil(t, draft.MenuID)
 	assert.EqualValues(t, menu.ID, *draft.MenuID)
 
-	// ListDrafts 摘要回读
+	// Read back the summary via ListDrafts.
 	list, err := service.ListDrafts(ctx, &PageDraftListRequest{})
 	require.NoError(t, err)
 	require.Len(t, list.Items, 1)
@@ -66,11 +67,11 @@ func TestSetPageMenuUnmount(t *testing.T) {
 	menu := createTestMenu(t, menuModel, ctx, "resource")
 	saveTestPageDraft(t, service, ctx)
 
-	// null 解除
+	// Unmount with null.
 	_, err := service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: nil})
 	require.NoError(t, err)
 
-	// 挂载后 0 解除
+	// Unmount with 0 after mounting.
 	_, err = service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: ptrInt64(int64(menu.ID))})
 	require.NoError(t, err)
 	zero := int64(0)
@@ -87,17 +88,17 @@ func TestSetPageMenuValidation(t *testing.T) {
 	service, ctx, _ := newMenuAwarePageService(t, "pages:edit", "pages:read")
 	saveTestPageDraft(t, service, ctx)
 
-	// 菜单不存在 → 404
+	// Missing menu → 404.
 	missing := int64(99999)
 	_, err := service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: &missing})
 	require.Error(t, err)
 
-	// 页面不存在
+	// Missing page.
 	menuID := int64(1)
 	_, err = service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "no.such.page", MenuID: &menuID})
 	require.Error(t, err)
 
-	// 其他 scope 的菜单不可见
+	// Menus from other scopes are not visible.
 	menu := &model.MenuItem{GameID: "demo-game", Env: "production", MenuKey: "prodmenu"}
 	require.NoError(t, service.svcCtx.MenuModel.Create(ctx, menu))
 	_, err = service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: ptrInt64(int64(menu.ID))})
@@ -112,7 +113,7 @@ func TestSaveDraftPreservesMenuAssociation(t *testing.T) {
 	_, err := service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: ptrInt64(int64(menu.ID))})
 	require.NoError(t, err)
 
-	// 再保存一次草稿：菜单关联必须保留
+	// Save the draft again: the menu association must be preserved.
 	nextRevision := revision
 	_, err = service.SaveDraft(ctx, &PageSaveRequest{
 		PageKey:       "player.manage",

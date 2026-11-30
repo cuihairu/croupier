@@ -77,7 +77,8 @@ func TestBackupServiceListWithRealModel(t *testing.T) {
 	err = db.AutoMigrate(&model.Backup{})
 	require.NoError(t, err)
 
-	// 本 scope 的游戏备份 + 平台级（空归属）备份 + 他 scope 备份各一。
+	// One game backup in this scope, one platform-level (no owner) backup, and
+	// one backup in another scope.
 	now := time.Now().UnixNano()
 	game := &model.Backup{
 		BackupID:   fmt.Sprintf("backup-game-%d", now),
@@ -113,7 +114,8 @@ func TestBackupServiceListWithRealModel(t *testing.T) {
 	svcCtx := &svc.ServiceContext{BackupModel: backupModel}
 	s := NewBackupService(svcCtx)
 
-	// 游戏域清单只含本 scope 备份，排除平台级与他 scope。
+	// The game-scoped list contains only backups in this scope, excluding
+	// platform-level and other-scope backups.
 	backups, err := s.List(ctx, "game1", "prod")
 	require.NoError(t, err)
 	assert.Len(t, backups, 1)
@@ -123,7 +125,8 @@ func TestBackupServiceListWithRealModel(t *testing.T) {
 	assert.Equal(t, "game1-prod-db", backups[0].SourceName)
 	assert.Equal(t, "abc123", backups[0].Checksum)
 
-	// 平台级清单（空 scope）不设过滤，含全部备份（与旧行为兼容）。
+	// The platform-level list (empty scope) applies no filter and includes all
+	// backups (compatible with legacy behavior).
 	all, err := s.List(ctx, "", "")
 	require.NoError(t, err)
 	assert.Len(t, all, 3)
@@ -154,7 +157,8 @@ func TestBackupServiceCreateWithRealModel(t *testing.T) {
 	svcCtx := &svc.ServiceContext{BackupModel: backupModel}
 	s := NewBackupService(svcCtx)
 
-	// 平台级（无 scope）创建退化为记录模式：与旧行为兼容，不要求数据源/存储。
+	// Platform-level (no scope) creation degrades to record-only mode: compatible
+	// with legacy behavior, no data source/storage required.
 	backupID, err := s.Create(ctx, "", "", "full", 3600)
 	require.NoError(t, err)
 	assert.NotEmpty(t, backupID)
@@ -186,7 +190,8 @@ func TestBackupServiceCreateScoped_NoSourceRejected(t *testing.T) {
 	}
 	s := NewBackupService(svcCtx)
 
-	// 该 scope 未注册数据源 → 拒绝，不落记录（不再产生悬挂 pending）。
+	// No data source registered for this scope -> reject without writing a
+	// record (no more dangling pending rows).
 	_, err = s.Create(ctx, "game1", "prod", "full", 3600)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no db source registered")
@@ -220,14 +225,17 @@ func TestBackupServiceCreateScoped_NoStorageRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "backup storage not configured")
 }
 
-// TestBackupServiceCreateScoped_Executes 端到端：真实 sqlite 数据源文件 +
-// 真实 file 对象存储 → 创建后异步 dump→上传→更新为 succeeded（证明不再
-// 悬挂 pending）。DBSource 用 sqlite 驱动直插（绕过登记校验，仅表级）。
+// TestBackupServiceCreateScoped_Executes end-to-end: a real sqlite data source
+// file + a real file object store -> after creation, async dump -> upload ->
+// update to succeeded (proving no more dangling pending). The DBSource is
+// inserted directly with the sqlite driver (bypassing registration validation,
+// table-level only).
 func TestBackupServiceCreateScoped_Executes(t *testing.T) {
 	t.Parallel()
 
-	// 元库用文件而非 :memory:（异步 goroutine 可能取到不同池连接，
-	// :memory: 按连接隔离会看到空库）。
+	// Use a file-backed meta DB instead of :memory: (the async goroutine may get
+	// a different pooled connection; :memory: is isolated per connection and
+	// would see an empty database).
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Backup{}, &model.DBSource{}))
@@ -1079,8 +1087,9 @@ func TestOpsNodeMetaHandlerNotFound(t *testing.T) {
 
 	h.OpsNodeMeta(ctx)
 
-	// 未命中按契约回 404（2026-10-02 起不再 500：裸 errors.New 已改
-	// errorx.NewNotFound，线上 /nodes/:id/meta 恒 500 事故第二病灶修复）
+	// A miss returns 404 per the contract (no longer 500 as of 2026-10-02: bare
+	// errors.New was replaced with errorx.NewNotFound, fixing the second lesion
+	// of the production incident where /nodes/:id/meta always returned 500)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Body.String(), "not_found")
 }

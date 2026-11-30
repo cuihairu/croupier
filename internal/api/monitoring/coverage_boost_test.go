@@ -21,8 +21,9 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// 死分支实证：Healthz/Metrics/Status 在空 svcCtx、有 store、全配置三种
-// 构造下均恒返回 nil error，handler.go 三个 err != nil 分支不可达。
+// Proof of dead branches: Healthz/Metrics/Status always return a nil error
+// under all three constructions (empty svcCtx, store only, fully configured),
+// so the three err != nil branches in handler.go are unreachable.
 func TestService_Methods_NeverReturnError_Matrix(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -70,8 +71,9 @@ func TestService_Methods_NeverReturnError_Matrix(t *testing.T) {
 	}
 }
 
-// HTTP 层实证：三个端点在空 svcCtx（所有组件不健康）下仍走成功响应路径返回 200，
-// 佐证 handler 的 error 分支不可达（Service 恒 nil error）。
+// HTTP-layer proof: with an empty svcCtx (all components unhealthy) the three
+// endpoints still take the success response path and return 200, confirming the
+// handler's error branches are unreachable (Service always returns nil error).
 func TestHandler_Endpoints_AllComponentsDown(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewHandler(NewService(&svc.ServiceContext{}))
@@ -82,8 +84,9 @@ func TestHandler_Endpoints_AllComponentsDown(t *testing.T) {
 	r.GET("/metrics", h.Metrics)
 	r.GET("/status", h.Status)
 
-	// /healthz 是存活探针：全组件不健康仍 200（软状态）。/readyz 是
-	// 就绪探针：组件不健康 → 503。
+	// /healthz is a liveness probe: it returns 200 even when all components are
+	// unhealthy (soft state). /readyz is a readiness probe: unhealthy components
+	// -> 503.
 	for _, path := range []string{"/healthz", "/metrics", "/status"} {
 		rec := httptest.NewRecorder()
 		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
@@ -95,7 +98,8 @@ func TestHandler_Endpoints_AllComponentsDown(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "not_ready")
 }
 
-// Collect 在底层连接关闭（Exec 失败）时 db_up 必须为 0 且不 panic。
+// Collect must report db_up as 0 and must not panic when the underlying
+// connection is closed (Exec fails).
 func TestPlatformCollector_CollectWithBrokenDB(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -125,7 +129,8 @@ func TestPlatformCollector_CollectWithBrokenDB(t *testing.T) {
 	assert.True(t, foundDown, "db_up should be 0 when Exec fails")
 }
 
-// 完整 exposition 抓取：注册 agent 后平台指标输出真实统计值。
+// Full exposition scrape: after registering an agent, platform metrics emit
+// real statistics.
 func TestNewPrometheusHandler_GatherWithAgents(t *testing.T) {
 	store := registry.NewStore()
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{
@@ -149,7 +154,7 @@ func TestNewPrometheusHandler_GatherWithAgents(t *testing.T) {
 	assert.Contains(t, body, "croupier_db_up")
 }
 
-// Collect 并发调用（registry 与 DB 状态读取互不干扰）。
+// Concurrent Collect calls (registry and DB state reads must not interfere).
 func TestPlatformCollector_CollectConcurrent(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -177,8 +182,9 @@ func TestPlatformCollector_CollectConcurrent(t *testing.T) {
 	wg.Wait()
 }
 
-// failingMonitoringService 经 serviceAPI 缝隙注入故障：三个端点必须以
-// 500 internal_error 响应并携带注入的错误消息。
+// failingMonitoringService injects failures through the serviceAPI seam: all
+// endpoints must respond with 500 internal_error and carry the injected
+// error message.
 type failingMonitoringService struct {
 	err error
 }
@@ -215,13 +221,14 @@ func TestHandler_ServiceErrorBranches(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, rec.Code, "path %s", path)
 		body := rec.Body.String()
 		assert.Contains(t, body, "internal_error", "path %s", path)
-		// AUD-047 opaque：错误原文只进日志。
+		// AUD-047 opaque: the raw error goes only to logs.
 		assert.NotContains(t, body, assert.AnError.Error(), "path %s", path)
 	}
 }
 
-// checkDatabaseHealth 的 latencyMs 恒为 int64（time.Duration.Milliseconds），
-// Collect 的 float64 分支仅在缝隙注入时可触达：延迟必须以原值暴露。
+// checkDatabaseHealth's latencyMs is always int64 (time.Duration.Milliseconds);
+// Collect's float64 branch is reachable only via seam injection: the latency
+// must be exposed with its original value.
 func TestPlatformCollector_CollectFloat64Latency(t *testing.T) {
 	prev := collectDBStatusFn
 	collectDBStatusFn = func(_ context.Context, _ *svc.ServiceContext) map[string]interface{} {

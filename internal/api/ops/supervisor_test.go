@@ -1,5 +1,6 @@
-// Supervisor S1 server 侧测试：快照→DTO 映射、聚合灯闭集、API 读 MetricsStore
-// 最新一报、agent 列表 supervisor 摘要注入、handler 路径参数兜底。
+// Supervisor S1 server-side tests: snapshot→DTO mapping, aggregate light
+// closed set, API reading the latest report from MetricsStore, supervisor
+// summary injection in the agent list, and handler path parameter fallback.
 package ops
 
 import (
@@ -28,11 +29,11 @@ func TestSupervisorStateString(t *testing.T) {
 }
 
 func TestSummarizeSupervised(t *testing.T) {
-	// 空集 → ok
+	// Empty set → ok
 	assert.Equal(t, "ok", summarizeSupervised(nil).Status)
 	assert.Equal(t, 0, summarizeSupervised(nil).Total)
 
-	// 全 RUNNING 无标记 → ok
+	// All RUNNING without flags → ok
 	ok := summarizeSupervised([]*opsv1.SupervisedProcessSnapshot{
 		{State: opsv1.ProcessState_PROCESS_STATE_RUNNING},
 		{State: opsv1.ProcessState_PROCESS_STATE_RUNNING},
@@ -41,7 +42,7 @@ func TestSummarizeSupervised(t *testing.T) {
 	assert.Equal(t, 2, ok.Total)
 	assert.Equal(t, 2, ok.Running)
 
-	// 非 RUNNING → warn
+	// Non-RUNNING → warn
 	warn := summarizeSupervised([]*opsv1.SupervisedProcessSnapshot{
 		{State: opsv1.ProcessState_PROCESS_STATE_RUNNING},
 		{State: opsv1.ProcessState_PROCESS_STATE_STOPPED},
@@ -49,13 +50,13 @@ func TestSummarizeSupervised(t *testing.T) {
 	assert.Equal(t, "warn", warn.Status)
 	assert.Equal(t, 1, warn.Running)
 
-	// 超限标记 → warn（即便 RUNNING）
+	// Over-limit flag → warn (even when RUNNING)
 	flagged := summarizeSupervised([]*opsv1.SupervisedProcessSnapshot{
 		{State: opsv1.ProcessState_PROCESS_STATE_RUNNING, Flags: []string{"mem_over_limit"}},
 	})
 	assert.Equal(t, "warn", flagged.Status)
 
-	// FAILED → error 优先
+	// FAILED → error takes precedence
 	bad := summarizeSupervised([]*opsv1.SupervisedProcessSnapshot{
 		{State: opsv1.ProcessState_PROCESS_STATE_RUNNING},
 		{State: opsv1.ProcessState_PROCESS_STATE_FAILED},
@@ -80,12 +81,12 @@ func TestSupervisedProcessFromSnapshot(t *testing.T) {
 	assert.Equal(t, int64(1024), out.RssBytes)
 	assert.Equal(t, []string{"mem_over_limit"}, out.Flags)
 
-	// 无 flags → 空切片而非 nil（JSON 序列化成 [] 而非 null）
+	// No flags → empty slice rather than nil (JSON serializes as [] rather than null)
 	empty := supervisedProcessFromSnapshot(&opsv1.SupervisedProcessSnapshot{Name: "x"})
 	assert.NotNil(t, empty.Flags)
 	assert.Empty(t, empty.Flags)
 
-	// S3：快照档透传
+	// S3: snapshot profile passthrough
 	snap := supervisedProcessFromSnapshot(&opsv1.SupervisedProcessSnapshot{Name: "g", SnapshotProfile: "jvm"})
 	assert.Equal(t, "jvm", snap.SnapshotProfile)
 }
@@ -127,7 +128,7 @@ func TestOpsAgentSupervisor_FromMetricsStore(t *testing.T) {
 	assert.Equal(t, 2, resp.Summary.Total)
 	assert.Equal(t, 1, resp.Summary.Running)
 
-	// 未上报的 agent：空视图非错误（面板按 timestamp 判断新鲜度）
+	// Agent with no report: an empty view is not an error (the panel judges freshness by timestamp)
 	resp2, err := opsAgentSupervisor(context.Background(), svcCtx, &OpsAgentSupervisorRequest{AgentID: "ghost"})
 	require.NoError(t, err)
 	assert.Empty(t, resp2.Processes)
@@ -155,7 +156,7 @@ func TestAttachSupervisorSummaries(t *testing.T) {
 	assert.Equal(t, "ok", agents[0].Supervisor.Status)
 	assert.Nil(t, agents[1].Supervisor, "no report → nil supervisor summary")
 
-	// nil store / 空 agent 列表不 panic
+	// nil store / empty agent list does not panic
 	attachSupervisorSummaries(&svc.ServiceContext{}, agents)
 	attachSupervisorSummaries(svcCtx, nil)
 }

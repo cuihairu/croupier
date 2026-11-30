@@ -1,9 +1,10 @@
 package page
 
-// 覆盖率巡检第十三轮（wt-api）：api/page/service.go 残余 5 块收口——
-// Resources 两道守卫错误翼（无读权限、缺 game scope）与 ListByScope
-// 存储错误翼；functionResourceIndex 的 nil 链早退翼（Service/svcCtx/DB）
-// 与 function_contracts 读取失败翼。复用 newPageTestService 夹具。
+// Coverage inspection round 13 (wt-api): closing 5 residual error wings in
+// api/page/service.go — Resources two guard error wings (no read permission,
+// missing game scope) and ListByScope storage error wing;
+// functionResourceIndex nil-chain early-return wing (Service/svcCtx/DB) and
+// function_contracts read-failure wing. Reuses newPageTestService fixture.
 
 import (
 	"context"
@@ -16,19 +17,21 @@ import (
 )
 
 func TestResources_GuardWings(t *testing.T) {
-	// 无任何页面权限：requirePageRead 直接拒绝（226 翼）
+	// No page permission at all: requirePageRead rejects directly (wing at 226)
 	service, ctx, _ := newPageTestService(t)
 	_, err := service.Resources(ctx)
 	require.Error(t, err, "无 pages:read 族权限应被拒")
 
-	// 有读权限、但请求上下文缺 game scope（230 翼）：
-	// fixture 的 admin 需仍可加载（username 在库），仅剥离 scope 值
+	// Read permission present but the request context lacks game scope (wing at 230):
+	// the fixture's admin must still load (username is in the DB); only the scope
+	// values are stripped
 	service2, _, _ := newPageTestService(t, "pages:read")
 	noScope := context.WithValue(context.Background(), "username", "page_tester")
 	_, err = service2.Resources(noScope)
 	require.ErrorContains(t, err, "X-Game-ID")
 
-	// scope 与权限齐备、page_specs 缺表：ListByScope 存储错误透传（235 翼）
+	// Scope and permission ready but page_specs table missing: ListByScope storage
+	// error is passed through (wing at 235)
 	service3, ctx3, _ := newPageTestService(t, "pages:read")
 	require.NoError(t, service3.svcCtx.DB.Migrator().DropTable("page_specs"))
 	_, err = service3.Resources(ctx3)
@@ -36,20 +39,20 @@ func TestResources_GuardWings(t *testing.T) {
 }
 
 func TestFunctionResourceIndex_Wings(t *testing.T) {
-	// nil Service / 无 DB 连线：空映射早退（91 翼）
+	// nil Service / no DB wiring: early return with an empty map (wing at 91)
 	var nilSvc *Service
 	assert.Empty(t, nilSvc.functionResourceIndex(context.Background(), "demo", "dev"))
 	bare := NewService(&svc.ServiceContext{})
 	assert.Empty(t, bare.functionResourceIndex(context.Background(), "demo", "dev"))
 
-	// function_contracts 缺表：ListByScope 出错按空索引降级（95 翼）
+	// function_contracts table missing: ListByScope error degrades to an empty index (wing at 95)
 	service, ctx, _ := newPageTestService(t, "pages:read")
 	require.NoError(t, service.svcCtx.DB.Migrator().DropTable("function_contracts"))
 	assert.Empty(t, service.functionResourceIndex(ctx, "demo-game", "development"))
 }
 
-// TestResourcesHandler_ErrorWing handler 层错误翼：service 返回错误时
-// response.Error 写 4xx 而非 panic。
+// TestResourcesHandler_ErrorWing covers the handler-layer error wing: when the
+// service returns an error, response.Error writes a 4xx status rather than panicking.
 func TestResourcesHandler_ErrorWing(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	noScope := context.WithValue(context.Background(), "username", "page_tester")

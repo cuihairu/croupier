@@ -1,6 +1,7 @@
-// 游戏常量示例数据（demo seed）：一种常量一个独立单下拉 staticForm 模板。
-// 与 web 端「生成示例常量」（constantTemplateAudit.ts）保持同一套假数据；
-// key 固定 consts--demo-*，种子幂等（已存在的 key 跳过）。
+// Demo seed data for game constants: one constant maps to one standalone single-dropdown
+// staticForm template. Shares the same fake data as the web side's "generate demo
+// constants" (constantTemplateAudit.ts); keys are fixed to consts--demo-* and seeding is
+// idempotent (existing keys are skipped).
 package component
 
 import (
@@ -12,16 +13,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// demoConstantSpec 单个示例常量定义。
+// demoConstantSpec defines a single demo constant.
 type demoConstantSpec struct {
 	key     string
 	title   string
 	titleEn string
-	field   string // schema 属性名（lowerCamelCase）
+	field   string // schema property name (lowerCamelCase)
 	options []string
 }
 
-// demoConstants 游戏运营常用常量假数据。
+// demoConstants holds fake data for constants commonly used in game operations.
 var demoConstants = []demoConstantSpec{
 	{
 		key:     "consts--demo-ban-reason",
@@ -53,11 +54,12 @@ var demoConstants = []demoConstantSpec{
 	},
 }
 
-// demoJSONMarshal 是 json.Marshal 的可注入缝隙（默认与生产行为一致，
-// 测试中替换以覆盖静态 schema / tree 序列化失败分支）。
+// demoJSONMarshal is the injectable seam for json.Marshal (defaults to production
+// behavior; tests swap it to cover the static schema / tree serialization failure
+// branches).
 var demoJSONMarshal = json.Marshal
 
-// buildDemoConstantTemplate 由常量定义构造组件模板记录。
+// buildDemoConstantTemplate builds a component template record from a constant spec.
 func buildDemoConstantTemplate(spec demoConstantSpec) (*model.ComponentTemplate, error) {
 	staticSchema, err := demoJSONMarshal(map[string]interface{}{
 		"type": "object",
@@ -103,7 +105,7 @@ func buildDemoConstantTemplate(spec demoConstantSpec) (*model.ComponentTemplate,
 	}, nil
 }
 
-// buildDemoConstantTemplates 构造全部示例常量模板。
+// buildDemoConstantTemplates builds all demo constant templates.
 func buildDemoConstantTemplates() ([]*model.ComponentTemplate, error) {
 	out := make([]*model.ComponentTemplate, 0, len(demoConstants))
 	for _, spec := range demoConstants {
@@ -116,8 +118,8 @@ func buildDemoConstantTemplates() ([]*model.ComponentTemplate, error) {
 	return out, nil
 }
 
-// SeedDemoConstants serves POST /component-templates/seed-demo-constants：
-// 幂等填充游戏常量示例模板（已存在的 key 跳过）。
+// SeedDemoConstants serves POST /component-templates/seed-demo-constants:
+// idempotently fills in demo game constant templates (existing keys are skipped).
 func (h *Handler) SeedDemoConstants(c *gin.Context) {
 	templates, err := buildDemoConstantTemplates()
 	if err != nil {

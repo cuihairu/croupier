@@ -1,5 +1,6 @@
-// 补齐 component 包分支：computeStaleKeys 全能力矩阵、Regenerate 错误
-// 传播、seed-demo-constants 缺表故障。
+// Fill gaps in component package branches: the computeStaleKeys full capability
+// matrix, Regenerate error propagation, and seed-demo-constants missing-table
+// failures.
 package component
 
 import (
@@ -51,7 +52,7 @@ func seedStaleContracts(t *testing.T, db *gorm.DB) {
 		{GameID: "demo", Env: "dev", FunctionID: "player.create", ResourceKey: "player", Capability: dbenum.CapabilityCreate, Enabled: true},
 		{GameID: "demo", Env: "dev", FunctionID: "player.update", ResourceKey: "player", Capability: dbenum.CapabilityUpdate, Enabled: true},
 		{GameID: "demo", Env: "dev", FunctionID: "player.delete", ResourceKey: "player", Capability: dbenum.CapabilityDelete, Enabled: true},
-		// 触发各 continue/回退分支：空函数 ID、空资源键、未知能力
+		// Trigger each continue/fallback branch: empty function ID, empty resource key, unknown capability
 		{GameID: "demo", Env: "dev", FunctionID: " ", Capability: dbenum.CapabilityAction, Enabled: true},
 		{GameID: "demo", Env: "dev", FunctionID: "mystery.fn", Capability: dbenum.CapabilityUnknown, Enabled: true},
 		{GameID: "demo", Env: "dev", FunctionID: "search.log", Capability: dbenum.CapabilityCollectionQuery, Enabled: true,
@@ -71,8 +72,9 @@ func loadStaleContracts(t *testing.T, db *gorm.DB) []*model.FunctionContract {
 	return contracts
 }
 
-// 各能力契约 + builtin 模板 → computeStaleKeys 全分支（能力 switch、
-// resource 分组、CRUD 组合、stale 标记与新鲜生成不误标）。
+// Contracts per capability + builtin templates -> all computeStaleKeys branches
+// (capability switch, resource grouping, CRUD combinations, stale marking, and
+// no false staleness for freshly generated templates).
 func TestComputeStaleKeysFullMatrix(t *testing.T) {
 	db := newStaleDB(t)
 	seedStaleContracts(t, db)
@@ -86,11 +88,11 @@ func TestComputeStaleKeysFullMatrix(t *testing.T) {
 	require.NoError(t, err)
 	require.Positive(t, total)
 
-	// 新鲜生成 → 不应有 stale
+	// Freshly generated -> no stale expected
 	stale := h.computeStaleKeys(context.Background(), "demo", "dev", items)
 	assert.Empty(t, stale, "刚生成的 builtin 模板不应 stale")
 
-	// 篡改一个 builtin 模板 tree → stale
+	// Tamper with one builtin template tree -> stale
 	tampered := items[0]
 	require.NoError(t, db.Model(&model.ComponentTemplate{}).Where("key = ?", tampered.Key).
 		Update("tree", model.JSON(`[{"id":"x","type":"text","props":{}}]`)).Error)
@@ -102,7 +104,7 @@ func TestComputeStaleKeysFullMatrix(t *testing.T) {
 	assert.True(t, stale2[tampered.Key], "被篡改的模板应标记 stale")
 }
 
-// List 带 scope 头 → computeStaleKeys 接线（handler 层 200）。
+// List with scope headers -> computeStaleKeys wiring (200 at the handler layer).
 func TestListWithStaleHeaders(t *testing.T) {
 	db := newStaleDB(t)
 	seedStaleContracts(t, db)
@@ -126,7 +128,7 @@ func TestListWithStaleHeaders(t *testing.T) {
 	assert.NotEmpty(t, resp.Items)
 }
 
-// seed-demo-constants 缺表：Create 失败 → 500 错误响应。
+// seed-demo-constants with a missing table: Create fails -> 500 error response.
 func TestSeedDemoConstantsCreateFailure(t *testing.T) {
 	db := setupV4DB(t)
 	require.NoError(t, db.Migrator().DropTable(&model.ComponentTemplate{}))
@@ -139,8 +141,9 @@ func TestSeedDemoConstantsCreateFailure(t *testing.T) {
 	assert.Equal(t, 500, w.Code)
 }
 
-// Regenerate 时 builtin 模板写入失败（缺表）：生成器逐条告警但整体不中断
-// （设计行为：单条失败只 WarnContext，Regenerate 返回 200）。
+// When writing a builtin template fails during Regenerate (missing table): the
+// generator warns per item but does not abort as a whole (intended behavior: a
+// single failure only calls WarnContext and Regenerate still returns 200).
 func TestRegenerateContractError(t *testing.T) {
 	db := setupV4DB(t)
 	seedStaleContracts(t, db)

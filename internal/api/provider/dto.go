@@ -66,20 +66,20 @@ type ProviderReloadResponse struct {
 	UpdatedAt string `json:"updatedAt"`
 }
 
-// SdkVersionCount 单个 SDK 版本的实例计数。
+// SdkVersionCount counts instances of a single SDK version.
 type SdkVersionCount struct {
 	Version string `json:"version"`
 	Count   int    `json:"count"`
 }
 
-// SdkLanguageStats 按 SDK 语言聚合的版本分布。
+// SdkLanguageStats aggregates version distribution by SDK language.
 type SdkLanguageStats struct {
 	Language string            `json:"language"`
 	Count    int               `json:"count"`
 	Versions []SdkVersionCount `json:"versions"`
 }
 
-// SdkInstanceItem 在线 SDK 实例明细。
+// SdkInstanceItem describes one online SDK instance.
 type SdkInstanceItem struct {
 	ProviderID    string            `json:"providerId"`
 	AgentID       string            `json:"agentId"`
@@ -94,32 +94,36 @@ type SdkInstanceItem struct {
 	LastSeenUnix  int64             `json:"lastSeenUnix"`
 }
 
-// SdkStatsResponse GET /api/v1/providers/sdk-stats 的响应：
-// 在线 provider 实例的 SDK 语言/版本分布。
+// SdkStatsResponse is the response of GET /api/v1/providers/sdk-stats:
+// the SDK language/version distribution of online provider instances.
 type SdkStatsResponse struct {
 	TotalInstances int                `json:"totalInstances"`
 	Languages      []SdkLanguageStats `json:"languages"`
 	Instances      []SdkInstanceItem  `json:"instances"`
 }
 
-// SdkStatsRequest 查询参数：metaKey/metaValue 对用户实例元数据做子串过滤
-// （大小写不敏感；value 条件同时匹配键名与 k=v 整对，详见 matchMetadata；
-// 在线会话是内存态，线性过滤即可，无需数据库索引）。
+// SdkStatsRequest query parameters: metaKey/metaValue substring-filter user
+// instance metadata (case-insensitive; the value condition matches both key
+// names and whole k=v pairs, see matchMetadata; online sessions are in-memory,
+// so a linear filter suffices and no database index is needed).
 type SdkStatsRequest struct {
 	MetaKey   string `form:"metaKey,optional"`
 	MetaValue string `form:"metaValue,optional"`
 }
 
-// ProviderMetaValueOption / ProviderMetaKeyOption 直接别名 registry 聚合
-// 结果类型（#2）：选项由 registry Store 聚合产出（EAV 表/在线会话），
-// wire 形态（json tag）以 registry 侧定义为准，此处不重复定义避免漂移。
+// ProviderMetaValueOption / ProviderMetaKeyOption are direct aliases of the
+// registry aggregate result types (#2): options are produced by the registry
+// Store aggregation (EAV tables / online sessions), and the wire shape (json
+// tags) follows the registry-side definitions, so they are not redefined here
+// to avoid drift.
 type (
 	ProviderMetaValueOption = registry.ProviderMetaValueOption
 	ProviderMetaKeyOption   = registry.ProviderMetaKeyOption
 )
 
-// ProviderMetaOptionsResponse GET /api/v1/providers/meta-options 的响应：
-// 当前 scope 下实例元数据的去重键值聚合（#11 EAV 表/在线会话聚合）。
+// ProviderMetaOptionsResponse is the response of GET /api/v1/providers/meta-options:
+// the deduplicated key/value aggregation of instance metadata in the current
+// scope (#11 EAV table / online session aggregation).
 type ProviderMetaOptionsResponse struct {
 	Items []ProviderMetaKeyOption `json:"items"`
 }

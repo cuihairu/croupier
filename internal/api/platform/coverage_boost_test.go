@@ -16,8 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 死分支实证：Service 三个方法把错误经 resp.Code 表达、恒返回 nil error，
-// handler.go 中 Call/ListPlatforms/ListMethods 的 err != nil 分支不可达。
+// Dead-branch proof: the Service's three methods express errors via resp.Code
+// and always return a nil error, so the err != nil branches for
+// Call/ListPlatforms/ListMethods in handler.go are unreachable.
 func TestService_NeverReturnsError_Matrix(t *testing.T) {
 	store := reg.NewStore()
 	require.NoError(t, store.UpsertAgent(&reg.AgentSession{
@@ -51,7 +52,7 @@ func TestService_NeverReturnsError_Matrix(t *testing.T) {
 	assert.Equal(t, "extension", methodsResp.Source)
 }
 
-// platform 参数为纯空白 → TrimSpace 后为空 → 400。
+// A whitespace-only platform argument trims to empty -> 400.
 func TestService_ListMethods_WhitespacePlatform(t *testing.T) {
 	s := NewService(&svc.ServiceContext{})
 	resp, err := s.ListMethods(context.Background(), "   ")
@@ -60,7 +61,7 @@ func TestService_ListMethods_WhitespacePlatform(t *testing.T) {
 	assert.Empty(t, resp.Methods)
 }
 
-// registry 中同名方法重复注册（跨 agent）只保留一份。
+// Duplicate registration of the same method across agents keeps one entry in the registry.
 func TestService_ListMethods_DedupAcrossAgents(t *testing.T) {
 	store := reg.NewStore()
 	for _, id := range []string{"a1", "a2"} {
@@ -70,7 +71,7 @@ func TestService_ListMethods_DedupAcrossAgents(t *testing.T) {
 			ExpireAt: time.Now().Add(time.Minute),
 			Functions: map[string]reg.FunctionMeta{
 				"external.dedup.ping": {Enabled: true},
-				"external.dedup.PING": {Enabled: true}, // ToLower 归一后重复
+				"external.dedup.PING": {Enabled: true}, // duplicate after ToLower normalization
 			},
 		}))
 	}
@@ -81,7 +82,7 @@ func TestService_ListMethods_DedupAcrossAgents(t *testing.T) {
 	assert.Len(t, resp.Methods, 1)
 }
 
-// 禁用的函数不参与方法发现。
+// Disabled functions do not participate in method discovery.
 func TestService_ListMethods_SkipsDisabledFunctions(t *testing.T) {
 	store := reg.NewStore()
 	require.NoError(t, store.UpsertAgent(&reg.AgentSession{
@@ -105,7 +106,8 @@ func TestService_ListMethods_SkipsDisabledFunctions(t *testing.T) {
 	assert.Equal(t, []string{"live"}, platforms.Platforms[0].Methods)
 }
 
-// 过期 agent 仍提供函数发现（registry 视图），但健康统计归零不在此路径断言。
+// Expired agents still provide function discovery (registry view); zeroed health
+// stats are not asserted on this path.
 func TestService_Call_RequestFieldStringified(t *testing.T) {
 	s := NewService(&svc.ServiceContext{})
 	resp, err := s.Call(context.Background(), &CallPlatformRequest{
@@ -118,7 +120,7 @@ func TestService_Call_RequestFieldStringified(t *testing.T) {
 	assert.Equal(t, "extension", resp.Source)
 }
 
-// 路由别名 List/Methods 与 ListPlatforms/ListMethods 行为一致。
+// The List/Methods route aliases behave the same as ListPlatforms/ListMethods.
 func TestHandler_AliasRoutes_List_Methods(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := reg.NewStore()
@@ -145,7 +147,8 @@ func TestHandler_AliasRoutes_List_Methods(t *testing.T) {
 	assert.Contains(t, rec2.Body.String(), "ping")
 }
 
-// Handler.Call 请求体缺少必填字段时由 Service 层返回 400（字段校验走 resp.Code）。
+// Handler.Call returns 400 from the Service layer when the request body misses
+// required fields (field validation goes through resp.Code).
 func TestHandler_Call_MissingFieldsViaService(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewHandler(NewService(&svc.ServiceContext{}))
@@ -164,8 +167,9 @@ func TestHandler_Call_MissingFieldsViaService(t *testing.T) {
 	}
 }
 
-// failingPlatformService 经 platformServiceAPI 缝隙注入故障：三个端点必须以
-// 500 internal_error 响应并携带注入的错误消息。
+// failingPlatformService injects failures through the platformServiceAPI seam:
+// all three endpoints must respond 500 internal_error carrying the injected
+// error message.
 type failingPlatformService struct {
 	err error
 }
@@ -198,7 +202,7 @@ func TestHandler_ServiceErrorBranches(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Contains(t, rec.Body.String(), "internal_error")
-	// AUD-047 opaque：错误原文只进日志。
+	// AUD-047 opaque: the raw error only goes to logs.
 	assert.NotContains(t, rec.Body.String(), boom.Error())
 
 	for _, path := range []string{"/platforms", "/platforms/p/methods"} {
@@ -210,9 +214,10 @@ func TestHandler_ServiceErrorBranches(t *testing.T) {
 	}
 }
 
-// 真实发现结果（registry 解析 + bindings 归一）恒不含空白方法名，
-// ListMethods 的空白跳过分支仅在 discoverFn 缝隙注入时可触达：
-// 空白条目必须被跳过，非空方法正常返回。
+// Real discovery results (registry resolution + bindings normalization) never
+// contain blank method names; ListMethods' blank-skip branch is only reachable
+// via discoverFn seam injection: blank entries must be skipped while non-blank
+// methods return normally.
 func TestService_ListMethods_SkipsBlankMethodEntries(t *testing.T) {
 	s := NewService(&svc.ServiceContext{})
 	s.discoverFn = func(_ context.Context) map[string][]string {
@@ -232,7 +237,8 @@ func TestService_ListMethods_SkipsBlankMethodEntries(t *testing.T) {
 	assert.Equal(t, "gapfix", platforms.Platforms[0].Name)
 }
 
-// 零值构造（未经 NewService 绑定缝隙）必须回退到真实发现逻辑，行为不变。
+// A zero-value construction (no seam bound via NewService) must fall back to the
+// real discovery logic with unchanged behavior.
 func TestService_ZeroValueFallsBackToRealDiscovery(t *testing.T) {
 	s := &Service{}
 	resp, err := s.ListMethods(context.Background(), "any")

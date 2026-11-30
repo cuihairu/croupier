@@ -10,9 +10,10 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// T10 发布分级：AutoPublishComposite 的三形态。
-// 权限语义：所有自动化发布都统一要求 pages:publish；fixture 保持最小
-// pages:edit 权限，锁定自动化路径不得放宽发布权限。
+// T10 publish tiering: the three forms of AutoPublishComposite.
+// Permission semantics: all automated publishing uniformly requires
+// pages:publish; the fixture keeps only minimal pages:edit permission to lock
+// in that the automation path must not relax the publish requirement.
 func latestProposalForPage(t *testing.T, service *Service, ctx context.Context, pageKey string) *model.PageProposal {
 	t.Helper()
 	proposal, err := model.NewPageProposalModel(service.svcCtx.DB).
@@ -21,8 +22,9 @@ func latestProposalForPage(t *testing.T, service *Service, ctx context.Context, 
 	return proposal
 }
 
-// 形态一：提案带 error 级诊断 → 拒绝发布（质量门槛不因免审核降低），
-// 页面保持未发布。
+// Form 1: a proposal with error-level diagnostics → publishing is rejected
+// (the quality gate is not lowered by the no-review fast track), and the page
+// stays unpublished.
 func TestAutoPublishComposite_BlockingDiagnosticsRejected(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -41,7 +43,8 @@ func TestAutoPublishComposite_BlockingDiagnosticsRejected(t *testing.T) {
 	assert.Nil(t, published)
 }
 
-// 形态二：新页面（无草稿）→ 走提案接受发布链，published_page_specs 落库。
+// Form 2: a new page (no draft) → goes through the proposal accept-and-publish
+// chain and lands in published_page_specs.
 func TestAutoPublishComposite_NewPageAcceptsAndPublishes(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -55,10 +58,13 @@ func TestAutoPublishComposite_NewPageAcceptsAndPublishes(t *testing.T) {
 	assert.Equal(t, "resource--player", published.PageKey)
 }
 
-// 形态三：已存在页面 → 提案重生成草稿 + 发布（与 BulkRepublish 单页组合
-// 同路径：乐观锁、快照与版本历史照常）。发布后线上快照对齐漂移契约。
-// 数据准备走 service 层 accept-and-publish（无权限检查），fixture 保持
-// 只带 pages:edit——被测对象 AutoPublishComposite 自身不查 pages:publish。
+// Form 3: an existing page → the proposal regenerates the draft and publishes
+// (same path as the BulkRepublish single-page combination: optimistic locking,
+// snapshots, and version history behave as usual). After publishing, the live
+// snapshot aligns with the drifted contract. Data setup goes through the
+// service-layer accept-and-publish (no permission checks); the fixture keeps
+// only pages:edit — the subject under test, AutoPublishComposite, does not
+// itself check pages:publish.
 func TestAutoPublishComposite_ExistingPageRegeneratesAndPublishes(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -81,7 +87,8 @@ func TestAutoPublishComposite_ExistingPageRegeneratesAndPublishes(t *testing.T) 
 	assert.Greater(t, after.Version, before.Version, "重发布必须产生新版本")
 }
 
-// 提案不存在：加载失败明确报错（配置漂移/误删提案的降级路径）。
+// Proposal missing: loading failure reports a clear error (degraded path for
+// config drift or accidentally deleted proposals).
 func TestAutoPublishComposite_MissingProposalFails(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 

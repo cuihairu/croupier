@@ -31,7 +31,7 @@ func execStepPayload(command string) *batchop.ExecPayload {
 	return &batchop.ExecPayload{Command: command}
 }
 
-// TestRunbookService_CreateAndList 定义→落库→按 scope 列表。
+// TestRunbookService_CreateAndList defines, persists, and lists by scope.
 func TestRunbookService_CreateAndList(t *testing.T) {
 	s, _ := newRunbookTestService(t)
 	ctx := context.Background()
@@ -53,17 +53,17 @@ func TestRunbookService_CreateAndList(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, rb.RunbookID, items[0].RunbookID)
 
-	// scope 隔离
+	// scope isolation
 	items, err = s.RunbookList(ctx, "other", "prod", 10)
 	require.NoError(t, err)
 	assert.Empty(t, items)
 
-	// 校验拒绝
+	// validation rejects
 	_, err = s.RunbookCreate(ctx, &runbook.DefineRequest{Name: "x", GameID: "demo", Env: "prod", Steps: nil})
 	require.Error(t, err)
 }
 
-// TestRunbookService_NotInitialized 无 DB 时如实报错。
+// TestRunbookService_NotInitialized reports errors honestly when no DB exists.
 func TestRunbookService_NotInitialized(t *testing.T) {
 	s := NewService(&svc.ServiceContext{})
 	_, err := s.RunbookCreate(context.Background(), &runbook.DefineRequest{
@@ -76,8 +76,9 @@ func TestRunbookService_NotInitialized(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestRunbookService_Run_WithRealBatch 端到端：batch_exec 步骤经真实 OPS-006
-// batchop 编排（注册表空 → 0 目标 → completed）→ run succeeded，批次已创建。
+// TestRunbookService_Run_WithRealBatch is an end-to-end test: a batch_exec step
+// goes through real OPS-006 batchop orchestration (empty registry → 0 targets →
+// completed), the run succeeds, and the batch is created.
 func TestRunbookService_Run_WithRealBatch(t *testing.T) {
 	s, _ := newRunbookTestService(t)
 	ctx := context.Background()
@@ -98,19 +99,20 @@ func TestRunbookService_Run_WithRealBatch(t *testing.T) {
 	require.Len(t, res.Steps, 1)
 	assert.Equal(t, "success", res.Steps[0].Status)
 
-	// run 落库可回查
+	// the run is persisted and can be queried back
 	run, err := s.RunbookRunGet(ctx, "demo", "prod", res.RunID)
 	require.NoError(t, err)
 	assert.Equal(t, model.RunbookRunStatusSucceeded, run.Status)
 
-	// OPS-006 能力被引用：批次记录已创建
+	// OPS-006 capability referenced: the batch record was created
 	batches, err := s.BatchOpList(ctx, "demo", "prod", 10)
 	require.NoError(t, err)
 	require.Len(t, batches, 1)
 }
 
-// TestRunbookService_Run_ParamSubstitution 端到端参数替换：batch_exec 命令引用
-// {{cmd}}，运行后创建的批次载荷里命令已是替换后的真实值。
+// TestRunbookService_Run_ParamSubstitution covers end-to-end parameter
+// substitution: a batch_exec command references {{cmd}}, and the payload of
+// the batch created after the run contains the substituted real value.
 func TestRunbookService_Run_ParamSubstitution(t *testing.T) {
 	s, _ := newRunbookTestService(t)
 	ctx := context.Background()
@@ -130,7 +132,7 @@ func TestRunbookService_Run_ParamSubstitution(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, model.RunbookRunStatusSucceeded, res.Status)
 
-	// 批次载荷已是替换后的命令（OPS-006 能力收到参数化值）
+	// the batch payload holds the substituted command (OPS-006 receives the parameterized value)
 	batches, err := s.BatchOpList(ctx, "demo", "prod", 10)
 	require.NoError(t, err)
 	require.Len(t, batches, 1)
@@ -138,7 +140,7 @@ func TestRunbookService_Run_ParamSubstitution(t *testing.T) {
 	assert.NotContains(t, batches[0].PayloadJSON, "{{cmd}}", "placeholder must be substituted before dispatch")
 }
 
-// TestRunbookService_RunList runs 列表按 runbook 过滤。
+// TestRunbookService_RunList filters the runs list by runbook.
 func TestRunbookService_RunList(t *testing.T) {
 	s, _ := newRunbookTestService(t)
 	ctx := context.Background()
@@ -166,15 +168,16 @@ func TestRunbookService_RunList(t *testing.T) {
 	require.Len(t, runs, 2)
 	for _, run := range runs {
 		assert.Equal(t, rb1.RunbookID, run.RunbookID)
-		// 参数快照落库
+		// parameter snapshot persisted
 		var params map[string]string
 		require.NoError(t, json.Unmarshal([]byte(run.ParamsJSON), &params))
 		assert.Equal(t, "d1", params["deployment_id"])
 	}
 }
 
-// TestRunbookCreateHandler_CrossScopeRejected 认证 scope demo/prod，body 提供
-// other/prod → 403（fail-closed，防越权定义 runbook）。
+// TestRunbookCreateHandler_CrossScopeRejected: authenticated scope is demo/prod
+// while the body supplies other/prod → 403 (fail-closed, preventing
+// unauthorized runbook definitions).
 func TestRunbookCreateHandler_CrossScopeRejected(t *testing.T) {
 	_, svcCtx := newRunbookTestService(t)
 	h := NewHandler(NewService(svcCtx))

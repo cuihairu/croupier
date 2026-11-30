@@ -1,10 +1,12 @@
 package console
 
-// 设计债回归测试：TransformDefault 的 Params["value"] 原先直接作为
-// json.RawMessage 返回，不做 JSON 合法性校验；DB 直改/绕过 spec 校验的非法
-// 值会延迟到最终 Marshal 报 500 而非语义化 422。已定案修法：value 存在且
-// 非空时校验 json.Valid，非法则返回 ValidationError；缺失/空值维持原状
-// （validDefaultParams 在 spec 校验层把关）。
+// Tech-debt regression test: TransformDefault's Params["value"] was
+// previously returned directly as json.RawMessage without JSON validity
+// checks; an invalid value from a direct DB edit or bypassing spec validation
+// would surface as a 500 at final Marshal rather than a semantic 422. The
+// agreed fix: when value is present and non-empty, validate with json.Valid
+// and return a ValidationError if invalid; a missing/empty value stays as-is
+// (validDefaultParams guards it at the spec validation layer).
 
 import (
 	"encoding/json"
@@ -16,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 非法 JSON 兜底值 → ValidationError（422），错误信息定位到 default transform。
+// Invalid JSON fallback value → ValidationError (422), with the error message locating the default transform.
 func TestResolveSelectorValue_DefaultTransformInvalidJSON(t *testing.T) {
 	for _, invalid := range []string{`{"a":`, `not-json`, `{"a":1,`} {
 		_, _, err := resolveSelectorValue(spec.ValueSource{
@@ -35,7 +37,7 @@ func TestResolveSelectorValue_DefaultTransformInvalidJSON(t *testing.T) {
 	}
 }
 
-// 合法 JSON 兜底值 → 原样返回（不重编码）。
+// Valid JSON fallback value → returned as-is (no re-encoding).
 func TestResolveSelectorValue_DefaultTransformValidJSONPassthrough(t *testing.T) {
 	val, found, err := resolveSelectorValue(spec.ValueSource{
 		Kind: spec.SourcePageState,
@@ -51,8 +53,8 @@ func TestResolveSelectorValue_DefaultTransformValidJSONPassthrough(t *testing.T)
 	assert.Equal(t, `{"page":1,"size":20}`, string(val), "合法兜底值必须原样透传")
 }
 
-// value 缺失或为空 → 维持现状（返回空 RawMessage，交给 spec 校验层把关），
-// 不得误报 JSON 非法。
+// A missing or empty value → unchanged (returns an empty RawMessage, left to
+// the spec validation layer); must not be falsely reported as invalid JSON.
 func TestResolveSelectorValue_DefaultTransformMissingValueKept(t *testing.T) {
 	for name, params := range map[string]map[string]json.RawMessage{
 		"missing": {},

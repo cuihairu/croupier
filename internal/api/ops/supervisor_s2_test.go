@@ -1,6 +1,6 @@
-// Supervisor S2 server 侧测试：事件环 API（增量/limit）、事件 DTO 映射、
-// handler 路径参数兜底、日志下载端点（Content-Disposition / X-Truncated /
-// 字节流直传）与错误路径。
+// Supervisor S2 server-side tests: the event ring API (incremental/limit),
+// event DTO mapping, handler path-param fallback, log download endpoint
+// (Content-Disposition / X-Truncated / raw byte stream) and error paths.
 package ops
 
 import (
@@ -30,7 +30,7 @@ func TestSupervisorEventsFromMetricsStore(t *testing.T) {
 	require.NoError(t, registryStore.UpsertAgent(&registry.AgentSession{AgentID: "ghost", GameID: "demo", Env: "prod"}))
 	svcCtx := &svc.ServiceContext{MetricsStore: store, RegistryStore: registryStore}
 
-	// 全量。
+	// Full set.
 	resp, err := opsAgentSupervisorEvents(context.Background(), svcCtx, &OpsAgentSupervisorEventsRequest{AgentID: "a1"})
 	require.NoError(t, err)
 	assert.Equal(t, "a1", resp.AgentID)
@@ -39,25 +39,25 @@ func TestSupervisorEventsFromMetricsStore(t *testing.T) {
 	assert.Equal(t, "auto_restart", resp.Events[1].Event)
 	assert.NotEmpty(t, resp.Events[1].Ts)
 
-	// sinceSeq 增量。
+	// Incremental via sinceSeq.
 	resp, err = opsAgentSupervisorEvents(context.Background(), svcCtx, &OpsAgentSupervisorEventsRequest{AgentID: "a1", SinceSeq: 1})
 	require.NoError(t, err)
 	require.Len(t, resp.Events, 1)
 	assert.Equal(t, int64(2), resp.Events[0].Seq)
 
-	// limit 截取最新。
+	// limit keeps the newest entries.
 	resp, err = opsAgentSupervisorEvents(context.Background(), svcCtx, &OpsAgentSupervisorEventsRequest{AgentID: "a1", Limit: 1})
 	require.NoError(t, err)
 	require.Len(t, resp.Events, 1)
 	assert.Equal(t, int64(2), resp.Events[0].Seq)
 
-	// 无上报 agent：空集非错误。
+	// No reporting agent: an empty set is not an error.
 	resp, err = opsAgentSupervisorEvents(context.Background(), svcCtx, &OpsAgentSupervisorEventsRequest{AgentID: "ghost"})
 	require.NoError(t, err)
 	assert.Empty(t, resp.Events)
 	assert.Equal(t, int64(0), resp.LatestSeq)
 
-	// store 缺失 → 错误。
+	// Missing store -> error.
 	_, err = opsAgentSupervisorEvents(context.Background(), &svc.ServiceContext{}, &OpsAgentSupervisorEventsRequest{AgentID: "a1"})
 	assert.Error(t, err)
 }
@@ -77,7 +77,7 @@ func TestSupervisorEventFromProtoMapping(t *testing.T) {
 	assert.NotEmpty(t, out.LastHeartbeat)
 	assert.Equal(t, "boom", out.Message)
 
-	// 零值时间 → 空串。
+	// Zero-value time -> empty string.
 	zero := supervisorEventFromProto(&opsv1.SupervisorEvent{Event: "manual_start"})
 	assert.Empty(t, zero.Ts)
 	assert.Empty(t, zero.LastHeartbeat)
@@ -125,7 +125,7 @@ func TestOpsAgentSupervisorLogHandler_Download(t *testing.T) {
 	t.Cleanup(func() { opsAgentSupLogFn = orig })
 	opsAgentSupLogFn = func(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAgentSupervisorLogRequest) (*opsv1.GetSupervisorLogResponse, error) {
 		assert.Equal(t, "a1", req.AgentID)
-		assert.Equal(t, 4096, req.MaxBytes) // query 绑定生效
+		assert.Equal(t, 4096, req.MaxBytes) // query binding applied
 		return &opsv1.GetSupervisorLogResponse{
 			Content:  []byte(`{"seq":1}` + "\n" + `{"seq":2}` + "\n"),
 			FileName: "supervisor.log", Truncated: true,
@@ -163,7 +163,8 @@ func TestOpsAgentSupervisorLogHandler_ErrorEnvelope(t *testing.T) {
 	handler.OpsAgentSupervisorLog(c)
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	// AUD-047 opaque：details 携带 correlationId 对象，须用 interface 解码。
+	// AUD-047 opaque: details carries a correlationId object, so decode with
+	// interface.
 	var body map[string]interface{}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 	assert.NotEmpty(t, body["error"])
