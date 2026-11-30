@@ -2873,4 +2873,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 28 [P1] internal/service 第 28 批 Top40 文件翻译（965 条中文注释→英文）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 5dda49e47（i18n: translate internal/service batch 28）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/service/... -count=1 EXIT=0（4 pkg ok）。**internal/service 已清零（59 文件 0 CJK 注释）**。
-- [ ] I18N-DRAIN 批次 29 [P1] 接力：sdks/go（59 文件），按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 29 [P1] sdks/go 第 29 批 Top40 文件翻译（451 条中文注释→英文；导出 godoc 保守翻译，字符串 fixture 逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4df0c7b54（i18n: translate go sdk batch 29）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、sdks/go module 内 go build EXIT=0、go test EXIT=0（14 pkg ok；sdks/go 是独立 module 须 cd sdks/go 跑）。
+- [ ] I18N-DRAIN 批次 30 [P1] 接力：sdks/go 剩余 19 文件扫尾 + 下一目录，按密度取 Top40，同批纪律不变。
