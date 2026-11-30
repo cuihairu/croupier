@@ -43,7 +43,7 @@ sdkVersionMinimums:
 	if cfg.SDKVersionMinimums["python"] != "0.2.0" {
 		t.Errorf("SDKVersionMinimums[python] = %q", cfg.SDKVersionMinimums["python"])
 	}
-	// 未配置时为 nil（仅滑动高水位门槛生效）。
+	// nil when unconfigured (only the sliding high-watermark threshold applies).
 	var empty RegistryConfig
 	if err := yaml.Unmarshal([]byte(`assignmentsPath: x`), &empty); err != nil {
 		t.Fatalf("unmarshal: %v", err)

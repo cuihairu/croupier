@@ -10,7 +10,7 @@ import (
 	corebackoff "github.com/cuihairu/croupier/core/backoff"
 )
 
-// New 构造客户端（不建连接；Start 驱动）。
+// New constructs the client (no connection is established; driven by Start).
 func New(cfg Config) *Client {
 	client := &Client{cfg: cfg}
 	client.startMu.Lock()
@@ -23,15 +23,15 @@ func New(cfg Config) *Client {
 	return client
 }
 
-// registerOnce 组装 payload 并注册；成功记录 ownerInstance、把确认连接发布
-// 为业务侧可见快照（AUD-092：发布只发生在 server ack 之后）、透出 server 侧
-// 注册告警（否则 agent 以为注册成功而函数实际不可用），并触发 OnConnected。
+// registerOnce builds the payload and registers; on success it records ownerInstance, publishes the
+// confirmed connection as the business-visible snapshot (AUD-092: publish only after server ack), surfaces
+// server-side registration warnings, and fires OnConnected.
 func (c *Client) registerOnce(ctx context.Context) error {
 	req, err := c.cfg.Payload(ctx)
 	if err != nil {
 		return fmt.Errorf("build register payload: %w", err)
 	}
-	// payload 组装（业务钩子）可能触发连接置换/置空，注册前重新取连接。
+	// payload assembly (business hook) may replace or clear the connection; re-read it before registering.
 	conn := c.current()
 	if conn == nil {
 		return errors.New("upstream client not connected")
@@ -40,8 +40,8 @@ func (c *Client) registerOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// AUD-093：ack 可能晚于 Stop 返回——消费 ack 的任何副作用（ownerInstance
-	// 记录、业务侧发布、OnConnected）前先复核停机闸，ack 不复活已停止的客户端。
+	// AUD-093: ack may arrive after Stop returns -- before consuming any side effect of the ack (ownerInstance
+	// recording, business-side publish, OnConnected), re-check the stop guard; an ack must not revive a stopped client.
 	if c.stopGuard.Load() {
 		return ErrClientStopped
 	}
@@ -53,10 +53,10 @@ func (c *Client) registerOnce(ctx context.Context) error {
 		c.log.Warn("upstream register reported warnings", "agent_id", c.cfg.AgentID, "warnings", ws)
 	}
 	c.log.Info("synced with upstream server")
-	// AUD-092：注册确认（server ack）后才发布业务侧可见连接——发布先于
-	// OnConnected，回调里业务侧已能观察到 ready 状态与已确认连接。
-	// AUD-093：publishRegistered 在 mu 临界区内复核停机闸（覆盖上一次复核与
-	// 落锁之间 Stop 完成的窗口）；被拒绝时不触发 OnConnected。
+	// AUD-092: the business-visible connection is published only after registration confirmation (server ack) --
+	// publishing precedes OnConnected, so the callback can already observe the ready state and confirmed connection.
+	// AUD-093: publishRegistered re-checks the stop guard inside the mu critical section (covering the window where
+	// Stop completes between the earlier check and lock acquisition); no OnConnected is fired when publication is rejected.
 	if !c.publishRegistered(conn) {
 		return ErrClientStopped
 	}
@@ -66,17 +66,17 @@ func (c *Client) registerOnce(ctx context.Context) error {
 	return nil
 }
 
-// SyncOnce 单次注册（不重试）：组装 payload→Register→记录 ownerInstance
-// 并触发 OnConnected。Start/重连路径内用；导出供测试与手动同步。
-// ARCH-022：与 SyncAttempts 一致，单次注册也应用 requestTimeout 边界，
-// 调用方 deadline 更早时以调用方为准（registerCtx 取较早者）。
+// SyncOnce single registration attempt (no retry): builds payload -> Register -> records ownerInstance
+// and fires OnConnected. Used inside Start/reconnect paths; exported for tests and manual sync.
+// ARCH-022: like SyncAttempts, a single attempt also applies the requestTimeout bound;
+// an earlier caller deadline wins (registerCtx takes the earlier one).
 func (c *Client) SyncOnce(ctx context.Context) error {
 	syncCtx, cancel := c.registerCtx(ctx)
 	defer cancel()
 	return c.registerOnce(syncCtx)
 }
 
-// SyncAttempts 带退避重试注册（每次尝试独立超时，attempts<=0 按 1 次）。
+// SyncAttempts registers with backoff retries (each attempt has its own timeout; attempts<=0 means 1).
 func (c *Client) SyncAttempts(ctx context.Context, attempts int) error {
 	if attempts <= 0 {
 		attempts = 1
@@ -95,7 +95,7 @@ func (c *Client) SyncAttempts(ctx context.Context, attempts int) error {
 		}
 		lastErr = err
 		if i == attempts-1 {
-			break // 末次失败不空转尾部等待
+			break // no trailing wait after the last failed attempt
 		}
 		if !sleepBackoff(ctx, b.NextBackOff()) {
 			return ctx.Err()
@@ -104,15 +104,15 @@ func (c *Client) SyncAttempts(ctx context.Context, attempts int) error {
 	return lastErr
 }
 
-// registerCtx 为一次注册调用建立超时边界：requestTimeout 与调用方
-// deadline 取较早者（context.WithTimeout 语义，调用方 deadline 优先）。
-// 无注册响应时按预算退出，避免重连/心跳路径被挂起的 Register 永久阻塞
-// （ARCH-022）。
+// registerCtx sets a timeout bound for one registration call: the earlier of requestTimeout and the caller's
+// deadline (context.WithTimeout semantics; the caller's deadline takes precedence).
+// Without a registration response it exits on budget, preventing a hung Register from permanently blocking
+// reconnect/heartbeat paths (ARCH-022).
 func (c *Client) registerCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, c.requestTimeout())
 }
 
-// Sync 立即重注册（3 次退避重试）。
+// Sync re-registers immediately (3 backoff retries).
 func (c *Client) Sync(ctx context.Context) error {
 	if c == nil {
 		return errors.New("register client is nil")
@@ -120,21 +120,21 @@ func (c *Client) Sync(ctx context.Context) error {
 	return c.SyncAttempts(ctx, 3)
 }
 
-// Conn 返回业务侧可见的连接快照（业务侧扩展发送用：任务事件/指标等）。
-// 仅在注册确认（server ack）后发布，替换/注册失败/断线/Stop 时同步撤销；
-// 未确认（拨号成功但注册未返回）或已撤销时返回 nil。
+// Conn returns the business-visible connection snapshot (used for business-side extra sends: task events/metrics, etc.).
+// Published only after registration confirmation (server ack); revoked together on replace/registration failure/disconnect/Stop;
+// returns nil when not confirmed (dial succeeded but registration not returned) or revoked.
 func (c *Client) Conn() Conn {
 	return c.publishedConn()
 }
 
-// Connected 当下业务侧是否处于注册确认且存活的 ready 状态。重连窗口内
-// （旧连接已撤销、新连接尚未 ack）恒为 false，不残留过期 ready。
+// Connected reports whether the business side is in the confirmed-and-alive ready state. During the reconnect window
+// (old connection revoked, new connection not yet acked) it is always false, with no stale ready left over.
 func (c *Client) Connected() bool {
 	conn := c.publishedConn()
 	return conn != nil && conn.Connected()
 }
 
-// OwnerInstance 最近注册响应中的集群实例 ID（心跳携带）。
+// OwnerInstance is the cluster instance ID from the latest registration response (carried by heartbeat).
 func (c *Client) OwnerInstance() string {
 	if c == nil {
 		return ""
@@ -144,9 +144,9 @@ func (c *Client) OwnerInstance() string {
 	return c.ownerInstance
 }
 
-// SetConn 注入当前连接（测试与高级装配用；正常路径经 Dial 建立，重连会
-// 覆盖）。注入即视为已确认会话，同时落业务侧可见快照（注入面无注册握手
-// 可等）；传 nil 等价断开（工作连接与业务侧可见快照一并撤销）。
+// SetConn injects the current connection (for tests and advanced assembly; the normal path uses Dial, reconnect
+// overwrites it). Injection is treated as a confirmed session and also installs the business-visible snapshot
+// (no registration handshake to await); passing nil means disconnect (working connection and published snapshot both revoked).
 func (c *Client) SetConn(conn Conn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -154,14 +154,14 @@ func (c *Client) SetConn(conn Conn) {
 	c.published = conn
 }
 
-// SetOwnerInstance 直接记录集群实例 ID（测试用；正常路径来自注册响应）。
+// SetOwnerInstance directly records the cluster instance ID (for tests; the normal path comes from the registration response).
 func (c *Client) SetOwnerInstance(v string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ownerInstance = v
 }
 
-// SetHeartbeatInterval 运行时调整心跳间隔（<=0 忽略，保用现值）。
+// SetHeartbeatInterval adjusts the heartbeat interval at runtime (<=0 is ignored; keeps the current value).
 func (c *Client) SetHeartbeatInterval(d time.Duration) {
 	if c == nil || d <= 0 {
 		return
@@ -169,7 +169,7 @@ func (c *Client) SetHeartbeatInterval(d time.Duration) {
 	c.cfg.HeartbeatInterval = d
 }
 
-// SetRequestTimeout 运行时调整注册调用超时（<=0 忽略，保用现值）。
+// SetRequestTimeout adjusts the registration call timeout at runtime (<=0 is ignored; keeps the current value).
 func (c *Client) SetRequestTimeout(d time.Duration) {
 	if c == nil || d <= 0 {
 		return
@@ -177,7 +177,7 @@ func (c *Client) SetRequestTimeout(d time.Duration) {
 	c.cfg.RequestTimeout = d
 }
 
-// Stop 关闭当前连接（重连循环由 ctx 取消退出）。
+// Stop closes the current connection (the reconnect loop exits via ctx cancellation).
 func (c *Client) Stop() {
 	if c == nil {
 		return
@@ -189,8 +189,8 @@ func (c *Client) Stop() {
 		return
 	}
 	c.stopOnce.Do(func() {
-		// AUD-093：停机闸先于一切收尾置位——晚于 Stop 的拨号返回/注册 ack 在
-		// 连接落位与业务侧发布的 mu 临界区内据此拒绝，不得复活已停止的客户端。
+		// AUD-093: set the stop guard before all teardown -- dial returns/registration acks later than Stop
+		// are rejected inside the mu critical section for connection install and business-side publish; a stopped client must not be revived.
 		c.stopGuard.Store(true)
 		c.lifecycleCancel()
 		if conn := c.current(); conn != nil {
@@ -198,8 +198,8 @@ func (c *Client) Stop() {
 		}
 		c.lifecycleWG.Wait()
 		c.setConn(nil)
-		// AUD-092：停机即撤销业务侧可见快照（在 lifecycleWG.Wait 之后，
-		// 覆盖在飞注册刚确认发布的残尾）。
+		// AUD-092: clear the business-visible snapshot on stop (after lifecycleWG.Wait, covering the tail
+		// of an in-flight registration that just confirmed and published).
 		c.clearPublished()
 	})
 }
@@ -211,7 +211,7 @@ func (c *Client) requestTimeout() time.Duration {
 	return 10 * time.Second
 }
 
-// current 返回当前连接（加锁快照；重连与发送路径并发读写的字段）。
+// current returns the current connection (locked snapshot; field read/written concurrently by reconnect and send paths).
 func (c *Client) current() Conn {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -230,16 +230,16 @@ func (c *Client) setOwnerInstance(v string) {
 	c.ownerInstance = v
 }
 
-// publishedConn 返回业务侧可见连接快照（加锁读；仅注册确认后非 nil）。
+// publishedConn returns the business-visible connection snapshot (locked read; non-nil only after registration confirmation).
 func (c *Client) publishedConn() Conn {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.published
 }
 
-// installDialedConn 落位拨号返回的内部工作连接；已停机（AUD-093 停机闸置位）
-// 时拒绝并返回 false，由调用方关闭该连接。复核与落位在 mu 临界区内原子完成，
-// 覆盖「拨号前检查之后、落位之前」Stop 完成的复活窗口。
+// installDialedConn installs the internal working connection returned by a dial; if stopped (AUD-093 stop guard set),
+// it rejects and returns false, leaving the connection to be closed by the caller. The check and install are atomic
+// inside the mu critical section, covering the revival window where Stop completes between the pre-dial check and install.
 func (c *Client) installDialedConn(conn Conn) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -250,9 +250,9 @@ func (c *Client) installDialedConn(conn Conn) bool {
 	return true
 }
 
-// publishRegistered 把注册确认的连接发布为业务侧可见快照；已停机（AUD-093
-// 停机闸置位）时拒绝发布并返回 false——检查在 mu 临界区内与落位原子，晚于
-// Stop 的 ack 无法复活业务侧可见状态。
+// publishRegistered publishes the registration-confirmed connection as the business-visible snapshot; if stopped
+// (AUD-093 stop guard set), it refuses and returns false -- the check is atomic with the install inside the mu
+// critical section, so an ack later than Stop cannot revive the business-visible state.
 func (c *Client) publishRegistered(conn Conn) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -263,8 +263,8 @@ func (c *Client) publishRegistered(conn Conn) bool {
 	return true
 }
 
-// clearPublishedIf 撤销业务侧可见快照——仅当仍指向 target（代际守卫：
-// 旧代的失败/关闭不得撤销新代已确认的发布）。
+// clearPublishedIf revokes the business-visible snapshot -- only if it still points at target (generation guard:
+// an old generation's failure/close must not revoke a new generation's confirmed publish).
 func (c *Client) clearPublishedIf(target Conn) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -273,14 +273,14 @@ func (c *Client) clearPublishedIf(target Conn) {
 	}
 }
 
-// clearPublished 无条件撤销业务侧可见快照（Stop 收尾用）。
+// clearPublished unconditionally revokes the business-visible snapshot (used in Stop teardown).
 func (c *Client) clearPublished() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.published = nil
 }
 
-// sleepBackoff 等待退避时长或 ctx 取消（core/backoff.Sleep 转发）。
+// sleepBackoff waits for the backoff duration or ctx cancellation (forwards to core/backoff.Sleep).
 func sleepBackoff(ctx context.Context, d time.Duration) bool {
 	return corebackoff.Sleep(ctx, d)
 }

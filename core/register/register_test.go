@@ -26,9 +26,9 @@ type fakeConn struct {
 	instanceID       string
 	registerRelease  chan struct{}
 	closed           atomic.Bool
-	// acked 在 Register 返回成功 ack 的瞬间置位（先于 registerOnce 的发布），
-	// 供 AUD-092 发布顺序探针做无竞态标记：发布（mu 临界区内） happens-after
-	// ack，采样方持同一把锁读快照后读 acked 必见 true。
+	// acked is set the moment Register returns a successful ack (before registerOnce
+	// publishes), giving the AUD-092 publication-order probe a race-free marker:
+	// publication (inside the mu critical section) happens-after the ack, so a sampler holding the same lock reads a true acked after reading the snapshot.
 	acked atomic.Bool
 }
 
@@ -79,7 +79,7 @@ func (f *fakeConn) Heartbeat(_ context.Context, _ *agentv1.HeartbeatRequest) (*a
 	return &agentv1.HeartbeatResponse{}, nil
 }
 
-// dialerScript 按脚本回放连接/错误：先消费 errs，再依次返回 conns。
+// dialerScript replays connections/errors per script: consumes errs first, then returns conns in order.
 type dialerScript struct {
 	mu       sync.Mutex
 	conns    []*fakeConn
@@ -156,7 +156,7 @@ func TestStartRegistersAndReportsOwner(t *testing.T) {
 	assert.Equal(t, 1, conn.registerCalls)
 	conn.mu.Unlock()
 
-	// Conn() 快照供扩展发送；Stop 关闭当前连接。
+	// Conn() snapshot for extension sends; Stop closes the current connection.
 	assert.NotNil(t, c.Conn())
 	c.Stop()
 	assert.True(t, conn.closed.Load())
@@ -172,7 +172,7 @@ func TestStartInitialFailureReconnectsInBackground(t *testing.T) {
 	c.Start(ctx)
 
 	waitFor(t, 2*time.Second, func() bool { return c.Connected() })
-	assert.Equal(t, int64(2), s.count()) // 首拨失败 + 重连成功
+	assert.Equal(t, int64(2), s.count()) // first dial failed + reconnect succeeded
 }
 
 func TestConcurrentDialSkipsWhileInFlight(t *testing.T) {
@@ -225,7 +225,7 @@ func TestStopCancelsInFlightRegister(t *testing.T) {
 
 func TestHeartbeatFailureThresholdTriggersReconnect(t *testing.T) {
 	bad := newFakeConn()
-	bad.failNextHB = 2 // 连续 2 次心跳失败 = 达默认阈值
+	bad.failNextHB = 2 // 2 consecutive heartbeat failures = default threshold
 	good := newFakeConn()
 	s := &dialerScript{conns: []*fakeConn{bad, good}}
 
@@ -234,7 +234,7 @@ func TestHeartbeatFailureThresholdTriggersReconnect(t *testing.T) {
 	defer cancel()
 	c.Start(ctx)
 
-	// 心跳失败达阈值 → 重连换新连接（新连接不再失败）。
+	// Heartbeat failures reach threshold -> reconnect to a new connection (which no longer fails).
 	waitFor(t, 2*time.Second, func() bool { return c.Conn() == Conn(good) })
 	assert.True(t, bad.closed.Load())
 	assert.Equal(t, int64(2), s.count())
@@ -242,7 +242,7 @@ func TestHeartbeatFailureThresholdTriggersReconnect(t *testing.T) {
 
 func TestHeartbeatRecoveryReregisters(t *testing.T) {
 	conn := newFakeConn()
-	conn.failNextHB = 1 // 首次心跳失败（未达阈值），随后恢复
+	conn.failNextHB = 1 // first heartbeat fails (below threshold), then recovers
 	s := &dialerScript{conns: []*fakeConn{conn}}
 
 	c := New(fastCfg(s, nil))
@@ -250,7 +250,7 @@ func TestHeartbeatRecoveryReregisters(t *testing.T) {
 	defer cancel()
 	c.Start(ctx)
 
-	// 恢复路径：重注册确保会话最新 → registerCalls 达 2。
+	// Recovery path: re-register keeps the session fresh -> registerCalls reaches 2.
 	waitFor(t, 2*time.Second, func() bool {
 		conn.mu.Lock()
 		defer conn.mu.Unlock()
@@ -270,12 +270,12 @@ func TestSyncRetriesWithBackoff(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	assert.NoError(t, c.Sync(ctx)) // 3 次尝试：败、败、成
+	assert.NoError(t, c.Sync(ctx)) // 3 attempts: fail, fail, success
 	conn.mu.Lock()
 	assert.Equal(t, 3, conn.registerCalls)
 	conn.mu.Unlock()
 
-	// 无连接时 Sync 失败。
+	// Sync fails with no connection.
 	c.setConn(nil)
 	assert.Error(t, c.Sync(ctx))
 }
@@ -300,8 +300,8 @@ func TestPayloadErrorPropagates(t *testing.T) {
 	assert.Contains(t, err.Error(), "build register payload")
 }
 
-// 默认退避档回归（原 internal/app/agent 断言随 K2 上收迁入）：重连 5s→60s
-// ×1.5 抖动 0.5；注册同步 200ms→2s。
+// Default backoff settings regression (assertions moved from internal/app/agent during K2
+// consolidation): reconnect 5s->60s x1.5 jitter 0.5; register sync 200ms->2s.
 func TestDefaultBackoffKnobs(t *testing.T) {
 	c := &Client{}
 	d, ok := c.newDialBackoff().(*corebackoff.ExponentialBackOff)

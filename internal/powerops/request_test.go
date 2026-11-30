@@ -73,7 +73,7 @@ type scriptedProvider struct {
 	// actionCalls records every mutating provider invocation (PWR-001:
 	// the double-claim regression asserts this count is strictly 1).
 	actionCalls []string
-	// hangStatus makes Status never return — the PWR-002 "永不返回的
+	// hangStatus makes Status never return — the PWR-002 "never-returning
 	// Runner" regression shape for the verification loop.
 	hangStatus bool
 	// hangActionNode makes the action on one node never return — the PWR-003
@@ -195,7 +195,7 @@ func newTestStore(t *testing.T) *GormStore {
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1) // :memory: 单连接（test 基建坑）
+	sqlDB.SetMaxOpenConns(1) // :memory: single connection (test infra pitfall)
 	require.NoError(t, db.AutoMigrate(&model.PowerRequest{}, &model.PowerRequestTarget{}))
 	return NewGormStore(db)
 }
@@ -373,14 +373,14 @@ func TestRejectPathExecutesNothing(t *testing.T) {
 	assert.ErrorIs(t, err, ErrRequestNotPending)
 }
 
-// PWR-001：并发 resume 只有一个人能领取 pending→executing（CAS），副作用
-// 调用次数严格为 1；输家收到稳定冲突（ErrRequestNotPending → API 409）。
-// 修复前形态：BeginResume 的 Get→检查→无条件 Save 让两个并发领取都成功。
+// PWR-001: concurrent resume lets only one claimant win pending->executing (CAS); side effects
+// run strictly once; losers get a stable conflict (ErrRequestNotPending -> API 409).
+// Before the fix, BeginResume's Get -> check -> unconditional Save let both concurrent claims succeed.
 func TestBeginResumeConcurrentClaimExecutesOnce(t *testing.T) {
 	for _, action := range []Action{ActionForceOff, ActionReboot} {
 		t.Run(string(action), func(t *testing.T) {
 			for round := 0; round < 5; round++ {
-				// 任意交错下结论一致；多轮防时序侥幸。
+				// Results hold under any interleaving; multiple rounds avoid timing luck.
 				h := newHarness(t, []string{"off", "on"})
 				req := h.submit(t, action, "node-1")
 				h.gate.approve(req.ApprovalID)
@@ -391,8 +391,8 @@ func TestBeginResumeConcurrentClaimExecutesOnce(t *testing.T) {
 				for r := 0; r < racers; r++ {
 					go func() {
 						<-start
-						// ResumeAsync 而非 BeginResume：领取成功即启动后台
-						// executeRequest，CAS 破坏时双领取=双副作用。
+						// Use ResumeAsync rather than BeginResume: success starts background
+						// executeRequest; a broken CAS means double claims and side effects.
 						_, err := h.orch.ResumeAsync(context.Background(), req.RequestID)
 						errs <- err
 					}()
@@ -413,7 +413,7 @@ func TestBeginResumeConcurrentClaimExecutesOnce(t *testing.T) {
 				assert.Equal(t, 1, h.provider.actionCallCount(),
 					"provider side effect must run exactly once regardless of racing")
 
-				// 终态后再次 resume 仍然稳定冲突。
+				// Resuming again after a terminal state still yields a stable conflict.
 				_, err := h.orch.BeginResume(context.Background(), req.RequestID)
 				assert.ErrorIs(t, err, ErrRequestNotPending)
 			}
@@ -421,10 +421,10 @@ func TestBeginResumeConcurrentClaimExecutesOnce(t *testing.T) {
 	}
 }
 
-// PWR-001：批准与 reject 竞争——两者都从 pending CAS 领取，先到者赢；
-// 落败方向收到稳定冲突，且 reject 绝不把已 executing 的请求翻回 rejected。
+// PWR-001: approval and reject race — both CAS-claim from pending, first one wins;
+// the loser gets a stable conflict, and reject never flips an executing request back to rejected.
 func TestResumeRejectRaceSingleTransition(t *testing.T) {
-	// reject 先赢：pending→rejected 后 resume 冲突，零副作用。
+	// Reject wins first: after pending->rejected, resume conflicts, zero side effects.
 	h := newHarness(t, []string{"off", "on"})
 	req := h.submit(t, ActionPowerOff, "node-1")
 	h.gate.approve(req.ApprovalID)
@@ -434,7 +434,7 @@ func TestResumeRejectRaceSingleTransition(t *testing.T) {
 	assert.ErrorIs(t, err, ErrRequestNotPending)
 	assert.Equal(t, 0, h.provider.actionCallCount())
 
-	// resume 先赢：executing 之后 reject 冲突，请求照常收敛且副作用恰好一次。
+	// Resume wins first: reject conflicts after executing, the request still converges with exactly one side effect.
 	h2 := newHarness(t, []string{"off", "on"})
 	req2 := h2.submit(t, ActionPowerOff, "node-1")
 	h2.gate.approve(req2.ApprovalID)
@@ -447,8 +447,8 @@ func TestResumeRejectRaceSingleTransition(t *testing.T) {
 	assert.Equal(t, 1, h2.provider.actionCallCount())
 }
 
-// PWR-002：永不返回的 provider 动作不得挂住请求——每次动作有独立
-// ActionTimeout，到点记该行失败；请求在上限内落为可观察终态。
+// PWR-002: a never-returning provider action must not hang the request — each action
+// has its own ActionTimeout that marks the row failed; the request converges within the bound.
 func TestHungActionTimesOutAndRequestConverges(t *testing.T) {
 	h := newHarness(t, nil)
 	h.orch.Providers = map[string]Provider{ProviderIPMI: &hungProvider{kind: ProviderIPMI}}
@@ -475,14 +475,14 @@ func TestHungActionTimesOutAndRequestConverges(t *testing.T) {
 	assert.Contains(t, targets[0].ErrorMsg, "timed out")
 }
 
-// PWR-002：状态确认卡在永不返回的 Runner 上时，整体 RequestTimeout 切断
-// 验证循环，请求落为可观察失败（动作本身成功但从未被确认）。
+// PWR-002: when status confirmation is stuck on a never-returning Runner, the overall
+// RequestTimeout cuts off verification; the request fails observably (action succeeded but unconfirmed).
 func TestHungStatusCutByRequestBound(t *testing.T) {
 	h := newHarness(t, []string{"on"})
 	h.provider.hangStatus = true
 	h.orch.ActionTimeout = 30 * time.Millisecond
 	h.orch.RequestTimeout = 90 * time.Millisecond
-	h.orch.VerifyTimeout = 30 * time.Second // 远大于请求上限：必须由整体上限切断
+	h.orch.VerifyTimeout = 30 * time.Second // far above the request bound: the overall bound must cut it off
 	h.orch.VerifyInterval = 20 * time.Millisecond
 
 	req := h.submit(t, ActionPowerOn, "node-1")
@@ -509,21 +509,21 @@ func TestHungStatusCutByRequestBound(t *testing.T) {
 	assert.False(t, targets[0].Verified, "a hung status poll can never confirm")
 }
 
-// PWR-003：批次中途"崩溃"（node-2 动作永不返回、行停留 attempting）后启动
-// 恢复：已完成目标保留、结果未知的目标记失败且绝不重放、未到达的目标补
-// 失败行、请求收敛到可观察终态；恢复路径零 provider 调用。
+// PWR-003: after a mid-batch "crash" (node-2 action never returns, row stays attempting) then startup
+// recovery: completed targets are kept, unknown-outcome targets fail and are never replayed, unreached
+// targets get failure rows, the request converges to an observable terminal state; recovery makes zero provider calls.
 func TestCrashMidBatchRecoveryKeepsCompletedTargets(t *testing.T) {
 	h := newHarness(t, []string{"on"})
 	h.provider.hangActionNode = "node-2"
-	h.orch.ActionTimeout = 30 * time.Second // 崩溃前不让动作超时：行必须停留 attempting
+	h.orch.ActionTimeout = 30 * time.Second // don't time out actions before the crash: the row must stay attempting
 
 	req := h.submit(t, ActionPowerOn, "node-1", "node-2", "node-3")
 	h.gate.approve(req.ApprovalID)
 	_, err := h.orch.ResumeAsync(context.Background(), req.RequestID)
 	require.NoError(t, err)
 
-	// 等"崩溃"形态落库：node-1 done、node-2 attempting（真实中途截断的持久化
-	// 残留）；此后不再等待后台 goroutine——恢复读的就是这份残留。
+	// Wait for the "crash" shape to land: node-1 done, node-2 attempting (a real mid-truncation persisted
+	// residue); stop waiting on the background goroutine afterward — recovery reads exactly this residue.
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		rows, err := h.store.Targets(req.RequestID)
@@ -537,17 +537,17 @@ func TestCrashMidBatchRecoveryKeepsCompletedTargets(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	// node-2 的 attempting 行先于其挂起调用落库（执行纪律），崩溃形态就绪时
-	// node-2 的调用可能尚未记录——采样必须等计数稳定到崩溃窗口终值（node-1 +
-	// node-2 = 2；node-3 永不触发）。否则在采样与断言之间落下的调用会被误判
-	// 成"恢复重放"（预存 flake，base 0d5caef9b 上复现）。
+	// node-2's attempting row is persisted before its hung call (execution discipline), so its call may not
+	// be recorded yet when the crash shape is ready — sampling must wait for the count to settle at the crash-window
+	// final value (node-1 + node-2 = 2; node-3 never fires). Otherwise a call landing between sampling and assertion
+	// would be misread as a "recovery replay" (pre-existing flake, reproduced on base 0d5caef9b).
 	settle := time.Now().Add(3 * time.Second)
 	for h.provider.actionCallCount() < 2 && time.Now().Before(settle) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	callsBefore := h.provider.actionCallCount()
 
-	h.orch.RecoverInFlight() // 模拟重启后的启动恢复
+	h.orch.RecoverInFlight() // simulate startup recovery after a restart
 
 	final, err := h.store.Get(req.RequestID)
 	require.NoError(t, err)
@@ -571,8 +571,8 @@ func TestCrashMidBatchRecoveryKeepsCompletedTargets(t *testing.T) {
 	assert.Contains(t, byNode["node-3"].ErrorMsg, "before attempt")
 }
 
-// PWR-003：构造崩溃残留（executing + node-1 done / node-2 attempting）直接
-// 验证恢复语义：保留已完成、未知记失败、请求收敛、零 provider 调用。
+// PWR-003: construct crash residue (executing + node-1 done / node-2 attempting) and directly
+// verify recovery semantics: keep completed, mark unknown as failed, converge the request, zero provider calls.
 func TestRecoverInFlightMarksUnknownAndKeepsCompleted(t *testing.T) {
 	h := newHarness(t, []string{"on"})
 	req := h.submit(t, ActionPowerOn, "node-1", "node-2")
@@ -608,8 +608,8 @@ func TestRecoverInFlightMarksUnknownAndKeepsCompleted(t *testing.T) {
 	assert.Contains(t, byNode["node-2"].ErrorMsg, "outcome unknown")
 }
 
-// PWR-003：崩溃发生在首个 target 写入之前（executing、targets 表空）——
-// 全部目标按"未尝试"记失败，请求收敛，绝不重放。
+// PWR-003: crash before the first target is written (executing, targets table empty) —
+// all targets fail as "not attempted", the request converges, and nothing is replayed.
 func TestRecoverInFlightNoTargetsMarksAllInterrupted(t *testing.T) {
 	h := newHarness(t, []string{"on"})
 	req := h.submit(t, ActionPowerOn, "node-1", "node-2")
@@ -749,8 +749,8 @@ func wolOrch(t *testing.T, online *atomic.Bool, verifyTimeout time.Duration) *Or
 	}
 }
 
-// PWR-006：WOL 派发成功只记为已派发；关联 Agent 在窗口内重连即记验证，
-// 请求才落 done（唤醒确认 = agent 会话回来，设计 §3）。
+// PWR-006: a successful WOL dispatch only records dispatched; the associated Agent reconnecting within
+// the window records verification, and only then does the request land done (wake confirmed = agent session back, design §3).
 func TestWOLWakeWithAgentReconnectConfirms(t *testing.T) {
 	var online atomic.Bool
 	time.AfterFunc(120*time.Millisecond, func() { online.Store(true) })
@@ -775,8 +775,8 @@ func TestWOLWakeWithAgentReconnectConfirms(t *testing.T) {
 	assert.Equal(t, "on", targets[0].State)
 }
 
-// PWR-006：关联了 Agent 但窗口内没有重连 —— 派发成功仍不算完成，
-// 请求如实落 failed，errorMsg 指名「包已发、agent 未回来」。
+// PWR-006: an Agent is associated but does not reconnect within the window — a successful dispatch
+// still is not done, the request honestly lands failed, and errorMsg names "packet sent, agent never returned".
 func TestWOLWakeWithAgentNoReconnectUnverified(t *testing.T) {
 	orch := wolOrch(t, nil, 150*time.Millisecond)
 	store := orch.Store.(*GormStore)
@@ -799,9 +799,9 @@ func TestWOLWakeWithAgentNoReconnectUnverified(t *testing.T) {
 	assert.False(t, targets[0].Verified, "unconfirmed machines stay unverified")
 }
 
-// PWR-006：WOL 机器未登记关联 Agent —— 没有任何可观测面能确认唤醒，
-// 不得呈现为完成；诚实落 failed 并指名「已派发但无 agent 可确认」。
-// （原固化了「不可验证即确认」的旧行为，2026-11-21 起按本项纠正。）
+// PWR-006: a WOL machine with no associated Agent registered — no observable surface can confirm
+// the wake, so it must not present as done; honestly land failed and name "dispatched but no agent can confirm".
+// (Previously pinned the old "unverifiable means confirmed" behavior; corrected by this item as of 2026-11-21.)
 func TestWOLWakeWithoutAgentLandsUnverified(t *testing.T) {
 	store := newTestStore(t)
 	gate := &fakeGate{approvals: map[string]bool{}}
@@ -842,7 +842,7 @@ func TestListLimitClamps(t *testing.T) {
 	assert.Len(t, rows, 2)
 }
 
-// ---- PWR-005：status 查询从审批与变更执行状态机分离 ----
+// ---- PWR-005: status queries separated from the approval and mutation state machine ----
 
 // statusByNode scripts the per-node status answer for one provider kind
 // (PWR-005 query paths across ipmi/cloud/agent). Mutating methods are never
@@ -884,11 +884,11 @@ func (h *harness) queryStatus(t *testing.T, nodes ...string) (*model.PowerReques
 	return req, targets
 }
 
-// PWR-005：status 查询不建审批单、不进 executing/verifying——一次状态查询后
-// 直接落终态并返回逐机结果（设计 §5：power.status 是查询，无需审批）。
+// PWR-005: status queries create no approval and enter no executing/verifying state — a single
+// status query lands terminal and returns per-machine results (design §5: power.status is a query, no approval needed).
 func TestStatusQuerySkipsApprovalAndLandsTerminal(t *testing.T) {
 	h := newHarness(t, []string{"on", "on"})
-	h.orch.VerifyTimeout = 30 * time.Second // 延迟不得来自 verifyTimeout（另测）
+	h.orch.VerifyTimeout = 30 * time.Second // latency must not come from verifyTimeout (tested separately)
 
 	req, targets := h.queryStatus(t, "node-1", "node-2")
 
@@ -910,13 +910,13 @@ func TestStatusQuerySkipsApprovalAndLandsTerminal(t *testing.T) {
 	assert.Len(t, h.provider.calls, 2, "exactly one status call per machine, no polling")
 }
 
-// PWR-005：查询延迟由每次调用的 ActionTimeout 决定，绝不随 verifyTimeout
-// 增长——挂死的 provider 在 per-call 界上落为失败行，查询整体快速返回。
+// PWR-005: query latency is governed by the per-call ActionTimeout and never grows with
+// verifyTimeout — a hung provider fails its row at the per-call bound and the whole query returns fast.
 func TestStatusQueryLatencyIndependentOfVerifyTimeout(t *testing.T) {
 	h := newHarness(t, []string{"on"})
 	h.provider.hangStatus = true
 	h.orch.ActionTimeout = 50 * time.Millisecond
-	h.orch.VerifyTimeout = 30 * time.Second // 远大于任何合理查询：绝不能等它
+	h.orch.VerifyTimeout = 30 * time.Second // far above any reasonable query: must never wait for it
 	h.orch.VerifyInterval = 20 * time.Millisecond
 
 	start := time.Now()
@@ -931,8 +931,8 @@ func TestStatusQueryLatencyIndependentOfVerifyTimeout(t *testing.T) {
 		"status query latency must not track verifyTimeout (the old verify loop waited it out)")
 }
 
-// PWR-005：IPMI/cloud/agent 三类查询失败与未知状态如实呈现——未知绝不伪装
-// 成 on/off，失败行携带 provider 错误，请求头按同一确认口径聚合。
+// PWR-005: IPMI/cloud/agent query failures and unknown states are reported as-is — unknown is never
+// disguised as on/off, failed rows carry the provider error, and the header aggregates under the same confirmation rule.
 func TestStatusQueryPerProviderFailureAndUnknown(t *testing.T) {
 	store := newTestStore(t)
 	gate := &fakeGate{approvals: map[string]bool{}}
@@ -957,7 +957,7 @@ func TestStatusQueryPerProviderFailureAndUnknown(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 一个 confirmed（ipmi on）、两个未确认（cloud 查询失败、agent 未知）。
+	// One confirmed (ipmi on), two unconfirmed (cloud query failed, agent unknown).
 	assert.Equal(t, StatePartial, req.State)
 	assert.Equal(t, 1, req.Succeeded)
 	assert.Equal(t, 2, req.Failed)
@@ -975,8 +975,8 @@ func TestStatusQueryPerProviderFailureAndUnknown(t *testing.T) {
 	assert.Contains(t, byNode["node-3"].ErrorMsg, "power state unknown")
 }
 
-// PWR-005：provider 答 "unknown"（无错误）时仍是未确认——诚实上报未知，落
-// failed 而非伪装 done。
+// PWR-005: a provider answer of "unknown" (with no error) is still unconfirmed — report the
+// unknown honestly and land failed rather than disguising it as done.
 func TestStatusQueryUnknownWithoutErrorIsNotConfirmed(t *testing.T) {
 	h := newHarness(t, []string{"unknown"})
 	req, targets := h.queryStatus(t, "node-1")
@@ -990,9 +990,9 @@ func TestStatusQueryUnknownWithoutErrorIsNotConfirmed(t *testing.T) {
 	assert.Contains(t, targets[0].ErrorMsg, "power state unknown")
 }
 
-// PWR-005：confirmed 的定义——一个 Success=true 但 State=unknown 的目标行
-// （legacy executeRequest 经 RunAction 的产物）不计为已确认：终态不因"动作
-// 成功"而把未知观察谎报成 done。
+// PWR-005: definition of confirmed — a target row with Success=true but State=unknown
+// (the product of a legacy executeRequest via RunAction) does not count as confirmed: the terminal
+// state must not misreport an unknown observation as done just because the "action succeeded".
 func TestStatusTerminalAggregationTreatsUnknownAsUnconfirmed(t *testing.T) {
 	rows := []*model.PowerRequestTarget{
 		{NodeID: "n1", Provider: ProviderIPMI, Success: true, State: "on"},
@@ -1002,8 +1002,8 @@ func TestStatusTerminalAggregationTreatsUnknownAsUnconfirmed(t *testing.T) {
 	assert.Equal(t, 1, confirmedCount(ActionStatus, rows))
 }
 
-// PWR-005：Submit 拒绝 status（结构上强制走只读查询），QueryStatus 拒绝变更
-// 动作——分离是结构性约束，不是调用方约定。
+// PWR-005: Submit rejects status (structurally forcing the read-only query), and QueryStatus rejects
+// mutating actions — the separation is a structural constraint, not a caller convention.
 func TestSubmitRefusesStatusAction(t *testing.T) {
 	h := newHarness(t, []string{"on"})
 	_, err := h.orch.Submit(context.Background(), resolver(), SubmitInput{

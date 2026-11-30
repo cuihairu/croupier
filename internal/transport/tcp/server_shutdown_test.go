@@ -1,11 +1,11 @@
 package tcp
 
-// AUD-081 回归：Serve 生命周期在明文或 TLS、空闲或在途连接时均可取消，
-// 监听与 worker 有界收尾。此前 accept deadline 只设在直接断言到的
-// *net.TCPListener 上——crypto/tls 的包装 listener 不实现 SetDeadline，
-// TLS 空闲时 Accept 永久阻塞，ctx 取消无人理会；且 ctx 取消不关闭在途
-// 连接，无 RecvTimeout 的空闲连接会把 serveConn + per-conn worker goroutine
-// 挂到进程退出。
+// AUD-081 regression: Serve lifecycle is cancellable with plaintext or TLS, idle or in-flight conns,
+// with bounded listener and worker shutdown. Previously the accept deadline was set only on the directly
+// *net.TCPListener -- the crypto/tls wrapper listener does not implement SetDeadline,
+// so TLS idle Accept blocked forever, ignoring ctx cancellation; ctx cancel also did not close in-flight
+// conns, so idle conns without RecvTimeout hung serveConn + per-conn worker goroutines
+// until process exit.
 
 import (
 	"context"
@@ -21,8 +21,8 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// newTLSServer 用自签证书起一个 TLS echo server（Insecure=false 走
-// tls.Listen 路径），返回尚未启动 Serve 的 server。
+// newTLSServer starts a TLS echo server with a self-signed cert (Insecure=false takes the
+// tls.Listen path) and returns a server whose Serve has not been started.
 func newTLSServer(t *testing.T) *Server {
 	t.Helper()
 	dir := t.TempDir()
@@ -42,8 +42,8 @@ func newTLSServer(t *testing.T) *Server {
 	return srv
 }
 
-// startServe 在后台起 Serve 并返回 cancel 与结果通道。与 serveAndStop
-// 不同：本组用例要在测试中段主动 cancel 并观测返回时延，不预置收尾。
+// startServe runs Serve in the background and returns cancel and a result channel. Unlike serveAndStop,
+// these tests cancel mid-test and observe return latency, so no teardown is preset.
 func startServe(srv *Server) (context.CancelFunc, <-chan error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -51,11 +51,11 @@ func startServe(srv *Server) (context.CancelFunc, <-chan error) {
 	return cancel, done
 }
 
-// tlsEchoRoundtrip 完成一次 TLS 握手 + 帧往返，返回保持打开的连接
-// （证明该连接已建立、已进入服务路径）。
+// tlsEchoRoundtrip performs one TLS handshake + frame roundtrip and returns the still-open conn
+// (proving the conn was established and entered the serving path).
 func tlsEchoRoundtrip(t *testing.T, srv *Server, reqID uint32) net.Conn {
 	t.Helper()
-	conn, err := tls.Dial("tcp", srv.Addr(), &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // 测试自签证书
+	conn, err := tls.Dial("tcp", srv.Addr(), &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // test self-signed cert
 	if err != nil {
 		t.Fatalf("tls dial: %v", err)
 	}
@@ -68,8 +68,8 @@ func tlsEchoRoundtrip(t *testing.T, srv *Server, reqID uint32) net.Conn {
 	return conn
 }
 
-// awaitGoroutineSettle 轮询等待 goroutine 数回落到基线（+2 容忍测试框架
-// 自身抖动）；超时则 dump 栈辅助定位泄漏路径。
+// awaitGoroutineSettle polls until the goroutine count falls back to baseline (+2 tolerance for test-framework
+// jitter); on timeout it dumps stacks to help locate the leak path.
 func awaitGoroutineSettle(t *testing.T, baseline int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -91,8 +91,8 @@ func awaitGoroutineSettle(t *testing.T, baseline int) {
 	}
 }
 
-// assertConnClosedByServer 断言服务端已主动关闭连接：读到的是关闭类错误
-// （EOF/reset），而不是读 deadline 到期（后者说明连接仍开着）。
+// assertConnClosedByServer asserts the server has actively closed the conn: the read yields a close-type error
+// (EOF/reset), not a read deadline expiry (which would mean the conn is still open).
 func assertConnClosedByServer(t *testing.T, conn net.Conn) {
 	t.Helper()
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -106,13 +106,13 @@ func assertConnClosedByServer(t *testing.T, conn net.Conn) {
 	}
 }
 
-// (a) TLS 空闲：ctx 取消后 Serve 须在 accept deadline 周期（≤1s）内返回，
-// 而不是永久阻塞在包装 listener 的 Accept 上。
+// (a) TLS idle: after ctx cancel, Serve must return within the accept deadline period (<=1s),
+// rather than blocking forever on the wrapper listener's Accept.
 func TestServer_Serve_TLSIdleCancelReturnsPromptly(t *testing.T) {
 	srv := newTLSServer(t)
 	cancel, done := startServe(srv)
 
-	// 先完成一次往返，证明 Accept 已在工作（排除启动竞态假绿）。
+	// Complete one roundtrip first to prove Accept is working (rules out startup-race false green).
 	probe := tlsEchoRoundtrip(t, srv, 1)
 	_ = probe.Close()
 
@@ -127,8 +127,8 @@ func TestServer_Serve_TLSIdleCancelReturnsPromptly(t *testing.T) {
 	}
 }
 
-// (b) TLS 在途连接：cancel 后 Serve 有界返回，服务端主动关闭在途连接，
-// serveConn 与 per-conn worker 有界收尾（无 goroutine 泄漏）。
+// (b) TLS in-flight conn: after cancel, Serve returns in bounded time, the server actively closes the in-flight conn,
+// and serveConn + per-conn worker shut down in bounded time (no goroutine leak).
 func TestServer_Serve_TLSInFlightCancelBoundedShutdown(t *testing.T) {
 	srv := newTLSServer(t)
 	baseline := runtime.NumGoroutine()
@@ -155,7 +155,7 @@ func TestServer_Serve_TLSInFlightCancelBoundedShutdown(t *testing.T) {
 	awaitGoroutineSettle(t, baseline)
 }
 
-// (c) 明文回归：既有 ≤1s 周期取消语义不受影响，且在途连接同样有界收尾。
+// (c) plaintext regression: existing <=1s periodic cancel semantics are unaffected, and in-flight conns also shut down in bounded time.
 func TestServer_Serve_PlaintextCancelStillBounded(t *testing.T) {
 	handler := transportcore.HandlerFunc(func(_ context.Context, _ uint32, _ uint32, body []byte) ([]byte, error) {
 		return body, nil
@@ -194,9 +194,9 @@ func TestServer_Serve_PlaintextCancelStillBounded(t *testing.T) {
 	awaitGoroutineSettle(t, baseline)
 }
 
-// listen 结构回归：TLS 包装后仍能取到底层 *net.TCPListener——包装层不透传
-// SetDeadline，Serve 的 accept deadline 必须设在 unwrap 结果上（AUD-081
-// 修复前提），明文路径则两者是同一对象。
+// listen structure regression: the underlying *net.TCPListener is reachable after TLS wrapping -- the wrapper does not forward
+// SetDeadline, so Serve must set the accept deadline on the unwrapped result (prerequisite for the AUD-081
+// fix); on the plaintext path both are the same object.
 func TestListen_UnderlyingTCPListenerWired(t *testing.T) {
 	t.Run("tls wrapped", func(t *testing.T) {
 		dir := t.TempDir()

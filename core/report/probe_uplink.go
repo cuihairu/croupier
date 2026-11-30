@@ -10,61 +10,61 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ProbeKind 机器标识符（AlertEvent.kind，§13.1 两 kind）。
+// ProbeKind machine identifiers (AlertEvent.kind, §13.1 two kinds).
 const (
 	ProbeKindWindow = "probe.window"
 	ProbeKindDetail = "probe.detail"
 )
 
-// ServerProbeAgentID server 自发探测的视角标注（review §4.3：视角随事件
-// 标注；server 是消费方时 server 视角即真值）。alertID 派生
-// probe:server:<target>，与 agent 视角并存。
+// ServerProbeAgentID marks the perspective of server-initiated probes (review §4.3: perspective is
+// annotated per event; when the server is the consumer, the server perspective is the truth). The alertID derives
+// probe:server:<target>, coexisting with the agent perspective.
 const ServerProbeAgentID = "server"
 
-// DefaultMaxDetailsPerWindow 每个故障窗口每 target 的失败明细条数上限（§13.1：
-// 上限只裁明细不裁事实——失败总数永远如实，超出计 dropped_details）。
+// DefaultMaxDetailsPerWindow caps failure-detail entries per target per failure window (§13.1:
+// the cap trims details, not facts — the total failure count stays truthful, excess counts as dropped_details).
 const DefaultMaxDetailsPerWindow = 10
 
-// maxDetailErrBytes 失败明细错误原文截断长度（防日志炸弹，§13.1）。
+// maxDetailErrBytes truncates raw failure-detail error text (log-bomb guard, §13.1).
 const maxDetailErrBytes = 2 * 1024
 
-// ProbeSendTimeout 单条事件上行超时（窗口事件本身要轻，超时就当发送失败吞掉）。
+// ProbeSendTimeout is the per-event uplink timeout (window events are lightweight; timeouts are swallowed as send failures).
 const ProbeSendTimeout = 10 * time.Second
 
-// LatencyBucketBoundaries 时延分布桶边界（§13.1 显式默认值）：覆盖内网毫秒级
-// 到拨号超时级常见量级；桶序 = [≤b0, ≤b1, ≤b2, ≤b3, >b3]。
+// LatencyBucketBoundaries are latency distribution bucket edges (§13.1 explicit defaults), covering common
+// magnitudes from intranet milliseconds to dial timeouts; bucket order = [<=b0, <=b1, <=b2, <=b3, >b3].
 var LatencyBucketBoundaries = [4]int64{50, 200, int64(time.Second / time.Millisecond), int64(5 * time.Second / time.Millisecond)}
 
-// ProbeUplinkConfig 单 target 上行桥配置（装配侧按 TargetConfig 逐目标构造）。
+// ProbeUplinkConfig configures a per-target uplink bridge (wiring builds one per TargetConfig).
 type ProbeUplinkConfig struct {
 	AgentID string
 	GameID  string
 	Env     string
 	Target  string
-	// TargetCategory 目标归属闭集（game|third_party）：随窗口、明细与统计快照。
+	// TargetCategory is the closed set of target ownership (game|third_party): carried with windows, details and stats snapshots.
 	TargetCategory string
 	Semantics      healthprobe.Semantics
-	// ProbeType checker 类型（http|tcp|db|protocol）：聚合面带出来，让消费方
-	// 不必解析 last_reason 文本就能区分「协议握手失败」与「网络不可达」。
+	// ProbeType is the checker type (http|tcp|db|protocol), surfaced on the aggregate so consumers
+	// can distinguish "protocol handshake failed" from "network unreachable" without parsing last_reason text.
 	ProbeType string
-	// Protocol 游戏协议适配器名（仅 type=protocol 且走适配器时非空）。
+	// Protocol is the game protocol adapter name (non-empty only when type=protocol and the adapter is used).
 	Protocol string
-	// ProtocolExpected 目标协议期望声明（§5.5.3 reachable-unverified）：随
-	// 聚合面透传，消费方据此标「可达≠可用 / 未接入协议探测」。
+	// ProtocolExpected declares the expected target protocol (§5.5.3 reachable-unverified): passed
+	// through on the aggregate so consumers can mark "reachable != usable / protocol probe not wired".
 	ProtocolExpected bool
-	// MaxDetailsPerWindow <= 0 时用 DefaultMaxDetailsPerWindow。
+	// MaxDetailsPerWindow <= 0 falls back to DefaultMaxDetailsPerWindow.
 	MaxDetailsPerWindow int
 }
 
-// ProbeUplink 探测结果上行桥（简档 §13.1 不对称上报）：
+// ProbeUplink is the probe-result uplink bridge (simple profile §13.1 asymmetric reporting):
 //
-//   - 窗口事件（probe.window）：即时单发，窗口开/合都带完整窗口记录；
-//   - 失败明细（probe.detail）：即时单发但按「故障窗口内每 target 上限」节流，
-//     超出计 dropped_details（上限只裁明细不裁事实）；
-//   - 成功样本只计数不逐条；统计经 Drain 取走并复位（采样器折叠进
-//     MetricsReport 批量面，同 supervisor 采样器先例）。
+//   - window events (probe.window): sent immediately, one message per window open/close with full window record;
+//   - failure details (probe.detail): sent immediately but throttled per "max per target per failure window",
+//     excess counts as dropped_details (the cap trims details, not facts);
+//   - success samples are only counted per entry; stats are taken and reset via Drain (the sampler folds into the
+//     MetricsReport batch surface, following the supervisor sampler precedent).
 //
-// send 为 nil 时只组包不上行（server 不消费时 agent 照跑——M2 可回退语义）。
+// When send is nil, packets are built but not uploaded (the agent keeps running when the server does not consume — M2 fallback semantics).
 type ProbeUplink struct {
 	cfg  ProbeUplinkConfig
 	send func(context.Context, []byte) error
@@ -81,7 +81,7 @@ type ProbeUplink struct {
 	dropped    int64
 }
 
-// NewProbeUplink 构造单 target 上行桥。
+// NewProbeUplink constructs a per-target uplink bridge.
 func NewProbeUplink(cfg ProbeUplinkConfig, send func(context.Context, []byte) error) *ProbeUplink {
 	if cfg.MaxDetailsPerWindow <= 0 {
 		cfg.MaxDetailsPerWindow = DefaultMaxDetailsPerWindow
@@ -89,8 +89,8 @@ func NewProbeUplink(cfg ProbeUplinkConfig, send func(context.Context, []byte) er
 	return &ProbeUplink{cfg: cfg, send: send}
 }
 
-// OnWindow 接 healthprobe.WindowListener：窗口事件即时上行 + 开窗时重置
-// 该 target 的明细配额（新故障窗口新配额）。
+// OnWindow receives healthprobe.WindowListener: window events upload immediately + reset detail budget on window open
+// (new failure window, new budget).
 func (u *ProbeUplink) OnWindow(ev healthprobe.WindowEvent) {
 	u.mu.Lock()
 	if ev.Kind == healthprobe.EventUnavailable {
@@ -107,8 +107,8 @@ func (u *ProbeUplink) OnWindow(ev healthprobe.WindowEvent) {
 	u.fire(body)
 }
 
-// OnResult 接 healthprobe.ResultListener：成功只计数；失败即时单发明细
-// （节流内）。
+// OnResult receives healthprobe.ResultListener: successes are only counted; failures emit a detail immediately
+// (within throttle).
 func (u *ProbeUplink) OnResult(res healthprobe.Result) {
 	u.mu.Lock()
 	u.checked++
@@ -119,8 +119,8 @@ func (u *ProbeUplink) OnResult(res healthprobe.Result) {
 	}
 	u.failed++
 	u.lastReason = res.Err
-	// phase 只在失败时随 lastReason 一起留存（协议 Detailing 的唯一出口），
-	// 无 phase 的 checker 清空——留旧值会把上一目标的阶段标错。
+	// phase is stored alongside lastReason only on failure (the sole output for protocol Detailing);
+	// checkers without a phase clear it — leaving a stale value would label the previous target's phase.
 	u.lastPhase = res.Details["phase"]
 	if res.WindowOpen {
 		if u.openSince.IsZero() {
@@ -143,7 +143,7 @@ func (u *ProbeUplink) OnResult(res healthprobe.Result) {
 	u.fire(body)
 }
 
-// Drain 取本上报窗口统计并复位（采样器折叠入口；调用方按 30s 周期驱动）。
+// Drain takes and resets this reporting window's stats (sampler folding entry; caller drives it on a 30s period).
 func (u *ProbeUplink) Drain() *opsv1.ProbeStats {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -180,7 +180,7 @@ func (u *ProbeUplink) Drain() *opsv1.ProbeStats {
 	return out
 }
 
-// observeLatency 计入时延桶（调用方持锁）。
+// observeLatency records a latency bucket (caller holds the lock).
 func (u *ProbeUplink) observeLatency(ms int64) {
 	for i, b := range LatencyBucketBoundaries {
 		if ms <= b {
@@ -191,8 +191,8 @@ func (u *ProbeUplink) observeLatency(ms int64) {
 	u.buckets[len(LatencyBucketBoundaries)]++
 }
 
-// fire 单发；body 为 nil（组包失败）或 send 为 nil 时静默跳过。发送失败只吞
-// ——上行桥尽力而为，统计已在本地如实计数。
+// fire sends one packet; if body is nil (marshal failure) or send is nil, it silently skips. Send failures are swallowed
+// — the uplink bridge is best-effort and stats are already counted truthfully locally.
 func (u *ProbeUplink) fire(body []byte) {
 	if body == nil || u.send == nil {
 		return
@@ -202,7 +202,7 @@ func (u *ProbeUplink) fire(body []byte) {
 	_ = u.send(ctx, body)
 }
 
-// marshalWindow 组 probe.window 事件（调用方持锁）。
+// marshalWindow builds a probe.window event (caller holds the lock).
 func (u *ProbeUplink) marshalWindow(ev healthprobe.WindowEvent) []byte {
 	w := ev.Window
 	gameID, env := w.GameID, w.Env
@@ -236,7 +236,7 @@ func (u *ProbeUplink) marshalWindow(ev healthprobe.WindowEvent) []byte {
 	return data
 }
 
-// marshalDetail 组 probe.detail 事件（调用方持锁）。
+// marshalDetail builds a probe.detail event (caller holds the lock).
 func (u *ProbeUplink) marshalDetail(res healthprobe.Result) []byte {
 	ev := &opsv1.AlertEvent{
 		Kind:           ProbeKindDetail,
@@ -264,7 +264,7 @@ func (u *ProbeUplink) marshalDetail(res healthprobe.Result) []byte {
 	return data
 }
 
-// truncateUTF8 按 UTF-8 字符边界截断（不切断多字节 rune）。
+// truncateUTF8 truncates on UTF-8 character boundaries (never cuts a multibyte rune).
 func truncateUTF8(s string, max int) string {
 	if len(s) <= max {
 		return s

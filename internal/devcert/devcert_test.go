@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// TestWriteFile 测试文件写入
+// TestWriteFile tests file writing
 func TestWriteFile(t *testing.T) {
 	tempDir := t.TempDir()
 	testPath := filepath.Join(tempDir, "subdir", "test.txt")
@@ -18,12 +18,12 @@ func TestWriteFile(t *testing.T) {
 		t.Fatalf("writeFile() error = %v", err)
 	}
 
-	// 验证文件存在
+	// Verify the file exists
 	if _, err := os.Stat(testPath); os.IsNotExist(err) {
 		t.Error("File should exist after writeFile")
 	}
 
-	// 验证文件内容
+	// Verify file contents
 	data, err := os.ReadFile(testPath)
 	if err != nil {
 		t.Fatalf("Failed to read file: %v", err)
@@ -33,7 +33,7 @@ func TestWriteFile(t *testing.T) {
 		t.Errorf("File content = %q, want 'test data'", string(data))
 	}
 
-	// 验证目录被创建
+	// Verify the directory was created
 	subdir := filepath.Join(tempDir, "subdir")
 	if info, err := os.Stat(subdir); err != nil {
 		t.Errorf("Subdirectory should exist: %v", err)
@@ -42,15 +42,15 @@ func TestWriteFile(t *testing.T) {
 	}
 }
 
-// TestWriteFile_Overwrite 测试覆盖已存在文件
+// TestWriteFile_Overwrite tests overwriting an existing file
 func TestWriteFile_Overwrite(t *testing.T) {
 	tempDir := t.TempDir()
 	testPath := filepath.Join(tempDir, "test.txt")
 
-	// 第一次写入
+	// First write
 	_ = os.WriteFile(testPath, []byte("original"), 0644)
 
-	// 覆盖写入
+	// Overwrite
 	err := writeFile(testPath, []byte("overwritten"), 0644)
 	if err != nil {
 		t.Fatalf("writeFile() error = %v", err)
@@ -62,18 +62,18 @@ func TestWriteFile_Overwrite(t *testing.T) {
 	}
 }
 
-// TestWriteFile_CreateDirectory 测试创建目录
+// TestWriteFile_CreateDirectory tests directory creation
 func TestWriteFile_CreateDirectory(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 写入到深层嵌套目录
+	// Write into a deeply nested directory
 	deepPath := filepath.Join(tempDir, "a", "b", "c", "test.txt")
 	err := writeFile(deepPath, []byte("data"), 0644)
 	if err != nil {
 		t.Fatalf("writeFile() error = %v", err)
 	}
 
-	// 验证所有中间目录都被创建
+	// Verify all intermediate directories were created
 	for _, dir := range []string{
 		filepath.Join(tempDir, "a"),
 		filepath.Join(tempDir, "a", "b"),
@@ -87,7 +87,7 @@ func TestWriteFile_CreateDirectory(t *testing.T) {
 	}
 }
 
-// TestEnsureDevCA 测试创建开发 CA
+// TestEnsureDevCA tests creating a development CA
 func TestEnsureDevCA(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -96,7 +96,7 @@ func TestEnsureDevCA(t *testing.T) {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 验证返回的路径
+	// Verify the returned paths
 	if caCrt == "" {
 		t.Error("caCrt should not be empty")
 	}
@@ -104,7 +104,7 @@ func TestEnsureDevCA(t *testing.T) {
 		t.Error("caKey should not be empty")
 	}
 
-	// 验证文件存在
+	// Verify the file exists
 	if _, err := os.Stat(caCrt); os.IsNotExist(err) {
 		t.Error("CA certificate file should exist")
 	}
@@ -113,7 +113,7 @@ func TestEnsureDevCA(t *testing.T) {
 		t.Error("CA key file should exist")
 	}
 
-	// 读取并验证证书内容
+	// Read and verify certificate contents
 	crtData, err := os.ReadFile(caCrt)
 	if err != nil {
 		t.Fatalf("Failed to read CA cert: %v", err)
@@ -123,31 +123,31 @@ func TestEnsureDevCA(t *testing.T) {
 		t.Error("CA certificate should not be empty")
 	}
 
-	// 验证是有效的 PEM 格式（以 -----BEGIN 开头）
+	// Verify it is valid PEM format (starts with -----BEGIN)
 	crtStr := string(crtData)
 	if len(crtStr) < 5 || crtStr[:5] != "-----" {
 		t.Error("CA certificate should be in PEM format")
 	}
 }
 
-// TestEnsureDevCA_Reuse 测试重用已存在的 CA
+// TestEnsureDevCA_Reuse tests reusing an existing CA
 func TestEnsureDevCA_Reuse(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 第一次创建
+	// First creation
 	caCrt1, caKey1, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("First EnsureDevCA() error = %v", err)
 	}
 
-	// 记录文件修改时间
+	// Record the file modification time
 	info1, _ := os.Stat(caCrt1)
 	modTime1 := info1.ModTime()
 
-	// 短暂等待以确保时间戳不同
+	// Wait briefly so the timestamps differ
 	time.Sleep(10 * time.Millisecond)
 
-	// 第二次调用应该重用
+	// The second call should reuse
 	caCrt2, caKey2, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("Second EnsureDevCA() error = %v", err)
@@ -161,7 +161,7 @@ func TestEnsureDevCA_Reuse(t *testing.T) {
 		t.Errorf("caKey path should be consistent: %q vs %q", caKey1, caKey2)
 	}
 
-	// 验证文件未被重新创建（修改时间应该相同或相近）
+	// Verify the file was not recreated (modification time should be the same or close)
 	info2, _ := os.Stat(caCrt2)
 	modTime2 := info2.ModTime()
 
@@ -170,7 +170,7 @@ func TestEnsureDevCA_Reuse(t *testing.T) {
 	}
 }
 
-// TestEnsureDevCA_DefaultPaths 测试默认路径
+// TestEnsureDevCA_DefaultPaths tests default paths
 func TestEnsureDevCA_DefaultPaths(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -191,24 +191,24 @@ func TestEnsureDevCA_DefaultPaths(t *testing.T) {
 	}
 }
 
-// TestEnsureServerCert 测试创建服务器证书
+// TestEnsureServerCert tests creating a server certificate
 func TestEnsureServerCert(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 创建服务器证书
+	// Create the server certificate
 	hosts := []string{"localhost", "127.0.0.1", "::1"}
 	crtPath, keyPath, err := EnsureServerCert(tempDir, caCrt, caKey, hosts)
 	if err != nil {
 		t.Fatalf("EnsureServerCert() error = %v", err)
 	}
 
-	// 验证返回的路径
+	// Verify the returned paths
 	if crtPath == "" {
 		t.Error("crtPath should not be empty")
 	}
@@ -216,7 +216,7 @@ func TestEnsureServerCert(t *testing.T) {
 		t.Error("keyPath should not be empty")
 	}
 
-	// 验证文件存在
+	// Verify the file exists
 	if _, err := os.Stat(crtPath); os.IsNotExist(err) {
 		t.Error("Server certificate file should exist")
 	}
@@ -225,7 +225,7 @@ func TestEnsureServerCert(t *testing.T) {
 		t.Error("Server key file should exist")
 	}
 
-	// 验证预期路径
+	// Verify expected paths
 	expectedCrt := filepath.Join(tempDir, "server.crt")
 	expectedKey := filepath.Join(tempDir, "server.key")
 
@@ -238,30 +238,30 @@ func TestEnsureServerCert(t *testing.T) {
 	}
 }
 
-// TestEnsureServerCert_Reuse 测试重用已存在的服务器证书
+// TestEnsureServerCert_Reuse tests reusing an existing server certificate
 func TestEnsureServerCert_Reuse(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 第一次创建服务器证书
+	// First server certificate creation
 	hosts := []string{"localhost"}
 	crtPath1, keyPath1, err := EnsureServerCert(tempDir, caCrt, caKey, hosts)
 	if err != nil {
 		t.Fatalf("First EnsureServerCert() error = %v", err)
 	}
 
-	// 记录修改时间
+	// Record modification time
 	info1, _ := os.Stat(crtPath1)
 	modTime1 := info1.ModTime()
 
 	time.Sleep(10 * time.Millisecond)
 
-	// 第二次调用应该重用
+	// The second call should reuse
 	crtPath2, keyPath2, err := EnsureServerCert(tempDir, caCrt, caKey, hosts)
 	if err != nil {
 		t.Fatalf("Second EnsureServerCert() error = %v", err)
@@ -275,7 +275,7 @@ func TestEnsureServerCert_Reuse(t *testing.T) {
 		t.Errorf("keyPath should be consistent: %q vs %q", keyPath1, keyPath2)
 	}
 
-	// 验证文件未被重新创建
+	// Verify the file was not recreated
 	info2, _ := os.Stat(crtPath2)
 	modTime2 := info2.ModTime()
 
@@ -284,11 +284,11 @@ func TestEnsureServerCert_Reuse(t *testing.T) {
 	}
 }
 
-// TestEnsureServerCert_DifferentHosts 测试不同的主机列表
+// TestEnsureServerCert_DifferentHosts tests different host lists
 func TestEnsureServerCert_DifferentHosts(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
@@ -318,7 +318,7 @@ func TestEnsureServerCert_DifferentHosts(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// 使用不同的目录避免冲突
+			// Use different directories to avoid conflicts
 			testDir := filepath.Join(tempDir, tt.name)
 
 			_, _, err := EnsureServerCert(testDir, caCrt, caKey, tt.hosts)
@@ -329,24 +329,24 @@ func TestEnsureServerCert_DifferentHosts(t *testing.T) {
 	}
 }
 
-// TestEnsureAgentCert 测试创建 Agent 证书
+// TestEnsureAgentCert tests creating an agent certificate
 func TestEnsureAgentCert(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 创建 Agent 证书
+	// Create the agent certificate
 	commonName := "agent-001"
 	crtPath, keyPath, err := EnsureAgentCert(tempDir, caCrt, caKey, commonName)
 	if err != nil {
 		t.Fatalf("EnsureAgentCert() error = %v", err)
 	}
 
-	// 验证返回的路径
+	// Verify the returned paths
 	if crtPath == "" {
 		t.Error("crtPath should not be empty")
 	}
@@ -354,7 +354,7 @@ func TestEnsureAgentCert(t *testing.T) {
 		t.Error("keyPath should not be empty")
 	}
 
-	// 验证文件存在
+	// Verify the file exists
 	if _, err := os.Stat(crtPath); os.IsNotExist(err) {
 		t.Error("Agent certificate file should exist")
 	}
@@ -363,7 +363,7 @@ func TestEnsureAgentCert(t *testing.T) {
 		t.Error("Agent key file should exist")
 	}
 
-	// 验证预期路径
+	// Verify expected paths
 	expectedCrt := filepath.Join(tempDir, "agent.crt")
 	expectedKey := filepath.Join(tempDir, "agent.key")
 
@@ -376,11 +376,11 @@ func TestEnsureAgentCert(t *testing.T) {
 	}
 }
 
-// TestEnsureAgentCert_DifferentCommonNames 测试不同的 CommonName
+// TestEnsureAgentCert_DifferentCommonNames tests different CommonNames
 func TestEnsureAgentCert_DifferentCommonNames(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
@@ -395,7 +395,7 @@ func TestEnsureAgentCert_DifferentCommonNames(t *testing.T) {
 
 	for _, cn := range commonNames {
 		t.Run(cn, func(t *testing.T) {
-			// 使用不同的目录避免冲突
+			// Use different directories to avoid conflicts
 			testDir := filepath.Join(tempDir, cn)
 
 			_, _, err := EnsureAgentCert(testDir, caCrt, caKey, cn)
@@ -406,44 +406,44 @@ func TestEnsureAgentCert_DifferentCommonNames(t *testing.T) {
 	}
 }
 
-// TestEnsureCert_Chaining 测试证书链
+// TestEnsureCert_Chaining tests certificate chaining
 func TestEnsureCert_Chaining(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 创建 CA
+	// Create the CA
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 使用 CA 创建服务器证书
+	// Create a server certificate using the CA
 	_, _, err = EnsureServerCert(tempDir, caCrt, caKey, []string{"localhost"})
 	if err != nil {
 		t.Fatalf("EnsureServerCert() error = %v", err)
 	}
 
-	// 使用 CA 创建 Agent 证书
+	// Create an agent certificate using the CA
 	_, _, err = EnsureAgentCert(tempDir, caCrt, caKey, "test-agent")
 	if err != nil {
 		t.Fatalf("EnsureAgentCert() error = %v", err)
 	}
 
-	// 所有证书都应该成功创建
-	// 在实际场景中，这些证书应该可以组成一个有效的证书链
+	// All certificates should be created successfully
+	// In real scenarios, these certificates should form a valid chain
 }
 
-// BenchmarkEnsureDevCA 性能基准测试
+// BenchmarkEnsureDevCA is a performance benchmark
 func BenchmarkEnsureDevCA(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		tempDir := b.TempDir()
 		_, _, _ = EnsureDevCA(tempDir)
-		// 清理
+		// Clean up
 		_ = os.RemoveAll(tempDir)
 	}
 }
 
-// BenchmarkEnsureServerCert 性能基准测试
+// BenchmarkEnsureServerCert is a performance benchmark
 func BenchmarkEnsureServerCert(b *testing.B) {
 	tempDir := b.TempDir()
 	caCrt, caKey, _ := EnsureDevCA(tempDir)
@@ -457,7 +457,7 @@ func BenchmarkEnsureServerCert(b *testing.B) {
 	}
 }
 
-// BenchmarkEnsureAgentCert 性能基准测试
+// BenchmarkEnsureAgentCert is a performance benchmark
 func BenchmarkEnsureAgentCert(b *testing.B) {
 	tempDir := b.TempDir()
 	caCrt, caKey, _ := EnsureDevCA(tempDir)
@@ -471,7 +471,7 @@ func BenchmarkEnsureAgentCert(b *testing.B) {
 	}
 }
 
-// TestWriteFile_Permissions 测试文件权限
+// TestWriteFile_Permissions tests file permissions
 func TestWriteFile_Permissions(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -502,30 +502,30 @@ func TestWriteFile_Permissions(t *testing.T) {
 				t.Fatalf("writeFile() error = %v", err)
 			}
 
-			// 验证文件权限
+			// Verify file permissions
 			info, err := os.Stat(tt.path)
 			if err != nil {
 				t.Fatalf("Failed to stat file: %v", err)
 			}
 
-			// 在 Unix 系统上检查权限
-			// 注意：在某些系统上，实际的 umask 可能会影响结果
+			// Check permissions on Unix systems
+			// Note: on some systems, the actual umask may affect the result
 			t.Logf("File %s has mode: %v", tt.path, info.Mode())
 		})
 	}
 }
 
-// TestIsCertExpired 测试证书过期检查
+// TestIsCertExpired tests certificate expiry checks
 func TestIsCertExpired(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 测试不存在的证书文件
+	// Test a non-existent certificate file
 	expired := isCertExpired(filepath.Join(tempDir, "nonexistent.crt"))
 	if !expired {
 		t.Error("Non-existent cert should be considered expired")
 	}
 
-	// 测试无效的 PEM 文件
+	// Test an invalid PEM file
 	invalidPEM := filepath.Join(tempDir, "invalid.crt")
 	_ = os.WriteFile(invalidPEM, []byte("not a valid PEM"), 0644)
 	expired = isCertExpired(invalidPEM)
@@ -533,7 +533,7 @@ func TestIsCertExpired(t *testing.T) {
 		t.Error("Invalid PEM should be considered expired")
 	}
 
-	// 测试空的 PEM 文件
+	// Test an empty PEM file
 	emptyPEM := filepath.Join(tempDir, "empty.crt")
 	_ = os.WriteFile(emptyPEM, []byte(""), 0644)
 	expired = isCertExpired(emptyPEM)
@@ -541,7 +541,7 @@ func TestIsCertExpired(t *testing.T) {
 		t.Error("Empty PEM should be considered expired")
 	}
 
-	// 测试有效的 PEM 但无效的证书
+	// Test valid PEM with an invalid certificate
 	validPEMInvalidCert := filepath.Join(tempDir, "pem_invalid.crt")
 	_ = os.WriteFile(validPEMInvalidCert, []byte("-----BEGIN CERTIFICATE-----\ninvalid base64 data\n-----END CERTIFICATE-----"), 0644)
 	expired = isCertExpired(validPEMInvalidCert)
@@ -550,11 +550,11 @@ func TestIsCertExpired(t *testing.T) {
 	}
 }
 
-// TestEnsureDevCA_EmptyDir 测试空目录中创建 CA
+// TestEnsureDevCA_EmptyDir tests creating a CA in an empty directory
 func TestEnsureDevCA_EmptyDir(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 空目录中应该创建新的 CA
+	// A new CA should be created in an empty directory
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
@@ -565,18 +565,18 @@ func TestEnsureDevCA_EmptyDir(t *testing.T) {
 	}
 }
 
-// TestEnsureDevCA_SubDir 测试在子目录中创建 CA
+// TestEnsureDevCA_SubDir tests creating a CA in a subdirectory
 func TestEnsureDevCA_SubDir(t *testing.T) {
 	tempDir := t.TempDir()
 	subDir := filepath.Join(tempDir, "subdir", "nested")
 
-	// 子目录不存在时应该创建
+	// Missing subdirectories should be created
 	caCrt, caKey, err := EnsureDevCA(subDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() with nested dirs error = %v", err)
 	}
 
-	// 验证文件被创建在正确的位置
+	// Verify files were created in the correct location
 	if _, err := os.Stat(caCrt); err != nil {
 		t.Errorf("CA cert should exist at %s: %v", caCrt, err)
 	}
@@ -585,63 +585,63 @@ func TestEnsureDevCA_SubDir(t *testing.T) {
 	}
 }
 
-// TestEnsureServerCert_InvalidCAFiles 测试无效的 CA 文件
+// TestEnsureServerCert_InvalidCAFiles tests invalid CA files
 func TestEnsureServerCert_InvalidCAFiles(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 测试不存在的 CA 文件
+	// Test non-existent CA files
 	_, _, err := EnsureServerCert(tempDir, "nonexistent.crt", "nonexistent.key", []string{"localhost"})
 	if err == nil {
 		t.Error("Expected error for non-existent CA files")
 	}
 }
 
-// TestEnsureAgentCert_InvalidCAFiles 测试无效的 CA 文件
+// TestEnsureAgentCert_InvalidCAFiles tests invalid CA files
 func TestEnsureAgentCert_InvalidCAFiles(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 测试不存在的 CA 文件
+	// Test non-existent CA files
 	_, _, err := EnsureAgentCert(tempDir, "nonexistent.crt", "nonexistent.key", "test-agent")
 	if err == nil {
 		t.Error("Expected error for non-existent CA files")
 	}
 }
 
-// TestEnsureAgentCert_EmptyCommonName 测试空 CommonName
+// TestEnsureAgentCert_EmptyCommonName tests an empty CommonName
 func TestEnsureAgentCert_EmptyCommonName(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 使用空的 CommonName
+	// Use an empty CommonName
 	_, _, err = EnsureAgentCert(tempDir, caCrt, caKey, "")
 	if err != nil {
-		// 空的 CommonName 可能会导致错误，这是可接受的
+		// An empty CommonName may cause an error, which is acceptable
 		t.Logf("Empty CommonName resulted in error (acceptable): %v", err)
 	}
 }
 
-// TestEnsureServerCert_EmptyHosts 测试空主机列表
+// TestEnsureServerCert_EmptyHosts tests an empty host list
 func TestEnsureServerCert_EmptyHosts(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, caKey, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 使用空的主机列表
+	// Use an empty host list
 	crtPath, keyPath, err := EnsureServerCert(tempDir, caCrt, caKey, []string{})
 	if err != nil {
 		t.Fatalf("EnsureServerCert() with empty hosts error = %v", err)
 	}
 
-	// 验证证书仍然被创建
+	// Verify the certificate is still created
 	if _, err := os.Stat(crtPath); err != nil {
 		t.Error("Server cert should exist even with empty hosts list")
 	}
@@ -650,77 +650,77 @@ func TestEnsureServerCert_EmptyHosts(t *testing.T) {
 	}
 }
 
-// TestEnsureServerCert_InvalidCAContent 测试无效的 CA 内容
+// TestEnsureServerCert_InvalidCAContent tests invalid CA content
 func TestEnsureServerCert_InvalidCAContent(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 创建无效的 CA 文件
+	// Create invalid CA files
 	invalidCrt := filepath.Join(tempDir, "invalid_ca.crt")
 	invalidKey := filepath.Join(tempDir, "invalid_ca.key")
 	_ = os.WriteFile(invalidCrt, []byte("invalid cert content"), 0644)
 	_ = os.WriteFile(invalidKey, []byte("invalid key content"), 0600)
 
-	// 尝试使用无效的 CA 创建服务器证书
+	// Try to create a server certificate with an invalid CA
 	_, _, err := EnsureServerCert(tempDir, invalidCrt, invalidKey, []string{"localhost"})
 	if err == nil {
 		t.Error("Expected error for invalid CA content")
 	}
 }
 
-// TestEnsureAgentCert_InvalidCAContent 测试无效的 CA 内容
+// TestEnsureAgentCert_InvalidCAContent tests invalid CA content
 func TestEnsureAgentCert_InvalidCAContent(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 创建无效的 CA 文件
+	// Create invalid CA files
 	invalidCrt := filepath.Join(tempDir, "invalid_ca.crt")
 	invalidKey := filepath.Join(tempDir, "invalid_ca.key")
 	_ = os.WriteFile(invalidCrt, []byte("invalid cert content"), 0644)
 	_ = os.WriteFile(invalidKey, []byte("invalid key content"), 0600)
 
-	// 尝试使用无效的 CA 创建 Agent 证书
+	// Try to create an agent certificate with an invalid CA
 	_, _, err := EnsureAgentCert(tempDir, invalidCrt, invalidKey, "test-agent")
 	if err == nil {
 		t.Error("Expected error for invalid CA content")
 	}
 }
 
-// TestEnsureServerCert_MissingKeyFile 测试缺少密钥文件
+// TestEnsureServerCert_MissingKeyFile tests a missing key file
 func TestEnsureServerCert_MissingKeyFile(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, _, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 只提供证书文件，不提供密钥文件
+	// Provide only the certificate file, no key file
 	_, _, err = EnsureServerCert(tempDir, caCrt, "nonexistent.key", []string{"localhost"})
 	if err == nil {
 		t.Error("Expected error for missing key file")
 	}
 }
 
-// TestEnsureAgentCert_MissingKeyFile 测试缺少密钥文件
+// TestEnsureAgentCert_MissingKeyFile tests a missing key file
 func TestEnsureAgentCert_MissingKeyFile(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 先创建 CA
+	// Create the CA first
 	caCrt, _, err := EnsureDevCA(tempDir)
 	if err != nil {
 		t.Fatalf("EnsureDevCA() error = %v", err)
 	}
 
-	// 只提供证书文件，不提供密钥文件
+	// Provide only the certificate file, no key file
 	_, _, err = EnsureAgentCert(tempDir, caCrt, "nonexistent.key", "test-agent")
 	if err == nil {
 		t.Error("Expected error for missing key file")
 	}
 }
 
-// TestWriteFile_EmptyPath 测试空路径
+// TestWriteFile_EmptyPath tests an empty path
 func TestWriteFile_EmptyPath(t *testing.T) {
-	// 空路径应该导致错误
+	// An empty path should cause an error
 	err := writeFile("", []byte("data"), 0644)
 	if err == nil {
 		t.Error("Expected error for empty path")

@@ -89,12 +89,12 @@ func TestRedisQueue_BacklogAgainstMiniredis(t *testing.T) {
 	q, _ := NewRedis("redis://"+mr.Addr()+"/0", "events", "payments", 1000, true)
 	rq, ok := q.(*redisQueue)
 	require.True(t, ok)
-	// miniredis 的 lag 不忠实于真实 Redis：无组语义（DATA-047 无组分支）
-	// 经真实 XLEN + 空组表验证，已消费场景见 mq_backlog_test.go 的 seam 注入。
+	// miniredis lag is not faithful to real Redis: the no-group semantics (DATA-047's
+	// no-group branch) are verified against real XLEN plus an empty group table; consumed scenarios are exercised via the seam injection in mq_backlog_test.go.
 
 	t.Run("empty stream keeps retained and unknown progress", func(t *testing.T) {
-		// 空流尚不存在，XINFO GROUPS 无从读起（真实 Redis 报错）：
-		// retained 有效为 0，组进度按 unknown 报告。
+		// The stream does not exist yet, so XINFO GROUPS cannot be read (real Redis errors):
+		// retained is effectively 0, and group progress is reported as unknown.
 		bl, err := rq.Backlog(context.Background())
 		require.NoError(t, err)
 		assert.Zero(t, bl.Events.Retained)

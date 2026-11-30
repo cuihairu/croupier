@@ -30,8 +30,8 @@ func publishN(t *testing.T, q *redisQueue, n int) {
 	}
 }
 
-// 验收：worker 停机（组不存在），积压超过旧长度上限时所有事件留存；
-// 恢复后（建组消费）全部可重放——旧的 XADD MaxLen 盲裁剪会把它们淘汰。
+// Acceptance: with the worker down (no group), all events are retained when the backlog exceeds the old cap;
+// after recovery (group created for consumption) all are replayable — the old blind XADD MaxLen trim would evict them.
 func TestXAddKeepsUndeliveredAboveCap(t *testing.T) {
 	q, ctx := newTrimQueue(t, 10, true)
 	publishN(t, q, 25)
@@ -39,7 +39,7 @@ func TestXAddKeepsUndeliveredAboveCap(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(25), retained, "undelivered entries must survive the cap")
 
-	// 恢复：worker 首次启动建组（DATA-023，从流头开始），全部可重放。
+	// Recovery: worker creates the group on first start (DATA-023, from stream head), all events replayable.
 	require.NoError(t, q.cli.XGroupCreate(ctx, "events", "analytics-worker", "0").Err())
 	msgs, err := q.cli.XReadGroup(ctx, &redis.XReadGroupArgs{
 		Group: "analytics-worker", Consumer: "c", Streams: []string{"events", ">"},
@@ -48,8 +48,8 @@ func TestXAddKeepsUndeliveredAboveCap(t *testing.T) {
 	assert.Len(t, msgs[0].Messages, 25, "every event published during the outage must be replayable")
 }
 
-// 验收：已派发未 ACK 的事件在裁剪后仍可重放——裁剪边界只落在
-// 「已派发且已 ACK」的前缀上，PEL 条目与其后的未派发条目全部留存。
+// Acceptance: delivered-but-unACKed events remain replayable after trimming — the trim boundary only falls on
+// the "delivered and ACKed" prefix; PEL entries and the undelivered entries after them are all retained.
 func TestXAddTrimsOnlyFullyConsumedPrefix(t *testing.T) {
 	q, ctx := newTrimQueue(t, 10, true)
 	publishN(t, q, 25)
@@ -65,7 +65,7 @@ func TestXAddTrimsOnlyFullyConsumedPrefix(t *testing.T) {
 	}
 	require.NoError(t, q.cli.XAck(ctx, "events", "analytics-worker", acked...).Err())
 
-	// 再次发布使长度越限，触发清理；此刻 oldest pending 与其后的未派发条目必须存活。
+	// Publish more to exceed the cap and trigger cleanup; the oldest pending entry and later undelivered entries must survive.
 	publishN(t, q, 5)
 	retained, err := q.cli.XLen(ctx, "events").Result()
 	require.NoError(t, err)
@@ -83,13 +83,13 @@ func TestXAddTrimsOnlyFullyConsumedPrefix(t *testing.T) {
 	assert.Len(t, pe, 10, "un-ACKed entries must all be replayable after trimming")
 }
 
-// 全部消费并 ACK 后清理可推进到 last-delivered 之后；低于上限时不触发读取。
+// After everything is consumed and ACKed, trimming advances past last-delivered; below the cap no read is triggered.
 func TestXAddTrimsFullyConsumedAndSkipsBelowCap(t *testing.T) {
 	q, ctx := newTrimQueue(t, 10, true)
 	publishN(t, q, 25)
 	require.NoError(t, q.cli.XGroupCreate(ctx, "events", "analytics-worker", "0").Err())
-	// 单次读全量：miniredis 对已排空流的 XREADGROUP ">" 会阻塞等待新条目
-	// （真实 Redis 无 BLOCK 时立即返回 nil），读到空为止的循环在测试里挂死。
+	// Read all in one call: miniredis blocks XREADGROUP ">" on a drained stream waiting for new entries
+	// (real Redis returns nil immediately without BLOCK), so a read-until-empty loop hangs in tests.
 	msgs, err := q.cli.XReadGroup(ctx, &redis.XReadGroupArgs{
 		Group: "analytics-worker", Consumer: "c", Streams: []string{"events", ">"},
 	}).Result()
@@ -105,14 +105,14 @@ func TestXAddTrimsFullyConsumedAndSkipsBelowCap(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), retained, "fully consumed prefix trims up to last-delivered+1")
 
-	// 低于上限：不触发进度读取，留存不动。
+	// Below the cap: no progress read is triggered, retention unchanged.
 	publishN(t, q, 2)
 	retained, err = q.cli.XLen(ctx, "events").Result()
 	require.NoError(t, err)
 	assert.Equal(t, int64(5), retained)
 }
 
-// 进度读数失败 = 未知 = 不清理（fail-safe）；精确策略分支同样只清已消费前缀。
+// Failed progress read = unknown = no trim (fail-safe); the exact-strategy branch also trims only the consumed prefix.
 func TestXAddNoTrimWhenProgressUnknownAndExactStrategy(t *testing.T) {
 	q, ctx := newTrimQueue(t, 10, false)
 	publishN(t, q, 25)
@@ -124,7 +124,7 @@ func TestXAddNoTrimWhenProgressUnknownAndExactStrategy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(30), retained, "unknown progress must retain everything (fail-safe)")
 
-	// 恢复读数且用精确策略：同样只清已消费前缀。
+	// Reading restored with the exact strategy: again only the consumed prefix is trimmed.
 	require.NoError(t, q.cli.XGroupCreate(ctx, "events", "analytics-worker", "0").Err())
 	msgs, err := q.cli.XReadGroup(ctx, &redis.XReadGroupArgs{
 		Group: "analytics-worker", Consumer: "c", Streams: []string{"events", ">"},
@@ -142,7 +142,7 @@ func TestXAddNoTrimWhenProgressUnknownAndExactStrategy(t *testing.T) {
 	assert.Equal(t, int64(1), retained, "exact strategy also trims only the consumed prefix")
 }
 
-// ID 排序比较器：跨毫秒与同毫秒不同序号。
+// ID ordering comparator: across milliseconds and differing sequence numbers within one millisecond.
 func TestStreamIDBefore(t *testing.T) {
 	assert.True(t, streamIDBefore("1-0", "2-0"))
 	assert.True(t, streamIDBefore("2-1", "2-2"))

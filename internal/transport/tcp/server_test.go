@@ -16,17 +16,17 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// serveAndStop 在独立 goroutine 启动 srv.Serve，返回的 stop 依次 cancel →
-// join → Close。直接 `defer srv.Close()` + `go srv.Serve(ctx)` 会让 Serve
-// goroutine（启动瞬间的方法装载读）与 Close 的 once.Do 写并发且无
-// happens-before 边——race detector 在测试体极短时（TestClient_IsClosed
-// 等）稳定报 DATA RACE；先 join 再 Close 才彻底串行。
+// serveAndStop starts srv.Serve in a separate goroutine; the returned stop
+// cancels -> joins -> Close in order. Plain `defer srv.Close()` + `go srv.Serve(ctx)`
+// makes the Serve goroutine (which reads method tables at startup) race with the
+// once.Do write in Close, with no happens-before edge — the race detector reliably
+// reports DATA RACE when the test body is very short (TestClient_IsClosed et al.). Joining before Close fully serializes them.
 func serveAndStop(srv *Server) func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx) }()
 	return func() {
-		cancel() // Serve 在下一个 Accept 周期（≤1s）内自然退出
+		cancel() // Serve exits naturally on the next Accept cycle (<=1s)
 		<-done
 		_ = srv.Close()
 	}
@@ -94,9 +94,9 @@ func TestServer_UnsupportedVersionRejectsRequestAndKeepsSession(t *testing.T) {
 	}
 }
 
-// 不兼容版本的响应帧/单向事件帧只丢弃、不回写（与 core mux、SDK 客户端
-// 同规则）：对响应帧回写会伪造对端未发出的请求响应，对事件回写可能形成
-// 响应循环。会话保持存活，后续合法请求仍被正常服务。
+// Response/one-way event frames with unsupported versions are silently dropped, not
+// answered (same rule as core mux and SDK clients): replying to a response frame would
+// fake a response to a request the peer never sent, and replying to an event could form a response loop. The session stays alive and later valid requests are still served.
 func TestServer_UnsupportedVersionResponseAndEventFramesDropped(t *testing.T) {
 	handler := transportcore.HandlerFunc(func(context.Context, uint32, uint32, []byte) ([]byte, error) {
 		return []byte("ok"), nil
@@ -116,7 +116,7 @@ func TestServer_UnsupportedVersionResponseAndEventFramesDropped(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	// 响应帧（HeartbeatResponse）与事件帧（TaskEvent）带不兼容版本 → 静默丢弃
+	// Response frame (HeartbeatResponse) and event frame (TaskEvent) with unsupported versions -> silently dropped
 	respFrame := protocol.NewMessageBody(protocol.MsgHeartbeatResponse, 0x33333333, nil)
 	respFrame[0] = protocol.Version1 + 1
 	if err := tcptr.WriteFrame(conn, respFrame); err != nil {
@@ -128,8 +128,8 @@ func TestServer_UnsupportedVersionResponseAndEventFramesDropped(t *testing.T) {
 		t.Fatalf("write unsupported event frame: %v", err)
 	}
 
-	// 唯一应读到的帧是合法 invoke 的响应；若服务器对坏帧回写过，此帧的
-	// msgID/reqID 会对不上而失败。
+	// The only frame that should be read is the valid invoke response; if the server had
+	// replied to a bad frame, this frame's msgID/reqID would not match and the check would fail.
 	supportedReqID := uint32(0x44444444)
 	supported := protocol.NewMessageBody(protocol.MsgInvokeRequest, supportedReqID, []byte("next"))
 	if err := tcptr.WriteFrame(conn, supported); err != nil {
@@ -242,7 +242,7 @@ func TestServer_Serve_NilContext(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- srv.Serve(nil) //nolint:staticcheck // 刻意 nil context：验证不依赖 ctx 的健壮性
+		done <- srv.Serve(nil) //nolint:staticcheck // deliberate nil context: verify robustness without relying on ctx
 	}()
 
 	select {
@@ -620,8 +620,8 @@ func TestServer_DefaultAddress(t *testing.T) {
 	}
 }
 
-// writeRequestFrame / readResponseFrame 是执行解耦回归用的裸帧收发 helper
-// （与 wire_compat 的 echo server 无关，不复用其 helper 名）。
+// writeRequestFrame / readResponseFrame are raw frame helpers for execution-decoupling
+// regressions (unrelated to wire_compat's echo server; helper names are not reused).
 func writeRequestFrame(t *testing.T, conn net.Conn, msgID uint32, reqID uint32, body []byte) {
 	t.Helper()
 	if err := tcptr.WriteFrame(conn, protocol.NewMessageBody(msgID, reqID, body)); err != nil {
@@ -643,8 +643,8 @@ func readResponseFrame(t *testing.T, conn net.Conn, timeout time.Duration) (uint
 	return msgID, reqID, body
 }
 
-// CR-FIX-09 回归 1：业务 handler 被门闩卡住时，同连接心跳（控制车道）
-// 仍即时应答，读循环不被慢 handler 阻塞。
+// CR-FIX-09 regression 1: while a business handler is blocked on a gate, heartbeats
+// on the same connection (control lane) still answer immediately; the read loop is not blocked by a slow handler.
 func TestServer_SlowHandlerDoesNotBlockControlFrames(t *testing.T) {
 	gate := make(chan struct{})
 	entered := make(chan struct{}, 4)
@@ -684,14 +684,14 @@ func TestServer_SlowHandlerDoesNotBlockControlFrames(t *testing.T) {
 		t.Fatal("slow handler never entered")
 	}
 
-	// 业务请求仍被卡住时，心跳必须即时得到应答（控制车道不被阻塞）。
+	// While the business request is still blocked, the heartbeat must get an immediate answer (the control lane is not blocked).
 	writeRequestFrame(t, conn, protocol.MsgHeartbeatRequest, 2, nil)
 	msgID, reqID, body := readResponseFrame(t, conn, 3*time.Second)
 	if msgID != protocol.MsgHeartbeatResponse || reqID != 2 || string(body) != "hb" {
 		t.Fatalf("heartbeat response = msg %s req %d body %q, want heartbeat req 2 %q", protocol.MsgIDString(msgID), reqID, body, "hb")
 	}
 
-	// 释放门闩后，被卡的业务请求正常完成。
+	// After the gate is released, the blocked business request completes normally.
 	close(gate)
 	msgID, reqID, body = readResponseFrame(t, conn, 3*time.Second)
 	if msgID != protocol.MsgInvokeResponse || reqID != 1 || string(body) != "ok" {
@@ -699,8 +699,8 @@ func TestServer_SlowHandlerDoesNotBlockControlFrames(t *testing.T) {
 	}
 }
 
-// CR-FIX-09 回归 2：业务队列有上界（queue+workers = MaxInflightRequests），
-// 打满后读循环立即回 busy，不阻塞、不无界增长。
+// CR-FIX-09 regression 2: the business queue has an upper bound (queue+workers =
+// MaxInflightRequests); once full, the read loop answers busy immediately without blocking and without unbounded growth.
 func TestServer_MaxInflightBoundsBusinessQueue(t *testing.T) {
 	gate := make(chan struct{})
 	entered := make(chan struct{}, 8)
@@ -730,8 +730,8 @@ func TestServer_MaxInflightBoundsBusinessQueue(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	// req1 被 worker 取走并卡在 handler（确认 entered 后再灌队列）；
-	// req2-4 填满容量 3 的队列；req5-6 时队列已满 → busy。
+	// req1 is taken by a worker and stuck in the handler (flood the queue only after
+	// entered is confirmed); req2-4 fill the capacity-3 queue; req5-6 see the queue full -> busy.
 	writeRequestFrame(t, conn, protocol.MsgInvokeRequest, 1, nil)
 	select {
 	case <-entered:
@@ -742,7 +742,7 @@ func TestServer_MaxInflightBoundsBusinessQueue(t *testing.T) {
 		writeRequestFrame(t, conn, protocol.MsgInvokeRequest, reqID, nil)
 	}
 
-	// 先到的两条响应必是 busy（req1-4 在门闩后不可能完成）。
+	// The first two responses must be busy (req1-4 cannot complete while the gate is held).
 	busy := map[uint32]bool{}
 	for i := 0; i < 2; i++ {
 		msgID, reqID, body := readResponseFrame(t, conn, 3*time.Second)
@@ -762,7 +762,7 @@ func TestServer_MaxInflightBoundsBusinessQueue(t *testing.T) {
 		t.Fatalf("busy set = %v, want exactly {5,6}", busy)
 	}
 
-	// 释放门闩：在界的 4 个请求全部完成，上界即 queue(3)+workers(1)。
+	// Release the gate: all 4 bounded requests complete; the bound is queue(3)+workers(1).
 	close(gate)
 	done := map[uint32]bool{}
 	for i := 0; i < 4; i++ {
@@ -777,12 +777,12 @@ func TestServer_MaxInflightBoundsBusinessQueue(t *testing.T) {
 	}
 }
 
-// CR-FIX-09 回归 3：逐请求 deadline——handler 收到的 ctx 在
-// RequestTimeout 后到期并报错，且到期不影响同连接后续请求。
+// CR-FIX-09 regression 3: per-request deadline -- the handler's ctx expires with an
+// error after RequestTimeout, and expiry does not affect later requests on the same connection.
 func TestServer_RequestTimeoutExpiresHandlerContext(t *testing.T) {
 	handler := transportcore.HandlerFunc(func(ctx context.Context, msgID uint32, reqID uint32, body []byte) ([]byte, error) {
 		if msgID == protocol.MsgInvokeRequest {
-			<-ctx.Done() // 仅尊重 deadline 的 handler；无 deadline 则此处悬挂
+			<-ctx.Done() // handler honors the deadline only; without one it hangs here
 			return nil, ctx.Err()
 		}
 		return []byte("hb"), nil
@@ -820,7 +820,7 @@ func TestServer_RequestTimeoutExpiresHandlerContext(t *testing.T) {
 		t.Fatalf("response arrived after %v, deadline did not reach handler", elapsed)
 	}
 
-	// deadline 到期后连接与会话仍存活：后续心跳照常应答。
+	// After the deadline expires, the connection and session stay alive: later heartbeats are still answered.
 	writeRequestFrame(t, conn, protocol.MsgHeartbeatRequest, 8, nil)
 	msgID, reqID, body = readResponseFrame(t, conn, 3*time.Second)
 	if msgID != protocol.MsgHeartbeatResponse || reqID != 8 || string(body) != "hb" {

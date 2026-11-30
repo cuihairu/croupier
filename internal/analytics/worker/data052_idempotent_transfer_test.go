@@ -22,30 +22,30 @@ func mustPending(t *testing.T, w *Worker, stream string) []redis.XPendingExt {
 
 func ctxBackground() context.Context { return context.Background() }
 
-// 验收（DATA-052）：目标流写入成功而源 ACK 失败（或客户端超时结果未知）时，
-// 再次处理同一源消息不会复制死信——原子脚本落 marker 后重放只补 ACK。
+// Acceptance (DATA-052): when the target stream write succeeds but the source ACK fails (or the client times out with an unknown outcome),
+// reprocessing the same source message does not duplicate the dead letter -- after the atomic script drops the marker, replay only backfills the ACK.
 func TestSendToDeadLetter_IdempotentAcrossReprocessing(t *testing.T) {
 	w, mr := testWorker(t)
 	ctx := context.Background()
 	msg := redis.XMessage{ID: "7-1", Values: map[string]any{"data": "not-json", "retry_count": "2"}}
 
-	// 首次转移：死信 1 条，marker 建立。
+	// first transfer: 1 dead letter, marker established.
 	require.NoError(t, w.sendToDeadLetter(ctx, w.streamEvents, msg, "invalid_json", "boom"))
 	require.EqualValues(t, 1, w.rdb.XLen(ctx, w.deadEventsStream).Val())
 	require.True(t, mr.Exists("analytics:transfer:dead:"+w.streamEvents+":7-1"))
 
-	// 再次处理同一源消息（模拟 ACK 丢失后的回收重投）：不复制死信。
+	// process the same source message again (simulating reclaim redelivery after a lost ACK): no duplicated dead letter.
 	require.NoError(t, w.sendToDeadLetter(ctx, w.streamEvents, msg, "invalid_json", "boom"))
 	assert.EqualValues(t, 1, w.rdb.XLen(ctx, w.deadEventsStream).Val(), "reprocessing must not duplicate the dead letter")
 
-	// 第二个 worker 实例（共享 Redis）重放同样收敛。
+	// a second worker instance (sharing Redis) converges the same way.
 	w2 := testWorkerOn(t, mr)
 	require.NoError(t, w2.sendToDeadLetter(ctx, w.streamEvents, msg, "invalid_json", "boom"))
 	assert.EqualValues(t, 1, w.rdb.XLen(ctx, w.deadEventsStream).Val())
 }
 
-// 验收（DATA-052）：重投副本与源 ACK 同为原子脚本——Send 失败重投后，
-// 同一源消息再次重投不复制重试副本，retry 计数不虚增。
+// Acceptance (DATA-052): the requeue copy and source ACK are both in an atomic script -- after a Send failure and
+// requeue, redelivering the same source message again does not duplicate the retry copy and does not inflate the retry count.
 func TestProcessMessage_RequeueIdempotentAcrossReprocessing(t *testing.T) {
 	w, _ := testWorker(t)
 	ctx := context.Background()
@@ -61,19 +61,19 @@ func TestProcessMessage_RequeueIdempotentAcrossReprocessing(t *testing.T) {
 	msg := claimed[0].Messages[0]
 	require.Equal(t, id, msg.ID)
 
-	// 首次重投：批次 Send 失败 → 走真实 requeue 分支。
+	// first requeue: batch Send fails -> the real requeue branch runs.
 	w.clickBatchSize = 1
 	w.eventBatch = &mockBatch{sendErr: errors.New("send boom")}
 	require.NoError(t, w.processMessage(ctx, w.streamEvents, msg))
 	require.EqualValues(t, 2, w.rdb.XLen(ctx, w.streamEvents).Val(), "original + one retry copy")
 	require.Empty(t, mustPending(t, w, w.streamEvents), "original must be ACKed by the script")
 
-	// 同一源消息再次重投（ACK 丢失重投形态）：不复制重试副本。
+	// the same source message redelivered again (ACK-loss redelivery form): no duplicated retry copy.
 	w.eventBatch = &mockBatch{sendErr: errors.New("send boom")}
 	require.NoError(t, w.processMessage(ctx, w.streamEvents, msg))
 	assert.EqualValues(t, 2, w.rdb.XLen(ctx, w.streamEvents).Val(), "reprocessing must not duplicate the retry copy")
 
-	// 唯一副本载荷 retry_count=1：跳过路径未虚增计数。
+	// the sole copy has payload retry_count=1: the skip path did not inflate the count.
 	copyMsg, err := w.rdb.XRange(ctx, w.streamEvents, id, "+").Result()
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(copyMsg), 2)
@@ -81,7 +81,7 @@ func TestProcessMessage_RequeueIdempotentAcrossReprocessing(t *testing.T) {
 	assert.Contains(t, fmtAny(last.Values["data"]), `"retry_count":1`)
 }
 
-// 多 worker 并发转移：Redis 单线程脚本注册表串行化，死信恰好一条。
+// concurrent transfers from multiple workers: the Redis single-threaded script registry serializes them, landing exactly one dead letter.
 func TestTransfer_ConcurrentWorkersLandSingleCopy(t *testing.T) {
 	w, mr := testWorker(t)
 	ctx := context.Background()
@@ -103,8 +103,8 @@ func TestTransfer_ConcurrentWorkersLandSingleCopy(t *testing.T) {
 	assert.Empty(t, mustPending(t, w, w.streamEvents))
 }
 
-// 目标写失败（XADD WRONGTYPE 中止脚本）：不落 marker、不 ACK——源消息可继续
-// 回收，下次重投重新尝试转移（目标未写入 ⇒ 源不丢）。
+// target write failure (XADD WRONGTYPE aborts the script): no marker, no ACK -- the source message can continue
+// to be reclaimed and the next redelivery retries the transfer (target not written -> source not lost).
 func TestSendToDeadLetter_FailedTargetWriteLeavesNoMarkerAndNoAck(t *testing.T) {
 	w, mr := testWorker(t)
 	ctx := context.Background()
@@ -119,7 +119,7 @@ func TestSendToDeadLetter_FailedTargetWriteLeavesNoMarkerAndNoAck(t *testing.T) 
 	msg := claimed[0].Messages[0]
 	require.Equal(t, id, msg.ID)
 
-	// 死信流键被占成 string 类型 → 脚本在 XADD 处 WRONGTYPE 中止。
+	// the dead-letter stream key is occupied as a string -> the script aborts with WRONGTYPE at XADD.
 	require.NoError(t, w.rdb.Set(ctx, w.deadEventsStream, "occupied", 0).Err())
 	injectErr := w.sendToDeadLetter(ctx, w.streamEvents, msg, "invalid_json", "boom")
 	require.Error(t, injectErr)

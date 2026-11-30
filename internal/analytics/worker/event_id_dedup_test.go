@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// DATA-017：稳定事件标识。生产方未携带 event_id 时，worker 用载荷指纹派生
-// 确定性 UUIDv5（此前是随机 UUID——重投/重提交在 ClickHouse 自然键上无法收敛）。
+// DATA-017: stable event IDs. When the producer does not carry an event_id, the worker derives a
+// deterministic UUIDv5 from the payload fingerprint (previously a random UUID -- redelivery/resubmission could not converge on the ClickHouse natural key).
 
-// rowEventID 提取刚 append 行的 event_id 列（insertEventsSQL 第 11 列，下标 10）。
+// rowEventID extracts the event_id column of the just-appended row (insertEventsSQL column 11, index 10).
 func rowEventID(t *testing.T, w *Worker, rowIdx int) string {
 	t.Helper()
 	batch, ok := w.eventBatch.(*mockBatch)
@@ -33,8 +33,8 @@ func sampleEventPayload() map[string]any {
 	}
 }
 
-// TestDeriveEventID_DeterministicAcrossRestarts：同一载荷（重新解析/重新提交/
-// 进程重启后重放）必须得到同一 id——纯函数、无内存态。
+// TestDeriveEventID_DeterministicAcrossRestarts: the same payload (reparsed/resubmitted/
+// replayed after a process restart) must yield the same id -- pure function, no in-memory state.
 func TestDeriveEventID_DeterministicAcrossRestarts(t *testing.T) {
 	first := deriveEventID(sampleEventPayload())
 	assert.True(t, isUUID(first))
@@ -43,7 +43,7 @@ func TestDeriveEventID_DeterministicAcrossRestarts(t *testing.T) {
 		assert.Equal(t, first, again, "identical payload must derive identical id")
 	}
 
-	// 内容任一字段不同 -> 不同 id（不同事件不误合并）。
+	// any differing content field -> a different id (distinct events are not merged by mistake).
 	other := sampleEventPayload()
 	other["user_id"] = "u2"
 	assert.NotEqual(t, first, deriveEventID(other))
@@ -52,14 +52,14 @@ func TestDeriveEventID_DeterministicAcrossRestarts(t *testing.T) {
 	other["props"] = map[string]any{"b": 2, "a": "y"}
 	assert.NotEqual(t, first, deriveEventID(other))
 
-	// props 键序不同但内容相同 -> 同一 id（canonical JSON 排序键）。
+	// different props key order but same content -> the same id (canonical JSON sorts keys).
 	reordered := sampleEventPayload()
 	reordered["props"] = map[string]any{"a": "x", "b": 2}
 	assert.Equal(t, first, deriveEventID(reordered))
 }
 
-// TestDeriveEventID_FoldsClientID：非 UUID 的客户端 event_id 参与指纹且稳定
-// （旧实现对该形态生成随机 id，去重失效）。
+// TestDeriveEventID_FoldsClientID: a non-UUID client event_id is folded into the fingerprint and remains stable
+// (the old implementation generated a random id for this shape, breaking dedup).
 func TestDeriveEventID_FoldsClientID(t *testing.T) {
 	m := sampleEventPayload()
 	m["event_id"] = "producer-abc-1"
@@ -71,7 +71,7 @@ func TestDeriveEventID_FoldsClientID(t *testing.T) {
 	assert.NotEqual(t, a, deriveEventID(m))
 }
 
-// TestInsertEvent_KeepsClientUUID：客户端给合法 UUID 时原样落列。
+// TestInsertEvent_KeepsClientUUID: when the client provides a valid UUID, it is stored as-is.
 func TestInsertEvent_KeepsClientUUID(t *testing.T) {
 	w, _ := testWorker(t)
 	clientID := "11111111-2222-3333-4444-555555555555"
@@ -81,9 +81,9 @@ func TestInsertEvent_KeepsClientUUID(t *testing.T) {
 	assert.Equal(t, clientID, rowEventID(t, w, 0))
 }
 
-// TestInsertEvent_MissingIDDeterministicAcrossRedelivery：无 event_id 的载荷
-// 经两个独立 worker 实例（模拟重启）各插入一次，行 event_id 一致——
-// Send 后 ACK 前崩溃重投场景的收敛依据。
+// TestInsertEvent_MissingIDDeterministicAcrossRedelivery: a payload without event_id inserted once each via two
+// independent worker instances (simulating a restart) yields identical row event_ids --
+// the convergence basis for the crash-after-Send/before-ACK redelivery scenario.
 func TestInsertEvent_MissingIDDeterministicAcrossRedelivery(t *testing.T) {
 	payload := sampleEventPayload()
 
@@ -99,14 +99,14 @@ func TestInsertEvent_MissingIDDeterministicAcrossRedelivery(t *testing.T) {
 	assert.True(t, isUUID(id1))
 }
 
-// isUUID 判定合法 UUID（worker 落列约束）。
+// isUUID checks for a valid UUID (the worker's column constraint).
 func isUUID(s string) bool {
 	_, err := uuid.Parse(s)
 	return err == nil
 }
 
-// DATA-018：金额精确解析——json.Number 逐位 ParseUint（无 float64 往返），
-// 小数/负数/零/超范围拒绝进死信，遗留 float64 必须是正整数且在值域内。
+// DATA-018: exact amount parsing -- json.Number is parsed digit-for-digit with ParseUint (no float64 round-trip),
+// fractional/negative/zero/out-of-range values are rejected to the dead letter; legacy float64 must be a positive integer in range.
 func TestAmountCentsUint64_Exact(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -141,8 +141,8 @@ func TestAmountCentsUint64_Exact(t *testing.T) {
 	}
 }
 
-// TestInsertPayment_ExactAmountRoundTrip：2^53+1 金额经 UseNumber 解码与
-// 精确解析后逐位落列（旧实现经 float64 已失真为 9007199254740992）。
+// TestInsertPayment_ExactAmountRoundTrip: a 2^53+1 amount is decoded via UseNumber and stored digit-for-digit
+// after exact parsing (the old implementation via float64 had distorted it to 9007199254740992).
 func TestInsertPayment_ExactAmountRoundTrip(t *testing.T) {
 	w, _ := testWorker(t)
 	payload := map[string]any{
@@ -156,6 +156,6 @@ func TestInsertPayment_ExactAmountRoundTrip(t *testing.T) {
 	require.Len(t, batch.rows, 1)
 	row, ok := batch.rows[0].([]any)
 	require.True(t, ok, "row type %T", batch.rows[0])
-	// insertPaymentsSQL 第 6 列（下标 5）为 amount_cents。
+	// insertPaymentsSQL column 6 (index 5) is amount_cents.
 	assert.Equal(t, uint64(9007199254740993), row[5], "amount must round-trip digit-for-digit")
 }

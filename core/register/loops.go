@@ -10,8 +10,8 @@ import (
 	agentv1 "github.com/cuihairu/croupier/pkg/pb/croupier/agent/v1"
 )
 
-// Start 尝试初始连接+注册；失败转后台重连循环；随后启动心跳自愈循环，
-// 直到 ctx 取消。serverAddr 未配置的场景由调用方短路（不打日志不建循环）。
+// Start attempts the initial connect+register; on failure it moves to a background
+// reconnect loop, then starts the heartbeat self-heal loop until ctx is cancelled.
 func (c *Client) Start(ctx context.Context) {
 	if c == nil || c.isStopped() {
 		return
@@ -26,8 +26,8 @@ func (c *Client) Start(ctx context.Context) {
 
 		loopWG := sync.WaitGroup{}
 		if err := c.DialAndRegister(startCtx); err != nil {
-			// AUD-093：Stop 已收尾（或首拨因停机被拒）时不重启重连/心跳循环——
-			// 停止后的客户端不得自愈复活。
+			// AUD-093: when Stop has finished (or the first dial was rejected due to shutdown),
+			// do not restart reconnect/heartbeat loops -- a stopped client must not revive.
 			if c.isStopped() || errors.Is(err, ErrClientStopped) {
 				return
 			}
@@ -40,8 +40,8 @@ func (c *Client) Start(ctx context.Context) {
 		} else {
 			c.log.Info("upstream connected and registered successfully")
 		}
-		// AUD-093：停机收尾期间成功注册的连接也不启动心跳循环（Stop 已关闭该
-		// 连接并撤销发布，心跳无对象可服务）。
+		// AUD-093: even a connection registered successfully during shutdown teardown does
+		// not start a heartbeat loop (Stop already closed it and withdrew publication, so there is nothing for heartbeats to serve).
 		if c.isStopped() {
 			return
 		}
@@ -54,7 +54,7 @@ func (c *Client) Start(ctx context.Context) {
 	}()
 }
 
-// DialAndRegister 建立连接并立即注册；失败时关闭半开连接并清理（重连/心跳自愈共用）。
+// DialAndRegister establishes a connection and registers immediately; on failure it closes the half-open connection and cleans up (shared by reconnect/heartbeat self-heal).
 func (c *Client) DialAndRegister(ctx context.Context) error {
 	if c == nil {
 		return errors.New("register client is nil")
@@ -70,8 +70,8 @@ func (c *Client) DialAndRegister(ctx context.Context) error {
 	if old := c.current(); old != nil {
 		_ = old.Close()
 		c.setConn(nil)
-		// AUD-092：旧连接关闭即同步撤销业务侧可见快照——置换窗口内业务
-		// 侧看到 not-ready，而不是指向已关闭连接的过期 ready。
+		// AUD-092: closing the old connection synchronously withdraws the business-visible
+		// snapshot -- during the swap window business-side sees not-ready, not stale ready.
 		c.clearPublishedIf(old)
 	}
 	conn, err := c.cfg.Dial(ctx)
@@ -79,27 +79,27 @@ func (c *Client) DialAndRegister(ctx context.Context) error {
 		c.setConn(nil)
 		return err
 	}
-	// AUD-093：拨号可能晚于 Stop 返回（dialer 不感知取消，或直接拨号不受生命
-	// 周期 ctx 管辖）。落位前在同一停机闸下复核，且复核与落位在 mu 临界区内
-	// 原子——覆盖「拨号前检查之后、落位之前」Stop 完成的窗口：已停机则关闭
-	// 该连接并拒绝落位，禁止复活已停止的客户端。
+	// AUD-093: a dial may finish after Stop returns (the dialer is unaware of cancellation,
+	// or the direct dial is not governed by the lifecycle ctx). Recheck under the same
+	// shutdown gate before installing, with check+install atomic under mu -- covers the window
+	// where Stop completes after the pre-dial check but before installation: if stopped, close the connection and refuse installation, so a stopped client cannot revive.
 	if !c.installDialedConn(conn) {
 		_ = conn.Close()
 		return ErrClientStopped
 	}
-	// AUD-092：此处只落内部工作连接（重连/心跳循环用），不发布业务侧可见
-	// 快照——业务侧的连接与就绪状态待注册确认后由 registerOnce 发布。
-	// ARCH-022：注册调用也应用 requestTimeout 边界（与 SyncAttempts 一致），
-	// 避免无注册响应时 Register 永久阻塞重连/心跳路径；调用方 deadline 更早
-	// 时以调用方为准（registerCtx 取较早者）。Dial 本身沿用调用方预算。
+	// AUD-092: only the internal working connection is installed here (for
+	// reconnect/heartbeat loops); the business-visible snapshot is not published --
+	// registerOnce publishes business-side connection and readiness after registration.
+	// ARCH-022: the register call also needs a requestTimeout bound (as in SyncAttempts), so
+	// a missing response cannot block reconnect/heartbeat forever; an earlier caller deadline wins (registerCtx takes the earlier). Dial keeps the caller's budget.
 	regCtx, cancel := c.registerCtx(ctx)
 	err = c.registerOnce(regCtx)
 	cancel()
 	if err != nil {
 		_ = conn.Close()
 		c.setConn(nil)
-		// AUD-092：注册未确认，该连接不得留在业务侧可见快照（正常路径
-		// registerOnce 失败不会发布，此处为代际守卫下的防御性撤销）。
+		// AUD-092: an unconfirmed registration must not leave this connection in the
+		// business-visible snapshot (the normal path does not publish on registerOnce failure; this is defensive withdrawal under the generation guard).
 		c.clearPublishedIf(conn)
 		return errors.Join(errors.New("register after connect"), err)
 	}
@@ -121,9 +121,9 @@ func (c *Client) isStopped() bool {
 	return c.lifecycleCancel == nil || c.lifecycleCtx.Err() != nil
 }
 
-// RunReconnectLoop 按退避持续重试「连接+注册」，成功或 ctx 取消退出；手动
-// 驱动 NextBackOff，不因累计时长放弃（退出只由 ctx 取消或成功触发）。
-// Start 首拨失败后以后台 goroutine 驱动；导出供测试与自定义装配复用。
+// RunReconnectLoop keeps retrying connect+register with backoff, exiting on success or ctx
+// cancellation; it drives NextBackOff manually and never gives up from cumulative duration
+// (only ctx cancellation or success triggers exit). Start drives it in a background goroutine after the first dial fails; exported for tests/custom assembly reuse.
 func (c *Client) RunReconnectLoop(ctx context.Context) {
 	b := c.newDialBackoff()
 	var attempt int
@@ -147,11 +147,11 @@ func (c *Client) RunReconnectLoop(ctx context.Context) {
 	}
 }
 
-// heartbeatLoop 心跳自愈：断连时主动重连（而非跳过心跳——否则无路径恢复）；
-// 心跳失败达阈值重连；恢复后立即重注册确保会话最新。
-// RunHeartbeatLoop 心跳自愈循环：断连时主动重连（而非跳过心跳——否则无路径
-// 恢复）；心跳失败达阈值重连；恢复后立即重注册确保会话最新。Start 导出驱动的
-// 后台循环；导出供测试与自定义装配复用。
+// heartbeatLoop self-heal: reconnect proactively on disconnect (not skip the heartbeat --
+// otherwise there is no recovery path); reconnect after reaching the failure threshold;
+// re-register immediately on recovery to keep the session fresh.
+// RunHeartbeatLoop is the heartbeat self-heal loop: reconnect proactively on disconnect
+// (rather than skipping heartbeats -- otherwise no recovery path); reconnect when failures reach the threshold; re-register immediately on recovery. Start drives the exported background loop; exported for tests/custom assembly reuse.
 func (c *Client) RunHeartbeatLoop(ctx context.Context) {
 	interval := c.cfg.HeartbeatInterval
 	if interval <= 0 {
@@ -187,7 +187,7 @@ func (c *Client) RunHeartbeatLoop(ctx context.Context) {
 					c.log.Warn("heartbeat failed, attempting re-connect and register...", "failures", consecutiveFailures)
 					if err := c.DialAndRegister(ctx); err != nil {
 						c.log.Error("re-connect dial failed", "error", err)
-						continue // 连接失败，继续尝试心跳
+						continue // connection failed; keep trying heartbeats
 					}
 					consecutiveFailures = 0
 				}

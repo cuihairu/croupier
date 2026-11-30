@@ -1,15 +1,15 @@
 package register
 
-// AUD-092 回归：业务侧可见连接与就绪状态（Conn/Connected）只在注册确认
-// （server ack）后发布；注册失败/超时、置换（新连接取代旧连接）、断线时
-// 同步撤销。重连窗口内任务事件/指标等扩展发送观察到明确的 not-ready
-// （Conn()==nil 或 Connected()==false），而非指向未确认/已关闭连接的
-// 过期 ready。
+// AUD-092 regression: business-facing connection and readiness (Conn/Connected) publish only after
+// registration confirmation (server ack); registration failure/timeout, replacement (new conn replaces old),
+// and disconnect revoke it synchronously. During reconnect windows, task event/metric and other extended
+// sends observe a definite not-ready state (Conn()==nil or Connected()==false), never a stale ready
+// pointing at an unconfirmed/closed connection.
 //
-// 场景对照：(a) ack 前业务侧 not-ready；(b) ack 后 ready 且为确认连接；
-// (c) 注册失败/超时撤销；(d) 置换恰好交换一次（不暴露未确认新代、不残留
-// 已关闭旧代）；(e) 断线撤销。另补 SetConn 注入面（注入即视为已确认会话，
-// nil 等价断开）。
+// Scenarios: (a) business side not-ready before ack; (b) ready with a confirmed conn after ack;
+// (c) revocation on registration failure/timeout; (d) replacement swaps exactly once (no unconfirmed new generation,
+// no leftover closed old generation); (e) revocation on disconnect. Also covers SetConn injection (injection counts
+// as a confirmed session; nil is equivalent to disconnect).
 
 import (
 	"context"
@@ -22,8 +22,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// (a)+(b) 注册 ack 前业务侧 not-ready；ack 后 ready 且为确认连接；发布先于
-// OnConnected（回调里已能观察到 ready）。
+// (a)+(b) business side not-ready before register ack; ready with a confirmed conn after ack; publish precedes
+// OnConnected (ready is already observable in the callback).
 func TestConnPublishedOnlyAfterRegisterAck(t *testing.T) {
 	release := make(chan struct{})
 	conn := newFakeConn()
@@ -42,8 +42,8 @@ func TestConnPublishedOnlyAfterRegisterAck(t *testing.T) {
 	defer cancel()
 	c.Start(ctx)
 
-	// Register 已被调用（必然晚于拨号与工作连接落位）但尚未 ack：
-	// 业务侧必须看到 not-ready，不得暴露未确认连接。
+	// Register has been called (necessarily after dialing and placing the working conn) but has not acked:
+	// the business side must see not-ready and must not expose an unconfirmed conn.
 	waitFor(t, time.Second, func() bool {
 		conn.mu.Lock()
 		defer conn.mu.Unlock()
@@ -60,8 +60,8 @@ func TestConnPublishedOnlyAfterRegisterAck(t *testing.T) {
 		"OnConnected must fire after the business-facing publish (ready already observable)")
 }
 
-// (c)-失败臂 置换代注册失败：旧代已关闭，业务侧撤销到 not-ready——既不残留
-// 指向已关闭 gen1 的过期 ready，也不暴露未确认的 gen2。
+// (c)-failure arm: replacement registration fails; old generation closed, business side revoked to not-ready -- no stale
+// ready pointing at closed gen1, and no exposure of unconfirmed gen2.
 func TestRegisterFailureRevokesPublished(t *testing.T) {
 	gen1 := newFakeConn()
 	gen2 := newFakeConn()
@@ -81,12 +81,12 @@ func TestRegisterFailureRevokesPublished(t *testing.T) {
 	assert.True(t, gen2.closed.Load(), "unregisterable conn must be closed")
 }
 
-// (c)-超时臂 置换代注册挂起（无响应）按 requestTimeout 预算退出：挂起窗口
-// 与超时后业务侧均为明确 not-ready。
+// (c)-timeout arm: hung replacement registration (no response) exits within the requestTimeout budget: during the hang
+// window and after timeout, the business side stays definitely not-ready.
 func TestRegisterTimeoutRevokesPublished(t *testing.T) {
 	gen1 := newFakeConn()
 	hang := newFakeConn()
-	hang.registerRelease = make(chan struct{}) // 永不关闭 → Register 阻塞到 regCtx.Done
+	hang.registerRelease = make(chan struct{}) // never closed -> Register blocks until regCtx.Done
 	s := &dialerScript{conns: []*fakeConn{gen1, hang}}
 	cfg := fastCfg(s, nil)
 	cfg.RequestTimeout = 60 * time.Millisecond
@@ -103,7 +103,7 @@ func TestRegisterTimeoutRevokesPublished(t *testing.T) {
 		defer hang.mu.Unlock()
 		return hang.registerCalls >= 1
 	})
-	// 重连窗口：旧代已撤销、新代未确认——业务侧明确 not-ready。
+	// Reconnect window: old generation revoked, new one unconfirmed -- business side definitely not-ready.
 	assert.Nil(t, c.Conn(), "during reconnect window no stale or unconfirmed conn may be exposed")
 	assert.False(t, c.Connected())
 
@@ -114,9 +114,9 @@ func TestRegisterTimeoutRevokesPublished(t *testing.T) {
 	assert.True(t, hang.closed.Load())
 }
 
-// (d) 置换恰好交换一次： exposed 状态沿 gen1→（窗口 nil）→gen2 单次迁移，
-// 不暴露未确认新代、不残留已关闭旧代；发布次数与确认次数 1:1（OnConnected
-// 计数），快照采样全程只见确认过的连接以 ready 形态出现。
+// (d) replacement swaps exactly once: exposed state moves gen1 -> (nil window) -> gen2 in a single transition,
+// no unconfirmed new generation exposed, no closed old generation left; publishes match confirmations 1:1 (OnConnected
+// count), and sampling only ever sees confirmed connections appear as ready.
 func TestReplacementSwapsExposedStateExactlyOnce(t *testing.T) {
 	gen1 := newFakeConn()
 	gen2 := newFakeConn()
@@ -151,13 +151,13 @@ func TestReplacementSwapsExposedStateExactlyOnce(t *testing.T) {
 				pubMu.Lock()
 				readySeen[cur] = true
 				pubMu.Unlock()
-				// AUD-092 修正（顺带 AUD-093）：acked 由 fakeConn.Register 在
-				// 产生 ack 的瞬间置位——先于发布，且经 c.mu 与快照读配对，采样
-				// 观察到 gen2 ready 时必见 acked；不再用测试 goroutine 在
-				// <-dialErr 之后才落位的迟到标记（存在发布先于标记的窗口，
-				// 曾致 ~1/200 次假阳性红）。
+				// AUD-092 fix (also AUD-093): acked is set by fakeConn.Register at the instant
+				// it produces ack -- before publish and paired with snapshot reads via c.mu, so sampling
+				// observing gen2 ready always sees acked; no longer uses a test-goroutine marker set
+				// only after <-dialErr (which had a window where publish preceded the marker,
+				// causing ~1/200 false-positive failures).
 				if cur == Conn(gen2) && !gen2.acked.Load() {
-					violation.Store(true) // 未确认的 gen2 不得以 ready 形态暴露
+					violation.Store(true) // unconfirmed gen2 must not be exposed as ready
 				}
 			}
 			time.Sleep(time.Millisecond)
@@ -176,7 +176,7 @@ func TestReplacementSwapsExposedStateExactlyOnce(t *testing.T) {
 		defer gen2.mu.Unlock()
 		return gen2.registerCalls >= 1
 	})
-	// 置换窗口：gen1 已关闭撤销、gen2 未确认——业务侧不得看到两者任一 ready。
+	// Replacement window: gen1 closed and revoked, gen2 unconfirmed -- business side must see neither as ready.
 	assert.Nil(t, c.Conn(), "replacement window must expose neither the closed gen1 nor the unconfirmed gen2")
 	assert.False(t, c.Connected())
 	assert.Equal(t, int64(1), publishes.Load(), "only gen1 ack may have published so far")
@@ -203,11 +203,11 @@ func TestReplacementSwapsExposedStateExactlyOnce(t *testing.T) {
 	assert.Equal(t, int64(2), publishes.Load(), "each confirmed registration publishes exactly once")
 }
 
-// (e) 断线撤销：socket 死亡即业务侧可观察 not-ready；断线自愈拨号失败
-// （重连窗口）撤销保持——不回到指向死连接的过期 ready。
+// (e) disconnect revocation: a dead socket is observable as not-ready on the business side; failed self-heal dial
+// (reconnect window) keeps the revocation -- no return to a stale ready pointing at the dead conn.
 func TestDisconnectRevokesPublished(t *testing.T) {
 	gen1 := newFakeConn()
-	s := &dialerScript{conns: []*fakeConn{gen1}} // 再次拨号即脚本耗尽（自愈拨号失败）
+	s := &dialerScript{conns: []*fakeConn{gen1}} // next dial exhausts the script (self-heal dial failure)
 	c := New(fastCfg(s, nil))
 	ctx := context.Background()
 
@@ -223,8 +223,8 @@ func TestDisconnectRevokesPublished(t *testing.T) {
 	assert.True(t, gen1.closed.Load())
 }
 
-// SetConn 注入面语义：注入即视为已确认会话（同时落业务侧可见快照，注入面
-// 无注册握手可等）；传 nil 等价断开（工作连接与可见快照一并撤销）。
+// SetConn injection semantics: injection counts as a confirmed session (also lands in the business-facing snapshot;
+// no registration handshake to wait for); passing nil is equivalent to disconnect (revokes both the working conn and snapshot).
 func TestSetConnPublishSemantics(t *testing.T) {
 	c := New(fastCfg(&dialerScript{}, nil))
 	conn := newFakeConn()

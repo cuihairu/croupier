@@ -8,11 +8,11 @@ import (
 	"github.com/spf13/viper"
 )
 
-// TestLoadWithIncludes 测试加载配置文件
+// TestLoadWithIncludes tests loading config files
 func TestLoadWithIncludes(t *testing.T) {
 	tempDir := t.TempDir()
 
-	// 创建基础配置文件
+	// create the base config file
 	baseConfig := filepath.Join(tempDir, "base.yaml")
 	baseContent := `
 server:
@@ -21,7 +21,7 @@ server:
 `
 	_ = os.WriteFile(baseConfig, []byte(baseContent), 0644)
 
-	// 创建包含配置文件
+	// create the include config file
 	include1 := filepath.Join(tempDir, "include1.yaml")
 	includeContent1 := `
 logging:
@@ -30,7 +30,7 @@ logging:
 `
 	_ = os.WriteFile(include1, []byte(includeContent1), 0644)
 
-	// 加载配置
+	// load the config
 	v, err := LoadWithIncludes(baseConfig, []string{include1})
 	if err != nil {
 		t.Fatalf("LoadWithIncludes() error = %v", err)
@@ -40,18 +40,18 @@ logging:
 		t.Fatal("LoadWithIncludes() should return non-nil viper")
 	}
 
-	// 验证基础配置
+	// verify the base config
 	if v.GetString("server.port") != "8080" {
 		t.Errorf("server.port = %q, want '8080'", v.GetString("server.port"))
 	}
 
-	// 验证包含配置
+	// verify the include config
 	if v.GetString("logging.level") != "debug" {
 		t.Errorf("logging.level = %q, want 'debug'", v.GetString("logging.level"))
 	}
 }
 
-// TestLoadWithIncludes_EmptyBase 测试空基础配置
+// TestLoadWithIncludes_EmptyBase tests an empty base config
 func TestLoadWithIncludes_EmptyBase(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -61,7 +61,7 @@ key: value1
 `
 	_ = os.WriteFile(include1, []byte(includeContent1), 0644)
 
-	// 空基础配置
+	// empty base config
 	v, err := LoadWithIncludes("", []string{include1})
 	if err != nil {
 		t.Fatalf("LoadWithIncludes() error = %v", err)
@@ -72,7 +72,7 @@ key: value1
 	}
 }
 
-// TestLoadWithIncludes_NoIncludes 测试无包含文件
+// TestLoadWithIncludes_NoIncludes tests no include files
 func TestLoadWithIncludes_NoIncludes(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -92,7 +92,7 @@ key: value
 	}
 }
 
-// TestLoadWithIncludes_IncludeOverride 测试包含覆盖
+// TestLoadWithIncludes_IncludeOverride tests include overrides
 func TestLoadWithIncludes_IncludeOverride(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -116,23 +116,23 @@ new_key: new_value
 		t.Fatalf("LoadWithIncludes() error = %v", err)
 	}
 
-	// 包含配置应该覆盖基础配置
+	// include config should override the base config
 	if v.GetString("key") != "include_value" {
 		t.Errorf("key should be overridden to 'include_value', got %q", v.GetString("key"))
 	}
 
-	// 新增键应该存在
+	// new keys should exist
 	if v.GetString("new_key") != "new_value" {
 		t.Errorf("new_key = %q, want 'new_value'", v.GetString("new_key"))
 	}
 
-	// 未覆盖的嵌套值应该保留
+	// nested values not overridden should be retained
 	if v.GetString("nested.key") != "nested_base" {
 		t.Errorf("nested.key should remain 'nested_base', got %q", v.GetString("nested.key"))
 	}
 }
 
-// TestLoadWithIncludes_MultipleIncludes 测试多个包含文件
+// TestLoadWithIncludes_MultipleIncludes tests multiple include files
 func TestLoadWithIncludes_MultipleIncludes(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -160,7 +160,7 @@ feature2: enabled
 		t.Fatalf("LoadWithIncludes() error = %v", err)
 	}
 
-	// 所有包含都应该被加载
+	// all includes should be loaded
 	if v.GetString("feature1") != "enabled" {
 		t.Errorf("feature1 = %q, want 'enabled'", v.GetString("feature1"))
 	}
@@ -174,7 +174,7 @@ feature2: enabled
 	}
 }
 
-// TestLoadWithIncludes_InvalidInclude 测试无效的包含文件
+// TestLoadWithIncludes_InvalidInclude tests an invalid include file
 func TestLoadWithIncludes_InvalidInclude(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -184,7 +184,7 @@ key: value
 `
 	_ = os.WriteFile(baseConfig, []byte(baseContent), 0644)
 
-	// 不存在的包含文件
+	// a nonexistent include file
 	v, err := LoadWithIncludes(baseConfig, []string{"nonexistent.yaml"})
 	if err == nil {
 		t.Error("LoadWithIncludes() should return error for invalid include")
@@ -195,27 +195,27 @@ key: value
 	}
 }
 
-// TestLoadWithIncludes_InvalidBase 测试无效的基础配置
+// TestLoadWithIncludes_InvalidBase tests an invalid base config
 func TestLoadWithIncludes_InvalidBase(t *testing.T) {
 	tempDir := t.TempDir()
 
 	baseConfig := filepath.Join(tempDir, "base.yaml")
 	_ = os.WriteFile(baseConfig, []byte("{invalid yaml}"), 0644)
 
-	// Viper 会尝试读取文件，即使 YAML 无效也不会返回错误
-	// 它只会返回一个空配置
+	// Viper will try to read the file and does not error even if the YAML is invalid
+	// it just returns an empty config
 	v, err := LoadWithIncludes(baseConfig, []string{})
 	if err != nil {
-		// 如果返回错误则通过
+		// pass if an error is returned
 		return
 	}
-	// 如果没有错误，至少验证 viper 实例存在
+	// if no error, at least verify the viper instance exists
 	if v == nil {
 		t.Error("LoadWithIncludes() should return non-nil viper even with invalid base")
 	}
 }
 
-// TestMergeMaps 测试合并映射
+// TestMergeMaps tests map merging
 func TestMergeMaps(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -265,12 +265,12 @@ func TestMergeMaps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			result := mergeMaps(tt.a, tt.b)
 
-			// 验证键数量
+			// verify key count
 			if len(result) != len(tt.expected) {
 				t.Errorf("Result has %d keys, want %d", len(result), len(tt.expected))
 			}
 
-			// 验证每个键的值
+			// verify each key's value
 			for key, expectedVal := range tt.expected {
 				gotVal, ok := result[key]
 				if !ok {
@@ -278,10 +278,10 @@ func TestMergeMaps(t *testing.T) {
 					continue
 				}
 
-				// 对于嵌套映射，递归比较
+				// for nested maps, compare recursively
 				if nestedExpected, ok := expectedVal.(map[string]any); ok {
 					if nestedGot, ok2 := gotVal.(map[string]any); ok2 {
-						// 简化验证：只检查顶层
+						// simplified check: only inspect the top level
 						if len(nestedGot) != len(nestedExpected) {
 							t.Errorf("Nested map for key %q has %d keys, want %d", key, len(nestedGot), len(nestedExpected))
 						}
@@ -296,18 +296,18 @@ func TestMergeMaps(t *testing.T) {
 	}
 }
 
-// TestApplySectionAndProfile 测试应用部分和配置文件
+// TestApplySectionAndProfile tests applying a section and profile
 func TestApplySectionAndProfile(t *testing.T) {
 	v := viper.New()
 	v.SetConfigFile("config.yaml")
 
-	// 设置完整配置 - profiles 必须在 section 内部
+	// set up a full config - profiles must be inside the section
 	v.Set("server.port", 8080)
 	v.Set("server.host", "localhost")
 	v.Set("server.profiles.dev.port", 8081)
 	v.Set("server.profiles.dev.host", "dev.example.com")
 
-	// 应用 server 部分
+	// apply the server section
 	serverV, err := ApplySectionAndProfile(v, "server", "dev")
 	if err != nil {
 		t.Fatalf("ApplySectionAndProfile() error = %v", err)
@@ -317,24 +317,24 @@ func TestApplySectionAndProfile(t *testing.T) {
 		t.Fatal("ApplySectionAndProfile() should return non-nil viper")
 	}
 
-	// port 应该被 profile 覆盖为 8081
+	// port should be overridden to 8081 by the profile
 	if serverV.GetString("port") != "8081" {
 		t.Errorf("port should be 8081 from profile, got %q", serverV.GetString("port"))
 	}
 
-	// host 应该被 profile 覆盖
+	// host should be overridden by the profile
 	if serverV.GetString("host") != "dev.example.com" {
 		t.Errorf("host = %q, want 'dev.example.com'", serverV.GetString("host"))
 	}
 }
 
-// TestApplySectionAndProfile_NoProfile 测试无配置文件
+// TestApplySectionAndProfile_NoProfile tests no profile
 func TestApplySectionAndProfile_NoProfile(t *testing.T) {
 	v := viper.New()
 	v.Set("server.port", 8080)
 	v.Set("server.host", "localhost")
 
-	// 不应用 profile
+	// no profile applied
 	serverV, err := ApplySectionAndProfile(v, "server", "")
 	if err != nil {
 		t.Fatalf("ApplySectionAndProfile() error = %v", err)
@@ -349,31 +349,31 @@ func TestApplySectionAndProfile_NoProfile(t *testing.T) {
 	}
 }
 
-// TestApplySectionAndProfile_NoSection 测试无部分
+// TestApplySectionAndProfile_NoSection tests no section
 func TestApplySectionAndProfile_NoSection(t *testing.T) {
 	v := viper.New()
 	v.Set("key", "value")
 	v.Set("profiles.dev.key", "dev_value")
 	v.Set("profiles.dev.newKey", "new_value")
 
-	// 不应用 section，只应用 profile
+	// apply profile only, no section
 	resultV, err := ApplySectionAndProfile(v, "", "dev")
 	if err != nil {
 		t.Fatalf("ApplySectionAndProfile() error = %v", err)
 	}
 
-	// key 应该被 profile 覆盖
+	// key should be overridden by the profile
 	if resultV.GetString("key") != "dev_value" {
 		t.Errorf("key = %q, want 'dev_value'", resultV.GetString("key"))
 	}
 
-	// profile 中的新键应该存在
+	// new keys from the profile should exist
 	if resultV.GetString("newKey") != "new_value" {
 		t.Errorf("newKey = %q, want 'new_value'", resultV.GetString("newKey"))
 	}
 }
 
-// TestApplySectionAndProfile_InvalidSection 测试无效部分
+// TestApplySectionAndProfile_InvalidSection tests an invalid section
 func TestApplySectionAndProfile_InvalidSection(t *testing.T) {
 	v := viper.New()
 	v.Set("key", "value")
@@ -384,20 +384,20 @@ func TestApplySectionAndProfile_InvalidSection(t *testing.T) {
 	}
 }
 
-// TestApplySectionAndProfile_InvalidProfile 测试无效配置文件
+// TestApplySectionAndProfile_InvalidProfile tests an invalid profile
 func TestApplySectionAndProfile_InvalidProfile(t *testing.T) {
 	v := viper.New()
 	v.Set("server.port", 8080)
 	v.Set("profiles.dev.port", 8081)
 
-	// 尝试应用不存在的 profile
+	// try applying a nonexistent profile
 	_, err := ApplySectionAndProfile(v, "server", "nonexistent")
 	if err == nil {
 		t.Error("ApplySectionAndProfile() should return error for invalid profile")
 	}
 }
 
-// TestApplySectionAndProfile_NoProfiles 测试没有 profiles 键
+// TestApplySectionAndProfile_NoProfiles tests a missing profiles key
 func TestApplySectionAndProfile_NoProfiles(t *testing.T) {
 	v := viper.New()
 	v.Set("server.port", 8080)
@@ -408,7 +408,7 @@ func TestApplySectionAndProfile_NoProfiles(t *testing.T) {
 	}
 }
 
-// TestLoadWithIncludes_Inheritance 测试配置继承
+// TestLoadWithIncludes_Inheritance tests config inheritance
 func TestLoadWithIncludes_Inheritance(t *testing.T) {
 	tempDir := t.TempDir()
 
@@ -437,28 +437,28 @@ database:
 		t.Fatalf("LoadWithIncludes() error = %v", err)
 	}
 
-	// database.host 应该被覆盖
+	// database.host should be overridden
 	if v.GetString("database.host") != "prod.example.com" {
 		t.Errorf("database.host = %q, want 'prod.example.com'", v.GetString("database.host"))
 	}
 
-	// database.port 应该保留
+	// database.port should be retained
 	if v.GetString("database.port") != "5432" {
 		t.Errorf("database.port = %q, want '5432'", v.GetString("database.port"))
 	}
 
-	// database.ssl.enabled 应该被覆盖
+	// database.ssl.enabled should be overridden
 	if v.GetString("database.ssl.enabled") != "true" {
 		t.Errorf("database.ssl.enabled = %q, want 'true'", v.GetString("database.ssl.enabled"))
 	}
 
-	// database.ssl.cert 应该被添加
+	// database.ssl.cert should be added
 	if v.GetString("database.ssl.cert") != "/path/to/cert.pem" {
 		t.Errorf("database.ssl.cert = %q, want '/path/to/cert.pem'", v.GetString("database.ssl.cert"))
 	}
 }
 
-// BenchmarkLoadWithIncludes 性能基准测试
+// BenchmarkLoadWithIncludes benchmarks loading with includes
 func BenchmarkLoadWithIncludes(b *testing.B) {
 	tempDir := b.TempDir()
 
@@ -480,7 +480,7 @@ include_key: include_value
 	}
 }
 
-// BenchmarkMergeMaps 性能基准测试
+// BenchmarkMergeMaps benchmarks map merging
 func BenchmarkMergeMaps(b *testing.B) {
 	a := map[string]any{
 		"key1": "value1",

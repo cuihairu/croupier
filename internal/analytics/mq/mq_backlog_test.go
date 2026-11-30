@@ -18,20 +18,20 @@ func newTestBacklogQueue(t *testing.T) (*redisQueue, *miniredis.Miniredis) {
 	return q.(*redisQueue), mr
 }
 
-// DATA-047：拆分报告——retained 是物理长度（XLEN），积压 = 组进度的
-// 未派发 lag + 已派发未 ACK。
+// DATA-047: split report -- retained is the physical length (XLEN); backlog = undelivered lag
+// from group progress + delivered-but-not-ACKed.
 func TestRedisQueueBacklogSplit(t *testing.T) {
 	rq, _ := newTestBacklogQueue(t)
 	ctx := context.Background()
 	for i := 0; i < 5; i++ {
 		require.NoError(t, rq.PublishEvent(map[string]any{"i": i}))
 	}
-	// miniredis 的 lag 实现不忠实于真实 Redis，组读数经 seam 注入。
+	// miniredis lag behavior is not faithful to real Redis; group readings are injected via the seam.
 	rq.groupsFn = func(_ context.Context, stream string) ([]redis.XInfoGroup, error) {
 		if stream == "events" {
 			return []redis.XInfoGroup{{Name: "analytics-worker", Pending: 2, Lag: 1}}, nil
 		}
-		return nil, nil // payments：尚无消费组
+		return nil, nil // payments: no consumer group yet
 	}
 	bl, err := rq.Backlog(ctx)
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestRedisQueueBacklogSplit(t *testing.T) {
 	require.NotNil(t, bl.Events.PendingAck)
 	assert.Equal(t, int64(2), *bl.Events.PendingAck)
 
-	// 无组分支：全部留存按未派发计，无已派发未 ACK
+	// No-group branch: all retained is counted as undelivered, with nothing delivered-but-not-ACKed
 	assert.Equal(t, int64(0), bl.Payments.Retained)
 	require.NotNil(t, bl.Payments.Undelivered)
 	assert.Equal(t, int64(0), *bl.Payments.Undelivered)
@@ -49,23 +49,23 @@ func TestRedisQueueBacklogSplit(t *testing.T) {
 	assert.Equal(t, int64(0), *bl.Payments.PendingAck)
 }
 
-// 验收：同一流全部消费并 ACK 后积压回落，即使物理长度不变（裁剪策略
-// 继续保留已消费条目，XLEN 不代表积压）。
+// Acceptance: after all entries in a stream are consumed and ACKed, backlog falls even when the physical length is unchanged
+// (the trim policy keeps consumed entries; XLEN does not represent backlog).
 func TestRedisQueueBacklogFallsAfterFullConsume(t *testing.T) {
 	rq, _ := newTestBacklogQueue(t)
 	ctx := context.Background()
 	for i := 0; i < 5; i++ {
 		require.NoError(t, rq.PublishEvent(map[string]any{"i": i}))
 	}
-	// 真实 Redis 语义：全部投递并 ACK 后 lag/pending 归零，XLEN 保持 5。
+	// Real Redis semantics: after all entries are delivered and ACKed, lag/pending drop to zero, XLEN stays at 5.
 	rq.groupsFn = func(context.Context, string) ([]redis.XInfoGroup, error) {
 		return []redis.XInfoGroup{{Name: "analytics-worker", Pending: 0, Lag: 0}}, nil
 	}
 	bl, err := rq.Backlog(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, int64(5), bl.Events.Retained) // 物理长度不变
+	assert.Equal(t, int64(5), bl.Events.Retained) // physical length unchanged
 	require.NotNil(t, bl.Events.Undelivered)
-	assert.Equal(t, int64(0), *bl.Events.Undelivered) // 积压回落为 0
+	assert.Equal(t, int64(0), *bl.Events.Undelivered) // backlog falls to 0
 	require.NotNil(t, bl.Events.PendingAck)
 	assert.Equal(t, int64(0), *bl.Events.PendingAck)
 }
@@ -75,7 +75,7 @@ func TestRedisQueueBacklogUnknowns(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, rq.PublishEvent(map[string]any{"i": 1}))
 
-	// lag = -1（Redis < 7 无法确定）→ 未派发 unknown，未 ACK 仍有效
+	// lag = -1 (Redis < 7 cannot determine) -> undelivered unknown, not-ACKed still valid
 	rq.groupsFn = func(context.Context, string) ([]redis.XInfoGroup, error) {
 		return []redis.XInfoGroup{{Name: "analytics-worker", Pending: 3, Lag: -1}}, nil
 	}
@@ -85,7 +85,7 @@ func TestRedisQueueBacklogUnknowns(t *testing.T) {
 	require.NotNil(t, bl.Events.PendingAck)
 	assert.Equal(t, int64(3), *bl.Events.PendingAck)
 
-	// 组信息读取失败 → 拆分读数 unknown，retained 仍有效
+	// group info read fails -> split readings unknown, retained still valid
 	rq.groupsFn = func(context.Context, string) ([]redis.XInfoGroup, error) {
 		return nil, context.DeadlineExceeded
 	}
@@ -105,7 +105,7 @@ func TestRedisQueueBacklogXLenFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// noop 的零是真实读数（从无入队），不是占位（DATA-047）。
+// The noop zeros are real readings (nothing was ever enqueued), not placeholders (DATA-047).
 func TestNoopBacklogTrueZeros(t *testing.T) {
 	bl, err := NewNoop().Backlog(context.Background())
 	require.NoError(t, err)

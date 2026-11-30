@@ -1,6 +1,6 @@
-// 覆盖率巡检第十八轮（wt-api）：config.go LocalEnabled 归一化方法
-// 收口（964e40b 新增、消费方在 api/auth，本包内零覆盖）——
-// nil → true（默认启用，停用须显式 false）、显式 true/false 透传。
+// Coverage patrol round 18 (wt-api): the LocalEnabled normalization method in config.go
+// (added by 964e40b, consumed by api/auth, zero coverage in this package) —
+// nil -> true (enabled by default, disabling requires an explicit false), and explicit true/false pass through.
 package config
 
 import (

@@ -33,20 +33,20 @@ type TelemetryConfig struct {
 	UseTLS         bool                   `json:"useTls" yaml:"use_tls"`
 	Headers        string                 `json:"headers" yaml:"headers"`
 	Analytics      TelemetryAnalyticsConf `json:"analytics" yaml:"analytics"`
-	// Prometheus 暴露标准 exposition 端点（默认关闭；开启后无需部署
-	// OTel Collector 即可被 Prometheus 抓取）。与 OTLP 推送链路互不影响。
+	// Prometheus exposes the standard exposition endpoint (disabled by default; once enabled,
+	// Prometheus can scrape without deploying an OTel Collector). Independent of the OTLP push pipeline.
 	Prometheus TelemetryPrometheusConfig `json:"prometheus" yaml:"prometheus"`
 }
 
-// TelemetryPrometheusConfig 控制 Prometheus exposition 端点。
+// TelemetryPrometheusConfig controls the Prometheus exposition endpoint.
 type TelemetryPrometheusConfig struct {
 	Enabled bool `json:"enabled" yaml:"enabled"`
-	// Path 是 exposition 挂载路径；默认 /metrics/prometheus（避开既有
-	// JSON /metrics API）。
+	// Path is the exposition mount path; default /metrics/prometheus (avoiding the existing
+	// JSON /metrics API).
 	Path string `json:"path,omitempty" yaml:"path,omitempty"`
 }
 
-// PrometheusPath 返回应用默认值后的挂载路径。
+// PrometheusPath returns the mount path after applying defaults.
 func (c TelemetryPrometheusConfig) PrometheusPath() string {
 	if strings.TrimSpace(c.Path) == "" {
 		return "/metrics/prometheus"

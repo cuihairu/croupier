@@ -231,8 +231,8 @@ func TestCanonicalLogConfig_ToCommon(t *testing.T) {
 	}
 }
 
-// herald 告警出口段解析（plugin-mechanism §5/M2）：lowerCamelCase 键位
-// 与缺省关语义。
+// herald alert sink section parsing (plugin-mechanism section 5/M2): lowerCamelCase keys
+// and default-off semantics.
 func TestConfigHeraldSection(t *testing.T) {
 	input := `
 herald:
@@ -256,7 +256,7 @@ herald:
 		t.Errorf("Herald fields = %+v", cfg.Herald)
 	}
 
-	// 未配置段：零值即缺省关。
+	// Section not configured: the zero value means default-off.
 	var disabled Config
 	if err := yaml.Unmarshal([]byte("server:\n  port: 18780\n"), &disabled); err != nil {
 		t.Fatalf("yaml.Unmarshal() error = %v", err)

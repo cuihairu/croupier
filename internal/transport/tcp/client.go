@@ -7,21 +7,21 @@ import (
 	tcptr "github.com/cuihairu/croupier/core/transport/tcp"
 )
 
-// TCP 客户端已上收 core/transport/tcp（capture C1 前置：agents/* 依赖方向不
-// 得 import internal/，通道面归 core）。本文件保留类型别名与私有名转发，
-// mux_conn/server 及同包测试零改动；新代码请直用 core/transport/tcp。
+// The TCP client was moved up to core/transport/tcp (capture C1 prerequisite: agents/* dependency
+// direction forbids importing internal/, the transport surface belongs to core). This file keeps type aliases
+// and private-name forwarding; mux_conn/server and same-package tests are unchanged; new code should use core/transport/tcp directly.
 
 type (
-	// Config 传输配置（core/transport/tcp.Config 别名）。
+	// Config transport config (alias for core/transport/tcp.Config).
 	Config = tcptr.Config
-	// Client 请求响应式 TCP 传输客户端（core 别名）。
+	// Client is a request-response TCP transport client (core alias).
 	Client = tcptr.Client
 )
 
-// NewClient 建立连接并返回客户端。
+// NewClient establishes a connection and returns a client.
 func NewClient(config *Config) (*Client, error) { return tcptr.NewClient(config) }
 
-// Dial 建立裸 TCP/TLS 连接。
+// Dial establishes a bare TCP/TLS connection.
 func Dial(config *Config) (net.Conn, error) { return tcptr.Dial(config) }
 
 func normalizeAddr(addr string) string { return tcptr.NormalizeAddr(addr) }

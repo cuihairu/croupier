@@ -1,7 +1,7 @@
 package tcp
 
-// ConnectionSession nil 防御与 Set/Get 往返：这些方法此前无任何用例触达
-// （interconnect 握手键 HandshakeDone 只在真实连接路径上出现）。
+// ConnectionSession nil guards and Set/Get round-trip: none of these methods had test coverage before
+// (the interconnect handshake key HandshakeDone only appears on the real connection path).
 
 import (
 	"context"

@@ -11,7 +11,7 @@ import (
 	"github.com/cuihairu/croupier/internal/config"
 )
 
-// TestNullCache_Get 测试 NullCache Get 方法
+// TestNullCache_Get tests the NullCache Get method
 func TestNullCache_Get(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -26,7 +26,7 @@ func TestNullCache_Get(t *testing.T) {
 	}
 }
 
-// TestNullCache_Set 测试 NullCache Set 方法
+// TestNullCache_Set tests the NullCache Set method
 func TestNullCache_Set(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -36,7 +36,7 @@ func TestNullCache_Set(t *testing.T) {
 		t.Errorf("Set should not return error, got %v", err)
 	}
 
-	// 验证设置后读取仍然是缓存未命中
+	// Verify that reading after Set is still a cache miss
 	value, err := cache.Get(ctx, "test_key")
 	if err != ErrCacheMiss {
 		t.Errorf("After Set, Get should still return ErrCacheMiss, got %v", err)
@@ -47,7 +47,7 @@ func TestNullCache_Set(t *testing.T) {
 	}
 }
 
-// TestNullCache_Delete 测试 NullCache Delete 方法
+// TestNullCache_Delete tests the NullCache Delete method
 func TestNullCache_Delete(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -58,7 +58,7 @@ func TestNullCache_Delete(t *testing.T) {
 	}
 }
 
-// TestNullCache_DeletePattern 测试 NullCache DeletePattern 方法
+// TestNullCache_DeletePattern tests the NullCache DeletePattern method
 func TestNullCache_DeletePattern(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -77,7 +77,7 @@ func TestNullCache_DeletePattern(t *testing.T) {
 	}
 }
 
-// TestNullCache_Exists 测试 NullCache Exists 方法
+// TestNullCache_Exists tests the NullCache Exists method
 func TestNullCache_Exists(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -91,7 +91,7 @@ func TestNullCache_Exists(t *testing.T) {
 		t.Errorf("Expected exists to be false, got %v", exists)
 	}
 
-	// 先设置再检查
+	// Set first, then check
 	_ = cache.Set(ctx, "test_key", []byte("value"), time.Hour)
 	exists, err = cache.Exists(ctx, "test_key")
 	if err != nil {
@@ -103,7 +103,7 @@ func TestNullCache_Exists(t *testing.T) {
 	}
 }
 
-// TestNullCache_Close 测试 NullCache Close 方法
+// TestNullCache_Close tests the NullCache Close method
 func TestNullCache_Close(t *testing.T) {
 	cache := NewNullCache()
 
@@ -112,21 +112,21 @@ func TestNullCache_Close(t *testing.T) {
 		t.Errorf("Close should not return error, got %v", err)
 	}
 
-	// 多次关闭应该不报错
+	// Multiple Close calls should not error
 	err = cache.Close()
 	if err != nil {
 		t.Errorf("Close called twice should not return error, got %v", err)
 	}
 }
 
-// TestNullCache_ConcurrentOperations 测试并发操作
+// TestNullCache_ConcurrentOperations tests concurrent operations
 func TestNullCache_ConcurrentOperations(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
 
 	done := make(chan bool)
 
-	// 并发读取
+	// Concurrent reads
 	for i := 0; i < 10; i++ {
 		go func(idx int) {
 			key := "key" + string(rune('0'+idx))
@@ -135,7 +135,7 @@ func TestNullCache_ConcurrentOperations(t *testing.T) {
 		}(i)
 	}
 
-	// 并发写入
+	// Concurrent writes
 	for i := 0; i < 10; i++ {
 		go func(idx int) {
 			key := "key" + string(rune('0'+idx))
@@ -144,13 +144,13 @@ func TestNullCache_ConcurrentOperations(t *testing.T) {
 		}(i)
 	}
 
-	// 等待所有操作完成
+	// Wait for all operations to complete
 	for i := 0; i < 20; i++ {
 		<-done
 	}
 }
 
-// TestNullCache_DifferentTTL 测试不同的 TTL 值
+// TestNullCache_DifferentTTL tests different TTL values
 func TestNullCache_DifferentTTL(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -160,8 +160,8 @@ func TestNullCache_DifferentTTL(t *testing.T) {
 		time.Minute,
 		time.Hour,
 		24 * time.Hour,
-		0,                // 无过期时间
-		-1 * time.Second, // 负数
+		0,                // no expiration
+		-1 * time.Second, // negative value
 	}
 
 	for _, ttl := range ttls {
@@ -172,12 +172,12 @@ func TestNullCache_DifferentTTL(t *testing.T) {
 	}
 }
 
-// TestNullCache_EmptyKey 测试空键
+// TestNullCache_EmptyKey tests empty keys
 func TestNullCache_EmptyKey(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
 
-	// 空键应该被接受（虽然没有实际效果）
+	// Empty keys should be accepted (though they have no effect)
 	err := cache.Set(ctx, "", []byte("value"), time.Hour)
 	if err != nil {
 		t.Errorf("Set with empty key should not return error, got %v", err)
@@ -193,7 +193,7 @@ func TestNullCache_EmptyKey(t *testing.T) {
 	}
 }
 
-// TestNullCache_NilValue 测试空值
+// TestNullCache_NilValue tests nil values
 func TestNullCache_NilValue(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -204,12 +204,12 @@ func TestNullCache_NilValue(t *testing.T) {
 	}
 }
 
-// TestNullCache_LargeValue 测试大值
+// TestNullCache_LargeValue tests large values
 func TestNullCache_LargeValue(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
 
-	// 创建 1MB 的数据
+	// Create 1MB of data
 	largeValue := make([]byte, 1024*1024)
 	for i := range largeValue {
 		largeValue[i] = byte(i % 256)
@@ -221,21 +221,21 @@ func TestNullCache_LargeValue(t *testing.T) {
 	}
 }
 
-// TestCacheError_Error 测试 CacheError Error 方法
+// TestCacheError_Error tests the CacheError Error method
 func TestCacheError_Error(t *testing.T) {
 	err := &CacheError{Message: "test error"}
 	if err.Error() != "test error" {
 		t.Errorf("Error() returned wrong message: got %s, want 'test error'", err.Error())
 	}
 
-	// 空消息
+	// Empty message
 	emptyErr := &CacheError{Message: ""}
 	if emptyErr.Error() != "" {
 		t.Errorf("Error() with empty message should return empty string, got %s", emptyErr.Error())
 	}
 }
 
-// TestErrCacheMiss 测试预定义的缓存未命中错误
+// TestErrCacheMiss tests the predefined cache miss error
 func TestErrCacheMiss(t *testing.T) {
 	if ErrCacheMiss == nil {
 		t.Fatal("ErrCacheMiss should not be nil")
@@ -246,7 +246,7 @@ func TestErrCacheMiss(t *testing.T) {
 	}
 }
 
-// TestIsCacheMiss 测试 IsCacheMiss 函数
+// TestIsCacheMiss tests the IsCacheMiss function
 func TestIsCacheMiss(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -254,7 +254,7 @@ func TestIsCacheMiss(t *testing.T) {
 		expected bool
 	}{
 		{"ErrCacheMiss", ErrCacheMiss, true},
-		{"CacheError pointer", &CacheError{Message: "cache miss"}, true}, // IsCacheMiss 检查类型，不检查消息
+		{"CacheError pointer", &CacheError{Message: "cache miss"}, true}, // IsCacheMiss checks the type, not the message
 		{"nil error", nil, false},
 		{"Other error", &TestError{}, false},
 	}
@@ -269,20 +269,20 @@ func TestIsCacheMiss(t *testing.T) {
 	}
 }
 
-// TestError 用于测试其他错误类型
+// TestError is used to test other error types
 type TestError struct{}
 
 func (e *TestError) Error() string {
 	return "test error"
 }
 
-// TestCacheStore_Interface 测试接口实现
+// TestCacheStore_Interface tests interface implementation
 func TestCacheStore_Interface(t *testing.T) {
 	var cache CacheStore = NewNullCache()
 
 	ctx := context.Background()
 
-	// 验证所有接口方法都可以调用
+	// Verify that all interface methods are callable
 	_, _ = cache.Get(ctx, "key")
 	_ = cache.Set(ctx, "key", []byte("value"), time.Hour)
 	_ = cache.Delete(ctx, "key")
@@ -290,13 +290,13 @@ func TestCacheStore_Interface(t *testing.T) {
 	_, _ = cache.Exists(ctx, "key")
 	_ = cache.Close()
 
-	// 验证 *NullCache 实现了接口
+	// Verify that *NullCache implements the interface
 	var nullCache = NewNullCache()
 	_, _ = nullCache.Get(ctx, "key")
 	_ = nullCache.Close()
 }
 
-// BenchmarkNullCache_Get Get 方法性能测试
+// BenchmarkNullCache_Get benchmarks the Get method
 func BenchmarkNullCache_Get(b *testing.B) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -307,7 +307,7 @@ func BenchmarkNullCache_Get(b *testing.B) {
 	}
 }
 
-// BenchmarkNullCache_Set Set 方法性能测试
+// BenchmarkNullCache_Set benchmarks the Set method
 func BenchmarkNullCache_Set(b *testing.B) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -319,7 +319,7 @@ func BenchmarkNullCache_Set(b *testing.B) {
 	}
 }
 
-// BenchmarkNullCache_Exists Exists 方法性能测试
+// BenchmarkNullCache_Exists benchmarks the Exists method
 func BenchmarkNullCache_Exists(b *testing.B) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -330,7 +330,7 @@ func BenchmarkNullCache_Exists(b *testing.B) {
 	}
 }
 
-// BenchmarkNullCache_Concurrent 并发操作性能测试
+// BenchmarkNullCache_Concurrent benchmarks concurrent operations
 func BenchmarkNullCache_Concurrent(b *testing.B) {
 	cache := NewNullCache()
 	ctx := context.Background()
@@ -342,14 +342,14 @@ func BenchmarkNullCache_Concurrent(b *testing.B) {
 	})
 }
 
-// TestNullCache_ContextCancellation 测试上下文取消
+// TestNullCache_ContextCancellation tests context cancellation
 func TestNullCache_ContextCancellation(t *testing.T) {
 	cache := NewNullCache()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // 立即取消
+	cancel() // cancel immediately
 
-	// NullCache 不应该检查上下文，所以这些操作应该仍然成功
+	// NullCache should not check the context, so these operations should still succeed
 	err := cache.Set(ctx, "key", []byte("value"), time.Hour)
 	if err != nil {
 		t.Errorf("Set with cancelled context should not error in NullCache, got %v", err)
@@ -361,34 +361,34 @@ func TestNullCache_ContextCancellation(t *testing.T) {
 	}
 }
 
-// TestNullCache_ContextTimeout 测试上下文超时
+// TestNullCache_ContextTimeout tests context timeout
 func TestNullCache_ContextTimeout(t *testing.T) {
 	cache := NewNullCache()
 
-	ctx, cancel := context.WithTimeout(context.Background(), -time.Hour) // 已经过期
+	ctx, cancel := context.WithTimeout(context.Background(), -time.Hour) // already expired
 	defer cancel()
 
-	// NullCache 不应该检查上下文超时
+	// NullCache should not check context timeout
 	err := cache.Set(ctx, "key", []byte("value"), time.Hour)
 	if err != nil {
 		t.Errorf("Set with timeout context should not error in NullCache, got %v", err)
 	}
 }
 
-// TestNewNullCache 测试 NewNullCache 构造函数
+// TestNewNullCache tests the NewNullCache constructor
 func TestNewNullCache(t *testing.T) {
 	cache := NewNullCache()
 	if cache == nil {
 		t.Fatal("NewNullCache returned nil")
 	}
 
-	// 验证返回的是 *NullCache 类型 - 由于 cache 已经是 *NullCache，直接比较即可
+	// Verify the returned type is *NullCache - since cache is already *NullCache, direct comparison is enough
 	if cache == nil {
 		t.Error("NewNullCache should return non-nil *NullCache")
 	}
 }
 
-// TestLocalCache_NewLocalCache 测试 LocalCache 构造函数
+// TestLocalCache_NewLocalCache tests the LocalCache constructor
 func TestLocalCache_NewLocalCache(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -414,18 +414,18 @@ func TestLocalCache_NewLocalCache(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Get 测试 LocalCache Get 方法
+// TestLocalCache_Get tests the LocalCache Get method
 func TestLocalCache_Get(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 测试获取不存在的键
+	// Test getting a nonexistent key
 	_, err := cache.Get(ctx, "nonexistent")
 	if err != ErrCacheMiss {
 		t.Errorf("Expected ErrCacheMiss for nonexistent key, got %v", err)
 	}
 
-	// 设置值后获取
+	// Get after setting a value
 	value := []byte("test_value")
 	_ = cache.Set(ctx, "test_key", value, time.Minute)
 
@@ -438,7 +438,7 @@ func TestLocalCache_Get(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Set 测试 LocalCache Set 方法
+// TestLocalCache_Set tests the LocalCache Set method
 func TestLocalCache_Set(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
@@ -463,7 +463,7 @@ func TestLocalCache_Set(t *testing.T) {
 				t.Errorf("Set(%q) failed: %v", tt.key, err)
 			}
 
-			// 验证值可以被获取
+			// Verify the value can be retrieved
 			retrieved, err := cache.Get(ctx, tt.key)
 			if err != nil {
 				t.Errorf("Get after Set(%q) failed: %v", tt.key, err)
@@ -475,45 +475,45 @@ func TestLocalCache_Set(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Delete 测试 LocalCache Delete 方法
+// TestLocalCache_Delete tests the LocalCache Delete method
 func TestLocalCache_Delete(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置值
+	// Set a value
 	_ = cache.Set(ctx, "delete_me", []byte("value"), time.Minute)
 
-	// 验证存在
+	// Verify existence
 	_, err := cache.Get(ctx, "delete_me")
 	if err != nil {
 		t.Fatalf("Get before delete failed: %v", err)
 	}
 
-	// 删除
+	// Delete
 	err = cache.Delete(ctx, "delete_me")
 	if err != nil {
 		t.Errorf("Delete failed: %v", err)
 	}
 
-	// 验证已删除
+	// Verify deletion
 	_, err = cache.Get(ctx, "delete_me")
 	if err != ErrCacheMiss {
 		t.Errorf("Expected ErrCacheMiss after delete, got %v", err)
 	}
 
-	// 删除不存在的键不应该报错
+	// Deleting a nonexistent key should not error
 	err = cache.Delete(ctx, "nonexistent")
 	if err != nil {
 		t.Errorf("Delete of nonexistent key should not error, got %v", err)
 	}
 }
 
-// TestLocalCache_DeletePattern 测试 LocalCache DeletePattern 方法
+// TestLocalCache_DeletePattern tests the LocalCache DeletePattern method
 func TestLocalCache_DeletePattern(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置多个键
+	// Set multiple keys
 	keys := []string{
 		"user:1",
 		"user:2",
@@ -527,14 +527,14 @@ func TestLocalCache_DeletePattern(t *testing.T) {
 		_ = cache.Set(ctx, key, []byte("value"), time.Minute)
 	}
 
-	// 测试通配符删除
+	// Test wildcard deletion
 	t.Run("Delete with wildcard", func(t *testing.T) {
 		err := cache.DeletePattern(ctx, "user:*")
 		if err != nil {
 			t.Errorf("DeletePattern(user:*) failed: %v", err)
 		}
 
-		// 验证 user:* 已删除
+		// Verify user:* was deleted
 		_, err = cache.Get(ctx, "user:1")
 		if err != ErrCacheMiss {
 			t.Errorf("user:1 should be deleted, got %v", err)
@@ -544,14 +544,14 @@ func TestLocalCache_DeletePattern(t *testing.T) {
 			t.Errorf("user:2 should be deleted, got %v", err)
 		}
 
-		// 验证其他键存在
+		// Verify other keys still exist
 		_, err = cache.Get(ctx, "session:abc")
 		if err == ErrCacheMiss {
 			t.Error("session:abc should still exist")
 		}
 	})
 
-	// 测试精确匹配
+	// Test exact match
 	t.Run("Exact match", func(t *testing.T) {
 		err := cache.DeletePattern(ctx, "other:key")
 		if err != nil {
@@ -564,7 +564,7 @@ func TestLocalCache_DeletePattern(t *testing.T) {
 		}
 	})
 
-	// 测试空模式
+	// Test empty pattern
 	t.Run("Empty pattern", func(t *testing.T) {
 		err := cache.DeletePattern(ctx, "")
 		if err != nil {
@@ -572,7 +572,7 @@ func TestLocalCache_DeletePattern(t *testing.T) {
 		}
 	})
 
-	// 测试无通配符
+	// Test without wildcard
 	t.Run("No wildcard", func(t *testing.T) {
 		err := cache.DeletePattern(ctx, "session:abc")
 		if err != nil {
@@ -586,12 +586,12 @@ func TestLocalCache_DeletePattern(t *testing.T) {
 	})
 }
 
-// TestLocalCache_Exists 测试 LocalCache Exists 方法
+// TestLocalCache_Exists tests the LocalCache Exists method
 func TestLocalCache_Exists(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 不存在的键
+	// Nonexistent key
 	exists, err := cache.Exists(ctx, "nonexistent")
 	if err != nil {
 		t.Errorf("Exists failed for nonexistent key: %v", err)
@@ -600,7 +600,7 @@ func TestLocalCache_Exists(t *testing.T) {
 		t.Error("Exists returned true for nonexistent key")
 	}
 
-	// 设置后检查
+	// Check after Set
 	_ = cache.Set(ctx, "existing", []byte("value"), time.Minute)
 	exists, err = cache.Exists(ctx, "existing")
 	if err != nil {
@@ -611,39 +611,39 @@ func TestLocalCache_Exists(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Close 测试 LocalCache Close 方法
+// TestLocalCache_Close tests the LocalCache Close method
 func TestLocalCache_Close(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置一些值
+	// Set some values
 	_ = cache.Set(ctx, "key1", []byte("value1"), time.Minute)
 	_ = cache.Set(ctx, "key2", []byte("value2"), time.Minute)
 
-	// 关闭
+	// Close
 	err := cache.Close()
 	if err != nil {
 		t.Errorf("Close failed: %v", err)
 	}
 
-	// 验证缓存已清空
+	// Verify the cache was cleared
 	count := cache.Stats()
 	if count != 0 {
 		t.Errorf("After Close, stats should be 0, got %d", count)
 	}
 }
 
-// TestLocalCache_Stats 测试 LocalCache Stats 方法
+// TestLocalCache_Stats tests the LocalCache Stats method
 func TestLocalCache_Stats(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 初始计数
+	// Initial count
 	if cache.Stats() != 0 {
 		t.Errorf("Initial stats should be 0, got %d", cache.Stats())
 	}
 
-	// 添加一些项
+	// Add some entries
 	for i := 0; i < 5; i++ {
 		_ = cache.Set(ctx, fmt.Sprintf("key%d", i), []byte("value"), time.Minute)
 	}
@@ -653,7 +653,7 @@ func TestLocalCache_Stats(t *testing.T) {
 		t.Errorf("Stats should be 5, got %d", count)
 	}
 
-	// 删除一个
+	// Delete one
 	_ = cache.Delete(ctx, "key0")
 	count = cache.Stats()
 	if count != 4 {
@@ -661,15 +661,15 @@ func TestLocalCache_Stats(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Expiration 测试过期功能
+// TestLocalCache_Expiration tests expiration
 func TestLocalCache_Expiration(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置短 TTL 的值
+	// Set a value with a short TTL
 	_ = cache.Set(ctx, "short", []byte("value"), 10*time.Millisecond)
 
-	// 等待过期
+	// Wait for expiration
 	time.Sleep(150 * time.Millisecond)
 
 	_, err := cache.Get(ctx, "short")
@@ -678,15 +678,15 @@ func TestLocalCache_Expiration(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Overwrite 测试覆盖值
+// TestLocalCache_Overwrite tests overwriting values
 func TestLocalCache_Overwrite(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置初始值
+	// Set the initial value
 	_ = cache.Set(ctx, "key", []byte("value1"), time.Minute)
 
-	// 覆盖
+	// Overwrite
 	_ = cache.Set(ctx, "key", []byte("value2"), time.Minute)
 
 	value, err := cache.Get(ctx, "key")
@@ -698,15 +698,15 @@ func TestLocalCache_Overwrite(t *testing.T) {
 	}
 }
 
-// TestLocalCache_DefaultTTL 测试默认 TTL
+// TestLocalCache_DefaultTTL tests the default TTL
 func TestLocalCache_DefaultTTL(t *testing.T) {
 	cache := NewLocalCache(100*time.Millisecond, time.Minute)
 	ctx := context.Background()
 
-	// 使用零 TTL，应该使用默认值
+	// With zero TTL, the default should be used
 	_ = cache.Set(ctx, "default_ttl", []byte("value"), 0)
 
-	// 等待过期
+	// Wait for expiration
 	time.Sleep(150 * time.Millisecond)
 
 	_, err := cache.Get(ctx, "default_ttl")
@@ -715,14 +715,14 @@ func TestLocalCache_DefaultTTL(t *testing.T) {
 	}
 }
 
-// TestLocalCache_ConcurrentOperations 测试并发操作
+// TestLocalCache_ConcurrentOperations tests concurrent operations
 func TestLocalCache_ConcurrentOperations(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
 	done := make(chan bool, 100)
 
-	// 并发写入
+	// Concurrent writes
 	for i := 0; i < 50; i++ {
 		go func(idx int) {
 			key := fmt.Sprintf("key%d", idx)
@@ -731,7 +731,7 @@ func TestLocalCache_ConcurrentOperations(t *testing.T) {
 		}(i)
 	}
 
-	// 并发读取
+	// Concurrent reads
 	for i := 0; i < 50; i++ {
 		go func(idx int) {
 			key := fmt.Sprintf("key%d", idx)
@@ -740,12 +740,12 @@ func TestLocalCache_ConcurrentOperations(t *testing.T) {
 		}(i)
 	}
 
-	// 等待完成
+	// Wait for completion
 	for i := 0; i < 100; i++ {
 		<-done
 	}
 
-	// 验证所有键都存在
+	// Verify all keys exist
 	for i := 0; i < 50; i++ {
 		key := fmt.Sprintf("key%d", i)
 		_, err := cache.Get(ctx, key)
@@ -755,12 +755,12 @@ func TestLocalCache_ConcurrentOperations(t *testing.T) {
 	}
 }
 
-// TestLocalCache_InvalidType 测试无效类型处理
+// TestLocalCache_InvalidType tests invalid type handling
 func TestLocalCache_InvalidType(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 这里我们测试正常的 []byte 类型工作正常
+	// Here we test that normal []byte values work
 	_ = cache.Set(ctx, "valid", []byte("value"), time.Minute)
 	val, err := cache.Get(ctx, "valid")
 	if err != nil {
@@ -771,7 +771,7 @@ func TestLocalCache_InvalidType(t *testing.T) {
 	}
 }
 
-// TestLocalCache_DeletePatternNoWildcard 测试无通配符的模式删除
+// TestLocalCache_DeletePatternNoWildcard tests pattern deletion without wildcards
 func TestLocalCache_DeletePatternNoWildcard(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
@@ -779,23 +779,23 @@ func TestLocalCache_DeletePatternNoWildcard(t *testing.T) {
 	_ = cache.Set(ctx, "exact_key", []byte("value"), time.Minute)
 	_ = cache.Set(ctx, "prefix_exact_key", []byte("value2"), time.Minute)
 
-	// 删除精确匹配
+	// Delete exact match
 	_ = cache.DeletePattern(ctx, "exact_key")
 
-	// 验证精确匹配已删除
+	// Verify exact match was deleted
 	_, err := cache.Get(ctx, "exact_key")
 	if err != ErrCacheMiss {
 		t.Errorf("exact_key should be deleted, got %v", err)
 	}
 
-	// 验证前缀键仍然存在
+	// Verify the prefixed key still exists
 	_, err = cache.Get(ctx, "prefix_exact_key")
 	if err == ErrCacheMiss {
 		t.Error("prefix_exact_key should still exist")
 	}
 }
 
-// TestCacheKey 测试 CacheKey 函数
+// TestCacheKey tests the CacheKey function
 func TestCacheKey(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -819,7 +819,7 @@ func TestCacheKey(t *testing.T) {
 	}
 }
 
-// TestAdminCacheKey 测试 AdminCacheKey 函数
+// TestAdminCacheKey tests the AdminCacheKey function
 func TestAdminCacheKey(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -842,7 +842,7 @@ func TestAdminCacheKey(t *testing.T) {
 	}
 }
 
-// TestAdminIDCacheKey 测试 AdminIDCacheKey 函数
+// TestAdminIDCacheKey tests the AdminIDCacheKey function
 func TestAdminIDCacheKey(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -864,7 +864,7 @@ func TestAdminIDCacheKey(t *testing.T) {
 	}
 }
 
-// TestAdminRolesCacheKey 测试 AdminRolesCacheKey 函数
+// TestAdminRolesCacheKey tests the AdminRolesCacheKey function
 func TestAdminRolesCacheKey(t *testing.T) {
 	result := AdminRolesCacheKey(42)
 	expected := "croupier:admin:roles:42"
@@ -873,7 +873,7 @@ func TestAdminRolesCacheKey(t *testing.T) {
 	}
 }
 
-// TestRoleCacheKey 测试 RoleCacheKey 函数
+// TestRoleCacheKey tests the RoleCacheKey function
 func TestRoleCacheKey(t *testing.T) {
 	result := RoleCacheKey(10)
 	expected := "croupier:role:10"
@@ -882,7 +882,7 @@ func TestRoleCacheKey(t *testing.T) {
 	}
 }
 
-// TestRolePermissionsCacheKey 测试 RolePermissionsCacheKey 函数
+// TestRolePermissionsCacheKey tests the RolePermissionsCacheKey function
 func TestRolePermissionsCacheKey(t *testing.T) {
 	result := RolePermissionsCacheKey(5)
 	expected := "croupier:role:perms:5"
@@ -891,7 +891,7 @@ func TestRolePermissionsCacheKey(t *testing.T) {
 	}
 }
 
-// TestPermissionCacheKey 测试 PermissionCacheKey 函数
+// TestPermissionCacheKey tests the PermissionCacheKey function
 func TestPermissionCacheKey(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -913,7 +913,7 @@ func TestPermissionCacheKey(t *testing.T) {
 	}
 }
 
-// TestGameCacheKey 测试 GameCacheKey 函数
+// TestGameCacheKey tests the GameCacheKey function
 func TestGameCacheKey(t *testing.T) {
 	result := GameCacheKey(123)
 	expected := "croupier:game:123"
@@ -922,7 +922,7 @@ func TestGameCacheKey(t *testing.T) {
 	}
 }
 
-// TestGamesCacheKey 测试 GamesCacheKey 函数
+// TestGamesCacheKey tests the GamesCacheKey function
 func TestGamesCacheKey(t *testing.T) {
 	result := GamesCacheKey()
 	expected := "croupier:games:all"
@@ -931,7 +931,7 @@ func TestGamesCacheKey(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_NewCacheHelper 测试 CacheHelper 构造函数
+// TestCacheHelper_NewCacheHelper tests the CacheHelper constructor
 func TestCacheHelper_NewCacheHelper(t *testing.T) {
 	cache := NewNullCache()
 	helper := NewCacheHelper(cache)
@@ -944,25 +944,25 @@ func TestCacheHelper_NewCacheHelper(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_GetJSON 测试 CacheHelper GetJSON 方法
+// TestCacheHelper_GetJSON tests the CacheHelper GetJSON method
 func TestCacheHelper_GetJSON(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 测试缓存未命中
+	// Test cache miss
 	var dest map[string]interface{}
 	err := helper.GetJSON(ctx, "nonexistent", &dest)
 	if err != ErrCacheMiss {
 		t.Errorf("Expected ErrCacheMiss, got %v", err)
 	}
 
-	// 设置 JSON 数据
+	// Set JSON data
 	data := map[string]string{"key": "value"}
 	jsonData, _ := json.Marshal(data)
 	_ = cache.Set(ctx, "test", jsonData, time.Minute)
 
-	// 获取 JSON
+	// Get JSON
 	var result map[string]string
 	err = helper.GetJSON(ctx, "test", &result)
 	if err != nil {
@@ -972,7 +972,7 @@ func TestCacheHelper_GetJSON(t *testing.T) {
 		t.Errorf("GetJSON result wrong: got %v, want map[key:value]", result)
 	}
 
-	// 测试无效的 JSON 数据
+	// Test invalid JSON data
 	_ = cache.Set(ctx, "invalid", []byte("not json"), time.Minute)
 	err = helper.GetJSON(ctx, "invalid", &result)
 	if err == nil {
@@ -980,13 +980,13 @@ func TestCacheHelper_GetJSON(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_SetJSON 测试 CacheHelper SetJSON 方法
+// TestCacheHelper_SetJSON tests the CacheHelper SetJSON method
 func TestCacheHelper_SetJSON(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 设置各种类型的值
+	// Set values of various types
 	tests := []struct {
 		name  string
 		key   string
@@ -1008,7 +1008,7 @@ func TestCacheHelper_SetJSON(t *testing.T) {
 				t.Errorf("SetJSON(%q) failed: %v", tt.key, err)
 			}
 
-			// 验证可以获取
+			// Verify retrieval
 			var dest interface{}
 			err = helper.GetJSON(ctx, tt.key, &dest)
 			if err != nil {
@@ -1018,13 +1018,13 @@ func TestCacheHelper_SetJSON(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_Remember 测试 CacheHelper Remember 方法
+// TestCacheHelper_Remember tests the CacheHelper Remember method
 func TestCacheHelper_Remember(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 测试缓存未命中时调用 loader
+	// Test that loader is called on cache miss
 	loadCount := 0
 	loader := func() (interface{}, error) {
 		loadCount++
@@ -1043,7 +1043,7 @@ func TestCacheHelper_Remember(t *testing.T) {
 		t.Errorf("Result wrong: got %v, want map[loaded:value]", result)
 	}
 
-	// 再次调用应该从缓存获取，不调用 loader
+	// The second call should come from cache without calling loader
 	err = helper.Remember(ctx, "remember_key", time.Minute, &result, loader)
 	if err != nil {
 		t.Errorf("Remember second call failed: %v", err)
@@ -1053,7 +1053,7 @@ func TestCacheHelper_Remember(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_RememberLoaderError 测试 Remember loader 错误
+// TestCacheHelper_RememberLoaderError tests Remember loader errors
 func TestCacheHelper_RememberLoaderError(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
@@ -1071,7 +1071,7 @@ func TestCacheHelper_RememberLoaderError(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_RememberDifferentTypes 测试 Remember 不同类型
+// TestCacheHelper_RememberDifferentTypes tests Remember with different types
 func TestCacheHelper_RememberDifferentTypes(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
@@ -1111,7 +1111,7 @@ func TestCacheHelper_RememberDifferentTypes(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_RememberWithNullCache 测试 NullCache 的 Remember
+// TestCacheHelper_RememberWithNullCache tests Remember with NullCache
 func TestCacheHelper_RememberWithNullCache(t *testing.T) {
 	cache := NewNullCache()
 	helper := NewCacheHelper(cache)
@@ -1124,7 +1124,7 @@ func TestCacheHelper_RememberWithNullCache(t *testing.T) {
 	}
 
 	var result string
-	// NullCache 总是未命中，每次都会调用 loader
+	// NullCache always misses, so loader is called every time
 	err := helper.Remember(ctx, "null_key", time.Minute, &result, loader)
 	if err != nil {
 		t.Errorf("Remember with NullCache failed: %v", err)
@@ -1136,7 +1136,7 @@ func TestCacheHelper_RememberWithNullCache(t *testing.T) {
 		t.Errorf("Result wrong: got %s, want 'value'", result)
 	}
 
-	// 再次调用，loader 应该再次被调用（因为 NullCache 不缓存）
+	// On the second call the loader should be called again (NullCache does not cache)
 	err = helper.Remember(ctx, "null_key", time.Minute, &result, loader)
 	if err != nil {
 		t.Errorf("Remember second call with NullCache failed: %v", err)
@@ -1146,7 +1146,7 @@ func TestCacheHelper_RememberWithNullCache(t *testing.T) {
 	}
 }
 
-// TestNewCacheStore_Disabled 测试禁用缓存
+// TestNewCacheStore_Disabled tests disabled caching
 func TestNewCacheStore_Disabled(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled: false,
@@ -1164,7 +1164,7 @@ func TestNewCacheStore_Disabled(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewCacheStore_DefaultLocal 测试默认本地缓存
+// TestNewCacheStore_DefaultLocal tests the default local cache
 func TestNewCacheStore_DefaultLocal(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled: true,
@@ -1184,7 +1184,7 @@ func TestNewCacheStore_DefaultLocal(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewCacheStore_LocalType 测试本地缓存类型
+// TestNewCacheStore_LocalType tests local cache types
 func TestNewCacheStore_LocalType(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1217,7 +1217,7 @@ func TestNewCacheStore_LocalType(t *testing.T) {
 	}
 }
 
-// TestNewCacheStore_InvalidType 测试无效缓存类型
+// TestNewCacheStore_InvalidType tests invalid cache types
 func TestNewCacheStore_InvalidType(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled: true,
@@ -1234,7 +1234,7 @@ func TestNewCacheStore_InvalidType(t *testing.T) {
 	}
 }
 
-// TestNewCacheStore_WithTTL 测试自定义 TTL
+// TestNewCacheStore_WithTTL tests custom TTL
 func TestNewCacheStore_WithTTL(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -1273,7 +1273,7 @@ func TestNewCacheStore_WithTTL(t *testing.T) {
 	}
 }
 
-// TestNewCacheStore_InvalidTTL 测试无效 TTL
+// TestNewCacheStore_InvalidTTL tests invalid TTL
 func TestNewCacheStore_InvalidTTL(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled: true,
@@ -1291,7 +1291,7 @@ func TestNewCacheStore_InvalidTTL(t *testing.T) {
 		t.Fatalf("Expected LocalCache, got %T", store)
 	}
 
-	// 应该使用默认值 5 分钟
+	// Should use the default of 5 minutes
 	if localCache.defaultTTL != 5*time.Minute {
 		t.Errorf("Default TTL should be 5m for invalid input, got %v", localCache.defaultTTL)
 	}
@@ -1299,7 +1299,7 @@ func TestNewCacheStore_InvalidTTL(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewCacheStore_WithEvictTTL 测试清理间隔
+// TestNewCacheStore_WithEvictTTL tests the cleanup interval
 func TestNewCacheStore_WithEvictTTL(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled:  true,
@@ -1313,7 +1313,7 @@ func TestNewCacheStore_WithEvictTTL(t *testing.T) {
 		t.Fatalf("NewCacheStore failed: %v", err)
 	}
 
-	// 验证缓存可以正常工作
+	// Verify the cache works normally
 	ctx := context.Background()
 	_ = store.Set(ctx, "test", []byte("value"), time.Minute)
 	val, err := store.Get(ctx, "test")
@@ -1327,7 +1327,7 @@ func TestNewCacheStore_WithEvictTTL(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewCacheStore_InvalidEvictTTL 测试无效清理间隔
+// TestNewCacheStore_InvalidEvictTTL tests an invalid cleanup interval
 func TestNewCacheStore_InvalidEvictTTL(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled:  true,
@@ -1340,7 +1340,7 @@ func TestNewCacheStore_InvalidEvictTTL(t *testing.T) {
 		t.Fatalf("NewCacheStore with invalid EvictTTL failed: %v", err)
 	}
 
-	// 应该使用默认值并正常工作
+	// Should use the default and work normally
 	ctx := context.Background()
 	_ = store.Set(ctx, "test", []byte("value"), time.Minute)
 	_, err = store.Get(ctx, "test")
@@ -1351,7 +1351,7 @@ func TestNewCacheStore_InvalidEvictTTL(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewCacheStore_TrimmedType 测试带空格的类型
+// TestNewCacheStore_TrimmedType tests types with surrounding spaces
 func TestNewCacheStore_TrimmedType(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled: true,
@@ -1370,9 +1370,9 @@ func TestNewCacheStore_TrimmedType(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewCacheStore_Redis 测试 Redis 类型（不需要连接 Redis）
+// TestNewCacheStore_Redis tests Redis type (no Redis connection needed)
 func TestNewCacheStore_Redis(t *testing.T) {
-	// 测试 Redis 配置解析（不实际连接）
+	// Test Redis config parsing (without actually connecting)
 	cfg := config.CacheConfig{
 		Enabled:  true,
 		Type:     "redis",
@@ -1384,14 +1384,14 @@ func TestNewCacheStore_Redis(t *testing.T) {
 	}
 
 	store, err := NewCacheStore(cfg)
-	// 如果 Redis 服务器运行，应该成功；否则返回连接错误
+	// If Redis is running, this should succeed; otherwise a connection error is returned
 	if err != nil {
-		// 验证错误是关于 Redis 连接的
+		// Verify the error is about a Redis connection
 		if !strings.Contains(err.Error(), "redis") && !strings.Contains(err.Error(), "connect") {
 			t.Logf("Got error: %v", err)
 		}
 	} else {
-		// Redis 连接成功，验证类型
+		// Redis connected; verify the type
 		if _, ok := store.(*RedisCache); !ok {
 			t.Errorf("Expected RedisCache, got %T", store)
 		}
@@ -1399,7 +1399,7 @@ func TestNewCacheStore_Redis(t *testing.T) {
 	}
 }
 
-// TestNewLocalCacheFunction 测试 newLocalCache 函数
+// TestNewLocalCacheFunction tests the newLocalCache function
 func TestNewLocalCacheFunction(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled:  true,
@@ -1425,7 +1425,7 @@ func TestNewLocalCacheFunction(t *testing.T) {
 	_ = store.Close()
 }
 
-// TestNewLocalCacheInvalidEvictTTL 测试 newLocalCache 无效清理间隔
+// TestNewLocalCacheInvalidEvictTTL tests newLocalCache with an invalid cleanup interval
 func TestNewLocalCacheInvalidEvictTTL(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled:  true,
@@ -1438,12 +1438,12 @@ func TestNewLocalCacheInvalidEvictTTL(t *testing.T) {
 		t.Fatalf("newLocalCache with invalid EvictTTL failed: %v", err)
 	}
 
-	// 应该使用默认清理间隔
+	// Should use the default cleanup interval
 	_ = store.(*LocalCache)
 	_ = store.Close()
 }
 
-// TestNewRedisCacheFunction 测试 newRedisCache 配置解析
+// TestNewRedisCacheFunction tests newRedisCache config parsing
 func TestNewRedisCacheFunction(t *testing.T) {
 	cfg := config.CacheConfig{
 		Enabled:  true,
@@ -1451,33 +1451,33 @@ func TestNewRedisCacheFunction(t *testing.T) {
 		Addr:     "",
 		Password: "",
 		DB:       0,
-		PoolSize: 0, // 应该使用默认值 10
+		PoolSize: 0, // should use the default of 10
 		TTL:      "3m",
 	}
 
 	store, err := newRedisCache(cfg, 3*time.Minute)
 	if err != nil {
-		// 验证错误是关于 Redis 连接的
+		// Verify the error is about a Redis connection
 		if !strings.Contains(err.Error(), "redis") && !strings.Contains(err.Error(), "connect") {
 			t.Logf("Got error: %v", err)
 		}
 		return
 	}
 
-	// Redis 连接成功，验证类型
+	// Redis connected; verify the type
 	if _, ok := store.(*RedisCache); !ok {
 		t.Errorf("Expected RedisCache, got %T", store)
 	}
 	_ = store.Close()
 }
 
-// TestCacheHelper_SetJSONError 测试 SetJSON 错误处理
+// TestCacheHelper_SetJSONError tests SetJSON error handling
 func TestCacheHelper_SetJSONError(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 测试无法序列化的值（包含 channel 的值）
+	// Test values that cannot be serialized (values containing a channel)
 	invalidValue := make(chan int)
 	err := helper.SetJSON(ctx, "invalid", invalidValue, time.Minute)
 	if err == nil {
@@ -1485,40 +1485,40 @@ func TestCacheHelper_SetJSONError(t *testing.T) {
 	}
 }
 
-// TestLocalCache_Get_InvalidType 测试获取非[]byte类型的缓存值
+// TestLocalCache_Get_InvalidType tests getting a non-[]byte cached value
 func TestLocalCache_Get_InvalidType(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 直接访问底层 cache 来存储一个非[]byte值
+	// Access the underlying cache directly to store a non-[]byte value
 	cache.cache.Set("invalid_key", "string_value_not_bytes", time.Minute)
 
-	// Get 应该返回类型错误
+	// Get should return a type error
 	_, err := cache.Get(ctx, "invalid_key")
 	if err == nil {
 		t.Fatal("Expected error for invalid type, got nil")
 	}
 
-	// 验证错误信息
+	// Verify the error message
 	expectedErrMsg := "invalid cache value type"
 	if err.Error() != expectedErrMsg {
 		t.Errorf("Expected error message %q, got %q", expectedErrMsg, err.Error())
 	}
 }
 
-// TestCacheHelper_Remember_SetJSONError 测试 SetJSON 失败时 Remember 仍然返回数据
+// TestCacheHelper_Remember_SetJSONError tests that Remember still returns data when SetJSON fails
 func TestCacheHelper_Remember_SetJSONError(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 创建一个总是返回值的 loader
+	// Create a loader that always returns a value
 	loader := func() (interface{}, error) {
 		return map[string]string{"key": "value"}, nil
 	}
 
 	var result map[string]string
-	// Remember 应该成功，即使 SetJSON 失败也会返回数据
+	// Remember should succeed and return data even if SetJSON fails
 	err := helper.Remember(ctx, "remember_error_test", time.Minute, &result, loader)
 	if err != nil {
 		t.Fatalf("Remember should succeed: %v", err)
@@ -1529,13 +1529,13 @@ func TestCacheHelper_Remember_SetJSONError(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_Remember_InvalidCachedJSON 测试缓存中有无效 JSON 时的情况
+// TestCacheHelper_Remember_InvalidCachedJSON tests invalid JSON in the cache
 func TestCacheHelper_Remember_InvalidCachedJSON(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 设置一个无效的 JSON 到缓存
+	// Store invalid JSON in the cache
 	_ = cache.Set(ctx, "invalid_json", []byte("not valid json"), time.Minute)
 
 	loadCount := 0
@@ -1545,13 +1545,13 @@ func TestCacheHelper_Remember_InvalidCachedJSON(t *testing.T) {
 	}
 
 	var result map[string]string
-	// Remember 应该检测到缓存中的数据无效，然后调用 loader
+	// Remember should detect invalid cached data and call the loader
 	err := helper.Remember(ctx, "invalid_json", time.Minute, &result, loader)
 	if err != nil {
 		t.Fatalf("Remember should succeed: %v", err)
 	}
 
-	// 由于缓存的 JSON 无效，应该调用 loader
+	// The loader should be called because the cached JSON is invalid
 	if loadCount != 1 {
 		t.Errorf("Loader should be called once for invalid cached JSON, called %d times", loadCount)
 	}
@@ -1561,120 +1561,120 @@ func TestCacheHelper_Remember_InvalidCachedJSON(t *testing.T) {
 	}
 }
 
-// TestCacheHelper_Remember_UnmarshalErrorAfterSet 测试 SetJSON 后 Unmarshal 仍然失败的情况
+// TestCacheHelper_Remember_UnmarshalErrorAfterSet tests Unmarshal still failing after SetJSON
 func TestCacheHelper_Remember_UnmarshalErrorAfterSet(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	helper := NewCacheHelper(cache)
 	ctx := context.Background()
 
-	// 创建一个总是返回无法序列化值的 loader
+	// Create a loader that always returns an unserializable value
 	loader := func() (interface{}, error) {
-		return make(chan int), nil // 无法 JSON 序列化
+		return make(chan int), nil // cannot be JSON-serialized
 	}
 
 	var result map[string]string
-	// Remember 应该返回 SetJSON 的错误
+	// Remember should return the SetJSON error
 	err := helper.Remember(ctx, "unmarshal_error", time.Minute, &result, loader)
 	if err == nil {
 		t.Error("Expected error from Remember when loader returns unserializable value")
 	}
 }
 
-// TestLocalCache_Close_Idempotent 测试多次关闭 LocalCache
+// TestLocalCache_Close_Idempotent tests closing LocalCache multiple times
 func TestLocalCache_Close_Idempotent(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置一些值
+	// Set some values
 	_ = cache.Set(ctx, "key1", []byte("value1"), time.Minute)
 
-	// 第一次关闭
+	// First close
 	err := cache.Close()
 	if err != nil {
 		t.Errorf("First Close failed: %v", err)
 	}
 
-	// 第二次关闭应该不报错
+	// Second close should not error
 	err = cache.Close()
 	if err != nil {
 		t.Errorf("Second Close failed: %v", err)
 	}
 
-	// 第三次关闭
+	// Third close
 	err = cache.Close()
 	if err != nil {
 		t.Errorf("Third Close failed: %v", err)
 	}
 }
 
-// TestLocalCache_Stats_AfterClose 测试关闭后统计
+// TestLocalCache_Stats_AfterClose tests stats after close
 func TestLocalCache_Stats_AfterClose(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置一些值
+	// Set some values
 	_ = cache.Set(ctx, "key1", []byte("value1"), time.Minute)
 	_ = cache.Set(ctx, "key2", []byte("value2"), time.Minute)
 
-	// 验证统计
+	// Verify stats
 	if cache.Stats() != 2 {
 		t.Errorf("Expected 2 items before close, got %d", cache.Stats())
 	}
 
-	// 关闭
+	// Close
 	_ = cache.Close()
 
-	// 关闭后统计应该为 0
+	// Stats should be 0 after close
 	if cache.Stats() != 0 {
 		t.Errorf("Expected 0 items after close, got %d", cache.Stats())
 	}
 }
 
-// TestLocalCache_Get_AfterClose 测试关闭后获取
+// TestLocalCache_Get_AfterClose tests Get after close
 func TestLocalCache_Get_AfterClose(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 设置值
+	// Set a value
 	_ = cache.Set(ctx, "key1", []byte("value1"), time.Minute)
 
-	// 关闭
+	// Close
 	_ = cache.Close()
 
-	// 关闭后获取应该返回缓存未命中
+	// Get after close should return a cache miss
 	_, err := cache.Get(ctx, "key1")
 	if err != ErrCacheMiss {
 		t.Errorf("Expected ErrCacheMiss after close, got %v", err)
 	}
 }
 
-// TestLocalCache_Set_AfterClose 测试关闭后设置
+// TestLocalCache_Set_AfterClose tests Set after close
 func TestLocalCache_Set_AfterClose(t *testing.T) {
 	cache := NewLocalCache(time.Minute, time.Minute)
 	ctx := context.Background()
 
-	// 关闭会清空缓存
+	// Close clears the cache
 	_ = cache.Set(ctx, "before_close", []byte("value"), time.Minute)
 	_ = cache.Close()
 
-	// 关闭后设置仍然可以操作（不会报错）
-	// 但缓存已经被清空，新设置的项目会存在
+	// Set after close still works (no error)
+	// but the cache was cleared, so newly set entries exist
 	err := cache.Set(ctx, "key1", []byte("value1"), time.Minute)
 	if err != nil {
 		t.Errorf("Set after close should not error, got %v", err)
 	}
 
-	// 关闭后，缓存行为类似于新创建的缓存
-	// 可以继续使用，但之前的内容已被清空
+	// After close, the cache behaves like a newly created one
+	// It can still be used, but previous content has been cleared
 	t.Log("Cache is usable after Close, but previous content is cleared")
 }
 
-// TestNullCache_Delete_Idempotent 测试多次删除同一个键
+// TestNullCache_Delete_Idempotent tests deleting the same key multiple times
 func TestNullCache_Delete_Idempotent(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
 
-	// 删除同一个键多次
+	// Delete the same key multiple times
 	for i := 0; i < 5; i++ {
 		err := cache.Delete(ctx, "same_key")
 		if err != nil {
@@ -1683,12 +1683,12 @@ func TestNullCache_Delete_Idempotent(t *testing.T) {
 	}
 }
 
-// TestNullCache_Set_Get_Cycle 测试设置和获取循环
+// TestNullCache_Set_Get_Cycle tests Set/Get cycles
 func TestNullCache_Set_Get_Cycle(t *testing.T) {
 	cache := NewNullCache()
 	ctx := context.Background()
 
-	// 多次设置和获取
+	// Set and get multiple times
 	for i := 0; i < 10; i++ {
 		key := fmt.Sprintf("key%d", i)
 		value := []byte(fmt.Sprintf("value%d", i))
@@ -1708,27 +1708,27 @@ func TestNullCache_Set_Get_Cycle(t *testing.T) {
 	}
 }
 
-// TestNewRedisCache_DefaultValues 测试 NewRedisCache 默认值
+// TestNewRedisCache_DefaultValues tests NewRedisCache defaults
 func TestNewRedisCache_DefaultValues(t *testing.T) {
-	// 使用无效地址来测试默认值设置（会连接失败但会验证默认值逻辑）
-	// 使用一个不太可能运行的端口来避免实际连接
+	// Use an invalid address to test default values (connection fails but default logic is checked)
+	// Use a port unlikely to be running to avoid a real connection
 	_, err := NewRedisCache("localhost:9999", "", 0, 0, 0)
 	if err == nil {
 		t.Skip("Redis server running on localhost:9999, skipping default values test")
 	}
 
-	// 验证错误是连接相关的
+	// Verify the error is connection-related
 	if err == nil {
 		t.Error("Expected connection error for non-existent Redis server")
 	}
-	// 错误信息应该包含 "redis" 或 "connect"
+	// The error message should contain "redis" or "connect"
 	errMsg := err.Error()
 	if !containsAny(errMsg, "redis", "connect", "refused") {
 		t.Logf("Got error: %v", err)
 	}
 }
 
-// TestNewRedisCache_ConnectionError 测试 Redis 连接错误
+// TestNewRedisCache_ConnectionError tests Redis connection errors
 func TestNewRedisCache_ConnectionError(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -1747,7 +1747,7 @@ func TestNewRedisCache_ConnectionError(t *testing.T) {
 			if err == nil {
 				t.Skip("Redis server unexpectedly available")
 			}
-			// 验证错误信息
+			// Verify the error message
 			if err != nil {
 				t.Logf("Expected connection error: %v", err)
 			}
@@ -1755,7 +1755,7 @@ func TestNewRedisCache_ConnectionError(t *testing.T) {
 	}
 }
 
-// containsAny 检查字符串是否包含任意一个子串
+// containsAny checks whether a string contains any substring
 func containsAny(s string, substrs ...string) bool {
 	for _, sub := range substrs {
 		if strings.Contains(s, sub) {
@@ -1765,18 +1765,18 @@ func containsAny(s string, substrs ...string) bool {
 	return false
 }
 
-// TestNewRedisCache_ValidConfig 测试有效配置（需要 Redis 服务器）
+// TestNewRedisCache_ValidConfig tests a valid config (requires a Redis server)
 func TestNewRedisCache_ValidConfig(t *testing.T) {
-	// 这个测试需要 Redis 服务器运行
+	// This test requires a running Redis server
 	cache, err := NewRedisCache("localhost:6379", "", 0, 20, 10*time.Minute)
 	if err != nil {
-		// Redis 服务器不可用，跳过测试
+		// Redis server unavailable, skip the test
 		t.Skip("Redis server not available, skipping Redis cache test")
 	}
 
 	defer func() { _ = cache.Close() }()
 
-	// 验证 cache 创建成功
+	// Verify cache was created successfully
 	if cache == nil {
 		t.Fatal("Expected non-nil RedisCache")
 	}
@@ -1785,7 +1785,7 @@ func TestNewRedisCache_ValidConfig(t *testing.T) {
 		t.Errorf("Expected defaultTTL 10m, got %v", cache.defaultTTL)
 	}
 
-	// 测试基本操作
+	// Test basic operations
 	ctx := context.Background()
 	testKey := "test_key"
 	testValue := []byte("test_value")
@@ -1827,7 +1827,7 @@ func TestNewRedisCache_ValidConfig(t *testing.T) {
 	}
 }
 
-// TestRedisCache_Client 测试 Client 方法
+// TestRedisCache_Client tests the Client method
 func TestRedisCache_Client(t *testing.T) {
 	cache, err := NewRedisCache("localhost:6379", "", 0, 10, time.Minute)
 	if err != nil {

@@ -6,9 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// T10 发布分级：ResolvePublishReview 优先级与从严语义矩阵。
-// ByEnv[env] > 全局 publishReview > 内置默认（dev=auto，其余=required）；
-// 空 env 与非法值一律从严 required。
+// T10 release gating: ResolvePublishReview precedence and strictness semantics matrix.
+// ByEnv[env] > global publishReview > built-in default (dev=auto, all others=required);
+// empty env and invalid values always fall back to strict required.
 func TestPagesConfig_ResolvePublishReview(t *testing.T) {
 	cases := []struct {
 		name string

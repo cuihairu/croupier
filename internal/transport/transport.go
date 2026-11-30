@@ -1,6 +1,6 @@
-// Package transport 传输层抽象（shim）。本体已上收 core/transport（capture C1
-// 前置：agents/* 依赖方向不得 import internal/，通道面归 core）；本包保留类型
-// 别名与常量转发，internal 侧既有 import 路径零变化，新代码请直用 core/transport。
+// Package transport is a transport-layer abstraction (shim). The implementation has been
+// consolidated into core/transport (capture C1 prerequisite: agents/* must not import
+// internal/, so the channel-facing code belongs in core); this package keeps type aliases and constant forwarding, so existing import paths on the internal side do not change, and new code should use core/transport directly.
 package transport
 
 import "github.com/cuihairu/croupier/core/transport"

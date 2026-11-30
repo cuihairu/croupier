@@ -1,19 +1,19 @@
-// Command openapi-provider 演示「游戏方 HTTP 服务 + Agent openapi provider」
-// 的完整接入：本进程同时扮演两个角色——
+// Command openapi-provider demonstrates the full integration of a game-side HTTP service
+// with an Agent openapi provider: this process plays two roles --
 //
-//  1. 游戏方 HTTP API（/players CRUD + /openapi.json 契约导出）；
-//  2. 内嵌 Croupier Agent：用自动生成的 providers.yaml（type: openapi）把
-//     上面的 API 注册进 Server，函数 ID 为 players.<operationId>。
+//  1. the game-side HTTP API (/players CRUD + /openapi.json contract export);
+//  2. an embedded Croupier Agent registering the API above with the Server using an
+//     auto-generated providers.yaml (type: openapi), function IDs players.<operationId>.
 //
-// 快速开始（先启动 croupier-server）：
+// Quick start (start croupier-server first):
 //
 //	go run ./examples/openapi-provider -server 127.0.0.1:19090 -http 127.0.0.1:8091
 //
-// 然后在控制台「函数目录」中查看 players.player.list / player.get /
-// player.create / player.update / player.delete / player.kick。
+// Then check the Function Catalog console for players.player.list / player.get /
+// player.create / player.update / player.delete / player.kick.
 //
-// 只想跑 HTTP API（用自己的 Agent / 生产 Agent 接入）时加 -no-agent，
-// providers.yaml 的写法见 README.md 与 docs/guide/integrations/agent-providers.md。
+// To run only the HTTP API (with your own / production Agent), add -no-agent;
+// see README.md and docs/guide/integrations/agent-providers.md for providers.yaml syntax.
 package main
 
 import (
@@ -36,11 +36,11 @@ import (
 	agentcore "github.com/cuihairu/croupier/internal/app/agent"
 )
 
-// exit 是 os.Exit 的测试注入点：main 只经由它退出，测试替换后可直接调用
-// main 断言退出码而不终止测试进程；生产路径等价于 os.Exit(code)。
+// exit is the test injection point for os.Exit: main only exits through it, so tests
+// can swap it in and call main to assert exit codes without terminating the test process; production is equivalent to os.Exit(code).
 var exit = os.Exit
 
-// embeddedAgent 是 run 对内嵌 Agent 的最小依赖面（生产实现即 *agentcore.App）。
+// embeddedAgent is run's minimal dependency surface on the embedded Agent (production implementation is *agentcore.App).
 type embeddedAgent interface {
 	SetLocalAddr(addr string)
 	SetUpstreamTransportKind(kind string)
@@ -50,11 +50,11 @@ type embeddedAgent interface {
 
 var _ embeddedAgent = (*agentcore.App)(nil)
 
-// agentFactory 构造内嵌 Agent：run 的注入点，测试传入假实现，
-// 避免绑定端口与上游重连等进程级副作用。
+// agentFactory builds the embedded Agent: the injection point for run, so tests can pass
+// a fake and avoid process-level side effects (port binding, upstream reconnects).
 type agentFactory func(serverAddr, agentID, configDir string) embeddedAgent
 
-// runConfig 收集 run 所需的全部 CLI 输入（字段与 newFlagSet 中的 flag 一一对应）。
+// runConfig collects all CLI inputs run needs (one field per flag in newFlagSet).
 type runConfig struct {
 	serverAddr string
 	httpAddr   string
@@ -71,8 +71,8 @@ func main() {
 	exit(runMain(os.Args[0], os.Args[1:], os.Stderr))
 }
 
-// runMain 解析命令行 flag 并运行 demo，返回进程退出码：
-// 0=正常结束或 -h，2=flag 解析错误，1=运行期错误（错误日志已由 run 输出）。
+// runMain parses the command-line flags and runs the demo, returning the process exit
+// code: 0=clean exit or -h, 2=flag parse error, 1=runtime error (logs printed by run).
 func runMain(name string, args []string, output io.Writer) int {
 	fs, cfg := newFlagSet(name, output)
 	if err := fs.Parse(args); err != nil {
@@ -86,7 +86,7 @@ func runMain(name string, args []string, output io.Writer) int {
 	return exitCode(run(ctx, *cfg, defaultNewAgent))
 }
 
-// exitCode 把 run 的结果映射为进程退出码。
+// exitCode maps the result of run to a process exit code.
 func exitCode(err error) int {
 	if err != nil {
 		return 1
@@ -94,10 +94,10 @@ func exitCode(err error) int {
 	return 0
 }
 
-// newFlagSet 定义全部 CLI flag：名称、默认值、帮助文本与原 flag.Parse 版本完全一致。
-// 错误处理用 ContinueOnError，由 runMain 自行映射退出码，对齐原 flag.ExitOnError
-// 语义（-h 打印 usage 后退出 0，其余 flag 错误打印错误+usage 后退出 2）。
-// 返回 *runConfig：flag 包写入的是字段地址，调用方必须持有同一份结构体。
+// newFlagSet defines all CLI flags; names, defaults and help text match the original
+// flag.Parse version exactly. It uses ContinueOnError so runMain maps exit codes itself,
+// preserving the original flag.ExitOnError semantics (-h prints usage, exits 0; other
+// flag errors print error+usage, exit 2). Returns *runConfig: flag writes field addresses, so the caller must keep the same struct.
 func newFlagSet(name string, output io.Writer) (*flag.FlagSet, *runConfig) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(output)
@@ -114,11 +114,11 @@ func newFlagSet(name string, output io.Writer) (*flag.FlagSet, *runConfig) {
 	return fs, cfg
 }
 
-// run 是 demo 主体：先起「游戏方 HTTP API」，再按 noAgent 决定是否内嵌 Agent，
-// 最后阻塞等待 ctx 结束（生产为 SIGINT/SIGTERM）并优雅关闭 HTTP 服务。
-// 失败路径保持原实现的错误日志与退出码语义（返回 error → runMain → exit(1)）。
+// run is the demo body: it starts the game-side HTTP API first, then decides whether to
+// embed an Agent based on noAgent, and finally blocks until ctx ends (SIGINT/SIGTERM),
+// shutting down HTTP gracefully. Failure paths keep the original error log and exit-code semantics (error -> runMain -> exit(1)).
 func run(ctx context.Context, cfg runConfig, newAgent agentFactory) error {
-	// ── 角色 1：游戏方 HTTP API ─────────────────────────────────────────────
+	// -- Role 1: game-side HTTP API ------------------------------------------------
 	api := newPlayersAPI()
 	mux := http.NewServeMux()
 	api.Register(mux)
@@ -141,14 +141,14 @@ func run(ctx context.Context, cfg runConfig, newAgent agentFactory) error {
 		return nil
 	}
 
-	// ── 角色 2：内嵌 Agent（providers.yaml → openapi provider）─────────────
+	// -- Role 2: embedded Agent (providers.yaml -> openapi provider) ------------------------
 	dir, err := resolveConfigDir(cfg.configDir)
 	if err != nil {
 		shutdownHTTP(httpSrv)
 		return err
 	}
-	// -metadata 启动参数（#10）：k=v 逗号分隔，解析失败属启动错误（退出码 1），
-	// 不静默丢弃——元数据配置错了还静默起服务，sdk-distribution 页会「无声无数据」。
+	// -metadata startup flag (#10): k=v comma-separated; a parse failure is a startup error
+	// (exit code 1), never silently dropped -- a bad metadata config must not silently start a service that shows no data on the sdk-distribution page.
 	instanceMetadata, err := parseInstanceMetadata(cfg.metadata)
 	if err != nil {
 		slog.Error("parse -metadata failed", "error", err)
@@ -194,10 +194,10 @@ providers:
 	return nil
 }
 
-// parseInstanceMetadata 解析 -metadata 启动参数（#10）：k=v 逗号分隔，可多项
-// （如 serverId=demo-1,pod=p-1）。空串/空白返回 nil（不携带元数据）。保留键
-// 由 agent 侧剥离并告警，这里不重复校验。与 Go SDK demo 的
-// CROUPIER_INSTANCE_METADATA 解析语义一致。
+// parseInstanceMetadata parses the -metadata startup flag (#10): k=v comma-separated,
+// several allowed (e.g. serverId=demo-1,pod=p-1). Empty/whitespace input returns nil (no
+// metadata). Reserved keys are stripped and warned about on the agent side, so they are
+// not revalidated here. Semantics match the Go SDK demo's CROUPIER_INSTANCE_METADATA.
 func parseInstanceMetadata(raw string) (map[string]string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -219,9 +219,9 @@ func parseInstanceMetadata(raw string) (map[string]string, error) {
 	return metadata, nil
 }
 
-// yamlMetadataBlock 把实例元数据渲染为 providers.yaml 的 metadata 块（键
-// 字典序，输出确定）。空 map 返回空串——不产出现空块。块尾带换行，直接
-// 拼进模板。
+// yamlMetadataBlock renders instance metadata as a providers.yaml metadata block (keys in
+// dictionary order, deterministic output). An empty map returns an empty string so no
+// empty block is emitted. The block ends with a newline, ready to splice into the template.
 func yamlMetadataBlock(metadata map[string]string) string {
 	if len(metadata) == 0 {
 		return ""
@@ -240,8 +240,8 @@ func yamlMetadataBlock(metadata map[string]string) string {
 	return b.String()
 }
 
-// resolveConfigDir 规范化 Agent 配置目录：空值时建临时目录（demo 默认行为），
-// 随后确保存在。失败时按原实现输出同样的错误日志并返回 error。
+// resolveConfigDir normalizes the Agent config directory: an empty value creates a temp
+// directory (the demo default), then ensures it exists. On failure it prints the same error logs as the original implementation and returns the error.
 func resolveConfigDir(dir string) (string, error) {
 	if dir == "" {
 		tmp, err := os.MkdirTemp("", "openapi-provider-demo-*")
@@ -258,25 +258,25 @@ func resolveConfigDir(dir string) (string, error) {
 	return dir, nil
 }
 
-// serveHTTP 运行 http.Server.Serve：正常关停（Shutdown/Close）返回的
-// http.ErrServerClosed 属预期，其余错误（如 Accept 持续失败）记日志。
-// Serve 不会返回 nil（net/http/server.go 只有 ErrServerClosed 或错误返回），
-// 因此无需再判 err != nil。
+// serveHTTP runs http.Server.Serve: http.ErrServerClosed from a normal shutdown (Shutdown/
+// Close) is expected, other errors (e.g. repeated Accept failures) are logged. Serve never
+// returns nil (net/http/server.go returns only ErrServerClosed or an error), so no need to
+// check err != nil.
 func serveHTTP(srv *http.Server, ln net.Listener) {
 	if err := srv.Serve(ln); err != http.ErrServerClosed {
 		slog.Error("http server stopped", "error", err)
 	}
 }
 
-// runAgent 运行内嵌 Agent：ctx 主动取消是正常关停，不记日志；
-// Agent 在 ctx 仍有效时提前失败才是异常，记错误日志。
+// runAgent runs the embedded Agent: an explicit ctx cancellation is a normal shutdown and
+// is not logged; an early Agent failure while ctx is still valid is abnormal and logged.
 func runAgent(ctx context.Context, agent embeddedAgent) {
 	if err := agent.Run(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("agent stopped", "error", err)
 	}
 }
 
-// defaultNewAgent 是生产路径的 Agent 构造（仅构造对象，不发起连接）。
+// defaultNewAgent constructs the Agent for the production path (object creation only, no connection).
 func defaultNewAgent(serverAddr, agentID, configDir string) embeddedAgent {
 	return agentcore.NewWithConfigDir(serverAddr, agentID, configDir)
 }

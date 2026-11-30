@@ -52,10 +52,10 @@ func (c *AgentDispatchConfig) UnmarshalYAML(value *yaml.Node) error {
 }
 
 type TLSClientConfig struct {
-	// Enabled 是三态开关（nil=未配置）。nil 时「证书面齐备」默认启用
-	// （ARCH-003 设计语义：cert/key/ca 全配 + 非 insecureSkip 即 mTLS），
-	// 显式 false 才可降级明文；ToAgentTLS/InterconnectTLS 共用同一开关
-	// 语义。
+	// Enabled is a three-state switch (nil=unset). When nil, "cert surface complete" defaults to enabled
+	// (ARCH-003 design semantics: cert/key/ca all configured + not insecureSkip means mTLS);
+	// only an explicit false downgrades to plaintext; ToAgentTLS/InterconnectTLS share the same
+	// switch semantics.
 	Enabled            *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
 	CertFile           string `json:"certFile,omitempty" yaml:"certFile,omitempty"`
 	KeyFile            string `json:"keyFile,omitempty" yaml:"keyFile,omitempty"`

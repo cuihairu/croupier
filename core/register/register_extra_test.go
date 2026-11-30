@@ -1,21 +1,21 @@
 package register
 
-// registration.go / loops.go 补测：SyncAttempts 的 attempts<=0 归一、前置
-// ctx 取消退出与退避被 ctx 中断（sleepBackoff false）臂；Sync 的 nil
-// receiver 臂；SetConn / SetOwnerInstance / SetHeartbeatInterval /
-// SetRequestTimeout 的赋值与忽略（<=0 / nil）臂；Stop 在无生命周期时的
-// 早退臂；Start 的 nil 与已停止早退臂；DialAndRegister 的 nil receiver 臂；
-// lifecycleContext 惰性初始化；RunReconnectLoop 的退避中断退出与
-// 继续重试臂；RunHeartbeatLoop 的默认间隔档、断连时主动重连（成功与
-// 失败两臂）、心跳阈值重连失败后的继续臂与恢复后重注册失败臂；以及
-// heartbeatTimeout / maxHeartbeatFailures 默认档。
+// Additional tests for registration.go / loops.go: SyncAttempts attempts<=0 normalization, pre-ctx
+// cancellation exit and backoff interrupted by ctx (sleepBackoff false) branches; Sync's nil
+// receiver branch; SetConn / SetOwnerInstance / SetHeartbeatInterval /
+// SetRequestTimeout assignment and ignored (<=0 / nil) branches; Stop's early exit without a lifecycle;
+// Start's nil and already-stopped early exits; DialAndRegister's nil receiver branch;
+// lifecycleContext lazy init; RunReconnectLoop's backoff-interrupted exit and
+// continue-retry branch; RunHeartbeatLoop's default interval tier, active reconnect on disconnect (success and
+// failure branches), continue after threshold reconnect failure, and re-register failure after recovery; plus
+// heartbeatTimeout / maxHeartbeatFailures default tiers.
 //
-// 诚实跳过：Start 的 DialAndRegister 成功分支（TestStartRegistersAnd
-// ReportsOwner 已覆盖）与 RunReconnectLoop 的成功退出臂（TestStartInitial
-// FailureReconnectsInBackground 已覆盖）；heartbeat 阈值重连后置零并
-// 再次成功的臂（TestHeartbeatFailureThresholdTriggersReconnect 覆盖）；
-// 恢复后重注册成功臂（TestHeartbeatRecoveryReregisters 覆盖）。本文件仅
-// 补前述清单中未被既有用例触达的错误/守卫臂。
+// Honestly skipped: Start's DialAndRegister success branch (covered by TestStartRegistersAnd
+// ReportsOwner) and RunReconnectLoop's successful exit branch (covered by TestStartInitial
+// FailureReconnectsInBackground); the branch where the threshold reconnect resets the counter and
+// succeeds again (covered by TestHeartbeatFailureThresholdTriggersReconnect);
+// the re-register success branch after recovery (covered by TestHeartbeatRecoveryReregisters). This file only
+// adds error/guard branches from the above list not reached by existing tests.
 
 import (
 	"context"
@@ -31,7 +31,7 @@ import (
 func TestSyncAttemptsGuards(t *testing.T) {
 	ctx := context.Background()
 
-	// attempts<=0 → 按 1 次执行（成功即返）
+	// attempts<=0 -> treated as 1 attempt (returns on success)
 	conn := newFakeConn()
 	c := New(fastCfg(&dialerScript{conns: []*fakeConn{conn}}, nil))
 	c.setConn(conn)
@@ -40,14 +40,14 @@ func TestSyncAttemptsGuards(t *testing.T) {
 	require.Equal(t, 1, conn.registerCalls)
 	conn.mu.Unlock()
 
-	// 前置 ctx 取消 → 立即退出
+	// pre-ctx cancellation -> exit immediately
 	c2 := New(fastCfg(&dialerScript{}, nil))
 	c2.setConn(newFakeConn())
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
 	require.ErrorIs(t, c2.SyncAttempts(cctx, 3), context.Canceled)
 
-	// 退避期间 ctx 取消 → 中断等待并返回 ctx.Err()
+	// ctx canceled during backoff -> interrupt the wait and return ctx.Err()
 	failing := newFakeConn()
 	failing.failNextRegister = 1
 	cfg := fastCfg(&dialerScript{}, nil)
@@ -65,16 +65,16 @@ func TestConfigSettersAndTrivialAccessors(t *testing.T) {
 	cfg := fastCfg(&dialerScript{}, nil)
 	c := New(cfg)
 
-	// SetConn 注入快照
+	// SetConn injects a snapshot
 	conn := newFakeConn()
 	c.SetConn(conn)
 	require.Equal(t, Conn(conn), c.Conn())
 
-	// SetOwnerInstance 直接记录
+	// SetOwnerInstance records directly
 	c.SetOwnerInstance("inst-9")
 	require.Equal(t, "inst-9", c.OwnerInstance())
 
-	// SetHeartbeatInterval：正数生效，<=0 与 nil receiver 忽略
+	// SetHeartbeatInterval: positive values take effect, <=0 and nil receiver are ignored
 	c.SetHeartbeatInterval(9 * time.Second)
 	require.Equal(t, 9*time.Second, c.cfg.HeartbeatInterval)
 	c.SetHeartbeatInterval(0)
@@ -84,22 +84,22 @@ func TestConfigSettersAndTrivialAccessors(t *testing.T) {
 	var nilC *Client
 	nilC.SetHeartbeatInterval(time.Second)
 
-	// SetRequestTimeout 同理
+	// SetRequestTimeout behaves the same
 	c.SetRequestTimeout(12 * time.Second)
 	require.Equal(t, 12*time.Second, c.cfg.RequestTimeout)
 	c.SetRequestTimeout(0)
 	require.Equal(t, 12*time.Second, c.cfg.RequestTimeout)
 	nilC.SetRequestTimeout(time.Second)
 
-	// Stop 在无生命周期时早退（零值 Client 未走 New）
+	// Stop exits early without a lifecycle (zero-value Client never went through New)
 	var zero Client
 	zero.Stop()
 
-	// lifecycleContext 惰性初始化
+	// lifecycleContext lazy init
 	lazy := &Client{}
 	require.NotNil(t, lazy.lifecycleContext())
 
-	// heartbeatTimeout / maxHeartbeatFailures 默认档
+	// heartbeatTimeout / maxHeartbeatFailures default tiers
 	require.Equal(t, 3*time.Second, c.heartbeatTimeout())
 	require.Equal(t, 2, c.maxHeartbeatFailures())
 	cfg.HeartbeatTimeout = 5 * time.Second
@@ -110,17 +110,17 @@ func TestConfigSettersAndTrivialAccessors(t *testing.T) {
 }
 
 func TestStartAndDialNilGuards(t *testing.T) {
-	// Start：nil receiver 与已停止 client 均早退
+	// Start: nil receiver and already-stopped client both exit early
 	(*Client)(nil).Start(context.Background())
 	(&Client{}).Start(context.Background())
 
-	// DialAndRegister：nil receiver
+	// DialAndRegister: nil receiver
 	require.ErrorContains(t, (*Client)(nil).DialAndRegister(context.Background()),
 		"register client is nil")
 }
 
 func TestRunReconnectLoopInterruptedAndContinue(t *testing.T) {
-	// 退避被 ctx 中断 → 退出
+	// backoff interrupted by ctx -> exit
 	s := &dialerScript{errs: []error{errors.New("dial refused")}}
 	cfg := fastCfg(s, nil)
 	cfg.NewDialBackoff = func() corebackoff.BackOff {
@@ -129,10 +129,10 @@ func TestRunReconnectLoopInterruptedAndContinue(t *testing.T) {
 	c := New(cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(30*time.Millisecond, cancel)
-	c.RunReconnectLoop(ctx) // 同步返回即中断退出
+	c.RunReconnectLoop(ctx) // synchronous return means interrupted exit
 	require.Equal(t, int64(1), s.count())
 
-	// 退避成功 → 继续重试（短退避，至少两拨）
+	// backoff succeeds -> keep retrying (short backoff, at least two rounds)
 	s2 := &dialerScript{errs: []error{errors.New("dial refused")}}
 	c2 := New(fastCfg(s2, nil))
 	ctx2, cancel2 := context.WithCancel(context.Background())
@@ -142,7 +142,7 @@ func TestRunReconnectLoopInterruptedAndContinue(t *testing.T) {
 }
 
 func TestHeartbeatLoopDefaultIntervalAndReconnect(t *testing.T) {
-	// 默认间隔档（interval<=0 → 3s）：运行即返，不 panic
+	// default interval tier (interval<=0 -> 3s): runs and returns, no panic
 	cfg := fastCfg(&dialerScript{}, nil)
 	cfg.HeartbeatInterval = 0
 	c := New(cfg)
@@ -151,7 +151,7 @@ func TestHeartbeatLoopDefaultIntervalAndReconnect(t *testing.T) {
 	time.AfterFunc(40*time.Millisecond, cancel)
 	c.RunHeartbeatLoop(ctx)
 
-	// 断连（无连接）→ 主动重连成功 → continue
+	// disconnect (no connection) -> active reconnect succeeds -> continue
 	good := newFakeConn()
 	s := &dialerScript{conns: []*fakeConn{good}}
 	c2 := New(fastCfg(s, nil))
@@ -161,7 +161,7 @@ func TestHeartbeatLoopDefaultIntervalAndReconnect(t *testing.T) {
 	require.GreaterOrEqual(t, s.count(), int64(1))
 	require.Equal(t, Conn(good), c2.Conn())
 
-	// 心跳达阈值 → 重连失败 → 记录并 continue（后续断连路径同样触达）
+	// heartbeat hits threshold -> reconnect fails -> log and continue (the later disconnect path reaches this too)
 	bad := newFakeConn()
 	bad.failNextHB = 2
 	s3 := &dialerScript{errs: []error{errors.New("dial down")}}
@@ -175,7 +175,7 @@ func TestHeartbeatLoopDefaultIntervalAndReconnect(t *testing.T) {
 }
 
 func TestHeartbeatRecoveryReregisterFailure(t *testing.T) {
-	// 心跳失败（未达阈值）后恢复 → 重注册失败 → 记录告警继续
+	// recovery after heartbeat failure (below threshold) -> re-register fails -> log warning and continue
 	conn := newFakeConn()
 	conn.failNextHB = 1
 	conn.failNextRegister = 1

@@ -21,19 +21,19 @@ import (
 type Server struct {
 	config   *Config
 	listener net.Listener
-	// tcpListener 是 listener 的底层 TCP 监听：TLS 路径上 listener 是
-	// crypto/tls 包装层（不实现 SetDeadline），accept deadline 必须设在
-	// unwrap 结果上，否则 TLS 空闲时 Accept 永久阻塞、ctx 取消无人理会
-	// （AUD-081）。可为 nil（测试直构 Server），Serve 内回退到明文断言。
+	// tcpListener is the underlying TCP listener: on the TLS path listener is a
+	// crypto/tls wrapper (no SetDeadline), so the accept deadline must be set on the
+	// unwrapped result, or idle TLS Accept blocks forever and ctx cancellation is ignored
+	// (AUD-081). May be nil (tests construct Server directly); Serve falls back to plaintext.
 	tcpListener *net.TCPListener
 	handler     transportcore.Handler
 	closing     chan struct{}
 	once        sync.Once
 	wg          sync.WaitGroup
 
-	// mu/conns 跟踪活跃连接：Close 或 Serve ctx 取消（AUD-081）时主动断开，
-	// 避免 wg.Wait / worker 被「阻塞在读直到 RecvTimeout」的 handler 卡住
-	// （互联 RecvTimeout 90s 时优雅停机会拖满整个超时）。
+	// mu/conns tracks active connections: Close or Serve ctx cancellation (AUD-081)
+	// proactively disconnects them so wg.Wait / workers are not stuck on handlers
+	// blocked reading until RecvTimeout (90s interconnect stalls graceful shutdown).
 	mu    sync.Mutex
 	conns map[net.Conn]struct{}
 
@@ -139,17 +139,17 @@ func NewServer(config *Config, handler transportcore.Handler) (*Server, error) {
 
 // Serve accepts and handles connections until ctx is done or the server closes.
 //
-// 取消语义（AUD-081）：明文与 TLS 一致——accept deadline 设在底层
-// *net.TCPListener 上，空闲 Accept 在 ≤1s 周期内解阻并检查 ctx；在途连接
-// 由 ctx watcher 主动关闭，阻塞在 readFrame 上的 serveConn 立即返回并在
-// 收尾 defer 中 join per-conn worker，停机有界、无 goroutine 泄漏。
+// Cancellation semantics (AUD-081): plaintext and TLS behave the same -- the accept deadline is
+// set on the underlying *net.TCPListener, so idle Accept unblocks within <=1s and checks ctx;
+// in-flight connections are closed by the ctx watcher, so a readFrame-blocked serveConn returns
+// immediately and joins its per-conn workers in the deferred teardown: bounded, no goroutine leaks.
 func (s *Server) Serve(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 
-	// deadline 须设在底层 TCP listener 上：crypto/tls 包装层不透传
-	// SetDeadline，只断言 s.listener 会漏掉 TLS 路径。
+	// The deadline must be set on the underlying TCP listener: the crypto/tls wrapper does not
+	// forward SetDeadline, so asserting only s.listener misses the TLS path.
 	deadlineListener := s.tcpListener
 	if deadlineListener == nil {
 		if tcpln, ok := s.listener.(*net.TCPListener); ok {
@@ -157,9 +157,9 @@ func (s *Server) Serve(ctx context.Context) error {
 		}
 	}
 
-	// ctx 取消 → 关闭全部在途连接（监听器退出仍走 Accept deadline 周期，
-	// closing/listener 的生命周期归 Close）。watcher 随 Serve 返回退出，
-	// 不给 Background ctx 留常驻 goroutine。
+	// ctx cancellation -> close all in-flight connections (listener exit follows the
+	// Accept deadline cycle; closing/listener belongs to Close). The watcher exits with
+	// Serve so no goroutine lingers for Background ctx.
 	serveDone := make(chan struct{})
 	defer close(serveDone)
 	go func() {
@@ -203,18 +203,18 @@ func (s *Server) Serve(ctx context.Context) error {
 	}
 }
 
-// inboundTask 是一条已解析、等待执行的请求。
+// inboundTask is a parsed request waiting for execution.
 type inboundTask struct {
 	msgID uint32
 	reqID uint32
 	body  []byte
 	ctx   context.Context
-	// cancel 仅在配置了 RequestTimeout 时非空，响应写出后释放定时器。
+	// cancel is non-nil only when RequestTimeout is set; it releases the timer after the response is written.
 	cancel context.CancelFunc
 }
 
-// connWriter 串行化单连接上的响应帧写（读循环 busy 内联回帧 + 执行
-// worker 并发回帧共用一把连接级写锁）。响应帧携带连接协商版本（AUD-101）。
+// connWriter serializes response frame writes on one connection (read loop's inline busy
+// replies and workers share a connection-level lock); frames carry the negotiated version (AUD-101).
 type connWriter struct {
 	mu          sync.Mutex
 	conn        net.Conn
@@ -246,16 +246,16 @@ func (w *connWriter) writeResponseVersion(msgID uint32, reqID uint32, body []byt
 }
 
 const (
-	// defaultMaxInflightRequests 单连接业务执行管线上界（排队+执行中）。
+	// defaultMaxInflightRequests caps the per-connection business pipeline (queued + running).
 	defaultMaxInflightRequests = 64
-	// controlQueueLen 控制车道队列容量（控制 handler 廉价，永不 reject；
-	// 与 sdks 客户端 ctrlInbox 同容量）。
+	// controlQueueLen is the control lane queue capacity (control handlers are cheap, never
+	// rejected; same as the SDK client ctrlInbox).
 	controlQueueLen = 64
 )
 
-// dispatchLanes 解出业务车道 worker 数与队列容量：queue+workers ≤
-// maxInflight（max_inflight_requests 上界），且队列容量 ≥ 1——否则前几个
-// 请求依赖 worker goroutine 的调度时序，低负载下可能出现伪 busy。
+// dispatchLanes derives the business lane worker count and queue capacity: queue+workers <=
+// maxInflight (the max_inflight_requests cap), and queue capacity >= 1 -- otherwise the first
+// requests depend on worker goroutine scheduling and can report spurious busy under low load.
 func (s *Server) dispatchLanes() (workers, queueLen int) {
 	maxInflight := s.config.MaxInflightRequests
 	if maxInflight <= 0 {
@@ -281,8 +281,8 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn) {
 	session := &ConnectionSession{}
 	connCtx, cancelConn := context.WithCancel(context.WithValue(ctx, connectionSessionContextKey{}, session))
 
-	// AUD-101：每条连接独立协商帧版本；测试可用 negotiationWindow 注入
-	// 未来窗口（N/N-1 混跑演练），生产用包默认窗口。
+	// AUD-101: each connection negotiates its frame version independently; tests can inject a
+	// future window via negotiationWindow (N/N-1 mixed-version drills); production uses the default.
 	negotiation := protocol.NewNegotiation()
 	if s.negotiationWindow != nil {
 		minV, maxV := s.negotiationWindow()
@@ -305,9 +305,9 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn) {
 		s.executionWorker(writer, control)
 	}()
 
-	// 收编顺序即退出安全性：先断连接（写阻塞的 worker 立即解阻）、
-	// 再取消排队/执行中请求的 ctx（尊重 ctx 的 handler 快速返回）、
-	// 最后关闭队列让 worker 排空缓冲后退出并 join。
+	// Teardown order is what makes exit safe: close the connection first (unblocking
+	// write-blocked workers), then cancel queued/in-flight ctxs (ctx-aware handlers return
+	// fast), and finally close the queues so workers drain, exit, and are joined.
 	defer func() {
 		_ = conn.Close()
 		cancelConn()
@@ -342,12 +342,12 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn) {
 			return
 		}
 		if !negotiation.Accepts(version) {
-			// 仅拒绝请求帧（与 core mux/sdks 客户端同规则）：对响应帧回写会
-			// 伪造对端从未发出的请求响应，对单向事件回写则可能形成响应循环。
+			// Reject request frames only (same rule as core mux/SDK clients): replying to a
+			// response frame fakes a response to an unsent request; replying to a one-way event could start a response loop.
 			if protocol.IsRequest(msgID) {
-				// 统一编码（AUD-002）：版本拒绝文档经标准编码器生成，
-				// 沿用 InvokeResponse 载体（SDK 读取 payload 并报告范围）。
-				// 拒绝帧以对端提供的版本回写（AUD-101），旧对端才读得到。
+				// Central encoding (AUD-002): the version-rejection document is produced by the
+				// standard encoder in an InvokeResponse (SDK reads payload and reports the range);
+				// use the peer's offered version (AUD-101) so old peers can read it.
 				rejection := tcptr.InvokeVersionRejectedBody(int(version), protocol.SupportedVersions())
 				_ = writer.writeResponseVersion(msgID, reqID, rejection, version)
 			}
@@ -355,8 +355,8 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn) {
 			continue
 		}
 
-		// AUD-101：首条受支持帧锁定连接协商版本；其后偏离已锁版本的帧按
-		// 不支持同规则处理（粘滞），防止会话中途换版本破坏响应配对。
+		// AUD-101: the first supported frame locks the negotiated version; later frames deviating
+		// from it are rejected the same way (sticky), so mid-session switches cannot break pairing.
 		if _, err := negotiation.Offer(version); err != nil {
 			if protocol.IsRequest(msgID) {
 				rejection := tcptr.InvokeVersionRejectedBody(int(version), protocol.SupportedVersions())
@@ -367,11 +367,11 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn) {
 			continue
 		}
 
-		// 执行解耦（CR-FIX-09）：读循环永不执行 handler——同步 Handle 会让
-		// 慢 handler 卡死整条连接（心跳/取消等控制帧全部饿死）。双车道
-		// （与 core mux/sdks 客户端同规则）：控制请求走专用车道永不
-		// reject；业务队列满时立即回 busy 错误帧，读循环不阻塞、内存
-		// 不积累，in-flight 恒 ≤ queue+workers。
+		// Execution decoupled (CR-FIX-09): the read loop never runs handlers -- a synchronous
+		// Handle would let a slow handler stall the whole connection (starving control frames
+		// such as heartbeat/cancel). Two lanes (same rule as core mux/SDK clients): control
+		// requests use a dedicated lane, never rejected; a full business queue gets busy
+		// immediately, so the read loop never blocks, memory does not grow, in-flight stays <= queue+workers.
 		task := inboundTask{msgID: msgID, reqID: reqID, body: body}
 		if s.config.RequestTimeout > 0 {
 			task.ctx, task.cancel = context.WithTimeout(connCtx, s.config.RequestTimeout)
@@ -401,9 +401,9 @@ func (s *Server) serveConn(ctx context.Context, conn net.Conn) {
 	}
 }
 
-// executionWorker 消费指定车道：执行 handler 并回写响应帧（可乱序，
-// 协议按 reqID 配对）。handler 错误仍回错误响应（原同步版语义，不吞
-// 错误，真实错误进日志可诊断）。
+// executionWorker consumes one lane: it runs handlers and writes response frames (out of
+// order is fine; the protocol pairs them by reqID). Handler errors still yield an error
+// response (original synchronous semantics): errors are not swallowed, and the real error is logged for diagnosis.
 func (s *Server) executionWorker(w *connWriter, queue <-chan inboundTask) {
 	for task := range queue {
 		respBody, handleErr := s.handler.Handle(task.ctx, task.msgID, task.reqID, task.body)
@@ -422,9 +422,9 @@ func (s *Server) executionWorker(w *connWriter, queue <-chan inboundTask) {
 	}
 }
 
-// busyResponseBody 是业务队列打满时的即时拒绝响应体。经集中编码（AUD-002）：
-// 有失败通道的 RPC 返回带 `Success:false` 的类型化响应，客户端可识别；无
-// 失败通道的类型返回 nil（空 body，诚实边界见 core/transport/tcp/rpc_error.go）。
+// busyResponseBody is the immediate rejection body when the business queue is full.
+// Central encoding (AUD-002): RPCs with a failure channel return a typed `Success:false`
+// response clients recognize; those without return nil (empty body; boundary in core/transport/tcp/rpc_error.go).
 func busyResponseBody(msgID uint32) []byte {
 	return tcptr.RPCFailureBody(msgID, "inbound queue full, retry on another instance")
 }
@@ -447,7 +447,7 @@ func (s *Server) untrackConn(conn net.Conn) {
 
 // closeConns closes all tracked in-flight connections. Blocking readFrame
 // calls fail immediately, and serveConn's deferred teardown closes both
-// dispatch queues and joins its workers — this is what bounds shutdown for
+// dispatch queues and joins its workers -- this is what bounds shutdown for
 // both ctx cancellation and Close (without it, an idle connection with no
 // RecvTimeout pins serveConn + worker goroutines until process exit).
 func (s *Server) closeConns() {
@@ -459,7 +459,7 @@ func (s *Server) closeConns() {
 }
 
 // Close stops accepting new connections and unblocks active handlers by
-// closing their connections — wg.Wait otherwise waits out the full
+// closing their connections -- wg.Wait otherwise waits out the full
 // RecvTimeout on idle connections.
 func (s *Server) Close() error {
 	var closeErr error
@@ -490,10 +490,10 @@ func (s *Server) Addr() string {
 	return s.listener.Addr().String()
 }
 
-// listen 打开监听并返回（包装后 listener, 底层 *net.TCPListener, error）。
-// TLS 路径用 tls.NewListener 包装自建的 TCP listener，第二个返回值是未包装
-// 的底层监听——crypto/tls 包装层不透传 SetDeadline，Serve 的 accept
-// deadline 只能设在它上面；明文路径两者是同一对象。
+// listen opens the listener and returns (wrapped listener, underlying *net.TCPListener,
+// error). On the TLS path tls.NewListener wraps the self-built TCP listener; the second
+// return is the unwrapped listener -- the crypto/tls wrapper does not forward SetDeadline,
+// so Serve's accept deadline can only be set there; on the plaintext path both are the same.
 func listen(config *Config) (net.Listener, *net.TCPListener, error) {
 	addr := normalizeAddr(config.Address)
 	if addr == "" {
@@ -504,8 +504,8 @@ func listen(config *Config) (net.Listener, *net.TCPListener, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	// net.Listen("tcp") 恒返回 *net.TCPListener；断言只为拿到具体类型，
-	// 失败时 tcpLn 为 nil，Serve 回退到对 listener 的明文断言。
+	// net.Listen("tcp") always returns *net.TCPListener; the assertion only obtains the concrete
+	// type. On failure tcpLn is nil and Serve falls back to a plaintext assertion on listener.
 	tcpLn, _ := ln.(*net.TCPListener)
 
 	if config.Insecure {

@@ -11,12 +11,12 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// 混合版本兼容回归（agent-core：传输底座上收 core/transport 后，既有 wire
-// 不得漂移）。internal/transport/tcp 是 core 的 shim，生产两侧各走一条：
-// server 面（cluster/互联监听）与 client 面（agent 注册通道）。本文件用
-// 跨栈配对锁死字节兼容：任一侧实现漂移帧格式/请求关联应答语义即红。
+// Mixed-version compatibility regression (agent-core: after the transport base was
+// consolidated into core/transport, the existing wire must not drift). internal/transport/tcp
+// is core's shim, and production uses one path on each side: server side (cluster/interconnect
+// listener) and client side (agent register channel). This file pins byte compatibility via cross-stack pairing: any drift in frame format or request-pairing semantics on either side turns the tests red.
 
-// startEchoServer 起一个 internal shim server（echo handler），返回拨号地址。
+// startEchoServer starts an internal shim server (echo handler) and returns the dial address.
 func startEchoServer(t *testing.T) string {
 	t.Helper()
 	handler := transportcore.HandlerFunc(func(_ context.Context, _ uint32, _ uint32, body []byte) ([]byte, error) {
@@ -37,8 +37,8 @@ func startEchoServer(t *testing.T) string {
 	return srv.Addr()
 }
 
-// TestWireCompat_FrameConstantsParity shim 与 core 的帧头/上限常量必须一致，
-// 混布新旧二进制时同一条 TCP 流才能互认。
+// TestWireCompat_FrameConstantsParity shim and core frame header/size-limit constants must
+// match, so the same TCP stream is recognizable when old and new binaries are mixed.
 func TestWireCompat_FrameConstantsParity(t *testing.T) {
 	if FrameHeaderBytes != coretcp.FrameHeaderBytes {
 		t.Fatalf("FrameHeaderBytes drift: shim=%d core=%d", FrameHeaderBytes, coretcp.FrameHeaderBytes)
@@ -48,9 +48,9 @@ func TestWireCompat_FrameConstantsParity(t *testing.T) {
 	}
 }
 
-// TestWireCompat_CoreClientShimServer 新底座 client（agents/* 注册通道实测
-// 路径）↔ 生产 server（shim，cluster/互联监听同款）往返：帧、请求关联、
-// 应答 msgID 映射全链一致。
+// TestWireCompat_CoreClientShimServer round-trips the new-base client (the path exercised
+// by agent registration) with the production server (shim, same as the cluster/interconnect
+// listener): frames, request pairing and response msgID mapping are consistent end to end.
 func TestWireCompat_CoreClientShimServer(t *testing.T) {
 	addr := startEchoServer(t)
 	client, err := coretcp.NewClient(&coretcp.Config{
@@ -76,9 +76,9 @@ func TestWireCompat_CoreClientShimServer(t *testing.T) {
 	}
 }
 
-// TestWireCompat_ShimClientCoreMuxConn 旧路径 client（shim）↔ 上收后的
-// MuxConn（server 面实测路径，internal/server/tcp_listener 同款装配）往返：
-// 双向多路复用应答与既有单帧请求方互认。
+// TestWireCompat_ShimClientCoreMuxConn round-trips the legacy-path client (shim) with the
+// consolidated MuxConn (the exercised server-side path, same wiring as
+// internal/server/tcp_listener): bidirectional multiplexing answers are recognized by a legacy single-frame requester.
 func TestWireCompat_ShimClientCoreMuxConn(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

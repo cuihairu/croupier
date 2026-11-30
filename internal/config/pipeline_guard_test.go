@@ -8,7 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// M6 大文档护栏阈值解析：0=默认 500、正数=显式值、负数=禁用。
+// M6 large-document guard threshold parsing: 0=default 500, positive=explicit value, negative=disabled.
 func TestPipelineOperationGuardThreshold(t *testing.T) {
 	t.Parallel()
 
@@ -27,8 +27,8 @@ func TestPipelineOperationGuardThreshold(t *testing.T) {
 	assert.Zero(t, threshold)
 }
 
-// M6 配置契约：openapi.pipelineOperationGuard 必须以 lowerCamelCase 键
-// 解析（配置命名契约，禁止大写/蛇形漂移）。
+// M6 config contract: openapi.pipelineOperationGuard must parse with a lowerCamelCase key
+// (config naming contract; uppercase/snake_case drift forbidden).
 func TestOpenAPIConfigYAMLKeys(t *testing.T) {
 	t.Parallel()
 

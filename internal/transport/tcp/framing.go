@@ -6,11 +6,11 @@ import (
 	tcptr "github.com/cuihairu/croupier/core/transport/tcp"
 )
 
-// framing 已上收 core/transport/tcp（capture C1 前置）；本文件保留包内私有
-// 名转发，mux_conn/server 及同包测试零改动。
+// framing has moved to core/transport/tcp (capture C1 prerequisite); this file keeps
+// package-private name forwarding, so mux_conn/server and in-package tests stay unchanged.
 
 const (
-	// FrameHeaderBytes / MaxFrameBytes 转发 core 侧 framing 常量（server_test 用）。
+	// FrameHeaderBytes / MaxFrameBytes forward the core-side framing constants (used by server_test).
 	FrameHeaderBytes = tcptr.FrameHeaderBytes
 	MaxFrameBytes    = tcptr.MaxFrameBytes
 )

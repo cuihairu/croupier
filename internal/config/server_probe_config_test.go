@@ -1,7 +1,7 @@
 package config
 
-// server `probe:` 段解析：与 agent probe.targets 同契约（core/healthprobe
-// TargetConfig，键小驼峰）；空段零值不装配。
+// server `probe:` section parsing: same contract as agent probe.targets (core/healthprobe
+// TargetConfig, lowerCamelCase keys); an empty section with zero value is not assembled.
 
 import (
 	"testing"
