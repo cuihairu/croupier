@@ -156,8 +156,9 @@ func TestUpstreamWithMetadata_Timeouts(t *testing.T) {
 }
 
 func TestUpstreamComposeLabels_DynamicVariants(t *testing.T) {
-	// 本用例只钉配置/动态标签的合并语义：把指纹接缝置空（真实指纹恒在
-	// composeLabels 合并后注入，值不可断言，见 TestUpstreamComposeLabels_InjectsBinaryFingerprint）。
+	// This case only pins the config/dynamic-label merge semantics: the fingerprint
+	// seam is blanked (the real fingerprint is always injected after composeLabels
+	// merges, so its value is not assertable; see TestUpstreamComposeLabels_InjectsBinaryFingerprint).
 	restore := stubSelfFingerprint("")
 	defer restore()
 
@@ -174,9 +175,11 @@ func TestUpstreamComposeLabels_DynamicVariants(t *testing.T) {
 	assert.Equal(t, map[string]string{"base": "1", "dyn": "2"}, client.composeLabels())
 }
 
-// TestUpstreamComposeLabels_InjectsBinaryFingerprint 钉 §10.5 指纹持久锚点
-// 的自报侧：指纹在配置/动态标签合并之后注入（计算事实不可被配置覆盖或
-// 伪造），空指纹不注入（锚点缺位而非伪造空值）。
+// TestUpstreamComposeLabels_InjectsBinaryFingerprint pins the self-reported side of
+// the §10.5 fingerprint persistence anchor: the fingerprint is injected after the
+// config/dynamic labels are merged (a computed fact cannot be overridden or spoofed
+// by config); an empty fingerprint is not injected (a missing anchor rather than a
+// fake empty value).
 func TestUpstreamComposeLabels_InjectsBinaryFingerprint(t *testing.T) {
 	const fp = "deadbeef"
 
@@ -184,7 +187,7 @@ func TestUpstreamComposeLabels_InjectsBinaryFingerprint(t *testing.T) {
 	defer restore()
 
 	client := NewUpstreamClient("127.0.0.1:1", "a", agentlocal.NewLocalStore(), &UpstreamMetadata{
-		// 配置面即便显式写了同键也不许覆盖指纹。
+		// The config surface may not override the fingerprint even when it explicitly writes the same key.
 		Labels: map[string]string{"base": "1", labels.AgentBinarySHA256: "spoofed"},
 	})
 	client.SetDynamicLabelsProvider(func() map[string]string {
@@ -196,17 +199,17 @@ func TestUpstreamComposeLabels_InjectsBinaryFingerprint(t *testing.T) {
 	assert.Equal(t, "1", got["base"])
 	assert.Equal(t, "2", got["dyn"])
 
-	// 无静态/动态标签时指纹仍须注入（不能因 base 为空而丢锚点）。
+	// The fingerprint must still be injected when there are no static/dynamic labels (the anchor must not be dropped because base is empty).
 	bare := NewUpstreamClient("127.0.0.1:1", "b", agentlocal.NewLocalStore(), nil)
 	assert.Equal(t, map[string]string{labels.AgentBinarySHA256: fp}, bare.composeLabels())
 
-	// 读不到指纹（空串）时不注入：锚点缺位，不伪造空值。
+	// Do not inject when the fingerprint cannot be read (empty string): the anchor is missing, not a fake empty value.
 	restoreEmpty := stubSelfFingerprint("")
 	defer restoreEmpty()
 	assert.Nil(t, bare.composeLabels())
 }
 
-// stubSelfFingerprint 临时替换指纹接缝，返回恢复函数。
+// stubSelfFingerprint temporarily replaces the fingerprint seam and returns a restore function.
 func stubSelfFingerprint(value string) func() {
 	prev := selfFingerprint
 	selfFingerprint = func() string { return value }
@@ -514,7 +517,7 @@ func TestOpsServerExecuteCommand_Variants(t *testing.T) {
 	cfg := DefaultOpsConfig()
 	cfg.Enabled = true
 	cfg.AllowExec = true
-	// 白名单前置（§10.7）：显式声明被测命令（含不存在二进制的用例名）。
+	// Allowlist first (§10.7): explicitly declare the commands under test (including the case name for a nonexistent binary).
 	cfg.ExecAllowedCommands = []string{"definitely-not-a-command-xyz", "pwd", "true"}
 	cfg.ExecTimeout = 10 * time.Second
 	s := NewOpsServer(cfg, "a", "v", nil)

@@ -43,29 +43,29 @@ func TestExtensionSyncPullerPullOnce(t *testing.T) {
 	}
 }
 
-// TestExtensionSyncPuller_MachineTokenHeader 验证 ARCH-021：配置了机器身份
-// token 的拉取器在请求中携带 X-Croupier-Agent-Token 专用头；未配置则不带
-// （服务端仍会 401 拒绝，但拉取器不得在无凭据时静默放行）。
+// TestExtensionSyncPuller_MachineTokenHeader verifies ARCH-021: a puller configured with a machine-identity
+// token carries the dedicated X-Croupier-Agent-Token header in requests, and without configuration it sends
+// none (the server still rejects with 401, but the puller must not silently pass through with no credentials).
 func TestExtensionSyncPuller_MachineTokenHeader(t *testing.T) {
 	const token = "machine-token-abc"
 	var gotHeader string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotHeader = r.Header.Get(jwtutil.MachineTokenHeader)
-		// 服务端拒绝（无有效 secret），但记录头即可。
+		// The server rejects (no valid secret); recording the header is all that matters here.
 		http.Error(w, `{"error":"machine_token_invalid","message":"bad"}`, http.StatusUnauthorized)
 	}))
 	defer srv.Close()
 
 	rt := NewExtensionRuntime()
 
-	// 带 token：头必须出现且等于配置值。
+	// With token: the header must be present and equal the configured value.
 	withToken := NewExtensionSyncPuller(srv.URL, "agent-1", token, 0, rt)
 	_ = withToken.PullOnce(context.Background())
 	if gotHeader != token {
 		t.Fatalf("expected header %q, got %q", token, gotHeader)
 	}
 
-	// 不带 token：头必须为空。
+	// Without token: the header must be empty.
 	gotHeader = "sentinel"
 	noToken := NewExtensionSyncPuller(srv.URL, "agent-1", "", 0, rt)
 	_ = noToken.PullOnce(context.Background())

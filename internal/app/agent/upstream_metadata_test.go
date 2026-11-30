@@ -1,5 +1,6 @@
-// buildProviders 实例元数据回归：Instance.Metadata 中的用户多 KV（serverId 等）
-// 必须经 UserMetadata 剥离保留键后随 AgentProcess.Metadata 上报。
+// buildProviders instance metadata regression: user-supplied extra KV pairs
+// in Instance.Metadata (serverId etc.) must survive reserved-key stripping
+// by UserMetadata and be reported via AgentProcess.Metadata.
 package agent
 
 import (
@@ -41,7 +42,7 @@ func TestBuildProviders_CarriesUserInstanceMetadata(t *testing.T) {
 	assert.Equal(t, "default", p.GameId)
 	assert.Equal(t, "dev", p.Env)
 
-	// 用户元数据保留，平台固定键不混入
+	// user metadata preserved; platform fixed keys not mixed in
 	assert.Equal(t, map[string]string{"serverId": "s1", "pod": "game-7c4d"}, p.Metadata)
 }
 

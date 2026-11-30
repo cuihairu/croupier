@@ -1,10 +1,10 @@
 package agent
 
-// 受管对象扩 kind（agent-supervisor-design §10.1/§10.8）用例：一个受管对象
-// 同时表示游戏辅助程序与外部探测适配器（kind: program | probe-adapter），
-// 两类共用同一套生命周期；kind 缺省=program（存量配置零漂移），未知 kind
-// 配置加载即失败（闭集，对齐 snapshotProfile 先例），kind=probe-adapter
-// 必须有适配器身份（探测面引用与授权校验的最小锚点）。
+// Managed-process kind extension cases (agent-supervisor-design §10.1/§10.8): one managed
+// process represents both a game helper program and an external probe adapter (kind: program
+// | probe-adapter), both kinds share one lifecycle; missing kind defaults to program (zero drift
+// for existing configs), unknown kind fails at config load (closed set, mirroring the snapshotProfile
+// precedent), and kind=probe-adapter requires an adapter identity (minimal anchor for probe-face references and auth checks).
 
 import (
 	"os"
@@ -17,7 +17,7 @@ import (
 )
 
 func TestManagedProcessKindDefaultsToProgram(t *testing.T) {
-	// 缺省 kind=空 → program（存量配置行为零漂移）。
+	// Missing kind (empty) → program (zero drift for existing config behavior).
 	var empty ManagedProcessConfig
 	assert.Equal(t, "program", empty.EffectiveKind())
 
@@ -51,7 +51,7 @@ func TestValidateRejectsUnknownKind(t *testing.T) {
 }
 
 func TestValidateProbeAdapterRequiresIdentity(t *testing.T) {
-	// 适配器身份是探测面引用与授权校验的最小锚点——缺身份不许声明。
+	// Adapter identity is the minimal anchor for probe-face references and authorization checks — no declaration without it.
 	missing := ManagedProcessConfig{Kind: "probe-adapter"}
 	err := missing.Validate()
 	require.Error(t, err)
@@ -63,13 +63,13 @@ func TestValidateProbeAdapterRequiresIdentity(t *testing.T) {
 	ok := ManagedProcessConfig{Kind: "probe-adapter", AdapterID: "com.example.game-a", AdapterVersion: "1.0.0"}
 	assert.NoError(t, ok.Validate())
 
-	// program kind 不要求适配器身份。
+	// The program kind does not require an adapter identity.
 	program := ManagedProcessConfig{Kind: "program"}
 	assert.NoError(t, program.Validate())
 }
 
 func TestManagedProcessKindYAMLRoundTrip(t *testing.T) {
-	// 配置契约：键一律 lowerCamelCase。
+	// Config contract: keys are always lowerCamelCase.
 	raw := []byte(`
 kind: probe-adapter
 command: ./bin/game-a-probe
@@ -87,7 +87,7 @@ adapterCapabilities: [login, handshake]
 	assert.Equal(t, "croupier-probe-jsonl-v1", cfg.AdapterProtocol)
 	assert.ElementsMatch(t, []string{"login", "handshake"}, cfg.AdapterCapabilities)
 
-	// 反序列化回来的键名须是 canonical（lowerCamelCase），不许漂移。
+	// Keys serialized back out must be canonical (lowerCamelCase); no drift allowed.
 	out, err := yaml.Marshal(map[string]ManagedProcessConfig{"game-a": cfg})
 	require.NoError(t, err)
 	for _, key := range []string{"kind:", "adapterId:", "adapterVersion:", "adapterProtocol:", "adapterCapabilities:"} {
@@ -96,7 +96,7 @@ adapterCapabilities: [login, handshake]
 }
 
 func TestManagedProcessKindSurvivesBootstrap(t *testing.T) {
-	// kind=probe-adapter 走同一套生命周期：开机自启、快照条目可见 kind。
+	// kind=probe-adapter follows the same lifecycle: boot auto-start, and the snapshot entry exposes kind.
 	tmp := t.TempDir()
 	dir := filepath.Join(tmp, "sleeper")
 	require.NoError(t, os.MkdirAll(dir, 0o755))

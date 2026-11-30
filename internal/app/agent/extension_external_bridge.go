@@ -42,9 +42,10 @@ func invokeExternalPlatformFunction(
 		}
 	}
 
-	// ParseFunctionID 返回 ok=true 时已保证 provider/method 均为 TrimSpace
-	// 后非空的值，而 proto 覆盖（上方）只在非空时赋值，故此处二者恒非空，
-	// 空值守卫分支为死代码，已删除。
+	// ParseFunctionID returning ok=true already guarantees provider/method
+	// are non-empty after TrimSpace, and the proto override (above) assigns
+	// only when non-empty, so both are always non-empty here; the empty-value
+	// guard branch was dead code and has been removed.
 
 	response, err := call(ctx, provider, method, requestPayload)
 	if !protoMode {

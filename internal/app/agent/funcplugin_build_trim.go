@@ -9,7 +9,7 @@ import (
 )
 
 // startFunctionPlugins fails closed in the trimmed build (todo.md:35,
-// same 口径 as the synthetics plugingate): a binary built with the
+// same rule as the synthetics plugin gate): a binary built with the
 // no_go_plugin tag contains no go-plugin host code, so declaring
 // function plugins is an operator mistake — startup aborts with an
 // explicit error instead of silently dropping the declared functions.

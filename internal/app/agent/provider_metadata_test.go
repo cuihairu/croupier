@@ -1,9 +1,9 @@
 package agent
 
-// #10/#27① 回归：providers.yaml 的 provider 条目 metadata 块随注册上报——
-// 用户 KV 原样并入 Instance.Metadata，保留键剥离并告警，scope 固定键不被
-// 覆盖。此前 openapi provider 注册只带 gameId/env 两个平台键，demo/生产
-// openapi 实例在 sdk-distribution 无元数据可展示。
+// Regression for #10/#27 item 1: the metadata block of provider entries in providers.yaml is reported
+// with registration — user KVs merge into Instance.Metadata verbatim, reserved keys are stripped with
+// a warning, and the fixed scope keys cannot be overridden. Previously openapi registration carried
+// only the two platform keys gameId/env, leaving demo/production openapi instances with no metadata in sdk-distribution.
 
 import (
 	"context"

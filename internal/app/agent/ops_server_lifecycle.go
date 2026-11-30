@@ -21,8 +21,8 @@ func (s *OpsServer) Start() error {
 		if !cfg.AutoRestart {
 			continue
 		}
-		// 管理状态门（§10.2 区分主动停止）：期望无记录沿用既有语义
-		// （AutoRestart 即拉起）；运维手动停过的进程跨 agent 重启保持停。
+		// Desired-state gate (§10.2 distinguishes deliberate stops): no record keeps the
+		// existing semantics (AutoRestart boot-starts); operator-stopped processes stay stopped across agent restarts.
 		if !s.desired.bootShouldStart(name) {
 			continue
 		}
@@ -34,8 +34,8 @@ func (s *OpsServer) Start() error {
 			continue
 		}
 
-		// monitor goroutine 已随 startProcess 启动：实例字段写入必须过
-		// p.mu（s.mu 管不了 monitor 与 superviseExit 的读路径）。
+		// The monitor goroutine is already started by startProcess: instance field writes
+		// must go through p.mu (s.mu does not guard the monitor and superviseExit read paths).
 		p.mu.Lock()
 		p.restarts = 1
 		p.lastStart = timestamppb.Now()
@@ -44,11 +44,11 @@ func (s *OpsServer) Start() error {
 		s.processes[name] = p
 	}
 
-	// S3 中档只读提示：有进程开轻档且宿主机 core_pattern 非管道模式时发
-	// 一次建议命令（once 保证不刷屏；agent 不写宿主配置）。
+	// S3 medium-tier read-only hint: when a process has a light tier enabled and the host's
+	// core_pattern is not in pipe mode, emit one suggested command (once avoids spam; agent never writes host config).
 	s.emitSnapshotHintOnce()
 
-	// §10.6 调度状态：有 schedule 声明才起分钟槽扫描循环（零配置零漂移）。
+	// §10.6 schedule state: only start the minute-slot scan loop when a schedule is declared (zero config, zero drift).
 	s.startScheduleLoopLocked()
 
 	return nil
@@ -60,7 +60,7 @@ func (s *OpsServer) GetSupervisorLog(ctx context.Context, req *opsv1.GetSupervis
 	content, fileName, truncated, err := s.supLog.ReadTail(int64(req.GetMaxBytes()))
 	if err != nil {
 		if os.IsNotExist(err) {
-			// 尚未产生事件时文件不存在：返回空内容而非错误，面板可直接下载空日志。
+			// No events yet, so the file does not exist: return empty content instead of an error so the panel can download an empty log.
 			return &opsv1.GetSupervisorLogResponse{Content: []byte{}, FileName: fileName}, nil
 		}
 		return nil, err
@@ -77,7 +77,7 @@ func (s *OpsServer) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// 调度循环先停：Stop 之后的进程收尾不该再被定时动作打断。
+	// Stop the schedule loop first: process teardown after Stop must not be interrupted by scheduled actions.
 	if s.schedStop != nil {
 		close(s.schedStop)
 		s.schedStop = nil
@@ -87,8 +87,8 @@ func (s *OpsServer) Stop() {
 		p.mu.Lock()
 		s.stopProcess(p)
 		p.state = opsv1.ProcessState_PROCESS_STATE_STOPPED
-		// 此前误用 RUnlock：写锁配读解锁，processes 非空时 Go 运行时
-		// 直接 fatal "sync: RUnlock of unlocked RWMutex" 崩溃整个 agent。
+		// RUnlock was previously misused: a write lock released with a read unlock; with
+		// processes non-empty the Go runtime fatals "sync: RUnlock of unlocked RWMutex", crashing the whole agent.
 		p.mu.Unlock()
 	}
 }

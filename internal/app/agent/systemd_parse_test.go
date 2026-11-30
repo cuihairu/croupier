@@ -169,8 +169,8 @@ func TestExtractBinaryPath(t *testing.T) {
 // TestRunSystemdCmdFailurePath verifies that runSystemdCmd wraps subprocess
 // failures with the offending arguments for easier debugging. Runs on all
 // platforms via the systemdRunner indirection.
-// TestRunSystemdCmdFailurePath 与 TestRunSystemdCmdSuccess 替换全局 systemdRunner，
-// 不能并行执行（原先 t.Parallel 导致互相覆盖 fake，出现偶发失败）。
+// TestRunSystemdCmdFailurePath and TestRunSystemdCmdSuccess replace the global
+// systemdRunner; never run in parallel (t.Parallel let the fakes overwrite each other, flaky).
 func TestRunSystemdCmdFailurePath(t *testing.T) {
 	original := systemdRunner
 	t.Cleanup(func() { systemdRunner = original })

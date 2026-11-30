@@ -1,8 +1,8 @@
 package agent
 
-// 管理状态持久化（§10.3 管理状态面首块）用例：运维手动 start/stop 的期望
-// 跨 agent 重启保留，开机自启不再误启被主动停掉的进程；无记录时行为与
-// 既有语义零漂移。
+// Desired-state persistence cases (§10.3, first block of the management-state face): operator
+// manual start/stop intents survive agent restarts, boot auto-start no longer mis-starts
+// processes that were deliberately stopped, and with no record behavior keeps zero drift from existing semantics.
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func TestDesiredStateStorePersistsAndReloads(t *testing.T) {
 	s1.SetRunning("sleeper", false)
 	s1.SetRunning("worker", true)
 
-	// 新实例（模拟 agent 重启）从盘上读回同一期望。
+	// A new instance (simulating an agent restart) reads the same intents back from disk.
 	s2 := newDesiredStateStore(cfg)
 	running, ok := s2.Running("sleeper")
 	require.True(t, ok)
@@ -51,7 +51,7 @@ func TestDesiredStateStoreCorruptFileFailsOpen(t *testing.T) {
 	_, ok := s.Running("sleeper")
 	assert.False(t, ok, "corrupted file must fail open to the empty map")
 
-	// 后续写入覆盖损坏文件。
+	// A subsequent write overwrites the corrupted file.
 	s.SetRunning("sleeper", false)
 	s2 := newDesiredStateStore(cfg)
 	running, ok := s2.Running("sleeper")
@@ -60,7 +60,7 @@ func TestDesiredStateStoreCorruptFileFailsOpen(t *testing.T) {
 }
 
 func TestBootStartsAutoRestartProcessWithoutRecord(t *testing.T) {
-	// 回归：无期望记录时 AutoRestart=true 仍开机自启（既有语义零漂移）。
+	// Regression: with no desired record, AutoRestart=true still boot-starts (zero drift from existing semantics).
 	cfg := desiredTestDir(t)
 	s := NewOpsServer(&OpsConfig{
 		Enabled:       true,
@@ -83,7 +83,7 @@ func TestBootStartsAutoRestartProcessWithoutRecord(t *testing.T) {
 func TestBootSkipsOperatorStoppedProcess(t *testing.T) {
 	cfg := desiredTestDir(t)
 
-	// 第一代 agent：开机拉起 → 运维手动停（期望 stopped 落盘）。
+	// First agent generation: boot-start → operator manual stop (desired stopped persisted to disk).
 	first := NewOpsServer(&OpsConfig{
 		Enabled:       true,
 		AllowRestart:  true,
@@ -97,7 +97,7 @@ func TestBootSkipsOperatorStoppedProcess(t *testing.T) {
 	require.NoError(t, err)
 	first.Stop()
 
-	// 第二代 agent（同目录重启）：开机自启不得误启运维主动停掉的进程。
+	// Second agent generation (restarted on the same dir): boot auto-start must not mis-start the operator-stopped process.
 	second := NewOpsServer(&OpsConfig{
 		Enabled:       true,
 		AllowRestart:  true,
@@ -117,7 +117,7 @@ func TestBootSkipsOperatorStoppedProcess(t *testing.T) {
 			"operator-stopped process must stay stopped across agent restarts")
 	}
 
-	// 手动 start 恢复期望运行：第三代 agent 开机重新自启。
+	// Manual start restores the desired running state: the third agent generation boot-starts again.
 	_, err = second.StartProcess(context.Background(), &opsv1.StartProcessRequest{ProcessName: "sleeper"})
 	require.NoError(t, err)
 	second.Stop()
@@ -152,7 +152,7 @@ func TestRestartProcessRestoresDesiredRunning(t *testing.T) {
 	defer s.Stop()
 	require.NoError(t, s.Start())
 
-	// 停 → 期望 stopped；重启 → 期望恢复 running。
+	// Stop → desired stopped; restart → desired back to running.
 	_, err := s.StopProcess(context.Background(), &opsv1.StopProcessRequest{ProcessName: "sleeper"})
 	require.NoError(t, err)
 	_, err = s.RestartProcess(context.Background(), &opsv1.RestartProcessRequest{ProcessName: "sleeper"})
@@ -164,7 +164,7 @@ func TestRestartProcessRestoresDesiredRunning(t *testing.T) {
 }
 
 func TestBootSkipsAutoRestartFalseRegardlessOfDesired(t *testing.T) {
-	// AutoRestart=false 永不开机自启——期望状态只作用于自启面，不扩大语义。
+	// AutoRestart=false never boot-starts — desired state only governs the auto-start face, it does not widen the semantics.
 	cfg := desiredTestDir(t)
 	newDesiredStateStore(cfg).SetRunning("sleeper", true)
 

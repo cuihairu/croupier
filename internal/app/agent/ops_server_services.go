@@ -83,8 +83,8 @@ func (s *OpsServer) GetServiceStatus(ctx context.Context, req *GetServiceStatusR
 
 // ListCronJobs returns cron jobs on Linux systems.
 func (s *OpsServer) ListCronJobs(ctx context.Context) (*ListCronJobsResponse, error) {
-	// 覆盖边界说明：同 ListCronJobsJSON——linux 平台 ListCronJobs 恒返回
-	// nil error，err 分支仅 windows/stub 平台可达。
+	// Coverage boundary note: same as ListCronJobsJSON — linux ListCronJobs always
+	// returns nil error; the err branch is only reachable on windows/stub platforms.
 	jobs, err := ListCronJobs()
 	if err != nil {
 		return nil, err

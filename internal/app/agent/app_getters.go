@@ -32,8 +32,8 @@ func (a *App) HeartbeatUpstream(ctx context.Context) error {
 }
 
 // AgentID returns the agent id the caller resolved once and passed into
-// NewWithConfigDir (test/diagnostic accessor; 同一 id 供 recorder base 与
-// core 注册共用，读回用于验证装配一致性)。
+// NewWithConfigDir (test/diagnostic accessor; the same id backs both the
+// recorder base and core registration, read back to verify assembly consistency).
 func (a *App) AgentID() string {
 	if a == nil {
 		return ""

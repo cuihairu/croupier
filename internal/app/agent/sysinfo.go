@@ -46,9 +46,10 @@ func GetServiceStatus(name string) (*ServiceStatusDetail, error) {
 }
 
 // GetPlatformInfo returns platform-specific system information.
-// runtimeGOOS 是 runtime.GOOS 的包级接缝：生产恒为真实值（编译期常量），
-// 测试注入 "windows" 驱动 GetPlatformInfo 的平台分支（linux 构建下该
-// 分支由编译期常量决定、不可达）。
+// runtimeGOOS is the package-level seam for runtime.GOOS: in production it is
+// always the real value (a compile-time constant); tests inject "windows" to
+// drive the platform branch of GetPlatformInfo (under a linux build that branch
+// is decided by the compile-time constant and is unreachable).
 var runtimeGOOS = runtime.GOOS
 
 func GetPlatformInfo() map[string]interface{} {
@@ -56,7 +57,7 @@ func GetPlatformInfo() map[string]interface{} {
 	info["os"] = runtime.GOOS
 	info["arch"] = runtime.GOARCH
 
-	// Add platform-specific info（接缝见 runtimeGOOS 声明处注释）。
+	// Add platform-specific info (see the comment at the runtimeGOOS declaration for the seam).
 	switch runtimeGOOS {
 	case "windows":
 		info["service_manager"] = "Windows Service Manager (SCM)"
@@ -67,9 +68,11 @@ func GetPlatformInfo() map[string]interface{} {
 	return info
 }
 
-// listCronJobs 是平台实现 listCronJobsPlatform 的包级接缝：生产恒为真实
-// 实现，测试注入 error 驱动 ListCronJobs 调用方的错误分支（linux 实现恒
-// 返回 nil error，err 分支仅 windows/stub 平台生产可达）。
+// listCronJobs is the package-level seam for the platform implementation
+// listCronJobsPlatform: in production it is always the real implementation;
+// tests inject an error to drive the error branch of ListCronJobs callers (the
+// linux implementation always returns nil error, so the err branch is only
+// reachable in production on windows/stub platforms).
 var listCronJobs = listCronJobsPlatform
 
 // ListCronJobs returns cron jobs on Linux systems.
@@ -77,8 +80,9 @@ func ListCronJobs() ([]CronJob, error) {
 	return listCronJobs()
 }
 
-// systemdDetectPath 是 detectLinuxServiceManager 探测的 systemd 运行目录，
-// 提为包级变量以便测试注入不存在的路径覆盖非 systemd 分支。
+// systemdDetectPath is the systemd runtime directory probed by
+// detectLinuxServiceManager, hoisted into a package-level variable so tests can
+// inject a nonexistent path to cover the non-systemd branch.
 var systemdDetectPath = "/run/systemd"
 
 // detectLinuxServiceManager detects which service manager is in use.

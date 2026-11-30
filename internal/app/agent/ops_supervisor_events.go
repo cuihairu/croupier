@@ -16,7 +16,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// 事件类型闭集（SupervisorEvent.event；面板与文档共用此命名）。
+// Closed set of event types (SupervisorEvent.event; panel and docs share this naming).
 const (
 	supervisorEventDetectDown        = "detect_down"
 	supervisorEventAutoRestart       = "auto_restart"
@@ -25,24 +25,24 @@ const (
 	supervisorEventResourceOverLimit = "resource_over_limit"
 	supervisorEventManualStart       = "manual_start"
 	supervisorEventManualStop        = "manual_stop"
-	// schedule_fire 是定时动作事件（§10.6 调度状态）：与 manual_* 分型，
-	// 四类状态在事件流里可分辨（message 带 action 与 cron）。
+	// schedule_fire is the scheduled-action event (§10.6 schedule state): typed apart
+	// from manual_*, the four states are distinguishable in the event stream (message carries action and cron).
 	supervisorEventScheduleAction = "schedule_fire"
-	// update_applied / update_rolled_back 是更新状态事件（§10.4）：message 带
-	// 旧→新指纹；回滚同样留痕（rolledBackTo=旧指纹）。持久查询主入口=execlog。
+	// update_applied / update_rolled_back are update-state events (§10.4): message carries
+	// the old→new fingerprint; rollbacks leave a trail too (rolledBackTo=old fingerprint). Durable query main entry = execlog.
 	supervisorEventUpdateApplied    = "update_applied"
 	supervisorEventUpdateRolledBack = "update_rolled_back"
-	// schedule_paused / schedule_resumed 是调度暂停/恢复事件（§10.2 暂停与恢复
-	// 暂停对象=调度）：维护窗口意图留痕，恢复同样留痕（message 带原因）。
+	// schedule_paused / schedule_resumed are schedule pause/resume events (§10.2 pause and resume,
+	// pause target = the schedule): maintenance-window intent is recorded, resume is recorded too (message carries the reason).
 	supervisorEventSchedulePaused  = "schedule_paused"
 	supervisorEventScheduleResumed = "schedule_resumed"
 
-	// flagBreakerTripped 追加在快照 flags 上（BROKEN 态恒带）。
+	// flagBreakerTripped is appended to snapshot flags (always present in BROKEN state).
 	flagBreakerTripped = "breaker_tripped"
 )
 
-// supervisorEventRingSize 是 agent 侧事件环容量。server 侧内存环同为 500
-// 上限（设计 §3.6）；agent 离线重连后一次上报最多补送这么多条。
+// supervisorEventRingSize is the agent-side event ring capacity. The server-side
+// in-memory ring caps at the same 500 (design §3.6); after an agent reconnects offline, a single report delivers at most this many backfilled events.
 const supervisorEventRingSize = 500
 
 // supervisorEventLog is the agent-side supervisor event record: an in-memory
@@ -168,7 +168,7 @@ func (l *supervisorEventLog) ReadTail(maxBytes int64) (content []byte, fileName 
 	if _, err = f.ReadAt(buf, size-maxBytes); err != nil {
 		return nil, filepath.Base(path), false, err
 	}
-	// 对齐到下一个行首，保证下载内容都是完整 JSON 行。
+	// Align to the next line start so the downloaded content holds whole JSON lines.
 	if idx := bytes.IndexByte(buf, '\n'); idx >= 0 && idx+1 < len(buf) {
 		buf = buf[idx+1:]
 	}

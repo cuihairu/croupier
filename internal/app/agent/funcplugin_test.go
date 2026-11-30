@@ -7,14 +7,14 @@ import (
 )
 
 // TestWithFunctionPluginsScopeBoundary pins the assembly-side scope
-// defense (todo.md:35, 8508540 口径): plugin hosting requires the
+// defense (todo.md:35, per 8508540): plugin hosting requires the
 // sidecar's own validated game/env binding — a blank upstream scope
 // refuses to start hosting, and a nil/empty config is a no-op.
 func TestWithFunctionPluginsScopeBoundary(t *testing.T) {
 	t.Run("blank upstream scope refuses hosting", func(t *testing.T) {
 		app := NewWithConfigDir("127.0.0.1:1", "agent-1", t.TempDir())
 		t.Cleanup(app.Stop)
-		// 无 WithUpstreamMetadata：upstream 的 game/env 为空。
+		// No WithUpstreamMetadata: the upstream game/env is empty.
 		err := app.WithFunctionPlugins(&FunctionPluginsConfig{
 			Plugins: []FunctionPluginConfig{{Name: "httpget", Command: "./httpget", Timeout: time.Second}},
 		})

@@ -11,7 +11,7 @@ import (
 
 // FunctionPluginConfig declares one external function adapter plugin
 // process (todo.md:35). Wire-adjacent shape converted by cmd; Enabled
-// nil defaults to enabled (默认集成). Compiled in both builds: the
+// nil defaults to enabled (integrated by default). Compiled in both builds: the
 // no_go_plugin build still parses the config to fail closed on plugin
 // declarations.
 type FunctionPluginConfig struct {
@@ -24,7 +24,7 @@ type FunctionPluginConfig struct {
 
 // FunctionPluginsConfig is the functions.plugins face of the sidecar
 // config (todo.md:35). Enabled is the runtime master switch — nil
-// defaults to true (默认集成, mirroring synthetics.pluginsEnabled);
+// defaults to true (integrated by default, mirroring synthetics.pluginsEnabled);
 // false keeps every plugin subprocess never launched and dispatch
 // degrades with an explicit plugin_disabled cause. No plugin subprocess
 // is launched unless a plugin is declared here.

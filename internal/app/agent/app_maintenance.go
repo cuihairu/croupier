@@ -57,8 +57,8 @@ func (a *App) startExtensionSync(ctx context.Context) {
 		return
 	}
 	interval := parseDurationEnv("CROUPIER_EXTENSION_SYNC_INTERVAL", 30*time.Second)
-	// ARCH-021：受限机器身份 token（CROUPIER_EXTENSION_SYNC_TOKEN）；空=不
-	// 携带，服务端 401 拒绝（不静默降级为未认证访问）。
+	// ARCH-021: restricted machine identity token (CROUPIER_EXTENSION_SYNC_TOKEN);
+	// empty = not sent, the server rejects with 401 (no silent fallback to unauthenticated access).
 	syncToken := strings.TrimSpace(os.Getenv("CROUPIER_EXTENSION_SYNC_TOKEN"))
 	a.extensionPuller = NewExtensionSyncPuller(baseURL, a.agentID, syncToken, interval, a.extensionRuntime)
 	a.extensionPuller.Start(ctx)

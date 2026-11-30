@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-// systemdRunnerNotSupported 是非 linux 平台的 systemdRunner 默认实现：
-// 明确报「不支持」而非静默失败。抽为具名函数使该路径可被单测直接调用
-// （linux 构建下 init() 在包初始化阶段替换 systemdRunner，匿名字面量体
-// 永不被执行、覆盖数据恒 0）。
+// systemdRunnerNotSupported is the default systemdRunner implementation on non-linux platforms:
+// it reports "not supported" explicitly rather than failing silently. Extracting it into a named
+// function makes this path directly callable from unit tests (under linux builds init() replaces
+// systemdRunner at package initialization, so the anonymous literal body never runs, coverage stays 0).
 func systemdRunnerNotSupported(args ...string) ([]byte, error) {
 	return nil, errors.New("systemctl invocation is not supported on this platform")
 }
@@ -225,7 +225,7 @@ func extractBinaryPath(line string) string {
 	if !strings.Contains(line, "path=") {
 		return ""
 	}
-	// 上方 Contains 已保证 Index 必命中，start < 0 为死分支，已删除。
+	// The Contains call above guarantees Index will hit; the start < 0 dead branch has been removed.
 	start := strings.Index(line, "path=")
 	start += len("path=")
 	rest := line[start:]

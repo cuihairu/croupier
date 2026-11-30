@@ -1,11 +1,14 @@
 package agent
 
-// 定时动作调度（agent-supervisor-design §10.6 调度状态）：调度入口统一一份
-// schedule 模型（与 server 侧 internal/tasks/scheduler 同一 ParseCron），但
-// 定时触发与恢复环是两条执行路径——本文件只做「到点触发」，触发走显式动作
-// 同一漏斗（doStart/doStop/doRestart，desired-state 与 supervisor 事件随流）；
-// scheduled stop 与手动停同信号（stopCh），恢复环不会把定时停误判为崩溃拉起；
-// 探测窗口不馈入调度（两路互不喂状态）。
+// Scheduled action dispatch (agent-supervisor-design §10.6 scheduling state): the
+// dispatch entry shares a single schedule model (same ParseCron as the server-side
+// internal/tasks/scheduler), but timed firing and the recovery loop are two separate
+// execution paths — this file only does "fire-on-schedule", with firing going through
+// the same funnel as explicit actions (doStart/doStop/doRestart; desired-state and
+// supervisor events ride along); a scheduled stop shares the same signal (stopCh)
+// with a manual stop, so the recovery loop never mistakes a scheduled stop for a
+// crash restart; probe windows do not feed into scheduling (the two paths never
+// exchange state).
 
 import (
 	"fmt"
@@ -84,8 +87,10 @@ func (s *OpsServer) scheduleTick(now time.Time) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		// §10.2 调度暂停：维护窗口内 cron 冻结，进程运行态不动。暂停期间
-		// 不写 schedFired——恢复后下一匹配槽照常触发（无补跑，crond 语义）。
+		// §10.2 schedule pause: cron is frozen during a maintenance window while
+		// the process run state stays untouched. schedFired is not written during
+		// the pause — after resume the next matching slot fires as usual (no
+		// catch-up, crond semantics).
 		if s.isSchedulePaused(name) {
 			continue
 		}
@@ -115,10 +120,12 @@ func (s *OpsServer) fireScheduled(name string, entry processScheduleEntry) {
 
 	if !ok {
 		if entry.Action == ScheduleActionStop {
-			// 幂等：实例不存在即无可停（未启动/已被停），无事件无副作用。
+			// Idempotent: no instance means nothing to stop (never started / already
+			// stopped); no events, no side effects.
 			return
 		}
-		// start/restart 面向未物化实例：与 StartProcess 同路物化。
+		// start/restart target a not-yet-materialized instance: materialize it
+		// through the same path as StartProcess.
 		s.mu.RLock()
 		cfg, hasCfg := s.config.ManagedProcesses[name]
 		s.mu.RUnlock()

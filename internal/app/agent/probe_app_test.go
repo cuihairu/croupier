@@ -11,9 +11,9 @@ import (
 	"github.com/cuihairu/croupier/core/healthprobe"
 )
 
-// WithProbeConfig 装配面（§12 R2）：配置合法才起装配，非法即报错——观测面
-// 配置错了却静默不探，比直接报错危险。
-// newProbeTestApp 构造带 upstream 的 App（upstream 只作装配依赖，不拨号）。
+// WithProbeConfig assembly face (§12 R2): assemble only when the config is valid, error
+// otherwise — a broken observability config that silently skips probing is more dangerous than erroring.
+// newProbeTestApp builds an App with an upstream (upstream is only an assembly dependency, no dialing).
 func newProbeTestApp(t *testing.T) *App {
 	t.Helper()
 	return New("127.0.0.1:1", "agent-probe-test")
@@ -29,7 +29,7 @@ func TestWithProbeConfigAssembles(t *testing.T) {
 	require.NotNil(t, pm)
 	assert.Len(t, pm.Probes(), 1)
 
-	// 统计折进 metrics 批量面（正常态聚合面，§13.1）。
+	// Stats fold into the metrics batch face (healthy-state aggregation face, §13.1).
 	pm.ProbeManagerOnce(context.Background())
 	stats := pm.DrainProbeStats()
 	require.Len(t, stats, 1)
@@ -45,7 +45,7 @@ func TestWithProbeConfigRejectsInvalid(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, app.ProbeManager(), "invalid config must not leave a half-assembled probe face")
 
-	// 重名目标会让上行路由串台，必须拒收。
+	// Duplicate target names would cross-wire upstream routing and must be rejected.
 	err = app.WithProbeConfig(&ProbeConfig{Targets: []healthprobe.TargetConfig{
 		{Name: "dup", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget},
 		{Name: "dup", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget},
@@ -56,15 +56,15 @@ func TestWithProbeConfigRejectsInvalid(t *testing.T) {
 
 func TestWithProbeConfigNilIsNoop(t *testing.T) {
 	app := newProbeTestApp(t)
-	// 无 probe: 段 = 无探测面（R4 契约不变：nil 配置仍不装配）。
+	// No probe: section = no probe face (R4 contract unchanged: a nil config still does not assemble).
 	require.NoError(t, app.WithProbeConfig(nil))
 	assert.Nil(t, app.ProbeManager())
-	// 有 probe: 段但 targets 为空 = 合法声明（空静态 + 动态可增删，R4 起装配）。
+	// A probe: section with empty targets = a valid declaration (empty static + dynamic add/remove; assembled since R4).
 	require.NoError(t, app.WithProbeConfig(&ProbeConfig{}))
 	assert.NotNil(t, app.ProbeManager())
 	assert.Empty(t, app.ProbeManager().DynamicTargets())
 
-	// 未配置探测时启动路径不 panic。
+	// The start path does not panic when probing is not configured.
 	app.startProbes(context.Background())
 
 	var nilApp *App
@@ -93,8 +93,8 @@ func TestStartProbesStopsOnCancel(t *testing.T) {
 	stopped := make(chan struct{})
 	go func() {
 		app.startProbes(ctx)
-		// startProbes 自身立即返回（内部起 goroutine）；等一小段确认探针
-		// goroutine 也随 ctx 退出：context 取消后不再产生新统计窗口。
+		// startProbes itself returns immediately (it spawns a goroutine internally); wait briefly
+		// to confirm the probe goroutine also exits with ctx: after the context is cancelled, no new stats windows are produced.
 		time.Sleep(60 * time.Millisecond)
 		cancel()
 		time.Sleep(30 * time.Millisecond)

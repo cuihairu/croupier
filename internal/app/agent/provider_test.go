@@ -719,9 +719,9 @@ providers:
 	}
 }
 
-// provider 注册必须把 providers.yaml 声明的 scope 带进 Instance.Metadata：
-// upstream buildProviders 只认 metadata 的 gameId/env 键组装 AgentProcess，
-// 服务端 validateProviderScope 硬切规则把空 scope 判为 provider_scope_mismatch。
+// Provider registration must carry the scope declared in providers.yaml into Instance.Metadata:
+// upstream buildProviders only assembles AgentProcess from the metadata gameId/env keys;
+// the server-side validateProviderScope hard-fail rule reports an empty scope as provider_scope_mismatch.
 func TestProviderManagerRegisterCarriesScopeMetadata(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -772,8 +772,8 @@ providers:
 		t.Errorf("metadata env = %q, want dev", meta["env"])
 	}
 
-	// 未显式声明 scope 的 provider 不回退继承：metadata 键存在但为空，
-	// 由服务端按硬切规则报 provider_scope_mismatch（作用域规范 §14）。
+	// Providers without an explicitly declared scope do not fall back to inheritance: the metadata keys
+	// exist but stay empty, and the server reports provider_scope_mismatch per the hard-fail rule (scope spec §14).
 	emptyDir, err := os.MkdirTemp("", "provider-scope-empty-*")
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)
@@ -809,8 +809,8 @@ providers:
 	}
 }
 
-// provider 方法描述必须透传 openapi spec 推导出的 inputSchema——
-// 服务端契约落库与仪表盘表单生成都依赖它（players.* 空表单根因）。
+// Provider method descriptors must pass through the inputSchema derived from the openapi spec —
+// both server-side contract persistence and dashboard form generation depend on it (root cause of empty players.* forms).
 func TestProviderManagerLoadCarriesInputSchema(t *testing.T) {
 	specServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

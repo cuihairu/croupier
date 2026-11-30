@@ -139,8 +139,9 @@ func getServiceStatusPlatform(name string) (*ServiceStatusDetail, error) {
 	}, nil
 }
 
-// schtasksQuery 是 Windows 计划任务采集的包级接缝：生产为真实 exec 调用，
-// windows 测试可注入固定输出驱动解析/过滤分支（与 listCronJobs 接缝同法）。
+// schtasksQuery is the package-level seam for Windows scheduled-task collection:
+// the real exec call in production; windows tests can inject fixed output to
+// drive the parse/filter branches (same technique as the listCronJobs seam).
 var schtasksQuery = runSchtasksQuery
 
 func runSchtasksQuery() ([]byte, error) {
@@ -151,13 +152,17 @@ func runSchtasksQuery() ([]byte, error) {
 	return out, nil
 }
 
-// listCronJobsPlatform 采集 Windows 计划任务（schtasks /query /fo csv /v）。
-// #24：此前 Windows 恒返回 not available，宿主机任务只覆盖 linux crontab；
-// 现经 ParseSchtasksCSV 解析后按来源字段映射 CronJob（TaskName→SourceFile、
-// Task To Run→Command、Run As User→User、Scheduled Task State→Enabled）。
-// \Microsoft\ 内置任务（数百条、非 GM 关注点）在采集端剔除。
-// 已知边界：非英文 locale 下 schtasks 列名为译文且输出为 OEM 代码页，
-// 结构解析走固定下标回退仍正确，但中文内容可能显示乱码（不引入编码转换依赖）。
+// listCronJobsPlatform collects Windows scheduled tasks (schtasks /query /fo csv /v).
+// #24: previously Windows always returned not available and host tasks only
+// covered linux crontab; now the output is parsed by ParseSchtasksCSV and mapped
+// onto CronJob by source field (TaskName→SourceFile,
+// Task To Run→Command, Run As User→User, Scheduled Task State→Enabled).
+// Built-in tasks under \Microsoft\ (hundreds of entries, not a GM concern) are
+// dropped at collection time.
+// Known boundary: under a non-English locale the schtasks column names are
+// translated and the output uses an OEM code page; structural parsing via the
+// fixed-index fallback stays correct, but Chinese content may render as mojibake
+// (no encoding-conversion dependency is introduced).
 func listCronJobsPlatform() ([]CronJob, error) {
 	out, err := schtasksQuery()
 	if err != nil {

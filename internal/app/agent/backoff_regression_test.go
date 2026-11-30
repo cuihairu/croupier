@@ -9,9 +9,11 @@ import (
 	"github.com/cuihairu/croupier/core/backoff"
 )
 
-// 退避旋钮回归（原 newReconnectBackOff/newSyncBackOff 断言随 K2 上收迁移至
-// core/backoff 与 core/register 默认档）：此处只断言 core/backoff 对外构造器
-// 仍产出 sidecar 历史同款参数，防上收后默认档漂移。
+// Backoff knob regression (the original newReconnectBackOff/newSyncBackOff
+// assertions moved to the core/backoff and core/register default tiers as
+// part of the K2 uplift): only assert that the core/backoff public
+// constructors still produce the sidecar's historical parameters, guarding
+// against default-tier drift after the uplift.
 
 func TestCoreBackoffMatchesLegacyAgentKnobs(t *testing.T) {
 	d := backoff.Exponential(5*time.Second, 60*time.Second, 1.5)

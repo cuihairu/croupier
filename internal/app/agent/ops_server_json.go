@@ -62,9 +62,10 @@ func (s *OpsServer) GetServiceStatusJSON(ctx context.Context, jsonReq []byte) ([
 
 // ListCronJobsJSON handles ListCronJobsRequest via JSON
 func (s *OpsServer) ListCronJobsJSON(ctx context.Context) ([]byte, error) {
-	// 覆盖边界说明：linux 的 listCronJobsPlatform 恒返回 nil error（所有
-	// 目录读取失败均静默跳过），此 err 分支仅 windows/stub 平台可达，
-	// linux 测试构建不可覆盖。
+	// Coverage boundary note: linux listCronJobsPlatform always returns nil
+	// error (every directory read failure is silently skipped); this err
+	// branch is reachable only on windows/stub platforms and cannot be
+	// covered by linux test builds.
 	jobs, err := ListCronJobs()
 	if err != nil {
 		return nil, err

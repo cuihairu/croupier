@@ -1,8 +1,8 @@
 package agent
 
-// C 批覆盖补齐（upstream.go syncOnce）：注册响应携带 warnings 时必须落
-// agent 日志（注册错误黑洞修复的双通道之一）。通过 setClient 注入返回
-// warnings 的 stub control client，确定性驱动，无时序依赖。
+// Batch C coverage supplement (upstream.go syncOnce): when a registration response carries warnings
+// they must land in the agent log (one of the two channels fixing the registration-error black hole).
+// A stub control client returning warnings is injected via setClient, deterministic, no timing dependence.
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	agentv1 "github.com/cuihairu/croupier/pkg/pb/croupier/agent/v1"
 )
 
-// warningRegisterClientC 的 Register 恒返回带 warnings 的成功响应。
+// warningRegisterClientC's Register always returns a successful response carrying warnings.
 type warningRegisterClientC struct{}
 
 func (warningRegisterClientC) Connected() bool { return true }
@@ -49,8 +49,8 @@ func (warningRegisterClientC) SendMetricEvent(context.Context, []byte) error { r
 
 func (warningRegisterClientC) SendAlertEvent(context.Context, []byte) error { return nil }
 
-// syncOnce：注册响应带 warnings 时走 Warn 分支并正常完成同步，不视为
-// 注册失败。
+// syncOnce: when the registration response carries warnings it takes the Warn branch and
+// completes the sync normally; it is not treated as a registration failure.
 func TestCoverageC_SyncOnce_RegisterWarningsLogged(t *testing.T) {
 	client := NewUpstreamClient("127.0.0.1:1", "agent-cov-c", agentlocal.NewLocalStore(), &UpstreamMetadata{
 		GameID:  "demo_game",

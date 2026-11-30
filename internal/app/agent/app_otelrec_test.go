@@ -9,7 +9,7 @@ import (
 	"github.com/cuihairu/croupier/core/otelrec"
 )
 
-// fakeRecorder 记录事件（mutex 保护：fireOnConnected 可能来自任意 goroutine）。
+// fakeRecorder records events (mutex-protected: fireOnConnected may come from any goroutine).
 type fakeRecorder struct {
 	mu           sync.Mutex
 	starts       int
@@ -52,7 +52,7 @@ func (f *fakeRecorder) Count(_ context.Context, event string, n int64, attrs map
 }
 func (f *fakeRecorder) Observe(context.Context, string, float64, map[string]string) {}
 
-// SetRecorder(nil) 回退 noop（默认关闭=零开销路径契约）。
+// SetRecorder(nil) falls back to noop (default-off = zero-overhead path contract).
 func TestAppSetRecorderNilFallsBackToNoop(t *testing.T) {
 	a := New("addr", "agent")
 	a.SetRecorder(nil)
@@ -61,7 +61,7 @@ func TestAppSetRecorderNilFallsBackToNoop(t *testing.T) {
 	}
 }
 
-// 缺省（未装配）recorder 为非 nil noop：任何调用点无需判空。
+// The default (unassembled) recorder is a non-nil noop: no call site needs a nil check.
 func TestAppRecorderDefaultsToNoop(t *testing.T) {
 	a := New("addr", "agent")
 	if a.rec == nil {
@@ -69,7 +69,7 @@ func TestAppRecorderDefaultsToNoop(t *testing.T) {
 	}
 }
 
-// OnConnected 链：recorder.Connected 先触发，用户回调随后（不丢用户回调）。
+// OnConnected chain: recorder.Connected fires first, then the user callback (the user callback is never lost).
 func TestAppOnConnectedChainsRecorderAndUserCallback(t *testing.T) {
 	a := New("addr", "agent")
 	rec := &fakeRecorder{}
@@ -90,8 +90,8 @@ func TestAppOnConnectedChainsRecorderAndUserCallback(t *testing.T) {
 	}
 }
 
-// OnDisconnected 链：recorder.Disconnected(err) 先触发，用户回调随后。
-// SetRecorder 已把链装到上游槽位，直接经该槽位触发（白盒）。
+// OnDisconnected chain: recorder.Disconnected(err) fires first, then the user callback.
+// SetRecorder already wired the chain into the upstream slot; trigger directly through that slot (white-box).
 func TestAppOnDisconnectedChainsRecorderAndUserCallback(t *testing.T) {
 	a := New("addr", "agent")
 	rec := &fakeRecorder{}
@@ -117,5 +117,5 @@ func TestAppOnDisconnectedChainsRecorderAndUserCallback(t *testing.T) {
 	}
 }
 
-// 断言 fakeRecorder 实现 Recorder（契约编译期检查）。
+// Asserts that fakeRecorder implements Recorder (compile-time contract check).
 var _ otelrec.Recorder = (*fakeRecorder)(nil)

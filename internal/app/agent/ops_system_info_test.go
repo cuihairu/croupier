@@ -1,8 +1,11 @@
 package agent
 
-// §10.5 指纹可先落项用例：SystemInfo 自报 agent 二进制内容 sha256（运行
-// 实例指纹，spawn 语义：进程不重启值不变）——失联排查锚点与自升级指纹
-// 面的 wire 前置，不依赖 §10.5 四项拍板。
+// §10.5 fingerprint item that can land first: SystemInfo self-reports the
+// sha256 of the agent binary contents (running instance fingerprint; spawn
+// semantics: the value stays the same as long as the process is not
+// restarted) — an anchor for lost-contact triage and the wire prerequisite
+// for the self-upgrade fingerprint surface, without depending on the four
+// §10.5 decisions.
 
 import (
 	"os"
@@ -27,7 +30,8 @@ func TestGetSystemInfoCarriesSelfBinaryFingerprint(t *testing.T) {
 }
 
 func TestSelfBinaryFingerprintStableAcrossCalls(t *testing.T) {
-	// spawn 语义：同进程内重复取值不变（缓存一次，不做重复 IO）。
+	// spawn semantics: repeated reads within the same process are stable
+	// (cached once, no repeated IO).
 	a := GetSystemInfo("agent-a", "test", nil).GetAgentBinarySha256()
 	b := GetSystemInfo("agent-a", "test", nil).GetAgentBinarySha256()
 	assert.Equal(t, a, b)

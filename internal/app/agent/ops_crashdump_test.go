@@ -23,7 +23,7 @@ func TestScanLinuxCoreDumpsParsesFilenameMetadata(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, name), []byte("z"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// 非法名与子目录必须被跳过。
+	// Invalid names and subdirectories must be skipped.
 	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,8 @@ func TestScanWindowsReportDirPicksLargestDump(t *testing.T) {
 	}
 	got := entries[0]
 	if got.SizeBytes != 99 || got.Executable != "AppCrash_MyGame_exe" && got.Executable != "AppCrash_MyGame" {
-		// 目录名整体进 exe（首段正则），大小取最大文件。
+		// The whole directory name goes into exe (first-segment regex); size
+		// takes the largest file.
 		t.Fatalf("windows metadata wrong: %+v", got)
 	}
 }
@@ -177,7 +178,7 @@ func TestScanCrashDumpDirUnsupportedPlatformKeepsRawMetadata(t *testing.T) {
 	}
 }
 
-// dirEntryStub 只实现 scanWindowsReportDir 用到的表面。
+// dirEntryStub implements only the surface used by scanWindowsReportDir.
 type dirEntryStub struct{ name string }
 
 func (d dirEntryStub) Name() string               { return d.name }

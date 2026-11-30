@@ -10,8 +10,8 @@ import (
 	agentlocal "github.com/cuihairu/croupier/internal/platform/agentlocal"
 )
 
-// writeProviderFixture 生成 tmpDir：spec.json（可空，空则 static methods）
-// + providers.yaml（version 可空，空则不写 config.version 键）。
+// writeProviderFixture builds a tmpDir: spec.json (optional; absent means static
+// methods) + providers.yaml (version optional; absent means no config.version key).
 func writeProviderFixture(t *testing.T, specDoc map[string]any, configVersion string) string {
 	t.Helper()
 	dir := t.TempDir()

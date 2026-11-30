@@ -64,9 +64,9 @@ func (a *App) Stop() {
 		a.funcHost.Stop()
 		a.funcHost = nil
 	}
-	// Stop local TCP server（localServer 经锁快照读取，与 StartLocalServer
-	// 的发布同步；启动未完成即收到停止信号时此处看到 nil，与原 nil 检查
-	// 语义一致）
+	// Stop local TCP server (localServer is read via a lock-held snapshot,
+	// in sync with the StartLocalServer publication; a stop signal before
+	// startup completes sees nil here, same as the original nil check)
 	a.localServerMu.Lock()
 	ls := a.localServer
 	a.localServerMu.Unlock()

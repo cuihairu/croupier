@@ -71,10 +71,11 @@ func (s *OpsServer) PushFile(ctx context.Context, req *opsv1.PushFileRequest) (*
 			return nil, fmt.Errorf("push target parent escapes allowed base dir")
 		}
 	}
-	// Target itself may be a pre-existing symlink (审核发现 724)：os.WriteFile
-	// 会跟随目标符号链接写到 PushBaseDir 之外。解析目标本身并校验其真实
-	// 路径仍在 base 内；同时后续写用 O_NOFOLLOW，阻止「检查→写」窗口内的
-	// TOCTOU（换入符号链接）。
+	// Target itself may be a pre-existing symlink (review finding 724):
+	// os.WriteFile would follow it and write outside PushBaseDir. Resolve the
+	// target itself and verify its real path still stays inside base; the
+	// later write also uses O_NOFOLLOW to block TOCTOU (symlink swap-in)
+	// within the check→write window.
 	if realTarget, err := filepath.EvalSymlinks(absTarget); err == nil {
 		relT, errT := filepath.Rel(realBase, realTarget)
 		if errT != nil || relT == ".." || strings.HasPrefix(relT, ".."+string(filepath.Separator)) {

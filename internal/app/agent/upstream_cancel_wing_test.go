@@ -1,8 +1,10 @@
-// 覆盖率巡检第二十轮（wt-api）：upstream.go updateLoop 退出时
-// defer 的 timer.Stop 翼（364-365）收口——ctx 取消时去抖 timer 仍在
-// 待触发期（非 nil），defer 必须停表防泄漏。既有用例（debounce 100ms
-// 到期后 nil 再取消）只盖 nil 翼；本例 debounce 10s + 取消前必在
-// 待触发窗口，确定性触达非 nil 翼。
+// Coverage patrol round twenty (wt-api): close out the deferred timer.Stop wing
+// (364-365) of the upstream.go updateLoop exit — when the ctx is cancelled while
+// the debounce timer is still in its pending window (non nil), the defer must
+// stop the timer to prevent a leak. The existing case (debounce 100ms expires,
+// timer is nil, then cancel) only covers the nil wing; this case uses a 10s
+// debounce + a cancel that is necessarily inside the pending window,
+// deterministically reaching the non-nil wing.
 package agent
 
 import (
@@ -27,15 +29,16 @@ func TestUpstreamUpdateLoopCancelWithPendingTimer_StopsTimer(t *testing.T) {
 		close(exited)
 	}()
 
-	// 一条消息创建 timer（10s 内不可能到期），随后立即取消：
-	// select 只有 ctx.Done 就绪 → 退出路径执行 defer Stop（非 nil 翼）
+	// One message creates the timer (it cannot expire within 10s), then cancel
+	// immediately: only ctx.Done is ready in the select → the exit path runs
+	// defer Stop (the non-nil wing)
 	client.updateCh <- struct{}{}
 	time.Sleep(50 * time.Millisecond)
 	cancel()
 
 	select {
 	case <-exited:
-		// loop 已退出（defer Stop 已执行），且未发生任何 sync 出站
+		// The loop has exited (defer Stop has run) and no sync egress happened
 	case <-time.After(2 * time.Second):
 		t.Fatal("updateLoop 未随 ctx 取消退出")
 	}

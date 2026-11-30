@@ -305,20 +305,20 @@ func TestBuildProviders_AddrVersionBackfill(t *testing.T) {
 	assert.Equal(t, "7.7", procs[0].Version)
 }
 
-// composeLabels nil receiver：防御性兜底直接返回 nil。
+// composeLabels nil receiver: defensive fallback returns nil directly.
 func TestUpstreamComposeLabels_NilReceiver(t *testing.T) {
 	var c *UpstreamClient
 	assert.Nil(t, c.composeLabels())
 }
 
-// notifyUpdate：channel 空时写入通知；channel 满（已有一条待处理）时丢弃不阻塞。
+// notifyUpdate: writes a notification when the channel is empty; drops without blocking when the channel is full (one pending already).
 func TestUpstreamNotifyUpdate_DropWhenFull(t *testing.T) {
 	c := &UpstreamClient{updateCh: make(chan struct{}, 1)}
 
 	c.notifyUpdate()
 	assert.Len(t, c.updateCh, 1, "空 channel 应写入通知")
 
-	// 已有一条通知时再次触发：select 走 default 丢弃，不阻塞、不堆积。
+	// Triggering again while one notification is pending: select takes the default branch and drops; no blocking, no buildup.
 	c.notifyUpdate()
 	assert.Len(t, c.updateCh, 1, "满 channel 应丢弃新通知")
 
@@ -327,9 +327,9 @@ func TestUpstreamNotifyUpdate_DropWhenFull(t *testing.T) {
 	assert.Len(t, c.updateCh, 1, "消费后再触发应重新写入")
 }
 
-// TestAppStartLocalServer_ServeErrorLoggedViaSeam 经 serveLocal 注入点注入
-// 非 Canceled 错误，驱动 StartLocalServer 的错误日志分支（listener 在函数
-// 内部构造，生产无法触发 Accept 故障路径；Canceled 则被静默吞掉）。
+// TestAppStartLocalServer_ServeErrorLoggedViaSeam injects a non-Canceled error through the serveLocal
+// seam to drive the error-log branch of StartLocalServer (the listener is constructed inside the
+// function, so the Accept failure path cannot be triggered in production; Canceled is silently swallowed).
 func TestAppStartLocalServer_ServeErrorLoggedViaSeam(t *testing.T) {
 	app := NewWithConfigDir("", "agent-serve-err", t.TempDir())
 	app.SetLocalAddr("127.0.0.1:0")
@@ -356,7 +356,7 @@ func TestAppStartLocalServer_ServeErrorLoggedViaSeam(t *testing.T) {
 	serveErr <- firstServeErr
 	require.ErrorContains(t, app.Run(context.Background()), "agent local server failed: accept: emfile")
 
-	// context.Canceled 被排除：注入 Canceled 不产生日志分支，但 serve 调用本身可达。
+	// context.Canceled is excluded: injecting Canceled does not produce the log branch, but the serve call itself is reachable.
 	app2 := NewWithConfigDir("", "agent-serve-cancel", t.TempDir())
 	app2.SetLocalAddr("127.0.0.1:0")
 	cancelServed := make(chan struct{}, 2)

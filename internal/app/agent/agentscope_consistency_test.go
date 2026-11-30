@@ -9,16 +9,19 @@ import (
 	syntheticsconfig "github.com/cuihairu/croupier/agents/synthetics/config"
 )
 
-// TestFourAgentKindsRejectBlankGameScope（todo.md:29）：sidecar/devops/
-// capture/synthetics 四类 agent 的显式归属口径一致——gameId/env 去空白后
-// 必须非空，空/空白一律确定拒绝，不隐式回落 dev/prod/default。
-// synthetics 的同断言另在 agents/synthetics/config 的无 tag 测试中覆盖，
-// 保证 no_go_plugin 裁剪构建下同效。
+// TestFourAgentKindsRejectBlankGameScope (todo.md:29): sidecar/devops/
+// capture/synthetics — the four agent kinds share one explicit-ownership rule:
+// gameId/env must be non-empty after trimming; blank/whitespace is always
+// rejected deterministically, never implicitly falling back to dev/prod/default.
+// The same assertion for synthetics is also covered by a tagless test in
+// agents/synthetics/config, so it holds equally under the no_go_plugin trimmed
+// build.
 func TestFourAgentKindsRejectBlankGameScope(t *testing.T) {
 	blanks := []string{"", "   ", "\t\n"}
 
-	// gameID(env string, blank string) 返回把 scope 字段替换成 blank 后的
-	// 校验结果；valid 各返回该类最小合法配置（capture/sidecar 业务块缺省关）。
+	// gameID(env string, blank string) returns the validation result with that
+	// scope field replaced by blank; valid would return each kind's minimal valid
+	// config (capture/sidecar business blocks default to off).
 	kinds := []struct {
 		name   string
 		gameID func(blank string) error
@@ -77,7 +80,8 @@ func TestFourAgentKindsRejectBlankGameScope(t *testing.T) {
 				t.Errorf("%s: blank env=%q accepted", k.name, blank)
 			}
 		}
-		// 合法 scope 必须通过（防止“全都拒绝、合法也拒绝”的假收口）。
+		// A valid scope must pass (guards against a fake closure that rejects
+		// everything, valid inputs included).
 		if err := k.gameID("demo"); err != nil {
 			t.Errorf("%s: valid gameId rejected: %v", k.name, err)
 		}
@@ -87,7 +91,8 @@ func TestFourAgentKindsRejectBlankGameScope(t *testing.T) {
 	}
 }
 
-// syntheticsConfig 构造最小合法 synthetics 配置（业务块合法，仅 scope 可注入）。
+// syntheticsConfig builds a minimal valid synthetics config (the business block
+// is valid; only the scope is injectable).
 func syntheticsConfig(gameID, env string) syntheticsconfig.Config {
 	return syntheticsconfig.Config{
 		Agent: syntheticsconfig.Agent{ID: "a", ServerAddr: "s", GameID: gameID, Env: env},
