@@ -1,7 +1,7 @@
-// playersAPI 是一个最小的「游戏方 HTTP 服务」教学实现：
-// 内存 players CRUD + kick 行为操作，并在 /openapi.json 导出自身契约。
+// playersAPI is a minimal teaching implementation of a "game-side HTTP service":
+// in-memory players CRUD plus a kick action, exporting its own contract at /openapi.json.
 //
-// Agent 侧的 openapi provider 通过 providers.yaml 指向该服务：
+// The Agent-side openapi provider points at this service via providers.yaml:
 //
 //	providers:
 //	  players:
@@ -13,8 +13,8 @@
 //	      baseUrl: "http://127.0.0.1:8091"
 //	      openapiSpec: "http://127.0.0.1:8091/openapi.json"
 //
-// 之后 Agent 会把文档中的每个 operation 注册为函数
-// players.<operationId>（如 players.player.list），Server 目录即可见、可调用。
+// The Agent then registers every operation in the document as a function
+// players.<operationId> (e.g. players.player.list), visible/callable in the Server catalog.
 package main
 
 import (
@@ -31,10 +31,10 @@ type player struct {
 	Level int    `json:"level"`
 }
 
-// playersAPI 持有内存数据。真实游戏方服务替换成自己的存储与业务即可，
-// 需要保持不变的只有两件事：
-//  1. REST 形状（method + path 结构）——平台用它推导 capability；
-//  2. /openapi.json 与实现一致——Agent 注册的函数契约来自它。
+// playersAPI holds in-memory data. A real service swaps in its own storage and logic;
+// only two things must stay unchanged:
+//  1. REST shape (method + path structure) — the platform derives capability from it;
+//  2. /openapi.json matches the implementation — the Agent's contracts come from it.
 type playersAPI struct {
 	mu     sync.Mutex
 	byID   map[string]*player
@@ -68,8 +68,8 @@ func (a *playersAPI) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /players/{id}/kick", a.kick)
 }
 
-// list 响应 GET /players。响应是 {items, total} 且请求带 page/page_size 查询
-// 参数时，平台会识别分页语义并自动生成列表页的分页绑定。
+// list handles GET /players. A {items, total} response with page/page_size query
+// parameters lets the platform recognize pagination and generate the list page's bindings.
 func (a *playersAPI) list(w http.ResponseWriter, r *http.Request) {
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page <= 0 {
@@ -175,8 +175,8 @@ func (a *playersAPI) remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// kick 响应 POST /players/{id}/kick。不属于 REST 生命周期的形状会被分类为
-// action（低置信度），在目录里作为「行为操作」呈现，适合接入行按钮。
+// kick handles POST /players/{id}/kick. Shapes outside the REST lifecycle are
+// classified as actions (low confidence) in the catalog, suitable for row buttons.
 func (a *playersAPI) kick(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	_, ok := a.byID[r.PathValue("id")]
@@ -194,18 +194,18 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// openAPIDoc 导出与实现一致的 OpenAPI 3.0 文档。
+// openAPIDoc exports an OpenAPI 3.0 document consistent with the implementation.
 //
-// 编写要点（平台从这些信息推导函数契约与能力语义）：
-//   - operationId 即函数名（players.<operationId>），必须稳定——改名等于换函数；
-//   - REST 生命周期形状自动推导 capability：
-//     GET /players → collection_query、POST /players → create、
-//     GET /players/{id} → item_query、PUT /players/{id} → update、
-//     DELETE /players/{id} → delete、POST /players/{id}/kick → action；
-//   - 列表接口带 page/page_size 参数、返回 {items, total}，即可生成分页；
-//   - x-execution 声明执行方式（sync=同步调用、task=异步任务）；
-//   - x-risk / x-permission 声明治理字段，进入目录与权限校验；
-//   - 只描述 API 契约：页面 schema、菜单、多语言等 UI 信息一律不允许出现。
+// Writing notes (contracts and capability semantics are derived from these):
+//   - operationId is the function name (players.<operationId>), stable — rename = replace;
+//   - REST lifecycle shapes auto-derive capability:
+//     GET /players -> collection_query, POST /players -> create,
+//     GET /players/{id} -> item_query, PUT /players/{id} -> update,
+//     DELETE /players/{id} -> delete, POST /players/{id}/kick -> action;
+//   - list endpoints with page/page_size returning {items, total} get pagination;
+//   - x-execution declares mode (sync = sync call, task = async job);
+//   - x-risk / x-permission declare governance fields for catalog and permissions;
+//   - describe only the API contract: no UI info (page schema, menus, locales).
 func (a *playersAPI) openAPIDoc() map[string]any {
 	playerSchema := map[string]any{
 		"type": "object",

@@ -21,7 +21,7 @@ import (
 
 const testTimeout = 5 * time.Second
 
-// fakeAgent 实现 embeddedAgent：记录配置调用，Run 按需阻塞到 ctx 取消或立即返回。
+// fakeAgent implements embeddedAgent: records config calls; Run blocks to ctx cancel or returns.
 type fakeAgent struct {
 	entered chan struct{}
 	done    chan struct{}
@@ -81,7 +81,7 @@ func (f *fakeAgent) snapshot() (addr, kind string, meta agentcore.UpstreamMetada
 	return f.addr, f.kind, f.meta, f.gotMeta
 }
 
-// unusedFactory 返回的工厂：仅应被不会走到 Agent 分支的用例使用。
+// unusedFactory returns a factory for cases that never reach the Agent branch.
 func unusedFactory(t *testing.T) agentFactory {
 	t.Helper()
 	return func(serverAddr, agentID, configDir string) embeddedAgent {
@@ -90,8 +90,8 @@ func unusedFactory(t *testing.T) agentFactory {
 	}
 }
 
-// TestMain_ExitCodeOnUnknownFlag 覆盖 main 本身：替换 os.Exit 注入点，
-// 用非法 flag 断言退出码 2（与原 flag.ExitOnError 行为一致）。
+// TestMain_ExitCodeOnUnknownFlag covers main itself: replaces os.Exit and asserts exit
+// code 2 on an invalid flag (matching the original flag.ExitOnError behavior).
 func TestMain_ExitCodeOnUnknownFlag(t *testing.T) {
 	oldArgs := os.Args
 	defer func() { os.Args = oldArgs }()
@@ -137,8 +137,8 @@ func TestRunMain_UnknownFlag(t *testing.T) {
 	}
 }
 
-// TestRunMain_ListenFailure 覆盖运行期错误路径：HTTP 端口被占用 → run 返回
-// error → 退出码 1（同时覆盖 signal.NotifyContext / defer stop / exitCode(err)）。
+// TestRunMain_ListenFailure covers the runtime error path: HTTP port in use -> run
+// returns error -> exit code 1 (covers signal.NotifyContext / defer stop / exitCode(err)).
 func TestRunMain_ListenFailure(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -161,7 +161,7 @@ func TestExitCode(t *testing.T) {
 	}
 }
 
-// TestNewFlagSet_Declarations 锁定 CLI 契约：flag 名与默认值不得漂移。
+// TestNewFlagSet_Declarations locks the CLI contract: flags/defaults must not drift.
 func TestNewFlagSet_Declarations(t *testing.T) {
 	fs, cfg := newFlagSet("openapi-provider", io.Discard)
 	wantDefaults := map[string]string{
@@ -202,7 +202,7 @@ func TestNewFlagSet_Declarations(t *testing.T) {
 	}
 }
 
-// TestDefaultNewAgent 覆盖生产 Agent 构造（仅构造对象，不连接）。
+// TestDefaultNewAgent covers production Agent construction (no connection).
 func TestDefaultNewAgent(t *testing.T) {
 	a := defaultNewAgent("127.0.0.1:19090", "openapi-demo-agent", t.TempDir())
 	if a == nil {
@@ -215,7 +215,7 @@ func TestDefaultNewAgent(t *testing.T) {
 	a.SetUpstreamTransportKind("tcp")
 }
 
-// waitForHTTP 轮询直到服务可用；若 run 提前退出则用其错误直接失败。
+// waitForHTTP polls until the service is available; fails early if run exits.
 func waitForHTTP(t *testing.T, url string, errCh <-chan error) {
 	t.Helper()
 	deadline := time.Now().Add(testTimeout)
@@ -258,8 +258,8 @@ func waitRunResult(t *testing.T, errCh <-chan error) error {
 	}
 }
 
-// TestRun_NoAgentServesHTTP 覆盖 -no-agent 生命周期：起服务 → 请求可用 →
-// ctx 结束后优雅关闭（run 返回 nil）。
+// TestRun_NoAgentServesHTTP covers the -no-agent lifecycle: start service -> requests
+// available -> graceful shutdown after ctx ends (run returns nil).
 func TestRun_NoAgentServesHTTP(t *testing.T) {
 	probe, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -291,8 +291,8 @@ func TestRun_NoAgentServesHTTP(t *testing.T) {
 	}
 }
 
-// TestRun_AgentPath 覆盖内嵌 Agent 分支：providers.yaml 落盘、Agent 配置注入、
-// ctx 结束后关停；Agent 本体用假实现（避免端口绑定与上游重连）。
+// TestRun_AgentPath covers the embedded Agent branch: providers.yaml written,
+// Agent config injected, shutdown after ctx ends; the Agent uses a fake (no port binding/upstream reconnect).
 func TestRun_AgentPath(t *testing.T) {
 	fake := newFakeAgent(true, nil)
 	var gotServer, gotAgentID, gotDir string
@@ -347,7 +347,7 @@ func TestRun_AgentPath(t *testing.T) {
 		t.Fatalf("openapiSpec = %v, want baseUrl+/openapi.json in:\n%s", specURL, yaml)
 	}
 
-	// providers.yaml 指向本进程真实 API：契约可被拉取（Agent 注册函数的来源）
+	// providers.yaml points at this process's real API: contract is fetchable here
 	resp, err := http.Get(specURL[1])
 	if err != nil {
 		t.Fatalf("get openapi spec: %v", err)
@@ -384,8 +384,8 @@ func TestRun_AgentPath(t *testing.T) {
 	}
 }
 
-// TestRun_ConfigDirFailures 覆盖 run 内配置目录/写文件失败分支
-// （原实现为 slog.Error + os.Exit(1)，现为返回 error → 退出码 1）。
+// TestRun_ConfigDirFailures covers config-dir/write-file failures inside run
+// (was slog.Error + os.Exit(1); now returns error -> exit code 1).
 func TestRun_ConfigDirFailures(t *testing.T) {
 	t.Run("mkdtemp fails", func(t *testing.T) {
 		t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
@@ -414,7 +414,7 @@ func TestRun_ConfigDirFailures(t *testing.T) {
 
 	t.Run("write providers.yaml fails", func(t *testing.T) {
 		dir := t.TempDir()
-		// providers.yaml 是目录 → WriteFile 必然失败（EISDIR）
+		// providers.yaml is a directory -> WriteFile must fail (EISDIR)
 		if err := os.Mkdir(filepath.Join(dir, "providers.yaml"), 0o755); err != nil {
 			t.Fatalf("mkdir: %v", err)
 		}
@@ -428,8 +428,8 @@ func TestRun_ConfigDirFailures(t *testing.T) {
 	})
 }
 
-// TestResolveConfigDir 覆盖配置目录解析的全部分支（空值建临时目录 / 已有目录 /
-// 建临时目录失败 / MkdirAll 失败）。
+// TestResolveConfigDir covers config-dir resolution branches (empty -> temp dir / existing
+// dir / temp-dir failure / MkdirAll failure).
 func TestResolveConfigDir(t *testing.T) {
 	t.Run("empty creates temp dir", func(t *testing.T) {
 		dir, err := resolveConfigDir("")
@@ -482,8 +482,8 @@ func TestResolveConfigDir(t *testing.T) {
 	})
 }
 
-// failingListener 让 Serve 立刻以非 ErrServerClosed 错误返回，
-// 覆盖 serveHTTP 的错误日志分支（Accept 故障是进程级边界，无法从外部稳定注入）。
+// failingListener makes Serve return immediately with a non-ErrServerClosed error,
+// covering serveHTTP's error-logging branch (Accept failure cannot be injected).
 type failingListener struct {
 	err error
 }
@@ -532,8 +532,8 @@ func TestServeHTTP_ServerClosedIsNormal(t *testing.T) {
 	}
 }
 
-// TestRunAgent 覆盖内嵌 Agent 的三种收尾形态：正常返回、ctx 有效时提前失败、
-// ctx 取消后的失败（生产中信号关停路径由 run 的 <-ctx.Done 驱动）。
+// TestRunAgent covers three embedded-Agent exit shapes: normal return, early failure
+// with live ctx, failure after cancel (production signal shutdown is run's <-ctx.Done).
 func TestRunAgent(t *testing.T) {
 	t.Run("nil error", func(t *testing.T) {
 		runAgent(context.Background(), newFakeAgent(false, nil))

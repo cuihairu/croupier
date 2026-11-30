@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// newTestHandler 构造与 main/run 相同的注册方式（api.Register(mux)），
-// 用 httptest 直接驱动，覆盖全部路由与错误面。
+// newTestHandler builds the same registration as main/run (api.Register(mux))
+// and drives it directly via httptest, covering all routes and error surfaces.
 func newTestHandler(t *testing.T) (*playersAPI, http.Handler) {
 	t.Helper()
 	api := newPlayersAPI()
@@ -83,7 +83,7 @@ func TestPlayersAPI_ListDefaults(t *testing.T) {
 		"/players",
 		"/players?page=0&page_size=0",
 		"/players?page=-3&page_size=-7",
-		"/players?page=abc&page_size=xyz", // Atoi 失败 → 走默认值
+		"/players?page=abc&page_size=xyz", // Atoi fails -> use defaults
 	}
 	for _, target := range cases {
 		rec := doRequest(t, h, http.MethodGet, target, "")
@@ -168,7 +168,7 @@ func TestPlayersAPI_Create(t *testing.T) {
 		if created.ID != "1004" || created.Name != "Zoe" || created.Level != 5 {
 			t.Fatalf("created = %+v, want {1004 Zoe 5}", created)
 		}
-		// 新建的玩家进入列表尾部
+		// newly created player enters the tail of the list
 		list := decodeList(t, doRequest(t, h, http.MethodGet, "/players", ""))
 		if list.Total != 4 || len(list.Items) != 4 {
 			t.Fatalf("total = %d items = %d, want 4/4", list.Total, len(list.Items))
@@ -318,7 +318,7 @@ func TestPlayersAPI_Remove(t *testing.T) {
 	})
 
 	t.Run("remove twice", func(t *testing.T) {
-		// 已删除的 id 再删一次 → 404（此时 byID 与 order 都已不含该 id）
+		// deleting an already-deleted id once more -> 404 (both byID and order no longer contain it)
 		rec := doRequest(t, h, http.MethodDelete, "/players/1003", "")
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404", rec.Code)
@@ -350,8 +350,8 @@ func TestPlayersAPI_Kick(t *testing.T) {
 	}
 }
 
-// TestRegister_Routes 从 mux 层验证 Register 注册的 7 条路由形状
-// （method + path 与 openapi 契约一致）。
+// TestRegister_Routes verifies from the mux layer the shape of the 7 routes
+// registered by Register (method + path matching the openapi contract).
 func TestRegister_Routes(t *testing.T) {
 	type routeCase struct {
 		method string
@@ -392,7 +392,7 @@ func TestRegister_Routes(t *testing.T) {
 	})
 }
 
-// TestRegister_OpenAPIJSON 验证 /openapi.json 的 wire 形状与 openAPIDoc() 完全一致。
+// TestRegister_OpenAPIJSON verifies /openapi.json's wire shape matches openAPIDoc() exactly.
 func TestRegister_OpenAPIJSON(t *testing.T) {
 	api, h := newTestHandler(t)
 	rec := doRequest(t, h, http.MethodGet, "/openapi.json", "")
@@ -407,7 +407,7 @@ func TestRegister_OpenAPIJSON(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&decoded); err != nil {
 		t.Fatalf("decode openapi doc: %v", err)
 	}
-	// 文档内容与实现保持一致：直接比较重新序列化后的 JSON（map 键已排序）。
+	// doc content stays consistent with the implementation: compare re-serialized JSON directly (map keys are sorted).
 	want, err := json.Marshal(api.openAPIDoc())
 	if err != nil {
 		t.Fatalf("marshal expected doc: %v", err)
@@ -439,7 +439,7 @@ func mustSlice(t *testing.T, v any) []any {
 	return s
 }
 
-// mustStrings 兼容两种形态：原生 openAPIDoc 的 []string 与 JSON 反序列化后的 []any。
+// mustStrings accepts both forms: native openAPIDoc's []string and []any after JSON decoding.
 func mustStrings(t *testing.T, v any) []string {
 	t.Helper()
 	switch s := v.(type) {
@@ -466,9 +466,10 @@ func mustString(t *testing.T, v any) string {
 	return s
 }
 
-// TestOpenAPIDoc_Contracts 覆盖平台依赖的关键契约：operationId（函数名）、
-// capability 推导所需的 REST 形状、分页参数、x-execution / x-risk 治理字段，
-// 以及「只描述 API 契约、不出现 UI 信息」的边界。
+// TestOpenAPIDoc_Contracts covers the key contracts the platform relies on:
+// operationId (function name), the REST shape needed for capability inference,
+// pagination params, x-execution / x-risk governance fields, and the boundary
+// that the doc "describes only the API contract and contains no UI info".
 func TestOpenAPIDoc_Contracts(t *testing.T) {
 	doc := newPlayersAPI().openAPIDoc()
 
@@ -480,7 +481,7 @@ func TestOpenAPIDoc_Contracts(t *testing.T) {
 		t.Fatalf("info = %v, want Players Demo API/1.0.0", info)
 	}
 
-	// 顶层只允许契约键：页面 schema、菜单、多语言等 UI 信息一律不允许出现。
+	// Top level allows only contract keys: page schema, menus, i18n and other UI info are forbidden.
 	allowedTop := map[string]bool{"openapi": true, "info": true, "paths": true}
 	for k := range doc {
 		if !allowedTop[k] {
@@ -522,7 +523,7 @@ func TestOpenAPIDoc_Contracts(t *testing.T) {
 		t.Fatalf("operationIds = %v, want 6 unique ids", seen)
 	}
 
-	// GET /players：分页参数（page/page_size）+ {items,total} 响应
+	// GET /players: pagination params (page/page_size) + {items,total} response
 	listOp := mustMap(t, mustMap(t, paths["/players"])["get"])
 	params := mustSlice(t, listOp["parameters"])
 	if len(params) != 2 {
@@ -567,7 +568,7 @@ func TestOpenAPIDoc_Contracts(t *testing.T) {
 		t.Fatalf("level type = %v, want integer", got)
 	}
 
-	// 路径参数 id：GET/PUT/DELETE /players/{id} 与 kick 都必须声明
+	// Path param id: GET/PUT/DELETE /players/{id} and kick must all declare it
 	for _, key := range []string{"GET /players/{id}", "PUT /players/{id}", "DELETE /players/{id}", "POST /players/{id}/kick"} {
 		parts := strings.SplitN(key, " ", 2)
 		op := mustMap(t, mustMap(t, paths[parts[1]])[strings.ToLower(parts[0])])
@@ -581,7 +582,7 @@ func TestOpenAPIDoc_Contracts(t *testing.T) {
 		}
 	}
 
-	// 治理字段：kick 是行为操作（action），声明执行方式与风险等级
+	// Governance fields: kick is an action operation, declaring execution mode and risk level
 	kick := mustMap(t, mustMap(t, paths["/players/{id}/kick"])["post"])
 	if got := mustString(t, kick["x-execution"]); got != "sync" {
 		t.Fatalf("kick x-execution = %q, want sync", got)
@@ -598,7 +599,7 @@ func TestOpenAPIDoc_Contracts(t *testing.T) {
 		t.Fatalf("kick success type = %v, want boolean", got)
 	}
 
-	// 生命周期状态码：create 201、delete 204（平台据此推导 capability）
+	// Lifecycle status codes: create 201, delete 204 (the platform infers capability from these)
 	wantStatus := map[string][]string{
 		"GET /players":            {"200"},
 		"POST /players":           {"201"},
@@ -621,7 +622,7 @@ func TestOpenAPIDoc_Contracts(t *testing.T) {
 		}
 	}
 
-	// 请求体：create/update 必须声明 name 必填
+	// Request body: create/update must declare name as required
 	for _, key := range []string{"POST /players", "PUT /players/{id}"} {
 		parts := strings.SplitN(key, " ", 2)
 		op := mustMap(t, mustMap(t, paths[parts[1]])[strings.ToLower(parts[0])])

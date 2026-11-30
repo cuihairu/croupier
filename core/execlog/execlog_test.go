@@ -127,7 +127,7 @@ func TestLoggerUploadsAndCountsFailures(t *testing.T) {
 	assert.Equal(t, int64(1), l.UploadFailures())
 }
 
-// 上报失败不阻断执行：本地真值已落盘即成功返回。
+// Upload failure does not block execution: local truth on disk means success.
 func TestLoggerUploadFailureDoesNotBlock(t *testing.T) {
 	dir := t.TempDir()
 	w, err := OpenFileWriter(dir, "exec.log", WriterOptions{})
@@ -144,10 +144,10 @@ func TestGateAdmitPersistsBeforeReturning(t *testing.T) {
 	gate := l.Gate()
 
 	rec := sampleRec(StatusSuccess)
-	rec.Status = "" // 闸覆盖状态位
+	rec.Status = "" // gate overrides the status field
 	require.NoError(t, gate.Admit(rec))
 
-	// 顺序契约：Admit 返回时记录必须已持久化可读（K3 审计先落盘后放行用例）。
+	// Ordering contract: Admit returns only after the record is persisted (K3 audit).
 	recs, err := ReadRecords(filepath.Join(dir, "exec.log"))
 	require.NoError(t, err)
 	require.Len(t, recs, 1)
@@ -159,7 +159,7 @@ func TestGateAdmitPersistsBeforeReturning(t *testing.T) {
 func TestGateDeniesWhenNotPersisted(t *testing.T) {
 	l, _ := newTestLogger(t)
 	gate := l.Gate()
-	require.NoError(t, l.w.Close()) // 模拟盘故障
+	require.NoError(t, l.w.Close()) // simulate disk failure
 
 	err := gate.Admit(sampleRec(StatusSuccess))
 	require.Error(t, err)
@@ -177,11 +177,11 @@ func TestOpenFileWriterValidation(t *testing.T) {
 	_, err = OpenFileWriter(t.TempDir(), "", WriterOptions{})
 	assert.Error(t, err)
 
-	// 目录自动创建 + 默认档不 panic
+	// directory auto-created + default settings do not panic
 	w, err := OpenFileWriter(filepath.Join(t.TempDir(), "audit"), "exec.log", WriterOptions{})
 	require.NoError(t, err)
 	require.NoError(t, w.Close())
-	require.NoError(t, w.Close()) // 幂等
+	require.NoError(t, w.Close()) // idempotent
 }
 
 func TestExportJSONLAndCSVWithRange(t *testing.T) {
@@ -200,17 +200,17 @@ func TestExportJSONLAndCSVWithRange(t *testing.T) {
 	}
 	require.NoError(t, w.Close())
 
-	// 伪造一个轮转文件（lumberjack 命名形态）验证 glob 并集。文件名日期取
-	// 24h 前：writer 的 lumberjack mill 会按「文件名时间戳超 MaxAge（默认
-	// 30 天）」异步清过期备份——固定日期 2026-10-09 在 11-08 跨过 30 天线
-	// 后被 mill 删掉，CI 随机红（glob 命中与否取决于清理 goroutine 是否
-	// 抢在测试建文件之前跑完）。
+	// Forge a rotated file (lumberjack naming shape) to verify the glob union. Naming
+	// it 24h ago: the writer's lumberjack mill asynchronously deletes backups whose
+	// filename timestamp exceeds MaxAge (default 30 days), so a fixed 2026-10-09 date
+	// crosses 30 days on 11-08 and gets deleted by the mill; CI then goes randomly red
+	// (glob hit depends on the cleanup goroutine finishing before the file is created).
 	rotated := filepath.Join(dir, "exec-"+time.Now().Add(-24*time.Hour).Format("2006-01-02T15-04-05.000")+".log")
 	old := sampleRec(StatusSuccess)
 	old.TsUnixMs = 500
 	require.NoError(t, os.WriteFile(rotated, []byte(mustJSON(old)+"\n"), 0o644))
 
-	// 时间窗为闭区间：[1000, 9000] 命中 1000/5000/9000 三条，排除轮转文件的 500。
+	// Closed time window: [1000, 9000] hits 1000/5000/9000, excludes the rotated 500.
 	n, err := Export(ExportOptions{SourceDir: dir, Filename: "exec.log", DestDir: dest, SinceUnixMs: 1000, UntilUnixMs: 9000})
 	require.NoError(t, err)
 	assert.Equal(t, 3, n)

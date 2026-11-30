@@ -1,11 +1,13 @@
 package logx
 
-// logging.go / handler_count.go / handler_color.go 补测：stderr 路由双环境
-// 变量（管道替身捕获）、级别闭集 warn/error 的过滤行为、日志目录创建失败
-// 兜底、std log 桥接（writerFunc 闭包落文件）、彩色处理器属性渲染，以及
-// countHandler 四级计数器增量。
+// Additional tests for logging.go / handler_count.go / handler_color.go: stderr
+// routing via two env vars (captured with a pipe), closed-set warn/error level
+// filtering, log dir creation failure fallback, std log bridging (writerFunc
+// closure writes to file), colored handler attribute rendering, and the four
+// level counters in countHandler.
 //
-// 无诚实跳过：全局 logger 状态由各用例自行 Setup 覆盖，互不依赖。
+// No honest skips: each case sets up the global logger state itself, with no
+// inter-case dependency.
 
 import (
 	"bytes"
@@ -20,8 +22,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// captureStderr 把 os.Stderr 换成管道读端并返回读取闭包（stderr 路由
-// 断言用；用毕恢复）。
+// captureStderr replaces os.Stderr with a pipe reader end and returns a read
+// closure (for stderr routing assertions; restored on cleanup).
 func captureStderr(t *testing.T) func() string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -86,7 +88,7 @@ func TestSetupLoggerStdLogBridgeToFile(t *testing.T) {
 }
 
 func TestSetupLoggerLevelFiltering(t *testing.T) {
-	// warn 档：info 被滤掉，warn 保留
+	// warn level: info is filtered out, warn is kept
 	warnFile := filepath.Join(t.TempDir(), "warn.log")
 	SetupLoggerWithFile("warn", "console", warnFile, 10, 3, 7, false)
 	slog.Info("filtered info")
@@ -96,7 +98,7 @@ func TestSetupLoggerLevelFiltering(t *testing.T) {
 	require.Contains(t, string(data), "kept warn")
 	require.NotContains(t, string(data), "filtered info")
 
-	// error 档：warn 被滤掉，error 保留
+	// error level: warn is filtered out, error is kept
 	errFile := filepath.Join(t.TempDir(), "error.log")
 	SetupLoggerWithFile("error", "console", errFile, 10, 3, 7, false)
 	slog.Warn("filtered warn")
@@ -115,7 +117,7 @@ func TestSetupLoggerRoutesStderr(t *testing.T) {
 	slog.Info("to stderr via LOG_OUTPUT")
 	require.Contains(t, read(), "to stderr via LOG_OUTPUT")
 
-	// CROUPIER_LOG_OUTPUT=stderr（LOG_OUTPUT 已_unset，走第二优先级）
+	// CROUPIER_LOG_OUTPUT=stderr (LOG_OUTPUT is _unset, falls to second priority)
 	os.Unsetenv("LOG_OUTPUT")
 	t.Setenv("CROUPIER_LOG_OUTPUT", "stderr")
 	SetupLoggerWithFile("info", "console", "", 10, 3, 7, false)
@@ -124,10 +126,10 @@ func TestSetupLoggerRoutesStderr(t *testing.T) {
 }
 
 func TestSetupLoggerMkdirAllFallback(t *testing.T) {
-	// 父路径被文件占位 → 目录创建失败 → 仅 console 输出的兜底提示
+	// parent path occupied by a file -> dir creation fails -> fallback hint with console output only
 	occupied := filepath.Join(t.TempDir(), "occupied")
 	require.NoError(t, os.WriteFile(occupied, []byte("x"), 0o600))
 	SetupLoggerWithFile("info", "console", filepath.Join(occupied, "sub", "app.log"),
 		10, 3, 7, false)
-	slog.Info("console only after mkdir failure") // 不 panic 即可
+	slog.Info("console only after mkdir failure") // must not panic
 }

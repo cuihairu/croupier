@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-// ANSI 颜色代码
+// ANSI color codes
 const (
 	colorReset  = "\033[0m"
 	colorRed    = "\033[31m"
@@ -16,13 +16,13 @@ const (
 	colorGray   = "\033[90m"
 )
 
-// coloredTextHandler 是一个带颜色的文本处理器
+// coloredTextHandler is a text handler that adds color.
 type coloredTextHandler struct {
 	slog.Handler
 	w io.Writer
 }
 
-// newColoredTextHandler 创建一个新的彩色文本处理器
+// newColoredTextHandler creates a new colored text handler.
 func newColoredTextHandler(w io.Writer, opts *slog.HandlerOptions) *coloredTextHandler {
 	if opts == nil {
 		opts = &slog.HandlerOptions{}
@@ -33,14 +33,14 @@ func newColoredTextHandler(w io.Writer, opts *slog.HandlerOptions) *coloredTextH
 	}
 }
 
-// Handle 处理日志记录并添加颜色
+// Handle handles a log record and adds color.
 func (h *coloredTextHandler) Handle(ctx context.Context, r slog.Record) error {
-	// 检查是否是终端输出
+	// check whether output is to a terminal
 	if f, ok := h.w.(*os.File); ok && !isTerminal(f) {
 		return h.Handler.Handle(ctx, r)
 	}
 
-	// 先构建完整的日志消息
+	// build the full log message first
 	var buf []byte
 	if r.Level >= slog.LevelError {
 		buf = append(buf, colorRed...)
@@ -52,21 +52,21 @@ func (h *coloredTextHandler) Handle(ctx context.Context, r slog.Record) error {
 		buf = append(buf, colorGray...)
 	}
 
-	// 添加级别
+	// add the level
 	buf = append(buf, r.Level.String()...)
 	buf = append(buf, colorReset...)
 
-	// 添加时间
+	// add the time
 	if !r.Time.IsZero() {
 		buf = append(buf, ' ')
 		buf = r.Time.AppendFormat(buf, "15:04:05.000")
 	}
 
-	// 添加消息
+	// add the message
 	buf = append(buf, ' ')
 	buf = append(buf, r.Message...)
 
-	// 添加属性
+	// add the attributes
 	r.Attrs(func(a slog.Attr) bool {
 		buf = append(buf, ' ')
 		buf = append(buf, a.Key...)
@@ -77,12 +77,12 @@ func (h *coloredTextHandler) Handle(ctx context.Context, r slog.Record) error {
 
 	buf = append(buf, '\n')
 
-	// 写入输出
+	// write to the output
 	_, err := h.w.Write(buf)
 	return err
 }
 
-// isTerminal 检查文件是否是终端
+// isTerminal checks whether the file is a terminal.
 func isTerminal(f *os.File) bool {
 	fileInfo, _ := f.Stat()
 	return (fileInfo.Mode() & os.ModeCharDevice) != 0

@@ -1,8 +1,9 @@
-// Package supervisable 被监管对象契约（agent-core §3，与 supervisor 合并定稿）：
-// 信号纪律（SIGTERM/SIGINT→gracefulTimeout 内落盘退出）、退出码语义
-// （0=主动停，supervisor 置 STOPPED 不拉起；非 0=异常退出，进 S2 退避/熔断）、
-// 心跳打点（本地文件 mtime 供监管方 last_heartbeat_unix 采样）。
-// 任何一个 core 系 agent 用 Main 作入口即出厂合格被监管对象。
+// Package supervisable defines the supervised-object contract (agent-core §3, finalized with
+// supervisor): signal discipline (SIGTERM/SIGINT -> exit cleanly within gracefulTimeout),
+// exit code semantics (0 = deliberate stop, supervisor sets STOPPED without restart;
+// non-zero = abnormal exit, enters S2 backoff/circuit-break), and heartbeat beats
+// (local file mtime for the supervisor's last_heartbeat_unix sampling).
+// Any core agent using Main as its entry point is a factory-qualified supervised object.
 package supervisable
 
 import (
@@ -16,15 +17,16 @@ import (
 	"github.com/cuihairu/croupier/core/healthprobe"
 )
 
-// RunFunc 业务主循环：ctx 取消即应尽快落盘收尾并返回。
+// RunFunc is the business main loop: on ctx cancel it should flush and return as soon as possible.
 type RunFunc func(ctx context.Context) error
 
-// exit 可注入的进程退出（测试替换）。
+// exit is an injectable process exit (swapped in tests).
 var exit = os.Exit
 
-// Main 统一入口：安装信号、周期心跳打点、执行 run、按契约定退出码。
-// 首个 SIGTERM/SIGINT 取消 ctx；gracefulTimeout 内 run 未返回或再次收到
-// 信号则强退（exit 1）。返回退出码（0=干净停机）。
+// Main is the unified entry: installs signals, runs periodic heartbeat beats, executes run,
+// and returns an exit code per the contract. The first SIGTERM/SIGINT cancels ctx; if run
+// does not return within gracefulTimeout or another signal arrives, it forces exit (exit 1).
+// Returns the exit code (0 = clean shutdown).
 func Main(name string, run RunFunc, opts ...Option) int {
 	cfg := config{gracefulTimeout: 10 * time.Second, heartbeatInterval: 10 * time.Second}
 	for _, o := range opts {
@@ -46,7 +48,7 @@ func Main(name string, run RunFunc, opts ...Option) int {
 
 	err := run(ctx)
 	cancel()
-	close(done) // 通知信号协程：run 已返回，无需强退
+	close(done) // tell the signal goroutine: run returned, no forced exit needed
 	if err != nil {
 		slog.Error("agent exited with error", "agent", name, "error", err)
 		return 1
@@ -55,8 +57,8 @@ func Main(name string, run RunFunc, opts ...Option) int {
 	return 0
 }
 
-// watchSignals 首个信号触发 cancel；等待 run 返回（done），超时或二次信号
-// 强退（异常退出码，supervisor 按 S2 退避处理）。
+// watchSignals triggers cancel on the first signal; waits for run to return (done),
+// forcing exit on timeout or a second signal (abnormal exit code, supervisor applies S2 backoff).
 func watchSignals(name string, sigCh chan os.Signal, cancel context.CancelFunc, done chan struct{}, graceful time.Duration) {
 	<-sigCh
 	slog.Info("shutdown signal received", "agent", name)
@@ -72,8 +74,8 @@ func watchSignals(name string, sigCh chan os.Signal, cancel context.CancelFunc, 
 	}
 }
 
-// beatLoop 周期心跳打点（Heartbeat 语义，core/healthprobe 的打点文件），
-// ctx 取消即停。
+// beatLoop periodically beats the heartbeat (Heartbeat semantics, core/healthprobe's beat file),
+// stopping on ctx cancel.
 func beatLoop(ctx context.Context, path string, interval time.Duration) {
 	hb := healthprobe.NewHeartbeatFile(path)
 	if err := hb.Beat(); err != nil {

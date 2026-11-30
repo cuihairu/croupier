@@ -1,8 +1,8 @@
-// Package report 统一上行（agent-core K3）：任务事件、指标报告与告警/探测
-// 事件的序列化 + 单发信封，周期上报循环。core 只收拢「组包→发上行通道」的
-// 通用面；连接由调用方以 Conn getter 注入（重连换连后快照自动跟随）。
-// 探测上报面（§13.1 不对称上报）= ProbeUplink：窗口/失败明细即时单发，
-// 统计计数经 Drain 供采样器折叠进 MetricsReport。
+// Package report unifies uplink (agent-core K3): serialization and single-send
+// envelopes for task events, metrics reports and alert/probe events, plus a periodic
+// loop. The core only gathers pack-and-send; callers inject the connection via Conn
+// getter (snapshots follow reconnect). Probe uplink (§13.1 asymmetric reporting)
+// = ProbeUplink: window/failure details are sent immediately, statistics are drained for the sampler.
 package report
 
 import (
@@ -15,8 +15,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Conn 上行连接的最小面（一次性单发消息）；Connected 供发送前断连短路
-// （对齐 sidecar 历史语义：断连报「not connected」而非透传传输层错误）。
+// Conn is the minimal surface of an uplink connection (single-send messages);
+// Connected short-circuits on disconnect (sidecar semantics: report "not connected" rather than passing the transport error).
 type Conn interface {
 	Connected() bool
 	SendTaskEvent(ctx context.Context, body []byte) error
@@ -24,18 +24,18 @@ type Conn interface {
 	SendAlertEvent(ctx context.Context, body []byte) error
 }
 
-// ConnGetter 返回当前上行连接（重连换连后自动跟随）；无连接返回 nil。
+// ConnGetter returns the current uplink connection (follows automatically after reconnect); returns nil when no connection.
 type ConnGetter func() Conn
 
-// Reporter 统一上行信封。
+// Reporter is the unified uplink envelope.
 type Reporter struct {
 	get ConnGetter
 }
 
-// New 构造 Reporter。
+// New builds a Reporter.
 func New(get ConnGetter) *Reporter { return &Reporter{get: get} }
 
-// SendMetrics 序列化 MetricsReport 并单发。
+// SendMetrics serializes MetricsReport and sends it once.
 func (r *Reporter) SendMetrics(ctx context.Context, report *opsv1.MetricsReport) error {
 	if r == nil || r.get == nil {
 		return fmt.Errorf("reporter is nil")
@@ -57,7 +57,7 @@ func (r *Reporter) SendMetrics(ctx context.Context, report *opsv1.MetricsReport)
 	return conn.SendMetricEvent(ctx, data)
 }
 
-// SendTaskEvent 序列化 TaskEvent 并单发。
+// SendTaskEvent serializes TaskEvent and sends it once.
 func (r *Reporter) SendTaskEvent(ctx context.Context, event *sdkv1.TaskEvent) error {
 	if r == nil || r.get == nil {
 		return fmt.Errorf("reporter is nil")
@@ -79,7 +79,7 @@ func (r *Reporter) SendTaskEvent(ctx context.Context, event *sdkv1.TaskEvent) er
 	return conn.SendTaskEvent(ctx, data)
 }
 
-// SendAlertEvent 序列化 AlertEvent（探测/告警事件流）并单发。
+// SendAlertEvent serializes AlertEvent (probe/alert event stream) and sends it once.
 func (r *Reporter) SendAlertEvent(ctx context.Context, event *opsv1.AlertEvent) error {
 	if r == nil || r.get == nil {
 		return fmt.Errorf("reporter is nil")
@@ -101,8 +101,8 @@ func (r *Reporter) SendAlertEvent(ctx context.Context, event *opsv1.AlertEvent) 
 	return conn.SendAlertEvent(ctx, data)
 }
 
-// RunLoop 周期上行循环：启动即执行一次 fn，随后按 interval 驱动，ctx 取消
-// 退出；单次失败由 fn 自行决定是否吞掉（周期循环不因单周期失败停止）。
+// RunLoop is the periodic uplink loop: runs fn once at startup, then on interval,
+// exits on ctx cancellation; single failures are left to fn to swallow, the loop never stops.
 func RunLoop(ctx context.Context, interval time.Duration, fn func(ctx context.Context) error) {
 	if interval <= 0 {
 		interval = 30 * time.Second

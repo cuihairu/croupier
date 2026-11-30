@@ -16,10 +16,10 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// nowForTest 固定时间基准（窗口时间戳断言不依赖真实时钟）。
+// nowForTest is a fixed time baseline (window timestamp assertions ignore the real clock).
 var nowForTest = time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 
-// sink 收集 ProbeUplink 单发的 AlertEvent 原文（并发安全：上行在探测 goroutine）。
+// sink collects the raw AlertEvent payloads sent by ProbeUplink (safe: uplink runs in the probe goroutine).
 type sink struct {
 	mu  sync.Mutex
 	buf [][]byte
@@ -61,7 +61,7 @@ func testUplink(s *sink, maxDetails int) *ProbeUplink {
 	}, s.send)
 }
 
-// phaseResult 带协议阶段标记的失败结果（Detailing 出口，phase 由协议骨架写入）。
+// phaseResult is a failure result tagged with a protocol phase (Detailing exit, phase by skeleton).
 func phaseResult(err, phase string, latency, streak int64, windowOpen bool) healthprobe.Result {
 	r := failResult(err, latency, streak, windowOpen)
 	r.Details = map[string]string{"probeType": "protocol", "phase": phase}
@@ -91,7 +91,7 @@ func TestProbeUplinkSuccessOnlyCounts(t *testing.T) {
 	u.OnResult(okResult(10))
 	u.OnResult(okResult(30))
 
-	// 成功样本不逐条上行（不对称：正常态只计数）。
+	// successful samples are not uplinked individually (asymmetric: healthy state only counts).
 	assert.Empty(t, s.events(t))
 
 	st := u.Drain()
@@ -116,9 +116,9 @@ func TestProbeUplinkDrainResets(t *testing.T) {
 	assert.EqualValues(t, 0, second.Checked, "Drain must reset counters")
 }
 
-// TestProbeUplinkDrainCarriesTypeProtocolPhase 聚合面透出目标类型、适配器名
-// 与最近失败阶段（§5.5.3 标注面）：消费方不必解析 lastReason 文本即可区分
-// 「协议握手失败」与「网络不可达」。
+// TestProbeUplinkDrainCarriesTypeProtocolPhase: the aggregate surface exposes
+// the target type, adapter name and recent failure phase (§5.5.3 annotation
+// surface), so consumers need not parse lastReason to tell failures apart.
 func TestProbeUplinkDrainCarriesTypeProtocolPhase(t *testing.T) {
 	u := NewProbeUplink(ProbeUplinkConfig{
 		AgentID:   "agent-1",
@@ -128,34 +128,34 @@ func TestProbeUplinkDrainCarriesTypeProtocolPhase(t *testing.T) {
 		Protocol:  "minecraft",
 	}, nil)
 
-	// 无 phase 概念的目标（tcp/http/db 或 dial 前失败）清空而不是留旧值。
+	// targets without a phase concept (tcp/http/db or pre-dial failure) clear it, not keep the old value.
 	u.OnResult(failResult("dial tcp: i/o timeout", 12, 1, true))
 	st := u.Drain()
 	assert.Equal(t, "protocol", st.ProbeType)
 	assert.Equal(t, "minecraft", st.Protocol)
 	assert.Empty(t, st.Phase)
 
-	// 协议 checker 失败：phase 从 Detailing 出口带出。
+	// protocol checker failure: phase is carried out from the Detailing exit.
 	u.OnResult(phaseResult("protocol failed at step 2 (login): timeout", "login", 30, 2, true))
 	st = u.Drain()
 	assert.Equal(t, "login", st.Phase)
 
-	// phase 与 lastReason 同口径：Drain 复位计数，「最近一次失败」不清除。
+	// phase shares lastReason semantics: Drain resets counts but keeps the most recent failure.
 	st = u.Drain()
 	assert.Equal(t, "login", st.Phase)
 	assert.EqualValues(t, 0, st.Checked, "Drain must reset counters")
 	assert.NotEmpty(t, st.LastReason)
 
-	// 后续无 phase 的失败必须清空旧阶段标记（留旧值=把上一个失败的阶段
-	// 记到当前故障上）。
+	// a later phase-less failure must clear the old phase marker (keeping the
+	// old value would attribute the previous failure's phase to the current fault).
 	u.OnResult(failResult("connection refused", 12, 3, true))
 	st = u.Drain()
 	assert.Empty(t, st.Phase)
 }
 
-// TestProbeUplinkDrainCarriesProtocolExpected 聚合面透传协议期望声明位
-// （§5.5.3 reachable-unverified 触发位）：声明了就带上，未声明不带——面板
-// 据此标「可达≠可用 / 未接入协议探测」。纯声明位不参与计数。
+// TestProbeUplinkDrainCarriesProtocolExpected: the aggregate surface passes
+// through the protocol-expected bit (§5.5.3 reachable-unverified): declared
+// means included, undeclared omitted; a pure declaration bit (no counting).
 func TestProbeUplinkDrainCarriesProtocolExpected(t *testing.T) {
 	u := NewProbeUplink(ProbeUplinkConfig{
 		AgentID:          "agent-1",
@@ -170,7 +170,7 @@ func TestProbeUplinkDrainCarriesProtocolExpected(t *testing.T) {
 	assert.True(t, st.ProtocolExpected)
 	assert.Equal(t, "tcp", st.ProbeType, "声明位不改写实际探测类型")
 
-	// 未声明的目标不带该位（wire 里是零值 false）。
+	// undeclared targets do not carry the bit (zero value false on the wire).
 	u2 := NewProbeUplink(ProbeUplinkConfig{
 		AgentID:   "agent-1",
 		Target:    "gw-http",
@@ -216,7 +216,7 @@ func TestProbeUplinkDetailThrottleKeepsFacts(t *testing.T) {
 	u.OnResult(failResult("r3", 1, 3, true))
 	u.OnResult(failResult("r4", 1, 4, true))
 
-	// 明细被上限裁掉，但失败总数照实。
+	// details are trimmed by the cap, but the failure total stays truthful.
 	assert.Len(t, s.events(t), 2)
 	st := u.Drain()
 	assert.EqualValues(t, 4, st.Failed, "failure facts must never be trimmed")
@@ -227,10 +227,10 @@ func TestProbeUplinkWindowOpensResetsDetailQuota(t *testing.T) {
 	s := &sink{}
 	u := testUplink(s, 1)
 
-	// 阈值前失败也即时回流（等窗口开合会淹没最关键的早期事实）。
+	// pre-threshold failures also flow back immediately (waiting for window open/close drowns early facts).
 	u.OnResult(failResult("pre-window", 1, 1, false))
-	// 达阈值开窗：事件上行 + 明细配额重置。开窗时间取真实过去时刻，
-	// Drain 的窗口时长按墙钟算。
+	// reaching threshold opens the window: event uplink + detail quota reset.
+	// The open time is a real past instant; Drain's duration uses wall clock.
 	openedTS := time.Now().Add(-3 * time.Second).UnixMilli()
 	u.OnWindow(healthprobe.WindowEvent{
 		Kind: healthprobe.EventUnavailable,
@@ -253,7 +253,7 @@ func TestProbeUplinkWindowOpensResetsDetailQuota(t *testing.T) {
 	assert.Equal(t, healthprobe.EventUnavailable, evs[1].Window.WindowKind)
 	assert.Equal(t, openedTS, evs[1].Window.StartTsUnixMs)
 	assert.Zero(t, evs[1].Window.EndTsUnixMs, "open window has no end")
-	// 新故障窗口 → 新明细配额（否则窗口内所有明细都会被阈值前那条挤掉）。
+	// new fault window -> new detail quota (else in-window details are squeezed out).
 	assert.Equal(t, ProbeKindDetail, evs[2].Kind)
 	assert.Equal(t, "in-window", evs[2].Detail.Err)
 
@@ -294,7 +294,7 @@ func TestProbeUplinkWindowRecovers(t *testing.T) {
 }
 
 func TestProbeUplinkNilSendStillCounts(t *testing.T) {
-	// server 不消费时 agent 照跑（M2 可回退语义）：组包面不因缺通道丢计数。
+	// the agent still runs when the server does not consume (M2 fallback): counts survive a missing channel.
 	u := NewProbeUplink(ProbeUplinkConfig{Target: "t"}, nil)
 	u.OnResult(okResult(5))
 	u.OnResult(failResult("boom", 5, 1, true))
@@ -339,7 +339,7 @@ func TestProbeUplinkTruncatesLongError(t *testing.T) {
 func TestTruncateUTF8KeepsRuneBoundary(t *testing.T) {
 	s := "探测失败" // 4 runes = 12 bytes
 	assert.Equal(t, "探测失败", truncateUTF8(s, 1024))
-	// 7 bytes would cut 失 in half → back off to the 2-rune boundary.
+	// 7 bytes would cut the second rune in half -> back off to the 2-rune boundary.
 	assert.Equal(t, "探测", truncateUTF8(s, 7))
 	assert.True(t, utf8.ValidString(truncateUTF8(s, 7)), "truncation must not split a multi-byte rune")
 	// Exact rune boundaries are kept as-is.

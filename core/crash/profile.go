@@ -1,16 +1,18 @@
-// Package crash 崩溃采集轻档公共件（agent-core K4，分级依据见
-// docs/research/crash-capture-survey-2026-10.md：轻=spawn 注入语言原生开关
-// 为默认、中=OS 层 core_pattern 兜底可选、重=Crashpad 否决不立项）。
+// Package crash holds shared pieces for lightweight crash capture (agent-core K4; tiering
+// basis in docs/research/crash-capture-survey-2026-10.md: light = spawn-injected native
+// language switches by default, medium = optional OS-level core_pattern fallback,
+// heavy = Crashpad rejected, no project).
 //
-// 职责边界：本包只提供 ①snapshot 档位 → spawn 注入物（env/args）的映射，
-// ②agent 管理的 dump 产物目录（列表/保留期/配额）。与 supervisor 的
-// ManagedProcesses 接线（snapshotProfile 字段、下载面板）随 #67 S3 落地；
-// 轻档显式声明档位、不做语言自动探测——误判的代价是注入无效或污染环境。
+// Scope: this package only provides (1) snapshot profile -> spawn injection mapping
+// (env/args) and (2) the agent-managed dump output directory (listing/retention/quota).
+// Wiring with supervisor's ManagedProcesses (snapshotProfile field, download panel)
+// lands with #67 S3; the light tier requires an explicit profile with no language
+// auto-detection -- a misdetection would mean ineffective injection or a polluted environment.
 package crash
 
 import "fmt"
 
-// Profile 快照档位（显式声明，随进程配置，不自动探测语言）。
+// Profile is a snapshot tier (explicitly declared with the process config, no language auto-detection).
 type Profile string
 
 const (
@@ -21,26 +23,26 @@ const (
 	ProfileJVM    Profile = "jvm"
 )
 
-// Injection 一次轻档注入物：spawn 前并入进程 env 与 args。
+// Injection is one light-tier injection: env and args merged into the process before spawn.
 type Injection struct {
-	Env  []string // KEY=VALUE 形态
-	Args []string // 追加到命令行尾部
+	Env  []string // KEY=VALUE form
+	Args []string // appended to the end of the command line
 }
 
-// Inject 返回该档位的 spawn 注入物。dumpDir 为 agent 管理的快照落盘目录
-// （JVM HeapDumpPath / Node report 目录语义）。none 返回空注入；未知档位
-// 报错（宁拒绝不猜语言）。
+// Inject returns the spawn injection for the given tier. dumpDir is the agent-managed
+// snapshot output directory (JVM HeapDumpPath / Node report directory semantics).
+// none returns an empty injection; an unknown tier returns an error (refuse rather than guess the language).
 func Inject(profile Profile, dumpDir string) (Injection, error) {
 	switch profile {
 	case ProfileNone, "":
 		return Injection{}, nil
 	case ProfileGo:
-		// GOTRACEBACK=crash：panic 时触发 core dump（配合中档 core_pattern
-		// 才有产物）并保留完整 goroutine 栈输出。
+		// GOTRACEBACK=crash: triggers a core dump on panic (produces output only
+		// with medium-tier core_pattern) and keeps full goroutine stack output.
 		return Injection{Env: []string{"GOTRACEBACK=crash"}}, nil
 	case ProfileNode:
-		// --report-exclude-env 强制：Diagnostic Report 默认内嵌环境变量，
-		// 常含密钥（调研 §7 敏感数据纪律）。
+		// --report-exclude-env is forced: Diagnostic Report embeds environment variables
+		// by default, which often contain secrets (survey §7 sensitive-data discipline).
 		if dumpDir == "" {
 			return Injection{}, fmt.Errorf("crash: node profile requires dumpDir")
 		}
@@ -50,7 +52,7 @@ func Inject(profile Profile, dumpDir string) (Injection, error) {
 			"--report-directory=" + dumpDir,
 		}}, nil
 	case ProfilePython:
-		// PYTHONFAULTHANDLER=1：致命错误时把 Python 栈转储到 stderr。
+		// PYTHONFAULTHANDLER=1: dumps the Python stack to stderr on fatal errors.
 		return Injection{Env: []string{"PYTHONFAULTHANDLER=1"}}, nil
 	case ProfileJVM:
 		if dumpDir == "" {

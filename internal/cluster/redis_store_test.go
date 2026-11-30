@@ -22,7 +22,7 @@ func TestRedisMembership_Lifecycle(t *testing.T) {
 	ctx := context.Background()
 	m := NewRedisMembership(rdb, 15*time.Second)
 
-	// Register：epoch 从 1 开始。
+	// Register: epoch starts at 1.
 	e1, err := m.Register(ctx, PeerInfo{InstanceID: "a", AdvertiseAddr: "a:1", StartedAt: time.Now().UTC()})
 	if err != nil || e1 != 1 {
 		t.Fatalf("register: epoch=%d err=%v", e1, err)
@@ -36,7 +36,7 @@ func TestRedisMembership_Lifecycle(t *testing.T) {
 		t.Fatalf("list alive = %v (err %v), want 2", alive, err)
 	}
 
-	// Renew 续租；TTL 过期后成员消失、目录惰性清理。
+	// Renew extends the lease; after TTL expiry the member disappears and the directory cleans up lazily.
 	if err := m.Renew(ctx, "a"); err != nil {
 		t.Fatalf("renew: %v", err)
 	}
@@ -45,12 +45,12 @@ func TestRedisMembership_Lifecycle(t *testing.T) {
 	if err != nil || len(alive) != 0 {
 		t.Fatalf("after ttl: alive=%v err=%v, want 0", alive, err)
 	}
-	// 租约丢失后 Renew 必须报错（调用方触发重新注册）。
+	// after losing the lease, Renew must error (caller triggers re-registration).
 	if err := m.Renew(ctx, "a"); err == nil {
 		t.Fatal("renew after expiry should fail")
 	}
 
-	// 重启复用 ID：epoch 单调递增（fencing）。
+	// re-register reusing ID: epoch increases monotonically (fencing).
 	_, err = m.Register(ctx, PeerInfo{InstanceID: "a", AdvertiseAddr: "a:2", StartedAt: time.Now().UTC()})
 	if err != nil {
 		t.Fatalf("re-register: %v", err)
@@ -60,7 +60,7 @@ func TestRedisMembership_Lifecycle(t *testing.T) {
 		t.Fatalf("epoch must monotonically increase: %d -> %d", e1, e3)
 	}
 
-	// Resign：立即消失。
+	// Resign: disappears immediately.
 	if err := m.Resign(ctx, "a"); err != nil {
 		t.Fatalf("resign: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestRedisOwnerStore_OwnerSemantics(t *testing.T) {
 	r := NewRedisOwnerResolver(rdb, 3*time.Minute)
 	r.SetSelfID("inst-1")
 
-	// Claim + Find + Resolve（self 直返）。
+	// Claim + Find + Resolve (self resolves directly).
 	labels := map[string]string{"role": "capture", "zone": "z1"}
 	if err := r.ClaimOwner(ctx, "ag-1", "g1", "prod", "inst-1", 5, labels); err != nil {
 		t.Fatalf("claim: %v", err)
@@ -90,33 +90,33 @@ func TestRedisOwnerStore_OwnerSemantics(t *testing.T) {
 		t.Fatalf("resolve(self): %+v err=%v", peer, err)
 	}
 
-	// SelfOwnerScope：仅本实例持有时 ok。
+	// SelfOwnerScope: ok only when held by this instance.
 	g, e, ok := r.SelfOwnerScope(ctx, "ag-1")
 	if !ok || g != "g1" || e != "prod" {
 		t.Fatalf("self scope: (%q,%q,%v)", g, e, ok)
 	}
 
-	// Touch：ownerTTL 过期前续命；FastForward 验证。
+	// Touch: renew before ownerTTL expires; verified via FastForward.
 	mr.FastForward(2 * time.Minute)
 	if err := r.Touch(ctx, "ag-1"); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
-	mr.FastForward(2 * time.Minute) // 共 4m > 3m TTL，但 touch 在 2m 处续过
+	mr.FastForward(2 * time.Minute) // total 4m > 3m TTL, but touch renewed at 2m
 	if _, found, _ := r.readOwner(ctx, "ag-1"); !found {
 		t.Fatal("owner expired despite touch")
 	}
 
-	// 被接管：inst-2 claim 后，inst-1 的 Touch/Release 不得影响新归属。
+	// takeover: after inst-2 claims, inst-1's Touch/Release must not affect the new owner.
 	if err := r.ClaimOwner(ctx, "ag-1", "g1", "prod", "inst-2", 6, nil); err != nil {
 		t.Fatalf("takeover claim: %v", err)
 	}
-	_ = r.Touch(ctx, "ag-1") // 不应续命/改归属
+	_ = r.Touch(ctx, "ag-1") // must not renew or change ownership
 	mr.FastForward(3*time.Minute + time.Second)
 	if _, found, _ := r.readOwner(ctx, "ag-1"); found {
 		t.Fatal("takeover record should expire via own TTL (old owner touch must not extend it)")
 	}
 
-	// ListAliveOwners + CountAgentsByOwner。
+	// ListAliveOwners + CountAgentsByOwner.
 	if err := r.ClaimOwner(ctx, "ag-1", "g1", "prod", "inst-1", 5, nil); err != nil {
 		t.Fatalf("claim1: %v", err)
 	}
@@ -132,8 +132,8 @@ func TestRedisOwnerStore_OwnerSemantics(t *testing.T) {
 		t.Fatalf("counts: %v err=%v", counts, err)
 	}
 
-	// Release：仅本实例持有的记录被删——inst-1 释放归属 inst-2 的
-	// ag-2 必须无效果（防误删他人归属）。
+	// Release: only records held by this instance are deleted - inst-1
+	// releasing ag-2 owned by inst-2 must have no effect (avoid deleting others' ownership).
 	if err := r.Release(ctx, "ag-2"); err != nil {
 		t.Fatalf("release: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestRedisOwnerStore_OwnerSemantics(t *testing.T) {
 		t.Fatalf("after releasing own record: %v", records)
 	}
 
-	// 无记录：ResolveOwner/FindOwner 返回 nil, nil。
+	// no record: ResolveOwner/FindOwner return nil, nil.
 	if p, err := r.ResolveOwner(ctx, "nope"); err != nil || p != nil {
 		t.Fatalf("resolve missing: %v %v", p, err)
 	}

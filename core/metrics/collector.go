@@ -1,7 +1,8 @@
-// Package metrics gopsutil v4 系统指标采集器（矩阵拍板库选型，上收自
-// sidecar-agent 的 ops_metrics.go，agent-core K3）。可独立运行：capture/
-// devops 等 core 系 agent 无函数通道也能采集并上报；受管进程快照经 Sampler
-// 注入（sidecar 的 OpsServer 实现），不注入即采集纯系统指标。
+// Package metrics is a gopsutil v4 system metrics collector (matrix-picked library,
+// taken over from sidecar-agent's ops_metrics.go, agent-core K3). It runs
+// standalone: core agents like capture/devops without a function channel can
+// still collect and report; supervised process snapshots are injected via Sampler
+// (sidecar's OpsServer implements it); without injection, pure system metrics are collected.
 package metrics
 
 import (
@@ -14,17 +15,17 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Sampler 供给受管进程快照与事件增量，折入每次指标上报（supervisor 事件
-// 捎带增量游标，server 端按 seq 去重后入内存环）。
+// Sampler provides supervised process snapshots and event deltas, folded into each
+// metrics report (supervisor events carry an incremental cursor; server dedups by seq into an in-memory ring).
 type Sampler interface {
 	SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapshot
 	SupervisorEventsSince(lastSeq int64) []*opsv1.SupervisorEvent
 }
 
-// ProbeStatsSampler 供给探测统计增量（review §13.1 正常态聚合面）：每上报
-// 窗口按目标 Drain 一次并复位，折进同一份 MetricsReport。与 Sampler 分开
-// 定义——没有受管进程的 agent（如 capture）也要能单独上报探测统计，且
-// supervisor 供给方不该被强加探测职责。
+// ProbeStatsSampler provides probe stats deltas (review §13.1 normal-state aggregate face):
+// per reporting window, drained and reset once per target, folded into the same MetricsReport.
+// Defined separately from Sampler: agents without supervised processes (e.g. capture) must
+// still be able to report probe stats alone, and the supervisor provider should not be forced into probe duties.
 type ProbeStatsSampler interface {
 	DrainProbeStats() []*opsv1.ProbeStats
 }
@@ -32,18 +33,19 @@ type ProbeStatsSampler interface {
 // Collector collects system metrics.
 type Collector struct {
 	agentID string
-	// sampler 供给受管进程快照；仅在 Collect 前的装配阶段赋值，Collect 读取
-	// 不加锁（指针赋值原子性由调用方装配时序保证，与 sidecar 上收前一致）。
+	// sampler provides supervised process snapshots; assigned only during assembly
+	// before Collect, read without a lock (pointer assignment atomicity is guaranteed by the caller's assembly timing, as before sidecar takeover).
 	sampler Sampler
-	// probeSampler 供给探测统计（正常态聚合面，§13.1）；装配阶段赋值。
+	// probeSampler provides probe stats (normal-state aggregate face, §13.1); assigned during assembly.
 	probeSampler ProbeStatsSampler
-	// sampler 事件增量游标与锁：Collect 由上报循环单 goroutine 调用，但
-	// 即时上报可能并发触发一次，游标读写加锁。
+	// sampler event delta cursor and lock: Collect is called by a single goroutine
+	// in the reporting loop, but immediate reporting may trigger a concurrent call, so
+	// cursor read/write is guarded by a lock.
 	supEventSeq   int64
 	supEventSeqMu sync.Mutex
-	// netPrevMu/netPrev 保存上次扫描的网卡累计计数器，用于推导收发速率
-	// （OPS-010 网络收发速率）。Collect 单 goroutine 但即时上报可能并发，
-	// 加锁。
+	// netPrevMu/netPrev holds the previous scan's network interface cumulative counters,
+	// used to derive send/receive rates (OPS-010). Collect runs on a single goroutine
+	// but immediate reporting may be concurrent, so it is locked.
 	netPrevMu sync.Mutex
 	netPrev   map[string]netCounterSample
 }
@@ -101,9 +103,9 @@ func (c *Collector) Collect(ctx context.Context) *opsv1.MetricsReport {
 		Networks:  c.collectNetworks(),
 		Custom:    make(map[string]float64),
 	}
-	// OPS-010 进程清单 + 端口列表：同一轮扫描派生两面（top-N 进程各带
-	// 监听端口 + 全节点监听端口表）。无枚举权限时两面均为空（诚实缺面，
-	// 不造列表）。
+	// OPS-010 process list + port list: one scan derives both faces (top-N
+	// processes each with listening ports + full-node listening port table). Without
+	// enumeration permissions both faces are empty (honest missing face, not fabricated lists).
 	report.Processes, report.Ports = c.collectProcesses(ctx)
 	if c.sampler != nil {
 		report.SupervisedProcesses = c.sampler.SampleSupervisedProcesses()
@@ -113,7 +115,7 @@ func (c *Collector) Collect(ctx context.Context) *opsv1.MetricsReport {
 		}
 	}
 	if c.probeSampler != nil {
-		// Drain 语义：取走即复位，一个上报窗口一条，不重复捎带。
+		// Drain semantics: take-and-reset, one entry per reporting window, never double-carry.
 		if stats := c.probeSampler.DrainProbeStats(); len(stats) > 0 {
 			report.ProbeStats = stats
 		}

@@ -10,12 +10,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// RedisOwnerResolver 是 OwnerStore 的 Redis 实现：归属租约靠 key TTL。
+// RedisOwnerResolver is the Redis implementation of OwnerStore: ownership leases rely on key TTL.
 //
-// 键布局（o: = owner）：
+// Key layout (o: = owner):
 //
 //	croupier:cluster:o:owner:{agentID}  HASH{instanceID, ownerEpoch, gameID, env, lastSeenAt}  TTL=ownerTTL
-//	croupier:cluster:o:agents           SET 目录（ListAliveOwners 的发现索引）
+//	croupier:cluster:o:agents           SET directory (discovery index for ListAliveOwners)
 type RedisOwnerResolver struct {
 	rdb      redis.UniversalClient
 	self     *MeshInterconnect
@@ -23,7 +23,7 @@ type RedisOwnerResolver struct {
 	ownerTTL time.Duration
 }
 
-// NewRedisOwnerResolver 创建 Redis 归属表。ownerTTL <= 0 用默认 3 分钟。
+// NewRedisOwnerResolver creates the Redis ownership table. ownerTTL <= 0 defaults to 3 minutes.
 func NewRedisOwnerResolver(rdb redis.UniversalClient, ownerTTL time.Duration) *RedisOwnerResolver {
 	if ownerTTL <= 0 {
 		ownerTTL = 3 * time.Minute
@@ -38,7 +38,7 @@ const (
 
 func ownerKey(agentID string) string { return ownerKeyPrefix + agentID }
 
-// touchScript 原子续期：仅当记录仍归属本实例时续 TTL（被接管则不动）。
+// touchScript renews atomically: only extends TTL if the record still belongs to this instance (no-op if taken over).
 var touchScript = redis.NewScript(`
 local v = redis.call('HGET', KEYS[1], 'instanceID')
 if v == ARGV[1] then
@@ -47,8 +47,9 @@ end
 return 0
 `)
 
-// releaseScript 原子释放：仅当记录仍归属本实例时删除记录与目录项
-// （读后删的两步版本在「校验后、删除前被新实例 Claim」时会误删新归属）。
+// releaseScript releases atomically: deletes the record and directory entry only if the
+// record still belongs to this instance (a read-then-delete two-step version would
+// wrongly delete new ownership if another instance Claims between the check and delete).
 var releaseScript = redis.NewScript(`
 local v = redis.call('HGET', KEYS[1], 'instanceID')
 if v == ARGV[1] then
@@ -59,7 +60,7 @@ end
 return 0
 `)
 
-// ClaimOwner 声明归属（覆盖写：Agent 重连到新实例时接管）。
+// ClaimOwner claims ownership (overwrite: takes over when an Agent reconnects to a new instance).
 func (r *RedisOwnerResolver) ClaimOwner(ctx context.Context, agentID, gameID, env, instanceID string, epoch uint64, labels map[string]string) error {
 	if r == nil || r.rdb == nil {
 		return fmt.Errorf("redis owner store not configured")
@@ -82,7 +83,7 @@ func (r *RedisOwnerResolver) ClaimOwner(ctx context.Context, agentID, gameID, en
 	return nil
 }
 
-// Touch 续期（Agent 心跳路径；记录被接管时静默不动）。
+// Touch renews the lease (Agent heartbeat path; silently no-op if the record was taken over).
 func (r *RedisOwnerResolver) Touch(ctx context.Context, agentID string) error {
 	return touchScript.Run(ctx, r.rdb,
 		[]string{ownerKey(agentID)},
@@ -90,7 +91,7 @@ func (r *RedisOwnerResolver) Touch(ctx context.Context, agentID string) error {
 	).Err()
 }
 
-// Release 释放归属（仅本实例持有的记录；原子脚本防误删新归属）。
+// Release releases ownership (only records held by this instance; the atomic script prevents deleting new ownership).
 func (r *RedisOwnerResolver) Release(ctx context.Context, agentID string) error {
 	if err := releaseScript.Run(ctx, r.rdb,
 		[]string{ownerKey(agentID), ownerDirKey},
@@ -122,8 +123,8 @@ func (r *RedisOwnerResolver) readOwner(ctx context.Context, agentID string) (*Ag
 	}, true, nil
 }
 
-// ResolveOwner 返回持有该 Agent 的存活实例（peers 交叉验证，语义对齐
-// DBOwnerResolver：owner 记录在 TTL 内且实例成员租约存活）。
+// ResolveOwner returns the live instance holding the Agent (peers cross-validation,
+// semantics aligned with DBOwnerResolver: owner record within TTL and the instance's membership lease is alive).
 func (r *RedisOwnerResolver) ResolveOwner(ctx context.Context, agentID string) (*PeerInfo, error) {
 	rec, found, err := r.readOwner(ctx, agentID)
 	if err != nil || !found {
@@ -144,7 +145,7 @@ func (r *RedisOwnerResolver) ResolveOwner(ctx context.Context, agentID string) (
 	return &PeerInfo{InstanceID: rec.InstanceID, Epoch: rec.OwnerEpoch}, nil
 }
 
-// FindOwner 回读归属记录（key 过期即视为不存在）。
+// FindOwner reads back the ownership record (an expired key is treated as absent).
 func (r *RedisOwnerResolver) FindOwner(ctx context.Context, agentID string) (*AgentOwnerRecord, error) {
 	rec, found, err := r.readOwner(ctx, agentID)
 	if err != nil || !found {
@@ -153,8 +154,8 @@ func (r *RedisOwnerResolver) FindOwner(ctx context.Context, agentID string) (*Ag
 	return rec, nil
 }
 
-// ListAliveOwners 返回 TTL 内全部归属记录（TTL 由 key 生存期保证，
-// 目录残 ID 惰性清理）。
+// ListAliveOwners returns all ownership records within TTL (TTL is guaranteed by key
+// lifetime; leftover IDs in the directory are lazily cleaned up).
 func (r *RedisOwnerResolver) ListAliveOwners(ctx context.Context) ([]AgentOwnerRecord, error) {
 	ids, err := r.rdb.SMembers(ctx, ownerDirKey).Result()
 	if err != nil {
@@ -180,7 +181,7 @@ func (r *RedisOwnerResolver) ListAliveOwners(ctx context.Context) ([]AgentOwnerR
 	return records, nil
 }
 
-// CountAgentsByOwner 聚合每实例持有的活跃 agent 数。
+// CountAgentsByOwner aggregates the number of active agents held per instance.
 func (r *RedisOwnerResolver) CountAgentsByOwner(ctx context.Context) (map[string]int64, error) {
 	records, err := r.ListAliveOwners(ctx)
 	if err != nil {
@@ -193,7 +194,7 @@ func (r *RedisOwnerResolver) CountAgentsByOwner(ctx context.Context) (map[string
 	return out, nil
 }
 
-// SelfOwnerScope 返回 agent 的 scope，仅当本实例是当前 Claim 持有者。
+// SelfOwnerScope returns the agent's scope only when this instance is the current Claim holder.
 func (r *RedisOwnerResolver) SelfOwnerScope(ctx context.Context, agentID string) (gameID, env string, ok bool) {
 	rec, found, err := r.readOwner(ctx, agentID)
 	if err != nil || !found || rec.InstanceID != r.selfInstanceID() {
@@ -202,10 +203,10 @@ func (r *RedisOwnerResolver) SelfOwnerScope(ctx context.Context, agentID string)
 	return rec.GameID, rec.Env, true
 }
 
-// SetMesh 注入 mesh（解析 owner 时交叉验证实例租约）。
+// SetMesh injects the mesh (cross-validates instance leases when resolving owners).
 func (r *RedisOwnerResolver) SetMesh(m *MeshInterconnect) { r.self = m }
 
-// SetSelfID 显式指定本实例 ID（无 mesh 场景；生产主链路走 SetMesh）。
+// SetSelfID explicitly sets this instance's ID (for no-mesh scenarios; the production main path uses SetMesh).
 func (r *RedisOwnerResolver) SetSelfID(id string) { r.selfID = id }
 
 func (r *RedisOwnerResolver) selfInstanceID() string {

@@ -1,6 +1,7 @@
-// Package backoff 统一重试退避旋钮（矩阵 A 批拍板：cenkalti/backoff/v5）。
-// 只收拢用法不另造实现：各调用点从「各自 NewExponentialBackOff 再逐字段
-// 赋值」收敛到统一构造器，杜绝同一仓库出现多套退避写法。
+// Package backoff unifies retry/backoff knobs (matrix batch A decision: cenkalti/backoff/v5).
+// It only consolidates usage without creating a new implementation: call sites move from
+// "each builds its own NewExponentialBackOff and assigns fields one by one" to a
+// shared constructor, preventing multiple backoff styles in the same repo.
 package backoff
 
 import (
@@ -10,18 +11,19 @@ import (
 	v5 "github.com/cenkalti/backoff/v5"
 )
 
-// ExponentialBackOff 与 cenkalti 实现同名别名，调用方注解返回类型无需引底层包。
+// ExponentialBackOff is an alias with the same name as the cenkalti implementation, so callers don't need the underlying package for return-type annotations.
 type ExponentialBackOff = v5.ExponentialBackOff
 
-// BackOff 与 cenkalti 接口同名别名。
+// BackOff is an alias with the same name as the cenkalti interface.
 type BackOff = v5.BackOff
 
-// Stop 退避终止信号（v5 语义：NextBackOff 返回 Stop 表示放弃）。
+// Stop is the backoff-termination signal (v5 semantics: NextBackOff returning Stop means giving up).
 const Stop = v5.Stop
 
-// Exponential 返回指数退避：initial 起步、max 封顶、multiplier 倍率；
-// multiplier<=0 时沿用 cenkalti 默认（1.5）。Reset 后即可驱动 NextBackOff。
-// v5 默认带随机化抖动（0.5），重连场景天然防惊群。
+// Exponential returns exponential backoff: initial as the starting point, max as the cap,
+// multiplier as the growth factor; when multiplier<=0 it follows the cenkalti default (1.5).
+// Reset() then drives NextBackOff. v5 default has randomized jitter (0.5), which naturally
+// avoids thundering herds in reconnect scenarios.
 func Exponential(initial, max time.Duration, multiplier float64) *ExponentialBackOff {
 	b := v5.NewExponentialBackOff()
 	b.InitialInterval = initial
@@ -33,14 +35,15 @@ func Exponential(initial, max time.Duration, multiplier float64) *ExponentialBac
 	return b
 }
 
-// Constant 返回固定间隔退避。
+// Constant returns fixed-interval backoff.
 func Constant(interval time.Duration) v5.BackOff {
 	return v5.NewConstantBackOff(interval)
 }
 
-// Sleep 等待退避时长 d 或 ctx 取消；返回 false 表示 ctx 已取消，调用方应
-// 立即退出（time.Sleep 不响应取消，等待期间的 ctx 校验只能等下一轮）。
-// d<=0（backoff.Stop 或零值）不等待，仅返回 ctx 是否存活。
+// Sleep waits for backoff duration d or ctx cancellation; returns false if ctx is
+// cancelled, and the caller should exit immediately (time.Sleep does not respond to
+// cancellation; ctx checks during the wait only happen on the next round).
+// d<=0 (backoff.Stop or zero) does not wait and only returns whether ctx is alive.
 func Sleep(ctx context.Context, d time.Duration) bool {
 	if d <= 0 {
 		return ctx.Err() == nil

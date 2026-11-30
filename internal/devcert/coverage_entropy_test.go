@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-// failingRandReader 模拟熵源读取失败。
+// failingRandReader simulates an entropy-source read failure.
 type failingRandReader struct{}
 
 func (failingRandReader) Read(p []byte) (int, error) { return 0, errors.New("entropy unavailable") }
 
-// swapRandReader 用 r 替换 crypto/rand.Reader，测试结束后恢复。
-// Go 1.26 语义：crypto/rand.Prime（rsa.GenerateKey 内部）默认忽略自定义
-// reader、改用系统熵源，仅当 GODEBUG=cryptocustomrand=1 时才透传自定义
-// reader；x509.CreateCertificate 生成序列号则始终直接 io.ReadFull(random)。
-// 两类行为组合可分别注入到密钥生成与证书签发两个失败点。
+// swapRandReader replaces crypto/rand.Reader with r, restored after the test.
+// Go 1.26 semantics: crypto/rand.Prime (inside rsa.GenerateKey) ignores a
+// custom reader and uses system entropy by default, passing it through only
+// when GODEBUG=cryptocustomrand=1; x509.CreateCertificate serial numbers
+// always use io.ReadFull(random). These inject at key generation and signing.
 func swapRandReader(t *testing.T, r io.Reader) {
 	t.Helper()
 	prev := rand.Reader
@@ -24,10 +24,10 @@ func swapRandReader(t *testing.T, r io.Reader) {
 	t.Cleanup(func() { rand.Reader = prev })
 }
 
-// TestEnsureDevCA_CreateCertificateEntropyFailure 覆盖 devcert.go:66-68：
-// 不设置 GODEBUG 时 rsa.GenerateKey 仍用系统默认熵成功生成密钥，但
-// rand.Int 失败使 SerialNumber 为 nil，x509.CreateCertificate 随后直接从
-// 失败 reader 读取序列号而报错。
+// TestEnsureDevCA_CreateCertificateEntropyFailure covers devcert.go:66-68:
+// without GODEBUG, rsa.GenerateKey still succeeds using system entropy, but
+// a rand.Int failure leaves SerialNumber nil, and x509.CreateCertificate
+// then reads the serial number from the failing reader and errors.
 func TestEnsureDevCA_CreateCertificateEntropyFailure(t *testing.T) {
 	swapRandReader(t, failingRandReader{})
 
@@ -40,9 +40,9 @@ func TestEnsureDevCA_CreateCertificateEntropyFailure(t *testing.T) {
 	}
 }
 
-// TestEnsureDevCA_GenerateKeyEntropyFailure 覆盖 devcert.go:62-64：
-// GODEBUG=cryptocustomrand=1 使 rsa.GenerateKey 透传失败 reader，
-// 密钥生成直接报错。
+// TestEnsureDevCA_GenerateKeyEntropyFailure covers devcert.go:62-64:
+// GODEBUG=cryptocustomrand=1 makes rsa.GenerateKey pass the failing reader
+// through, so key generation errors immediately.
 func TestEnsureDevCA_GenerateKeyEntropyFailure(t *testing.T) {
 	t.Setenv("GODEBUG", "cryptocustomrand=1")
 	swapRandReader(t, failingRandReader{})
@@ -56,7 +56,7 @@ func TestEnsureDevCA_GenerateKeyEntropyFailure(t *testing.T) {
 	}
 }
 
-// TestEnsureServerCert_GenerateKeyEntropyFailure 覆盖 devcert.go:130-132。
+// TestEnsureServerCert_GenerateKeyEntropyFailure covers devcert.go:130-132.
 func TestEnsureServerCert_GenerateKeyEntropyFailure(t *testing.T) {
 	caDir := t.TempDir()
 	caCrt, caKey, err := EnsureDevCA(caDir)
@@ -76,7 +76,7 @@ func TestEnsureServerCert_GenerateKeyEntropyFailure(t *testing.T) {
 	}
 }
 
-// TestEnsureAgentCert_GenerateKeyEntropyFailure 覆盖 devcert.go:191-193。
+// TestEnsureAgentCert_GenerateKeyEntropyFailure covers devcert.go:191-193.
 func TestEnsureAgentCert_GenerateKeyEntropyFailure(t *testing.T) {
 	caDir := t.TempDir()
 	caCrt, caKey, err := EnsureDevCA(caDir)

@@ -95,8 +95,8 @@ func NewNegotiation() *Negotiation {
 // so tests can rehearse the next version bump (N/N-1 mixes) before Version1
 // moves.
 func NewNegotiationWindow(min, max uint8) *Negotiation {
-	// panic-ok: 构造期不变量——版本窗非法（min=0 或 max<min）无合理返回形态，
-	// 构造即暴露优于零值 Negotiation 静默外发。
+	// panic-ok: construction-time invariant - an illegal version window (min=0 or max<min) has no reasonable return form,
+	// surfacing it at construction is better than a zero-value Negotiation silently emitting it.
 	if min == 0 || max < min {
 		panic(fmt.Sprintf("protocol: invalid version window [%d,%d]", min, max))
 	}
@@ -195,35 +195,35 @@ const (
 	MsgListServicesResponse     = 0x040112
 	MsgGetServiceStatusRequest  = 0x040113
 	MsgGetServiceStatusResponse = 0x040114
-	// Host cron jobs (Agent 自身应答，读 crontab + /etc/cron.d + systemd timers)
+	// Host cron jobs (Agent self-reply, reads crontab + /etc/cron.d + systemd timers)
 	MsgListCronJobsRequest  = 0x040115
 	MsgListCronJobsResponse = 0x040116
-	// Supervisor event log download (Agent 自身应答，回源读本地轮转日志)
+	// Supervisor event log download (Agent self-reply, reads local rotated logs from source)
 	MsgGetSupervisorLogRequest  = 0x040117
 	MsgGetSupervisorLogResponse = 0x040118
-	// Capture rule-hit alert upload (capture-agent → server；落 alerts 表)
+	// Capture rule-hit alert upload (capture-agent -> server; lands in alerts table)
 	MsgAlertEventRequest  = 0x040119
 	MsgAlertEventResponse = 0x04011A
-	// Capture gate rules pull (capture-agent 拉 server 发布的 game-scoped 规则)
+	// Capture gate rules pull (capture-agent pulls game-scoped rules published by server)
 	MsgCaptureConfigRequest  = 0x04011B
 	MsgCaptureConfigResponse = 0x04011C
-	// Probe/alert event stream upload (agent → server 单向流事件，§11 已决 2)：
-	// v1 承载探测 probe.window/probe.detail 两 kind（简档 §13.1）；后续告警类
-	// 事件同通道演进。流事件取偶数号（同 MsgMetricEvent 0x040108 先例），
-	// 0x04011D 留空防奇偶语义混淆。
+	// Probe/alert event stream upload (agent -> server one-way stream events, §11 decided 2):
+	// v1 carries the two kinds probe.window/probe.detail (spec §13.1); later alert-type
+	// events evolve on the same channel. Stream events take even numbers (same precedent as MsgMetricEvent 0x040108),
+	// 0x04011D left empty to avoid parity semantics confusion.
 	MsgAlertEvent = 0x04011E
-	// Probe sampling policy pull (agent 拉 server 发布的 game/env 级采样策略，
-	// configsync 下拉热更，评审简档 §13.3 C)
+	// Probe sampling policy pull (agent pulls game/env-level sampling policies published by server,
+	// configsync pulls for hot update, review spec §13.3 C)
 	MsgProbePolicyRequest  = 0x04011F
 	MsgProbePolicyResponse = 0x040120
-	// Probe db targets pull (R4: server 按 db_sources.owner_agent_id 拉取时
-	// 派生 db 探针目标下发归属 agent；configsync 下拉热更，无推送通道)
+	// Probe db targets pull (R4: when server pulls by db_sources.owner_agent_id
+	// derived db probe targets are dispatched to the owning agent; configsync pulls for hot update, no push channel)
 	MsgProbeDBTargetsRequest  = 0x040121
 	MsgProbeDBTargetsResponse = 0x040122
-	// Managed process binary update (agent-supervisor-design §10.4 更新状态+指纹)
+	// Managed process binary update (agent-supervisor-design §10.4 update status + fingerprint)
 	MsgUpdateProcessRequest  = 0x040123
 	MsgUpdateProcessResponse = 0x040124
-	// Managed process schedule suspension (agent-supervisor-design §10.2 暂停与恢复)
+	// Managed process schedule suspension (agent-supervisor-design §10.2 pause and resume)
 	MsgSchedulePauseRequest  = 0x040125
 	MsgSchedulePauseResponse = 0x040126
 
@@ -243,7 +243,7 @@ const (
 
 	// Devops interactive session relay (AGENT-002): server-initiated session
 	// control over the agent's Broker/Hub chain (open/input/resize/close) plus
-	// the one-way output/end event stream back. Server → agent requests ride
+	// the one-way output/end event stream back. Server -> agent requests ride
 	// the business lane; the agent pushes DevopsSessionEvent frames up.
 	MsgDevopsSessionOpenRequest    = 0x04012D
 	MsgDevopsSessionOpenResponse   = 0x04012E
@@ -263,16 +263,16 @@ const (
 	MsgProviderDrainRequest      = 0x050105
 	MsgProviderDrainResponse     = 0x050106
 
-	// ProviderDrainReasonUndrain 是 ProviderDrainRequest.reason 的 undrain 哨兵：
-	// ops 撤销 drain 时发送该值，agent 据此清除 draining 标记。复用字符串字段
-	// 而非新增 proto 字段——系统 protoc 3.21.12 会产出坏 gencode 且无 34.x
-	// 可用，proto 不动；wire 语义见 docs/architecture/sdk-wire-protocol.md §drain。
+	// ProviderDrainReasonUndrain is the undrain sentinel for ProviderDrainRequest.reason:
+	// sent when ops revokes drain; the agent clears the draining flag based on it. Reusing a string field
+	// instead of adding a proto field - the system protoc 3.21.12 produces broken gencode and no 34.x
+	// is available, so proto stays unchanged; wire semantics see docs/architecture/sdk-wire-protocol.md §drain.
 	ProviderDrainReasonUndrain = "__undrain__"
 
-	// ClusterService (0x06xx) - server <-> server interconnect（HA 多实例）
-	MsgServerHelloRequest  = 0x060101 // server 互联握手（角色声明 + epoch）
+	// ClusterService (0x06xx) - server <-> server interconnect (HA multi-instance)
+	MsgServerHelloRequest  = 0x060101 // server interconnect handshake (role declaration + epoch)
 	MsgServerHelloResponse = 0x060102
-	MsgForwardInvokeReq    = 0x060103 // 转发调用（一跳限制 + fencing）
+	MsgForwardInvokeReq    = 0x060103 // forward invoke (hop limit + fencing)
 	MsgForwardInvokeResp   = 0x060104
 )
 
@@ -328,7 +328,7 @@ var controlRequests = map[uint32]struct{}{
 // IsControlRequest reports whether the MsgID is a session/transport control
 // request. Control traffic gets a dedicated never-reject dispatch lane so that
 // heartbeats, registration and drain stay reachable while the business lane is
-// saturated (see docs/architecture/sdk-wire-protocol.md 双车道).
+// saturated (see docs/architecture/sdk-wire-protocol.md dual-lane).
 func IsControlRequest(msgID uint32) bool {
 	_, ok := controlRequests[msgID]
 	return ok
@@ -367,7 +367,7 @@ func NewMessageBody(msgID uint32, reqID uint32, data []byte) []byte {
 func NewMessageBodyWithVersion(version uint8, msgID uint32, reqID uint32, data []byte) []byte {
 	totalLen := HeaderSize + len(data)
 	if totalLen < HeaderSize || totalLen < len(data) || totalLen > math.MaxInt {
-		// 溢出，返回 nil
+		// overflow, return nil
 		return nil
 	}
 	if version == 0 {

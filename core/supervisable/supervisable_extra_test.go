@@ -1,10 +1,11 @@
 package supervisable
 
-// supervisable.go 补测：Main 的 Option 装配与心跳打点支线、watchSignals
-// 的二次信号强退与优雅超时强退（exit 以注入桩捕获，不真退进程）、
-// beatLoop 的打点失败双臂（首拍与周期拍）与 interval<=0 默认档。
+// Additional tests for supervisable.go: Main's Option assembly and heartbeat beat branch,
+// watchSignals' repeated-signal forced exit and graceful-timeout forced exit (exit captured
+// by an injected stub, no real process exit), beatLoop's beat-failure arms (first and periodic
+// beats) and the interval<=0 default tier.
 //
-// 无诚实跳过：exit 本身就是可注入缝，全部强退臂可达。
+// No honest skips: exit itself is an injectable seam, so all forced-exit arms are reachable.
 
 import (
 	"context"
@@ -17,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubExit 把包级 exit 换成记录桩（不退进程）；返回还原函数。
+// stubExit replaces the package-level exit with a recording stub (no process exit); returns a channel of recorded codes.
 func stubExit(t *testing.T) chan int {
 	t.Helper()
 	codes := make(chan int, 4)
@@ -34,20 +35,20 @@ func TestMainAppliesOptionsAndHeartbeat(t *testing.T) {
 	go func() {
 		code := Main("test-agent", func(ctx context.Context) error {
 			close(ran)
-			<-release // 停留两个心跳周期后再干净返回
+			<-release // stay for two heartbeat periods, then return cleanly
 			return nil
 		}, WithGracefulTimeout(3*time.Second), WithHeartbeat(hb, 20*time.Millisecond))
 		require.Equal(t, 0, code)
 	}()
 
 	<-ran
-	// 心跳打点在独立协程，等待打点文件落盘（调度时序不假设）
+	// The heartbeat beat runs in a separate goroutine; wait for the beat file to land (no scheduling-timing assumptions)
 	require.Eventually(t, func() bool {
 		info, err := os.Stat(hb)
 		return err == nil && time.Since(info.ModTime()) < 2*time.Second
 	}, 2*time.Second, 10*time.Millisecond, "heartbeat file must be created while running")
 	close(release)
-	time.Sleep(30 * time.Millisecond) // beatLoop 随 ctx 退出后再清 TempDir
+	time.Sleep(30 * time.Millisecond) // let beatLoop exit with ctx before clearing TempDir
 }
 
 func TestWatchSignalsRepeatedSignalForcesExit(t *testing.T) {
@@ -64,7 +65,7 @@ func TestWatchSignalsRepeatedSignalForcesExit(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("ctx not cancelled after first signal")
 	}
-	sigCh <- syscall.SIGTERM // 二次信号 → 强退
+	sigCh <- syscall.SIGTERM // second signal -> forced exit
 	select {
 	case code := <-codes:
 		require.Equal(t, 1, code)
@@ -78,7 +79,7 @@ func TestWatchSignalsGracefulTimeoutForcesExit(t *testing.T) {
 	sigCh := make(chan os.Signal, 2)
 	_, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	done := make(chan struct{}) // run 永不返回 → 走优雅超时
+	done := make(chan struct{}) // run never returns -> goes through graceful timeout
 	go watchSignals("test-agent", sigCh, cancel, done, 20*time.Millisecond)
 
 	sigCh <- syscall.SIGTERM
@@ -91,8 +92,8 @@ func TestWatchSignalsGracefulTimeoutForcesExit(t *testing.T) {
 }
 
 func TestBeatLoopFailureArmsAndDefaultInterval(t *testing.T) {
-	// 父路径被文件占位 → 首拍失败（Warn 不 panic）；interval<=0 走默认档
-	// （只覆盖分支，不等 10s 周期）
+	// The parent path is occupied by a file -> first beat fails (Warn, no panic);
+	// interval<=0 uses the default tier (only covers the branch, no 10s wait)
 	occupied := filepath.Join(t.TempDir(), "occupied")
 	require.NoError(t, os.WriteFile(occupied, []byte("x"), 0o600))
 	badPath := filepath.Join(occupied, "hb")
@@ -101,7 +102,7 @@ func TestBeatLoopFailureArmsAndDefaultInterval(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		beatLoop(ctx, badPath, 0) // interval<=0 → 默认 10s 档
+		beatLoop(ctx, badPath, 0) // interval<=0 -> default 10s tier
 	}()
 	time.Sleep(30 * time.Millisecond)
 	cancel()
@@ -111,7 +112,7 @@ func TestBeatLoopFailureArmsAndDefaultInterval(t *testing.T) {
 		t.Fatal("beatLoop must stop on ctx cancel")
 	}
 
-	// 短周期 → 首拍与周期拍双双失败（周期拍错误臂）
+	// Short interval -> both the first and periodic beats fail (periodic-beat error arm)
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	done2 := make(chan struct{})
 	go func() {

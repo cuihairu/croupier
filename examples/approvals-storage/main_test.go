@@ -19,7 +19,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/approvals"
 )
 
-// captureStdout 把 fn 期间写到 os.Stdout 的内容收回来做断言。
+// captureStdout collects whatever fn writes to os.Stdout during its run for assertions.
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -44,8 +44,8 @@ func captureStdout(t *testing.T, fn func()) string {
 	return out
 }
 
-// faultStore 在真实 MemStore 之上按「方法名 -> 第 N 次调用」注入一次错误，
-// 用于逐条覆盖 demonstrateStore 的错误分支。
+// faultStore injects one error on top of a real MemStore, keyed by
+// "method name -> Nth call", to cover each of demonstrateStore's error branches.
 type faultStore struct {
 	approvals.Store
 	failAt map[string]int
@@ -201,7 +201,7 @@ func TestRunSQLiteDefaultDSN(t *testing.T) {
 }
 
 func TestRunSQLiteOpenError(t *testing.T) {
-	dsn := t.TempDir() // 目录不能当数据库文件
+	dsn := t.TempDir() // a directory cannot serve as the database file
 	err := run([]string{"approvals-storage", "sqlite", dsn})
 	if err == nil {
 		t.Fatal("expected sqlite open error, got nil")
@@ -277,9 +277,9 @@ func TestDemonstrateStoreFaults(t *testing.T) {
 	}
 }
 
-// TestDemonstrateStoreTestDataCreateFailure 覆盖第 4 步造测试数据失败的
-// 非致命分支（log.Printf 后继续），演示整体仍应成功。第 3 次 Create 即
-// testApprovals[1]：跳过它只影响「已批准」计数，不阻断后续 Reject/统计。
+// TestDemonstrateStoreTestDataCreateFailure covers the non-fatal branch where creating test
+// data in step 4 fails (continues after log.Printf), so the whole demo still succeeds; the
+// 3rd Create is testApprovals[1], affecting only the "approved" count, not later Reject/stats.
 func TestDemonstrateStoreTestDataCreateFailure(t *testing.T) {
 	var logBuf strings.Builder
 	log.SetOutput(&logBuf)
@@ -297,11 +297,11 @@ func TestDemonstrateStoreTestDataCreateFailure(t *testing.T) {
 	}
 }
 
-// ── 进程内最小 PostgreSQL wire 桩（仅回环、无外部依赖）────────────────
-// NewPGStore 的 openDB 只需握手 + gorm 自动 ping 成功即可走到
-// 「使用 PostgreSQL 存储」打印与 NewSQLStore 构造；后续真实 SQL 走扩展
-// 协议时桩直接断开，demonstrateStore 因此返回错误（本用例只断言 pg
-// 成功分支的输出语义，不要求演示跑完）。
+// -- Minimal in-process PostgreSQL wire stub (loopback only, no external deps) ------
+// NewPGStore's openDB needs only the handshake + a successful gorm auto-ping to reach the
+// "using PostgreSQL storage" print and NewSQLStore construction; the stub drops the connection
+// once real SQL uses the extended protocol, so demonstrateStore returns an error (this case
+// only asserts the pg success-branch output semantics, not a completed demo).
 
 func fakePGWireServer(t *testing.T) string {
 	t.Helper()
@@ -444,8 +444,8 @@ func pgUint32(v uint32) []byte {
 	return []byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}
 }
 
-// TestRunPGStoreSuccessBranch 覆盖 pg 分支的 NewPGStore 成功路径
-// （「使用 PostgreSQL 存储: ...」打印）。
+// TestRunPGStoreSuccessBranch covers the pg branch's NewPGStore success path
+// (the "using PostgreSQL storage: ..." print).
 func TestRunPGStoreSuccessBranch(t *testing.T) {
 	dsn := fakePGWireServer(t)
 	var err error
@@ -461,12 +461,12 @@ func TestRunPGStoreSuccessBranch(t *testing.T) {
 	}
 }
 
-// ── main 进程入口覆盖：以子进程方式重入测试二进制执行 main() ──────────
+// -- main entry-point coverage: re-enter the test binary as a subprocess to run main() --
 
 const mainHelperEnv = "CROUPIER_APPROVALS_MAIN_HELPER"
 
-// TestMainHelperProcess 仅在子进程中被 -test.run 选中执行：按环境变量切换
-// os.Args 形态后直接调用 main()（main 内 os.Exit 不会返回）。
+// TestMainHelperProcess is selected only in a subprocess via -test.run: after switching
+// os.Args based on the env var, it calls main() directly (os.Exit inside main never returns).
 func TestMainHelperProcess(t *testing.T) {
 	switch os.Getenv(mainHelperEnv) {
 	case "usage":

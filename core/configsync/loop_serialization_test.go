@@ -32,8 +32,8 @@ func await(t *testing.T, pull <-chan pullResult) bool {
 	return res.applied
 }
 
-// gatedFetch 是一份可控响应：fetch 进入时通知 entered，随后等待 gate 放行才
-// 返回 version/payload。用于精确控制两轮拉取的完成顺序。
+// gatedFetch is a controllable response: fetch signals entered on entry, then
+// waits for gate release before returning version/payload. Controls completion order.
 type gatedFetch struct {
 	entered chan struct{}
 	gate    chan struct{}
@@ -65,7 +65,7 @@ func (f *gatedFetch) fetch(ctx context.Context) (*Versioned[string], error) {
 
 func (f *gatedFetch) release() { close(f.gate) }
 
-// applyLog 记录每次 apply 的内容与生效时读到的游标，用于验证内容-游标一致性。
+// applyLog records each apply's payload and the cursor read at apply time, to verify content-cursor consistency.
 type applyLog struct {
 	mu      sync.Mutex
 	entries []applyEntry
@@ -97,7 +97,7 @@ func (l *applyLog) snapshot() []applyEntry {
 	return append([]applyEntry(nil), l.entries...)
 }
 
-// dispatchFetch 依次把第 N 次 fetch 分派给 gatedFetch 列表；用完的轮次复用最后一个。
+// dispatchFetch dispatches the Nth fetch to the Nth gatedFetch; the last one is reused after exhaustion.
 func dispatchFetch(fetches []*gatedFetch) FetchFunc[string] {
 	var mu sync.Mutex
 	calls := 0
@@ -113,9 +113,9 @@ func dispatchFetch(fetches []*gatedFetch) FetchFunc[string] {
 	}
 }
 
-// TestOverlappingPulls_NewerCompletesFirst: 较新请求（第 2 次发起，版本
-// "zulu"）先返回并生效；较旧请求（第 1 次发起，版本 "alpha"）迟到响应随后
-// 到达，不得覆盖新配置。版本是不可排序的 opaque 字符串。
+// TestOverlappingPulls_NewerCompletesFirst: the newer request (started 2nd, version
+// "zulu") returns and applies first; the older one's (started 1st, version "alpha") late
+// response must not overwrite the newer config. Versions are opaque, unordered strings.
 func TestOverlappingPulls_NewerCompletesFirst(t *testing.T) {
 	old := newGatedFetch("alpha", "stale")
 	newerFetch := newGatedFetch("zulu", "fresh")
@@ -124,10 +124,10 @@ func TestOverlappingPulls_NewerCompletesFirst(t *testing.T) {
 	p = New[string](0, dispatchFetch([]*gatedFetch{old, newerFetch}), log.apply(p))
 
 	oldPull := startPull(p)
-	<-old.entered // 第 1 轮 fetch 已挂起
+	<-old.entered // round 1 fetch is suspended
 	newerPull := startPull(p)
 
-	// 串行化下较新轮排队，旧轮必须先放行；放行旧轮后新轮 fetch 才进入。
+	// With serialization the newer round queues; the old round must be released first, then the newer fetch enters.
 	old.release()
 	select {
 	case <-newerFetch.entered:
@@ -145,8 +145,8 @@ func TestOverlappingPulls_NewerCompletesFirst(t *testing.T) {
 	assert.Equal(t, "zulu", p.LastVersion())
 }
 
-// TestOverlappingPulls_OlderCompletesFirst: 较旧轮先完成生效，较新轮随后落地；
-// 最终配置与游标仍为较新轮。覆盖两种完成顺序中的另一种。
+// TestOverlappingPulls_OlderCompletesFirst: the older round completes and applies first,
+// the newer round lands afterward; the final config and cursor stay with the newer round (the other order).
 func TestOverlappingPulls_OlderCompletesFirst(t *testing.T) {
 	old := newGatedFetch("alpha", "stale")
 	newerFetch := newGatedFetch("zulu", "fresh")
@@ -173,11 +173,12 @@ func TestOverlappingPulls_OlderCompletesFirst(t *testing.T) {
 	assert.Equal(t, "zulu", p.LastVersion())
 }
 
-// TestOverlappingPulls_LateResponseCannotOverwrite: 较新请求发起较晚但 fetch
-// 立即返回，较旧请求发起较早但 fetch 缓慢。无串行化时较新配置先落地、较旧的
-// 迟到响应随后覆盖；串行化较新轮必须等旧轮完成，最终较新配置胜出。
+// TestOverlappingPulls_LateResponseCannotOverwrite: the newer request starts later but fetch
+// returns immediately; the older starts earlier but fetch is slow. Without serialization the
+// older late response overwrites the newer config; with serialization the newer round waits
+// for the old one, so the newer config wins.
 func TestOverlappingPulls_LateResponseCannotOverwrite(t *testing.T) {
-	old := newGatedFetch("alpha", "stale") // 发起较早、响应慢
+	old := newGatedFetch("alpha", "stale") // started earlier, slow response
 	newerImmediate := &Versioned[string]{Version: "zulu", Payload: "fresh"}
 	log := newApplyLog()
 	var p *Puller[string]
@@ -192,14 +193,14 @@ func TestOverlappingPulls_LateResponseCannotOverwrite(t *testing.T) {
 		if call == 0 {
 			return old.fetch(ctx)
 		}
-		return newerImmediate, nil // 较新轮 fetch 立即返回
+		return newerImmediate, nil // newer round fetch returns immediately
 	}, log.apply(p))
 
 	oldPull := startPull(p)
 	<-old.entered
 	newerPull := startPull(p)
 
-	// 给较新轮一个短窗口：无串行化时它会立即 apply；串行化时它被槽位阻塞。
+	// Give the newer round a short window: without serialization it applies immediately; with serialization, it is blocked by the slot.
 	newerDone := false
 	select {
 	case res := <-newerPull:
@@ -208,8 +209,8 @@ func TestOverlappingPulls_LateResponseCannotOverwrite(t *testing.T) {
 	case <-time.After(150 * time.Millisecond):
 	}
 
-	// 放行较旧轮。若较新轮已完成（无串行化），较旧迟到响应随后覆盖；
-	// 若较新轮在排队（串行化），旧轮先 apply，随后新轮 apply 并胜出。
+	// Release the older round. If the newer round is done (no serialization), the older late
+	// response overwrites it; if queued (serialized), the old round applies first, then the new round applies and wins.
 	old.release()
 	if newerDone {
 		require.True(t, await(t, oldPull))
@@ -225,8 +226,8 @@ func TestOverlappingPulls_LateResponseCannotOverwrite(t *testing.T) {
 	assert.Equal(t, "zulu", p.LastVersion(), "cursor must match newest applied config")
 }
 
-// TestOverlappingPulls_ContentCursorConsistency: apply 执行时游标未推进；apply
-// 返回后才提交；同版本跳过 apply。
+// TestOverlappingPulls_ContentCursorConsistency: the cursor does not advance while
+// apply runs; it is committed only after apply returns; same version skips apply.
 func TestOverlappingPulls_ContentCursorConsistency(t *testing.T) {
 	log := newApplyLog()
 	var p *Puller[string]
@@ -248,8 +249,8 @@ func TestOverlappingPulls_ContentCursorConsistency(t *testing.T) {
 	assert.Equal(t, "zulu", p.LastVersion())
 }
 
-// TestOverlappingPulls_ApplyFailureAndRetry: apply 失败时游标不推进；较晚轮
-// 不受失败影响；修复后同版本重试成功。
+// TestOverlappingPulls_ApplyFailureAndRetry: the cursor does not advance when apply
+// fails; the later round is unaffected by the failure; after a fix, retrying the same version succeeds.
 func TestOverlappingPulls_ApplyFailureAndRetry(t *testing.T) {
 	old := newGatedFetch("alpha", "bad")
 	newerFetch := newGatedFetch("zulu", "good")
@@ -262,7 +263,7 @@ func TestOverlappingPulls_ApplyFailureAndRetry(t *testing.T) {
 	<-old.entered
 	newerPull := startPull(p)
 
-	// 旧轮 apply 失败；较新轮随后生效。
+	// The old round's apply fails; the newer round applies afterward.
 	old.release()
 	resOld := <-oldPull
 	require.Error(t, resOld.err)
@@ -276,8 +277,9 @@ func TestOverlappingPulls_ApplyFailureAndRetry(t *testing.T) {
 	require.True(t, await(t, newerPull))
 	assert.Equal(t, "zulu", p.LastVersion(), "failed apply did not corrupt newer pull")
 
-	// 修复后重试失败的 alpha/bad（第三轮 fetch 复用 newerFetch 的已关闭 gate，
-	// 因此立即返回 zulu/good；改为新 gate 保证重试拿到 alpha/bad）。
+	// After the fix, retry the failed alpha/bad (the third fetch would reuse
+	// newerFetch's already-closed gate and return zulu/good, so use a fresh gate
+	// to ensure the retry gets alpha/bad).
 	retryFetch := newGatedFetch("alpha", "bad")
 	retryFetch.release()
 	var retryCalls int
@@ -297,8 +299,8 @@ func TestOverlappingPulls_ApplyFailureAndRetry(t *testing.T) {
 		"failed apply left cursor unchanged; retry applied the failed payload")
 }
 
-// TestPullOnce_ContextCancelWhileQueued: 排队等待串行槽位时取消 ctx 快速返回，
-// 不死锁、不影响在途拉取。
+// TestPullOnce_ContextCancelWhileQueued: canceling ctx while queued for a serial slot returns promptly,
+// no deadlock, and does not affect in-flight pulls.
 func TestPullOnce_ContextCancelWhileQueued(t *testing.T) {
 	gate := make(chan struct{})
 	done := make(chan struct{})
@@ -328,7 +330,7 @@ func TestPullOnce_ContextCancelWhileQueued(t *testing.T) {
 	}
 }
 
-// TestPullOnce_CallbackReentrancyNoDeadlock: onApply 回调内重入 PullOnce 不死锁。
+// TestPullOnce_CallbackReentrancyNoDeadlock: reentrant PullOnce from within onApply does not deadlock.
 func TestPullOnce_CallbackReentrancyNoDeadlock(t *testing.T) {
 	done := make(chan struct{})
 	var secondApplied bool

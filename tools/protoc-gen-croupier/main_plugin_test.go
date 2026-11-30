@@ -1,9 +1,9 @@
 package main
 
-// main() 的错误路径与 parseAggregateKV 边界（happy path 已有
-// TestMainEndToEnd 覆盖）。fatalExit 接缝替换为 panic 型 sentinel，
-// 使含 os.Exit 的 fatalf 路径可在进程内断言；stdout 注入用只读
-// 打开的 os.DevNull（写必报 EBADF，且类型满足 *os.File）。
+// main()'s error paths and parseAggregateKV boundaries (the happy path is already
+// covered by TestMainEndToEnd). The fatalExit seam is replaced with a panic-style sentinel
+// so fatalf paths containing os.Exit can be asserted in-process; stdout is injected via a
+// read-only os.DevNull (writes always report EBADF, and its type satisfies *os.File).
 
 import (
 	"fmt"
@@ -15,9 +15,9 @@ import (
 	"google.golang.org/protobuf/types/pluginpb"
 )
 
-// TestCodeGeneratorResponseMarshalPin pin：CodeGeneratorResponse（文件名 +
-// 内容均为 string 字段）Marshal 恒成功——main.go Marshal(resp) 错误分支
-// C 类豁免的不变式。
+// TestCodeGeneratorResponseMarshalPin pins the invariant that CodeGeneratorResponse
+// (whose name + content are both string fields) always Marshals successfully -- the
+// C-class exemption for main.go's Marshal(resp) error branch.
 func TestCodeGeneratorResponseMarshalPin(t *testing.T) {
 	resp := &pluginpb.CodeGeneratorResponse{
 		File: []*pluginpb.CodeGeneratorResponse_File{
@@ -28,7 +28,7 @@ func TestCodeGeneratorResponseMarshalPin(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// fatalPanic 把 fatalExit 替换为 panic 型替身，返回断言函数。
+// fatalPanic replaces fatalExit with a panic-style stand-in and returns an assertion helper.
 func fatalPanic(t *testing.T) func(t *testing.T, want string) {
 	t.Helper()
 	old := fatalExit
@@ -56,7 +56,7 @@ func withStdin(t *testing.T, data []byte) {
 	t.Cleanup(func() { os.Stdin = old; _ = stdinR.Close() })
 }
 
-// withStdinReadError 用目录 fd 作 stdin：对目录 Read 恒报 EISDIR。
+// withStdinReadError uses a directory fd as stdin: Read on a directory always reports EISDIR.
 func withStdinReadError(t *testing.T) {
 	t.Helper()
 	dirFile, err := os.Open(os.TempDir())
@@ -99,37 +99,37 @@ func TestMainStdoutWriteError(t *testing.T) {
 }
 
 func TestParseAggregateKVLeadingSeparators(t *testing.T) {
-	// 前导分隔符：由循环顶部跳过段消费（值后收尾循环只管尾随分隔符，
-	// 循环顶部的跳过段只有畸形前导输入才能命中）。
+	// Leading separators: consumed by the skip segment at the top of the loop (the trailing
+	// cleanup loop only handles trailing separators; the top skip fires only on malformed leading input).
 	got := parseAggregateKV(`{, a: 1}`)
 	require.Equal(t, map[string]string{"a": "1"}, got)
 }
 
 func TestParseAggregateKVOnlySeparators(t *testing.T) {
-	// 全分隔符：跳过段消费到 i>=len(src)，触发跳过段后的 break。
+	// All separators: the skip segment consumes to i>=len(src), triggering the break after the skip segment.
 	require.Empty(t, parseAggregateKV(`{,,}`))
 }
 
 func TestParseAggregateKVSpaceBeforeColon(t *testing.T) {
-	// 字段名与冒号之间的空格由 skip-to-colon 段消费。
+	// Spaces between the field name and colon are consumed by the skip-to-colon segment.
 	got := parseAggregateKV(`{a : 1}`)
 	require.Equal(t, map[string]string{"a": "1"}, got)
 }
 
 func TestParseAggregateKVTrailingSeparator(t *testing.T) {
-	// 尾随分隔符由值解析后的收尾跳过段消费，正确忽略。
+	// Trailing separators are consumed by the post-value cleanup skip segment and correctly ignored.
 	got := parseAggregateKV(`{risk: "high",}`)
 	require.Equal(t, map[string]string{"risk": "high"}, got)
 }
 
 func TestParseAggregateKVValuelessField(t *testing.T) {
-	// 有字段名无冒号无值：skip-to-colon 走完 i==len，值段前 break。
+	// Field name with no colon and no value: skip-to-colon runs to i==len and breaks before the value segment.
 	got := parseAggregateKV(`{risk}`)
 	require.Empty(t, got)
 }
 
 func TestParseAggregateKVMixedValidAndValueless(t *testing.T) {
-	// 有效字段在前、无值字段在后：无值字段丢弃，有效字段保留。
+	// Valid field first, valueless field after: the valueless field is dropped and the valid one kept.
 	got := parseAggregateKV(`{risk: "low", orphan}`)
 	require.Equal(t, map[string]string{"risk": "low"}, got)
 }

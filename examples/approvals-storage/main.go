@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// errUsage 表示用法已输出（stdout），main 只需以退出码 1 结束，
-// 不再重复打印错误。
+// errUsage means the usage has been printed (stdout); main only needs to
+// exit with code 1 and must not print the error again.
 var errUsage = errors.New("usage printed")
 
 func main() {
@@ -25,7 +25,7 @@ func main() {
 }
 
 func run(args []string) error {
-	// 检查命令行参数
+	// check the command-line arguments
 	prog := ""
 	if len(args) > 0 {
 		prog = args[0]
@@ -41,7 +41,7 @@ func run(args []string) error {
 		dsn = args[2]
 	}
 
-	// 创建存储
+	// create the store
 	var store approvals.Store
 	var err error
 
@@ -51,7 +51,7 @@ func run(args []string) error {
 		fmt.Println("使用内存存储")
 	case "sqlite":
 		if dsn == "" {
-			// 创建数据目录
+			// create the data directory
 			_ = os.MkdirAll("data", 0755)
 			dsn = filepath.Join("data", "approvals.db")
 		}
@@ -73,7 +73,7 @@ func run(args []string) error {
 		return fmt.Errorf("不支持的存储类型: %s", storeType)
 	}
 
-	// 演示存储操作
+	// demonstrate store operations
 	return demonstrateStore(store)
 }
 
@@ -92,7 +92,7 @@ func printUsage(prog string) {
 func demonstrateStore(store approvals.Store) error {
 	fmt.Println("\n=== 演示 Approvals 存储操作 ===")
 
-	// 1. 创建一个待审批的请求
+	// 1. create a pending approval request
 	approval := &approvals.Approval{
 		ID:             uuid.New().String(),
 		State:          "pending",
@@ -114,7 +114,7 @@ func demonstrateStore(store approvals.Store) error {
 	fmt.Printf("   状态: %s\n", created.State)
 	fmt.Printf("   功能: %s\n", created.FunctionID)
 
-	// 2. 获取审批请求
+	// 2. fetch the approval request
 	fmt.Printf("\n2. 获取审批请求\n")
 	retrieved, err := store.Get(approval.ID)
 	if err != nil {
@@ -122,7 +122,7 @@ func demonstrateStore(store approvals.Store) error {
 	}
 	fmt.Printf("   创建时间: %s\n", retrieved.CreatedAt.Format("2006-01-02 15:04:05"))
 
-	// 3. 列出所有待审批请求
+	// 3. list all pending approval requests
 	fmt.Printf("\n3. 列出所有待审批请求\n")
 	pending, total, err := store.List(
 		approvals.Filter{State: "pending"},
@@ -134,7 +134,7 @@ func demonstrateStore(store approvals.Store) error {
 	fmt.Printf("   总数: %d\n", total)
 	fmt.Printf("   当前页: %d\n", len(pending))
 
-	// 4. 创建更多测试数据
+	// 4. create more test data
 	fmt.Printf("\n4. 创建更多测试数据\n")
 	testApprovals := []*approvals.Approval{
 		{
@@ -165,9 +165,9 @@ func demonstrateStore(store approvals.Store) error {
 		}
 	}
 
-	// 5. 过滤查询
+	// 5. filtered query
 	fmt.Printf("\n5. 过滤查询演示\n")
-	// 按游戏过滤
+	// filter by game
 	gameApprovals, _, err := store.List(
 		approvals.Filter{GameID: "game-001"},
 		approvals.Page{Size: 10},
@@ -177,7 +177,7 @@ func demonstrateStore(store approvals.Store) error {
 	}
 	fmt.Printf("   game-001 的审批: %d\n", len(gameApprovals))
 
-	// 按状态过滤
+	// filter by state
 	rejected, _, err := store.List(
 		approvals.Filter{State: "approved"},
 		approvals.Page{Size: 10},
@@ -187,7 +187,7 @@ func demonstrateStore(store approvals.Store) error {
 	}
 	fmt.Printf("   已批准的审批: %d\n", len(rejected))
 
-	// 6. 审批操作
+	// 6. approval operations
 	fmt.Printf("\n6. 执行审批操作\n")
 	fmt.Printf("   批准审批: %s\n", approval.ID)
 	approved, err := store.Approve(approval.ID, "demo-admin")
@@ -197,7 +197,7 @@ func demonstrateStore(store approvals.Store) error {
 	fmt.Printf("   新状态: %s\n", approved.State)
 	fmt.Printf("   更新时间: %s\n", approved.UpdatedAt.Format("2006-01-02 15:04:05"))
 
-	// 拒绝另一个审批
+	// reject another approval
 	fmt.Printf("\n   拒绝审批: %s\n", testApprovals[0].ID)
 	rejectedApproval, err := store.Reject(testApprovals[0].ID, "缺少必要信息", "demo-admin")
 	if err != nil {
@@ -206,7 +206,7 @@ func demonstrateStore(store approvals.Store) error {
 	fmt.Printf("   新状态: %s\n", rejectedApproval.State)
 	fmt.Printf("   拒绝原因: %s\n", rejectedApproval.Reason)
 
-	// 7. 统计信息
+	// 7. statistics
 	fmt.Printf("\n7. 最终统计\n")
 	pendingCount, _, _ := store.List(
 		approvals.Filter{State: "pending"},

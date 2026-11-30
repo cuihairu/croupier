@@ -11,22 +11,23 @@ import (
 	lumberjack "gopkg.in/natefinch/lumberjack.v2"
 )
 
-// FileWriter 本地轮转文件审计写入（真值面，离线不丢）。JSON-lines 追加，
-// 每条落盘后 Sync——audit-first 闸的「已持久化」以此为准。
+// FileWriter is local rotating-file audit writing (source of truth, not lost offline).
+// Appends JSON-lines and Syncs after each record lands -- the audit-first gate treats
+// this as "persisted".
 type FileWriter struct {
 	mu sync.Mutex
 	w  *lumberjack.Logger
 }
 
-// WriterOptions 轮转参数；零值取默认档（随实施报批：100MB/10 份/30 天，
-// 不压缩——审计文件要能直接 tail）。
+// WriterOptions are rotation parameters; zero values take the defaults (submitted with
+// implementation: 100MB/10 backups/30 days, no compression -- audit files must be directly tail-able).
 type WriterOptions struct {
 	MaxSizeMB  int
 	MaxBackups int
 	MaxAgeDays int
 }
 
-// OpenFileWriter 打开 dir/filename 的审计文件写入器。
+// OpenFileWriter opens an audit file writer for dir/filename.
 func OpenFileWriter(dir, filename string, opts WriterOptions) (*FileWriter, error) {
 	if dir == "" || filename == "" {
 		return nil, fmt.Errorf("execlog: dir and filename are required")
@@ -51,10 +52,11 @@ func OpenFileWriter(dir, filename string, opts WriterOptions) (*FileWriter, erro
 	}}, nil
 }
 
-// Append 追加一条记录并落盘。lumberjack 无缓冲直写 os.File（write(2) 直达
-// 内核页缓存），返回 nil 即「进程崩溃不丢」——audit-first 闸据此放行；断电
-// 级 fsync 不在 lumberjack 能力内，属已知边界。返回错误即「未持久化」，闸
-// 据此拒绝放行。
+// Append appends a record and persists it. lumberjack writes unbuffered directly to
+// os.File (write(2) straight to the kernel page cache), so returning nil means "not lost
+// on process crash" -- the audit-first gate lets it through on this basis; power-loss-level
+// fsync is beyond lumberjack's capability and is a known boundary. Returning an error means
+// "not persisted", and the gate refuses to let it through.
 func (w *FileWriter) Append(rec *Record) error {
 	if w == nil || w.w == nil {
 		return fmt.Errorf("execlog: writer is closed")
@@ -71,7 +73,7 @@ func (w *FileWriter) Append(rec *Record) error {
 	return nil
 }
 
-// Close 关闭底层文件。
+// Close closes the underlying file.
 func (w *FileWriter) Close() error {
 	if w == nil || w.w == nil {
 		return nil
@@ -83,7 +85,7 @@ func (w *FileWriter) Close() error {
 	return err
 }
 
-// ReadRecords 读回 JSON-lines 审计文件；坏行跳过（截断容错），返回有效记录。
+// ReadRecords reads back a JSON-lines audit file; bad lines are skipped (truncation tolerance) and valid records returned.
 func ReadRecords(path string) ([]*Record, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -116,5 +118,5 @@ func splitLines(data []byte) [][]byte {
 	return lines
 }
 
-// NowMs 当前毫秒时间戳（测试可注入时间时改用 Logger.now）。
+// NowMs is the current millisecond timestamp (when tests can inject time, use Logger.now instead).
 func NowMs() int64 { return time.Now().UnixMilli() }

@@ -5,39 +5,39 @@ import (
 	"time"
 )
 
-// Readiness 记录集群就绪面（协调库成员注册/租约、互联监听）的运行时状态，
-// 供 ARCH-004「集群就绪及失败降级语义」消费：配置要求集群时，协调库、
-// 互联监听或租约不可用 → 就绪探针返回 503；显式配置才允许 standalone
-// 降级（降级原因可观测）。
+// Readiness records the runtime state of the cluster readiness surface (coordinator
+// membership/lease, interconnect listener) for ARCH-004 (cluster readiness and failure
+// degradation semantics): when a cluster is required, an unavailable coordinator, listener
+// or lease makes /readyz return 503; standalone degrade needs explicit config (reason observable).
 //
-// 由 cmd/server 在 cluster.enabled 时创建，注入 Lifecycle（成员注册结果、
-// 续租成功/失败、互联监听绑定结果）与监测服务（/readyz 判定）共享；
-// 并发安全（续租循环与探针读取不竞争）。
+// Created by cmd/server when cluster.enabled; shared with Lifecycle (join result,
+// renewal success/failure, interconnect binding) and /readyz; concurrency-safe
+// (the renewal loop and probe reads do not race).
 type Readiness struct {
 	heartbeat time.Duration
 	leaseTTL  time.Duration
 
 	mu sync.RWMutex
-	// joined 是否完成成员注册（协调库可用 + 注册成功）。
+	// joined: whether member registration completed (coordinator usable + registration succeeded).
 	joined bool
-	// degrade 启动期协调库/注册不可用时的降级原因（空 = 未降级）。
-	// 仅当显式配置 allowStandaloneDegrade 时才有值（降级是受认可模式）。
+	// degrade: reason for startup degradation when coordinator/registration is unavailable (empty = not degraded).
+	// Set only when allowStandaloneDegrade is explicitly configured (degradation is an accepted mode).
 	degrade string
-	// consecFail 连续续租失败次数（0 = 最近一次成功或尚无尝试）。
+	// consecFail: number of consecutive renewal failures (0 = last renewal succeeded or no attempt yet).
 	consecFail int
 	lastErr    string
-	// interconnectUp 互联监听是否绑定成功（绑定失败 = 互联不可用）。
+	// interconnectUp: whether the interconnect listener bound successfully (failure = interconnect unavailable).
 	interconnectUp  bool
 	interconnectErr string
 }
 
-// NewReadiness 构造就绪面。heartbeat/leaseTTL 决定租约健康窗口
-// （连续失败 × 心跳 ≥ 租约 TTL 视为租约不可用）。
+// NewReadiness builds the readiness surface. heartbeat/leaseTTL define the lease health window
+// (consecutive failures * heartbeat >= lease TTL means the lease is unavailable).
 func NewReadiness(heartbeat, leaseTTL time.Duration) *Readiness {
 	return &Readiness{heartbeat: heartbeat, leaseTTL: leaseTTL}
 }
 
-// SetJoined 记录成员注册结果（协调库可用 + 自注册成功）。
+// SetJoined records the member registration result (coordinator usable + self-registration succeeded).
 func (r *Readiness) SetJoined(joined bool) {
 	if r == nil {
 		return
@@ -47,8 +47,8 @@ func (r *Readiness) SetJoined(joined bool) {
 	r.mu.Unlock()
 }
 
-// RecordDegrade 记录启动期降级为 standalone 的原因（协调库/注册不可用）。
-// 降级本身由调用方按显式配置决策；此处仅记录可观测事实。
+// RecordDegrade records the reason for startup degradation to standalone (coordinator/registration unavailable).
+// The degradation decision itself comes from the caller via explicit config; this only records the observable fact.
 func (r *Readiness) RecordDegrade(reason string) {
 	if r == nil {
 		return
@@ -58,7 +58,7 @@ func (r *Readiness) RecordDegrade(reason string) {
 	r.mu.Unlock()
 }
 
-// RenewOK 续租成功（重置连续失败计数）。
+// RenewOK records a successful renewal (resets the consecutive failure count).
 func (r *Readiness) RenewOK() {
 	if r == nil {
 		return
@@ -69,7 +69,7 @@ func (r *Readiness) RenewOK() {
 	r.mu.Unlock()
 }
 
-// RenewFail 续租失败（累计连续失败）。
+// RenewFail records a failed renewal (increments consecutive failures).
 func (r *Readiness) RenewFail(err error) {
 	if r == nil {
 		return
@@ -82,7 +82,7 @@ func (r *Readiness) RenewFail(err error) {
 	r.mu.Unlock()
 }
 
-// SetInterconnect 记录互联监听绑定结果。
+// SetInterconnect records the interconnect listener binding result.
 func (r *Readiness) SetInterconnect(up bool, err error) {
 	if r == nil {
 		return
@@ -97,28 +97,28 @@ func (r *Readiness) SetInterconnect(up bool, err error) {
 	r.mu.Unlock()
 }
 
-// ReadinessSnapshot 就绪面的一次一致快照。
+// ReadinessSnapshot is a consistent snapshot of the readiness surface.
 type ReadinessSnapshot struct {
-	// Joined 是否完成成员注册（协调库可用）。
+	// Joined: whether member registration completed (coordinator usable).
 	Joined bool
-	// Degraded 启动期降级为 standalone 的原因（空 = 未降级）。
+	// Degraded: reason for startup degradation to standalone (empty = not degraded).
 	Degraded string
-	// LeaseHealthy 租约是否健康（连续失败 × 心跳 < 租约 TTL）。
+	// LeaseHealthy: whether the lease is healthy (consecutive failures * heartbeat < lease TTL).
 	LeaseHealthy bool
-	// LeaseErr 最近一次续租失败原因（LeaseHealthy 时为空）。
+	// LeaseErr: reason for the latest renewal failure (empty when LeaseHealthy).
 	LeaseErr string
-	// InterconnectUp 互联监听是否绑定成功。
+	// InterconnectUp: whether the interconnect listener bound successfully.
 	InterconnectUp bool
-	// InterconnectErr 互联监听绑定失败原因（成功时为空）。
+	// InterconnectErr: reason for interconnect listener binding failure (empty on success).
 	InterconnectErr string
-	// Healthy 集群就绪面是否健康（注册 + 租约 + 互联全好）。
+	// Healthy: whether the cluster readiness surface is healthy (registration + lease + interconnect all OK).
 	Healthy bool
 }
 
-// Snapshot 返回当前就绪面快照。
+// Snapshot returns the current readiness snapshot.
 func (r *Readiness) Snapshot() ReadinessSnapshot {
 	if r == nil {
-		// nil 就绪面（未创建）：不视为集群要求，由调用方按 config 判定。
+		// nil readiness surface (not created): not treated as a cluster requirement; caller decides by config.
 		return ReadinessSnapshot{}
 	}
 	r.mu.RLock()

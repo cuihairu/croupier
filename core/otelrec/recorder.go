@@ -1,34 +1,34 @@
-// Package otelrec 定义 agent 通用 OTel 观测面（todo.md OBS-AGENT-001）。
+// Package otelrec defines the common OTel observability surface for agents (todo.md OBS-AGENT-001).
 //
-// agents/* 生产代码不得 import internal/（core/README.md 契约），因此把
-// 观测 recorder 的接口面放在 core：四类 agent 只依赖接口与 noop 默认，
-// 真实 OTel 装配由 cmd/* 入口经 internal/telemetry 适配后注入。
+// agents/* production code must not import internal/ (core/README.md contract), so
+// the recorder surface lives in core: the four agent kinds depend only on the interface
+// and the noop default; real OTel wiring is injected by cmd/* entry points via internal/.
 //
-// 总开关语义与 server 一致：telemetry.enabled=false 时不建任何 exporter /
-// 周期导出任务，调用点走 NoopRecorder（零分配直通）；enabled=true 且
-// no_otel 裁剪构建时，cmd 入口 fail-closed 报错（不静默无导出）。
+// Master-switch semantics match the server: telemetry.enabled=false means no exporters /
+// periodic jobs and call sites go through NoopRecorder (zero-allocation passthrough);
+// enabled=true in a no_otel trimmed build makes cmd fail closed (no silent zero-export).
 package otelrec
 
 import "context"
 
-// Recorder 是 agent 观测点的最小面。实现必须并发安全；NoopRecorder
-// 满足零开销路径。各 agent 在关键事件点调用（启停/连接状态/吞吐/错误）。
+// Recorder is the minimal agent observation surface. Implementations must be
+// concurrency-safe; NoopRecorder is the zero-overhead path. Agents call it at key events.
 type Recorder interface {
-	// Start 标记 agent 生命周期开始（一次进程一次）。
+	// Start marks the start of the agent lifecycle (once per process).
 	Start(ctx context.Context, attrs map[string]string)
-	// Stop 标记 agent 生命周期结束。
+	// Stop marks the end of the agent lifecycle.
 	Stop(ctx context.Context, err error)
-	// Connected 上游控制通道注册成功（重连可重复触发）。
+	// Connected reports successful upstream control-channel registration (reconnect may fire repeatedly).
 	Connected(ctx context.Context)
-	// Disconnected 上游控制通道断开/注册失败。
+	// Disconnected reports an upstream control-channel disconnect or registration failure.
 	Disconnected(ctx context.Context, err error)
-	// Count 通用事件计数（agent 名 + 事件名 + 维度）。
+	// Count records a generic event count (agent name + event name + dimensions).
 	Count(ctx context.Context, event string, n int64, attrs map[string]string)
-	// Observe 通用观测值（如探测延迟、吞吐计数）。
+	// Observe records a generic observed value (e.g. probe latency, throughput count).
 	Observe(ctx context.Context, event string, value float64, attrs map[string]string)
 }
 
-// NoopRecorder 总关闭/未装配时的零开销实现。
+// NoopRecorder is the zero-overhead implementation when globally disabled or unwired.
 type NoopRecorder struct{}
 
 func (NoopRecorder) Start(context.Context, map[string]string)                    {}
@@ -38,5 +38,5 @@ func (NoopRecorder) Disconnected(context.Context, error)                        
 func (NoopRecorder) Count(context.Context, string, int64, map[string]string)     {}
 func (NoopRecorder) Observe(context.Context, string, float64, map[string]string) {}
 
-// Discard 返回共享 noop 实例（避免每 agent 分配）。
+// Discard returns the shared noop instance (avoiding per-agent allocation).
 func Discard() Recorder { return NoopRecorder{} }

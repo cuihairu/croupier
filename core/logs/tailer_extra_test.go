@@ -1,13 +1,13 @@
 package logs
 
-// tailer.go / inode_unix.go 补测：Drain 对目录路径跳过臂、readLine 的
-// bufio.ErrBufferFull 续读臂（超 64KB 行）、clip 的短行/超长切边/max<3
-// 兜底臂，以及 inodeOf 的 *syscall.Stat_t 命中与 Sys 非该类型的回落臂。
+// Extra tests for tailer.go / inode_unix.go: Drain's directory-path skip arm, readLine's
+// bufio.ErrBufferFull continuation arm (>64KB line), clip's short line/overlong cut/max<3
+// fallback arms, and inodeOf's *syscall.Stat_t hit and Sys non-that-type fallback arms.
 //
-// 诚实跳过：drainFile 的 Seek 错误臂（tailer.go:118-119）——正则文件上
-// Seek 仅在 fd 已关闭或偏移为负时失败，而 offset 恒非负且文件刚被打开，
-// 经公有入口无可注入缝；os.Open 失败臂（97-99）由 TestMissingFileSkipped
-// 覆盖（路径不存在即 open 失败返回 nil）。
+// Honestly skipped: drainFile's Seek error arm (tailer.go:118-119) -- on a regular file
+// Seek fails only if the fd is closed or the offset is negative, while the offset is always
+// non-negative on a freshly opened file with no public injection seam; the os.Open failure
+// arm (97-99) is covered by TestMissingFileSkipped (a nonexistent path makes open return nil).
 
 import (
 	"os"
@@ -28,7 +28,7 @@ func TestDrainSkipsDirectoryPath(t *testing.T) {
 func TestReadLineBufferFull(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.log")
-	// 超 64KB 无换行前缀行 → ReadSlice 触发 ErrBufferFull 续读
+	// >64KB line with no newline prefix -> ReadSlice triggers ErrBufferFull continuation
 	long := strings.Repeat("a", 100_000) + "\n"
 	require.NoError(t, os.WriteFile(path, []byte(long), 0o644))
 
@@ -38,13 +38,13 @@ func TestReadLineBufferFull(t *testing.T) {
 }
 
 func TestClipEdgeArms(t *testing.T) {
-	// 长度未超 → 原样
+	// not over the limit -> unchanged
 	require.Equal(t, "abc", clip("abc", 5))
-	// 恰好等于上限 → 原样
+	// exactly at the limit -> unchanged
 	require.Equal(t, "abc", clip("abc", 3))
-	// 超长且 max>=3 → 切到 rune 边界 + 省略号
+	// overlong with max>=3 -> cut at a rune boundary + ellipsis
 	require.Equal(t, "ab...", clip("abcdef", 5))
-	// max<3 → 兜底为 0，仅省略号（186-188 臂）
+	// max<3 -> fallback to 0, ellipsis only (arm 186-188)
 	require.Equal(t, "...", clip("abcdef", 2))
 	require.Equal(t, "...", clip("abcdef", 0))
 }
@@ -57,12 +57,12 @@ func TestInodeOfArms(t *testing.T) {
 	require.NoError(t, err)
 	require.NotZero(t, inodeOf(info), "real file stat must yield inode")
 
-	// Sys() 非 *syscall.Stat_t → 回落 0
+	// Sys() not *syscall.Stat_t -> fallback to 0
 	require.Zero(t, inodeOf(fakeSysFileInfo{sys: "not-a-stat"}))
 	require.Zero(t, inodeOf(fakeSysFileInfo{sys: nil}))
 }
 
-// fakeSysFileInfo 仅用于让 inodeOf 走 Sys() 类型断言失败分支。
+// fakeSysFileInfo exists only to drive inodeOf down the Sys() type-assertion failure branch.
 type fakeSysFileInfo struct{ sys any }
 
 func (f fakeSysFileInfo) Name() string       { return "f" }

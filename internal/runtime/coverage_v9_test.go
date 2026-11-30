@@ -1,14 +1,14 @@
 package runtime
 
-// coverage_v9_test.go 补充 paths.go 的候选目录判定边界：
-// 名为 configs 的普通文件应被跳过、符号链接指向目录应被接受、
-// executableDir 结果应稳定且为绝对路径。
+// coverage_v9_test.go adds candidate-directory boundary cases for paths.go:
+// a regular file named configs should be skipped, a symlink to a directory should be accepted,
+// and executableDir should return a stable absolute path.
 //
-// 注：paths.go 中依赖 os.Executable() 返回错误的 4 条兜底语句
-// （DefaultBootstrapDataDir 的 Getwd/"configs" 兜底与 executableDir 的
-// 错误分支）在 Linux 测试进程内不可达：Go 1.26 的 os.Executable 即使
-// 在二进制被删除后也仅裁剪 " (deleted)" 后缀而不报错，且 /proc/self/exe
-// 始终可读。因此本包覆盖率的实际上限为 80.0%（16/20）。
+// Note: the 4 fallback statements in paths.go that depend on os.Executable() returning an error
+// (DefaultBootstrapDataDir's Getwd/"configs" fallback and executableDir's error branch) are
+// unreachable in a Linux test process: Go 1.26's os.Executable only trims the " (deleted)"
+// suffix after the binary is removed, without returning an error, and /proc/self/exe is
+// always readable. So the practical coverage ceiling for this package is 80.0% (16/20).
 
 import (
 	"os"
@@ -16,8 +16,8 @@ import (
 	"testing"
 )
 
-// TestFindConfigsDir_IgnoresFileNamedConfigsV9 确认名为 configs 的普通文件
-// 不会被视为配置目录，函数继续回退。
+// TestFindConfigsDir_IgnoresFileNamedConfigsV9 confirms a regular file named configs
+// is not treated as the config directory and the function continues falling back.
 func TestFindConfigsDir_IgnoresFileNamedConfigsV9(t *testing.T) {
 	originalWd, err := os.Getwd()
 	if err != nil {
@@ -38,7 +38,7 @@ func TestFindConfigsDir_IgnoresFileNamedConfigsV9(t *testing.T) {
 	}
 }
 
-// TestFindConfigsDir_FollowsSymlinkV9 确认指向目录的符号链接被接受。
+// TestFindConfigsDir_FollowsSymlinkV9 confirms a symlink to a directory is accepted.
 func TestFindConfigsDir_FollowsSymlinkV9(t *testing.T) {
 	originalWd, err := os.Getwd()
 	if err != nil {
@@ -67,8 +67,8 @@ func TestFindConfigsDir_FollowsSymlinkV9(t *testing.T) {
 	}
 }
 
-// TestDefaultBootstrapDataDir_FileConfigsFallsBackV9 确认 configs 为普通文件时
-// DefaultBootstrapDataDir 回退到可执行文件目录。
+// TestDefaultBootstrapDataDir_FileConfigsFallsBackV9 confirms DefaultBootstrapDataDir
+// falls back to the executable directory when configs is a regular file.
 func TestDefaultBootstrapDataDir_FileConfigsFallsBackV9(t *testing.T) {
 	originalWd, err := os.Getwd()
 	if err != nil {
@@ -98,7 +98,7 @@ func TestDefaultBootstrapDataDir_FileConfigsFallsBackV9(t *testing.T) {
 	}
 }
 
-// TestExecutableDir_IdempotentV9 确认重复调用结果一致且为绝对路径。
+// TestExecutableDir_IdempotentV9 confirms repeated calls return the same absolute path.
 func TestExecutableDir_IdempotentV9(t *testing.T) {
 	first, err := executableDir()
 	if err != nil {

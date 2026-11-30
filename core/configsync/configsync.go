@@ -1,8 +1,8 @@
-// Package configsync 配置拉取与热生效的通用件（agent-core K4，泛化自
-// sidecar-agent 的 extension sync puller）：「版本号轮询 → 拉取 → 热生效」。
-// 业务方注入 Fetch（HTTP/gRPC/文件，含 wire 解码）与 Apply（热生效动作），
-// 本包只管轮询节奏、版本跳过与错误回调。首样例：extension sync puller
-// 切换；capture 白名单/阈值、devops 规则配置复用同一通道。
+// Package configsync handles config pull and hot-apply (agent-core K4,
+// generalized from sidecar-agent's extension sync puller): poll version, pull, hot apply.
+// Callers inject Fetch (HTTP/gRPC/file, with wire decoding) and Apply (hot-apply action);
+// this package only handles poll pacing, version skipping and error callbacks. First example:
+// extension sync puller migration; capture allowlist/threshold and devops rules reuse the channel.
 package configsync
 
 import (
@@ -12,57 +12,57 @@ import (
 	"time"
 )
 
-// DefaultInterval 轮询默认档（与 extension puller 先例一致）。
+// DefaultInterval is the default poll interval (aligned with extension puller precedent).
 const DefaultInterval = 30 * time.Second
 
-// Versioned 一次拉取的版本化载荷。Version 为空串表示业务方无法判版本，
-// 每次都 Apply；非空且与上次生效版本相同则跳过（幂等热更的省叶轮）。
+// Versioned is the versioned payload of one pull. An empty Version means the
+// caller cannot determine a version and Apply runs each time; non-empty equal to the last applied version is skipped.
 type Versioned[T any] struct {
 	Version string
 	Payload T
 }
 
-// FetchFunc 拉取一份版本化载荷（wire 契约与解码属业务方）。
+// FetchFunc pulls a versioned payload (wire contract and decoding belong to the caller).
 type FetchFunc[T any] func(ctx context.Context) (*Versioned[T], error)
 
-// ApplyFunc 热生效。返回错误时版本游标不推进，下个轮询重试。
+// ApplyFunc applies the payload hot. On error the version cursor does not advance and the next poll retries.
 type ApplyFunc[T any] func(ctx context.Context, payload T) error
 
-// Puller 版本化配置轮询器。
+// Puller is a versioned config poller.
 type Puller[T any] struct {
 	interval time.Duration
 	fetch    FetchFunc[T]
 	apply    ApplyFunc[T]
-	onError  func(error)          // 拉取/生效失败回调（告警接入点，herald 消费）
-	onApply  func(version string) // 热生效回调（指标/日志打点）
+	onError  func(error)          // pull/apply failure callback (alert hook, consumed by herald)
+	onApply  func(version string) // hot-apply callback (metrics/logging)
 
 	mu          sync.Mutex
 	lastVersion string
-	// pullSlot 是容量 1 的拉取槽位：整轮「拉取 → 生效 → 提交游标」独占，
-	// 定时循环与手动 PullOnce 共用，避免较早请求的迟到响应覆盖新配置。
+	// pullSlot is a capacity-1 pull slot: the whole "pull -> apply -> commit cursor"
+	// round is exclusive, shared by the timer loop and manual PullOnce, so late responses cannot overwrite newer config.
 	pullSlot chan struct{}
-	// seq 单调递增，每次 PullOnce 入口取号代表发起顺序；
-	// appliedSeq 记录最近一次成功生效的那一轮的 seq。二者构成请求纪元，
-	// 保证较早发起的迟到响应无法覆盖较晚发起的已生效更新。
+	// seq is monotonic; each PullOnce entry takes a number for its initiation order.
+	// appliedSeq records the seq of the last successfully applied round. Together they form a
+	// request epoch so a late response from an earlier request cannot overwrite a later applied update.
 	seq        atomic.Uint64
 	appliedSeq atomic.Uint64
 }
 
-// Option 装配可选项。
+// Option is a Puller assembly option.
 type Option[T any] func(*Puller[T])
 
-// WithOnError 设置失败回调。
+// WithOnError sets the failure callback.
 func WithOnError[T any](fn func(error)) Option[T] {
 	return func(p *Puller[T]) { p.onError = fn }
 }
 
-// WithOnApply 设置热生效回调（入参为生效的版本号）。
+// WithOnApply sets the hot-apply callback (argument is the applied version).
 func WithOnApply[T any](fn func(version string)) Option[T] {
 	return func(p *Puller[T]) { p.onApply = fn }
 }
 
-// New 装配轮询器。interval<=0 取 DefaultInterval；fetch/apply 必填，
-// 缺一时 PullOnce 报错、Start 空转不 panic。
+// New assembles a poller. interval<=0 uses DefaultInterval; fetch/apply are
+// required, missing either makes PullOnce error and Start idle without panicking.
 func New[T any](interval time.Duration, fetch FetchFunc[T], apply ApplyFunc[T], opts ...Option[T]) *Puller[T] {
 	if interval <= 0 {
 		interval = DefaultInterval
@@ -74,7 +74,7 @@ func New[T any](interval time.Duration, fetch FetchFunc[T], apply ApplyFunc[T], 
 	return p
 }
 
-// LastVersion 最近一次生效的版本号（未生效过为空串）。
+// LastVersion returns the last applied version (empty if none applied).
 func (p *Puller[T]) LastVersion() string {
 	if p == nil {
 		return ""

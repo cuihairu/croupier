@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Snapshot 一个 dump 产物的只读描述。
+// Snapshot is a read-only description of a dump artifact.
 type Snapshot struct {
 	Name    string
 	Path    string
@@ -15,24 +15,24 @@ type Snapshot struct {
 	ModTime time.Time
 }
 
-// DumpStore agent 管理的 dump 产物根目录：每受管进程一个子目录
-// （root/<process>/），面板列表/下载/清理都以此为界（#67 S3 接线）。
+// DumpStore is the root of agent-managed dump artifacts: one subdirectory per
+// managed process (root/<process/>); panel list/download/sweep are bounded by it (#67 S3 wiring).
 type DumpStore struct {
 	root string
 }
 
-// NewDumpStore 声明产物根目录（不立即建目录，落盘时惰性创建）。
+// NewDumpStore declares the artifact root (created lazily on first write, not eagerly).
 func NewDumpStore(root string) *DumpStore { return &DumpStore{root: root} }
 
-// Root 产物根目录。
+// Root returns the artifact root directory.
 func (s *DumpStore) Root() string { return s.root }
 
-// DirFor 受管进程的产物子目录。
+// DirFor returns the artifact subdirectory of a managed process.
 func (s *DumpStore) DirFor(processName string) string {
 	return filepath.Join(s.root, processName)
 }
 
-// List 列出受管进程的 dump 产物，按修改时间新→旧。目录不存在返回空表。
+// List lists a process's dumps, newest to oldest; returns an empty table if absent.
 func (s *DumpStore) List(processName string) ([]Snapshot, error) {
 	dir := s.DirFor(processName)
 	entries, err := os.ReadDir(dir)
@@ -49,7 +49,7 @@ func (s *DumpStore) List(processName string) ([]Snapshot, error) {
 		}
 		info, err := e.Info()
 		if err != nil {
-			continue // 轮询间隙被清理，跳过
+			continue // removed during the polling gap; skip
 		}
 		out = append(out, Snapshot{
 			Name:    e.Name(),
@@ -62,14 +62,14 @@ func (s *DumpStore) List(processName string) ([]Snapshot, error) {
 	return out, nil
 }
 
-// SweepDefaults 保留期与配额默认档（调研 §8 报批值：72h / 2GiB）。
+// SweepDefaults: default retention and quota values (approved research §8: 72h / 2GiB).
 const (
 	DefaultRetention = 72 * time.Hour
 	DefaultQuota     = int64(2 << 30) // 2GiB
 )
 
-// Sweep 对单个进程产物执行保留期 + 配额清理：先删超龄，再从最旧开始删到
-// 总量不超配额。返回删除的文件数；目录不存在是 no-op。
+// Sweep applies retention + quota cleanup to one process's artifacts: delete
+// expired files first, then oldest-first until within quota. Returns files removed; a missing dir is a no-op.
 func (s *DumpStore) Sweep(processName string, retention time.Duration, quotaBytes int64) (int, error) {
 	snaps, err := s.List(processName)
 	if err != nil || len(snaps) == 0 {
@@ -95,7 +95,7 @@ func (s *DumpStore) Sweep(processName string, retention time.Duration, quotaByte
 		total += sn.Size
 		kept = append(kept, sn)
 	}
-	// kept 是新→旧；从尾部（最旧）开始删超配额部分。
+	// kept is newest-first; delete the over-quota portion from the tail (oldest).
 	for i := len(kept) - 1; i >= 0 && total > quotaBytes; i-- {
 		if os.Remove(kept[i].Path) == nil {
 			removed++

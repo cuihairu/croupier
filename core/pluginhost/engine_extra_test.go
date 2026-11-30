@@ -2,15 +2,15 @@
 
 package pluginhost
 
-// engine.go 补测：NewController 的 nil Log 兜底、Call 的 ensure 失败透传臂、
-// callFailureCause 的超时/不可用/普通错误分类臂、ensure 的停止/未配置/禁用/
-// 熔断开启/退避窗口守卫臂与 active 命中两臂（存活复用 + 崩溃后 Kill+failLocked）、
-// start 的 connect/Client 转换/Describe 握手失败臂、failLocked 的退避
-// 指数封顶钳位、isDeadline 的 errors.Is 臂、Stop 的在飞排水窗口。
+// engine.go supplementary tests: NewController nil Log fallback, Call ensure-failure
+// passthrough arm, callFailureCause timeout/unavailable/plain-error classification arm,
+// ensure stopped/not-configured/disabled/circuit-open/backoff-window guard arms and
+// two active-hit arms (alive reuse + Kill+failLocked after crash), start connect/Client-
+// cast/Describe-handshake arms, failLocked cap clamp, isDeadline errors.Is, Stop drain window.
 //
-// 诚实跳过：start 的 Dispense 失败臂——start 以
-// ClientConfig.Plugins 注册的同一 ct.Key 调 Dispense，键恒存在，gRPC 客户端
-// 侧的 unknown-plugin-type 守卫经该入口不可达。
+// Honest skip: start's Dispense-failure arm — start calls Dispense with the same ct.Key
+// registered in ClientConfig.Plugins, so the key always exists; the gRPC client's
+// unknown-plugin-type guard is unreachable via this entry point.
 
 import (
 	"context"
@@ -43,22 +43,22 @@ func TestCallFailureCauseClassification(t *testing.T) {
 	c := newEchoController(t, Knobs{})
 	t.Cleanup(c.Stop)
 
-	// 超时：context.DeadlineExceeded → CauseTimeout
+	// Timeout: context.DeadlineExceeded -> CauseTimeout
 	require.Contains(t,
 		c.callFailureCause(&process[testImpl]{}, context.DeadlineExceeded), CauseTimeout)
 
-	// gRPC Unavailable（含 client 为 nil 的短路）→ CauseUnavailable
+	// gRPC Unavailable (including the short circuit where client is nil) -> CauseUnavailable
 	require.Contains(t,
 		c.callFailureCause(&process[testImpl]{}, status.Error(codes.Unavailable, "conn gone")),
 		CauseUnavailable)
 
-	// 普通错误 → CauseError
+	// Plain error -> CauseError
 	require.Contains(t,
 		c.callFailureCause(&process[testImpl]{}, errors.New("plain")), CauseError)
 }
 
 func TestEnsureGuards(t *testing.T) {
-	// 停止后 ensure 的兜底臂（Call 入口先经 isStopped 短路，此臂只能直测）
+	// ensure fallback after Stop (Call short-circuits via isStopped; test this arm directly)
 	stopped := newEchoController(t, Knobs{})
 	stopped.Stop()
 	p, cause := stopped.ensure(context.Background(), "echo")
@@ -68,29 +68,29 @@ func TestEnsureGuards(t *testing.T) {
 	c := newEchoController(t, Knobs{})
 	t.Cleanup(c.Stop)
 
-	// 未配置
+	// Not configured
 	p, cause = c.ensure(context.Background(), "ghost")
 	require.Nil(t, p)
 	require.Contains(t, cause, CauseNotConfigured)
 
-	// 声明但禁用
+	// Declared but disabled
 	c.cfgs["off"] = Config{Name: "off", Command: echoBin, Enabled: false}
 	_, cause = c.ensure(context.Background(), "off")
 	require.Contains(t, cause, CauseDisabled)
 
-	// 熔断开启
+	// Circuit open
 	now := time.Now()
 	c.health["echo"] = &pluginHealth{openUntil: now.Add(time.Minute)}
 	_, cause = c.ensure(context.Background(), "echo")
 	require.Contains(t, cause, CauseCircuitOpen)
 
-	// 退避窗口（熔断已闭合、下一次重试未到期）
+	// Backoff window (circuit closed, next retry not yet due)
 	c.health["echo"] = &pluginHealth{nextAttempt: now.Add(time.Minute)}
 	_, cause = c.ensure(context.Background(), "echo")
 	require.Contains(t, cause, CauseBackoff)
 	delete(c.health, "echo")
 
-	// active 命中且存活：驻留进程建立后重复 Call 直接复用（290）
+	// active hit and alive: repeated Call reuses the resident process (290)
 	cause = c.Call(context.Background(), "echo", time.Second,
 		func(context.Context, testImpl) error { return nil })
 	require.Empty(t, cause)
@@ -99,8 +99,8 @@ func TestEnsureGuards(t *testing.T) {
 	require.Empty(t, cause)
 }
 
-// active 命中但进程已退出：Kill 标志置位后 ensure 走崩溃臂（Kill + 剔除 +
-// failLocked 记退避），下一次 ensure 在退避窗口内被拒。
+// active hit but the process exited: once the Kill flag is set, ensure takes the
+// crash arm (Kill + removal + failLocked backoff); next ensure rejected in backoff.
 func TestEnsureActiveCrashedKillsAndBacksOff(t *testing.T) {
 	c := newEchoController(t, Knobs{})
 	t.Cleanup(c.Stop)
@@ -114,7 +114,7 @@ func TestEnsureActiveCrashedKillsAndBacksOff(t *testing.T) {
 	require.NotNil(t, p)
 	p.client.Kill()
 
-	// Kill 返回后退出标志由 watcher 落位；轮询确保 Exited() 读到 true。
+	// After Kill returns, the watcher sets the exited flag; poll until Exited() reads true.
 	deadline := time.Now().Add(time.Second)
 	for !p.client.Exited() && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
@@ -140,8 +140,8 @@ func TestStartLockedConnectFailure(t *testing.T) {
 	require.Contains(t, cause, "connect")
 }
 
-// Client 转换失败与 Describe 握手失败：复用 echo 子进程（握手与 dispense
-// 均通过），在 Contract 的两个适配钩子上注入错误。
+// Client-cast and Describe-handshake failures: reuse the echo subprocess (handshake
+// and dispense both pass), injecting errors into the Contract's two adaptation hooks.
 func TestStartLockedClientCastAndDescribeFailures(t *testing.T) {
 	build := func(mutate func(*Contract[testImpl])) *Controller[testImpl] {
 		ct := echoContract()
@@ -168,8 +168,8 @@ func TestStartLockedClientCastAndDescribeFailures(t *testing.T) {
 	require.Contains(t, cause, "describe handshake")
 }
 
-// failLocked 的指数封顶钳位：backoff=3s、cap=4s、consecFails=5 →
-// d=3s×2=6s 超出 cap → 钳位到 4s（断路器未触发，返回原始 cause）。
+// failLocked exponential-cap clamp: backoff=3s, cap=4s, consecFails=5 ->
+// d=3s*2=6s exceeds cap -> clamped to 4s (circuit not tripped, original cause returned).
 func TestFailLockedBackoffCapClamp(t *testing.T) {
 	c := newEchoController(t, Knobs{Backoff: 3 * time.Second, BackoffCap: 4 * time.Second, BreakAfter: 100})
 	t.Cleanup(c.Stop)
@@ -185,8 +185,8 @@ func TestIsDeadlineErrorsIs(t *testing.T) {
 	require.False(t, isDeadline(errors.New("other")))
 }
 
-// Stop 的在飞排水窗口：预占一个并发槽，Stop 须在槽释放后立即收口
-// （而非等满整个 stopDrainWindow）。
+// Stop's in-flight drain window: pre-occupy one slot; Stop must close out as soon as
+// the slot is released (rather than waiting out the full stopDrainWindow).
 func TestStopDrainsInFlightWindow(t *testing.T) {
 	c := newEchoController(t, Knobs{})
 	c.gate <- struct{}{}

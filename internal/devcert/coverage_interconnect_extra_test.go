@@ -1,14 +1,16 @@
 package devcert
 
-// devcert.go 补测（interconnect 面）：EnsureInterconnectCert 的文件已存在
-// 短路臂、loadCA 全错误臂（CA 证书缺失 / 私钥缺失 / 非 PEM / 证书 DER 损坏
-// / 私钥 DER 非法）及其经 interconnect 入口的传播、randomSerial 熵失败臂、
-// rsa.GenerateKey 熵失败臂（GODEBUG=cryptocustomrand=1 + 计数熵源）、CA
-// 证书与签名私钥不匹配导致的 CreateCertificate 错误臂、crt 写失败臂。
+// devcert.go coverage tests (interconnect surface): EnsureInterconnectCert's
+// file-exists short-circuit arm, all loadCA error arms (CA cert missing /
+// private key missing / non-PEM / cert DER corrupt / key DER invalid) and their
+// propagation through the interconnect entry, the randomSerial entropy failure
+// arm, the rsa.GenerateKey entropy failure arm (GODEBUG=cryptocustomrand=1 +
+// counted entropy source), the CreateCertificate error arm caused by a CA cert
+// / signing key mismatch, and the crt write-failure arm.
 //
-// 无诚实跳过：GenerateKey 与 CreateCertificate 错误臂分别复用本包既有的
-// GODEBUG 熵注入与 CA 不匹配注入（coverage_entropy_test.go /
-// coverage_v9_test.go 先例）。
+// No honest skips: the GenerateKey and CreateCertificate error arms reuse this
+// package's existing GODEBUG entropy injection and CA mismatch injection
+// (coverage_entropy_test.go / coverage_v9_test.go precedent).
 
 import (
 	"errors"
@@ -29,7 +31,7 @@ func TestEnsureInterconnectCertReuse(t *testing.T) {
 		[]string{"127.0.0.1", "node-1.local"})
 	require.NoError(t, err)
 
-	// 第二次调用：文件已存在 → 短路返回同路径
+	// Second call: file exists -> short-circuit return same path
 	c2, k2, err := EnsureInterconnectCert(dir, caCrt, caKey, "inst-1", []string{"127.0.0.1"})
 	require.NoError(t, err)
 	require.Equal(t, c1, c2)
@@ -41,19 +43,19 @@ func TestEnsureInterconnectCertLoadCAErrors(t *testing.T) {
 	caCrt, caKey, err := EnsureDevCA(caDir)
 	require.NoError(t, err)
 
-	// CA 证书缺失 / CA 私钥缺失
+	// CA cert missing / CA private key missing
 	_, _, err = EnsureInterconnectCert(t.TempDir(), filepath.Join(caDir, "nope.crt"), caKey, "i", nil)
 	require.Error(t, err)
 	_, _, err = EnsureInterconnectCert(t.TempDir(), caCrt, filepath.Join(caDir, "nope.key"), "i", nil)
 	require.Error(t, err)
 
-	// 非 PEM（cert 与 key 侧同判）
+	// non-PEM (same check on cert and key sides)
 	badPem := filepath.Join(t.TempDir(), "ca.pem")
 	require.NoError(t, os.WriteFile(badPem, []byte("not pem"), 0o600))
 	_, _, err = EnsureInterconnectCert(t.TempDir(), badPem, badPem, "i", nil)
 	require.ErrorContains(t, err, "invalid CA pem files")
 
-	// PEM 合法但 DER 损坏（证书侧 / 私钥侧）
+	// PEM valid but DER corrupt (cert side / key side)
 	tmp := t.TempDir()
 	badCrt := filepath.Join(tmp, "bad.crt")
 	badKey := filepath.Join(tmp, "bad.key")
@@ -70,16 +72,18 @@ func TestEnsureInterconnectCertSerialEntropyFailure(t *testing.T) {
 	caCrt, caKey, err := EnsureDevCA(caDir)
 	require.NoError(t, err)
 
-	// 不设 GODEBUG：GenerateKey 用系统熵成功，但 randomSerial 直接读失败
-	// reader → 序列号臂先报错
+	// No GODEBUG: GenerateKey succeeds with system entropy, but randomSerial
+	// directly reads the failing reader -> the serial-number arm errors first
 	swapRandReader(t, failingRandReader{})
 	_, _, err = EnsureInterconnectCert(t.TempDir(), caCrt, caKey, "i", nil)
 	require.Error(t, err, "randomSerial must fail when entropy reader fails")
 }
 
-// limitedRandReader 前 remain 次读取返回全零数据、其后失败：零数据令
-// randomSerial 得到合法零序列号（[0, max) 恒接受，单次读取即返回），而
-// GODEBUG 透传后的 rsa.GenerateKey 拿到全零素数候选继续读，耗尽后报错。
+// limitedRandReader: the first remain reads return all-zero data, afterwards
+// it fails: zero data lets randomSerial get a valid zero serial number
+// ([0, max) always accepts, returned in a single read), while the
+// GODEBUG-passed rsa.GenerateKey gets all-zero prime candidates and keeps
+// reading, exhausting and then erroring.
 type limitedRandReader struct{ remain int }
 
 func (r *limitedRandReader) Read(p []byte) (int, error) {
@@ -105,7 +109,8 @@ func TestEnsureInterconnectCertKeygenEntropyFailure(t *testing.T) {
 }
 
 func TestEnsureInterconnectCertCreateCertificateMismatch(t *testing.T) {
-	// ca.crt 由 keyA 自签、ca.key 为 keyB：解析均合法但签发不匹配
+	// ca.crt self-signed by keyA, ca.key is keyB: parsing is valid on both
+	// sides but issuance does not match
 	caCrt, caKey := writeMismatchedCAV9(t, t.TempDir())
 	_, _, err := EnsureInterconnectCert(t.TempDir(), caCrt, caKey, "i", nil)
 	require.Error(t, err, "mismatched CA cert/key must fail certificate creation")
@@ -116,7 +121,7 @@ func TestEnsureInterconnectCertWriteFailure(t *testing.T) {
 	caCrt, caKey, err := EnsureDevCA(caDir)
 	require.NoError(t, err)
 
-	// 目录位被文件占据 → MkdirAll/OpenFile 失败（crt 写失败臂）
+	// directory slot occupied by a file -> MkdirAll/OpenFile fails (crt write-failure arm)
 	occupied := filepath.Join(t.TempDir(), "occupied")
 	require.NoError(t, os.WriteFile(occupied, []byte("x"), 0o600))
 	_, _, err = EnsureInterconnectCert(occupied, caCrt, caKey, "i", nil)
@@ -128,7 +133,8 @@ func TestEnsureInterconnectCertKeyWriteFailure(t *testing.T) {
 	caCrt, caKey, err := EnsureDevCA(caDir)
 	require.NoError(t, err)
 
-	// key 路径被目录占据：crt 写成功后 key 写失败（OpenFile 目录 → EISDIR）
+	// key path occupied by a directory: crt write succeeds then key write fails
+	// (OpenFile on directory -> EISDIR)
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "interconnect.key"), 0o755))
 	_, _, err = EnsureInterconnectCert(dir, caCrt, caKey, "i", nil)

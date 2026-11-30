@@ -2,13 +2,13 @@
 
 package pluginhost
 
-// AUD-026 回归：插件首启动（subprocess spawn + Describe 握手）不得持控制器全局
-// 状态锁阻塞其他插件的调用；启动预算须遵守调用方上下文。
+// AUD-026 regression: a plugin's first start (subprocess spawn + Describe handshake)
+// must not hold the controller's global state lock and block other plugins' calls.
 //
-// 缺陷形态：ensure 在 c.mu 内调 startLocked——慢启动插件的 Describe 持锁期间，
-// 任何插件的 Call（含 isStopped 入口）都阻塞，调用方 deadline 不生效。
-// 修复形态：start 移出状态锁（按插件 startLock 序列化首启动），Describe 预算
-// = min(调用方上下文, pc.Timeout)。
+// Bug shape: ensure calls startLocked inside c.mu -- while a slow plugin's Describe
+// holds the lock, every plugin's Call (including isStopped) blocks and the caller
+// deadline has no effect. Fix shape: start is moved out of the state lock
+// (first starts serialized per plugin via startLock), Describe budget = min(caller context, pc.Timeout).
 
 import (
 	"context"
@@ -17,10 +17,10 @@ import (
 	"time"
 )
 
-// TestSlowStartDoesNotBlockOtherPlugins 覆盖「慢启动不得阻塞其他调用」：插件
-// slow 的 Describe 挂起（模拟慢握手），另一插件 quick 的调用必须不受影响——
-// quick 的 Describe 须在 slow 仍被挂起期间被调用。缺陷下 quick 阻塞于全局锁，
-// 直到 slow Describe 被释放才进入，本用例失败。
+// TestSlowStartDoesNotBlockOtherPlugins covers "a slow start must not block other calls": the slow plugin's
+// Describe hangs (simulating a slow handshake), and the other plugin quick's call must be unaffected -- quick's
+// Describe must be invoked while slow is still hung. Under the bug quick blocks on the global lock until slow's
+// Describe is released, and this case fails.
 func TestSlowStartDoesNotBlockOtherPlugins(t *testing.T) {
 	slowDescribe := make(chan struct{}, 1)
 	releaseSlow := make(chan struct{})
@@ -29,8 +29,8 @@ func TestSlowStartDoesNotBlockOtherPlugins(t *testing.T) {
 
 	ct := echoContract()
 	ct.Describe = func(ctx context.Context, impl testImpl) (string, string, error) {
-		// 首次 Describe（slow 插件的握手）挂起直到测试释放；后续（quick 插件）
-		// 立即返回。测试在发出 quick 调用前已等到 slowDescribe，保证顺序。
+		// The first Describe (slow plugin's handshake) blocks until the test releases it; later ones
+		// (quick plugin) return immediately. The test waits for slowDescribe before issuing the quick call to guarantee order.
 		if describeCalls.Add(1) == 1 {
 			slowDescribe <- struct{}{}
 			select {
@@ -56,7 +56,7 @@ func TestSlowStartDoesNotBlockOtherPlugins(t *testing.T) {
 		slowDone <- controller.Call(context.Background(), "slow", time.Minute,
 			func(context.Context, testImpl) error { return nil })
 	}()
-	<-slowDescribe // slow 握手进行中（缺陷下此时正持全局状态锁）
+	<-slowDescribe // slow handshake in progress (under the bug this is when the global state lock is held)
 
 	quickDone := make(chan string, 1)
 	go func() {
@@ -75,10 +75,10 @@ func TestSlowStartDoesNotBlockOtherPlugins(t *testing.T) {
 	requireEmptyCause(t, "slow call", <-slowDone)
 }
 
-// TestCallStartBudgetFollowsCallerContext 覆盖「启动预算遵守调用方上下文」：调用方
-// 带短 deadline（50ms）发起冷启动，Describe 挂起，调用必须在调用方 deadline 量级
-// 内返回（不再等待配置的长启动超时）。缺陷下 Describe 用 Background+pc.Timeout，
-// 调用方 deadline 不生效，调用挂满 pc.Timeout 后才返回。
+// TestCallStartBudgetFollowsCallerContext covers "the start budget must honor the caller context": the caller
+// issues a cold start with a short deadline (50ms), Describe hangs, and the call must return on the order of the
+// caller deadline (not wait for the configured long start timeout). Under the bug Describe uses Background+pc.Timeout,
+// the caller deadline does not take effect, and the call returns only after hanging for pc.Timeout.
 func TestCallStartBudgetFollowsCallerContext(t *testing.T) {
 	releaseDescribe := make(chan struct{})
 	entered := make(chan struct{}, 1)
@@ -95,8 +95,8 @@ func TestCallStartBudgetFollowsCallerContext(t *testing.T) {
 		}
 		return "echo", "1.0.0", nil
 	}
-	// 配置的启动超时远大于调用方 deadline：修复下由调用方 deadline 截断；
-	// 缺陷下挂满该值。
+	// The configured start timeout is far larger than the caller deadline: under the fix it is cut off by the caller
+	// deadline; under the bug it hangs for the full duration.
 	const configuredTimeout = 10 * time.Second
 	controller := NewController([]Config{
 		{Name: "echo", Command: echoBin, Timeout: configuredTimeout, Enabled: true},
@@ -114,8 +114,8 @@ func TestCallStartBudgetFollowsCallerContext(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("start never began")
 	}
-	// 修复：调用在调用方 deadline（50ms）量级内返回（含进程 spawn 耗时）；
-	// 缺陷：挂满 configuredTimeout。窗口取两者中段，修复留足余量。
+	// Fix: the call returns within the caller deadline (50ms) magnitude (including process spawn time);
+	// bug: hangs for the full configuredTimeout. The window is the midpoint between the two, leaving the fix ample margin.
 	select {
 	case cause := <-done:
 		if elapsed := time.Since(start); elapsed >= configuredTimeout/2 {
@@ -129,7 +129,7 @@ func TestCallStartBudgetFollowsCallerContext(t *testing.T) {
 	}
 }
 
-// requireEmptyCause 断言调用未被降级（cause 为空），失败时给出上下文。
+// requireEmptyCause asserts the call was not degraded (cause is empty), reporting context on failure.
 func requireEmptyCause(t *testing.T, what, cause string) {
 	t.Helper()
 	if cause != "" {
