@@ -1,9 +1,9 @@
 package handler
 
-// 游戏图标静态路由（registerIconStaticRoute）用例：挂载主链（GET/HEAD 注册 +
-// icons 目录自动创建）、GET 响应头三件套（immutable 缓存 / nosniff / SVG 兜底
-// CSP）与 Content-Type、HEAD 可用、路径穿越不逃逸 icons 子树、LocalIconDir
-// 解析失败与 MkdirAll 失败翼不挂载。
+// Game icon static route (registerIconStaticRoute) test cases: mount main chain (GET/HEAD registration +
+// automatic icons directory creation), GET response header triple (immutable cache / nosniff / SVG fallback
+// CSP) and Content-Type, HEAD works, path traversal cannot escape the icons subtree, LocalIconDir
+// resolution failure and MkdirAll failure wing do not mount.
 
 import (
 	"net/http"
@@ -39,13 +39,13 @@ func TestRegisterIconStaticRoute_MountAndHeaders(t *testing.T) {
 	assert.Equal(t, 1, iconRouteCount(r, http.MethodHead), "应挂载图标 HEAD 静态路由")
 	assert.DirExists(t, filepath.Join(base, "icons"), "目录未建也可挂载，此处应被自动创建")
 
-	// 落一枚真 PNG 到 icons/games/<hash>.png（上传端点的 key 形态）。
+	// Drop a real PNG into icons/games/<hash>.png (the upload endpoint's key shape).
 	body := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01}
 	name := "games/0123456789abcdef.png"
 	require.NoError(t, os.MkdirAll(filepath.Join(base, "icons", "games"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(base, "icons", name), body, 0o644))
 
-	// GET：200 + Content-Type + 三道响应头。
+	// GET: 200 + Content-Type + three response headers.
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/uploads/icons/"+name, nil))
 	require.Equal(t, http.StatusOK, w.Code)
@@ -55,21 +55,21 @@ func TestRegisterIconStaticRoute_MountAndHeaders(t *testing.T) {
 	assert.Equal(t, "default-src 'none'; style-src 'unsafe-inline'", w.Header().Get("Content-Security-Policy"))
 	assert.Equal(t, body, w.Body.Bytes())
 
-	// HEAD：200（无体）。
+	// HEAD: 200 (no body).
 	wh := httptest.NewRecorder()
 	r.ServeHTTP(wh, httptest.NewRequest(http.MethodHead, "/uploads/icons/"+name, nil))
 	assert.Equal(t, http.StatusOK, wh.Code)
 
-	// 缺失文件 → 404。
+	// Missing file -> 404.
 	wm := httptest.NewRecorder()
 	r.ServeHTTP(wm, httptest.NewRequest(http.MethodGet, "/uploads/icons/games/deadbeef.png", nil))
 	assert.Equal(t, http.StatusNotFound, wm.Code)
 
-	// 路径穿越：icons 子树外的文件不可达。两层防线叠加——handler 的
-	// Clean("/"+param)+前缀校验把 ".." 钳回 icons 子树内（此时目标不存在，
-	// 意图返回 404）；net/http.ServeFile 对原始 URL 含 ".." 会先于存在性
-	// 检查直接 400 "invalid URL path"。两种码都安全，这里断言不 200 且
-	// 子树外内容绝不泄露。
+	// Path traversal: files outside the icons subtree are unreachable. Two layers of defense combined -- the
+	// handler's Clean("/"+param)+prefix check clamps ".." back inside the icons subtree (the target does not
+	// exist at that point, the intent being to return 404); net/http.ServeFile, when the raw URL contains "..",
+	// returns 400 "invalid URL path" before the existence check. Both codes are safe; here we assert not 200 and
+	// that content outside the subtree is never leaked.
 	require.NoError(t, os.WriteFile(filepath.Join(base, "secret.txt"), []byte("top-secret"), 0o644))
 	wt := httptest.NewRecorder()
 	r.ServeHTTP(wt, httptest.NewRequest(http.MethodGet, "/uploads/icons/%2e%2e/secret.txt", nil))
@@ -80,15 +80,15 @@ func TestRegisterIconStaticRoute_MountAndHeaders(t *testing.T) {
 func TestRegisterIconStaticRoute_FailureWings(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	// MkdirAll 失败翼：icons 路径被同名文件占位 → warn 后不挂载。
+	// MkdirAll failure wing: the icons path is blocked by a same-named file -> warn then do not mount.
 	base := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(base, "icons"), []byte("x"), 0o644))
 	r := gin.New()
 	registerIconStaticRoute(r, base)
 	assert.Zero(t, iconRouteCount(r, http.MethodGet))
 
-	// LocalIconDir 失败翼：相对 baseDir 须 Getwd 解析绝对路径；chdir 进已删
-	// 目录使 os.Getwd 失败（本包无并行用例，cwd 恢复安全）。
+	// LocalIconDir failure wing: a relative baseDir must be resolved to an absolute path via Getwd;
+	// chdir into a deleted directory makes os.Getwd fail (no parallel tests in this package, cwd restore is safe).
 	oldWd, err := os.Getwd()
 	require.NoError(t, err)
 	dead := t.TempDir()

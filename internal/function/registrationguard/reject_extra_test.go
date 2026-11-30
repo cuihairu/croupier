@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// ForbiddenPresentationField：空/纯空白 key 提前返回。
+// ForbiddenPresentationField: empty/whitespace-only key returns early.
 func TestForbiddenPresentationFieldEmptyKey(t *testing.T) {
 	field, forbidden := ForbiddenPresentationField("   ")
 	if forbidden || field != "" {
@@ -16,7 +16,7 @@ func TestForbiddenPresentationFieldEmptyKey(t *testing.T) {
 	}
 }
 
-// outputSchema 命中 / 双 schema 均干净时返回 false。
+// outputSchema hit / returns false when both schemas are clean.
 func TestFindPresentationViolationOutputSchemaAndClean(t *testing.T) {
 	violation, found := FindPresentationViolation(nil, ``, `{"type":"object","x-menu":"Reports"}`)
 	if !found {

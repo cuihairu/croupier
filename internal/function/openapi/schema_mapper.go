@@ -291,9 +291,9 @@ func (m *SchemaMapper) ValidateJSONSchema(jsonSchema string) error {
 	return nil
 }
 
-// marshalMergedSchema 是合并结果序列化的可注入缝隙（生产实现为 json.Marshal）。
-// merged 只含解析后的 JSON 值（map/slice/string/float64/bool/nil），序列化
-// 不存在失败输入，错误分支仅能通过测试注入触达。
+// marshalMergedSchema is the injectable seam for serializing merged results (the production implementation uses json.Marshal).
+// merged contains only parsed JSON values (map/slice/string/float64/bool/nil), so serialization
+// has no failing input; the error branch is only reachable via test injection.
 var marshalMergedSchema = func(v interface{}) ([]byte, error) { return json.Marshal(v) }
 
 // MergeSchemas merges multiple JSON Schema objects into one.

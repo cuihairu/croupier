@@ -10,7 +10,7 @@ import (
 )
 
 // ============================================================================
-// Alert 路由注册
+// Alert route registration
 // ============================================================================
 func registerAlertRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	alertSvc := alert.NewService(ctx)
@@ -20,7 +20,7 @@ func registerAlertRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/:id/silence", alertHandler.Silence)
 	g.GET("/silences", alertHandler.SilencesList)
 	g.DELETE("/silences/:id", alertHandler.SilenceDelete)
-	// 阈值告警规则（指标上报即评估）
+	// Threshold alert rules (evaluated as soon as metrics are reported)
 	g.GET("/rules", alertHandler.RulesList)
 	g.POST("/rules", alertHandler.RulesCreate)
 	g.PUT("/rules/:id", alertHandler.RulesUpdate)
@@ -28,7 +28,7 @@ func registerAlertRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Incident 路由注册（事故报表批 1：类别管理 + 事故登记）
+// Incident route registration (incident report batch 1: category management + incident registration)
 // ============================================================================
 func registerIncidentCategoryRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	incidentSvc := incident.NewService(ctx)
@@ -54,8 +54,8 @@ func registerIncidentRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/:id/status", incidentHandler.TransitionIncident)
 }
 
-// registerIncidentReportRoutes 挂报表聚合 API（汇总/趋势/排行榜/责任人报告/
-// 存量报表历史/手动重推）。
+// registerIncidentReportRoutes mounts report aggregation APIs (summary/trend/leaderboard/responsibility report/
+// stored report history/manual repush).
 func registerIncidentReportRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	incidentSvc := incident.NewService(ctx)
 	incidentHandler := incident.NewHandler(incidentSvc)
@@ -68,13 +68,13 @@ func registerIncidentReportRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Analytics 路由注册（合并所有 analytics_* 模块）
+// Analytics route registration (merges all analytics_* modules)
 // ============================================================================
 func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	analyticsSvc := analytics.NewService(ctx)
 	analyticsHandler := analytics.NewHandler(analyticsSvc, ctx.Config.SSE)
 
-	// Overview 模块
+	// Overview module
 	g.GET("/overview", analyticsHandler.Overview)
 	// Invocation analytics (audit_records aggregation)
 	g.GET("/invocations", analyticsHandler.InvocationsList)
@@ -91,7 +91,7 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.GET("/filters", analyticsHandler.FiltersGet)
 	g.PUT("/filters", analyticsHandler.FiltersUpdate)
 
-	// Behavior 模块 - 使用 /behavior 子路径
+	// Behavior module - uses the /behavior subpath
 	behaviorGroup := g.Group("/behavior")
 	{
 		behaviorGroup.GET("/", analyticsHandler.Behavior)
@@ -102,7 +102,7 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 		behaviorGroup.GET("/adoption/breakdown", analyticsHandler.BehaviorAdoptionBreakdown)
 	}
 
-	// Payments 模块 - 使用 /payments 子路径
+	// Payments module - uses the /payments subpath
 	paymentsGroup := g.Group("/payments")
 	{
 		paymentsGroup.GET("/", analyticsHandler.Payments)
@@ -112,36 +112,36 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 		paymentsGroup.POST("/ingest", analyticsHandler.PaymentsIngest)
 	}
 
-	// Retention 模块 - 使用 /retention 和 /levels 子路径
+	// Retention module - uses the /retention and /levels subpaths
 	g.GET("/retention", analyticsHandler.Retention)
 	g.GET("/levels", analyticsHandler.Levels)
 	g.GET("/levels/episodes", analyticsHandler.LevelsEpisodes)
 	g.GET("/levels/maps", analyticsHandler.LevelsMaps)
 
-	// Facade 聚合门面（MOB-ANA-001）：移动端 dashboard 一次拉全部域摘要 +
-	// 统一查询路由；分域 handler/路由保留不动（加法）。
+	// Facade aggregation layer (MOB-ANA-001): the mobile dashboard fetches all domain summaries in one call +
+	// a unified query route; per-domain handlers/routes stay as-is (additive).
 	g.GET("/facade/summary", analyticsHandler.FacadeSummary)
 	g.POST("/facade/query", analyticsHandler.FacadeQuery)
 }
 
-// registerAlertInboundRoute 挂告警入站 webhook 端点（第三方告警系统无法
-// 携带 JWT；鉴权 = 来源级共享密钥的 X-Croupier-Signature HMAC-SHA256 签名
-// + X-Croupier-Timestamp ±5 分钟防重放，校验在 handler——plugin-mechanism
-// 设计 §5.3/M3。无配置的来源一律 404/403，非开放端点）。
+// registerAlertInboundRoute mounts the inbound alert webhook endpoint (third-party alert systems cannot
+// carry JWT; auth = per-source shared-secret X-Croupier-Signature HMAC-SHA256 signature
+// + X-Croupier-Timestamp +/-5 minute replay protection, validated in the handler -- plugin-mechanism
+// design section 5.3/M3. Unconfigured sources always get 404/403; this is not an open endpoint).
 func registerAlertInboundRoute(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	alertSvc := alert.NewService(ctx)
 	alertHandler := alert.NewHandler(alertSvc)
 	g.POST("/alerts/inbound/:source", alertHandler.Inbound)
 }
 
-// registerExternalIncidentRoutes 挂对外开放 REST（incident-reports §9）：
-//   - 公开端点（无 JWT）：POST /ext/incidents、GET /ext/incidents、
-//     POST /ext/bugs——鉴权 = external_tokens Bearer token，校验在 handler
-//     （第三方系统无法携带 JWT），限流按令牌名分桶；
-//   - 令牌管理端点（ops 组，JWT + admin 角色）：/ext/tokens CRUD，
-//     明文 token 仅创建时返回一次。
+// registerExternalIncidentRoutes mounts public REST endpoints (incident-reports section 9):
+//   - Public endpoints (no JWT): POST /ext/incidents, GET /ext/incidents,
+//     POST /ext/bugs -- auth = external_tokens Bearer token, validated in the handler
+//     (third-party systems cannot carry JWT), rate-limited per token name;
+//   - Token management endpoints (ops group, JWT + admin role): /ext/tokens CRUD,
+//     the plaintext token is returned only once at creation.
 //
-// 挂 /ext 命名空间避免与面板 JWT 路由 /incidents 冲突。
+// Mounted under the /ext namespace to avoid conflicting with the dashboard JWT route /incidents.
 func registerExternalIncidentRoutes(v1, opsSoft *gin.RouterGroup, ctx *svc.ServiceContext) {
 	extSvc := incident.NewExternalService(ctx)
 	extHandler := incident.NewExternalHandler(extSvc, ctx.ExecutionLogWriter)

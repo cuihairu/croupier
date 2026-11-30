@@ -1,22 +1,22 @@
 package postgres
 
-// applier / auditor 补测（sqlmock 单测口径）：Open 的不可达 ping、
-// EnsureSchema 的守卫与错误臂、ValidateTransaction 的更新前图/删除前
-// 图/闭集外操作/目标表/列存在性/键校验全臂、ApplyTransaction 的保留
-// 记账臂（BeginTx 失败、记账写失败非 ErrNoRows、重放读取失败、计数
-// 冲突、重放命中直接 commit）、update/delete 行操作的真实 SQL 形状、
-// 行值越界导致的事务内失败与整体回滚、键辅助函数守卫直测与 rawValue
-// 分派，以及 Auditor 的建表与追加失败臂。
+// applier / auditor extra tests (sqlmock unit-test scope): Open's unreachable ping,
+// EnsureSchema's guard and error arm, all ValidateTransaction arms for update-after-image / delete-
+// before-image / out-of-closed-set operation / target table / column existence / key validation,
+// ApplyTransaction's reserve-ledger arm (BeginTx failure, ledger write failure other than ErrNoRows,
+// replay read failure, count conflict, replay hit -> direct commit), the real SQL shapes of update/delete
+// row operations, in-transaction failure and overall rollback from out-of-range row values, key helper
+// guard direct tests and rawValue dispatch, plus Auditor's schema-creation and append-failure arms.
 //
-// 诚实跳过：sql.Open 的 pgx 驱动惰性解析 DSN，open 错误臂与 ping/
-// EnsureSchema 成功臂需真库（integration 标签集成测试覆盖）；applyEvent
-// 的 default 兜底臂、update/delete 的 eventKey 重复守卫臂与 update 的
-// 键值内联解码错误臂（同一字节已先经 ValidateTransaction / rowColumns
-// 校验或解码且 rawValue 结果确定，重复守卫经公有入口不可达）；
-// hashEvents 的 json.Marshal 错误臂（ChangeEvent 全字段可序列化）与
-// 「语法坏值」的解码臂（hashEvents 的 jsontext 校验先行拒绝同一语法
-// 闭集——事务内解码失败臂用「语法合法但数值越界」的 1e999 触达）；
-// Auditor Append 的 json.Marshal 错误臂（[]string 恒可编码）。
+// Honest skips: sql.Open's pgx driver resolves the DSN lazily, so the open error arm and the ping/
+// EnsureSchema success arms need a real database (covered by integration-tagged integration tests); applyEvent's
+// default fallback arm, update/delete's eventKey duplicate-guard arms and update's inline key-value decode error
+// arm (the same bytes are already validated/decoded via ValidateTransaction / rowColumns and rawValue's result is
+// deterministic, so the duplicate guard is unreachable via the public entry point);
+// hashEvents's json.Marshal error arm (all ChangeEvent fields are serializable) and the "bad-syntax value" decode arm
+// (hashEvents's jsontext validation rejects the same syntax closed set first -- the in-transaction decode failure arm
+// is reached with 1e999, syntactically valid but numerically out of range); Auditor Append's json.Marshal error arm
+// ([]string is always encodable).
 
 import (
 	"context"
@@ -98,14 +98,14 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 	require.ErrorContains(t,
 		applier.ValidateTransaction(ctx, recovery.Plan{}, nil), "empty transaction")
 
-	// 闭集外操作
+	// Operation outside the closed set
 	unsupported := validInsert("e-unsupported")
 	unsupported.Operation = cdc.Operation("truncate")
 	require.ErrorContains(t,
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{unsupported}),
 		"unsupported operation")
 
-	// 更新无后图
+	// Update without an after image
 	noAfter := validInsert("e-upd-noimg")
 	noAfter.Operation = cdc.OpUpdate
 	noAfter.After = nil
@@ -113,7 +113,7 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{noAfter}),
 		"update event")
 
-	// 删除无前图
+	// Delete without a before image
 	del := validInsert("e-del")
 	del.Operation = cdc.OpDelete
 	del.After = nil
@@ -121,21 +121,21 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{del}),
 		"delete event")
 
-	// 无目标 schema/table
+	// No target schema/table
 	orphan := validInsert("e-orphan")
 	orphan.Database = ""
 	require.ErrorContains(t,
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{orphan}),
 		"no target schema and table")
 
-	// 空镜像 → 无可恢复列（查询前收口）
+	// Empty image -> no recoverable columns (guarded before the query)
 	noCols := validInsert("e-nocols")
 	noCols.After = map[string]json.RawMessage{}
 	require.ErrorContains(t,
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{noCols}),
 		"has no recoverable columns")
 
-	// 列存在性查询失败
+	// Column existence query fails
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.columns").
 		WithArgs("public", "rows", "id", "name").WillReturnError(errors.New("catalog down"))
 	catalogErr := validInsert("e-dberr")
@@ -143,7 +143,7 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{catalogErr}),
 		"inspect table")
 
-	// 部分列缺失
+	// Some columns missing
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.columns").
 		WithArgs("public", "rows", "id", "name").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -152,7 +152,7 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{missing}),
 		"do not all exist")
 
-	// update 无键（列校验已通过；镜像仅 id 一列 → 3 个查询参数）
+	// update without a key (column validation already passed; the image has only the id column -> 3 query args)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.columns").
 		WithArgs("public", "rows", "id").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -162,7 +162,7 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{upd}),
 		"has no key columns")
 
-	// 键列不在镜像中
+	// Key column not in the image
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.columns").
 		WithArgs("public", "rows", "id").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -172,14 +172,14 @@ func TestValidateTransactionCoversImageTargetAndKeyArms(t *testing.T) {
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{updKey}),
 		"key column")
 
-	// 全通过：insert（列校验 + insert 免键）
+	// All checks pass: insert (column validation + insert needs no key)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.columns").
 		WithArgs("public", "rows", "id", "name").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 	require.NoError(t,
 		applier.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{validInsert("e-ok")}))
 
-	// 全通过：delete 带键与前图（前图列校验，键值校验走前像）
+	// All checks pass: delete with key and before image (before-image column validation, key-value validation uses the before image)
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM information_schema.columns").
 		WithArgs("public", "rows", "id").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -199,12 +199,12 @@ func TestApplyTransactionReserveArms(t *testing.T) {
 	defer db.Close()
 	a := &Applier{db: db}
 
-	// 入参守卫
+	// Input guards
 	good := []cdc.ChangeEvent{validInsert("e-ok")}
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "", "tx", good), "are required")
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "req", "", good), "are required")
 
-	// 校验失败透传
+	// Validation failure is passed through
 	bad := validInsert("e-bad")
 	bad.ColumnsMapped = false
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "req", "tx", []cdc.ChangeEvent{bad}),
@@ -217,19 +217,19 @@ func TestApplyTransactionReserveArms(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 	}
 
-	// BeginTx 失败
+	// BeginTx fails
 	passCols()
 	mock.ExpectBegin().WillReturnError(errors.New("pool broken"))
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "req", "tx", good), "begin")
 
-	// 保留记账失败（非 ErrNoRows）
+	// Reserve-ledger failure (not ErrNoRows)
 	passCols()
 	mock.ExpectBegin()
 	mock.ExpectQuery("INSERT INTO croupier_recovery").
 		WithArgs("req", "tx", int64(1), anyArg{}).WillReturnError(errors.New("write denied"))
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "req", "tx", good), "reserve transaction")
 
-	// 重放读取失败
+	// Replay read failure
 	passCols()
 	mock.ExpectBegin()
 	mock.ExpectQuery("INSERT INTO croupier_recovery").
@@ -238,7 +238,7 @@ func TestApplyTransactionReserveArms(t *testing.T) {
 		WithArgs("req", "tx").WillReturnError(errors.New("read fail"))
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "req", "tx", good), "read applied transaction")
 
-	// 重放内容冲突（计数不一致）
+	// Replay content conflict (count mismatch)
 	passCols()
 	mock.ExpectBegin()
 	mock.ExpectQuery("INSERT INTO croupier_recovery").
@@ -249,7 +249,7 @@ func TestApplyTransactionReserveArms(t *testing.T) {
 	require.ErrorContains(t, a.ApplyTransaction(ctx, "req", "tx", good),
 		"already applied with different content")
 
-	// 重放命中 → 幂等直接 commit（哈希冲突臂已有用例覆盖）
+	// Replay hit -> idempotent direct commit (the hash-conflict arm already has a case)
 	passCols()
 	mock.ExpectBegin()
 	mock.ExpectQuery("INSERT INTO croupier_recovery").
@@ -263,8 +263,8 @@ func TestApplyTransactionReserveArms(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-// update/delete 的真实 SQL 形状：列排序后 $N 占位、键值尾随、
-// delete 仅按键。
+// Real SQL shapes of update/delete: columns sorted then $N placeholders, key values trailing,
+// delete keyed only.
 func TestApplyTransactionAppliesUpdateAndDelete(t *testing.T) {
 	ctx := context.Background()
 	db, mock, err := sqlmock.New()
@@ -297,11 +297,11 @@ func TestApplyTransactionAppliesUpdateAndDelete(t *testing.T) {
 	mock.ExpectQuery("INSERT INTO croupier_recovery").
 		WithArgs("req", "tx", int64(2), anyArg{}).
 		WillReturnRows(sqlmock.NewRows([]string{"request_id"}).AddRow("req"))
-	// update：SET "id"=$1, "meta"=$2, "name"=$3 WHERE "id"=$4
+	// update: SET "id"=$1, "meta"=$2, "name"=$3 WHERE "id"=$4
 	mock.ExpectExec(`UPDATE "public"\."rows" SET "id"=\$1, "meta"=\$2, "name"=\$3 WHERE "id"=\$4`).
 		WithArgs(int64(1), `{"hp":3}`, "n2", int64(1)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	// delete：WHERE "id"=$1
+	// delete: WHERE "id"=$1
 	mock.ExpectExec(`DELETE FROM "public"\."rows" WHERE "id"=\$1`).
 		WithArgs(int64(2)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -334,8 +334,8 @@ func TestApplyTransactionCommitFailure(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-// 行值越界（语法合法、Int64/Float64 双败）在事务内爆发 → 整体回滚。
-// insert 走 rowColumns、update 走 rowColumns、delete 走 keyValues。
+// Out-of-range row values (syntactically valid, failing both Int64/Float64) blow up inside the transaction -> full rollback.
+// insert goes through rowColumns, update goes through rowColumns, delete goes through keyValues.
 func TestApplyTransactionRowApplyFailuresRollBack(t *testing.T) {
 	ctx := context.Background()
 	db, mock, err := sqlmock.New()
@@ -383,8 +383,8 @@ func TestApplyTransactionRowApplyFailuresRollBack(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-// 键与行像辅助函数的守卫直测（applyEvent 内的同款守卫经公有入口被
-// 前置校验遮蔽，只能直测覆盖）。
+// Direct tests of the key and row-image helper guards (the same guards inside applyEvent are masked
+// by earlier validation through the public entry point, so they can only be covered by direct tests).
 func TestEventKeyAndImageHelpers(t *testing.T) {
 	base := cdc.ChangeEvent{ID: "e", Operation: cdc.OpUpdate}
 

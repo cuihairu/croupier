@@ -12,8 +12,8 @@ import (
 func registerMetaRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	metaSvc := meta.NewService(ctx)
 	metaHandler := meta.NewHandler(metaSvc)
-	// server 启动时 RedirectTrailingSlash=false，只注册 "/" 会让前端
-	// 请求的 GET /api/v1（无尾斜杠）404。双路径注册，与 admin 路由同款。
+	// The server starts with RedirectTrailingSlash=false, so registering only "/" makes
+	// GET /api/v1 (without trailing slash) from the frontend return 404. Register both paths, same as admin routes.
 	g.GET("", metaHandler.Root)
 	g.GET("/", metaHandler.Root)
 }
@@ -23,8 +23,8 @@ func registerMonitoringPublicRoutes(r *gin.Engine, g *gin.RouterGroup, ctx *svc.
 	monitoringHandler := monitoring.NewHandler(monitoringSvc)
 	r.GET("/healthz", monitoringHandler.Healthz)
 	g.GET("/healthz", monitoringHandler.Healthz)
-	// 就绪探针（ARCH-004）：独立于存活探针；要求集群时协调库/互联/租约
-	// 不可用返回 503（双路径同 /healthz）。
+	// Readiness probe (ARCH-004): independent of the liveness probe; when clustering is required,
+	// coordination DB/interconnect/lease unavailability returns 503 (both paths same as /healthz).
 	r.GET("/readyz", monitoringHandler.Ready)
 	g.GET("/readyz", monitoringHandler.Ready)
 }

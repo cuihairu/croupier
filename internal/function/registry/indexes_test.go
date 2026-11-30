@@ -8,7 +8,7 @@ import (
 	functionv1 "github.com/cuihairu/croupier/pkg/pb/croupier/function/v1"
 )
 
-// 索引增删是列表过滤/标签聚合的底座：漏删 = 幽灵条目，误删 = 漏结果。
+// Index add/remove underlies list filtering and tag aggregation: missed removal = ghost entries, wrong removal = missing results.
 
 func newIndexedMeta() *functionv1.FunctionMetadata {
 	return &functionv1.FunctionMetadata{
@@ -39,13 +39,13 @@ func TestAddToIndexes_AndRemoveFromIndexes(t *testing.T) {
 	// MODE_QUERY → normalize → query
 	assert.Contains(t, s.byMode["query"], id)
 
-	// 二次 add 幂等（set 语义）。
+	// A second add is idempotent (set semantics).
 	s.addToIndexes(id, meta)
 	assert.Contains(t, s.byResource["player"], id)
 
 	s.removeFromIndexes(id, meta)
 	assert.NotContains(t, s.byResource["player"], id)
-	// 空 set 应被整 key 清理。
+	// An empty set should remove the whole key.
 	assert.NotContains(t, s.byResource, "player")
 	assert.NotContains(t, s.byTag, "vip")
 	assert.NotContains(t, s.byTag, "moderation")
@@ -61,7 +61,7 @@ func TestAddToIndexes_EmptyResourceSkipped(t *testing.T) {
 	assert.Empty(t, s.byTag)
 	assert.Empty(t, s.byRisk)
 	assert.Empty(t, s.byMode)
-	// 无 Security/Behavior 也不 panic。
+	// Missing Security/Behavior must not panic.
 	s.removeFromIndexes("x", meta)
 }
 

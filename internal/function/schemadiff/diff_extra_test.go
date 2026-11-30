@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 非法 JSON：diff 静默返回 nil（校验由各自校验器负责）。
+// Invalid JSON: diff silently returns nil (validation is the responsibility of each validator).
 func TestDiffSchemasInvalidJSON(t *testing.T) {
 	if got := DiffSchemas("t", json.RawMessage(`{broken`), json.RawMessage(`{}`)); got != nil {
 		t.Fatalf("old invalid: want nil, got %v", got)
@@ -15,7 +15,7 @@ func TestDiffSchemasInvalidJSON(t *testing.T) {
 	}
 }
 
-// 类型对比覆盖基础类型全谱（object/array/string/number/boolean/null）。
+// Type comparison covers the full spectrum of basic types (object/array/string/number/boolean/null).
 func TestJSONTypeNameAllCases(t *testing.T) {
 	cases := map[string]any{
 		"object":  map[string]any{},
@@ -35,7 +35,7 @@ func TestJSONTypeNameAllCases(t *testing.T) {
 	}
 }
 
-// 类型变更 + 结构变更混合时，breaking 置前并按 Source/Path 排序。
+// When type changes and structural changes are mixed, breaking findings come first, sorted by Source/Path.
 func TestSortFindingsOrdering(t *testing.T) {
 	old := mustRawX(t, `{
 		"type": "object",

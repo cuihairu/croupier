@@ -9,24 +9,24 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// domainPermissionRule 是 AUD-042 管理域→权限矩阵的一行：某路径前缀（含
-// /api/v1 基座）下的管理面所需 least-privilege 权限，按 HTTP 动词分为读/写
-// 两组（任一命中即放行）。read 为空表示该前缀只门禁写面（如 /messages/
-// broadcast）；write 为空表示只门禁读面。
+// domainPermissionRule is one row of the AUD-042 admin domain -> permission matrix: the
+// least-privilege permissions required on the admin side under a path prefix (including the
+// /api/v1 base), split into read/write by HTTP verb (any match passes). Empty read means the
+// prefix only gates writes (e.g. /messages/broadcast); empty write means only reads are gated.
 type domainPermissionRule struct {
-	prefix string   // 路由前缀，含 /api/v1 基座；匹配取最长前缀
-	read   []string // GET/HEAD/OPTIONS 任一命中放行
-	write  []string // POST/PUT/PATCH/DELETE 任一命中放行
+	prefix string   // route prefix including /api/v1 base; longest match wins
+	read   []string // any GET/HEAD/OPTIONS match passes
+	write  []string // any POST/PUT/PATCH/DELETE match passes
 }
 
-// managementPermissionMatrix 是管理域→权限矩阵（AUD-042）。条目只覆盖
-// 管理面；同前缀下的自服务/用户侧端点（如 /announcements/active、
-// /messages/stream）不在此表，保持既有 JWT 认证，不被矩阵二次门禁。
-// 矩阵权限码必须在 configs/permissions.json 目录中存在（与 RBAC 页面对齐，
-// 由 TestManagementPermissionMatrix_CatalogAligned 机械校验）。
+// managementPermissionMatrix is the admin domain -> permission matrix (AUD-042). Entries cover
+// only the admin side; self-service/user-facing endpoints under the same prefixes (e.g.
+// /announcements/active, /messages/stream) are excluded and keep existing JWT auth without a
+// second matrix gate. Matrix permission codes must exist in the configs/permissions.json catalog
+// (aligned with the RBAC page, enforced by TestManagementPermissionMatrix_CatalogAligned).
 //
-// 既有服务层已门禁的域（backup、storage、admin、role、page 等）不入表，
-// 避免同端点双门禁语义冲突。
+// Domains already gated at the service layer (backup, storage, admin, role, page, etc.) are not
+// listed, to avoid conflicting double-gate semantics on the same endpoints.
 var managementPermissionMatrix = []domainPermissionRule{
 	{prefix: "/api/v1/providers",
 		read: []string{"admin:all", "providers:read"}, write: []string{"admin:all", "providers:write"}},
@@ -53,8 +53,8 @@ var managementPermissionMatrix = []domainPermissionRule{
 		read: []string{"admin:all", "rate_limits:read"}, write: []string{"admin:all", "rate_limits:write"}},
 	{prefix: "/api/v1/schemas",
 		read: []string{"admin:all", "schemas:read"}, write: []string{"admin:all", "schemas:write"}},
-	// /messages 是管理员自服务消息面（本人收件箱/已读/SSE 流），仅群发
-	// 是管理操作，故只门禁 /messages/broadcast 写面；读面保持 JWT。
+	// /messages is the admin self-service message surface (own inbox/read status/SSE stream);
+	// only broadcast is an admin operation, so only /messages/broadcast writes are gated; reads stay JWT.
 	{prefix: "/api/v1/messages/broadcast",
 		write: []string{"admin:all", "messages:write"}},
 	{prefix: "/api/v1/faqs",
@@ -69,8 +69,8 @@ var managementPermissionMatrix = []domainPermissionRule{
 		read: []string{"admin:all", "schedules:read"}, write: []string{"admin:all", "schedules:write"}},
 }
 
-// matchPermissionMatrixRule 返回最长前缀匹配的管理域规则；无匹配返回 nil。
-// 前缀边界匹配（/api/v1/providers 不匹配 /api/v1/providersX）。
+// matchPermissionMatrixRule returns the longest-prefix matching admin domain rule, or nil.
+// Prefix boundaries apply (/api/v1/providers does not match /api/v1/providersX).
 func matchPermissionMatrixRule(routePath string) *domainPermissionRule {
 	best := -1
 	var matched *domainPermissionRule
@@ -106,14 +106,14 @@ func isReadVerb(method string) bool {
 	}
 }
 
-// permissionMatrixGuard 是 AUD-042 统一挂载的管理域权限矩阵中间件：在
-// Authority（JWT 认证）之后运行，命中矩阵前缀的管理路由按动词做
-// least-privilege 权限校验，未命中（含自服务/公开/既已服务层门禁的域）
-// 直接放行。校验失败按响应契约 403 permission_denied 终止。
+// permissionMatrixGuard is the AUD-042 admin domain permission matrix middleware: it runs
+// after Authority (JWT auth), checks least-privilege permissions by HTTP verb for admin routes
+// matching a matrix prefix, and passes through non-matches (including self-service/public/already
+// service-layer-gated domains). Failure terminates with 403 permission_denied per the response contract.
 func permissionMatrixGuard(serverCtx *svc.ServiceContext) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// 受限机器 token 已在 Authority 内按路径 403，此处防御性跳过，
-		// 不把机器身份再送矩阵（无管理面权限）。
+		// Restricted machine tokens are already 403'd by path in Authority; skip defensively
+		// here and do not send machine identities into the matrix (no admin permissions).
 		if _, isMachine := c.Get("machineIdentity"); isMachine {
 			c.Next()
 			return
@@ -136,8 +136,8 @@ func permissionMatrixGuard(serverCtx *svc.ServiceContext) gin.HandlerFunc {
 			message = "无权查看该管理域"
 		}
 		if len(required) == 0 {
-			// 该前缀只门禁另一侧动词（如 /messages/broadcast 只门禁写），
-			// 当前动词不在门禁范围，放行。
+			// This prefix gates only the other verb side (e.g. /messages/broadcast gates writes only),
+			// the current verb is out of gate scope, so pass through.
 			c.Next()
 			return
 		}

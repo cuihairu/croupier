@@ -26,7 +26,7 @@ func setupHandlerSvc(t *testing.T) *svc.ServiceContext {
 	return &svc.ServiceContext{FunctionModel: model.NewFunctionModel(db)}
 }
 
-// GetRoutesHandler 成功分支：HTTP 壳返回分组路由 JSON。
+// GetRoutesHandler success branch: the HTTP shell returns grouped routes as JSON.
 func TestGetRoutesHandler_Success(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svcCtx := setupHandlerSvc(t)
@@ -43,14 +43,14 @@ func TestGetRoutesHandler_Success(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "player")
 }
 
-// GetRoutesHandler 失败分支：底层查询失败时经统一错误响应返回 500。
+// GetRoutesHandler failure branch: when the underlying query fails, return 500 via the unified error response.
 func TestGetRoutesHandler_QueryError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open("file::memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
-	// 不迁移 function 表 → List 查询失败
+	// Not migrating the function table -> List query fails
 	svcCtx := &svc.ServiceContext{FunctionModel: model.NewFunctionModel(db)}
 
 	r := gin.New()

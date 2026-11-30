@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 同为 object 结构但 "type" 关键字收窄（object→string）→ breaking finding。
+// Same object structure but "type" keyword narrowed (object -> string) -> breaking finding.
 func TestDiffSchemasTypeKeywordChange(t *testing.T) {
 	findings := DiffSchemas("inputSchema",
 		json.RawMessage(`{"type":"object"}`),
@@ -22,7 +22,7 @@ func TestDiffSchemasTypeKeywordChange(t *testing.T) {
 	assert.True(t, HasBreaking(findings))
 }
 
-// 根节点同为 array（JSON 层类型一致、非 map 结构）→ 无结构差异可下钻，直接返回。
+// Both roots are arrays (same JSON-level type, non-map structure) -> no structural difference to drill into, return directly.
 func TestDiffSchemasNonMapRootNoFindings(t *testing.T) {
 	findings := DiffSchemas("outputSchema",
 		json.RawMessage(`[1,2,3]`),
@@ -32,7 +32,7 @@ func TestDiffSchemasNonMapRootNoFindings(t *testing.T) {
 	assert.False(t, HasBreaking(findings))
 }
 
-// sortFindings：breaking 优先，其次按 source、path 字典序稳定排序。
+// sortFindings: breaking first, then stable sort by source, path lexicographically.
 func TestSortFindingsMixedSeverity(t *testing.T) {
 	findings := []Finding{
 		{Severity: SeverityCompatible, Source: "outputSchema", Path: "/b"},

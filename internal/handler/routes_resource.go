@@ -17,7 +17,7 @@ import (
 )
 
 // ============================================================================
-// Resource 路由注册
+// Resource route registration
 // ============================================================================
 func registerResourceRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	resourceSvc := resource.NewService(ctx)
@@ -29,13 +29,13 @@ func registerResourceRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Resource Catalog 路由注册
+// Resource Catalog route registration
 // ============================================================================
 func registerResourceCatalogRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	service := resourcecatalog.NewService(ctx.DB, ctx.AuditService)
 	handler := resourcecatalog.NewHandler(service)
 	g.GET("", handler.List)
-	// 静态段 /categories 优先于 /:resourceKey 匹配（gin 路由树静态优先）。
+	// Static segment /categories takes precedence over /:resourceKey (gin route tree prefers static).
 	g.GET("/categories", handler.Categories)
 	g.GET("/:resourceKey", handler.Detail)
 	g.PUT("/:resourceKey/semantics", handler.UpdateSemantics)
@@ -45,7 +45,7 @@ func registerResourceCatalogRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) 
 }
 
 // ============================================================================
-// Page 路由注册
+// Page route registration
 // ============================================================================
 func registerPageRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	page.RegisterDraftRoutes(g, ctx)
@@ -57,10 +57,10 @@ func registerMenuRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 
 func registerProposalRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	proposalSvc := service.NewProposalService(ctx.DB)
-	// 发布分级（T10 扩展）：auto env 下 accept 落 draft 后自动接续发布。
-	// 策略与发布回调在此装配注入（ProposalService 不 import api/page，
-	// 依赖保持单向）；回调复用 versioning 同源的 page service
-	// AutoPublishComposite——已存在草稿走「提案重建草稿 + 发布」。
+	// Publish tiering (T10 extension): in auto env, accept writes a draft and then continues to publish.
+	// Policy and publish callbacks are assembled and injected here (ProposalService does not import api/page,
+	// keeping dependencies one-way); the callback reuses the same page service as versioning:
+	// AutoPublishComposite -- an existing draft goes through "rebuild draft from proposal + publish".
 	pageSvc := page.NewService(ctx)
 	proposalSvc.SetProposalDraftPublisher(pageSvc.PublishProposalDraftForService())
 	proposalSvc.SetPublishValidator(pageSvc)
@@ -92,9 +92,9 @@ func registerVersioningRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 		_, _, err := logicutils.RequireAnyPermission(requestCtx, ctx, "无权发布页面", "admin:all", "pages:publish")
 		return err
 	})
-	// 发布分级（T10）：pages.publishReview=auto 时 composite 保存后直接发布。
-	// 策略与发布回调在此装配注入（versioning 不 import api/page，依赖保持
-	// 单向）；republish/rollback-publish 统一要求 pages:publish。
+	// Publish tiering (T10): with pages.publishReview=auto, composite saves publish immediately.
+	// Policy and publish callbacks are assembled and injected here (versioning does not import api/page,
+	// keeping dependencies one-way); republish/rollback-publish both require pages:publish.
 	pageSvc := page.NewService(ctx)
 	versioningSvc.SetCanonicalPublishers(
 		pageSvc.PublishVersioningDraftForService(),
@@ -112,19 +112,19 @@ func registerVersioningRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/pages/:pageKey/rollback-publish", versioningHandler.RollbackPublish)
 	g.POST("/pages/:pageKey/regenerate", versioningHandler.RegenerateProposal)
 	g.POST("/pages/:pageKey/republish", versioningHandler.Republish)
-	// 组合页：手动聚合 2+ 资源生成 composite 提案（ProposalInbox 接受发布）
+	// Composite page: manually aggregate 2+ resources into a composite proposal (ProposalInbox accepts and publishes)
 	g.POST("/pages/composite", versioningHandler.CreateCompositePage)
-	// 组合页实时预览：同一生成链产出 PageSpec 但不落库（编辑器预览消费）。
+	// Composite page live preview: the same generation chain produces PageSpec without persisting it (consumed by editor preview).
 	g.POST("/pages/composite/preview", versioningHandler.PreviewCompositePage)
-	// 草稿预览执行：同一生成链重建草稿 spec 后走与发布页相同的执行门禁
-	// （权限/审批/契约快照），编辑器「真实预览」经此入口执行，不走已发布
-	// 快照，也不落库。执行核心复用 console 服务（快照由草稿侧构造）。
+	// Draft preview execution: the same chain rebuilds the draft spec then applies the same execution
+	// gates as published pages (permissions/approval/contract snapshot); the editor "real preview"
+	// runs here, bypassing published snapshots and persistence, reusing the console service core (snapshot from draft).
 	g.POST("/pages/composite/preview/execute", console.NewHandler(console.NewService(ctx)).ExecuteDraftCompositeBinding)
 	g.DELETE("/pages/:pageKey", versioningHandler.DeletePage)
 }
 
 // ============================================================================
-// Console 路由注册
+// Console route registration
 // ============================================================================
 func registerConsoleRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	consoleSvc := console.NewService(ctx)

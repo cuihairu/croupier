@@ -56,8 +56,8 @@ func (s *Store) Register(ctx context.Context, metadata *functionv1.FunctionMetad
 	}
 
 	// Clone the metadata to avoid external modifications.
-	// metadata 非 nil 已在函数开头校验，而 cloneMetadata 仅对 nil 入参报错
-	// （proto.Clone 对合法 proto 消息恒成功），因此此处 err 恒为 nil。
+	// metadata non-nil is already validated at the top of the function, and cloneMetadata only errors on a nil
+	// argument (proto.Clone always succeeds for a valid proto message), so err here is always nil.
 	cloned, _ := cloneMetadata(metadata)
 
 	s.mu.Lock()

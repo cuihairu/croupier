@@ -309,8 +309,8 @@ func ToOpenAPIOperation(descriptor ProviderFunctionDescriptorDesc) (*openapi3.Op
 		}
 		op.Extensions["x-permission"] = descriptor.Permission
 	}
-	// Durable idempotency（GAME-009 D3）：三函数名至少一个非空才落扩展，
-	// 形态与 spec 导入路径（internal/drivers/openapi）产出的扩展一致。
+	// Durable idempotency (GAME-009 D3): emit the extension only when at least one of the three
+	// function names is non-empty, in the same shape as spec import (internal/drivers/openapi).
 	if descriptor.DurableQuery != "" || descriptor.DurableCancel != "" || descriptor.DurableUndo != "" {
 		if op.Extensions == nil {
 			op.Extensions = make(map[string]interface{})
@@ -342,8 +342,8 @@ type ProviderFunctionDescriptorDesc struct {
 	Execution    string
 	Risk         string
 	Permission   string
-	// DurableIdempotency（GAME-009 D3）：query/cancel/undo 游戏侧确认函数；
-	// 全空 = 未声明。
+	// DurableIdempotency (GAME-009 D3): query/cancel/undo game-side confirmation functions;
+	// all empty means undeclared.
 	DurableQuery  string
 	DurableCancel string
 	DurableUndo   string

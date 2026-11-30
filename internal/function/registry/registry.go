@@ -80,8 +80,8 @@ func (r *Registry) ListByMode(ctx context.Context, mode functionv1.FunctionBehav
 
 // Filter retrieves functions by filter criteria.
 func (r *Registry) Filter(ctx context.Context, filter *functionv1.FunctionFilter) ([]*functionv1.FunctionMetadata, string, error) {
-	// store.Filter 为纯内存过滤：所有 return 路径（含各索引未命中时的空集
-	// 返回与 List 转发）均携带 nil error，此处不存在错误需要传播。
+	// store.Filter is pure in-memory filtering: all return paths (including the empty
+	// set when an index misses and the List fallback) carry a nil error, so there is no error to propagate here.
 	metadatas, _ := r.store.Filter(ctx, filter)
 
 	// Simple pagination - in production, use cursor-based pagination

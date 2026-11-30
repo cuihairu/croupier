@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 获取动态路由配置
+// Get dynamic route configuration
 func GetRoutesHandler(svcCtx *svc.ServiceContext) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		l := routes.NewGetRoutesLogic(c.Request.Context(), svcCtx)

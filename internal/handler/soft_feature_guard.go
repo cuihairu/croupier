@@ -7,13 +7,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// softFeatureGuard 是五域功能的 L3 运行时软开关
-// （docs/architecture/config-layering.md §4 features.*）。
+// softFeatureGuard is the L3 runtime soft switch for the five feature domains
+// (docs/architecture/config-layering.md §4 features.*).
 //
-// 与 L2 的物理裁剪（不注册路由）不同：路由照常注册，middleware 在每次
-// 请求时查询 Layered.FeatureEnabled（L2 ∧ L3 合成），被禁域返回
-// 403 {"error":"feature_disabled"}。前端菜单由 GET /api/v1 features
-// 同步隐藏，二者读同一合成值。
+// Unlike L2 physical trimming (no route registration), routes are registered as usual and the
+// middleware queries Layered.FeatureEnabled (combined L2 && L3) on every request; disabled
+// domains return 403 {"error":"feature_disabled"}. The frontend menu hides them via
+// GET /api/v1 features, both reading the same combined value.
 type softFeatureGuard struct {
 	layered *settings.Layered
 }
@@ -22,7 +22,7 @@ func newSoftFeatureGuard(layered *settings.Layered) *softFeatureGuard {
 	return &softFeatureGuard{layered: layered}
 }
 
-// guard 返回拦截指定域的 gin middleware。
+// guard returns gin middleware that blocks the given domain.
 func (g *softFeatureGuard) guard(flag string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !g.enabled(flag) {
@@ -39,7 +39,7 @@ func (g *softFeatureGuard) guard(flag string) gin.HandlerFunc {
 
 func (g *softFeatureGuard) enabled(flag string) bool {
 	if g == nil || g.layered == nil {
-		return true // fail-open：settings 未初始化不得锁死全部域
+		return true // fail-open: uninitialized settings must not lock out all domains
 	}
 	return g.layered.FeatureEnabled(flag)
 }

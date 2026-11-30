@@ -9,7 +9,7 @@ import (
 )
 
 // ============================================================================
-// Agent 路由注册
+// Agent route registration
 // ============================================================================
 func registerAgentRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	agentSvc := agent.NewService(ctx)
@@ -19,18 +19,18 @@ func registerAgentRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Provider 路由注册
+// Provider route registration
 // ============================================================================
-// registerProviderSdkStatsRoutes 单独把 sdk-stats 挂在 scoped 组：
-// SDK 分布数据按游戏隔离展示（#38），需要 GameDBMiddleware 解析并鉴权
-// X-Game-ID/X-Env 后注入 context；其余 /providers 路由仍与 scope 无关，
-// 留在 protected 组。Service/Handler 是 svcCtx 的无状态包装，独立构造
-// 一份不与 registerProviderRoutes 的实例冲突。
+// registerProviderSdkStatsRoutes mounts sdk-stats separately on the scoped group:
+// SDK distribution data is shown per game (#38), so GameDBMiddleware must parse and authorize
+// X-Game-ID/X-Env before injecting into context; other /providers routes remain scope-agnostic
+// in the protected group. Service/Handler are stateless wrappers over svcCtx; a separate instance
+// avoids conflict with the registerProviderRoutes instance.
 func registerProviderSdkStatsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	providerHandler := provider.NewHandler(provider.NewService(ctx))
 	g.GET("/sdk-stats", providerHandler.SdkStats)
-	// #2：元数据过滤下拉选项按全局 scope 聚合（#11 EAV 表），同样需要
-	// GameDBMiddleware 的 scope 鉴权注入。
+	// #2: metadata filter dropdown options aggregate across global scope (#11 EAV table),
+	// also requiring scope authorization injection by GameDBMiddleware.
 	g.GET("/meta-options", providerHandler.MetaOptions)
 }
 
@@ -41,8 +41,8 @@ func registerProviderRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.GET("/", providerHandler.List)
 	g.GET("/capabilities", providerHandler.Capabilities)
 	g.GET("/descriptors", providerHandler.Descriptors)
-	// #38：sdk-stats 需按全局游戏 scope 过滤，已迁至 scoped 组
-	// （registerProviderSdkStatsRoutes），此处不再注册。
+	// #38: sdk-stats must be filtered by global game scope and moved to the scoped group
+	// (registerProviderSdkStatsRoutes); it is no longer registered here.
 	g.GET("/:id", providerHandler.Get)
 	g.GET("/:id/resources", providerHandler.Resources)
 	g.DELETE("/:id", providerHandler.Delete)

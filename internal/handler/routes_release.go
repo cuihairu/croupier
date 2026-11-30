@@ -30,16 +30,16 @@ func registerReleaseRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/:id/artifact", releaseHandler.UploadArtifact)
 }
 
-// 客户端检查更新是公开端点（游戏内 SDK 调用，无管理台 token）。
+// Client update check is a public endpoint (in-game SDK call, no admin console token).
 func registerPublicReleaseRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	releaseSvc := releaseapi.NewService(ctx)
 	releaseHandler := releaseapi.NewHandler(releaseSvc)
 	g.POST("/releases/check", releaseHandler.CheckUpdate)
 }
 
-// buildContractTemplateRegenerator 组装「契约变更 → 自动重建组件模板」
-// 的注入闭包：拉当前 scope 契约全量后复用组件模块的 regenerate 逻辑
-// （与 POST /component-templates/regenerate 同一实现）。
+// buildContractTemplateRegenerator builds the "contract change -> automatically rebuild component
+// templates" injection closure: after pulling the full scope contract set, it reuses the component
+// module's regenerate logic (same implementation as POST /component-templates/regenerate).
 func buildContractTemplateRegenerator(serverCtx *svc.ServiceContext, componentHandler *component.Handler) service.ContractTemplateRegenerator {
 	if serverCtx == nil || serverCtx.DB == nil || componentHandler == nil {
 		return nil
@@ -76,11 +76,11 @@ func registerToolRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// CI/CD 接入（可插拔 provider：jenkins/gitlab-ci/github-actions/generic #58）
+// CI/CD integration (pluggable providers: jenkins/gitlab-ci/github-actions/generic #58)
 // ============================================================================
 func registerCicdRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	cicdSvc := cicdapi.NewService(ctx)
-	// 出站调用走 secguard 守卫客户端（SSRF/端口/域过滤与既有 webhook 探针同口径）
+	// Outbound calls go through the secguard client (SSRF/port/domain filtering, same as the existing webhook probe)
 	cicdSvc = cicdSvc.WithHTTPClient(secguard.HTTPClient(secguard.Resolve(settings.Current()), nil))
 	cicdHandler := cicdapi.NewHandler(cicdSvc)
 	g.GET("/integrations", cicdHandler.List)
@@ -93,9 +93,9 @@ func registerCicdRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/builds/:id/refresh", cicdHandler.RefreshBuild)
 }
 
-// registerCicdWebhookRoute 挂公开构建状态回写端点（外部 CI 服务器无法携带
-// JWT；鉴权 = integration.Token 的 X-CICD-Token 精确匹配，未配 Token 的
-// 接入为开放端点——诚实边界）。
+// registerCicdWebhookRoute mounts the public build status callback endpoint (external CI servers
+// cannot carry a JWT; auth = exact match of X-CICD-Token against integration.Token; integrations
+// without a configured Token are open endpoints - honest boundary).
 func registerCicdWebhookRoute(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	cicdSvc := cicdapi.NewService(ctx)
 	cicdHandler := cicdapi.NewHandler(cicdSvc)
@@ -103,7 +103,7 @@ func registerCicdWebhookRoute(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// 缺陷追踪（Bug Tracker）路由注册
+// Bug tracker route registration
 // ============================================================================
 func registerBugRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	bugSvc := bug.NewService(ctx)
@@ -112,12 +112,12 @@ func registerBugRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.GET("/", bugHandler.List)
 	g.POST("", bugHandler.Create)
 	g.POST("/", bugHandler.Create)
-	// 崩溃聚合上报：同指纹堆栈聚合计数，首个报告开 triage 缺陷
+	// Crash aggregation: stack traces with the same fingerprint are counted together; the first report opens a triage bug
 	g.POST("/crash", bugHandler.ReportCrash)
 	g.GET("/:id", bugHandler.Get)
 	g.PUT("/:id", bugHandler.Update)
 	g.DELETE("/:id", bugHandler.Delete)
-	// bug↔工单多对多关联（#25）：缺陷侧列出/添加/解除客服工单关联
+	// bug <-> ticket many-to-many relation (#25): list/add/unlink support tickets on the bug side
 	g.GET("/:id/tickets", bugHandler.ListTickets)
 	g.POST("/:id/tickets", bugHandler.LinkTicket)
 	g.DELETE("/:id/tickets/:ticketId", bugHandler.UnlinkTicket)

@@ -28,12 +28,12 @@ import (
 )
 
 // ============================================================================
-// Approval 路由注册
+// Approval route registration
 // ============================================================================
 func registerExecutionLogRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	execLogHandler := executionlogapi.NewHandler(executionlogapi.NewService(ctx))
 	g.GET("/", execLogHandler.List)
-	// #33：操作人聚合选项（静态段，与 /:id 共存）
+	// #33: operator aggregation options (static segment, coexists with /:id)
 	g.GET("/operator-options", execLogHandler.OperatorOptions)
 	g.GET("/:id", execLogHandler.Get)
 }
@@ -48,7 +48,7 @@ func registerApprovalRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Assignment 路由注册
+// Assignment route registration
 // ============================================================================
 func registerAssignmentRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	assignmentSvc := assignment.NewService(ctx)
@@ -61,7 +61,7 @@ func registerAssignmentRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Backup 路由注册
+// Backup route registration
 // ============================================================================
 func registerBackupRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	backupSvc := backup.NewService(ctx)
@@ -75,7 +75,7 @@ func registerBackupRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Certificate 路由注册
+// Certificate route registration
 // ============================================================================
 func registerCertificateRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	certificateSvc := certificate.NewService(ctx)
@@ -96,14 +96,14 @@ func registerCertificateRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Config 路由注册
+// Config route registration
 // ============================================================================
 func registerConfigRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	configSvc := config.NewService(ctx)
 	configHandler := config.NewHandler(configSvc)
 	g.GET("", configHandler.List)
 	g.GET("/", configHandler.List)
-	// Excel 在线配置：上传 .xlsx / Univer 快照编译 → ConfigVersion(ns=gameplay)
+	// Excel online config: upload .xlsx / compile Univer snapshot -> ConfigVersion(ns=gameplay)
 	g.POST("/excel/import", configHandler.ImportExcel)
 	g.POST("/excel/compile", configHandler.CompileExcelSnapshot)
 	g.POST("", configHandler.Upsert)
@@ -115,12 +115,12 @@ func registerConfigRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/:id/validate", configHandler.Validate)
 	g.GET("/:id/versions", configHandler.ListVersionsByID)
 	g.GET("/:id/versions/:version", configHandler.GetVersionByID)
-	// SSE 配置变更订阅（通知只带版本号，数据走拉取）
+	// SSE config change subscription (notifications carry only the version; data is pulled)
 	g.GET("/watch", config.NewWatchHandler(config.NewWatchService(ctx)).Watch)
 }
 
 // ============================================================================
-// Config Explorer 路由注册
+// Config Explorer route registration
 // ============================================================================
 func registerConfigExplorerRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	explorerSvc := configexplorer.NewService(ctx)
@@ -134,7 +134,7 @@ func registerConfigExplorerRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// FAQ 路由注册
+// FAQ route registration
 // ============================================================================
 func registerFAQRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	faqSvc := faq.NewService(ctx)
@@ -145,13 +145,13 @@ func registerFAQRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/", faqHandler.Create)
 	g.PUT("/:id", faqHandler.Update)
 	g.DELETE("/:id", faqHandler.Delete)
-	// 玩家反馈投票（有用/无用），驱动 FAQ 内容治理队列
+	// Player feedback votes (helpful/not helpful) drive the FAQ content governance queue
 	g.POST("/:id/vote", faqHandler.Vote)
 	g.GET("/categories", faqHandler.Categories)
 }
 
 // ============================================================================
-// Feedback 路由注册
+// Feedback route registration
 // ============================================================================
 func registerFeedbackRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	feedbackSvc := feedback.NewService(ctx)
@@ -163,17 +163,17 @@ func registerFeedbackRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.PUT("/:id", feedbackHandler.Update)
 	g.DELETE("/:id", feedbackHandler.Delete)
 	g.GET("/stats", feedbackHandler.Stats)
-	// 反馈一键升级为工单（携带玩家上下文，幂等：重复转化返回原工单）
+	// One-click feedback to ticket (carries player context; idempotent: repeat conversion returns the original ticket)
 	g.POST("/:id/convert", feedbackHandler.ConvertToTicket)
 }
 
 // ============================================================================
-// Announcement 路由注册
+// Announcement route registration
 // ============================================================================
 func registerAnnouncementRoutes(adminGroup, userGroup *gin.RouterGroup, ctx *svc.ServiceContext) {
 	announcementSvc := announcement.NewService(ctx)
 	announcementHandler := announcement.NewHandler(announcementSvc)
-	// 管理端
+	// Admin side
 	ag := adminGroup.Group("/announcements")
 	{
 		ag.GET("", announcementHandler.List)
@@ -183,7 +183,7 @@ func registerAnnouncementRoutes(adminGroup, userGroup *gin.RouterGroup, ctx *svc
 		ag.PUT("/:id", announcementHandler.Update)
 		ag.DELETE("/:id", announcementHandler.Delete)
 	}
-	// 用户侧
+	// User side
 	ug := userGroup.Group("/announcements")
 	{
 		ug.GET("/active", announcementHandler.Active)
@@ -192,13 +192,13 @@ func registerAnnouncementRoutes(adminGroup, userGroup *gin.RouterGroup, ctx *svc
 }
 
 // ============================================================================
-// Message 路由注册
+// Message route registration
 // ============================================================================
 func registerMessageRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	messageSvc := message.NewService(ctx)
 	messageHandler := message.NewHandler(messageSvc, ctx.Config.SSE)
-	// 管理员群发（handler 内校验 admin 角色——/admin/:id wildcard 与静态
-	// 段同方法冲突，故挂本组静态路径）
+	// Admin broadcast (handler checks the admin role; the /admin/:id wildcard conflicts
+	// with the static segment for the same method, so it is mounted as a static path here)
 	g.POST("/broadcast", messageHandler.Broadcast)
 	g.GET("", messageHandler.List)
 	g.GET("/", messageHandler.List)
@@ -219,7 +219,7 @@ func registerPermissionRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Platform 路由注册
+// Platform route registration
 // ============================================================================
 func registerPlatformRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	platformSvc := platform.NewService(ctx)
@@ -231,16 +231,16 @@ func registerPlatformRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Profile 路由注册
+// Profile route registration
 // ============================================================================
 func registerProfileRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	profileSvc := profile.NewService(ctx.AdminModel, ctx.GameModel, ctx.RoleModel, ctx.OpsStateStore).
 		WithDB(ctx.DB).
-		// 头像对象 key → 当前可访问 URL；未接对象存储时退化为 /uploads/ 相对路径。
+		// Avatar object key -> currently accessible URL; without object storage, falls back to a /uploads/ relative path.
 		WithObjectStore(ctx.ObjectStore).
-		// 资料更新后失效 admin 缓存（缓存整行，含 Avatar）。
+		// Invalidate the admin cache after profile updates (caches the whole row, including Avatar).
 		WithCacheInvalidator(ctx.InvalidateAdminCache).
-		// 短信通道可用性（未接入时如实报 unavailable，前端据此禁用开关）
+		// SMS channel availability (reports unavailable when not configured; frontend disables the switch accordingly)
 		WithSMSRegistry(ctx.SMSRegistry)
 	profileHandler := profile.NewHandler(profileSvc)
 	g.GET("", profileHandler.GetProfile)     // /api/v1/profile
@@ -268,7 +268,7 @@ func registerRoleRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// RateLimit 路由注册
+// RateLimit route registration
 // ============================================================================
 func registerRateLimitRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	rateLimitSvc := rate_limit.NewService(ctx)
@@ -283,7 +283,7 @@ func registerRateLimitRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Schema 路由注册
+// Schema route registration
 // ============================================================================
 func registerSchemaRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	schemaSvc := schema.NewService(ctx)
@@ -302,7 +302,7 @@ func registerSchemaRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Terms 路由注册
+// Terms route registration
 // ============================================================================
 func registerTermsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	termsSvc := terms.NewService(ctx)
@@ -316,14 +316,14 @@ func registerTermsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Ticket 路由注册
+// Ticket route registration
 // ============================================================================
 func registerTicketRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	ticketSvc := ticket.NewService(ctx)
 	ticketHandler := ticket.NewHandler(ticketSvc)
 	g.GET("", ticketHandler.List)
 	g.GET("/", ticketHandler.List)
-	// #21：分类/处理人过滤选项由服务端聚合提供（页面禁止客户端推导）
+	// #21: category/assignee filter options are aggregated server-side (client-side derivation is forbidden on the page)
 	g.GET("/filter-options", ticketHandler.FilterOptions)
 	g.POST("", ticketHandler.Create)
 	g.POST("/", ticketHandler.Create)
@@ -331,11 +331,11 @@ func registerTicketRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.PUT("/:id", ticketHandler.Update)
 	g.DELETE("/:id", ticketHandler.Delete)
 	g.POST("/:id/transition", ticketHandler.Transition)
-	// 满意度评价（CSAT，仅已解决/已关闭工单；重开自动清分）
+	// Satisfaction rating (CSAT, only resolved/closed tickets; reopening clears the score)
 	g.POST("/:id/rate", ticketHandler.Rate)
-	// 升级为缺陷（bug-tracking P2：携带玩家上下文，source=ticket 反查来源）
+	// Escalate to a bug (bug-tracking P2: carries player context, source=ticket for traceback)
 	g.POST("/:id/convert-bug", ticketHandler.ConvertToBug)
-	// bug↔工单多对多关联（#25）：工单侧列出/添加/解除 bug 关联
+	// bug<->ticket many-to-many links (#25): ticket side lists/adds/removes bug links
 	g.GET("/:id/bugs", ticketHandler.ListBugs)
 	g.POST("/:id/bugs", ticketHandler.LinkBug)
 	g.DELETE("/:id/bugs/:bugId", ticketHandler.UnlinkBug)

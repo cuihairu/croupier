@@ -1,16 +1,16 @@
 package handler
 
-// C 批覆盖补齐（routes.go）：
-//   - RegisterHandlers 的契约→组件模板自动重建装配分支（regen != nil）；
-//   - registerProposalRoutes / registerVersioningRoutes 注入的 autoPublish
-//     方法值（routes.go:998 / 1018 求出的 page.Service.AutoPublishComposite
-//     包装）被真实调用——两者分别是 proposal accept 与 versioning composite
-//     保存链在 pages.publishReview=auto 时触发的发布回调，装配测试只求值
-//     不调用，故必须走一次端到端 HTTP 请求驱动。发布回调内部失败是允许
-//     的（PublishError 语义：不回滚 accept/保存），覆盖点只在回调被调用。
+// Batch C coverage (routes.go):
+//   - RegisterHandlers' contract -> component template auto-rebuild wiring branch (regen != nil);
+//   - The autoPublish method values injected by registerProposalRoutes / registerVersioningRoutes
+//     (the page.Service.AutoPublishComposite wrappers computed at routes.go:998 / 1018) are actually
+//     invoked -- these are the publish callbacks triggered by the proposal accept and versioning
+//     composite save chains when pages.publishReview=auto. The wiring test only evaluates them
+//     without calling, so an end-to-end HTTP request is required. Internal failures in the publish
+//     callback are allowed (PublishError semantics: no rollback of accept/save); the coverage point is only that the callback is invoked.
 //
-//     scope / actor 通过测试 middleware 注入（与生产 scope 中间件同源的
-//     svc.WithGameScope / "username" 约定键），无时序依赖。
+//     scope / actor are injected via test middleware (same source as production scope middleware:
+//     svc.WithGameScope / the "username" convention key), no timing dependency.
 
 import (
 	"context"
@@ -32,8 +32,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// scopeCtxMiddlewareC 模拟生产 scope 中间件：注入 game/env scope；可选注入
-// username（与 logicutils.CurrentUsername 的约定键一致）。
+// scopeCtxMiddlewareC simulates the production scope middleware: injects the game/env scope; optionally injects
+// username (consistent with the logicutils.CurrentUsername convention key).
 func scopeCtxMiddlewareC(gameID, env, username string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := svc.WithGameScope(c.Request.Context(), svc.GameScope{GameID: gameID, Env: env})
@@ -45,8 +45,8 @@ func scopeCtxMiddlewareC(gameID, env, username string) gin.HandlerFunc {
 	}
 }
 
-// newCoverageCDB 打开内存 sqlite 并迁移 proposal/page 链所需表集
-// （与 internal/service 契约链测试的表集同源）。
+// newCoverageCDB opens an in-memory sqlite and migrates the table set needed for the proposal/page chain
+// (same table set as the internal/service contract chain tests).
 func newCoverageCDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file:covc_handler_"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared"), &gorm.Config{
@@ -76,9 +76,9 @@ func newCoverageCDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// RegisterHandlers：serverCtx.DB 非 nil 时 buildContractTemplateRegenerator
-// 返回非 nil 闭包并被注入（regen != nil 分支）。测试结束重置包级注册器，
-// 避免泄漏到其它用例。
+// RegisterHandlers: when serverCtx.DB is non-nil, buildContractTemplateRegenerator
+// returns a non-nil closure and injects it (regen != nil branch). Reset the package-level
+// registry at test end to avoid leaking into other cases.
 func TestCoverageC_RegisterHandlers_WiresContractTemplateRegenerator(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	defer service.SetContractTemplateRegenerator(nil)
@@ -87,9 +87,9 @@ func TestCoverageC_RegisterHandlers_WiresContractTemplateRegenerator(t *testing.
 	RegisterHandlers(r, &svc.ServiceContext{DB: newCoverageCDB(t)})
 }
 
-// proposal accept 链（pages.publishReview=auto）：accept 落 draft 后调用
-// routes.go 装配的 page.Service.AutoPublishComposite 回调（998 行方法值）。
-// 回调内部返回的错误只进 PublishError，accept 本身成功。
+// Proposal accept chain (pages.publishReview=auto): after accept lands on draft, call the
+// page.Service.AutoPublishComposite callback wired in routes.go (method value at line 998).
+// Errors returned inside the callback only go to PublishError; accept itself succeeds.
 func TestCoverageC_ProposalAccept_AutoPolicyInvokesPublishHook(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := newCoverageCDB(t)
@@ -133,10 +133,10 @@ func TestCoverageC_ProposalAccept_AutoPolicyInvokesPublishHook(t *testing.T) {
 
 	serverCtx := &svc.ServiceContext{DB: db}
 	serverCtx.Config.Pages.PublishReview = "auto"
-	// 发布回调（page.Service）按模型字段寻路，与生产装配同构补齐
+	// The publish callback (page.Service) resolves by model fields; fill in the same shape as production wiring
 	serverCtx.PageSpecModel = model.NewPageSpecModel(db)
 	r := gin.New()
-	g := r.Group("/p") // 前缀非 "/"：gin 对 "" 与 "/" 路由在同根组会判重
+	g := r.Group("/p") // Prefix not "/": gin considers "" and "/" routes a conflict in the same root group
 	g.Use(scopeCtxMiddlewareC("demo-game", "development", ""))
 	registerProposalRoutes(g, serverCtx)
 
@@ -147,24 +147,24 @@ func TestCoverageC_ProposalAccept_AutoPolicyInvokesPublishHook(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"published"`, "响应应携带 auto 接续发布结果")
 }
 
-// versioning composite 保存链（pages.publishReview=auto）：composite 提案
-// 创建成功后调用 routes.go 装配的 page.Service.AutoPublishComposite 回调
-// （1018 行方法值）。发布失败不回滚保存——PublishError 随响应带回。
+// Versioning composite save chain (pages.publishReview=auto): after the composite proposal is
+// successfully created, call the page.Service.AutoPublishComposite callback wired in routes.go
+// (method value at line 1018). Publish failure does not roll back the save -- PublishError is returned with the response.
 func TestCoverageC_VersioningComposite_AutoPolicyInvokesPublishHook(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := newCoverageCDB(t)
 
 	serverCtx := &svc.ServiceContext{DB: db}
 	serverCtx.Config.Pages.PublishReview = "auto"
-	// 发布回调（page.Service）按模型字段寻路，与生产装配同构补齐
+	// The publish callback (page.Service) resolves by model fields; fill in the same shape as production wiring
 	serverCtx.PageSpecModel = model.NewPageSpecModel(db)
 	r := gin.New()
 	g := r.Group("/v")
 	g.Use(scopeCtxMiddlewareC("demo-game", "development", ""))
 	registerVersioningRoutes(g, serverCtx)
 
-	// 生成区块必须有可物化契约（纯 static 输入会被生成器以「空页面」拒绝）：
-	// 经公开的 ContractService 物化一份最小契约。
+	// The generated block must have a materializable contract (pure static input is rejected by the generator as an "empty page"):
+	// materialize a minimal contract via the public ContractService.
 	contractSvc := service.NewContractService(db)
 	require.NoError(t, contractSvc.RebuildContractFromFunctionMeta(context.Background(),
 		"demo-game", "development", "agent-covc", spec.FunctionContractInput{

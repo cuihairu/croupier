@@ -11,8 +11,8 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
-// failSubSchemaConversion 将 convertSubSchema 缝隙替换为恒定失败实现，
-// 用于驱动 ToJSONSchema 各嵌套结构的错误传播分支。
+// failSubSchemaConversion replaces the convertSubSchema gap with an always-failing implementation,
+// to drive the error propagation branches of ToJSONSchema for each nested structure.
 func failSubSchemaConversion(t *testing.T) {
 	t.Helper()
 	orig := convertSubSchema
@@ -83,8 +83,8 @@ func TestToJSONSchema_NestedConversionErrors(t *testing.T) {
 	}
 }
 
-// TestProtoSchemaToOpenAPISchema_FieldWithUninterpretedOptions 覆盖
-// protoFieldToSchema 中 field.Options.UninterpretedOption 非空的分支。
+// TestProtoSchemaToOpenAPISchema_FieldWithUninterpretedOptions covers
+// the branch in protoFieldToSchema where field.Options.UninterpretedOption is non-empty.
 func TestProtoSchemaToOpenAPISchema_FieldWithUninterpretedOptions(t *testing.T) {
 	field := &descriptorpb.FieldDescriptorProto{
 		Name:   proto.String("label"),

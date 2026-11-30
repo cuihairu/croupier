@@ -1,25 +1,25 @@
 package mongo
 
-// applier/auditor 补测（无真库单测口径）：Open 的空 uriEnv/未设环境变量/
-// 坏 URI/不可达 ping 四臂、NewApplier 与 EnsureSchema 的 nil client 守卫、
-// Close 的 nil 臂、Capabilities、ValidateTransaction 的映射/镜像/目标/键/
-// 文档 ID 全守卫臂（全部在触达需要真库的 collectionExists 之前收口）、
-// ApplyTransaction 的入参守卫与校验透传臂、eventKey/keyFilter/decodeDocument/
-// canonicalDocument/documentID 纯函数臂、Auditor 的 nil 与身份字段守卫臂、
-// Append 的 At 兜底臂与 InsertOne 错误透传臂（惰性 client 指向不可达地址，
-// server selection 定时失败）。
+// Additional applier/auditor tests (unit-test scope without a real DB): Open's four arms -- empty uriEnv/unset env var/
+// bad URI/unreachable ping --, nil client guards of NewApplier and EnsureSchema,
+// Close's nil arms, Capabilities, all ValidateTransaction guards for mapping/images/target/key/
+// document ID (all closed before reaching collectionExists, which needs a real DB),
+// ApplyTransaction's entry guards and validation passthrough arm, pure-function arms of eventKey/keyFilter/decodeDocument/
+// canonicalDocument/documentID, Auditor's nil and identity-field guard arms,
+// Append's At fallback arm and InsertOne error passthrough arm (lazy client points at an unreachable address,
+// server selection times out).
 //
-// 诚实跳过（mongo-driver v2 暴露具体类型 *mongo.Client/*mongo.Collection，
-// 无接口可 mock；全部由 integration 标签的 TestMongoApplierRealTarget 真库
-// 覆盖，不进单测覆盖率口径）：EnsureSchema/NewAuditor 的建索引成功臂、
-// ApplyTransaction 的 StartSession 与 WithTransaction 闭包体（账本读/预留/
-// 幂等命中/内容冲突；TransientTransactionError 重试直至交易超时，单测
-// 时长不可控）、ValidateTransaction 与 applyEvent 的集合存在性/读写成功臂
-// （全守卫通过后的 return 依赖真库枚举）、
-// Auditor Append 的 InsertOne 成功臂、hashEvents 的 json.Marshal 错误臂
-// （ChangeEvent 全字段可序列化）、decodeDocument 的 WriteDocument/Unmarshal
-// 错误臂（写入自建 buffer 的是合法 BSON，两侧守卫不可达）、encode/copy 的
-// 值级错误臂（ExtJSON 解析在 reader 构造期即拒绝坏 JSON，decode 不再失败）。
+// Honestly skipped (mongo-driver v2 exposes concrete types *mongo.Client/*mongo.Collection,
+// no interface to mock; all covered by TestMongoApplierRealTarget under the integration tag against a real DB,
+// not counted in unit coverage): EnsureSchema/NewAuditor's successful index-creation arm,
+// ApplyTransaction's StartSession and WithTransaction closure body (ledger read/reservation/
+// idempotent hit/content conflict; TransientTransactionError retries until the transaction times out, unit test
+// duration would be unpredictable), ValidateTransaction and applyEvent's collection-existence/read-write success arms
+// (returns after all guards pass depend on real-DB enumeration),
+// Auditor Append's InsertOne success arm, hashEvents' json.Marshal error arm
+// (all ChangeEvent fields are serializable), decodeDocument's WriteDocument/Unmarshal
+// error arms (valid BSON is written to the self-built buffer, both guards unreachable), encode/copy's
+// value-level error arms (ExtJSON parsing rejects bad JSON at reader construction, so decode cannot fail).
 
 import (
 	"context"
@@ -37,20 +37,20 @@ import (
 )
 
 func TestOpenGuards(t *testing.T) {
-	// 空 uriEnv
+	// Empty uriEnv
 	_, err := Open(context.Background(), "  ")
 	require.ErrorContains(t, err, "uriEnv is required")
 
-	// 环境变量未设
+	// Env var not set
 	_, err = Open(context.Background(), "CROUPIER_MONGO_RECOVERY_DSN_UNSET_XYZ")
 	require.ErrorContains(t, err, "not set")
 
-	// 坏 URI → connect 失败
+	// Bad URI -> connect fails
 	t.Setenv("CROUPIER_MONGO_RECOVERY_DSN_BAD_XYZ", "://not-a-uri")
 	_, err = Open(context.Background(), "CROUPIER_MONGO_RECOVERY_DSN_BAD_XYZ")
 	require.ErrorContains(t, err, "mongo recovery:")
 
-	// 不可达 → ping 失败（惰性连接在 Ping 的 server selection 才爆发）
+	// Unreachable -> ping fails (the lazy connection only surfaces at Ping's server selection)
 	t.Setenv("CROUPIER_MONGO_RECOVERY_DSN_UNREACH_XYZ",
 		"mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=300&connectTimeoutMS=200")
 	_, err = Open(context.Background(), "CROUPIER_MONGO_RECOVERY_DSN_UNREACH_XYZ")
@@ -62,7 +62,7 @@ func TestNewApplierAndEnsureSchemaGuards(t *testing.T) {
 	require.ErrorContains(t, err, "client is required")
 	require.ErrorContains(t, EnsureSchema(context.Background(), nil), "client is required")
 
-	// 建索引失败臂：惰性 client 在 server selection 处确定性失败
+	// Index creation failure arm: the lazy client deterministically fails at server selection
 	_, err = NewApplier(context.Background(), lazyUnreachableClient(t))
 	require.ErrorContains(t, err, "ensure ledger")
 	err = EnsureSchema(context.Background(), lazyUnreachableClient(t))
@@ -84,8 +84,8 @@ func TestCapabilitiesReportsSupportedOps(t *testing.T) {
 		[]cdc.Operation{cdc.OpInsert, cdc.OpUpdate, cdc.OpDelete}, caps.SupportedOperations)
 }
 
-// lazyUnreachableClient 构造惰性 client（指向不可达地址，server selection
-// 定时失败），用于在无真库时驱动「连接/查询失败」臂。
+// lazyUnreachableClient builds a lazy client (pointing at an unreachable address, server selection
+// times out) to drive the "connection/query failure" arms without a real DB.
 func lazyUnreachableClient(t *testing.T) *mongo.Client {
 	t.Helper()
 	client, err := mongo.Connect(options.Client().ApplyURI(
@@ -95,7 +95,7 @@ func lazyUnreachableClient(t *testing.T) *mongo.Client {
 	return client
 }
 
-// ValidateTransaction 守卫臂全部在 collectionExists（需真库）之前收口。
+// All ValidateTransaction guard arms close before collectionExists (which needs a real DB).
 func TestValidateTransactionGuards(t *testing.T) {
 	ctx := context.Background()
 	a := &Applier{}
@@ -148,13 +148,13 @@ func TestValidateTransactionGuards(t *testing.T) {
 	require.ErrorContains(t,
 		a.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{wrongKey}), "want _id")
 
-	// 键列不在镜像中
+	// Key column missing from the image
 	missingKey := base
 	missingKey.After = map[string]json.RawMessage{"v": json.RawMessage(`1`)}
 	require.ErrorContains(t,
 		a.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{missingKey}), `key "_id" is missing`)
 
-	// 全守卫通过后触达 collectionExists：惰性 client 的枚举失败透传
+	// After all guards pass, reach collectionExists: the lazy client's enumeration failure is propagated
 	a.client = lazyUnreachableClient(t)
 	require.ErrorContains(t,
 		a.ValidateTransaction(ctx, recovery.Plan{}, []cdc.ChangeEvent{base}), "inspect app.coll")
@@ -202,11 +202,11 @@ func TestDecodeDocumentAndCanonical(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, bson.D{{Key: "_id", Value: "a"}, {Key: "v", Value: int32(3)}}, doc)
 
-	// 值非合法 ExtJSON → 错误透传
+	// Value is not valid ExtJSON -> error propagated
 	_, err = decodeDocument(map[string]json.RawMessage{"_id": json.RawMessage(`{oops`)})
 	require.Error(t, err)
 
-	// canonicalDocument 按字段名排序
+	// canonicalDocument sorts by field name
 	canonical := canonicalDocument(bson.M{"b": 2, "a": 1})
 	require.Equal(t, bson.D{{Key: "a", Value: 1}, {Key: "b", Value: 2}}, canonical)
 }
@@ -237,27 +237,27 @@ func TestHashEventsDeterministic(t *testing.T) {
 	require.Len(t, h1, 32)
 }
 
-// applyEvent 的纯解码臂：集合句柄构造不触网，解码失败在首次网络调用前收口。
+// applyEvent's pure decode arms: building the collection handle makes no network call, and decode failures close before the first network call.
 func TestApplyEventDecodeArms(t *testing.T) {
 	ctx := context.Background()
 	client := lazyUnreachableClient(t)
 
-	// 键必须恰为单 _id
+	// Key must be exactly a single _id
 	badKey := cdc.ChangeEvent{ID: "e", Operation: cdc.OpInsert, Key: nil,
 		After: map[string]json.RawMessage{"v": json.RawMessage(`1`)}}
 	require.ErrorContains(t, applyEvent(ctx, client, badKey), "exactly one _id key")
 
-	// insert 后像坏值
+	// Insert with a bad after-image value
 	insBadVal := cdc.ChangeEvent{ID: "e", Operation: cdc.OpInsert, Key: []string{"_id"},
 		After: map[string]json.RawMessage{"v": json.RawMessage(`{oops`)}}
 	require.Error(t, applyEvent(ctx, client, insBadVal))
 
-	// insert 键值坏（键过滤器解码失败）
+	// Insert with a bad key value (key filter decode fails)
 	insBadKey := cdc.ChangeEvent{ID: "e", Operation: cdc.OpInsert, Key: []string{"_id"},
 		After: map[string]json.RawMessage{"_id": json.RawMessage(`{oops`), "v": json.RawMessage(`1`)}}
 	require.Error(t, applyEvent(ctx, client, insBadKey))
 
-	// update 后像坏值 / 键值坏
+	// Update with a bad after-image value / bad key value
 	updBadVal := cdc.ChangeEvent{ID: "e", Operation: cdc.OpUpdate, Key: []string{"_id"},
 		After: map[string]json.RawMessage{"v": json.RawMessage(`{oops`)}}
 	require.Error(t, applyEvent(ctx, client, updBadVal))
@@ -265,17 +265,17 @@ func TestApplyEventDecodeArms(t *testing.T) {
 		After: map[string]json.RawMessage{"_id": json.RawMessage(`{oops`), "v": json.RawMessage(`1`)}}
 	require.Error(t, applyEvent(ctx, client, updBadKey))
 
-	// delete 前像键值坏
+	// Delete with a bad before-image key value
 	delBadKey := cdc.ChangeEvent{ID: "e", Operation: cdc.OpDelete, Key: []string{"_id"},
 		Before: map[string]json.RawMessage{"_id": json.RawMessage(`{oops`)}}
 	require.Error(t, applyEvent(ctx, client, delBadKey))
 
-	// 闭集外操作
+	// Operation outside the closed set
 	badOp := cdc.ChangeEvent{ID: "e", Operation: "rename", Key: []string{"_id"}}
 	require.ErrorContains(t, applyEvent(ctx, client, badOp), "unsupported operation")
 }
 
-// collectionExists 的枚举失败臂：惰性 client 在 server selection 处失败。
+// collectionExists' enumeration failure arm: the lazy client fails at server selection.
 func TestCollectionExistsInspectError(t *testing.T) {
 	err := collectionExists(context.Background(), lazyUnreachableClient(t), "app", "coll")
 	require.ErrorContains(t, err, "inspect app.coll")
@@ -290,7 +290,7 @@ func TestAuditorGuards(t *testing.T) {
 	require.ErrorContains(t,
 		(&Auditor{}).Append(context.Background(), recovery.AuditRecord{}), "not open")
 
-	// 身份字段缺失（collection 非 nil，经惰性 client 构造句柄）与建索引失败臂
+	// Missing identity fields (collection non-nil, handle built via lazy client) and index creation failure arm
 	client := lazyUnreachableClient(t)
 	a := &Auditor{collection: client.Database(ledgerDatabase).Collection("audit_records")}
 	require.ErrorContains(t,
@@ -300,8 +300,8 @@ func TestAuditorGuards(t *testing.T) {
 	require.ErrorContains(t, err, "ensure schema")
 }
 
-// Append 的 At 兜底臂与 InsertOne 错误透传臂：惰性 client 指向不可达地址，
-// InsertOne 在 server selection 超时后确定性失败。
+// Append's At fallback arm and InsertOne error passthrough arm: the lazy client points at an unreachable address,
+// so InsertOne deterministically fails after server selection times out.
 func TestAuditorAppendFillsZeroAtAndSurfacesInsertError(t *testing.T) {
 	client := lazyUnreachableClient(t)
 

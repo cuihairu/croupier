@@ -17,8 +17,8 @@ func TestRegisterHandlers(t *testing.T) {
 	RegisterHandlers(r, ctx)
 }
 
-// TestRegisterHandlers_SiteSettingsPaths 回归：网站设置路由必须是
-// /api/v1/site/... 而不是挂错组产生的 /api/v1/site/site/...（曾全线 404）。
+// TestRegisterHandlers_SiteSettingsPaths regression: site settings routes must be
+// /api/v1/site/... not /api/v1/site/site/... from a wrong group mount (previously all 404).
 func TestRegisterHandlers_SiteSettingsPaths(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -41,12 +41,12 @@ func TestRegisterHandlers_SiteSettingsPaths(t *testing.T) {
 	}
 }
 
-// TestRegisterHandlers_MetaRootNoTrailingSlash 回归：生产 server 关闭了
-// RedirectTrailingSlash，GET /api/v1（无尾斜杠）必须直接 200 而非 404。
+// TestRegisterHandlers_MetaRootNoTrailingSlash regression: production server disables
+// RedirectTrailingSlash, so GET /api/v1 (no trailing slash) must return 200 directly, not 404.
 func TestRegisterHandlers_MetaRootNoTrailingSlash(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.RedirectTrailingSlash = false // 与 cmd/server/root.go 一致
+	r.RedirectTrailingSlash = false // matches cmd/server/root.go
 	RegisterHandlers(r, &svc.ServiceContext{})
 
 	for _, target := range []string{"/api/v1", "/api/v1/"} {
@@ -57,10 +57,10 @@ func TestRegisterHandlers_MetaRootNoTrailingSlash(t *testing.T) {
 	}
 }
 
-// TestRegisterHandlers_RuntimeSourcesPath 回归：runtime-sources 端点必须
-// 注册在 server 真正使用的路由表（internal/handler/routes.go）。
-// 首版只挂在了无引用方的 internal/router/router.go——CI 与 handler 单测全绿，
-// 线上却 404（Gin debug 路由表实证），故此处直接断言完整路径存在。
+// TestRegisterHandlers_RuntimeSourcesPath regression: the runtime-sources endpoint must be
+// registered in the route table the server actually uses (internal/handler/routes.go).
+// It was first mounted only in the unreferenced internal/router/router.go: CI and handler tests
+// passed but production returned 404 (proven by the Gin debug route table), so assert full here.
 func TestRegisterHandlers_RuntimeSourcesPath(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()

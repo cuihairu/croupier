@@ -94,8 +94,8 @@ func TestRegisterRoutesRoutes(t *testing.T) {
 	assert.True(t, found, "route catalogue GET / should be registered")
 }
 
-// buildContractTemplateRegenerator：nil 依赖守卫返回 nil；合法依赖返回
-// 闭包——契约加载失败包装错误、空契约集安全走 RegenerateFromContracts。
+// buildContractTemplateRegenerator: nil dependency guard returns nil; valid dependencies return
+// a closure that wraps contract load errors and safely calls RegenerateFromContracts on an empty set.
 func TestBuildContractTemplateRegenerator(t *testing.T) {
 	assert.Nil(t, buildContractTemplateRegenerator(nil, nil))
 	assert.Nil(t, buildContractTemplateRegenerator(&svc.ServiceContext{}, nil))
@@ -111,10 +111,10 @@ func TestBuildContractTemplateRegenerator(t *testing.T) {
 	regen := buildContractTemplateRegenerator(serverCtx, componentHandler)
 	require.NotNil(t, regen)
 
-	// 空契约集：regenerate 为 no-op 成功
+	// Empty contract set: regenerate succeeds as a no-op
 	require.NoError(t, regen(context.Background(), "demo-game", "development"))
 
-	// 契约加载失败：闭包包装错误
+	// Contract load failure: closure wraps the error
 	closedCtx := &svc.ServiceContext{DB: closedTemplateRegenDB(t)}
 	closedRegen := buildContractTemplateRegenerator(closedCtx, componentHandler)
 	require.NotNil(t, closedRegen)

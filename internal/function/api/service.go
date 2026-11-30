@@ -15,10 +15,10 @@ var (
 	ErrNotFound = errors.New("function not found")
 )
 
-// functionStore 是 Service 依赖的最小存储契约，*registry.Store 天然满足
-// （NewService 签名与生产调用方不变）。作为可注入缝隙存在：
-// registry.Store.Filter 恒返回 nil error、Register 的失败输入在 handler
-// 层已被同源校验拦截，List/Register 的错误分支需测试注入故障存储验证。
+// functionStore is the minimal storage contract Service depends on, naturally satisfied by
+// *registry.Store (NewService signature and production callers unchanged). It is an injection seam:
+// registry.Store.Filter always returns nil error, and invalid Register inputs are blocked
+// by equivalent handler validation, so List/Register error branches need a fault-injecting store.
 type functionStore interface {
 	Filter(ctx context.Context, filter *functionv1.FunctionFilter) ([]*functionv1.FunctionMetadata, error)
 	Get(ctx context.Context, id string) (*functionv1.FunctionMetadata, error)

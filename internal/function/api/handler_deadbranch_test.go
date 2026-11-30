@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// 路由 :id 恒非空，直接以无 Params 的 gin.Context 调用 handler，
-// 触发 ShouldBindQuery/Uri 的 required 校验失败分支。
+// Route :id is always non-empty; call the handler with a gin.Context that has no Params,
+// triggering the required validation failure branch of ShouldBindQuery/Uri.
 
 func invokeWithoutIDParamV11(t *testing.T, method, body string, fn func(*gin.Context)) int {
 	t.Helper()

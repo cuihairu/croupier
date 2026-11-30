@@ -14,14 +14,14 @@ import (
 )
 
 // ============================================================================
-// Task 路由注册
+// Task route registration
 // ============================================================================
 func registerTaskRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	taskSvc := task.NewService(ctx)
 	taskHandler := task.NewHandler(taskSvc)
 	g.GET("", taskHandler.List)
 	g.GET("/", taskHandler.List)
-	// #23：操作者聚合选项（静态段注册，与 /:id 共存——gin 静态优先匹配）
+	// #23: operator aggregation options (registered as a static segment alongside /:id - gin matches static routes first)
 	g.GET("/operator-options", taskHandler.OperatorOptions)
 	g.POST("", taskHandler.Start)
 	g.POST("/", taskHandler.Start)
@@ -45,7 +45,7 @@ func registerScheduleRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Node 路由注册
+// Node route registration
 // ============================================================================
 func registerNodeRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	nodeSvc := node.NewService(ctx)
@@ -63,13 +63,13 @@ func registerNodeRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Ops 路由注册
+// Ops route registration
 // ============================================================================
 func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	opsSvc := ops.NewService(ctx)
 	opsHandler := ops.NewHandler(opsSvc)
 
-	// OPS-004 部署发版编排（DB 与 ObjectStore 就绪即装配；nil 时端点 503）。
+	// OPS-004 deployment orchestration (assembled when DB and ObjectStore are ready; endpoints return 503 when nil).
 	if ctx.DB != nil && ctx.ObjectStore != nil {
 		agent := ops.NewDeployAgent(ctx)
 		ctx.Deployments = deploy.New(ctx.DeploymentModel, agent)
@@ -94,29 +94,29 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/agents/:agentId/processes/:name/schedule/resume", opsHandler.AgentProcessScheduleResume)
 	g.POST("/agents/:agentId/exec", opsHandler.AgentExecCommand)
 
-	// 核心 Ops
+	// Core Ops
 	g.PUT("/agent-meta", opsHandler.AgentMeta)
 	g.GET("/cluster", opsHandler.ClusterInfo)
 	g.GET("/alerts", opsHandler.Alerts)
 	g.POST("/alerts/silence", opsHandler.AlertSilence)
-	// 风险事件工作流流转（确认/忽略/升级 + 备注；handled_by 取认证上下文）
+	// Risk event workflow transitions (confirm/ignore/escalate + note; handled_by taken from the auth context)
 	g.POST("/alerts/:id/handle", opsHandler.OpsAlertHandle)
 	g.DELETE("/silences/:id", opsHandler.SilenceDelete)
 	g.GET("/silences", opsHandler.Silences)
 
-	// 业务操作凭据（GAME-010）：scope 由 GameDBMiddleware 注入；operationId
-	// 从路径读取（POST bodyless，不走 ShouldBindJSON）。
+	// Business operation credentials (GAME-010): scope injected by GameDBMiddleware; operationId
+	// read from the path (POST bodyless, does not go through ShouldBindJSON).
 	durableOps := ops.NewDurableOpsHandler(ctx)
 	g.GET("/business-operations/:operationId", durableOps.DurableCredentialGet)
 	g.POST("/business-operations/:operationId/cancel", durableOps.DurableCredentialCancel)
 
-	// 备份
+	// Backup
 	g.POST("/backups", opsHandler.BackupCreate)
 	g.GET("/backups", opsHandler.BackupsList)
 	g.DELETE("/backups/:id", opsHandler.BackupDelete)
 	g.GET("/backups/:id/download", opsHandler.BackupDownload)
 
-	// 配置与状态
+	// Config and status
 	g.GET("/config", opsHandler.Config)
 	g.GET("/functions", opsHandler.Functions)
 	g.GET("/health", opsHandler.HealthGet)
@@ -125,28 +125,28 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.GET("/maintenance", opsHandler.MaintenanceGet)
 	g.PUT("/maintenance", opsHandler.MaintenanceUpdate)
 
-	// 系统维护（OPEN-ISSUES #52）：运行版本/启动时间/在线时长 + 检查更新
-	// （只检查不升级，为 #53-57 运维家族留 /ops/system/* 组）
+	// System maintenance (OPEN-ISSUES #52): running version/start time/uptime + update check
+	// (check only, no upgrade; reserve the /ops/system/* group for the #53-57 ops family)
 	g.GET("/system/runtime", opsHandler.SystemRuntime)
 	g.POST("/system/check-update", opsHandler.SystemCheckUpdate)
 
-	// 性能参数（OPEN-ISSUES #53）：生效值 + 运行时快照；逐键 L3 覆盖
+	// Performance parameters (OPEN-ISSUES #53): effective values + runtime snapshot; per-key L3 overrides
 	g.GET("/performance", opsHandler.PerformanceGet)
 	g.PUT("/performance", opsHandler.PerformancePut)
 
-	// 日志维护（OPEN-ISSUES #54）：留痕保留期 L3 覆盖 + 按时间手动清理 +
-	// 服务器日志文件只读视图
+	// Log maintenance (OPEN-ISSUES #54): audit retention-period L3 override + manual time-based cleanup +
+	// read-only view of server log files
 	g.GET("/logs", opsHandler.LogsGet)
 	g.PUT("/logs", opsHandler.LogsPut)
 	g.POST("/logs/cleanup", opsHandler.LogsCleanupPost)
-	// OPS-005 应用日志检索（按机/文件/级别/时间窗，节点详情面板消费）
+	// OPS-005 application log search (by machine/file/level/time window, consumed by the node detail panel)
 	g.GET("/logs/search", opsHandler.AgentLogSearch)
-	// OPS-006 配置下发与批操作
+	// OPS-006 config delivery and batch operations
 	g.POST("/batch", opsHandler.BatchOpCreateHandler)
 	g.GET("/batch", opsHandler.BatchOpListHandler)
 	g.GET("/batch/:id", opsHandler.BatchOpGetHandler)
 	g.POST("/batch/:id/execute", opsHandler.BatchOpExecuteHandler)
-	// OPS-009 运维 runbook 自动化（参数化步骤序列引用 OPS-004/006 能力）
+	// OPS-009 ops runbook automation (parameterized step sequences referencing OPS-004/006 capabilities)
 	g.POST("/runbooks", opsHandler.RunbookCreateHandler)
 	g.GET("/runbooks", opsHandler.RunbookListHandler)
 	g.GET("/runbooks/:id", opsHandler.RunbookGetHandler)
@@ -154,7 +154,7 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/runbooks/:id/run", opsHandler.RunbookRunHandler)
 	g.GET("/runbook-runs", opsHandler.RunbookRunListHandler)
 	g.GET("/runbook-runs/:runId", opsHandler.RunbookRunGetHandler)
-	// 第三方服务健康探针（OPEN-ISSUES #57）：webhook 四渠道/更新源/SMTP
+	// Third-party service health probes (OPEN-ISSUES #57): four webhook channels/update source/SMTP
 	g.POST("/probes/:channel", opsHandler.ThirdPartyProbe)
 	g.GET("/metrics", opsHandler.Metrics)
 	g.GET("/mq", opsHandler.MQ)
@@ -162,7 +162,7 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.PUT("/notifications", opsHandler.NotificationsUpdate)
 	g.GET("/services", opsHandler.Services)
 
-	// 节点 Ops
+	// Node Ops
 	g.GET("/nodes", opsHandler.Nodes)
 	g.POST("/cluster/lb-stats", opsHandler.LBStatsQuery)
 	g.GET("/nodes/commands", opsHandler.NodeCommands)
@@ -175,37 +175,37 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	// Agent Metrics History
 	g.GET("/agent/metrics/history", opsHandler.AgentMetricsHistory)
 
-	// capture 闸规则面板下发（capture-agent 简档 §6/§8.5：config_versions
-	// capture.gates，namespace=ops；agent 经 wire 拉取热生效；回滚=历史
-	// 版本内容再发一版，版本日志不可变）
+	// Capture gate rule panel distribution (capture-agent profile §6/§8.5: config_versions
+	// capture.gates, namespace=ops; agent pulls via wire for hot application; rollback = re-issue
+	// historical version content, version log immutable)
 	g.GET("/capture/gates", opsHandler.CaptureGatesGet)
 	g.GET("/capture/gates/versions", opsHandler.CaptureGatesVersionsGet)
 	g.PUT("/capture/gates", opsHandler.CaptureGatesPut)
 	g.POST("/capture/gates/rollback", opsHandler.CaptureGatesRollback)
-	// dry-run 发布预检：lint + config.ValidateGates（agent apply 同一校验真值）
+	// Dry-run publish precheck: lint + config.ValidateGates (same validation truth as agent apply)
 	g.POST("/capture/gates/validate", opsHandler.CaptureGatesValidate)
 
-	// probe 采样策略面板下发（评审简档 §13.3 C：config_versions probe.policy，
-	// namespace=ops；agent 经 wire 拉取 + configsync 热生效；回滚=历史版本
-	// 内容再发一版，版本日志不可变）
+	// Probe sampling policy panel distribution (review profile §13.3 C: config_versions probe.policy,
+	// namespace=ops; agent pulls via wire + configsync for hot application; rollback = re-issue
+	// historical version content, version log immutable)
 	g.GET("/probe/policy", opsHandler.ProbePolicyGet)
 	g.GET("/probe/policy/versions", opsHandler.ProbePolicyVersionsGet)
 	g.PUT("/probe/policy", opsHandler.ProbePolicyPut)
 	g.POST("/probe/policy/rollback", opsHandler.ProbePolicyRollback)
 	g.POST("/probe/policy/validate", opsHandler.ProbePolicyValidate)
 
-	// devops 会话白名单面板下发（agent-core 简档 §7.6：config_versions
-	// devops.allowlist，namespace=ops；agent 经 wire 拉取 + configsync 热换
-	// 白名单，文件配置兜底；回滚=历史版本内容再发一版，版本日志不可变）
+	// Devops session allowlist panel distribution (agent-core profile §7.6: config_versions
+	// devops.allowlist, namespace=ops; agent pulls via wire + configsync to hot-swap the
+	// allowlist, file config as fallback; rollback = re-issue historical version content, version log immutable)
 	g.GET("/devops/allowlist", opsHandler.DevopsAllowlistGet)
 	g.GET("/devops/allowlist/versions", opsHandler.DevopsAllowlistVersionsGet)
 	g.PUT("/devops/allowlist", opsHandler.DevopsAllowlistPut)
 	g.POST("/devops/allowlist/rollback", opsHandler.DevopsAllowlistRollback)
 	g.POST("/devops/allowlist/validate", opsHandler.DevopsAllowlistValidate)
 
-	// devops 会话中继（AGENT-002）：面板经 server 代理开/输入/调整/关 SSH
-	// 会话，输出经 SSE 流回面板。relay 未接线时端点如实报 503
-	// devops_relay_not_configured（白名单/审计真值在 agent 侧）。
+	// Devops session relay (AGENT-002): the panel opens/inputs/resizes/closes SSH sessions
+	// through the server proxy, output streams back via SSE. When the relay is not wired up the
+	// endpoint honestly reports 503 devops_relay_not_configured (allowlist/audit truth lives on the agent side).
 	g.POST("/devops/sessions", opsHandler.DevopsSessionOpen)
 	g.GET("/devops/sessions", opsHandler.DevopsSessionsList)
 	g.GET("/devops/sessions/:sessionId/stream", opsHandler.DevopsSessionStream)
@@ -213,13 +213,13 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/devops/sessions/:sessionId/resize", opsHandler.DevopsSessionResize)
 	g.DELETE("/devops/sessions/:sessionId", opsHandler.DevopsSessionClose)
 
-	// server 手动诊断探针（评审简档 §4.2/§4.3）：对 server 探针面已配置的
-	// 目标即时探一次（与周期探测共用同一探针实例与状态机）
+	// Server manual diagnostic probe (review profile §4.2/§4.3): immediately probe once against
+	// a target configured on the server probe surface (shares the same probe instance and state machine as periodic probing)
 	g.POST("/probe/diagnose", opsHandler.ProbeDiagnoseHandler)
 
-	// 云资源供给引擎（OPS-001）：provision.enabled=false 时各端点如实报
-	// 503 provision_not_configured（不假装已开启）。提交/续行不阻塞（后台
-	// apply），销毁同步（terraform destroy 原语，无等注册段）。
+	// Cloud resource provisioning engine (OPS-001): when provision.enabled=false each endpoint honestly reports
+	// 503 provision_not_configured (does not pretend to be enabled). Submit/resume are non-blocking (background
+	// apply), destroy is synchronous (terraform destroy primitive, no wait-for-registration stage).
 	g.POST("/provision", opsHandler.ProvisionSubmit)
 	g.GET("/provision", opsHandler.ProvisionList)
 	g.GET("/provision/:runId", opsHandler.ProvisionGet)
@@ -228,9 +228,9 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.PUT("/provision/:runId/protection", opsHandler.ProvisionProtection)
 	g.DELETE("/provision/:runId", opsHandler.ProvisionDestroy)
 
-	// 远程电源管理（OPS 电源管理）：powerops.enabled=false 时各端点如实报
-	// 503 powerops_not_configured。提交/续行不阻塞（后台执行+状态确认）；
-	// 机器清单挂 nodes.meta.power（PUT power-config 写入，无新表）。
+	// Remote power management (OPS power management): when powerops.enabled=false each endpoint honestly reports
+	// 503 powerops_not_configured. Submit/resume are non-blocking (background execution + status confirmation);
+	// machine inventory lives on nodes.meta.power (written via PUT power-config, no new table).
 	g.POST("/power", opsHandler.PowerSubmit)
 	g.GET("/power", opsHandler.PowerList)
 	g.GET("/power/:requestId", opsHandler.PowerGet)
@@ -238,17 +238,17 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/power/:requestId/reject", opsHandler.PowerReject)
 	g.PUT("/nodes/:nodeId/power-config", opsHandler.PowerConfigPut)
 
-	// OPS-007 成本控制：创建前估算 + 节点成本标签/闲置回收（可配）+ 预算告警。
-	// 成本目录为内置参考价（生产价需接入真实账单/价格 API，估算精度登记为
-	// 部署后对账）；budget 为按 scope 配置，告警走通知渠道。
+	// OPS-007 cost control: pre-creation estimate + node cost tags/idle reclamation (configurable) + budget alerts.
+	// The cost catalog uses built-in reference prices (production prices need real billing/price APIs; estimation
+	// accuracy is logged for post-deploy reconciliation); budget is configured per scope, alerts go through notification channels.
 	g.POST("/cost/estimate", opsHandler.CostEstimateHandler)
 	g.GET("/cost/summary", opsHandler.CostSummaryHandler)
 	g.GET("/cost/idle", opsHandler.CostIdleHandler)
 	g.GET("/cost/budget", opsHandler.CostBudgetGetHandler)
 	g.PUT("/cost/budget", opsHandler.CostBudgetPutHandler)
 
-	// OPS-004 运维部署发版：包仓库 + 发版单分批 + 健康门禁 + 回滚。
-	// 编排未装配（DB/对象存储缺）时各端点如实报 503 deploy_not_configured。
+	// OPS-004 ops deployment release: package repo + batched release orders + health gate + rollback.
+	// When orchestration is not assembled (DB/object store missing) each endpoint honestly reports 503 deploy_not_configured.
 	g.POST("/deploy/packages", opsHandler.DeployPackageUpload)
 	g.GET("/deploy/packages", opsHandler.DeployPackageList)
 	g.POST("/deployments", opsHandler.DeploymentCreate)
@@ -257,8 +257,8 @@ func registerOpsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.POST("/deployments/:id/start", opsHandler.DeploymentStart)
 	g.POST("/deployments/:id/rollback", opsHandler.DeploymentRollback)
 
-	// probe 在线汇总（评审简档 §13.2）：状态矩阵 + 证据，不出合成分。
-	// scope 走 X-Game-ID/X-Env 头（与告警列表同口径）。在线趋势列在 SDK
-	// metric 入口接入前为「未接入」一等状态。
+	// Probe online summary (review profile §13.2): status matrix + evidence, no composite score.
+	// Scope uses X-Game-ID/X-Env headers (same as the alert list). The online trend column stays
+	// in a "not integrated" first-class state until the SDK metric entry point is wired up.
 	g.GET("/probe/summary", opsHandler.ProbeSummaryHandler)
 }

@@ -11,46 +11,46 @@ import (
 )
 
 // ============================================================================
-// Function 路由注册
+// Function route registration
 // ============================================================================
 func registerFunctionRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	functionSvc := function.NewService(ctx)
 	functionHandler := function.NewHandler(functionSvc)
 
-	// 基础 CRUD
+	// Basic CRUD
 	g.GET("", functionHandler.List)
 	g.GET("/", functionHandler.List)
 	g.GET("/:id", functionHandler.Detail)
 	g.DELETE("/:id", functionHandler.Delete)
 
-	// 函数操作
+	// Function operations
 	g.POST("/:id/enable", functionHandler.Enable)
 	g.POST("/:id/disable", functionHandler.Disable)
 	g.POST("/:id/copy", functionHandler.Copy)
 	g.POST("/:id/invoke", functionHandler.Invoke)
 	g.POST("/:id/publish", functionHandler.Publish)
 
-	// 函数实例
+	// Function instances
 	g.GET("/:id/instances", functionHandler.Instances)
 	g.GET("/instances", functionHandler.InstancesAll)
 
-	// 权限管理
+	// Permission management
 	g.GET("/:id/permissions", functionHandler.Permissions)
 	g.PUT("/:id/permissions", functionHandler.PermissionsUpdate)
 
-	// 历史与分析
+	// History and analytics
 	g.GET("/:id/history", functionHandler.History)
 	g.GET("/:id/analytics", functionHandler.Analytics)
 
-	// 描述符
+	// Descriptors
 	g.GET("/descriptors", functionHandler.Descriptors)
 
-	// B2：契约变更历史（版本快照流）
+	// B2: contract change history (version snapshot stream)
 	g.GET("/:id/versions", functionHandler.ContractVersions)
 	g.GET("/:id/versions/diff", functionHandler.ContractVersionDiff)
 	g.GET("/:id/versions/:seq", functionHandler.ContractVersionDetail)
 
-	// 函数级最低 SDK 版本门槛（低于配置值的 provider 注册时该函数不物化）
+	// Function-level minimum SDK version floor (providers registering below this value do not materialize the function)
 	g.GET("/:id/version-floor", functionHandler.VersionFloorGet)
 	g.PUT("/:id/version-floor", functionHandler.VersionFloorPut)
 	g.DELETE("/:id/version-floor", functionHandler.VersionFloorDelete)
@@ -58,15 +58,15 @@ func registerFunctionRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.GET("/version-history", functionHandler.VersionHistoryIndex)
 	g.POST("/version-floor/batch", functionHandler.VersionFloorBatch)
 
-	// 待处理
+	// Pending
 	g.GET("/pending", functionHandler.Pending)
 
-	// 批量操作
+	// Batch operations
 	g.POST("/batch-update", functionHandler.BatchUpdate)
 	g.POST("/batch-copy", functionHandler.BatchCopy)
 	g.POST("/batch-delete", functionHandler.BatchDelete)
 	g.GET("/warnings", functionHandler.Warnings)
-	// #34：警告过滤下拉聚合选项（静态段，与 /warnings/:key 共存）
+	// #34: warning filter dropdown aggregation options (static segment, coexists with /warnings/:key)
 	g.GET("/warnings/filter-options", functionHandler.WarningFilterOptions)
 	g.DELETE("/warnings/:key", functionHandler.WarningDelete)
 	g.POST("/warnings/read/:key", functionHandler.WarningMarkRead)
@@ -86,13 +86,13 @@ func registerFunctionCallRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Game 路由注册
+// Game route registration
 // ============================================================================
 func registerGameRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	gameSvc := game.NewService(ctx)
 	gameHandler := game.NewHandler(gameSvc)
 
-	// 基础 CRUD
+	// Basic CRUD
 	g.GET("", gameHandler.List)
 	g.GET("/", gameHandler.List)
 	g.POST("", gameHandler.Create)
@@ -101,11 +101,11 @@ func registerGameRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.PUT("/:id", gameHandler.Update)
 	g.DELETE("/:id", gameHandler.Delete)
 
-	// 图标上传：静态段注册，与 /:id 共存（gin 静态优先匹配）。挂在 /games 下
-	// 复用鉴权组；权限 games:write 在 service 层校验（同 Create/Update）。
+	// Icon upload: registered as a static segment alongside /:id (gin matches static routes first). Mounted under /games to
+	// reuse the auth group; the games:write permission is checked at the service layer (same as Create/Update).
 	g.POST("/icons", gameHandler.UploadIcon)
 
-	// 环境管理
+	// Environment management
 	g.GET("/:id/envs", gameHandler.EnvsList)
 	g.POST("/:id/envs", gameHandler.EnvAdd)
 	g.PUT("/:id/envs/:envId", gameHandler.EnvUpdate)
@@ -113,7 +113,7 @@ func registerGameRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Player 路由注册
+// Player route registration
 // ============================================================================
 func registerPlayerRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	playerSvc := player.NewService(ctx)
@@ -129,5 +129,5 @@ func registerPlayerRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// 本地上传文件静态服务（file 驱动）
+// Static serving for locally uploaded files (file driver)
 // ============================================================================

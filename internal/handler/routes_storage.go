@@ -14,7 +14,7 @@ import (
 )
 
 // ============================================================================
-// Storage 路由注册
+// Storage route registration
 // ============================================================================
 func registerStorageRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	storageSvc := storage.NewService(ctx)
@@ -29,9 +29,9 @@ func registerStorageRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Registry 路由注册（公开只读目录，无需认证；威胁模型见
-// docs/operations/access-control.md「公开端点白名单」——AUD-055 对齐：
-// 服务层不再做条件权限检查，匿名与已登录调用者看到同一目录）
+// Registry route registration (public read-only catalog, no authentication required; threat model see
+// docs/operations/access-control.md "public endpoint allowlist" -- aligned with AUD-055:
+// the service layer no longer performs conditional permission checks, anonymous and authenticated callers see the same catalog)
 // ============================================================================
 func registerRegistryRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	registrySvc := apiregistry.NewService(ctx)
@@ -40,19 +40,19 @@ func registerRegistryRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// Audit 路由注册（公开访问，在 v1 根路径）
+// Audit route registration (public access, at the v1 root path)
 // ============================================================================
 func registerAuditRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	auditSvc := audit.NewService(ctx)
 	auditHandler := audit.NewHandler(auditSvc)
-	g.GET("/audit", auditHandler.GetAuditLogs)  // 支持 GET（前端兼容）
-	g.POST("/audit", auditHandler.GetAuditLogs) // 支持 POST（原接口）
-	g.GET("/audit/export", auditHandler.Export) // SIEM/归档导出（json/csv）
+	g.GET("/audit", auditHandler.GetAuditLogs)  // Supports GET (frontend compatibility)
+	g.POST("/audit", auditHandler.GetAuditLogs) // Supports POST (original interface)
+	g.GET("/audit/export", auditHandler.Export) // SIEM/archive export (json/csv)
 	g.GET("/audit/chain/verify", auditHandler.VerifyChain)
 }
 
 // ============================================================================
-// OpenAPI 路由注册（公开访问，在 v1 根路径）
+// OpenAPI route registration (public access, at the v1 root path)
 // ============================================================================
 func registerOpenAPIReadRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	openapiSvc := openapi.NewService(ctx)
@@ -76,7 +76,7 @@ func registerOpenAPISourceRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 }
 
 // ============================================================================
-// 兼容前端的快捷路由
+// Shortcut routes for frontend compatibility
 // ============================================================================
 func registerRegistryShortcutRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	opsSvc := ops.NewService(ctx)
@@ -85,7 +85,7 @@ func registerRegistryShortcutRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext)
 }
 
 // ============================================================================
-// Function Metadata 路由注册（基于新的 FunctionMetadata protobuf）
+// Function Metadata route registration (based on the new FunctionMetadata protobuf)
 // ============================================================================
 func registerFunctionMetadataRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	// Create a shared registry store for function metadata
