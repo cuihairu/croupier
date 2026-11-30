@@ -12,8 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// E2 禁用拦截：/tasks Start 与 functionInvoke 共用 EnsureFunctionEnabled，
-// 禁用函数不能借异步任务入口绕过（409 function_disabled）。
+// E2 disabled intercept: /tasks Start and functionInvoke share EnsureFunctionEnabled,
+// so a disabled function cannot sneak through the async task entry
+// (409 function_disabled).
 func TestServiceStartV9_DisabledFunctionBlocked(t *testing.T) {
 	svcCtx := setupSvcCtx(t)
 	require.NoError(t, svcCtx.FunctionModel.Create(context.Background(), &model.Function{
@@ -23,8 +24,10 @@ func TestServiceStartV9_DisabledFunctionBlocked(t *testing.T) {
 	}))
 	rt := &fakeRuntimeV9{findFn: &model.FunctionContract{}}
 	taskSvc := &Service{svcCtx: svcCtx, runtime: rt}
-	// admin 主体：/tasks Start 授权门（LoadCurrentAdmin/scope/CheckInvokePermission）
-	// 先于禁用拦截执行，需提供已认证调用者才能触达禁用门（ARCH-024 门序）。
+	// admin principal: the /tasks Start authorization gates
+	// (LoadCurrentAdmin/scope/CheckInvokePermission) run before the disabled
+	// intercept, so an authenticated caller is required to reach the disabled
+	// gate (ARCH-024 gate ordering).
 	ctx := svc.WithGameScope(seedAdminWithRole(t, svcCtx.DB, "op", "admin"), svc.GameScope{GameID: "test-game", Env: "test-env"})
 
 	_, err := taskSvc.Start(ctx, &StartRequest{FunctionID: "player.ban"})
@@ -36,11 +39,13 @@ func TestServiceStartV9_DisabledFunctionBlocked(t *testing.T) {
 	assert.Nil(t, rt.lastReq, "禁用函数不得派发任务")
 }
 
-// 无 functions 物化行时守卫直通（与禁用写路径同一张真值表），不拦正常启动。
+// With no materialized functions row the guard passes straight through (same
+// truth table as the disabled write path) and does not block a normal start.
 func TestServiceStartV9_UnmaterializedFunctionGatePasses(t *testing.T) {
 	svcCtx := setupSvcCtx(t)
-	// functions 表无行：守卫不拦，链路走到 LoadCurrentAdmin 才失败
-	// （ctx 未带 username），证明守卫直通而非被禁用拦截。
+	// No row in the functions table: the guard does not block, and the chain only
+	// fails later at LoadCurrentAdmin (ctx carries no username), proving the guard
+	// passed through rather than being caught by the disabled intercept.
 	taskSvc := &Service{svcCtx: svcCtx, runtime: &fakeRuntimeV9{findFn: &model.FunctionContract{}}}
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "test-game", Env: "test-env"})
 

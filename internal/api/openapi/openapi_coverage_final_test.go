@@ -1,5 +1,6 @@
-// 补齐 openapi 包剩余可覆盖分支：UpdateSource 模型保存失败、ListSources
-// 缺少 scope、DeleteBinding 删除失败、auditSourceEvent 写审计失败。
+// Covers the remaining reachable branches of the openapi package: UpdateSource
+// model save failure, ListSources missing scope, DeleteBinding delete failure,
+// and auditSourceEvent audit-write failure.
 package openapi
 
 import (
@@ -35,7 +36,7 @@ func coverageFinalSpec(t *testing.T) map[string]interface{} {
 	}
 }
 
-// UpdateSource：模型 Save 失败（gorm update 回调注入错误）→ 透传错误。
+// UpdateSource: model Save fails (error injected via the gorm update callback) → error propagated.
 func TestService_UpdateSource_ModelUpdateFails(t *testing.T) {
 	t.Parallel()
 
@@ -57,7 +58,7 @@ func TestService_UpdateSource_ModelUpdateFails(t *testing.T) {
 	require.Error(t, err)
 }
 
-// ListSources：上下文缺少 game scope → requireScope 报错。
+// ListSources: context lacks a game scope → requireScope errors.
 func TestService_ListSources_RequiresScope(t *testing.T) {
 	t.Parallel()
 
@@ -69,7 +70,7 @@ func TestService_ListSources_RequiresScope(t *testing.T) {
 	assert.Contains(t, err.Error(), "X-Game-ID")
 }
 
-// DeleteBinding：绑定删除失败（gorm delete 回调注入错误）→ 透传错误。
+// DeleteBinding: binding delete fails (error injected via the gorm delete callback) → error propagated.
 func TestService_DeleteBinding_ModelDeleteFails(t *testing.T) {
 	t.Parallel()
 
@@ -98,7 +99,8 @@ func TestService_DeleteBinding_ModelDeleteFails(t *testing.T) {
 	require.Error(t, err)
 }
 
-// failingCreateAuditStore 覆盖 Create 使审计写入失败，其余行为继承内存实现。
+// failingCreateAuditStore overrides Create so audit writes fail; all other behavior
+// is inherited from the in-memory implementation.
 type failingCreateAuditStore struct {
 	*audit.InMemoryAuditStore
 }
@@ -107,7 +109,7 @@ func (f *failingCreateAuditStore) Create(record *audit.AuditRecord) error {
 	return errors.New("audit store unavailable")
 }
 
-// auditSourceEvent：审计写入失败仅记录日志，不影响业务返回。
+// auditSourceEvent: an audit-write failure is only logged and does not affect the business return.
 func TestService_AuditSourceEvent_LogFails(t *testing.T) {
 	t.Parallel()
 

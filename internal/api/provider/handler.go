@@ -72,7 +72,7 @@ func (h *Handler) Descriptors(c *gin.Context) {
 // Detail handles the request to get provider details
 func (h *Handler) Detail(c *gin.Context) {
 	var req ProviderDetailRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail, keep the populate semantics
 
 	resp, err := h.service.Detail(c.Request.Context(), &req)
 	if err != nil {
@@ -85,7 +85,7 @@ func (h *Handler) Detail(c *gin.Context) {
 // Resources handles the request to get provider resources
 func (h *Handler) Resources(c *gin.Context) {
 	var req ProvidersResourcesRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail, keep the populate semantics
 
 	resp, err := h.service.Resources(c.Request.Context(), &req)
 	if err != nil {
@@ -98,7 +98,7 @@ func (h *Handler) Resources(c *gin.Context) {
 // Delete handles the request to delete a provider
 func (h *Handler) Delete(c *gin.Context) {
 	var req ProviderActionRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail, keep the populate semantics
 
 	resp, err := h.service.Delete(c.Request.Context(), &req)
 	if err != nil {
@@ -111,7 +111,7 @@ func (h *Handler) Delete(c *gin.Context) {
 // Reload handles the request to reload a provider
 func (h *Handler) Reload(c *gin.Context) {
 	var req ProviderActionRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail, keep the populate semantics
 
 	resp, err := h.service.Reload(c.Request.Context(), &req)
 	if err != nil {
@@ -142,8 +142,9 @@ func (h *Handler) SdkStats(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// MetaOptions handles GET /api/v1/providers/meta-options（#2）：当前 scope
-// 下实例元数据去重键值聚合，供 sdk-distribution 元数据过滤下拉消费。
+// MetaOptions handles GET /api/v1/providers/meta-options (#2): aggregates the
+// deduplicated instance-metadata keys/values under the current scope, consumed
+// by the sdk-distribution metadata filter dropdown.
 func (h *Handler) MetaOptions(c *gin.Context) {
 	resp, err := h.service.MetaOptions(c.Request.Context())
 	if err != nil {

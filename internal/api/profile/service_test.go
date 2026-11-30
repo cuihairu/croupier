@@ -740,8 +740,10 @@ func TestService_ChangePassword_EmptyNewPassword(t *testing.T) {
 		NewPassword: "",
 	})
 
-	// #48 起新密码过强度基线（原实现无校验、允许空密码，是策略链缺口）：
-	// 空密码被内置基线拒绝（400 bad_request），不再返回成功。
+	// Since #48 the new password must pass the strength baseline (the old
+	// implementation had no validation and allowed empty passwords, a gap in
+	// the policy chain): an empty password is rejected by the built-in
+	// baseline (400 bad_request) instead of returning success.
 	require.Error(t, err)
 	badRequest, ok := err.(*errorx.CodeError)
 	require.True(t, ok, "expect CodeError, got %T: %v", err, err)
@@ -883,10 +885,12 @@ func TestService_GetPermissions_WithAdminRole(t *testing.T) {
 	assert.NotNil(t, resp)
 	assert.True(t, resp.Admin)
 	assert.Contains(t, resp.Roles, "admin")
-	// admin 角色补通配权限（configs/permissions.json 里 "*"/"admin:all" 是两条真权限）
+	// The admin role gains wildcard permissions ("*" and "admin:all" are two
+	// real permissions in configs/permissions.json)
 	assert.Contains(t, resp.PermissionIDs, "*")
 	assert.Contains(t, resp.PermissionIDs, "admin:all")
-	// 但角色名 "admin" 不是权限 id，不得混进 permissionIDs（BUG-019）
+	// but the role name "admin" is not a permission id and must not leak into
+	// permissionIDs (BUG-019)
 	assert.NotContains(t, resp.PermissionIDs, "admin")
 	assert.True(t, resp.FullAccess)
 	assert.Equal(t, accessFull, resp.AccessLevel)
@@ -922,7 +926,7 @@ func TestService_GetPermissions_WithSuperAdminRole(t *testing.T) {
 	assert.True(t, resp.Admin)
 	assert.Contains(t, resp.Roles, "super_admin")
 	assert.Contains(t, resp.PermissionIDs, "*")
-	// 角色名 "super_admin"/"admin" 不是权限 id（BUG-019）
+	// Role names "super_admin"/"admin" are not permission ids (BUG-019)
 	assert.NotContains(t, resp.PermissionIDs, "super_admin")
 	assert.NotContains(t, resp.PermissionIDs, "admin")
 	assert.True(t, resp.FullAccess)
@@ -957,8 +961,9 @@ func TestService_GetPermissions_WithCustomRole(t *testing.T) {
 	assert.NotNil(t, resp)
 	assert.False(t, resp.Admin)
 	assert.Contains(t, resp.Roles, "custom_operator")
-	// 该角色没挂任何权限：permissionIDs 为空，级别 none——而不是像旧实现那样
-	// 把角色名当成一条权限（BUG-019）
+	// This role has no permissions attached: permissionIDs is empty with level
+	// none — instead of the old implementation that treated the role name as a
+	// permission (BUG-019)
 	assert.Empty(t, resp.PermissionIDs)
 	assert.NotContains(t, resp.PermissionIDs, "custom_operator")
 	assert.Equal(t, accessNoAccess, resp.AccessLevel)
@@ -1097,7 +1102,8 @@ func TestService_ChangePassword_SamePassword(t *testing.T) {
 		NewPassword: "Str0ngPass!x",
 	})
 
-	// 同密码允许（语义保留）；密码须过强度基线，故用非弱密码演示
+	// Same password is allowed (semantics preserved); passwords must pass the
+	// strength baseline, so a non-weak password is used here
 	assert.NoError(t, err)
 	assert.NotNil(t, resp)
 	assert.True(t, resp.Ok)

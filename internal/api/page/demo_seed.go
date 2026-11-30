@@ -1,8 +1,9 @@
 package page
 
-// F：演示数据填充器（seed-demo）。
-// 原则：一切走真实链路（Terms API 存储 → 生成器重算 → accept-and-publish
-// 真实发布），不直接 INSERT 页面/提案，从而同时验证功能链路完整性。
+// F: demo data seeder (seed-demo).
+// Principle: go through the real pipeline (Terms API storage -> generator recomputation ->
+// accept-and-publish real publishing), never INSERT pages or proposals directly,
+// which verifies the completeness of the feature pipeline at the same time.
 
 import (
 	"context"
@@ -23,7 +24,7 @@ func newDemoDataSeeder(svc *Service, gameID, env string) *demoDataSeeder {
 	return &demoDataSeeder{svc: svc, gameID: gameID, env: env}
 }
 
-// demoTerms 演示词条：resource/operation key -> 显示名。
+// demoTerms demo glossary entries: resource/operation key -> display name.
 var demoTerms = []struct {
 	Domain string
 	Key    string
@@ -39,7 +40,7 @@ var demoTerms = []struct {
 	{"operation", "create", "创建"},
 }
 
-// demoWarnings 演示注册警告。
+// demoWarnings demo registration warnings.
 var demoWarnings = []struct {
 	AgentID    string
 	FunctionID string
@@ -54,7 +55,7 @@ var demoWarnings = []struct {
 func (s *demoDataSeeder) seed(ctx context.Context) (map[string]interface{}, error) {
 	summary := map[string]interface{}{}
 
-	// 1. Terms 词条
+	// 1. Terms glossary entries
 	termsWritten := 0
 	for _, term := range demoTerms {
 		if err := s.upsertTerm(ctx, term.Domain, term.Key, term.Word); err != nil {
@@ -64,7 +65,7 @@ func (s *demoDataSeeder) seed(ctx context.Context) (map[string]interface{}, erro
 	}
 	summary["terms"] = termsWritten
 
-	// 2. 重算提案（Terms 生效）+ 一键发布全部 ready/basic
+	// 2. Recompute proposals (with Terms applied) + one-click publish all ready/basic
 	bulk, err := s.svc.BulkPublish(ctx, &PageBulkRequest{})
 	if err != nil {
 		return nil, err
@@ -72,7 +73,7 @@ func (s *demoDataSeeder) seed(ctx context.Context) (map[string]interface{}, erro
 	summary["published"] = bulk.Published
 	summary["publishFailed"] = bulk.Failed
 
-	// 3. 演示注册警告（registry 内存存储，重启即失——演示用途）
+	// 3. Demo registration warnings (registry in-memory store, lost on restart — demo only)
 	s.seedRegistrationWarnings(ctx)
 
 	summary["registrationWarnings"] = len(demoWarnings)
@@ -89,7 +90,7 @@ func (s *demoDataSeeder) upsertTerm(ctx context.Context, domain, key, word strin
 	return s.svc.svcCtx.TermDictModel.Upsert(ctx, term)
 }
 
-// seedRegistrationWarnings 通过 registry store 写入演示警告。
+// seedRegistrationWarnings writes the demo warnings through the registry store.
 func (s *demoDataSeeder) seedRegistrationWarnings(ctx context.Context) {
 	if s.svc.svcCtx.RegistryStore == nil {
 		return

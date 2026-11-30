@@ -1,7 +1,8 @@
 package task
 
-// #23：/tasks actor 过滤下推（此前 ListRequest 无 Actor 字段，前端发的参数
-// 被服务端静默丢弃）+ 操作者聚合选项端点（GET /api/v1/tasks/operator-options）。
+// #23: pushes the /tasks actor filter down (ListRequest previously had no Actor
+// field, so the parameter sent by the frontend was silently dropped) plus the
+// operator aggregate-options endpoint (GET /api/v1/tasks/operator-options).
 
 import (
 	"context"
@@ -19,8 +20,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// seedTaskRunWithActor 与既有 seedTaskRun 的差别仅在 actor 维度（#23 聚合
-// 与过滤的测试面）；不复用既有签名是为避免同包 helper 重名。
+// seedTaskRunWithActor differs from the existing seedTaskRun only in the actor
+// dimension (the test surface for #23 aggregation and filtering); it avoids
+// reusing the existing signature to prevent a same-package helper name clash.
 func seedTaskRunWithActor(t *testing.T, svcCtx *svc.ServiceContext, taskID, functionID, actor, status string) {
 	t.Helper()
 	require.NoError(t, model.NewTaskRunModel(svcCtx.DB).Create(context.Background(), &model.TaskRun{
@@ -47,7 +49,7 @@ func TestOperatorOptions_AggregatesDistinctActors(t *testing.T) {
 	seedTaskRunWithActor(t, svcCtx, "t-1", "fn.a", "alice", "succeeded")
 	seedTaskRunWithActor(t, svcCtx, "t-2", "fn.a", "alice", "failed")
 	seedTaskRunWithActor(t, svcCtx, "t-3", "fn.b", "bob", "succeeded")
-	// 空 actor 排除
+	// Empty actor excluded
 	seedTaskRunWithActor(t, svcCtx, "t-4", "fn.a", "", "succeeded")
 
 	s := NewService(svcCtx)
@@ -83,8 +85,9 @@ func TestOperatorOptions_NilRequest(t *testing.T) {
 	assert.Empty(t, resp.Items)
 }
 
-// model.OperatorOptions 用 Scan 聚合，内部走 Rows() → Row processor（不经
-// gorm:query），错误注入须注册在 Row 上（同 executionlog 包手法）。
+// model.OperatorOptions aggregates via Scan, which internally goes through
+// Rows() → the Row processor (not gorm:query), so error injection must be
+// registered on Row (same technique as the executionlog package).
 func TestOperatorOptions_ModelQueryError(t *testing.T) {
 	svcCtx := setupSvcCtx(t)
 	seedTaskRunWithActor(t, svcCtx, "t-1", "fn.a", "alice", "succeeded")
@@ -105,7 +108,7 @@ func TestHandler_OperatorOptions_BindError(t *testing.T) {
 	handler, _ := setupHandler(t)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	// ListRequest.Page 为 int，非数字查询值使绑定失败 → 400
+	// ListRequest.Page is an int, so a non-numeric query value fails binding → 400
 	c.Request, _ = http.NewRequest("GET", "/tasks/operator-options?page=abc", nil)
 	handler.OperatorOptions(c)
 	assert.Equal(t, http.StatusBadRequest, w.Code)

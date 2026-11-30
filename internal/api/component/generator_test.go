@@ -70,7 +70,7 @@ func TestGenerateQueryTemplateSkipsNonCollection(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// stale 检测：契约变化后 List 标记 builtin 模板过期；重新生成后消除。
+// Stale detection: after the contract changes, List marks builtin templates stale; regeneration clears it.
 func TestListMarksStaleBuiltinTemplates(t *testing.T) {
 	db := setupV4DB(t)
 	contract := &model.FunctionContract{
@@ -81,16 +81,16 @@ func TestListMarksStaleBuiltinTemplates(t *testing.T) {
 	require.NoError(t, db.Create(contract).Error)
 
 	h := NewHandler(model.NewComponentTemplateModel(db), contractMdlFromDB(t, db))
-	// 生成（存储与当前契约一致）
+	// Generate (store matches the current contract)
 	require.NoError(t, h.GenerateSingleFunctionTemplates(context.Background(), []*model.FunctionContract{contract}))
 	require.NoError(t, h.GenerateQueryTemplate(context.Background(), contract))
 
-	// 契约未变化 → 不 stale
+	// Contract unchanged → not stale
 	stale := h.computeStaleKeys(context.Background(), "demo", "dev", []model.ComponentTemplate{*storedBuiltin(t, db, "fn--player.list")})
 	assert.Empty(t, stale, "fresh template must not be stale")
 
-	// 契约能力变化（collection_query → action，落库）：
-	// fn--/query-- 两个模板的生成条件消失 → stale
+	// Contract capability changes (collection_query → action, persisted to DB):
+	// the generation conditions of both the fn--/query-- templates disappear → stale
 	contract.Capability = dbenum.CapabilityAction
 	require.NoError(t, db.Model(contract).Update("capability", contract.Capability).Error)
 	items := []model.ComponentTemplate{
@@ -101,7 +101,7 @@ func TestListMarksStaleBuiltinTemplates(t *testing.T) {
 	assert.True(t, stale["fn--player.list"], "视图推导变化必须标记 stale")
 	assert.True(t, stale["query--player.list"], "生成条件消失必须标记 stale")
 
-	// 自定义模板不参与 stale 检测
+	// Custom templates do not participate in stale detection
 	assert.False(t, stale["custom--user"], "custom 模板永不自动标记")
 }
 

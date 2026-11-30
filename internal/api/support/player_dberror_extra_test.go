@@ -1,5 +1,5 @@
-// 覆盖目标：ListFAQs / CreateTicket / ListMyTickets 的 DB 错误分支
-// （gorm 回调注入 Query/Create 错误）。
+// Coverage targets: DB error branches of ListFAQs / CreateTicket /
+// ListMyTickets (gorm callback injection of Query/Create errors).
 package support
 
 import (
@@ -17,8 +17,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// newPlayerFailHandler 建独立内存库并按 op 注入 gorm 回调错误
-// （op 取 "Query" 或 "Create"）。
+// newPlayerFailHandler builds an isolated in-memory DB and injects a gorm
+// callback error per op (op is "Query" or "Create").
 func newPlayerFailHandler(t *testing.T, op string) *PlayerHandler {
 	t.Helper()
 	name := fmt.Sprintf("support_fail_%s", strings.ReplaceAll(t.Name(), "/", "_"))
@@ -51,7 +51,7 @@ func TestListFAQs_DBError(t *testing.T) {
 	c, w := playerReq(http.MethodGet, "/public/support/faqs", "")
 	h.ListFAQs(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque：原文只进日志
+	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: original message goes to logs only
 }
 
 func TestCreateTicket_DBError(t *testing.T) {
@@ -60,7 +60,7 @@ func TestCreateTicket_DBError(t *testing.T) {
 		`{"title":"t","content":"c","playerId":"p-1"}`)
 	h.CreateTicket(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque：原文只进日志
+	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: original message goes to logs only
 }
 
 func TestListMyTickets_DBError(t *testing.T) {
@@ -68,5 +68,5 @@ func TestListMyTickets_DBError(t *testing.T) {
 	c, w := playerReq(http.MethodGet, "/public/support/tickets?playerId=p-1", "")
 	h.ListMyTickets(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque：原文只进日志
+	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: original message goes to logs only
 }

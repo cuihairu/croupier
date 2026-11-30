@@ -17,7 +17,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// splitCSV 纯函数：空串 / 逗号分隔 / 空白项过滤。
+// splitCSV pure function: empty string / comma splitting / blank item filtering.
 func TestSplitCSV_Branches(t *testing.T) {
 	assert.Nil(t, splitCSV(""))
 	assert.Nil(t, splitCSV("   "))
@@ -56,7 +56,7 @@ func postMultipart(r *gin.Engine, path, filename string, content []byte) *httpte
 	return w
 }
 
-// ImportExcel：缺 file 字段 → 400；超 4MB → 400。
+// ImportExcel: missing file field → 400; over 4MB → 400.
 func TestHandler_ImportExcel_Guards(t *testing.T) {
 	r, _ := newImportExcelRouter(t)
 
@@ -73,7 +73,7 @@ func TestHandler_ImportExcel_Guards(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "4MB")
 }
 
-// List 的 service 错误分支：删表后 → 500。
+// List service error branch: after dropping the table → 500.
 func TestHandler_List_ServiceError(t *testing.T) {
 	_, db := newImportExcelRouter(t)
 	svcCtx := &svc.ServiceContext{ConfigVersionModel: model.NewConfigVersionModel(db)}
@@ -88,7 +88,7 @@ func TestHandler_List_ServiceError(t *testing.T) {
 	_ = context.Background()
 }
 
-// ImportExcel 成功路径：multipart 上传合法 xlsx（复用 buildXLSX 构造器）。
+// ImportExcel success path: multipart upload of a valid xlsx (reuses the buildXLSX builder).
 func TestHandler_ImportExcel_Success(t *testing.T) {
 	r, _ := newImportExcelRouter(t)
 	data := buildXLSX(t, map[string][][]string{
@@ -118,7 +118,7 @@ func TestHandler_ImportExcel_Success(t *testing.T) {
 	assert.Contains(t, w.Body.String(), `"rows":1`)
 }
 
-// excel 编译纯函数分支：空行判定 / atoi 兜底 / 当前用户回退。
+// Excel compile pure-function branches: empty-row detection / atoi fallback / current-user fallback.
 func TestExcelCompile_Helpers(t *testing.T) {
 	assert.True(t, rowAllEmpty(nil))
 	assert.True(t, rowAllEmpty([]string{" ", ""}))
@@ -132,7 +132,7 @@ func TestExcelCompile_Helpers(t *testing.T) {
 	assert.Equal(t, "alice", currentExcelUser(context.WithValue(context.Background(), "username", "alice")))
 }
 
-// ImportXLSX 参数守卫分支：空数据 / 超限 / 非 xlsx 字节。
+// ImportXLSX guard branches: empty data / over limit / non-xlsx bytes.
 func TestImportXLSX_Guards(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)

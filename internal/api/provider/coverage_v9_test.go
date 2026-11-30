@@ -1,5 +1,6 @@
-// 覆盖目标：SdkStats handler/service、aggregateSdkLanguages 聚合排序、
-// deleteProviderCaps 删除失败分支、openAPIDocFunctions 扩展字段提取。
+// Coverage targets: SdkStats handler/service, aggregateSdkLanguages aggregation
+// and sorting, deleteProviderCaps delete-failure branches, openAPIDocFunctions
+// extension field extraction.
 package provider
 
 import (
@@ -121,14 +122,14 @@ func TestServiceSdkStatsAggregatesV9(t *testing.T) {
 	if len(resp.Instances) != 6 {
 		t.Fatalf("instances = %d, want 6", len(resp.Instances))
 	}
-	// go(3) > js(1) > unknown(2)? unknown 也是 2 条（p-blank 与 p-ws）。
+	// go(3) > js(1) > unknown(2)? unknown also has 2 entries (p-blank and p-ws).
 	if len(resp.Languages) != 3 {
 		t.Fatalf("languages = %d, want 3", len(resp.Languages))
 	}
 	if resp.Languages[0].Language != "go" || resp.Languages[0].Count != 3 {
 		t.Fatalf("top language = %+v", resp.Languages[0])
 	}
-	// 空白语言/版本归入 unknown
+	// Blank language/version normalized to unknown
 	unknownSeen := false
 	for _, inst := range resp.Instances {
 		if inst.ProviderID == "p-blank" || inst.ProviderID == "p-ws" {
@@ -141,7 +142,7 @@ func TestServiceSdkStatsAggregatesV9(t *testing.T) {
 	if !unknownSeen {
 		t.Fatal("expected blank-language instance normalized to unknown")
 	}
-	// 实例字段透传
+	// Instance fields passed through
 	for _, inst := range resp.Instances {
 		if inst.AgentID != "agent-v9" || inst.GameID != "game-v9" || inst.Env != "prod" {
 			t.Fatalf("instance scope fields wrong: %+v", inst)

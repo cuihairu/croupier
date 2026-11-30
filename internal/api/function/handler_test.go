@@ -129,7 +129,7 @@ func TestHandler_FunctionDetail_ValidRequest(t *testing.T) {
 	svcCtx := setupTestServiceContext(t)
 	createTestFunction(t, svcCtx.DB, "test", "Test Function")
 	h := NewHandler(NewService(svcCtx))
-	// 生产路由为 /functions/:id（uri 参数），单测手动注入路由参数
+	// Production route is /functions/:id (uri param); the unit test injects route params manually
 	ctx, rec := newFunctionTestContext(http.MethodGet, "/api/v1/functions/test", "")
 	ctx.Params = gin.Params{{Key: "id", Value: "test"}}
 
@@ -147,7 +147,7 @@ func TestHandler_FunctionAnalytics_ValidRequest(t *testing.T) {
 
 	svcCtx := setupTestServiceContext(t)
 	h := NewHandler(NewService(svcCtx))
-	// 生产路由为 /functions/:id/analytics（uri 参数），单测手动注入路由参数
+	// Production route is /functions/:id/analytics (uri param); the unit test injects route params manually
 	ctx, rec := newFunctionTestContext(http.MethodGet, "/api/v1/functions/test/analytics", "")
 	ctx.Params = gin.Params{{Key: "id", Value: "test"}}
 
@@ -175,7 +175,7 @@ func TestHandler_FunctionCopy_ValidRequest(t *testing.T) {
 	h.FunctionCopy(ctx)
 
 	// Should process the request
-	// 未 mock 完整 service：200 与 500 均可接受
+	// Full service is not mocked: both 200 and 500 are acceptable
 	if rec.Code != http.StatusOK && rec.Code != http.StatusInternalServerError {
 		t.Fatalf("expected status=200 or 500, got %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -192,14 +192,14 @@ func TestHandler_FunctionInvoke_ValidRequest(t *testing.T) {
 		"payload": {"key": "value"},
 		"mode": "sync"
 	}`)
-	// functionInvoke 前置校验 game scope（中间件职责，单测手动注入）
+	// functionInvoke validates the game scope up front (middleware's job; injected manually in the unit test)
 	ctx.Request = ctx.Request.WithContext(
 		svc.WithGameScope(ctx.Request.Context(), svc.GameScope{GameID: "demo", Env: "dev"}))
 
 	h.FunctionInvoke(ctx)
 
 	// Should process the request
-	// 未 mock 完整 service：200 与 500 均可接受
+	// Full service is not mocked: both 200 and 500 are acceptable
 	if rec.Code != http.StatusOK && rec.Code != http.StatusInternalServerError {
 		t.Fatalf("expected status=200 or 500, got %d body=%s", rec.Code, rec.Body.String())
 	}

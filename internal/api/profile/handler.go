@@ -15,7 +15,7 @@ func NewHandler(service *Service) *Handler {
 	}
 }
 
-// GetProfile 获取个人资料
+// GetProfile fetches the current user's profile
 func (h *Handler) GetProfile(c *gin.Context) {
 	username := c.GetString("username")
 	if username == "" {
@@ -32,7 +32,7 @@ func (h *Handler) GetProfile(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// GetGames 获取我的游戏列表
+// GetGames fetches the current user's game list
 func (h *Handler) GetGames(c *gin.Context) {
 	username := c.GetString("username")
 	if username == "" {
@@ -49,7 +49,8 @@ func (h *Handler) GetGames(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// GetNotificationChannels 报告各通知通道的真实可用性与用户意愿
+// GetNotificationChannels reports the real availability of each notification
+// channel along with the user's preferences
 // （GET /api/v1/profile/notification-channels）。
 func (h *Handler) GetNotificationChannels(c *gin.Context) {
 	username := c.GetString("username")
@@ -57,11 +58,11 @@ func (h *Handler) GetNotificationChannels(c *gin.Context) {
 		response.Unauthorized(c, "未授权")
 		return
 	}
-	// 无出错路径：账号缺失时返回空列表而非 500。
+	// No error path: returns an empty list instead of 500 when the account is missing.
 	response.Success(c, h.service.GetNotificationChannels(c.Request.Context(), username))
 }
 
-// UpdateProfile 更新个人资料
+// UpdateProfile updates the current user's profile
 func (h *Handler) UpdateProfile(c *gin.Context) {
 	username := c.GetString("username")
 	if username == "" {
@@ -84,7 +85,7 @@ func (h *Handler) UpdateProfile(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// ChangePassword 修改密码
+// ChangePassword changes the current user's password
 func (h *Handler) ChangePassword(c *gin.Context) {
 	username := c.GetString("username")
 	if username == "" {
@@ -107,7 +108,7 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// GetPermissions 获取当前用户的权限列表
+// GetPermissions fetches the current user's permission list
 func (h *Handler) GetPermissions(c *gin.Context) {
 	username := c.GetString("username")
 	if username == "" {
@@ -124,7 +125,7 @@ func (h *Handler) GetPermissions(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// UpdateScope 持久化当前游戏/环境选择
+// UpdateScope persists the current game/environment selection
 func (h *Handler) UpdateScope(c *gin.Context) {
 	adminID := c.GetUint("adminID")
 	if adminID == 0 {

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- 构造函数 ----
+// ---- template construction ----
 
 func TestBuildDemoConstantTemplates(t *testing.T) {
 	templates, err := buildDemoConstantTemplates()
@@ -25,13 +25,13 @@ func TestBuildDemoConstantTemplates(t *testing.T) {
 		assert.False(t, tpl.Builtin, "示例模板必须可删除（非 builtin）")
 		assert.Equal(t, "demo", tpl.CreatedBy)
 
-		// LocalizedText 契约：zh-CN / en-US
+		// LocalizedText contract: zh-CN / en-US
 		var name map[string]string
 		require.NoError(t, json.Unmarshal(tpl.Name, &name))
 		assert.Contains(t, name, "zh-CN")
 		assert.Contains(t, name, "en-US")
 
-		// 树：单个 staticForm 节点、单常量字段、带 enum 选项
+		// Tree: a single staticForm node, a single constant field, with enum options
 		var tree []map[string]interface{}
 		require.NoError(t, json.Unmarshal(tpl.Tree, &tree))
 		require.Len(t, tree, 1)
@@ -48,7 +48,7 @@ func TestBuildDemoConstantTemplates(t *testing.T) {
 			assert.NotEmpty(t, p.Enum)
 		}
 	}
-	// 覆盖四类游戏常量
+	// Cover the four kinds of demo game constants
 	for _, want := range []string{
 		"consts--demo-ban-reason",
 		"consts--demo-vip-level",
@@ -59,7 +59,7 @@ func TestBuildDemoConstantTemplates(t *testing.T) {
 	}
 }
 
-// ---- HTTP 幂等种子 ----
+// ---- HTTP idempotent seeding ----
 
 func newSeedDemoRouter(t *testing.T) *gin.Engine {
 	t.Helper()
@@ -73,7 +73,7 @@ func newSeedDemoRouter(t *testing.T) *gin.Engine {
 func TestSeedDemoConstantsIdempotent(t *testing.T) {
 	r := newSeedDemoRouter(t)
 
-	// 第一次：创建 4 个
+	// First call: creates 4
 	w := doReq(r, "POST", "/api/v1/component-templates/seed-demo-constants", "")
 	require.Equal(t, 200, w.Code)
 	var first struct {
@@ -84,7 +84,7 @@ func TestSeedDemoConstantsIdempotent(t *testing.T) {
 	assert.Equal(t, 4, first.Created)
 	assert.Equal(t, 0, first.Skipped)
 
-	// 第二次：全部跳过（幂等，不产生重复）
+	// Second call: everything skipped (idempotent, no duplicates)
 	w = doReq(r, "POST", "/api/v1/component-templates/seed-demo-constants", "")
 	require.Equal(t, 200, w.Code)
 	var second struct {
@@ -95,7 +95,7 @@ func TestSeedDemoConstantsIdempotent(t *testing.T) {
 	assert.Equal(t, 0, second.Created)
 	assert.Equal(t, 4, second.Skipped)
 
-	// 列表可见，且示例可删除（非 builtin）
+	// Visible in the list, and demo entries are deletable (non-builtin)
 	w = doReq(r, "GET", "/api/v1/component-templates?category=常量", "")
 	require.Equal(t, 200, w.Code)
 	var list struct {

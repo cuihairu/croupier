@@ -13,8 +13,9 @@ import (
 )
 
 func opsAlerts(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAlertsRequest) (*OpsAlertsResponse, error) {
-	// 只输出基础设施告警；业务告警（如 schema 破坏性变更）由函数域诊断呈现
-	// 4862：按请求 scope 过滤（当前 scope 告警 + 平台级告警）。
+	// Only infrastructure alerts are listed; business alerts (e.g. schema
+	// breaking changes) surface through the function-domain diagnostics.
+	// 4862: filter by request scope (current-scope alerts + platform-level alerts).
 	scope := svc.GameScopeFromContext(ctx)
 	opts := model.ListAlertsOptions{
 		PaginationOptions: model.NewPagination(1, 1000),
@@ -51,9 +52,10 @@ func opsAlerts(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAlertsRe
 	}, nil
 }
 
-// alertHandleActions 工作流动作 → 状态（风险事件扩展 v1：流转从简，任意
-// 合法动作可流转到不同目标态，审计字段足够追责；高危流转（升级/封号）的
-// 审批钩子留待后续批次）。
+// alertHandleActions workflow action -> status (risk-event extension v1: transitions
+// kept simple — any valid action may move the alert to a different target status, and
+// the audit fields are enough for accountability; approval hooks for high-risk
+// transitions (escalation/ban) are deferred to a later batch).
 var alertHandleActions = map[string]string{
 	"acknowledge": model.AlertHandleAcknowledged,
 	"ignore":      model.AlertHandleIgnored,
@@ -75,7 +77,7 @@ func opsAlertHandle(ctx context.Context, svcCtx *svc.ServiceContext, alertIDStr 
 		return nil, errorx.NewBadRequest("invalid alert id")
 	}
 
-	// 存在性检查：流转不隐式创建，404 而非静默成功。
+	// Existence check: transitions never implicitly create; return 404 instead of silently succeeding.
 	foundAlerts, err := svcCtx.AlertModel.FindByIDs(ctx, []uint{alertID})
 	if err != nil {
 		return nil, err

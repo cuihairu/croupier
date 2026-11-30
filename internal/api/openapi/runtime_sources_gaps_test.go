@@ -13,20 +13,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// RuntimeSources 守卫与过滤补充：无权限拒绝、缺 scope 拒绝、非
-// provider: 前缀会话不展示、RegistryStore 未注入时空列表。
+// RuntimeSources guard and filter extras: unauthenticated callers rejected,
+// missing scope rejected, sessions without the provider: prefix hidden,
+// and an empty list when RegistryStore is not injected.
 func TestRuntimeSourcesServiceGuardsAndFilters(t *testing.T) {
-	// 无权限
+	// No permission
 	noPerm, ctx := setupOpenAPITestServiceWithPermissions(t)
 	_, err := noPerm.RuntimeSources(ctx, &RuntimeSourcesListRequest{})
 	require.Error(t, err)
 
-	// 缺 scope
+	// Missing scope
 	service, scopedCtx := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	_, err = service.RuntimeSources(context.Background(), &RuntimeSourcesListRequest{})
 	require.Error(t, err)
 
-	// 非 provider: 前缀的 Provider 会话（普通本地注册）不进运行时导入清单
+	// Provider sessions without the provider: prefix (plain local registrations)
+	// stay out of the runtime import list
 	store := service.svcCtx.RegistryStore
 	now := time.Now()
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{
@@ -44,7 +46,7 @@ func TestRuntimeSourcesServiceGuardsAndFilters(t *testing.T) {
 	require.Len(t, resp.Items, 1)
 	assert.Equal(t, "provider:shown", resp.Items[0].ProviderID)
 
-	// RegistryStore 未注入：空列表不报错
+	// RegistryStore not injected: empty list without error
 	service.svcCtx.RegistryStore = nil
 	resp, err = service.RuntimeSources(scopedCtx, &RuntimeSourcesListRequest{})
 	require.NoError(t, err)
@@ -52,7 +54,7 @@ func TestRuntimeSourcesServiceGuardsAndFilters(t *testing.T) {
 	assert.Equal(t, 0, resp.Total)
 }
 
-// RuntimeSources handler：成功 200；缺 scope 经统一错误对象 400。
+// RuntimeSources handler: 200 on success; 400 via the unified error object when scope is missing.
 func TestRuntimeSourcesHandler(t *testing.T) {
 	service, scopedCtx := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	handler := NewHandler(service)
@@ -67,7 +69,7 @@ func TestRuntimeSourcesHandler(t *testing.T) {
 
 	rec2 := httptest.NewRecorder()
 	c2, _ := gin.CreateTestContext(rec2)
-	// 权限检查先于 scope 检查：带授权用户但剥离 game scope
+	// Permission check runs before the scope check: authenticated user with game scope stripped
 	userNoScope := context.WithValue(context.Background(), "username", "openapi_tester")
 	c2.Request = httptest.NewRequest(http.MethodGet, "/runtime-sources", nil).WithContext(userNoScope)
 	handler.RuntimeSources(c2)

@@ -1,5 +1,5 @@
-// 覆盖目标：RegisterPlayerRoutes（0%）、queryInt/clampLevel/decodeFAQTags
-// 纯函数矩阵、ListFAQs 无模型分支。
+// Coverage targets: RegisterPlayerRoutes (0%), the queryInt/clampLevel/
+// decodeFAQTags pure function matrix, and the ListFAQs no-model branch.
 package support
 
 import (
@@ -66,12 +66,12 @@ func TestDecodeFAQTags_Variants(t *testing.T) {
 func TestCreateTicket_Validation(t *testing.T) {
 	h := newPlayerHandler(t)
 
-	// 缺 playerID
+	// Missing playerID
 	c, w := playerReq(http.MethodPost, "/public/support/tickets", `{"title":"t","content":"c"}`)
 	h.CreateTicket(c)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 
-	// 空 body 绑定失败
+	// Empty body fails binding
 	c2, w2 := playerReq(http.MethodPost, "/public/support/tickets", `not-json`)
 	h.CreateTicket(c2)
 	assert.Equal(t, http.StatusBadRequest, w2.Code)
@@ -86,12 +86,12 @@ func TestCreateTicket_Success_ThenListMine(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "open")
 
-	// playerId 缺失 → 400
+	// Missing playerId → 400
 	c2, w2 := playerReq(http.MethodGet, "/public/support/tickets", "")
 	h.ListMyTickets(c2)
 	assert.Equal(t, http.StatusBadRequest, w2.Code)
 
-	// 查询自己的工单
+	// Query own tickets
 	c3, w3 := playerReq(http.MethodGet, "/public/support/tickets?playerId=p-1&page=1&pageSize=10", "")
 	h.ListMyTickets(c3)
 	require.Equal(t, http.StatusOK, w3.Code, w3.Body.String())

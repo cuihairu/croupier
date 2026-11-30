@@ -1,6 +1,6 @@
 package configexplorer
 
-// BindingDTO is the API shape of a config source binding（config 已脱敏）.
+// BindingDTO is the API shape of a config source binding (config is already redacted).
 type BindingDTO struct {
 	ID        uint   `json:"id"`
 	GameID    string `json:"gameId"`
@@ -23,7 +23,7 @@ type BindingUpsertRequest struct {
 	Config string `json:"config"`
 }
 
-// EntryDTO mirrors configsource.Entry（保持 lowerCamelCase 契约）.
+// EntryDTO mirrors configsource.Entry (keeping the lowerCamelCase contract).
 type EntryDTO struct {
 	Name    string `json:"name"`
 	Path    string `json:"path"`
@@ -32,12 +32,12 @@ type EntryDTO struct {
 	ModTime string `json:"modTime,omitempty"`
 }
 
-// FileResponse is the file content；二进制（xlsx 等）走 base64.
+// FileResponse is the file content; binary formats (xlsx etc.) travel as base64.
 type FileResponse struct {
 	Path     string `json:"path"`
-	Format   string `json:"format"`           // 按扩展名推断：json/csv/xlsx/lua/python/...
-	Text     string `json:"text,omitempty"`   // 文本内容（文本格式）
-	Base64   string `json:"base64,omitempty"` // 二进制内容（xlsx 等）
+	Format   string `json:"format"`           // inferred from extension: json/csv/xlsx/lua/python/...
+	Text     string `json:"text,omitempty"`   // text content (text formats)
+	Base64   string `json:"base64,omitempty"` // binary content (xlsx etc.)
 	Size     int64  `json:"size"`
 	Writable bool   `json:"writable"`
 }
@@ -46,6 +46,6 @@ type FileResponse struct {
 type WriteRequest struct {
 	SourceID uint   `json:"sourceId"`
 	Path     string `json:"path"`
-	Content  string `json:"content"` // 文本写回（二进制编辑不支持）
-	Reason   string `json:"reason"`  // 应急原因（必填，入审计）
+	Content  string `json:"content"` // text write-back (binary editing not supported)
+	Reason   string `json:"reason"`  // emergency reason (required, recorded in audit)
 }

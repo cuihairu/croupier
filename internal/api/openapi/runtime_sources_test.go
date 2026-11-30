@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// RuntimeSources 列出当前 scope 的运行时导入：仅 provider: 前缀会话、
-// 按 scope 过滤、函数清单稳定排序并标注来源 Agent。
+// RuntimeSources lists the runtime imports of the current scope: only
+// provider:-prefixed sessions, filtered by scope, with the function list
+// stably sorted and the source Agent annotated.
 func TestRuntimeSourcesListsProviderSessionsInScope(t *testing.T) {
 	service, ctx := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	store := service.svcCtx.RegistryStore
@@ -52,7 +53,7 @@ func TestRuntimeSourcesListsProviderSessionsInScope(t *testing.T) {
 	assert.Equal(t, 1, resp.Total)
 }
 
-// 其他 scope 的 provider 会话不可见（scope 隔离）。
+// Provider sessions in other scopes are invisible (scope isolation).
 func TestRuntimeSourcesFiltersByScope(t *testing.T) {
 	service, ctx := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	store := service.svcCtx.RegistryStore
@@ -74,9 +75,11 @@ func TestRuntimeSourcesFiltersByScope(t *testing.T) {
 	assert.Equal(t, 0, resp.Total)
 }
 
-// #27②③：运行时导入条目补充实例元数据、被调用方地址、导入时间与最新
-// 版本高水位；firstSeenUnix/latestVersion 由服务端归一（无观测值回退
-// lastSeenUnix/version），前端无需判零值/空串。
+// #27 items 2+3: runtime import entries add instance metadata, callee
+// address, import time and the latest version high-water mark;
+// firstSeenUnix/latestVersion are normalized server-side (falling back to
+// lastSeenUnix/version when unobserved), so the frontend need not check for
+// zero values/empty strings.
 func TestRuntimeSourcesExposesMetadataAddrAndVersionHistory(t *testing.T) {
 	service, ctx := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	store := service.svcCtx.RegistryStore
@@ -98,7 +101,7 @@ func TestRuntimeSourcesExposesMetadataAddrAndVersionHistory(t *testing.T) {
 			FunctionIDs:   []string{"players.player.list"},
 		}},
 	}))
-	// 快照零值归一：FirstSeenUnix=0 / VersionHWM="" 的会话回退 lastSeen/version
+	// Snapshot zero-value normalization: sessions with FirstSeenUnix=0 / VersionHWM="" fall back to lastSeen/version
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{
 		AgentID:  "fresh-agent",
 		GameID:   "demo-game",

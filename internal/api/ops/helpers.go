@@ -34,9 +34,11 @@ func recordOpsAudit(ctx context.Context, svcCtx *svc.ServiceContext, eventType a
 	}
 }
 
-// enforceRequestScope 把请求体携带的 gameId/env 与认证 scope 比对。
-// 非空请求 scope 且与认证 scope 冲突时返回 403（作用域受限用户不得向越权
-// 游戏/环境提交）；认证 scope 为空（平台级）时不限制。
+// enforceRequestScope compares the gameId/env carried by the request body
+// against the authenticated scope. It returns 403 when a non-empty request
+// scope conflicts with the authenticated scope (scope-restricted users must
+// not submit to out-of-scope games/environments); an empty authenticated
+// scope (platform-level) imposes no restriction.
 func enforceRequestScope(ctx context.Context, gameID, env string) error {
 	scope := svc.GameScopeFromContext(ctx)
 	if scope.GameID != "" && gameID != "" && gameID != scope.GameID {
@@ -50,9 +52,11 @@ func enforceRequestScope(ctx context.Context, gameID, env string) error {
 	return nil
 }
 
-// safeObjectPathPart 校验对象键/本地路径片段不含路径分隔符或遍历序列。
-// role/name/version 参与 deploy 对象键与 agent 暂存路径拼接，须拒绝
-// '/', '\\', ".." 与空值，防任意路径写/对象键逃逸。
+// safeObjectPathPart validates that an object key / local path fragment
+// carries no path separators or traversal sequences. role/name/version take
+// part in assembling deploy object keys and agent staging paths, so '/',
+// '\\', ".." and empty values must be rejected to prevent arbitrary path
+// writes / object key escapes.
 func safeObjectPathPart(value string) (string, error) {
 	v := strings.TrimSpace(value)
 	if v == "" {

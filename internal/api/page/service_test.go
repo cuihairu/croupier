@@ -381,7 +381,7 @@ func TestServiceMenuMountDrivesConsoleMenuAndUnmountRemovesIt(t *testing.T) {
 	consoleService := consoleapi.NewService(pageService.svcCtx)
 	revision := saveTestPageDraft(t, pageService, ctx)
 
-	// 控制台导航由 menu_items 驱动：先建菜单，再发布、挂载页面。
+	// Console navigation is driven by menu_items: create the menu first, then publish and mount the page.
 	menuItem := model.MenuItem{
 		GameID:    "demo-game",
 		Env:       "development",
@@ -399,13 +399,13 @@ func TestServiceMenuMountDrivesConsoleMenuAndUnmountRemovesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, publishResp.Published)
 
-	// 已发布但未挂载：菜单组保留（空组），组下无页面。
+	// Published but not mounted: the menu group is kept (empty group) with no pages under it.
 	unmountedMenu, err := consoleService.Menu(ctx, &consoleapi.ConsoleMenuRequest{Language: "zh-CN"})
 	require.NoError(t, err)
 	require.Len(t, unmountedMenu.Items, 1)
 	assert.Empty(t, unmountedMenu.Items[0].Children)
 
-	// 挂载后菜单组带页面；分组标题来自 menu_items.labels。
+	// After mounting, the menu group carries the page; the group title comes from menu_items.labels.
 	menuID := int64(menuItem.ID)
 	mountResp, err := pageService.SetPageMenu(ctx, &PageMenuUpdateRequest{
 		PageKey: "player.manage",
@@ -438,7 +438,7 @@ func TestServiceMenuMountDrivesConsoleMenuAndUnmountRemovesIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, prodMenu.Items)
 
-	// 解除挂载：页面仍已发布，但不再出现在运行控制台（菜单组保留为空组）。
+	// Unmount: the page stays published but no longer appears in the runtime console (the menu group is kept as an empty group).
 	unmountResp, err := pageService.SetPageMenu(ctx, &PageMenuUpdateRequest{
 		PageKey: "player.manage",
 		MenuID:  nil,
@@ -489,8 +489,8 @@ func TestServicePublishAllowsSharedCategoryKey(t *testing.T) {
 		DraftRevision: &secondResp.DraftRevision,
 	})
 
-	// T-M8 后分类名称由菜单系统（menu_items.labels）统一提供，页面规格
-	// 不再校验 category.labels 一致性，同 category key 的页面可并存发布。
+	// After T-M8, category names are provided uniformly by the menu system (menu_items.labels); the page spec
+	// no longer validates category.labels consistency, so pages sharing a category key can be published side by side.
 	require.NoError(t, err)
 	assert.True(t, resp.Published)
 }
@@ -704,8 +704,8 @@ func TestServicePublishesBasicGeneratedOperationPage(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, publishResp.Published)
 
-	// menu_items 驱动后，未挂菜单的已发布页面不进控制台导航；
-	// 页面内容仍可按 pageKey 直达（Page 接口取发布快照）。
+	// With menu_items driving navigation, published pages without a mounted menu do not enter console navigation;
+	// page content is still reachable directly by pageKey (the Page endpoint serves the published snapshot).
 	menu, err := consoleService.Menu(ctx, &consoleapi.ConsoleMenuRequest{Language: "zh-CN"})
 	require.NoError(t, err)
 	assert.Empty(t, menu.Items)

@@ -1,11 +1,13 @@
 package profile
 
-// 覆盖率巡检 R50：collectUserPermissionSet grants 二循环的空白名角色
-// continue 翼（permissions.go:179）。一循环把空白名角色挡在 roleIDs 外，
-// 但二循环遍历的是 roleModels 原集——空白名角色混入命名角色时，
-// byID 查不到其名 → continue 跳过（防御脏数据：角色名被清空后
-// grants 不得出现空名条目）。既有用例（permissions_test.go）从未
-// 混入空白名角色，故该翼悬空。
+// Coverage sweep R50: the blank-name-role continue wing of the second grants
+// loop in collectUserPermissionSet (permissions.go:179). The first loop keeps
+// blank-name roles out of roleIDs, but the second loop walks the original
+// roleModels set — when a blank-name role is mixed in among named roles, byID
+// cannot find its name → continue skips it (dirty-data defense: once a role
+// name has been cleared, grants must not contain empty-name entries). Existing
+// cases (permissions_test.go) never mix in a blank-name role, so this wing
+// stayed unexercised.
 import (
 	"context"
 	"testing"
@@ -19,12 +21,13 @@ func TestCollectUserPermissionSet_BlankRoleNameSkippedInGrants(t *testing.T) {
 	db := setupTestDB(t)
 	svc := newPermService(t, db)
 	named := createRoleWithPermissions(t, db, "viewer", "user:read")
-	blank := model.Role{Name: "   "} // 未落库的脏形态角色（零 ID 在 byID 必 miss）
+	blank := model.Role{Name: "   "} // dirty-data role never persisted (zero ID always misses in byID)
 
 	set := collectUserPermissionSet(context.Background(), svc, []model.Role{blank, named})
 	assert.Equal(t, []string{"viewer"}, set.Roles, "空白名角色不得进展示列表")
 	assert.Equal(t, []string{"user:read"}, set.PermissionIDs)
 	require.Len(t, set.Resolved.Groups, 1)
-	// grants 面由端点契约测试覆盖；此处只锁「空名不炸、不漏权限」
+	// The grants surface is covered by endpoint contract tests; this case only
+	// pins down "no crash on blank names, no dropped permissions"
 	assert.False(t, set.IsAdmin)
 }

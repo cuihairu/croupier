@@ -16,7 +16,8 @@ func RegisterDraftRoutes(group *gin.RouterGroup, svcCtx *svc.ServiceContext) {
 	handler := NewHandler(pageSvc)
 	group.GET("", handler.ListDrafts)
 	group.GET("/", handler.ListDrafts)
-	// #13：页面涉及资源聚合（过滤下拉选项），静态段优先于 /:pageKey。
+	// #13: pages aggregate related resources (filter dropdown options), so the
+	// static segment must be registered before /:pageKey.
 	group.GET("/resources", handler.Resources)
 	group.GET("/:pageKey", handler.GetDraft)
 	group.PUT("/:pageKey", handler.SaveDraft)
@@ -37,10 +38,13 @@ func RegisterDraftRoutes(group *gin.RouterGroup, svcCtx *svc.ServiceContext) {
 	group.GET("/:pageKey/versions/:versionId", handler.VersionDetail)
 	group.POST("/:pageKey/rollback", handler.Rollback)
 
-	// 契约漂移后的 stale 自动愈合循环（2026-09 自动化收口）：能自动适配的
-	// 页面由系统同步+发布恢复，修不了的留在编辑器告警。多实例并发由草稿
-	// 乐观锁与幂等护栏（无变化不落库）兜底。
-	// bare-background-ok: 进程级启动循环，生命周期与 server 进程一致，
-	// 无请求 ctx 可派生（CR-FIX-22 豁免清单）。
+	// Stale auto-heal loop after contract drift (closed out by automation in
+	// 2026-09): pages that can auto-adapt are recovered by system sync +
+	// publish; the unfixable ones stay as editor warnings. Multi-instance
+	// concurrency is backstopped by draft optimistic locking and idempotency
+	// guards (no DB write when nothing changed).
+	// bare-background-ok: process-level startup loop whose lifecycle matches
+	// the server process; there is no request ctx to derive from
+	// (CR-FIX-22 exemption list).
 	go NewService(svcCtx).StartStaleHealLoop(context.Background(), 5*time.Minute, healStaleOptions{})
 }

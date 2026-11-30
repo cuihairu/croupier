@@ -1,5 +1,6 @@
-// 覆盖目标：opsAgentsList 集群分支（归属表合并/scope 过滤/读取失败回落）、
-// opsMetrics 的 MetricsStore 聚合路径、opsConfig 的 env 回落分支。
+// Coverage targets: the opsAgentsList cluster branch (owner table merge /
+// scope filtering / fallback on read failure), the opsMetrics MetricsStore
+// aggregation path, and the opsConfig env fallback branch.
 package ops
 
 import (
@@ -38,7 +39,7 @@ func TestOpsAgentsList_ClusterOwners_MergeAndScopeFilter(t *testing.T) {
 		},
 	}
 
-	// 全量：local 合并 connected 信息，remote 标 ownerInstance
+	// Full view: local merges the connected info, remote is marked with ownerInstance
 	resp, err := opsAgentsList(context.Background(), svcCtx, &OpsAgentsListRequest{})
 	require.NoError(t, err)
 	byID := map[string]OpsAgentInfo{}
@@ -51,7 +52,7 @@ func TestOpsAgentsList_ClusterOwners_MergeAndScopeFilter(t *testing.T) {
 	assert.False(t, byID["a-remote"].Connected)
 	assert.Equal(t, "peer", byID["a-remote"].OwnerInstance)
 
-	// scope 过滤：只看 g2
+	// Scope filter: only g2
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "g2"})
 	resp2, err := opsAgentsList(ctx, svcCtx, &OpsAgentsListRequest{})
 	require.NoError(t, err)
@@ -109,7 +110,7 @@ func TestOpsMetrics_AggregatesLatestReports(t *testing.T) {
 
 	svcCtx := &svc.ServiceContext{RegistryStore: store, MetricsStore: metricsStore}
 
-	// env 过滤只留 m1；m2 无上报也会被跳过
+	// env filtering keeps only m1; m2 is skipped too because it has no report
 	resp, err := opsMetrics(context.Background(), svcCtx, &OpsMetricsRequest{Env: "prod"})
 	require.NoError(t, err)
 	require.Len(t, resp.Metrics, 1)
@@ -119,7 +120,7 @@ func TestOpsMetrics_AggregatesLatestReports(t *testing.T) {
 	assert.Len(t, m.Disks, 1)
 	assert.Len(t, m.Networks, 1)
 
-	// nil 各组件的空返回分支
+	// Empty-return branch when each component is nil
 	empty, err := opsMetrics(context.Background(), nil, nil)
 	require.NoError(t, err)
 	assert.Empty(t, empty.Metrics)

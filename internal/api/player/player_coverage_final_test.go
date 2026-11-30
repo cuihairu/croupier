@@ -1,8 +1,8 @@
-// 覆盖目标（coverage final）：
-//  1. handler.Detail / handler.Delete 的成功分支（HTTP 层）。
-//  2. service.Update 的 PlayerModel.Update 失败（update callback 注错）。
-//  3. service.Update 的回读 FindOne 失败（query callback 按次注错）。
-//  4. service.Balance 的 UpdateBalance 失败（负余额余额不足）。
+// Coverage targets (coverage final):
+//  1. Success branches of handler.Detail / handler.Delete (HTTP layer).
+//  2. service.Update when PlayerModel.Update fails (error injected via update callback).
+//  3. service.Update when the reload FindOne fails (error injected per call via query callback).
+//  4. service.Balance when UpdateBalance fails (negative amount → insufficient balance).
 package player
 
 import (
@@ -34,9 +34,9 @@ func TestPlayerHandler_DetailAndDelete_Success(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
 	target := "/players/" + strconv.FormatInt(created.ID, 10)
 
-	// Detail 成功 → 200
+	// Detail succeeds → 200
 	assert.Equal(t, http.StatusOK, doJSON(r, http.MethodGet, target, "").Code)
-	// Delete 成功 → 200
+	// Delete succeeds → 200
 	assert.Equal(t, http.StatusOK, doJSON(r, http.MethodDelete, target, "").Code)
 }
 
@@ -80,7 +80,7 @@ func TestPlayerService_Update_ReloadFailure(t *testing.T) {
 	require.NoError(t, err)
 	id := strconv.FormatInt(created.Id, 10)
 
-	// Update 流程 SELECT：FindOne → (UPDATE) → 回读 FindOne；令第 2 次 SELECT 失败。
+	// Update flow SELECTs: FindOne → (UPDATE) → reload FindOne; make the 2nd SELECT fail.
 	var selects int32
 	require.NoError(t, db.Callback().Query().Before("gorm.query").
 		Register("test:player_fail_reload", func(tx *gorm.DB) {

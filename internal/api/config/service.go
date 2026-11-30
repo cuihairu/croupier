@@ -87,8 +87,10 @@ func (s *Service) Upsert(ctx context.Context, req *UpsertRequest) (*UpsertRespon
 	}
 
 	versionData := mapConfigVersion(record, true)
-	// 设计债清理：mapConfigVersion 的 "version" 由 model.ConfigVersion.Version（int）
-	// 直接装箱而来，动态类型恒为 int，原先的 int64/int32 兼容分支不可达，已删除。
+	// Design-debt cleanup: mapConfigVersion's "version" comes straight from
+	// model.ConfigVersion.Version (int) boxed into interface{}, so its dynamic
+	// type is always int; the old int64/int32 compatibility branches were
+	// unreachable and have been removed.
 	version := versionData["version"].(int)
 
 	return &UpsertResponse{
@@ -131,9 +133,11 @@ func (s *Service) SaveConfig(ctx context.Context, id string, req *SaveConfigRequ
 }
 
 // ValidateConfig validates the submitted config content according to the declared format.
-// 设计债清理：纯校验函数无 IO，校验失败以 Valid=false 表达而非 error，不存在出错路径，
-// 故收紧为无 error 返回（原先 handler 侧的 err 分支随之不可达并已删除）；
-// req==nil 降级为空内容校验（nil 安全，唯一调用方 handler 经 bind 恒传非 nil）。
+// Design-debt cleanup: this is a pure validation function with no IO; validation failure is
+// expressed as Valid=false rather than an error and no error path exists, so the signature
+// was tightened to return no error (the handler-side err branch was consequently unreachable
+// and has been removed); req==nil degrades to validating empty content (nil-safe; the only
+// caller, the handler, always passes a non-nil request via bind).
 func (s *Service) ValidateConfig(req *ValidateConfigRequest) *ValidateConfigResponse {
 	if req == nil {
 		req = &ValidateConfigRequest{}
@@ -162,7 +166,8 @@ func (s *Service) ListVersions(ctx context.Context, req *ListVersionsRequest) (*
 	items := make([]ConfigVersionItem, 0, len(versions))
 	for i := range versions {
 		versionData := mapConfigVersion(&versions[i], true)
-		// 设计债清理：version 动态类型恒为 int（见 Upsert 同注），int64/int32 分支已删除。
+		// Design-debt cleanup: version's dynamic type is always int (see the same note in
+		// Upsert); the int64/int32 branches have been removed.
 		version := versionData["version"].(int)
 
 		items = append(items, ConfigVersionItem{
@@ -204,7 +209,8 @@ func (s *Service) GetVersion(ctx context.Context, req *GetVersionRequest) (*GetV
 	}
 
 	versionData := mapConfigVersion(record, true)
-	// 设计债清理：version 动态类型恒为 int（见 Upsert 同注），int64/int32 分支已删除。
+	// Design-debt cleanup: version's dynamic type is always int (see the same note in
+	// Upsert); the int64/int32 branches have been removed.
 	version := versionData["version"].(int)
 
 	return &GetVersionResponse{

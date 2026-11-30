@@ -1,6 +1,7 @@
-// 补齐 ops 包剩余可覆盖分支：registry agents map 含 nil 会话时各列表函数
-// 的防御性 continue（AgentService.List / opsAgentsList / opsMetrics /
-// opsFunctions / opsServices / listNodes）。
+// Covers the remaining reachable branches of the ops package: the defensive
+// continue in each listing function when the registry agents map contains nil
+// sessions (AgentService.List / opsAgentsList / opsMetrics / opsFunctions /
+// opsServices / listNodes).
 package ops
 
 import (
@@ -14,8 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newGhostNilSessionStore 构造一个包含 nil 会话条目的 registry store，
-// 用于触发各列表函数的 nil 守卫（调用方必须持锁，此处按约定加写锁注入）。
+// newGhostNilSessionStore builds a registry store containing a nil session
+// entry, used to trigger the nil guards of each listing function (callers must
+// hold the lock; the write lock is taken here per convention for the injection).
 func newGhostNilSessionStore(t *testing.T) *registry.Store {
 	t.Helper()
 	store := registry.NewStore()
@@ -64,7 +66,7 @@ func TestOpsMetricsSkipsNilSession(t *testing.T) {
 	svcCtx := &svc.ServiceContext{RegistryStore: store, MetricsStore: registry.NewMetricsStore()}
 	resp, err := opsMetrics(context.Background(), svcCtx, &OpsMetricsRequest{})
 	require.NoError(t, err)
-	// nil 会话被跳过，不产生指标行；不因 nil panic 即为通过
+	// nil sessions are skipped and produce no metric rows; passing = no nil panic
 	assert.NotNil(t, resp)
 }
 
@@ -85,7 +87,7 @@ func TestOpsServicesSkipsNilSession(t *testing.T) {
 	svcCtx := &svc.ServiceContext{RegistryStore: store, StartTime: time.Now()}
 	resp, err := opsServices(context.Background(), svcCtx, &OpsServicesRequest{})
 	require.NoError(t, err)
-	// 1 server 自身 + 1 个活跃 agent（nil 会话被跳过）
+	// 1 for the server itself + 1 live agent (nil session skipped)
 	require.Len(t, resp.Services, 2)
 }
 

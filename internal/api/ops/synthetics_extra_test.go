@@ -1,8 +1,9 @@
 package ops
 
-// synthetics_results.go 补测：缺少 gameId/env 查询参数的错误面、DB 未装配的
-// 查询错误透传、以及 window 事件的执行时快照分支（LastReason 与窗口级
-// TargetCategory 兜底）。
+// Additional tests for synthetics_results.go: the error surface when
+// gameId/env query params are missing, pass-through of query errors when the
+// DB is not wired, and the execution-time snapshot branch of window events
+// (LastReason plus the window-level TargetCategory fallback).
 
 import (
 	"encoding/json"
@@ -28,7 +29,7 @@ func TestSyntheticsResultsMissingParams(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = req
 	h.SyntheticsResults(c)
-	// AUD-047：缺参按 400 呈现（原为 500 + 原始消息）。
+	// AUD-047: missing params surface as 400 (previously 500 + the raw message).
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Contains(t, w.Body.String(), "required")
 }
@@ -49,7 +50,8 @@ func TestSyntheticsResultsWindowSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.ProbeEvent{}))
 
-	// window 事件：执行时类别快照只在 Window 内，且窗口级兜底 TargetCategory
+	// Window event: the execution-time category snapshot lives only inside
+	// Window, plus the window-level TargetCategory fallback.
 	winPayload, err := proto.Marshal(&opsv1.AlertEvent{
 		Kind: "probe.window", Window: &opsv1.ProbeWindow{
 			LastReason: "unavailable: timeout", TargetCategory: "third_party",

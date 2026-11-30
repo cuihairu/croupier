@@ -1,8 +1,10 @@
-// 覆盖率巡检第十九轮（wt-api）：service.go ChangePassword 的善后
-// Update 错误翼（400-401）收口——改密成功后清除 must_change_password/
-// 重算 password_expires_at 时存储故障须上抛。注入：复用本包
-// registerFailUpdateCallback 只拦 must_change_password 列的 map 写
-// （UpdatePassword/BumpTokenVersion 均为列名写法，不受影响）。
+// Coverage sweep round 19 (wt-api): closing out the trailing Update error
+// wing (400-401) of service.go ChangePassword — storage failures while
+// clearing must_change_password / recomputing password_expires_at after a
+// successful password change must propagate. Injection: reuse the package's
+// registerFailUpdateCallback, which only intercepts map writes on the
+// must_change_password column (UpdatePassword/BumpTokenVersion both write by
+// column name and are unaffected).
 package profile
 
 import (

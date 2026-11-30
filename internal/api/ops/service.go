@@ -14,9 +14,10 @@ import (
 type Service struct {
 	svcCtx *svc.ServiceContext
 
-	// AUD-024：runbook 终态后台恢复循环按服务生命周期共享单实例——每请求一个
-	// 临时编排器否则各自启动一个永不退出的 worker；服务退出经 svcCtx 的
-	// RegisterCloser 停止。
+	// AUD-024: the runbook terminal-state background recovery loop shares one
+	// instance for the service lifetime — a per-request throwaway orchestrator
+	// would otherwise start its own worker that never exits; shutdown on service
+	// exit goes through svcCtx's RegisterCloser.
 	runbookRecoveryOnce sync.Once
 	runbookRecovery     *runbook.RecoveryLoop
 }
@@ -25,8 +26,10 @@ func NewService(svcCtx *svc.ServiceContext) *Service {
 	return &Service{svcCtx: svcCtx}
 }
 
-// 查询类 ops 服务调用的可注入缝隙：生产实现为同名包级函数（查询链路
-// 恒返回 nil error），函数变量化使 handler 的错误分支可在测试中注入触达。
+// Injectable seam for the query-style ops service calls: production binds the
+// package-level functions of the same names (the query path always returns a
+// nil error); turning them into function variables lets tests inject into the
+// handler's error branches.
 var (
 	opsAgentsListFn       = opsAgentsList
 	opsAgentMetricsFn     = opsAgentMetrics
@@ -145,7 +148,7 @@ func (s *Service) OpsSilenceDelete(ctx context.Context, req *OpsAlertSilenceRequ
 	return opsSilenceDelete(ctx, s.svcCtx, req)
 }
 
-// OpsAlertHandle 风险事件工作流流转（确认/忽略/升级 + 备注）。
+// OpsAlertHandle advances the risk-event workflow (acknowledge/ignore/escalate + note).
 func (s *Service) OpsAlertHandle(ctx context.Context, alertID string, req *OpsAlertHandleRequest) (*OpsAlertHandleResponse, error) {
 	return opsAlertHandle(ctx, s.svcCtx, alertID, req)
 }
@@ -160,7 +163,7 @@ func (s *Service) OpsNodes(ctx context.Context, req *OpsNodesRequest) (*OpsNodes
 	return opsNodesFn(ctx, s.svcCtx, req)
 }
 
-// LBStatsQuery 代理受限 PromQL 查询到配置的 Prometheus（LB 监控）。
+// LBStatsQuery proxies a restricted PromQL query to the configured Prometheus (LB monitoring).
 func (s *Service) LBStatsQuery(ctx context.Context, query string) (interface{}, error) {
 	if s.svcCtx == nil || s.svcCtx.Cluster == nil || s.svcCtx.Cluster.LBStats == nil {
 		return nil, errors.New("lb stats not configured")
@@ -214,7 +217,7 @@ func (s *Service) OpsMaintenanceUpdate(ctx context.Context, req *OpsMaintenanceU
 	return opsMaintenanceUpdate(ctx, s.svcCtx, req)
 }
 
-// 系统维护（OPEN-ISSUES #52）：运行快照 + 检查更新（只检查不升级）。
+// System maintenance (OPEN-ISSUES #52): runtime snapshot + check for updates (check only, no upgrade).
 
 func (s *Service) SystemRuntime(ctx context.Context) *SystemRuntimeResponse {
 	return systemRuntime(s.svcCtx)

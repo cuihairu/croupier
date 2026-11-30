@@ -27,7 +27,7 @@ func newPlatformRouter(t *testing.T) (*gin.Engine, *Service) {
 	return r, service
 }
 
-// Handler.Call 参数绑定失败 → 400
+// Handler.Call parameter binding failure → 400
 func TestHandlerCallBindError(t *testing.T) {
 	r, _ := newPlatformRouter(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/platform/call", bytes.NewReader([]byte("{invalid")))
@@ -36,11 +36,11 @@ func TestHandlerCallBindError(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-// Call 命中 Dispatcher 但 Invoke 失败 → CodeError(500) 经统一错误响应
+// Call reaches the Dispatcher but Invoke fails → CodeError(500) via the unified error response
 func TestHandlerCallDispatcherError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	store := reg.NewStore()
-	// 注册了一个目标函数但没有任何可用 agent 会话 → Invoke 失败
+	// A target function is registered but no agent session is available → Invoke fails
 	_ = store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "a1",
 		Addr:     "127.0.0.1:1",
@@ -61,17 +61,17 @@ func TestHandlerCallDispatcherError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
 
-// ListPlatforms 成功 → writeListPlatformsResponse 成功分支
+// ListPlatforms success → writeListPlatformsResponse success branch
 func TestHandlerListPlatformsSuccess(t *testing.T) {
 	r, _ := newPlatformRouter(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/platform/platforms", nil)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, rec.Body.String(), "{}") // 空平台列表（omitempty）
+	assert.Contains(t, rec.Body.String(), "{}") // empty platform list (omitempty)
 }
 
-// ListMethods 未知平台 → 404 CodeError 分支
+// ListMethods unknown platform → 404 CodeError branch
 func TestHandlerListMethodsNotFound(t *testing.T) {
 	r, _ := newPlatformRouter(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/platform/platforms/nope/methods", nil)
@@ -80,7 +80,7 @@ func TestHandlerListMethodsNotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
-// ListMethods 成功 → writeListMethodsResponse 成功分支
+// ListMethods success → writeListMethodsResponse success branch
 func TestHandlerListMethodsSuccess(t *testing.T) {
 	store := reg.NewStore()
 	_ = store.UpsertAgent(&reg.AgentSession{
@@ -104,7 +104,7 @@ func TestHandlerListMethodsSuccess(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "list_apps")
 }
 
-// Service.Call：Dispatcher 存在但无可用会话 → 500 且 source=extension
+// Service.Call: Dispatcher exists but no session available → 500 with source=extension
 func TestServiceCallDispatcherInvokeError(t *testing.T) {
 	store := reg.NewStore()
 	_ = store.UpsertAgent(&reg.AgentSession{
@@ -125,7 +125,7 @@ func TestServiceCallDispatcherInvokeError(t *testing.T) {
 	assert.Equal(t, "extension", resp.Source)
 }
 
-// discoverExternalPlatforms：svcCtx 为 nil → 空结果
+// discoverExternalPlatforms: nil svcCtx → empty result
 func TestDiscoverExternalPlatformsNilSvcCtx(t *testing.T) {
 	service := NewService(nil)
 	got := service.discoverExternalPlatforms(context.Background())

@@ -1,9 +1,11 @@
 package ops
 
-// 受管程序更新边界物化（agent-supervisor-design §10.4 更新状态+指纹：审计）。
-// 每次尝试（成功 / 回滚完成 / 客户端不可用）都写 execution_logs（source=
-// process_update）——指纹硬要求规定持久查询主入口为本表，按「目标+时间+指纹」
-// 检索；新旧指纹与回滚留痕必须入审计载荷。
+// Materializes the managed-program update boundary (agent-supervisor-design
+// §10.4 update state + fingerprint: audit). Every attempt (success / rollback
+// completed / client unavailable) writes execution_logs (source=
+// process_update) — the fingerprint hard requirement designates this table as
+// the persistent query entry point, searched by "target + time + fingerprint";
+// old/new fingerprints and the rollback trace must land in the audit payload.
 
 import (
 	"context"
@@ -44,28 +46,29 @@ func TestOpsAgentProcessUpdateAudited(t *testing.T) {
 		return &OpsProcessUpdateRequest{AgentID: "agent-1", Name: "demo-app", StagedPath: "/tmp/staged", ExpectedSha256: newFP}
 	}
 
-	// 成功路径：指纹随响应落审计。
+	// Success path: the fingerprint lands in the audit log along with the response.
 	setExecCaller(t, "agent-1", &fakeCaller{respFor: map[uint32]proto.Message{
 		protocol.MsgUpdateProcessRequest: updateResp(true, false, oldFP, newFP, "ok"),
 	}})
 	_, err := opsAgentProcessUpdate(ctx, svcCtx, req())
 	require.NoError(t, err)
 
-	// 回滚路径：wire 调用完成（RolledBack=true）同样留痕——回滚是业务结果。
+	// Rollback path: a completed wire call (RolledBack=true) is recorded too —
+	// rollback is a business outcome.
 	setExecCaller(t, "agent-1", &fakeCaller{respFor: map[uint32]proto.Message{
 		protocol.MsgUpdateProcessRequest: updateResp(false, true, oldFP, newFP, "rolled back"),
 	}})
 	_, err = opsAgentProcessUpdate(ctx, svcCtx, req())
 	require.NoError(t, err)
 
-	// 客户端不可用路径：调用失败留 StatusFail，不留静默空洞。
+	// Client-unavailable path: the failed call leaves StatusFail, no silent gap.
 	setExecCaller(t, "agent-err", &fakeCaller{errOn: map[uint32]error{
 		protocol.MsgUpdateProcessRequest: assert.AnError,
 	}})
 	_, err = opsAgentProcessUpdate(ctx, svcCtx, &OpsProcessUpdateRequest{AgentID: "agent-err", Name: "demo-app", StagedPath: "/tmp/staged", ExpectedSha256: newFP})
 	require.Error(t, err)
 
-	// Writer.Stop 冲刷后逐条核对落库内容。
+	// After Writer.Stop flushes, verify each persisted row one by one.
 	svcCtx.ExecutionLogWriter.Stop()
 	var logs []struct {
 		Source         string
@@ -93,7 +96,8 @@ func TestOpsAgentProcessUpdateAudited(t *testing.T) {
 	assert.Equal(t, 2, byStatus["ok"], "成功与回滚均为 wire 完成的调用")
 	assert.Equal(t, 1, byStatus["error"], "wire 调用失败留 StatusFail")
 
-	// 成功行响应载荷含旧→新指纹；回滚行含 rolledBack=true。
+	// Success row's response payload carries old→new fingerprints; the
+	// rollback row carries rolledBack=true.
 	var successRow, rollbackRow, failRow map[string]interface{}
 	require.NoError(t, json.Unmarshal([]byte(logs[0].ResponseBody), &successRow))
 	assert.Equal(t, true, successRow["success"])

@@ -154,7 +154,7 @@ func TestPageFlow_HandlerNotFoundAndValidation(t *testing.T) {
 	_, err = env.service.SaveDraft(env.ctx, &req)
 	require.Error(t, err)
 
-	// T12 放宽：仅 en-US（存量形态）可通过；全空白仍拒。
+	// T12 relaxation: en-US only (the existing shape) passes; fully blank titles are still rejected.
 	req = base()
 	req.Title = map[string]string{"en-US": "only english"}
 	resp, err := env.service.SaveDraft(env.ctx, &req)
@@ -333,14 +333,14 @@ func TestPageFlow_ListDraftsFilters(t *testing.T) {
 			otherSummary = item
 		}
 	}
-	// #30 关联语义：other.b 的 resourceKey 列是 order，但其 binding 指向
-	// player 资源函数——多资源页在 player 过滤下命中，resources 投影展开
-	// 为去重升序全集。
+	// #30 association semantics: other.b's resourceKey column is order, but its binding
+	// points at player resource functions — a multi-resource page matches under the
+	// player filter, and the resources projection expands to the deduplicated ascending set.
 	assert.True(t, keys["list.a"])
 	assert.True(t, keys["other.b"])
 	assert.Equal(t, []string{"order", "player"}, otherSummary.Resources)
 
-	// 关联中不存在的资源（guild）不命中任何页面
+	// A resource that appears in no association (guild) matches no pages
 	resp, err = env.service.ListDrafts(env.ctx, &PageDraftListRequest{ResourceKey: "guild"})
 	require.NoError(t, err)
 	assert.Empty(t, resp.Items)

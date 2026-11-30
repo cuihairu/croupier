@@ -13,9 +13,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// configHandlerDBSeq 给每次调用发互不重名的内存库。匿名 file::memory:?cache=shared
-// 全进程共用一个实例：-count=3 下上一遍的连接关尽即销毁、下一遍重建空库，
-// 上一遍遗留的 watch 轮询在新库迁移完成前查询 → no such table: config_versions。
+// configHandlerDBSeq hands each call a uniquely named in-memory DB. The
+// anonymous file::memory:?cache=shared shares one instance process-wide:
+// under -count=3 the previous run's connections closing destroys it, the next
+// run rebuilds an empty DB, and a watch poll left over from the previous run
+// queries before the new DB finishes migrating → no such table: config_versions.
 var configHandlerDBSeq uint64
 
 func setupConfigTestDB(t *testing.T) (*Handler, *Service) {
@@ -311,8 +313,9 @@ func TestService_ValidateConfig_InvalidJSON(t *testing.T) {
 func TestService_ValidateConfig_NilRequest(t *testing.T) {
 	_, service := setupConfigTestDB(t)
 
-	// 设计债清理后 req==nil 降级为空内容校验：空 format 走 json 分支，
-	// json.Unmarshal("") 失败 → Valid=false（不再返回 error）。
+	// After the design-debt cleanup, req==nil degrades to empty-content
+	// validation: empty format takes the json branch, json.Unmarshal("") fails
+	// → Valid=false (no longer returns an error).
 	resp := service.ValidateConfig(nil)
 	if resp.Valid {
 		t.Error("expected invalid for nil request (empty content)")
@@ -376,8 +379,9 @@ func TestHandler_Validate_ServiceError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	handler, _ := setupConfigTestDB(t)
 
-	// 设计债清理：ValidateConfig 已收紧为无 error 返回（校验失败以 Valid=false 表达），
-	// handler 侧不再存在 err 分支，unsupported format 走 200 + valid:false。
+	// Design-debt cleanup: ValidateConfig is now tightened to return no error
+	// (validation failure is expressed as Valid=false); the handler side no
+	// longer has an err branch, and unsupported format goes 200 + valid:false.
 	ctx, rec := newConfigTestContext(http.MethodPost, "/api/v1/configs/test/validate", `{"format":"unsupported","content":"data"}`)
 	ctx.Params = gin.Params{{Key: "id", Value: "test"}}
 	handler.Validate(ctx)

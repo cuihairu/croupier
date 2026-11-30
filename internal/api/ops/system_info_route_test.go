@@ -1,8 +1,10 @@
 package ops
 
-// GET /ops/agents/:agentId/system-info 路由面用例：缓存优先 → 隧道 live RPC
-// 回填（§10.5 指纹随 SystemInfo 上行到 API DTO；离线 agent 暖缓存=最后已知
-// 信息锚点）。此前该路由只回 registry 标签 stub，指纹到不了 API 面。
+// Route-level cases for GET /ops/agents/:agentId/system-info: cache first →
+// tunnel live RPC backfill (§10.5: the fingerprint travels with SystemInfo up
+// to the API DTO; a warm cache for an offline agent anchors the last known
+// info). Previously this route only returned registry label stubs, so the
+// fingerprint never reached the API surface.
 
 import (
 	"context"
@@ -37,7 +39,7 @@ func TestOpsAgentSystemInfoLiveAndCached(t *testing.T) {
 	svcCtx := &svc.ServiceContext{RegistryStore: store, SystemInfoCache: registry.NewSystemInfoCache()}
 	ctx := context.Background()
 
-	// 冷缓存：隧道 live RPC，指纹随响应到 DTO。
+	// Cold cache: tunnel live RPC, fingerprint reaches the DTO with the response.
 	setExecCaller(t, "agent-1", &fakeCaller{respFor: map[uint32]proto.Message{
 		protocol.MsgGetSystemInfoRequest: sysInfoResp("host-1", "1111111111111111111111111111111111111111111111111111111111111111"),
 	}})
@@ -47,7 +49,7 @@ func TestOpsAgentSystemInfoLiveAndCached(t *testing.T) {
 	assert.Equal(t, "v2.0.0", resp.SystemInfo.AgentVersion)
 	assert.Equal(t, "1111111111111111111111111111111111111111111111111111111111111111", resp.SystemInfo.AgentBinarySha256)
 
-	// 暖缓存：换一个必然失败的 caller 仍命中缓存（不发起隧道调用）。
+	// Warm cache: with a caller that always fails, the cache still hits (no tunnel call is made).
 	svcCtx.SystemInfoCache.Set("agent-2", sysInfoResp("host-2", "22222222222222222222222222222222222222222222222222222222222222222"))
 	setExecCaller(t, "agent-2", &fakeCaller{errOn: map[uint32]error{
 		protocol.MsgGetSystemInfoRequest: assert.AnError,
@@ -71,7 +73,7 @@ func TestOpsAgentSystemInfoTunnelError(t *testing.T) {
 }
 
 func TestOpsAgentSystemInfoBootTimeFormat(t *testing.T) {
-	// bootTime RFC3339 序列化（DTO 契约）。
+	// bootTime RFC3339 serialization (DTO contract).
 	store := registry.NewStore()
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{AgentID: "agent-3", GameID: "demo", Env: "prod"}))
 	svcCtx := &svc.ServiceContext{RegistryStore: store, SystemInfoCache: registry.NewSystemInfoCache()}

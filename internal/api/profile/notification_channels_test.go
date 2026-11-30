@@ -11,7 +11,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/approvals"
 )
 
-// stubSMS 是「已接入」的测试替身：Configured 由测试控制。
+// stubSMS is a test double for an "integrated" provider: Configured is controlled by the test.
 type stubSMS struct {
 	configured bool
 	provider   string
@@ -27,7 +27,7 @@ func (s *stubSMS) Describe() approvals.SMSProviderInfo {
 	return approvals.SMSProviderInfo{Provider: s.provider, Signature: "sig", Template: "tpl"}
 }
 
-// newChannelService 造一个带指定手机号/邮箱的账号与可选的短信注册表。
+// newChannelService builds an account with the given phone/email and an optional SMS registry.
 func newChannelService(t *testing.T, phone, email string, sms *approvals.SMSRegistry) (*Service, *model.AdminModel) {
 	t.Helper()
 	db := setupTestDB(t)
@@ -44,7 +44,7 @@ func newChannelService(t *testing.T, phone, email string, sms *approvals.SMSRegi
 	if sms != nil {
 		svc = svc.WithSMSRegistry(sms)
 	}
-	// 平台侧状态用固定值，避免依赖 settings 单例（跨包不可控）
+	// Use fixed values for platform-side status to avoid depending on the settings singleton (uncontrollable across packages)
 	svc = svc.WithNotifyBaseStatus(func() NotificationBaseStatus {
 		return NotificationBaseStatus{InAppEnabled: true, EmailEnabled: true}
 	})
@@ -63,7 +63,7 @@ func channelByKey(t *testing.T, resp *NotificationChannelsResponse, key string) 
 }
 
 // ---------------------------------------------------------------- BUG-016
-// 核心不变量：**可用性只由服务商接入状态决定**。
+// Core invariant: **availability is decided solely by the provider integration state**.
 
 func TestNotificationChannels_SMSUnavailableWithoutProvider(t *testing.T) {
 	svc, _ := newChannelService(t, "13800000000", "a@b.c", nil)
@@ -72,7 +72,7 @@ func TestNotificationChannels_SMSUnavailableWithoutProvider(t *testing.T) {
 	sms := channelByKey(t, resp, "sms")
 	assert.False(t, sms.Available, "未接入短信服务商时不得声称可用")
 	assert.Equal(t, "sms provider not configured", sms.Reason)
-	// 关键：用户填了手机号**也不能**变成「已开启」
+	// Key point: a filled-in phone number must still NOT flip the channel to "enabled"
 	assert.True(t, sms.HasTarget, "手机号确实已填写——但这不该让通道变成可用")
 	assert.Nil(t, sms.Info, "未接入时不应返回服务商信息")
 }
@@ -90,7 +90,7 @@ func TestNotificationChannels_SMSAvailableOnceProviderConfigured(t *testing.T) {
 }
 
 func TestNotificationChannels_SMSProviderRegisteredButNotConfigured(t *testing.T) {
-	// 注册了 provider 但凭据不齐 → 仍必须报不可用（Configured 是第二道闸）
+	// A provider is registered but credentials are incomplete → must still report unavailable (Configured is the second gate)
 	reg := approvals.NewSMSRegistry()
 	reg.RegisterSMSProvider(&stubSMS{configured: false, provider: "aliyun"})
 	svc, _ := newChannelService(t, "13800000000", "", reg)
@@ -160,7 +160,7 @@ func TestNotificationChannels_UnknownUserYieldsEmptyList(t *testing.T) {
 	assert.Empty(t, resp.Channels, "账号不存在时返回空列表而非报错")
 }
 
-// ---------------------------------------------------------- SMSRegistry 自身
+// ---------------------------------------------------------- SMSRegistry itself
 
 func TestSMSRegistry_DefaultIsNotConfigured(t *testing.T) {
 	reg := approvals.NewSMSRegistry()

@@ -14,9 +14,10 @@ import (
 
 type Service struct {
 	svcCtx *svc.ServiceContext
-	// discoverFn 是平台发现步骤的可注入缝隙（NewService 中绑定为
-	// discoverExternalPlatforms）。发现结果恒不含空白方法名，ListMethods
-	// 的空白跳过分支仅在注入时可触达。
+	// discoverFn is the injectable seam for the platform-discovery step (bound
+	// to discoverExternalPlatforms in NewService). Discovery results never
+	// contain blank method names, so ListMethods's blank-skip branch is only
+	// reachable via injection.
 	discoverFn func(ctx context.Context) map[string][]string
 }
 
@@ -26,8 +27,9 @@ func NewService(svcCtx *svc.ServiceContext) *Service {
 	return s
 }
 
-// discover 经缝隙路由平台发现：未注入时回退到真实发现逻辑，
-// 保证零值构造的 Service 行为不变。
+// discover routes platform discovery through the seam: when nothing is injected
+// it falls back to the real discovery logic, keeping the zero-value-constructed
+// Service behavior unchanged.
 func (s *Service) discover(ctx context.Context) map[string][]string {
 	if s.discoverFn != nil {
 		return s.discoverFn(ctx)

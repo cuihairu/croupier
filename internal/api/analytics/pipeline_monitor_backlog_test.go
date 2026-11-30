@@ -53,7 +53,7 @@ func newBacklogMonitor(t *testing.T, dead DeadLetterCounter, limit int64) (*Pipe
 	return m, sink
 }
 
-// 验收：同一流全部消费并 ACK 后，即使物理长度（XLEN）很大也不再报积压。
+// Acceptance: after the whole stream is consumed and ACKed, no backlog is reported even when the physical length (XLEN) is large.
 func TestMonitorBacklogNotFiredAfterFullConsume(t *testing.T) {
 	m, sink := newBacklogMonitor(t, &groupCounter{
 		retained: 10000,
@@ -72,14 +72,14 @@ func TestMonitorBacklogFiresOnProgressWithSplit(t *testing.T) {
 	alert := createdAlert(t, sink, "pipe:mq_backlog:events")
 	require.NotNil(t, alert)
 	assert.Equal(t, PipelineAlertStatusFiring, alert.Status)
-	// 拆分披露：未派发 8 + 已派发未 ACK 4（留存 10000 不是积压数）
+	// Split disclosure: 8 undelivered + 4 delivered-but-unacked (the retained 10000 is not the backlog count)
 	assert.Equal(t, int64(8), *alert.Details["undelivered"].(*int64))
 	assert.Equal(t, int64(4), *alert.Details["pendingAck"].(*int64))
 	assert.Equal(t, int64(10000), alert.Details["retained"])
 }
 
-// lag 未知（Redis < 7）但 pending 超阈 → pending 自身即停摆证据，仍触发；
-// details 中未派发为 null（未知），不是 0。
+// lag unknown (Redis < 7) but pending over threshold → pending alone is evidence of a stall, so it still fires;
+// undelivered in details is null (unknown), not 0.
 func TestMonitorBacklogUnknownLagPendingEvidence(t *testing.T) {
 	m, sink := newBacklogMonitor(t, &groupCounter{
 		retained: 10000,
@@ -93,8 +93,8 @@ func TestMonitorBacklogUnknownLagPendingEvidence(t *testing.T) {
 	assert.Equal(t, int64(12), *alert.Details["pendingAck"].(*int64))
 }
 
-// lag 未知且 pending 低于阈值 → 无判决：既不触发也不解除既有告警
-// （DATA-022：未知轮次不构成正向恢复证据）。
+// lag unknown and pending below threshold → no verdict: neither fire nor resolve the existing alert
+// (DATA-022: an unknown round is not positive recovery evidence).
 func TestMonitorBacklogUnknownRoundKeepsFiring(t *testing.T) {
 	sink := &fakeAlertSinkV9{}
 	m := NewPipelineMonitor(sink, &groupCounter{
@@ -110,7 +110,7 @@ func TestMonitorBacklogUnknownRoundKeepsFiring(t *testing.T) {
 	assert.Empty(t, sink.updated, "unknown round must neither fire nor resolve")
 }
 
-// 组信息读取失败 → 未知轮次：不触发、不解除。
+// Group info read failure → unknown round: no firing, no resolving.
 func TestMonitorBacklogGroupErrorIsUnknown(t *testing.T) {
 	sink := &fakeAlertSinkV9{}
 	m := NewPipelineMonitor(sink, &groupCounter{retained: 10000, groupsErr: errors.New("x")})
@@ -123,7 +123,7 @@ func TestMonitorBacklogGroupErrorIsUnknown(t *testing.T) {
 	assert.Empty(t, sink.updated)
 }
 
-// 无消费组 → 组尚未建立（DATA-023 建组从 0 开始），全部留存按未派发计。
+// No consumer group → the group has not been created yet (DATA-023 creates groups from 0), so all retained entries count as undelivered.
 func TestMonitorBacklogMissingGroupCountsAllRetained(t *testing.T) {
 	m, sink := newBacklogMonitor(t, &groupCounter{retained: 50}, 10)
 	m.checkMQBacklog(context.Background())

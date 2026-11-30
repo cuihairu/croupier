@@ -23,10 +23,14 @@ import (
 var memDBSeq int64
 
 func setupTestDB(t *testing.T) *gorm.DB {
-	// 每个用例独立内存库：原来的 "file::memory:?cache=shared" 全进程共用一个库，
-	// 上个用例 defer 关连接即摧毁库、下个连接重建空库 → 表/行凭空消失
-	// （no such table: function_policies，IsOverride 假断言），-count=3 稳定复现。
-	// 名字仍需 cache=shared：同名 file: 内存库要靠它让连接池共用同一实例。
+	// Each case gets its own in-memory DB: the previous "file::memory:?cache=shared"
+	// shared one DB across the whole process; when a previous case's deferred
+	// connection close ran it destroyed the DB, and the next connection rebuilt
+	// an empty one → tables/rows vanished out of nowhere (no such table:
+	// function_policies, false IsOverride assertions), stably reproduced with
+	// -count=3.
+	// cache=shared is still needed in the name: same-named file: in-memory DBs
+	// rely on it so the connection pool shares the same instance.
 	n := atomic.AddInt64(&memDBSeq, 1)
 	db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:policy_memdb_%d?mode=memory&cache=shared", n)), &gorm.Config{})
 	require.NoError(t, err)
@@ -99,10 +103,12 @@ func TestHandler_GetPolicy(t *testing.T) {
 	}{
 		{
 			name: "获取默认medium风险策略",
-			// 专用 function_id：共享 cache=shared 库不清表，TestHandler_SetPolicy
-			// 会给 test.function 写 requireApproval=true 的 manual override；
-			// -shuffle=on 下 SetPolicy 先跑时默认策略断言会被覆盖行污染
-			// （CI 实证 2026-11-12：requireApproval expected false got true）。
+			// Dedicated function_id: the shared cache=shared DB is never wiped
+			// between cases, and TestHandler_SetPolicy writes a manual override
+			// with requireApproval=true onto test.function; under -shuffle=on,
+			// if SetPolicy runs first, the default-policy assertion is polluted
+			// by that override row (CI evidence 2026-11-12: requireApproval
+			// expected false got true).
 			functionID:     "test.getpolicy.medium",
 			riskLevel:      "medium",
 			setupOverride:  false,

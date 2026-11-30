@@ -1,7 +1,8 @@
 package policy
 
-// 覆盖目标：handler.go 中 GetPolicy/SetPolicy/DeletePolicy 的 manager 错误分支、
-// ReloadConfig 的配置文件解析错误分支（通过 DropTable / 写入非法 YAML 触发）。
+// Coverage targets: the manager error branches of GetPolicy/SetPolicy/DeletePolicy
+// in handler.go, plus the ReloadConfig config-file parsing error branch
+// (triggered via DropTable / writing invalid YAML).
 
 import (
 	"bytes"
@@ -24,7 +25,7 @@ import (
 
 var policyCovSeq uint64
 
-// newPolicyCovDB 每个用例独立的内存库，避免 DropTable 影响其他用例。
+// newPolicyCovDB gives each case its own in-memory DB so DropTable cannot affect other cases.
 func newPolicyCovDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	name := fmt.Sprintf("policy_cov_%d", atomic.AddUint64(&policyCovSeq, 1))
@@ -112,7 +113,7 @@ func TestHandlerV2_DeletePolicy_ManagerError(t *testing.T) {
 func TestHandlerV2_ReloadConfig_InvalidYAML(t *testing.T) {
 	handler, _, path := newPolicyCovHandler(t)
 
-	// 覆盖原配置为非法 YAML，触发 loadConfig 的 Unmarshal 错误。
+	// Overwrite the config with invalid YAML to trigger loadConfig's Unmarshal error.
 	invalid := []byte("low: [unclosed\n  broken: {\n")
 	require.NoError(t, os.WriteFile(path, invalid, 0644))
 
@@ -125,10 +126,10 @@ func TestHandlerV2_ReloadConfig_InvalidYAML(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "body=%s", w.Body.String())
 
-	// 恢复合法配置后 reload 应再次成功。
+	// After restoring a valid config, reload should succeed again.
 	require.NoError(t, os.WriteFile(path, []byte("low:\n  require_approval: false\n"), 0644))
 	w2 := httptest.NewRecorder()
 	router.ServeHTTP(w2, req)
 	assert.Equal(t, http.StatusOK, w2.Code)
-	_ = httputil.NewSingleHostReverseProxy // 保持 net/http/httputil 引用（可移除）
+	_ = httputil.NewSingleHostReverseProxy // keep the net/http/httputil import (removable)
 }
