@@ -2937,3 +2937,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 7d6cb4786（i18n: translate remaining batch 44）
   - 完成：54 文件 comment-only 验证 OK（code+strings identical，+130/-129 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test 25 棵目录树 -count=1 EXIT=0（35 pkg 全绿）。全仓权威复扫：3276 文件扫描，CJK 注释文件 0、span 0 —— Go 注释 i18n drain 全量归零。
 - [ ] I18N-DRAIN 收尾 [P1] 接力：扩展 check_no_cjk_comments.py 到 .go + mutation 自测 + 席位 KB 沉淀 + fleetd queue done。
+- [x] I18N-DRAIN 收尾 [P1] 守卫扩展到 .go（docstring/EXTS/ls-files 三处 + 生成物豁免 pkg/pb/ 与 sdks/go/pkg/pb/，与 CLAUDE.md review checklist 排除先例一致）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit b4853c5d8（ci: extend cjk comment gate to go files）
+  - 完成：守卫全仓 OK（exit 0，含 Go）；mutation 自测通过——向 core/logx/logging_test.go 注入中文注释守卫 exit 1 且点名该文件，还原后 exit 0；负对照 internal/telemetry/telemetry_v2_test.go（14 条中文字符串字面量）不被标记，证明字符串/注释区分在 .go 路径同样成立。生成树初扫捕获 32 条（pkg/pb + sdks/go/pkg/pb，源自 .proto 注释、非手写面）后按先例豁免。CI ci.yml:62 直接调用本脚本，无需 workflow 改动。
+  - 全任务终态：全仓 CJK 注释归零（3276 文件权威复扫 0 文件/0 span），批次 38–44 共约 294 文件英译，守卫 .go 扩展落地 CI。任务可 queue done。
