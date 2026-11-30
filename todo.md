@@ -2870,4 +2870,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 27 [P1] internal/logic 第 27 批 Top40 文件翻译（338 条中文注释→英文）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 41cec2a49（i18n: translate internal/logic batch 27）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/logic/... -count=1 EXIT=0（6 pkg ok）。**internal/logic 已清零（77 文件 0 CJK 注释）**。全仓余 713 文件 / 10917 条。
-- [ ] I18N-DRAIN 批次 28 [P1] 接力：internal/service（59 文件），按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 28 [P1] internal/service 第 28 批 Top40 文件翻译（965 条中文注释→英文）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 5dda49e47（i18n: translate internal/service batch 28）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/service/... -count=1 EXIT=0（4 pkg ok）。**internal/service 已清零（59 文件 0 CJK 注释）**。
+- [ ] I18N-DRAIN 批次 29 [P1] 接力：sdks/go（59 文件），按 CJK 注释密度取 Top40，同批纪律不变。
