@@ -75,7 +75,7 @@ func (s *Service) generateMenuFromMenuItems(ctx context.Context, gameID, env, la
 // merge submenus and mounted published pages, sorted by order → localized
 // title → key (same rule the page-driven menu used).
 func consoleMenuItemFromMenu(node *menu.MenuDTO, pagesByMenu map[uint][]pageEntry, lang string) spec.ConsoleMenuItem {
-	// MenuDTO.ID 是 int64（API 契约），挂载映射按模型主键 uint 索引。
+	// MenuDTO.ID is int64 (API contract); the mount map is keyed by the model primary key (uint).
 	menuID := uint(node.ID)
 	children := make([]spec.ConsoleMenuItem, 0, len(node.Children)+len(pagesByMenu[menuID]))
 	for _, child := range node.Children {
@@ -110,7 +110,8 @@ func consoleMenuItemFromMenu(node *menu.MenuDTO, pagesByMenu map[uint][]pageEntr
 		Order:    node.SortOrder,
 		Children: children,
 	}
-	// 菜单未配 icon 时沿用页面驱动菜单的兜底：取组内第一个非空页面图标。
+	// When no icon is configured for the menu, follow the page-driven menu fallback:
+	// use the first non-empty page icon in the group.
 	for _, child := range children {
 		if item.Icon == "" && strings.TrimSpace(child.Icon) != "" {
 			item.Icon = child.Icon

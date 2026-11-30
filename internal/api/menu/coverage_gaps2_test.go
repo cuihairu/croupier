@@ -349,8 +349,9 @@ func TestMenuUpdate_EnsureNoCycleFindError(t *testing.T) {
 	child, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "cyc-child", ParentID: &root.ID, Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// Update 流程 menu_items 查询次序：FindByID(1) → resolveParentID(2) →
-	// ensureNoCycle(3)。前两次放行、第三次注错。
+	// Update flow menu_items query order: FindByID(1) -> resolveParentID(2) ->
+	// ensureNoCycle(3). Let the first two queries pass and inject an error into
+	// the third.
 	registerMenuQueryError(t, service.svcCtx.DB, "gap2:cycle", "", 2)
 
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(root.ID)), ParentID: &child.ID})

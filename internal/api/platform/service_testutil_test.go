@@ -6,5 +6,6 @@ import (
 
 // Split from service_test.go; test bodies moved verbatim.
 
-// platformTestDBSeq 给每次调用发互不重名的内存库（-count=3 残留行会撞 UNIQUE）。
+// platformTestDBSeq hands out uniquely named in-memory databases per call
+// (leftover rows from -count=3 would collide on UNIQUE constraints).
 var platformTestDBSeq atomic.Int64

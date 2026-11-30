@@ -876,8 +876,10 @@ func TestHandler_Create(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "api-backup")
 
-	// Create 的备份执行是异步 goroutine（真实 sqlite 执行器在 t.TempDir 内落盘）：
-	// 必须等执行器到终态再返回，否则 TempDir RemoveAll 与落盘竞态报 directory not empty。
+	// Create runs the backup in an async goroutine (the real sqlite executor
+	// writes files under t.TempDir): wait for the executor to reach a terminal
+	// state before returning, or TempDir RemoveAll races with the writes and
+	// reports "directory not empty".
 	require.Eventually(t, func() bool {
 		var running int64
 		env.db.Model(&model.Backup{}).Where("status = ?", "pending").Count(&running)

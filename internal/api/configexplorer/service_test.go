@@ -6,7 +6,7 @@ import (
 
 func TestMergeMaskedConfig(t *testing.T) {
 	old := `{"addr":"1.2.3.4:6379","password":"hunter2","prefix":"cfg:"}`
-	// 提交值中 password 保持脱敏占位 → 沿用旧凭据；addr 更新
+	// password stays masked in the submitted value → keep the old credential; addr is updated
 	updated := `{"addr":"5.6.7.8:6379","password":"******","prefix":"cfg:"}`
 	merged := mergeMaskedConfig(old, updated)
 	want := `{"addr":"5.6.7.8:6379","password":"hunter2","prefix":"cfg:"}`
@@ -14,19 +14,19 @@ func TestMergeMaskedConfig(t *testing.T) {
 		t.Errorf("merged = %s want %s", merged, want)
 	}
 
-	// 空 config 整体保留旧值
+	// an empty new config keeps the old value wholesale
 	if got := mergeMaskedConfig(old, "  "); got != old {
 		t.Errorf("empty new = %s want old", got)
 	}
 
-	// 旧值不存在该字段时删除占位
+	// when the old value lacks the field, drop the placeholder
 	fresh := `{"addr":"1.1.1.1:6379","password":"******"}`
 	merged = mergeMaskedConfig(`{"addr":"1.1.1.1:6379"}`, fresh)
 	if merged != `{"addr":"1.1.1.1:6379"}` {
 		t.Errorf("orphan placeholder = %s", merged)
 	}
 
-	// DSN 内嵌密码占位沿用
+	// a masked placeholder embedded in the DSN reuses the old password
 	oldDSN := `{"dsn":"user:secret@tcp(1.2.3.4)/db"}`
 	newDSN := `{"dsn":"user:******@tcp(1.2.3.4)/db2"}`
 	merged = mergeMaskedConfig(oldDSN, newDSN)

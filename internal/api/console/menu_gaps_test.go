@@ -125,9 +125,9 @@ func TestServiceMenuAssemblyOrderingAndIconFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resp.Items, 3)
 
-	// Equally-ordered menus sort by localized title: the 乙(U+4E59) codepoint comes
-	// before 甲(U+7532), so 乙组 (beta/gamma) sorts before 甲组 (alpha); equal titles
-	// -> key beta < gamma
+	// Equally-ordered menus sort by localized title: codepoint U+4E59 (the zh-CN
+	// title prefix of beta/gamma) comes before U+7532 (alpha's title), so beta and
+	// gamma sort before alpha; equal titles -> key beta < gamma
 	assert.Equal(t, "beta", resp.Items[0].Key)
 	assert.Equal(t, "gamma", resp.Items[1].Key)
 	assert.Equal(t, "alpha", resp.Items[2].Key)

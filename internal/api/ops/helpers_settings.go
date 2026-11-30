@@ -128,7 +128,8 @@ func opsConfig(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsConfigRe
 			GrafanaExploreURL: snap.GrafanaExploreURL,
 			JaegerURL:         snap.JaegerURL,
 		}
-		// 兼容期：L3 未配置时回落旧内存 store（重启丢失）再回落 env。
+		// Compatibility period: when L3 is unconfigured, fall back to the old
+		// in-memory store (lost on restart), then to env.
 		if svcCtx != nil && svcCtx.OpsStateStore != nil {
 			state := svcCtx.OpsStateStore.Snapshot()
 			if resp.AlertmanagerURL == "" {

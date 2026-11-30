@@ -30,7 +30,7 @@ func (s *Service) Versions(ctx context.Context, req *PageVersionsRequest) (*Page
 		return nil, err
 	}
 	p, _ := s.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, gameID, env, req.PageKey)
-	// 版本随编辑/重发布无上限增长，历史必须分页拉取
+	// Versions grow without bound as pages are edited and republished, so history must be fetched page by page.
 	limit := req.Limit
 	if limit <= 0 {
 		limit = pageVersionDefaultLimit
@@ -130,8 +130,9 @@ func (s *Service) Rollback(ctx context.Context, req *PageRollbackRequest) (*Page
 	if target == nil {
 		return nil, errorx.NewNotFound("page version not found")
 	}
-	// 注：ExpectedDraftRevision 的 nil 检查在函数入口（上方）已完成且 req
-	// 在两处之间未被重新赋值，原此处的重复防御分支为死代码，已删（A 类）。
+	// Note: the nil check for ExpectedDraftRevision already runs at the function
+	// entry (above), and req is not reassigned in between, so the former
+	// redundant defensive branch here was dead code and has been removed (class A).
 	var rolledBack spec.PageSpec
 	if err := json.Unmarshal([]byte(target.SpecJSON), &rolledBack); err != nil {
 		return nil, fmt.Errorf("decode page version: %w", err)

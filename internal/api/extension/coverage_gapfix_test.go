@@ -18,12 +18,12 @@ func TestExtensionGapfix_HandlerSuccessPaths(t *testing.T) {
 	env.seedCatalog(t, "demo.gapfix", "1.0.0", nil)
 	env.seedCatalogReleaseRow(t, "demo.gapfix", "1.1.0", nil)
 
-	// Install 成功（HTTP）
+	// Install success path (HTTP)
 	rec := env.do(t, http.MethodPost, "/api/v1/extensions/installations",
 		`{"extensionId":"demo.gapfix","releaseVersion":"1.0.0","scopeType":"global","scopeId":"global","targetType":"global"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// InstallationList 成功（HTTP，合法 query）
+	// InstallationList success path (HTTP, valid query)
 	rec = env.do(t, http.MethodGet, "/api/v1/extensions/installations?page=1&pageSize=10", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var listResp ExtensionInstallationListResponse
@@ -32,11 +32,11 @@ func TestExtensionGapfix_HandlerSuccessPaths(t *testing.T) {
 	require.Len(t, listResp.Items, 1)
 	id := listResp.Items[0].ID
 
-	// UpdateConfig 成功（HTTP）
+	// UpdateConfig success path (HTTP)
 	rec = env.do(t, http.MethodPut, fmt.Sprintf("/api/v1/extensions/installations/%d/config", id), `{"config":{"gapfix":true}}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// Upgrade 成功（HTTP）
+	// Upgrade success path (HTTP)
 	rec = env.do(t, http.MethodPost, fmt.Sprintf("/api/v1/extensions/installations/%d/upgrade", id), `{"releaseVersion":"1.1.0"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }

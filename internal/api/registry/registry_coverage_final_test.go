@@ -35,8 +35,9 @@ func TestHandler_GetRegistry_ServiceError_UnauthenticatedAdminModel(t *testing.T
 
 	req := httptest.NewRequest(http.MethodPost, "/registry", strings.NewReader("{}"))
 	req.Header.Set("Content-Type", "application/json")
-	// AUD-055：服务层不再做权限检查，AdminModel 缺位的极简上下文不再触发
-	// 500——匿名与已登录调用者同样拿到公开只读目录。
+	// AUD-055: the service layer no longer performs permission checks, so a
+	// minimal context without AdminModel no longer triggers 500 — anonymous and
+	// authenticated callers alike get the public read-only catalog.
 	req = req.WithContext(context.WithValue(req.Context(), "username", "ghost"))
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)

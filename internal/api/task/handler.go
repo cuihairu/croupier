@@ -29,8 +29,9 @@ func (h *Handler) List(c *gin.Context) {
 	response.SuccessList(c, resp.Items, int64(resp.Total), resp.Page, resp.Size)
 }
 
-// OperatorOptions handles GET /api/v1/tasks/operator-options（#23）：
-// 当前 scope 下操作者 distinct 聚合，供 /ops/jobs 过滤下拉消费。
+// OperatorOptions handles GET /api/v1/tasks/operator-options (#23):
+// distinct aggregation of operators under the current scope, consumed by the
+// /ops/jobs filter dropdown.
 func (h *Handler) OperatorOptions(c *gin.Context) {
 	var req ListRequest
 	if err := c.ShouldBindQuery(&req); err != nil {
@@ -61,7 +62,7 @@ func (h *Handler) Start(c *gin.Context) {
 
 func (h *Handler) Detail(c *gin.Context) {
 	var req DetailRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail; keep the population semantics
 	resp, err := h.service.Detail(c.Request.Context(), &req)
 	if err != nil {
 		response.Error(c, err)
@@ -72,7 +73,7 @@ func (h *Handler) Detail(c *gin.Context) {
 
 func (h *Handler) Events(c *gin.Context) {
 	var req EventsRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail; keep the population semantics
 	if err := c.ShouldBindQuery(&req); err != nil {
 		response.Error(c, err)
 		return
@@ -108,7 +109,7 @@ func (h *Handler) Events(c *gin.Context) {
 
 func (h *Handler) Cancel(c *gin.Context) {
 	var req CancelRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // all uri fields are plain strings with no required tags: binding cannot fail; keep the population semantics
 	if err := h.service.Cancel(c.Request.Context(), &req); err != nil {
 		response.Error(c, err)
 		return

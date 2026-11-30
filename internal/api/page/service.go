@@ -19,8 +19,10 @@ import (
 
 const rendererSchemaVersion = "page-spec:1"
 
-// 测试注入缝隙：默认值与生产行为完全一致，仅用于在测试中注入故障以
-// 覆盖真实输入下不可达的防御分支（对齐 internal/policy/manager.go 惯例）。
+// Test injection seams: the defaults match production behavior exactly and
+// exist only so tests can inject failures to cover defensive branches that are
+// unreachable with real input (following the internal/policy/manager.go
+// convention).
 var (
 	currentUsername             = logicutils.CurrentUsername
 	pageJSONMarshal             = json.Marshal

@@ -48,7 +48,7 @@ func (h *Handler) Create(c *gin.Context) {
 // Detail handles the request to get player details
 func (h *Handler) Detail(c *gin.Context) {
 	var req PlayerDetailRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // uri fields are all string and none is required: binding never fails, keep the fill semantics
 
 	resp, err := h.service.Detail(c.Request.Context(), &req)
 	if err != nil {
@@ -61,7 +61,7 @@ func (h *Handler) Detail(c *gin.Context) {
 // Update handles the request to update a player
 func (h *Handler) Update(c *gin.Context) {
 	var req PlayerUpdateRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // uri fields are all string and none is required: binding never fails, keep the fill semantics
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Error(c, err)
 		return
@@ -78,7 +78,7 @@ func (h *Handler) Update(c *gin.Context) {
 // Delete handles the request to delete a player
 func (h *Handler) Delete(c *gin.Context) {
 	var req PlayerDeleteRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // uri fields are all string and none is required: binding never fails, keep the fill semantics
 
 	if err := h.service.Delete(c.Request.Context(), &req); err != nil {
 		response.Error(c, err)
@@ -90,7 +90,7 @@ func (h *Handler) Delete(c *gin.Context) {
 // Balance handles the request to adjust player balance
 func (h *Handler) Balance(c *gin.Context) {
 	var req PlayerBalanceRequest
-	_ = c.ShouldBindUri(&req) // uri 字段均为 string 且无 required：绑定不会失败，保留填充语义
+	_ = c.ShouldBindUri(&req) // uri fields are all string and none is required: binding never fails, keep the fill semantics
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Error(c, err)
 		return

@@ -10,8 +10,9 @@ import (
 )
 
 func opsBackupsList(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsBackupsListRequest) (*OpsBackupsListResponse, error) {
-	// OPS-008：按请求 scope 过滤（游戏域控制台只看本 scope 的备份；平台级
-	// 调用无 scope 时全量，与旧行为兼容）。
+	// OPS-008: filter by the request scope (game-domain consoles only see
+	// backups in their own scope; platform-level calls without a scope get
+	// the full list, matching the old behavior).
 	scope := svc.GameScopeFromContext(ctx)
 	opts := model.ListBackupsOptions{
 		PaginationOptions: model.NewPagination(1, 1000),

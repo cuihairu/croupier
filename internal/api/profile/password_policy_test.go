@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// OPEN-ISSUES #20 回归：自助修改密码后解除密码策略标记——
-// must_change_password 清零、password_expires_at 置空（新密码视为干净状态），
-// 下次登录不再被强制改密。
+// OPEN-ISSUES #20 regression: changing the password via self-service clears
+// the password-policy flags — must_change_password is reset and
+// password_expires_at is cleared (the new password counts as a clean state),
+// so the next login no longer forces a password change.
 
 func TestService_ChangePassword_ClearsPasswordPolicy(t *testing.T) {
 	db := setupTestDB(t)

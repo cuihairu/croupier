@@ -82,7 +82,7 @@ func TestCoverageFFilterAccessibleTreeDefensiveInvariants(t *testing.T) {
 }
 
 // When Update is given all-blank labels, validateLabels reports
-// "菜单名称不能为空" — covering the validateLabels failure branch inside Update
+// "menu label must not be empty" — covering the validateLabels failure branch inside Update
 // (this branch lies outside the SetLabels-always-nil argument and is a
 // reachable real validation path).
 func TestCoverageFUpdateBlankLabelsRejected(t *testing.T) {

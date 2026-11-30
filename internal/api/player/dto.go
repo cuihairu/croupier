@@ -9,7 +9,7 @@ type Player struct {
 	Phone     string `json:"phone"`
 	GameId    string `json:"gameId"`
 	Status    int    `json:"status"`  // 1:active 0:banned 2:suspended
-	Balance   int64  `json:"balance"` // 游戏货币
+	Balance   int64  `json:"balance"` // balance in game currency
 	Level     int    `json:"level"`
 	Vip       int    `json:"vip"`
 	CreatedAt string `json:"createdAt"`

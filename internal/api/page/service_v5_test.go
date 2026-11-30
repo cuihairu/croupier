@@ -123,7 +123,8 @@ func TestDiagnosticsFromJSONV5_InvalidJSON(t *testing.T) {
 // hasDefaultLocale
 // ---------------------------------------------------------------------------
 
-// T12 放宽：任一 locale 非空即过（默认名称必填、翻译可选）。
+// T12 relaxation: any non-empty locale passes (the default name is required,
+// translations are optional).
 func TestHasDefaultLocaleV5(t *testing.T) {
 	assert.False(t, hasDefaultLocale(nil))
 	assert.False(t, hasDefaultLocale(map[string]string{}))

@@ -1059,11 +1059,11 @@ func TestValidatePageSpecV2(t *testing.T) {
 	assert.True(t, found)
 }
 
-// SUI-021: 保存/校验路径（非 publish）也要看到表单呈现校验诊断。
+// SUI-021: the save/validate path (non-publish) must also surface form presentation diagnostics.
 func TestValidatePageSpecV2SurfacesFormDiagnostics(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read")
 
-	// 非法宽度与非兼容控件必须出现在 validatePageSpec(publish=false) 的诊断中。
+	// Invalid widths and incompatible widgets must appear in the diagnostics of validatePageSpec(publish=false).
 	diags := service.validatePageSpec(ctx, spec.PageSpec{
 		Type: spec.PageTypeOperation,
 		Operation: &spec.OperationPageSpec{

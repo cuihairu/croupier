@@ -142,7 +142,7 @@ func currentApprovalActor(ctx context.Context) string {
 // rule" would be merely descriptive data.
 //
 // Semantics chosen for the two-person rule (2026-11-26 supplement ③): the two
-// halves coexist (并存), not either/or:
+// halves coexist (both in force), not either/or:
 //   - the requester (record.Actor) may never review their own request; under
 //     two_person this holds regardless of the global allowSelfApprove switch;
 //   - the approval record holds exactly one terminal decision (the store

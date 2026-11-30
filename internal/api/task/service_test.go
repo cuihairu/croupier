@@ -26,9 +26,11 @@ func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	// 并发用例共享同一 :memory: 库：glebarez 的 :memory: 每个池化连接是
-	// 独立空库，负载下开第二条连接会拿到没有表的库（并发读即 500
-	// "no such table: task_runs"）。钉死单连接串行化访问。
+	// Concurrent cases share one :memory: database: with glebarez, each pooled
+	// connection to :memory: is an independent empty database, so under load a
+	// second connection gets a database with no tables (concurrent reads then
+	// fail with 500 "no such table: task_runs"). Pin a single connection to
+	// serialize access.
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

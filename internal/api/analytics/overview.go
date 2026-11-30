@@ -253,8 +253,8 @@ func dailyPeakOnline(ctx context.Context, m *model.BehaviorModel, gameID, env st
 // rest of the relational overview trends use (DATE(occurred_at)) and the meta
 // declares it. A day counts as observed when ANY event row falls on it: a day
 // with rows but no liveness events has a real zero peak, while a day without
-// rows was never measured (缺测) — it is excluded from points and counted in
-// the meta, so absence is never presented as a zero.
+// rows was never measured (missing data) — it is excluded from points and
+// counted in the meta, so absence is never presented as a zero.
 func peakOnlineFromRows(rows []model.RealtimeBucketRow, start, end time.Time, sampled bool) *PeakOnlineReport {
 	interval := peakOnlineBucketInterval
 	if interval <= 0 {

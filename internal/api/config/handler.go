@@ -97,8 +97,9 @@ func (h *Handler) Validate(c *gin.Context) {
 		response.BadRequest(c, err.Error())
 		return
 	}
-	// 设计债清理：ValidateConfig 为纯校验、无 error 出口（校验失败以 Valid=false 表达），
-	// 原 err 分支不可达已随 service 签名收紧删除。
+	// Design-debt cleanup: ValidateConfig is pure validation with no error
+	// exit (validation failure is expressed as Valid=false); the unreachable
+	// original err branch was removed when the service signature was tightened.
 	response.Success(c, h.service.ValidateConfig(&req))
 }
 

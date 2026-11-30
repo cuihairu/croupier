@@ -64,9 +64,10 @@ func requireScope(ctx context.Context) (string, string, error) {
 	return gameID, env, nil
 }
 
-// normalizeLanguage 归一化为 BCP47 canonical 形态（语言小写、region 大写，
-// 如 zh-tw → zh-TW）。此前盲目 ToLower 使 ja-JP 等请求永不命中 map 里
-// canonical 键，多语言排序静默失效。
+// normalizeLanguage normalizes to the BCP47 canonical form (language lowercase,
+// region uppercase, e.g. zh-tw → zh-TW). A previous blind ToLower made requests
+// like ja-JP never match the canonical keys in the map, silently breaking
+// multilingual sorting.
 func normalizeLanguage(lang string) string {
 	lang = strings.TrimSpace(lang)
 	if lang == "" {
@@ -112,7 +113,8 @@ func getLocalizedText(labels spec.LocalizedText, lang, fallback string) string {
 	return fallback
 }
 
-// pageEntry 是挂载到菜单的已发布页面在控制台菜单中的条目形态。
+// pageEntry is the entry shape a published page mounted into the menu takes
+// within the console menu.
 type pageEntry struct {
 	key   string
 	title spec.LocalizedText

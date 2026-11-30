@@ -1,5 +1,5 @@
-// 覆盖目标：page handler 的 RebuildProposals（0%）与 Validate/Rollback 的
-// service 错误路径。
+// Coverage targets: RebuildProposals in the page handler (0%) and the service
+// error paths of Validate/Rollback.
 package page
 
 import (
@@ -19,7 +19,7 @@ func TestHandler_RebuildProposals_EmptyScope(t *testing.T) {
 	ctx.Request = ctx.Request.WithContext(svcCtx)
 	handler.RebuildProposals(ctx)
 
-	// 空库重建：成功返回（无 proposal 可比对/发布）
+	// Rebuild on an empty database: succeeds (no proposals to compare/publish)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 

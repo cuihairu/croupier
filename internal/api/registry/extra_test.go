@@ -815,9 +815,11 @@ func TestService_GetRegistry_AuthorizedUser(t *testing.T) {
 	}
 	service := NewService(svcCtx)
 
-	// AUD-055：registry 读面是有意设计的公开只读目录，服务层不再做权限
-	// 检查——已登录调用者与匿名调用者看到同一目录（旧「带用户名才查权限」
-	// 的条件分支属权限倒挂，已移除）。
+	// AUD-055: the registry read surface is an intentionally public read-only
+	// catalog; the service layer no longer performs permission checks —
+	// authenticated and anonymous callers see the same catalog (the old
+	// "only check permissions when a username is present" conditional was an
+	// inverted permission check and has been removed).
 	ctx := context.WithValue(context.Background(), "username", "testuser")
 	ctx = context.WithValue(ctx, "adminID", uint(1))
 
@@ -832,7 +834,8 @@ func TestService_GetRegistry_UnauthorizedUser(t *testing.T) {
 	}
 	service := NewService(svcCtx)
 
-	// AUD-055：无权限的已登录调用者同样放行（公开只读目录，无权限倒挂）。
+	// AUD-055: authenticated callers without permissions are allowed through
+	// as well (public read-only catalog, no inverted permission check).
 	ctx := context.WithValue(context.Background(), "username", "noperm")
 	ctx = context.WithValue(ctx, "adminID", uint(999))
 

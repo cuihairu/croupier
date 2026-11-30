@@ -8,7 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// U6 模板参数化：validateTemplateParams 契约（key 唯一/nodeId 存在/prop 白名单）。
+// U6 template parameterization: validateTemplateParams contract
+// (unique keys / existing nodeId / prop allowlist).
 
 func treeJSON(t *testing.T, nodes string) json.RawMessage {
 	t.Helper()
@@ -52,7 +53,7 @@ func TestValidateTemplateParams(t *testing.T) {
 		assert.Nil(t, out)
 		assert.ErrorContains(t, err, "不存在于 tree")
 
-		// 子树节点合法
+		// subtree nodes are valid targets
 		out, err = validateTemplateParams(json.RawMessage(`[{"key":"a","nodeId":"form","prop":"title"}]`), tree)
 		require.NoError(t, err)
 		assert.NotNil(t, out)

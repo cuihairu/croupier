@@ -1262,13 +1262,14 @@ func TestOpenAPIResponseSchemaFallbackCodes(t *testing.T) {
 	assert.Equal(t, "", openAPIMediaSchemaJSON(noSchemaContent))
 }
 
-// SUI-007：响应 schema 派生确定性——同一文档（多状态码、多媒体类型）重复
-// 导入恒推导出同一 schema，不因 map 迭代顺序漂移。
+// SUI-007: response schema derivation determinism — repeatedly importing the
+// same document (with multiple status codes and media types) always derives
+// the same schema, regardless of map iteration order.
 func TestOpenAPIResponseSchemaDeterministic(t *testing.T) {
 	objSchema := &openapi3.SchemaRef{Value: openapi3.NewObjectSchema()}
 	arrSchema := &openapi3.SchemaRef{Value: openapi3.NewArraySchema()}
 
-	// 多 2xx 码：200 优先，否则升序（202 先于 204）。
+	// Multiple 2xx codes: 200 wins, otherwise ascending order (202 before 204).
 	responses := openapi3.NewResponses()
 	responses.Set("204", &openapi3.ResponseRef{Value: &openapi3.Response{
 		Description: &[]string{"no content"}[0],
@@ -1284,7 +1285,7 @@ func TestOpenAPIResponseSchemaDeterministic(t *testing.T) {
 		assert.NotContains(t, openAPIResponseSchema(op), "array", "202 (ascending) must win over 204")
 	}
 
-	// 多媒体类型：字典序第一且带 schema 的条目胜出（merge-patch+json < xml）。
+	// Multiple media types: the lexicographically first entry that carries a schema wins (merge-patch+json < xml).
 	content := openapi3.Content{
 		"application/xml":              {Schema: arrSchema},
 		"application/merge-patch+json": {Schema: objSchema},

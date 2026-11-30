@@ -91,8 +91,9 @@ func openAPIDocFunctions(doc *openapi3.T) []map[string]interface{} {
 	functions := make([]map[string]interface{}, 0)
 
 	for path, pathItem := range doc.Paths.Map() {
-		// kin-openapi v0.144.0 的 PathItem.Operations() 只收集非 nil 的操作字段，
-		// 返回的 map 值恒非 nil，原 op == nil 防御分支为死代码，已删除。
+		// kin-openapi v0.144.0's PathItem.Operations() only collects non-nil
+		// operation fields, so the returned map values are always non-nil; the
+		// original op == nil defensive branch was dead code and has been removed.
 		for method, op := range pathItem.Operations() {
 
 			fn := map[string]interface{}{
@@ -199,6 +200,7 @@ func refreshProviderTimestamp(store *reg.Store, caps reg.OpenAPIProviderCaps) {
 		return
 	}
 	caps.UpdatedAt = time.Now()
-	// 与 control_handler 同款：注册失败不阻断契约聚合主流程
+	// Same as control_handler: an upsert failure must not block the main
+	// contract aggregation flow
 	_ = store.UpsertOpenAPIProvider(caps)
 }

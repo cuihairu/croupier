@@ -350,7 +350,8 @@ func TestValidateConfigContent(t *testing.T) {
 			content: "  ",
 			wantErr: true,
 		},
-		// lua/python 脚本式配置：非空即通过（语法由编辑器/游戏侧兜底）
+		// lua/python script-style configs: pass as long as non-empty (syntax is
+		// backed by the editor/game side)
 		{
 			name:    "lua config",
 			format:  "lua",

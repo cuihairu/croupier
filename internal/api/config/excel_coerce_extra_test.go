@@ -1,4 +1,4 @@
-// 覆盖目标：excel 编译的 validCellType/coerceCell 类型转换矩阵。
+// Coverage target: the validCellType/coerceCell type coercion matrix of the excel compiler.
 package config
 
 import (
@@ -32,7 +32,7 @@ func TestCoerceCell_Matrix(t *testing.T) {
 	_, err = coerceCell("abc", "float")
 	require.Error(t, err)
 
-	// bool 多形态
+	// bool in multiple spellings
 	v, err = coerceCell("true", "bool")
 	require.NoError(t, err)
 	assert.Equal(t, true, v)
@@ -45,7 +45,7 @@ func TestCoerceCell_Matrix(t *testing.T) {
 	_, err = coerceCell("maybe", "bool")
 	require.Error(t, err)
 
-	// string 直通
+	// string passthrough
 	v, err = coerceCell("raw", "string")
 	require.NoError(t, err)
 	assert.Equal(t, "raw", v)

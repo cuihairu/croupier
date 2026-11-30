@@ -181,7 +181,7 @@ func TestNormalizeLocaleKeys_V7(t *testing.T) {
 	}
 }
 
-// --- hasDefaultLocale（T12 放宽：任一 locale 非空即过）---
+// --- hasDefaultLocale (T12 relaxation: passes when any locale is non-empty) ---
 func TestHasDefaultLocale_V7(t *testing.T) {
 	assert.False(t, hasDefaultLocale(nil))
 	assert.False(t, hasDefaultLocale(spec.LocalizedText{}))

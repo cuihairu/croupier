@@ -34,8 +34,9 @@ func (h *Handler) GetSpec(c *gin.Context) {
 }
 
 // GetDocument handles the request to get aggregated OpenAPI document
-// 设计债清理：service.GetDocument 已收紧为无 error 返回（BuildOpenAPISpec
-// 为纯组装无出错路径），原 err 分支不可达已删除。
+// Design-debt cleanup: service.GetDocument has been tightened to return no
+// error (BuildOpenAPISpec is pure assembly with no failure path), so the
+// formerly unreachable err branch has been removed.
 func (h *Handler) GetDocument(c *gin.Context) {
 	var req GetDocumentRequest
 	response.Success(c, h.service.GetDocument(c.Request.Context(), &req))
@@ -47,7 +48,7 @@ func (h *Handler) BatchGetSpec(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	// 设计债清理：service.BatchGetSpec 已收紧为无 error 返回。
+	// Design-debt cleanup: service.BatchGetSpec has been tightened to return no error.
 	response.Success(c, h.service.BatchGetSpec(c.Request.Context(), &req))
 }
 
@@ -139,7 +140,7 @@ func (h *Handler) ListSources(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// RuntimeSources 列出当前 scope 的运行时导入（Agent 侧 openapi provider 会话）。
+// RuntimeSources lists the runtime imports for the current scope (Agent-side openapi provider sessions).
 func (h *Handler) RuntimeSources(c *gin.Context) {
 	resp, err := h.service.RuntimeSources(c.Request.Context(), &RuntimeSourcesListRequest{})
 	if err != nil {

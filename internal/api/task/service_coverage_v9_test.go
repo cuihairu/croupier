@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeRuntimeV9 是 TaskRuntime 的可配置替身，用于覆盖 service 的错误分支。
+// fakeRuntimeV9 is a configurable stand-in for TaskRuntime, used to cover the service's error branches.
 type fakeRuntimeV9 struct {
 	startErr error
 	lastReq  *sdkv1.InvokeRequest
@@ -118,7 +118,7 @@ func TestServiceStartV9_FindContractError(t *testing.T) {
 func TestServiceStartV9_LoadAdminError(t *testing.T) {
 	svcCtx := setupSvcCtx(t)
 	taskSvc := &Service{svcCtx: svcCtx, runtime: &fakeRuntimeV9{findFn: &model.FunctionContract{}}}
-	// 带 scope 但不带 username：LoadCurrentAdmin 必须失败。
+	// Scope but no username: LoadCurrentAdmin must fail.
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "test-game", Env: "test-env"})
 
 	_, err := taskSvc.Start(ctx, &StartRequest{FunctionID: "player.ban"})
@@ -182,7 +182,7 @@ func TestServiceStartV9_NilParamsDefaultPayloadAndMetadata(t *testing.T) {
 	assert.Equal(t, "fake-task-v9", resp.TaskID)
 	assert.Equal(t, tasks.StatusDispatching, resp.Status)
 
-	// Params 为 nil 时应补空对象，metadata 记录 scope 与操作者。
+	// A nil Params should be filled with an empty object; metadata records the scope and actor.
 	require.NotNil(t, rt.lastReq)
 	assert.JSONEq(t, "{}", string(rt.lastReq.GetPayload()))
 	assert.Equal(t, "test-game", rt.lastReq.Metadata["gameId"])
@@ -215,7 +215,7 @@ func TestServiceDetailV9_ScopeForbidden(t *testing.T) {
 	codeErr, ok := err.(*errorx.CodeError)
 	require.True(t, ok)
 	assert.Equal(t, "permission_denied", codeErr.ErrorCode())
-	// 无权调用方不得从 details 反推目标任务作用域（scope 泄露）。
+	// An unauthorized caller must not be able to infer the target task's scope from details (scope leak).
 	assert.NotContains(t, codeErr.Details, "taskId")
 	assert.NotContains(t, codeErr.Details, "taskScope")
 	assert.Contains(t, codeErr.Message, "无权访问该任务")

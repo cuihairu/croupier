@@ -120,7 +120,7 @@ func TestCheckDatabaseHealth_ExecError(t *testing.T) {
 
 	result := checkDatabaseHealth(ctx, svcCtx)
 	assert.False(t, result["ok"].(bool))
-	// AUD-056：响应只带稳定码，底层驱动错误细节（可含 DSN/host 片段）只进日志。
+	// AUD-056: the response carries only a stable code; underlying driver error details (which may include DSN/host fragments) go to the log only.
 	assert.Equal(t, "database_error", result["error"])
 	assert.NotContains(t, result["error"], "interrupted")
 	assert.Contains(t, result, "latencyMs")
