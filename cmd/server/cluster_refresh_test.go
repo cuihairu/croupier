@@ -15,11 +15,11 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// refreshOwnerFake 只驱动 ListAliveOwners（refreshRemoteSnapshots 的唯一
-// 归属表入口），其余方法 no-op。
+// refreshOwnerFake drives only ListAliveOwners (the single owner-table entry
+// point of refreshRemoteSnapshots); all other methods are no-ops.
 type refreshOwnerFake struct {
 	recs []cluster.AgentOwnerRecord
-	// listErr 非空时 ListAliveOwners 报错（归属表不可达分支验证）。
+	// When listErr is non-nil, ListAliveOwners fails (owner table unreachable branch).
 	listErr error
 }
 
@@ -48,8 +48,8 @@ func (f *refreshOwnerFake) SelfOwnerScope(context.Context, string) (string, stri
 }
 func (f *refreshOwnerFake) SetMesh(*cluster.MeshInterconnect) {}
 
-// newRefreshFixture：内存 registry store（本地快照）+ 独立 sqlite（共享
-// agent_sessions 快照表，DB 侧真相）。
+// newRefreshFixture: in-memory registry store (local snapshots) + a separate
+// sqlite DB (the shared agent_sessions snapshot table, the DB-side truth).
 func newRefreshFixture(t *testing.T) (*svc.ServiceContext, *reg.Store) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file::memory:"), &gorm.Config{
@@ -98,14 +98,17 @@ func localProviderIDs(t *testing.T, store *reg.Store, agentID string) []string {
 	return ids
 }
 
-// 线上缺陷回归：agent 函数表数量不变、Provider 增加（第二个 provider 注册）
-// 时，旧条件 len(Functions) 比较不触发回灌，对端实例的本地快照 Providers
-// 永久落后（/functions/instances 在对端少 19 条的根因）。
+// Regression for a production defect: when the agent's function count is
+// unchanged but Providers grow (a second provider registers), the old
+// len(Functions) comparison did not trigger a refresh, leaving the peer
+// instance's local snapshot Providers permanently stale (root cause of
+// /functions/instances missing 19 entries on the peer).
 func TestRefreshRemoteSnapshots_ProviderGrowthTriggersRefresh(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, reg.MigrateAgentSessions(svcCtx.DB))
-	// DB 真相：1 函数 + 2 provider；本地快照：同 1 函数 + 1 provider，
-	// ExpireAt 远期（排除临期条件触发，锁定 providers 比较本身）。
+	// DB truth: 1 function + 2 providers; local snapshot: same 1 function +
+	// 1 provider, ExpireAt far in the future (rules out the near-expiry
+	// condition, pinning the providers comparison itself).
 	require.NoError(t, reg.NewAgentSessionModel(svcCtx.DB).Upsert(context.Background(), refreshDBSession("agent-x", "p1", "p2")))
 	local := refreshDBSession("agent-x", "p1")
 	local.ExpireAt = time.Now().Add(2 * time.Hour)
@@ -119,8 +122,9 @@ func TestRefreshRemoteSnapshots_ProviderGrowthTriggersRefresh(t *testing.T) {
 		"Provider 增加必须触发快照回灌（函数表不变时亦然）")
 }
 
-// 负向对照：函数表与 Provider 数量都不落后（仅明细差异）时不回灌，避免
-// 30s 周期内用 DB 节流窗口的旧明细覆盖本地。
+// Negative control: when neither the function count nor the Provider count
+// lags (details differ only), no refresh runs, preventing the 30s cycle from
+// overwriting local state with stale details from the DB throttle window.
 func TestRefreshRemoteSnapshots_ProviderCountEqual_NoRefresh(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, reg.MigrateAgentSessions(svcCtx.DB))
@@ -137,7 +141,8 @@ func TestRefreshRemoteSnapshots_ProviderCountEqual_NoRefresh(t *testing.T) {
 		"数量不落后时不得覆盖本地快照")
 }
 
-// 本实例自持的 agent（owner=self）不进回灌集合，本地实时会话不被 DB 行覆盖。
+// Agents owned by this instance (owner=self) stay out of the refresh set; the
+// local live session is not overwritten by the DB row.
 func TestRefreshRemoteSnapshots_SelfOwnedAgentUntouched(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, reg.MigrateAgentSessions(svcCtx.DB))

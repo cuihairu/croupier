@@ -14,7 +14,7 @@ var versionCmd = &cobra.Command{
 	},
 }
 
-// PrintVersionInfo 打印版本信息
+// PrintVersionInfo prints version information
 func PrintVersionInfo() {
 	fmt.Printf("Croupier Server %s\n", Version)
 	if GitCommit != "unknown" {

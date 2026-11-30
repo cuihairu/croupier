@@ -13,7 +13,8 @@ import (
 
 // fixtureSignalNotify is indirected so the regression test can pin the
 // registration order: the listener must exist before the FIXTURE_READY line
-// (76f057be9 同型残留——编排器见到该行即发 SIGTERM).
+// (same-class leftover from 76f057be9 -- the orchestrator sends SIGTERM as soon
+// as it sees that line).
 var fixtureSignalNotify = func(sig chan os.Signal) {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 }
@@ -28,10 +29,12 @@ var fixtureCmd = &cobra.Command{
 	Short:  "Start the real-dashboard E2E fixture (server+agent+sdk+provider)",
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// signal 监听先于启动与 FIXTURE_READY 行（76f057be9 同型残留修补）：
-		// 编排器见到该行即发 SIGTERM，若此刻监听未装则默认处置直接杀死进程，
-		// scope 清理与临时目录回收全部跳过。带缓冲通道兜住启动期间到达的
-		// 信号，ready 后统一在 <-sig 消费。
+		// Signal listening is installed before startup and the FIXTURE_READY line
+		// (fix for the 76f057be9 same-class leftover): the orchestrator sends
+		// SIGTERM as soon as it sees that line; if the listener is not installed
+		// yet, the default disposition kills the process outright and scope cleanup
+		// plus temp dir reclamation are all skipped. The buffered channel absorbs
+		// signals arriving during startup, all consumed at <-sig once ready.
 		sig := make(chan os.Signal, 1)
 		fixtureSignalNotify(sig)
 

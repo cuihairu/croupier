@@ -26,7 +26,8 @@ func main() {
 	}()
 	slog.Info("analytics-worker started")
 	<-ctx.Done()
-	// Run 内部已按 DATA-015 顺序停子协程并做带截止最终 flush；main 只需
-	// 等待 Run 完整返回，不再用固定 200ms 猜测刷新何时结束。
+	// Run already stops its child goroutines in DATA-015 order and performs a
+	// final flush with a deadline; main only needs to wait for Run to return
+	// fully instead of guessing when the flush ends with a fixed 200ms.
 	<-runDone
 }

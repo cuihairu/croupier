@@ -6,8 +6,9 @@ import (
 	"github.com/cuihairu/croupier/internal/config"
 )
 
-// TestApplyClusterEnvironmentOverrides：HA 双实例部署共用同一份
-// server.yaml，实例身份经环境变量注入（env 优先于 YAML）。
+// TestApplyClusterEnvironmentOverrides: HA dual-instance deployments share the
+// same server.yaml; instance identity is injected via environment variables
+// (env takes priority over YAML).
 func TestApplyClusterEnvironmentOverrides(t *testing.T) {
 	base := func() config.ClusterConfig {
 		return config.ClusterConfig{
@@ -57,7 +58,8 @@ func TestApplyClusterEnvironmentOverrides(t *testing.T) {
 	})
 }
 
-// 外部身份源凭据 env 覆盖（LDAP/OIDC secret 不落 yaml）。
+// External identity source credential env overrides (LDAP/OIDC secrets never
+// land in yaml).
 func TestApplyAuthSecretEnvironmentOverrides(t *testing.T) {
 	t.Run("no env keeps yaml", func(t *testing.T) {
 		c := &config.Config{}

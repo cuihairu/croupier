@@ -66,9 +66,10 @@ func waitForCond(t *testing.T, cond func() bool, msg string) {
 	t.Fatal(msg)
 }
 
-// Run 装配 recorder 后必须打到 Start/Stop：启停是 agent 生命周期的两条
-// 基线指标（OBS-AGENT-001）。dial 恒败不影响断言——register 客户端后台
-// 重试，Run 阻塞在 runTargets 直到 ctx 取消。
+// After a recorder is wired, Run must hit Start/Stop: start/stop are the
+// two baseline metrics of the agent lifecycle (OBS-AGENT-001). A dial that
+// always fails does not affect the assertions -- the register client retries
+// in the background and Run blocks in runTargets until ctx is canceled.
 func TestRunLifecycleStartStopObserved(t *testing.T) {
 	r := New(config.Config{
 		Agent:      config.Agent{ID: "syn-otel", ServerAddr: "127.0.0.1:1", GameID: "demo", Env: "prod"},
@@ -100,9 +101,10 @@ func TestRunLifecycleStartStopObserved(t *testing.T) {
 	}
 }
 
-// execute 每次探测必须打点 probe 计数（target/ok/status）+ probe_latency
-// 直方图；会话不可用时再打 errors{kind=session_unavailable}（探测结果
-// 未上报的显式口径，不与探测失败混淆）。
+// Each execute probe must emit the probe count (target/ok/status) plus the
+// probe_latency histogram; when the session is unavailable it also emits
+// errors{kind=session_unavailable} (the explicit marker that the probe
+// result was not reported, distinct from a probe failure).
 func TestExecuteEmitsProbeMetrics(t *testing.T) {
 	r, target := newConnTestRunner(t)
 	rec := &fakeRecorder{}
@@ -137,7 +139,7 @@ func TestExecuteEmitsProbeMetrics(t *testing.T) {
 	}
 }
 
-// SetRecorder(nil) 回退 noop（默认关闭=零开销路径契约）。
+// SetRecorder(nil) falls back to noop (default-off = zero-overhead path contract).
 func TestSetRecorderNilFallsBackToNoop(t *testing.T) {
 	r, _ := newConnTestRunner(t)
 	r.SetRecorder(nil)

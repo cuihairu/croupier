@@ -1,11 +1,14 @@
-// 覆盖率巡检第二十五轮（wt-api）：cmd/sidecar-agent service 变更命令主体——
-// install/uninstall/start/stop/restart 五体经 newKardianosService 接缝注入
-// 可控 fake（status/statusErr + 各方法错误 + 调用计数）分支矩阵全数直测，
-// 不碰真实 systemd。cmd-2 豁免随之收窄：变更面只在「未注入接缝」的真实
-// 路径上属系统级变更；接缝之下五体的每个错误/早退/成功分支均可构造。
-// 调用形态沿用 service_status_extra_test.go 先例：直接调 run* 函数体
-// （install 传空 cobra.Command——其首行经 Flags().GetString 回写全局，
-// saveServiceGlobals 兜底还原）。
+// Coverage sweep round 25 (wt-api): cmd/sidecar-agent service mutation command
+// bodies -- the five install/uninstall/start/stop/restart bodies are tested
+// directly across their full branch matrix by injecting a controllable fake
+// (status/statusErr + per-method errors + call counters) through the
+// newKardianosService seam, without touching real systemd. The cmd-2 exemption
+// narrows accordingly: the mutation surface is a system-level change only on the
+// real path where no seam is injected; below the seam, every error/early-exit/
+// success branch of the five bodies is constructible. The call shape follows the
+// service_status_extra_test.go precedent: call the run* function bodies directly
+// (install passes an empty cobra.Command -- its first lines write globals back
+// via Flags().GetString, with saveServiceGlobals restoring them).
 package main
 
 import (
@@ -18,9 +21,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// svcCmdFake：五个变更命令的可控假服务。status/statusErr 驱动前置状态
-// 查询分支，per-method 错误驱动各系统调用错误翼，计数器供「未触达该
-// 调用即早退」断言（区别于只看错误串）。
+// svcCmdFake: a controllable fake service for the five mutation commands.
+// status/statusErr drives the pre-flight status query branches, per-method errors
+// drive the syscall error wings, and the counters support "early exit without
+// reaching that call" assertions (as opposed to only checking error strings).
 type svcCmdFake struct {
 	status                                      service.Status
 	statusErr                                   error
@@ -73,8 +77,8 @@ func (f *svcCmdFake) Status() (service.Status, error) {
 	return f.status, nil
 }
 
-// injectSvcCmdFake：newKardianosService 接缝注入（service_status_extra_
-// test.go 同款模式），返回 fake 供断言。
+// injectSvcCmdFake: newKardianosService seam injection (same pattern as
+// service_status_extra_test.go), returning the fake for assertions.
 func injectSvcCmdFake(t *testing.T) *svcCmdFake {
 	t.Helper()
 	fake := &svcCmdFake{}
@@ -86,7 +90,7 @@ func injectSvcCmdFake(t *testing.T) *svcCmdFake {
 	return fake
 }
 
-// injectSvcCreateError：createService 失败翼（newKardianosService 返回错误）。
+// injectSvcCreateError: the createService failure wing (newKardianosService returns an error).
 func injectSvcCreateError(t *testing.T) {
 	t.Helper()
 	restore := newKardianosService
@@ -162,7 +166,7 @@ func TestRunServiceUninstall_Branches(t *testing.T) {
 		require.ErrorContains(t, runServiceUninstall(&cobra.Command{}, nil), "卸载服务失败")
 	})
 
-	// running + 干净 Stop：走 2s 等待后卸载成功（sleep 翼随成功路径覆盖）
+	// running + clean Stop: uninstall succeeds after the 2s wait (sleep wing covered by the success path)
 	t.Run("running-success", func(t *testing.T) {
 		fake := injectSvcCmdFake(t)
 		fake.status = service.StatusRunning
@@ -302,7 +306,7 @@ func TestRunServiceRestart_Branches(t *testing.T) {
 		assert.Zero(t, fake.starts)
 	})
 
-	// running + 干净 Stop 后 Start 失败：覆盖 Stop→2s 等待→Start 错误翼
+	// running + clean Stop then Start fails: covers the Stop -> 2s wait -> Start error wing
 	t.Run("running-start-error", func(t *testing.T) {
 		fake := injectSvcCmdFake(t)
 		fake.status = service.StatusRunning
@@ -311,7 +315,7 @@ func TestRunServiceRestart_Branches(t *testing.T) {
 		assert.Equal(t, 1, fake.stops)
 	})
 
-	// stopped：跳过 Stop 块直接 Start（status != Running 分支）
+	// stopped: skips the Stop block and goes straight to Start (status != Running branch)
 	t.Run("stopped-success", func(t *testing.T) {
 		fake := injectSvcCmdFake(t)
 		fake.status = service.StatusStopped

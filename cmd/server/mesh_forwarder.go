@@ -10,11 +10,12 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// meshForwarder 适配 Dispatcher 的 HA 转发：把对远端实例持有 agent 的
-// 调用翻译成 ForwardedInvoke 经互联 mesh 发给 owner。调用方上下文
-// （username/roles/adminId/game/env/traceId）透传给 owner 侧审计。
-// 三类调用（invoke/start_task/cancel_task）共用同一帧格式，按 MsgID
-// 映射 Kind。
+// meshForwarder adapts Dispatcher's HA forwarding: it translates calls
+// targeting agents held by remote instances into ForwardedInvoke frames and
+// sends them to the owner over the interconnect mesh. Caller context
+// (username/roles/adminId/game/env/traceId) is passed through for audit on
+// the owner side. All three call kinds (invoke/start_task/cancel_task)
+// share one frame format, with Kind mapped from MsgID.
 type meshForwarder struct {
 	mesh *cluster.MeshInterconnect
 }
@@ -41,7 +42,7 @@ func (f *meshForwarder) Forward(ctx context.Context, call *dispatch.RemoteCall) 
 	}
 	res, err := f.mesh.Forward(ctx, call.AgentID, req)
 	if err != nil {
-		// 不可达类错误（无路由/拨号失败/一跳超限）标记为可换候选重试。
+		// Unreachable-class errors (no route/dial failure/hop limit exceeded) flag the call for retry with another candidate.
 		return nil, fmt.Errorf("mesh forward: %w", err)
 	}
 	if res.NotOwner {
@@ -53,11 +54,13 @@ func (f *meshForwarder) Forward(ctx context.Context, call *dispatch.RemoteCall) 
 	return res.Payload, nil
 }
 
-// callerFromContext 从调用链 ctx 与调用 metadata 构造 CallerContext。
-// HTTP 链路的身份由 svc.AuthMiddleware 注入 request ctx（字符串键
-// username/roles/adminID，uint 型 adminID）；scheduler 等后台派发的 ctx
-// 无身份 → 字段留空（与本地路径的后台任务审计同语义）。TraceID 取
-// telemetry ctx（dispatch 层已 ExtractContext + 开 span）。
+// callerFromContext builds a CallerContext from the call-chain ctx and call
+// metadata. On HTTP paths the identity is injected into the request ctx by
+// svc.AuthMiddleware (string keys username/roles/adminID, uint key adminID);
+// ctx from background dispatches such as the scheduler has no identity, so
+// those fields are left empty (same semantics as background-task auditing
+// on the local path). TraceID comes from the telemetry ctx (the dispatch
+// layer has already called ExtractContext and started a span).
 func callerFromContext(ctx context.Context, metadata map[string]string) cluster.CallerContext {
 	caller := cluster.CallerContext{
 		GameID: metadata["gameId"],

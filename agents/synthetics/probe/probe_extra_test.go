@@ -1,10 +1,12 @@
 package probe
 
-// probe.go 补测：Run 的配置错误、网络错误分类、状态码不符、body 断言
-// 不符/命中、HEAD 跳过 body 断言、body 读取失败（hijack 半截响应）、
-// classify 三分类直测（timeout/dns/network）。
+// Supplemental tests for probe.go: Run's configuration errors, network
+// error classification, status mismatch, body assertion mismatch/hit,
+// HEAD skipping the body assertion, body read failure (truncated hijack
+// response), and direct tests of the three classify families
+// (timeout/dns/network).
 //
-// 诚实跳过：无（Run 全分支可经 httptest/hijack 直达）。
+// Honest skips: none (every Run branch is reachable via httptest/hijack).
 
 import (
 	"context"
@@ -20,7 +22,7 @@ import (
 )
 
 func TestRunConfigurationError(t *testing.T) {
-	// 非法 method（含控制字符）→ NewRequest 直接失败
+	// Invalid method (contains a control character) -> NewRequest fails directly
 	r := Run(context.Background(), config.Target{
 		Name: "bad", URL: "http://127.0.0.1:1", Method: "GE\nT", Timeout: time.Second,
 	})
@@ -29,7 +31,7 @@ func TestRunConfigurationError(t *testing.T) {
 }
 
 func TestRunNetworkErrorClassified(t *testing.T) {
-	// 关闭端口 → 连接拒绝 → network 分类
+	// Closed port -> connection refused -> network classification
 	s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	url := s.URL
 	s.Close()
@@ -64,7 +66,7 @@ func TestRunBodyContainsMismatch(t *testing.T) {
 }
 
 func TestRunHeadSkipsBodyAssertion(t *testing.T) {
-	// HEAD + BodyContains → 跳过 body 断言，状态命中即成功
+	// HEAD + BodyContains -> body assertion skipped; a status hit is success
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -78,7 +80,8 @@ func TestRunHeadSkipsBodyAssertion(t *testing.T) {
 }
 
 func TestRunBodyReadError(t *testing.T) {
-	// 半截响应：Content-Length 声称 100，实际写 5 字节后断连 → 读取失败
+	// Truncated response: Content-Length claims 100, only 5 bytes are written
+	// before the connection drops -> read failure
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		conn, _, err := http.NewResponseController(w).Hijack()
 		require.NoError(t, err)
@@ -95,14 +98,15 @@ func TestRunBodyReadError(t *testing.T) {
 }
 
 func TestClassifyErrorFamilies(t *testing.T) {
-	// timeout：错误实现 Timeout() bool
+	// timeout: an error implementing Timeout() bool
 	var timeoutErr timeoutBoolError
 	require.Contains(t, classify(timeoutErr), "timeout: ")
 	require.Contains(t, classify(errors.New("lookup xyz: no such host")), "dns: ")
 	require.Contains(t, classify(errors.New("connection refused")), "network: ")
 }
 
-// timeoutBoolError 只为实现 Timeout() bool 的分类分支。
+// timeoutBoolError exists only for the classify branch of errors
+// implementing Timeout() bool.
 type timeoutBoolError struct{}
 
 func (timeoutBoolError) Error() string   { return "context deadline exceeded" }

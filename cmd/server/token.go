@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// tokenCmd 签发平台 token 的父命令。
+// tokenCmd is the parent command for issuing platform tokens.
 var tokenCmd = &cobra.Command{
 	Use:   "token",
 	Short: "签发平台 token（管理员 JWT / 受限机器身份）",
@@ -26,7 +26,7 @@ var (
 	machineTokenTTL     time.Duration
 )
 
-// machineTokenCmd 签发 Agent 受限机器身份 token（ARCH-021）。
+// machineTokenCmd issues the agent-restricted machine identity token (ARCH-021).
 var machineTokenCmd = &cobra.Command{
 	Use:   "agent-sync",
 	Short: "签发 Agent 受限机器身份 token（扩展同步）",

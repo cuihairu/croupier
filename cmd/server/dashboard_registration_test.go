@@ -106,9 +106,10 @@ func TestDashboardRegistrationProposalPublishesToConsoleAndExecutes(t *testing.T
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo-game", Env: "development"})
 	ctx = context.WithValue(ctx, "username", "dashboard_tester")
 	proposalSvc := dashboardservice.NewProposalService(db)
-	// 生产装配在 registerProposalRoutes（routes.go:1252）注入 page service
-	// 的 PublishProposalDraftForService；测试复刻同一装配，否则 accept 后
-	// 落草稿却无发布回调（canonical proposal publisher is not configured）。
+	// Production wiring injects the page service's PublishProposalDraftForService
+	// in registerProposalRoutes (routes.go:1252); the test replicates that same
+	// wiring, otherwise accept ends up with a draft but no publish callback
+	// (canonical proposal publisher is not configured).
 	proposalSvc.SetProposalDraftPublisher(pageapi.NewService(svcCtx).PublishProposalDraftForService())
 	result, err := proposalSvc.AcceptAndPublishProposal(ctx, "demo-game", "development", "operation:player.ban")
 	require.NoError(t, err)
@@ -117,7 +118,8 @@ func TestDashboardRegistrationProposalPublishesToConsoleAndExecutes(t *testing.T
 	mountDashboardRegistrationPage(t, svcCtx, ctx, "demo-game", "development", "player", "operation--player.ban")
 	menu, err := consoleapi.NewService(svcCtx).Menu(ctx, &consoleapi.ConsoleMenuRequest{Language: "zh-CN"})
 	require.NoError(t, err)
-	// T-M10 默认种子导入 7 个分类骨架；页面只出现在显式挂载分类下（T-M4）。
+	// The T-M10 default seed imports 7 category skeletons; a page only appears
+	// under the category it was explicitly mounted to (T-M4).
 	require.Len(t, menu.Items, 7)
 	player := findConsoleMenuCategory(t, menu.Items, "player")
 	require.Len(t, player.Children, 1)
@@ -196,7 +198,8 @@ func TestOpenAPIBindingProposalPublishesToConsoleAndExecutes(t *testing.T) {
 	require.Equal(t, "resource--players", publishResult.PageKey)
 
 	consoleSvc := consoleapi.NewService(svcCtx)
-	// 资源页挂进默认种子的 player 分类（menu_items 无 players 骨架）。
+	// The resource page is mounted into the default seed's player category
+	// (menu_items has no players skeleton).
 	mountDashboardRegistrationPage(t, svcCtx, ctx, "demo-game", "development", "player", "resource--players")
 	menu, err := consoleSvc.Menu(ctx, &consoleapi.ConsoleMenuRequest{Language: "zh-CN"})
 	require.NoError(t, err)
@@ -255,9 +258,10 @@ func newDashboardRegistrationServiceContext(t *testing.T, db *gorm.DB, responseP
 	}, store, caller
 }
 
-// mountDashboardRegistrationPage 复刻 T-M4 后的控制台菜单语义：
-// menu_items 树是唯一驱动，发布链不再自动挂载——先触发惰性种子拿到
-// 分类 ID，再经 SetPageMenu 显式挂载页面。
+// mountDashboardRegistrationPage replicates the post-T-M4 console menu
+// semantics: the menu_items tree is the sole driver and the publish chain no
+// longer auto-mounts — first trigger lazy seeding to obtain the category ID,
+// then explicitly mount the page via SetPageMenu.
 func mountDashboardRegistrationPage(
 	t *testing.T,
 	svcCtx *svc.ServiceContext,

@@ -11,9 +11,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// 线上复现（2026-09-11）：双实例转发的 owner 侧审计在 cmd/server 单测
-// （InMemoryAuditStore）通过、线上 SQLAuditStore 路径未见落库——本测试用
-// 真实 SQL store 走完整 auditForward 调用序列，验证 SQL 路径等价。
+// Production reproduction (2026-09-11): owner-side audit of dual-instance
+// forwarding passed the cmd/server unit test (InMemoryAuditStore) but was
+// never seen persisted on the production SQLAuditStore path — this test
+// drives the full auditForward call sequence with a real SQL store to verify
+// the SQL path is equivalent.
 func TestLocalInvoker_AuditForwardSQLStorePath(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {

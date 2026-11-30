@@ -8,7 +8,7 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// fakeLocalDispatcher 记录三类定向投递的调用与入参（localInvoker 分发验证）。
+// fakeLocalDispatcher records calls and inputs for the three directed delivery kinds (localInvoker dispatch verification).
 type fakeLocalDispatcher struct {
 	invokeAgentIDs []string
 	startAgentIDs  []string
@@ -39,8 +39,9 @@ func (f *fakeLocalDispatcher) CancelTaskOnAgent(_ context.Context, agentID, task
 	return nil, f.cancelErr
 }
 
-// Kind 为空 = invoke（旧 caller 兼容）：走 InvokeRequestOnAgent，caller
-// 身份注入 metadata（forwarded_by/game/env）。
+// Empty Kind = invoke (legacy caller compatibility): routes through
+// InvokeRequestOnAgent; caller identity is injected into metadata
+// (forwarded_by/game/env).
 func TestLocalInvoker_EmptyKindRoutesToInvoke(t *testing.T) {
 	fake := &fakeLocalDispatcher{}
 	li := localInvoker{dispatcher: fake}
@@ -71,8 +72,9 @@ func TestLocalInvoker_EmptyKindRoutesToInvoke(t *testing.T) {
 	}
 }
 
-// kind=start_task：走 StartTaskOnAgent，metadata（含 caller 生成的
-// taskId）随帧透传给 owner 侧重建的 InvokeRequest。
+// kind=start_task: routes through StartTaskOnAgent; metadata (including the
+// caller-generated taskId) is carried through with the frame into the
+// InvokeRequest rebuilt on the owner side.
 func TestLocalInvoker_StartTaskKindRoutesToStart(t *testing.T) {
 	fake := &fakeLocalDispatcher{}
 	li := localInvoker{dispatcher: fake}
@@ -104,7 +106,7 @@ func TestLocalInvoker_StartTaskKindRoutesToStart(t *testing.T) {
 	}
 }
 
-// kind=cancel_task：走 CancelTaskOnAgent(agentID, taskID)；缺 TaskID 拒绝。
+// kind=cancel_task: routes through CancelTaskOnAgent(agentID, taskID); a missing TaskID is rejected.
 func TestLocalInvoker_CancelKindRoutesToCancel(t *testing.T) {
 	fake := &fakeLocalDispatcher{}
 	li := localInvoker{dispatcher: fake}
@@ -127,7 +129,7 @@ func TestLocalInvoker_CancelKindRoutesToCancel(t *testing.T) {
 		t.Fatalf("invoke/start must not fire for cancel kind")
 	}
 
-	// 缺 taskId：owner 拒绝（caller 侧帧构造缺陷，不应静默成功）。
+	// Missing taskId: the owner rejects it (a frame-construction defect on the caller side must not silently succeed).
 	res, err = li.InvokeLocal(context.Background(), &cluster.ForwardedInvoke{
 		Kind:    cluster.ForwardKindCancel,
 		AgentID: "agent-1",
@@ -140,8 +142,8 @@ func TestLocalInvoker_CancelKindRoutesToCancel(t *testing.T) {
 	}
 }
 
-// 投递失败：ForwardedResult.OK=false + Error（不是 transport error——
-// caller 侧把它翻译成调用错误）。
+// Delivery failure: ForwardedResult.OK=false + Error (not a transport
+// error — the caller side translates it into an invocation error).
 func TestLocalInvoker_DeliveryFailureMapsToNotOK(t *testing.T) {
 	fake := &fakeLocalDispatcher{invokeErr: context.DeadlineExceeded}
 	li := localInvoker{dispatcher: fake}

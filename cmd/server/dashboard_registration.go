@@ -49,11 +49,14 @@ func (p *registrationContractPipeline) MarkContractRemovalPending(ctx context.Co
 	return contractSvc.MarkContractRemovalPending(ctx, gameID, env, functionID)
 }
 
-// FinalizeExpiredContractRemovals 跨 scope 清扫摘除宽限到期的 pending 行。
-// database-per-game 模式下 pending 行散布在各 game 库，单库清扫会漏——
-// 分库模式枚举 game_envs 绑定逐 scope 清扫；单库模式（Router nil）契约
-// 全在 meta 库（game_id 行级隔离），一次清扫覆盖全部 scope。单 scope
-// 失败记日志继续（其余 scope 不被拖累，失败 scope 下轮重试）。
+// FinalizeExpiredContractRemovals sweeps pending rows across all scopes once
+// the removal grace period expires. In database-per-game mode pending rows
+// are scattered across per-game databases and a single-db sweep would miss
+// them — split-db mode enumerates game_envs bindings and sweeps scope by
+// scope; in single-db mode (Router nil) all contracts live in the meta
+// database (row-level isolation by game_id), so one sweep covers every scope.
+// A single-scope failure is logged and the sweep continues (other scopes are
+// not dragged down; the failed scope retries next round).
 func (p *registrationContractPipeline) FinalizeExpiredContractRemovals(ctx context.Context, grace time.Duration) (int, error) {
 	if p == nil || p.svcCtx == nil || p.svcCtx.DB == nil {
 		return 0, nil
@@ -118,9 +121,11 @@ func (p *registrationContractPipeline) RebuildProposalForFunction(ctx context.Co
 	return contractSvc.RebuildProposalForFunction(ctx, gameID, env, functionID)
 }
 
-// RegenerateContractTemplates 注册事务提交后的组件模板收口（T2）。模板表
-// 在全局/meta 库，走进程级注入闭包（与组件 handler regenerate 同一实现），
-// 不经 per-game 契约服务解析。
+// RegenerateContractTemplates finalizes component templates (T2) after the
+// registration transaction commits. The template table lives in the global/meta
+// database and goes through the process-level injected closure (the same
+// implementation the component handler regenerate uses), bypassing per-game
+// contract service resolution.
 func (p *registrationContractPipeline) RegenerateContractTemplates(ctx context.Context, gameID, env string) error {
 	return dashboardservice.RegenerateContractTemplates(ctx, gameID, env)
 }

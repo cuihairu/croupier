@@ -24,8 +24,10 @@ func TestRealDashboardFixtureHealth(t *testing.T) {
 		HTTPAddr: "127.0.0.1:0",
 	})
 	require.NoError(t, err)
-	// require 失败中断时也必须释放监听端口：泄漏的 listener 会让下一轮
-	// -count 迭代的分配撞上仍在监听的旧实例（flaky probe 实证形态）。
+	// Even when a require failure interrupts the test, the listening ports must
+	// still be released: a leaked listener makes the next -count iteration's
+	// allocation collide with the old instance still listening (observed as a
+	// flaky probe failure mode).
 	t.Cleanup(func() {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer closeCancel()
@@ -169,8 +171,9 @@ func TestRealDashboardFixtureHealth(t *testing.T) {
 	require.NoError(t, fixture.Close(ctx))
 }
 
-// TestFixtureListenAddr 归一化 bind-first 监听地址：空 host / 0.0.0.0 收敛
-// 到 127.0.0.1，缺端口补 :0（内核分配），坏地址回退 :0。
+// TestFixtureListenAddr normalizes bind-first listen addresses: an empty host
+// or 0.0.0.0 collapses to 127.0.0.1, a missing port gets :0 (kernel-assigned),
+// and a malformed address falls back to :0.
 func TestFixtureListenAddr(t *testing.T) {
 	cases := []struct {
 		in   string

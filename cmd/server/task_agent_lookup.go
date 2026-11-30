@@ -8,10 +8,13 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/dispatch"
 )
 
-// taskRunAgentLookup 实现 dispatch.TaskAgentLookup：从共享 task_runs 行
-// 解析任务所在 agent。跨实例取消兜底用——task routing（内存 map + 本地
-// taskStore）是 per-instance 的，取消请求落到非发起实例时两者都 miss，
-// 共享库行是唯一可靠来源（发起实例 dispatch 时写入 AgentID）。
+// taskRunAgentLookup implements dispatch.TaskAgentLookup: it resolves the
+// agent hosting a task from the shared task_runs row. Used as the fallback
+// for cross-instance cancellation — task routing (in-memory map + local
+// taskStore) is per-instance, so when a cancel request lands on an instance
+// other than the initiator both of them miss, and the shared DB row is the
+// only reliable source (the initiating instance writes AgentID at dispatch
+// time).
 type taskRunAgentLookup struct {
 	m *model.TaskRunModel
 }

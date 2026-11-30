@@ -118,7 +118,7 @@ func (r *Runner) upstream() probeSender {
 	return conn
 }
 
-// SetRecorder 装配 OTel 观测面（nil=noop；必须在 Run 前调用）。
+// SetRecorder wires the OTel observability surface (nil=noop; must be called before Run).
 func (r *Runner) SetRecorder(rec otelrec.Recorder) {
 	if rec == nil {
 		rec = otelrec.Discard()
@@ -131,7 +131,7 @@ func New(cfg config.Config, log *slog.Logger) *Runner {
 		log = slog.Default()
 	}
 	r := &Runner{cfg: cfg, log: log, rec: otelrec.Discard()}
-	// Runtime master switch (todo.md:36 第二片): pluginsEnabled: false
+	// Runtime master switch (todo.md:36 slice 2): pluginsEnabled: false
 	// runs pure native HTTP probing; no plugin controller is built and
 	// no plugin process is ever started. In the default build the
 	// controller exists whenever plugin support is compiled in and
@@ -144,8 +144,9 @@ func New(cfg config.Config, log *slog.Logger) *Runner {
 }
 func (r *Runner) Run(ctx context.Context) (runErr error) {
 	r.rec.Start(ctx, map[string]string{"agent": r.cfg.Agent.ID, "role": "synthetics"})
-	// 干净关停（ctx 取消且 Run 返回 nil）时 Stop 不带 error；只有真实失败
-	// 才携带（命名返回值让 defer 看到实际退出原因，而非 ctx.Err()）。
+	// On a clean shutdown (ctx canceled and Run returns nil) Stop carries no
+	// error; only a real failure does (the named return lets the defer see the
+	// actual exit reason instead of ctx.Err()).
 	defer func() { r.rec.Stop(ctx, runErr) }()
 	reg := register.New(register.Config{AgentID: r.cfg.Agent.ID, Dial: func(context.Context) (register.Conn, error) {
 		// No Runner-owned alias: the client stores the dialed connection

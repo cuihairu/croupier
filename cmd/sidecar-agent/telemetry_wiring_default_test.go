@@ -10,9 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 总开关开启 → sidecar 命令入口接通遥测面（todo.md:31 接通 sidecar 命令
-// 入口配置与生命周期）：App 持有服务，App.Stop 统一有界 Shutdown。
-// 未配置采集端 → 不建 exporter/周期导出任务，服务仍可创建（轻量面）。
+// Master switch on -> the sidecar command entry wires up telemetry (todo.md:31
+// wires the sidecar command entry config and lifecycle): App owns the service,
+// App.Stop performs a single bounded Shutdown.
+// No collector endpoint configured -> no exporter or periodic export job is
+// created; the service is still created (lightweight path).
 func TestStartAgentCore_TelemetryMasterOnWiresService(t *testing.T) {
 	saveRootGlobals(t)
 	isolateTelemetryEnv(t)

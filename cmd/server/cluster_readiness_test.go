@@ -10,10 +10,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ARCH-004：cluster.enabled 启动期降级路径必须把降级事实写进就绪面，
-// 供 /readyz 判定与 /healthz 集群组件观测。
+// ARCH-004: the cluster.enabled startup degradation path must record the
+// degradation fact in the readiness surface for /readyz decisions and /healthz
+// cluster component observation.
 
-// db 存储但 DB 缺失 → 降级事实入就绪面（未加入 + 降级原因）。
+// db store configured but DB missing -> degradation fact recorded in readiness
+// (not joined + degradation reason).
 func TestStartCluster_ReadinessDegradeNoCoordination(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	svcCtx.DB = nil
@@ -30,7 +32,7 @@ func TestStartCluster_ReadinessDegradeNoCoordination(t *testing.T) {
 	assert.Contains(t, snap.Degraded, "db unavailable")
 }
 
-// advertiseAddr 为空 → cluster.Start 拒绝 → 降级事实入就绪面。
+// advertiseAddr empty -> cluster.Start refuses -> degradation fact recorded in readiness.
 func TestStartCluster_ReadinessEmptyAdvertiseAddr(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -45,7 +47,8 @@ func TestStartCluster_ReadinessEmptyAdvertiseAddr(t *testing.T) {
 	assert.Contains(t, snap.Degraded, "advertiseAddr")
 }
 
-// 互联监听端口被占 → 成员已加入但互联不可用（半加入态，/readyz 503）。
+// Interconnect listen port occupied -> member joined but interconnect unavailable
+// (half-joined state, /readyz returns 503).
 func TestStartCluster_ReadinessInterconnectDown(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
@@ -75,7 +78,7 @@ func TestStartCluster_ReadinessInterconnectDown(t *testing.T) {
 	stopCluster(t, lc, nil)
 }
 
-// db 存储正常路径：成员注册 + 互联监听绑定 → 就绪面全绿。
+// db store healthy path: member registered + interconnect listener bound -> readiness fully green.
 func TestStartCluster_ReadinessHealthy(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -101,7 +104,8 @@ func TestStartCluster_ReadinessHealthy(t *testing.T) {
 	stopCluster(t, lc, srv)
 }
 
-// 租约窗口与心跳/TTL 一致性：就绪面以 startCluster 归一化后的配置构造。
+// Lease window consistent with heartbeat/TTL: the readiness surface is built
+// from the config as normalized by startCluster.
 func TestStartCluster_ReadinessWindowFromConfig(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -120,7 +124,8 @@ func TestStartCluster_ReadinessWindowFromConfig(t *testing.T) {
 	require.NotNil(t, lc)
 	require.NotNil(t, srv)
 
-	// 归一化配置 1s/2s：连续失败 2 次（2s >= 2s 窗口）判租约不可用。
+	// Normalized config 1s/2s: two consecutive failures (2s >= 2s window) mark
+	// the lease unavailable.
 	svcCtx.ClusterReadiness.RenewFail(assert.AnError)
 	assert.True(t, svcCtx.ClusterReadiness.Snapshot().LeaseHealthy)
 	svcCtx.ClusterReadiness.RenewFail(assert.AnError)

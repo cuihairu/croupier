@@ -6,8 +6,9 @@ import (
 	"github.com/cuihairu/croupier/internal/telemetry"
 )
 
-// buildAgentRecorderConfig 映射（OBS-AGENT-001）：复用既有 telemetry 块总开关
-// 与采集端；enable_metrics 关时不打点；use_tls 决定 exporter 传输。
+// buildAgentRecorderConfig mapping (OBS-AGENT-001): reuses the existing telemetry
+// block master switch and collector endpoint; records nothing when enable_metrics
+// is off; use_tls decides the exporter transport.
 func TestBuildAgentRecorderConfig_MapsTelemetryBlock(t *testing.T) {
 	cases := []struct {
 		name   string

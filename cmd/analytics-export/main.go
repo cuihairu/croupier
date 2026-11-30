@@ -37,8 +37,9 @@ func ensureDir(p string) error {
 	return os.MkdirAll(p, 0o755)
 }
 
-// indexById 从 yaml 顶层 section（形如 `events:` 列表）提取 id→条目 索引；
-// section 缺失或形态不符返回 nil，调用方按原语义跳过派生键。
+// indexById builds an id -> entry index from a top-level YAML section
+// (a list such as `events:`). Returns nil when the section is missing or
+// malformed; the caller then skips the derived key per the original semantics.
 func indexById(root map[string]Any, section string) map[string]Any {
 	items, ok := root[section].([]any)
 	if !ok {
@@ -55,8 +56,9 @@ func indexById(root map[string]Any, section string) map[string]Any {
 	return m
 }
 
-// runExport 读取 dir 下三份必需 yaml（taxonomy 可缺省），派生 id 索引后
-// 序列化为 JSON 写入 out。错误统一返回给 main 的 panic 语义。
+// runExport reads the three required YAML files under dir (taxonomy is
+// optional), derives id indexes, serializes to JSON, and writes to out.
+// Errors bubble up to main's panic semantics.
 func runExport(dir, out string) error {
 	events, err := readYAML(filepath.Join(dir, "events.yaml"))
 	if err != nil {
@@ -115,8 +117,9 @@ func main() {
 	flag.Parse()
 
 	if err := runExport(*dir, *out); err != nil {
-		// panic-ok: CLI main 的导出失败无恢复路径，非零退出即进程语义
-		//（CR-FIX-22 豁免清单）。
+		// panic-ok: an export failure in CLI main has no recovery path;
+		// a nonzero exit is the intended process semantics
+		// (CR-FIX-22 exemption list).
 		panic(err)
 	}
 }

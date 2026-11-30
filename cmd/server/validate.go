@@ -30,7 +30,7 @@ var validateCmd = &cobra.Command{
 	},
 }
 
-// maskIfSet 敏感信息掩码显示
+// maskIfSet masks sensitive values for display
 func maskIfSet(s string) string {
 	if s == "" {
 		return "未设置"

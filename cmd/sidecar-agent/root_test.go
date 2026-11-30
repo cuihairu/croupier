@@ -108,15 +108,16 @@ func TestBundledDevConfigsUsePlainControlWhenServerHasNoTLS(t *testing.T) {
 	}
 }
 
-// 示例配置里的 probe 段是文档的一部分：整段默认注释掉（不启用探测），但
-// 注释里的内容必须真能解析、真能装配——示例写错等于教用户写错。
+// The probe section in the sample config is part of the docs: the whole block is
+// commented out by default (probes disabled), but its content must really parse
+// and really assemble -- a broken example teaches users to write it broken.
 func TestBundledAgentConfigProbeExampleIsValidButDisabled(t *testing.T) {
 	data, err := os.ReadFile("../../configs/agent.yaml")
 	if err != nil {
 		t.Fatalf("read config: %v", err)
 	}
 
-	// 1) 默认不带探测：注释块不得被解析成启用状态。
+	// 1) Probes off by default: the commented block must not parse into an enabled state.
 	var cfg AgentConfig
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		t.Fatalf("unmarshal config: %v", err)
@@ -125,7 +126,7 @@ func TestBundledAgentConfigProbeExampleIsValidButDisabled(t *testing.T) {
 		t.Fatalf("bundled config must ship with probes disabled, got %+v", cfg.Probe)
 	}
 
-	// 2) 取消注释后必须可解析且装配通过。
+	// 2) Once uncommented, it must parse and assemble successfully.
 	uncommented := uncommentProbeBlock(string(data))
 	if uncommented == "" {
 		t.Fatal("agent.yaml should document the probe section as a commented example")
@@ -144,7 +145,7 @@ func TestBundledAgentConfigProbeExampleIsValidButDisabled(t *testing.T) {
 	}
 }
 
-// uncommentProbeBlock 取出 agent.yaml 中以 "# probe:" 起始的注释块并去注释。
+// uncommentProbeBlock extracts the block in agent.yaml starting with "# probe:" and uncomments it.
 func uncommentProbeBlock(doc string) string {
 	var out []string
 	started := false
@@ -157,7 +158,7 @@ func uncommentProbeBlock(doc string) string {
 			}
 			continue
 		}
-		// 注释块到下一个非注释非空行或下一个顶级注释标题为止。
+		// The commented block ends at the next non-comment non-blank line or the next top-level comment heading.
 		if trimmed == "" || !strings.HasPrefix(trimmed, "#") {
 			continue
 		}
@@ -166,7 +167,8 @@ func uncommentProbeBlock(doc string) string {
 	if !started {
 		return ""
 	}
-	// db 目标示例含明文口令占位，不参与装配校验：整条目标截掉。
+	// The db target example carries a plaintext password placeholder and is excluded
+	// from assembly validation: drop that entire target.
 	for i, line := range out {
 		if strings.HasPrefix(strings.TrimSpace(line), "- name: game-db") {
 			return strings.Join(out[:i], "\n") + "\n"
@@ -185,9 +187,10 @@ func TestBundledDockerConfigUsesDedicatedLocalGatewayPort(t *testing.T) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		t.Fatalf("unmarshal config: %v", err)
 	}
-	// localAddr 是监听地址：绑定 0.0.0.0 保证容器 healthcheck（nc 127.0.0.1）可达；
-	// 对外通告地址由 httpAddr（agent:19091）承担。绑定容器名会导致 listener 只
-	// 监听容器 IP，localhost 探测失败（部署验收中实际踩过）。
+	// localAddr is the listen address: binding 0.0.0.0 keeps the container healthcheck
+	// (nc 127.0.0.1) reachable; the advertised address is carried by httpAddr
+	// (agent:19091). Binding the container name would make the listener listen only
+	// on the container IP, so localhost probes fail (seen in real deployment acceptance).
 	if cfg.Agent.LocalAddr != "0.0.0.0:19091" {
 		t.Fatalf("localAddr = %q, want %q", cfg.Agent.LocalAddr, "0.0.0.0:19091")
 	}
@@ -196,7 +199,7 @@ func TestBundledDockerConfigUsesDedicatedLocalGatewayPort(t *testing.T) {
 	}
 }
 
-// Ops 键命名契约：canonical 小驼峰 + 旧 snake_case 仅解析兼容。
+// Ops key naming contract: canonical lowerCamelCase + legacy snake_case parsed only for compatibility.
 func TestAgentConfigOpsMetricsKeys(t *testing.T) {
 	canon := []byte(`
 ops:
@@ -269,8 +272,9 @@ ops:
 	}
 }
 
-// 声明式探针配置面（§12 R2）：`probe.targets[]` 小驼峰键直接落到
-// core/healthprobe.TargetConfig（同一套契约，不在 CLI 侧另造结构体）。
+// Declarative probe config surface (§12 R2): `probe.targets[]` lowerCamelCase keys
+// map straight onto core/healthprobe.TargetConfig (one shared contract; no extra
+// struct invented on the CLI side).
 func TestAgentConfigProbeTargetsCanonicalKeys(t *testing.T) {
 	data := []byte(`
 probe:
@@ -317,9 +321,10 @@ probe:
 	}
 }
 
-// canonical 顶层 `tls:` / `outboundTLS:` 键直接由 AgentConfig 内联字段
-// （yaml:"tls"/"outboundTLS"）捕获；TLS 不设 canonical 二次视图（键集重叠、
-// 冗余分支已删），这里锁定 canonical 键到 TLS/OutboundTLS 的解析路径。
+// Canonical top-level `tls:` / `outboundTLS:` keys are captured directly by the
+// AgentConfig inline fields (yaml:"tls"/"outboundTLS"); there is no canonical second
+// view of TLS (overlapping key sets, redundant branches removed). This locks the
+// parse path from canonical keys to TLS/OutboundTLS.
 func TestAgentConfigUnmarshalCanonicalTLS(t *testing.T) {
 	data := []byte(`
 Name: croupier-agent

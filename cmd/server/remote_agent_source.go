@@ -9,20 +9,25 @@ import (
 	"gorm.io/gorm"
 )
 
-// ownerAgentSource 实现 dispatch.RemoteAgentSource：以共享归属表
-// （cluster_agent_owners，TTL 内即活跃）为远端在线全集，只保留对端实例
-// 持有的 agent（本实例自有的走本地 registry，不重复供应），明细从共享
-// agent_sessions 快照表读取（Providers/Functions 已 JSON 落库，dispatcher
-// 侧按同一 agentCanInvoke 复检）。归属表不可达/快照行缺失（owner 已
-// Release 的竞态）返回空或部分集——候选集兜底是尽力而为，不放大故障。
+// ownerAgentSource implements dispatch.RemoteAgentSource: the shared
+// ownership table (cluster_agent_owners, alive while within TTL) is the
+// full set of remote online agents; only agents held by peer instances are
+// kept (this instance's own agents go through the local registry and are
+// not supplied twice), with details read from the shared agent_sessions
+// snapshot table (Providers/Functions are already persisted as JSON and the
+// dispatcher side re-checks them with the same agentCanInvoke). An
+// unreachable ownership table or missing snapshot rows (the race where the
+// owner has already Released) yield an empty or partial set — the candidate
+// fallback is best effort and must not amplify the failure.
 type ownerAgentSource struct {
 	owners func(ctx context.Context) ([]cluster.AgentOwnerRecord, error)
 	db     *gorm.DB
 	selfID string
 }
 
-// RemoteAgentSessions 返回对端实例持有、scope 匹配且快照表有活跃行的
-// agent 会话。scoped=false 时不过滤 scope（与本地候选同语义）。
+// RemoteAgentSessions returns agent sessions held by peer instances that
+// match the scope and have an active snapshot row. With scoped=false the
+// scope is not filtered (same semantics as local candidates).
 func (s *ownerAgentSource) RemoteAgentSessions(ctx context.Context, gameID, env string, scoped bool) ([]*reg.AgentSession, error) {
 	if s == nil || s.owners == nil || s.db == nil {
 		return nil, nil
@@ -44,21 +49,25 @@ func (s *ownerAgentSource) RemoteAgentSessions(ctx context.Context, gameID, env 
 	if len(agentIDs) == 0 {
 		return nil, nil
 	}
-	// 快照行缺失的 agent 静默跳过（归属表 TTL 与快照行生命期不同步的
-	// 竞态窗口）：与 /functions/instances 聚合的兜底语义一致。
+	// Agents whose snapshot row is missing are skipped silently (the race
+	// window where the ownership table TTL is out of sync with the snapshot
+	// row lifetime): consistent with the fallback semantics of the
+	// /functions/instances aggregation.
 	return reg.NewAgentSessionModel(s.db).LoadActiveSessionsByAgentIDs(ctx, agentIDs)
 }
 
 var _ dispatch.RemoteAgentSource = (*ownerAgentSource)(nil)
 
-// activeAgentIDDirectory 适配 ControlService.SetActiveAgentDirectory：共享
-// 归属表（TTL 内即活跃）的 agent 全集，不限实例——本实例与对端持有连接
-// 的 agent 都有 ClaimOwner 行，无行 = 无任何实例持有 = 快照行是僵尸。
+// activeAgentIDDirectory adapts ControlService.SetActiveAgentDirectory: the
+// full agent set from the shared ownership table (alive while within TTL),
+// not limited to this instance — agents holding connections here and on
+// peers all have a ClaimOwner row; no row = held by no instance = the
+// snapshot row is a zombie.
 type activeAgentIDDirectory struct {
 	resolver cluster.OwnerStore
 }
 
-// ActiveAgentIDs 返回归属表活跃 agent ID 去重集合。
+// ActiveAgentIDs returns the deduplicated set of active agent IDs from the ownership table.
 func (d activeAgentIDDirectory) ActiveAgentIDs(ctx context.Context) ([]string, error) {
 	if d.resolver == nil {
 		return nil, nil

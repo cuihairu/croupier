@@ -16,7 +16,7 @@ import (
 
 // TestRunProbePluginRuntimeSwitchTwoStates pins the slice-2 runtime
 // switch (todo.md:36): pluginsEnabled: false (the only way to turn the
-// 默认集成 runtime off) builds no plugin controller and routes
+// default-integration runtime off) builds no plugin controller and routes
 // plugin-declared targets straight to the native HTTP probe with an
 // explicit plugin_disabled cause; the enabled state routes the same
 // target through the resident plugin as in slice 1.

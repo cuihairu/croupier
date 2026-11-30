@@ -8,10 +8,10 @@ import (
 	"github.com/cuihairu/croupier/internal/cluster"
 )
 
-// ---- callerFromContext（CallerContext 完整填充）----
+// ---- callerFromContext (full CallerContext population) ----
 
-// HTTP 链路 ctx（svc.AuthMiddleware 注入的字符串键）身份全量进
-// CallerContext：username/roles/adminID + scope。
+// Identity from the HTTP-chain ctx (string keys injected by svc.AuthMiddleware)
+// flows fully into CallerContext: username/roles/adminID + scope.
 func TestCallerFromContext_HttpIdentityCarried(t *testing.T) {
 	ctx := context.Background()
 	ctx = context.WithValue(ctx, "username", "alice")
@@ -30,7 +30,8 @@ func TestCallerFromContext_HttpIdentityCarried(t *testing.T) {
 	}
 }
 
-// scheduler 等后台派发的 ctx 无身份 → 字段留空，仅 scope 从 metadata 进。
+// Contexts from background dispatch such as scheduler carry no identity →
+// fields stay empty; only the scope comes in from metadata.
 func TestCallerFromContext_BackgroundCtxNoIdentity(t *testing.T) {
 	caller := callerFromContext(context.Background(), map[string]string{"gameId": "demo", "env": "prod"})
 	if caller.Username != "" || caller.AdminID != 0 || len(caller.Roles) != 0 || caller.TraceID != "" {
@@ -41,7 +42,7 @@ func TestCallerFromContext_BackgroundCtxNoIdentity(t *testing.T) {
 	}
 }
 
-// ---- owner 侧转发审计 ----
+// ---- owner-side forwarding audit ----
 
 func newAuditInvoker(fake *fakeLocalDispatcher) (localInvoker, *audit.InMemoryAuditStore) {
 	store := audit.NewInMemoryAuditStore()
@@ -57,8 +58,9 @@ func listAudits(t *testing.T, store *audit.InMemoryAuditStore) []*audit.AuditRec
 	return recs
 }
 
-// 成功投递落一条 success：actor/资源/details（kind/agent_id/forwarded/
-// admin_id/task_id）齐全，与 caller 侧审计同 actor 键。
+// A successful delivery records one success entry: actor/resource/details
+// (kind/agent_id/forwarded/admin_id/task_id) are all present, keyed with the
+// same actor as the caller-side audit.
 func TestLocalInvoker_AuditSuccess(t *testing.T) {
 	fake := &fakeLocalDispatcher{}
 	li, store := newAuditInvoker(fake)
@@ -96,8 +98,8 @@ func TestLocalInvoker_AuditSuccess(t *testing.T) {
 	}
 }
 
-// 失败投递（agent 连接断开 → OK=false）落 failure 记录，错误文本进
-// outcome 附带信息。
+// A failed delivery (agent connection broken → OK=false) records a failure
+// entry, with the error text attached to the outcome details.
 func TestLocalInvoker_AuditFailure(t *testing.T) {
 	fake := &fakeLocalDispatcher{startErr: context.DeadlineExceeded}
 	li, store := newAuditInvoker(fake)
@@ -125,7 +127,8 @@ func TestLocalInvoker_AuditFailure(t *testing.T) {
 	}
 }
 
-// audit 为 nil（AuditService 未初始化）→ 跳过审计，投递不受影响。
+// audit is nil (AuditService not initialized) → auditing is skipped and the
+// delivery is unaffected.
 func TestLocalInvoker_AuditNilSkipped(t *testing.T) {
 	fake := &fakeLocalDispatcher{}
 	li := localInvoker{dispatcher: fake}
@@ -138,7 +141,8 @@ func TestLocalInvoker_AuditNilSkipped(t *testing.T) {
 	}
 }
 
-// 无身份 caller（背景派发）→ actor 回落 system，不因空 username 丢审计。
+// A caller without identity (background dispatch) → the actor falls back to
+// system; an empty username does not drop the audit.
 func TestLocalInvoker_AuditBackgroundCallerFallsBackToSystem(t *testing.T) {
 	fake := &fakeLocalDispatcher{}
 	li, store := newAuditInvoker(fake)

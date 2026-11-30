@@ -1,10 +1,13 @@
 package main
 
-// MCP-001 测试：InMemoryTransport 直连（不经 stdio）做三工具全链验证——
-// 鉴权/scope 头透传、REST 语义透传、统一错误对象转 isError 工具结果、
-// 工具清单如实缺位（恰好三个，无隐藏写工具）。后端断言一律「捕获 →
-// 测试 goroutine 断言」（httptest handler 跑在别的 goroutine，handler 内
-// require 会 Goexit 掉响应链路）。
+// MCP-001 tests: InMemoryTransport direct connection (bypassing stdio)
+// runs full-chain verification of the three tools — auth/scope header
+// passthrough, REST semantics passthrough, the unified error object turned
+// into an isError tool result, and the tool list honestly omitting extras
+// (exactly three, no hidden write tools). Backend assertions always follow
+// "capture here, assert in the test goroutine" (the httptest handler runs
+// in a different goroutine; require inside the handler would Goexit away
+// the response chain).
 
 import (
 	"context"
@@ -20,7 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// mcpBackendCapture 捕获假后端观测到的请求形态（header/query/body）。
+// mcpBackendCapture captures the request shape (header/query/body) observed by the fake backend.
 type mcpBackendCapture struct {
 	mu           sync.Mutex
 	authz        []string
@@ -38,8 +41,8 @@ func (c *mcpBackendCapture) recordAuth(r *http.Request) {
 	c.env = append(c.env, r.Header.Get("X-Env"))
 }
 
-// mcpTestBackend 假 croupier-server：三端点回固定 payload；fn-bad 回统一
-// 错误对象（409 形态）。
+// mcpTestBackend is a fake croupier-server: the three endpoints return fixed
+// payloads; fn-bad returns the unified error object (409 shape).
 func mcpTestBackend(t *testing.T) (*httptest.Server, *mcpBackendCapture) {
 	t.Helper()
 	cap := &mcpBackendCapture{}
@@ -78,7 +81,7 @@ func mcpTestBackend(t *testing.T) (*httptest.Server, *mcpBackendCapture) {
 	return server, cap
 }
 
-// newMCPTestSession 起假后端 + MCP server + InMemoryTransport 客户端直连。
+// newMCPTestSession brings up a fake backend + MCP server + InMemoryTransport client connection.
 func newMCPTestSession(t *testing.T) (*mcp.ClientSession, *mcpBackendCapture) {
 	t.Helper()
 	backend, cap := mcpTestBackend(t)
@@ -128,7 +131,7 @@ func TestMCPServerToolListIsExactlyReadOnlySet(t *testing.T) {
 	for _, tool := range list.Tools {
 		names = append(names, tool.Name)
 	}
-	// 工具清单如实缺位：恰好三个只读工具，无写工具（封禁/补偿/订单）。
+	// Tool list honestly omits extras: exactly three read-only tools, no write tools (ban/compensation/order).
 	require.ElementsMatch(t, []string{"list_sessions", "query_jobs", "invoke_function"}, names)
 }
 
@@ -168,12 +171,12 @@ func TestMCPInvokeFunctionSyncOnly(t *testing.T) {
 
 	require.Len(t, cap.invokeBodies, 1)
 	sent := cap.invokeBodies[0]
-	// 不携带 mode：MCP 侧固定 sync（省略即 sync）；async 任务面不出本批。
+	// No mode is carried: the MCP side is always sync (omission means sync); the async task surface is out of scope for this batch.
 	_, hasMode := sent["mode"]
 	require.False(t, hasMode, "mcp must not send mode (sync default)")
 	require.Equal(t, map[string]any{"k": "v"}, sent["params"])
 	require.Equal(t, float64(5000), sent["timeoutMs"])
-	// scope 不在 body 内自报：统一链以 ctx scope 头覆写（headers 即真值）。
+	// scope is not self-reported in the body: the unified chain overwrites it with the ctx scope headers (headers are the source of truth).
 	_, hasGameID := sent["gameId"]
 	require.False(t, hasGameID)
 }
@@ -184,7 +187,7 @@ func TestMCPInvokeFunctionErrorSurfacesAsToolError(t *testing.T) {
 		Name:      "invoke_function",
 		Arguments: map[string]any{"id": "fn-bad"},
 	})
-	// 协议层成功；错误以 isError 工具结果呈现（AI 宿主可见可自纠）。
+	// Success at the protocol layer; the error is presented as an isError tool result (visible and self-correctable by the AI host).
 	require.NoError(t, err)
 	require.True(t, res.IsError)
 	text, ok := res.Content[0].(*mcp.TextContent)
@@ -194,9 +197,9 @@ func TestMCPInvokeFunctionErrorSurfacesAsToolError(t *testing.T) {
 }
 
 func TestMCPInvokeFunctionValidationAndTimeout(t *testing.T) {
-	// runMCPServer 的必填校验逻辑（空参形态在 flag 层）直接验 rest 客户端。
+	// Required-field validation of runMCPServer (the empty-args shape lives at the flag layer) is verified directly against the rest client.
 	_, _ = newMCPTestSession(t)
 
-	// timeout 常量覆盖同步调用上限 60s。
+	// The timeout constant covers the 60s sync-call upper bound.
 	require.Greater(t, mcpHTTPTimeout, 60*time.Second)
 }

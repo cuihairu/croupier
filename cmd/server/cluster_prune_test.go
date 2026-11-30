@@ -25,7 +25,8 @@ func pruneHasAgent(store *reg.Store, agentID string) bool {
 	return ok
 }
 
-// 归属表无行（无任何实例持有连接）且 LastSeen 超过宽限窗口 → 清理。
+// No owner-table row (no instance holds the connection) and LastSeen past the
+// grace window -> prune.
 func TestPruneOrphanSnapshots_NoOwnerStaleRemoved(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, store.UpsertAgent(pruneLocalSession("agent-dead", time.Now().Add(-6*time.Minute))))
@@ -36,8 +37,10 @@ func TestPruneOrphanSnapshots_NoOwnerStaleRemoved(t *testing.T) {
 		"归属表无行 + LastSeen 陈旧的条目必须清理（不再僵尸到 ExpireAt 24h）")
 }
 
-// 归属表有行（任一实例持有连接）→ 即便本地 LastSeen 陈旧也不清：归属表
-// 是存活主判据，快照副本的 LastSeen 从不新鲜（对端持有时心跳不打本地）。
+// Owner-table row present (some instance holds the connection) -> keep even if
+// local LastSeen is stale: the owner table is the primary liveness signal, and
+// a snapshot copy's LastSeen is never fresh (when the peer holds it, heartbeats
+// do not update the local copy).
 func TestPruneOrphanSnapshots_AliveOwnerKept(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, store.UpsertAgent(pruneLocalSession("agent-alive", time.Now().Add(-30*time.Minute))))
@@ -50,8 +53,10 @@ func TestPruneOrphanSnapshots_AliveOwnerKept(t *testing.T) {
 		"归属表活跃的 agent 不得因本地 LastSeen 陈旧被误删")
 }
 
-// 归属表无行但 LastSeen 新鲜（宽限窗口内）→ 不清：防 Touch 失败/DB 抖动
-// 导致归属行瞬时缺失但连接活着的误删（活连接心跳直接刷内存 LastSeen）。
+// No owner-table row but LastSeen fresh (within the grace window) -> keep:
+// avoid deleting a live connection whose owner row briefly disappeared due to
+// a failed Touch/DB flapping (a live connection's heartbeat refreshes the
+// in-memory LastSeen directly).
 func TestPruneOrphanSnapshots_FreshLastSeenKept(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, store.UpsertAgent(pruneLocalSession("agent-fresh", time.Now())))
@@ -62,8 +67,9 @@ func TestPruneOrphanSnapshots_FreshLastSeenKept(t *testing.T) {
 		"宽限窗口内的条目不得清理（归属行可能只是瞬时缺失）")
 }
 
-// refreshRemoteSnapshots 全链对账：owners 为空（归属表干净）时本地陈旧
-// 条目也被清理——提前 return 不再跳过清理分支。
+// refreshRemoteSnapshots full-chain reconciliation: when owners is empty (clean
+// owner table), stale local entries are also pruned -- the early return no
+// longer skips the pruning branch.
 func TestRefreshRemoteSnapshots_OrphanPrunedViaRefresh(t *testing.T) {
 	svcCtx, store := newRefreshFixture(t)
 	require.NoError(t, store.UpsertAgent(pruneLocalSession("agent-zombie", time.Now().Add(-10*time.Minute))))

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// captureAgentStdout 捕获函数执行期间的 stdout 输出。
+// captureAgentStdout captures the stdout output produced while fn runs.
 func captureAgentStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	old := os.Stdout

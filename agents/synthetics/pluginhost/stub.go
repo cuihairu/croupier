@@ -10,7 +10,7 @@ import (
 )
 
 // Controller is the trimmed replacement for the plugin host (todo.md:36
-// 第二片). Built with the no_go_plugin tag this package contains no
+// slice 2). Built with the no_go_plugin tag this package contains no
 // go-plugin, gRPC or generated protocol code, so none of it links into
 // the synthetics-agent binary: no subprocess is ever started and checks
 // routed at a plugin degrade with an explicit cause. Its API matches the

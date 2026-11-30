@@ -173,8 +173,9 @@ func (p *playersProvider) createPlayer(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	id := fmt.Sprintf("p-%03d", p.nextID)
 	p.nextID++
-	// 自身发布的 OpenAPI 契约把 status 限定为 active|banned 枚举，创建态
-	// 必须落回合法枚举值；空字符串会触发服务端响应 schema 校验失败。
+	// The provider's own published OpenAPI contract restricts status to the
+	// active|banned enum, so a created record must land on a valid enum value;
+	// an empty string would fail server-side response schema validation.
 	player := &fixturePlayer{ID: id, Name: req.Name, Level: req.Level, Status: "active"}
 	p.players[id] = player
 	p.order = append(p.order, id)

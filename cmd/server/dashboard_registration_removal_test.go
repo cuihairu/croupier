@@ -15,7 +15,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// 单库模式（Router nil）：清扫直达 svcCtx.DB，宽限过期的 pending 契约真删。
+// Single-db mode (Router nil): the sweep goes straight to svcCtx.DB and truly
+// deletes pending contracts whose grace period has expired.
 func TestDashboardRegistrationPipelineSweepsExpiredRemovalsSingleDB(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -43,12 +44,12 @@ func TestDashboardRegistrationPipelineSweepsExpiredRemovalsSingleDB(t *testing.T
 	empty.Functions = map[string]reg.FunctionMeta{}
 	require.NoError(t, store.UpsertAgent(&empty))
 
-	// 宽限未到期：不删。
+	// Grace period not yet expired: nothing deleted.
 	finalized, err := pipeline.FinalizeExpiredContractRemovals(ctx, 10*time.Minute)
 	require.NoError(t, err)
 	require.Zero(t, finalized)
 
-	// 宽限过期：真删。
+	// Grace period expired: actually deleted.
 	finalized, err = pipeline.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	require.Equal(t, 1, finalized)
@@ -57,8 +58,9 @@ func TestDashboardRegistrationPipelineSweepsExpiredRemovalsSingleDB(t *testing.T
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
 
-// 分库模式（Router 非 nil）：pending 行散布在各 game 库，清扫按
-// game_envs 绑定逐 scope 收口，计数跨 scope 聚合。
+// Split-db mode (Router non-nil): pending rows are scattered across per-game
+// databases; the sweep resolves scope by scope via game_envs bindings and the
+// count aggregates across scopes.
 func TestDashboardRegistrationPipelineSweepsExpiredRemovalsPerGameDB(t *testing.T) {
 	dir := t.TempDir()
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "meta.db")), &gorm.Config{})
@@ -71,8 +73,10 @@ func TestDashboardRegistrationPipelineSweepsExpiredRemovalsPerGameDB(t *testing.
 	open := func(driver, dsn string) (*gorm.DB, error) {
 		db, err := gorm.Open(gsqlite.Open(dsn), &gorm.Config{})
 		if err == nil {
-			// 生产路径 game 库首用即全量迁移；清扫链会触达契约版本历史、
-			// 独立提案与阻塞问题等 game 库表，播种必须给全（单库用例同）。
+			// The production path fully migrates a game database on first use;
+			// the sweep chain touches game-db tables such as contract version
+			// history, standalone proposals and blocking issues, so seeding
+			// must provide the full set (same as the single-db case).
 			require.NoError(t, model.AutoMigrate(db))
 			seen[dsn] = db
 		}
@@ -109,7 +113,8 @@ func TestDashboardRegistrationPipelineSweepsExpiredRemovalsPerGameDB(t *testing.
 	pipeline := &registrationContractPipeline{svcCtx: svcCtx}
 	ctx := context.Background()
 
-	// 每个 game 库各埋一条宽限已到期的 pending 契约。
+	// Seed one pending contract with an already-expired grace period into each
+	// game database.
 	pending := time.Now().Add(-time.Hour)
 	for _, scope := range scopes {
 		db, err := rt.GameDB(ctx, scope.gameID, scope.env)
