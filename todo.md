@@ -2889,3 +2889,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 126864d03（i18n: translate dashboard and security batch 32）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0（两目录）、go build EXIT=0、go test ./internal/dashboard/... ./internal/security/... -count=1 EXIT=0（13 pkg ok）。**internal/dashboard 真清零（0 CJK 注释）**。附带决断：schema_dialect.go 注释内 zh 文档锚点改为英文树真实锚点 #the-supported-json-schema-subset。internal/security 余 43 文件。
 - [ ] I18N-DRAIN 批次 33 [P1] 接力：internal/server（37 文件）+ core/healthprobe（28 文件）按密度取 Top40。
+- [x] I18N-DRAIN 批次 33 [P1] internal/server Top37 + core/healthprobe Top3（按密度 Top40），共 40 文件 / 1228 条注释。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 44169aaec（i18n: translate server and healthprobe batch 33）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical；本批 8 文件行数不对称 +1382/-1235，系高密度中文块英译后行数微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/server/... ./core/healthprobe/... -count=1 EXIT=0（3 pkg ok）。
+- [ ] I18N-DRAIN 批次 34 [P1] 接力：internal/security 扫尾（43 文件）按密度取 Top40。
