@@ -37,7 +37,7 @@ func TestDispatch_InAppDefault(t *testing.T) {
 
 	var msgs []model.Message
 	require.NoError(t, db.Find(&msgs).Error)
-	// 去重 + 空接收人剔除。
+	// Deduplication + empty recipient removal.
 	assert.Len(t, msgs, 2)
 	to := map[string]bool{}
 	for _, m := range msgs {
@@ -49,7 +49,7 @@ func TestDispatch_InAppDefault(t *testing.T) {
 
 func TestDispatch_InAppDisabled(t *testing.T) {
 	svc, db := setupNotify(t)
-	// 关闭站内信。
+	// Disable in-app messages.
 	require.NoError(t, model.NewPlatformSettingModel(db).
 		Set(context.Background(), settings.KeyNotifyInAppEnabled, jsonFalse, "tester"))
 	settings.Current().Reload(context.Background(), model.NewPlatformSettingModel(db))
@@ -61,7 +61,7 @@ func TestDispatch_InAppDisabled(t *testing.T) {
 }
 
 func TestDispatch_NilLayeredAndModel(t *testing.T) {
-	// 全 nil 安全：不 panic、无副作用。
+	// All-nil safety: no panic, no side effects.
 	svc := notifyservice.New(nil, nil)
 	assert.NotPanics(t, func() {
 		svc.Dispatch(context.Background(), notifyservice.Event{Title: "t", Recipients: []string{"a"}})
@@ -70,7 +70,7 @@ func TestDispatch_NilLayeredAndModel(t *testing.T) {
 
 func TestDispatch_ExternalChannelsUnconfigured(t *testing.T) {
 	svc, db := setupNotify(t)
-	// 未配置任何外部渠道：只写站内信，无 HTTP 报错。
+	// No external channels configured: only in-app messages, no HTTP errors.
 	svc.Dispatch(context.Background(), notifyservice.Event{Title: "t", Recipients: []string{"a"}})
 	var count int64
 	require.NoError(t, db.Model(&model.Message{}).Count(&count).Error)

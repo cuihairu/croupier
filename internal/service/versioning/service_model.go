@@ -44,10 +44,10 @@ func applyPageSpecToModel(page *model.PageSpec, pageSpec spec.PageSpec) error {
 	page.CategoryOrder = pageSpec.Category.Order
 	page.Order = pageSpec.Order
 	page.Icon = pageSpec.Icon
-	// SetTitle 恒返回 nil（model 层实现为 `b, _ := json.Marshal(
-	// map[string]string)`，无出错路径），原 err 检查为死分支，已删。下方
-	// marshalPageSpec 的 err 真实可达（手工构造的非法 JSONSchema，见
-	// TestV9_ApplyPageSpecToModel_Error），保留。
+	// SetTitle always returns nil (model layer uses `b, _ := json.Marshal(
+	// map[string]string)`, no error path); the original err check was dead code and was removed.
+	// marshalPageSpec's err below is reachable (manually constructed invalid JSONSchema, see
+	// TestV9_ApplyPageSpecToModel_Error), so it is kept.
 	_ = page.SetTitle(pageSpec.Title)
 	specJSON, err := marshalPageSpec(pageSpec)
 	if err != nil {

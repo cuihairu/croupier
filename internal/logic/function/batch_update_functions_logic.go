@@ -11,7 +11,7 @@ type BatchUpdateFunctionsLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 批量更新函数状态
+// Batch update function status
 func NewBatchUpdateFunctionsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *BatchUpdateFunctionsLogic {
 	return &BatchUpdateFunctionsLogic{
 		ctx:    ctx,

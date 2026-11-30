@@ -14,7 +14,7 @@ type AssignmentsListLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取分配列表
+// Get assignment list
 func NewAssignmentsListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AssignmentsListLogic {
 	return &AssignmentsListLogic{
 		ctx:    ctx,

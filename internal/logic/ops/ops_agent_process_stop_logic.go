@@ -13,7 +13,7 @@ type OpsAgentProcessStopLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 停止 Agent 进程
+// Stop an Agent process
 func NewOpsAgentProcessStopLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentProcessStopLogic {
 	return &OpsAgentProcessStopLogic{
 		ctx:    ctx,

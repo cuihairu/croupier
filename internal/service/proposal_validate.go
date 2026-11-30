@@ -133,9 +133,9 @@ func (s *ProposalService) validateDirectPublishPageSpec(ctx context.Context, gam
 		return err
 	}
 	details := map[string]string{}
-	// ValidatePublishablePageShape / ValidateRequiredOutputAssignments 的全部
-	// 诊断均经 publishShapeDiagnostic 构造，Field 恒为非空字面量前缀的拼接
-	// 串，原 field=="" 时回退 Code 的分支为死代码，已删。
+	// All diagnostics from ValidatePublishablePageShape / ValidateRequiredOutputAssignments
+	// are built via publishShapeDiagnostic, so Field is always a concatenation with a
+	// non-empty literal prefix; the former field=="" Code fallback was dead code, removed.
 	for _, diag := range spec.ValidatePublishablePageShape(page) {
 		details[strings.TrimSpace(diag.Field)] = diag.Message
 	}

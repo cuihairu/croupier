@@ -13,7 +13,7 @@ type FunctionDisableLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 禁用函数
+// Disable function
 func NewFunctionDisableLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionDisableLogic {
 	return &FunctionDisableLogic{
 		ctx:    ctx,

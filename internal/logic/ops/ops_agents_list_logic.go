@@ -12,7 +12,7 @@ type OpsAgentsListLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取 Agent 列表
+// Get the Agent list
 func NewOpsAgentsListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentsListLogic {
 	return &OpsAgentsListLogic{
 		ctx:    ctx,

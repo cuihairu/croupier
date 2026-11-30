@@ -14,7 +14,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// B2：函数契约变更历史写路径回归。
+// B2: function contract change history write path regression.
 
 func historyInput(version string, risk spec.RiskLevel, inputSchema string) spec.FunctionContractInput {
 	return spec.FunctionContractInput{
@@ -46,7 +46,7 @@ func TestContractVersionHistory_Lifecycle(t *testing.T) {
 
 	schemaV1 := `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"}},"required":["playerId"]}`
 
-	// 1) 首次注册 → created 一条，快照可反解为 FunctionSpec
+	// 1) First registration → one created entry, snapshot can be unmarshalled back to FunctionSpec
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "g-hist", "dev", "sdk", historyInput("1.0.0", spec.RiskWarning, schemaV1)))
 	vers, total := listHistory(t, versions, ctx)
 	require.EqualValues(t, 1, total)
@@ -61,18 +61,18 @@ func TestContractVersionHistory_Lifecycle(t *testing.T) {
 	assert.Equal(t, "player.ban", snap.ID)
 	assert.Equal(t, "1.0.0", snap.Version)
 
-	// 2) 相同内容重注册（字节形态不同、语义相同）→ 不产生历史（与跳过写同判据）
+	// 2) Re-registering the same content (different byte form, same semantics) → no history entry (same criteria as skipped writes)
 	reformatted := ` {  "type": "object", "properties": { "reason": {"type":"string"}, "playerId": {"type":"string"} }, "required": ["playerId"] }`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "g-hist", "dev", "sdk", historyInput("1.0.0", spec.RiskWarning, reformatted)))
 	_, total = listHistory(t, versions, ctx)
 	assert.EqualValues(t, 1, total)
 
-	// 3) risk 抬升 + required 字段删除 → updated + breaking + diff 双字段
+	// 3) risk escalated + required field removed → updated + breaking + diff has both fields
 	schemaV2 := `{"type":"object","properties":{"playerId":{"type":"string"}},"required":[]}`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "g-hist", "dev", "sdk", historyInput("1.1.0", spec.RiskDanger, schemaV2)))
 	vers, total = listHistory(t, versions, ctx)
 	require.EqualValues(t, 2, total)
-	updated := vers[0] // 最新在前
+	updated := vers[0] // newest first
 	assert.Equal(t, ContractVersionChangeUpdated, updated.ChangeType)
 	assert.EqualValues(t, 2, updated.Seq)
 	assert.True(t, updated.Breaking)
@@ -95,7 +95,7 @@ func TestContractVersionHistory_Lifecycle(t *testing.T) {
 	}
 	assert.True(t, breakingFound, "required 删除必须产 breaking finding 并入 diff")
 
-	// 4) 删除 → removed 一条，快照保留删除前最后一版
+	// 4) Removal → one removed entry, snapshot keeps the last version before deletion
 	resourceKey, err := service.RemoveFunctionContract(ctx, "g-hist", "dev", "player.ban")
 	require.NoError(t, err)
 	assert.Equal(t, "player", resourceKey)

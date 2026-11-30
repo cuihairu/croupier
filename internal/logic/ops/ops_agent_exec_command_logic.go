@@ -13,7 +13,7 @@ type OpsAgentExecCommandLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 在 Agent 上执行命令（高风险）
+// Execute a command on an Agent (high risk)
 func NewOpsAgentExecCommandLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentExecCommandLogic {
 	return &OpsAgentExecCommandLogic{
 		ctx:    ctx,

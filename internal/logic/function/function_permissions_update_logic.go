@@ -13,7 +13,7 @@ type FunctionPermissionsUpdateLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 更新函数权限
+// Update function permissions
 func NewFunctionPermissionsUpdateLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionPermissionsUpdateLogic {
 	return &FunctionPermissionsUpdateLogic{
 		ctx:    ctx,

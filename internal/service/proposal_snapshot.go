@@ -96,10 +96,10 @@ func pageSpecFromProposal(proposal *model.PageProposal) (spec.PageSpec, string, 
 		pageSpec.Bindings[i].ID = strings.TrimSpace(pageSpec.Bindings[i].ID)
 		pageSpec.Bindings[i].FunctionID = strings.TrimSpace(pageSpec.Bindings[i].FunctionID)
 	}
-	// json.Marshal 对 Unmarshal 产物的 spec.PageSpec 恒成功（唯一自定义
-	// Marshaler JSONSchema.MarshalJSON 实现为 `return []byte(s), nil` 无
-	// 出错路径；LocalizedText 为 map 类型恒可序列化），err 分支为死代码，
-	// 已删。
+	// json.Marshal always succeeds for a spec.PageSpec produced by Unmarshal (the
+	// only custom Marshaler, JSONSchema.MarshalJSON, is implemented as
+	// `return []byte(s), nil` with no error path; LocalizedText is a map type and
+	// always serializable), so the err branch is dead code and has been removed.
 	raw, _ := json.Marshal(pageSpec)
 	return pageSpec, string(raw), nil
 }

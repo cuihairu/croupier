@@ -41,8 +41,8 @@ func loadMigrateHistory(path string) ([]MigrationResult, error) {
 	return out, nil
 }
 
-// marshalIndent 是 json.MarshalIndent 的可注入缝隙（默认与生产行为一致，
-// 测试中替换以覆盖序列化失败分支）。
+// marshalIndent is an injectable seam for json.MarshalIndent (defaults to production behavior,
+// replaced in tests to cover the serialization failure branch).
 var marshalIndent = json.MarshalIndent
 
 func saveMigrateHistory(path string, items []MigrationResult) error {

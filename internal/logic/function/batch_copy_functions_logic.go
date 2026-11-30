@@ -11,7 +11,7 @@ type BatchCopyFunctionsLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 批量复制函数
+// Batch copy functions
 func NewBatchCopyFunctionsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *BatchCopyFunctionsLogic {
 	return &BatchCopyFunctionsLogic{
 		ctx:    ctx,
@@ -29,7 +29,7 @@ func (l *BatchCopyFunctionsLogic) BatchCopyFunctions(req *BatchCopyFunctionsRequ
 		}, nil
 	}
 
-	// 2. Call model layer to batch copy（单条失败进 failedIDs，无整体错误）
+	// 2. Call model layer to batch copy (per-item failures go into failedIDs, no overall error)
 	updated, failed, copied := l.svcCtx.FunctionModel.BatchCopyFunctions(l.ctx, req.FunctionIds)
 
 	// 3. Return result

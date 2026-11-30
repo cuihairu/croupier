@@ -13,7 +13,7 @@ type FunctionPublishLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 发布函数
+// Publish a function
 func NewFunctionPublishLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionPublishLogic {
 	return &FunctionPublishLogic{
 		ctx:    ctx,
@@ -38,7 +38,7 @@ func (l *FunctionPublishLogic) FunctionPublish(req *FunctionPublishRequest) (*Fu
 		return nil, err
 	}
 
-	// 如果存在待审批记录，发布成功后移除
+	// If a pending record exists, remove it after successful publish
 	_ = l.svcCtx.FunctionModel.DeletePending(l.ctx, functionID)
 
 	return &FunctionPublishResponse{

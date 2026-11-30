@@ -11,7 +11,7 @@ type OpsAgentProcessesLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取 Agent 进程列表
+// Get the agent process list
 func NewOpsAgentProcessesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentProcessesLogic {
 	return &OpsAgentProcessesLogic{
 		ctx:    ctx,

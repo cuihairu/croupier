@@ -148,8 +148,8 @@ func normalizeLocalizedText(input map[string]string) map[string]string {
 	return out
 }
 
-// hasDefaultLocale 默认名称必填、翻译可选（T12）：任一 locale 非空即过，
-// 仅有 en-US 的存量页面不被误拒；全空拒绝。
+// hasDefaultLocale: the default label is required, translations optional (T12):
+// any non-empty locale passes, so existing en-US-only pages are not rejected; all-empty fails.
 func hasDefaultLocale(labels map[string]string) bool {
 	if labels == nil {
 		return false

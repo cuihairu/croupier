@@ -40,7 +40,7 @@ func TestNormalizeLocalizedText(t *testing.T) {
 	}
 }
 
-// T12 放宽：任一 locale 非空即过（默认名称必填、翻译可选）。
+// T12 relaxation: any non-empty locale passes (default name required, translations optional).
 func TestHasDefaultLocale(t *testing.T) {
 	tests := []struct {
 		name     string

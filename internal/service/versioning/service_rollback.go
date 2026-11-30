@@ -77,8 +77,8 @@ func (s *Service) RollbackDraft(ctx context.Context, req *RollbackRequest) (*Rol
 		if err != nil {
 			return err
 		}
-		// applyPageSpecToModel/marshalPageSpec 对 Unmarshal 产物的 pageSpec
-		// 恒成功（见 persistMergedDraft 处论证），err 检查为死分支，已删。
+		// applyPageSpecToModel/marshalPageSpec always succeed for Unmarshal-produced pageSpec
+		// (see reasoning at persistMergedDraft); the err check was dead code and was removed.
 		_ = applyPageSpecToModel(page, pageSpec)
 		page.GameID = req.GameID
 		page.Env = req.Env
@@ -165,8 +165,8 @@ func (s *Service) RollbackPublish(ctx context.Context, req *RollbackRequest) (*R
 		if page.DraftRevision != req.ExpectedDraftRevision {
 			return draftRevisionConflict(req.ExpectedDraftRevision, page.DraftRevision)
 		}
-		// applyPageSpecToModel/marshalPageSpec 对 Unmarshal 产物的 pageSpec
-		// 恒成功（见 persistMergedDraft 处论证），err 检查为死分支，已删。
+		// applyPageSpecToModel/marshalPageSpec always succeed for Unmarshal-produced pageSpec
+		// (see reasoning at persistMergedDraft); the err check was dead code and was removed.
 		_ = applyPageSpecToModel(page, pageSpec)
 		page.GameID = req.GameID
 		page.Env = req.Env

@@ -8,12 +8,12 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// ProposalAcceptOutcome accept 结果（auto env 下含接续发布结果）。
+// ProposalAcceptOutcome accept outcome (includes the follow-up publish result under auto env).
 type ProposalAcceptOutcome struct {
-	// Published auto 策略下 accept 落 draft 后已直接发布。
+	// Published under the auto policy, the draft was already published directly after accept.
 	Published bool
-	// PublishError 非空 = auto 发布被质量门槛拒绝或失败（accept 本身已
-	// 成功不回滚，draft 保留，可走手动发布重试）。
+	// PublishError non-empty = auto publish was rejected by the quality gate or failed (accept itself
+	// succeeded and is not rolled back, draft kept, manual publish can retry).
 	PublishError string
 }
 

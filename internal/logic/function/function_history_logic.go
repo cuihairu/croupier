@@ -89,7 +89,7 @@ func (l *FunctionHistoryLogic) FunctionHistory(req *FunctionHistoryRequest) ([]F
 		return ti.After(tj)
 	})
 	total := len(items)
-	// 历史按时间倒序后分页截断，避免长寿命函数的配置历史全量下发
+	// Truncate after sorting history newest-first so long-lived functions don't send their entire config history
 	if req.Offset > 0 {
 		if req.Offset >= total {
 			return []FunctionHistoryItem{}, total, nil

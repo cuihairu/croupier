@@ -61,9 +61,9 @@ func (h *ProposalHandler) GetProposal(c *gin.Context) {
 }
 
 // AcceptProposal handles POST /api/proposals/:proposalKey/accept
-// 发布分级（T10 扩展）：auto env 下接续发布结果随响应带回——
-// published 恒存在；publishError 仅失败时出现（对齐 versioning composite
-// 响应模式，前端按字段分支提示）。
+// Publish tiering (T10 extension): under auto env, the follow-up publish result is returned in the response —
+// published is always present; publishError only appears on failure (aligned with the versioning composite
+// response pattern, the frontend branches on the field to show hints).
 func (h *ProposalHandler) AcceptProposal(c *gin.Context) {
 	proposalKey := c.Param("proposalKey")
 	scope := svc.GameScopeFromContext(c.Request.Context())

@@ -639,8 +639,8 @@ func TestRegenerateProposal_StandaloneMismatchedPageKey(t *testing.T) {
 		}},
 	}))
 
-	// 新语义：重新生成以当前页面为身份，派生 key 漂移不再 409 卡死页面；
-	// 内容刷新到 operation--weird-name。
+	// New semantics: regeneration uses the current page as identity; key drift
+	// no longer 409-blocks the page, content refreshes to operation--weird-name.
 	resp, err := service.RegenerateProposal(ctx, &RegenerateProposalRequest{
 		GameID: "demo-game", Env: "development", PageKey: "operation--weird-name",
 	})
@@ -979,8 +979,8 @@ func TestRollbackPublish_DecodeSpecFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "decode published page spec")
 }
 
-// 错误级诊断（函数禁用）时重新生成必须失败并携带原因——假装成功只会让
-// 用户困惑（修复后报错依旧）。
+// On error-level diagnostics (function disabled) regeneration must fail with
+// the reason -- faking success only confuses users (same error after the fix).
 func TestRegenerateProposal_DisabledFunctionFails(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()

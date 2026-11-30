@@ -33,7 +33,7 @@ func rawJSONFromBytes(value []byte) json.RawMessage {
 	if json.Valid(value) {
 		return json.RawMessage(value)
 	}
-	// json.Marshal 对 string 恒成功，无错误路径。
+	// json.Marshal always succeeds on a string; there is no error path.
 	encoded, _ := json.Marshal(string(value))
 	return json.RawMessage(encoded)
 }

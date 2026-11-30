@@ -12,7 +12,7 @@ type FunctionCopyLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 复制函数
+// Copy a function
 func NewFunctionCopyLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionCopyLogic {
 	return &FunctionCopyLogic{
 		ctx:    ctx,

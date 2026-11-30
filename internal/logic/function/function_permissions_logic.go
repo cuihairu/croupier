@@ -13,7 +13,7 @@ type FunctionPermissionsLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取函数权限
+// Get function permissions
 func NewFunctionPermissionsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionPermissionsLogic {
 	return &FunctionPermissionsLogic{
 		ctx:    ctx,

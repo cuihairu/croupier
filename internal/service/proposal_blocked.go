@@ -9,8 +9,8 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// HasBlockingDiagnostics 提案诊断是否含 error 级项（发布质量门槛）。
-// 供发布分级（T10）等跨包调用方复用同一判定。
+// HasBlockingDiagnostics reports whether proposal diagnostics contain error-level items (release quality gate).
+// Reused by cross-package callers such as release tiering (T10) to share the same judgment.
 func HasBlockingDiagnostics(proposal *model.PageProposal) bool {
 	if proposal == nil {
 		return false
@@ -55,8 +55,8 @@ func (s *ProposalService) listBlockedIssueDTOs(ctx context.Context, gameID, env,
 		return nil, err
 	}
 	out := make([]BlockedProposalIssueDTO, 0, len(issues))
-	// 两个 List* 均为纯 gorm Find：每行由 gorm 构造非 nil 指针追加，
-	// 不会产生 nil 元素，原 issue==nil 防御分支为死代码，已删。
+	// Both List* calls are plain gorm Find: each row is built by gorm as a non-nil pointer and appended,
+	// so nil elements cannot occur; the old issue==nil defensive branch was dead code and has been removed.
 	for _, issue := range issues {
 		out = append(out, blockedIssueDTOFromModel(issue))
 	}

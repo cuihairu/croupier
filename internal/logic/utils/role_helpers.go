@@ -15,8 +15,8 @@ func ParseRoleID(id string) (uint, error) {
 	if strings.TrimSpace(id) == "" {
 		return 0, errorx.NewBadRequest("角色ID不能为空")
 	}
-	// 按目标类型 uint 自身的宽度解析（strconv.IntSize），转换天然安全，
-	// 依据同 id_helpers.go 的 ParseUintID 注释。
+	// Parse using the width of the target type uint itself (strconv.IntSize), so the conversion is naturally safe,
+	// per the ParseUintID comment in id_helpers.go.
 	value, err := strconv.ParseUint(id, 10, strconv.IntSize)
 	if err != nil {
 		return 0, errorx.NewBadRequest("无效的角色ID")

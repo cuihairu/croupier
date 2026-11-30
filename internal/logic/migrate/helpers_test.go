@@ -368,7 +368,7 @@ func TestLoadMigrateHistoryNullJSON(t *testing.T) {
 func TestLoadMigrateHistoryReadError(t *testing.T) {
 	t.Parallel()
 
-	// 目标是目录：读取失败且不属于 IsNotExist → 返回错误
+	// Target is a directory: read fails and is not IsNotExist -> return error
 	dir := t.TempDir()
 	_, err := loadMigrateHistory(dir)
 	if err == nil {
@@ -385,7 +385,7 @@ func TestSaveMigrateHistoryMkdirError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 父路径是普通文件：MkdirAll 失败
+	// Parent path is a regular file: MkdirAll fails
 	if err := saveMigrateHistory(filepath.Join(blocker, "history.json"), nil); err == nil {
 		t.Fatal("saveMigrateHistory() should fail when parent is a file")
 	}
@@ -400,7 +400,7 @@ func TestAppendMigrateHistoryLoadError(t *testing.T) {
 			BootstrapData: config.BootstrapDataConfig{BaseDir: tmpDir},
 		},
 	}
-	// 预置损坏的历史文件 → append 读取失败即返回错误
+	// Pre-seed a corrupt history file -> append fails on read and returns the error
 	path := migrateHistoryPath(ctx)
 	if err := os.WriteFile(path, []byte("{broken"), 0o644); err != nil {
 		t.Fatal(err)

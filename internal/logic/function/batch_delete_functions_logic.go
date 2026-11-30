@@ -11,7 +11,7 @@ type BatchDeleteFunctionsLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 批量删除函数
+// Batch delete functions
 func NewBatchDeleteFunctionsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *BatchDeleteFunctionsLogic {
 	return &BatchDeleteFunctionsLogic{
 		ctx:    ctx,

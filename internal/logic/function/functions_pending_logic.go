@@ -12,7 +12,7 @@ type FunctionsPendingLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取待处理函数
+// Get pending functions
 func NewFunctionsPendingLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionsPendingLogic {
 	return &FunctionsPendingLogic{
 		ctx:    ctx,

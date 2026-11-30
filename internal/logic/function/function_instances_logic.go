@@ -14,7 +14,7 @@ type FunctionInstancesLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取函数实例
+// Get function instances
 func NewFunctionInstancesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionInstancesLogic {
 	return &FunctionInstancesLogic{
 		ctx:    ctx,

@@ -3,9 +3,9 @@
 
 package migrate
 
-// 覆盖目标：saveMigrateHistory 的 json.MarshalIndent 失败分支。
-// []MigrationResult 全部字段均为 string，序列化在真实输入下恒成功；
-// 通过 marshalIndent 缝隙注入故障，断言错误原样向上传播且不落盘。
+// Coverage target: the json.MarshalIndent failure branch of saveMigrateHistory.
+// []MigrationResult has only string fields, so serialization always succeeds with real
+// input; inject a fault through the marshalIndent seam, asserting the error propagates unchanged and nothing hits disk.
 
 import (
 	"errors"

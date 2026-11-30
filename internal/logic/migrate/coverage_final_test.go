@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// saveMigrateHistory 的 json.MarshalIndent 错误分支（helpers.go:49-51）不可达：
-// MigrationResult 只含 string 字段，任何 []MigrationResult 都能被序列化。
-// 此测试固化该边界：大批量、超长字符串场景下序列化依然成功。
+// The json.MarshalIndent error branch of saveMigrateHistory (helpers.go:49-51) is unreachable:
+// MigrationResult only has string fields, so any []MigrationResult can be serialized.
+// This test pins that boundary: serialization still succeeds with large batches and very long strings.
 func TestSaveMigrateHistoryLargePayloadNeverFailsMarshal(t *testing.T) {
 	dir := t.TempDir()
 	items := make([]MigrationResult, 0, 600)

@@ -13,7 +13,7 @@ type FunctionEnableLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 启用函数
+// Enable a function
 func NewFunctionEnableLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionEnableLogic {
 	return &FunctionEnableLogic{
 		ctx:    ctx,

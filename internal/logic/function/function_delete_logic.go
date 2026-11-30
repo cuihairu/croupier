@@ -12,7 +12,7 @@ type FunctionDeleteLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 删除函数
+// Delete function
 func NewFunctionDeleteLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionDeleteLogic {
 	return &FunctionDeleteLogic{
 		ctx:    ctx,

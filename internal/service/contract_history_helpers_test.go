@@ -12,9 +12,9 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// B2 写路径纯函数：contractScalarDiff / schemaDiffEntries / canonicalEqualJSON
-// 直接决定「是否写新契约版本」与 diff 条目形态，此前仅经 Lifecycle 端到端
-// 间接覆盖 risk/schema 两字段。
+// B2 write-path pure functions: contractScalarDiff / schemaDiffEntries /
+// canonicalEqualJSON decide whether a new contract version is written and the
+// diff entry shape; risk/schema were previously covered only via Lifecycle.
 
 func TestContractScalarDiff_AllScalarFields(t *testing.T) {
 	existing := &model.FunctionContract{
@@ -106,7 +106,7 @@ func TestCanonicalEqualJSON_KeyOrderAndWhitespace(t *testing.T) {
 	c := model.JSON(`{"a":1}`)
 	assert.False(t, canonicalEqualJSON(a, c))
 
-	// 非法 JSON 按原文比较：不同垃圾不等，相同垃圾相等。
+	// Invalid JSON compares as raw text: different garbage unequal, same equal.
 	assert.False(t, canonicalEqualJSON(model.JSON(`{bad`), model.JSON(`{worse`)))
 	assert.True(t, canonicalEqualJSON(model.JSON(`{bad`), model.JSON(`{bad`)))
 }

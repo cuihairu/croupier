@@ -9,8 +9,8 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// F13：契约 Diagnostics（含 schema_breaking_change）透传到 FunctionSpec，
-// descriptors API 由此携带告警给 Dashboard。
+// F13: contract Diagnostics (including schema_breaking_change) pass through to
+// FunctionSpec, so the descriptors API carries warnings to the Dashboard.
 func TestFunctionSpecFromContract_Diagnostics(t *testing.T) {
 	diagnostics := []map[string]interface{}{
 		{
@@ -51,7 +51,7 @@ func TestFunctionSpecFromContract_Diagnostics(t *testing.T) {
 		t.Fatal("expected message to be carried")
 	}
 
-	// 非法 JSON 不炸、返回 nil
+	// Invalid JSON must not panic; return nil
 	contract.Diagnostics = model.JSON("not-json")
 	if diags := DiagnosticsFromJSON(json.RawMessage(contract.Diagnostics)); diags != nil {
 		t.Fatalf("expected nil for invalid diagnostics JSON, got %+v", diags)
@@ -61,8 +61,8 @@ func TestFunctionSpecFromContract_Diagnostics(t *testing.T) {
 	}
 }
 
-// timeoutMs 漏投影回归：FunctionContract.TimeoutMs（0016 列）必须进入
-// FunctionSpec，否则 descriptors API 的 timeoutMs 恒空、UI 不可见。
+// Missed timeoutMs projection regression: FunctionContract.TimeoutMs (column
+// 0016) must reach FunctionSpec, or the descriptors API timeoutMs stays empty.
 func TestFunctionSpecFromContract_TimeoutMs(t *testing.T) {
 	contract := &model.FunctionContract{
 		GameID:     "game-1",

@@ -184,8 +184,8 @@ func TestAcceptAndPublish_RequiresInputSelectors(t *testing.T) {
 	assert.Contains(t, err.Error(), "selectors.input is required")
 }
 
-// T-M8 后分类名称由菜单系统（menu_items.labels）统一提供，提案发布不再
-// 校验 category.labels 冲突，同 category key 的页面可并存发布。
+// After T-M8, category names come from the menu system (menu_items.labels); proposal publishing
+// no longer validates category.labels conflicts, and pages with the same category key can be published side by side.
 func TestAcceptAndPublish_SharedCategoryKey(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := newPublishAuthorizedContext(t, db, "category_publisher")

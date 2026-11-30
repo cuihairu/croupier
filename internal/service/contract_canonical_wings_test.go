@@ -1,10 +1,10 @@
 package service
 
-// 覆盖率巡检第十六轮（wt-api）：contract_service.go canonicalJSONBytes
-// 残余翼收口——非法 JSON 原样透传翼（ proposal 摘要对存量坏行不炸不吞）。
-// Marshal 失败翼（1752）登记不可达：v 来自 json.Unmarshal 的合法输出
-// （map/slice/string/float64/bool/nil），json.Marshal 对这些类型无失败
-// 路径（Unmarshal 不产出 NaN/Inf 与信道外类型），不造假用例。
+// Coverage sweep round 16 (wt-api): contract_service.go canonicalJSONBytes
+// residual wings cleanup - invalid JSON passthrough wing (proposal summary
+// neither crashes nor swallows pre-existing bad lines). The Marshal-failure
+// wing (1752) is registered as unreachable: v comes from valid json.Unmarshal
+// output (map/slice/string/float64/bool/nil) with no Marshal failure path; no fake cases.
 
 import (
 	"testing"
@@ -14,10 +14,10 @@ import (
 )
 
 func TestCanonicalJSONBytes_InvalidRawPassthrough(t *testing.T) {
-	// 空 raw → nil（既有口径）
+	// empty raw -> nil (existing convention)
 	assert.Nil(t, canonicalJSONBytes(nil))
 
-	// 非法 JSON → 原样透传（不炸不吞）
+	// invalid JSON -> passthrough as-is (no crash, no swallow)
 	raw := model.JSON(`{"broken":`)
 	assert.Equal(t, raw, canonicalJSONBytes(raw))
 }

@@ -76,8 +76,8 @@ type OpsAgentSystemInfo struct {
 	TotalMemory   uint64 `json:"totalMemory"`
 	BootTime      string `json:"bootTime"`
 	AgentVersion  string `json:"agentVersion"`
-	// AgentBinarySha256 是 agent 二进制内容 sha256（§10.5 指纹：失联排查
-	// 锚点；空=agent 未上行或二进制不可读）。
+	// AgentBinarySha256 is the sha256 of the agent binary content (§10.5 fingerprint:
+	// anchor for lost-contact troubleshooting; empty = agent did not report it or the binary is unreadable).
 	AgentBinarySha256 string              `json:"agentBinarySha256,omitempty"`
 	CPU               OpsCpuMetrics       `json:"cpu"`
 	Memory            OpsMemoryMetrics    `json:"memory"`

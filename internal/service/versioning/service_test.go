@@ -933,10 +933,10 @@ func TestNewService(t *testing.T) {
 	assert.NotNil(t, service.proposalVersionModel)
 }
 
-// TestVersioningService_MergeApplyAutoMergeErrorViaSeam 经 threeWayMerge 接缝
-// 注入携带白名单外 field 的 AutoMerge 项，驱动 manual/auto 两策略下
-// applyAutoMergeItems 的 fail-fast 分支（ThreeWayMerge 产出项恒在白名单内、
-// 生产不可达，论证见 service.go 各调用处注释）。
+// TestVersioningService_MergeApplyAutoMergeErrorViaSeam injects AutoMerge items
+// carrying out-of-whitelist fields through the threeWayMerge seam, driving the
+// fail-fast branch of applyAutoMergeItems under both strategies (ThreeWayMerge
+// output is always whitelisted; unreachable in production; see service.go call sites).
 func TestVersioningService_MergeApplyAutoMergeErrorViaSeam(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -970,7 +970,7 @@ func TestVersioningService_MergeApplyAutoMergeErrorViaSeam(t *testing.T) {
 	}
 	t.Cleanup(func() { threeWayMerge = orig })
 
-	// Manual 策略：无 conflicts 时 resolutions 校验通过，apply 报错。
+	// Manual strategy: with no conflicts the resolution check passes and apply fails.
 	_, err := service.Merge(ctx, &MergeRequest{
 		GameID:                "demo-game",
 		Env:                   "development",
@@ -981,7 +981,7 @@ func TestVersioningService_MergeApplyAutoMergeErrorViaSeam(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unsupported auto-merge field")
 
-	// Auto 策略：同一 fail-fast。
+	// Auto strategy: the same fail-fast.
 	_, err = service.Merge(ctx, &MergeRequest{
 		GameID:                "demo-game",
 		Env:                   "development",

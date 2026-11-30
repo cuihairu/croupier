@@ -13,7 +13,7 @@ type FunctionInstancesAllLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取所有函数实例
+// Get all function instances
 func NewFunctionInstancesAllLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionInstancesAllLogic {
 	return &FunctionInstancesAllLogic{
 		ctx:    ctx,

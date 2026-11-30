@@ -695,7 +695,7 @@ func TestValidatePassword(t *testing.T) {
 		// So this test is removed - it would fail variety check
 		// {
 		// 	name:     "valid: chinese characters + digits",
-		// 	password: "密码123456",
+		// 	password: "Password123456",
 		// 	wantErr:  false,
 		// },
 

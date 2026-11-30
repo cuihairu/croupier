@@ -39,9 +39,9 @@ func TestV9_CheckPermission_PluckPermissionIDsFails(t *testing.T) {
 	assert.False(t, allowed)
 }
 
-// TestV9_CheckPermission_EnforceErrorViaSeam 经 enforceAnyPermission 接缝注入
-// 失败，驱动 CheckPermission 的 casbin 错误透传分支（真实路径恒 nil，见
-// service.go 接缝处不可达论证）。
+// TestV9_CheckPermission_EnforceErrorViaSeam injects a failure through the
+// enforceAnyPermission seam to drive CheckPermission's casbin error passthrough
+// branch (real path is always nil; see the seam's unreachability note in service.go).
 func TestV9_CheckPermission_EnforceErrorViaSeam(t *testing.T) {
 	db := setupTestDB(t)
 	admin := model.Admin{Username: "enforceadmin"}

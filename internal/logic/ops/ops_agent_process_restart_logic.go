@@ -13,7 +13,7 @@ type OpsAgentProcessRestartLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 重启 Agent 进程
+// Restart agent process
 func NewOpsAgentProcessRestartLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentProcessRestartLogic {
 	return &OpsAgentProcessRestartLogic{
 		ctx:    ctx,

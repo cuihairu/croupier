@@ -231,7 +231,7 @@ func TestOpsAgentSystemInfo_FromAgent(t *testing.T) {
 		TotalMemory:  16 * 1024 * 1024 * 1024,
 		BootTime:     timestamppb.Now(),
 		AgentVersion: "v2.0.0",
-		// §10.5 指纹：随版本上报面扩字段上行。
+		// Section 10.5 fingerprint: the reported fields grow along with the version payload.
 		AgentBinarySha256: "1111111111111111111111111111111111111111111111111111111111111111",
 	}
 	data, _ := proto.Marshal(infoResp)

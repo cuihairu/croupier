@@ -46,7 +46,7 @@ func (s *ProposalService) ListProposalDTOs(ctx context.Context, gameID, env stri
 		if err != nil {
 			return nil, err
 		}
-		// 页面是否已物化：Inbox 需要据此把「发布」换成「去 Page Studio」。
+		// Whether the page is already materialized: Inbox needs this to swap "Publish" for "Go to Page Studio".
 		if _, err := s.pageModel.FindByScopeAndPageKey(ctx, gameID, env, proposal.PageKey); err == nil {
 			item.PageExists = true
 		}

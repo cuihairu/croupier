@@ -184,8 +184,8 @@ func TestSchemaRefToMap_NilValueAndRef(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 统一执行链载荷/广播 helper（实现已上收 internal/platform/functioninvoke，
-// 用例随语义迁到统一入口；非法 JSON 的拒绝在契约校验面，不在载荷装配面）
+// Unified invoke-chain payload/broadcast helper (implementation moved up to internal/platform/functioninvoke;
+// test cases follow the semantics to the unified entry; invalid-JSON rejection lives in contract validation, not payload assembly)
 // ---------------------------------------------------------------------------
 
 func TestInvokePayload_NilReq(t *testing.T) {
@@ -1225,7 +1225,7 @@ func TestFunctionAnalytics_Basic(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
 	assert.Equal(t, int64(0), resp.TotalCalls)
-	// 零调用不伪造成功率：未接 execution_logs 时各指标归零
+	// Zero calls do not fabricate a success rate: all metrics zero out when execution_logs is not wired
 	assert.Equal(t, float64(0), resp.SuccessRate)
 }
 
