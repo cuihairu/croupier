@@ -18,59 +18,71 @@ import (
 )
 
 // ============================================================================
-// 远程电源管理（OPS 电源管理）HTTP 面。
+// Remote power management (OPS power ops) HTTP surface.
 //
-// 契约：powerops.enabled=false 时编排器不装配（svcCtx.Powerops=nil），各端点
-// 如实报 503 powerops_not_configured。提交链：POST /ops/power 创建 pending
-// 请求+审批记录（self-approval 由审批服务拒绝，force_off 批准时走 OTP
-// step-up）→ 审批通过后 POST /ops/power/:id/resume 执行 → 每台机器结果回填
-// power_request_targets。拒绝走 POST /ops/power/:id/reject；查询 GET
-// /ops/power/:id（pending 请求惰性同步审批拒绝状态）。
+// Contract: when powerops.enabled=false the orchestrator is not wired up
+// (svcCtx.Powerops=nil) and every endpoint honestly reports 503
+// powerops_not_configured. Submit chain: POST /ops/power creates a pending
+// request + approval record (self-approval is rejected by the approval
+// service; approved force_off goes through an OTP step-up) → after approval,
+// POST /ops/power/:id/resume executes → per-machine results are written back
+// to power_request_targets. Rejection goes through POST
+// /ops/power/:id/reject; query GET /ops/power/:id (pending requests lazily
+// sync the approval rejection state).
 //
-// action=status 是例外（PWR-005，设计 §5）：只读查询，仅需身份与目标权限，
-// POST /ops/power 同步返回 200 + 终态请求 + 逐机结果，不建审批单、不进
-// executing/verifying（变更动作仍走上述审批链）。
+// action=status is the exception (PWR-005, design §5): a read-only query
+// needing only identity and target permission; POST /ops/power returns
+// synchronously with 200 + a terminal-state request + per-machine results,
+// no approval record, no executing/verifying (mutating actions still go
+// through the approval chain above).
 //
-// 机器清单挂现有 nodes.meta（power 子对象：provider/bmcAddr/bmcPort/mac/
-// cloudRef/agentId），PUT /ops/nodes/:nodeId/power-config 写入，不建新表。
+// The machine list hangs off the existing nodes.meta (power sub-object:
+// provider/bmcAddr/bmcPort/mac/cloudRef/agentId), written by PUT
+// /ops/nodes/:nodeId/power-config; no new table.
 // ============================================================================
 
-// OpsPowerSubmitRequest POST /ops/power 入参（契约键 lowerCamelCase）。
+// OpsPowerSubmitRequest is the POST /ops/power input (contract keys in
+// lowerCamelCase).
 type OpsPowerSubmitRequest struct {
-	// NodeIDs 目标机器（nodes.node_id，须已在 power-config 登记电源信息）。
+	// NodeIDs target machines (nodes.node_id; power info must already be
+	// registered in power-config).
 	NodeIDs []string `json:"nodeIds"`
-	// Action power_on / power_off / force_off / reboot / status。
+	// Action power_on / power_off / force_off / reboot / status.
 	Action string `json:"action"`
-	// Reason 请求原因（进审批元数据，审计追溯）。
+	// Reason why the request was made (goes into approval metadata for audit
+	// traceability).
 	Reason string `json:"reason"`
-	// GameID/Env 可选审计上下文（电源操作本身不游戏分域）。
+	// GameID/Env optional audit context (power operations themselves are not
+	// game-scoped).
 	GameID string `json:"gameId"`
 	Env    string `json:"env"`
 }
 
-// OpsPowerListRequest GET /ops/power 查询（limit 可选，默认 50）。
+// OpsPowerListRequest is the GET /ops/power query (limit optional, default 50).
 type OpsPowerListRequest struct {
 	Limit int `form:"limit"`
 }
 
-// OpsPowerRequestResponse 单请求响应（请求行直接作为业务 payload）。
+// OpsPowerRequestResponse is a single-request response (the request row is the
+// business payload directly).
 type OpsPowerRequestResponse struct {
 	Request *model.PowerRequest `json:"request"`
 }
 
-// OpsPowerRequestsResponse 请求列表。
+// OpsPowerRequestsResponse is the request list.
 type OpsPowerRequestsResponse struct {
 	Requests []*model.PowerRequest `json:"requests"`
 }
 
-// OpsPowerTargetsResponse 每台机器执行结果。
+// OpsPowerTargetsResponse holds per-machine execution results.
 type OpsPowerTargetsResponse struct {
 	Targets []*model.PowerRequestTarget `json:"targets"`
 }
 
-// OpsPowerConfigRequest PUT /ops/nodes/:nodeId/power-config 入参：机器电源
-// 信息（provider 必填；其余按 provider 语义选填——ipmi 要 bmcAddr，wol 要
-// mac，cloud 要 cloudRef，agent 要 agentId）。
+// OpsPowerConfigRequest is the PUT /ops/nodes/:nodeId/power-config input: the
+// machine's power info (provider is required; the rest are optional per the
+// provider's semantics — ipmi needs bmcAddr, wol needs mac, cloud needs
+// cloudRef, agent needs agentId).
 type OpsPowerConfigRequest struct {
 	Provider string `json:"provider"`
 	BmcAddr  string `json:"bmcAddr"`
@@ -80,10 +92,12 @@ type OpsPowerConfigRequest struct {
 	AgentID  string `json:"agentId"`
 }
 
-// errPoweropsNotConfigured 是 server 侧装配错误（503），与客户端 4xx 区分。
+// errPoweropsNotConfigured is a server-side wiring error (503), distinct from
+// client 4xx.
 var errPoweropsNotConfigured = &errorx.CodeError{Code: http.StatusServiceUnavailable, Message: "电源管理未配置", StableCode: "powerops_not_configured"}
 
-// powerOrchestrator 返回装配的编排器；未装配返回 503 哨兵错误。
+// powerOrchestrator returns the wired orchestrator; an unwired one returns the
+// 503 sentinel error.
 func (s *Service) powerOrchestrator() (*powerops.Orchestrator, error) {
 	if s.svcCtx == nil || s.svcCtx.Powerops == nil {
 		return nil, errPoweropsNotConfigured
@@ -91,11 +105,13 @@ func (s *Service) powerOrchestrator() (*powerops.Orchestrator, error) {
 	return s.svcCtx.Powerops, nil
 }
 
-// requirePowerPermission 是电源域操作授权（AUD-017）：权限目录
-// （configs/permissions.json）无电源/硬件管理键，故只认超管域 admin:all
-// （HasAdminRole 直通，或显式授予 admin:all 的角色）。合法游戏/环境作用域
-// 不等同硬件管理权限——此前仅凭认证与 GameDBMiddleware 即可修改全局节点
-// BMC 配置。
+// requirePowerPermission is power-domain operation authorization (AUD-017):
+// the permission catalog (configs/permissions.json) has no power/hardware
+// management keys, so only the superadmin domain admin:all is accepted
+// (HasAdminRole passthrough, or roles explicitly granted admin:all). A valid
+// game/env scope is not hardware-management permission — previously,
+// authentication plus GameDBMiddleware alone could modify global node BMC
+// config.
 func (s *Service) requirePowerPermission(ctx context.Context) error {
 	if s.svcCtx == nil {
 		return errorx.NewInternalError("电源管理服务未初始化")
@@ -104,12 +120,13 @@ func (s *Service) requirePowerPermission(ctx context.Context) error {
 	return err
 }
 
-// powerResolver 以 svcCtx.DB 直查 nodes.meta.power（wiring 侧同源解析）。
+// powerResolver queries nodes.meta.power directly via svcCtx.DB (same-source
+// resolution as the wiring side).
 func (s *Service) powerResolver() powerops.MachineResolver {
 	return svc.NodePowerResolver{DB: s.svcCtx.DB}
 }
 
-// mapPowerError 把编排器错误映射到 API 契约状态码。
+// mapPowerError maps orchestrator errors to API contract status codes.
 func mapPowerError(err error) error {
 	switch {
 	case errors.Is(err, powerops.ErrInvalidSubmit):
@@ -125,14 +142,18 @@ func mapPowerError(err error) error {
 }
 
 // ============================================================================
-// Service 方法（handler 经此调；本层只做 DTO 映射与审批惰性同步）
+// Service methods (handlers call through these; this layer only maps DTOs and
+// lazily syncs approvals)
 // ============================================================================
 
-// OpsPowerSubmit 提交电源请求（不阻塞：持久化 pending + 创建审批记录即返回）。
+// OpsPowerSubmit submits a power request (non-blocking: persists pending +
+// creates the approval record and returns immediately).
 //
-// action=status 走只读查询路径（PWR-005，设计 §5）：仅需身份与目标权限，不建
-// 审批单、不进 executing/verifying，一次状态查询后直接返回终态请求与逐机结果
-// （targets 非空即为查询快照）；变更动作仍走审批链，targets 为空。
+// action=status takes the read-only query path (PWR-005, design §5): only
+// identity and target permission required, no approval record, no
+// executing/verifying; one status query returns the terminal-state request and
+// per-machine results directly (non-empty targets is the query snapshot);
+// mutating actions still go through the approval chain, with empty targets.
 func (s *Service) OpsPowerSubmit(ctx context.Context, req *OpsPowerSubmitRequest, requestedBy string) (*model.PowerRequest, []*model.PowerRequestTarget, error) {
 	if err := s.requirePowerPermission(ctx); err != nil {
 		return nil, nil, err
@@ -174,8 +195,10 @@ func (s *Service) OpsPowerSubmit(ctx context.Context, req *OpsPowerSubmitRequest
 	return out, nil, nil
 }
 
-// OpsPowerResume 审批通过后续行（不阻塞：后台执行 + 验证闭环）。
-// 未批准/非 pending 返回 409（资源状态冲突，非客户端输入错误）。
+// OpsPowerResume continues after approval (non-blocking: background execution
+// + verification loop).
+// Not approved / not pending returns 409 (resource-state conflict, not a
+// client input error).
 func (s *Service) OpsPowerResume(ctx context.Context, requestID string) (*model.PowerRequest, error) {
 	if err := s.requirePowerPermission(ctx); err != nil {
 		return nil, err
@@ -191,8 +214,9 @@ func (s *Service) OpsPowerResume(ctx context.Context, requestID string) (*model.
 	return req, nil
 }
 
-// OpsPowerReject 拒绝 pending 请求（两宽规则的人为出口：审批单拒绝后请求
-// 侧同步落 rejected，不再可执行）。
+// OpsPowerReject rejects a pending request (the manual exit of the two-person
+// rule: once the approval record is rejected, the request side is
+// synchronously marked rejected and can no longer execute).
 func (s *Service) OpsPowerReject(ctx context.Context, requestID string) (*model.PowerRequest, error) {
 	if err := s.requirePowerPermission(ctx); err != nil {
 		return nil, err
@@ -211,8 +235,10 @@ func (s *Service) OpsPowerReject(ctx context.Context, requestID string) (*model.
 	return req, nil
 }
 
-// OpsPowerGet 查询单请求（含每台机器结果）。pending 请求惰性同步审批拒绝：
-// 审批服务里已 rejected 的单据在此落 rejected（无轮询依赖，读时收敛）。
+// OpsPowerGet fetches a single request (with per-machine results). Pending
+// requests lazily sync approval rejection: documents already rejected in the
+// approval service are marked rejected here (no polling dependency, converges
+// on read).
 func (s *Service) OpsPowerGet(ctx context.Context, requestID string) (*model.PowerRequest, []*model.PowerRequestTarget, error) {
 	if err := s.requirePowerPermission(ctx); err != nil {
 		return nil, nil, err
@@ -237,7 +263,7 @@ func (s *Service) OpsPowerGet(ctx context.Context, requestID string) (*model.Pow
 	return req, targets, nil
 }
 
-// OpsPowerList 列出请求（limit<=0 用默认 50）。
+// OpsPowerList lists requests (limit<=0 falls back to the default 50).
 func (s *Service) OpsPowerList(ctx context.Context, limit int) ([]*model.PowerRequest, error) {
 	if err := s.requirePowerPermission(ctx); err != nil {
 		return nil, err
@@ -249,9 +275,10 @@ func (s *Service) OpsPowerList(ctx context.Context, limit int) ([]*model.PowerRe
 	return orch.Store.List(limit)
 }
 
-// syncRejectedFromApproval 把审批记录的 rejected 状态惰性同步进请求行
-// （pending 且有审批链时才查 ApprovalsStore；任何查询错误不影响读路径，
-// 仅跳过同步——读时收敛，无轮询依赖）。
+// syncRejectedFromApproval lazily syncs an approval record's rejected state
+// into the request row (ApprovalsStore is queried only when pending and an
+// approval is linked; any query error does not affect the read path and only
+// skips the sync — converges on read, no polling dependency).
 func (s *Service) syncRejectedFromApproval(ctx context.Context, orch *powerops.Orchestrator, req *model.PowerRequest) {
 	if req.State != powerops.StatePending || req.ApprovalID == "" || s.svcCtx.ApprovalsStore == nil {
 		return
@@ -267,8 +294,9 @@ func (s *Service) syncRejectedFromApproval(ctx context.Context, orch *powerops.O
 	}
 }
 
-// OpsPowerConfigPut 写入机器电源信息（nodes.meta.power 子对象；读-改-写
-// 合并，不覆盖 meta 里其它键）。域未装配报 503，节点不存在报 404。
+// OpsPowerConfigPut writes a machine's power info (nodes.meta.power
+// sub-object; read-modify-write merge, does not overwrite other meta keys).
+// Unwired domain reports 503; missing node reports 404.
 func (s *Service) OpsPowerConfigPut(ctx context.Context, nodeID string, req *OpsPowerConfigRequest) error {
 	if err := s.requirePowerPermission(ctx); err != nil {
 		return err
@@ -318,8 +346,9 @@ func (s *Service) OpsPowerConfigPut(ctx context.Context, nodeID string, req *Ops
 // Handler
 // ============================================================================
 
-// PowerSubmit POST /ops/power。变更动作 202 accepted（pending + 审批单）；
-// status 是只读查询（PWR-005）——同步返回 200 与终态请求+逐机结果，无审批单。
+// PowerSubmit POST /ops/power. Mutating actions return 202 accepted (pending +
+// approval record); status is a read-only query (PWR-005) — synchronous 200
+// with the terminal-state request + per-machine results, no approval record.
 func (h *Handler) PowerSubmit(c *gin.Context) {
 	var req OpsPowerSubmitRequest
 	if err := bindOpsRequest(c, &req); err != nil {

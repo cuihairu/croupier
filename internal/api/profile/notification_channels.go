@@ -7,54 +7,72 @@ import (
 	settings "github.com/cuihairu/croupier/internal/platform/settings"
 )
 
-// NotificationChannelState 描述一个通知通道对当前用户是否**真实可用**。
+// NotificationChannelState describes whether a notification channel is
+// **really usable** for the current user.
 //
-// 这份契约存在的唯一理由是消灭假状态：此前「登录通知」在用户填了手机号时
-// 恒显示「已开启」，而仓内根本没有短信服务商（docs/BUGS.md BUG-016）。
-// available 必须来自后端对「是否真的接入了可发送的服务商」的判断，
-// 前端不得再根据「用户填了手机号」这类无关信号自行推断。
+// The only reason this contract exists is to eliminate fake state: previously
+// "login notification" always showed "enabled" when the user had a phone
+// number on file, while the repo has no SMS provider at all (docs/BUGS.md
+// BUG-016). available must come from the backend's judgment of "whether a
+// send-capable provider is actually wired in"; the frontend must no longer
+// infer it from irrelevant signals like "the user filled in a phone number".
 type NotificationChannelState struct {
-	// Key 是通道标识：in_app / email / sms。
+	// Key is the channel identifier: in_app / email / sms.
 	Key string `json:"key"`
-	// Available 为 true 仅当该通道已有可发送的实现且配置齐备。
+	// Available is true only when the channel has a send-capable
+	// implementation and complete configuration.
 	Available bool `json:"available"`
-	// UserEnabled 反映用户是否开启了「希望收到该通道通知」的意愿。
+	// UserEnabled reflects whether the user opted in to receiving
+	// notifications on this channel.
 	//
-	// 与 available 是两个独立维度：通道可能整体不可用（available=false），
-	// 而用户意愿仍是用户自己的选择，UI 应当如实呈现并在不可用时禁用开关。
+	// It is an independent dimension from available: the channel may be
+	// unavailable overall (available=false) while the user's opt-in remains
+	// the user's own choice; the UI should present it truthfully and disable
+	// the toggle when the channel is unavailable.
 	UserEnabled bool `json:"userEnabled"`
-	// Reason 在 !available 时给出可展示的原因（已本地化或为稳定英文短语）。
+	// Reason gives a displayable reason when !available (localized or a
+	// stable English phrase).
 	Reason string `json:"reason,omitempty"`
-	// RequiresTarget 表明该通道需要用户填手机号/邮箱才能收得到。
+	// RequiresTarget indicates the channel needs the user's phone
+	// number/email to deliver anything.
 	RequiresTarget bool `json:"requiresTarget"`
-	// HasTarget 报告用户当前是否已填写该通道所需的目标（手机号/邮箱）。
+	// HasTarget reports whether the user has filled in the target this
+	// channel needs (phone number/email).
 	HasTarget bool `json:"hasTarget"`
-	// Info 是服务商信息（仅在已接入时返回），用于展示「已接入：某服务商」。
+	// Info is provider info (returned only when wired in), used to display
+	// "wired in: <provider>".
 	Info *approvals.SMSProviderInfo `json:"info,omitempty"`
 }
 
-// NotificationChannelsResponse 是 /api/v1/profile/notification-channels 的响应。
+// NotificationChannelsResponse is the /api/v1/profile/notification-channels
+// response.
 type NotificationChannelsResponse struct {
 	Channels []NotificationChannelState `json:"channels"`
 }
 
-// NotificationBaseStatus 是平台侧（与短信无关）通道的事实来源。
+// NotificationBaseStatus is the source of truth for platform-side (SMS
+// unrelated) channels.
 //
-// 抽成结构体 + 函数缝隙有两个原因：
-//   - in_app / email 的真实状态在 platform settings 单例里，profile 包直接读
-//     单例就没法在测试里构造「已配置 SMTP」这一状态；
-//   - 让「可用性只来自后端判定」这条不变量有单一、可替换的取值点。
+// Extracting a struct + function seam has two reasons:
+//   - the real state of in_app / email lives in the platform settings
+//     singleton; if the profile package read the singleton directly, tests
+//     could not construct the "SMTP configured" state;
+//   - it gives the "availability only comes from backend judgment" invariant a
+//     single, replaceable read point.
 type NotificationBaseStatus struct {
-	// InAppEnabled 站内信是否启用（默认 true，零配置即通）。
+	// InAppEnabled whether in-app messaging is enabled (default true, works
+	// with zero config).
 	InAppEnabled bool
-	// EmailEnabled 用户是否开启邮件通知。
+	// EmailEnabled whether the user enabled email notifications.
 	EmailEnabled bool
-	// SMTPConfigured SMTP 主机/端口是否齐备。EmailSender 未配置时是 no-op，
-	// 此时声称邮件可用即为假状态。
+	// SMTPConfigured whether SMTP host/port are complete. When EmailSender is
+	// not configured it is a no-op, and claiming email availability then is a
+	// fake state.
 	SMTPConfigured bool
 }
 
-// readBaseStatus 是生产实现：读平台设置单例。
+// readBaseStatus is the production implementation: read the platform settings
+// singleton.
 func readBaseStatus() NotificationBaseStatus {
 	layered := settings.Current()
 	smtp := layered.NotifySMTP()
@@ -65,12 +83,13 @@ func readBaseStatus() NotificationBaseStatus {
 	}
 }
 
-// GetNotificationChannels 报告各通知通道的真实可用性与用户意愿。
+// GetNotificationChannels reports each channel's real availability and user
+// opt-in.
 //
-// 三条事实来源，都不是前端推断：
-//   - in_app / email：platform settings 的 L3 覆盖层（站内信零配置即通；
-//     邮件需要 SMTP 主机等配置齐备）；
-//   - sms：SMSRegistry 里是否注册了具备凭据的服务商。
+// Three sources of truth, none inferred by the frontend:
+//   - in_app / email: the platform settings L3 override layer (in-app works
+//     with zero config; email needs SMTP host and other configuration);
+//   - sms: whether an SMSRegistry has a provider with credentials registered.
 func (s *Service) GetNotificationChannels(ctx context.Context, username string) *NotificationChannelsResponse {
 	admin, err := s.adminModel.FindByUsername(ctx, username)
 	if err != nil || admin == nil {
@@ -79,7 +98,8 @@ func (s *Service) GetNotificationChannels(ctx context.Context, username string) 
 
 	base := s.baseStatus()
 
-	// 站内信：消息模型就绪即可用，平台设置可关闭。
+	// In-app: available as long as the message model is ready; platform
+	// settings can turn it off.
 	inApp := NotificationChannelState{
 		Key:         string(approvals.ChannelInApp),
 		Available:   true,
@@ -89,7 +109,8 @@ func (s *Service) GetNotificationChannels(ctx context.Context, username string) 
 		inApp.Reason = "in_app_disabled"
 	}
 
-	// 邮件：SMTP 未配置时 EmailSender 是 no-op，此时不得声称可用。
+	// Email: when SMTP is not configured EmailSender is a no-op, so it must
+	// not claim availability.
 	email := NotificationChannelState{
 		Key:            string(approvals.ChannelEmail),
 		Available:      base.SMTPConfigured,
@@ -101,7 +122,8 @@ func (s *Service) GetNotificationChannels(ctx context.Context, username string) 
 		email.Reason = "smtp_not_configured"
 	}
 
-	// 短信：只看是否注册了可用服务商；没有就如实报未接入。
+	// SMS: only checks whether a usable provider is registered; without one,
+	// report not wired in honestly.
 	smsStatus := s.smsRegistry().Status()
 	sms := NotificationChannelState{
 		Key:            string(approvals.ChannelSMS),
@@ -117,8 +139,9 @@ func (s *Service) GetNotificationChannels(ctx context.Context, username string) 
 	}
 }
 
-// smsRegistry 返回短信服务商注册表；未注入时构造一个「未接入」的实例，
-// 保证 status 恒为 unavailable 而不是 panic。
+// smsRegistry returns the SMS provider registry; when none is injected it
+// constructs a "not wired in" instance so status is always unavailable
+// instead of panicking.
 func (s *Service) smsRegistry() *approvals.SMSRegistry {
 	if s.sms != nil {
 		return s.sms
@@ -126,7 +149,8 @@ func (s *Service) smsRegistry() *approvals.SMSRegistry {
 	return approvals.NewSMSRegistry()
 }
 
-// baseStatus 返回平台侧通道事实来源；未注入时读设置单例。
+// baseStatus returns the platform-side channel source of truth; when not
+// injected it reads the settings singleton.
 func (s *Service) baseStatus() NotificationBaseStatus {
 	if s.notifyBase != nil {
 		return s.notifyBase()

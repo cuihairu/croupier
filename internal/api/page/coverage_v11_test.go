@@ -1,14 +1,15 @@
 package page
 
-// 覆盖目标（组 B）：
-//  1. handler.SyncSelectors 的 URI/JSON 绑定错误、*PageNotFoundError 404、
-//     成功 200 四条路径。
-//  2. service.SyncSelectors 的 currentUsername 失败、SpecJSON 解码失败、
-//     FunctionVersionStale 透传 Manual、applyPageSpecToModel 失败（空
-//     category.key）、buildPageSpecJSONFn 失败、事务内 Find 失败/revision
-//     冲突/Upsert 失败（sqlite 触发器 RAISE）。
-//  3. publishedContractsForSync 的 FindLatest 失败（DROP TABLE）。
-//  4. countManualEntries 的 Input/Output manual 计数。
+// Coverage targets (group B):
+//  1. The four handler.SyncSelectors paths: URI/JSON binding errors,
+//     *PageNotFoundError 404, and success 200.
+//  2. service.SyncSelectors error branches: currentUsername failure, SpecJSON
+//     decode failure, FunctionVersionStale passed through as Manual,
+//     applyPageSpecToModel failure (empty category.key), buildPageSpecJSONFn
+//     failure, in-transaction Find failure/revision conflict/Upsert failure
+//     (sqlite trigger RAISE).
+//  3. publishedContractsForSync's FindLatest failure (DROP TABLE).
+//  4. countManualEntries' Input/Output manual counting.
 
 import (
 	"context"
@@ -34,7 +35,7 @@ import (
 // handler.SyncSelectors
 // ---------------------------------------------------------------------------
 
-// newV11SyncContext 构造带 request context / body 的 gin 测试上下文。
+// newV11SyncContext builds a gin test context with a request context / body.
 func newV11SyncContext(goCtx context.Context, body string) (*gin.Context, *httptest.ResponseRecorder) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
@@ -51,7 +52,7 @@ func newV11SyncContext(goCtx context.Context, body string) (*gin.Context, *httpt
 	return ctx, rec
 }
 
-// URI 绑定错误（缺少 pageKey 参数）→ 400。
+// URI binding error (missing pageKey parameter) → 400.
 func TestV11Handler_SyncSelectors_BindURIError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	handler := NewHandler(service)
@@ -62,7 +63,7 @@ func TestV11Handler_SyncSelectors_BindURIError(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-// JSON 绑定错误（非法 JSON body）→ 400。
+// JSON binding error (invalid JSON body) → 400.
 func TestV11Handler_SyncSelectors_BindJSONError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	handler := NewHandler(service)
@@ -73,7 +74,7 @@ func TestV11Handler_SyncSelectors_BindJSONError(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-// 页面不存在 → 404（service 返回 *PageNotFoundError）。
+// Page not found → 404 (the service returns *PageNotFoundError).
 func TestV11Handler_SyncSelectors_NotFound(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	handler := NewHandler(service)
@@ -86,7 +87,7 @@ func TestV11Handler_SyncSelectors_NotFound(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "ghost-page")
 }
 
-// 正常 dry-run → 200（response.Success 路径）。
+// Normal dry-run → 200 (the response.Success path).
 func TestV11Handler_SyncSelectors_Success(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -106,10 +107,11 @@ func TestV11Handler_SyncSelectors_Success(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// service.SyncSelectors 错误分支
+// service.SyncSelectors error branches
 // ---------------------------------------------------------------------------
 
-// currentUsername 失败（缝隙注入，requirePageEdit 走真实链路先行通过）。
+// currentUsername failure (seam injection; requirePageEdit first passes through
+// the real chain).
 func TestV11SyncSelectors_CurrentUsernameError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -127,7 +129,7 @@ func TestV11SyncSelectors_CurrentUsernameError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "SyncSelectors() error = %v, want injected", err)
 }
 
-// SpecJSON 损坏 → pageSpecFromModel 解码失败。
+// Corrupt SpecJSON → pageSpecFromModel decode failure.
 func TestV11SyncSelectors_SpecDecodeError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -146,7 +148,8 @@ func TestV11SyncSelectors_SpecDecodeError(t *testing.T) {
 	assert.Contains(t, err.Error(), "decode canonical PageSpec")
 }
 
-// apply 路径：synced spec 的 category.key 为空 → applyPageSpecToModel 拒绝。
+// Apply path: empty category.key in the synced spec → applyPageSpecToModel
+// rejects it.
 func TestV11SyncSelectors_ApplyCategoryKeyMissing(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -176,7 +179,7 @@ func TestV11SyncSelectors_ApplyCategoryKeyMissing(t *testing.T) {
 	assert.Contains(t, err.Error(), "category.key is required")
 }
 
-// apply 路径：buildPageSpecJSONFn 失败（缝隙注入）。
+// Apply path: buildPageSpecJSONFn failure (seam injection).
 func TestV11SyncSelectors_ApplyBuildSpecJSONError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -195,8 +198,9 @@ func TestV11SyncSelectors_ApplyBuildSpecJSONError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "SyncSelectors() error = %v, want injected", err)
 }
 
-// 事务内 Find 失败：gorm 查询回调仅在事务内对 page_specs 注入错误
-// （findDraft 的事务外 SELECT 不受影响）。
+// In-transaction Find failure: the gorm query callback injects an error on
+// page_specs only inside the transaction (findDraft's out-of-transaction SELECT
+// is unaffected).
 func TestV11SyncSelectors_TxFetchError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -215,8 +219,9 @@ func TestV11SyncSelectors_TxFetchError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "SyncSelectors() error = %v, want injected", err)
 }
 
-// 事务内 revision 重查冲突：回调在事务内 SELECT 前先 bump draft_revision，
-// 模拟 planner 运行期间的并发保存 → 409 乐观锁。
+// In-transaction revision re-check conflict: the callback bumps draft_revision
+// before the in-transaction SELECT, simulating a concurrent save while the
+// planner runs → 409 optimistic lock.
 func TestV11SyncSelectors_TxRevisionConflict(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -239,7 +244,7 @@ func TestV11SyncSelectors_TxRevisionConflict(t *testing.T) {
 	assert.True(t, syncSelectorsConflict(err), "expected 409, got %v", err)
 }
 
-// 事务内 Upsert 失败：sqlite 触发器 RAISE 阻断 UPDATE。
+// In-transaction Upsert failure: a sqlite trigger RAISE blocks the UPDATE.
 func TestV11SyncSelectors_TxUpsertError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -257,8 +262,8 @@ func TestV11SyncSelectors_TxUpsertError(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected upsert failure v11")
 }
 
-// 发布快照读取失败（DROP TABLE）→ publishedContractsForSync 静默回落空 map，
-// dry-run 仍成功。
+// Published-snapshot read failure (DROP TABLE) → publishedContractsForSync
+// silently falls back to an empty map and the dry-run still succeeds.
 func TestV11SyncSelectors_PublishedContractsLookupFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -279,8 +284,9 @@ func TestV11SyncSelectors_PublishedContractsLookupFailure(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 发布链：契约仅 bump version（schema 不变）→ dry-run 报告将
-// binding_function_version_stale 以 Manual 透传（不可由 selector 同步修复）。
+// Publish chain: the contract only bumps its version (schema unchanged) → the
+// dry-run report passes binding_function_version_stale through as Manual (not
+// fixable by selector sync).
 // ---------------------------------------------------------------------------
 
 func v11GiftMeta(version string) reg.FunctionMeta {
@@ -307,7 +313,8 @@ func TestV11SyncSelectors_FunctionVersionStaleManual(t *testing.T) {
 	pageKey := published.PageKey
 	require.NotEmpty(t, pageKey)
 
-	// 仅 bump version：schema 保持一致，唯一漂移是 function version。
+	// Version-only bump: the schema stays the same and the only drift is the
+	// function version.
 	rebuildFunctionContract(t, db, ctx, functionID, v11GiftMeta("2.0.0"))
 
 	revision := published.DraftRevision
@@ -355,7 +362,7 @@ func TestV11CountManualEntries(t *testing.T) {
 		{BindingID: "b3"},
 	}
 
-	// b1: input 1 + output 1 + manual 1 = 3；b2/b3 无 manual。
+	// b1: input 1 + output 1 + manual 1 = 3; b2/b3 have no manual entries.
 	assert.Equal(t, 3, countManualEntries(reports))
 	assert.Equal(t, 0, countManualEntries(nil))
 }
@@ -364,9 +371,10 @@ func TestV11CountManualEntries(t *testing.T) {
 // helpers
 // ---------------------------------------------------------------------------
 
-// withV11InTxPageSpecsHook 注册仅作用于事务内 page_specs 查询的前置回调
-// （ConnPool 为 TxCommitter 即在事务内；ExecContext 复用事务连接，
-// 避免 MaxOpenConns(1) 下另开连接死锁）。
+// withV11InTxPageSpecsHook registers a pre-callback that only applies to
+// in-transaction page_specs queries (a ConnPool implementing TxCommitter means
+// we are inside a transaction; ExecContext reuses the transaction connection
+// to avoid deadlocking on a second connection under MaxOpenConns(1)).
 func withV11InTxPageSpecsHook(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB)) {
 	t.Helper()
 	require.NoError(t, db.Callback().Query().Before("gorm:query").Register("pagecov_v11:in_tx_hook", func(tx *gorm.DB) {

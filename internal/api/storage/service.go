@@ -31,14 +31,18 @@ func (s *Service) requireStore() (objstore.Store, error) {
 	return s.svcCtx.ObjectStore, nil
 }
 
-// 通用对象接口的权限 ID（AUD-016）：catalog 见 configs/permissions.json 的
-// uploads:write（文件上传）；超管经 HasAdminRole 直通，无需具体权限行。
-// 该权限同时把守写类操作（上传/覆盖/删除/目录变更）与常规签名访问——
-// 签名链接会下发对象的临时下载能力，属同一操作域。
+// Permission ID for the generic object interface (AUD-016): see uploads:write
+// (file upload) in configs/permissions.json for the catalog; superadmins pass
+// through via HasAdminRole without a specific permission row. This permission
+// guards both write operations (upload/overwrite/delete/directory changes)
+// and ordinary signed access — signed links hand out temporary download
+// capability for the object, the same operation domain.
 const storagePermission = "uploads:write"
 
-// requirePermission 是服务层权限门禁（AUD-016，与 backup 域同范式）：登录
-// 身份本身不等于操作权——此前仅凭认证即可覆盖共享备份/发布对象。
+// requirePermission is the service-layer permission gate (AUD-016, same
+// pattern as the backup domain): being logged in is not itself an operation
+// grant — previously authentication alone could touch shared backup/release
+// objects.
 func (s *Service) requirePermission(ctx context.Context, message string, required ...string) error {
 	if s == nil || s.svcCtx == nil {
 		return errorx.NewInternalError("对象存储服务未初始化")
@@ -47,9 +51,11 @@ func (s *Service) requirePermission(ctx context.Context, message string, require
 	return err
 }
 
-// auditStorage 是对象存储敏感写路径的统一留痕（AUD-049）：denied（权限
-// 门禁拒绝）与 success（副作用完成后）共用同一事件类型，差异只在 outcome。
-// actor 取请求上下文用户名（无上下文时留空，记录仍可按事件类型 + path 回查）。
+// auditStorage is the unified trail for sensitive object-storage write paths
+// (AUD-049): denied (rejected by the permission gate) and success (after the
+// side effect completes) share one event type, differing only in outcome.
+// actor is the request-context username (left empty without a context; the
+// record can still be traced by event type + path).
 func (s *Service) auditStorage(ctx context.Context, event audit.AuditEventType, state, operation, path string, extra map[string]interface{}) {
 	details := map[string]interface{}{"operation": operation}
 	for k, v := range extra {
@@ -62,15 +68,19 @@ func (s *Service) auditStorage(ctx context.Context, event audit.AuditEventType, 
 	audit.LogWrite(s.svcCtx.AuditService, ctx, event, state, actor, "storage_object", path, details)
 }
 
-// requireStoragePermission 拒绝对通用对象存储的操作（AUD-016）。
+// requireStoragePermission denies operations on the generic object store
+// (AUD-016).
 func (s *Service) requireStoragePermission(ctx context.Context) error {
 	return s.requirePermission(ctx, "无权操作对象存储", "admin:all", storagePermission)
 }
 
-// requireSignedPermission 按路径域决定签名访问所需权限（AUD-016）：受保护
-// 前缀的读能力镜像所属子系统的既有授权（backups/ → backup:read，与备份
-// 下载一致；releases/ → 仅超管），其余路径走存储域权限。否则仅持
-// uploads:write 的操作员也能为备份对象签发下载链接，绕过备份下载授权。
+// requireSignedPermission decides the permission required for signed access by
+// path domain (AUD-016): read capability under protected prefixes mirrors the
+// owning subsystem's existing authorization (backups/ → backup:read, aligned
+// with backup download; releases/ → superadmin only), while other paths use
+// the storage-domain permission. Otherwise an operator holding only
+// uploads:write could mint download links for backup objects, bypassing the
+// backup download authorization.
 func (s *Service) requireSignedPermission(ctx context.Context, p string) error {
 	if kind, ok := protectedPrefixKind(p); ok {
 		switch kind {
@@ -83,10 +93,12 @@ func (s *Service) requireSignedPermission(ctx context.Context, p string) error {
 	return s.requireStoragePermission(ctx)
 }
 
-// 受保护前缀（AUD-016）：这些前缀下的对象由平台服务写入（备份执行器、
-// 发布上传、归档导出），通用对象接口不得覆盖、删除或目录变更，避免低权限
-// 账号或误操作破坏平台的恢复/发布能力。读取（列表/签名下载）不在此限制内，
-// 由读权限把关。
+// Protected prefixes (AUD-016): objects under these prefixes are written by
+// platform services (backup executor, release upload, archive export); the
+// generic object interface must not overwrite, delete, or change directories
+// there, so low-privilege accounts or mistakes cannot break the platform's
+// recovery/release capability. Reads (list / signed download) are not covered
+// by this restriction and are gated by read permissions instead.
 var protectedStoragePrefixes = []string{
 	"backups/",
 	"releases/",
@@ -94,13 +106,17 @@ var protectedStoragePrefixes = []string{
 	"exports/",
 }
 
-// protectedPrefixKind 返回路径命中的受保护前缀（按目录边界匹配）并附上
-// 该前缀代表的对象类别。匹配规则：路径恰为该前缀的目录，或落在该前缀之下
-// （含通配符或尾部斜杠写法），均视为命中；仅按字面前缀相等。
+// protectedPrefixKind returns the protected prefix a path hits (matched on
+// directory boundaries) plus the object category that prefix represents. Rule:
+// the path being exactly the prefix's directory or living under it (including
+// wildcard or trailing-slash spellings) counts as a hit; only literal prefix
+// equality is used.
 func protectedPrefixKind(path string) (string, bool) {
 	for _, prefix := range protectedStoragePrefixes {
-		// 匹配裸目录名（"backups"）与目录前缀（"backups/"、"backups/x"）两种
-		// 写法：目录标记对象与目录下对象都属于平台保留命名空间。
+		// Match both the bare directory name ("backups") and the directory
+		// prefix ("backups/", "backups/x") spellings: the directory-marker object
+		// and objects under the directory both belong to the platform's reserved
+		// namespace.
 		trimmed := strings.TrimSuffix(prefix, "/")
 		if path == trimmed || strings.HasPrefix(path, prefix) {
 			return trimmed, true
@@ -109,8 +125,9 @@ func protectedPrefixKind(path string) (string, bool) {
 	return "", false
 }
 
-// guardWritablePath 拒绝一切指向受保护前缀的写类操作（AUD-016）。调用方
-// 传入已归一化的路径；空路径由各操作自身的必填校验先行拦截。
+// guardWritablePath rejects any write operation targeting a protected prefix
+// (AUD-016). Callers pass an already-normalized path; empty paths are caught
+// first by each operation's own required-field validation.
 func guardWritablePath(path string) error {
 	if path == "" {
 		return nil
@@ -122,15 +139,18 @@ func guardWritablePath(path string) error {
 	return nil
 }
 
-// joinStoragePath 是 path.Join 的测试缝隙：空参数切片时 Join 返回 ""，
-// normalizeStoragePath 中 clean == "." 的兜底分支真实调用不可达，
-// 仅测试可注入恒返回 "." 的实现验证。
+// joinStoragePath is a test seam over path.Join: with an empty argument slice
+// Join returns "", so the clean == "." fallback branch in normalizeStoragePath
+// is unreachable in real calls; only tests can inject an always-"."
+// implementation to exercise it.
 var joinStoragePath = path.Join
 
-// normalizeStoragePath 是路径归一化函数的测试缝隙（var 形式便于注入）：
-// 默认实现对非空结果恒保留尾部斜杠，ListObjects/DeleteObject/
-// BatchDeleteObjects 中"补回尾部斜杠"的防御分支真实调用不可达，
-// 仅测试可注入去斜杠实现验证。
+// normalizeStoragePath is the test seam for the path normalization function
+// (var form for easy injection): the default implementation always keeps the
+// trailing slash for non-empty results, so the "re-append the trailing slash"
+// defensive branches in ListObjects/DeleteObject/BatchDeleteObjects are
+// unreachable in real calls; only tests can inject a de-slashing
+// implementation to exercise them.
 var normalizeStoragePath = func(raw string) string {
 	raw = strings.TrimSpace(raw)
 	raw = strings.ReplaceAll(raw, "\\", "/")
@@ -182,8 +202,10 @@ func (s *Service) ListObjects(ctx context.Context, req *ListObjectsRequest) (*Li
 	if err != nil {
 		return nil, err
 	}
-	// AUD-039：列表读取面同属存储管理面，按粗粒度统一门禁（admin:all |
-	// uploads:write，与 AUD-016 写面同一权限）；前缀级 ABAC 后续拆。
+	// AUD-039: the list read surface belongs to the storage management surface
+	// and uses the same coarse-grained gate (admin:all | uploads:write, the
+	// same permission as the AUD-016 write surface); prefix-level ABAC comes
+	// later.
 	if err := s.requireStoragePermission(ctx); err != nil {
 		return nil, err
 	}
@@ -312,8 +334,9 @@ func (s *Service) BatchDeleteObjects(ctx context.Context, req *BatchDeleteObject
 		s.auditStorage(ctx, audit.EventStorageDelete, audit.StateDenied, "batch_delete", "", nil)
 		return nil, err
 	}
-	// 受保护前缀整单拒绝而非逐条跳过：避免「其余已删、受保护条目失败」的
-	// 部分执行状态，调用方可以拆单重试。
+	// Reject the whole batch on a protected prefix rather than skipping
+	// individual entries: avoid the partial-execution state of "the rest
+	// deleted but protected entries failed", so callers can split and retry.
 	for _, rawPath := range req.Paths {
 		if err := guardWritablePath(normalizeStoragePath(rawPath)); err != nil {
 			return nil, err
@@ -339,7 +362,8 @@ func (s *Service) BatchDeleteObjects(ctx context.Context, req *BatchDeleteObject
 		}
 		resp.Deleted = append(resp.Deleted, path)
 	}
-	// AUD-049：批量删除逐条成功/失败计数一并留痕（失败条目见各 store.Delete 日志）。
+	// AUD-049: the per-item success/failure counts of a batch delete are logged
+	// too (failed items are in the individual store.Delete logs).
 	s.auditStorage(ctx, audit.EventStorageDelete, audit.StateSuccess, "batch_delete", "",
 		map[string]interface{}{"deleted": len(resp.Deleted), "failed": len(resp.Failed)})
 	return resp, nil
@@ -392,7 +416,8 @@ func (s *Service) RenameDirectory(ctx context.Context, req *RenameDirectoryReque
 		s.auditStorage(ctx, audit.EventStorageDirectory, audit.StateDenied, "directory_rename", oldPrefix, nil)
 		return nil, err
 	}
-	// 重命名双向边界：移出受保护前缀同样改变平台命名空间布局。
+	// Rename checks both directions: moving out of a protected prefix equally
+	// reshapes the platform's namespace layout.
 	if err := guardWritablePath(oldPrefix); err != nil {
 		return nil, err
 	}

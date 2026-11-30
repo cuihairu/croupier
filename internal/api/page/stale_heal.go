@@ -23,7 +23,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// staleHealActor 是系统愈合循环写审计/提案/发布快照的 actor 标识。
+// staleHealActor is the actor identity used by the system heal loop when
+// writing audit records, proposals, and publish snapshots.
 const staleHealActor = "system:contract-heal"
 
 const staleHealGeneratorVersion = "contract-selector-sync"
@@ -32,24 +33,33 @@ type healStaleOptions struct {
 	AllowAutoPublish bool
 }
 
-// StartStaleHealLoop 周期处理「契约漂移 → 已发布页面 stale」。生产路由
-// 只传零值选项：系统默认只生成稳定 key 的变更提案；只有调用方显式
-// AllowAutoPublish=true 时，才基于当前 PublishedPageSpec 生成独立修订。
+// StartStaleHealLoop periodically handles "contract drift → published page
+// stale". Production routes pass zero-value options: by default the system
+// only generates change proposals with stable keys; only when the caller
+// explicitly sets AllowAutoPublish=true does it generate independent
+// revisions based on the current PublishedPageSpec.
 //
-// 语义边界：
-//   - 人工未发布草稿（标题/布局/按钮等）不读作愈合输入，也不被系统
-//     同步或连带发布；
-//   - selector 适配只允许无歧义子集，出现 renamed/added/type_changed、
-//     governance/function-version 漂移等 manual 项一律要求人工处理；
-//   - 自动发布在同一事务内重新校验发布基线并用 page_versions 的全局
-//     下一版本落独立修订（绝不复用/推进 DraftRevision），并发发布即冲突；
-//   - 默认路径只写 page_proposals（+版本快照），不写 page_specs 与
-//     page_versions，已存在的同内容提案不再重建（尊重人工接受/拒绝）；
-//   - 单轮全程 ctx 超时 60s；错误只记日志（与 proposal 重建同档降级）。
+// Semantic boundaries:
+//   - Unpublished manual drafts (title/layout/buttons etc.) are never read as
+//     heal input, and are never synced or co-published by the system;
+//   - selector adaptation only allows the unambiguous subset; manual items
+//     such as renamed/added/type_changed or governance/function-version drift
+//     always require human handling;
+//   - auto publish re-validates the publish baseline within the same
+//     transaction and lands an independent revision using the global next
+//     version from page_versions (never reuses/advances DraftRevision);
+//     concurrent publishes simply conflict;
+//   - the default path only writes page_proposals (+version snapshot), never
+//     page_specs or page_versions; an existing proposal with the same content
+//     is not rebuilt (human accept/reject decisions are respected);
+//   - each round runs under a 60s ctx timeout; errors are only logged
+//     (same degradation tier as proposal rebuild).
 func (s *Service) StartStaleHealLoop(ctx context.Context, interval time.Duration, options healStaleOptions) {
-	// DB 未装配（测试用零值 ServiceContext 注册路由）时循环不能进 ticker：
-	// 5 分钟后首拍会在 healScopes 对 nil *gorm.DB 调 WithContext 直接 panic
-	//（且包内后续用例仍在跑，panic 炸掉整个测试二进制）。
+	// When the DB is not wired (tests register routes with a zero-value
+	// ServiceContext) the loop must not enter the ticker: the first tick after
+	// 5 minutes would call WithContext on a nil *gorm.DB inside healScopes and
+	// panic directly (and since later cases in the package are still running,
+	// the panic would blow up the whole test binary).
 	if s == nil || s.svcCtx == nil || s.svcCtx.DB == nil {
 		return
 	}
@@ -73,15 +83,21 @@ type healScope struct {
 	Env    string `gorm:"column:env"`
 }
 
-// healScopes 枚举待扫描的 (game,env) scope 清单，按部署形态分流（U1）：
-//   - 单库模式（Router 未装配）：meta 库即游戏库，直查 page_specs 的
-//     distinct scope——只扫有发布快照的 scope，行为与历史版本一致；
-//   - 分库模式（database-per-game）：page_specs 在 game 库、meta 库无此
-//     表，旧实现在 meta 直查每轮 no-such-table 报错返回、愈合永不执行。
-//     改从 game_envs 绑定表枚举 scope（meta 侧唯一事实源，与迁移 fanout
-//     同源），页级查询经 scopeDBContext 落到对应 game 库。绑定存在但
-//     game 库尚未懒建时，Resolve 会在首轮访问建库——有发布页的 scope
-//     必然建过库；纯绑定无页的 scope 空转一轮页级空查询，无副作用。
+// healScopes enumerates the (game,env) scopes to scan, branched by deployment
+// shape (U1):
+//   - Single-DB mode (Router not wired): the meta DB is the game DB, so query
+//     distinct scopes from page_specs directly — only scopes with publish
+//     snapshots are scanned, matching historical behavior;
+//   - database-per-game mode: page_specs lives in the game DB and the meta DB
+//     has no such table; the old implementation queried the meta DB directly,
+//     returned a no-such-table error every round, and the heal never ran. Now
+//     scopes are enumerated from the game_envs binding table (the single
+//     source of truth on the meta side, same source as migration fanout), and
+//     page-level queries land in the corresponding game DB via scopeDBContext.
+//     When a binding exists but the game DB has not been lazily created yet,
+//     Resolve creates it on first access — a scope with published pages must
+//     have had its DB created; a binding-only scope without pages just idles
+//     through an empty page-level query with no side effects.
 func (s *Service) healScopes(ctx context.Context, metaDB *gorm.DB) ([]healScope, error) {
 	if s.svcCtx.Router == nil {
 		var scopes []healScope
@@ -103,7 +119,8 @@ func (s *Service) healScopes(ctx context.Context, metaDB *gorm.DB) ([]healScope,
 	return scopes, nil
 }
 
-// healStalePublishedPagesOnce 执行一轮扫描（导出仅包内，测试直调）。
+// healStalePublishedPagesOnce runs one scan round (exported only within the
+// package; tests call it directly).
 func (s *Service) healStalePublishedPagesOnce(ctx context.Context, options healStaleOptions) {
 	if s == nil || s.svcCtx == nil || s.svcCtx.DB == nil {
 		return
@@ -139,8 +156,9 @@ func (s *Service) healStalePublishedPagesOnce(ctx context.Context, options healS
 			if len(s.bindingFreshnessForPublishedDraft(scopeCtx, &p)) == 0 {
 				continue
 			}
-			// 重新精确加载（ListByScope 的对象可能缺 latest 字段），
-			// core 内部带乐观锁：并发保存会 Conflict 跳过，下轮再来。
+			// Reload precisely (the objects from ListByScope may lack the
+			// latest fields); the core carries an optimistic lock internally:
+			// concurrent saves conflict and are skipped, retried next round.
 			fresh, err := s.svcCtx.PageSpecModel.FindByScopeAndPageKey(scopeCtx, sc.GameID, sc.Env, p.PageKey)
 			if err != nil {
 				continue
@@ -152,9 +170,11 @@ func (s *Service) healStalePublishedPagesOnce(ctx context.Context, options healS
 			if revision == nil {
 				continue
 			}
-			// 自动发布只允许「无歧义 selector 修复 + 页面无其余发布级错误」
-			// 且调用方显式开启；其余一律落提案。两条路径都不写 page_specs：
-			// 人工未发布草稿既不参与规划，也绝不会被同步或连带发布。
+			// Auto publish is only allowed for "unambiguous selector fixes +
+			// no other publish-grade page errors" and when the caller
+			// explicitly enables it; everything else lands as a proposal.
+			// Neither path writes page_specs: unpublished manual drafts are
+			// never part of planning and never synced or co-published.
 			if options.AllowAutoPublish && revision.Safe && countErrors(revision.Remaining) == 0 {
 				if _, perr := s.publishStaleHealRevision(scopeCtx, sc.GameID, sc.Env, revision); perr != nil {
 					continue
@@ -178,9 +198,10 @@ func (s *Service) healStalePublishedPagesOnce(ctx context.Context, options healS
 	}
 }
 
-// scopeDBContext 为后台循环重建请求等价上下文：注入 GameScope（normalized
-// Functions / requireScope 依赖）与 game DB（multiGame 模式经 Router 懒加载；
-// 单库模式仅注入 scope）。
+// scopeDBContext rebuilds a request-equivalent context for the background
+// loop: injects GameScope (normalized Functions / requireScope dependency) and
+// the game DB (lazily loaded via Router in multiGame mode; single-DB mode
+// injects only the scope).
 func (s *Service) scopeDBContext(ctx context.Context, gameID, env string) (context.Context, error) {
 	scopeCtx := svc.WithGameScope(ctx, svc.GameScope{GameID: gameID, Env: env})
 	if s.svcCtx.Router == nil {
@@ -193,13 +214,18 @@ func (s *Service) scopeDBContext(ctx context.Context, gameID, env string) (conte
 	return dbctx.WithDB(scopeCtx, gdb), nil
 }
 
-// healSafeReports 是系统愈合循环的自动发布严门（比用户手动同步更保守）。
-// rename 看似机械跟随，实为语义判断（实测单候选 rename 推断可把 uid 映射到
-// couponCode——prev 唯一候选启发式无法区分「改名」与「删旧增新」），因此：
-//   - 输入侧仅放行 kept / removed（无新语义）；
-//   - 输出侧放行 kept / removed / shape_updated（形状跟随，无字段语义）；
-//   - renamed / added / type_changed / manual_required 一律只同步草稿，
-//     发布留给人（编辑器一键同步带 publish 权限即可自动接续发布）。
+// healSafeReports is the strict auto-publish gate of the system heal loop
+// (more conservative than user-initiated manual sync). Rename looks like
+// mechanical following but is really a semantic judgment (a single-candidate
+// rename inference was observed mapping uid onto couponCode — the
+// prev-unique-candidate heuristic cannot tell "renamed" from "dropped old +
+// added new"), therefore:
+//   - input side only allows kept / removed (no new semantics);
+//   - output side allows kept / removed / shape_updated (shape following, no
+//     field semantics);
+//   - renamed / added / type_changed / manual_required only ever sync the
+//     draft; publishing is left to humans (the editor's one-click sync with
+//     publish permission can auto-continue to publish).
 func healSafeReports(reports []spec.BindingSelectorSyncReport) bool {
 	for _, r := range reports {
 		if len(r.Manual) > 0 {
@@ -233,15 +259,19 @@ type staleHealRevision struct {
 	PublishSource pagePublishSource
 }
 
-// planStaleHealRevision 从当前激活 PublishedPageSpec 读取唯一愈合输入。
-// 人工草稿不参与规划，因此其标题、布局或按钮修改不会进入自动修复结果。
+// planStaleHealRevision reads the sole heal input from the currently active
+// PublishedPageSpec. Manual drafts do not participate in planning, so changes
+// to their title, layout, or buttons never enter the auto-fix result.
 func (s *Service) planStaleHealRevision(ctx context.Context, gameID, env string, p *model.PageSpec) (*staleHealRevision, error) {
 	published, err := s.svcCtx.PublishedPageSpecModel.FindLatestByScopeAndPageKey(ctx, gameID, env, p.PageKey)
 	if err != nil {
 		return nil, err
 	}
-	// 快照里的旧契约摘要只用于判断「漂移前是否可信」，不能写回新快照：
-	// 自动修复后的契约快照必须按当前函数契约重建，否则发布后仍判 stale。
+	// The old contract digests in the snapshot only serve to judge "was the
+	// baseline trustworthy before drift" and must not be written back into the
+	// new snapshot: after an auto-fix the contract snapshot must be rebuilt
+	// from current function contracts, otherwise the page is judged stale
+	// again right after publishing.
 	basePage, _ := parsePublishedPageForFreshness(*published)
 	baseModel := model.PageSpec{PageKey: p.PageKey}
 	if err := applyPageSpecToModel(&baseModel, basePage); err != nil {
@@ -379,18 +409,22 @@ func (s *Service) publishPublishedBaseRevision(ctx context.Context, gameID, env,
 	return response, nil
 }
 
-// staleHealProposalKey 生成 deterministic key：同一已发布基线 + 同一份
-// selector 同步结果只对应一个提案，循环重复扫到同一漂移时不会堆出新提案。
-// 漂移内容再变（契约改动产生不同 synced 规格）才产生新 key。
+// staleHealProposalKey generates a deterministic key: one published baseline +
+// one selector sync result maps to exactly one proposal, so repeated scans of
+// the same drift never pile up new proposals. Only when the drift content
+// changes again (contract changes producing a different synced spec) does a
+// new key appear.
 func staleHealProposalKey(pageKey string, baseVersion int, specJSON string) string {
 	sum := sha256.Sum256([]byte(fmt.Sprintf("stale-heal:%s:%d:%s", pageKey, baseVersion, specJSON)))
 	return "stale-heal:" + hex.EncodeToString(sum[:])
 }
 
-// upsertStaleHealProposal 是默认路径的唯一产出：一个 pending 变更提案。
-// 它不读写人工草稿（page_specs），也不碰 page_versions；已存在的同 key
-// 提案（含人工已接受/拒绝的）一律不重建，避免自动修复把人的决定翻回
-// pending。返回值表示本轮是否新建。
+// upsertStaleHealProposal is the sole output of the default path: one pending
+// change proposal. It never reads or writes manual drafts (page_specs) and
+// never touches page_versions; an existing proposal with the same key
+// (including ones a human accepted or rejected) is never rebuilt, so auto-fix
+// cannot flip a human decision back to pending. The return value reports
+// whether this round created a new proposal.
 func (s *Service) upsertStaleHealProposal(ctx context.Context, gameID, env string, revision *staleHealRevision) (bool, error) {
 	if revision == nil {
 		return false, errorx.NewBadRequest("stale heal revision is required")

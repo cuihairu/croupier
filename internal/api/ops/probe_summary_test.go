@@ -1,10 +1,13 @@
 package ops
 
-// probe 在线汇总端点测试（评审简档 §13.2）：
-//   - agent 侧行来自最近一份 MetricsReport 的 probe_stats 快照
-//   - server 本机行来自 ServerProbeManager.Statuses（读现状不注入新事实）
-//   - scope 过滤（X-Game-ID/X-Env 头口径：同 scope 行 + 平台级行）
-//   - 在线趋势灰态：onlineDataIntegrated 恒 false（SDK metric 入口未接入）
+// Probe online summary endpoint tests (review brief §13.2):
+//   - agent-side rows come from the latest MetricsReport's probe_stats snapshot
+//   - server local rows come from ServerProbeManager.Statuses (reads current
+//     state, injects no new facts)
+//   - scope filtering (X-Game-ID/X-Env header semantics: same-scope rows +
+//     platform-level rows)
+//   - online trend gray state: onlineDataIntegrated stays false (SDK metric
+//     entry point not wired)
 
 import (
 	"context"
@@ -26,7 +29,7 @@ func summaryService(store *registry.MetricsStore, mgr *svc.ServerProbeManager) *
 	return &Service{svcCtx: &svc.ServiceContext{MetricsStore: store, ServerProbes: mgr}}
 }
 
-// summaryRows 按 (agent,target) 建索引。
+// summaryRows indexes rows by (agent,target).
 func summaryRows(rows []ProbeSummaryRow) map[string]ProbeSummaryRow {
 	out := make(map[string]ProbeSummaryRow, len(rows))
 	for _, r := range rows {
@@ -40,7 +43,8 @@ func TestProbeSummary_EmptyWhenNoSurfaces(t *testing.T) {
 	resp, err := s.ProbeSummary(context.Background(), &ProbeSummaryRequest{})
 	require.NoError(t, err)
 	assert.Empty(t, resp.Rows)
-	// 在线趋势列是「未接入」一等状态，不是零值伪装成 0。
+	// The online trend column is a first-class "not wired" state, not a zero
+	// value masquerading as 0.
 	assert.False(t, resp.OnlineDataIntegrated)
 }
 
@@ -58,7 +62,7 @@ func TestProbeSummary_AgentRowsFromLatestReport(t *testing.T) {
 		{Target: "mysql", Semantics: "liveness", GameId: "demo", Env: "prod",
 			Checked: 10, Failed: 0, SuccessRate: 1},
 		{Target: "reset", Semantics: "liveness", GameId: "demo", Env: "prod"},
-		nil, // 空条目防御：不 panic、不出行
+		nil, // nil-entry defense: no panic, no row
 	}})
 
 	s := summaryService(store, nil)
@@ -80,13 +84,15 @@ func TestProbeSummary_AgentRowsFromLatestReport(t *testing.T) {
 	assert.InDelta(t, 0.8, row.SuccessRate, 1e-9)
 	assert.Equal(t, "dial tcp: i/o timeout", row.LastReason)
 	assert.NotEmpty(t, row.LastReportAt, "数据新鲜度锚点必须回传")
-	// 标注面（§5.5.3）：类型与阶段逐字段透传，面板不必解析 lastReason 文本。
+	// Annotation surface (§5.5.3): type and phase are passed through field by
+	// field, so panels need not parse the lastReason text.
 	assert.Equal(t, "tcp", row.ProbeType)
 	assert.Equal(t, "dial", row.Phase)
 	assert.True(t, row.ProtocolExpected, "协议期望声明位逐字段透传")
 	assert.Equal(t, "third_party", row.TargetCategory)
 
-	// 协议目标：protocol 字段只在适配器路径非空，phase 标出失败阶段。
+	// Protocol target: the protocol field is non-empty only on the adapter
+	// path, and phase marks the failed step.
 	mc := byKey["agent-a|minecraft"]
 	assert.Equal(t, "protocol", mc.ProbeType)
 	assert.Equal(t, "minecraft", mc.Protocol)
@@ -94,7 +100,9 @@ func TestProbeSummary_AgentRowsFromLatestReport(t *testing.T) {
 	assert.Equal(t, "game", mc.TargetCategory)
 	assert.False(t, mc.Available)
 
-	// 窗口关着的行 = 可用，计数照实透传；无标注面信息时字段留空不造值。
+	// A row with the window closed = available, counts passed through as-is;
+	// without annotation-surface info the fields stay empty rather than
+	// inventing values.
 	ok := byKey["agent-a|mysql"]
 	assert.True(t, ok.Available)
 	assert.False(t, ok.WindowOpen)
@@ -121,15 +129,18 @@ func TestProbeSummary_ServerRowsReadCurrentState(t *testing.T) {
 	assert.Equal(t, svc.ServerProbeAgentID, row.AgentID)
 	assert.Equal(t, "dead-tcp", row.Target)
 	assert.NotEmpty(t, row.Semantics, "server 行也带视角声明")
-	// 读侧不探测：尚未探测过 = 无窗口 = 可用（事实缺失不谎报故障）。
+	// The read side does not probe: never probed = no window = available
+	// (missing facts must not be reported as failure).
 	assert.True(t, row.Available)
 	assert.False(t, row.WindowOpen)
 	assert.NotEmpty(t, row.LastReportAt)
 }
 
-// TestProbeSummary_ServerRowsCarryProtocolAnnotation server 视角同样带
-// probeType/protocol/phase（§5.5.3 标注面）：协议目标的失败阶段经 routeResult
-// 落进状态快照，面板据此区分 不可达 / 握手失败 / 已验证。
+// TestProbeSummary_ServerRowsCarryProtocolAnnotation: the server perspective
+// also carries probeType/protocol/phase (§5.5.3 annotation surface): the
+// failed step of a protocol target lands in the status snapshot via
+// routeResult, letting panels distinguish unreachable / handshake failed /
+// verified.
 func TestProbeSummary_ServerRowsCarryProtocolAnnotation(t *testing.T) {
 	mgr, err := svc.NewServerProbeManager([]healthprobe.TargetConfig{
 		{Name: "mc", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeProtocol, Address: "127.0.0.1:1",
@@ -140,7 +151,8 @@ func TestProbeSummary_ServerRowsCarryProtocolAnnotation(t *testing.T) {
 	}, nil, 0, nil)
 	require.NoError(t, err)
 
-	// 手动诊断驱动一次真实探测：失败阶段经 routeResult 落进快照。
+	// Manual diagnostics drive one real probe: the failed step lands in the
+	// snapshot via routeResult.
 	res, ok := mgr.ProbeOnceByName("mc")
 	require.True(t, ok)
 	require.False(t, res.OK)
@@ -155,7 +167,8 @@ func TestProbeSummary_ServerRowsCarryProtocolAnnotation(t *testing.T) {
 	assert.Equal(t, "dial", mc.Phase, "协议目标 dial 阶段失败 = 未进协议交互")
 	assert.False(t, mc.Available)
 
-	// 非协议目标无 phase 概念：字段留空而不是从协议目标借值。
+	// Non-protocol targets have no phase concept: the field stays empty
+	// rather than borrowing a value from protocol targets.
 	tcp := byKey[svc.ServerProbeAgentID+"|keepalive"]
 	assert.Equal(t, "tcp", tcp.ProbeType)
 	assert.Empty(t, tcp.Protocol)
@@ -169,17 +182,18 @@ func TestProbeSummary_ScopeFiltering(t *testing.T) {
 		{Target: "t-demo-prod", GameId: "demo", Env: "prod"},
 		{Target: "t-demo-dev", GameId: "demo", Env: "dev"},
 		{Target: "t-other-prod", GameId: "other", Env: "prod"},
-		{Target: "t-platform"}, // 平台级行：任何 scope 下都可见
+		{Target: "t-platform"}, // platform-level row: visible under any scope
 	}})
 
 	s := summaryService(store, nil)
 
-	// 不带 scope：全部可见。
+	// Without scope: everything visible.
 	all, err := s.ProbeSummary(context.Background(), &ProbeSummaryRequest{})
 	require.NoError(t, err)
 	assert.Len(t, all.Rows, 4)
 
-	// 带 scope demo/prod：同 scope 行 + 平台级行（告警列表 4862 同口径）。
+	// With scope demo/prod: same-scope rows + platform-level rows (same
+	// semantics as alert list 4862).
 	scoped, err := s.ProbeSummary(svc.WithGameScope(context.Background(),
 		svc.GameScope{GameID: "demo", Env: "prod"}), &ProbeSummaryRequest{})
 	require.NoError(t, err)
@@ -197,7 +211,8 @@ func TestProbeSummary_ServerRowsArePlatformScopeOnly(t *testing.T) {
 	require.NoError(t, err)
 
 	s := summaryService(nil, mgr)
-	// server 探的是自身依赖，天然平台级：带 scope 时作为平台级行可见。
+	// server probes its own dependencies, naturally platform-level: under a
+	// scope it stays visible as a platform-level row.
 	resp, err := s.ProbeSummary(svc.WithGameScope(context.Background(),
 		svc.GameScope{GameID: "demo", Env: "prod"}), &ProbeSummaryRequest{})
 	require.NoError(t, err)
@@ -207,15 +222,16 @@ func TestProbeSummary_ServerRowsArePlatformScopeOnly(t *testing.T) {
 	assert.Empty(t, resp.Rows[0].Env)
 }
 
-// TestProbeSummary_CategoryFiltering 类别筛选（目标分类设计 §4.4）：
-// 服务端按 scope+类别聚合；未分类历史行（旧版 agent 无类别位）不计入任一
-// 类别筛选，仅「全部」可见；未知类别值拒绝。
+// TestProbeSummary_CategoryFiltering category filtering (target category
+// design §4.4): the server aggregates by scope+category; unclassified legacy
+// rows (old agents have no category bit) count toward no category filter and
+// are visible only under "all"; unknown category values are rejected.
 func TestProbeSummary_CategoryFiltering(t *testing.T) {
 	store := registry.NewMetricsStore()
 	store.Add("agent-a", &opsv1.MetricsReport{ProbeStats: []*opsv1.ProbeStats{
 		{Target: "login-gw", TargetCategory: "game", GameId: "demo", Env: "prod", Checked: 3, SuccessRate: 1},
 		{Target: "payment", TargetCategory: "third_party", GameId: "demo", Env: "prod", Checked: 3, SuccessRate: 1},
-		{Target: "legacy", GameId: "demo", Env: "prod", Checked: 3, SuccessRate: 1}, // 旧版未分类
+		{Target: "legacy", GameId: "demo", Env: "prod", Checked: 3, SuccessRate: 1}, // legacy unclassified
 	}})
 	mgr, err := svc.NewServerProbeManager([]healthprobe.TargetConfig{
 		{Name: "srv-game", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: "127.0.0.1:1", Interval: time.Minute},
@@ -225,12 +241,13 @@ func TestProbeSummary_CategoryFiltering(t *testing.T) {
 
 	s := summaryService(store, mgr)
 
-	// 全部：三行 agent + 两行 server。
+	// all: three agent rows + two server rows.
 	all, err := s.ProbeSummary(context.Background(), &ProbeSummaryRequest{})
 	require.NoError(t, err)
 	require.Len(t, all.Rows, 5)
 
-	// game：只留 game 行——未分类行不得默认归入游戏。
+	// game: keep only game rows — unclassified rows must not default into the
+	// game category.
 	game, err := s.ProbeSummary(context.Background(), &ProbeSummaryRequest{TargetCategory: "game"})
 	require.NoError(t, err)
 	byKey := summaryRows(game.Rows)
@@ -240,7 +257,7 @@ func TestProbeSummary_CategoryFiltering(t *testing.T) {
 	assert.NotContains(t, byKey, "agent-a|legacy", "未分类行不计入 game 筛选")
 	assert.NotContains(t, byKey, "agent-a|payment")
 
-	// third_party：只留 third_party 行。
+	// third_party: keep only third_party rows.
 	partner, err := s.ProbeSummary(context.Background(), &ProbeSummaryRequest{TargetCategory: "third_party"})
 	require.NoError(t, err)
 	byKey = summaryRows(partner.Rows)
@@ -249,12 +266,13 @@ func TestProbeSummary_CategoryFiltering(t *testing.T) {
 	assert.Contains(t, byKey, svc.ServerProbeAgentID+"|srv-partner")
 	assert.NotContains(t, byKey, "agent-a|legacy")
 
-	// 未知类别值：服务端拒绝（不静默当「全部」）。
+	// Unknown category value: the server rejects it (not silently treated as
+	// "all").
 	_, err = s.ProbeSummary(context.Background(), &ProbeSummaryRequest{TargetCategory: "bogus"})
 	require.Error(t, err)
 }
 
-// TestScopeMatches_Matrix scope 过滤矩阵（4862 口径）。
+// TestScopeMatches_Matrix scope filtering matrix (4862 semantics).
 func TestScopeMatches_Matrix(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -277,8 +295,9 @@ func TestScopeMatches_Matrix(t *testing.T) {
 	}
 }
 
-// TestProbeSummaryHandler_CategoryQueryParam handler 面：query 绑定 + 未知
-// 类别值 400（目标分类 §4.4 未知值拒绝发布口径在查询面的对应物）。
+// TestProbeSummaryHandler_CategoryQueryParam handler surface: query binding +
+// 400 for unknown category values (the query-surface counterpart of the §4.4
+// unknown-value publish rejection for target categories).
 func TestProbeSummaryHandler_CategoryQueryParam(t *testing.T) {
 	store := registry.NewMetricsStore()
 	store.Add("agent-a", &opsv1.MetricsReport{ProbeStats: []*opsv1.ProbeStats{
@@ -287,7 +306,7 @@ func TestProbeSummaryHandler_CategoryQueryParam(t *testing.T) {
 	}})
 	h := NewHandler(summaryService(store, nil))
 
-	// 合法筛选：只有 game 行。
+	// Valid filter: only game rows.
 	ctx, rec := newOpsTestContext(http.MethodGet, "/api/v1/ops/probe/summary?targetCategory=game", "")
 	h.ProbeSummaryHandler(ctx)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -298,7 +317,7 @@ func TestProbeSummaryHandler_CategoryQueryParam(t *testing.T) {
 	require.Len(t, resp.Rows, 1)
 	assert.Equal(t, "login-gw", resp.Rows[0].Target)
 
-	// 未知值：400 而非静默全量。
+	// Unknown value: 400 instead of silently returning everything.
 	ctx, rec = newOpsTestContext(http.MethodGet, "/api/v1/ops/probe/summary?targetCategory=bogus", "")
 	h.ProbeSummaryHandler(ctx)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)

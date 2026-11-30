@@ -13,11 +13,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// uploadPipelineTracker 「上传即成页」管线摘要追踪器（D4 后半、T5）：
-// 在契约落库前对内置模板（全局表，key→digest）与 scope 提案（key 集合）
-// 采集基线快照，管线结束后再次快照 diff 出本次上传的实际产出。必须在
-// 事务开启前启动：T2 的逐契约模板联动在事务内即会写模板，事后才开始
-// 快照会漏计。
+// uploadPipelineTracker is the "upload becomes a page" pipeline summary tracker
+// (second half of D4, T5): before contracts are persisted it takes a baseline
+// snapshot of builtin templates (global table, key→digest) and in-scope
+// proposals (set of keys); when the pipeline finishes it snapshots again and
+// diffs out this upload's actual output. It must start before the transaction
+// opens: T2's per-contract template chaining writes templates inside the
+// transaction, so a snapshot taken afterwards would undercount.
 type uploadPipelineTracker struct {
 	operations      int
 	diagnostics     []spec.Diagnostic
@@ -25,7 +27,8 @@ type uploadPipelineTracker struct {
 	proposalsBefore map[string]struct{}
 }
 
-// startUploadPipelineTracker 采集摘要基线快照（契约事务开启前调用）。
+// startUploadPipelineTracker takes the summary baseline snapshot (call it
+// before the contract transaction opens).
 func (s *Service) startUploadPipelineTracker(ctx context.Context, gameID, env string, parsed *parsedOpenAPISource) (*uploadPipelineTracker, error) {
 	tracker := &uploadPipelineTracker{
 		operations:  len(parsed.Operations),
@@ -41,20 +44,28 @@ func (s *Service) startUploadPipelineTracker(ctx context.Context, gameID, env st
 	return tracker, nil
 }
 
-// finishUploadPipeline 收尾上传管线（T5/D4 后半），在契约事务提交后调用：
-//  1. 显式重建一次组件模板——unbound 契约在事务内不触发 T2 逐契约联动
-//     （见 rebuildContract 尾注：事务内联动大文档下重复 N 次且跨连接写
-//     全局模板表在 sqlite 下必锁），此处单次全量重建收口，失败仅 warn
-//     不阻断（手动 regenerate 兜底语义不变）；
-//  2. 对本次新建的 unbound 契约触发既有 proposal rebuild；
-//  3. 事后快照 diff 出摘要（operations/contractsCreated/templatesUpdated/
-//     proposalsCreated/diagnostics）——快照同时覆盖 bound 重建路径
-//     （rebuildContractsForSourceBindings）经 T2 联动产出的模板变更。
+// finishUploadPipeline closes out the upload pipeline (T5/second half of D4);
+// call it after the contract transaction commits:
+//  1. Explicitly rebuild component templates once — unbound contracts do not
+//     trigger T2's per-contract chaining inside the transaction (see the
+//     rebuildContract tail note: chaining inside the transaction repeats N
+//     times for large documents, and writing the global template table across
+//     connections always deadlocks under sqlite), so this single full rebuild
+//     closes it out; failures only warn without blocking (the manual
+//     regenerate fallback semantics are unchanged).
+//  2. Trigger the existing proposal rebuild for the unbound contracts newly
+//     created by this upload.
+//  3. Diff post-run snapshots into the summary (operations/contractsCreated/
+//     templatesUpdated/proposalsCreated/diagnostics) — the snapshot also
+//     covers template changes produced via T2 chaining by the bound rebuild
+//     path (rebuildContractsForSourceBindings).
 //
-// 已知边界：超大文档在同步管线下有超时风险（全 scope 模板重建 + 逐资源
-// 提案生成），异步化另议。M6 起超阈值（openapi.pipelineOperationGuard，
-// 默认 500，负数禁用）在摘要里追加 warn 级 large_document_pipeline
-// diagnostic 提示分批/拆分，不阻断。
+// Known boundary: very large documents risk timeouts in the synchronous
+// pipeline (full-scope template rebuild + per-resource proposal generation);
+// making it async is a separate discussion. Since M6, exceeding the threshold
+// (openapi.pipelineOperationGuard, default 500, negative disables) appends a
+// warn-level large_document_pipeline diagnostic suggesting batches/splits,
+// without blocking.
 func (s *Service) finishUploadPipeline(
 	ctx context.Context,
 	gameID, env, sourceID string,
@@ -84,8 +95,9 @@ func (s *Service) finishUploadPipeline(
 		ContractsCreated: len(created),
 		Diagnostics:      tracker.diagnostics,
 	}
-	// M6 大文档护栏：超阈值追加 warn 级 diagnostic（提示分批/拆分，
-	// 不阻断——上传本身已成功）。
+	// M6 large-document guardrail: over the threshold, append a warn-level
+	// diagnostic (suggesting batches/splits, not blocking — the upload itself
+	// has already succeeded).
 	if threshold, enabled := s.svcCtx.Config.OpenAPI.PipelineOperationGuardThreshold(); enabled && summary.Operations > threshold {
 		summary.Diagnostics = append(summary.Diagnostics, spec.Diagnostic{
 			Severity: spec.SeverityWarning,
@@ -106,11 +118,15 @@ func (s *Service) finishUploadPipeline(
 	return summary, nil
 }
 
-// rebuildProposalsForUnboundContracts 对本次上传新建的 unbound 契约触发既有
-// proposal rebuild（T5/D4）：镜像 rebuildContractForSourceBinding 尾部——
-// resource 非空按资源聚合（能力 + 资源提案，同资源多操作只重建一次），
-// resource 为空的走单函数提案。仅对新建契约触发：重传幂等（无新建零成本，
-// 与 T2 digest 联动同一取舍）。排序保证多资源/多函数时的执行顺序确定。
+// rebuildProposalsForUnboundContracts triggers the existing proposal rebuild
+// for the unbound contracts newly created by this upload (T5/D4): it mirrors
+// the rebuildContractForSourceBinding tail — a non-empty resource aggregates by
+// resource (capability + resource proposals; multiple operations on the same
+// resource rebuild only once), while an empty resource goes through the single-
+// function proposal. Triggered only for newly created contracts: re-uploads are
+// idempotent (nothing new means zero cost, the same trade-off as T2's digest
+// chaining). Sorting guarantees a deterministic execution order across multiple
+// resources/functions.
 func (s *Service) rebuildProposalsForUnboundContracts(ctx context.Context, gameID, env string, created []dashboardservice.FunctionMetaInput) error {
 	if len(created) == 0 {
 		return nil
@@ -149,9 +165,10 @@ func (s *Service) rebuildProposalsForUnboundContracts(ctx context.Context, gameI
 	return nil
 }
 
-// builtinTemplateDigests 全量分页拉取内置组件模板的 key→digest 快照。
-// 模板表为全局表（不分 game/env）；List 分页上限 100，需循环取全——
-// 大文档上传可产出数百个 fn--*/query--* 模板。
+// builtinTemplateDigests pulls a key→digest snapshot of builtin component
+// templates with full pagination. The template table is global (not split by
+// game/env); List caps pages at 100, so loop until complete — a large document
+// upload can produce hundreds of fn--*/query--* templates.
 func builtinTemplateDigests(ctx context.Context, db *gorm.DB) (map[string]string, error) {
 	templateModel := model.NewComponentTemplateModel(db)
 	out := map[string]string{}
@@ -172,7 +189,8 @@ func builtinTemplateDigests(ctx context.Context, db *gorm.DB) (map[string]string
 	}
 }
 
-// proposalKeysInScope 采集 scope 内全部页面提案的 key 集合快照。
+// proposalKeysInScope snapshots the key set of every page proposal in the
+// scope.
 func proposalKeysInScope(ctx context.Context, db *gorm.DB, gameID, env string) (map[string]struct{}, error) {
 	proposals, err := model.NewPageProposalModel(db).ListByScope(ctx, gameID, env)
 	if err != nil {

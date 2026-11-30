@@ -1,6 +1,6 @@
 package profile
 
-// ProfileGame 游戏资料
+// ProfileGame is a game profile entry.
 type ProfileGame struct {
 	GameId      string      `json:"gameId"`
 	GameName    string      `json:"gameName"`
@@ -8,40 +8,46 @@ type ProfileGame struct {
 	Envs        []string    `json:"envs"`
 	EnvMeta     interface{} `json:"envMeta"`
 	Permissions []string    `json:"permissions"`
-	// AccessLevel 是访问级别：full（持通配，等价全部权限）/ scoped（有显式
-	// 权限集）/ none（无任何显式权限）。
+	// AccessLevel is the access level: full (holds the wildcard, equivalent to
+	// all permissions) / scoped (has an explicit permission set) / none (no
+	// explicit permissions at all).
 	//
-	// 此前 Permissions 对所有用户所有游戏恒为 []string{}（字面量），admin 的
-	// 「游戏访问权限」因此永远空白且无从解释（docs/BUGS.md BUG-018）。有了
-	// AccessLevel，前端才能区分「全部权限」「部分权限」「无显式权限」三种语义。
+	// Previously Permissions was the literal []string{} for every user on every
+	// game, so admin's "game access permissions" were always empty and
+	// unexplainable (docs/BUGS.md BUG-018). With AccessLevel the frontend can
+	// distinguish "all permissions", "some permissions", and "no explicit
+	// permissions".
 	AccessLevel string `json:"accessLevel,omitempty"`
-	// PermissionScope 说明权限的授权维度，固定为 "role"。
+	// PermissionScope describes the dimension permissions are granted on,
+	// always "role".
 	//
-	// RBAC 挂在角色上、不按游戏切分；按游戏/环境切分的是「可见游戏与可见环境」
-	// （GetUserGames 已按 admin_game_env_scopes 过滤）。把这个事实下发给前端，
-	// 避免用户以为每个游戏可以单独授权、进而把空列表当成 bug。
+	// RBAC attaches to roles and is not split per game; what is split per
+	// game/env is "visible games and visible envs" (GetUserGames already
+	// filters by admin_game_env_scopes). Surfacing this fact to the frontend
+	// avoids users assuming each game can be authorized individually and
+	// treating the empty list as a bug.
 	PermissionScope string `json:"permissionScope,omitempty"`
 }
 
-// ProfileGamesRequest 获取我的游戏请求
+// ProfileGamesRequest is the get-my-games request.
 type ProfileGamesRequest struct {
 }
 
-// ProfileGamesResponse 获取我的游戏响应
+// ProfileGamesResponse is the get-my-games response.
 type ProfileGamesResponse struct {
 	Games []ProfileGame `json:"games"`
 }
 
-// ProfileGetRequest 获取个人资料请求
+// ProfileGetRequest is the get-profile request.
 type ProfileGetRequest struct {
 }
 
-// ProfileGetResponse 获取个人资料响应
+// ProfileGetResponse is the get-profile response.
 type ProfileGetResponse struct {
 	ProfileInfo
 }
 
-// ProfileInfo 个人资料信息
+// ProfileInfo is the profile information.
 type ProfileInfo struct {
 	Id          int64    `json:"id"`
 	Username    string   `json:"username"`
@@ -56,13 +62,13 @@ type ProfileInfo struct {
 	LastLoginAt string   `json:"lastLoginAt,omitempty"`
 }
 
-// ProfilePasswordRequest 修改密码请求
+// ProfilePasswordRequest is the change-password request.
 type ProfilePasswordRequest struct {
 	OldPassword string `json:"oldPassword"`
 	NewPassword string `json:"newPassword"`
 }
 
-// ProfilePermission 权限
+// ProfilePermission is one permission.
 type ProfilePermission struct {
 	Resource string   `json:"resource"`
 	Actions  []string `json:"actions"`
@@ -70,55 +76,66 @@ type ProfilePermission struct {
 	Env      string   `json:"env,omitempty"`
 }
 
-// ProfilePermissionsRequest 获取权限列表请求
+// ProfilePermissionsRequest is the list-permissions request.
 type ProfilePermissionsRequest struct {
 	GameId string `form:"gameId"`
 	Env    string `form:"env"`
 }
 
-// ProfilePermissionsResponse 获取权限列表响应
+// ProfilePermissionsResponse is the list-permissions response.
 type ProfilePermissionsResponse struct {
-	// Permissions 是资源 → 操作的真实分组（按字典序）。
+	// Permissions is the real resource → action grouping (sorted
+	// lexicographically).
 	//
-	// 此前这里是「一个角色一条、resource 恒为字面量 "role"、actions 塞角色名」
-	// 的编造数据，根本不是权限列表（docs/BUGS.md BUG-019）。
+	// Previously this was fabricated data — one entry per role with resource
+	// always the literal "role" and actions filled with role names — not a
+	// permission list at all (docs/BUGS.md BUG-019).
 	Permissions []ProfilePermission `json:"permissions"`
 	Admin       bool                `json:"admin"`
 	Roles       []string            `json:"roles"`
-	// PermissionIDs 用户真实持有的权限 id，**不含角色名**（同 BUG-019）。
-	// 前端用它与权限目录做差集，渲染「已授权 / 未授权」两态。
+	// PermissionIDs are the permission ids the user actually holds, **not role
+	// names** (same as BUG-019). The frontend diffs it against the permission
+	// catalog to render the "granted / not granted" states.
 	PermissionIDs []string `json:"permissionIDs,omitempty"`
-	// AccessLevel 访问级别：full / scoped / none。
+	// AccessLevel access level: full / scoped / none.
 	AccessLevel string `json:"accessLevel,omitempty"`
-	// PermissionScope 授权维度，固定 "role"（RBAC 不按游戏切分）。
+	// PermissionScope grant dimension, always "role" (RBAC is not split per
+	// game).
 	PermissionScope string `json:"permissionScope,omitempty"`
-	// FullAccess 持有通配权限（* / admin:all）。为 true 时前端不应把任何
-	// 「未授权」条目解读为「该操作真的不可用」。
+	// FullAccess holds the wildcard permission (* / admin:all). When true the
+	// frontend must not read any "not granted" entry as "this action is really
+	// unavailable".
 	FullAccess bool `json:"fullAccess,omitempty"`
-	// RolePermissions 是「哪个角色授予了哪些权限 id」，用于渲染
-	// 角色 → 资源 → 操作 的权限树。
+	// RolePermissions maps which role granted which permission ids, used to
+	// render the role → resource → action permission tree.
 	//
-	// 之前只有并集（PermissionIDs），无法回答「这个操作是哪个角色给的」——
-	// 树就只能退化成单层列表。角色未挂任何权限时也会出现（空数组），
-	// 否则「有角色但零权限」的账号在树上根本看不到自己有哪些角色。
+	// Before, only the union (PermissionIDs) existed and there was no way to
+	// answer "which role granted this action" — the tree degenerated into a
+	// flat list. Roles with no permissions also appear (empty arrays);
+	// otherwise accounts "with roles but zero permissions" would not show any
+	// of their roles in the tree at all.
 	RolePermissions []RolePermissionGrant `json:"rolePermissions,omitempty"`
 }
 
-// RolePermissionGrant 单个角色的权限授予明细。
+// RolePermissionGrant is one role's permission grant details.
 type RolePermissionGrant struct {
-	// Role 角色名（展示用，保留原大小写）。
+	// Role is the role name (for display, original casing preserved).
 	Role string `json:"role"`
-	// PermissionIDs 该角色挂上的权限 id（去重排序）。
+	// PermissionIDs are the permission ids attached to this role
+	// (deduplicated, sorted).
 	PermissionIDs []string `json:"permissionIds"`
 }
 
-// ProfileUpdateRequest 更新个人资料请求。
+// ProfileUpdateRequest is the update-profile request.
 //
-// 全部使用指针 + omitempty：指针为 nil 表示「请求未携带该字段」，应保留库里的
-// 现有值。此前用裸 string 时，Go 绑定 JSON 会把缺失字段解成空串，再被 service
-// 无条件写库——于是「只改昵称」会把头像/邮箱/手机清空，「只改头像」会把昵称/
-// 邮箱/手机清空（docs/BUGS.md BUG-012）。docs/api/profile.md 早已按部分更新语义
-// 描述该接口，代码却没实现。
+// Everything uses pointers + omitempty: a nil pointer means "the request did
+// not carry this field" and the stored value must be kept. Previously, with
+// bare strings Go's JSON binding decoded missing fields into empty strings,
+// which the service then wrote unconditionally — "only change the nickname"
+// would wipe avatar/email/phone, and "only change the avatar" would wipe
+// nickname/email/phone (docs/BUGS.md BUG-012). docs/api/profile.md had long
+// described this endpoint with partial-update semantics; the code just never
+// implemented it.
 type ProfileUpdateRequest struct {
 	Nickname *string `json:"nickname"`
 	Email    *string `json:"email"`
@@ -126,35 +143,35 @@ type ProfileUpdateRequest struct {
 	Avatar   *string `json:"avatar"`
 }
 
-// ProfileUpdateResponse 更新个人资料响应
+// ProfileUpdateResponse is the update-profile response.
 type ProfileUpdateResponse struct {
 	Ok bool `json:"ok"`
 }
 
-// ChangePasswordRequest 修改密码请求
+// ChangePasswordRequest is the change-password request.
 type ChangePasswordRequest struct {
 	OldPassword string `json:"oldPassword" binding:"required"`
 	NewPassword string `json:"newPassword" binding:"required,min=6"`
 }
 
-// ChangePasswordResponse 修改密码响应
+// ChangePasswordResponse is the change-password response.
 type ChangePasswordResponse struct {
 	Ok bool `json:"ok"`
 }
 
-// GameInfo 游戏信息
+// GameInfo is a game info entry.
 type GameInfo struct {
 	GameID   string `json:"gameId"`
 	GameName string `json:"gameName"`
 }
 
-// ScopeUpdateRequest 更新当前游戏/环境选择请求
+// ScopeUpdateRequest is the update-current-game/env-selection request.
 type ScopeUpdateRequest struct {
 	GameID string `json:"gameId" binding:"required"`
 	Env    string `json:"env" binding:"required"`
 }
 
-// ScopeUpdateResponse 更新当前游戏/环境选择响应
+// ScopeUpdateResponse is the update-current-game/env-selection response.
 type ScopeUpdateResponse struct {
 	Ok bool `json:"ok"`
 }

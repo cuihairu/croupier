@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 路由注册：POST /api/v1/pages/:pageKey/sync-selectors 必须存在（与
-// regenerate 同级，web 客户端契约）。
+// Route registration: POST /api/v1/pages/:pageKey/sync-selectors must exist
+// (sibling of regenerate; web client contract).
 func TestSyncSelectorsRouteMatchesWebClientContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
@@ -32,8 +32,8 @@ func TestSyncSelectorsRouteMatchesWebClientContract(t *testing.T) {
 	t.Fatal("POST /api/v1/pages/:pageKey/sync-selectors is not registered")
 }
 
-// handler 绑定路径：URI + JSON 双绑定后进 service（缺失 scope 时按既有
-// 风格返回 4xx/5xx，不 panic）。
+// Handler binding path: after URI + JSON dual binding it enters the service
+// (missing scope returns 4xx/5xx in the established style, no panic).
 func TestHandler_SyncSelectors_BindJSON(t *testing.T) {
 	h := setupTestHandler(t)
 
@@ -45,8 +45,9 @@ func TestHandler_SyncSelectors_BindJSON(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// sync-selectors service 层测试矩阵：权限/404/409/dry-run 不落库/apply 落
-// 库（revision + PageVersion + 审计）/binding 过滤/函数缺失透传/发布链闭环。
+// sync-selectors service-layer test matrix: permission/404/409/dry-run does
+// not persist/apply persists (revision + PageVersion + audit)/binding filter/
+// missing-function passthrough/publish chain end to end.
 // ---------------------------------------------------------------------------
 
 func syncSelectorsBadRequest(err error) bool {
@@ -59,7 +60,7 @@ func syncSelectorsConflict(err error) bool {
 	return errors.As(err, &codeErr) && codeErr.Code == http.StatusConflict
 }
 
-// draftRevision 缺失 → 400。
+// Missing draftRevision → 400.
 func TestSyncSelectors_RequiresDraftRevision(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 
@@ -68,7 +69,7 @@ func TestSyncSelectors_RequiresDraftRevision(t *testing.T) {
 	assert.True(t, syncSelectorsBadRequest(err), "expected 400, got %v", err)
 }
 
-// 页面不存在 → 404。
+// Page does not exist → 404.
 func TestSyncSelectors_PageNotFound(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := 1
@@ -81,7 +82,7 @@ func TestSyncSelectors_PageNotFound(t *testing.T) {
 	require.ErrorAs(t, err, &notFound)
 }
 
-// revision 过期 → 409（SaveDraft 同款乐观锁）。
+// Stale revision → 409 (same optimistic lock as SaveDraft).
 func TestSyncSelectors_RevisionConflict(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -96,7 +97,7 @@ func TestSyncSelectors_RevisionConflict(t *testing.T) {
 	assert.True(t, syncSelectorsConflict(err), "expected 409, got %v", err)
 }
 
-// 无 pages:edit 权限 → 拒绝。
+// No pages:edit permission → rejected.
 func TestSyncSelectors_NoPermission(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read")
 	revision := 1
@@ -108,7 +109,7 @@ func TestSyncSelectors_NoPermission(t *testing.T) {
 	require.Error(t, err)
 }
 
-// scope 缺失 → 拒绝。
+// Missing scope → rejected.
 func TestSyncSelectors_NoScope(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	revision := 1
@@ -121,7 +122,7 @@ func TestSyncSelectors_NoScope(t *testing.T) {
 	require.Error(t, err)
 }
 
-// dryRun 只出报告：revision/SpecJSON/PageVersion 都不落。
+// dryRun only reports: revision/SpecJSON/PageVersion all stay unwritten.
 func TestSyncSelectors_DryRunDoesNotPersist(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -147,7 +148,7 @@ func TestSyncSelectors_DryRunDoesNotPersist(t *testing.T) {
 	assert.Equal(t, versionsBefore, syncCountPageVersions(t, service, "player.manage"))
 }
 
-// bindingIds 过滤：不匹配的 binding 不进报告。
+// bindingIds filter: non-matching bindings stay out of the report.
 func TestSyncSelectors_BindingFilter(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -162,7 +163,8 @@ func TestSyncSelectors_BindingFilter(t *testing.T) {
 	assert.Empty(t, resp.SyncedBindings)
 }
 
-// 函数契约被删：binding_function_missing 以 Manual 透传，不整体失败。
+// Function contract deleted: binding_function_missing passes through as
+// Manual without failing the whole call.
 func TestSyncSelectors_MissingFunctionManualReport(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	revision := saveTestPageDraft(t, service, ctx)
@@ -190,9 +192,10 @@ func TestSyncSelectors_MissingFunctionManualReport(t *testing.T) {
 	assert.True(t, found, "missing-function binding must appear in report")
 }
 
-// S2 identityFieldLookup：真 DB 查询 CapabilitySemantics——命中返回
-// IdentityField；缺行/空白 resourceKey 容错为未命中（planner 回落 form
-// 路径），查询失败不 panic。
+// S2 identityFieldLookup: a real DB query on CapabilitySemantics — a hit
+// returns the IdentityField; missing rows/blank resourceKey are tolerated as
+// misses (the planner falls back to the form path); a query failure does not
+// panic.
 func TestSyncSelectors_IdentityFieldLookup(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read")
 	require.NoError(t, service.svcCtx.DB.Create(&model.CapabilitySemantics{
@@ -215,17 +218,18 @@ func TestSyncSelectors_IdentityFieldLookup(t *testing.T) {
 	assert.False(t, ok, "blank resourceKey must be a miss")
 }
 
-// 发布链闭环：契约 v1 → 提案 → publish → 契约 v2（字段 rename）→ 发布被
-// 阻断 → sync dryRun 报告（renamed/high）→ apply（revision+1 + PageVersion
-// + 审计）→ Publish 成功 → freshness 干净（console binding_stale 409 的
-// 判定源不再报 stale）。
+// Publish chain end to end: contract v1 → proposal → publish → contract v2
+// (field rename) → publish blocked → sync dryRun report (renamed/high) →
+// apply (revision+1 + PageVersion + audit) → Publish succeeds → freshness
+// clean (the source of the console binding_stale 409 verdict no longer
+// reports stale).
 func TestSyncSelectors_PublishChainEndToEnd(t *testing.T) {
 	service, ctx, auditStore := newPageTestService(t, "pages:edit", "pages:publish")
 	db := service.svcCtx.DB
 	const functionID = "gift.send"
 	const proposalKey = "operation:gift.send"
 
-	// 1. 契约 v1 注册 + 提案 + 发布
+	// 1. Contract v1 registered + proposal + publish
 	rebuildFunctionContract(t, db, ctx, functionID, syncGiftMeta(
 		`{"type":"object","properties":{"uid":{"type":"string"},"count":{"type":"integer"}},"required":["uid","count"]}`,
 	))
@@ -235,23 +239,25 @@ func TestSyncSelectors_PublishChainEndToEnd(t *testing.T) {
 	pageKey := published.PageKey
 	require.NotEmpty(t, pageKey)
 
-	// 2. 契约 v2：uid → player_id（同类型同 required）
+	// 2. Contract v2: uid → player_id (same types, same required)
 	rebuildFunctionContract(t, db, ctx, functionID, syncGiftMeta(
 		`{"type":"object","properties":{"player_id":{"type":"string"},"count":{"type":"integer"}},"required":["player_id","count"]}`,
 	))
 
-	// prev schema 必须已持久化（rename 精确推断的前提）
+	// prev schema must already be persisted (prerequisite for precise rename
+	// inference)
 	contract, err := model.NewFunctionContractModel(db).FindByScopeAndFunctionID(ctx, "demo-game", "development", functionID)
 	require.NoError(t, err)
 	assert.Contains(t, string(contract.PrevInputSchema), `"uid"`)
 	assert.Contains(t, string(contract.InputSchema), `"player_id"`)
 
-	// 3. v1 草稿发布被阻断（selector target 消失 → 发布级校验 error）
+	// 3. v1 draft publish blocked (selector target gone → publish-level
+	// validation error)
 	revision := published.DraftRevision
 	_, err = service.Publish(ctx, &PagePublishRequest{PageKey: pageKey, DraftRevision: &revision})
 	require.Error(t, err, "stale draft must be blocked from publishing")
 
-	// 4. dry-run：renamed(high)、remaining 无 error、不落库
+	// 4. dry-run: renamed(high), remaining has no error, nothing persisted
 	dryResp, err := service.SyncSelectors(ctx, &PageSyncSelectorsRequest{
 		PageKey:       pageKey,
 		DraftRevision: &revision,
@@ -277,7 +283,8 @@ func TestSyncSelectors_PublishChainEndToEnd(t *testing.T) {
 			"after sync no error-level diagnostics should remain: %+v", diag)
 	}
 
-	// 5. apply：revision+1、草稿 selector 指向新字段、PageVersion + 审计
+	// 5. apply: revision+1, draft selector points at the new field,
+	// PageVersion + audit
 	applyResp, err := service.SyncSelectors(ctx, &PageSyncSelectorsRequest{
 		PageKey:       pageKey,
 		DraftRevision: &revision,
@@ -301,8 +308,9 @@ func TestSyncSelectors_PublishChainEndToEnd(t *testing.T) {
 
 	pageVersions, err := service.svcCtx.PageVersionModel.ListByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
 	require.NoError(t, err)
-	// 注意：autoPublish 会在同一 revision 上再登记发布版本
-	// （UpsertByScopePageKeyVersion 覆盖 message）——断言该版本行存在即可。
+	// Note: autoPublish registers a published version on the same revision
+	// again (UpsertByScopePageKeyVersion overwrites the message) — asserting
+	// the version row exists is enough.
 	foundVersion := false
 	for _, version := range pageVersions {
 		if version.Version == revision+1 {
@@ -324,9 +332,10 @@ func TestSyncSelectors_PublishChainEndToEnd(t *testing.T) {
 	}
 	assert.True(t, foundAudit, "audit event with action=sync_selectors must exist")
 
-	// 6. 发布成功（此前被阻断的同一草稿）
-	// 6. 自动化收口：apply 成功后同步链内自动接续发布（ctx 具备 publish
-	//    权限且无 manual 遗留）——用户不再需要「同步 → 发布」两步操作。
+	// 6. Publish succeeded (the same draft blocked earlier)
+	// 6. Automation closure: after apply succeeds the sync chain automatically
+	//    continues into publish (ctx has publish permission and no manual
+	//    leftovers) — users no longer need the two-step "sync → publish".
 	assert.Empty(t, applyResp.AutoPublishError, "auto publish must not fail: %s", applyResp.AutoPublishError)
 	assert.True(t, applyResp.AutoPublished, "selector 完全适配后必须自动发布（自动化收口）")
 
@@ -335,7 +344,8 @@ func TestSyncSelectors_PublishChainEndToEnd(t *testing.T) {
 	require.NoError(t, latestErr)
 	assert.EqualValues(t, newRevision, publishedRow.Version, "auto publish must land on the synced draft revision")
 
-	// 7. 新发布快照对最新契约 freshness 干净（console binding_stale 409 的判定源）
+	// 7. The new published snapshot is fresh against the latest contract (the
+	// source of the console binding_stale 409 verdict)
 	stale := service.bindingFreshnessForPublishedDraft(ctx, &model.PageSpec{
 		GameID: "demo-game", Env: "development", PageKey: pageKey, PublishedVersion: newRevision,
 	})

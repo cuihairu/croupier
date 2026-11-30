@@ -2,17 +2,21 @@ package page
 
 import "github.com/cuihairu/croupier/internal/dashboard/spec"
 
-// PageDraftListRequest 是 GET /api/v1/pages 的查询绑定（OPEN-ISSUES #30）：
-// 过滤与分页全部由服务端执行，前端禁止拉全量自算。
-// form tag 必须显式 lowerCamelCase（#5 教训：漂移即静默失效）。
+// PageDraftListRequest is the query binding of GET /api/v1/pages
+// (OPEN-ISSUES #30): filtering and pagination run entirely server-side; the
+// front end must not pull the full set and compute by itself.
+// form tags must be explicitly lowerCamelCase (#5 lesson: drift means silent
+// failure).
 type PageDraftListRequest struct {
 	ResourceKey string `form:"resourceKey"`
 	Status      string `form:"status"`
-	// Keyword 大小写不敏感子串匹配 pageKey/标题/涉及资源（scope 内候选集上过滤）。
+	// Keyword matches pageKey/titles/associated resources as a case-insensitive
+	// substring (filtered over the in-scope candidate set).
 	Keyword string `form:"keyword"`
-	// Page 从 1 起；缺省/非法按 1。
+	// Page starts at 1; missing/invalid values fall back to 1.
 	Page int `form:"page"`
-	// PageSize 缺省 20，上限 200（scope 内页面量级为几十，显式分页而非隐式全量）。
+	// PageSize defaults to 20 with an upper bound of 200 (in-scope page counts
+	// are in the tens; explicit pagination rather than implicit full dumps).
 	PageSize int `form:"pageSize"`
 }
 
@@ -23,16 +27,18 @@ const (
 
 type PageDraftListResponse struct {
 	Items []spec.PageSpecDraftSummary `json:"items"`
-	// Total 是过滤后、分页前的命中总数（前端分页器据此计算页数）。
+	// Total is the filtered, pre-pagination hit count (the front-end pager
+	// computes page count from it).
 	Total int `json:"total"`
-	// Page/PageSize 回显服务端实际生效的分页窗口。
+	// Page/PageSize echo the pagination window actually applied server-side.
 	Page     int `json:"page"`
 	PageSize int `json:"pageSize"`
 }
 
-// PageResourceOption 是 GET /api/v1/pages/resources 的一项：scope 内页面
-// 涉及的资源及其页面数（#13 过滤下拉的选项来源——服务端聚合，前端不得
-// 从当前列表自行推导）。
+// PageResourceOption is one item of GET /api/v1/pages/resources: a resource
+// touched by in-scope pages plus its page count (the option source for the #13
+// filter dropdown — aggregated server-side; the front end must not derive it
+// from the current list).
 type PageResourceOption struct {
 	ResourceKey string `json:"resourceKey"`
 	PageCount   int    `json:"pageCount"`
@@ -60,14 +66,15 @@ type PageDraftResponse struct {
 	UpdatedBy        string                            `json:"updatedBy,omitempty"`
 }
 
-// PageMenuUpdateRequest 是 PUT /api/v1/pages/:pageKey/menu 的载荷：
-// menuId 为 null 或 0 表示解除挂载；非 0 必须是同 scope 已存在的菜单。
+// PageMenuUpdateRequest is the payload of PUT /api/v1/pages/:pageKey/menu:
+// menuId null or 0 means unmount; non-zero must be an existing menu in the same
+// scope.
 type PageMenuUpdateRequest struct {
 	PageKey string `uri:"pageKey" binding:"required"`
 	MenuID  *int64 `json:"menuId"`
 }
 
-// PageMenuResponse 回显挂载结果。
+// PageMenuResponse echoes the mount result.
 type PageMenuResponse struct {
 	PageKey string `json:"pageKey"`
 	MenuID  *int64 `json:"menuId"`
@@ -109,9 +116,11 @@ type PageRegenerateResponse struct {
 	Quality       spec.GeneratedPageQuality `json:"quality"`
 }
 
-// PageSyncSelectorsRequest 一键同步 stale selector：dryRun=true 只出报告
-// 不落库；bindingIds 非空时只同步指定 binding（默认全量）。draftRevision
-// 是乐观锁——草稿被并发修改时 409，防止冲掉他人定制。
+// PageSyncSelectorsRequest syncs stale selectors in one click: dryRun=true
+// only produces a report without persisting; non-empty bindingIds restricts
+// the sync to those bindings (default: all). draftRevision is the optimistic
+// lock — a 409 when the draft was modified concurrently, preventing one
+// caller from wiping another's customization.
 type PageSyncSelectorsRequest struct {
 	PageKey       string   `uri:"pageKey" binding:"required"`
 	DraftRevision *int     `json:"draftRevision"`
@@ -125,13 +134,16 @@ type PageSyncSelectorsResponse struct {
 	Applied        bool                             `json:"applied"`
 	DraftRevision  int                              `json:"draftRevision"`
 	SyncedBindings []spec.BindingSelectorSyncReport `json:"syncedBindings"`
-	// RemainingDiagnostics 是同步草稿的发布级校验结果。同步不保证可
-	// 发布（manual_required 项仍需人工处理），错误留在这里由调用方
-	// 呈现，不阻断保存。
+	// RemainingDiagnostics holds the publish-level validation results of the
+	// synced draft. A sync does not guarantee publishability
+	// (manual_required items still need human handling); errors stay here for
+	// the caller to present and do not block the save.
 	RemainingDiagnostics []spec.Diagnostic `json:"remainingDiagnostics,omitempty"`
-	// 自动化收口（2026-09）：同步后若无 manual 遗留且页面已发布，
-	// 自动接续发布刷新契约快照（无需用户二次操作）。无发布权限或
-	// 发布失败时 AutoPublishError 说明原因，草稿保持已同步状态。
+	// Automation closeout (2026-09): after a sync, if no manual items remain
+	// and the page is published, publishing continues automatically to refresh
+	// the contract snapshot (no second user action needed). Without publish
+	// permission or when publishing fails, AutoPublishError explains why and
+	// the draft stays synced.
 	AutoPublished    bool   `json:"autoPublished"`
 	AutoPublishError string `json:"autoPublishError,omitempty"`
 }
@@ -220,16 +232,18 @@ type PageRollbackResponse struct {
 	DraftRevision int    `json:"draftRevision"`
 }
 
-// PageBulkRequest 一键发布/一键下架请求（预留过滤参数）。
+// PageBulkRequest is the one-click publish/unpublish request (filter
+// parameters reserved).
 type PageBulkRequest struct{}
 
-// PageBulkRepublishRequest 一键重新发布请求：pageKeys 为空时处理 scope 内
-// 全部契约漂移的已发布页面（与契约变更队列同源评估）。
+// PageBulkRepublishRequest is the one-click republish request: when pageKeys
+// is empty, every published in-scope page with contract drift is processed
+// (evaluated by the same source as the contract-change queue).
 type PageBulkRepublishRequest struct {
 	PageKeys []string `json:"pageKeys,omitempty"`
 }
 
-// PageBulkResult 一键发布/下架/重新发布结果。
+// PageBulkResult is the one-click publish/unpublish/republish result.
 type PageBulkResult struct {
 	Total       int                 `json:"total"`
 	Published   []string            `json:"published,omitempty"`
@@ -238,23 +252,25 @@ type PageBulkResult struct {
 	Failed      []map[string]string `json:"failed,omitempty"`
 }
 
-// PageBulkSyncSelectorsRequest 批量 selector 同步请求：pageKeys 为空时
-// 处理 scope 内全部契约变更页面（与契约变更队列同源评估）。
+// PageBulkSyncSelectorsRequest is the bulk selector sync request: when
+// pageKeys is empty, every in-scope page with contract changes is processed
+// (evaluated by the same source as the contract-change queue).
 type PageBulkSyncSelectorsRequest struct {
 	PageKeys []string `json:"pageKeys,omitempty"`
 }
 
-// PageBulkSyncSelectorsSkipped 批量同步中被跳过的页面：Manual 非空
-// （governance/version 等不可由 selector 同步修复的漂移）时整页跳过，
-// 诊断透传给人工处理。
+// PageBulkSyncSelectorsSkipped is a page skipped during bulk sync: when Manual
+// is non-empty (drift like governance/version that selector sync cannot fix),
+// the whole page is skipped and the diagnostics are handed to a human.
 type PageBulkSyncSelectorsSkipped struct {
 	PageKey string            `json:"pageKey"`
 	Reason  string            `json:"reason"`
 	Manual  []spec.Diagnostic `json:"manual,omitempty"`
 }
 
-// PageBulkSyncSelectorsResult 批量 selector 同步结果。同步只写 draft，
-// 上线仍需 bulk-republish（不自动发布）。
+// PageBulkSyncSelectorsResult is the bulk selector sync result. A sync only
+// writes the draft; going live still requires bulk-republish (no auto
+// publish).
 type PageBulkSyncSelectorsResult struct {
 	Total   int                            `json:"total"`
 	Synced  []string                       `json:"synced,omitempty"`

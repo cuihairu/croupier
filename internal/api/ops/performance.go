@@ -19,58 +19,66 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 )
 
-// PerformanceSnapshotResponse GET /ops/performance 响应：生效性能参数（L2∧L3
-// 合成 + 逐键来源）+ Go 运行时统计 + 宿主机 CPU/内存/磁盘占用 + 阈值超限注记。
+// PerformanceSnapshotResponse is the GET /ops/performance response: effective
+// performance settings (L2∧L3 composition + per-key provenance) + Go runtime
+// stats + host CPU/memory/disk usage + threshold-overrun annotations.
 type PerformanceSnapshotResponse struct {
 	Settings settings.PerformanceSettingsSnapshot `json:"settings"`
 	Runtime  PerformanceRuntime                   `json:"runtime"`
 	Host     PerformanceHost                      `json:"host"`
-	// Overload 当前占用是否越过对应阈值（阈值 0 = 不启用该判定，恒 false）
+	// Overload whether current usage crosses the corresponding threshold
+	// (threshold 0 = check disabled, always false)
 	Overload PerformanceOverload `json:"overload"`
 }
 
-// PerformanceRuntime Go 进程运行时统计（OPEN-ISSUES #53）。
+// PerformanceRuntime is the Go process runtime stats (OPEN-ISSUES #53).
 type PerformanceRuntime struct {
-	GoMaxProcs     int     `json:"goMaxProcs"`     // GOMAXPROCS（当前调度并行度）
-	Goroutines     int     `json:"goroutines"`     // 存活 goroutine 数
-	HeapAllocBytes uint64  `json:"heapAllocBytes"` // 堆存活对象字节
-	HeapSysBytes   uint64  `json:"heapSysBytes"`   // 堆向 OS 申请的字节
-	SysBytes       uint64  `json:"sysBytes"`       // 进程总内存（runtime.MemStats.Sys）
-	NumGC          uint32  `json:"numGC"`          // 累计 GC 次数
-	GCPauseMs      float64 `json:"gcPauseMs"`      // 累计 GC STW 毫秒
-	UptimeSeconds  int64   `json:"uptimeSeconds"`  // 进程在线时长（同 /ops/system/info）
+	GoMaxProcs     int     `json:"goMaxProcs"`     // GOMAXPROCS (current scheduler parallelism)
+	Goroutines     int     `json:"goroutines"`     // live goroutine count
+	HeapAllocBytes uint64  `json:"heapAllocBytes"` // bytes in live heap objects
+	HeapSysBytes   uint64  `json:"heapSysBytes"`   // bytes requested from the OS for the heap
+	SysBytes       uint64  `json:"sysBytes"`       // total process memory (runtime.MemStats.Sys)
+	NumGC          uint32  `json:"numGC"`          // cumulative GC cycles
+	GCPauseMs      float64 `json:"gcPauseMs"`      // cumulative GC STW milliseconds
+	UptimeSeconds  int64   `json:"uptimeSeconds"`  // process uptime (same as /ops/system/info)
 }
 
-// PerformanceHost 宿主机资源占用（gopsutil，进程外视角）。
+// PerformanceHost is host resource usage (gopsutil, outside the process).
 type PerformanceHost struct {
-	CPUPercent       float64 `json:"cpuPercent"`       // 自上次采样以来的 CPU 占用 %
-	MemoryUsedPct    float64 `json:"memoryUsedPct"`    // 物理内存占用 %
-	MemoryTotalBytes uint64  `json:"memoryTotalBytes"` // 物理内存总量
-	MemoryUsedBytes  uint64  `json:"memoryUsedBytes"`  // 物理内存已用
-	DiskPath         string  `json:"diskPath"`         // 采样目录（进程工作目录所在盘）
-	DiskUsedPct      float64 `json:"diskUsedPct"`      // 磁盘占用 %
+	CPUPercent       float64 `json:"cpuPercent"`       // CPU usage % since the last sample
+	MemoryUsedPct    float64 `json:"memoryUsedPct"`    // physical memory usage %
+	MemoryTotalBytes uint64  `json:"memoryTotalBytes"` // total physical memory
+	MemoryUsedBytes  uint64  `json:"memoryUsedBytes"`  // used physical memory
+	DiskPath         string  `json:"diskPath"`         // sampled directory (disk holding the process working directory)
+	DiskUsedPct      float64 `json:"diskUsedPct"`      // disk usage %
 	DiskTotalBytes   uint64  `json:"diskTotalBytes"`
 	DiskUsedBytes    uint64  `json:"diskUsedBytes"`
 }
 
-// PerformanceOverload 阈值超限判定（settings 侧 0 = 不过滤则恒 false）。
+// PerformanceOverload threshold-overrun verdict (settings side 0 = no
+// filtering, so always false).
 type PerformanceOverload struct {
 	CPU    bool `json:"cpu"`
 	Memory bool `json:"memory"`
 	Disk   bool `json:"disk"`
 }
 
-// PerformanceGet GET /api/v1/ops/performance —— 性能参数生效值 + 运行时快照。
+// PerformanceGet GET /api/v1/ops/performance — effective performance settings
+// + runtime snapshot.
 //
-// 边界（OPEN-ISSUES #53，诚实）：本端点是**读侧快照**——perf.* 六键在本批
-// 不挂请求拦截/自动限流（超限仅在此注记，不改变请求行为）；GOMAXPROCS 不随
-// perf.maxThreadCount 热改（全局调度变更风险大，另行评估）；perf.cacheSize
-// 本批仅存储回显（internal/cache 尚无容量上限语义可接）。
+// Boundaries (OPEN-ISSUES #53, honest): this endpoint is a **read-side
+// snapshot** — the six perf.* keys are not wired to request interception or
+// automatic throttling in this batch (overruns are only annotated here and do
+// not change request behavior); GOMAXPROCS does not hot-follow
+// perf.maxThreadCount (global scheduler changes are risky, to be evaluated
+// separately); perf.cacheSize is stored and echoed only in this batch
+// (internal/cache has no capacity-limit semantics to hook into yet).
 func (h *Handler) PerformanceGet(c *gin.Context) {
 	response.Success(c, buildPerformanceSnapshot(h.service.svcCtx))
 }
 
-// PerformanceUpdate 写 L3 覆盖并热重载，返回更新后快照。
+// PerformanceUpdate writes the L3 override and hot-reloads, returning the
+// updated snapshot.
 func (s *Service) PerformanceUpdate(ctx context.Context, req map[string]jsonNumber, updatedBy string) (PerformanceSnapshotResponse, error) {
 	if s == nil || s.svcCtx == nil || s.svcCtx.PlatformSettingModel == nil {
 		return PerformanceSnapshotResponse{}, errors.New("settings store unavailable")
@@ -109,7 +117,8 @@ func (s *Service) PerformanceUpdate(ctx context.Context, req map[string]jsonNumb
 	return buildPerformanceSnapshot(s.svcCtx), nil
 }
 
-// perfWritableKeys 性能参数白名单（与 ValidKeys 的 perf.* 子集一致）。
+// perfWritableKeys is the performance-settings whitelist (the perf.* subset of
+// ValidKeys).
 func perfWritableKeys() map[string]bool {
 	return map[string]bool{
 		settings.KeyPerfMaxCpuPct:      true,
@@ -121,15 +130,16 @@ func perfWritableKeys() map[string]bool {
 	}
 }
 
-// perfPctKeys 百分比语义键（0-100 校验用）。
+// perfPctKeys are keys with percentage semantics (for the 0-100 validation).
 var perfPctKeys = map[string]bool{
 	settings.KeyPerfMaxCpuPct:    true,
 	settings.KeyPerfMaxMemoryPct: true,
 	settings.KeyPerfMaxDiskPct:   true,
 }
 
-// PerformancePut PUT /api/v1/ops/performance —— 逐键写 perf.* L3 覆盖。
-// 只收六键；负数/百分比越界 400。
+// PerformancePut PUT /api/v1/ops/performance — writes perf.* L3 overrides key
+// by key. Only the six keys are accepted; negatives/percentage overruns get
+// 400.
 func (h *Handler) PerformancePut(c *gin.Context) {
 	var req map[string]jsonNumber
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -144,17 +154,21 @@ func (h *Handler) PerformancePut(c *gin.Context) {
 	response.Success(c, snap)
 }
 
-// perfStartedAt 进程启动时刻兜底（svcCtx.StartTime 不可达时用，秒级精度
-// 足够在线时长展示；可达时两处端点同源）。
+// perfStartedAt is the process-start fallback (used when svcCtx.StartTime is
+// unreachable; second-level precision is enough for uptime display; when
+// reachable, both endpoints share the same source).
 var perfStartedAt = time.Now()
 
-// buildPerformanceSnapshot 采集运行时 + 宿主机占用并叠加阈值判定。
-// 采集失败（如容器内宿主机指标不可读）按零值降级，不阻塞快照。
+// buildPerformanceSnapshot collects runtime + host usage and applies the
+// threshold verdicts.
+// Collection failures (e.g. host metrics unreadable inside a container)
+// degrade to zero values and do not block the snapshot.
 func buildPerformanceSnapshot(svcCtx *svc.ServiceContext) PerformanceSnapshotResponse {
 	snap := PerformanceSnapshotResponse{
 		Settings: settings.Current().PerformanceSettings(),
 	}
-	// 在线时长与 /ops/system/runtime 同源（svcCtx.StartTime），缺失才落包级兜底
+	// Uptime shares the source with /ops/system/runtime (svcCtx.StartTime);
+	// only fall back to the package-level value when missing
 	startedAt := perfStartedAt
 	if svcCtx != nil && !svcCtx.StartTime.IsZero() {
 		startedAt = svcCtx.StartTime
@@ -173,7 +187,7 @@ func buildPerformanceSnapshot(svcCtx *svc.ServiceContext) PerformanceSnapshotRes
 		UptimeSeconds:  int64(time.Since(startedAt) / time.Second),
 	}
 
-	// CPU：0 间隔 = 与上次调用之间窗口，非阻塞
+	// CPU: interval 0 = window since the last call, non-blocking
 	if pct, err := cpu.Percent(0, false); err == nil && len(pct) > 0 {
 		snap.Host.CPUPercent = pct[0]
 	}
@@ -197,8 +211,9 @@ func buildPerformanceSnapshot(svcCtx *svc.ServiceContext) PerformanceSnapshotRes
 	return snap
 }
 
-// perfUsername 审计写入人（同 sitesettings.currentUsername 口径：gin context
-// 的 username，缺省 system）。
+// perfUsername is the audit actor (same convention as
+// sitesettings.currentUsername: the gin context's username, defaulting to
+// system).
 func perfUsername(c *gin.Context) string {
 	if v, ok := c.Get("username"); ok {
 		if str, ok := v.(string); ok && str != "" {
@@ -208,7 +223,8 @@ func perfUsername(c *gin.Context) string {
 	return "system"
 }
 
-// jsonNumber 接受任意 JSON 数字（int/int64/float），供 PUT body 逐键解析。
+// jsonNumber accepts any JSON number (int/int64/float) for key-by-key PUT
+// body parsing.
 type jsonNumber struct {
 	raw json.RawMessage
 	f   float64

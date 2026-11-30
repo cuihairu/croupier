@@ -24,9 +24,11 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// 测试替身：ops 层只依赖 powerops 导出接口（ApprovalGate/Provider/Store），
-// 构造真实 Orchestrator 走同一编排代码路径。审批侧直接用 approvals.MemStore
-//（与 svc 装配的 poweropsApprovalGate 同构），approve/reject 走 store 真实状态。
+// Test doubles: the ops layer depends only on the powerops exported interfaces
+// (ApprovalGate/Provider/Store), and a real Orchestrator is constructed so the
+// same orchestration code path runs. The approval side uses approvals.MemStore
+// directly (isomorphic to the poweropsApprovalGate svc wires up); approve/
+// reject go through the store's real state.
 // ---------------------------------------------------------------------------
 
 type powerTestGate struct {
@@ -65,11 +67,12 @@ func (g *powerTestGate) Approved(_ context.Context, approvalID string) (bool, er
 	return a.State == "approved", nil
 }
 
-// fakePowerProvider 是可脚本化 Status 的 IPMI 替身（执行动作恒成功）。
+// fakePowerProvider is an IPMI stand-in with scriptable Status (action
+// execution always succeeds).
 type fakePowerProvider struct {
 	mu       sync.Mutex
-	statuses []string // 依序返回，最后一个重复
-	calls    int      // Status 调用计数（拒绝路径须为 0）
+	statuses []string // returned in order, the last one repeats
+	calls    int      // Status call count (must stay 0 on reject paths)
 }
 
 func (p *fakePowerProvider) Kind() string { return powerops.ProviderIPMI }
@@ -123,10 +126,10 @@ func newPowerHarness(t *testing.T, enabled bool, statuses []string) *powerHarnes
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1) // :memory: 单连接（test 基建坑）
+	sqlDB.SetMaxOpenConns(1) // :memory: single connection (test-infra pitfall)
 	require.NoError(t, db.AutoMigrate(&model.PowerRequest{}, &model.PowerRequestTarget{}, &model.Node{},
 		&model.Admin{}, &model.Role{}, &model.AdminRole{}, &model.RolePermission{}))
-	seedPowerSuperAdmin(t, db) // AUD-017：电源域权限门禁读身份面
+	seedPowerSuperAdmin(t, db) // AUD-017: the power-domain permission gate reads the identity surface
 
 	approvalsStore := approvals.NewMemStore()
 	provider := &fakePowerProvider{statuses: statuses}
@@ -157,7 +160,7 @@ func newPowerHarness(t *testing.T, enabled bool, statuses []string) *powerHarnes
 	h.service = NewService(svcCtx)
 	h.handler = NewHandler(h.service)
 
-	// 登记两台 IPMI 机器 + 一台 WOL 机器（nodes.meta.power）。
+	// Register two IPMI machines + one WOL machine (nodes.meta.power).
 	seedPowerNode(t, db, "node-1", "ipmi", "10.0.0.7", "")
 	seedPowerNode(t, db, "node-2", "ipmi", "10.0.0.8", "")
 	seedPowerNode(t, db, "wol-1", "wol", "", "aa:bb:cc:dd:ee:01")
@@ -176,12 +179,16 @@ func seedPowerNode(t *testing.T, db *gorm.DB, nodeID, provider, bmcAddr, mac str
 	require.NoError(t, db.Create(&model.Node{NodeID: nodeID, Name: nodeID, Status: "online", Meta: meta}).Error)
 }
 
-// powerSuperAdminUsername 是超管账号：电源域权限门禁（AUD-017）只认超管域
-// admin:all，超管经 HasAdminRole 直通；用作既有链路的身份对照。
+// powerSuperAdminUsername is a super-admin account: the power-domain
+// permission gate (AUD-017) only recognizes the super-admin realm's admin:all,
+// and super admins pass through HasAdminRole; used as an identity control for
+// existing chains.
 const powerSuperAdminUsername = "power_superadmin"
 
-// seedPowerSuperAdmin 幂等创建超管账号（AUD-017）：电源域新增服务层授权后，
-// 既有用例统一携带该身份调用，验证数据面仍可用（拒绝不是「环境缺失」）。
+// seedPowerSuperAdmin idempotently creates the super-admin account (AUD-017):
+// with service-layer authorization added to the power domain, existing cases
+// all call under this identity to verify the data plane still works (a reject
+// is not "missing environment").
 func seedPowerSuperAdmin(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	ctx := context.Background()
@@ -240,7 +247,8 @@ func powerSubmitBody(nodeIDs ...string) string {
 }
 
 // ---------------------------------------------------------------------------
-// 未配置装配：所有端点如实报 503 powerops_not_configured（不假装已开启）。
+// Unconfigured wiring: every endpoint honestly reports 503
+// powerops_not_configured (no pretending it is enabled).
 // ---------------------------------------------------------------------------
 
 func TestPowerHandlers_NotConfigured_503(t *testing.T) {
@@ -276,7 +284,8 @@ func TestPowerHandlers_NotConfigured_503(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 装配完整：提交 → 审批 → 续行执行 → 状态确认闭环；校验/状态冲突契约。
+// Fully wired: submit → approval → resume execution → status confirmation
+// closed loop; validation/state-conflict contracts.
 // ---------------------------------------------------------------------------
 
 func TestPowerSubmit_CreatesPendingWithApproval(t *testing.T) {
@@ -295,7 +304,8 @@ func TestPowerSubmit_CreatesPendingWithApproval(t *testing.T) {
 	assert.NotEmpty(t, requests[0].ApprovalID)
 	assert.Equal(t, 2, requests[0].Total)
 
-	// 审批记录落在真实 approvals store（mode=powerops，function=ops.power.power_on）。
+	// The approval record lands in the real approvals store (mode=powerops,
+	// function=ops.power.power_on).
 	a, err := h.approvals.Get(requests[0].ApprovalID)
 	require.NoError(t, err)
 	assert.Equal(t, "powerops", a.Mode)
@@ -303,8 +313,9 @@ func TestPowerSubmit_CreatesPendingWithApproval(t *testing.T) {
 	assert.Equal(t, "pending", a.State)
 }
 
-// PWR-005：action=status 是只读查询——200 同步返回终态请求+逐机结果，不建
-// 审批单、不进 pending/executing/verifying（设计 §5：power.status 是查询）。
+// PWR-005: action=status is a read-only query — 200 synchronously returns the
+// terminal request + per-machine results, with no approval record and no
+// pending/executing/verifying (design §5: power.status is a query).
 func TestPowerStatusSubmit_Synchronous_NoApproval(t *testing.T) {
 	h := newPowerHarness(t, true, []string{"on"})
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/power",
@@ -332,21 +343,21 @@ func TestPowerStatusSubmit_Synchronous_NoApproval(t *testing.T) {
 func TestPowerSubmit_Validation_422(t *testing.T) {
 	h := newPowerHarness(t, true, []string{"on"})
 
-	// 未登记机器。
+	// Unregistered machine.
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/power", powerSubmitBody("ghost"))
 	h.handler.PowerSubmit(ctx)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	assert.Contains(t, rec.Body.String(), "validation_failed")
 	assert.Contains(t, rec.Body.String(), "not registered")
 
-	// WOL 机器不支持 power_off。
+	// WOL machines do not support power_off.
 	ctx2, rec2 := newOpsTestContext(http.MethodPost, "/api/v1/ops/power",
 		`{"nodeIds":["wol-1"],"action":"power_off","reason":"x"}`)
 	h.handler.PowerSubmit(ctx2)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec2.Code)
 	assert.Contains(t, rec2.Body.String(), "does not support")
 
-	// 校验失败不落任何请求行。
+	// A failed validation must not persist any request row.
 	requests, _ := h.store.List(10)
 	assert.Empty(t, requests)
 }
@@ -382,7 +393,7 @@ func TestPowerFullChain_ApprovedExecutesAndVerifies(t *testing.T) {
 	require.Equal(t, http.StatusAccepted, rec.Code)
 	requestID := h.approvalRequestID(t, h)
 
-	// 第二人批准（真实 approvals store 状态迁移）。
+	// Second-person approval (real approvals store state transition).
 	req, err := h.store.Get(requestID)
 	require.NoError(t, err)
 	_, err = h.approvals.Approve(req.ApprovalID, "approver2")
@@ -397,7 +408,8 @@ func TestPowerFullChain_ApprovedExecutesAndVerifies(t *testing.T) {
 	assert.Equal(t, powerops.StateDone, final.State)
 	assert.Equal(t, 1, final.Succeeded)
 
-	// GET 返回请求 + 每台机器结果（verified=true：状态已确认 on）。
+	// GET returns the request + per-machine results (verified=true: status
+	// confirmed on).
 	ctx3, rec3 := newOpsTestContext(http.MethodGet, "/api/v1/ops/power/"+requestID, "")
 	withParam(ctx3, "requestId", requestID)
 	h.handler.PowerGet(ctx3)
@@ -424,7 +436,7 @@ func TestPowerReject_ExecutesNothing(t *testing.T) {
 	_, err := h.store.Get(requestID)
 	require.NoError(t, err)
 
-	// 拒绝后续行拒绝（409）。
+	// Resume after rejection is rejected (409).
 	ctx3, rec3 := newOpsTestContext(http.MethodPost, "/api/v1/ops/power/"+requestID+"/resume", "")
 	withParam(ctx3, "requestId", requestID)
 	h.handler.PowerResume(ctx3)
@@ -432,7 +444,8 @@ func TestPowerReject_ExecutesNothing(t *testing.T) {
 }
 
 func TestPowerGet_LazyRejectSync(t *testing.T) {
-	// 审批服务里被拒的单据：GET 时把 pending 请求收敛为 rejected（读时同步）。
+	// A request rejected in the approval service: GET converges the pending
+	// request to rejected (sync on read).
 	h := newPowerHarness(t, true, []string{"off"})
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/power", powerSubmitBody("node-1"))
 	h.handler.PowerSubmit(ctx)
@@ -450,7 +463,7 @@ func TestPowerGet_LazyRejectSync(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec2.Code)
 	assert.Contains(t, rec2.Body.String(), `"state":"rejected"`)
 
-	// 同步落库（非只改响应）。
+	// Persisted synchronously (not just the response changed).
 	refreshed, err := h.store.Get(requestID)
 	require.NoError(t, err)
 	assert.Equal(t, powerops.StateRejected, refreshed.State)
@@ -459,7 +472,7 @@ func TestPowerGet_LazyRejectSync(t *testing.T) {
 func TestPowerConfigPut_RegistersMachineForSubmit(t *testing.T) {
 	h := newPowerHarness(t, true, []string{"on"})
 
-	// 新节点先登记电源信息。
+	// A new node registers its power info first.
 	require.NoError(t, h.db.Create(&model.Node{NodeID: "node-9", Name: "node-9", Status: "online"}).Error)
 	ctx, rec := newOpsTestContext(http.MethodPut, "/api/v1/ops/nodes/node-9/power-config",
 		`{"provider":"ipmi","bmcAddr":"10.0.0.9","bmcPort":623}`)
@@ -467,23 +480,24 @@ func TestPowerConfigPut_RegistersMachineForSubmit(t *testing.T) {
 	h.handler.PowerConfigPut(ctx)
 	require.Equal(t, http.StatusOK, rec.Code)
 
-	// meta.power 已写入且保留 meta 其它键。
+	// meta.power is written and meta's other keys are preserved.
 	var row model.Node
 	require.NoError(t, h.db.Where("node_id = ?", "node-9").First(&row).Error)
 	require.Contains(t, row.Meta, "power")
 
-	// 登记后即可提交（resolver 从 nodes.meta.power 解析）。
+	// After registration, submission works (the resolver reads
+	// nodes.meta.power).
 	ctx2, rec2 := newOpsTestContext(http.MethodPost, "/api/v1/ops/power", powerSubmitBody("node-9"))
 	h.handler.PowerSubmit(ctx2)
 	assert.Equal(t, http.StatusAccepted, rec2.Code)
 
-	// 未知节点 404。
+	// Unknown node → 404.
 	ctx3, rec3 := newOpsTestContext(http.MethodPut, "/api/v1/ops/nodes/ghost/power-config", `{"provider":"ipmi"}`)
 	withParam(ctx3, "nodeId", "ghost")
 	h.handler.PowerConfigPut(ctx3)
 	assert.Equal(t, http.StatusNotFound, rec3.Code)
 
-	// 未知 provider 422。
+	// Unknown provider → 422.
 	ctx4, rec4 := newOpsTestContext(http.MethodPut, "/api/v1/ops/nodes/node-9/power-config", `{"provider":"smoke"}`)
 	withParam(ctx4, "nodeId", "node-9")
 	h.handler.PowerConfigPut(ctx4)

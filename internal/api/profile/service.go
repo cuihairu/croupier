@@ -23,13 +23,16 @@ type Service struct {
 	roleModel  *model.RoleModel
 	opsStore   *svc.OpsStateStore
 	db         *gorm.DB
-	// objectStore 用于把头像对象 key 解析成当前可访问的 URL（可为 nil）。
+	// objectStore resolves the avatar object key into a currently accessible
+	// URL (may be nil).
 	objectStore objstore.Store
-	// invalidateCache 用于资料更新后失效 admin 缓存（可为 nil）。
+	// invalidateCache evicts the admin cache after a profile update (may be
+	// nil).
 	invalidateCache func(ctx context.Context, adminID uint, username string)
-	// sms 短信服务商注册表（可为 nil → 视为未接入）。
+	// sms is the SMS provider registry (nil is treated as not integrated).
 	sms *approvals.SMSRegistry
-	// notifyBase 平台侧（站内信/邮件）通道状态来源；nil 时读设置单例。
+	// notifyBase is the platform-side (in-app / email) channel status source;
+	// when nil the settings singleton is read.
 	notifyBase func() NotificationBaseStatus
 }
 
@@ -67,7 +70,8 @@ func (s *Service) WithObjectStore(store objstore.Store) *Service {
 func (s *Service) resolveAvatar(ctx context.Context, key string) string {
 	url, err := objstore.ResolveAvatarURL(ctx, s.objectStore, key)
 	if err != nil {
-		// 解析失败不应让整个 profile 读取失败——头像退化为空，前端走占位图。
+		// A resolution failure must not fail the whole profile read — the avatar
+		// degrades to empty and the frontend falls back to the placeholder image.
 		slog.Default().Warn("头像地址解析失败，回退为占位图", "key", key, "error", err)
 		return ""
 	}
@@ -108,15 +112,15 @@ func (s *Service) invalidateAdminCache(ctx context.Context, id uint, username st
 	s.invalidateCache(ctx, id, username)
 }
 
-// GetProfile 获取个人资料
+// GetProfile fetches the user's profile
 func (s *Service) GetProfile(ctx context.Context, username string) (*ProfileGetResponse, error) {
-	// 查询管理员信息
+	// Look up the admin
 	admin, err := s.adminModel.FindByUsername(ctx, username)
 	if err != nil {
 		return nil, errors.New("用户不存在")
 	}
 
-	// 获取角色
+	// Load roles
 	roleModels, err := s.adminModel.GetAdminRoles(ctx, admin.ID)
 	if err != nil {
 		return nil, errors.New("获取用户角色失败")
@@ -136,7 +140,8 @@ func (s *Service) GetProfile(ctx context.Context, username string) (*ProfileGetR
 			Phone:    admin.Phone,
 			Active:   admin.Status == 1,
 			Roles:    roles,
-			// 库里存的是裸对象 key，这里现算一个当前有效的访问地址。
+			// The DB stores a bare object key; compute a currently valid access
+			// URL here.
 			Avatar:      s.resolveAvatar(ctx, admin.Avatar),
 			CreatedAt:   admin.CreatedAt.String(),
 			UpdatedAt:   admin.UpdatedAt.String(),
@@ -182,7 +187,7 @@ func (s *Service) resolveLastLoginAt(username string, ts *time.Time) string {
 	return parsedAt.UTC().Format(time.RFC3339)
 }
 
-// GetUserGames 获取用户的游戏列表
+// GetUserGames lists the user's games
 func (s *Service) GetUserGames(ctx context.Context, username string) (*ProfileGamesResponse, error) {
 	admin, err := s.adminModel.FindByUsername(ctx, username)
 	if err != nil {
@@ -235,7 +240,8 @@ func (s *Service) GetUserGames(ctx context.Context, username string) (*ProfileGa
 		}
 	}
 
-	// 每个游戏下展示的权限（RBAC 不按游戏切分，故只需解析一次，见 permissions.go）
+	// Permissions shown under every game (RBAC is not split per game, so
+	// resolving once is enough; see permissions.go)
 	perms := collectUserPermissionSet(ctx, s, roleModels)
 
 	games := make([]ProfileGame, 0, len(gameModels))
@@ -256,8 +262,9 @@ func (s *Service) GetUserGames(ctx context.Context, username string) (*ProfileGa
 		envMeta := make([]model.GameEnv, 0, len(gameBindings))
 		envs := make([]string, 0, len(gameBindings))
 		for _, binding := range gameBindings {
-			// bindingsByGameID 构建时（上方 147-152 行）已剔除 TrimSpace 后 env 为空的
-			// 绑定，此处 env 恒非空，原空值分支为死代码，已删除。
+			// bindingsByGameID construction (lines above) already dropped bindings
+			// whose env is empty after TrimSpace, so env is never empty here; the
+			// former empty-value branch was dead code and has been removed.
 			env := strings.TrimSpace(binding.Env)
 			if !isAdmin {
 				if _, authorized := envScopeFilter[game.ID][strings.ToLower(env)]; !authorized {
@@ -289,9 +296,11 @@ func (s *Service) GetUserGames(ctx context.Context, username string) (*ProfileGa
 			Color:    game.Color,
 			Envs:     envs,
 			EnvMeta:  envMeta,
-			// 真实权限：RBAC 不按游戏切分，同一用户在所有可见游戏上的权限集相同。
-			// 持通配 → ["*"]（前端渲染「全部权限」）；否则返回真实持有的权限 id。
-			// 旧实现在此硬编码 []string{}，使 admin 的这一栏永远空白（BUG-018）。
+			// Real permissions: RBAC is not split per game, so the permission set
+			// is identical across all visible games. Wildcard → ["*"] (the
+			// frontend renders "all permissions"); otherwise return the actual
+			// permission ids held. The old implementation hardcoded []string{}
+			// here, leaving the admin column permanently empty (BUG-018).
 			Permissions:     perGamePermissions(perms.Resolved),
 			AccessLevel:     perms.Resolved.AccessLevel,
 			PermissionScope: accessScopeRole,
@@ -313,16 +322,17 @@ func hasProfileAdminRole(roles []model.Role) bool {
 	return false
 }
 
-// UpdateProfile 更新个人资料
+// UpdateProfile updates the user's profile
 func (s *Service) UpdateProfile(ctx context.Context, username string, req *ProfileUpdateRequest) (*ProfileUpdateResponse, error) {
-	// 查询管理员信息
+	// Look up the admin
 	admin, err := s.adminModel.FindByUsername(ctx, username)
 	if err != nil {
 		return nil, errors.New("用户不存在")
 	}
 
-	// 只写请求里真正携带的字段。指针为 nil = 未携带 = 保留库中原值；
-	// 显式传空串则视为「清空该字段」（例如把头像重置回占位图）。
+	// Only write fields actually carried by the request. A nil pointer = not
+	// carried = keep the stored value; an explicit empty string means "clear
+	// this field" (e.g. reset the avatar back to the placeholder image).
 	updates := map[string]interface{}{}
 	if req.Nickname != nil {
 		updates["nickname"] = *req.Nickname
@@ -334,65 +344,73 @@ func (s *Service) UpdateProfile(ctx context.Context, username string, req *Profi
 		updates["phone"] = *req.Phone
 	}
 	if req.Avatar != nil {
-		// 头像只存对象 key，不存带签名/带前缀的 URL。签名 URL 会过期
-		// （S3 驱动默认 15min TTL），存进库就成了定时失效的死链。
-		// 具体驱动的 URL 解析见 objstore 包。
+		// Avatars store only the object key, never a signed or prefixed URL. A
+		// signed URL expires (S3 driver defaults to a 15min TTL), so persisting
+		// it becomes a dead link on a timer. See the objstore package for
+		// driver-specific URL resolution.
 		key, err := objstore.NormalizeAvatarKey(*req.Avatar)
 		if err != nil {
 			return nil, err
 		}
 		if key == "" {
-			// 归一后为空 = 用户清空头像，直接落空串。
+			// Empty after normalization = the user cleared the avatar; store the
+			// empty string directly.
 			updates["avatar"] = ""
 		} else {
 			updates["avatar"] = key
 		}
 	}
 	if len(updates) == 0 {
-		// 全空请求无需写库（否则 gorm Updates 空 map 会误报 no-op 错误）。
+		// A fully empty request needs no DB write (otherwise gorm Updates with
+		// an empty map misreports a no-op error).
 		return &ProfileUpdateResponse{Ok: true}, nil
 	}
 
-	// 保存更新
+	// Save the update
 	if err := s.adminModel.Update(ctx, admin.ID, updates); err != nil {
 		return nil, errors.New("更新失败")
 	}
-	// 头像变更须失效 admin 缓存：cache_layer 缓存整个 model.Admin（含 Avatar），
-	// 读取方若走 GetAdminCached 会继续命中旧头像。
+	// An avatar change must invalidate the admin cache: cache_layer caches the
+	// whole model.Admin (Avatar included), so readers going through
+	// GetAdminCached would keep hitting the old avatar.
 	s.invalidateAdminCache(ctx, admin.ID, admin.Username)
 
 	return &ProfileUpdateResponse{Ok: true}, nil
 }
 
-// ChangePassword 修改密码
+// ChangePassword changes the password
 func (s *Service) ChangePassword(ctx context.Context, username string, req *ChangePasswordRequest) (*ChangePasswordResponse, error) {
-	// 验证旧密码
+	// Verify the old password
 	_, err := s.adminModel.ValidatePassword(ctx, username, req.OldPassword)
 	if err != nil {
 		return nil, errors.New("旧密码错误")
 	}
 
-	// 查询管理员信息
+	// Look up the admin
 	admin, err := s.adminModel.FindByUsername(ctx, username)
 	if err != nil {
 		return nil, errors.New("用户不存在")
 	}
 
-	// 新密码过强度基线（8-128/弱密码表/2-4 类）+ 账号安全策略
-	//（settings.security.*：最小长度/强制大写/强制特殊字符）。与建号、
-	// 重置共用同一校验入口；原先此处不校验，是策略链上的缺口。
+	// The new password passes the strength baseline (8-128 / weak-password
+	// list / 2-4 categories) plus the account security policy (settings.*
+	// security keys: min length / require uppercase / require special
+	// characters). Account creation and reset share the same validation
+	// entry point; this spot previously skipped validation — a gap in the
+	// policy chain.
 	if err := utils.ValidatePasswordForUser(req.NewPassword, username); err != nil {
 		return nil, err
 	}
 
-	// 更新密码
+	// Update the password
 	if err := s.adminModel.UpdatePassword(ctx, admin.ID, req.NewPassword); err != nil {
 		return nil, errors.New("修改密码失败")
 	}
 
-	// 改密成功即解除「登录后必须修改密码」约束（OPEN-ISSUES #20）；有效期
-	// 按账号安全策略重算：maxAgeDays>0 时新密码自此刻起重新计时，关闭（0）
-	// 时清除（nil = 永不过期）。
+	// A successful change lifts the "must change password after login"
+	// constraint (OPEN-ISSUES #20); expiry is recomputed per the account
+	// security policy: with maxAgeDays>0 the new password restarts its clock
+	// now, when disabled (0) it is cleared (nil = never expires).
 	if err := s.adminModel.Update(ctx, admin.ID, map[string]interface{}{
 		"must_change_password": false,
 		"password_expires_at":  utils.PasswordExpiresAtFromPolicy(),
@@ -400,8 +418,9 @@ func (s *Service) ChangePassword(ctx context.Context, username string, req *Chan
 		return nil, errors.New("修改密码失败")
 	}
 
-	// 密码变更即吊销所有已签发 token（当前请求完成后旧 token 失效，
-	// 前端需引导重新登录）
+	// A password change revokes all issued tokens (old tokens become invalid
+	// once the current request completes; the frontend must guide the user
+	// to log in again)
 	if err := s.adminModel.BumpTokenVersion(ctx, admin.ID); err != nil {
 		return nil, errors.New("修改密码失败")
 	}
@@ -409,25 +428,27 @@ func (s *Service) ChangePassword(ctx context.Context, username string, req *Chan
 	return &ChangePasswordResponse{Ok: true}, nil
 }
 
-// GetPermissions 获取用户权限列表
+// GetPermissions lists the user's permissions
 func (s *Service) GetPermissions(ctx context.Context, username string) (*ProfilePermissionsResponse, error) {
-	// 查询管理员信息
+	// Look up the admin
 	admin, err := s.adminModel.FindByUsername(ctx, username)
 	if err != nil {
 		return nil, errors.New("用户不存在")
 	}
 
-	// 获取角色
+	// Load roles
 	roleModels, err := s.adminModel.GetAdminRoles(ctx, admin.ID)
 	if err != nil {
 		return nil, errors.New("获取用户角色失败")
 	}
 
-	// 角色与权限一次解析，两处共用（角色名不再混进 PermissionIDs，BUG-019）
+	// Resolve roles and permissions once, shared by both consumers (role
+	// names no longer leak into PermissionIDs, BUG-019)
 	set := collectUserPermissionSet(ctx, s, roleModels)
 
 	return &ProfilePermissionsResponse{
-		// 真实资源 → 操作分组；旧实现在此返回 resource:"role" 的编造数据
+		// Real resources → action groups; the old implementation returned
+		// fabricated resource:"role" data here
 		Permissions:     set.Resolved.Groups,
 		Admin:           set.IsAdmin,
 		Roles:           set.Roles,

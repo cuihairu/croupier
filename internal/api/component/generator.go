@@ -1,8 +1,10 @@
-// Package component 中的模板生成器：函数契约 → 默认组件模板。
+// Package component includes the template generator: function contracts →
+// default component templates.
 //
-// 设计：每个注册的函数都自动生成一个对应的组件模板（单函数组件），
-// 用户可以直接拖入使用；用户也可以选中画布多个节点保存为新的
-// 组合组件（多函数封装）。
+// Design: every registered function automatically gets a corresponding
+// component template (a single-function component) that users can drag in and
+// use directly; users can also select multiple canvas nodes and save them as a
+// new composite component (a multi-function wrapper).
 package component
 
 import (
@@ -17,19 +19,22 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// buildSingleFunctionTemplateFn 是 buildSingleFunctionTemplate 的可注入缝隙
-// （默认与生产行为一致，测试中替换以覆盖 tpl==nil 防御分支）。
+// buildSingleFunctionTemplateFn is the injectable seam for
+// buildSingleFunctionTemplate (defaults to production behavior; replaced in
+// tests to cover the tpl==nil defensive branch).
 var buildSingleFunctionTemplateFn = buildSingleFunctionTemplate
 
-// generateSingleFunctionTemplates 是 Handler.GenerateSingleFunctionTemplates 的
-// 可注入缝隙（默认与生产行为一致，测试中替换以覆盖错误传播分支）。
+// generateSingleFunctionTemplates is the injectable seam for
+// Handler.GenerateSingleFunctionTemplates (defaults to production behavior;
+// replaced in tests to cover the error propagation branch).
 var generateSingleFunctionTemplates = func(h *Handler, ctx context.Context, contracts []*model.FunctionContract) error {
 	return h.GenerateSingleFunctionTemplates(ctx, contracts)
 }
 
-// GenerateSingleFunctionTemplates 为一批函数契约生成默认组件模板。
-// 每个函数一个组件：list→表格、get→字段卡、其他→表单。
-// 已存在的 builtin 同 key 模板会被更新（幂等）。
+// GenerateSingleFunctionTemplates generates default component templates for a
+// batch of function contracts. One component per function:
+// list→table, get→field card, others→form.
+// An existing builtin template with the same key is updated (idempotent).
 func (h *Handler) GenerateSingleFunctionTemplates(ctx context.Context, contracts []*model.FunctionContract) error {
 	for _, c := range contracts {
 		if c == nil || strings.TrimSpace(c.FunctionID) == "" {
@@ -46,7 +51,8 @@ func (h *Handler) GenerateSingleFunctionTemplates(ctx context.Context, contracts
 	return nil
 }
 
-// buildSingleFunctionTemplate 从单个契约推导组件模板。
+// buildSingleFunctionTemplate derives a component template from a single
+// contract.
 func buildSingleFunctionTemplate(c *model.FunctionContract) *model.ComponentTemplate {
 	fid := c.FunctionID
 	resource := c.ResourceKey
@@ -57,8 +63,8 @@ func buildSingleFunctionTemplate(c *model.FunctionContract) *model.ComponentTemp
 		}
 	}
 
-	// 推导视图类型
-	view := "form" // 默认：表单
+	// Derive the view type
+	view := "form" // default: form
 	switch c.Capability {
 	case dbenum.CapabilityCollectionQuery:
 		view = "table"
@@ -66,10 +72,10 @@ func buildSingleFunctionTemplate(c *model.FunctionContract) *model.ComponentTemp
 		view = "fields"
 	}
 
-	// 构建最小 tree（与编辑器 PageNode 同构）
+	// Build the minimal tree (isomorphic to the editor's PageNode)
 	tree := buildNodeJSON(fid, view, resource)
 
-	// 名称
+	// Name
 	name := fmt.Sprintf(`{"zh-CN":%q}`, resource+"·"+lastSegment(fid))
 	desc := fmt.Sprintf(`{"zh-CN":%q}`, fid)
 
@@ -85,7 +91,7 @@ func buildSingleFunctionTemplate(c *model.FunctionContract) *model.ComponentTemp
 	}
 }
 
-// buildNodeJSON 构建单函数组件的 PageNode JSON。
+// buildNodeJSON builds the PageNode JSON of a single-function component.
 func buildNodeJSON(fid, view, resource string) string {
 	var node string
 	switch view {
@@ -99,8 +105,9 @@ func buildNodeJSON(fid, view, resource string) string {
 	return node
 }
 
-// GenerateCRUDTemplate 为具有完整 CRUD 能力的资源生成「资源管理」组合组件。
-// 需要 collection_query + item_query + 至少一个写操作。
+// GenerateCRUDTemplate generates a "resource management" composite component
+// for resources with full CRUD capability.
+// Requires collection_query + item_query + at least one write operation.
 func (h *Handler) GenerateCRUDTemplate(ctx context.Context, resource string, contracts []*model.FunctionContract) error {
 	var listFn, getFn, createFn, updateFn, deleteFn *model.FunctionContract
 	for _, c := range contracts {
@@ -121,7 +128,7 @@ func (h *Handler) GenerateCRUDTemplate(ctx context.Context, resource string, con
 		}
 	}
 
-	// 至少需要 list + get
+	// At least list + get are required
 	if listFn == nil || getFn == nil {
 		return nil
 	}
@@ -129,7 +136,7 @@ func (h *Handler) GenerateCRUDTemplate(ctx context.Context, resource string, con
 	var fns []string
 	fns = append(fns, listFn.FunctionID, getFn.FunctionID)
 
-	// 构建组合 tree：表格 + 详情弹窗 + 操作弹窗
+	// Build the composite tree: table + detail modal + action modal
 	tree := buildCRUDTree(listFn, getFn, createFn, updateFn, deleteFn, &fns)
 
 	name := fmt.Sprintf(`{"zh-CN":%q}`, resource+" 管理")
@@ -148,9 +155,11 @@ func (h *Handler) GenerateCRUDTemplate(ctx context.Context, resource string, con
 	return h.model.UpsertBuiltin(ctx, tpl)
 }
 
-// crudMissingCapabilities 列出 CRUD 模板未覆盖的写能力（能力名与 dbenum 的
-// capability 机器标识一致）。缺能力的入口不生成（不在树里留空节点），缺口因此
-// 必须显式声明，否则模板卡片看起来是完整 CRUD、实际只有读流程。
+// crudMissingCapabilities lists the write capabilities a CRUD template does not
+// cover (capability names match the dbenum capability machine identifiers).
+// Entries for missing capabilities are not generated (no empty nodes left in
+// the tree), so the gap must be declared explicitly — otherwise the template
+// card looks like full CRUD while actually offering only the read flow.
 func crudMissingCapabilities(createFn, updateFn, deleteFn *model.FunctionContract) []string {
 	missing := make([]string, 0, 3)
 	for _, op := range []struct {
@@ -168,9 +177,11 @@ func crudMissingCapabilities(createFn, updateFn, deleteFn *model.FunctionContrac
 	return missing
 }
 
-// crudTemplateDescription 生成 CRUD 模板描述：能力齐备时说明完整流程；缺写能力时
-// 点名缺口。模板列表与「从模板开始」卡片都展示该描述，用户在实例化前即知流程
-// 不完整，而不是靠「树里没有对应节点」自行推断。
+// crudTemplateDescription generates the CRUD template description: the full
+// flow when capabilities are complete; names the gaps when write capabilities
+// are missing. Both the template list and the "start from template" cards show
+// this description, so users know the flow is incomplete before instantiating
+// rather than having to infer it from "no corresponding node in the tree".
 func crudTemplateDescription(missing []string) model.JSON {
 	if len(missing) == 0 {
 		return model.JSON(`{"zh-CN":"列表查看 → 详情 → 增删改操作（自动生成）"}`)
@@ -179,9 +190,11 @@ func crudTemplateDescription(missing []string) model.JSON {
 		strings.Join(missing, "/")))
 }
 
-// crudInputKey 从契约输入 schema 推导身份/主键字段名：优先常见命名（id/uid/
-// uuid），其次唯一属性，兜底首个属性名。用于把表格行字段映射进详情/编辑/删除
-// 表单参数——缺这层映射，行操作打开的弹窗拿不到当前行身份。
+// crudInputKey derives the identity/primary-key field name from a contract's
+// input schema: preferred common names first (id/uid/uuid), then the sole
+// property, falling back to the first property name. It maps table row fields
+// into the detail/edit/delete form parameters — without this mapping, modals
+// opened from row actions cannot get the current row's identity.
 func crudInputKey(c *model.FunctionContract) string {
 	if c == nil {
 		return "id"
@@ -207,20 +220,25 @@ func crudInputKey(c *model.FunctionContract) string {
 	return names[0]
 }
 
-// buildCRUDTree 构建 CRUD 组合组件的 PageNode 树。行操作按「行身份字段」把当
-// 前行映射进详情/编辑/删除表单；删除走危险确认弹窗；新建走表格工具栏入口。
-// 缺能力的写操作不生成对应入口（不在树里留空节点）。
+// buildCRUDTree builds the PageNode tree of a CRUD composite component. Row
+// actions map the current row into the detail/edit/delete forms via the "row
+// identity field"; delete goes through a dangerous-action confirm modal;
+// create goes through the table toolbar entry.
+// Write operations with missing capabilities get no entry (no empty nodes left
+// in the tree).
 func buildCRUDTree(listFn, getFn, createFn, updateFn, deleteFn *model.FunctionContract, fns *[]string) string {
 	nodes := []string{}
 
-	// 行身份字段（列表输出列名）取 item_query 契约的主键
+	// Row identity field (the list's output column name) is the item_query
+	// contract's primary key
 	rowKey := crudInputKey(getFn)
-	// 目标参数名 → 行字段表达式（编译期规范化为 row.字段 映射）
+	// Target parameter name → row field expression (normalized at compile time
+	// into a row.<field> mapping)
 	paramOf := func(c *model.FunctionContract) string {
 		return fmt.Sprintf(`{"%s":"{{row.%s}}"}`, crudInputKey(c), rowKey)
 	}
 
-	// 主表格 + 行操作（详情/编辑/删除）
+	// Main table + row actions (detail/edit/delete)
 	rowActions := []string{
 		fmt.Sprintf(`{"label":"查看详情","targetSection":"detail-modal","params":%s}`, paramOf(getFn)),
 	}
@@ -236,12 +254,13 @@ func buildCRUDTree(listFn, getFn, createFn, updateFn, deleteFn *model.FunctionCo
 		listFn.FunctionID, listFn.ResourceKey, strings.Join(rowActions, ","))
 	nodes = append(nodes, tableNode)
 
-	// 详情弹窗
+	// Detail modal
 	detailModal := fmt.Sprintf(`{"id":"detail-modal","type":"modal","props":{"title":%q,"width":"medium","sectionKey":"detail-modal"},"children":[{"id":"detail-fields","type":"fnFields","props":{"functionId":%q,"span":24,"autoRun":true}}]}`,
 		"详情", getFn.FunctionID)
 	nodes = append(nodes, detailModal)
 
-	// 新建入口（根级按钮编译为表格工具栏）+ 新建弹窗（如有 create）
+	// Create entry (root-level button compiles into the table toolbar) + create
+	// modal (when create exists)
 	if createFn != nil {
 		*fns = append(*fns, createFn.FunctionID)
 		nodes = append(nodes,
@@ -250,7 +269,7 @@ func buildCRUDTree(listFn, getFn, createFn, updateFn, deleteFn *model.FunctionCo
 				"新建", createFn.FunctionID))
 	}
 
-	// 编辑弹窗（如有 update）
+	// Edit modal (when update exists)
 	if updateFn != nil {
 		*fns = append(*fns, updateFn.FunctionID)
 		updateModal := fmt.Sprintf(`{"id":"edit-modal","type":"modal","props":{"title":%q,"width":"medium","sectionKey":"edit-modal"},"children":[{"id":"edit-form","type":"fnForm","props":{"functionId":%q,"span":24,"display":"inline","onSuccess":{"kind":"refreshNode","target":"table"}}}]}`,
@@ -258,7 +277,8 @@ func buildCRUDTree(listFn, getFn, createFn, updateFn, deleteFn *model.FunctionCo
 		nodes = append(nodes, updateModal)
 	}
 
-	// 删除弹窗（行操作带 danger → 打开前先弹确认）（如有 delete）
+	// Delete modal (row action carries danger → confirm first on open)
+	// (when delete exists)
 	if deleteFn != nil {
 		*fns = append(*fns, deleteFn.FunctionID)
 		deleteModal := fmt.Sprintf(`{"id":"delete-modal","type":"modal","props":{"title":%q,"width":"medium","sectionKey":"delete-modal"},"children":[{"id":"delete-form","type":"fnForm","props":{"functionId":%q,"span":24,"display":"inline","onSuccess":{"kind":"refreshNode","target":"table"}}}]}`,
@@ -269,9 +289,10 @@ func buildCRUDTree(listFn, getFn, createFn, updateFn, deleteFn *model.FunctionCo
 	return "[" + strings.Join(nodes, ",") + "]"
 }
 
-// GenerateQueryTemplate 为带必填/可选查询参数的 collection_query 函数生成
-// 「查询面板 + 结果表格」组合模板（query--<fid>）：表单填参 → refreshOn
-// 联动表格自动带参重跑。
+// GenerateQueryTemplate generates a "query panel + result table" composite
+// template (query--<fid>) for collection_query functions with required/optional
+// query parameters: fill the form → refreshOn links the table to re-run
+// automatically with the parameters.
 func (h *Handler) GenerateQueryTemplate(ctx context.Context, c *model.FunctionContract) error {
 	tpl := buildQueryTemplate(c)
 	if tpl == nil {
@@ -280,7 +301,8 @@ func (h *Handler) GenerateQueryTemplate(ctx context.Context, c *model.FunctionCo
 	return h.model.UpsertBuiltin(ctx, tpl)
 }
 
-// buildQueryTemplate 从契约推导「查询组合」模板；无查询参数返回 nil。
+// buildQueryTemplate derives a "query composite" template from the contract;
+// returns nil when there are no query parameters.
 func buildQueryTemplate(c *model.FunctionContract) *model.ComponentTemplate {
 	if c == nil || c.Capability != dbenum.CapabilityCollectionQuery {
 		return nil
@@ -289,7 +311,7 @@ func buildQueryTemplate(c *model.FunctionContract) *model.ComponentTemplate {
 		Properties map[string]json.RawMessage `json:"properties"`
 	}
 	if err := json.Unmarshal(c.InputSchema, &schema); err != nil || len(schema.Properties) == 0 {
-		return nil // 无查询参数：单表格模板已覆盖
+		return nil // no query parameters: the single-table template already covers it
 	}
 
 	fid := c.FunctionID
@@ -297,8 +319,9 @@ func buildQueryTemplate(c *model.FunctionContract) *model.ComponentTemplate {
 	if resource == "" {
 		resource = lastSegment(fid)
 	}
-	// refreshOnNode 引用表单节点 id：instantiateTemplate 重映射节点 id 后，
-	// 编译期解析为表单区块 key（键位漂移安全）。
+	// refreshOnNode references the form node id: after instantiateTemplate
+	// remaps node ids, it resolves at compile time to the form section key
+	// (safe against key drift).
 	tree := fmt.Sprintf(`[
 	  {"id":"qform","type":"fnForm","props":{"functionId":%q,"title":"查询条件","span":24,"display":"inline","autoRun":false,"refreshOnNode":["qform"]}},
 	  {"id":"qtable","type":"fnTable","props":{"functionId":%q,"title":"查询结果","span":24,"autoRun":false,"columns":[],"rowActions":[],"refreshOnNode":["qform"]}}
@@ -316,21 +339,22 @@ func buildQueryTemplate(c *model.FunctionContract) *model.ComponentTemplate {
 	}
 }
 
-// RegenerateFromContracts 扫描全部契约，生成单函数模板 + CRUD 组合模板。
+// RegenerateFromContracts scans all contracts and generates single-function
+// templates + CRUD composite templates.
 func (h *Handler) RegenerateFromContracts(ctx context.Context, contracts []*model.FunctionContract) error {
-	// 1. 单函数模板
+	// 1. Single-function templates
 	if err := generateSingleFunctionTemplates(h, ctx, contracts); err != nil {
 		return fmt.Errorf("single function templates: %w", err)
 	}
 
-	// 2. 带查询参数的 collection_query → 查询组合模板
+	// 2. collection_query with query parameters → query composite templates
 	for _, c := range contracts {
 		if err := h.GenerateQueryTemplate(ctx, c); err != nil {
 			slog.WarnContext(ctx, "query template generate", "functionId", c.FunctionID, "err", err)
 		}
 	}
 
-	// 3. 按资源分组，生成 CRUD 模板
+	// 3. Group by resource and generate CRUD templates
 	byResource := make(map[string][]*model.FunctionContract)
 	for _, c := range contracts {
 		if c.ResourceKey != "" {
@@ -346,7 +370,7 @@ func (h *Handler) RegenerateFromContracts(ctx context.Context, contracts []*mode
 	return nil
 }
 
-// 辅助函数
+// Helper functions
 
 func sanitizeKey(s string) string {
 	var b strings.Builder

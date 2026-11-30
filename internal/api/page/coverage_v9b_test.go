@@ -17,10 +17,10 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// BulkPublish / BulkUnpublish 服务层边界用例
+// BulkPublish / BulkUnpublish service-layer boundary cases
 // ---------------------------------------------------------------------------
 
-// 无 pages:publish 权限 → 拒绝。
+// No pages:publish permission → rejected.
 func TestV9B_BulkPublish_NoPermission(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo-game", Env: "development"})
@@ -30,7 +30,7 @@ func TestV9B_BulkPublish_NoPermission(t *testing.T) {
 	require.Error(t, err)
 }
 
-// 有权限但缺少 game scope → 拒绝。
+// Permitted but missing game scope → rejected.
 func TestV9B_BulkPublish_NoScope(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:publish")
 
@@ -38,7 +38,7 @@ func TestV9B_BulkPublish_NoScope(t *testing.T) {
 	require.Error(t, err)
 }
 
-// pending 提案质量非 ready/basic → 进入 Skipped。
+// Pending proposal quality not ready/basic → goes to Skipped.
 func TestV9B_BulkPublish_SkipsLowQualityProposal(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 
@@ -55,7 +55,8 @@ func TestV9B_BulkPublish_SkipsLowQualityProposal(t *testing.T) {
 	assert.NotContains(t, resp.Published, "operation--lowq")
 }
 
-// ready 提案但 spec 损坏 → 进入 Failed（含原因），不影响整体返回。
+// ready proposal but broken spec → goes to Failed (with reason), without
+// affecting the overall return.
 func TestV9B_BulkPublish_RecordsFailedProposal(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 
@@ -79,7 +80,7 @@ func TestV9B_BulkPublish_RecordsFailedProposal(t *testing.T) {
 	assert.True(t, found, "broken proposal must appear in Failed list")
 }
 
-// 无权限 → BulkUnpublish 拒绝。
+// No permission → BulkUnpublish rejected.
 func TestV9B_BulkUnpublish_NoPermission(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo-game", Env: "development"})
@@ -89,7 +90,7 @@ func TestV9B_BulkUnpublish_NoPermission(t *testing.T) {
 	require.Error(t, err)
 }
 
-// 缺少 scope → BulkUnpublish 拒绝。
+// Missing scope → BulkUnpublish rejected.
 func TestV9B_BulkUnpublish_NoScope(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:publish")
 
@@ -97,7 +98,7 @@ func TestV9B_BulkUnpublish_NoScope(t *testing.T) {
 	require.Error(t, err)
 }
 
-// scope 内无已发布页面 → 空结果。
+// No published pages in scope → empty result.
 func TestV9B_BulkUnpublish_EmptyScope(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 
@@ -115,7 +116,7 @@ func v9bEnableTermDict(service *Service) {
 	service.svcCtx.TermDictModel = model.NewTermDictionaryModel(service.svcCtx.DB)
 }
 
-// 全链路：Terms 落库 + 一键发布 + 演示警告写入。
+// Full chain: Terms persisted + one-click publish + demo warnings written.
 func TestV9B_SeedDemoData_Success(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	v9bEnableTermDict(service)
@@ -126,24 +127,24 @@ func TestV9B_SeedDemoData_Success(t *testing.T) {
 	assert.Equal(t, len(demoTerms), resp.Summary["terms"])
 	assert.Equal(t, len(demoWarnings), resp.Summary["registrationWarnings"])
 
-	// Terms 真实落库
+	// Terms really persisted
 	terms, err := service.svcCtx.TermDictModel.List(ctx, "resource")
 	require.NoError(t, err)
 	assert.NotEmpty(t, terms)
 
-	// 演示警告真实写入 registry store
+	// demo warnings really written to the registry store
 	warnings := service.svcCtx.RegistryStore.ListRegistrationWarnings(registry.RegistrationWarningFilter{
 		GameID: "demo-game",
 		Env:    "development",
 	})
 	assert.Len(t, warnings, len(demoWarnings))
 
-	// 幂等：再次执行不报错
+	// Idempotent: running again does not error
 	_, err = service.SeedDemoData(ctx, &PageSeedDemoRequest{})
 	require.NoError(t, err)
 }
 
-// 缺少 scope → 拒绝。
+// Missing scope → rejected.
 func TestV9B_SeedDemoData_NoScope(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:publish")
 	v9bEnableTermDict(service)
@@ -152,7 +153,7 @@ func TestV9B_SeedDemoData_NoScope(t *testing.T) {
 	require.Error(t, err)
 }
 
-// 无发布权限 → 拒绝。
+// No publish permission → rejected.
 func TestV9B_SeedDemoData_NoPermission(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	v9bEnableTermDict(service)
@@ -163,7 +164,8 @@ func TestV9B_SeedDemoData_NoPermission(t *testing.T) {
 	require.Error(t, err)
 }
 
-// RegistryStore 为 nil 时 seedRegistrationWarnings 静默跳过（不 panic）。
+// With a nil RegistryStore, seedRegistrationWarnings skips silently (no
+// panic).
 func TestV9B_SeedRegistrationWarnings_NilStore(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:publish")
 	service.svcCtx.RegistryStore = nil
@@ -172,7 +174,7 @@ func TestV9B_SeedRegistrationWarnings_NilStore(t *testing.T) {
 	assert.NotPanics(t, func() { seeder.seedRegistrationWarnings(context.Background()) })
 }
 
-// newDemoDataSeeder 保存 scope 字段。
+// newDemoDataSeeder stores the scope fields.
 func TestV9B_NewDemoDataSeeder_Fields(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:publish")
 
@@ -183,7 +185,8 @@ func TestV9B_NewDemoDataSeeder_Fields(t *testing.T) {
 	assert.Same(t, service, seeder.svc)
 }
 
-// upsertTerm 幂等：同一 key 二次 upsert 更新显示名而非报错。
+// upsertTerm is idempotent: a second upsert of the same key updates the
+// display name instead of erroring.
 func TestV9B_UpsertTerm_Idempotent(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	v9bEnableTermDict(service)
@@ -198,7 +201,8 @@ func TestV9B_UpsertTerm_Idempotent(t *testing.T) {
 	assert.Equal(t, "玩家V2", terms[0].Display["zh-CN"])
 }
 
-// seed 内部 BulkPublish 失败（无发布权限）→ 错误透传。
+// seed's internal BulkPublish fails (no publish permission) → error
+// propagates.
 func TestV9B_Seed_BulkPublishErrorPropagates(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	v9bEnableTermDict(service)
@@ -210,7 +214,8 @@ func TestV9B_Seed_BulkPublishErrorPropagates(t *testing.T) {
 	require.Error(t, err)
 }
 
-// upsertTerm 底层存储失败 → 错误带 term 标识透传。
+// upsertTerm's underlying store fails → error propagates with the term
+// identifier.
 func TestV9B_Seed_UpsertTermError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:publish")
 	v9bEnableTermDict(service)
@@ -226,10 +231,11 @@ func TestV9B_Seed_UpsertTermError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Handler 层：bulk / seed-demo / versions / rollback
+// Handler layer: bulk / seed-demo / versions / rollback
 // ---------------------------------------------------------------------------
 
-// v9bHandlerContext 构造带 game scope + 认证用户的 gin 上下文。
+// v9bHandlerContext builds a gin context with game scope + authenticated
+// user.
 func v9bHandlerContext(serviceCtx context.Context, method, target string) (*gin.Context, *httptest.ResponseRecorder) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
@@ -304,7 +310,7 @@ func TestV9B_Handler_SeedDemoData_Error(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, rec.Code)
 }
 
-// Versions：页面不存在 → 200 空列表（total=0）。
+// Versions: page missing → 200 with an empty list (total=0).
 func TestV9B_Handler_Versions_MissingPage(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read")
 	h := NewHandler(service)
@@ -317,7 +323,7 @@ func TestV9B_Handler_Versions_MissingPage(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "\"total\":0")
 }
 
-// VersionDetail：版本不存在 → 404。
+// VersionDetail: version missing → 404.
 func TestV9B_Handler_VersionDetail_NotFound(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read")
 	h := NewHandler(service)
@@ -332,7 +338,8 @@ func TestV9B_Handler_VersionDetail_NotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
-// Rollback：版本存在但草稿缺失 → 事务内 ErrPageNotFound → handler 404 分支。
+// Rollback: version exists but draft missing → in-transaction ErrPageNotFound
+// → handler 404 branch.
 func TestV9B_Handler_Rollback_DraftMissing(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:rollback")
 	h := NewHandler(service)
@@ -358,7 +365,7 @@ func TestV9B_Handler_Rollback_DraftMissing(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
-// Rollback：页面不存在 → 404。
+// Rollback: page missing → 404.
 func TestV9B_Handler_Rollback_NotFound(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:rollback")
 	h := NewHandler(service)
@@ -375,7 +382,7 @@ func TestV9B_Handler_Rollback_NotFound(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
-// ListDrafts：带 scope 与读权限 → 200。
+// ListDrafts: with scope and read permission → 200.
 func TestV9B_Handler_ListDrafts_Success(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read")
 	h := NewHandler(service)
@@ -387,7 +394,7 @@ func TestV9B_Handler_ListDrafts_Success(t *testing.T) {
 	assert.True(t, strings.Contains(rec.Body.String(), "items") || strings.Contains(rec.Body.String(), "["))
 }
 
-// ListDrafts：缺少 scope → 服务错误分支（response.Error）。
+// ListDrafts: missing scope → service error branch (response.Error).
 func TestV9B_Handler_ListDrafts_ServiceError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	h := NewHandler(service)
@@ -398,7 +405,7 @@ func TestV9B_Handler_ListDrafts_ServiceError(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, rec.Code)
 }
 
-// Versions：缺少 scope → 服务错误分支（非 NotFound）。
+// Versions: missing scope → service error branch (not NotFound).
 func TestV9B_Handler_Versions_ServiceError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	h := NewHandler(service)
@@ -411,7 +418,7 @@ func TestV9B_Handler_Versions_ServiceError(t *testing.T) {
 	assert.NotEqual(t, http.StatusNotFound, rec.Code)
 }
 
-// VersionDetail：缺少 scope → 服务错误分支（非 NotFound）。
+// VersionDetail: missing scope → service error branch (not NotFound).
 func TestV9B_Handler_VersionDetail_ServiceError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:read")
 	h := NewHandler(service)
@@ -427,7 +434,7 @@ func TestV9B_Handler_VersionDetail_ServiceError(t *testing.T) {
 	assert.NotEqual(t, http.StatusNotFound, rec.Code)
 }
 
-// Rollback：缺少 scope → 服务错误分支（非 NotFound）。
+// Rollback: missing scope → service error branch (not NotFound).
 func TestV9B_Handler_Rollback_ServiceError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:rollback")
 	h := NewHandler(service)

@@ -499,7 +499,8 @@ func TestFunctionInvoke_AuditLogError_V9(t *testing.T) {
 		RequireAudit: true,
 	}))
 
-	// 调用失败（无 agent）也会走审计记录路径，Log 失败仅打印
+	// A failed call (no agent) also goes through the audit record path; a Log
+	// failure is only printed
 	_, err := NewService(f.svcCtx).FunctionInvoke(f.ctxFor("audituser"), &FunctionInvokeRequest{ID: "audited.fn"})
 	require.Error(t, err)
 }
@@ -545,13 +546,14 @@ func TestCreateFunctionApproval_Direct_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	ctx := context.Background()
 
-	// 存储失败 → 包装错误
+	// Store failure → wrapped error
 	f.svcCtx.ApprovalsStore = failingApprovalsStoreV9{}
 	_, err := createFunctionApproval(ctx, f.svcCtx, &FunctionInvokeRequest{ID: "store.fail"}, []byte(`{}`), nil, &policymgr.Policy{RequireApproval: true})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to create approval")
 
-	// 正常路径：无 AdminModel（接收人查询失败静默跳过）+ NotifyService 空配置
+	// Normal path: no AdminModel (recipient lookup failure is silently skipped)
+	// + NotifyService with empty config
 	f2 := newInvokeFixture(t)
 	f2.svcCtx.ApprovalsStore = approvals.NewMemStore()
 	f2.svcCtx.AdminModel = nil
@@ -573,7 +575,7 @@ func TestFunctionInstances_NilSessionAndScopeMismatch_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	ctx := f.ctxFor("nobody") // demo/prod
 
-	// nil 会话跳过 + scope 不匹配跳过
+	// nil sessions are skipped + scope mismatches are skipped
 	f.store.AgentsUnsafe()["nil-sess"] = nil
 	require.NoError(t, f.store.UpsertAgent(agentSessionV9("other-game", "prod", "wrong-game-agent", "demo.echo")))
 	require.NoError(t, f.store.UpsertAgent(agentSessionV9("demo", "staging", "wrong-env-agent", "demo.echo")))
@@ -593,12 +595,13 @@ func TestFunctionInstancesAll_NilSessionAndProviderMismatch_V9(t *testing.T) {
 	f.store.AgentsUnsafe()["nil-sess"] = nil
 	require.NoError(t, f.store.UpsertAgent(agentSessionV9("other", "prod", "wrong-agent", "x.fn")))
 
-	// 会话 scope 匹配但 provider 的 game 不匹配 → provider 条目跳过，回落 agent 级
+	// Session scope matches but the provider's game does not → provider entry
+	// skipped, falling back to agent level
 	mixed := agentSessionV9("demo", "prod", "mixed-agent", "provider-only.fn")
 	mixed.Providers = []reg.ProviderSession{providerSessionV9("other", "svc-x", "provider-only.fn")}
 	require.NoError(t, f.store.UpsertAgent(mixed))
 
-	// 正常 provider 条目
+	// Normal provider entry
 	good := agentSessionV9("demo", "prod", "good-agent", "claimed.fn")
 	good.Providers = []reg.ProviderSession{providerSessionV9("demo", "svc-good", "claimed.fn")}
 	require.NoError(t, f.store.UpsertAgent(good))
@@ -667,8 +670,8 @@ func TestEnforceFunctionPolicy_RiskFromOpenAPI_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	ctx := context.Background()
 
-	// 键错位回归：converter 写入的 extension 是 x-risk（不是 x-risk-level），
-	// high → 高风险默认策略（需审批）
+	// Key-mismatch regression: the extension the converter writes is x-risk
+	// (not x-risk-level); high → high-risk default policy (approval required)
 	op := openapi3.NewOperation()
 	op.Extensions = map[string]interface{}{"x-risk": "high"}
 	require.NoError(t, f.store.UpsertOpenAPI("risk.fn", op))
@@ -677,7 +680,7 @@ func TestEnforceFunctionPolicy_RiskFromOpenAPI_V9(t *testing.T) {
 	require.NotNil(t, p)
 	assert.True(t, p.RequireApproval)
 
-	// danger → two_person 工作流
+	// danger → two_person workflow
 	opDanger := openapi3.NewOperation()
 	opDanger.Extensions = map[string]interface{}{"x-risk": "danger"}
 	require.NoError(t, f.store.UpsertOpenAPI("risk.danger", opDanger))
@@ -686,7 +689,7 @@ func TestEnforceFunctionPolicy_RiskFromOpenAPI_V9(t *testing.T) {
 	require.NotNil(t, p)
 	assert.Equal(t, "two_person", p.ApprovalWorkflow)
 
-	// 显式声明 safe → low 策略：不要求审批
+	// Explicitly declared safe → low policy: no approval required
 	opSafe := openapi3.NewOperation()
 	opSafe.Extensions = map[string]interface{}{"x-risk": "safe"}
 	require.NoError(t, f.store.UpsertOpenAPI("risk.safe", opSafe))
@@ -695,7 +698,7 @@ func TestEnforceFunctionPolicy_RiskFromOpenAPI_V9(t *testing.T) {
 	require.NotNil(t, p)
 	assert.False(t, p.RequireApproval)
 
-	// 扩展值非字符串 → 回落 medium
+	// Non-string extension value → falls back to medium
 	op2 := openapi3.NewOperation()
 	op2.Extensions = map[string]interface{}{"x-risk": 42}
 	require.NoError(t, f.store.UpsertOpenAPI("risk.num", op2))
@@ -709,7 +712,8 @@ func TestResolvePolicyRisk_ContractFallback_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	ctx := context.Background()
 
-	// 契约行非 safe risk（OpenAPI 上传/物化汇聚点，重启后仍可解析）→ 采信
+	// A contract row with non-safe risk (the OpenAPI upload/materialization
+	// convergence point, still resolvable after restart) → trusted
 	high := &model.FunctionContract{
 		GameID: "g-risk", Env: "e", FunctionID: "contract.risk.high",
 		Version: "1.0.0", Risk: dbenum.RiskHigh,
@@ -719,7 +723,8 @@ func TestResolvePolicyRisk_ContractFallback_V9(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, policymgr.RiskHigh, risk)
 
-	// 契约行 safe 与「未声明」同为零值，不可区分 → 不采信，保守回落 medium
+	// A safe contract row shares the zero value with "undeclared" and cannot
+	// be distinguished → not trusted; conservatively falls back to medium
 	safe := &model.FunctionContract{
 		GameID: "g-risk", Env: "e", FunctionID: "contract.risk.safe",
 		Version: "1.0.0", Risk: dbenum.RiskSafe,
@@ -729,7 +734,8 @@ func TestResolvePolicyRisk_ContractFallback_V9(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, policymgr.RiskMedium, risk)
 
-	// 内存显式声明优先于契约行（本次启动重新注册即最新事实）
+	// An explicit in-memory declaration takes precedence over the contract row
+	// (re-registration in this process is the latest fact)
 	op := openapi3.NewOperation()
 	op.Extensions = map[string]interface{}{"x-risk": "safe"}
 	require.NoError(t, f.store.UpsertOpenAPI("contract.risk.high", op))
@@ -737,20 +743,23 @@ func TestResolvePolicyRisk_ContractFallback_V9(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, policymgr.RiskLow, risk)
 
-	// scope 缺失（game/env 空）→ 不做契约查询，回落 medium
+	// Missing scope (empty game/env) → no contract query, falls back to medium
 	risk, err = resolvePolicyRisk(ctx, f.svcCtx, "contract.risk.safe", "", "")
 	require.NoError(t, err)
 	assert.Equal(t, policymgr.RiskMedium, risk)
 
-	// 契约行不存在（ErrRecordNotFound）= 未声明 → 合法回落 medium，不是故障
+	// Missing contract row (ErrRecordNotFound) = undeclared → a legitimate
+	// fallback to medium, not a fault
 	risk, err = resolvePolicyRisk(ctx, f.svcCtx, "contract.risk.missing", "g-risk", "e")
 	require.NoError(t, err)
 	assert.Equal(t, policymgr.RiskMedium, risk)
 }
 
-// ARCH-025（R30-02）：契约风险来源故障不得静默降档——high 契约行存在但
-// function_contracts 查询报错时，必须向上传播（fail-closed），禁止退回 medium
-// 绕过审批。注入方式：改写 f.svcCtx.DB 为坏 DSN 同款不可用连接。
+// ARCH-025 (R30-02): a contract-risk source failure must not silently step
+// down the risk level — when a high-risk contract row exists but the
+// function_contracts query errors, the error must propagate (fail-closed);
+// falling back to medium to bypass approval is forbidden. Injection: rewrite
+// f.svcCtx.DB to an unusable connection (the broken-DSN pattern).
 func TestResolvePolicyRisk_ContractSourceFailure_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	ctx := context.Background()
@@ -761,8 +770,9 @@ func TestResolvePolicyRisk_ContractSourceFailure_V9(t *testing.T) {
 	}
 	require.NoError(t, f.db.Create(high).Error)
 
-	// 注入来源故障：空内存库没有 function_contracts 表，查询报
-	// "no such table"（非 ErrRecordNotFound）
+	// Inject the source failure: an empty in-memory DB has no
+	// function_contracts table, so the query reports "no such table" (not
+	// ErrRecordNotFound)
 	badDB, err := gorm.Open(gsqlite.Open("file:arch025_missing_db?mode=memory"), &gorm.Config{})
 	require.NoError(t, err)
 	f.svcCtx.DB = badDB
@@ -771,8 +781,8 @@ func TestResolvePolicyRisk_ContractSourceFailure_V9(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "查询函数契约风险失败")
 
-	// EnforceFunctionPolicy 同链 fail-closed：风险解析失败 → 拒绝（不返回
-	// (nil, nil) 静默放行）
+	// EnforceFunctionPolicy is fail-closed on the same chain: risk resolution
+	// failure → rejection (never a silent (nil, nil) pass-through)
 	p, err := enforceFunctionPolicy(ctx, f.svcCtx, "contract.risk.high", "g-risk", "e", []string{"admin"})
 	require.Error(t, err)
 	assert.Nil(t, p)
@@ -783,7 +793,8 @@ func TestEnforceFunctionPolicy_GetPolicyError_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	require.NoError(t, f.db.Migrator().DropTable("function_policies"))
 
-	// ARCH-025：策略读取故障 fail-closed——返回错误而非 (nil, nil) 静默放行。
+	// ARCH-025: policy-read failure is fail-closed — returns an error rather
+	// than a silent (nil, nil) pass-through.
 	p, err := enforceFunctionPolicy(context.Background(), f.svcCtx, "any.fn", "", "", []string{"admin"})
 	require.Error(t, err)
 	assert.Nil(t, p)
@@ -794,7 +805,7 @@ func TestEnforceFunctionPolicy_CasbinBranch_V9(t *testing.T) {
 	f := newInvokeFixture(t)
 	ctx := context.Background()
 
-	// 非 admin 用户带 function:invoke 权限
+	// Non-admin user with the function:invoke permission
 	admin := &model.Admin{Username: "casbin9", Nickname: "casbin9", Status: 1}
 	require.NoError(t, f.svcCtx.AdminModel.Create(ctx, admin, "pw"))
 	role := &model.Role{Name: "casbin_role", Category: "test"}
@@ -804,7 +815,8 @@ func TestEnforceFunctionPolicy_CasbinBranch_V9(t *testing.T) {
 
 	userCtx := context.WithValue(context.Background(), "username", "casbin9")
 
-	// 角色匹配 → 通过 Casbin + AllowedRoles 校验，返回策略
+	// Role matches → passes the Casbin + AllowedRoles check and returns the
+	// policy
 	require.NoError(t, f.svcCtx.PolicyManager.SetOverride(ctx, "casbin.ok", &policymgr.Policy{
 		FunctionID:   "casbin.ok",
 		AllowedRoles: []string{"casbin_role"},
@@ -813,7 +825,8 @@ func TestEnforceFunctionPolicy_CasbinBranch_V9(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, p)
 
-	// 角色不匹配 → forbidden（函数级角色限制优先于 Casbin）
+	// Role mismatch → forbidden (function-level role restriction takes
+	// precedence over Casbin)
 	require.NoError(t, f.svcCtx.PolicyManager.SetOverride(ctx, "casbin.deny", &policymgr.Policy{
 		FunctionID:   "casbin.deny",
 		AllowedRoles: []string{"admin"},
@@ -831,7 +844,7 @@ func TestEnforceFunctionPolicy_FallbackMatch_V9(t *testing.T) {
 		AllowedRoles: []string{"viewer"},
 	}))
 
-	// 无 AdminModel → 简单角色匹配分支
+	// No AdminModel → simple role-matching branch
 	bare := &svc.ServiceContext{DB: f.db, PolicyManager: f.svcCtx.PolicyManager, RegistryStore: f.store}
 	p, err := enforceFunctionPolicy(ctx, bare, "fb.fn", "", "", []string{"viewer"})
 	require.NoError(t, err)

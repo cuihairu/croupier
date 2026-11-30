@@ -82,15 +82,19 @@ func (s *Service) CreateSource(ctx context.Context, req *OpenAPISourceCreateRequ
 		ContentHash:    sha256Hex(parsed.Spec),
 	}
 	modelSource.SetSpec(parsed.Spec)
-	// 设计债清理：parsed.Operations（[]OpenAPISourceOperation）与
-	// parsed.Diagnostics（[]spec.Diagnostic）均为纯 string/bool 字段的
-	// JSON 可序列化结构，SetOperations/SetDiagnostics 内部的 json.Marshal
-	// 恒成功，原 err 分支不可达已删除（UpdateSource 同）。
+	// Design-debt cleanup: both parsed.Operations ([]OpenAPISourceOperation)
+	// and parsed.Diagnostics ([]spec.Diagnostic) are JSON-serializable structs
+	// of pure string/bool fields, so the json.Marshal inside
+	// SetOperations/SetDiagnostics always succeeds; the original err branch was
+	// unreachable and has been removed (same for UpdateSource).
 	_ = modelSource.SetOperations(parsed.Operations)
 	_ = modelSource.SetDiagnostics(parsed.Diagnostics)
-	// T4/D4：源落库与 unbound 契约生成同事务——上传即成页的契约侧入口，
-	// 无运行时函数的 operation 直接成为物料（不再要求前置注册/绑定）。
-	// T5：事务前启动摘要基线快照，事务提交后收尾模板/提案联动并产出摘要。
+	// T4/D4: source persistence and unbound contract generation share one
+	// transaction — the contract-side entry point of "upload becomes a page";
+	// operations without runtime functions directly become material (no longer
+	// requiring prior registration/binding).
+	// T5: start the summary baseline snapshot before the transaction; after
+	// commit, finish the template/proposal chaining and produce the summary.
 	tracker, err := s.startUploadPipelineTracker(ctx, gameID, env, parsed)
 	if err != nil {
 		spanErr = err
@@ -174,7 +178,8 @@ func (s *Service) UpdateSource(ctx context.Context, req *OpenAPISourceUpdateRequ
 	source.InfoVersion = parsed.InfoVersion
 	source.ContentHash = sha256Hex(parsed.Spec)
 	source.SetSpec(parsed.Spec)
-	// 设计债清理：见 CreateSource 同注，Marshal 恒成功。
+	// Design-debt cleanup: see the matching note in CreateSource; Marshal
+	// always succeeds.
 	_ = source.SetOperations(parsed.Operations)
 	_ = source.SetDiagnostics(parsed.Diagnostics)
 	bindings, err := s.svcCtx.OpenAPISourceBindingModel.ListBySource(ctx, gameID, env, source.SourceID)
@@ -182,10 +187,12 @@ func (s *Service) UpdateSource(ctx context.Context, req *OpenAPISourceUpdateRequ
 		spanErr = err
 		return nil, err
 	}
-	// T4/D4：源更新与 unbound 契约生成同事务（既有 provider 绑定的重建
-	// 路径保持原时序，在事务提交后执行）。T5：事务前启动摘要基线快照，
-	// 事务提交后收尾模板/提案联动并产出摘要（快照覆盖 unbound 与 bound
-	// 两条路径的全部产出）。
+	// T4/D4: source update and unbound contract generation share one
+	// transaction (the rebuild path for existing provider bindings keeps its
+	// original ordering and runs after the transaction commits). T5: start the
+	// summary baseline snapshot before the transaction; after commit, finish
+	// the template/proposal chaining and produce the summary (the snapshot
+	// covers all output of both the unbound and bound paths).
 	tracker, err := s.startUploadPipelineTracker(ctx, gameID, env, parsed)
 	if err != nil {
 		spanErr = err
@@ -273,10 +280,12 @@ func (s *Service) ListSources(ctx context.Context, req *OpenAPISourceListRequest
 	return &OpenAPISourceListResponse{Items: resp}, nil
 }
 
-// RuntimeSources 列出当前 scope 下的运行时导入：每个 Agent 侧 openapi
-// provider 会话一条，标注来源 Agent、函数清单与最近心跳。前端
-// OpenAPI Sources 页的「运行时导入」区块与绑定弹窗的运行时函数候选
-// 都以此为准（agentID 标注来源，避免与控制台上传的 Source 混淆）。
+// RuntimeSources lists the runtime imports under the current scope: one entry
+// per agent-side openapi provider session, tagged with the originating agent,
+// function list, and last heartbeat. The "runtime imports" section of the
+// frontend OpenAPI Sources page and the runtime function candidates in the
+// binding dialog both treat this as authoritative (the agentID marks the
+// origin, avoiding confusion with console-uploaded Sources).
 func (s *Service) RuntimeSources(ctx context.Context, _ *RuntimeSourcesListRequest) (*RuntimeSourcesListResponse, error) {
 	if err := s.requireSourceRead(ctx); err != nil {
 		return nil, err
@@ -293,13 +302,16 @@ func (s *Service) RuntimeSources(ctx context.Context, _ *RuntimeSourcesListReque
 			}
 			name := strings.TrimPrefix(snapshot.ProviderID, "provider:")
 			if name == snapshot.ProviderID {
-				// 只展示 openapi provider 会话，普通 agent 不在此列
+				// Only show openapi provider sessions; plain agents are not
+				// listed here
 				continue
 			}
 			functions := append([]string(nil), snapshot.FunctionIDs...)
 			sort.Strings(functions)
-			// #27②：导入时间/最新版本做服务端归一，前端无需再判零值/空串
-			// （内存快照的历史字段在会话过期/重启后自然缺失）。
+			// #27(2): normalize import time/latest version server-side so the
+			// frontend no longer needs to check zero values/empty strings
+			// (history fields of the in-memory snapshot naturally disappear
+			// after session expiry/restart).
 			firstSeen := snapshot.FirstSeenUnix
 			if firstSeen <= 0 {
 				firstSeen = snapshot.LastSeenUnix
@@ -437,10 +449,12 @@ func (s *Service) CreateBinding(ctx context.Context, req *OpenAPISourceBindingCr
 		if err := s.svcCtx.OpenAPISourceBindingModel.Upsert(txCtx, binding); err != nil {
 			return err
 		}
-		// 不同名绑定取代 operationId 名下的 unbound 物料：绑定时即清理
-		// （与上传重放的 removeSupersededUnboundContract 对称），否则资源
-		// 语义槽位出现同源双候选 → unresolved conflict → proposal 被
-		// 降级 needs_review。同名绑定走 T6 原地翻转，原行保留不删。
+		// A differently-named binding supersedes the unbound material under the
+		// operationId: clean it up at binding time (symmetric with the upload
+		// replay's removeSupersededUnboundContract), otherwise the resource
+		// semantic slot ends up with two same-origin candidates → unresolved
+		// conflict → the proposal is downgraded to needs_review. A same-named
+		// binding takes the T6 in-place flip and keeps the original row.
 		supersededID := unboundFunctionID(funcopenapi.DeriveFunctionID(
 			openAPIOperationFromSource(source, req.OperationID), operation.Path))
 		if supersededID != "" && supersededID != functionID {
@@ -454,9 +468,11 @@ func (s *Service) CreateBinding(ctx context.Context, req *OpenAPISourceBindingCr
 		spanErr = err
 		return nil, err
 	}
-	// T2 收口：绑定契约重建在事务内完成，模板联动在提交后单次执行
-	// （事务内经全局连接写模板表在文件型 sqlite 下会与事务写锁互等待
-	// 自死锁，见 service.RegenerateContractTemplates 注）。失败仅告警。
+	// T2 closing: the binding's contract rebuild completes inside the
+	// transaction, and the template chaining runs once after commit (writing
+	// the template table via the global connection inside the transaction
+	// self-deadlocks on the transaction's write lock under file-backed sqlite,
+	// see the service.RegenerateContractTemplates note). Failures only warn.
 	if err := dashboardservice.RegenerateContractTemplates(ctx, gameID, env); err != nil {
 		slog.WarnContext(ctx, "auto regenerate component templates after binding create failed",
 			"game_id", gameID, "env", env, "function_id", functionID, "error", err)
@@ -518,8 +534,10 @@ func (s *Service) DeleteBinding(ctx context.Context, req *OpenAPISourceBindingDe
 		}
 		return nil, err
 	}
-	// T2 收口：解绑的契约重建/删除在事务内完成，模板联动在提交后单次执行
-	// （同 CreateBinding 注：事务内写模板表会与事务写锁互等待自死锁）。
+	// T2 closing: the unbinding's contract rebuild/delete completes inside the
+	// transaction, and the template chaining runs once after commit (same note
+	// as CreateBinding: writing the template table inside the transaction
+	// self-deadlocks on the transaction's write lock).
 	if err := dashboardservice.RegenerateContractTemplates(ctx, gameID, env); err != nil {
 		slog.WarnContext(ctx, "auto regenerate component templates after binding delete failed",
 			"game_id", gameID, "env", env, "function_id", binding.FunctionID, "error", err)
@@ -562,21 +580,25 @@ func (s *Service) loadSourceWithBindings(ctx context.Context, sourceID string) (
 }
 
 // GetDocument returns aggregated OpenAPI document
-// 设计债清理：RegistryStore 为具体 *reg.Store，其 BuildOpenAPISpec 是纯
-// 组装（唯一出口无出错路径），GetDocument 无 error 出路，error 返回值已随
-// 签名收紧删除（handler 侧 err 分支随之简化）。
+// Design-debt cleanup: RegistryStore is the concrete *reg.Store whose
+// BuildOpenAPISpec is pure assembly (its only exit has no error path), so
+// GetDocument has no way to produce an error and the error return value was
+// removed as part of tightening the signature (the handler-side err branch was
+// simplified accordingly).
 func (s *Service) GetDocument(ctx context.Context, req *GetDocumentRequest) *GetDocumentResponse {
-	// BuildOpenAPISpec（registry.Store）为纯组装，唯一出口 return doc, nil，
-	// 恒不报错；其签名在本包外暂保留 error，此处显式丢弃。
+	// BuildOpenAPISpec (registry.Store) is pure assembly whose only exit is
+	// return doc, nil — it never errors; its signature keeps the error for now
+	// outside this package, so it is explicitly discarded here.
 	spec, _ := s.svcCtx.RegistryStore.BuildOpenAPISpec()
 	return &GetDocumentResponse{
 		Spec: mustMarshalRaw(spec),
 	}
 }
 
-// BatchGetSpec 批量取函数 OpenAPI spec。
-// 设计债清理：失败以「未注册则 nil / 已注册则回退 operation」承载，无 error
-// 出路，error 返回值已随签名收紧删除。
+// BatchGetSpec fetches function OpenAPI specs in batch.
+// Design-debt cleanup: failures are carried as "nil if unregistered / fallback
+// operation if registered", leaving no way to produce an error; the error
+// return value was removed as part of tightening the signature.
 func (s *Service) BatchGetSpec(ctx context.Context, req *BatchGetSpecRequest) BatchGetSpecResponse {
 	resp := make(BatchGetSpecResponse, len(req.FunctionIDs))
 	for _, id := range req.FunctionIDs {

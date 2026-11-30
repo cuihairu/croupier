@@ -8,8 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// validatePublishBindingSelectors：input selector 校验错误（errors 循环）
-// 传播为 binding_selector_* 诊断，fieldPath 拼接 item.Field。
+// validatePublishBindingSelectors: input selector validation errors (the
+// errors loop) propagate as binding_selector_* diagnostics with fieldPath
+// prefixed by item.Field.
 func TestValidatePublishBindingSelectors_InputSelectorErrorsV10(t *testing.T) {
 	page := spec.PageSpec{Type: spec.PageTypeResource}
 	fn := spec.FunctionSpec{
@@ -17,8 +18,8 @@ func TestValidatePublishBindingSelectors_InputSelectorErrorsV10(t *testing.T) {
 		InputSchema: spec.JSONSchema(`{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}`),
 	}
 
-	// target 非 JSON Pointer → invalid_path error（带 Field）；
-	// required /q 未赋值 → missing_required error。
+	// Non-JSON-Pointer target → invalid_path error (with Field);
+	// required /q left unassigned → missing_required error.
 	binding := spec.PageFunctionBinding{
 		ID:         "b1",
 		FunctionID: "f1",
@@ -39,7 +40,8 @@ func TestValidatePublishBindingSelectors_InputSelectorErrorsV10(t *testing.T) {
 	assertDiagnostic(t, diags, "binding_selector_missing_required", "b.selectors.input./q")
 }
 
-// 空 InputSchema（requiresInputSelectors=false）时 Selectors.Input 完全不校验。
+// With an empty InputSchema (requiresInputSelectors=false), Selectors.Input is
+// not validated at all.
 func TestValidatePublishBindingSelectors_InputSkippedWithoutSchemaV10(t *testing.T) {
 	page := spec.PageSpec{Type: spec.PageTypeResource}
 	fn := spec.FunctionSpec{Enabled: true, InputSchema: spec.JSONSchema(`{}`)}
@@ -60,14 +62,16 @@ func TestValidatePublishBindingSelectors_InputSkippedWithoutSchemaV10(t *testing
 	}
 
 	diags := validatePublishBindingSelectors("b", binding, fn, page)
-	// 空 InputSchema：input selector 完全跳过校验（无 binding_selector_* 诊断）；
-	// output 缺失诊断与本测试关注点无关。
+	// Empty InputSchema: input selectors skip validation entirely (no
+	// binding_selector_* diagnostics); the missing-output diagnostic is
+	// unrelated to this test's focus.
 	for _, d := range diags {
 		assert.NotContains(t, d.Code, "binding_selector_", "input selector must not be validated against empty schema")
 	}
 }
 
-// 合法 input selector（全部 required 赋值、target 合法）无 input selector 诊断。
+// A valid input selector (all required assigned, targets legal) produces no
+// input-selector diagnostics.
 func TestValidatePublishBindingSelectors_InputValidV10(t *testing.T) {
 	page := spec.PageSpec{Type: spec.PageTypeResource}
 	fn := spec.FunctionSpec{
@@ -97,32 +101,36 @@ func TestValidatePublishBindingSelectors_InputValidV10(t *testing.T) {
 }
 
 // ---
-// 以下测试文档化本包中不可达的防御分支（对齐 internal/analytics/mq/deadbranch_doc_test.go 惯例）：
+// The following tests document defensive branches that are unreachable in
+// this package (following the internal/analytics/mq/deadbranch_doc_test.go
+// convention):
 //
-//  1. handler.go ListDrafts（:23）错误分支：PageDraftListRequest 仅含
-//     ResourceKey/Status 两个 string form 字段，ShouldBindQuery 对纯 string
-//     绑定恒成功，错误分支不可触发。
-//  2. handler.go Versions（:216）/VersionDetail（:237）的 *PageNotFoundError
-//     分支：service.Versions 忽略 FindByScopeAndPageKey 错误（p, _ :=）、
-//     service.VersionDetail 仅返回 errorx.NewNotFound，二者均不产生
-//     *PageNotFoundError，errors.As 分支不可触发。
-//  3. service.go SaveDraft/RegenerateDraft/Publish/Rollback 的
-//     CurrentUsername 错误分支（:116/:261/:394/:620）：requirePage* 先经
-//     RequireAnyPermission→LoadCurrentAdmin→CurrentUsername，无 username 时
-//     在权限检查处即失败，后续 CurrentUsername 调用恒成功。
-//  4. service.go SetTitle/SetCategoryLabels 错误分支（:203/:206/:1222/:1225）：
-//     均为 json.Marshal(map[string]string)，恒成功。
-//  5. service.go Rollback 二次 ExpectedDraftRevision nil 检查（:644）：
-//     :626 已拦截 nil，恒非 nil。
-//  6. service.go proposalReplacementForDraft proposal==nil（:749）：
-//     PageProposalModel.Find* 为 First() 风格，仅返回 (nil, err) 或
-//     (非nil, nil)，永不 (nil, nil)。
-//  7. service.go RebuildAllProposals（:1509）：requireScope 已保证
-//     gameID/env 非空，二次空检查恒假。
-//  8. service.go :982-987 input warnings 循环与 :1002-1007 output warnings
-//     循环：spec.ValidateSelector / spec.ValidateOutputAssignments 仅调用
-//     addError（addWarning 只在 ValidateSelectorSemantics 中使用），二者的
-//     result.Warnings 恒为空。
+//  1. handler.go ListDrafts (:23) error branch: PageDraftListRequest holds
+//     only the ResourceKey/Status string form fields; ShouldBindQuery always
+//     succeeds for plain string bindings, so the error branch cannot fire.
+//  2. handler.go Versions (:216) / VersionDetail (:237) *PageNotFoundError
+//     branches: service.Versions ignores the FindByScopeAndPageKey error
+//     (p, _ :=) and service.VersionDetail only returns errorx.NewNotFound;
+//     neither produces *PageNotFoundError, so the errors.As branch cannot fire.
+//  3. service.go SaveDraft/RegenerateDraft/Publish/Rollback CurrentUsername
+//     error branches (:116/:261/:394/:620): requirePage* first goes through
+//     RequireAnyPermission→LoadCurrentAdmin→CurrentUsername; with no username
+//     the flow fails at the permission check, so later CurrentUsername calls
+//     always succeed.
+//  4. service.go SetTitle/SetCategoryLabels error branches
+//     (:203/:206/:1222/:1225): both are json.Marshal(map[string]string),
+//     which always succeeds.
+//  5. service.go Rollback's second ExpectedDraftRevision nil check (:644):
+//     :626 already rejects nil, so it is never nil here.
+//  6. service.go proposalReplacementForDraft proposal==nil (:749):
+//     PageProposalModel.Find* is First()-style and returns only (nil, err) or
+//     (non-nil, nil), never (nil, nil).
+//  7. service.go RebuildAllProposals (:1509): requireScope already guarantees
+//     non-empty gameID/env, so the second emptiness check is always false.
+//  8. service.go :982-987 input warnings loop and :1002-1007 output warnings
+//     loop: spec.ValidateSelector / spec.ValidateOutputAssignments only call
+//     addError (addWarning is used only in ValidateSelectorSemantics), so
+//     their result.Warnings are always empty.
 // ---
 
 func TestValidateSelectorAndOutputNeverWarnV10(t *testing.T) {

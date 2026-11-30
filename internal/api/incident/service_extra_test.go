@@ -1,8 +1,10 @@
 package incident
 
-// service.go 分支补测：类别全字段 upsert/唯一冲突守卫、事故登记校验闭集
-// （白名单/停用/来源推导/ref 配对）、更新全字段扫掠、状态流转边界、
-// 以及 isUniqueViolation / parse 系列纯函数。
+// Supplementary branch tests for service.go: category full-field upsert /
+// unique-conflict guards, the incident-registration validation closed set
+// (allowlist / disabled / source derivation / ref pairing), the update full-
+// field sweep, status transition boundaries, plus the isUniqueViolation /
+// parse pure functions.
 
 import (
 	"context"
@@ -38,20 +40,21 @@ func TestCreateCategory_FullFieldsConflictsAndSlugRules(t *testing.T) {
 	require.Equal(t, []string{"admin"}, dto.Audience.Roles)
 	require.True(t, dto.Enabled)
 
-	// 同 slug 冲突（GetBySlug 命中）
+	// Same slug conflict (GetBySlug hit)
 	_, err = s.CreateCategory(ctx, &CategoryUpsertRequest{Name: strPtr("存储二"), Slug: "storage"})
 	require.ErrorContains(t, err, "slug 已存在")
 
-	// 同名不同 slug：Create 唯一键冲突 → isUniqueViolation 分支
+	// Same name, different slug: Create unique-key conflict → isUniqueViolation
+	// branch
 	_, err = s.CreateCategory(ctx, &CategoryUpsertRequest{Name: strPtr("存储域"), Slug: "storage-2"})
 	require.ErrorContains(t, err, "名称或 slug 已存在")
 
-	// 坏 slug 形态
+	// Bad slug shapes
 	for _, slug := range []string{"", "UPPER", "has space", "-lead"} {
 		_, err = s.CreateCategory(ctx, &CategoryUpsertRequest{Name: strPtr("x"), Slug: slug})
 		require.ErrorContains(t, err, "slug", "slug %q must be rejected", slug)
 	}
-	// 空名
+	// Empty name
 	_, err = s.CreateCategory(ctx, &CategoryUpsertRequest{Slug: "blank"})
 	require.ErrorContains(t, err, "名称不能为空")
 }
@@ -61,23 +64,23 @@ func TestUpdateCategory_GuardsAndClears(t *testing.T) {
 	ctx := context.Background()
 	qa := mustCategory(t, s, model.IncidentCatQA)
 
-	// 数字 id 不存在
+	// Numeric id does not exist
 	_, err := s.UpdateCategory(ctx, 999999, &CategoryUpsertRequest{Name: strPtr("x")})
 	require.Error(t, err)
-	// slug 不可改
+	// slug cannot be changed
 	_, err = s.UpdateCategory(ctx, qa.ID, &CategoryUpsertRequest{Slug: "new-slug"})
 	require.ErrorContains(t, err, "不可改")
-	// 名称为空白
+	// Name is blank
 	_, err = s.UpdateCategory(ctx, qa.ID, &CategoryUpsertRequest{Name: strPtr("   ")})
 	require.ErrorContains(t, err, "名称不能为空")
 
-	// 改名撞已有名称 → 唯一冲突
+	// Renaming into an existing name → unique conflict
 	_, err = s.CreateCategory(ctx, &CategoryUpsertRequest{Name: strPtr("碰撞名"), Slug: "collision"})
 	require.NoError(t, err)
 	_, err = s.UpdateCategory(ctx, qa.ID, &CategoryUpsertRequest{Name: strPtr("碰撞名")})
 	require.ErrorContains(t, err, "名称已存在")
 
-	// 清空白名单 + 受众 + 停用
+	// Clear the allowlist + audience, and disable
 	upd, err := s.UpdateCategory(ctx, qa.ID, &CategoryUpsertRequest{
 		Subcategories: &[]string{}, Audience: &CategoryAudience{}, Enabled: boolPtr(false)})
 	require.NoError(t, err)
@@ -107,13 +110,14 @@ func TestCreateIncident_ValidationBranches(t *testing.T) {
 	_, _, err = s.CreateIncident(ctx, &IncidentCreateRequest{Title: "x", CategoryID: 999999}, "tester")
 	require.ErrorContains(t, err, "类别不存在")
 
-	// 停用类别拒绝登记
+	// A disabled category refuses registration
 	_, err = s.UpdateCategory(ctx, qa.ID, &CategoryUpsertRequest{Enabled: boolPtr(false)})
 	require.NoError(t, err)
 	_, _, err = s.CreateIncident(ctx, &IncidentCreateRequest{Title: "x", CategoryID: qa.ID}, "tester")
 	require.ErrorContains(t, err, "已停用")
 
-	// 子类白名单：必选缺失 / 不在白名单 / 超长
+	// Subcategory allowlist: required-but-missing / not on the allowlist / over
+	// length
 	_, err = s.UpdateCategory(ctx, qa.ID, &CategoryUpsertRequest{
 		Enabled: boolPtr(true), Subcategories: &[]string{"崩溃"}})
 	require.NoError(t, err)
@@ -125,7 +129,7 @@ func TestCreateIncident_ValidationBranches(t *testing.T) {
 		Title: "x", CategoryID: qa.ID, Subcategory: strings.Repeat("长", 65)}, "tester")
 	require.ErrorContains(t, err, "64")
 
-	// 严重度 / 来源 / 责任类型闭集
+	// Severity / source / responsible-type closed sets
 	_, _, err = s.CreateIncident(ctx, &IncidentCreateRequest{
 		Title: "x", CategoryID: qa.ID, Subcategory: "崩溃", Severity: "high"}, "tester")
 	require.ErrorContains(t, err, "无效的严重度")
@@ -136,7 +140,7 @@ func TestCreateIncident_ValidationBranches(t *testing.T) {
 		Title: "x", CategoryID: qa.ID, Subcategory: "崩溃", ResponsibleType: "bogus"}, "tester")
 	require.ErrorContains(t, err, "无效的责任类型")
 
-	// ref 配对校验
+	// ref pairing validation
 	_, _, err = s.CreateIncident(ctx, &IncidentCreateRequest{
 		Title: "x", CategoryID: qa.ID, Subcategory: "崩溃", RefID: "r1"}, "tester")
 	require.ErrorContains(t, err, "refId 需与 refType")
@@ -172,7 +176,7 @@ func TestCreateIncident_SourceDerivationByRefType(t *testing.T) {
 		require.Equal(t, "cn", dto.Details["zone"])
 	}
 
-	// 显式来源优先于推导；显式 DetectedAt 落库
+	// An explicit source wins over derivation; an explicit DetectedAt persists
 	at := time.Date(2026, 11, 1, 8, 0, 0, 0, time.Local)
 	dto, _, err := s.CreateIncident(ctx, &IncidentCreateRequest{
 		Title: "显式来源", CategoryID: qa.ID, Subcategory: "崩溃",
@@ -192,9 +196,10 @@ func TestUpdateIncident_FieldSweepAndGuards(t *testing.T) {
 		Title: "初版", CategoryID: qa.ID, Severity: model.IncidentSeverityInfo}, "tester")
 	require.NoError(t, err)
 
-	// 全字段更新（info→critical 触发升级路径）。Details 路径由
-	// TestUpdateIncident_DetailsJSONRoundtrip 覆盖（AUD-020：裸 map 进
-	// Updates 会炸 unsupported type，现已先 JSON 编码为 model.JSON 再写）。
+	// Full-field update (info→critical exercises the escalation path). The
+	// Details path is covered by TestUpdateIncident_DetailsJSONRoundtrip
+	// (AUD-020: a bare map into Updates used to blow up with unsupported type;
+	// it is now JSON-encoded into model.JSON before writing).
 	upd, err := s.UpdateIncident(ctx, inc.ID, &IncidentUpdateRequest{
 		Title: strPtr("改后"), Subcategory: strPtr("子类B"), Severity: strPtr(model.IncidentSeverityCritical),
 		ResponsibleType: strPtr(model.IncidentRespOperator), ResponsibleID: strPtr("op-1"),
@@ -213,7 +218,7 @@ func TestUpdateIncident_FieldSweepAndGuards(t *testing.T) {
 	require.Equal(t, model.IncidentRefBug, upd.RefType)
 	require.Equal(t, "b-9", upd.RefID)
 
-	// 降级（escalated=false 路径）与空更新原样返回
+	// Downgrade (escalated=false path) and an empty update returned unchanged
 	upd, err = s.UpdateIncident(ctx, inc.ID, &IncidentUpdateRequest{Severity: strPtr(model.IncidentSeverityInfo)})
 	require.NoError(t, err)
 	require.Equal(t, model.IncidentSeverityInfo, upd.Severity)
@@ -221,7 +226,7 @@ func TestUpdateIncident_FieldSweepAndGuards(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "改后", upd.Title)
 
-	// 守卫分支
+	// Guard branches
 	_, err = s.UpdateIncident(ctx, 999999, &IncidentUpdateRequest{Title: strPtr("x")})
 	require.Error(t, err)
 	_, err = s.UpdateIncident(ctx, inc.ID, &IncidentUpdateRequest{Title: strPtr("  ")})
@@ -234,7 +239,7 @@ func TestUpdateIncident_FieldSweepAndGuards(t *testing.T) {
 	require.ErrorContains(t, err, "无效的关联对象类型")
 	_, err = s.UpdateIncident(ctx, inc.ID, &IncidentUpdateRequest{CategoryID: uintPtr(999999)})
 	require.ErrorContains(t, err, "类别不存在")
-	// 子类单独变更分支（CategoryID 为 nil）
+	// Subcategory-only change branch (CategoryID is nil)
 	_, err = s.UpdateIncident(ctx, inc.ID, &IncidentUpdateRequest{Subcategory: strPtr(strings.Repeat("长", 65))})
 	require.ErrorContains(t, err, "64")
 }
@@ -256,7 +261,7 @@ func TestTransitionIncident_Branches(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.IncidentStatusAcked, dto.Status)
 
-	// acked→resolved（显式恢复时间落库）
+	// acked→resolved (explicit recovery time persists)
 	at := time.Date(2026, 11, 9, 10, 0, 0, 0, time.Local)
 	dto, err = s.TransitionIncident(ctx, inc.ID, &IncidentStatusRequest{
 		Status: model.IncidentStatusResolved, ResolvedAt: &at})
@@ -264,13 +269,14 @@ func TestTransitionIncident_Branches(t *testing.T) {
 	require.NotNil(t, dto.ResolvedAt)
 	require.Equal(t, at.Unix(), dto.ResolvedAt.Unix())
 
-	// 已 resolved 再 resolved：恢复时间保留首个（幂等放行）
+	// resolved again while already resolved: keep the first recovery time
+	// (idempotent pass-through)
 	dto, err = s.TransitionIncident(ctx, inc.ID, &IncidentStatusRequest{Status: model.IncidentStatusResolved})
 	require.NoError(t, err)
 	require.NotNil(t, dto.ResolvedAt)
 	require.Equal(t, at.Unix(), dto.ResolvedAt.Unix())
 
-	// 重开清恢复时间
+	// Reopening clears the recovery time
 	dto, err = s.TransitionIncident(ctx, inc.ID, &IncidentStatusRequest{Status: model.IncidentStatusOpen})
 	require.NoError(t, err)
 	require.Nil(t, dto.ResolvedAt)

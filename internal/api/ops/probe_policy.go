@@ -1,9 +1,12 @@
-// probe 采样策略面板下发（评审简档 §13.3 C）：读写 game 库 config_versions
-// 键 probe.policy（namespace=ops，与 wire 拉取侧 internal/server
-// handleProbePolicyConfig 同键）。校验与 agent apply 同一真值——
-// core/healthprobe.ParseProbePolicy（发布预检在发布前拦下「agent 必拒」的坏
-// 版本）；发布成功 ≠ agent 已生效，生效真值是 agent 侧拉取行为（configsync
-// 30s 轮询 + 下轮探测热跟随）。回滚不写历史：取目标版本内容再发一版。
+// Probe sampling policy panel delivery (review profile §13.3 C): reads and
+// writes the game DB config_versions key probe.policy (namespace=ops, same key
+// as the wire pull side's internal/server handleProbePolicyConfig). Validation
+// shares its source of truth with agent apply — core/healthprobe.ParseProbePolicy
+// (the publish precheck blocks "agent-will-reject" bad versions before
+// publishing); a successful publish ≠ effective on the agent, whose truth is
+// the agent-side pull behavior (configsync 30s polling + hot follow on the next
+// probe round). Rollback does not rewrite history: it takes the target version
+// content and publishes a new version.
 package ops
 
 import (
@@ -21,12 +24,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// probePolicyConfigKey 策略在 config_versions 里的固定键（wire 拉取侧
-// internal/server 同名常量，两侧键一致是 wire 契约）。
+// probePolicyConfigKey is the policy's fixed key in config_versions (the wire
+// pull side's internal/server constant has the same name; both sides matching
+// keys is the wire contract).
 const probePolicyConfigKey = "probe.policy"
 
-// ProbePolicyGetResponse 策略当前发布态。Version=0 表示该 scope 尚未发布过
-// （content 为空串）——agent 语义为保持本地配置间隔。
+// ProbePolicyGetResponse holds the current published state of the policy.
+// Version=0 means this scope has never been published (content is empty) —
+// agent semantics treat this as "keep local config interval".
 type ProbePolicyGetResponse struct {
 	Key       string `json:"key"`
 	Version   int    `json:"version"`
@@ -36,28 +41,31 @@ type ProbePolicyGetResponse struct {
 	CreatedBy string `json:"createdBy,omitempty"`
 }
 
-// ProbePolicyPutRequest 发布策略新版本（整份内容，非增量补丁）。BaseVersion
-// 乐观锁基线：发布期间被他人抢先发布则 409 拒绝；0=不启用（回滚接口不适
-// 用锁——内容取自服务端而非过期编辑态）。
+// ProbePolicyPutRequest publishes a new policy version (full content, not an
+// incremental patch). BaseVersion is the optimistic-lock baseline: if someone
+// else publishes first during the window, the request is rejected with 409;
+// 0=disabled (the rollback endpoint does not use the lock — its content comes
+// from the server, not a stale editing state).
 type ProbePolicyPutRequest struct {
 	Content     string `json:"content"`
 	Message     string `json:"message,omitempty"`
 	BaseVersion int    `json:"baseVersion,omitempty"`
 }
 
-// ProbePolicyPutResponse 发布结果（新版本号）。
+// ProbePolicyPutResponse is the publish result (new version number).
 type ProbePolicyPutResponse struct {
 	Version int `json:"version"`
 }
 
-// ProbePolicyValidateRequest dry-run 校验（发布预检，不落库）：ParseProbePolicy
-// 与 agent apply 同一校验真值。
+// ProbePolicyValidateRequest is the dry-run validation (publish precheck, not
+// persisted): ParseProbePolicy, the same validation truth as agent apply.
 type ProbePolicyValidateRequest struct {
 	Content string `json:"content"`
 }
 
-// ProbePolicyValidateResponse 校验通过时回生效预览（编辑面口径；失败走 422，
-// 错误文本即 agent apply 会报的同一句）。
+// ProbePolicyValidateResponse returns an effect preview when validation passes
+// (editor-surface view; failures take 422, and the error text is the same
+// sentence agent apply would report).
 type ProbePolicyValidateResponse struct {
 	Valid        bool   `json:"valid"`
 	BaseInterval string `json:"baseInterval"`
@@ -67,14 +75,16 @@ type ProbePolicyValidateResponse struct {
 	AutoBoostOn  bool   `json:"autoBoostOn"`
 }
 
-// ProbePolicyRollbackRequest 以历史版本内容再发一版（版本日志不可变，回滚
-// 本身也是一次新发布，不改写历史）。
+// ProbePolicyRollbackRequest republishes using a historical version's content
+// (the version log is immutable; a rollback is itself a new publish and does
+// not rewrite history).
 type ProbePolicyRollbackRequest struct {
 	Version int    `json:"version"`
 	Message string `json:"message,omitempty"`
 }
 
-// ProbePolicyVersionItem 版本历史条目（不含内容：内容只在 latest GET 回显）。
+// ProbePolicyVersionItem is a version history entry (no content: content is
+// echoed only by the latest GET).
 type ProbePolicyVersionItem struct {
 	Version   int    `json:"version"`
 	Message   string `json:"message,omitempty"`
@@ -108,7 +118,8 @@ func (h *Handler) ProbePolicyPut(c *gin.Context) {
 }
 
 // ProbePolicyValidate handles POST /api/v1/ops/probe/policy/validate.
-// 无 scope 依赖（纯内容校验）；失败语义与发布一致（422 + 同一错误文本）。
+// No scope dependency (pure content validation); failure semantics match
+// publishing (422 + the same error text).
 func (h *Handler) ProbePolicyValidate(c *gin.Context) {
 	var req ProbePolicyValidateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -148,7 +159,8 @@ func (h *Handler) ProbePolicyVersionsGet(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// ProbePolicyGet 返回当前 scope（顶栏 game/env）已发布的策略最新版本。
+// ProbePolicyGet returns the latest published policy version for the current
+// scope (top-bar game/env).
 func (s *Service) ProbePolicyGet(ctx context.Context) (*ProbePolicyGetResponse, error) {
 	scope := svc.GameScopeFromContext(ctx)
 	empty := &ProbePolicyGetResponse{Key: probePolicyConfigKey}
@@ -169,8 +181,9 @@ func (s *Service) ProbePolicyGet(ctx context.Context) (*ProbePolicyGetResponse, 
 	}, nil
 }
 
-// ProbePolicyPut 校验后发布新版本（namespace=ops，version 递增；baseVersion>0
-// 时乐观锁防并发丢更新）。
+// ProbePolicyPut validates then publishes a new version (namespace=ops,
+// version increments; baseVersion>0 enables the optimistic lock against
+// concurrent lost updates).
 func (s *Service) ProbePolicyPut(ctx context.Context, req *ProbePolicyPutRequest) (*ProbePolicyPutResponse, error) {
 	if req == nil || strings.TrimSpace(req.Content) == "" {
 		return nil, errorx.NewValidationError("probe policy content is required")
@@ -178,9 +191,11 @@ func (s *Service) ProbePolicyPut(ctx context.Context, req *ProbePolicyPutRequest
 	return s.publishProbePolicy(ctx, strings.TrimSpace(req.Content), strings.TrimSpace(req.Message), req.BaseVersion)
 }
 
-// ProbePolicyValidate 发布预检 dry-run：ParseProbePolicy（agent apply 同一校验
-// 真值）。不落库、不依赖 scope。没有这一步时，坏语义版本会「发布成功、
-// 全员 agent apply 拒绝滞留 last-good」——预检把拦截点提前到发布前。
+// ProbePolicyValidate is the publish precheck dry-run: ParseProbePolicy (the
+// same validation truth as agent apply). Not persisted, no scope dependency.
+// Without this step, a semantically bad version would "publish successfully"
+// while every agent's apply rejects it and stays on last-good — the precheck
+// moves the interception point to before publishing.
 func (s *Service) ProbePolicyValidate(req *ProbePolicyValidateRequest) (*ProbePolicyValidateResponse, error) {
 	content := ""
 	if req != nil {
@@ -200,9 +215,10 @@ func (s *Service) ProbePolicyValidate(req *ProbePolicyValidateRequest) (*ProbePo
 	}, nil
 }
 
-// publishProbePolicy 校验后落库递增版本（发布与回滚共用路径）。game/env
-// scope 必须非空：agent 注册即携带 scope，空 env 的发布永远拉不到，宁可发
-// 布时拒绝。
+// publishProbePolicy validates then persists with an incremented version (the
+// shared path for publish and rollback). The game/env scope must be non-empty:
+// agents carry their scope at registration, so a publish into an empty env
+// would never be pulled — better to reject at publish time.
 func (s *Service) publishProbePolicy(ctx context.Context, content, message string, baseVersion int) (*ProbePolicyPutResponse, error) {
 	scope := svc.GameScopeFromContext(ctx)
 	if scope.GameID == "" || scope.Env == "" {
@@ -230,8 +246,10 @@ func (s *Service) publishProbePolicy(ctx context.Context, content, message strin
 	return &ProbePolicyPutResponse{Version: rec.Version}, nil
 }
 
-// ProbePolicyRollback 以历史版本内容再发一版：历史内容重新过当前校验——
-// 校验规则可能随版本演进，回退到会被当前规则拒绝的内容必须显式失败。
+// ProbePolicyRollback republishes using a historical version's content: that
+// content is re-validated against current rules — validation rules may evolve
+// across versions, so rolling back to content the current rules would reject
+// must fail explicitly.
 func (s *Service) ProbePolicyRollback(ctx context.Context, req *ProbePolicyRollbackRequest) (*ProbePolicyPutResponse, error) {
 	if req == nil || req.Version <= 0 {
 		return nil, errorx.NewValidationError("probe policy rollback version is required")
@@ -252,13 +270,15 @@ func (s *Service) ProbePolicyRollback(ctx context.Context, req *ProbePolicyRollb
 	if extra := strings.TrimSpace(req.Message); extra != "" {
 		message = fmt.Sprintf("%s: %s", message, extra)
 	}
-	// baseVersion=0：回滚目标是显式版本号，内容取自服务端历史而非过期编辑
-	// 态，乐观锁不适用。
+	// baseVersion=0: the rollback target is an explicit version number and the
+	// content comes from server history rather than a stale editing state, so
+	// the optimistic lock does not apply.
 	return s.publishProbePolicy(ctx, content, message, 0)
 }
 
-// ProbePolicyVersionsGet 返回当前 scope 的版本历史（新→旧）。未发布回空
-// 数组而非 404——空历史是常态而非错误。
+// ProbePolicyVersionsGet returns the version history for the current scope
+// (newest first). Unpublished scopes get an empty array rather than 404 — an
+// empty history is the norm, not an error.
 func (s *Service) ProbePolicyVersionsGet(ctx context.Context) ([]ProbePolicyVersionItem, error) {
 	scope := svc.GameScopeFromContext(ctx)
 	if scope.GameID == "" || scope.Env == "" {

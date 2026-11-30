@@ -1,12 +1,15 @@
 package ops
 
-// 覆盖率巡检第十轮（wt-api）：api/ops 残余 26 块收口——
-// probe.go 9 块（wecom/feishu 渠道、SMTP 已配置探活主链）、performance.go
-// 5 块（绑定错误双翼含 jsonNumber 非数值解错、store 写失败、StartTime
-// 可达分支）、logs.go 12 块（nil 守卫×2、写失败、绑定错误×2、PurgeBefore
-// 与直清三表错误翼、nil 快照早退、轮转目录不可读降级）。
-// sitesettings 有他会话 v10 在途文件（06:14 落盘）已回避；本文件只碰
-// ops 域，与全部在途 ?? 文件目录不相交。
+// Coverage sweep round 10 (wt-api): closes out 26 remaining blocks in
+// api/ops — 9 blocks in probe.go (wecom/feishu channels, SMTP configured probe
+// main chain), 5 in performance.go (both binding-error wings including
+// jsonNumber non-numeric unmarshal failure, store write failure, StartTime
+// reachable branch), and 12 in logs.go (nil guards ×2, write failure, binding
+// errors ×2, PurgeBefore and direct three-table cleanup error wings, nil
+// snapshot early return, unreadable rotation directory degradation).
+// Another session's in-flight v10 sitesettings file (landed at 06:14) was
+// avoided; this file touches only the ops domain and does not overlap any
+// in-flight ?? file directories.
 
 import (
 	"bufio"
@@ -33,7 +36,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// opsReadonlyDB 连接级只读（PRAGMA 作用于单连接，锁池大小 1 复用同一连接）。
+// opsReadonlyDB makes the connection read-only (PRAGMA applies per
+// connection; pool size 1 forces reuse of the same connection).
 func opsReadonlyDB(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	sqlDB, err := db.DB()
@@ -42,7 +46,7 @@ func opsReadonlyDB(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Exec("PRAGMA query_only = ON").Error)
 }
 
-// ---------- probe.go：wecom / feishu 渠道 + SMTP 已配置主链 ----------
+// ---------- probe.go: wecom / feishu channels + SMTP configured main chain ----------
 
 func TestThirdPartyProbe_WecomFeishuChannels(t *testing.T) {
 	r := setupProbeRouter(t)
@@ -64,10 +68,12 @@ func TestThirdPartyProbe_WecomFeishuChannels(t *testing.T) {
 	}
 }
 
-// TestThirdPartyProbe_SMTPConfigured SMTP 已配置时走 TCP+EHLO 探活主链。
-// ProbeSMTP 的 Hello 阶段会阻塞等待 220 问候语（连接无读超时），假目标
-// 必须是真 SMTP 形态的服务器——HTTP 假服务器一句话不发会把用例挂死
-// （首轮实证：600s 包级超时）。此处回环裸监听，问候 + 逐行 250 应答。
+// TestThirdPartyProbe_SMTPConfigured covers the TCP+EHLO probe main chain
+// when SMTP is configured. ProbeSMTP's Hello stage blocks waiting for the
+// 220 greeting (the connection has no read deadline), so the fake target must
+// be a real SMTP-shaped server — an HTTP fake that never sends a line hangs
+// the test (observed in the first round: a 600s package-level timeout). A
+// bare loopback listener here sends the greeting and a per-line 250 reply.
 func TestThirdPartyProbe_SMTPConfigured(t *testing.T) {
 	r := setupProbeRouter(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -92,7 +98,7 @@ func TestThirdPartyProbe_SMTPConfigured(t *testing.T) {
 	t.Cleanup(func() { _ = ln.Close() })
 
 	seedProbeSetting(t, settings.KeyNotifySMTPHost, "127.0.0.1")
-	// int 键经字符串形态写入（GetInt 的字符串回退解析）
+	// int keys are written as strings (GetInt falls back to parsing strings)
 	seedProbeSetting(t, settings.KeyNotifySMTPPort, strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
 
 	code, body := postProbe(r, "smtp")
@@ -102,7 +108,7 @@ func TestThirdPartyProbe_SMTPConfigured(t *testing.T) {
 	assert.Contains(t, body, `"ok":true`, "220 问候 + EHLO/NOOP 的 250 应答链探活成功")
 }
 
-// ---------- performance.go：绑定/解错/写失败/StartTime ----------
+// ---------- performance.go: binding / unmarshal errors / write failure / StartTime ----------
 
 func TestPerformancePut_BindAndValueErrors(t *testing.T) {
 	initPerfSettings(t)
@@ -112,9 +118,10 @@ func TestPerformancePut_BindAndValueErrors(t *testing.T) {
 		name string
 		body string
 	}{
-		// 值非数值：jsonNumber.UnmarshalJSON 解错（float unmarshal 失败翼）
+		// Non-numeric value: jsonNumber.UnmarshalJSON errors (float unmarshal
+		// failure wing)
 		{"string_value", `{"perf.maxCpuPct":"abc"}`},
-		// 请求体整体非法 JSON（ShouldBindJSON 直接失败）
+		// Whole request body is invalid JSON (ShouldBindJSON fails directly)
 		{"truncated", `{"perf.maxCpuPct":`},
 	}
 	for _, tc := range cases {
@@ -126,7 +133,8 @@ func TestPerformancePut_BindAndValueErrors(t *testing.T) {
 	}
 }
 
-// TestPerformanceUpdate_StoreWriteBlocked 校验全过、L3 写入被拒的 500 翼。
+// TestPerformanceUpdate_StoreWriteBlocked covers the 500 wing where
+// validation passes but the L3 write is rejected.
 func TestPerformanceUpdate_StoreWriteBlocked(t *testing.T) {
 	initPerfSettings(t)
 	db := newPerfDB(t)
@@ -147,8 +155,9 @@ func TestPerformanceUpdate_StoreWriteBlocked(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-// TestBuildPerformanceSnapshot_StartTimeReachable svcCtx.StartTime 可达时
-// 在线时长与其同源（而非包级 perfStartedAt 兜底）。
+// TestBuildPerformanceSnapshot_StartTimeReachable verifies that when
+// svcCtx.StartTime is reachable, uptime comes from it (not from the package-
+// level perfStartedAt fallback).
 func TestBuildPerformanceSnapshot_StartTimeReachable(t *testing.T) {
 	initPerfSettings(t)
 	started := time.Now().Add(-90 * time.Second)
@@ -157,12 +166,12 @@ func TestBuildPerformanceSnapshot_StartTimeReachable(t *testing.T) {
 	assert.LessOrEqual(t, snap.Runtime.UptimeSeconds, int64(92))
 }
 
-// ---------- logs.go：守卫 / 写失败 / 绑定 / 清理错误翼 / 快照降级 ----------
+// ---------- logs.go: guards / write failure / binding / cleanup error wings / snapshot degradation ----------
 
 func TestLogsPut_NilStore_WriteBlocked_BindError(t *testing.T) {
 	initLogsSettings(t)
 
-	// svcCtx 存在但 settings store 未接线 → 守卫 500
+	// svcCtx exists but the settings store is not wired → guard 500
 	r, _ := setupLogsRouter(t, func(s *svc.ServiceContext) { s.PlatformSettingModel = nil })
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/ops/logs", strings.NewReader(`{"log.retentionDays":14}`))
@@ -170,7 +179,7 @@ func TestLogsPut_NilStore_WriteBlocked_BindError(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 
-	// store 在、连接拒写（校验全过、Set 被拒）
+	// store present, connection rejects writes (validation passes, Set denied)
 	r2, svcCtx2 := setupLogsRouter(t, nil)
 	opsReadonlyDB(t, svcCtx2.DB)
 	w = httptest.NewRecorder()
@@ -179,7 +188,7 @@ func TestLogsPut_NilStore_WriteBlocked_BindError(t *testing.T) {
 	r2.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 
-	// 请求体整体非法 JSON
+	// Whole request body is invalid JSON
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPut, "/ops/logs", strings.NewReader(`{"log.retentionDays":`))
 	req.Header.Set("Content-Type", "application/json")
@@ -198,15 +207,17 @@ func TestLogsCleanupPost_BindError(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-// TestLogsCleanup_NilServiceContext scope/beforeHours 校验在守卫之前——
-// 合法请求 + nil service 才触达「service context unavailable」。
+// TestLogsCleanup_NilServiceContext: scope/beforeHours validation runs before
+// the guard — a valid request with a nil service is what reaches "service
+// context unavailable".
 func TestLogsCleanup_NilServiceContext(t *testing.T) {
 	_, err := NewService(nil).LogsCleanup(context.Background(), LogsCleanupRequest{Scope: "all", BeforeHours: 24})
 	require.ErrorContains(t, err, "service context unavailable")
 }
 
-// TestLogsCleanup_ErrorWings 清理链四条错误翼：fanout PurgeBefore 失败、
-// 回退态 DB 缺失、直清三表逐一缺表。
+// TestLogsCleanup_ErrorWings covers four error wings of the cleanup chain:
+// fanout PurgeBefore failure, missing DB in the fallback state, and each of
+// the three directly cleaned tables missing in turn.
 func TestLogsCleanup_ErrorWings(t *testing.T) {
 	initLogsSettings(t)
 
@@ -219,7 +230,8 @@ func TestLogsCleanup_ErrorWings(t *testing.T) {
 	}
 
 	t.Run("fanout_purge_error", func(t *testing.T) {
-		// 无表裸库上的 Retention：PurgeBefore 直清缺表报错
+		// Retention on a bare DB with no tables: PurgeBefore directly cleans
+		// tables and errors on the missing table
 		raw, err := gorm.Open(gsqlite.Open(t.TempDir()+"/empty_retention.db"), &gorm.Config{})
 		require.NoError(t, err)
 		r, _ := setupLogsRouter(t, func(s *svc.ServiceContext) {
@@ -248,7 +260,8 @@ func TestLogsCleanup_ErrorWings(t *testing.T) {
 	})
 
 	t.Run("direct_task_events_missing", func(t *testing.T) {
-		// task_runs 完好、events 缺表：先成功删 runs 再在 events 报错
+		// task_runs intact, events missing: runs are deleted successfully first,
+		// then events errors
 		r, _ := setupLogsRouter(t, func(s *svc.ServiceContext) {
 			require.NoError(t, s.DB.Migrator().DropTable("task_events"))
 		})
@@ -256,8 +269,9 @@ func TestLogsCleanup_ErrorWings(t *testing.T) {
 	})
 }
 
-// TestBuildLogsSnapshot_NilContext svcCtx 为 nil：server log 视图走
-// stdout 早退、三表体量降级 Rows=-1，快照不 panic。
+// TestBuildLogsSnapshot_NilContext: svcCtx is nil — the server log view takes
+// the stdout early return, the three tables degrade to Rows=-1, and the
+// snapshot does not panic.
 func TestBuildLogsSnapshot_NilContext(t *testing.T) {
 	initLogsSettings(t)
 	snap := buildLogsSnapshot(nil)
@@ -270,8 +284,9 @@ func TestBuildLogsSnapshot_NilContext(t *testing.T) {
 	}
 }
 
-// TestBuildServerLogView_UnreadableDirectory 日志目录不存在：轮转计数
-// 按读目录失败降级 0（当前文件也计不进），不阻塞视图。
+// TestBuildServerLogView_UnreadableDirectory: the log directory does not
+// exist — the rotation count degrades to 0 on directory-read failure (the
+// current file is not counted either) and the view is not blocked.
 func TestBuildServerLogView_UnreadableDirectory(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "gone", "croupier.log")
 	svcCtx := &svc.ServiceContext{Config: config.Config{}}

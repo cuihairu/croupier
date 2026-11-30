@@ -1,12 +1,14 @@
 package ops
 
-// provision.go 补测：provisionServerParams hub 缺失、Resume/List 的边界与
-// 非冲突错误透传、Destroy 的 store 错误与 runner 失败、workflow 销毁申请
-// 的护栏/状态冲突、DestroyResume 非冲突错误、protection 三分支、以及
-// handler 的坏载荷 400 面与 Resume/Get 成功面。
+// Extra tests for provision.go: provisionServerParams missing hub, Resume/List
+// boundaries and non-conflict error pass-through, Destroy's store errors and
+// runner failure, the workflow destroy request's guardrails/state conflicts,
+// DestroyResume non-conflict errors, the three protection branches, plus the
+// handler's bad-payload 400 surface and Resume/Get success surface.
 //
-// 复用 provision_test.go 的 newProvisionService/memStore/inertRunner/
-// emptyRegistry/fixedApproval；runner/store 故障用本地替身注入。
+// Reuses provision_test.go's newProvisionService/memStore/inertRunner/
+// emptyRegistry/fixedApproval; runner/store faults are injected with local
+// doubles.
 
 import (
 	"context"
@@ -26,14 +28,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// errRunner Destroy 恒失败的 runner（销毁故障分支）。
+// errRunner is a runner whose Destroy always fails (the destroy fault branch).
 type errRunner struct{ inertRunner }
 
 func (errRunner) Destroy(context.Context, string) error {
 	return errors.New("tofu destroy failed")
 }
 
-// failStore 包装 memStore，Update 注入失败（protection 落库错误分支）。
+// failStore wraps memStore and injects failures into Update (the protection
+// persist-error branch).
 type failStore struct {
 	*memStore
 	updateErr error
@@ -46,7 +49,8 @@ func (s *failStore) Update(ctx context.Context, r *provision.Run) error {
 	return s.memStore.Update(ctx, r)
 }
 
-// provisionService 按需组装 Service（workflow/auto 审批模式可注入）。
+// provisionService assembles a Service on demand (the workflow/auto approval
+// mode is injectable).
 func provisionService(t *testing.T, approval string, orch *provision.Orchestrator) *Service {
 	t.Helper()
 	return NewService(&svc.ServiceContext{
@@ -64,12 +68,12 @@ func TestProvisionServerParamsHubMissing(t *testing.T) {
 func TestOpsProvisionResumeBranches(t *testing.T) {
 	ctx := context.Background()
 
-	// 非冲突错误透传（store 缺失 → gorm.ErrRecordNotFound）
+	// Non-conflict error pass-through (missing store → gorm.ErrRecordNotFound)
 	s := newProvisionService(t, true, false, &memStore{runs: map[string]*provision.Run{}})
 	_, err := s.OpsProvisionResume(ctx, "missing")
 	require.Error(t, err)
 
-	// 成功续行（pending + 已批准）
+	// Successful resume (pending + approved)
 	store := &memStore{runs: map[string]*provision.Run{
 		"p1": {ID: "p1", State: provision.StatePending, ApprovalID: "a-t",
 			Request: provision.Request{Provider: "aws", Region: "r", Count: 1, GameID: "g", Env: "e"}},
@@ -78,8 +82,9 @@ func TestOpsProvisionResumeBranches(t *testing.T) {
 	run, err := s2.OpsProvisionResume(ctx, "p1")
 	require.NoError(t, err)
 	require.Equal(t, "p1", run.ID)
-	// 后台 apply（emptyRegistry 等待 1s 判 failed）须在测试结束前落终态，
-	// 否则 goroutine 仍持 WorkDir（t.TempDir）引发清理竞态。
+	// The background apply (emptyRegistry waits 1s then judges failed) must
+	// reach a terminal state before the test ends, otherwise the goroutine
+	// still holds the WorkDir (t.TempDir) and triggers a cleanup race.
 	require.Eventually(t, func() bool {
 		r, e := store.Get(ctx, "p1")
 		return e == nil && r.State == provision.StateFailed
@@ -102,13 +107,14 @@ func TestOpsProvisionListLimitBranches(t *testing.T) {
 func TestOpsProvisionDestroyStoreAndRunnerErr(t *testing.T) {
 	ctx := context.Background()
 
-	// store 缺失 → 213
+	// Missing store → 213
 	s := newProvisionService(t, true, false, &memStore{runs: map[string]*provision.Run{}})
 	_, err := s.OpsProvisionDestroy(ctx, "missing")
 	require.Error(t, err)
 
-	// runner 销毁失败 → 224（adopted 运行，空 AgentIDs 免排空门；需真实
-	// workdir/<runID>/main.tf——runDestroy 先验 workdir 再调 runner.Destroy）
+	// Runner destroy failure → 224 (adopted run, empty AgentIDs skips the
+	// drain gate; needs a real workdir/<runID>/main.tf — runDestroy validates
+	// the workdir before calling runner.Destroy)
 	store := &memStore{runs: map[string]*provision.Run{
 		"d1": {ID: "d1", State: provision.StateAdopted, Request: provision.Request{GameID: "g", Env: "e"}},
 	}}
@@ -127,7 +133,7 @@ func TestOpsProvisionDestroyStoreAndRunnerErr(t *testing.T) {
 func TestOpsProvisionDestroyWorkflowRequest(t *testing.T) {
 	ctx := context.Background()
 
-	// 护栏拒绝（DestroyProtected）→ 239
+	// Guardrail rejection (DestroyProtected) → 239
 	store := &memStore{runs: map[string]*provision.Run{
 		"d2": {ID: "d2", State: provision.StateAdopted, DestroyProtected: true,
 			Request: provision.Request{GameID: "g", Env: "e"}},
@@ -140,7 +146,7 @@ func TestOpsProvisionDestroyWorkflowRequest(t *testing.T) {
 	_, err := s.OpsProvisionDestroy(ctx, "d2")
 	require.ErrorContains(t, err, "护栏")
 
-	// 非 adopted 状态 → RequestDestroy 返回 ErrRunNotDestroyPending → 409
+	// Non-adopted state → RequestDestroy returns ErrRunNotDestroyPending → 409
 	store2 := &memStore{runs: map[string]*provision.Run{
 		"d3": {ID: "d3", State: provision.StatePending, Request: provision.Request{GameID: "g", Env: "e"}},
 	}}
@@ -161,7 +167,8 @@ func TestOpsProvisionDestroyResumeNonConflict(t *testing.T) {
 }
 
 func TestOpsProvisionDestroyRequestStoreError(t *testing.T) {
-	// workflow 销毁申请落库失败（非冲突错误）→ 246 原样透传
+	// Workflow destroy request persist failure (non-conflict error) → 246
+	// passed through as-is
 	store := &failStore{memStore: &memStore{runs: map[string]*provision.Run{
 		"d4": {ID: "d4", State: provision.StateAdopted, Request: provision.Request{GameID: "g", Env: "e"}},
 	}}, updateErr: errors.New("db locked")}
@@ -177,17 +184,17 @@ func TestOpsProvisionDestroyRequestStoreError(t *testing.T) {
 func TestOpsProvisionProtectionBranches(t *testing.T) {
 	ctx := context.Background()
 
-	// orchestrator 未装配 → 328
+	// Orchestrator not wired → 328
 	bare := NewService(&svc.ServiceContext{})
 	_, err := bare.OpsProvisionProtection(ctx, "x", true)
 	require.ErrorContains(t, err, "未配置")
 
-	// store 缺失 → 333
+	// Missing store → 333
 	s := newProvisionService(t, true, false, &memStore{runs: map[string]*provision.Run{}})
 	_, err = s.OpsProvisionProtection(ctx, "missing", true)
 	require.Error(t, err)
 
-	// 落库失败 → 345
+	// Persist failure → 345
 	store := &failStore{memStore: &memStore{runs: map[string]*provision.Run{
 		"p1": {ID: "p1", State: provision.StateAdopted, Request: provision.Request{GameID: "g", Env: "e"}},
 	}}, updateErr: errors.New("disk full")}
@@ -207,7 +214,7 @@ func TestOpsProvisionDestroyGuardsLoadUnverifiable(t *testing.T) {
 			Request: provision.Request{GameID: "g", Env: "e"}}
 	}
 
-	// DB 未装配 → errProvisionLoadUnverifiable (304)
+	// DB not wired → errProvisionLoadUnverifiable (304)
 	store := &memStore{runs: map[string]*provision.Run{"g1": base()}}
 	orch := &provision.Orchestrator{
 		Runner: inertRunner{}, Registry: emptyRegistry{}, Approval: &fixedApproval{approved: true},
@@ -218,7 +225,7 @@ func TestOpsProvisionDestroyGuardsLoadUnverifiable(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "负载")
 
-	// task_runs 表缺失 → CountActiveByAgents 错误 → 309
+	// Missing task_runs table → CountActiveByAgents error → 309
 	db, err2 := gorm.Open(gsqlite.Open(t.TempDir()+"/pv.db"), &gorm.Config{})
 	require.NoError(t, err2)
 	store2 := &memStore{runs: map[string]*provision.Run{"g1": base()}}
@@ -234,7 +241,7 @@ func TestOpsProvisionDestroyGuardsLoadUnverifiable(t *testing.T) {
 func TestProvisionHandlerBranches(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	// 坏载荷 400（submit / protection）
+	// Bad payload 400 (submit / protection)
 	h := NewHandler(newProvisionService(t, true, false, &memStore{runs: map[string]*provision.Run{}}))
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision", "{bad")
 	h.ProvisionSubmit(ctx)
@@ -244,7 +251,7 @@ func TestProvisionHandlerBranches(t *testing.T) {
 	h.ProvisionProtection(ctx)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
-	// ProvisionGet 成功（存量运行）→ 394
+	// ProvisionGet success (existing run) → 394
 	store := &memStore{runs: map[string]*provision.Run{
 		"p1": {ID: "p1", State: provision.StateAdopted, Request: provision.Request{GameID: "g", Env: "e"}},
 	}}
@@ -254,7 +261,7 @@ func TestProvisionHandlerBranches(t *testing.T) {
 	h2.ProvisionGet(ctx)
 	require.Equal(t, http.StatusOK, rec.Code)
 
-	// ProvisionResume 成功（pending + 已批准）→ 384
+	// ProvisionResume success (pending + approved) → 384
 	store2 := &memStore{runs: map[string]*provision.Run{
 		"p2": {ID: "p2", State: provision.StatePending, ApprovalID: "a-t",
 			Request: provision.Request{Provider: "aws", Region: "r", Count: 1, GameID: "g", Env: "e"}},

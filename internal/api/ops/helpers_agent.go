@@ -41,8 +41,10 @@ func opsAgentsList(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAgen
 
 	agents := make([]OpsAgentInfo, 0, len(local))
 
-	// 集群模式：以共享归属表为全集（本地 registry 只含连到本实例的
-	// agent；只读本地会导致入口分流到不同实例时列表随机变化）。
+	// Cluster mode: the shared ownership table is the full set (the local
+	// registry only holds agents connected to this instance; reading local
+	// alone makes the list jitter whenever the entry point lands on different
+	// instances).
 	if svcCtx.Cluster != nil && svcCtx.Cluster.ListAgentOwners != nil {
 		if owners, err := svcCtx.Cluster.ListAgentOwners(ctx); err == nil {
 			for _, rec := range owners {
@@ -76,12 +78,14 @@ func opsAgentsList(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAgen
 			attachSupervisorSummaries(svcCtx, agents)
 			return &OpsAgentsListResponse{Agents: agents}, nil
 		}
-		// 归属表读取失败退回本地视图
+		// Fall back to the local view when the ownership table cannot be read
 	}
 
-	// AgentsUnsafe 契约要求持 Mu().RLock——注册/心跳/清理在写锁下改这张
-	// map，无锁迭代在写并发时直接 fatal（concurrent map iteration and map
-	// write）。上面 :80-87 的锁只覆盖 local 快照，本回退路径原漏锁。
+	// The AgentsUnsafe contract requires holding Mu().RLock — registration,
+	// heartbeat, and cleanup mutate this map under the write lock, and lock-free
+	// iteration under write concurrency is an immediate fatal (concurrent map
+	// iteration and map write). The lock at :80-87 above only covers the local
+	// snapshot; this fallback path originally missed the lock.
 	store.Mu().RLock()
 	for _, sess := range store.AgentsUnsafe() {
 		if sess == nil {
@@ -215,11 +219,14 @@ func opsAgentProcesses(ctx context.Context, svcCtx *svc.ServiceContext, req *Ops
 	}, nil
 }
 
-// opsAgentSystemInfo 读 agent 系统信息，四级数据面：SystemInfoCache（离线
-// agent 的最后已知信息锚点）→ 隧道 live RPC（回填缓存，§10.5 指纹随
-// SystemInfo 上行）→ registry 标签降级视图（隧道不可达时的既有语义，指纹
-// 随注册标签在列）→ DB 最后已知锚点（会话过期软删后 registry 内存视图也
-// 没有了，agent_sessions 行仍在——指纹随注册标签持久化，跨 server 重启）。
+// opsAgentSystemInfo reads agent system info across a four-tier data surface:
+// SystemInfoCache (last-known-info anchor for offline agents) → tunnel live RPC
+// (backfills the cache; §10.5 fingerprint rides up with SystemInfo) → registry
+// label degraded view (existing semantics when the tunnel is unreachable; the
+// fingerprint is among the registration labels) → DB last-known anchor (after
+// session expiry soft-deletes, the registry in-memory view is gone too, but
+// the agent_sessions row remains — the fingerprint persists with the
+// registration labels across server restarts).
 func opsAgentSystemInfo(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAgentSystemInfoRequest) (*OpsAgentSystemInfoResponse, error) {
 	if svcCtx == nil {
 		return nil, errorx.NewBadRequest("service context is required")
@@ -228,14 +235,15 @@ func opsAgentSystemInfo(ctx context.Context, svcCtx *svc.ServiceContext, req *Op
 		return nil, err
 	}
 
-	// 1. 缓存优先：不打扰 agent，最后已知信息（含指纹）即可答复。
+	// 1. Cache first: no need to bother the agent; the last known info
+	// (fingerprint included) is enough to answer.
 	if svcCtx.SystemInfoCache != nil {
 		if info, ok := svcCtx.SystemInfoCache.Get(req.AgentID); ok {
 			return &OpsAgentSystemInfoResponse{SystemInfo: systemInfoToDTO(info)}, nil
 		}
 	}
 
-	// 2. 隧道 live RPC。
+	// 2. Tunnel live RPC.
 	info, err := NewAgentService(svcCtx).GetSystemInfo(ctx, req.AgentID)
 	if err == nil {
 		if svcCtx.SystemInfoCache != nil {
@@ -245,8 +253,9 @@ func opsAgentSystemInfo(ctx context.Context, svcCtx *svc.ServiceContext, req *Op
 	}
 	tunnelErr := err
 
-	// 3. registry 标签降级视图（离线/隧道不可达时的既有行为）。指纹随
-	// 注册标签持久化在会话里（§10.5），一并降级可见。
+	// 3. Registry label degraded view (existing behavior when offline / tunnel
+	// unreachable). The fingerprint persists in the session with the
+	// registration labels (§10.5) and stays visible in the degraded view.
 	if store := svcCtx.RegistryStore; store != nil {
 		store.Mu().RLock()
 		for _, sess := range store.AgentsUnsafe() {
@@ -268,9 +277,11 @@ func opsAgentSystemInfo(ctx context.Context, svcCtx *svc.ServiceContext, req *Op
 		}
 		store.Mu().RUnlock()
 
-		// 4. DB 最后已知锚点：会话过期软删后内存视图没有该 agent，但
-		// agent_sessions 行仍在（Unscoped 读，锚点比会话 TTL 活得久）。
-		// 查询失败/无记录降级到既有 not found 语义，不放大错误。
+		// 4. DB last-known anchor: after session expiry soft-deletes, the agent
+		// is gone from the in-memory view but the agent_sessions row remains
+		// (Unscoped read; the anchor outlives the session TTL). Query failures
+		// or a missing record degrade to the existing not-found semantics
+		// instead of amplifying the error.
 		if svcCtx.DB != nil {
 			if version, fp, ok, dbErr := registry.NewAgentSessionModel(svcCtx.DB).
 				LastKnownIdentity(ctx, req.AgentID); dbErr == nil && ok {
@@ -289,7 +300,8 @@ func opsAgentSystemInfo(ctx context.Context, svcCtx *svc.ServiceContext, req *Op
 	return nil, tunnelErr
 }
 
-// systemInfoToDTO 把 pb SystemInfo 映射到 API DTO（指纹字段随行）。
+// systemInfoToDTO maps a pb SystemInfo into the API DTO (fingerprint fields
+// included in the row).
 func systemInfoToDTO(info *opsv1.SystemInfo) OpsAgentSystemInfo {
 	bootTime := ""
 	if info.GetBootTime() != nil {
@@ -309,9 +321,11 @@ func systemInfoToDTO(info *opsv1.SystemInfo) OpsAgentSystemInfo {
 	}
 }
 
-// opsAgentExecCommand 在 Agent 上执行命令（高风险动作）。§10.7 远程 Shell
-// 边界审计前置：每次尝试（成功 / 业务失败 / 客户端不可用）都写 execution_logs，
-// 命令原文与结果摘要入审计载荷；审计面缺失（无 Writer）不阻断执行主路径。
+// opsAgentExecCommand executes a command on an Agent (high-risk action). §10.7
+// remote Shell boundary audit comes first: every attempt (success / business
+// failure / client unavailable) writes execution_logs, with the raw command and
+// result summary in the audit payload; a missing audit surface (no Writer) does
+// not block the execution main path.
 func opsAgentExecCommand(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsExecCommandRequest) (*OpsExecCommandResponse, error) {
 	agentSvc := NewAgentService(svcCtx)
 	startedAt := time.Now()
@@ -331,7 +345,8 @@ func opsAgentExecCommand(ctx context.Context, svcCtx *svc.ServiceContext, req *O
 	}, nil
 }
 
-// auditAgentExec 写 exec 审计留痕（fail-open：只投递不阻塞，Writer 缺失跳过）。
+// auditAgentExec writes the exec audit trail (fail-open: deliver-only, never
+// blocks; skipped when the Writer is missing).
 func auditAgentExec(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsExecCommandRequest, startedAt time.Time, result *OpsExecCommandResult, execErr error) {
 	if svcCtx == nil || svcCtx.ExecutionLogWriter == nil {
 		return
@@ -374,10 +389,12 @@ func auditAgentExec(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsExe
 	})
 }
 
-// opsAgentProcessUpdate 在 Agent 上换入受管进程新二进制（§10.4 更新状态）。
-// §10.4 指纹硬要求：每次尝试（成功 / 失败 / 回滚）写 execution_logs（source=
-// process_update），新旧指纹与回滚留痕入审计载荷——持久查询主入口按
-// 「目标 + 时间 + 指纹」检索本表。
+// opsAgentProcessUpdate swaps a managed process onto a new binary on an Agent
+// (§10.4 update status). §10.4 fingerprint hard requirement: every attempt
+// (success / failure / rollback) writes execution_logs (source=process_update)
+// with the old/new fingerprints and rollback trail in the audit payload — the
+// persistent query main entry searches this table by "target + time +
+// fingerprint".
 func opsAgentProcessUpdate(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsProcessUpdateRequest) (*OpsProcessUpdateResponse, error) {
 	if svcCtx == nil {
 		return nil, errorx.NewBadRequest("service context is required")
@@ -400,7 +417,8 @@ func opsAgentProcessUpdate(ctx context.Context, svcCtx *svc.ServiceContext, req 
 	}, nil
 }
 
-// auditAgentUpdate 写更新审计留痕（fail-open：Writer 缺失跳过，不阻断主路径）。
+// auditAgentUpdate writes the update audit trail (fail-open: skipped when the
+// Writer is missing, never blocks the main path).
 func auditAgentUpdate(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsProcessUpdateRequest, startedAt time.Time, result *opsv1.UpdateProcessResponse, updateErr error) {
 	if svcCtx == nil || svcCtx.ExecutionLogWriter == nil {
 		return

@@ -49,12 +49,16 @@ func (s *Service) ExecuteBinding(ctx context.Context, req *ConsoleExecuteBinding
 	return &ConsoleExecuteBindingResponse{Result: result, Replayed: replayed}, err
 }
 
-// ExecuteDraftCompositeBinding 是草稿预览执行入口（编辑器「真实预览」消费）：
-// 请求体与组合页预览端点同形，服务端按与创建入口同一生成链重建草稿 spec 并
-// 跑发布级校验，再走与已发布页面完全相同的执行门禁（权限、executor bound、
-// binding freshness、契约 permission、schema 校验、审批闸）后下发执行。
-// 草稿不进入控制台——这里让草稿在发布前也能安全走完执行链，同时保留审批与
-// 操作确认；产物不落库（无提案/草稿/发布），审计以草稿来源标记。
+// ExecuteDraftCompositeBinding is the draft preview execution entry point
+// (consumed by the editor's "real preview"): the request body mirrors the
+// composite page preview endpoint, the server rebuilds the draft spec through
+// the same generation chain as the create entry point, runs publish-grade
+// validation, then dispatches execution through the exact same gates as a
+// published page (permission, executor bound, binding freshness, contract
+// permission, schema validation, approval gate). Drafts never enter the
+// console — this lets a draft safely run the full execution chain before
+// publishing while keeping approvals and action confirmation; artifacts are
+// not persisted (no proposal/draft/publish), and audit marks the draft origin.
 func (s *Service) ExecuteDraftCompositeBinding(ctx context.Context, req *ConsoleDraftCompositeExecuteRequest) (resp *ConsoleExecuteBindingResponse, err error) {
 	if err := s.requireConsoleExecute(ctx); err != nil {
 		return nil, err
@@ -72,19 +76,24 @@ func (s *Service) ExecuteDraftCompositeBinding(ctx context.Context, req *Console
 		return nil, errorx.NewValidationError("bindingId is required")
 	}
 
-	// 与预览/创建入口共用同一生成链（只读，不落库）：区块契约解析、绑定分配、
-	// static 区块交错、模板快照透传、发布级 selector 校验。
+	// Shares the same generation chain as the preview/create entry points
+	// (read-only, nothing persisted): section contract resolution, binding
+	// assignment, static section interleaving, template snapshot passthrough,
+	// publish-grade selector validation.
 	generated, contracts, err := contractsvc.NewContractService(s.svcCtx.DB).BuildCompositePageSpec(ctx, gameID, env, pageKey, req.Sections, req.ComponentTemplates)
 	if err != nil {
 		return nil, err
 	}
-	// 发布级诊断（selector 校验）非空 = 草稿形态不满足发布条件，执行前拒绝：
-	// 否则 payload 求值会在下游以残缺选择器失败，错误信息不可定位。
+	// Non-empty publish-grade diagnostics (selector validation) mean the draft
+	// does not meet publish conditions — reject before execution, otherwise
+	// payload evaluation fails downstream with incomplete selectors and an
+	// unlocatable error message.
 	if issues := specErrorDiagnostics(generated.Diagnostics); len(issues) > 0 {
 		return nil, errorx.NewValidationErrorWithDetails("draft page fails publish validation", specDiagnosticDetails(issues))
 	}
 
-	// 契约快照由生成链已解析的契约投影而来（与发布路径共用 CanonicalDigest 语义）。
+	// Contract snapshots are projected from contracts already resolved by the
+	// generation chain (sharing CanonicalDigest semantics with the publish path).
 	snapshots, err := buildDraftBindingContracts(generated.PageSpec.Bindings, contractsvc.FunctionSpecsFromContracts(contracts))
 	if err != nil {
 		return nil, err
@@ -100,12 +109,16 @@ func (s *Service) ExecuteDraftCompositeBinding(ctx context.Context, req *Console
 	return &ConsoleExecuteBindingResponse{Result: result, Replayed: replayed}, err
 }
 
-// executeBindingFromSnapshot 是绑定执行核心：门禁、payload 构造、幂等占位、
-// 审批闸、FunctionInvoke 与执行留痕对已发布快照与草稿预览共用（快照由调用方
-// 解析，核心不区分来源；来源差异只体现在 governance/runtimeAPI 标记）。
-// idemKey 非空时启用服务端幂等（D4 安全重试）：同 key 已完成重放存储结果
-// （replayed=true），窗口内进行中判结果未知拒绝，键误复用拒绝；空 key 行为
-// 与既有无幂等链路完全一致。
+// executeBindingFromSnapshot is the binding execution core: gates, payload
+// construction, idempotency claim, approval gate, FunctionInvoke and execution
+// logging are shared between published snapshots and draft previews (the
+// snapshot is resolved by the caller; the core does not distinguish origins —
+// origin differences only show up in governance/runtimeAPI markers).
+// When idemKey is non-empty, server-side idempotency is enabled (D4 safe
+// retry): a completed key replays the stored result (replayed=true), an
+// in-progress key within the window is rejected as unknown-outcome, key misuse
+// with different content is rejected; an empty key keeps behavior identical to
+// the existing chain without idempotency.
 func (s *Service) executeBindingFromSnapshot(
 	ctx context.Context,
 	gameID string,
@@ -135,9 +148,11 @@ func (s *Service) executeBindingFromSnapshot(
 	actor := currentActor(ctx)
 	var target string
 	var payload json.RawMessage
-	// executed 标记副作用链已进入（占位成功后置位，决定是否回写幂等结果）；
-	// replayed 标记本次返回是幂等重放——同一动作只真实执行一次，重放不重复
-	// 写审计与执行留痕（一次动作一条执行记录）。
+	// executed marks that the side-effect chain was entered (set after a
+	// successful claim; decides whether the idempotency result is written back);
+	// replayed marks this return as an idempotent replay — the same action is
+	// truly executed only once, and a replay does not duplicate audit or
+	// execution logs (one execution record per action).
 	var executed bool
 	var idemClaimed bool
 	ctx, finishSpan := s.startPageExecuteSpan(ctx, gameID, env, page, binding, contract, requestID, actor, runtimeAPI)
@@ -145,7 +160,8 @@ func (s *Service) executeBindingFromSnapshot(
 		finishSpan(err, result, target)
 		if !replayed {
 			s.auditPageExecute(ctx, gameID, env, page, binding, contract, requestID, target, result, err, time.Since(executeStartedAt).Milliseconds(), governance, runtimeAPI)
-			// 执行留痕（R2）：审批类执行不写（审批单本身已有 Payload 留痕）
+			// Execution log (R2): approval-kind executions are not logged
+			// (the approval record already carries the Payload)
 			if s.svcCtx.ExecutionLogWriter != nil && result.Kind != spec.PageExecutionKindApproval {
 				status := executionlog.StatusOK
 				var respBody interface{}
@@ -171,18 +187,24 @@ func (s *Service) executeBindingFromSnapshot(
 				})
 			}
 		}
-		// 副作用链成功返回才回写幂等结果；失败保持 running——副作用是否发生
-		// 不可判定，同 key 重试在占位窗口内拒绝、超窗回收重跑。
+		// Only write the idempotency result back when the side-effect chain
+		// returns successfully; on failure it stays running — whether the
+		// side effect happened is undecidable, so retries with the same key
+		// are rejected within the claim window and reclaimed for a rerun
+		// once the window expires.
 		if executed && idemClaimed && err == nil {
 			s.completeExecuteIdempotency(ctx, gameID, env, page.PageKey, bindingID, idemKey, result)
 		}
 	}()
 
-	// 内层 FunctionInvoke 不再单独留痕（page 源记录已覆盖）
+	// Inner FunctionInvoke no longer logs separately (page source record
+	// already covers it)
 	ctx = executionlog.WithSkipContext(ctx)
-	// T8/D2 执行边界先于 freshness：unbound（上传物料未绑定运行时）时
-	// schema 新旧无关紧要——执行器不存在是更根本的阻断，且语义互斥
-	//（函数整体注销走 binding_function_missing，不进本分支）。
+	// T8/D2 execution boundary precedes freshness: when unbound (uploaded
+	// material not bound to a runtime), schema staleness is irrelevant — a
+	// missing executor is the more fundamental block, and the semantics are
+	// mutually exclusive (full function deregistration goes through
+	// binding_function_missing and never reaches this branch).
 	if err := s.ensureExecutorBound(binding, functions); err != nil {
 		return spec.PageExecutionResult{}, false, err
 	}
@@ -206,8 +228,9 @@ func (s *Service) executeBindingFromSnapshot(
 	}
 	metadata := bindingExecutionMetadata(page, binding, contract, requestID, governance, runtimeAPI)
 
-	// D4 服务端幂等占位：门禁与 payload 校验全部通过后、副作用下发前占位。
-	// 无 key 时不启用，链路行为与既有完全一致。
+	// D4 server-side idempotency claim: after all gates and payload validation
+	// pass, before the side effect is dispatched. Not enabled without a key;
+	// the chain behaves exactly as before.
 	if idemKey != "" {
 		claimed, replayResult, cerr := s.claimExecuteIdempotency(ctx, gameID, env, page, binding, contract, bindingID, payload, actor, idemKey)
 		if cerr != nil {
@@ -246,22 +269,29 @@ func (s *Service) executeBindingFromSnapshot(
 	}
 	target = pageExecutionTarget(functionResp)
 
-	// 设计债清理：buildExecutionResult 为纯构造函数（四个出口均无出错路径），
-	// 已收紧为无 error 返回，原 err 分支不可达随之删除。
+	// Tech-debt cleanup: buildExecutionResult is a pure constructor (none of
+	// its four exits has an error path); the signature was tightened to drop
+	// the error return and the unreachable err branch was removed.
 	return buildExecutionResult(ctx, requestID, functionResp), false, nil
 }
 
-// claimExecuteIdempotency 原子占位幂等键并判定本次请求的处置：
+// claimExecuteIdempotency atomically claims the idempotency key and decides
+// how this request is handled:
 //
-//   - claimed=true：本次请求获得执行权（新占位或回收了超窗遗留行），副作用
-//     链成功后由 completeExecuteIdempotency 按同一作用域回写结果；
-//   - replayResult != nil：同 key 已完成，返回存储结果（调用方标记 replayed，
-//     不重复下发副作用，也不重复写审计与执行留痕）；
-//   - 非空 err：同 key 窗口内仍在进行（结果未知 409 idempotency_key_in_use）
-//     或同 key 请求内容不同（409 idempotency_key_reused）。
+//   - claimed=true: this request wins the right to execute (fresh claim or a
+//     reclaimed expired leftover row); after the side-effect chain succeeds,
+//     completeExecuteIdempotency writes the result back under the same scope;
+//   - replayResult != nil: the key already completed, return the stored result
+//     (the caller marks replayed, does not re-dispatch side effects, and does
+//     not duplicate audit or execution logs);
+//   - non-nil err: the same key is still in progress within the window
+//     (unknown outcome, 409 idempotency_key_in_use), or the same key was used
+//     with different request content (409 idempotency_key_reused).
 //
-// 请求内容指纹取 (页面 key, 页面版本, bindingId, functionId, payload)——
-// payload 由绑定 selector 从渲染器上下文纯推导，同上下文的重复提交字节一致。
+// The request content fingerprint is (page key, page version, bindingId,
+// functionId, payload) — payload is derived purely from binding selectors over
+// the renderer context, so repeated submissions with the same context are
+// byte-identical.
 func (s *Service) claimExecuteIdempotency(
 	ctx context.Context,
 	gameID, env string,
@@ -301,9 +331,12 @@ func (s *Service) claimExecuteIdempotency(
 		map[string]any{"idempotencyKey": idemKey})
 }
 
-// completeExecuteIdempotency 在副作用链成功返回后按占位作用域回写幂等结果。
-// 失败不阻断执行返回：结果未落库只影响后续同 key 的重放（保持 running，
-// 占位窗口到期后由同 key 请求回收重跑），不影响本次结果。
+// completeExecuteIdempotency writes the idempotency result back under the
+// claim scope after the side-effect chain returns successfully. Failure does
+// not block the execution return: an unwritten result only affects future
+// replays of the same key (it stays running and is reclaimed for a rerun by a
+// same-key request once the claim window expires); the current result is
+// unaffected.
 func (s *Service) completeExecuteIdempotency(ctx context.Context, gameID, env, pageKey, bindingID, idemKey string, result spec.PageExecutionResult) {
 	raw, err := json.Marshal(result)
 	if err != nil {
@@ -315,8 +348,9 @@ func (s *Service) completeExecuteIdempotency(ctx context.Context, gameID, env, p
 	}
 }
 
-// buildDraftBindingContracts 为草稿预览执行冻结 binding 契约快照（与发布路径
-// 共用 CanonicalDigest 语义，保证 freshness 评估两端 digest 可比）。
+// buildDraftBindingContracts freezes binding contract snapshots for draft
+// preview execution (sharing CanonicalDigest semantics with the publish path
+// so the two ends of freshness evaluation compare digests consistently).
 func buildDraftBindingContracts(bindings []spec.PageFunctionBinding, functions map[string]spec.FunctionSpec) ([]spec.BindingContractSnapshot, error) {
 	out := make([]spec.BindingContractSnapshot, 0, len(bindings))
 	for _, binding := range bindings {
@@ -341,11 +375,14 @@ func buildDraftBindingContracts(bindings []spec.PageFunctionBinding, functions m
 	return out, nil
 }
 
-// ensureExecutorBound T8/D2 执行边界：binding 指向的契约处于 unbound
-// （上传物料未绑定运行时执行器）时以结构化 409 executor_unbound 阻断——
-// 前端渲染「未绑定执行器」空态并引导去绑定，禁止静默失败或伪数据兜底。
-// bound/存量缺省（投影层归一为 bound）不受影响；函数整体不存在由
-// ensureBindingFresh 的 binding_function_missing 表达，不在此重复。
+// ensureExecutorBound T8/D2 execution boundary: when the contract pointed to
+// by the binding is unbound (uploaded material not bound to a runtime
+// executor), block with a structured 409 executor_unbound — the frontend
+// renders an "unbound executor" empty state and guides the operator to bind;
+// silent failure or fake-data fallback is forbidden. bound and legacy-default
+// (normalized to bound by the projection layer) are unaffected; a function
+// that does not exist at all is expressed by ensureBindingFresh's
+// binding_function_missing and is not duplicated here.
 func (s *Service) ensureExecutorBound(binding spec.PageFunctionBinding, functions map[string]spec.FunctionSpec) error {
 	if fn, ok := functions[binding.FunctionID]; ok && fn.ExecutionState == spec.ExecutionStateUnbound {
 		return errorx.NewConflictWithCode("executor_unbound",
@@ -457,7 +494,8 @@ func (s *Service) createPageApproval(
 	if _, err := s.svcCtx.ApprovalsStore.Create(approval); err != nil {
 		return "", fmt.Errorf("failed to create page approval: %w", err)
 	}
-	// 通知有审批权限的管理员（渠道未配置时静默跳过）；申请人同步接收提交通知。
+	// Notify admins with approval permission (silently skipped when no channel
+	// is configured); the requester also receives the submission notification.
 	if s.svcCtx.NotifyService != nil {
 		recipients := approvalRecipients(ctx, s.svcCtx)
 		if approval.Actor != "" {
@@ -485,7 +523,7 @@ func (s *Service) createPageApproval(
 	return approvalID, nil
 }
 
-// approvalRecipients 列出审批通知接收人（admin 角色用户名）。
+// approvalRecipients lists approval notification recipients (admin role usernames).
 func approvalRecipients(ctx context.Context, svcCtx *svc.ServiceContext) []string {
 	if svcCtx.AdminModel == nil {
 		return nil
@@ -564,9 +602,10 @@ func buildBindingPayloadFromSelectors(binding spec.PageFunctionBinding, execCtx 
 			})
 		}
 	}
-	// 设计债清理：payload 的 value 均来自 validRawJSON 校验产物、合法 JSON 的
-	// pointer 子树（getJSONPointerValue）或 Marshal 产物，map[string]json.RawMessage
-	// 的 Marshal 恒成功，原 err 分支不可达已删除。
+	// Tech-debt cleanup: payload values all come from validRawJSON-validated
+	// output, pointer subtrees of valid JSON (getJSONPointerValue), or Marshal
+	// output; marshaling map[string]json.RawMessage always succeeds, so the
+	// unreachable err branch was removed.
 	raw, _ := json.Marshal(payload)
 	return json.RawMessage(raw), nil
 }
@@ -589,9 +628,11 @@ func resolveSelectorValue(source spec.ValueSource, execCtx ConsoleBindingExecuti
 			return applyRenameTransform(resolved, found, t)
 		case spec.TransformDefault:
 			if !found || isNullRawJSON(resolved) {
-				// 兜底值可能来自 DB 直改/绕过 spec 校验的历史数据：非法 JSON 在此
-				// 拦截为语义化 422，而不是延迟到最终 Marshal 报 500。缺失或空值
-				// 维持原样返回（validDefaultParams 在 spec 校验层把关）。
+				// Fallback values may come from legacy data written directly to
+				// the DB or bypassing spec validation: invalid JSON is caught
+				// here as a semantic 422 instead of surfacing later as a 500
+				// from the final Marshal. Missing or empty values are returned
+				// as-is (validDefaultParams guards at the spec validation layer).
 				raw, ok := t.Params["value"]
 				if ok && len(raw) > 0 && !json.Valid(raw) {
 					return nil, false, errorx.NewValidationError("default transform value is not valid JSON")
@@ -649,8 +690,9 @@ func applyRenameTransform(resolved json.RawMessage, found bool, t *spec.Transfor
 	if !found || len(resolved) == 0 {
 		return nil, false, nil
 	}
-	// 设计债清理：resolved 非空保证 validRawJSON 不会走空值短路（其空值分支
-	// 已随签名收紧删除），found 恒为 err==nil 的同义词。
+	// Tech-debt cleanup: a non-empty resolved guarantees validRawJSON never
+	// takes its empty-value shortcut (that branch was removed when the
+	// signature was tightened); found is always a synonym for err==nil.
 	raw, err := validRawJSON(resolved, "rename source")
 	if err != nil {
 		return nil, false, err
@@ -674,8 +716,10 @@ func applyRenameTransform(resolved json.RawMessage, found bool, t *spec.Transfor
 	}
 	switch typed := value.(type) {
 	case map[string]any:
-		// 设计债清理：renameOne 的入出参均为 Unmarshal 产物（值域是 JSON 可表示
-		// 类型），再 Marshal 恒成功，原 err 分支不可达已删除（下同）。
+		// Tech-debt cleanup: renameOne's inputs and outputs are all Unmarshal
+		// products (values in the JSON-representable domain), so re-marshaling
+		// always succeeds and the unreachable err branch was removed (same
+		// below).
 		out, _ := json.Marshal(renameOne(typed))
 		return out, true, nil
 	case []any:
@@ -694,8 +738,10 @@ func applyRenameTransform(resolved json.RawMessage, found bool, t *spec.Transfor
 	}
 }
 
-// buildExecutionResult 把函数调用响应归类为页面执行结果（sync/task/approval）。
-// 设计债清理：纯构造、四个出口均无出错路径，error 返回值已随签名收紧删除。
+// buildExecutionResult classifies the function invoke response into a page
+// execution result (sync/task/approval).
+// Tech-debt cleanup: pure constructor, none of its four exits has an error
+// path; the error return value was removed with the tightened signature.
 func buildExecutionResult(ctx context.Context, requestID string, resp *function.FunctionInvokeResponse) spec.PageExecutionResult {
 	if strings.TrimSpace(requestID) == "" {
 		requestID = uuid.NewString()

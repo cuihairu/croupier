@@ -22,8 +22,10 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// 测试替身：ops 层只用 provision 导出接口（Runner/AgentRegistry/ApprovalGate/
-// RunStore），构造真实 Orchestrator 走同一编排代码路径，不 mock 编排内部。
+// Test doubles: the ops layer only uses provision's exported interfaces
+// (Runner/AgentRegistry/ApprovalGate/RunStore); a real Orchestrator is wired up
+// so the same orchestration code path runs — no mocking of orchestration
+// internals.
 // ---------------------------------------------------------------------------
 
 type inertRunner struct{}
@@ -34,14 +36,15 @@ func (inertRunner) Apply(context.Context, string, map[string]string) (map[string
 }
 func (inertRunner) Destroy(context.Context, string) error { return nil }
 
-// emptyRegistry 立即返回空注册（apply 后台判 failed，不影响 202 提交响应）。
+// emptyRegistry returns an empty registration immediately (the background apply
+// ends up failed, without affecting the 202 submit response).
 type emptyRegistry struct{}
 
 func (emptyRegistry) WaitRegistered(context.Context, string, string, time.Duration) ([]string, error) {
 	return nil, nil
 }
 
-// fixedApproval 返回固定批准状态。
+// fixedApproval returns a fixed approval status.
 type fixedApproval struct{ approved bool }
 
 func (f *fixedApproval) CreateApproval(context.Context, *provision.Request, string) (string, error) {
@@ -52,8 +55,10 @@ func (f *fixedApproval) CreateDestroyApproval(context.Context, *provision.Run) (
 }
 func (f *fixedApproval) Approved(context.Context, string) (bool, error) { return f.approved, nil }
 
-// memStore 是 map 背书的 RunStore（测试副本，隔离于 provision 包内同类）。
-// Get 缺失返回 gorm.ErrRecordNotFound——镜像生产 DBStore（映射 404 契约）。
+// memStore is a map-backed RunStore (test copy, kept separate from its
+// counterpart inside the provision package).
+// Get returns gorm.ErrRecordNotFound for misses — mirroring the production
+// DBStore (which maps to the 404 contract).
 type memStore struct {
 	mu   sync.Mutex
 	runs map[string]*provision.Run
@@ -144,7 +149,8 @@ func validSubmitBody() string {
 }
 
 // ---------------------------------------------------------------------------
-// 未配置装配：所有端点如实报 503 provision_not_configured（不假装已开启）。
+// Not configured: every endpoint honestly reports 503 provision_not_configured
+// (no pretending the feature is on).
 // ---------------------------------------------------------------------------
 
 func TestProvisionHandlers_NotConfigured_503(t *testing.T) {
@@ -174,7 +180,8 @@ func TestProvisionHandlers_NotConfigured_503(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// 装配完整：DTO 映射、202 提交、422 校验、503 token、404 运行、409 状态。
+// Fully wired: DTO mapping, 202 submit, 422 validation, 503 token, 404 run,
+// 409 state.
 // ---------------------------------------------------------------------------
 
 func TestProvisionSubmit_Direct_Returns202Applying(t *testing.T) {
@@ -190,10 +197,12 @@ func TestProvisionSubmit_Direct_Returns202Applying(t *testing.T) {
 	require.Contains(t, rec.Body.String(), `"state":"applying"`)
 	require.Contains(t, rec.Body.String(), `"provider":"aws"`)
 	require.Contains(t, rec.Body.String(), `"requestedBy":"alice"`)
-	// 响应不含敏感 token/hub（json:"-" 不落响应）。
+	// The response carries no sensitive token/hub (json:"-" keeps them out of
+	// the response).
 	assert.NotContains(t, rec.Body.String(), "tok-1")
 	assert.NotContains(t, rec.Body.String(), "hub:19090")
-	// 后台 apply 全闭环最终落 failed（emptyRegistry 无注册）——异步终态正确。
+	// The background apply runs to completion and ends failed (emptyRegistry
+	// registers nothing) — the async terminal state is correct.
 	require.Eventually(t, func() bool {
 		runs, _ := store.List(context.Background(), 10)
 		return len(runs) == 1 && runs[0].State == provision.StateFailed
@@ -213,22 +222,24 @@ func TestProvisionSubmit_Validation_422(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "unsupported provider")
 }
 
-// 审核发现：ProvisionSubmit 直接采用 body gameId/env，未与认证 scope 比对
-// ——作用域受限用户可向越权游戏/环境供给云资源。回归：scope 冲突必须 403。
+// Review finding: ProvisionSubmit takes the body's gameId/env directly without
+// comparing against the authenticated scope — a scope-limited user could
+// provision cloud resources for a game/env they do not own. Regression: a scope
+// conflict must yield 403.
 func TestProvisionSubmit_CrossScopeRejected_403(t *testing.T) {
 	store := &memStore{runs: map[string]*provision.Run{}}
 	h := NewHandler(newProvisionService(t, true, false, store))
 	t.Setenv("CROUPIER_PROVISION_TEST_TOKEN", "tok-1")
 
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision", validSubmitBody())
-	// 认证 scope 是 demo/prod，body 也是 demo/prod —— 应放行。
+	// The authenticated scope is demo/prod and so is the body — must pass.
 	ctx.Request = ctx.Request.WithContext(svc.WithGameScope(ctx.Request.Context(),
 		svc.GameScope{GameID: "demo", Env: "prod"}))
 	ctx.Set("username", "alice")
 	h.ProvisionSubmit(ctx)
 	assert.NotEqual(t, http.StatusForbidden, rec.Code, "同 scope 提交不应被拒")
 
-	// body 的 gameId 与认证 scope 冲突 → 403 fail-closed。
+	// The body's gameId conflicts with the authenticated scope → 403 fail-closed.
 	ctx2, rec2 := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision", validSubmitBody())
 	ctx2.Request = ctx2.Request.WithContext(svc.WithGameScope(ctx2.Request.Context(),
 		svc.GameScope{GameID: "other", Env: "prod"}))
@@ -237,9 +248,11 @@ func TestProvisionSubmit_CrossScopeRejected_403(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec2.Code)
 	assert.Contains(t, rec2.Body.String(), "scope_mismatch")
 
-	// 首次提交（direct）已 spawn 异步 apply：写 WorkDir（t.TempDir）后等注册
-	// ~1s 才落终态。等终态再返回，避免 TempDir 清理与后台落盘互踩
-	// （TestMainHeartbeatLoop 同族清理竞态，CI 两连红）。
+	// The first submit (direct) already spawned the async apply: it writes into
+	// WorkDir (t.TempDir) and waits ~1s for registration before reaching a
+	// terminal state. Wait for the terminal state before returning, so TempDir
+	// cleanup cannot race the background writes (same family as the
+	// TestMainHeartbeatLoop cleanup race, two consecutive CI reds).
 	require.Eventually(t, func() bool {
 		runs, _ := store.List(context.Background(), 10)
 		for _, r := range runs {
@@ -252,7 +265,8 @@ func TestProvisionSubmit_CrossScopeRejected_403(t *testing.T) {
 }
 
 func TestProvisionSubmit_MissingToken_503(t *testing.T) {
-	// 不设置 token 环境变量：server 装配不完整，报 503（非客户端输入错误）。
+	// No token env var set: the server wiring is incomplete, so report 503
+	// (not a client input error).
 	h := NewHandler(newProvisionService(t, true, false, nil))
 	t.Setenv("CROUPIER_PROVISION_TEST_TOKEN", "")
 
@@ -291,14 +305,15 @@ func TestProvisionResume_NotApproved_409(t *testing.T) {
 	h := NewHandler(newProvisionService(t, true, false, store)) // approved=false
 	t.Setenv("CROUPIER_PROVISION_TEST_TOKEN", "tok-1")
 
-	// 先建 pending 运行（ticket 策略）——SubmitAsync ticket 走 Submit 非阻塞。
+	// First create a pending run (ticket policy) — SubmitAsync's ticket path
+	// goes through Submit without blocking.
 	submitCtx, submitRec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision",
 		`{"provider":"aws","region":"us-east-1","count":1,"spec":{"instanceType":"t3.micro"},"gameId":"demo","env":"prod","policy":"ticket"}`)
 	h.ProvisionSubmit(submitCtx)
 	require.Equal(t, http.StatusAccepted, submitRec.Code)
 	require.Contains(t, submitRec.Body.String(), `"state":"pending"`)
 
-	// 取真实 pending 运行 id（Submit 自动生成）。
+	// Grab the real pending run id (auto-generated by Submit).
 	require.Eventually(t, func() bool {
 		runs, _ := store.List(context.Background(), 10)
 		return len(runs) == 1
@@ -306,7 +321,8 @@ func TestProvisionResume_NotApproved_409(t *testing.T) {
 	runs, _ := store.List(context.Background(), 10)
 	realID := runs[0].ID
 
-	// 未批准：resume → 409 provision_state_conflict（资源状态冲突）。
+	// Not approved: resume → 409 provision_state_conflict (resource state
+	// conflict).
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision/"+realID+"/resume", "")
 	ctx.Params = gin.Params{{Key: "runId", Value: realID}}
 	h.ProvisionResume(ctx)
@@ -320,8 +336,9 @@ func TestProvisionDestroy_Sync_Transitions(t *testing.T) {
 		ID: "prov-d", State: provision.StateAdopted, CreatedAt: time.Now(),
 	})
 	svc := newProvisionService(t, true, false, store)
-	// 供给运行有工作目录 + main.tf（真实 Destroy 前置检查），inertRunner
-	// 的 Destroy 恒 nil → 状态推进 destroyed。
+	// The provision run has a work dir + main.tf (preconditions of the real
+	// Destroy), and inertRunner's Destroy always returns nil → the state
+	// advances to destroyed.
 	workDir := t.TempDir()
 	svc.svcCtx.Provision.WorkDir = workDir
 	require.NoError(t, os.MkdirAll(workDir+"/prov-d", 0o755))
@@ -337,12 +354,14 @@ func TestProvisionDestroy_Sync_Transitions(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// OPS-002 缩容与排水守卫（数据盘护栏 / 在途任务闸 / 排空门）与护栏端点。
+// OPS-002 scale-down and drain guards (data-disk guardrail / in-flight task
+// gate / drain gate) and the guardrail endpoint.
 // ---------------------------------------------------------------------------
 
-// newProvisionServiceGuarded 构造带可注入 DB（task_runs）与 registry（agent
-// 会话）的 Service，供销毁守卫三闸测试。seedDB 为 nil 则无 DB（空 AgentIDs
-// 的运行不触库）；agents 为 nil 则无 registry（排空门恒过）。
+// newProvisionServiceGuarded builds a Service with an injectable DB (task_runs)
+// and registry (agent sessions) for the three destroy-guard gate tests. A nil
+// seedDB means no DB (runs with empty AgentIDs never touch the database); nil
+// agents means no registry (the drain gate always passes).
 func newProvisionServiceGuarded(t *testing.T, store *memStore, seedDB func(*gorm.DB), agents map[string]*reg.AgentSession) *Service {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -381,7 +400,8 @@ func newProvisionServiceGuarded(t *testing.T, store *memStore, seedDB func(*gorm
 	return NewService(ctx)
 }
 
-// seedProvisionWorkdir 准备运行的工作目录 + main.tf（真实 Destroy 前置检查）。
+// seedProvisionWorkdir prepares the run's work dir + main.tf (preconditions of
+// the real Destroy).
 func seedProvisionWorkdir(t *testing.T, svc *Service, runID string) {
 	t.Helper()
 	workDir := svc.svcCtx.Provision.WorkDir
@@ -413,7 +433,7 @@ func TestProvisionDestroy_InflightTasks_409(t *testing.T) {
 			Provider: provision.ProviderAWS, GameID: "demo", Env: "prod",
 		},
 	})
-	// 目标机 agent-a 有一个 running 在途任务（未排水）。
+	// Target host agent-a has one running in-flight task (not drained).
 	seedDB := func(db *gorm.DB) {
 		require.NoError(t, model.NewTaskRunModel(db).Create(context.Background(), &model.TaskRun{
 			TaskID: "t-inflight", AgentID: "agent-a", GameID: "demo", Env: "prod", Status: "running",
@@ -438,7 +458,8 @@ func TestProvisionDestroy_NotDrained_409(t *testing.T) {
 			Provider: provision.ProviderAWS, GameID: "demo", Env: "prod",
 		},
 	})
-	// agent-a 在线但未 drain（无在途任务，但排空门未过）。
+	// agent-a is online but not drained (no in-flight tasks, yet the drain
+	// gate still fails).
 	agents := map[string]*reg.AgentSession{
 		"agent-a": {AgentID: "agent-a", GameID: "demo", Env: "prod", Draining: false},
 	}
@@ -461,8 +482,8 @@ func TestProvisionDestroy_DrainedClean_200(t *testing.T) {
 			Provider: provision.ProviderAWS, GameID: "demo", Env: "prod",
 		},
 	})
-	// agent-a 已 drain、无在途任务（空 task_runs 表）→ 三闸全过，销毁推进
-	// destroyed。
+	// agent-a is drained with no in-flight tasks (empty task_runs table) → all
+	// three gates pass and destroy advances to destroyed.
 	agents := map[string]*reg.AgentSession{
 		"agent-a": {AgentID: "agent-a", GameID: "demo", Env: "prod", Draining: true},
 	}
@@ -486,21 +507,21 @@ func TestProvisionProtection_Toggle(t *testing.T) {
 	})
 	h := NewHandler(newProvisionServiceGuarded(t, store, nil, nil))
 
-	// 开护栏：true。
+	// Enable the guardrail: true.
 	ctx, rec := newOpsTestContext(http.MethodPut, "/api/v1/ops/provision/prov-t/protection", `{"destroyProtected":true}`)
 	ctx.Params = gin.Params{{Key: "runId", Value: "prov-t"}}
 	h.ProvisionProtection(ctx)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"destroyProtected":true`)
 
-	// 关护栏：false。
+	// Disable the guardrail: false.
 	ctx, rec = newOpsTestContext(http.MethodPut, "/api/v1/ops/provision/prov-t/protection", `{"destroyProtected":false}`)
 	ctx.Params = gin.Params{{Key: "runId", Value: "prov-t"}}
 	h.ProvisionProtection(ctx)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"destroyProtected":false`)
 
-	// 持久化读回：store 中状态与响应一致。
+	// Read back from persistence: the stored state matches the response.
 	got, err := store.Get(context.Background(), "prov-t")
 	require.NoError(t, err)
 	assert.False(t, got.DestroyProtected)
@@ -508,7 +529,7 @@ func TestProvisionProtection_Toggle(t *testing.T) {
 
 func TestProvisionProtection_NonAdopted_409(t *testing.T) {
 	store := &memStore{runs: map[string]*provision.Run{}}
-	// destroyed 状态不允许再改护栏。
+	// A destroyed run must not allow further guardrail changes.
 	_ = store.Create(context.Background(), &provision.Run{
 		ID: "prov-x", State: provision.StateDestroyed, CreatedAt: time.Now(),
 	})
@@ -523,12 +544,14 @@ func TestProvisionProtection_NonAdopted_409(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// OPS-003 审批双模式（workflow）：提交强制 ticket、销毁走申请单、
-// 批准后执行（POST /provision/:runId/destroy）。
+// OPS-003 dual-mode approvals (workflow): submit is forced to ticket, destroy
+// goes through a request ticket, and execution happens after approval
+// (POST /provision/:runId/destroy).
 // ---------------------------------------------------------------------------
 
-// newProvisionServiceWorkflow 构造 workflow 模式 Service（网络级审批双模式：
-// 扩容/销毁均走申请单）。approved 控制审批记录批准状态。
+// newProvisionServiceWorkflow builds a workflow-mode Service (network-level
+// dual approval mode: both scale-up and destroy go through request tickets).
+// approved controls the approval record's approved status.
 func newProvisionServiceWorkflow(t *testing.T, approved bool, store *memStore) *Service {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -558,14 +581,15 @@ func newProvisionServiceWorkflow(t *testing.T, approved bool, store *memStore) *
 	return NewService(ctx)
 }
 
-// TestProvisionSubmit_Workflow_ForcesTicket 校验：workflow 模式客户端即使传
-// direct 也被强制为 ticket（不得绕过审批），响应 pending 且带 approval id。
+// TestProvisionSubmit_Workflow_ForcesTicket verifies that in workflow mode a
+// client sending direct is forced to ticket (approvals cannot be bypassed) and
+// the response is pending with an approval id.
 func TestProvisionSubmit_Workflow_ForcesTicket(t *testing.T) {
 	store := &memStore{runs: map[string]*provision.Run{}}
 	h := NewHandler(newProvisionServiceWorkflow(t, false, store))
 	t.Setenv("CROUPIER_PROVISION_TEST_TOKEN", "tok-1")
 
-	// policy=direct 被 workflow 覆盖为 ticket。
+	// policy=direct is overridden to ticket by workflow mode.
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision", validSubmitBody())
 	h.ProvisionSubmit(ctx)
 
@@ -575,8 +599,9 @@ func TestProvisionSubmit_Workflow_ForcesTicket(t *testing.T) {
 	require.Contains(t, rec.Body.String(), `"approvalID":"approval-t"`)
 }
 
-// TestProvisionDestroy_Workflow_RequestsPending 校验：workflow 模式 DELETE
-// 销毁走申请单：run 推进 destroy_pending，资源未销毁。
+// TestProvisionDestroy_Workflow_RequestsPending verifies that in workflow mode
+// a DELETE destroy goes through a request ticket: the run advances to
+// destroy_pending and the resources are not destroyed.
 func TestProvisionDestroy_Workflow_RequestsPending(t *testing.T) {
 	store := &memStore{runs: map[string]*provision.Run{}}
 	_ = store.Create(context.Background(), &provision.Run{
@@ -594,8 +619,9 @@ func TestProvisionDestroy_Workflow_RequestsPending(t *testing.T) {
 	require.Contains(t, rec.Body.String(), `"destroyApprovalID":"destroy-approval-t"`)
 }
 
-// TestProvisionDestroyResume_NotApproved_409 校验：workflow 销毁申请未批准
-// 时 POST /destroy 返回 409 provision_state_conflict。
+// TestProvisionDestroyResume_NotApproved_409 verifies that when a workflow
+// destroy request has not been approved, POST /destroy returns 409
+// provision_state_conflict.
 func TestProvisionDestroyResume_NotApproved_409(t *testing.T) {
 	store := &memStore{runs: map[string]*provision.Run{}}
 	_ = store.Create(context.Background(), &provision.Run{
@@ -604,13 +630,13 @@ func TestProvisionDestroyResume_NotApproved_409(t *testing.T) {
 	})
 	h := NewHandler(newProvisionServiceWorkflow(t, false, store)) // approved=false
 
-	// 先受理销毁申请。
+	// First accept the destroy request.
 	reqCtx, reqRec := newOpsTestContext(http.MethodDelete, "/api/v1/ops/provision/prov-wr", "")
 	reqCtx.Params = gin.Params{{Key: "runId", Value: "prov-wr"}}
 	h.ProvisionDestroy(reqCtx)
 	require.Equal(t, http.StatusOK, reqRec.Code)
 
-	// 未批准：destroy resume → 409。
+	// Not approved: destroy resume → 409.
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision/prov-wr/destroy", "")
 	ctx.Params = gin.Params{{Key: "runId", Value: "prov-wr"}}
 	h.ProvisionDestroyResume(ctx)
@@ -618,8 +644,9 @@ func TestProvisionDestroyResume_NotApproved_409(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "provision_state_conflict")
 }
 
-// TestProvisionDestroyResume_Approved_200 校验：workflow 销毁申请批准后
-// POST /destroy 执行 terraform destroy 原语并推进 destroyed。
+// TestProvisionDestroyResume_Approved_200 verifies that once a workflow destroy
+// request is approved, POST /destroy runs the terraform destroy primitive and
+// advances to destroyed.
 func TestProvisionDestroyResume_Approved_200(t *testing.T) {
 	store := &memStore{runs: map[string]*provision.Run{}}
 	_ = store.Create(context.Background(), &provision.Run{
@@ -642,8 +669,9 @@ func TestProvisionDestroyResume_Approved_200(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"state":"destroyed"`)
 }
 
-// TestProvisionDestroyResume_NotConfigured_503 校验：未装配引擎时 destroy
-// resume 如实报 503（不假装已开启）。
+// TestProvisionDestroyResume_NotConfigured_503 verifies that destroy resume
+// honestly reports 503 when the engine is not wired up (no pretending the
+// feature is on).
 func TestProvisionDestroyResume_NotConfigured_503(t *testing.T) {
 	h := NewHandler(newProvisionService(t, false, false, nil))
 	ctx, rec := newOpsTestContext(http.MethodPost, "/api/v1/ops/provision/prov-x/destroy", "")

@@ -15,24 +15,29 @@ import (
 	"gorm.io/gorm"
 )
 
-// 本文件收敛 CreateSource/UpdateSource/CreateBinding/DeleteBinding、
-// createUnboundContractsForSource/removeSupersededUnboundContract、
-// unboundFunctionID、RuntimeSources 与 rebuildProposalsForUnboundContracts
-// 的残余错误分支。错误注入全部走两类仓库既定手法：
-//  1. gorm 回调按表名注错（主回调在 db.Error != nil 时短路，SQL 不真正下发）；
-//  2. dashboardservice.SetContractTemplateRegenerator 进程级注入点（模板
-//     重建失败仅告警的两处 warn 分支）。
+// This file collects the remaining error branches of CreateSource/UpdateSource/
+// CreateBinding/DeleteBinding, createUnboundContractsForSource/
+// removeSupersededUnboundContract, unboundFunctionID, RuntimeSources, and
+// rebuildProposalsForUnboundContracts. Error injection relies on the two
+// established repo techniques:
+//  1. gorm callbacks injecting errors by table name (the main callback short-
+//     circuits when db.Error != nil, so the SQL never actually goes out);
+//  2. the dashboardservice.SetContractTemplateRegenerator process-level
+//     injection point (the two warn branches where template rebuild failure
+//     only logs).
 
-// newCoverageFService 复用包内标准测试装配（不收窄连接池：CreateBinding
-// 的 scopedTransaction 持连接期间，事务内契约/提案重建会走根连接池再取
-// 连接，MaxOpenConns(1) 会造成自等死锁——goroutine 转储实证）。
+// newCoverageFService reuses the package's standard test wiring (no connection-
+// pool narrowing: while CreateBinding's scopedTransaction holds a connection,
+// the in-transaction contract/proposal rebuild re-acquires a connection from
+// the root pool, and MaxOpenConns(1) turns that into a self-deadlock —
+// confirmed via goroutine dumps).
 func newCoverageFService(t *testing.T) *Service {
 	t.Helper()
 	return setupOpenAPITestService(t)
 }
 
-// coverageFStatementTable 取当前语句的目标表名（Statement.Table 为空时
-// 回退已解析 schema 的表名）。
+// coverageFStatementTable returns the current statement's target table name
+// (falls back to the parsed schema's table name when Statement.Table is empty).
 func coverageFStatementTable(tx *gorm.DB) string {
 	if tx.Statement == nil {
 		return ""
@@ -46,7 +51,8 @@ func coverageFStatementTable(tx *gorm.DB) string {
 	return ""
 }
 
-// injectCoverageFQueryFailure 目标表的 SELECT 一律失败（快照/查询路径）。
+// injectCoverageFQueryFailure makes every SELECT against the target table fail
+// (snapshot/query paths).
 func injectCoverageFQueryFailure(t *testing.T, db *gorm.DB, table string) {
 	t.Helper()
 	require.NoError(t, db.Callback().Query().Before("gorm:Query").Register("coverage_f_fail_query_"+table, func(tx *gorm.DB) {
@@ -56,7 +62,8 @@ func injectCoverageFQueryFailure(t *testing.T, db *gorm.DB, table string) {
 	}))
 }
 
-// injectCoverageFCreateFailure 目标表的 INSERT 一律失败（落库路径）。
+// injectCoverageFCreateFailure makes every INSERT into the target table fail
+// (persistence path).
 func injectCoverageFCreateFailure(t *testing.T, db *gorm.DB, table string) {
 	t.Helper()
 	require.NoError(t, db.Callback().Create().Before("gorm:Create").Register("coverage_f_fail_create_"+table, func(tx *gorm.DB) {
@@ -66,9 +73,10 @@ func injectCoverageFCreateFailure(t *testing.T, db *gorm.DB, table string) {
 	}))
 }
 
-// injectCoverageFWriteFailure 目标表的软删（DELETE 处理器）与更新（UPDATE
-// 处理器）一律失败——FunctionContract 内嵌 gorm.Model，软删走 DELETE
-// 处理器；两类都覆盖以防模型形态变化。
+// injectCoverageFWriteFailure makes both soft delete (DELETE handler) and
+// update (UPDATE handler) against the target table fail — FunctionContract
+// embeds gorm.Model, so soft deletes go through the DELETE handler; both are
+// covered to guard against model shape changes.
 func injectCoverageFWriteFailure(t *testing.T, db *gorm.DB, table string) {
 	t.Helper()
 	require.NoError(t, db.Callback().Delete().Before("gorm:Delete").Register("coverage_f_fail_delete_"+table, func(tx *gorm.DB) {
@@ -83,8 +91,9 @@ func injectCoverageFWriteFailure(t *testing.T, db *gorm.DB, table string) {
 	}))
 }
 
-// coverageFPlayerListSpec 单操作标准文档：GET /players，operationId
-// player.list，x-resource/x-operation 显式声明（不依赖 REST 分类器推断）。
+// coverageFPlayerListSpec is the single-operation baseline doc: GET /players
+// with operationId player.list and explicit x-resource/x-operation declarations
+// (no reliance on the REST classifier's inference).
 func coverageFPlayerListSpec(t *testing.T) json.RawMessage {
 	t.Helper()
 	return rawSpec(t, map[string]interface{}{
@@ -105,8 +114,9 @@ func coverageFPlayerListSpec(t *testing.T) json.RawMessage {
 	})
 }
 
-// coverageFTwoOpsSpec 双操作文档：在 player.list 之外新增 player.get，
-// 供 UpdateSource 场景产生「本次新建 unbound 契约」。
+// coverageFTwoOpsSpec is a two-operation doc: player.get is added on top of
+// player.list so UpdateSource scenarios produce a "newly created unbound
+// contract".
 func coverageFTwoOpsSpec(t *testing.T) json.RawMessage {
 	t.Helper()
 	return rawSpec(t, map[string]interface{}{
@@ -145,10 +155,13 @@ func coverageFTwoOpsSpec(t *testing.T) json.RawMessage {
 	})
 }
 
-// unboundFunctionID 归一化：非 [a-z0-9._-] 字符替换为 '-'（命中替换分支）；
-// 全部分隔符组成的输入 Trim 后为空（命中空值分支）。
-// 「fn- 前缀」分支（out[0] 非 a-z0-9）恒不可达：Trim 的 cutset ".-_" 恰为
-// 字符集里全部非字母数字成员，非空结果的首字符必属 [a-z0-9]，见包内函数注释。
+// unboundFunctionID normalization: characters outside [a-z0-9._-] are replaced
+// with '-' (exercises the replacement branch); input consisting only of
+// separators trims to empty (exercises the empty branch).
+// The "fn- prefix" branch (out[0] not in a-z0-9) is unreachable: Trim's cutset
+// ".-_" is exactly the set of all non-alphanumeric members of the character
+// set, so the first character of any non-empty result is always in [a-z0-9];
+// see the in-package function comment.
 func TestUnboundFunctionIDNormalization(t *testing.T) {
 	assert.Equal(t, "list-players", unboundFunctionID("List Players"), "空格归一为 '-'")
 	assert.Equal(t, "", unboundFunctionID("..."), "全分隔符 Trim 后为空")
@@ -157,7 +170,8 @@ func TestUnboundFunctionIDNormalization(t *testing.T) {
 	assert.Equal(t, "list.players", unboundFunctionID("List.Players"), "点号保留")
 }
 
-// CreateSource：tracker 基线快照失败（内置模板表查询注入错误）→ 上传中止。
+// CreateSource: tracker baseline snapshot failure (injected error on the builtin
+// template table query) aborts the upload.
 func TestCreateSourceTrackerSnapshotFailure(t *testing.T) {
 	service := newCoverageFService(t)
 	injectCoverageFQueryFailure(t, service.svcCtx.DB, "component_templates")
@@ -169,8 +183,9 @@ func TestCreateSourceTrackerSnapshotFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "snapshot builtin component templates")
 }
 
-// UpdateSource：tracker 基线快照失败 → 更新中止（查找/绑定列表均在注入
-// 表之前完成，错误必须落在 startUploadPipelineTracker 一行）。
+// UpdateSource: tracker baseline snapshot failure aborts the update (lookup and
+// binding list complete before the injected table, so the error must land on
+// the startUploadPipelineTracker line).
 func TestUpdateSourceTrackerSnapshotFailure(t *testing.T) {
 	service := newCoverageFService(t)
 	ctx := openAPITestContext()
@@ -186,8 +201,9 @@ func TestUpdateSourceTrackerSnapshotFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "snapshot builtin component templates")
 }
 
-// CreateSource：收尾管线里「按资源重建页面提案」失败（page_proposals 写入
-// 注错）→ 错误从 rebuildProposalsForUnboundContracts 一路上抛。
+// CreateSource: failure of "rebuild page proposals per resource" in the finish
+// pipeline (injected error on page_proposals writes) — the error propagates all
+// the way up from rebuildProposalsForUnboundContracts.
 func TestCreateSourceFinishPipelineProposalRebuildFailure(t *testing.T) {
 	service := newCoverageFService(t)
 	injectCoverageFCreateFailure(t, service.svcCtx.DB, "page_proposals")
@@ -199,8 +215,9 @@ func TestCreateSourceFinishPipelineProposalRebuildFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "rebuild unbound page proposals")
 }
 
-// UpdateSource：收尾管线里新建契约（player.get）触发提案重建失败 → 错误
-// 从 finishUploadPipeline 上抛为整体更新失败。
+// UpdateSource: creating the new contract (player.get) in the finish pipeline
+// triggers a proposal rebuild failure — the error surfaces from
+// finishUploadPipeline as an overall update failure.
 func TestUpdateSourceFinishPipelineProposalRebuildFailure(t *testing.T) {
 	service := newCoverageFService(t)
 	ctx := openAPITestContext()
@@ -216,8 +233,9 @@ func TestUpdateSourceFinishPipelineProposalRebuildFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "rebuild unbound page proposals")
 }
 
-// CreateSource：unbound 契约落库失败（function_contracts 写入注错）→
-// 按 operation 包装错误上抛，事务回滚。
+// CreateSource: unbound contract persistence failure (injected error on
+// function_contracts writes) — the error is wrapped per operation and returned,
+// and the transaction rolls back.
 func TestCreateSourceUnboundContractWriteFailure(t *testing.T) {
 	service := newCoverageFService(t)
 	injectCoverageFCreateFailure(t, service.svcCtx.DB, "function_contracts")
@@ -228,16 +246,18 @@ func TestCreateSourceUnboundContractWriteFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "create unbound contract for operation player.list")
 
-	// 事务回滚：源行未落库。
+	// Transaction rollback: the source row was not persisted.
 	_, err = service.svcCtx.OpenAPISourceModel.FindByScopeAndSourceID(openAPITestContext(), "demo-game", "development", "")
 	assert.Error(t, err)
 }
 
-// CreateBinding：不同名绑定清理被取代 unbound 契约时删除失败 → 绑定整体
-// 失败（事务回滚，removeSupersededUnboundContract 的错误出口）。
+// CreateBinding: delete failure while cleaning up superseded unbound contracts
+// for a differently-named binding fails the whole binding (transaction rollback;
+// the error exit of removeSupersededUnboundContract).
 func TestCreateBindingSupersededRemovalWriteFailure(t *testing.T) {
 	service := newCoverageFService(t)
-	// 绑定目标：与 operationId（player.list）不同名的运行时函数。
+	// Binding target: a runtime function whose name differs from the
+	// operationId (player.list).
 	require.NoError(t, service.svcCtx.RegistryStore.UpsertAgent(&registry.AgentSession{
 		AgentID:  "agent-players",
 		GameID:   "demo-game",
@@ -262,16 +282,19 @@ func TestCreateBindingSupersededRemovalWriteFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "remove superseded unbound contract player.list")
 }
 
-// UpdateSource 重放：operation 已被手工写入的 provider 绑定取代，重放清理
-// 被取代 unbound 契约时删除失败 → 更新整体失败（上传重放清理的错误出口）。
+// UpdateSource replay: the operation has been superseded by a hand-written
+// provider binding; delete failure while the replay cleans up the superseded
+// unbound contract fails the whole update (the error exit of upload replay
+// cleanup).
 func TestUpdateSourceReplaySupersededRemovalWriteFailure(t *testing.T) {
 	service := newCoverageFService(t)
 	ctx := openAPITestContext()
 	created, err := service.CreateSource(ctx, &OpenAPISourceCreateRequest{Spec: coverageFPlayerListSpec(t)})
 	require.NoError(t, err)
 
-	// 手工补一条 provider 绑定行（绕过 CreateBinding 的即时清理），让重放
-	// 走 boundOperations 取代路径。
+	// Insert a provider binding row manually (bypassing CreateBinding's
+	// immediate cleanup) so the replay takes the boundOperations supersession
+	// path.
 	require.NoError(t, service.svcCtx.OpenAPISourceBindingModel.Upsert(ctx, &model.OpenAPISourceBinding{
 		GameID:      "demo-game",
 		Env:         "development",
@@ -291,17 +314,20 @@ func TestUpdateSourceReplaySupersededRemovalWriteFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "remove superseded unbound contract player.list")
 }
 
-// removeSupersededUnboundContract 的「非 openapi 来源放行」分支：unbound
-// 契约被改成 sdk 来源后，即便同名函数已被 provider 绑定取代也不删。
-// 直接单测调用——端到端走 UpdateSource 重放时，事务内的契约重建链会把
-// source 改回 openapi，掩盖该分支的真实走向。
+// The "non-openapi source is kept" branch of removeSupersededUnboundContract:
+// once the unbound contract's source is changed to sdk, it is not deleted even
+// if the same-named function has been superseded by a provider binding.
+// Called directly as a unit test — in the end-to-end UpdateSource replay, the
+// in-transaction contract rebuild chain changes the source back to openapi,
+// masking the actual flow through this branch.
 func TestRemoveSupersededUnboundContractKeepsNonOpenAPISource(t *testing.T) {
 	service := newCoverageFService(t)
 	ctx := openAPITestContext()
 	_, err := service.CreateSource(ctx, &OpenAPISourceCreateRequest{Spec: coverageFPlayerListSpec(t)})
 	require.NoError(t, err)
 
-	// 把 unbound 契约改成 sdk 来源 → 不满足「unbound 且 openapi 来源」清理判据。
+	// Change the unbound contract's source to sdk — the "unbound with openapi
+	// source" cleanup predicate no longer holds.
 	require.NoError(t, service.svcCtx.DB.Model(&model.FunctionContract{}).
 		Where("game_id = ? AND env = ? AND function_id = ?", "demo-game", "development", "player.list").
 		Update("source", "sdk").Error)
@@ -315,8 +341,8 @@ func TestRemoveSupersededUnboundContractKeepsNonOpenAPISource(t *testing.T) {
 	assert.Equal(t, "sdk", contract.Source)
 }
 
-// removeSupersededUnboundContract 的「契约不存在放行」分支（查询未命中
-// 即无事可做）。
+// The "contract absent is a no-op" branch of removeSupersededUnboundContract
+// (a query miss means there is nothing to do).
 func TestRemoveSupersededUnboundContractNoopWhenAbsent(t *testing.T) {
 	service := newCoverageFService(t)
 	contractService := dashboardservice.NewContractService(service.svcCtx.DB)
@@ -324,7 +350,8 @@ func TestRemoveSupersededUnboundContractNoopWhenAbsent(t *testing.T) {
 		openAPITestContext(), contractService, "demo-game", "development", "ghost.fn"))
 }
 
-// CreateBinding：模板重建器失败仅告警不阻断（提交后的收口语义）。
+// CreateBinding: template regenerator failure only warns and does not block
+// (post-commit closing semantics).
 func TestCreateBindingTemplateRegenFailureWarns(t *testing.T) {
 	service := newCoverageFService(t)
 	dashboardservice.SetContractTemplateRegenerator(func(ctx context.Context, gameID, env string) error {
@@ -346,7 +373,8 @@ func TestCreateBindingTemplateRegenFailureWarns(t *testing.T) {
 	assert.Equal(t, "player.list", binding.Binding.BindingID)
 }
 
-// DeleteBinding：模板重建器失败仅告警不阻断（提交后的收口语义）。
+// DeleteBinding: template regenerator failure only warns and does not block
+// (post-commit closing semantics).
 func TestDeleteBindingTemplateRegenFailureWarns(t *testing.T) {
 	service := newCoverageFService(t)
 	ctx := openAPITestContext()
@@ -373,7 +401,8 @@ func TestDeleteBindingTemplateRegenFailureWarns(t *testing.T) {
 	assert.Equal(t, binding.Binding.BindingID, deleted.Binding.BindingID)
 }
 
-// RuntimeSources：同 scope 两个 provider 会话按 ProviderID 排序输出。
+// RuntimeSources: two provider sessions in the same scope are output sorted
+// by ProviderID.
 func TestRuntimeSourcesSortsMultipleProviders(t *testing.T) {
 	service, ctx := setupOpenAPITestServiceWithPermissions(t, "openapi_sources:read")
 	store := service.svcCtx.RegistryStore
@@ -409,13 +438,16 @@ func TestRuntimeSourcesSortsMultipleProviders(t *testing.T) {
 	assert.Equal(t, 2, resp.Total)
 }
 
-// createUnboundContractsForSource 的空 operationId continue：生产链路上
-// operations 全部经 extractSourceOperations 产出（空 ID 在提取阶段即整源
-// 拒绝），但函数本身对入参无此假设——直测传入空白 operationId 元素验证
-// 静默跳过且不影响后续 operation 的正常建约。
-// （unboundFunctionID 的 "fn-" 前缀分支仍是唯一豁免残留，见
-// docs/development/coverage-exemptions.md：Trim cutset 恰为字符集内全部
-// 非字母数字成员，非空结果首字符必属 [a-z0-9]。）
+// The blank operationId continue in createUnboundContractsForSource: on the
+// production path all operations come out of extractSourceOperations (a blank
+// ID rejects the whole source at extraction time), but the function itself
+// makes no such assumption about its input — this direct test passes a blank
+// operationId element to verify it is silently skipped without affecting
+// normal contract creation for later operations.
+// (The "fn-" prefix branch of unboundFunctionID remains the only exemption,
+// see docs/development/coverage-exemptions.md: Trim's cutset is exactly the
+// set of all non-alphanumeric members of the character set, so the first
+// character of any non-empty result is always in [a-z0-9].)
 func TestCreateUnboundContractsForSourceSkipsBlankOperationID(t *testing.T) {
 	service := newCoverageFService(t)
 	source := &model.OpenAPISource{SpecJSON: string(coverageFPlayerListSpec(t))}
@@ -425,8 +457,9 @@ func TestCreateUnboundContractsForSourceSkipsBlankOperationID(t *testing.T) {
 		[]OpenAPISourceOperation{
 			{OperationID: "   ", Method: "get", Path: "/players"},
 			{OperationID: "player.list", Method: "get", Path: "/players"},
-			// spec 中无对应定义且 path 全为斜杠：DeriveFunctionID 归一出
-			// 空串 → functionID == "" 的防御 continue。
+			// No matching definition in the spec and a path of all slashes:
+			// DeriveFunctionID normalizes to an empty string — the defensive
+			// continue for functionID == "".
 			{OperationID: "ghost.op", Method: "get", Path: "///"},
 		}, nil)
 	require.NoError(t, err)

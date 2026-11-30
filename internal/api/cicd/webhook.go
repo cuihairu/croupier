@@ -17,9 +17,11 @@ import (
 
 var errBadPathID = errorx.NewBadRequest("路径 id 无效")
 
-// WebhookPayload 是外部 CI 系统状态回写的通用轻量契约（generic 字段命名；
-// 各 provider 的原生 webhook 由调用侧（Jenkins HTTP Request step / GitLab
-// / GitHub 侧转发脚本）归一到此形态——平台不做全量原生 payload 解析）。
+// WebhookPayload is the generic lightweight contract for external CI systems
+// writing build status back (generic field naming; each provider's native
+// webhook is normalized into this shape by the calling side — Jenkins HTTP
+// Request step / GitLab / GitHub forwarding scripts — the platform does no
+// full native payload parsing).
 type WebhookPayload struct {
 	Pipeline    string            `json:"pipeline"`
 	ExternalID  string            `json:"externalId"`
@@ -33,13 +35,15 @@ type WebhookPayload struct {
 	Extra       map[string]string `json:"extra"`
 }
 
-// Webhook handles POST /cicd/webhooks/:id —— 外部系统构建状态回写。
+// Webhook handles POST /cicd/webhooks/:id — external systems write build
+// status back.
 //
-// 鉴权：要求请求头 X-CICD-Token 与 integration 配置的 Token 精确匹配
-// （constant-time 比较）。未配置 Token 的接入一律拒绝投递（fail-closed，
-// AUD-COV-001 P1：构建状态可伪造版本/artifact/校验和，无凭据的开放回写
-// 曾是审计确认的越权写入口）。幂等：按 (integration_id, external_id)
-// upsert，重复投递只更新状态。
+// Auth: the X-CICD-Token header must exactly match the Token configured on the
+// integration (constant-time comparison). Integrations with no configured
+// token always reject delivery (fail-closed, AUD-COV-001 P1: build status can
+// forge version/artifact/checksum, and a credential-free open write-back was
+// an audit-confirmed unauthorized write entry). Idempotency: upsert by
+// (integration_id, external_id); duplicate deliveries only update status.
 func (h *Handler) Webhook(c *gin.Context) {
 	id, ok := pathID(c)
 	if !ok {
@@ -63,16 +67,19 @@ type WebhookResponse struct {
 	Build Build `json:"build"`
 }
 
-// IngestWebhook 校验令牌与必填并幂等落库。
+// IngestWebhook validates the token and required fields, then persists
+// idempotently.
 func (s *Service) IngestWebhook(ctx context.Context, integrationID uint, gotToken string, p *WebhookPayload) (*WebhookResponse, error) {
 	row, err := s.integrationByID(ctx, integrationID)
 	if err != nil {
 		return nil, err
 	}
-	// fail-closed：token 未配置 = 拒绝投递，不再退化为开放端点
+	// fail-closed: no token configured = reject delivery, no longer degrade
+	// into an open endpoint
 	want := strings.TrimSpace(row.Token)
 	if want == "" {
-		// AUD-049：denied 路径同样留痕（外部 token 面，actor 记固定机器身份）。
+		// AUD-049: the denied path is logged too (external token surface; actor
+		// records the fixed machine identity).
 		audit.LogWrite(s.svcCtx.AuditService, ctx, audit.EventCicdWebhookDenied,
 			audit.StateDenied, webhookActor, "cicd_integration", fmt.Sprint(row.ID),
 			map[string]interface{}{"reason": "token_unconfigured", "pipeline": p.Pipeline, "externalId": p.ExternalID})
@@ -84,13 +91,17 @@ func (s *Service) IngestWebhook(ctx context.Context, integrationID uint, gotToke
 			map[string]interface{}{"reason": "token_mismatch", "pipeline": p.Pipeline, "externalId": p.ExternalID})
 		return nil, errorx.NewUnauthorized("webhook token 不匹配")
 	}
-	// AUD-043：回写 payload 的 game/env 只可确认 integration 配置，不可注入。
-	// 外部 CI 自报的作用域不可信，此前 integration 未配作用域时 payload 可
-	// 写入任意 scope（跨域写入）。统一 fail-closed：payload 提供作用域时必须
-	// 与 integration 精确一致，否则拒绝；未提供时作用域仅由 integration 派生。
+	// AUD-043: the write-back payload's game/env may only confirm the
+	// integration configuration, never inject. A scope self-reported by the
+	// external CI is untrusted; previously, when an integration had no scope
+	// configured, the payload could write into any scope (cross-domain
+	// write). Uniformly fail-closed: when the payload supplies a scope it must
+	// exactly match the integration, otherwise reject; when absent, the scope
+	// derives solely from the integration.
 	gameID, env, serr := validateWebhookScope(row.GameID, row.Env, p.GameID, p.Env)
 	if serr != nil {
-		// AUD-049：跨 scope / scope 注入回写是外部写入尝试，留痕 denied。
+		// AUD-049: a cross-scope / scope-injection write-back is an external
+		// write attempt; log it as denied.
 		audit.LogWrite(s.svcCtx.AuditService, ctx, audit.EventCicdWebhookDenied,
 			audit.StateDenied, webhookActor, "cicd_integration", fmt.Sprint(row.ID),
 			map[string]interface{}{"reason": "scope_conflict", "pipeline": p.Pipeline, "externalId": p.ExternalID})
@@ -134,7 +145,8 @@ func (s *Service) IngestWebhook(ctx context.Context, integrationID uint, gotToke
 	if err != nil {
 		return nil, err
 	}
-	// AUD-049：成功回写留痕（状态推进是外部 CI 驱动的数据变更）。
+	// AUD-049: successful write-backs are logged (status advance is a data
+	// change driven by the external CI).
 	audit.LogWrite(s.svcCtx.AuditService, ctx, audit.EventCicdWebhookIngest,
 		audit.StateSuccess, webhookActor, "cicd_build", fmt.Sprint(saved.ID),
 		map[string]interface{}{
@@ -144,11 +156,13 @@ func (s *Service) IngestWebhook(ctx context.Context, integrationID uint, gotToke
 	return &WebhookResponse{Build: buildBuildDTO(saved)}, nil
 }
 
-// webhookActor 是外部 CI 回写的固定审计身份（外部系统无平台用户，
-// actor 无法取自 JWT；记录经 eventType + integrationId 关联到具体接入）。
+// webhookActor is the fixed audit identity for external CI write-backs
+// (external systems have no platform user, so actor cannot come from a JWT;
+// records tie back to a specific integration via eventType + integrationId).
 const webhookActor = "cicd-webhook"
 
-// constantTimeEqual 用 crypto/subtle 防时序侧信道（空串一律不等）。
+// constantTimeEqual uses crypto/subtle to prevent timing side channels
+// (empty strings are never equal).
 func constantTimeEqual(a, b string) bool {
 	if len(a) == 0 || len(b) == 0 {
 		return false
@@ -156,17 +170,21 @@ func constantTimeEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// validateWebhookScope 把回写 payload 的 game/env 绑定到 integration 配置
-// （AUD-043）。integration 是作用域的唯一来源（创建/编辑时由授权操作员声明），
-// 外部 CI 的 payload 只能复述确认、不能注入或替换：
+// validateWebhookScope binds the write-back payload's game/env to the
+// integration configuration (AUD-043). The integration is the single source of
+// scope (declared by an authorized operator at create/edit time); the external
+// CI's payload may only restate/confirm it, never inject or replace it:
 //
-//	payload 未提供（空） → 放行，作用域取 integration 配置；
-//	payload 与配置精确一致 → 放行，作用域取 integration 配置；
-//	payload 冲突但 integration 已配该作用域 → 拒绝（跨 scope 回写）；
-//	payload 提供了 integration 未配置的作用域 → 拒绝（scope 注入）。
+//	payload absent (empty) → allow, scope comes from the integration config;
+//	payload exactly matches config → allow, scope comes from the integration
+//	config;
+//	payload conflicts but the integration has that scope configured → reject
+//	(cross-scope write-back);
+//	payload supplies a scope the integration has not configured → reject
+//	(scope injection).
 //
-// 返回 integration 派生的 (gameID, env)，供构建记录落库，payload 值永不被
-// 采信写入。
+// Returns the integration-derived (gameID, env) for persisting the build
+// record; payload values are never trusted for writes.
 func validateWebhookScope(rowGameID, rowEnv, payloadGameID, payloadEnv string) (string, string, error) {
 	rowGameID = strings.TrimSpace(rowGameID)
 	rowEnv = strings.TrimSpace(rowEnv)
@@ -179,7 +197,8 @@ func validateWebhookScope(rowGameID, rowEnv, payloadGameID, payloadEnv string) (
 	return rowGameID, rowEnv, nil
 }
 
-// bindScopeField 校验单个作用域字段：payload 与 integration 配置不一致即拒绝。
+// bindScopeField validates a single scope field: any mismatch between the
+// payload and the integration configuration is rejected.
 func bindScopeField(field, configured, fromPayload string) error {
 	if fromPayload == "" || fromPayload == configured {
 		return nil

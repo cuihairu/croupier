@@ -41,8 +41,9 @@ func (s *Service) Publish(ctx context.Context, req *PagePublishRequest) (*PagePu
 	return s.publishCore(ctx, gameID, env, actor, req)
 }
 
-// publishCore 是 Publish 的核心（无权限/scope/actor 解析），供发布分级
-// （T10 auto 保存即发布）以保存操作者身份复用；乐观锁与页面校验保留。
+// publishCore is the core of Publish (no permission/scope/actor resolution),
+// reused by publish grading (T10 auto, publish-on-save) under the saver's
+// identity; the optimistic lock and page validation are retained.
 func (s *Service) publishCore(ctx context.Context, gameID, env, actor string, req *PagePublishRequest) (*PagePublishResponse, error) {
 	if req.DraftRevision == nil {
 		return nil, errorx.NewBadRequest("draftRevision is required")
@@ -214,9 +215,11 @@ func (s *Service) proposalReplacementForDraft(ctx context.Context, gameID string
 			"requiredFlow": "regenerate PageProposal from FunctionContract/CapabilitySemantics, then regenerate draft",
 		})
 	}
-	// 注：FindByScopeAndKey/FindByScopeAndPageKey 的契约是「无记录时返回
-	// (nil, ErrRecordNotFound)、有记录时返回 (&proposal, nil)」，err == nil 时
-	// proposal 恒非 nil，原 proposal == nil 防御分支为死代码，已删（A 类）。
+	// Note: FindByScopeAndKey/FindByScopeAndPageKey contract is "return
+	// (nil, ErrRecordNotFound) when no record exists, (&proposal, nil)
+	// otherwise", so with err == nil proposal is always non-nil; the original
+	// proposal == nil defensive branch was dead code and has been removed
+	// (category A).
 	if proposal.Status != dbenum.ProposalStatusPending && proposal.Status != dbenum.ProposalStatusAccepted {
 		return proposalReplacement{}, errorx.NewBadRequestWithDetails("PageProposal is not usable for regeneration", map[string]any{
 			"proposalKey": proposal.ProposalKey,
@@ -505,8 +508,9 @@ func (s *Service) RebuildAllProposals(ctx context.Context) (*PageProposalsRebuil
 	if err != nil {
 		return nil, err
 	}
-	// 注：requireScope 成功即保证返回 TrimSpace 后非空的 gameID/env
-	// （见其实现），原此处的重复空值防御分支为死代码，已删（A 类）。
+	// Note: a successful requireScope guarantees non-empty gameID/env after
+	// TrimSpace (see its implementation); the redundant empty-value defensive
+	// branch here was dead code and has been removed (category A).
 
 	contractSvc := contractsvc.NewContractService(s.svcCtx.DB)
 	if err := contractSvc.RebuildAllProposals(ctx, gameID, env); err != nil {
@@ -519,9 +523,10 @@ func (s *Service) RebuildAllProposals(ctx context.Context) (*PageProposalsRebuil
 	return &PageProposalsRebuildResponse{GameID: gameID, Env: env}, nil
 }
 
-// BulkPublish 一键发布全部：先重算提案（拉取最新契约生成），随后将
-// pending 且质量为 ready/basic 的提案逐一 accept-and-publish。
-// 返回发布成功与失败清单（失败的包含原因）。
+// BulkPublish publishes everything in one shot: it first rebuilds proposals
+// (generated from the latest contracts), then accept-and-publishes each
+// pending proposal with ready/basic quality one by one. Returns the published
+// and failed lists (failures include reasons).
 func (s *Service) BulkPublish(ctx context.Context, req *PageBulkRequest) (*PageBulkResult, error) {
 	if err := s.requirePagePublish(ctx); err != nil {
 		return nil, err
@@ -560,17 +565,22 @@ func (s *Service) BulkPublish(ctx context.Context, req *PageBulkRequest) (*PageB
 	return result, nil
 }
 
-// AutoPublishComposite 发布分级（T10/D5，pages.publishReview=auto）：composite
-// 保存链保存成功后调用，跳过人工提案接受直接发布。发布仍要求 pages:publish；
-// env 免审核只豁免人工审核，不豁免发布权限。
+// AutoPublishComposite is publish grading (T10/D5, pages.publishReview=auto):
+// called after the composite save chain saves successfully, skipping manual
+// proposal acceptance and publishing directly. Publishing still requires
+// pages:publish; env review exemption waives only manual review, not the
+// publish permission.
 //
-// 质量门槛不因免审核降低：提案 error 级诊断（HasBlockingDiagnostics）与
-// 页面校验（publishCore 的 validatePageSpec）照常拒绝发布，调用方将错误
-// 降级为人工链提示（保存本身已成功）。
+// Quality gates are not lowered by the review exemption: proposal error-level
+// diagnostics (HasBlockingDiagnostics) and page validation (publishCore's
+// validatePageSpec) still reject the publish, and the caller degrades the
+// error into a manual-chain hint (the save itself already succeeded).
 //
-// 新页面走提案接受发布链（AcceptAndPublishProposal）；已存在页面走
-// 「提案重建草稿 + 发布」组合（与 BulkRepublish 单页路径一致：乐观锁、
-// published_page_specs 快照与 page_versions 历史照常记录）。
+// New pages go through the proposal-accept publish chain
+// (AcceptAndPublishProposal); existing pages go through the
+// "proposal regenerates draft + publish" combination (same as the BulkRepublish
+// single-page path: the optimistic lock, published_page_specs snapshot and
+// page_versions history are recorded as usual).
 func (s *Service) AutoPublishComposite(ctx context.Context, gameID, env, proposalKey string) error {
 	if err := s.requirePagePublish(ctx); err != nil {
 		return err
@@ -600,8 +610,9 @@ func (s *Service) AutoPublishComposite(ctx context.Context, gameID, env, proposa
 		return nil
 	}
 
-	// 已存在页面：提案 → 草稿 → 发布（canonical core 已在上一步执行
-	// pages:publish 检查，actor 取保存操作者）。
+	// Existing page: proposal → draft → publish (the canonical core already
+	// ran the pages:publish check in the previous step; the actor is the
+	// saving operator).
 	actor, err := currentUsername(ctx)
 	if err != nil {
 		return err
@@ -638,8 +649,9 @@ func (s *Service) newInternalProposalServiceForContext(db *gorm.DB) *contractsvc
 	return proposalSvc
 }
 
-// BulkUnpublish 一键下架全部：将 scope 内所有已发布页面逐一下线
-// （复用单页 Unpublish 的真实下线链路：快照停用 + 草稿回退）。
+// BulkUnpublish unpublishes everything in one shot: it takes every published
+// page in the scope offline one by one (reusing the real single-page Unpublish
+// chain: snapshot deactivation + draft fallback).
 func (s *Service) BulkUnpublish(ctx context.Context, req *PageBulkRequest) (*PageBulkResult, error) {
 	if err := s.requirePagePublish(ctx); err != nil {
 		return nil, err
@@ -668,11 +680,14 @@ func (s *Service) BulkUnpublish(ctx context.Context, req *PageBulkRequest) (*Pag
 	return result, nil
 }
 
-// BulkRepublish 一键重新发布（契约变更队列）：对契约已漂移的已发布页面
-// 逐页「重生成草稿 → 发布」，把线上快照拉齐到最新契约。未显式指定
-// pageKeys 时，复用审批收件箱同源的 stale 评估且只取已发布条目——草稿态
-// 的契约变更不在此批量发布（从未上线的页面不应被一键上线）。单页失败
-// 记录原因并继续，不中断其余页面。
+// BulkRepublish republishes in one shot (the contract-change queue): for each
+// published page whose contract has drifted, "regenerate draft → publish"
+// aligns the live snapshot with the latest contracts. When pageKeys is not
+// given explicitly, the stale evaluation shared with the approval inbox is
+// reused and only published entries are taken — contract changes in the draft
+// state are not bulk-published here (a page that never went live should not be
+// put live by a one-shot bulk action). A single-page failure records its
+// reason and continues; other pages are not interrupted.
 func (s *Service) BulkRepublish(ctx context.Context, req *PageBulkRepublishRequest) (*PageBulkResult, error) {
 	if err := s.requirePagePublish(ctx); err != nil {
 		return nil, err
@@ -703,8 +718,9 @@ func (s *Service) BulkRepublish(ctx context.Context, req *PageBulkRepublishReque
 
 	result := &PageBulkResult{Total: len(pageKeys)}
 	for _, pageKey := range pageKeys {
-		// regenerateDraft 带乐观锁：按当前草稿版本重生成；并发修改会在此
-		// 冲突失败并记入 failed（与单页流程语义一致）。
+		// regenerateDraft carries the optimistic lock: it regenerates against
+		// the current draft version; concurrent edits conflict-fail here and are
+		// recorded in failed (same semantics as the single-page flow).
 		p, err := s.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, gameID, env, pageKey)
 		if err != nil {
 			result.Failed = append(result.Failed, map[string]string{
@@ -731,7 +747,8 @@ func (s *Service) BulkRepublish(ctx context.Context, req *PageBulkRepublishReque
 			})
 			continue
 		}
-		// BulkRepublish 已验 pages:publish；逐页复用显式入口保证语义一致。
+		// BulkRepublish already validated pages:publish; reusing the explicit
+		// entry per page keeps the semantics consistent.
 		if _, err := s.publishFromEntry(ctx, pagePublishEntry{
 			Caller:           pagePublishCallerRepublish,
 			Actor:            actor,
@@ -751,13 +768,17 @@ func (s *Service) BulkRepublish(ctx context.Context, req *PageBulkRepublishReque
 	return result, nil
 }
 
-// SeedDemoData 填充演示数据（F：演示站点）：
-//  1. Terms 词条字典写入 resource/operation 显示名；
-//  2. RebuildAllProposals 按已注册契约重算提案（Terms 生效）；
-//  3. 一键发布全部 ready/basic 提案（复用 BulkPublish 真实发布链路）；
-//  4. 伪造演示注册警告（registry 内存存储）供 /functions/warnings 验证。
+// SeedDemoData seeds demo data (F: demo site):
+//  1. Terms dictionary entries write resource/operation display names;
+//  2. RebuildAllProposals recomputes proposals from registered contracts
+//     (Terms take effect);
+//  3. publishes all ready/basic proposals in one shot (reusing BulkPublish's
+//     real publish chain);
+//  4. fabricates demo registry warnings (registry in-memory store) for
+//     /functions/warnings verification.
 //
-// 幂等性：Terms/警告按 key upsert；已发布提案跳过。只动 demo-game scope。
+// Idempotence: Terms/warnings are upserted by key; already-published proposals
+// are skipped. Only the demo-game scope is touched.
 func (s *Service) SeedDemoData(ctx context.Context, req *PageSeedDemoRequest) (*PageSeedDemoResponse, error) {
 	gameID, env, err := requireScope(ctx)
 	if err != nil {
@@ -775,10 +796,10 @@ func (s *Service) SeedDemoData(ctx context.Context, req *PageSeedDemoRequest) (*
 	return &PageSeedDemoResponse{Summary: summary}, nil
 }
 
-// PageSeedDemoRequest 演示数据填充请求。
+// PageSeedDemoRequest is the demo-data seeding request.
 type PageSeedDemoRequest struct{}
 
-// PageSeedDemoResponse 演示数据填充结果摘要。
+// PageSeedDemoResponse is the demo-data seeding result summary.
 type PageSeedDemoResponse struct {
 	Summary map[string]interface{} `json:"summary"`
 }

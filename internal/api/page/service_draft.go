@@ -19,11 +19,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// pageInvolvedResources 计算一个页面涉及的资源集合（OPEN-ISSUES #30）：
-// resourceKey 列 ∪ 各 binding 函数契约的 resourceKey，去重升序。关联在读时
-// 从 SpecJSON 现算、不落列——page_specs 量级为每 scope 几十行，且加列要走
-// goose 编号迁移（见 CLAUDE.md 迁移契约），收益不抵风险；SpecJSON 解析失败
-// 时退化为仅 resourceKey 列（不阻断列表）。
+// pageInvolvedResources computes the set of resources involved in a page
+// (OPEN-ISSUES #30): the resourceKey column unioned with the resourceKey of
+// each binding's function contract, deduplicated and sorted ascending. The
+// association is computed on read from SpecJSON rather than persisted in a
+// column — page_specs holds only tens of rows per scope, and adding a column
+// requires a numbered goose migration (see the migration contract in
+// CLAUDE.md), so the benefit does not justify the risk; if SpecJSON parsing
+// fails, fall back to the resourceKey column alone (never block the list).
 func (s *Service) pageInvolvedResources(p model.PageSpec, functionResources map[string]string) []string {
 	seen := map[string]struct{}{}
 	add := func(key string) {
@@ -49,8 +52,9 @@ func (s *Service) pageInvolvedResources(p model.PageSpec, functionResources map[
 	return out
 }
 
-// functionResourceIndex 建 functionID → resourceKey 映射（空资源不入表）。
-// 函数契约表按 scope 一次读取，供关联计算复用。
+// functionResourceIndex builds a functionID → resourceKey map (empty resource
+// keys are skipped). Function contracts are read once per scope and reused by
+// association computations.
 func (s *Service) functionResourceIndex(ctx context.Context, gameID, env string) map[string]string {
 	index := map[string]string{}
 	if s == nil || s.svcCtx == nil || s.svcCtx.DB == nil {
@@ -77,8 +81,9 @@ func (s *Service) ListDrafts(ctx context.Context, req *PageDraftListRequest) (*P
 		return nil, err
 	}
 
-	// 条件下推：status 直接走 SQL（ListByScopeAndStatus）；资源关联与关键词
-	// 依赖 SpecJSON/函数契约，在 scope 候选集上过滤（OPEN-ISSUES #30）。
+	// Predicate pushdown: status goes straight to SQL (ListByScopeAndStatus);
+	// resource association and keyword filtering depend on SpecJSON/function
+	// contracts and run over the scope's candidate set (OPEN-ISSUES #30).
 	var pages []model.PageSpec
 	if strings.TrimSpace(req.Status) != "" {
 		pages, err = s.svcCtx.PageSpecModel.ListByScopeAndStatus(ctx, gameID, env, strings.TrimSpace(req.Status))
@@ -141,8 +146,9 @@ func (s *Service) ListDrafts(ctx context.Context, req *PageDraftListRequest) (*P
 	}, nil
 }
 
-// normalizePageDraftPaging 收敛非法分页参数：page<1→1；pageSize 缺省 20、上限 200。
-// 非法值钳制而非 400——过滤语义不受影响，只是窗口大小。
+// normalizePageDraftPaging clamps invalid paging params: page<1 → 1; pageSize
+// defaults to 20 with a cap of 200. Invalid values are clamped instead of
+// rejected with 400 — filtering semantics are unaffected, only window size.
 func normalizePageDraftPaging(page, pageSize int) (int, int) {
 	if page < 1 {
 		page = 1
@@ -165,7 +171,8 @@ func containsString(items []string, want string) bool {
 	return false
 }
 
-// draftMatchesKeyword 大小写不敏感子串匹配 pageKey / 各 locale 标题 / 涉及资源。
+// draftMatchesKeyword matches pageKey / per-locale titles / involved resources
+// with case-insensitive substring matching.
 func draftMatchesKeyword(p model.PageSpec, resources []string, keyword string) bool {
 	if strings.Contains(strings.ToLower(p.PageKey), keyword) {
 		return true
@@ -201,8 +208,10 @@ func (s *Service) Resources(ctx context.Context) (*PageResourcesResponse, error)
 		return nil, err
 	}
 
-	// 聚合口径与列表过滤同源（#30）：按页面涉及资源展开计数——多资源页在
-	// 每个涉及资源下计一次（一页多资源是常态），空关联页面不成项。
+	// The aggregation uses the same source as the list filter (#30): count by
+	// expanding each page into its involved resources — a multi-resource page
+	// counts once under each involved resource (one page with several resources
+	// is the norm), while pages with no association produce no entry.
 	functionResources := s.functionResourceIndex(ctx, gameID, env)
 	counts := make(map[string]int)
 	for i := range pages {
@@ -316,8 +325,9 @@ func (s *Service) SaveDraft(ctx context.Context, req *PageSaveRequest) (*PageSav
 	}
 	pageSpec.Title = title
 	pageSpec.Description = normalizeLocaleKeys(req.Description)
-	// 分类名称（category.labels）已由菜单系统接管（T-M8）：请求里的
-	// labels 一律丢弃，仅保留 category.key 作为分组定位键。
+	// Category labels (category.labels) are now owned by the menu system
+	// (T-M8): labels in the request are dropped entirely; only category.key is
+	// kept as the grouping locator key.
 	pageSpec.Category = spec.PageCategorySpec{
 		Key:   categoryKey,
 		Order: req.Category.Order,
@@ -366,8 +376,9 @@ func (s *Service) SaveDraft(ctx context.Context, req *PageSaveRequest) (*PageSav
 			UpdatedBy:     actor,
 			UpdatedAt:     now,
 		}
-		// SetTitle 恒返回 nil（model 层实现为 `b, _ := json.Marshal(
-		// map[string]string)`，无出错路径），err 检查已删。
+		// SetTitle always returns nil (the model layer is implemented as
+		// `b, _ := json.Marshal(map[string]string)` with no error path), so the
+		// err check has been removed.
 		_ = ps.SetTitle(title)
 
 		if existing != nil {
@@ -378,8 +389,10 @@ func (s *Service) SaveDraft(ctx context.Context, req *PageSaveRequest) (*PageSav
 			ps.BaseProposalKey = existing.BaseProposalKey
 			ps.BaseProposalVersion = existing.BaseProposalVersion
 			ps.DraftRevision = existing.DraftRevision + 1
-			// 菜单挂载是独立 API 维护的运营属性，SaveDraft 全列覆盖时必须
-			// 原样保留，否则每次保存都会静默解除页面的菜单关联。
+			// Menu attachment is an operational property maintained by a
+			// separate API; a full-column SaveDraft overwrite must preserve it
+			// as-is, otherwise every save would silently detach the page's
+			// menu association.
 			ps.MenuID = existing.MenuID
 		} else {
 			ps.CreatedAt = now
@@ -422,9 +435,11 @@ func (s *Service) RegenerateDraft(ctx context.Context, req *PageRegenerateReques
 	return s.regenerateDraft(ctx, req)
 }
 
-// regenerateDraft 是 RegenerateDraft 的核心逻辑，不做权限检查——单页入口
-// 已校验 pages:edit；批量入口（BulkRepublish）以自身的 pages:publish 门禁
-// 覆盖整个操作（与 BulkPublish→AcceptAndPublishProposal 同一先例）。
+// regenerateDraft is the core logic behind RegenerateDraft and performs no
+// permission check itself — the single-page entry already validated
+// pages:edit; the bulk entry (BulkRepublish) covers the whole operation with
+// its own pages:publish gate (same precedent as
+// BulkPublish→AcceptAndPublishProposal).
 func (s *Service) regenerateDraft(ctx context.Context, req *PageRegenerateRequest) (*PageRegenerateResponse, error) {
 	gameID, env, err := requireScope(ctx)
 	if err != nil {
@@ -520,10 +535,12 @@ func (s *Service) regenerateDraft(ctx context.Context, req *PageRegenerateReques
 	}, nil
 }
 
-// identityFieldLookup 返回 resourceKey → identity 字段名的查询闭包
-// （S2：sync-selectors required 补齐的语义命中数据源，页面级缓存一次）。
-// 查询失败/记录缺失一律容错为未命中——语义缺失只意味着回落 form 同名
-// 路径（现状），不应阻断同步。
+// identityFieldLookup returns a lookup closure mapping resourceKey → identity
+// field name (S2: the semantic-hit data source backing the required-assignment
+// completion in sync-selectors, cached once per page). Query failures and
+// missing records are always tolerated as a miss — a missing semantic only
+// means falling back to the existing same-name form path and must not block
+// the sync.
 func (s *Service) identityFieldLookup(ctx context.Context, gameID, env string) func(string) (string, bool) {
 	cache := map[string]string{}
 	return func(resourceKey string) (string, bool) {
@@ -544,12 +561,15 @@ func (s *Service) identityFieldLookup(ctx context.Context, gameID, env string) f
 	}
 }
 
-// SyncSelectors 一键同步 stale selector：对草稿逐 binding 跑
-// spec.PlanBindingSelectorSync（dry-run 与 apply 共用同一 planner），
-// 只修受影响的 assignment、保留全部未受影响定制。dryRun=true 只出报告
-// 不落库；apply 走 SaveDraft 同款乐观锁（事务内 revision 重查）+ PageVersion。
-// 同步不自动 publish（pages:publish 权限与审批语义分离），同步后的发布级
-// 校验结果放在 remainingDiagnostics 由调用方呈现。
+// SyncSelectors syncs stale selectors in one shot: it runs
+// spec.PlanBindingSelectorSync per binding on the draft (dry-run and apply
+// share the same planner), fixing only affected assignments while keeping all
+// unaffected customizations. With dryRun=true it only produces a report and
+// never writes; apply uses the same optimistic lock as SaveDraft (revision
+// re-read inside the transaction) plus a PageVersion entry. Sync does not
+// auto-publish (pages:publish permission and approval semantics stay
+// separate); the post-sync publish-level validation results are surfaced to
+// the caller via remainingDiagnostics.
 func (s *Service) SyncSelectors(ctx context.Context, req *PageSyncSelectorsRequest) (*PageSyncSelectorsResponse, error) {
 	if err := s.requirePageEdit(ctx); err != nil {
 		return nil, err
@@ -584,11 +604,13 @@ func (s *Service) SyncSelectors(ctx context.Context, req *PageSyncSelectorsReque
 	return resp, err
 }
 
-// syncSelectorsCore 是单页 selector 同步的核心（planner 循环 + 发布级
-// 校验 + apply 事务）。外壳（权限/scope/乐观锁前置校验）由调用方负责：
-// 单页 SyncSelectors 要求调用方提供 draftRevision；BulkSyncSelectors 由
-// 服务端读取当前草稿 revision 后调用（并发冲突在核心的事务内重查处
-// 409，调用方按页计失败继续）。
+// syncSelectorsCore is the core of single-page selector sync (planner loop +
+// publish-level validation + apply transaction). The shell (permission/scope/
+// optimistic-lock pre-checks) is the caller's responsibility: single-page
+// SyncSelectors requires the caller to supply draftRevision; BulkSyncSelectors
+// is invoked after the server reads the current draft revision (concurrent
+// conflicts re-check inside the core transaction and surface as 409; the
+// caller counts failures per page and continues).
 func (s *Service) syncSelectorsCore(ctx context.Context, gameID, env, actor string, p *model.PageSpec, bindingIDs []string, dryRun bool, providedRevision int) (*PageSyncSelectorsResponse, error) {
 	plan, err := s.planSelectorSync(ctx, gameID, env, p, bindingIDs)
 	if err != nil {
@@ -609,9 +631,11 @@ func (s *Service) syncSelectorsCore(ctx context.Context, gameID, env, actor stri
 		}, nil
 	}
 
-	// 幂等护栏（仅系统愈合循环）：无 selector 修复且无 manual 项时不落
-	// 草稿——后台循环每 5 分钟一轮，不能让无变化页面反复 bump revision。
-	// 用户/bulk 路径保持「同步必落草稿」旧契约（覆盖写语义与错误路径不变）。
+	// Idempotence guard (heal loop only): with no selector fixes and no manual
+	// entries, skip persisting the draft — the background loop runs every 5
+	// minutes and must not repeatedly bump the revision of unchanged pages.
+	// User/bulk paths keep the legacy "sync always persists the draft"
+	// contract (overwrite-write semantics and error paths unchanged).
 	if actor == staleHealActor && countChangedBindings(reports) == 0 && countManualEntries(reports) == 0 {
 		return &PageSyncSelectorsResponse{
 			PageKey:        p.PageKey,
@@ -637,8 +661,10 @@ func (s *Service) syncSelectorsCore(ctx context.Context, gameID, env, actor stri
 		return nil, err
 	}
 	err = s.withPageTransaction(ctx, func(txCtx context.Context, pageModel *model.PageSpecModel, _ *model.PublishedPageSpecModel, versionModel *model.PageVersionModel) error {
-		// 事务内重查 revision（SaveDraft 同款乐观锁）：planner 运行期间
-		// 草稿可能被并发保存，直接落库会静默冲掉他人定制。
+		// Re-read the revision inside the transaction (same optimistic lock as
+		// SaveDraft): the draft may be saved concurrently while the planner
+		// runs, and writing through blindly would silently clobber someone
+		// else's customizations.
 		current, err := pageModel.FindByScopeAndPageKey(txCtx, gameID, env, p.PageKey)
 		if err != nil {
 			return err
@@ -688,8 +714,9 @@ func (s *Service) syncSelectorsCore(ctx context.Context, gameID, env, actor stri
 	}, nil
 }
 
-// planSelectorSync 只规划不改库，dry-run、草稿同步与系统愈合共享同一
-// selector/governance 决策，避免不同入口产生不同步的修复语义。
+// planSelectorSync only plans and never writes, so dry-run, draft sync and the
+// heal loop share the same selector/governance decisions, preventing divergent
+// fix semantics across entry points.
 func (s *Service) planSelectorSync(ctx context.Context, gameID, env string, p *model.PageSpec, bindingIDs []string) (*selectorSyncPlan, error) {
 	pageSpec, err := pageSpecFromModel(p)
 	if err != nil {
@@ -761,10 +788,13 @@ func (s *Service) planSelectorSync(ctx context.Context, gameID, env string, p *m
 	}, nil
 }
 
-// autoPublishAfterSync 是「自动化收口」（2026-09）：单页同步成功且
-// selector 全部适配（无 manual 遗留）、页面已发布时，自动接续发布，
-// 刷新契约快照并恢复控制台执行——用户不再需要「同步 → 发布」两步。
-// 发布权限缺失或发布失败降级为 AutoPublishError 提示，草稿保持已同步。
+// autoPublishAfterSync implements "automation closing the loop" (2026-09):
+// when a single-page sync succeeds with all selectors adapted (no manual
+// leftovers) and the page is published, publish automatically follows,
+// refreshing the contract snapshot and restoring console execution — users no
+// longer need the two-step "sync → publish". Missing publish permission or a
+// failed publish degrades to an AutoPublishError notice; the draft stays
+// synced.
 func (s *Service) autoPublishAfterSync(ctx context.Context, resp *PageSyncSelectorsResponse, gameID, env, actor string, publishedVersion int, draftRevision int) {
 	if resp == nil || !resp.Applied || publishedVersion == 0 || countManualEntries(resp.SyncedBindings) > 0 {
 		return
@@ -795,8 +825,9 @@ type selectorSyncPlan struct {
 	remaining []spec.Diagnostic
 }
 
-// publishedContractsForSync 取最新发布快照的 binding contract（prev
-// 精确性判定与不可修项透传都需要）；无发布历史的页返回空 map。
+// publishedContractsForSync fetches binding contracts from the latest publish
+// snapshot (needed both for prev-accuracy checks and for passing through
+// unfixable items); pages with no publish history return an empty map.
 func (s *Service) publishedContractsForSync(ctx context.Context, p *model.PageSpec) map[string]spec.BindingContractSnapshot {
 	out := map[string]spec.BindingContractSnapshot{}
 	if s == nil || s.svcCtx == nil || s.svcCtx.PublishedPageSpecModel == nil || p == nil || p.PublishedVersion == 0 {
@@ -855,15 +886,20 @@ func (s *Service) findDraft(ctx context.Context, pageKey string) (*model.PageSpe
 	return p, nil
 }
 
-// BulkSyncSelectors 批量同步 stale selector（契约变更队列的草稿侧收口）：
-// 逐页跑与单页 SyncSelectors 同源的 planner/apply 核心。与单页的差异：
-//   - pageKeys 为空时取审批收件箱 ContractChanges 的全部 pageKey
-//     （published 与 draft 都取——同步只动草稿，上线仍走 bulk-republish）；
-//   - revision 由服务端读取当前草稿版本（并发修改在核心事务内 409，
-//     按页计入 Failed 继续，不中断其余页面）；
-//   - 先 dry-run 判定：存在 Manual（governance/version 等不可由 selector
-//     同步修复的漂移）的页面整体 Skipped 并透传诊断，不做半吊子同步；
-//   - 严格只写 draft（published_page_specs 不动），不自动 publish。
+// BulkSyncSelectors syncs stale selectors in bulk (the draft-side closing of
+// the contract-change queue): it runs the same planner/apply core as
+// single-page SyncSelectors, page by page. Differences from single-page:
+//   - when pageKeys is empty, take all pageKeys from the approval inbox's
+//     ContractChanges (both published and draft — sync only touches drafts;
+//     going live still goes through bulk-republish);
+//   - revision is read by the server from the current draft (concurrent edits
+//     produce a 409 inside the core transaction, counted per page in Failed
+//     while the remaining pages continue);
+//   - a dry-run gate first: pages with Manual entries (drift that selector
+//     sync cannot fix, e.g. governance/version) are skipped entirely with
+//     diagnostics passed through — no half-applied syncs;
+//   - strictly draft-only writes (published_page_specs untouched), no auto
+//     publish.
 func (s *Service) BulkSyncSelectors(ctx context.Context, req *PageBulkSyncSelectorsRequest) (*PageBulkSyncSelectorsResult, error) {
 	if err := s.requirePageEdit(ctx); err != nil {
 		return nil, err
@@ -877,8 +913,9 @@ func (s *Service) BulkSyncSelectors(ctx context.Context, req *PageBulkSyncSelect
 		return nil, err
 	}
 
-	// pageKey 去重：Inbox 的 ContractChanges 对同一页面可能同时挂
-	// published 与 draft 两条变更；重复同步会因 revision 过期产生伪 409。
+	// Dedupe pageKeys: the inbox's ContractChanges may attach both a published
+	// and a draft change for the same page; a duplicate sync would produce a
+	// spurious 409 because the revision is stale.
 	pageKeys := make([]string, 0, len(req.PageKeys))
 	seen := map[string]bool{}
 	appendKey := func(key string) {
@@ -912,8 +949,9 @@ func (s *Service) BulkSyncSelectors(ctx context.Context, req *PageBulkSyncSelect
 			})
 			continue
 		}
-		// dry-run 判定：Manual 非空（不可由 selector 同步修复的漂移）→
-		// 整页跳过并透传诊断，由人工决定重绑定/下线/重发布。
+		// Dry-run gate: non-empty Manual (drift that selector sync cannot fix)
+		// → skip the whole page and pass diagnostics through; a human decides
+		// whether to rebind, retire, or republish.
 		dry, err := s.syncSelectorsCore(ctx, gameID, env, actor, p, nil, true, p.DraftRevision)
 		if err != nil {
 			result.Failed = append(result.Failed, map[string]string{
@@ -942,8 +980,8 @@ func (s *Service) BulkSyncSelectors(ctx context.Context, req *PageBulkSyncSelect
 	return result, nil
 }
 
-// collectManualDiagnostics 汇总各 binding 报告里的 Manual 诊断（批量
-// 同步的跳过原因透传）。
+// collectManualDiagnostics aggregates the Manual diagnostics across binding
+// reports (the pass-through reason for bulk-sync skips).
 func collectManualDiagnostics(reports []spec.BindingSelectorSyncReport) []spec.Diagnostic {
 	var manual []spec.Diagnostic
 	for _, report := range reports {

@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// seedPageDraft 落一条指定 resourceKey 的草稿（不发布）。
+// seedPageDraft saves a draft with the given resourceKey (not published).
 func seedPageDraft(t *testing.T, service *Service, ctx context.Context, pageKey, resourceKey string, categoryKeys ...string) {
 	t.Helper()
 	categoryKey := resourceKey
@@ -37,13 +37,15 @@ func seedPageDraft(t *testing.T, service *Service, ctx context.Context, pageKey,
 	require.NoError(t, err)
 }
 
-// listDraftSummaries 以指定 query 走 handler 层拉取草稿列表并解码 items。
+// listDraftSummaries pulls the draft list through the handler layer with the
+// given query and decodes items.
 func listDraftSummaries(t *testing.T, service *Service, ctx context.Context, query string) []spec.PageSpecDraftSummary {
 	t.Helper()
 	return decodeListResponse(t, service, ctx, query).Items
 }
 
-// decodeListResponse 解码完整分页响应（#30：items + total/page/pageSize）。
+// decodeListResponse decodes the full paginated response (#30: items +
+// total/page/pageSize).
 func decodeListResponse(t *testing.T, service *Service, ctx context.Context, query string) PageDraftListResponse {
 	t.Helper()
 	ginCtx, rec := newTestContext(http.MethodGet, "/api/v1/pages"+query, "")
@@ -56,8 +58,9 @@ func decodeListResponse(t *testing.T, service *Service, ctx context.Context, que
 	return body
 }
 
-// seedBoundPage 落一条带 player 函数 binding 的页面：列上 resourceKey 可为空，
-// 关联资源经 binding 函数契约推导（#30 多资源页形态）。
+// seedBoundPage saves a page carrying player function bindings: resourceKey
+// may be empty on the column, with associated resources derived from the
+// binding function contracts (#30 multi-resource page shape).
 func seedBoundPage(t *testing.T, service *Service, ctx context.Context, pageKey, resourceKey string, categoryKeys ...string) {
 	t.Helper()
 	categoryKey := resourceKey
@@ -78,9 +81,10 @@ func seedBoundPage(t *testing.T, service *Service, ctx context.Context, pageKey,
 	require.NoError(t, err)
 }
 
-// TestHandler_ListDrafts_ResourceKeyQueryFilters 修复前红：handler 从未把
-// query 绑进 PageDraftListRequest，resourceKey 参数被静默忽略
-// （OPEN-ISSUES #13/#30 病灶）。修复后：?resourceKey= 只返回该资源页面。
+// TestHandler_ListDrafts_ResourceKeyQueryFilters was red before the fix: the
+// handler never bound the query into PageDraftListRequest, so the resourceKey
+// parameter was silently ignored (the OPEN-ISSUES #13/#30 defect). After the
+// fix: ?resourceKey= returns only that resource's pages.
 func TestHandler_ListDrafts_ResourceKeyQueryFilters(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedPageDraft(t, service, ctx, "player.manage", "player")
@@ -92,12 +96,14 @@ func TestHandler_ListDrafts_ResourceKeyQueryFilters(t *testing.T) {
 	assert.Equal(t, "player", items[0].ResourceKey)
 }
 
-// TestHandler_ListDrafts_StatusQueryFilters 同型回归：status 参数绑定。
+// TestHandler_ListDrafts_StatusQueryFilters is the same-shape regression for
+// the status parameter binding.
 func TestHandler_ListDrafts_StatusQueryFilters(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit", "pages:publish")
 	seedPageDraft(t, service, ctx, "guild.manage", "guild")
 
-	// player.manage 保存后发布；draft 状态过滤应只剩 guild.manage
+	// player.manage is saved then published; the draft status filter should
+	// leave only guild.manage
 	revision := 0
 	saveResp, err := service.SaveDraft(ctx, &PageSaveRequest{
 		PageKey:       "player.manage",
@@ -118,28 +124,31 @@ func TestHandler_ListDrafts_StatusQueryFilters(t *testing.T) {
 	assert.Equal(t, "guild.manage", items[0].PageKey)
 }
 
-// TestService_Resources_AggregatesPageCounts 服务端聚合下拉选项：scope 内
-// 页面涉及资源 + 页面数，空 resource 不成项（OPEN-ISSUES #13）。
+// TestService_Resources_AggregatesPageCounts covers the server-side aggregation
+// behind the dropdown options: resources touched by in-scope pages + page
+// counts; an empty resource does not become an item (OPEN-ISSUES #13).
 func TestService_Resources_AggregatesPageCounts(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedPageDraft(t, service, ctx, "player.manage", "player")
 	seedPageDraft(t, service, ctx, "player.stats", "player")
 	seedPageDraft(t, service, ctx, "guild.manage", "guild")
-	// 无资源页面（组合页等）不进聚合
+	// Pages without a resource (composite pages, etc.) are not aggregated
 	seedPageDraft(t, service, ctx, "mixed.board", "", "mixed")
 
 	resp, err := service.Resources(ctx)
 	require.NoError(t, err)
 	require.Len(t, resp.Items, 2)
-	// 排序稳定：resourceKey 升序
+	// Stable ordering: ascending resourceKey
 	assert.Equal(t, "guild", resp.Items[0].ResourceKey)
 	assert.Equal(t, 1, resp.Items[0].PageCount)
 	assert.Equal(t, "player", resp.Items[1].ResourceKey)
 	assert.Equal(t, 2, resp.Items[1].PageCount)
 }
 
-// TestService_Resources_ScopeIsolated 不同 scope 的页面不进聚合。
-// （SaveDraft 的权限按 scope 校验，跨 scope 行直插模型层。）
+// TestService_Resources_ScopeIsolated keeps pages from other scopes out of the
+// aggregation.
+// (SaveDraft's permission check is scope-based, so a cross-scope row is
+// inserted straight into the model layer.)
 func TestService_Resources_ScopeIsolated(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedPageDraft(t, service, ctx, "player.manage", "player")
@@ -160,7 +169,8 @@ func TestService_Resources_ScopeIsolated(t *testing.T) {
 	assert.Equal(t, "player", resp.Items[0].ResourceKey)
 }
 
-// TestResourcesRouteRegistered 静态段路由存在且优先于 /:pageKey。
+// TestResourcesRouteRegistered static-segment routes exist and take priority
+// over /:pageKey.
 func TestResourcesRouteRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
@@ -174,15 +184,16 @@ func TestResourcesRouteRegistered(t *testing.T) {
 	t.Fatal("GET /api/v1/pages/resources is not registered")
 }
 
-// TestService_ListDrafts_PaginationServerSide 分页由服务端执行（#30）：
-// 缺省窗口 20、total 为过滤后命中总数、非法参数钳制、越界页返回空集。
+// TestService_ListDrafts_PaginationServerSide pagination runs server-side
+// (#30): default window of 20, total is the filtered hit count, invalid
+// parameters clamped, out-of-range pages return an empty set.
 func TestService_ListDrafts_PaginationServerSide(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	for i := 1; i <= 25; i++ {
 		seedPageDraft(t, service, ctx, fmt.Sprintf("bulk.%02d", i), "bulk")
 	}
 
-	// 缺省：page=1 / pageSize=20，total 是全量命中数
+	// Default: page=1 / pageSize=20, total is the full hit count
 	resp := decodeListResponse(t, service, ctx, "")
 	assert.Equal(t, 25, resp.Total)
 	assert.Equal(t, 1, resp.Page)
@@ -190,7 +201,7 @@ func TestService_ListDrafts_PaginationServerSide(t *testing.T) {
 	require.Len(t, resp.Items, 20)
 	assert.Equal(t, "bulk.01", resp.Items[0].PageKey)
 
-	// 显式窗口与翻页
+	// Explicit window and paging
 	resp = decodeListResponse(t, service, ctx, "?page=2&pageSize=10")
 	assert.Equal(t, 25, resp.Total)
 	require.Len(t, resp.Items, 10)
@@ -200,12 +211,12 @@ func TestService_ListDrafts_PaginationServerSide(t *testing.T) {
 	assert.Equal(t, 25, resp.Total)
 	require.Len(t, resp.Items, 5)
 
-	// 越界页：空集但 total 不丢
+	// Out-of-range page: empty set but total survives
 	resp = decodeListResponse(t, service, ctx, "?page=99")
 	assert.Equal(t, 25, resp.Total)
 	assert.Empty(t, resp.Items)
 
-	// 非法/超限参数钳制而非报错
+	// Invalid/over-limit parameters are clamped, not rejected
 	resp = decodeListResponse(t, service, ctx, "?page=0&pageSize=-5")
 	assert.Equal(t, 1, resp.Page)
 	assert.Equal(t, 20, resp.PageSize)
@@ -214,8 +225,9 @@ func TestService_ListDrafts_PaginationServerSide(t *testing.T) {
 	require.Len(t, resp.Items, 25)
 }
 
-// TestService_ListDrafts_KeywordPushdown 关键词在服务端过滤（#30）：
-// 大小写不敏感，命中 pageKey / 各 locale 标题 / 涉及资源。
+// TestService_ListDrafts_KeywordPushdown the keyword is filtered server-side
+// (#30): case-insensitive, matching pageKey / titles in each locale /
+// associated resources.
 func TestService_ListDrafts_KeywordPushdown(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedPageDraft(t, service, ctx, "player.manage", "player")
@@ -236,12 +248,13 @@ func TestService_ListDrafts_KeywordPushdown(t *testing.T) {
 		keyword string
 		wantAll []string
 	}{
-		// player 命中 player.manage（pageKey/resource）与 guild.board
-		// （binding 关联资源含 player——#30 关联语义参与关键词匹配）
+		// player matches player.manage (pageKey/resource) and guild.board
+		// (its binding-associated resource includes player — #30 association
+		// semantics participate in keyword matching)
 		{"player", []string{"guild.board", "player.manage"}},
-		{"PLAYER", []string{"guild.board", "player.manage"}}, // 大小写不敏感
-		{"公会", []string{"guild.board"}},                      // zh-CN 标题
-		{"GUILD", []string{"guild.board"}},                   // en-US 标题大小写
+		{"PLAYER", []string{"guild.board", "player.manage"}}, // case-insensitive
+		{"公会", []string{"guild.board"}},                      // zh-CN title
+		{"GUILD", []string{"guild.board"}},                   // en-US title casing
 	}
 	for _, tc := range cases {
 		resp := decodeListResponse(t, service, ctx, "?keyword="+url.QueryEscape(tc.keyword))
@@ -259,9 +272,10 @@ func TestService_ListDrafts_KeywordPushdown(t *testing.T) {
 	assert.Empty(t, resp.Items)
 }
 
-// TestService_ListDrafts_ResourceFilterFollowsBindings 资源过滤按关联集合
-// 命中（#30）：列上 resourceKey 为空、binding 指向 player 资源函数的页面，
-// 在 ?resourceKey=player 下命中；guild 不命中。
+// TestService_ListDrafts_ResourceFilterFollowsBindings the resource filter
+// matches via the associated set (#30): a page with an empty resourceKey on the
+// column and bindings pointing at player resource functions matches under
+// ?resourceKey=player; guild does not match.
 func TestService_ListDrafts_ResourceFilterFollowsBindings(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedBoundPage(t, service, ctx, "mixed.board", "", "mixed")
@@ -276,14 +290,17 @@ func TestService_ListDrafts_ResourceFilterFollowsBindings(t *testing.T) {
 	assert.Empty(t, resp.Items)
 }
 
-// TestService_Resources_CountsMultiResourcePages 聚合口径（#30）：多资源页
-// 在每个涉及资源下各计一次；空关联页面不成项。
+// TestService_Resources_CountsMultiResourcePages aggregation semantics (#30):
+// a multi-resource page counts once under each involved resource; pages with
+// no associations do not become items.
 func TestService_Resources_CountsMultiResourcePages(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedPageDraft(t, service, ctx, "player.manage", "player")
-	// mixed.board 列 resourceKey 为空、binding 带来 player → 只涉及 player
+	// mixed.board has an empty resourceKey on the column and bindings bring in
+	// player → involves only player
 	seedBoundPage(t, service, ctx, "mixed.board", "", "mixed")
-	// order.board 列是 order、binding 带来 player → 涉及 order+player 双资源
+	// order.board's column is order and bindings bring in player → involves
+	// both order+player
 	seedBoundPage(t, service, ctx, "order.board", "order")
 
 	resp, err := service.Resources(ctx)
@@ -297,15 +314,16 @@ func TestService_Resources_CountsMultiResourcePages(t *testing.T) {
 	assert.NotContains(t, byKey, "", "空关联页面不成项")
 }
 
-// TestHandler_Resources_AggregatesScopedOptions 补 handler 层缺口（覆盖率
-// 排查中 Resources handler 此前 0%）：GET /pages/resources 的 HTTP 面——
-// scope 内聚合、直接 JSON 无 envelope、按 resourceKey 升序
-// （OPEN-ISSUES #13/#30）。
+// TestHandler_Resources_AggregatesScopedOptions fills the handler-layer gap
+// (coverage triage found the Resources handler at 0% before): the HTTP surface
+// of GET /pages/resources — in-scope aggregation, direct JSON without an
+// envelope, ascending by resourceKey (OPEN-ISSUES #13/#30).
 func TestHandler_Resources_AggregatesScopedOptions(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read", "pages:edit")
 	seedPageDraft(t, service, ctx, "guild.manage", "guild")
 	seedPageDraft(t, service, ctx, "player.manage", "player")
-	// order.board 列是 order、binding 带来 player → 双资源页参与两处计数
+	// order.board's column is order and bindings bring in player → the
+	// two-resource page counts in both places
 	seedBoundPage(t, service, ctx, "order.board", "order")
 
 	ginCtx, rec := newTestContext(http.MethodGet, "/api/v1/pages/resources", "")

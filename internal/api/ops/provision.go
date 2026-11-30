@@ -20,23 +20,26 @@ import (
 )
 
 // ============================================================================
-// 云资源供给引擎（OPS-001）HTTP 面。
+// Cloud provisioning engine (OPS-001) HTTP surface.
 //
-// 契约：provision.enabled=false 时引擎不装配（svcCtx.Provision=nil），各端点
-// 如实报 503 provision_not_configured，绝不假装已开启。bootstrap token 不收
-// 客户端入参——来自 server 配置的 BootstrapTokenEnv 环境变量引用（提交时
-// 读取，token 可轮换）；hub 地址来自配置。两者缺失均属 server 侧装配
-// 不完整，报 503（非客户端输入错误）。
+// Contract: when provision.enabled=false the engine is not wired up
+// (svcCtx.Provision=nil); every endpoint honestly reports 503
+// provision_not_configured and never pretends to be enabled. The bootstrap
+// token is never taken from client input — it comes from the env var
+// referenced by the server config's BootstrapTokenEnv (read at submit time,
+// so the token can rotate); the hub address comes from config. A missing
+// value for either means incomplete server-side wiring and reports 503
+// (not a client input error).
 // ============================================================================
 
-// OpsProvisionSpec 实例规格（契约键 lowerCamelCase）。
+// OpsProvisionSpec is an instance spec (contract keys in lowerCamelCase).
 type OpsProvisionSpec struct {
 	InstanceType string `json:"instanceType"`
 	Image        string `json:"image"`
 	DiskSizeGB   int    `json:"diskSizeGB"`
 }
 
-// OpsProvisionSubmitRequest POST /ops/provision 入参。
+// OpsProvisionSubmitRequest is the POST /ops/provision input.
 type OpsProvisionSubmitRequest struct {
 	Provider       string            `json:"provider"`
 	Region         string            `json:"region"`
@@ -49,37 +52,40 @@ type OpsProvisionSubmitRequest struct {
 	CloudInitExtra string            `json:"cloudInitExtra"`
 }
 
-// OpsProvisionListRequest GET /ops/provision 查询（limit 可选，默认 50）。
+// OpsProvisionListRequest is the GET /ops/provision query (limit optional, default 50).
 type OpsProvisionListRequest struct {
 	Limit int `form:"limit"`
 }
 
-// OpsProvisionRunResponse 单运行响应（run 直接作为业务 payload）。
+// OpsProvisionRunResponse is a single-run response (run is the business payload directly).
 type OpsProvisionRunResponse struct {
 	Run *provision.Run `json:"run"`
 }
 
-// OpsProvisionRunsResponse 运行列表。
+// OpsProvisionRunsResponse is the run list.
 type OpsProvisionRunsResponse struct {
 	Runs []*provision.Run `json:"runs"`
 }
 
 // provisionNotConfigured / provisionTokenNotConfigured / provisionHubNotConfigured
-// 是 server 侧装配错误（503），与客户端 4xx 区分（契约错误语义）。
+// are server-side wiring errors (503), distinct from client 4xx (contract
+// error semantics).
 var (
 	errProvisionNotConfigured    = &errorx.CodeError{Code: http.StatusServiceUnavailable, Message: "供给引擎未配置", StableCode: "provision_not_configured"}
 	errProvisionTokenMissing     = &errorx.CodeError{Code: http.StatusServiceUnavailable, Message: "供给引擎缺少 bootstrap token（未设置环境变量）", StableCode: "provision_token_not_configured"}
 	errProvisionHubNotConfigured = &errorx.CodeError{Code: http.StatusServiceUnavailable, Message: "供给引擎缺少 hub 地址（provision.hubAddr 未配置）", StableCode: "provision_hub_not_configured"}
 	// errProvisionDestroyProtected / errProvisionTasksInflight /
-	// errProvisionAgentsNotDrained 是销毁守卫拒绝（OPS-002 缩容与排水
-	// 保守版）：资源状态冲突 409，非客户端输入错误。
+	// errProvisionAgentsNotDrained are destroy-guard rejections (OPS-002
+	// conservative scale-down and drain): resource-state conflicts 409, not
+	// client input errors.
 	errProvisionDestroyProtected = &errorx.CodeError{Code: http.StatusConflict, Message: "供给运行已开启数据盘护栏，禁止自动销毁", StableCode: "provision_destroy_protected"}
 	errProvisionTasksInflight    = &errorx.CodeError{Code: http.StatusConflict, Message: "目标机仍有在途任务，须先排水", StableCode: "provision_tasks_inflight"}
 	errProvisionAgentsNotDrained = &errorx.CodeError{Code: http.StatusConflict, Message: "目标机 agent 未排空，禁止销毁", StableCode: "provision_agents_not_drained"}
 	errProvisionLoadUnverifiable = &errorx.CodeError{Code: http.StatusInternalServerError, Message: "无法校验目标机负载（数据源未就绪）", StableCode: "provision_load_unverifiable"}
 )
 
-// provisionOrchestrator 返回装配的引擎；未装配返回 503 哨兵错误。
+// provisionOrchestrator returns the wired engine; an unwired engine returns
+// the 503 sentinel error.
 func (s *Service) provisionOrchestrator() (*provision.Orchestrator, error) {
 	if s.svcCtx == nil || s.svcCtx.Provision == nil {
 		return nil, errProvisionNotConfigured
@@ -87,7 +93,8 @@ func (s *Service) provisionOrchestrator() (*provision.Orchestrator, error) {
 	return s.svcCtx.Provision, nil
 }
 
-// provisionServerParams 从 server 配置组装请求所需的敏感/拓扑参数。
+// provisionServerParams assembles the request's sensitive/topology parameters
+// from server config.
 func (s *Service) provisionServerParams(req *provision.Request) error {
 	cfg := s.svcCtx.Config.Provision
 	req.HubAddr = strings.TrimSpace(cfg.HubAddr)
@@ -103,18 +110,22 @@ func (s *Service) provisionServerParams(req *provision.Request) error {
 }
 
 // ============================================================================
-// Service 方法（handler 经此调；编排在 ops/provision 包，本层只做 DTO 映射）
+// Service methods (handlers call through these; orchestration lives in the
+// ops/provision package, this layer only maps DTOs)
 // ============================================================================
 
-// OpsProvisionSubmit 提交扩容请求（不阻塞：direct 后台执行，ticket 建审批
-// 记录即返回 pending）。请求校验失败返回 422（语义无效但形态合法）。
+// OpsProvisionSubmit submits a scale-out request (non-blocking: direct runs in
+// the background, ticket creates the approval record and returns pending
+// immediately). Validation failure returns 422 (semantically invalid but
+// well-formed).
 func (s *Service) OpsProvisionSubmit(ctx context.Context, req *OpsProvisionSubmitRequest, requestedBy string) (*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
 		return nil, err
 	}
-	// 作用域受限用户不得向越权游戏/环境供给云资源（body 的 gameId/env 与
-	// 已认证 scope 比对，fail-closed）。
+	// Scope-restricted users must not provision cloud resources for
+	// unauthorized games/envs (the body's gameId/env is compared against the
+	// authenticated scope, fail-closed).
 	if err := enforceRequestScope(ctx, req.GameID, req.Env); err != nil {
 		return nil, err
 	}
@@ -136,8 +147,9 @@ func (s *Service) OpsProvisionSubmit(ctx context.Context, req *OpsProvisionSubmi
 			DiskSizeGB:   req.Spec.DiskSizeGB,
 		}
 	}
-	// 网络级审批双模式（OPS-003）：workflow 强制 ticket（客户端不得以
-	// direct 绕过审批）；auto 时客户端可显式选择 ticket 或默认 direct。
+	// Network-level approval dual mode (OPS-003): workflow forces ticket
+	// (clients cannot bypass approval with direct); with auto the client may
+	// explicitly choose ticket or default to direct.
 	if s.svcCtx.Config.Provision.EffectiveApproval() == config.ProvisionApprovalWorkflow {
 		p.Policy = provision.PolicyTicket
 	}
@@ -150,8 +162,9 @@ func (s *Service) OpsProvisionSubmit(ctx context.Context, req *OpsProvisionSubmi
 	return orch.SubmitAsync(ctx, p)
 }
 
-// OpsProvisionResume 审批通过后续行（不阻塞：后台执行 apply 全闭环）。
-// 未批准/非 pending 返回 409（资源状态冲突，非客户端输入错误）。
+// OpsProvisionResume continues after approval (non-blocking: apply runs to
+// completion in the background). Not approved / not pending returns 409
+// (resource-state conflict, not a client input error).
 func (s *Service) OpsProvisionResume(ctx context.Context, runID string) (*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
@@ -167,7 +180,7 @@ func (s *Service) OpsProvisionResume(ctx context.Context, runID string) (*provis
 	return run, nil
 }
 
-// OpsProvisionGet 查询单运行。
+// OpsProvisionGet fetches a single run.
 func (s *Service) OpsProvisionGet(ctx context.Context, runID string) (*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
@@ -176,7 +189,7 @@ func (s *Service) OpsProvisionGet(ctx context.Context, runID string) (*provision
 	return orch.Store.Get(ctx, strings.TrimSpace(runID))
 }
 
-// OpsProvisionList 列出运行（limit<=0 用默认 50）。
+// OpsProvisionList lists runs (limit<=0 falls back to the default 50).
 func (s *Service) OpsProvisionList(ctx context.Context, limit int) ([]*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
@@ -191,17 +204,22 @@ func (s *Service) OpsProvisionList(ctx context.Context, limit int) ([]*provision
 	return orch.Store.List(ctx, limit)
 }
 
-// OpsProvisionDestroy 销毁运行资源（同步 terraform destroy 原语；无后续
-// 等注册段，时长通常分钟级内，不走异步）。
+// OpsProvisionDestroy destroys a run's resources (synchronous terraform
+// destroy primitive; no follow-up registration phase, usually completes in
+// minutes, so it does not go async).
 //
-// OPS-002 缩容与排水守卫（先行保守版）：销毁前置三闸——
-//  1. 数据盘护栏：run.DestroyProtected=true 时拒绝（持久化标记禁止自动销毁）；
-//  2. 无负载才允许销毁：运行名下目标机在途任务未归零时拒绝（先排水）；
-//  3. 排空门：运行名下所有在线 agent 会话必须已 drain（否则新任务仍可路由
-//     到目标机，与销毁竞态；离线会话无路由、不计）。
+// OPS-002 scale-down and drain guards (conservative first pass): three gates
+// before destroy —
+//  1. Data-disk guard: reject when run.DestroyProtected=true (persisted marker
+//     forbidding automatic destroy);
+//  2. Destroy only when idle: reject while the run's targets still have
+//     in-flight tasks (drain first);
+//  3. Drain gate: all online agent sessions of the run must be drained
+//     (otherwise new tasks can still route to the targets and race with
+//     destroy; offline sessions have no routing and do not count).
 //
-// 销毁走同一 Terraform 状态（Orchestrator.Destroy 复用 WorkDir/main.tf），
-// 防漂移。成功落 audit provision.destroy。
+// Destroy uses the same Terraform state (Orchestrator.Destroy reuses
+// WorkDir/main.tf) to prevent drift. Success writes audit provision.destroy.
 func (s *Service) OpsProvisionDestroy(ctx context.Context, runID string) (*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
@@ -212,8 +230,9 @@ func (s *Service) OpsProvisionDestroy(ctx context.Context, runID string) (*provi
 	if err != nil {
 		return nil, err
 	}
-	// 网络级审批双模式（OPS-003）：workflow 时销毁走申请单（创建→审批→
-	// 执行），此端点返回 destroy_pending（不立即销毁）；auto 时直接执行。
+	// Network-level approval dual mode (OPS-003): in workflow mode destroy goes
+	// through a request (create → approve → execute) and this endpoint returns
+	// destroy_pending (no immediate destroy); in auto mode it executes directly.
 	if s.svcCtx.Config.Provision.EffectiveApproval() == config.ProvisionApprovalWorkflow {
 		return s.requestDestroy(ctx, orch, run)
 	}
@@ -231,10 +250,12 @@ func (s *Service) OpsProvisionDestroy(ctx context.Context, runID string) (*provi
 	return orch.Store.Get(ctx, runID)
 }
 
-// requestDestroy 是 workflow 模式销毁申请单入口：run 须为 adopted，创建
-// 审批记录并推进 destroy_pending（销毁须经批准后执行）。
+// requestDestroy is the workflow-mode destroy request entry: run must be
+// adopted; it creates the approval record and advances to destroy_pending
+// (destroy must be approved before execution).
 func (s *Service) requestDestroy(ctx context.Context, orch *provision.Orchestrator, run *provision.Run) (*provision.Run, error) {
-	// 前置闸：护栏/排空/在途任务在申请时校验（批准后执行时不再重复）。
+	// Pre-gates: guard/drain/in-flight tasks are validated at request time
+	// (not repeated at post-approval execution).
 	if err := s.provisionDestroyGuards(ctx, run); err != nil {
 		return nil, err
 	}
@@ -252,8 +273,9 @@ func (s *Service) requestDestroy(ctx context.Context, orch *provision.Orchestrat
 	return requested, nil
 }
 
-// OpsProvisionDestroyResume 是 workflow 模式销毁审批通过后的执行（同步
-// terraform destroy 原语；未批准/非 destroy_pending 返回 409）。
+// OpsProvisionDestroyResume executes after workflow-mode destroy approval
+// (synchronous terraform destroy primitive; not approved / not destroy_pending
+// returns 409).
 func (s *Service) OpsProvisionDestroyResume(ctx context.Context, runID string) (*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
@@ -273,15 +295,19 @@ func (s *Service) OpsProvisionDestroyResume(ctx context.Context, runID string) (
 	return run, nil
 }
 
-// provisionDestroyGuards 是销毁前置三闸（见 OpsProvisionDestroy）。顺序即
-// 运维处置顺序：护栏 → 排空（内存门，停新路由）→ 在途任务（等在途归零）。
-// 在途任务计数经 game scope context 解析到 per-game DB（task_runs 在 game
-// 库）；RegistryStore 为空时无在线会话可校验（排空门恒过，负载闸仍生效）。
+// provisionDestroyGuards is the three pre-destroy gates (see
+// OpsProvisionDestroy). The order is the ops handling order: guard → drain
+// (in-memory gate, stops new routing) → in-flight tasks (wait for zero).
+// The in-flight task count resolves to the per-game DB via the game scope
+// context (task_runs lives in the game DB); with an empty RegistryStore there
+// are no online sessions to check (drain gate always passes, load gate still
+// applies).
 func (s *Service) provisionDestroyGuards(ctx context.Context, run *provision.Run) error {
 	if run.DestroyProtected {
 		return errProvisionDestroyProtected
 	}
-	// 排空门（先于在途检查：未排空的机新任务仍在进来，等在途归零无意义）。
+	// Drain gate (before the in-flight check: undrained machines keep receiving
+	// new tasks, so waiting for in-flight to hit zero is pointless).
 	if s.svcCtx != nil && s.svcCtx.RegistryStore != nil && len(run.AgentIDs) > 0 {
 		store := s.svcCtx.RegistryStore
 		store.Mu().RLock()
@@ -298,7 +324,8 @@ func (s *Service) provisionDestroyGuards(ctx context.Context, run *provision.Run
 		}
 		store.Mu().RUnlock()
 	}
-	// 无负载才允许销毁（保守版 drain）：目标机在途任务未归零时拒绝。
+	// Destroy only when idle (conservative drain): reject while targets still
+	// have in-flight tasks.
 	if len(run.AgentIDs) > 0 {
 		if s.svcCtx == nil || s.svcCtx.DB == nil {
 			return errProvisionLoadUnverifiable
@@ -319,9 +346,10 @@ func (s *Service) provisionDestroyGuards(ctx context.Context, run *provision.Run
 	return nil
 }
 
-// OpsProvisionProtection 设置/清除供给运行的数据盘护栏（OPS-002 持久化
-// 标记禁止自动销毁）。仅 adopted 状态可护栏（销毁/失败/销毁后不可再改）；
-// 成功落 audit provision.protect / provision.unprotect。
+// OpsProvisionProtection sets/clears a run's data-disk guard (OPS-002
+// persisted marker forbidding automatic destroy). Only adopted runs can be
+// guarded (destroyed/failed/post-destroy runs cannot change it again);
+// success writes audit provision.protect / provision.unprotect.
 func (s *Service) OpsProvisionProtection(ctx context.Context, runID string, protected bool) (*provision.Run, error) {
 	orch, err := s.provisionOrchestrator()
 	if err != nil {
@@ -419,8 +447,9 @@ func (h *Handler) ProvisionDestroy(c *gin.Context) {
 	response.Success(c, OpsProvisionRunResponse{Run: run})
 }
 
-// ProvisionDestroyResume POST /ops/provision/:runId/destroy（OPS-003 审批
-// 双模式 workflow：销毁审批通过后执行 terraform destroy 原语）。
+// ProvisionDestroyResume POST /ops/provision/:runId/destroy (OPS-003 approval
+// dual mode workflow: runs the terraform destroy primitive after destroy
+// approval).
 func (h *Handler) ProvisionDestroyResume(c *gin.Context) {
 	run, err := h.service.OpsProvisionDestroyResume(c.Request.Context(), c.Param("runId"))
 	if err != nil {
@@ -430,14 +459,16 @@ func (h *Handler) ProvisionDestroyResume(c *gin.Context) {
 	response.Success(c, OpsProvisionRunResponse{Run: run})
 }
 
-// OpsProvisionProtectionRequest PUT /ops/provision/:runId/protection 入参。
+// OpsProvisionProtectionRequest is the PUT /ops/provision/:runId/protection
+// input.
 type OpsProvisionProtectionRequest struct {
-	// DestroyProtected true=开启数据盘护栏（禁止自动销毁），false=清除。
+	// DestroyProtected true=enable the data-disk guard (forbids automatic
+	// destroy), false=clear it.
 	DestroyProtected bool `json:"destroyProtected"`
 }
 
-// ProvisionProtection PUT /ops/provision/:runId/protection（OPS-002 数据盘
-// 护栏：持久化标记禁止自动销毁）。
+// ProvisionProtection PUT /ops/provision/:runId/protection (OPS-002 data-disk
+// guard: persisted marker forbidding automatic destroy).
 func (h *Handler) ProvisionProtection(c *gin.Context) {
 	var req OpsProvisionProtectionRequest
 	if err := bindOpsRequest(c, &req); err != nil {

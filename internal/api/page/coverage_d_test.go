@@ -1,20 +1,29 @@
 package page
 
-// 本文件补齐 internal/api/page 包覆盖率缺口（清单见 /tmp/gaps_D.txt，11 个函数）：
-//   - stale_heal.go：StartStaleHealLoop（interval 默认/ticker 触发）、healScopes（绑定枚举失败）、
-//     healStalePublishedPagesOnce（各错误/跳过/自动发布分支）、scopeDBContext（Resolve 失败）、
-//     healSafeReports（纯函数全矩阵）；
-//   - service.go：SetPageMenu（scope 缺失/MenuModel 未装配/FindByID 注错/UpdateMenuID 注错）、
-//     autoPublishAfterSync（守卫短路/无发布权限/发布失败）、AutoPublishComposite（五个错误分支）、
-//     BulkRepublish（Inbox 失败/重生成失败/currentUsername 失败/发布失败）、
-//     BulkSyncSelectors（currentUsername 失败/Inbox 失败/dry-run 失败）；
-//   - handler.go：BulkSyncSelectors（service 错误透传分支）。
+// This file closes coverage gaps in the internal/api/page package (see
+// /tmp/gaps_D.txt for the list, 11 functions):
+//   - stale_heal.go: StartStaleHealLoop (default interval/ticker firing),
+//     healScopes (binding enumeration failure),
+//     healStalePublishedPagesOnce (error/skip/auto-publish branches),
+//     scopeDBContext (Resolve failure), healSafeReports (full pure-function
+//     matrix);
+//   - service.go: SetPageMenu (missing scope/MenuModel unwired/FindByID error
+//     injection/UpdateMenuID error injection), autoPublishAfterSync (guard
+//     short-circuits/no publish permission/publish failure),
+//     AutoPublishComposite (five error branches), BulkRepublish (Inbox
+//     failure/regeneration failure/currentUsername failure/publish failure),
+//     BulkSyncSelectors (currentUsername failure/Inbox failure/dry-run
+//     failure);
+//   - handler.go: BulkSyncSelectors (service error passthrough branch).
 //
-// 错误注入手法（全部确定性，无时序依赖）：
-//   - gorm Query After 回调按 表名 + SQL 片段 注错（区分 ListByScope 与 FindByScopeAndPageKey）；
-//   - sqlite 触发器 RAISE 阻断 UPDATE/INSERT（同既有 bulk_sync_selectors_test 先例）；
-//   - DROP TABLE 注非 NotFound 查询错误；
-//   - currentUsername 包级接缝（coverage_gapfix_test 同款），顺序调用计数注入。
+// Error-injection techniques (all deterministic, no timing dependencies):
+//   - gorm Query After callbacks inject errors by table name + SQL fragment
+//     (distinguishing ListByScope from FindByScopeAndPageKey);
+//   - sqlite RAISE triggers block UPDATE/INSERT (as in the existing
+//     bulk_sync_selectors_test precedent);
+//   - DROP TABLE injects non-NotFound query errors;
+//   - the currentUsername package-level seam (same as coverage_gapfix_test),
+//     injecting by sequential call count.
 
 import (
 	"context"
@@ -41,12 +50,14 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// stale_heal.go — healSafeReports 纯函数表驱动矩阵
+// stale_heal.go — healSafeReports pure-function table-driven matrix
 // ---------------------------------------------------------------------------
 
-// TestHealSafeReports_GuardMatrix：系统愈合自动发布严门全矩阵——
-// 输入侧仅 kept/removed 放行；输出侧 kept/removed/shape_updated 放行；
-// Manual 非空与 renamed/added/type_changed/manual_required 一律拦截。
+// TestHealSafeReports_GuardMatrix: full matrix of the strict gate for
+// system-heal auto-publish —
+// input side allows only kept/removed; output side allows
+// kept/removed/shape_updated; non-empty Manual and
+// renamed/added/type_changed/manual_required are always blocked.
 func TestHealSafeReports_GuardMatrix(t *testing.T) {
 	inputEntry := func(action spec.SelectorSyncAction) spec.SelectorSyncInputEntry {
 		return spec.SelectorSyncInputEntry{Target: "/f", Action: action}
@@ -116,15 +127,18 @@ func TestHealSafeReports_GuardMatrix(t *testing.T) {
 // stale_heal.go — StartStaleHealLoop
 // ---------------------------------------------------------------------------
 
-// TestStartStaleHealLoop_NilSvcCtxAndDefaultInterval：
-//   - svcCtx 未装配（Service 零值）时循环不启动、立即返回；
-//   - interval<=0 回落 5 分钟默认值；已取消的 ctx 使 select 立即走 Done 分支返回。
+// TestStartStaleHealLoop_NilSvcCtxAndDefaultInterval:
+//   - with svcCtx unwired (zero-value Service) the loop does not start and
+//     returns immediately;
+//   - interval<=0 falls back to the 5-minute default; an already-canceled ctx
+//     makes select take the Done branch and return immediately.
 func TestStartStaleHealLoop_NilSvcCtxAndDefaultInterval(t *testing.T) {
-	// svcCtx 为 nil：不 panic、不进 ticker
+	// svcCtx nil: no panic, no ticker entered
 	(&Service{}).StartStaleHealLoop(healCtx(), time.Second, healStaleOptions{})
 
-	// svcCtx 非 nil（零值 ServiceContext）+ interval<=0：走默认 5 分钟分支；
-	// ctx 预先取消 → select 立即命中 Done，循环同步返回。
+	// svcCtx non-nil (zero-value ServiceContext) + interval<=0: takes the
+	// default 5-minute branch; ctx already canceled → select immediately hits
+	// Done and the loop returns synchronously.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	done := make(chan struct{})
@@ -139,11 +153,12 @@ func TestStartStaleHealLoop_NilSvcCtxAndDefaultInterval(t *testing.T) {
 	}
 }
 
-// TestStartStaleHealLoop_TickerFiresHealRound：ticker 触发分支——
-// 先直接 INSERT 一行有发布快照的 page_specs（healScopes 的 distinct 枚举
-// 命中该 scope），再以 gorm Query 回调捕获 ListByScope 查询作为「一轮扫描
-// 已执行到页级」的确定性信号（不依赖睡眠时序），收到信号后取消 ctx 验证
-// 循环退出。
+// TestStartStaleHealLoop_TickerFiresHealRound: ticker-firing branch —
+// first INSERT a page_specs row with a published snapshot directly (so the
+// healScopes distinct enumeration hits that scope), then use a gorm Query
+// callback to capture a ListByScope query as a deterministic signal that "a
+// scan round reached page level" (no sleep-based timing), and cancel ctx on
+// receipt to verify the loop exits.
 func TestStartStaleHealLoop_TickerFiresHealRound(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	require.NoError(t, service.svcCtx.DB.Exec(
@@ -156,7 +171,8 @@ func TestStartStaleHealLoop_TickerFiresHealRound(t *testing.T) {
 			if tx.Statement == nil || tx.Statement.Table != "page_specs" {
 				return
 			}
-			// ListByScope 特有的排序子句（区分于 FindByScopeAndPageKey）。
+			// Ordering clause specific to ListByScope (distinguishes it from
+			// FindByScopeAndPageKey).
 			if strings.Contains(tx.Statement.SQL.String(), "category_order") {
 				select {
 				case fired <- struct{}{}:
@@ -185,11 +201,12 @@ func TestStartStaleHealLoop_TickerFiresHealRound(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// stale_heal.go — healScopes / scopeDBContext / healStalePublishedPagesOnce 错误路径
+// stale_heal.go — healScopes / scopeDBContext / healStalePublishedPagesOnce
+// error paths
 // ---------------------------------------------------------------------------
 
-// newMultiGameRouter 构造分库模式 Router（真实 sqlite 文件库，与既有
-// TestStaleHeal_MultiGameHealsAcrossGameDBs 同款配置）。
+// newMultiGameRouter builds a multi-DB Router (real sqlite file DBs, same
+// config as the existing TestStaleHeal_MultiGameHealsAcrossGameDBs).
 func newMultiGameRouter(t *testing.T, service *Service) *router.Router {
 	t.Helper()
 	dir := t.TempDir()
@@ -209,9 +226,9 @@ func newMultiGameRouter(t *testing.T, service *Service) *router.Router {
 	return r
 }
 
-// TestHealScopes_ErrorPaths：scope 枚举失败分支——
-//   - 单库模式：page_specs 表缺失（非 NotFound 查询错误）；
-//   - 分库模式：meta 库 game_envs 绑定表枚举失败。
+// TestHealScopes_ErrorPaths: scope-enumeration failure branches —
+//   - single-DB mode: page_specs table missing (non-NotFound query error);
+//   - multi-DB mode: meta DB game_envs binding-table enumeration failure.
 func TestHealScopes_ErrorPaths(t *testing.T) {
 	t.Run("单库 page_specs 查询失败", func(t *testing.T) {
 		service, _, _ := newPageTestService(t, "pages:edit")
@@ -229,8 +246,9 @@ func TestHealScopes_ErrorPaths(t *testing.T) {
 	})
 }
 
-// TestScopeDBContext_ResolveError：分库模式 Router.Resolve 失败（建库
-// EnsureDatabase 注错）必须原样上抛，不返回半成品 ctx。
+// TestScopeDBContext_ResolveError: in multi-DB mode a Router.Resolve failure
+// (EnsureDatabase error injection) must propagate as-is, not return a
+// half-built ctx.
 func TestScopeDBContext_ResolveError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	dir := t.TempDir()
@@ -250,16 +268,20 @@ func TestScopeDBContext_ResolveError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "scopeDBContext() error = %v, want injected", err)
 }
 
-// TestHealOnce_ScopeListFails：healScopes 失败时本轮直接返回，不进入页级处理。
+// TestHealOnce_ScopeListFails: when healScopes fails the round returns
+// directly, without reaching page-level processing.
 func TestHealOnce_ScopeListFails(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	require.NoError(t, service.svcCtx.DB.Exec("DROP TABLE page_specs").Error)
-	// 只验证「提前返回不 panic」：表已缺失，任何页级访问都会崩，能跑完即证明在 scope 枚举处返回。
+	// Only verifies "early return without panic": the table is missing, so any
+	// page-level access would crash; completing proves the return happened at
+	// scope enumeration.
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{})
 }
 
-// TestHealOnce_ResolveScopeFailsContinues：某个 scope 的 Router.Resolve 失败
-// 只跳过该 scope（continue），不中断循环、不冒泡错误。
+// TestHealOnce_ResolveScopeFailsContinues: a Router.Resolve failure for one
+// scope only skips that scope (continue), without breaking the loop or
+// bubbling the error.
 func TestHealOnce_ResolveScopeFailsContinues(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	metaDB := service.svcCtx.DB
@@ -273,29 +295,35 @@ func TestHealOnce_ResolveScopeFailsContinues(t *testing.T) {
 		Open:           func(_, dsn string) (*gorm.DB, error) { return gorm.Open(gsqlite.Open(dsn), &gorm.Config{}) },
 		MigrateGame:    func(_ context.Context, db *gorm.DB) error { return model.AutoMigrateGame(db) },
 	}, metaDB)
-	// meta 侧登记绑定（scope 枚举成功，Resolve 才会被触达）
+	// Register the binding on the meta side (scope enumeration must succeed so
+	// Resolve is actually reached)
 	require.NoError(t, model.NewGameModel(metaDB).AddEnvBinding(healCtx(), "demo-game", "development", "game_demo_development", "", ""))
 
-	// 能跑完（不 panic、不返回错误）即证明 Resolve 失败走 continue 后循环正常收尾。
+	// Completing (no panic, no error) proves the loop finishes normally after
+	// the Resolve failure takes the continue path.
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{})
 }
 
-// TestHealOnce_ListPagesFailsContinues：scope 的页级 ListByScope 查询失败
-// 只跳过该 scope。分库模式下先预热建库，再 DROP game 库 page_specs——
-// Router 连接已缓存不会重建迁移，ListByScope 得到非 NotFound 查询错误。
+// TestHealOnce_ListPagesFailsContinues: a page-level ListByScope failure for
+// a scope only skips that scope. In multi-DB mode, warm up DB creation first,
+// then DROP the game DB's page_specs — the Router connection is already
+// cached and will not re-run migrations, so ListByScope gets a non-NotFound
+// query error.
 func TestHealOnce_ListPagesFailsContinues(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	metaDB := service.svcCtx.DB
 	newMultiGameRouter(t, service)
 	require.NoError(t, model.NewGameModel(metaDB).AddEnvBinding(healCtx(), "demo-game", "development", "game_demo_development", "", ""))
 
-	// 预热：首次 Resolve 懒建 game 库（含 page_specs 迁移），拿到缓存连接。
+	// Warm-up: the first Resolve lazily creates the game DB (including the
+	// page_specs migration), yielding a cached connection.
 	gctx := healCtx()
 	_, gdb, err := service.svcCtx.Router.Resolve(gctx, "demo-game", "development")
 	require.NoError(t, err)
 	require.NoError(t, gdb.Exec("DROP TABLE page_specs").Error)
 
-	// 以 game 库查询计数作为「heal 已尝试页级枚举」的确定性信号。
+	// Use the game DB query count as the deterministic signal that "heal
+	// attempted page-level enumeration".
 	var listAttempts int32
 	require.NoError(t, gdb.Callback().Query().After("gorm:query").Register(
 		"coverage_d:heal_list_attempt", func(tx *gorm.DB) {
@@ -309,10 +337,11 @@ func TestHealOnce_ListPagesFailsContinues(t *testing.T) {
 		"heal 必须已尝试该 scope 的页级枚举（失败后 continue）")
 }
 
-// seedHealSafeDriftPage 播种一个「heal-safe 漂移」的已发布页：
-// gift.send v1（uid+count required）走提案接受发布，随后契约 v2 漂移移除
-// uid（count 保留 required）——selector /uid 变 removed、/count 保持 kept，
-// 无 rename/added/manual，healSafeReports 放行自动发布。
+// seedHealSafeDriftPage seeds a published page with "heal-safe drift":
+// gift.send v1 (uid+count required) goes through proposal accept + publish,
+// then contract v2 drifts by removing
+// uid (count stays required) — selector /uid becomes removed, /count stays
+// kept; no rename/added/manual, so healSafeReports lets auto-publish through.
 func seedHealSafeDriftPage(t *testing.T, service *Service, ctx context.Context) string {
 	t.Helper()
 	db := service.svcCtx.DB
@@ -333,9 +362,11 @@ func seedHealSafeDriftPage(t *testing.T, service *Service, ctx context.Context) 
 	return published.PageKey
 }
 
-// editDraftAsHuman 模拟「人工在编辑器改了标题、布局与按钮但没发布」：
-// 只改 page_specs（spec_json/title_json + draftRevision 递增），不写发布
-// 快照、不写提案——这正是自动愈合必须绕开的人工工作区状态。
+// editDraftAsHuman simulates "a human edited the title, layout, and button in
+// the editor but did not publish":
+// only page_specs changes (spec_json/title_json + draftRevision increment), no
+// published snapshot, no proposal — exactly the human-workspace state that
+// auto-heal must steer around.
 func editDraftAsHuman(t *testing.T, service *Service, pageKey, title string) *model.PageSpec {
 	t.Helper()
 	p, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
@@ -377,16 +408,20 @@ func editDraftAsHuman(t *testing.T, service *Service, pageKey, title string) *mo
 	return edited
 }
 
-// TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft：生产路径（零值选项）
-// 遇到 heal-safe 漂移时只生成 pending 变更提案——不读取、不同步、不发布
-// 人工未发布草稿；线上快照不前进、stale 继续可见；二轮扫描不重建同内容
-// 提案（人工已接受/拒绝的决定不会被翻回 pending）。
+// TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft: the production path
+// (zero-value options) only generates a pending change proposal when facing
+// heal-safe drift — it does not read, sync, or publish the unpublished human
+// draft; the published snapshot does not advance and stale stays visible; a
+// second scan does not rebuild an identical proposal (a human accept/reject
+// decision is not flipped back to pending).
 func TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
 
-	// 干扰页 1：draft-only（published_version=0）——heal 只处理已发布页；
-	// 干扰页 2：published_version=1 但无发布快照——freshness 评估为空跳过。
+	// Decoy page 1: draft-only (published_version=0) — heal only handles
+	// published pages;
+	// decoy page 2: published_version=1 but no published snapshot — freshness
+	// evaluates empty and skips.
 	db := service.svcCtx.DB
 	require.NoError(t, db.Exec(`INSERT INTO page_specs (game_id, env, page_key, spec_json, published_version, draft_revision, created_at, updated_at) VALUES
 		('demo-game', 'development', 'zz-draft-only', '{}', 0, 7, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
@@ -402,7 +437,7 @@ func TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft(t *testing.T) {
 
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{})
 
-	// 1) 人工草稿原样：revision/内容/标题都不动。
+	// 1) The human draft is untouched: revision/content/title all unchanged.
 	after, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err)
 	assert.Equal(t, human.DraftRevision, after.DraftRevision, "默认愈合路径不得改动人工草稿 revision")
@@ -411,14 +446,17 @@ func TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft(t *testing.T) {
 	assert.Contains(t, after.SpecJSON, humanLayout)
 	assert.Contains(t, after.SpecJSON, humanButton)
 
-	// 2) 线上快照不前进，stale 仍可见（等人审提案或人工同步）。
+	// 2) The published snapshot does not advance and stale stays visible
+	// (awaiting proposal review or a manual sync).
 	publishedRow, err := service.svcCtx.PublishedPageSpecModel.FindLatestByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err)
 	assert.Equal(t, beforePublished.Version, publishedRow.Version, "默认路径不得自动发布")
 	assert.NotEmpty(t, service.bindingFreshnessForPublishedDraft(healCtx(), after), "未发布前 stale 必须保持可见")
 
-	// 3) 变更提案基于已发布快照生成：uid selector 已被同步移除、count 保留，
-	//    且不含人工草稿标题（证明草稿未参与愈合输入）。
+	// 3) The change proposal is generated from the published snapshot: the uid
+	//    selector was synced away and count kept, and it does not contain the
+	//    human draft title (proving the draft did not participate in heal
+	//    input).
 	proposalModel := model.NewPageProposalModel(db)
 	proposal, err := proposalModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err, "默认路径必须留下变更提案")
@@ -433,7 +471,7 @@ func TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft(t *testing.T) {
 	}
 	proposalID := proposal.ID
 
-	// 4) 干扰页草稿不动（两个跳过分支均不落库）。
+	// 4) Decoy page drafts untouched (neither skip branch persists anything).
 	draftOnly, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", "zz-draft-only")
 	require.NoError(t, err)
 	assert.Equal(t, 7, draftOnly.DraftRevision, "draft-only 页不得被 heal 改写")
@@ -441,7 +479,8 @@ func TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 9, noSnap.DraftRevision, "无快照页不得被 heal 改写")
 
-	// 5) 二轮幂等：同内容提案不重建、草稿与快照仍不动。
+	// 5) Second-round idempotence: no identical proposal rebuilt; draft and
+	// snapshot still untouched.
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{})
 	again, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err)
@@ -456,10 +495,12 @@ func TestHealOnce_HealSafeDriftProposesAndKeepsHumanDraft(t *testing.T) {
 	assert.EqualValues(t, 1, proposalCount, "同一漂移只应存在一个愈合提案")
 }
 
-// TestHealOnce_AutoPublishRevisionsFromPublishedBase：显式开启自动发布时，
-// 系统只基于当前已发布快照落独立修订（page_versions 全局下一版）并发布，
-// 人工未发布标题既不进入修订也不被连带发布；发布后指针列与快照一致、
-// stale 清零；二轮扫描不再前进版本。
+// TestHealOnce_AutoPublishRevisionsFromPublishedBase: with auto-publish
+// explicitly enabled, the system lands an independent revision based only on
+// the current published snapshot (next global page_versions version) and
+// publishes it; the unpublished human title neither enters the revision nor
+// gets published along; after publishing the pointer column matches the
+// snapshot and stale clears; a second scan does not advance the version.
 func TestHealOnce_AutoPublishRevisionsFromPublishedBase(t *testing.T) {
 	service, ctx, auditStore := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
@@ -490,18 +531,20 @@ func TestHealOnce_AutoPublishRevisionsFromPublishedBase(t *testing.T) {
 	assert.NotContains(t, publishedAfter.SpecJSON, "/uid", "自动发布必须携带 selector 同步结果")
 	assert.Contains(t, publishedAfter.SpecJSON, "/count")
 
-	// 人工草稿仍然保留自己的 revision 与标题。
+	// The human draft keeps its own revision and title.
 	after, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err)
 	assert.Equal(t, human.DraftRevision, after.DraftRevision, "自动发布不得推进人工草稿 revision")
 	assert.Contains(t, after.SpecJSON, humanTitle)
 	assert.Contains(t, after.SpecJSON, humanLayout)
 	assert.Contains(t, after.SpecJSON, humanButton)
-	// 发布指针列必须与快照一致（列表/版本视图的真值）。
+	// The publish pointer column must match the snapshot (source of truth for
+	// list/version views).
 	assert.Equal(t, publishedAfter.Version, after.PublishedVersion)
 	assert.Empty(t, service.bindingFreshnessForPublishedDraft(healCtx(), after), "自动发布后 stale 必须清零")
 
-	// 幂等：二轮扫描线上版本不再前进，也不留提案。
+	// Idempotence: a second scan does not advance the published version and
+	// leaves no proposal.
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{AllowAutoPublish: true})
 	again, err := service.svcCtx.PublishedPageSpecModel.FindLatestByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err)
@@ -512,7 +555,8 @@ func TestHealOnce_AutoPublishRevisionsFromPublishedBase(t *testing.T) {
 		Count(&proposalCount).Error)
 	assert.EqualValues(t, 0, proposalCount, "自动发布成功时不应再留愈合提案")
 
-	// 系统独立修订必须留下可追溯审计：actor/action/基线版本/新版本一致。
+	// The system's independent revision must leave traceable audit:
+	// actor/action/base version/new version all consistent.
 	records, total, err := auditStore.List(audit.AuditFilter{
 		EventType: []audit.AuditEventType{audit.EventPagePublish},
 	}, audit.AuditPage{PageSize: 10})
@@ -533,9 +577,11 @@ func TestHealOnce_AutoPublishRevisionsFromPublishedBase(t *testing.T) {
 	assert.NotEmpty(t, details["safe_bindings"])
 }
 
-// TestHealOnce_GovernanceAndFunctionVersionDriftStaysManual：schema 已无
-// selector 缺口，但治理等级与函数版本漂移是人工风险判断，即便显式允许
-// 自动发布也必须停在变更提案，线上快照与系统发布审计都不能前进。
+// TestHealOnce_GovernanceAndFunctionVersionDriftStaysManual: the schema has
+// no selector gaps anymore, but governance-level and function-version drift
+// are human risk judgments; even with auto-publish explicitly allowed they
+// must stop at a change proposal, and neither the published snapshot nor the
+// system publish audit may advance.
 func TestHealOnce_GovernanceAndFunctionVersionDriftStaysManual(t *testing.T) {
 	service, ctx, auditStore := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
@@ -578,15 +624,18 @@ func TestHealOnce_GovernanceAndFunctionVersionDriftStaysManual(t *testing.T) {
 	assert.EqualValues(t, 2, total, "只保留种子发布 core 与入口审计；治理/版本漂移不得新增发布审计")
 }
 
-// TestHealOnce_ConcurrentAutoPublishSingleWinner：两个愈合 worker 同时基于
-// 同一发布基线提交独立修订时，唯一约束与事务内基线重查必须让只有一个
-// 发布成功；人工未发布草稿仍保持原 revision/内容，审计只保留成功一次。
+// TestHealOnce_ConcurrentAutoPublishSingleWinner: when two heal workers
+// submit independent revisions based on the same published baseline at the
+// same time, the unique constraint plus the in-transaction baseline recheck
+// must let only one publish succeed; the unpublished human draft keeps its
+// original revision/content, and the audit records the single success.
 func TestHealOnce_ConcurrentAutoPublishSingleWinner(t *testing.T) {
 	service, ctx, auditStore := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
 	human := editDraftAsHuman(t, service, pageKey, "人工并发未发布标题")
 
-	// 两个 worker 均完成规划后才同时进入发布事务，复现同基线并发竞争。
+	// Both workers finish planning before entering the publish transaction at
+	// the same time, reproducing the same-baseline concurrency race.
 	revisions := make([]*staleHealRevision, 2)
 	for i := range revisions {
 		fresh, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
@@ -662,9 +711,11 @@ func TestHealOnce_ConcurrentAutoPublishSingleWinner(t *testing.T) {
 	assert.Equal(t, winnerVersion, healAudit[0].Details["published_version"])
 }
 
-// TestHealOnce_PublishFailureKeepsStale：自动发布路径遇到发布快照落库失败
-// 必须整事务回滚——线上快照与指针列都不前进、stale 保持可见，人工草稿
-// 依然原样（不因失败回滚而被动过）。
+// TestHealOnce_PublishFailureKeepsStale: when the auto-publish path fails to
+// persist the published snapshot the whole transaction must roll back —
+// neither the published snapshot nor the pointer column advances, stale stays
+// visible, and the human draft remains as-is (not passively modified by the
+// failure rollback).
 func TestHealOnce_PublishFailureKeepsStale(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
@@ -690,9 +741,10 @@ func TestHealOnce_PublishFailureKeepsStale(t *testing.T) {
 	assert.NotEmpty(t, service.bindingFreshnessForPublishedDraft(healCtx(), after), "发布失败后 stale 必须保持可见")
 }
 
-// TestHealOnce_SyncConflictContinues：syncSelectorsCore 落库失败（乐观锁/事务
-// 注错，此处以触发器阻断 page_specs UPDATE 模拟）只跳过该页，不 panic、
-// 不冒泡——stale 保留待下轮。
+// TestHealOnce_SyncConflictContinues: a syncSelectorsCore persistence failure
+// (optimistic lock/transaction error injection; simulated here with a trigger
+// blocking page_specs UPDATE) only skips that page — no panic, no bubbling;
+// stale stays for the next round.
 func TestHealOnce_SyncConflictContinues(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
@@ -713,10 +765,13 @@ func TestHealOnce_SyncConflictContinues(t *testing.T) {
 	assert.NotEmpty(t, service.bindingFreshnessForPublishedDraft(healCtx(), after), "失败页保持 stale 待下轮")
 }
 
-// TestHealOnce_FindFreshDraftFailsContinues：精确重载（FindByScopeAndPageKey）
-// 查询失败只跳过该页。以 gorm Query 回调按「page_specs + page_key 条件」
-// 注错（一次性：命中后即失效，heal 内被拦、测试的验证查询不受影响）——
-// 与 ListByScope（无 page_key 条件）、scope 枚举（不走 Query 回调）区分。
+// TestHealOnce_FindFreshDraftFailsContinues: a precise reload
+// (FindByScopeAndPageKey) query failure only skips that page. A gorm Query
+// callback injects by "page_specs + page_key condition"
+// (one-shot: it disarms after firing, blocking inside heal while the test's
+// verification queries are unaffected) —
+// distinguishing it from ListByScope (no page_key condition) and scope
+// enumeration (which does not go through Query callbacks).
 func TestHealOnce_FindFreshDraftFailsContinues(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	pageKey := seedHealSafeDriftPage(t, service, ctx)
@@ -725,8 +780,10 @@ func TestHealOnce_FindFreshDraftFailsContinues(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, service.bindingFreshnessForPublishedDraft(ctx, page))
 
-	// 播种完成后再注册注错回调；一次性注入保证 heal 内的 Find 被拦、
-	// 之后的验证查询（同样含 page_key 条件）正常执行。
+	// Register the injection callback after seeding completes; the one-shot
+	// injection guarantees the Find inside heal is blocked while later
+	// verification queries (which also carry a page_key condition) run
+	// normally.
 	var blocked int32
 	require.NoError(t, service.svcCtx.DB.Callback().Query().After("gorm:query").Register(
 		"coverage_d:block_find_by_key", func(tx *gorm.DB) {
@@ -748,13 +805,14 @@ func TestHealOnce_FindFreshDraftFailsContinues(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// service.go — SetPageMenu 错误分支
+// service.go — SetPageMenu error branches
 // ---------------------------------------------------------------------------
 
-// TestSetPageMenu_MissingScope：权限通过但 ctx 无 GameScope → requireScope 拒绝。
+// TestSetPageMenu_MissingScope: permission passes but ctx has no GameScope →
+// requireScope rejects.
 func TestSetPageMenu_MissingScope(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
-	// 有身份（权限链需要）但无 scope。
+	// Has identity (the permission chain needs it) but no scope.
 	ctx := context.WithValue(context.Background(), "username", "page_tester")
 	menuID := int64(1)
 	_, err := service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: &menuID})
@@ -762,12 +820,13 @@ func TestSetPageMenu_MissingScope(t *testing.T) {
 	assert.Contains(t, err.Error(), "X-Game-ID")
 }
 
-// TestSetPageMenu_NilMenuModel：MenuModel 未装配（svcCtx 字段置空）时
-// 挂载请求报内部错误而不是 panic。
+// TestSetPageMenu_NilMenuModel: with MenuModel unwired (svcCtx field nil), a
+// mount request reports an internal error instead of panicking.
 func TestSetPageMenu_NilMenuModel(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	saveTestPageDraft(t, service, ctx)
-	// 装配缺口模拟：MenuModel 缺失（svcCtx 其余模型保留，页面链路可用）。
+	// Wiring-gap simulation: MenuModel missing (other svcCtx models kept, the
+	// page chain still usable).
 	service.svcCtx.MenuModel = nil
 	menuID := int64(1)
 	_, err := service.SetPageMenu(ctx, &PageMenuUpdateRequest{PageKey: "player.manage", MenuID: &menuID})
@@ -775,8 +834,9 @@ func TestSetPageMenu_NilMenuModel(t *testing.T) {
 	assert.Contains(t, err.Error(), "菜单模型未初始化")
 }
 
-// TestSetPageMenu_FindByIDQueryError：菜单查询返回非 NotFound 错误
-// （gorm 回调按 menu_items 表注错，一次性注入）时原样上抛。
+// TestSetPageMenu_FindByIDQueryError: when the menu query returns a
+// non-NotFound error (gorm callback injecting on the menu_items table,
+// one-shot) it propagates as-is.
 func TestSetPageMenu_FindByIDQueryError(t *testing.T) {
 	service, ctx, menuModel := newMenuAwarePageService(t, "pages:edit")
 	menu := createTestMenu(t, menuModel, ctx, "resource")
@@ -795,8 +855,8 @@ func TestSetPageMenu_FindByIDQueryError(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected menu find failure")
 }
 
-// TestSetPageMenu_UpdateMenuIDError：菜单关联落库失败（触发器阻断
-// page_specs UPDATE）时错误透传。
+// TestSetPageMenu_UpdateMenuIDError: when persisting the menu association
+// fails (trigger blocking page_specs UPDATE), the error passes through.
 func TestSetPageMenu_UpdateMenuIDError(t *testing.T) {
 	service, ctx, menuModel := newMenuAwarePageService(t, "pages:edit", "pages:read")
 	menu := createTestMenu(t, menuModel, ctx, "resource")
@@ -813,30 +873,31 @@ func TestSetPageMenu_UpdateMenuIDError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// service.go — autoPublishAfterSync 守卫与降级分支
+// service.go — autoPublishAfterSync guards and degradation branches
 // ---------------------------------------------------------------------------
 
-// TestAutoPublishAfterSync_GuardShortCircuits：四类前置守卫（resp 为 nil、
-// 未 Applied、页面从未发布、存在 manual 遗留）直接返回，无任何副作用。
+// TestAutoPublishAfterSync_GuardShortCircuits: the four pre-guards (nil resp,
+// not Applied, page never published, manual leftovers present) return
+// directly, with no side effects.
 func TestAutoPublishAfterSync_GuardShortCircuits(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 
-	// nil resp 不 panic。
+	// nil resp does not panic.
 	service.autoPublishAfterSync(ctx, nil, "demo-game", "development", "page_tester", 1, 1)
 
-	// 未 Applied。
+	// Not Applied.
 	resp := &PageSyncSelectorsResponse{PageKey: "player.manage", Applied: false}
 	service.autoPublishAfterSync(ctx, resp, "demo-game", "development", "page_tester", 1, 1)
 	assert.False(t, resp.AutoPublished)
 	assert.Empty(t, resp.AutoPublishError)
 
-	// 页面从未发布（publishedVersion=0）。
+	// Page never published (publishedVersion=0).
 	resp = &PageSyncSelectorsResponse{PageKey: "player.manage", Applied: true}
 	service.autoPublishAfterSync(ctx, resp, "demo-game", "development", "page_tester", 0, 1)
 	assert.False(t, resp.AutoPublished)
 	assert.Empty(t, resp.AutoPublishError, "未发布页不触发权限/发布分支")
 
-	// 存在 manual 遗留（governance 漂移）：绝不自动发布。
+	// Manual leftovers present (governance drift): never auto-publish.
 	resp = &PageSyncSelectorsResponse{
 		PageKey:        "player.manage",
 		Applied:        true,
@@ -847,8 +908,9 @@ func TestAutoPublishAfterSync_GuardShortCircuits(t *testing.T) {
 	assert.Empty(t, resp.AutoPublishError)
 }
 
-// TestAutoPublishAfterSync_PublishPermissionMissing：同步适配完整但 ctx 无
-// pages:publish 权限 → 降级提示，草稿保持已同步。
+// TestAutoPublishAfterSync_PublishPermissionMissing: the sync adaptation is
+// complete but ctx lacks pages:publish → degradation hint; the draft stays
+// synced.
 func TestAutoPublishAfterSync_PublishPermissionMissing(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	resp := &PageSyncSelectorsResponse{PageKey: "player.manage", Applied: true}
@@ -857,8 +919,8 @@ func TestAutoPublishAfterSync_PublishPermissionMissing(t *testing.T) {
 	assert.Equal(t, "publish_permission_required", resp.AutoPublishError)
 }
 
-// TestAutoPublishAfterSync_PublishFailure：发布失败（页面不存在）→ 错误文案
-// 降级进 AutoPublishError，不 panic、不标记 AutoPublished。
+// TestAutoPublishAfterSync_PublishFailure: publish fails (page missing) → the
+// error text degrades into AutoPublishError, no panic, AutoPublished not set.
 func TestAutoPublishAfterSync_PublishFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	resp := &PageSyncSelectorsResponse{PageKey: "no.such.page", Applied: true}
@@ -868,17 +930,20 @@ func TestAutoPublishAfterSync_PublishFailure(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// service.go — AutoPublishComposite 错误分支
+// service.go — AutoPublishComposite error branches
 // ---------------------------------------------------------------------------
 
-// TestAutoPublishComposite_LoadDraftQueryError：已存在页判定查询返回非
-// NotFound 错误（gorm 回调按 page_specs + page_key 条件注错；页面必须真实
-// 存在——回调在 After 阶段只对成功查询注入，NotFound 查询由既有分支处理）
-// → 包装上抛。
+// TestAutoPublishComposite_LoadDraftQueryError: when the existing-page check
+// query returns a non-NotFound error (gorm callback injecting by page_specs +
+// page_key condition; the page must really exist — the callback injects at
+// the After phase only on successful queries, NotFound queries are handled by
+// the existing branch)
+// → wrapped and propagated.
 func TestAutoPublishComposite_LoadDraftQueryError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
-	// 先发布制造「已存在页」，使被测查询命中存在的行（tx.Error==nil）才会被注入。
+	// Publish first to create an "existing page", so the query under test hits
+	// an existing row (tx.Error==nil) and gets injected.
 	_, err := service.newInternalProposalService().
 		AcceptAndPublishProposal(ctx, "demo-game", "development", "resource:player")
 	require.NoError(t, err)
@@ -899,8 +964,10 @@ func TestAutoPublishComposite_LoadDraftQueryError(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected load draft failure")
 }
 
-// TestAutoPublishComposite_AcceptAndPublishError：新页面（无草稿）走提案
-// 接受发布链，发布快照落库被触发器阻断 → 错误上抛，不产生半发布状态。
+// TestAutoPublishComposite_AcceptAndPublishError: a new page (no draft) goes
+// through the proposal accept-publish chain; blocking the published snapshot
+// insert with a trigger → the error propagates, leaving no half-published
+// state.
 func TestAutoPublishComposite_AcceptAndPublishError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -914,12 +981,12 @@ func TestAutoPublishComposite_AcceptAndPublishError(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected accept publish failure")
 }
 
-// TestAutoPublishComposite_CurrentUsernameError：已存在页路径的身份解析失败
-// （currentUsername 接缝注入）→ 原样上抛。
+// TestAutoPublishComposite_CurrentUsernameError: identity resolution fails on
+// the existing-page path (currentUsername seam injection) → propagates as-is.
 func TestAutoPublishComposite_CurrentUsernameError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
-	// 先以正常身份发布，制造「已存在页」路径。
+	// Publish first with a normal identity to create the "existing page" path.
 	_, err := service.newInternalProposalService().
 		AcceptAndPublishProposal(ctx, "demo-game", "development", "resource:player")
 	require.NoError(t, err)
@@ -931,8 +998,9 @@ func TestAutoPublishComposite_CurrentUsernameError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "AutoPublishComposite() error = %v, want injected", err)
 }
 
-// TestAutoPublishComposite_RegenerateError：已存在页路径的草稿重生成失败
-// （触发器阻断 page_specs UPDATE）→ 上抛，页面保持原发布状态。
+// TestAutoPublishComposite_RegenerateError: draft regeneration fails on the
+// existing-page path (trigger blocking page_specs UPDATE) → propagates; the
+// page keeps its original published state.
 func TestAutoPublishComposite_RegenerateError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -949,18 +1017,20 @@ func TestAutoPublishComposite_RegenerateError(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected regenerate failure apc")
 }
 
-// TestAutoPublishComposite_PublishError：已存在页路径的重生成成功但发布失败
-// （published 快照 INSERT 被阻断）→ 上抛。
+// TestAutoPublishComposite_PublishError: on the existing-page path
+// regeneration succeeds but publishing fails (published snapshot INSERT
+// blocked) → propagates.
 func TestAutoPublishComposite_PublishError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
 	_, err := service.newInternalProposalService().
 		AcceptAndPublishProposal(ctx, "demo-game", "development", "resource:player")
 	require.NoError(t, err)
-	// 重生成需要新鲜提案与漂移契约。
+	// Regeneration needs a fresh proposal and a drifted contract.
 	driftFunctionContract(t, service)
 
-	// 只阻断发布快照：重生成（page_specs/page_versions）不受影响。
+	// Block only the published snapshot: regeneration
+	// (page_specs/page_versions) is unaffected.
 	require.NoError(t, service.svcCtx.DB.Exec(
 		"CREATE TRIGGER cov_d_block_apc_publish2 BEFORE INSERT ON published_page_specs "+
 			"BEGIN SELECT RAISE(ABORT, 'injected publish failure apc'); END").Error)
@@ -971,11 +1041,12 @@ func TestAutoPublishComposite_PublishError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// service.go — BulkRepublish 错误分支
+// service.go — BulkRepublish error branches
 // ---------------------------------------------------------------------------
 
-// TestBulkRepublish_InboxError：未显式指定 pageKeys 时目标集合来自审批收件箱，
-// Inbox 查询失败（page_proposals 表缺失）→ 整体失败。
+// TestBulkRepublish_InboxError: without explicit pageKeys the target set comes
+// from the approval inbox; an Inbox query failure (page_proposals table
+// missing) → overall failure.
 func TestBulkRepublish_InboxError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	require.NoError(t, service.svcCtx.DB.Exec("DROP TABLE page_proposals").Error)
@@ -985,8 +1056,9 @@ func TestBulkRepublish_InboxError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// TestBulkRepublish_RegenerateFailure：单页重生成失败（触发器阻断
-// page_specs UPDATE）计入 Failed 并继续，不中断批量入口。
+// TestBulkRepublish_RegenerateFailure: a single-page regeneration failure
+// (trigger blocking page_specs UPDATE) is recorded in Failed and the batch
+// continues, without interrupting the bulk entry point.
 func TestBulkRepublish_RegenerateFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	seedResourceProposal(t, service)
@@ -1007,10 +1079,12 @@ func TestBulkRepublish_RegenerateFailure(t *testing.T) {
 	assert.Empty(t, resp.Published)
 }
 
-// TestBulkRepublish_CurrentUsernameFailure：单页身份解析失败（接缝顺序注入：
-// regenerateDraft 内首次调用成功、BulkRepublish 自身调用失败）计入 Failed。
-// 该分支在真实请求下不可达（权限链先行校验 username），接缝注入是唯一
-// 确定性驱动手段。
+// TestBulkRepublish_CurrentUsernameFailure: per-page identity resolution
+// failure (ordered seam injection: the first call inside regenerateDraft
+// succeeds, BulkRepublish's own call fails) is recorded in Failed.
+// This branch is unreachable under real requests (the permission chain
+// validates username first), so seam injection is the only deterministic way
+// to drive it.
 func TestBulkRepublish_CurrentUsernameFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	seedResourceProposal(t, service)
@@ -1023,8 +1097,9 @@ func TestBulkRepublish_CurrentUsernameFailure(t *testing.T) {
 	orig := currentUsername
 	var calls int32
 	currentUsername = func(c context.Context) (string, error) {
-		// 第 1 次调用发生在 regenerateDraft 内（须成功），第 2 次是
-		// BulkRepublish 自身（注入失败）——单线程顺序调用，计数确定。
+		// Call 1 happens inside regenerateDraft (must succeed); call 2 is
+		// BulkRepublish itself (injected failure) — single-threaded ordered
+		// calls, so the count is deterministic.
 		if atomic.AddInt32(&calls, 1) >= 2 {
 			return "", injected
 		}
@@ -1039,8 +1114,8 @@ func TestBulkRepublish_CurrentUsernameFailure(t *testing.T) {
 	assert.Contains(t, resp.Failed[0]["error"], "injected username failure bulk-republish")
 }
 
-// TestBulkRepublish_PublishFailure：单页发布失败（published 快照 INSERT 被阻断）
-// 计入 Failed 并继续。
+// TestBulkRepublish_PublishFailure: a single-page publish failure (published
+// snapshot INSERT blocked) is recorded in Failed and the batch continues.
 func TestBulkRepublish_PublishFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish")
 	seedResourceProposal(t, service)
@@ -1062,14 +1137,14 @@ func TestBulkRepublish_PublishFailure(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// service.go — BulkSyncSelectors 错误分支
+// service.go — BulkSyncSelectors error branches
 // ---------------------------------------------------------------------------
 
-// TestBulkSyncSelectors_MissingScope：权限通过但 ctx 无 GameScope →
-// requireScope 拒绝（X-Game-ID 缺失）。
+// TestBulkSyncSelectors_MissingScope: permission passes but ctx has no
+// GameScope → requireScope rejects (X-Game-ID missing).
 func TestBulkSyncSelectors_MissingScope(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
-	// 有身份（权限链需要）但无 scope。
+	// Has identity (the permission chain needs it) but no scope.
 	ctx := context.WithValue(context.Background(), "username", "page_tester")
 	resp, err := service.BulkSyncSelectors(ctx, &PageBulkSyncSelectorsRequest{})
 	require.Error(t, err)
@@ -1077,8 +1152,10 @@ func TestBulkSyncSelectors_MissingScope(t *testing.T) {
 	assert.Contains(t, err.Error(), "X-Game-ID")
 }
 
-// TestBulkSyncSelectors_CurrentUsernameError：身份解析失败（接缝注入；权限
-// 链走 logicutils.CurrentUsername 不经此接缝，可恒定注入）→ 整体失败。
+// TestBulkSyncSelectors_CurrentUsernameError: identity resolution fails (seam
+// injection; the permission chain goes through logicutils.CurrentUsername and
+// bypasses this seam, so it can be injected unconditionally) → overall
+// failure.
 func TestBulkSyncSelectors_CurrentUsernameError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	injected := errors.New("injected username failure bulk-sync")
@@ -1090,8 +1167,8 @@ func TestBulkSyncSelectors_CurrentUsernameError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected))
 }
 
-// TestBulkSyncSelectors_InboxError：pageKeys 为空时目标集合来自审批收件箱，
-// Inbox 查询失败 → 整体失败。
+// TestBulkSyncSelectors_InboxError: with empty pageKeys the target set comes
+// from the approval inbox; an Inbox query failure → overall failure.
 func TestBulkSyncSelectors_InboxError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	require.NoError(t, service.svcCtx.DB.Exec("DROP TABLE page_proposals").Error)
@@ -1101,8 +1178,9 @@ func TestBulkSyncSelectors_InboxError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// TestBulkSyncSelectors_DryRunFailure：dry-run 判定失败（草稿 spec_json 损坏，
-// pageSpecFromModel 解析失败）计入 Failed，不进入 apply。
+// TestBulkSyncSelectors_DryRunFailure: a dry-run verdict failure (broken
+// draft spec_json; pageSpecFromModel parse failure) is recorded in Failed
+// without entering apply.
 func TestBulkSyncSelectors_DryRunFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -1114,7 +1192,8 @@ func TestBulkSyncSelectors_DryRunFailure(t *testing.T) {
 	draftBefore, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
 	require.NoError(t, err)
 
-	// 损坏草稿的 canonical PageSpec：dry-run 的 pageSpecFromModel 直接失败。
+	// Corrupt the draft's canonical PageSpec: dry-run's pageSpecFromModel
+	// fails directly.
 	require.NoError(t, service.svcCtx.DB.Exec(
 		"UPDATE page_specs SET spec_json = 'not-json' WHERE game_id = ? AND env = ? AND page_key = ?",
 		"demo-game", "development", pageKey).Error)
@@ -1130,11 +1209,12 @@ func TestBulkSyncSelectors_DryRunFailure(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// handler.go — BulkSyncSelectors 错误透传分支
+// handler.go — BulkSyncSelectors error passthrough branch
 // ---------------------------------------------------------------------------
 
-// TestHandler_BulkSyncSelectors_ServiceError：请求体合法（空 JSON）但 service
-// 层失败（请求 ctx 无身份，权限链拒绝）→ 统一错误响应（非 2xx）。
+// TestHandler_BulkSyncSelectors_ServiceError: the request body is valid (empty
+// JSON) but the service layer fails (request ctx has no identity; the
+// permission chain rejects) → unified error response (non-2xx).
 func TestHandler_BulkSyncSelectors_ServiceError(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	handler := NewHandler(service)

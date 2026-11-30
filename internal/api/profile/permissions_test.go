@@ -12,17 +12,20 @@ import (
 	"github.com/cuihairu/croupier/internal/security/rbac"
 )
 
-// splitForTest 直接走 rbac 的通配解析，确保 profile 侧与全后端口径同源。
+// splitForTest goes straight to rbac's parsing so the profile side stays
+// consistent with the rest of the backend.
 func splitForTest(id string) (string, string) { return rbac.SplitLogicalPermission(id) }
 
-// newPermService 造一个只用到权限解析所需模型的 Service。
+// newPermService builds a Service that only uses the models needed for
+// permission resolution.
 func newPermService(t *testing.T, db *gorm.DB) *Service {
 	t.Helper()
 	return NewService(model.NewAdminModel(db), model.NewGameModel(db), model.NewRoleModel(db))
 }
 
-// createRoleWithPermissions 建角色并挂上给定权限 id（不建 permissions 行：
-// 角色→权限的解析只读 role_permissions）。
+// createRoleWithPermissions creates a role and attaches the given permission
+// ids (no permissions rows are created: role→permission resolution only reads
+// role_permissions).
 func createRoleWithPermissions(t *testing.T, db *gorm.DB, name string, permIDs ...string) model.Role {
 	t.Helper()
 	ctx := context.Background()
@@ -32,8 +35,8 @@ func createRoleWithPermissions(t *testing.T, db *gorm.DB, name string, permIDs .
 	return role
 }
 
-// seedGameEnvScope 建账号 + 游戏 + 环境绑定，并（管理员时）授予该游戏的环境范围。
-// 返回 service 与 gameID。
+// seedGameEnvScope creates the account + game + env binding and (for admins)
+// grants the game's env scope. Returns the service and gameID.
 func seedGameEnvScope(t *testing.T, username string, isAdmin bool) (*Service, *model.Admin, string) {
 	t.Helper()
 	db := setupTestDB(t)
@@ -46,7 +49,8 @@ func seedGameEnvScope(t *testing.T, username string, isAdmin bool) (*Service, *m
 
 	game := &model.Game{GameID: username + "-game", Name: "G", Status: "dev"}
 	require.NoError(t, svcCtx.GameModel.Create(context.Background(), game))
-	// game_envs 是可选环境的唯一权威来源：没有绑定就没有可选择的环境
+	// game_envs is the sole source of truth for selectable environments: no
+	// binding means no environment to choose
 	require.NoError(t, svcCtx.GameModel.AddEnvBinding(context.Background(), game.GameID, "production", "test", "", ""))
 	require.NoError(t, svcCtx.AdminModel.SetGameEnvScope(context.Background(), adminID, game.ID, "production"))
 
@@ -55,10 +59,11 @@ func seedGameEnvScope(t *testing.T, username string, isAdmin bool) (*Service, *m
 	return newPermService(t, db), admin, game.GameID
 }
 
-// ------------------------------------------------------------ 纯逻辑层
+// ------------------------------------------------------------ pure logic layer
 
 func TestSplitLogicalPermission_ReusedFromRBAC(t *testing.T) {
-	// 资源轴取自 id 前缀；这是权限树能渲染出 38 条目录对应节点的前提。
+	// The resource axis comes from the id prefix; this is what allows the
+	// permission tree to render the 38 catalog-mapped nodes.
 	cases := []struct {
 		id, wantRes, wantAct string
 	}{
@@ -68,8 +73,8 @@ func TestSplitLogicalPermission_ReusedFromRBAC(t *testing.T) {
 		{"admin:all", "*", "*"},
 		{"", "*", "*"},
 		{"dashboard", "dashboard", "*"},
-		{"USER:READ", "user", "read"},     // 大小写归一
-		{"  user:read  ", "user", "read"}, // 空白归一
+		{"USER:READ", "user", "read"},     // case normalization
+		{"  user:read  ", "user", "read"}, // whitespace normalization
 		{"user:", "user", "*"},
 		{":read", "*", "read"},
 	}
@@ -94,11 +99,13 @@ func TestResolvePermissions_GroupsByResource(t *testing.T) {
 	assert.Equal(t, accessScoped, r.AccessLevel)
 }
 
-// 资源轴必须来自 id 前缀。若改用 permissions 表的 resource 列（存的是 module），
-// 38 条目录会塌缩成 7 个值——这个用例锁住「不塌缩」。
+// The resource axis must come from the id prefix. If it used the permissions
+// table's resource column (which stores the module), the 38 catalog entries
+// would collapse into 7 values — this test locks in "no collapsing".
 func TestResolvePermissions_ResourceFromIDPrefixNotModule(t *testing.T) {
-	// 这组 id 在真实数据里的 module 分别是 account / system，但资源轴必须保持
-	// user / role / openapi_source 三个不同节点。
+	// In real data the modules of these ids are account / system, but the
+	// resource axis must keep the three distinct nodes user / role /
+	// openapi_source.
 	r := resolvePermissions([]string{"user:read", "role:write", "openapi_source:read"})
 	require.Len(t, r.Groups, 3, "必须按 id 前缀分成 3 个资源节点")
 	got := []string{r.Groups[0].Resource, r.Groups[1].Resource, r.Groups[2].Resource}
@@ -110,31 +117,36 @@ func TestResolvePermissions_ResourceFromIDPrefixNotModule(t *testing.T) {
 }
 
 func TestResolvePermissions_WildcardSetsFullAccess(t *testing.T) {
-	// admin:all 在 rbac 里被显式特判为 ("*","*")；大小写归一后同样成立
+	// admin:all is explicitly special-cased in rbac as ("*","*"); the same
+	// holds after case normalization
 	for _, id := range []string{"*", "admin:all", "ADMIN:ALL", "  admin:all  "} {
 		r := resolvePermissions([]string{"user:read", id})
 		assert.True(t, r.FullAccess, "id=%q 应被识别为通配", id)
 		assert.Equal(t, accessFull, r.AccessLevel)
-		// 通配不得渲染成假的 "*" 资源节点
+		// The wildcard must not render as a fake "*" resource node
 		for _, g := range r.Groups {
 			assert.NotEqual(t, "*", g.Resource, "通配不得变成资源节点")
 		}
 	}
 }
 
-// 反例：user:* 只是「user 资源的全部操作」，**不是**全局全量。
-// 把它算成 fullAccess 会让前端把所有条目渲染成「已授权」——又是一次假状态。
+// Counter-example: user:* only means "all actions on the user resource" and is
+// **not** global full access.
+// Counting it as fullAccess would make the frontend render every entry as
+// "granted" — yet another fake state.
 func TestResolvePermissions_PartialWildcardIsNotFullAccess(t *testing.T) {
 	r := resolvePermissions([]string{"user:*", "log:read"})
 	assert.False(t, r.FullAccess, "user:* 只覆盖单个资源，不得当成全部权限")
 	assert.Equal(t, accessScoped, r.AccessLevel)
-	// 但它确实要落成 user 节点下的通配操作，否则「user 全部可操作」会丢失
+	// But it must still land as the wildcard action under the user node,
+	// otherwise "all user actions allowed" would be lost
 	require.Len(t, r.Groups, 2)
 	assert.Equal(t, "log", r.Groups[0].Resource)
 	assert.Equal(t, ProfilePermission{Resource: "user", Actions: []string{"*"}}, r.Groups[1])
 }
 
-// 空集合必须报 none 而不是 full，否则前端会把「无权限」显示成「全部权限」。
+// An empty set must report none rather than full, otherwise the frontend would
+// show "no permissions" as "full access".
 func TestResolvePermissions_EmptyIsNone(t *testing.T) {
 	r := resolvePermissions(nil)
 	assert.Empty(t, r.IDs)
@@ -148,9 +160,12 @@ func TestResolvePermissions_BlankAndDuplicateIDsDropped(t *testing.T) {
 	assert.Equal(t, []string{"user:read"}, r.IDs)
 }
 
-// 单段 id（无冒号）按「整串即资源、动作为通配」处理，节点名就是 id 本身。
-// 真实目录（configs/permissions.json）里 37 条带冒号 + 1 条 "*"，无冒号的只有
-// 通配本身；这里锁住的是遇到遗留单段 id 时不至于被丢弃或错切成两段。
+// A single-segment id (no colon) is treated as "the whole string is the
+// resource, the action is wildcard", and the node name is the id itself.
+// In the real catalog (configs/permissions.json) there are 37 entries with a
+// colon + 1 "*", and the only colon-less id is the wildcard itself; this locks
+// in that a legacy single-segment id is neither dropped nor wrongly split in
+// two.
 func TestResolvePermissions_SingleSegmentIDBecomesItsOwnResource(t *testing.T) {
 	r := resolvePermissions([]string{"legacy.flag"})
 	require.Len(t, r.Groups, 1)
@@ -169,7 +184,7 @@ func TestPerGamePermissions_ScopedReportsRealIDs(t *testing.T) {
 	assert.Equal(t, []string{"pages:read", "user:read"}, got)
 }
 
-// 调用方改动返回值不得污染底层切片。
+// Callers mutating the returned value must not pollute the underlying slice.
 func TestPerGamePermissions_ReturnsCopy(t *testing.T) {
 	resolved := resolvePermissions([]string{"user:read"})
 	got := perGamePermissions(resolved)
@@ -177,9 +192,9 @@ func TestPerGamePermissions_ReturnsCopy(t *testing.T) {
 	assert.Equal(t, []string{"user:read"}, resolved.IDs)
 }
 
-// ------------------------------------------------------- 角色 / 权限收集
+// ------------------------------------------------------- role / permission collection
 
-// 核心回归（BUG-019）：角色名不得混进 PermissionIDs。
+// Core regression (BUG-019): role names must not leak into PermissionIDs.
 func TestCollectUserPermissionSet_KeepsRoleNamesOut(t *testing.T) {
 	db := setupTestDB(t)
 	svc := newPermService(t, db)
@@ -204,8 +219,8 @@ func TestCollectUserPermissionSet_AdminGetsWildcard(t *testing.T) {
 	assert.True(t, set.IsAdmin)
 	assert.True(t, set.Resolved.FullAccess)
 	assert.Equal(t, accessFull, set.Resolved.AccessLevel)
-	// 通配 id 本身可以出现在列表里（configs/permissions.json 里就有这两条），
-	// 但角色名不行
+	// The wildcard ids themselves may appear in the list (both are in
+	// configs/permissions.json), but role names may not
 	assert.Contains(t, set.PermissionIDs, "*")
 	assert.Contains(t, set.PermissionIDs, "admin:all")
 	assert.NotContains(t, set.PermissionIDs, "admin")
@@ -221,7 +236,8 @@ func TestCollectUserPermissionSet_SuperAdminCaseInsensitive(t *testing.T) {
 	assert.Equal(t, []string{"Super_Admin"}, set.Roles, "展示用角色名保留原样")
 }
 
-// 多个角色的权限必须合并（并集），这正是 RBAC 的预期语义。
+// Permissions from multiple roles must merge (union) — that is exactly the
+// expected RBAC semantics.
 func TestCollectUserPermissionSet_MergesMultipleRoles(t *testing.T) {
 	db := setupTestDB(t)
 	svc := newPermService(t, db)
@@ -233,7 +249,8 @@ func TestCollectUserPermissionSet_MergesMultipleRoles(t *testing.T) {
 	assert.Equal(t, []string{"log:read", "user:read"}, set.PermissionIDs, "权限取并集并去重")
 }
 
-// 输入里出现同名角色时，展示用的角色名不得重复。
+// When the same-named role appears multiple times in the input, the display
+// role names must not repeat.
 func TestCollectUserPermissionSet_DedupesRoleNames(t *testing.T) {
 	db := setupTestDB(t)
 	svc := newPermService(t, db)
@@ -254,7 +271,8 @@ func TestCollectUserPermissionSet_NoRolesIsNone(t *testing.T) {
 	assert.Equal(t, accessNoAccess, set.Resolved.AccessLevel)
 }
 
-// 有角色但一个权限都没挂：PermissionIDs 为空，级别必须是 none。
+// A role with no permissions attached: PermissionIDs is empty and the level
+// must be none.
 func TestCollectUserPermissionSet_RoleWithoutPermissions(t *testing.T) {
 	db := setupTestDB(t)
 	svc := newPermService(t, db)
@@ -266,9 +284,10 @@ func TestCollectUserPermissionSet_RoleWithoutPermissions(t *testing.T) {
 	assert.Equal(t, accessNoAccess, set.Resolved.AccessLevel)
 }
 
-// ------------------------------------------------------------ 端点契约
+// ------------------------------------------------------------ endpoint contracts
 
-// BUG-018：admin 的 /profile/games 每行 permissions 曾恒为空数组。
+// BUG-018: admin /profile/games rows used to always carry an empty permissions
+// array.
 func TestGetUserGames_AdminSeesFullAccessPerGame(t *testing.T) {
 	svc, _, gameID := seedGameEnvScope(t, "gameadmin", true)
 
@@ -289,7 +308,8 @@ func TestGetUserGames_AdminSeesFullAccessPerGame(t *testing.T) {
 	assert.Equal(t, accessScopeRole, target.PermissionScope)
 }
 
-// 普通用户无显式权限：必须报 none + 空数组（可解释），不是空白。
+// A non-admin with no explicit permissions must report none + an empty array
+// (explainable), not a blank.
 func TestGetUserGames_NonAdminWithoutPermissionsIsNone(t *testing.T) {
 	svc, _, gameID := seedGameEnvScope(t, "plainuser", false)
 
@@ -308,7 +328,8 @@ func TestGetUserGames_NonAdminWithoutPermissionsIsNone(t *testing.T) {
 	assert.Equal(t, accessScopeRole, target.PermissionScope)
 }
 
-// BUG-019：/profile/permissions 的 permissions[] 曾是 resource:"role" 的编造数据。
+// BUG-019: /profile/permissions' permissions[] used to be fabricated data with
+// resource:"role".
 func TestGetPermissions_ReturnsRealResourceGroups(t *testing.T) {
 	db := setupTestDB(t)
 	adminID := createTestAdminWithRole(t, db, "permview", "password123", "placeholder")
@@ -347,11 +368,13 @@ func TestGetPermissions_AdminReportsFullAccess(t *testing.T) {
 	assert.True(t, resp.Admin)
 	assert.True(t, resp.FullAccess)
 	assert.Equal(t, accessFull, resp.AccessLevel)
-	// admin 的 groups 仍应保留具体资源节点，不能因为通配就整组为空
+	// admin's groups should still keep concrete resource nodes; the wildcard
+	// must not empty out the whole list
 	assert.NotEmpty(t, resp.Permissions, "admin 也应看到具体资源分组")
 }
 
-// 树形渲染需要知道「哪个角色授予了哪些权限」；只有并集时无法回答。
+// Tree rendering needs to know "which role granted which permissions"; a union
+// alone cannot answer that.
 func TestGetPermissions_RoleGrantsAttributeIDs(t *testing.T) {
 	db := setupTestDB(t)
 	adminID := createPlainAdmin(t, db, "treeuser").ID
@@ -370,11 +393,12 @@ func TestGetPermissions_RoleGrantsAttributeIDs(t *testing.T) {
 	}
 	assert.Equal(t, []string{"pages:read", "user:read"}, byRole["reader"])
 	assert.Equal(t, []string{"pages:write"}, byRole["writer"])
-	// 并集仍应包含全部
+	// The union should still contain everything
 	assert.Equal(t, []string{"pages:read", "pages:write", "user:read"}, resp.PermissionIDs)
 }
 
-// 有角色但零权限时也必须出现在树里，否则用户在树上找不到自己的角色。
+// A role with zero permissions must still appear in the tree, otherwise users
+// cannot find their role on it.
 func TestGetPermissions_RoleGrantsIncludeEmptyRoles(t *testing.T) {
 	db := setupTestDB(t)
 	adminID := createPlainAdmin(t, db, "treeempty").ID

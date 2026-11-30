@@ -1,17 +1,22 @@
 package ops
 
-// ops 在线汇总（agent-health-recovery-review §13.2，R3）：状态矩阵 + 证据，
-// 不出单一合成分（权重无真实数据支撑）。数据口径：
-//   - 探活结果 = 各 agent 最近一份 MetricsReport 的 probe_stats 快照
-//     （30s 批量面新鲜度）+ server 本机探针面当前状态；
-//   - 在线趋势 = 灰态「未接入在线数据」（SDK metric 入口未排期，
-//     §13.4 随第一个真实游戏接入；复用 §5.5.3 not-integrated 一等状态）。
-//   - 协议标注 = 行级 probeType/protocol/phase 透传（§5.5.3 协议四态的
-//     标注面）：protocol 行据此区分 不可达 / 握手失败 / 已验证。
+// ops online summary (agent-health-recovery-review §13.2, R3): a status
+// matrix + evidence, never a single composite score (the weights have no
+// real-data backing). Data semantics:
+//   - probe result = each agent's most recent MetricsReport probe_stats
+//     snapshot (30s batch-surface freshness) + the current state of the
+//     server's local probe surface;
+//   - online trend = gray-state "online data not integrated" (the SDK metric
+//     entry is unscheduled; §13.4 lands with the first real game; reuses the
+//     §5.5.3 not-integrated first-class state).
+//   - protocol annotation = row-level probeType/protocol/phase pass-through
+//     (the annotation surface of the §5.5.3 four protocol states): protocol
+//     rows use it to distinguish unreachable / handshake failed / verified.
 //
-// scope 维度走 X-Game-ID/X-Env 头（GameScopeFromContext）：带 scope 时显示
-// 同 scope 行 + 平台级行（空 game/env），不带 scope 显示全部——与告警列表
-// 4862 口径一致。
+// The scope dimension comes from the X-Game-ID/X-Env headers
+// (GameScopeFromContext): with a scope, same-scope rows plus platform-level
+// rows (empty game/env) are shown; without a scope, everything is shown — the
+// same semantics as the alert list (4862).
 
 import (
 	"context"
@@ -24,24 +29,28 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// ProbeSummaryRequest 汇总查询请求（scope 走 X-Game-ID/X-Env 头）。
-// TargetCategory 类别筛选（目标分类设计 §4.4）：空 = 全部；
-// game|third_party 由服务端按 scope+类别过滤行（服务端聚合，非前端筛）；
-// 未知值 400 拒绝。未分类历史行（旧版 agent 未携带类别）只作受权诊断——
-// 不计入任一类别筛选，仅在「全部」下可见。
+// ProbeSummaryRequest is the summary query request (scope comes from the
+// X-Game-ID/X-Env headers). TargetCategory is the category filter (target
+// taxonomy design §4.4): empty = all; game|third_party rows are filtered by
+// the server by scope+category (server-side aggregation, not frontend
+// filtering); unknown values are rejected with 400. Unclassified legacy rows
+// (old agents that did not carry a category) serve as authorized diagnostics
+// only — they count toward neither category filter and are visible only
+// under "all".
 type ProbeSummaryRequest struct {
 	TargetCategory string `form:"targetCategory"`
 }
 
-// 目标类别闭集（与 core/healthprobe.TargetCategory* 同口径；API 面独立闭集
-// 校验，不引公共包依赖）。
+// Closed set of target categories (same semantics as
+// core/healthprobe.TargetCategory*; the API surface validates its own closed
+// set rather than importing the shared package).
 const (
 	probeCategoryAll     = ""
 	probeCategoryGame    = "game"
 	probeCategoryPartner = "third_party"
 )
 
-// probeCategoryValid 校验类别筛选值；空 = 全部。
+// probeCategoryValid validates the category filter value; empty = all.
 func probeCategoryValid(v string) bool {
 	switch v {
 	case probeCategoryAll, probeCategoryGame, probeCategoryPartner:
@@ -50,8 +59,10 @@ func probeCategoryValid(v string) bool {
 	return false
 }
 
-// probeCategoryMatches 行级类别匹配：无筛选恒真；有筛选按执行时快照严格
-// 相等——未分类行（空类别）不计入任一类别（不默认游戏）。
+// probeCategoryMatches matches the row-level category: always true with no
+// filter; with a filter, strict equality against the execution-time snapshot
+// — unclassified rows (empty category) count toward neither category (no
+// default to game).
 func probeCategoryMatches(filter, category string) bool {
 	if filter == probeCategoryAll {
 		return true
@@ -59,48 +70,58 @@ func probeCategoryMatches(filter, category string) bool {
 	return category == filter
 }
 
-// ProbeSummaryRow 状态矩阵单行（目标 × 执行位置）。
+// ProbeSummaryRow is one row of the status matrix (target × execution site).
 type ProbeSummaryRow struct {
 	AgentID string `json:"agentId"`
 	Target  string `json:"target"`
-	// Semantics 视角声明（readiness 等）。
+	// Semantics declares the perspective (readiness, etc.).
 	Semantics string `json:"semantics"`
-	// GameID/Env 目标 scope（空 = 平台级）。
+	// GameID/Env is the target scope (empty = platform-level).
 	GameID string `json:"gameId,omitempty"`
 	Env    string `json:"env,omitempty"`
-	// TargetCategory 目标归属（game|third_party），由配置快照随统计透传。
+	// TargetCategory is the target's affiliation (game|third_party), carried
+	// through from the config snapshot alongside the stats.
 	TargetCategory string `json:"targetCategory,omitempty"`
-	// Available 探活结果（内核两态：探测是事实不是渐变分数）。
+	// Available is the probe result (kernel is binary: probing is a fact, not
+	// a graduated score).
 	Available bool `json:"available"`
-	// WindowOpen 报告时点故障窗口是否开着。
+	// WindowOpen reports whether the failure window was open at report time.
 	WindowOpen bool `json:"windowOpen"`
-	// WindowDurationMs 开着的窗口已持续时长。
+	// WindowDurationMs is how long the open window has lasted so far.
 	WindowDurationMs int64 `json:"windowDurationMs,omitempty"`
-	// Checked/Failed/SuccessRate 最近窗口的聚合计数（正常态聚合口径 §13.1）。
+	// Checked/Failed/SuccessRate are the aggregated counts over the recent
+	// window (normal-state aggregation semantics §13.1).
 	Checked     int64   `json:"checked"`
 	Failed      int64   `json:"failed"`
 	SuccessRate float64 `json:"successRate"`
-	// LastReason 最近一次失败原因（异常态证据）。
+	// LastReason is the most recent failure reason (abnormal-state evidence).
 	LastReason string `json:"lastReason,omitempty"`
-	// LastReportAt 该行数据的新鲜度锚点（RFC3339；server 本机行=快照时点）。
+	// LastReportAt is the freshness anchor of the row's data (RFC3339; for
+	// server-local rows it is the snapshot moment).
 	LastReportAt string `json:"lastReportAt,omitempty"`
-	// ProbeType checker 类型（http|tcp|db|protocol）；Protocol 游戏协议
-	// 适配器名（仅 type=protocol 且走适配器）；Phase 最近一次失败的阶段
-	// 标记（协议 Detailing 出口）。三者把 §5.5.3「协议四态」带到面板：
-	// protocol 行可区分 不可达（无 phase）/ 握手失败（phase=login 等）/
-	// 已验证（Available=true），不必解析 lastReason 文本。
+	// ProbeType is the checker type (http|tcp|db|protocol); Protocol is the
+	// game-protocol adapter name (only for type=protocol going through the
+	// adapter); Phase is the stage marker of the most recent failure (the
+	// protocol Detailing exit). The three carry the §5.5.3 "four protocol
+	// states" onto the panel: protocol rows can distinguish unreachable (no
+	// phase) / handshake failed (phase=login, etc.) / verified
+	// (Available=true) without parsing the lastReason text.
 	ProbeType string `json:"probeType,omitempty"`
 	Protocol  string `json:"protocol,omitempty"`
 	Phase     string `json:"phase,omitempty"`
-	// ProtocolExpected 目标声明了协议期望但只落在 http/tcp/db 层
-	// （§5.5.3 reachable-unverified 触发位；面板据此标「可达≠可用」灰态）。
+	// ProtocolExpected marks a target that declared a protocol expectation but
+	// only landed on the http/tcp/db layer (the §5.5.3
+	// reachable-unverified trigger; the panel uses it for the
+	// "reachable ≠ usable" gray state).
 	ProtocolExpected bool `json:"protocolExpected,omitempty"`
 }
 
-// ProbeSummaryResponse 在线汇总响应。
+// ProbeSummaryResponse is the online summary response.
 type ProbeSummaryResponse struct {
-	// OnlineDataIntegrated 在线数据入口是否已接入（§13.2 B#2：来源=游戏
-	// 服务器自身上报，SDK metric 入口未排期——灰态一等状态，不造第二套）。
+	// OnlineDataIntegrated reports whether the online data entry is integrated
+	// (§13.2 B#2: the source is the game servers' own reporting; the SDK
+	// metric entry is unscheduled — a gray-state first-class status, no
+	// second implementation invented).
 	OnlineDataIntegrated bool              `json:"onlineDataIntegrated"`
 	Rows                 []ProbeSummaryRow `json:"rows"`
 }
@@ -117,7 +138,7 @@ func (s *Service) ProbeSummary(ctx context.Context, req *ProbeSummaryRequest) (*
 	scope := svc.GameScopeFromContext(ctx)
 	resp := &ProbeSummaryResponse{OnlineDataIntegrated: false, Rows: []ProbeSummaryRow{}}
 
-	// agent 视角：最近一份上报的 probe_stats 快照。
+	// Agent view: the most recently reported probe_stats snapshot.
 	if s.svcCtx != nil && s.svcCtx.MetricsStore != nil {
 		for _, agentID := range s.svcCtx.MetricsStore.ListAgents() {
 			entry, ok := s.svcCtx.MetricsStore.GetLatest(agentID)
@@ -158,11 +179,13 @@ func (s *Service) ProbeSummary(ctx context.Context, req *ProbeSummaryRequest) (*
 		}
 	}
 
-	// server 视角：本机探针面当前状态（§4.3 多视角并存，agentID=server）。
+	// Server view: the current state of the local probe surface (§4.3 keeps
+	// multiple perspectives side by side, agentID=server).
 	if s.svcCtx != nil && s.svcCtx.ServerProbes != nil {
 		now := time.Now().UTC().Format(time.RFC3339)
 		for _, st := range s.svcCtx.ServerProbes.Statuses() {
-			// server 本机目标天然平台级（无 game/env 归属）。
+			// Server-local targets are inherently platform-level (no game/env
+			// affiliation).
 			if !scopeMatches(scope, "", "") {
 				continue
 			}
@@ -189,8 +212,9 @@ func (s *Service) ProbeSummary(ctx context.Context, req *ProbeSummaryRequest) (*
 	return resp, nil
 }
 
-// scopeMatches 带空 scope 的 ctx 显示全部；带 scope 显示同 scope 行 +
-// 平台级行（空 game/env；告警列表 4862 同口径）。
+// scopeMatches: a ctx with an empty scope shows everything; a scoped ctx
+// shows same-scope rows plus platform-level rows (empty game/env; the same
+// semantics as the alert list, 4862).
 func scopeMatches(scope svc.GameScope, gameID, env string) bool {
 	if scope.GameID == "" && scope.Env == "" {
 		return true
@@ -208,7 +232,9 @@ func scopeMatches(scope svc.GameScope, gameID, env string) bool {
 }
 
 // ProbeSummaryHandler handles GET /api/v1/ops/probe/summary?targetCategory=…
-// 类别筛选值闭集校验在 handler 面 400 拒绝（目标分类设计 §4.4：未知值拒绝）。
+// The closed-set validation of the category filter value is rejected with 400
+// at the handler surface (target taxonomy design §4.4: reject unknown
+// values).
 func (h *Handler) ProbeSummaryHandler(c *gin.Context) {
 	var req ProbeSummaryRequest
 	if err := bindOpsRequest(c, &req); err != nil {

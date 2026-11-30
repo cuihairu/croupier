@@ -21,40 +21,43 @@ import (
 	"gorm.io/gorm"
 )
 
-// LogsSettingsView log.* L3 覆盖值 + 逐键来源（OPEN-ISSUES #54）。
+// LogsSettingsView holds log.* L3 override values plus per-key sources (OPEN-ISSUES #54).
 type LogsSettingsView struct {
-	RetentionDays int               `json:"retentionDays"` // 0 = 跟随配置文件
+	RetentionDays int               `json:"retentionDays"` // 0 = follow the config file
 	Sources       map[string]string `json:"sources"`
 }
 
-// LogsEffectiveView 实际生效的保留期（L3 覆盖 >0 时压过配置文件值；配置文件
-// 未配置时 executionLog/taskLog 各自默认 7 天）。两类留痕在 L3 覆盖下同值。
+// LogsEffectiveView is the actually effective retention (an L3 override >0
+// wins over the config file value; when the config file is unset,
+// executionLog/taskLog each default to 7 days). Both trails share the same
+// value under an L3 override.
 type LogsEffectiveView struct {
-	ExecutionLogDays int `json:"executionLogDays"` // 0 = 永久保留
+	ExecutionLogDays int `json:"executionLogDays"` // 0 = keep forever
 	TaskLogDays      int `json:"taskLogDays"`
 }
 
-// ServerLogView 服务器自身日志文件（lumberjack 轮转）只读视图。
-// 轮转参数为配置文件级（进程启动时创建 logger），热改需重启——本批只读展示。
+// ServerLogView is a read-only view of the server's own log file (lumberjack
+// rotation). Rotation parameters are config-file level (the logger is created
+// at process start; hot changes require a restart) — this batch is read-only.
 type ServerLogView struct {
 	Output     string `json:"output"`     // stdout|stderr|file
-	File       string `json:"file"`       // 日志文件路径（非 file 输出时为空）
-	Directory  string `json:"directory"`  // 日志目录（取 File 的目录部分）
-	MaxSizeMB  int    `json:"maxSizeMB"`  // 单文件上限（MB）
-	MaxBackups int    `json:"maxBackups"` // 保留旧文件数（0 = 仅当前文件）
-	MaxAgeDays int    `json:"maxAgeDays"` // 保留天数（0 = 不按期清理）
-	Compress   bool   `json:"compress"`   // 旧文件是否压缩
-	FileCount  int    `json:"fileCount"`  // 目录下同前缀日志文件数（读目录失败为 0）
+	File       string `json:"file"`       // log file path (empty for non-file output)
+	Directory  string `json:"directory"`  // log directory (directory part of File)
+	MaxSizeMB  int    `json:"maxSizeMB"`  // per-file size cap (MB)
+	MaxBackups int    `json:"maxBackups"` // number of old files kept (0 = current file only)
+	MaxAgeDays int    `json:"maxAgeDays"` // retention days (0 = no age-based cleanup)
+	Compress   bool   `json:"compress"`   // whether old files are compressed
+	FileCount  int    `json:"fileCount"`  // same-prefix log files in the directory (0 if the directory cannot be read)
 }
 
-// LogTableView 单张留痕表的体量快照。
+// LogTableView is a size snapshot of one log table.
 type LogTableView struct {
 	Table    string `json:"table"`    // execution_logs | task_runs | task_events
-	Rows     int64  `json:"rows"`     // 当前行数（查询失败/库不可达为 -1）
-	OldestAt string `json:"oldestAt"` // 最老记录 created_at（RFC3339，空表为空串）
+	Rows     int64  `json:"rows"`     // current row count (-1 when the query fails or the DB is unreachable)
+	OldestAt string `json:"oldestAt"` // oldest record created_at (RFC3339, empty string for an empty table)
 }
 
-// LogsSnapshotResponse GET /ops/logs 响应。
+// LogsSnapshotResponse is the GET /ops/logs response.
 type LogsSnapshotResponse struct {
 	Settings  LogsSettingsView  `json:"settings"`
 	Effective LogsEffectiveView `json:"effective"`
@@ -62,18 +65,22 @@ type LogsSnapshotResponse struct {
 	Tables    []LogTableView    `json:"tables"`
 }
 
-// LogsGet GET /api/v1/ops/logs —— 日志维护快照：L3 覆盖值 + 实际生效保留期 +
-// 服务器日志文件（只读）+ 留痕表体量。
+// LogsGet GET /api/v1/ops/logs — log maintenance snapshot: L3 override values
+// + effective retention + server log file (read-only) + log table sizes.
 //
-// 边界（诚实，OPEN-ISSUES #54）：log.cleanupCron / log.copierDir /
-// log.copierKeep 为已声明占位键、本批未接线（清理节奏固定每小时一轮；
-// 服务器日志轮转目录/份数只读展示，改动走配置文件并重启）。
+// Boundaries (honest, OPEN-ISSUES #54): log.cleanupCron / log.copierDir /
+// log.copierKeep are declared placeholder keys, not wired in this batch
+// (cleanup runs once per hour on a fixed cadence; server log rotation
+// directory/count are shown read-only — changes go through the config file
+// plus a restart).
 func (h *Handler) LogsGet(c *gin.Context) {
 	response.Success(c, buildLogsSnapshot(h.service.svcCtx))
 }
 
-// LogsUpdate 写 L3 覆盖并热重载，返回更新后快照。仅收 log.retentionDays
-// 一键（cleanupCron/copierDir/copierKeep 未接线，写入拒绝以免产生假开关）。
+// LogsUpdate writes the L3 override, hot-reloads, and returns the updated
+// snapshot. Only the log.retentionDays key is accepted (cleanupCron/
+// copierDir/copierKeep are not wired; writes are rejected to avoid fake
+// switches).
 func (s *Service) LogsUpdate(ctx context.Context, req map[string]jsonNumber, updatedBy string) (LogsSnapshotResponse, error) {
 	if s == nil || s.svcCtx == nil || s.svcCtx.PlatformSettingModel == nil {
 		return LogsSnapshotResponse{}, errors.New("settings store unavailable")
@@ -104,7 +111,7 @@ func (s *Service) LogsUpdate(ctx context.Context, req map[string]jsonNumber, upd
 	return buildLogsSnapshot(s.svcCtx), nil
 }
 
-// LogsPut PUT /api/v1/ops/logs —— 逐键写 log.* L3 覆盖。
+// LogsPut PUT /api/v1/ops/logs — writes log.* L3 overrides key by key.
 func (h *Handler) LogsPut(c *gin.Context) {
 	var req map[string]jsonNumber
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -119,18 +126,19 @@ func (h *Handler) LogsPut(c *gin.Context) {
 	response.Success(c, snap)
 }
 
-// logsCleanupScopes 手动清理合法 scope。
+// logsCleanupScopes lists the valid scopes for manual cleanup.
 var logsCleanupScopes = map[string]bool{"execution": true, "task": true, "all": true}
 
-// LogsCleanupRequest POST /ops/logs/cleanup 请求体。
+// LogsCleanupRequest is the POST /ops/logs/cleanup request body.
 type LogsCleanupRequest struct {
-	// Scope 清理范围：execution | task | all
+	// Scope is the cleanup range: execution | task | all
 	Scope string `json:"scope"`
-	// BeforeHours 清理该时刻之前的记录（如 24 / 168 / 720；上限 87600 = 10 年）
+	// BeforeHours deletes records older than that many hours (e.g. 24 / 168 /
+	// 720; cap 87600 = 10 years)
 	BeforeHours int `json:"beforeHours"`
 }
 
-// LogsCleanupResponse POST /ops/logs/cleanup 响应。
+// LogsCleanupResponse is the POST /ops/logs/cleanup response.
 type LogsCleanupResponse struct {
 	Scope                string `json:"scope"`
 	Cutoff               string `json:"cutoff"` // RFC3339
@@ -139,9 +147,9 @@ type LogsCleanupResponse struct {
 	TaskEventsDeleted    int64  `json:"taskEventsDeleted"`
 }
 
-// LogsCleanupPost POST /api/v1/ops/logs/cleanup —— 按时间手动清理留痕日志
-// （24 小时前 / 7 天前 / 30 天前等任意小时数）。audit_records（哈希链审计）
-// 不参与清理。
+// LogsCleanupPost POST /api/v1/ops/logs/cleanup — manual time-based cleanup of
+// log trails (any hour count: 24 hours ago / 7 days ago / 30 days ago etc.).
+// audit_records (hash-chain audit) is never cleaned.
 func (h *Handler) LogsCleanupPost(c *gin.Context) {
 	var req LogsCleanupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -156,8 +164,9 @@ func (h *Handler) LogsCleanupPost(c *gin.Context) {
 	response.Success(c, result)
 }
 
-// LogsCleanup 执行手动清理：优先走 LogRetention（multiGame 逐库 fanout 同
-// 周期清理）；ExecutionLog 关闭（LogRetention nil）时回退 meta 库直清。
+// LogsCleanup performs manual cleanup: it prefers LogRetention (which fans out
+// per DB in multiGame mode with the same cadence); when ExecutionLog is off
+// (LogRetention nil) it falls back to deleting directly in the meta DB.
 func (s *Service) LogsCleanup(ctx context.Context, req LogsCleanupRequest) (LogsCleanupResponse, error) {
 	if !logsCleanupScopes[req.Scope] {
 		return LogsCleanupResponse{}, &errorx.CodeError{
@@ -189,7 +198,8 @@ func (s *Service) LogsCleanup(ctx context.Context, req LogsCleanupRequest) (Logs
 		result.TaskEventsDeleted = summary.TaskEventsDeleted
 		return result, nil
 	}
-	// 回退：留痕清理器未启动（ExecutionLog 关闭）时按 meta/单库直清
+	// Fallback: when the trail cleaner is not running (ExecutionLog off),
+	// delete directly in the meta/single DB
 	db := s.svcCtx.DB
 	if db == nil {
 		return result, errors.New("database unavailable")
@@ -214,7 +224,7 @@ func (s *Service) LogsCleanup(ctx context.Context, req LogsCleanupRequest) (Logs
 	return result, nil
 }
 
-// buildLogsSnapshot 合成日志维护快照。
+// buildLogsSnapshot assembles the log maintenance snapshot.
 func buildLogsSnapshot(svcCtx *svc.ServiceContext) LogsSnapshotResponse {
 	l3 := settings.Current().LogsSettings()
 	snap := LogsSnapshotResponse{
@@ -223,7 +233,8 @@ func buildLogsSnapshot(svcCtx *svc.ServiceContext) LogsSnapshotResponse {
 			Sources:       l3.Sources,
 		},
 	}
-	// 实际生效保留期：L3 覆盖 >0 时统一压过两类；否则按配置文件各自生效
+	// Effective retention: an L3 override >0 wins over both trails; otherwise
+	// each follows its own config-file value
 	if svcCtx != nil {
 		if l3.RetentionDays > 0 {
 			snap.Effective = LogsEffectiveView{ExecutionLogDays: l3.RetentionDays, TaskLogDays: l3.RetentionDays}
@@ -239,8 +250,8 @@ func buildLogsSnapshot(svcCtx *svc.ServiceContext) LogsSnapshotResponse {
 	return snap
 }
 
-// buildServerLogView 服务器日志文件只读视图（svcCtx 为 nil 或输出非 file 时
-// FileCount 恒 0）。
+// buildServerLogView is a read-only view of the server log file (FileCount is
+// always 0 when svcCtx is nil or output is not file).
 func buildServerLogView(svcCtx *svc.ServiceContext) ServerLogView {
 	view := ServerLogView{Output: "stdout"}
 	if svcCtx == nil {
@@ -262,9 +273,10 @@ func buildServerLogView(svcCtx *svc.ServiceContext) ServerLogView {
 	return view
 }
 
-// countRotationFiles 统计日志目录下的轮转文件数（当前文件 + lumberjack 备份；
-// 读目录失败按 0 降级）。lumberjack 备份命名会剥掉扩展名：
-// `croupier.log` → 备份 `croupier-<timestamp>.log`。
+// countRotationFiles counts the rotated files in the log directory (current
+// file + lumberjack backups; degrades to 0 when the directory cannot be read).
+// lumberjack backup names strip the extension:
+// `croupier.log` → backup `croupier-<timestamp>.log`.
 func countRotationFiles(logFile string) int {
 	dir := filepath.Dir(logFile)
 	base := filepath.Base(logFile)
@@ -283,11 +295,12 @@ func countRotationFiles(logFile string) int {
 			count++
 		}
 	}
-	return count + 1 // 当前文件
+	return count + 1 // current file
 }
 
-// buildLogTableViews 三张留痕表的行数 + 最老记录（表不存在/查询失败降级为
-// Rows=-1，不阻塞快照）。
+// buildLogTableViews gathers row counts + oldest record for the three log
+// tables (missing table / failed query degrades to Rows=-1 without blocking
+// the snapshot).
 func buildLogTableViews(svcCtx *svc.ServiceContext) []LogTableView {
 	tables := []string{"execution_logs", "task_runs", "task_events"}
 	views := make([]LogTableView, 0, len(tables))
@@ -301,8 +314,9 @@ func buildLogTableViews(svcCtx *svc.ServiceContext) []LogTableView {
 			var rows int64
 			if err := db.Table(table).Count(&rows).Error; err == nil {
 				view.Rows = rows
-				// 走模型化扫描而非 MIN() 聚合：sqlite 驱动对聚合列返回
-				// string，NullTime 扫描不支持；Order+Limit 交给 gorm 转换
+				// Use a model-shaped scan instead of a MIN() aggregate: the sqlite
+				// driver returns aggregates as string, which NullTime scanning does
+				// not support; Order+Limit is handed to gorm for conversion
 				var row struct {
 					CreatedAt time.Time
 				}

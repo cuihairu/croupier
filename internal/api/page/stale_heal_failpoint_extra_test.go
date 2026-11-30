@@ -1,29 +1,34 @@
 package page
 
-// stale_heal.go 与 service.go 补测（failpoint/守卫口径）：愈合循环的
-// 计划失败与提案失败跳过臂、planStaleHealRevision 的无变化 nil 臂与
-// 快照读取失败臂、publishStaleHealRevision 的 nil 校验臂、
-// publishPublishedBaseRevision 的五个模型错误臂、upsertStaleHealProposal
-// 的 nil/查询失败/质量降级/写入失败臂；以及 service.go 的
-// validatePageSpec scope 缺失、functionsForScope 查询失败、
-// syncSelectorsCore 的系统愈合幂等护栏、版本化适配器转发、
-// PublishFromEntry 的权限失败与 scope/actor 解析成功臂、
-// ValidateVersioningRollbackTarget 的坏快照解析失败臂。
+// Additional tests for stale_heal.go and service.go (failpoint/guard
+// coverage): the heal loop's plan-failure and proposal-failure skip arms,
+// planStaleHealRevision's no-change nil arm and snapshot-read-failure arm,
+// publishStaleHealRevision's nil-validation arm, publishPublishedBaseRevision's
+// five model-error arms, upsertStaleHealProposal's nil/query-failure/
+// quality-downgrade/write-failure arms; plus service.go's validatePageSpec
+// missing scope, functionsForScope query failure, syncSelectorsCore's heal
+// idempotence guard, versioning adapter forwarding, PublishFromEntry's
+// permission-failure and successful scope/actor-resolution arms, and
+// ValidateVersioningRollbackTarget's malformed-snapshot parse-failure arm.
 //
-// 诚实跳过：
-//   - 愈合循环的 revision==nil 继续臂（147）：bindingFreshness 报漂移才进
-//     planStaleHealRevision，而漂移必然产生 changed/manual 项，nil 仅防御态。
-//   - planStaleHealRevision 的 planSelectorSync 错误臂（252）：其唯一错误源
-//     是 pageSpecFromModel(baseModel) 遇非法 SpecJSON，而 applyPageSpecToModel
-//     恒产出合法 JSON，互斥。
-//   - planStaleHealRevision 的 applyPageSpecToModel 错误臂（242）、
-//     marshalPageSpec 错误臂（259）、buildBindingContracts 错误臂（263）、
-//     pageJSONMarshal 错误臂（267）与 upsert 的 marshal 臂（394/405/424/428）：
-//     输入均为可序列化结构体或经 parsePublishedPageForFreshness 的成功快照，
-//     marshal/apply 恒成功；buildBindingContracts 失败仅当绑定引用不存在
-//     函数，而规划侧已按当前契约重建绑定，二者互斥。
-//   - publishEntryCore 的 buildBindingContracts/pageJSONMarshal 错误臂
-//     （2096-2097/2099-2100）：同 validateBinding 先行诊断的互斥性。
+// Honest skips:
+//   - the heal loop's revision==nil continue arm (147): only pages whose
+//     bindingFreshness reports drift reach planStaleHealRevision, and drift
+//     always yields changed/manual entries, so nil is a defensive state only.
+//   - planStaleHealRevision's planSelectorSync error arm (252): its only error
+//     source is pageSpecFromModel(baseModel) hitting invalid SpecJSON, while
+//     applyPageSpecToModel always produces valid JSON — mutually exclusive.
+//   - planStaleHealRevision's applyPageSpecToModel error arm (242),
+//     marshalPageSpec error arm (259), buildBindingContracts error arm (263),
+//     pageJSONMarshal error arm (267), and the upsert marshal arms
+//     (394/405/424/428): the inputs are all serializable structs or snapshots
+//     already parsed successfully by parsePublishedPageForFreshness, so
+//     marshal/apply always succeed; buildBindingContracts fails only when a
+//     binding references a nonexistent function, but the planning side already
+//     rebuilt bindings from current contracts — mutually exclusive.
+//   - publishEntryCore's buildBindingContracts/pageJSONMarshal error arms
+//     (2096-2097/2099-2100): same mutual exclusion with validateBinding's
+//     up-front diagnostics.
 
 import (
 	"context"
@@ -41,7 +46,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// pageDBFailpoint 按表内第 n 次指定操作注入确定性错误。
+// pageDBFailpoint injects a deterministic error on the n-th occurrence of a
+// given operation against a table.
 type pageDBFailpoint struct {
 	table string
 	op    string // query / update / create
@@ -76,8 +82,9 @@ func applyPageFailpoint(t *testing.T, db *gorm.DB, fp pageDBFailpoint) {
 
 var errHealFailpoint = errors.New("failpoint: heal storage down")
 
-// seedStaleHealPage 建立「gift.send 契约 → 已发布页面」基线；drift=true 时
-// 再改契约（uid→player_id）使发布页 stale。
+// seedStaleHealPage sets up the "gift.send contract → published page"
+// baseline; with drift=true the contract is then changed (uid→player_id) to
+// make the published page stale.
 func seedStaleHealPage(t *testing.T, drift bool) (*Service, context.Context, string, *gorm.DB) {
 	t.Helper()
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
@@ -99,9 +106,10 @@ func seedStaleHealPage(t *testing.T, drift bool) (*Service, context.Context, str
 	return service, ctx, published.PageKey, db
 }
 
-// 愈合循环：planStaleHealRevision 快照读取失败 → continue（144, 235）。
-// 注意 published_page_specs 查询 n=2：bindingFreshnessForPublishedDraft
-// （1647）先查一次，planStaleHealRevision 内（233）为第二次。
+// Heal loop: planStaleHealRevision snapshot-read failure → continue
+// (144, 235). Note published_page_specs query n=2:
+// bindingFreshnessForPublishedDraft (1647) queries first; the second query
+// happens inside planStaleHealRevision (233).
 func TestHealLoop_PlanRevisionError(t *testing.T) {
 	service, _, _, db := seedStaleHealPage(t, true)
 	applyPageFailpoint(t, db, pageDBFailpoint{table: "published_page_specs", op: "query", n: 2, err: errHealFailpoint})
@@ -110,7 +118,7 @@ func TestHealLoop_PlanRevisionError(t *testing.T) {
 	})
 }
 
-// 愈合循环：upsertStaleHealProposal 写入失败 → continue（161, 435）。
+// Heal loop: upsertStaleHealProposal write failure → continue (161, 435).
 func TestHealLoop_UpsertProposalError(t *testing.T) {
 	service, _, _, db := seedStaleHealPage(t, true)
 	applyPageFailpoint(t, db, pageDBFailpoint{table: "page_proposals", op: "create", n: 1, err: errHealFailpoint})
@@ -119,7 +127,7 @@ func TestHealLoop_UpsertProposalError(t *testing.T) {
 	})
 }
 
-// planStaleHealRevision：无变化页面返回 nil（255）。
+// planStaleHealRevision: unchanged page returns nil (255).
 func TestPlanStaleHealRevision_NoChangeNil(t *testing.T) {
 	service, ctx, pageKey, _ := seedStaleHealPage(t, false)
 	draft, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
@@ -129,7 +137,7 @@ func TestPlanStaleHealRevision_NoChangeNil(t *testing.T) {
 	assert.Nil(t, rev, "无漂移页面规划结果必须为 nil（不落草稿/提案）")
 }
 
-// planStaleHealRevision：快照读取失败透传（235）。
+// planStaleHealRevision: snapshot-read failure is passed through (235).
 func TestPlanStaleHealRevision_ReadError(t *testing.T) {
 	service, ctx, pageKey, db := seedStaleHealPage(t, false)
 	draft, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
@@ -139,7 +147,7 @@ func TestPlanStaleHealRevision_ReadError(t *testing.T) {
 	require.ErrorIs(t, err, errHealFailpoint)
 }
 
-// publishStaleHealRevision：nil 修订 → bad request（293）。
+// publishStaleHealRevision: nil revision → bad request (293).
 func TestPublishStaleHealRevision_NilRevision(t *testing.T) {
 	service, ctx, _, _ := seedStaleHealPage(t, false)
 	_, err := service.publishStaleHealRevision(ctx, "demo-game", "development", nil)
@@ -147,7 +155,8 @@ func TestPublishStaleHealRevision_NilRevision(t *testing.T) {
 	assert.Contains(t, err.Error(), "stale heal revision is required")
 }
 
-// publishPublishedBaseRevision：五个模型错误臂（315/325/328/360/363）。
+// publishPublishedBaseRevision: five model-error arms
+// (315/325/328/360/363).
 func TestPublishPublishedBaseRevision_Arms(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -155,7 +164,7 @@ func TestPublishPublishedBaseRevision_Arms(t *testing.T) {
 		dropTbl string
 	}{
 		{"findLatest", &pageDBFailpoint{table: "published_page_specs", op: "query", n: 1, err: errHealFailpoint}, ""},
-		{"nextVersion", nil, "page_versions"}, // Scan 表位不稳，DropTable 确定性触发
+		{"nextVersion", nil, "page_versions"}, // Scan's table position is unstable; DropTable triggers it deterministically
 		{"deactivate", &pageDBFailpoint{table: "published_page_specs", op: "update", n: 1, err: errHealFailpoint}, ""},
 		{"create", &pageDBFailpoint{table: "published_page_specs", op: "create", n: 1, err: errHealFailpoint}, ""},
 		{"createVersion", &pageDBFailpoint{table: "page_versions", op: "create", n: 1, err: errHealFailpoint}, ""},
@@ -185,7 +194,7 @@ func TestPublishPublishedBaseRevision_Arms(t *testing.T) {
 	}
 }
 
-// publishPublishedBaseRevision：基线版本冲突（319-321 分支）。
+// publishPublishedBaseRevision: base version conflict (319-321 branch).
 func TestPublishPublishedBaseRevision_BaseConflict(t *testing.T) {
 	service, ctx, pageKey, _ := seedStaleHealPage(t, false)
 	rev := &staleHealRevision{
@@ -201,7 +210,7 @@ func TestPublishPublishedBaseRevision_BaseConflict(t *testing.T) {
 	assert.Contains(t, err.Error(), "published base changed")
 }
 
-// upsertStaleHealProposal：nil 修订（390）。
+// upsertStaleHealProposal: nil revision (390).
 func TestUpsertStaleHealProposal_NilRevision(t *testing.T) {
 	service, ctx, _, _ := seedStaleHealPage(t, false)
 	_, err := service.upsertStaleHealProposal(ctx, "demo-game", "development", nil)
@@ -209,7 +218,8 @@ func TestUpsertStaleHealProposal_NilRevision(t *testing.T) {
 	assert.Contains(t, err.Error(), "stale heal revision is required")
 }
 
-// upsertStaleHealProposal：FindByScopeAndKey 非 not-found 错误透传（401）。
+// upsertStaleHealProposal: FindByScopeAndKey non-not-found error is passed
+// through (401).
 func TestUpsertStaleHealProposal_FindError(t *testing.T) {
 	service, ctx, pageKey, db := seedStaleHealPage(t, false)
 	rev := healRevisionFixture(pageKey)
@@ -218,7 +228,8 @@ func TestUpsertStaleHealProposal_FindError(t *testing.T) {
 	require.ErrorIs(t, err, errHealFailpoint)
 }
 
-// upsertStaleHealProposal：剩余诊断 >0 → 质量降级 needs_review（432）。
+// upsertStaleHealProposal: remaining diagnostics >0 → quality downgraded to
+// needs_review (432).
 func TestUpsertStaleHealProposal_NeedsReview(t *testing.T) {
 	service, ctx, pageKey, _ := seedStaleHealPage(t, false)
 	rev := healRevisionFixture(pageKey)
@@ -232,7 +243,7 @@ func TestUpsertStaleHealProposal_NeedsReview(t *testing.T) {
 	assert.Equal(t, "needs_review", proposal.Quality)
 }
 
-// upsertStaleHealProposal：UpsertProposal 写入失败（435）。
+// upsertStaleHealProposal: UpsertProposal write failure (435).
 func TestUpsertStaleHealProposal_UpsertError(t *testing.T) {
 	service, ctx, pageKey, db := seedStaleHealPage(t, false)
 	rev := healRevisionFixture(pageKey)
@@ -241,7 +252,7 @@ func TestUpsertStaleHealProposal_UpsertError(t *testing.T) {
 	require.ErrorIs(t, err, errHealFailpoint)
 }
 
-// upsertStaleHealProposal：版本快照写入失败（445-446）。
+// upsertStaleHealProposal: version-snapshot write failure (445-446).
 func TestUpsertStaleHealProposal_VersionError(t *testing.T) {
 	service, ctx, pageKey, db := seedStaleHealPage(t, false)
 	rev := healRevisionFixture(pageKey)
@@ -267,7 +278,7 @@ func healRevisionFixture(pageKey string) *staleHealRevision {
 	}
 }
 
-// validatePageSpec：scope 缺失 → scope_missing 诊断（1393）。
+// validatePageSpec: missing scope → scope_missing diagnostic (1393).
 func TestValidatePageSpec_ScopeMissing(t *testing.T) {
 	service, _, _, _ := seedStaleHealPage(t, false)
 	diags := service.validatePageSpec(context.Background(), spec.PageSpec{}, false)
@@ -275,8 +286,9 @@ func TestValidatePageSpec_ScopeMissing(t *testing.T) {
 	assert.Equal(t, "scope_missing", diags[0].Code)
 }
 
-// functionsForScope：契约查询失败 → 空函数集（1808-1809）；nil receiver
-// 走守卫空集（1803-1804）。
+// functionsForScope: contract query failure → empty function set
+// (1808-1809); a nil receiver hits the guard and returns the empty set
+// (1803-1804).
 func TestFunctionsForScope_QueryError(t *testing.T) {
 	service, _, _, db := seedStaleHealPage(t, false)
 	applyPageFailpoint(t, db, pageDBFailpoint{table: "function_contracts", op: "query", n: 1, err: errHealFailpoint})
@@ -286,7 +298,8 @@ func TestFunctionsForScope_QueryError(t *testing.T) {
 	assert.Empty(t, nilS.functionsForScope(context.Background(), "demo-game", "development"))
 }
 
-// syncSelectorsCore：系统愈合 actor + 无变化 → 幂等护栏返回（659-666）。
+// syncSelectorsCore: heal actor + no changes → idempotence guard returns
+// early (659-666).
 func TestSyncSelectorsCore_StaleHealGuard(t *testing.T) {
 	service, ctx, pageKey, _ := seedStaleHealPage(t, false)
 	draft, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
@@ -296,21 +309,22 @@ func TestSyncSelectorsCore_StaleHealGuard(t *testing.T) {
 	assert.False(t, resp.Applied, "系统愈合无变化页不得 bump revision")
 }
 
-// 版本化适配器转发（2107/2113/2121/2129）。
+// Versioning adapter forwarding (2107/2113/2121/2129).
 func TestVersioningAdapters_Forward(t *testing.T) {
 	service, ctx, pageKey, _ := seedStaleHealPage(t, false)
-	// PublishVersioningDraftForService：公开面恒 internal-only 拦截。
+	// PublishVersioningDraftForService: the public surface is always blocked as
+	// internal-only.
 	_, err := service.PublishVersioningDraftForService().
 		PublishVersioningDraft(ctx, "demo-game", "development", "page_tester", pageKey, 1, "reason")
 	require.Error(t, err)
-	// ValidateVersioningRollbackTargetForService：快照成功路径。
+	// ValidateVersioningRollbackTargetForService: the snapshot success path.
 	require.NoError(t, service.ValidateVersioningRollbackTargetForService().
 		ValidateVersioningRollbackTarget(ctx, "demo-game", "development", pageKey, 1))
 }
 
-// PublishFromEntry：RequiresPublish 权限失败（2141-2143）。
+// PublishFromEntry: RequiresPublish permission failure (2141-2143).
 func TestPublishFromEntry_RequiresPublishError(t *testing.T) {
-	service, ctx, _ := newPageTestService(t, "pages:edit") // 无 pages:publish
+	service, ctx, _ := newPageTestService(t, "pages:edit") // no pages:publish
 	rev := saveTestPageDraft(t, service, ctx)
 	_, err := service.PublishFromEntry(ctx, pagePublishEntry{
 		Caller: pagePublishCallerAPI, RequiresPublish: true, GameID: "demo-game", Env: "development", Actor: "a",
@@ -319,22 +333,24 @@ func TestPublishFromEntry_RequiresPublishError(t *testing.T) {
 	assert.Contains(t, err.Error(), "无权发布页面")
 }
 
-// PublishFromEntry：scope/actor 从上下文解析成功（2168/2175）。
+// PublishFromEntry: scope/actor resolved successfully from context
+// (2168/2175).
 func TestPublishFromEntry_ScopeActorResolve(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	rev := saveTestPageDraft(t, service, ctx)
-	// 空 GameID/Env + 有 scope ctx → 从 scope 解析（2168）。
+	// Empty GameID/Env + a ctx carrying scope → resolved from scope (2168).
 	resp, err := service.PublishFromEntry(ctx, pagePublishEntry{Caller: pagePublishCallerAPI},
 		&PagePublishRequest{PageKey: "player.manage", DraftRevision: &rev})
 	require.NoError(t, err)
 	assert.True(t, resp.Published)
 }
 
-// ValidateVersioningRollbackTarget：坏快照解析失败（2088）。
+// ValidateVersioningRollbackTarget: malformed snapshot parse failure (2088).
 func TestValidateVersioningRollbackTarget_MalformedPublished(t *testing.T) {
 	service, ctx, pageKey, db := seedStaleHealPage(t, false)
-	// 直插一条 SpecJSON 非法（非 JSON）的发布快照，绕过 publish 校验。
-	// 版本用 2（seed 已占 version 1），避免唯一索引冲突。
+	// Insert a published snapshot with invalid (non-JSON) SpecJSON directly,
+	// bypassing publish validation. Use version 2 (the seed already occupies
+	// version 1) to avoid a unique-index conflict.
 	require.NoError(t, db.Create(&model.PublishedPageSpec{
 		GameID: "demo-game", Env: "development", PageKey: pageKey,
 		Version: 2, SpecJSON: "not-json", Active: true,
@@ -343,9 +359,10 @@ func TestValidateVersioningRollbackTarget_MalformedPublished(t *testing.T) {
 	require.Error(t, err)
 }
 
-// newInternalProposalServiceForContext 的权限守卫拒绝臂（2448-2449）：
-// 直插 pending/ready 提案后，无 pages:publish 的用户 accept 在发布前
-// 被守卫拦截（守卫位于提案查找/状态/质量校验之后）。
+// newInternalProposalServiceForContext's permission-guard denial arm
+// (2448-2449): after inserting a pending/ready proposal directly, a user
+// without pages:publish is blocked by the guard before publishing (the guard
+// sits after proposal lookup/status/quality validation).
 func TestInternalProposalService_PermissionGuardDenied(t *testing.T) {
 	_, _, _, db := seedStaleHealPage(t, false)
 	limited, ctxLimited, _ := newPageTestService(t, "pages:edit")
