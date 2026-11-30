@@ -2777,3 +2777,11 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 ## 文档站语言自动切换（G2-LANG-001）
 
 - [ ] G2-LANG-001 [P2] 文档站浏览器语言自动识别：文档站当前仅手动切换（导航栏语言菜单 + 显式 `//` ↔ `/zh/` 链接），无 `navigator.language` 探测跳转、无显式选择记忆。来源：2026-11-15 舰队文档一致性+语言切换审计 G2 轮，台账见 `docs/审计-文档一致性.md`「面2 语言」与「三桶计数（G2）」节。处置：作为增强项挂起，是否全舰队推行自动切换待用户拍板，本轮不实现。
+
+## i18n 批次翻译（I18N-DRAIN，源码注释中文→英文）
+
+- [x] I18N-DRAIN 批次 1 [P1] internal/platform CJK 注释密度 Top40 文件翻译（1810 条中文注释→英文；字符串字面量/标识符/编译指令逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit `dbcf9c567`（i18n: translate internal/platform batch 1）
+  - 完成：本仓 CJK-in-comments 基准 1700 个 .go 文件（pkg/pb/vendor/testdata 除外）；lexer 增加 Go span 支持（`scripts/ci/cjk_comment_lexer.py`，9 例变异自测过，`4bb6ab2c4`）+ `verify_comment_only.py` 支持 .go。批内 40 文件：comment-only 验证 OK（mask 后 code+strings token 流逐字节相同）、余量 CJK 注释 0、gofmt 0、`go build ./...` EXIT=0、`go vet ./internal/platform/...` EXIT=0、`go test ./internal/platform/... -count=1` EXIT=0（23 pkg ok）。
+  - 完成证据：commit `dbcf9c567`（40 文件 +2316/-1825）、`4bb6ab2c4`（工具）；测试日志 23 pkg ok 全绿。
+- [ ] I18N-DRAIN 批次 2 [P1] 接力：internal/platform 剩余 ~200 文件，按 CJK 注释密度取 Top40，同批纪律（40 文件/批、每批一 commit+push、comment-only 验证 + 测试绿才推、字符串不翻）。
