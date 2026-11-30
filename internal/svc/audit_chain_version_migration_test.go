@@ -1,8 +1,9 @@
 package svc
 
-// 0049：audit_records.chain_version 补列回归（ARCH-008）。存量库的
-// audit_records 没有 chain_version 列（过 0001 baseline 的老形态），
-// 迁移必须幂等补列并让既有行落 DEFAULT 1（旧算法版本），既有哈希不改写。
+// 0049: regression for adding audit_records.chain_version (ARCH-008). A legacy database's
+// audit_records has no chain_version column (the old shape past the 0001 baseline); the
+// migration must add the column idempotently and leave existing rows at DEFAULT 1 (the
+// old algorithm version), with existing hashes left unrewritten.
 
 import (
 	"context"
@@ -21,7 +22,8 @@ func TestAuditChainVersionMigration_LegacyTableShape(t *testing.T) {
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
-	// 老形态：手工 CREATE TABLE，无 chain_version 列，带一行存量哈希。
+	// Legacy shape: manual CREATE TABLE without a chain_version column, with one existing
+	// hash row.
 	require.NoError(t, db.Exec(`CREATE TABLE audit_records (
 		id integer primary key autoincrement,
 		audit_id text NOT NULL UNIQUE,
@@ -60,7 +62,8 @@ func TestAuditChainVersionMigration_LegacyTableShape(t *testing.T) {
 
 	require.True(t, db.Migrator().HasColumn(&audit.AuditModel{}, "ChainVersion"))
 
-	// 既有行回填为版本 1（旧算法），哈希值原样保留（绝不改写）。
+	// Existing rows backfill to version 1 (old algorithm); hash values are kept as-is
+	// (never rewritten).
 	var row struct {
 		ChainVersion int
 		ChainHash    string
@@ -69,12 +72,13 @@ func TestAuditChainVersionMigration_LegacyTableShape(t *testing.T) {
 	require.Equal(t, 1, row.ChainVersion, "existing rows must backfill to the legacy chain version")
 	require.Equal(t, "abc123", row.ChainHash, "existing hashes must never be rewritten")
 
-	// 补列后表可正常写入（迁移未破坏表结构）。
+	// After the column is added, the table accepts writes normally (the migration did not
+	// break the table shape).
 	require.NoError(t, db.Exec(`INSERT INTO audit_records
 		(audit_id, timestamp, event_type, category, severity, outcome, chain_hash, chain_sequence, chain_version, created_at)
 		VALUES ('v2-1', datetime(), 'auth.login', 'security', 'info', 'success', 'def456', 2, 2, datetime())`).Error)
 
-	// 幂等：重复执行不报错、不重复加列。
+	// Idempotence: re-running must not error or add columns again.
 	require.NoError(t, migrateAuditChainVersionColumn(context.Background(), sqlDB))
 }
 
@@ -85,7 +89,8 @@ func TestAuditChainVersionMigration_SkipsAbsentTable(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// 无 audit_records 表（multiGame fanout 到无该表的库）：跳过不报错、不建空壳。
+	// No audit_records table (multiGame fanout to a database without it): skip without
+	// error and do not create an empty shell.
 	require.NoError(t, migrateAuditChainVersionColumn(context.Background(), sqlDB))
 	require.False(t, db.Migrator().HasTable("audit_records"))
 }

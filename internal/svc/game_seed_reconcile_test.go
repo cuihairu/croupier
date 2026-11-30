@@ -1,4 +1,4 @@
-// GAME-013：games.json 存量库对账（gamesSeedReconcile 开关）覆盖。
+// GAME-013: coverage for games.json reconciliation on existing databases (gamesSeedReconcile flag).
 package svc
 
 import (
@@ -30,7 +30,7 @@ func reconcileSvcCtx(t *testing.T, flag bool) *ServiceContext {
 	return svcCtx
 }
 
-// 开关默认关：存量库保持首装仅跑语义，烘焙清单不补种。
+// Flag off by default: existing databases keep first-install-only semantics; baked manifest is not backfilled.
 func TestSeedBootstrapGames_ReconcileOffKeepsExistingDBUntouched(t *testing.T) {
 	svcCtx := reconcileSvcCtx(t, false)
 	require.NoError(t, svcCtx.GameModel.Create(context.Background(), &model.Game{
@@ -45,8 +45,8 @@ func TestSeedBootstrapGames_ReconcileOffKeepsExistingDBUntouched(t *testing.T) {
 	assert.Equal(t, "prod_game", games[0].GameID)
 }
 
-// 开关打开：缺失的烘焙条目被幂等补种（含 game_envs 绑定），已存在的
-// 游戏绝不修改；重复运行无副作用。
+// Flag on: missing baked entries are idempotently backfilled (including game_envs bindings), existing
+// games are never modified; repeated runs have no side effects.
 func TestSeedBootstrapGames_ReconcileBackfillsMissingEntries(t *testing.T) {
 	svcCtx := reconcileSvcCtx(t, true)
 	existing := &model.Game{
@@ -56,7 +56,7 @@ func TestSeedBootstrapGames_ReconcileBackfillsMissingEntries(t *testing.T) {
 
 	require.NoError(t, seedBootstrapGames(svcCtx))
 
-	// 缺失条目补种。
+	// Backfill missing entries.
 	games, err := svcCtx.GameModel.ListAll(context.Background())
 	require.NoError(t, err)
 	assert.Len(t, games, 2)
@@ -65,26 +65,26 @@ func TestSeedBootstrapGames_ReconcileBackfillsMissingEntries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Tower Defense", tower.AliasName)
 
-	// 已存在条目不被覆盖。
+	// Existing entries are not overwritten.
 	kept, err := svcCtx.GameModel.FindByGameIDString(context.Background(), "demo-game")
 	require.NoError(t, err)
 	assert.Equal(t, "Demo Game (renamed by admin)", kept.AliasName)
 
-	// 补种条目带环境绑定（database-per-game 路由口径）。
+	// Backfilled entries carry env bindings (database-per-game routing contract).
 	bindings, err := svcCtx.GameModel.ListEnvBindings(context.Background(), "tower_defense")
 	require.NoError(t, err)
 	require.Len(t, bindings, 1)
 	assert.Equal(t, "demo", bindings[0].Env)
 	assert.NotEmpty(t, bindings[0].DatabaseName)
 
-	// 幂等：重复运行不新增、不报错。
+	// Idempotence: repeated runs add nothing and return no errors.
 	require.NoError(t, seedBootstrapGames(svcCtx))
 	games, err = svcCtx.GameModel.ListAll(context.Background())
 	require.NoError(t, err)
 	assert.Len(t, games, 2)
 }
 
-// 开关打开 + 空库 = 原全量播种路径（语义不回归）。
+// Flag on + empty database = original full-seeding path (no semantic regression).
 func TestSeedBootstrapGames_ReconcileFlagWithEmptyDBSeedsAll(t *testing.T) {
 	svcCtx := reconcileSvcCtx(t, true)
 

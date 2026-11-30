@@ -33,8 +33,8 @@ func TestDemoApprovalScopes_PrefersDefaultGame(t *testing.T) {
 }
 
 func TestDemoApprovalScopes_FallsBackToFirstGame(t *testing.T) {
-	// 无 default 游戏时取 (game_id, env) 排序第一的游戏，与
-	// resolveFirstAuthorizedGame 的首个授权 scope 对齐。
+	// With no default game, pick the first game by (game_id, env) order, aligned with
+	// resolveFirstAuthorizedGame's first authorized scope.
 	bindings := []model.GameEnvBinding{
 		{GameID: "beta", Env: "prod"},
 		{GameID: "alpha", Env: "stage"},
@@ -84,7 +84,7 @@ func TestSeedDemoApprovalsInto_StatesAndTwoPerson(t *testing.T) {
 		countByState[a.State]++
 		switch a.State {
 		case "pending":
-			// 两人复核演示：申请人不得是演示账号 admin
+			// Two-person review demo: the requester must not be the demo account admin
 			if a.Actor == "admin" {
 				t.Errorf("pending %s actor should not be admin", a.ID)
 			}
@@ -118,9 +118,10 @@ func TestSeedDemoApprovalsInto_StatesAndTwoPerson(t *testing.T) {
 		t.Fatalf("expected 2 pending / 4 approved / 2 rejected, got %+v", countByState)
 	}
 
-	// 审批人覆盖 ≥3 个账号且全部与申请人错开（跨角色组合：
-	// 运营申请—管理员复核、策划申请—安全复核等），转审（delegatedFrom）
-	// 场景恰好一条且落在 approved 记录上。
+	// Approvers span at least 3 accounts, all different from the requesters (cross-role
+	// combinations such as ops request + admin review and planning request + security
+	// review); the delegation (delegatedFrom) case appears exactly once, on an approved
+	// record.
 	approvers := map[string]bool{}
 	delegated := 0
 	for _, a := range list {
@@ -149,7 +150,7 @@ func TestSeedDemoApprovalsInto_StatesAndTwoPerson(t *testing.T) {
 		t.Fatalf("expected exactly 1 delegated (转审) record, got %d", delegated)
 	}
 
-	// 跨 scope ID 不碰撞：第二个 scope 全量写入成功
+	// IDs do not collide across scopes: all records for the second scope are created
 	created2 := seedDemoApprovalsInto(store, []GameScope{{GameID: "default", Env: "prod"}}, time.Now())
 	if created2 != len(demoApprovalFixtures) {
 		t.Fatalf("second scope should seed %d records, got %d", len(demoApprovalFixtures), created2)
@@ -164,16 +165,16 @@ func TestSeedDemoApprovalsInto_StatesAndTwoPerson(t *testing.T) {
 }
 
 func TestSeedDemoApprovals_GateGuards(t *testing.T) {
-	// 非开发配置：直接跳过，不触碰 store
+	// Non-dev config: skip immediately, without touching the store
 	prodCtx := &ServiceContext{Config: config.Config{}}
 	prodCtx.Config.Server.Mode = "prod"
-	// isDevelopmentConfig 仅在 CROUPIER_MODE 显式 prod 时判否
+	// isDevelopmentConfig returns false only when CROUPIER_MODE is explicitly prod
 	t.Setenv("CROUPIER_MODE", "prod")
-	seedDemoApprovals(prodCtx) // store/gameModel 为 nil，不得 panic
+	seedDemoApprovals(prodCtx) // store/gameModel are nil; must not panic
 
 	store := approvals.NewMemStore()
 	devCtx := &ServiceContext{Config: config.Config{}, ApprovalsStore: store}
-	seedDemoApprovals(devCtx) // GameModel 为 nil，跳过
+	seedDemoApprovals(devCtx) // nil GameModel; skip
 	list, total, err := store.List(approvals.Filter{}, approvals.Page{})
 	if err != nil || total != 0 || len(list) != 0 {
 		t.Fatalf("nil GameModel should skip seeding, got total=%d err=%v", total, err)

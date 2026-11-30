@@ -30,8 +30,8 @@ func openDatabase(cfg config.Config, secrets vault.Resolver) (*gorm.DB, error) {
 
 // ResolveDriverAndDSN exposes the effective driver/DSN resolution for CLI tools
 // and other read-only utilities that must honor the same config/env behavior
-// as the server runtime. 无密码箱（直通 resolver）：vault:// 引用原样返回，
-// 由连接层以明确错误暴露（fail-closed）。
+// as the server runtime. No vault resolver (pass-through): vault:// references are returned verbatim,
+// and the connection layer surfaces them as explicit errors (fail-closed).
 func ResolveDriverAndDSN(cfg config.Config) (string, string) {
 	driver, dsn, _ := resolveDriverAndDSN(cfg, nil)
 	return driver, dsn
@@ -49,9 +49,9 @@ func OpenReadOnlyDatabase(cfg config.Config) (*gorm.DB, error) {
 }
 
 // resolveDriverAndDSN resolves the effective driver and DSN from config and
-// environment overrides (DB_DRIVER, DATABASE_URL). secrets 允许 nil：nil 时
-// vault:// 引用不做展开（直通，CLI 面）。展开先于 auto 驱动判定——展开后
-// 的 scheme 决定驱动。
+// environment overrides (DB_DRIVER, DATABASE_URL). secrets may be nil: when nil, vault://
+// references are not expanded (pass-through, CLI surface). Expansion happens before the auto driver
+// check — the scheme after expansion decides the driver.
 func resolveDriverAndDSN(cfg config.Config, secrets vault.Resolver) (string, string, error) {
 	driver := strings.ToLower(strings.TrimSpace(cfg.Database.Driver))
 	dsn := strings.TrimSpace(cfg.Database.DataSource)
@@ -65,8 +65,8 @@ func resolveDriverAndDSN(cfg config.Config, secrets vault.Resolver) (string, str
 		dsn = envDSN
 	}
 
-	// 值内 vault:// 引用展开（todo 4251）：解析失败显式报错（fail-closed，
-	// 错误只含引用路径不含明文），不把引用串当真 DSN 发往驱动。
+	// Expand in-value vault:// references (todo 4251): resolution failures are explicit errors (fail-closed;
+	// the error carries only the reference path, no plaintext), and the reference string is never sent to the driver as a real DSN.
 	if secrets != nil && vault.IsVaultRef(dsn) {
 		resolved, rerr := secrets(context.Background(), dsn)
 		if rerr != nil {
@@ -105,9 +105,9 @@ var memoryDBSeq atomic.Uint64
 
 // openGorm opens a *gorm.DB for the given driver and DSN, auto-creating the
 // physical database when it does not yet exist (for non-sqlite drivers).
-// openMemorySQLite 打开一个按 seq 命名的共享缓存内存 SQLite。抽为包级
-// 变量使 gorm.Open 失败分支可被测试注入（DSN 由硬编码模板构造、恒合法，
-// 生产无确定性失败输入，论证见 openGorm 内调用处注释）。
+// openMemorySQLite opens a shared-cache in-memory SQLite named by seq. Extracting it into a package-level
+// variable makes the gorm.Open failure branch test-injectable (the DSN is built from a hardcoded template, always legal;
+// production has no deterministic failure input; see the call-site comment in openGorm for the reasoning).
 var openMemorySQLite = func(seq uint64) (*gorm.DB, error) {
 	memDSN := fmt.Sprintf(
 		"file:croupier_mem_%d?mode=memory&cache=shared&_pragma=busy_timeout(5000)",
@@ -116,16 +116,16 @@ var openMemorySQLite = func(seq uint64) (*gorm.DB, error) {
 	return gorm.Open(gsqlite.Open(memDSN), &gorm.Config{})
 }
 
-// setSQLiteQueryOnly 在只读连接上开启 PRAGMA query_only。抽为包级变量使
-// 失败分支可被测试注入（gorm.Open 阶段已 Ping 成功，同一连接设置
-// query_only 无确定性失败输入，论证见 openReadOnlyGorm 内注释）。
+// setSQLiteQueryOnly turns on PRAGMA query_only on a read-only connection. Extracting it into a package-level
+// variable makes the failure branch test-injectable (Ping already succeeded during gorm.Open; setting
+// query_only on the same connection has no deterministic failure input; see the comment in openReadOnlyGorm).
 var setSQLiteQueryOnly = func(db *gorm.DB) error {
 	return db.Exec("PRAGMA query_only = ON").Error
 }
 
-// sqlOpen 是 database/sql.Open 的包级接缝：生产恒为真实实现，测试注入
-// 失败驱动 createPostgresDatabase 的签名契约分支（pgx stdlib 的
-// OpenConnector 不解析 DSN、对已注册驱动恒成功，论证见调用处注释）。
+// sqlOpen is the package-level seam over database/sql.Open: production always uses the real implementation,
+// tests inject failure to drive createPostgresDatabase's signature-contract branch (the pgx stdlib
+// OpenConnector does not parse the DSN and always succeeds for registered drivers; see the call-site comment).
 var sqlOpen = sql.Open
 
 func openGorm(driver, dsn string) (*gorm.DB, error) {
@@ -150,10 +150,10 @@ func openGorm(driver, dsn string) (*gorm.DB, error) {
 			// it as "table mem_probe already exists".
 			db, err := openMemorySQLite(memoryDBSeq.Add(1))
 			if err != nil {
-				// 不可达论证（C 类）：DSN 由 openMemorySQLite 内硬编码模板
-				// + 递增序号构造，恒为合法的命名共享内存形态，对内存库的
-				// 打开无外部依赖、无确定性失败输入，错误仅在进程级资源
-				// 耗尽时出现；err 为签名契约必须处理，保留透传。
+				// Unreachability reasoning (class C): the DSN is built inside openMemorySQLite from a hardcoded
+				// template plus an increasing seq, always a legal named shared-memory form; opening an in-memory
+				// database has no external dependency and no deterministic failure input; errors only appear under
+				// process-level resource exhaustion. err is a signature contract that must be handled, so it is passed through.
 				return nil, err
 			}
 			return db, nil
@@ -161,9 +161,9 @@ func openGorm(driver, dsn string) (*gorm.DB, error) {
 		if err := ensureSQLiteDir(dsn); err != nil {
 			return nil, err
 		}
-		// 文件型 sqlite 统一带 busy_timeout + WAL：心跳/注册的后台并发写
-		// 撞上启动迁移等长写事务时排队等待而不是立刻 SQLITE_BUSY
-		//（real-dashboard fixture 曾因心跳 Upsert 等锁 58s 后失败挂掉）。
+		// File-backed sqlite always gets busy_timeout + WAL: background concurrent writes from heartbeats/registration
+		// queue up instead of failing with immediate SQLITE_BUSY when they hit long write transactions such
+		// as startup migrations (the real-dashboard fixture once died waiting 58s on a heartbeat Upsert lock).
 		db, err := gorm.Open(gsqlite.Open(sqliteFileDSN(dsn)), &gorm.Config{})
 		if err != nil {
 			return nil, err
@@ -173,26 +173,26 @@ func openGorm(driver, dsn string) (*gorm.DB, error) {
 		if dsn == "" {
 			return nil, fmt.Errorf("postgres DSN is required")
 		}
-		// 尝试连接，如果数据库不存在则创建
+		// Try to connect; create the database if it does not exist
 		db, err := gorm.Open(gpostgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 		if err != nil {
-			// 检查是否是数据库不存在的错误
+			// Check whether this is a database-does-not-exist error
 			if strings.Contains(err.Error(), "database") && strings.Contains(err.Error(), "does not exist") {
-				// 从 DSN 中提取数据库名称
+				// Extract the database name from the DSN
 				dbName := extractPostgresDatabaseName(dsn)
 				if dbName == "" {
 					return nil, fmt.Errorf("failed to extract database name from DSN: %w", err)
 				}
-				// 连接到默认的 postgres 数据库。
-				// 空串兜底已删：removeDBFromPostgresDSN 的两条路径（URL
-				// 正则替换保留 scheme 前缀 / dbname= 等值替换）对非空输入
-				// 恒返回非空，而此处 dsn 已通过非空与库名提取检查。
+				// Connect to the default postgres database.
+				// The empty-string fallback was removed: both removeDBFromPostgresDSN paths (URL
+				// regex replacement preserving the scheme prefix / dbname= equal-value replacement)
+				// always return non-empty for non-empty input, and the dsn here already passed the non-empty and name-extraction checks.
 				dsnWithoutDB := removeDBFromPostgresDSN(dsn, "postgres")
-				// 创建数据库
+				// Create the database
 				if err := createPostgresDatabase(dsnWithoutDB, dbName); err != nil {
 					return nil, fmt.Errorf("failed to create database %s: %w", dbName, err)
 				}
-				// 重新连接
+				// Reconnect
 				db, err = gorm.Open(gpostgres.Open(dsn), &gorm.Config{})
 				if err != nil {
 					return nil, fmt.Errorf("failed to connect after creating database: %w", err)
@@ -206,25 +206,25 @@ func openGorm(driver, dsn string) (*gorm.DB, error) {
 		if dsn == "" {
 			return nil, fmt.Errorf("mysql DSN is required")
 		}
-		// 尝试连接，如果数据库不存在则创建
+		// Try to connect; create the database if it does not exist
 		db, err := gorm.Open(gmysql.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 		if err != nil {
-			// 检查是否是数据库不存在的错误
+			// Check whether this is a database-does-not-exist error
 			if strings.Contains(err.Error(), "Unknown database") {
-				// 从 DSN 中提取数据库名称
+				// Extract the database name from the DSN
 				dbName := extractMySQLDatabaseName(dsn)
 				if dbName == "" {
 					return nil, fmt.Errorf("failed to extract database name from DSN: %w", err)
 				}
-				// 连接到 MySQL 服务器（不指定数据库）。
-				// 空串兜底已删：removeDBFromMySQLDSN 是 `/dbname?` → `/?`
-				// 的等长替换，不匹配时原样返回，对非空输入恒非空。
+				// Connect to the MySQL server (without selecting a database).
+				// The empty-string fallback was removed: removeDBFromMySQLDSN is an equal-length `/dbname?` -> `/?`
+				// replacement that returns its input verbatim on no match, always non-empty for non-empty input.
 				dsnWithoutDB := removeDBFromMySQLDSN(dsn)
-				// 创建数据库
+				// Create the database
 				if err := createMySQLDatabase(dsnWithoutDB, dbName); err != nil {
 					return nil, fmt.Errorf("failed to create database %s: %w", dbName, err)
 				}
-				// 重新连接
+				// Reconnect
 				db, err = gorm.Open(gmysql.Open(dsn), &gorm.Config{})
 				if err != nil {
 					return nil, fmt.Errorf("failed to connect after creating database: %w", err)
@@ -238,25 +238,25 @@ func openGorm(driver, dsn string) (*gorm.DB, error) {
 		if dsn == "" {
 			return nil, fmt.Errorf("sqlserver DSN is required")
 		}
-		// 尝试连接，如果数据库不存在则创建
+		// Try to connect; create the database if it does not exist
 		db, err := gorm.Open(gsqlserver.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 		if err != nil {
-			// 检查是否是数据库不存在的错误
+			// Check whether this is a database-does-not-exist error
 			if strings.Contains(err.Error(), "Could not locate database") || strings.Contains(err.Error(), "invalid database") {
-				// 从 DSN 中提取数据库名称
+				// Extract the database name from the DSN
 				dbName := extractSQLServerDatabaseName(dsn)
 				if dbName == "" {
 					return nil, fmt.Errorf("failed to extract database name from DSN: %w", err)
 				}
-				// 连接到 master 数据库。
-				// 空串兜底已删：replaceDBInSQLServerDSN 是 database=X 的
-				// 等值替换，不匹配时原样返回，对非空输入恒非空。
+				// Connect to the master database.
+				// The empty-string fallback was removed: replaceDBInSQLServerDSN is an equal-value database=X
+				// replacement that returns its input verbatim on no match, always non-empty for non-empty input.
 				dsnWithoutDB := replaceDBInSQLServerDSN(dsn, "master")
-				// 创建数据库
+				// Create the database
 				if err := createSQLServerDatabase(dsnWithoutDB, dbName); err != nil {
 					return nil, fmt.Errorf("failed to create database %s: %w", dbName, err)
 				}
-				// 重新连接
+				// Reconnect
 				db, err = gorm.Open(gsqlserver.Open(dsn), &gorm.Config{})
 				if err != nil {
 					return nil, fmt.Errorf("failed to connect after creating database: %w", err)
@@ -287,10 +287,10 @@ func openReadOnlyGorm(driver, dsn string) (*gorm.DB, error) {
 			return nil, err
 		}
 		if err := setSQLiteQueryOnly(db); err != nil {
-			// 不可达论证（C 类）：gorm.Open 阶段已完成连接与 Ping 校验，
-			// 同一连接上设置 query_only（SQLite 3.8.0+ 支持，驱动内嵌
-			// 版本远高于此）无确定性失败输入；err 为签名契约，保留透传，
-			// 经 setSQLiteQueryOnly 接缝测试驱动。
+			// Unreachability reasoning (class C): connection and Ping validation already completed during
+			// gorm.Open; setting query_only on the same connection (supported in SQLite 3.8.0+, and the
+			// embedded driver version is far newer) has no deterministic failure input. err is a signature
+			// contract, so it is passed through and exercised via the setSQLiteQueryOnly seam.
 			return nil, err
 		}
 		return db, nil
@@ -341,10 +341,10 @@ func ensureSQLiteDir(dsn string) error {
 }
 
 func ensureSQLiteFileExists(dsn string) error {
-	// 空 DSN 表示「未配置」，不是「配置了 data/croupier.db 但不存在」。
-	// sqliteFilePath 会对空串回退到约定默认路径，若在此直接 Stat 该默认路径，
-	// 未配置数据源就会被误报成「数据库不存在」——而 openReadOnlyGorm 在调用前
-	// 已完成默认值代入，这里只需与 ensureSQLiteDir 一样把空串视为无操作。
+	// An empty DSN means "not configured", not "data/croupier.db configured but missing".
+	// sqliteFilePath falls back to the conventional default path for empty input; Stat-ing that default here
+	// would misreport an unconfigured data source as "database does not exist" — and openReadOnlyGorm
+	// has already substituted the default before calling, so like ensureSQLiteDir this treats empty input as a no-op.
 	if dsn == "" {
 		return nil
 	}
@@ -374,10 +374,10 @@ func sqliteFilePath(dsn string) string {
 	return dsn
 }
 
-// extractMySQLDatabaseName 从 MySQL DSN 中提取数据库名称
-// 例如: "root:root@tcp(localhost:3306)/croupier?..." -> "croupier"
+// extractMySQLDatabaseName extracts the database name from a MySQL DSN
+// e.g. "root:root@tcp(localhost:3306)/croupier?..." -> "croupier"
 func extractMySQLDatabaseName(dsn string) string {
-	// DSN 格式: user:password@tcp(host:port)/dbname?params
+	// DSN format: user:password@tcp(host:port)/dbname?params
 	re := regexp.MustCompile(`/([^/?]+)`)
 	matches := re.FindStringSubmatch(dsn)
 	if len(matches) > 1 {
@@ -386,23 +386,23 @@ func extractMySQLDatabaseName(dsn string) string {
 	return ""
 }
 
-// removeDBFromMySQLDSN 从 MySQL DSN 中移除数据库名称
-// 例如: "root:root@tcp(localhost:3306)/croupier?..." -> "root:root@tcp(localhost:3306)/?..."
+// removeDBFromMySQLDSN removes the database name from a MySQL DSN
+// e.g. "root:root@tcp(localhost:3306)/croupier?..." -> "root:root@tcp(localhost:3306)/?..."
 func removeDBFromMySQLDSN(dsn string) string {
-	// 替换 /dbname/ 为 /
+	// Replace /dbname/ with /
 	re := regexp.MustCompile(`/[^/?]+(\?)`)
 	return re.ReplaceAllString(dsn, "/$1")
 }
 
-// validDBNamePattern 是建库 DDL 中数据库名的严格白名单（C-009）。仅
-// [A-Za-z0-9_-]：不含引号/反引号/方括号/分号/空白，任何方言 DDL 都
-// 无法断句。DefaultGameDBName 的 sanitize 是缓解（C-009 前），此处是
-// 修复——DDL 面 fail-closed，不依赖各方言引号包裹（反引号/双引号/
-// 方括号各有断句字符，包裹不是转义）。
+// validDBNamePattern is the strict whitelist for database names in DDL (C-009). Only [A-Za-z0-9_-]: no
+// quotes/backticks/brackets/semicolons/whitespace, so no dialect's DDL can be terminated early.
+// DefaultGameDBName's sanitize was the mitigation (pre C-009); this is the
+// fix — the DDL surface is fail-closed and does not rely on dialect quoting (backticks/double quotes/
+// brackets each have terminator characters; quoting is not escaping).
 var validDBNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// validateDBName 校验数据库名仅含白名单字符。非法名（含注入字符）在
-// 进入 CREATE DATABASE DDL 前拒绝；命中即 fail-closed。
+// validateDBName verifies the database name contains only whitelist characters. Illegal names (with
+// injection characters) are rejected before entering CREATE DATABASE DDL; a hit is fail-closed.
 func validateDBName(dbName string) error {
 	if dbName == "" {
 		return fmt.Errorf("database name must not be empty")
@@ -413,37 +413,37 @@ func validateDBName(dbName string) error {
 	return nil
 }
 
-// createMySQLDatabase 创建 MySQL 数据库
+// createMySQLDatabase creates a MySQL database
 func createMySQLDatabase(dsn, dbName string) error {
 	if err := validateDBName(dbName); err != nil {
 		return err
 	}
-	// 使用标准 database/sql 包创建数据库
+	// Create the database via the standard database/sql package
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
 
-	// 创建数据库（如果不存在）
+	// Create the database (if it does not exist)
 	_, err = db.Exec(fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", dbName))
 	return err
 }
 
-// extractPostgresDatabaseName 从 PostgreSQL DSN 中提取数据库名称
-// 例如: "host=localhost port=5432 user=postgres password=postgres dbname=croupier..." -> "croupier"
-// 例如: "postgres://user:pass@localhost:5432/croupier?..." -> "croupier"
+// extractPostgresDatabaseName extracts the database name from a PostgreSQL DSN
+// e.g. "host=localhost port=5432 user=postgres password=postgres dbname=croupier..." -> "croupier"
+// e.g. "postgres://user:pass@localhost:5432/croupier?..." -> "croupier"
 func extractPostgresDatabaseName(dsn string) string {
-	// 尝试从 URL 格式中提取
+	// Try extracting from the URL form
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
-		// URL 格式: postgres://user:pass@host:port/dbname?params
+		// URL format: postgres://user:pass@host:port/dbname?params
 		re := regexp.MustCompile(`//[^/]+/([^/?]+)`)
 		matches := re.FindStringSubmatch(dsn)
 		if len(matches) > 1 {
 			return matches[1]
 		}
 	}
-	// 尝试从 key=value 格式中提取
+	// Try extracting from the key=value form
 	re := regexp.MustCompile(`dbname=([^&\s]+)`)
 	matches := re.FindStringSubmatch(dsn)
 	if len(matches) > 1 {
@@ -452,17 +452,17 @@ func extractPostgresDatabaseName(dsn string) string {
 	return ""
 }
 
-// removeDBFromPostgresDSN 从 PostgreSQL DSN 中移除数据库名称，替换为指定的数据库
+// removeDBFromPostgresDSN removes the database name from a PostgreSQL DSN, replacing it with the given database
 func removeDBFromPostgresDSN(dsn, replacementDB string) string {
-	// 处理 URL 格式
+	// Handle the URL form
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
-		// 替换数据库名。查询参数无需补回（原补回分支已删）：正则的
-		// db 名捕获组为 [^/?]+，不吞 '?'，ReplaceAllString 保留未匹配
-		// 部分，dsn 带 "?query" 时结果必然同样带 "?"。
+		// Replace the database name. Query parameters need no re-attachment (the original re-attach branch was removed):
+		// the db-name capture group is [^/?]+ and does not swallow '?', ReplaceAllString keeps unmatched
+		// parts, so a dsn carrying "?query" necessarily yields a result carrying "?" too.
 		re := regexp.MustCompile(`^(postgres(?:ql)?://[^/]+/)[^/?]+`)
 		return re.ReplaceAllString(dsn, "${1}"+replacementDB)
 	}
-	// 处理 key=value 格式
+	// Handle the key=value form
 	re := regexp.MustCompile(`dbname=[^&\s]+`)
 	result := re.ReplaceAllString(dsn, "dbname="+replacementDB)
 	return result
@@ -478,16 +478,16 @@ func createPostgresDatabase(dsn, dbName string) error {
 	// pgx stdlib registers the "pgx" driver name (there is no lib/pq here).
 	db, err := sqlOpen("pgx", dsn)
 	if err != nil {
-		// 不可达论证（C 类）：sql.Open 对已注册驱动仅调用 OpenConnector，
-		// 而 pgx v5 stdlib 的 Driver.OpenConnector 不解析 DSN（解析推迟到
-		// 连接建立），此处恒返回 nil error；坏 DSN 的报错发生在其后的
-		// db.Exec（连接触发 parse），走的是下方 CREATE 失败分支。err 为
-		// database/sql 签名契约，保留透传，经 sqlOpen 接缝测试驱动。
+		// Unreachability reasoning (class C): for a registered driver sql.Open only calls OpenConnector,
+		// and the pgx v5 stdlib Driver.OpenConnector does not parse the DSN (parsing is deferred to
+		// connection establishment), so this always returns a nil error; the failure for a bad DSN happens
+		// later in db.Exec (the connection triggers parsing), taking the CREATE-failure branch below. err is
+		// a database/sql signature contract, passed through and exercised via the sqlOpen seam.
 		return err
 	}
 	defer func() { _ = db.Close() }()
 
-	// 创建数据库（如果不存在），禁用连接池以避免空闲连接问题
+	// Create the database (if it does not exist); disable pooling to avoid idle-connection issues
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
@@ -505,28 +505,28 @@ func createPostgresDatabase(dsn, dbName string) error {
 	return nil
 }
 
-// quotePostgresIdentifier 引用 PostgreSQL 标识符（处理特殊字符）
+// quotePostgresIdentifier quotes a PostgreSQL identifier (handles special characters)
 func quotePostgresIdentifier(ident string) string {
-	// PostgreSQL 使用双引号引用标识符
+	// PostgreSQL quotes identifiers with double quotes
 	if strings.Contains(ident, "-") || strings.Contains(ident, " ") || strings.Contains(ident, ".") {
 		return `"` + strings.ReplaceAll(ident, `"`, `""`) + `"`
 	}
 	return ident
 }
 
-// extractSQLServerDatabaseName 从 SQL Server DSN 中提取数据库名称
-// 例如: "sqlserver://user:pass@localhost?database=croupier" -> "croupier"
+// extractSQLServerDatabaseName extracts the database name from a SQL Server DSN
+// e.g. "sqlserver://user:pass@localhost?database=croupier" -> "croupier"
 func extractSQLServerDatabaseName(dsn string) string {
-	// 尝试从 URL 格式中提取
+	// Try extracting from the URL form
 	if strings.HasPrefix(dsn, "sqlserver://") {
-		// URL 格式: sqlserver://user:pass@host?database=dbname
+		// URL format: sqlserver://user:pass@host?database=dbname
 		re := regexp.MustCompile(`database=([^&\s]+)`)
 		matches := re.FindStringSubmatch(dsn)
 		if len(matches) > 1 {
 			return matches[1]
 		}
 	}
-	// 尝试_odbc 格式
+	// Try the odbc form
 	re := regexp.MustCompile(`database=([^;{\s]+)`)
 	matches := re.FindStringSubmatch(dsn)
 	if len(matches) > 1 {
@@ -535,13 +535,13 @@ func extractSQLServerDatabaseName(dsn string) string {
 	return ""
 }
 
-// replaceDBInSQLServerDSN 替换 SQL Server DSN 中的数据库名称
+// replaceDBInSQLServerDSN replaces the database name in a SQL Server DSN
 func replaceDBInSQLServerDSN(dsn, replacementDB string) string {
 	re := regexp.MustCompile(`database=[^&\s;]+`)
 	return re.ReplaceAllString(dsn, "database="+replacementDB)
 }
 
-// createSQLServerDatabase 创建 SQL Server 数据库
+// createSQLServerDatabase creates a SQL Server database
 func createSQLServerDatabase(dsn, dbName string) error {
 	if err := validateDBName(dbName); err != nil {
 		return err
@@ -556,7 +556,7 @@ func createSQLServerDatabase(dsn, dbName string) error {
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
 
-	// 创建数据库（如果不存在）
+	// Create the database (if it does not exist)
 	_, err = db.Exec(fmt.Sprintf("IF NOT EXISTS (SELECT name FROM sys.databases WHERE name='%s') CREATE DATABASE [%s]", dbName, dbName))
 	return err
 }
@@ -724,8 +724,8 @@ func replaceMySQLDSNDB(dsn, dbName string) string {
 	return scheme + dsn + "/" + dbName
 }
 
-// sqliteFileDSN 为文件型 sqlite DSN 追加并发写韧性 pragma（幂等：
-// 已带 _pragma 的 DSN 原样返回）。
+// sqliteFileDSN appends concurrency-write-resilience pragmas to a file-backed sqlite DSN (idempotent:
+// DSNs that already carry _pragma are returned verbatim).
 func sqliteFileDSN(dsn string) string {
 	if strings.Contains(dsn, "_pragma=") {
 		return dsn

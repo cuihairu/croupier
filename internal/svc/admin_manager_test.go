@@ -227,10 +227,10 @@ func TestAdminManagerLoadDefaultAdmins_EnrichesProfileFromLaterConfig(t *testing
 	t.Parallel()
 
 	dir := t.TempDir()
-	// admins.json：身份最小定义（无档案字段）
+	// admins.json: minimal identity definition (no profile fields)
 	adminsData := `[{"username":"admin","password":"admin123","roles":["admin"]}]`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "admins.json"), []byte(adminsData), 0o644))
-	// users.json：同名用户携带完整档案字段
+	// users.json: same user with full profile fields
 	usersData := `[{"username":"admin","password":"admin123","nickname":"系统管理员","email":"admin@croupier.local","phone":"13800000000","roles":["admin"]}]`
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "users.json"), []byte(usersData), 0o644))
 
@@ -242,7 +242,7 @@ func TestAdminManagerLoadDefaultAdmins_EnrichesProfileFromLaterConfig(t *testing
 	assert.Equal(t, "系统管理员", admin.Nickname)
 	assert.Equal(t, "admin@croupier.local", admin.Email)
 	assert.Equal(t, "13800000000", admin.Phone)
-	// 身份/凭据以先加载文件为准
+	// Identity/credentials come from the file loaded first
 	assert.Equal(t, []string{"admin"}, admin.Roles)
 }
 
@@ -296,7 +296,8 @@ func TestAdminManagerLoadDefaultAdmins_SecondFileLoadsWhenFirstEmpty(t *testing.
 	assert.Equal(t, "超级管理员", admin.Nickname)
 }
 
-// BUG-028：IsBootstrapAdmin 按用户名集合判断自举账号，nil/空白输入安全返回 false。
+// BUG-028: IsBootstrapAdmin identifies bootstrap accounts by username set and returns false
+// safely for nil/blank input.
 func TestAdminManagerIsBootstrapAdmin(t *testing.T) {
 	t.Parallel()
 

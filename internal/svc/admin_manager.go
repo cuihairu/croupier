@@ -15,26 +15,26 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// AdminUser 管理员用户结构
+// AdminUser admin user structure
 //
-// AdminManager 用途说明：
-// - 主要用于初始化和引导数据管理（bootstrap data）
-// - 支持从配置文件导入管理员账号
-// - 运行时会自动将明文密码转换为 bcrypt 哈希
+// AdminManager purpose:
+// - Mainly for initialization and bootstrap data management
+// - Supports importing admin accounts from config files
+// - Converts plaintext passwords to bcrypt hashes automatically at runtime
 //
-// 密码字段说明：
-// - 支持 bcrypt 哈希密码（推荐）：以 "$2a$" 或 "$2b$" 开头的哈希值
-// - 支持明文密码（仅用于配置文件导入）：运行时自动转换为 bcrypt 哈希
-// - ValidateUser 会自动检测并使用正确的验证方式
+// Password field notes:
+// - bcrypt hashed passwords (recommended): values starting with "$2a$" or "$2b$"
+// - Plaintext passwords (config-file import only): converted to bcrypt hashes at runtime
+// - ValidateUser detects the format and applies the right verification
 //
-// 安全建议：
-// - 生产环境配置文件应使用预哈希的 bcrypt 密码
-// - 可使用 `htpasswd -nbB username password` 生成 bcrypt 哈希
-// - 或使用在线工具：https://bcrypt-generator.com/
-// - 运行时不再进行明文密码比较（除非是旧配置文件）
+// Security advice:
+// - Production config files should use pre-hashed bcrypt passwords
+// - Generate bcrypt hashes with `htpasswd -nbB username password`
+// - Or use an online tool: https://bcrypt-generator.com/
+// - Plaintext password comparison no longer happens at runtime (except legacy config files)
 type AdminUser struct {
 	Username string   `json:"username"`
-	Password string   `json:"password"` // bcrypt 哈希或明文（见上方说明）
+	Password string   `json:"password"` // bcrypt hash or plaintext (see notes above)
 	Roles    []string `json:"roles"`
 	Nickname string   `json:"nickname,omitempty"`
 	Email    string   `json:"email,omitempty"`
@@ -44,12 +44,12 @@ type AdminUser struct {
 	UpdateAt string   `json:"updateAt,omitempty"`
 }
 
-// IsHashedPassword 检查密码是否为 bcrypt 哈希格式
+// IsHashedPassword checks whether the password is a bcrypt hash
 func (u *AdminUser) IsHashedPassword() bool {
 	return strings.HasPrefix(u.Password, "$2a$") || strings.HasPrefix(u.Password, "$2b$")
 }
 
-// Role 角色定义
+// Role role definition
 type Role struct {
 	Code        string   `json:"code"`
 	Name        string   `json:"name"`
@@ -58,7 +58,7 @@ type Role struct {
 	Permissions []string `json:"permissions"`
 }
 
-// Permission 权限定义
+// Permission permission definition
 type Permission struct {
 	Code        string `json:"code"`
 	Name        string `json:"name"`
@@ -67,7 +67,7 @@ type Permission struct {
 	Module      string `json:"module"`
 }
 
-// AdminManager 管理员管理器
+// AdminManager admin manager
 type AdminManager struct {
 	admins      map[string]*AdminUser
 	roles       map[string]*Role
@@ -76,7 +76,7 @@ type AdminManager struct {
 	configDir   string
 }
 
-// NewAdminManager 创建管理员管理器
+// NewAdminManager creates the admin manager
 func NewAdminManager(configDir string) *AdminManager {
 	return &AdminManager{
 		admins:      make(map[string]*AdminUser),
@@ -86,14 +86,15 @@ func NewAdminManager(configDir string) *AdminManager {
 	}
 }
 
-// Initialize 初始化管理器，加载默认数据
+// Initialize initializes the manager and loads default data
 func (am *AdminManager) Initialize() error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
 
-	// 加载默认数据。loadDefaultAdmins 的错误分支已删：其所有失败路径
-	// （读文件/解析 JSON）均降级为日志并 continue，函数恒返 nil——返回
-	// error 是演进预留签名，此处不再检查。
+	// Load default data. loadDefaultAdmins has no error branch anymore: all of its
+	// failure paths (file read/JSON parse) degrade to logs and continue, and the function
+	// always returns nil — the error return is a reserved signature for evolution and is
+	// not checked here.
 	_ = am.loadDefaultAdmins()
 
 	if err := am.loadDefaultRoles(); err != nil {
@@ -110,10 +111,10 @@ func (am *AdminManager) Initialize() error {
 	return nil
 }
 
-// loadDefaultAdmins 加载默认管理员账号
+// loadDefaultAdmins loads default admin accounts
 func (am *AdminManager) loadDefaultAdmins() error {
 	slog.Default().Info("Loading default admins", "configDir", am.configDir)
-	// 尝试加载多个可能的配置文件
+	// Try each of the candidate config files
 	configFiles := []string{"admins.json", "users.json"}
 	identityLoaded := false
 
@@ -121,7 +122,7 @@ func (am *AdminManager) loadDefaultAdmins() error {
 		adminsPath := filepath.Join(am.configDir, configFile)
 		slog.Default().Debug("Trying to load admin config", "path", adminsPath)
 
-		// 检查文件是否存在
+		// Check whether the file exists
 		if _, err := os.Stat(adminsPath); os.IsNotExist(err) {
 			slog.Default().Debug("Admin config file not found, trying next", "file", adminsPath)
 			continue
@@ -143,9 +144,9 @@ func (am *AdminManager) loadDefaultAdmins() error {
 		loadedCount := 0
 
 		for i, admin := range defaultAdmins {
-			// 设置默认值
+			// Set defaults
 			if admin.Status == model.StatusDisabled {
-				defaultAdmins[i].Status = model.StatusEnabled // 默认激活
+				defaultAdmins[i].Status = model.StatusEnabled // enabled by default
 			}
 			if admin.CreateAt == "" {
 				defaultAdmins[i].CreateAt = now
@@ -154,11 +155,12 @@ func (am *AdminManager) loadDefaultAdmins() error {
 				defaultAdmins[i].UpdateAt = now
 			}
 
-			// 检查是否已存在，不存在则添加
+			// Add only when the admin does not exist yet
 			if existing, exists := am.admins[admin.Username]; exists {
-				// 后加载文件（users.json）不覆盖身份/凭据，仅补齐先加载文件
-				// （admins.json）缺失的档案字段，避免 users.json 里的
-				// nickname/email/phone 因同名去重被静默丢弃（docs/BUGS.md BUG-002）。
+				// Later-loaded files (users.json) never overwrite identity/credentials; they only
+				// fill in profile fields missing from the earlier file (admins.json), so that
+				// nickname/email/phone in users.json are not silently dropped by same-name
+				// deduplication (docs/BUGS.md BUG-002).
 				enriched := false
 				if existing.Nickname == "" && admin.Nickname != "" {
 					existing.Nickname = admin.Nickname
@@ -180,8 +182,9 @@ func (am *AdminManager) loadDefaultAdmins() error {
 				continue
 			}
 			if identityLoaded {
-				// 首个贡献身份的文件生效后，后续文件仅做档案补齐，不再新增账号
-				// （保持「admins.json 优先、users.json 兜底」语义不变）。
+				// Once a file has contributed identities, later files only enrich profiles and
+				// add no new accounts (the "admins.json first, users.json fallback" semantics
+				// stay unchanged).
 				slog.Default().Debug("Admin identity already loaded from earlier config, skipping", "file", configFile, "username", admin.Username)
 				continue
 			}
@@ -200,11 +203,11 @@ func (am *AdminManager) loadDefaultAdmins() error {
 	return nil
 }
 
-// loadDefaultRoles 加载默认角色
+// loadDefaultRoles loads default roles
 func (am *AdminManager) loadDefaultRoles() error {
 	rolesPath := filepath.Join(am.configDir, "roles.json")
 
-	// 检查文件是否存在
+	// Check whether the file exists
 	if _, err := os.Stat(rolesPath); os.IsNotExist(err) {
 		slog.Default().Warn("Roles config file not found", "path", rolesPath)
 		return nil
@@ -228,11 +231,11 @@ func (am *AdminManager) loadDefaultRoles() error {
 	return nil
 }
 
-// loadDefaultPermissions 加载默认权限
+// loadDefaultPermissions loads default permissions
 func (am *AdminManager) loadDefaultPermissions() error {
 	permissionsPath := filepath.Join(am.configDir, "permissions.json")
 
-	// 检查文件是否存在
+	// Check whether the file exists
 	if _, err := os.Stat(permissionsPath); os.IsNotExist(err) {
 		slog.Default().Warn("Permissions config file not found", "path", permissionsPath)
 		return nil
@@ -255,8 +258,8 @@ func (am *AdminManager) loadDefaultPermissions() error {
 	return nil
 }
 
-// ValidateUser 验证用户登录。
-// 新配置应只使用 bcrypt 哈希；明文仅为历史兼容导入保留。
+// ValidateUser verifies a user login.
+// New configs should use bcrypt hashes only; plaintext is kept solely for legacy config import.
 func (am *AdminManager) ValidateUser(username, password string) (*AdminUser, error) {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -270,13 +273,14 @@ func (am *AdminManager) ValidateUser(username, password string) (*AdminUser, err
 		return nil, fmt.Errorf("user is disabled")
 	}
 
-	// 如果存储的密码是 bcrypt 哈希，使用 bcrypt 比较
+	// If the stored password is a bcrypt hash, compare using bcrypt
 	if admin.IsHashedPassword() {
 		if err := bcrypt.CompareHashAndPassword([]byte(admin.Password), []byte(password)); err != nil {
 			return nil, fmt.Errorf("invalid password")
 		}
 	} else {
-		// 明文密码仅用于历史兼容，建议通过 seedBootstrapAdmins 迁移到数据库哈希存储。
+		// Plaintext passwords exist only for legacy compatibility; prefer migrating to
+		// hashed database storage via seedBootstrapAdmins.
 		slog.Default().Warn("AdminManager using legacy plaintext password comparison", "username", username)
 		if admin.Password != password {
 			return nil, fmt.Errorf("invalid password")
@@ -286,8 +290,8 @@ func (am *AdminManager) ValidateUser(username, password string) (*AdminUser, err
 	return admin, nil
 }
 
-// CreateAdmin 创建管理员账号
-// 如果密码不是 bcrypt 哈希格式，将自动进行哈希处理
+// CreateAdmin creates an admin account
+// Passwords that are not bcrypt hashes are hashed automatically
 func (am *AdminManager) CreateAdmin(admin *AdminUser) error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
@@ -296,7 +300,7 @@ func (am *AdminManager) CreateAdmin(admin *AdminUser) error {
 		return fmt.Errorf("admin already exists")
 	}
 
-	// 如果密码不是 bcrypt 哈希，自动进行哈希处理
+	// If the password is not a bcrypt hash, hash it automatically
 	if !admin.IsHashedPassword() {
 		slog.Default().Info("Hashing plaintext password for new admin", "username", admin.Username)
 		hashedBytes, err := bcrypt.GenerateFromPassword([]byte(admin.Password), bcrypt.DefaultCost)
@@ -315,7 +319,7 @@ func (am *AdminManager) CreateAdmin(admin *AdminUser) error {
 	return nil
 }
 
-// GetAdmin 获取管理员信息
+// GetAdmin returns admin info
 func (am *AdminManager) GetAdmin(username string) (*AdminUser, error) {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -328,7 +332,7 @@ func (am *AdminManager) GetAdmin(username string) (*AdminUser, error) {
 	return admin, nil
 }
 
-// ListAdmins 获取所有管理员列表
+// ListAdmins returns all admins
 func (am *AdminManager) ListAdmins() []*AdminUser {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -341,9 +345,10 @@ func (am *AdminManager) ListAdmins() []*AdminUser {
 	return admins
 }
 
-// IsBootstrapAdmin 判断用户名是否为引导配置（admins.json / users.json）里
-// 声明的账号。这些账号是部署的自举凭证（server 启动时自动补种），受保护：
-// 不可删除（BUG-028），可禁用（编辑表单 status=0）。
+// IsBootstrapAdmin reports whether the username is an account declared in the bootstrap
+// config (admins.json / users.json). These accounts are the deployment's bootstrap
+// credentials (re-seeded automatically at server startup) and are protected: they cannot
+// be deleted (BUG-028), but can be disabled (status=0 in the edit form).
 func (am *AdminManager) IsBootstrapAdmin(username string) bool {
 	if am == nil {
 		return false
@@ -354,7 +359,7 @@ func (am *AdminManager) IsBootstrapAdmin(username string) bool {
 	return ok
 }
 
-// UpdateAdmin 更新管理员信息
+// UpdateAdmin updates admin info
 func (am *AdminManager) UpdateAdmin(username string, updates map[string]interface{}) error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
@@ -386,7 +391,7 @@ func (am *AdminManager) UpdateAdmin(username string, updates map[string]interfac
 	return nil
 }
 
-// DeleteAdmin 删除管理员账号
+// DeleteAdmin deletes an admin account
 func (am *AdminManager) DeleteAdmin(username string) error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
@@ -400,8 +405,8 @@ func (am *AdminManager) DeleteAdmin(username string) error {
 	return nil
 }
 
-// ResetPassword 重置管理员密码
-// 如果新密码不是 bcrypt 哈希格式，将自动进行哈希处理
+// ResetPassword resets an admin's password
+// Passwords that are not bcrypt hashes are hashed automatically
 func (am *AdminManager) ResetPassword(username, newPassword string) error {
 	am.mu.Lock()
 	defer am.mu.Unlock()
@@ -411,7 +416,7 @@ func (am *AdminManager) ResetPassword(username, newPassword string) error {
 		return fmt.Errorf("admin not found")
 	}
 
-	// 如果密码不是 bcrypt 哈希，自动进行哈希处理
+	// If the password is not a bcrypt hash, hash it automatically
 	if !strings.HasPrefix(newPassword, "$2a$") && !strings.HasPrefix(newPassword, "$2b$") {
 		slog.Default().Info("Hashing new password for admin", "username", username)
 		hashedBytes, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
@@ -429,7 +434,7 @@ func (am *AdminManager) ResetPassword(username, newPassword string) error {
 	return nil
 }
 
-// GetRole 获取角色信息
+// GetRole returns role info
 func (am *AdminManager) GetRole(code string) (*Role, error) {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -442,7 +447,7 @@ func (am *AdminManager) GetRole(code string) (*Role, error) {
 	return role, nil
 }
 
-// ListRoles 获取所有角色列表
+// ListRoles returns all roles
 func (am *AdminManager) ListRoles() []*Role {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -455,7 +460,7 @@ func (am *AdminManager) ListRoles() []*Role {
 	return roles
 }
 
-// ListPermissions 获取所有默认权限
+// ListPermissions returns all default permissions
 func (am *AdminManager) ListPermissions() []*Permission {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -467,7 +472,7 @@ func (am *AdminManager) ListPermissions() []*Permission {
 	return perms
 }
 
-// CheckPermission 检查用户权限
+// CheckPermission checks a user's permission
 func (am *AdminManager) CheckPermission(username, permission string) bool {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -477,7 +482,7 @@ func (am *AdminManager) CheckPermission(username, permission string) bool {
 		return false
 	}
 
-	// 检查是否有通配符权限
+	// Check for wildcard permissions
 	for _, role := range admin.Roles {
 		if role == "admin" || role == "super_admin" {
 			return true
@@ -496,7 +501,7 @@ func (am *AdminManager) CheckPermission(username, permission string) bool {
 	return false
 }
 
-// GetAdminPermissions 获取管理员所有权限
+// GetAdminPermissions returns all of an admin's permissions
 func (am *AdminManager) GetAdminPermissions(username string) []string {
 	am.mu.RLock()
 	defer am.mu.RUnlock()
@@ -517,7 +522,7 @@ func (am *AdminManager) GetAdminPermissions(username string) []string {
 		}
 	}
 
-	// 转换为切片
+	// Convert to a slice
 	result := make([]string, 0, len(permissions))
 	for perm := range permissions {
 		result = append(result, perm)

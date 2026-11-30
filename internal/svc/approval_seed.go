@@ -12,40 +12,44 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/approvals"
 )
 
-// 演示审批种子（dev 模式）：让 approvals 页面在全新部署时即有
-// approved / rejected / pending 三态记录可看，并留出可现场演示的两人复核流程。
+// Demo approval seed (dev mode): show approved / rejected / pending records on the
+// approvals page right after a fresh deployment, with a two-person review flow for live
+// demos.
 //
-// 记录形态与真实写入路径一致：
-//   - pending 记录对齐 createFunctionApproval（func_<id>_<nanots>、Route=lb、
-//     Payload 为调用参数 JSON）；
-//   - reviewed 记录对齐 MemStore.Approve/Reject（Approver + ReviewedAt + Reason）。
+// Record shapes match the real write paths:
+//   - pending records align with createFunctionApproval (func_<id>_<nanots>, Route=lb,
+//     Payload is the invocation argument JSON);
+//   - reviewed records align with MemStore.Approve/Reject (Approver + ReviewedAt + Reason).
 //
-// pending 的申请人刻意与演示账号（admin）错开，使 admin 登录后可直接复核
-// （self_approval 规则拦截申请人自审）。MemStore 不落盘、每次启动重建，
-// 种子天然幂等，无需去重逻辑。
+// Pending requesters deliberately differ from the demo account (admin) so that admin can
+// review directly after login (the self_approval rule blocks self-review). MemStore is not
+// persisted and is rebuilt on each start, so seeding is naturally idempotent and needs no
+// deduplication logic.
 
 const demoApprovalSeedGameID = "default"
 
-// demoApprovalScopesMaxEnvs 单个游戏最多播种的环境数，约束记录总量。
+// demoApprovalScopesMaxEnvs is the maximum number of envs seeded per game, bounding the
+// total record count.
 const demoApprovalScopesMaxEnvs = 6
 
 type demoApprovalFixture struct {
 	functionID  string
 	state       string // pending|approved|rejected
 	actor       string
-	approver    string            // reviewed 记录的复核人
-	reviewAfter time.Duration     // reviewed 记录的审批耗时
-	age         time.Duration     // 距 now 的创建时间
+	approver    string            // reviewer of a reviewed record
+	reviewAfter time.Duration     // review duration of a reviewed record
+	age         time.Duration     // creation time relative to now
 	mode        string            // sync|async
-	reason      string            // rejected 记录的拒绝理由
-	payload     string            // 调用参数 JSON
-	metadata    map[string]string // 额外元数据（如转审来源 delegatedFrom）
+	reason      string            // rejection reason of a rejected record
+	payload     string            // invocation argument JSON
+	metadata    map[string]string // extra metadata (e.g. delegation source delegatedFrom)
 }
 
-// demoApprovalFixtures 单个 scope 的演示记录。UpdatedAt 排序下 pending 两条
-// 置顶，三种状态在列表首页交织可见。审批人覆盖 admin / reviewer01 / reviewer02
-// 三个不同账号（对应「运营申请—安全复核」「客服申请—管理员复核」等跨角色
-// 组合），其中一条带 delegatedFrom 元数据演示转审（委托审批）场景。
+// demoApprovalFixtures are demo records for a single scope. Sorted by UpdatedAt, the two
+// pending records go to the top, so all three states are interleaved on the first page.
+// Approvers span three distinct accounts — admin / reviewer01 / reviewer02 — covering
+// cross-role combinations such as ops request + security review and support request +
+// admin review. One record carries delegatedFrom metadata to demo delegation.
 var demoApprovalFixtures = []demoApprovalFixture{
 	{
 		functionID: "player.unban",
@@ -128,9 +132,9 @@ var demoApprovalFixtures = []demoApprovalFixture{
 	},
 }
 
-// seedDemoApprovals 开发模式下向内存审批库写入演示数据（每个 scope
-// 4 approved + 2 rejected + 2 pending，审批人覆盖 admin/reviewer01/reviewer02）。
-// 放在 seedBootstrapGames 之后调用，以便从 game_envs 绑定读取真实可用的 scope。
+// seedDemoApprovals writes demo records into the in-memory approval store in dev mode
+// (4 approved + 2 rejected + 2 pending per scope, with approvers admin/reviewer01/reviewer02).
+// Call after seedBootstrapGames so real usable scopes can be read from game_envs bindings.
 func seedDemoApprovals(ctx *ServiceContext) {
 	if ctx == nil || !isDevelopmentConfig(ctx.Config) || ctx.ApprovalsStore == nil || ctx.GameModel == nil {
 		return
@@ -147,11 +151,11 @@ func seedDemoApprovals(ctx *ServiceContext) {
 	}
 }
 
-// demoApprovalScopes 返回要播种的 scope：优先取 game_envs 绑定中演示游戏
-// （default）的环境；没有绑定或没有该游戏时，回退到 (game_id, env) 排序
-// 第一的游戏——与 resolveFirstAuthorizedGame 的「首个授权 scope」一致，
-// 保证种子在管理员登录后的默认 scope 下可见；完全没有绑定时兜底
-// default × fallbackDefaultEnvs。
+// demoApprovalScopes returns the scopes to seed: prefer envs of the demo game (default)
+// in the game_envs bindings; with no bindings or no such game, fall back to the first game
+// by (game_id, env) order — matching resolveFirstAuthorizedGame's "first authorized scope"
+// so the seed is visible in the default scope after admin login; with no bindings at all,
+// fall back to default × fallbackDefaultEnvs.
 func demoApprovalScopes(bindings []model.GameEnvBinding) []GameScope {
 	scoped := make([]model.GameEnvBinding, 0, len(bindings))
 	for _, b := range bindings {
@@ -201,8 +205,9 @@ func demoApprovalScopes(bindings []model.GameEnvBinding) []GameScope {
 	return scopes
 }
 
-// seedDemoApprovalsInto 按给定 scope 写入演示记录，返回成功写入条数。
-// scopeIdx 微移创建时间使 ID（含纳秒时间戳）跨 scope 不碰撞。
+// seedDemoApprovalsInto writes demo records for the given scopes and returns the number
+// successfully created. scopeIdx slightly shifts creation times so IDs (which embed a
+// nanosecond timestamp) do not collide across scopes.
 func seedDemoApprovalsInto(store approvals.Store, scopes []GameScope, now time.Time) int {
 	if store == nil || len(scopes) == 0 {
 		return 0

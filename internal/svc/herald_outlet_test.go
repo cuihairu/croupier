@@ -1,6 +1,7 @@
-// herald 告警出口布线（plugin-mechanism §5/M2）与 supervisor 事件→信封
-// 映射的单元覆盖：缺省关、baseUrl/token 缺失降级不注册、开启即注册、
-// 仅 breaker_tripped 消费（其余闭集类型出口零改动忽略）。
+// Unit coverage for herald alert outlet wiring (plugin-mechanism §5/M2) and
+// supervisor event-to-envelope mapping: off by default, missing baseUrl/token
+// degrades without registering, registers immediately when enabled, and only
+// breaker_tripped is consumed (other closed-set types ignored with zero outlet changes).
 package svc
 
 import (
@@ -33,9 +34,11 @@ func svcWithHerald(t *testing.T, cfg config.HeraldConfig) (*ServiceContext, *reg
 	return ctx, store
 }
 
-// pinMemorySQLite 单连接钉扎：:memory: sqlite 每条连接是独立空库，出口
-// 异步投递写与用例断言读并发时连接池可能开出第二条连接（no such table
-// 假故障）；钉死单连接后迁移与读写全走同一条（coverage 系同款先例）。
+// pinMemorySQLite pins a single connection: each :memory: sqlite connection is an
+// independent empty database, so concurrent outlet async-delivery writes and test
+// assertion reads can open a second connection in the pool (false "no such table"
+// failures); pinning to one connection keeps migration and reads/writes on the
+// same connection (same pattern used in the coverage tests).
 func pinMemorySQLite(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	sqlDB, err := db.DB()
@@ -50,8 +53,9 @@ func TestRegisterOutletsDisabledByDefault(t *testing.T) {
 	ctx, store := svcWithHerald(t, config.HeraldConfig{Enabled: false, BaseURL: "http://herald:8080"})
 	registerOutlets(ctx)
 
-	// 关=外部无出口：noop 注册，站内出口仍恒在——supervisor 事件经 hook
-	// 落 messages 表（level=critical 映射、source=agent-1）。
+	// off = no external outlet: noop registered, in-app outlet still present - supervisor
+	// events still land in the messages table via the hook (level=critical mapping,
+	// source=agent-1).
 	store.Add("agent-1", &opsv1.MetricsReport{SupervisorEvents: []*opsv1.SupervisorEvent{
 		{Seq: 1, TsUnix: 100, Event: "breaker_tripped"},
 	}})
@@ -84,22 +88,23 @@ func TestRegisterOutletsMissingBaseUrlSkips(t *testing.T) {
 	ctx, store := svcWithHerald(t, config.HeraldConfig{Enabled: true})
 	registerOutlets(ctx)
 
-	// baseUrl 缺失：herald 不注册，降级 noop（事件照常入库，无 panic）。
+	// baseUrl missing: herald is not registered, degrades to noop (events are
+	// still stored, no panic).
 	store.Add("agent-1", &opsv1.MetricsReport{SupervisorEvents: []*opsv1.SupervisorEvent{
 		{Seq: 1, TsUnix: 100, Event: "breaker_tripped"},
 	}})
 }
 
 func TestRegisterOutletsMissingTokenSkips(t *testing.T) {
-	// HERALD_TRIGGER_TOKEN 不设置：降级告警日志 + noop 注册。
+	// HERALD_TRIGGER_TOKEN unset: degrade to warning log + noop registration.
 	t.Setenv("HERALD_TRIGGER_TOKEN", "")
 	ctx, _ := svcWithHerald(t, config.HeraldConfig{Enabled: true, BaseURL: "http://herald:8080"})
 	registerOutlets(ctx)
 }
 
 func TestSupervisorEventToOutletIgnoresNonBreaker(t *testing.T) {
-	// 非 breaker_tripped 与 nil 事件静默忽略（闭集外零消费）；manager 为
-	// nil 兜底不 panic。
+	// Non-breaker_tripped and nil events silently ignored (zero consumption
+	// outside the closed set); nil manager falls back without panic.
 	man := outlet.NewManager()
 	hook := supervisorEventToOutlet(man)
 	hook(context.Background(), "agent-1", &opsv1.SupervisorEvent{Seq: 1, Event: "detect_down"})
@@ -151,7 +156,7 @@ func TestSupervisorEventToOutletEnvelopeFields(t *testing.T) {
 		t.Fatalf("Scope.AgentID = %s", ev.Scope.AgentID)
 	}
 
-	// message 空 → body 兜底文案。
+	// Empty message -> body fallback text.
 	hook(context.Background(), "agent-1", &opsv1.SupervisorEvent{
 		Seq: 43, TsUnix: 1760000001, Event: "breaker_tripped", Process: "gameserver",
 	})
@@ -160,7 +165,8 @@ func TestSupervisorEventToOutletEnvelopeFields(t *testing.T) {
 	}
 }
 
-// captureOutlet 把信封送进 channel（测试专用，跨 goroutine 无共享变量）。
+// captureOutlet sends the envelope into the channel (test-only, no shared state
+// across goroutines).
 type captureOutlet struct {
 	out chan<- outlet.AlertEvent
 }

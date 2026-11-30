@@ -64,9 +64,9 @@ type bootstrapGameSeedEntry struct {
 	Envs        []model.GameEnv `json:"envs"` // preferred, rich metadata
 }
 
-// seedBootstrapGames 播种烘焙 games.json 清单。首装（games 表为空）全量
-// 播种；存量库默认整体跳过（首装仅跑语义），Auth.GamesSeedReconcile
-// 打开后改为对账：缺失条目幂等补种，已存在的 game 绝不修改。
+// seedBootstrapGames seeds the baked-in games.json manifest. On first install (empty games table) it seeds all
+// entries; existing databases are skipped by default (first-install-only semantics). When Auth.GamesSeedReconcile
+// is enabled, it switches to reconciliation: missing entries are idempotently seeded, existing games are never modified.
 func seedBootstrapGames(ctx *ServiceContext) error {
 	if ctx == nil || ctx.DB == nil || ctx.GameModel == nil {
 		return nil
@@ -103,8 +103,8 @@ func seedBootstrapGames(ctx *ServiceContext) error {
 			continue
 		}
 		if reconcile {
-			// 对账模式：game_id 已存在的条目跳过（含被管理员删除后残留
-			// game_envs 行的场景——绝不复活既有行之外的数据）。
+			// Reconciliation mode: skip entries whose game_id already exists (including the case where game_envs rows
+			// remain after an admin deletion - never resurrect data beyond existing rows).
 			found, err := ctx.GameModel.FindByGameIDString(bg, record.GameID)
 			if err == nil && found != nil {
 				continue
@@ -162,9 +162,9 @@ func resolveGamesConfigPath(c config.Config) string {
 	if file := strings.TrimSpace(c.Auth.GamesConfig); file != "" {
 		return toAbs(file)
 	}
-	// 死分支已删（原 base=="" 兜底 ×2）：resolveBootstrapBaseDir 的三个
-	// 返回出口（BaseDir 绝对化 / UsersConfig 目录 / runtime.Default-
-	// BootstrapDataDir）全部非空，base 恒有值，空值防御不可达。
+	// Dead branches removed (two former base == "" fallbacks): all three return paths of
+	// resolveBootstrapBaseDir (absolute BaseDir / UsersConfig directory / runtime.Default-
+	// BootstrapDataDir) are non-empty, so base always has a value and the empty guard is unreachable.
 	base := resolveBootstrapBaseDir(c)
 	candidate := filepath.Join(base, "games.json")
 	if _, err := os.Stat(candidate); err == nil {
@@ -262,10 +262,10 @@ func buildGameFromSeed(entry bootstrapGameSeedEntry, defaults []model.GameEnv, i
 		GenreCode:   strings.TrimSpace(entry.GenreCode),
 		Color:       normalizeColor(entry.Color, pickGameColor(index)),
 	}
-	// 错误分支已删（原 if err := SetEnvs）：model.Game.SetEnvs 的实现显式
-	// 忽略 json.Marshal 的错误并恒返 nil，且 []GameEnv 字段全为 string/
-	// 数值基础类型，无可构造的失败输入（同 internal/api/game/service.go
-	// 三处裸调用的先例）。
+	// Error branch removed (former if err := SetEnvs): model.Game.SetEnvs explicitly
+	// ignores json.Marshal errors and always returns nil, and all []GameEnv fields are string/
+	// numeric primitive types, so no failing input can be constructed (same as the three bare
+	// calls in internal/api/game/service.go).
 	_ = game.SetEnvs(envRecords)
 	return game, nil
 }
@@ -338,7 +338,8 @@ func sanitizeAlias(values ...string) string {
 
 func humanizeGameID(id string) string {
 	replacer := strings.NewReplacer("_", " ", "-", " ")
-	// 空串防御已删：strings.Fields 按连续空白切分，产出元素恒非空。
+	// Empty-string guard removed: strings.Fields splits on runs of whitespace,
+	// so produced elements are always non-empty.
 	parts := strings.Fields(replacer.Replace(id))
 	for i := range parts {
 		parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]

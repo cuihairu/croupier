@@ -9,8 +9,9 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// announcementTablesMigration 为存量库补公告两表（0019）；新库由
-// baseline AutoMigrate 带出。幂等：表已存在则跳过。
+// announcementTablesMigration adds the two announcement tables to legacy DBs
+// (0019); fresh DBs get them from baseline AutoMigrate. Idempotent: skips
+// tables that already exist.
 func announcementTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(19,
 		&goose.GoFunc{RunDB: createAnnouncementTables},
@@ -34,8 +35,9 @@ func createAnnouncementTables(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// addContractTimeoutColumn 是 0016 的迁移体（抽出便于直测）：
-// 存量库补 function_contracts.timeout_ms；幂等；缺表跳过。
+// addContractTimeoutColumn is the migration body for 0016 (extracted for
+// direct testing): adds function_contracts.timeout_ms to legacy DBs;
+// idempotent; skips missing tables.
 func addContractTimeoutColumn(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -53,12 +55,14 @@ func addContractTimeoutColumn(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// softDeleteResidueCleanupMigration 为 0024：把删除路径改硬删（Unscoped）之前
-// 遗留的软删行物理清除。这些表的唯一索引是物理索引，软删行占着索引位会导致
-// 同 key 重建直接 duplicate-key 500（线上实证：page_specs id=60、
-// component_templates 5 行）。纯 DELETE，不动表结构，幂等；缺表跳过。
-// 注意 published_page_specs / page_versions 无 DeletedAt 列（一直就是硬删），
-// 不在本清单内。
+// softDeleteResidueCleanupMigration is 0024: physically purges soft-deleted
+// rows left over before delete paths switched to hard deletes (Unscoped).
+// The unique indexes on these tables are physical, so soft-deleted rows
+// occupying index slots cause same-key recreations to fail with duplicate-key
+// 500s (confirmed in production: page_specs id=60, 5 component_templates
+// rows). Pure DELETE, no schema changes, idempotent; skips missing tables.
+// Note: published_page_specs / page_versions have no DeletedAt column (they
+// have always used hard deletes) and are not in this list.
 func softDeleteResidueCleanupMigration() *goose.Migration {
 	return goose.NewGoMigration(24,
 		&goose.GoFunc{RunDB: migrateSoftDeleteResidue},
@@ -66,16 +70,17 @@ func softDeleteResidueCleanupMigration() *goose.Migration {
 	)
 }
 
-// migrateSoftDeleteResidue 是 0024 的迁移体（抽出便于直测）：
-// 逐表 DELETE deleted_at IS NOT NULL 的残留行。
+// migrateSoftDeleteResidue is the migration body for 0024 (extracted for
+// direct testing): DELETEs rows with deleted_at IS NOT NULL table by table.
 func migrateSoftDeleteResidue(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
 		return err
 	}
-	// 迁移只允许逐操作 DELETE（同 0023 的教训：整模型 AutoMigrate 在存量
-	// postgres 上因约束名漂移 panic）。表或 deleted_at 列缺失说明该库不含
-	// 此模型的软删形态，跳过。
+	// The migration only performs per-table DELETEs (lesson from 0023:
+	// whole-model AutoMigrate panics on legacy postgres due to constraint-name
+	// drift). A missing table or deleted_at column means this DB has no
+	// soft-delete shape for that model, so skip it.
 	targets := []struct {
 		table string
 		model interface{}
@@ -100,10 +105,11 @@ func migrateSoftDeleteResidue(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// announcementGamesTableMigration 为 0036：建 announcement_games 表
-// （公告↔游戏多对多绑定，#45：一公告可绑定多游戏，未绑定=全服可见）。
-// 新表无存量数据，HasTable 检查后 CreateTable（0019 公告两表同模式；
-// 不整模型 AutoMigrate——0023 教训）。
+// announcementGamesTableMigration is 0036: creates the announcement_games
+// table (announcement↔game many-to-many bindings, #45: one announcement can
+// bind to multiple games, unbound = visible on all servers). A new table has
+// no legacy data: HasTable check then CreateTable (same pattern as the 0019
+// announcement tables; no whole-model AutoMigrate — lesson from 0023).
 func announcementGamesTableMigration() *goose.Migration {
 	return goose.NewGoMigration(36,
 		&goose.GoFunc{RunDB: migrateAnnouncementGamesTable},
@@ -111,7 +117,8 @@ func announcementGamesTableMigration() *goose.Migration {
 	)
 }
 
-// migrateAnnouncementGamesTable 是 0036 的迁移体（抽出便于直测）。
+// migrateAnnouncementGamesTable is the migration body for 0036 (extracted
+// for direct testing).
 func migrateAnnouncementGamesTable(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -126,15 +133,20 @@ func migrateAnnouncementGamesTable(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// menuItemTablesMigration 为 0027：菜单管理系统（T-M1/T-M4）落地时只改了
-// 模型（MenuItem 表 + PageSpec.MenuID 列），存量库过 baseline 后不再跑
-// AutoMigrate，缺两样：menu_items 表（menus API 全部 500）与
-// page_specs.menu_id 列（GORM 全字段 INSERT 直接 SQLSTATE 42703，页面
-// 保存/发布链中断）。逐项幂等补齐：缺表 CreateTable（新建表，索引随建表
-// 一次建出，无存量约束名漂移问题——0023 教训只针对改既有表）、缺列
-// AddColumn（0015/0016/0021/0023/0025 同模式，不动既有约束）。menu_id 的
-// 普通索引不补：级联清理查询低频且 page_specs 行数量级小，全表扫无感知；
-// 避免 CreateIndex 与存量索引名对齐引入新风险面。
+// menuItemTablesMigration is 0027: when the menu management system
+// (T-M1/T-M4) landed, only the model changed (MenuItem table +
+// PageSpec.MenuID column); legacy DBs stop running AutoMigrate after
+// baseline and lack both: the menu_items table (menus API all 500s) and the
+// page_specs.menu_id column (GORM's all-column INSERT fails with SQLSTATE
+// 42703, breaking page save/publish chains). Add both idempotently:
+// CreateTable for the missing table (a new table, with indexes created
+// together — no legacy constraint-name drift, the 0023 lesson applies only
+// to altering existing tables), AddColumn for the missing column (same
+// pattern as 0015/0016/0021/0023/0025, without touching existing
+// constraints). The plain index on menu_id is not added: cascade-cleanup
+// queries are low-frequency and page_specs is small, so a full scan is
+// imperceptible, and avoiding CreateIndex prevents a new risk surface from
+// index-name alignment with existing indexes.
 func menuItemTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(27,
 		&goose.GoFunc{RunDB: migrateMenuItemTables},
@@ -142,7 +154,8 @@ func menuItemTablesMigration() *goose.Migration {
 	)
 }
 
-// migrateMenuItemTables 是 0027 的迁移体（抽出便于直测）。
+// migrateMenuItemTables is the migration body for 0027 (extracted for direct
+// testing).
 func migrateMenuItemTables(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -163,10 +176,12 @@ func migrateMenuItemTables(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// pageExecuteIdempotencyTableMigration 为 0048：页面绑定执行的服务端幂等
-// 占位表（D4 安全重试）。新表无存量数据与约束名漂移，HasTable 检查后
-// CreateTable（0027/0038 建表模式）；multiGame 模式下迁移 fanout 到各
-// game 物理库，缺表跳过语义由本函数 HasTable 保证。
+// pageExecuteIdempotencyTableMigration is 0048: the server-side idempotency
+// placeholder table for page-bound executions (D4 safe retries). A new table
+// has no legacy data or constraint-name drift: HasTable check then
+// CreateTable (0027/0038 create-table pattern); under multiGame the migration
+// fans out to each game's physical DB, and the skip-missing-table semantics
+// are guaranteed by this function's HasTable check.
 func pageExecuteIdempotencyTableMigration() *goose.Migration {
 	return goose.NewGoMigration(48,
 		&goose.GoFunc{RunDB: migratePageExecuteIdempotencyTable},

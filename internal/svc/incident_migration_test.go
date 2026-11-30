@@ -12,10 +12,12 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// TestGoMigrations_IncidentTablesCatchUp 回归：已过 baseline 的存量库
-// （无 incident_categories/incidents 表、bugs 无 category_id/subcategory
-// 列、已有 bug 行）经 0040 catch-up 建表补列播种，存量行保留——线上
-// postgres 只认编号迁移，模型加列 ≠ 迁移完成（0027 同族事故防线）。
+// TestGoMigrations_IncidentTablesCatchUp regression: an existing database past
+// baseline (no incident_categories/incidents tables, no bugs.category_id/subcategory
+// columns, bug rows already present) is caught up by 0040, which creates the
+// tables and backfills the columns; existing rows are preserved - production
+// postgres only accepts numbered migrations, model columns alone are not a
+// completed migration (defense against the 0027 incident family).
 func TestGoMigrations_IncidentTablesCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -23,8 +25,8 @@ func TestGoMigrations_IncidentTablesCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 落一行 0040 时代的 bug，再删两列 + 删两表模拟存量形态（sqlite 的
-	// DropColumn 重建表但保留行数据）。
+	// Seed a legacy-era bug row, then drop two columns and two tables to simulate
+	// the old shape (sqlite's DropColumn rebuilds the table but preserves row data).
 	if err := db.Exec(`INSERT INTO bugs (created_at, updated_at, title, content, severity, priority, status, source, assignee, created_by)
 		VALUES (datetime('now'), datetime('now'), 'legacy crash', 'd', 'high', 'p1', 'triage', 'internal', 'alice', 'bob')`).Error; err != nil {
 		t.Fatalf("seed legacy bug: %v", err)
@@ -42,7 +44,7 @@ func TestGoMigrations_IncidentTablesCatchUp(t *testing.T) {
 		t.Fatalf("drop incidents: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -57,7 +59,7 @@ func TestGoMigrations_IncidentTablesCatchUp(t *testing.T) {
 			t.Fatalf("bugs.%s not backfilled by 0040", col)
 		}
 	}
-	// 播种：未分类 + 六类职能域共 7 行，全部 builtin
+	// Seed: uncategorized + six functional domains, 7 rows total, all builtin
 	var seeded []model.IncidentCategory
 	if err := db.Where("1 = 1").Order("sort ASC").Find(&seeded).Error; err != nil {
 		t.Fatalf("read seeds: %v", err)
@@ -68,7 +70,8 @@ func TestGoMigrations_IncidentTablesCatchUp(t *testing.T) {
 	if seeded[0].Slug != model.IncidentCatUncategorized || !seeded[0].Builtin {
 		t.Fatalf("first seed = %+v, want builtin uncategorized", seeded[0])
 	}
-	// 存量 bug 行保留且补列后可写（缺列即断的写路径复证）
+	// Existing bug rows preserved and writable after backfill (reproves the
+	// write path that breaks when columns are missing)
 	var count int64
 	if err := db.Raw("SELECT COUNT(*) FROM bugs WHERE title = 'legacy crash'").Scan(&count).Error; err != nil {
 		t.Fatalf("read legacy bug: %v", err)
@@ -81,8 +84,9 @@ func TestGoMigrations_IncidentTablesCatchUp(t *testing.T) {
 	}
 }
 
-// TestMigrateIncidentTablesIdempotent：表列均已存在时 0040 跳过且播种
-// 不重复（按 slug 缺行才插）；空库不报错（新表照常创建）。
+// TestMigrateIncidentTablesIdempotent: when all tables/columns already exist,
+// 0040 is skipped and seeding does not repeat (inserts only when a row is
+// missing by slug); an empty database does not error (new tables are created).
 func TestMigrateIncidentTablesIdempotent(t *testing.T) {
 	sqlDB := openRawSQLiteDBG(t)
 	if err := migrateIncidentTables(context.Background(), sqlDB); err != nil {
@@ -116,8 +120,9 @@ func TestMigrateIncidentTablesIdempotent(t *testing.T) {
 	}
 }
 
-// TestSeedIncidentCategoriesKeepsCustomRows：改过名的种子行（按 slug 命中）
-// 不被回改；自定义类别不丢失——播种只补缺，不覆盖运营配置。
+// TestSeedIncidentCategoriesKeepsCustomRows: renamed seed rows (matched by
+// slug) are not overwritten back; custom categories are not lost - seeding only
+// fills gaps and never overwrites operational configuration.
 func TestSeedIncidentCategoriesKeepsCustomRows(t *testing.T) {
 	db := openMigrationTestDB(t)
 	if err := db.AutoMigrate(&model.IncidentCategory{}); err != nil {
@@ -127,7 +132,7 @@ func TestSeedIncidentCategoriesKeepsCustomRows(t *testing.T) {
 	if err := model.SeedIncidentCategories(ctx, db); err != nil {
 		t.Fatalf("first seed: %v", err)
 	}
-	// 运营改名 + 新增自定义类别
+	// Ops rename + add a custom category
 	if err := db.Model(&model.IncidentCategory{}).Where("slug = ?", model.IncidentCatOps).
 		Update("name", "基础设施组").Error; err != nil {
 		t.Fatalf("rename ops: %v", err)

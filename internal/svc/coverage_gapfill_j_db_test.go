@@ -1,9 +1,9 @@
 package svc
 
-// 假 PostgreSQL / MySQL wire 服务器：覆盖 openGorm / EnsureGameDatabase 中
-// 「数据库不存在 → 自动建库 → 重连」链路的错误与成功分支。
-// PostgreSQL 侧走 simple query 协议（DSN 强制 default_query_exec_mode=
-// simple_protocol）；MySQL 侧实现最小握手 + ERR/OK 脚本。
+// Fake PostgreSQL / MySQL wire servers covering the error and success branches of the
+// "database missing -> auto-create -> reconnect" path in openGorm / EnsureGameDatabase.
+// The PostgreSQL side speaks the simple query protocol (the DSN forces
+// default_query_exec_mode=simple_protocol); the MySQL side implements a minimal handshake plus ERR/OK scripting.
 
 import (
 	"context"
@@ -28,7 +28,7 @@ type fakePGServer struct {
 
 	mu          sync.Mutex
 	pingCount   int
-	failPing    int // 前 N 个连接在启动阶段回 FATAL 3D000（库不存在）
+	failPing    int // the first N connections reply FATAL 3D000 at startup (database does not exist)
 	failCreate  bool
 	probeExists bool
 }
@@ -55,7 +55,7 @@ func (s *fakePGServer) acceptLoop() {
 
 func (s *fakePGServer) handle(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
-	// StartupMessage / SSLRequest：int32 长度前缀帧。
+	// StartupMessage / SSLRequest: int32 length-prefixed frames.
 	head := make([]byte, 4)
 	for {
 		if _, err := io.ReadFull(conn, head); err != nil {
@@ -76,9 +76,9 @@ func (s *fakePGServer) handle(conn net.Conn) {
 		}
 		break // StartupMessage
 	}
-	// 真实 PG 对不存在的库是在启动阶段拒绝连接（FATAL 3D000），
-	// 该错误会从 driver Connect 原样透传给 gorm.Open（Ping 查询阶段的
-	// 错误会被 pgx stdlib 转成 driver.ErrBadConn，丢失消息文本）。
+	// Real PG rejects connections for a missing database at startup (FATAL 3D000);
+	// that error flows from driver Connect to gorm.Open verbatim (an error from the Ping query
+	// phase becomes driver.ErrBadConn in the pgx stdlib, losing the message text).
 	s.mu.Lock()
 	reject := s.pingCount < s.failPing
 	if reject {
@@ -89,9 +89,9 @@ func (s *fakePGServer) handle(conn net.Conn) {
 		writePGError(conn, "3D000", fmt.Sprintf("database %q does not exist", "game_x"))
 		return
 	}
-	// AuthenticationOk + 必需的 ParameterStatus + ReadyForQuery。
-	// pgx simple protocol 强制要求 standard_conforming_strings=on 与
-	// client_encoding=UTF8，缺失时连接直接失败。
+	// AuthenticationOk + required ParameterStatus + ReadyForQuery.
+	// The pgx simple protocol requires standard_conforming_strings=on and
+	// client_encoding=UTF8; without them the connection fails outright.
 	writePGMessage(conn, 'R', func(b *pgBuf) { b.int32(0) })
 	writePGMessage(conn, 'S', func(b *pgBuf) { b.str("server_version"); b.str("16.0") })
 	writePGMessage(conn, 'S', func(b *pgBuf) { b.str("standard_conforming_strings"); b.str("on") })
@@ -110,7 +110,7 @@ func (s *fakePGServer) handle(conn net.Conn) {
 		case 'X': // Terminate
 			return
 		default:
-			// 忽略其他 frontend 消息。
+			// Ignore other frontend messages.
 		}
 	}
 }
@@ -173,7 +173,7 @@ func writePGMessage(conn net.Conn, typ byte, build func(*pgBuf)) {
 	var body pgBuf
 	build(&body)
 	head := make([]byte, 5)
-	// PG 协议：1 字节类型在前；长度字段 = 4（自身）+ payload，不含类型字节。
+	// PG protocol: 1-byte type first; length field = 4 (itself) + payload, excluding the type byte.
 	head[0] = typ
 	binary.BigEndian.PutUint32(head[1:], uint32(len(body.b)+4))
 	_, _ = conn.Write(head)
@@ -199,7 +199,7 @@ func readPGMessage(conn net.Conn) (byte, []byte, error) {
 	if _, err := io.ReadFull(conn, head); err != nil {
 		return 0, nil, err
 	}
-	// PG 常规消息：1 字节类型在前，随后 Int32 长度（含自身、不含类型字节）。
+	// Regular PG messages: 1-byte type first, then Int32 length (includes itself, excludes the type byte).
 	frameLen := int(binary.BigEndian.Uint32(head[1:5])) - 4
 	if frameLen < 0 || frameLen > 1<<20 {
 		return 0, nil, fmt.Errorf("bad frame length")
@@ -218,11 +218,11 @@ func fakePGDSN(addr, dbName string) string {
 		host, port, dbName)
 }
 
-// L119-143: openGorm postgres 的「数据库不存在 → 建库 → 重连成功」链路。
+// L119-143: openGorm postgres "database missing -> create -> reconnect succeeds" chain.
 func TestOpenGorm_PostgresAutoCreateSuccess(t *testing.T) {
 	s, addr := startFakePGServer(t)
 	s.mu.Lock()
-	s.failPing = 1 // 第一次 Ping（game_x 库）报 does not exist；之后正常
+	s.failPing = 1 // the first Ping (game_x database) reports does not exist; later ones are fine
 	s.mu.Unlock()
 
 	db, err := openGorm("postgres", fakePGDSN(addr, "game_x"))
@@ -230,7 +230,7 @@ func TestOpenGorm_PostgresAutoCreateSuccess(t *testing.T) {
 	require.NotNil(t, db)
 }
 
-// L119-124: 连接错误提到数据库不存在，但 DSN 无法解析出库名。
+// L119-124: the connection error mentions a missing database but the DSN yields no database name.
 func TestOpenGorm_PostgresAutoCreateNoDatabaseName(t *testing.T) {
 	s, addr := startFakePGServer(t)
 	s.mu.Lock()
@@ -244,7 +244,7 @@ func TestOpenGorm_PostgresAutoCreateNoDatabaseName(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to extract database name")
 }
 
-// L131-133 + L411-413: CREATE 失败但并发建库已存在（probe 命中）→ 视为成功。
+// L131-133 + L411-413: CREATE fails but a concurrent creator already made the database (probe hits) -> treat as success.
 func TestOpenGorm_PostgresCreateRaceProbeExists(t *testing.T) {
 	s, addr := startFakePGServer(t)
 	s.mu.Lock()
@@ -258,7 +258,7 @@ func TestOpenGorm_PostgresCreateRaceProbeExists(t *testing.T) {
 	require.NotNil(t, db)
 }
 
-// L131-133 + L414: CREATE 失败且 probe 也失败。
+// L131-133 + L414: CREATE fails and the probe also fails.
 func TestOpenGorm_PostgresCreateFails(t *testing.T) {
 	s, addr := startFakePGServer(t)
 	s.mu.Lock()
@@ -272,7 +272,7 @@ func TestOpenGorm_PostgresCreateFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to create database")
 }
 
-// L517-526: EnsureGameDatabase postgres：目标库不存在 → 建库成功 → 返回 DSN。
+// L517-526: EnsureGameDatabase postgres: target database missing -> create succeeds -> return DSN.
 func TestEnsureGameDatabase_PostgresAutoCreate(t *testing.T) {
 	s, addr := startFakePGServer(t)
 	s.mu.Lock()
@@ -285,7 +285,7 @@ func TestEnsureGameDatabase_PostgresAutoCreate(t *testing.T) {
 	assert.Contains(t, gameDSN, "game_demo_prod")
 }
 
-// L519-521: EnsureGameDatabase postgres 建库失败。
+// L519-521: EnsureGameDatabase postgres creation fails.
 func TestEnsureGameDatabase_PostgresCreateFails(t *testing.T) {
 	s, addr := startFakePGServer(t)
 	s.mu.Lock()
@@ -307,7 +307,7 @@ type fakeMySQLServer struct {
 	ln net.Listener
 
 	mu           sync.Mutex
-	firstConnErr bool // 第一个连接的握手后回 ERR 1049
+	firstConnErr bool // the first connection replies ERR 1049 after the handshake
 	createErr    bool
 }
 
@@ -343,7 +343,7 @@ func (s *fakeMySQLServer) handle(conn net.Conn, connID int) {
 	if err := writeMySQLHandshake(conn, uint32(connID)); err != nil {
 		return
 	}
-	// 读客户端 HandshakeResponse41（一帧，忽略内容）。
+	// Read the client HandshakeResponse41 (one frame, contents ignored).
 	if _, err := readMySQLPacket(conn); err != nil {
 		return
 	}
@@ -393,8 +393,8 @@ func writeMySQLHandshake(conn net.Conn, threadID uint32) error {
 	p = binary.LittleEndian.AppendUint16(p, 0x0008)               // PLUGIN_AUTH
 	p = append(p, 21)                                             // auth data len
 	p = append(p, make([]byte, 10)...)
-	// auth-plugin-data-part-2：必须恰为 auth_data_len-8 = 13 字节（12 + NUL），
-	// 否则客户端解析 plugin 名时错位。
+	// auth-plugin-data-part-2: must be exactly auth_data_len-8 = 13 bytes (12 + NUL),
+	// otherwise the client misparses the plugin name.
 	p = append(p, []byte("123456789012\x00")...) // auth-plugin-data-part-2
 	p = append(p, "mysql_native_password\x00"...)
 	return writeMySQLPacket(conn, 0, p)
@@ -440,7 +440,7 @@ func writeMySQLOK(conn net.Conn, seq byte) {
 	_ = writeMySQLPacket(conn, seq, p)
 }
 
-// auth 阶段响应：客户端 HandshakeResponse41 为 seq 1，服务器应答 seq 2。
+// Auth-phase responses: the client HandshakeResponse41 uses seq 1, the server replies with seq 2.
 func writeMySQLAuthOK(conn net.Conn)    { writeMySQLOK(conn, 2) }
 func writeMySQLCommandOK(conn net.Conn) { writeMySQLOK(conn, 1) }
 
@@ -462,8 +462,8 @@ func writeMySQLCommandERR(conn net.Conn, code int, message string) {
 	_ = writeMySQLPacket(conn, 1, writeMySQLERRBody(code, message))
 }
 
-// writeMySQLVersionResultSet 回应 SELECT VERSION()：单列单行 "8.0.36"。
-// gorm mysql dialector 在 Initialize 时执行该查询，必须返回真实结果集。
+// writeMySQLVersionResultSet answers SELECT VERSION(): one column, one row "8.0.36".
+// The gorm mysql dialector runs this query during Initialize and requires a real result set.
 func writeMySQLVersionResultSet(conn net.Conn) {
 	// ResultSetHeader: column count = 1
 	_ = writeMySQLPacket(conn, 1, []byte{0x01})
@@ -494,7 +494,7 @@ func fakeMySQLDSN(addr, dbName string) string {
 	return fmt.Sprintf("testuser:testpass@tcp(%s)/%s?allowNativePasswords=true", addr, dbName)
 }
 
-// L152-176: openGorm mysql 的 Unknown database → 建库 → 重连链路。
+// L152-176: openGorm mysql Unknown database -> create -> reconnect chain.
 func TestOpenGorm_MySQLAutoCreateSuccess(t *testing.T) {
 	s, addr := startFakeMySQLServer(t)
 	s.mu.Lock()
@@ -506,7 +506,7 @@ func TestOpenGorm_MySQLAutoCreateSuccess(t *testing.T) {
 	require.NotNil(t, db)
 }
 
-// L164-166: 建库失败。
+// L164-166: creation fails.
 func TestOpenGorm_MySQLCreateFails(t *testing.T) {
 	s, addr := startFakeMySQLServer(t)
 	s.mu.Lock()
@@ -519,7 +519,7 @@ func TestOpenGorm_MySQLCreateFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to create database")
 }
 
-// L529-538: EnsureGameDatabase mysql：Unknown database → 建库 → 返回 DSN。
+// L529-538: EnsureGameDatabase mysql: Unknown database -> create -> return DSN.
 func TestEnsureGameDatabase_MySQLAutoCreate(t *testing.T) {
 	s, addr := startFakeMySQLServer(t)
 	s.mu.Lock()
@@ -531,7 +531,7 @@ func TestEnsureGameDatabase_MySQLAutoCreate(t *testing.T) {
 	assert.Contains(t, gameDSN, "game_demo_prod")
 }
 
-// L531-533: EnsureGameDatabase mysql 建库失败。
+// L531-533: EnsureGameDatabase mysql creation fails.
 func TestEnsureGameDatabase_MySQLCreateFails(t *testing.T) {
 	s, addr := startFakeMySQLServer(t)
 	s.mu.Lock()

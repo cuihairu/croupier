@@ -108,7 +108,8 @@ func TestSeedBootstrapAdminsBackfillsEmptyProfileFields(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	// admins.json：身份最小定义（无档案字段）；users.json：同名档案补齐
+	// admins.json: minimal identity definition (no profile fields); users.json: profile
+	// backfill for the same username
 	if err := os.WriteFile(filepath.Join(dir, "admins.json"), []byte(`[{"username":"admin","password":"admin123","roles":["admin"]}]`), 0o644); err != nil {
 		t.Fatalf("write admins.json failed: %v", err)
 	}
@@ -142,18 +143,19 @@ func TestSeedBootstrapAdminsBackfillsEmptyProfileFields(t *testing.T) {
 		t.Fatalf("admin manager init failed: %v", err)
 	}
 
-	// 模拟存量部署：DB 行已存在但档案字段为空
+	// Simulate an existing deployment: the DB row exists but profile fields are empty
 	existing := &model.Admin{Username: "admin", Status: 1}
 	if err := ctx.AdminModel.Create(context.Background(), existing, "admin123"); err != nil {
 		t.Fatalf("create existing admin failed: %v", err)
 	}
-	// 预置一个非空 nickname，验证回填不覆盖用户已设置的值
+	// Pre-set a non-empty nickname to verify backfill does not overwrite user-set values
 	other := &model.Admin{Username: "keeper", Nickname: "保留昵称", Status: 1}
 	if err := ctx.AdminModel.Create(context.Background(), other, "keeper123"); err != nil {
 		t.Fatalf("create keeper admin failed: %v", err)
 	}
-	// keeper 不在引导配置里（AdminManager 只有 admin），seed 不会动它——为验证
-	// 「不覆盖非空值」，直接用同库行模拟：把 keeper 的 nickname 视作用户数据基线。
+	// keeper is not in the bootstrap config (AdminManager only has admin), so seed leaves it
+	// untouched — to verify "non-empty values are not overwritten", simulate directly with a
+	// row in the same DB: treat keeper's nickname as the user-data baseline.
 
 	if err := seedBootstrapAdmins(ctx); err != nil {
 		t.Fatalf("seedBootstrapAdmins failed: %v", err)
@@ -170,7 +172,7 @@ func TestSeedBootstrapAdminsBackfillsEmptyProfileFields(t *testing.T) {
 		t.Fatalf("expected email backfilled from users.json, got %q", admin.Email)
 	}
 
-	// 二次 seed 幂等：字段已非空则保持不变
+	// Second seed is idempotent: fields already non-empty stay unchanged
 	if err := ctx.AdminModel.Update(context.Background(), admin.ID, map[string]interface{}{"nickname": "用户改名"}); err != nil {
 		t.Fatalf("update nickname failed: %v", err)
 	}

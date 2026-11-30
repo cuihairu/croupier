@@ -1,7 +1,9 @@
-// 设计债回归：GetAdminByUsernameCached 空 username 契约对称化。
-// 此前空/纯空白 username 静默返回 (nil, nil)，与「查询失败返回 error」
-// 的契约不对称——调用方无法区分「参数错误」与「查询成功但无数据」。
-// 修复后空 username 返回明确 error；非空 username 的正常查询路径不变。
+// Regression for the design-debt fix: GetAdminByUsernameCached now has a
+// symmetric contract for an empty username. Previously an empty/whitespace-only
+// username silently returned (nil, nil), which was asymmetric with the
+// "return an error on lookup failure" contract — callers could not distinguish
+// "invalid argument" from "successful lookup with no data". Now an empty
+// username returns an explicit error; the normal path for non-empty usernames is unchanged.
 package svc
 
 import (
@@ -23,7 +25,7 @@ func TestGetAdminByUsernameCached_EmptyUsernameReturnsError(t *testing.T) {
 		assert.Contains(t, err.Error(), "username", "错误信息应指明 username 为空")
 	}
 
-	// 非空 username 仍是正常查询路径：不存在的用户走 FindByUsername 报错。
+	// A non-empty username still follows the normal lookup path: an unknown user makes FindByUsername return an error.
 	_, err := svcCtx.GetAdminByUsernameCached(ctx, "no-such-user")
 	require.Error(t, err)
 }

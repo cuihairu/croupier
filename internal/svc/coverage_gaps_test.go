@@ -17,22 +17,22 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// ---- truncate（此前 0%） ----
+// ---- truncate (previously 0%) ----
 
 func TestTruncateShortAndOverflow(t *testing.T) {
 	assert.Equal(t, "short", truncate("short", 10))
 	assert.Equal(t, "0123456789...", truncate("0123456789X", 10))
 }
 
-// ---- StartScheduler / StopScheduler（此前 0%） ----
+// ---- StartScheduler / StopScheduler (previously 0%) ----
 
 func TestSchedulerNilGuards(t *testing.T) {
 	var nilCtx *ServiceContext
 	assert.Nil(t, nilCtx.StartScheduler())
-	nilCtx.StopScheduler() // 不 panic
+	nilCtx.StopScheduler() // no panic
 
 	ctx := &ServiceContext{}
-	assert.Nil(t, ctx.StartScheduler()) // 依赖缺失
+	assert.Nil(t, ctx.StartScheduler()) // missing dependencies
 	ctx.StopScheduler()
 }
 
@@ -47,12 +47,12 @@ func TestSchedulerStartStopWithDeps(t *testing.T) {
 	}
 	mgr := ctx.StartScheduler()
 	require.NotNil(t, mgr)
-	// 幂等：重复启动返回同一实例
+	// Idempotent: repeated starts return the same instance
 	assert.Same(t, mgr, ctx.StartScheduler())
 	ctx.StopScheduler()
 }
 
-// ---- openGorm sqlite 分支（44.9%） ----
+// ---- openGorm sqlite branch (44.9%) ----
 
 func TestOpenGormSQLiteVariants(t *testing.T) {
 	db, err := openGorm("sqlite", ":memory:")
@@ -67,7 +67,7 @@ func TestOpenGormSQLiteVariants(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---- probeDialect（27.3%）：mysql 命中与全部失败 ----
+// ---- probeDialect (27.3%): mysql hit and all-fail ----
 
 func TestProbeDialectMySQLViaMock(t *testing.T) {
 	sqlDB, mock, err := sqlmock.New()
@@ -99,7 +99,7 @@ func TestProbeDialectUnknown(t *testing.T) {
 	assert.Empty(t, dialect)
 }
 
-// ---- wrapGorm（61.5%）：mysql 连接包装与探测失败 ----
+// ---- wrapGorm (61.5%): mysql connection wrapping and probe failure ----
 
 func TestWrapGormMySQLConnAndProbeFailure(t *testing.T) {
 	sqlDB, mock, err := sqlmock.New()
@@ -125,19 +125,19 @@ func TestWrapGormMySQLConnAndProbeFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---- sqliteFileDSN（66.7%） ----
+// ---- sqliteFileDSN (66.7%) ----
 
 func TestSQLiteFileDSNPragmaInjection(t *testing.T) {
 	assert.Contains(t, sqliteFileDSN("/tmp/a.db"), "_pragma=busy_timeout")
 	assert.Contains(t, sqliteFileDSN("file:x.db?cache=shared"), "_pragma=busy_timeout")
 }
 
-// 0016：function_contracts.timeout_ms 列迁移（幂等 + 缺表跳过）。
+// 0016: function_contracts.timeout_ms column migration (idempotent + missing-table skip).
 func TestContractTimeoutMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m16.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.FunctionContract{}))
-	// 模拟存量库：删列后跑迁移补列
+	// Simulate a legacy database: drop the column, then run the migration to re-add it
 	require.NoError(t, db.Migrator().DropColumn(&model.FunctionContract{}, "TimeoutMs"))
 
 	sqlDB, err := db.DB()
@@ -145,10 +145,10 @@ func TestContractTimeoutMigration(t *testing.T) {
 	require.NoError(t, addContractTimeoutColumn(context.Background(), sqlDB))
 	require.True(t, db.Migrator().HasColumn(&model.FunctionContract{}, "TimeoutMs"))
 
-	// 幂等：重复执行不报错
+	// Idempotent: repeated runs do not error
 	require.NoError(t, addContractTimeoutColumn(context.Background(), sqlDB))
 
-	// 缺表库（fanout 重放到无该表的 game 库）：跳过不建空壳表
+	// Database missing the table (fanout replay onto a game DB without it): skip, no empty shell table
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m16b.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB2, err := db2.DB()
@@ -157,14 +157,14 @@ func TestContractTimeoutMigration(t *testing.T) {
 	require.False(t, db2.Migrator().HasTable(&model.FunctionContract{}))
 }
 
-// 0021：function_contracts.prev_input/output_schema 列迁移（幂等 + 缺表
-// 跳过）。sync-selectors 上线时漏配存量库迁移导致线上 agent 注册 upsert
-// 报 column not exist——本用例锁死该路径。
+// 0021: function_contracts.prev_input/output_schema column migration (idempotent + missing-table
+// skip). When sync-selectors shipped without the legacy-database migration, production agent
+// registration upserts failed with column not exist — this test locks in that path.
 func TestContractPrevSchemaMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m21.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.FunctionContract{}))
-	// 模拟存量库：删列后跑迁移补列
+	// Simulate a legacy database: drop the column, then run the migration to re-add it
 	require.NoError(t, db.Migrator().DropColumn(&model.FunctionContract{}, "PrevInputSchema"))
 	require.NoError(t, db.Migrator().DropColumn(&model.FunctionContract{}, "PrevOutputSchema"))
 
@@ -174,10 +174,10 @@ func TestContractPrevSchemaMigration(t *testing.T) {
 	require.True(t, db.Migrator().HasColumn(&model.FunctionContract{}, "PrevInputSchema"))
 	require.True(t, db.Migrator().HasColumn(&model.FunctionContract{}, "PrevOutputSchema"))
 
-	// 幂等：重复执行不报错
+	// Idempotent: repeated runs do not error
 	require.NoError(t, addContractPrevSchemaColumns(context.Background(), sqlDB))
 
-	// 缺表库（fanout 重放到无该表的 game 库）：跳过不建空壳表
+	// Database missing the table (fanout replay onto a game DB without it): skip, no empty shell table
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m21b.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB2, err := db2.DB()
@@ -186,12 +186,12 @@ func TestContractPrevSchemaMigration(t *testing.T) {
 	require.False(t, db2.Migrator().HasTable(&model.FunctionContract{}))
 }
 
-// 0022：term_dictionary.display 列迁移——旧双列存量库补 display 列并回填；
-// 已是 JSON 列形态的库幂等；缺表库跳过。
+// 0022: term_dictionary.display column migration — legacy two-column databases get the display column added and backfilled;
+// databases already in JSON column form are idempotent; databases missing the table are skipped.
 func TestTermDictionaryDisplayMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m22.db"), &gorm.Config{})
 	require.NoError(t, err)
-	// 模拟 57fac95df 之前的存量形态：旧双列建表、无 display 列。
+	// Simulate the pre-57fac95df legacy shape: old two-column table, no display column.
 	require.NoError(t, db.Exec(`CREATE TABLE term_dictionary (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		domain TEXT NOT NULL,
@@ -217,10 +217,10 @@ func TestTermDictionaryDisplayMigration(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, map[string]string{"zh-CN": "玩家", "en-US": "Player"}, items[0].Display)
 
-	// 幂等：重复执行不报错
+	// Idempotent: repeated runs do not error
 	require.NoError(t, migrateTermDictionaryDisplayColumn(context.Background(), sqlDB))
 
-	// 缺表库：跳过不建空壳表
+	// Database missing the table: skip, no empty shell table
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m22b.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB2, err := db2.DB()
@@ -229,7 +229,7 @@ func TestTermDictionaryDisplayMigration(t *testing.T) {
 	require.False(t, db2.Migrator().HasTable(&model.TermDictionary{}))
 }
 
-// dispatcherAdapter.StartTask 委托覆盖（此前 0%：调度触发仅在真实 cron 命中时执行）。
+// dispatcherAdapter.StartTask delegation coverage (previously 0%: scheduling fired only on a real cron hit).
 func TestDispatcherAdapter_StartTask_Delegates(t *testing.T) {
 	called := false
 	adapter := dispatcherAdapter{d: &fakeDispatcher{onStart: func() { called = true }}}
@@ -248,15 +248,15 @@ func (f *fakeDispatcher) StartTaskRequest(ctx context.Context, req *sdkv1.Invoke
 	return &sdkv1.StartTaskResponse{TaskId: "t-1"}, nil
 }
 
-// 0023：component_templates.params/digest 列迁移（幂等 + 缺表跳过）。
-// U6 加 Params、U11 加 Digest 时均只改了模型，存量 game 库过 baseline 后
-// 不再跑 AutoMigrate——线上创建/更新模板报 column "params" does not
-// exist。本用例锁死补列路径。
+// 0023: component_templates.params/digest column migration (idempotent + missing-table skip).
+// When U6 added Params and U11 added Digest, only the models changed; after legacy game databases
+// passed the baseline they no longer ran AutoMigrate, so production template create/update failed
+// with column "params" does not exist. This test locks in the column backfill path.
 func TestComponentTemplateColumnsMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m23.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.ComponentTemplate{}))
-	// 模拟存量库：删掉两列后跑迁移补列
+	// Simulate a legacy database: drop both columns, then run the migration to re-add them
 	require.NoError(t, db.Migrator().DropColumn(&model.ComponentTemplate{}, "Params"))
 	require.NoError(t, db.Migrator().DropColumn(&model.ComponentTemplate{}, "Digest"))
 
@@ -266,10 +266,10 @@ func TestComponentTemplateColumnsMigration(t *testing.T) {
 	require.True(t, db.Migrator().HasColumn(&model.ComponentTemplate{}, "Params"))
 	require.True(t, db.Migrator().HasColumn(&model.ComponentTemplate{}, "Digest"))
 
-	// 幂等：重复执行不报错
+	// Idempotent: repeated runs do not error
 	require.NoError(t, migrateComponentTemplateColumns(context.Background(), sqlDB))
 
-	// 缺表库（fanout 重放到无该表的 game 库）：跳过不建空壳表
+	// Database missing the table (fanout replay onto a game DB without it): skip, no empty shell table
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m23b.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB2, err := db2.DB()
@@ -278,12 +278,12 @@ func TestComponentTemplateColumnsMigration(t *testing.T) {
 	require.False(t, db2.Migrator().HasTable(&model.ComponentTemplate{}))
 }
 
-// TestComponentTemplateColumnsMigration_LegacyTableShape 复刻线上存量表形
-// （2026-09-12 部署事故根因）：key 列唯一约束是建表期老写法（约束名
-// component_templates_key_key），与模型 uniqueIndex 默认名不一致；且无
-// params/digest 列。迁移必须逐列 AddColumn 补列且不动既有约束——若实现
-// 退化为整模型 AutoMigrate，索引对齐会在 postgres 上报 constraint does
-// not exist 直接 panic（sqlite 不报但行为同源）。
+// TestComponentTemplateColumnsMigration_LegacyTableShape reproduces the production legacy table
+// shape (root cause of the 2026-09-12 deployment incident): the key column's unique constraint
+// uses the old table-creation-time name (component_templates_key_key), which differs from the
+// model's default uniqueIndex name, and it has no params/digest columns. The migration must
+// add columns one by one via AddColumn without touching existing constraints — a degraded
+// whole-model AutoMigrate would panic on postgres with constraint does not exist (sqlite is silent but same-rooted).
 func TestComponentTemplateColumnsMigration_LegacyTableShape(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m23c.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -300,24 +300,25 @@ func TestComponentTemplateColumnsMigration_LegacyTableShape(t *testing.T) {
 	require.NoError(t, migrateComponentTemplateColumns(context.Background(), sqlDB))
 	require.True(t, db.Migrator().HasColumn(&model.ComponentTemplate{}, "Params"))
 	require.True(t, db.Migrator().HasColumn(&model.ComponentTemplate{}, "Digest"))
-	// 既有唯一约束（origin='u' 的自动索引）原样保留（不触发索引改名/删除）
+	// Existing unique constraint (the origin='u' autoindex) kept as-is (no index rename/drop)
 	var uniIdx []struct {
 		Origin string
 	}
 	require.NoError(t, db.Raw("PRAGMA index_list(component_templates)").Scan(&uniIdx).Error)
 	require.NotEmpty(t, uniIdx, "legacy unique constraint must be untouched")
-	// 补列后表可正常写入（迁移未破坏表结构）
+	// After the column backfill the table accepts writes (migration did not break the table)
 	require.NoError(t, db.Exec(
 		`INSERT INTO component_templates (created_at, updated_at, key, name, tree, builtin)
 		 VALUES (datetime(), datetime(), 'smoke', '{"zh-CN":"冒烟"}', '[]', 0)`).Error)
-	// 幂等
+	// Idempotent
 	require.NoError(t, migrateComponentTemplateColumns(context.Background(), sqlDB))
 }
 
-// 0024：软删除残留行清理迁移（幂等 + 缺表跳过）。删除路径改硬删后，
-// 存量库里历史软删行仍占着物理唯一索引（同 key 重建 duplicate-key 500，
-// 线上实证 page_specs id=60 / component_templates 5 行）。本用例锁死
-// 五张表的残留清除路径。
+// 0024: soft-delete residue cleanup migration (idempotent + missing-table skip). After the delete
+// path switched to hard deletes, historical soft-deleted rows in legacy databases still occupied
+// physical unique indexes (recreating the same key returned duplicate-key 500; seen in production
+// on page_specs id=60 / component_templates 5 rows). This test locks in the residue-clearing
+// path for the five tables.
 func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m24.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -326,7 +327,7 @@ func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 		&model.ComponentTemplate{}, &model.OpenAPISourceBinding{}, &model.RegistrationWarningDB{},
 	))
 
-	// 各表塞一行软删残留 + 一行活跃行。
+	// Seed one soft-deleted residue row + one live row per table.
 	require.NoError(t, db.Exec(`INSERT INTO page_specs (created_at, updated_at, deleted_at, game_id, env, page_key, type, spec_json)
 		VALUES (datetime(), datetime(), datetime(), 'demo', 'dev', 'legacy', 'composite', '{}'),
 		(datetime(), datetime(), NULL, 'demo', 'dev', 'live', 'composite', '{}')`).Error)
@@ -347,7 +348,7 @@ func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, migrateSoftDeleteResidue(context.Background(), sqlDB))
 
-	// 残留行被物理清除，活跃行保留。
+	// Residue rows are physically cleared; live rows are kept.
 	for _, table := range []string{
 		"page_specs", "page_proposals",
 		"component_templates", "openapi_source_bindings", "registration_warnings",
@@ -359,10 +360,10 @@ func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 		assert.Equal(t, int64(1), alive, table+" 的活跃行应保留")
 	}
 
-	// 幂等：重复执行不报错。
+	// Idempotent: repeated runs do not error.
 	require.NoError(t, migrateSoftDeleteResidue(context.Background(), sqlDB))
 
-	// 缺表库（不含这些模型的库）：跳过不建空壳表。
+	// Database without these tables (fanout replay): skip, no empty shell tables.
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m24b.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB2, err := db2.DB()
@@ -371,14 +372,14 @@ func TestSoftDeleteResidueCleanupMigration(t *testing.T) {
 	require.False(t, db2.Migrator().HasTable(&model.PageSpec{}))
 }
 
-// TestRoleAdminSoftDeleteCleanupMigration 验证 0026：roles/admins 的软删残留
-// 行被物理清除、活跃行保留、admin_roles 悬挂关联收口、幂等、缺表跳过。
+// TestRoleAdminSoftDeleteCleanupMigration verifies 0026: roles/admins soft-deleted residue rows
+// are physically cleared, live rows kept, dangling admin_roles links cleaned up, idempotent, missing-table skip.
 func TestRoleAdminSoftDeleteCleanupMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Role{}, &model.Admin{}, &model.AdminRole{}))
 
-	// roles/admins 各塞一行软删残留 + 一行活跃行；admin_roles 指向残留角色 + 活跃角色。
+	// Seed one soft-deleted residue row + one live row in roles/admins; admin_roles points at a residue role + a live role.
 	require.NoError(t, db.Exec(`INSERT INTO roles (created_at, updated_at, deleted_at, name)
 		VALUES (datetime(), datetime(), datetime(), 'legacy-role'),
 		(datetime(), datetime(), NULL, 'live-role')`).Error)
@@ -405,10 +406,10 @@ func TestRoleAdminSoftDeleteCleanupMigration(t *testing.T) {
 		LEFT JOIN roles r ON r.id = ar.role_id WHERE r.id IS NULL`).Scan(&dangling).Error)
 	assert.Zero(t, dangling, "admin_roles 悬挂关联应被清除")
 
-	// 幂等：重复执行不报错。
+	// Idempotent: repeated runs do not error.
 	require.NoError(t, migrateRoleAdminSoftDelete(context.Background(), sqlDB))
 
-	// 缺表库：跳过不建空壳表。
+	// Database missing the table: skip, no empty shell table.
 	db2, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26b.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB2, err := db2.DB()
@@ -417,12 +418,12 @@ func TestRoleAdminSoftDeleteCleanupMigration(t *testing.T) {
 	require.False(t, db2.Migrator().HasTable(&model.Role{}))
 }
 
-// TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches 补 0026 的错误与
-// 跳过分支：wrapGorm 探测失败、表存在但无 deleted_at 列（HasColumn 跳过）、
-// purge / 悬挂收口的 DELETE 失败（raw Exec 不走 gorm 回调，用 sqlite
-// RAISE 触发器注入）。
+// TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches covers 0026's error and skip branches:
+// wrapGorm probe failure, table present but without a deleted_at column (HasColumn skip), and
+// DELETE failures in purge / dangling-link cleanup (raw Exec bypasses gorm callbacks, so
+// injection uses sqlite RAISE triggers).
 func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
-	// wrapGorm 方言探测全失败 → 返回错误。
+	// All wrapGorm dialect probes fail -> return an error.
 	t.Run("wrapGorm 探测失败", func(t *testing.T) {
 		sqlDB, mock, err := sqlmock.New()
 		require.NoError(t, err)
@@ -433,7 +434,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 		assert.Error(t, migrateRoleAdminSoftDelete(context.Background(), sqlDB))
 	})
 
-	// 表存在但缺 deleted_at 列（列裁剪过的存量形态）→ 跳过且不建列。
+	// Table present but missing the deleted_at column (a column-pruned legacy shape) -> skip and add nothing.
 	t.Run("缺 deleted_at 列跳过", func(t *testing.T) {
 		db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26c.db"), &gorm.Config{})
 		require.NoError(t, err)
@@ -445,7 +446,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 		assert.False(t, db.Migrator().HasColumn(&model.Role{}, "DeletedAt"), "不应给存量表补列")
 	})
 
-	// roles 表 RAISE 触发器拦截 DELETE → purge 失败向上传播。
+	// A RAISE trigger on roles blocks the DELETE -> the purge failure propagates.
 	t.Run("purge DELETE 失败", func(t *testing.T) {
 		db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26d.db"), &gorm.Config{})
 		require.NoError(t, err)
@@ -461,7 +462,7 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 		assert.Contains(t, err.Error(), "purge soft-deleted rows from roles")
 	})
 
-	// admin_roles 表 RAISE 触发器拦截悬挂收口 DELETE（roles/admins purge 空转成功）。
+	// A RAISE trigger on admin_roles blocks the dangling-link cleanup DELETE (roles/admins purge succeeds as a no-op).
 	t.Run("悬挂收口 DELETE 失败", func(t *testing.T) {
 		db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m26e.db"), &gorm.Config{})
 		require.NoError(t, err)
@@ -480,8 +481,8 @@ func TestRoleAdminSoftDeleteCleanupMigration_ErrorBranches(t *testing.T) {
 	})
 }
 
-// 0036：announcement_games 表迁移（#45 公告↔游戏 M2M 绑定）。新表
-// HasTable 检查后 CreateTable（0019 同模式），幂等：已存在时跳过。
+// 0036: announcement_games table migration (#45 announcement<->game M2M binding). New tables are
+// created via CreateTable after a HasTable check (same pattern as 0019); idempotent: skip if present.
 func TestAnnouncementGamesTableMigration(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m36.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -491,13 +492,13 @@ func TestAnnouncementGamesTableMigration(t *testing.T) {
 	require.NoError(t, migrateAnnouncementGamesTable(context.Background(), sqlDB))
 	require.True(t, db.Migrator().HasTable(&model.AnnouncementGame{}))
 
-	// 幂等：重复执行不报错
+	// Idempotent: repeated runs do not error
 	require.NoError(t, migrateAnnouncementGamesTable(context.Background(), sqlDB))
 }
 
-// 0042：alerts 工作流状态四列迁移（风险事件扩展）。存量老库形态：手工
-// CREATE TABLE 只有旧列（无 handle_*）→ AddColumn 逐列补齐 + 存量行回填
-// pending；幂等；缺表跳过（fanout 重放不建空壳）。
+// 0042: alerts workflow-state four-column migration (risk-event extension). Legacy shape: a
+// hand-written CREATE TABLE with only the old columns (no handle_*) -> AddColumn fills them in
+// one by one + existing rows backfilled to pending; idempotent; missing-table skip (fanout replay builds no shell).
 func TestAlertHandlingColumnsMigration_LegacyTableShape(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m42.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -508,7 +509,7 @@ func TestAlertHandlingColumnsMigration_LegacyTableShape(t *testing.T) {
 		type text, level text, message text, source text, status text,
 		details json, metadata json, created_by text,
 		CONSTRAINT alerts_alert_id_key UNIQUE (alert_id))`).Error)
-	// 存量行：迁移后回填 pending（工作流的诚实初始态）
+	// Existing rows: backfilled to pending after the migration (the workflow's honest initial state)
 	require.NoError(t, db.Exec(
 		`INSERT INTO alerts (created_at, updated_at, alert_id, type, level, message, source, status)
 		 VALUES (datetime(), datetime(), 'legacy-1', 'capture_rule_hit', 'critical', 'm', 'capture', 'firing'),
@@ -523,17 +524,17 @@ func TestAlertHandlingColumnsMigration_LegacyTableShape(t *testing.T) {
 	var pending int64
 	require.NoError(t, db.Raw(`SELECT count(*) FROM alerts WHERE handle_status = 'pending'`).Scan(&pending).Error)
 	require.EqualValues(t, 2, pending, "legacy rows backfilled to pending")
-	// 既有唯一约束原样保留
+	// Existing unique constraint kept as-is
 	var uniIdx []struct {
 		Origin string
 	}
 	require.NoError(t, db.Raw("PRAGMA index_list(alerts)").Scan(&uniIdx).Error)
 	require.NotEmpty(t, uniIdx, "legacy unique constraint must be untouched")
-	// 幂等
+	// Idempotent
 	require.NoError(t, migrateAlertHandlingColumns(context.Background(), sqlDB))
 }
 
-// 0042 缺表跳过：无 alerts 表的库（fanout 重放）不报错、不建空壳。
+// 0042 missing-table skip: databases without an alerts table (fanout replay) neither error nor build shells.
 func TestAlertHandlingColumnsMigration_MissingTableSkips(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m42skip.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -543,9 +544,9 @@ func TestAlertHandlingColumnsMigration_MissingTableSkips(t *testing.T) {
 	require.False(t, db.Migrator().HasTable("alerts"))
 }
 
-// 0043：alerts scope 两列 game_id/env（4862 ops 告警列表按 game/env 过滤）。
-// 存量老库形态：手工 CREATE TABLE 只有旧列（无 game_id/env）→ AddColumn 逐列补齐；
-// 存量行不回填（历史告警无 scope 归属，诚实留空）；幂等；缺表跳过。
+// 0043: alerts scope columns game_id/env (4862 ops alert list filters by game/env). Legacy shape: a
+// hand-written CREATE TABLE with only the old columns (no game_id/env) -> AddColumn fills them in one by one;
+// existing rows are not backfilled (historical alerts have no scope, honestly left empty); idempotent; missing-table skip.
 func TestAlertScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m43.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -556,7 +557,7 @@ func TestAlertScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 		type text, level text, message text, source text, status text,
 		details json, metadata json, created_by text,
 		CONSTRAINT alerts_alert_id_key UNIQUE (alert_id))`).Error)
-	// 存量行：迁移后 game_id/env 留空（NULL），不回填
+	// Existing rows: game_id/env left empty (NULL) after the migration, no backfill
 	require.NoError(t, db.Exec(
 		`INSERT INTO alerts (created_at, updated_at, alert_id, type, level, message, source, status)
 		VALUES (datetime(), datetime(), 'legacy-s1', 'capture_rule_hit', 'critical', 'm', 'capture', 'firing')`).Error)
@@ -567,21 +568,21 @@ func TestAlertScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 	for _, col := range []string{"GameID", "Env"} {
 		require.True(t, db.Migrator().HasColumn(&model.Alert{}, col), col)
 	}
-	// 存量行 game_id/env 留空（NULL 或空串），不回填
+	// Existing rows keep empty game_id/env (NULL or empty string), no backfill
 	var nullCount int64
 	require.NoError(t, db.Raw(`SELECT count(*) FROM alerts WHERE game_id IS NULL OR game_id = ''`).Scan(&nullCount).Error)
 	require.EqualValues(t, 1, nullCount, "legacy rows keep empty game_id/env")
-	// 既有唯一约束原样保留
+	// Existing unique constraint kept as-is
 	var uniIdx []struct {
 		Origin string
 	}
 	require.NoError(t, db.Raw("PRAGMA index_list(alerts)").Scan(&uniIdx).Error)
 	require.NotEmpty(t, uniIdx, "legacy unique constraint must be untouched")
-	// 幂等
+	// Idempotent
 	require.NoError(t, migrateAlertScopeColumns(context.Background(), sqlDB))
 }
 
-// 0043 缺表跳过：无 alerts 表的库（fanout 重放）不报错、不建空壳。
+// 0043 missing-table skip: databases without an alerts table (fanout replay) neither error nor build shells.
 func TestAlertScopeColumnsMigration_MissingTableSkips(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m43skip.db"), &gorm.Config{})
 	require.NoError(t, err)

@@ -1,8 +1,9 @@
 package svc
 
-// 0050：approvals 补 claim/dispatch 列回归（ARCH-002）。存量库的 approvals
-// 表没有 claim_status/claim_token/claimed_at/payload_digest 列，迁移必须幂等
-// 补列且不破坏既有行；全新库则直接建表（fanout 到无 approvals 表的库）。
+// 0050: regression for adding claim/dispatch columns to approvals (ARCH-002). Legacy
+// databases' approvals table lacks claim_status/claim_token/claimed_at/payload_digest, so
+// migration must add the columns idempotently without breaking existing rows; on a fresh
+// database it creates the table directly (fanout to a database with no approvals table).
 
 import (
 	"context"
@@ -21,7 +22,8 @@ func TestApprovalDispatchClaimMigration_AddsColumnsToExistingTable(t *testing.T)
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
-	// 老形态：手工建 approvals 表（无 claim 列），带一行存量审批。
+	// Legacy shape: manually create the approvals table (no claim columns) with one
+	// existing approval row.
 	require.NoError(t, db.Exec(`CREATE TABLE approvals (
 		id varchar(255) primary key,
 		state varchar(50) NOT NULL,
@@ -58,7 +60,8 @@ func TestApprovalDispatchClaimMigration_AddsColumnsToExistingTable(t *testing.T)
 		require.True(t, db.Migrator().HasColumn(&approvals.ApprovalModel{}, col), "missing column %s", col)
 	}
 
-	// 既有行保持终态且默认空 claim 字段（仍可领取一次）。
+	// The existing row keeps its terminal state with default empty claim fields
+	// (it can still be claimed once).
 	var row struct {
 		State         string
 		ClaimStatus   string
@@ -71,7 +74,7 @@ func TestApprovalDispatchClaimMigration_AddsColumnsToExistingTable(t *testing.T)
 	require.Empty(t, row.ClaimToken)
 	require.Empty(t, row.PayloadDigest)
 
-	// 幂等：重复执行不报错、不重复加列。
+	// Idempotence: re-running must not error or add columns again.
 	require.NoError(t, migrateApprovalDispatchClaimColumns(context.Background(), sqlDB))
 }
 
@@ -82,7 +85,8 @@ func TestApprovalDispatchClaimMigration_CreatesMissingTable(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// 无 approvals 表（multiGame fanout 到无该表的库）：建表并含 claim 列。
+	// No approvals table (multiGame fanout to a database without it): create the table
+	// including the claim columns.
 	require.NoError(t, migrateApprovalDispatchClaimColumns(context.Background(), sqlDB))
 	require.True(t, db.Migrator().HasTable("approvals"))
 	require.True(t, db.Migrator().HasColumn(&approvals.ApprovalModel{}, "claim_status"))

@@ -156,9 +156,10 @@ func (s *ServiceContext) GetAdminCached(ctx context.Context, adminID uint) (*mod
 	return adminCacheEntryFromAdmin(admin).toAdmin(), nil
 }
 
-// GetAdminByUsernameCached 按用户名（大小写/空白归一后）查询管理员。
-// 设计债修复：空 username 此前静默返回 (nil, nil)，与「查询失败返回
-// error」的契约不对称；现在返回明确错误，nil 只伴随 error 出现。
+// GetAdminByUsernameCached looks up an admin by username (after case/whitespace normalization).
+// Debt fix: an empty username previously returned (nil, nil) silently, which was
+// asymmetric with the "return an error on lookup failure" contract; it now returns
+// an explicit error, and nil is only ever accompanied by an error.
 func (s *ServiceContext) GetAdminByUsernameCached(ctx context.Context, username string) (*model.Admin, error) {
 	normalized := strings.ToLower(strings.TrimSpace(username))
 	if normalized == "" {

@@ -1,15 +1,15 @@
 package svc
 
-// coverage_gap_v11：继续补齐 openGorm / EnsureGameDatabase / seedBootstrap* 的
-// 未覆盖分支：
-//   - postgres 建库成功后重连失败（db.go L136-138）
-//   - mysql DSN 无库名（L155-157）、建库后重连失败（L169-171）
-//   - sqlserver「库不存在 → 建库 → 重连」全链路（L185-209、L541-550）：
-//     通过最小 TDS 假服务器（prelogin + LOGIN7 + token 应答）驱动
-//   - createSQLServerDatabase 的 DSN 解析失败（L458-460）
-//   - seedBootstrapRoles / seedBootstrapPermissions 的 nil 条目跳过分支
+// coverage_gap_v11 fills in more uncovered branches of openGorm / EnsureGameDatabase /
+// seedBootstrap*:
+//   - postgres reconnect failure after the database was created (db.go L136-138)
+//   - mysql DSN without a database name (L155-157) and reconnect failure after create (L169-171)
+//   - sqlserver full "database missing -> create -> reconnect" chain (L185-209, L541-550):
+//     driven through a minimal fake TDS server (prelogin + LOGIN7 + token replies)
+//   - createSQLServerDatabase DSN parse failure (L458-460)
+//   - seedBootstrapRoles / seedBootstrapPermissions nil-entry skip branches
 //
-// 所有 fake 均自包含（不依赖其他测试文件的辅助函数），仅监听 loopback。
+// All fakes are self-contained (no helper functions from other test files) and listen on loopback only.
 
 import (
 	"context"
@@ -32,17 +32,17 @@ import (
 )
 
 // ============================================================================
-// 假 PostgreSQL（按连接序号脚本化）：复用 simple query 协议思路
+// Fake PostgreSQL (scripted by connection index): reuses the simple query protocol idea
 // ============================================================================
 
 type gap11PGScriptServer struct {
 	ln net.Listener
 
 	mu sync.Mutex
-	// startupErrs[i] 为第 i 个被接受连接在启动阶段返回的错误消息；
-	// 空串表示正常完成握手。脚本之外的连接一律放行。
+	// startupErrs[i] holds the error message returned at startup for the i-th accepted connection;
+	// the empty string means the handshake completed normally. Connections beyond the script pass through.
 	startupErrs []string
-	batchErr    bool // CREATE DATABASE 等查询返回错误
+	batchErr    bool // queries such as CREATE DATABASE return an error
 }
 
 func startGap11PGScriptServer(t *testing.T, startupErrs []string, batchErr bool) (*gap11PGScriptServer, string) {
@@ -72,7 +72,7 @@ func (s *gap11PGScriptServer) handle(conn net.Conn, idx int) {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 
-	// StartupMessage / SSLRequest：int32 长度前缀帧。
+	// StartupMessage / SSLRequest: int32 length-prefixed frames.
 	head := make([]byte, 4)
 	for {
 		if _, err := io.ReadFull(conn, head); err != nil {
@@ -105,7 +105,7 @@ func (s *gap11PGScriptServer) handle(conn net.Conn, idx int) {
 		return
 	}
 
-	// AuthenticationOk + 必需 ParameterStatus + ReadyForQuery。
+	// AuthenticationOk + required ParameterStatus + ReadyForQuery.
 	gap11PGWriteMessage(conn, 'R', func(b *gap11PGBuf) { b.int32(0) })
 	gap11PGWriteMessage(conn, 'S', func(b *gap11PGBuf) { b.str("server_version"); b.str("16.0") })
 	gap11PGWriteMessage(conn, 'S', func(b *gap11PGBuf) { b.str("standard_conforming_strings"); b.str("on") })
@@ -218,8 +218,8 @@ func gap11PGDSN(addr, dbName string) string {
 		host, port, dbName)
 }
 
-// L136-138: postgres 建库成功后重连失败。
-// 连接脚本：#1 报 database does not exist；#2（建库）正常；#3（重连）认证失败。
+// L136-138: postgres reconnect failure after the database was created successfully.
+// Connection script: #1 reports database does not exist; #2 (create) is fine; #3 (reconnect) fails authentication.
 func TestOpenGorm_PostgresReconnectAfterCreateFails(t *testing.T) {
 	_, addr := startGap11PGScriptServer(t, []string{
 		`database "game_x" does not exist`,
@@ -232,7 +232,7 @@ func TestOpenGorm_PostgresReconnectAfterCreateFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to connect after creating database")
 }
 
-// L410-414 之外的另一条 create 失败路径：CREATE DATABASE 查询被拒（probe 也失败）。
+// A second create-failure path besides L410-414: the CREATE DATABASE query is denied (the probe also fails).
 func TestOpenGorm_PostgresCreateQueryDenied(t *testing.T) {
 	_, addr := startGap11PGScriptServer(t, []string{
 		`database "game_x" does not exist`,
@@ -245,13 +245,13 @@ func TestOpenGorm_PostgresCreateQueryDenied(t *testing.T) {
 }
 
 // ============================================================================
-// 假 MySQL（按连接序号脚本化）
+// Fake MySQL (scripted by connection index)
 // ============================================================================
 
 type gap11MySQLScriptConn struct {
-	authErrCode int // >0：握手后回 ERR
+	authErrCode int // >0: reply ERR after the handshake
 	authErrMsg  string
-	batchErr    bool // CREATE DATABASE 查询回 ERR
+	batchErr    bool // CREATE DATABASE queries reply ERR
 }
 
 type gap11MySQLScriptServer struct {
@@ -297,7 +297,7 @@ func (s *gap11MySQLScriptServer) handle(conn net.Conn, idx int) {
 	if err := gap11MySQLWriteHandshake(conn, uint32(idx+1)); err != nil {
 		return
 	}
-	// HandshakeResponse41（一帧，忽略内容）。
+	// HandshakeResponse41 (one frame, contents ignored).
 	if _, err := gap11MySQLReadPacket(conn); err != nil {
 		return
 	}
@@ -399,7 +399,7 @@ func gap11MySQLErrBody(code int, message string) []byte {
 	return p
 }
 
-// 回应 SELECT VERSION()：单列单行 "8.0.36"（gorm mysql dialector 初始化需要）。
+// Answers SELECT VERSION(): one column, one row "8.0.36" (required by gorm mysql dialector initialization).
 func gap11MySQLWriteVersionResultSet(conn net.Conn) {
 	_ = gap11MySQLWritePacket(conn, 1, []byte{0x01})
 	var col []byte
@@ -430,7 +430,7 @@ func gap11MySQLDSNWithDB(addr, dbName string) string {
 	return fmt.Sprintf("testuser:testpass@tcp(%s)/%s?allowNativePasswords=true", addr, dbName)
 }
 
-// L155-157: mysql 连接报 Unknown database 但 DSN 中解析不出库名。
+// L155-157: the mysql connection reports Unknown database but no database name can be parsed from the DSN.
 func TestOpenGorm_MySQLNoDatabaseNameInDSN(t *testing.T) {
 	_, addr := startGap11MySQLScriptServer(t, []gap11MySQLScriptConn{
 		{authErrCode: 1049, authErrMsg: "Unknown database ''"},
@@ -441,8 +441,8 @@ func TestOpenGorm_MySQLNoDatabaseNameInDSN(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to extract database name")
 }
 
-// L169-171: mysql 建库成功后重连失败。
-// 连接脚本：#1 Unknown database；#2 正常（VERSION + CREATE OK）；#3 Access denied。
+// L169-171: mysql reconnect failure after the database was created successfully.
+// Connection script: #1 Unknown database; #2 fine (VERSION + CREATE OK); #3 Access denied.
 func TestOpenGorm_MySQLReconnectAfterCreateFails(t *testing.T) {
 	_, addr := startGap11MySQLScriptServer(t, []gap11MySQLScriptConn{
 		{authErrCode: 1049, authErrMsg: "Unknown database 'game_x'"},
@@ -456,12 +456,12 @@ func TestOpenGorm_MySQLReconnectAfterCreateFails(t *testing.T) {
 }
 
 // ============================================================================
-// 假 SQL Server（最小 TDS 协议：prelogin + LOGIN7 + ERROR/DONE token）
+// Fake SQL Server (minimal TDS protocol: prelogin + LOGIN7 + ERROR/DONE tokens)
 // ============================================================================
 
 type gap11TDSScriptConn struct {
-	loginErr string // 非空：登录阶段回 ERROR token（消息需含分支匹配关键字）
-	batchErr bool   // SQL batch（CREATE DATABASE）回 ERROR
+	loginErr string // non-empty: reply an ERROR token at login (message must contain the branch-matching keyword)
+	batchErr bool   // SQL batches (CREATE DATABASE) reply ERROR
 }
 
 type gap11TDSServer struct {
@@ -504,7 +504,7 @@ func (s *gap11TDSServer) handle(conn net.Conn, idx int) {
 	}
 	s.mu.Unlock()
 
-	// 1) PRELOGIN（包类型 0x12）：回 VERSION + ENCRYPTION=not supported（全程明文）。
+	// 1) PRELOGIN (packet type 0x12): reply VERSION + ENCRYPTION=not supported (plaintext throughout).
 	typ, _, _, err := gap11TDSReadPacket(conn)
 	if err != nil || typ != 0x12 {
 		return
@@ -513,7 +513,7 @@ func (s *gap11TDSServer) handle(conn net.Conn, idx int) {
 		return
 	}
 
-	// 2) LOGIN7（包类型 0x10）：读到 EOM 为止（内容不解析）。
+	// 2) LOGIN7 (packet type 0x10): read until EOM (contents are not parsed).
 	for {
 		typ, status, _, err := gap11TDSReadPacket(conn)
 		if err != nil || typ != 0x10 {
@@ -524,7 +524,7 @@ func (s *gap11TDSServer) handle(conn net.Conn, idx int) {
 		}
 	}
 
-	// 3) 登录结果（ERROR 必须跟 DONE token，登录循环靠 DONE 携带错误并终止）。
+	// 3) Login result (the ERROR token must be followed by DONE; the login loop relies on DONE to carry the error and terminate).
 	if script.loginErr != "" {
 		_ = gap11TDSWritePacket(conn, 4, append(gap11TDSErrorToken(script.loginErr), gap11TDSDoneToken()...))
 		return
@@ -533,7 +533,7 @@ func (s *gap11TDSServer) handle(conn net.Conn, idx int) {
 		return
 	}
 
-	// 4) 后续请求（SQL batch 等）。
+	// 4) Subsequent requests (SQL batches etc.).
 	for {
 		typ, _, _, err := gap11TDSReadPacket(conn)
 		if err != nil {
@@ -581,8 +581,8 @@ func gap11TDSReadPacket(conn net.Conn) (typ byte, status byte, payload []byte, e
 	return
 }
 
-// PRELOGIN 响应：选项表（5 字节/项 + 0xFF 终止）+ 数据区。
-// VERSION(0x00) 6 字节；ENCRYPTION(0x01)=0x02（不支持加密 → 客户端全程明文）。
+// PRELOGIN response: options table (5 bytes per entry + 0xFF terminator) + data section.
+// VERSION(0x00) is 6 bytes; ENCRYPTION(0x01)=0x02 (encryption unsupported -> the client stays plaintext).
 func gap11TDSPreloginResponse() []byte {
 	p := []byte{
 		0x00, 0x00, 0x0b, 0x00, 0x06, // VERSION @11 len6
@@ -602,8 +602,8 @@ func gap11Ucs2(s string) []byte {
 	return out
 }
 
-// ERROR token (0xAA)：长度/编号/状态/类别/消息(UsVarChar)/服务器/过程/行号。
-// 注意：go-mssqldb 解析时 ServerName/ProcName 也按 UCS2 处理（长度=字符数）。
+// ERROR token (0xAA): length/number/state/class/message(UsVarChar)/server/procedure/line number.
+// Note: go-mssqldb also parses ServerName/ProcName as UCS2 (length = character count).
 func gap11TDSErrorToken(msg string) []byte {
 	var body []byte
 	body = binary.LittleEndian.AppendUint32(body, 4060)
@@ -614,14 +614,14 @@ func gap11TDSErrorToken(msg string) []byte {
 	srv := gap11Ucs2("localhost")
 	body = append(body, uint8(len(srv)/2))
 	body = append(body, srv...)
-	body = append(body, 0) // ProcName: 空串
+	body = append(body, 0) // ProcName: empty string
 	body = binary.LittleEndian.AppendUint32(body, 1)
 	tok := []byte{0xAA}
 	tok = binary.LittleEndian.AppendUint16(tok, uint16(len(body)))
 	return append(tok, body...)
 }
 
-// LOGINACK token (0xAD)。
+// LOGINACK token (0xAD).
 func gap11TDSLoginAckToken() []byte {
 	var body []byte
 	body = append(body, 0x01)
@@ -635,7 +635,7 @@ func gap11TDSLoginAckToken() []byte {
 	return append(tok, body...)
 }
 
-// DONE token (0xFD)：status=final。
+// DONE token (0xFD): status=final.
 func gap11TDSDoneToken() []byte {
 	b := []byte{0xFD}
 	b = binary.LittleEndian.AppendUint16(b, 0)
@@ -652,7 +652,7 @@ func gap11SQLServerDSNWithDB(addr, dbName string) string {
 	return fmt.Sprintf("sqlserver://sa:Passw0rd@%s?database=%s&encryption=disable", addr, dbName)
 }
 
-// L185-190: sqlserver 登录报「库不存在」但 DSN 无 database= 参数，提取不出库名。
+// L185-190: the sqlserver login reports a missing database but the DSN has no database= parameter, so no name can be extracted.
 func TestOpenGorm_SQLServerNoDatabaseName(t *testing.T) {
 	_, addr := startGap11TDSServer(t, []gap11TDSScriptConn{
 		{loginErr: "Could not locate database 'game_x' in sysdatabases"},
@@ -663,7 +663,7 @@ func TestOpenGorm_SQLServerNoDatabaseName(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to extract database name")
 }
 
-// L197-199: sqlserver 库不存在 → 建库失败。
+// L197-199: sqlserver database missing -> creation fails.
 func TestOpenGorm_SQLServerCreateFails(t *testing.T) {
 	_, addr := startGap11TDSServer(t, []gap11TDSScriptConn{
 		{loginErr: "Could not locate database 'game_x' in sysdatabases"},
@@ -675,7 +675,7 @@ func TestOpenGorm_SQLServerCreateFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to create database")
 }
 
-// L201-204: sqlserver 建库成功后重连失败。
+// L201-204: sqlserver reconnect failure after the database was created successfully.
 func TestOpenGorm_SQLServerReconnectAfterCreateFails(t *testing.T) {
 	_, addr := startGap11TDSServer(t, []gap11TDSScriptConn{
 		{loginErr: "Could not locate database 'game_x' in sysdatabases"},
@@ -688,7 +688,7 @@ func TestOpenGorm_SQLServerReconnectAfterCreateFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to connect after creating database")
 }
 
-// L209: sqlserver 库不存在 → 建库 → 重连成功。
+// L209: sqlserver database missing -> create -> reconnect succeeds.
 func TestOpenGorm_SQLServerAutoCreateSuccess(t *testing.T) {
 	_, addr := startGap11TDSServer(t, []gap11TDSScriptConn{
 		{loginErr: "Could not locate database 'game_x' in sysdatabases"},
@@ -701,7 +701,7 @@ func TestOpenGorm_SQLServerAutoCreateSuccess(t *testing.T) {
 	require.NotNil(t, db)
 }
 
-// L541-545: EnsureGameDatabase sqlserver 建库失败。
+// L541-545: EnsureGameDatabase sqlserver creation fails.
 func TestEnsureGameDatabase_SQLServerCreateFails(t *testing.T) {
 	_, addr := startGap11TDSServer(t, []gap11TDSScriptConn{
 		{loginErr: "Could not locate database 'game_demo_prod' in sysdatabases"},
@@ -713,7 +713,7 @@ func TestEnsureGameDatabase_SQLServerCreateFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "create sqlserver database")
 }
 
-// L550: EnsureGameDatabase sqlserver 建库成功 → 返回 game DSN。
+// L550: EnsureGameDatabase sqlserver creation succeeds -> returns the game DSN.
 func TestEnsureGameDatabase_SQLServerSuccess(t *testing.T) {
 	_, addr := startGap11TDSServer(t, []gap11TDSScriptConn{
 		{loginErr: "Could not locate database 'game_demo_prod' in sysdatabases"},
@@ -725,7 +725,7 @@ func TestEnsureGameDatabase_SQLServerSuccess(t *testing.T) {
 	assert.Contains(t, gameDSN, "game_demo_prod")
 }
 
-// L458-460: createSQLServerDatabase 的 DSN 解析失败（sqlserver DriverContext 急切解析）。
+// L458-460: createSQLServerDatabase DSN parse failure (the sqlserver DriverContext parses eagerly).
 func TestCreateSQLServerDatabase_InvalidDialTimeoutDSN(t *testing.T) {
 	err := createSQLServerDatabase("sqlserver://u:p@h?dial timeout=abc", "db")
 	require.Error(t, err)
@@ -733,7 +733,7 @@ func TestCreateSQLServerDatabase_InvalidDialTimeoutDSN(t *testing.T) {
 }
 
 // ============================================================================
-// seedBootstrapRoles / seedBootstrapPermissions 的 nil 条目分支
+// nil-entry branches of seedBootstrapRoles / seedBootstrapPermissions
 // ============================================================================
 
 func newGap11SeedDB(t *testing.T) *gorm.DB {
@@ -744,7 +744,7 @@ func newGap11SeedDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// L868-869: seedBootstrapRoles 跳过 nil 角色条目。
+// L868-869: seedBootstrapRoles skips nil role entries.
 func TestSeedBootstrapRoles_SkipsNilRoleEntry(t *testing.T) {
 	db := newGap11SeedDB(t)
 	am := NewAdminManager(t.TempDir())
@@ -758,7 +758,7 @@ func TestSeedBootstrapRoles_SkipsNilRoleEntry(t *testing.T) {
 	require.NoError(t, seedBootstrapRoles(ctx))
 }
 
-// L950-951: seedBootstrapPermissions 跳过 nil 权限条目。
+// L950-951: seedBootstrapPermissions skips nil permission entries.
 func TestSeedBootstrapPermissions_SkipsNilPermEntry(t *testing.T) {
 	db := newGap11SeedDB(t)
 	am := NewAdminManager(t.TempDir())

@@ -12,11 +12,13 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// TestGoMigrations_ReportDistributionCatchUp 回归：已过 baseline 的存量库
-// （无 incident_reports/external_tokens 表、messages 无通知强化五列、
-// task_schedules 无 kind 列、已有两表存量行）经 0041 catch-up 建表补列
-// 回填，存量行保留且补列可写——模型加列 ≠ 迁移完成（0027 同族防线，
-// docs/design/incident-reports.md §2.5）。
+// TestGoMigrations_ReportDistributionCatchUp regression: an existing database
+// past baseline (no incident_reports/external_tokens tables, no five notification
+// columns on messages, no task_schedules.kind column, rows in both existing
+// tables) is caught up by 0041, creating tables and backfilling columns;
+// existing rows are preserved and writable - model columns alone are not a
+// completed migration (0027 incident family defense,
+// docs/design/incident-reports.md §2.5).
 func TestGoMigrations_ReportDistributionCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -24,8 +26,9 @@ func TestGoMigrations_ReportDistributionCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 落 0041 之前的存量形态：messages/task_schedules 各一行（只带旧列），
-	// 再删新列 + 删两新表模拟存量库（sqlite 的 DropColumn 重建表但保留行）。
+	// Seed the pre-0041 shape: one row each in messages/task_schedules (old
+	// columns only), then drop the new columns and two new tables to simulate the
+	// existing database (sqlite's DropColumn rebuilds the table but preserves rows).
 	if err := db.Exec(`INSERT INTO messages (created_at, updated_at, recipient, type, title, content, status)
 		VALUES (datetime('now'), datetime('now'), 'alice', 'system', 'legacy notice', 'body', 0)`).Error; err != nil {
 		t.Fatalf("seed legacy message: %v", err)
@@ -49,7 +52,7 @@ func TestGoMigrations_ReportDistributionCatchUp(t *testing.T) {
 		t.Fatalf("drop task_schedules.kind: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -67,7 +70,7 @@ func TestGoMigrations_ReportDistributionCatchUp(t *testing.T) {
 	if !db.Migrator().HasColumn(&model.TaskSchedule{}, "Kind") {
 		t.Fatal("task_schedules.kind not backfilled by 0041")
 	}
-	// 回填口径：存量行 level=info / kind=function
+	// Backfill contract: existing rows get level=info / kind=function
 	var level string
 	if err := db.Raw("SELECT level FROM messages WHERE type = 'system'").Scan(&level).Error; err != nil {
 		t.Fatalf("read legacy message level: %v", err)
@@ -82,7 +85,8 @@ func TestGoMigrations_ReportDistributionCatchUp(t *testing.T) {
 	if kind != model.ScheduleKindFunction {
 		t.Fatalf("legacy schedule kind = %q, want %q", kind, model.ScheduleKindFunction)
 	}
-	// 补列后可写（缺列即断的写路径复证）
+	// Writable after backfill (reproves the write path that breaks when
+	// the columns are missing)
 	if err := db.Exec("UPDATE messages SET ref_type = 'incident', ref_id = '7' WHERE type = 'system'").Error; err != nil {
 		t.Fatalf("update legacy message refs: %v", err)
 	}
@@ -91,9 +95,10 @@ func TestGoMigrations_ReportDistributionCatchUp(t *testing.T) {
 	}
 }
 
-// TestMigrateReportDistributionIdempotent：空库不报错（新表照常创建）；
-// 列已存在但值为空的行（模拟无 default 补列的历史形态）被回填，重复
-// 执行不报错不重复改。
+// TestMigrateReportDistributionIdempotent: an empty database does not error
+// (new tables are created); rows whose columns exist but hold empty values
+// (simulating historical shape without default backfill) are backfilled, and
+// repeated runs neither error nor rewrite values.
 func TestMigrateReportDistributionIdempotent(t *testing.T) {
 	sqlDB := openRawSQLiteDBG(t)
 	if err := migrateReportDistribution(context.Background(), sqlDB); err != nil {
@@ -109,7 +114,8 @@ func TestMigrateReportDistributionIdempotent(t *testing.T) {
 	if err := db.AutoMigrate(&model.Message{}, &model.TaskSchedule{}); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	// 显式写空值绕过列 default，构造「补列时未回填」的历史形态
+	// Explicitly write empty values to bypass column defaults, constructing
+	// the "backfilled-later" historical shape
 	if err := db.Exec(`INSERT INTO messages (created_at, updated_at, recipient, type, status, level)
 		VALUES (datetime('now'), datetime('now'), 'bob', 'system', 0, '')`).Error; err != nil {
 		t.Fatalf("seed empty-level message: %v", err)

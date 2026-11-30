@@ -311,8 +311,8 @@ func TestNewServiceContextSeedErrorsLoggedV9(t *testing.T) {
 	}
 	ctx := NewServiceContext(cfg)
 	require.NotNil(t, ctx)
-	// 同 TestNewServiceContextRouterGameMigrationFailureV9：teardown 前收停
-	// 后台循环，避免在飞 sweep 与 TempDir RemoveAll 竞态。
+	// Same as TestNewServiceContextRouterGameMigrationFailureV9: stop the background loops before
+	// teardown so an in-flight sweep does not race TempDir's RemoveAll.
 	t.Cleanup(ctx.Close)
 }
 
@@ -364,9 +364,9 @@ func TestNewServiceContextRouterGameMigrationFailureV9(t *testing.T) {
 	}
 	ctx := NewServiceContext(cfg)
 	require.NotNil(t, ctx)
-	// 后台循环（留痕写入/保留期 sweep）必须先于 TempDir teardown 收停：
-	// 在飞 sweep 经 router 懒开 per-game sqlite 会与 RemoveAll 竞态。
-	// Cleanup 后进先出，Close 先于目录删除执行。
+	// The background loops (audit-trail writes / retention sweeps) must be stopped before TempDir teardown:
+	// an in-flight sweep lazily opens per-game sqlite via the router and races RemoveAll.
+	// Cleanup runs last-in-first-out, so Close executes before the directory removal.
 	t.Cleanup(ctx.Close)
 
 	out := ctx.scopeContextForBackgroundRegistration("default", "prod")

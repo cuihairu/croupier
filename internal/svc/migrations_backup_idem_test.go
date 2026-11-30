@@ -1,8 +1,10 @@
 package svc
 
-// 0068 backups.idempotency_key 列 + 唯一索引（AUD-053）：加列 + 建索引、
-// 幂等、缺表跳过；并复刻「0067 时代老表（无该列/索引）」的存量库形态
-// （迁移契约：回归用例须复刻存量形态，非 AutoMigrate 新表）。
+// 0068 backups.idempotency_key column + unique index (AUD-053): add column +
+// create index, idempotent, skip when the table is missing; also reproduces
+// the legacy DB shape of a "0067-era table (without the column/index)"
+// (migration contract: regression tests must reproduce the legacy shape,
+// not an AutoMigrate-created new table).
 import (
 	"context"
 	"testing"
@@ -23,12 +25,15 @@ func TestBackupIdempotencyKeyMigration_AddsColumnAndIndexIdempotent(t *testing.T
 	require.NoError(t, err)
 	ctx := context.Background()
 
-	// 缺表跳过：无 backups 表时不报错、不建空壳。
+	// Missing table is skipped: no error and no empty shell when backups
+	// does not exist.
 	require.NoError(t, migrateBackupIdempotencyKey(ctx, sqlDB))
 	assert.False(t, db.Migrator().HasTable(&model.Backup{}))
 
-	// 建表后复刻老库形态：Drop 掉模型新列与索引（AutoMigrate 建出的新表
-	// 已含两者），再跑迁移补齐——这才是存量库真实路径。
+	// Reproduce the legacy DB shape after creating the table: drop the
+	// model's new column and index (an AutoMigrate-created table already has
+	// both), then run the migration to add them back — this is the real
+	// legacy-DB path.
 	require.NoError(t, db.AutoMigrate(&model.Backup{}))
 	require.NoError(t, db.Migrator().DropIndex(&model.Backup{}, "IdempotencyKey"))
 	require.NoError(t, db.Migrator().DropColumn(&model.Backup{}, "IdempotencyKey"))
@@ -38,12 +43,13 @@ func TestBackupIdempotencyKeyMigration_AddsColumnAndIndexIdempotent(t *testing.T
 	assert.True(t, db.Migrator().HasColumn(&model.Backup{}, "idempotency_key"))
 	assert.True(t, db.Migrator().HasIndex(&model.Backup{}, "IdempotencyKey"))
 
-	// 幂等：再跑不报错。
+	// Idempotent: a second run must not error.
 	require.NoError(t, migrateBackupIdempotencyKey(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasColumn(&model.Backup{}, "idempotency_key"))
 
-	// NULL 多行不冲突（无键备份是常态）：两行 NULL 键 + 一行带键可共存，
-	// 同键第二行被唯一索引拒绝。
+	// Multiple NULL rows do not conflict (backups without a key are normal):
+	// two NULL-key rows and one keyed row coexist, while a second row with
+	// the same key is rejected by the unique index.
 	key := "aud053-migration-key"
 	require.NoError(t, db.Create(&model.Backup{BackupID: "b-1", Name: "n1", Type: "full", Status: "pending"}).Error)
 	require.NoError(t, db.Create(&model.Backup{BackupID: "b-2", Name: "n2", Type: "full", Status: "pending"}).Error)
@@ -52,7 +58,8 @@ func TestBackupIdempotencyKeyMigration_AddsColumnAndIndexIdempotent(t *testing.T
 		"同键第二行必须被唯一索引拒绝（并发双写兜底）")
 }
 
-// 迁移注册表必须含 0068（防 registerSvcMigrations 漏配）。
+// The migration registry must contain 0068 (guards against
+// registerSvcMigrations omitting it).
 func TestRegisterSvcMigrations_ContainsBackupIdempotencyKey(t *testing.T) {
 	goose.ResetGlobalMigrations()
 	registerSvcMigrations()

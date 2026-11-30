@@ -13,30 +13,36 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// DefaultMenusFilename 是默认菜单种子文件名，位于 bootstrap 数据目录
-// （bootstrapData.baseDir，与 admins.json/roles.json/default-policies.yaml
-// 同目录）。文件存在且非空 → 种子启用；缺失/空数组 → 禁用（零配置开关，
-// 部署方删文件即关闭默认菜单）。
+// DefaultMenusFilename is the default menu seed file name, located in the
+// bootstrap data directory (bootstrapData.baseDir, same directory as
+// admins.json/roles.json/default-policies.yaml). File exists and non-empty →
+// seeding enabled; missing/empty array → disabled (zero-config switch:
+// deployers remove the file to turn off default menus).
 const DefaultMenusFilename = "default-menus.json"
 
-// seedMenuKeyPattern 与 api/menu.Create 的菜单标识校验同款；svc 层不能
-// 反向 import api/menu，此处复制定义，变更需两处同步。
+// seedMenuKeyPattern mirrors the menu key validation in api/menu.Create; the
+// svc layer cannot import api/menu back, so it is duplicated here — keep both
+// in sync when it changes.
 var seedMenuKeyPattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]{0,63}$`)
 
-// SeedMenuItem 是 default-menus.json 的单条种子（仅支持顶级菜单——骨架
-// 分组，嵌套结构由用户在菜单管理中按需扩展）。
+// SeedMenuItem is a single entry in default-menus.json (top-level menus only
+// — skeleton groups; users extend the nested structure as needed in menu
+// management).
 type SeedMenuItem struct {
 	MenuKey   string            `json:"menuKey"`
 	Labels    map[string]string `json:"labels"`
 	Icon      string            `json:"icon,omitempty"`
 	SortOrder int               `json:"sortOrder,omitempty"`
-	// Permission / IsVisible 可选；IsVisible 缺省 true（与手工创建语义一致）。
+	// Permission / IsVisible are optional; IsVisible defaults to true (same
+	// semantics as manual creation).
 	Permission string `json:"permission,omitempty"`
 	IsVisible  *bool  `json:"isVisible,omitempty"`
 }
 
-// LoadSeedMenus 读取并校验种子文件。文件不存在返回 (nil, nil) 表示禁用；
-// 任一条目 menuKey 非法或 labels 全空 → 返回错误（整体禁用，不留半套骨架）。
+// LoadSeedMenus reads and validates the seed file. A missing file returns
+// (nil, nil), meaning disabled; any entry with an invalid menuKey or
+// all-empty labels → error (seeding disabled entirely, no half skeleton
+// left behind).
 func LoadSeedMenus(dir string) ([]SeedMenuItem, error) {
 	path := filepath.Join(dir, DefaultMenusFilename)
 	data, err := os.ReadFile(path)
@@ -73,18 +79,25 @@ func hasAnyLabel(labels map[string]string) bool {
 	return false
 }
 
-// MenuSeeder 在 (gameId, env) scope 的菜单读路径惰性维护 default-menus.json
-// 骨架。
+// MenuSeeder lazily maintains the default-menus.json skeleton on menu read
+// paths within a (gameId, env) scope.
 //
-// 语义边界（有意设计，勿改）：
-//   - 空 scope → 全量种入；用户删光菜单后重启会再种一次（彻底禁用请删种子文件）；
-//   - 非空 scope → 仅执行一次「按 menuKey 补缺」（platform_settings 持久标记，
-//     每 scope 只 backfill 一次）：修复 T-M10 之前已存在数据的旧 scope 永远缺
-//     骨架的问题（2026-09 线上 dev 仅剩一条 player 的根因——旧行为「count>0
-//     即整体跳过」）。标记存在后不再补种，用户删除过的分类不会复活；
-//   - 已存在的 key 永不覆盖/更新用户数据；
-//   - 进程内每 scope 只尝试一次（成功、失败、冲突均标记），重启后重新评估；
-//   - 种子是系统行为（与 AdminManager 默认 admins 同语义），不写用户审计。
+// Semantic boundaries (intentional design, do not change):
+//   - Empty scope → seed everything; if the user deletes all menus and the
+//     process restarts, seeding runs once more (to disable entirely, delete
+//     the seed file);
+//   - Non-empty scope → run the "backfill missing menuKeys" pass only once
+//     (a platform_settings persistent marker, backfilled once per scope):
+//     fixes old scopes with data predating T-M10 permanently missing the
+//     skeleton (root cause of the 2026-09 production dev scope left with a
+//     single player entry — the old behavior skipped everything as soon as
+//     count>0). Once the marker exists, no further backfill, so categories
+//     the user deleted are never resurrected;
+//   - Existing keys never overwrite/update user data;
+//   - One attempt per scope per process (success, failure, and conflict all
+//     mark it), re-evaluated after restart;
+//   - Seeding is system behavior (same semantics as AdminManager's default
+//     admins) and writes no user audit entries.
 type MenuSeeder struct {
 	model    *model.MenuItemModel
 	settings *model.PlatformSettingModel
@@ -94,8 +107,9 @@ type MenuSeeder struct {
 	tried map[string]struct{}
 }
 
-// NewMenuSeeder 构造 seeder；seeds 为 nil/空时 EnsureSeeded 恒为 no-op。
-// settings 为 nil 时禁用非空 scope 的补缺 backfill（保守：不改已有数据的 scope）。
+// NewMenuSeeder builds the seeder; when seeds is nil/empty, EnsureSeeded is
+// always a no-op. When settings is nil, the non-empty-scope backfill is
+// disabled (conservative: never touch scopes that already have data).
 func NewMenuSeeder(menuModel *model.MenuItemModel, settingsModel *model.PlatformSettingModel, seeds []SeedMenuItem) *MenuSeeder {
 	return &MenuSeeder{
 		model:    menuModel,
@@ -105,21 +119,25 @@ func NewMenuSeeder(menuModel *model.MenuItemModel, settingsModel *model.Platform
 	}
 }
 
-// seedBackfillSettingKey 标记该 scope 的种子逻辑已至少处理过一次（空 scope
-// 全量种入与非空 scope 补缺共用），防止用户删除的种子分类在后续重启时被复活。
+// seedBackfillSettingKey marks that the seed logic has processed this scope
+// at least once (shared by empty-scope full seeding and non-empty-scope
+// backfill), preventing user-deleted seed categories from being resurrected
+// on later restarts.
 const seedBackfillSettingPrefix = "menuSeedBackfill/"
 
 func seedBackfillSettingKey(gameID, env string) string {
 	return seedBackfillSettingPrefix + gameID + "/" + env
 }
 
-// Enabled 报告种子是否启用（文件存在且非空）。
+// Enabled reports whether seeding is enabled (file exists and is non-empty).
 func (s *MenuSeeder) Enabled() bool {
 	return s != nil && len(s.seeds) > 0
 }
 
-// EnsureSeeded 幂等触发惰性种子。永不返回错误：读路径（菜单列表/控制台
-// 导航）不因种子失败降级，失败仅 Warn 一次（tried 标记防反复重试刷屏）。
+// EnsureSeeded idempotently triggers the lazy seed. It never returns an
+// error: read paths (menu list/console navigation) must not degrade because
+// seeding failed; a failure only Warns once (the tried marker keeps repeated
+// retries from spamming logs).
 func (s *MenuSeeder) EnsureSeeded(ctx context.Context, gameID, env string) {
 	if !s.Enabled() || gameID == "" || env == "" {
 		return
@@ -131,7 +149,8 @@ func (s *MenuSeeder) EnsureSeeded(ctx context.Context, gameID, env string) {
 	if _, done := s.tried[scope]; done {
 		return
 	}
-	// 无论后续成败都在退出前标记（失败不重试：文件错误重启才重评估）。
+	// Mark before returning regardless of outcome (failures are not retried:
+	// file errors are only re-evaluated on restart).
 	defer func() { s.tried[scope] = struct{}{} }()
 
 	existing, err := s.model.ListByScope(ctx, gameID, env)
@@ -179,8 +198,9 @@ func (s *MenuSeeder) EnsureSeeded(ctx context.Context, gameID, env string) {
 	s.markSeedBackfilled(ctx, gameID, env)
 }
 
-// seedItems 创建给定种子集合中尚不存在的条目；撞唯一索引（并发/种子内重复
-// key）跳过该条继续。返回实际创建数。
+// seedItems creates entries from the given seed set that do not exist yet;
+// on a unique-index conflict (concurrency/duplicate keys within the seeds) it
+// skips that entry and continues. Returns the number actually created.
 func (s *MenuSeeder) seedItems(ctx context.Context, gameID, env string, seeds []SeedMenuItem) int {
 	created := 0
 	for _, seed := range seeds {
@@ -193,12 +213,14 @@ func (s *MenuSeeder) seedItems(ctx context.Context, gameID, env string, seeds []
 			Permission: seed.Permission,
 			IsVisible:  seed.IsVisibleOrDefault(),
 		}
-		// SetLabels 恒返回 nil（map[string]string 的 Marshal 无出错路径，
-		// 见 model.MenuItem.SetLabels 注释），无需错误分支。
+		// SetLabels always returns nil (marshaling a map[string]string has no
+		// error path, see model.MenuItem.SetLabels), so no error branch is
+		// needed.
 		_ = item.SetLabels(seed.Labels)
 		if err := s.model.Create(ctx, item); err != nil {
-			// 并发首访/种子内重复 key 撞唯一索引：跳过该条继续，唯一索引
-			// 保证不会重复。
+			// Concurrent first access / duplicate keys within the seeds hit the
+			// unique index: skip the entry and continue; the unique index
+			// guarantees no duplicates.
 			slog.Default().Warn("menu seed: create skipped", "gameId", gameID, "env", env, "menuKey", seed.MenuKey, "error", err)
 			continue
 		}
@@ -207,8 +229,9 @@ func (s *MenuSeeder) seedItems(ctx context.Context, gameID, env string, seeds []
 	return created
 }
 
-// markSeedBackfilled 写持久标记（失败仅 Warn：标记失败的后果是重启后再
-// 尝试一次补缺，menuKey 幂等保证不会重复创建）。
+// markSeedBackfilled writes the persistent marker (failures only Warn: the
+// consequence of a failed marker is one more backfill attempt after restart,
+// and menuKey idempotency guarantees nothing is created twice).
 func (s *MenuSeeder) markSeedBackfilled(ctx context.Context, gameID, env string) {
 	if s.settings == nil {
 		return
@@ -218,7 +241,8 @@ func (s *MenuSeeder) markSeedBackfilled(ctx context.Context, gameID, env string)
 	}
 }
 
-// IsVisibleOrDefault 返回该条种子的可见性（缺省 true，与手工创建语义一致）。
+// IsVisibleOrDefault returns this seed entry's visibility (defaults to true,
+// same semantics as manual creation).
 func (seed SeedMenuItem) IsVisibleOrDefault() bool {
 	return seed.IsVisible == nil || *seed.IsVisible
 }

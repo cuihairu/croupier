@@ -16,10 +16,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// newMFAGateFixture 构造带 AdminModel 的中间件 + 真实 settings 单例
-// （mfaRequired 可控），并建一个未绑定 TOTP 的本地账号（OTPEnabled=false），
-// 返回中间件与该账号——gate 拦截断言须落在真实存在的账号上（查无此人走
-// 存储故障 fail-open，不是强制绑定的语义载体）。
+// newMFAGateFixture builds the middleware with an AdminModel plus the real
+// settings singleton (mfaRequired controllable), and creates a local account
+// with no TOTP bound (OTPEnabled=false); returns the middleware and that
+// account — gate-blocking assertions must land on a real existing account
+// (an unknown user takes the storage-failure fail-open path, which does not
+// carry the enforced-binding semantics).
 func newMFAGateFixture(t *testing.T, mfaRequired bool) (*AuthMiddleware, *model.Admin) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -56,7 +58,8 @@ func runMFAGate(c *gin.Context, m *AuthMiddleware, adminID uint) bool {
 	return true
 }
 
-// TestMFAGate_PolicyOffAllowsAll 策略关闭（默认）：一切放行，连库都不查。
+// TestMFAGate_PolicyOffAllowsAll policy off (default): everything passes, not
+// even a DB lookup.
 func TestMFAGate_PolicyOffAllowsAll(t *testing.T) {
 	m, _ := newMFAGateFixture(t, false)
 
@@ -67,13 +70,14 @@ func TestMFAGate_PolicyOffAllowsAll(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
-// TestMFAGate_BlocksUnboundLocalExceptBypass 策略开启：未绑定 TOTP 的账号
-// 普通端点 403 mfa_required，绑定/资料白名单放行；adminID=0（模型不可用
-// 形态）fail-open。
+// TestMFAGate_BlocksUnboundLocalExceptBypass policy on: an account with no
+// TOTP bound gets 403 mfa_required on normal endpoints, while the
+// setup/profile whitelist passes; adminID=0 (model-unavailable shape)
+// fails open.
 func TestMFAGate_BlocksUnboundLocalExceptBypass(t *testing.T) {
 	m, unbound := newMFAGateFixture(t, true)
 
-	// 普通端点：未绑定 TOTP 的本地账号 → 403 mfa_required
+	// Normal endpoint: local account with no TOTP bound → 403 mfa_required
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/games", nil)
@@ -81,30 +85,33 @@ func TestMFAGate_BlocksUnboundLocalExceptBypass(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.Contains(t, w.Body.String(), "mfa_required")
 
-	// 绑定流程白名单放行（同一真实未绑定账号，gate 本应拦截但白名单优先）
+	// Setup flow passes via whitelist (same real unbound account; the gate
+	// should block it, but the whitelist wins)
 	w = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/auth/mfa/setup", nil)
 	assert.True(t, runMFAGate(c, m, unbound.ID))
 
-	// 个人资料（含改密恢复通道）放行
+	// Profile (including the password-change recovery channel) passes
 	w = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/profile/password", nil)
 	assert.True(t, runMFAGate(c, m, unbound.ID))
 
-	// adminID=0（单测/精简部署）fail-open
+	// adminID=0 (unit tests/minimal deployments) fails open
 	w = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/games", nil)
 	assert.True(t, runMFAGate(c, m, 0))
 }
 
-// TestMFAGate_EnabledAdminPasses 已绑定 TOTP 的账号全端点放行。
+// TestMFAGate_EnabledAdminPasses accounts with TOTP bound pass on all
+// endpoints.
 func TestMFAGate_EnabledAdminPasses(t *testing.T) {
 	m, _ := newMFAGateFixture(t, true)
 
-	// 同 fixture 库补一个已绑定账号（缓存按 adminID 分键，互不影响）
+	// Add a bound account to the same fixture DB (cache keys are per adminID,
+	// so they do not affect each other)
 	adminModel := m.svcCtx.AdminModel
 	bound := &model.Admin{Username: "bound", Nickname: "bound", Status: 1, OTPEnabled: true}
 	require.NoError(t, adminModel.Create(context.Background(), bound, "Str0ngPass!x"))

@@ -1,7 +1,7 @@
 package svc
 
-// 覆盖率补洞（gap-fill）：只针对尚未覆盖的可达分支。不修改产品代码与
-// 既有测试。
+// Coverage gap-fill: only for reachable branches that are not yet covered. Product code and
+// existing tests are not modified.
 
 import (
 	"context"
@@ -19,31 +19,31 @@ import (
 	"gorm.io/gorm"
 )
 
-// ---- db.go 纯函数 / DSN 处理 ---------------------------------------------
+// ---- db.go pure functions / DSN handling ---------------------------------------------
 
-// L379-381: removeDBFromPostgresDSN 保留 URL 查询参数。
+// L379-381: removeDBFromPostgresDSN preserves URL query parameters.
 func TestRemoveDBFromPostgresDSN_KeepsQueryParams(t *testing.T) {
 	out := removeDBFromPostgresDSN("postgres://u:p@h:5432/game_x?sslmode=disable&x=1", "postgres")
 	assert.Equal(t, "postgres://u:p@h:5432/postgres?sslmode=disable&x=1", out)
 
-	// 结果已含 '?' 时不重复追加。
+	// Do not append again when the result already contains '?'.
 	out2 := removeDBFromPostgresDSN("postgres://u@h/db?sslmode=disable", "postgres")
 	assert.Equal(t, "postgres://u@h/postgres?sslmode=disable", out2)
 }
 
-// L339-341: createMySQLDatabase 的 sql.Open DSN 解析失败。
+// L339-341: createMySQLDatabase sql.Open DSN parse failure.
 func TestCreateMySQLDatabase_BadDSN(t *testing.T) {
 	err := createMySQLDatabase("://bad-dsn", "db")
 	require.Error(t, err)
 }
 
-// L396-398: createPostgresDatabase 的 sql.Open DSN 解析失败。
+// L396-398: createPostgresDatabase sql.Open DSN parse failure.
 func TestCreatePostgresDatabase_BadDSN(t *testing.T) {
 	err := createPostgresDatabase("://bad-dsn", "db")
 	require.Error(t, err)
 }
 
-// L458-460: createSQLServerDatabase 的 sql.Open DSN 解析失败。
+// L458-460: createSQLServerDatabase sql.Open DSN parse failure.
 func TestCreateSQLServerDatabase_BadDSN(t *testing.T) {
 	err := createSQLServerDatabase("://bad-dsn", "db")
 	require.Error(t, err)
@@ -51,8 +51,8 @@ func TestCreateSQLServerDatabase_BadDSN(t *testing.T) {
 
 // ---- migrations.go -------------------------------------------------------
 
-// L333-335: execution_logs 表建表失败（同名视图占位，HasTable 为 false 而
-// CreateTable 撞名）。
+// L333-335: execution_logs table creation fails (a same-named view occupies the slot, HasTable is
+// false while CreateTable collides).
 func TestExecutionLogsMigration_CreateTableError(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/m.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestExecutionLogsMigration_CreateTableError(t *testing.T) {
 
 // ---- fanout.go -----------------------------------------------------------
 
-// L138-140: currentVersionOf 的 db.DB() 失败（ConnPool 非 *sql.DB）。
+// L138-140: currentVersionOf db.DB() failure (ConnPool is not *sql.DB).
 func TestCurrentVersionOf_InvalidConnPool(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/f.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -103,23 +103,23 @@ func (p stubConnPool) Begin() (*sql.Tx, error) { return nil, errors.New("not sup
 
 // ---- game_seed.go --------------------------------------------------------
 
-// L149-152: resolveGamesConfigPath 在 base 目录命中 games.json。
-// （L143-148 的空 base 兜底不可达：resolveBootstrapBaseDir 末端有
-// runtime.DefaultBootstrapDataDir() 兜底，恒返回非空。）
+// L149-152: resolveGamesConfigPath finds games.json in the base directory.
+// (The empty-base fallback at L143-148 is unreachable: resolveBootstrapBaseDir ends with
+// a runtime.DefaultBootstrapDataDir() fallback, always returning non-empty.)
 func TestResolveGamesConfigPath_BaseDirGamesJSON(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Config{}
 	cfg.Auth.UsersConfig = filepath.Join(dir, "users.json")
 
-	// 无 games.json → 空。
+	// No games.json -> empty.
 	assert.Equal(t, "", resolveGamesConfigPath(cfg))
 
-	// base 目录中存在 games.json → 命中。
+	// games.json present in the base directory -> hit.
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "games.json"), []byte(`{}`), 0o644))
 	assert.Equal(t, filepath.Join(dir, "games.json"), resolveGamesConfigPath(cfg))
 }
 
-// L213-215: buildGameFromSeed 无任何别名输入时回落 humanize。
+// L213-215: buildGameFromSeed falls back to humanize when no alias input is given.
 func TestBuildGameFromSeed_AliasHumanizeFallback(t *testing.T) {
 	game, err := buildGameFromSeed(bootstrapGameSeedEntry{GameID: "player_mgr"}, nil, 0)
 	require.NoError(t, err)
@@ -128,16 +128,16 @@ func TestBuildGameFromSeed_AliasHumanizeFallback(t *testing.T) {
 
 // ---- admin_manager.go ----------------------------------------------------
 
-// L93-96 的 loadDefaultAdmins 错误传播分支不可达：读文件与 JSON 解析失败
-// 均被容错（continue 尝试下一个配置文件），最终恒 return nil。
+// The loadDefaultAdmins error-propagation branch at L93-96 is unreachable: file reads and
+// JSON parse failures are both tolerated (continue tries the next config file) and it always returns nil.
 
 // ---- service_context.go --------------------------------------------------
 
-// L605-607: autoMigrate 中 reg.MigrateAgentSessions 失败。
-// 注意：agent_sessions 本身在 model.AutoMigrate 的全量模型列表里，直接占位
-// 会先在 L596（failed to migrate server models）失败；而
-// agent_registration_operations 只归 platform/registry 的
-// MigrateAgentSessions 管理，用它占位才能精确命中 L605。
+// L605-607: reg.MigrateAgentSessions failure inside autoMigrate.
+// Note: agent_sessions itself is in the full model list of model.AutoMigrate, so occupying it directly
+// would fail first at L596 (failed to migrate server models); while
+// agent_registration_operations is managed only by platform/registry's
+// MigrateAgentSessions, so using it as the placeholder hits L605 precisely.
 func TestAutoMigrateServerModels_AgentSessionsError(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open("file:"+t.TempDir()+"/s.db?_pragma=synchronous(OFF)"), &gorm.Config{})
 	require.NoError(t, err)
@@ -150,14 +150,14 @@ func TestAutoMigrateServerModels_AgentSessionsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to migrate agent sessions")
 }
 
-// L641-643: autoMigrateMeta 中 MigrateAgentSessions 失败。
+// L641-643: MigrateAgentSessions failure inside autoMigrateMeta.
 func TestAutoMigrateMeta_AgentSessionsError(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/s2.db"), &gorm.Config{})
 	require.NoError(t, err)
-	// 先完整迁移一次。
+	// Run a full migration once first.
 	require.NoError(t, autoMigrateMeta(db))
-	// agent_registration_operations 不在 MetaModels：换成同名视图后
-	// migrateModels 对 MetaModels no-op，但 MigrateAgentSessions 建表失败。
+	// agent_registration_operations is not in MetaModels: after swapping in a same-named view,
+	// migrateModels is a no-op for MetaModels, but MigrateAgentSessions fails to create its table.
 	require.NoError(t, db.Migrator().DropTable("agent_registration_operations"))
 	require.NoError(t, db.Exec("CREATE VIEW agent_registration_operations AS SELECT 1 AS id").Error)
 
@@ -166,18 +166,18 @@ func TestAutoMigrateMeta_AgentSessionsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to migrate agent sessions")
 }
 
-// L1461-1467: listGameEnvScopes 闭包的 Find 错误与数据映射。
+// L1461-1467: Find error and data mapping of the listGameEnvScopes closure.
 func TestListGameEnvScopes(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/scopes.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.GameEnvBinding{}))
 
-	// 空表 → 空 scopes（覆盖循环体不执行）。
+	// Empty table -> empty scopes (loop body not executed).
 	scopes, err := listGameEnvScopes(db)(context.Background())
 	require.NoError(t, err)
 	assert.Empty(t, scopes)
 
-	// 有数据 → 映射（覆盖 append 循环）。
+	// With data -> mapping (append loop executed).
 	require.NoError(t, db.Create(&model.GameEnvBinding{GameID: "demo", Env: "prod", DatabaseName: "game_demo_prod"}).Error)
 	scopes, err = listGameEnvScopes(db)(context.Background())
 	require.NoError(t, err)
@@ -185,7 +185,7 @@ func TestListGameEnvScopes(t *testing.T) {
 	assert.Equal(t, "demo", scopes[0].GameID)
 	assert.Equal(t, "prod", scopes[0].Env)
 
-	// 表缺失 → Find 错误。
+	// Table missing -> Find error.
 	require.NoError(t, db.Migrator().DropTable("game_envs"))
 	_, err = listGameEnvScopes(db)(context.Background())
 	require.Error(t, err)

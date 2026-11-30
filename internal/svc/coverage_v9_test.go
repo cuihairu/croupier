@@ -202,9 +202,9 @@ func TestAdminMfaMigrationV9(t *testing.T) {
 	require.NoError(t, runV9GooseUp(t, adminMfaMigration(), sqlDB))
 }
 
-// 0033: admins 密码策略列（must_change_password/password_expires_at）在
-// 存量库上补齐（OPEN-ISSUES #20）。DropColumn 模拟过 baseline 的老库，
-// 迁移后两列回归；重放幂等。
+// 0033: the admins password-policy columns (must_change_password/password_expires_at) are
+// backfilled on legacy databases (OPEN-ISSUES #20). DropColumn simulates a pre-baseline database;
+// both columns return after the migration; replay is idempotent.
 func TestAdminPasswordPolicyMigrationV9(t *testing.T) {
 	db := newV9TestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Admin{}))
@@ -484,13 +484,13 @@ func TestFormatFanoutReportsStatusesV9(t *testing.T) {
 	assert.Contains(t, out, "total=3 migrated=1 error=1")
 }
 
-// 0033: bug_ticket_links 表在缺表库上建表，重放幂等（#25）。
+// 0033: the bug_ticket_links table is created on a database missing it; replay is idempotent (#25).
 func TestBugTicketLinkMigrationV9(t *testing.T) {
 	db := newV9TestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, runV9GooseUp(t, bugTicketLinkMigration(), sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.BugTicketLink{}))
-	// 重放：表已存在时幂等跳过，不报错
+	// Replay: skipped idempotently when the table already exists, no error
 	require.NoError(t, runV9GooseUp(t, bugTicketLinkMigration(), sqlDB))
 }

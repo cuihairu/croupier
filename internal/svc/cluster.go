@@ -7,22 +7,23 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/lbstats"
 )
 
-// ClusterRuntime 暴露多实例 HA 的运行句柄（诊断/ops 视图/转发接线用）。
+// ClusterRuntime exposes runtime handles for multi-instance HA (diagnostics, ops views, forwarding wiring).
 type ClusterRuntime struct {
 	InstanceID string
 	Epoch      uint64
 	Mesh       *cluster.MeshInterconnect
-	// OwnerHooks 是 Agent 会话归属钩子（control/tcp listener 注入）。
+	// OwnerHooks holds the Agent session ownership hooks (injected by the control/tcp listener).
 	OwnerHooks *cluster.OwnerHooks
-	// LBStats LB 监控只读代理（未配置 Prometheus 时 nil）。
+	// LBStats is a read-only proxy for LB monitoring (nil when Prometheus is not configured).
 	LBStats *lbstats.LBStatsService
-	// Membership 成员表（ops 集群视图读取在线实例）。
+	// Membership is the member table (the ops cluster view reads live instances from it).
 	Membership cluster.Membership
-	// Resolver 共享归属解析器（心跳自愈回读 scope）。
+	// Resolver is the shared ownership resolver (heartbeat self-healing reads back the scope).
 	Resolver cluster.OwnerStore
-	// OwnerStats 返回 instance -> 持有 agent 数（共享归属表聚合）。
+	// OwnerStats returns instance -> number of held agents (aggregated from the shared ownership table).
 	OwnerStats func(ctx context.Context) map[string]int64
-	// ListAgentOwners 返回 TTL 内全部归属记录（集群模式 agent 列表
-	// 的全集来源；本地 registry 只含本实例连接）。
+	// ListAgentOwners returns all ownership records within the TTL (the full
+	// source for the cluster-mode agent list; the local registry only holds
+	// connections of this instance).
 	ListAgentOwners func(ctx context.Context) ([]cluster.AgentOwnerRecord, error)
 }

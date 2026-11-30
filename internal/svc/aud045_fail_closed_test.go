@@ -20,8 +20,9 @@ import (
 
 const aud045TestSecret = "test-secret-aud045-fail-closed"
 
-// newAud045Context 构造带真实 AdminModel 的中间件上下文，server.mode 显式
-// 指定；CROUPIER_MODE/CROUPIER_ENV 清零，令环境信号只由 mode 驱动。
+// newAud045Context builds a middleware context with a real AdminModel; server.mode is
+// set explicitly and CROUPIER_MODE/CROUPIER_ENV are cleared so environment signals come
+// only from mode.
 func newAud045Context(t *testing.T, mode string) (*ServiceContext, *AuthMiddleware) {
 	t.Helper()
 	svcCtx := newSvcTestContext(t)
@@ -31,9 +32,10 @@ func newAud045Context(t *testing.T, mode string) (*ServiceContext, *AuthMiddlewa
 	return svcCtx, NewAuthMiddlewareImpl(svcCtx)
 }
 
-// aud045CloseDB 关闭底层 sql.DB：后续模型查询一律返回真实错误，用来模拟
-// 「认证关键查询打到故障存储」这一形态。gorm.DB 句柄仍非 nil，模型不会走
-// 「未装配 → 整段跳过」的兼容分支。
+// aud045CloseDB closes the underlying sql.DB: all later model queries return real errors,
+// simulating the "auth-critical queries hitting failing storage" shape. The gorm.DB handle
+// stays non-nil, so models do not take the "not wired up -> skip the whole section"
+// compat branch.
 func aud045CloseDB(t *testing.T, svcCtx *ServiceContext) {
 	t.Helper()
 	sqlDB, err := svcCtx.DB.DB()
@@ -41,8 +43,9 @@ func aud045CloseDB(t *testing.T, svcCtx *ServiceContext) {
 	require.NoError(t, sqlDB.Close())
 }
 
-// TestAuthMiddleware_Aud045_TokenVersionStorageFailure 令牌版本查询故障：
-// 生产信号在场必须 fail-closed（401），测试/精简模式保留可用性优先兼容。
+// TestAuthMiddleware_Aud045_TokenVersionStorageFailure token version query failure:
+// production signals must fail closed (401); test/lean modes keep the availability-first
+// compatibility bypass.
 func TestAuthMiddleware_Aud045_TokenVersionStorageFailure(t *testing.T) {
 	defer jwtutil.ResetGlobalSecretForTesting(aud045TestSecret)()
 
@@ -84,8 +87,9 @@ func TestAuthMiddleware_Aud045_TokenVersionStorageFailure(t *testing.T) {
 	}
 }
 
-// TestAuthMiddleware_Aud045_OTPStorageFailure OTP 状态查询故障：生产信号在场
-// 按「未启用」处理 → mfaGate 拦截（403 mfa_required）；测试模式兼容放行。
+// TestAuthMiddleware_Aud045_OTPStorageFailure OTP status query failure: with production
+// signals it is treated as "not enabled" -> mfaGate blocks (403 mfa_required); in test
+// mode the compatibility bypass lets it pass.
 func TestAuthMiddleware_Aud045_OTPStorageFailure(t *testing.T) {
 	for _, tc := range []struct {
 		mode   string
@@ -124,8 +128,9 @@ func TestAuthMiddleware_Aud045_OTPStorageFailure(t *testing.T) {
 	}
 }
 
-// TestAuthorizeScope_Aud045_ScopeModelErrorFailsClosed scope 模型故障回归：
-// 已授权账号在存储故障下必须被拒绝，绝不因查询失败而放行。
+// TestAuthorizeScope_Aud045_ScopeModelErrorFailsClosed scope model failure regression:
+// an authorized account must be rejected under storage failure, never let through due to
+// a query error.
 func TestAuthorizeScope_Aud045_ScopeModelErrorFailsClosed(t *testing.T) {
 	svcCtx := newSvcTestContext(t)
 	svcCtx.Config = config.Config{Server: config.ServerConfig{Mode: "prod"}}
@@ -140,10 +145,10 @@ func TestAuthorizeScope_Aud045_ScopeModelErrorFailsClosed(t *testing.T) {
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Set("adminID", admin.ID)
 
-	// 对照组：授权 scope 存在时放行
+	// Control group: allow when the authorized scope exists
 	assert.NoError(t, authorizeScope(ctx, svcCtx, c, "demo", "prod"), "健康库 + 已授权 scope 必须放行")
 
-	// 存储故障：角色查询与 scope 查询全部失败 → 必须拒绝
+	// Storage failure: both role query and scope query fail -> must reject
 	aud045CloseDB(t, svcCtx)
 	require.Error(t, authorizeScope(ctx, svcCtx, c, "demo", "prod"),
 		"存储故障时 scope 校验必须拒绝，不能回退为放行")

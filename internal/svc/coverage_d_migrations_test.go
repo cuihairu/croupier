@@ -1,12 +1,12 @@
 package svc
 
-// D 批覆盖补齐（migrations.go 0032-0035 四个迁移的错误分支）。完全复用
-// C 批两类确定性注入（coverage_c_migrations_test.go）：
-//  1. 全查询失败连接 → wrapGorm err 透传分支；
-//  2. PRAGMA query_only 拒写连接 → CreateTable / AddColumn 失败分支。
-// 0032/0033/0035 迁移体是 NewGoMigration 内联闭包，经导出字段
-// UpFnNoTxContext（goose 对 RunDB 的映射）直调；0034 体本身抽出为
-// migrateProviderMetadataTable 可直调。
+// Batch D coverage backfill (error branches of the four migrations 0032-0035 in migrations.go).
+// Fully reuses the two kinds of deterministic injection from batch C (coverage_c_migrations_test.go):
+//  1. a connection where every query fails -> wrapGorm err propagation branch;
+//  2. a write-refusing connection (PRAGMA query_only) -> CreateTable / AddColumn failure branches.
+// The 0032/0033/0035 migration bodies are NewGoMigration inline closures, invoked
+// directly via the exported field UpFnNoTxContext (goose's mapping of RunDB); the
+// 0034 body is extracted as migrateProviderMetadataTable and callable directly.
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 探针失败连接：四个迁移体的 wrapGorm err 透传分支。
+// Probe-failing connection: the wrapGorm err propagation branch of all four migration bodies.
 func TestCoverageD_Migrations_WrapGormProbeError(t *testing.T) {
 	db := probeFailingDBC()
 	t.Cleanup(func() { _ = db.Close() })
@@ -37,7 +37,7 @@ func TestCoverageD_Migrations_WrapGormProbeError(t *testing.T) {
 	require.Error(t, mig35.UpFnNoTxContext(ctx, db))
 }
 
-// 0032：admin_otp_recovery_codes 缺表 → CreateTable 失败（query_only 拒写）。
+// 0032: admin_otp_recovery_codes table missing -> CreateTable fails (query_only refuses writes).
 func TestCoverageD_Mig0032_CreateTableError(t *testing.T) {
 	db := openSharedMemSQLiteC(t)
 	sqlDB := writeRefusingSQLiteDBC(t, db)
@@ -49,7 +49,7 @@ func TestCoverageD_Mig0032_CreateTableError(t *testing.T) {
 	require.Contains(t, err.Error(), "0032")
 }
 
-// 0033：admins 表存在但缺密码策略两列 → AddColumn 失败。
+// 0033: admins table exists but the two password-policy columns are missing -> AddColumn fails.
 func TestCoverageD_Mig0033_AddColumnError(t *testing.T) {
 	db := openSharedMemSQLiteC(t)
 	require.NoError(t, db.AutoMigrate(&model.Admin{}))
@@ -64,7 +64,7 @@ func TestCoverageD_Mig0033_AddColumnError(t *testing.T) {
 	require.Contains(t, err.Error(), "0033")
 }
 
-// 0034：provider_metadata 缺表 → CreateTable 失败。
+// 0034: provider_metadata table missing -> CreateTable fails.
 func TestCoverageD_Mig0034_CreateTableError(t *testing.T) {
 	db := openSharedMemSQLiteC(t)
 	sqlDB := writeRefusingSQLiteDBC(t, db)
@@ -74,7 +74,7 @@ func TestCoverageD_Mig0034_CreateTableError(t *testing.T) {
 	require.Contains(t, err.Error(), "0034")
 }
 
-// 0035：bug_ticket_links 缺表 → CreateTable 失败。
+// 0035: bug_ticket_links table missing -> CreateTable fails.
 func TestCoverageD_Mig0035_CreateTableError(t *testing.T) {
 	db := openSharedMemSQLiteC(t)
 	sqlDB := writeRefusingSQLiteDBC(t, db)

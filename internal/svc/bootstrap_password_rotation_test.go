@@ -17,8 +17,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// rotationLogCapture 捕获 slog 记录：消息进 buf（断言「打印一次」标记），
-// password 属性结构化截存（避免从格式化文本反解析）。
+// rotationLogCapture captures slog records: messages go to buf (to assert the "printed once" marker),
+// while the password attribute is stored structurally (to avoid parsing formatted text).
 type rotationLogCapture struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -47,8 +47,8 @@ func (c *rotationLogCapture) String() string {
 	return c.buf.String()
 }
 
-// newRotationSeedContext 构造最小 seed 环境并安装 slog 捕获
-// （验证「生成口令打印一次」用）。返回捕获器；capture 为 nil 表示不捕获。
+// newRotationSeedContext builds a minimal seed environment and installs slog capture
+// (used to verify the generated password is printed once). It returns the capture; nil means no capture.
 func newRotationSeedContext(t *testing.T, adminsJSON string, capture *rotationLogCapture) *ServiceContext {
 	t.Helper()
 
@@ -94,12 +94,12 @@ func TestSeedBootstrapAdminsRotatesFactoryDefaultPassword(t *testing.T) {
 		t.Fatalf("seedBootstrapAdmins failed: %v", err)
 	}
 
-	// 出厂默认口令不得再通过登录校验（同时隐含 admin 行已被播种）
+	// The factory default password must no longer pass login validation (which also implies the admin row was seeded)
 	if _, err := ctx.AdminModel.ValidatePassword(context.Background(), "admin", defaultBootstrapPassword); err == nil {
 		t.Fatalf("factory default password must not authenticate after rotation")
 	}
 
-	// 生成的随机口令在启动日志打印一次，且能通过登录校验
+	// The generated random password is printed once in the startup log and passes login validation
 	logText := capture.String()
 	marker := "BOOTSTRAP ADMIN PASSWORD"
 	if !strings.Contains(logText, marker) {

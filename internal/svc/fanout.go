@@ -42,8 +42,8 @@ const (
 // are reported as missing — the runtime lazily creates them on first access,
 // so the fan-out tool intentionally does not create them.
 func RunMigrationFanout(ctx context.Context, cfg config.Config, dryRun bool) ([]FanoutReport, error) {
-	// CLI 面 resolver：从配置 best-effort 构建密码箱（vault:// DSN 支持，
-	// todo 4251）；未启用/构建失败 → nil resolver，引用原样直通。
+	// CLI-side resolver: best-effort build a secret resolver from config (vault:// DSN support,
+	// todo 4251); if disabled or construction fails -> nil resolver, references pass through unchanged.
 	secrets := vault.NewResolver(newVaultProvider(cfg))
 	driver, metaDSN, err := resolveDriverAndDSN(cfg, secrets)
 	if err != nil {

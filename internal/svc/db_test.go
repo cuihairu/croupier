@@ -510,11 +510,11 @@ func searchSubstring(s, substr string) bool {
 	return false
 }
 
-// C-009：建库 DDL 的 dbName 必须过严格标识符白名单（[A-Za-z0-9_-]），
-// 仅引号包裹（反引号/双引号/方括号）不是转义——各方言各有断句字符。
+// C-009: the dbName used in database-creation DDL must pass a strict identifier allowlist ([A-Za-z0-9_-]);
+// quoting alone (backticks/double quotes/brackets) is not escaping - each dialect has its own terminator characters.
 func TestValidateDBName_Allowlist(t *testing.T) {
 	valid := []string{"game_demo_prod", "croupier", "Game-1", "a_1-Z", "x", "demo_prod_2026",
-		// 纯字母/连字符不是注入（无断句字符），仅属保留字/连字符形态——放行。
+		// plain letters/hyphens are not injection (no terminator characters), just reserved-word/hyphen forms - allowed.
 		"SELECT", "a--b"}
 	for _, name := range valid {
 		if err := validateDBName(name); err != nil {
@@ -533,10 +533,10 @@ func TestValidateDBName_Allowlist(t *testing.T) {
 	}
 }
 
-// C-009：create 函数在触碰 DSN/连接前先拒非法 dbName——用坏 DSN + 恶意
-// 名，返回须是校验错误而非 DSN 错误，证明校验先于一切 DDL/连接。
+// C-009: the create functions reject an invalid dbName before touching the DSN/connection - pass a bad DSN plus a
+// malicious name; the error returned must be a validation error, not a DSN error, proving validation precedes all DDL/connection work.
 func TestCreateDatabase_RejectsInvalidDBNameBeforeDSN(t *testing.T) {
-	bad := "game`db" // 反引号：MySQL 反引号包裹下可断句
+	bad := "game`db" // backtick: MySQL backtick quoting allows statement termination
 	cases := map[string]func(string, string) error{
 		"mysql":     createMySQLDatabase,
 		"postgres":  createPostgresDatabase,
