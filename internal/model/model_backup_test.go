@@ -166,7 +166,7 @@ func TestBackupModel_List(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// List all（首次声明即消费 total；items 在分页断言处才需要）
+	// List all (the first declaration consumes total; items is only needed at the pagination assertion)
 	var items []Backup
 	_, total, err := model.List(ctx, ListBackupsOptions{})
 	require.NoError(t, err)

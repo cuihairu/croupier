@@ -51,7 +51,7 @@ func TestGameReleaseModel_ListFilters(t *testing.T) {
 	assert.Equal(t, int64(3), total)
 	assert.Len(t, all, 3)
 
-	// 状态过滤
+	// Status filter
 	grayOnly, total, err := m.List(ctx, ReleaseQueryOptions{GameID: "demo", Env: "prod", Channel: "official", Platform: "android", Status: "gray", PaginationOptions: PaginationOptions{Page: 1, PageSize: 10}})
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), total)
@@ -92,14 +92,14 @@ func TestGameReleaseModel_TransitionSingleFull(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ReleaseStatusFull, upgraded.Status)
 
-	// 再推一个 full：旧的 full 应降为 archived
+	// Push another full: the old full should be demoted to archived
 	r2 := seedGameRelease(t, db, "testing", "2.0.0")
 	require.NoError(t, db.Model(r2).Update("status", "gray").Error)
 	upgraded2, err := m.Transition(ctx, r2.ID, ReleaseStatusFull, nil)
 	require.NoError(t, err)
 	assert.Equal(t, ReleaseStatusFull, upgraded2.Status)
 
-	// 旧的 1.0.0 已被降级
+	// The old 1.0.0 has been demoted
 	old, err := m.FindOne(ctx, full1.ID)
 	require.NoError(t, err)
 	assert.Equal(t, ReleaseStatusArchived, old.Status)
@@ -117,5 +117,5 @@ func TestGameReleaseModel_FindCandidates(t *testing.T) {
 	q := CheckUpdateQuery{GameID: "demo", Env: "prod", Channel: "official", Platform: "android"}
 	cands, err := m.FindCandidates(ctx, q)
 	require.NoError(t, err)
-	assert.NotEmpty(t, cands) // gray/full 都应入选
+	assert.NotEmpty(t, cands) // both gray and full should be selected
 }

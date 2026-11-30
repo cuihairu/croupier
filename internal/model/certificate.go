@@ -10,12 +10,12 @@ import (
 type Certificate struct {
 	gorm.Model
 	Domain         string     `gorm:"size:255;uniqueIndex"`
-	Port           int        `gorm:"default:443"` // 探测端口（监控模式）
+	Port           int        `gorm:"default:443"` // probe port (monitoring mode)
 	CertificatePEM string     `gorm:"type:text"`
 	PrivateKeyPEM  string     `gorm:"type:text"`
 	Issuer         string     `gorm:"size:255;index"`
-	Subject        string     `gorm:"size:255"` // 证书主体 CN/O
-	StartsAt       *time.Time // 证书 NotBefore（有效期自）
+	Subject        string     `gorm:"size:255"` // certificate subject CN/O
+	StartsAt       *time.Time // certificate NotBefore (valid from)
 	ExpiresAt      time.Time  `gorm:"index"`
 	Status         string     `gorm:"size:32;index"` // active, expiring, expired
 	LastCheckedAt  *time.Time `gorm:"index"`

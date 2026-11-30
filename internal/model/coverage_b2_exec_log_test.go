@@ -157,16 +157,16 @@ func TestB2TaskModels_DeleteBefore(t *testing.T) {
 	tm := NewTaskRunModel(runDB)
 	now := time.Now().UTC()
 	for i := 0; i < 3; i++ {
-		// CreatedAt 必须显式给 UTC：依赖 autoCreateTime 会落本地时区字符串，
-		// sqlite 文本比较下与 UTC cutoff 错位（TZ≠UTC 机器上 DeleteBefore 判 0 行）
+		// CreatedAt must be given explicitly as UTC: relying on autoCreateTime stores a local-timezone string,
+		// which misaligns with the UTC cutoff in sqlite's text comparison (DeleteBefore judges 0 rows on TZ≠UTC machines)
 		row := &TaskRun{TaskID: fmt.Sprintf("b2task-%d", i), GameID: "b2game", Status: "done"}
 		row.CreatedAt = now
-		// AUD-058：清理以终态时间 finished_at 划界，终态行须带终态时间
+		// AUD-058: cleanup is bounded by the terminal time finished_at, so terminal rows must carry a terminal time
 		fin := now
 		row.FinishedAt = &fin
 		require.NoError(t, tm.Create(ctx, row))
 	}
-	// AUD-058：未结束任务（finished_at NULL）超龄保留
+	// AUD-058: unfinished tasks (finished_at NULL) are retained past the cutoff
 	keep := &TaskRun{TaskID: "b2task-running", GameID: "b2game", Status: "running"}
 	keep.CreatedAt = now
 	require.NoError(t, tm.Create(ctx, keep))

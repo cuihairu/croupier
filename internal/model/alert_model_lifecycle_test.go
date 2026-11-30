@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// UpdateLifecycle 生命周期转换一次落库：status + message + details 同语句
-// 更新（探测窗口开/合转换消费方，internal/server/probe_lifecycle.go）。
+// UpdateLifecycle persists a lifecycle transition in one shot: status + message + details are updated
+// in a single statement (consumer of probe window open/close transitions, internal/server/probe_lifecycle.go).
 func TestAlertModelUpdateLifecycle(t *testing.T) {
 	ctx := context.Background()
 	db := setupAllModelsDB(t)
@@ -22,7 +22,7 @@ func TestAlertModelUpdateLifecycle(t *testing.T) {
 		GameID: "demo", Env: "prod",
 	}))
 
-	// 开窗 → 闭窗：status/message/details 同步刷新，不产生新行。
+	// Open window -> closed window: status/message/details refresh together, no new row.
 	newDetails := map[string]interface{}{
 		"windowKind": "recovered", "durationMs": 12000,
 		"recentFailures": []map[string]interface{}{{"err": "timeout"}},
@@ -41,12 +41,12 @@ func TestAlertModelUpdateLifecycle(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "timeout", first["err"])
 
-	// 空幂等键拒绝。
+	// Reject an empty idempotency key.
 	require.Error(t, m.UpdateLifecycle(ctx, " ", "resolved", "x", nil))
 }
 
-// details 的 datatypes.JSONMap 包装是序列化的硬要求：裸 map 直更不被驱动接受
-// （sqlite 报 unsupported type map）。回归锚：若有人改回裸 map，此测试即红。
+// Wrapping details in datatypes.JSONMap is a hard requirement for serialization: a raw map update is not accepted by the driver
+// (sqlite reports unsupported type map). Regression anchor: if anyone switches back to a raw map, this test fails.
 func TestAlertModelUpdateLifecycleJSONRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	db := setupAllModelsDB(t)

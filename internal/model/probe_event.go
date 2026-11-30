@@ -25,10 +25,10 @@ type ProbeEvent struct {
 	// Ownership class is snapshotted beside the raw payload so synthetic
 	// results can be filtered without decoding every protobuf row.
 	TargetCategory string `gorm:"size:32;index"`
-	// 原始事件字节（proto 序列化的 opsv1.AlertEvent）。不写 `type:blob`——
-	// blob 是 MySQL 专有类型，pg/mssql 无此类型（Migration Matrix 实证：
-	// pg SQLSTATE 42704、mssql Cannot find data type blob）；留空走 GORM
-	// 按驱动的 bytes 默认映射（mysql longblob / pg bytea / mssql varbinary(max)）。
+	// Raw event bytes (proto-serialized opsv1.AlertEvent). Do not set `type:blob`:
+	// blob is MySQL-specific and does not exist in pg/mssql (verified by the Migration Matrix:
+	// pg SQLSTATE 42704, mssql Cannot find data type blob); leave it empty to use GORM's
+	// driver-specific default mapping for bytes (mysql longblob / pg bytea / mssql varbinary(max)).
 	Payload []byte
 }
 

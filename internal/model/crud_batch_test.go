@@ -43,7 +43,7 @@ func TestBugModelCRUD(t *testing.T) {
 
 	fp, err := m.FindOpenByCrashFingerprint(ctx, "demo", "prod", "fp-1")
 	require.NoError(t, err)
-	assert.Equal(t, "fixed", fp.Status) // 已修——FindOpen 不再返回？看实现……可能只查 open
+	assert.Equal(t, "fixed", fp.Status) // fixed — FindOpen no longer returns it? Check the implementation... maybe it only queries open
 
 	list, total, err := m.List(ctx, BugQueryOptions{GameID: "demo", Env: "prod"})
 	require.NoError(t, err)
@@ -105,7 +105,7 @@ func TestToolLinkModelCRUD(t *testing.T) {
 
 func TestPlatformSettingModelCRUD(t *testing.T) {
 	db := newCRUDDb(t, &PlatformSetting{})
-	// PlatformSetting 通过 Upsert 写入
+	// PlatformSetting is written via Upsert
 	require.NoError(t, db.Where("key = ?", "test.key").Assign(PlatformSetting{Key: "test.key", Value: `"value"`, UpdatedBy: "admin"}).FirstOrCreate(&PlatformSetting{}).Error)
 
 	var ps PlatformSetting

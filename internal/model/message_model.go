@@ -28,12 +28,12 @@ type ListMessagesOptions struct {
 	Type     string
 	Status   dbenum.MessageStatus // -1 = no filter; 0 (unread) IS a valid filter
 	To       string
-	// Recipients 非空时按 recipient IN (...) 过滤（与 To 互斥；读侧受众
-	// 展开用——incident-reports §6 可见范围）。
+	// When Recipients is non-empty, filter by recipient IN (...) (mutually exclusive with To; used on the read side for
+	// audience expansion - incident-reports §6 visibility scope).
 	Recipients []string
-	// IncludeSource 非空时与 Recipients 并集：OR source = ?。类别通知的
-	//收件人是 leader 账号或兜底组，受众读侧需按 source 拉回整类通知再
-	//在 Go 按 scope 过滤。
+	// When IncludeSource is non-empty, union with Recipients: OR source = ?. For a category notification the
+	//recipient is a leader account or a fallback group; the audience read side must fetch the whole category by source and then
+	//filter by scope in Go.
 	IncludeSource string
 }
 

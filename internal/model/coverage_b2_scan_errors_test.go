@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// corruptScanRow 注入 created_at 为非法时间的行：Count 走 count(*) 不受影响，
-// Find 扫描 time.Time 失败，覆盖各 List 的 Find 错误分支。
+// corruptScanRow injects a row whose created_at is an invalid time: Count uses count(*) and is unaffected,
+// while Find fails to scan time.Time, covering the Find error branch of each List.
 func corruptScanRow(t *testing.T, table string, extraCols string, extraVals string) *gorm.DB {
 	t.Helper()
 	db := setupAllModelsDB(t)

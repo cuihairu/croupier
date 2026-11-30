@@ -36,7 +36,8 @@ func sampleContract() *FunctionContract {
 	}
 }
 
-// 同内容重注册（agent 重启场景）：updated_at 不变——跳过写。
+// Re-registering the same content (agent restart scenario): updated_at stays
+// unchanged — the write is skipped.
 func TestUpsertContract_NoChangeSkipsWrite(t *testing.T) {
 	db := newContractTestDB(t)
 	m := NewFunctionContractModel(db)
@@ -63,7 +64,7 @@ func TestUpsertContract_NoChangeSkipsWrite(t *testing.T) {
 	}
 }
 
-// schema 字节形态变化（键序/空格）但语义相同：跳过写。
+// schema byte-form change (key order / whitespace) but same semantics: skip write.
 func TestUpsertContract_ByteFormChangeSkipsWrite(t *testing.T) {
 	db := newContractTestDB(t)
 	m := NewFunctionContractModel(db)
@@ -86,7 +87,7 @@ func TestUpsertContract_ByteFormChangeSkipsWrite(t *testing.T) {
 	}
 }
 
-// 实质变化（risk 升级）：写入。
+// Real change (risk escalated): write.
 func TestUpsertContract_RealChangeWrites(t *testing.T) {
 	db := newContractTestDB(t)
 	m := NewFunctionContractModel(db)

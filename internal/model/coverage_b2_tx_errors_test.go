@@ -26,17 +26,17 @@ func TestB2AdminModel_Branches(t *testing.T) {
 	require.NoError(t, m.Create(ctx, admin, string(hashed)))
 	assert.NotEmpty(t, admin.PasswordHash)
 
-	// RecordLoginFailure：不存在 ID → First 报 ErrRecordNotFound。
+	// RecordLoginFailure: a non-existent ID makes First report ErrRecordNotFound.
 	_, _, rerr := m.RecordLoginFailure(ctx, 424242, 3, 0)
 	assert.Error(t, rerr)
 
-	// ValidatePassword：校验通过但 last_login 更新被触发器阻断（best-effort）。
+	// ValidatePassword: validation succeeds but the last_login update is blocked by the trigger (best-effort).
 	b2Trigger(t, db, `CREATE TRIGGER b2_stop_last_login BEFORE UPDATE OF last_login_at ON admins BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 	got, err := m.ValidatePassword(ctx, "b2admin", "secret-123")
 	require.NoError(t, err)
 	assert.NotNil(t, got)
 
-	// RecordLoginFailure：达到阈值后 locked_until 更新失败。
+	// RecordLoginFailure: after reaching the threshold the locked_until update fails.
 	b2Trigger(t, db, `CREATE TRIGGER b2_stop_locked BEFORE UPDATE OF locked_until ON admins BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 	_, _, err = m.RecordLoginFailure(ctx, admin.ID, 1, 0)
 	assert.Error(t, err)
@@ -117,8 +117,8 @@ func TestB2GameModel_TxErrors(t *testing.T) {
 		m := NewGameModel(db)
 		g := &Game{GameID: "b2g", Name: "G"}
 		require.NoError(t, m.Create(ctx, g))
-		// 游戏删除已改物理删除（Unscoped DELETE），拦截点随之从软删
-		// UPDATE deleted_at 改为 DELETE 语句本身，事务错误透传意图不变。
+		// Game deletion now uses a physical delete (Unscoped DELETE), so the interception point moved from the
+		// soft-delete UPDATE deleted_at to the DELETE statement itself; the intent of propagating transaction errors is unchanged.
 		b2Trigger(t, db, `CREATE TRIGGER b2_stop_game_del BEFORE DELETE ON games BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 		assert.Error(t, m.DeleteWithEnvBindings(ctx, g.ID, "b2g"))
 	})

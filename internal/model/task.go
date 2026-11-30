@@ -25,8 +25,8 @@ type TaskRun struct {
 	InputPayload      JSON   `gorm:"type:json"`
 	ResultPayload     JSON   `gorm:"type:json"`
 	ErrorMessage      string `gorm:"type:text"`
-	Actor             string `gorm:"size:128;index"` // 操作者（admin username）
-	Addr              string `gorm:"size:255"`       // Agent 服务地址
+	Actor             string `gorm:"size:128;index"` // Operator (admin username)
+	Addr              string `gorm:"size:255"`       // Agent service address
 	StartedAt         *time.Time
 	FinishedAt        *time.Time
 	CancelRequestedAt *time.Time

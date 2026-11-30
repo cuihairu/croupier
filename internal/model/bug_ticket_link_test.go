@@ -16,8 +16,8 @@ import (
 
 var bugLinkDBSeq uint64
 
-// newBugLinkTestDB 每用例独立 DSN：共享 cache=shared 的内存库会被同包其他
-// 用例污染（先例：TestFAQModel_ListCategories 的隔离 DSN 修正）。
+// newBugLinkTestDB uses a separate DSN per test case: a shared cache=shared in-memory DB can be
+// polluted by other test cases in the same package (precedent: the isolated DSN fix in TestFAQModel_ListCategories).
 func newBugLinkTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	name := fmt.Sprintf("buglink_%d", atomic.AddUint64(&bugLinkDBSeq, 1))
@@ -51,13 +51,13 @@ func TestBugTicketLink_IdempotentRelink(t *testing.T) {
 	m := NewBugModel(db)
 
 	require.NoError(t, m.LinkBugTicket(ctx, bug.ID, ticket.ID, "alice"))
-	// 重复关联同一对：幂等成功，不产生第二行
+	// Linking the same pair again: idempotent success, no second row
 	require.NoError(t, m.LinkBugTicket(ctx, bug.ID, ticket.ID, "bob"))
 
 	var links []BugTicketLink
 	require.NoError(t, db.Find(&links).Error)
 	require.Len(t, links, 1)
-	// 首次创建者的审计字段不被重复关联覆盖
+	// The first creator's audit fields are not overwritten by the duplicate link
 	assert.Equal(t, "alice", links[0].CreatedBy)
 }
 
@@ -87,7 +87,7 @@ func TestBugTicketLink_UnlinkIdempotent(t *testing.T) {
 
 	require.NoError(t, m.LinkBugTicket(ctx, bug.ID, ticket.ID, "alice"))
 	require.NoError(t, m.UnlinkBugTicket(ctx, bug.ID, ticket.ID))
-	// 解除不存在的关联同样是幂等 no-op（客户端重试安全）
+	// Unlinking a non-existent association is also an idempotent no-op (safe for client retries)
 	require.NoError(t, m.UnlinkBugTicket(ctx, bug.ID, ticket.ID))
 
 	var links []BugTicketLink
@@ -122,7 +122,7 @@ func TestBugTicketLink_DualListBriefs(t *testing.T) {
 	assert.Equal(t, BugStatusTriage, bugs[0].Status)
 	assert.Equal(t, "无关 bug", bugs[1].Title)
 
-	// 软删除的工单/缺陷不出现在对侧列表
+	// Soft-deleted tickets/bugs do not appear on the opposite side's list
 	require.NoError(t, db.Delete(&ticket).Error)
 	tickets, err = m.ListTicketsByBug(ctx, bug.ID)
 	require.NoError(t, err)

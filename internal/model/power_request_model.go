@@ -6,7 +6,7 @@ import "time"
 // target machines (OPS power management, docs/design/ops-power-management.md
 // §6). State machine: pending → executing → verifying → done/partial/failed,
 // with pending → rejected when the approval is denied. JSON keys are the
-// /ops/power contract surface (lowerCamelCase, 契约命名规则).
+// /ops/power contract surface (lowerCamelCase, contract naming rule).
 type PowerRequest struct {
 	ID uint `gorm:"primaryKey" json:"id"`
 	// RequestID is the stable public id.

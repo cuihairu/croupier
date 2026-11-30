@@ -25,7 +25,7 @@ type GameRelease struct {
 	Version  string `gorm:"size:64"`
 	Status   string `gorm:"size:32;index"`
 
-	// hotfix（热更资源包）| full（整包）| forced（强更配置）
+	// hotfix (hot-updated asset bundle) | full (full package) | forced (forced-update config)
 	Type string `gorm:"size:16"`
 
 	// Artifact stored in objstore; set by the artifact upload endpoint.
@@ -290,8 +290,8 @@ func (m *GameReleaseModel) FindByVersion(ctx context.Context, gameID, env, chann
 }
 
 // RandomSeedHex generates a fresh gray bucket seed.
-// Go≥1.24 起 crypto/rand.Read 永不返回错误（失败直接 fatal crash），
-// 因此无时间戳回退分支。
+// Since Go 1.24, crypto/rand.Read never returns an error (failure causes a
+// fatal crash), so there is no timestamp fallback branch.
 func RandomSeedHex() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)

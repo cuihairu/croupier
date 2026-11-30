@@ -68,7 +68,7 @@ func (m *TermDictionaryModel) Upsert(ctx context.Context, item *TermDictionary) 
 		Where("domain = ? AND alias = ?", item.Domain, item.Alias).
 		First(&existing).Error
 	if findErr == nil {
-		// map 形式的 Updates 不经过 serializer，需手动序列化。
+		// Updates in map form do not go through the serializer, so manual serialization is required.
 		updates := map[string]any{
 			"term_key":   item.TermKey,
 			"sort_order": item.SortOrder,

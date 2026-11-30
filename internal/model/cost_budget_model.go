@@ -8,13 +8,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// CostBudget 是 OPS-007 月度预算配置（每 game/env 一条）。
+// CostBudget is the OPS-007 monthly budget configuration (one per game/env).
 type CostBudget struct {
 	ID         uint   `gorm:"primaryKey"`
 	GameID     string `gorm:"size:64;uniqueIndex:idx_cost_budget_scope;not null"`
 	Env        string `gorm:"size:64;uniqueIndex:idx_cost_budget_scope;not null"`
 	MonthlyUSD float64
-	// NotifyChannelsJSON 通知渠道（站内/herald 等），JSON 数组。
+	// NotifyChannelsJSON notification channels (in-app/herald, etc.), JSON array.
 	NotifyChannelsJSON string `gorm:"type:text"`
 	UpdatedBy          string `gorm:"size:64"`
 	UpdatedAt          time.Time

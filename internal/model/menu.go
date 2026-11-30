@@ -26,9 +26,9 @@ type MenuItem struct {
 	Icon       string         `gorm:"size:64" json:"icon,omitempty"`
 	SortOrder  int            `gorm:"default:0" json:"sortOrder"`
 	Permission string         `gorm:"size:128" json:"permission,omitempty"`
-	// IsVisible 不带 default 标签：GORM 会对带 default 的字段在零值时省略
-	// INSERT 列，导致显式 false 被数据库默认值 true 覆盖；可见性默认值由
-	// service 层按「未提供即为 true」处理。
+	// IsVisible has no default tag: GORM omits fields with a default tag from the
+	// INSERT column when they are zero-valued, so an explicit false is overwritten by the database default true; the visibility default is
+	// handled at the service layer as "true when not provided".
 	IsVisible bool `gorm:"not null" json:"isVisible"`
 }
 
@@ -46,8 +46,8 @@ func (m *MenuItem) GetLabels() map[string]string {
 }
 
 // SetLabels sets the labels from LocalizedText.
-// map[string]string 的 json.Marshal 恒成功、无出错路径；error 返回值仅为
-// 保持与 PageSpec.SetTitle 等既有模型助手签名一致而保留，恒返回 nil。
+// json.Marshal of map[string]string always succeeds and has no error path; the error return is kept
+// only to match the signatures of existing model helpers such as PageSpec.SetTitle, and always returns nil.
 func (m *MenuItem) SetLabels(labels map[string]string) error {
 	b, _ := json.Marshal(labels)
 	m.Labels = string(b)

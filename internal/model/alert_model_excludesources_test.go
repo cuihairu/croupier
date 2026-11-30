@@ -8,8 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// /ops/alerts 是基础设施告警中心：ExcludeSources 过滤业务来源
-// （contract 域 schema 破坏性变更），不与基础设施告警混排。
+// /ops/alerts is the infrastructure alert center: ExcludeSources filters out
+// business sources (contract-domain schema breaking changes) so they are not
+// mixed with infrastructure alerts.
 func TestAlertModelListExcludeSources(t *testing.T) {
 	ctx := context.Background()
 	db := setupAllModelsDB(t)
@@ -35,7 +36,7 @@ func TestAlertModelListExcludeSources(t *testing.T) {
 	assert.True(t, sources["dbmon"])
 	assert.False(t, sources["contract"], "业务告警不应出现在基础设施告警列表")
 
-	// Source 正向过滤与 ExcludeSources 组合仍生效
+	// Positive Source filter combined with ExcludeSources still applies
 	onlyRule, _, err := m.List(ctx, ListAlertsOptions{Source: "alertrule", ExcludeSources: []string{"contract"}})
 	require.NoError(t, err)
 	assert.Len(t, onlyRule, 1)

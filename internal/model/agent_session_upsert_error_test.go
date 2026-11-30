@@ -1,7 +1,7 @@
-// 覆盖目标：AgentSessionModel.Upsert 与 toDBSession 的序列化错误分支。
-// registry.ProviderSession.OpenAPIDoc 是 json.RawMessage，内容非法时
-// json.Marshal 会报错（appendCompact 校验失败），这是 toDBSession 唯一
-// 可达的失败路径。
+// Coverage target: the serialization error branches of AgentSessionModel.Upsert and toDBSession.
+// registry.ProviderSession.OpenAPIDoc is a json.RawMessage; when its content is malformed
+// json.Marshal fails (appendCompact validation fails), and this is
+// the only reachable failure path of toDBSession.
 package model
 
 import (

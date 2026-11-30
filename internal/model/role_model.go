@@ -54,7 +54,7 @@ func (m *RoleModel) Update(ctx context.Context, id uint, updates map[string]inte
 
 // Delete hard-deletes a role. Hard delete by design: roles.name has a physical
 // unique index, so a soft-deleted row would block recreating the same role
-// name with a duplicate-key 500（同 fd88b420f 软删占索引族问题的漏网表）.
+// name with a duplicate-key 500 (same fd88b420f soft-delete-index-family issue; a missed table).
 func (m *RoleModel) Delete(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).Unscoped().Delete(&Role{}, id).Error
 }

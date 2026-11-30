@@ -51,7 +51,7 @@ func TestHotpatchModelCRUDAndTransition(t *testing.T) {
 	// Update
 	require.NoError(t, m.Update(ctx, hp.ID, map[string]interface{}{"target_selector": "[]"}))
 
-	// Transition 合法链：draft → approved → rolling
+	// Transition valid chain: draft -> approved -> rolling
 	upgraded, err := m.Transition(ctx, hp.ID, "approved", nil)
 	require.NoError(t, err)
 	assert.Equal(t, "approved", upgraded.Status)
@@ -60,7 +60,7 @@ func TestHotpatchModelCRUDAndTransition(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "rolling", upgraded.Status)
 
-	// 非法迁移
+	// Invalid transition
 	_, err = m.Transition(ctx, hp.ID, "draft", nil)
 	assert.Error(t, err)
 
@@ -71,14 +71,14 @@ func TestHotpatchModelCRUDAndTransition(t *testing.T) {
 	assert.Equal(t, int64(2), total)
 	assert.Len(t, list, 2)
 
-	// CanHotpatchTransition 状态机
+	// CanHotpatchTransition state machine
 	assert.True(t, CanHotpatchTransition("draft", "approved"))
 	assert.False(t, CanHotpatchTransition("draft", "applied"))
 	assert.True(t, CanHotpatchTransition("rolling", "rolling"))
 }
 
-// 设计债回归：HotpatchSeedHex 的 crypto/rand.Read 回退分支在 Go≥1.24
-// 不可达已删除——返回值必须恒为 16 位 hex（8 字节），且两次调用不同。
+// Design debt regression: the crypto/rand.Read fallback branch of HotpatchSeedHex is
+// unreachable on Go>=1.24 and was removed - the return value must always be 16 hex chars (8 bytes) and must differ between calls.
 func TestHotpatchSeedHex(t *testing.T) {
 	s1 := HotpatchSeedHex()
 	s2 := HotpatchSeedHex()

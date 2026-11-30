@@ -81,8 +81,8 @@ func (m *AdminModel) FindByUsername(ctx context.Context, username string) (*Admi
 	return &admin, nil
 }
 
-// FindEmailsByDomain 返回同域已注册邮箱（忽略软删行；#51c 注册别名归一
-// 查重用——admins 表量级小，LIKE 扫描可接受）。只取 email 列。
+// FindEmailsByDomain returns registered emails in the same domain (ignoring soft-deleted rows;
+// #51c registration alias normalization dedup check — admins is small, so a LIKE scan is acceptable). Only the email column is fetched.
 func (m *AdminModel) FindEmailsByDomain(ctx context.Context, domain string) ([]string, error) {
 	var emails []string
 	err := m.db.WithContext(ctx).Model(&Admin{}).Unscoped().
@@ -98,7 +98,7 @@ func (m *AdminModel) Update(ctx context.Context, id uint, updates map[string]int
 
 // Delete hard-deletes an admin by ID. Hard delete by design: admins.username
 // has a physical unique index, so a soft-deleted row would block recreating
-// the same username with a duplicate-key 500（同 fd88b420f 软删占索引族问题）.
+// the same username with a duplicate-key 500 (same soft-deleted-row-occupies-unique-index issue as fd88b420f).
 func (m *AdminModel) Delete(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).Unscoped().Delete(&Admin{}, id).Error
 }

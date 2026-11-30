@@ -12,9 +12,10 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// TestHotpatchModel_AppendResult_MultiAgent 回归：AppendResult 语义是
-// per-agent last-wins 的跨 agent 累积——第二个 agent 上报不得静默丢弃
-// 第一个 agent 的存量结果（曾因漏反序列化只留最后一条）。
+// TestHotpatchModel_AppendResult_MultiAgent regression: AppendResult semantics
+// are cross-agent accumulation with per-agent last-wins — the second agent's
+// report must not silently discard the first agent's stored result (a missing
+// deserialization once left only the last entry).
 func TestHotpatchModel_AppendResult_MultiAgent(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/hotpatch.db"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),

@@ -271,8 +271,8 @@ func (m *FunctionModel) BatchDeleteFunctions(ctx context.Context, functionIDs []
 }
 
 // BatchCopyFunctions copies multiple functions.
-// 单条失败进 failedIDs 供调用方展示，无整体错误——设计债修复：旧签名
-// 的 error 返回值恒为 nil（所有失败都被吞进 failedIDs），已从签名删除。
+// Individual failures go into failedIDs for the caller to display, with no overall error — design debt fix:
+// the old signature's error return was always nil (all failures were swallowed into failedIDs), so it was removed from the signature.
 func (m *FunctionModel) BatchCopyFunctions(ctx context.Context, functionIDs []string) (int, []string, []string) {
 	if len(functionIDs) == 0 {
 		return 0, nil, nil

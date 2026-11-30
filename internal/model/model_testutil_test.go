@@ -13,9 +13,12 @@ import (
 
 // Split from model_test.go; test bodies moved verbatim.
 
-// modelTestDBSeq 给每次调用发互不重名的内存库。匿名 file::memory:?cache=shared
-// 全进程共用一个实例：-count=3 下上一遍连接关尽即销毁，但同包其他用例的池仍开着
-// 时会命中上一遍残留数据（admins.username 唯一约束冲突）。
+// modelTestDBSeq hands out a distinct in-memory database name per call. An
+// anonymous file::memory:?cache=shared name is shared by one instance for the
+// whole process: under -count=3 the previous round is destroyed once all its
+// connections close, but a pool still open in another test of this package
+// can hit the leftovers of the previous round (admins.username unique
+// constraint conflict).
 var modelTestDBSeq atomic.Int64
 
 func modelTestDBName() string {

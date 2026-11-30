@@ -240,8 +240,8 @@ func (m *HotpatchModel) AppendResult(ctx context.Context, id uint, r HotpatchRes
 		}
 		var results []HotpatchResult
 		if len(hp.Results) > 0 {
-			// 反序列化存量结果：AppendResult 语义是 per-agent last-wins 的
-			// 跨 agent 累积，漏掉这句会把其他 agent 已上报的结果静默丢掉。
+			// Deserialize existing results: AppendResult is per-agent last-wins
+			// accumulated across agents; skipping this would silently drop results reported by other agents.
 			if err := json.Unmarshal(hp.Results, &results); err != nil {
 				return fmt.Errorf("unmarshal existing results: %w", err)
 			}
@@ -257,7 +257,7 @@ func (m *HotpatchModel) AppendResult(ctx context.Context, id uint, r HotpatchRes
 		if !replaced {
 			results = append(results, r)
 		}
-		// HotpatchResult 为纯 string 字段结构体，Marshal 恒成功，err 分支为死代码已删。
+		// HotpatchResult is a struct of pure string fields; Marshal always succeeds, so the removed err branch was dead code.
 		bytes, _ := json.Marshal(results)
 		return tx.Model(&Hotpatch{}).Where("id = ?", id).
 			Update("results", bytes).Error
@@ -279,8 +279,8 @@ func (h *Hotpatch) BucketHit(nodeID string) bool {
 }
 
 // HotpatchSeedHex generates a rollout seed.
-// Go≥1.24 起 crypto/rand.Read 永不返回错误（失败直接 fatal crash），
-// 因此无时间戳回退分支。
+// Since Go≥1.24 crypto/rand.Read never returns an error (a failure aborts the process directly),
+// so there is no timestamp fallback branch.
 func HotpatchSeedHex() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)

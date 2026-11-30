@@ -72,7 +72,8 @@ func TestSeedIncidentReportSchedules_Idempotent(t *testing.T) {
 	if _, err := SeedIncidentReportSchedules(context.Background(), m, next); err != nil {
 		t.Fatalf("first seed: %v", err)
 	}
-	// 用户改名/改 cron 的自定义行不被覆盖；重复播种零新增。
+	// Custom rows the user renamed or re-croned are not overwritten; repeated
+	// seeding adds zero rows.
 	if err := m.UpdateSchedule(context.Background(), 1, map[string]interface{}{"cron_expr": "0 10 * * 1"}); err != nil {
 		t.Fatalf("customize: %v", err)
 	}
@@ -97,7 +98,8 @@ func TestSeedIncidentReportSchedules_MissingTableSkips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	// 无 AutoMigrate：表不存在（multiGame meta 库形态）——静默零播种。
+	// No AutoMigrate: the table does not exist (multiGame meta-db shape) —
+	// seeding silently stays at zero.
 	n, err := SeedIncidentReportSchedules(context.Background(), NewTaskScheduleModel(db), nil)
 	if err != nil {
 		t.Fatalf("seed on tableless db must not error: %v", err)
@@ -105,7 +107,7 @@ func TestSeedIncidentReportSchedules_MissingTableSkips(t *testing.T) {
 	if n != 0 {
 		t.Fatalf("seeded = %d, want 0", n)
 	}
-	// nil model 兜底不 panic。
+	// nil model fallback must not panic.
 	if n, err := SeedIncidentReportSchedules(context.Background(), nil, nil); err != nil || n != 0 {
 		t.Fatalf("nil model: n=%d err=%v", n, err)
 	}

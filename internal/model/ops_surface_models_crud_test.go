@@ -1,8 +1,8 @@
 package model
 
-// ops 面（incident/db_source/deployment/runbook/provision/task/external
-// token/probe event）模型层 CRUD 补测：这些方法此前无任何用例触达。
-// 统一 sqlite 内存库 + AutoMigrate；:memory: 每池连接是独立空库，钉单连接。
+// Missing CRUD coverage for the ops surface (incident/db_source/deployment/runbook/provision/task/external
+// token/probe event) models: these methods had no test coverage before.
+// Use one sqlite in-memory DB + AutoMigrate; with :memory: each pooled connection is an independent empty DB, so pin a single connection.
 
 import (
 	"context"
@@ -156,8 +156,8 @@ func TestDBSourceOwnerScopedQueries(t *testing.T) {
 	for _, r := range rows {
 		require.NoError(t, db.Create(r).Error)
 	}
-	// Enabled 带 default:true tag，Create 时零值会被默认值顶掉，
-	// 停用必须走显式 Update。
+	// Enabled carries a default:true tag, so the zero value is overridden by the default on Create;
+	// Disabling must go through an explicit Update.
 	require.NoError(t, m.Update(ctx, rows[2].ID, map[string]interface{}{"enabled": false}))
 
 	mine, err := m.ListByOwner(ctx, "ag-1")

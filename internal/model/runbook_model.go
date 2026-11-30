@@ -131,9 +131,9 @@ func (m *RunbookRunModel) ListByRunbook(ctx context.Context, gameID, env, runboo
 	return out, err
 }
 
-// ListRunning 返回 started_at 早于 olderThan 且仍为 running 的运行行。启动恢复
-// 用：进程重启前遗留的终态持久化失败行。限定 olderThan 避免多实例下把另一实例
-// 仍在执行的运行误判为遗留。
+// ListRunning returns run rows whose started_at is earlier than olderThan and are still running.
+// Used for startup recovery: rows left behind when final-state persistence failed before a process restart.
+// The olderThan bound avoids mistaking a run still being executed by another instance for a leftover in multi-instance deployments.
 func (m *RunbookRunModel) ListRunning(ctx context.Context, olderThan time.Time) ([]RunbookRun, error) {
 	var out []RunbookRun
 	err := m.db.WithContext(ctx).
@@ -143,7 +143,7 @@ func (m *RunbookRunModel) ListRunning(ctx context.Context, olderThan time.Time) 
 	return out, err
 }
 
-// UpdateStatus 终态写回：status/currentStep/stepsResult/error/finishedAt。
+// UpdateStatus writes back the final state: status/currentStep/stepsResult/error/finishedAt.
 func (m *RunbookRunModel) UpdateStatus(ctx context.Context, id uint, status string, currentStep int, stepsResultJSON, errMsg string) error {
 	if id == 0 {
 		return errors.New("runbook run id required")

@@ -22,8 +22,8 @@ func b2OpenFileDB(t *testing.T, path string) *gorm.DB {
 	return db
 }
 
-// newReadOnlyDB 先以可写连接准备库结构，再以 mode=ro 只读重开：
-// 读操作正常、一切 DDL/DML 失败，用于覆盖迁移错误分支。
+// newReadOnlyDB first prepares the schema with a writable connection, then reopens read-only with mode=ro:
+// reads work while all DDL/DML fails, used to cover migration error branches.
 func newReadOnlyDB(t *testing.T, setup func(w *gorm.DB)) *gorm.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "b2ro.db")

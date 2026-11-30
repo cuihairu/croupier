@@ -171,8 +171,8 @@ func TestFAQModel_UpsertCategory(t *testing.T) {
 }
 
 func TestFAQModel_ListCategories(t *testing.T) {
-	// setupFAQTestDB 用的是全局共享内存库（cache=shared），其他 FAQ 用例的
-	// 行会污染聚合断言——此处按库内先例开独占 DSN 验证精确计数/排除语义
+	// setupFAQTestDB uses a globally shared in-memory DB (cache=shared), so rows from
+	// other FAQ cases pollute aggregate assertions - follow the in-file precedent and use an exclusive DSN to verify exact count/exclusion semantics
 	db, err := gorm.Open(
 		sqlite.Open(fmt.Sprintf("file:faq_listcat_%d?mode=memory&cache=shared", time.Now().UnixNano())),
 		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)},
@@ -182,8 +182,8 @@ func TestFAQModel_ListCategories(t *testing.T) {
 	model := NewFAQModel(db)
 	ctx := context.Background()
 
-	// Create FAQs in different categories；#22：未分类（空串）不得进入
-	// 聚合选项——List 里 category='' 是「不过滤」语义，会出现假选项
+	// Create FAQs in different categories; #22: uncategorized (empty string) must not enter
+	// aggregate options - in List, category='' means "no filter" and would produce a fake option
 	faqs := []*FAQ{
 		{Question: "Q1", Answer: "A1", Category: "general"},
 		{Question: "Q2", Answer: "A2", Category: "general"},
@@ -205,7 +205,7 @@ func TestFAQModel_ListCategories(t *testing.T) {
 		names = append(names, c.Name)
 	}
 	assert.ElementsMatch(t, []string{"general", "technical"}, names)
-	// count 随 category 聚合（general=2 > technical=1，Order count DESC）
+	// count aggregates by category (general=2 > technical=1, Order count DESC)
 	assert.Equal(t, "general", categories[0].Name)
 	assert.Equal(t, 2, categories[0].Count)
 }

@@ -606,7 +606,7 @@ func TestCapabilitySemanticsModel_UpsertSkipsBumpWhenContentUnchanged(t *testing
 	require.Equal(t, 1, sem.Version)
 	firstUpdated := sem.UpdatedAt
 
-	// 同内容重注册：版本不得自增，行也不应被触碰（UpdatedAt 不刷新）。
+	// Re-registering the same content: the version must not bump and the row must not be touched (UpdatedAt is not refreshed).
 	time.Sleep(10 * time.Millisecond)
 	again := &CapabilitySemantics{
 		GameID: "g", Env: "e", ResourceKey: "player",
@@ -621,7 +621,7 @@ func TestCapabilitySemanticsModel_UpsertSkipsBumpWhenContentUnchanged(t *testing
 	assert.True(t, firstUpdated.Equal(again.UpdatedAt),
 		"content-unchanged upsert must not refresh UpdatedAt")
 
-	// 内容真变：版本 +1 且报 changed。
+	// Real content change: version +1 and changed is reported.
 	changed2 := &CapabilitySemantics{
 		GameID: "g", Env: "e", ResourceKey: "player",
 		IdentityField: "id", Source: "sdk_explicit",
@@ -634,8 +634,8 @@ func TestCapabilitySemanticsModel_UpsertSkipsBumpWhenContentUnchanged(t *testing
 		"real content change must bump the semantics row version")
 }
 
-// BUG-031 第四病灶：Provenance 条目内嵌 updatedAt/updatedBy（每次重建刷新，
-// normalizer/provenance.go），属生命周期元数据——不得改变稳定内容 digest。
+// BUG-031 fourth issue: Provenance entries embed updatedAt/updatedBy (refreshed on every rebuild,
+// normalizer/provenance.go), which is lifecycle metadata - it must not change the stable content digest.
 func TestCapabilitySemanticsDigest_ProvenanceVolatileKeysIgnored(t *testing.T) {
 	prov := func(updatedAt string) JSON {
 		return JSON(`{"createID":{"field":"createID","value":17,"source":"sdk_explicit",` +
@@ -652,7 +652,7 @@ func TestCapabilitySemanticsDigest_ProvenanceVolatileKeysIgnored(t *testing.T) {
 	assert.Equal(t, base.StableContentDigest(), later.StableContentDigest(),
 		"provenance updatedAt/updatedBy are lifecycle metadata — must not change digest")
 
-	// 实质内容变化（status 翻转）仍必须改变 digest
+	// A real content change (status flip) must still change the digest
 	changed := *base
 	changed.Provenance = JSON(`{"createID":{"field":"createID","value":17,"source":"manual_override",` +
 		`"status":"effective","updatedAt":"2026-09-27T08:42:19Z","updatedBy":"system","confidence":"high"}}`)
@@ -660,7 +660,7 @@ func TestCapabilitySemanticsDigest_ProvenanceVolatileKeysIgnored(t *testing.T) {
 		"real provenance content change (source flip) must change digest")
 }
 
-// UpsertSemantics 级联：仅 Provenance 时间戳不同 → 内容未变，不得 bump 行版本。
+// UpsertSemantics cascade: only Provenance timestamps differ -> content unchanged, must not bump the row version.
 func TestCapabilitySemanticsModel_UpsertIgnoresProvenanceTimestamps(t *testing.T) {
 	db := setupContractTestDB(t)
 	ctx := context.Background()

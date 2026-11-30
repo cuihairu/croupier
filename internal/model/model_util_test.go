@@ -222,4 +222,4 @@ func TestMustJSON(t *testing.T) {
 	assert.Contains(t, string(result), "1")
 }
 
-// TestDeploymentModelCRUD 覆盖 OPS-004 部署包/发版单模型 CRUD 与表名。
+// TestDeploymentModelCRUD covers OPS-004 deployment package/release ticket model CRUD and table names.

@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// #664：BatchOpModel.CompareAndSwapStatus 原子 draft→running，重复执行被拒。
+// #664: BatchOpModel.CompareAndSwapStatus atomically transitions draft→running; repeated execution is rejected.
 func TestBatchOpModel_CompareAndSwapStatus(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -26,7 +26,7 @@ func TestBatchOpModel_CompareAndSwapStatus(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, BatchOpStatusRunning, cur.Status)
 
-	// 已 running，第二次从 draft 起跳失败。
+	// Already running, the second transition from draft fails.
 	ok, cur, err = m.CompareAndSwapStatus(ctx, op.ID, BatchOpStatusDraft, BatchOpStatusRunning)
 	require.NoError(t, err)
 	assert.False(t, ok)
