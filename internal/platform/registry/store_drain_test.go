@@ -1,5 +1,6 @@
-// ARCH-016 registry 侧 drain 路由门：SetAgentDraining 置/清；未在册返回
-// false；UpsertAgent 会话刷新保留 drain（不因注册/心跳静默清除）。
+// ARCH-016 drain routing gate on the registry side: SetAgentDraining sets/clears
+// the flag; unknown agents return false; an UpsertAgent session refresh preserves
+// the drain flag (registration/heartbeat must not silently clear it).
 package registry
 
 import (
@@ -20,19 +21,19 @@ func TestSetAgentDraining(t *testing.T) {
 		Functions: map[string]FunctionMeta{"fn.x": {Enabled: true}},
 	}))
 
-	// 置位：在册 → true 且状态落库。
+	// set: registered agent → true, and the state is persisted
 	assert.True(t, s.SetAgentDraining("a-drain", true))
 	s.mu.RLock()
 	assert.True(t, s.agents["a-drain"].Draining)
 	s.mu.RUnlock()
 
-	// 清除。
+	// clear.
 	assert.True(t, s.SetAgentDraining("a-drain", false))
 	s.mu.RLock()
 	assert.False(t, s.agents["a-drain"].Draining)
 	s.mu.RUnlock()
 
-	// 未在册 → false，无副作用。
+	// not registered → false, no side effects.
 	assert.False(t, s.SetAgentDraining("ghost", true))
 }
 
@@ -47,7 +48,7 @@ func TestUpsertAgentCarriesDrainingOver(t *testing.T) {
 	}))
 	require.True(t, s.SetAgentDraining("a-carry", true))
 
-	// 会话刷新（心跳/重连：同 AgentID 再 Upsert，函数集不变）。
+	// session refresh (heartbeat/reconnect: re-Upsert with the same AgentID, function set unchanged).
 	require.NoError(t, s.UpsertAgent(&AgentSession{
 		AgentID:   "a-carry",
 		GameID:    "g1",

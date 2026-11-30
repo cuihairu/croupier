@@ -1,5 +1,6 @@
-// 覆盖目标：Query 中 http.NewRequestWithContext 构造失败（非法 URL）与
-// 响应体读取失败（服务端中断连接）分支。
+// Coverage targets: branches in Query where http.NewRequestWithContext fails
+// (invalid URL) and where reading the response body fails (server interrupts
+// the connection).
 package lbstats
 
 import (
@@ -10,7 +11,8 @@ import (
 )
 
 func TestQuery_NewRequestError_V8(t *testing.T) {
-	// 含非法字符的 URL 让 http.NewRequestWithContext 的 url.Parse 失败。
+	// A URL containing an invalid character makes url.Parse inside
+	// http.NewRequestWithContext fail.
 	s := NewLBStatsService("http://127.0.0.1:9090/\x7f")
 	if !s.Enabled() {
 		t.Fatal("expected service enabled")
@@ -22,8 +24,9 @@ func TestQuery_NewRequestError_V8(t *testing.T) {
 }
 
 func TestQuery_BodyReadError_V8(t *testing.T) {
-	// hijack 连接：先发送 200 响应头（声明大 Content-Length），再发送不完整
-	// body 后立即断开——客户端 io.ReadAll 报 unexpected EOF。
+	// Hijack the connection: first send 200 response headers (declaring a
+	// large Content-Length), then send a partial body and disconnect
+	// immediately — the client's io.ReadAll reports unexpected EOF.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hj, ok := w.(http.Hijacker)
 		if !ok {

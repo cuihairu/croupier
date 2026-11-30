@@ -1,8 +1,9 @@
 package registry
 
-// OPS-010 三面持久化（迁移 0051 的模型侧配套）：persistToDB 落
-// Networks/Processes/Ports JSON 列、getFromDB 重建 report 三面；
-// 无该面上报不落列（NULL 而非 "[]"）。
+// OPS-010 persistence of the three enrichment faces (model-side companion of
+// migration 0051): persistToDB writes the Networks/Processes/Ports JSON
+// columns and getFromDB rebuilds the three report faces; a report without a
+// face leaves the column unset (NULL, not "[]").
 
 import (
 	"testing"
@@ -53,7 +54,8 @@ func TestMetricsStore_PersistsAndRebuildsEnrichmentFaces(t *testing.T) {
 		return count >= 1
 	}, 5*time.Second, 10*time.Millisecond)
 
-	// 清内存后走 DB 回读：三面完整重建（ops 历史查询同口径）。
+	// After clearing memory, read back from DB: all three faces fully rebuilt
+	// (same view as ops history queries).
 	store.Clear("agent-ops010")
 	history := store.GetHistory("agent-ops010", time.Now().Add(-time.Minute), 10)
 	require.Len(t, history, 1)
@@ -80,7 +82,8 @@ func TestMetricsStore_EmptyEnrichmentFacesLeaveColumnsNull(t *testing.T) {
 	store := NewMetricsStore()
 	store.SetDB(db)
 
-	// 无三面的上报（老版本 agent / 关闭采集）：列 NULL（不落 "[]"）。
+	// Report without the three faces (older agent / collection disabled):
+	// columns stay NULL (no "[]" written).
 	store.Add("agent-ops010-empty", &opsv1.MetricsReport{
 		Cpu: &opsv1.CpuMetrics{UsagePercent: 1},
 	})

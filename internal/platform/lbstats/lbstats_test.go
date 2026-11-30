@@ -17,11 +17,11 @@ func TestAllowedQuery(t *testing.T) {
 	}
 
 	bad := []string{
-		"",              // 空查询
-		"sum(1)",        // 无指标
-		"go_goroutines", // 非白名单指标
-		"sum(haproxy_backend_current_sessions) + go_goroutines", // 混入内部指标
-		"up", // 通用指标（防探测后端拓扑）
+		"",              // empty query
+		"sum(1)",        // no metric name
+		"go_goroutines", // non-whitelisted metric
+		"sum(haproxy_backend_current_sessions) + go_goroutines", // mixes internal metric
+		"up", // generic metric (guards against probing backend topology)
 	}
 	for _, q := range bad {
 		if allowedQuery(q) {

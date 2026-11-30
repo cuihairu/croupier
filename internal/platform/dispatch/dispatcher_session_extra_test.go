@@ -466,8 +466,9 @@ func TestTaskEventsFromRecords_SkipsNilEvents(t *testing.T) {
 	require.Len(t, events, 2)
 }
 
-// ARCH-026：task_runs 主记录持久化失败禁止派发——StartTask 帧不得发出、
-// 执行器零调用、无事件回流源、无注册任务（无不可取消的孤儿）。
+// ARCH-026: a failed task_runs main-record persistence must block dispatch —
+// no StartTask frame emitted, zero executor calls, no event-return source, no
+// registered task (no uncancelable orphans).
 func TestDispatcher_StartTaskRequest_CreateRunFailureBlocksDispatch(t *testing.T) {
 	d := NewDispatcher(nil)
 	registerTestAgent(t, d, "agent-1")
@@ -484,15 +485,18 @@ func TestDispatcher_StartTaskRequest_CreateRunFailureBlocksDispatch(t *testing.T
 	assert.Contains(t, err.Error(), "persist task_runs row")
 	assert.Contains(t, err.Error(), "db write failed")
 
-	// 执行器零调用：StartTask 不得发出（无游戏侧副作用、无事件回流源）。
+	// Zero executor calls: StartTask must not be emitted (no game-side side
+	// effects, no event-return source).
 	assert.Zero(t, caller.callCount(), "task_runs 写失败时不得派发 StartTask")
 
-	// 恰好一次写尝试（失败），行未建成故无 failed 标记动作。
+	// Exactly one write attempt (which failed); the row was never built so there
+	// is no failed-marker action.
 	created := writer.createdIDs()
 	require.Len(t, created, 1)
 	taskID := created[0]
 
-	// 无不可取消孤儿：生成的任务 ID 未注册路由（taskAgentID 查不到）。
+	// No uncancelable orphans: the generated task ID is not registered for
+	// routing (taskAgentID cannot find it).
 	_, lookupErr := d.taskAgentID(context.Background(), taskID)
 	require.Error(t, lookupErr)
 	assert.Contains(t, lookupErr.Error(), "not tracked")

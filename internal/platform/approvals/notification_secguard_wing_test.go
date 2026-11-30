@@ -1,8 +1,11 @@
-// 覆盖率巡检第二十轮（wt-api）：notification.go defaultPostJSONWithHeaders
-// 的出站安全守卫拦截翼（760-761）收口——sec.* 键启用时非白名单端口在
-// CheckURL 即被拒（不发起真实连接）。注入键选 sec.allowPorts（端口判定
-// 在 DNS 解析前，规避本机解析器劫持短主机名的坑，见第九轮台账）。
-// settings 单例操纵仅限顺序用例（本包无 t.Parallel，已核实）。
+// Coverage sweep round 20 (wt-api): closing out the outbound security guard
+// interception wing (760-761) of notification.go defaultPostJSONWithHeaders —
+// with sec.* keys enabled, a non-allowlisted port is rejected at CheckURL
+// (no real connection is made). The injected key is sec.allowPorts (the port
+// decision happens before DNS resolution, avoiding the local-resolver
+// pitfall of hijacking short hostnames; see the round 9 ledger).
+// settings singleton manipulation is confined to sequential test cases (this
+// package has no t.Parallel, verified).
 package approvals
 
 import (

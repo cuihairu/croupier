@@ -1,10 +1,12 @@
 package backupexec
 
-// runbackup_openfail_gap_test.go 补齐 Executor.RunBackup 的 os.Open
-// 失败分支（executor.go RunBackup 打开 dump 产物处）：dump 成功但打开
-// 产物失败时必须落库 status=failed 且返回错误。正常路径下 dump 刚
-// CreateTemp/写内容/Stat 成功，os.Open 同一临时文件无现实失败方式，
-// 经 openFile 注入口触达（与 execCommand 同款测试替身模式）。
+// runbackup_openfail_gap_test.go covers the os.Open failure branch of
+// Executor.RunBackup (where executor.go RunBackup opens the dump artifact):
+// when the dump succeeds but opening the artifact fails, status=failed must
+// be persisted and the error returned. On the normal path the dump has just
+// passed CreateTemp/write/Stat, so os.Open on the same temp file has no
+// realistic failure mode; the openFile injection seam reaches it (same
+// test-double pattern as execCommand).
 
 import (
 	"context"
@@ -35,7 +37,8 @@ func TestRunBackup_OpenDumpFails(t *testing.T) {
 	err := e.RunBackup(context.Background(), "bk-openfail", "daily", "full")
 	require.ErrorIs(t, err, openErr, "open failure must propagate")
 
-	// 打开失败也必须落库 failed，且对象存储不应收到任何上传。
+	// An open failure must also persist failed, and the object store must
+	// not receive any upload.
 	var got model.Backup
 	require.NoError(t, db.Where("backup_id = ?", "bk-openfail").First(&got).Error)
 	assert.Equal(t, "failed", got.Status)

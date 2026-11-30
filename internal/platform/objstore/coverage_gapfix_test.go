@@ -15,8 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// withIdentitySanitizeDelete 注入恒等 key 净化：生产 sanitizeKey 经
-// filepath.Clean 恒去除尾部斜杠，文件夹递归删除分支在公开 API 下不可达。
+// withIdentitySanitizeDelete injects an identity key sanitizer: the production
+// sanitizeKey always strips trailing slashes via filepath.Clean, so the folder
+// recursive-delete branch is unreachable through the public API.
 func withIdentitySanitizeDelete(t *testing.T) {
 	t.Helper()
 	prev := sanitizeDeleteKeyFn
@@ -24,8 +25,8 @@ func withIdentitySanitizeDelete(t *testing.T) {
 	t.Cleanup(func() { sanitizeDeleteKeyFn = prev })
 }
 
-// COS：fakeCOSServer 的 List 会返回前缀下全部 key（含文件夹标记），
-// 覆盖 cosStore.Delete 的文件夹递归删除路径。
+// COS: fakeCOSServer's List returns all keys under the prefix (including the
+// folder marker), covering the folder recursive-delete path of cosStore.Delete.
 
 func TestCOSDelete_FolderRecursionViaSeam(t *testing.T) {
 	withIdentitySanitizeDelete(t)
@@ -76,9 +77,10 @@ func TestCOSDelete_FolderObjectDeleteErrorViaSeam(t *testing.T) {
 	require.Error(t, err)
 }
 
-// ossFolderFake 是专为 OSS 文件夹递归删除设计的假服务器：与
-// fakeOSSServer 的差异在于 List 结果包含文件夹标记对象本身（真实 OSS
-// 行为），使 Delete 能走到“跳过标记 + 递归删除”分支。
+// ossFolderFake is a fake server built specifically for OSS folder recursive
+// deletion: unlike fakeOSSServer, its List results include the folder marker
+// object itself (real OSS behavior), letting Delete reach the
+// "skip marker + recursive delete" branch.
 type ossFolderFake struct {
 	mu         sync.Mutex
 	objects    map[string]string

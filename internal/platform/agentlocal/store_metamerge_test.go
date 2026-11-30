@@ -7,9 +7,11 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// 展示层字段空值不覆盖（2026-09-11 线上 tags 被抹根因）：多语言 SDK
-// 共享注册同一 function_id 时，无展示元数据的注册者不得抹掉已有
-// tags/summary；同一 provider 重新注册仍全量生效。
+// Display-layer fields must not be overwritten by empty values (root cause of
+// the 2026-09-11 production incident where tags were wiped): when
+// multi-language SDKs register the same function_id, a registrant without
+// display metadata must not erase existing tags/summary; a re-registration by
+// the same provider still applies in full.
 func TestLocalStore_DisplayFieldsNotErasedByBareRegistration(t *testing.T) {
 	t.Parallel()
 
@@ -18,7 +20,8 @@ func TestLocalStore_DisplayFieldsNotErasedByBareRegistration(t *testing.T) {
 		{Id: "player.get", Version: "1.0.0", Tags: []string{"player", "get"}, Summary: "player get", Description: "fetch one player"},
 	}, nil)
 
-	// 另一 provider（无展示元数据）重注册同一函数：不得抹掉 tags/summary
+	// Another provider (no display metadata) re-registers the same function:
+	// tags/summary must not be erased
 	store.Register("node-demo", "service-1", "127.0.0.1:2", "v1", []*sdkv1.ProviderFunctionDescriptor{
 		{Id: "player.get", Version: "1.0.0"},
 	}, nil)
@@ -36,7 +39,7 @@ func TestLocalStore_DisplayFieldsNotErasedByBareRegistration(t *testing.T) {
 	if meta.Description != "fetch one player" {
 		t.Fatalf("description erased by bare re-registration: %q", meta.Description)
 	}
-	// 合并后的展示字段必须进入 OpenAPI operation JSON
+	// The merged display fields must appear in the OpenAPI operation JSON
 	if !strings.Contains(meta.OpenAPIOperation, `"player get"`) {
 		t.Fatalf("merged summary missing from OpenAPI operation: %s", meta.OpenAPIOperation)
 	}
@@ -50,7 +53,8 @@ func TestLocalStore_SameProviderReRegistrationStillWins(t *testing.T) {
 		{Id: "player.get", Version: "1.0.0", Tags: []string{"player", "get"}, Summary: "player get"},
 	}, nil)
 
-	// 同一 provider 重新注册可自行清空自己的展示字段（最后注册者胜）
+	// A same-provider re-registration may clear its own display fields
+	// (last registrant wins)
 	store.Register("go-demo", "service-1", "127.0.0.1:1", "v1", []*sdkv1.ProviderFunctionDescriptor{
 		{Id: "player.get", Version: "1.1.0"},
 	}, nil)
@@ -77,7 +81,8 @@ func TestLocalStore_RicherRegistrationOverridesAcrossProviders(t *testing.T) {
 	store.Register("node-demo", "service-1", "127.0.0.1:2", "v1", []*sdkv1.ProviderFunctionDescriptor{
 		{Id: "mail.send", Version: "1.0.0"},
 	}, nil)
-	// 后来者带完整展示元数据：正常覆盖（合并不阻塞升级）
+	// The later registrant carries full display metadata: a normal override
+	// (merging must not block upgrades)
 	store.Register("go-demo", "service-1", "127.0.0.1:1", "v1", []*sdkv1.ProviderFunctionDescriptor{
 		{Id: "mail.send", Version: "1.0.0", Tags: []string{"mail", "send"}, Summary: "mail send"},
 	}, nil)

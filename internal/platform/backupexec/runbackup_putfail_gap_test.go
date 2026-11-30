@@ -1,9 +1,11 @@
 package backupexec
 
-// runbackup_putfail_gap_test.go 补齐 Executor.RunBackup 的对象存储
-// Put 失败分支：dump 成功但上传失败时必须落库 status=failed 且返回错误。
+// runbackup_putfail_gap_test.go covers the object-store Put failure branch of
+// Executor.RunBackup: when the dump succeeds but the upload fails, the backup
+// must be persisted with status=failed and an error must be returned.
 //
-// 本包其余未满分支：无（open 失败分支见 runbackup_openfail_gap_test.go）。
+// Remaining uncovered branches in this package: none (the open failure branch
+// is covered in runbackup_openfail_gap_test.go).
 
 import (
 	"context"
@@ -32,8 +34,9 @@ func TestRunBackup_StorePutFails_I(t *testing.T) {
 	err := e.RunBackup(context.Background(), "bk-putfail", "daily", "full")
 	require.ErrorIs(t, err, putErr, "Put failure must propagate")
 
-	// 失败必须落库：status=failed、ErrorMessage 带原因、无 Location；
-	// completed_at 仅在 succeeded 时写入，失败路径保持空。
+	// the failure must be persisted: status=failed, ErrorMessage carries the reason,
+	// no Location; completed_at is written only on success and stays empty on the
+	// failure path.
 	var got model.Backup
 	require.NoError(t, db.Where("backup_id = ?", "bk-putfail").First(&got).Error)
 	assert.Equal(t, "failed", got.Status)

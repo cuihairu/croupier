@@ -11,9 +11,9 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// hugeNumberMarshaler 的 MarshalJSON 产出 1e999：语法上是合法 JSON 数字
-// （marshal/compact 通过），但往返解码为 float64 溢出，命中 normalizeJSON
-// 的 Unmarshal 失败降级分支。
+// hugeNumberMarshaler's MarshalJSON emits 1e999: syntactically a valid JSON
+// number (marshal/compact pass), but the round-trip decode overflows
+// float64, hitting normalizeJSON's Unmarshal-failure fallback branch.
 type hugeNumberMarshaler struct{}
 
 func (hugeNumberMarshaler) MarshalJSON() ([]byte, error) { return []byte("1e999"), nil }
@@ -26,8 +26,9 @@ func TestEncodePayloadInvalidJSONRoundTrip(t *testing.T) {
 	assert.False(t, exceedsBytes(hugeNumberMarshaler{}, DefaultMaxPayloadBytes))
 }
 
-// marshal 失败（注入缝隙）→ encodePayload 落到 logEncodeError 摘要、
-// exceedsBytes 视为不超限。
+// Marshal failure (injection seam) → encodePayload falls back to the
+// logEncodeError summary and exceedsBytes treats the payload as within
+// the limit.
 func TestEncodePayloadMarshalErrorSeam(t *testing.T) {
 	orig := marshalPayload
 	marshalPayload = func(v interface{}) ([]byte, error) { return nil, errors.New("boom") }

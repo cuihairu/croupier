@@ -1,7 +1,9 @@
 package functioninvoke
 
-// GAME-010 slice 4：取消确认生产 invoker 的派发面单测（经 Dispatcher，与
-// 收敛循环同一传输面）。凭据状态语义在 gameops 包测过，这里只验传输行为。
+// GAME-010 slice 4: unit tests for the dispatch face of the cancellation
+// confirmation production invoker (via the Dispatcher, the same transport face
+// as the convergence loop). The credential-state semantics are tested in the
+// gameops package; here only the transport behavior is verified.
 
 import (
 	"context"
@@ -24,7 +26,8 @@ func TestDispatcherCancelInvoker_ReturnsGameEnvelope(t *testing.T) {
 	assert.JSONEq(t, `{"operationId":"`+convergeOpID+`","outcome":"canceled","gameReceipt":"cancel-ok"}`, string(payload))
 }
 
-// 传输失败原样上抛：ConfirmCancellation 据此保持凭据原状（不发明取消结果）。
+// transport failure propagates as-is: ConfirmCancellation relies on this to
+// leave credentials untouched (it must not invent a cancellation outcome).
 func TestDispatcherCancelInvoker_TransportErrorPropagates(t *testing.T) {
 	_, svcCtx := setupConverger(t, &perFuncCaller{err: context.DeadlineExceeded})
 	invoker := NewDispatcherCancelInvoker(svcCtx)
@@ -32,14 +35,15 @@ func TestDispatcherCancelInvoker_TransportErrorPropagates(t *testing.T) {
 	require.Error(t, err)
 }
 
-// Dispatcher 未装配 → 确认通道不可用（≠ 取消成功）。
+// Dispatcher not wired → the confirmation channel is unavailable (≠ cancellation succeeded).
 func TestDispatcherCancelInvoker_NilDispatcherUnavailable(t *testing.T) {
 	invoker := NewDispatcherCancelInvoker(nil)
 	_, err := invoker.InvokeCancel(context.Background(), "demo.cancel", []byte(`{}`), "g", "e", "alice")
 	require.ErrorIs(t, err, gameops.ErrCancelChannelUnavailable)
 }
 
-// 空响应体不可采信：信封缺失即失败，不当作 canceled。
+// an empty response body is not trustworthy: a missing envelope means failure,
+// never a canceled outcome.
 func TestDispatcherCancelInvoker_EmptyResponseRejected(t *testing.T) {
 	_, svcCtx := setupConverger(t, &perFuncCaller{payloads: map[string][]byte{}})
 	invoker := NewDispatcherCancelInvoker(svcCtx)

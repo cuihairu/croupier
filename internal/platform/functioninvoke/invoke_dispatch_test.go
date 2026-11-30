@@ -1,9 +1,11 @@
 package functioninvoke
 
-// Invoke 派发面端到端测试：经 Govern → Dispatcher（stub resolver/caller）
-// 驱动遥测成功/失败 span、同步空 payload、broadcast 半失败与无活代理、
-// 异步任务派发，以及 DeclaredTimeoutMs / ApprovalNotifyRecipients 的
-// 早退分支。Govern 闸门细节由 govern_test.go 覆盖，此处只保证派发链贯通。
+// End-to-end tests for the Invoke dispatch surface: driving telemetry
+// success/failure spans, synchronous empty payloads, broadcast partial
+// failure and no-live-agent, async task dispatch, and the early-return
+// branches of DeclaredTimeoutMs / ApprovalNotifyRecipients, through
+// Govern → Dispatcher (stub resolver/caller). Govern gate details are
+// covered by govern_test.go; here we only ensure the dispatch chain works.
 
 import (
 	"context"
@@ -26,7 +28,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// stubCaller 模拟 agent 侧会话：按帧类型回 InvokeResponse / StartTaskResponse。
+// stubCaller fakes the agent-side session: replies with InvokeResponse /
+// StartTaskResponse according to the frame type.
 type stubCaller struct {
 	invokePayload []byte
 	taskID        string
@@ -72,8 +75,9 @@ func (r *stubResolver) ResolveAgentConn(agentID string) (transport.SessionCaller
 func setupDispatchSvc(t *testing.T, callers map[string]transport.SessionCaller) (*svc.ServiceContext, *gorm.DB) {
 	t.Helper()
 	db := setupGovernDB(t)
-	// :memory: 每个池连接是独立空库，单连接强制同一库（见
-	// internal/api/ops 同款修法）。
+	// Each :memory: pool connection is an independent empty database;
+	// a single connection forces the same database (same fix as
+	// internal/api/ops).
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)

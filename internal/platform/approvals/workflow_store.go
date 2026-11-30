@@ -134,9 +134,11 @@ func FromInstance(i *WorkflowInstance) (*WorkflowInstanceModel, error) {
 
 	var historyJSON []byte
 	if i.History != nil {
-		// []WorkflowHistoryEntry 为 time/string 字段结构体，Marshal 恒成功，
-		// err 分支为死代码已删（上方 Context 为 map[string]interface{}，
-		// 调用方可放入不可序列化值，err 路径可达需保留）。
+		// []WorkflowHistoryEntry is a struct with time/string fields, so
+		// Marshal always succeeds; the err branch was dead code and was
+		// removed (the Context above is map[string]interface{}, whose callers
+		// can put in non-serializable values, so its err path is reachable
+		// and must be kept).
 		historyJSON, _ = json.Marshal(i.History)
 	}
 
@@ -255,8 +257,10 @@ func (m *DelegationModel) ToDelegation() (*Delegation, error) {
 
 // FromDelegation creates model from domain type
 func FromDelegation(d *Delegation) (*DelegationModel, error) {
-	// []DelegationPermission 为 string 类型别名切片，Marshal 恒成功，
-	// err 分支为死代码已删（下方 Constraints 含 map[string]interface{} 字段，err 路径可达需保留）。
+	// []DelegationPermission is a slice of string type aliases, so Marshal
+	// always succeeds; the err branch was dead code and was removed (the
+	// Constraints below contain map[string]interface{} fields, so the err
+	// path is reachable and must be kept).
 	permissions, _ := json.Marshal(d.Permissions)
 
 	var constraints []byte

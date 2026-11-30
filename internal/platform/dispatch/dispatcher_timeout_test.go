@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// requestTimeoutBudget：metadata timeout_ms 约定的解析与 clamp 语义。
+// requestTimeoutBudget: parsing and clamping semantics for the metadata timeout_ms contract.
 func TestRequestTimeoutBudget(t *testing.T) {
 	cases := []struct {
 		name string
@@ -35,11 +35,11 @@ func TestRequestTimeoutBudget(t *testing.T) {
 	}
 }
 
-// deadlineRecorder 记录 Call 收到的 ctx deadline。
+// deadlineRecorder records the ctx deadline received by Call.
 var _ transport.SessionCaller = (*deadlineRecorder)(nil)
 
 type deadlineRecorder struct {
-	deadlineMs int64 // 距构造时刻的剩余毫秒；0 = 无 deadline
+	deadlineMs int64 // remaining milliseconds from construction time; 0 = no deadline
 	has        bool
 }
 
@@ -52,21 +52,22 @@ func (r *deadlineRecorder) Call(ctx context.Context, msgID uint32, reqBody []byt
 	return msgID, nil, nil
 }
 
-// 声明预算是权威值：ctx 已带预算（30s）时，callAgent 不得用全局默认
-// （15s）把它收紧——声明 30s 契约应真实生效。
+// The declared budget is authoritative: when ctx already carries a budget
+// (30s), callAgent must not tighten it down to the global default (15s) —
+// the declared 30s contract must take real effect.
 func TestCallAgentRespectsDeclaredBudget(t *testing.T) {
 	rec := &deadlineRecorder{}
 	d := NewDispatcher(nil)
 	d.SetSessionResolver(&fakeSessionResolver{callers: map[string]transport.SessionCaller{"a1": rec}})
 
-	// 1) 无声明预算 → 全局默认 deadline 生效
+	// 1) No declared budget → the global default deadline applies
 	ctx := context.Background()
 	_, err := d.callAgent(ctx, "a1", 1, nil)
 	assert.NoError(t, err)
 	assert.True(t, rec.has)
 	assert.InDelta(t, 15000, rec.deadlineMs, 1500, "default budget should be ~15s")
 
-	// 2) 声明 30s 预算 → 不被 15s 默认截断
+	// 2) Declared 30s budget → must not be truncated by the 15s default
 	bCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_, err = d.callAgent(bCtx, "a1", 1, nil)

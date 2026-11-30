@@ -153,9 +153,11 @@ func (sw *SlidingWindowLimiter) AllowN(ctx context.Context, key string, n int) (
 		result.RetryAfter = sw.windowSize - now.Sub(windowStart)
 		if len(window.timestamps) > 0 {
 			oldest := window.timestamps[0]
-			// 上方清理循环保证窗口内所有时间戳均晚于 now-windowSize，
-			// 故 oldest+windowSize 恒大于 now，差值恒为正——
-			// 负值钳制分支恒假，为死代码已删。
+			// The cleanup loop above guarantees every timestamp in the window
+			// is newer than now-windowSize, so oldest+windowSize is always
+			// greater than now and the difference is always positive — a
+			// negative-clamping branch would be always-false dead code and
+			// has been removed.
 			result.RetryAfter = oldest.Add(sw.windowSize).Sub(now)
 		}
 	}
@@ -224,8 +226,10 @@ func (sw *SlidingWindowLimiter) GetStats(key string) *RateLimitStats {
 	window.mu.Lock()
 	defer window.mu.Unlock()
 
-	// C-026：窗口可空（AllowN 超限建空 / prune 到 0 / cleanup 删空窗口前），
-	// 无 len>0 守卫时 len-1 = -1 → index out of range panic。空窗口返回零值。
+	// C-026: the window can be empty (AllowN creates an empty window at the
+	// limit / prunes to 0 / cleanup deletes an empty window); without a
+	// len>0 guard, len-1 = -1 → index out of range panic. An empty window
+	// returns the zero value.
 	var lastRequest time.Time
 	if len(window.timestamps) > 0 {
 		lastRequest = window.timestamps[len(window.timestamps)-1]

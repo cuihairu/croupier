@@ -6,18 +6,20 @@ import (
 	"fmt"
 )
 
-// WecomSender sends 企业微信群机器人 notifications.
+// WecomSender sends WeCom (WeChat Work) group-bot notifications.
 //
-// webhookURL 为群机器人 webhook（https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…）。
-// 企业微信机器人无加签机制，key 由 URL 携带。URL 为空时视为未配置，Send 直接 no-op。
+// webhookURL is the group bot webhook
+// (https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…).
+// WeCom bots have no signing mechanism; the key is carried in the URL. An empty
+// URL counts as unconfigured, and Send is a no-op.
 type WecomSender struct {
 	webhookURL string
 
-	// postJSON 与 DingTalkSender 同款测试注入口。
+	// postJSON is the same test injection point as DingTalkSender.
 	postJSON func(ctx context.Context, url string, payload []byte) error
 }
 
-// NewWecomSender creates a new 企业微信 sender.
+// NewWecomSender creates a new WeCom sender.
 func NewWecomSender(webhookURL string) *WecomSender {
 	return &WecomSender{webhookURL: webhookURL}
 }
@@ -33,7 +35,8 @@ func (w *WecomSender) Send(ctx context.Context, recipient string, event Notifica
 			"content": fmt.Sprintf("### %s\n\n%s", event.Title, event.Message),
 		},
 	}
-	// payload 为字面量构造的纯 string 嵌套 map，Marshal 恒成功，err 分支为死代码已删。
+	// payload is a nested map of plain strings built from literals, so Marshal
+	// always succeeds; the err branch was dead code and has been removed.
 	body, _ := json.Marshal(payload)
 	postJSON := w.postJSON
 	if postJSON == nil {

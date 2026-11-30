@@ -11,7 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFileStore_Get_RoundTrip 验证 Get 读路径返回 Put 写入的原始内容。
+// TestFileStore_Get_RoundTrip verifies that the Get read path returns the
+// original content written by Put.
 func TestFileStore_Get_RoundTrip(t *testing.T) {
 	st := newFileStore(t)
 	ctx := context.Background()
@@ -27,7 +28,8 @@ func TestFileStore_Get_RoundTrip(t *testing.T) {
 	assert.Equal(t, payload, got)
 }
 
-// TestFileStore_Get_NotFound 验证不存在的对象返回包装 os.ErrNotExist 的错误。
+// TestFileStore_Get_NotFound verifies that a missing object returns an error
+// wrapping os.ErrNotExist.
 func TestFileStore_Get_NotFound(t *testing.T) {
 	st := newFileStore(t)
 	_, err := st.Get(context.Background(), "missing.sql")
@@ -35,10 +37,11 @@ func TestFileStore_Get_NotFound(t *testing.T) {
 	assert.True(t, os.IsNotExist(err), "expected os.ErrNotExist, got %v", err)
 }
 
-// TestFileStore_Get_PathTraversalNeutralized 验证 Get 与 Put/Delete 同一道
-// 路径闸：sanitizeKey 把 ".." 段解析回 base 目录内（../../etc/passwd →
-// etc/passwd），系统上真实存在的 /etc/passwd 不会被读取。若穿越生效，
-// os.Open 会成功读到真实文件；此处必须失败且为 not-exist。
+// TestFileStore_Get_PathTraversalNeutralized verifies that Get passes through
+// the same path gate as Put/Delete: sanitizeKey resolves ".." segments back
+// inside the base directory (../../etc/passwd → etc/passwd), so the real
+// /etc/passwd on the system is never read. If traversal took effect, os.Open
+// would succeed on the real file; here it must fail as not-exist.
 func TestFileStore_Get_PathTraversalNeutralized(t *testing.T) {
 	st := newFileStore(t)
 	_, err := st.Get(context.Background(), "../../etc/passwd")

@@ -1,9 +1,11 @@
 package vault
 
-// persist 落盘失败路径：OpenFile 失败（path+".tmp" 被同名目录占位）必须
-// 报错并回滚内存态——Write 删除新条目、Delete 恢复被删条目，存储与
-// 内存保持一致。write/flush/close/rename 故障需真实 I/O 注入，属防御
-// 分支，不在此处凑。
+// The persist-to-disk failure path: an OpenFile failure (path+".tmp"
+// occupied by a directory of the same name) must return an error and roll
+// back in-memory state — Write removes the new entry, Delete restores the
+// deleted entry, keeping storage and memory consistent. Failures in
+// write/flush/close/rename need real I/O injection; they are defensive
+// branches and are not covered here.
 
 import (
 	"context"
@@ -22,7 +24,7 @@ func TestLocalProvider_WritePersistFailureRollsBack(t *testing.T) {
 		t.Fatalf("seed write: %v", err)
 	}
 
-	// path+".tmp" 被目录占位 → persist 的 OpenFile 必然失败。
+	// path+".tmp" occupied by a directory → persist's OpenFile must fail.
 	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
 		t.Fatalf("mkdir tmp: %v", err)
 	}

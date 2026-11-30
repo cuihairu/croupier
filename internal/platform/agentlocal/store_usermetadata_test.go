@@ -1,4 +1,4 @@
-// UserMetadata 回归：用户自定义实例元数据过滤（保留键 + 空键剥离）。
+// UserMetadata regression: user-defined instance metadata filtering (reserved keys + blank-key stripping).
 package agentlocal
 
 import (
@@ -18,13 +18,13 @@ func TestUserMetadata_KeepsUserKeysDropsReserved(t *testing.T) {
 	in := map[string]string{
 		"serverId":         "s1",
 		"pod":              "game-7c4d",
-		"sdkLanguage":      "go",   // 保留键：剥
-		"gameId":           "demo", // 保留键：剥
-		"protocol_version": "1",    // 保留键：剥
+		"sdkLanguage":      "go",   // reserved key: stripped
+		"gameId":           "demo", // reserved key: stripped
+		"protocol_version": "1",    // reserved key: stripped
 	}
 	out := UserMetadata(in)
 	assert.Equal(t, map[string]string{"serverId": "s1", "pod": "game-7c4d"}, out)
-	// 输入不被修改
+	// input is not mutated
 	assert.Len(t, in, 5)
 }
 
@@ -42,7 +42,7 @@ func TestUserMetadata_AllReservedReturnsNil(t *testing.T) {
 
 func TestReservedMetadataKeys_ContainPlatformFixedKeys(t *testing.T) {
 	t.Parallel()
-	// 与 handleProviderConnect 固定字段同步的平台保留键：撞键时 agent 丢弃用户值。
+	// platform reserved keys kept in sync with handleProviderConnect's fixed fields: on collision the agent drops the user value.
 	for _, key := range []string{"sdkLanguage", "sdkVersion", "sdkName", "protocol_version", "gameId", "env"} {
 		assert.Contains(t, ReservedMetadataKeys, key)
 	}

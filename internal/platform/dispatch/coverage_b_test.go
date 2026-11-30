@@ -1,6 +1,8 @@
-// 覆盖目标（B 批）：noLiveAgentError 的「注册警告无版本号」分支——
-// 被门槛拦截的证据成立但警告里 Version 为空（历史数据/旧写入路径），
-// 错误信息回落 "unknown" 而非空串，保持可读性与既有测试互补。
+// Coverage target (batch B): the "registration warning without version"
+// branch of noLiveAgentError — the gate-blocked evidence holds but the
+// warning's Version is empty (legacy data / old write path), so the error
+// message falls back to "unknown" instead of an empty string, staying
+// readable and complementing the existing tests.
 package dispatch
 
 import (
@@ -17,7 +19,8 @@ import (
 func TestDispatcherCovB_NoLiveAgentError_WarningWithoutVersion(t *testing.T) {
 	store := reg.NewStore()
 	require.NoError(t, store.SetFunctionVersionFloor("game-1", "dev", "player.ban", "2.0.0", "admin"))
-	// 警告 Version 留空：门槛拦截证据（警告 + 门槛）双条件仍成立
+	// Warning Version left empty: both gate-block evidence conditions
+	// (warning + floor) still hold
 	store.UpsertRegistrationWarning(context.Background(), reg.FunctionRegistrationWarning{
 		GameID:     "game-1",
 		Env:        "dev",
@@ -34,6 +37,7 @@ func TestDispatcherCovB_NoLiveAgentError_WarningWithoutVersion(t *testing.T) {
 	var appErr *apperrors.AppError
 	require.ErrorAs(t, err, &appErr)
 	assert.Equal(t, apperrors.ErrCodeFunctionVersionBelowMinimum, appErr.Code)
-	// 空版本回落 unknown，错误信息不出现空版本占位
+	// Empty version falls back to unknown; the error message shows no
+	// empty-version placeholder
 	assert.Contains(t, err.Error(), "registered version unknown")
 }

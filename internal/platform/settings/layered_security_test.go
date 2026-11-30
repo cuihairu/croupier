@@ -9,7 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestSecurityPolicy_DefaultsOff 账号安全策略五键默认全关（内置基线兜底）。
+// TestSecurityPolicy_DefaultsOff all five account-security policy keys are off
+// by default (built-in baseline fallback).
 func TestSecurityPolicy_DefaultsOff(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -23,7 +24,8 @@ func TestSecurityPolicy_DefaultsOff(t *testing.T) {
 	assert.Equal(t, 0, policy.PasswordMaxAgeDays)
 }
 
-// TestSecurityPolicy_L3Overrides 五键经 L3 数据库覆盖热生效 + 类型校验拒绝。
+// TestSecurityPolicy_L3Overrides all five keys hot-reload from L3 database
+// overrides, and type validation rejects bad values.
 func TestSecurityPolicy_L3Overrides(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -46,14 +48,15 @@ func TestSecurityPolicy_L3Overrides(t *testing.T) {
 	assert.True(t, policy.PasswordRequireSpecial)
 	assert.Equal(t, 90, policy.PasswordMaxAgeDays)
 
-	// Clear → 回默认全关
+	// Clear → back to all-off defaults
 	require.NoError(t, store.Clear(context.Background(), KeySecurityMFARequired))
 	l.Reload(context.Background(), store)
 	assert.False(t, l.SecurityPolicy().MFARequired)
 }
 
-// TestApprovalStepUpOTP_DefaultOn #61 审批 step-up 总开关：缺省 true
-// （fail-safe，与 #75 强制语义一致），L3 false 覆盖生效、Clear 回默认开。
+// TestApprovalStepUpOTP_DefaultOn #61 approval step-up master switch: defaults
+// to true (fail-safe, consistent with #75's mandatory semantics); an L3 false
+// override takes effect and Clear returns to the default-on state.
 func TestApprovalStepUpOTP_DefaultOn(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

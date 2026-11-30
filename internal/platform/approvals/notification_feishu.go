@@ -10,11 +10,12 @@ import (
 	"time"
 )
 
-// FeishuSender sends 飞书群机器人 notifications.
+// FeishuSender sends Feishu group bot notifications.
 //
-// webhookURL 为自定义机器人 webhook（https://open.feishu.cn/open-apis/bot/v2/hook/…）。
-// secret 为可选的加签密钥：官方校验方式为 sign = base64(hmac_sha256(key=timestamp+"\n"+secret, data=""))，
-// payload 顶层附带 timestamp（秒）与 sign。
+// webhookURL is the custom bot webhook (https://open.feishu.cn/open-apis/bot/v2/hook/…).
+// secret is the optional signing secret: the official verification computes
+// sign = base64(hmac_sha256(key=timestamp+"\n"+secret, data="")), and the
+// payload top level carries timestamp (seconds) and sign.
 type FeishuSender struct {
 	webhookURL string
 	secret     string
@@ -22,7 +23,7 @@ type FeishuSender struct {
 	postJSON func(ctx context.Context, url string, payload []byte) error
 }
 
-// NewFeishuSender creates a new 飞书 sender.
+// NewFeishuSender creates a new Feishu sender.
 func NewFeishuSender(webhookURL, secret string) *FeishuSender {
 	return &FeishuSender{webhookURL: webhookURL, secret: secret}
 }
@@ -44,7 +45,8 @@ func (f *FeishuSender) Send(ctx context.Context, recipient string, event Notific
 		payload["timestamp"] = fmt.Sprintf("%d", ts)
 		payload["sign"] = base64.StdEncoding.EncodeToString(mac.Sum(nil))
 	}
-	// payload 仅含 string 字面量与 HMAC/base64 派生 string，Marshal 恒成功，err 分支为死代码已删。
+	// payload contains only string literals and HMAC/base64-derived strings,
+	// so Marshal always succeeds; the err branch was dead code and has been removed.
 	body, _ := json.Marshal(payload)
 	postJSON := f.postJSON
 	if postJSON == nil {

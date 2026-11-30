@@ -1,7 +1,8 @@
 package approvals
 
-// SMTP 传输细节测试（OPEN-ISSUES #55）：AUTH LOGIN 协议时序、加密模式矩阵
-// （none 全链路 / starttls 强制未宣告报错 / ssl 对明文服务握手失败）。
+// SMTP transport detail tests (OPEN-ISSUES #55): AUTH LOGIN protocol timing
+// and the encryption-mode matrix (none end to end / starttls errors when not
+// advertised / ssl fails the handshake against a plaintext server).
 
 import (
 	"bufio"
@@ -31,22 +32,23 @@ func TestLoginAuth_Protocol(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "secret", string(resp))
 
-	// 大小写不敏感 + 空白容忍（真实服务器提示形态各异）
+	// Case-insensitive + whitespace tolerant (real server prompts vary in form)
 	resp, err = a.Next([]byte("  username:"), true)
 	require.NoError(t, err)
 	assert.Equal(t, "u@example.com", string(resp))
 
-	// 未知提示拒绝（不盲发凭据）
+	// Unknown prompts are rejected (credentials are never sent blindly)
 	_, err = a.Next([]byte("Challenge:"), true)
 	assert.Error(t, err)
 
-	// more=false 终止
+	// more=false terminates
 	resp, err = a.Next(nil, false)
 	require.NoError(t, err)
 	assert.Nil(t, resp)
 }
 
-// serveFakeSMTP 明文假 SMTP 服务器：完整走 EHLO/AUTH LOGIN/MAIL/RCPT/DATA/QUIT。
+// serveFakeSMTP is a plaintext fake SMTP server: it walks the full
+// EHLO/AUTH LOGIN/MAIL/RCPT/DATA/QUIT flow.
 func serveFakeSMTP(t *testing.T, ln net.Listener, advertiseAuth bool) {
 	t.Helper()
 	go func() {
@@ -161,7 +163,7 @@ func TestEmailSender_WithTransport(t *testing.T) {
 	assert.Equal(t, "ssl", e.smtpEncryption)
 	assert.Equal(t, "login", e.smtpAuthType)
 	assert.True(t, e.insecureSkipVerify)
-	// smtp.Auth 断言：接口兼容
+	// smtp.Auth assertion: interface compatibility
 	var _ smtp.Auth = &loginAuth{}
 }
 

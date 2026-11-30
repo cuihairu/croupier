@@ -6,16 +6,16 @@ import (
 	"strings"
 )
 
-// parseMySQLDSN 解析 user:pass@tcp(host:port)/db 形态的 DSN。
+// parseMySQLDSN parses a DSN of the user:pass@tcp(host:port)/db form.
 func parseMySQLDSN(dsn string) (host, port, user, password, database string, err error) {
-	// 尝试标准 URL 形态。
+	// Try the standard URL form.
 	if strings.HasPrefix(dsn, "mysql://") || strings.HasPrefix(dsn, "mysql+dial:") {
 		u, perr := url.Parse(dsn)
 		if perr == nil {
 			return u.Hostname(), orDefault(u.Port(), "3306"), u.User.Username(), hiddenPassword(u), strings.TrimPrefix(u.Path, "/"), nil
 		}
 	}
-	// go-sql-driver 形态：user:pass@tcp(host:port)/db?params
+	// go-sql-driver form: user:pass@tcp(host:port)/db?params
 	atIdx := strings.LastIndex(dsn, "@tcp(")
 	if atIdx < 0 {
 		return "", "", "", "", "", fmt.Errorf("unsupported mysql DSN form")
@@ -47,7 +47,7 @@ func parseMySQLDSN(dsn string) (host, port, user, password, database string, err
 	return host, port, user, password, database, nil
 }
 
-// parsePostgresDSN 解析 postgres key=value 或 URL 形态 DSN。
+// parsePostgresDSN parses a postgres DSN in key=value or URL form.
 func parsePostgresDSN(dsn string) (host, port, user, password, database string, err error) {
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		u, perr := url.Parse(dsn)
@@ -56,7 +56,7 @@ func parsePostgresDSN(dsn string) (host, port, user, password, database string, 
 		}
 		return u.Hostname(), orDefault(u.Port(), "5432"), u.User.Username(), hiddenPassword(u), strings.TrimPrefix(u.Path, "/"), nil
 	}
-	// key=value 形态。
+	// key=value form.
 	for _, kv := range strings.Fields(dsn) {
 		parts := strings.SplitN(kv, "=", 2)
 		if len(parts) != 2 {

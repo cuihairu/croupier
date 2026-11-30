@@ -1,8 +1,11 @@
 package functioninvoke
 
-// GAME-010 slice 2：x-durable-idempotency 能力声明 → 凭据登记 → 信封收敛
-// 的端到端判定。派发链复用 invoke_dispatch_test.go 的 stub caller，断言
-// Response 凭据面与业务凭据行一致；不验证游戏侧持久去重（平台半边边界）。
+// GAME-010 slice 2: end-to-end verification of the x-durable-idempotency
+// capability declaration → credential registration → envelope convergence
+// chain. The dispatch chain reuses the stub caller from invoke_dispatch_test.go
+// and asserts the Response credential face matches the business credential
+// row; game-side persistent deduplication is not verified (platform half of
+// the boundary).
 
 import (
 	"context"
@@ -54,8 +57,9 @@ func setupDurable(t *testing.T, caller transport.SessionCaller) (*svc.ServiceCon
 
 func TestResolveDurableIdempotency_FailClosedOnSourceError(t *testing.T) {
 	svcCtx, db := setupDispatchSvc(t, nil)
-	// UpsertOpenAPI 对 nil operation 的 clone 序列化错误路径由同包单测覆盖；
-	// 此处验证未声明与未命中均为 (nil,nil)。
+	// UpsertOpenAPI's clone serialization error path for a nil operation is
+	// covered by same-package unit tests; here we verify that both undeclared
+	// and missing yield (nil, nil).
 	capability, err := resolveDurableIdempotency(context.Background(), svcCtx, "demo.echo")
 	require.NoError(t, err)
 	assert.Nil(t, capability)

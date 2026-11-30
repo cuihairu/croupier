@@ -48,7 +48,7 @@ func TestOpenFile_MkdirAllError(t *testing.T) {
 	blocker := filepath.Join(parent, "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("file"), 0o644))
 
-	// blocker 是文件，其下的子目录无法创建
+	// blocker is a file, so the subdirectory beneath it cannot be created
 	_, err := OpenFile(context.Background(), Config{BaseDir: filepath.Join(blocker, "sub")})
 	require.Error(t, err)
 }
@@ -79,9 +79,10 @@ func TestFileStore_PutErrors(t *testing.T) {
 	})
 }
 
-// TestFileStore_DeleteFolderKeySanitized 文档化当前行为：sanitizeKey 去掉尾部斜杠后，
-// Delete("dir/") 退化为删除单个路径 "dir"（RemoveAll 分支不可达）。
-// 空目录可被删除；非空目录会报 "directory not empty"。
+// TestFileStore_DeleteFolderKeySanitized documents the current behavior: after
+// sanitizeKey strips the trailing slash, Delete("dir/") degrades to deleting the
+// single path "dir" (the RemoveAll branch is unreachable). Empty directories can
+// be deleted; non-empty ones fail with "directory not empty".
 func TestFileStore_DeleteFolderKeySanitized(t *testing.T) {
 	st := newFileStore(t)
 	ctx := context.Background()
@@ -89,8 +90,9 @@ func TestFileStore_DeleteFolderKeySanitized(t *testing.T) {
 	require.NoError(t, st.CreatePrefix(ctx, "emptydir"))
 	require.NoError(t, st.Delete(ctx, "emptydir/"))
 
-	// 尾斜杠键递归删除非空目录（历史上被 sanitizeKey 吃掉尾斜杠后
-	// 退化为单文件删除并报 directory not empty，已修复）
+	// trailing-slash key recursively deletes a non-empty directory (historically
+	// sanitizeKey ate the trailing slash, degrading this to a single-file delete
+	// that failed with directory not empty; since fixed)
 	require.NoError(t, st.Put(ctx, "dir/a.txt", strings.NewReader("1"), 1, ""))
 	require.NoError(t, st.Put(ctx, "dir/sub/b.txt", strings.NewReader("2"), 1, ""))
 	require.NoError(t, st.Delete(ctx, "dir/"))

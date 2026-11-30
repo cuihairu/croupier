@@ -1,8 +1,9 @@
 package registry
 
-// probe_stats 持久化（评审简档 §13.1 统计面；迁移 0044 的模型侧配套）：
-// persistToDB 落 ProbeJSON 列、getFromDB 重建 report.ProbeStats；
-// 无探测统计的上报不落列（NULL 而非 "[]"）。
+// probe_stats persistence (review profile §13.1 stats surface; model-side
+// companion of migration 0044): persistToDB writes the ProbeJSON column,
+// getFromDB rebuilds report.ProbeStats; reports without probe stats leave
+// the column unset (NULL rather than "[]").
 
 import (
 	"testing"
@@ -29,7 +30,7 @@ func TestMetricsStore_PersistsProbeStatsAndRebuildsFromDB(t *testing.T) {
 			Checked:     30,
 			Failed:      3,
 			SuccessRate: 0.9,
-			// 5 桶直方图口径（core/report.LatencyBucketBoundaries）。
+			// 5-bucket histogram convention (core/report.LatencyBucketBoundaries).
 			LatencyBuckets: []int64{10, 15, 3, 2, 0},
 			LastReason:     "dial timeout",
 		}},
@@ -42,7 +43,8 @@ func TestMetricsStore_PersistsProbeStatsAndRebuildsFromDB(t *testing.T) {
 		return count >= 1
 	}, 5*time.Second, 10*time.Millisecond)
 
-	// 清内存后走 DB 回读：probe_stats 完整重建（evaluator/ops 历史查询同口径）。
+	// Clear memory and read back through the DB: probe_stats rebuilt in full
+	// (same convention as the evaluator/ops history queries).
 	store.Clear("agent-probe-db")
 	history := store.GetHistory("agent-probe-db", time.Now().Add(-time.Minute), 10)
 	require.Len(t, history, 1)
@@ -62,7 +64,8 @@ func TestMetricsStore_EmptyProbeStatsLeavesColumnNull(t *testing.T) {
 	store := NewMetricsStore()
 	store.SetDB(db)
 
-	// 无探针面的 agent（capture/devops）：probe_stats 空 → 列 NULL（不落 "[]"）。
+	// Agents without a probe surface (capture/devops): empty probe_stats →
+	// NULL column (not "[]").
 	store.Add("agent-noprobe", &opsv1.MetricsReport{
 		Cpu: &opsv1.CpuMetrics{UsagePercent: 1},
 	})

@@ -6,8 +6,9 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// TestLocalStore_RegisterCopiesMetadata：Register 收到非空 metadata 时必须
-// 逐项拷贝进 Instance.Metadata（防御外部 map 后续被修改）。
+// TestLocalStore_RegisterCopiesMetadata: when Register receives non-empty
+// metadata, it must copy every entry into Instance.Metadata (defends against
+// later modification of the external map).
 func TestLocalStore_RegisterCopiesMetadata(t *testing.T) {
 	t.Parallel()
 
@@ -27,15 +28,17 @@ func TestLocalStore_RegisterCopiesMetadata(t *testing.T) {
 		t.Fatalf("unexpected metadata copy: %v", got)
 	}
 
-	// 拷贝语义：外部修改原 map 不得影响 store 内部状态。
+	// Copy semantics: mutating the original map externally must not affect
+	// the store's internal state.
 	meta["sdk_language"] = "mutated"
 	if instances[0].Metadata["sdk_language"] != "go" {
 		t.Fatal("metadata must be copied, not aliased")
 	}
 }
 
-// TestLocalStore_FunctionMetadataSkipsNilEntries：funcMeta 中出现 nil 条目
-// （防御式守卫）时快照必须跳过而非解引用崩溃。
+// TestLocalStore_FunctionMetadataSkipsNilEntries: when a nil entry appears
+// in funcMeta (defensive guard), the snapshot must skip it rather than
+// panic on dereference.
 func TestLocalStore_FunctionMetadataSkipsNilEntries(t *testing.T) {
 	t.Parallel()
 
@@ -44,7 +47,8 @@ func TestLocalStore_FunctionMetadataSkipsNilEntries(t *testing.T) {
 		{Id: "fn-live", Version: "1.0.0", Summary: "live"},
 	}, nil)
 
-	// 直接注入 nil 元数据条目（同包可访问内部索引）。
+	// Inject a nil metadata entry directly (same package can access the
+	// internal index).
 	store.mu.Lock()
 	store.funcMeta["fn-ghost"] = nil
 	store.mu.Unlock()

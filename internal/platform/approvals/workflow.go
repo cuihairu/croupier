@@ -409,7 +409,7 @@ func (e *WorkflowEngine) ApproveStep(ctx context.Context, instanceID, approver, 
 			instance.ExpiresAt = nil
 
 			// Approve the original approval record
-			// 同步审批记录为 best-effort：失败不阻断工作流完成
+			// Syncing the approval record is best-effort: failure does not block workflow completion
 			_, _ = e.approvalStore.Approve(instance.ApprovalID, approver)
 
 			instance.History = append(instance.History, WorkflowHistoryEntry{
@@ -491,7 +491,7 @@ func (e *WorkflowEngine) RejectStep(ctx context.Context, instanceID, approver, r
 	})
 
 	// Reject the original approval record
-	// 同步审批记录为 best-effort：失败不阻断工作流拒绝
+	// Syncing the approval record is best-effort: failure does not block workflow rejection
 	_, _ = e.approvalStore.Reject(instance.ApprovalID, reason, approver)
 
 	// Notify initiator
@@ -532,7 +532,7 @@ func (e *WorkflowEngine) CancelWorkflow(ctx context.Context, instanceID, actor, 
 	})
 
 	// Reject the original approval record
-	// 同步审批记录为 best-effort：失败不阻断工作流取消
+	// Syncing the approval record is best-effort: failure does not block workflow cancellation
 	_, _ = e.approvalStore.Reject(instance.ApprovalID, "Cancelled: "+reason, actor)
 
 	return e.store.UpdateInstance(instance)
@@ -595,7 +595,7 @@ func (e *WorkflowEngine) timeoutApprove(ctx context.Context, instance *WorkflowI
 		Details:   "Auto-approved due to timeout",
 	})
 
-	// 同步审批记录为 best-effort：失败不阻断超时自动通过
+	// Syncing the approval record is best-effort: failure does not block timeout auto-approval
 	_, _ = e.approvalStore.Approve(instance.ApprovalID, "system")
 
 	return e.store.UpdateInstance(instance)
@@ -614,7 +614,7 @@ func (e *WorkflowEngine) timeoutReject(ctx context.Context, instance *WorkflowIn
 		Details:   "Rejected due to timeout",
 	})
 
-	// 同步审批记录为 best-effort：失败不阻断超时拒绝
+	// Syncing the approval record is best-effort: failure does not block timeout rejection
 	_, _ = e.approvalStore.Reject(instance.ApprovalID, "Expired due to timeout", "system")
 
 	return e.store.UpdateInstance(instance)

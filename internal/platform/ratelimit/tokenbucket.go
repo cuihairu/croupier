@@ -13,10 +13,13 @@ type Limiter interface {
 	Wait(ctx context.Context) error
 }
 
-// TokenBucket 令牌桶限流器，桶层委托 golang.org/x/time/rate.Limiter（Go 官方
-// 扩展库，单调时钟记账）。取代旧手写 channel 桶——后者 ticker 逐个回填、每桶
-// 常驻一条 goroutine，且等待语义对慢机时序敏感（TestSlidingWindowWaitVariants
-// 反复 flaky 即同族证据）。能力矩阵 #2（Batch B）：换。
+// TokenBucket is a token-bucket rate limiter that delegates the bucket to
+// golang.org/x/time/rate.Limiter (the official Go extended library, which does
+// its accounting on a monotonic clock). It replaces the old hand-written channel
+// bucket — the latter refilled tokens one ticker tick at a time, kept a
+// goroutine resident per bucket, and its wait semantics were sensitive to slow
+// machine timing (TestSlidingWindowWaitVariants flaking repeatedly is evidence
+// of the same family). Capability matrix #2 (Batch B): replaced.
 type TokenBucket struct {
 	lim *rate.Limiter
 }
@@ -45,7 +48,8 @@ func (tb *TokenBucket) Wait(ctx context.Context) error {
 	return tb.lim.Wait(ctx)
 }
 
-// Allow 非阻塞预检：有令牌立即取走并返回 true，无令牌立即 false。
+// Allow performs a non-blocking check: when a token is available it is taken
+// immediately and true is returned; otherwise false is returned immediately.
 func (tb *TokenBucket) Allow() bool {
 	return tb.lim.Allow()
 }

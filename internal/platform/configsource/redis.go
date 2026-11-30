@@ -10,9 +10,11 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// redisSource browses Redis keys as a directory tree (skynet 配置总线惯例：
-// key 前缀即目录，如 cfg:gameplay/item → 目录 gameplay/ 下的文件 item）。
-// 可写：应急编辑 = SET 回 Redis（游戏服键空间通知/轮询版本号的消费方式不变）。
+// redisSource browses Redis keys as a directory tree (skynet config bus
+// convention: the key prefix acts as the directory, e.g. cfg:gameplay/item →
+// file item under directory gameplay/).
+// Writable: emergency edit = SET the value back to Redis (game-server
+// consumption via keyspace notifications / version polling stays unchanged).
 //
 // Config: {"addr", "password", "db", "prefix", "delimiter"}.
 type redisSource struct {
@@ -56,7 +58,7 @@ func (s *redisSource) List(ctx context.Context, dir string) ([]Entry, error) {
 	dirs := map[string]struct{}{}
 	files := map[string]int64{}
 	var cursor uint64
-	for i := 0; i < 100; i++ { // 上限保护：最多 100 批 SCAN
+	for i := 0; i < 100; i++ { // upper-bound guard: at most 100 SCAN batches
 		var keys []string
 		keys, cursor, err = s.client.Scan(ctx, cursor, pattern, 500).Result()
 		if err != nil {
@@ -114,7 +116,8 @@ func (s *redisSource) Read(ctx context.Context, path string) ([]byte, error) {
 }
 
 // Write implements emergency edit: SET the key value back to Redis.
-// 游戏服消费侧（订阅通知/轮询版本）无需任何改动。
+// The game-server consumer side (notification subscription / version
+// polling) needs no changes.
 func (s *redisSource) Write(ctx context.Context, path string, content []byte, _ string) error {
 	path, err := cleanPath(path)
 	if err != nil {
@@ -129,8 +132,10 @@ func (s *redisSource) Write(ctx context.Context, path string, content []byte, _ 
 	if err := s.client.Set(ctx, s.prefix+path, content, 0).Err(); err != nil {
 		return fmt.Errorf("redis set: %w", err)
 	}
-	// 键空间通知依赖 Redis notify-keyspace-events 配置；主动 publish 一个
-	// 变更事件作为补充通道（skynet 惯例的版本 key 由项目自己维护则不强制）。
+	// Keyspace notifications depend on the Redis notify-keyspace-events
+	// config; actively publish a change event as a supplementary channel
+	// (not mandatory if the project maintains the skynet-convention version
+	// key itself).
 	_ = s.client.Publish(ctx, s.prefix+"__notify__",
 		fmt.Sprintf("%s:%d", path, time.Now().Unix())).Err()
 	return nil
