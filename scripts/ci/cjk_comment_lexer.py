@@ -208,6 +208,55 @@ def _py_spans(src: str) -> list[tuple[int, int, str]]:
     return spans
 
 
+
+def _go_spans(src: str) -> list[tuple[int, int, str]]:
+    spans: list[tuple[int, int, str]] = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c == "/" and src[i + 1 : i + 2] == "/":
+            j = src.find("\n", i + 2)
+            j = n if j < 0 else j
+            spans.append((i, j, "comment"))
+            i = j
+            continue
+        if c == "/" and src[i + 1 : i + 2] == "*":
+            j = src.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            spans.append((i, j, "comment"))
+            i = j
+            continue
+        if c == '"':
+            j = i + 1
+            while j < n:
+                if src[j] == "\\":
+                    j += 2
+                    continue
+                if src[j] == '"' or src[j] == "\n":
+                    break
+                j += 1
+            i = j + 1
+            continue
+        if c == "`":
+            j = src.find("`", i + 1)
+            j = n if j < 0 else j
+            i = j + 1
+            continue
+        if c == "'":
+            j = i + 1
+            while j < n:
+                if src[j] == "\\":
+                    j += 2
+                    continue
+                if src[j] == "'" or src[j] == "\n":
+                    break
+                j += 1
+            i = j + 1
+            continue
+        i += 1
+    return spans
+
+
 _LEXERS = {
     ".cpp": _cpp_spans,
     ".cc": _cpp_spans,
@@ -218,6 +267,7 @@ _LEXERS = {
     ".hxx": _cpp_spans,
     ".inl": _cpp_spans,
     ".ipp": _cpp_spans,
+    ".go": _go_spans,
     ".lua": _lua_spans,
     ".py": _py_spans,
 }
