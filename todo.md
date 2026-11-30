@@ -2819,4 +2819,10 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 10 [P1] internal/api 第 10 批 Top40 文件翻译（约 275 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit e1f3d871b（i18n: translate internal/api batch 10）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/api/... -count=1 EXIT=0。internal/api 尚余 43 文件。
-- [ ] I18N-DRAIN 批次 11 [P1] 接力：internal/api 剩余 43 文件，按 CJK 注释密度取 Top40（含 page/service.go），同批纪律不变；随后扫尾 3 文件。
+- [x] I18N-DRAIN 批次 11 [P1] internal/api 第 11 批 Top40 文件翻译（约 100 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 524c9e310（i18n: translate internal/api batch 11）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/api/... -count=1 EXIT=0（57 pkg ok）。internal/api 尚余 3 文件。
+- [x] I18N-DRAIN 批次 12 [P1] internal/api 扫尾批 3 文件翻译（registry/service.go、task/handler_coverage_v9_test.go、task/task_center_read_test.go，共 3 条注释）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit afcd1f32f（i18n: translate internal/api sweep batch）
+  - 完成：comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test registry+task EXIT=0。**internal/api 已清零（635 文件 0 CJK 注释）**。
+- [ ] I18N-DRAIN 批次 13 [P1] 接力：internal/api 已清零；下一目录按文件数取 agents/（138 文件）或按线序 svc/（97 文件 2207 行），Top40，同批纪律不变。
