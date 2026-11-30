@@ -12,8 +12,8 @@ import (
 	jwtutil "github.com/cuihairu/croupier/internal/security/jwtutil"
 )
 
-// TestAuth_EmptyGlobalSecret 覆盖 Auth() 中全局 secret 未初始化的分支
-// （auth.go:24）：应返回 500 并中止，不进入后续 handler。
+// TestAuth_EmptyGlobalSecret covers the branch in Auth() where the global secret is uninitialized
+// (auth.go:24): should return 500 and abort, not reaching the later handler.
 func TestAuth_EmptyGlobalSecret(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	restore := jwtutil.ResetGlobalSecretForTesting("")
@@ -36,9 +36,9 @@ func TestAuth_EmptyGlobalSecret(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "JWT secret not initialized")
 }
 
-// TestOptionalAuth_EmptyGlobalSecret 覆盖 OptionalAuth() 中
-// secret 为空直接放行的分支（auth.go:68）：请求应正常到达 handler，
-// 且 context 中无用户信息。
+// TestOptionalAuth_EmptyGlobalSecret covers the branch in OptionalAuth() where
+// an empty secret passes through directly (auth.go:68): the request should still reach the handler,
+// with no user info in the context.
 func TestOptionalAuth_EmptyGlobalSecret(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	restore := jwtutil.ResetGlobalSecretForTesting("")
@@ -59,6 +59,6 @@ func TestOptionalAuth_EmptyGlobalSecret(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 
-	// 恢复后 OptionalAuth 不再走空 secret 分支（防守性确认，非覆盖目标）。
+	// After restore, OptionalAuth no longer takes the empty-secret branch (defensive check, not a coverage target).
 	_ = jwtutil.GetGlobalSecret()
 }

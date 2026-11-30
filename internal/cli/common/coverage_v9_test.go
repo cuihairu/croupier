@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-// TestLoadWithIncludes_MissingBaseFileV9 覆盖 config.go:13-15 基础配置读取失败分支。
+// TestLoadWithIncludes_MissingBaseFileV9 covers the base config read failure branch at config.go:13-15.
 func TestLoadWithIncludes_MissingBaseFileV9(t *testing.T) {
 	tmpDir := t.TempDir()
 	v, err := LoadWithIncludes(filepath.Join(tmpDir, "no-such-base.yaml"), nil)
@@ -21,8 +21,8 @@ func TestLoadWithIncludes_MissingBaseFileV9(t *testing.T) {
 	}
 }
 
-// TestApplySectionAndProfile_ProfileMissingInSectionV9 覆盖 config.go:57-59
-// section 内存在 profiles 但请求的 profile 不存在。
+// TestApplySectionAndProfile_ProfileMissingInSectionV9 covers config.go:57-59:
+// profiles exist in the section but the requested profile does not.
 func TestApplySectionAndProfile_ProfileMissingInSectionV9(t *testing.T) {
 	v := viper.New()
 	v.Set("server.port", 8080)
@@ -34,10 +34,10 @@ func TestApplySectionAndProfile_ProfileMissingInSectionV9(t *testing.T) {
 	}
 }
 
-// 日志实现（coloredTextHandler/isTerminal/countHandler）已上收 core/logx
-// （K1），对应分支用例随迁 core/logx；此处仅保留经 shim 的装配面用例。
+// Logging implementations (coloredTextHandler/isTerminal/countHandler) moved to core/logx
+// (K1), along with their branch tests; only shim-based assembly tests remain here.
 
-// TestSetupLoggerWithFile_OutputEnvStderrV9 覆盖 logging.go:117-122 两个环境变量分支。
+// TestSetupLoggerWithFile_OutputEnvStderrV9 covers the two env var branches at logging.go:117-122.
 func TestSetupLoggerWithFile_OutputEnvStderrV9(t *testing.T) {
 	t.Setenv("LOG_OUTPUT", "stderr")
 	SetupLoggerWithFile("info", "console", "", 1, 1, 1, false)
@@ -48,7 +48,7 @@ func TestSetupLoggerWithFile_OutputEnvStderrV9(t *testing.T) {
 	slog.Info("after env stderr")
 }
 
-// TestSetupLoggerWithFile_MkdirFailV9 覆盖 logging.go:128-131 日志目录创建失败分支。
+// TestSetupLoggerWithFile_MkdirFailV9 covers the log dir creation failure branch at logging.go:128-131.
 func TestSetupLoggerWithFile_MkdirFailV9(t *testing.T) {
 	tmpDir := t.TempDir()
 	blocker := filepath.Join(tmpDir, "blocker")
@@ -61,7 +61,7 @@ func TestSetupLoggerWithFile_MkdirFailV9(t *testing.T) {
 	slog.Info("mkdir failed fallback")
 }
 
-// TestSetupLoggerWithFile_WarnErrorLevelsV9 覆盖 logging.go:148-151 warn/error 级别分支。
+// TestSetupLoggerWithFile_WarnErrorLevelsV9 covers the warn/error level branches at logging.go:148-151.
 func TestSetupLoggerWithFile_WarnErrorLevelsV9(t *testing.T) {
 	SetupLoggerWithFile("warn", "console", "", 1, 1, 1, false)
 	slog.Warn("warn level")
@@ -70,8 +70,8 @@ func TestSetupLoggerWithFile_WarnErrorLevelsV9(t *testing.T) {
 	slog.Error("error level")
 }
 
-// TestValidateTLS_NonStrictMissingKeyAndCAV9 覆盖 validate.go:44-51：
-// 非 strict 模式下提供了 key/ca 但文件不存在。
+// TestValidateTLS_NonStrictMissingKeyAndCAV9 covers validate.go:44-51:
+// key/ca provided but files missing in non-strict mode.
 func TestValidateTLS_NonStrictMissingKeyAndCAV9(t *testing.T) {
 	tmpDir := t.TempDir()
 	keyFile := filepath.Join(tmpDir, "key.pem")
@@ -90,7 +90,7 @@ func TestValidateTLS_NonStrictMissingKeyAndCAV9(t *testing.T) {
 	}
 }
 
-// TestValidateServerConfig_ErrorPathsV9 覆盖 ValidateServerConfig 的 TLS/数据文件错误分支。
+// TestValidateServerConfig_ErrorPathsV9 covers TLS/data file error branches of ValidateServerConfig.
 func TestValidateServerConfig_ErrorPathsV9(t *testing.T) {
 	tmpDir := t.TempDir()
 	badJSON := filepath.Join(tmpDir, "bad.json")
@@ -184,7 +184,7 @@ func TestValidateServerConfig_ErrorPathsV9(t *testing.T) {
 	}
 }
 
-// TestValidateAgentConfig_ErrorPathsV9 覆盖 validate.go:128-133 agent TLS 与 http_addr 错误分支。
+// TestValidateAgentConfig_ErrorPathsV9 covers agent TLS and http_addr error branches at validate.go:128-133.
 func TestValidateAgentConfig_ErrorPathsV9(t *testing.T) {
 	newV := func(kv map[string]any) *viper.Viper {
 		v := viper.New()

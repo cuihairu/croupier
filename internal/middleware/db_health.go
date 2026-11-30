@@ -10,29 +10,29 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// DBHealth 数据库健康检查
+// DBHealth database health check
 type DBHealth struct {
 	svcCtx *svc.ServiceContext
 }
 
-// NewDBHealth 创建数据库健康检查实例
+// NewDBHealth creates a database health check instance
 func NewDBHealth(svcCtx *svc.ServiceContext) *DBHealth {
 	return &DBHealth{
 		svcCtx: svcCtx,
 	}
 }
 
-// Check 检查数据库连接
+// Check checks the database connection
 func (h *DBHealth) Check(ctx context.Context) error {
 	if h.svcCtx == nil || h.svcCtx.AdminModel == nil {
 		return errorx.NewInternalError("数据库模型未初始化")
 	}
 
-	// 执行简单的查询来检查数据库连接
+	// run a simple query to check the database connection
 	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	// 尝试查询一个管理员（不关心结果）
+	// try to query an admin (result doesn't matter)
 	_, err := h.svcCtx.AdminModel.FindOne(queryCtx, 1)
 	if err != nil && err != sql.ErrNoRows {
 		slog.ErrorContext(queryCtx, "Database health check failed", "error", err)
@@ -42,7 +42,7 @@ func (h *DBHealth) Check(ctx context.Context) error {
 	return nil
 }
 
-// Ping 简单的 ping 检查
+// Ping a simple ping check
 func (h *DBHealth) Ping() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

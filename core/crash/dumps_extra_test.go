@@ -1,11 +1,11 @@
 package crash
 
-// dumps.go 补测：List 的 ReadDir 非「不存在」错误臂（根目录位被文件占据
-// → ENOTDIR，不落 IsNotExist 短路，错误透传）。
+// Additional dumps.go tests: List's ReadDir non-"not exist" error arm (root path occupied by a file
+// -> ENOTDIR, does not hit the IsNotExist short-circuit, error is propagated).
 //
-// 诚实跳过：List 的 e.Info() 失败臂（dumps.go:52，轮询间隙被清理的竞态
-// 容错）——需在 ReadDir 返回与逐条 Info 之间的窗口内删除条目，无确定性
-// 注入缝，竞态注入不稳定性反而违背测试可信度。
+// Honest skip: List's e.Info() failure arm (dumps.go:52, race tolerance for entries cleaned up during polling)
+// -- requires deleting an entry in the window between ReadDir returning and per-entry Info, with no deterministic
+// injection seam; unstable race injection would undermine test reliability.
 
 import (
 	"os"

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// ExportFormat 导出文件格式（配置位默认 jsonl，随实施报批）。
+// ExportFormat is the export file format (config defaults to jsonl, pending implementation approval).
 type ExportFormat string
 
 const (
@@ -18,18 +18,18 @@ const (
 	ExportCSV   ExportFormat = "csv"
 )
 
-// ExportOptions 导出参数：扫 SourceDir 下审计文件（含轮转文件），按时间窗
-// 过滤后写入 DestDir。零值时间窗 = 全量。
+// ExportOptions holds export parameters: scan audit files under SourceDir (including rotated files),
+// filter by time window, then write to DestDir. A zero-value time window means all records.
 type ExportOptions struct {
 	SourceDir   string
-	Filename    string // 审计文件基名（OpenFileWriter 的 filename，轮转文件自动并入）
+	Filename    string // audit file base name (OpenFileWriter's filename; rotated files are included automatically)
 	DestDir     string
-	Format      ExportFormat // 缺省 jsonl
+	Format      ExportFormat // default jsonl
 	SinceUnixMs int64
 	UntilUnixMs int64
 }
 
-// Export 导出审计记录，返回导出行数。文件名形如 execlog-export-<ts>.<fmt>。
+// Export exports audit records and returns the number of exported rows. Filename form: execlog-export-<ts>.<fmt>.
 func Export(opts ExportOptions) (int, error) {
 	if opts.SourceDir == "" || opts.Filename == "" || opts.DestDir == "" {
 		return 0, fmt.Errorf("execlog: export requires sourceDir, filename and destDir")
@@ -42,7 +42,7 @@ func Export(opts ExportOptions) (int, error) {
 		return 0, fmt.Errorf("execlog: unsupported export format %q", format)
 	}
 
-	// lumberjack 轮转文件名：基名 + -<timestamp> + 原扩展名，活动文件为基名本体。
+	// lumberjack rotated filename: base name + -<timestamp> + original extension; the active file is the base name itself.
 	ext := filepath.Ext(opts.Filename)
 	base := strings.TrimSuffix(opts.Filename, ext)
 	matches, err := filepath.Glob(filepath.Join(opts.SourceDir, base+"-*"+ext))
@@ -57,7 +57,7 @@ func Export(opts ExportOptions) (int, error) {
 	for _, p := range matches {
 		rs, err := ReadRecords(p)
 		if err != nil {
-			continue // 轮转中被删/半行截断容错
+			continue // tolerate deletion during rotation or truncated half-line
 		}
 		recs = append(recs, rs...)
 	}

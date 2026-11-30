@@ -91,7 +91,7 @@ func TestDefaultBootstrapDataDirInTempDir(t *testing.T) {
 	t.Logf("DefaultBootstrapDataDir() in temp dir = %s", dir)
 }
 
-// restoreExecutable 在测试结束后恢复 osExecutable 注入点与工作目录。
+// restoreExecutable restores the osExecutable injection point and working directory after the test.
 func restoreExecutable(t *testing.T) {
 	t.Helper()
 	orig := osExecutable
@@ -108,7 +108,7 @@ func restoreExecutable(t *testing.T) {
 func TestFindConfigsDirFromExecutableParents(t *testing.T) {
 	restoreExecutable(t)
 
-	// exe 位于 tmp/x/bin/，configs 位于 tmp/configs → 命中 ../.. 级候选
+	// exe at tmp/x/bin/, configs at tmp/configs -> matches the ../.. candidate
 	root := t.TempDir()
 	binDir := filepath.Join(root, "x", "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
@@ -118,7 +118,7 @@ func TestFindConfigsDirFromExecutableParents(t *testing.T) {
 		t.Fatal(err)
 	}
 	osExecutable = func() (string, error) { return filepath.Join(binDir, "croupier-test"), nil }
-	if err := os.Chdir(t.TempDir()); err != nil { // wd 无 configs，隔离干扰
+	if err := os.Chdir(t.TempDir()); err != nil { // wd has no configs, avoiding interference
 		t.Fatal(err)
 	}
 
@@ -132,7 +132,7 @@ func TestFindConfigsDirFromExecutableParents(t *testing.T) {
 func TestFindConfigsDirExecutableErrorUsesWD(t *testing.T) {
 	restoreExecutable(t)
 
-	// os.Executable 失败：仅探测 wd 候选
+	// os.Executable fails: only probe the wd candidate
 	osExecutable = func() (string, error) { return "", errTestInject }
 	wd := t.TempDir()
 	if err := os.Chdir(wd); err != nil {
@@ -149,13 +149,13 @@ func TestFindConfigsDirExecutableErrorUsesWD(t *testing.T) {
 func TestDefaultBootstrapDataDirFinalFallback(t *testing.T) {
 	restoreExecutable(t)
 
-	// os.Executable 与 os.Getwd 双双失败 → 最终字面量 "configs"
+	// Both os.Executable and os.Getwd fail -> final literal "configs"
 	osExecutable = func() (string, error) { return "", errTestInject }
 	tmp := t.TempDir()
 	if err := os.Chdir(tmp); err != nil {
 		t.Fatal(err)
 	}
-	// 工作目录被删除后 getcwd 失败（Linux 上直接系统调用返回 ENOENT）
+	// After the working directory is deleted, getcwd fails (Linux raw syscall returns ENOENT)
 	if err := os.Remove(tmp); err != nil {
 		t.Fatal(err)
 	}

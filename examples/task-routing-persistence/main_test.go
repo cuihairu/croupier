@@ -39,8 +39,8 @@ func captureStdout(t *testing.T, fn func()) string {
 	return out
 }
 
-// faultRoutingStore 在真实内存 store 之上按「方法名 -> 第 N 次调用」注入
-// 一次错误，用于覆盖 demonstrate 的错误分支与 Get miss 分支。
+// faultRoutingStore wraps a real in-memory store and injects one error per
+// method-name -> Nth-call key, to cover demonstrate's error branches and Get miss.
 type faultRoutingStore struct {
 	dispatch.TaskRoutingStore
 	failAt map[string]int
@@ -119,7 +119,7 @@ func TestRunDemonstratesRoutingPersistence(t *testing.T) {
 
 func TestRunRoutingStoreCreateError(t *testing.T) {
 	dir := t.TempDir()
-	// data 是普通文件 → MkdirAll 失败
+	// data is a regular file -> MkdirAll fails
 	if err := os.WriteFile(filepath.Join(dir, "data"), []byte("x"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +147,8 @@ func TestRunRoutingStoreCorruptJSON(t *testing.T) {
 }
 
 func TestDemonstrateFaults(t *testing.T) {
-	// 构造 Dispatcher 时 loadTaskRouting() 已消费 List 第 1 次调用，
-	// demonstrate 内的两次 List 分别是第 2、3 次。
+	// Building the Dispatcher consumes List call 1 via loadTaskRouting(),
+	// so the two List calls inside demonstrate are calls 2 and 3.
 	t.Run("list first", func(t *testing.T) {
 		err := demonstrate(registry.NewStore(), newFaultRoutingStore(map[string]int{"List": 2}))
 		if err == nil || !strings.Contains(err.Error(), "Failed to list task routes") {
@@ -197,7 +197,7 @@ func TestDemonstrateMemoryStore(t *testing.T) {
 	}
 }
 
-// ── main 进程入口覆盖：子进程重入测试二进制执行 main() ─────────────────
+// ── main entry coverage: child process re-enters the test binary to run main() ─────────────────
 
 const mainHelperEnv = "CROUPIER_TASK_ROUTING_MAIN_HELPER"
 
@@ -212,7 +212,7 @@ func TestMainHelperProcess(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	if mode == "blocked" {
-		// data 是普通文件 → NewFileTaskRoutingStore 的 MkdirAll 失败
+		// data is a regular file -> NewFileTaskRoutingStore's MkdirAll fails
 		if err := os.WriteFile(filepath.Join(dir, "data"), []byte("x"), 0644); err != nil {
 			t.Fatal(err)
 		}

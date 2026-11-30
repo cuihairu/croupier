@@ -14,10 +14,10 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// --- gopsutil 错误分支（HOST_PROC 指向假 /proc，随上收自 sidecar 迁入） ---
+// --- gopsutil error branches (HOST_PROC pointing at a fake /proc, moved up from sidecar) ---
 
 func TestCollectDisksPartitionsError(t *testing.T) {
-	// HOST_PROC 指向空目录：mountinfo/mounts 均缺失 → Partitions 报错提前返回。
+	// HOST_PROC points at an empty dir: mountinfo/mounts are missing -> Partitions errors and returns early.
 	t.Setenv("HOST_PROC", t.TempDir())
 
 	c := NewCollector("agent-disk-err")
@@ -30,7 +30,7 @@ func TestCollectDisksUsageErrorSkipsMount(t *testing.T) {
 	pidDir := filepath.Join(procDir, "1")
 	require.NoError(t, os.MkdirAll(pidDir, 0o755))
 
-	// filesystems 文件必须存在（all=false 时缺失会直接报错）。
+	// The filesystems file must exist (with all=false, a missing file errors directly).
 	require.NoError(t, os.WriteFile(filepath.Join(procDir, "filesystems"), []byte("ext4\n"), 0o644))
 
 	realMount := t.TempDir()
@@ -50,14 +50,14 @@ func TestCollectDisksUsageErrorSkipsMount(t *testing.T) {
 }
 
 func TestCollectNetworksIOCountersError(t *testing.T) {
-	// HOST_PROC 指向空目录：net/dev 缺失 → IOCounters 报错提前返回。
+	// HOST_PROC points at an empty dir: net/dev is missing -> IOCounters errors and returns early.
 	t.Setenv("HOST_PROC", t.TempDir())
 
 	c := NewCollector("agent-net-err")
 	assert.Empty(t, c.collectNetworks())
 }
 
-// --- 采集与上报循环 ---
+// --- collection and reporting loop ---
 
 func TestCollectBasic(t *testing.T) {
 	c := NewCollector("agent-collect")
@@ -67,7 +67,7 @@ func TestCollectBasic(t *testing.T) {
 	assert.NotZero(t, report.Timestamp)
 	assert.NotEmpty(t, report.Custom)
 	assert.Contains(t, report.Custom, "go_num_goroutines")
-	// 无采样器时不产生受管进程字段
+	// No supervised-process fields without a sampler
 	assert.Empty(t, report.SupervisedProcesses)
 }
 
@@ -129,14 +129,14 @@ func TestCollectFoldsSamplerSnapshotAndEvents(t *testing.T) {
 	assert.Equal(t, "sleeper", report.SupervisedProcesses[0].Name)
 	require.Len(t, report.SupervisorEvents, 1)
 	assert.Equal(t, int64(7), report.SupervisorEvents[0].Seq)
-	assert.Equal(t, int64(7), c.lastSamplerSeq()) // 游标推进
+	assert.Equal(t, int64(7), c.lastSamplerSeq()) // cursor advanced
 
-	// 游标之后无新事件：不再携带
+	// No new events after the cursor: nothing carried
 	report2 := c.Collect(context.Background())
 	assert.Empty(t, report2.SupervisorEvents)
 }
 
-// fakeProbeSampler Drain 语义：首批给完即空（模拟上报窗口复位）。
+// fakeProbeSampler Drain semantics: empties after the first batch (simulating report-window reset).
 type fakeProbeSampler struct {
 	batches [][]*opsv1.ProbeStats
 	calls   int
@@ -162,7 +162,7 @@ func TestCollectFoldsProbeStats(t *testing.T) {
 	assert.Equal(t, "redis:6379", report.ProbeStats[0].Target)
 	assert.EqualValues(t, 1, report.ProbeStats[0].Failed)
 
-	// Drain 已复位：下一个上报窗口无数据不空挂元素。
+	// Drain already reset: the next report window has no data and must not carry empty elements.
 	report2 := c.Collect(context.Background())
 	assert.Empty(t, report2.ProbeStats)
 	assert.Equal(t, 2, ps.calls)
@@ -177,7 +177,7 @@ func TestNilCollectorSafe(t *testing.T) {
 	var c *Collector
 	assert.Nil(t, c.WithSampler(nil))
 	assert.Nil(t, c.WithProbeSampler(nil))
-	// nil 接收者全部为安全 no-op：读游标 0，写游标不 panic 也不生效。
+	// All nil-receiver calls are safe no-ops: reading the cursor gives 0; writing neither panics nor takes effect.
 	assert.Equal(t, int64(0), c.lastSamplerSeq())
 	c.setLastSamplerSeq(3)
 	assert.Equal(t, int64(0), c.lastSamplerSeq())

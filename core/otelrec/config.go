@@ -1,21 +1,21 @@
 package otelrec
 
-// TelemetryConfig 是 agent 的 OTel 开关段（嵌入各 agent config 的
-// `telemetry:` 段，命名 lowerCamelCase 契约）。
+// TelemetryConfig is the agent's OTel switch section (embedded in each agent
+// config's `telemetry:` section, using the lowerCamelCase contract).
 //
-// 语义与 server 遥测一致：Enabled=false（缺省）时 cmd 入口不建任何
-// exporter / 周期导出任务，调用点走 NoopRecorder（零分配直通）；Enabled=true
-// 且 no_otel 裁剪构建时 cmd 入口 fail-closed 报错（不静默无导出）。
+// Semantics match server telemetry: with Enabled=false (default), cmd builds no
+// exporter or periodic export task; call sites use NoopRecorder (zero-allocation pass-through); with Enabled=true
+// in a no_otel trimmed build, cmd fails closed with an error (no silent missing export).
 //
-// OTLPEndpoint 为空且 Enabled=true 时视为「未配置采集端」：不向默认远端
-// 导出，仅告警（与 server 的 warnCollectorMissing 同语义）。
+// An empty OTLPEndpoint with Enabled=true means "no collector configured": no export to a
+// default remote, only a warning (same semantics as server's warnCollectorMissing).
 type TelemetryConfig struct {
-	// Enabled 总开关（缺省 false）。
+	// Enabled master switch (default false).
 	Enabled bool `yaml:"enabled" json:"enabled"`
-	// OTLPEndpoint OTLP HTTP 采集端（含 scheme，如 http://collector:4318）。
+	// OTLPEndpoint OTLP HTTP collector (with scheme, e.g. http://collector:4318).
 	OTLPEndpoint string `yaml:"otlpEndpoint" json:"otlpEndpoint"`
-	// Insecure 使用 http（false=https/grpc 安全）。与 server telemetry.useTls 同语义。
+	// Insecure use http (false=https/grpc secure). Same semantics as server telemetry.useTls.
 	Insecure bool `yaml:"insecure" json:"insecure"`
-	// ServiceName 覆盖资源 service.name；空=按 agent role 派生。
+	// ServiceName overrides resource service.name; empty = derived from agent role.
 	ServiceName string `yaml:"serviceName" json:"serviceName"`
 }

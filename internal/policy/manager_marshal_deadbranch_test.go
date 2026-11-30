@@ -12,12 +12,12 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// 本文件覆盖 manager.go 中两处 marshal 失败分支。
-// json.Marshal 对 []string 不存在可构造的失败输入（非法 UTF-8 会被替换为
-// U+FFFD 而非报错），因此通过 marshalRoles 缝隙注入故障触达错误分支。
+// This file covers the two marshal failure branches in manager.go.
+// json.Marshal has no constructible failing input for []string (invalid UTF-8 is replaced with
+// U+FFFD rather than erroring), so the fault is injected through the marshalRoles seam to reach the error branch.
 
-// TestJSONMarshalStringSliceNeverFails 逐一验证可能导致怀疑的输入形态，
-// 证明 json.Marshal 对 []string 恒返回 nil error。
+// TestJSONMarshalStringSliceNeverFails verifies each suspect input shape in turn,
+// proving json.Marshal always returns a nil error for []string.
 func TestJSONMarshalStringSliceNeverFails(t *testing.T) {
 	cases := [][]string{
 		nil,
@@ -33,16 +33,16 @@ func TestJSONMarshalStringSliceNeverFails(t *testing.T) {
 	}
 }
 
-// TestSetOverrideMarshalRolesInvariant 端到端复核：含极端角色列表的覆盖策略
-// 与全风险等级的默认策略写入均恒成功（marshal 错误分支不可自然触达）。
+// TestSetOverrideMarshalRolesInvariant end-to-end check: override policies with extreme role lists
+// and default policies at every risk level always write successfully (the marshal error branch is not naturally reachable).
 func TestSetOverrideMarshalRolesInvariant(t *testing.T) {
 	db := setupTestDB(t)
 	m, err := NewManager(db, "")
 	require.NoError(t, err)
 	ctx := context.Background()
 
-	// setupTestDB 使用 file::memory:?cache=shared，记录会跨测试泄漏；
-	// 结束时清理本测试写入的行，避免污染后续 TestListOverrides 的计数。
+	// setupTestDB uses file::memory:?cache=shared, so records leak across tests;
+	// clean up rows written by this test at the end to avoid polluting later TestListOverrides counts.
 	t.Cleanup(func() {
 		db.Where("function_id LIKE ?", "fn.marshal.%").Delete(&model.FunctionPolicy{})
 	})
@@ -55,8 +55,8 @@ func TestSetOverrideMarshalRolesInvariant(t *testing.T) {
 	}
 }
 
-// TestSetOverrideMarshalError 注入 marshal 失败，覆盖 SetOverride 与
-// EnsureDefaultPolicy 的错误返回分支，并断言失败时无脏写入库。
+// TestSetOverrideMarshalError injects a marshal failure to cover the error-return branches of SetOverride and
+// EnsureDefaultPolicy, asserting no dirty writes land in the DB on failure.
 func TestSetOverrideMarshalError(t *testing.T) {
 	db := setupTestDB(t)
 	m, err := NewManager(db, "")

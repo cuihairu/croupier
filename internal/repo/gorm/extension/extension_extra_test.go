@@ -1,4 +1,4 @@
-// 覆盖目标：binding 事务失败回滚、各 repo List 的过滤分支与存储错误分支。
+// Coverage: binding transaction rollback on failure, filter branches and store-error branches of each repo's List.
 package extensiongorm
 
 import (
@@ -23,7 +23,7 @@ func TestBindingRepo_ReplaceForInstallation_Success(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, items, 2)
 
-	// 替换后旧绑定被清空
+	// Old bindings are cleared after replacement
 	require.NoError(t, repo.ReplaceForInstallation(ctx, 1, []model.ExtensionRuntimeBinding{
 		{BindingType: "source", BindingKey: "cfg2", Status: "active"},
 	}))
@@ -38,14 +38,14 @@ func TestBindingRepo_ReplaceForInstallation_CreateConflictRollsBack(t *testing.T
 	repo := NewBindingRepo(db)
 	ctx := context.Background()
 
-	// 同一 installation 下重复 bindingKey 触发唯一索引冲突 → 事务回滚
+	// duplicate bindingKey within one installation triggers a unique index conflict -> transaction rollback
 	err := repo.ReplaceForInstallation(ctx, 2, []model.ExtensionRuntimeBinding{
 		{BindingType: "source", BindingKey: "dup", Status: "active"},
 		{BindingType: "sink", BindingKey: "dup", Status: "active"},
 	})
 	require.Error(t, err)
 
-	// 回滚后不应留下任何记录
+	// No records should remain after rollback
 	items, listErr := repo.ListByInstallationID(ctx, 2)
 	require.NoError(t, listErr)
 	assert.Empty(t, items)
@@ -83,7 +83,7 @@ func TestEventRepo_List_FiltersAndError(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, "boom happened", items[0].Message)
 
-	// ListByInstallationID 组合路径
+	// ListByInstallationID combined path
 	items2, total2, err := repo.ListByInstallationID(ctx, 1, 10, 0)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), total2)
@@ -117,7 +117,7 @@ func TestInstallationRepo_List_FiltersAndError(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, "e1", items[0].ExtensionID)
 
-	// 范围过滤无命中
+	// Scope filter has no matches
 	_, total2, err := repo.List(ctx, InstallationListQuery{Status: "pending"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), total2)

@@ -5,28 +5,28 @@ import (
 	"time"
 )
 
-// CacheStore 定义缓存接口
+// CacheStore defines the cache interface.
 type CacheStore interface {
-	// Get 获取缓存值
+	// Get retrieves a cached value.
 	Get(ctx context.Context, key string) ([]byte, error)
 
-	// Set 设置缓存值
+	// Set stores a value in the cache.
 	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
 
-	// Delete 删除缓存
+	// Delete removes a cached value.
 	Delete(ctx context.Context, key string) error
 
-	// DeletePattern 删除匹配模式的所有缓存
+	// DeletePattern removes all cached values matching a pattern.
 	DeletePattern(ctx context.Context, pattern string) error
 
-	// Exists 检查键是否存在
+	// Exists checks whether a key exists.
 	Exists(ctx context.Context, key string) (bool, error)
 
-	// Close 关闭缓存连接
+	// Close closes the cache connection.
 	Close() error
 }
 
-// NullCache 空缓存实现（禁用缓存时使用）
+// NullCache is a no-op cache implementation (used when caching is disabled).
 type NullCache struct{}
 
 func NewNullCache() *NullCache {
@@ -57,10 +57,10 @@ func (c *NullCache) Close() error {
 	return nil
 }
 
-// ErrCacheMiss 缓存未命中错误
+// ErrCacheMiss is the cache miss error.
 var ErrCacheMiss = &CacheError{Message: "cache miss"}
 
-// CacheError 缓存错误
+// CacheError is a cache error.
 type CacheError struct {
 	Message string
 }
@@ -69,7 +69,7 @@ func (e *CacheError) Error() string {
 	return e.Message
 }
 
-// IsCacheMiss 判断是否为缓存未命中
+// IsCacheMiss reports whether an error is a cache miss.
 func IsCacheMiss(err error) bool {
 	if err == nil {
 		return false

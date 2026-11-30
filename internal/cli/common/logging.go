@@ -6,19 +6,19 @@ import (
 	"github.com/cuihairu/croupier/core/logx"
 )
 
-// 日志装配已上收 core/logx（agent-core K1 上收，行为零变化）：本文件只保留
-// 类型别名与转发，既有配置结构（LogConfig 字段即 logx.LogConfig）与调用点
-// 不动；新代码请直接使用 core/logx。
+// Logger setup was consolidated into core/logx (agent-core K1, no behavior change):
+// this file keeps only type aliases and forwarding. The existing config (LogConfig
+// fields are logx.LogConfig) and call sites stay unchanged; use core/logx directly.
 
-// LogConfig 日志配置（core/logx 别名，序列化标签随源类型）。
+// LogConfig is the logging config (core/logx alias, serialization tags follow the source type).
 type LogConfig = logx.LogConfig
 
-// SetupLoggerWithFile 转发 core/logx 装配（std log + slog 默认 logger）。
+// SetupLoggerWithFile forwards to core/logx setup (std log + slog default logger).
 func SetupLoggerWithFile(level, format, filePath string, maxSizeMB, maxBackups, maxAgeDays int, compress bool) {
 	logx.SetupLoggerWithFile(level, format, filePath, maxSizeMB, maxBackups, maxAgeDays, compress)
 }
 
-// GetLogCounters 转发 core/logx 级别计数。
+// GetLogCounters forwards core/logx per-level counters.
 func GetLogCounters() map[string]int64 { return logx.GetLogCounters() }
 
 // MergeLogSection flattens a nested "log" section into top-level log.* keys.

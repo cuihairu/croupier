@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// genCAV9 生成自签 CA 的 PEM 内容。notAfter 为结束时间。
+// genCAV9 generates the PEM content of a self-signed CA. notAfter is the end time.
 func genCAV9(t *testing.T, cn string, notAfter time.Time) (crtPEM, keyPEM []byte) {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -38,7 +38,7 @@ func genCAV9(t *testing.T, cn string, notAfter time.Time) (crtPEM, keyPEM []byte
 	return crtPEM, keyPEM
 }
 
-// writeExpiredCAV9 在 dir 写入一对已过期的 CA 文件。
+// writeExpiredCAV9 writes a pair of expired CA files under dir.
 func writeExpiredCAV9(t *testing.T, dir string) {
 	t.Helper()
 	crtPEM, keyPEM := genCAV9(t, "expired-ca", time.Now().Add(-time.Hour))
@@ -53,8 +53,8 @@ func writeExpiredCAV9(t *testing.T, dir string) {
 	}
 }
 
-// writeMismatchedCAV9 写入 ca.crt（keyA 自签）与 ca.key（keyB），
-// 两者解析均合法但签名时公私钥不匹配，可触发 x509.CreateCertificate 错误。
+// writeMismatchedCAV9 writes ca.crt (self-signed keyA) and ca.key (keyB); both
+// parse fine, but the mismatched keys trigger an x509.CreateCertificate error.
 func writeMismatchedCAV9(t *testing.T, dir string) (caCrt, caKey string) {
 	t.Helper()
 	crtPEM, _ := genCAV9(t, "ca-a", time.Now().Add(time.Hour))
@@ -73,7 +73,7 @@ func writeMismatchedCAV9(t *testing.T, dir string) (caCrt, caKey string) {
 	return caCrt, caKey
 }
 
-// writeBadDERPEMV9 写入 PEM 块格式合法但 DER 内容非法的文件。
+// writeBadDERPEMV9 writes a file with a well-formed PEM block but invalid DER content.
 func writeBadDERPEMV9(t *testing.T, path, blockType string) {
 	t.Helper()
 	bad := pem.EncodeToMemory(&pem.Block{Type: blockType, Bytes: []byte("this is not DER data")})
@@ -88,7 +88,7 @@ func TestWriteFileV9_MkdirAllFails(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("file"), 0o644); err != nil {
 		t.Fatalf("prepare blocker: %v", err)
 	}
-	// blocker 是文件，无法作为目录创建。
+	// blocker is a file, so it cannot be created as a directory.
 	err := writeFile(filepath.Join(blocker, "ca.crt"), []byte("data"), 0o644)
 	if err == nil {
 		t.Error("expected MkdirAll error when parent path is a file")
@@ -107,7 +107,7 @@ func TestEnsureDevCAV9_RegeneratesExpiredCA(t *testing.T) {
 		t.Fatalf("unexpected paths: %s, %s", caCrt, caKey)
 	}
 
-	// 新证书必须是 10 年有效期的 CA。
+	// The new certificate must be a CA valid for 10 years.
 	der, _ := os.ReadFile(caCrt)
 	block, _ := pem.Decode(der)
 	if block == nil {
@@ -127,7 +127,7 @@ func TestEnsureDevCAV9_RegeneratesExpiredCA(t *testing.T) {
 
 func TestEnsureDevCAV9_WriteCertFails(t *testing.T) {
 	dir := t.TempDir()
-	// ca.crt 是目录：stat 成功、ReadFile 失败 → 视为过期 → 重生成时写失败。
+	// ca.crt is a directory: stat succeeds, ReadFile fails -> treated as expired -> regeneration write fails.
 	if err := os.MkdirAll(filepath.Join(dir, "ca.crt"), 0o755); err != nil {
 		t.Fatalf("mkdir ca.crt: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestEnsureDevCAV9_WriteCertFails(t *testing.T) {
 
 func TestEnsureDevCAV9_WriteKeyFails(t *testing.T) {
 	dir := t.TempDir()
-	// ca.crt 是真实过期证书（会先被成功覆盖），ca.key 是目录 → 第二次写失败。
+	// ca.crt is a real expired cert (overwritten successfully first), ca.key is a directory -> second write fails.
 	writeExpiredCAV9(t, dir)
 	if err := os.Remove(filepath.Join(dir, "ca.key")); err != nil {
 		t.Fatalf("remove ca.key: %v", err)
@@ -201,7 +201,7 @@ func TestEnsureServerCertV9_KeyCertMismatch(t *testing.T) {
 func TestEnsureServerCertV9_WriteCrtFails(t *testing.T) {
 	dir := t.TempDir()
 	writeCAOnlyV9(t, dir)
-	// server.crt 是目录且 server.key 缺失 → 绕过 reuse 检查后写 crt 失败。
+	// server.crt is a directory and server.key is missing -> reuse check bypassed, crt write fails.
 	if err := os.MkdirAll(filepath.Join(dir, "server.crt"), 0o755); err != nil {
 		t.Fatalf("mkdir server.crt: %v", err)
 	}
@@ -215,7 +215,7 @@ func TestEnsureServerCertV9_WriteCrtFails(t *testing.T) {
 func TestEnsureServerCertV9_WriteKeyFails(t *testing.T) {
 	dir := t.TempDir()
 	writeCAOnlyV9(t, dir)
-	// server.crt 缺失（跳过 reuse），server.key 是目录 → 写 key 失败。
+	// server.crt missing (reuse skipped), server.key is a directory -> write key fails.
 	if err := os.MkdirAll(filepath.Join(dir, "server.key"), 0o755); err != nil {
 		t.Fatalf("mkdir server.key: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestEnsureServerCertV9_WriteKeyFails(t *testing.T) {
 	}
 }
 
-// writeCAOnlyV9 写一对正常的 CA 文件（仅 ca.crt/ca.key）。
+// writeCAOnlyV9 writes a pair of valid CA files (only ca.crt/ca.key).
 func writeCAOnlyV9(t *testing.T, dir string) (string, string) {
 	t.Helper()
 	crtPEM, keyPEM := genCAV9(t, "ca-only", time.Now().Add(24*time.Hour))

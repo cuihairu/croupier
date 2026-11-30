@@ -1,10 +1,9 @@
 package protocol
 
-// message.go 补测：SupportedVersions / IsSupportedVersion 的版本窗口判断、
-// MsgIDString 对 supervisor 日志 / 告警事件 / capture 配置六条消息名的
-// 未触达臂。
+// Additional message.go tests: SupportedVersions / IsSupportedVersion version window checks and
+// MsgIDString's unreached arms for the six message names of supervisor log / alert events / capture config.
 //
-// 无诚实跳过：纯函数，全臂可达。
+// No honest skips: pure functions, all arms reachable.
 
 import (
 	"testing"
@@ -14,10 +13,10 @@ import (
 
 func TestSupportedVersionsWindow(t *testing.T) {
 	versions := SupportedVersions()
-	// 当前窗口退化为 [1,1]，清单恰为 [Version1]；窗口开启（N-1）后派生
-	// 逻辑必须报告全部受支持版本而非只报当前版。
+	// The current window collapses to [1,1], so the list is exactly [Version1]; once the window opens (N-1), derived
+	// logic must report all supported versions rather than only the current one.
 	require.Equal(t, []int{int(Version1)}, versions)
-	// 派生性质：降序、每个版本都落在接受窗口内。
+	// Derived properties: descending order, every version falls within the accepted window.
 	require.Greater(t, len(versions), 0)
 	for i, v := range versions {
 		require.True(t, IsSupportedVersion(uint8(v)), "version %d not in window", v)

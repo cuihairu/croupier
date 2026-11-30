@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// FuzzParseMessageFromBody 夜间 fuzz 入口（CR-FIX-25）：任意字节喂
-// ParseMessageFromBody，断言头解析与 body 切片纯视图语义（不复制、不改写）。
+// FuzzParseMessageFromBody nightly fuzz entry point (CR-FIX-25): feed arbitrary bytes to
+// ParseMessageFromBody; assert header parsing and body slice pure-view semantics (no copy, no rewrite).
 func FuzzParseMessageFromBody(f *testing.F) {
 	f.Add([]byte{})
 	f.Add([]byte{0x01})
@@ -42,8 +42,8 @@ func FuzzParseMessageFromBody(f *testing.F) {
 	})
 }
 
-// FuzzMessageBodyRoundTrip 夜间 fuzz 入口（CR-FIX-25）：构造→解析闭环，
-// 断言 NewMessageBody 产出的消息经 ParseMessageFromBody 无损还原。
+// FuzzMessageBodyRoundTrip nightly fuzz entry point (CR-FIX-25): construct -> parse round trip,
+// asserting messages from NewMessageBody are losslessly restored by ParseMessageFromBody.
 func FuzzMessageBodyRoundTrip(f *testing.F) {
 	f.Add(uint32(MsgHeartbeatRequest), uint32(1), []byte("payload"))
 	f.Add(uint32(0xffffffff), uint32(0xffffffff), []byte{})
@@ -52,7 +52,7 @@ func FuzzMessageBodyRoundTrip(f *testing.F) {
 	f.Fuzz(func(t *testing.T, msgID uint32, reqID uint32, data []byte) {
 		body := NewMessageBody(msgID, reqID, data)
 		if body == nil {
-			// 仅在长度域溢出时为 nil；uint32 长度 + 8B 头在 64 位 int 下不溢出
+			// nil only when the length field overflows; a uint32 length + 8B header cannot overflow on a 64-bit int
 			t.Fatalf("NewMessageBody returned nil for msgID=%d len=%d", msgID, len(data))
 		}
 		gotVersion, gotMsgID, gotReqID, gotData, err := ParseMessageFromBody(body)
@@ -62,8 +62,8 @@ func FuzzMessageBodyRoundTrip(f *testing.F) {
 		if gotVersion != Version1 {
 			t.Fatalf("version: got %d want %d", gotVersion, Version1)
 		}
-		// MsgID 线上格式是 3 字节（24 位，PutMsgID/GetMsgID），高位静默截断
-		// 是既有 wire 契约——round trip 断言按掩码值比较
+		// The MsgID wire format is 3 bytes (24 bits, PutMsgID/GetMsgID); the high bits are silently truncated,
+		// which is an existing wire contract - the round trip assertion compares masked values
 		if gotMsgID != msgID&0x00ffffff {
 			t.Fatalf("msgID: got %d want %d", gotMsgID, msgID&0x00ffffff)
 		}

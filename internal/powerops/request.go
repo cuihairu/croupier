@@ -13,7 +13,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// Request states (design §6).
+// Request states (design section 6).
 const (
 	StatePending   = "pending"
 	StateExecuting = "executing"
@@ -40,19 +40,19 @@ const (
 const ErrInterrupted = "powerops: interrupted by restart, outcome unknown (not replayed)"
 
 // ErrNotAttempted is the per-target failure for machines the execution loop
-// never reached before the crash — nothing was sent, and recovery still refuses
+// never reached before the crash - nothing was sent, and recovery still refuses
 // to replay (fail-closed).
 const ErrNotAttempted = "powerops: interrupted by restart before attempt (not replayed)"
 
-// Sentinel errors — the API layer maps them to conflict/not-found responses
+// Sentinel errors - the API layer maps them to conflict/not-found responses
 // (provision resume precedent).
 var (
 	ErrRequestNotFound     = errors.New("powerops: request not found")
 	ErrRequestNotPending   = errors.New("powerops: request is not pending")
 	ErrRequestNotApproved  = errors.New("powerops: approval not granted")
 	ErrApprovalLinkMissing = errors.New("powerops: request has no approval record")
-	// ErrInvalidSubmit 是提交校验失败族（动作缺失/目标为空/机器未注册/
-	// (机器,动作) 不支持）的 wrap 根；API 层据此映射 422。
+	// ErrInvalidSubmit wraps submit-validation failures (missing action, empty
+	// targets, unregistered machines, unsupported (machine, action) pairs); the API layer maps it to 422.
 	ErrInvalidSubmit = errors.New("powerops: invalid request")
 )
 
@@ -62,13 +62,13 @@ type RequestStore interface {
 	Update(r *model.PowerRequest) error
 	Get(requestID string) (*model.PowerRequest, error)
 	List(limit int) ([]*model.PowerRequest, error)
-	// ListInFlight returns requests still in executing/verifying — the set a
+	// ListInFlight returns requests still in executing/verifying - the set a
 	// process crash leaves behind, which startup recovery converges without
 	// replaying any action (PWR-003).
 	ListInFlight() ([]*model.PowerRequest, error)
 	// Transit claims a state transition with a single conditional update
-	// (state: fromState → toState). True means this caller performed the
-	// transition; false means the row already moved elsewhere — the CAS
+	// (state: fromState -> toState). True means this caller performed the
+	// transition; false means the row already moved elsewhere - the CAS
 	// loser must not proceed to side effects (PWR-001: concurrent resume
 	// must never double-execute a provider action). startedAt persists
 	// StartedAt when claiming executing; nil leaves it untouched.
@@ -343,8 +343,8 @@ func (o *Orchestrator) QueryStatus(ctx context.Context, resolver MachineResolver
 // never the live record, which executeRequest keeps mutating in its own
 // goroutine (State/UpdatedAt per phase). Handing the caller that pointer is a
 // data race: the HTTP handler marshals the response off the same field the
-// background goroutine writes (-race 实证：PowerResume 响应序列化撞
-// executeRequest 的 verifying 落库写，2026-11-12 nightly deep-test 捕获)。
+// background goroutine writes (-race proof: PowerResume response serialization
+// raced executeRequest's verifying write; 2026-11-12 nightly deep-test caught it).
 func (o *Orchestrator) ResumeAsync(ctx context.Context, requestID string) (*model.PowerRequest, error) {
 	req, err := o.BeginResume(ctx, requestID)
 	if err != nil {
@@ -356,8 +356,8 @@ func (o *Orchestrator) ResumeAsync(ctx context.Context, requestID string) (*mode
 	return snapshot, nil
 }
 
-// copyPowerRequest 返回可安全跨 goroutine 共享的副本。结构体浅拷后补拷
-// 三个时间指针（指针目标本身不可变，但字段赋值是竞态面，副本须自带字段）。
+// copyPowerRequest returns a copy safe to share across goroutines. After the
+// shallow copy it re-copies three time pointers (targets are immutable, but field assignment races, so the copy needs its own fields).
 func copyPowerRequest(src *model.PowerRequest) *model.PowerRequest {
 	if src == nil {
 		return nil
@@ -407,7 +407,7 @@ func (o *Orchestrator) BeginResume(ctx context.Context, requestID string) (*mode
 		return nil, fmt.Errorf("powerops: persist executing state: %w", err)
 	}
 	if !claimed {
-		// CAS 输家：行已被并发 resume/reject 移走，稳定冲突（API 映射 409）。
+		// CAS loser: the row was moved by a concurrent resume/reject, a stable conflict (API maps to 409).
 		return nil, claimConflict(o.Store, req.RequestID)
 	}
 	req.UpdatedAt = now

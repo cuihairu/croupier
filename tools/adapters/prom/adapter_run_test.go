@@ -1,8 +1,8 @@
 package main
 
-// 测试形态对齐 tools/adapters/http/adapter_run_test.go：fake agent（tcptr
-// server）直测 run() 的装配链路（env 缺失/建连失败/注册失败/垃圾响应/全链
-// 成功 + 心跳），main 壳用子进程法验证 log.Fatalf 退出语义。
+// Test shape aligned with tools/adapters/http/adapter_run_test.go: fake agent (tcptr
+// server) directly tests run()'s assembly wiring (missing env / connect failure / register failure / garbage response / full-chain
+// success + heartbeat); the main shell uses the subprocess method to verify log.Fatalf exit semantics.
 
 import (
 	"bytes"
@@ -58,7 +58,7 @@ func TestMainFatalsWhenRunFails(t *testing.T) {
 }
 
 func TestRunRegisterCallFailure(t *testing.T) {
-	// 接受连接但在应答 provider-connect 前即关闭，使 run() 内 Call 失败。
+	// Accept the connection but close it before replying to provider-connect, making the Call in run() fail.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -116,8 +116,8 @@ func TestBuildProviderConnectRequest(t *testing.T) {
 			t.Fatalf("function %s missing schemas", fn.Id)
 		}
 	}
-	// pin：构造的纯类型化消息 Marshal 恒成功（C 类豁免的不变式，
-	// 见 main.go 两处 Marshal 分支的豁免注释）
+	// pin: constructed purely typed messages always Marshal successfully (the C-class exemption invariant,
+	// see the exemption comments on the two Marshal branches in main.go)
 	if _, err := proto.Marshal(req); err != nil {
 		t.Fatalf("Marshal(regReq) = %v, want always-success", err)
 	}

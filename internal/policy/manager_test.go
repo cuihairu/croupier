@@ -14,11 +14,11 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// memDBSeq 给每次 setupTestDB 调用发互不重名的内存库。只按用例名命名不够：
-// -count=3 让同一用例名跑三遍，而 file: 内存库只要还有一条连接开着就存活
-// （上一遍的连接池没关尽），于是这一遍会读到上一遍的残留行——
-// TestDeleteOverride 断言行数不符、TestGetPolicy_DefaultRowScanError
-// 的非法行在上遍已被消费。原子计数器保证每次调用都开一个全新库。
+// memDBSeq gives each setupTestDB call a uniquely named in-memory DB. Naming by test name alone is
+// not enough: -count=3 runs the same test name three times, and a file: memory DB survives as long as
+// one connection stays open (last run's pool not fully closed), so this run reads leftover rows from
+// the previous one - TestDeleteOverride sees a wrong row count and TestGetPolicy_DefaultRowScanError's
+// invalid row was already consumed. The atomic counter guarantees a brand-new DB per call.
 var memDBSeq int64
 
 func setupTestDB(t *testing.T) *gorm.DB {
@@ -48,8 +48,8 @@ func TestNewManager(t *testing.T) {
 	assert.Equal(t, true, m.config.Danger.RequireApproval)
 }
 
-// TestNewManagerWithDefaults（ARCH-025）：配置加载失败的回退构造器永不失败，
-// 且 high/danger 仍要求审批——治理不被静默禁用。
+// TestNewManagerWithDefaults (ARCH-025): the fallback constructor on config load failure
+// never fails, and high/danger still require approval - governance is not silently disabled.
 func TestNewManagerWithDefaults(t *testing.T) {
 	m := NewManagerWithDefaults(nil)
 	require.NotNil(t, m)

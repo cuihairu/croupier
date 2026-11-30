@@ -11,7 +11,7 @@ import (
 )
 
 func TestInjectProfiles(t *testing.T) {
-	// none / 空 = 不注入
+	// none / empty = no injection
 	inj, err := Inject(ProfileNone, "")
 	require.NoError(t, err)
 	assert.Empty(t, inj.Env)
@@ -20,28 +20,28 @@ func TestInjectProfiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, inj.Env)
 
-	// go：GOTRACEBACK=crash
+	// go: GOTRACEBACK=crash
 	inj, err = Inject(ProfileGo, "/d")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"GOTRACEBACK=crash"}, inj.Env)
 	assert.Empty(t, inj.Args)
 
-	// node：报告关 env + 落盘目录
+	// node: report-disable env + dump directory
 	inj, err = Inject(ProfileNode, "/dumps/node")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"--report-on-fatalerror", "--report-exclude-env", "--report-directory=/dumps/node"}, inj.Args)
 
-	// python：faulthandler
+	// python: faulthandler
 	inj, err = Inject(ProfilePython, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"PYTHONFAULTHANDLER=1"}, inj.Env)
 
-	// jvm：HeapDump 落盘目录
+	// jvm: HeapDump dump directory
 	inj, err = Inject(ProfileJVM, "/dumps/jvm")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=/dumps/jvm"}, inj.Args)
 
-	// node/jvm 缺 dumpDir 拒绝；未知档位拒绝
+	// node/jvm without dumpDir is rejected; unknown profile is rejected
 	_, err = Inject(ProfileNode, "")
 	assert.Error(t, err)
 	_, err = Inject(ProfileJVM, "")
@@ -56,7 +56,7 @@ func TestDumpStoreListAndDirFor(t *testing.T) {
 	assert.Equal(t, root, s.Root())
 	assert.Equal(t, filepath.Join(root, "sleeper"), s.DirFor("sleeper"))
 
-	// 目录不存在 = 空表 nil 错
+	// missing directory = empty list and no error
 	snaps, err := s.List("sleeper")
 	require.NoError(t, err)
 	assert.Empty(t, snaps)
@@ -65,7 +65,7 @@ func TestDumpStoreListAndDirFor(t *testing.T) {
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "core.1"), []byte("x"), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "core.2"), []byte("yy"), 0o644))
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "subdir"), 0o755)) // 子目录跳过
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "subdir"), 0o755)) // subdirectory skipped
 
 	snaps, err = s.List("sleeper")
 	require.NoError(t, err)
@@ -87,10 +87,10 @@ func TestDumpStoreSweepRetentionAndQuota(t *testing.T) {
 		old := time.Now().Add(-age)
 		require.NoError(t, os.Chtimes(p, old, old))
 	}
-	mk("ancient.core", 10, 100*time.Hour) // 超 72h 保留期
+	mk("ancient.core", 10, 100*time.Hour) // past the 72h retention period
 	mk("newest.core", 700, time.Hour)
 	mk("older.core", 700, 60*time.Hour)
-	// 总量 1400 + 10；配额 1000 → 最旧的 newer 文件先被删
+	// total 1400 + 10; quota 1000 -> the oldest newer file is removed first
 
 	removed, err := s.Sweep("sleeper", 72*time.Hour, 1000)
 	require.NoError(t, err)
@@ -104,11 +104,11 @@ func TestDumpStoreSweepRetentionAndQuota(t *testing.T) {
 
 func TestDumpStoreSweepDefaultsAndMissingDir(t *testing.T) {
 	s := NewDumpStore(t.TempDir())
-	removed, err := s.Sweep("ghost", 0, 0) // 缺目录 no-op + 默认档不炸
+	removed, err := s.Sweep("ghost", 0, 0) // missing directory is a no-op, defaults do not panic
 	require.NoError(t, err)
 	assert.Equal(t, 0, removed)
 
-	// 默认档（retention/quota 为 0 → DefaultRetention/DefaultQuota）
+	// defaults (retention/quota 0 -> DefaultRetention/DefaultQuota)
 	dir := s.DirFor("sleeper")
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "fresh.core"), []byte("x"), 0o644))

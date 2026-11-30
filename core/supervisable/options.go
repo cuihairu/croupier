@@ -8,10 +8,10 @@ type config struct {
 	heartbeatInterval time.Duration
 }
 
-// Option Main 可选参数。
+// Optional Main parameters.
 type Option func(*config)
 
-// WithGracefulTimeout 覆盖优雅退出等待（默认 10s）：超时强退按异常退出码。
+// WithGracefulTimeout overrides the graceful-shutdown wait (default 10s): a timeout forces exit with an abnormal exit code.
 func WithGracefulTimeout(d time.Duration) Option {
 	return func(c *config) {
 		if d > 0 {
@@ -20,8 +20,8 @@ func WithGracefulTimeout(d time.Duration) Option {
 	}
 }
 
-// WithHeartbeat 开启周期心跳打点：path 为本地打点文件（监管方采样 mtime 得
-// last_heartbeat_unix）；interval<=0 用默认 10s。
+// WithHeartbeat enables periodic heartbeat pings: path is the local ping file (the supervisor samples mtime for
+// last_heartbeat_unix); interval<=0 uses the default 10s.
 func WithHeartbeat(path string, interval time.Duration) Option {
 	return func(c *config) {
 		if path != "" {

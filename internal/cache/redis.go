@@ -8,13 +8,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// RedisCache Redis 缓存实现
+// RedisCache is the Redis cache implementation.
 type RedisCache struct {
 	client     *redis.Client
 	defaultTTL time.Duration
 }
 
-// NewRedisCache 创建 Redis 缓存实例
+// NewRedisCache creates a Redis cache instance.
 func NewRedisCache(addr, password string, db int, poolSize int, defaultTTL time.Duration) (*RedisCache, error) {
 	if poolSize <= 0 {
 		poolSize = 10
@@ -30,7 +30,7 @@ func NewRedisCache(addr, password string, db int, poolSize int, defaultTTL time.
 		PoolSize: poolSize,
 	})
 
-	// 测试连接
+	// Test the connection
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
@@ -75,7 +75,7 @@ func (c *RedisCache) DeletePattern(ctx context.Context, pattern string) error {
 		pipe.Del(ctx, iter.Val())
 		count++
 
-		// 每 100 个键执行一次批量删除
+		// Execute a batch delete every 100 keys
 		if count%100 == 0 {
 			if _, err := pipe.Exec(ctx); err != nil {
 				return err
@@ -88,7 +88,7 @@ func (c *RedisCache) DeletePattern(ctx context.Context, pattern string) error {
 		return err
 	}
 
-	// 执行剩余的删除操作
+	// Execute the remaining delete operations
 	if count%100 != 0 {
 		_, err := pipe.Exec(ctx)
 		return err
@@ -109,7 +109,7 @@ func (c *RedisCache) Close() error {
 	return c.client.Close()
 }
 
-// Client 返回底层 Redis 客户端（用于高级操作）
+// Client returns the underlying Redis client (for advanced operations).
 func (c *RedisCache) Client() *redis.Client {
 	return c.client
 }

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestReadiness_HealthyJoined 注册成功 + 续租成功 + 互联监听绑定 = 就绪。
+// TestReadiness_HealthyJoined: register success + renew success + interconnect listener bound = ready.
 func TestReadiness_HealthyJoined(t *testing.T) {
 	r := NewReadiness(5*time.Second, 15*time.Second)
 	r.SetJoined(true)
@@ -22,21 +22,21 @@ func TestReadiness_HealthyJoined(t *testing.T) {
 	}
 }
 
-// TestReadiness_LeaseWindow 租约健康窗口：连续失败 × 心跳 < 租约 TTL 仍
-// 健康（单次抖动不摘流）；达到 TTL 窗口判租约不可用。
+// TestReadiness_LeaseWindow lease window: failures x heartbeat < TTL stays healthy
+// (single blip does not drain traffic); reaching TTL marks the lease unavailable.
 func TestReadiness_LeaseWindow(t *testing.T) {
 	r := NewReadiness(5*time.Second, 15*time.Second)
 	r.SetJoined(true)
 	r.SetInterconnect(true, nil)
 
-	// 2 次失败（10s < 15s）：仍健康（容忍单次抖动）。
+	// 2 failures (10s < 15s): still healthy (tolerates a single blip).
 	r.RenewFail(errors.New("conn refused"))
 	r.RenewFail(errors.New("conn refused"))
 	if !r.Snapshot().LeaseHealthy {
 		t.Fatal("2 consecutive failures must stay lease-healthy (10s < 15s window)")
 	}
 
-	// 第 3 次失败（15s >= 15s）：租约判不可用。
+	// 3rd failure (15s >= 15s): lease marked unavailable.
 	r.RenewFail(errors.New("conn refused"))
 	snap := r.Snapshot()
 	if snap.LeaseHealthy {
@@ -49,18 +49,18 @@ func TestReadiness_LeaseWindow(t *testing.T) {
 		t.Fatal("lease error must be recorded")
 	}
 
-	// 恢复：续租成功重置计数。
+	// Recovery: renew success resets the counter.
 	r.RenewOK()
 	if !r.Snapshot().LeaseHealthy {
 		t.Fatal("renew success must restore lease health")
 	}
 }
 
-// TestReadiness_DegradeAndInterconnect 启动期降级与互联失败各自可观测。
+// TestReadiness_DegradeAndInterconnect startup degradation and interconnect failure are each observable.
 func TestReadiness_DegradeAndInterconnect(t *testing.T) {
 	r := NewReadiness(5*time.Second, 15*time.Second)
 
-	// 启动期协调库不可用：未加入 + 降级原因。
+	// Startup coordination store unavailable: not joined + degrade reason.
 	r.SetJoined(false)
 	r.RecordDegrade("register: connection refused")
 	snap := r.Snapshot()
@@ -68,7 +68,7 @@ func TestReadiness_DegradeAndInterconnect(t *testing.T) {
 		t.Fatalf("degraded snapshot wrong: %+v", snap)
 	}
 
-	// 加入但互联监听失败：半加入态不可就绪。
+	// Joined but interconnect listener failed: the half-joined state is not ready.
 	r2 := NewReadiness(5*time.Second, 15*time.Second)
 	r2.SetJoined(true)
 	r2.RenewOK()
@@ -82,7 +82,7 @@ func TestReadiness_DegradeAndInterconnect(t *testing.T) {
 	}
 }
 
-// TestReadiness_NilSafe nil 就绪面方法恒安全（快照为零值）。
+// TestReadiness_NilSafe nil readiness surface methods are always safe (snapshot is zero value).
 func TestReadiness_NilSafe(t *testing.T) {
 	var r *Readiness
 	r.SetJoined(true)

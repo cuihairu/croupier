@@ -1,8 +1,8 @@
 package main
 
-// #10 回归：openapi-demo-agent -metadata 启动参数解析与 providers.yaml
-// metadata 块产出。demo 实例此前不带任何实例元数据，sdk-distribution 页
-// 对该 agent 无元数据可看（OPEN-ISSUES #1 同族）。
+// #10 regression: openapi-demo-agent -metadata startup argument parsing and providers.yaml
+// metadata block output. The demo instance previously carried no instance metadata; the sdk-distribution page
+// had no metadata to display for this agent (OPEN-ISSUES #1 family).
 
 import (
 	"context"
@@ -15,11 +15,11 @@ import (
 
 func TestParseInstanceMetadata(t *testing.T) {
 	t.Parallel()
-	// 空输入 → nil（不携带元数据）。
+	// Blank input -> nil (no metadata carried).
 	if meta, err := parseInstanceMetadata("   "); err != nil || meta != nil {
 		t.Fatalf("blank input = (%v, %v), want (nil, nil)", meta, err)
 	}
-	// k=v 逗号分隔多项；键值两侧空白修剪。
+	// k=v, multiple items comma-separated; whitespace trimmed on both sides of key and value.
 	meta, err := parseInstanceMetadata("serverId=demo-1, pod = p-7 ,,bad-pair")
 	if err == nil {
 		t.Fatalf("bad pair should fail parse, got %v", meta)
@@ -31,7 +31,7 @@ func TestParseInstanceMetadata(t *testing.T) {
 	if meta["serverId"] != "demo-1" || meta["pod"] != "p-7" || len(meta) != 2 {
 		t.Fatalf("meta = %v, want serverId/pod", meta)
 	}
-	// 无 = 的段报错且指明段内容。
+	// A segment without = errors and names the segment.
 	if _, err := parseInstanceMetadata("novalue"); err == nil || !strings.Contains(err.Error(), "novalue") {
 		t.Fatalf("err = %v, want key=value error naming pair", err)
 	}
@@ -48,7 +48,7 @@ func TestYamlMetadataBlock(t *testing.T) {
 			t.Fatalf("block missing %q:\n%s", want, got)
 		}
 	}
-	// 键字典序：pod 在 serverId 前。
+	// Keys in dictionary order: pod before serverId.
 	if strings.Index(got, `"pod"`) > strings.Index(got, `"serverId"`) {
 		t.Fatalf("keys not sorted:\n%s", got)
 	}

@@ -53,8 +53,8 @@ func newRealStore(t *testing.T) *tasks.Store {
 	return tasks.NewStore(model.NewTaskRunModel(db), model.NewTaskEventModel(db))
 }
 
-// faultStore 在真实 tasks.Store 之上按「方法名 -> 第 N 次调用」注入一次错误，
-// 用于逐条覆盖 demonstrate 的错误分支。
+// faultStore wraps a real tasks.Store and injects one error per
+// method-name -> Nth-call key, covering demonstrate's error branches one by one.
 type faultStore struct {
 	taskStore
 	failAt map[string]int
@@ -144,7 +144,7 @@ func TestRunHappyPath(t *testing.T) {
 }
 
 func TestRunOpenDatabaseError(t *testing.T) {
-	err := run(t.TempDir()) // 目录不能当 sqlite 文件
+	err := run(t.TempDir()) // a directory cannot be used as a sqlite file
 	if err == nil {
 		t.Fatal("expected open error, got nil")
 	}
@@ -159,7 +159,7 @@ func TestRunMigrateError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	// task_runs 先被占成视图：AutoMigrate 的 CREATE TABLE 会失败。
+	// task_runs is pre-occupied by a view: AutoMigrate's CREATE TABLE will fail.
 	if err := db.Exec("CREATE VIEW task_runs AS SELECT 1 AS id").Error; err != nil {
 		t.Fatalf("create view: %v", err)
 	}
@@ -229,7 +229,7 @@ func TestDemonstrateRealStore(t *testing.T) {
 	}
 }
 
-// ── main 进程入口覆盖：子进程重入测试二进制执行 main() ─────────────────
+// ── main entry coverage: child process re-enters the test binary to run main() ─────────────────
 
 const mainHelperEnv = "CROUPIER_JOB_RESULT_MAIN_HELPER"
 
@@ -238,7 +238,7 @@ func TestMainHelperProcess(t *testing.T) {
 	case "ok":
 		demoDSN = ":memory:"
 	case "bad":
-		demoDSN = t.TempDir() // 目录当 DSN → 打开失败
+		demoDSN = t.TempDir() // a directory as DSN -> open fails
 	default:
 		return
 	}

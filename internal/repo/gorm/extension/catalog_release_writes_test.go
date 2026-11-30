@@ -1,12 +1,12 @@
 package extensiongorm
 
-// catalog/release 写路径与批量读覆盖（覆盖率巡检）：这七个方法此前整段 0%
-// ——GetByExtensionIDs/Create/UpdateByExtensionID/DeleteByExtensionID/
-// GetByExtensionIDAndVersion/ReleaseRepo.Create/DeleteByExtensionID。
+// catalog/release write paths and batch read coverage (coverage sweep): these seven methods were entirely at 0%
+// -- GetByExtensionIDs/Create/UpdateByExtensionID/DeleteByExtensionID/
+// GetByExtensionIDAndVersion/ReleaseRepo.Create/DeleteByExtensionID.
 //
-// 手法沿用本仓既有批次三口径：读翼 DropTable 缺表；写翼
-// `CREATE TRIGGER ... BEFORE UPDATE/DELETE ... RAISE(ABORT)` 打穿
-// `res.Error` 分支；RowsAffected == 0 走 gorm.ErrRecordNotFound 语义。
+// The approach follows this repo's existing batch pattern: read side uses DropTable for a missing table; write side uses
+// `CREATE TRIGGER ... BEFORE UPDATE/DELETE ... RAISE(ABORT)` to break through the
+// `res.Error` branch; RowsAffected == 0 follows gorm.ErrRecordNotFound semantics.
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// crwDB 起一个仅含 catalog/release 两表的内存库。
+// crwDB starts an in-memory DB containing only the catalog/release two tables.
 func crwDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file:crw?mode=memory&cache=shared"), &gorm.Config{})
@@ -30,7 +30,7 @@ func crwDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// crwCatalog 造一条目录行并返回其 extension_id。
+// crwCatalog creates a catalog row and returns its extension_id.
 func crwCatalog(t *testing.T, db *gorm.DB, id string) {
 	t.Helper()
 	require.NoError(t, db.Create(&model.ExtensionCatalog{
@@ -39,7 +39,7 @@ func crwCatalog(t *testing.T, db *gorm.DB, id string) {
 	}).Error)
 }
 
-// crwRelease 造一条版本行。
+// crwRelease creates a release row.
 func crwRelease(t *testing.T, db *gorm.DB, id, version string) {
 	t.Helper()
 	require.NoError(t, db.Create(&model.ExtensionRelease{
@@ -173,7 +173,7 @@ func TestCatalogRepo_DeleteByExtensionID(t *testing.T) {
 		require.NoError(t, repo.DeleteByExtensionID(ctx, "d1"))
 		_, err := repo.GetByExtensionID(ctx, "d1")
 		require.ErrorIs(t, err, gorm.ErrRecordNotFound)
-		// 物理删除（Unscoped）才使 extension_id 唯一索引释放
+		// Only a physical delete (Unscoped) releases the extension_id unique index
 		crwCatalog(t, db, "d1")
 		got, err := repo.GetByExtensionID(ctx, "d1")
 		require.NoError(t, err)
@@ -252,9 +252,9 @@ func TestReleaseRepo_Create(t *testing.T) {
 	})
 
 	t.Run("repo 层不校验版本唯一性（caller 职责）", func(t *testing.T) {
-		// idx_extension_release_version 是普通复合索引而非唯一索引——写重复行
-		// 不报错。这是「唯一性校验由调用方承担」的服务层注释的契约锁定：
-		// 若哪天改成唯一索引，本用例会失败并提示同步收紧调用方校验。
+		// idx_extension_release_version is a normal composite index, not a unique index -- writing a duplicate row
+		// does not error. This locks in the service-layer comment contract that "uniqueness validation is the caller's job":
+		// if it is ever changed to a unique index, this case will fail and prompt tightening caller validation as well.
 		require.NoError(t, repo.Create(ctx, &model.ExtensionRelease{
 			ExtensionID: "n1", Version: "1.0.0", ReleaseChannel: "stable",
 			ManifestJSON: model.JSON(`{}`),

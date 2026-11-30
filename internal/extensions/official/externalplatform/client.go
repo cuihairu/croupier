@@ -232,9 +232,9 @@ func (c *Client) Do(ctx context.Context, endpoint string, params map[string]inte
 // 2. Concatenate as k1=v1&k2=v2&
 // 3. Append openKey
 // 4. Calculate MD5
-// sign 计算请求签名：键排序拼接 + openKey + MD5。
-// 实现无任何出错路径——原 error 返回值恒为 nil，属"签名声明 error
-// 但实现无出错路径"的设计债，签名已收紧。
+// sign computes the request signature: sorted key concatenation + openKey + MD5.
+// The implementation has no failing path -- the original error return was always nil,
+// a "declares error but has no failing path" design debt; the signature is now tightened.
 func (c *Client) sign(params map[string]interface{}) string {
 	// Sort keys
 	keys := make([]string, 0, len(params))
@@ -431,8 +431,8 @@ type cache struct {
 	ttl       time.Duration
 	done      chan struct{}
 	closeOnce sync.Once
-	// cleanupInterval 后台清理循环的 ticker 周期；生产默认 1 分钟，
-	// 仅测试可缩短以触达 ticker 分支（<=0 视为默认值）。
+	// cleanupInterval is the ticker period of the background cleanup loop; production
+	// defaults to 1 minute, tests may shorten it to reach the ticker branch (<=0 means default).
 	cleanupInterval time.Duration
 }
 

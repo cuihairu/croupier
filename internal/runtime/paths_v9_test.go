@@ -1,9 +1,9 @@
-// 覆盖目标：固化 DefaultBootstrapDataDir/findConfigsDir 在工作目录被
-// 删除（os.Getwd 失败）场景下的降级行为——executableDir 仍可用时回退
-// 到可执行文件目录下的 configs，函数永不返回空串。
-// 注：paths.go 中依赖 os.Executable() 本身失败的 4 条兜底语句
-// （DefaultBootstrapDataDir 的 wd/"configs" 兜底与 executableDir 的
-// 错误分支）在 Linux 测试进程内不可达（/proc/self/exe 总可读）。
+// Coverage target: pin down the fallback behavior of DefaultBootstrapDataDir/findConfigsDir when the working directory is
+// deleted (os.Getwd fails) -- when executableDir is still usable, fall back
+// to configs under the executable directory; the function never returns an empty string.
+// Note: the 4 fallback statements in paths.go that depend on os.Executable() itself failing
+// (DefaultBootstrapDataDir's wd/"configs" fallback and executableDir's
+// error branch) are unreachable within a Linux test process (/proc/self/exe is always readable).
 package runtime
 
 import (
@@ -19,7 +19,7 @@ func TestDefaultBootstrapDataDir_DeletedWorkdir(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(originalWd) }()
 
-	// 进入一个随即被删除的目录：os.Getwd() 将返回 ENOENT。
+	// Enter a directory that is then deleted: os.Getwd() will return ENOENT.
 	tmpDir := t.TempDir()
 	if err := os.Chdir(tmpDir); err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestDefaultBootstrapDataDir_DeletedWorkdir(t *testing.T) {
 	if filepath.Base(dir) != "configs" {
 		t.Errorf("expected path ending with 'configs', got %s", dir)
 	}
-	// executableDir 成功时兜底路径是可执行文件目录下的 configs。
+	// When executableDir succeeds, the fallback path is configs under the executable directory.
 	if exe, err := os.Executable(); err == nil {
 		want := filepath.Join(filepath.Dir(exe), "configs")
 		if dir != want {

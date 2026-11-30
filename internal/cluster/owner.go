@@ -158,14 +158,14 @@ func (r *DBOwnerResolver) ResolveOwner(ctx context.Context, agentID string) (*Pe
 				return &p, nil
 			}
 		}
-		// last-known 里没有：owner 实例已死或未发现 → 视为无 owner
-		//（Agent 重连到存活实例后会重新 Claim）。
+		// Not in last-known: owner instance is dead or undiscovered -> treat as no owner
+		// (the Agent re-Claims after reconnecting to a live instance).
 		return nil, nil
 	}
 	return &PeerInfo{InstanceID: rec.InstanceID, Epoch: rec.OwnerEpoch}, nil
 }
 
-// CountAgentsByOwner 聚合每个实例持有的活跃 agent 数（ops 集群视图）。
+// CountAgentsByOwner aggregates the number of live agents held by each instance (ops cluster view).
 func (r *DBOwnerResolver) CountAgentsByOwner(ctx context.Context) (map[string]int64, error) {
 	type row struct {
 		InstanceID string
@@ -188,9 +188,9 @@ func (r *DBOwnerResolver) CountAgentsByOwner(ctx context.Context) (map[string]in
 	return out, nil
 }
 
-// ListAliveOwners 返回 TTL 内的全部归属记录（集群模式下 agent 列表的
-// 全集来源——本地 registry 只含连到本实例的 agent，跨实例视图必须以
-// 共享归属表为准，避免入口分流到不同实例时列表随机变化）。
+// ListAliveOwners returns all ownership records within the TTL (the full source for
+// cluster-mode agent lists: the local registry only holds agents connected to this
+// instance, so cross-instance views must use the shared ownership table to keep the list stable).
 func (r *DBOwnerResolver) ListAliveOwners(ctx context.Context) ([]AgentOwnerRecord, error) {
 	var rows []AgentOwnerRecord
 	err := r.db.WithContext(ctx).
@@ -226,8 +226,8 @@ func decodeOwnerLabels(encoded string) map[string]string {
 	return labels
 }
 
-// FindOwner 返回归属记录（不受 TTL 过滤——心跳自愈需要回读真实 scope，
-// 即使记录已临期）。不存在时返回 nil, nil。
+// FindOwner returns the ownership record (no TTL filter - heartbeat self-healing
+// needs the real scope even if the record is about to expire); returns nil, nil when absent.
 func (r *DBOwnerResolver) FindOwner(ctx context.Context, agentID string) (*AgentOwnerRecord, error) {
 	var rec AgentOwnerRecord
 	err := r.db.WithContext(ctx).
@@ -243,8 +243,8 @@ func (r *DBOwnerResolver) FindOwner(ctx context.Context, agentID string) (*Agent
 	return &rec, nil
 }
 
-// SelfOwnerScope 返回 agent 的归属 scope，仅当本实例是 Claim 持有者时
-// ok=true（心跳自愈只允许本实例重建会话）。
+// SelfOwnerScope returns the agent's ownership scope, with ok=true only when this
+// instance is the Claim owner (only this instance may rebuild the session for heartbeat self-healing).
 func (r *DBOwnerResolver) SelfOwnerScope(ctx context.Context, agentID string) (gameID, env string, ok bool) {
 	var rec AgentOwnerRecord
 	err := r.db.WithContext(ctx).

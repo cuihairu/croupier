@@ -1,13 +1,13 @@
-// Package execlog 统一执行审计（agent-core K3，与 healthprobe 同级三 agent
-// 共用）。每个 agent 的每次执行都留审计记录：本地轮转文件为真值（离线不丢），
-// Uploader 尽力上报 server 落审计存储；命令类执行走 audit-first 放行闸——
-// 审计记录未持久化即拒绝执行（§6.2）。
+// Package execlog provides unified execution auditing (agent-core K3, shared with
+// healthprobe across the same three agents). Every execution leaves an audit record:
+// the local rotating file is truth (offline-safe), Uploader reports to server audit
+// storage best-effort; commands use an audit-first gate - no record, no run (section 6.2).
 package execlog
 
 import "encoding/json"
 
-// Status 执行结果状态。admitted 是 audit-first 闸的放行凭据（执行前落盘），
-// success/failure 是执行完成后的结果记录。
+// Status is the execution result status. admitted is the audit-first gate's
+// admission proof (persisted before execution); success/failure record the outcome after.
 type Status string
 
 const (
@@ -16,8 +16,8 @@ const (
 	StatusFailure  Status = "failure"
 )
 
-// Record 一次执行的审计记录（§6.2 十一字段）。JSON 键为平台契约，
-// lowerCamelCase；params 为入参全文（敏感字段沿用调用方脱敏规则）。
+// Record is the audit record for one execution (section 6.2, eleven fields).
+// JSON keys are the platform contract (lowerCamelCase); params is the full input, with sensitive fields following the caller's masking rules.
 type Record struct {
 	TaskID        string          `json:"taskId,omitempty"`
 	Operator      string          `json:"operator"`
@@ -33,5 +33,5 @@ type Record struct {
 	Env           string          `json:"env"`
 }
 
-// ScopeRequired 报告记录缺少强制 scope（game_id+env 与注册标签一致）。
+// ScopeRequired reports that the record lacks a required scope (game_id+env consistent with registration tags).
 func (r *Record) ScopeRequired() bool { return r.GameID != "" && r.Env != "" }

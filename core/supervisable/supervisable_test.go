@@ -46,7 +46,7 @@ func TestMainContextCancelledOnSignal(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("ctx not cancelled after signal")
 	}
-	close(done) // 模拟 run 返回，避免 watchSignals 走超时强退
+	close(done) // simulate run returning so watchSignals does not force-exit on timeout
 }
 
 func TestMainHeartbeatLoop(t *testing.T) {
@@ -59,7 +59,7 @@ func TestMainHeartbeatLoop(t *testing.T) {
 	}()
 	time.Sleep(40 * time.Millisecond)
 	cancel()
-	<-done // beat 退出后再让 TempDir 清理，避免 RemoveAll 与打点互踩
+	<-done // let TempDir cleanup wait for beat exit to avoid RemoveAll racing with the heartbeat
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
@@ -69,14 +69,14 @@ func TestMainHeartbeatLoop(t *testing.T) {
 func TestOptionsDefaultsAndOverrides(t *testing.T) {
 	cfg := config{gracefulTimeout: 10 * time.Second, heartbeatInterval: 10 * time.Second}
 	WithGracefulTimeout(0)(&cfg)
-	assert.Equal(t, 10*time.Second, cfg.gracefulTimeout) // 非法值不覆盖
+	assert.Equal(t, 10*time.Second, cfg.gracefulTimeout) // invalid values do not override
 	WithGracefulTimeout(2 * time.Second)(&cfg)
 	assert.Equal(t, 2*time.Second, cfg.gracefulTimeout)
 
 	WithHeartbeat("", time.Second)(&cfg)
-	assert.Empty(t, cfg.heartbeatPath)                  // 空 path 不开启
-	assert.Equal(t, time.Second, cfg.heartbeatInterval) // interval 独立于 path 生效
+	assert.Empty(t, cfg.heartbeatPath)                  // empty path disables it
+	assert.Equal(t, time.Second, cfg.heartbeatInterval) // interval applies independently of path
 	WithHeartbeat("/tmp/hb", 0)(&cfg)
 	assert.Equal(t, "/tmp/hb", cfg.heartbeatPath)
-	assert.Equal(t, time.Second, cfg.heartbeatInterval) // interval<=0 保持现值
+	assert.Equal(t, time.Second, cfg.heartbeatInterval) // interval<=0 keeps the current value
 }

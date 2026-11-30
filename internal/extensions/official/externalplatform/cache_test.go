@@ -89,16 +89,16 @@ func TestCache_Close(t *testing.T) {
 	c.Close()
 }
 
-// C-030: cache.Close 双调用不得 panic（closeOnce 幂等）。
+// C-030: calling cache.Close twice must not panic (closeOnce is idempotent).
 func TestCache_Close_Idempotent(t *testing.T) {
 	c := newCache(5 * time.Minute)
 	c.Set("key1", &Response{Status: true})
 
-	// 双调用：修复前第二次 close(done) 会 panic "close of closed channel"。
+	// Double call: before the fix, the second close(done) panicked with "close of closed channel".
 	c.Close()
 	c.Close()
 
-	// Close 后再 Close 仍应安全（Client.Close 路径可能被多次调用）。
+	// Closing again after Close should still be safe (Client.Close may be called multiple times).
 	cl := &Client{cache: c}
 	if err := cl.Close(); err != nil {
 		t.Fatalf("first client close returned error: %v", err)
@@ -136,27 +136,27 @@ func TestCache_Cleanup(t *testing.T) {
 }
 
 func TestCache_CleanupTickerRemovesExpired(t *testing.T) {
-	// 真正走 cleanup() 的 ticker 分支（区别于上方手动模拟的 TestCache_Cleanup）：
-	// 生产 ticker 周期为 1 分钟，此处经 cleanupInterval 注入口缩短为毫秒级，
-	// 验证后台循环会把过期项从 items 物理删除。
+	// Exercise the cleanup() ticker branch (unlike the manual TestCache_Cleanup above):
+	// the production ticker interval is one minute, injected via cleanupInterval to milliseconds;
+	// verify the background loop physically removes expired entries from items.
 	c := &cache{
 		items:           make(map[string]*cacheItem),
 		ttl:             30 * time.Millisecond,
 		done:            make(chan struct{}),
 		cleanupInterval: 10 * time.Millisecond,
 	}
-	// newCache 会启动 cleanup goroutine，此处手动构造 struct 故需自行启动。
+	// newCache starts the cleanup goroutine, but this struct is built manually, so start it here.
 	go c.cleanup()
 	defer c.Close()
 
 	c.Set("expired", &Response{Status: true})
-	// 手动塞入未过期项，验证 ticker 循环只删过期项、不误删存活项。
+	// Manually insert a live item to verify the ticker loop only removes expired entries.
 	c.mu.Lock()
 	c.items["not-expired"] = &cacheItem{value: &Response{Status: true}, expireAt: time.Now().Add(time.Hour)}
 	c.mu.Unlock()
 
-	// 轮询等待 ticker 至少触发一轮：过期项必须从 items map 物理消失
-	//（Get 的惰性过期路径不触碰 items，物理消失只能由 ticker 分支造成）。
+	// Poll until the ticker has fired at least once: the expired item must be physically gone
+	// from the items map (Get's lazy expiry does not touch items, so only the ticker branch can do it).
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		c.mu.RLock()

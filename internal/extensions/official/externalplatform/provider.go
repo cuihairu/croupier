@@ -1,7 +1,7 @@
-// Package quicksdk 是官方 external-platform 扩展的 Provider 实现
-// （#66 Provider 插件批二 P1-b 迁入，原 internal/platform/quicksdk）：
-// 目录即官方扩展位（internal/extensions/official/<domain>），包名保留
-// QuickSDK 实现身份；目标树见 docs/design/provider-plugin-design.md §4。
+// Package quicksdk is the Provider implementation for the official external-platform extension
+// (migrated in #66 Provider plugin batch 2 P1-b, formerly internal/platform/quicksdk):
+// the directory is the official extension slot (internal/extensions/official/<domain>), and the
+// package name keeps the QuickSDK identity; see docs/design/provider-plugin-design.md section 4.
 package quicksdk
 
 import (
@@ -76,9 +76,9 @@ func (p *Provider) Init(ctx context.Context, config provider.ProviderConfig) err
 	}
 
 	// Create client
-	// NewClient 仅在 open_id/open_key 为空时报错，上方已校验两者非空，
-	// 此调用恒成功，err 分支为死代码已删（NewClient 的公开错误语义保留给
-	// 直接调用它的外部调用方）。
+	// NewClient only errors when open_id/open_key are empty, both already validated non-empty above,
+	// so this call always succeeds and the err branch was removed as dead code (NewClient's public
+	// error semantics remain for external callers that invoke it directly).
 	client, _ := NewClient(clientConfig, p.logger)
 
 	p.client = client
@@ -338,9 +338,9 @@ func (p *Provider) Call(ctx context.Context, method string, request []byte) ([]b
 	}
 
 	// Marshal response
-	// result 的动态类型为 []Channel/[]Order 等（字段全 string/int/float64）
-	// 或字面量 map[string]interface{}{"status": "ok"}，Marshal 恒成功，
-	// err 分支为死代码已删。
+	// result's dynamic type is []Channel/[]Order etc. (fields are all string/int/float64)
+	// or the literal map[string]interface{}{"status": "ok"}, so Marshal always succeeds and
+	// the err branch was removed as dead code.
 	response, _ := json.Marshal(result)
 	return response, nil
 }
