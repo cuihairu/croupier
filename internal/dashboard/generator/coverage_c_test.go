@@ -2,11 +2,11 @@ package generator
 
 import "testing"
 
-// localizedTitleFallback：humanize 无从下手（trim 后为空的 key）时 label
-// 回落为原始 key 本身——任意输入都必须产出非空 LocalizedText 结构，
-// 第三 locale 照常追加同值。
+// localizedTitleFallback: when humanize has nothing to work with (key is
+// empty after trim), the label falls back to the raw key itself — any input
+// must produce a non-empty LocalizedText, third locale appended as usual.
 func TestCoverageC_LocalizedTitleFallback_EmptyLabelFallsBackToKey(t *testing.T) {
-	// " .-_" trim 后为空：HumanizeKey 返回 ""，label = key
+	// " .-_" is empty after trim: HumanizeKey returns "", label = key
 	key := " .-_"
 	text := localizedTitleFallback(key, "ja-JP")
 	if text["zh-CN"] != key || text["en-US"] != key {

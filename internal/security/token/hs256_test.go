@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestNewManager 测试创建管理器
+// TestNewManager tests creating a manager
 func TestNewManager(t *testing.T) {
 	secret := "test-secret"
 	manager := NewManager(secret)
@@ -19,7 +19,7 @@ func TestNewManager(t *testing.T) {
 	}
 }
 
-// TestManager_Sign 测试签名令牌
+// TestManager_Sign tests signing a token
 func TestManager_Sign(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -36,14 +36,14 @@ func TestManager_Sign(t *testing.T) {
 		t.Error("Sign() should return non-empty token")
 	}
 
-	// 验证 JWT 格式（header.payload.signature）
+	// check the JWT format (header.payload.signature)
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		t.Errorf("Token should have 3 parts separated by '.', got %d", len(parts))
 	}
 }
 
-// TestManager_Sign_EmptyRoles 测试空角色列表
+// TestManager_Sign_EmptyRoles tests signing with an empty role list
 func TestManager_Sign_EmptyRoles(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -61,7 +61,7 @@ func TestManager_Sign_EmptyRoles(t *testing.T) {
 	}
 }
 
-// TestManager_Verify 测试验证令牌
+// TestManager_Verify tests verifying a token
 func TestManager_Verify(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -74,7 +74,7 @@ func TestManager_Verify(t *testing.T) {
 		t.Fatalf("Sign() error = %v", err)
 	}
 
-	// 验证令牌
+	// verify the token
 	gotUsername, gotRoles, err := manager.Verify(token)
 	if err != nil {
 		t.Fatalf("Verify() error = %v", err)
@@ -95,7 +95,7 @@ func TestManager_Verify(t *testing.T) {
 	}
 }
 
-// TestManager_Verify_BadToken 测试无效令牌
+// TestManager_Verify_BadToken tests verifying an invalid token
 func TestManager_Verify_BadToken(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -120,7 +120,7 @@ func TestManager_Verify_BadToken(t *testing.T) {
 	}
 }
 
-// TestManager_Verify_WrongSecret 测试错误的密钥
+// TestManager_Verify_WrongSecret tests verifying with a wrong secret
 func TestManager_Verify_WrongSecret(t *testing.T) {
 	manager1 := NewManager("secret1")
 	manager2 := NewManager("secret2")
@@ -134,20 +134,20 @@ func TestManager_Verify_WrongSecret(t *testing.T) {
 		t.Fatalf("Sign() error = %v", err)
 	}
 
-	// 使用不同的密钥验证
+	// verify with a different secret
 	_, _, err = manager2.Verify(token)
 	if err == nil {
 		t.Error("Verify() with wrong secret should fail")
 	}
 }
 
-// TestManager_Verify_Expired 测试过期令牌
+// TestManager_Verify_Expired tests verifying an expired token
 func TestManager_Verify_Expired(t *testing.T) {
 	manager := NewManager("test-secret")
 
 	username := "alice"
 	roles := []string{"admin"}
-	ttl := -1 * time.Hour // 负 TTL 表示已过期
+	ttl := -1 * time.Hour // negative TTL means already expired
 
 	token, err := manager.Sign(username, roles, ttl)
 	if err != nil {
@@ -163,10 +163,10 @@ func TestManager_Verify_Expired(t *testing.T) {
 	}
 }
 
-// TestManager_Verify_NoExpiration 测试无过期时间
+// TestManager_Verify_NoExpiration tests a token with no expiration
 func TestManager_Verify_NoExpiration(t *testing.T) {
-	// 需要手动创建一个没有过期时间的令牌
-	// 这需要修改 claims 结构，这里简化测试
+	// manually creating a token with no expiration time would require
+	// changes to the claims struct, so this test is simplified
 	manager := NewManager("test-secret")
 
 	username := "alice"
@@ -178,14 +178,14 @@ func TestManager_Verify_NoExpiration(t *testing.T) {
 		t.Fatalf("Sign() error = %v", err)
 	}
 
-	// 在未过期前验证应该成功
+	// verifying before expiration should succeed
 	_, _, err = manager.Verify(token)
 	if err != nil {
 		t.Errorf("Verify() should succeed for non-expired token, got error: %v", err)
 	}
 }
 
-// TestManager_RoundTrip 测试签名和验证往返
+// TestManager_RoundTrip tests the sign and verify round trip
 func TestManager_RoundTrip(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -250,7 +250,7 @@ func TestManager_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestManager_Sign_DifferentTTLs 测试不同的 TTL
+// TestManager_Sign_DifferentTTLs tests signing with different TTLs
 func TestManager_Sign_DifferentTTLs(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -272,7 +272,7 @@ func TestManager_Sign_DifferentTTLs(t *testing.T) {
 				t.Fatalf("Sign() error = %v", err)
 			}
 
-			// 立即验证应该成功
+			// verifying immediately should succeed
 			_, _, err = manager.Verify(token)
 			if err != nil {
 				t.Errorf("Verify() should succeed for token with TTL %v, got error: %v", ttl, err)
@@ -281,7 +281,7 @@ func TestManager_Sign_DifferentTTLs(t *testing.T) {
 	}
 }
 
-// TestB64EncDec 测试 Base64 编码解码
+// TestB64EncDec tests Base64 encoding and decoding
 func TestB64EncDec(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -311,7 +311,7 @@ func TestB64EncDec(t *testing.T) {
 	}
 }
 
-// TestClaims 测试 claims 结构
+// TestClaims tests the claims struct
 func TestClaims(t *testing.T) {
 	c := claims{
 		Sub:   "alice",
@@ -332,7 +332,7 @@ func TestClaims(t *testing.T) {
 	}
 }
 
-// BenchmarkSign 性能基准测试 - 签名
+// BenchmarkSign performance benchmark - signing
 func BenchmarkSign(b *testing.B) {
 	manager := NewManager("test-secret")
 	username := "alice"
@@ -345,7 +345,7 @@ func BenchmarkSign(b *testing.B) {
 	}
 }
 
-// BenchmarkVerify 性能基准测试 - 验证
+// BenchmarkVerify performance benchmark - verifying
 func BenchmarkVerify(b *testing.B) {
 	manager := NewManager("test-secret")
 	username := "alice"
@@ -360,7 +360,7 @@ func BenchmarkVerify(b *testing.B) {
 	}
 }
 
-// BenchmarkB64Enc 性能基准测试 - 编码
+// BenchmarkB64Enc performance benchmark - encoding
 func BenchmarkB64Enc(b *testing.B) {
 	data := []byte(`{"alg":"HS256","typ":"JWT","sub":"alice","roles":["admin","user"]}`)
 
@@ -370,7 +370,7 @@ func BenchmarkB64Enc(b *testing.B) {
 	}
 }
 
-// TestManager_Verify_TamperedToken 测试篡改的令牌
+// TestManager_Verify_TamperedToken tests verifying a tampered token
 func TestManager_Verify_TamperedToken(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -383,10 +383,10 @@ func TestManager_Verify_TamperedToken(t *testing.T) {
 		t.Fatalf("Sign() error = %v", err)
 	}
 
-	// 篡改令牌
+	// tamper with the token
 	parts := strings.Split(token, ".")
 	if len(parts) == 3 {
-		// 修改 payload
+		// modify the payload
 		tamperedToken := parts[0] + "." + "tampered" + "." + parts[2]
 
 		_, _, err = manager.Verify(tamperedToken)
@@ -396,14 +396,14 @@ func TestManager_Verify_TamperedToken(t *testing.T) {
 	}
 }
 
-// TestManager_MultipleTokens 测试多个不同令牌
+// TestManager_MultipleTokens tests multiple distinct tokens
 func TestManager_MultipleTokens(t *testing.T) {
 	manager := NewManager("test-secret")
 
 	users := []string{"alice", "bob", "charlie"}
 	tokens := make(map[string]string)
 
-	// 为每个用户创建令牌
+	// create a token for each user
 	for _, user := range users {
 		roles := []string{user + "-role"}
 		token, err := manager.Sign(user, roles, 1*time.Hour)
@@ -413,7 +413,7 @@ func TestManager_MultipleTokens(t *testing.T) {
 		tokens[user] = token
 	}
 
-	// 验证每个令牌
+	// verify each token
 	for _, user := range users {
 		token := tokens[user]
 		username, roles, err := manager.Verify(token)
@@ -432,7 +432,7 @@ func TestManager_MultipleTokens(t *testing.T) {
 	}
 }
 
-// TestManager_Verify_Concurrent 测试并发验证
+// TestManager_Verify_Concurrent tests concurrent verification
 func TestManager_Verify_Concurrent(t *testing.T) {
 	manager := NewManager("test-secret")
 
@@ -445,7 +445,7 @@ func TestManager_Verify_Concurrent(t *testing.T) {
 		t.Fatalf("Sign() error = %v", err)
 	}
 
-	// 并发验证
+	// verify concurrently
 	done := make(chan bool, 10)
 	for i := 0; i < 10; i++ {
 		go func() {
@@ -457,7 +457,7 @@ func TestManager_Verify_Concurrent(t *testing.T) {
 		}()
 	}
 
-	// 等待所有 goroutine 完成
+	// wait for all goroutines to finish
 	for i := 0; i < 10; i++ {
 		<-done
 	}

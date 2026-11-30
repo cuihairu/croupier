@@ -408,19 +408,19 @@ func assertDiagnostic(t *testing.T, diagnostics []spec.Diagnostic, code string) 
 }
 
 func TestNormalizeTimeoutMs(t *testing.T) {
-	// 未声明 → 0，无诊断
+	// Not declared -> 0, no diagnostic
 	result := Normalize(DescriptorInput{ID: "f.a", Version: "1.0.0", Resource: "r", Operation: "a", Capability: "action", Enabled: true})
 	if result.Function.TimeoutMs != 0 {
 		t.Fatalf("unset timeout = %d, want 0", result.Function.TimeoutMs)
 	}
 
-	// 有效值原样
+	// Valid value kept as-is
 	result = Normalize(DescriptorInput{ID: "f.b", Version: "1.0.0", Resource: "r", Operation: "b", Capability: "action", Enabled: true, TimeoutMs: 5000})
 	if result.Function.TimeoutMs != 5000 {
 		t.Fatalf("timeout = %d, want 5000", result.Function.TimeoutMs)
 	}
 
-	// 低于下限 → clamp 到 1000 + warning
+	// Below floor -> clamped to 1000 + warning
 	result = Normalize(DescriptorInput{ID: "f.c", Version: "1.0.0", Resource: "r", Operation: "c", Capability: "action", Enabled: true, TimeoutMs: 100})
 	if result.Function.TimeoutMs != 1000 {
 		t.Fatalf("timeout = %d, want 1000", result.Function.TimeoutMs)
@@ -429,7 +429,7 @@ func TestNormalizeTimeoutMs(t *testing.T) {
 		t.Fatalf("expected below-floor diagnostic, got %#v", result.Function.Diagnostics)
 	}
 
-	// 高于上限 → clamp 到 60000 + warning
+	// Above ceiling -> clamped to 60000 + warning
 	result = Normalize(DescriptorInput{ID: "f.d", Version: "1.0.0", Resource: "r", Operation: "d", Capability: "action", Enabled: true, TimeoutMs: 300000})
 	if result.Function.TimeoutMs != 60000 {
 		t.Fatalf("timeout = %d, want 60000", result.Function.TimeoutMs)

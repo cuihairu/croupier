@@ -8,8 +8,8 @@ import (
 // SelectorContextForBinding builds the runtime selector context for a concrete
 // page binding. It must stay aligned with PageRenderer execution contexts.
 func SelectorContextForBinding(page PageSpec, binding PageFunctionBinding) SelectorContext {
-	// composite 页：组合区块无独立 form/row schema——输入来源受限为
-	// page_state（联动键）与 literal；输出为 OutputAssignment 写 state。
+	// composite pages: composite sections have no independent form/row schema —
+	// input sources are limited to page_state (linkage keys) and literal; output is an OutputAssignment writing state.
 	if page.Type == PageTypeComposite && page.Composite != nil {
 		return SelectorContext{
 			PageType:   page.Type,
@@ -45,8 +45,8 @@ func SelectorContextForBinding(page PageSpec, binding PageFunctionBinding) Selec
 	return ctx
 }
 
-// compositePageStateSchema 汇总组合页全部区块的联动 stateKey（宽松
-// object schema：键存在即可，具体形状由函数契约校验兜底）。
+// compositePageStateSchema aggregates the linkage stateKeys of all composite
+// page sections (loose object schema: key presence is enough, the function contract validation backs the concrete shape).
 func compositePageStateSchema(comp *CompositePageSpec) map[string]JSONSchema {
 	out := map[string]JSONSchema{}
 	if comp == nil {
@@ -59,10 +59,10 @@ func compositePageStateSchema(comp *CompositePageSpec) map[string]JSONSchema {
 			return
 		}
 		seen[key] = true
-		// composite 的 page_state 按区块整体存储、渲染层做同名字段合并
-		// （静态 schema 无法描述动态合并结果的字段类型）——宽松 schema
-		// 让类型校验放行；此前 {"type":"object"} 会把「整对象→string 字段」
-		// 全部判为不可赋值，composite 提案发布必失败（生产实测）。
+		// composite page_state is stored per section as a whole, the render layer
+		// merges same-name fields (a static schema cannot describe the dynamic
+		// merge result's field types) — a loose schema lets type validation pass;
+		// previously {"type":"object"} flagged whole-object -> string fields as unassignable, so composite proposals always failed to publish (production-tested).
 		out[key] = JSONSchema(`{}`)
 	}
 	for i := range comp.Sections {
@@ -70,9 +70,9 @@ func compositePageStateSchema(comp *CompositePageSpec) map[string]JSONSchema {
 		for _, dep := range sec.RefreshOn {
 			add(dep)
 		}
-		// page_state 运行时按 section key 键控（渲染层 onPageStateMerge(key)）；
-		// 显式 inputAssignment 引用任一区块（含 static 常量表单——V5 表达式
-		// {{filterForm.values.x}} 的编译产物）都必须是合法来源。
+		// page_state is keyed by section key at runtime (render layer onPageStateMerge(key));
+		// an explicit inputAssignment referencing any section (including a static
+		// constant form — the compiled product of the V5 expression {{filterForm.values.x}}) must be a legal source.
 		add(sec.Key)
 		add(sec.BindingID)
 	}

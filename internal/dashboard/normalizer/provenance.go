@@ -236,9 +236,9 @@ func canonicalJSON(value json.RawMessage) (json.RawMessage, error) {
 		if err := json.Unmarshal(trimmed, &object); err != nil {
 			return nil, err
 		}
-		// 顶层 Unmarshal 已证明 trimmed 是合法 JSON 对象，其每个 value
-		// （json.RawMessage 子片段）必然各自是合法 JSON，递归调用不会再
-		// 走 Unmarshal/Compact 失败路径，err 恒为 nil——忽略之。
+		// The top-level Unmarshal already proved trimmed is a valid JSON object, so each value
+		// (a json.RawMessage fragment) is valid JSON on its own and the recursive call cannot
+		// hit the Unmarshal/Compact failure path - err is always nil, so ignore it.
 		for key, item := range object {
 			object[key], _ = canonicalJSON(item)
 		}
@@ -248,7 +248,7 @@ func canonicalJSON(value json.RawMessage) (json.RawMessage, error) {
 		if err := json.Unmarshal(trimmed, &array); err != nil {
 			return nil, err
 		}
-		// 同上：数组元素已随顶层 Unmarshal 一并通过合法性校验。
+		// Same as above: array elements were already validated by the top-level Unmarshal.
 		for index, item := range array {
 			array[index], _ = canonicalJSON(item)
 		}

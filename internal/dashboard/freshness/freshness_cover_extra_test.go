@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// digestRawBytes 对空输入必须返回空串（旧快照从未写入 digest 的哨兵值）。
+// digestRawBytes must return empty string for empty input (sentinel for old snapshots that never wrote a digest).
 func TestDigestRawBytes_EmptyInput(t *testing.T) {
 	if got := digestRawBytes(nil); got != "" {
 		t.Fatalf("digestRawBytes(nil) = %q, want empty", got)
@@ -16,7 +16,7 @@ func TestDigestRawBytes_EmptyInput(t *testing.T) {
 	}
 }
 
-// 非 JSON 输入回退原始字节哈希，与 digestRawBytes 保持同一算法。
+// Non-JSON input falls back to raw-byte hashing, using the same algorithm as digestRawBytes.
 func TestDigestRawBytes_NonJSONFallback(t *testing.T) {
 	raw := []byte("not-a-json")
 	sum := sha256.Sum256(raw)
@@ -26,7 +26,7 @@ func TestDigestRawBytes_NonJSONFallback(t *testing.T) {
 	}
 }
 
-// stored digest 为空（旧快照无 digest 字段）或纯空白时必须视为兼容。
+// A stored digest that is empty (old snapshots with no digest field) or whitespace-only must be treated as compatible.
 func TestDigestMatch_EmptyStored(t *testing.T) {
 	schema := []byte(`{"type":"object"}`)
 	if !digestMatch(schema, "") {
@@ -40,7 +40,7 @@ func TestDigestMatch_EmptyStored(t *testing.T) {
 	}
 }
 
-// CanonicalDigest 是发布端共用的公开入口，与内部 digestRaw 一致。
+// CanonicalDigest is the shared public entry point on the publish side, matching internal digestRaw.
 func TestCanonicalDigest_PublicHelper(t *testing.T) {
 	a := []byte(`{"b":1,"a":2}`)
 	b := []byte(`{ "a" : 2 , "b" : 1 }`)

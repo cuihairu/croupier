@@ -1,8 +1,8 @@
 package generator
 
-// SUI-025 共享预期结果：与 web/src/utils/__tests__/form-presentation-parity.test.ts
-// 读取同一 fixture（testdata/form_presentation_parity.json），断言 Go 生成器与
-// Web 调试页默认表单派生一致（顶层字段顺序、控件、分组、layout hints）。
+// SUI-025 shared expected result: reads the same fixture (testdata/form_presentation_parity.json)
+// as web/src/utils/__tests__/form-presentation-parity.test.ts, asserting that the Go generator
+// and the Web debug page derive the same default form (field order, widgets, groups, layout hints).
 
 import (
 	"encoding/json"
@@ -16,8 +16,8 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// deriveFormFieldsForTest 取有 hints 场景的字段列表（无 hints 时 fields 为 nil，
-// 由 parity fixture 的 no-fields case 直接断言）。
+// deriveFormFieldsForTest returns the field list for scenarios with hints
+// (without hints fields is nil, asserted directly by the parity fixture's no-fields case).
 func deriveFormFieldsForTest(t *testing.T, schema spec.JSONSchema) []spec.FormFieldSpec {
 	t.Helper()
 	derived := deriveFormPresentation(schema)

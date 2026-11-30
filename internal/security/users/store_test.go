@@ -7,13 +7,13 @@ import (
 	"testing"
 )
 
-// TestLoad 测试加载用户存储
+// TestLoad tests loading the user store
 func TestLoad(t *testing.T) {
-	// 创建临时测试文件
+	// Create a temporary test file
 	tempDir := t.TempDir()
 	testFile := filepath.Join(tempDir, "users.json")
 
-	// 创建测试数据
+	// Create test data
 	testUsers := []User{
 		{
 			Username: "alice",
@@ -32,7 +32,7 @@ func TestLoad(t *testing.T) {
 	data, _ := json.Marshal(testUsers)
 	_ = os.WriteFile(testFile, data, 0644)
 
-	// 加载存储
+	// Load the store
 	store, err := Load(testFile)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -47,12 +47,12 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// TestLoad_EmptyFile 测试加载空文件
+// TestLoad_EmptyFile tests loading an empty file
 func TestLoad_EmptyFile(t *testing.T) {
 	tempDir := t.TempDir()
 	testFile := filepath.Join(tempDir, "users.json")
 
-	// 创建空数组
+	// Create an empty array
 	data := []byte("[]")
 	_ = os.WriteFile(testFile, data, 0644)
 
@@ -66,7 +66,7 @@ func TestLoad_EmptyFile(t *testing.T) {
 	}
 }
 
-// TestLoad_FileNotExist 测试文件不存在
+// TestLoad_FileNotExist tests a nonexistent file
 func TestLoad_FileNotExist(t *testing.T) {
 	tempDir := t.TempDir()
 	testFile := filepath.Join(tempDir, "nonexistent.json")
@@ -77,12 +77,12 @@ func TestLoad_FileNotExist(t *testing.T) {
 	}
 }
 
-// TestLoad_InvalidJSON 测试无效 JSON
+// TestLoad_InvalidJSON tests invalid JSON
 func TestLoad_InvalidJSON(t *testing.T) {
 	tempDir := t.TempDir()
 	testFile := filepath.Join(tempDir, "users.json")
 
-	// 写入无效 JSON
+	// Write invalid JSON
 	_ = os.WriteFile(testFile, []byte("{invalid json"), 0644)
 
 	_, err := Load(testFile)
@@ -91,7 +91,7 @@ func TestLoad_InvalidJSON(t *testing.T) {
 	}
 }
 
-// TestStore_Get 测试获取用户
+// TestStore_Get tests getting a user
 func TestStore_Get(t *testing.T) {
 	store := &Store{
 		users: map[string]User{
@@ -102,7 +102,7 @@ func TestStore_Get(t *testing.T) {
 		},
 	}
 
-	// 测试存在的用户
+	// Test an existing user
 	user, ok := store.Get("alice")
 	if !ok {
 		t.Error("Get() should return true for existing user")
@@ -111,14 +111,14 @@ func TestStore_Get(t *testing.T) {
 		t.Errorf("Got username %q, want 'alice'", user.Username)
 	}
 
-	// 测试不存在的用户
+	// Test a nonexistent user
 	_, ok = store.Get("bob")
 	if ok {
 		t.Error("Get() should return false for nonexistent user")
 	}
 }
 
-// TestStore_Get_EmptyStore 测试空存储
+// TestStore_Get_EmptyStore tests an empty store
 func TestStore_Get_EmptyStore(t *testing.T) {
 	store := &Store{
 		users: map[string]User{},
@@ -130,9 +130,9 @@ func TestStore_Get_EmptyStore(t *testing.T) {
 	}
 }
 
-// TestStore_Verify 测试验证用户
+// TestStore_Verify tests verifying a user
 func TestStore_Verify(t *testing.T) {
-	// 创建测试用户
+	// Create a test user
 	store := &Store{
 		users: map[string]User{},
 	}
@@ -147,7 +147,7 @@ func TestStore_Verify(t *testing.T) {
 		Roles:    []string{"user"},
 	}
 
-	// 测试正确密码
+	// Test the correct password
 	user, err := store.Verify("test", "password")
 	if err != nil {
 		t.Errorf("Verify() with correct password error = %v", err)
@@ -156,7 +156,7 @@ func TestStore_Verify(t *testing.T) {
 		t.Errorf("Got username %q, want 'test'", user.Username)
 	}
 
-	// 测试错误密码
+	// Test a wrong password
 	_, err = store.Verify("test", "wrongpassword")
 	if err == nil {
 		t.Error("Verify() with wrong password should return error")
@@ -166,7 +166,7 @@ func TestStore_Verify(t *testing.T) {
 	}
 }
 
-// TestStore_Verify_UserNotFound 测试验证不存在的用户
+// TestStore_Verify_UserNotFound tests verifying a nonexistent user
 func TestStore_Verify_UserNotFound(t *testing.T) {
 	store := &Store{
 		users: map[string]User{},
@@ -181,12 +181,12 @@ func TestStore_Verify_UserNotFound(t *testing.T) {
 	}
 }
 
-// TestLoad_WithComplexUser 测试加载复杂用户数据
+// TestLoad_WithComplexUser tests loading complex user data
 func TestLoad_WithComplexUser(t *testing.T) {
 	tempDir := t.TempDir()
 	testFile := filepath.Join(tempDir, "users.json")
 
-	// 创建复杂用户数据
+	// Create complex user data
 	testUsers := []User{
 		{
 			Username:  "admin",
@@ -214,7 +214,7 @@ func TestLoad_WithComplexUser(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	// 验证 admin 用户
+	// Verify the admin user
 	admin, ok := store.Get("admin")
 	if !ok {
 		t.Fatal("Admin user should exist")
@@ -232,7 +232,7 @@ func TestLoad_WithComplexUser(t *testing.T) {
 		t.Errorf("Admin OTP secret = %q, want 'JBSWY3DPEHPK3PXP'", admin.OTPSecret)
 	}
 
-	// 验证普通用户
+	// Verify the regular user
 	user, ok := store.Get("user")
 	if !ok {
 		t.Fatal("User should exist")
@@ -247,7 +247,7 @@ func TestLoad_WithComplexUser(t *testing.T) {
 	}
 }
 
-// TestUser_Structure 测试用户结构
+// TestUser_Structure tests the user struct
 func TestUser_Structure(t *testing.T) {
 	user := User{
 		Username:  "alice",
@@ -271,7 +271,7 @@ func TestUser_Structure(t *testing.T) {
 	}
 }
 
-// TestStore_ConcurrentGet 测试并发读取
+// TestStore_ConcurrentGet tests concurrent reads
 func TestStore_ConcurrentGet(t *testing.T) {
 	store := &Store{
 		users: map[string]User{
@@ -284,7 +284,7 @@ func TestStore_ConcurrentGet(t *testing.T) {
 
 	done := make(chan bool, 10)
 
-	// 并发读取
+	// Concurrent reads
 	for i := 0; i < 10; i++ {
 		go func() {
 			_, ok := store.Get("alice")
@@ -295,18 +295,18 @@ func TestStore_ConcurrentGet(t *testing.T) {
 		}()
 	}
 
-	// 等待所有 goroutine
+	// Wait for all goroutines
 	for i := 0; i < 10; i++ {
 		<-done
 	}
 }
 
-// BenchmarkLoad 性能基准测试 - 加载
+// BenchmarkLoad performance benchmark - load
 func BenchmarkLoad(b *testing.B) {
 	tempDir := b.TempDir()
 	testFile := filepath.Join(tempDir, "users.json")
 
-	// 创建测试数据
+	// Create test data
 	testUsers := make([]User, 100)
 	for i := 0; i < 100; i++ {
 		testUsers[i] = User{
@@ -326,7 +326,7 @@ func BenchmarkLoad(b *testing.B) {
 	}
 }
 
-// BenchmarkGet 性能基准测试 - 获取
+// BenchmarkGet performance benchmark - get
 func BenchmarkGet(b *testing.B) {
 	store := &Store{
 		users: make(map[string]User, 100),
@@ -345,7 +345,7 @@ func BenchmarkGet(b *testing.B) {
 	}
 }
 
-// BenchmarkVerify 性能基准测试 - 验证
+// BenchmarkVerify performance benchmark - verify
 func BenchmarkVerify(b *testing.B) {
 	store := &Store{
 		users: make(map[string]User),
@@ -367,12 +367,12 @@ func BenchmarkVerify(b *testing.B) {
 	}
 }
 
-// TestLoad_DuplicateUsernames 测试重复用户名
+// TestLoad_DuplicateUsernames tests duplicate usernames
 func TestLoad_DuplicateUsernames(t *testing.T) {
 	tempDir := t.TempDir()
 	testFile := filepath.Join(tempDir, "users.json")
 
-	// 创建重复用户名的数据（后一个会覆盖前一个）
+	// Create data with duplicate usernames (the later one overwrites the earlier one)
 	testUsers := []User{
 		{Username: "alice", Salt: "salt1", Password: "hash1"},
 		{Username: "bob", Salt: "salt2", Password: "hash2"},
@@ -387,12 +387,12 @@ func TestLoad_DuplicateUsernames(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	// 应该只有 2 个用户（alice 被覆盖）
+	// There should be only 2 users (alice was overwritten)
 	if len(store.users) != 2 {
 		t.Errorf("Store should have 2 users, got %d", len(store.users))
 	}
 
-	// alice 应该有 admin 角色
+	// alice should have the admin role
 	alice, ok := store.Get("alice")
 	if !ok {
 		t.Fatal("Alice should exist")
@@ -403,7 +403,7 @@ func TestLoad_DuplicateUsernames(t *testing.T) {
 	}
 }
 
-// TestStore_Verify_EmptyPassword 测试空密码
+// TestStore_Verify_EmptyPassword tests an empty password
 func TestStore_Verify_EmptyPassword(t *testing.T) {
 	store := &Store{
 		users: map[string]User{},

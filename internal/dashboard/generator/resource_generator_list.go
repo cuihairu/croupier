@@ -58,10 +58,10 @@ func paginationFromContract(contract *model.FunctionContract, semantics *model.C
 	if len(properties) == 0 {
 		return nil
 	}
-	// page 命中即启用分页；page_size 仅在语义声明且 schema 收录时参与
-	// selector 映射。此前两者缺一即返回 nil——契约只有 page 无 page_size
-	// 时分页整体关闭，listQuerySchema 不注入 current，而 selector 已把
-	// page 映射到 /current，发布校验永远失败（页面不可发布）。
+	// Pagination is enabled as soon as page matches; page_size participates in the
+	// selector mapping only when declared in semantics and present in the schema.
+	// Previously a missing either returned nil: with page but no page_size, listQuerySchema
+	// lost current while the selector already mapped page to /current, so publish validation always failed (page unpublishable).
 	pageField := strings.TrimSpace(semantics.PageFieldName)
 	if pageField == "" {
 		return nil
@@ -76,17 +76,17 @@ func paginationFromContract(contract *model.FunctionContract, semantics *model.C
 	}
 }
 
-// commonPageFieldVariants 是分页字段的常见命名变体。SDK 侧 payload key
-// 命名随游戏方风格（snake/camel），语义聚合的默认 page/page_size 若在
-// 合同 schema 中不存在，按变体表回退探测并回写 semantics，使分页 selector
-// 与 UI 不因命名差异静默失效。
+// commonPageFieldVariants holds common naming variants for pagination fields. SDK-side payload key
+// naming follows each game's style (snake/camel); if the semantics-aggregated default page/page_size
+// is absent from the contract schema, probe the variant table as a fallback and write back to semantics,
+// so the pagination selector and UI do not silently break on naming differences.
 var (
 	commonPageFieldVariants     = []string{"page", "pageNo", "pageNum", "current", "offset"}
 	commonPageSizeFieldVariants = []string{"page_size", "pageSize", "perPage", "limit"}
 )
 
-// resolvePaginationFields 校正 semantics 的分页字段命名到合同 schema 实际
-// 存在的字段（原地回写），返回是否两者都可用。
+// resolvePaginationFields corrects the semantics pagination field names to fields actually
+// present in the contract schema (write back in place), returning whether both are usable.
 func resolvePaginationFields(properties map[string]json.RawMessage, semantics *model.CapabilitySemantics) bool {
 	if semantics == nil {
 		return false

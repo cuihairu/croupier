@@ -6,9 +6,9 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// 旧发布快照（digest 机制之前）无 digest 字段——必须视为兼容，
-// 不得误判 stale 阻断执行（用户实测：旧页面第一次可执行、刷新后
-// 被 binding_stale 阻断）。
+// Old published snapshots (before the digest mechanism) have no digest field - they
+// must be treated as compatible and must not be misjudged as stale blocking execution
+// (user-reported: an old page ran the first time, then got blocked by binding_stale).
 func TestEmptyContractDigestIsCompatible(t *testing.T) {
 	fn := spec.FunctionSpec{
 		ID:           "player.list",
@@ -17,7 +17,7 @@ func TestEmptyContractDigestIsCompatible(t *testing.T) {
 	}
 	contract := spec.BindingContractSnapshot{
 		FunctionID: "player.list",
-		// InputSchemaDigest / OutputSchemaDigest 均为空（旧快照）
+		// InputSchemaDigest / OutputSchemaDigest are both empty (old snapshot)
 	}
 	binding := spec.PageFunctionBinding{ID: "list", FunctionID: "player.list"}
 	diags := EvaluateBinding(binding, contract, map[string]spec.FunctionSpec{"player.list": fn})
@@ -28,9 +28,9 @@ func TestEmptyContractDigestIsCompatible(t *testing.T) {
 	}
 }
 
-// 同一 schema 的不同 JSON 字节形态（键序/空格差异——六语言 SDK 各自
-// 序列化）digest 必须一致：canonical 匹配；旧快照存的原始字节 digest
-// 也必须继续命中（dual match）。
+// Different JSON byte forms of the same schema (key order/whitespace differences -
+// each of the six SDKs serializes on its own) must yield the same digest: canonical
+// matching, and the raw-byte digest stored by old snapshots must also match (dual match).
 func TestDigestMatchAcrossByteForms(t *testing.T) {
 	a := []byte(`{"type":"object","properties":{"page":{"type":"integer"},"items":{"type":"array"}}}`)
 	b := []byte(`{ "properties" : { "items" : { "type" : "array" } , "page" : { "type" : "integer" } } , "type" : "object" }`)
@@ -40,11 +40,11 @@ func TestDigestMatchAcrossByteForms(t *testing.T) {
 	if !digestMatch(a, digestRaw(a)) || !digestMatch(b, digestRaw(a)) {
 		t.Fatal("canonical match failed")
 	}
-	// 旧快照原始字节 digest 兼容
+	// Old-snapshot raw-byte digest compatibility
 	if !digestMatch(a, digestRawBytes(a)) {
 		t.Fatal("legacy raw digest must still match")
 	}
-	// 真变化的 schema 不匹配
+	// A schema with a real change must not match
 	c := []byte(`{"type":"object","properties":{"total":{"type":"integer"}}}`)
 	if digestMatch(a, digestRaw(c)) {
 		t.Fatal("different schema must not match")

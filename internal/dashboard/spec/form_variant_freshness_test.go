@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// freshnessFunctions 返回当前契约函数集：player.action 的 input schema
-// 只含 name/count（模拟 "keyword" 已被删除/改名的契约现状）。
+// freshnessFunctions returns the current contract function set: the input schema of player.action
+// contains only name/count (simulating a contract where "keyword" has been deleted/renamed).
 func freshnessFunctions() map[string]FunctionSpec {
 	return map[string]FunctionSpec{
 		"player.action": {
@@ -17,8 +17,8 @@ func freshnessFunctions() map[string]FunctionSpec {
 	}
 }
 
-// freshnessOperationPage 返回单 action 绑定的 operation 页：表单变体引用
-// name（现行契约字段）与 keyword（已从契约删除的字段）。
+// freshnessOperationPage returns an operation page with a single action binding: the form variant references
+// name (a current contract field) and keyword (a field removed from the contract).
 func freshnessOperationPage() PageSpec {
 	return PageSpec{
 		Type: PageTypeOperation,
@@ -69,7 +69,7 @@ func TestValidateVariantContractFreshnessCleanWhenContractMatches(t *testing.T) 
 
 func TestValidateVariantContractFreshnessAmbiguousUsageSkipped(t *testing.T) {
 	page := freshnessOperationPage()
-	// 两个 action 绑定 → 结构性映射不唯一，跳过（不产生假阳性）
+	// Two action bindings -> the structural mapping is not unique, so skip (no false positives)
 	page.Bindings = append(page.Bindings, PageFunctionBinding{ID: "b2", FunctionID: "player.action", Usage: BindingUsageAction})
 	assert.Empty(t, ValidateVariantContractFreshness(page, freshnessFunctions()))
 }
@@ -100,7 +100,7 @@ func TestValidateVariantContractFreshnessCompositeSection(t *testing.T) {
 		},
 	}
 	diags := ValidateVariantContractFreshness(page, freshnessFunctions())
-	// static 区块（无 BindingID）跳过；仅绑定区块的变体被定位
+	// Static sections (no BindingID) are skipped; only variants of bound sections are located
 	assert.Len(t, diags, 1)
 	assert.Equal(t, "composite.sections[0].form.variants[0].fields[0].key", diags[0].Field)
 }

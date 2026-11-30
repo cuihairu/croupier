@@ -26,14 +26,14 @@ func ValidatePublishablePageShape(page PageSpec) []Diagnostic {
 	case PageTypeComposite:
 		diags = append(diags, validatePublishableCompositePage(page.Composite)...)
 	}
-	// 无需 default：validatePageVariant 已保证 page.Type 必为上述五种之一，
-	// 其余取值在到达此 switch 前已被拒绝；即使落空也仅跳过类型专属校验。
+	// No default needed: validatePageVariant already guarantees page.Type is one of the five
+	// above, and any other value is rejected before reaching this switch; even if it fell through, only type-specific validation is skipped.
 	diags = append(diags, ValidateFormPresentations(page)...)
 	return diags
 }
 
-// validatePublishableCompositePage 校验组合页：至少一个区块，binding
-// 引用有效、view 形态合法、span 在界内。
+// validatePublishableCompositePage validates composite pages: at least one
+// section, binding references valid, view form legal, span within bounds.
 func validatePublishableCompositePage(comp *CompositePageSpec) []Diagnostic {
 	var diags []Diagnostic
 	if comp == nil || len(comp.Sections) == 0 {
@@ -50,7 +50,7 @@ func validatePublishableCompositePage(comp *CompositePageSpec) []Diagnostic {
 			diags = append(diags, publishShapeDiagnostic("composite_section_key_missing", "section key is required", field+".key"))
 		}
 		diags = append(diags, validateSectionCondition(sec.VisibleWhen, sectionKeys, field+".visibleWhen")...)
-		// 常量表单（static）：无绑定不执行，值仅进页面状态；必须有表单 schema。
+		// Static form (static): no binding, never executed, values only enter page state; a form schema is required.
 		if sec.Static {
 			if strings.TrimSpace(sec.BindingID) != "" {
 				diags = append(diags, publishShapeDiagnostic("composite_section_static_binding_conflict", "static section must not reference a binding", field+".bindingId"))
@@ -367,9 +367,9 @@ func publishShapeDiagnostic(code string, message string, field string) Diagnosti
 	return Diagnostic{Code: code, Severity: SeverityError, Message: message, Field: field}
 }
 
-// validateSectionCondition 校验区块级条件显示（CompositeSection.VisibleWhen）：
-// kind 合法、叶子条件 path 为 JSON Pointer 且 key 引用页面内存在的区块、
-// equals/notEquals 必带 value、嵌套深度上限 4（与前端编辑器一致）。
+// validateSectionCondition validates section-level conditional visibility (CompositeSection.VisibleWhen):
+// kind is legal, leaf condition path is a JSON Pointer and key references an existing section on the page,
+// equals/notEquals must carry value, nesting depth capped at 4 (matching the frontend editor).
 func validateSectionCondition(cond *ConditionSpec, sectionKeys map[string]bool, field string) []Diagnostic {
 	return validateConditionNode(cond, sectionKeys, field, 0)
 }
@@ -414,8 +414,8 @@ func validateConditionLeaf(cond *ConditionSpec, sectionKeys map[string]bool, fie
 	return nil
 }
 
-// hasDefaultLocale 默认名称必填、翻译可选（T12）：任一 locale 非空即过，
-// 仅有 en-US 的存量页面不被误拒；全空拒绝。
+// hasDefaultLocale: default name required, translations optional (T12): any non-empty locale passes,
+// so existing pages with only en-US are not wrongly rejected; all-empty is rejected.
 func hasDefaultLocale(labels LocalizedText) bool {
 	if labels == nil {
 		return false

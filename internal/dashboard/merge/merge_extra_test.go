@@ -895,14 +895,14 @@ func TestThreeWayMerge_ReportTable(t *testing.T) {
 
 func TestCompareFieldSkipBranches(t *testing.T) {
 	var r1 MergeResult
-	// base == latest（draft 不同）→ 跳过
+	// base == latest (draft differs) -> skip
 	compareField("", "title", toJSON("a"), toJSON("b"), toJSON("a"), &r1)
 	if len(r1.Conflicts) != 0 || len(r1.AutoMerge) != 0 {
 		t.Fatalf("base==latest must skip: %+v", r1)
 	}
 
 	var r2 MergeResult
-	// draft == latest（base 不同）→ 跳过
+	// draft == latest (base differs) -> skip
 	compareField("", "title", toJSON("a"), toJSON("b"), toJSON("b"), &r2)
 	if len(r2.Conflicts) != 0 || len(r2.AutoMerge) != 0 {
 		t.Fatalf("draft==latest must skip: %+v", r2)
@@ -913,13 +913,13 @@ func TestCompareDetailFieldsLengthMismatch(t *testing.T) {
 	one := []spec.DetailFieldSpec{{Key: "a"}}
 	two := []spec.DetailFieldSpec{{Key: "a"}, {Key: "b"}}
 
-	// draft 更长（覆盖 maxLen 取 draft 分支）
+	// draft is longer (covers the maxLen branch that takes draft)
 	var r1 MergeResult
 	compareDetailFields(one, two, one, &r1)
-	// latest 更长（覆盖 maxLen 取 latest 分支）
+	// latest is longer (covers the maxLen branch that takes latest)
 	var r2 MergeResult
 	compareDetailFields(one, one, two, &r2)
-	// charts 同款长度分支
+	// charts with the same length branches
 	var r3 MergeResult
 	compareCharts([]spec.ChartSpec{{Type: "line"}}, []spec.ChartSpec{{Type: "line"}, {Type: "bar"}}, nil, &r3)
 	var r4 MergeResult

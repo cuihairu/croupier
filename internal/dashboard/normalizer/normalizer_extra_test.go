@@ -7,7 +7,7 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// 缺少 ID：立即返回 id_missing 错误。
+// Missing ID: return the id_missing error immediately.
 func TestNormalizeMissingID(t *testing.T) {
 	got := Normalize(DescriptorInput{})
 	if len(got.Diagnostics) != 1 || got.Diagnostics[0].Code != "id_missing" {
@@ -15,7 +15,7 @@ func TestNormalizeMissingID(t *testing.T) {
 	}
 }
 
-// 非法 JSON schema：分别产生 input/output schema_invalid 诊断。
+// Invalid JSON schema: produce input/output schema_invalid diagnostics respectively.
 func TestNormalizeInvalidSchemas(t *testing.T) {
 	got := Normalize(DescriptorInput{
 		ID:           "player.ban",
@@ -31,7 +31,7 @@ func TestNormalizeInvalidSchemas(t *testing.T) {
 	}
 }
 
-// 缺失 output schema 不产生诊断；缺失 input schema 产生 warning。
+// Missing output schema produces no diagnostic; missing input schema produces a warning.
 func TestNormalizeMissingInputSchemaWarns(t *testing.T) {
 	got := Normalize(DescriptorInput{ID: "player.ban"})
 	found := false

@@ -2,8 +2,8 @@ package spec
 
 import "testing"
 
-// NormalizeExecutionState 归一存量行：空值与未知值 → bound，仅 unbound
-// （容忍首尾空白）保持 unbound。
+// NormalizeExecutionState normalizes legacy rows: empty and unknown values ->
+// bound; only unbound (leading/trailing whitespace tolerated) stays unbound.
 func TestNormalizeExecutionState(t *testing.T) {
 	cases := []struct {
 		in   string

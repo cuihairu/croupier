@@ -86,7 +86,7 @@ var AutoMergeFields = map[string]bool{
 	"operation.form.fields[].placeholder":    true,
 	"operation.form.fields[].description":    true,
 	"operation.form.fields[].order":          true,
-	// FormFieldSpec 无字段级 group 属性（分组在 Form.Groups），该声明指向不存在的路径，已删除。
+	// FormFieldSpec has no field-level group attribute (grouping lives in Form.Groups); that entry pointed to a nonexistent path and was removed.
 	"operation.form.fields[].widget":        true,
 	"task.form.fields[].label":              true,
 	"task.form.fields[].placeholder":        true,

@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// digestRaw 中 marshalCanonical 失败时必须回退原始字节 sha256，
-// 与非 JSON 输入的回退算法保持一致（确定性哨兵）。
+// When marshalCanonical fails, digestRaw must fall back to raw-byte sha256,
+// consistent with the fallback algorithm for non-JSON input (determinism sentinel).
 func TestDigestRaw_MarshalCanonicalFailureFallback(t *testing.T) {
 	raw := []byte(`{"a":1,"b":[1,2]}`)
 	sum := sha256.Sum256(raw)
@@ -28,7 +28,7 @@ func TestDigestRaw_MarshalCanonicalFailureFallback(t *testing.T) {
 	}
 }
 
-// 缝隙还原后正常 canonical 路径不受注入影响。
+// After the seam is restored, the normal canonical path is unaffected by the injection.
 func TestDigestRaw_SeamRestoredAfterInjection(t *testing.T) {
 	orig := marshalCanonical
 	marshalCanonical = func(v interface{}) ([]byte, error) {

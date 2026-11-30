@@ -518,8 +518,8 @@ func TestValidatePublishableReportPage_MetricTypeInvalid(t *testing.T) {
 	assertHasDiagnosticCode(t, diags, "report_metric_type_invalid")
 }
 
-// T12 放宽：任一 locale 非空即过（默认名称必填、翻译可选）；key 规范化
-// （短 key 归一）是上游 normalizeLocaleKeys 的职责，此处只校验形态。
+// T12 relaxed: any non-empty locale passes (default name required, translations optional);
+// key normalization (short-key mapping) is upstream normalizeLocaleKeys' job, shape only here.
 func TestHasDefaultLocale(t *testing.T) {
 	assert.True(t, hasDefaultLocale(LocalizedText{"zh-CN": "测试"}))
 	assert.True(t, hasDefaultLocale(LocalizedText{"en-US": "test"}))

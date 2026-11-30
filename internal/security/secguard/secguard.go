@@ -1,20 +1,20 @@
-// Package secguard 出站安全守卫（OPEN-ISSUES #56）。
+// Package secguard outbound security guard (OPEN-ISSUES #56).
 //
-// 四个 L3 键（sec.*）在此收敛为可执行语义：
-//   - sec.allowPorts（string，逗号分隔端口白名单；空 = 不限）
-//   - sec.allowIPs（string，逗号分隔 IP/CIDR 放行清单，配合 SSRF 保护）
-//   - sec.domainFilter（string，逗号分隔域名后缀白名单；空 = 不限）
-//   - sec.ssrfProtection（bool；true = 外呼拒绝私有/回环/链路本地地址，
-//     除非命中 sec.allowIPs）
+// The four L3 keys (sec.*) converge here into executable semantics:
+//   - sec.allowPorts (string, comma-separated port allowlist; empty = no limit)
+//   - sec.allowIPs (string, comma-separated IP/CIDR allowlist, paired with SSRF protection)
+//   - sec.domainFilter (string, comma-separated domain suffix allowlist; empty = no limit)
+//   - sec.ssrfProtection (bool; true = outbound calls reject private/loopback/link-local
+//     addresses unless they hit sec.allowIPs)
 //
-// 边界（诚实）：守卫只作用于用户可配置 URL 的出站 HTTP——通知 webhook
-// （钉钉/飞书/企微/通用）与检查更新拉取；agent/DB/SDK 通道不经过本包。
-// 默认全关（零行为变更），开启后由 CheckURL 静态校验 + HTTPClient 拨号
-// Control 钩子双层拦截（后者消除 DNS 解析 TOCTOU）。
+// Boundary (honest): the guard only covers outbound HTTP with user-configurable URLs -
+// notification webhooks (DingTalk/Feishu/WeCom/generic) and update checks; agent/DB/SDK
+// channels bypass this package. All off by default (zero behavior change); when enabled,
+// enforcement is two-layer: CheckURL static validation + HTTPClient dial Control hook (removes DNS-resolution TOCTOU).
 //
-// 本包同时承载出站调用策略（OPEN-ISSUES #57）：net.* 三键（超时/重试/
-// 退避）经 DoWithRetry 接线 webhook 与检查更新，Probe/ProbeSMTP 为运维
-// 「第三方服务探针」端点提供探测实现。
+// This package also carries the outbound call policy (OPEN-ISSUES #57): the three net.*
+// keys (timeout/retry/backoff) wire webhooks and update checks via DoWithRetry, and
+// Probe/ProbeSMTP back the ops "third-party service probe" endpoint.
 package secguard
 
 import (
@@ -31,20 +31,20 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/settings"
 )
 
-// Settings sec.* 四键 + net.* 三键（OPEN-ISSUES #57）的解析结果（L3∧L2∧默认）。
+// Settings resolved values of the four sec.* keys + three net.* keys (OPEN-ISSUES #57) (L3 ∧ L2 ∧ defaults).
 type Settings struct {
 	AllowPorts     []int
 	AllowIPs       []string
 	AllowDomains   []string
 	SSRFProtection bool
-	// 出站调用策略：0 值 = 沿用各调用方缺省（零行为变更）
+	// outbound call policy: 0 = keep each caller's default (zero behavior change)
 	RequestTimeoutMs int
 	MaxRetries       int
 	RetryBackoffMs   int
 }
 
-// Resolve 从分层设置解析守卫参数（l 为 nil 时返回全关零值——settings 未
-// 初始化的测试/早期启动路径直通）。
+// Resolve parses guard parameters from layered settings (returns all-off zero values
+// when l is nil - passthrough for tests/early-startup paths without initialized settings).
 func Resolve(l *settings.Layered) Settings {
 	if l == nil {
 		return Settings{}
@@ -67,7 +67,7 @@ func Resolve(l *settings.Layered) Settings {
 	}
 }
 
-// parseList 逗号/空白分隔 → 去空非空片段。
+// parseList splits on commas/whitespace -> trims and drops empty segments.
 func parseList(raw string) []string {
 	if strings.TrimSpace(raw) == "" {
 		return nil
@@ -87,7 +87,7 @@ func parseList(raw string) []string {
 	return out
 }
 
-// parseHTTPLike 解析并要求 http(s) URL。
+// parseHTTPLike parses and requires an http(s) URL.
 func parseHTTPLike(raw string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -96,7 +96,7 @@ func parseHTTPLike(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// portOf 显式端口或 scheme 缺省端口。
+// portOf returns the explicit port or the scheme default port.
 func portOf(u *url.URL) int {
 	if p := u.Port(); p != "" {
 		if n, err := strconv.Atoi(p); err == nil {
@@ -109,7 +109,7 @@ func portOf(u *url.URL) int {
 	return 80
 }
 
-// parsePortList 端口白名单：非法片段跳过（写入侧已校验，读侧容错）。
+// parsePortList port allowlist: invalid segments are skipped (validated on write, tolerant on read).
 func parsePortList(raw string) []int {
 	var out []int
 	for _, p := range parseList(raw) {
@@ -120,11 +120,11 @@ func parsePortList(raw string) []int {
 	return out
 }
 
-// CheckURL 静态校验：scheme/端口白名单/域名白名单/（开启时）DNS 解析级
-// 私有地址拦截。返回 nil = 放行。
+// CheckURL static validation: scheme / port allowlist / domain allowlist / (when
+// enabled) DNS-resolution-level private address blocking. nil return = allowed.
 func CheckURL(ctx context.Context, s Settings, rawURL string) error {
 	if !s.SSRFProtection && len(s.AllowPorts) == 0 && len(s.AllowDomains) == 0 {
-		return nil // 全关：零开销直通
+		return nil // all off: zero-overhead passthrough
 	}
 	u, err := parseHTTPLike(rawURL)
 	if err != nil {
@@ -151,10 +151,10 @@ func CheckURL(ctx context.Context, s Settings, rawURL string) error {
 	return nil
 }
 
-// HTTPClient 返回带拨号级 SSRF 拦截的客户端（Control 钩子在真实 connect
-// 前检查对端地址，消除静态解析的 TOCTOU）。net.requestTimeoutMs > 0 时
-// 覆盖超时——此时即便守卫关闭也派生新实例（不改写共享的 base，可能是
-// http.DefaultClient）；两者皆关时原样返回 base。
+// HTTPClient returns a client with dial-level SSRF interception (the Control hook checks
+// the peer address before the real connect, removing static-resolution TOCTOU).
+// net.requestTimeoutMs > 0 overrides the timeout - a new instance is derived even with
+// the guard off (shared base, possibly http.DefaultClient, never mutated); both off = base as-is.
 func HTTPClient(s Settings, base *http.Client) *http.Client {
 	client := base
 	if s.SSRFProtection {
@@ -169,7 +169,7 @@ func HTTPClient(s Settings, base *http.Client) *http.Client {
 	}
 	if s.RequestTimeoutMs > 0 {
 		if client == base {
-			// base 可能是包级共享实例（http.DefaultClient），禁止原地改写
+			// base may be a package-level shared instance (http.DefaultClient); never mutate in place
 			derived := &http.Client{}
 			if base != nil {
 				*derived = *base
@@ -181,7 +181,7 @@ func HTTPClient(s Settings, base *http.Client) *http.Client {
 	return client
 }
 
-// TimeoutOrDefault 出站单请求超时：net.requestTimeoutMs 覆盖，否则用调用方缺省。
+// TimeoutOrDefault outbound per-request timeout: net.requestTimeoutMs overrides, otherwise the caller's default.
 func (s Settings) TimeoutOrDefault(def time.Duration) time.Duration {
 	if s.RequestTimeoutMs > 0 {
 		return time.Duration(s.RequestTimeoutMs) * time.Millisecond
@@ -189,11 +189,11 @@ func (s Settings) TimeoutOrDefault(def time.Duration) time.Duration {
 	return def
 }
 
-// maxRetries 服务端硬上限：L3 写入口仅限 65535（int 通用校验），重试次数
-// 过大将放大故障（对端不可用时请求挂起 retries×超时），钳到 10。
+// maxRetries server-side hard cap: the L3 write path only bounds it at 65535 (generic int
+// validation); too many retries amplify failures (retries x timeout hangs), clamp to 10.
 const maxRetries = 10
 
-// Retries 重试次数（0-10，0=不重试）。
+// Retries retry count (0-10, 0 = no retry).
 func (s Settings) Retries() int {
 	if s.MaxRetries < 0 {
 		return 0
@@ -204,10 +204,10 @@ func (s Settings) Retries() int {
 	return s.MaxRetries
 }
 
-// DefaultRetryBackoff 退避基数缺省（net.retryBackoffMs 未配置时）。
+// DefaultRetryBackoff default backoff base (when net.retryBackoffMs is unset).
 const DefaultRetryBackoff = 500 * time.Millisecond
 
-// Backoff 指数退避基数。
+// Backoff exponential backoff base.
 func (s Settings) Backoff() time.Duration {
 	if s.RetryBackoffMs > 0 {
 		return time.Duration(s.RetryBackoffMs) * time.Millisecond
@@ -215,7 +215,7 @@ func (s Settings) Backoff() time.Duration {
 	return DefaultRetryBackoff
 }
 
-// dialControl 返回拨号 Control 钩子：连接前校验对端 IP。
+// dialControl returns the dial Control hook: validate the peer IP before connecting.
 func dialControl(s Settings) func(network, address string, c syscall.RawConn) error {
 	return func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
@@ -233,13 +233,13 @@ func dialControl(s Settings) func(network, address string, c syscall.RawConn) er
 	}
 }
 
-// isRestricted 私有/回环/链路本地/未指定地址判定（IPv4+IPv6）。
+// isRestricted checks private/loopback/link-local/unspecified addresses (IPv4+IPv6).
 func isRestricted(ip net.IP) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsUnspecified()
 }
 
-// ipAllowed 命中放行清单（单 IP 或 CIDR）。
+// ipAllowed matches the allowlist (single IP or CIDR).
 func ipAllowed(ip net.IP, s Settings) bool {
 	for _, entry := range s.AllowIPs {
 		if strings.Contains(entry, "/") {
@@ -255,8 +255,8 @@ func ipAllowed(ip net.IP, s Settings) bool {
 	return false
 }
 
-// domainAllowed 后缀白名单：host 等于条目或以 "."+条目 结尾（子域匹配，
-// 不接受 "evil-example.com" 撞 "example.com" 后缀）。
+// domainAllowed suffix allowlist: host equals the entry or ends with "."+entry (subdomain
+// match; "evil-example.com" must not collide with the "example.com" suffix).
 func domainAllowed(entries []string, host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	for _, e := range entries {

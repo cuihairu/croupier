@@ -401,7 +401,7 @@ func TestValidateSelectorSemantics(t *testing.T) {
 	})
 }
 
-// U8：rename/default transform 白名单扩展——组合门禁与 params 校验。
+// U8: rename/default transform whitelist extension - combined gate and params validation.
 func TestValidateSelectorRenameTransform(t *testing.T) {
 	rowSchema := JSONSchema(`{"type":"object","properties":{"uid":{"type":"string"},"cnt":{"type":"number"}}}`)
 	objectTarget := JSONSchema(`{"type":"object","properties":{"payload":{"type":"object"}},"required":["payload"]}`)

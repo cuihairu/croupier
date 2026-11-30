@@ -184,7 +184,7 @@ func TestGenerateOperationPageResourceTermTitleV9(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestBuildFormFieldsEnumSelectV9(t *testing.T) {
-	// SUI-025：无任何 hints 时不产出 fields（渲染端兜底合成标准表单）
+	// SUI-025: no fields are produced when there are no hints (renderer falls back to synthesizing a standard form)
 	plain := deriveFormPresentation(spec.JSONSchema(`{
 		"type":"object",
 		"properties":{
@@ -196,8 +196,8 @@ func TestBuildFormFieldsEnumSelectV9(t *testing.T) {
 	assert.Nil(t, plain.fields)
 	assert.Equal(t, spec.FormLayoutVertical, plain.layout)
 
-	// 有 hint 即产出全部顶层字段（声明序 tiebreak：status 在前）；
-	// enum → Select 走类型缺省控件，title 字段不覆盖 label（渲染端读 schema.title）
+	// Any hint produces all top-level fields (declaration-order tiebreak: status first);
+	// enum -> Select uses the type-default widget, and the title field does not override the label (renderer reads schema.title)
 	fields := deriveFormFieldsForTest(t, spec.JSONSchema(`{
 		"type":"object",
 		"properties":{
@@ -353,8 +353,8 @@ func TestSortedRequiredSortsV9(t *testing.T) {
 	assert.Empty(t, sortedRequired(map[string]bool{}))
 }
 
-// 插入排序交换体的确定性触发：map 迭代序随机，key 少时可能恰好按序 append
-// 而不进内层交换循环。10 个 key 恰好全有序的概率为 1/10!，覆盖该分支。
+// Deterministic trigger for the insertion-sort swap body: map iteration order is random,
+// and with few keys it may append in order without a swap. 10 keys fully sorted by chance is 1/10!, covering that branch.
 func TestSortedRequired_TriggersInsertionSwapV9(t *testing.T) {
 	m := map[string]bool{}
 	for _, k := range []string{"j", "d", "a", "h", "b", "e", "i", "c", "f", "g"} {
@@ -610,8 +610,8 @@ func TestPaginationFromContractGuardsV9(t *testing.T) {
 	assert.Nil(t, paginationFromContract(&model.FunctionContract{
 		InputSchema: model.JSON(`{"type":"object","properties":{"pageSize":{"type":"integer"}}}`),
 	}, semantics))
-	// 只有 page（无 page_size）也必须启用分页：缺 page_size 返回 nil 会让
-	// listQuerySchema 失去 current，selector 的 page→/current 映射卡死发布
+	// Pagination must also be enabled when only page exists (no page_size): returning nil on a
+	// missing page_size makes listQuerySchema lose current, and the selector's page->/current mapping deadlocks publishing
 	require.NotNil(t, paginationFromContract(&model.FunctionContract{
 		InputSchema: model.JSON(`{"type":"object","properties":{"page":{"type":"integer"}}}`),
 	}, semantics))

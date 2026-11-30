@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Normalize：合法 output schema 必须原样进入 FunctionSpec，不产生诊断。
+// Normalize: a valid output schema must enter FunctionSpec as-is without producing diagnostics.
 func TestNormalizeValidOutputSchema(t *testing.T) {
 	result := Normalize(DescriptorInput{
 		ID:          "reward.batch_grant",
@@ -34,7 +34,7 @@ func TestNormalizeValidOutputSchema(t *testing.T) {
 	assert.Contains(t, props, "skipped")
 }
 
-// canonicalJSON：标量分支的 json.Compact 校验失败必须返回错误（非 JSON 标量）。
+// canonicalJSON: the scalar branch must return an error when json.Compact validation fails (non-JSON scalar).
 func TestCanonicalJSONScalarCompactError(t *testing.T) {
 	if _, err := canonicalJSON(json.RawMessage(`1x`)); err == nil {
 		t.Fatal("canonicalJSON of an invalid scalar must return an error")
@@ -42,11 +42,11 @@ func TestCanonicalJSONScalarCompactError(t *testing.T) {
 	if _, err := canonicalJSON(json.RawMessage(`nan`)); err == nil {
 		t.Fatal("canonicalJSON of a bare identifier must return an error")
 	}
-	// 合法标量正常紧凑化
+	// A valid scalar is compacted normally
 	out, err := canonicalJSON(json.RawMessage(`  42  `))
 	if err != nil || string(out) != "42" {
 		t.Fatalf("canonicalJSON(42) = %q, %v", out, err)
 	}
-	// valuesEqual 在一侧非法时判不等（不 panic）
+	// valuesEqual treats an invalid side as unequal (without panicking)
 	assert.False(t, valuesEqual(json.RawMessage(`1x`), json.RawMessage(`1`)))
 }

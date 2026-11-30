@@ -161,11 +161,11 @@ func validateFormPresentation(form *FormPresentationSpec, field string) []Diagno
 		}
 	}
 
-	// 命名展示变体（SUI-031 协议，SUI-033 校验）：key 非空且唯一、
-	// defaultVariant 必须可解析到已声明变体、变体字段键必须能在
-	// jsonSchema 解析、展示覆盖遵循与基础字段相同的 widget/宽度规则、
-	// 调用相关键覆盖非法（FormVariantFieldSpec.UnmarshalJSON 把白名单外
-	// 键记入 UnknownKeys 后在此定位）。
+	// Named display variants (SUI-031 protocol, SUI-033 validation): keys must be
+	// non-empty and unique, defaultVariant must resolve to a declared variant,
+	// variant field keys must resolve in jsonSchema, display overrides follow the same
+	// widget/width rules as base fields, and call-affecting key overrides are illegal
+	// (FormVariantFieldSpec.UnmarshalJSON records off-whitelist keys in UnknownKeys, located here).
 	variantKeys := make(map[string]bool, len(form.Variants))
 	for i := range form.Variants {
 		variant := &form.Variants[i]
@@ -260,8 +260,8 @@ func validateFormPresentation(form *FormPresentationSpec, field string) []Diagno
 					))
 					continue
 				}
-				// 变体分组的字段引用目标：jsonSchema 可解析，且字段已在
-				// 基础 fields 或本变体 fields 声明（渲染按合并后的字段集）。
+				// Variant group field reference targets: resolvable in jsonSchema, and declared in
+				// base fields or this variant's fields (rendering uses the merged field set).
 				var reason string
 				if resolvable {
 					_, resolveReason := resolveFormField(root, fieldKey)

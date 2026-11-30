@@ -14,9 +14,9 @@ func buildListViewFromContract(contract *model.FunctionContract, semantics *mode
 		return defaultListView()
 	}
 
-	// 分页字段命名变体解析放在最前：filters 的排除列表、selector 重写与
-	// 分页 UI 都消费 semantics 的字段名，必须先对齐 schema 实际命名
-	// （SDK 常用 camelCase pageSize，而语义默认是 page/page_size）。
+	// Pagination field-name variant resolution runs first: the filters
+	// exclusion list, selector rewriting and the pagination UI all consume
+	// semantics field names and must match the schema's real naming first (SDKs use camelCase pageSize, semantics default to page/page_size).
 	if inProps := objectProperty(parseJSONObject(json.RawMessage(contract.InputSchema)), "properties"); len(inProps) > 0 {
 		resolvePaginationFields(inProps, semantics)
 	}
@@ -37,7 +37,7 @@ func buildListViewFromContract(contract *model.FunctionContract, semantics *mode
 	}
 	sort.Strings(keys)
 
-	// nil semantics（组合页无资源语义上下文）：字段名用通用默认（items/total）
+	// nil semantics (composite pages have no resource semantics context): use generic field-name defaults (items/total)
 	var identityField string
 	var filters []spec.FilterSpec
 	if semantics != nil {
@@ -64,9 +64,9 @@ func buildListViewFromContract(contract *model.FunctionContract, semantics *mode
 		if key == identityField {
 			col.Fixed = "left"
 		}
-		// D5 显式字段语义：输出侧 x-* hints 机械派生列呈现，不靠字段名猜测。
-		// identity 坍缩为固定左列 + 可复制；x-enum-options 坍缩为枚举标签；
-		// x-field-unit 提供单位后缀。
+		// D5 explicit field semantics: output-side x-* hints mechanically derive
+		// the column presentation instead of guessing from field names: identity
+		// collapses into a fixed left column + copyable; x-enum-options into enum tags; x-field-unit provides the unit suffix.
 		if hints := parseJSONObject(prop); len(hints) > 0 {
 			if label := hintLocalized(hints["x-label"]); label != nil {
 				col.Title = label
@@ -222,7 +222,7 @@ func buildInlineResourceActionSelector(
 		if target == "" {
 			return spec.SelectorAST{}, "", false
 		}
-		// 纯 identity 操作：一键执行。
+		// pure identity action: execute with one click.
 		if schemaCanBindBySingleRequiredField(spec.JSONSchema(contract.InputSchema), target) {
 			selector := spec.DefaultSelector(spec.JSONSchema(contract.InputSchema))
 			if !replaceSelectorSource(&selector, action.IdentityInput, spec.ValueSource{
@@ -233,7 +233,7 @@ func buildInlineResourceActionSelector(
 			}
 			return selector, "row", true
 		}
-		// identity + 附加字段：表单行操作（identity 注入、其余弹表单）。
+		// identity + extra fields: row-form action (identity injected, rest pops a form).
 		if schemaCanBindIdentityPlusFields(spec.JSONSchema(contract.InputSchema), target) {
 			selector := spec.DefaultSelector(spec.JSONSchema(contract.InputSchema))
 			if !replaceSelectorSource(&selector, action.IdentityInput, spec.ValueSource{

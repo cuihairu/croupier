@@ -12,10 +12,10 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// 分页边界：collection_query 契约只声明 page（无 page_size 及任何变体）时，
-// 页面仍必须可发布——此前 paginationFromContract 因缺 page_size 返回 nil，
-// listQuerySchema 不注入 current，而 selector 已把 page 映射到 /current，
-// 发布校验报「source path 不在 form schema」，页面永远不可发布。
+// Pagination edge: a collection_query contract declaring only page (no page_size or variant) must
+// still yield a publishable page - previously paginationFromContract returned nil for missing
+// page_size, listQuerySchema did not inject current while the selector already mapped page to
+// /current, so publish validation reported "source path not in form schema": never publishable.
 func TestPaginationEdge_PageOnlyCollectionQuery(t *testing.T) {
 	contract := &model.FunctionContract{
 		Capability:   dbenum.CapabilityCollectionQuery,
@@ -27,12 +27,12 @@ func TestPaginationEdge_PageOnlyCollectionQuery(t *testing.T) {
 		PageFieldName: "page",
 	}
 
-	// page 命中即应启用分页（page_size 是 UI 侧可选参数）
+	// A page hit alone should enable pagination (page_size is an optional UI-side parameter)
 	pagination := paginationFromContract(contract, semantics)
 	require.NotNil(t, pagination, "只有 page 字段也应启用分页")
 	assert.True(t, pagination.Enabled)
 
-	// selector：page → /current；page_size 语义缺失时不产生映射
+	// Selector: page -> /current; when page_size semantics are missing no mapping is produced
 	selector := applyCollectionQuerySelector(
 		spec.DefaultSelector(spec.JSONSchema(contract.InputSchema)), semantics)
 	pageAssigned := false
@@ -46,7 +46,7 @@ func TestPaginationEdge_PageOnlyCollectionQuery(t *testing.T) {
 	}
 	assert.True(t, pageAssigned)
 
-	// 端到端：listQuerySchema 注入 current 后 selector 校验通过（复现原报错链）
+	// End to end: after listQuerySchema injects current the selector validation passes (reproduces the original error chain)
 	list := buildListViewFromContract(contract, semantics)
 	require.NotNil(t, list.Pagination)
 	page := spec.PageSpec{
@@ -66,7 +66,7 @@ func TestPaginationEdge_PageOnlyCollectionQuery(t *testing.T) {
 	assert.Empty(t, result.Errors, "page-only 契约的 collection selector 不应有错误级诊断")
 }
 
-// 两者都存在时保持既有行为；page/page_size 命中变体（camelCase 等）时对齐回写。
+// Existing behavior is preserved when both exist; when page/page_size hit a variant (camelCase, etc.) align the write-back.
 func TestPaginationEdge_VariantAlignmentStillWorks(t *testing.T) {
 	contract := &model.FunctionContract{
 		InputSchema: model.JSON(`{"type":"object","required":["pageNo","limit"],"properties":{"pageNo":{"type":"integer"},"limit":{"type":"integer"}}}`),
@@ -77,8 +77,8 @@ func TestPaginationEdge_VariantAlignmentStillWorks(t *testing.T) {
 		"pageNo": json.RawMessage(`{"type":"integer"}`),
 		"limit":  json.RawMessage(`{"type":"integer"}`),
 	}
-	// 变体对齐是 paginationFromContract 的前置步骤（真实链路 resource_generator
-	// 先 resolve 回写语义再取分页）
+	// Variant alignment is a prerequisite step of paginationFromContract (in the real
+	// chain resource_generator resolves the write-back semantics first, then paginates)
 	assert.True(t, resolvePaginationFields(props, semantics))
 	require.NotNil(t, paginationFromContract(contract, semantics))
 	assert.Equal(t, "pageNo", semantics.PageFieldName)

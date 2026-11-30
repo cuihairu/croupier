@@ -5,16 +5,16 @@ import (
 	"unicode"
 )
 
-// HumanizeKey 把机器 key 转成可读标题：
-//   - 分隔符（. _ - 空格）拆词；
-//   - camelCase 边界拆词（含小写→大写、字母↔数字、大写尾缩写后接小写词，
-//     如 "HTTPServer" -> "HTTP Server"）；
-//   - 每个词首字母大写后以空格连接。
+// HumanizeKey turns a machine key into a readable title:
+//   - splits words on separators (. _ - space);
+//   - splits words at camelCase boundaries (lower->upper, letter<->digit, and an
+//     upper-case acronym tail followed by a lower-case word, e.g. "HTTPServer" -> "HTTP Server");
+//   - capitalizes the first letter of each word and joins them with spaces.
 //
-// 例："player.ban" -> "Player Ban"；"inventory_list" -> "Inventory List"；
-// "playerId" -> "Player Id"。非 ASCII 词（中文等）原样保留、不受影响。
-// 用于函数未声明 summary、词条字典未配置时的菜单/标题兜底，对齐
-// docs/architecture/ui-generation.md 的 humanize 承诺。
+// Examples: "player.ban" -> "Player Ban"; "inventory_list" -> "Inventory List";
+// "playerId" -> "Player Id". Non-ASCII words (Chinese etc.) are kept verbatim and unaffected.
+// Used as the menu/title fallback when a function declares no summary and no term
+// dictionary is configured, matching the humanize promise in docs/architecture/ui-generation.md.
 func HumanizeKey(key string) string {
 	trimmed := strings.Trim(strings.TrimSpace(key), "._-")
 	if trimmed == "" {
@@ -27,8 +27,8 @@ func HumanizeKey(key string) string {
 	for _, field := range fields {
 		words = append(words, splitCamelWord(field)...)
 	}
-	// FieldsFunc 不产生空片段，splitCamelWord 对非空输入的切片亦均非空
-	// （切点满足 start<i<=len），故空词分支为死代码，已删除。
+	// FieldsFunc produces no empty fragments, and splitCamelWord's output slices are all non-empty
+	// for non-empty input (cut points satisfy start<i<=len), so the empty-word branch was dead code and removed.
 	for i, word := range words {
 		words[i] = strings.ToUpper(word[:1]) + word[1:]
 	}

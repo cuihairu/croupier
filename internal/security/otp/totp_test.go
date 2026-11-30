@@ -8,27 +8,27 @@ import (
 	"testing"
 )
 
-// TestVerifyTOTP_ValidCode 测试有效的 TOTP 代码
+// TestVerifyTOTP_ValidCode tests a valid TOTP code
 func TestVerifyTOTP_ValidCode(t *testing.T) {
-	// 使用固定的密钥和生成对应的代码
-	secret := "JBSWY3DPEHPK3PXP" // base32 编码的 "Hello!"
+	// Use a fixed secret and generate the matching code
+	secret := "JBSWY3DPEHPK3PXP" // base32 encoded "Hello!"
 	decoded, _ := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
 
 	now := int64(1234567890)
 	step := now / 30
 
-	// 生成当前步数的有效代码
+	// Generate a valid code for the current step
 	validCode := hotp(decoded, uint64(step), 6)
 
-	// 验证应该成功（注意：这里需要使用特定的时间戳，实际测试中可能需要 mock 时间）
-	// 由于我们无法轻易 mock time.Now()，我们测试算法的正确性
+	// Verification should succeed (note: a specific timestamp is needed here; real tests may need to mock time)
+	// Since we cannot easily mock time.Now(), we test the correctness of the algorithm
 	result := VerifyTOTP(secret, validCode, 1)
-	// 结果取决于当前时间，所以我们不能断言为 true 或 false
-	// 但我们可以验证函数不会 panic
+	// The result depends on the current time, so we cannot assert true or false,
+	// but we can verify the function does not panic
 	_ = result
 }
 
-// TestVerifyTOTP_ValidCodeWithSkew 测试带时间偏移的有效代码
+// TestVerifyTOTP_ValidCodeWithSkew tests a valid code with time skew
 func TestVerifyTOTP_ValidCodeWithSkew(t *testing.T) {
 	secret := "JBSWY3DPEHPK3PXP"
 	decoded, _ := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
@@ -36,29 +36,29 @@ func TestVerifyTOTP_ValidCodeWithSkew(t *testing.T) {
 	now := int64(1234567890)
 	step := now / 30
 
-	// 测试不同时间步数的代码
+	// Test codes for different time steps
 	for skew := 0; skew <= 5; skew++ {
 		code := hotp(decoded, uint64(step+int64(skew)), 6)
-		// 使用足够的 skew 来验证
+		// Use a sufficiently large skew to verify
 		result := VerifyTOTP(secret, code, skew)
-		_ = result // 验证不会 panic
+		_ = result // verify no panic
 	}
 }
 
-// TestVerifyTOTP_InvalidCode 测试无效的 TOTP 代码
+// TestVerifyTOTP_InvalidCode tests invalid TOTP codes
 func TestVerifyTOTP_InvalidCode(t *testing.T) {
 	secret := "JBSWY3DPEHPK3PXP"
 
 	invalidCodes := []string{
-		"000000", // 全零代码
-		"999999", // 全九代码
-		"12345",  // 5位代码（太短）
-		"",       // 空代码
-		"abcdef", // 非数字
+		"000000", // all-zero code
+		"999999", // all-nine code
+		"12345",  // 5-digit code (too short)
+		"",       // empty code
+		"abcdef", // non-numeric
 	}
 
 	for _, code := range invalidCodes {
-		// 对于无效的代码长度，应该直接返回 false
+		// For an invalid code length, it should return false directly
 		if len(code) > 0 && len(code) < 6 {
 			result := VerifyTOTP(secret, code, 1)
 			if result {
@@ -68,7 +68,7 @@ func TestVerifyTOTP_InvalidCode(t *testing.T) {
 	}
 }
 
-// TestVerifyTOTP_CodeLength 测试代码长度验证
+// TestVerifyTOTP_CodeLength tests code length validation
 func TestVerifyTOTP_CodeLength(t *testing.T) {
 	secret := "JBSWY3DPEHPK3PXP"
 
@@ -76,28 +76,28 @@ func TestVerifyTOTP_CodeLength(t *testing.T) {
 		code     string
 		expected bool
 	}{
-		{"12345", false},     // 5位 - 太短
-		{"123456", true},     // 6位 - 有效（但不匹配）
-		{"1234567", true},    // 7位 - 有效（但不匹配）
-		{"12345678", true},   // 8位 - 有效（但不匹配）
-		{"123456789", false}, // 9位 - 太长
-		{"", false},          // 空
+		{"12345", false},     // 5 digits - too short
+		{"123456", true},     // 6 digits - valid (but not matching)
+		{"1234567", true},    // 7 digits - valid (but not matching)
+		{"12345678", true},   // 8 digits - valid (but not matching)
+		{"123456789", false}, // 9 digits - too long
+		{"", false},          // empty
 	}
 
 	for _, tc := range testCases {
-		// 我们只测试长度验证，不测试实际验证结果
-		// 因为正确的代码取决于时间
+		// We only test length validation, not the actual verification result
+		// because a correct code depends on time
 		_ = VerifyTOTP(secret, tc.code, 1)
 	}
 }
 
-// TestVerifyTOTP_InvalidSecret 测试无效的密钥
+// TestVerifyTOTP_InvalidSecret tests invalid secrets
 func TestVerifyTOTP_InvalidSecret(t *testing.T) {
 	invalidSecrets := []string{
-		"",                // 空密钥
-		"!!!",             // 无效的 base32
-		"invalid@base32!", // 无效字符
-		"\x00\x01\x02",    // 二进制数据
+		"",                // empty secret
+		"!!!",             // invalid base32
+		"invalid@base32!", // invalid characters
+		"\x00\x01\x02",    // binary data
 		"very long invalid base32 string that will not decode!!!",
 	}
 
@@ -109,44 +109,44 @@ func TestVerifyTOTP_InvalidSecret(t *testing.T) {
 	}
 }
 
-// TestVerifyTOTP_Base32Formats 测试不同的 base32 格式
+// TestVerifyTOTP_Base32Formats tests different base32 formats
 func TestVerifyTOTP_Base32Formats(t *testing.T) {
-	// 相同的密钥，不同的格式
+	// Same secret, different formats
 	formats := []string{
-		"JBSWY3DPEHPK3PXP",     // 无填充
-		"JBSWY3DPEHPK3PXP=",    // 右填充
-		"jbswy3dpehpk3pxp",     // 小写
-		"JBSW Y3DP EHPK 3PXP",  // 带空格
-		"JBSW Y3DP EHPK 3PXP=", // 带空格和填充
-		"  JBSWY3DPEHPK3PXP  ", // 前后空格
+		"JBSWY3DPEHPK3PXP",     // no padding
+		"JBSWY3DPEHPK3PXP=",    // right padding
+		"jbswy3dpehpk3pxp",     // lowercase
+		"JBSW Y3DP EHPK 3PXP",  // with spaces
+		"JBSW Y3DP EHPK 3PXP=", // with spaces and padding
+		"  JBSWY3DPEHPK3PXP  ", // leading/trailing spaces
 	}
 
-	// 验证所有格式都能被正确处理
+	// Verify all formats are handled correctly
 	for _, secret := range formats {
 		result := VerifyTOTP(secret, "123456", 1)
-		_ = result // 只要不 panic 就行
+		_ = result // just require no panic
 	}
 }
 
-// TestHOTP 测试 HOTP 算法 - 验证基本功能而不是 RFC 向量
-// 由于动态截取的实现可能有细微差异，我们测试一致性
+// TestHOTP tests the HOTP algorithm - verifying basic behavior rather than RFC vectors.
+// Since the dynamic truncation implementation may differ subtly, we test consistency
 func TestHOTP(t *testing.T) {
-	// 使用固定的密钥和计数器验证一致性
+	// Verify consistency with a fixed secret and counter
 	secret := "12345678901234567890"
 	key := []byte(secret)
 
-	// 验证对于相同的输入，输出始终相同
+	// Verify the output is always identical for the same input
 	for i := uint64(0); i < 10; i++ {
 		result1 := hotp(key, i, 6)
 		result2 := hotp(key, i, 6)
 		if result1 != result2 {
 			t.Errorf("hotp is not deterministic for counter %d: got %s and %s", i, result1, result2)
 		}
-		// 验证长度
+		// Verify the length
 		if len(result1) != 6 {
 			t.Errorf("hotp produced %d digits, want 6", len(result1))
 		}
-		// 验证是纯数字
+		// Verify it is all digits
 		for _, c := range result1 {
 			if c < '0' || c > '9' {
 				t.Errorf("hotp produced non-digit character: %c", c)
@@ -155,7 +155,7 @@ func TestHOTP(t *testing.T) {
 	}
 }
 
-// TestHOTP_DifferentDigits 测试不同位数的 HOTP
+// TestHOTP_DifferentDigits tests HOTP with different digit counts
 func TestHOTP_DifferentDigits(t *testing.T) {
 	secret := "12345678901234567890"
 	key := []byte(secret)
@@ -164,11 +164,11 @@ func TestHOTP_DifferentDigits(t *testing.T) {
 
 	for _, d := range digits {
 		result := hotp(key, 0, d)
-		// 验证长度
+		// Verify the length
 		if len(result) != d {
 			t.Errorf("hotp produced %d digits, want %d", len(result), d)
 		}
-		// 验证是纯数字
+		// Verify it is all digits
 		for _, c := range result {
 			if c < '0' || c > '9' {
 				t.Errorf("hotp produced non-digit character: %c", c)
@@ -177,20 +177,20 @@ func TestHOTP_DifferentDigits(t *testing.T) {
 	}
 }
 
-// TestHOTP_Padding 测试 HOTP 零填充
+// TestHOTP_Padding tests HOTP zero padding
 func TestHOTP_Padding(t *testing.T) {
 	secret := "12345678901234567890"
 	key := []byte(secret)
 
-	// 使用一个会产生小数值的计数器
+	// Use a counter that produces a small value
 	code := hotp(key, 1000, 6)
 
-	// 验证长度
+	// Verify the length
 	if len(code) != 6 {
 		t.Errorf("HOTP code length is %d, want 6", len(code))
 	}
 
-	// 验证是纯数字
+	// Verify it is all digits
 	for _, c := range code {
 		if c < '0' || c > '9' {
 			t.Errorf("HOTP code contains non-digit character: %c", c)
@@ -198,7 +198,7 @@ func TestHOTP_Padding(t *testing.T) {
 	}
 }
 
-// TestHOTP_DifferentKeys 测试不同的密钥
+// TestHOTP_DifferentKeys tests different keys
 func TestHOTP_DifferentKeys(t *testing.T) {
 	keys := [][]byte{
 		[]byte("key1"),
@@ -216,7 +216,7 @@ func TestHOTP_DifferentKeys(t *testing.T) {
 	}
 }
 
-// TestHOTP_SequentialCounters 测试连续计数器
+// TestHOTP_SequentialCounters tests sequential counters
 func TestHOTP_SequentialCounters(t *testing.T) {
 	secret := "12345678901234567890"
 	key := []byte(secret)
@@ -230,13 +230,13 @@ func TestHOTP_SequentialCounters(t *testing.T) {
 		codes[code] = true
 	}
 
-	// 验证生成了 1000 个唯一的代码
+	// Verify 1000 unique codes were generated
 	if len(codes) != 1000 {
 		t.Errorf("Generated %d unique codes, want 1000", len(codes))
 	}
 }
 
-// TestHOTP_CounterOverflow 测试大计数器值
+// TestHOTP_CounterOverflow tests large counter values
 func TestHOTP_CounterOverflow(t *testing.T) {
 	secret := "12345678901234567890"
 	key := []byte(secret)
@@ -255,7 +255,7 @@ func TestHOTP_CounterOverflow(t *testing.T) {
 	}
 }
 
-// BenchmarkHOTP HOTP 性能测试
+// BenchmarkHOTP HOTP performance benchmark
 func BenchmarkHOTP(b *testing.B) {
 	secret := "12345678901234567890"
 	key := []byte(secret)
@@ -266,7 +266,7 @@ func BenchmarkHOTP(b *testing.B) {
 	}
 }
 
-// BenchmarkVerifyTOTP 验证 TOTP 性能测试
+// BenchmarkVerifyTOTP TOTP verification performance benchmark
 func BenchmarkVerifyTOTP(b *testing.B) {
 	secret := "JBSWY3DPEHPK3PXP"
 	code := "123456"
@@ -277,7 +277,7 @@ func BenchmarkVerifyTOTP(b *testing.B) {
 	}
 }
 
-// 辅助测试函数：直接计算 HMAC
+// Helper test function: compute HMAC directly
 func TestHMAC_SHA1(t *testing.T) {
 	key := []byte("12345678901234567890")
 	buf := make([]byte, 8)
@@ -294,13 +294,13 @@ func TestHMAC_SHA1(t *testing.T) {
 	}
 }
 
-// TestHOTP_DynamicTruncation 测试动态截取
+// TestHOTP_DynamicTruncation tests dynamic truncation
 func TestHOTP_DynamicTruncation(t *testing.T) {
-	// RFC 4226 附录 D 的测试用例
+	// Test case from RFC 4226 Appendix D
 	secret := "12345678901234567890"
 	key := []byte(secret)
 
-	// Counter = 0 产生的 HMAC-SHA1
+	// HMAC-SHA1 produced with Counter = 0
 	buf := make([]byte, 8)
 	binary.BigEndian.PutUint64(buf, 0)
 
@@ -308,16 +308,16 @@ func TestHOTP_DynamicTruncation(t *testing.T) {
 	mac.Write(buf)
 	sum := mac.Sum(nil)
 
-	// 验证动态截取
+	// Verify dynamic truncation
 	offset := int(sum[len(sum)-1] & 0x0F)
 	bin := (int(sum[offset])&0x7f)<<24 | int(sum[offset+1])<<16 | int(sum[offset+2])<<8 | int(sum[offset+3])
 
-	// 验证最高位被清除
+	// Verify the highest bit is cleared
 	if bin&0x80000000 != 0 {
 		t.Error("Dynamic truncation failed to clear high bit")
 	}
 
-	// 验证在 6 位数字范围内
+	// Verify it is within the 6-digit range
 	code := bin % 1000000
 	if code < 0 || code >= 1000000 {
 		t.Errorf("Code %d is out of 6-digit range", code)

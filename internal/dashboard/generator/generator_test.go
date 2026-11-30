@@ -311,9 +311,9 @@ func TestLocalizedTitle(t *testing.T) {
 		expected spec.LocalizedText
 	}{
 		{
-			// T12 放宽：标题 humanize 兜底只写默认 locale（zh-CN 缺失时
-			// 才补位），不再强制补写 en-US；category 兜底仍走
-			// localizedTitleFallback 双写以便词条补录翻译后各语言命中
+			// T12 relaxation: title humanize fallback writes only the default
+			// locale (fill-in only when zh-CN is missing), not forced en-US;
+			// category fallback keeps localizedTitleFallback dual-write so added term translations hit all languages
 			name:     "with locale",
 			op:       spec.OperationSpec{FunctionID: "player.ban"},
 			pageKey:  "ops",
@@ -321,7 +321,7 @@ func TestLocalizedTitle(t *testing.T) {
 			expected: spec.LocalizedText{"zh-CN": "Player Ban"},
 		},
 		{
-			// zh-CN 缺失时取任意既有值补位（第一推荐语言不空）
+			// fill in from any existing value when zh-CN is missing (first preferred locale not empty)
 			name:    "summary 缺 zh-CN 时补位",
 			op:      spec.OperationSpec{FunctionID: "player.ban"},
 			pageKey: "ops",
@@ -334,7 +334,7 @@ func TestLocalizedTitle(t *testing.T) {
 			expected: spec.LocalizedText{"en-US": "Ban a player", "zh-CN": "Ban a player"},
 		},
 		{
-			// T12 放宽：zh-CN summary 不再强制补写 en-US，单 locale 直接透传
+			// T12 relaxation: zh-CN summary no longer force-writes en-US, single locale passes through
 			name:    "summary 仅 zh-CN 不补 en-US",
 			op:      spec.OperationSpec{FunctionID: "player.ban"},
 			pageKey: "ops",
@@ -356,24 +356,24 @@ func TestLocalizedTitle(t *testing.T) {
 	}
 }
 
-// T12 放宽后的形态规整：空白值剔除、zh-CN 缺失补位、不再强制补写 en-US。
+// post-T12-relaxation shape normalization: drop blank values, fill in when zh-CN is missing, no more forced en-US write.
 func TestEnsureDefaultLocale(t *testing.T) {
-	// 空输入与全空白输入返回空 map
+	// empty and all-whitespace input return an empty map
 	assert.Empty(t, ensureDefaultLocale(nil))
 	assert.Empty(t, ensureDefaultLocale(spec.LocalizedText{"zh-CN": "  ", "en-US": ""}))
-	// 单 zh-CN 直接透传，不补写 en-US
+	// single zh-CN passes through, no en-US write
 	assert.Equal(t,
 		spec.LocalizedText{"zh-CN": "封禁玩家"},
 		ensureDefaultLocale(spec.LocalizedText{"zh-CN": "封禁玩家", "en-US": " "}),
 	)
-	// zh-CN 缺失时取任意既有值补位（map 无序，断言值等于集合中某值且补位生效）
+	// fill in from any existing value when zh-CN is missing (map is unordered; assert the value equals one of the set and the fill-in took effect)
 	got := ensureDefaultLocale(spec.LocalizedText{"en-US": "Ban a player"})
 	assert.Equal(t, "Ban a player", got["zh-CN"])
 	assert.Equal(t, "Ban a player", got["en-US"])
-	// 已有双 key 的不删除也不覆盖
+	// existing dual keys are neither deleted nor overwritten
 	got = ensureDefaultLocale(spec.LocalizedText{"zh-CN": "封禁玩家", "en-US": "Ban a player"})
 	assert.Equal(t, spec.LocalizedText{"zh-CN": "封禁玩家", "en-US": "Ban a player"}, got)
-	// 其他语言单 locale 也透传（非 zh-CN 且值来自任意 locale）
+	// a single other-locale also passes through (non-zh-CN, value from any locale)
 	got = ensureDefaultLocale(spec.LocalizedText{"ja-JP": "プレイヤー禁止"})
 	assert.Equal(t, "プレイヤー禁止", got["ja-JP"])
 	assert.Equal(t, "プレイヤー禁止", got["zh-CN"], "zh-CN 由任意既有值补位")

@@ -47,8 +47,8 @@ type DescriptorInput struct {
 	Risk              string `json:"risk,omitempty"`
 	Permission        string `json:"permission,omitempty"`
 	Enabled           bool   `json:"enabled"`
-	// TimeoutMs 同步调用契约预算（毫秒）。0 = 未声明；越界值 clamp 进
-	// [1000, 60000] 并产出诊断（同步通道硬上限 60s，更长操作走异步任务）。
+	// TimeoutMs is the sync-call contract budget in milliseconds. 0 = not
+	// declared; out-of-range values are clamped into [1000, 60000] with a diagnostic (sync channel hard cap is 60s; longer operations use async tasks).
 	TimeoutMs int `json:"timeoutMs,omitempty"`
 
 	SummaryMap     map[string]string `json:"summaryMap,omitempty"`
@@ -347,9 +347,9 @@ func normalizeCapability(value string, functionID string) (spec.CapabilityKind, 
 	}}
 }
 
-// normalizeTimeoutMs 归一契约预算：0 = 未声明（原样返回）；越界 clamp 进
-// [1000, 60000] 并产出 warning 诊断（同步通道硬上限 60s——更长操作应走
-// 异步任务的事件流语义）。
+// normalizeTimeoutMs normalizes the contract budget: 0 = not declared
+// (returned as-is); out-of-range values are clamped into [1000, 60000] and
+// produce a warning diagnostic (sync channel hard cap is 60s — longer operations should use async task event-stream semantics).
 func normalizeTimeoutMs(value int, functionID string) (int, []spec.Diagnostic) {
 	if value == 0 {
 		return 0, nil

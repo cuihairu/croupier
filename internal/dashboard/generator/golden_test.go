@@ -258,8 +258,8 @@ func TestGenerateResourcePageInlineActions(t *testing.T) {
 	require.NotNil(t, selectionSource.Transform)
 	assert.Equal(t, spec.TransformPick, selectionSource.Transform.Type)
 
-	// D2 batch 表单：selection action 的必填数组 identity 被剥离，剩余可选
-	// 字段（本例 ids 为唯一字段 → 表单为空 schema）交给批量确认。
+	// D2 batch form: the selection action's required array identity is stripped,
+	// and remaining optional fields (ids is the only field here -> form is an empty schema) go to the batch confirmation.
 	batchAction := generated.Resource.ListView.BatchActions[0]
 	require.NotNil(t, batchAction.Form, "batch action must carry a form for per-target fields")
 	assert.NotContains(t, string(batchAction.Form.JSONSchema), "\"ids\"")
@@ -285,16 +285,16 @@ func TestGenerateResourcePageUnsafeActionStaysStandalone(t *testing.T) {
 
 	generated, ok := GenerateResourcePageProposal(semantics, []*model.FunctionContract{collection, unsafeAction}, DefaultGenerateOptions())
 	require.True(t, ok)
-	// id(必填 identity) + reason(附加字段) 现以内联表单行操作呈现：
-	// identity 由 row 注入，reason 弹 SchemaFormRenderer 收集。
+	// id (required identity) + reason (extra field) now render as an inline
+	// row-form action: identity is injected from the row, reason pops up SchemaFormRenderer to collect.
 	require.Len(t, generated.Resource.ListView.RowActions, 1)
 	action := generated.Resource.ListView.RowActions[0]
 	assert.Equal(t, "action.ban", action.BindingID)
 	require.NotNil(t, action.Form, "identity+fields action must carry a form")
-	// 表单剥离了 identity 字段，只留 reason
+	// the form strips the identity field and keeps only reason
 	assert.NotContains(t, string(action.Form.JSONSchema), "\"id\"")
 	assert.Contains(t, string(action.Form.JSONSchema), "\"reason\"")
-	// selector 中 id 映射为 row 源
+	// id maps to the row source in the selector
 	binding := findBindingByID(generated.Bindings, "action.ban")
 	require.NotNil(t, binding)
 	for _, assignment := range binding.Selectors.Input.Assignments {

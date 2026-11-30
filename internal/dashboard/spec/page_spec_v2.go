@@ -78,7 +78,7 @@ type ColumnSpec struct {
 	Enum       []EnumOption  `json:"enum,omitempty"`
 	Format     string        `json:"format,omitempty"` // date/time format
 	Render     string        `json:"render,omitempty"` // render hint: tag|link|copy|status
-	// Unit is the display unit suffix (x-field-unit hint, D5), e.g. 金币/个.
+	// Unit is the display unit suffix (x-field-unit hint, D5), e.g. coins/pcs.
 	Unit LocalizedText `json:"unit,omitempty"`
 }
 
@@ -144,9 +144,9 @@ type ActionSpec struct {
 	BindingID    string        `json:"bindingId,omitempty"` // reference to binding
 	Permission   string        `json:"permission,omitempty"`
 	Risk         string        `json:"risk,omitempty"`
-	// Form 声明"带表单的行操作"：identity 字段由行选择注入（selector 指向
-	// row），其余输入字段由用户在弹出的 SchemaFormRenderer 中填写。
-	// 为空表示一键执行（现状语义）。
+	// Form declares a "row action with a form": the identity field is injected by row
+	// selection (the selector points to row), the rest is filled in the popped-up
+	// SchemaFormRenderer. Empty means one-click execution (current semantics).
 	Form *FormPresentationSpec `json:"form,omitempty"`
 }
 

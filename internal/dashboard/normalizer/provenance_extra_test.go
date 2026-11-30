@@ -7,14 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// ResolveConflict：来源未参与冲突 → false；字段不存在冲突 → false。
+// ResolveConflict: source not involved in a conflict -> false; field has no conflict -> false.
 func TestResolveConflictEdgeCases(t *testing.T) {
 	tracker := NewSemanticProvenanceTracker()
 	tracker.TrackString("identityField", "player_id", spec.SemanticSourceSDKExplicit, "d1", "user1")
 	tracker.TrackString("identityField", "id", spec.SemanticSourceSDKExplicit, "d2", "user2")
 
-	// 该来源没有冲突值
+	// This source has no conflicting value
 	assert.False(t, tracker.ResolveConflict("identityField", spec.SemanticSourcePlatformReview, "admin"))
-	// 冲突列表里没有该字段
+	// The field is not in the conflict list
 	assert.False(t, tracker.ResolveConflict("no-such-field", spec.SemanticSourceSDKExplicit, "admin"))
 }

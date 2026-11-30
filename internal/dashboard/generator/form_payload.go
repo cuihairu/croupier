@@ -6,7 +6,7 @@ import (
 
 // payloadFormKey is the single form field key used for functions without an
 // input schema. The submitted form value is {"<key>": "<JSON text>"} — the
-// payload key is NOT unwrapped by the execution chain (see 已知边界).
+// payload key is NOT unwrapped by the execution chain (see known limitations).
 const payloadFormKey = "payload"
 
 // payloadOnlyFormPresentation implements the promise made by the normalizer

@@ -52,7 +52,7 @@ func DetectSchemaDialect(document map[string]interface{}) SchemaDialect {
 // The Go classifier and its web mirror (web/src/utils/schemaDialect.ts) must
 // return the same level for the same sample schema; the shared sample set is
 // the support matrix documented in
-// docs/architecture/openapi-sdk-descriptor-v2.md#json-schema-支持子集 and
+// docs/architecture/openapi-sdk-descriptor-v2.md#the-supported-json-schema-subset and
 // locked by the parity tests on both sides.
 type DialectCapability string
 

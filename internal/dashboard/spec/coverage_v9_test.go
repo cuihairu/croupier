@@ -39,8 +39,8 @@ func TestCompositePageStateSchemaV9(t *testing.T) {
 			{Key: "s3", BindingID: "   "},
 		},
 	}
-	// page_state 合法键 = section key（含 static 区块——V5 表达式引用）∪
-	// BindingID ∪ refreshOn 依赖
+	// valid page_state keys = section keys (including static blocks - V5 expression refs)
+	// union BindingID union refreshOn dependencies
 	out := compositePageStateSchema(comp)
 	assert.Len(t, out, 6)
 	assert.Contains(t, out, "sel")
