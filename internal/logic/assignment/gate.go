@@ -8,24 +8,28 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// EnsureFunctionAssigned 实施分配闸门（OPEN-ISSUES #36 / BUG-032）：
-//   - scope（gameID|env）无分配记录 → 默认开放（向后兼容：未配置分配的
-//     部署行为与闸门上线前完全一致，存量 invoke 用例即隐式回归）
-//   - 有记录 → 白名单：函数必须在列表内，否则 403 function_not_assigned
-//     「函数未开放执行权限」；空列表是白名单空集（全拒），清空保存时
-//     Update 会删除记录回到默认开放
+// EnsureFunctionAssigned implements the assignment gate (OPEN-ISSUES #36 / BUG-032):
+//   - scope (gameID|env) has no assignment record → open by default (backward compatible:
+//     deployments without configured assignments behave exactly as before the gate shipped;
+//     the existing invoke cases are an implicit regression suite)
+//   - a record exists → allowlist: the function must be in the list, otherwise 403
+//     function_not_assigned ("function has not been granted execution permission"); an
+//     empty list is the empty allowlist (deny all), and saving an emptied list makes
+//     Update delete the record and return to the open-by-default state
 //
-// 与 EnsureFunctionEnabled 同位（functionInvoke / task Start 双入口），
-// 拒绝发生在遥测/审计之前——被拒的调用不是一次执行，不污染执行留痕。
-// 文件读取失败按错误透传（与 List 的真值表一致，损坏的 assignments.json
-// 页面同样不可用），不静默 fail-open。边界：闸门覆盖 dashboard HTTP 调用
-// 路径；SDK/agent 走 TCP 直连不经此闸门（transport 层鉴权独立）。
-// scope 匹配大小写不敏感（与 filterAssignments 一致）；函数 ID 精确匹配
-// （注册表标识符大小写敏感）。
+// Symmetric with EnsureFunctionEnabled (functionInvoke / task Start dual entry points):
+// rejection happens before telemetry/audit — a rejected call is not an execution and does
+// not pollute the execution trail. File read failures are passed through as errors (same
+// truth table as List: a corrupted assignments.json makes the page equally unusable), never
+// a silent fail-open. Boundary: the gate covers the dashboard HTTP call path; SDK/agent
+// TCP direct connections do not pass through this gate (transport-level auth is independent).
+// Scope matching is case-insensitive (consistent with filterAssignments); function IDs are
+// matched exactly (registry identifiers are case-sensitive).
 //
-// ARCH-019：闸门从 internal/api/assignment 下沉到领域包
-// internal/logic/assignment，执行链（functioninvoke）不再 import internal/api，
-// 只依赖领域包。真值读取复用本包 LoadAllAssignments。
+// ARCH-019: the gate sank from internal/api/assignment into the domain package
+// internal/logic/assignment; the execution chain (functioninvoke) no longer imports
+// internal/api and depends only on the domain package. Truth reading reuses this package's
+// LoadAllAssignments.
 func EnsureFunctionAssigned(ctx context.Context, svcCtx *svc.ServiceContext, functionID, gameID, env string) error {
 	if svcCtx == nil {
 		return nil
@@ -36,7 +40,7 @@ func EnsureFunctionAssigned(ctx context.Context, svcCtx *svc.ServiceContext, fun
 	}
 	functions, ok := lookupScopeList(assignments, gameID, env)
 	if !ok {
-		return nil // 无分配记录：默认开放
+		return nil // no assignment record: open by default
 	}
 	fnID := strings.TrimSpace(functionID)
 	for _, fn := range functions {
@@ -51,7 +55,7 @@ func EnsureFunctionAssigned(ctx context.Context, svcCtx *svc.ServiceContext, fun
 	)
 }
 
-// lookupScopeList 按 EqualFold 匹配 scope key 两段，命中返回列表与 true。
+// lookupScopeList matches both segments of the scope key with EqualFold and returns the list and true on a hit.
 func lookupScopeList(assignments map[string][]string, gameID, env string) ([]string, bool) {
 	for key, functions := range assignments {
 		g, e := splitAssignmentKey(key)

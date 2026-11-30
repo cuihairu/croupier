@@ -29,10 +29,11 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// 统一收口语义等价回归：internal/api/function（生产 HTTP 入口）与
-// internal/logic/function（logic 薄壳）在同一个 svcCtx 上必须表现一致——
-// 审批、禁用、分配与执行留痕四面均由 internal/platform/functioninvoke
-// 的唯一执行链承担，两侧不允许再出现旁路语义。
+// Unified-gate semantic equivalence regression: internal/api/function (the production HTTP
+// entry) and internal/logic/function (the thin logic shell) must behave identically on the same
+// svcCtx — the approval, disable, assignment and execution-trail faces are all carried by the
+// single execution chain in internal/platform/functioninvoke, and neither side may grow bypass
+// semantics again.
 
 type unifiedFakeCaller struct {
 	invokePayload []byte
@@ -87,8 +88,9 @@ type unifiedFixture struct {
 	approvl *approvals.MemStore
 }
 
-// unifiedDBSeq 给每次调用发互不重名的内存库。t.Name()+cache=shared 的命名库
-// 在 -count=3 下会被上一遍未关尽的连接池复活，残留数据污染下一遍。
+// unifiedDBSeq hands every call a uniquely named in-memory database. A named database built
+// from t.Name()+cache=shared gets revived by the previous run's not-fully-closed connection
+// pool under -count=3, and its leftover data pollutes the next run.
 var unifiedDBSeq atomic.Int64
 
 func newUnifiedFixture(t *testing.T) *unifiedFixture {
@@ -168,7 +170,7 @@ func (f *unifiedFixture) ctxFor(username string) context.Context {
 	return svc.WithGameScope(ctx, svc.GameScope{GameID: "demo", Env: "prod"})
 }
 
-// invokeBoth 以两个入口各触发一次调用，返回 (apiResp, logicResp, err)。
+// invokeBoth triggers one call through each entry point and returns (apiResp, logicResp, err).
 func invokeBoth(t *testing.T, f *unifiedFixture, username, id, payload string) (
 	*functionapi.FunctionInvokeResponse, *logicfunction.FunctionInvokeResponse, error) {
 	t.Helper()
@@ -182,8 +184,9 @@ func invokeBoth(t *testing.T, f *unifiedFixture, username, id, payload string) (
 	return apiResp, logicResp, logicErr
 }
 
-// 审批面：高危策略要求审批时，两个入口都返回 pending 审批单而非执行结果，
-// 审批单字段（actor/route/scope/payload）一致，且不发往 agent。
+// Approval face: when a high-risk policy requires approval, both entry points return a pending
+// approval ticket instead of an execution result, with identical ticket fields
+// (actor/route/scope/payload), and nothing is sent to the agent.
 func TestUnifiedInvoke_ApprovalFaceEquivalence(t *testing.T) {
 	f := newUnifiedFixture(t)
 	require.NoError(t, f.svcCtx.PolicyManager.SetOverride(context.Background(), "danger.fn", &policymgr.Policy{
@@ -224,10 +227,10 @@ func TestUnifiedInvoke_ApprovalFaceEquivalence(t *testing.T) {
 		assert.JSONEq(t, `{"n":1}`, string(stored.Payload))
 	}
 
-	// 两个入口都不应触达 agent。
+	// Neither entry point should reach the agent.
 	assert.Empty(t, f.caller.requests)
 
-	// 审批创建均按策略留审计。
+	// Approval creation leaves an audit record per policy for both entries.
 	records, total, err := f.audit.List(audit.AuditFilter{}, audit.AuditPage{Page: 1, PageSize: 10})
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, total, 2)
@@ -241,7 +244,7 @@ func TestUnifiedInvoke_ApprovalFaceEquivalence(t *testing.T) {
 	assert.True(t, createdByEntry[logicResp.ApprovalID], "logic entry must audit approval creation")
 }
 
-// 禁用面：禁用函数在两个入口都被 409 function_disabled 拒绝，且不产生执行。
+// Disable face: a disabled function is rejected with 409 function_disabled by both entry points, with no execution.
 func TestUnifiedInvoke_DisabledFaceEquivalence(t *testing.T) {
 	f := newUnifiedFixture(t)
 	require.NoError(t, f.svcCtx.FunctionModel.Create(context.Background(), &model.Function{
@@ -262,8 +265,8 @@ func TestUnifiedInvoke_DisabledFaceEquivalence(t *testing.T) {
 	assert.Empty(t, f.caller.requests)
 }
 
-// 留痕面：两个入口的成功调用都写 execution_logs（source=invoke、生效 scope、
-// actor 与请求载荷），失败调用写失败状态。
+// Execution-trail face: successful calls through both entry points write execution_logs
+// (source=invoke, effective scope, actor and request payload); failed calls write a failure status.
 func TestUnifiedInvoke_ExecutionLogFaceEquivalence(t *testing.T) {
 	f := newUnifiedFixture(t)
 
@@ -290,7 +293,7 @@ func TestUnifiedInvoke_ExecutionLogFaceEquivalence(t *testing.T) {
 		assert.JSONEq(t, `{"x":1}`, string(entry.RequestPayload))
 	}
 
-	// 失败调用（无可达 agent）→ 两个入口各留一条失败留痕。
+	// Failed call (no reachable agent) → one failure trail entry per entry point.
 	f.caller.err = assert.AnError
 	_, _, err = invokeBoth(t, f, "opuser", "demo.echo", `{}`)
 	require.Error(t, err)
@@ -303,7 +306,7 @@ func TestUnifiedInvoke_ExecutionLogFaceEquivalence(t *testing.T) {
 	}, 3*time.Second, 20*time.Millisecond)
 }
 
-// 成功路径等价：两个入口返回一致的业务结果与生效 scope 元数据。
+// Success-path equivalence: both entry points return the same business result and effective scope metadata.
 func TestUnifiedInvoke_SuccessEquivalence(t *testing.T) {
 	f := newUnifiedFixture(t)
 
@@ -315,7 +318,7 @@ func TestUnifiedInvoke_SuccessEquivalence(t *testing.T) {
 	assert.Equal(t, "prod", apiResp.ExecutionMetadata["env"])
 	assert.Equal(t, "opuser", apiResp.ExecutionMetadata["actor"])
 
-	// 两次调用（两入口）均到达 agent。
+	// Both calls (both entry points) reached the agent.
 	require.Len(t, f.caller.requests, 2)
 	assert.Equal(t, "demo.echo", f.caller.requests[0].GetFunctionId())
 	assert.Equal(t, "demo.echo", f.caller.requests[1].GetFunctionId())

@@ -42,13 +42,13 @@ func seedVersions(t *testing.T, db *gorm.DB) {
 	}
 	require.NoError(t, contractSvc.RebuildContractFromFunctionMeta(ctx, "g", "e", "sdk", base))
 
-	// 抬升 risk 并删除一个 required 字段（created→updated）
+	// Raise risk and remove one required field (created→updated)
 	base.Version = "1.1.0"
 	base.Risk = string(spec.RiskDanger)
 	base.InputSchema = `{"type":"object","properties":{"playerId":{"type":"string"}},"required":["playerId"]}`
 	require.NoError(t, contractSvc.RebuildContractFromFunctionMeta(ctx, "g", "e", "sdk", base))
 
-	// 再补一条（updated）
+	// Add another record (updated)
 	base.Version = "1.2.0"
 	require.NoError(t, contractSvc.RebuildContractFromFunctionMeta(ctx, "g", "e", "sdk", base))
 }
@@ -61,12 +61,12 @@ func TestContractVersionsLogic_List(t *testing.T) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 3, resp.Total)
 	require.Len(t, resp.Items, 3)
-	// 最新在前
+	// Newest first
 	assert.EqualValues(t, 3, resp.Items[0].Seq)
 	assert.Equal(t, "updated", resp.Items[0].ChangeType)
 	assert.Equal(t, "created", resp.Items[2].ChangeType)
 
-	// wire key 断言（lowerCamelCase 契约）
+	// Assert wire keys (lowerCamelCase contract)
 	raw, err := json.Marshal(resp.Items[1])
 	require.NoError(t, err)
 	var m map[string]interface{}
@@ -105,7 +105,7 @@ func TestContractVersionsLogic_DiffTwoVersions(t *testing.T) {
 	logic, db := setupVersionsLogic(t)
 	seedVersions(t, db)
 
-	// seq1(v1.0.0,safe) → seq2(v1.1.0,danger, required 减一 + 删 reason 字段)
+	// seq1(v1.0.0,safe) → seq2(v1.1.0,danger, one fewer required field + reason field removed)
 	diff, err := logic.Diff("g", "e", "player.ban", 1, 2)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, diff.FromSeq)
@@ -126,7 +126,7 @@ func TestContractVersionsLogic_DiffTwoVersions(t *testing.T) {
 func TestContractVersionsLogic_MissingScopeIsolation(t *testing.T) {
 	logic, db := setupVersionsLogic(t)
 	seedVersions(t, db)
-	// 另一 scope 查不到
+	// No results for another scope
 	resp, err := logic.List("other", "e", "player.ban", 1, 10)
 	require.NoError(t, err)
 	assert.EqualValues(t, 0, resp.Total)

@@ -1,11 +1,13 @@
 package ops
 
-// agent_ops_client.go 补测：UpdateProcess / SetSchedulePause / PushFile /
-// GetSupervisorLog 四方法的 marshal / call / unmarshal 错误臂与成功路径
-// （先前整方法零覆盖）。
+// Extra tests for agent_ops_client.go: the marshal / call / unmarshal error
+// arms and success paths of the four methods UpdateProcess / SetSchedulePause /
+// PushFile / GetSupervisorLog (previously entirely uncovered).
 //
-// 诚实跳过：GetSupervisorLog 的 proto.Marshal 错误臂——请求体仅 int32 字段，
-// Marshal 恒成功（nil 请求按空消息处理亦不报错，encode.go「nil 视为空消息」）。
+// Honest skip: the proto.Marshal error arm of GetSupervisorLog — the request
+// body only has int32 fields, so Marshal always succeeds (a nil request is
+// treated as an empty message and does not error either; see encode.go
+// "nil is treated as an empty message").
 
 import (
 	"context"
@@ -17,7 +19,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// respCaller 返回预置合法 protobuf 响应（成功路径用）。
+// respCaller returns a preset valid protobuf response (used by the success paths).
 type respCaller struct{ resp []byte }
 
 func (c *respCaller) Call(_ context.Context, msgID uint32, _ []byte) (uint32, []byte, error) {
@@ -34,25 +36,25 @@ func mustResp(t *testing.T, m proto.Message) []byte {
 func TestOpsClientWrapper_UpdateProcess_Arms(t *testing.T) {
 	ctx := context.Background()
 
-	// marshal 臂（非法 UTF-8 string）
+	// marshal arm (invalid UTF-8 string)
 	w := &OpsClientWrapper{caller: &mockSessionCaller{}}
 	_, err := w.UpdateProcess(ctx, &opsv1.UpdateProcessRequest{ProcessName: invalidUTF8})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "marshal update request failed")
 
-	// call 臂
+	// call arm
 	w = &OpsClientWrapper{caller: &errorCaller{errMsg: "conn lost"}}
 	_, err = w.UpdateProcess(ctx, &opsv1.UpdateProcessRequest{ProcessName: "p"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "conn lost")
 
-	// unmarshal 臂
+	// unmarshal arm
 	w = &OpsClientWrapper{caller: &badDataCaller{}}
 	_, err = w.UpdateProcess(ctx, &opsv1.UpdateProcessRequest{ProcessName: "p"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unmarshal update response failed")
 
-	// 成功路径
+	// success path
 	w = &OpsClientWrapper{caller: &respCaller{resp: mustResp(t, &opsv1.UpdateProcessResponse{})}}
 	resp, err := w.UpdateProcess(ctx, &opsv1.UpdateProcessRequest{ProcessName: "p"})
 	require.NoError(t, err)
@@ -110,19 +112,19 @@ func TestOpsClientWrapper_PushFile_Arms(t *testing.T) {
 func TestOpsClientWrapper_GetSupervisorLog_Arms(t *testing.T) {
 	ctx := context.Background()
 
-	// call 臂
+	// call arm
 	w := &OpsClientWrapper{caller: &errorCaller{errMsg: "conn lost"}}
 	_, err := w.GetSupervisorLog(ctx, &opsv1.GetSupervisorLogRequest{MaxBytes: 1024})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "conn lost")
 
-	// unmarshal 臂
+	// unmarshal arm
 	w = &OpsClientWrapper{caller: &badDataCaller{}}
 	_, err = w.GetSupervisorLog(ctx, &opsv1.GetSupervisorLogRequest{MaxBytes: 1024})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unmarshal supervisor log response failed")
 
-	// 成功路径
+	// success path
 	w = &OpsClientWrapper{caller: &respCaller{resp: mustResp(t, &opsv1.GetSupervisorLogResponse{})}}
 	resp, err := w.GetSupervisorLog(ctx, &opsv1.GetSupervisorLogRequest{MaxBytes: 1024})
 	require.NoError(t, err)

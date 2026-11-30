@@ -17,7 +17,7 @@ type FunctionsListLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取函数列表
+// List functions.
 func NewFunctionsListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionsListLogic {
 	return &FunctionsListLogic{
 		ctx:    ctx,
@@ -26,11 +26,11 @@ func NewFunctionsListLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Fun
 }
 
 func (l *FunctionsListLogic) FunctionsList(req *FunctionsListRequest) (*FunctionsListResponse, error) {
-	// 获取当前用户角色，判断是否为管理员
+	// Load the current user's roles to determine admin status
 	admin, roles, err := utils.LoadCurrentAdmin(l.ctx, l.svcCtx)
 	isAdmin := err == nil && utils.HasAdminRole(ExtractRoleNames(roles))
 
-	// 调试日志：记录当前用户和管理员状态
+	// Debug log: record the current user and admin status
 	if admin != nil {
 		slog.InfoContext(l.ctx, "FunctionsList",
 			"user", admin.Username,
@@ -49,7 +49,7 @@ func (l *FunctionsListLogic) FunctionsList(req *FunctionsListRequest) (*Function
 		Resource: strings.TrimSpace(req.Resource),
 	}
 
-	// 只有非管理员才需要按 GameID 过滤
+	// Only non-admins need filtering by GameID
 	if !isAdmin && req.GameId != "" {
 		opts.GameID = strings.TrimSpace(req.GameId)
 	}
@@ -82,8 +82,8 @@ func (l *FunctionsListLogic) FunctionsList(req *FunctionsListRequest) (*Function
 			if existing.GameId == "" && rt.GameId != "" {
 				existing.GameId = rt.GameId
 			}
-			// DB 记录不持久化 tags/summary（见 model.Function），运行时注册
-			// 信息是最新来源，DB 行缺这些字段时用运行时值补齐。
+			// DB rows do not persist tags/summary (see model.Function); runtime registration
+			// info is the freshest source, so fill missing DB fields from runtime values.
 			if len(existing.Tags) == 0 && len(rt.Tags) > 0 {
 				existing.Tags = rt.Tags
 			}
@@ -198,7 +198,7 @@ func (l *FunctionsListLogic) dbFunctions(opts model.ListFunctionsOptions) ([]mod
 	return items, err
 }
 
-// ExtractRoleNames 从角色列表中提取角色名称
+// ExtractRoleNames extracts role names from the role list.
 func ExtractRoleNames(roles []model.Role) []string {
 	names := make([]string, 0, len(roles))
 	for _, r := range roles {

@@ -248,8 +248,8 @@ func TestParseUintIDOverflowV9(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// MaxInt64 上界：平台 ID 在 API 契约中以 int64 回显，超出即拒绝；
-// 该分支真实可达，同时使下游 int64(解析结果) 转换可证明安全。
+// MaxInt64 upper bound: platform IDs are echoed back as int64 in the API contract, so anything
+// beyond is rejected; the branch is genuinely reachable and also makes the downstream int64(parsed result) conversion provably safe.
 func TestParseUintIDMaxInt64BoundV9(t *testing.T) {
 	_, err := ParseUintID("9223372036854775808", "ID")
 	assert.Error(t, err)
@@ -629,7 +629,7 @@ func TestRequireGameEnvScopeCheckErrorV9(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestCurrentUsernameNilCtxV9(t *testing.T) {
-	name, err := CurrentUsername(nil) //nolint:staticcheck // 刻意 nil context：验证 CurrentUsername 的 nil 容错
+	name, err := CurrentUsername(nil) //nolint:staticcheck // deliberately nil context: verifies CurrentUsername's nil tolerance
 	assert.Error(t, err)
 	assert.Empty(t, name)
 }
@@ -655,11 +655,11 @@ func TestBuildFunctionDTOOpenAPISpecV9(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// RequireAnyPermission enforce 接缝注入
+// RequireAnyPermission enforce seam injection
 // ---------------------------------------------------------------------------
 
-// enforceAnyPermission 接缝返回 error 时走 NewInternalError 兜底（真实路径
-// 下 casbin 纯内存 Enforce 不失败，见 permission_guard.go 接缝注释）。
+// When the enforceAnyPermission seam returns an error, the NewInternalError fallback kicks in (on the
+// real path casbin's in-memory Enforce never fails; see the seam comment in permission_guard.go).
 func TestRequireAnyPermissionEnforceErrorV9(t *testing.T) {
 	svcCtx, ctx := setupNonAdminContextV9(t, []string{"player:read"})
 

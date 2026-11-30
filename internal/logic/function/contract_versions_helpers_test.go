@@ -13,7 +13,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// 读端纯函数：字段级 diff / 快照解码 / 空 schema 判定 / 列表条目裁剪。
+// Pure read-side helpers: field-level diff / snapshot decoding / empty schema detection / list entry trimming.
 
 func TestDiffFunctionSpecs_FieldLevel(t *testing.T) {
 	oldSpec := &spec.FunctionSpec{
@@ -61,7 +61,7 @@ func TestDiffFunctionSpecs_FieldLevel(t *testing.T) {
 	require.Contains(t, fields, "inputSchema")
 	assert.Equal(t, "schema_replaced", fields["inputSchema"].Change)
 
-	// 相同内容 → 空 diff。
+	// identical content -> empty diff.
 	same := *oldSpec
 	assert.Empty(t, diffFunctionSpecs(oldSpec, &same))
 }
@@ -69,7 +69,7 @@ func TestDiffFunctionSpecs_FieldLevel(t *testing.T) {
 func TestDiffFunctionSpecs_BothEmptySchemasSkip(t *testing.T) {
 	oldSpec := &spec.FunctionSpec{ID: "x", InputSchema: nil}
 	newSpec := &spec.FunctionSpec{ID: "x"}
-	// nil 与空对象都算 empty → 不出 inputSchema entry。
+	// nil and empty object both count as empty -> no inputSchema entry.
 	for _, e := range diffFunctionSpecs(oldSpec, newSpec) {
 		assert.NotEqual(t, "inputSchema", e.Field)
 	}
@@ -86,17 +86,17 @@ func TestIsEmptySchemaJSON(t *testing.T) {
 }
 
 func TestDecodeSnapshotSpec(t *testing.T) {
-	// 空快照 → 错误。
+	// empty snapshot -> error.
 	_, err := decodeSnapshotSpec(&model.FunctionContractVersion{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "缺失")
 
-	// 坏 JSON → 解析失败。
+	// broken JSON -> parse failure.
 	_, err = decodeSnapshotSpec(&model.FunctionContractVersion{Snapshot: model.JSON(`{broken`)})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "解析失败")
 
-	// 合法快照。
+	// valid snapshot.
 	row := &model.FunctionContractVersion{Snapshot: model.JSON(`{"id":"player.ban","version":"1.0.0"}`)}
 	fn, err := decodeSnapshotSpec(row)
 	require.NoError(t, err)
@@ -127,12 +127,12 @@ func TestToContractVersionItem_TrimsDiffAndFormatsTime(t *testing.T) {
 	require.Len(t, item.Diff, 1)
 	assert.Equal(t, "version", item.Diff[0].Field)
 
-	// Diff 坏 JSON → 静默跳过（不阻断列表）。
+	// broken Diff JSON -> silently skipped (does not block the list).
 	row.Diff = model.JSON(`{broken`)
 	item = toContractVersionItem(row)
 	assert.Empty(t, item.Diff)
 
-	// 无 Diff。
+	// no Diff.
 	row.Diff = nil
 	item = toContractVersionItem(row)
 	assert.Empty(t, item.Diff)

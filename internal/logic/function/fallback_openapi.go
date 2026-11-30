@@ -54,15 +54,15 @@ func BuildFallbackOpenAPIOperation(functionID string) *openapi3.Operation {
 	return op
 }
 
-// BuildFallbackInputJSONSchema 返回兜底输入 JSON Schema。
-// functionID 参数仅为保持既有 API 形状保留，schema 内容与具体函数无关。
+// BuildFallbackInputJSONSchema returns the fallback input JSON Schema.
+// The functionID parameter is kept only to preserve the existing API shape; the schema content is unrelated to any specific function.
 func BuildFallbackInputJSONSchema(functionID string) map[string]interface{} {
 	return buildFallbackInputSchema(fallbackFields())
 }
 
-// buildFallbackInputSchema 将字段清单投影为 JSON Schema map。抽出为独立
-// helper 是为了让 required 追加分支可被单测直接注入合成字段驱动（生产
-// 数据源 fallbackFields 当前全部字段 Required=false）。
+// buildFallbackInputSchema projects a field list into a JSON Schema map. It is extracted as a standalone
+// helper so the required-append branch can be driven directly by unit tests injecting synthetic fields (the
+// production data source fallbackFields currently sets Required=false for all fields).
 func buildFallbackInputSchema(fields []fallbackField) map[string]interface{} {
 	properties := map[string]interface{}{}
 	required := make([]string, 0, len(fields))

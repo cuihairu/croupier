@@ -13,12 +13,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 分配闸门（OPEN-ISSUES #36 / BUG-032）：assignments 数据此前只有页面 CRUD
-// 消费，执行链路从不读取——「未分配也能调用」。闸门语义：
-//   - scope（gameID|env）无分配记录 → 默认开放（向后兼容）
-//   - 有记录 → 白名单：函数必须列表内，否则 403 function_not_assigned
+// Assignment gate (OPEN-ISSUES #36 / BUG-032): assignments data was previously only consumed by
+// page CRUD and never read by the execution chain — "unassigned functions could still be invoked".
+// Gate semantics:
+//   - a scope (gameID|env) with no assignment record -> open by default (backward compatible)
+//   - a record present -> whitelist: the function must be on the list, otherwise 403 function_not_assigned
 //
-// ARCH-019：闸门自 internal/api/assignment 下沉，用例随迁语义不变。
+// ARCH-019: the gate was sunk down from internal/api/assignment; the test cases moved with it
+// unchanged in semantics.
 func writeAssignments(t *testing.T, svcCtx *svc.ServiceContext, data string) {
 	t.Helper()
 	path := assignmentsPath(svcCtx)
@@ -34,7 +36,7 @@ func newGateSvcCtx(t *testing.T, dir string) *svc.ServiceContext {
 }
 
 func TestEnsureFunctionAssigned_NoRecordOpenByDefault(t *testing.T) {
-	svcCtx := newGateSvcCtx(t, t.TempDir()) // 不写文件 = 无任何分配记录
+	svcCtx := newGateSvcCtx(t, t.TempDir()) // no file written = no assignment records at all
 	err := EnsureFunctionAssigned(context.Background(), svcCtx, "demo.echo", "demo", "prod")
 	assert.NoError(t, err, "scope 无分配记录应默认开放")
 }
@@ -58,8 +60,9 @@ func TestEnsureFunctionAssigned_UnlistedFunctionDenied(t *testing.T) {
 }
 
 func TestEnsureFunctionAssigned_EmptyListDeniesAll(t *testing.T) {
-	// 空列表 = 白名单空集（Update 已约定清空保存即删除记录回默认开放，
-	// 这里守住「存在空 key 不静默放行」的真值表另一半）
+	// empty list = empty whitelist set (the Update contract already says clearing and saving deletes the
+	// record back to default-open; this guards the other half of the truth table: "an existing empty
+	// key must not be silently let through")
 	svcCtx := newGateSvcCtx(t, t.TempDir())
 	writeAssignments(t, svcCtx, `{"demo|prod":[]}`)
 	err := EnsureFunctionAssigned(context.Background(), svcCtx, "demo.echo", "demo", "prod")
@@ -73,6 +76,6 @@ func TestEnsureFunctionAssigned_ScopeKeyCaseInsensitive(t *testing.T) {
 	svcCtx := newGateSvcCtx(t, t.TempDir())
 	writeAssignments(t, svcCtx, `{"Demo|PROD":["demo.echo"]}`)
 	assert.NoError(t, EnsureFunctionAssigned(context.Background(), svcCtx, "demo.echo", "demo", "prod"))
-	// 其他 scope 不受该记录影响（默认开放）
+	// other scopes are unaffected by this record (default open)
 	assert.NoError(t, EnsureFunctionAssigned(context.Background(), svcCtx, "demo.echo", "demo", "dev"))
 }

@@ -109,8 +109,9 @@ func ValidatePassword(password string) (string, error) {
 		return "", errorx.NewBadRequest("密码必须包含大写字母、小写字母、数字、特殊字符中的至少两种")
 	}
 
-	// 账号安全策略叠加（site settings，默认全关 = 纯内置基线）：管理员可
-	// 收紧最小长度、强制大写/特殊字符；建号/重置/自助改密共用同一入口。
+	// Account security policy layering (site settings, all off by default = pure built-in baseline):
+	// admins can tighten the minimum length and force uppercase/special characters; account creation,
+	// reset and self-service password change share this single entry point.
 	if err := applySecurityPolicy(password, hasUpper, hasSpecial); err != nil {
 		return "", err
 	}
@@ -118,9 +119,10 @@ func ValidatePassword(password string) (string, error) {
 	return password, nil
 }
 
-// applySecurityPolicy 校验 settings.security.* 账号安全策略中「密码强度」
-// 三个键（minLength / requireUppercase / requireSpecial）。minLength 只收紧
-// 不放宽：0 或小于内置 8 时按内置基线（上方已校验），策略值更大才追加。
+// applySecurityPolicy validates the three "password strength" keys
+// (minLength / requireUppercase / requireSpecial) of the settings.security.* account security policy.
+// minLength only tightens and never loosens: 0 or below the built-in 8 falls back to the built-in
+// baseline (already validated above); the policy is only enforced when its value is larger.
 func applySecurityPolicy(password string, hasUpper, hasSpecial bool) error {
 	policy := settings.Current().SecurityPolicy()
 	if policy.PasswordMinLength > MinPasswordLength && len(password) < policy.PasswordMinLength {
@@ -135,10 +137,10 @@ func applySecurityPolicy(password string, hasUpper, hasSpecial bool) error {
 	return nil
 }
 
-// PasswordExpiresAtFromPolicy 按账号安全策略计算密码过期时刻：
-// maxAgeDays<=0 = 永不过期（nil）。改密/建号在策略开启时落
-// admins.password_expires_at，复用既有 mustChangePassword 强制改密链
-// （登录响应 mustChangePassword=true，前端强制走改密流程）。
+// PasswordExpiresAtFromPolicy computes the password expiry moment from the account security policy:
+// maxAgeDays<=0 = never expires (nil). When the policy is enabled, password change and account
+// creation write admins.password_expires_at and reuse the existing mustChangePassword forced-change
+// chain (the login response carries mustChangePassword=true and the frontend forces the change flow).
 func PasswordExpiresAtFromPolicy() *time.Time {
 	days := settings.Current().SecurityPolicy().PasswordMaxAgeDays
 	if days <= 0 {

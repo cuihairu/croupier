@@ -13,7 +13,7 @@ type OpsAgentMetricsLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取 Agent 指标
+// Get agent metrics
 func NewOpsAgentMetricsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentMetricsLogic {
 	return &OpsAgentMetricsLogic{
 		ctx:    ctx,
@@ -62,9 +62,9 @@ func (l *OpsAgentMetricsLogic) OpsAgentMetrics(req *OpsAgentMetricsRequest) (*Op
 			continue
 		}
 
-		// 无需 report 空值防御：MetricsStore.Add 拒绝 nil report（内存条目
-		// 恒带非 nil Report），getFromDB 回读路径也总是重建非 nil 的
-		// MetricsReport，store 产出的 entries 不存在 Report 为 nil 的条目。
+		// No nil-report guard needed: MetricsStore.Add rejects nil reports (in-memory
+		// entries always carry a non-nil Report) and the getFromDB read-back path also
+		// always rebuilds a non-nil MetricsReport, so entries from the store never have a nil Report.
 		report := entry.Report
 
 		data := OpsMetricsData{

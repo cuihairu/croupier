@@ -14,9 +14,9 @@ func NewPermissionDenied(message string, details map[string]any) *errorx.CodeErr
 }
 
 // requiredPermissions builds the shared required-permission detail payload.
-// 超管通配（admin:all / *）是既有授权模型的隐式兜底，不是普通运营可申请的具体
-// 权限，若列入 required 会误导渲染端说「需要 admin:all」，故过滤；其余按冒号
-// 权限码约定保留，供前端透出「缺少权限：<specific>」。
+// Super-admin wildcards (admin:all / *) are an implicit fallback of the existing
+// authorization model, not concrete permissions an operator can request; listing them in required would mislead the renderer into saying "admin:all is needed", so they are filtered out;
+// the rest follow the colon permission-code convention and are kept so the frontend surfaces "missing permission: <specific>".
 func requiredPermissions(required ...string) map[string]any {
 	values := make([]string, 0, len(required))
 	seen := make(map[string]struct{}, len(required))

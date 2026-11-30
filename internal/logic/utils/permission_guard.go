@@ -10,9 +10,9 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// enforceAnyPermission 是 rbac.EnforceAnyPermission 的包级接缝：生产恒为
-// 真实实现，测试注入失败以驱动下方错误兜底分支（真实路径下 casbin 对编译
-// 期常量模型 + 纯内存 policy 的 Enforce 不会失败）。
+// enforceAnyPermission is the package-level seam for rbac.EnforceAnyPermission:
+// production always uses the real implementation; tests inject failures to drive the error-fallback branch below
+// (on the real path, casbin's Enforce over a compile-time constant model + purely in-memory policy cannot fail).
 var enforceAnyPermission = rbac.EnforceAnyPermission
 
 // RequireAnyPermission checks whether current admin has any of the required permission IDs.

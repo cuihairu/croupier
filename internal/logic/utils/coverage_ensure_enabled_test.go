@@ -1,10 +1,11 @@
 package utils
 
-// 本文件补齐 function_helpers.go EnsureFunctionEnabled（E2 执行门禁）的
-// 包内语句覆盖。该函数被 internal/api/function 的测试间接执行过，但
-// 覆盖率按包归属计算，必须在 utils 包内自证全部分支：
-// nil 防御、无物化行放行（NotFound 归一）、非 NotFound 错误透传、
-// disabled 拦截（稳定错误码 function_disabled）、enabled 放行。
+// This file completes in-package statement coverage for the EnsureFunctionEnabled function
+// in function_helpers.go (the E2 execution gate). The function has been exercised indirectly
+// by tests in internal/api/function, but coverage is attributed per package, so every branch
+// must be proven inside the utils package itself: nil guards, pass-through when no materialized
+// row exists (NotFound normalization), pass-through of non-NotFound errors, disabled interception
+// (stable error code function_disabled), and pass-through when enabled.
 
 import (
 	"context"
@@ -20,9 +21,10 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// setupEnsureEnabledClosedContext 建库后立即关闭连接池：FindByFunctionID
-// 返回的是底层连接错误而非 ErrRecordNotFound，用于覆盖「非 NotFound
-// 错误原样透传」分支——门禁不能把基础设施故障吞成放行。
+// setupEnsureEnabledClosedContext closes the connection pool right after creating the database:
+// FindByFunctionID then returns the underlying connection error instead of ErrRecordNotFound,
+// covering the "non-NotFound errors pass through untouched" branch — the gate must not swallow
+// an infrastructure failure into an allow.
 func setupEnsureEnabledClosedContext(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -34,25 +36,28 @@ func setupEnsureEnabledClosedContext(t *testing.T) *svc.ServiceContext {
 	return &svc.ServiceContext{DB: db, FunctionModel: model.NewFunctionModel(db)}
 }
 
-// TestEnsureFunctionEnabled_NilGuards 覆盖两个 nil 防御分支：svcCtx 为
-// nil（零值依赖注入）与 FunctionModel 未初始化都不得 panic，按放行处理
-// ——门禁依赖的写路径（setFunctionEnabled）同样触达不到这些形态。
+// TestEnsureFunctionEnabled_NilGuards covers the two nil-guard branches: a nil svcCtx
+// (zero-value dependency injection) and an uninitialized FunctionModel must not panic and are
+// treated as allow — the write path the gate depends on (setFunctionEnabled) cannot reach
+// these shapes either.
 func TestEnsureFunctionEnabled_NilGuards(t *testing.T) {
 	assert.NoError(t, EnsureFunctionEnabled(context.Background(), nil, "fn.1"))
 	assert.NoError(t, EnsureFunctionEnabled(context.Background(), &svc.ServiceContext{}, "fn.1"))
 }
 
-// TestEnsureFunctionEnabled_NotMaterialized 覆盖 NotFound 归一分支：
-// functions 表无行（契约未物化）时门禁不拦——disable 写路径同样写不了
-// 不存在的行，拦截语义与禁用入口保持同一张真值表。
+// TestEnsureFunctionEnabled_NotMaterialized covers the NotFound normalization branch: when the
+// functions table has no row (contract never materialized) the gate does not block — the disable
+// write path cannot write a nonexistent row either, so the interception semantics and the disable
+// entry point keep the same truth table.
 func TestEnsureFunctionEnabled_NotMaterialized(t *testing.T) {
 	svcCtx := setupInvokePermContextV9(t)
 	assert.NoError(t, EnsureFunctionEnabled(context.Background(), svcCtx, "fn.never-registered"))
 }
 
-// TestEnsureFunctionEnabled_Disabled 覆盖禁用拦截分支：status=disabled
-// 必须返回稳定错误码 function_disabled 的 409，错误码与页面生成器的
-// 同名诊断对齐同一语义词汇表，前端据此给出「去函数目录重新启用」引导。
+// TestEnsureFunctionEnabled_Disabled covers the disabled-interception branch: status=disabled
+// must return a 409 carrying the stable error code function_disabled. The error code and the page
+// generator's identically named diagnostic share one semantic vocabulary, so the frontend can use
+// it to guide the operator toward re-enabling the function in the function catalog.
 func TestEnsureFunctionEnabled_Disabled(t *testing.T) {
 	svcCtx := setupInvokePermContextV9(t)
 	require.NoError(t, svcCtx.DB.Create(&model.Function{
@@ -69,7 +74,7 @@ func TestEnsureFunctionEnabled_Disabled(t *testing.T) {
 	assert.Equal(t, "function_disabled", codeErr.StableCode)
 }
 
-// TestEnsureFunctionEnabled_Enabled 覆盖放行分支：status=enabled 不拦。
+// TestEnsureFunctionEnabled_Enabled covers the pass-through branch: status=enabled is not blocked.
 func TestEnsureFunctionEnabled_Enabled(t *testing.T) {
 	svcCtx := setupInvokePermContextV9(t)
 	require.NoError(t, svcCtx.DB.Create(&model.Function{
@@ -80,7 +85,7 @@ func TestEnsureFunctionEnabled_Enabled(t *testing.T) {
 	assert.NoError(t, EnsureFunctionEnabled(context.Background(), svcCtx, "fn.on"))
 }
 
-// TestEnsureFunctionEnabled_QueryError 覆盖非 NotFound 错误透传分支。
+// TestEnsureFunctionEnabled_QueryError covers the pass-through branch for non-NotFound errors.
 func TestEnsureFunctionEnabled_QueryError(t *testing.T) {
 	svcCtx := setupEnsureEnabledClosedContext(t)
 	err := EnsureFunctionEnabled(context.Background(), svcCtx, "fn.any")

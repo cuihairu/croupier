@@ -46,8 +46,8 @@ func failQueryOnTableGN(t *testing.T, db *gorm.DB, table string, failAt int) *in
 }
 
 // ---------------------------------------------------------------------------
-// FunctionAnalytics 的聚合查询错误分支由 TestFunctionAnalyticsExecutionLogErrorV9
-// 以 closed-DB 注入覆盖（同一 return 点），此处不再重复搭接缝。
+// The aggregate-query error branch of FunctionAnalytics is covered by TestFunctionAnalyticsExecutionLogErrorV9
+// via closed-DB injection (same return point); no duplicate seam is set up here.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -154,9 +154,9 @@ func TestGroupN_BuildFallbackRequestSchemaRequiredFields(t *testing.T) {
 // ---------------------------------------------------------------------------
 // buildFallbackInputSchema: required-field branch
 //
-// 与上方 buildFallbackRequestSchema 的 required 分支同理：生产数据源
-// fallbackFields() 的唯一字段 Required=false，追加分支由合成字段清单直接
-// 驱动。同时锁定 BuildFallbackInputJSONSchema 对生产数据源的恒定投影。
+// Same rationale as the buildFallbackRequestSchema required branch above: the production source
+// fallbackFields() has a single field with Required=false, so the append branch is driven
+// directly by a synthetic field list. Also locks in BuildFallbackInputJSONSchema's constant projection of the production source.
 // ---------------------------------------------------------------------------
 
 func TestGroupN_BuildFallbackInputSchemaRequiredFields(t *testing.T) {
@@ -181,7 +181,7 @@ func TestGroupN_BuildFallbackInputSchemaRequiredFields(t *testing.T) {
 func TestGroupN_BuildFallbackInputJSONSchemaProductionShape(t *testing.T) {
 	schema := BuildFallbackInputJSONSchema("player.update")
 	require.NotNil(t, schema)
-	// fallbackFields() 当前唯一字段 payload 为可选：required 恒为空数组。
+	// fallbackFields() currently has a single optional field payload: required is always an empty array.
 	assert.Equal(t, []string{}, schema["required"])
 	props, ok := schema["properties"].(map[string]interface{})
 	require.True(t, ok, "properties must be a map")

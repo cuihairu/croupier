@@ -66,10 +66,10 @@ func loadAssignments(path string) (map[string][]string, error) {
 	if assignments == nil {
 		assignments = map[string][]string{}
 	}
-	// 旧版「空选保存」会落盘 `"game|env": null`（BUG-032 前语义，volume 跨
-	// 部署持久化成化石值）：null 被 GET 原样透出、前端 Object.values().flat()
-	// 卷成 [null] 选中态幻影。产品语义「清空列表保存即恢复默认开放」等价于
-	// 无记录，删除 null 键（新代码空保存本就走 delete-on-empty，不再产生）。
+	// The legacy empty-selection save wrote `"game|env": null` to disk (pre-BUG-032 semantics,
+	// fossilized across deployments via the volume): null leaked verbatim through GET and the frontend
+	// Object.values().flat() folded it into a phantom [null] selected state. Product semantics: an empty
+	// save restores default-open, which equals no record; delete null keys (the new code's empty save is delete-on-empty and no longer produces them).
 	for key, fns := range assignments {
 		if fns == nil {
 			delete(assignments, key)
@@ -82,9 +82,9 @@ func saveAssignments(path string, data map[string][]string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	// map[string][]string 的 key/value 均为字符串，MarshalIndent 恒成功
-	// （对比 saveAssignmentHistory：其 Details 为 map[string]interface{}，
-	// 可携带不可序列化值，错误分支真实可达需保留）。
+	// Both the key and value of map[string][]string are strings, so MarshalIndent always succeeds
+	// (compare saveAssignmentHistory: its Details is map[string]interface{}, which
+	// can carry non-serializable values, so its error branch is reachable and must stay).
 	bytes, _ := json.MarshalIndent(data, "", "  ")
 	return fsutil.WriteFileAtomic(path, bytes, 0o644)
 }

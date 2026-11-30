@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// contract_versions_logic 的边界分支补齐：scope/权限入口、入参钳制、
-// DB 未初始化与故障注入（关闭底层连接）、快照缺失/损坏的 diff 降级。
+// Edge-branch coverage for contract_versions_logic: scope/permission entry, input clamping,
+// uninitialized DB and fault injection (closed underlying connection), missing/corrupt snapshot diff degradation.
 
 func newVersionsLogicDB(t *testing.T) (*ContractVersionsLogic, *gorm.DB) {
 	t.Helper()
@@ -42,8 +42,8 @@ func TestContractVersionsLogic_RequireScope(t *testing.T) {
 }
 
 func TestContractVersionsLogic_CheckAccessAnonymousAllowed(t *testing.T) {
-	// 无登录名（SDK/内部调用）放行，与 DescriptorsLogic.checkReadPermission
-	// 同一准入面。
+	// No username (SDK/internal calls) passes through, the same admission surface as
+	// DescriptorsLogic.checkReadPermission.
 	logic := NewContractVersionsLogic(context.Background(), &svc.ServiceContext{})
 	assert.NoError(t, logic.CheckAccess())
 }
@@ -62,7 +62,7 @@ func TestContractVersionsLogic_ListClampsPaging(t *testing.T) {
 	logic, db := newVersionsLogicDB(t)
 	seedVersions(t, db)
 
-	// page/pageSize 越界统一钳制回默认窗
+	// out-of-range page/pageSize are clamped back to the default window
 	resp, err := logic.List("g", "e", "player.ban", 0, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, resp.Page)
@@ -84,18 +84,18 @@ func TestContractVersionsLogic_ListDBFailure(t *testing.T) {
 }
 
 func TestContractVersionsLogic_DetailMissingDepsAndRows(t *testing.T) {
-	// DB 未初始化
+	// DB not initialized
 	logic := NewContractVersionsLogic(context.Background(), &svc.ServiceContext{})
 	_, err := logic.Detail("g", "e", "player.ban", 1)
 	assert.Error(t, err)
 
-	// seq 不存在 → NotFound
+	// seq does not exist → NotFound
 	logic, db := newVersionsLogicDB(t)
 	seedVersions(t, db)
 	_, err = logic.Detail("g", "e", "player.ban", 999)
 	assert.Error(t, err)
 
-	// DB 故障
+	// DB failure
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
@@ -107,17 +107,17 @@ func TestContractVersionsLogic_DiffFindFailures(t *testing.T) {
 	logic, db := newVersionsLogicDB(t)
 	seedVersions(t, db)
 
-	// from 不存在
+	// from does not exist
 	_, err := logic.Diff("g", "e", "player.ban", 424242, 2)
 	assert.Error(t, err)
-	// to 不存在
+	// to does not exist
 	_, err = logic.Diff("g", "e", "player.ban", 1, 424242)
 	assert.Error(t, err)
 }
 
 func TestContractVersionsLogic_DiffCorruptSnapshots(t *testing.T) {
 	logic, db := newVersionsLogicDB(t)
-	// 直接插行控制 Snapshot 内容：seq1 空、seq2 损坏、seq3 合法。
+	// Insert rows directly to control Snapshot contents: seq1 empty, seq2 corrupt, seq3 valid.
 	insertRawVersion(t, db, &model.FunctionContractVersion{
 		GameID: "g", Env: "e", FunctionID: "f", Seq: 1, Version: "1.0.0", ChangeType: "created",
 	})
@@ -134,13 +134,13 @@ func TestContractVersionsLogic_DiffCorruptSnapshots(t *testing.T) {
 		Snapshot: model.JSON(`{"id":"f","version":"1.3.0"}`),
 	})
 
-	// from 快照缺失
+	// from snapshot missing
 	_, err := logic.Diff("g", "e", "f", 1, 3)
 	assert.ErrorContains(t, err, "快照")
-	// to 快照损坏
+	// to snapshot corrupt
 	_, err = logic.Diff("g", "e", "f", 3, 2)
 	assert.ErrorContains(t, err, "快照")
-	// 双方合法 → 正常 diff（version 字段变化）
+	// both valid → normal diff (version field changed)
 	diff, err := logic.Diff("g", "e", "f", 3, 4)
 	require.NoError(t, err)
 	assert.False(t, diff.Breaking)

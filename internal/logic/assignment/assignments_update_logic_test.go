@@ -93,13 +93,13 @@ func TestSplitKnownAndUnknown_EmptyInput(t *testing.T) {
 	assert.Empty(t, unknown)
 }
 
-// TestAssignmentsUpdate_EmptyGameId 测试空游戏ID验证
+// TestAssignmentsUpdate_EmptyGameId tests empty game ID validation
 func TestAssignmentsUpdate_EmptyGameId(t *testing.T) {
 	ctx := context.Background()
 	svcCtx := &svc.ServiceContext{}
 	logic := NewAssignmentsUpdateLogic(ctx, svcCtx)
 
-	// 测试空游戏ID - 权限检查会先失败
+	// empty game ID - the permission check fails first
 	req := &AssignmentsUpdateRequest{
 		GameId:    "",
 		Env:       "dev",
@@ -108,10 +108,10 @@ func TestAssignmentsUpdate_EmptyGameId(t *testing.T) {
 
 	resp, err := logic.AssignmentsUpdate(req)
 	assert.Nil(t, resp)
-	assert.Error(t, err) // 权限检查失败
+	assert.Error(t, err) // permission check fails
 }
 
-// TestAssignmentsUpdate_WhitespaceGameId 测试纯空白游戏ID
+// TestAssignmentsUpdate_WhitespaceGameId tests a whitespace-only game ID
 func TestAssignmentsUpdate_WhitespaceGameId(t *testing.T) {
 	ctx := context.Background()
 	svcCtx := &svc.ServiceContext{}
@@ -125,12 +125,12 @@ func TestAssignmentsUpdate_WhitespaceGameId(t *testing.T) {
 
 	resp, err := logic.AssignmentsUpdate(req)
 	assert.Nil(t, resp)
-	assert.Error(t, err) // 权限检查会先失败
+	assert.Error(t, err) // the permission check fails first
 }
 
-// TestAssignmentsUpdate_NormalizeFunctions 测试函数名规范化
+// TestAssignmentsUpdate_NormalizeFunctions tests function name normalization
 func TestAssignmentsUpdate_NormalizeFunctions(t *testing.T) {
-	// 测试 normalizeFunctions 函数
+	// test the normalizeFunctions function
 	tests := []struct {
 		name     string
 		input    []string
@@ -159,7 +159,7 @@ func TestAssignmentsUpdate_NormalizeFunctions(t *testing.T) {
 		{
 			name:     "重复函数名",
 			input:    []string{"func1", "func1", "func2"},
-			expected: []string{"func1", "func2"}, // normalize会排重
+			expected: []string{"func1", "func2"}, // normalize deduplicates
 		},
 	}
 
@@ -171,7 +171,7 @@ func TestAssignmentsUpdate_NormalizeFunctions(t *testing.T) {
 	}
 }
 
-// TestSplitKnownAndUnknown_Mixed 测试混合已知和未知函数
+// TestSplitKnownAndUnknown_Mixed tests a mix of known and unknown functions
 func TestSplitKnownAndUnknown_Mixed(t *testing.T) {
 	known := map[string]struct{}{
 		"func1": {},
@@ -187,7 +187,7 @@ func TestSplitKnownAndUnknown_Mixed(t *testing.T) {
 	assert.Equal(t, []string{"unknown1", "unknown2"}, unknown)
 }
 
-// TestSplitKnownAndUnknown_AllUnknown 测试全部未知函数
+// TestSplitKnownAndUnknown_AllUnknown tests all-unknown functions
 func TestSplitKnownAndUnknown_AllUnknown(t *testing.T) {
 	known := map[string]struct{}{
 		"func1": {},
@@ -201,7 +201,7 @@ func TestSplitKnownAndUnknown_AllUnknown(t *testing.T) {
 	assert.Equal(t, input, unknown)
 }
 
-// TestSplitKnownAndUnknown_AllKnown 测试全部已知函数
+// TestSplitKnownAndUnknown_AllKnown tests all-known functions
 func TestSplitKnownAndUnknown_AllKnown(t *testing.T) {
 	known := map[string]struct{}{
 		"func1": {},
@@ -216,7 +216,7 @@ func TestSplitKnownAndUnknown_AllKnown(t *testing.T) {
 	assert.Nil(t, unknown)
 }
 
-// TestDiffFunctions_PartialOverlap 测试部分重叠
+// TestDiffFunctions_PartialOverlap tests partial overlap
 func TestDiffFunctions_PartialOverlap(t *testing.T) {
 	added, removed := diffFunctions(
 		[]string{"a", "b", "c"},
@@ -226,19 +226,19 @@ func TestDiffFunctions_PartialOverlap(t *testing.T) {
 	assert.Equal(t, []string{"a"}, removed)
 }
 
-// TestDiffFunctions_Duplicates 测试重复函数
+// TestDiffFunctions_Duplicates tests duplicate functions
 func TestDiffFunctions_Duplicates(t *testing.T) {
-	// 测试有重复的情况
+	// the case with duplicates
 	added, removed := diffFunctions(
 		[]string{"a", "a", "b"},
 		[]string{"a", "b", "b"},
 	)
-	// 注意：当前实现使用 set，所以重复会被处理
+	// note: the current implementation uses a set, so duplicates are handled
 	assert.Empty(t, added)
 	assert.Empty(t, removed)
 }
 
-// TestCloneAssignments_Empty 测试克隆空分配
+// TestCloneAssignments_Empty tests cloning an empty assignment map
 func TestCloneAssignments_Empty(t *testing.T) {
 	original := map[string][]string{}
 

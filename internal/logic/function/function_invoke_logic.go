@@ -9,24 +9,28 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// FunctionInvokeLogic 是历史 logic 侧调用入口的薄壳。
+// FunctionInvokeLogic is the thin shell of the historical logic-side invoke entry point.
 //
-// 2026-10-22 收口：函数调用执行链唯一实现在 internal/platform/functioninvoke
-// （与生产在用的 internal/api/function HTTP 入口同一实现，scope、禁用、分配、
-// 策略审批、审计与执行留痕同源）。本类型不再持有旁路执行实现，仅做 DTO 适配
-// 与转发；入口行为差异：
-//   - scope：程序化入口由调用方显式给出 (gameId, env)，转发前经
-//     RequireGameEnvScope 授权（等价 HTTP 侧 GameDBMiddleware 的解析+授权），
-//     然后以 ctx scope 进入统一执行链，请求体值不再单独参与路由；
-//   - 禁用/分配/审批/审计/留痕：完全沿用统一执行链，不再有旧实现的无审批
-//     直执行旁路；mode 语义随生产入口（仅 async 走任务，task/start_task 按
-//     同步派发）。
+// 2026-10-22 consolidation: the function-invoke execution chain lives solely in
+// internal/platform/functioninvoke (the same implementation as the production
+// internal/api/function HTTP entry; scope, disable, assignment, policy approval, audit
+// and execution trail share one source). This type no longer holds any bypass execution
+// implementation and only adapts DTOs and forwards; per-entry behavioral differences:
+//   - scope: the programmatic entry receives (gameId, env) explicitly from the caller and
+//     authorizes them via RequireGameEnvScope before forwarding (equivalent to the
+//     resolve+authorize GameDBMiddleware performs on the HTTP side), then enters the
+//     unified execution chain with the ctx scope; request-body values no longer
+//     participate in routing separately;
+//   - disable/assignment/approval/audit/trail: fully inherited from the unified execution
+//     chain; the old implementation's no-approval direct-execution bypass is gone; mode
+//     semantics follow the production entry (only async goes through tasks; task/start_task
+//     dispatch synchronously).
 type FunctionInvokeLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 }
 
-// 调用函数（薄壳转发）
+// Invoke function (thin-shell forwarding)
 func NewFunctionInvokeLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionInvokeLogic {
 	return &FunctionInvokeLogic{
 		ctx:    ctx,
@@ -46,7 +50,7 @@ func (l *FunctionInvokeLogic) FunctionInvoke(req *FunctionInvokeRequest) (*Funct
 	gameID := strings.TrimSpace(req.GameID)
 	env := strings.TrimSpace(req.Env)
 
-	// 入口 scope 授权（HTTP 侧由 GameDBMiddleware 承担的同一道闸）。
+	// Entry scope authorization (the same gate GameDBMiddleware performs on the HTTP side).
 	admin, roles, err := utils.LoadCurrentAdmin(l.ctx, l.svcCtx)
 	if err != nil {
 		return nil, err
@@ -56,7 +60,7 @@ func (l *FunctionInvokeLogic) FunctionInvoke(req *FunctionInvokeRequest) (*Funct
 		return nil, err
 	}
 
-	// 程序化入口以显式 scope 进入统一执行链（等价中间件解析后的可信 scope）。
+	// The programmatic entry enters the unified execution chain with an explicit scope (equivalent to the trusted scope resolved by the middleware).
 	ctx := svc.WithGameScope(l.ctx, svc.GameScope{GameID: gameID, Env: env})
 	resp, err := functioninvoke.Invoke(ctx, l.svcCtx, &functioninvoke.Request{
 		ID:              functionID,
@@ -101,7 +105,7 @@ func functionInvokeResponseFromUnified(resp *functioninvoke.Response) *FunctionI
 			Failure: resp.Broadcast.Failure,
 			Results: items,
 		}
-		// 与旧行为一致：首个成功响应镜像进 Result，兼容只读 Result 的调用方。
+		// Same as the old behavior: the first successful response is mirrored into Result, for callers that only read Result.
 		out.Result = resp.Result
 	}
 	return out

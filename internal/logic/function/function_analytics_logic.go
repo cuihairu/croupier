@@ -20,12 +20,12 @@ func NewFunctionAnalyticsLogic(ctx context.Context, svcCtx *svc.ServiceContext) 
 	}
 }
 
-// FunctionAnalytics 返回函数的真实调用统计，数据源为 execution_logs
-// 执行留痕（REST invoke / 页面绑定执行）。零调用时 TotalCalls/SuccessRate
-// 为 0——此前实现数的是 function_form 配置版本数且硬编码成功率 100%，
-// 属占位伪造数据，已在 function-pipeline-blockers.md 记录并废弃。
-// 口径边界：异步任务与 agent→游戏侧直连调用不经 execution_logs，
-// 不在统计内（执行链路卡点 E3/E10）。
+// FunctionAnalytics returns the function's real call statistics, sourced from execution_logs
+// execution traces (REST invoke / page-bound executions). With zero calls, TotalCalls/SuccessRate
+// are 0 -- the previous implementation counted function_form config versions and hardcoded a 100%
+// success rate, which was placeholder fake data, recorded and deprecated in function-pipeline-blockers.md.
+// Scope boundary: async tasks and direct agent-to-game-side calls do not go through execution_logs
+// and are not counted (execution chain blockers E3/E10).
 func (l *FunctionAnalyticsLogic) FunctionAnalytics(req *FunctionAnalyticsRequest) (*FunctionAnalyticsResponse, error) {
 	functionID, err := utils.ValidateFunctionID(req.ID)
 	if err != nil {

@@ -83,10 +83,10 @@ func TestLoadAssignments_EmptyFile(t *testing.T) {
 	assert.Empty(t, result)
 }
 
-// 旧版「空选保存」落盘的 `"game|env": null` 化石值（BUG-032 前语义，volume
-// 跨部署持久化）必须在读取时清除：null 被 GET 原样透出、前端
-// Object.values().flat() 卷成 [null] 选中态幻影。产品语义「清空列表保存即
-// 恢复默认开放」等价于无记录，读取侧删除 null 键。
+// Fossil `"game|env": null` values written by the legacy "empty-selection save" (pre-BUG-032
+// semantics, persisted across deployments via volumes) must be scrubbed on read:
+// null passes through GET verbatim and the frontend Object.values().flat() collapses it into a phantom [null] selection;
+// "saving an empty list restores the default open set" is equivalent to no record, so the read side deletes null keys.
 func TestLoadAssignments_ScrubsNullFossilKeyValues(t *testing.T) {
 	tmpDir := t.TempDir()
 	testFile := filepath.Join(tmpDir, "assignments.json")

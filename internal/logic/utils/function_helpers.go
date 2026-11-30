@@ -121,10 +121,10 @@ func CheckInvokePermission(ctx context.Context, svcCtx *svc.ServiceContext, role
 // but invoke and task-start paths never read it back, so a "disabled"
 // function kept executing. Both entries (functionInvoke and /tasks Start)
 // call this before dispatch so the two paths cannot drift — same rationale
-// as CheckInvokePermission. 稳定错误码 function_disabled 与页面生成器的
-// 同名诊断（dashboard/generator）对齐同一语义词汇表。
-// functions 表无行（未物化）不拦——disable 写路径同样写不了不存在的行，
-// 拦截语义与禁用入口保持同一张真值表。
+// as CheckInvokePermission. The stable error code function_disabled and the
+// page generator's same-named diagnostic (dashboard/generator) use one shared semantic vocabulary.
+// A missing row in the functions table (not materialized) is not blocked -- the disable write path likewise
+// cannot write to a nonexistent row, so blocking semantics and the disable entry point share one truth table.
 func EnsureFunctionEnabled(ctx context.Context, svcCtx *svc.ServiceContext, functionID string) error {
 	if svcCtx == nil || svcCtx.FunctionModel == nil {
 		return nil
@@ -132,7 +132,7 @@ func EnsureFunctionEnabled(ctx context.Context, svcCtx *svc.ServiceContext, func
 	fn, err := svcCtx.FunctionModel.FindByFunctionID(ctx, functionID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil // 无物化行：disable 写路径同样触达不到，不拦
+			return nil // No materialized row: the disable write path cannot reach it either, so do not block
 		}
 		return err
 	}

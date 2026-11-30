@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// extractObjectName 的 `return "other"` 分支（get_routes_logic.go:62）不可达：
-// strings.Split 对任意输入（含空串）都返回至少 1 个元素，len(parts) > 0 恒真。
-// 此测试固化该防御性死分支的行为边界。
+// The `return "other"` branch of extractObjectName (get_routes_logic.go:62) is unreachable:
+// strings.Split returns at least 1 element for any input (including the empty string), so len(parts) > 0 is always true.
+// This test pins the behavioral boundary of that defensive dead branch.
 func TestExtractObjectNameSplitSemantics(t *testing.T) {
 	logic := &GetRoutesLogic{ctx: context.Background()}
 	cases := map[string]string{

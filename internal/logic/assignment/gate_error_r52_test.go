@@ -1,13 +1,13 @@
 package assignment
 
-// R52 覆盖率补缺随 ARCH-019 自 internal/api/assignment 随迁：gate 两翼
-//（BUG-035 域 2026-09-27 收口后回避解除）
-//   - EnsureFunctionAssigned 的 svcCtx==nil 守卫——nil 即默认开放，
-//     且守卫必须先于 LoadAllAssignments（否则 assignmentsPath(nil) 之后
-//     的真值读取无从谈起）。
-//   - 真值读取故障透传——坏 JSON 触发 loadAssignments 的 Unmarshal 错误，
-//     闸门契约「不静默 fail-open」的直接断言（gate.go 文件头注释承诺：
-//     文件读取失败按错误透传，与 List 真值表一致）。
+// R52 coverage gap filled as part of the ARCH-019 migration from internal/api/assignment: both gate sides
+//(the workaround was lifted after the BUG-035 domain closed on 2026-09-27)
+//   - EnsureFunctionAssigned's svcCtx==nil guard -- nil means open by default,
+//     and the guard must run before LoadAllAssignments (otherwise reading the
+//     source of truth after assignmentsPath(nil) is meaningless).
+//   - Source-of-truth read failures propagate -- malformed JSON triggers loadAssignments' Unmarshal error,
+//     a direct assertion of the gate contract "no silent fail-open" (the gate.go file header comment promises:
+//     file read failures propagate as errors, consistent with the List truth table).
 
 import (
 	"context"

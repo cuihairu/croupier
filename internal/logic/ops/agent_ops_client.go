@@ -183,7 +183,7 @@ func (w *OpsClientWrapper) StartProcess(ctx context.Context, req *opsv1.StartPro
 }
 
 // UpdateProcess swaps a managed process binary on the agent (agent-supervisor-
-// design §10.4 更新状态+指纹).
+// design §10.4 update status + fingerprint).
 func (w *OpsClientWrapper) UpdateProcess(ctx context.Context, req *opsv1.UpdateProcessRequest) (*opsv1.UpdateProcessResponse, error) {
 	data, err := proto.Marshal(req)
 	if err != nil {
@@ -204,7 +204,7 @@ func (w *OpsClientWrapper) UpdateProcess(ctx context.Context, req *opsv1.UpdateP
 }
 
 // SetSchedulePause suspends or resumes a managed process's schedule firing on
-// the agent (agent-supervisor-design §10.2 暂停与恢复).
+// the agent (agent-supervisor-design §10.2 pause and resume).
 func (w *OpsClientWrapper) SetSchedulePause(ctx context.Context, req *opsv1.SchedulePauseRequest) (*opsv1.SchedulePauseResponse, error) {
 	data, err := proto.Marshal(req)
 	if err != nil {
@@ -244,7 +244,7 @@ func (w *OpsClientWrapper) ExecuteCommand(ctx context.Context, req *opsv1.Execut
 	return resp, nil
 }
 
-// PushFile delivers a configuration file to the agent (OPS-006 配置下发).
+// PushFile delivers a configuration file to the agent (OPS-006 config delivery).
 func (w *OpsClientWrapper) PushFile(ctx context.Context, req *opsv1.PushFileRequest) (*opsv1.PushFileResponse, error) {
 	data, err := proto.Marshal(req)
 	if err != nil {

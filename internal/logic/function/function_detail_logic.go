@@ -15,7 +15,7 @@ type FunctionDetailLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取函数详情
+// Get function details
 func NewFunctionDetailLogic(ctx context.Context, svcCtx *svc.ServiceContext) *FunctionDetailLogic {
 	return &FunctionDetailLogic{
 		ctx:    ctx,
@@ -29,16 +29,16 @@ func (l *FunctionDetailLogic) FunctionDetail(req *FunctionDetailRequest) (*Funct
 		return nil, err
 	}
 
-	// 检查函数是否存在于数据库或运行时注册表
+	// Check whether the function exists in the database or the runtime registry
 	fn, err := l.svcCtx.FunctionModel.FindByFunctionID(l.ctx, functionID)
 	if err != nil {
-		// 数据库中不存在，检查运行时注册表
+		// Not found in the database, check the runtime registry
 		rt := loadRuntimeFunctionDetail(l.svcCtx.RegistryStore, functionID)
 		if rt == nil {
-			// 运行时也不存在，返回错误
+			// Not found in the runtime registry either, return an error
 			return nil, errorx.NewNotFound("函数不存在: " + functionID)
 		}
-		// 运行时存在，创建数据库记录
+		// Found in the runtime registry, create a database record
 		fn, err = getOrCreateFunctionRecord(l.ctx, l.svcCtx, functionID)
 		if err != nil {
 			return nil, err

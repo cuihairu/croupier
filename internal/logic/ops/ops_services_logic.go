@@ -19,7 +19,7 @@ type OpsServicesLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取服务列表
+// Get the service list
 func NewOpsServicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsServicesLogic {
 	return &OpsServicesLogic{
 		ctx:    ctx,
@@ -40,7 +40,7 @@ func (l *OpsServicesLogic) OpsServices(_ *OpsServicesRequest) (*OpsServicesRespo
 		serverAddr = fmt.Sprintf("localhost:%d", l.svcCtx.Config.Server.Port)
 	}
 
-	// 收集系统标签并合并配置中的 labels
+	// Collect system labels and merge the labels from config
 	labels := collectServerLabels()
 	for k, v := range l.svcCtx.Config.Labels {
 		labels[k] = v
@@ -69,8 +69,8 @@ func (l *OpsServicesLogic) OpsServices(_ *OpsServicesRequest) (*OpsServicesRespo
 				continue
 			}
 
-			// 设计债清理：ttlAndHealth 的 healthy ≡ ttl>0，无独立健康信号，
-			// unhealthy 态不可达已删（status 仅 healthy/expired 两态）。
+			// Design-debt cleanup: ttlAndHealth's healthy ≡ ttl>0 with no independent health
+			// signal; the unreachable unhealthy state was removed (status has only healthy/expired).
 			ttl, _ := ttlAndHealth(sess)
 			status := "healthy"
 			if ttl <= 0 {
@@ -82,7 +82,7 @@ func (l *OpsServicesLogic) OpsServices(_ *OpsServicesRequest) (*OpsServicesRespo
 				labels = make(map[string]string)
 			}
 
-			// 转换进程信息
+			// Convert provider info into process entries
 			var metadata *OpsServiceMetadata
 			if len(sess.Providers) > 0 {
 				processes := make([]OpsServiceProcess, 0, len(sess.Providers))
@@ -128,12 +128,12 @@ func (l *OpsServicesLogic) OpsServices(_ *OpsServicesRequest) (*OpsServicesRespo
 	}, nil
 }
 
-// formatLastSeen 格式化最后活跃时间，优先使用 LastSeen，为零值时回退到 ExpireAt
+// formatLastSeen formats the last-active time, preferring LastSeen and falling back to ExpireAt when it is the zero value
 func formatLastSeen(lastSeen, expireAt time.Time) string {
 	if !lastSeen.IsZero() {
 		return lastSeen.Format(time.RFC3339)
 	}
-	// 兼容旧数据：如果没有 LastSeen，使用 ExpireAt - 30秒
+	// Legacy-data compatibility: without LastSeen, use ExpireAt - 30s
 	return expireAt.Add(-time.Second * 30).Format(time.RFC3339)
 }
 
@@ -148,21 +148,21 @@ func ttlAndHealth(sess *registry.AgentSession) (int, bool) {
 	return ttl, ttl > 0
 }
 
-// collectServerLabels 收集 Server 系统信息作为标签
+// collectServerLabels collects server system information as labels
 func collectServerLabels() map[string]string {
 	labels := make(map[string]string)
 
-	// 操作系统
+	// operating system
 	labels["os"] = runtime.GOOS
-	// CPU 架构
+	// CPU architecture
 	labels["arch"] = runtime.GOARCH
 
-	// 主机名
+	// hostname
 	if hostname, err := os.Hostname(); err == nil {
 		labels["hostname"] = hostname
 	}
 
-	// 获取第一个非回环 IP 地址
+	// get the first non-loopback IP address
 	if addrs, err := net.InterfaceAddrs(); err == nil {
 		for _, addr := range addrs {
 			if ipnet, ok := addr.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
@@ -174,10 +174,10 @@ func collectServerLabels() map[string]string {
 		}
 	}
 
-	// CPU 核心数
+	// CPU core count
 	labels["cpu_count"] = fmt.Sprintf("%d", runtime.NumCPU())
 
-	// Go 版本
+	// Go version
 	labels["go_version"] = runtime.Version()
 
 	return labels

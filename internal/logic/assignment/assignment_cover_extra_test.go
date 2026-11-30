@@ -22,7 +22,7 @@ import (
 
 var authedSeq int64
 
-// newAuthedContext 构造带 assignments:read/write 权限的 svcCtx 与请求 ctx。
+// newAuthedContext builds an svcCtx with assignments:read/write permissions and a request ctx.
 func newAuthedContext(t *testing.T, assignmentsPath string) (context.Context, *svc.ServiceContext) {
 	t.Helper()
 	authedSeq++
@@ -68,8 +68,8 @@ func newAuthedContext(t *testing.T, assignmentsPath string) (context.Context, *s
 	return context.WithValue(context.Background(), "username", username), svcCtx
 }
 
-// blockingFilePath 创建一个「父路径是文件」的 assignments 路径：
-// ReadFile 返回 ENOTDIR（非 ENOENT），用于触发读取失败分支。
+// blockingFilePath creates an assignments path whose parent is a file:
+// ReadFile returns ENOTDIR (not ENOENT), used to trigger the read-failure branch.
 func blockingFilePath(t *testing.T) string {
 	t.Helper()
 	blocking := filepath.Join(t.TempDir(), "blocking_file")
@@ -77,7 +77,7 @@ func blockingFilePath(t *testing.T) string {
 	return filepath.Join(blocking, "sub", "assignments.json")
 }
 
-// ---- 权限失败 ----
+// ---- permission failures ----
 
 func TestAssignmentsHistory_PermissionDenied(t *testing.T) {
 	logic := NewAssignmentsHistoryLogic(context.Background(), &svc.ServiceContext{})
@@ -93,7 +93,7 @@ func TestAssignmentsList_PermissionDenied(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---- 读取失败（父路径是文件 → ENOTDIR）----
+// ---- read failure (parent path is a file -> ENOTDIR) ----
 
 func TestAssignmentsHistory_ReadFailure(t *testing.T) {
 	ctx, svcCtx := newAuthedContext(t, blockingFilePath(t))
@@ -119,7 +119,7 @@ func TestAssignmentsUpdate_ReadFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---- history 过滤与分页 ----
+// ---- history filtering and pagination ----
 
 func writeHistoryFile(t *testing.T, path string, entries []assignmentHistoryEntry) {
 	t.Helper()
@@ -184,30 +184,30 @@ func TestAssignmentsHistory_FiltersAndPagination(t *testing.T) {
 	})
 }
 
-// ---- update：action 推断与 save 失败 ----
+// ---- update: action inference and save failure ----
 
 func TestAssignmentsUpdate_RemoveActionInferred(t *testing.T) {
 	tmp := t.TempDir()
 	assignmentsPath := filepath.Join(tmp, "assignments.json")
 	ctx, svcCtx := newAuthedContext(t, assignmentsPath)
 
-	// 先赋予两个函数
+	// first assign two functions
 	upsert := NewAssignmentsUpdateLogic(ctx, svcCtx)
 	_, err := upsert.AssignmentsUpdate(&AssignmentsUpdateRequest{GameId: "demo", Env: "prod", Functions: []string{"fn.a", "fn.b"}})
 	require.NoError(t, err)
 
-	// 再传空函数列表：accepted 为空、before 非空 → action 推断为 remove
+	// then pass an empty function list: accepted empty, before non-empty -> action inferred as remove
 	resp, err := upsert.AssignmentsUpdate(&AssignmentsUpdateRequest{GameId: "demo", Env: "prod", Functions: nil})
 	require.NoError(t, err)
 	require.NotNil(t, resp)
 
-	// 历史记录中 action 应为 remove
+	// the action in the history entry should be remove
 	entries, err := loadAssignmentHistory(filepath.Join(tmp, "assignments_history.json"))
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
 	assert.Equal(t, "remove", entries[0].Action)
 
-	// 分配数据被清空
+	// the assignment data is cleared
 	data, err := loadAssignments(assignmentsPath)
 	require.NoError(t, err)
 	assert.Empty(t, data["demo|prod"])
@@ -230,7 +230,7 @@ func TestAssignmentsUpdate_SaveFailure(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// ---- helpers 错误分支 ----
+// ---- helpers error branches ----
 
 func TestLoadAssignments_ReadError(t *testing.T) {
 	_, err := loadAssignments(blockingFilePath(t))

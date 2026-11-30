@@ -8,10 +8,10 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// invalidUTF8 让 proto.Marshal 校验失败（proto3 string 字段要求合法 UTF-8）。
+// invalidUTF8 makes proto.Marshal validation fail (proto3 string fields require valid UTF-8).
 const invalidUTF8 = "\xff\xfe"
 
-// 覆盖 OpsClientWrapper 四个进程/命令方法的 proto.Marshal 失败分支。
+// Covers the proto.Marshal failure branches of the four OpsClientWrapper process/command methods.
 func TestOpsClientWrapperMarshalFailuresV2(t *testing.T) {
 	w := &OpsClientWrapper{caller: &mockSessionCaller{}}
 	ctx := context.Background()
@@ -30,8 +30,8 @@ func TestOpsClientWrapperMarshalFailuresV2(t *testing.T) {
 	}
 }
 
-// 覆盖 OpsAgentMetrics 的 since 过滤分支：指定 agent 的历史在 GetAgentMetrics
-// 返回后仍需按 since 过滤，早于 since 的条目被跳过。
+// Covers the OpsAgentMetrics since filter branch: the history of the given agent still
+// needs filtering by since after GetAgentMetrics returns; entries earlier than since are skipped.
 func TestOpsAgentMetricsSinceFilterV2(t *testing.T) {
 	svcCtx := createTestServiceContext()
 	metrics := svcCtx.MetricsStore
@@ -40,7 +40,7 @@ func TestOpsAgentMetricsSinceFilterV2(t *testing.T) {
 		Cpu:     &opsv1.CpuMetrics{Cores: 4},
 		Memory:  &opsv1.MemoryMetrics{TotalBytes: 100},
 	})
-	// 等待 Received 时间戳落定（Add 使用 time.Now()）。
+	// Wait for the Received timestamp to settle (Add uses time.Now()).
 	time.Sleep(10 * time.Millisecond)
 
 	future := time.Now().Add(time.Hour).Format(time.RFC3339)
@@ -54,7 +54,7 @@ func TestOpsAgentMetricsSinceFilterV2(t *testing.T) {
 		t.Fatalf("expected entries before since to be filtered, got %d", len(resp.Data))
 	}
 
-	// 不带 since 时同一条目应正常返回。
+	// Without since, the same entry should be returned normally.
 	resp, err = logic.OpsAgentMetrics(&OpsAgentMetricsRequest{AgentID: "agent-a"})
 	if err != nil {
 		t.Fatalf("OpsAgentMetrics without since: %v", err)
@@ -64,7 +64,7 @@ func TestOpsAgentMetricsSinceFilterV2(t *testing.T) {
 	}
 }
 
-// 覆盖 OpsAgentsList 对 nil session 的防御分支：map 中的 nil 会话被跳过。
+// Covers the OpsAgentsList defensive branch for nil sessions: nil sessions in the map are skipped.
 func TestOpsAgentsListNilSessionV2(t *testing.T) {
 	svcCtx := createTestServiceContext()
 	store := svcCtx.RegistryStore

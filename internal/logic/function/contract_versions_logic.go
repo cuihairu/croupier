@@ -15,9 +15,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// B2：函数契约变更历史读端。以 (game_id, env, function_id) 为主维度分页
-// 查询版本快照流；diff 端点按两个 seq 的快照现算（历史链路本身已逐条
-// 存 diff，两版对比是任意子区间的汇总，以快照为准不拼接链上 diff）。
+// B2: the read side of the function contract change history. Queries the version snapshot stream paged
+// by (game_id, env, function_id) as the primary dimension; the diff endpoint is computed on the fly
+// from the snapshots of two seqs (the history write path already stores a diff per entry, and a
+// two-version comparison is an aggregation over an arbitrary sub-range, so snapshots are authoritative
+// and chain diffs are not stitched together).
 
 type ContractVersionsLogic struct {
 	ctx    context.Context
@@ -28,7 +30,7 @@ func NewContractVersionsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	return &ContractVersionsLogic{ctx: ctx, svcCtx: svcCtx}
 }
 
-// ContractVersionDiffEntry 与写路径 contractFieldChange 同一 JSON 形态。
+// ContractVersionDiffEntry shares the same JSON shape as contractFieldChange on the write path.
 type ContractVersionDiffEntry struct {
 	Field    string               `json:"field"`
 	From     string               `json:"from,omitempty"`
@@ -68,7 +70,7 @@ type ContractVersionDiffResult struct {
 	Changes  []ContractVersionDiffEntry `json:"changes"`
 }
 
-// RequireScope 读取请求作用域（X-Game-ID/X-Env 中间件注入）。
+// RequireScope reads the request scope (injected by the X-Game-ID/X-Env middleware).
 func (l *ContractVersionsLogic) RequireScope() svc.GameScope {
 	scope := svc.GameScopeFromContext(l.ctx)
 	return svc.GameScope{
@@ -77,8 +79,8 @@ func (l *ContractVersionsLogic) RequireScope() svc.GameScope {
 	}
 }
 
-// CheckAccess 与 DescriptorsLogic.checkReadPermission 同一准入面
-// （functions:read 或 admin）。
+// CheckAccess shares the same admission surface as DescriptorsLogic.checkReadPermission
+// (functions:read or admin).
 func (l *ContractVersionsLogic) CheckAccess() error {
 	return NewDescriptorsLogic(l.ctx, l.svcCtx).checkReadPermission()
 }
@@ -199,9 +201,10 @@ func decodeSnapshotSpec(row *model.FunctionContractVersion) (*spec.FunctionSpec,
 	return &fn, nil
 }
 
-// diffFunctionSpecs 两个 FunctionSpec 快照的字段级 diff（Diagnostics/
-// previousSchema 属噪音与派生物，不参与对比）。schema 用 schemadiff 产出
-// 结构化 findings（兼容历史写路径的 diff 形态）。
+// diffFunctionSpecs produces a field-level diff between two FunctionSpec snapshots (Diagnostics/
+// previousSchema are noise and derived values and do not participate in the comparison). Schemas go
+// through schemadiff to yield structured findings (compatible with the diff shape of the historic
+// write path).
 func diffFunctionSpecs(oldSpec, newSpec *spec.FunctionSpec) []ContractVersionDiffEntry {
 	entries := make([]ContractVersionDiffEntry, 0, 8)
 	add := func(field, from, to string) {

@@ -15,8 +15,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// initPolicySettings 构造真实 Layered 单例（settings.Current() 生产读取路径），
-// 经 L3 store 写入策略键——策略校验与设置页走同一数据面。
+// initPolicySettings builds a real Layered singleton (the production read path of settings.Current())
+// and writes the policy keys through the L3 store — policy validation and the settings page share the same data plane.
 func initPolicySettings(t *testing.T, overrides map[string]string) {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/policy.db?_pragma=synchronous(OFF)"
@@ -35,10 +35,10 @@ func initPolicySettings(t *testing.T, overrides map[string]string) {
 func TestValidatePassword_PolicyOffKeepsBuiltInBaseline(t *testing.T) {
 	initPolicySettings(t, nil)
 
-	// 内置基线：8 位 + 2 类即可通过（纯小写+数字）
+	// built-in baseline: 8 chars + 2 classes is enough to pass (lowercase + digits only)
 	_, err := ValidatePassword("abcd1234")
 	assert.NoError(t, err)
-	// 弱密码表/长度仍生效
+	// the weak-password list and length checks still apply
 	_, err = ValidatePassword("password")
 	assert.Error(t, err)
 	_, err = ValidatePassword("ab1")
@@ -52,30 +52,30 @@ func TestValidatePassword_PolicyTightens(t *testing.T) {
 		"security.passwordRequireSpecial":   "true",
 	})
 
-	// 通过内置但未达策略：10 位无大写无特殊字符
+	// passes the built-in rules but not the policy: 10 chars without uppercase and without special chars
 	_, err := ValidatePassword("abcd123456")
 	require.Error(t, err)
 	forbidden, ok := err.(*errorx.CodeError)
 	require.True(t, ok)
 	assert.Contains(t, forbidden.Message, "账号安全策略")
 
-	// 长度达标但缺大写
+	// meets the length requirement but lacks uppercase
 	_, err = ValidatePassword("abcd1234efg!@#")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "大写字母")
 
-	// 缺特殊字符
+	// missing special character
 	_, err = ValidatePassword("Abcd1234efgh")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "特殊字符")
 
-	// 全部达标
+	// meets every requirement
 	_, err = ValidatePassword("Abcd1234!efg")
 	assert.NoError(t, err)
 }
 
 func TestValidatePassword_PolicyMinLengthOnlyTightens(t *testing.T) {
-	// 策略值小于内置 8：不放宽（仍按内置基线拒绝 3 位）
+	// policy value below the built-in 8: no loosening (a 3-char password is still rejected per the built-in baseline)
 	initPolicySettings(t, map[string]string{"security.passwordMinLength": "4"})
 	_, err := ValidatePassword("ab1")
 	assert.Error(t, err)
@@ -90,12 +90,12 @@ func TestPasswordExpiresAtFromPolicy(t *testing.T) {
 	initPolicySettings(t, map[string]string{"security.passwordMaxAgeDays": "30"})
 	expiresAt := PasswordExpiresAtFromPolicy()
 	require.NotNil(t, expiresAt)
-	// 到期时刻 ≈ 30 天后（±1 分钟容差）
+	// expiry moment is about 30 days later (±1 minute tolerance)
 	assert.WithinDuration(t, time.Now().UTC().Add(30*24*time.Hour), *expiresAt, time.Minute)
 }
 
 func TestSecurityPolicyMFARequiredReadsThroughCurrent(t *testing.T) {
-	// mfaSetupRequired/mfaGate 的 settings 读取面：Current() 经 L3 热生效
+	// the settings read surface of mfaSetupRequired/mfaGate: Current() takes effect hot via L3
 	initPolicySettings(t, map[string]string{"security.mfaRequired": "true"})
 	assert.True(t, settings.Current().SecurityPolicy().MFARequired)
 }

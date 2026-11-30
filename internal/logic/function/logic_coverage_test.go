@@ -150,8 +150,8 @@ func TestFunctionInvoke_SyncDispatchError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// 统一后与生产入口同语义：仅 async 走任务派发（旧实现的 task/start_task
-// 分支已随执行链收口删除）。
+// After unification this has the same semantics as the production entry: only async goes through task dispatch
+// (the old implementation's task/start_task branches were removed when the execution chain was consolidated).
 func TestFunctionInvoke_TaskSuccess(t *testing.T) {
 	f := newInvokeLogicFixture(t)
 	f.caller.startTaskID = "task-123"
@@ -294,9 +294,9 @@ func TestFunctionInvoke_NonAdminMissingGameScope(t *testing.T) {
 	assert.Contains(t, err.Error(), "game_id is required")
 }
 
-// 统一后非管理员调用走生产同款策略面：默认策略按风险给出 AllowedRoles，
-// 命中角色 + function:invoke 权限即可调用（与 internal/api/function 入口
-// 同一 enforceFunctionPolicy 实现）。
+// After unification, non-admin invocation goes through the same policy surface as production: the default policy
+// yields AllowedRoles by risk, and hitting a role plus the function:invoke permission allows invocation
+// (the same enforceFunctionPolicy implementation as the internal/api/function entry point).
 func TestFunctionInvoke_NonAdminWithInvokePermission(t *testing.T) {
 	f := newInvokeLogicFixture(t)
 	f.setupNonAdminScope(t)
@@ -312,7 +312,7 @@ func TestFunctionInvoke_NonAdminWithInvokePermission(t *testing.T) {
 	assert.NotNil(t, resp)
 }
 
-// seedNonAdminRoleUser 创建非管理员用户并以显式角色名授予指定权限。
+// seedNonAdminRoleUser creates a non-admin user and grants the given permission via an explicit role name.
 func seedNonAdminRoleUser(t *testing.T, svcCtx *svc.ServiceContext, username, roleName, perm string) {
 	t.Helper()
 	admin := &model.Admin{Username: username, Status: 1}
@@ -457,10 +457,10 @@ func TestFunctionAnalytics_FromExecutionLogs(t *testing.T) {
 			CreatedAt:  createdAt,
 		}))
 	}
-	seed("ok", 100, now)                       // 今日 + 成功
-	seed("error", 300, now)                    // 今日 + 失败
-	seed("ok", 200, now.Add(-48*time.Hour))    // 本周非今日
-	seed("ok", 400, now.Add(-20*24*time.Hour)) // 本月非本周
+	seed("ok", 100, now)                       // today + success
+	seed("error", 300, now)                    // today + failure
+	seed("ok", 200, now.Add(-48*time.Hour))    // this week but not today
+	seed("ok", 400, now.Add(-20*24*time.Hour)) // this month but not this week
 
 	logic := NewFunctionAnalyticsLogic(ctx, svcCtx)
 	resp, err := logic.FunctionAnalytics(&FunctionAnalyticsRequest{ID: "analytics.fn"})
@@ -481,7 +481,7 @@ func TestFunctionAnalytics_ZeroCallsNotFabricated(t *testing.T) {
 	resp, err := logic.FunctionAnalytics(&FunctionAnalyticsRequest{ID: "analytics.empty"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), resp.TotalCalls)
-	assert.Equal(t, float64(0), resp.SuccessRate) // 零调用不伪造 100%
+	assert.Equal(t, float64(0), resp.SuccessRate) // zero calls must not fabricate 100%
 	assert.Equal(t, float64(0), resp.AvgLatency)
 }
 

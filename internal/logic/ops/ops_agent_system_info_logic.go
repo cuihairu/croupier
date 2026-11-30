@@ -14,7 +14,7 @@ type OpsAgentSystemInfoLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 获取 Agent 系统信息
+// Get Agent system info
 func NewOpsAgentSystemInfoLogic(ctx context.Context, svcCtx *svc.ServiceContext) *OpsAgentSystemInfoLogic {
 	return &OpsAgentSystemInfoLogic{
 		ctx:    ctx,
@@ -22,7 +22,7 @@ func NewOpsAgentSystemInfoLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 	}
 }
 
-// formatTimestamp 将 timestamppb.Timestamp 格式化为 RFC3339 字符串
+// formatTimestamp formats a timestamppb.Timestamp as an RFC3339 string
 func formatTimestamp(ts *timestamppb.Timestamp) string {
 	if ts == nil {
 		return ""
@@ -46,7 +46,7 @@ func (l *OpsAgentSystemInfoLogic) OpsAgentSystemInfo(req *OpsAgentSystemInfoRequ
 				TotalMemory:   info.TotalMemory,
 				BootTime:      formatTimestamp(info.BootTime),
 				AgentVersion:  info.AgentVersion,
-				// §10.5 指纹：agent 二进制内容 sha256 随版本上报面上行。
+				// §10.5 fingerprint: agent binary content sha256 is reported upstream with the version.
 				AgentBinarySha256: info.GetAgentBinarySha256(),
 			},
 		}, nil
@@ -85,7 +85,7 @@ func (l *OpsAgentSystemInfoLogic) OpsAgentSystemInfo(req *OpsAgentSystemInfoRequ
 			TotalMemory:   info.TotalMemory,
 			BootTime:      formatTimestamp(info.BootTime),
 			AgentVersion:  info.AgentVersion,
-			// §10.5 指纹：agent 二进制内容 sha256 随版本上报面上行。
+			// §10.5 fingerprint: agent binary content sha256 is reported upstream with the version.
 			AgentBinarySha256: info.GetAgentBinarySha256(),
 		},
 	}, nil

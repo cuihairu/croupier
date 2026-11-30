@@ -14,7 +14,7 @@ type AssignmentsUpdateLogic struct {
 	svcCtx *svc.ServiceContext
 }
 
-// 更新分配
+// Update assignments
 func NewAssignmentsUpdateLogic(ctx context.Context, svcCtx *svc.ServiceContext) *AssignmentsUpdateLogic {
 	return &AssignmentsUpdateLogic{
 		ctx:    ctx,
@@ -59,9 +59,9 @@ func (l *AssignmentsUpdateLogic) AssignmentsUpdate(req *AssignmentsUpdateRequest
 		return nil, errorx.NewInternalError("保存分配数据失败")
 	}
 
-	// RequireAnyPermission → LoadCurrentAdmin 已对同一 ctx 成功执行过
-	// CurrentUsername（失败会提前返回错误），此处再次读取必得非空用户名，
-	// 无需 "system" 回退。
+	// RequireAnyPermission → LoadCurrentAdmin has already run CurrentUsername
+	// successfully on the same ctx (failures return early with an error), so
+	// reading it again here always yields a non-empty username; no "system" fallback needed.
 	username, _ := utils.CurrentUsername(l.ctx)
 	_ = appendAssignmentHistory(l.svcCtx, assignmentHistoryEntry{
 		GameID:     gameID,
