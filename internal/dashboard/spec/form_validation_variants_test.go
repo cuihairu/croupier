@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// variantValidationForm 返回基础呈现 + 两个命名变体的最小合法表单：
-// standard（继承基础）/ compact（grid 布局 + 字段覆盖）。
+// variantValidationForm returns a minimal valid form with the base presentation
+// plus two named variants: standard (inherits base) / compact (grid layout + field overrides).
 func variantValidationForm() *FormPresentationSpec {
 	return &FormPresentationSpec{
 		JSONSchema: JSONSchema(formValidationSchema),
@@ -46,7 +46,7 @@ func TestValidateFormVariantsValidFixture(t *testing.T) {
 
 func TestValidateFormVariantsKeyRules(t *testing.T) {
 	form := variantValidationForm()
-	form.Variants[1].Key = "standard" // 与 variants[0] 重复
+	form.Variants[1].Key = "standard" // duplicate of variants[0]
 	codes := variantCodes(t, form)
 	assert.Contains(t, codes, "form_variant_key_conflict")
 	for _, diag := range ValidateFormPresentations(formValidationPage(form)) {
@@ -63,7 +63,7 @@ func TestValidateFormVariantsKeyRules(t *testing.T) {
 
 func TestValidateFormVariantsDefaultUnknown(t *testing.T) {
 	form := variantValidationForm()
-	form.DefaultVariant = "dense" // 未声明的变体 key
+	form.DefaultVariant = "dense" // undeclared variant key
 	codes := variantCodes(t, form)
 	assert.Contains(t, codes, "form_variant_default_unknown")
 	for _, diag := range ValidateFormPresentations(formValidationPage(form)) {
@@ -74,18 +74,18 @@ func TestValidateFormVariantsDefaultUnknown(t *testing.T) {
 
 	noVariants := &FormPresentationSpec{
 		JSONSchema:     JSONSchema(formValidationSchema),
-		DefaultVariant: "compact", // 无任何变体
+		DefaultVariant: "compact", // no variants at all
 	}
 	assert.Contains(t, variantCodes(t, noVariants), "form_variant_default_unknown")
 
-	// 合法 default：不产生诊断
+	// valid default: no diagnostics produced
 	valid := variantValidationForm()
 	valid.DefaultVariant = "compact"
 	assert.Empty(t, variantCodes(t, valid))
 }
 
 func TestValidateFormVariantsFieldRules(t *testing.T) {
-	// 字段键无法在 jsonSchema 解析（契约字段删除/改名后变体未同步）
+	// field key not resolvable in the jsonSchema (variant not synced after a contract field was removed/renamed)
 	stale := variantValidationForm()
 	stale.Variants[1].Fields = []FormVariantFieldSpec{{Key: "removed", Widget: FormWidgetInput}}
 	codes := variantCodes(t, stale)
@@ -109,8 +109,8 @@ func TestValidateFormVariantsFieldRules(t *testing.T) {
 }
 
 func TestValidateFormVariantsIllegalOverride(t *testing.T) {
-	// UnknownKeys 由 FormVariantFieldSpec.UnmarshalJSON 填充；此处直接
-	// 构造以验证诊断规则本身。
+	// UnknownKeys is populated by FormVariantFieldSpec.UnmarshalJSON; here it is
+	// constructed directly to verify the diagnostic rule itself.
 	form := variantValidationForm()
 	form.Variants[1].Fields[0].UnknownKeys = []string{"required", "visible"}
 	codes := variantCodes(t, form)
@@ -130,7 +130,7 @@ func TestValidateFormVariantsWidgetAndWidth(t *testing.T) {
 	assert.Contains(t, variantCodes(t, badWidget), "form_widget_invalid")
 
 	badType := variantValidationForm()
-	badType.Variants[1].Fields[0].Widget = FormWidgetNumber // name 是 string
+	badType.Variants[1].Fields[0].Widget = FormWidgetNumber // name is a string
 	assert.Contains(t, variantCodes(t, badType), "form_widget_incompatible")
 
 	badWidth := variantValidationForm()
@@ -142,26 +142,26 @@ func TestValidateFormVariantsGroupRules(t *testing.T) {
 	dupGroup := variantValidationForm()
 	dupGroup.Variants[1].Groups = []FormGroupSpec{
 		{Key: "base", Fields: []string{"name"}},
-		{Key: "base", Fields: []string{"count"}}, // 重复组 key
+		{Key: "base", Fields: []string{"count"}}, // duplicate group key
 	}
 	assert.Contains(t, variantCodes(t, dupGroup), "form_group_key_duplicate")
 
 	dupField := variantValidationForm()
 	dupField.Variants[1].Groups = []FormGroupSpec{
-		{Key: "base", Fields: []string{"name", "name"}}, // 组内字段重复声明
+		{Key: "base", Fields: []string{"name", "name"}}, // duplicate field declaration within the group
 	}
 	assert.Contains(t, variantCodes(t, dupField), "form_group_field_duplicate")
 
 	conflict := variantValidationForm()
 	conflict.Variants[1].Groups = []FormGroupSpec{
 		{Key: "g1", Fields: []string{"name"}},
-		{Key: "g2", Fields: []string{"name"}}, // 同一字段跨组
+		{Key: "g2", Fields: []string{"name"}}, // same field across groups
 	}
 	assert.Contains(t, variantCodes(t, conflict), "form_group_field_conflict")
 
 	undeclared := variantValidationForm()
 	undeclared.Variants[1].Groups = []FormGroupSpec{
-		{Key: "g", Fields: []string{"flag"}}, // 不在基础 fields，也不在本变体 fields
+		{Key: "g", Fields: []string{"flag"}}, // in neither the base fields nor this variant's fields
 	}
 	for _, diag := range ValidateFormPresentations(formValidationPage(undeclared)) {
 		if diag.Code == "form_group_field_unknown" {
@@ -170,7 +170,7 @@ func TestValidateFormVariantsGroupRules(t *testing.T) {
 	}
 	assert.Contains(t, variantCodes(t, undeclared), "form_group_field_unknown")
 
-	// 变体 fields 声明过的 key 允许进变体分组
+	// keys declared in the variant's fields may join variant groups
 	variantDeclared := variantValidationForm()
 	variantDeclared.Variants[1].Fields = append(variantDeclared.Variants[1].Fields, FormVariantFieldSpec{Key: "flag", Widget: FormWidgetSwitch})
 	variantDeclared.Variants[1].Groups = []FormGroupSpec{{Key: "g", Fields: []string{"name", "flag"}}}

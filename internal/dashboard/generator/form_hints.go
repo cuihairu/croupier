@@ -7,11 +7,11 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// x-ui-* 呈现 hints（docs/architecture/presentation-hints.md）→ FormFieldSpec
-// 派生逻辑，与前端 web/src/utils/schemaHints.ts 的 derivePresentationSpec 对齐，
-// 保证 SDK 作者声明的控件/标签在发布页与调试页表现一致。
+// x-ui-* presentation hints (docs/architecture/presentation-hints.md) -> FormFieldSpec
+// derivation logic, aligned with derivePresentationSpec in the frontend web/src/utils/schemaHints.ts,
+// so widgets/labels declared by SDK authors behave the same on published and debug pages.
 
-// hintWidget 校验 x-widget 是否为受控枚举内的合法值，非法值静默忽略。
+// hintWidget checks whether x-widget is a valid value within the controlled enum; invalid values are silently ignored.
 func hintWidget(raw string) spec.FormWidget {
 	switch spec.FormWidget(raw) {
 	case spec.FormWidgetInput,
@@ -45,8 +45,8 @@ func hintWidget(raw string) spec.FormWidget {
 	return ""
 }
 
-// hintLocalized 归一 x-label/x-placeholder/x-description：裸字符串按平台契约
-// 双语展开（zh-CN/en-US），对象形态兼容遗留短 key 后输出 canonical key。
+// hintLocalized normalizes x-label/x-placeholder/x-description: bare strings are expanded
+// bilingually per the platform contract (zh-CN/en-US); object forms tolerate legacy short keys and output canonical keys.
 func hintLocalized(raw json.RawMessage) spec.LocalizedText {
 	if len(raw) == 0 {
 		return nil
@@ -78,7 +78,7 @@ func hintLocalized(raw json.RawMessage) spec.LocalizedText {
 	return out
 }
 
-// fieldRoles 是 x-field-role 的受控取值域（D5 显式字段语义）。非法值静默忽略。
+// fieldRoles is the controlled value domain for x-field-role (D5 explicit field semantics). Invalid values are silently ignored.
 var fieldRoles = map[string]struct{}{
 	"identity": {},
 	"status":   {},
@@ -88,7 +88,7 @@ var fieldRoles = map[string]struct{}{
 	"quantity": {},
 }
 
-// hintFieldRole 校验 x-field-role 是否为受控枚举内的合法值，非法值返回空。
+// hintFieldRole checks whether x-field-role is a valid value within the controlled enum; invalid values return empty.
 func hintFieldRole(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -100,9 +100,9 @@ func hintFieldRole(raw string) string {
 	return raw
 }
 
-// hintFieldPerTarget 解析 x-field-per-target（D2 跨目标总量）：仅显式 true
-// 表示「该数量/金额按每个选中目标逐项计，批量确认框在目标数 >1 时另示总量」。
-// 非 true / 非法值一律视为未声明（不做语义猜测）。
+// hintFieldPerTarget parses x-field-per-target (D2 cross-target totals): only an explicit true
+// means "the quantity/amount is counted per selected target; the batch confirm dialog shows the total separately when target count >1".
+// Non-true / invalid values are treated as undeclared (no semantic guessing).
 func hintFieldPerTarget(raw json.RawMessage) bool {
 	b := rawBool(raw)
 	return b != nil && *b
@@ -117,8 +117,8 @@ func firstLocalizedStr(pairs map[string]json.RawMessage, keys ...string) string 
 	return ""
 }
 
-// hintEnumOptions 解析 x-enum-options：取值域以 schema enum 为准，hints 只补
-// 标签，因此非 string value 跳过（与前端 asEnumOptions 一致）。
+// hintEnumOptions parses x-enum-options: the value domain follows the schema enum; hints only
+// add labels, so non-string values are skipped (consistent with the frontend asEnumOptions).
 func hintEnumOptions(raw json.RawMessage) []spec.EnumOption {
 	if len(raw) == 0 {
 		return nil
@@ -160,10 +160,10 @@ func hintWidgetProps(raw json.RawMessage) map[string]json.RawMessage {
 	return props
 }
 
-// hintRemoteOptions 解析 x-options-source（F9 远程选项源）：functionId 必填
-// （缺失/空白静默忽略，与前端 asRemoteOptions 一致——发布页回退普通控件）；
-// labelPath/valuePath/searchParam 可选非空字符串。指针由渲染端消费
-// （支持 * 通配数组段），此处不校验函数存在性（运行时 RBAC 兜底降级）。
+// hintRemoteOptions parses x-options-source (F9 remote options source): functionId is required
+// (missing/blank is silently ignored, consistent with the frontend asRemoteOptions — published pages fall back to plain widgets);
+// labelPath/valuePath/searchParam are optional non-empty strings. Pointers are consumed by the
+// renderer (supporting * as an array segment wildcard); function existence is not validated here (runtime RBAC handles fallback degradation).
 func hintRemoteOptions(raw json.RawMessage) *spec.RemoteOptionsSpec {
 	if len(raw) == 0 {
 		return nil
@@ -189,8 +189,8 @@ func hintRemoteOptions(raw json.RawMessage) *spec.RemoteOptionsSpec {
 	return out
 }
 
-// hintCondition 解析受限可见性表达式（equals/notEquals/exists/all/any），
-// 仅允许表单内 JSON Pointer（/ 开头），深度上限与前端一致。
+// hintCondition parses restricted visibility expressions (equals/notEquals/exists/all/any);
+// only in-form JSON Pointers are allowed (starting with /), with the same depth limit as the frontend.
 func hintCondition(raw json.RawMessage) *spec.ConditionSpec {
 	return parseHintCondition(raw, 0)
 }
@@ -241,8 +241,8 @@ func parseHintCondition(raw json.RawMessage, depth int) *spec.ConditionSpec {
 	return nil
 }
 
-// hasEnumValues 判断 schema 节点是否声明非空 enum 数组。
-// 注意 enum 是数组而非对象，不能用 parseJSONObject 解析。
+// hasEnumValues reports whether the schema node declares a non-empty enum array.
+// Note: enum is an array, not an object, so it cannot be parsed with parseJSONObject.
 func hasEnumValues(prop map[string]json.RawMessage) bool {
 	raw := prop["enum"]
 	if len(raw) == 0 {
@@ -255,8 +255,8 @@ func hasEnumValues(prop map[string]json.RawMessage) bool {
 	return len(values) > 0
 }
 
-// defaultWidgetForSchema 按 schema 类型推导缺省控件（x-widget 缺省时），
-// 补齐 date/time/array(enum) 分支；无匹配返回空（交给渲染端默认）。
+// defaultWidgetForSchema infers the default widget from the schema type (when x-widget is absent),
+// covering date/time/array(enum) branches; returns empty when nothing matches (renderer default takes over).
 func defaultWidgetForSchema(prop map[string]json.RawMessage) spec.FormWidget {
 	switch schemaTypeFromObject(prop) {
 	case "integer", "number":

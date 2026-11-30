@@ -7,7 +7,7 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/sdks/go/pkg/pb/croupier/sdk/v1"
 )
 
-// F15：provider 侧入站 payload 校验（按函数声明的 input schema）。
+// F15: provider-side inbound payload validation (against the function's declared input schema).
 func TestTCPManager_ValidateInboundPayload(t *testing.T) {
 	newManager := func(validate bool) *TCPManager {
 		config := ClientConfig{ValidateInputPayloads: validate}

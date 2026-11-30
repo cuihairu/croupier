@@ -23,9 +23,9 @@ type CompositeInputAssignmentInput struct {
 }
 
 type CompositeSectionInput struct {
-	// Key 区块唯一标识（同函数多实例区分；缺省=函数 id sanitize）。
+	// Key unique section identifier (distinguishes multiple instances of the same function; default = sanitized function id).
 	Key string
-	// Group 弹窗分组（dialog 区块渲染进同一弹窗；tab 区块渲染进同一 Tabs）。
+	// Group dialog grouping (dialog sections render into the same dialog; tab sections render into the same Tabs).
 	Group      string
 	FunctionID string
 	View       string // table|fields|form|actions|toolbar
@@ -34,36 +34,36 @@ type CompositeSectionInput struct {
 	AutoRun    bool
 	RefreshOn  []string
 	Display    string // ""(inline) | dialog | tab
-	// Tab 页签标签（display=tab 时按标签聚合到 Tabs 对应页）。
+	// Tab tab label (with display=tab, sections aggregate into the matching Tabs page by label).
 	Tab string
-	// CardTitle 卡片分组标题（display=card：同 group 区块渲染进同一
-	// 卡片时的组标题；缺省回退组名）。
+	// CardTitle card group title (with display=card: the group title when sections of the
+	// same group render into one card; defaults to the group name).
 	CardTitle  string
 	RowActions []CompositeRowActionInput     // view=table
 	Toolbar    []CompositeToolbarActionInput // view=toolbar
-	// Columns 显式展示列覆盖（view=table）：nil=契约默认；空切片=隐藏全部。
+	// Columns explicit visible-column override (view=table): nil = contract default; empty slice = hide all.
 	Columns []string
-	// Pagination 显式分页覆盖（view=table）：nil=生成器默认（组合页无资源
-	// 语义上下文，恒为 nil 即关闭）；非 nil 且 Enabled=true 时原样落位，
-	// 使编辑器可在发布态表格上开启服务端分页。
+	// Pagination explicit pagination override (view=table): nil = generator default (composite
+	// pages have no resource-semantic context, always nil i.e. off); non-nil with Enabled=true
+	// is placed as-is, letting the editor enable server-side pagination on published tables.
 	Pagination *spec.PaginationSpec
-	// Selection 显式行选择配置（view=table，D2 批量目标核对）：nil 或
-	// Multiple=false 保持既有单选 radio；Multiple=true 原样落位，发布态
-	// 表格启用 checkbox 多选与选择栏（生成器不推导身份列，渲染端按
-	// Selection.IdentityKey → Table.IdentityKey 顺序取行标识）。
+	// Selection explicit row-selection config (view=table, D2 batch target check): nil or
+	// Multiple=false keeps the existing single-select radio; Multiple=true is placed as-is,
+	// enabling checkbox multi-select and the selection bar on published tables (the generator
+	// does not infer an identity column; the renderer resolves it as Selection.IdentityKey -> Table.IdentityKey).
 	Selection *spec.CompositeSelectionSpec
 	OnSuccess []string
-	// Events 通用事件绑定（发布触发点）。
+	// Events generic event bindings (publish trigger points).
 	Events []spec.CompositeEventBinding
-	// VisibleWhen 区块级条件显示（按页面状态求值，false 时不渲染）。
+	// VisibleWhen section-level conditional visibility (evaluated against page state; not rendered when false).
 	VisibleWhen *spec.ConditionSpec
-	// CascadePolicy refreshOn 级联失败策略（clear|keep|pause；空=pause）。
+	// CascadePolicy refreshOn cascade failure policy (clear|keep|pause; empty = pause).
 	CascadePolicy string
-	// InputAssignments 显式参数映射（覆盖自动映射的同名 target）。
+	// InputAssignments explicit parameter mapping (overrides auto-mapped entries with the same target).
 	InputAssignments []spec.InputAssignment
 }
 
-// CompositeRowActionInput 表格行操作输入。
+// CompositeRowActionInput is a table row action input.
 type CompositeRowActionInput struct {
 	Label         string
 	TargetSection string
@@ -72,7 +72,7 @@ type CompositeRowActionInput struct {
 	Chain         []spec.CompositeActionStep
 }
 
-// CompositeToolbarActionInput 工具栏按钮输入。
+// CompositeToolbarActionInput is a toolbar button input.
 type CompositeToolbarActionInput struct {
 	Label         string
 	TargetSection string
@@ -81,13 +81,13 @@ type CompositeToolbarActionInput struct {
 	Chain         []spec.CompositeActionStep
 }
 
-// GenerateCompositePage 生成自由组合页：每区块绑定一个函数
-// （table=查询列表 / fields=详情键值 / form=输入操作 / actions=按钮组），
-// 区块间通过 page_state 联动——函数输出写 stateKey（OutputAssignment），
-// 依赖区块声明 RefreshOn 在状态变化时自动重跑。
+// GenerateCompositePage generates a free-form composite page: each section binds one
+// function (table = query list / fields = detail key-value / form = input action / actions
+// = button group); sections link via page_state — function output is written to stateKey
+// (OutputAssignment), and dependent sections declare RefreshOn to re-run on state change.
 //
-// selector 骨架按函数契约生成：必填输入映射 page_state（联动键或区块 key），
-// 输出映射 {stateKey: section.key}。
+// The selector skeleton is generated from the function contract: required inputs map to
+// page_state (linkage key or section key), outputs map to {stateKey: section.key}.
 func GenerateCompositePage(
 	pageKey string,
 	inputs []CompositeSectionInput,
@@ -145,18 +145,18 @@ func GenerateCompositePage(
 			OnSuccessRefresh: in.OnSuccess,
 			Events:           in.Events,
 		}
-		// 页签标签（display=tab）：系统默认语言单条目（同 Title 模式）
+		// Tab label (display=tab): single entry in the system default language (same pattern as Title)
 		if t := strings.TrimSpace(in.Tab); t != "" {
 			section.Tab = spec.LocalizedText{locale: t}
 		}
-		// 卡片分组标题（display=card）：同 Tab 模式单条目
+		// Card group title (display=card): single entry, same pattern as Tab
 		if ct := strings.TrimSpace(in.CardTitle); ct != "" {
 			section.CardTitle = spec.LocalizedText{locale: ct}
 		}
-		// 区块级条件显示（编辑器透传，生成器不做语义校验——发布校验统一
-		// 在 validatePublishableCompositePage）。
+		// Section-level conditional visibility (passed through from the editor; the generator
+		// performs no semantic validation — publish validation is centralized in validatePublishableCompositePage).
 		section.VisibleWhen = in.VisibleWhen
-		// 级联失败策略（U9）：编辑器透传，渲染端按策略处理上游失败。
+		// Cascade failure policy (U9): passed through from the editor; the renderer handles upstream failures per policy.
 		section.CascadePolicy = in.CascadePolicy
 		if len(in.Toolbar) > 0 {
 			tb := &spec.CompositeToolbarSpec{}
@@ -197,18 +197,18 @@ func GenerateCompositePage(
 					}
 					lv.Columns = columns
 				}
-				// D3：可排序列按数据类型机械标注（number/datetime 有明确序），
-				// 不依赖资源语义上下文——与分页/行选择的 opt-in 不同，排序不
-				// 构成对绑定函数的隐式请求假设：未启用服务端分页时排序在渲染
-				// 端本地完成，启用后才随分页一并下推 sortBy/sortOrder。
+				// D3: sortable columns are marked mechanically by data type (number/datetime have a
+				// clear order) without relying on resource-semantic context — unlike pagination/row
+				// selection (opt-in), sorting does not imply an implicit request assumption about the
+				// bound function: pagination off = local sorting; on = sortBy/sortOrder pushed down with it.
 				for i := range lv.Columns {
 					if dt := lv.Columns[i].DataType; dt == "number" || dt == "datetime" {
 						lv.Columns[i].Sortable = true
 					}
 				}
-				// 显式分页配置优先于契约推导：组合页无资源语义上下文，
-				// 推导结果恒为 nil（服务端分页关闭），编辑器开启的分页
-				// 配置由此落位到发布态区块。
+				// Explicit pagination config takes precedence over contract inference: composite pages
+				// have no resource-semantic context, so the inferred result is always nil (server-side
+				// pagination off); editor-enabled pagination is placed into the published section here.
 				pagination := lv.Pagination
 				if in.Pagination != nil {
 					pagination = in.Pagination
@@ -223,8 +223,8 @@ func GenerateCompositePage(
 			}
 		}
 		if view == "table" && len(in.RowActions) > 0 {
-			// view == "table" 时上方 buildListViewFromContract 的所有返回路径均非 nil
-			// （defaultListView 兜底），section.Table 必已赋值，nil 防御分支为死代码，已删除。
+			// For view == "table", all return paths from buildListViewFromContract above are non-nil
+			// (defaultListView fallback), so section.Table is always assigned; the nil guard was dead code, removed.
 			for _, ra := range in.RowActions {
 				section.Table.RowActions = append(section.Table.RowActions, spec.CompositeRowAction{
 					Label:         spec.LocalizedText{locale: ra.Label},
@@ -236,7 +236,7 @@ func GenerateCompositePage(
 			}
 		}
 		if view == "form" || view == "actions" {
-			// 弹窗/行内表单渲染需要输入 schema（FormPresentationSpec）
+			// Dialog/inline form rendering requires the input schema (FormPresentationSpec)
 			if fp := buildFormFromContract(contract); fp != nil {
 				section.Form = fp
 			}
@@ -254,7 +254,7 @@ func GenerateCompositePage(
 		selectors := &spec.BindingSelectors{}
 		if len(contract.InputSchema) > 0 {
 			selectors.Input = compositeInputSelector(spec.JSONSchema(contract.InputSchema))
-			// 显式参数映射：按 target 覆盖自动映射（P0 数据流显式契约）
+			// Explicit parameter mapping: override auto-mapped entries by target (P0 explicit data-flow contract)
 			for _, ia := range in.InputAssignments {
 				assign := ia
 				replaced := false
@@ -299,7 +299,7 @@ func GenerateCompositePage(
 	}, true
 }
 
-// defaultCompositeView 按函数能力推导默认视图。
+// defaultCompositeView infers the default view from function capability.
 func defaultCompositeView(c *model.FunctionContract) string {
 	switch c.Capability.String() {
 	case "collection_query":
@@ -311,7 +311,7 @@ func defaultCompositeView(c *model.FunctionContract) string {
 	}
 }
 
-// compositeUsage 按视图推导 binding usage。
+// compositeUsage infers binding usage from the view.
 func compositeUsage(view string) spec.PageBindingUsage {
 	switch view {
 	case "table", "fields":
@@ -321,12 +321,12 @@ func compositeUsage(view string) spec.PageBindingUsage {
 	}
 }
 
-// compositeInputSelector：必填字段缺省映射 form 同名路径。
-// 区块执行时渲染层把「本区块表单值 + 编辑器显式 override」合并进
-// context.form 发送（CompositeRenderer.runSection），缺省源因此是 form
-// 而非 page_state——page_state 只承载区块输出，且空 path 语义是把整个
-// state 对象灌进目标参数（标量参数必 422）。跨区块联动仍由编辑器显式
-// inputAssignments（page_state + 完整 path）按 target 覆盖本缺省映射。
+// compositeInputSelector: required fields default to mapping the same-named form path.
+// When a section executes, the renderer merges "this section's form values + explicit editor
+// overrides" into context.form and sends it (CompositeRenderer.runSection), so the default
+// source is form rather than page_state — page_state only carries section output, and an
+// empty path means pouring the whole state object into the target parameter (scalars always 422).
+// Cross-section linkage still relies on explicit editor inputAssignments (page_state + full path) overriding this default by target.
 func compositeInputSelector(schema spec.JSONSchema) spec.SelectorAST {
 	ast := spec.SelectorAST{}
 	for _, target := range sortedRequired(requiredProperties(schema)) {
@@ -342,10 +342,10 @@ func compositeInputSelector(schema spec.JSONSchema) spec.SelectorAST {
 	return ast
 }
 
-// requiredProperties 提取顶层 required 字段名。
+// requiredProperties extracts top-level required field names.
 func requiredProperties(schema spec.JSONSchema) map[string]bool {
 	out := map[string]bool{}
-	// required 为混合数组时逐元素容错（仅收字符串项），非法形态整体返回空
+	// Tolerate a mixed required array element-by-element (accept only string items); return empty on invalid shapes
 	var envelope struct {
 		Required []any `json:"required"`
 	}
@@ -360,12 +360,12 @@ func requiredProperties(schema spec.JSONSchema) map[string]bool {
 	return out
 }
 
-// compositeOutputAssignments：输出根/常用字段写 stateKey=sectionKey，
-// 供下游区块（RefreshOn: [sectionKey]）消费。
+// compositeOutputAssignments: the output root / common fields are written to stateKey=sectionKey
+// for downstream sections (RefreshOn: [sectionKey]) to consume.
 func compositeOutputAssignments(c *model.FunctionContract, view, sectionKey string) []spec.OutputAssignment {
-	// 统一 object：页面状态以整个响应对象存储（table 视图在渲染层
-	// 读 data.items）。collection shape 要求 schema 顶层是数组，与
-	// 业务函数的 {items,total} 包装形态不符，会被发布校验拒绝。
+	// Always object: page state stores the whole response object (the table view reads
+	// data.items in the renderer). The collection shape requires the schema top level to be an
+	// array, which does not match the {items,total} wrapper of business functions and is rejected by publish validation.
 	_ = view
 	return []spec.OutputAssignment{
 		{StateKey: sectionKey, Source: "", Shape: spec.OutputShapeObject},

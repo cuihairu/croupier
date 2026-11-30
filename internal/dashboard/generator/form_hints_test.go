@@ -9,7 +9,7 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// form_hints.go：x-ui-* hints 派生 + 类型缺省控件（与前端 schemaHints.ts 对齐）
+// form_hints.go: x-ui-* hints derivation + type-based default widgets (aligned with the frontend schemaHints.ts)
 
 func TestBuildFormFieldsHints(t *testing.T) {
 	fields := deriveFormFieldsForTest(t, spec.JSONSchema(`{
@@ -34,7 +34,7 @@ func TestBuildFormFieldsHints(t *testing.T) {
 	}
 
 	channel := byKey["channel"]
-	// SUI-025：派生不再下发 humanize label 兜底（渲染端 F5 兜底负责显示）
+	// SUI-025: derivation no longer emits a humanize label fallback (renderer F5 fallback handles display)
 	assert.Nil(t, channel.Label)
 	assert.Equal(t, spec.FormWidgetSelect, channel.Widget)
 	require.Len(t, channel.EnumOptions, 2)
@@ -65,13 +65,13 @@ func TestBuildFormFieldsHints(t *testing.T) {
 	assert.Equal(t, 6, playerId.Width)
 	assert.Equal(t, 2, playerId.Order)
 
-	// 非法 x-widget 静默忽略：payload 是 string → 退回 Input 缺省（无 widget）
+	// Invalid x-widget is silently ignored: payload is a string -> falls back to the Input default (no widget)
 	payload := byKey["payload"]
 	assert.Empty(t, payload.Widget)
 }
 
-// TestBuildFormFieldsFieldSemantics：D5 x-field-role / x-field-unit 派生
-// FormFieldSpec.Role/Unit；非法 role 静默忽略；unit 裸串与对象形态都归一。
+// TestBuildFormFieldsFieldSemantics: D5 x-field-role / x-field-unit derive FormFieldSpec.Role/Unit;
+// invalid roles are silently ignored; both bare-string and object unit forms are normalized.
 func TestBuildFormFieldsFieldSemantics(t *testing.T) {
 	fields := deriveFormFieldsForTest(t, spec.JSONSchema(`{
 		"type":"object",
@@ -129,19 +129,19 @@ func TestBuildFormFieldsHintOrder(t *testing.T) {
 
 func TestHintLocalizedShortKeys(t *testing.T) {
 	require.Nil(t, hintLocalized(nil))
-	// 遗留短 key 归一为 canonical BCP47
+	// Legacy short keys normalized to canonical BCP47
 	got := hintLocalized([]byte(`{"zh":"label","en":"label-en"}`))
 	require.NotNil(t, got)
 	assert.Equal(t, "label", got["zh-CN"])
 	assert.Equal(t, "label-en", got["en-US"])
-	// 空串
+	// Empty string
 	require.Nil(t, hintLocalized([]byte(`""`)))
 }
 
 func TestHintConditionDepthAndValidation(t *testing.T) {
-	// path 不以 / 开头 → 忽略
+	// path not starting with / -> ignored
 	assert.Nil(t, hintCondition([]byte(`{"kind":"equals","path":"foo","value":1}`)))
-	// all 嵌套
+	// all nesting
 	got := hintCondition([]byte(`{"kind":"all","conditions":[
 		{"kind":"exists","path":"/a"},
 		{"kind":"notEquals","path":"/b","value":"x"}
@@ -151,7 +151,7 @@ func TestHintConditionDepthAndValidation(t *testing.T) {
 	require.Len(t, got.Conditions, 2)
 }
 
-// U4：x-options-source 服务端派生（与前端 asRemoteOptions 行为对齐）。
+// U4: server-side derivation of x-options-source (behavior aligned with the frontend asRemoteOptions).
 func TestBuildFormFieldsRemoteOptions(t *testing.T) {
 	fields := deriveFormFieldsForTest(t, spec.JSONSchema(`{
 		"type":"object",
@@ -175,7 +175,7 @@ func TestBuildFormFieldsRemoteOptions(t *testing.T) {
 		byKey[f.Key] = f
 	}
 
-	// 完整四字段派生
+	// All four fields derived
 	playerID := byKey["playerId"]
 	require.NotNil(t, playerID.RemoteOptions)
 	assert.Equal(t, "player.list", playerID.RemoteOptions.FunctionID)
@@ -184,13 +184,13 @@ func TestBuildFormFieldsRemoteOptions(t *testing.T) {
 	assert.Equal(t, "keyword", playerID.RemoteOptions.SearchParam)
 	assert.Equal(t, spec.FormWidgetSelect, playerID.Widget, "widget 名仍由 x-widget 决定")
 
-	// functionId trim；空白可选字段忽略（不落 omitempty 空 key）
+	// functionId trimmed; blank optional fields ignored (no empty omitempty key emitted)
 	serverID := byKey["serverId"]
 	require.NotNil(t, serverID.RemoteOptions)
 	assert.Equal(t, "server.list", serverID.RemoteOptions.FunctionID)
 	assert.Empty(t, serverID.RemoteOptions.LabelPath)
 
-	// functionId 缺失 / 非对象 → 静默忽略（发布页回退普通控件）
+	// Missing functionId / non-object -> silently ignored (published page falls back to a plain widget)
 	assert.Nil(t, byKey["broken"].RemoteOptions)
 	assert.Nil(t, byKey["notObject"].RemoteOptions)
 }

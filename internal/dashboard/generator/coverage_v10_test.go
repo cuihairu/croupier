@@ -11,7 +11,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// form_hints.go 未覆盖分支
+// form_hints.go uncovered branches
 // ---------------------------------------------------------------------------
 
 func TestHintLocalizedNonStringNonObjectV10(t *testing.T) {
@@ -28,7 +28,7 @@ func TestHintEnumOptionsMalformedPayloadV10(t *testing.T) {
 }
 
 func TestHintEnumOptionsItemShapesV10(t *testing.T) {
-	// 非对象元素 / 缺 value / 缺 label 全部跳过，最终回落 nil。
+	// Non-object items / missing value / missing label are all skipped, ending in nil.
 	assert.Nil(t, hintEnumOptions(json.RawMessage(`[123]`)))
 	assert.Nil(t, hintEnumOptions(json.RawMessage(`[{"label":{"zh-CN":"x"}}]`)))
 	assert.Nil(t, hintEnumOptions(json.RawMessage(`[{"value":"a"}]`)))
@@ -46,13 +46,13 @@ func TestHintWidgetPropsShapesV10(t *testing.T) {
 }
 
 func TestParseHintConditionEdgeCasesV10(t *testing.T) {
-	assert.Nil(t, parseHintCondition(json.RawMessage(`"plain-string"`), 0))                // 非对象
-	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"equals","path":"/a"}`), 0)) // 缺 value
-	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"exists","path":"a"}`), 0))  // path 非指针
-	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"all"}`), 0))                // 缺 conditions
+	assert.Nil(t, parseHintCondition(json.RawMessage(`"plain-string"`), 0))                // not an object
+	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"equals","path":"/a"}`), 0)) // missing value
+	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"exists","path":"a"}`), 0))  // path not a pointer
+	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"all"}`), 0))                // missing conditions
 	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"any","conditions":123}`), 0))
-	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"all","conditions":[123]}`), 0)) // 子条件全非法
-	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"weird"}`), 0))                  // 未知 kind
+	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"all","conditions":[123]}`), 0)) // all sub-conditions invalid
+	assert.Nil(t, parseHintCondition(json.RawMessage(`{"kind":"weird"}`), 0))                  // unknown kind
 }
 
 func TestHasEnumValuesNonArrayV10(t *testing.T) {
@@ -70,7 +70,7 @@ func TestRawBoolNonBoolPayloadV10(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// generator.go 未覆盖分支
+// generator.go uncovered branches
 // ---------------------------------------------------------------------------
 
 func TestBuildFormFieldsDescriptionAndWidgetPropsV10(t *testing.T) {
@@ -84,7 +84,7 @@ func TestBuildFormFieldsDescriptionAndWidgetPropsV10(t *testing.T) {
 }
 
 func TestOperationPageKeyUnsanitizableFunctionV10(t *testing.T) {
-	// FunctionID 全为非法字符 → sanitize 后为空 → 回落 "unbound"。
+	// FunctionID is all invalid characters -> empty after sanitize -> falls back to "unbound".
 	key := operationPageKey(spec.OperationSpec{FunctionID: "!!!"}, GenerateOptions{})
 	assert.Contains(t, key, "unbound")
 }
@@ -97,11 +97,11 @@ func TestBuildDimensionsDatetimeCoercedToDateV10(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// resource_generator.go 未覆盖分支
+// resource_generator.go uncovered branches
 // ---------------------------------------------------------------------------
 
 func TestResourceBindingNoSelectorsV10(t *testing.T) {
-	// 无输入输出 schema：selector 为空时提前返回、不带 Selectors。
+	// No input/output schema: returns early with an empty selector, without Selectors.
 	binding := resourceBinding(&model.FunctionContract{FunctionID: "demo.empty"}, "query", spec.BindingUsageQuery, nil)
 	assert.Equal(t, "query", binding.ID)
 	assert.Nil(t, binding.Selectors)
@@ -142,24 +142,24 @@ func TestBuildListViewFromContractFilterableColumnV10(t *testing.T) {
 func TestBuildInlineResourceActionSelectorReplaceFailsV10(t *testing.T) {
 	semantics := &model.CapabilitySemantics{IdentityField: "id"}
 
-	// 说明：schemaCanBind* 会 TrimSpace 目标字段，而 replaceSelectorSource 也
-	// 对 IdentityInput 做同样的 TrimSpace，两侧归一后必然相等，因此
-	// 573/584/606 的"替换失败"分支在 CanBind 通过的前提下不可达；这里用
-	// 带空白的字段名触发 CanBind 失败路径（TrimSpace 后属性缺失）。
+	// Note: schemaCanBind* TrimSpaces the target field and replaceSelectorSource does
+	// the same to IdentityInput, so the normalized sides are always equal; the
+	// "replace failed" branches at 573/584/606 are unreachable when CanBind passes.
+	// Here a whitespace-padded field name triggers the CanBind failure path (property missing after TrimSpace).
 	_, placement, ok := buildInlineResourceActionSelector(&model.FunctionContract{
 		InputSchema: model.JSON(`{"type":"object","properties":{" id ":{"type":"string"}},"required":[" id "]}`),
 	}, semantics, resourceActionSemantic{Subject: "resource_item", IdentityInput: "/ id "})
 	assert.False(t, ok)
 	assert.Empty(t, placement)
 
-	// identity + 附加字段分支：trim 后属性缺失。
+	// identity + extra field branch: property missing after trim.
 	_, placement, ok = buildInlineResourceActionSelector(&model.FunctionContract{
 		InputSchema: model.JSON(`{"type":"object","properties":{" id ":{"type":"string"},"reason":{"type":"string"}},"required":[" id ","reason"]}`),
 	}, semantics, resourceActionSemantic{Subject: "resource_item", IdentityInput: "/ id "})
 	assert.False(t, ok)
 	assert.Empty(t, placement)
 
-	// resource_selection 分支：trim 后属性缺失。
+	// resource_selection branch: property missing after trim.
 	_, placement, ok = buildInlineResourceActionSelector(&model.FunctionContract{
 		InputSchema: model.JSON(`{"type":"object","properties":{" ids ":{"type":"array","items":{"type":"string"}}},"required":[" ids "]}`),
 	}, semantics, resourceActionSemantic{Subject: "resource_selection", IdentityInput: "/ ids "})
@@ -178,7 +178,7 @@ func TestResolvePaginationFieldsPageSizeNotInSchemaV10(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// composite_generator.go 显式 InputAssignments 覆盖/追加
+// composite_generator.go explicit InputAssignments override/append
 // ---------------------------------------------------------------------------
 
 func TestGenerateCompositePageInputAssignmentOverridesV10(t *testing.T) {
@@ -191,8 +191,8 @@ func TestGenerateCompositePageInputAssignmentOverridesV10(t *testing.T) {
 			FunctionID: "demo.report",
 			View:       "fields",
 			InputAssignments: []spec.InputAssignment{
-				{Target: "/date", Source: spec.ValueSource{Kind: spec.SourceForm, Path: "/date"}},   // 覆盖自动映射
-				{Target: "/extra", Source: spec.ValueSource{Kind: spec.SourceForm, Path: "/extra"}}, // 追加
+				{Target: "/date", Source: spec.ValueSource{Kind: spec.SourceForm, Path: "/date"}},   // overrides the auto mapping
+				{Target: "/extra", Source: spec.ValueSource{Kind: spec.SourceForm, Path: "/extra"}}, // appended
 			},
 		},
 	}, []*model.FunctionContract{contract}, GenerateOptions{})

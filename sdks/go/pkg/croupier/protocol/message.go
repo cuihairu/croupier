@@ -170,7 +170,7 @@ const (
 	MsgGetTaskResultRequest      = 0x050107
 	MsgGetTaskResultResponse     = 0x050108
 
-	// Provider file push (F：文件下发原语，hotpatch P1 传输层)
+	// Provider file push (F: file push primitive, hotpatch P1 transport layer)
 	MsgProviderFilePushRequest  = 0x050109
 	MsgProviderFilePushResponse = 0x05010A
 )

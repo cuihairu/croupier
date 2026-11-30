@@ -80,8 +80,8 @@ func EvaluateBinding(
 			"bindingContracts."+bindingID+".functionVersion",
 		))
 	}
-	// digest 为空 = 发布于 digest 机制之前的旧快照——无法比对，
-	// 视为兼容跳过（否则旧页面在新代码下恒为 stale 被误阻断）。
+	// Empty digest = an old snapshot published before the digest mechanism
+	// existed, so nothing can be compared; skip as compatible (otherwise old pages would always be stale and wrongly blocked on new code).
 	if c := strings.TrimSpace(contract.InputSchemaDigest); c != "" && !digestMatch(fn.InputSchema, c) {
 		out = append(out, bindingFreshnessDiagnostic(
 			bindingID,
@@ -156,9 +156,9 @@ func selectorFreshnessDiagnostics(
 	if binding.Selectors == nil {
 		return nil
 	}
-	// 旧 schema 传 prev 列（上一次注册的 schema）：SelectorStaleDiagnostics
-	// 据此产出字段 rename 候选诊断（FieldRenameCandidate）；prev 为空
-	// （首次注册/功能上线前的存量行）时 diff 为空集，行为与传 nil 一致。
+	// The old schema passes the prev columns (the previously registered
+	// schema): SelectorStaleDiagnostics derives field rename candidate
+	// diagnostics (FieldRenameCandidate) from them; empty prev (first registration / pre-launch legacy rows) yields an empty diff, matching nil behavior.
 	rawDiags := spec.SelectorStaleDiagnostics(
 		binding.Selectors.Input,
 		binding.Selectors.Output,
@@ -209,7 +209,7 @@ func bindingFreshnessDiagnostic(
 	}
 }
 
-// digestRawBytes 原始字节 digest（旧快照在发布时存的算法）。
+// digestRawBytes computes the raw-byte digest (the algorithm old snapshots stored at publish time).
 func digestRawBytes(raw []byte) string {
 	if len(raw) == 0 {
 		return ""
@@ -218,13 +218,13 @@ func digestRawBytes(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// digestMatch 兼容比对：canonical 或原始字节 digest 任一命中即视为
-// 一致——旧快照（发布时存原始字节 digest）与新快照（canonical）都能
-// 正确比对；schema 语义不变时永不误判 stale。
+// digestMatch compares compatibly: a hit on either the canonical or the
+// raw-byte digest counts as a match, so old snapshots (raw-byte digest at
+// publish time) and new ones (canonical) both compare correctly; a semantically unchanged schema is never falsely stale.
 func digestMatch(schema []byte, stored string) bool {
 	stored = strings.TrimSpace(stored)
 	if stored == "" {
-		return true // 旧快照无 digest：视为兼容
+		return true // old snapshot without a digest: treat as compatible
 	}
 	if digestRaw(schema) == stored {
 		return true
@@ -232,25 +232,25 @@ func digestMatch(schema []byte, stored string) bool {
 	return digestRawBytes(schema) == stored
 }
 
-// MatchesDigest 是 digestMatch 的导出包装：sync-selectors 用它验证
-// FunctionSpec 的 previous schema 是否与 binding 发布时点的快照一致
-// （一致时 prev diff 的 rename 候选才标 confidence=high）。
+// MatchesDigest is the exported wrapper of digestMatch: sync-selectors uses
+// it to verify that a FunctionSpec's previous schema matches the snapshot
+// from when the binding was published (only then are prev diff rename candidates marked confidence=high).
 func MatchesDigest(schema []byte, stored string) bool { return digestMatch(schema, stored) }
 
-// CanonicalDigest 计算语义化（canonical）JSON digest，供发布端与
-// 校验端共用：JSON 解析后按字典序重排键再序列化哈希——同一 schema 的
-// 不同字节形态（键序/空格，六语言 SDK 各自序列化）digest 恒定。
+// CanonicalDigest computes the semantic (canonical) JSON digest shared by
+// publisher and validator: parse the JSON, re-sort keys lexicographically,
+// then serialize and hash — the digest is constant across byte forms of the same schema (key order/whitespace; each of the six SDKs serializes its own way).
 func CanonicalDigest(raw []byte) string { return digestRaw(raw) }
 
-// marshalCanonical 是 canonical JSON 序列化的可注入缝隙（生产实现为
-// json.Marshal）。canonicalizeJSON 的产物只含 map/slice/string/bool/
-// float64/nil，json.Marshal 对其不存在失败输入，错误分支仅能通过测试注入触达。
+// marshalCanonical is the injectable seam for canonical JSON serialization
+// (production uses json.Marshal). canonicalizeJSON output only contains
+// map/slice/string/bool/float64/nil, for which json.Marshal has no failing input; the error branch is only reachable via test injection.
 var marshalCanonical = func(v interface{}) ([]byte, error) { return json.Marshal(v) }
 
-// digestRaw 计算语义化（canonical）digest：JSON 解析后按字典序重排键再
-// 序列化哈希。原始字节哈希不可用——六语言 SDK 对同一 schema 的 JSON
-// 字节序不同（键序/空格），字节比较会导致"形状一致却被判 stale"。
-// 解析失败（非 JSON）时回退原始字节哈希以保持可确定性。
+// digestRaw computes the semantic (canonical) digest: parse the JSON, sort
+// keys lexicographically, then serialize and hash. Raw bytes are unusable —
+// the six SDKs emit different byte orders (key order/whitespace) for the
+// same schema, so byte comparison flags "same shape but stale"; non-JSON parse failures fall back to the raw-byte hash to stay deterministic.
 func digestRaw(raw []byte) string {
 	if len(raw) == 0 {
 		return ""
@@ -269,8 +269,8 @@ func digestRaw(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// canonicalizeJSON 递归排序 map 键（json.Marshal 对 map[string]X 按
-// 字典序输出），并将 json.Number 保留原文本以避免数值精度扰动。
+// canonicalizeJSON recursively sorts map keys (json.Marshal emits
+// map[string]X in lexicographic order) and keeps json.Number as its original text to avoid numeric precision drift.
 func canonicalizeJSON(v interface{}) interface{} {
 	switch t := v.(type) {
 	case map[string]interface{}:

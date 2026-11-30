@@ -13,9 +13,9 @@ func buildFormFromContract(contract *model.FunctionContract) *spec.FormPresentat
 		return nil
 	}
 	schema := spec.JSONSchema(contract.InputSchema)
-	// 与 operation/task/report 页同一默认派生（SUI-025，deriveFormPresentation）：
-	// hints（x-ui-*）+ 类型缺省控件 + 分组/layout hints，保证同一函数在各页型
-	// 表单与调试页表现一致。
+	// Same default derivation as the operation/task/report pages (SUI-025, deriveFormPresentation):
+	// hints (x-ui-*) + type-defaulted controls + group/layout hints, so the same
+	// function behaves consistently across page forms and debug pages.
 	derived := deriveFormPresentation(schema)
 	form := spec.DefaultFormPresentation(schema)
 	form.Layout = derived.layout
@@ -39,9 +39,9 @@ func buildUpdateFormFromContract(contract *model.FunctionContract, semantics *mo
 	return form
 }
 
-// schemaCanBindIdentityPlusFields 校验 action 输入是否为「identity 必填字段 +
-// 任意附加字段」形态：identity 可由 row 注入、附加字段留给用户表单。
-// 附加字段全部可选时不构成安全风险；含其他必填字段也可（表单会收集）。
+// schemaCanBindIdentityPlusFields checks whether the action input is shaped as
+// "required identity field + arbitrary extra fields": identity can be injected from the row, extra
+// fields are left to the user form. Fully optional extra fields are not a security risk; extra required fields are allowed (the form collects them).
 func schemaCanBindIdentityPlusFields(schema spec.JSONSchema, identityField string) bool {
 	identityField = strings.TrimSpace(identityField)
 	if identityField == "" {
@@ -58,7 +58,7 @@ func schemaCanBindIdentityPlusFields(schema spec.JSONSchema, identityField strin
 	if _, ok := properties[identityField]; !ok {
 		return false
 	}
-	// identity 必须是必填（否则无法安全从行注入）
+	// identity must be required (otherwise it cannot be safely injected from the row)
 	for _, required := range requiredFieldNames(root) {
 		if required == identityField {
 			return true
@@ -67,19 +67,19 @@ func schemaCanBindIdentityPlusFields(schema spec.JSONSchema, identityField strin
 	return false
 }
 
-// buildActionFormPresentation 产出表单行操作的 Form：剥离 identity 字段
-// （row 注入），剩余字段交给 SchemaFormRenderer。
+// buildActionFormPresentation produces the Form for table row actions: it strips
+// the identity field (row injected) and hands the remaining fields to SchemaFormRenderer.
 func buildActionFormPresentation(contract *model.FunctionContract, semantics *model.CapabilitySemantics, action resourceActionSemantic) *spec.FormPresentationSpec {
 	form := buildFormFromContract(contract)
 	if form == nil {
 		return nil
 	}
 	if semantics != nil && strings.TrimSpace(semantics.IdentityField) != "" {
-		// 表单剥离行注入的 identity（与 update form 同一语义）
+		// form strips the row-injected identity (same semantics as update form)
 		form = buildUpdateFormFromContract(contract, semantics)
 	}
-	// action.IdentityInput 是 selector 实际映射的字段；若与 semantics
-	// identity 不同，同样剥离
+	// action.IdentityInput is the field the selector actually maps; if it differs
+	// from the semantics identity, strip it as well
 	target := strings.TrimSpace(action.IdentityInput)
 	targetKey := topLevelPointerToken(target)
 	if targetKey != "" && (semantics == nil || targetKey != strings.TrimSpace(semantics.IdentityField)) {

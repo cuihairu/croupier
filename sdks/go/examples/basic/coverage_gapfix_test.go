@@ -14,7 +14,7 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier"
 )
 
-// gapfixClientStub 实现最小 Client 契约，用于向 main() 注入故障。
+// gapfixClientStub implements a minimal Client contract for injecting faults into main().
 type gapfixClientStub struct {
 	registerErr error
 	closeErr    error
@@ -40,7 +40,7 @@ func (s *gapfixClientStub) Close() error {
 	return s.closeErr
 }
 
-// main() 的注册失败路径：log.Fatalf → os.Exit，只能在子进程中验证。
+// Register-failure path of main(): log.Fatalf -> os.Exit; verifiable only in a child process.
 func TestBasicMainRegisterFailureExits(t *testing.T) {
 	if os.Getenv("EXAMPLE_BASIC_REG_CHILD") == "1" {
 		newClient = func(*croupier.ClientConfig) croupier.Client {
@@ -63,7 +63,7 @@ func TestBasicMainRegisterFailureExits(t *testing.T) {
 	}
 }
 
-// main() 的 Close 失败路径：只记录日志，main 仍正常返回。
+// Close-failure path of main(): only logged; main still returns normally.
 func TestBasicMainCloseErrorLogsAndCompletes(t *testing.T) {
 	orig := newClient
 	stub := &gapfixClientStub{closeErr: errors.New("gapfix close failed")}

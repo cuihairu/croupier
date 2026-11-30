@@ -1,4 +1,4 @@
-// Package main implements the game-ops demo server ("demo-server 基础").
+// Package main implements the game-ops demo server ("demo-server basics").
 //
 // It mirrors the E1 browser seed (web/src/components/PageRenderer/templates/
 // gameOpsDemoData.ts) as a process-local, mutable store so every callable

@@ -626,7 +626,7 @@ func (r *RetryConfig) IsRetryable(statusCode int32) bool {
 
 // WithDefaults applies default values to invoke options
 func (o *InvokeOptions) WithDefaults() *InvokeOptions {
-	// nil 接收者同样返回带默认值的选项（Headers/Timeout），与零值接收者语义一致。
+	// A nil receiver also returns options with defaults (Headers/Timeout), matching zero-value receiver semantics.
 	result := InvokeOptions{}
 	if o != nil {
 		result = *o

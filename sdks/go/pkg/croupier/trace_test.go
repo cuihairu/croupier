@@ -18,7 +18,7 @@ func TestTraceMetadataRoundTrip(t *testing.T) {
 		t.Fatalf("trace_id = %q", got)
 	}
 
-	// 无 trace 字段 → 原样返回（零侵入）
+	// no trace fields -> returned as-is (zero intrusion)
 	plain := context.Background()
 	same := WithTraceMetadata(plain, map[string]string{"k": "v"})
 	if same != plain {

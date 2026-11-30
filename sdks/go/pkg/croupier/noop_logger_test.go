@@ -2,7 +2,7 @@ package croupier
 
 import "testing"
 
-// NoOpLogger 四个方法都应是安全空操作（panic 即失败）。
+// All four NoOpLogger methods should be safe no-ops (a panic counts as failure).
 func TestNoOpLoggerMethodsAreSafe(t *testing.T) {
 	logger := &NoOpLogger{}
 	logger.Debugf("debug %s", "msg")
@@ -11,7 +11,7 @@ func TestNoOpLoggerMethodsAreSafe(t *testing.T) {
 	logger.Errorf("error %s", "msg")
 }
 
-// SetGlobalLogger 替换为 NoOpLogger 后，包级 helper 也不应 panic。
+// After replacing with NoOpLogger, package-level helpers should not panic either.
 func TestGlobalLoggerHelpersWithNoOp(t *testing.T) {
 	previous := GetGlobalLogger()
 	SetGlobalLogger(&NoOpLogger{})

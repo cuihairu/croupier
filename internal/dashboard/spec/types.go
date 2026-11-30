@@ -66,8 +66,8 @@ type FunctionContractInput struct {
 	Risk              string
 	Permission        string
 	Tags              []string
-	// TimeoutMs 声明同步调用契约预算（毫秒）。0 = 未声明（沿用全局默认）。
-	// 调用链语义见 docs/architecture/sdk-wire-protocol.md「同步调用超时」。
+	// TimeoutMs declares the synchronous-call contract budget in milliseconds. 0 = not declared (use the global default).
+	// For call-chain semantics see docs/architecture/sdk-wire-protocol.md "synchronous call timeout".
 	TimeoutMs int
 	// RequestDiagnostics carries source-side compatibility findings (SUI-011)
 	// about how far the contract's request can be generated and sent. They are
@@ -104,9 +104,9 @@ const (
 	PageTypeOperation PageType = "operation"
 	PageTypeTask      PageType = "task"
 	PageTypeReport    PageType = "report"
-	// PageTypeComposite 组合页：一页聚合多个资源的视图（每资源一个
-	// view 块，Console 按 tab 渲染）。bindings 数组承载全部资源函数，
-	// bindingId 带 "<resourceKey>." 前缀防跨资源冲突。
+	// PageTypeComposite composite page: one page aggregates views of multiple resources (one
+	// view block per resource, rendered by Console as tabs). The bindings array carries all
+	// resource functions; bindingId carries a "<resourceKey>." prefix to prevent cross-resource conflicts.
 	PageTypeComposite PageType = "composite"
 )
 
@@ -425,19 +425,19 @@ type FunctionSpec struct {
 	Version    string `json:"version"`
 	Enabled    bool   `json:"enabled"`
 	Deprecated bool   `json:"deprecated,omitempty"`
-	// ExecutionState 执行状态（D2 契约与绑定正交化）：bound=可执行
-	// （运行时已注册）；unbound=纯物料（上传管线生成，无执行后端，
-	// 执行边界 409 executor_unbound）。投影层恒写显式值——bound 在
-	// wire 上也会出现（非空字符串不受 omitempty 省略）；消费方把缺键
-	// （旧 payload/程序化构造）按 bound 处理（NormalizeExecutionState）。
+	// ExecutionState execution state (D2 contract/binding orthogonality): bound=executable
+	// (registered at runtime); unbound=pure material (produced by the upload pipeline, no
+	// execution backend, execution edge returns 409 executor_unbound). The projection layer
+	// always writes an explicit value -- bound also appears on the wire (non-empty strings are
+	// not omitted by omitempty); consumers treat a missing key (old payload/programmatic construction) as bound (NormalizeExecutionState).
 	ExecutionState ExecutionState `json:"executionState,omitempty"`
 	InputSchema    JSONSchema     `json:"inputSchema,omitempty"`
 	OutputSchema   JSONSchema     `json:"outputSchema,omitempty"`
 
-	// PreviousInputSchema/PreviousOutputSchema 是上一次注册时的 schema
-	// （FunctionContract 的 prev 列投影）。selector 同步用 prev→new 的
-	// 字段 diff 做精确 rename 推断（confidence=high）；为空表示无历史
-	// （首次注册或功能上线前的存量行），同步降级启发式。
+	// PreviousInputSchema/PreviousOutputSchema are the schemas from the previous registration
+	// (projection of the FunctionContract prev columns). Selector sync uses the prev->new
+	// field diff for exact rename inference (confidence=high); empty means no history
+	// (first registration or legacy rows predating the feature) and sync falls back to heuristics.
 	PreviousInputSchema  JSONSchema `json:"previousInputSchema,omitempty"`
 	PreviousOutputSchema JSONSchema `json:"previousOutputSchema,omitempty"`
 
@@ -456,8 +456,8 @@ type FunctionSpec struct {
 	Permission string    `json:"permission,omitempty"`
 	Tags       []string  `json:"tags,omitempty"`
 
-	// TimeoutMs 同步调用契约预算（毫秒）。0 = 未声明（沿用全局默认）；
-	// 执行层把它作为调用方预算的上限（声明即契约）。
+	// TimeoutMs synchronous-call contract budget in milliseconds. 0 = not declared (use the global default);
+	// the execution layer treats it as the upper bound of the caller budget (the declaration is the contract).
 	TimeoutMs int `json:"timeoutMs,omitempty"`
 
 	// Diagnostics generated during normalization
@@ -465,13 +465,13 @@ type FunctionSpec struct {
 }
 
 // ---------------------------------------------------------------------------
-// ExecutionState（D2）
+// ExecutionState (D2)
 // ---------------------------------------------------------------------------
 
-// ExecutionState 是契约的执行状态（D2：契约与绑定正交化）。
-// bound：契约有可执行后端（agent/SDK/openapi provider 运行时注册）；
-// unbound：纯物料（控制台上传管线生成），无执行后端，执行边界返回
-// 409 executor_unbound（T8），编辑器经绑定抽屉补绑（T9）。
+// ExecutionState is the execution state of a contract (D2: contract/binding orthogonality).
+// bound: the contract has an executable backend (registered at runtime by agent/SDK/openapi providers);
+// unbound: pure material (produced by the Console upload pipeline), no execution backend, the
+// execution edge returns 409 executor_unbound (T8), and the editor re-binds via the binding drawer (T9).
 type ExecutionState string
 
 const (
@@ -479,8 +479,8 @@ const (
 	ExecutionStateUnbound ExecutionState = "unbound"
 )
 
-// NormalizeExecutionState 归一存量行的空值为 bound（迁移默认值语义在
-// 投影层的对应物；新路径恒写入显式值）。
+// NormalizeExecutionState normalizes empty values of legacy rows to bound (the projection-layer
+// counterpart of the migration default-value semantics; new paths always write an explicit value).
 func NormalizeExecutionState(v string) ExecutionState {
 	if ExecutionState(strings.TrimSpace(v)) == ExecutionStateUnbound {
 		return ExecutionStateUnbound
@@ -552,7 +552,7 @@ type PageSpec struct {
 
 	Navigation *NavigationSpec   `json:"navigation,omitempty"`
 	Resource   *ResourcePageSpec `json:"resource,omitempty"`
-	// Composite 仅 PageType=composite 时有效：多资源 view 块。
+	// Composite is only valid when PageType=composite: multi-resource view blocks.
 	Composite *CompositePageSpec `json:"composite,omitempty"`
 	Operation *OperationPageSpec `json:"operation,omitempty"`
 	Task      *TaskPageSpec      `json:"task,omitempty"`
@@ -563,101 +563,101 @@ type PageSpec struct {
 	// published PageSpec.
 	Bindings []PageFunctionBinding `json:"bindings"`
 
-	// ComponentTemplates 页面级组件模板快照（U11 更新提醒）：实例化时登记
-	// key + 当时模板 digest，编辑器打开页面时与模板库当前 digest 比对，
-	// 不一致提示「所用模板有新版本」。仅提示，不自动同步（复制语义）。
-	// 不参与发布校验——页面配置以 sections 为准，快照只做来源标记。
+	// ComponentTemplates page-level component template snapshot (U11 update reminder): at
+	// instantiation the key + the template digest at that time are recorded; when the editor
+	// opens the page it compares against the template library's current digest and, on mismatch,
+	// hints "the used template has a newer version". Hint only, no automatic sync (copy semantics); not part of publish validation -- sections define page configuration, the snapshot only marks provenance.
 	ComponentTemplates []ComponentTemplateUsage `json:"componentTemplates,omitempty"`
 }
 
-// ComponentTemplateUsage 记录页面使用的组件模板来源（key + 实例化时的
-// 模板内容 digest）。
+// ComponentTemplateUsage records the component template source a page uses (key + the
+// template content digest at instantiation time).
 type ComponentTemplateUsage struct {
 	Key    string `json:"key"`
 	Digest string `json:"digest"`
 }
 
-// CompositePageSpec 是自由组合页：区块（section）布局，每区块绑定
-// 一个函数并声明视图形态。区块间通过 page_state 联动——一个区块的
-// 输出（OutputAssignment.stateKey）可作为另一区块输入
-// （SourcePageState）——实现"选玩家 → 联动刷新订单/背包/操作"。
+// CompositePageSpec is a free-form composite page: section layout, each section bound to one
+// function and declaring its view form. Sections interact via page_state -- one section's
+// output (OutputAssignment.stateKey) can feed another section's input (SourcePageState),
+// realizing "select player -> linked refresh of orders/inventory/actions".
 type CompositePageSpec struct {
 	Sections []CompositeSection `json:"sections"`
 }
 
-// CompositeSection 是组合页的一个区块。
+// CompositeSection is one section of a composite page.
 type CompositeSection struct {
-	// Key 区块标识（布局内引用；建议与 bindingId 对应）。
+	// Key section identifier (referenced within the layout; recommended to match bindingId).
 	Key string `json:"key"`
-	// BindingID 引用 PageSpec.Bindings 的绑定（任意函数）。
+	// BindingID references a binding in PageSpec.Bindings (any function).
 	BindingID string        `json:"bindingId"`
 	Title     LocalizedText `json:"title,omitempty"`
-	// View 区块形态：table（列表）/ fields（键值）/ form（表单操作）/
-	// actions（按钮组）。渲染按形态消费 binding 输出。
+	// View section form: table (list) / fields (key-value) / form (form actions) /
+	// actions (button group). Rendering consumes the binding output according to the form.
 	View string `json:"view"`
-	// Span 栅格宽度（1-24，antd Col；0=整行）。同排区块span和≤24。
+	// Span grid width (1-24, antd Col; 0=full row). The span sum of sections in one row is <= 24.
 	Span int `json:"span,omitempty"`
-	// AutoRun 页面加载即执行（查询类区块）；默认 false。
+	// AutoRun executes on page load (query-type sections); default false.
 	AutoRun bool `json:"autoRun,omitempty"`
-	// RefreshOn 声明依赖的 stateKey 列表——任一变化自动重跑本区块。
+	// RefreshOn declares the list of dependent stateKeys -- any change re-runs this section automatically.
 	RefreshOn []string `json:"refreshOn,omitempty"`
-	// Table 视图参数（view=table）。
+	// Table view parameters (view=table).
 	Table *CompositeTableSpec `json:"table,omitempty"`
-	// Fields 视图参数（view=fields）。
+	// Fields view parameters (view=fields).
 	Fields []DetailFieldSpec `json:"fields,omitempty"`
-	// Form 视图参数（view=form）。
+	// Form view parameters (view=form).
 	Form *FormPresentationSpec `json:"form,omitempty"`
-	// Display 展示位置：inline（默认，栅格内）/ dialog（弹窗，不占
-	// 栅格，由行操作/工具栏按钮触发——「按钮 → 弹窗执行操作」组合）/
-	// tab（页签，不占外层栅格，同 Group 区块按 Tab 标签聚合渲染进
-	// Tabs 的对应页——「页面区块收纳」组合）。
+	// Display display placement: inline (default, within the grid) / dialog (modal, takes no
+	// grid space, triggered by row action/toolbar buttons -- the "button -> modal action"
+	// combination) / tab (tab page, takes no outer grid space; sections with the same Group
+	// are aggregated by Tab label into the matching Tabs page -- the "section grouping" combination).
 	Display string `json:"display,omitempty"`
-	// Group 弹窗分组：display=dialog 且 Group 相同的区块渲染进同一弹窗
-	//（弹窗内可含表单+字段卡+文本等多组件）；动作目标指向 Group。
-	// display=tab 时 Group 为页签组名——同组区块渲染进同一个 Tabs。
+	// Group modal grouping: sections with display=dialog and the same Group render into one
+	// modal (it can contain forms + field cards + text and other components); action targets point to the Group.
+	// With display=tab, Group is the tab group name -- same-group sections render into the same Tabs.
 	Group string `json:"group,omitempty"`
-	// Tab 页签标签（display=tab）：同 Group 内按 Tab 聚合到 Tabs 的
-	// 对应页（页内区块整行堆叠）。
+	// Tab tab label (display=tab): sections in the same Group are aggregated by Tab into the
+	// matching Tabs page (sections stack full-row within the page).
 	Tab LocalizedText `json:"tab,omitempty"`
-	// CardTitle 卡片分组标题（display=card）：同 Group 区块渲染进
-	// 同一卡片（Card 组件）时的组标题；缺省回退组名。
+	// CardTitle card group title (display=card): the group title used when same-Group sections
+	// render into the same card (Card component); falls back to the group name when unset.
 	CardTitle LocalizedText `json:"cardTitle,omitempty"`
-	// Toolbar 视图参数（view=toolbar）：页面级按钮组，动作打开弹窗
-	// 或直接执行。
+	// Toolbar view parameters (view=toolbar): page-level button group whose actions open a
+	// modal or execute directly.
 	Toolbar *CompositeToolbarSpec `json:"toolbar,omitempty"`
-	// OnSuccessRefresh 操作成功后自动重跑的区块 key 列表
-	//（如发邮件成功后刷新玩家表格）。
+	// OnSuccessRefresh list of section keys re-run automatically after an action succeeds
+	// (e.g. refresh the player table after sending mail succeeds).
 	OnSuccessRefresh []string `json:"onSuccessRefresh,omitempty"`
-	// Static 常量表单（不绑定函数）：Form.jsonSchema 由编辑器在设计期
-	// 定义（常量选项），值只写入页面状态供 refreshOn/动作链消费，
-	// 不执行任何绑定。Static=true 时 BindingID 必须为空。
+	// Static constant form (no function bound): Form.jsonSchema is defined by the editor at
+	// design time (constant options); the value is only written to page state for refreshOn/
+	// action chains to consume, executing no bindings. Static=true requires BindingID to be empty.
 	Static bool `json:"static,omitempty"`
-	// Events 通用事件绑定（编辑器全组件事件的发布触发点）：
-	// rowClick/rowSelected（table）、success/error（form）、click（fields/text）。
+	// Events generic event bindings (publish trigger points for editor component events):
+	// rowClick/rowSelected (table), success/error (form), click (fields/text).
 	Events []CompositeEventBinding `json:"events,omitempty"`
-	// VisibleWhen 区块级条件显示（可选）：按页面状态（区块 key 寻址）
-	// 求值，false 时区块不渲染（执行不变——autoRun/refreshOn 照常）。
-	// 仅 inline/tab 区块参与；dialog 区块忽略。
+	// VisibleWhen section-level conditional display (optional): evaluated against page state
+	// (addressed by section key); when false the section does not render (execution unchanged --
+	// autoRun/refreshOn proceed as usual). Only inline/tab sections participate; dialog sections ignore it.
 	VisibleWhen *ConditionSpec `json:"visibleWhen,omitempty"`
-	// CascadePolicy refreshOn 级联失败策略（U9）：任一上游依赖的最新
-	// 结果为失败时本区块的行为——clear（清空本区块数据）/ keep（保留
-	// 上次结果，静默）/ pause（本次不重跑、数据保持并提示）。空值按
-	// pause 处理（渲染端缺省回退）。
+	// CascadePolicy refreshOn cascade failure policy (U9): this section's behavior when the
+	// latest result of any upstream dependency fails -- clear (clear this section's data) /
+	// keep (keep the last result, silently) / pause (skip this re-run, keep data and notify).
+	// An empty value is treated as pause (renderer-side default fallback).
 	CascadePolicy string `json:"cascadePolicy,omitempty"`
 }
 
-// refreshOn 级联失败策略取值（CompositeSection.CascadePolicy）。
+// refreshOn cascade failure policy values (CompositeSection.CascadePolicy).
 const (
-	// CascadePolicyClear 上游失败时清空本区块数据（表格变空，明确失效）。
+	// CascadePolicyClear clears this section's data when an upstream fails (table empties, explicit invalidation).
 	CascadePolicyClear = "clear"
-	// CascadePolicyKeep 上游失败时保留上次结果（旧数据可读，静默容忍）。
+	// CascadePolicyKeep keeps the last result when an upstream fails (old data stays readable, silent tolerance).
 	CascadePolicyKeep = "keep"
-	// CascadePolicyPause 上游失败时停止本次级联（不重跑、数据保持并提示；
-	// 缺省策略）。
+	// CascadePolicyPause stops this cascade when an upstream fails (no re-run, data kept with a
+	// notice; the default policy).
 	CascadePolicyPause = "pause"
 )
 
-// IsCascadePolicy 报告 v 是否为合法级联失败策略取值（空值合法=缺省 pause）。
+// IsCascadePolicy reports whether v is a valid cascade failure policy value (empty is valid = default pause).
 func IsCascadePolicy(v string) bool {
 	switch v {
 	case "", CascadePolicyClear, CascadePolicyKeep, CascadePolicyPause:
@@ -667,90 +667,90 @@ func IsCascadePolicy(v string) bool {
 	}
 }
 
-// CompositeEventBinding 事件绑定：事件名 → 动作步骤（含参数来源）。
+// CompositeEventBinding event binding: event name -> action step (including parameter sources).
 type CompositeEventBinding struct {
-	// Event 事件名：rowClick|rowSelected|success|error|click。
+	// Event event name: rowClick|rowSelected|success|error|click.
 	Event string `json:"event"`
-	// Action 触发的动作（与动作链单步同构）。
+	// Action the action to trigger (same shape as a single action-chain step).
 	Action CompositeActionStep `json:"action"`
-	// Chain 后续步骤。
+	// Chain subsequent steps.
 	Chain []CompositeActionStep `json:"chain,omitempty"`
 }
 
-// CompositeTableSpec 是组合页 table 区块参数。
+// CompositeTableSpec is the parameter set of a composite page table section.
 type CompositeTableSpec struct {
 	Columns     []ColumnSpec    `json:"columns"`
 	Pagination  *PaginationSpec `json:"pagination,omitempty"`
 	RowSchema   JSONSchema      `json:"rowSchema,omitempty"`
 	IdentityKey string          `json:"identityKey,omitempty"`
-	// Selection 行选择配置（D2 批量目标核对）：缺省无选择栏（行选择仍为
-	// 既有单选 radio，rowSelected 事件语义不变）；multiple=true 时表格启用
-	// checkbox 多选 + 选择栏（已选计数/目标清单/清空/筛选变更核对）。
+	// Selection row selection config (D2 bulk target verification): default is no selection bar
+	// (row selection stays the existing single-select radio, rowSelected event semantics unchanged); with multiple=true the table enables checkbox
+	// multi-select + a selection bar (selected count/target list/clear/filter-change verification).
 	Selection *CompositeSelectionSpec `json:"selection,omitempty"`
-	// RowActions 行尾操作按钮：打开弹窗表单（行字段映射进参数）或
-	// 直接执行函数。GM 后台最常见组合（列表行内封禁/发邮件）。
+	// RowActions row-end action buttons: open a modal form (row fields mapped into params) or
+	// execute the function directly. The most common GM console combination (ban/send mail inline on list rows).
 	RowActions []CompositeRowAction `json:"rowActions,omitempty"`
 }
 
-// CompositeSelectionSpec 组合页表格行选择配置（D2 批量目标核对）。
+// CompositeSelectionSpec composite page table row selection config (D2 bulk target verification).
 type CompositeSelectionSpec struct {
-	// Multiple 启用 checkbox 多选 + 选择栏（已选计数/本页可见数/筛选变更
-	// 核对/目标清单/清空）。false 或缺省=既有单选 radio（rowSelected 事件）。
+	// Multiple enables checkbox multi-select + a selection bar (selected count/visible count on
+	// current page/filter-change verification/target list/clear). false or unset = existing single-select radio (rowSelected event).
 	Multiple bool `json:"multiple,omitempty"`
-	// IdentityKey 行身份列 key（多选必须）：表格 rowKey、跨页保留选择、
-	// 目标清单与确认条目取同一标识口径——多选下缺身份列会导致跨页按键
-	// 错位；渲染端缺省回退 CompositeTableSpec.IdentityKey。
+	// IdentityKey row identity column key (required for multi-select): the table rowKey,
+	// cross-page selection retention, target list and confirmation entries all use the same
+	// identity basis -- missing it under multi-select misaligns keys across pages; the renderer falls back to CompositeTableSpec.IdentityKey.
 	IdentityKey string `json:"identityKey,omitempty"`
 }
 
-// CompositeRowAction 表格行操作。
+// CompositeRowAction a table row action.
 type CompositeRowAction struct {
-	// Label 按钮文案。
+	// Label button text.
 	Label LocalizedText `json:"label"`
-	// TargetSection 弹窗形态（display=dialog）的区块 key。
+	// TargetSection section key of the dialog form (display=dialog).
 	TargetSection string `json:"targetSection,omitempty"`
-	// Params 参数映射：目标表单参数名 → 行字段名（如
-	// player_id: uid 表示弹窗打开时把本行 uid 填入 player_id）。
+	// Params parameter mapping: target form param name -> row field name (e.g.
+	// player_id: uid means the modal fills this row's uid into player_id when opened).
 	Params map[string]string `json:"params,omitempty"`
-	// Danger 危险操作样式 + 二次确认。
+	// Danger danger styling + second confirmation.
 	Danger bool `json:"danger,omitempty"`
-	// Chain 动作链：点击后按序执行的附加步骤（执行/刷新）。
+	// Chain action chain: additional steps executed in order after the click (execute/refresh).
 	Chain []CompositeActionStep `json:"chain,omitempty"`
 }
 
-// CompositeActionStep 动作链单步。
+// CompositeActionStep a single step of an action chain.
 type CompositeActionStep struct {
-	// Kind runBinding|refreshNode|closeModal|navigate|showMessage|openModal。
+	// Kind runBinding|refreshNode|closeModal|navigate|showMessage|openModal.
 	Kind string `json:"kind"`
-	// Target 目标区块 key / 弹窗分组名（无目标动作为空）。
+	// Target target section key / modal group name (empty for actions without a target).
 	Target string `json:"target"`
-	// Params 动作参数：navigate={url}、showMessage={message}、
-	// runBinding=参数来源映射（"节点id.字段" / "row.字段" / 字面量）。
+	// Params action parameters: navigate={url}, showMessage={message},
+	// runBinding=parameter source mapping ("nodeId.field" / "row.field" / literal).
 	Params map[string]string `json:"params,omitempty"`
 }
 
 // CompositeToolbarSpec
 
-// CompositeToolbarSpec 工具栏按钮组（view=toolbar）。
+// CompositeToolbarSpec toolbar button group (view=toolbar).
 type CompositeToolbarSpec struct {
 	Actions []CompositeToolbarAction `json:"actions"`
 }
 
-// CompositeToolbarAction 工具栏按钮动作。
+// CompositeToolbarAction toolbar button action.
 type CompositeToolbarAction struct {
 	Label LocalizedText `json:"label"`
-	// TargetSection 弹窗形态区块 key 或弹窗分组名（打开弹窗）。
+	// TargetSection section key of the dialog form or modal group name (opens the modal).
 	TargetSection string `json:"targetSection,omitempty"`
-	// Params 静态参数（弹窗表单初始值）。
+	// Params static parameters (initial values of the modal form).
 	Params map[string]string `json:"params,omitempty"`
 	Danger bool              `json:"danger,omitempty"`
-	// Chain 动作链（同 RowAction.Chain）。
+	// Chain action chain (same as RowAction.Chain).
 	Chain []CompositeActionStep `json:"chain,omitempty"`
 }
 
 // PageCategorySpec groups pages into navigation categories.
-// 分类名称（labels）已由菜单系统（menu_items.labels）接管（T-M8）：
-// key 仅作为已发布页面的分组/路由定位键保留。
+// Category names (labels) are now owned by the menu system (menu_items.labels) (T-M8):
+// key is kept only as the grouping/routing locator key of published pages.
 type PageCategorySpec struct {
 	Key   string `json:"key"`
 	Order int    `json:"order,omitempty"`
@@ -943,15 +943,15 @@ type PageSpecDraftSummary struct {
 	PageKey     string   `json:"pageKey"`
 	Type        PageType `json:"type"`
 	ResourceKey string   `json:"resourceKey,omitempty"`
-	// Resources 是页面涉及的全部资源（OPEN-ISSUES #30）：resourceKey 列 ∪
-	// binding 函数契约资源，服务端读取时计算（不落独立列/表——页面量级小、
-	// 读时聚合即可，避免 goose 迁移面），升序去重。列表的 resourceKey 过滤
-	// 与 /pages/resources 聚合都以此为准，多资源页在每个涉及资源下计一次。
+	// Resources holds all resources the page involves (OPEN-ISSUES #30): the union of the
+	// resourceKey column and binding function contract resources, computed at server read time
+	// (no dedicated column/table -- page volume is small, read-time aggregation suffices, avoids goose migration surface), deduplicated ascending. The list's resourceKey filter
+	// and the /pages/resources aggregation both rely on this; a multi-resource page counts once per involved resource.
 	Resources []string         `json:"resources,omitempty"`
 	Title     LocalizedText    `json:"title"`
 	Category  PageCategorySpec `json:"category"`
-	// MenuID 是页面挂载的菜单（menu_items.id）；nil 表示未挂载。
-	// 菜单关联属于看板运营属性，存于 page_specs 列，不进 SpecJSON DSL。
+	// MenuID is the menu the page is mounted on (menu_items.id); nil means unmounted.
+	// Menu association is a dashboard ops attribute, stored in page_specs columns, not part of the SpecJSON DSL.
 	MenuID           *int64          `json:"menuId,omitempty"`
 	Status           PageDraftStatus `json:"status"`
 	DraftRevision    int             `json:"draftRevision"`

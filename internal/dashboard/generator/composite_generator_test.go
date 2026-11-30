@@ -12,7 +12,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// 自由组合页：多函数区块 + page_state 联动 + selector 骨架。
+// Composite page: multiple function sections + page_state linkage + selector skeleton.
 func TestGenerateCompositePage_Sections(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -46,7 +46,7 @@ func TestGenerateCompositePage_Sections(t *testing.T) {
 	if gen.Type != spec.PageTypeComposite || len(gen.Composite.Sections) != 2 {
 		t.Fatalf("sections = %+v", gen.Composite)
 	}
-	// binding 与 section key 对应
+	// bindings map to section keys
 	byID := map[string]spec.PageFunctionBinding{}
 	for _, b := range gen.Bindings {
 		byID[b.ID] = b
@@ -54,7 +54,7 @@ func TestGenerateCompositePage_Sections(t *testing.T) {
 	if _, ok := byID["player.get"]; !ok {
 		t.Fatalf("expected binding player.get, got %v", byID)
 	}
-	// 必填输入缺省映射 form 同名路径（区块执行时渲染层只发 context.form）
+	// required inputs default to the form same-name path (on section execution the renderer only sends context.form)
 	get := byID["player.get"]
 	found := false
 	for _, a := range get.Selectors.Input.Assignments {
@@ -65,27 +65,27 @@ func TestGenerateCompositePage_Sections(t *testing.T) {
 	if !found {
 		t.Fatalf("player.get required input should map form same-name pointer, got %+v", get.Selectors)
 	}
-	// 输出写 stateKey（供下游消费）
+	// output writes the stateKey (for downstream consumption)
 	list := byID["order.list"]
 	if len(list.Selectors.Output) == 0 || list.Selectors.Output[0].StateKey != "order.list" {
 		t.Fatalf("output should write stateKey=order.list, got %+v", list.Selectors.Output)
 	}
-	// 缺函数诊断
+	// missing-function diagnostics
 	if !strings.Contains(gen.Composite.Sections[1].Key, "order") {
 		t.Fatalf("section key unexpected: %s", gen.Composite.Sections[1].Key)
 	}
 }
 
-// 全部函数缺失 → false。
+// All functions missing -> false.
 func TestGenerateCompositePage_AllMissing(t *testing.T) {
 	if _, ok := GenerateCompositePage("x", []CompositeSectionInput{{FunctionID: "nope"}}, nil, DefaultGenerateOptions()); ok {
 		t.Fatal("all missing should not generate")
 	}
 }
 
-// TestCompositeRowActionsSurviveListView 行操作必须在 buildListView 重建
-// section.Table 之后回填——此前顺序相反导致 rowActions 落库为 null
-// （T4.5 生产实测：提案 spec table.rowActions 丢失）。
+// TestCompositeRowActionsSurviveListView: row actions must be filled back in after
+// buildListView rebuilds section.Table — the previous order was reversed and persisted
+// rowActions as null (seen in production, T4.5: proposal spec table.rowActions lost).
 func TestCompositeRowActionsSurviveListView(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -163,8 +163,8 @@ func TestCompositeColumnsOverrideKeepsSelectionAndOrder(t *testing.T) {
 	}
 }
 
-// TestCompositeTabPassthrough V2 页签容器：display=tab 与 group/tab 从
-// Input 透传到发布 spec（Tab 包装系统默认语言 LocalizedText，同 Title 模式）。
+// TestCompositeTabPassthrough: V2 tab container — display=tab and group/tab pass through from
+// Input to the published spec (Tab wraps the system default language LocalizedText, like Title).
 func TestCompositeTabPassthrough(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -201,9 +201,9 @@ func TestCompositeTabPassthrough(t *testing.T) {
 	}
 }
 
-// TestCompositeCardTitlePassthrough #94 卡片分组：display=card 与
-// group/cardTitle 从 Input 透传到发布 spec（CardTitle 包装系统默认语言
-// LocalizedText，同 Tab 模式）；未声明 cardTitle 的区块不携带该字段。
+// TestCompositeCardTitlePassthrough #94 card groups: display=card and group/cardTitle
+// pass through from Input to the published spec (CardTitle wraps the system default
+// language LocalizedText, like Tab); sections without cardTitle do not carry the field.
 func TestCompositeCardTitlePassthrough(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -242,8 +242,8 @@ func TestCompositeCardTitlePassthrough(t *testing.T) {
 	}
 }
 
-// TestCompositeEventsChainPassthrough V3.2：事件绑定与动作链（含 params）
-// 从 Input 透传到发布 spec。
+// TestCompositeEventsChainPassthrough: V3.2 — event bindings and action chains (incl. params)
+// pass through from Input to the published spec.
 func TestCompositeEventsChainPassthrough(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -282,7 +282,7 @@ func TestCompositeEventsChainPassthrough(t *testing.T) {
 		t.Fatal("generate failed")
 	}
 	sec := generated.Composite.Sections[0]
-	// Events 透传
+	// Events passthrough
 	if len(sec.Events) != 1 || sec.Events[0].Event != "rowClick" {
 		t.Fatalf("events passthrough lost: %+v", sec.Events)
 	}
@@ -292,15 +292,15 @@ func TestCompositeEventsChainPassthrough(t *testing.T) {
 	if sec.Events[0].Chain[0].Params["url"] != "/docs" {
 		t.Fatalf("event chain params lost: %+v", sec.Events[0].Chain)
 	}
-	// 行操作 chain params 透传
+	// row action chain params passthrough
 	ra := sec.Table.RowActions[0]
 	if len(ra.Chain) != 1 || ra.Chain[0].Params["playerId"] != "row.uid" {
 		t.Fatalf("rowAction chain params lost: %+v", ra.Chain)
 	}
 }
 
-// TestCompositeVisibleWhenPassthrough U10 区块级条件显示：visibleWhen
-// 从 Input 透传到发布 spec（渲染端 sectionVisible 消费；漏传=条件失效）。
+// TestCompositeVisibleWhenPassthrough: U10 section-level conditional visibility — visibleWhen
+// passes through from Input to the published spec (consumed by renderer sectionVisible; dropping it disables the condition).
 func TestCompositeVisibleWhenPassthrough(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -342,8 +342,8 @@ func TestCompositeVisibleWhenPassthrough(t *testing.T) {
 	}
 }
 
-// 显式分页配置透传：编辑器为发布态表格开启服务端分页时落位到区块
-// table.pagination；未配置时组合页不推导、不猜测，保持 nil（关闭）。
+// Explicit pagination passthrough: when the editor enables server-side pagination for a published
+// table it lands in section table.pagination; with no config the composite page does not infer or guess, keeping nil (off).
 func TestCompositePaginationExplicitPassthrough(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -378,7 +378,7 @@ func TestCompositePaginationExplicitPassthrough(t *testing.T) {
 		t.Fatalf("explicit pagination mismatch: %+v", pg)
 	}
 
-	// 未配置：不推导分页（组合页无资源语义上下文），保持关闭。
+	// Unconfigured: pagination is not inferred (the composite page has no resource semantic context) and stays off.
 	off, ok := GenerateCompositePage("composite--player-list-plain", []CompositeSectionInput{
 		{FunctionID: "player.list", View: "table"},
 	}, contracts, DefaultGenerateOptions())
@@ -390,8 +390,8 @@ func TestCompositePaginationExplicitPassthrough(t *testing.T) {
 	}
 }
 
-// 显式行选择配置透传：编辑器为发布态表格开启多选时落位到区块
-// table.selection；未配置时组合页不推导、不猜测，保持 nil（发布态维持单选）。
+// Explicit row selection passthrough: when the editor enables multi-select for a published
+// table it lands in section table.selection; with no config the composite page does not infer or guess, keeping nil (published state keeps single select).
 func TestCompositeSelectionExplicitPassthrough(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{
@@ -426,7 +426,7 @@ func TestCompositeSelectionExplicitPassthrough(t *testing.T) {
 		t.Fatalf("explicit selection mismatch: %+v", sel)
 	}
 
-	// 未配置：不推导行选择（组合页无资源语义上下文），保持 nil。
+	// Unconfigured: row selection is not inferred (the composite page has no resource semantic context) and stays nil.
 	off, ok := GenerateCompositePage("composite--player-list-nosel", []CompositeSectionInput{
 		{FunctionID: "player.list", View: "table"},
 	}, contracts, DefaultGenerateOptions())
@@ -438,8 +438,8 @@ func TestCompositeSelectionExplicitPassthrough(t *testing.T) {
 	}
 }
 
-// D3 列排序：number/datetime 列按数据类型机械标注可排序（无需资源语义
-// 上下文），string 列不标注——排序是列数据类型的序性质，非业务语义推断。
+// D3 column sorting: number/datetime columns are mechanically marked sortable by data type (no resource semantic
+// context needed), string columns are not — sorting is an order property of the column data type, not business-semantic inference.
 func TestCompositeColumnSortableInference(t *testing.T) {
 	contracts := []*model.FunctionContract{
 		{

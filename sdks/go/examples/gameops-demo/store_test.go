@@ -41,7 +41,7 @@ func TestGameOpsStoreSeedInvariants(t *testing.T) {
 		t.Fatal("expected a nickname longer than 40 chars (E1 boundary)")
 	}
 
-	// 跨页引用一致性：封禁/订单必须指向真实玩家与区服。
+	// Cross-page reference integrity: bans/orders must point to real players and servers.
 	playerByID := make(map[string]gameOpsPlayer)
 	for _, p := range s.players {
 		playerByID[p.ID] = p
@@ -61,7 +61,7 @@ func TestGameOpsStoreSeedInvariants(t *testing.T) {
 		}
 	}
 
-	// 状态下界齐备：交易对账三态 + 游戏发货齐备。
+	// Status coverage floor: all three reconciliation states + game fulfillment states present.
 	r := map[string]bool{}
 	for _, o := range s.orders {
 		r[o.Reconciliation] = true
@@ -141,7 +141,7 @@ func TestGameOpsStoreBatchRecharge(t *testing.T) {
 	if got := s.playerByIDLocked("20003").BalanceGold; got != before3+100 {
 		t.Fatalf("player 20003 balance = %d, want %d", got, before3+100)
 	}
-	// 负数金额拒绝
+	// negative amount is rejected
 	if _, err := s.playerBatchRecharge(contextTODO(), []byte(`{"playerIds":["20001"],"amount":-1}`)); err == nil {
 		t.Fatal("negative amount should be rejected")
 	}

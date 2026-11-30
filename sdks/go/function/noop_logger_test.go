@@ -2,7 +2,7 @@ package function
 
 import "testing"
 
-// NoOpLogger 四个方法都应是安全空操作（panic 即失败）。
+// All four NoOpLogger methods should be safe no-ops (any panic means failure).
 func TestNoOpLoggerMethodsAreSafe(t *testing.T) {
 	logger := &NoOpLogger{}
 	logger.Debug("debug", "key", "value")

@@ -17,7 +17,7 @@ func listResult(t *testing.T, raw []byte) map[string]any {
 func TestGameOpsListFilterPaginationSort(t *testing.T) {
 	store := newGameOpsStore()
 
-	// 筛选：status=banned 只回 3 名（26 人中 %7=0 → 20007/20014/20021）。
+	// Filter: status=banned returns only 3 players (of 26, those with %7=0 -> 20007/20014/20021).
 	raw, _ := store.playerList(contextTODO(), mustJSON(t, map[string]any{
 		"current": 1, "pageSize": 100, "status": "banned", "orderBy": "id", "orderDirection": "asc",
 	}))
@@ -27,14 +27,14 @@ func TestGameOpsListFilterPaginationSort(t *testing.T) {
 		t.Fatalf("banned filter total=%v len=%d", res["total"], len(items))
 	}
 
-	// 分页：pageSize=10 → page2 起于 index 10。
+	// Pagination: pageSize=10 -> page2 starts at index 10.
 	raw, _ = store.playerList(contextTODO(), mustJSON(t, map[string]any{"current": 2, "pageSize": 10}))
 	res = listResult(t, raw)
 	if res["total"].(float64) != 26 || len(res["items"].([]any)) != 10 {
 		t.Fatalf("pagination total=%v len=%d", res["total"], len(res["items"].([]any)))
 	}
 
-	// 依赖排序语义：orderBy=level + desc → 首行为最大值。
+	// Rely on sort semantics: orderBy=level + desc -> first row is the max value.
 	allPlayers := storeNotLockedPlayers(store)
 	maxLevel := 0
 	for _, p := range allPlayers {

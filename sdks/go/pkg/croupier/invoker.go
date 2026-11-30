@@ -190,8 +190,8 @@ func (i *tcpInvoker) Invoke(ctx context.Context, functionID, payload string, opt
 		}
 		return "", fmt.Errorf("not connected to server: %w", err)
 	}
-	// 重试循环耗尽（持续 reconnection in progress）时必须返回；此前会带着
-	// nil client 继续执行导致空指针崩溃。
+	// Must return when the retry loop is exhausted (persistent reconnection
+	// in progress); previously execution continued with a nil client and panicked.
 	if err != nil {
 		return "", fmt.Errorf("not connected to server: %w", err)
 	}

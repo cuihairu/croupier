@@ -411,8 +411,8 @@ func (c *client) Stop() error {
 
 	c.logger.Infof("Stopping Croupier client...")
 
-	// manager 与 Connect/reconnectWithBackoff 的写入并发；无锁读构成
-	// 数据竞争（-race 实测报警）。取快照时持读锁。
+	// manager is written concurrently by Connect/reconnectWithBackoff; an
+	// unlocked read is a data race (confirmed by -race reports). Hold the read lock when taking the snapshot.
 	c.mu.RLock()
 	manager := c.manager
 	c.mu.RUnlock()

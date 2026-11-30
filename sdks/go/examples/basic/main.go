@@ -13,7 +13,7 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier"
 )
 
-// 可注入缝隙：默认实现与直接调用完全等价，仅用于测试注入故障。
+// Injectable seam: the default implementation is fully equivalent to a direct call; only for fault injection in tests.
 var newClient = func(config *croupier.ClientConfig) croupier.Client {
 	return croupier.NewClient(config)
 }

@@ -7,13 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-010 验收：readOnly/writeOnly 字段方向。请求侧剔除 readOnly 字段、
-// 响应侧剔除 writeOnly 字段，两侧 required 集同步收缩；嵌套字段、引用内联
-// 字段与普通字段同规则。请求与响应 fixture 均经驱动层对拍验证
-// （internal/drivers/openapi/schema_direction_test.go）。契约级过滤（参数 + body
-// + 诊断）在新树由驱动层的 RequestContract 归一承担，测试同置该包。
+// SUI-010 acceptance: readOnly/writeOnly field directionality. Request side drops readOnly fields,
+// response side drops writeOnly fields, and both required sets shrink in sync; nested fields,
+// inlined-ref fields and plain fields follow the same rules. Request and response fixtures are
+// cross-checked against the driver layer (internal/drivers/openapi/schema_direction_test.go).
+// Contract-level filtering (params + body + diagnostics) is handled in the new tree by the driver layer's RequestContract normalization, with tests colocated there.
 
-// --- 普通字段（顶层 properties） ---
+// --- Plain fields (top-level properties) ---
 
 func TestDirectionFilter_RequestDropsReadOnlyTopLevel(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"id":{"type":"string","readOnly":true},"name":{"type":"string"}},"required":["id","name"]}`)
@@ -23,7 +23,7 @@ func TestDirectionFilter_RequestDropsReadOnlyTopLevel(t *testing.T) {
 	props := out["properties"].(map[string]interface{})
 	assert.NotContains(t, props, "id")
 	assert.Contains(t, props, "name")
-	// required 同步收缩：必填只读字段不得令请求不可发送。
+	// required shrinks in sync: a required read-only field must not make the request unsendable.
 	assert.Equal(t, `["name"]`, jsonOf(t, out["required"]))
 	require.Len(t, notes, 1)
 	assert.Equal(t, "/properties/id", notes[0].Path)
@@ -46,7 +46,7 @@ func TestDirectionFilter_ResponseDropsWriteOnlyTopLevel(t *testing.T) {
 	assert.Contains(t, notes[0].Message, "response")
 }
 
-// --- 嵌套字段 ---
+// --- Nested fields ---
 
 func TestDirectionFilter_RequestDropsNestedReadOnly(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"user":{"type":"object","properties":{"id":{"type":"string","readOnly":true},"email":{"type":"string"}},"required":["id","email"]},"note":{"type":"string"}},"required":["user"]}`)
@@ -58,16 +58,16 @@ func TestDirectionFilter_RequestDropsNestedReadOnly(t *testing.T) {
 	assert.NotContains(t, userProps, "id")
 	assert.Contains(t, userProps, "email")
 	assert.Equal(t, `["email"]`, jsonOf(t, user["required"]), "nested required set shrinks")
-	// 外层 required 不受嵌套剔除影响。
+	// The outer required set is unaffected by nested drops.
 	assert.Equal(t, `["user"]`, jsonOf(t, out["required"]))
 	require.Len(t, notes, 1)
 	assert.Equal(t, "/properties/user/properties/id", notes[0].Path)
 }
 
-// --- 引用内联后的字段（$ref 已被 SUI-008 展开，过滤器只见独立 schema） ---
+// --- Fields after ref inlining ($ref already expanded by SUI-008; the filter only sees standalone schemas) ---
 
 func TestDirectionFilter_RequestDropsInlinedRefReadOnly(t *testing.T) {
-	// kin/map 前端内联 $ref 后传入的形态：User.id(readOnly) 已展开进 body。
+	// Shape passed in by the kin/map frontend after inlining $ref: User.id (readOnly) already expanded into the body.
 	in := mustParse(t, `{"type":"object","properties":{"user":{"type":"object","properties":{"id":{"type":"string","readOnly":true},"v":{"type":"integer"}},"required":["id","v"]}},"required":["user"]}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
@@ -80,7 +80,7 @@ func TestDirectionFilter_RequestDropsInlinedRefReadOnly(t *testing.T) {
 	assert.Equal(t, "/properties/user/properties/id", notes[0].Path)
 }
 
-// --- 数组元素与 map 值 schema ---
+// --- Array items and map value schemas ---
 
 func TestDirectionFilter_RequestDropsArrayItemReadOnly(t *testing.T) {
 	in := mustParse(t, `{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","readOnly":true},"v":{"type":"integer"}},"required":["id","v"]}}`)
@@ -95,8 +95,8 @@ func TestDirectionFilter_RequestDropsArrayItemReadOnly(t *testing.T) {
 }
 
 func TestDirectionFilter_FlaggedItemsAndAdditionalPropertiesRemoved(t *testing.T) {
-	// items / additionalProperties 自身被标记 → 该槽位整体剔除（元素/附加值
-	// 属另一侧，本侧无数组/映射可发）。
+	// items / additionalProperties flagged themselves -> the whole slot is dropped (elements
+	// /added values belong to the other side; nothing array/map-shaped is sendable this way).
 	in := mustParse(t, `{"type":"object","properties":{"list":{"type":"array","items":{"type":"string","readOnly":true}},"m":{"type":"object","additionalProperties":{"type":"string","readOnly":true}}}}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
@@ -108,7 +108,7 @@ func TestDirectionFilter_FlaggedItemsAndAdditionalPropertiesRemoved(t *testing.T
 	require.Len(t, notes, 2)
 }
 
-// --- 组合器成员 ---
+// --- Combinator members ---
 
 func TestDirectionFilter_RequestDropsAllOfMemberField(t *testing.T) {
 	in := mustParse(t, `{"allOf":[{"type":"object","properties":{"id":{"type":"string","readOnly":true}}},{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}]}`)
@@ -126,7 +126,7 @@ func TestDirectionFilter_RequestDropsAllOfMemberField(t *testing.T) {
 }
 
 func TestDirectionFilter_FlaggedCombinatorMemberRemoved(t *testing.T) {
-	// anyOf 成员整体被标记 → 成员从数组移除（其余成员保留原位）。
+	// An anyOf member flagged as a whole -> removed from the array (remaining members keep their positions).
 	in := mustParse(t, `{"anyOf":[{"type":"string"},{"type":"object","readOnly":true},{"type":"integer"}]}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
@@ -138,19 +138,19 @@ func TestDirectionFilter_FlaggedCombinatorMemberRemoved(t *testing.T) {
 	assert.Equal(t, "/anyOf/1", notes[0].Path)
 }
 
-// --- 条件 schema 与元组：递归但永不移除成员（SUI-009 已判 degraded） ---
+// --- Conditional schemas and tuples: recursed but members never removed (SUI-009 ruled degraded) ---
 
 func TestDirectionFilter_ConditionalMembersRecursedNeverDropped(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"x":{"type":"string","readOnly":true}},"if":{"type":"object","readOnly":true,"properties":{"y":{"type":"string"}}},"then":{"properties":{"z":{"type":"string","readOnly":true}}}}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
-	// if 分支自身被标记 → 保留（移除会改变条件语义），但内部字段仍被过滤。
+	// The if branch flagged itself -> kept (removal would change conditional semantics), but its inner fields are still filtered.
 	cond := out["if"].(map[string]interface{})
 	assert.Contains(t, cond, "readOnly", "flagged conditional branch is kept")
 	assert.Contains(t, cond, "properties")
 	thenProps := out["then"].(map[string]interface{})["properties"].(map[string]interface{})
 	assert.NotContains(t, thenProps, "z", "fields inside branches are still filtered")
-	// 只有 then 内部的 z 与顶层 x 产生 note；if 分支本体不产生 note。
+	// Only z inside then and top-level x produce notes; the if branch itself produces no note.
 	paths := []string{}
 	for _, note := range notes {
 		paths = append(paths, note.Path)
@@ -159,7 +159,7 @@ func TestDirectionFilter_ConditionalMembersRecursedNeverDropped(t *testing.T) {
 }
 
 func TestDirectionFilter_TupleMembersRecursedNeverDropped(t *testing.T) {
-	// draft-07 元组（items 数组）：成员 schema 位置不变，内部字段仍过滤。
+	// draft-07 tuple (items array): member schema positions unchanged, inner fields still filtered.
 	in := mustParse(t, `{"type":"array","items":[{"type":"object","properties":{"id":{"type":"string","readOnly":true}}},{"type":"object","readOnly":true}]}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
@@ -171,10 +171,10 @@ func TestDirectionFilter_TupleMembersRecursedNeverDropped(t *testing.T) {
 	assert.Contains(t, second, "readOnly", "flagged tuple member is kept")
 }
 
-// --- 方向匹配的标记存活 ---
+// --- Direction-matched flags survive ---
 
 func TestDirectionFilter_MatchingFlagSurvives(t *testing.T) {
-	// 请求侧保留 writeOnly 标记（响应侧保留 readOnly），方向信息仍可读。
+	// Request side keeps writeOnly flags (response side keeps readOnly), so direction info stays readable.
 	in := mustParse(t, `{"type":"object","properties":{"secret":{"type":"string","writeOnly":true},"id":{"type":"string","readOnly":true}}}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
@@ -184,7 +184,7 @@ func TestDirectionFilter_MatchingFlagSurvives(t *testing.T) {
 	require.Len(t, notes, 1)
 }
 
-// --- 根级标记 → 整份 schema 属另一侧 ---
+// --- Root-level flag -> the whole schema belongs to the other side ---
 
 func TestDirectionFilter_FlaggedRootDroppedEntirely(t *testing.T) {
 	in := mustParse(t, `{"type":"object","readOnly":true,"properties":{"id":{"type":"string"}}}`)
@@ -195,7 +195,7 @@ func TestDirectionFilter_FlaggedRootDroppedEntirely(t *testing.T) {
 	assert.Equal(t, "", notes[0].Path)
 }
 
-// --- $defs 不动（SUI-008 内联后是未用素材，非渲染 schema） ---
+// --- $defs untouched (unused material after SUI-008 inlining, not a rendered schema) ---
 
 func TestDirectionFilter_DefsUntouched(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"id":{"type":"string"}},"$defs":{"Meta":{"type":"object","properties":{"id":{"type":"string","readOnly":true}}}}}`)
@@ -207,10 +207,10 @@ func TestDirectionFilter_DefsUntouched(t *testing.T) {
 	assert.Empty(t, notes)
 }
 
-// --- required 收缩边界 ---
+// --- required shrink edge cases ---
 
 func TestDirectionFilter_EmptyRequiredRemoved(t *testing.T) {
-	// required 收缩为空 → 键删除（空 required 是无效 schema）。
+	// required shrunk to empty -> key removed (an empty required is an invalid schema).
 	in := mustParse(t, `{"type":"object","properties":{"id":{"type":"string","readOnly":true}},"required":["id"]}`)
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, nil)
 	assert.NotContains(t, out, "required")
@@ -218,7 +218,7 @@ func TestDirectionFilter_EmptyRequiredRemoved(t *testing.T) {
 }
 
 func TestDirectionFilter_RequiredUntouchedWhenNothingDropped(t *testing.T) {
-	// 无剔除 → required 原样（含既有同名缺失键也不动，字节稳定）。
+	// Nothing dropped -> required as-is (even pre-existing dangling keys are untouched, byte-stable).
 	in := mustParse(t, `{"type":"object","properties":{"a":{"type":"string"}},"required":["a","ghost"]}`)
 	var notes []DirectionNote
 	out := FilterSchemaDirection(in, SchemaDirectionRequest, &notes)
@@ -226,7 +226,7 @@ func TestDirectionFilter_RequiredUntouchedWhenNothingDropped(t *testing.T) {
 	assert.Empty(t, notes)
 }
 
-// --- 无方向关键字字节稳定（SUI-004 保真延伸） ---
+// --- Byte-stable without direction keywords (SUI-004 fidelity extension) ---
 
 func TestDirectionFilter_NoFlagsByteStable(t *testing.T) {
 	text := `{"type":"object","properties":{"id":{"type":"string"},"count":{"type":"integer","minimum":0}},"required":["id"]}`
@@ -239,7 +239,7 @@ func TestDirectionFilter_NilSchema(t *testing.T) {
 	assert.Nil(t, FilterSchemaDirection(nil, SchemaDirectionRequest, nil))
 }
 
-// --- 输入不被突变 ---
+// --- Input is not mutated ---
 
 func TestDirectionFilter_DoesNotMutateInput(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"user":{"type":"object","properties":{"id":{"type":"string","readOnly":true}},"required":["id"]}},"required":["user"]}`)
@@ -248,7 +248,7 @@ func TestDirectionFilter_DoesNotMutateInput(t *testing.T) {
 	assert.Equal(t, before, jsonOf(t, in), "input schema must not be mutated")
 }
 
-// --- 诊断映射与确定性 ---
+// --- Diagnostic mapping and determinism ---
 
 func TestDirectionNoteDiagnosticCode_Mapping(t *testing.T) {
 	assert.Equal(t, DiagSchemaReadonlyDropped, DirectionNoteDiagnosticCode("readOnly"))
@@ -263,7 +263,7 @@ func TestDirectionNotesToDiagnostics_SortedAndShaped(t *testing.T) {
 	}
 	diags := DirectionNotesToDiagnostics(notes)
 	require.Len(t, diags, 3)
-	// 排序：(path, keyword) —— a/readOnly、a/writeOnly、z/readOnly。
+	// Sort order: (path, keyword) — a/readOnly, a/writeOnly, z/readOnly.
 	assert.Equal(t, DiagSchemaReadonlyDropped, diags[0].Code)
 	assert.Equal(t, "/properties/a", diags[0].Field)
 	assert.Equal(t, DiagSchemaWriteonlyDropped, diags[1].Code)
@@ -276,8 +276,8 @@ func TestDirectionNotesToDiagnostics_SortedAndShaped(t *testing.T) {
 }
 
 func TestDirectionFilter_NotesDeterministicAcrossIterations(t *testing.T) {
-	// properties 遍历序不定，同一文档 30 次过滤的诊断序列必须恒同（SUI-007
-	// 确定性延伸到方向诊断）。
+	// properties iteration order is nondeterministic; filtering the same document 30 times must
+	// yield an identical diagnostic sequence every time (SUI-007 determinism extended to direction diagnostics).
 	text := `{"type":"object","properties":{"b":{"type":"string","readOnly":true},"a":{"type":"object","properties":{"x":{"type":"string","readOnly":true},"y":{"type":"string","readOnly":true}},"required":["x","y"]},"c":{"type":"string","writeOnly":true}},"required":["a","b"]}`
 	first := ""
 	for i := 0; i < 30; i++ {

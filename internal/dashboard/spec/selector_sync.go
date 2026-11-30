@@ -5,19 +5,19 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// 一键同步 stale selector（sync-selectors）的 planner。
+// Planner for one-click stale selector sync (sync-selectors).
 //
-// 契约 schema 变化后，页面绑定的 selector 出现 target 消失 / 类型漂移 /
-// 必填缺失等 stale 诊断，发布被 422 阻断。planner 对单个 binding 产出
-// 「精准修复」：只动受影响的 assignment，保留全部未受影响映射（含
-// Source/Kind/Path/Value/Transform 定制）。纯函数、深拷贝改副本，
-// dry-run 与 apply 共用同一实现，杜绝预览与落库不一致。
+// After a contract schema changes, page-bound selectors get stale diagnostics
+// (vanished target / type drift / missing required) and publishing is blocked
+// with 422. Per binding the planner emits a "precise fix": only affected
+// assignments change and all others stay (incl. Source/Kind/Path/Value/Transform
+// customizations); pure function on a deep copy, dry-run and apply share one implementation, no preview/persist divergence.
 //
-// 修复不了的（composite 补 form、表单缺同名字段、推导不出必需输出等）
-// 以 manual_required 条目报告，绝不静默摘除必需映射。
+// Unfixable cases (composite needs form, form lacks a same-name field, required
+// output not derivable) are reported as manual_required entries; required mappings are never silently dropped.
 // ---------------------------------------------------------------------------
 
-// SelectorSyncAction 是同步报告条目的动作枚举。
+// SelectorSyncAction is the action enum for sync report entries.
 type SelectorSyncAction string
 
 const (
@@ -30,9 +30,9 @@ const (
 	SelectorSyncManual       SelectorSyncAction = "manual_required"
 )
 
-// SelectorSyncConfidence 是重映射决策的置信度：high = prev schema 精确
-// 命中（diff 唯一候选且 prev 与发布时点 schema 一致）；low = 启发式
-// （无 prev 或 prev 不可信时的同父/同类型唯一候选）。
+// SelectorSyncConfidence is the confidence of a remap decision: high = exact match
+// on the prev schema (unique diff candidate and prev identical to the publish-time
+// schema); low = heuristic (unique same-parent/same-type candidate with no/untrusted prev).
 type SelectorSyncConfidence string
 
 const (
@@ -40,7 +40,7 @@ const (
 	SelectorSyncConfidenceLow  SelectorSyncConfidence = "low"
 )
 
-// SelectorSyncInputEntry 是一个输入 assignment 的同步决策。
+// SelectorSyncInputEntry is the sync decision for one input assignment.
 type SelectorSyncInputEntry struct {
 	Target     string                 `json:"target"`
 	Action     SelectorSyncAction     `json:"action"`
@@ -50,7 +50,7 @@ type SelectorSyncInputEntry struct {
 	Reason     string                 `json:"reason"`
 }
 
-// SelectorSyncOutputEntry 是一个输出 assignment 的同步决策。
+// SelectorSyncOutputEntry is the sync decision for one output assignment.
 type SelectorSyncOutputEntry struct {
 	StateKey   string                 `json:"stateKey"`
 	Source     string                 `json:"source"`
@@ -62,7 +62,7 @@ type SelectorSyncOutputEntry struct {
 	Reason     string                 `json:"reason"`
 }
 
-// BindingSelectorSyncReport 是单个 binding 的同步报告。
+// BindingSelectorSyncReport is the sync report for a single binding.
 type BindingSelectorSyncReport struct {
 	BindingID          string                    `json:"bindingId"`
 	FunctionID         string                    `json:"functionId"`
@@ -73,29 +73,29 @@ type BindingSelectorSyncReport struct {
 	Manual             []Diagnostic              `json:"manual,omitempty"`
 }
 
-// OutputRechooser 重新推导一个 usage 的默认输出映射。生产实现由
-// generator 包注入（RecomputeDefaultOutputs），避免 spec↔generator
-// 循环依赖；测试可注入 stub。
+// OutputRechooser re-derives the default output mapping for a usage. The
+// production implementation is injected by the generator package (RecomputeDefaultOutputs)
+// to avoid a spec<->generator import cycle; tests may inject a stub.
 type OutputRechooser func(usage PageBindingUsage, outputSchema JSONSchema) []OutputAssignment
 
-// SelectorSyncOptions 是 planner 的可调参数。
+// SelectorSyncOptions holds the planner's tunable parameters.
 type SelectorSyncOptions struct {
-	// PrevTrusted 表示 fn 的 previous schema 与该 binding 发布时点的
-	// schema 经 digest 比对一致（service 层用 freshness 双算法 digestMatch
-	// 判定）。为 true 时 prev diff 的 rename 候选 confidence=high；
-	// 否则 prev 不可信，rename 一律走启发式（low）。
+	// PrevTrusted indicates fn's previous schema matches, by digest comparison, the
+	// schema this binding had at publish time (service layer decides via freshness
+	// dual-algorithm digestMatch). When true, prev diff rename candidates get
+	// confidence=high; otherwise prev is untrusted and renames use the heuristic (low).
 	PrevTrusted bool
-	// RecomputeDefaults 是 generator 注入的默认输出推导，用于必需输出
-	// （items/detail/dataset 等）的重推导。可为 nil（推导降级）。
+	// RecomputeDefaults is the generator-injected default output derivation, used
+	// to re-derive required outputs (items/detail/dataset etc.); may be nil (degraded).
 	RecomputeDefaults OutputRechooser
-	// IdentityOf 返回资源身份字段名（CapabilitySemantics.IdentityField）。
-	// service 层按页面 resourceKey 查一次注入；nil 或未命中时 required
-	// 差集补齐回落 form 同名路径（现状）。
+	// IdentityOf returns the resource identity field name (CapabilitySemantics.IdentityField).
+	// The service layer injects it after one lookup on the page's resourceKey; nil or
+	// unmatched, required-gap backfill falls back to the same-name form path (current behavior).
 	IdentityOf func(resourceKey string) (field string, ok bool)
 }
 
-// PlanBindingSelectorSync 计算并应用单个 binding 的 selector 同步。
-// 返回报告与同步后的 binding 副本（入参 binding 不被修改）。
+// PlanBindingSelectorSync computes and applies the selector sync for a single
+// binding, returning the report and a synced copy (the input binding is not modified).
 func PlanBindingSelectorSync(
 	page PageSpec,
 	binding PageFunctionBinding,
@@ -107,11 +107,11 @@ func PlanBindingSelectorSync(
 		FunctionID: strings.TrimSpace(binding.FunctionID),
 	}
 
-	synced := binding // 值拷贝；Selectors 重建为新实例
+	synced := binding // value copy; Selectors is rebuilt as a new instance
 	changed := false
 
-	// prev diff 预计算；非法 prev（数据损坏）不 panic，降级为无 prev
-	//（启发式路径），与传 nil 行为一致。
+	// Precompute the prev diff; an invalid prev (corrupted data) does not panic --
+	// it degrades to no prev (heuristic path), same as passing nil.
 	prevInputDiff := usableSchemaDiff(fn.PreviousInputSchema, fn.InputSchema)
 	prevOutputDiff := usableSchemaDiff(fn.PreviousOutputSchema, fn.OutputSchema)
 
@@ -131,9 +131,9 @@ func PlanBindingSelectorSync(
 	report.Output = outputEntries.entries
 	changed = changed || outputChanged
 
-	// execution mode 对齐（freshness 的 execution_mode_stale 同规则）：
-	// task 函数必须 task 模式，其余 sync。task 辅助查询（status/events/
-	// result）绑定的查询函数为 sync，不受影响。
+	// Execution mode alignment (same rule as freshness's execution_mode_stale):
+	// task functions require task mode, others sync. Query functions bound for
+	// task helper queries (status/events/result) are sync and unaffected.
 	if want := syncExecutionMode(fn); binding.Execution.Mode != want {
 		synced.Execution.Mode = want
 		report.ExecutionModeFixed = true
@@ -145,7 +145,7 @@ func PlanBindingSelectorSync(
 	return report, synced
 }
 
-// syncExecutionMode 与 freshness.executionModeForFunction 同规则。
+// syncExecutionMode follows the same rule as freshness.executionModeForFunction.
 func syncExecutionMode(fn FunctionSpec) PageExecutionMode {
 	if fn.Execution == FunctionExecutionTask {
 		return PageExecutionModeTask
@@ -153,8 +153,8 @@ func syncExecutionMode(fn FunctionSpec) PageExecutionMode {
 	return PageExecutionModeSync
 }
 
-// usableSchemaDiff 计算 old→new 的字段 diff；任一 schema 非法（diff 层
-// 报 schema_diff_invalid_schema）时返回空 diff，行为与无 prev 一致。
+// usableSchemaDiff computes the old->new field diff; any invalid schema (the diff layer
+// reports schema_diff_invalid_schema) yields an empty diff, behaving as if there were no prev.
 func usableSchemaDiff(oldSchema JSONSchema, newSchema JSONSchema) SchemaDiffResult {
 	result := DiffJSONSchemaFields(oldSchema, newSchema)
 	for _, diag := range result.Diagnostics {
@@ -170,17 +170,17 @@ type inputSyncResult struct {
 	entries     []SelectorSyncInputEntry
 }
 
-// syncInputAssignments 输入策略阶梯（逐 assignment 保序）：
-//  1. target 存在、类型未变、源可赋值 → kept（定制原样保留）
-//  2. target 存在但类型漂移 → 保留 assignment + type_changed 报告
-//     （不摘——required assignment 摘掉会让发布校验失败）
-//  3. target 消失 → prev diff rename 候选（prevTrusted 时 high）；
-//     否则启发式（同父指针 × 类型一致 × 未占用 × 源可赋值，唯一命中）；
-//     零或多候选 → removed
-//  4. required 差集补齐：S2 语义命中（required 字段 = 资源 identity 字段，
-//     且 row 源三关门禁通过）→ 自动接 row 源；否则非 composite 页补
-//     form 同名映射（门禁：页面表单 schema 必须含该 path）；composite 页
-//     一律 manual_required（composite 输入只应来自 page_state/literal）。
+// syncInputAssignments input strategy ladder (per assignment, in order):
+//  1. target exists, type unchanged, source assignable -> kept (customizations kept as-is)
+//  2. target exists but type drifted -> keep the assignment + report type_changed
+//     (never drop -- dropping a required assignment fails publish validation)
+//  3. target vanished -> prev diff rename candidate (high when prevTrusted); else
+//     heuristic (same parent pointer x same type x unoccupied x source assignable, unique
+//     match only); zero or multiple candidates -> removed
+//  4. required-gap backfill: S2 semantic hit (required field = resource identity field, and the
+//     row source passes all three gates) -> auto-wire the row source; otherwise non-composite
+//     pages add a same-name form mapping (gate: the page form schema must contain that path);
+//     composite pages are always manual_required (composite inputs only come from page_state/literal).
 func syncInputAssignments(
 	page PageSpec,
 	binding PageFunctionBinding,
@@ -205,7 +205,7 @@ func syncInputAssignments(
 		}
 		switch {
 		case !schemaHasPath(newSchema, target):
-			// 3. target 消失 → rename / removed
+			// 3. target vanished -> rename / removed
 			newTarget, confidence, reason, ok := rechooseInputTarget(assignment, newSchema, prevDiff, occupied, ctx, opts)
 			if ok {
 				renamed := assignment
@@ -223,7 +223,7 @@ func syncInputAssignments(
 				changed = true
 			}
 		case hasChange(prevDiff.Changes, target, SchemaFieldTypeChanged) || !isAssignable(newSchema, target, assignment.Source, ctx):
-			// 2. 类型漂移：保留 assignment，报告请人工核对
+			// 2. Type drift: keep the assignment, report for manual review
 			out.assignments = append(out.assignments, assignment)
 			occupied[target] = struct{}{}
 			entry.Action = SelectorSyncTypeChanged
@@ -238,8 +238,8 @@ func syncInputAssignments(
 		out.entries = append(out.entries, entry)
 	}
 
-	// 4. required 差集补齐（S2：identity 字段语义命中时自动接 row 源，
-	// 三关门禁不满足则回落 form 同名路径——不比现状差）
+	// 4. Required-gap backfill (S2: an identity-field semantic hit auto-wires the row
+	// source; failing the three gates falls back to the form same-name path -- never worse than today)
 	if required, err := requiredPointers(newSchema); err == nil {
 		identityTarget := identityTargetForPage(page, fn, opts)
 		for _, path := range sortedMapKeys(required) {
@@ -256,8 +256,8 @@ func syncInputAssignments(
 				isSourceAllowed(SourceRow, ctx) &&
 				validateSourcePath(SourceRow, path, ctx) &&
 				isAssignable(newSchema, path, rowSource, ctx):
-				// S2 语义命中：identity 字段按资源语义从行上下文取值
-				//（同 generator applyIdentityRowSelector 的构造）。
+				// S2 semantic hit: the identity field takes its value from the
+				// row context per resource semantics (same construction as generator applyIdentityRowSelector).
 				out.assignments = append(out.assignments, InputAssignment{
 					Target: path,
 					Source: rowSource,
@@ -292,10 +292,10 @@ func syncInputAssignments(
 	return changed, out
 }
 
-// identityTargetForPage 解析当前 binding 语境下的资源 identity 指针
-// （/<identityField>，JSON Pointer 转义同 generator applyIdentityRowSelector）。
-// resourceKey 取 pageSpec.ResourceKey，回退函数声明的 Resource；语义未注入
-// 或未命中返回空串（调用方回落 form 路径）。
+// identityTargetForPage resolves the resource identity pointer for the current
+// binding context (/<identityField>, JSON Pointer escaped like generator
+// applyIdentityRowSelector). resourceKey: pageSpec.ResourceKey, falling back to
+// fn.Resource; "" when uninjected/unmatched (caller falls back to the form path).
 func identityTargetForPage(page PageSpec, fn FunctionSpec, opts SelectorSyncOptions) string {
 	if opts.IdentityOf == nil {
 		return ""
@@ -315,9 +315,9 @@ func identityTargetForPage(page PageSpec, fn FunctionSpec, opts SelectorSyncOpti
 	return "/" + escapeJSONPointerToken(field)
 }
 
-// rechooseInputTarget 为消失的 target 找重映射目标。优先 prev diff 的
-// rename 候选（唯一命中）；否则启发式：新 schema 中与原 target 同父
-// 指针、类型一致、未被占用、且现有 source 可赋值的字段，唯一命中才用。
+// rechooseInputTarget finds a remap target for a vanished target. Prefers a prev diff
+// rename candidate (unique match); otherwise the heuristic: a new-schema field with
+// the same parent pointer, matching type, unoccupied, source-assignable; unique match only.
 func rechooseInputTarget(
 	assignment InputAssignment,
 	newSchema JSONSchema,
@@ -345,9 +345,9 @@ func rechooseInputTarget(
 		}
 	}
 
-	// 启发式：同父 × 未占用 × 现有 source 可赋值（类型一致性由
-	// isAssignable 经 source 消费——消失 target 在新 schema 中已无类型
-	// 可取），唯一命中才用。
+	// Heuristic: same parent x unoccupied x current source assignable (type
+	// consistency is consumed by isAssignable through the source -- a vanished
+	// target has no type left in the new schema), unique match only.
 	parent := parentPointer(assignment.Target)
 	newFields, ok := schemaFieldSnapshots(newSchema)
 	if !ok {
@@ -388,18 +388,18 @@ type outputSyncResult struct {
 	entries     []SelectorSyncOutputEntry
 }
 
-// syncOutputAssignments 输出策略阶梯：
-//  1. source 存在且 shape 匹配 → kept
-//  2. source 存在但 shape 不符 → 必需输出重推导（rechoose / 根对象
-//     fallback）；非必需修正 shape（array→collection / object→object /
-//     其余 scalar，task/dataset 不自动猜）并报 shape_updated
-//  3. source 消失：必需 stateKey（ValidateRequiredOutputAssignments 的
-//     六类矩阵）→ rename 候选 / rechoose / 根对象 fallback 重推导，
-//     全部失败则保留原 assignment + manual_required（绝不摘成缺失，
-//     否则发布校验 binding_output_selector_invalid 直接失败）；
-//     非必需 → rename 候选，无则 removed
-//  4. 必需输出整体缺失（从未配置或此前被摘）→ 同 3 的重推导补一条
-//     （added）；推导不出 → manual_required。
+// syncOutputAssignments output strategy ladder:
+//  1. source exists and shape matches -> kept
+//  2. source exists but shape differs -> re-derive required outputs (rechoose /
+//     root object fallback); non-required fixes the shape (array->collection /
+//     object->object / else scalar; task/dataset are not auto-guessed) and reports shape_updated
+//  3. source vanished: required stateKey (the six-case matrix of ValidateRequiredOutputAssignments)
+//     -> rename candidate / rechoose / root object fallback re-derivation; if all
+//     fail, keep the original assignment + manual_required (never drop it into
+//     missing, or publish validation fails outright with binding_output_selector_invalid);
+//     non-required -> rename candidate, else removed
+//  4. required output missing entirely (never configured or dropped earlier) -> the
+//     same re-derivation as 3 backfills one entry (added); not derivable -> manual_required.
 func syncOutputAssignments(
 	page PageSpec,
 	binding PageFunctionBinding,
@@ -434,8 +434,8 @@ func syncOutputAssignments(
 					entry.NewSource = updated.Source
 					entry.Confidence = SelectorSyncConfidenceHigh
 					entry.Reason = "required output source re-derived to match the new schema shape"
-					// 重推导改写了 source（apply 会落库），必须置位——
-					// 否则 dry-run 报告"无变更"而 apply 实际写入了变更。
+					// Re-derivation rewrote the source (apply will persist it), so this
+					// must be set -- otherwise dry-run reports "no change" while apply writes one.
 					changed = true
 				} else if !entry.Required {
 					if newShape, ok2 := scalarizedOutputShape(newSchema, assignment.Source); ok2 && newShape != "" {
@@ -452,13 +452,13 @@ func syncOutputAssignments(
 						entry.Reason = "output source type changed; kept for manual review"
 					}
 				} else {
-					// 必需但推导不出：保留原 assignment，绝不摘成缺失
+					// Required but not derivable: keep the original assignment, never drop it into missing
 					out.assignments = append(out.assignments, assignment)
 					entry.Action = SelectorSyncManual
 					entry.Reason = "required output source shape no longer matches and could not be re-derived; map it manually"
 				}
 			default:
-				// source 消失
+				// source vanished
 				updated, confidence, reason, ok := rechooseOutputSource(binding.Usage, assignment, newSchema, prevDiff, reqShape, opts, false)
 				if ok {
 					out.assignments = append(out.assignments, updated)
@@ -481,7 +481,7 @@ func syncOutputAssignments(
 		}
 	}
 
-	// 4. 必需输出整体缺失 → 重推导补一条
+	// 4. Required output missing entirely -> re-derive and backfill one entry
 	if reqStateKey != "" && !outputHasStateKey(out.assignments, reqStateKey, reqShape) {
 		placeholder := OutputAssignment{StateKey: reqStateKey, Source: "", Shape: reqShape}
 		entry := SelectorSyncOutputEntry{StateKey: reqStateKey, Required: true}
@@ -501,8 +501,8 @@ func syncOutputAssignments(
 	return changed, out
 }
 
-// requiredOutputStateKey 与 ValidateRequiredOutputAssignments 的必需
-// stateKey 矩阵保持同步。taskResult 为任意 shape（reqShape 传空）。
+// requiredOutputStateKey stays in sync with the required stateKey matrix of
+// ValidateRequiredOutputAssignments. taskResult takes any shape (reqShape passed empty).
 func requiredOutputStateKey(page PageSpec, binding PageFunctionBinding) (string, OutputResultShape) {
 	switch {
 	case page.Type == PageTypeResource && binding.Usage == BindingUsageQuery:
@@ -534,12 +534,12 @@ func outputHasStateKey(assignments []OutputAssignment, stateKey string, shape Ou
 	return false
 }
 
-// rechooseOutputSource 为输出 assignment 重新推导 source（shape 不符时
-// 传 shapeMismatch=true 跳过 rename 候选；source 消失走全阶梯）：
-//  1. prev diff rename 候选（唯一命中，prevTrusted 时 high）
-//  2. RecomputeDefaults 的默认推导中找同 stateKey 的条目
-//  3. 根对象 fallback：Source=""（整对象），当根类型与期望 shape 匹配
-//     （generator 对 taskStatus 就是这么生成的）
+// rechooseOutputSource re-derives the source for an output assignment (pass shapeMismatch=true
+// to skip rename candidates when the shape differs; a vanished source walks the full ladder):
+//  1. prev diff rename candidate (unique match, high when prevTrusted)
+//  2. an entry with the same stateKey in RecomputeDefaults' default derivation
+//  3. root object fallback: Source="" (whole object), when the root type matches
+//     the expected shape (how the generator emits taskStatus)
 func rechooseOutputSource(
 	usage PageBindingUsage,
 	assignment OutputAssignment,
@@ -549,7 +549,7 @@ func rechooseOutputSource(
 	opts SelectorSyncOptions,
 	shapeMismatch bool,
 ) (OutputAssignment, SelectorSyncConfidence, string, bool) {
-	// 1. rename 候选（仅 source 消失场景有意义）
+	// 1. rename candidate (only meaningful when the source vanished)
 	if !shapeMismatch && len(prevDiff.RenameCandidates) > 0 {
 		var usable []FieldRenameCandidate
 		for _, candidate := range prevDiff.RenameCandidates {
@@ -574,7 +574,7 @@ func rechooseOutputSource(
 		}
 	}
 
-	// 2. generator 默认推导
+	// 2. generator default derivation
 	if opts.RecomputeDefaults != nil {
 		for _, candidate := range opts.RecomputeDefaults(usage, newSchema) {
 			if strings.TrimSpace(candidate.StateKey) != strings.TrimSpace(assignment.StateKey) {
@@ -595,7 +595,7 @@ func rechooseOutputSource(
 		}
 	}
 
-	// 3. 根对象 fallback（Source="" 表示整对象输出）
+	// 3. root object fallback (Source="" means whole-object output)
 	if len(newSchema) > 0 && outputShapeMatchesSchema(assignment.Shape, newSchema, "") {
 		if rootType, ok := schemaTypeAtPath(newSchema, ""); ok && rootType != "" {
 			updated := assignment
@@ -606,9 +606,9 @@ func rechooseOutputSource(
 	return OutputAssignment{}, "", "", false
 }
 
-// scalarizedOutputShape 按新 schema 的 source 类型映射安全 shape：
-// array→collection、object→object、其余 scalar。task/dataset 语义特殊
-// 不自动猜（返回 false）。
+// scalarizedOutputShape maps a safe shape from the source's type in the new
+// schema: array->collection, object->object, else scalar. task/dataset have
+// special semantics and are not auto-guessed (returns false).
 func scalarizedOutputShape(newSchema JSONSchema, source string) (OutputResultShape, bool) {
 	sourceType, ok := schemaTypeAtPath(newSchema, source)
 	if !ok || sourceType == "" {

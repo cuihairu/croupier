@@ -8,13 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-032：命名展示变体（SUI-031 协议）随 FormPresentationSpec 的 wire
-// 往返与旧版数据兼容。草稿/发布快照的存储层走同一条 typed 序列化链
-//（SaveDraft 请求 → spec.PageSpec → SpecJSON blob；发布 pageSpecFromModel
-// → pageJSONMarshal → published_page_specs.SpecJSON），本文件的
-// marshal/unmarshal 往返即存储往返的契约核心；服务级端到端
-//（SaveDraft → GetDraft → Publish → 快照回读 → 重启重查）见
-// internal/api/page/form_variants_storage_test.go。
+// SUI-032: named presentation variants (SUI-031 protocol) round-trip with FormPresentationSpec
+// on the wire and stay compatible with legacy data. Draft/publish snapshot storage goes
+// through one typed serialization chain (SaveDraft request -> spec.PageSpec -> SpecJSON blob;
+// publish pageSpecFromModel -> pageJSONMarshal -> published_page_specs.SpecJSON); this
+// file's marshal/unmarshal roundtrip is the contract core of the storage roundtrip; for
+// service-level end-to-end (SaveDraft -> GetDraft -> Publish -> snapshot re-read -> re-query
+// after restart) see internal/api/page/form_variants_storage_test.go.
 
 func testFormVariants() []FormVariantSpec {
 	return []FormVariantSpec{
@@ -73,8 +73,8 @@ func TestFormPresentationVariantsRoundtrip(t *testing.T) {
 }
 
 func TestFormPresentationVariantsLegacyShapeUnchanged(t *testing.T) {
-	// 旧版本快照/草稿（SUI-031 之前）：不带 variants/defaultVariant。
-	// 反序列化保持零值，再序列化不得引入新键（旧版本回读逐字稳定）。
+	// Legacy snapshot/draft (pre-SUI-031): no variants/defaultVariant. Deserialization keeps
+	// zero values; re-serialization must not introduce new keys (legacy reads stay verbatim stable).
 	legacy := `{"jsonSchema":{"type":"object"},"layout":"vertical","fields":[{"key":"a","width":6}]}`
 
 	var out FormPresentationSpec
@@ -89,9 +89,9 @@ func TestFormPresentationVariantsLegacyShapeUnchanged(t *testing.T) {
 }
 
 func TestFormVariantFieldSpecUnknownKeyAudit(t *testing.T) {
-	// 调用相关键（required/visible）出现在变体字段 wire JSON 上：
-	// 类型面没有这些字段，encoding/json 默认会静默丢弃——UnmarshalJSON
-	// 必须把它们记入 UnknownKeys 供 form_variant_illegal_override 定位。
+	// Call-affecting keys (required/visible) appear on variant field wire JSON: the type has
+	// no such fields and encoding/json would silently drop them by default — UnmarshalJSON
+	// must record them into UnknownKeys so form_variant_illegal_override can locate them.
 	wire := `{"key":"reason","widget":"TextArea","required":true,"visible":false,"validationRules":[{"type":"max"}]}`
 
 	var out FormVariantFieldSpec
@@ -101,7 +101,7 @@ func TestFormVariantFieldSpecUnknownKeyAudit(t *testing.T) {
 	assert.Equal(t, []string{"required", "validationRules", "visible"}, out.UnknownKeys,
 		"call-affecting keys must be audited in deterministic (sorted) order")
 
-	// 白名单键不进 UnknownKeys
+	// whitelisted keys do not enter UnknownKeys
 	clean := FormVariantFieldSpec{Key: "reason", Widget: FormWidgetTextArea, Width: 6}
 	assert.Empty(t, clean.UnknownKeys)
 	var parsed FormVariantFieldSpec
@@ -121,7 +121,7 @@ func TestFormVariantFieldSpecUnknownKeysNotSerialized(t *testing.T) {
 	assert.NotContains(t, string(raw), "visible")
 	assert.Contains(t, string(raw), `"key":"reason"`)
 
-	// 含未知键的完整表单经类型编解码后诊断面可用、序列化面稳定
+	// a full form with unknown keys keeps diagnostics usable and serialization stable after typed encode/decode
 	form := &FormPresentationSpec{
 		JSONSchema: JSONSchema(`{"type":"object","properties":{"reason":{"type":"string"}}}`),
 		Variants: []FormVariantSpec{
@@ -134,8 +134,8 @@ func TestFormVariantFieldSpecUnknownKeysNotSerialized(t *testing.T) {
 }
 
 func TestFormVariantFieldSpecUnknownKeysViaFormDecode(t *testing.T) {
-	// 从完整 FormPresentationSpec wire JSON 解码（服务层真实路径），
-	// 嵌套变体字段的未知键同样被审计。
+	// Decoding from full FormPresentationSpec wire JSON (the real service-layer path),
+	// unknown keys on nested variant fields are audited the same way.
 	wire := `{
 		"jsonSchema": {"type":"object","properties":{"reason":{"type":"string"}}},
 		"variants": [

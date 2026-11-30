@@ -2,8 +2,8 @@ package main
 
 import "testing"
 
-// CROUPIER_INSTANCE_METADATA 是 demo 侧唯一的实例元数据入口：
-// JSON 对象与 k=v 简写都要能解析，残缺输入必须报错而不是静默丢一半。
+// CROUPIER_INSTANCE_METADATA is the only instance metadata entry on the demo side:
+// both JSON object and k=v shorthand must parse, and malformed input must error instead of silently dropping half.
 func TestParseInstanceMetadata(t *testing.T) {
 	cases := []struct {
 		name    string

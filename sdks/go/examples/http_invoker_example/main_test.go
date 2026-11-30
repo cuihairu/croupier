@@ -56,7 +56,7 @@ func TestRunScenario_InvokeFlow(t *testing.T) {
 }
 
 func TestRunScenario_ServerDown(t *testing.T) {
-	// 指向一个已关闭的端口：连接失败必须报错而不是挂死。
+	// Points at a closed port: connection failure must error out, not hang.
 	cfg := &croupier.InvokerConfig{
 		Address:        "http://127.0.0.1:1/api/v1",
 		TimeoutSeconds: 2,

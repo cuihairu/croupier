@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-009 验收：归一化 OpenAPI 3.0 与 3.1 schema 方言。对照测试覆盖 3.0
-// `nullable`、3.1 联合类型、缺失值与显式 null；条件 schema、元组等关键字
-// 明确给出能力判定（degraded 诊断），绝不静默误渲染。前端与后端对同一批
-// 样例的判定一致（web/src/utils/schemaDialect.ts 镜像，样例集锁定于支持
-// 矩阵文档）。
+// SUI-009 acceptance: normalize OpenAPI 3.0 and 3.1 schema dialects. The comparison tests cover
+// 3.0 `nullable`, 3.1 union types, missing values and explicit null; keywords such as conditional
+// schemas and tuples get an explicit capability verdict (degraded diagnostics) and are never
+// silently mis-rendered. Frontend and backend agree on the verdicts for the same batch of
+// samples (web/src/utils/schemaDialect.ts mirror; the sample set is pinned in the support matrix doc).
 
 func mustParse(t *testing.T, text string) map[string]interface{} {
 	t.Helper()
@@ -28,7 +28,7 @@ func jsonOf(t *testing.T, v interface{}) string {
 	return string(encoded)
 }
 
-// --- 3.0 `nullable` 折叠 ---
+// --- 3.0 `nullable` folding ---
 
 func TestNormalizeDialect_NullableTrueFoldsIntoType(t *testing.T) {
 	in := mustParse(t, `{"type":"string","nullable":true}`)
@@ -55,7 +55,7 @@ func TestNormalizeDialect_NullableObjectType(t *testing.T) {
 	assert.Equal(t, `{"type":["object","null"]}`, jsonOf(t, out))
 }
 
-// --- 3.1 联合类型 ---
+// --- 3.1 union types ---
 
 func TestNormalizeDialect_31NullUnionMovesNullLast(t *testing.T) {
 	// 3.1 declares null first; canonical form must move it last so the primary
@@ -91,7 +91,7 @@ func TestNormalizeDialect_31MultiTypeWithNullMovesNullLast(t *testing.T) {
 	assert.Equal(t, "type", notes[0].Keyword)
 }
 
-// --- 缺失值 vs 显式 null（语义由 required + type-null 共同表达） ---
+// --- Missing values vs explicit null (semantics expressed jointly by required + type-null) ---
 
 func TestNormalizeDialect_NullableRequiredDistinguishesMissingFromNull(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"note":{"type":"string","nullable":true}},"required":["note"]}`)
@@ -111,7 +111,7 @@ func TestNormalizeDialect_OptionalNonNullableAllowsMissingNotNull(t *testing.T) 
 	assert.NotContains(t, out, "required")
 }
 
-// --- 条件 schema 与元组 ---
+// --- Conditional schemas and tuples ---
 
 func TestNormalizeDialect_ConditionalSchemaNoted(t *testing.T) {
 	in := mustParse(t, `{"type":"object","properties":{"x":{"type":"string"},"y":{"type":"string"}},"if":{"properties":{"x":{"const":"a"}}},"then":{"required":["y"]}}`)
@@ -151,15 +151,15 @@ func TestNormalizeDialect_PrefixItemsNoted(t *testing.T) {
 	assert.Equal(t, DialectCapabilityDegraded, notes[0].Capability)
 }
 
-// --- 非 schema 值不被误归一 ---
+// --- Non-schema values are not mis-normalized ---
 
 func TestNormalizeDialect_NonSchemaValuesPassThrough(t *testing.T) {
-	// default / example / enum 是任意 JSON 值，绝不能被当作 schema 归一。
+	// default / example / enum hold arbitrary JSON values and must never be normalized as schemas.
 	in := mustParse(t, `{"type":"object","properties":{"mode":{"type":"string","enum":["a","b"],"default":{"nullable":true},"example":{"type":"integer"}}}}`)
 	out := NormalizeSchemaDialect(in, SchemaDialectOpenAPI30, nil)
 	props := out["properties"].(map[string]interface{})
 	mode := props["mode"].(map[string]interface{})
-	// default 与 example 保持原样（不是 schema）
+	// default and example stay as-is (not schemas)
 	assert.Equal(t, `{"nullable":true}`, jsonOf(t, mode["default"]))
 	assert.Equal(t, `{"type":"integer"}`, jsonOf(t, mode["example"]))
 }
@@ -182,18 +182,18 @@ func TestNormalizeDialect_AllOfSubschemasNormalized(t *testing.T) {
 	assert.Equal(t, `{"type":["string","null"]}`, jsonOf(t, props["a"]))
 }
 
-// --- 无方言关键字时字节稳定（SUI-004 保真） ---
+// --- Byte-stable without dialect keywords (SUI-004 fidelity) ---
 
 func TestNormalizeDialect_NoDialectKeywordsByteStable(t *testing.T) {
-	// 无方言关键字（无 nullable / type 数组 / 条件 / 元组）的 schema 归一后
-	// 与原值字节一致（json.Marshal 按键排序，两侧同为 map 序列化）。
+	// A schema without dialect keywords (no nullable / type array / conditional / tuple) is
+	// byte-identical after normalization (json.Marshal sorts keys; both sides are map serializations).
 	text := `{"type":"object","properties":{"id":{"type":"string"},"count":{"type":"integer","minimum":0}},"required":["id"]}`
 	in := mustParse(t, text)
 	out := NormalizeSchemaDialect(in, SchemaDialectOpenAPI30, nil)
 	assert.Equal(t, jsonOf(t, in), jsonOf(t, out))
 }
 
-// --- ClassifySchemaSupport（前端/后端判定一致的基础） ---
+// --- ClassifySchemaSupport (basis for frontend/backend verdict agreement) ---
 
 func TestClassifySchemaSupport_Samples(t *testing.T) {
 	cases := []struct {
@@ -218,7 +218,7 @@ func TestClassifySchemaSupport_Samples(t *testing.T) {
 	}
 }
 
-// --- 确定性：同一 schema 多次归一，诊断顺序恒定（SUI-007 确定性延伸） ---
+// --- Determinism: normalizing the same schema repeatedly keeps the diagnostic order constant (SUI-007 determinism extension) ---
 
 func TestNormalizeDialect_DiagnosticsDeterministic(t *testing.T) {
 	text := `{"type":"object","properties":{"mode":{"type":["string","integer"]},"pair":{"type":"array","items":[{"type":"string"},{"type":"integer"}]},"choice":{"type":"object","if":{"properties":{"x":{"const":1}}},"then":{"required":["x"]}}}}`

@@ -9,8 +9,8 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// 组 M 补测：publish 校验 / selector 参数校验 / sync-selectors planner
-// 剩余未覆盖分支（static 区块矩阵、transform 参数防线、输出重推导阶梯）。
+// Group M supplemental tests: publish validation / selector parameter
+// validation / remaining sync-selectors planner branches (static section matrix, transform parameter guards, output re-derivation ladder).
 // ---------------------------------------------------------------------------
 
 func mStaticSection(key string, bindingID string, view string, form *FormPresentationSpec) CompositeSection {
@@ -31,28 +31,28 @@ func mDiagCodes(diags []Diagnostic) []string {
 	return codes
 }
 
-// 常量表单（static）区块的四类发布阻断 + 干净用例。
+// The four publish-blocking cases for static form sections + a clean case.
 func TestValidatePublishableCompositePageStaticSections(t *testing.T) {
 	page := PageSpec{
 		Type: PageTypeComposite,
 		Composite: &CompositePageSpec{Sections: []CompositeSection{
-			// static 却引用 binding → 冲突
+			// static but references a binding -> conflict
 			mStaticSection("s1", "b1", "form", &FormPresentationSpec{JSONSchema: JSONSchema(`{"type":"object"}`)}),
-			// static 但 view 不是 form
+			// static but the view is not form
 			mStaticSection("s2", "", "table", &FormPresentationSpec{JSONSchema: JSONSchema(`{"type":"object"}`)}),
-			// static + form 视图但缺 Form 呈现
+			// static + form view but missing Form presentation
 			mStaticSection("s3", "", "form", nil),
-			// static + form 视图但 jsonSchema 为空
+			// static + form view but empty jsonSchema
 			mStaticSection("s4", "", "form", &FormPresentationSpec{JSONSchema: JSONSchema("")}),
 		}},
 	}
 	codes := mDiagCodes(ValidatePublishablePageShape(page))
 	assert.Contains(t, codes, "composite_section_static_binding_conflict")
 	assert.Contains(t, codes, "composite_section_static_view_invalid")
-	// s3 / s4 均命中 schema_missing（Form 为 nil 与 jsonSchema 长度为 0 两个入口）
+	// s3 / s4 both hit schema_missing (two entry points: nil Form and zero-length jsonSchema)
 	assert.Contains(t, codes, "composite_section_static_schema_missing")
 
-	// 干净的 static 区块：不产出任何 static 相关诊断。
+	// Clean static section: produces no static-related diagnostics.
 	clean := PageSpec{
 		Type: PageTypeComposite,
 		Composite: &CompositePageSpec{Sections: []CompositeSection{
@@ -64,19 +64,19 @@ func TestValidatePublishableCompositePageStaticSections(t *testing.T) {
 	assert.Empty(t, ValidatePublishablePageShape(clean))
 }
 
-// validRenameParams：映射表键/值防线（空键、空值、非字符串值）。
+// validRenameParams: map key/value guards (empty key, empty value, non-string value).
 func TestValidRenameParamsGuardClauses(t *testing.T) {
 	assert.False(t, validRenameParams(nil))
 	assert.False(t, validRenameParams(&TransformSpec{}))
-	// 空白 from 键：静默产生空对象，必须拒绝
+	// Blank from key: silently yields an empty object, must be rejected
 	assert.False(t, validRenameParams(&TransformSpec{
 		Params: map[string]json.RawMessage{"": json.RawMessage(`"to"`)},
 	}))
-	// 空白 to 值
+	// Blank to value
 	assert.False(t, validRenameParams(&TransformSpec{
 		Params: map[string]json.RawMessage{"from": json.RawMessage(`"   "`)},
 	}))
-	// to 不是 JSON 字符串（unmarshal 失败）
+	// to is not a JSON string (unmarshal fails)
 	assert.False(t, validRenameParams(&TransformSpec{
 		Params: map[string]json.RawMessage{"from": json.RawMessage(`1`)},
 	}))
@@ -85,7 +85,7 @@ func TestValidRenameParamsGuardClauses(t *testing.T) {
 	}))
 }
 
-// validDefaultParams：nil / 缺 value 键 / 有 value 键。
+// validDefaultParams: nil / missing value key / present value key.
 func TestValidDefaultParamsGuardClauses(t *testing.T) {
 	assert.False(t, validDefaultParams(nil))
 	assert.False(t, validDefaultParams(&TransformSpec{}))
@@ -94,7 +94,7 @@ func TestValidDefaultParamsGuardClauses(t *testing.T) {
 	}))
 }
 
-// binding.Selectors 为 nil：输入侧直接空结果，输出侧仍走必需输出补齐。
+// binding.Selectors is nil: the input side returns empty directly; the output side still fills required outputs.
 func TestPlanBindingSelectorSyncNilSelectors(t *testing.T) {
 	page := PageSpec{
 		Type: PageTypeResource,
@@ -118,13 +118,13 @@ func TestPlanBindingSelectorSyncNilSelectors(t *testing.T) {
 
 	assert.Empty(t, report.Input)
 	require.NotNil(t, synced.Selectors)
-	// 必需输出 items 缺失且推导不出 → manual_required
+	// Required output items missing and not derivable -> manual_required
 	entry, ok := findSyncOutputEntry(report, "items")
 	require.True(t, ok)
 	assert.Equal(t, SelectorSyncManual, entry.Action)
 }
 
-// identityTargetForPage：语义未命中（ok=false / 空字段）时回落空串。
+// identityTargetForPage: falls back to an empty string when the semantic lookup misses (ok=false / blank field).
 func TestIdentityTargetForPageLookupMiss(t *testing.T) {
 	page := PageSpec{ResourceKey: "players"}
 	fn := FunctionSpec{}
@@ -140,7 +140,7 @@ func TestIdentityTargetForPageLookupMiss(t *testing.T) {
 	}}
 	assert.Empty(t, identityTargetForPage(page, fn, blankField))
 
-	// resourceKey 回退函数声明的 Resource
+	// resourceKey falls back to the function's declared Resource
 	fallback := SelectorSyncOptions{IdentityOf: func(resourceKey string) (string, bool) {
 		assert.Equal(t, "rewards", resourceKey)
 		return "reward_id", true
@@ -148,17 +148,17 @@ func TestIdentityTargetForPageLookupMiss(t *testing.T) {
 	assert.Equal(t, "/reward_id", identityTargetForPage(PageSpec{}, FunctionSpec{Resource: "rewards"}, fallback))
 }
 
-// rechooseInputTarget：schema 非法降级 + 启发式各 continue 分支 + 唯一命中。
+// rechooseInputTarget: invalid-schema degradation + each heuristic continue branch + a unique hit.
 func TestRechooseInputTargetHeuristicLadder(t *testing.T) {
 	source := ValueSource{Kind: SourceForm, Path: "/name"}
 	ctx := SelectorContext{FormSchema: JSONSchema(`{"type":"object","properties":{"name":{"type":"string"}}}`)}
 	assignment := InputAssignment{Target: "/old", Source: source}
 
-	// 新 schema 非法 JSON：快照失败，直接无候选
+	// New schema is invalid JSON: the snapshot fails, so no candidates
 	_, _, _, ok := rechooseInputTarget(assignment, JSONSchema(`{not-json`), SchemaDiffResult{}, map[string]struct{}{}, ctx, SelectorSyncOptions{})
 	assert.False(t, ok)
 
-	// 启发式：同父指针下 occupied / 类型不可赋值 / 不同父 全部跳过，唯一命中 /new2
+	// Heuristic: under the same parent pointer, occupied / non-assignable type / different parent are all skipped; unique hit /new2
 	schema := JSONSchema(`{
 		"type":"object",
 		"properties":{
@@ -176,7 +176,7 @@ func TestRechooseInputTargetHeuristicLadder(t *testing.T) {
 	assert.Equal(t, SelectorSyncConfidenceLow, confidence)
 }
 
-// filterUnoccupied：被占用的 rename 候选被过滤。
+// filterUnoccupied: occupied rename candidates are filtered out.
 func TestFilterUnoccupiedDirect(t *testing.T) {
 	got := filterUnoccupied([]FieldRenameCandidate{
 		{OldPath: "/a", NewPath: "/x"},
@@ -186,7 +186,7 @@ func TestFilterUnoccupiedDirect(t *testing.T) {
 	assert.Equal(t, "/y", got[0].NewPath)
 }
 
-// requiredOutputStateKey 必需输出矩阵与 ValidateRequiredOutputAssignments 同步。
+// requiredOutputStateKey matrix stays in sync with ValidateRequiredOutputAssignments.
 func TestRequiredOutputStateKeyMatrix(t *testing.T) {
 	cases := []struct {
 		pageType PageType
@@ -209,7 +209,7 @@ func TestRequiredOutputStateKeyMatrix(t *testing.T) {
 	}
 }
 
-// 输出同步阶梯（经 PlanBindingSelectorSync 端到端验证）。
+// Output sync ladder (verified end-to-end via PlanBindingSelectorSync).
 func mSyncResourceQueryBinding(output []OutputAssignment) (PageSpec, PageFunctionBinding) {
 	page := PageSpec{
 		Type: PageTypeResource,
@@ -227,7 +227,7 @@ func mSyncResourceQueryBinding(output []OutputAssignment) (PageSpec, PageFunctio
 	return page, binding
 }
 
-// 必需输出 shape 漂移 + generator 默认推导命中 → renamed（重接到新数组字段）。
+// Required output shape drift + a generator default-derivation hit -> renamed (re-wired to the new array field).
 func TestSyncOutputRequiredShapeMismatchRenamed(t *testing.T) {
 	page, binding := mSyncResourceQueryBinding([]OutputAssignment{
 		{StateKey: "items", Source: "/rows", Shape: OutputShapeCollection},
@@ -251,14 +251,14 @@ func TestSyncOutputRequiredShapeMismatchRenamed(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, SelectorSyncRenamed, entry.Action)
 	assert.Equal(t, "/list", entry.NewSource)
-	// 重推导改写了 source（apply 会落库），Changed 必须置位——否则
-	// dry-run 报告"无变更"而 apply 实际写入了变更。
+	// Re-derivation rewrote the source (apply persists it), so Changed must
+	// be set — otherwise dry-run reports "no changes" while apply actually wrote changes.
 	assert.True(t, report.Changed)
 	require.Len(t, synced.Selectors.Output, 1)
 	assert.Equal(t, "/list", synced.Selectors.Output[0].Source)
 }
 
-// 非必需输出 shape 漂移且无法安全标量化（exotic type）→ 保留 + type_changed。
+// Non-required output shape drift that cannot be scalarized safely (exotic type) -> keep + type_changed.
 func TestSyncOutputNonRequiredExoticTypeKept(t *testing.T) {
 	page, binding := mSyncResourceQueryBinding([]OutputAssignment{
 		{StateKey: "misc", Source: "/misc", Shape: OutputShapeTask},
@@ -282,7 +282,7 @@ func TestSyncOutputNonRequiredExoticTypeKept(t *testing.T) {
 	assert.Equal(t, "/misc", synced.Selectors.Output[0].Source)
 }
 
-// 必需输出 shape 漂移且推导不出 → 保留原映射 + manual_required（绝不摘成缺失）。
+// Required output shape drift and not derivable -> keep the original mapping + manual_required (never dropped as missing).
 func TestSyncOutputRequiredShapeMismatchManual(t *testing.T) {
 	page, binding := mSyncResourceQueryBinding([]OutputAssignment{
 		{StateKey: "items", Source: "/rows", Shape: OutputShapeCollection},
@@ -304,24 +304,24 @@ func TestSyncOutputRequiredShapeMismatchManual(t *testing.T) {
 	assert.Equal(t, "/rows", synced.Selectors.Output[0].Source)
 }
 
-// rechooseOutputSource 直接覆盖 rename/默认推导阶梯内的 continue 分支。
+// rechooseOutputSource directly covers the continue branches inside the rename/default-derivation ladder.
 func TestRechooseOutputSourceLadderContinues(t *testing.T) {
 	schema := JSONSchema(`{"type":"object","properties":{"b":{"type":"array"}}}`)
 	assignment := OutputAssignment{StateKey: "items", Source: "/a", Shape: OutputShapeCollection}
 
-	// rename 候选 OldPath 与 assignment.Source 不匹配 → continue
+	// Rename candidate OldPath does not match assignment.Source -> continue
 	_, _, _, ok := rechooseOutputSource(BindingUsageQuery, assignment, schema, SchemaDiffResult{
 		RenameCandidates: []FieldRenameCandidate{{OldPath: "/zz", NewPath: "/b"}},
 	}, OutputShapeCollection, SelectorSyncOptions{}, false)
 	assert.False(t, ok)
 
-	// rename 候选 NewPath 不在新 schema 中 → continue
+	// Rename candidate NewPath is not in the new schema -> continue
 	_, _, _, ok = rechooseOutputSource(BindingUsageQuery, assignment, schema, SchemaDiffResult{
 		RenameCandidates: []FieldRenameCandidate{{OldPath: "/a", NewPath: "/gone"}},
 	}, OutputShapeCollection, SelectorSyncOptions{}, false)
 	assert.False(t, ok)
 
-	// 默认推导条目 shape 与 reqShape 不符 → continue
+	// Default derivation entry shape does not match reqShape -> continue
 	_, _, _, ok = rechooseOutputSource(BindingUsageQuery, assignment, schema, SchemaDiffResult{},
 		OutputShapeCollection, SelectorSyncOptions{
 			RecomputeDefaults: func(PageBindingUsage, JSONSchema) []OutputAssignment {
@@ -330,7 +330,7 @@ func TestRechooseOutputSourceLadderContinues(t *testing.T) {
 		}, false)
 	assert.False(t, ok)
 
-	// 默认推导条目 source 不在新 schema 中 → continue
+	// Default derivation entry source is not in the new schema -> continue
 	_, _, _, ok = rechooseOutputSource(BindingUsageQuery, assignment, schema, SchemaDiffResult{},
 		OutputShapeCollection, SelectorSyncOptions{
 			RecomputeDefaults: func(PageBindingUsage, JSONSchema) []OutputAssignment {
@@ -339,7 +339,7 @@ func TestRechooseOutputSourceLadderContinues(t *testing.T) {
 		}, false)
 	assert.False(t, ok)
 
-	// 默认推导命中：source 换成 /b
+	// Default derivation hit: source switched to /b
 	updated, confidence, _, ok := rechooseOutputSource(BindingUsageQuery, assignment, schema, SchemaDiffResult{},
 		OutputShapeCollection, SelectorSyncOptions{
 			RecomputeDefaults: func(PageBindingUsage, JSONSchema) []OutputAssignment {
@@ -351,7 +351,7 @@ func TestRechooseOutputSourceLadderContinues(t *testing.T) {
 	assert.Equal(t, SelectorSyncConfidenceLow, confidence)
 }
 
-// scalarizedOutputShape：安全 shape 标量化矩阵。
+// scalarizedOutputShape: safe shape scalarization matrix.
 func TestScalarizedOutputShapeMatrix(t *testing.T) {
 	schema := JSONSchema(`{
 		"type":"object",

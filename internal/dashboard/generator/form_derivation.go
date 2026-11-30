@@ -1,20 +1,20 @@
 package generator
 
-// SUI-025：发布页（Go 生成器）与调试页（web schemaHints.ts）默认表单派生的
-// 同源实现。预期结果共享 testdata/form_presentation_parity.json，两侧测试读取
-// 同一文件断言一致（顶层字段顺序、控件、分组、layout hints）。语义对齐
-// web/src/utils/schemaHints.ts 的 derivePresentationSpec / deriveLeaf：
-// - 顶层字段按 JSON 声明序产出（map 解析会丢序），x-order 稳定排序、声明序
-//   做 tiebreak；
-// - 嵌套对象子字段/数组项字段以 JSON Pointer 标识（RFC 6901，~0/~1 转义、
-//   `-` 数组段），仅在携带 hints 时产出，递归深度上限与前端一致；
-// - 控件取 x-widget，缺省时按类型推导缺省控件（类型缺省不算 hint）；
-// - 分组取 x-ui-groups 声明 + x-group 归组，未声明组按字段出现顺序自动补组；
-// - layout 取 x-ui-layout（受控枚举，缺省 vertical）；
-// - 无任何 hints 时不产出 fields/groups（无配置 = 标准纵向表单，渲染端按
-//   schema 兜底合成字段并做 label 人性化，见 deriveDefaultPresentationSpec）；
-//   派生不再下发 label humanize / placeholder 兜底。
-// 改动任一侧须同步另一侧并更新共享 fixture。
+// SUI-025: same-source default form derivation for the published page (Go generator) and
+// the debug page (web schemaHints.ts); semantics aligned with web/src/utils/schemaHints.ts
+// derivePresentationSpec / deriveLeaf. Both sides' tests read the shared fixture
+// testdata/form_presentation_parity.json and assert equality (field order, widgets, groups, layout hints).
+// - Top-level fields are emitted in JSON declaration order (map parsing loses order);
+//   x-order is a stable sort key, declaration order as tiebreak;
+// - Nested object child and array item fields use JSON Pointer identity (RFC 6901,
+//   ~0/~1 escaping, `-` array segment), emitted only with hints; depth cap matches the frontend;
+// - Widget comes from x-widget; when absent one is derived by type (does not count as a hint);
+// - Groups come from x-ui-groups + x-group; undeclared groups auto-added in field occurrence order;
+// - Layout comes from x-ui-layout (controlled enum, defaults to vertical);
+// - With no hints at all, fields/groups are not emitted (no config = standard vertical
+//   form; the renderer synthesizes fields from the schema and humanizes labels, see
+//   deriveDefaultPresentationSpec); derivation no longer emits label humanize / placeholder fallbacks.
+// Changing either side requires syncing the other and updating the shared fixture.
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
 
-// nestedFieldDepth 嵌套呈现字段的递归深度上限（与前端 NESTED_FIELD_DEPTH 一致）。
+// nestedFieldDepth is the recursion depth cap for nested presentation fields (same as frontend NESTED_FIELD_DEPTH).
 const nestedFieldDepth = 8
 
 type orderedEntry struct {
@@ -34,7 +34,7 @@ type orderedEntry struct {
 	value json.RawMessage
 }
 
-// orderedJSONObject 解析 JSON 对象并保留声明顺序。非对象输入返回 nil。
+// orderedJSONObject parses a JSON object preserving declaration order. Non-object input returns nil.
 func orderedJSONObject(raw json.RawMessage) []orderedEntry {
 	if len(raw) == 0 {
 		return nil
@@ -66,14 +66,14 @@ func orderedJSONObject(raw json.RawMessage) []orderedEntry {
 	return entries
 }
 
-// escapePointerToken JSON Pointer 段转义（~ → ~0、/ → ~1），与前端同规。
+// escapePointerToken escapes a JSON Pointer token (~ -> ~0, / -> ~1), same rule as the frontend.
 func escapePointerToken(key string) string {
 	key = strings.ReplaceAll(key, "~", "~0")
 	return strings.ReplaceAll(key, "/", "~1")
 }
 
-// formFieldDerived 字段派生中间态：field + 分组归属 + 是否带显式 hint +
-// 声明的 x-order（含 0；nil = 未声明）。
+// formFieldDerived is the intermediate state of field derivation: field + group
+// membership + whether an explicit hint is present + declared x-order (incl. 0; nil = undeclared).
 type formFieldDerived struct {
 	field    spec.FormFieldSpec
 	group    string
@@ -81,8 +81,8 @@ type formFieldDerived struct {
 	order    *float64
 }
 
-// rawOrderFloat 解析 x-order 为任意有限数（与前端 asOrder 同规；非法/非有限
-// 值视为未声明）。
+// rawOrderFloat parses x-order as any finite number (same rule as the frontend asOrder;
+// illegal / non-finite values are treated as undeclared).
 func rawOrderFloat(raw json.RawMessage) *float64 {
 	if len(raw) == 0 {
 		return nil
@@ -144,7 +144,7 @@ func deriveFormLeaf(key string, prop map[string]json.RawMessage) formFieldDerive
 		derived.field.EnumOptions = enumOptions
 		derived.included = true
 	}
-	// F9：远程选项源派生（发布页与调试页一致消费；widget 名仍由 x-widget 决定）
+	// F9: remote option source derivation (published/debug pages consume it alike; widget still from x-widget)
 	if remote := hintRemoteOptions(prop["x-options-source"]); remote != nil {
 		derived.field.RemoteOptions = remote
 		derived.included = true
@@ -165,16 +165,16 @@ func deriveFormLeaf(key string, prop map[string]json.RawMessage) formFieldDerive
 		}
 	}
 
-	// x-widget 缺省时按类型推导缺省控件（类型缺省不算 hint，不翻转 included）
+	// x-widget absent: derive a default widget by type (type default is not a hint, does not flip included)
 	if derived.field.Widget == "" {
 		derived.field.Widget = defaultWidgetForSchema(prop)
 	}
 	return derived
 }
 
-// collectFormFields 按声明序收集字段（DFS：先产出当前字段，再递归对象子字段
-// 与数组项字段），与前端 collectFields 同构。顶层一律产出（保证 ui:order 完整）；
-// 嵌套仅在带 hints 时产出。
+// collectFormFields collects fields in declaration order (DFS: current field first,
+// then recursion into object child and array item fields), isomorphic to the frontend
+// collectFields. Top level always emitted (keeps ui:order complete); nested only with hints.
 func collectFormFields(entries []orderedEntry, out []formFieldDerived, prefix string, depth int) []formFieldDerived {
 	if depth > nestedFieldDepth {
 		return out
@@ -199,7 +199,7 @@ func collectFormFields(entries []orderedEntry, out []formFieldDerived, prefix st
 		if childProps := orderedJSONObject(prop["properties"]); len(childProps) > 0 {
 			out = collectFormFields(childProps, out, childPrefix, depth+1)
 		}
-		// 数组项：`-` 段指向 items 的子属性（首项语义），渲染侧同解析
+		// Array items: `-` points to items' child properties (first-item semantics), parsed alike renderer-side
 		if items := objectProperty(prop, "items"); items != nil {
 			if itemProps := orderedJSONObject(items["properties"]); len(itemProps) > 0 {
 				out = collectFormFields(itemProps, out, childPrefix+"/-", depth+1)
@@ -216,7 +216,7 @@ func formFieldOrderKey(derived formFieldDerived) float64 {
 	return math.Inf(1)
 }
 
-// formLayoutHint 解析 x-ui-layout（受控枚举，非法值回退 vertical）。
+// formLayoutHint parses x-ui-layout (controlled enum; invalid values fall back to vertical).
 func formLayoutHint(root map[string]json.RawMessage) spec.FormLayout {
 	layout := spec.FormLayout(rawString(root["x-ui-layout"]))
 	switch layout {
@@ -226,9 +226,9 @@ func formLayoutHint(root map[string]json.RawMessage) spec.FormLayout {
 	return spec.FormLayoutVertical
 }
 
-// deriveFormGroups 分组派生（前端 deriveGroups 同构）：声明组保序，字段
-// x-group 归组（含嵌套指针字段），未声明的组按字段出现顺序自动补组（title
-// 取 key 人性化，zh-CN 单 key——D7 归一）；无成员的声明组不产出。
+// deriveFormGroups derives groups (isomorphic to the frontend deriveGroups): declared
+// groups keep order, fields join by x-group (incl. nested pointers), undeclared groups
+// auto-added in field occurrence order (title = humanized key, single zh-CN key — D7); empty declared groups are dropped.
 func deriveFormGroups(root map[string]json.RawMessage, ordered []formFieldDerived) []spec.FormGroupSpec {
 	var groups []spec.FormGroupSpec
 	if rawGroups := root["x-ui-groups"]; len(rawGroups) > 0 {
@@ -270,7 +270,7 @@ func deriveFormGroups(root map[string]json.RawMessage, ordered []formFieldDerive
 			}
 		}
 		if idx < 0 {
-			// 未声明的分组 key：按字段出现顺序自动补组，title 取 key 人性化
+			// Undeclared group key: auto-added in field occurrence order, title = humanized key
 			groups = append(groups, spec.FormGroupSpec{
 				Key:    derived.group,
 				Title:  spec.LocalizedText{"zh-CN": HumanizeKey(derived.group)},
@@ -289,7 +289,7 @@ func deriveFormGroups(root map[string]json.RawMessage, ordered []formFieldDerive
 	return populated
 }
 
-// formPresentationDerivation 默认表单派生结果。
+// formPresentationDerivation is the default form derivation result.
 type formPresentationDerivation struct {
 	fields   []spec.FormFieldSpec
 	groups   []spec.FormGroupSpec
@@ -297,10 +297,10 @@ type formPresentationDerivation struct {
 	hasHints bool
 }
 
-// deriveFormPresentation 默认表单派生主入口（SUI-025）。语义与前端
-// derivePresentationSpec 一致：无任何 hints 时 fields/groups 均不产出，只给
-// layout（渲染端兜底合成标准纵向表单）；有任一 hint 时产出全部顶层字段
-// （保 ui:order 完整）+ 带 hints 的嵌套指针字段与分组。
+// deriveFormPresentation is the main entry of default form derivation (SUI-025),
+// matching the frontend derivePresentationSpec: with no hints at all, fields/
+// groups are not emitted, only layout (the renderer synthesizes a standard vertical
+// form); with any hint, all top-level fields (ui:order stays complete) + hinted nested pointer fields and groups.
 func deriveFormPresentation(schema spec.JSONSchema) formPresentationDerivation {
 	result := formPresentationDerivation{layout: spec.FormLayoutVertical}
 	root := parseJSONObject(jsonRaw(schema))
@@ -309,7 +309,7 @@ func deriveFormPresentation(schema spec.JSONSchema) formPresentationDerivation {
 	}
 	result.layout = formLayoutHint(root)
 	collected := collectFormFields(orderedJSONObject(root["properties"]), nil, "", 0)
-	// x-order 排序：未声明者按声明序排后（稳定排序，tiebreak 与前端一致）
+	// x-order sort: undeclared entries go last in declaration order (stable, tiebreak as frontend)
 	sort.SliceStable(collected, func(i, j int) bool {
 		return formFieldOrderKey(collected[i]) < formFieldOrderKey(collected[j])
 	})

@@ -144,12 +144,12 @@ func applySelectors(binding *spec.PageFunctionBinding, fn spec.FunctionSpec) {
 func buildFormPresentation(op spec.OperationSpec, opts GenerateOptions) *spec.FormPresentationSpec {
 	fn, ok := opts.Functions[op.FunctionID]
 	if !ok || len(fn.InputSchema) == 0 {
-		// 兑现 normalizer「single payload field」承诺：无 schema 函数也能得到
-		// 一个可操作的表单（单 JSON 文本字段），而不是渲染为空的废页。
+		// Honor the normalizer's "single payload field" promise: even functions without a
+		// schema get a usable form (a single JSON text field) instead of a blank page.
 		return payloadOnlyFormPresentation()
 	}
-	// SUI-025：与调试页同源默认派生（声明序字段、控件、分组、layout hints；
-	// 无 hints 时只给纵向 layout，渲染端兜底合成标准表单）。
+	// SUI-025: same-source default derivation as the debug page (declaration-order fields,
+	// widgets, groups, layout hints; with no hints only a vertical layout, renderer synthesizes the standard form).
 	derived := deriveFormPresentation(fn.InputSchema)
 	fp := spec.DefaultFormPresentation(fn.InputSchema)
 	fp.Layout = derived.layout
@@ -175,8 +175,8 @@ func isReportOperation(op spec.OperationSpec) bool {
 	return op.Capability == spec.CapabilityReport
 }
 
-// categoryForResource / categoryForOperation 只产出分组 key：
-// 分类名称（labels）由菜单系统（menu_items.labels）接管（T-M8）。
+// categoryForResource / categoryForOperation only produce the group key: category names
+// (labels) are owned by the menu system (menu_items.labels) (T-M8).
 func categoryForResource(resourceKey string) spec.PageCategorySpec {
 	return spec.PageCategorySpec{Key: InferCategoryFromKey(resourceKey)}
 }
@@ -185,11 +185,11 @@ func categoryForOperation(functionID string) spec.PageCategorySpec {
 	return spec.PageCategorySpec{Key: InferCategoryFromKey(functionID)}
 }
 
-// ensureDefaultLocale 把任意来源的 LocalizedText（SDK Summary、词条、
-// humanize 兜底）规整为「默认名称必填、翻译可选」形态（T12）：空白值
-// 剔除；zh-CN（第一推荐展示语言）缺失时取任意既有值补位，其余 locale
-// 不再强制补写——仅有其他语言的文本直接透传，发布校验按任一非空放行。
-// 已有双 key 的不删除，词条字典补录翻译后自然覆盖。
+// ensureDefaultLocale normalizes any-source LocalizedText (SDK Summary, dictionary entries,
+// humanize fallback) into "default name required, translations optional" (T12): blanks are
+// dropped; missing zh-CN (primary display language) is filled with any existing value; other
+// locales are no longer force-filled — other-language-only text passes through, any non-empty
+// value passes publish validation; dual-key entries stay, later dictionary backfills overwrite naturally.
 func ensureDefaultLocale(text spec.LocalizedText) spec.LocalizedText {
 	out := make(spec.LocalizedText, len(text))
 	for k, v := range text {
@@ -201,7 +201,7 @@ func ensureDefaultLocale(text spec.LocalizedText) spec.LocalizedText {
 		return out
 	}
 	if _, ok := out["zh-CN"]; !ok {
-		// zh-CN 缺失时取任意既有值补位，保证第一推荐语言不空
+		// when zh-CN is missing, fill with any existing value so the primary display language is never empty
 		for _, v := range out {
 			out["zh-CN"] = v
 			break
@@ -393,12 +393,12 @@ func defaultOutputAssignments(usage spec.PageBindingUsage, outputSchema spec.JSO
 	}
 }
 
-// RecomputeDefaultOutputs 是 defaultOutputAssignments 的导出包装，供
-// sync-selectors planner 注入（spec.OutputRechooser）：必需输出
-// （items/dataset 等）的重推导与生成期共用同一默认推导，避免两处
-// 规则漂移。task 类辅助绑定（status/events/result）生成期由
-// TaskSemantic 指定路径，不经此函数，推导返回 nil 由 planner 走
-// rename/根对象 fallback。
+// RecomputeDefaultOutputs is an exported wrapper of defaultOutputAssignments for the
+// sync-selectors planner to inject (spec.OutputRechooser): the re-derivation of required
+// outputs (items/dataset etc.) shares the same default derivation as generation time,
+// avoiding rule drift between the two places. task-type auxiliary bindings (status/events/result)
+// get their paths from TaskSemantic at generation time and do not go through this function;
+// when the derivation returns nil the planner falls back to rename/root object.
 func RecomputeDefaultOutputs(usage spec.PageBindingUsage, outputSchema spec.JSONSchema) []spec.OutputAssignment {
 	return defaultOutputAssignments(usage, outputSchema)
 }

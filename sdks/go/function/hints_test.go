@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// F14：SetFieldHint/SetFieldWidget 向 InputSchema 注入 x-ui 呈现 hints。
+// F14: SetFieldHint/SetFieldWidget inject x-ui presentation hints into InputSchema.
 func hintsOf(t *testing.T, schema string) map[string]interface{} {
 	t.Helper()
 	var out map[string]interface{}
@@ -41,7 +41,7 @@ func TestMetadataBuilder_SetFieldHint(t *testing.T) {
 		if source["functionId"] != "player.list" {
 			t.Fatalf("x-options-source = %v", source)
 		}
-		// 既有 title 保留
+		// existing title preserved
 		if id["title"] != "玩家 ID" {
 			t.Fatalf("title lost: %v", id["title"])
 		}

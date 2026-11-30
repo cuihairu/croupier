@@ -9,7 +9,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// sync-selectors planner 测试矩阵：输入/输出策略阶梯逐级覆盖。
+// sync-selectors planner test matrix: input/output policy ladders covered level by level.
 // ---------------------------------------------------------------------------
 
 func syncTestResourcePage(filters ...FilterSpec) PageSpec {
@@ -76,8 +76,8 @@ func syncAssignmentTargets(binding PageFunctionBinding) []string {
 	return out
 }
 
-// 未受影响的 assignment 全部 kept：form/literal/selection+Transform 定制
-// 原样保留，Changed=false。
+// Unaffected assignments are all kept: form/literal/selection+Transform
+// customizations stay as-is, Changed=false.
 func TestPlanBindingSelectorSyncKeepsUnaffectedCustomSources(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "player_id", Title: LocalizedText{"zh-CN": "玩家"}, Type: "text"})
 	inputSchema := JSONSchema(`{
@@ -113,7 +113,7 @@ func TestPlanBindingSelectorSyncKeepsUnaffectedCustomSources(t *testing.T) {
 		assert.Equal(t, SelectorSyncKept, entry.Action, target)
 	}
 	require.Len(t, synced.Selectors.Input.Assignments, 3)
-	// literal 值与 selection+pick Transform 原样保留
+	// literal value and selection+pick Transform stay as-is
 	assert.Equal(t, json.RawMessage(`1`), synced.Selectors.Input.Assignments[1].Source.Value)
 	require.NotNil(t, synced.Selectors.Input.Assignments[2].Source.Transform)
 	assert.Equal(t, TransformPick, synced.Selectors.Input.Assignments[2].Source.Transform.Type)
@@ -122,7 +122,7 @@ func TestPlanBindingSelectorSyncKeepsUnaffectedCustomSources(t *testing.T) {
 	assert.Equal(t, SelectorSyncKept, entry.Action)
 }
 
-// prev schema 可信：diff rename 候选唯一命中 → renamed(high)，source 定制保留。
+// Trusted prev schema: unique diff rename candidate hit -> renamed(high), source customization kept.
 func TestPlanBindingSelectorSyncRenameFromTrustedPrev(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "player_id", Title: LocalizedText{"zh-CN": "玩家"}, Type: "text"})
 	prevSchema := JSONSchema(`{"type":"object","properties":{"uid":{"type":"string"}},"required":["uid"]}`)
@@ -143,12 +143,12 @@ func TestPlanBindingSelectorSyncRenameFromTrustedPrev(t *testing.T) {
 	assert.True(t, report.Changed)
 	require.Len(t, synced.Selectors.Input.Assignments, 1)
 	assert.Equal(t, "/player_id", synced.Selectors.Input.Assignments[0].Target)
-	// source 表单路径不动——表单字段名没有变
+	// source form path untouched — the form field name did not change
 	assert.Equal(t, SourceForm, synced.Selectors.Input.Assignments[0].Source.Kind)
 	assert.Equal(t, "/uid", synced.Selectors.Input.Assignments[0].Source.Path)
 }
 
-// prev 有候选但不可信（digest 不一致/多跳漂移）→ 同样命中但 confidence=low。
+// Prev has a candidate but untrusted (digest mismatch/multi-hop drift) -> same hit but confidence=low.
 func TestPlanBindingSelectorSyncRenameFromUntrustedPrev(t *testing.T) {
 	page := syncTestResourcePage()
 	prevSchema := JSONSchema(`{"type":"object","properties":{"uid":{"type":"string"}}}`)
@@ -167,7 +167,7 @@ func TestPlanBindingSelectorSyncRenameFromUntrustedPrev(t *testing.T) {
 	assert.Equal(t, SelectorSyncConfidenceLow, entry.Confidence)
 }
 
-// 无 prev：启发式（同父 × 未占用 × 可赋值）唯一命中 → renamed(low)。
+// No prev: heuristic (same parent x unoccupied x assignable) unique hit -> renamed(low).
 func TestPlanBindingSelectorSyncRenameHeuristicWithoutPrev(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{"type":"object","properties":{"player_id":{"type":"string"}}}`)
@@ -188,7 +188,7 @@ func TestPlanBindingSelectorSyncRenameHeuristicWithoutPrev(t *testing.T) {
 	assert.Equal(t, "/player_id", synced.Selectors.Input.Assignments[0].Target)
 }
 
-// rename 歧义（两个同父同类型新字段）→ removed。
+// Ambiguous rename (two same-parent same-type new fields) -> removed.
 func TestPlanBindingSelectorSyncRenameAmbiguousRemoved(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{
@@ -213,7 +213,7 @@ func TestPlanBindingSelectorSyncRenameAmbiguousRemoved(t *testing.T) {
 	assert.Empty(t, syncAssignmentTargets(synced))
 }
 
-// required 差集：非 composite 页且表单有同名字段 → 补 form 映射（added）。
+// Required set difference: non-composite page and the form has a same-name field -> add a form mapping (added).
 func TestPlanBindingSelectorSyncAddsRequiredFromForm(t *testing.T) {
 	page := syncTestResourcePage(
 		FilterSpec{Key: "player_id", Title: LocalizedText{"zh-CN": "玩家"}, Type: "text"},
@@ -246,7 +246,7 @@ func TestPlanBindingSelectorSyncAddsRequiredFromForm(t *testing.T) {
 	assert.Equal(t, "/region", added.Source.Path)
 }
 
-// required 差集：表单缺同名字段 → manual_required（不静默造映射）。
+// Required set difference: the form lacks a same-name field -> manual_required (no silent mapping).
 func TestPlanBindingSelectorSyncRequiredMissingFormManual(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "player_id", Title: LocalizedText{"zh-CN": "玩家"}, Type: "text"})
 	newSchema := JSONSchema(`{
@@ -271,10 +271,10 @@ func TestPlanBindingSelectorSyncRequiredMissingFormManual(t *testing.T) {
 	require.Len(t, synced.Selectors.Input.Assignments, 1)
 }
 
-// S2 identity 语义命中：required 补齐时资源 identity 字段自动接 row 源
-// （IdentityOf 注入 CapabilitySemantics.IdentityField）。门禁三关=
-// isSourceAllowed（HasDetailView/IsRowAction）+ RowSchema 含该字段 + 类型
-// 可赋值，全部通过才接 row；任一不满足回落 form 同名路径（见后续回落用例）。
+// S2 identity semantic hit: when filling required inputs, the resource
+// identity field automatically takes a row source (IdentityOf injects
+// CapabilitySemantics.IdentityField). Three gates = isSourceAllowed
+// (HasDetailView/IsRowAction) + RowSchema contains the field + assignable type; all must pass to take row, otherwise fall back to the same-name form path (see the later fallback cases).
 func TestPlanBindingSelectorSyncIdentityRowSource(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "keyword", Title: LocalizedText{"zh-CN": "关键字"}, Type: "text"})
 	page.ResourceKey = "player"
@@ -309,8 +309,8 @@ func TestPlanBindingSelectorSyncIdentityRowSource(t *testing.T) {
 	assert.Equal(t, "/uid", added.Source.Path)
 }
 
-// S2 未注入（IdentityOf=nil）：required identity 字段回落现状——表单缺
-// 同名字段 → manual_required（不静默造 row 源）。
+// S2 not injected (IdentityOf=nil): required identity fields keep current
+// behavior — no same-name form field -> manual_required (no silent row source).
 func TestPlanBindingSelectorSyncIdentityNotInjectedFallsBack(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "keyword", Title: LocalizedText{"zh-CN": "关键字"}, Type: "text"})
 	page.Resource.DetailView = &DetailViewSpec{}
@@ -330,8 +330,8 @@ func TestPlanBindingSelectorSyncIdentityNotInjectedFallsBack(t *testing.T) {
 	assert.Empty(t, syncAssignmentTargets(synced))
 }
 
-// S2 门禁一：无 DetailView 的 query 页不接 row 源（补 row 会被发布级
-// 校验 422）——回落 form 同名路径。
+// S2 gate one: query pages without DetailView do not take a row source
+// (adding row would fail publish-level validation with 422) — fall back to the same-name form path.
 func TestPlanBindingSelectorSyncIdentityWithoutDetailViewFallsBack(t *testing.T) {
 	page := syncTestResourcePage(
 		FilterSpec{Key: "uid", Title: LocalizedText{"zh-CN": "玩家"}, Type: "text"},
@@ -356,8 +356,8 @@ func TestPlanBindingSelectorSyncIdentityWithoutDetailViewFallsBack(t *testing.T)
 	assert.Equal(t, SourceForm, synced.Selectors.Input.Assignments[0].Source.Kind)
 }
 
-// S2 门禁二：RowSchema 缺 identity 字段（行上下文取不到值）——回落
-// form 同名路径。
+// S2 gate two: RowSchema lacks the identity field (the row context has no
+// value for it) — fall back to the same-name form path.
 func TestPlanBindingSelectorSyncIdentityRowSchemaMissingFallsBack(t *testing.T) {
 	page := PageSpec{
 		PageKey:     "players",
@@ -366,7 +366,7 @@ func TestPlanBindingSelectorSyncIdentityRowSchemaMissingFallsBack(t *testing.T) 
 		Title:       LocalizedText{"zh-CN": "玩家"},
 		Resource: &ResourcePageSpec{
 			ListView: &ListViewSpec{
-				// RowSchema 只有 name——没有 uid
+				// RowSchema only has name — no uid
 				RowSchema: JSONSchema(`{"type":"object","properties":{"name":{"type":"string"}}}`),
 				Filters: []FilterSpec{
 					{Key: "uid", Title: LocalizedText{"zh-CN": "玩家"}, Type: "text"},
@@ -393,7 +393,7 @@ func TestPlanBindingSelectorSyncIdentityRowSchemaMissingFallsBack(t *testing.T) 
 	assert.Equal(t, SourceForm, entry.SourceKind, "row schema lacks the identity field; must fall back to form")
 }
 
-// S2 非 identity 的 required 字段不受影响（语义只命中 identity 字段）。
+// S2 non-identity required fields are unaffected (semantics only match the identity field).
 func TestPlanBindingSelectorSyncNonIdentityRequiredStaysForm(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "token", Title: LocalizedText{"zh-CN": "令牌"}, Type: "text"})
 	page.Resource.DetailView = &DetailViewSpec{}
@@ -412,7 +412,7 @@ func TestPlanBindingSelectorSyncNonIdentityRequiredStaysForm(t *testing.T) {
 		IdentityOf: func(string) (string, bool) { return "uid", true },
 	})
 
-	// /uid 已 occupied（kept）；/token 非 identity → form 同名 added
+	// /uid is already occupied (kept); /token is not identity -> same-name form added
 	entry, ok := findSyncInputEntry(report, "/token")
 	require.True(t, ok)
 	assert.Equal(t, SelectorSyncAdded, entry.Action)
@@ -421,8 +421,8 @@ func TestPlanBindingSelectorSyncNonIdentityRequiredStaysForm(t *testing.T) {
 	assert.Equal(t, SourceForm, synced.Selectors.Input.Assignments[1].Source.Kind)
 }
 
-// composite 页：required 输入一律 manual_required（输入只应来自
-// page_state/literal，不自动补 form）。
+// Composite pages: required inputs are always manual_required (inputs
+// should only come from page_state/literal; no automatic form mapping).
 func TestPlanBindingSelectorSyncCompositeRequiredManual(t *testing.T) {
 	page := PageSpec{
 		PageKey: "overview",
@@ -450,8 +450,8 @@ func TestPlanBindingSelectorSyncCompositeRequiredManual(t *testing.T) {
 	assert.Empty(t, syncAssignmentTargets(synced))
 }
 
-// target 存在但类型漂移：保留 assignment + type_changed（防摘掉 required）。
-// 覆盖两条判定路径：prev diff 的 type_changed 记录、isAssignable 失败。
+// Target exists but its type drifted: keep the assignment + type_changed
+// (avoids dropping required). Covers both decision paths: the prev diff type_changed record and the isAssignable failure.
 func TestPlanBindingSelectorSyncTypeChangedKept(t *testing.T) {
 	page := syncTestResourcePage(FilterSpec{Key: "count", Title: LocalizedText{"zh-CN": "数量"}, Type: "number"})
 	prevSchema := JSONSchema(`{"type":"object","properties":{"count":{"type":"integer"}}}`)
@@ -476,7 +476,7 @@ func TestPlanBindingSelectorSyncTypeChangedKept(t *testing.T) {
 	require.Len(t, synced.Selectors.Input.Assignments, 1)
 	assert.Equal(t, "/count", synced.Selectors.Input.Assignments[0].Target)
 
-	// 路径二：无 prev，form number 源赋不进 string target
+	// Path two: no prev; a form number source cannot be assigned into a string target
 	formBinding := syncTestBinding(
 		[]InputAssignment{{Target: "/count", Source: ValueSource{Kind: SourceForm, Path: "/count"}}},
 		nil,
@@ -488,8 +488,8 @@ func TestPlanBindingSelectorSyncTypeChangedKept(t *testing.T) {
 	require.Len(t, synced2.Selectors.Input.Assignments, 1)
 }
 
-// 必需输出（items）source 消失：无 rename 候选时走 RecomputeDefaults 重推导
-// → renamed；后置 ValidateRequiredOutputAssignments 必须通过。
+// Required output (items) source gone: with no rename candidates,
+// RecomputeDefaults re-derives it -> renamed; the later ValidateRequiredOutputAssignments must pass.
 func TestPlanBindingSelectorSyncRequiredOutputRechosen(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{"type":"object","properties":{"rows":{"type":"array","items":{"type":"object"}}}}`)
@@ -519,7 +519,7 @@ func TestPlanBindingSelectorSyncRequiredOutputRechosen(t *testing.T) {
 	assert.Empty(t, ValidateRequiredOutputAssignments(synced, page))
 }
 
-// 必需输出 source 消失且 prev diff 有唯一 rename 候选（trusted）→ renamed(high)。
+// Required output source gone and the prev diff has a unique rename candidate (trusted) -> renamed(high).
 func TestPlanBindingSelectorSyncRequiredOutputRenameFromPrev(t *testing.T) {
 	page := syncTestResourcePage()
 	prevSchema := JSONSchema(`{"type":"object","properties":{"data":{"type":"array","items":{"type":"object"}}}}`)
@@ -546,8 +546,8 @@ func TestPlanBindingSelectorSyncRequiredOutputRenameFromPrev(t *testing.T) {
 	assert.Empty(t, ValidateRequiredOutputAssignments(synced, page))
 }
 
-// 必需输出推导全失败时 fallback 到根对象（Source=""）：generator 对 task
-// 页 taskStatus 的默认映射就是整对象。
+// When required output derivation fails entirely, fall back to the root
+// object (Source=""): the generator's default taskStatus mapping for task pages is the whole object.
 func TestPlanBindingSelectorSyncRequiredOutputRootFallback(t *testing.T) {
 	page := syncTestTaskPage()
 	binding := PageFunctionBinding{
@@ -576,8 +576,8 @@ func TestPlanBindingSelectorSyncRequiredOutputRootFallback(t *testing.T) {
 	assert.Empty(t, ValidateRequiredOutputAssignments(synced, page))
 }
 
-// 必需输出推导不出（无 rename、无 rechoose、根类型不匹配）→ 保留原
-// assignment + manual_required，绝不摘成缺失。
+// Required output cannot be derived (no rename, no rechoose, root type
+// mismatch) -> keep the original assignment + manual_required, never drop it as missing.
 func TestPlanBindingSelectorSyncRequiredOutputManualKeepsAssignment(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{"type":"object","properties":{"detail":{"type":"object"}}}`)
@@ -593,14 +593,14 @@ func TestPlanBindingSelectorSyncRequiredOutputManualKeepsAssignment(t *testing.T
 	require.True(t, ok)
 	assert.Equal(t, SelectorSyncManual, entry.Action)
 	assert.True(t, entry.Required)
-	// 原 assignment 原样保留：必需输出校验仍通过（source 失效由
-	// ValidateOutputAssignments 报，而不是缺 assignment）
+	// The original assignment stays as-is: required-output validation still
+	// passes (a stale source is reported by ValidateOutputAssignments, not a missing assignment)
 	require.Len(t, synced.Selectors.Output, 1)
 	assert.Equal(t, "/data", synced.Selectors.Output[0].Source)
 	assert.Empty(t, ValidateRequiredOutputAssignments(synced, page))
 }
 
-// 非必需输出 source 消失且无候选 → removed。
+// Non-required output source gone with no candidate -> removed.
 func TestPlanBindingSelectorSyncNonRequiredOutputRemoved(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{"type":"object","properties":{"rows":{"type":"array","items":{"type":"object"}}}}`)
@@ -622,7 +622,7 @@ func TestPlanBindingSelectorSyncNonRequiredOutputRemoved(t *testing.T) {
 	assert.Equal(t, "items", synced.Selectors.Output[0].StateKey)
 }
 
-// 非必需输出 source 存在但类型变（scalar→array）→ shape_updated。
+// Non-required output source exists but the type changed (scalar->array) -> shape_updated.
 func TestPlanBindingSelectorSyncOutputShapeUpdated(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{
@@ -652,7 +652,7 @@ func TestPlanBindingSelectorSyncOutputShapeUpdated(t *testing.T) {
 	assert.Empty(t, ValidateRequiredOutputAssignments(synced, page))
 }
 
-// 必需输出整体缺失（从未配置）→ 重推导补一条（added）。
+// Required output missing entirely (never configured) -> re-derive and add one (added).
 func TestPlanBindingSelectorSyncRequiredOutputMissingAdded(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{"type":"object","properties":{"rows":{"type":"array","items":{"type":"object"}}}}`)
@@ -676,8 +676,8 @@ func TestPlanBindingSelectorSyncRequiredOutputMissingAdded(t *testing.T) {
 	assert.Empty(t, ValidateRequiredOutputAssignments(synced, page))
 }
 
-// execution mode 对齐：task 函数绑成 sync → 修正为 task；sync 函数绑成
-// task → 修正回 sync（不造非法组合）。
+// Execution mode alignment: a task function bound as sync -> fixed to task;
+// a sync function bound as task -> fixed back to sync (no illegal combos).
 func TestPlanBindingSelectorSyncExecutionModeFixed(t *testing.T) {
 	page := syncTestResourcePage()
 	schema := JSONSchema(`{"type":"object","properties":{"q":{"type":"string"}}}`)
@@ -699,15 +699,15 @@ func TestPlanBindingSelectorSyncExecutionModeFixed(t *testing.T) {
 	assert.True(t, report2.ExecutionModeFixed)
 	assert.Equal(t, PageExecutionModeSync, synced2.Execution.Mode)
 
-	// 已对齐时不标 fixed（Changed 也不因 mode 置位）
+	// Already aligned: no fixed flag (Changed is not set because of the mode either)
 	report3, synced3 := PlanBindingSelectorSync(page, binding, syncFn, SelectorSyncOptions{})
 	assert.False(t, report3.ExecutionModeFixed)
 	assert.False(t, report3.Changed)
 	assert.Equal(t, PageExecutionModeSync, synced3.Execution.Mode)
 }
 
-// 非法 prev（数据损坏）不 panic：usableSchemaDiff 降级为空 diff，
-// 同步走启发式路径照常产出计划。
+// Invalid prev (corrupt data) does not panic: usableSchemaDiff degrades to
+// an empty diff and the sync still takes the heuristic path to produce a plan.
 func TestPlanBindingSelectorSyncInvalidPrevSchemaNoPanic(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{"type":"object","properties":{"player_id":{"type":"string"}}}`)
@@ -725,7 +725,7 @@ func TestPlanBindingSelectorSyncInvalidPrevSchemaNoPanic(t *testing.T) {
 		report, synced := PlanBindingSelectorSync(page, binding, fn, SelectorSyncOptions{PrevTrusted: true})
 		entry, ok := findSyncInputEntry(report, "/uid")
 		require.True(t, ok)
-		// 降级启发式：唯一同父候选，confidence=low（prev 不可用）
+		// Degraded heuristic: unique same-parent candidate, confidence=low (prev unusable)
 		assert.Equal(t, SelectorSyncRenamed, entry.Action)
 		assert.Equal(t, SelectorSyncConfidenceLow, entry.Confidence)
 		require.Len(t, synced.Selectors.Input.Assignments, 1)
@@ -733,7 +733,7 @@ func TestPlanBindingSelectorSyncInvalidPrevSchemaNoPanic(t *testing.T) {
 	})
 }
 
-// planner 是纯函数：入参 binding 不被修改。
+// The planner is a pure function: the input binding is not mutated.
 func TestPlanBindingSelectorSyncDoesNotMutateInput(t *testing.T) {
 	page := syncTestResourcePage()
 	newSchema := JSONSchema(`{

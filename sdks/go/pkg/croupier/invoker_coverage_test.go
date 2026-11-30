@@ -634,8 +634,8 @@ func TestTCPInvoker_ReconnectDuringInvoke(t *testing.T) {
 	_ = inv.Close()
 }
 
-// 两个字段同时违反 schema 时，validatePayload 必须走 ValidationError
-// Causes 聚合分支：错误信息逐条以 "; " 拼接，而非单条顶层消息。
+// When two fields violate the schema at the same time, validatePayload must
+// take the ValidationError Causes aggregation branch: messages are joined one by one with "; " instead of a single top-level message.
 func TestTCPInvoker_ValidatePayloadJoinsCauses(t *testing.T) {
 	t.Parallel()
 

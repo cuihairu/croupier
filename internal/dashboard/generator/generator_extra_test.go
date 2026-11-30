@@ -21,7 +21,7 @@ func TestExtraRawInt(t *testing.T) {
 }
 
 func TestExtraFallbackLabel(t *testing.T) {
-	// F：humanize 语义——分隔符与 camelCase 拆词、首字母大写
+	// F: humanize semantics — split on separators and camelCase, capitalize first letters
 	cases := map[string]string{
 		"":            "",
 		"   ":         "",
@@ -279,12 +279,12 @@ func TestExtraQualityHelpers(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestExtraBuildFormFields(t *testing.T) {
-	// SUI-025：无 hints 时 fields 不产出（无配置 = 标准纵向表单，渲染端兜底）
+	// SUI-025: fields are not produced without hints (no config = standard vertical form; the renderer falls back)
 	assert.False(t, deriveFormPresentation(nil).hasHints)
 	assert.Nil(t, deriveFormPresentation(spec.JSONSchema(`{"type":"string"}`)).fields)
 	assert.Nil(t, deriveFormPresentation(spec.JSONSchema(`{"type":"object"}`)).fields)
 
-	// SUI-025：仅 extra 带 hint 即产出全部顶层字段；类型缺省控件按 schema 推导
+	// SUI-025: a hint on extra alone produces all top-level fields; widgets for typeless props derive from the schema
 	fields := deriveFormFieldsForTest(t, spec.JSONSchema(`{
 		"type":"object",
 		"required":["nickname"],
@@ -303,9 +303,9 @@ func TestExtraBuildFormFields(t *testing.T) {
 	for _, f := range fields {
 		byKey[f.Key] = f
 	}
-	// 有 title 的字段也产出条目（保证 ui:order 完整），但不覆盖 label——
-	// 渲染端直接读 schema.title；派生不再下发 humanize/placeholder 兜底
-	// （SUI-025：label 显示走渲染端 F5 兜底链）
+	// Fields with a title still produce entries (keeps ui:order complete)
+	// but do not override label — the renderer reads schema.title directly;
+	// derivation no longer emits humanize/placeholder fallbacks (SUI-025: label display goes through the renderer's F5 fallback chain)
 	require.Contains(t, byKey, "nickname")
 	assert.Nil(t, byKey["nickname"].Label, "titled fields keep their schema title")
 	assert.Nil(t, byKey["nickname"].Placeholder, "placeholder fallback removed in SUI-025")
@@ -324,44 +324,44 @@ func TestExtraBuildFormFields(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestExtraSchemaTypeFromObject_TypeArray(t *testing.T) {
-	// 单类型：原样返回
+	// Single type: returned as-is
 	assert.Equal(t, "string", schemaTypeFromObject(map[string]json.RawMessage{
 		"type": json.RawMessage(`"string"`),
 	}))
 
-	// 3.1 可空：type 数组取首个非 null 主类型（"null" 归一后恒在末位）
+	// 3.1 nullable: the type array takes the first non-null primary type ("null" is always last after normalization)
 	assert.Equal(t, "string", schemaTypeFromObject(map[string]json.RawMessage{
 		"type": json.RawMessage(`["string","null"]`),
 	}))
 
-	// 多类型联合：取首个非 null
+	// Multi-type union: take the first non-null
 	assert.Equal(t, "integer", schemaTypeFromObject(map[string]json.RawMessage{
 		"type": json.RawMessage(`["integer","string","null"]`),
 	}))
 
-	// "null" 在前（未归一输入）：仍取首个非 null 主类型
+	// "null" first (unnormalized input): still take the first non-null primary type
 	assert.Equal(t, "integer", schemaTypeFromObject(map[string]json.RawMessage{
 		"type": json.RawMessage(`["null","integer"]`),
 	}))
 
-	// 全 null：返回 "null"
+	// All null: return "null"
 	assert.Equal(t, "null", schemaTypeFromObject(map[string]json.RawMessage{
 		"type": json.RawMessage(`["null"]`),
 	}))
 
-	// 无 type：返回 ""
+	// No type: return ""
 	assert.Equal(t, "", schemaTypeFromObject(map[string]json.RawMessage{}))
 	assert.Equal(t, "", schemaTypeFromObject(nil))
 
-	// 畸形 type：返回 ""（不 panic）
+	// Malformed type: return "" (no panic)
 	assert.Equal(t, "", schemaTypeFromObject(map[string]json.RawMessage{
 		"type": json.RawMessage(`42`),
 	}))
 }
 
 func TestExtraSchemaTypeFromObject_FeedsWidgetDerivation(t *testing.T) {
-	// 可空字段（3.0 nullable / 3.1 type 数组）应推导出与不可空同款控件：
-	// 服务端 defaultWidgetForSchema 走 schemaTypeFromObject，须取主类型而非 ""
+	// Nullable fields (3.0 nullable / 3.1 type array) must derive the same
+	// widget as non-nullable: server-side defaultWidgetForSchema uses schemaTypeFromObject, so the primary type must be taken, not ""
 	nullable := spec.JSONSchema(`{
 		"type":"object",
 		"required":["nickname"],
@@ -376,9 +376,9 @@ func TestExtraSchemaTypeFromObject_FeedsWidgetDerivation(t *testing.T) {
 	for _, f := range fields {
 		byKey[f.Key] = f
 	}
-	// 可空 string 无 x-widget/format：不强制 widget（渲染端按主类型派生 Input）。
-	// SUI-025 移除派生期 placeholder 兜底（原走 schemaTypeFromObject(prop)=="string"），
-	// 占位符只在 x-placeholder 显式声明时下发。
+	// Nullable string without x-widget/format: no forced widget (the renderer
+	// derives Input from the primary type). SUI-025 removed the derivation-time
+	// placeholder fallback (formerly via schemaTypeFromObject(prop)=="string"); placeholders are only emitted when x-placeholder is explicit.
 	assert.Equal(t, spec.FormWidget(""), byKey["nickname"].Widget)
 	assert.Nil(t, byKey["nickname"].Placeholder, "placeholder fallback removed in SUI-025")
 	assert.Equal(t, spec.FormWidgetNumber, byKey["level"].Widget,

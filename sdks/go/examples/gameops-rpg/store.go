@@ -1,4 +1,4 @@
-// Package main implements the gameops-rpg demo server ("复杂游戏 demo").
+// Package main implements the gameops-rpg demo server ("complex game demo").
 //
 // Unlike gameops-demo (pure CRUD mirror of a browser seed), this demo models
 // an RPG with intrinsic state — players with currencies and inventories,

@@ -8,20 +8,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 覆盖 validatePublishableCompositePage（0%）+ LocalizedText JSON round-trip（0%）。
+// Covers validatePublishableCompositePage (0%) + LocalizedText JSON round-trip (0%).
 
 func TestValidatePublishableCompositePage(t *testing.T) {
-	// nil → composite_empty
+	// nil -> composite_empty
 	diags := validatePublishableCompositePage(nil)
 	require.Len(t, diags, 1)
 	assert.Equal(t, "composite_empty", diags[0].Code)
 
-	// 空 sections → composite_empty
+	// empty sections -> composite_empty
 	diags = validatePublishableCompositePage(&CompositePageSpec{})
 	assert.Len(t, diags, 1)
 	assert.Equal(t, "composite_empty", diags[0].Code)
 
-	// 合法 section → 无诊断
+	// valid section -> no diagnostics
 	valid := &CompositePageSpec{
 		Sections: []CompositeSection{{
 			Key:       "t1",
@@ -34,7 +34,7 @@ func TestValidatePublishableCompositePage(t *testing.T) {
 	diags = validatePublishableCompositePage(valid)
 	assert.Empty(t, diags)
 
-	// 多种违规：key 空 + binding 空 + view 非法 + span 越界 + table 缺失
+	// Multiple violations: empty key + empty binding + invalid view + out-of-range span + missing table
 	bad := &CompositePageSpec{
 		Sections: []CompositeSection{{
 			Key:       "",
@@ -55,7 +55,7 @@ func TestValidatePublishableCompositePage(t *testing.T) {
 	assert.True(t, codes["composite_section_span_invalid"])
 	assert.False(t, codes["composite_section_table_missing"], "bogus view 不触发 table_missing")
 
-	// table view 但 Table nil → table_missing
+	// table view but nil Table -> table_missing
 	badTable := &CompositePageSpec{
 		Sections: []CompositeSection{{Key: "t", BindingID: "b", View: "table"}},
 	}
@@ -67,9 +67,9 @@ func TestValidatePublishableCompositePage(t *testing.T) {
 	assert.True(t, codes2["composite_section_table_missing"])
 }
 
-// U10 区块级条件显示：validateSectionCondition 的叶子/嵌套/key 引用校验。
+// U10 section-level conditional visibility: validateSectionCondition's leaf/nested/key reference validation.
 func TestValidatePublishableCompositePageSectionCondition(t *testing.T) {
-	// 两个区块：条件引用同页另一区块 key → 合法
+	// Two sections: the condition references another section's key on the same page -> valid
 	valid := &CompositePageSpec{
 		Sections: []CompositeSection{
 			{Key: "filter", BindingID: "bf", View: "form"},
@@ -89,7 +89,7 @@ func TestValidatePublishableCompositePageSectionCondition(t *testing.T) {
 	}
 	assert.Empty(t, validatePublishableCompositePage(valid))
 
-	// exists 不需要 value；嵌套 all/any 递归校验
+	// exists needs no value; nested all/any are validated recursively
 	nested := &CompositePageSpec{
 		Sections: []CompositeSection{
 			{Key: "filter", BindingID: "bf", View: "form"},
@@ -106,7 +106,7 @@ func TestValidatePublishableCompositePageSectionCondition(t *testing.T) {
 	}
 	assert.Empty(t, validatePublishableCompositePage(nested))
 
-	// 违规矩阵：kind 非法 / equals 缺 value / path 非 Pointer / key 缺失 / key 不在页面
+	// Violation matrix: invalid kind / equals missing value / path not a Pointer / missing key / key not on the page
 	bad := &CompositePageSpec{
 		Sections: []CompositeSection{
 			{Key: "filter", BindingID: "bf", View: "form"},
@@ -128,7 +128,7 @@ func TestValidatePublishableCompositePageSectionCondition(t *testing.T) {
 	assert.True(t, codes["section_condition_key_missing"])
 	assert.True(t, codes["section_condition_key_invalid"])
 
-	// all 空子条件 → children_missing
+	// all with empty sub-conditions -> children_missing
 	emptyAll := &CompositePageSpec{
 		Sections: []CompositeSection{{Key: "s", BindingID: "b", View: "form", VisibleWhen: &ConditionSpec{Kind: "all"}}},
 	}
@@ -147,14 +147,14 @@ func TestLocalizedTextJSONRoundTrip(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &back))
 	assert.Equal(t, lt, back)
 
-	// 从 map[string]string 转换
+	// converted from map[string]string
 	m := map[string]string{"zh-CN": "值"}
 	lt2 := LocalizedText(m)
 	assert.Equal(t, "值", lt2["zh-CN"])
 }
 
-// TestValidatePublishableCompositePageCascadePolicy U9 级联失败策略：
-// clear/keep/pause/空 均合法（空=缺省 pause），其余取值发布校验拒绝。
+// TestValidatePublishableCompositePageCascadePolicy U9 cascade failure
+// policy: clear/keep/pause/empty are all valid (empty = default pause); other values are rejected by publish validation.
 func TestValidatePublishableCompositePageCascadePolicy(t *testing.T) {
 	tableSection := func(policy string) CompositeSection {
 		return CompositeSection{

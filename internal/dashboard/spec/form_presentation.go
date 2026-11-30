@@ -26,52 +26,52 @@ type FormPresentationSpec struct {
 	// CancelButton configuration
 	CancelButton *FormButtonSpec `json:"cancelButton,omitempty"`
 
-	// Variants 命名展示变体（SUI-031 协议，docs/architecture/
-	// pagespec-protocol.md「命名展示变体」）：同一表单的多个命名呈现形态，
-	// 数组顺序即管理列表顺序。additive 可选字段（page-spec:1 不变）；
-	// 旧渲染器忽略并按基础呈现渲染。存储随表单节点进同一草稿/发布快照
-	//（SUI-032），发布校验、编辑器与解析分别在 SUI-033/034/035 落地。
+	// Variants: named presentation variants (SUI-031 protocol, docs/architecture/pagespec-protocol.md
+	// "named presentation variants"): multiple named renderings of the same form; array order
+	// is the admin list order. Additive optional field (page-spec:1 unchanged); old
+	// renderers ignore it and render the base presentation. Stored with the form node in
+	// the same draft/publish snapshot (SUI-032); publish validation, editor and parsing land in SUI-033/034/035.
 	Variants []FormVariantSpec `json:"variants,omitempty"`
 
-	// DefaultVariant 生效默认变体 key（Variants 内唯一 key）；未声明 =
-	// 基础呈现生效。声明后必须能解析到已声明变体（SUI-033 校验）。
+	// DefaultVariant is the key of the effective default variant (unique within Variants);
+	// unset = base presentation. When set it must resolve to a declared variant (SUI-033 validation).
 	DefaultVariant string `json:"defaultVariant,omitempty"`
 }
 
-// FormVariantSpec 定义命名展示变体：只承载 SUI-045 纯展示覆盖（页面级
-// layout/groups/buttons 与逐字段展示属性），调用相关项（required/
-// defaultValue/visible/visibleWhen/disabled/validationRules）与 jsonSchema
-// 不在类型面上——它们属于调用契约，任何变体不得改动（SUI-031）。
+// FormVariantSpec defines a named presentation variant: it carries only the SUI-045 pure presentation
+// overrides (page-level layout/groups/buttons plus per-field presentation attributes); invocation-related items
+// (required/defaultValue/visible/visibleWhen/disabled/validationRules) and jsonSchema are off the
+// type surface — they belong to the invocation contract; no variant may change them (SUI-031).
 type FormVariantSpec struct {
-	// Key 变体标识：本表单内唯一（SUI-033 校验重复）。
+	// Key is the variant identifier: unique within this form (SUI-033 checks duplicates).
 	Key string `json:"key"`
 
-	// Title 操作者可见名称（风格列表/切换 UI）。
+	// Title is the operator-visible name (style list / switch UI).
 	Title LocalizedText `json:"title,omitempty"`
 
-	// Layout 页面级布局覆盖；未声明继承基础。
+	// Layout overrides the page-level layout; unset inherits the base.
 	Layout FormLayout `json:"layout,omitempty"`
 
-	// Groups 分组覆盖；未声明继承基础（整体替换，不按组合并）。
+	// Groups overrides groups; unset inherits the base (full replacement, not merged per group).
 	Groups []FormGroupSpec `json:"groups,omitempty"`
 
-	// Fields 逐字段纯展示覆盖（键同 FormFieldSpec.Key 契约，SUI-019；
-	// 与基础同 key 条目按属性合并，V 独有 key 须能在 jsonSchema 解析）。
+	// Fields: per-field pure presentation overrides (keys like FormFieldSpec.Key, SUI-019;
+	// same-key base entries merge by attribute; variant-only keys must resolve in jsonSchema).
 	Fields []FormVariantFieldSpec `json:"fields,omitempty"`
 
-	// SubmitButton 覆盖；未声明继承基础。
+	// SubmitButton override; unset inherits the base.
 	SubmitButton *FormButtonSpec `json:"submitButton,omitempty"`
 
-	// CancelButton 覆盖；未声明继承基础。
+	// CancelButton override; unset inherits the base.
 	CancelButton *FormButtonSpec `json:"cancelButton,omitempty"`
 }
 
-// FormVariantFieldSpec 是 FormFieldSpec 的纯展示子集：变体逐字段只允许
-// label/description/placeholder/role/unit/perTarget/widget/width/order/
-// enumOptions/remoteOptions/widgetProps。发布前校验拒绝调用相关键
-// （form_variant_illegal_override，SUI-033 落地）。
+// FormVariantFieldSpec is the pure presentation subset of FormFieldSpec: variant per-field
+// overrides only allow label/description/placeholder/role/unit/perTarget/widget/width/order/
+// enumOptions/remoteOptions/widgetProps. Publish validation rejects invocation-related keys
+// (form_variant_illegal_override, landed in SUI-033).
 type FormVariantFieldSpec struct {
-	// Key 同 FormFieldSpec.Key：裸顶层属性名或 JSON Pointer。
+	// Key matches FormFieldSpec.Key: a bare top-level property name or a JSON Pointer.
 	Key string `json:"key"`
 
 	// Widget overrides the default widget
@@ -111,18 +111,18 @@ type FormVariantFieldSpec struct {
 	// WidgetProps passes extra props to the widget
 	WidgetProps map[string]json.RawMessage `json:"widgetProps,omitempty"`
 
-	// UnknownKeys 记录反序列化时出现的、不在展示覆盖白名单内的键
-	//（json:"-"，不参与序列化）。encoding/json 默认静默丢弃未识别键，
-	// 调用相关覆盖（required/defaultValue/visible/visibleWhen/disabled/
-	// validationRules/jsonSchema 等）会无声失效；记入此处后由
-	// ValidateFormPresentations 以 form_variant_illegal_override 定位
-	//（SUI-033）。
+	// UnknownKeys records keys seen during deserialization that are not in the
+	// presentation-override whitelist (json:"-", not serialized). encoding/json
+	// silently drops unrecognized keys, so invocation-related overrides
+	// (required/defaultValue/visible/visibleWhen/disabled/validationRules/jsonSchema
+	// etc.) would silently no-op; recorded here, ValidateFormPresentations can
+	// locate them via form_variant_illegal_override (SUI-033).
 	UnknownKeys []string `json:"-"`
 }
 
-// variantFieldKnownKeys 是 FormVariantFieldSpec 的合法 wire 键集
-// （SUI-045 纯展示覆盖集）。出现但不在此集的键由 UnmarshalJSON 记入
-// UnknownKeys。新增展示覆盖字段时两处同步。
+// variantFieldKnownKeys is the legal wire key set of FormVariantFieldSpec (the SUI-045
+// pure presentation override set). Keys present but not in this set are recorded into
+// UnknownKeys by UnmarshalJSON. Sync both places when adding presentation override fields.
 var variantFieldKnownKeys = map[string]bool{
 	"key":           true,
 	"widget":        true,
@@ -139,9 +139,9 @@ var variantFieldKnownKeys = map[string]bool{
 	"widgetProps":   true,
 }
 
-// UnmarshalJSON 在标准解码之外审计未知键：把白名单外的键收集进
-// UnknownKeys（排序保证诊断稳定），让发布校验能定位并拒绝变体上的
-// 调用相关覆盖，而不是让它们无声丢失（SUI-033）。
+// UnmarshalJSON audits unknown keys in addition to standard decoding: keys outside
+// the whitelist go into UnknownKeys (sorted for stable diagnostics) so publish
+// validation can locate and reject invocation-related overrides, not lose them silently (SUI-033).
 func (f *FormVariantFieldSpec) UnmarshalJSON(data []byte) error {
 	type variantFieldAlias FormVariantFieldSpec
 	var decoded variantFieldAlias
@@ -209,7 +209,7 @@ type FormFieldSpec struct {
 	// semantic emphasis and default presentation.
 	Role string `json:"role,omitempty"`
 
-	// Unit is the display unit suffix (x-field-unit hint, D5), e.g. 金币/个.
+	// Unit is the display unit suffix (x-field-unit hint, D5), e.g. gold/item.
 	Unit LocalizedText `json:"unit,omitempty"`
 
 	// PerTarget marks a quantity/amount that applies per selected target
@@ -329,12 +329,12 @@ type RemoteOptionsSpec struct {
 // cannot read row/detail data or invoke functions.
 type ConditionSpec struct {
 	Kind string `json:"kind"` // equals|notEquals|exists|all|any
-	// Path 求值路径：表单字段级条件（Form.Hints）为表单内相对路径；
-	// 区块级条件（CompositeSection.VisibleWhen）须配合 Key 使用。
+	// Path is the evaluation path: form field-level conditions (Form.Hints) use a
+	// form-relative path; section-level conditions (CompositeSection.VisibleWhen) must be used with Key.
 	Path string `json:"path,omitempty"`
-	// Key 来源区块标识（区块级条件专用）：非空时从页面状态 results[key]
-	// 按 Path 取值求值（key=区块 key，同 page_state 联动寻址）；空=表单
-	// 内相对路径（字段级 visibleWhen 原语义，additive 不影响既有数据）。
+	// Key is the source section id (section-level conditions only): when non-empty the value
+	// is read from page state results[key] via Path (key = section key, same addressing as
+	// page_state); empty = form-relative path (original field-level visibleWhen semantics; additive).
 	Key        string          `json:"key,omitempty"`
 	Value      json.RawMessage `json:"value,omitempty"`
 	Conditions []ConditionSpec `json:"conditions,omitempty"`

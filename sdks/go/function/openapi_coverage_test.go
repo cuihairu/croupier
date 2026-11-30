@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 路径参数未声明 → LoadFromData 成功但 doc.Validate 失败。
+// Undeclared path parameter -> LoadFromData succeeds but doc.Validate fails.
 func TestRegisterFromOpenAPI_ValidationFailure(t *testing.T) {
 	spec := []byte(`{
 		"openapi": "3.0.3",
