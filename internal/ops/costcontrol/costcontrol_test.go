@@ -109,13 +109,13 @@ func TestBudgetEvaluator_NoConfig(t *testing.T) {
 	assert.Nil(t, alert)
 }
 
-// 审核发现：Evaluate 把 Store.Get 的任意错误当「未配置预算」返回 nil——真实
-// DB 故障时预算告警静默失效。回归：非 RecordNotFound 错误必须上抛。
+// Review finding: Evaluate treats any Store.Get error as "no budget configured" and returns nil, so a real
+// DB failure silently disables budget alerts. Regression: non-RecordNotFound errors must propagate.
 func TestBudgetEvaluator_DBErrorPropagates(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.CostBudget{}))
-	// 关闭底层 DB，令 Get 返回非 RecordNotFound 的真实错误。
+	// Close the underlying DB so Get returns a non-RecordNotFound error.
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())

@@ -10,7 +10,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/provider"
 )
 
-// mustParseSpec 走真实 parseOpenAPISpec 链，返回 methodMap 副本断言用。
+// mustParseSpec runs the real parseOpenAPISpec chain, returning a methodMap copy for assertions.
 func mustParseSpec(t *testing.T, doc string) map[string]*APIMethod {
 	t.Helper()
 	p := NewProvider()
@@ -177,7 +177,7 @@ func TestExtractInputSchema_DanglingAndExternalRefs(t *testing.T) {
 		t.Fatalf("both params must survive, got %v", props)
 	}
 	if a, _ := props["a"].(map[string]interface{}); a["type"] != "object" && a["type"] != "string" {
-		// 悬空引用退化为 object；外层参数兜底只在完全没有 schema 时给 string
+		// a dangling ref degrades to object; the outer param fallback only supplies string when there is no schema at all
 		t.Errorf("dangling ref should collapse to empty/object schema, got %v", a)
 	}
 	if b, _ := props["b"].(map[string]interface{}); b["$ref"] == "" {
@@ -185,7 +185,7 @@ func TestExtractInputSchema_DanglingAndExternalRefs(t *testing.T) {
 	}
 }
 
-// 端到端：Init（拉取 spec）→ GetMethodDetails 透传 InputSchema。
+// end-to-end: Init (fetch spec) -> GetMethodDetails passes through InputSchema.
 func TestProviderInit_DerivesInputSchema(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

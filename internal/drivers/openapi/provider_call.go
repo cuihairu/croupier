@@ -32,10 +32,10 @@ func (p *Provider) Call(ctx context.Context, method string, request []byte) ([]b
 	p.mu.RLock()
 	apiMethod, exists := p.methodMap[method]
 	if !exists {
-		// 运行时 function ID 注册与调用侧统一折叠为小写（control_handler 折叠），
-		// 而 methodMap 以 OpenAPI operationId 原样（可能含驼峰）为键。先精确命中，
-		// 未命中再按大小写不敏感解析，保证 camelCase operationId 经折叠调用后
-		// 仍可路由。
+		// Runtime function IDs are folded to lowercase on both registration and call (control_handler folding),
+		// while methodMap is keyed by the OpenAPI operationId as-is (possibly camelCase).
+		// Try an exact hit first; on a miss, resolve case-insensitively, so a camelCase operationId still
+		// routes after a folded call.
 		for name, candidate := range p.methodMap {
 			if strings.EqualFold(strings.TrimSpace(name), strings.TrimSpace(method)) {
 				apiMethod, exists = candidate, true
@@ -79,9 +79,9 @@ func (p *Provider) Call(ctx context.Context, method string, request []byte) ([]b
 		httpReq.Header.Set(k, v)
 	}
 
-	// Execute request with retry。退避与 agent 侧统一走 cenkalti/backoff/v5：
-	// 原线性 (i+1)s 恒定 1s——RetryCount 通常个位数，线性增长的尾次等待对失败
-	// 恢复帮助有限；指数化留待后续单独评估（能力矩阵 #14）。
+	// Execute request with retry. Backoff uses cenkalti/backoff/v5, same as the agent side:
+	// the old linear (i+1)s is constant 1s here. RetryCount is usually single-digit, so longer linear tail waits help little with
+	// failure recovery; exponential backoff is left for a separate evaluation (capability matrix #14).
 	var resp *http.Response
 	retryWait := backoff.NewConstantBackOff(time.Second)
 	for i := 0; i <= p.openapiConfig.RetryCount; i++ {
@@ -89,9 +89,9 @@ func (p *Provider) Call(ctx context.Context, method string, request []byte) ([]b
 		if err == nil && resp.StatusCode < 500 {
 			break
 		}
-		// C-025：仅在实际重试时提前关 body（此时响应体作废）。末次（i ==
-		// RetryCount）不关——留给下方 defer + io.ReadAll，保留真实 HTTP
-		// 状态与错误体；否则读已关 body 会以 read-on-closed 掩盖真实错误。
+		// C-025: close the body early only on an actual retry (the response body is discarded then). The last attempt (i ==
+		// RetryCount) does not close it: leave it to the defer + io.ReadAll below to preserve the real HTTP
+		// status and error body; otherwise reading a closed body would mask the real error with read-on-closed.
 		if resp != nil && i < p.openapiConfig.RetryCount {
 			_ = resp.Body.Close()
 		}
@@ -126,8 +126,8 @@ func (p *Provider) Call(ctx context.Context, method string, request []byte) ([]b
 	if err != nil {
 		return nil, err
 	}
-	// 校验已变换的返回（能力矩阵 #4，批次 C）：有 response schema 才校验，
-	// 无 schema 原样放行（兼容既有 provider）；数据不符沿错误通道上报。
+	// Validate the transformed response (capability matrix #4, batch C): validate only when a response schema exists,
+	// pass through as-is when there is none (compatible with existing providers); report mismatches via the error channel.
 	if apiMethod.OutputSchema != "" {
 		if err := p.validateOutput(method, apiMethod.OutputSchema, data); err != nil {
 			return nil, err
@@ -151,7 +151,7 @@ func (p *Provider) serializeParams(apiMethod *APIMethod, reqData map[string]inte
 			value, present := p.resolveContractParamValue(cparam, reqData)
 			placeholder := "{" + cparam.Name + "}"
 			if !present {
-				// 与 legacy 路径一致：缺失的 path 参数替换为空串，不泄漏占位符。
+				// Same as the legacy path: replace a missing path parameter with an empty string, do not leak the placeholder.
 				if cparam.In == "path" {
 					set.pathSegments[placeholder] = ""
 				}
@@ -257,7 +257,7 @@ func consumedKeysFromMethod(apiMethod *APIMethod) []string {
 
 // buildRequest builds an HTTP request from the API method and request data.
 func (p *Provider) buildRequest(ctx context.Context, apiMethod *APIMethod, reqData map[string]interface{}) (*http.Request, error) {
-	// 参数序列化（SUI-006）：path/query/header/cookie 统一经 style/explode 规则。
+	// Parameter serialization (SUI-006): path/query/header/cookie all go through style/explode rules.
 	wire, err := p.serializeParams(apiMethod, reqData)
 	if err != nil {
 		return nil, fmt.Errorf("failed to serialize parameters: %w", err)
@@ -305,12 +305,12 @@ func (p *Provider) buildRequest(ctx context.Context, apiMethod *APIMethod, reqDa
 		req.Header.Set("Content-Type", contentType)
 	}
 
-	// 序列化后的 header 参数（simple 样式）。
+	// Serialized header parameters (simple style).
 	for _, h := range wire.headers {
 		req.Header.Set(h.name, h.value)
 	}
 
-	// cookie 位置参数（form 样式，仅原始值）。
+	// cookie position parameters (form style, raw values only).
 	if len(wire.cookies) > 0 {
 		parts := make([]string, 0, len(wire.cookies))
 		for _, c := range wire.cookies {
@@ -347,7 +347,7 @@ func contractBodyContentType(apiMethod *APIMethod) (string, error) {
 func (p *Provider) buildURL(apiMethod *APIMethod, reqData map[string]interface{}) string {
 	wire, err := p.serializeParams(apiMethod, reqData)
 	if err != nil {
-		// 序列化失败由 buildRequest 传播；此处保持可调用（直调测试面）。
+		// Serialization failures propagate via buildRequest; keep it callable here (direct-call test surface).
 		wire = paramWireSet{pathSegments: map[string]string{}}
 	}
 	return p.urlFromWire(apiMethod, wire)

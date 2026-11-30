@@ -45,7 +45,7 @@ func TestParseOpenAPISpecNonSemverInfoVersionCarriedRaw(t *testing.T) {
 	if err := p.parseOpenAPISpec(spec); err != nil {
 		t.Fatal(err)
 	}
-	// 解析层只承载原值，semver 合法性由消费方（versionutil）决定。
+	// the parsing layer only carries the raw value; semver validity is the consumer's (versionutil) call.
 	if got := p.InfoVersion(); got != "2026-09-19" {
 		t.Errorf("raw info.version must be carried, got %q", got)
 	}

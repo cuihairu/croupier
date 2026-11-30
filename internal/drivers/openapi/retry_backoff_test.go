@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 能力矩阵 #14（Batch A）回归：重试等待由线性 (i+1)s 改恒定 1s，重试后
-// 成功的链路不因退避改写而断（真实等待 ≤ RetryCount×1s，有界）。
+// Capability matrix #14 (Batch A) regression: retry wait changed from linear
+// (i+1)s to a constant 1s; the succeed-after-retry path must not break (real wait <= RetryCount x 1s).
 func TestProviderCallRetryConstantBackOffSucceedsAfter5xx(t *testing.T) {
 	var hits int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -44,7 +44,7 @@ func TestProviderCallRetryConstantBackOffSucceedsAfter5xx(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, data)
 	require.EqualValues(t, 3, atomic.LoadInt32(&hits))
-	// 恒定 1s：两次重试等待 ≥2s（线性旧实现为 1s+2s=3s，不回assert上界——
-	// 只验下界证明等待确实发生，避免慢机抖动假红）。
+	// Constant 1s: two retry waits >= 2s (old linear impl was 1s+2s=3s; no upper
+	// bound asserted - only the lower bound proves the wait happened, avoiding slow-machine jitter false reds).
 	require.GreaterOrEqual(t, time.Since(start), 2*time.Second)
 }

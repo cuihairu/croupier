@@ -1,10 +1,10 @@
 // Package openapi provides a generic provider for OpenAPI/Swagger based services.
 // This allows quick integration of any HTTP service that provides OpenAPI documentation.
 //
-// 本包是 #66 Provider 插件批二 P1 迁入的 driver 实现（原 internal/platform/openapi，
-// mapping §2.3「作为驱动复用，不再当业务模块」）；Provider 接口实现由
-// internal/platform/provider 的 driver 契约蓝本收窄而来，driver 注册表见
-// internal/drivers。
+// This package is the driver implementation migrated in #66 Provider plugin batch 2 P1
+// (formerly internal/platform/openapi, mapping §2.3 "reuse as a driver, not a business
+// module"); the Provider interface was narrowed from the driver contract blueprint in
+// internal/platform/provider; driver registry is in internal/drivers.
 package openapi
 
 import (
@@ -70,7 +70,7 @@ type Provider struct {
 	methodMap     map[string]*APIMethod // method name -> API definition
 	openapiDoc    json.RawMessage       // Raw OpenAPI document JSON
 	infoVersion   string                // info.version of the first parsed document (may be non-semver)
-	// outputValidators 按 method 缓存响应 schema 的编译产物（能力矩阵 #4）。
+	// outputValidators caches compiled response schemas per method (capability matrix #4).
 	outputValidators sync.Map
 	mu               sync.RWMutex
 }

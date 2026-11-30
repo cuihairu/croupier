@@ -37,8 +37,8 @@ type BatchStore interface {
 	Find(ctx context.Context, gameID, env, batchID string) (*model.BatchOp, error)
 	List(ctx context.Context, gameID, env string, limit int) ([]model.BatchOp, error)
 	UpdateStatus(ctx context.Context, id uint, status string, fields map[string]any) error
-	// CompareAndSwapStatus 仅当当前 status == from 时原子更新为 to（含回读行）。
-	// 返回 (成功, 当前行)；ok=false 表示并发已把状态改走（状态闸）。
+	// CompareAndSwapStatus atomically updates to to only when the current status == from (with a read-back row).
+	// Returns (success, current row); ok=false means a concurrent update already moved the status away (status gate).
 	CompareAndSwapStatus(ctx context.Context, id uint, from, to string) (bool, *model.BatchOp, error)
 }
 
@@ -56,17 +56,17 @@ func New(sel AgentSelector, exec AgentExecutor, store BatchStore, auditFn func(c
 	return &Orchestrator{selector: sel, executor: exec, store: store, auditFn: auditFn}
 }
 
-// ConfigPayload 配置下发载荷。
+// ConfigPayload is the config push payload.
 type ConfigPayload struct {
 	Path string `json:"path"`
-	// ContentBase64 文件内容（base64）。dry-run 不落敏感明文。
+	// ContentBase64 is the file content (base64). Dry-run does not store plaintext secrets.
 	ContentBase64 string `json:"contentBase64"`
 	Mode          int32  `json:"mode"`
 	Force         bool   `json:"force"`
 	Sha256        string `json:"sha256"`
 }
 
-// ExecPayload 受限命令载荷。
+// ExecPayload is the restricted command payload.
 type ExecPayload struct {
 	Command        string   `json:"command"`
 	Args           []string `json:"args"`
@@ -74,7 +74,7 @@ type ExecPayload struct {
 	WorkingDir     string   `json:"workingDir"`
 }
 
-// CreateRequest 创建批次。
+// CreateRequest creates a batch.
 type CreateRequest struct {
 	GameID    string            `json:"gameId"`
 	Env       string            `json:"env"`
@@ -87,7 +87,7 @@ type CreateRequest struct {
 	CreatedBy string            `json:"createdBy"`
 }
 
-// TargetResult 单机结果。
+// TargetResult is the result for one agent.
 type TargetResult struct {
 	AgentID  string `json:"agentId"`
 	Status   string `json:"status"` // success | failed | skipped | dry_run
@@ -95,7 +95,7 @@ type TargetResult struct {
 	ExitCode int32  `json:"exitCode,omitempty"`
 }
 
-// Result 聚合报表。
+// Result is the aggregate report.
 type Result struct {
 	BatchID   string         `json:"batchId"`
 	Status    string         `json:"status"`
@@ -176,7 +176,7 @@ func (o *Orchestrator) Execute(ctx context.Context, gameID, env, batchID string,
 	if err != nil {
 		return nil, err
 	}
-	// 状态闸：仅 draft 可进入 running（已完成/运行中/失败不得重复派发）。
+	// Status gate: only draft may enter running (completed/running/failed batches cannot be dispatched again).
 	ok, current, err := o.store.CompareAndSwapStatus(ctx, op.ID, model.BatchOpStatusDraft, model.BatchOpStatusRunning)
 	if err != nil {
 		return nil, err
@@ -235,7 +235,7 @@ func (o *Orchestrator) Execute(ctx context.Context, gameID, env, batchID string,
 			res.Items[i] = tr
 			mu.Unlock()
 			if err != nil {
-				_ = err // 已由 aggregate 阶段按 status 统计
+				_ = err // Already counted by status in the aggregate phase.
 			}
 		}(i, agentID)
 	}

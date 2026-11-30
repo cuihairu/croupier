@@ -1,18 +1,18 @@
-// Package drivers 外部平台接入的 driver 层（#66 Provider 插件批二 P0 契约定型）。
-// 三层模型：extension = 可安装的插件包（catalog+release）；driver = 一种调用
-// 协议的编译期内置实现（openapi/webhook 闭集）；provider = 一个 driver 的配
-// 置实例（installation+runtime binding 承载）。runtime 真值在 extension
-// bindings，本包只做编译期注册表——统一注册中心裁决见
-// docs/design/provider-plugin-design.md §5.3。
+// Package drivers is the driver layer for external platform integrations (#66 Provider plugin batch 2, P0 contract).
+// Three-layer model: extension = installable plugin package (catalog+release); driver = a
+// compile-time built-in implementation of one call protocol (closed set openapi/webhook);
+// provider = a configured instance of a driver (carried by installation+runtime binding). Runtime
+// truth lives in extension bindings; this package only holds the compile-time registry -- see
+// docs/design/provider-plugin-design.md §5.3 for the unified registry decision.
 //
-// 接口语义以归档的 internal/platform/provider.Provider 为蓝本收窄
-// （Call 的 JSON 透传语义即 driver Call 原型）：Kind/Call/Close，Init 并入
-// 工厂（配置不合法在工厂返回错误），IsEnabled/SupportedMethods 由
-// installation 状态与 binding spec 表达。注册表模式对齐 internal/cicd
-// （init 自注册 + 重复注册 panic fail-fast）。
+// The interface semantics are narrowed from the archived internal/platform/provider.Provider
+// (Call's JSON pass-through semantics are the driver Call prototype): Kind/Call/Close, with Init
+// folded into the factory (invalid config returns an error there). IsEnabled/SupportedMethods are
+// expressed by installation state and binding spec. The registry pattern follows internal/cicd
+// (init self-registration + panic fail-fast on duplicate registration).
 //
-// P0 仅落契约：接口 + 空转注册表 + 契约错误，driver 实现随 P1 迁入
-// （openapi driver 落本包 openapi 子目录）。
+// P0 only lands the contract: interface + no-op registry + contract errors; driver implementations
+// move in with P1 (the openapi driver lives in this package's openapi subdirectory).
 package drivers
 
 import (
@@ -25,40 +25,40 @@ import (
 	"time"
 )
 
-// Config 是 driver 构造配置（来自 provider binding spec 的 config 拆分；
-// API 层负责掩码）。对齐 cicd.Config：Endpoint/Token/Extra + 可注入 HTTP
-// 与 Now（测试用）。
+// Config is the driver construction config (the config part of the provider binding spec;
+// the API layer handles masking). Aligns with cicd.Config: Endpoint/Token/Extra + injectable HTTP
+// and Now (for tests).
 type Config struct {
-	Endpoint string            // base URL（http/https）
-	Token    string            // 凭据（可为空——部分系统匿名可读）
-	Extra    map[string]string // driver 专属键（见各实现文档）
-	// Raw 保留 provider 实例面的完整 JSON 配置。Endpoint/Token 是常用
-	// 键的快捷抽取，Raw 才是防损真值；两者冲突时以 Raw 为准。
+	Endpoint string            // base URL (http/https)
+	Token    string            // credential (may be empty -- some systems allow anonymous reads)
+	Extra    map[string]string // driver-specific keys (see each implementation's docs)
+	// Raw keeps the full JSON config from the provider instance surface. Endpoint/Token are
+	// shortcuts for common keys; Raw is the lossless source of truth and wins on conflict.
 	Raw map[string]any
-	// HTTP 注入测试用客户端；nil 时由消费方构造（生产路径必须传
-	// secguard 守卫后的客户端）。
+	// HTTP injects a client for tests; when nil the consumer builds one (production paths must pass
+	// a client guarded by secguard).
 	HTTP *http.Client
-	// Now 注入时钟（测试用）；nil 用 time.Now。
+	// Now injects a clock (for tests); nil uses time.Now.
 	Now func() time.Time
 }
 
-// Driver 是单一外部系统调用协议的适配接口。实现必须可并发使用。
-// Call 的 request/response 为 JSON 编码/解码字节（透传，driver 不解释语义）。
+// Driver adapts a single external system call protocol. Implementations must be concurrency-safe.
+// Call's request/response are JSON-encoded/decoded bytes (pass-through; the driver does not interpret semantics).
 type Driver interface {
-	// Kind 返回注册类型（"openapi" / "webhook"）。
+	// Kind returns the registered type ("openapi" / "webhook").
 	Kind() string
-	// Call 调用 method 并返回 JSON 响应字节。
+	// Call invokes method and returns the JSON response bytes.
 	Call(ctx context.Context, method string, request []byte) ([]byte, error)
-	// Close 释放连接池等资源；幂等。
+	// Close releases resources such as connection pools; idempotent.
 	Close() error
 }
 
-// Factory 由 Config 构造 driver 实例；配置不合法（缺必填键/URL 形态错）
-// 返回错误（Init 并入构造，对齐 cicd Factory 先例）。
+// Factory builds a driver instance from Config; invalid config (missing required keys / bad URL shape)
+// returns an error (Init folded into construction, following the cicd Factory precedent).
 type Factory func(cfg Config) (Driver, error)
 
-// ContextFactory 由上下文与 Config 构造 driver 实例。需要拉取远程
-// spec/元数据的 driver 必须能携带调用方取消/超时语义。
+// ContextFactory builds a driver instance from a context and Config. Drivers that fetch remote
+// spec/metadata must be able to carry the caller's cancellation/timeout semantics.
 type ContextFactory func(ctx context.Context, cfg Config) (Driver, error)
 
 var (
@@ -66,11 +66,11 @@ var (
 	registry   = map[string]ContextFactory{}
 )
 
-// ErrUnknownKind 是 New 查不到注册类型时的错误。
+// ErrUnknownKind is the error New returns when no registered kind matches.
 var ErrUnknownKind = errors.New("unknown driver kind")
 
-// Register 注册 driver 工厂；重复注册同名类型视为编程错误，panic fail-fast。
-// 各 driver 实现以 init 自注册（消费方 import 本包即完成注册）。
+// Register registers a driver factory; duplicate registration of the same kind is a programming error and panics fail-fast.
+// Each driver implementation self-registers in init (consumers register by importing this package).
 func Register(kind string, f Factory) {
 	if f == nil {
 		RegisterContext(kind, nil)
@@ -84,8 +84,8 @@ func Register(kind string, f Factory) {
 func RegisterContext(kind string, f ContextFactory) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
-	// panic-ok: init 期注册不变量（空 kind/空工厂、重复注册），属开发期
-	// 装配错误，进程带病运行比快速失败更危险（CR-FIX-22 豁免清单）。
+	// panic-ok: init-time registration invariants (empty kind/empty factory, duplicate registration),
+	// development-time assembly errors; a running broken process is more dangerous than fast failure (CR-FIX-22 exemption list).
 	if kind == "" || f == nil {
 		panic("drivers: Register requires kind and factory")
 	}
@@ -95,7 +95,7 @@ func RegisterContext(kind string, f ContextFactory) {
 	registry[kind] = f
 }
 
-// New 按类型构造 driver 实例。
+// New builds a driver instance by kind.
 func New(kind string, cfg Config) (Driver, error) {
 	return NewWithContext(context.Background(), kind, cfg)
 }
@@ -110,7 +110,7 @@ func NewWithContext(ctx context.Context, kind string, cfg Config) (Driver, error
 	return f(ctx, cfg)
 }
 
-// Kinds 返回已注册类型（升序稳定）。
+// Kinds returns the registered kinds (stable ascending order).
 func Kinds() []string {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
@@ -122,12 +122,12 @@ func Kinds() []string {
 	return out
 }
 
-// 契约错误（语义沿用自归档的 internal/platform/provider，由本层承接）：
-// NotFoundError = 运行时实例表未命中；MethodNotSupportedError = 方法不在该
-// provider 的 operations 闭集；DisabledError = installation 已 disable
-// （启停由 installation 状态表达，不经 driver 实现方维护）。
+// Contract errors (semantics carried over from the archived internal/platform/provider):
+// NotFoundError = no hit in the runtime instance table; MethodNotSupportedError = method not in that
+// provider's closed set of operations; DisabledError = the installation is disabled
+// (enable/disable is expressed by installation state, not maintained by driver implementations).
 
-// NotFoundError 表示运行时按 provider 名查不到 driver 实例。
+// NotFoundError means no driver instance was found at runtime for the provider name.
 type NotFoundError struct {
 	Name string
 }
@@ -136,7 +136,7 @@ func (e *NotFoundError) Error() string {
 	return fmt.Sprintf("provider not found: %s", e.Name)
 }
 
-// MethodNotSupportedError 表示 method 不在 provider 的 operations 闭集。
+// MethodNotSupportedError means the method is not in the provider's closed set of operations.
 type MethodNotSupportedError struct {
 	Provider string
 	Method   string
@@ -146,7 +146,7 @@ func (e *MethodNotSupportedError) Error() string {
 	return fmt.Sprintf("method %q not supported by provider %q", e.Method, e.Provider)
 }
 
-// DisabledError 表示目标 provider 的 installation 处于 disabled 状态。
+// DisabledError means the target provider's installation is in the disabled state.
 type DisabledError struct {
 	Name string
 }

@@ -1,8 +1,8 @@
 package provision
 
-// runner.go TfexecRunner 补测：不依赖真实 terraform 二进制的错误路径——
-// workDir 不存在的 newTF 早退（Init/Apply/Destroy 三态）、Apply 的变量
-// 装配分支（数字变量坏值先于执行报错、字符串变量 HCL 引号装配）。
+// Additional TfexecRunner tests for runner.go: error paths that do not need a real terraform binary -
+// newTF early exit when workDir is missing (Init/Apply/Destroy states) and Apply's variable
+// assembly branches (bad numeric variable fails before execution, string variable uses HCL quoting).
 
 import (
 	"context"
@@ -26,32 +26,32 @@ func TestTfexecRunnerNewTFErrorsBeforeExec(t *testing.T) {
 }
 
 func TestTfexecRunnerApplyVarAssignmentBeforeExec(t *testing.T) {
-	// workDir 合法（tfexec 构造不校验二进制）→ 先走变量装配，再在执行面失败
+	// Valid workDir (tfexec construction does not validate the binary) -> variable assembly first, then failure at execution.
 	r := NewTfexecRunner("/does/not/exist/tf")
 	ctx := context.Background()
 	dir := t.TempDir()
 
-	// 数字变量坏值：在调起二进制前即报错
+	// Bad numeric variable: fails before the binary is invoked.
 	_, err := r.Apply(ctx, dir, map[string]string{"count": "not-a-number"})
 	require.ErrorContains(t, err, "var count")
 	require.ErrorContains(t, err, "must be a number")
 
-	// 合法变量（数字裸值 + 字符串 HCL 引号）→ 执行面失败（二进制不存在）
+	// Valid variables (bare numeric value + HCL-quoted string) -> execution fails (binary missing).
 	_, err = r.Apply(ctx, dir, map[string]string{"count": "3", "region": "us-east-1"})
 	require.ErrorContains(t, err, "apply in "+dir)
 }
 
 func TestTFVarAssignmentShapes(t *testing.T) {
-	// 数字变量保持裸 HCL number
+	// Numeric variables stay as bare HCL numbers.
 	got, err := tfVarAssignment("disk_size", "40")
 	require.NoError(t, err)
 	require.Equal(t, "disk_size=40", got)
 
-	// 数字变量坏值
+	// Bad numeric variable.
 	_, err = tfVarAssignment("count", "2x")
 	require.Error(t, err)
 
-	// 字符串变量统一 strconv.Quote（多行/# 注释安全）
+	// String variables always use strconv.Quote (safe for multi-line / # comments).
 	got, err = tfVarAssignment("user_data", "line1\n# comment")
 	require.NoError(t, err)
 	require.True(t, strings.HasPrefix(got, `user_data="`))

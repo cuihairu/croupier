@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-008 验收：契约提取把无法内联的 schema 引用显式标记待审，取代旧
-// 「缺失/循环引用静默坍缩为匿名对象、外部引用保留但无信号」。嵌套本地引用
-// 照常内联（无诊断）；循环引用在深度上限截断并记 cyclic；缺失引用坍缩为
-// {"type":"object"} 并记 missing；外部引用原样保留 {"$ref":...} 并记
-// external。同一引用按 (ref, reason) 去重。
+// SUI-008 acceptance: contract projection explicitly marks schema references that cannot be inlined for review,
+// replacing the old behavior of "missing/cyclic refs silently collapsing into anonymous objects, external refs kept
+// without a signal". Nested local refs are inlined as before (no diagnostic); cyclic refs are truncated at the depth
+// limit and marked cyclic; missing refs collapse to {"type":"object"} and are marked missing; external refs are
+// preserved verbatim as {"$ref":...} and marked external. Refs are deduped by (ref, reason).
 
 func refTestRequest(bodySchema string) *RequestContract {
 	return &RequestContract{

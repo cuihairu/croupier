@@ -1,8 +1,8 @@
-// 覆盖目标：converter 扩展字段与校验错误分支、ValidateSpec 加载失败、
-// Init/extractConfig 错误路径（buildMethodMap 无出错路径，签名已收紧不再返回 error）、
-// discoverMethodsFromSpec HTTP/YAML 错误、
-// parseOpenAPISpec 合并解析错误、Call 限流/构造请求/重试取消分支、
-// filterConsumedParams 全分支。
+// Coverage targets: converter extension fields and validation error branches,
+// ValidateSpec load failures, Init/extractConfig error paths (buildMethodMap has
+// no error path, signature tightened to not return error), discoverMethodsFromSpec
+// HTTP/YAML errors, parseOpenAPISpec merge parse errors, Call rate-limit/request-build/
+// retry-cancel branches, all filterConsumedParams branches.
 package openapi
 
 import (
@@ -79,7 +79,7 @@ func TestProviderInitExtractConfigMarshalErrorV9(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "failed to extract config")
 
-	// 直接调用 extractConfig 覆盖同一错误分支
+	// Call extractConfig directly to cover the same error branch
 	p2 := NewProvider()
 	p2.openapiConfig = &Config{}
 	require.Error(t, p2.extractConfig(map[string]interface{}{"bad": func() {}}))
@@ -166,25 +166,25 @@ func TestDiscoverMethodsInvalidYAMLV9(t *testing.T) {
 func TestParseOpenAPISpecMergeUnmarshalErrorsV9(t *testing.T) {
 	validSpec := []byte(`{"openapi":"3.0.3","info":{"title":"t","version":"1"},"paths":{}}`)
 
-	// 已有文档不是合法 JSON
+	// existing document is not valid JSON
 	p := NewProvider()
 	p.openapiDoc = json.RawMessage(`{"paths":`)
 	err := p.parseOpenAPISpec(validSpec)
 	require.Error(t, err)
 
-	// 新 spec 不是合法 JSON（已有文档合法）
+	// new spec is not valid JSON (existing document is valid)
 	p2 := NewProvider()
 	p2.openapiDoc = json.RawMessage(`{"paths":{}}`)
 	err = p2.parseOpenAPISpec([]byte(`{bad`))
 	require.Error(t, err)
 
-	// 无已有文档时 spec 非法 JSON
+	// spec is invalid JSON when no existing document
 	p3 := NewProvider()
 	err = p3.parseOpenAPISpec([]byte(`{bad`))
 	require.Error(t, err)
 }
 
-// errorLimiterV9 总是返回 ctx 错误的限流器，用于覆盖 Call 的限流失败分支。
+// errorLimiterV9 is a limiter that always returns a ctx error, covering Call's rate-limit failure branch.
 type errorLimiterV9 struct{}
 
 func (errorLimiterV9) Wait(ctx context.Context) error { return ctx.Err() }
@@ -216,7 +216,7 @@ func TestProviderCallBuildRequestErrorV9(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "failed to build request")
 
-	// 直接调用 buildRequest 覆盖同一错误分支
+	// Call buildRequest directly to cover the same error branch
 	_, err = p.buildRequest(context.Background(), p.methodMap["bad"], nil)
 	require.Error(t, err)
 }
@@ -269,27 +269,27 @@ func TestProviderCallRetryContextCanceledV9(t *testing.T) {
 }
 
 func TestFilterConsumedParamsV9(t *testing.T) {
-	// 空 reqData 原样返回
+	// empty reqData is returned unchanged
 	reqData := map[string]interface{}{}
 	require.Equal(t, reqData, filterConsumedParams([]ParameterMapping{{Name: "a"}}, reqData))
 
-	// 无参数映射：consumed 为空，原样返回
+	// no parameter mapping: consumed is empty, return unchanged
 	reqData = map[string]interface{}{"k": "v"}
 	require.Equal(t, reqData, filterConsumedParams(nil, reqData))
 
-	// From 为空时回退到 Name
+	// fall back to Name when From is empty
 	reqData = map[string]interface{}{"id": "1", "extra": "e"}
 	filtered := filterConsumedParams([]ParameterMapping{{Name: "id", In: "path"}}, reqData)
 	require.NotContains(t, filtered, "id")
 	require.Equal(t, "e", filtered["extra"])
 
-	// 显式 From 优先于 Name
+	// explicit From takes precedence over Name
 	reqData = map[string]interface{}{"src": "s", "keep": "k"}
 	filtered = filterConsumedParams([]ParameterMapping{{Name: "other", From: "src", In: "query"}}, reqData)
 	require.NotContains(t, filtered, "src")
 	require.Equal(t, "k", filtered["keep"])
 
-	// Name 与 From 均为空的映射不消费任何字段
+	// a mapping with both Name and From empty consumes no fields
 	reqData = map[string]interface{}{"k": "v"}
 	filtered = filterConsumedParams([]ParameterMapping{{Name: "", From: "", In: "header"}}, reqData)
 	require.Equal(t, "v", filtered["k"])

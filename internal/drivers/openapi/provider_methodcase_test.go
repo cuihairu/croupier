@@ -10,9 +10,9 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/provider"
 )
 
-// 运行时 function ID 注册与调用侧统一折叠为小写（control_handler 折叠），
-// 而 methodMap 以 OpenAPI operationId 原样（可能含驼峰）为键。camelCase
-// operationId（如 player.batchRecharge）经折叠后以小写调用，必须仍可路由。
+// Runtime function ID registration and invocation fold to lowercase
+// (control_handler), while methodMap keys on the raw OpenAPI operationId.
+// A camelCase operationId (e.g. player.batchRecharge) invoked as lowercase must still route.
 func TestProviderCallFoldsLowercasedMethod(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/players/batch-recharge" && r.Method == http.MethodPost {
@@ -52,12 +52,12 @@ func TestProviderCallFoldsLowercasedMethod(t *testing.T) {
 		t.Errorf("affected = %v, want 2", out["affected"])
 	}
 
-	// 精确原名调用保持不变。
+	// invoking the exact original name stays unchanged
 	if _, err := p.Call(context.Background(), "player.batchRecharge", nil); err != nil {
 		t.Errorf("Call(exact method) error = %v", err)
 	}
 
-	// 完全未注册的方法仍须报 MethodNotSupported。
+	// a completely unregistered method must still report MethodNotSupported
 	if _, err := p.Call(context.Background(), "player.unknown", nil); err == nil {
 		t.Error("Call(unknown method) should fail")
 	}

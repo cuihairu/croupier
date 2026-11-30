@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-007 验收：请求体媒体类型按执行器能力确定性选择；声明但无一可执行时
-// 投影记录原因（永不静默丢弃）；执行器把选中的媒体类型原样作为 Content-Type
-// 发送，存量不可执行契约以同样原因拒绝。
+// SUI-007 acceptance: body media type is chosen deterministically by executor capability;
+// if none executable, projection records the reason (never silently dropped); executor
+// sends it as Content-Type, existing non-executable contracts fail with the same reason.
 
-// swaggerMediaDoc 声明三种请求体媒体类型组合：可执行 application/json 与
-// application/vnd.api+json（+json 后缀）、不可执行 form-urlencoded 与 xml。
+// swaggerMediaDoc declares three request body media type groups: executable application/json
+// and application/vnd.api+json (+json suffix), non-executable form-urlencoded and xml.
 const swaggerMediaDoc = `{
   "openapi": "3.0.3",
   "info": {"title": "media", "version": "1.0.0"},
@@ -68,7 +68,7 @@ func TestIsJSONMediaType(t *testing.T) {
 }
 
 func TestIsExecutableRequestBodyMediaType(t *testing.T) {
-	// 执行器只序列化 JSON 载荷，能力集 = application/json 与 +json 后缀。
+	// executor only serializes JSON payloads; capability set = application/json and +json suffix.
 	assert.True(t, IsExecutableRequestBodyMediaType("application/json"))
 	assert.True(t, IsExecutableRequestBodyMediaType("application/hal+json"))
 	assert.False(t, IsExecutableRequestBodyMediaType("multipart/form-data"))
@@ -76,7 +76,7 @@ func TestIsExecutableRequestBodyMediaType(t *testing.T) {
 }
 
 func TestSelectRequestBodyMediaType_PreferenceAndTieBreak(t *testing.T) {
-	// application/json 优先于 +json 后缀。
+	// application/json takes priority over +json suffixes.
 	media, reason := SelectRequestBodyMediaType(map[string]RequestMedia{
 		"application/json":         {},
 		"application/vnd.api+json": {},
@@ -84,7 +84,7 @@ func TestSelectRequestBodyMediaType_PreferenceAndTieBreak(t *testing.T) {
 	assert.Equal(t, "application/json", media)
 	assert.Empty(t, reason)
 
-	// 无 application/json 时 +json 后缀可执行，多条目按字典序决胜。
+	// without application/json, +json suffixes are executable; ties broken lexicographically.
 	media, reason = SelectRequestBodyMediaType(map[string]RequestMedia{
 		"application/hal+json":     {},
 		"application/vnd.api+json": {},
@@ -92,14 +92,14 @@ func TestSelectRequestBodyMediaType_PreferenceAndTieBreak(t *testing.T) {
 	assert.Equal(t, "application/hal+json", media)
 	assert.Empty(t, reason)
 
-	// 参数与大小写不改变可执行性。
+	// parameters and casing do not affect executability.
 	media, reason = SelectRequestBodyMediaType(map[string]RequestMedia{
 		"application/json; charset=utf-8": {},
 	})
 	assert.Equal(t, "application/json; charset=utf-8", media)
 	assert.Empty(t, reason)
 
-	// 全部不可执行：返回原因，指明声明集合与可执行集合。
+	// all non-executable: return a reason naming both declared and executable sets.
 	media, reason = SelectRequestBodyMediaType(map[string]RequestMedia{
 		"application/xml": {},
 		"text/plain":      {},
@@ -108,7 +108,7 @@ func TestSelectRequestBodyMediaType_PreferenceAndTieBreak(t *testing.T) {
 	assert.Contains(t, reason, "application/xml")
 	assert.Contains(t, reason, executableMediaTypeSet)
 
-	// 无任何声明：同样返回原因（调用方按各自语义决定是否记录）。
+	// no declaration at all: also return a reason (callers decide whether to record it).
 	media, reason = SelectRequestBodyMediaType(map[string]RequestMedia{})
 	assert.Empty(t, media)
 	assert.NotEmpty(t, reason)
@@ -131,17 +131,17 @@ func TestSelectRequestBodyMediaType_Deterministic(t *testing.T) {
 }
 
 func TestSelectExecutableMediaType_ConsumesOrder(t *testing.T) {
-	// Swagger 2.0 consumes：声明顺序有意义，第一个可执行条目胜出。
+	// Swagger 2.0 consumes: declaration order matters, first executable entry wins.
 	media, reason := SelectExecutableMediaType([]string{"application/xml", "application/json"})
 	assert.Equal(t, "application/json", media)
 	assert.Empty(t, reason)
 
-	// 空声明：无指导，调用方自行回退默认。
+	// empty declaration: no guidance, caller falls back to its default.
 	media, reason = SelectExecutableMediaType(nil)
 	assert.Empty(t, media)
 	assert.Empty(t, reason)
 
-	// 全部不可执行：返回原因。
+	// all non-executable: return the reason.
 	media, reason = SelectExecutableMediaType([]string{"application/xml"})
 	assert.Empty(t, media)
 	assert.Contains(t, reason, "application/xml")
@@ -154,7 +154,7 @@ func TestRequestBodyMediaDiagnostic(t *testing.T) {
 	assert.Equal(t, "body", diag.Field)
 }
 
-// mediaContract 构造仅含请求体的契约（kin 提取产物的最小形态）。
+// mediaContract builds a body-only contract (minimal form of kin's extracted output).
 func mediaContract(content map[string]RequestMedia) *RequestContract {
 	return &RequestContract{
 		Body: &RequestBody{
@@ -178,7 +178,7 @@ func TestProjectInput_ExecutableMediaTypeSelected(t *testing.T) {
 }
 
 func TestProjectInput_SuffixMediaTypeSelected(t *testing.T) {
-	// 无 application/json：+json 后缀条目可执行并胜出。
+	// no application/json: +json suffix entry is executable and wins.
 	projection := ProjectInput("doc.create", mediaContract(map[string]RequestMedia{
 		"application/vnd.api+json":          {Schema: json.RawMessage(`{"type":"object","properties":{"sku":{"type":"string"}}}`)},
 		"application/x-www-form-urlencoded": {Schema: json.RawMessage(`{"type":"object"}`)},
@@ -209,7 +209,7 @@ func TestProjectInput_NoExecutableMediaTypeRecordsReason(t *testing.T) {
 	assert.True(t, projection.Grouped, "diagnostics force the grouped input")
 }
 
-// swagger20Doc 构造最小 Swagger 2.0 文档（kin 拒载，走 map 回退前端）。
+// swagger20Doc builds a minimal Swagger 2.0 document (kin refuses it, falls back to map).
 func extractSwagger20Input(t *testing.T, doc string) (string, []spec.Diagnostic) {
 	t.Helper()
 	var root map[string]interface{}
@@ -227,7 +227,7 @@ func TestExtractInputSchema_Swagger20ConsumesCapability(t *testing.T) {
 		require.Len(t, diagnostics, 1)
 		assert.Equal(t, DiagRequestBodyNoExecutableMedia, diagnostics[0].Code)
 		assert.Contains(t, diagnostics[0].Message, "application/xml")
-		// body 槽不落地：in:body 参数不得伪装成扁平字段或 body 属性。
+		// body slot must not land: in:body param must not masquerade as a flat field or body property.
 		assert.NotContains(t, schema, `"a"`)
 		assert.NotContains(t, schema, `"body"`)
 	})
@@ -263,7 +263,7 @@ func TestProviderCall_BodyMediaTypeSentAsContentType(t *testing.T) {
 	p.httpClient = &http.Client{}
 	require.NoError(t, p.parseOpenAPISpec([]byte(swaggerMediaDoc)))
 
-	// +json 后缀条目选中的媒体类型原样发送，不改写为 application/json。
+	// a +json suffix entry's selected media type is sent verbatim, not rewritten to application/json.
 	_, err := p.Call(context.Background(), "doc.create", []byte(`{"sku":"sku-1"}`))
 	require.NoError(t, err)
 	assert.Equal(t, "application/vnd.api+json", gotContentType)
@@ -274,8 +274,8 @@ func TestProviderCall_BodyMediaTypeSentAsContentType(t *testing.T) {
 }
 
 func TestProviderCall_StaleNonExecutableBodyMediaTypeRefused(t *testing.T) {
-	// 存量契约记录不可执行媒体类型（旧选择器产物）：执行器以同样原因拒绝，
-	// 绝不把 JSON 载荷错标 Content-Type 送出去。
+	// existing contract records a non-executable media type (old selector output):
+	// executor refuses with the same reason, never sending JSON payload with a wrong Content-Type.
 	p := NewProvider()
 	p.config = provider.ProviderConfig{Enabled: true}
 	p.openapiConfig = &Config{BaseURL: "http://127.0.0.1:1"}

@@ -23,8 +23,8 @@ func newSpecWithPost(path, operationID string) *openapi3.T {
 	return spec
 }
 
-// kin-openapi v0.144 的 Operations() 永不返回 nil 指针，
-// ImportFromSpec 的 "op == nil" 跳过分支只能通过缝隙注入触达。
+// kin-openapi v0.144's Operations() never returns nil pointers,
+// so ImportFromSpec's "op == nil" skip branch can only be reached via seam injection.
 func TestConverterImportFromSpecNilOperationSkipped(t *testing.T) {
 	orig := pathItemOperations
 	pathItemOperations = func(pathItem *openapi3.PathItem) map[string]*openapi3.Operation {
@@ -44,8 +44,8 @@ func TestConverterImportFromSpecNilOperationSkipped(t *testing.T) {
 	assert.Equal(t, "real.op", metadatas[0].Id)
 }
 
-// operationToMetadata 恒返回 nil error，ImportFromSpec 的错误分支只能
-// 通过缝隙注入转换失败触达：默认（无 ContinueOnError）必须整单报错。
+// operationToMetadata always returns nil error, so ImportFromSpec's error branch
+// can only be reached via injected conversion failure: default (no ContinueOnError) must error out.
 func TestConverterImportFromSpecConvertError(t *testing.T) {
 	orig := convertOperation
 	convertOperation = func(c *Converter, path string, op *openapi3.Operation, options *ImportOptions) (*functionv1.FunctionMetadata, error) {
@@ -60,7 +60,7 @@ func TestConverterImportFromSpecConvertError(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected conversion failure")
 }
 
-// ContinueOnError=true 时失败的 operation 被跳过，其余继续导入。
+// when ContinueOnError=true, a failing operation is skipped and the rest keep importing.
 func TestConverterImportFromSpecContinueOnError(t *testing.T) {
 	orig := convertOperation
 	convertOperation = func(c *Converter, path string, op *openapi3.Operation, options *ImportOptions) (*functionv1.FunctionMetadata, error) {
@@ -82,8 +82,8 @@ func TestConverterImportFromSpecContinueOnError(t *testing.T) {
 	assert.Equal(t, "good.op", metadatas[0].Id)
 }
 
-// metadataToOperation 恒返回非 nil，ExportToSpec 的 "op == nil" 跳过分支
-// 只能通过缝隙注入触达：nil 操作被跳过且不产生 path。
+// metadataToOperation always returns non-nil, so ExportToSpec's "op == nil" skip
+// branch can only be reached via seam injection: nil operations are skipped, no path.
 func TestConverterExportToSpecNilOperationSkipped(t *testing.T) {
 	orig := buildOperation
 	buildOperation = func(c *Converter, metadata *functionv1.FunctionMetadata) *openapi3.Operation {
@@ -99,7 +99,7 @@ func TestConverterExportToSpecNilOperationSkipped(t *testing.T) {
 	assert.Equal(t, 0, doc.Paths.Len(), "nil operations must not create paths")
 }
 
-// MetadataToOperation 对缝隙注入的 nil 结果必须报错而不是返回 nil op。
+// MetadataToOperation must report an error for a seam-injected nil result, not return a nil op.
 func TestConverterMetadataToOperationNilResultError(t *testing.T) {
 	orig := buildOperation
 	buildOperation = func(c *Converter, metadata *functionv1.FunctionMetadata) *openapi3.Operation {
@@ -113,7 +113,7 @@ func TestConverterMetadataToOperationNilResultError(t *testing.T) {
 	assert.Equal(t, "failed to convert metadata to operation", err.Error())
 }
 
-// 缝隙还原后导出/导入 round-trip 正常。
+// after restoring the seam, export/import round-trip works.
 func TestConverterSeamsRestoredRoundTrip(t *testing.T) {
 	origBuild := buildOperation
 	buildOperation = func(c *Converter, metadata *functionv1.FunctionMetadata) *openapi3.Operation {
@@ -135,8 +135,8 @@ func TestConverterSeamsRestoredRoundTrip(t *testing.T) {
 	assert.Equal(t, "x", back[0].Id)
 }
 
-// merged map 只含 JSON 标量/容器，json.Marshal 恒成功；MergeSchemas 的
-// 序列化错误分支只能通过缝隙注入触达。
+// merged map contains only JSON scalars/containers, json.Marshal always succeeds;
+// MergeSchemas' serialization error branch can only be reached via seam injection.
 func TestSchemaMapperMergeSchemasMarshalFailure(t *testing.T) {
 	orig := marshalMergedSchema
 	marshalMergedSchema = func(v interface{}) ([]byte, error) {

@@ -19,7 +19,7 @@ func findByPath(findings []Finding, path string) (Finding, bool) {
 	return Finding{}, false
 }
 
-// 1. 新增 required = breaking
+// 1. added required = breaking
 func TestDiffRequiredAdded(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string"}}}`)
 	newRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]}`)
@@ -32,7 +32,7 @@ func TestDiffRequiredAdded(t *testing.T) {
 	}
 }
 
-// 2. 删除已有 properties = breaking
+// 2. removed existing properties = breaking
 func TestDiffPropertyRemoved(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"integer"}}}`)
 	newRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string"}}}`)
@@ -45,7 +45,7 @@ func TestDiffPropertyRemoved(t *testing.T) {
 	}
 }
 
-// 3. 类型变更 = breaking（schema type 关键字）
+// 3. type change = breaking (schema type keyword)
 func TestDiffTypeChanged(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string"}}}`)
 	newRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"integer"}}}`)
@@ -58,32 +58,32 @@ func TestDiffTypeChanged(t *testing.T) {
 	}
 }
 
-//  4. enum 方向性（审查修正）：input 收窄 = breaking、扩张 = compatible；
-//     output 恰好相反。
+//  4. enum directionality (review fix): input narrowing = breaking, expansion = compatible;
+//     output is the exact opposite.
 func TestDiffEnumDirectional(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"level":{"type":"string","enum":["low","high"]}}}`)
 	narrowed := mustRaw(t, `{"type":"object","properties":{"level":{"type":"string","enum":["low"]}}}`)
 	expanded := mustRaw(t, `{"type":"object","properties":{"level":{"type":"string","enum":["low","high","critical"]}}}`)
 
-	// inputSchema：收窄 = breaking（旧调用发被删值会被拒）
+	// inputSchema: narrowing = breaking (old callers sending removed values are rejected)
 	if findings := DiffSchemas("inputSchema", oldRaw, narrowed); !HasBreaking(findings) {
 		t.Fatalf("input enum narrowing should be breaking, got %+v", findings)
 	}
-	// inputSchema：扩张 = compatible（旧调用方不受影响）
+	// inputSchema: expansion = compatible (existing callers unaffected)
 	if findings := DiffSchemas("inputSchema", oldRaw, expanded); HasBreaking(findings) {
 		t.Fatalf("input enum expansion should be compatible, got %+v", findings)
 	}
-	// outputSchema：扩张 = breaking（消费方会见到新值）
+	// outputSchema: expansion = breaking (consumers see new values)
 	if findings := DiffSchemas("outputSchema", oldRaw, expanded); !HasBreaking(findings) {
 		t.Fatalf("output enum expansion should be breaking, got %+v", findings)
 	}
-	// outputSchema：收窄 = compatible
+	// outputSchema: narrowing = compatible
 	if findings := DiffSchemas("outputSchema", oldRaw, narrowed); HasBreaking(findings) {
 		t.Fatalf("output enum narrowing should be compatible, got %+v", findings)
 	}
 }
 
-// 5. 新增可选字段 / 描述变更 = compatible
+// 5. added optional field / description change = compatible
 func TestDiffCompatibleChanges(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string","title":"A"}},"required":["a"]}`)
 	newRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string","title":"A","description":"field a"},"b":{"type":"integer"}},"required":["a"]}`)
@@ -96,7 +96,7 @@ func TestDiffCompatibleChanges(t *testing.T) {
 	}
 }
 
-// 结构对比：结构类型变化（object → scalar）breaking
+// structure comparison: structural type change (object -> scalar) is breaking
 func TestDiffStructureTypeChanged(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"profile":{"type":"object"}}}`)
 	newRaw := mustRaw(t, `{"type":"object","properties":{"profile":{"type":"string"}}}`)
@@ -106,7 +106,7 @@ func TestDiffStructureTypeChanged(t *testing.T) {
 	}
 }
 
-// 首次注册（旧 schema 为空）与非法 JSON 不产生差异
+// first registration (empty old schema) and invalid JSON produce no diff
 func TestDiffEmptyAndInvalid(t *testing.T) {
 	if findings := DiffSchemas("inputSchema", nil, mustRaw(t, `{"type":"object"}`)); len(findings) != 0 {
 		t.Fatalf("expected no findings for initial registration, got %+v", findings)
@@ -116,7 +116,7 @@ func TestDiffEmptyAndInvalid(t *testing.T) {
 	}
 }
 
-// 嵌套 properties 的破坏性变更可检出
+// breaking changes in nested properties are detected
 func TestDiffNestedBreaking(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"profile":{"type":"object","properties":{"city":{"type":"string"}}}}}`)
 	newRaw := mustRaw(t, `{"type":"object","properties":{"profile":{"type":"object","properties":{}}}}`)
@@ -129,7 +129,7 @@ func TestDiffNestedBreaking(t *testing.T) {
 	}
 }
 
-// source 区分 input/output
+// source distinguishes input/output
 func TestDiffSourceLabels(t *testing.T) {
 	oldRaw := mustRaw(t, `{"type":"object","properties":{"a":{"type":"string"}}}`)
 	findings := DiffSchemas("outputSchema", oldRaw, mustRaw(t, `{"type":"object","properties":{}}`))

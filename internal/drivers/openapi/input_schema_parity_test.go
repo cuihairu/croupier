@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 批次 D 对拍集（能力矩阵 #3 验收）：同一 spec 双实现推导 inputSchema，
-// 逐 operation JSONEq 对齐。差异必须逐个人工裁定——旧对/新错→修新实现，
-// 旧错/新对→记录为修复并移入 expectedDiffs（带理由）。风险门控：对拍差异
-// 率 >5% 或出现不可裁定项即叫停本批（拍板口径，见矩阵文档）。
+// Batch D parity set (capability matrix #3 acceptance): derive inputSchema from the same spec with both implementations,
+// aligned per operation with JSONEq. Every difference must be adjudicated manually: old right/new wrong -> fix the new implementation,
+// old wrong/new right -> record as a fix and move into expectedDiffs (with rationale). Risk gate: if the parity diff
+// rate >5% or any item cannot be adjudicated, stop the batch (decision rule, see matrix doc).
 //
-// 旧实现 = extractInputSchema（map 遍历，兼容回落路径）；新实现 =
-// kinRequestContracts（kin-openapi 解析层，主路径）。
+// Old implementation = extractInputSchema (map traversal, compatibility fallback); new implementation =
+// kinRequestContracts (kin-openapi parsing layer, primary path).
 
 func deriveInputSchemasOld(doc string) map[string]string {
 	var root map[string]interface{}
@@ -61,13 +61,13 @@ func deriveInputSchemasKin(doc string) map[string]string {
 type parityDoc struct {
 	name string
 	doc  string
-	// kinNil 期望 kinRequestContracts 返回 nil（旧路径兜底覆盖，不做逐 op 对拍）
+	// kinNil expects kinRequestContracts to return nil (covered by old-path fallback, no per-op parity)
 	kinNil bool
 }
 
 func parityCorpus() []parityDoc {
 	return []parityDoc{
-		// ---- 既有 fixture（input_schema_test.go 起底）----
+		// ---- existing fixtures (from input_schema_test.go) ----
 		{"params+inline-body-merge", `{
 		  "openapi": "3.0.3",
 		  "paths": {"/players/{id}": {"put": {
@@ -120,7 +120,7 @@ func parityCorpus() []parityDoc {
 		  "openapi": "3.0.3",
 		  "paths": {"/players": {"get": {"operationId": "player.list"}}}
 		}`, false},
-		// 悬空/外链 $ref：kin loader 拒载 → kinNil，走旧路径（行为保真即对拍通过）。
+		// Dangling/external $ref: kin loader refuses -> kinNil, falls back to old path (behavior preserved means parity passes).
 		{"dangling-and-external-refs", `{
 		  "openapi": "3.0.3",
 		  "paths": {"/x": {"post": {
@@ -131,7 +131,7 @@ func parityCorpus() []parityDoc {
 		    ]
 		  }}}}
 		`, true},
-		// ---- 角病例（矩阵点名的 OpenAPI 边角）----
+		// ---- corner cases (OpenAPI edges named in the matrix) ----
 		{"allof-body", `{
 		  "openapi": "3.0.3",
 		  "paths": {"/compose": {"post": {
@@ -208,7 +208,7 @@ func parityCorpus() []parityDoc {
 		      "properties": {"maybe": {"type": ["string", "null"]}}}}}}
 		  }}}}
 		`, false},
-		// Swagger 2.0：kin 拒载 → 旧 map 遍历路径（openapiSpec 形态兼容边界）。
+		// Swagger 2.0: kin refuses -> old map traversal path (openapiSpec shape compatibility boundary).
 		{"swagger20-falls-back", `{
 		  "swagger": "2.0",
 		  "info": {"version": "1.0.0"},
@@ -250,12 +250,12 @@ func TestInputSchemaParity_KinMatchesLegacy(t *testing.T) {
 			}
 		}
 	}
-	// 拍板门控：此处必须为空。任何残留差异即对拍未收敛，差异率 >5% 叫停本批。
+	// Decision gate: this must be empty. Any remaining diff means parity has not converged; diff rate >5% stops the batch.
 	require.Empty(t, diffs, "对拍未收敛（逐条裁定后修新实现或记录为修复）:\n%s", strings.Join(diffs, "\n---\n"))
 }
 
-// jsonEqual 语义等价比较（两侧均 map 编码、键序无关；数值经 json.Number
-// 解码后字符串形态必须一致，避免 5 与 5.0 误判等价）。
+// jsonEqual compares semantic equivalence (both sides map-encoded, key order irrelevant; numeric string forms after json.Number
+// decoding must match, so 5 and 5.0 are not treated as equivalent).
 func jsonEqual(a, b string) bool {
 	var av, bv interface{}
 	decA := json.NewDecoder(strings.NewReader(a))
@@ -304,8 +304,8 @@ func jsonNumbersEqual(a, b interface{}) bool {
 	}
 }
 
-// FallbackGuard：kinNil 语料经完整 parseOpenAPISpec 链仍必须产出 InputSchema
-// （旧路径兜底不丢函数）。
+// FallbackGuard: kinNil corpus must still yield InputSchema through the full parseOpenAPISpec chain
+// (old-path fallback must not drop functions).
 func TestInputSchemaParity_FallbackStillDerives(t *testing.T) {
 	for _, tc := range parityCorpus() {
 		if !tc.kinNil {

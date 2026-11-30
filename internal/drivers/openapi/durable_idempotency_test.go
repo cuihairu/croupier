@@ -1,8 +1,8 @@
 package openapi
 
-// GAME-009 D3：x-durable-idempotency 能力声明在驱动三面的判定——发现面
-// （spec→APIMethod 投影）、转换面（descriptor→operation 扩展）与校验面
-// （声明形态 fail-fast）。运行时消费面在 internal/platform/functioninvoke。
+// GAME-009 D3: x-durable-idempotency declaration judged across driver surfaces --
+// discovery (spec -> APIMethod), conversion (descriptor -> operation extension), and
+// validation (declaration shape fail-fast). Runtime use is in internal/platform/functioninvoke.
 
 import (
 	"context"
@@ -77,7 +77,7 @@ func TestConverterPropagatesDurableIdempotency(t *testing.T) {
 	assert.Equal(t, "grant.query", ext["query"])
 	assert.Equal(t, "grant.undo", ext["undo"])
 
-	// 未声明不写空扩展。
+	// no declaration means no empty extension is written.
 	plain, err := converter.ToOpenAPIOperation(&FunctionDescriptor{ID: "plainOp"})
 	require.NoError(t, err)
 	_, exists := plain.Extensions["x-durable-idempotency"]

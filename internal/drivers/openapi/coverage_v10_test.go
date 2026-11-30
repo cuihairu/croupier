@@ -1,8 +1,8 @@
-// 覆盖目标（组 J）：provider.go discoverMethodsFromSpec 的 HTTP 响应体读取
-// 失败分支（403.3,404.17 与 404.17,406.4）。
+// Coverage target (group J): provider.go discoverMethodsFromSpec HTTP response body read
+// failure branches (403.3,404.17 and 404.17,406.4).
 //
-// 构造方式：httptest 服务声明 Content-Length 大于实际写入字节数后直接返回，
-// 客户端 io.ReadAll 会确定性得到 unexpected EOF（无需真实网络故障）。
+// Setup: the httptest server declares a Content-Length larger than the bytes written and returns,
+// so the client io.ReadAll deterministically gets unexpected EOF (no real network failure needed).
 package openapi
 
 import (
@@ -18,7 +18,7 @@ import (
 func TestDiscoverMethodsReadAllTruncatedBodyV10(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", "1024")
-		// 声明 1024 字节但只写一小段：连接关闭后客户端读取到 unexpected EOF。
+		// Declare 1024 bytes but write only a small chunk: after the connection closes the client reads unexpected EOF.
 		_, _ = w.Write([]byte(`{"openapi":"3.0.3","info":{"title":"t","version":"1"`))
 	}))
 	defer srv.Close()

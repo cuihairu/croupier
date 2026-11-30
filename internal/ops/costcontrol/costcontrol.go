@@ -13,8 +13,8 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// HourlyRates 规格价格目录（USD/小时，跨 provider 归一化）。生产价需接入
-// 真实账单/价格 API；本目录为内置参考价（诚实：估算精度登记为部署后对账）。
+// HourlyRates is the spec price catalog (USD/hour, normalized across providers). Production prices
+// need a real billing/price API; this catalog holds reference prices (honest: accuracy is checked after deployment).
 var HourlyRates = map[string]map[string]float64{
 	"aliyun":  {"ecs.s6-c1.m1.large": 0.050, "ecs.g6.large": 0.10, "ecs.c6.large": 0.09},
 	"tencent": {"S5.MEDIUM4": 0.048, "S5.LARGE8": 0.09},
@@ -32,18 +32,18 @@ func Rate(provider, instanceType string) (float64, bool) {
 	return r, ok
 }
 
-// EstimateInput 创建前估算。
+// EstimateInput is a pre-creation estimate request.
 type EstimateInput struct {
 	Provider     string `json:"provider"`
 	InstanceType string `json:"instanceType"`
 	Count        int    `json:"count"`
-	// Hours 运行时长（小时）。0 = 默认 1 小时；>0 按实际。
+	// Hours is the uptime in hours. 0 = default 1 hour; >0 uses the given value.
 	Hours float64 `json:"hours"`
-	// DiskSizeGB 附加系统盘（每 GB 每月固定价 0.08 USD，按小时折算）。
+	// DiskSizeGB is the additional system disk (0.08 USD per GB per month, prorated hourly).
 	DiskSizeGB int `json:"diskSizeGB"`
 }
 
-// Estimate 估算结果。
+// Estimate is the estimation result.
 type Estimate struct {
 	Provider     string  `json:"provider"`
 	InstanceType string  `json:"instanceType"`
@@ -79,23 +79,23 @@ func ComputeEstimate(in EstimateInput) (*Estimate, error) {
 	}, nil
 }
 
-// NodeCost 单机成本标签（由 provision run 规格 + 运行时长 + 价格目录推导）。
+// NodeCost is a per-node cost label (derived from provision run spec + uptime + price catalog).
 type NodeCost struct {
 	AgentID      string `json:"agentId"`
 	Provider     string `json:"provider"`
 	InstanceType string `json:"instanceType"`
 	Region       string `json:"region"`
-	// UptimeHours 运行时长（小时，基于 run CreatedAt）。
+	// UptimeHours is the uptime in hours (based on run CreatedAt).
 	UptimeHours float64 `json:"uptimeHours"`
 	RatePerHour float64 `json:"ratePerHour"`
 	CostUSD     float64 `json:"costUsd"`
-	// Idle 是否满足闲置判定（由调用方传入低负载标志）。
+	// Idle is whether the idle criterion is met (caller supplies the low-load flag).
 	Idle bool `json:"idle"`
-	// IdleHours 持续低负载时长（由调用方传入，0=未知）。
+	// IdleHours is the continuous low-load duration (caller-supplied, 0=unknown).
 	IdleHours float64 `json:"idleHours"`
 }
 
-// Summary 总览。
+// Summary is the cost overview.
 type Summary struct {
 	TotalNodes  int                `json:"totalNodes"`
 	TotalUSD    float64            `json:"totalUsd"`
@@ -120,7 +120,7 @@ func BuildSummary(runs []model.ProvisionRun, idle map[string]bool, idleHours map
 		}
 		cost := rate * uptime
 		if !known {
-			cost = 0 // 未知规格不计入（诚实：不伪造价）
+			cost = 0 // unknown specs are excluded (honest: no fabricated cost)
 		}
 		agentID := ""
 		var agents []string
@@ -145,7 +145,7 @@ func BuildSummary(runs []model.ProvisionRun, idle map[string]bool, idleHours map
 	return s
 }
 
-// Budget 月度预算。
+// Budget is a monthly budget.
 type Budget struct {
 	GameID         string    `json:"gameId"`
 	Env            string    `json:"env"`
@@ -155,15 +155,15 @@ type Budget struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
-// IdlePolicy 闲置回收策略（可配）。
+// IdlePolicy is the configurable idle reclamation policy.
 type IdlePolicy struct {
-	// Enabled 自动回收总开关。默认 false（只提醒不销毁）。
+	// Enabled is the master switch for automatic reclamation. Default false (remind only, no destroy).
 	Enabled bool `json:"enabled"`
-	// IdleHours 无负载判定阈值（小时）。默认 24。
+	// IdleHours is the no-load threshold in hours. Default 24.
 	IdleHours float64 `json:"idleHours"`
-	// CPUThreshold 低负载 CPU 判定（< 阈值 %）。默认 5。
+	// CPUThreshold is the low-load CPU criterion (< threshold %). Default 5.
 	CPUThreshold float64 `json:"cpuThreshold"`
-	// AutoDestroy 到达阈值后自动销毁（需 Enabled=true 且未防护）。
+	// AutoDestroy destroys nodes once the threshold is reached (requires Enabled=true and no protection).
 	AutoDestroy bool `json:"autoDestroy"`
 }
 

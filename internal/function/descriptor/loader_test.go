@@ -27,7 +27,7 @@ func TestLoadAll_SkipsUISchemas(t *testing.T) {
 	}
 }
 
-// TestLoadAll_EmptyDir 测试空目录
+// TestLoadAll_EmptyDir tests an empty directory
 func TestLoadAll_EmptyDir(t *testing.T) {
 	dir := t.TempDir()
 
@@ -41,11 +41,11 @@ func TestLoadAll_EmptyDir(t *testing.T) {
 	}
 }
 
-// TestLoadAll_MultipleDescriptors 测试多个描述符文件
+// TestLoadAll_MultipleDescriptors tests multiple descriptor files
 func TestLoadAll_MultipleDescriptors(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建多个描述符文件
+	// Create multiple descriptor files
 	descriptors := []Descriptor{
 		{ID: "func1", Resource: "player", Operation: "list", Version: "1.0"},
 		{ID: "func2", Resource: "mail", Operation: "send", Version: "1.0"},
@@ -68,14 +68,14 @@ func TestLoadAll_MultipleDescriptors(t *testing.T) {
 	}
 }
 
-// TestLoadAll_SkipsNonJSON 测试跳过非 JSON 文件
+// TestLoadAll_SkipsNonJSON tests skipping non-JSON files
 func TestLoadAll_SkipsNonJSON(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建有效的描述符
+	// Create a valid descriptor
 	_ = os.WriteFile(filepath.Join(dir, "test.json"), []byte(`{"id":"test-func","resource":"test"}`), 0o644)
 
-	// 创建非 JSON 文件
+	// Create non-JSON files
 	_ = os.WriteFile(filepath.Join(dir, "readme.txt"), []byte("text"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("key: value"), 0o644)
 	_ = os.WriteFile(filepath.Join(dir, "data.bin"), []byte{0x00, 0x01, 0x02}, 0o644)
@@ -90,14 +90,14 @@ func TestLoadAll_SkipsNonJSON(t *testing.T) {
 	}
 }
 
-// TestLoadAll_SkipsNoID 测试跳过没有 ID 字段的文件
+// TestLoadAll_SkipsNoID tests skipping files without an ID field
 func TestLoadAll_SkipsNoID(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建没有 ID 字段的 JSON
+	// Create JSON without an ID field
 	_ = os.WriteFile(filepath.Join(dir, "no-id.json"), []byte(`{"resource": "test", "version": "1.0"}`), 0o644)
 
-	// 创建有效的描述符
+	// Create a valid descriptor
 	_ = os.WriteFile(filepath.Join(dir, "valid.json"), []byte(`{"id":"valid-func","resource":"test"}`), 0o644)
 
 	result, err := LoadAll(dir)
@@ -110,17 +110,17 @@ func TestLoadAll_SkipsNoID(t *testing.T) {
 	}
 }
 
-// TestLoadAll_SkipsEmptyID 测试跳过空 ID 字段
+// TestLoadAll_SkipsEmptyID tests skipping empty ID fields
 func TestLoadAll_SkipsEmptyID(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建空 ID 字段的 JSON
+	// Create JSON with an empty ID field
 	_ = os.WriteFile(filepath.Join(dir, "empty-id.json"), []byte(`{"id": "", "resource": "test"}`), 0o644)
 
-	// 创建 null ID 字段的 JSON
+	// Create JSON with a null ID field
 	_ = os.WriteFile(filepath.Join(dir, "null-id.json"), []byte(`{"id": null, "resource": "test"}`), 0o644)
 
-	// 创建有效的描述符
+	// Create a valid descriptor
 	_ = os.WriteFile(filepath.Join(dir, "valid.json"), []byte(`{"id":"valid-func","resource":"test"}`), 0o644)
 
 	result, err := LoadAll(dir)
@@ -133,11 +133,11 @@ func TestLoadAll_SkipsEmptyID(t *testing.T) {
 	}
 }
 
-// TestLoadAll_InvalidJSON 测试无效 JSON 文件
+// TestLoadAll_InvalidJSON tests invalid JSON files
 func TestLoadAll_InvalidJSON(t *testing.T) {
 	dir := t.TempDir()
 
-	// 创建无效的 JSON 文件
+	// Create an invalid JSON file
 	_ = os.WriteFile(filepath.Join(dir, "invalid.json"), []byte(`{invalid json}`), 0o644)
 
 	result, err := LoadAll(dir)
@@ -150,14 +150,14 @@ func TestLoadAll_InvalidJSON(t *testing.T) {
 	}
 }
 
-// TestLoadAll_Subdirectory 测试子目录中的文件
+// TestLoadAll_Subdirectory tests files in subdirectories
 func TestLoadAll_Subdirectory(t *testing.T) {
 	dir := t.TempDir()
 
-	// 在主目录创建描述符
+	// Create a descriptor in the main directory
 	_ = os.WriteFile(filepath.Join(dir, "main.json"), []byte(`{"id":"main-func","resource":"main"}`), 0o644)
 
-	// 在子目录创建描述符
+	// Create a descriptor in the subdirectory
 	subDir := filepath.Join(dir, "subdir")
 	_ = os.MkdirAll(subDir, 0o755)
 	_ = os.WriteFile(filepath.Join(subDir, "sub.json"), []byte(`{"id":"sub-func","resource":"sub"}`), 0o644)
@@ -172,14 +172,14 @@ func TestLoadAll_Subdirectory(t *testing.T) {
 	}
 }
 
-// TestLoadAll_NestedUIDir 测试嵌套的 ui 目录
+// TestLoadAll_NestedUIDir tests a nested ui directory
 func TestLoadAll_NestedUIDir(t *testing.T) {
 	dir := t.TempDir()
 
-	// 在主目录创建描述符
+	// Create a descriptor in the main directory
 	_ = os.WriteFile(filepath.Join(dir, "main.json"), []byte(`{"id":"main-func","resource":"main"}`), 0o644)
 
-	// 在嵌套的 ui 目录创建描述符
+	// Create a descriptor in the nested ui directory
 	nestedUIDir := filepath.Join(dir, "subdir", "ui")
 	_ = os.MkdirAll(nestedUIDir, 0o755)
 	_ = os.WriteFile(filepath.Join(nestedUIDir, "ui.json"), []byte(`{"id":"ui-func","resource":"ui"}`), 0o644)
@@ -194,7 +194,7 @@ func TestLoadAll_NestedUIDir(t *testing.T) {
 	}
 }
 
-// TestLoadAll_NonExistentDir 测试不存在的目录
+// TestLoadAll_NonExistentDir tests a non-existent directory
 func TestLoadAll_NonExistentDir(t *testing.T) {
 	descriptors, err := LoadAll("/nonexistent/directory/that/does/not/exist/path")
 	if err != nil {
@@ -202,7 +202,7 @@ func TestLoadAll_NonExistentDir(t *testing.T) {
 	}
 
 	if len(descriptors) > 0 {
-		// 在某些情况下，即使目录不存在也可能返回空列表
+		// In some cases an empty list may be returned even when the directory does not exist
 		t.Logf("Got %d descriptors for non-existent directory", len(descriptors))
 	}
 }

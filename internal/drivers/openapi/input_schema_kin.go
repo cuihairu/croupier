@@ -61,7 +61,7 @@ func legacyInputSchema(request *RequestContract, root map[string]any, body map[s
 	if len(required) > 0 {
 		schema["required"] = required
 	}
-	// Kin MarshalYAML 的产物再经 json 编解码，Marshal 恒成功。
+	// Kin MarshalYAML output re-encoded through json; Marshal always succeeds.
 	encoded, _ := json.Marshal(schema)
 	return string(encoded)
 }

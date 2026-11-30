@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// stubDriver 是注册表测试用的最小实现。
+// stubDriver is a minimal implementation for registry tests.
 type stubDriver struct{ kind string }
 
 func (s *stubDriver) Kind() string { return s.kind }
@@ -22,8 +22,8 @@ func factoryFor(kind string) Factory {
 	return func(Config) (Driver, error) { return &stubDriver{kind: kind}, nil }
 }
 
-// registerTest 登记前先清掉同名条目。注册表是包级全局、跨 -count 迭代存活，
-// 直接 Register 在 -count=3 的第二遍就会撞「driver registered twice」panic。
+// registerTest clears any existing entry before registering. The registry is package-global and survives -count iterations,
+// so calling Register directly would hit a "driver registered twice" panic on the second pass with -count=3.
 func registerTest(t *testing.T, kind string, f Factory) {
 	t.Helper()
 	registerContextTest(t, kind, func(_ context.Context, cfg Config) (Driver, error) {
@@ -31,7 +31,7 @@ func registerTest(t *testing.T, kind string, f Factory) {
 	})
 }
 
-// registerContextTest 直接写注册表：先清掉同名条目再写入。
+// registerContextTest writes directly to the registry: clear any existing entry first.
 func registerContextTest(t *testing.T, kind string, f ContextFactory) {
 	t.Helper()
 	registryMu.Lock()

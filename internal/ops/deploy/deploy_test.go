@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeStore 内存持久化。
+// fakeStore in-memory persistence.
 type fakeStore struct {
 	items map[string]*model.Deployment
 }
@@ -51,7 +51,7 @@ func (f *fakeStore) CompareAndSwapState(_ context.Context, id, from, to string) 
 	return true, d, nil
 }
 
-// fakeAgent 可注入投递/换包/健康行为。
+// fakeAgent with injectable stage/apply/health behavior.
 type fakeAgent struct {
 	stageErr   map[string]error
 	applyErr   map[string]error
@@ -59,8 +59,8 @@ type fakeAgent struct {
 	healthyMsg map[string]string
 	applied    []string
 	stageCount map[string]int
-	// onHealthy 在 Healthy 返回前回调（AUD-022 用：在指定机的健康确认点
-	// 取消 ctx，驱动「批完成换包后、批次等待中被取消」的确定性时序）。
+	// onHealthy fires before Healthy returns (AUD-022: cancel ctx at one agent's
+	// health checkpoint for a deterministic cancel-after-apply, during batch wait).
 	onHealthy func(agentID string)
 }
 
@@ -115,7 +115,7 @@ func TestNewDeploymentSplitsBatches(t *testing.T) {
 	require.Equal(t, model.DeploymentStateDraft, d.State)
 	targets := decodeTargets(d.TargetsJSON)
 	require.Len(t, targets, 10)
-	// 10% of 10 = 1 per batch → 10 batches.
+	// 10% of 10 = 1 per batch -> 10 batches.
 	require.Equal(t, 10, d.BatchCount)
 	require.Equal(t, 1, targets[0].Batch)
 	require.Equal(t, 10, targets[9].Batch)
@@ -151,7 +151,7 @@ func TestHealthGatePausesBatch(t *testing.T) {
 	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
 		agent.healthy[id] = true
 	}
-	// 第二批第一机 c 不健康。
+	// First agent c of the second batch is unhealthy.
 	agent.healthy["c"] = false
 	agent.healthyMsg["c"] = "probe failed: /health"
 	o := New(store, agent)
@@ -166,7 +166,7 @@ func TestHealthGatePausesBatch(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, model.DeploymentStatePaused, started.State)
 	require.Contains(t, started.PausedReason, "health gate failed")
-	// a、b 已健康，c 失败暂停，d..j 未触达。
+	// a, b healthy; c fails and pauses; d..j untouched.
 	targets := decodeTargets(started.TargetsJSON)
 	require.Equal(t, model.DeploymentTargetHealthy, targets[0].State)
 	require.Equal(t, model.DeploymentTargetHealthy, targets[1].State)
@@ -222,8 +222,8 @@ func TestRollback(t *testing.T) {
 	require.Len(t, agent.applied, 4) // 2 apply + 2 rollback
 }
 
-// 审核发现：Rollback 在 stage/apply 失败时仍标记 RolledBack 并上报成功。
-// 回归：任何目标回滚失败必须返回错误且状态为 rollback_failed。
+// Review finding: Rollback still marked RolledBack and reported success on stage/apply failure.
+// Regression: any target rollback failure must return an error and set rollback_failed.
 func TestRollback_FailureReportsError(t *testing.T) {
 	store := newFakeStore()
 	agent := newFakeAgent()
@@ -238,7 +238,7 @@ func TestRollback_FailureReportsError(t *testing.T) {
 	require.NoError(t, store.Create(context.Background(), d))
 	started, err := o.Start(context.Background(), d, pkg())
 	require.NoError(t, err)
-	// 首次部署成功后，回滚时让 b 的 StagePackage 失败。
+	// after first deploy succeeds, make b's StagePackage fail during rollback.
 	agent.stageErr["b"] = errors.New("stage boom")
 
 	rbPkg := &model.DeployPackage{PackageID: "pkg-0", Version: "1.0.0", ObjectKey: "deploy/p/0.bin", Checksum: "999999999999"}
@@ -247,8 +247,8 @@ func TestRollback_FailureReportsError(t *testing.T) {
 	require.Equal(t, model.DeploymentStateRollbackFailed, rolled.State)
 }
 
-// 审核发现：Start 状态闸在调用方载入副本上非原子判断，并发 Start 均可通过。
-// 回归：CAS 保证仅一次 draft→deploying 成功，第二次被拒。
+// Review finding: Start's state gate checked the caller's loaded copy non-atomically, so concurrent Starts passed.
+// Regression: CAS allows exactly one draft -> deploying transition; the second is rejected.
 func TestStart_ConcurrentOnlyOnce(t *testing.T) {
 	store := newFakeStore()
 	agent := newFakeAgent()
@@ -263,7 +263,7 @@ func TestStart_ConcurrentOnlyOnce(t *testing.T) {
 
 	started, err := o.Start(context.Background(), d, pkg())
 	require.NoError(t, err)
-	// 第二次 Start（同一副本）必须被 CAS 拒绝（state 已非 draft）。
+	// second Start (same copy) must be rejected by CAS (state is no longer draft).
 	_, err = o.Start(context.Background(), d, pkg())
 	require.Error(t, err)
 	_ = started

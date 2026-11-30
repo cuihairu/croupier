@@ -874,9 +874,9 @@ func TestGetOpenAPIDoc(t *testing.T) {
 	}
 }
 
-// C-025：全 5xx 重试后必须返回真实 HTTP 状态与错误体，而非读已关 body 的
-// read-on-closed 错误。回归：重试循环在末次 5xx 也提前 close(resp.Body)，
-// 随后的 io.ReadAll 读到关闭流，真实 500 状态与错误体被掩盖。
+// C-025: after all-5xx retries, return the real HTTP status and error body, not a
+// read-on-closed error from reading a closed body. Regression: the retry loop closed resp.Body early
+// even on the final 5xx, so the following io.ReadAll hit the closed stream and masked the real 500 status and body.
 func TestProviderCall_All5xxRetriesReturnRealError(t *testing.T) {
 	var hits int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -932,21 +932,21 @@ func TestIsWordSeparator(t *testing.T) {
 		want bool
 		note string
 	}{
-		// ASCII 词内字符：字母数字与下划线不是分隔符
+		// ASCII in-word characters: letters, digits and underscore are not separators.
 		{'a', false, "ASCII lowercase"},
 		{'Z', false, "ASCII uppercase"},
 		{'5', false, "ASCII digit"},
 		{'_', false, "underscore"},
-		// ASCII 分隔符：其余 ASCII 全部是分隔符
+		// ASCII separators: all other ASCII characters are separators.
 		{'-', true, "ASCII hyphen"},
 		{'/', true, "ASCII slash"},
 		{' ', true, "ASCII space"},
 		{'.', true, "ASCII dot"},
-		// 非 ASCII 字母/数字不是分隔符
+		// Non-ASCII letters/digits are not separators.
 		{'中', false, "CJK letter"},
 		{'é', false, "Latin-1 letter"},
 		{'\u0663', false, "Arabic-Indic digit (Nd)"},
-		// 非 ASCII 非字母数字：空白是分隔符，其余不是
+		// Non-ASCII non-alphanumeric: whitespace is a separator, the rest are not.
 		{'\u00A0', true, "NBSP (space)"},
 		{'\u3000', true, "Ideographic space"},
 		{'\u00B7', false, "middle dot (not space)"},

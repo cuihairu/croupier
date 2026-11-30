@@ -1,6 +1,6 @@
-// Package schemadiff 提供 JSON Schema 语义 diff，用于函数注册时的
-// 契约兼容性检查。只做告警不做阻断：注册流程消费 Findings 决定是否
-// 写入契约 Diagnostics / 返回注册警告。
+// Package schemadiff provides semantic JSON Schema diffs for contract compatibility checks
+// during function registration. It only warns, never blocks: the registration flow consumes Findings
+// to decide whether to write contract Diagnostics / return registration warnings.
 package schemadiff
 
 import (
@@ -10,15 +10,15 @@ import (
 	"strings"
 )
 
-// Finding 单条 schema 差异。
+// Finding is a single schema difference.
 type Finding struct {
 	// Severity: "breaking" | "compatible"
 	Severity string `json:"severity"`
 	// Source: "inputSchema" | "outputSchema"
 	Source string `json:"source"`
-	// Path JSON Pointer（如 "/playerId"）
+	// Path is a JSON Pointer (e.g. "/playerId")
 	Path string `json:"path"`
-	// Reason 人类可读的变更说明
+	// Reason is a human-readable change description
 	Reason string `json:"reason"`
 }
 
@@ -27,7 +27,7 @@ const (
 	SeverityCompatible = "compatible"
 )
 
-// HasBreaking 报告 findings 中是否存在破坏性变更。
+// HasBreaking reports whether any finding is breaking.
 func HasBreaking(findings []Finding) bool {
 	for _, finding := range findings {
 		if finding.Severity == SeverityBreaking {
@@ -37,9 +37,9 @@ func HasBreaking(findings []Finding) bool {
 	return false
 }
 
-// DiffSchemas 对比旧/新 schema（JSON 原文），返回差异列表。
-// 旧 schema 为空视为首次注册（无差异）；任一侧非法 JSON 返回 nil
-// （非法 schema 由各自的校验器负责，diff 不重复报错）。
+// DiffSchemas compares old/new schemas (raw JSON) and returns the differences.
+// An empty old schema means first registration (no differences); invalid JSON on either side returns nil
+// (invalid schemas are handled by their own validators; diff does not report them again).
 func DiffSchemas(source string, oldRaw, newRaw json.RawMessage) []Finding {
 	if len(strings.TrimSpace(string(oldRaw))) == 0 {
 		return nil
@@ -70,7 +70,7 @@ func sortFindings(findings []Finding) {
 }
 
 func diffNode(source, path string, oldNode, newNode interface{}, findings *[]Finding) {
-	// 类型变更 = breaking
+	// type change = breaking
 	if oldType, newType := jsonTypeName(oldNode), jsonTypeName(newNode); oldType != "" && newType != "" && oldType != newType {
 		*findings = append(*findings, Finding{
 			Severity: SeverityBreaking,
@@ -87,7 +87,7 @@ func diffNode(source, path string, oldNode, newNode interface{}, findings *[]Fin
 		return
 	}
 
-	// schema type 关键字变更（同为 object 时也可能收窄，如 integer→string 未体现为结构）
+	// schema type keyword change (may narrow even when both are objects, e.g. integer->string not reflected structurally)
 	if oldT, ok := oldMap["type"].(string); ok {
 		if newT, ok2 := newMap["type"].(string); ok2 && oldT != "" && newT != "" && oldT != newT {
 			*findings = append(*findings, Finding{
@@ -105,7 +105,7 @@ func diffNode(source, path string, oldNode, newNode interface{}, findings *[]Fin
 	diffDocKeywords(source, path, oldMap, newMap, findings)
 }
 
-// diffDocKeywords 描述/标题等文档性关键字的新增/删除/变更 = compatible。
+// diffDocKeywords handles additions/removals/changes of documentation keywords such as description/title = compatible.
 func diffDocKeywords(source, path string, oldMap, newMap map[string]interface{}, findings *[]Finding) {
 	for _, keyword := range []string{"description", "title"} {
 		oldValue, oldOK := oldMap[keyword]
@@ -131,7 +131,7 @@ func diffProperties(source, path string, oldMap, newMap map[string]interface{}, 
 	if oldProps == nil && newProps == nil {
 		return
 	}
-	// 删除已有 property = breaking
+	// removing an existing property = breaking
 	for key, oldChild := range oldProps {
 		newChild, exists := newProps[key]
 		if !exists {
@@ -145,7 +145,7 @@ func diffProperties(source, path string, oldMap, newMap map[string]interface{}, 
 		}
 		diffNode(source, path+"/"+key, oldChild, newChild, findings)
 	}
-	// 新增可选 property = compatible
+	// adding an optional property = compatible
 	newKeys := make([]string, 0, len(newProps))
 	for key := range newProps {
 		newKeys = append(newKeys, key)
@@ -187,11 +187,11 @@ func diffRequired(source, path string, oldMap, newMap map[string]interface{}, fi
 	}
 }
 
-// diffEnum 枚举方向性判定（审查修正）：破坏方向取决于数据流向——
-//   - inputSchema：收窄 = breaking（旧调用方发被删的值会被服务端拒绝），
-//     扩张 = compatible（旧调用方不受影响）；
-//   - outputSchema：扩张 = breaking（消费方会见到新值），
-//     收窄 = compatible（消费方只会见到更少的值）。
+// diffEnum decides enum directionality (review fix): the breaking direction depends on data flow --
+//   - inputSchema: narrowing = breaking (old callers sending removed values get rejected),
+//     widening = compatible (old callers unaffected);
+//   - outputSchema: widening = breaking (consumers see new values),
+//     narrowing = compatible (consumers only see fewer values).
 func diffEnum(source, path string, oldMap, newMap map[string]interface{}, findings *[]Finding) {
 	oldEnum, okOld := oldMap["enum"].([]interface{})
 	newEnum, okNew := newMap["enum"].([]interface{})
@@ -221,7 +221,7 @@ func diffEnum(source, path string, oldMap, newMap map[string]interface{}, findin
 	sort.Strings(changed)
 	for _, key := range changed {
 		added := newValues[key]
-		breaking := added != isInput // input：删旧值破坏；output：增新值破坏
+		breaking := added != isInput // input: removing old values breaks; output: adding new values breaks
 		severity := SeverityCompatible
 		reason := fmt.Sprintf("枚举新增取值 %q", key)
 		if !added {
@@ -258,7 +258,7 @@ func requiredSet(node map[string]interface{}) map[string]bool {
 	return set
 }
 
-// jsonTypeName 返回 JSON 值的基础类型名（结构对比用）。
+// jsonTypeName returns the base type name of a JSON value (for structural comparison).
 func jsonTypeName(node interface{}) string {
 	switch node.(type) {
 	case map[string]interface{}:

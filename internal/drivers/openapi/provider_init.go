@@ -81,8 +81,8 @@ func (p *Provider) extractConfig(config map[string]interface{}) error {
 }
 
 // buildMethodMap builds the method name to API definition mapping.
-// 仅遍历配置切片构建索引，无任何出错路径——原 error 返回值恒为 nil，
-// 属"签名声明 error 但实现无出错路径"的设计债，签名已收紧。
+// It only walks the config slice to build an index and has no error path - the
+// former error return was always nil (design debt); the signature was tightened.
 func (p *Provider) buildMethodMap() {
 	p.methods = make([]string, 0, len(p.openapiConfig.Methods))
 	p.methodMap = make(map[string]*APIMethod)

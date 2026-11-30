@@ -9,14 +9,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-010 验收（驱动层）：readOnly/writeOnly 字段方向。请求侧剔除 readOnly
-// 字段、响应侧剔除 writeOnly 字段，两侧 required 集同步收缩；普通字段、
-// 嵌套字段与 $ref 内联字段（SUI-008 后为独立 schema）同规则。请求经 kin 与
-// map 两个前端对拍（同一文档产出相同 schema），响应经 extractOutputSchema
-// 验证输出 schema 已过滤——与上传管线 openAPIResponseSchema 同口径。
+// SUI-010 acceptance (driver layer): readOnly/writeOnly field direction. Drop readOnly on requests and writeOnly
+// on responses, shrinking required sets on both sides; the same rule covers plain, nested, and $ref-inlined fields
+// (a standalone schema since SUI-008). Requests are cross-checked across kin and map front-ends (same schema),
+// and responses via extractOutputSchema to confirm filtering -- consistent with the upload pipeline's
+// openAPIResponseSchema.
 
-// directionRequestDoc：readOnly 字段分布于普通（internalId）、嵌套
-// （profile.ssn）与 $ref 内联（body 整体为 UserUpdate 引用）位置。
+// directionRequestDoc: readOnly fields sit in plain (internalId), nested
+// (profile.ssn) and $ref-inlined (whole body is a UserUpdate reference) positions.
 const directionRequestDoc = `{
   "openapi": "3.0.3",
   "info": {"title": "direction", "version": "1.0.0"},
@@ -73,19 +73,19 @@ func directionFlatProps(t *testing.T, projection InputProjection) (map[string]an
 	return props, names
 }
 
-// TestDirection_RequestDropsReadOnlyAndShrinksRequired：readOnly 字段在
-// 普通/嵌套/引用内联位置全部剔除，required 集逐层收缩，剔除进契约诊断。
+// TestDirection_RequestDropsReadOnlyAndShrinksRequired: readOnly fields are dropped at
+// plain/nested/$ref-inlined positions, required sets shrink layer by layer, and drops are recorded as diagnostics.
 func TestDirection_RequestDropsReadOnlyAndShrinksRequired(t *testing.T) {
 	projection := directionProjection(t, directionRequestDoc, "/users/{id}", "POST", "user.update")
 	props, required := directionFlatProps(t, projection)
-	// 普通字段：internalId（readOnly）剔除，name 保留；required 收缩。
+	// Plain field: internalId (readOnly) dropped, name kept; required shrinks.
 	assert.NotContains(t, props, "internalId")
 	assert.Contains(t, props, "name")
 	assert.Contains(t, props, "profile")
 	assert.NotContains(t, required, "internalId")
 	assert.Contains(t, required, "name")
 	assert.Contains(t, required, "profile")
-	// 嵌套字段：profile.ssn（readOnly）剔除，profile 自身保留并独立收缩。
+	// Nested field: profile.ssn (readOnly) dropped; profile itself stays and shrinks independently.
 	profile := props["profile"].(map[string]any)
 	profileProps := profile["properties"].(map[string]any)
 	assert.NotContains(t, profileProps, "ssn")
@@ -104,8 +104,8 @@ func TestDirection_RequestDropsReadOnlyAndShrinksRequired(t *testing.T) {
 	assert.True(t, fields["/properties/profile/properties/ssn"], "nested readOnly drop is diagnosed")
 }
 
-// TestDirection_KinAndMapFrontendsDropTheSame：kin 前端（ProjectInput）与 map
-// 回落（extractInputSchemaWithIssues）对同一文档产出相同的请求 schema。
+// TestDirection_KinAndMapFrontendsDropTheSame: the kin front-end (ProjectInput) and map
+// fallback (extractInputSchemaWithIssues) produce the same request schema for the same document.
 func TestDirection_KinAndMapFrontendsDropTheSame(t *testing.T) {
 	projection := directionProjection(t, directionRequestDoc, "/users/{id}", "POST", "user.update")
 	root := dialectRoot(t, directionRequestDoc)
@@ -115,7 +115,7 @@ func TestDirection_KinAndMapFrontendsDropTheSame(t *testing.T) {
 	methodObj = pathItem["post"].(map[string]any)
 	fallback, fallbackDiagnostics := extractInputSchemaWithIssues(methodObj, root)
 	require.JSONEq(t, fallback, projection.Schema, "kin and map front-ends must drop the same readOnly fields")
-	// 回落侧同样携带方向诊断。
+	// The fallback side carries the direction diagnostics too.
 	found := false
 	for _, diagnostic := range fallbackDiagnostics {
 		if diagnostic.Code == spec.DiagSchemaReadonlyDropped && diagnostic.Field == "/properties/internalId" {
@@ -125,8 +125,8 @@ func TestDirection_KinAndMapFrontendsDropTheSame(t *testing.T) {
 	assert.True(t, found, "the map fallback must record the readOnly drop")
 }
 
-// TestDirection_ResponseDropsWriteOnly：extractOutputSchema 对响应侧 schema
-// 剔除 writeOnly 字段（普通 + 嵌套 + $ref 内联），required 集收缩。
+// TestDirection_ResponseDropsWriteOnly: extractOutputSchema drops writeOnly fields from the
+// response schema (plain + nested + $ref-inlined) and shrinks required sets.
 func TestDirection_ResponseDropsWriteOnly(t *testing.T) {
 	root := map[string]interface{}{
 		"components": map[string]interface{}{
@@ -167,8 +167,8 @@ func TestDirection_ResponseDropsWriteOnly(t *testing.T) {
 		out)
 }
 
-// TestDirection_ResponseWholeSchemaWriteOnlyDropped：整个响应 schema 属
-// 请求侧（根 writeOnly）→ 无输出 schema 可校验，提取落到下一 2xx 候选。
+// TestDirection_ResponseWholeSchemaWriteOnlyDropped: the whole response schema is
+// request-side (root writeOnly) -> no output schema to validate, extraction falls through to the next 2xx candidate.
 func TestDirection_ResponseWholeSchemaWriteOnlyDropped(t *testing.T) {
 	root := map[string]interface{}{
 		"components": map[string]interface{}{
@@ -193,12 +193,12 @@ func TestDirection_ResponseWholeSchemaWriteOnlyDropped(t *testing.T) {
 			"204": map[string]interface{}{"description": "no content"},
 		},
 	}
-	// 200 的整个 schema 被剔除 → 尝试 204（无 schema）→ 空串（跳过校验）。
+	// The whole 200 schema is dropped -> try 204 (no schema) -> empty string (skip validation).
 	assert.Empty(t, extractOutputSchema(methodObj, root))
 }
 
-// TestDirection_RequestNoReadOnlyNoDiagnostics：无 readOnly 字段的请求
-// 契约不产生方向诊断（静默保真，方向过滤仅在真实剔除时生效）。
+// TestDirection_RequestNoReadOnlyNoDiagnostics: a request contract with no readOnly fields
+// produces no direction diagnostics (silent fidelity; direction filtering only takes effect on an actual drop).
 func TestDirection_RequestNoReadOnlyNoDiagnostics(t *testing.T) {
 	doc := `{"openapi":"3.0.3","info":{"title":"t","version":"1.0.0"},"paths":{"/x":{"post":{"operationId":"x.create","requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"integer"}},"required":["a"]}}}},"responses":{"200":{"description":"ok"}}}}}}`
 	projection := directionProjection(t, doc, "/x", "POST", "x.create")
@@ -212,9 +212,9 @@ func TestDirection_RequestNoReadOnlyNoDiagnostics(t *testing.T) {
 	assert.Contains(t, required, "a")
 }
 
-// TestDirection_DroppedPropertyNoLongerCollides：body 属性与参数同名时
-// 原本触发冲突诊断；该属性是 readOnly（被方向过滤剔除）时不再冲突——
-// 平铺诊断须在过滤后计算，否则输出假阳性冲突。
+// TestDirection_DroppedPropertyNoLongerCollides: a body property with the same name as a
+// parameter normally triggers a collision diagnostic; when the property is readOnly (dropped by direction filtering) it no longer collides --
+// flat diagnostics must be computed after filtering, otherwise false-positive collisions are reported.
 func TestDirection_DroppedPropertyNoLongerCollides(t *testing.T) {
 	doc := `{"openapi":"3.0.3","info":{"title":"t","version":"1.0.0"},"paths":{"/u":{"post":{"operationId":"u.update","parameters":[{"name":"id","in":"query","required":true,"schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string","readOnly":true},"a":{"type":"string"}}}}}},"responses":{"200":{"description":"ok"}}}}}}`
 	projection := directionProjection(t, doc, "/u", "POST", "u.update")
@@ -225,12 +225,12 @@ func TestDirection_DroppedPropertyNoLongerCollides(t *testing.T) {
 	assert.False(t, projection.Grouped, "filtered body stays flat")
 	props, _ := directionFlatProps(t, projection)
 	assert.Contains(t, props, "a")
-	// 平铺后 id 槽位由参数占据（body 侧的 readOnly 副本已被剔除）。
+	// After flattening, the id slot is taken by the parameter (the readOnly body copy was dropped).
 	assert.JSONEq(t, `{"type":"string"}`, mustJSON(t, props["id"]), "the flat id slot is the parameter schema")
 }
 
-// TestDirection_FlaggedRootRequestBodyDropped：body 根级 readOnly → 整个
-// body 槽位消失（操作无 body 可发），不产生「无 JSON body」约束诊断。
+// TestDirection_FlaggedRootRequestBodyDropped: root-level readOnly on the body -> the whole
+// body slot disappears (the operation has no body to send) and no "no JSON body" constraint diagnostic is emitted.
 func TestDirection_FlaggedRootRequestBodyDropped(t *testing.T) {
 	doc := `{"openapi":"3.0.3","info":{"title":"t","version":"1.0.0"},"paths":{"/x":{"post":{"operationId":"x.create","requestBody":{"content":{"application/json":{"schema":{"type":"object","readOnly":true,"properties":{"a":{"type":"string"}}}}}},"responses":{"200":{"description":"ok"}}}}}}`
 	projection := directionProjection(t, doc, "/x", "POST", "x.create")
@@ -240,8 +240,8 @@ func TestDirection_FlaggedRootRequestBodyDropped(t *testing.T) {
 	require.JSONEq(t, `{"type":"object","properties":{}}`, projection.Schema)
 }
 
-// TestDirection_ParameterRootReadOnlyKept：参数 schema 根级 readOnly →
-// 参数保留（地址永不破坏），投影以缺省 string 类型呈现，剔除进诊断。
+// TestDirection_ParameterRootReadOnlyKept: root-level readOnly on a parameter schema ->
+// the parameter is kept (addressing is never broken), projected with the default string type, and the drop is diagnosed.
 func TestDirection_ParameterRootReadOnlyKept(t *testing.T) {
 	doc := `{"openapi":"3.0.3","info":{"title":"t","version":"1.0.0"},"paths":{"/u/{id}":{"post":{"operationId":"u.update","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string","readOnly":true}}],"responses":{"200":{"description":"ok"}}}}}}`
 	projection := directionProjection(t, doc, "/u/{id}", "POST", "u.update")

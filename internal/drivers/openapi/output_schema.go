@@ -17,7 +17,7 @@ import (
 // extractOutputSchema derives the JSON Schema (as JSON text) of one
 // operation's success (2xx) application/json response, so the provider can
 // validate what it is about to hand to the platform before it leaves the
-// agent (能力矩阵 #4，批次 C：InvokeResponse 此前无 schema 级校验、直接透传).
+// agent (capability matrix #4, batch C: InvokeResponse had no schema validation and passed through).
 //
 //   - candidate order: 200 first, then remaining 2xx codes ascending; the
 //     first candidate carrying a JSON schema wins;
@@ -25,8 +25,8 @@ import (
 //     and Swagger 2.0 shape (responses.<code>.schema) are both accepted;
 //   - local $ref pointers are resolved against the full document via the
 //     same machinery as the input schema; non-local refs are preserved;
-//   - empty string when the operation declares no JSON success response —
-//     callers skip validation for such methods (兼容既有 provider).
+//   - empty string when the operation declares no JSON success response --
+//     callers skip validation for such methods (compatible with existing providers).
 func extractOutputSchema(methodObj, root map[string]interface{}) string {
 	responses, ok := methodObj["responses"].(map[string]interface{})
 	if !ok {
@@ -42,7 +42,7 @@ func extractOutputSchema(methodObj, root map[string]interface{}) string {
 		return ""
 	}
 	sort.Strings(codes)
-	for i, code := range codes { // 200 提到其他 2xx 之前
+	for i, code := range codes { // move 200 ahead of other 2xx codes
 		if code == "200" && i != 0 {
 			codes[0], codes[i] = codes[i], codes[0]
 			break
@@ -72,14 +72,14 @@ func extractOutputSchema(methodObj, root map[string]interface{}) string {
 		if !ok {
 			continue
 		}
-		// SUI-009：输出 schema 与输入同机归一（3.0 nullable / 3.1 联合类型），
-		// 否则响应校验器（jsonschema Draft 7）不认 `nullable`、会拒合法 null。
+		// SUI-009: normalize output schema like input (3.0 nullable / 3.1 union types),
+		// otherwise the response validator (jsonschema Draft 7) rejects valid null for `nullable`.
 		dialect := spec.DetectSchemaDialect(root)
 		resolved = spec.NormalizeSchemaDialect(resolved, dialect, nil)
-		// SUI-010：响应侧剔除 writeOnly 字段（服务端不应回传），与输入侧剔除
-		// readOnly 同机。此处无诊断通道（见
-		// docs/architecture/openapi-request-contract.md）；整份根级 writeOnly
-		// 则换一个 2xx 候选。
+		// SUI-010: strip writeOnly fields from the response side (server should not return
+		// them), mirroring readOnly stripping on the input side. No diagnostics channel here
+		// (see docs/architecture/openapi-request-contract.md); a fully root-level writeOnly
+		// schema falls through to another 2xx candidate.
 		resolved = spec.FilterSchemaDirection(resolved, spec.SchemaDirectionResponse, nil)
 		if resolved == nil {
 			continue
@@ -92,10 +92,10 @@ func extractOutputSchema(methodObj, root map[string]interface{}) string {
 	return ""
 }
 
-// validateOutput 校验 provider 返回（已按 Transform 配置变换）的响应数据。
-// schema 编译失败属 spec 缺陷，按批次 C「不破坏既有调用」口径降级为告警跳过；
-// 数据与已编译 schema 不符则硬失败——错误沿 Provider.Call 返回链进入既有
-// InvokeResponse 错误上报通道，不静默吞。
+// validateOutput validates provider response data (already transformed per Transform).
+// Schema compile failure is a spec defect: degrade to warning/skip (batch C rule);
+// data failing the compiled schema is a hard failure -- the error flows through
+// Provider.Call into the existing InvokeResponse error channel, never swallowed.
 func (p *Provider) validateOutput(method, schemaText string, data []byte) error {
 	compiled, err := p.outputValidator(method, schemaText)
 	if err != nil {
@@ -112,8 +112,8 @@ func (p *Provider) validateOutput(method, schemaText string, data []byte) error 
 	return nil
 }
 
-// outputValidator 返回 method 的已编译响应 schema，编译结果（含失败）按方法
-// 缓存——编译一次性成本不落在热路径上。
+// outputValidator returns the compiled response schema for method; results
+// (including failures) are cached per method so compilation cost stays off the hot path.
 func (p *Provider) outputValidator(method, schemaText string) (*jsonschema.Schema, error) {
 	if cached, ok := p.outputValidators.Load(method); ok {
 		if entry, ok := cached.(cachedOutputSchema); ok {
@@ -136,15 +136,15 @@ func compileOutputSchema(schemaText string) (*jsonschema.Schema, error) {
 		return nil, fmt.Errorf("invalid output schema: %w", err)
 	}
 	compiler := jsonschema.NewCompiler()
-	// 固定合法资源名 + 新 compiler 无重复资源，AddResource 不解析内容，
-	// schema 合法性错误全部由 Compile 报告（同 internal/validation 既有口径）。
+	// fixed resource name + fresh compiler (no duplicates); AddResource does not
+	// parse content, so all schema validity errors come from Compile (as in internal/validation).
 	_ = compiler.AddResource("output.json", doc)
 	return compiler.Compile("output.json")
 }
 
-// decodeResponsePayload 与 internal/validation 的 decodeJSONPayload 同口径：
-// UseNumber 保数值精度（jsonschema/v6 对 json.Number 有专门分支），多余
-// JSON 值拒收。
+// decodeResponsePayload matches internal/validation's decodeJSONPayload:
+// UseNumber preserves number precision (jsonschema/v6 has a dedicated json.Number
+// branch) and extra JSON values are rejected.
 func decodeResponsePayload(data []byte) (any, error) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {

@@ -183,7 +183,7 @@ func TestExecute_DryRunDoesNotDispatch(t *testing.T) {
 	}
 }
 
-// #664：已执行（completed/failed）批次不得重复派发——draft→running CAS 状态闸。
+// #664: already-executed (completed/failed) batches must not be re-dispatched - draft->running CAS status gate.
 func TestExecute_CompletedBatchRejected(t *testing.T) {
 	store := newFakeStore()
 	exec := &fakeExecutor{}
@@ -196,7 +196,7 @@ func TestExecute_CompletedBatchRejected(t *testing.T) {
 	_, err = o.Execute(context.Background(), "g", "e", op.BatchID, false)
 	require.NoError(t, err)
 
-	// 第二次执行：批次已 completed，状态闸拒绝，不再派发。
+	// Second Execute: batch is already completed, the status gate rejects it, no further dispatch.
 	_, err = o.Execute(context.Background(), "g", "e", op.BatchID, false)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "already completed")

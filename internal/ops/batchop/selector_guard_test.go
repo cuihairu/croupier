@@ -1,7 +1,7 @@
 package batchop
 
-// RegistrySelector 前置守卫（nil 接收者 / 空 store / 缺 gameId/env）与
-// Execute 的 selectors 解码失败落 failed 分支：此前无用例触达。
+// RegistrySelector preflight guards (nil receiver / empty store / missing gameId/env) and
+// Execute selector decode failure landing in the failed branch: previously untested.
 
 import (
 	"context"
@@ -39,10 +39,10 @@ func TestExecute_UndecodableSelectorsMarksFailed(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 圈选标签存成非法 JSON：解码失败必须把批次落 failed 并回传错误。
+	// selector tags stored as invalid JSON: decode failure must land the batch in failed and return an error.
 	store.ops[op.BatchID].LabelsJSON = "not-json"
 	_, err = o.Execute(context.Background(), "g", "e", op.BatchID, false)
 	require.Error(t, err)
-	// 解码失败必须把批次落 failed（fakeStore 未建模 results_json，只断言状态）。
+	// decode failure must land the batch in failed (fakeStore does not model results_json, only the status is asserted).
 	assert.Equal(t, model.BatchOpStatusFailed, store.ops[op.BatchID].Status)
 }

@@ -103,8 +103,8 @@ func (p *Provider) parseOpenAPISpec(spec []byte) error {
 			}
 		}
 
-		// existing 是 json.Unmarshal 的产物（仅含 JSON 基础类型），
-		// 再 Marshal 恒成功，err 分支为死代码已删。
+		// existing is the product of json.Unmarshal (only JSON basic types),
+		// so re-Marshaling always succeeds; the err branch was dead code and was removed.
 		merged, _ := json.Marshal(existing)
 		p.openapiDoc = merged
 	}

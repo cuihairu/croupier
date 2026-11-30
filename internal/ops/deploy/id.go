@@ -6,17 +6,17 @@ import (
 	"time"
 )
 
-// NewDeploymentID 生成发版单 id（时间前缀 + 随机段，短而唯一）。
+// NewDeploymentID generates a deployment ID (time prefix + random segment, short and unique).
 func NewDeploymentID() string {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
-		// 熵源失败极罕见；回退时间戳保证仍唯一可排。
+		// Entropy source failure is extremely rare; fall back to a timestamp so IDs stay unique and sortable.
 		return "dep-" + time.Now().UTC().Format("20060102150405.000000000")
 	}
 	return "dep-" + time.Now().UTC().Format("20060102150405") + "-" + hex.EncodeToString(b)
 }
 
-// NewPackageID 生成包 id。
+// NewPackageID generates a package ID.
 func NewPackageID() string {
 	return NewDeploymentID()
 }

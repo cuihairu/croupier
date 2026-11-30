@@ -120,7 +120,7 @@ func (v *Validator) validateSchema(schema *openapi3.Schema) error {
 	if schema.Type != nil {
 		switch (*schema.Type)[0] {
 		case "object":
-			// 空对象（无 Properties 且无 AdditionalProperties.Schema）是合法的
+			// An empty object (no Properties and no AdditionalProperties.Schema) is valid
 		case "array":
 			if schema.Items == nil || schema.Items.Value == nil {
 				return errors.New("array type must have items defined")

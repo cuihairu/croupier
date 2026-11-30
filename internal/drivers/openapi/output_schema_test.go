@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 能力矩阵 #4（批次 C）：InvokeResponse 响应 schema 校验——提取（正反）、
-// 无 schema 兼容放行、编译失败降级（不破坏既有调用）、数据不符硬失败。
+// Capability matrix #4 (batch C): InvokeResponse schema validation -- extraction (positive/negative), no-schema
+// compatibility passthrough, compile-failure degradation (keeps existing calls), hard failure on data mismatch.
 
 func TestExtractOutputSchema_Picks200BeforeOther2xx(t *testing.T) {
 	root := map[string]interface{}{
@@ -40,8 +40,8 @@ func TestExtractOutputSchema_Picks200BeforeOther2xx(t *testing.T) {
 	require.JSONEq(t, `{"type":"object"}`, out)
 }
 
-// SUI-007：无 200 时按升序取第一个带 JSON schema 的 2xx（确定性），与上传
-// 管线 openAPIResponseSchema 同口径。
+// SUI-007: without a 200, take the first 2xx with a JSON schema in ascending order (deterministic),
+// consistent with the upload pipeline's openAPIResponseSchema.
 func TestExtractOutputSchema_Ascending2xx(t *testing.T) {
 	root := map[string]interface{}{}
 	methodObj := map[string]interface{}{
@@ -109,7 +109,7 @@ func TestExtractOutputSchema_Swagger20Shape(t *testing.T) {
 
 func TestExtractOutputSchema_NoJSONSuccessResponse(t *testing.T) {
 	root := map[string]interface{}{}
-	// 无 responses / 只有非 2xx / 2xx 无 JSON 内容 → 空串（跳过校验）。
+	// No responses / only non-2xx / 2xx without JSON content -> empty string (skip validation).
 	require.Empty(t, extractOutputSchema(map[string]interface{}{}, root))
 	require.Empty(t, extractOutputSchema(map[string]interface{}{
 		"responses": map[string]interface{}{
@@ -130,8 +130,8 @@ func TestExtractOutputSchema_NoJSONSuccessResponse(t *testing.T) {
 	}, root))
 }
 
-// outputSpec 三个方法：get_user（有 $ref schema）、get_raw（无 response
-// schema）、get_weird（schema 关键字类型非法 → 编译失败降级）。
+// outputSpec has three methods: get_user (with a $ref schema), get_raw (no response
+// schema), and get_weird (invalid schema keyword type -> compile failure degradation).
 const outputSpec = `{
   "openapi": "3.0.3",
   "info": {"title": "t", "version": "1.0.0"},
@@ -166,8 +166,8 @@ const outputSpec = `{
   }}}
 }`
 
-// newOutputValidationProvider 起一个同时服务 spec 与业务 API 的测试服务器，
-// 按 operationId 分发响应体。
+// newOutputValidationProvider starts a test server serving both the spec and the business API,
+// dispatching response bodies by operationId.
 func newOutputValidationProvider(t *testing.T, bodyFor func(method string) string) (*Provider, *int32) {
 	t.Helper()
 	var hits int32
@@ -177,7 +177,7 @@ func newOutputValidationProvider(t *testing.T, bodyFor func(method string) strin
 			_, _ = w.Write([]byte(outputSpec))
 			return
 		}
-		atomic.AddInt32(&hits, 1) // 只计业务 API 命中，spec 拉取不计
+		atomic.AddInt32(&hits, 1) // Count business API hits only, not spec fetches.
 		switch r.URL.Path {
 		case "/api/user":
 			_, _ = w.Write([]byte(bodyFor("get_user")))
@@ -222,12 +222,12 @@ func TestCall_ResponseValidationRejectsInvalidData(t *testing.T) {
 	_, err := p.Call(context.Background(), "get_user", nil)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "response validation failed for get_user")
-	// 单次 HTTP 交付（校验失败发生在交付之后，不触发重试）。
+	// Single HTTP delivery (validation failure happens after delivery, so no retry).
 	require.EqualValues(t, 1, atomic.LoadInt32(hits))
 }
 
 func TestCall_NoResponseSchemaSkipsValidation(t *testing.T) {
-	// get_raw 未声明 response schema：任意返回体原样放行（兼容既有 provider）。
+	// get_raw has no response schema: any response body passes through as-is (compatibility with existing providers).
 	p, _ := newOutputValidationProvider(t, func(method string) string {
 		return `whatever-not-json`
 	})
@@ -237,7 +237,7 @@ func TestCall_NoResponseSchemaSkipsValidation(t *testing.T) {
 }
 
 func TestCall_UncompilableSchemaDegradesToSkip(t *testing.T) {
-	// spec 关键字类型非法（type: bogus）→ 编译失败走告警降级，调用不被破坏。
+	// Invalid spec keyword type (type: bogus) -> compile failure degrades with a warning; the call is not broken.
 	p, _ := newOutputValidationProvider(t, func(method string) string {
 		return `{"whatever": 1}`
 	})

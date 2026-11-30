@@ -14,10 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-009 验收（驱动层）：3.0 `nullable` 与 3.1 `type: [T, "null"]` 经契约归一
-// 后折叠为同一 `type: [T, "null"]`（"null" 恒在末位），条件 schema / 元组 /
-// 多类型联合记录能力诊断而不静默。前端（web/src/utils/schemaDialect.ts）对
-// 同一批样例的判定与 spec.ClassifySchemaSupport 一致。
+// SUI-009 acceptance (driver layer): 3.0 `nullable` and 3.1 `type: [T, "null"]`
+// fold to the same `type: [T, "null"]` after contract normalization ("null" last);
+// conditional schemas / tuples / multi-type unions record capability diagnostics;
+// the frontend (web/src/utils/schemaDialect.ts) matches spec.ClassifySchemaSupport.
 
 const dialect30Doc = `{
   "openapi": "3.0.3",
@@ -63,7 +63,7 @@ const dialect31Doc = `{
   }
 }`
 
-// dialectDegradedDoc：条件 schema + 3.1 元组（prefixItems）+ 多类型联合。
+// dialectDegradedDoc: conditional schema + 3.1 tuple (prefixItems) + multi-type union.
 const dialectDegradedDoc = `{
   "openapi": "3.1.0",
   "info": {"title": "dialect", "version": "1.0.0"},
@@ -83,7 +83,7 @@ const dialectDegradedDoc = `{
   }
 }`
 
-// dialectTupleDoc：draft-07 元组（items 为数组）——kin 拒载，生产走 map 回落。
+// dialectTupleDoc: draft-07 tuple (items is an array) - kin rejects it, production falls back to map.
 const dialectTupleDoc = `{
   "openapi": "3.0.3",
   "info": {"title": "dialect", "version": "1.0.0"},
@@ -101,7 +101,7 @@ const dialectTupleDoc = `{
   }
 }`
 
-// dialectOutputDoc：3.0 响应可空字段——输出 schema 须与输入同机归一。
+// dialectOutputDoc: 3.0 response nullable fields - output schema must be normalized by the same machine as input.
 const dialectOutputDoc = `{
   "openapi": "3.0.3",
   "info": {"title": "dialect", "version": "1.0.0"},
@@ -167,18 +167,18 @@ func TestDialect31_UnionNormalized(t *testing.T) {
 	assert.Empty(t, projection.Diagnostics)
 	props := dialectProjectedProps(t, projection)
 	assert.Equal(t, `{"type":["string","null"]}`, mustJSON(t, props["note"]))
-	// "null" 移到末位
+	// "null" moved to the last position
 	assert.Equal(t, `{"type":["integer","null"]}`, mustJSON(t, props["count"]))
 	assert.Equal(t, `{"items":{"type":["string","null"]},"type":["array","null"]}`, mustJSON(t, props["tags"]))
 }
 
 func TestDialect30And31_SameCanonicalForm(t *testing.T) {
-	// 3.0 nullable 与 3.1 联合类型描述同一语义 → 归一后逐字节同形。
+	// 3.0 nullable and 3.1 union types describe the same semantics -> byte-identical after normalization.
 	assert.Equal(t, dialectProjection(t, dialect30Doc).Schema, dialectProjection(t, dialect31Doc).Schema)
 }
 
 func TestDialect_ProductionByteStable(t *testing.T) {
-	// 同一文档重复投影须产出字节稳定的 schema（重导入幂等）。
+	// Repeated projections of the same document must produce a byte-stable schema (re-import idempotent).
 	first := dialectProjection(t, dialect31Doc).Schema
 	for i := 0; i < 5; i++ {
 		assert.Equal(t, first, dialectProjection(t, dialect31Doc).Schema)
@@ -198,19 +198,19 @@ func TestDialect_DegradedKeywordsDiagnosed(t *testing.T) {
 	assert.True(t, paths["/properties/mode"], "multi-type union must be noted")
 	assert.True(t, paths["/properties/pair"], "3.1 tuple must be noted")
 	assert.True(t, paths["/properties/choice"], "conditional schema must be noted")
-	// 能力诊断不丢槽位：schema 仍可用
+	// capability diagnostics do not drop the slot: schema remains usable
 	require.NotEmpty(t, projection.Schema)
 }
 
-// TestDialect_Draft07TupleUsesFallbackPath：draft-07 元组 kin 拒载，生产走 map
-// 回落；回落侧同样归一方言并记录元组能力诊断（不静默）。
+// TestDialect_Draft07TupleUsesFallbackPath: draft-07 tuple - kin refuses it,
+// production falls back to map; the fallback also normalizes dialects and records the tuple diagnostic.
 func TestDialect_Draft07TupleUsesFallbackPath(t *testing.T) {
 	require.Nil(t, kinRequestContracts([]byte(dialectTupleDoc)), "kin must refuse the tuple document")
 	schema, diagnostics := extractInputSchemaWithIssues(dialectMethodObj(t, dialectTupleDoc, "post"), dialectRoot(t, dialectTupleDoc))
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal([]byte(schema), &parsed))
 	props := parsed["properties"].(map[string]any)
-	// 元组原样保留（只归一子 schema 的 type），可空字段折叠为 type 数组
+	// tuple is kept as-is (only child schema types normalized), nullable fields fold into a type array
 	assert.Contains(t, mustJSON(t, props["pair"]), `"items":[`)
 	assert.Equal(t, `{"type":["string","null"]}`, mustJSON(t, props["note"]))
 	require.Len(t, diagnostics, 1)
@@ -219,8 +219,8 @@ func TestDialect_Draft07TupleUsesFallbackPath(t *testing.T) {
 	assert.Contains(t, diagnostics[0].Message, "tuple")
 }
 
-// TestDialect_OutputSchemaNormalized：响应 schema 与输入同机归一，Draft 7 校验
-// 器接受显式 null、拒绝缺失。
+// TestDialect_OutputSchemaNormalized: response schema normalized by the same
+// machine as input; the Draft 7 validator accepts explicit null, rejects missing.
 func TestDialect_OutputSchemaNormalized(t *testing.T) {
 	schema := extractOutputSchema(dialectMethodObj(t, dialectOutputDoc, "get"), dialectRoot(t, dialectOutputDoc))
 	require.NotEmpty(t, schema)
@@ -238,8 +238,8 @@ func TestDialect_OutputSchemaNormalized(t *testing.T) {
 		"a non-nullable array must still reject null")
 }
 
-// TestDialect_FallbackDiscoveryRecordsDialectDiagnostic：map 回落经 provider
-// 发现链把方言诊断带入方法详情。
+// TestDialect_FallbackDiscoveryRecordsDialectDiagnostic: map fallback carries
+// dialect diagnostics into method details via the provider discovery chain.
 func TestDialect_FallbackDiscoveryRecordsDialectDiagnostic(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "tuple.json")

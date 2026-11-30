@@ -7,13 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// AUD-024：恢复循环须按服务生命周期共享并关闭。此前每请求 New 出的临时编排器
-// 各自启动一个永不退出的后台 goroutine（等待 wake 直至进程退出）；Stop 必须能
-// 收敛该 goroutine，否则服务退出后仍遗留 worker。
+// AUD-024: recovery loop must be shared and stopped per service lifetime. Previously
+// each per-request orchestrator started a background goroutine that never exited
+// (waiting for wake until process exit); Stop must converge it, or workers leak after shutdown.
 
-// TestRecoveryLoop_StopReleasesWorker：AUD-024 主断言——enqueue 启动循环后
-// Stop 等待 done 返回（后台 goroutine 收敛退出），不遗留永不退出的 worker。
-// 用恒失败 store 驱动循环进入退避等待（Stop 可中断该等待）。
+// TestRecoveryLoop_StopReleasesWorker: AUD-024 main assertion -- after enqueue starts
+// the loop, Stop waits for done (background goroutine converged), leaving no worker behind.
+// A always-failing store drives the loop into backoff wait (which Stop can interrupt).
 func TestRecoveryLoop_StopReleasesWorker(t *testing.T) {
 	loop := NewRecoveryLoop(&countingStore{fail: true})
 	loop.enqueue(&pendingTerminal{runID: 1, status: "failed"})
@@ -28,8 +28,8 @@ func TestRecoveryLoop_StopReleasesWorker(t *testing.T) {
 	}
 }
 
-// TestRecoveryLoop_StopWithoutStartNoBlock：从未 enqueue（循环未启动、无后台
-// goroutine）时 Stop 必须立即返回，不得阻塞等待不存在的 done。
+// TestRecoveryLoop_StopWithoutStartNoBlock: without enqueue (loop not started, no background
+// goroutine) Stop must return immediately, not block on a nonexistent done.
 func TestRecoveryLoop_StopWithoutStartNoBlock(t *testing.T) {
 	loop := NewRecoveryLoop(&countingStore{fail: true})
 	done := make(chan struct{})
@@ -41,7 +41,7 @@ func TestRecoveryLoop_StopWithoutStartNoBlock(t *testing.T) {
 	}
 }
 
-// TestRecoveryLoop_StopIdempotent：重复 Stop 幂等（不 panic、不重复关闭）。
+// TestRecoveryLoop_StopIdempotent: repeated Stop is idempotent (no panic, no double close).
 func TestRecoveryLoop_StopIdempotent(t *testing.T) {
 	loop := NewRecoveryLoop(&countingStore{fail: true})
 	loop.enqueue(&pendingTerminal{runID: 1, status: "failed"})
@@ -49,9 +49,9 @@ func TestRecoveryLoop_StopIdempotent(t *testing.T) {
 	require.NotPanics(t, func() { loop.Stop(); loop.Stop() })
 }
 
-// TestOrchestrator_WithRecoverySharesLoop：多个编排器经 WithRecovery 复用同一
-// 循环实例（指针同源）；Stop 共享循环后其后台 worker 收敛。这保证服务层每请求
-// 一个临时编排器时，全部复用唯一的服务级循环，而非各自启动 worker。
+// TestOrchestrator_WithRecoverySharesLoop: orchestrators reuse the same loop via
+// WithRecovery (pointer-identity); Stop converges the shared worker. Guarantees
+// per-request orchestrators share one service-level loop, not separate workers.
 func TestOrchestrator_WithRecoverySharesLoop(t *testing.T) {
 	store := &countingStore{fail: true}
 	shared := NewRecoveryLoop(store)
@@ -60,7 +60,7 @@ func TestOrchestrator_WithRecoverySharesLoop(t *testing.T) {
 	require.Same(t, shared, o1.recovery)
 	require.Same(t, shared, o2.recovery)
 
-	// 经 o1 触发 enqueue（启动共享循环）；Stop 共享循环后 worker 释放。
+	// enqueue via o1 (start shared loop); Stop shared loop and release worker.
 	o1.recovery.enqueue(&pendingTerminal{runID: 1, status: "failed"})
 	require.Eventually(t, shared.started.Load, time.Second, time.Millisecond)
 	done := make(chan struct{})
