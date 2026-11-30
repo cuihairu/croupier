@@ -1,16 +1,18 @@
 package croupier
 
-// F：Provider 侧文件下发原语（hotpatch P1 传输层切片 1）。
+// F: provider-side file delivery primitive (hotpatch P1 transport slice 1).
 //
-// 安全约束（全部强制，缺一拒绝）：
-//   - 总开关 EnableFileTransfer（默认关）
-//   - 大小上限 MaxFileSize（默认 10MB）
-//   - 文件名仅允许 basename（拒绝路径穿越/绝对路径/隐藏分隔符）
-//   - sha256 校验（传输完整性）
-//   - 只落盘到暂存目录（FileStagingDir），**不自动应用**——应用由后续
-//     hotpatch runner（备份→替换→自检→回滚）单独编排。
+// Security constraints (all mandatory; any miss rejects):
+//   - master switch EnableFileTransfer (off by default)
+//   - size cap MaxFileSize (10MB by default)
+//   - file name must be a bare basename (path traversal/absolute paths/hidden
+//     separators rejected)
+//   - sha256 checksum (transfer integrity)
+//   - writes only to the staging directory (FileStagingDir), **never applied
+//     automatically** — application is orchestrated separately by a later
+//     hotpatch runner (backup → replace → self-check → rollback).
 //
-// wire（protobuf 兼容，手写编解码避免全 SDK 再生成）：
+// wire (protobuf compatible; hand-written codec avoids regenerating every SDK):
 //   FilePushRequest  { 1: transferId, 2: fileName, 3: contentSha256(hex), 4: data }
 //   FilePushResponse { 1: transferId, 2: ok, 3: storedPath, 4: error }
 
@@ -24,7 +26,7 @@ import (
 	"strings"
 )
 
-// filePushRequest 手写解码结果。
+// filePushRequest is the hand-written decode result.
 type filePushRequest struct {
 	transferID    string
 	fileName      string
@@ -32,7 +34,7 @@ type filePushRequest struct {
 	data          []byte
 }
 
-// encodeFilePushRequest 手写 protobuf 兼容编码（测试用）。
+// encodeFilePushRequest hand-writes a protobuf compatible encoding (for tests).
 func encodeFilePushRequest(req *filePushRequest) []byte {
 	var out []byte
 	appendStringField := func(field int, value string) {
@@ -66,7 +68,7 @@ func appendVarint(out []byte, value uint64) []byte {
 	return append(out, byte(value))
 }
 
-// readVarint 从 buf 偏移 idx 读取 varint，返回 (value, 新偏移)。
+// readVarint reads a varint from buf at offset idx, returning (value, new offset).
 func readVarint(buf []byte, idx int) (uint64, int, error) {
 	var value uint64
 	var shift uint
@@ -87,7 +89,7 @@ func readVarint(buf []byte, idx int) (uint64, int, error) {
 	}
 }
 
-// decodeFilePushRequest 手写 protobuf 兼容解码（未知字段跳过）。
+// decodeFilePushRequest hand-writes a protobuf compatible decode (unknown fields are skipped).
 func decodeFilePushRequest(body []byte) (*filePushRequest, error) {
 	req := &filePushRequest{}
 	idx := 0
@@ -126,8 +128,9 @@ func decodeFilePushRequest(body []byte) (*filePushRequest, error) {
 	return req, nil
 }
 
-// safeStagingPath 校验文件名仅含 basename 且落点仍在暂存目录内
-// （防御路径穿越：../、绝对路径、分隔符变体）。
+// safeStagingPath validates that the file name is a bare basename and that the
+// resolved path stays inside the staging directory (defends against path
+// traversal: ../, absolute paths, separator variants).
 func safeStagingPath(stagingDir, fileName string) (string, error) {
 	if strings.TrimSpace(fileName) == "" {
 		return "", errors.New("file name is required")
@@ -143,8 +146,9 @@ func safeStagingPath(stagingDir, fileName string) (string, error) {
 	return clean, nil
 }
 
-// validateFilePush 对入站文件推送做全部安全与完整性校验。
-// 返回错误消息（已含原因）；通过返回空串。
+// validateFilePush runs all security and integrity checks on an inbound file
+// push. Returns the error message (reason included); returns the empty string
+// on success.
 func (m *TCPManager) validateFilePush(req *filePushRequest) error {
 	if !m.config.EnableFileTransfer {
 		return errors.New("file transfer is disabled on this provider")
@@ -175,7 +179,7 @@ func (m *TCPManager) validateFilePush(req *filePushRequest) error {
 	return nil
 }
 
-// fileStagingDir 返回暂存目录（默认 ./croupier-staging），确保存在。
+// fileStagingDir returns the staging directory (default ./croupier-staging), making sure it exists.
 func (m *TCPManager) fileStagingDir() string {
 	dir := strings.TrimSpace(m.config.FileStagingDir)
 	if dir == "" {
@@ -185,8 +189,10 @@ func (m *TCPManager) fileStagingDir() string {
 	return dir
 }
 
-// handleFilePushRequest 处理 agent → provider 的文件下发帧：
-// 校验通过后原子落盘（tmp+rename）到暂存目录并回确认；失败回错误说明。
+// handleFilePushRequest handles the agent → provider file delivery frame:
+// after validation passes, the file is written atomically (tmp+rename) into
+// the staging directory and a confirmation is returned; failures return an
+// error description.
 func (m *TCPManager) handleFilePushRequest(body []byte) ([]byte, error) {
 	req, err := decodeFilePushRequest(body)
 	if err != nil {
@@ -218,7 +224,7 @@ func (m *TCPManager) handleFilePushRequest(body []byte) ([]byte, error) {
 	}), nil
 }
 
-// filePushResponse 手写编码结果。
+// filePushResponse is the hand-written encode result.
 type filePushResponse struct {
 	transferID string
 	ok         bool
@@ -226,8 +232,8 @@ type filePushResponse struct {
 	error      string
 }
 
-// encodeFilePushResponse 手写 protobuf 兼容编码：
-// { 1: transferId(string), 2: ok(bool), 3: storedPath(string), 4: error(string) }。
+// encodeFilePushResponse hand-writes a protobuf compatible encoding:
+// { 1: transferId(string), 2: ok(bool), 3: storedPath(string), 4: error(string) }.
 func encodeFilePushResponse(resp filePushResponse) []byte {
 	var out []byte
 	if resp.transferID != "" {
@@ -251,7 +257,8 @@ func encodeFilePushResponse(resp filePushResponse) []byte {
 	return out
 }
 
-// atomicWriteFile 先写同目录临时文件再 rename，避免半写文件被下游读到。
+// atomicWriteFile writes a temp file in the same directory first and then
+// renames it, so downstream consumers never read a half-written file.
 func atomicWriteFile(target string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(target), ".push-*")
 	if err != nil {

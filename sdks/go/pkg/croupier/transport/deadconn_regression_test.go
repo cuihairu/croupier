@@ -8,16 +8,19 @@ import (
 	"time"
 )
 
-// TestCallFailsFastWhenConnectionDies 回归：连接断开后 receiveLoop 退出，
-// 在途 Call 必须立刻收到错误而不是阻塞到 ctx deadline（后台 goroutine 用
-// context.Background() 的调用方会永久挂起）。
+// TestCallFailsFastWhenConnectionDies regression: once the connection dies
+// and receiveLoop exits,
+// an in-flight Call must receive an error immediately instead of blocking
+// until the ctx deadline (a caller using
+// context.Background() from a background goroutine would hang forever).
 func TestCallFailsFastWhenConnectionDies(t *testing.T) {
 	server, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
 	t.Cleanup(func() { _ = server.Close() })
-	// 每个连接进来都立即断开（支持 -count 重复运行）
+	// Close every accepted connection right away (so the test can be run
+	// repeatedly with -count)
 	go func() {
 		for {
 			conn, err := server.Accept()
@@ -40,7 +43,8 @@ func TestCallFailsFastWhenConnectionDies(t *testing.T) {
 		done <- err
 	}()
 
-	// CI 慢环境下 EOF 检测有延迟；预算放宽但仍远小于无修复时的永久阻塞。
+	// EOF detection is delayed in slow CI environments; the budget is relaxed
+	// but still far below the indefinite hang seen before the fix.
 	select {
 	case err := <-done:
 		if err == nil {

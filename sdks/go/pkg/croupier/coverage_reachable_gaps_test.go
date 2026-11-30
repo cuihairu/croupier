@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// 覆盖 tcpInvoker.connect 慢路径获取写锁后的 double-check：
-// 快照读取时未连接、等待写锁期间另一持有者完成连接 → 直接返回成功。
+// Covers the double-check in tcpInvoker.connect's slow path after acquiring the write lock:
+// not connected at snapshot read time, and another holder finished connecting while waiting for the write lock -> return success directly.
 func TestTCPInvoker_Connect_DoubleCheckAfterWriteLock(t *testing.T) {
 	i := newTCPInvoker(&InvokerConfig{
 		Address:  "127.0.0.1:19090",
@@ -17,7 +17,7 @@ func TestTCPInvoker_Connect_DoubleCheckAfterWriteLock(t *testing.T) {
 	ready := make(chan struct{})
 	done := make(chan error, 1)
 
-	// 持锁者：先占用写锁让 connect 阻塞在慢路径，随后标记已连接并释放。
+	// Lock holder: grab the write lock first so connect blocks in the slow path, then mark connected and release.
 	go func() {
 		i.mu.Lock()
 		close(ready)

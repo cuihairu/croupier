@@ -1,8 +1,11 @@
 package croupier
 
-// GAME-010 slice 5：SDK 信封便捷构造（GAME-009 D3）单测。身份锚点语义：
-// 无 operationId 的调用拒绝出信封（非 durable 调用不该使用信封协议）；
-// operationId 必须原样回传（平台侧信封归属校验的唯一依据）。
+// GAME-010 slice 5: unit tests for the SDK envelope convenience
+// constructors (GAME-009 D3). Identity anchor semantics:
+// a call without an operationId is rejected from building an envelope
+// (non-durable calls should not use the envelope protocol);
+// the operationId must be echoed back verbatim (the only basis for the
+// platform's envelope ownership check).
 
 import (
 	"context"
@@ -26,7 +29,7 @@ func TestOperationIDFromContext(t *testing.T) {
 	if got := OperationIDFromContext(nil); got != "" {
 		t.Fatalf("nil ctx should have no operationId, got %q", got)
 	}
-	// 空 operationId 不注入（保持原 ctx）。
+	// A blank operationId is not injected (the original ctx is kept).
 	if got := OperationIDFromContext(WithOperationID(context.Background(), "  ")); got != "" {
 		t.Fatalf("blank operationId should not be stored, got %q", got)
 	}
@@ -63,7 +66,7 @@ func TestEnvelopeMarshalWireShape(t *testing.T) {
 	if _, ok := decoded["result"]; !ok {
 		t.Fatalf("result missing: %s", raw)
 	}
-	// 可省略字段不得出现在线上（omitempty）。
+	// Omissible fields must not appear on the wire (omitempty).
 	if _, ok := decoded["requestFingerprint"]; ok {
 		t.Fatalf("requestFingerprint should be omitted: %s", raw)
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier"
 )
 
-// gapfixInvokerStub 按 croupier.Invoker 接口注入故障结果。
+// gapfixInvokerStub injects fault results through the croupier.Invoker interface.
 type gapfixInvokerStub struct {
 	connectErr   error
 	setSchemaErr error
@@ -57,7 +57,7 @@ func gapfixInjectInvoker(t *testing.T, stub croupier.Invoker) {
 	t.Cleanup(func() { newInvoker = orig })
 }
 
-// runScenario 必须把 Connect 失败包装为 "connect:" 错误返回。
+// runScenario must wrap the Connect failure and return it as a "connect:" error.
 func TestRunScenarioGapfixConnectFailure(t *testing.T) {
 	stub := &gapfixInvokerStub{connectErr: errors.New("dial gapfix refused")}
 	gapfixInjectInvoker(t, stub)
@@ -74,7 +74,7 @@ func TestRunScenarioGapfixConnectFailure(t *testing.T) {
 	}
 }
 
-// SetSchema 失败只告警不中断：流程继续并最终成功返回。
+// A SetSchema failure only warns without aborting: the flow continues and returns successfully.
 func TestRunScenarioGapfixSetSchemaWarningOnly(t *testing.T) {
 	stub := &gapfixInvokerStub{setSchemaErr: errors.New("schema gapfix rejected"), invokeResult: `{"status":"success"}`}
 	gapfixInjectInvoker(t, stub)
@@ -87,7 +87,7 @@ func TestRunScenarioGapfixSetSchemaWarningOnly(t *testing.T) {
 	}
 }
 
-// payload 序列化失败必须返回 "marshal payload" 错误。
+// A payload serialization failure must return a "marshal payload" error.
 func TestRunScenarioGapfixMarshalPayloadFailure(t *testing.T) {
 	stub := &gapfixInvokerStub{invokeResult: "unused"}
 	gapfixInjectInvoker(t, stub)

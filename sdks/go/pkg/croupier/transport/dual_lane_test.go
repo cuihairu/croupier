@@ -11,10 +11,12 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier/protocol"
 )
 
-// 双车道测试：业务队列打满（fail-fast busy）时，心跳（控制车道）仍被
-// 处理并应答——会话存活不受业务过载影响。
+// Dual-lane test: when the business queue is saturated (fail-fast busy),
+// heartbeats (the control lane) are still processed and answered — session
+// liveness is unaffected by business overload.
 
-// blockingBizOnlyInbound：业务请求阻塞，控制请求即时应答。
+// blockingBizOnlyInbound: business requests block, control requests are
+// answered immediately.
 func blockingBizOnlyInbound(ctx context.Context, msgID uint32, reqID uint32, body []byte) ([]byte, error) {
 	if protocol.IsControlRequest(msgID) {
 		return []byte(`{"ok":true}`), nil
@@ -43,13 +45,14 @@ func TestTCPClient_DualLane_HeartbeatSurvivesBusinessSaturation(t *testing.T) {
 		a := &agentConn{conn: conn}
 		defer conn.Close()
 
-		// 打满业务车道：1 worker（阻塞 2s）+ 队列 1 = 容量 2。
+		// Saturate the business lane: 1 worker (blocked 2s) + queue 1 = capacity 2.
 		a.send(protocol.MsgInvokeRequest, 3001, []byte(`{}`))
 		a.send(protocol.MsgInvokeRequest, 3002, []byte(`{}`))
-		// 第 3 个业务请求：必收到 fail-fast busy。
+		// 3rd business request: must receive fail-fast busy.
 		a.send(protocol.MsgInvokeRequest, 3003, []byte(`{}`))
 
-		// 业务饱和后立刻发心跳：控制车道必须照常处理并应答。
+		// Send a heartbeat immediately after business saturation: the control
+		// lane must still process and answer it.
 		a.send(protocol.MsgProviderHeartbeatRequest, 3004, []byte(`{}`))
 
 		deadline := time.Now().Add(3 * time.Second)

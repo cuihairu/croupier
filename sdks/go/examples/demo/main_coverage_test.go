@@ -19,7 +19,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Fake agent（本地回环上的最小 Provider 协议对端）
+// Fake agent (a minimal Provider protocol peer on the local loopback)
 // ---------------------------------------------------------------------------
 
 type demoFakeAgent struct {
@@ -161,7 +161,7 @@ func TestDemoMainServeFailureExits(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// handler 分支补充
+// Additional handler branch coverage
 // ---------------------------------------------------------------------------
 
 func TestDemoHandlersRejectInvalidJSON(t *testing.T) {
@@ -233,7 +233,7 @@ func TestDemoPlayerBatchBanBranches(t *testing.T) {
 	if err := runHandler(t, store, store.playerBatchBan, `{}`); err == nil {
 		t.Fatal("expected ids required error")
 	}
-	// playerIds 备用键 + 缺失玩家。
+	// Alternate playerIds key plus missing players.
 	out, err := store.playerBatchBan(context.Background(), []byte(`{"playerIds":["player_1001","ghost"],"reason":"bulk"}`))
 	if err != nil {
 		t.Fatalf("playerBatchBan: %v", err)
@@ -283,7 +283,7 @@ func TestDemoOrderBranches(t *testing.T) {
 		t.Fatalf("channel not updated: %s", updated)
 	}
 
-	// 不带 playerId 过滤时对多条订单排序。
+	// Sorts multiple orders when no playerId filter is given.
 	fresh := newDemoStore()
 	listed, err := fresh.orderList(context.Background(), []byte(`{}`))
 	if err != nil {

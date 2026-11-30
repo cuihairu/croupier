@@ -21,7 +21,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Fake agent（本地回环上的最小 Provider 协议对端）
+// Fake agent (a minimal Provider protocol peer on the local loopback)
 // ---------------------------------------------------------------------------
 
 type basicFakeAgent struct {
@@ -131,7 +131,7 @@ func TestBasicMainRunsToCompletion(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("fake agent did not observe registration")
 	}
-	// 等待 Serve 进入事件循环，随后用 SIGINT 触发 main 内部的优雅退出路径。
+	// Wait for Serve to enter its event loop, then use SIGINT to trigger the graceful exit path inside main.
 	time.Sleep(300 * time.Millisecond)
 	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 		t.Fatalf("send SIGINT: %v", err)
@@ -145,7 +145,7 @@ func TestBasicMainRunsToCompletion(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// main() 失败路径（log.Fatalf → os.Exit，只能在子进程中验证）
+// main() failure path (log.Fatalf -> os.Exit; verifiable only in a child process)
 // ---------------------------------------------------------------------------
 
 func TestBasicMainServeFailureExits(t *testing.T) {
@@ -168,7 +168,7 @@ func TestBasicMainServeFailureExits(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// registerFunctions 内注册的 handler 闭包
+// Handler closures registered inside registerFunctions
 // ---------------------------------------------------------------------------
 
 type handlerCapturingClient struct {

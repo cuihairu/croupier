@@ -1,6 +1,7 @@
-// 实例元数据回归：ClientConfig.InstanceMetadata 必须穿过 ManagerConfig 交接
-// 链到达 TCP 管理器——线上曾因 client.Connect 手工拷贝 ManagerConfig 漏字段，
-// 元数据在 SDK 内部被吞（API 侧 instances 一律 meta=None）。
+// Instance metadata regression: ClientConfig.InstanceMetadata must survive the
+// ManagerConfig handoff chain all the way down to the TCP manager — production
+// once swallowed the metadata because client.Connect copied ManagerConfig by
+// hand and dropped the field (API-side instances all showed meta=None).
 package croupier
 
 import (
@@ -45,7 +46,7 @@ func TestNewTCPManagerCarriesInstanceMetadata(t *testing.T) {
 	}
 }
 
-// 帧级回归：经 NewManager 交接链构造的 Manager，其注册帧必须携带元数据。
+// Frame-level regression: a Manager built through the NewManager handoff chain must carry metadata in its register frame.
 func TestRegisterFrameCarriesInstanceMetadata(t *testing.T) {
 	var got *sdkv1.ProviderConnectRequest
 	handler := func(msgID uint32, reqID uint32, body []byte) (uint32, []byte, bool) {
@@ -97,9 +98,11 @@ func TestRegisterFrameCarriesInstanceMetadata(t *testing.T) {
 	}
 }
 
-// 重连路径回归：断线重连经 reconnectWithBackoff 重建 Manager 时同样必须携带
-// 实例元数据——线上 demo 在 agent 重启后走该路径恢复会话，元数据在此第三次
-// 被吞（Connect 首连正常、重连后实例 meta 变空）。
+// Reconnect-path regression: when the Manager is rebuilt via reconnectWithBackoff
+// after a disconnect, it must carry the instance metadata too — the online demo
+// recovers its session through this path after an agent restart, and this was the
+// third place metadata got swallowed (first Connect fine, instance meta empty
+// after reconnect).
 func TestReconnectCarriesInstanceMetadata(t *testing.T) {
 	frames := make(chan *sdkv1.ProviderConnectRequest, 4)
 	handler := func(msgID uint32, _ uint32, body []byte) (uint32, []byte, bool) {
@@ -136,7 +139,7 @@ func TestReconnectCarriesInstanceMetadata(t *testing.T) {
 	if err := client.Connect(ctx); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	// Serve 进入断线监听循环，重连由它驱动。
+	// Serve enters the disconnect watch loop; reconnection is driven by it.
 	go func() { _ = client.Serve(ctx) }()
 
 	select {
@@ -148,7 +151,7 @@ func TestReconnectCarriesInstanceMetadata(t *testing.T) {
 		t.Fatal("first ProviderConnectRequest never arrived")
 	}
 
-	// 从 fake agent 侧掐断连接，触发 SDK 断线重连。
+	// Cut the connections from the fake agent side to trigger the SDK reconnect.
 	agent.mu.Lock()
 	for conn := range agent.conns {
 		_ = conn.Close()

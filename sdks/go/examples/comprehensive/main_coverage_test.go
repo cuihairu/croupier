@@ -24,7 +24,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Fake agent（本地回环上的最小 Provider 协议对端）
+// Fake agent (minimal Provider protocol peer on the local loopback)
 // ---------------------------------------------------------------------------
 
 type compFakeAgent struct {
@@ -116,7 +116,7 @@ func compWriteFrame(conn net.Conn, msgID, reqID uint32, body []byte) error {
 }
 
 // ---------------------------------------------------------------------------
-// 可配置的 stub 客户端（生命周期/注册错误分支）
+// Configurable stub client (lifecycle/registration error branches)
 // ---------------------------------------------------------------------------
 
 type lifecycleStubClient struct {
@@ -147,7 +147,7 @@ func (s *lifecycleStubClient) Stop() error                       { return s.stop
 func (s *lifecycleStubClient) Close() error                      { return nil }
 
 // ---------------------------------------------------------------------------
-// demonstrateClientRegistration：五个注册失败分支
+// demonstrateClientRegistration: five registration failure branches
 // ---------------------------------------------------------------------------
 
 func TestComprehensiveRegistrationErrorBranches(t *testing.T) {
@@ -217,7 +217,7 @@ func TestComprehensiveLifecycleHappyPath(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// demonstrateErrorHandling：连接超时打印分支
+// demonstrateErrorHandling: the connection-timeout printing branch
 // ---------------------------------------------------------------------------
 
 func TestComprehensiveErrorHandlingConnectTimeoutPrints(t *testing.T) {
@@ -409,7 +409,8 @@ func TestComprehensiveInvokerInterfaceEventCap(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("demonstrateInvokerInterface did not finish")
 	}
-	// 轮询协程在第二轮 done=true 后退出，等待 httptest 关闭不阻塞。
+	// The polling goroutine exits after the second round sees done=true, so
+	// waiting for the httptest close does not block.
 	time.Sleep(200 * time.Millisecond)
 }
 
@@ -459,8 +460,9 @@ func TestComprehensiveMainRunsToCompletion(t *testing.T) {
 	}
 }
 
-// 生命周期演示的 3 秒等待期内发送 SIGINT：main 的 ctx 被取消，
-// demonstrateInvokerInterface 的 Connect 失败并走 log.Printf 分支。
+// Sending SIGINT within the 3-second wait of the lifecycle demo cancels
+// main's ctx, and demonstrateInvokerInterface's Connect fails and takes the
+// log.Printf branch.
 func TestComprehensiveMainEarlySignalCancelsInvokerDemo(t *testing.T) {
 	agent := startCompFakeAgent(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

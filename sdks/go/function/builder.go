@@ -137,10 +137,13 @@ func (b *MetadataBuilder) SetBehavior(behavior *FunctionBehavior) *MetadataBuild
 	return b
 }
 
-// SetFieldHint 向 InputSchema 的 properties[field] 合并单个呈现 hint
-// （F14，x-ui-* 呈现契约的 SDK 便捷层，docs/architecture/presentation-hints.md）。
-// schema 为空时自动创建 object 骨架；属性不存在时创建空属性；重复设置覆盖。
-// hint 必须是 x-/x_ 扩展键（归一为 x- 形式），否则记入校验错误。
+// SetFieldHint merges a single presentation hint into InputSchema's
+// properties[field] (F14, SDK convenience layer for the x-ui-* presentation
+// contract, docs/architecture/presentation-hints.md).
+// An empty schema automatically gets an object skeleton; a missing property is
+// created empty; repeated settings overwrite. The hint must be an x-/x_
+// extension key (normalized to the x- form), otherwise it is recorded as a
+// validation error.
 func (b *MetadataBuilder) SetFieldHint(field, hint string, value interface{}) *MetadataBuilder {
 	if strings.TrimSpace(field) == "" {
 		b.errors = append(b.errors, fmt.Errorf("field key is required for SetFieldHint"))
@@ -176,7 +179,7 @@ func (b *MetadataBuilder) SetFieldHint(field, hint string, value interface{}) *M
 	return b
 }
 
-// SetFieldWidget 等价于 SetFieldHint(field, "x-widget", widget)。
+// SetFieldWidget is equivalent to SetFieldHint(field, "x-widget", widget).
 func (b *MetadataBuilder) SetFieldWidget(field, widget string) *MetadataBuilder {
 	if strings.TrimSpace(widget) == "" {
 		b.errors = append(b.errors, fmt.Errorf("widget is required for SetFieldWidget"))
@@ -185,7 +188,8 @@ func (b *MetadataBuilder) SetFieldWidget(field, widget string) *MetadataBuilder 
 	return b.SetFieldHint(field, "x-widget", widget)
 }
 
-// normalizeHintKey 校验并归一 hint 键：x_/X- 变体统一为 x- 形式。
+// normalizeHintKey validates and normalizes a hint key: the x_/X- variants are
+// unified into the x- form.
 func normalizeHintKey(hint string) (string, bool) {
 	trimmed := strings.TrimSpace(hint)
 	if trimmed == "" {
@@ -202,8 +206,8 @@ func normalizeHintKey(hint string) (string, bool) {
 	}
 }
 
-// ensureSchemaObject 解析既有 InputSchema（空串创建 object 骨架）；
-// 非法 JSON 返回错误。
+// ensureSchemaObject parses the existing InputSchema (an empty string creates
+// an object skeleton); invalid JSON returns an error.
 func ensureSchemaObject(raw string) (map[string]interface{}, error) {
 	schema := map[string]interface{}{}
 	if strings.TrimSpace(raw) != "" {

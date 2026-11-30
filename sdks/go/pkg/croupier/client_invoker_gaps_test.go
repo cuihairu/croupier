@@ -6,8 +6,10 @@ import (
 	"time"
 )
 
-// client.Connect 注册的断连回调：disconnectCh 已满时再次触发必须走 default
-// 分支（非阻塞投递），不得阻塞回调方。
+// The disconnect callback registered by client.Connect: when disconnectCh
+// is already full, firing it again must take the default
+// branch (non-blocking delivery) and must not block the caller of the
+// callback.
 func TestClientDisconnectCallbackNonBlockingWhenChannelFull(t *testing.T) {
 	agent := startFakeAgent(t, "127.0.0.1:0", defaultAgentHandler("sess-dd"))
 	c := NewClient(newTestClientConfig(agent.addr()))
@@ -26,8 +28,8 @@ func TestClientDisconnectCallbackNonBlockingWhenChannelFull(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		onDisconnect() // 第一次投递填满 buffered channel
-		onDisconnect() // 第二次命中 default 分支
+		onDisconnect() // First delivery fills the buffered channel
+		onDisconnect() // Second delivery hits the default branch
 		close(done)
 	}()
 	select {
@@ -39,7 +41,8 @@ func TestClientDisconnectCallbackNonBlockingWhenChannelFull(t *testing.T) {
 	_ = cl.Close()
 }
 
-// tcpInvoker.connect 的快速路径：已连接时直接返回 nil。
+// tcpInvoker.connect fast path: return nil immediately when already
+// connected.
 func TestTCPInvokerConnectFastPathWhenConnected(t *testing.T) {
 	inv := &tcpInvoker{}
 	inv.connected = true

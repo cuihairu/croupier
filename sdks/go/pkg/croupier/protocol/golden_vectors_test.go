@@ -1,9 +1,10 @@
 package protocol
 
-// CR-FIX-05 跨 SDK 行为级契约 golden 向量测试（Go SDK 面）。
-// 读取 proto/contracts/golden_vectors.json（语言中立字节向量），断言本 SDK 的
-// NewMessageBody 产出与向量 frame 逐字节一致，且 ParseMessageFromBody 能还原
-// 出 (version, msgId, reqId, body)。任一 wire 语义漂移即失败。
+// CR-FIX-05 cross-SDK behavior-level contract golden vector tests (Go SDK side).
+// Reads proto/contracts/golden_vectors.json (language-neutral byte vectors) and
+// asserts that this SDK's NewMessageBody output matches the vector frame byte
+// for byte, and that ParseMessageFromBody can recover
+// (version, msgId, reqId, body). Any wire semantics drift fails the test.
 
 import (
 	"encoding/hex"
@@ -31,7 +32,8 @@ type goldenFile struct {
 
 func loadGolden(t *testing.T) goldenFile {
 	t.Helper()
-	// 从仓库根定位：本测试文件在 sdks/go/pkg/croupier/protocol/，向上 5 层到根。
+	// Locate from the repository root: this test file lives in
+	// sdks/go/pkg/croupier/protocol/, five levels up to the root.
 	p := filepath.Join("..", "..", "..", "..", "..", "proto", "contracts", "golden_vectors.json")
 	data, err := os.ReadFile(p)
 	if err != nil {
@@ -67,7 +69,7 @@ func TestGoldenVectors_WireFrames(t *testing.T) {
 					hex.EncodeToString(got), hex.EncodeToString(wantFrame))
 			}
 
-			// 解码还原。
+			// Decode and recover.
 			version, gotMsgID, gotReqID, gotBody, err := ParseMessageFromBody(wantFrame)
 			if err != nil {
 				t.Fatalf("ParseMessageFromBody: %v", err)
@@ -103,8 +105,9 @@ func msgIDFromVec(t *testing.T, vec goldenVec) (uint32, uint32) {
 	return msgID, rid
 }
 
-// 向量 body 不是不透明字节：必须按消息类型解码出声明的语义字段，再编码回
-// 逐字节一致——protobuf schema 漂移（字段号/类型/语义）即失败。
+// Vector bodies are not opaque bytes: they must be decoded per message type
+// into the declared semantic fields and re-encoded back byte for byte —
+// any protobuf schema drift (field number/type/semantics) fails the test.
 func TestGoldenVectors_TypedBodies(t *testing.T) {
 	gf := loadGolden(t)
 

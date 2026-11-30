@@ -1,14 +1,17 @@
 package function
 
-// GAME-010 slice 5：x-durable-idempotency 能力声明（GAME-009 D3）的 SDK 侧
-// 单测——OpenAPI 导入提取 + builder 声明 + 描述符透传三段。
+// GAME-010 slice 5: SDK-side unit tests for the x-durable-idempotency
+// capability declaration (GAME-009 D3) --
+// OpenAPI import extraction + builder declaration + descriptor passthrough,
+// three segments.
 
 import (
 	"context"
 	"testing"
 )
 
-// openapi 导入路径：x-durable-idempotency 对象提取进 metadata 三字段。
+// OpenAPI import path: the x-durable-idempotency object is extracted into
+// the three metadata fields.
 func TestImportExtractsDurableIdempotency(t *testing.T) {
 	spec := []byte(`{
 		"openapi": "3.0.3",
@@ -44,7 +47,8 @@ func TestImportExtractsDurableIdempotency(t *testing.T) {
 	}
 }
 
-// 未声明扩展 → 三字段全空（= 未声明，不发明）。
+// Extension not declared -> all three fields empty (= not declared, do
+// not invent values).
 func TestImportWithoutDurableIdempotency(t *testing.T) {
 	spec := []byte(`{
 		"openapi": "3.0.3",
@@ -66,7 +70,8 @@ func TestImportWithoutDurableIdempotency(t *testing.T) {
 	}
 }
 
-// builder 声明 → toFunctionDescriptor 透传三字段（进注册线上）。
+// Builder declaration -> toFunctionDescriptor passes the three fields
+// through (onto the registration wire).
 func TestBuilderDurableIdempotencyPropagates(t *testing.T) {
 	registry := NewRegistryWithLogger(newMockClient(), &NoOpLogger{})
 	builder := NewMetadataBuilder().SetID("player.ban").SetVersion("1.0.0")

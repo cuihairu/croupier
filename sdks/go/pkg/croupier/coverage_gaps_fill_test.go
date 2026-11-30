@@ -220,13 +220,14 @@ func TestGapHTTPInvokerValidatePayload_Valid(t *testing.T) {
 	}
 }
 
-// 说明：以下分支经分析为不可达防御代码，无法通过常规测试覆盖：
-//   - http_invoker Invoke/StartTask 的 request marshal 失败（params 来自
-//     parseJSONPayload，产物必然可序列化）
-//   - validatePayload 的 AddResource 失败（编译器延迟编码资源）
-//   - atomicWriteFile 的 tmp.Write 失败（内存缓冲不失败）
-//   - gzipBytes/jsonString 的 writer/marshal 失败（同理）
-//   - Close 中 if i.client != nil（此前已置 nil）
-//   - NewManager 失败（当前实现恒成功）
-//   - getGoroutineID 解析失败（goroutine 栈首行恒为 "goroutine N [...]"）
-//   - drainAndRecover 30s 超时告警（等价于让测试阻塞 30s）
+// Note: the branches below were analyzed as unreachable defensive code and
+// cannot be covered by regular tests:
+//   - http_invoker Invoke/StartTask request marshal failure (params come from
+//     parseJSONPayload, whose output is always serializable)
+//   - validatePayload AddResource failure (the compiler encodes resources lazily)
+//   - atomicWriteFile tmp.Write failure (an in-memory buffer cannot fail)
+//   - gzipBytes/jsonString writer/marshal failure (same reason)
+//   - the if i.client != nil check in Close (already set to nil beforehand)
+//   - NewManager failure (the current implementation always succeeds)
+//   - getGoroutineID parse failure (the goroutine stack's first line is always "goroutine N [...]")
+//   - the drainAndRecover 30s timeout warning (equivalent to blocking a test for 30s)

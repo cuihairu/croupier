@@ -12,7 +12,8 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier/protocol"
 )
 
-// errorConn 是只写失败的 net.Conn 桩：Read 阻塞到关闭，Write 一律报错。
+// errorConn is a net.Conn stub that always fails writes: Read blocks until
+// close, Write always errors.
 type errorConn struct {
 	closed chan struct{}
 }
@@ -43,7 +44,8 @@ func (c *errorConn) SetDeadline(t time.Time) error      { return nil }
 func (c *errorConn) SetReadDeadline(t time.Time) error  { return nil }
 func (c *errorConn) SetWriteDeadline(t time.Time) error { return nil }
 
-// 手工构造的 TCPClient（不启动读循环）验证 Call 的发送失败分支。
+// A hand-built TCPClient (no read loop started) verifies Call's send-failure
+// branch.
 func TestCallWriteFailureReturnsSendError(t *testing.T) {
 	c := &TCPClient{
 		conn:        newErrorConn(),
@@ -65,8 +67,9 @@ func TestCallWriteFailureReturnsSendError(t *testing.T) {
 	}
 }
 
-// C-013：writeResponseFrame 写失败不再静默丢弃——回传错误并 failAllPending
-// （dead=true，在途 Call 以 errConnectionClosed 失败）。
+// C-013: a writeResponseFrame write failure is no longer silently discarded —
+// the error is returned and failAllPending runs (dead=true; in-flight Calls
+// fail with errConnectionClosed).
 func TestWriteResponseFrameFailureFailsPending(t *testing.T) {
 	respCh := make(chan responseTuple, 1)
 	c := &TCPClient{
@@ -103,9 +106,11 @@ func TestWriteResponseFrameFailureFailsPending(t *testing.T) {
 	}
 }
 
-// 响应无处投递（pending 通道满且无读者——等待方已取消/超时）时，
-// receiveLoop 必须丢弃该响应并继续处理后续帧，不得阻塞投递把整条
-// 连接的接收循环卡死（否则同连接后续请求全部无响应）。
+// When a response has nowhere to be delivered (the pending channel is full and
+// has no reader — the waiter already cancelled/timed out), receiveLoop must
+// drop that response and keep processing later frames; it must not block the
+// delivery and wedge the receive loop of the whole connection (otherwise all
+// later requests on the same connection go unanswered).
 func TestReceiveLoopDropsUndeliverableResponseAndContinues(t *testing.T) {
 	serverSide, clientSide := net.Pipe()
 	defer func() { _ = serverSide.Close() }()
@@ -119,7 +124,7 @@ func TestReceiveLoopDropsUndeliverableResponseAndContinues(t *testing.T) {
 		copy(frame[4:], body)
 		return frame
 	}
-	// 不兼容版本（0x7F）的响应帧：手写 payload 头（8 字节 header + 1 字节数据）。
+	// Response frame with an incompatible version (0x7F): hand-written payload header (8-byte header + 1 byte of data).
 	makeBadVersionFrame := func(reqID uint32) []byte {
 		body := make([]byte, protocol.HeaderSize+1)
 		body[0] = 0x7F
@@ -148,11 +153,12 @@ func TestReceiveLoopDropsUndeliverableResponseAndContinues(t *testing.T) {
 		}
 	}
 
-	// reqID=7：等待方已取消，容量为 1 的 pending 通道被陈旧响应占满
-	// 且无读者——复现取消与重复响应交错的真实形态。
+	// reqID=7: the waiter already cancelled; the capacity-1 pending channel is
+	// occupied by the stale response with no reader — reproducing the real
+	// shape of cancellation interleaved with duplicate responses.
 	stale := make(chan responseTuple, 1)
 	stale <- responseTuple{msgID: respMsgID, body: []byte(`stale`)}
-	// reqID=8：存活中的等待方。
+	// reqID=8: a live waiter.
 	live := make(chan responseTuple, 1)
 	c := &TCPClient{
 		conn:        clientSide,
@@ -165,10 +171,10 @@ func TestReceiveLoopDropsUndeliverableResponseAndContinues(t *testing.T) {
 	c.readLoopWg.Add(1)
 	go c.receiveLoop()
 
-	// 两条无处投递的响应（不兼容版本 + 正常版本重复帧）都必须被丢弃。
+	// Both undeliverable responses (incompatible version + normal-version duplicate frame) must be dropped.
 	writeFrame(makeBadVersionFrame(7), "bad-version reqID=7")
 	writeFrame(makeNormalFrame(7), "duplicate reqID=7")
-	// 随后存活请求的响应必须照常送达——证明接收循环未被前两条卡死。
+	// The response to the live request afterwards must still be delivered — proving the receive loop was not wedged by the first two.
 	writeFrame(makeNormalFrame(8), "live reqID=8")
 
 	select {
@@ -180,12 +186,12 @@ func TestReceiveLoopDropsUndeliverableResponseAndContinues(t *testing.T) {
 		t.Fatal("receiveLoop stalled: live call never received response")
 	}
 
-	// 两条废弃响应均被丢弃而非入队：reqID=7 通道仍只有陈旧那条。
+	// Both dead responses were dropped rather than enqueued: the reqID=7 channel still holds only the stale one.
 	if len(stale) != 1 {
 		t.Fatalf("stale channel should hold exactly 1 tuple after drops, got %d", len(stale))
 	}
 
-	// 收尾：连接断开后读循环退出、不悬挂。
+	// Wrap-up: after the connection drops, the read loop exits without hanging.
 	_ = clientSide.Close()
 	done := make(chan struct{})
 	go func() {

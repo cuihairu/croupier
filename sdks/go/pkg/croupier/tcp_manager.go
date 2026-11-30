@@ -66,8 +66,10 @@ type TCPManager struct {
 	// Reconnection callback — called when connection is lost
 	onDisconnect func()
 
-	// Drain 状态：收到 ProviderDrainRequest 后置位——拒绝新 Invoke，
-	// 在途调用清零后经 handleDisconnect 走既有重连编排恢复会话。
+	// Drain state: set after a ProviderDrainRequest is received — new Invokes
+	// are rejected, and once in-flight calls drop to zero the session is
+	// recovered through the existing reconnection orchestration via
+	// handleDisconnect.
 	draining      atomic.Bool
 	inflightCalls atomic.Int64
 }
@@ -112,23 +114,27 @@ func newTCPRPCHandler(manager *TCPManager) *tcpRPCHandler {
 	handler.methods[protocol.MsgStartTaskRequest] = handler.startTask
 	handler.methods[protocol.MsgCancelTaskRequest] = handler.cancelTask
 	handler.methods[protocol.MsgStreamTaskRequest] = handler.streamTask
-	// Agent 侧保活探针（LivenessProbe）：pong 必须经 SDK 事件循环回出——
-	// SDK 事件循环卡死时回不了 pong，agent 侧即摘除该 session，
-	// 调用路由不再选到"进程活着但处理不动"的 provider。
+	// Agent-side liveness probe (LivenessProbe): the pong must go out via the
+	// SDK event loop — if the SDK event loop is wedged, no pong is sent, the
+	// agent removes the session, and call routing no longer picks a provider
+	// whose "process is alive but not processing".
 	handler.methods[protocol.MsgProviderHeartbeatRequest] = handler.pong
 	handler.methods[protocol.MsgProviderDrainRequest] = handler.handleDrain
 	handler.methods[protocol.MsgProviderFilePushRequest] = handler.filePush
 	return handler
 }
 
-// pong 回应 agent 的保活探测（空响应体）。
+// pong answers the agent's liveness probe (empty response body).
 func (h *tcpRPCHandler) pong(ctx context.Context, msgID uint32, reqID uint32, body []byte) (respBody []byte, err error) {
 	return proto.Marshal(&sdkv1.ProviderHeartbeatResponse{})
 }
 
-// handleDrain 处理 agent 的优雅下线请求：置位 drain 状态（拒绝新 Invoke）、
-// 异步等待在途调用清零后经 handleDisconnect 触发既有重连编排；
-// 协议规定立即回空 ProviderDrainResponse 确认。幂等：重复 drain 只回确认。
+// handleDrain processes the agent's graceful-shutdown request: sets the drain
+// state (rejecting new Invokes), asynchronously waits for in-flight calls to
+// drop to zero and then triggers the existing reconnection orchestration via
+// handleDisconnect; the protocol requires immediately returning an empty
+// ProviderDrainResponse as confirmation. Idempotent: repeated drains only get
+// the confirmation.
 func (h *tcpRPCHandler) handleDrain(ctx context.Context, msgID uint32, reqID uint32, body []byte) (respBody []byte, err error) {
 	m := h.manager
 	if m.draining.CompareAndSwap(false, true) {
@@ -143,8 +149,9 @@ func (h *tcpRPCHandler) handleDrain(ctx context.Context, msgID uint32, reqID uin
 	return proto.Marshal(&sdkv1.ProviderDrainResponse{})
 }
 
-// drainAndRecover 等待在途调用完成（最多 30s），随后断开会话并触发
-// client.go 的重连循环（backoff 重拨 + 重注册）。恢复完成后清除 drain 状态。
+// drainAndRecover waits for in-flight calls to finish (at most 30s), then
+// disconnects the session and triggers client.go's reconnection loop (backoff
+// redial + re-registration). The drain state is cleared once recovery finishes.
 func (m *TCPManager) drainAndRecover() {
 	defer m.draining.Store(false)
 	deadline := time.Now().Add(30 * time.Second)
@@ -312,16 +319,18 @@ func (m *TCPManager) RegisterWithAgent(ctx context.Context, serviceID, serviceVe
 	m.heartbeatStop = cancel
 	go m.heartbeatLoop(ctx)
 
-	// 控制面 manifest 上传（审查发现 #2）：fire-and-forget——控制面慢/
-	// 不可达时不得拖慢注册主路径（同步执行最长 10s）。参数全部取
-	// 快照传值，避免与后续重注册竞态。
+	// Control-plane manifest upload (review finding #2): fire-and-forget — a
+	// slow/unreachable control plane must not slow down the main registration
+	// path (a synchronous run takes up to 10s). All parameters are snapshotted
+	// by value to avoid racing with later re-registrations.
 	m.maybeRegisterCapabilitiesAsync()
 
 	return m.sessionID, nil
 }
 
-// buildManifest 构建供控制面注册的能力清单（provider 元数据 + 函数摘要），
-// 与 JS/C# 参考实现同构。
+// buildManifest builds the capability manifest for control-plane registration
+// (provider metadata + function summaries), isomorphic to the JS/C# reference
+// implementations.
 func (m *TCPManager) buildManifest(serviceID, serviceVersion string,
 	functions []*sdkv1.ProviderFunctionDescriptor) map[string]interface{} {
 	provider := map[string]interface{}{
@@ -372,7 +381,7 @@ func orDefault(value, fallback string) string {
 	return value
 }
 
-// gzipBytes 压缩 manifest JSON（RegisterCapabilitiesRequest.manifest_json_gz）。
+// gzipBytes compresses the manifest JSON (RegisterCapabilitiesRequest.manifest_json_gz).
 func gzipBytes(data []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	writer := gzip.NewWriter(&buf)
@@ -385,9 +394,11 @@ func gzipBytes(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// maybeRegisterCapabilitiesAsync 异步 fire-and-forget：先快照上传所需
-// 状态（functions 会在重注册时整体替换），再交后台执行——注册主路径
-// 不再被控制面连接/调用阻塞（审查发现 #2）。
+// maybeRegisterCapabilitiesAsync is an asynchronous fire-and-forget: it first
+// snapshots the state needed for the upload (functions are replaced wholesale
+// on re-registration), then hands off to the background — the main registration
+// path is no longer blocked by control-plane connection/calls (review finding
+// #2).
 func (m *TCPManager) maybeRegisterCapabilitiesAsync() {
 	if strings.TrimSpace(m.config.ControlAddr) == "" {
 		return
@@ -401,8 +412,10 @@ func (m *TCPManager) maybeRegisterCapabilitiesAsync() {
 	go m.maybeRegisterCapabilities(serviceID, serviceVersion, functions)
 }
 
-// maybeRegisterCapabilities 向控制面（config.ControlAddr）上传能力清单。
-// 独立短连接 + 5s 超时；任何失败仅告警，不影响已完成的函数注册。
+// maybeRegisterCapabilities uploads the capability manifest to the control
+// plane (config.ControlAddr). It uses a separate short-lived connection with a
+// 5s timeout; any failure only logs a warning and does not affect the already
+// completed function registration.
 func (m *TCPManager) maybeRegisterCapabilities(serviceID, serviceVersion string,
 	functions []*sdkv1.ProviderFunctionDescriptor) {
 	if strings.TrimSpace(m.config.ControlAddr) == "" {
@@ -635,13 +648,13 @@ func (m *TCPManager) sendHeartbeat(ctx context.Context) error {
 	return err
 }
 
-// filePush 处理 agent → provider 的文件下发（hotpatch P1 传输层）。
+// filePush handles agent → provider file delivery (hotpatch P1 transport layer).
 func (h *tcpRPCHandler) filePush(ctx context.Context, msgID uint32, reqID uint32, body []byte) (respBody []byte, err error) {
 	return h.manager.handleFilePushRequest(body)
 }
 
 func (h *tcpRPCHandler) invoke(ctx context.Context, msgID uint32, reqID uint32, body []byte) (respBody []byte, err error) {
-	// drain 期间拒绝新调用，等待 agent 停止投递（对齐 C# 参考实现）。
+	// Reject new calls during drain and wait for the agent to stop delivering (aligned with the C# reference implementation).
 	if h.manager.draining.Load() {
 		errResp := &sdkv1.InvokeResponse{Payload: []byte(`{"error":"provider is draining"}`)}
 		if b, marshalErr := proto.Marshal(errResp); marshalErr == nil {
@@ -665,8 +678,9 @@ func (h *tcpRPCHandler) invoke(ctx context.Context, msgID uint32, reqID uint32, 
 		return nil, fmt.Errorf("function not found: %s", req.FunctionId)
 	}
 
-	// 入站 payload 校验（按函数声明的 input schema）：失败回错误 payload，
-	// 游戏逻辑不会看到非法输入（服务端仍是权威校验方）。
+	// Inbound payload validation (per the function's declared input schema):
+	// on failure an error payload is returned so game logic never sees illegal
+	// input (the server remains the authoritative validator).
 	if err := h.manager.validateInboundPayload(req.FunctionId, req.Payload); err != nil {
 		errResp := &sdkv1.InvokeResponse{Payload: []byte(`{"error":` + jsonString(err.Error()) + `}`)}
 		if b, marshalErr := proto.Marshal(errResp); marshalErr == nil {
@@ -675,9 +689,11 @@ func (h *tcpRPCHandler) invoke(ctx context.Context, msgID uint32, reqID uint32, 
 		return nil, err
 	}
 
-	// OTel 一期传播：metadata trace 字段进 handler 上下文（零侵入，无则原 ctx）；
-	// durable 幂等（GAME-009 D3）经同一 metadata 携带 operationId，游戏侧用
-	// OperationIDFromContext 取出后原样回传信封。
+	// OTel phase-one propagation: metadata trace fields go into the handler
+	// context (zero intrusion; the original ctx when absent); durable
+	// idempotency (GAME-009 D3) carries operationId through the same metadata,
+	// and the game side reads it with OperationIDFromContext and echoes it back
+	// in the envelope.
 	ctx = WithTraceMetadata(ctx, req.GetMetadata())
 	ctx = WithOperationID(ctx, req.GetMetadata()[MetadataOperationID])
 	result, err := handler(ctx, req.Payload)
@@ -691,7 +707,7 @@ func (h *tcpRPCHandler) invoke(ctx context.Context, msgID uint32, reqID uint32, 
 	return proto.Marshal(resp)
 }
 
-// jsonString 序列化为 JSON 字符串字面量（含引号），用于拼接错误 payload。
+// jsonString serializes s into a JSON string literal (with quotes), used to assemble error payloads.
 func jsonString(s string) string {
 	b, err := json.Marshal(s)
 	if err != nil {
@@ -700,9 +716,11 @@ func jsonString(s string) string {
 	return string(b)
 }
 
-// validateInboundPayload 按 ProviderFunctionDescriptor 声明的 input schema
-// 校验入站 payload。未开启开关 / 未找到描述符 / schema 为空 / schema 或
-// payload 非法 JSON 时跳过（服务端仍是权威校验方）；编译结果按函数缓存。
+// validateInboundPayload validates the inbound payload against the input
+// schema declared by ProviderFunctionDescriptor. It is skipped when the switch
+// is off / no descriptor is found / the schema is empty / the schema or the
+// payload is invalid JSON (the server remains the authoritative validator);
+// compiled results are cached per function.
 func (m *TCPManager) validateInboundPayload(functionID string, payload []byte) error {
 	if !m.config.ValidateInputPayloads {
 		return nil
@@ -722,7 +740,7 @@ func (m *TCPManager) validateInboundPayload(functionID string, payload []byte) e
 
 	var schemaDoc interface{}
 	if err := json.Unmarshal([]byte(schemaRaw), &schemaDoc); err != nil {
-		// 非法 schema 不在 provider 侧报错（注册校验负责），跳过
+		// An invalid schema does not error on the provider side (registration validation is responsible); skip
 		return nil
 	}
 
@@ -734,7 +752,7 @@ func (m *TCPManager) validateInboundPayload(functionID string, payload []byte) e
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft7)
 	if err := compiler.AddResource("schema.json", schemaDoc); err != nil {
-		// 编译失败视为 schema 缺陷，跳过（与非法 schema 同策略）
+		// Compile failure is treated as a schema defect and skipped (same policy as an invalid schema)
 		return nil
 	}
 	sch, err := compiler.Compile("schema.json")
@@ -761,12 +779,12 @@ func (h *tcpRPCHandler) startTask(ctx context.Context, msgID uint32, reqID uint3
 		return nil, fmt.Errorf("function not found: %s", req.FunctionId)
 	}
 
-	// 入站 payload 校验（同 invoke）：失败回错误给 agent，任务不启动。
+	// Inbound payload validation (same as invoke): on failure the error goes back to the agent and the task is not started.
 	if err := h.manager.validateInboundPayload(req.FunctionId, req.Payload); err != nil {
 		return nil, err
 	}
 
-	// OTel 一期传播：任务 handler 上下文同样可读 trace 字段
+	// OTel phase-one propagation: the task handler context can read the trace fields as well
 	taskCtx, cancel := context.WithCancel(WithTraceMetadata(ctx, req.GetMetadata()))
 
 	// Generate new task ID

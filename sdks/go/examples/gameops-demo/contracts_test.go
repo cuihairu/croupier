@@ -67,7 +67,7 @@ func TestGameOpsLifecycleWriteThenRead(t *testing.T) {
 		t.Fatalf("player.get mismatch: %+v", got)
 	}
 
-	// 缺发货 → 补发（对账转一致）
+	// Missing shipment → re-credit (reconciliation converges to match)
 	order8Raw, _ := store.orderGet(contextTODO(), mustJSON(t, map[string]any{"orderNo": "2026102308"}))
 	var order8 map[string]any
 	_ = json.Unmarshal(order8Raw, &order8)
@@ -82,12 +82,13 @@ func TestGameOpsLifecycleWriteThenRead(t *testing.T) {
 		t.Fatalf("order-8 after recredit: %+v", after)
 	}
 
-	// 补发幂等：已发货再补发必须显式拒绝。
+	// Re-credit idempotency: crediting an already-credited order must be
+	// explicitly rejected.
 	if err := invokeHandlerErr(t, store, "order.recredit", map[string]any{"orderNo": "2026102308", "reason": "重复"}); err == nil || !strings.Contains(err.Error(), "already_credited") {
 		t.Fatalf("re-credit should reject idempotently, got %v", err)
 	}
 
-	// 封禁 → 解封（封禁表回读）。
+	// Ban → unban (read back from the ban table).
 	createdBan := invokeHandler(t, store, "ban.create", map[string]any{"playerId": "20001", "durationHours": 24, "reason": "cheating"})
 	banID := createdBan["id"].(string)
 	banRaw, _ := store.banGet(contextTODO(), mustJSON(t, map[string]any{"id": banID}))
@@ -104,7 +105,8 @@ func TestGameOpsLifecycleWriteThenRead(t *testing.T) {
 		t.Fatalf("ban after unban status=%v", ban["status"])
 	}
 
-	// 部分失败重试只清失败计数、`sent` 后可回读。
+	// Retrying partial failures only clears the failed count and is readable
+	// back after `sent`.
 	invokeHandler(t, store, "mail_task.retry_failed", map[string]any{"id": "task-mail-1002"})
 	task := store.taskByIDLocked("task-mail-1002")
 	if task.FailedCount != 0 || task.SentCount != 9 || task.Status != "sent" {
@@ -114,7 +116,8 @@ func TestGameOpsLifecycleWriteThenRead(t *testing.T) {
 		t.Fatal("retry with no failed targets must be rejected")
 	}
 
-	// 活动发布新版本 → 详情版本历史出现 v3 记录。
+	// Publishing a new activity version → the detail version history gains a
+	// v3 record.
 	invokeHandler(t, store, "activity.publish_version", map[string]any{"id": "act-4002", "note": "v4 walkthrough"})
 	act := store.activityByIDLocked("act-4002")
 	if act.CurrentVersion != 4 || act.Status != "published" {
@@ -152,9 +155,10 @@ func TestRegisterGameOpsFunctions_ClientRejects(t *testing.T) {
 }
 
 func TestGameOpsDescriptorCanonicalIDsAccepted(t *testing.T) {
-	// 注册链把 function_id 归一为小写稳定键；模板 PageSpec 与 demo 契约必须
-	// 使用同一组小写 ID（player.batchban / player.batchunban / player.batchrecharge），
-	// 否则发布校验在 functions 精确匹配上失败。
+	// The registration chain normalizes function_id into lowercase stable
+	// keys; the template PageSpec and the demo contract must use the same set
+	// of lowercase IDs (player.batchban / player.batchunban / player.batchrecharge),
+	// otherwise publish validation fails on the exact functions match.
 	store := newGameOpsStore()
 	for _, def := range gameOpsFunctionDefinitions(store) {
 		if def.desc.ID == "player.batchban" || def.desc.ID == "player.batchunban" || def.desc.ID == "player.batchrecharge" {

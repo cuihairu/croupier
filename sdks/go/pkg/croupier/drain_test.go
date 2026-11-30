@@ -15,15 +15,17 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier/protocol"
 )
 
-// drain 请求：置位状态、立即回空确认、幂等；drain 期间新 Invoke 被拒。
+// Drain request: sets the state, immediately acks empty, idempotent; new
+// Invoke calls are rejected while draining.
 func TestDrainHandler_AcksIdempotentAndRejectsInvoke(t *testing.T) {
 	handler := newTestRPCHandler(t)
 	handler.manager.handlers["test.fn"] = func(ctx context.Context, payload []byte) ([]byte, error) {
 		return []byte(`{}`), nil
 	}
 
-	// 占住在途计数：handleDrain 会在后台启动 drainAndRecover，在途清零后
-	// draining 被异步清除——不占住的话断言与恢复 goroutine 产生调度竞争。
+	// Pin the in-flight counter: handleDrain starts drainAndRecover in the
+	// background and clears draining asynchronously — without pinning, the
+	// assertions race with the recovery goroutine's scheduling.
 	handler.manager.inflightCalls.Add(1)
 	releaseInflight := func() {
 		handler.manager.inflightCalls.Add(-1)
@@ -46,12 +48,13 @@ func TestDrainHandler_AcksIdempotentAndRejectsInvoke(t *testing.T) {
 		t.Fatal("draining must be set after first drain request")
 	}
 
-	// 幂等：重复 drain 不重复触发恢复
+	// Idempotent: a repeated drain must not re-trigger recovery
 	if _, err := handler.handleDrain(context.Background(), protocol.MsgProviderDrainRequest, 2, drainReq); err != nil {
 		t.Fatalf("idempotent drain: %v", err)
 	}
 
-	// drain 期间新 Invoke 被拒：返回 provider is draining 错误 payload，handler 不执行
+	// New Invoke calls are rejected during drain: the payload carries the
+	// provider is draining error and the handler does not run
 	called := false
 	handler.manager.handlers["test.fn"] = func(ctx context.Context, payload []byte) ([]byte, error) {
 		called = true
@@ -73,7 +76,8 @@ func TestDrainHandler_AcksIdempotentAndRejectsInvoke(t *testing.T) {
 		t.Fatalf("unexpected draining payload: %s", resp.Payload)
 	}
 
-	// 恢复等待在途为 0 后 handleDisconnect：无 onDisconnect、Reconnect nil → 断开
+	// Recovery waits for in-flight to reach 0, then handleDisconnect: no
+	// onDisconnect and nil Reconnect → disconnect
 	if handler.manager.config.Reconnect != nil && handler.manager.config.Reconnect.Enabled {
 		handler.manager.config.Reconnect.Enabled = false
 	}
@@ -84,7 +88,7 @@ func TestDrainHandler_AcksIdempotentAndRejectsInvoke(t *testing.T) {
 	}
 }
 
-// 在途计数：invoke 期间 inflight>0，drainAndRecover 等待其清零。
+// In-flight count: inflight>0 while an invoke runs; drainAndRecover waits for it to drain to zero.
 func TestDrain_WaitsForInflightCalls(t *testing.T) {
 	handler := newTestRPCHandler(t)
 	handler.manager.config.Reconnect = nil
@@ -98,7 +102,7 @@ func TestDrain_WaitsForInflightCalls(t *testing.T) {
 		defer close(done)
 		_, _ = handler.invoke(context.Background(), protocol.MsgInvokeRequest, 1, mustMarshal(t, &sdkv1.InvokeRequest{FunctionId: "slow.fn"}))
 	}()
-	time.Sleep(50 * time.Millisecond) // 等 invoke 进入 handler
+	time.Sleep(50 * time.Millisecond) // wait for invoke to enter the handler
 	if n := handler.manager.inflightCalls.Load(); n != 1 {
 		t.Fatalf("inflight = %d, want 1", n)
 	}
@@ -122,7 +126,7 @@ func TestDrain_WaitsForInflightCalls(t *testing.T) {
 	}
 }
 
-// drain 后经 handleDisconnect 触发 onDisconnect（对齐既有重连编排入口）。
+// After drain, handleDisconnect fires onDisconnect (aligning with the existing reconnect orchestration entry).
 func TestDrain_FiresOnDisconnectForReconnect(t *testing.T) {
 	handler := newTestRPCHandler(t)
 	handler.manager.config.Reconnect = &ReconnectConfig{Enabled: true}
@@ -147,8 +151,9 @@ func mustMarshal(t *testing.T, m proto.Message) []byte {
 	return b
 }
 
-// 单线程游戏服兼容模式：InboundWorkers=1 时入站业务车道只有 1 个 worker
-// （handler 串行执行、互不并发）；心跳走控制车道不受影响。
+// Single-threaded game server compatibility mode: with InboundWorkers=1 the inbound
+// business lane has just 1 worker (handlers run serially, never concurrently);
+// heartbeats use the control lane and are unaffected.
 func TestInboundWorkers_SerialMode(t *testing.T) {
 	cfg := DefaultClientConfig()
 	cfg.InboundWorkers = 1
@@ -157,7 +162,7 @@ func TestInboundWorkers_SerialMode(t *testing.T) {
 		t.Fatalf("NewTCPManager: %v", err)
 	}
 	m := manager.(*TCPManager)
-	// 未连接时 inbox 未创建；直接校验 transport 配置传递链
+	// The inbox is not created while disconnected; verify the transport config handoff chain directly
 	if m.config.InboundWorkers != 1 {
 		t.Fatalf("config.InboundWorkers = %d, want 1", m.config.InboundWorkers)
 	}

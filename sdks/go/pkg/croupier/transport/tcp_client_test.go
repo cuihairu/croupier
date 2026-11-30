@@ -71,8 +71,9 @@ func TestNewTCPClient_InvalidAddress(t *testing.T) {
 		},
 		{
 			name: "non-existent host",
-			// 不依赖 DNS（fake-ip 环境会把不存在域名解析成代理地址导致
-			// 拨号「成功」）；用本机保留端口确保 connection refused。
+			// No DNS dependency (a fake-ip environment resolves nonexistent
+			// hostnames into proxy addresses, making the dial "succeed");
+			// use a local reserved port to guarantee connection refused.
 			address:     "127.0.0.1:1",
 			expectError: true,
 		},
@@ -803,8 +804,10 @@ func TestTCPClient_RejectsUnsupportedVersionAndKeepsSession(t *testing.T) {
 	}
 }
 
-// 不兼容版本的响应帧不得静默丢弃：等待中的 Call 必须被显式唤醒并拿到
-// 版本错误，而不是干等上下文超时且无从得知版本问题。
+// A response frame with an incompatible version must not be silently dropped:
+// the pending Call must be explicitly woken up and receive the version error,
+// instead of waiting until the context times out with no clue about the
+// version problem.
 func TestTCPClient_UnsupportedVersionResponseFailsPendingCall(t *testing.T) {
 	t.Parallel()
 
@@ -823,7 +826,7 @@ func TestTCPClient_UnsupportedVersionResponseFailsPendingCall(t *testing.T) {
 		}
 		defer func() { _ = conn.Close() }()
 
-		// 1) 读客户端请求，取其 reqID。
+		// 1) Read the client request and extract its reqID.
 		hdr := make([]byte, 4)
 		if _, err := io.ReadFull(conn, hdr); err != nil {
 			serverErr <- err
@@ -840,7 +843,7 @@ func TestTCPClient_UnsupportedVersionResponseFailsPendingCall(t *testing.T) {
 			return
 		}
 
-		// 2) 回一个不兼容版本的响应帧（version 2）。
+		// 2) Reply with a response frame of an incompatible version (version 2).
 		bad := protocol.NewMessageBody(protocol.MsgHeartbeatResponse, reqID, nil)
 		bad[0] = protocol.Version1 + 1
 		frame := make([]byte, 4+len(bad))
@@ -851,7 +854,8 @@ func TestTCPClient_UnsupportedVersionResponseFailsPendingCall(t *testing.T) {
 			return
 		}
 
-		// 3) 等待客户端在错误路径上主动断开（Call 失败后测试收尾）。
+		// 3) Wait for the client to actively disconnect on the error path
+		// (test wrap-up after the Call fails).
 		serverErr <- nil
 	}()
 
@@ -895,7 +899,8 @@ func TestTCPClient_UnsupportedVersionResponseFailsPendingCall(t *testing.T) {
 			t.Fatalf("server assertion failed: %v", err)
 		}
 	case <-time.After(2 * time.Second):
-		// 服务端断言已无阻塞点，超时仅收尾。
+		// The server assertions have no blocking points left; the timeout is
+		// wrap-up only.
 	}
 }
 

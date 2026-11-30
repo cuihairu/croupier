@@ -16,7 +16,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// F：控制面 manifest 上传——buildManifest 构建与 best-effort 上传。
+// F: control-plane manifest upload — buildManifest construction and
+// best-effort upload.
 func TestTCPManager_BuildManifest(t *testing.T) {
 	config := ClientConfig{
 		ProviderLang: "go",
@@ -41,7 +42,7 @@ func TestTCPManager_BuildManifest(t *testing.T) {
 			InputSchema:  `{"type":"object","properties":{"id":{"type":"string"}}}`,
 			OutputSchema: `{"type":"object"}`,
 		},
-		{Id: "  "}, // 空 id 跳过
+		{Id: "  "}, // empty id is skipped
 	}
 
 	manifest := m.buildManifest("go-1", "2.0.0", m.functions)
@@ -59,7 +60,7 @@ func TestTCPManager_BuildManifest(t *testing.T) {
 	if functions[0]["id"] != "player.ban" {
 		t.Fatalf("unexpected function: %+v", functions[0])
 	}
-	// schema 以原生 JSON 对象进入 manifest（非字符串）
+	// The schema enters the manifest as a native JSON object (not a string)
 	inputSchema, ok := functions[0]["inputSchema"].(json.RawMessage)
 	if !ok {
 		t.Fatalf("inputSchema should be raw JSON, got %T", functions[0]["inputSchema"])
@@ -71,7 +72,8 @@ func TestTCPManager_BuildManifest(t *testing.T) {
 }
 
 func TestTCPManager_MaybeRegisterCapabilities(t *testing.T) {
-	// 模拟控制面：读一帧（4 字节长度 + 8 字节头 + body），回确认帧
+	// Simulate the control plane: read one frame (4-byte length + 8-byte
+	// header + body), reply with an acknowledgment frame
 	var gotCapabilities bool
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -112,7 +114,7 @@ func TestTCPManager_MaybeRegisterCapabilities(t *testing.T) {
 		if _, ok := manifest["provider"]; ok {
 			gotCapabilities = true
 		}
-		// 回确认帧：响应 msgID + 同 reqID + 空 body
+		// Acknowledgment frame: response msgID + same reqID + empty body
 		respFrame := protocol.NewMessageBody(
 			protocol.GetResponseMsgID(protocol.MsgRegisterCapabilitiesReq),
 			protocol.GetMsgID(frameBody[1:4]),
@@ -147,7 +149,8 @@ func TestTCPManager_MaybeRegisterCapabilities_NoControlAddr(t *testing.T) {
 		t.Fatalf("NewTCPManager: %v", err)
 	}
 	m := manager.(*TCPManager)
-	// 未配置 ControlAddr：应直接返回（无连接、无 panic）
+	// ControlAddr not configured: should return immediately (no connection,
+	// no panic)
 	m.maybeRegisterCapabilities("go-1", "2.0.0", m.functions)
 	if strings.TrimSpace(m.config.ControlAddr) != "" {
 		t.Fatal("expected empty ControlAddr")

@@ -13,7 +13,8 @@ import (
 
 const exampleServerAddr = "127.0.0.1:18780"
 
-// exampleMainPortFree 探测示例硬编码的 Server 地址是否可用。
+// exampleMainPortFree probes whether the Server address hardcoded in the
+// example is reachable.
 func exampleMainPortFree(t *testing.T) bool {
 	t.Helper()
 	ln, err := net.Listen("tcp", exampleServerAddr)
@@ -24,8 +25,10 @@ func exampleMainPortFree(t *testing.T) bool {
 	return true
 }
 
-// main() 的失败路径：runScenario 对不可达端口报错，main 走 log.Fatalf。
-// os.Exit 无法在同进程内验证，放到子进程中执行。
+// Failure path of main(): runScenario reports an error for an
+// unreachable port and main goes through log.Fatalf.
+// os.Exit cannot be verified inside the same process, so it is run in a
+// child process.
 func TestExampleMainServerDownExits(t *testing.T) {
 	if os.Getenv("EXAMPLE_HTTP_INVOKER_CHILD") == "1" {
 		main()
@@ -45,7 +48,8 @@ func TestExampleMainServerDownExits(t *testing.T) {
 	}
 }
 
-// main() 的成功路径：在硬编码端口上起一个最小 Server HTTP API。
+// Success path of main(): start a minimal Server HTTP API on the
+// hardcoded port.
 func TestExampleMainSucceeds(t *testing.T) {
 	if !exampleMainPortFree(t) {
 		t.Skipf("port %s occupied; cannot exercise happy-path main", exampleServerAddr)

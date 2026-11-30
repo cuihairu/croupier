@@ -41,22 +41,25 @@ type TCPClient struct {
 	// negotiation locks the per-connection frame version (AUD-101): the
 	// first supported inbound frame wins, outbound frames carry it.
 	negotiation *protocol.Negotiation
-	// dead 在 receiveLoop 退出（连接死亡）后置位；晚于 failAllPending
-	// 到达的 Call 依赖它立即失败，否则只能等 ctx/deadline。
+	// dead is set once receiveLoop exits (connection dead); Calls arriving
+	// after failAllPending rely on it to fail immediately, otherwise they
+	// can only wait on ctx/deadline.
 	dead bool
 
-	// inbound 队列与固定 worker 池：读循环永不执行业务逻辑（串行处理
-	// 会导致头部阻塞——一个慢 handler 卡住整条连接的所有请求）。
+	// inbound queue and fixed worker pool: the read loop never runs business
+	// logic (serial processing would cause head-of-line blocking — one slow
+	// handler stalls every request on the connection).
 	inbox   chan inboundTask
 	inboxWg sync.WaitGroup
 
-	// 系统车道（双车道派发）：控制请求（心跳/注册/drain）专用队列与
-	// worker，与业务队列容量隔离——业务过载时会话仍存活。
+	// system lane (dual-lane dispatch): a dedicated queue and worker for
+	// control requests (heartbeat/register/drain), capacity-isolated from the
+	// business queue — the session stays alive under business overload.
 	ctrlInbox chan inboundTask
 	ctrlWg    sync.WaitGroup
 }
 
-// inboundTask 是一个待处理的 Agent 入站请求。
+// inboundTask is a pending inbound request from the Agent.
 type inboundTask struct {
 	msgID uint32
 	reqID uint32
@@ -66,7 +69,8 @@ type inboundTask struct {
 type responseTuple struct {
 	msgID uint32
 	body  []byte
-	// err 非空表示连接已死、响应永不可达（failAllPending 注入）。
+	// err non-nil means the connection is dead and the response can never
+	// arrive (injected by failAllPending).
 	err error
 }
 
@@ -80,8 +84,9 @@ func NewTCPClient(config *Config) (*TCPClient, error) {
 	if host == "" || port == 0 {
 		// Parse from Address (expected format: "host:port" or "tcp://host:port")
 		addr := config.Address
-		// 前缀剥离：长度必须与字面量一致（"tls+tcp://" 是 10 字节，此前
-		// 按 9 字节比较导致条件永假、前缀永不被剥离、拨号必然失败）。
+		// Prefix stripping: the length must match the literal ("tls+tcp://" is
+		// 10 bytes; an earlier 9-byte comparison made the condition always
+		// false, so the prefix was never stripped and dialing always failed).
 		if strings.HasPrefix(addr, "tcp://") {
 			addr = strings.TrimPrefix(addr, "tcp://")
 		} else if strings.HasPrefix(addr, "tls+tcp://") {
@@ -130,8 +135,10 @@ func NewTCPClient(config *Config) (*TCPClient, error) {
 		negotiation: protocol.NewNegotiation(),
 	}
 
-	// 入站 worker 池：读循环只投递，业务处理由固定 worker 并发执行。
-	// 有界队列满时立即回错误帧（Agent 侧 failover 接管），内存不积累。
+	// Inbound worker pool: the read loop only enqueues; business handling runs
+	// concurrently on fixed workers. When the bounded queue is full, an error
+	// frame is returned immediately (Agent-side failover takes over) and no
+	// memory accumulates.
 	if config.InboundHandler != nil {
 		workers := config.InboundWorkers
 		if workers <= 0 {
@@ -142,7 +149,7 @@ func NewTCPClient(config *Config) (*TCPClient, error) {
 		}
 		qlen := config.InboundQLen
 		if qlen <= 0 {
-			// 队列容量与 worker 数成比例：突发吸收 4 轮 worker 满载
+			// Queue capacity scales with worker count: absorbs bursts worth 4 rounds of full workers
 			qlen = workers * 4
 		}
 		client.inbox = make(chan inboundTask, qlen)
@@ -151,8 +158,9 @@ func NewTCPClient(config *Config) (*TCPClient, error) {
 			go client.inboundWorker()
 		}
 
-		// 系统车道：控制请求专用小队列 + 单 worker（控制 handler 廉价），
-		// 永不 reject——业务队列打满时心跳/摘流照常可达。
+		// System lane: small dedicated queue + single worker for control
+		// requests (control handlers are cheap); never rejected — heartbeat
+		// and drain remain reachable even when the business queue is full.
 		client.ctrlInbox = make(chan inboundTask, 64)
 		client.ctrlWg.Add(1)
 		go client.ctrlWorker()
@@ -165,14 +173,15 @@ func NewTCPClient(config *Config) (*TCPClient, error) {
 	return client, nil
 }
 
-// inboundWorker 消费入站队列：执行 handler 并回写响应帧。
-// handler 错误仍回错误响应（原同步版语义，不吞错误）。
+// inboundWorker consumes the inbound queue: runs the handler and writes back
+// the response frame. Handler errors still get an error response (same
+// semantics as the original synchronous version; errors are not swallowed).
 func (c *TCPClient) inboundWorker() {
 	defer c.inboxWg.Done()
 	for task := range c.inbox {
 		respBody, err := c.inbound(context.Background(), task.msgID, task.reqID, task.body)
 		if err != nil {
-			// 失败也要答 Agent：否则对端阻塞到超时且无诊断。
+			// Even on failure the Agent must be answered: otherwise the peer blocks until timeout with no diagnostics.
 			if task.msgID == protocol.MsgInvokeRequest {
 				errResp := &sdkv1.InvokeResponse{
 					Payload: []byte(`{"error":` + strconv.Quote(err.Error()) + `}`),
@@ -192,10 +201,13 @@ func (c *TCPClient) inboundWorker() {
 	}
 }
 
-// writeResponseFrame 以写锁保护回写响应帧（worker 并发安全）。
-// C-013：写错误不再丢弃——写失败意味着对端已断连，立即 failAllPending
-// 令在途 Call 以 errConnectionClosed 失败（读循环侧迟早也会触发，此处提前），
-// 并把错误回传调用方记录。
+// writeResponseFrame guards response frame writes with the write lock (safe
+// under worker concurrency).
+// C-013: write errors are no longer discarded — a write failure means the
+// peer has disconnected; failAllPending immediately fails in-flight Calls
+// with errConnectionClosed (the read-loop side would trigger this sooner or
+// later anyway; here it happens earlier), and the error is returned to the
+// caller for logging.
 func (c *TCPClient) writeResponseFrame(msgID uint32, reqID uint32, respBody []byte) error {
 	return c.writeResponseFrameVersion(msgID, reqID, respBody, c.negotiation.Version())
 }
@@ -258,8 +270,9 @@ func parseHostPort(addr string) (string, int, error) {
 
 // Call sends a request and waits for the response.
 func (c *TCPClient) Call(ctx context.Context, msgID uint32, reqBody []byte) (respMsgID uint32, respBody []byte, err error) {
-	// 连接已死（receiveLoop 已退出）时立即失败；不检查则本调用会在
-	// failAllPending 之后注册 pending，再无人唤醒。
+	// Fail immediately when the connection is dead (receiveLoop has exited);
+	// without this check the call would register its pending entry after
+	// failAllPending and never be woken up.
 	c.mu.Lock()
 	if c.dead {
 		c.mu.Unlock()
@@ -334,9 +347,10 @@ func (c *TCPClient) SetOnClose(fn func(err error)) {
 // receiveLoop receives frames from the connection and routes them to pending requests.
 func (c *TCPClient) receiveLoop() {
 	defer c.readLoopWg.Done()
-	// 连接死亡时所有在途 Call 的响应永远不会到达；必须显式失败，
-	// 否则等待方阻塞到 ctx deadline（context.Background() 的调用方
-	// 如 RegisterWithAgent 会永久挂起）。
+	// When the connection dies, responses for all in-flight Calls never
+	// arrive; they must be failed explicitly, otherwise waiters block until
+	// their ctx deadline (callers using context.Background(), such as
+	// RegisterWithAgent, would hang forever).
 	defer c.failAllPending()
 	defer c.notifyClose()
 
@@ -381,8 +395,9 @@ func (c *TCPClient) receiveLoop() {
 
 		version := payload[0]
 		if !c.negotiation.Accepts(version) {
-			// N-1 兼容：不兼容版本拒绝该请求并保留会话，而非硬断开。
-			// 只有请求帧回错误响应；响应/事件帧无法回。
+			// N-1 compatibility: reject the request on an incompatible version
+			// and keep the session instead of hard-disconnecting.
+			// Only request frames get an error response; response/event frames cannot be replied to.
 			msgID := protocol.GetMsgID(payload[1:4])
 			reqID := binary.BigEndian.Uint32(payload[4:8])
 			if protocol.IsRequest(msgID) {
@@ -390,14 +405,16 @@ func (c *TCPClient) receiveLoop() {
 					Payload: []byte(fmt.Sprintf(`{"error":"unsupported protocol version: %d","supportedVersions":%s}`, version, supportedVersionsJSON())),
 				}
 				if marshaled, marshalErr := proto.Marshal(errResp); marshalErr == nil {
-					// 拒绝帧以对端提供的版本回写（AUD-101），旧对端才读得到。
+					// Rejection frames are written back with the version the peer offered (AUD-101) so the older peer can read them.
 					if werr := c.writeResponseFrameVersion(msgID, reqID, marshaled, version); werr != nil {
 						slog.Warn("write unsupported-version rejection failed", "version", version, "msg_id", protocol.MsgIDString(msgID), "error", werr)
 					}
 				}
 			} else if protocol.IsResponse(msgID) {
-				// 不兼容版本的响应帧不能静默丢弃——否则等待中的 Call 只能干等
-				// 上下文超时且无从得知版本问题。显式唤醒等待方报版本错误。
+				// Response frames with an incompatible version must not be silently
+				// dropped — otherwise the waiting Call can only sit out the context
+				// timeout, never learning about the version problem. Wake the waiter
+				// explicitly with a version error.
 				c.mu.RLock()
 				ch, ok := c.pending[reqID]
 				c.mu.RUnlock()
@@ -408,9 +425,10 @@ func (c *TCPClient) receiveLoop() {
 					case <-c.closing:
 						return
 					default:
-						// 等待方已取消/超时（通道满、无读者）：丢弃而非阻塞。
-						// 否则重复响应与调用取消交错可卡死接收循环，同连接
-						// 后续请求永远收不到响应。
+						// Waiter already cancelled/timed out (channel full, no reader):
+						// drop instead of blocking. Otherwise interleaved duplicate
+						// responses and call cancellations can wedge the receive loop,
+						// and later requests on the same connection never get responses.
 					}
 				}
 			}
@@ -418,8 +436,10 @@ func (c *TCPClient) receiveLoop() {
 			continue
 		}
 
-		// AUD-101：首条受支持帧锁定连接协商版本；此后偏离已锁版本的帧按
-		// 不支持同规则处理（粘滞）——中途换版本会破坏 reqID 配对语义。
+		// AUD-101: the first supported frame locks the negotiated connection
+		// version; afterwards, frames deviating from the locked version are
+		// handled by the same rule as unsupported (sticky) — switching versions
+		// mid-connection breaks reqID pairing semantics.
 		if _, nerr := c.negotiation.Offer(version); nerr != nil {
 			msgID := protocol.GetMsgID(payload[1:4])
 			reqID := binary.BigEndian.Uint32(payload[4:8])
@@ -433,8 +453,10 @@ func (c *TCPClient) receiveLoop() {
 					}
 				}
 			} else if protocol.IsResponse(msgID) {
-				// 与 unsupported 分支对称：偏离协商版本的响应帧显式唤醒
-				// 等待方报版本冲突，而非让调用方干等上下文超时。
+				// Symmetric with the unsupported branch: response frames deviating
+				// from the negotiated version wake the waiter explicitly with a
+				// version conflict instead of leaving the caller to sit out the
+				// context timeout.
 				c.mu.RLock()
 				ch, ok := c.pending[reqID]
 				c.mu.RUnlock()
@@ -474,27 +496,34 @@ func (c *TCPClient) receiveLoop() {
 			case <-c.closing:
 				return
 			default:
-				// 等待方已取消/超时（通道满、无读者）：丢弃而非阻塞。
-				// 重复响应与调用取消交错时阻塞会把接收循环永久卡住，
-				// 同连接后续所有请求都无法收到响应。
+				// Waiter already cancelled/timed out (channel full, no reader):
+				// drop instead of blocking. Blocking when duplicate responses and
+				// call cancellations interleave would wedge the receive loop
+				// permanently; every later request on the same connection would
+				// never receive a response.
 			}
 		}
 	}
 }
 
-// handleInboundRequest 把入站请求投递到对应车道（读循环永不执行
-// 业务逻辑——串行处理会让一个慢 handler 卡住整条连接的所有请求）。
-// 双车道：控制请求（心跳/注册/会话控制/drain）走系统车道（专用队列，
-// 永不 reject——业务队列打满时会话仍存活、摘流可达）；业务请求队列
-// 满时立即回 busy 错误帧，让 Agent 侧 failover 接管而不是排队积压内存。
+// handleInboundRequest dispatches inbound requests to the proper lane (the
+// read loop never runs business logic — serial processing would let one slow
+// handler stall every request on the connection).
+// Dual lanes: control requests (heartbeat/register/session control/drain) go
+// through the system lane (dedicated queue, never rejected — the session
+// stays alive and drain stays reachable when the business queue is full);
+// when the business request queue is full, a busy error frame is returned
+// immediately so Agent-side failover takes over instead of requests piling
+// up in memory.
 func (c *TCPClient) handleInboundRequest(msgID uint32, reqID uint32, body []byte) {
 	if c.inbound == nil || !protocol.IsRequest(msgID) {
 		return
 	}
 	task := inboundTask{msgID: msgID, reqID: reqID, body: body}
 	if protocol.IsControlRequest(msgID) {
-		// 系统车道：专用 worker 消费。控制 handler 廉价（心跳记账/状态
-		// 翻转）且不得在读循环内联执行（若回 Call 会卡响应读取）。
+		// System lane: consumed by a dedicated worker. Control handlers are
+		// cheap (heartbeat bookkeeping/state flips) and must not run inline in
+		// the read loop (if they call back, response reads would stall).
 		select {
 		case c.ctrlInbox <- task:
 		case <-c.closing:
@@ -504,9 +533,12 @@ func (c *TCPClient) handleInboundRequest(msgID uint32, reqID uint32, body []byte
 	select {
 	case c.inbox <- task:
 	default:
-		// 队列满：回 busy 错误响应（handler 错误同款格式）。busy 是原样
-		// 回给调用方的终态——dispatch 层不因 busy 换实例自动重试（非幂等
-		// 命令防隐式重复执行），是否重试由调用方自行决定（CR-FIX-10）。
+		// Queue full: reply with a busy error response (same format as handler
+		// errors). busy is a terminal state handed back to the caller as-is —
+		// the dispatch layer does not automatically retry on another instance
+		// because of busy (preventing implicit duplicate execution of
+		// non-idempotent commands); whether to retry is up to the caller
+		// (CR-FIX-10).
 		var respBody []byte
 		if msgID == protocol.MsgInvokeRequest {
 			errResp := &sdkv1.InvokeResponse{
@@ -522,14 +554,15 @@ func (c *TCPClient) handleInboundRequest(msgID uint32, reqID uint32, body []byte
 	}
 }
 
-// ctrlWorker 消费系统车道：执行控制 handler 并回写响应帧。
-// 与业务 worker 同款 range 退出语义——Close 在读循环退出后关闭队列。
+// ctrlWorker consumes the system lane: runs the control handler and writes
+// back the response frame. Same range-based exit semantics as the business
+// workers — Close closes the queue after the read loop exits.
 func (c *TCPClient) ctrlWorker() {
 	defer c.ctrlWg.Done()
 	for task := range c.ctrlInbox {
 		respBody, err := c.inbound(context.Background(), task.msgID, task.reqID, task.body)
 		if err != nil {
-			// 失败也要答对端：否则 Agent 心跳判定超时且无诊断。
+			// Even on failure the peer must be answered: otherwise the Agent's heartbeat is judged timed out with no diagnostics.
 			slog.Warn("control handler error", "msg_id", protocol.MsgIDString(task.msgID), "error", err)
 		}
 		if werr := c.writeResponseFrame(task.msgID, task.reqID, respBody); werr != nil {
@@ -560,13 +593,14 @@ func (c *TCPClient) Close() error {
 		close(c.closing)
 		closeErr = c.conn.Close()
 		c.readLoopWg.Wait()
-		// 收编入站 worker：关闭队列（可能已有缓冲任务，worker 会快速
-		// 失败——连接已死写不出去），等待全部退出避免协程泄漏。
+		// Reap inbound workers: close the queues (there may already be buffered
+		// tasks; workers fail fast — the connection is dead and nothing can be
+		// written out) and wait for all of them to exit to avoid goroutine leaks.
 		if c.inbox != nil {
 			close(c.inbox)
 			c.inboxWg.Wait()
 		}
-		// 系统车道同款收编（读循环已退出，无并发发送方，close 安全）。
+		// The system lane is reaped the same way (the read loop has exited, no concurrent senders, close is safe).
 		if c.ctrlInbox != nil {
 			close(c.ctrlInbox)
 			c.ctrlWg.Wait()

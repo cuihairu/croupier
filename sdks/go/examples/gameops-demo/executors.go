@@ -277,7 +277,8 @@ func (s *gameOpsStore) playerBatchRecharge(_ context.Context, payload []byte) ([
 }
 
 func (s *gameOpsStore) playerMail(_ context.Context, payload []byte) ([]byte, error) {
-	// 只落操作记录；邮件正文由真实邮件服务投递（demo 收件箱不单独建模）。
+	// Only record the operation; the mail body is delivered by the real mail
+	// service (the demo does not model a separate inbox).
 	m, err := decodePayload(payload)
 	if err != nil {
 		return nil, err
@@ -369,8 +370,9 @@ func (s *gameOpsStore) mailTaskCreate(_ context.Context, payload []byte) ([]byte
 	if taskType != "compensation" {
 		taskType = "mail"
 	}
-	// 补偿默认单目标（与 Web demo 口径 1 一致），邮件默认 26；多人补偿由
-	// 下方 targetPlayerIds 唯一数覆盖（D2 批量场景）。
+	// Compensation defaults to a single target (matching Web demo convention 1),
+	// mail to 26; multi-player compensation is overridden by the unique count of
+	// targetPlayerIds below (D2 batch scenario).
 	targetCount := 26
 	if taskType == "compensation" {
 		targetCount = 1
@@ -392,11 +394,15 @@ func (s *gameOpsStore) mailTaskCreate(_ context.Context, payload []byte) ([]byte
 	if receiverRange == "" {
 		receiverRange = "all"
 	}
-	// 指定玩家补偿支持多人目标（D2 批量补偿场景）：targetPlayerIds 为目标
-	// 快照数组，按唯一玩家数计算目标人数与补偿总量；单值 targetPlayerId 保留
-	// 兼容。审核发现：players 范围但无任何目标标识（数组与单值皆空）时
-	// fail-closed 拒绝——不允许落「声明 1 个目标但无目标标识」的失真快照。
-	// 邮件按既有口径 26（全服/区服），补偿默认单目标 1（Web demo 口径）。
+	// Named-player compensation supports multiple targets (D2 batch
+	// compensation scenario): targetPlayerIds is the target snapshot array, and
+	// the target count and total compensation are computed from the unique
+	// player count; the single-value targetPlayerId is kept for compatibility.
+	// Review finding: when the range is players but no target identifier exists
+	// (both the array and the single value are empty), fail closed — no
+	// distorted snapshot claiming 1 target with no target identifier.
+	// Mail keeps the existing convention of 26 (all servers/server), and
+	// compensation defaults to a single target of 1 (Web demo convention).
 	targetPlayerIDs := make([]string, 0)
 	if taskType == "compensation" && receiverRange == "players" {
 		if ids := valueStringSlice(m, "targetPlayerIds"); len(ids) > 0 {
@@ -539,9 +545,11 @@ func (s *gameOpsStore) reportGenerate(ctx context.Context, payload []byte) ([]by
 		return nil, fmt.Errorf("report_generate_cancelled: %w", ctx.Err())
 	case <-timer.C:
 	}
-	// 取消与 timer 同时就绪的窗口已闭合：timer 分支命中后若 ctx 已取消，
-	// 取消优先——不记录 run（delayMs=0 与取消竞态不再随机记录，闭合「取消
-	// 绝不记录」语义）。
+	// The window where cancellation and the timer become ready simultaneously is
+	// closed: if the timer branch fires while ctx is already cancelled,
+	// cancellation takes priority and no run is recorded (the delayMs=0 vs
+	// cancel race no longer records randomly, closing the "cancel never
+	// records" semantics).
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("report_generate_cancelled: %w", err)
 	}

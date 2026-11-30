@@ -9,8 +9,9 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier/protocol"
 )
 
-// receiveLoop 收到超过 maxFrameBytes 的帧长度头时应立即退出并触发 onClose，
-// 而不是尝试分配超大缓冲。
+// When receiveLoop reads a frame-length header exceeding maxFrameBytes it
+// must exit immediately and trigger onClose,
+// instead of trying to allocate an oversized buffer.
 func TestReceiveLoopOversizedFrameClosesConnection(t *testing.T) {
 	serverSide, clientSide := net.Pipe()
 	defer func() { _ = serverSide.Close() }()
@@ -35,7 +36,7 @@ func TestReceiveLoopOversizedFrameClosesConnection(t *testing.T) {
 	c.readLoopWg.Add(1)
 	go c.receiveLoop()
 
-	// 写入伪造的超大帧头（maxFrameBytes + 1）。
+	// Write a forged oversized frame header (maxFrameBytes + 1).
 	header := make([]byte, 4)
 	binary.BigEndian.PutUint32(header, maxFrameBytes+1)
 	writeDone := make(chan error, 1)
@@ -55,7 +56,8 @@ func TestReceiveLoopOversizedFrameClosesConnection(t *testing.T) {
 
 	select {
 	case <-closed:
-		// onClose 已触发：读循环因超大帧退出。
+		// onClose fired: the read loop exited because of the oversized
+		// frame.
 	case <-time.After(2 * time.Second):
 		t.Fatal("expected onClose to fire after oversized frame")
 	}

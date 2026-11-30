@@ -33,7 +33,7 @@ func newFilePushManager(t *testing.T, enable bool) *TCPManager {
 	return m
 }
 
-// F：文件下发原语——编解码回路。
+// F: file push primitive -- codec round trip.
 func TestFilePushCodecRoundTrip(t *testing.T) {
 	req := &filePushRequest{
 		transferID:    "t-1",
@@ -69,7 +69,7 @@ func TestFilePushResponseCodec(t *testing.T) {
 	}
 }
 
-// F：安全约束——每条一条用例。
+// F: security constraints -- one test case per rule.
 func TestFilePushValidation(t *testing.T) {
 	validFile := []byte("print('hotfix')")
 	validSha := sha256Hex(validFile)
@@ -118,7 +118,7 @@ func TestFilePushValidation(t *testing.T) {
 	}
 }
 
-// F：落盘行为——原子写 + 暂存目录落点。
+// F: write-to-disk behavior -- atomic write + staging directory placement.
 func TestFilePushWritesToStaging(t *testing.T) {
 	m := newFilePushManager(t, true)
 	fileName := "hotfix.lua"
@@ -133,7 +133,7 @@ func TestFilePushWritesToStaging(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handleFilePushRequest: %v", err)
 	}
-	// 确认帧应包含 ok=true 与暂存路径
+	// The ack frame should contain ok=true and the staged path
 	resp := string(respBody)
 	if !strings.Contains(resp, "hotfix.lua") {
 		t.Fatalf("stored path missing in response: %x", respBody)
@@ -147,7 +147,8 @@ func TestFilePushWritesToStaging(t *testing.T) {
 	}
 }
 
-// F：agent 帧回路——FilePushRequest 帧进、FilePushResponse 帧出。
+// F: agent frame round trip -- FilePushRequest frame in, FilePushResponse
+// frame out.
 func TestFilePushFrameRoundTrip(t *testing.T) {
 	m := newFilePushManager(t, true)
 	data := []byte("code-v2")

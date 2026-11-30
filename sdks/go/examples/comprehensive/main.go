@@ -27,7 +27,7 @@ import (
 func playerBanHandler(ctx context.Context, payload []byte) ([]byte, error) {
 	log.Printf("🔨 执行玩家封禁 - Payload: %s", string(payload))
 
-	// 模拟处理时间
+	// Simulate processing time
 	time.Sleep(100 * time.Millisecond)
 
 	result := map[string]interface{}{
@@ -104,7 +104,7 @@ func utilityHandler(ctx context.Context, payload []byte) ([]byte, error) {
 func demonstrateClientRegistration(client croupier.Client) error {
 	fmt.Println("\n=== 📝 客户端函数注册演示 ===")
 
-	// 1. 注册高风险管理函数
+	// 1. Register the high-risk admin function
 	banDesc := croupier.FunctionDescriptor{
 		ID:         "player.ban",
 		Version:    "1.0.0",
@@ -120,7 +120,7 @@ func demonstrateClientRegistration(client croupier.Client) error {
 	}
 	fmt.Println("✅ 成功注册玩家封禁函数 (高风险)")
 
-	// 2. 注册低风险物品创建函数
+	// 2. Register the low-risk item creation function
 	itemDesc := croupier.FunctionDescriptor{
 		ID:        "item.create",
 		Version:   "1.0.0",
@@ -135,7 +135,7 @@ func demonstrateClientRegistration(client croupier.Client) error {
 	}
 	fmt.Println("✅ 成功注册道具创建函数 (低风险)")
 
-	// 3. 注册中等风险数据操作函数
+	// 3. Register the medium-risk data operation function
 	dataDesc := croupier.FunctionDescriptor{
 		ID:        "player.data",
 		Version:   "1.0.0",
@@ -150,7 +150,7 @@ func demonstrateClientRegistration(client croupier.Client) error {
 	}
 	fmt.Println("✅ 成功注册玩家数据函数 (中等风险)")
 
-	// 4. 注册公会管理函数
+	// 4. Register the guild management function
 	guildDesc := croupier.FunctionDescriptor{
 		ID:        "guild.manage",
 		Version:   "1.0.0",
@@ -165,7 +165,7 @@ func demonstrateClientRegistration(client croupier.Client) error {
 	}
 	fmt.Println("✅ 成功注册公会管理函数")
 
-	// 5. 注册工具函数
+	// 5. Register the utility function
 	utilDesc := croupier.FunctionDescriptor{
 		ID:        "util.process",
 		Version:   "1.0.0",
@@ -187,14 +187,14 @@ func demonstrateClientRegistration(client croupier.Client) error {
 func demonstrateClientLifecycle(client croupier.Client) error {
 	fmt.Println("\n=== 🔄 客户端生命周期演示 ===")
 
-	// 1. 连接到Agent
+	// 1. Connect to the Agent
 	ctx := context.Background()
 	if err := client.Connect(ctx); err != nil {
 		return fmt.Errorf("连接到Agent失败: %w", err)
 	}
 	fmt.Println("✅ 成功连接到Agent")
 
-	// 2. 异步启动服务
+	// 2. Start the service asynchronously
 	fmt.Println("🚀 启动客户端服务...")
 
 	serviceCtx, serviceCancel := context.WithCancel(ctx)
@@ -206,16 +206,16 @@ func demonstrateClientLifecycle(client croupier.Client) error {
 		}
 	}()
 
-	// 让服务运行一段时间
+	// Let the service run for a while
 	fmt.Println("⏳ 服务运行中，等待3秒...")
 	time.Sleep(3 * time.Second)
 
-	// 3. 检查服务状态 (Go SDK目前没有IsServing方法，但我们可以演示其他功能)
+	// 3. Check the service status (the Go SDK has no IsServing method yet, but we can demo other features)
 	fmt.Println("📍 客户端已连接并运行")
 
-	// 4. 优雅停止
+	// 4. Graceful stop
 	fmt.Println("🛑 停止服务...")
-	serviceCancel() // 取消服务上下文
+	serviceCancel() // cancel the service context
 
 	if err := client.Stop(); err != nil {
 		return fmt.Errorf("停止客户端失败: %w", err)
@@ -230,7 +230,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 
 	serverAddr := getenv("CROUPIER_SERVER_URL", "http://127.0.0.1:18780/api/v1")
 
-	// 公共 L3 调用器只访问 Server HTTP API，不直连 Provider TCP。
+	// The public L3 invoker only accesses the Server HTTP API; it does not dial Provider TCP directly.
 	invokerConfig := &croupier.InvokerConfig{
 		Address:        serverAddr,
 		TimeoutSeconds: 30,
@@ -240,13 +240,13 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 	invoker := newInvoker(invokerConfig)
 	defer invoker.Close()
 
-	// 1. 连接
+	// 1. Connect
 	if err := invoker.Connect(ctx); err != nil {
 		return fmt.Errorf("调用器连接失败: %w", err)
 	}
 	fmt.Println("✅ 调用器连接成功")
 
-	// 2. 设置函数schema
+	// 2. Set the function schema
 	banSchema := map[string]interface{}{
 		"type": "object",
 		"properties": map[string]interface{}{
@@ -261,7 +261,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 	}
 	fmt.Println("✅ 设置player.ban函数的验证schema")
 
-	// 3. 同步调用演示
+	// 3. Synchronous invocation demo
 	fmt.Println("\n--- 🔄 同步调用演示 ---")
 	options := croupier.InvokeOptions{
 		IdempotencyKey: generateIdempotencyKey(),
@@ -285,7 +285,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 		fmt.Printf("📞 同步调用结果: %s\n", result)
 	}
 
-	// 4. 启动异步作业
+	// 4. Start an async task
 	fmt.Println("\n--- 🚀 异步作业演示 ---")
 	taskPayload := map[string]interface{}{
 		"type":   "sword",
@@ -315,7 +315,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 			fmt.Printf("📊 当前作业状态: %s (%d%%)\n", status.Status, status.Progress)
 		}
 
-		// 5. 轮询获取 Server 持久化的作业事件
+		// 5. Poll for task events persisted on the Server
 		fmt.Println("📡 监听作业事件...")
 
 		eventChan, err := invoker.StreamTask(ctx, taskID)
@@ -336,7 +336,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 				}
 				fmt.Println()
 
-				// 演示取消作业 (在progress事件时)
+				// Demo task cancellation (on the progress event)
 				if event.EventType == "progress" && !event.Done {
 					fmt.Println("⏹️ 演示取消作业...")
 					if err := invoker.CancelTask(ctx, taskID); err != nil {
@@ -346,7 +346,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 					}
 				}
 
-				// 最多处理5个事件，避免无限循环
+				// Process at most 5 events to avoid an infinite loop
 				if eventCount >= 5 {
 					break
 				}
@@ -354,7 +354,7 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 		}
 	}
 
-	// 6. 关闭调用器
+	// 6. Close the invoker
 	if err := invoker.Close(); err != nil {
 		return fmt.Errorf("关闭调用器失败: %w", err)
 	}
@@ -366,9 +366,9 @@ func demonstrateInvokerInterface(ctx context.Context) error {
 func demonstrateErrorHandling(client croupier.Client) {
 	fmt.Println("\n=== ⚠️ 错误处理演示 ===")
 
-	// 1. 演示重复注册错误
+	// 1. Demo the duplicate registration error
 	desc := croupier.FunctionDescriptor{
-		ID:        "player.ban", // 已经注册过的函数
+		ID:        "player.ban", // an already-registered function
 		Version:   "1.0.0",
 		Resource:  "player",
 		Risk:      "low",
@@ -380,9 +380,9 @@ func demonstrateErrorHandling(client croupier.Client) {
 		fmt.Printf("⚠️ 预期的重复注册错误: %v\n", err)
 	}
 
-	// 2. 演示无效描述符错误
+	// 2. Demo the invalid descriptor error
 	invalidDesc := croupier.FunctionDescriptor{
-		ID:        "", // 空ID
+		ID:        "", // empty ID
 		Version:   "1.0.0",
 		Resource:  "test",
 		Risk:      "low",
@@ -394,7 +394,7 @@ func demonstrateErrorHandling(client croupier.Client) {
 		fmt.Printf("⚠️ 预期的无效描述符错误: %v\n", err)
 	}
 
-	// 3. 演示连接超时处理
+	// 3. Demo connection timeout handling
 	timeoutCtx, cancel := context.WithTimeout(context.Background(), time.Millisecond*10)
 	defer cancel()
 
@@ -408,12 +408,12 @@ func demonstrateErrorHandling(client croupier.Client) {
 func demonstrateConfigurationVariations() error {
 	fmt.Println("\n=== ⚙️ 配置管理演示 ===")
 
-	// 1. 默认配置
+	// 1. Default config
 	defaultConfig := croupier.DefaultClientConfig()
 	fmt.Printf("📋 默认配置: Agent=%s, 环境=%s, 超时=%ds\n",
 		defaultConfig.AgentAddr, defaultConfig.Env, defaultConfig.TimeoutSeconds)
 
-	// 2. 开发环境配置
+	// 2. Development environment config
 	devConfig := &croupier.ClientConfig{
 		AgentAddr:      "localhost:19090",
 		GameID:         "dev-game",
@@ -426,7 +426,7 @@ func demonstrateConfigurationVariations() error {
 	fmt.Printf("📋 开发配置: 游戏=%s, 服务=%s, 不安全连接=%t\n",
 		devConfig.GameID, devConfig.ServiceID, devConfig.Insecure)
 
-	// 3. 生产环境配置
+	// 3. Production environment config
 	prodConfig := &croupier.ClientConfig{
 		AgentAddr:      "agent.prod.example.com:19090",
 		GameID:         "prod-game",
@@ -442,7 +442,7 @@ func demonstrateConfigurationVariations() error {
 	fmt.Printf("📋 生产配置: 地址=%s, TLS启用=%t\n",
 		prodConfig.AgentAddr, !prodConfig.Insecure)
 
-	// 4. 调用器配置
+	// 4. Invoker config
 	invokerConfig := &croupier.InvokerConfig{
 		Address:        "server.example.com:8080",
 		TimeoutSeconds: 45,
@@ -458,7 +458,8 @@ func demonstrateConfigurationVariations() error {
 
 // ==================== Utility Functions ====================
 
-// 可注入缝隙：默认实现与直接调用完全等价，仅用于测试注入故障。
+// Injectable seam: the default implementation is fully equivalent to calling
+// directly; it exists only for fault injection in tests.
 var (
 	newClient = func(config *croupier.ClientConfig) croupier.Client {
 		return croupier.NewClient(config)
@@ -499,7 +500,7 @@ func main() {
 	gameID := getenv("CROUPIER_GAME_ID", "comprehensive-example")
 	serviceID := getenv("CROUPIER_SERVICE_ID", "demo-service-go")
 
-	// 创建客户端配置
+	// Create the client config
 	config := &croupier.ClientConfig{
 		AgentAddr:      agentAddr,
 		GameID:         gameID,
@@ -513,7 +514,7 @@ func main() {
 	fmt.Printf("🔧 配置: 游戏=%s, 环境=%s, 服务=%s\n",
 		config.GameID, config.Env, config.ServiceID)
 
-	// 创建客户端
+	// Create the client
 	client := newClient(config)
 	defer func() {
 		if err := client.Close(); err != nil {
@@ -521,32 +522,32 @@ func main() {
 		}
 	}()
 
-	// 设置优雅关闭
+	// Set up graceful shutdown
 	ctx := setupGracefulShutdown(client)
 
-	// ==== 演示所有客户端接口 ====
+	// ==== Demo all client interfaces ====
 
-	// 1. 配置管理演示
+	// 1. Config management demo
 	if err := demonstrateConfigurationVariationsFn(); err != nil {
 		log.Fatalf("配置演示失败: %v", err)
 	}
 
-	// 2. 函数注册演示
+	// 2. Function registration demo
 	if err := demonstrateClientRegistration(client); err != nil {
 		log.Fatalf("函数注册演示失败: %v", err)
 	}
 
-	// 3. 错误处理演示
+	// 3. Error handling demo
 	demonstrateErrorHandling(client)
 
-	// 4. 客户端生命周期演示
+	// 4. Client lifecycle demo
 	if err := demonstrateClientLifecycle(client); err != nil {
 		log.Fatalf("生命周期演示失败: %v", err)
 	}
 
-	// ==== 演示调用器接口 ====
+	// ==== Demo the invoker interface ====
 
-	// 5. 调用器功能演示
+	// 5. Invoker feature demo
 	if err := demonstrateInvokerInterface(ctx); err != nil {
 		log.Printf("调用器演示失败 (这是正常的，因为没有真实的服务端): %v", err)
 	}

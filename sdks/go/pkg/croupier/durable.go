@@ -1,15 +1,19 @@
 package croupier
 
-// GAME-009 批准协议 D3 游戏侧信封（GAME-010 SDK 半边）：高风险函数必须以
-// GameOperationResult 信封返回业务结果——operationId 原样回传（身份锚点），
-// outcome 是游戏方对副作用的权威分类（succeeded/failed/retryable_failed/
-// unknown/conflict/canceled/cancel_failed），而非传输层成败。平台据此收敛
-// 凭据（D4 查询/自动重试，D5 取消确认）；信封缺席时平台只能记 unknown，
-// 绝不发明终态。
+// GAME-009 approval protocol D3 game-side envelope (GAME-010 SDK half):
+// high-risk functions must return their business result in a
+// GameOperationResult envelope — operationId is echoed back as-is (identity
+// anchor), and outcome is the game side's authoritative classification of the
+// side effect (succeeded/failed/retryable_failed/unknown/conflict/canceled/
+// cancel_failed), not transport-layer success or failure. The platform
+// converges credentials based on it (D4 query/auto retry, D5 cancel
+// confirmation); when the envelope is absent the platform can only record
+// unknown and never invents a terminal state.
 //
-// operationId 由平台派发时经 invoke metadata 携带（"operationId" 键），游戏
-// 侧用 OperationIDFromContext 取出后原样回传即可；requestFingerprint 可省略
-// （平台侧钉死同 ID 同参数，省略不产生漂移风险）。
+// operationId is carried by the platform at dispatch time via invoke metadata
+// (the "operationId" key); the game side reads it with OperationIDFromContext
+// and echoes it back as-is. requestFingerprint may be omitted (the platform
+// pins same-ID same-parameter replays, so omitting it carries no drift risk).
 
 import (
 	"context"
@@ -17,14 +21,17 @@ import (
 	"strings"
 )
 
-// MetadataOperationID 是平台派发 durable 幂等函数时 invoke metadata 的键。
+// MetadataOperationID is the invoke metadata key used when the platform
+// dispatches a durable idempotent function.
 const MetadataOperationID = "operationId"
 
-// durable operationId 的 ctx 传播键（tcp invoke 路径经 WithOperationID 注入）。
+// ctx propagation key for the durable operationId (injected via
+// WithOperationID on the tcp invoke path).
 type operationIDContextKey struct{}
 
-// WithOperationID 把平台派发的 operationId 写入 handler ctx（tcp invoke 路径
-// 自动调用；无则原样返回）。
+// WithOperationID writes the platform-dispatched operationId into the handler
+// ctx (invoked automatically on the tcp invoke path; ctx is returned unchanged
+// when the operationId is empty).
 func WithOperationID(ctx context.Context, operationID string) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -35,8 +42,9 @@ func WithOperationID(ctx context.Context, operationID string) context.Context {
 	return context.WithValue(ctx, operationIDContextKey{}, operationID)
 }
 
-// OperationIDFromContext 返回本次调用平台登记的 operationId（GAME-009 D1
-// 复合标识）；非 durable 函数/未携带时返回空串。
+// OperationIDFromContext returns the operationId registered by the platform
+// for this invocation (GAME-009 D1 composite identifier); it returns the empty
+// string for non-durable functions or when the operationId is not carried.
 func OperationIDFromContext(ctx context.Context) string {
 	if ctx == nil {
 		return ""
@@ -47,28 +55,35 @@ func OperationIDFromContext(ctx context.Context) string {
 	return ""
 }
 
-// GameOperationResult 是高风险函数必须返回的业务信封（GAME-009 D3）。字段
-// 与平台 internal/platform/gameops 的解析面同构（wire 契约，键名固定
-// lowerCamelCase，勿改）。
+// GameOperationResult is the business envelope that high-risk functions must
+// return (GAME-009 D3). Its fields mirror the parsing surface of the
+// platform's internal/platform/gameops (wire contract; key names are fixed
+// lowerCamelCase, do not change).
 type GameOperationResult struct {
-	// OperationID 必须原样回传请求携带的 operationId（身份锚点）。
+	// OperationID must echo back the operationId carried by the request
+	// (identity anchor).
 	OperationID string `json:"operationId"`
-	// RequestFingerprint 平台计算的参数指纹；可省略（平台以 operationId
-	// 钉死同参数重放），回传时必须与请求一致。
+	// RequestFingerprint is the platform-computed parameter fingerprint; it may
+	// be omitted (the platform pins same-parameter replays by operationId) and
+	// must match the request when echoed back.
 	RequestFingerprint string `json:"requestFingerprint,omitempty"`
-	// Outcome 见 EnvelopeOutcome* 常量；空值按 unknown 处理（不谎称成功）。
+	// Outcome: see the EnvelopeOutcome* constants; an empty value is treated as
+	// unknown (success is never claimed falsely).
 	Outcome string `json:"outcome"`
-	// GameReceipt 游戏侧持久凭据/回执标识（查询收敛与取消确认的引用锚点）。
+	// GameReceipt is the game-side durable credential/receipt identifier
+	// (reference anchor for query convergence and cancel confirmation).
 	GameReceipt string `json:"gameReceipt,omitempty"`
-	// Result 业务结果负载原文。
+	// Result is the verbatim business result payload.
 	Result json.RawMessage `json:"result,omitempty"`
-	// RetryableAfter 秒数：游戏方建议的重试冷却（0 = 无建议）。
+	// RetryableAfter is a number of seconds: the game side's suggested retry
+	// cooldown (0 = no suggestion).
 	RetryableAfter int `json:"retryableAfter,omitempty"`
-	// QueryHint 覆盖契约声明的读结果函数（响应内动态指定）。
+	// QueryHint overrides the result-reading function declared in the contract
+	// (specified dynamically within the response).
 	QueryHint string `json:"queryHint,omitempty"`
 }
 
-// EnvelopeOutcome 常量与平台侧同词汇表。
+// EnvelopeOutcome constants share the same vocabulary as the platform side.
 const (
 	EnvelopeOutcomeSucceeded       = "succeeded"
 	EnvelopeOutcomeFailed          = "failed"
@@ -79,9 +94,10 @@ const (
 	EnvelopeOutcomeCancelFailed    = "cancel_failed"
 )
 
-// NewOperationEnvelope 构造绑定当前调用的信封：operationId 取 handler ctx
-// （平台派发时注入）。非 durable 调用（无 operationId）返回错误——此时不应
-// 使用信封协议。
+// NewOperationEnvelope builds an envelope bound to the current invocation:
+// operationId comes from the handler ctx (injected by the platform at dispatch
+// time). Non-durable invocations (no operationId) return an error — the
+// envelope protocol must not be used in that case.
 func NewOperationEnvelope(ctx context.Context, outcome string) (*GameOperationResult, error) {
 	operationID := OperationIDFromContext(ctx)
 	if strings.TrimSpace(operationID) == "" {
@@ -93,15 +109,17 @@ func NewOperationEnvelope(ctx context.Context, outcome string) (*GameOperationRe
 	}, nil
 }
 
-// ErrOperationIDMissing 表示本次调用未携带平台 operationId（非 durable 调用）。
+// ErrOperationIDMissing means the invocation did not carry the platform
+// operationId (a non-durable invocation).
 var ErrOperationIDMissing = errorString("operationId missing from invoke context (not a durable invocation)")
 
-// errorString 是极简 error 实现（SDK 侧避免引入 errors 包样板）。
+// errorString is a minimal error implementation (the SDK side avoids
+// errors-package boilerplate).
 type errorString string
 
 func (e errorString) Error() string { return string(e) }
 
-// Marshal 序列化信封为 handler 返回体。
+// Marshal serializes the envelope into the handler return body.
 func (e *GameOperationResult) Marshal() ([]byte, error) {
 	if e == nil {
 		return nil, errorString("nil envelope")
@@ -109,7 +127,8 @@ func (e *GameOperationResult) Marshal() ([]byte, error) {
 	return json.Marshal(e)
 }
 
-// SucceededWith 便捷构造：成功信封 + 回执 + 结果负载。
+// SucceededWith is a convenience constructor: success envelope + receipt +
+// result payload.
 func SucceededWith(ctx context.Context, gameReceipt string, result json.RawMessage) ([]byte, error) {
 	envelope, err := NewOperationEnvelope(ctx, EnvelopeOutcomeSucceeded)
 	if err != nil {
@@ -120,7 +139,8 @@ func SucceededWith(ctx context.Context, gameReceipt string, result json.RawMessa
 	return envelope.Marshal()
 }
 
-// FailedWith 便捷构造：最终失败信封（未产生副作用，需新 operationId 重走审批）。
+// FailedWith is a convenience constructor: final-failure envelope (no side
+// effect produced; a new operationId must go through approval again).
 func FailedWith(ctx context.Context, reason string) ([]byte, error) {
 	envelope, err := NewOperationEnvelope(ctx, EnvelopeOutcomeFailed)
 	if err != nil {
@@ -130,7 +150,8 @@ func FailedWith(ctx context.Context, reason string) ([]byte, error) {
 	return envelope.Marshal()
 }
 
-// RetryableFailedWith 便捷构造：可重试失败信封（同 operationId 平台会自动重试）。
+// RetryableFailedWith is a convenience constructor: retryable-failure envelope
+// (the platform auto-retries with the same operationId).
 func RetryableFailedWith(ctx context.Context, reason string, retryableAfterSeconds int) ([]byte, error) {
 	envelope, err := NewOperationEnvelope(ctx, EnvelopeOutcomeRetryableFailed)
 	if err != nil {
@@ -141,8 +162,10 @@ func RetryableFailedWith(ctx context.Context, reason string, retryableAfterSecon
 	return envelope.Marshal()
 }
 
-// CanceledWith / CancelFailedWith 便捷构造：取消确认信封（D5）。cancel_failed
-// 时 result 指向已发放结果（平台保留原凭据，不因取消失败抹除）。
+// CanceledWith / CancelFailedWith are convenience constructors: cancel
+// confirmation envelopes (D5). On cancel_failed, result points at the already
+// granted result (the platform keeps the original credential and does not
+// erase it because cancellation failed).
 func CanceledWith(ctx context.Context, gameReceipt string) ([]byte, error) {
 	envelope, err := NewOperationEnvelope(ctx, EnvelopeOutcomeCanceled)
 	if err != nil {

@@ -37,8 +37,9 @@ func fastRetry(enabled bool) *RetryConfig {
 	return cfg
 }
 
-// 首个 POST 在服务端完成副作用后丢弃响应（http.ErrAbortHandler 切断连接）：
-// 默认配置不得重发（count==1），且失败必须带 result-unknown 标记。
+// The first POST drops its response after the server has applied the side
+// effect (http.ErrAbortHandler cuts the connection): the default config must
+// not resend (count==1), and the failure must carry the result-unknown marker.
 func TestWriteNoAutoRetryAfterSideEffect(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +61,8 @@ func TestWriteNoAutoRetryAfterSideEffect(t *testing.T) {
 	}
 }
 
-// GET 仍按原行为退避重试；最终 5xx 失败不标 result-unknown（读无副作用）。
+// GET still retries with backoff as before; a final 5xx failure is not marked
+// result-unknown (reads have no side effects).
 func TestGetStillRetriesAndNotMarkedUnknown(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +85,8 @@ func TestGetStillRetriesAndNotMarkedUnknown(t *testing.T) {
 	}
 	_ = result
 
-	// 持续 5xx 的读请求：重试耗尽后返回普通错误，不标 result-unknown。
+	// Read request with persistent 5xx: after retries are exhausted it returns
+	// a plain error, not marked result-unknown.
 	atomic.StoreInt32(&calls, 0)
 	srvFail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&calls, 1)
@@ -105,7 +108,7 @@ func TestGetStillRetriesAndNotMarkedUnknown(t *testing.T) {
 	}
 }
 
-// retryWrites=true 时写请求恢复自动重试（调用方自声明可重放）。
+// With retryWrites=true, write requests regain automatic retry (the caller declares the write replayable).
 func TestWriteRetryOptInRetries(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +133,7 @@ func TestWriteRetryOptInRetries(t *testing.T) {
 	}
 }
 
-// 写请求重试耗尽（retryWrites=true，持续 503）→ result-unknown 标记。
+// Write request with retries exhausted (retryWrites=true, persistent 503) → result-unknown marker.
 func TestWriteExhaustedRetryIsUnknown(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +158,7 @@ func TestWriteExhaustedRetryIsUnknown(t *testing.T) {
 	}
 }
 
-// 明确拒绝（4xx）不标 result-unknown，也不重试。
+// An explicit rejection (4xx) is neither marked result-unknown nor retried.
 func TestWriteExplicitRejectionNotUnknown(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +183,7 @@ func TestWriteExplicitRejectionNotUnknown(t *testing.T) {
 	}
 }
 
-// 任务取消同样是写：默认单发；无响应时标 result-unknown。
+// Task cancellation is also a write: single-shot by default; marked result-unknown when the response is missing.
 func TestCancelTaskWriteIsSingleShot(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -202,7 +205,7 @@ func TestCancelTaskWriteIsSingleShot(t *testing.T) {
 	}
 }
 
-// result-unknown 包装保留原始错误供 Unwrap / errors.As。
+// The result-unknown wrapper preserves the original error for Unwrap / errors.As.
 func TestUnknownResultErrorUnwraps(t *testing.T) {
 	inner := &httpInvokerError{statusCode: http.StatusGatewayTimeout, message: "gateway timeout"}
 	wrapped := wrapResultUnknown(inner)
@@ -216,7 +219,7 @@ func TestUnknownResultErrorUnwraps(t *testing.T) {
 	if IsResultUnknown(wrapResultUnknown(&httpInvokerError{statusCode: http.StatusBadRequest, message: "bad"})) {
 		t.Fatalf("400 must not be marked unknown")
 	}
-	// 纯传输错误（非 httpInvokerError）→ unknown，StatusCode=0。
+	// A pure transport error (not httpInvokerError) → unknown, StatusCode=0.
 	transport := wrapResultUnknown(context.DeadlineExceeded)
 	if !IsResultUnknown(transport) {
 		t.Fatalf("transport failure should be result-unknown: %v", transport)

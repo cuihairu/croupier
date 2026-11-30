@@ -1106,11 +1106,11 @@ func getenv(key, fallback string) string {
 	return fallback
 }
 
-// parseInstanceMetadata 解析 CROUPIER_INSTANCE_METADATA（demo 用，支持两种写法）：
-//   - JSON 对象：{"serverId":"s1","pod":"game-7c4d"}
-//   - 简写 k=v：serverId=s1,pod=game-7c4d
+// parseInstanceMetadata parses CROUPIER_INSTANCE_METADATA (demo use, two accepted forms):
+//   - JSON object: {"serverId":"s1","pod":"game-7c4d"}
+//   - shorthand k=v: serverId=s1,pod=game-7c4d
 //
-// 空串/空白返回 nil（不携带元数据）。保留键由 agent 侧剥离并告警，这里不重复校验。
+// An empty/blank string returns nil (no metadata attached); reserved keys are stripped and warned about on the agent side, so no duplicate validation happens here.
 func parseInstanceMetadata(raw string) (map[string]string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

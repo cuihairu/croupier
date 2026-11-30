@@ -6,9 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Provider 握手鉴权（CR-FIX-11）：connectMetadata 把 config.AuthToken 注入
-// 握手 metadata["authToken"]（平台保留键，agent 校验后丢弃、绝不入会话
-// 元数据），且不得污染用户配置的 InstanceMetadata map。
+// Provider handshake auth (CR-FIX-11): connectMetadata injects config.AuthToken into
+// the handshake metadata["authToken"] (a platform-reserved key that the agent validates
+// then discards, never entering session metadata), and must not pollute the user-configured InstanceMetadata map.
 func TestTCPManagerConnectMetadataCarriesAuthToken(t *testing.T) {
 	m := &TCPManager{config: ClientConfig{
 		InstanceMetadata: map[string]string{"serverId": "s1"},

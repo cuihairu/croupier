@@ -14,7 +14,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Invoker 桩：按 croupier.Invoker 接口注入故障/成功结果
+// Invoker stub: injects failure/success results per the croupier.Invoker interface
 // ---------------------------------------------------------------------------
 
 type gapfixInvokerStub struct {
@@ -67,7 +67,7 @@ func gapfixInjectInvoker(t *testing.T, stub croupier.Invoker) {
 }
 
 // ---------------------------------------------------------------------------
-// Client 桩：向 main() 注入 Close/RegisterFunction 故障
+// Client stub: injects Close/RegisterFunction failures into main()
 // ---------------------------------------------------------------------------
 
 type gapfixClientStub struct {
@@ -91,10 +91,11 @@ func (s *gapfixClientStub) Close() error {
 }
 
 // ---------------------------------------------------------------------------
-// demonstrateInvokerInterface 缺口分支
+// demonstrateInvokerInterface gap branches
 // ---------------------------------------------------------------------------
 
-// SetSchema 失败必须让 demonstrateInvokerInterface 返回 "设置schema失败" 错误。
+// A SetSchema failure must make demonstrateInvokerInterface return the
+// schema-setup-failed error (asserted against the bytes.Contains literal below).
 func TestComprehensiveInvokerGapfixSetSchemaFailure(t *testing.T) {
 	stub := &gapfixInvokerStub{setSchemaErr: errors.New("gapfix schema rejected")}
 	gapfixInjectInvoker(t, stub)
@@ -111,7 +112,7 @@ func TestComprehensiveInvokerGapfixSetSchemaFailure(t *testing.T) {
 	}
 }
 
-// 同步调用成功 + 流式监听失败（仅告警）+ 收尾 Close 失败（返回错误）。
+// Sync invoke succeeds + stream listening fails (warning only) + final Close fails (returns error).
 func TestComprehensiveInvokerGapfixInvokeSuccessStreamAndCloseFailure(t *testing.T) {
 	stub := &gapfixInvokerStub{
 		invokeResult: `{"banned":true}`,
@@ -134,10 +135,10 @@ func TestComprehensiveInvokerGapfixInvokeSuccessStreamAndCloseFailure(t *testing
 }
 
 // ---------------------------------------------------------------------------
-// main() 缺口分支
+// main() gap branches
 // ---------------------------------------------------------------------------
 
-// 延迟 Close 失败只记录日志，main 仍完整运行返回。
+// A deferred Close failure is only logged; main still runs to completion and returns.
 func TestComprehensiveMainGapfixDeferredCloseErrorLogs(t *testing.T) {
 	origClient := newClient
 	clientStub := &gapfixClientStub{closeErr: errors.New("gapfix client close failed")}
@@ -164,7 +165,7 @@ func TestComprehensiveMainGapfixDeferredCloseErrorLogs(t *testing.T) {
 	}
 }
 
-// 配置管理演示失败路径：log.Fatalf → os.Exit，只能在子进程中验证。
+// Configuration demo failure path: log.Fatalf → os.Exit; only verifiable in a subprocess.
 func TestComprehensiveMainGapfixConfigVariationsFailureExits(t *testing.T) {
 	if os.Getenv("EXAMPLE_COMP_CFG_CHILD") == "1" {
 		demonstrateConfigurationVariationsFn = func() error {
@@ -187,7 +188,7 @@ func TestComprehensiveMainGapfixConfigVariationsFailureExits(t *testing.T) {
 	}
 }
 
-// 函数注册演示失败路径：log.Fatalf → os.Exit，只能在子进程中验证。
+// Function registration demo failure path: log.Fatalf → os.Exit; only verifiable in a subprocess.
 func TestComprehensiveMainGapfixRegistrationFailureExits(t *testing.T) {
 	if os.Getenv("EXAMPLE_COMP_REG_CHILD") == "1" {
 		newClient = func(*croupier.ClientConfig) croupier.Client {

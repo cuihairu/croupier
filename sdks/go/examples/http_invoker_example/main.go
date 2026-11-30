@@ -16,7 +16,7 @@ import (
 	"github.com/cuihairu/croupier/sdks/go/pkg/croupier"
 )
 
-// 可注入缝隙：默认实现与直接调用完全等价，仅用于测试注入故障。
+// Injectable seam: the default implementation is fully equivalent to calling directly; it exists only for test fault injection.
 var (
 	newInvoker = func(cfg *croupier.InvokerConfig) croupier.Invoker {
 		return croupier.NewInvoker(cfg)
@@ -27,7 +27,7 @@ var (
 func main() {
 	fmt.Println("=== Croupier Go SDK - HTTP Invoker Example ===")
 
-	// L3 调用方仅经由 Server HTTP API；Provider TCP 注册链路不用于此处。
+	// The L3 caller goes only through the Server HTTP API; the Provider TCP registration path is not used here.
 	invokerConfig := &croupier.InvokerConfig{
 		Address:        "http://127.0.0.1:18780/api/v1",
 		TimeoutSeconds: 30,
@@ -43,7 +43,7 @@ func main() {
 // runScenario executes the full L3 invoke flow against the configured server
 // base URL: connect, optional schema validation, and one idempotent invoke.
 func runScenario(cfg *croupier.InvokerConfig) error {
-	// NewInvoker 是公共 L3 入口。
+	// NewInvoker is the public L3 entry point.
 	invoker := newInvoker(cfg)
 	defer invoker.Close()
 

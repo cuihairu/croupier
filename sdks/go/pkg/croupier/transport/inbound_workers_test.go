@@ -17,7 +17,7 @@ func noopInbound(ctx context.Context, msgID uint32, reqID uint32, body []byte) (
 	return []byte(`{}`), nil
 }
 
-// buildInboundFrame 构造完整线路帧：[4B 长度][1B version][3B msgID][4B reqID][body]。
+// buildInboundFrame builds a complete wire frame: [4B length][1B version][3B msgID][4B reqID][body].
 func buildInboundFrame(msgID uint32, reqID uint32, body []byte) []byte {
 	frameBody := protocol.NewMessageBody(msgID, reqID, body)
 	out := make([]byte, 4+len(frameBody))
@@ -29,7 +29,8 @@ func buildInboundFrame(msgID uint32, reqID uint32, body []byte) []byte {
 	return out
 }
 
-// agentConn 模拟 Agent 侧：向 SDK client 连接写入请求帧，并可读取响应帧。
+// agentConn simulates the Agent side: writes request frames to the SDK client
+// connection and can read response frames.
 type agentConn struct {
 	conn net.Conn
 	mu   sync.Mutex
@@ -63,12 +64,13 @@ func (a *agentConn) readUntil(substr string, timeout time.Duration) (string, err
 	}
 }
 
-// 入站请求由固定 worker 池并发处理：慢 handler 不得阻塞其他请求的
-// 响应（串行处理曾造成 10s 头部阻塞——head-of-line blocking）。
+// Inbound requests are handled concurrently by the fixed worker pool: a slow
+// handler must not block other requests' responses (serial processing once
+// caused 10s of head-of-line blocking — head-of-line blocking).
 func TestTCPClient_InboundWorkers_ConcurrentHandling(t *testing.T) {
 	t.Parallel()
 
-	// agent 侧监听；SDK client 连入后，agent 向其发请求。
+	// The agent side listens; once the SDK client connects, the agent sends requests to it.
 	agentListener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -88,13 +90,15 @@ func TestTCPClient_InboundWorkers_ConcurrentHandling(t *testing.T) {
 			return
 		}
 		a := &agentConn{conn: conn}
-		// 请求 1：handler 需要 300ms（noopInbound 快——用 handler 侧
-		// 模拟慢：这里换成慢 inbound 的 client 不便，改为直接验证
-		// 并发容量：先发 req1，再立即发 req2，req2 的响应不应等 req1）。
+		// Request 1: the handler takes 300ms (noopInbound is fast — simulating
+		// slowness on the handler side: swapping in a client with a slow inbound
+		// here would be awkward, so instead we directly verify concurrent
+		// capacity: send req1 first, then immediately req2, and req2's response
+		// must not wait for req1).
 		a.send(protocol.MsgInvokeRequest, 1001, []byte(`{}`))
 		a.send(protocol.MsgProviderHeartbeatRequest, 1002, []byte(`{}`))
-		// 读取任一响应到达即证明读循环未被阻塞（即使某 handler 慢，
-		// worker 池在处理）。
+		// Receiving any response proves the read loop is not blocked (even with
+		// a slow handler, the worker pool is processing).
 		text, err := a.readUntil("}", 2*time.Second)
 		firstDone <- result{text: text, err: err}
 	}()
@@ -124,9 +128,10 @@ func TestTCPClient_InboundWorkers_ConcurrentHandling(t *testing.T) {
 
 var slowInboundStarted atomic.Bool
 
-// slowThenFastInbound：invoke 慢（500ms），provider heartbeat 快——
-// 若串行处理，heartbeat 响应要等 invoke 完成（>500ms）；
-// worker 池并发下 heartbeat 响应先回。
+// slowThenFastInbound: invoke is slow (500ms), provider heartbeat is fast —
+// under serial processing the heartbeat response would have to wait for the
+// invoke to finish (>500ms); with the worker pool's concurrency the heartbeat
+// response comes back first.
 func slowThenFastInbound(ctx context.Context, msgID uint32, reqID uint32, body []byte) ([]byte, error) {
 	if msgID == protocol.MsgInvokeRequest {
 		time.Sleep(500 * time.Millisecond)
@@ -134,7 +139,8 @@ func slowThenFastInbound(ctx context.Context, msgID uint32, reqID uint32, body [
 	return []byte(`{}`), nil
 }
 
-// 队列满时立即回 busy 响应帧（InvokeRequest 错误格式），不排队积累。
+// When the queue is full, a busy response frame is returned immediately
+// (InvokeRequest error format) instead of queueing up.
 func TestTCPClient_InboundQueueFull_ImmediateBusy(t *testing.T) {
 	t.Parallel()
 
@@ -151,8 +157,8 @@ func TestTCPClient_InboundQueueFull_ImmediateBusy(t *testing.T) {
 			return
 		}
 		a := &agentConn{conn: conn}
-		// 连发超容量请求（1 worker 卡 500ms + 队列 1 = 容量 2，
-		// 第 3 个起必须立即 busy）。
+		// Fire more requests than the capacity in a row (1 worker stuck 500ms +
+		// queue 1 = capacity 2; from the 3rd on, it must be busy immediately).
 		for i := 0; i < 6; i++ {
 			a.send(protocol.MsgInvokeRequest, 2000+uint32(i), []byte(`{}`))
 		}
@@ -187,7 +193,7 @@ func TestTCPClient_InboundQueueFull_ImmediateBusy(t *testing.T) {
 	}
 }
 
-// blockingInbound 全部请求 sleep（模拟 handler 卡死）。
+// blockingInbound sleeps on every request (simulates a wedged handler).
 func blockingInbound(ctx context.Context, msgID uint32, reqID uint32, body []byte) ([]byte, error) {
 	time.Sleep(2 * time.Second)
 	return []byte(`{}`), nil

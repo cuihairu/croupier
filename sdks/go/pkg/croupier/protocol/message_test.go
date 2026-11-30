@@ -364,14 +364,14 @@ func TestRoundTripMessage(t *testing.T) {
 	}
 }
 
-// 线协议版本窗口：SDK 只接受 [MinSupportedVersion, Version1]，
-// SupportedVersions 是对外的握手协商面。
+// Wire protocol version window: the SDK only accepts [MinSupportedVersion, Version1];
+// SupportedVersions is the outward-facing handshake negotiation surface.
 func TestSupportedVersionsAndWindow(t *testing.T) {
 	versions := SupportedVersions()
 	if len(versions) != 1 || versions[0] != int(Version1) {
 		t.Fatalf("SupportedVersions() = %v, want [%d]", versions, Version1)
 	}
-	// 派生性质：清单降序且全部落在接受窗口内（N-1 窗口开启后同样成立）。
+	// Derived property: the list is descending and every entry stays inside the accepted window (equally true once the N-1 window opens).
 	for i, v := range versions {
 		if !IsSupportedVersion(uint8(v)) {
 			t.Fatalf("SupportedVersions() item %d outside window", v)
