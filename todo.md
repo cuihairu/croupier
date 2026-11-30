@@ -2858,4 +2858,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 23 [P1] internal/model 第 23 批 Top40 文件翻译（368 条中文注释→英文）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 7bbbf90fa（i18n: translate internal/model batch 23）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/model/... -count=1 EXIT=0。internal/model 尚余 41 文件。
-- [ ] I18N-DRAIN 批次 24 [P1] 接力：internal/model 剩余 41 文件扫尾，同批纪律不变。
+- [x] I18N-DRAIN 批次 24 [P1] internal/model 扫尾批 41 文件（138 条注释）翻译。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 10f952bb6（i18n: translate internal/model sweep batch）
+  - 完成：41 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/model/... -count=1 EXIT=0。**internal/model 已清零（201 文件 0 CJK 注释）**。全仓余 834 文件 / 12555 条。
+- [ ] I18N-DRAIN 批次 25 [P1] 接力：internal/app（81 文件），按 CJK 注释密度取 Top40，同批纪律不变。
