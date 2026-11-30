@@ -312,11 +312,11 @@ func TestWebhookAndDingTalkSenders(t *testing.T) {
 	assert.Equal(t, "/ding", gotPath)
 	assert.Contains(t, gotBody, `"msgtype":"markdown"`)
 
-	// 未配置（空 URL）：no-op。
+	// Unconfigured (empty URL): no-op.
 	assert.NoError(t, NewWebhookSender("", "s", "").Send(context.Background(), "u", NotificationEvent{}))
 	assert.NoError(t, NewDingTalkSender("", "s").Send(context.Background(), "u", NotificationEvent{}))
 
-	// 目标 5xx：报错。
+	// Target returns 5xx: error.
 	srv5xx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -327,17 +327,17 @@ func TestWebhookAndDingTalkSenders(t *testing.T) {
 }
 
 func TestDingTalkSender_SignedURL(t *testing.T) {
-	// 无 secret：原样返回。
+	// No secret: returned as-is.
 	d := NewDingTalkSender("https://oapi.dingtalk.com/robot/send?access_token=t", "")
 	assert.Equal(t, "https://oapi.dingtalk.com/robot/send?access_token=t", d.signedURL())
 
-	// 有 secret：追加 timestamp 与 sign。
+	// With a secret: timestamp and sign are appended.
 	d = NewDingTalkSender("https://oapi.dingtalk.com/robot/send?access_token=t", "SECx")
 	u := d.signedURL()
 	assert.Contains(t, u, "&timestamp=")
 	assert.Contains(t, u, "&sign=")
 
-	// URL 无 query 时用 ? 分隔。
+	// When the URL has no query, use ? as the separator.
 	d = NewDingTalkSender("https://oapi.dingtalk.com/robot/send", "SECx")
 	assert.Contains(t, d.signedURL(), "?timestamp=")
 }
@@ -347,7 +347,7 @@ func TestReplaceAll_MultiOccurrence(t *testing.T) {
 }
 
 func TestValidateEmailAddress_Injection(t *testing.T) {
-	// 合法地址。
+	// Valid addresses.
 	got, err := validateEmailAddress("user@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, "user@example.com", got)
@@ -355,7 +355,7 @@ func TestValidateEmailAddress_Injection(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "a.b+c@sub.example.com", got)
 
-	// SMTP 命令注入尝试：CR/LF/空格/列表分隔符一律拒绝。
+	// SMTP command injection attempts: CR/LF/spaces/list separators are all rejected.
 	for _, bad := range []string{
 		"user@example.com\r\nRCPT TO:<attacker@evil.com>",
 		"user@example.com\nBCC:attacker@evil.com",
@@ -377,7 +377,7 @@ func TestEmailSender_SendRejectsInjectedRecipient(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid email recipient")
 }
 
-// 企业微信：markdown 载荷、无加签、URL 原样。
+// WeCom: markdown payload, no signing, URL passed through as-is.
 func TestWecomSender_Payload(t *testing.T) {
 	var gotURL string
 	var gotBody []byte
@@ -394,12 +394,12 @@ func TestWecomSender_Payload(t *testing.T) {
 	assert.Contains(t, string(gotBody), "审批待办")
 	assert.Equal(t, ChannelWecom, w.Channel())
 
-	// 未配置 URL：no-op
+	// Unconfigured URL: no-op
 	idle := NewWecomSender("")
 	assert.NoError(t, idle.Send(context.Background(), "", NotificationEvent{Title: "x"}))
 }
 
-// 飞书：text 载荷 + 加签（timestamp/sign 顶层字段，签名可复现校验）。
+// Feishu: text payload + signing (timestamp/sign as top-level fields, signature verified reproducibly).
 func TestFeishuSender_PayloadAndSign(t *testing.T) {
 	var gotURL string
 	var gotBody []byte
@@ -420,7 +420,7 @@ func TestFeishuSender_PayloadAndSign(t *testing.T) {
 	assert.Contains(t, content["text"], "告警")
 	assert.Contains(t, content["text"], "agent 离线")
 
-	// 加签可复现：timestamp + sign 与本地 HMAC 结果一致
+	// Signature is reproducible: timestamp + sign match the locally computed HMAC
 	ts, ok := payload["timestamp"].(string)
 	require.True(t, ok)
 	sign, ok := payload["sign"].(string)
@@ -430,7 +430,7 @@ func TestFeishuSender_PayloadAndSign(t *testing.T) {
 	assert.Equal(t, expect, sign)
 	assert.Equal(t, ChannelFeishu, f.Channel())
 
-	// 无密钥：不携带 timestamp/sign
+	// No secret: no timestamp/sign attached
 	noSign := NewFeishuSender("https://open.feishu.cn/hook/h2", "")
 	noSign.postJSON = func(ctx context.Context, url string, payload []byte) error {
 		var p map[string]interface{}

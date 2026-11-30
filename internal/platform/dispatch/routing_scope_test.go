@@ -10,10 +10,10 @@ import (
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 )
 
-// 路由 scope 谓词：game/env 必须成对、跨 scope agent 不得被选中、过期 agent 拒绝。
+// Routing scope predicates: game/env must be paired, cross-scope agents must not be selected, expired agents rejected.
 
 func TestRoutingScopeFromMetadata(t *testing.T) {
-	// 空 metadata / 双空 → 不 scoped。
+	// Empty metadata / both empty → not scoped.
 	gameID, env, scoped, err := routingScopeFromMetadata(nil)
 	require.NoError(t, err)
 	assert.False(t, scoped)
@@ -23,7 +23,7 @@ func TestRoutingScopeFromMetadata(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, scoped)
 
-	// 只给一半 → 错误（成对约束）。
+	// Only one half given → error (pairing constraint).
 	_, _, scoped, err = routingScopeFromMetadata(map[string]string{"gameId": "g1"})
 	require.Error(t, err)
 	assert.False(t, scoped)
@@ -33,7 +33,7 @@ func TestRoutingScopeFromMetadata(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, scoped)
 
-	// 成对 + trim → scoped。
+	// Paired and trimmed → scoped.
 	gameID, env, scoped, err = routingScopeFromMetadata(map[string]string{
 		"gameId": "  g1 ",
 		"env":    " prod\t",
@@ -62,35 +62,35 @@ func TestAgentCanInvoke_Matrix(t *testing.T) {
 		}
 	}
 
-	// nil / 过期 → 拒绝。
+	// nil / expired → rejected.
 	assert.False(t, agentCanInvoke(nil, "player.ban", now, "g1", "prod", true))
 	expired := base()
 	expired.ExpireAt = dead
 	assert.False(t, agentCanInvoke(expired, "player.ban", now, "g1", "prod", true))
 
-	// scoped 跨 game / 跨 env → 拒绝。
+	// Scoped but crossing game / env → rejected.
 	assert.False(t, agentCanInvoke(base(), "player.ban", now, "g2", "prod", true))
 	assert.False(t, agentCanInvoke(base(), "player.ban", now, "g1", "dev", true))
-	// agent 侧 GameID 带空白：实现对 agent.GameID 做 TrimSpace 后比较 → 匹配放行。
+	// Agent-side GameID with surrounding whitespace: the implementation TrimSpaces agent.GameID before comparing → a match is allowed.
 	trimmed := base()
 	trimmed.GameID = " g1 "
 	assert.True(t, agentCanInvoke(trimmed, "player.ban", now, "g1", "prod", true))
-	// trim 后仍不同 → 拒绝。
+	// Still different after trimming → rejected.
 	trimmed.GameID = "g1x"
 	assert.False(t, agentCanInvoke(trimmed, "player.ban", now, "g1", "prod", true))
 
-	// scoped 匹配 → 通过。
+	// Scoped and matching → allowed.
 	assert.True(t, agentCanInvoke(base(), "player.ban", now, "g1", "prod", true))
 
-	// 非 scoped（全局路由）忽略 game/env。
+	// Not scoped (global routing) ignores game/env.
 	assert.True(t, agentCanInvoke(base(), "player.ban", now, "g2", "dev", false))
 
-	// 函数不存在 / 未启用 → 拒绝。
+	// Function missing / not enabled → rejected.
 	assert.False(t, agentCanInvoke(base(), "ghost.fn", now, "g1", "prod", true))
 	assert.False(t, agentCanInvoke(base(), "player.off", now, "g1", "prod", true))
 
-	// ARCH-016：draining 节点不接收新路由（ops drain 的注册表路由门），
-	// scoped 与全局路由一致拦截。
+	// ARCH-016: draining nodes do not receive new routing (the registry routing
+	// gate for ops drain); scoped and global routing are blocked alike.
 	drained := base()
 	drained.Draining = true
 	assert.False(t, agentCanInvoke(drained, "player.ban", now, "g1", "prod", true))

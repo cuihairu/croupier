@@ -13,7 +13,7 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// ---- 测试基件 ----
+// ---- test fixtures ----
 
 type stubRemoteForwarder struct {
 	calls    []string
@@ -48,12 +48,12 @@ func newFailoverDispatcher(t *testing.T, agentIDs ...string) *Dispatcher {
 	return d
 }
 
-// ---- 用例 ----
+// ---- test cases ----
 
-// 本地 miss → remoteForwarder 命中：调用经转发完成，不再报错。
+// Local miss → remoteForwarder hit: the invocation completes via forwarding without an error.
 func TestInvokeRequest_RemoteForwardOnLocalMiss(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1")
-	// 无本地 session resolver：本地必然 miss。
+	// No local session resolver: the local lookup always misses.
 	fwd := &stubRemoteForwarder{response: mustMarshalInvokeOK(t)}
 	d.SetRemoteForwarder(fwd)
 
@@ -69,7 +69,7 @@ func TestInvokeRequest_RemoteForwardOnLocalMiss(t *testing.T) {
 	}
 }
 
-// 无 forwarder 时本地 miss 保持既有语义：报错且带 unreachable 标记。
+// Without a forwarder, a local miss keeps the existing semantics: an error carrying the unreachable marker.
 func TestInvokeRequest_LocalMissWithoutForwarder(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1")
 	_, err := d.InvokeRequest(context.Background(), &sdkv1.InvokeRequest{FunctionId: "test-func"})
@@ -81,13 +81,13 @@ func TestInvokeRequest_LocalMissWithoutForwarder(t *testing.T) {
 	}
 }
 
-// 转发失败（无路由）→ failover 换下一候选，第二个 agent 转发成功。
+// Forward failure (no route) → failover moves to the next candidate; the second agent forwards successfully.
 func TestInvokeRequest_FailoverToNextCandidate(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	fwd := &stubRemoteForwarder{response: mustMarshalInvokeOK(t)}
 	d.SetRemoteForwarder(fwd)
 
-	// 前两次转发都无路由（每个 agent 一次），第三次成功——验证逐候选尝试。
+	// The first two forwards have no route (one per agent) and the third succeeds — verify per-candidate attempts.
 	fwd.err = nil
 	_, err := d.InvokeRequest(context.Background(), &sdkv1.InvokeRequest{FunctionId: "test-func"})
 	if err != nil {
@@ -98,7 +98,7 @@ func TestInvokeRequest_FailoverToNextCandidate(t *testing.T) {
 	}
 }
 
-// forwarder 一直失败 → 尝试满上限后返回最后错误。
+// Forwarder always fails → once the attempt limit is reached, return the last error.
 func TestInvokeRequest_FailoverExhausted(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	fwd := &stubRemoteForwarder{err: errors.New("no route")}
@@ -116,10 +116,10 @@ func TestInvokeRequest_FailoverExhausted(t *testing.T) {
 	}
 }
 
-// targeted/service_id 路由粘性目标，不做 failover（单次尝试）。
+// targeted/service_id routing pins its target and does not fail over (single attempt).
 func TestInvokeRequest_TargetedRoutingNoFailover(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
-	// 只给 agent-1 挂 provider service。
+	// Attach a provider service only to agent-1.
 	now := time.Now().Add(time.Hour)
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-1",
@@ -143,15 +143,16 @@ func TestInvokeRequest_TargetedRoutingNoFailover(t *testing.T) {
 	if len(fwd.calls) != 1 {
 		t.Fatalf("targeted routing should not failover, forward calls = %d", len(fwd.calls))
 	}
-	// pinned 生效的回归锚：错误是单次尝试的原始错误（含 forward 失败原因），
-	// 不是「换候选后无 agent」的 failover exhausted 包装。键名 bug
-	// （routePinned 读 target_service_id 旧键）会让本断言翻车。
+	// Regression anchor for effective pinning: the error is the original single-attempt
+	// error (including the forward failure reason), not a "no agent after failover"
+	// failover exhausted wrapper. A key-name bug (routePinned reading the legacy
+	// target_service_id key) would break this assertion.
 	if !strings.Contains(err.Error(), "no route") || strings.Contains(err.Error(), "failover exhausted") {
 		t.Fatalf("pinned routing should surface single-attempt error, got: %v", err)
 	}
 }
 
-// hash 路由同样粘性：hashKey 选中的 agent 失败直接返回，不进入 failover。
+// Hash routing is equally sticky: a failure on the hashKey-selected agent returns directly without failover.
 func TestInvokeRequest_RoutePinnedByHashKey_SingleAttempt(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	fwd := &stubRemoteForwarder{err: errors.New("no route")}
@@ -172,8 +173,9 @@ func TestInvokeRequest_RoutePinnedByHashKey_SingleAttempt(t *testing.T) {
 	}
 }
 
-// failover 耗尽映射 503 service_unavailable（与首轮 noLiveAgent 同语义），
-// 而不是普通 error 落 500；cause 链保留 errAgentUnreachable。
+// Failover exhaustion maps to 503 service_unavailable (same semantics as the
+// initial noLiveAgent), not a plain error that would fall to 500; the cause
+// chain preserves errAgentUnreachable.
 func TestInvokeRequest_FailoverExhausted_ReturnsServiceUnavailable(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	fwd := &stubRemoteForwarder{err: errors.New("no route")}
@@ -197,6 +199,6 @@ func TestInvokeRequest_FailoverExhausted_ReturnsServiceUnavailable(t *testing.T)
 
 func mustMarshalInvokeOK(t *testing.T) []byte {
 	t.Helper()
-	// InvokeResponse 空负载即视为成功（Code 空串 = 正常返回）。
+	// An empty InvokeResponse payload counts as success (empty Code string = normal return).
 	return []byte{}
 }

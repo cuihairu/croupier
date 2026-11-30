@@ -1,9 +1,12 @@
 package gameops
 
-// GAME-010 slice 4：D5 取消确认语义单测。平台侧不变式：
-//   - canceled 只能来自游戏信封（无 cancelHint / 无通道 → 拒绝，不发明）；
-//   - cancel_failed 保留原 result（不抹除已发放结果）；
-//   - 派发失败 / 信封非法 / outcome 不可采信 → 凭据原样不动，返回错误。
+// GAME-010 slice 4: unit tests for D5 cancel-confirmation semantics. Platform
+// invariants:
+//   - canceled may only come from the game envelope (no cancelHint / no channel
+//     -> refuse, never invent it);
+//   - cancel_failed preserves the original result (does not erase granted results);
+//   - dispatch failure / invalid envelope / untrustworthy outcome -> the
+//     credential stays untouched and an error is returned.
 
 import (
 	"context"
@@ -18,7 +21,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// stubCancelInvoker 按脚本回放信封或错误。
+// stubCancelInvoker replays a scripted envelope or error.
 type stubCancelInvoker struct {
 	payload json.RawMessage
 	err     error
@@ -32,7 +35,8 @@ func (s *stubCancelInvoker) InvokeCancel(_ context.Context, _ string, _ []byte, 
 
 const cancelOpID = "cg:env-a:demo:018f3b27-5c2e-7b10-8000-0000000000aa"
 
-// newCancelTestDB 独立 :memory: 库 + 凭据表（单连接防多实例漂移）。
+// newCancelTestDB creates a standalone :memory: database plus the credential
+// table (single connection prevents multi-instance drift).
 func newCancelTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{
@@ -46,8 +50,9 @@ func newCancelTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// seedCancelCredential 登记凭据并直置为 outcome 态（resultOnly=true 时附带
-// 部分写入 result 快照，模拟 unknown 前游戏已部分执行）。
+// seedCancelCredential registers a credential and force-sets its outcome state
+// (when withResult is true, also partially writes a result snapshot, simulating
+// the game having partially executed before the unknown).
 func seedCancelCredential(t *testing.T, db *gorm.DB, outcome, cancelHint string, withResult bool) {
 	t.Helper()
 	store := NewCredentialStore(db)
@@ -68,7 +73,8 @@ func cancelEnvelope(outcome string) json.RawMessage {
 func TestConfirmCancellation_CanceledApplies(t *testing.T) {
 	db := newCancelTestDB(t)
 	store := NewCredentialStore(db)
-	// 未决操作（pending）：取消确认的唯一目标态（契约 §5 cancel_requested 链）。
+	// Pending operation: the only target state for cancel confirmation
+	// (contract §5 cancel_requested chain).
 	seedCancelCredential(t, db, model.BizOpOutcomePending, "demo.cancel", false)
 	invoker := &stubCancelInvoker{payload: cancelEnvelope(EnvelopeOutcomeCanceled)}
 
@@ -82,7 +88,8 @@ func TestConfirmCancellation_CanceledApplies(t *testing.T) {
 	assert.Equal(t, model.BizOpOutcomeCanceled, updated.Outcome)
 }
 
-// cancel_failed 保留原 result：部分写入的结果不因取消失败被抹除（D5/R4）。
+// cancel_failed preserves the original result: a partially written result is
+// not erased by a failed cancellation (D5/R4).
 func TestConfirmCancellation_CancelFailedKeepsOriginalResult(t *testing.T) {
 	db := newCancelTestDB(t)
 	store := NewCredentialStore(db)
@@ -99,8 +106,11 @@ func TestConfirmCancellation_CancelFailedKeepsOriginalResult(t *testing.T) {
 	assert.JSONEq(t, `{"granted":true}`, string(updated.ResultJSON), "原 result 保留")
 }
 
-// 已带权威终态（succeeded）的凭据不可再取消：契约 §5 终态只能被游戏查询结果
-// 修正，撤销既有结果走补偿/撤销（新审批 + 新 operationId），不派发确认。
+// Credentials already carrying an authoritative terminal state (succeeded)
+// cannot be canceled again: per contract §5, terminal states can only be
+// corrected by game query results; revoking an existing result goes through
+// compensation/reversal (new approval + new operationId), not a cancel
+// confirmation dispatch.
 func TestConfirmCancellation_TerminalCredentialRefused(t *testing.T) {
 	for _, outcome := range []string{model.BizOpOutcomeSucceeded, model.BizOpOutcomeFailed, model.BizOpOutcomeCanceled, model.BizOpOutcomeCancelFailed} {
 		db := newCancelTestDB(t)
@@ -116,7 +126,8 @@ func TestConfirmCancellation_TerminalCredentialRefused(t *testing.T) {
 	}
 }
 
-// 游戏回非取消 outcome（如 succeeded）→ 不可采信，凭据原样、报错。
+// The game replies with a non-cancel outcome (e.g. succeeded) -> untrustworthy;
+// the credential stays untouched and an error is returned.
 func TestConfirmCancellation_RejectsNonCancelOutcome(t *testing.T) {
 	db := newCancelTestDB(t)
 	store := NewCredentialStore(db)
@@ -129,7 +140,8 @@ func TestConfirmCancellation_RejectsNonCancelOutcome(t *testing.T) {
 	assert.Equal(t, model.BizOpOutcomePending, updated.Outcome)
 }
 
-// 派发失败 → 凭据原样不动（不谎报 cancel_failed），可再次确认。
+// Dispatch failure -> the credential stays untouched (no false cancel_failed
+// report); confirmation can be retried.
 func TestConfirmCancellation_DispatchFailureLeavesCredentialIntact(t *testing.T) {
 	db := newCancelTestDB(t)
 	store := NewCredentialStore(db)
@@ -163,7 +175,8 @@ func TestConfirmCancellation_NotFoundAndNilGuard(t *testing.T) {
 	require.ErrorIs(t, err, ErrCancelChannelUnavailable)
 }
 
-// QueryCredential 只读视图：回传凭据当前 outcome/result，不改状态。
+// QueryCredential read-only view: returns the credential's current
+// outcome/result without changing state.
 func TestQueryCredentialView(t *testing.T) {
 	db := newCancelTestDB(t)
 	store := NewCredentialStore(db)

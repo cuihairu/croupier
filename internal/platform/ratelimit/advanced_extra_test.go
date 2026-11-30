@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// 内存版 RateLimitStore，可注入错误。
+// In-memory RateLimitStore with injectable errors.
 type memStore struct {
 	err error
 	inc map[string]int
@@ -64,7 +64,7 @@ func TestDistributedRateLimiterWithStore(t *testing.T) {
 		t.Fatalf("after reset should pass: %+v %v", res, err)
 	}
 
-	// store 错误 → 回落本地判定（不透传错误）
+	// store error → fall back to a local decision (errors are not propagated)
 	store.err = errors.New("store boom")
 	if res, err := d.Allow(ctx, "k"); err != nil {
 		t.Fatalf("store failure should fall back to local decision: %v", err)
@@ -73,7 +73,7 @@ func TestDistributedRateLimiterWithStore(t *testing.T) {
 	}
 	store.err = nil
 
-	// 分布式 Wait / WaitWithTimeout 委托本地限流器
+	// Distributed Wait / WaitWithTimeout delegate to the local limiter
 	if err := d.Wait(ctx, "dw"); err != nil {
 		t.Fatal(err)
 	}
@@ -85,28 +85,29 @@ func TestDistributedRateLimiterWithStore(t *testing.T) {
 	}
 }
 
-// 慢机 flaky 修复（能力矩阵 #2 Batch B 验收项）：原用例让真实时钟在两次调用
-// 之间恰好滑过 50ms 窗、配 50ms 超时，余量只有调用间调度间隙 ε，慢机反复假红。
-// 改为时间戳注入——直接回写窗口历史，不赌墙钟。
+// Flaky-test fix for slow machines (capability matrix #2 Batch B acceptance item): the original test
+// let the real clock slide exactly across a 50ms window between two calls with a 50ms timeout, leaving
+// only the scheduling gap ε as margin, so slow machines failed repeatedly.
+// Switched to timestamp injection — write the window history directly instead of betting on the wall clock.
 func TestSlidingWindowWaitVariants(t *testing.T) {
 	sw := NewSlidingWindowLimiter(1, 50*time.Millisecond)
 	ctx := context.Background()
 
-	// 阻塞放行路径：满窗且 RetryAfter≈49ms，无超时 Wait 真睡后放行
-	// （无上界断言——慢机只会更晚返回，不会早退）。
+	// Blocking pass path: full window with RetryAfter≈49ms; an untimed Wait really sleeps then passes
+	// (no upper-bound assertion — a slow machine only returns later, it cannot return early).
 	sw.windows["w"] = &windowState{timestamps: []time.Time{time.Now().Add(-1 * time.Millisecond)}}
 	if err := sw.Wait(ctx, "w"); err != nil {
 		t.Fatalf("Wait should unblock after window slides: %v", err)
 	}
 
-	// 短超时放行路径：RetryAfter≈10ms << 500ms 超时（50 倍余量，原用例 1 倍）。
+	// Short-timeout pass path: RetryAfter≈10ms << 500ms timeout (50x margin, originally 1x).
 	sw.windows["w"] = &windowState{timestamps: []time.Time{time.Now().Add(-40 * time.Millisecond)}}
 	if err := sw.WaitWithTimeout(ctx, "w", 500*time.Millisecond); err != nil {
 		t.Fatalf("WaitWithTimeout should pass with generous margin: %v", err)
 	}
 
-	// 拒绝路径：窗口刚满，5ms 超时 << RetryAfter≈50ms → 必败。两条相邻语句间
-	// 要假红需 ≥45ms 的调度停顿，量级排除。
+	// Reject path: window just full, 5ms timeout << RetryAfter≈50ms → must fail. A false failure
+	// between two adjacent statements would need a ≥45ms scheduling pause, ruled out by magnitude.
 	sw.windows["w"] = &windowState{timestamps: []time.Time{time.Now()}}
 	if err := sw.WaitWithTimeout(ctx, "w", 5*time.Millisecond); err == nil {
 		t.Fatal("insufficient timeout should fail when window full")
@@ -119,7 +120,7 @@ func TestMultiTierUnknownTierUsesDefault(t *testing.T) {
 		[]TierConfig{{Name: "pro", MaxRequests: 5, WindowSize: 40 * time.Millisecond}},
 	)
 	ctx := context.Background()
-	// 未知 tier → 回落 default limiter
+	// Unknown tier → fall back to the default limiter
 	for i := 0; i < 2; i++ {
 		res, err := mt.Allow(ctx, "ghost", "k")
 		if err != nil || !res.Allowed {
@@ -132,7 +133,7 @@ func TestMultiTierUnknownTierUsesDefault(t *testing.T) {
 	if _, err := mt.AllowN(ctx, "ghost", "k", 1); err != nil {
 		t.Fatalf("AllowN error: %v", err)
 	}
-	// Wait 会阻塞等待窗口滑过，最终成功
+	// Wait blocks until the window slides and eventually succeeds
 	if err := mt.Wait(ctx, "ghost", "k"); err != nil {
 		t.Fatalf("Wait should eventually succeed: %v", err)
 	}

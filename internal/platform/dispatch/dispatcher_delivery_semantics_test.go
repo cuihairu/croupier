@@ -7,20 +7,21 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// 投递语义回归（CR-FIX-10）：busy 快拒是「原样回给调用方的终态响应」，
-// 不携带 errAgentUnreachable——dispatch 层禁止因 busy 换实例自动重试。
-// 非幂等命令（Ops/写操作）在实例 A 上被拒绝后换实例 B 重试 = 隐式重复
-// 执行入口；两条用例把「busy 不触发 failover」钉死为回归契约。
+// Delivery semantics regression (CR-FIX-10): a busy fast-reject is a terminal response passed
+// verbatim to the caller and does not carry errAgentUnreachable — the dispatch layer must not
+// automatically retry on another instance because of busy. Retrying a non-idempotent command
+// (Ops/write operation) rejected on instance A against instance B is an implicit double-execution
+// entry point; these two cases pin "busy does not trigger failover" as a regression contract.
 //
-// busy 帧形态：Invoke → InvokeResponse{Payload: busy 文案}；StartTask →
-// 空 body 响应帧（unmarshal 后即空 StartTaskResponse）。两类响应都是
-// 成功完成的协议往返，绝不能被归类为「agent 不可达」。
+// Busy frame shapes: Invoke → InvokeResponse{Payload: busy text}; StartTask → an empty-body response
+// frame (unmarshals into an empty StartTaskResponse). Both are successfully completed protocol
+// round trips and must never be classified as "agent unreachable".
 
 const busyInvokePayload = `{"error":"inbound queue full, retry on another instance"}`
 
-// 实例 busy：响应原样透传给调用方，且绝不换下一候选（agent-2 不得被
-// 触达）。若未来把 busy 归类为可 failover 错误，本用例会因 fwd.calls
-// 变成两个候选而红。
+// Instance busy: the response is passed through verbatim to the caller and the next candidate is
+// never tried (agent-2 must not be touched). If busy is ever classified as a failover-eligible
+// error, this case will fail because fwd.calls will list two candidates.
 func TestInvokeRequest_BusyResponseDoesNotFailover(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	fwd := &stubRemoteForwarder{
@@ -40,9 +41,9 @@ func TestInvokeRequest_BusyResponseDoesNotFailover(t *testing.T) {
 	}
 }
 
-// StartTask 的 busy 形态（空 body 响应帧）同样原样返回、不换实例：
-// 任务派发是典型的非幂等 Ops 命令，busy 换实例重试可能在第二个实例上
-// 重复执行副作用。
+// The StartTask busy shape (empty-body response frame) is likewise returned verbatim with no
+// instance switch: task dispatch is a typical non-idempotent Ops command, so retrying on another
+// instance after busy can repeat side effects on the second instance.
 func TestStartTaskRequest_BusyResponseDoesNotFailover(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	fwd := &stubRemoteForwarder{response: mustMarshal(t, &sdkv1.StartTaskResponse{})}

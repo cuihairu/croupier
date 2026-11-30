@@ -16,9 +16,10 @@ import (
 
 var sharedDBSeq atomic.Int64
 
-// openSharedTestDB 打开共享缓存的 sqlite 内存库：多 goroutine/多连接共享同一
-// 个 :memory: 库（默认 :memory: 是每连接一个，跨连接看不见 AutoMigrate 建的表）。
-// 库名按测试唯一，避免并行测试互相污染。
+// openSharedTestDB opens a shared-cache in-memory sqlite DB: multiple goroutines/connections share
+// the same :memory: database (by default :memory: is per-connection, so tables created by
+// AutoMigrate are invisible across connections). The name is unique per test to avoid contamination
+// between parallel tests.
 func openSharedTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	name := fmt.Sprintf("cas_shared_%d", sharedDBSeq.Add(1))
@@ -27,9 +28,9 @@ func openSharedTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// ── ARCH-001 D1/D4：pending → 终态 CAS + 重复请求规则 ────────────────
-// 覆盖批准/拒绝竞争、重复批准、批准后拒绝（先到先得），两种存储实现同语义。
-
+// ── ARCH-001 D1/D4: pending → terminal CAS and duplicate-request rules ────────────────
+// Covers approve/reject races, duplicate approvals, and approve-then-reject (first decision wins);
+// both store implementations share the same semantics.
 func seedPendingApproval(t *testing.T, store Store, id string) {
 	t.Helper()
 	_, err := store.Create(&Approval{ID: id, State: "pending", FunctionID: "f.x", Actor: "requester"})
@@ -141,8 +142,8 @@ func TestSQLStoreCASUpdatesColumns(t *testing.T) {
 	assert.True(t, got.UpdatedAt.After(before.CreatedAt), "updated_at stamped by the CAS update")
 }
 
-// 并发同一 pending 记录 N 次 Approve：恰好一次成功，其余全部 ErrAlreadyReviewed，
-// 且赢家是唯一一次批准（D1/D2 的存储层前提）。
+// Concurrent Approve calls on the same pending record, N times: exactly one succeeds and all others
+// return ErrAlreadyReviewed, with the winner being the sole approval (storage-layer premise for D1/D2).
 func TestSQLStoreConcurrentApprovesExactlyOneWins(t *testing.T) {
 	store, err := NewSQLStore(openSharedTestDB(t))
 	require.NoError(t, err)
@@ -230,7 +231,7 @@ func TestMemStoreConcurrentApprovesExactlyOneWins(t *testing.T) {
 	assert.Equal(t, n-1, conflicts)
 }
 
-// ── ARCH-001 D7 / ARCH-002：批准续跑的持久执行领取 ───────────────────
+// ── ARCH-001 D7 / ARCH-002: durable execution claim for approval continuation ──────────────
 
 func TestClaimForDispatchExactlyOnce(t *testing.T) {
 	t.Run("sql claim persists and rejects repeat", func(t *testing.T) {
@@ -261,8 +262,9 @@ func TestClaimForDispatchExactlyOnce(t *testing.T) {
 	})
 
 	t.Run("sql claim survives store reopen", func(t *testing.T) {
-		// 文件库模拟进程重启：写库、关闭连接、以全新 store/连接重开，读回
-		// 同一持久意图。这是 ARCH-002「重启后可查」的验收（B 项）。
+		// A file-backed DB simulates a process restart: write the DB, close the connection, reopen with a
+		// fresh store/connection, and read back the same durable intent. This is the ARCH-002 acceptance
+		// check for "queryable after restart" (item B).
 		dbPath := t.TempDir() + "/claim-reopen.db"
 		db, err := gorm.Open(gsqlite.Open(dbPath), &gorm.Config{})
 		require.NoError(t, err)
@@ -293,7 +295,7 @@ func TestClaimForDispatchExactlyOnce(t *testing.T) {
 		assert.Equal(t, digest, got.PayloadDigest)
 		require.NotNil(t, got.ClaimedAt)
 
-		// 新实例再次领取必须失败（持久意图只成立一次）。
+		// A new instance must fail to claim again (the durable intent holds only once).
 		_, err = store2.ClaimForDispatch("claim-reopen", "token-reopen-2", digest)
 		conflict := assertConflict(t, err, "approved")
 		assert.Equal(t, token, conflict.ClaimToken)
@@ -364,10 +366,10 @@ func TestClaimForDispatchExactlyOnce(t *testing.T) {
 	})
 }
 
-// 发现 6：ClaimForDispatch 的 SQL WHERE 须与 MemStore 判重语义一致
-// （ClaimStatus!=”||ClaimToken!=” 均拒绝二次领取）。此前 SQL 只查
-// claim_token=”，历史/异常行若 claim_token 空而 claim_status 非空，可被
-// SQL 二次领取而 MemStore 拒绝。修复后两者一致。
+// Finding 6: ClaimForDispatch's SQL WHERE must match MemStore's duplicate-detection semantics
+// (both ClaimStatus!=” and ClaimToken!=” reject a second claim). Previously SQL only checked
+// claim_token=”; a legacy/anomalous row with an empty claim_token but a non-empty claim_status could
+// be claimed twice by SQL while MemStore rejected it. Both paths now agree.
 func TestClaimForDispatch_SQLRejectsClaimStatusOnly(t *testing.T) {
 	store, err := NewSQLStore(openSharedTestDB(t))
 	require.NoError(t, err)
@@ -375,7 +377,7 @@ func TestClaimForDispatch_SQLRejectsClaimStatusOnly(t *testing.T) {
 	_, err = store.Approve("claim-status-only", "op-a")
 	require.NoError(t, err)
 
-	// 构造历史/异常行：claim_token 为空但 claim_status 非空（此前能二次领取）。
+	// Construct a legacy/anomalous row: empty claim_token but non-empty claim_status (previously claimable twice).
 	db := store.db
 	require.NoError(t, db.Model(&ApprovalModel{}).Where("id = ?", "claim-status-only").
 		Updates(map[string]any{"claim_status": "claimed", "claim_token": ""}).Error)

@@ -17,9 +17,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// ApprovalPolicyMetaKey 是 Approval.Metadata 中治理策略键（如 "two_person"）
-// 的存放键。审批创建时（CreateFunctionApproval）由 policy.Policy.ApprovalWorkflow
-// 写入，审批处理时读取以在运行时执行两人规则（AUD-038）。
+// ApprovalPolicyMetaKey is the key holding the governance policy key (e.g.
+// "two_person") in Approval.Metadata. Written by policy.Policy.ApprovalWorkflow
+// when the approval is created (CreateFunctionApproval) and read during review
+// to enforce the two-person rule at runtime (AUD-038).
 const ApprovalPolicyMetaKey = "approvalPolicy"
 
 // Approval represents a two-person rule approval record.
@@ -30,8 +31,10 @@ type Approval struct {
 	GameID     string
 	Env        string
 	Actor      string
-	// Approver 是批准/拒绝该申请的操作人（"system" 表示超时/取消等系统动作）；
-	// 大多数调用无需审批，仅有审批记录的执行才携带审批人与审批时间。
+	// Approver is the operator who approved/rejected the request ("system"
+	// indicates a system action such as timeout/cancellation); most calls need
+	// no approval, and only executions with an approval record carry the
+	// approver and review time.
 	Approver   string
 	ReviewedAt *time.Time
 	Mode       string
@@ -81,10 +84,12 @@ type Store interface {
 	ClaimForDispatch(id, token, payloadDigest string) (*Approval, error)
 }
 
-// ErrAlreadyReviewed 标记一次「pending → 终态」的 CAS 转换失败：记录已不在
-// pending（被其他操作员批准/拒绝，或本请求重复点击）。携带当前记录，
-// 供调用方映射为 409 approval_already_reviewed，且绝不再触发续跑/副作用。
-// 这是 ARCH-001 D1（原子转换）与 D4（重复请求规则）的存储层契约。
+// ErrAlreadyReviewed marks a failed "pending -> terminal" CAS transition: the
+// record is no longer pending (another operator approved/rejected it, or this
+// request is a duplicate click). It carries the current record so the caller
+// can map it to 409 approval_already_reviewed and must never trigger a
+// continuation/side effect again. This is the store-layer contract for
+// ARCH-001 D1 (atomic transitions) and D4 (duplicate request rules).
 var ErrAlreadyReviewed = errors.New("approval already reviewed")
 
 // NewClaimToken returns a random 256-bit dispatch claim token.
@@ -120,8 +125,9 @@ type alreadyReviewedError struct {
 func (e *alreadyReviewedError) Error() string { return e.err.Error() }
 func (e *alreadyReviewedError) Unwrap() error { return e.err }
 
-// AsAlreadyReviewed 从 err 中提取 ErrAlreadyReviewed 携带的当前记录。
-// 返回 (record, true) 表示 err 是「已处理」冲突；否则 (nil, false)。
+// AsAlreadyReviewed extracts the current record carried by ErrAlreadyReviewed
+// from err. It returns (record, true) if err is an "already reviewed" conflict;
+// otherwise (nil, false).
 func AsAlreadyReviewed(err error) (*Approval, bool) {
 	if err == nil {
 		return nil, false
@@ -134,8 +140,8 @@ func AsAlreadyReviewed(err error) (*Approval, bool) {
 }
 
 func wrapAlreadyReviewed(record *Approval) error {
-	// Unwrap 指向 ErrAlreadyReviewed 哨兵：errors.Is(err, ErrAlreadyReviewed)
-	// 与 AsAlreadyReviewed 都能识别。
+	// Unwrap points at the ErrAlreadyReviewed sentinel so both
+	// errors.Is(err, ErrAlreadyReviewed) and AsAlreadyReviewed recognize it.
 	return &alreadyReviewedError{record: record, err: ErrAlreadyReviewed}
 }
 
@@ -209,7 +215,8 @@ func (s *MemStore) Approve(id, operator string) (*Approval, error) {
 		return nil, errors.New("not found")
 	}
 	if a.State != "pending" {
-		// D1：只有 pending → 终态的转换胜出；重复/竞争请求原样返回当前记录。
+		// D1: only the pending -> terminal transition wins; duplicate/racing
+		// requests return the current record unchanged.
 		return a, wrapAlreadyReviewed(a)
 	}
 	a.State = "approved"

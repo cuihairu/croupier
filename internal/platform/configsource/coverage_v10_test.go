@@ -1,9 +1,11 @@
-// 覆盖目标（组 J）：db.go Read 的 rows.Scan 失败分支（166.44,168.4）。
+// Coverage target (group J): the rows.Scan failure branch of db.go Read
+// (166.44,168.4).
 //
-// database/sql 在 Rows.Next 里按驱动 Columns() 的“当次”返回值分配 lastcols，
-// 而调用方（Read）此前用第一次 Columns() 的结果构造了 Scan 目标。用自定义
-// 驱动让两次 Columns() 返回不同列数，即可确定性地触发
-// "sql: expected N destination arguments in Scan, not M"。
+// database/sql allocates lastcols inside Rows.Next using the driver's
+// Columns() value "at that moment", while the caller (Read) built its Scan
+// targets from the result of the first Columns() call. A custom driver that
+// makes the two Columns() calls return different column counts triggers
+// "sql: expected N destination arguments in Scan, not M" deterministically.
 package configsource
 
 import (
@@ -21,7 +23,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// staticRowsV10 是列数恒定的最小 driver.Rows 实现。
+// staticRowsV10 is a minimal driver.Rows implementation with a fixed column count.
 type staticRowsV10 struct {
 	cols []string
 	rows [][]driver.Value
@@ -39,8 +41,9 @@ func (r *staticRowsV10) Next(dest []driver.Value) error {
 	return nil
 }
 
-// scanMismatchRowsV10 第一次 Columns()（Read 构造 Scan 目标用）报 2 列，
-// Next 内部的第二次询问报 1 列 → lastcols 与 Scan 目标长度不一致。
+// scanMismatchRowsV10 reports 2 columns on the first Columns() call (the one
+// Read uses to build its Scan targets) and 1 column on the second query
+// inside Next → lastcols length mismatches the Scan targets.
 type scanMismatchRowsV10 struct {
 	columnCalls int
 	rowsServed  int
@@ -67,7 +70,8 @@ func (r *scanMismatchRowsV10) Next(dest []driver.Value) error {
 	return nil
 }
 
-// fakeDriverConnV10 只支持 QueryContext：拦截原始 SQL 并返回预置行。
+// fakeDriverConnV10 supports only QueryContext: it intercepts the raw SQL and
+// returns preloaded rows.
 type fakeDriverConnV10 struct {
 	query func(query string) (driver.Rows, error)
 }
@@ -98,8 +102,9 @@ func (c fakeRowsConnectorV10) Connect(context.Context) (driver.Conn, error) {
 }
 func (c fakeRowsConnectorV10) Driver() driver.Driver { return fakeRowsDriverV10(c) }
 
-// newFakeDriverDBSourceV10 用假驱动打开 gorm 连接（绕过真实 MySQL），
-// 语义与生产一致：SHOW TABLES / SELECT 均由 query 回调应答。
+// newFakeDriverDBSourceV10 opens the gorm connection with a fake driver
+// (bypassing real MySQL), semantically identical to production: SHOW TABLES
+// and SELECT are both answered by the query callback.
 func newFakeDriverDBSourceV10(t *testing.T, query func(string) (driver.Rows, error)) *dbSource {
 	t.Helper()
 	sqlDB := sql.OpenDB(fakeRowsConnectorV10{query: query})
@@ -129,8 +134,9 @@ func TestDBSourceReadScanErrorV10(t *testing.T) {
 	assert.Contains(t, err.Error(), "destination arguments in Scan")
 }
 
-// 对照组：同一假驱动下列数恒定时 Read 正常产出 CSV（确保上面的失败
-// 确实来自 Scan 目标错位而非驱动接线问题）。
+// Control group: with the same fake driver and a constant column count, Read
+// produces CSV normally (ensuring the failure above really comes from the Scan
+// target mismatch, not from driver wiring).
 func TestDBSourceReadWithFakeDriverOKV10(t *testing.T) {
 	s := newFakeDriverDBSourceV10(t, func(query string) (driver.Rows, error) {
 		if strings.Contains(query, "SHOW TABLES") {

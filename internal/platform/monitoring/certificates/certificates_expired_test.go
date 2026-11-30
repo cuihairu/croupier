@@ -1,11 +1,17 @@
-// 覆盖目标：CheckCertificate 的 expired 分支（certificates.go:126-128）。
+// Coverage target: the expired branch of CheckCertificate (certificates.go:126-128).
 //
-// 历史演变：v9 曾用「80 张 RSA-8192 干扰中间证书拖慢链验签 + 秒界前 15ms
-// 相位对齐发射」的物理时序竞速构造「TLS 验证时证书仍有效、写入检查时已过期」
-// 窗口；该窗口随 CPU 速度与调度浮动，换机即失稳（2026-09-14 三连败后退役）。
-// 现改为注入 fetchCert：真实 TLS 验证会先拒绝已过期证书（bad certificate 走
-// error 分支），expired 分支的语义本就是「拿到证书信息后发现已过期」，注入
-// 一个 NotAfter 在过去的证书即可确定性覆盖，零时序依赖。
+// History: v9 built a physical timing race — "80 RSA-8192 decoy intermediate
+// certificates to slow down chain verification + phase-aligned firing 15ms
+// before the second boundary" — to create a window where the certificate was
+// still valid at TLS verification time but already expired when the check
+// wrote its result. That window drifts with CPU speed and scheduling and
+// breaks on different machines (retired after three consecutive failures on
+// 2026-09-14). The test now injects fetchCert instead: real TLS verification
+// rejects expired certificates up front (bad certificate takes the error
+// branch), and the expired branch's semantics are precisely "found the
+// certificate already expired after fetching its info", so injecting a
+// certificate whose NotAfter lies in the past covers it deterministically
+// with zero timing dependency.
 package certificates
 
 import (
@@ -20,7 +26,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeCert 构造仅含时间字段的证书（CheckCertificate 只消费时间/主体/算法字段）。
+// fakeCert builds a certificate carrying only the time fields
+// (CheckCertificate consumes only time/subject/algorithm fields).
 func fakeCert(notAfter time.Time) *x509.Certificate {
 	return &x509.Certificate{
 		Subject:      pkix.Name{CommonName: "expired.example.com"},
@@ -31,7 +38,7 @@ func fakeCert(notAfter time.Time) *x509.Certificate {
 	}
 }
 
-// CheckCertificate：证书 NotAfter 在过去 → status=expired（certificates.go:127-129）。
+// CheckCertificate: NotAfter in the past → status=expired (certificates.go:127-129).
 func TestStore_CheckCertificate_ExpiredBranch(t *testing.T) {
 	db := setupTestDB(t)
 	store := NewStore(db)
@@ -61,14 +68,15 @@ func TestStore_CheckCertificate_ExpiredBranch(t *testing.T) {
 	assert.Equal(t, "expired.example.com", updated.Subject)
 	assert.Equal(t, "croupier-test-ca", updated.Issuer)
 	assert.WithinDuration(t, expiredAt, updated.ValidTo, time.Second)
-	// 过期整 2 天 → int 截断后 -2
+	// Exactly 2 days expired → -2 after int truncation.
 	assert.Equal(t, -2, updated.DaysLeft)
 	assert.False(t, updated.LastChecked.IsZero())
 }
 
-// CheckCertificate：fetchCert 返回错误 → status=error 且透出错误消息。
-// （v9 之前该分支仅由 nonexistent.invalid 的 DNS 失败覆盖，此处改由注入点
-// 确定性覆盖同一逻辑路径。）
+// CheckCertificate: fetchCert returns an error → status=error with the error
+// message surfaced. (Before v9 this branch was only covered by the DNS
+// failure of nonexistent.invalid; it is now covered deterministically at the
+// injection point, exercising the same logical path.)
 func TestStore_CheckCertificate_FetchErrorBranch(t *testing.T) {
 	db := setupTestDB(t)
 	store := NewStore(db)

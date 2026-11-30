@@ -13,7 +13,7 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// ---- 候选集扩展（RemoteAgentSource）基件 ----
+// ---- fixtures for the candidate-set extension (RemoteAgentSource) ----
 
 type stubRemoteAgentSource struct {
 	calls    int
@@ -43,11 +43,11 @@ func remoteSession(agentID, gameID, env string, functions ...string) *reg.AgentS
 	}
 }
 
-// ---- 用例 ----
+// ---- test cases ----
 
-// 本地候选为空 → 远端目录兜底：选中的远端 agent 经转发路径执行。
+// Empty local candidates → remote directory fallback: the selected remote agent executes via the forwarding path.
 func TestPickAgent_LocalEmpty_FallsBackToRemoteSource(t *testing.T) {
-	d := NewDispatcher(nil) // 本地 registry 无 agent
+	d := NewDispatcher(nil) // no agents in the local registry
 	src := &stubRemoteAgentSource{sessions: []*reg.AgentSession{
 		remoteSession("agent-remote", "", "", "test-func"),
 	}}
@@ -70,7 +70,7 @@ func TestPickAgent_LocalEmpty_FallsBackToRemoteSource(t *testing.T) {
 	}
 }
 
-// 本地有候选时零开销承诺：远端目录绝不被查询。
+// Zero-overhead promise when local candidates exist: the remote directory is never queried.
 func TestPickAgent_LocalCandidatesPresent_NeverQueriesRemote(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1")
 	d.SetSessionResolver(&fakeSessionResolver{callers: map[string]transport.SessionCaller{
@@ -88,8 +88,8 @@ func TestPickAgent_LocalCandidatesPresent_NeverQueriesRemote(t *testing.T) {
 	}
 }
 
-// flakyForwarder 前 failN 次返回错误，之后成功——构造本地候选逐个失败
-// 的 failover 场景。
+// flakyForwarder returns an error for the first failN calls, then succeeds —
+// building a failover scenario where local candidates fail one by one.
 type flakyForwarder struct {
 	calls  []string
 	failN  int
@@ -105,15 +105,16 @@ func (f *flakyForwarder) Forward(_ context.Context, call *RemoteCall) ([]byte, e
 	return []byte{}, nil
 }
 
-// failover 耗尽本地候选后（exclude 过滤为空），下一轮 pick 触发远端查询，
-// 远端候选经转发成功。
+// After failover exhausts local candidates (the exclude filter leaves none),
+// the next pick round triggers a remote query and the remote candidate
+// succeeds via forwarding.
 func TestPickAgent_AllLocalTried_FallsBackToRemote(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1", "agent-2")
 	src := &stubRemoteAgentSource{sessions: []*reg.AgentSession{
 		remoteSession("agent-remote", "", "", "test-func"),
 	}}
 	d.SetRemoteAgentSource(src)
-	// 前两次（本地 agent-1、agent-2）失败，第三次（远端）成功。
+	// The first two attempts (local agent-1, agent-2) fail; the third (remote) succeeds.
 	fwd := &flakyForwarder{failN: 2}
 	d.SetRemoteForwarder(fwd)
 
@@ -129,7 +130,7 @@ func TestPickAgent_AllLocalTried_FallsBackToRemote(t *testing.T) {
 	}
 }
 
-// 远端目录出错 → 降级回 noLiveAgentError（503），不放大故障。
+// Remote directory error → degrade to noLiveAgentError (503) instead of amplifying the failure.
 func TestPickAgent_RemoteSourceError_ReturnsNoLiveAgent(t *testing.T) {
 	d := NewDispatcher(nil)
 	src := &stubRemoteAgentSource{err: errors.New("owner table down")}
@@ -148,8 +149,9 @@ func TestPickAgent_RemoteSourceError_ReturnsNoLiveAgent(t *testing.T) {
 	}
 }
 
-// 远端快照与本地候选同款过滤：scope 不匹配 / 函数未注册的远端 agent
-// 不进入候选。
+// Remote snapshots go through the same filtering as local candidates: remote
+// agents with a mismatching scope or an unregistered function do not become
+// candidates.
 func TestPickAgent_RemoteScopedAndFunctionFilter(t *testing.T) {
 	d := NewDispatcher(nil)
 	src := &stubRemoteAgentSource{sessions: []*reg.AgentSession{
@@ -161,7 +163,7 @@ func TestPickAgent_RemoteScopedAndFunctionFilter(t *testing.T) {
 	fwd := &stubRemoteForwarder{response: mustMarshalInvokeOK(t)}
 	d.SetRemoteForwarder(fwd)
 
-	meta := map[string]string{"gameId": "", "env": ""} // 非受限 scope
+	meta := map[string]string{"gameId": "", "env": ""} // unrestricted scope
 	_, err := d.InvokeRequest(context.Background(), &sdkv1.InvokeRequest{
 		FunctionId: "test-func",
 		Metadata:   meta,

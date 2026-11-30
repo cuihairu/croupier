@@ -25,8 +25,9 @@ func newTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// newTestDBSingleConn 强制单连接：:memory: 库的连接池开第二条连接会得到
-// 一个全新的空库，「边写边查」的测试必须与写入共享同一连接。
+// newTestDBSingleConn forces a single connection: opening a second connection
+// to a :memory: database yields a brand-new empty DB, so tests that read while
+// writing must share the same connection with the writer.
 func newTestDBSingleConn(t *testing.T) *gorm.DB {
 	t.Helper()
 	db := newTestDB(t)
@@ -131,7 +132,8 @@ func TestWriterErrorStatusEntry(t *testing.T) {
 
 func TestWriterQueueFullDropsWithoutBlocking(t *testing.T) {
 	db := newTestDB(t)
-	// 队列容量 1，消费方未启动：投递第二条开始丢弃，绝不阻塞
+	// Queue size 1 with no consumer running: the second delivery starts
+	// dropping entries and must never block.
 	w := NewWriter(db, Config{Enabled: true, QueueSize: 1, FlushInterval: time.Hour})
 
 	var slow atomic.Int64
@@ -153,9 +155,11 @@ func TestWriterQueueFullDropsWithoutBlocking(t *testing.T) {
 	w.Stop()
 }
 
-// fakeRouter DBRouter 内存替身：badGame 返回解析失败，badDB 库缺表导致
-// 批量写入失败，其余路由到指定库。返回的 ctx 携带 per-game 库（与生产
-// router.Router 的注入方式一致——writer 只消费 ctx，丢弃返回的 *gorm.DB）。
+// fakeRouter is an in-memory DBRouter stand-in: badGame returns a resolve
+// failure, badDB is a database missing tables so batch writes fail, and
+// everything else routes to the given DB. The returned ctx carries the
+// per-game DB (same injection shape as the production router.Router — the
+// writer only consumes ctx and discards the returned *gorm.DB).
 type fakeRouter struct {
 	badGame string
 	badDB   *gorm.DB
@@ -176,7 +180,7 @@ func (f *fakeRouter) Resolve(ctx context.Context, gameID, env string) (context.C
 func TestWriterRouterGroupsByGameEnv(t *testing.T) {
 	good := newTestDB(t)
 	badDB, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
-	require.NoError(t, err) // 不迁移 → CreateBatch 失败分支
+	require.NoError(t, err) // no migration → CreateBatch failure branch
 
 	w := NewWriter(good, Config{Enabled: true, FlushInterval: 50 * time.Millisecond})
 	w.router = &fakeRouter{badGame: "gerr", badDB: badDB, good: good}
@@ -188,7 +192,8 @@ func TestWriterRouterGroupsByGameEnv(t *testing.T) {
 	w.Log(Entry{GameID: "baddb", Env: "prod", Source: SourceInvoke, FunctionID: "f.write-err", Status: StatusOK})
 	w.Stop()
 
-	// g1/prod 与 g1/dev 各自落库成功；gerr/baddb 两个失败组只告警不中断。
+	// g1/prod and g1/dev each persist successfully; the two failing groups
+	// gerr/baddb only log warnings without aborting.
 	var items []model.ExecutionLog
 	require.NoError(t, good.Find(&items).Error)
 	require.Len(t, items, 2)
@@ -203,7 +208,7 @@ func TestWriterNilReceiver(t *testing.T) {
 }
 
 func TestSkipContext(t *testing.T) {
-	assert.False(t, Skipped(nil)) //nolint:staticcheck // 刻意传 nil Context：验证不 panic
+	assert.False(t, Skipped(nil)) //nolint:staticcheck // intentionally pass nil Context: verify no panic
 	assert.False(t, Skipped(context.Background()))
 	assert.True(t, Skipped(WithSkipContext(context.Background())))
 }
@@ -216,7 +221,7 @@ func TestNormalizeJSONUnserializable(t *testing.T) {
 }
 
 func TestNewWriterDefaults(t *testing.T) {
-	// 全零配置：四个默认值分支全部生效
+	// All-zero config: all four default branches take effect.
 	w := NewWriter(newTestDB(t), Config{})
 	assert.Equal(t, defaultQueueSize, cap(w.ch))
 	assert.Equal(t, defaultBatchSize, w.batchSize)
@@ -230,7 +235,7 @@ func TestWriterTickerFlush(t *testing.T) {
 	w.Run(context.Background())
 
 	w.Log(Entry{GameID: "g1", Env: "prod", Source: SourceInvoke, FunctionID: "f.tick", Status: StatusOK})
-	// 不调用 Stop：由 ticker 触发非空批次冲刷
+	// Do not call Stop: the ticker triggers flushing of a non-empty batch.
 	assert.Eventually(t, func() bool {
 		var n int64
 		db.Model(&model.ExecutionLog{}).Count(&n)
@@ -243,7 +248,7 @@ func TestWriterTickerFlushEmptyBatch(t *testing.T) {
 	db := newTestDB(t)
 	w := NewWriter(db, Config{Enabled: true, FlushInterval: 10 * time.Millisecond})
 	w.Run(context.Background())
-	// 无任何条目：空批次冲刷直接返回
+	// No entries at all: flushing an empty batch returns immediately.
 	time.Sleep(50 * time.Millisecond)
 	w.Stop()
 	assert.Equal(t, int64(0), w.Dropped())
@@ -251,7 +256,7 @@ func TestWriterTickerFlushEmptyBatch(t *testing.T) {
 
 func TestWriterMidBatchFlush(t *testing.T) {
 	db := newTestDBSingleConn(t)
-	// BatchSize=1：每条入队即触发中途冲刷
+	// BatchSize=1: each enqueued entry triggers a mid-batch flush.
 	w := NewWriter(db, Config{Enabled: true, BatchSize: 1, FlushInterval: time.Hour})
 	w.Run(context.Background())
 	w.Log(Entry{GameID: "g1", Env: "prod", FunctionID: "f1", Status: StatusOK})
@@ -265,7 +270,8 @@ func TestWriterMidBatchFlush(t *testing.T) {
 }
 
 func TestWriterMetaWriteFailureOnStopFlush(t *testing.T) {
-	// 未迁移表的库 + 单库模式：Stop 冲刷时批量写入失败只告警
+	// Untouched-tables DB + single-database mode: a batch write failure during
+	// the Stop flush only logs a warning.
 	bare, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	w := NewWriter(bare, Config{Enabled: true, FlushInterval: time.Hour})
@@ -275,12 +281,13 @@ func TestWriterMetaWriteFailureOnStopFlush(t *testing.T) {
 }
 
 func TestWriterStopDrainsQueuedEntries(t *testing.T) {
-	// Stop 冲刷路径中「队列仍有积压且凑满一批」的分支：调度竞态导致
-	// 可能一次不中，多轮尝试保证覆盖。
+	// The Stop-flush path branch where "the queue still has backlog and a
+	// full batch is ready": scheduler races can make a single attempt miss,
+	// so repeated attempts guarantee coverage.
 	for i := 0; i < 40; i++ {
 		db := newTestDB(t)
 		w := NewWriter(db, Config{Enabled: true, BatchSize: 2, QueueSize: 4, FlushInterval: time.Hour})
-		// 先积压 3 条再启动消费
+		// Back up 3 entries first, then start the consumer.
 		w.Log(Entry{FunctionID: "a", Status: StatusOK})
 		w.Log(Entry{FunctionID: "b", Status: StatusOK})
 		w.Log(Entry{FunctionID: "c", Status: StatusOK})

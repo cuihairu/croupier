@@ -1,12 +1,13 @@
-// Package functioninvoke 承载函数调用的唯一生产执行链。scope、禁用、分配、
-// 策略审批、审计与执行留痕六面在 Invoke 内一次性收口；HTTP 入口
-// （internal/api/function）与 logic 侧薄壳（internal/logic/function）都只做
-// DTO 适配后转发到这里，不允许再各自维护旁路执行实现。
+// Package functioninvoke is the single production execution chain for function calls. Scoping, disabling,
+// assignment, policy approval, auditing, and execution tracing are all settled in Invoke at once; the HTTP
+// entry point (internal/api/function) and the logic-side thin shell (internal/logic/function) only adapt
+// their own DTOs before forwarding here, and must not maintain separate bypass execution implementations.
 package functioninvoke
 
 import "encoding/json"
 
-// Request 是统一执行链的入参。两个入口各自把自身 DTO 映射为本结构后转发。
+// Request is the input to the unified execution chain. Both entry points map their own DTOs to this
+// struct before forwarding.
 type Request struct {
 	ID              string          `json:"id"`
 	Params          json.RawMessage `json:"params,omitempty"`
@@ -17,17 +18,17 @@ type Request struct {
 	Route           string          `json:"route"`
 	TargetServiceID string          `json:"targetServiceId"`
 	HashKey         string          `json:"hashKey"`
-	// TimeoutMs 声明本次同步调用的超时预算（毫秒，[1000,60000] 越界
-	// clamp）。仅 sync 模式有意义；async 任务有自己的生命周期。
+	// TimeoutMs declares the timeout budget for this synchronous call in milliseconds, clamped to
+	// [1000,60000]. It only applies in sync mode; async tasks have their own lifecycle.
 	TimeoutMs int               `json:"timeoutMs,omitempty"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
-	// OperationID 是 GAME-009 D1 业务操作标识：仅对声明 x-durable-idempotency
-	// 能力的函数有意义。留空 = 平台生成新意图；显式携带 = 响应丢失后的同参数
-	// 重放（指纹不一致判 409，R5）。
+	// OperationID is the GAME-009 D1 business operation identifier: meaningful only for functions
+	// declaring the x-durable-idempotency capability. Empty = the platform generates a new intent;
+	// explicitly set = a same-parameter replay after a lost response (fingerprint mismatch yields 409, R5).
 	OperationID string `json:"operationId,omitempty"`
 }
 
-// Response 是统一执行链的出参。
+// Response is the output of the unified execution chain.
 type Response struct {
 	TaskId           string          `json:"taskId"`
 	Result           json.RawMessage `json:"result,omitempty"`
@@ -37,10 +38,11 @@ type Response struct {
 	// TraceID identifies the OTel trace of this invocation so dashboards can
 	// jump to Jaeger/Grafana for the full request path.
 	TraceID string `json:"traceId,omitempty"`
-	// OperationID / Outcome 是 durable 幂等凭据面（GAME-009 D3/D4）：仅在函数
-	// 声明 x-durable-idempotency 时非空。Outcome 取 model.BizOpOutcome* ——
-	// pending 表示副作用未落定，unknown 表示结果未知（只许查询收敛，绝不
-	// 意味失败）；调用方必须持久保存 operationId 以支持重放与查询。
+	// OperationID / Outcome are the durable idempotency credential surface (GAME-009 D3/D4): non-empty
+	// only when the function declares x-durable-idempotency. Outcome takes a model.BizOpOutcome* value —
+	// pending means side effects are not settled, unknown means the result is unknown (only query
+	// convergence is allowed, it never means failure); callers must persist operationId to support replay
+	// and queries.
 	OperationID string `json:"operationId,omitempty"`
 	Outcome     string `json:"outcome,omitempty"`
 	// ExecutionMetadata is server-internal dispatch context for audit/tracing.

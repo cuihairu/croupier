@@ -10,21 +10,21 @@ import (
 )
 
 // croupierSource browses croupier's own ConfigVersion store:
-// 目录 = namespace，文件 = key。可写：应急编辑 = 注册新版本（版本单调、
-// 审批/审计复用既有链路）。
+// Directories = namespaces, files = keys. Writable: an emergency edit registers a new version
+// (monotonic versions; approval/audit reuse the existing pipeline).
 //
-// Config: {"namespaces": ["runtime", ...]}（空 = 全部 namespace）。
+// Config: {"namespaces": ["runtime", ...]} (empty = all namespaces).
 type croupierSource struct {
 	versionModel *model.ConfigVersionModel
 	gameID       string
 	env          string
-	namespaces   map[string]struct{} // 空 = 不限制
+	namespaces   map[string]struct{} // empty = no restriction
 }
 
 var croupierVersionModel *model.ConfigVersionModel
 
-// SetCroupierVersionModel wires the shared ConfigVersionModel (由 svc 层注入，
-// 避免适配器直接持有 *gorm.DB)。
+// SetCroupierVersionModel wires the shared ConfigVersionModel (injected by the svc layer,
+// so the adapter does not hold *gorm.DB directly).
 func SetCroupierVersionModel(m *model.ConfigVersionModel) {
 	croupierVersionModel = m
 }
@@ -63,7 +63,7 @@ func (s *croupierSource) List(ctx context.Context, dir string) ([]Entry, error) 
 		return nil, err
 	}
 	if dir == "" {
-		// 根目录 = namespace 列表（只出现实际有配置的 ns）
+		// Root directory = namespace list (only namespaces that actually have config)
 		latest, err := s.versionModel.ListLatest(ctx, model.ConfigListOptions{
 			GameID: s.gameID, Env: s.env,
 		})
@@ -90,7 +90,7 @@ func (s *croupierSource) List(ctx context.Context, dir string) ([]Entry, error) 
 		return out, nil
 	}
 
-	// 子目录 = namespace 下的 key 文件
+	// Subdirectory = key files under a namespace
 	ns := dir
 	if !s.nsAllowed(ns) {
 		return nil, fmt.Errorf("namespace not allowed: %s", ns)
@@ -125,8 +125,8 @@ func (s *croupierSource) List(ctx context.Context, dir string) ([]Entry, error) 
 	return out, nil
 }
 
-// splitKey splits "namespace/key[.format]" into key; format 后缀仅展示用，
-// 定位仍按 namespace+key。
+// splitKey splits "namespace/key[.format]" into key; the format suffix is display-only,
+// while lookup still uses namespace+key.
 func (s *croupierSource) splitKey(path string) (ns, key string, err error) {
 	path, err = cleanPath(path)
 	if err != nil {
@@ -137,7 +137,7 @@ func (s *croupierSource) splitKey(path string) (ns, key string, err error) {
 		return "", "", fmt.Errorf("path must be <namespace>/<key>")
 	}
 	ns, key = path[:i], path[i+1:]
-	// 剥掉展示用的 format 后缀（key 本身不含 '.')
+	// Strip the display-only format suffix (the key itself does not contain '.')
 	if dot := strings.LastIndex(key, "."); dot > 0 {
 		suffix := key[dot+1:]
 		if _, isFormat := map[string]struct{}{
@@ -165,8 +165,8 @@ func (s *croupierSource) Read(ctx context.Context, path string) ([]byte, error) 
 	return []byte(rec.Value), nil
 }
 
-// Write implements emergency edit: 注册新版本（ConfigVersion 单调递增，
-// 发布/审计走既有链路）。
+// Write implements emergency edit: registers a new version (ConfigVersion increases monotonically;
+// publishing/auditing go through the existing pipeline).
 func (s *croupierSource) Write(ctx context.Context, path string, content []byte, message string) error {
 	ns, key, err := s.splitKey(path)
 	if err != nil {
@@ -175,7 +175,7 @@ func (s *croupierSource) Write(ctx context.Context, path string, content []byte,
 	if len(content) > 8<<20 {
 		return fmt.Errorf("content too large (>8MiB)")
 	}
-	// 保留原 format
+	// preserve the original format
 	format := ""
 	if old, err := s.versionModel.FindLatestByScope(ctx, key, s.gameID, s.env); err == nil {
 		format = old.Format

@@ -1,6 +1,6 @@
-// 覆盖目标：resolveL2 的 obs URL 兜底分支、GetBool/GetInt 的 L2 命中
-// 分支，以及登录方式（auth.*）相关 AuthSnapshot / authProviderSnapshot /
-// settingsKey / AuthProviderConfig 全量读取路径（含凭据脱敏与角色解析）。
+// Coverage targets: resolveL2's obs URL fallback branches, GetBool/GetInt's L2 hit branches, and the full
+// read paths for login-method (auth.*) related AuthSnapshot / authProviderSnapshot / settingsKey /
+// AuthProviderConfig (including credential masking and role parsing).
 package settings
 
 import (
@@ -32,13 +32,13 @@ func TestResolveL2_ObsURLFallbacks(t *testing.T) {
 
 func TestGetBool_L2ValueBranch(t *testing.T) {
 	resetForTest()
-	// L2 显式 true：FeatureEnabled 合成后 GetBool 命中 L2 分支。
+	// Explicit L2 true: after FeatureEnabled composes values, GetBool hits the L2 branch.
 	l := InitLayered(context.Background(), &ConfigInput{
 		FeatureFlags: map[string]bool{"ops": true},
 	}, newStore(t))
 	assert.True(t, l.FeatureEnabled("ops"))
 
-	// L2 存了非 bool JSON：解析失败回落默认值。
+	// L2 holds non-bool JSON: parsing fails and the default is used.
 	l.l2Values[KeyFeatureDev] = json.RawMessage(`"yes"`)
 	assert.True(t, l.GetBool(KeyFeatureDev, true))
 	assert.False(t, l.GetBool(KeyFeatureDev, false))
@@ -51,7 +51,7 @@ func TestGetInt_L2ValueBranch(t *testing.T) {
 	l.l2Values[KeyNotifySMTPPort] = json.RawMessage(`587`)
 	assert.Equal(t, 587, l.GetInt(KeyNotifySMTPPort, 25))
 
-	// L3 未命中时 L3 分支跳过，直接落 L2。
+	// When L3 misses, its branch is skipped and L2 is used directly.
 	l.l3Loaded = false
 	assert.Equal(t, 587, l.GetInt(KeyNotifySMTPPort, 25))
 }
@@ -64,7 +64,7 @@ func TestAuthSnapshot_LayeredFieldsAndMasking(t *testing.T) {
 	set := func(key string, raw string) {
 		require.NoError(t, store.Set(context.Background(), key, json.RawMessage(raw), "admin"))
 	}
-	// LDAP 全量配置（secret >4 位走尾 4 回显）。
+	// Full LDAP configuration (a secret longer than 4 characters is echoed with its last 4).
 	set(KeyAuthLdapEnabled, `true`)
 	set(KeyAuthLdapAddr, `"ldap://dir:389"`)
 	set(KeyAuthLdapBaseDn, `"dc=example,dc=com"`)
@@ -73,7 +73,8 @@ func TestAuthSnapshot_LayeredFieldsAndMasking(t *testing.T) {
 	set(KeyAuthLdapStartTLS, `true`)
 	set(KeyAuthLdapDefaultRoles, `"viewer"`)
 	set(KeyAuthLdapBindPassword, `"ldap-secret-99"`)
-	// OIDC 部分（secret <=4 全掩码；addr 类字段留空验证不进 Fields）。
+	// OIDC portion (secrets of <=4 characters are fully masked; addr-like fields are left empty to verify
+	// they are excluded from Fields).
 	set(KeyAuthOidcEnabled, `true`)
 	set(KeyAuthOidcIssuer, `"https://idp.example.com"`)
 	set(KeyAuthOidcClientId, `"croupier-web"`)
@@ -92,7 +93,7 @@ func TestAuthSnapshot_LayeredFieldsAndMasking(t *testing.T) {
 	assert.Equal(t, "true", ldap.Fields["startTls"])
 	assert.Equal(t, "viewer", ldap.Fields["defaultRoles"])
 	assert.True(t, ldap.SecretSet)
-	assert.Equal(t, "****t-99", ldap.SecretMasked) // "****" + 尾4（"ldap-secret-99"）
+	assert.Equal(t, "****t-99", ldap.SecretMasked) // "****" + last 4 ("ldap-secret-99")
 	assert.Equal(t, "database", ldap.Sources["addr"])
 	assert.Equal(t, "database", ldap.Sources["secret"])
 
@@ -101,13 +102,13 @@ func TestAuthSnapshot_LayeredFieldsAndMasking(t *testing.T) {
 	assert.Equal(t, "https://idp.example.com", oidc.Fields["issuer"])
 	assert.Equal(t, "croupier-web", oidc.Fields["clientId"])
 	assert.Equal(t, "http://localhost:18780/api/auth/oidc/callback", oidc.Fields["redirectUrl"])
-	// OIDC 无 startTls 字段语义，不进 Fields。
+	// OIDC has no startTls field semantics, so it stays out of Fields.
 	assert.NotContains(t, oidc.Fields, "startTls")
 	assert.NotContains(t, oidc.Fields, "baseDn")
 	assert.True(t, oidc.SecretSet)
-	assert.Equal(t, "****", oidc.SecretMasked) // <=4 全掩码
+	assert.Equal(t, "****", oidc.SecretMasked) // <=4 fully masked
 
-	// 清空 secret：SecretSet 回 false。
+	// Clearing the secret turns SecretSet back to false.
 	require.NoError(t, store.Clear(context.Background(), KeyAuthOidcClientSecret))
 	set(KeyAuthOidcClientSecret, `""`)
 	l.Reload(context.Background(), store)
@@ -157,9 +158,9 @@ func TestAuthProviderConfig_ResolvesLayers(t *testing.T) {
 	assert.Equal(t, "bind-pw", cfg.LDAP.BindPassword)
 	assert.Equal(t, "(uid=%s)", cfg.LDAP.UserFilter)
 	assert.True(t, cfg.LDAP.StartTLS)
-	// 兼容语义：UserDNTemplate 回退为 userFilter 值。
+	// Compatibility semantics: UserDNTemplate falls back to the userFilter value.
 	assert.Equal(t, "(uid=%s)", cfg.LDAP.UserDNTemplate)
-	// 角色解析：trim + 剔除空段。
+	// Role parsing: trim + drop empty segments.
 	assert.Equal(t, []string{"viewer", "editor", "ops"}, cfg.LDAP.DefaultRoles)
 
 	assert.True(t, cfg.OIDC.Enabled)
@@ -169,7 +170,7 @@ func TestAuthProviderConfig_ResolvesLayers(t *testing.T) {
 	assert.Equal(t, "http://localhost/cb", cfg.OIDC.RedirectURL)
 	assert.Equal(t, []string{"ops"}, cfg.OIDC.DefaultRoles)
 
-	// 未配置任何覆盖时：全默认、roles 为 nil。
+	// With no overrides configured: all defaults, roles is nil.
 	resetForTest()
 	empty := InitLayered(context.Background(), &ConfigInput{}, newStore(t)).AuthProviderConfig()
 	assert.False(t, empty.LDAP.Enabled)

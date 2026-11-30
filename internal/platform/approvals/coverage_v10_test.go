@@ -1,6 +1,7 @@
-// 覆盖目标：workflow 引擎与 SQL 各 store 的错误分支、delegation 服务分支、
-// notification sender marshal 失败、MemStore 过滤 continue、validateDefinition
-// 边界、超时升级路径与条件求值分支。
+// Coverage targets: error branches of the workflow engine and the SQL stores,
+// delegation service branches, notification sender marshal failures, MemStore
+// filter continue, validateDefinition boundaries, timeout escalation paths,
+// and condition-evaluation branches.
 package approvals
 
 import (
@@ -15,9 +16,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// ---- 测试替身 ----
+// ---- test doubles ----
 
-// v10WFStore 在 MockWorkflowStore 上叠加错误注入。
+// v10WFStore layers error injection on top of MockWorkflowStore.
 type v10WFStore struct {
 	*MockWorkflowStore
 	getStepApprovalsErr error
@@ -46,7 +47,7 @@ func (s *v10WFStore) ListInstances(filter WorkflowInstanceFilter, page Page) ([]
 	return s.MockWorkflowStore.ListInstances(filter, page)
 }
 
-// v10DelgStore 在 stubDelegationStore 上叠加错误注入。
+// v10DelgStore layers error injection on top of stubDelegationStore.
 type v10DelgStore struct {
 	stubDelegationStore
 	activeBy    map[string][]*Delegation
@@ -71,7 +72,8 @@ func (s *v10DelgStore) GetActiveDelegationsByUser(userID string) ([]*Delegation,
 	return nil, nil
 }
 
-// v10QueryFailAfter 返回一个 gorm query 回调：前 passCount 次放行，之后全部报错。
+// v10QueryFailAfter registers a gorm query callback: the first passCount calls
+// pass through, every call after that fails.
 func v10QueryFailAfter(t *testing.T, db *gorm.DB, table string, passCount int32) {
 	t.Helper()
 	var calls int32
@@ -93,7 +95,8 @@ func v10UpdateFail(t *testing.T, db *gorm.DB, table string) {
 
 func v10CreateFail(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	// AutoMigrate 的 CREATE TABLE 走 tx.Exec（Raw callback），不走 create callback。
+	// AutoMigrate's CREATE TABLE goes through tx.Exec (Raw callback), not the
+	// create callback.
 	require.NoError(t, db.Callback().Raw().Before("gorm:raw").Register("v10:cfail", func(tx *gorm.DB) {
 		_ = tx.AddError(errors.New("injected create failure"))
 	}))
@@ -164,7 +167,7 @@ func TestV10SQLStore_ListFindErrorAfterCount(t *testing.T) {
 	_, err = store.Create(&Approval{ID: "x1", State: "pending"})
 	require.NoError(t, err)
 
-	// Count(第1次 query) 放行，Find(第2次 query) 报错。
+	// Count (1st query) passes, Find (2nd query) fails.
 	v10QueryFailAfter(t, db, "approvals", 1)
 	_, _, err = store.List(Filter{}, Page{})
 	require.Error(t, err)
@@ -319,7 +322,7 @@ func TestV10DelegationStore_BadRowsToDelegation(t *testing.T) {
 	store, err := NewSQLDelegationStore(db)
 	require.NoError(t, err)
 
-	// 坏行：Permissions JSON 非法 → ToDelegation 失败。
+	// Bad row: invalid Permissions JSON → ToDelegation fails.
 	require.NoError(t, db.Create(&DelegationModel{
 		ID: "d-bad", Delegator: "a", Delegate: "b",
 		State: string(DelegationStateActive), Permissions: []byte("not-json"),
@@ -345,7 +348,7 @@ func TestV10NotificationStore_BadEventJSON(t *testing.T) {
 	records, err := store.GetNotifications("u", 0)
 	require.NoError(t, err)
 	require.Len(t, records, 1)
-	assert.Nil(t, records[0]) // 损坏行 continue 后保持 nil 占位
+	assert.Nil(t, records[0]) // Corrupted rows hit continue and stay as nil placeholders.
 }
 
 // ---- notification senders ----
@@ -444,7 +447,8 @@ func TestV10Engine_ApproveStep_ApprovalStoreErrorIgnored(t *testing.T) {
 	store.definitions["wf-one"] = def
 	store.instances["i-one"] = &WorkflowInstance{ID: "i-one", DefinitionID: "wf-one", State: WorkflowStatePending, ApprovalID: "missing-approval", Definition: def}
 
-	// approvalStore 是空 MemStore，Approve("missing-approval") 报错但被忽略。
+	// approvalStore is an empty MemStore; Approve("missing-approval") errors but
+	// the error is ignored.
 	e := v10NewEngine(store)
 	got, err := e.ApproveStep(v10Ctx(), "i-one", "a", "", "", "")
 	require.NoError(t, err)
@@ -579,7 +583,7 @@ func TestV10Engine_IsStepComplete_QueryError(t *testing.T) {
 func TestV10Engine_IsStepComplete_PercentageMinimumOne(t *testing.T) {
 	store := NewMockWorkflowStore()
 	e := v10NewEngine(store)
-	// 1 个审批人 × 50% = 0 → 向上保护为 1，未批准时不视为完成。
+	// 1 approver × 50% = 0 → clamped up to 1; not complete while unapproved.
 	step := ApprovalStep{ID: "s1", Type: StepTypePercentage, RequiredCount: 50, Approvers: []string{"a"}}
 	assert.False(t, e.isStepComplete(step, &WorkflowInstance{ID: "iy"}))
 }
@@ -614,7 +618,8 @@ func TestV10DelegationService_CanDelegate_ConstraintBlocked(t *testing.T) {
 	_, err := approvalStore.Create(&Approval{ID: "ap-1", FunctionID: "fn-1", State: "pending"})
 	require.NoError(t, err)
 
-	// 时间限制：允许的星期与今天不同 → checkConstraints false → continue。
+	// Time restriction: allowed weekday differs from today → checkConstraints
+	// false → continue.
 	tomorrow := (int(time.Now().Weekday()) + 1) % 7
 	store := &v10DelgStore{}
 	store.activeFor = map[string][]*Delegation{
@@ -641,7 +646,8 @@ func TestV10DelegationService_CanDelegate_ConstraintBlocked(t *testing.T) {
 }
 
 func TestV10DelegationService_CheckCircular_SubQueryErrorContinues(t *testing.T) {
-	// delegate 已有下游委托；查询其下游时 store 报错 → continue → 无环成立。
+	// The delegate already has downstream delegations; querying them makes the
+	// store fail → continue → no cycle is detected.
 	store := &v10DelgStore{
 		activeBy: map[string][]*Delegation{
 			"carol": {{ID: "d9", Delegator: "carol", Delegate: "dave", State: DelegationStateActive}},

@@ -262,8 +262,9 @@ func TestToDBSession(t *testing.T) {
 // path instead of an AutoMigrate-fresh table.
 func createLegacyAgentSessions(t *testing.T, db *gorm.DB) {
 	t.Helper()
-	// NOT NULL 列（last_seen）必须带默认值：AutoMigrate 补列走 ALTER ADD，
-	// sqlite 不允许「无默认值的 NOT NULL 新列」加在非空表上。
+	// The NOT NULL column (last_seen) must carry a default: AutoMigrate adds
+	// columns via ALTER ADD, and sqlite does not allow adding a NOT NULL column
+	// without a default to a non-empty table.
 	require.NoError(t, db.Exec(`CREATE TABLE agent_sessions (
 		id INTEGER PRIMARY KEY,
 		agent_id TEXT NOT NULL,
@@ -297,9 +298,11 @@ func sqliteColumns(t *testing.T, db *gorm.DB, table string) map[string]bool {
 	return cols
 }
 
-// CR-FIX-15：迁移后 rpc_addr 必须实际不存在（原生 DROP COLUMN，不走 GORM
-// sqlite 的建新表-拷贝-改名重建路径），且存量数据原样保留。
-// （与 extra_test 的同名旧用例互补：那边只断言迁移不报错，这边断言列真没了。）
+// CR-FIX-15: after migration rpc_addr must actually be gone (native DROP
+// COLUMN, not the GORM sqlite create-new-table/copy/rename rebuild path), and
+// existing data must be preserved as-is.
+// (Complementary to the older same-named case in extra_test: that one only
+// asserts the migration does not error; this one asserts the column is gone.)
 func TestMigrateAgentSessions_NativeDropActuallyRemovesRPCAddr(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
 	require.NoError(t, err)
@@ -311,7 +314,7 @@ func TestMigrateAgentSessions_NativeDropActuallyRemovesRPCAddr(t *testing.T) {
 	assert.NotContains(t, cols, "rpc_addr", "legacy rpc_addr column must actually be gone")
 	assert.Contains(t, cols, "addr", "migration must add the live-session Addr column")
 
-	// addr 是 AutoMigrate 追加列，存量行为 NULL——只断言行与映射列数据仍在。
+	// addr is an AutoMigrate-appended column, so existing rows have NULL there — only assert that the row and mapped-column data remain.
 	var agentID, gameID string
 	require.NoError(t, db.Raw("SELECT agent_id, game_id FROM agent_sessions WHERE agent_id = 'legacy-1'").
 		Row().Scan(&agentID, &gameID))
@@ -322,17 +325,21 @@ func TestMigrateAgentSessions_NativeDropActuallyRemovesRPCAddr(t *testing.T) {
 	assert.EqualValues(t, 1, rows)
 }
 
-// CR-FIX-15：删列失败不得被吞——引用 rpc_addr 的视图会让 SQLite 拒绝
-// DROP COLUMN；迁移必须照常返回（未映射的遗留列保留无害，下次启动重试）
-// 但 WARN 日志必须点名 rpc_addr。
+// CR-FIX-15: a drop failure must not be swallowed — a view referencing
+// rpc_addr makes SQLite refuse DROP COLUMN. Migration must still return
+// normally (keeping an unmapped legacy column is harmless; retry on next
+// startup), but the WARN log must call out rpc_addr.
 func TestMigrateAgentSessions_DropFailureIsLoggedNotSwallowed(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
 	require.NoError(t, err)
-	// 先把表迁到当前模型形态（此时无 rpc_addr，AutoMigrate 干净完成），
-	// 再把 rpc_addr 加回去并立视图挡删：AutoMigrate 不删模型外列，
-	// 于是 migration 只剩我们的原生 DROP——视图让它失败，进入告警分支。
-	// （直接在 legacy 形态上立视图会先炸 AutoMigrate 的建新表-拷贝-改名
-	// 重建路径——那正是 CR-FIX-15 要绕开的坑，不属于本用例靶点。）
+	// First migrate the table to the current model shape (no rpc_addr at that
+	// point, AutoMigrate completes cleanly), then add rpc_addr back and create a
+	// view to block the drop: AutoMigrate does not remove columns outside the
+	// model, so the migration is left with only our native DROP — the view makes
+	// it fail and enter the warning branch.
+	// (Creating the view directly on the legacy shape would first blow up
+	// AutoMigrate's create-new-table/copy/rename rebuild path — exactly the pitfall
+	// CR-FIX-15 avoids, and not this test's target.)
 	require.NoError(t, MigrateAgentSessions(db))
 	require.NoError(t, db.Exec("ALTER TABLE agent_sessions ADD COLUMN rpc_addr TEXT").Error)
 	require.True(t, db.Migrator().HasColumn(&AgentSessionDB{}, "rpc_addr"))

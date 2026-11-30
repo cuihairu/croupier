@@ -31,7 +31,7 @@ func setRuleColumn(t *testing.T, db *gorm.DB, ruleID uint, column string, value 
 	require.NoError(t, db.Model(&model.AlertRule{}).Where("id = ?", ruleID).Update(column, value).Error)
 }
 
-// ---- 冷却语义 ----
+// ---- cooldown semantics ----
 
 func TestEvaluator_CooldownExpiryWithCustomWindow(t *testing.T) {
 	e, db := setup(t)
@@ -41,16 +41,17 @@ func TestEvaluator_CooldownExpiryWithCustomWindow(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	// 首次命中触发。
+	// First hit fires.
 	e.EvaluateAgent(ctx, "a1", report(95, 0, 0))
 	assert.EqualValues(t, 1, alertCount(t, db))
 
-	// 冷却期(1h)内再次命中 → 抑制。
+	// A second hit within the cooldown window (1h) -> suppressed.
 	e.EvaluateAgent(ctx, "a1", report(96, 0, 0))
 	assert.EqualValues(t, 1, alertCount(t, db))
 
-	// 将 last_fired_at 回拨 2h → 冷却过期 → 再次触发。
-	// AlertID 含秒级时间戳且建了唯一索引,两次触发需跨秒否则静默冲突。
+	// Roll last_fired_at back by 2h -> cooldown expired -> fires again.
+	// AlertID embeds a second-resolution timestamp with a unique index, so the
+	// two firings must straddle a second boundary or collide silently.
 	setRuleColumn(t, db, rule.ID, "last_fired_at", time.Now().UTC().Add(-2*time.Hour))
 	time.Sleep(1100 * time.Millisecond)
 	e.EvaluateAgent(ctx, "a1", report(97, 0, 0))
@@ -69,14 +70,15 @@ func TestEvaluator_ZeroCooldownFallsBackTo5Min(t *testing.T) {
 		Name: "cpu", Metric: "cpu.usagePercent", Operator: "gt",
 		Threshold: 90, ForCount: 1, Enabled: true,
 	})
-	// 显式落 0,覆盖 cooldown<=0 分支(gorm Create 会跳过零值走列默认值)。
+	// Explicitly store 0 to cover the cooldown<=0 branch (gorm Create skips
+	// zero values and uses the column default).
 	setRuleColumn(t, db, rule.ID, "cooldown_seconds", 0)
 
 	ctx := context.Background()
 	e.EvaluateAgent(ctx, "a1", report(95, 0, 0))
 	assert.EqualValues(t, 1, alertCount(t, db))
 
-	// 默认 5 分钟冷却内不重复触发。
+	// No repeat firing within the default 5-minute cooldown.
 	e.EvaluateAgent(ctx, "a1", report(95, 0, 0))
 	assert.EqualValues(t, 1, alertCount(t, db))
 
@@ -86,7 +88,7 @@ func TestEvaluator_ZeroCooldownFallsBackTo5Min(t *testing.T) {
 	assert.EqualValues(t, 2, alertCount(t, db))
 }
 
-// ---- forCount 连续命中语义 ----
+// ---- forCount consecutive-hit semantics ----
 
 func TestEvaluator_ForCountZeroTreatedAsOne(t *testing.T) {
 	e, db := setup(t)
@@ -109,7 +111,7 @@ func TestEvaluator_MissResetsConsecutiveHits(t *testing.T) {
 	ctx := context.Background()
 
 	e.EvaluateAgent(ctx, "a1", report(95, 0, 0)) // hit 1
-	e.EvaluateAgent(ctx, "a1", report(50, 0, 0)) // miss → 清零
+	e.EvaluateAgent(ctx, "a1", report(50, 0, 0)) // miss -> reset to zero
 	e.EvaluateAgent(ctx, "a1", report(95, 0, 0)) // hit 1
 	e.EvaluateAgent(ctx, "a1", report(95, 0, 0)) // hit 2
 	assert.EqualValues(t, 0, alertCount(t, db), "中断后的连续命中不足 forCount 不应触发")
@@ -118,11 +120,11 @@ func TestEvaluator_MissResetsConsecutiveHits(t *testing.T) {
 	require.NoError(t, db.First(&updated, rule.ID).Error)
 	assert.Equal(t, 2, updated.HitCount)
 
-	e.EvaluateAgent(ctx, "a1", report(95, 0, 0)) // hit 3 → 触发
+	e.EvaluateAgent(ctx, "a1", report(95, 0, 0)) // hit 3 -> fires
 	assert.EqualValues(t, 1, alertCount(t, db))
 }
 
-// ---- 触发产物 ----
+// ---- fired alert artifacts ----
 
 func TestEvaluator_FiredAlertContent(t *testing.T) {
 	e, db := setup(t)
@@ -151,7 +153,7 @@ func TestEvaluator_FiredAlertContent(t *testing.T) {
 	assert.Equal(t, "agent-9", a.Details["agentId"])
 }
 
-// ---- 入口早退与容错 ----
+// ---- entry early-return and fault tolerance ----
 
 func TestEvaluateAgent_EmptyAgentID(t *testing.T) {
 	e, db := setup(t)
@@ -178,7 +180,7 @@ func TestEvaluateAgent_RulesListFailureNoPanic(t *testing.T) {
 	})
 }
 
-// ---- 指标提取边界 ----
+// ---- metric extraction boundaries ----
 
 func TestExtractMetric_MissingSections(t *testing.T) {
 	cpuOnly := &opsv1.MetricsReport{Cpu: &opsv1.CpuMetrics{UsagePercent: 10}}

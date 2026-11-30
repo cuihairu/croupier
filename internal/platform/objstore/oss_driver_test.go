@@ -16,16 +16,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeOSSServer 是一个极简的 OSS HTTP 假服务器，覆盖 objstore ossStore 用到的接口。
+// fakeOSSServer is a minimal fake OSS HTTP server covering the endpoints used by objstore ossStore.
 type fakeOSSServer struct {
 	t        *testing.T
 	mu       sync.Mutex
 	objects  map[string]string // key -> contentType
-	bodies   map[string][]byte // key -> content（GET 读路径用）
+	bodies   map[string][]byte // key -> content (used by the GET read path)
 	failOps  map[string]bool   // "PUT"|"DELETE"|"LIST"|"COPY"|"GET" -> fail
 	srv      *httptest.Server
 	bucket   string
-	copyFrom string // 最近一次 CopyObject 的源
+	copyFrom string // source of the most recent CopyObject
 }
 
 func newFakeOSSServer(t *testing.T) *fakeOSSServer {
@@ -77,7 +77,7 @@ func (f *fakeOSSServer) handle(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			f.copyFrom = src
-			// 源格式: /mybucket/<url-escaped-key>
+			// source format: /mybucket/<url-escaped-key>
 			decoded, err := url.QueryUnescape(src)
 			if err != nil {
 				w.WriteHeader(http.StatusBadRequest)
@@ -138,7 +138,7 @@ func (f *fakeOSSServer) writeList(w http.ResponseWriter, prefix, marker string) 
 			keys = append(keys, k)
 		}
 	}
-	// 简单排序保证输出稳定
+	// simple sort for stable output
 	for i := 0; i < len(keys); i++ {
 		for j := i + 1; j < len(keys); j++ {
 			if keys[j] < keys[i] {
@@ -148,7 +148,7 @@ func (f *fakeOSSServer) writeList(w http.ResponseWriter, prefix, marker string) 
 	}
 	for _, k := range keys {
 		if strings.HasSuffix(k, "/") {
-			continue // 目录标记不作为 Contents 返回，交给 CommonPrefixes
+			continue // directory markers are not returned as Contents; they go to CommonPrefixes
 		}
 		b.WriteString(`<Contents>`)
 		fmt.Fprintf(&b, "<Key>%s</Key><LastModified>2024-01-01T00:00:00Z</LastModified><ETag>&quot;etag-%s&quot;</ETag><Size>4</Size><StorageClass>Standard</StorageClass>", k, k)
@@ -252,21 +252,22 @@ func TestOSSStore_DeleteSingle(t *testing.T) {
 	assert.False(t, exists)
 }
 
-// TestOSSStore_DeleteFolderKeySanitized 文档化当前行为：sanitizeKey 去掉尾部斜杠后，
-// Delete("dir/") 退化为删除单个对象 "dir"，不会递归删除前缀（递归分支不可达）。
+// TestOSSStore_DeleteFolderKeySanitized documents current behavior: after sanitizeKey strips the
+// trailing slash, Delete("dir/") degrades to deleting a single object "dir" and does not recursively
+// delete the prefix (the recursive branch is unreachable).
 func TestOSSStore_DeleteFolderKeySanitized(t *testing.T) {
 	st, f := newOSSStore(t)
 	ctx := context.Background()
 	require.NoError(t, st.Put(ctx, "dir/a.txt", strings.NewReader("d"), 1, ""))
 	require.NoError(t, st.Put(ctx, "dir/b.txt", strings.NewReader("d"), 1, ""))
 
-	// 假服务器对 DELETE 一律返回 204，此处验证请求不会触发 List（递归分支未进入）
+	// The fake server always returns 204 for DELETE; this verifies the request does not trigger List
 	require.NoError(t, st.Delete(ctx, "dir/"))
 	f.mu.Lock()
 	count := 0
 	for k := range f.objects {
 		if strings.HasPrefix(k, "dir/") {
-			count++ // dir/ 标记 + 两个文件
+			count++ // dir/ marker plus two files
 		}
 	}
 	f.mu.Unlock()
@@ -330,7 +331,7 @@ func TestOSSStore_RenamePrefix(t *testing.T) {
 	f.objects["old/1.txt"] = "text/plain"
 	f.objects["old/2.txt"] = ""
 	f.mu.Unlock()
-	// 目标对象需先存在（假服务器 Copy 校验源存在）
+	// The source objects must exist first (the fake server checks the Copy source).
 	require.NoError(t, st.Put(ctx, "old/1.txt", strings.NewReader("data"), 4, ""))
 	require.NoError(t, st.Put(ctx, "old/2.txt", strings.NewReader("data"), 4, ""))
 
@@ -374,7 +375,7 @@ func TestOSSStore_RenamePrefixErrors(t *testing.T) {
 	})
 }
 
-// TestOSSStore_Get_RoundTrip 验证 Get 读路径返回 Put 写入的原始内容。
+// TestOSSStore_Get_RoundTrip verifies the Get read path returns the original content written by Put.
 func TestOSSStore_Get_RoundTrip(t *testing.T) {
 	st, _ := newOSSStore(t)
 	ctx := context.Background()
@@ -390,14 +391,14 @@ func TestOSSStore_Get_RoundTrip(t *testing.T) {
 	assert.Equal(t, payload, got)
 }
 
-// TestOSSStore_Get_NotFound 验证不存在的对象返回错误（SDK 侧 404）。
+// TestOSSStore_Get_NotFound verifies an error for a missing object (SDK-side 404).
 func TestOSSStore_Get_NotFound(t *testing.T) {
 	st, _ := newOSSStore(t)
 	_, err := st.Get(context.Background(), "missing.sql")
 	require.Error(t, err)
 }
 
-// TestOSSStore_Get_FailOps 验证 Get 失败分支（服务端 500）。
+// TestOSSStore_Get_FailOps verifies the Get failure branch (server-side 500).
 func TestOSSStore_Get_FailOps(t *testing.T) {
 	st, f := newOSSStore(t)
 	f.failOps["GET"] = true

@@ -1,6 +1,7 @@
-// 覆盖目标：s3Store 错误分支（closed bucket / fileblob 权限）、OpenS3 打开失败、
-// fileStore base="/" 路径遍历分支与 List Rel 错误、OpenOSS 打开失败、
-// OSS List delimiter 选项、COS SignedURL 空 key 与默认 TTL 分支。
+// Coverage targets: s3Store error branches (closed bucket / fileblob
+// permissions), OpenS3 open failure, fileStore base="/" path traversal branches
+// and List Rel error, OpenOSS open failure, OSS List delimiter option, COS
+// SignedURL empty key and default TTL branches.
 package objstore
 
 import (
@@ -17,7 +18,8 @@ import (
 	_ "gocloud.dev/blob/memblob"
 )
 
-// newClosedS3StoreV9 返回底层 bucket 已关闭的 s3Store，所有驱动操作都会失败。
+// newClosedS3StoreV9 returns an s3Store whose underlying bucket is closed, so
+// all driver operations fail.
 func newClosedS3StoreV9(t *testing.T) *s3Store {
 	t.Helper()
 	bk, err := blob.OpenBucket(context.Background(), "mem://")
@@ -37,7 +39,8 @@ func TestS3StoreClosedBucketErrorsV9(t *testing.T) {
 	require.Error(t, s.CreatePrefix(ctx, "p"))
 	require.Error(t, s.RenamePrefix(ctx, "old", "new"))
 
-	// expiry<=0 时回退到默认 TTL 分支（memblob 不支持签名，最终仍报错）
+	// expiry<=0 falls back to the default TTL branch (memblob does not support
+	// signing, so this still ultimately errors)
 	_, err = s.SignedURL(ctx, "k.txt", "GET", 0)
 	require.Error(t, err)
 }
@@ -54,7 +57,8 @@ func TestOpenS3InvalidBucketNameV9(t *testing.T) {
 	require.Error(t, err)
 }
 
-// newFileBlobS3StoreV9 构造基于 fileblob 的 s3Store，用于权限类错误注入。
+// newFileBlobS3StoreV9 constructs a fileblob-backed s3Store for injecting
+// permission-related errors.
 func newFileBlobS3StoreV9(t *testing.T) (*s3Store, string) {
 	t.Helper()
 	root := t.TempDir()
@@ -73,7 +77,8 @@ func TestS3StoreDeletePrefixDeleteFailureV9(t *testing.T) {
 	require.NoError(t, os.MkdirAll(oldDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(oldDir, "1.txt"), []byte("data"), 0o644))
 
-	// List 可读但目录不可写：前缀删除时 bk.Delete 失败
+	// List can read but the directory is not writable: bk.Delete fails during
+	// prefix deletion
 	require.NoError(t, os.Chmod(oldDir, 0o555))
 	t.Cleanup(func() { _ = os.Chmod(oldDir, 0o755) })
 
@@ -91,7 +96,7 @@ func TestS3StoreRenamePrefixReadFailureV9(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(src), 0o755))
 	require.NoError(t, os.WriteFile(src, []byte("data"), 0o644))
 
-	// 源文件不可读：List 成功但 NewReader 失败
+	// Source file not readable: List succeeds but NewReader fails
 	require.NoError(t, os.Chmod(src, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
 
@@ -108,7 +113,8 @@ func TestS3StoreRenamePrefixWriteFailureV9(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "old"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "old", "1.txt"), []byte("data"), 0o644))
 
-	// 根目录不可写：无法为新前缀创建目录，NewWriter 失败
+	// Root directory not writable: cannot create the directory for the new prefix,
+	// so NewWriter fails
 	require.NoError(t, os.Chmod(root, 0o555))
 	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
 
@@ -122,7 +128,7 @@ func TestS3StoreRenamePrefixCloseFailureV9(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "old"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "old", "1.txt"), []byte("data"), 0o644))
 
-	// 已取消的 ctx：fileblob Writer.Close 检查 ctx 并报错
+	// Canceled ctx: fileblob Writer.Close checks ctx and reports an error
 	cctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -143,12 +149,13 @@ func TestFileStoreRootBaseTraversalV9(t *testing.T) {
 	require.Error(t, err)
 	require.Error(t, st.CreatePrefix(ctx, "zz-prefix"))
 
-	// 旧前缀校验失败
+	// Old prefix fails validation
 	err = st.RenamePrefix(ctx, "zz-old", "zz-new")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "path traversal detected")
 
-	// 旧前缀为空（等于 base 本身）通过校验，新前缀校验失败
+	// Empty old prefix (equal to the base itself) passes validation; the new
+	// prefix fails validation
 	err = st.RenamePrefix(ctx, "", "zz-new")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "path traversal detected")
@@ -160,7 +167,7 @@ func TestFileStoreListRelativeBaseRelErrorV9(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(rel) })
 	require.NoError(t, os.WriteFile(filepath.Join(rel, "f.txt"), []byte("x"), 0o644))
 
-	// 相对 base + 绝对 walk 路径：filepath.Rel 失败
+	// Relative base + absolute walk path: filepath.Rel fails
 	s := &fileStore{base: rel}
 	_, err := s.List(context.Background(), "", "", "", 0)
 	require.Error(t, err)
@@ -208,7 +215,8 @@ func TestCOSStoreSignedURLEmptyKeyV9(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// expiry<=0 回退默认 TTL，且空 key 使 GetPresignedURL 报错
+	// expiry<=0 falls back to the default TTL, and an empty key makes
+	// GetPresignedURL fail
 	_, err = st.SignedURL(context.Background(), "", "GET", 0)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "object key is empty")

@@ -1,7 +1,8 @@
-// Scheduler 定期备份调度（OPS-008 Stage E）。枚举注册启用的数据源（经
-// capture 所见的数据源登记），逐源触发一次真实备份。默认不装配：由
-// config backup.schedule.enabled（缺省 false，须显式 true）门控，服务启动
-// 时才会派生后台循环。
+// Scheduler handles periodic backup scheduling (OPS-008 Stage E). It enumerates
+// registered enabled data sources (as registered through the capture view) and
+// triggers one real backup per source. Not wired by default: gated by config
+// backup.schedule.enabled (defaults to false, must be explicitly true), with the
+// background loop only spawned at service startup.
 package backupexec
 
 import (
@@ -18,25 +19,27 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/objstore"
 )
 
-// defaultScheduledRunTimeout 单次调度备份的运行预算（与 ops 手动备份一致）。
+// defaultScheduledRunTimeout is the run budget for a single scheduled backup
+// (matching the ops manual backup budget).
 const defaultScheduledRunTimeout = 30 * time.Minute
 
-// defaultSchedulerInterval 是 Loop 的防御性缺省周期（生产由 config
-// backup.schedule.interval 的 EffectiveInterval 解析为 6h 后传入，不会为 0）。
+// defaultSchedulerInterval is the defensive fallback interval for Loop (in
+// production config backup.schedule.interval's EffectiveInterval resolves to
+// 6h and is passed in, so it is never 0).
 const defaultSchedulerInterval = 6 * time.Hour
 
-// Scheduler 周期枚举数据源并触发备份。
+// Scheduler periodically enumerates data sources and triggers backups.
 type Scheduler struct {
 	backups *model.BackupModel
 	sources *model.DBSourceModel
 	store   objstore.Store
 
 	mu       sync.Mutex
-	inflight map[string]bool // "game/env" -> 该源一次备份在途
+	inflight map[string]bool // "game/env" -> whether one backup of this source is in flight
 }
 
-// NewScheduler 构造调度器。store 可为 nil（无对象存储时每个 tick 报错，
-// 调用方按未装配处理）。
+// NewScheduler constructs the scheduler. store may be nil (every tick reports
+// an error when there is no object store; the caller treats it as not wired).
 func NewScheduler(backups *model.BackupModel, sources *model.DBSourceModel, store objstore.Store) *Scheduler {
 	return &Scheduler{
 		backups:  backups,
@@ -46,8 +49,10 @@ func NewScheduler(backups *model.BackupModel, sources *model.DBSourceModel, stor
 	}
 }
 
-// RunOnce 枚举注册启用的数据源，逐源触发一次备份（异步执行，不阻塞 tick）。
-// 已在途的源跳过；返回首个同步错误（跳过/异步失败不计）。无对象存储时报错。
+// RunOnce enumerates registered enabled data sources and triggers one backup
+// per source (executed asynchronously, does not block the tick). Sources already
+// in flight are skipped; returns the first synchronous error (skips/async
+// failures don't count). Reports an error when no object store is configured.
 func (s *Scheduler) RunOnce(ctx context.Context) error {
 	if s == nil || s.sources == nil || s.backups == nil {
 		return fmt.Errorf("backup scheduler not initialized")
@@ -66,11 +71,11 @@ func (s *Scheduler) RunOnce(ctx context.Context) error {
 		}
 		driver := strings.ToLower(strings.TrimSpace(src.Driver))
 		if driver != "mysql" && driver != "postgres" && driver != "sqlite" {
-			continue // 调度只认数据面可执行的驱动
+			continue // scheduling only recognizes drivers the data plane can execute
 		}
 		scope := src.GameID + "/" + src.Env
 		if !s.begin(scope) {
-			continue // 该源一次备份在途，跳过
+			continue // one backup of this source is already in flight, skip
 		}
 		exec := New(driver, src.DSN, s.backups, s.store, "backups/"+scope)
 		backup := &model.Backup{
@@ -103,7 +108,7 @@ func (s *Scheduler) RunOnce(ctx context.Context) error {
 	return firstErr
 }
 
-// Loop 周期触发 RunOnce，直至 ctx 取消。
+// Loop triggers RunOnce periodically until ctx is canceled.
 func (s *Scheduler) Loop(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = defaultSchedulerInterval
@@ -122,7 +127,7 @@ func (s *Scheduler) Loop(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// begin 尝试标记 scope 在途；已在途返回 false。
+// begin tries to mark scope as in flight; returns false if already in flight.
 func (s *Scheduler) begin(scope string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

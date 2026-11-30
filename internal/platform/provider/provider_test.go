@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// mockProvider 模拟 Provider 实现
+// mockProvider is a mock Provider implementation
 type mockProvider struct {
 	name             string
 	enabled          bool
@@ -44,7 +44,7 @@ func (m *mockProvider) Close() error {
 	return nil
 }
 
-// TestProviderNotFoundError 测试 ProviderNotFoundError
+// TestProviderNotFoundError tests ProviderNotFoundError
 func TestProviderNotFoundError(t *testing.T) {
 	err := &ProviderNotFoundError{Name: "test_provider"}
 	expected := "provider not found: test_provider"
@@ -53,7 +53,7 @@ func TestProviderNotFoundError(t *testing.T) {
 	}
 }
 
-// TestMethodNotSupportedError 测试 MethodNotSupportedError
+// TestMethodNotSupportedError tests MethodNotSupportedError
 func TestMethodNotSupportedError(t *testing.T) {
 	err := &MethodNotSupportedError{Provider: "test_provider", Method: "test_method"}
 	expected := `method "test_method" not supported by provider "test_provider"`
@@ -62,7 +62,7 @@ func TestMethodNotSupportedError(t *testing.T) {
 	}
 }
 
-// TestProviderDisabledError 测试 ProviderDisabledError
+// TestProviderDisabledError tests ProviderDisabledError
 func TestProviderDisabledError(t *testing.T) {
 	err := &ProviderDisabledError{Name: "test_provider"}
 	expected := `provider "test_provider" is disabled`
@@ -71,7 +71,7 @@ func TestProviderDisabledError(t *testing.T) {
 	}
 }
 
-// TestProviderConfig 测试 ProviderConfig 默认值
+// TestProviderConfig tests ProviderConfig default values
 func TestProviderConfig(t *testing.T) {
 	config := ProviderConfig{
 		Enabled: true,
@@ -92,7 +92,7 @@ func TestProviderConfig(t *testing.T) {
 	}
 }
 
-// TestProviderConfig_WithRateLimit 测试带限流配置
+// TestProviderConfig_WithRateLimit tests configuration with rate limiting
 func TestProviderConfig_WithRateLimit(t *testing.T) {
 	config := ProviderConfig{
 		Enabled: true,
@@ -116,34 +116,34 @@ func TestProviderConfig_WithRateLimit(t *testing.T) {
 	}
 }
 
-// TestMockProvider 测试模拟 Provider 实现
+// TestMockProvider tests the mock Provider implementation
 func TestMockProvider(t *testing.T) {
 	ctx := context.Background()
 	provider := newMockProvider("mock", true, []string{"method1", "method2"})
 
-	// 测试 Name
+	// Test Name
 	if provider.Name() != "mock" {
 		t.Errorf("Expected name 'mock', got '%s'", provider.Name())
 	}
 
-	// 测试 Init
+	// Test Init
 	err := provider.Init(ctx, ProviderConfig{})
 	if err != nil {
 		t.Errorf("Init() should not return error, got %v", err)
 	}
 
-	// 测试 IsEnabled
+	// Test IsEnabled
 	if !provider.IsEnabled() {
 		t.Error("Provider should be enabled")
 	}
 
-	// 测试 SupportedMethods
+	// Test SupportedMethods
 	methods := provider.SupportedMethods()
 	if len(methods) != 2 {
 		t.Errorf("Expected 2 supported methods, got %d", len(methods))
 	}
 
-	// 测试 Call
+	// Test Call
 	result, err := provider.Call(ctx, "method1", []byte(`{}`))
 	if err != nil {
 		t.Errorf("Call() should not return error, got %v", err)
@@ -152,14 +152,14 @@ func TestMockProvider(t *testing.T) {
 		t.Errorf("Unexpected result: %s", string(result))
 	}
 
-	// 测试 Close
+	// Test Close
 	err = provider.Close()
 	if err != nil {
 		t.Errorf("Close() should not return error, got %v", err)
 	}
 }
 
-// TestMockProvider_Disabled 测试禁用的 Provider
+// TestMockProvider_Disabled tests a disabled Provider
 func TestMockProvider_Disabled(t *testing.T) {
 	provider := newMockProvider("mock_disabled", false, []string{})
 
@@ -168,7 +168,7 @@ func TestMockProvider_Disabled(t *testing.T) {
 	}
 }
 
-// TestMockProvider_NoMethods 测试没有方法的 Provider
+// TestMockProvider_NoMethods tests a Provider with no methods
 func TestMockProvider_NoMethods(t *testing.T) {
 	provider := newMockProvider("mock_no_methods", true, []string{})
 

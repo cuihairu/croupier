@@ -55,8 +55,9 @@ func (d *Dispatcher) InvokeBroadcast(ctx context.Context, req *sdkv1.InvokeReque
 		return nil, err
 	}
 	agents := d.listAgentsForFunctionInScope(req.GetFunctionId(), gameID, env, scoped)
-	// broadcast 候选集取 local ∪ remote：语义是投给所有活跃 agent，「本地
-	// 空才查远端」会静默漏投对端实例持有的一半（与 pick 的兜底语义不同）。
+	// The broadcast candidate set is local ∪ remote: the intent is to reach every live agent, and "query
+	// remote only when local is empty" would silently skip the half owned by peer instances (unlike
+	// pick's fallback semantics).
 	agents = d.withRemoteBroadcastCandidates(ctx, agents, req.GetFunctionId(), gameID, env, scoped)
 	if len(agents) == 0 {
 		err := d.noLiveAgentError(req.GetFunctionId(), gameID, env, scoped)
@@ -97,8 +98,9 @@ func (d *Dispatcher) InvokeBroadcast(ctx context.Context, req *sdkv1.InvokeReque
 			if err != nil {
 				out.Err = fmt.Errorf("marshal request: %w", err)
 			} else {
-				// 远端候选（session 在对端实例）经 callAgentRouted 转发执行；
-				// 转发失败与其他 agent 失败同语义落 Failures（半失败不整单报错）。
+				// Remote candidates (session on a peer instance) are forwarded via callAgentRouted; a
+				// forwarding failure lands in Failures with the same semantics as any other agent
+				// failure (partial failure never fails the whole broadcast).
 				respBytes, callErr := d.callAgentRouted(ctx, agent.AgentID, protocol.MsgInvokeRequest, localReq, reqBytes)
 				if callErr != nil {
 					out.Err = callErr
@@ -165,10 +167,11 @@ func (d *Dispatcher) listAgentsForFunctionInScope(functionID, gameID, env string
 	return out
 }
 
-// withRemoteBroadcastCandidates 把远端候选并入 broadcast 候选集（按
-// AgentID 去重、本地优先）。远端目录不可用/为空时返回原列表——broadcast
-// 的远端并集是尽力而为，不因归属表故障放大成整单失败。单实例
-// （source 未装配）恒返回原列表。
+// withRemoteBroadcastCandidates merges remote candidates into the broadcast candidate set
+// (deduplicated by AgentID, local first). When the remote directory is unavailable or empty, the
+// original list is returned — the remote union for broadcast is best effort and must not amplify an
+// ownership-table failure into a whole-broadcast failure. Single instance (source not wired) always
+// returns the original list.
 func (d *Dispatcher) withRemoteBroadcastCandidates(ctx context.Context, local []*reg.AgentSession, functionID, gameID, env string, scoped bool) []*reg.AgentSession {
 	remote := d.expandRemoteCandidates(ctx, functionID, gameID, env, scoped)
 	if len(remote) == 0 {
@@ -212,10 +215,11 @@ func agentHasService(agent *reg.AgentSession, providerID, functionID string) boo
 	return false
 }
 
-// expandRemoteCandidates 从归属表目录拉对端持有的候选 agent 并按本地
-// 同款 agentCanInvoke 过滤（函数注册/enabled/scope/过期）。远端查询带
-// 预算，出错或超时返回空（调用方回落 noLiveAgentError 语义，不放大
-// 故障）。单实例（source 未装配）恒返回空。
+// expandRemoteCandidates pulls peer-owned candidate agents from the ownership-table directory and
+// filters them with the same local agentCanInvoke rules (function registration/enabled/scope/expiry).
+// The remote query runs under a budget; errors or timeouts return an empty set (the caller falls back
+// to the noLiveAgentError semantics, without amplifying the failure). Single instance (source not
+// wired) always returns empty.
 func (d *Dispatcher) expandRemoteCandidates(ctx context.Context, functionID, gameID, env string, scoped bool) []*reg.AgentSession {
 	source := d.remoteAgentSource
 	if source == nil {

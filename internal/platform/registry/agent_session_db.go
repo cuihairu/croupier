@@ -19,9 +19,11 @@ type AgentSessionDB struct {
 	GameID  string `gorm:"size:64;index"`
 	Env     string `gorm:"size:32;index"`
 	Version string `gorm:"size:32"`
-	// Addr 是该 agent 连接的 remote 地址（ip:port）。持久化它是 HA
-	// 跨实例视图的必需品：节点页的远端 agent 快照来自 LoadFromDB，
-	// 不落库则 IP 列永远为空（0015 迁移为存量库补列）。
+	// Addr is the remote address (ip:port) this agent connected from.
+	// Persisting it is required for the HA cross-instance view: the node page's
+	// remote agent snapshot comes from LoadFromDB, so without persistence the
+	// IP column would always be empty (the 0015 migration adds the column to
+	// existing databases).
 	Addr      string    `gorm:"size:128"`
 	Region    string    `gorm:"size:64;index"`
 	Zone      string    `gorm:"size:64;index"`
@@ -184,12 +186,17 @@ func (m *AgentSessionModel) DeleteExpired(ctx context.Context) (int64, error) {
 	return result.RowsAffected, result.Error
 }
 
-// LastKnownIdentity 返回 agent 最后持久化的版本与二进制指纹（§10.5 持久
-// 「最后已知指纹」锚点）。Unscoped 读：会话过期软删后行仍在，而锚点必须
-// 比会话 TTL 活得久——system-info 在 agent 失联且会话已过期时靠它兜底
-// （内存缓存跨 server 重启即失，registry 内存视图只持有未过期会话）。
-// 指纹取自注册标签（agent 每次注册自报，见 app/agent composeLabels）。
-// 无记录返回 ok=false；查询失败返回 err（调用方 fail-open 降级）。
+// LastKnownIdentity returns the agent's last persisted version and binary
+// fingerprint (the §10.5 durable "last known fingerprint" anchor). Read with
+// Unscoped: after a session expires and is soft-deleted the row survives,
+// and the anchor must outlive the session TTL — system-info relies on it as
+// the fallback when an agent is unreachable and its session has expired
+// (the in-memory cache is lost across server restarts, and the registry's
+// in-memory view only holds unexpired sessions).
+// The fingerprint comes from registration labels (self-reported by the agent
+// on every registration; see app/agent composeLabels).
+// Returns ok=false when no record exists; returns err on query failure
+// (callers degrade fail-open).
 func (m *AgentSessionModel) LastKnownIdentity(ctx context.Context, agentID string) (version, sha string, ok bool, err error) {
 	agentID = strings.TrimSpace(agentID)
 	if m == nil || m.db == nil || agentID == "" {
@@ -238,8 +245,9 @@ func (m *AgentSessionModel) LastKnownScope(ctx context.Context, agentID string) 
 	return row.GameID, row.Env, true, nil
 }
 
-// sessionLabelValue 从会话标签 JSON 取键值；空串/非法 JSON 视为无该标签
-// （锚点缺位，不报错——标签是 agent 自报的可选面）。
+// sessionLabelValue reads a key from the session labels JSON; an empty string
+// or invalid JSON counts as "label absent" (missing anchor, no error — labels
+// are an optional agent self-reported surface).
 func sessionLabelValue(labelsJSON, key string) string {
 	if labelsJSON == "" || key == "" {
 		return ""
@@ -314,9 +322,10 @@ func toDBSession(sess *AgentSession) (*AgentSessionDB, error) {
 	// a direct psql INSERT. Use explicit empty JSON instead: {} for maps
 	// (nil Labels/Functions), [] for slices (nil Providers).
 	if sess.Labels != nil {
-		// map[string]string 的 json.Marshal 恒成功，err 分支为死代码已删
-		//（下方 Providers 因 ProviderSession.OpenAPIDoc 为 json.RawMessage、
-		// compact 校验可失败，err 路径可达需保留）。
+		// json.Marshal of map[string]string never fails, so the err branch was
+		// dead code and has been removed. (Providers below keeps its err path:
+		// ProviderSession.OpenAPIDoc is a json.RawMessage whose compact check
+		// can fail, so that error branch is reachable.)
 		labelsJSON, _ := json.Marshal(sess.Labels)
 		dbSess.Labels = string(labelsJSON)
 	} else {
@@ -324,8 +333,8 @@ func toDBSession(sess *AgentSession) (*AgentSessionDB, error) {
 	}
 
 	if sess.Functions != nil {
-		// map[string]FunctionMeta 为纯 bool/string/[]string 字段结构体，
-		// Marshal 恒成功，err 分支为死代码已删。
+		// map[string]FunctionMeta holds only bool/string/[]string field structs,
+		// so Marshal never fails and the err branch was dead code, now removed.
 		functionsJSON, _ := json.Marshal(sess.Functions)
 		dbSess.Functions = string(functionsJSON)
 	} else {

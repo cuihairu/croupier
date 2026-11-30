@@ -1,6 +1,7 @@
-// 覆盖目标：CheckCertificate 的 expiring 状态分支（本地 TLS 服务器 + SSL_CERT_FILE
-// 注入测试 CA）、CheckAllCertificates 的查询失败与单项检查失败 continue、
-// ListCertificates 的 Count 失败。
+// Coverage targets: the expiring status branch of CheckCertificate (local TLS
+// server + test CA injected via SSL_CERT_FILE), the query failure and the
+// single-check-failure continue of CheckAllCertificates, and the Count
+// failure of ListCertificates.
 package certificates
 
 import (
@@ -28,7 +29,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// v8CA 单次生成测试 CA（进程内 roots 加载只发生一次，所有测试必须共用同一 CA）。
+// v8CA generates the test CA exactly once (in-process roots loading happens
+// only once, so all tests must share the same CA).
 var v8CA struct {
 	once     sync.Once
 	key      *ecdsa.PrivateKey
@@ -38,9 +40,11 @@ var v8CA struct {
 	setUpErr error
 }
 
-// TestMain 在所有测试运行前生成测试 CA 并通过 SSL_CERT_FILE 注入进程信任根。
-// crypto/x509 的系统根池按进程仅加载一次（root.go once），若不提前注入，
-// 先行触发的 TLS 验证会把真实系统根缓存，导致后续自签 CA 无法被信任。
+// TestMain generates the test CA before any test runs and injects it into the
+// process trust roots via SSL_CERT_FILE. crypto/x509 loads the system root
+// pool only once per process (the root.go once); without early injection, a
+// TLS verification that fires first caches the real system roots, leaving the
+// self-signed CA untrusted afterwards.
 func TestMain(m *testing.M) {
 	v8CA.once.Do(v8InitCA)
 	os.Exit(m.Run())
@@ -99,7 +103,8 @@ func v8RequireCA(t *testing.T) {
 	require.NotNil(t, v8CA.cert)
 }
 
-// startTestTLSServer 启动一张由测试 CA 签发、有效期可控的本地 TLS 服务。
+// startTestTLSServer starts a local TLS server with a leaf certificate signed
+// by the test CA and a controllable validity window.
 func startTestTLSServer(t *testing.T, notAfter time.Time) (port int) {
 	t.Helper()
 	v8RequireCA(t)
@@ -133,7 +138,7 @@ func startTestTLSServer(t *testing.T, notAfter time.Time) (port int) {
 	return port
 }
 
-// CheckCertificate：证书剩余天数 <= AlertDays → status=expiring。
+// CheckCertificate: days left <= AlertDays → status=expiring.
 func TestStore_CheckCertificate_Expiring_V8(t *testing.T) {
 	port := startTestTLSServer(t, time.Now().Add(5*24*time.Hour))
 
@@ -163,7 +168,7 @@ func TestStore_CheckCertificate_Expiring_V8(t *testing.T) {
 	assert.Contains(t, updated.KeyUsage, "Server Authentication")
 }
 
-// CheckCertificate：剩余天数充足 → status=valid。
+// CheckCertificate: plenty of days left → status=valid.
 func TestStore_CheckCertificate_Valid_V8(t *testing.T) {
 	port := startTestTLSServer(t, time.Now().Add(200*24*time.Hour))
 
@@ -187,7 +192,7 @@ func TestStore_CheckCertificate_Valid_V8(t *testing.T) {
 	assert.Equal(t, "valid", updated.Status)
 }
 
-// CheckAllCertificates：查询失败 → 直接返回错误。
+// CheckAllCertificates: query failure → return the error immediately.
 func TestStore_CheckAllCertificates_FindError_V8(t *testing.T) {
 	db := setupTestDB(t)
 	store := NewStore(db)
@@ -204,7 +209,8 @@ func TestStore_CheckAllCertificates_FindError_V8(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected query failure")
 }
 
-// CheckAllCertificates：单项检查失败（fetch 失败且 Save 注入错误）→ continue。
+// CheckAllCertificates: a single check failing (fetch fails and Save has an
+// injected error) → continue.
 func TestStore_CheckAllCertificates_SingleCheckErrorContinues_V8(t *testing.T) {
 	db := setupTestDB(t)
 	store := NewStore(db)
@@ -225,11 +231,11 @@ func TestStore_CheckAllCertificates_SingleCheckErrorContinues_V8(t *testing.T) {
 		}
 	}))
 
-	// 单项失败被吞掉，整体仍成功。
+	// The single-item failure is swallowed; the whole run still succeeds.
 	require.NoError(t, store.CheckAllCertificates())
 }
 
-// ListCertificates：Count 失败 → 返回错误。
+// ListCertificates: Count failure → return the error.
 func TestStore_ListCertificates_CountError_V8(t *testing.T) {
 	db := setupTestDB(t)
 	store := NewStore(db)

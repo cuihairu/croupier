@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// recordingOutlet 记录收到的信封（断言 gate 标注到达外部出口用）。
+// recordingOutlet records received envelopes (used to assert that gate
+// annotations reach the external outlet).
 type recordingOutlet struct {
 	name string
 	mu   sync.Mutex
@@ -31,8 +32,10 @@ func (r *recordingOutlet) events() []AlertEvent {
 	return append([]AlertEvent(nil), r.evs...)
 }
 
-// 抑制=整链静默（站内也静默）：一次评估覆盖链入口，出口零投递、
-// 抑制不计入投递失败（抑制不是失败——计数与日志由 gate 侧负责）。
+// Suppression silences the whole chain (station included): one evaluation
+// covers the chain entry, zero deliveries at the outlet, and suppression is not
+// counted as a delivery failure (suppression is not a failure — counters and
+// logging are the gate's responsibility).
 func TestGateSuppressesWholeChain(t *testing.T) {
 	m := NewManager()
 	m.sleep = func(time.Duration) {}
@@ -52,7 +55,7 @@ func TestGateSuppressesWholeChain(t *testing.T) {
 	for time.Now().Before(deadline) && calls.Load() == 0 {
 		time.Sleep(5 * time.Millisecond)
 	}
-	time.Sleep(20 * time.Millisecond) // 让「本应发生的」投递窗口过去
+	time.Sleep(20 * time.Millisecond) // let the window in which delivery "should have happened" pass
 
 	if calls.Load() != 1 {
 		t.Fatalf("gate calls = %d, want 1 (evaluated once at chain entry)", calls.Load())
@@ -68,7 +71,8 @@ func TestGateSuppressesWholeChain(t *testing.T) {
 	}
 }
 
-// fail-open 照报：source_unknown 标注到达站内正文尾与外部出口信封。
+// fail-open still reports: the source_unknown annotation reaches the station
+// body suffix and the external outlet envelope.
 func TestGateUnknownAnnotatesAndDelivers(t *testing.T) {
 	m := NewManager()
 	m.sleep = func(time.Duration) {}
@@ -94,7 +98,8 @@ func TestGateUnknownAnnotatesAndDelivers(t *testing.T) {
 	if notices[0].Content != want {
 		t.Fatalf("notice.Content = %q, want %q", notices[0].Content, want)
 	}
-	// 标注信封走同一条异步链：deadline 轮询等外部投递到达。
+	// The annotated envelope uses the same async chain: poll until the deadline
+	// for the external delivery to arrive.
 	evs := ext.events()
 	for time.Now().Before(deadline) && len(evs) == 0 {
 		time.Sleep(5 * time.Millisecond)
@@ -108,7 +113,8 @@ func TestGateUnknownAnnotatesAndDelivers(t *testing.T) {
 	}
 }
 
-// 无法定位服务器的事件不过 gate（设计 §1.2）：照投、零标注、gate 零调用。
+// Events without a server location bypass the gate (design §1.2): delivered
+// as-is, no annotation, zero gate calls.
 func TestGateSkippedWithoutAgentID(t *testing.T) {
 	m := NewManager()
 	m.sleep = func(time.Duration) {}
@@ -122,7 +128,7 @@ func TestGateSkippedWithoutAgentID(t *testing.T) {
 	})
 
 	ev := sampleEvent()
-	ev.Scope = Scope{} // 无服务器定位
+	ev.Scope = Scope{} // no server location
 	m.Dispatch(ev)
 	deadline := time.Now().Add(2 * time.Second)
 	notices := sink.snapshot()
@@ -141,7 +147,8 @@ func TestGateSkippedWithoutAgentID(t *testing.T) {
 	}
 }
 
-// DispatchExternal 抑制：返回可解释原因，外部链零投递。
+// DispatchExternal suppression: returns an explainable reason with zero
+// deliveries on the external chain.
 func TestDispatchExternalSuppressed(t *testing.T) {
 	m := NewManager()
 	ext := &recordingOutlet{name: "herald"}
@@ -162,7 +169,8 @@ func TestDispatchExternalSuppressed(t *testing.T) {
 	}
 }
 
-// DispatchExternal 无定位事件不过 gate：v1 报表推送路径语义不变。
+// DispatchExternal unscoped events bypass the gate: v1 report push path
+// semantics unchanged.
 func TestDispatchExternalUnscopedEventBypassesGate(t *testing.T) {
 	m := NewManager()
 	ext := &recordingOutlet{name: "herald"}
@@ -184,7 +192,8 @@ func TestDispatchExternalUnscopedEventBypassesGate(t *testing.T) {
 	}
 }
 
-// 未挂 gate 时语义零变化（默认直通；回归防回退）。
+// With no gate wired, semantics are unchanged (default pass-through; regression
+// guard).
 func TestManagerNoGateDeliversPlain(t *testing.T) {
 	m := NewManager()
 	m.sleep = func(time.Duration) {}
@@ -206,7 +215,8 @@ func TestManagerNoGateDeliversPlain(t *testing.T) {
 	if got := notices[0].Content; got != sampleEvent().Body {
 		t.Fatalf("notice.Content = %q, want unannotated body", got)
 	}
-	// 外部链在站内之后异步投递：deadline 轮询等到达，不与 goroutine 赛跑。
+	// The external chain is delivered asynchronously after the station: poll
+	// until the deadline for arrival instead of racing the goroutine.
 	evs := ext.events()
 	for time.Now().Before(deadline) && len(evs) == 0 {
 		time.Sleep(5 * time.Millisecond)
@@ -217,7 +227,7 @@ func TestManagerNoGateDeliversPlain(t *testing.T) {
 	}
 }
 
-// 标注卸载（SetGate(nil)）回到直通。
+// Unwiring annotation (SetGate(nil)) returns to pass-through.
 func TestSetGateNilUnwires(t *testing.T) {
 	m := NewManager()
 	m.sleep = func(time.Duration) {}

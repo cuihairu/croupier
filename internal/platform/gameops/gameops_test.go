@@ -30,15 +30,15 @@ func TestGenerateAndValidateOperationID(t *testing.T) {
 		"demo:prod:player:not-a-uuid",
 		"demo:prod:player:018f3b27-5c2e-7a10-8000-000000000001", // v8? no—v7 check below
 	} {
-		// 末段 v7 校验单独断言；这里只确认非 v7 形态被拒。
+		// The v7 check on the last segment is asserted separately; here only non-v7 shapes are confirmed rejected.
 		if bad == "demo:prod:player:018f3b27-5c2e-7a10-8000-000000000001" {
 			continue
 		}
 		assert.Error(t, ValidateOperationID(bad), "invalid operationId must be rejected: %q", bad)
 	}
-	// UUIDv4 不是 v7 → 拒绝（D1 时间有序要求）。
+	// UUIDv4 is not v7 → reject (D1 requires time ordering).
 	assert.Error(t, ValidateOperationID("demo:prod:player:550e8400-e29b-41d4-a716-446655440000"))
-	// 合法 v7（version nibble=7, variant 8-b）。
+	// Valid v7 (version nibble=7, variant 8-b).
 	assert.NoError(t, ValidateOperationID("demo:prod:player:018f3b27-5c2e-7b10-8000-000000000001"))
 }
 
@@ -68,23 +68,23 @@ func TestFingerprintParams(t *testing.T) {
 
 func TestParseEnvelope_UnknownOnMissingOrMismatch(t *testing.T) {
 	const opID = "demo:prod:player:018f3b27-5c2e-7b10-8000-000000000001"
-	// 空响应 → unknown + error（不谎称成功）。
+	// Empty response → unknown + error (never claim success).
 	env, err := ParseEnvelope(opID, "f", nil)
 	require.Error(t, err)
 	assert.Equal(t, EnvelopeOutcomeUnknown, env.Outcome)
 
-	// operationId 不匹配 → 整封不采信。
+	// operationId mismatch → the whole envelope is not trusted.
 	env, err = ParseEnvelope(opID, "f", json.RawMessage(`{"operationId":"other","outcome":"succeeded","gameReceipt":"r"}`))
 	require.Error(t, err)
 	assert.Equal(t, EnvelopeOutcomeUnknown, env.Outcome)
 	assert.Empty(t, env.GameReceipt)
 
-	// 指纹漂移 → 拒绝（R5）。
+	// Fingerprint drift → reject (R5).
 	env, err = ParseEnvelope(opID, "f", json.RawMessage(`{"operationId":"`+opID+`","requestFingerprint":"g","outcome":"succeeded"}`))
 	require.Error(t, err)
 	assert.Equal(t, EnvelopeOutcomeUnknown, env.Outcome)
 
-	// 合法信封 → 原样解析。
+	// Valid envelope → parsed as-is.
 	env, err = ParseEnvelope(opID, "f", json.RawMessage(`{"operationId":"`+opID+`","requestFingerprint":"f","outcome":"succeeded","gameReceipt":"r1","result":{"ok":true}}`))
 	require.NoError(t, err)
 	assert.Equal(t, EnvelopeOutcomeSucceeded, env.Outcome)
@@ -100,24 +100,24 @@ func TestCredentialStore_RegisterRetryFingerprintAndTransition(t *testing.T) {
 	store := NewCredentialStore(db)
 	const opID = "demo:prod:player:018f3b27-5c2e-7b10-8000-000000000001"
 
-	// 1) 首次登记 → pending（副作用尚未落定）。
+	// 1) First registration → pending (side effect not yet settled).
 	rec, created, err := store.Register(ctx, "demo", "prod", opID, "player.ban", "fp-a", []byte(`{}`), "alice", "queryFn", "cancelFn")
 	require.NoError(t, err)
 	assert.True(t, created)
 	assert.Equal(t, model.BizOpOutcomePending, rec.Outcome)
 	assert.Equal(t, "player", rec.Domain)
 
-	// 2) 同 ID 同指纹重放（响应丢失后的重试）→ 不新建行、不重复执行。
+	// 2) Replay with same ID and fingerprint (retry after a lost response) → no new row, no duplicate execution.
 	again, created, err := store.Register(ctx, "demo", "prod", opID, "player.ban", "fp-a", []byte(`{}`), "alice", "", "")
 	require.NoError(t, err)
 	assert.False(t, created)
 	assert.Equal(t, rec.ID, again.ID)
 
-	// 3) 同 ID 不同指纹 → R5 参数漂移拒绝。
+	// 3) Same ID with a different fingerprint → rejected as R5 parameter drift.
 	_, _, err = store.Register(ctx, "demo", "prod", opID, "player.ban", "fp-b", []byte(`{}`), "alice", "", "")
 	assert.True(t, errors.Is(err, ErrFingerprintConflict), "got %v", err)
 
-	// 4) 游戏方权威信封落定成功 → 凭据同步；终态不可被再次改写。
+	// 4) Game-authoritative envelope settles as success → sync the credential; a terminal state cannot be rewritten again.
 	updated, changed, err := store.ApplyEnvelope(ctx, "demo", "prod", opID, &GameOperationResult{
 		OperationID: opID, Outcome: EnvelopeOutcomeSucceeded, GameReceipt: "receipt-1", Result: json.RawMessage(`{"ok":true}`),
 	})
@@ -143,13 +143,13 @@ func TestCredentialStore_UnknownConvergenceNeverSubstitutes(t *testing.T) {
 	ctx := context.Background()
 	store := NewCredentialStore(db)
 
-	// 场景 A：传输无响应（首个 POST 完成副作用后丢响应）→ 落 unknown 不落 failed。
+	// Scenario A: no transport response (the first POST completes the side effect, then the response is lost) → settles as unknown, not failed.
 	idA := "demo:prod:mail:018f3b27-5c2e-7b10-8000-000000000002"
 	rec, err := store.MarkUnknownOnTransportFailure(ctx, "demo", "prod", idA, "mail.send", "fp-a", []byte(`{}`), "alice")
 	require.NoError(t, err)
 	assert.Equal(t, model.BizOpOutcomeUnknown, rec.Outcome, "结果未知绝不能标成失败（R2）")
 
-	// 场景 B：查询收敛后游戏权威回执成功 → unknown 可被查询结果改写。
+	// Scenario B: after query convergence the game-authoritative receipt reports success → unknown can be overwritten by the query result.
 	updated, changed, err := store.ApplyEnvelope(ctx, "demo", "prod", idA, &GameOperationResult{
 		OperationID: idA, Outcome: EnvelopeOutcomeSucceeded, GameReceipt: "receipt-2",
 	})
@@ -157,7 +157,7 @@ func TestCredentialStore_UnknownConvergenceNeverSubstitutes(t *testing.T) {
 	assert.True(t, changed)
 	assert.Equal(t, model.BizOpOutcomeSucceeded, updated.Outcome)
 
-	// 场景 C：查询上限计量与收敛清单（unknown 未超限进清单，超限不进）。
+	// Scenario C: query-attempt accounting and the convergence list (unknown under the limit enters the list; over the limit it does not).
 	idB := "demo:prod:mail:018f3b27-5c2e-7b10-8000-000000000003"
 	_, _, err = store.Register(ctx, "demo", "prod", idB, "mail.send", "fp-b", []byte(`{}`), "alice", "", "")
 	require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestCredentialStore_CancellationRequiresGameConfirmation(t *testing.T) {
 	_, _, err = store.Register(ctx, "demo", "prod", opID, "player.ban", "fp", []byte(`{}`), "alice", "", "cancelFn")
 	require.NoError(t, err)
 
-	// 取消确认失败 → cancel_failed，原 result 保留，状态不谎称 canceled。
+	// Cancellation confirmation failure → cancel_failed; the original result is kept and the state never claims canceled.
 	_, changed, err := store.ApplyEnvelope(ctx, "demo", "prod", opID, &GameOperationResult{
 		OperationID: opID, Outcome: EnvelopeOutcomeCancelFailed, Result: json.RawMessage(`{"granted":true}`),
 	})
@@ -198,7 +198,7 @@ func TestCredentialStore_CancellationRequiresGameConfirmation(t *testing.T) {
 	assert.Equal(t, model.BizOpOutcomeCancelFailed, rec.Outcome)
 	assert.JSONEq(t, `{"granted":true}`, string(rec.ResultJSON), "取消失败不得抹除已发放结果")
 
-	// 游戏确认取消成功 → 才允许 canceled。
+	// Only a successful game-confirmed cancellation allows canceled.
 	const opID2 = "demo:prod:player:018f3b27-5c2e-7b10-8000-000000000005"
 	_, _, err = store.Register(ctx, "demo", "prod", opID2, "player.ban", "fp", []byte(`{}`), "alice", "", "cancelFn")
 	require.NoError(t, err)

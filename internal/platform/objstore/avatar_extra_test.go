@@ -1,15 +1,16 @@
 package objstore
 
-// 覆盖率巡检补测（avatar.go 91.1% → 98.2%，5 块未覆盖中 4 块补齐）。
+// Additional coverage sweep (avatar.go 91.1% -> 98.2%, 4 of the 5 uncovered blocks filled).
 //
-// 已知边界（按仓库既有口径登记，不造假用例、不删防御分支）：
-// NormalizeAvatarKey 的 `key == AvatarPrefix`（key 不能是目录）防御分支
-// 不可达——sanitizeKey 基于 filepath.Clean，Clean 恒去除尾斜杠（仅根 "/"
-// 例外，而 TrimPrefix 后为空串、过不了 HasPrefix("avatars/") 前置校验），
-// 归一结果不可能等于 "avatars/"，等值分支无法构造输入触达。
+// Known boundaries (registered per the repo's existing conventions; no fabricated cases, no removed defensive
+// branches): NormalizeAvatarKey's `key == AvatarPrefix` (a key cannot be a directory) defensive branch is
+// unreachable — sanitizeKey is based on filepath.Clean, and Clean always strips trailing slashes (except for
+// the root "/", which becomes an empty string after TrimPrefix and fails the HasPrefix("avatars/") precondition),
+// so the normalized result can never equal "avatars/" and no input can reach the equality branch.
 //
-// 另两处依赖 os.Getwd() 失败才能触达（Abs 错误分支、mustGetwd 失败分支），
-// 用「chdir 进已删除目录」构造；chdir 是进程态，本文件测试不得 t.Parallel。
+// The other two branches require os.Getwd() to fail (the Abs error branch, the mustGetwd failure branch); they
+// are constructed via "chdir into a deleted directory". chdir is process-global, so tests in this file must not
+// call t.Parallel.
 
 import (
 	"os"
@@ -18,8 +19,9 @@ import (
 	"testing"
 )
 
-// 相对输入形态的 query/fragment 裁剪：绝对 URL 经 url.Parse 后 u.Path 已
-// 不含 ?/#，永远到不了这两个 Index 分支，必须用相对 key 触达。
+// Query/fragment trimming for relative input forms: after url.Parse an absolute URL's u.Path no longer
+// contains ?/#, so those two Index branches are unreachable with an absolute URL — a relative key is required
+// to reach them.
 func TestNormalizeAvatarKey_TrimsQueryAndFragmentOnRelativeInput(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -44,10 +46,11 @@ func TestNormalizeAvatarKey_TrimsQueryAndFragmentOnRelativeInput(t *testing.T) {
 	}
 }
 
-// LocalBaseDir 的两个 Getwd 依赖分支：
-//   - 相对输入 → filepath.Abs 内部 Getwd 失败 → 「base_dir 解析失败」；
-//   - 绝对输入 → Abs 不调 Getwd 直接放行，守卫里的 mustGetwd 失败退化为
-//     空串比较，绝对路径不被拦截（CWD 不可知时守卫退化为不命中）。
+// The two Getwd-dependent branches in LocalBaseDir:
+//   - relative input → filepath.Abs's internal Getwd fails → the base_dir parse-failure error;
+//   - absolute input → Abs skips Getwd and passes through, and the mustGetwd failure in the guard degrades to
+//     an empty-string comparison, so absolute paths are not intercepted (when CWD is unknowable the guard
+//     degrades to a no-hit).
 func TestLocalBaseDir_GetwdFailureBranches(t *testing.T) {
 	orig, err := os.Getwd()
 	if err != nil {

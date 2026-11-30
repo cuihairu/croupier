@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// stubSMSProvider 记录发送参数的可编程 SMSProvider。
+// stubSMSProvider is a programmable SMSProvider that records send parameters.
 type stubSMSProvider struct {
 	configured bool
 	info       SMSProviderInfo
@@ -33,8 +33,8 @@ func (s *stubSMSProvider) Describe() SMSProviderInfo {
 	return s.info
 }
 
-// TestSMSRegistryDefaultUnconfigured 未接入时 Status 不得假报「已开启」
-// （BUG-016 的接入点契约：available 只认 provider 自报凭据）。
+// TestSMSRegistryDefaultUnconfigured verifies that Status must not falsely report "enabled" when no provider
+// is wired (the BUG-016 integration-point contract: available only trusts the provider's own credentials).
 func TestSMSRegistryDefaultUnconfigured(t *testing.T) {
 	r := NewSMSRegistry()
 	if r.Provider().Configured() {
@@ -52,7 +52,7 @@ func TestSMSRegistryDefaultUnconfigured(t *testing.T) {
 	}
 }
 
-// TestSMSRegistrySendEmptyRecipient 空收件人在进入 provider 前被拒。
+// TestSMSRegistrySendEmptyRecipient verifies that an empty recipient is rejected before reaching the provider.
 func TestSMSRegistrySendEmptyRecipient(t *testing.T) {
 	r := NewSMSRegistry()
 	p := &stubSMSProvider{configured: true}
@@ -65,8 +65,8 @@ func TestSMSRegistrySendEmptyRecipient(t *testing.T) {
 	}
 }
 
-// TestSMSRegistryRegisteredAvailable 注册已配置 provider 后 Status 可用、
-// Send 透传（收件人两侧空白被归一）。
+// TestSMSRegistryRegisteredAvailable verifies that after a configured provider is registered, Status is
+// available and Send passes through (surrounding whitespace on the recipient is normalized).
 func TestSMSRegistryRegisteredAvailable(t *testing.T) {
 	r := NewSMSRegistry()
 	p := &stubSMSProvider{
@@ -91,7 +91,7 @@ func TestSMSRegistryRegisteredAvailable(t *testing.T) {
 	}
 }
 
-// TestSMSRegistryRegisterNilFallsBack 传 nil 回落为未接入。
+// TestSMSRegistryRegisterNilFallsBack verifies that passing nil falls back to unconfigured.
 func TestSMSRegistryRegisterNilFallsBack(t *testing.T) {
 	r := NewSMSRegistry()
 	r.RegisterSMSProvider(&stubSMSProvider{configured: true})
@@ -101,7 +101,7 @@ func TestSMSRegistryRegisterNilFallsBack(t *testing.T) {
 	}
 }
 
-// TestUnconfiguredSMSProvider 默认实现的三个方法契约。
+// TestUnconfiguredSMSProvider checks the contract of the default implementation's three methods.
 func TestUnconfiguredSMSProvider(t *testing.T) {
 	p := unconfiguredSMSProvider{}
 	if p.Configured() {
@@ -115,7 +115,7 @@ func TestUnconfiguredSMSProvider(t *testing.T) {
 	}
 }
 
-// TestHTTPSMSProviderConfiguredMatrix endpoint/apiKey/template 三者齐备才算可用。
+// TestHTTPSMSProviderConfiguredMatrix: availability requires all of endpoint/apiKey/template.
 func TestHTTPSMSProviderConfiguredMatrix(t *testing.T) {
 	cases := []struct {
 		endpoint, apiKey, template string
@@ -134,8 +134,9 @@ func TestHTTPSMSProviderConfiguredMatrix(t *testing.T) {
 	}
 }
 
-// TestHTTPSMSProviderSend 未配置返回稳定错误；已配置返回「未实现」错误且
-// 空模板回落到默认模板（接入点骨架的现状行为）。
+// TestHTTPSMSProviderSend: unconfigured returns a stable error; configured returns a "not implemented"
+// error and an empty template falls back to the default template (current behavior of the integration-point
+// skeleton).
 func TestHTTPSMSProviderSend(t *testing.T) {
 	unset := &httpSMSProvider{}
 	if err := unset.Send(context.Background(), "x", "tpl", nil); !errors.Is(err, ErrSMSNotConfigured) {
@@ -155,7 +156,8 @@ func TestHTTPSMSProviderSend(t *testing.T) {
 	}
 }
 
-// TestHTTPSMSProviderDescribe 参考实现的 Describe 方法透传配置信息。
+// TestHTTPSMSProviderDescribe verifies the reference implementation's Describe method passes through the
+// configuration info.
 func TestHTTPSMSProviderDescribe(t *testing.T) {
 	p := &httpSMSProvider{
 		provider:  "acme",
@@ -169,7 +171,7 @@ func TestHTTPSMSProviderDescribe(t *testing.T) {
 		t.Fatalf("Describe 应透传配置，got %+v", info)
 	}
 
-	// 零值时返回零值结构体
+	// Zero value returns a zero-valued struct
 	var zero httpSMSProvider
 	info = zero.Describe()
 	if info.Provider != "" || info.Signature != "" || info.Template != "" {
@@ -177,7 +179,7 @@ func TestHTTPSMSProviderDescribe(t *testing.T) {
 	}
 }
 
-// TestSMSRegistryConcurrentSwap 热替换与并发发送互不 panic（-race 下运行）。
+// TestSMSRegistryConcurrentSwap verifies hot swapping and concurrent sends never panic (run with -race).
 func TestSMSRegistryConcurrentSwap(t *testing.T) {
 	r := NewSMSRegistry()
 	var wg sync.WaitGroup

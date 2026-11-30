@@ -10,7 +10,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/registry"
 )
 
-// findSnapshot 按 providerID 取快照。
+// findSnapshot gets the snapshot by providerID.
 func findSnapshot(t *testing.T, snapshots []registry.ProviderSessionSnapshot, providerID string) registry.ProviderSessionSnapshot {
 	t.Helper()
 	for _, s := range snapshots {
@@ -22,8 +22,9 @@ func findSnapshot(t *testing.T, snapshots []registry.ProviderSessionSnapshot, pr
 	return registry.ProviderSessionSnapshot{}
 }
 
-// #27②：provider 首次注册时服务端打点导入时间（FirstSeenUnix），版本高
-// 水位（VersionHWM）取当次 Version。均为内存态（会话过期/重启即失）。
+// #27②: on a provider's first registration the server stamps the import time
+// (FirstSeenUnix) and the version high-water mark (VersionHWM) takes that
+// registration's Version. Both are in-memory only (lost on session expiry/restart).
 func TestProviderSessionHistory_FirstRegistrationStampsFirstSeenAndHWM(t *testing.T) {
 	s := registry.NewStore()
 	before := time.Now().Unix()
@@ -46,9 +47,11 @@ func TestProviderSessionHistory_FirstRegistrationStampsFirstSeenAndHWM(t *testin
 	assert.Equal(t, "1.2.0", snap.VersionHWM)
 }
 
-// #27②：重复注册（心跳/重连）必须继承历史——FirstSeenUnix 不被新观测
-// 冲掉；VersionHWM 走高不回退（低版本注册后 HWM 仍为此前最高值），当次
-// Version 如实反映最新注册。
+// #27②: repeated registrations (heartbeat/reconnect) must inherit history —
+// FirstSeenUnix is not wiped by new observations; VersionHWM only moves up and
+// never regresses (after a lower-version registration the HWM still holds the
+// previous maximum), while the current Version faithfully reflects the latest
+// registration.
 func TestProviderSessionHistory_ReregistrationCarriesFirstSeenAndHWM(t *testing.T) {
 	s := registry.NewStore()
 	require.NoError(t, s.UpsertAgent(&registry.AgentSession{
@@ -63,7 +66,7 @@ func TestProviderSessionHistory_ReregistrationCarriesFirstSeenAndHWM(t *testing.
 	firstSeen := findSnapshot(t, s.ProviderSessionSnapshots(), "provider:players").FirstSeenUnix
 	require.Greater(t, firstSeen, int64(0))
 
-	// 重连：回退版本 1.1.0，且为 provider:ops 新增会话
+	// Reconnect: downgrade to version 1.1.0, and add a new session for provider:ops
 	require.NoError(t, s.UpsertAgent(&registry.AgentSession{
 		AgentID: "agent-1",
 		GameID:  "demo",
@@ -81,7 +84,7 @@ func TestProviderSessionHistory_ReregistrationCarriesFirstSeenAndHWM(t *testing.
 	assert.Equal(t, "1.1.0", players.Version, "当次 Version 反映最新注册")
 	assert.Equal(t, "1.2.0", players.VersionHWM, "VersionHWM 走高不回退")
 
-	// 再次注册升到 1.3.0：HWM 抬升，FirstSeen 仍不变
+	// Register again at 1.3.0: the HWM moves up, FirstSeen stays unchanged
 	require.NoError(t, s.UpsertAgent(&registry.AgentSession{
 		AgentID: "agent-1",
 		GameID:  "demo",
@@ -95,9 +98,11 @@ func TestProviderSessionHistory_ReregistrationCarriesFirstSeenAndHWM(t *testing.
 	assert.Equal(t, "1.3.0", players.VersionHWM)
 }
 
-// #27②：wire 侧若显式携带更早的 FirstSeenUnix（未来 SDK 上报真实首见
-// 时间），以更早者为准；不可解析版本（unknown/垃圾）永不入选 HWM，全部
-// 不可解析时保持空（展示层回退 Version）。
+// #27②: if the wire side explicitly carries an earlier FirstSeenUnix (future
+// SDKs reporting the real first-seen time), the earlier value wins;
+// unparseable versions (unknown/garbage) are never eligible for the HWM, and
+// when all are unparseable it stays empty (the display layer falls back to
+// Version).
 func TestProviderSessionHistory_EarlierFirstSeenWinsAndUnparseableNeverHWM(t *testing.T) {
 	s := registry.NewStore()
 	early := time.Now().Add(-24 * time.Hour).Unix()

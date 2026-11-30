@@ -5,33 +5,43 @@ import (
 	"time"
 )
 
-// Provider 键闭集（注册表键；与配置 serverStatus.provider 对应）。
+// Provider keys form a closed set (registry keys; mirrors the
+// serverStatus.provider config).
 const (
 	ProviderNoop  = "noop"
 	ProviderAtlas = "atlas"
 	ProviderHTTP  = "http"
 )
 
-// Options 状态源构造参数（各实现按需取用；no-op 忽略）。与配置段
-// serverStatus.providers.<key> 一一对应，svc 装配层从 config 映射而来。
+// Options holds status-source construction parameters (each implementation
+// takes what it needs; no-op ignores everything). Maps one-to-one with the
+// serverStatus.providers.<key> config section, translated from config by the
+// svc assembly layer.
 type Options struct {
-	// BaseURL 状态源服务地址（atlas 等真实源必填）。
+	// BaseURL is the status-source service address (required for real
+	// sources such as atlas).
 	BaseURL string
-	// Token 凭据明文（svc 装配层从 tokenEnv 环境变量解析后注入；
-	// 状态源包内不读环境变量，便于单测）。
+	// Token is the credential in plain text (injected by the svc assembly
+	// layer after resolving the tokenEnv environment variable; the status
+	// source package itself never reads env vars, which keeps unit tests
+	// simple).
 	Token string
-	// Timeout 单次查询超时；<=0 取实现默认。
+	// Timeout is the timeout for a single query; <=0 uses the implementation
+	// default.
 	Timeout time.Duration
-	// Atlas REST 状态源的通用映射选项（路径模板 + 字段映射；atlas/http
-	// 共用，no-op 忽略——http 源的缺省口径见 NewHTTPProvider）。
+	// Atlas holds common mapping options for the Atlas REST status source
+	// (path template + field mapping; shared by atlas/http, ignored by no-op
+	// — see NewHTTPProvider for the http source defaults).
 	Atlas AtlasOptions
 }
 
-// Factory 状态源工厂（编译期注册，配置选择实现）。
+// Factory constructs a status source (registered at compile time, selected
+// by configuration).
 type Factory func(opts Options) Provider
 
-// 编译期工厂注册表（与 Outlet 同构）：新增状态源=注册一项，gate 业务代码
-// 零改动，切换=换配置注册项。
+// Compile-time factory registry (structured like Outlet): adding a status
+// source means registering one entry with zero changes to gate business
+// code; switching sources means changing the configured registry key.
 var (
 	registryMu sync.RWMutex
 	registry   = map[string]Factory{}
@@ -43,21 +53,23 @@ func init() {
 	RegisterFactory(ProviderHTTP, func(opts Options) Provider { return NewHTTPProvider(opts) })
 }
 
-// RegisterFactory 注册状态源工厂（同名覆盖，测试可注入替身）。
+// RegisterFactory registers a status-source factory (same name overwrites;
+// tests can inject stand-ins).
 func RegisterFactory(name string, factory Factory) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
 	registry[name] = factory
 }
 
-// Lookup 按键取工厂；未注册键返回 nil。
+// Lookup returns the factory for a key; unregistered keys return nil.
 func Lookup(name string) Factory {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
 	return registry[name]
 }
 
-// Names 返回已注册键（设置页下拉/诊断用，顺序不保证）。
+// Names returns the registered keys (for the settings dropdown and
+// diagnostics; order is not guaranteed).
 func Names() []string {
 	registryMu.RLock()
 	defer registryMu.RUnlock()

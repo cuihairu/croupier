@@ -1,9 +1,9 @@
 package functioninvoke
 
-// GAME-010 slice 3：D4 自动收敛循环的确定性单测。不依赖 60s ticker——
-// 直接调用 convergeOne/tick，用 per-function stub caller 返回权威信封或
-// 失败，断言凭据状态、计量与告警闸。派发经 Dispatcher（不经 Govern）的
-// 口径说明见 converge.go 文件头。
+// GAME-010 slice 3: deterministic unit tests for the D4 automatic convergence loop. No 60s ticker dependency —
+// call convergeOne/tick directly with a per-function stub caller returning authoritative envelopes or
+// failures, and assert credential state, metering and alert gates. For the rationale on dispatch going
+// through the Dispatcher (not Govern), see the converge.go file header.
 
 import (
 	"context"
@@ -25,9 +25,9 @@ import (
 
 const convergeOpID = "test-game:test-env:demo:018f3b27-5c2e-7b10-8000-000000000010"
 
-// perFuncCaller 按 FunctionId 回放不同 payload：查询函数（demo.query）回
-// 权威信封，业务函数（demo.durable）回可重试失败——模拟「直调失败但查询
-// 面可答」的真实游戏拓扑。
+// perFuncCaller replays different payloads per FunctionId: the query function (demo.query) returns an
+// authoritative envelope, while the business function (demo.durable) returns a retryable failure —
+// modeling a real game topology where direct invocation fails but the query surface can answer.
 type perFuncCaller struct {
 	payloads map[string][]byte
 	err      error
@@ -117,8 +117,9 @@ func TestConvergeUnknown_NoQueryHintStaysUnknown(t *testing.T) {
 	assert.Equal(t, 0, updated.QueryAttempts)
 }
 
-// 直调函数回 retryable_failed 信封 → 收敛循环重放（同快照同 ID）→ 游戏
-// 回 succeeded 信封 → 凭据收敛终态，重试计量 +1。
+// The direct-call function returns a retryable_failed envelope → the convergence loop replays
+// (same snapshot, same ID) → the game returns a succeeded envelope → the credential converges to a
+// terminal state and the retry counter increases by 1.
 func TestConvergeRetryable_ReplaySameSnapshot(t *testing.T) {
 	caller := &perFuncCaller{payloads: map[string][]byte{
 		"demo.query":   succeedQueryPayload()["demo.query"],
@@ -132,7 +133,7 @@ func TestConvergeRetryable_ReplaySameSnapshot(t *testing.T) {
 	assert.Equal(t, model.BizOpOutcomeRetryableFailed, updated.Outcome, "游戏自报可重试失败保持 retryable_failed")
 	assert.Equal(t, 1, updated.RetryAttempts)
 
-	// 游戏侧修复后重放回 succeeded。
+	// Once the game side is fixed, the replay returns succeeded.
 	caller.payloads["demo.durable"] = []byte(`{"operationId":"` + convergeOpID + `","outcome":"succeeded","gameReceipt":"retry-ok"}`)
 	require.NoError(t, svcCtx.DB.Model(&model.BusinessOperationCredential{}).
 		Where("operation_id = ?", convergeOpID).
@@ -144,7 +145,7 @@ func TestConvergeRetryable_ReplaySameSnapshot(t *testing.T) {
 	assert.Equal(t, "retry-ok", updated.GameReceipt)
 }
 
-// 退避闸：attempts=1 → 2s 退避；updated_at 刚更新 → 本轮不派发、不计量。
+// Backoff gate: attempts=1 → 2s backoff; a freshly updated updated_at means no dispatch or metering this round.
 func TestConvergeRetryable_BackoffGateSkipsFreshRow(t *testing.T) {
 	caller := &perFuncCaller{payloads: succeedQueryPayload()}
 	converger, svcCtx := setupConverger(t, caller)
@@ -153,7 +154,7 @@ func TestConvergeRetryable_BackoffGateSkipsFreshRow(t *testing.T) {
 		Where("operation_id = ?", convergeOpID).
 		Update("retry_attempts", 1).Error)
 	cred.RetryAttempts = 1
-	cred.UpdatedAt = time.Now() // 刚失败，退避未到点
+	cred.UpdatedAt = time.Now() // just failed; backoff deadline not reached yet
 
 	converger.convergeOne(scopedContext(context.Background(), cred), cred)
 	updated := getCredential(t, svcCtx)
@@ -161,8 +162,8 @@ func TestConvergeRetryable_BackoffGateSkipsFreshRow(t *testing.T) {
 	assert.Equal(t, 1, updated.RetryAttempts, "退避未到点不派发不计量")
 }
 
-// 查询耗尽：10 轮全失败 → 凭据保持 unknown（绝不发明终态）+ 落告警 +
-// ListConvergeable 不再供给。
+// Query exhaustion: all 10 rounds fail → the credential stays unknown (never invent a terminal state),
+// an alert is recorded, and ListConvergeable stops returning it.
 func TestConvergeExhaustion_NeverInventsTerminalAndAlerts(t *testing.T) {
 	caller := &perFuncCaller{payloads: map[string][]byte{}, err: context.DeadlineExceeded}
 	converger, svcCtx := setupConverger(t, caller)
@@ -186,17 +187,17 @@ func TestConvergeExhaustion_NeverInventsTerminalAndAlerts(t *testing.T) {
 	require.Len(t, alerts, 1, "耗尽必须落告警")
 	assert.Equal(t, "business_operation_converge_exhausted", alerts[0].Type)
 
-	// 耗尽后不再自动收敛。
+	// Exhausted credentials are no longer converged automatically.
 	rows, err := gameops.NewCredentialStore(svcCtx.DB).ListConvergeable(context.Background(), "test-game", "test-env", 10)
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 }
 
-// tick 只处理 ListConvergeable 供给的行；终态行不被改写。
+// tick only processes rows returned by ListConvergeable; terminal rows are left untouched.
 func TestConvergeTick_TerminalRowUntouched(t *testing.T) {
 	caller := &perFuncCaller{payloads: succeedQueryPayload()}
 	converger, svcCtx := setupConverger(t, caller)
-	// 直接以终态信封落定（不经收敛循环），再跑 tick。
+	// Settle a terminal envelope directly (without the convergence loop), then run tick.
 	store := gameops.NewCredentialStore(svcCtx.DB)
 	insertCredential(t, svcCtx, model.BizOpOutcomePending, "demo.query")
 	_, _, err := store.ApplyEnvelope(context.Background(), "test-game", "test-env", convergeOpID, &gameops.GameOperationResult{

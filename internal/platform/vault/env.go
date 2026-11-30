@@ -8,18 +8,20 @@ import (
 	"time"
 )
 
-// DefaultEnvPrefix env 源环境变量名前缀缺省值。
+// DefaultEnvPrefix is the default environment variable name prefix for the env source.
 const DefaultEnvPrefix = "CROUPIER_VAULT_ENV_"
 
-// EnvProvider 环境变量源（只读）：凭据路径映射到带前缀的环境变量名。
-// 容器部署零加密面（编排层管 secret），本机开发零口令。路径归一："/"
-// 与 "-" 归并为 "_" 后大写——"smtp/password" 与 "smtp_password" 同指
-// CROUPIER_VAULT_ENV_SMTP_PASSWORD。
+// EnvProvider is the environment variable source (read-only): credential paths
+// map to prefixed environment variable names. Zero crypto surface for container
+// deployments (the orchestration layer manages secrets), zero passwords for
+// local development. Path normalization: "/" and "-" are folded into "_" then
+// uppercased — "smtp/password" and "smtp_password" both resolve to
+// CROUPIER_VAULT_ENV_SMTP_PASSWORD.
 type EnvProvider struct {
 	prefix string
 }
 
-// NewEnvProvider 构造 env 源（prefix 空取 DefaultEnvPrefix）。
+// NewEnvProvider constructs the env source (empty prefix falls back to DefaultEnvPrefix).
 func NewEnvProvider(opts SourceOptions) *EnvProvider {
 	prefix := opts.Prefix
 	if prefix == "" {
@@ -30,23 +32,23 @@ func NewEnvProvider(opts SourceOptions) *EnvProvider {
 
 func (p *EnvProvider) Name() string { return ProviderEnv }
 
-// Unlock 恒成功（环境即存储，无会话概念）。
+// Unlock always succeeds (the environment is the store; there is no session concept).
 func (p *EnvProvider) Unlock(context.Context) error { return nil }
 
-// Locked 恒 false。
+// Locked always returns false.
 func (p *EnvProvider) Locked() bool { return false }
 
-// Lock 空操作。
+// Lock is a no-op.
 func (p *EnvProvider) Lock() {}
 
-// envName 路径 → 环境变量名。
+// envName maps a path to an environment variable name.
 func (p *EnvProvider) envName(path string) string {
 	n := strings.ReplaceAll(path, "/", "_")
 	n = strings.ReplaceAll(n, "-", "_")
 	return p.prefix + strings.ToUpper(n)
 }
 
-// Read 取环境变量值；未设置/空 = ErrNotFound。
+// Read returns the environment variable value; unset/empty means ErrNotFound.
 func (p *EnvProvider) Read(_ context.Context, path string) (string, error) {
 	if err := ValidatePath(path); err != nil {
 		return "", err
@@ -57,15 +59,16 @@ func (p *EnvProvider) Read(_ context.Context, path string) (string, error) {
 	return "", ErrNotFound
 }
 
-// Write 只读源不支持。
+// Write is not supported on a read-only source.
 func (p *EnvProvider) Write(context.Context, string, string) error { return ErrReadOnly }
 
-// Delete 只读源不支持。
+// Delete is not supported on a read-only source.
 func (p *EnvProvider) Delete(context.Context, string) error { return ErrReadOnly }
 
-// List 枚举带前缀的环境变量（只报名，不报值）；反向映射有损——"_" 不
-// 还原为 "/"，读侧用 "smtp_password" 形态与 List 输出一致（"smtp/password"
-// 是读侧等价别名）。
+// List enumerates prefixed environment variables (reports names only, not
+// values); the reverse mapping is lossy — "_" is not restored to "/", so the
+// read side uses the "smtp_password" form consistent with List output
+// ("smtp/password" is an equivalent read-side alias).
 func (p *EnvProvider) List(context.Context) ([]EntryMeta, error) {
 	now := time.Now().UTC()
 	var metas []EntryMeta
