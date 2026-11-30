@@ -86,7 +86,7 @@ func (s *OpsServer) RestartProcess(ctx context.Context, req *opsv1.RestartProces
 // actions §10.6): stop → start → state updates → desired-state → event.
 func (s *OpsServer) doRestartProcess(p *managedProcess, event, message string) error {
 	p.mu.Lock()
-	// Stop the process（旧 pid 先于 stop 捕获：startProcess 会立刻写入新 pid）
+	// Stop the process (capture the old pid before stop: startProcess immediately writes the new pid)
 	oldPID := p.pid
 	s.stopProcess(p)
 
@@ -96,12 +96,12 @@ func (s *OpsServer) doRestartProcess(p *managedProcess, event, message string) e
 		return fmt.Errorf("failed to restart process: %w", err)
 	}
 
-	// 重启成功即改回期望运行（此前若处于手动停态，重启是显式运行意图）。
+	// A successful restart resets the desired state to running (if previously manually stopped, a restart is an explicit intent to run).
 	p.restarts++
 	p.lastStart = timestamppb.Now()
 	p.state = opsv1.ProcessState_PROCESS_STATE_RUNNING
 	p.nextRestartAt = nil
-	// 人工干预成功即复位熔断计数（BROKEN → RUNNING 的修复路径）。
+	// Successful manual intervention resets the circuit-breaker count (the repair path from BROKEN -> RUNNING).
 	p.consecutiveFails = 0
 	p.supervisor.RecordStart()
 	newPID := p.pid
@@ -142,10 +142,10 @@ func (s *OpsServer) StopProcess(ctx context.Context, req *opsv1.StopProcessReque
 }
 
 // doStopProcess is the shared stop funnel (manual ops and scheduled actions
-// §10.6)：与手动停同信号（stopCh close），恢复环据此判定主动停止、不误拉起。
+// §10.6): same signal as a manual stop (stopCh close), so the recovery loop recognizes an explicit stop and does not restart it by mistake.
 func (s *OpsServer) doStopProcess(p *managedProcess, event, message string) {
 	oldPID := s.coreStopProcess(p)
-	// 停止是期望状态变更：跨 agent 重启不再被开机自启误启。
+	// Stopping is a desired-state change: it is not accidentally started by boot auto-start across agent restarts.
 	s.desired.SetRunning(p.name, false)
 
 	ev := newSupervisorEvent(p.name, event)
@@ -154,9 +154,9 @@ func (s *OpsServer) doStopProcess(p *managedProcess, event, message string) {
 	s.emitSupervisorEvent(p, ev)
 }
 
-// coreStopProcess is the silent stop core（状态迁移，不写事件、不改期望状态）——
-// stop 漏斗与更新换包（§10.4 更新用独立事件分型，不留中间 manual_stop 噪音）共用。
-// oldPID 在锁内捕获后返回：锁外读 p.pid 会与 monitor 写路径竞态。
+// coreStopProcess is the silent stop core (state transition only: no event written, no desired-state change) --
+// shared by the stop funnel and package updates (§10.4 updates use a separate event type, leaving no intermediate manual_stop noise).
+// oldPID is captured under the lock and returned: reading p.pid outside the lock races with the monitor's write path.
 func (s *OpsServer) coreStopProcess(p *managedProcess) int32 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -205,20 +205,20 @@ func (s *OpsServer) StartProcess(ctx context.Context, req *opsv1.StartProcessReq
 	return &opsv1.StartProcessResponse{
 		Success: true,
 		Message: fmt.Sprintf("Process '%s' started", req.ProcessName),
-		// 锁内已捕获 newPID：此处重读 p.pid 会与 monitor 的自动拉起写路径
-		// 竞态（DATA RACE，覆盖批次实测复现）。
+		// newPID was captured under the lock; re-reading p.pid here would race with the monitor's auto-restart write path
+		// (DATA RACE reproduced in the coverage batch).
 		Pid: newPID,
 	}, nil
 }
 
 // doStartProcess is the shared start funnel (manual ops and scheduled actions
-// §10.6)。返回锁内捕获的新 pid（-1 表示未知，调用方自行处理）。
+// §10.6). Returns the new pid captured under the lock (-1 means unknown; the caller handles it).
 func (s *OpsServer) doStartProcess(p *managedProcess, event, message string) (int32, error) {
 	newPID, restarts, err := s.coreStartProcess(p)
 	if err != nil {
 		return newPID, err
 	}
-	// 启动是期望状态变更：期望 running 落盘（清掉此前的停意图）。
+	// Starting is a desired-state change: the desired running state is persisted (clearing any earlier stop intent).
 	s.desired.SetRunning(p.name, true)
 
 	ev := newSupervisorEvent(p.name, event)
@@ -226,14 +226,14 @@ func (s *OpsServer) doStartProcess(p *managedProcess, event, message string) (in
 	ev.RestartCount = restarts
 	ev.Message = message
 	s.emitSupervisorEvent(p, ev)
-	// 面板手工首启也可能第一次真正开轻档——提示兜底覆盖此路径。
+	// A manual first start from the panel may also be the first time a snapshot profile is actually enabled -- the hint fallback covers this path.
 	s.emitSnapshotHintOnce()
 
 	return newPID, nil
 }
 
-// coreStartProcess is the silent start core（拉起+状态迁移，不写事件、不改期望
-// 状态）—— start 漏斗与更新换包（§10.4）共用。返回锁内捕获的新 pid 与重启计数。
+// coreStartProcess is the silent start core (start + state transition: no event written, no desired-
+// state change) -- shared by the start funnel and package updates (§10.4). Returns the new pid and restart count captured under the lock.
 func (s *OpsServer) coreStartProcess(p *managedProcess) (int32, int32, error) {
 	p.mu.Lock()
 
@@ -251,7 +251,7 @@ func (s *OpsServer) coreStartProcess(p *managedProcess) (int32, int32, error) {
 	p.lastStart = timestamppb.Now()
 	p.state = opsv1.ProcessState_PROCESS_STATE_RUNNING
 	p.nextRestartAt = nil
-	// start 是 BROKEN 的复位路径：成功即清连续失败计数。
+	// start is the reset path for BROKEN: success clears the consecutive-failure count.
 	p.consecutiveFails = 0
 	p.supervisor.RecordStart()
 	newPID := p.pid

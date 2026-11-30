@@ -1,9 +1,9 @@
 package agent
 
-// 受管程序二进制更新用例（agent-supervisor-design §10.4 更新状态+指纹）：
-// 内容哈希 fail-closed（不匹配拒绝、不碰运行态）、先停后换、稳定性窗口内
-// 退出即回滚（rolledBackTo=旧指纹留痕）、指纹随快照上行。签名校验/兼容性
-// 检查/游戏维护窗口是诚实边界，不在本批（见 ops_update.go 头注）。
+// Managed program binary update cases (agent-supervisor-design §10.4 update state + fingerprint):
+// fail-closed on content hash (mismatch refuses and leaves runtime untouched), stop before swap,
+// roll back on exit within the stability window (rolledBackTo=old fingerprint recorded), fingerprint rides with snapshots. Signature verification/compatibility
+// checks/game maintenance windows are honest boundaries and out of this batch (see ops_update.go header).
 
 import (
 	"context"
@@ -72,7 +72,7 @@ func TestUpdateProcessHashMismatchRefuses(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "mismatch")
 
-	// fail-closed：目标文件未动，运行中进程未被打断。
+	// fail-closed: the target file is untouched, and the running process is not interrupted.
 	raw, readErr := os.ReadFile(script)
 	require.NoError(t, readErr)
 	assert.Contains(t, string(raw), "# v1")
@@ -109,7 +109,7 @@ func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 	assert.Equal(t, oldFP, resp.GetOldFingerprint())
 	assert.Equal(t, newFP, resp.GetNewFingerprint())
 
-	// 目标文件已换新内容；旧内容备份保留为 last-known-good（人工回滚）。
+	// The target file has the new contents; the old contents are kept as a last-known-good backup (manual rollback).
 	raw, readErr := os.ReadFile(script)
 	require.NoError(t, readErr)
 	assert.Equal(t, newScript, string(raw))
@@ -117,7 +117,7 @@ func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 	require.NoError(t, backupErr, "backup must be retained as last-known-good")
 	assert.Equal(t, oldV1, string(backupRaw))
 
-	// 新实例运行中，指纹随快照更新。
+	// The new instance is running, and the fingerprint is updated in the snapshot.
 	require.Eventually(t, func() bool {
 		snap := s.SampleSupervisedProcesses()[0]
 		return snap.GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING && snap.GetFingerprint() == newFP
@@ -127,7 +127,7 @@ func TestUpdateProcessSwapsBinaryAndRestarts(t *testing.T) {
 	assert.True(t, ok)
 	assert.True(t, running, "update start is an explicit run intent")
 
-	// update_applied 留痕（message 带旧→新指纹）。
+	// update_applied leaves a trace (message carries the old -> new fingerprint).
 	found := false
 	for _, ev := range s.supLog.EventsSince(0) {
 		if ev.GetEvent() == "update_applied" && ev.GetMessage() == "binary updated sha256 "+oldFP+" -> "+newFP {
@@ -148,7 +148,7 @@ func TestUpdateProcessRollsBackOnFailedStart(t *testing.T) {
 	}, 3*time.Second, 20*time.Millisecond)
 
 	staged := filepath.Join(dir, "staged")
-	brokenScript := "#!/bin/sh\nexit 3\n" // 稳定性窗口内必退出
+	brokenScript := "#!/bin/sh\nexit 3\n" // will exit within the stability window
 	require.NoError(t, os.WriteFile(staged, []byte(brokenScript), 0o755))
 	brokenFP := sha256HexFile(staged)
 
@@ -163,7 +163,7 @@ func TestUpdateProcessRollsBackOnFailedStart(t *testing.T) {
 	assert.Equal(t, sha256HexFile(script), resp.GetOldFingerprint())
 	assert.Equal(t, brokenFP, resp.GetNewFingerprint())
 
-	// 旧二进制内容恢复，进程重新运行旧指纹。
+	// The old binary contents are restored, and the process runs with the old fingerprint again.
 	raw, readErr := os.ReadFile(script)
 	require.NoError(t, readErr)
 	assert.Equal(t, oldScript, string(raw))
@@ -173,7 +173,7 @@ func TestUpdateProcessRollsBackOnFailedStart(t *testing.T) {
 		return snap.GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING && snap.GetFingerprint() == resp.GetOldFingerprint()
 	}, 3*time.Second, 20*time.Millisecond)
 
-	// update_rolled_back 留痕（rolledBackTo=旧指纹）。
+	// update_rolled_back leaves a trace (rolledBackTo=old fingerprint).
 	found := false
 	for _, ev := range s.supLog.EventsSince(0) {
 		if ev.GetEvent() == "update_rolled_back" && ev.GetMessage() == "binary update rolled back to sha256 "+resp.GetOldFingerprint()+" (update reason: new binary exited within stability window)" {
@@ -206,7 +206,7 @@ func TestSnapshotFingerprintOfFreshProcess(t *testing.T) {
 		return s.SampleSupervisedProcesses()[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
 	}, 3*time.Second, 20*time.Millisecond)
 
-	// §10.4 指纹硬要求：运行实例指纹=二进制内容 sha256，随快照上行。
+	// §10.4 hard fingerprint requirement: running instance fingerprint = sha256 of binary contents, riding with snapshots.
 	snap := s.SampleSupervisedProcesses()[0]
 	assert.Equal(t, sha256HexFile(script), snap.GetFingerprint())
 }

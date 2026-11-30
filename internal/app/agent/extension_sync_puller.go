@@ -15,21 +15,21 @@ import (
 	"github.com/cuihairu/croupier/internal/security/jwtutil"
 )
 
-// ExtensionSyncPuller 扩展同步拉取器：轮询节奏、版本跳过与错误回调已上收
-// core/configsync（agent-core K4），本类型只保留业务面——HTTP wire 契约
-// （docs/architecture/extensions-api-contract-baseline.md §3.4）与 Apply 热生效。
+// ExtensionSyncPuller is the extension sync puller: polling cadence, version skipping and error callbacks have moved up to
+// core/configsync (agent-core K4); this type keeps only the business surface — the HTTP wire contract
+// (docs/architecture/extensions-api-contract-baseline.md §3.4) and Apply hot-activation.
 type ExtensionSyncPuller struct {
 	baseURL string
 	agentID string
-	// token 是受限机器身份 token（ARCH-021）：发送到 X-Croupier-Agent-Token
-	// 头，服务端校验身份与 scope；空=不携带（仍会被服务端 401 拒绝）。
+	// token is the restricted machine identity token (ARCH-021): sent in the X-Croupier-Agent-Token
+	// header, where the server validates identity and scope; empty = not carried (still rejected by the server with 401).
 	token   string
 	runtime *ExtensionRuntime
 	puller  *configsync.Puller[*extensionsync.AgentSyncPayload]
 }
 
-// extensionSyncAPIResponse 只解 payload 包装；历史响应中的 code/message 字段
-// 已随契约收口移除，decode 对未知键宽容，不在此声明。
+// extensionSyncAPIResponse only unwraps the payload; the code/message fields in legacy responses
+// were removed with the contract cleanup, and decode tolerates unknown keys, so they are not declared here.
 type extensionSyncAPIResponse struct {
 	Payload json.RawMessage `json:"payload"`
 }
@@ -53,8 +53,8 @@ func NewExtensionSyncPuller(baseURL, agentID, token string, interval time.Durati
 			return &configsync.Versioned[*extensionsync.AgentSyncPayload]{Version: payload.Version, Payload: payload}, nil
 		},
 		func(ctx context.Context, payload *extensionsync.AgentSyncPayload) error {
-			// ApplyPayload 仅有的错误路径是 nil receiver / nil payload，二者已被
-			// 上游判断排除，err 分支为死代码。
+			// The only error paths of ApplyPayload are nil receiver / nil payload, both already
+			// excluded by upstream checks, so the err branch is dead code.
 			_, _ = p.runtime.ApplyPayload(payload)
 			return nil
 		},
@@ -62,7 +62,7 @@ func NewExtensionSyncPuller(baseURL, agentID, token string, interval time.Durati
 	return p
 }
 
-// Start 启动轮询（立即一轮 + 周期循环，ctx 取消退出）。装配不全时空转返回。
+// Start begins polling (immediate round + periodic loop, exits on ctx cancellation). It no-ops when assembly is incomplete.
 func (p *ExtensionSyncPuller) Start(ctx context.Context) {
 	if p == nil || p.runtime == nil || p.baseURL == "" || p.agentID == "" {
 		return
@@ -70,7 +70,7 @@ func (p *ExtensionSyncPuller) Start(ctx context.Context) {
 	p.puller.Start(ctx)
 }
 
-// PullOnce 执行一轮拉取与热生效；返回本轮是否实际应用了新版本与错误。
+// PullOnce performs one round of pulling and hot-activation; it returns whether a new version was actually applied this round, plus any error.
 func (p *ExtensionSyncPuller) PullOnce(ctx context.Context) error {
 	if p == nil || p.runtime == nil {
 		return fmt.Errorf("extension sync puller not initialized")
@@ -88,8 +88,8 @@ func (p *ExtensionSyncPuller) fetch(ctx context.Context) (*extensionsync.AgentSy
 	if err != nil {
 		return nil, err
 	}
-	// ARCH-021：携带受限机器身份。服务端走专用头校验身份 + scope（token
-	// 绑定 agentID），与管理员 Bearer JWT 分流。
+	// ARCH-021: carry the restricted machine identity. The server validates identity + scope via the dedicated header (token
+	// bound to agentID), separate from the admin Bearer JWT flow.
 	if p.token != "" {
 		req.Header.Set(jwtutil.MachineTokenHeader, p.token)
 	}

@@ -1,9 +1,10 @@
 package agent
 
-// coverage_v9c_test.go 补充 ops_server.go / ops_metrics.go / sysinfo_linux.go /
-// systemd_parse.go / provider.go 的未覆盖分支：命令白名单、托管进程默认重启延迟、
-// Start/Stop 边界、systemd runner 注入、crontab 多格式解析、心跳循环退出、
-// provider init 失败路径。
+// coverage_v9c_test.go covers uncovered branches of ops_server.go /
+// ops_metrics.go / sysinfo_linux.go / systemd_parse.go / provider.go: command
+// allowlist, managed-process default restart delay, Start/Stop boundaries,
+// systemd runner injection, crontab multi-format parsing, heartbeat loop exit,
+// and provider init failure paths.
 
 import (
 	"context"
@@ -20,7 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// --- ops_server.go: ExecuteCommand 白名单 ---
+// --- ops_server.go: ExecuteCommand allowlist ---
 
 func TestOpsServerExecuteCommand_AllowedListV9(t *testing.T) {
 	s := NewOpsServer(&OpsConfig{
@@ -39,7 +40,7 @@ func TestOpsServerExecuteCommand_AllowedListV9(t *testing.T) {
 	assert.Contains(t, resp.StdOut, "allowlisted")
 }
 
-// --- ops_server.go: monitorProcess 默认重启延迟（RestartDelay<=0 → 5s） ---
+// --- ops_server.go: monitorProcess default restart delay (RestartDelay<=0 -> 5s) ---
 
 func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 	if os.Getenv("CROUPIER_V9_SKIP_SLOW") != "" {
@@ -49,18 +50,19 @@ func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 		Enabled:      true,
 		AllowRestart: true,
 		ManagedProcesses: map[string]ManagedProcessConfig{
-			"boom": {Command: "false", AutoRestart: true}, // RestartDelay 零值 → 默认 5s
+			"boom": {Command: "false", AutoRestart: true}, // RestartDelay zero value -> default 5s
 		},
 	}, "a", "v", nil)
-	// 注意：不调用 s.Stop()（Stop 存在 Lock/RUnlock 不匹配的生产 bug，与现有
-	// TestOpsServer_StartStopManagedProcesses 的处理方式一致）。
+	// Note: s.Stop() is not called (Stop has the Lock/RUnlock mismatch production
+	// bug; same handling as the existing TestOpsServer_StartStopManagedProcesses).
 
 	_, err := s.StartProcess(context.Background(), &opsv1.StartProcessRequest{ProcessName: "boom"})
 	require.NoError(t, err)
 
-	// false 立刻以非零码退出；monitor 在锁外等待默认 5s 延迟后重启
-	// （批次 F 已把延迟移出 p.mu，见 monitorProcess 注释与本文件
-	// RestartDelayOutsideLock 回归用例）。
+	// "false" exits immediately with a non-zero code; the monitor waits the
+	// default 5s delay outside the lock, then restarts (batch F moved the delay
+	// out of p.mu, see the monitorProcess comment and the
+	// RestartDelayOutsideLock regression case in this file).
 	time.Sleep(6 * time.Second)
 
 	procs, err := s.ListProcesses(context.Background(), &emptypb.Empty{})
@@ -68,7 +70,7 @@ func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 	require.Len(t, procs.Processes, 1)
 	assert.GreaterOrEqual(t, procs.Processes[0].RestartCount, int32(1))
 
-	// 置 STOPPED 终止重启循环。
+	// Set STOPPED to terminate the restart loop.
 	s.mu.RLock()
 	p := s.processes["boom"]
 	s.mu.RUnlock()
@@ -78,7 +80,7 @@ func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 	p.mu.Unlock()
 }
 
-// --- ops_server.go: Start 跳过非自启进程 / Stop 停止运行中进程 ---
+// --- ops_server.go: Start skips non-auto-restart processes / Stop stops running processes ---
 
 func TestOpsServerStart_SkipsNonAutoRestartV9(t *testing.T) {
 	s := NewOpsServer(&OpsConfig{
@@ -86,7 +88,7 @@ func TestOpsServerStart_SkipsNonAutoRestartV9(t *testing.T) {
 		AllowRestart: true,
 		ManagedProcesses: map[string]ManagedProcessConfig{
 			"sleeper": {Command: "sleep", Args: []string{"10"}, AutoRestart: true},
-			"oneshot": {Command: "sleep", Args: []string{"10"}, AutoRestart: false}, // 被跳过
+			"oneshot": {Command: "sleep", Args: []string{"10"}, AutoRestart: false}, // skipped
 		},
 	}, "a", "v", nil)
 	require.NoError(t, s.Start())
@@ -100,9 +102,10 @@ func TestOpsServerStart_SkipsNonAutoRestartV9(t *testing.T) {
 	assert.True(t, names["sleeper"])
 	assert.False(t, names["oneshot"])
 
-	// Stop 关闭所有托管进程并置为 STOPPED。
-	// 注：不调用 s.Stop()（其内部存在 Lock/RUnlock 不匹配的生产 bug），
-	// 改用 StopProcess API 验证停止语义。
+	// Stop stops all managed processes and sets them to STOPPED.
+	// Note: s.Stop() is not called (it internally has the Lock/RUnlock mismatch
+	// production bug); the StopProcess API is used instead to verify stop
+	// semantics.
 	_, err = s.StopProcess(context.Background(), &opsv1.StopProcessRequest{ProcessName: "sleeper"})
 	require.NoError(t, err)
 
@@ -115,7 +118,7 @@ func TestOpsServerStart_SkipsNonAutoRestartV9(t *testing.T) {
 	}
 }
 
-// --- ops_server.go / sysinfo_linux.go: systemd runner 注入 ---
+// --- ops_server.go / sysinfo_linux.go: systemd runner injection ---
 
 const systemdListSampleV9 = `UNIT                    LOAD   ACTIVE   SUB     DESCRIPTION
 foo.service             loaded active   running Foo service
@@ -159,14 +162,14 @@ func TestOpsServerServiceStatusErrors_WithRunnerV9(t *testing.T) {
 	_, err = s.ListServices(context.Background(), &ListServicesRequest{})
 	require.Error(t, err)
 
-	// 顶层入口同样返回错误。
+	// The top-level entries return errors as well.
 	_, err = GetServiceStatus("foo.service")
 	require.Error(t, err)
 	_, err = ListServices("", "", 10)
 	require.Error(t, err)
 }
 
-// --- systemd_parse.go: 解析边界 ---
+// --- systemd_parse.go: parsing boundaries ---
 
 func TestParseSystemdList_ShortLineV9(t *testing.T) {
 	out := `UNIT               LOAD   ACTIVE SUB DESCRIPTION
@@ -190,15 +193,15 @@ Active=inactive (dead)
 `
 	detail, err := parseSystemdStatus("foo.service", out)
 	require.NoError(t, err)
-	assert.Equal(t, "manual", detail.StartType) // Loaded=disabled 覆盖 LoadState
+	assert.Equal(t, "manual", detail.StartType) // Loaded=disabled overrides LoadState
 	assert.Equal(t, "stopped", detail.Status)
 	assert.Equal(t, uint32(4311), detail.ProcessID)
-	assert.Empty(t, detail.BinaryPath) // ExecStart 无 path= → 空
+	assert.Empty(t, detail.BinaryPath) // ExecStart has no path= -> empty
 
 	d2, err := parseSystemdStatus("bar.service", "Active=active (running)\nExecStart={path=/usr/bin/bar}")
 	require.NoError(t, err)
 	assert.Equal(t, "running", d2.Status)
-	assert.Equal(t, "/usr/bin/bar", d2.BinaryPath) // 无空白结尾 → Trim("{}") 路径
+	assert.Equal(t, "/usr/bin/bar", d2.BinaryPath) // no trailing whitespace -> Trim("{}") the path
 
 	d3, err := parseSystemdStatus("baz.service", "Loaded: loaded (/lib/systemd/baz.service; enabled; vendor preset: enabled)")
 	require.NoError(t, err)
@@ -206,19 +209,19 @@ Active=inactive (dead)
 
 	d4, err := parseSystemdStatus("qux.service", "Active: active (running)\nSubState=dead")
 	require.NoError(t, err)
-	assert.Equal(t, "stopped", d4.Status) // SubState 细化覆盖 Active:
+	assert.Equal(t, "stopped", d4.Status) // SubState refinement overrides Active:
 }
 
-// --- sysinfo_linux.go: parseCronFile 格式分支 ---
+// --- sysinfo_linux.go: parseCronFile format branches ---
 
 func TestParseCronFile_BranchesV9(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "crontab")
 	content := "# comment line\n\n" +
-		"0 0 * * * root /usr/bin/backup\n" + // 系统格式（含 user 列）
-		"* * * * *\n" + // 5 列：user 格式分支，command 为空 → 不产出
-		"this is not a cron line\n" + // 字段不像 cron 调度 → 跳过
-		"@0 * * * * root /opt/task.sh\n" // @ 前缀分支（fields[0] 含数字可通过调度校验）
+		"0 0 * * * root /usr/bin/backup\n" + // system format (with user column)
+		"* * * * *\n" + // 5 columns: user-format branch, command empty -> not produced
+		"this is not a cron line\n" + // fields do not look like a cron schedule -> skipped
+		"@0 * * * * root /opt/task.sh\n" // @ prefix branch (fields[0] containing a digit passes schedule validation)
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 
 	jobs := parseCronFile(path, "root")
@@ -260,7 +263,7 @@ func TestMetricsCollectorStartReporting_ZeroIntervalV9(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("immediate report on start missing")
 	}
-	cancel() // interval 归一为 30s；ctx 取消后循环退出
+	cancel() // interval normalized to 30s; the loop exits after ctx cancellation
 }
 
 func TestGetSystemInfo_OpsConfigVariantsV9(t *testing.T) {
@@ -300,7 +303,7 @@ providers:
 	ctx, cancel := context.WithCancel(context.Background())
 	require.NoError(t, m.Load(ctx))
 	time.Sleep(30 * time.Millisecond)
-	cancel() // 心跳 goroutine 收到 Done 后退出
+	cancel() // the heartbeat goroutine exits after receiving Done
 	time.Sleep(80 * time.Millisecond)
 	require.NoError(t, m.Close())
 }
@@ -309,7 +312,8 @@ func TestProviderManagerInitProvider_InitFailureV9(t *testing.T) {
 	m := NewProviderManager(agentlocal.NewLocalStore(), t.TempDir(), nil)
 	defer func() { _ = m.Close() }()
 
-	// timeout 非法导致 openapi provider Init 失败；SyncExtensionProviders 记录错误并跳过。
+	// An invalid timeout makes the openapi provider Init fail; SyncExtensionProviders
+	// records the error and skips it.
 	require.NoError(t, m.SyncExtensionProviders(context.Background(), map[string]ProviderEntry{
 		"broken": {
 			Enabled: true,
@@ -320,14 +324,14 @@ func TestProviderManagerInitProvider_InitFailureV9(t *testing.T) {
 	assert.False(t, m.IsPlatformFunction("broken.anything"))
 }
 
-// --- upstream.go: buildProviders 版本回填 ---
+// --- upstream.go: buildProviders version backfill ---
 
 func TestBuildProviders_VersionBackfillV9(t *testing.T) {
 	now := time.Now()
 	localData := map[string][]agentlocal.Instance{
 		"fn.v9": {
-			{ProviderID: "svc-v9", Version: "", LastSeen: now},                       // 建立条目，版本空
-			{ProviderID: "svc-v9", Version: "9.9.9", LastSeen: now.Add(time.Second)}, // 补齐版本
+			{ProviderID: "svc-v9", Version: "", LastSeen: now},                       // creates the entry with an empty version
+			{ProviderID: "svc-v9", Version: "9.9.9", LastSeen: now.Add(time.Second)}, // fills in the version
 		},
 	}
 	providers := buildProviders(localData, nil)

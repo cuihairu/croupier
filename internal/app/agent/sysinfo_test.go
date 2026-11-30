@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestGetPlatformInfo 测试获取平台信息
+// TestGetPlatformInfo tests fetching platform info
 func TestGetPlatformInfo(t *testing.T) {
 	info := GetPlatformInfo()
 	if info == nil {
@@ -23,47 +23,47 @@ func TestGetPlatformInfo(t *testing.T) {
 	}
 }
 
-// TestDetectLinuxServiceManager 测试检测 Linux 服务管理器
+// TestDetectLinuxServiceManager tests detecting the Linux service manager
 func TestDetectLinuxServiceManager(t *testing.T) {
 	result := detectLinuxServiceManager()
-	// 在不同环境下可能返回 "systemd" 或 "unknown"
+	// May return "systemd" or "unknown" depending on the environment
 	if result != "systemd" && result != "unknown" {
 		t.Errorf("detectLinuxServiceManager() = %q, want 'systemd' or 'unknown'", result)
 	}
 }
 
-// TestListServices_Basic 测试列出服务
+// TestListServices_Basic tests listing services
 func TestListServices_Basic(t *testing.T) {
-	// 覆盖率目标：调用 ListServices 函数
+	// Coverage goal: call the ListServices function
 	_, err := ListServices("", "", 10)
-	// 在某些环境下可能返回错误，这是可以接受的
+	// May return an error in some environments; that is acceptable
 	_ = err
 }
 
-// TestGetServiceStatus_Basic 测试获取服务状态
+// TestGetServiceStatus_Basic tests fetching service status
 func TestGetServiceStatus_Basic(t *testing.T) {
 	_, err := GetServiceStatus("nonexistent.service")
-	// 在某些环境下可能返回错误，这是可以接受的
+	// May return an error in some environments; that is acceptable
 	_ = err
 }
 
-// TestListCronJobs_Basic 测试列出 cron 任务
+// TestListCronJobs_Basic tests listing cron jobs
 func TestListCronJobs_Basic(t *testing.T) {
 	_, err := ListCronJobs()
-	// 在某些环境下可能返回错误，这是可以接受的
+	// May return an error in some environments; that is acceptable
 	_ = err
 }
 
-// TestParseCronFile 测试解析 cron 文件
+// TestParseCronFile tests parsing a cron file
 func TestParseCronFile(t *testing.T) {
-	// 测试不存在的文件
+	// test a nonexistent file
 	jobs := parseCronFile("/nonexistent/crontab", "testuser")
 	if len(jobs) != 0 {
 		t.Errorf("parseCronFile() for nonexistent file should return empty slice, got %d", len(jobs))
 	}
 }
 
-// TestLooksLikeCronSchedule 测试 cron 调度格式检查
+// TestLooksLikeCronSchedule tests cron schedule format checking
 func TestLooksLikeCronSchedule(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -88,13 +88,13 @@ func TestLooksLikeCronSchedule(t *testing.T) {
 	}
 }
 
-// TestParseCronFile_WithRealContent 测试解析真实 cron 文件内容
+// TestParseCronFile_WithRealContent tests parsing real cron file content
 func TestParseCronFile_WithRealContent(t *testing.T) {
-	// 创建临时 cron 文件
+	// create a temporary cron file
 	tmpDir := t.TempDir()
 	cronPath := tmpDir + "/test.crontab"
 
-	// 系统 crontab 格式需要7+字段: minute hour day month weekday user command
+	// System crontab format requires 7+ fields: minute hour day month weekday user command
 	content := `# This is a comment
 0 12 * * * root /usr/bin/command1
 */5 * * * * root /usr/bin/command2
@@ -109,7 +109,7 @@ func TestParseCronFile_WithRealContent(t *testing.T) {
 		t.Fatalf("parseCronFile() should parse 2 jobs, got %d", len(jobs))
 	}
 
-	// 验证第一个 job
+	// verify the first job
 	if len(jobs) > 0 {
 		if jobs[0].Schedule != "0 12 * * *" {
 			t.Errorf("jobs[0].Schedule = %q, want '0 12 * * *'", jobs[0].Schedule)
@@ -123,12 +123,12 @@ func TestParseCronFile_WithRealContent(t *testing.T) {
 	}
 }
 
-// TestParseCronFile_SystemFormat 测试系统 cron 格式
+// TestParseCronFile_SystemFormat tests the system cron format
 func TestParseCronFile_SystemFormat(t *testing.T) {
 	tmpDir := t.TempDir()
 	cronPath := tmpDir + "/test.crontab"
 
-	// 系统 crontab 格式：schedule user command
+	// System crontab format: schedule user command
 	content := `0 12 * * * root /usr/bin/command1
 */5 * * * * root /usr/bin/command2
 `
@@ -142,12 +142,12 @@ func TestParseCronFile_SystemFormat(t *testing.T) {
 	}
 }
 
-// TestParseCronFile_AtSchedule 测试 @schedule 格式
+// TestParseCronFile_AtSchedule tests the @schedule format
 func TestParseCronFile_AtSchedule(t *testing.T) {
 	tmpDir := t.TempDir()
 	cronPath := tmpDir + "/test.crontab"
 
-	// 系统 crontab 格式需要7+字段
+	// System crontab format requires 7+ fields
 	content := `0 12 * * * root /usr/bin/command1
 15 2 * * * root /usr/bin/command2
 `
@@ -160,19 +160,19 @@ func TestParseCronFile_AtSchedule(t *testing.T) {
 		t.Fatalf("parseCronFile() should parse 2 jobs, got %d", len(jobs))
 	}
 
-	// 验证第一个 job 的调度格式
+	// verify the schedule format of the first job
 	if len(jobs) > 0 && jobs[0].Schedule != "0 12 * * *" {
 		t.Errorf("jobs[0].Schedule = %q, want '0 12 * * *'", jobs[0].Schedule)
 	}
 }
 
-// TestParseCronFile_InvalidLines 测试无效行
+// TestParseCronFile_InvalidLines tests invalid lines
 func TestParseCronFile_InvalidLines(t *testing.T) {
 	tmpDir := t.TempDir()
 	cronPath := tmpDir + "/test.crontab"
 
-	// 只有2个字段的无效行会被跳过
-	// 有效的7+字段行会被解析为系统格式
+	// invalid lines with only 2 fields are skipped
+	// valid 7+ field lines are parsed as the system format
 	content := `0 12
 0 12 * * * root /usr/bin/valid
 `
@@ -190,21 +190,21 @@ func TestParseCronFile_InvalidLines(t *testing.T) {
 	}
 }
 
-// TestLooksLikeCronSchedule_EdgeCases 测试边界情况
+// TestLooksLikeCronSchedule_EdgeCases tests edge cases
 func TestLooksLikeCronSchedule_EdgeCases(t *testing.T) {
-	// 问号通配符
+	// question-mark wildcard
 	if !looksLikeCronSchedule([]string{"?", "?", "?", "?", "?"}) {
 		t.Error("looksLikeCronSchedule() should accept '?' as wildcard")
 	}
 
-	// 混合格式
+	// mixed format
 	if !looksLikeCronSchedule([]string{"0-30/5", "*/2", "1,15", "1-6", "0-5"}) {
 		t.Error("looksLikeCronSchedule() should accept mixed format")
 	}
 }
 
-// TestGetPlatformInfoWindowsBranchViaSeam 经 runtimeGOOS 接缝注入 "windows"
-// 驱动平台分支（linux 构建下该分支由编译期常量决定、不可达）。
+// TestGetPlatformInfoWindowsBranchViaSeam injects "windows" via the runtimeGOOS seam
+// to drive the platform branch (unreachable under a linux build, where it is decided by a compile-time constant).
 func TestGetPlatformInfoWindowsBranchViaSeam(t *testing.T) {
 	orig := runtimeGOOS
 	runtimeGOOS = "windows"
@@ -216,8 +216,8 @@ func TestGetPlatformInfoWindowsBranchViaSeam(t *testing.T) {
 	}
 }
 
-// TestListCronJobsErrorBranchViaSeam 经 listCronJobs 接缝注入 error 驱动
-// 调用方错误分支（linux 实现 listCronJobsPlatform 恒返回 nil error）。
+// TestListCronJobsErrorBranchViaSeam injects an error via the listCronJobs seam to drive
+// the caller error branch (the linux listCronJobsPlatform always returns nil error).
 func TestListCronJobsErrorBranchViaSeam(t *testing.T) {
 	orig := listCronJobs
 	listCronJobs = func() ([]CronJob, error) {
@@ -230,9 +230,9 @@ func TestListCronJobsErrorBranchViaSeam(t *testing.T) {
 	}
 }
 
-// TestSystemdRunnerNotSupported 直接驱动非 linux 平台的 systemdRunner 默认
-// 实现（linux 构建下 init() 在包初始化阶段替换 systemdRunner，该路径生产
-// 不可达；具名化前为匿名字面量体、覆盖数据恒 0）。
+// TestSystemdRunnerNotSupported directly drives the default systemdRunner for non-linux platforms
+// implementation (under a linux build, init() replaces systemdRunner during package
+// initialization; this path is unreachable in production; before naming it was an anonymous literal body, coverage data always 0).
 func TestSystemdRunnerNotSupported(t *testing.T) {
 	out, err := systemdRunnerNotSupported("status", "foo")
 	if err == nil {

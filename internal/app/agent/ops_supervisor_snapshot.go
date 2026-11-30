@@ -12,53 +12,70 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// 崩溃快照（S3，依 crash-capture 调研分级方案）：
-//   - 轻档=spawn 注入语言原生开关（snapshotProfile 闭集 none/go/node/python/jvm），
-//     产物落 per-process 快照目录（0700，含进程内存属敏感数据）；
-//   - 中档=core_pattern 兜底，agent 只读提示（扫描宿主机现状+建议命令，
-//     不直接写宿主配置——权限/安全边界）；
-//   - 保留期/配额/下载权限未拍板，本批不实现（产物登记进事件，下载链留位）。
+// Crash snapshots (S3, per the crash-capture research tiered plan):
+//   - Light tier = inject language-native switches at spawn (snapshotProfile
+//     closed set of none/go/node/python/jvm), artifacts land in a per-process
+//     snapshot directory (0700, contains process memory which is sensitive
+//     data);
+//   - Medium tier = core_pattern fallback, agent emits a read-only hint
+//     (scans the host state + suggested command, does not write host config
+//     directly -- permission/security boundary);
+//   - Retention/quota/download permissions are undecided and not implemented
+//     in this batch (artifacts are registered in events, with a placeholder
+//     for the download chain).
 
-// snapshotProfileNone 是缺省档（不注入任何开关）。
+// snapshotProfileNone is the default profile (no switches injected).
 const snapshotProfileNone = "none"
 
-// snapshotEventHint 是 core_pattern 只读提示事件（宿主机级，process 为空）。
+// snapshotEventHint is the core_pattern read-only hint event (host level,
+// process is empty).
 const snapshotEventHint = "snapshot_hint"
 
-// snapshotDirMode 是快照目录权限（产物含进程内存明文，收紧 ACL）。
+// snapshotDirMode is the snapshot directory permission (artifacts contain
+// plaintext process memory, so the ACL is tightened).
 const snapshotDirMode os.FileMode = 0o700
 
-// snapshotReportMax 是 node 报告在 WorkingDir 中登记的上限（防目录膨胀）。
+// snapshotReportMax is the cap on node reports registered in WorkingDir
+// (prevents directory bloat).
 const snapshotReportMax = 5
 
-// snapshotNodeReportGlob 是 node --report-on-fatalerror 产物文件名模式。
+// snapshotNodeReportGlob is the artifact filename pattern for node
+// --report-on-fatalerror.
 const snapshotNodeReportGlob = "report*.json"
 
-// snapshotNodeArgs 是 node 档注入的崩溃报告开关（NODE_OPTIONS 不允许
-// 这两个 flag，只能走 argv；已存在则不重复注入）。
+// snapshotNodeArgs are the crash-report switches injected for the node
+// profile (NODE_OPTIONS does not allow these two flags, so they must go via
+// argv; already-present flags are not injected twice).
 var snapshotNodeArgs = []string{"--report-on-fatalerror", "--report-exclude-env"}
 
-// snapshotEnv 返回轻档按 profile 注入的环境变量（K=V 形式）。
-// 调用方把返回值追加在 os.Environ() 与用户 env 之后（exec 去重取最后值）。
+// snapshotEnv returns the environment variables injected by the light tier
+// according to the profile (K=V form). The caller appends the return value
+// after os.Environ() and the user env (exec de-duplicates, taking the last
+// value).
 func snapshotEnv(cfg ManagedProcessConfig, snapDir string) []string {
 	switch cfg.SnapshotProfile {
 	case "go":
-		// GOTRACEBACK=crash：崩溃时全 goroutine 栈转储并尝试 core dump
-		// （core 落盘位置取决于宿主机 core_pattern，即中档）。
+		// GOTRACEBACK=crash: dump all goroutine stacks and attempt a core dump
+		// on crash (where the core lands depends on the host's core_pattern,
+		// i.e. the medium tier).
 		return []string{"GOTRACEBACK=crash"}
 	case "python":
-		// faulthandler 把 Python 栈打到 stderr（进程日志侧可见）。
+		// faulthandler prints the Python stack to stderr (visible on the
+		// process-log side).
 		return []string{"PYTHONFAULTHANDLER=1"}
 	case "jvm":
-		// JAVA_TOOL_OPTIONS 被 JVM 自动读取；HeapDumpPath 指向快照目录。
-		// 已知副作用：JVM 启动时向 stderr 打印 "Picked up JAVA_TOOL_OPTIONS"。
+		// JAVA_TOOL_OPTIONS is read automatically by the JVM; HeapDumpPath
+		// points to the snapshot directory.
+		// Known side effect: the JVM prints "Picked up JAVA_TOOL_OPTIONS" to
+		// stderr at startup.
 		return []string{"JAVA_TOOL_OPTIONS=-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=" + snapDir}
 	default:
 		return nil
 	}
 }
 
-// snapshotArgs 返回轻档按 profile 注入的 argv 前置参数（仅 node 档需要）。
+// snapshotArgs returns argv prefix arguments injected by the light tier per
+// profile (only the node profile needs it).
 func snapshotArgs(cfg ManagedProcessConfig) []string {
 	if cfg.SnapshotProfile != "node" {
 		return nil
@@ -66,8 +83,10 @@ func snapshotArgs(cfg ManagedProcessConfig) []string {
 	return snapshotNodeArgs
 }
 
-// applySnapshotProfile 把轻档开关注入 cmd（env 追加在调用方 env 之后——
-// exec 对重复 key 取最后值，显式声明的档位优先；node 档另做 argv 前置）。
+// applySnapshotProfile injects light-tier switches into cmd (env appended
+// after the caller's env -- exec takes the last value for duplicate keys, so
+// an explicitly declared profile wins; the node profile also gets an argv
+// prefix).
 func applySnapshotProfile(cmd *exec.Cmd, cfg ManagedProcessConfig, snapDir string) {
 	cmd.Env = append(cmd.Env, snapshotEnv(cfg, snapDir)...)
 	extra := snapshotArgs(cfg)
@@ -91,8 +110,9 @@ func argHas(args []string, flag string) bool {
 	return false
 }
 
-// ensureProcessSnapshotDir 创建 per-process 快照目录（0700），返回路径。
-// 目录创建失败不阻断启动（env 档开关仍生效，只是没有落盘位置）。
+// ensureProcessSnapshotDir creates the per-process snapshot directory (0700)
+// and returns its path. A directory-creation failure does not block startup
+// (the env-tier switches still take effect, just without an on-disk location).
 func ensureProcessSnapshotDir(base, name string) string {
 	dir := filepath.Join(base, name)
 	if err := os.MkdirAll(dir, snapshotDirMode); err != nil {
@@ -101,9 +121,10 @@ func ensureProcessSnapshotDir(base, name string) string {
 	return dir
 }
 
-// readCorePattern 只读扫描宿主机 core_pattern 现状（中档前提）。
-// 非 Linux 或读取失败返回空串——best-effort，不阻断监管。
-// 包级变量以便测试注入确定性值。
+// readCorePattern scans the host's current core_pattern read-only (prerequisite
+// for the medium tier). Non-Linux or read failure returns an empty string --
+// best-effort, does not block supervision.
+// A package-level variable so tests can inject a deterministic value.
 var readCorePattern = func() string {
 	raw, err := os.ReadFile("/proc/sys/kernel/core_pattern")
 	if err != nil {
@@ -112,25 +133,30 @@ var readCorePattern = func() string {
 	return strings.TrimRight(string(raw), "\x00\n")
 }
 
-// corePatternPipeMode 报告 core_pattern 是否为管道模式（"|..." = 交给
-// systemd-coredump 或自定义 handler，中档已可用）。
+// corePatternPipeMode reports whether core_pattern is in pipe mode ("|..." =
+// handed to systemd-coredump or a custom handler; the medium tier is
+// available).
 func corePatternPipeMode(v string) bool {
 	return strings.HasPrefix(v, "|")
 }
 
-// corePatternSuggestedCommand 是中档的建议命令（供运维一键复制，agent
-// 只展示不执行——宿主机全局资源，写它影响面超出 agent）。
+// corePatternSuggestedCommand is the suggested command for the medium tier
+// (one-click copy for ops; the agent only displays it and does not execute it
+// -- it is a host-global resource whose modification is beyond the agent's
+// remit).
 func corePatternSuggestedCommand() string {
 	return "sudo sysctl -w kernel.core_pattern='|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %e'"
 }
 
-// snapshotHintNeeded 报告是否需要发只读提示：有进程开了轻档且宿主机
-// core_pattern 非管道模式（中档不可用，core 兜底缺失）。
+// snapshotHintNeeded reports whether a read-only hint should be emitted: some
+// process has a light tier enabled and the host's core_pattern is not in pipe
+// mode (medium tier unavailable, no core fallback).
 func snapshotHintNeeded(corePattern string, anyProfileEnabled bool) bool {
 	return anyProfileEnabled && corePattern != "" && !corePatternPipeMode(corePattern)
 }
 
-// snapshotHintEvent 构造宿主机级只读提示事件（process 为空）。
+// snapshotHintEvent constructs the host-level read-only hint event (process
+// is empty).
 func snapshotHintEvent(corePattern string) *opsv1.SupervisorEvent {
 	ev := newSupervisorEvent("", snapshotEventHint)
 	ev.Message = fmt.Sprintf(
@@ -139,9 +165,11 @@ func snapshotHintEvent(corePattern string) *opsv1.SupervisorEvent {
 	return ev
 }
 
-// collectSnapshotArtifacts 登记崩溃后可用的快照产物文件名（仅文件名，
-// 路径由调用方结合 snapshot_dir 还原）。扫描面有界：快照目录全量 +
-// node 报告在 WorkingDir 中按 mtime 倒序取最新 snapshotReportMax 个。
+// collectSnapshotArtifacts registers the snapshot artifact filenames available
+// after a crash (filenames only; the caller reconstructs paths with
+// snapshot_dir). The scan surface is bounded: all files in the snapshot
+// directory + the newest snapshotReportMax node reports in WorkingDir by
+// descending mtime.
 func collectSnapshotArtifacts(snapDir, workDir, profile string) []string {
 	if snapDir == "" {
 		return nil
@@ -166,8 +194,9 @@ func collectSnapshotArtifacts(snapDir, workDir, profile string) []string {
 	return files
 }
 
-// nodeReportFiles 返回 WorkingDir 中最新的至多 snapshotReportMax 个报告
-// 文件名（mtime 倒序）。node 报告默认落进程 cwd。
+// nodeReportFiles returns at most snapshotReportMax of the newest report
+// filenames in WorkingDir (descending mtime). node reports land in the
+// process cwd by default.
 func nodeReportFiles(workDir string) []string {
 	entries, err := filepath.Glob(filepath.Join(workDir, snapshotNodeReportGlob))
 	if err != nil || len(entries) == 0 {
@@ -194,12 +223,14 @@ func nodeReportFiles(workDir string) []string {
 	return out
 }
 
-// snapshotProfileEnabled 报告快照档是否开启（非 none/空）。
+// snapshotProfileEnabled reports whether a snapshot profile is enabled (not
+// none/empty).
 func snapshotProfileEnabled(v string) bool {
 	return v != "" && v != snapshotProfileNone
 }
 
-// anySnapshotProfileEnabled 报告是否有进程开了轻档（非 none/空）。
+// anySnapshotProfileEnabled reports whether any process has a light tier
+// enabled (not none/empty).
 func anySnapshotProfileEnabled(processes map[string]ManagedProcessConfig) bool {
 	for _, cfg := range processes {
 		if snapshotProfileEnabled(cfg.SnapshotProfile) {
@@ -209,8 +240,8 @@ func anySnapshotProfileEnabled(processes map[string]ManagedProcessConfig) bool {
 	return false
 }
 
-// emitSnapshotHintOnce 在 agent 启动/首次手工启动进程时发一次 core_pattern
-// 只读提示（once 保证不刷屏）。
+// emitSnapshotHintOnce emits the core_pattern read-only hint once at agent
+// startup / first manual process start (once prevents log flooding).
 func (s *OpsServer) emitSnapshotHintOnce() {
 	s.hintOnce.Do(func() {
 		cp := readCorePattern()

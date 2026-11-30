@@ -25,9 +25,9 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// fakeControlServer 模拟控制面服务器，响应 Register/Heartbeat/RegisterCapabilities。
-// mux 为 true 时服务端使用 MuxConn（双向会话，支持单向事件），否则使用普通
-// 请求-响应 TCP 服务器。
+// fakeControlServer emulates the control-plane server, responding to Register/Heartbeat/RegisterCapabilities.
+// when mux is true the server uses MuxConn (bidirectional session, supports unidirectional events), otherwise it uses a normal
+// request-response TCP server.
 type fakeControlServer struct {
 	t              *testing.T
 	mux            bool
@@ -161,8 +161,8 @@ func (f *fakeControlServer) heartbeatCount() int {
 	return f.heartbeats
 }
 
-// TestUpstreamClientLifecycle_MuxTransport 覆盖 mux 客户端完整的
-// 连接 → 注册 → 心跳 → 任务/指标事件上报流程。
+// TestUpstreamClientLifecycle_MuxTransport covers the full mux client
+// connect → register → heartbeat → task/metrics event reporting flow.
 func TestUpstreamClientLifecycle_MuxTransport(t *testing.T) {
 	f := newFakeMuxControlServer(t)
 	store := agentlocal.NewLocalStore()
@@ -171,7 +171,7 @@ func TestUpstreamClientLifecycle_MuxTransport(t *testing.T) {
 	}, nil)
 
 	client := NewUpstreamClient(f.addr(), "agent-mux", store, nil)
-	// 注意：NewUpstreamClient 不会应用 meta 的超时/心跳字段，需走 WithMetadata
+	// note: NewUpstreamClient does not apply the meta timeout/heartbeat fields, use WithMetadata
 	client.WithMetadata(UpstreamMetadata{
 		GameID:            "game-1",
 		Env:               "prod",
@@ -199,7 +199,7 @@ func TestUpstreamClientLifecycle_MuxTransport(t *testing.T) {
 	assert.Equal(t, "game-1", client.GameID())
 	assert.Equal(t, "prod", client.Env())
 
-	// 注册请求带上了函数与元数据
+	// the registration request carries functions and metadata
 	require.Eventually(t, func() bool { return f.registerCount() >= 1 }, 2*time.Second, 50*time.Millisecond)
 	f.mu.Lock()
 	reg := f.registers[0]
@@ -209,11 +209,11 @@ func TestUpstreamClientLifecycle_MuxTransport(t *testing.T) {
 	require.Len(t, reg.Functions, 1)
 	assert.Equal(t, "fn-1", reg.Functions[0].Id)
 
-	// 手动 Sync / Heartbeat
+	// manual Sync / Heartbeat
 	require.NoError(t, client.Sync(ctx))
 	require.NoError(t, client.Heartbeat(ctx))
 
-	// 任务事件与指标事件
+	// task events and metrics events
 	require.NoError(t, client.ReportTaskEvent(ctx, &sdkv1.TaskEvent{TaskId: "task-1"}))
 	require.NoError(t, client.SendMetricEvent(ctx, &opsv1.MetricsReport{AgentId: "agent-mux"}))
 
@@ -223,7 +223,7 @@ func TestUpstreamClientLifecycle_MuxTransport(t *testing.T) {
 		return len(f.taskEvents) == 1 && f.metricEvents == 1
 	}, 2*time.Second, 50*time.Millisecond)
 
-	// 心跳循环持续发送
+	// the heartbeat loop keeps sending
 	base := f.heartbeatCount()
 	require.Eventually(t, func() bool { return f.heartbeatCount() > base }, 3*time.Second, 50*time.Millisecond)
 
@@ -231,7 +231,7 @@ func TestUpstreamClientLifecycle_MuxTransport(t *testing.T) {
 	assert.False(t, client.Connected())
 }
 
-// TestUpstreamClientLifecycle_TCPTransport 覆盖非 mux 的简单 TCP 客户端路径。
+// TestUpstreamClientLifecycle_TCPTransport covers the non-mux simple TCP client path.
 func TestUpstreamClientLifecycle_TCPTransport(t *testing.T) {
 	f := newFakeControlServer(t)
 	store := agentlocal.NewLocalStore()
@@ -248,7 +248,7 @@ func TestUpstreamClientLifecycle_TCPTransport(t *testing.T) {
 	require.NoError(t, client.Heartbeat(ctx))
 	require.NoError(t, client.SendMetricEvent(ctx, &opsv1.MetricsReport{AgentId: "a"}))
 
-	// 已连接客户端 SendTaskEvent / ReportTaskEvent
+	// connected client SendTaskEvent / ReportTaskEvent
 	require.NoError(t, client.SendTaskEvent(ctx, &sdkv1.TaskEvent{TaskId: "t2"}))
 }
 
@@ -258,13 +258,13 @@ func TestUpstreamClientSyncAfterServerRejectsRegister(t *testing.T) {
 	store := agentlocal.NewLocalStore()
 	client := NewUpstreamClient(f.addr(), "agent-rej", store, &UpstreamMetadata{})
 
-	// Start 内 dialServer 注册失败进入后台重连，但 Start 仍返回 nil
+	// dialServer registration failure inside Start enters background reconnect, but Start still returns nil
 	err := client.Start(context.Background())
 	require.NoError(t, err)
 	client.Stop()
 }
 
-// TestTCPControlClientDirect 直接驱动 tcpControlClient 覆盖 nil 守卫与调用路径。
+// TestTCPControlClientDirect drives tcpControlClient directly to cover the nil guard and call paths.
 func TestTCPControlClientDirect(t *testing.T) {
 	f := newFakeControlServer(t)
 	ctx := context.Background()
@@ -289,7 +289,7 @@ func TestTCPControlClientDirect(t *testing.T) {
 	require.NoError(t, cc.Close())
 	assert.False(t, cc.Connected())
 
-	// Close 二次调用不应 panic
+	// a second Close call should not panic
 	require.NoError(t, cc.Close())
 }
 
@@ -322,8 +322,8 @@ func TestMuxControlClientNilGuards(t *testing.T) {
 }
 
 func TestMuxControlClientDirect(t *testing.T) {
-	// mux client 必须配 mux server：普通 tcptr.Server 只处理 request 帧，
-	// 单向 event 帧会被当作非法并断开连接。
+	// a mux client must be paired with a mux server: a plain tcptr.Server only handles request frames,
+	// a unidirectional event frame is treated as illegal and disconnects.
 	f := newFakeMuxControlServer(t)
 	ctx := context.Background()
 
@@ -341,8 +341,8 @@ func TestMuxControlClientDirect(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, caps)
 
-	// 事件为单向 Send；CI 高负载下连接建立后的首帧可能与 server 端
-	// handler goroutine 调度竞争，短暂重试规避偶发失败。
+	// the event is a one-way Send; under high CI load the first frame after connection establishment may race with the server-side
+	// handler goroutine scheduling, and a short retry avoids sporadic failures.
 	require.Eventually(t, func() bool {
 		return mc.SendTaskEvent(ctx, []byte("task")) == nil
 	}, 3*time.Second, 50*time.Millisecond, "send task event")
@@ -353,10 +353,10 @@ func TestMuxControlClientDirect(t *testing.T) {
 	assert.False(t, mc.Connected())
 }
 
-// TestUpstreamClientDialFailure 覆盖 dialServer 连接失败分支。
+// TestUpstreamClientDialFailure covers the dialServer connection-failure branch.
 func TestUpstreamClientDialFailure(t *testing.T) {
 	store := agentlocal.NewLocalStore()
-	// 使用一个保证不可达的端口
+	// use a port guaranteed to be unreachable
 	client := NewUpstreamClient("127.0.0.1:1", "agent-x", store, nil)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
@@ -365,7 +365,7 @@ func TestUpstreamClientDialFailure(t *testing.T) {
 	assert.False(t, client.Connected())
 }
 
-// TestUpstreamClientGameEnvDefaults 覆盖 GameID/Env nil 守卫。
+// TestUpstreamClientGameEnvDefaults covers the GameID/Env nil guard.
 func TestUpstreamClientGameEnvDefaults(t *testing.T) {
 	var c *UpstreamClient
 	assert.Equal(t, "", c.GameID())
@@ -373,15 +373,15 @@ func TestUpstreamClientGameEnvDefaults(t *testing.T) {
 	assert.False(t, c.Connected())
 }
 
-// TestOpsServerWrapperDelegation 覆盖 opsServerWrapper 的全部委托方法。
+// TestOpsServerWrapperDelegation covers all of opsServerWrapper delegation methods.
 func TestOpsServerWrapperDelegation(t *testing.T) {
-	// 注意：ExecTimeout=0 会使 WithTimeout(ctx,0) 立即过期，命令被立刻杀死。
-	// ExecuteCommand 依赖调用方先执行 Validate() 归一化，此处显式设置。
+	// note: ExecTimeout=0 makes WithTimeout(ctx,0) expire immediately, killing the command instantly.
+	// ExecuteCommand relies on the caller running Validate() normalization first; set explicitly here.
 	ops := NewOpsServer(&OpsConfig{
 		Enabled:      true,
 		AllowExec:    true,
 		AllowRestart: true,
-		// 白名单前置（§10.7）：空列表不再等价「放行一切」。
+		// whitelist first (§10.7): an empty list no longer means "allow everything".
 		ExecAllowedCommands: []string{"echo"},
 		ExecTimeout:         10 * time.Second,
 	}, "a", "v", nil)
@@ -414,13 +414,13 @@ func TestOpsServerWrapperDelegation(t *testing.T) {
 	assert.Contains(t, execResp.StdOut, "hello")
 
 	_, err = w.ListServicesJSON(ctx, []byte("{}"))
-	// 无 systemd 的环境可能返回错误，仅验证委托路径不 panic
+	// environments without systemd may return an error, only verify the delegation path does not panic
 	_ = err
 	_, _ = w.GetServiceStatusJSON(ctx, []byte(`{"name":"nonexistent-xyz"}`))
 	_, _ = w.ListCronJobsJSON(ctx)
 }
 
-// TestProviderManagerWrapper 覆盖 providerManagerWrapper 的分支。
+// TestProviderManagerWrapper covers providerManagerWrapper branches.
 func TestProviderManagerWrapper(t *testing.T) {
 	t.Run("nil wrapper", func(t *testing.T) {
 		var w *providerManagerWrapper
@@ -442,12 +442,12 @@ func TestProviderManagerWrapper(t *testing.T) {
 		w := &providerManagerWrapper{app: app}
 		assert.True(t, w.IsPlatformFunction("ext-fn"))
 
-		// workflow-driver 是内置 noop 驱动，原样返回 payload
+		// workflow-driver is the built-in noop driver, returns the payload as-is
 		out, err := w.Call(context.Background(), "ext-fn", []byte("payload"))
 		require.NoError(t, err)
 		assert.Equal(t, []byte("payload"), out)
 
-		// 未知驱动名应报错
+		// an unknown driver name should error
 		app.extensionMu.Lock()
 		app.extensionRoutes["ext-fn2"] = extensionFunctionRoute{Driver: "no-such-driver"}
 		app.extensionMu.Unlock()

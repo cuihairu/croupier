@@ -1,9 +1,9 @@
 package agent
 
-// 调度暂停用例（agent-supervisor-design §10.2 暂停与恢复，暂停对象=调度）：
-// 维护窗口内 cron 冻结（进程运行态不动），暂停意图跨 agent 重启保留，恢复后
-// 下一匹配槽照常触发（无补跑，crond 语义）；暂停/恢复各留一条事件，快照
-// 携带暂停态供面板渲染。
+// Schedule pause tests (agent-supervisor-design §10.2 pause and resume; the paused object is the schedule):
+// cron is frozen during a maintenance window (the process running state is untouched), the pause intent survives agent restarts, and after resume
+// the next matching slot fires as usual (no catch-up, crond semantics); pause/resume each leave one event, and the snapshot
+// carries the pause state for the panel to render.
 
 import (
 	"context"
@@ -27,7 +27,7 @@ func TestSchedulePauseStorePersistsAndReloads(t *testing.T) {
 	s1.SetPaused("sleeper", true)
 	s1.SetPaused("worker", false)
 
-	// 新实例（模拟 agent 重启）从盘上读回同一暂停态。
+	// A new instance (simulating an agent restart) reads back the same pause state from disk.
 	s2 := newSchedulePauseStore(cfg)
 	paused, ok := s2.Paused("sleeper")
 	require.True(t, ok)
@@ -48,7 +48,7 @@ func TestSchedulePauseStoreCorruptFileFailsOpen(t *testing.T) {
 	_, ok := s.Paused("sleeper")
 	assert.False(t, ok, "corrupted file must fail open to the empty map")
 
-	// 后续写入覆盖损坏文件。
+	// A later write overwrites the corrupt file.
 	s.SetPaused("sleeper", true)
 	s2 := newSchedulePauseStore(cfg)
 	paused, ok := s2.Paused("sleeper")
@@ -106,7 +106,7 @@ func TestSchedulePauseFreezesCronUntilResume(t *testing.T) {
 			},
 		},
 	}, "agent-a", "test", nil)
-	// 直接驱动 scheduleTick：真实循环 tick 拉长到 1h 避免并发触发。
+	// Drive scheduleTick directly: the real loop tick is lengthened to 1h to avoid concurrent firings.
 	s.schedTick = time.Hour
 	require.NoError(t, s.Start())
 	defer s.Stop()
@@ -115,10 +115,10 @@ func TestSchedulePauseFreezesCronUntilResume(t *testing.T) {
 		snaps := s.SampleSupervisedProcesses()
 		return len(snaps) == 1 && snaps[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
 	}, 3*time.Second, 20*time.Millisecond)
-	// boot 计一次 restart。
+	// boot counts as one restart.
 	assert.Equal(t, int32(1), s.SampleSupervisedProcesses()[0].GetRestartCount())
 
-	// 钉到分钟初+10s：后续 +1m/+2m/+3m 各落独立分钟槽（同 §10.6 用例口径）。
+	// Pin to minute start +10s: subsequent +1m/+2m/+3m each land in a separate minute slot (same convention as the §10.6 tests).
 	now := time.Now().Truncate(time.Minute).Add(10 * time.Second)
 	s.scheduleTick(now)
 	assert.Equal(t, int32(2), s.SampleSupervisedProcesses()[0].GetRestartCount(), "unpaused slot fires")
@@ -127,7 +127,7 @@ func TestSchedulePauseFreezesCronUntilResume(t *testing.T) {
 		&opsv1.SchedulePauseRequest{ProcessName: "demo-app", Suspend: true})
 	require.NoError(t, err)
 
-	// 暂停期间：两个匹配槽都不触发（cron 冻结，进程运行态不动）。
+	// While paused: neither matching slot fires (cron frozen, process running state untouched).
 	s.scheduleTick(now.Add(time.Minute))
 	s.scheduleTick(now.Add(2 * time.Minute))
 	snaps := s.SampleSupervisedProcesses()
@@ -136,7 +136,7 @@ func TestSchedulePauseFreezesCronUntilResume(t *testing.T) {
 	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_RUNNING, snaps[0].GetState(),
 		"pause must not touch the running process")
 
-	// 恢复后：下一匹配槽恢复触发（无补跑——暂停期间的槽不补）。
+	// After resume: the next matching slot fires again (no catch-up -- slots missed during the pause are not replayed).
 	_, err = s.SetSchedulePause(context.Background(),
 		&opsv1.SchedulePauseRequest{ProcessName: "demo-app", Suspend: false})
 	require.NoError(t, err)
@@ -171,20 +171,20 @@ func TestSchedulePauseSnapshotAndEvents(t *testing.T) {
 	assert.True(t, resp.GetSuspended())
 	assert.Equal(t, "schedule firing suspended", resp.GetMessage())
 
-	// 快照携带暂停态（仅声明了调度的进程渲染该字段）。
+	// Snapshots carry the pause state (only processes with a declared schedule render this field).
 	byName := map[string]*opsv1.SupervisedProcessSnapshot{}
 	for _, sp := range s.SampleSupervisedProcesses() {
 		byName[sp.GetName()] = sp
 	}
 	require.Contains(t, byName, "scheduled-app")
 	assert.True(t, byName["scheduled-app"].GetScheduleSuspended())
-	// 无调度条目：暂停意图不产生面板字段（无 cron 可冻结）。
+	// With no schedule entry, the pause intent produces no panel field (no cron to freeze).
 	_, err = s.SetSchedulePause(context.Background(),
 		&opsv1.SchedulePauseRequest{ProcessName: "plain-app", Suspend: true})
 	require.NoError(t, err)
 	assert.False(t, byName["plain-app"].GetScheduleSuspended())
 
-	// 恢复：快照归位，事件闭集两型各一条。
+	// Resume: the snapshot returns to normal, with one event of each of the two closed-set types.
 	resp, err = s.SetSchedulePause(context.Background(),
 		&opsv1.SchedulePauseRequest{ProcessName: "scheduled-app", Suspend: false})
 	require.NoError(t, err)
@@ -196,8 +196,8 @@ func TestSchedulePauseSnapshotAndEvents(t *testing.T) {
 		}
 	}
 
-	// 事件闭集：scheduled-app 一次暂停 + 一次恢复，各留一条留痕
-	// （plain-app 的暂停事件另计，不在本进程断言范围）。
+	// Event closed set: scheduled-app has one pause + one resume, each leaving one trace
+	// (the plain-app pause event is counted separately and is outside this process's assertion scope).
 	pausedCount, resumedCount := 0, 0
 	for _, ev := range s.supLog.EventsSince(0) {
 		if ev.GetProcess() != "scheduled-app" {
@@ -237,7 +237,7 @@ func TestSchedulePauseSurvivesAgentRestart(t *testing.T) {
 		&opsv1.SchedulePauseRequest{ProcessName: "demo-app", Suspend: true})
 	require.NoError(t, err)
 
-	// 第二代 agent（同目录重启）：维护窗口意图跨 agent 重启保留。
+	// Second-generation agent (restart in the same directory): the maintenance-window intent survives agent restarts.
 	second := NewOpsServer(mkCfg(), "agent-a", "test", nil)
 	assert.True(t, second.isSchedulePaused("demo-app"),
 		"suspended schedule must persist across agent restarts")

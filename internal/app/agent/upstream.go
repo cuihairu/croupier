@@ -28,8 +28,9 @@ type UpstreamClient struct {
 	serverAddr string
 	agentID    string
 	store      *agentlocal.LocalStore
-	// reg 承载注册/心跳/重连循环（上收 core/register，K2）；连接快照经
-	// reg.Conn() 取回，扩展发送（任务/指标）经 reporter。
+	// reg carries the registration/heartbeat/reconnect loop (moved up to
+	// core/register, K2); the connection snapshot is retrieved via reg.Conn(),
+	// and extension sends (task/metrics) go through reporter.
 	reg      *register.Client
 	reporter *report.Reporter
 	updateCh chan struct{}
@@ -52,14 +53,17 @@ type UpstreamClient struct {
 	metricsEnabled   bool
 	metricsMu        sync.Mutex
 	metricsOnce      sync.Once
-	// supervisorSampler 由装配阶段经 WithSupervisorSampler 注入，
-	// 传给懒创建的 metricsCollector。
+	// supervisorSampler is injected during assembly via WithSupervisorSampler
+	// and passed to the lazily created metricsCollector.
 	supervisorSampler SupervisorSampler
-	// probeSampler 由装配阶段经 WithProbeSampler 注入（探测统计正常态聚合
-	// 面，§13.1）；与 supervisorSampler 分开——无受管进程的 agent 也能报。
+	// probeSampler is injected during assembly via WithProbeSampler (the
+	// normal-state aggregation face for probe statistics, section 13.1); it is
+	// separate from supervisorSampler -- agents without supervised processes
+	// can still report.
 	probeSampler ProbeStatsSampler
-	// logTailer 由装配阶段经 WithLogTailer 注入（OPS-005 日志采集）。Drain
-	// 每次上报窗口折入 MetricsReport.logs；nil = 未开启。
+	// logTailer is injected during assembly via WithLogTailer (OPS-005 log
+	// collection). Its Drain output is folded into MetricsReport.logs on each
+	// reporting window; nil = disabled.
 	logTailer *corelogs.Tailer
 
 	// Connection callbacks
@@ -140,8 +144,10 @@ func NewUpstreamClient(serverAddr, agentID string, store *agentlocal.LocalStore,
 		store:         store,
 		transportKind: "tcp",
 	}
-	// 注册/心跳/重连上收 core/register（K2）：传输构造与 payload 组装留在
-	// 业务侧（闭包晚绑定字段，SetTLSConfig/SetLocalHandler/WithMetadata 生效）。
+	// Registration/heartbeat/reconnect is moved up to core/register (K2):
+	// transport construction and payload assembly stay on the business side
+	// (late-bound closure fields, so SetTLSConfig/SetLocalHandler/WithMetadata
+	// take effect).
 	client.reg = register.New(register.Config{
 		AgentID:     agentID,
 		Dial:        client.dialUpstream,
@@ -176,13 +182,14 @@ func (c *UpstreamClient) SetTLSConfig(cfg *tlsutil.ClientTLSConfig) {
 }
 
 func (c *UpstreamClient) SetTransportKind(kind string) {
-	// Validate: only "tcp" is supported after 旧传输 removal
+	// Validate: only "tcp" is supported after legacy-transport removal
 	kind = strings.TrimSpace(strings.ToLower(kind))
 	if kind == "" {
 		kind = "tcp" // default to tcp if empty
 	}
-	// panic-ok: 构造期配置校验，仅支持 tcp；坏配置启动即失败优于半初始化
-	// upstream（CR-FIX-22 豁免清单）。
+	// panic-ok: config validation during construction, only tcp is supported;
+	// failing fast on bad config is better than a half-initialized upstream
+	// (CR-FIX-22 exemption list).
 	if kind != "tcp" {
 		panic(fmt.Sprintf("unsupported transport kind: %q (only 'tcp' is supported)", kind))
 	}
@@ -249,8 +256,9 @@ func (c *UpstreamClient) OnDisconnected(callback func(error)) {
 	c.onDisconnected = callback
 }
 
-// dialUpstream 建立上游连接（业务侧传输构造：带本地 handler 走 MuxConn
-// 双向通道，否则简单 TCP 客户端），供 core/register Dialer 调用。
+// dialUpstream establishes the upstream connection (transport construction on
+// the business side: MuxConn bidirectional channel when a local handler is
+// present, otherwise a simple TCP client), called by the core/register Dialer.
 func (c *UpstreamClient) dialUpstream(ctx context.Context) (register.Conn, error) {
 	if c.localHandler != nil {
 		return newMuxControlClient(c.serverAddr, c.localHandler, c.tlsCfg)
@@ -258,21 +266,24 @@ func (c *UpstreamClient) dialUpstream(ctx context.Context) (register.Conn, error
 	return newControlClient(c.transportKind, c.serverAddr, c.tlsCfg)
 }
 
-// dialServer 建立连接并注册（转发 core/register，重连/心跳自愈共用）。
+// dialServer establishes the connection and registers (delegates to
+// core/register, shared by reconnect and heartbeat self-healing).
 func (c *UpstreamClient) dialServer(ctx context.Context) error {
 	return c.reg.DialAndRegister(ctx)
 }
 
-// fireOnConnected 触发业务侧连接回调（core 每次注册成功后调用）。
+// fireOnConnected fires the business-side connection callback (called by core
+// after each successful registration).
 func (c *UpstreamClient) fireOnConnected() {
 	if c != nil && c.onConnected != nil {
 		c.onConnected()
 	}
 }
 
-// notifyUpdate 是 store 变更回调：向 updateCh 发送去抖通知，channel 满
-// （已有一条待处理通知）时丢弃——updateLoop 按 debounce 周期消费，旧通知
-// 未被消费前新变更无需重复通知。
+// notifyUpdate is the store-change callback: it sends a debounced notification
+// to updateCh and drops it when the channel is full (a notification is already
+// pending) -- updateLoop consumes on the debounce cycle, so changes before the
+// old notification is consumed need no duplicate notification.
 func (c *UpstreamClient) notifyUpdate() {
 	select {
 	case c.updateCh <- struct{}{}:
@@ -281,9 +292,11 @@ func (c *UpstreamClient) notifyUpdate() {
 }
 
 // Start begins the upstream synchronization process.
-// 注册/心跳/重连循环上收 core/register：初始连接注册、失败后台重连、
-// 心跳自愈全部由 reg.Start 驱动；本方法只补业务面（函数同步去抖循环与
-// 指标上报循环）。
+// The registration/heartbeat/reconnect loop is moved up to core/register:
+// initial connection registration, background reconnect on failure and
+// heartbeat self-healing are all driven by reg.Start; this method only adds
+// the business surface (function sync debounce loop and metrics reporting
+// loop).
 func (c *UpstreamClient) Start(ctx context.Context) error {
 	if c.serverAddr == "" {
 		slog.Info("upstream server address not configured, skipping upstream connection")
@@ -295,7 +308,7 @@ func (c *UpstreamClient) Start(ctx context.Context) error {
 	c.reg.Start(ctx)
 	if c.reg.Connected() {
 		slog.Info("✅ upstream connected and registered successfully")
-		c.fireOnConnected() // 保持既有行为：初始成功路径回调两次（注册一次+Start 一次）
+		c.fireOnConnected() // keep existing behavior: callback twice on the initial success path (once on registration + once on Start)
 	}
 
 	// Register update callback
@@ -328,17 +341,19 @@ func hostFromTarget(target string) string {
 	return strings.Trim(strings.TrimPrefix(target, "["), "]")
 }
 
-// reconnectLoop 后台重连循环（转发 core/register；needDial 参数为历史签名
-// 兼容位，core 语义恒为「先建连再注册」）。
+// reconnectLoop is the background reconnect loop (delegates to core/register;
+// the needDial parameter is a legacy signature-compatibility slot, core
+// semantics are always "connect first, then register").
 func (c *UpstreamClient) reconnectLoop(ctx context.Context, needDial bool) {
 	_ = needDial
 	c.reg.RunReconnectLoop(ctx)
 }
 
-// stopAndResetTimer 安全重置去抖定时器。Go 1.23 起 time.Timer 的 channel
-// 为 unbuffered 且官方保证 Stop/Reset 后不会再收到过期触发值（stale
-// value），经典的「Stop 返回 false 时先排空 timer.C」排水模式已无必要，
-// 原排水 select 恒走 default（本仓库 go 1.26），作为死代码删除。
+// stopAndResetTimer safely resets the debounce timer. Since Go 1.23 the
+// time.Timer channel is unbuffered and officially guarantees no stale trigger
+// value after Stop/Reset, so the classic "drain timer.C when Stop returns
+// false" pattern is unnecessary: the old drain select always took the default
+// branch (this repo uses go 1.26), and was removed as dead code.
 func stopAndResetTimer(timer *time.Timer, debounce time.Duration) {
 	timer.Stop()
 	timer.Reset(debounce)
@@ -376,20 +391,25 @@ func (c *UpstreamClient) updateLoop(ctx context.Context, debounce time.Duration)
 	}
 }
 
-// heartbeatLoop 心跳自愈循环（转发 core/register：断连主动重连、失败达
-// 阈值重连、恢复后重注册；间隔默认 3s，经 WithMetadata 调整）。
+// heartbeatLoop is the heartbeat self-healing loop (delegates to
+// core/register: actively reconnect on disconnect, reconnect after a failure
+// threshold, re-register after recovery; interval defaults to 3s and is
+// adjustable via WithMetadata).
 func (c *UpstreamClient) heartbeatLoop(ctx context.Context) {
 	c.reg.RunHeartbeatLoop(ctx)
 }
 
-// syncWithRetry 带退避重试注册（转发 core/register，attempts<=0 按 1 次）。
+// syncWithRetry registers with backoff retries (delegates to core/register;
+// attempts<=0 is treated as 1).
 func (c *UpstreamClient) syncWithRetry(ctx context.Context, attempts int) error {
 	return c.reg.SyncAttempts(ctx, attempts)
 }
 
-// buildRegisterPayload 组装 RegisterRequest（业务面：本地函数库快照→
-// FunctionDescriptor→AgentProcess 清单）。连接校验与 Register 调用在
-// core/register（注册前重新取连接快照，覆盖组装期间连接被置空的窗口）。
+// buildRegisterPayload assembles the RegisterRequest (business surface: local
+// function library snapshot -> FunctionDescriptor -> AgentProcess list).
+// Connection validation and the Register call live in core/register (the
+// connection snapshot is re-fetched before registration, covering the window
+// where the connection is cleared during assembly).
 func (c *UpstreamClient) buildRegisterPayload(_ context.Context) (*agentv1.RegisterRequest, error) {
 	// Snapshot local store
 	localData := c.store.List()
@@ -471,7 +491,7 @@ func (c *UpstreamClient) buildRegisterPayload(_ context.Context) (*agentv1.Regis
 	return req, nil
 }
 
-// syncOnce 单次注册（转发 core/register）。
+// syncOnce performs a single registration (delegates to core/register).
 func (c *UpstreamClient) syncOnce(ctx context.Context) error {
 	return c.reg.SyncOnce(ctx)
 }
@@ -497,15 +517,16 @@ func buildProviders(localData map[string][]agentlocal.Instance, versionSnapshot 
 					Addr:      strings.TrimSpace(inst.Addr),
 					Version:   strings.TrimSpace(inst.Version),
 				}
-				// 从 Instance.Metadata 填充 SDK 信息（参考 Nacos metadata）
+				// Fill in SDK information from Instance.Metadata (cf. Nacos metadata)
 				if inst.Metadata != nil {
 					p.SdkLanguage = strings.TrimSpace(inst.Metadata["sdkLanguage"])
 					p.SdkVersion = strings.TrimSpace(inst.Metadata["sdkVersion"])
 					p.SdkName = strings.TrimSpace(inst.Metadata["sdkName"])
 					p.GameId = strings.TrimSpace(inst.Metadata["gameId"])
 					p.Env = strings.TrimSpace(inst.Metadata["env"])
-					// 用户自定义实例元数据（serverId 等多 KV）原样上报（保留键
-					// 已在合并时剥离），供服务端 SDK 分布页展示/搜索。
+					// Report user-defined instance metadata (multiple KVs such as
+					// serverId) verbatim (reserved keys are stripped during merge)
+					// for display/search on the server-side SDK distribution page.
 					p.Metadata = agentlocal.UserMetadata(inst.Metadata)
 				}
 				byServiceID[sid] = p
@@ -567,7 +588,8 @@ func (c *UpstreamClient) Heartbeat(ctx context.Context) error {
 	return err
 }
 
-// Stop 关闭当前上游连接（core/register 持有连接状态）。
+// Stop closes the current upstream connection (core/register holds the
+// connection state).
 func (c *UpstreamClient) Stop() {
 	if c == nil {
 		return
@@ -575,8 +597,9 @@ func (c *UpstreamClient) Stop() {
 	c.reg.Stop()
 }
 
-// currentClient 返回当前上游连接快照（core/register 持有；扩展发送断言回
-// 业务侧完整 controlClient 面）。
+// currentClient returns the current upstream connection snapshot (held by
+// core/register; extension sends assert it back to the full business-side
+// controlClient face).
 func (c *UpstreamClient) currentClient() controlClient {
 	if c == nil {
 		return nil
@@ -589,7 +612,8 @@ func (c *UpstreamClient) currentClient() controlClient {
 	return nil
 }
 
-// setClient 注入当前连接（测试/高级装配；正常路径经 core 重连建立）。
+// setClient injects the current connection (tests/advanced assembly; the
+// normal path establishes it via core reconnect).
 func (c *UpstreamClient) setClient(cl controlClient) {
 	if cl == nil {
 		c.reg.SetConn(nil)
@@ -598,13 +622,15 @@ func (c *UpstreamClient) setClient(cl controlClient) {
 	c.reg.SetConn(cl)
 }
 
-// setOwnerInstance 记录最近注册响应中的集群实例 ID（测试/高级装配；正常
-// 路径来自注册响应）。
+// setOwnerInstance records the cluster instance ID from the latest registration
+// response (tests/advanced assembly; the normal path takes it from the
+// registration response).
 func (c *UpstreamClient) setOwnerInstance(v string) {
 	c.reg.SetOwnerInstance(v)
 }
 
-// ownerInstance 返回最近注册响应中的集群实例 ID（心跳携带，三方对账）。
+// ownerInstance returns the cluster instance ID from the latest registration
+// response (carried in heartbeats for three-way reconciliation).
 func (c *UpstreamClient) ownerInstance() string {
 	return c.reg.OwnerInstance()
 }
@@ -641,9 +667,12 @@ func (c *UpstreamClient) metricsLoop(ctx context.Context) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	// 首报等待连接就绪（reg.Start 异步：立即上报会与建连竞争，未连上时
-	// SendMetricEvent 静默失败，指标在连接建立前丢失）。有界等待，连接
-	// 未就绪则回落 ticker 循环按周期重试；ctx 取消即退出。
+	// The first report waits for the connection to be ready (reg.Start is
+	// async: reporting immediately races with connection establishment;
+	// SendMetricEvent fails silently when not connected, and metrics are lost
+	// before the connection is up). Wait is bounded; if the connection is not
+	// ready, fall back to the ticker loop retrying on the period; exit on ctx
+	// cancellation.
 	deadline := time.Now().Add(interval)
 	for !c.Connected() && time.Now().Before(deadline) {
 		select {
@@ -685,9 +714,11 @@ func (c *UpstreamClient) SendAlertEvent(ctx context.Context, event *opsv1.AlertE
 	return c.reporter.SendAlertEvent(ctx, event)
 }
 
-// PullProbePolicy 拉取采样策略下行配置（server 读 config_versions 的
-// probe.policy）。响应 version 空串 = 未发布，调用方保持现状。连接快照按调用
-// 时解析，重连后无需重新装配。
+// PullProbePolicy fetches the downlink sampling-policy config (the server
+// reads probe.policy from config_versions). An empty version string in the
+// response = unpublished, and the caller keeps the current state. The
+// connection snapshot is resolved per call, so no reassembly is needed after a
+// reconnect.
 func (c *UpstreamClient) PullProbePolicy(ctx context.Context) (*opsv1.ProbePolicyConfigResponse, error) {
 	if c == nil {
 		return nil, fmt.Errorf("upstream client is nil")
@@ -711,10 +742,12 @@ func (c *UpstreamClient) PullProbePolicy(ctx context.Context) (*opsv1.ProbePolic
 	return resp, nil
 }
 
-// PullProbeDBTargets 拉取 server 派生的 db 探针目标（R4：按
-// db_sources.owner_agent_id 归属拉取时派生，拉取即真值；version = 目标集内容
-// hash，空集也有 hash——空集语义是「不再有归属源」）。连接快照按调用时解析，
-// 重连后无需重新装配。
+// PullProbeDBTargets fetches the server-derived db probe targets (R4: derived
+// at fetch time from db_sources.owner_agent_id ownership; what is fetched is
+// the truth; version = hash of the target-set content, and even the empty set
+// has a hash -- the empty-set semantics are "no more owned sources"). The
+// connection snapshot is resolved per call, so no reassembly is needed after a
+// reconnect.
 func (c *UpstreamClient) PullProbeDBTargets(ctx context.Context) (*opsv1.ProbeDBTargetsConfigResponse, error) {
 	if c == nil {
 		return nil, fmt.Errorf("upstream client is nil")
@@ -795,7 +828,8 @@ func (c *UpstreamClient) reportMetrics(ctx context.Context) {
 	})
 
 	report := c.metricsCollector.Collect(ctx)
-	// OPS-005：应用日志 tail 折入同一上报批次（无新行则为空，不落列）。
+	// OPS-005: fold the application log tail into the same reporting batch
+	// (empty when there are no new lines; no column is written).
 	c.metricsMu.Lock()
 	tailer := c.logTailer
 	c.metricsMu.Unlock()
@@ -907,9 +941,10 @@ func operationToVerbs(operation string) []string {
 	}
 }
 
-// selfFingerprint 是 SelfBinaryFingerprint 的包级接缝（同 sysinfo.go
-// runtimeGOOS 模式）：生产恒为真实实现，测试注入固定值避免哈希真实测试
-// 二进制（路径不定、值不可断言）。
+// selfFingerprint is the package-level seam for SelfBinaryFingerprint (same
+// pattern as runtimeGOOS in sysinfo.go): in production it is always the real
+// implementation; tests inject a fixed value to avoid hashing the real test
+// binary (path is not fixed, value cannot be asserted).
 var selfFingerprint = SelfBinaryFingerprint
 
 func (c *UpstreamClient) composeLabels() map[string]string {
@@ -932,9 +967,12 @@ func (c *UpstreamClient) composeLabels() map[string]string {
 			}
 		}
 	}
-	// §10.5 指纹持久锚点：每次注册自报运行二进制指纹（进程生命周期缓存
-	// 一次）。指纹是计算事实而非配置——在配置/动态标签合并之后注入，
-	// 不可被 labels 配置覆盖或伪造；读不到为空（不伪造值，锚点缺位）。
+	// Section 10.5 fingerprint persistence anchor: report the running binary
+	// fingerprint at every registration (cached once per process lifetime).
+	// A fingerprint is a computed fact, not config -- injected after the
+	// config/dynamic label merge, so it cannot be overridden or spoofed via
+	// the labels config; empty if unreadable (no fabricated value, anchor
+	// absent).
 	if fp := selfFingerprint(); fp != "" {
 		if base == nil {
 			base = map[string]string{}

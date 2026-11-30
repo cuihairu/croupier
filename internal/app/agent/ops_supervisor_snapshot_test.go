@@ -1,6 +1,6 @@
-// S3 崩溃快照测试：snapshotProfile 闭集校验、spawn 注入（env/argv）、快照
-// 目录 0700、core_pattern 只读提示闭集、产物登记（快照目录+node 报告）、
-// detect_down 事件携带快照上下文、快照 profile 进监管采样。
+// S3 crash snapshot tests: snapshotProfile closed-set validation, spawn injection (env/argv), snapshot
+// directory 0700, the core_pattern read-only hint closed set, artifact registration (snapshot dir + node reports),
+// detect_down events carrying snapshot context, and snapshot profiles in supervisor sampling.
 package agent
 
 import (
@@ -47,16 +47,16 @@ func TestSnapshotArgsNodeOnly(t *testing.T) {
 func TestApplySnapshotProfileMutatesCmd(t *testing.T) {
 	cmd := exec.Command("node", "server.js", "--port", "1")
 	applySnapshotProfile(cmd, ManagedProcessConfig{SnapshotProfile: "node"}, "/snap")
-	// argv 前置：node --report-on-fatalerror --report-exclude-env server.js --port 1
+	// argv prepend: node --report-on-fatalerror --report-exclude-env server.js --port 1
 	require.Len(t, cmd.Args, 6)
 	assert.Equal(t, "node", cmd.Args[0])
 	assert.Equal(t, snapshotNodeArgs, cmd.Args[1:3])
 	assert.Equal(t, []string{"server.js", "--port", "1"}, cmd.Args[3:])
-	// 已带 flag 时不重复注入。
+	// Do not inject again when the flags are already present.
 	cmd2 := exec.Command("node", "--report-on-fatalerror", "server.js")
 	applySnapshotProfile(cmd2, ManagedProcessConfig{SnapshotProfile: "node"}, "/snap")
 	require.Len(t, cmd2.Args, 3)
-	// jvm 档 env 追加（档位优先于既有 env）。
+	// jvm profile appends env (the profile takes precedence over existing env).
 	cmd3 := exec.Command("java", "-jar", "x.jar")
 	cmd3.Env = []string{"PATH=/bin"}
 	applySnapshotProfile(cmd3, ManagedProcessConfig{SnapshotProfile: "jvm"}, "/snap/jvm")
@@ -72,9 +72,9 @@ func TestEnsureProcessSnapshotDir(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, st.IsDir())
 	assert.Equal(t, os.FileMode(0o700), st.Mode().Perm())
-	// 幂等：再次创建返回同一路径。
+	// Idempotent: creating it again returns the same path.
 	assert.Equal(t, dir, ensureProcessSnapshotDir(base, "game"))
-	// base 是文件 → 失败返回空串（不阻断启动）。
+	// If base is a file, return an empty string on failure (does not block startup).
 	fileBase := filepath.Join(t.TempDir(), "not-a-dir")
 	require.NoError(t, os.WriteFile(fileBase, []byte("x"), 0o600))
 	assert.Empty(t, ensureProcessSnapshotDir(fileBase, "game"))
@@ -95,7 +95,7 @@ func TestSnapshotHintNeededAndEvent(t *testing.T) {
 
 	ev := snapshotHintEvent("core")
 	assert.Equal(t, snapshotEventHint, ev.Event)
-	assert.Empty(t, ev.Process) // 宿主机级事件
+	assert.Empty(t, ev.Process) // host-level event
 	assert.Contains(t, ev.Message, `core_pattern="core"`)
 	assert.Contains(t, ev.Message, "sysctl")
 	assert.Contains(t, ev.Message, corePatternSuggestedCommand())
@@ -106,16 +106,16 @@ func TestCollectSnapshotArtifacts(t *testing.T) {
 	work := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(snap, "heap.hprof"), []byte("x"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(snap, "notes.txt"), []byte("x"), 0o600))
-	require.NoError(t, os.Mkdir(filepath.Join(snap, "subdir"), 0o700)) // 目录不算产物
+	require.NoError(t, os.Mkdir(filepath.Join(snap, "subdir"), 0o700)) // directories do not count as artifacts
 	files := collectSnapshotArtifacts(snap, work, "jvm")
 	assert.Equal(t, []string{"heap.hprof", "notes.txt"}, files)
 
-	// node 报告在 WorkingDir 中按 mtime 倒序、有上限。
+	// node reports in WorkingDir are sorted by mtime descending and capped.
 	require.NoError(t, os.WriteFile(filepath.Join(work, "report.2.json"), []byte("{}"), 0o600))
 	older := time.Now().Add(-time.Hour)
 	require.NoError(t, os.Chtimes(filepath.Join(work, "report.2.json"), older, older))
-	// extra 报告用显式阶梯 mtime：连续写入可能落在同一毫秒，mtime 排序不确定
-	// 会让 report.1.json 被挤出上限（快照产物断言因此抖动）。
+	// extra reports use explicit staggered mtimes: consecutive writes may land in the same millisecond, making mtime order nondeterministic
+	// and pushing report.1.json out of the cap (which makes snapshot artifact assertions flaky).
 	for i := 0; i < 7; i++ {
 		p := filepath.Join(work, "report.extra."+string(rune('a'+i))+".json")
 		require.NoError(t, os.WriteFile(p, []byte("{}"), 0o600))
@@ -133,7 +133,7 @@ func TestCollectSnapshotArtifacts(t *testing.T) {
 	assert.LessOrEqual(t, foundReport, snapshotReportMax)
 	assert.Contains(t, nodeFiles, "report.1.json")
 
-	// 目录为空/未建 → 空列表；路径空 → nil。
+	// Empty/missing directory -> empty list; empty path -> nil.
 	assert.Empty(t, collectSnapshotArtifacts(t.TempDir(), work, "go"))
 	assert.Nil(t, collectSnapshotArtifacts("", work, "node"))
 }
@@ -141,7 +141,7 @@ func TestCollectSnapshotArtifacts(t *testing.T) {
 func TestSnapshotProfileOnSample(t *testing.T) {
 	s := newS2TestServer(t, &OpsConfig{
 		ManagedProcesses: map[string]ManagedProcessConfig{
-			"cold": {Command: "sh", SnapshotProfile: "go"}, // 配置面，从未启动
+			"cold": {Command: "sh", SnapshotProfile: "go"}, // config-only, never started
 		},
 	})
 	snaps := s.SampleSupervisedProcesses()
@@ -151,7 +151,7 @@ func TestSnapshotProfileOnSample(t *testing.T) {
 
 func TestDetectDownCarriesSnapshotArtifacts(t *testing.T) {
 	base := t.TempDir()
-	// 预置产物：startProcess 的 MkdirAll 幂等，预置文件保留。
+	// Pre-seeded artifacts: startProcess's MkdirAll is idempotent, so pre-seeded files are preserved.
 	require.NoError(t, os.MkdirAll(filepath.Join(base, "game"), 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(base, "game", "dump.hprof"), []byte("x"), 0o600))
 
@@ -192,12 +192,12 @@ func TestEmitSnapshotHintOnce(t *testing.T) {
 		},
 	}, "a", "v", nil)
 	s.emitSnapshotHintOnce()
-	s.emitSnapshotHintOnce() // once：重复调用不刷屏
+	s.emitSnapshotHintOnce() // once: repeated calls do not flood output
 	evs := s.SupervisorEventsSince(0)
 	require.Len(t, evs, 1)
 	assert.Equal(t, snapshotEventHint, evs[0].Event)
 
-	// 无轻档进程 → 不发提示。
+	// No process with a snapshot profile -> no hint emitted.
 	s2 := NewOpsServer(&OpsConfig{
 		Enabled:       true,
 		AllowRestart:  true,

@@ -18,8 +18,8 @@ func (s *OpsServer) startProcess(p *managedProcess) error {
 		cmd.Dir = p.config.WorkingDir
 	}
 
-	// S3 轻档：先建 per-process 快照目录（0700），再按 snapshotProfile 注入
-	// 语言原生开关。目录失败不阻断启动（env 档仍生效）。
+	// S3 lightweight tier: first create the per-process snapshot directory (0700), then inject per snapshotProfile
+	// the language-native switch. a directory failure does not block startup (the env tier still applies).
 	p.snapshotDir = ensureProcessSnapshotDir(s.config.SnapshotDirOrDefault(), p.name)
 
 	// Set environment variables
@@ -28,8 +28,8 @@ func (s *OpsServer) startProcess(p *managedProcess) error {
 		env = append(env, k+"="+v)
 	}
 	cmd.Env = env
-	// S3 轻档注入：快照档 env 追加在用户 env 之后（exec 对重复 key 取最后
-	// 值——显式声明的档位优先），node 档走 argv 前置。
+	// S3 lightweight-tier injection: the snapshot-tier env is appended after the user env (exec takes the last
+	// value for a duplicate key — the explicitly declared tier takes priority), the node tier prepends via argv.
 	applySnapshotProfile(cmd, p.config, p.snapshotDir)
 
 	if err := cmd.Start(); err != nil {
@@ -38,15 +38,15 @@ func (s *OpsServer) startProcess(p *managedProcess) error {
 
 	p.cmd = cmd
 	p.pid = int32(cmd.Process.Pid)
-	// 指纹硬要求（§10.4）：spawn 时对本实例二进制算 sha256 并缓存——快照随行
-	// 上行，告警/探针 timeline 按 (target, 时间, 指纹) 与更新记录对齐。计算失败
-	// 留空串（不阻断启动；指纹缺失本身是可见事实）。
+	// fingerprint hard requirement (§10.4): at spawn time compute sha256 of this instance binary and cache it — the snapshot travels with it
+	// uplink; the alert/probe timeline is aligned with the update records by (target, time, fingerprint). on computation failure
+	// leave it an empty string (does not block startup; a missing fingerprint is itself a visible fact).
 	p.fingerprint = sha256HexFile(p.config.Command)
 	p.waitDone = make(chan struct{})
-	// 每个实例一个新 stopCh：手动 stop/restart 已把旧 stopCh close，
-	// 复用会让新实例的退避等待与归属守卫误判为「主动停止」。
+	// a new stopCh per instance: a manual stop/restart has already closed the old stopCh,
+	// reusing it would make the new instance backoff wait and ownership guard misjudge it as "actively stopped".
 	p.stopCh = make(chan struct{})
-	// 旧 gopsutil 句柄属于已死实例；pid 恰好复用时句柄校验不可靠，直接弃用。
+	// the old gopsutil handle belongs to the dead instance; when the pid happens to be reused, handle validation is unreliable, so discard it directly.
 	p.proc = nil
 
 	// Start goroutine to monitor process
@@ -68,8 +68,8 @@ func (s *OpsServer) stopProcess(p *managedProcess) {
 
 	if p.cmd != nil && p.cmd.Process != nil {
 		_ = p.cmd.Process.Kill()
-		// 收尸交给 monitorProcess（Wait 唯一属主）；此处只等它完成，
-		// 并发双 Wait 曾是 DATA RACE。
+		// reaping is handed off to monitorProcess (the sole owner of Wait); here we only wait for it to finish,
+		// concurrent double Wait used to be a DATA RACE.
 		if wd := p.waitDone; wd != nil {
 			select {
 			case <-wd:
@@ -79,18 +79,18 @@ func (s *OpsServer) stopProcess(p *managedProcess) {
 	}
 }
 
-// stopProcessWaitTimeout 是 stopProcess 等待收尸完成的上限。提为包级
-// 变量以便测试注入短超时，确定性覆盖等待超时分支（无人调用 close 的
+// stopProcessWaitTimeout is the upper bound for stopProcess waiting on reaping completion. promoted to a package-level
+// variable so tests can inject a short timeout, deterministically covering the wait-timeout branch (no one calls close
 // waitDone）。
 var stopProcessWaitTimeout = 5 * time.Second
 
 // monitorProcess waits for the watched instance and hands the exit to the
-// supervisor state machine. Wait 的唯一属主仍是本 goroutine。
+// supervisor state machine. Wait remains owned solely by this goroutine.
 func (s *OpsServer) monitorProcess(p *managedProcess) {
-	// 实例归属：本 monitor 只代表它 Wait 的这个 cmd/watchDone。Wait 期间
-	// 外部 RestartProcess/StartProcess 可能换掉 p.cmd 开新实例——旧实例的
-	// 死亡既不能翻当前状态，也不能再触发拉起（superviseExit 内以 p.cmd
-	// 归属守卫兜底）。
+	// instance ownership: this monitor only represents the cmd/watchDone it Wait()ed on. during Wait
+	// an external RestartProcess/StartProcess may replace p.cmd to open a new instance — the old instance
+	// death can neither flip the current state nor trigger another launch (inside superviseExit, guarded by p.cmd
+	// ownership guard).
 	watched := p.cmd
 	watchedWaitDone := p.waitDone
 	if watched == nil || watched.Process == nil {
@@ -114,16 +114,16 @@ func (s *OpsServer) autoRestartAllowed(p *managedProcess) bool {
 
 // superviseExit runs the S2 restart loop after the watched instance exited:
 // detect_down → (breaker | exponential backoff → auto restart) — restart
-// failures loop back into the breaker count. 退避 sleep 在锁外且可被 stopCh
-// 打断；每次状态迁移前都重查实例归属，手动 stop/restart 换掉 p.cmd 后旧
-// monitor 直接退出。
+// failures loop back into the breaker count. the backoff sleep happens outside the lock and can be interrupted by stopCh
+// interruption; before each state transition the instance ownership is rechecked, and after a manual stop/restart swaps p.cmd the old
+// monitor exits directly.
 func (s *OpsServer) superviseExit(p *managedProcess, watched *exec.Cmd, waitErr error) {
 	exit := processcore.ExitDetail(waitErr)
 
-	// 主动停止判定收进锁内（stopProcess 的 close 与新实例的 stopCh 赋值都
-	// 持 p.mu——锁外读曾与 RestartProcess 换 stopCh 竞态）：stopProcess 已
-	// close stopCh（StopProcess 置 STOPPED；RestartProcess 随后会换新实例）
-	// 时不再触发 detect_down/拉起。
+	// the actively-stopped decision is moved inside the lock (stopProcess close and the new instance stopCh assignment both
+	// hold p.mu — a read outside the lock used to race with RestartProcess swapping stopCh): stopProcess already
+	// closes stopCh (StopProcess sets STOPPED; RestartProcess subsequently swaps in a new instance)
+	// no longer triggers detect_down/launch.
 	p.mu.Lock()
 	stopped := false
 	if p.stopCh != nil {
@@ -150,7 +150,7 @@ func (s *OpsServer) superviseExit(p *managedProcess, watched *exec.Cmd, waitErr 
 	detectDown.OomSuspect = processcore.IsOOMSuspect(exit.Signal, lastRSS)
 	detectDown.LastRssBytes = lastRSS
 	detectDown.LastHeartbeatUnix = lastSample
-	// S3：崩溃时刻登记快照产物（best-effort——目录为空/不存在即空列表）。
+	// S3: at crash time register the snapshot artifacts (best-effort — an empty/missing directory yields an empty list).
 	if snapshotProfileEnabled(p.config.SnapshotProfile) {
 		detectDown.SnapshotDir = snapDir
 		detectDown.SnapshotFiles = collectSnapshotArtifacts(snapDir, p.config.WorkingDir, p.config.SnapshotProfile)
@@ -193,8 +193,8 @@ func (s *OpsServer) superviseExit(p *managedProcess, watched *exec.Cmd, waitErr 
 		stopCh := p.stopCh
 		p.mu.Unlock()
 
-		// 退避等待在锁外（持锁睡眠会堵满状态读，见 S1 修复注记），
-		// 停机信号可打断。
+		// the backoff wait happens outside the lock (sleeping under the lock would block state reads, see the S1 fix note),
+		// the shutdown signal can interrupt it.
 		if stopCh != nil {
 			select {
 			case <-stopCh:
@@ -233,8 +233,8 @@ func (s *OpsServer) superviseExit(p *managedProcess, watched *exec.Cmd, waitErr 
 			restarted.NewPid = newPID
 			restarted.RestartCount = restarts
 			s.emitSupervisorEvent(p, restarted)
-			// 成功判定：新实例存活超过退避封顶才清连续失败计数，
-			// 防止启动即崩的进程把退避序列刷穿（设计 §3.4）。
+			// success decision: the consecutive failure count is cleared only once the new instance survives past the backoff cap,
+			// preventing a process that crashes on startup from burning through the backoff sequence (design §3.4).
 			s.armSuccessTimer(p, newCmd, newStopCh)
 			return
 		}
@@ -244,14 +244,14 @@ func (s *OpsServer) superviseExit(p *managedProcess, watched *exec.Cmd, waitErr 
 		failed.OldPid = oldPID
 		failed.Message = spawnErr.Error()
 		s.emitSupervisorEvent(p, failed)
-		// spawn 失败计入连续失败：循环回到顶部重查熔断/退避。
+		// spawn failure counts as a consecutive failure: the loop returns to the top to recheck the breaker/backoff.
 	}
 }
 
 // armSuccessTimer clears the consecutive-failure counter once the restarted
 // instance (watched) has survived longer than the backoff cap while still
-// being the current p.cmd in RUNNING state. Ownership guard同 monitor：期间
-// 发生的手动操作/再次崩溃都会让本定时器失效。
+// being the current p.cmd in RUNNING state. ownership guard as in monitor: during this period
+// a manual operation or another crash makes this timer invalid.
 func (s *OpsServer) armSuccessTimer(p *managedProcess, watched *exec.Cmd, stopCh chan struct{}) {
 	delay := p.supervisor.SuccessWindow()
 	go func() {

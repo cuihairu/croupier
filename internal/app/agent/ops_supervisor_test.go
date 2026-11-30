@@ -1,6 +1,6 @@
-// Supervisor S1 采样链路测试：OpsServer.SampleSupervisedProcesses 对真实
-// 子进程采样 RSS/CPU/uptime，超阈值打 flags；快照经 MetricsCollector 折入
-// MetricsReport.SupervisedProcesses；ListProcesses 带出 uptime 与最新 flags。
+// Supervisor S1 sampling-chain tests: OpsServer.SampleSupervisedProcesses samples real
+// child processes for RSS/CPU/uptime and sets flags above thresholds; snapshots are folded by MetricsCollector into
+// MetricsReport.SupervisedProcesses; ListProcesses carries out uptime and the latest flags.
 package agent
 
 import (
@@ -41,8 +41,8 @@ func TestSampleSupervisedProcesses_Running(t *testing.T) {
 	assert.Positive(t, snap.RssBytes, "live sleep process must report RSS")
 	assert.Empty(t, snap.Flags, "no thresholds configured, no flags expected")
 
-	// ListProcesses 带出 uptime 与缓存采样（flags 空但字段非 nil 语义：
-	// 未配置阈值时为空切片）。
+	// ListProcesses carries out uptime and cached samples (empty flags but a non-nil field means:
+	// an empty slice when no thresholds are configured).
 	procs, err := s.ListProcesses(context.Background(), &emptypb.Empty{})
 	require.NoError(t, err)
 	require.Len(t, procs.Processes, 1)
@@ -51,7 +51,7 @@ func TestSampleSupervisedProcesses_Running(t *testing.T) {
 }
 
 func TestSampleSupervisedProcesses_MemThresholdFlag(t *testing.T) {
-	// RSS 恒大于 0，阈值设 1 字节必然触发 mem_over_limit——不依赖环境负载。
+	// RSS is always > 0, so a 1-byte threshold inevitably triggers mem_over_limit — independent of environmental load.
 	s := newSupervisorTestServer(t, ManagedProcessConfig{
 		Command: "sleep", Args: []string{"30"},
 		MemThresholdBytes: 1,
@@ -65,7 +65,7 @@ func TestSampleSupervisedProcesses_MemThresholdFlag(t *testing.T) {
 	require.Len(t, snaps, 1)
 	assert.Contains(t, snaps[0].Flags, flagMemOverLimit)
 
-	// 缓存值回灌 ListProcesses
+	// Cached values feed back into ListProcesses
 	procs, err := s.ListProcesses(context.Background(), &emptypb.Empty{})
 	require.NoError(t, err)
 	require.Len(t, procs.Processes, 1)
@@ -73,7 +73,7 @@ func TestSampleSupervisedProcesses_MemThresholdFlag(t *testing.T) {
 }
 
 func TestSampleSupervisedProcesses_NotStarted(t *testing.T) {
-	// 配置了但未启动：快照仍出现（面板能看到配置面），数值全零。
+	// Configured but not started: the snapshot still appears (the panel can see the configured set), and all values are zero.
 	s := newSupervisorTestServer(t, ManagedProcessConfig{Command: "sleep", Args: []string{"30"}})
 	defer s.Stop()
 
@@ -99,7 +99,7 @@ func TestMetricsCollector_FoldsSupervisedSnapshots(t *testing.T) {
 	require.NotEmpty(t, report.SupervisedProcesses)
 	assert.Equal(t, "sleeper", report.SupervisedProcesses[0].Name)
 
-	// 无采样器时不产生空实例字段
+	// No empty instance fields when there is no sampler
 	bare := NewMetricsCollector("agent-1").Collect(context.Background())
 	assert.Empty(t, bare.SupervisedProcesses)
 }
@@ -111,14 +111,14 @@ func TestSupervisorFlagsThresholds(t *testing.T) {
 	assert.Equal(t, []string{flagCPUOverLimit}, supervisorFlags(cfg, 0, 50))
 	assert.Len(t, supervisorFlags(cfg, 200, 80), 2)
 
-	// 阈值为 0 = 关闭该检查
+	// A threshold of 0 = that check is disabled
 	off := ManagedProcessConfig{}
 	assert.Empty(t, supervisorFlags(off, 1<<30, 100))
 }
 
 func TestSampleSupervisedProcesses_HandleRefreshAfterRestart(t *testing.T) {
-	// 重启换 pid 后句柄必须重建，否则 CPUPercent 差分落在旧句柄上、
-	// MemoryInfo 读到旧 pid 的资源。
+	// After a restart changes the pid, the handle must be rebuilt; otherwise the CPUPercent diff is taken on the old handle and
+	// MemoryInfo reads the old pid's resources.
 	s := newSupervisorTestServer(t, ManagedProcessConfig{Command: "sleep", Args: []string{"30"}})
 	defer s.Stop()
 
@@ -135,7 +135,7 @@ func TestSampleSupervisedProcesses_HandleRefreshAfterRestart(t *testing.T) {
 	oldPid := snaps[0].Pid
 	require.Positive(t, oldPid)
 
-	// 手动重启（走 RestartProcess：stop+start）
+	// Manual restart (via RestartProcess: stop+start)
 	_, err = s.RestartProcess(context.Background(), &opsv1.RestartProcessRequest{ProcessName: "sleeper"})
 	require.NoError(t, err)
 	time.Sleep(50 * time.Millisecond)

@@ -218,14 +218,14 @@ func (m *ProviderManager) initProvider(ctx context.Context, name string, entry P
 		"env", entry.Env,
 		"functions", len(functionIDs))
 
-	// 注册：providerID=serviceID, serviceID=serviceID, addr=""（临时）。
-	// scope 必须随 Instance.Metadata 下发（upstream buildProviders 只认
-	// metadata 的 gameId/env 键组装 AgentProcess），否则服务端
-	// validateProviderScope 硬切规则把空 scope 判为 provider_scope_mismatch。
-	// providers.yaml 未显式声明 scope 时不回退继承 agent 自身 scope
-	//（作用域规范 §14：provider 必须显式携带 scope）。
-	// 用户自报元数据（entry.metadata，#10/#27①）经统一合并入口并入：
-	// 保留键剥离并告警、空键跳过，其余原样上报。
+	// Registration: providerID=serviceID, serviceID=serviceID, addr="" (temporary).
+	// scope must be delivered via Instance.Metadata (upstream buildProviders only reads
+	// the gameId/env keys in metadata to assemble AgentProcess), otherwise the server's
+	// validateProviderScope hard-cut rule treats an empty scope as provider_scope_mismatch.
+	// When providers.yaml does not explicitly declare scope, do not fall back to inheriting the agent's own scope
+	// (scope spec §14: a provider must carry scope explicitly).
+	// User-reported metadata (entry.metadata, #10/#27①) is merged via the unified merge entry:
+	// reserved keys are stripped with a warning, empty keys skipped, everything else reported as-is.
 	instanceMetadata, warnings := agent.MergeUserProviderMetadata(map[string]string{
 		"gameId": strings.TrimSpace(entry.GameID),
 		"env":    strings.TrimSpace(entry.Env),
@@ -434,10 +434,10 @@ type ProviderEntry struct {
 	Type    string `yaml:"type"`
 	GameID  string `yaml:"game_id"` // Game ID for game/environment scoping
 	Env     string `yaml:"env"`     // Logical environment (prod/dev/staging)
-	// Metadata 是该 provider 实例的用户自报元数据（serverId 等多 KV，
-	// OPEN-ISSUES #10/#27①）：随 Instance.Metadata 上报 server，供
-	// sdk-distribution 展示/过滤与 meta-options 聚合。保留键（sdkLanguage/
-	// sdkVersion/sdkName/gameId/env 等）在加载时剥离并告警，不覆盖平台语义。
+	// Metadata is user-reported metadata for this provider instance (multiple KVs such as serverId,
+	// OPEN-ISSUES #10/#27①): reported to the server via Instance.Metadata for
+	// sdk-distribution display/filtering and meta-options aggregation. Reserved keys (sdkLanguage/
+	// sdkVersion/sdkName/gameId/env, etc.) are stripped with a warning at load time and never override platform semantics.
 	Metadata map[string]string      `yaml:"metadata"`
 	Config   map[string]interface{} `yaml:"config"`
 }

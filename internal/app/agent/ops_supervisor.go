@@ -9,7 +9,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// 超限标记（SupervisedProcessSnapshot.flags 闭集）。
+// Out-of-limit markers (closed set of SupervisedProcessSnapshot.flags).
 const (
 	flagMemOverLimit = "mem_over_limit"
 	flagCPUOverLimit = "cpu_over_limit"
@@ -20,9 +20,9 @@ const (
 // per metrics interval; results are also cached on each managedProcess so
 // ListProcesses can expose the latest resource values without re-sampling.
 //
-// 与 ListProcesses 的口径差：快照覆盖「配置面 ∪ 实例面」——配置了但从未
-// 启动的进程也以 STOPPED 出现（面板能看到完整配置面），ListProcesses 仍
-// 只列已物化的实例（既有语义，见 TestOpsServerStart_SkipsNonAutoRestartV9）。
+// Difference in scope from ListProcesses: snapshots cover "configured set ∪ materialized set" — processes that are configured but were never
+// started also appear as STOPPED (the panel sees the full configured set), while ListProcesses still
+// lists only materialized instances (existing semantics, see TestOpsServerStart_SkipsNonAutoRestartV9).
 func (s *OpsServer) SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapshot {
 	s.mu.RLock()
 	procs := make([]*managedProcess, 0, len(s.processes)+len(s.config.ManagedProcesses))
@@ -33,7 +33,7 @@ func (s *OpsServer) SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapsh
 	}
 	for name, cfg := range s.config.ManagedProcesses {
 		if !seen[name] {
-			// 只读合成条目：不写回 s.processes（物化仍由 StartProcess/Start 负责）。
+			// Read-only synthetic entry: do not write back to s.processes (materialization remains StartProcess/Start's job).
 			procs = append(procs, &managedProcess{
 				name:   name,
 				config: cfg,
@@ -56,20 +56,20 @@ func (s *OpsServer) SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapsh
 			LastEventUnix:   p.lastEventUnix,
 			SnapshotProfile: p.config.SnapshotProfile,
 			Kind:            p.config.EffectiveKind(),
-			// §10.4 指纹：spawn 时缓存的运行实例二进制 sha256（空=未运行/未计算）。
+			// §10.4 fingerprint: cached at spawn, running instance binary sha256 (empty = not running/not computed).
 			Fingerprint: p.fingerprint,
 		}
 		if p.config.EffectiveKind() == ManagedKindProbeAdapter {
 			snap.AdapterId = strings.TrimSpace(p.config.AdapterID)
 		}
-		// §10.6 调度状态事前可见：下一次定时触发时间与动作随快照上行。
-		// scheds 构造期编译后只读，无需 p.mu。
+		// §10.6 schedule state visible in advance: next scheduled trigger time and action ride along with the snapshot.
+		// scheds is compiled at construction and read-only afterwards, so p.mu is unnecessary.
 		if entries := s.scheds[p.name]; len(entries) > 0 {
 			if nextAt, nextAction := nextScheduleEntry(entries, now); !nextAt.IsZero() {
 				snap.NextScheduleAtUnix = nextAt.Unix()
 				snap.NextScheduleAction = nextAction
 			}
-			// §10.2 调度暂停：窗口内冻结 cron 触发，暂停态随快照上行走面板。
+			// §10.2 schedule pause: freezes cron triggers within the window; the paused state rides along with the snapshot to the panel.
 			if s.isSchedulePaused(p.name) {
 				snap.ScheduleSuspended = true
 			}
@@ -84,8 +84,8 @@ func (s *OpsServer) SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapsh
 				sampleProcessResources(p, snap)
 			}
 			snap.Flags = supervisorFlags(p.config, snap.RssBytes, snap.CpuPercent)
-			// resource_over_limit 只在标记首次出现（上升沿）时落事件；
-			// 持续超限不刷屏，降回后再超限才重新上报。
+			// resource_over_limit only records an event when the marker first appears (rising edge);
+			// sustained over-limit does not flood, and re-reporting happens only after it drops back and exceeds again.
 			pendingEvents = risingEdgeFlagEvents(p, snap.Flags, snap.RssBytes)
 		}
 		if p.state == opsv1.ProcessState_PROCESS_STATE_BACKOFF && p.nextRestartAt != nil {
@@ -94,7 +94,7 @@ func (s *OpsServer) SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapsh
 		if p.state == opsv1.ProcessState_PROCESS_STATE_BROKEN {
 			snap.Flags = append(snap.Flags, flagBreakerTripped)
 		}
-		// 缓存最新采样，供 ListProcesses 展示（RPC 路径不再触发 /proc 读取）。
+		// Cache the latest sample for ListProcesses display (the RPC path no longer triggers /proc reads).
 		p.lastRSS = snap.RssBytes
 		p.lastCPU = snap.CpuPercent
 		p.lastFlags = snap.Flags
@@ -154,8 +154,8 @@ func sampleProcessResources(p *managedProcess, snap *opsv1.SupervisedProcessSnap
 	if mi, err := p.proc.MemoryInfo(); err == nil && mi != nil {
 		snap.RssBytes = int64(mi.RSS)
 	}
-	// v4 的 CPUPercent 无 interval 参数：首次调用报进程启动以来的均值，
-	// 之后按同一句柄的上次调用做区间差分。
+	// v4 CPUPercent has no interval parameter: the first call reports the average since process start,
+	// later calls diff against the previous call on the same handle.
 	if cp, err := p.proc.CPUPercent(); err == nil {
 		snap.CpuPercent = cp
 	}

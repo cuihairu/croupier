@@ -38,30 +38,30 @@ type OpsServer struct {
 	// Managed process tracking
 	processes map[string]*managedProcess
 
-	// supLog 是监管事件环+轮转文件（S2 双通道的 agent 侧 truth）。
+	// supLog is the supervisor event ring plus rotated files (the agent-side truth of the S2 dual channel).
 	supLog *supervisorEventLog
 
-	// desired 受管进程管理状态（§10.3 管理状态面）：运维手动 start/stop 的
-	// 期望跨 agent 重启保留，开机自启不再误启被主动停掉的进程。
+	// desired is the managed-process management state (§10.3 management state surface): the operator's manual start/stop
+	// desire survives agent restarts, and boot autostart no longer wrongly starts a process that was intentionally stopped.
 	desired *desiredStateStore
 
-	// schedPause 调度暂停状态（§10.2 暂停与恢复，暂停对象=调度）：运维维护
-	// 窗口的 cron 冻结意图，跨 agent 重启保留；scheduleTick 跳过暂停进程。
+	// schedPause is the schedule pause state (§10.2 pause and resume; the pause subject is the schedule): the operator's
+	// cron freeze intent for a maintenance window survives agent restarts; scheduleTick skips paused processes.
 	schedPause *schedulePauseStore
 
-	// 调度状态（§10.6）：scheds 构造期编译（config 构造后不变，快照与循环
-	// 共读）；schedStop 由 Stop 关闭；schedFired 只属调度循环 goroutine；
-	// schedTick 缺省 30s（测试钩子，直接驱动 scheduleTick 时拉长）。
+	// Schedule state (§10.6): scheds is compiled at construction time (unchanged after config construction; read by both snapshots and
+	// the loop); schedStop is closed by Stop; schedFired belongs only to the schedule loop goroutine;
+	// schedTick defaults to 30s (a test hook, lengthened when driving scheduleTick directly).
 	scheds     map[string][]processScheduleEntry
 	schedStop  chan struct{}
 	schedFired map[string]string
 	schedTick  time.Duration
 
-	// updateStabilityWindow 更新稳定性窗口（§10.4）：缺省 5s（零值走缺省常量，
-	// 测试注入短窗口）。
+	// updateStabilityWindow is the update stability window (§10.4): defaults to 5s (the zero value uses the default constant;
+	// tests inject a short window).
 	updateStabilityWindow time.Duration
 
-	// hintOnce 保证 core_pattern 只读提示（S3 中档）只发一次。
+	// hintOnce ensures the core_pattern read-only hint (S3 medium tier) is emitted only once.
 	hintOnce sync.Once
 }
 
@@ -75,31 +75,31 @@ type managedProcess struct {
 	lastStart *timestamppb.Timestamp
 	config    ManagedProcessConfig
 	stopCh    chan struct{}
-	// waitDone 由 monitorProcess 在 cmd.Wait() 返回后关闭——
-	// Wait 的唯一属主是 monitorProcess；stopProcess 杀进程后等它收尸，
-	// 消除并发双 Wait 的 DATA RACE。
+	// waitDone is closed by monitorProcess after cmd.Wait() returns —
+	// monitorProcess is the sole owner of Wait; after killing the process stopProcess waits for it to reap it,
+	// eliminating the concurrent double-Wait DATA RACE.
 	waitDone chan struct{}
-	// supervisor 采样缓存与 gopsutil 句柄（CPUPercent 依赖同一句柄做
-	// 区间差分）。均由 p.mu 保护。
+	// supervisor sampling cache and gopsutil handle (CPUPercent relies on the same handle for
+	// interval differencing). Both are protected by p.mu.
 	proc      *process.Process
 	lastRSS   int64
 	lastCPU   float64
 	lastFlags []string
-	// S2 监管状态机字段（p.mu 保护）：consecutiveFails 是连续失败计数
-	// （存活超过退避封顶即清零）；nextRestartAt 是 BACKOFF 态的下次拉起
-	// 时刻；lastEventUnix/lastSampleUnix 供快照的 last_event_unix 与
-	// 事件上下文 last_heartbeat 使用。
+	// S2 supervisor state machine fields (protected by p.mu): consecutiveFails is the consecutive failure count
+	// (reset once survival exceeds the backoff cap); nextRestartAt is the next launch time
+	// in the BACKOFF state; lastEventUnix/lastSampleUnix feed the snapshot's last_event_unix and
+	// the event context's last_heartbeat.
 	consecutiveFails int
 	nextRestartAt    *time.Time
 	supervisor       *processcore.SupervisorState
 	lastEventUnix    int64
 	lastSampleUnix   int64
-	// snapshotDir 是本实例的崩溃快照目录（S3 轻档，startProcess 时建），
-	// 建目录失败为空串（env 档开关仍注入，只是无落盘位置）。
+	// snapshotDir is this instance's crash snapshot directory (S3 light tier, created at startProcess);
+	// if directory creation fails it is an empty string (the env-tier switch is still injected, just with no on-disk location).
 	snapshotDir string
-	// fingerprint 是本实例启动时二进制的 sha256（§10.4 指纹硬要求）。spawn 时
-	// 算一次并缓存：运行中实例仍跑旧 inode，文件被换走后本字段仍反映进程实际
-	// 运行的内容；空串=未运行或内容读不到（未运行实例的快照字段为空）。
+	// fingerprint is the sha256 of the binary when this instance started (§10.4 hard fingerprint requirement). It is computed once at spawn and cached:
+	// a running instance still executes the old inode, so after the file is replaced this field still reflects what the process is actually
+	// running; empty string = not running or content unreadable (the snapshot field is empty for non-running instances).
 	fingerprint string
 	mu          sync.RWMutex
 }

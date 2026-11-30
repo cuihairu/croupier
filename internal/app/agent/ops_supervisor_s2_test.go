@@ -1,6 +1,6 @@
-// S2 supervisor 测试：退避序列/封顶、熔断闭集、退避等待可打断、事件环与
-// 轮转文件、ReadTail 截断对齐、oom 启发式边界、状态机端到端（检测→退避→
-// 自动拉起→熔断）。
+// S2 supervisor tests: backoff sequence/cap, breaker closed-set, interruptible backoff wait, event ring and
+// rotation file, ReadTail truncation alignment, oom heuristic bounds, state machine end-to-end (detect → backoff →
+// auto-restart → breaker).
 package agent
 
 import (
@@ -21,7 +21,7 @@ func newS2TestServer(t *testing.T, cfg *OpsConfig) *OpsServer {
 	cfg.AllowRestart = true
 	cfg.SupervisorLog = SupervisorLogConfig{Dir: t.TempDir()}
 	if cfg.SnapshotDir == "" {
-		cfg.SnapshotDir = t.TempDir() // S3 快照目录不落测试工作目录
+		cfg.SnapshotDir = t.TempDir() // the S3 snapshot directory does not land in the test working directory
 	}
 	s := NewOpsServer(cfg, "a", "v", nil)
 	t.Cleanup(func() {
@@ -85,13 +85,13 @@ func TestSupervisorEventLogEmitAndRing(t *testing.T) {
 	assert.Equal(t, int64(2), b.Seq)
 	assert.NotZero(t, a.TsUnix)
 
-	// EventsSince 增量语义（严格大于）。
+	// EventsSince incremental semantics (strictly greater than).
 	assert.Len(t, log.EventsSince(0), 2)
 	assert.Len(t, log.EventsSince(1), 1)
 	assert.Equal(t, int64(2), log.EventsSince(1)[0].Seq)
 	assert.Empty(t, log.EventsSince(2))
 
-	// 轮转文件落盘为 JSON lines。
+	// the rotation file is written to disk as JSON lines.
 	content, name, truncated, err := log.ReadTail(1 << 20)
 	require.NoError(t, err)
 	assert.False(t, truncated)
@@ -107,7 +107,7 @@ func TestSupervisorEventLogRingCap(t *testing.T) {
 	}
 	evs := log.EventsSince(0)
 	assert.Len(t, evs, supervisorEventRingSize)
-	// 环保留最新：首条 seq 应是 11。
+	// the environment keeps the latest: the first seq should be 11.
 	assert.Equal(t, int64(11), evs[0].Seq)
 	assert.Equal(t, int64(supervisorEventRingSize+10), evs[len(evs)-1].Seq)
 }
@@ -115,7 +115,7 @@ func TestSupervisorEventLogRingCap(t *testing.T) {
 func TestSupervisorLogReadTailTruncation(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "supervisor.log")
-	// 手写多行 JSON，验证尾部截断对齐到行首。
+	// hand-written multi-line JSON, verify that tail truncation aligns to line start.
 	lines := ""
 	for i := 0; i < 50; i++ {
 		lines += `{"seq":` + string(rune('0'+i%10)) + `,"event":"x"}` + "\n"
@@ -127,14 +127,14 @@ func TestSupervisorLogReadTailTruncation(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, truncated)
 	assert.Equal(t, "supervisor.log", name)
-	// 截断后每行必须是完整 JSON 行（行首对齐）。
+	// after truncation each line must be a complete JSON line (line-start aligned).
 	require.NotEmpty(t, content)
 	assert.Equal(t, byte('{'), content[0])
 	assert.Equal(t, byte('\n'), content[len(content)-1])
 	for _, ln := range splitJSONLines(content) {
 		assert.True(t, len(ln) > 0 && ln[0] == '{' && ln[len(ln)-1] == '}')
 	}
-	// 小文件不截断。
+	// small files are not truncated.
 	full, _, tr, err := log.ReadTail(1 << 20)
 	require.NoError(t, err)
 	assert.False(t, tr)
@@ -159,8 +159,8 @@ func TestSupervisorLogReadTailEmptyFile(t *testing.T) {
 	assert.Empty(t, content)
 }
 
-// TestSuperviseExitBreakerTrips 走完整状态机：命令立刻以非零码退出、
-// autoRestart 开、熔断阈值 2、退避极小——两轮退避拉起后熔断为 BROKEN。
+// TestSuperviseExitBreakerTrips runs the full state machine: the command exits immediately with a nonzero code,
+// autoRestart on, breaker threshold 2, backoff minimal — after two backoff restarts the breaker trips to BROKEN.
 func TestSuperviseExitBreakerTrips(t *testing.T) {
 	s := newS2TestServer(t, &OpsConfig{
 		ManagedProcesses: map[string]ManagedProcessConfig{
@@ -179,13 +179,13 @@ func TestSuperviseExitBreakerTrips(t *testing.T) {
 	broken := waitProcessState(t, s, "boom", opsv1.ProcessState_PROCESS_STATE_BROKEN, 5*time.Second)
 	assert.GreaterOrEqual(t, broken.RestartCount, int32(1))
 
-	// BROKEN 快照 flags 恒带 breaker_tripped。
+	// BROKEN snapshot flags always carry breaker_tripped.
 	snap := s.SampleSupervisedProcesses()
 	require.Len(t, snap, 1)
 	assert.Contains(t, snap[0].Flags, flagBreakerTripped)
 	assert.Equal(t, int64(0), snap[0].NextRestartAtUnix)
 
-	// 事件序列：detect_down 首条、breaker_tripped 末条、seq 单调连续。
+	// event sequence: detect_down first, breaker_tripped last, seq monotonically consecutive.
 	evs := s.SupervisorEventsSince(0)
 	require.NotEmpty(t, evs)
 	assert.Equal(t, supervisorEventDetectDown, evs[0].Event)
@@ -198,8 +198,8 @@ func TestSuperviseExitBreakerTrips(t *testing.T) {
 	assert.Contains(t, evs[1].Event, supervisorEventAutoRestart)
 }
 
-// TestSuperviseExitAutoRestartSequence 命令启动即退、不熔断：断言
-// detect_down → auto_restart 事件成对出现、restarts 递增。
+// TestSuperviseExitAutoRestartSequence exits on startup without a breaker trip: assert
+// detect_down → auto_restart events appear in pairs, restarts increment.
 func TestSuperviseExitAutoRestartSequence(t *testing.T) {
 	s := newS2TestServer(t, &OpsConfig{
 		ManagedProcesses: map[string]ManagedProcessConfig{
@@ -231,8 +231,8 @@ func TestSuperviseExitAutoRestartSequence(t *testing.T) {
 	assert.True(t, sawAuto)
 }
 
-// TestSuperviseExitBackoffOutsideLock 断言退避窗口内状态为 BACKOFF 且
-// next_restart_at 已排程——等待发生在锁外，读路径不被阻塞。
+// TestSuperviseExitBackoffOutsideLock asserts the state is BACKOFF within the backoff window and
+// next_restart_at is scheduled — the wait happens outside the lock, so the read path is not blocked.
 func TestSuperviseExitBackoffOutsideLock(t *testing.T) {
 	s := newS2TestServer(t, &OpsConfig{
 		ManagedProcesses: map[string]ManagedProcessConfig{
@@ -247,14 +247,14 @@ func TestSuperviseExitBackoffOutsideLock(t *testing.T) {
 	})
 	require.NoError(t, s.Start())
 
-	// 退避窗口 2s，1.5s 内应观测到 BACKOFF + NextRestartAtUnix>0。
+	// with a 2s backoff window, within 1.5s BACKOFF + NextRestartAtUnix>0 should be observed.
 	p := waitProcessState(t, s, "slow", opsv1.ProcessState_PROCESS_STATE_BACKOFF, 1500*time.Millisecond)
 	assert.Greater(t, p.NextRestartAtUnix, int64(0))
 	stopManaged(t, s, "slow")
 }
 
-// TestSuperviseExitManualStopSuppressesRestart 手动 stop 后实例退出不再拉起：
-// stopCh 短路在 detect_down 之前生效。
+// TestSuperviseExitManualStopSuppressesRestart after a manual stop the instance exits and is not restarted:
+// the stopCh short-circuit takes effect before detect_down.
 func TestSuperviseExitManualStopSuppressesRestart(t *testing.T) {
 	s := newS2TestServer(t, &OpsConfig{
 		ManagedProcesses: map[string]ManagedProcessConfig{
@@ -274,7 +274,7 @@ func TestSuperviseExitManualStopSuppressesRestart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_STOPPED, procs.Processes[0].State)
 
-	// 给状态机留出误拉起的窗口，再确认没有 auto_restart 且停在 STOPPED。
+	// give the state machine a window for a spurious restart, then confirm there is no auto_restart and it stays STOPPED.
 	time.Sleep(300 * time.Millisecond)
 	for _, ev := range s.SupervisorEventsSince(0) {
 		assert.NotEqual(t, supervisorEventAutoRestart, ev.Event)
@@ -284,8 +284,8 @@ func TestSuperviseExitManualStopSuppressesRestart(t *testing.T) {
 	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_STOPPED, procs.Processes[0].State)
 }
 
-// TestManualStartResetsBreaker BROKEN 态人工 Start 复位成功判定路径：换长驻
-// 命令后进程回到 RUNNING，manual_start 事件落环。
+// TestManualStartResetsBreaker manual Start in BROKEN state resets the success-decision path: swap in a long-lived
+// command and the process returns to RUNNING, the manual_start event lands in the ring.
 func TestManualStartResetsBreaker(t *testing.T) {
 	dir := t.TempDir()
 	s := NewOpsServer(&OpsConfig{
@@ -307,7 +307,7 @@ func TestManualStartResetsBreaker(t *testing.T) {
 	require.NoError(t, s.Start())
 	waitProcessState(t, s, "rebuilt", opsv1.ProcessState_PROCESS_STATE_BROKEN, 5*time.Second)
 
-	// 人工拉起换成不退出的命令。
+	// manual restart swaps in a command that does not exit.
 	s.mu.RLock()
 	p := s.processes["rebuilt"]
 	s.mu.RUnlock()

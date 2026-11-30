@@ -1,9 +1,9 @@
 package agent
 
-// 调度暂停状态持久化（agent-supervisor-design §10.2 暂停与恢复，暂停对象=调度）：
-// 运维对某进程的 cron 调度意图是「维护窗口内不要触发」，与期望状态同源（supervisor
-// 日志目录内落盘），跨 agent 重启保留。文件缺失/损坏 fail-open 空映射（缺省不暂停，
-// 宁可不拦误触发，不因状态文件坏了拒绝装配），原子写 tmp+rename。
+// Schedule pause state persistence (agent-supervisor-design §10.2 pause and resume; the pause subject is the schedule):
+// the operator's intent for a process's cron schedule is "do not fire during the maintenance window", stored with the same source as desired state (on disk under the supervisor
+// log directory) and preserved across agent restarts. A missing/corrupt file fail-opens to an empty map (not paused by default;
+// rather than block a mistaken firing, refuse to wire up because the state file is bad), with atomic tmp+rename writes.
 
 import (
 	"context"
@@ -18,19 +18,19 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// schedulePauseStateFile 调度暂停状态落盘文件名（supervisor 日志目录内）。
+// schedulePauseStateFile is the on-disk filename for schedule pause state (inside the supervisor log directory).
 const schedulePauseStateFile = "schedule_pause_state.json"
 
-// schedulePauseStore name → 调度是否暂停（true=暂停触发）。缺记录视为未暂停；
-// 文件缺失/损坏整体 fail-open 回空映射。
+// schedulePauseStore maps name -> whether the schedule is paused (true = firing suspended). A missing record means not paused;
+// a missing/corrupt file fail-opens to an empty map as a whole.
 type schedulePauseStore struct {
 	mu    sync.Mutex
 	path  string
 	pause map[string]bool
 }
 
-// newSchedulePauseStore 读取落盘暂停状态。目录解析与 supervisor 事件日志同源
-// （SupervisorLogConfig.Dir，空回 logs/supervisor）。
+// newSchedulePauseStore reads the persisted pause state. Directory resolution shares the same source as the supervisor event log
+// (SupervisorLogConfig.Dir; empty falls back to logs/supervisor).
 func newSchedulePauseStore(cfg SupervisorLogConfig) *schedulePauseStore {
 	dir := strings.TrimSpace(cfg.Dir)
 	if dir == "" {
@@ -41,7 +41,7 @@ func newSchedulePauseStore(cfg SupervisorLogConfig) *schedulePauseStore {
 		pause: map[string]bool{},
 	}
 	if raw, err := os.ReadFile(s.path); err == nil {
-		// 损坏文件 fail-open：空映射 + 告警，不阻断装配。
+		// A corrupt file fail-opens: empty map + warning, without blocking wiring.
 		if err := json.Unmarshal(raw, &s.pause); err != nil {
 			s.pause = map[string]bool{}
 			slog.Warn("managed process schedule pause state file corrupted; ignoring",
@@ -51,7 +51,7 @@ func newSchedulePauseStore(cfg SupervisorLogConfig) *schedulePauseStore {
 	return s
 }
 
-// Paused 返回某进程的调度是否暂停；ok=false 表示从无记录（视同未暂停）。
+// Paused reports whether a process's schedule is paused; ok=false means there was no record (treated as not paused).
 func (s *schedulePauseStore) Paused(name string) (paused, ok bool) {
 	if s == nil {
 		return false, false
@@ -62,8 +62,8 @@ func (s *schedulePauseStore) Paused(name string) (paused, ok bool) {
 	return v, ok
 }
 
-// SetPaused 更新并落盘暂停状态。落盘失败仅告警不回错——暂停状态是持久性
-// 提示，操作本身已成功，不因写盘失败回滚暂停/恢复。
+// SetPaused updates and persists the pause state. A persistence failure only warns and does not return an error — pause state is a persistence
+// hint and the operation itself already succeeded; a write failure does not roll back the pause/resume.
 func (s *schedulePauseStore) SetPaused(name string, paused bool) {
 	if s == nil || strings.TrimSpace(name) == "" {
 		return
@@ -80,7 +80,7 @@ func (s *schedulePauseStore) SetPaused(name string, paused bool) {
 		slog.Warn("managed process schedule pause state dir create failed", "path", s.path, "error", err)
 		return
 	}
-	// 原子写：临时文件 + rename，避免半截 JSON 被下次启动当损坏忽略。
+	// Atomic write: temporary file + rename, so a half-written JSON is not ignored as corrupt on the next start.
 	tmp := s.path + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		slog.Warn("managed process schedule pause state write failed", "path", s.path, "error", err)
@@ -92,7 +92,7 @@ func (s *schedulePauseStore) SetPaused(name string, paused bool) {
 	}
 }
 
-// String 调试面。
+// String is the debug surface.
 func (s *schedulePauseStore) String() string {
 	if s == nil {
 		return "<nil schedule pause state>"
@@ -103,9 +103,9 @@ func (s *schedulePauseStore) String() string {
 }
 
 // SetSchedulePause suspends or resumes the declared schedule firing for one
-// managed process (§10.2 暂停与恢复，暂停对象=调度). 与手动 start/stop 同双闸
-// （Enabled+AllowRestart）——暂停调度是远程运维意图，不改进程运行态；进程
-// 未物化（无运行实例）也允许暂停（暂停意图只随 cron 生效）。
+// managed process (§10.2 pause and resume; the pause subject is the schedule). Shares the same double gate as manual start/stop
+// (Enabled+AllowRestart) — pausing the schedule is a remote ops intent and does not change process runtime state; a process
+// that is not materialized (no running instance) may still be paused (the pause intent only takes effect with cron).
 func (s *OpsServer) SetSchedulePause(ctx context.Context, req *opsv1.SchedulePauseRequest) (*opsv1.SchedulePauseResponse, error) {
 	if !s.config.Enabled || !s.config.AllowRestart {
 		return nil, fmt.Errorf("ops restart is not enabled")
@@ -123,7 +123,7 @@ func (s *OpsServer) SetSchedulePause(ctx context.Context, req *opsv1.SchedulePau
 
 	s.schedPause.SetPaused(name, req.GetSuspend())
 
-	// 事件归属到实例时间戳（p 可空——未物化实例的暂停同样留痕）。
+	// Events are attributed to the instance timestamp (p may be nil — a pause on a non-materialized instance still leaves a trace).
 	s.mu.RLock()
 	p, _ := s.processes[name]
 	s.mu.RUnlock()
@@ -144,7 +144,7 @@ func (s *OpsServer) SetSchedulePause(ctx context.Context, req *opsv1.SchedulePau
 	}, nil
 }
 
-// isSchedulePaused 报告进程调度是否处于暂停态（schedPause 为 nil 视为未暂停）。
+// isSchedulePaused reports whether a process's schedule is paused (a nil schedPause is treated as not paused).
 func (s *OpsServer) isSchedulePaused(name string) bool {
 	if s.schedPause == nil {
 		return false

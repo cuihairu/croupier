@@ -1,13 +1,13 @@
 package agent
 
-// coverage_k_test.go 补齐本包剩余未覆盖分支：
-//   - ProviderManager.Close 汇报 provider 关闭错误（注入 fake provider）
-//   - App.Stop 中 telemetry.Shutdown 失败告警（二次 Shutdown 触发 reader 已关闭）
-//   - invokeExternalPlatformFunction proto 模式 Marshal 失败（非法 UTF-8 错误串）
-//   - discoverExternalPlatformFunctions 对碰撞 FunctionID 的去重
-//   - updateLoop 去抖定时器已触发时的排水分支
-//   - heartbeatLoop 恢复后 re-register 失败告警
-//   - syncOnce 组装请求期间客户端被置空（dynamicLabels 钩子翻转 client）
+// coverage_k_test.go fills the remaining uncovered branches in this package:
+//   - ProviderManager.Close reports provider close errors (inject a fake provider)
+//   - telemetry.Shutdown failure alert in App.Stop (a second Shutdown triggers reader already closed)
+//   - invokeExternalPlatformFunction proto mode Marshal failure (invalid UTF-8 error string)
+//   - discoverExternalPlatformFunctions dedup of colliding FunctionIDs
+//   - updateLoop drain branch when the debounce timer has already fired
+//   - heartbeatLoop re-register failure alert after recovery
+//   - syncOnce client nulled while assembling the request (the dynamicLabels hook flips the client)
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 	externalv1 "github.com/cuihairu/croupier/pkg/pb/croupier/external/v1"
 )
 
-// --- provider.go: Close 汇报 provider 关闭错误 ---
+// --- provider.go: Close reports provider close errors ---
 
 type closeFailProviderK struct {
 	closeErr error
@@ -50,11 +50,11 @@ func TestProviderManagerClosePropagatesProviderError_K(t *testing.T) {
 	assert.Contains(t, err.Error(), "close failed k")
 	assert.Empty(t, m.providers, "Close should drop all provider entries")
 
-	// 二次 Close：providers 已清空，返回 nil。
+	// second Close: providers already cleared, returns nil.
 	assert.NoError(t, m.Close())
 }
 
-// --- app.go: Stop 中 telemetry 关闭失败仅告警 ---
+// --- app.go: telemetry close failure in Stop only alerts ---
 
 func TestAppStopTelemetryShutdownFailureLogged_K(t *testing.T) {
 	svc, err := telemetry.NewGameTelemetryService(telemetry.TelemetryConfig{
@@ -65,8 +65,8 @@ func TestAppStopTelemetryShutdownFailureLogged_K(t *testing.T) {
 	}, nil)
 	require.NoError(t, err)
 
-	// 首次 Shutdown 正常完成；第二次（App.Stop 内）会命中
-	// meter reader 已关闭的错误路径——App.Stop 只记日志不返回错误。
+	// first Shutdown completes normally; the second (inside App.Stop) hits
+	// the meter-reader-already-closed error path — App.Stop only logs and returns no error.
 	_ = svc.Shutdown(context.Background())
 
 	a := New("", "agent-k-telemetry")
@@ -74,7 +74,7 @@ func TestAppStopTelemetryShutdownFailureLogged_K(t *testing.T) {
 	a.Stop()
 }
 
-// --- extension_external_bridge.go: proto 模式响应 Marshal 失败 ---
+// --- extension_external_bridge.go: proto mode response Marshal failure ---
 
 func TestInvokeExternalPlatformFunctionProtoModeMarshalFailure_K(t *testing.T) {
 	raw, err := proto.Marshal(&externalv1.CallPlatformRequest{
@@ -83,8 +83,8 @@ func TestInvokeExternalPlatformFunctionProtoModeMarshalFailure_K(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// proto3 string 字段含非法 UTF-8 时 proto.Marshal 报错，
-	// 以此触发 proto 模式响应序列化失败分支。
+	// when a proto3 string field contains invalid UTF-8, proto.Marshal errors,
+	// triggering the proto mode response serialization-failure branch.
 	resp, handled, err := invokeExternalPlatformFunction(context.Background(), "external.quicksdk.day_report", raw,
 		func(context.Context, string, string, []byte) ([]byte, error) {
 			return nil, errors.New(string([]byte{0xff, 0xfe, 0xfd}))
@@ -95,11 +95,11 @@ func TestInvokeExternalPlatformFunctionProtoModeMarshalFailure_K(t *testing.T) {
 	assert.Contains(t, err.Error(), "invalid UTF-8")
 }
 
-// --- app.go: discoverExternalPlatformFunctions 对碰撞 FunctionID 去重 ---
+// --- app.go: discoverExternalPlatformFunctions dedup of colliding FunctionIDs ---
 
 func TestDiscoverExternalPlatformFunctionsDeduplicatesCollidingIDs_K(t *testing.T) {
-	// provider "alpha" 的操作 "beta.gamma" 与 provider "alpha.beta" 的操作
-	// "gamma" 生成相同 FunctionID（SanitizeKey 允许点号）→ 第二个被 seen 去重。
+	// the operation "beta.gamma" of provider "alpha" and the operation
+	// "gamma" of provider "alpha.beta" generate the same FunctionID (SanitizeKey allows dots) → the second is deduped by seen.
 	item := RuntimeInstallation{
 		ExtensionID:    "croupier.external-platform",
 		ReleaseVersion: "1.0.0",
@@ -124,8 +124,8 @@ func TestDiscoverExternalPlatformFunctionsDeduplicatesCollidingIDs_K(t *testing.
 	out := discoverExternalPlatformFunctions(item)
 	require.Len(t, out, 1, "colliding function IDs must be deduplicated")
 	assert.Equal(t, "external.alpha.beta.gamma", out[0].FunctionID)
-	// DiscoverProviderOperations 返回 map，provider 遍历顺序随机——去重保留
-	// 哪个 provider 不确定，只断言胜者是两个碰撞源之一（组合自洽）。
+	// DiscoverProviderOperations returns a map; the provider iteration order is random — the dedup keeps
+	// which provider is not deterministic, only assert that the winner is one of the two collision sources (combination is self-consistent).
 	if out[0].Provider == "alpha" {
 		assert.Equal(t, "beta.gamma", out[0].Operation)
 	} else {
@@ -134,7 +134,7 @@ func TestDiscoverExternalPlatformFunctionsDeduplicatesCollidingIDs_K(t *testing.
 	}
 }
 
-// --- upstream.go: 心跳恢复后 re-register 失败 ---
+// --- upstream.go: heartbeat re-register failure after recovery ---
 
 type recoveryControlClientK struct {
 	mu          sync.Mutex
@@ -199,11 +199,11 @@ func (m *recoveryControlClientK) counts() (int, int) {
 }
 
 func TestUpstreamHeartbeatLoopRecoveryReRegisterFails_K(t *testing.T) {
-	// 心跳 #1 失败（连续失败计数 1 < 阈值 2，不触发重拨），
-	// 心跳 #2 成功 → 走“恢复后重新注册”分支；Register 永远失败 →
-	// re-register 失败告警。心跳 #3 成功且计数已归零（不再注册），
-	// 由于 heartbeatLoop 单线程顺序处理，观测到 #3 即证明 #2 分支（含
-	// syncWithRetry 200ms 退避与告警）已完整执行。
+	// heartbeat #1 fails (consecutive failure count 1 < threshold 2, no redial),
+	// heartbeat #2 succeeds → takes the "reregister after recovery" branch; Register always fails →
+	// re-register failure alert. heartbeat #3 succeeds and the count is back to zero (no further registration),
+	// because heartbeatLoop processes sequentially in a single thread, observing #3 proves the #2 branch (including
+	// the syncWithRetry 200ms backoff and alert) executed fully.
 	fake := &recoveryControlClientK{connected: true, failFirstHB: 1}
 	client := NewUpstreamClient("mock", "agent-k-hb", agentlocal.NewLocalStore(), nil)
 	client.setClient(fake)
@@ -219,14 +219,14 @@ func TestUpstreamHeartbeatLoopRecoveryReRegisterFails_K(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond, "recovery re-register attempt must run")
 }
 
-// --- upstream.go: syncOnce 组装期间客户端被置空 ---
+// --- upstream.go: client nulled during syncOnce assembly ---
 
 func TestUpstreamSyncOnceClientClearedWhileComposingLabels_K(t *testing.T) {
 	client := NewUpstreamClient("mock", "agent-k-nilflip", agentlocal.NewLocalStore(), nil)
 	client.setClient(&mockControlClientV9{connected: true})
 
-	// composeLabels 在两次 currentClient() 之间同步执行：
-	// 借 dynamicLabels 钩子翻转 client，覆盖第二次 nil 检查。
+	// composeLabels runs synchronously between the two currentClient() calls:
+	// flip the client via the dynamicLabels hook to cover the second nil check.
 	client.SetDynamicLabelsProvider(func() map[string]string {
 		client.setClient(nil)
 		return nil
@@ -237,7 +237,7 @@ func TestUpstreamSyncOnceClientClearedWhileComposingLabels_K(t *testing.T) {
 	assert.Contains(t, err.Error(), "not connected")
 }
 
-// --- upstream.go: updateLoop 去抖重置与到期 sync ---
+// --- upstream.go: updateLoop debounce reset and due sync ---
 
 func TestUpstreamUpdateLoopDebounceSyncs_K(t *testing.T) {
 	store := agentlocal.NewLocalStore()
@@ -248,10 +248,10 @@ func TestUpstreamUpdateLoopDebounceSyncs_K(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	// 确定性时序（原概率法灌 2 秒消息既慢又依赖 select 随机）：
-	// debounce=100ms。t0 第一条消息创建 timer；t0+10ms 第二条消息到达时
-	// timer 必未到期，select 只有 updateCh 就绪 → 必走 else 分支的
-	// stopAndResetTimer（重置去抖）；Reset 后 100ms 到期 → sync 执行。
+	// deterministic timing (the original probabilistic method of injecting 2s of messages was slow and depended on select randomness):
+	// debounce=100ms. at t0 the first message creates the timer; at t0+10ms the second message arrives and
+	// the timer must not have expired, so select only has updateCh ready → it must take the else branch
+	// stopAndResetTimer (reset the debounce); 100ms after Reset expires → sync runs.
 	client.updateCh = make(chan struct{}, 4)
 	go client.updateLoop(ctx, 100*time.Millisecond)
 

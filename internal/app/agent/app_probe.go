@@ -7,9 +7,9 @@ import (
 	"github.com/cuihairu/croupier/core/configsync"
 )
 
-// WithProbeConfig 配置声明式探针（`probe.targets[]`，R2）。校验失败即返回错误
-// 且不起装配——配置错却在运行期静默少探，等于把观测面悄悄关掉。targets 为
-// 空也起装配（R4：空静态集 = 只接 server 派生的 db 目标）。
+// WithProbeConfig configures declarative probes (`probe.targets[]`, R2). Validation failure returns an error
+// and skips assembly — silently probing less at runtime because of bad config would quietly disable the observability surface. An empty
+// targets list still assembles (R4: empty static set = only server-derived db targets are received).
 func (a *App) WithProbeConfig(cfg *ProbeConfig) error {
 	if a == nil || cfg == nil {
 		return nil
@@ -28,12 +28,12 @@ func (a *App) WithProbeConfig(cfg *ProbeConfig) error {
 		return err
 	}
 	a.probeManager = pm
-	// 正常态统计折进 metrics 批量面（§13.1：探测统计与系统指标同面捎带）。
+	// Fold normal-state statistics into the metrics batch surface (§13.1: probe statistics ride along with system metrics).
 	a.upstream.WithProbeSampler(pm)
 	return nil
 }
 
-// ProbeManager 返回已装配的探针面（未配置时 nil）。
+// ProbeManager returns the assembled probe surface (nil when not configured).
 func (a *App) ProbeManager() *ProbeManager {
 	if a == nil {
 		return nil
@@ -41,7 +41,7 @@ func (a *App) ProbeManager() *ProbeManager {
 	return a.probeManager
 }
 
-// startProbes 启动周期探测（每个目标一个 goroutine，随 ctx 取消退出）。
+// startProbes starts periodic probing (one goroutine per target, exits on ctx cancellation).
 func (a *App) startProbes(ctx context.Context) {
 	if a == nil || a.probeManager == nil {
 		return
@@ -49,8 +49,8 @@ func (a *App) startProbes(ctx context.Context) {
 	go a.probeManager.Start(ctx)
 }
 
-// startProbePolicy 启动采样策略下行轮询（probe.policy，§13.3 C）。未配置
-// 探针面时不启动；未就绪期间按本地配置间隔跑，策略到达后热更。
+// startProbePolicy starts the sampling policy downlink poll (probe.policy, §13.3 C). It does not start when the probe
+// surface is not configured; while not ready it runs at the locally configured interval, and hot-updates once the policy arrives.
 func (a *App) startProbePolicy(ctx context.Context) {
 	if a == nil || a.probeManager == nil || a.upstream == nil {
 		return
@@ -58,8 +58,8 @@ func (a *App) startProbePolicy(ctx context.Context) {
 	NewProbePolicyPuller(a.probeManager, a.fetchProbePolicy, configsync.DefaultInterval, nil).Start(ctx)
 }
 
-// fetchProbePolicy 采样策略拉取（经 control conn 的 MsgProbePolicyRequest；
-// version 空串 = 未发布，Puller 保持现状）。
+// fetchProbePolicy pulls the sampling policy (via MsgProbePolicyRequest on the control conn;
+// empty version = not published, Puller keeps the status quo).
 func (a *App) fetchProbePolicy(ctx context.Context) (*configsync.Versioned[string], error) {
 	resp, err := a.upstream.PullProbePolicy(ctx)
 	if err != nil {
@@ -68,8 +68,8 @@ func (a *App) fetchProbePolicy(ctx context.Context) (*configsync.Versioned[strin
 	return &configsync.Versioned[string]{Version: resp.GetVersion(), Payload: resp.GetPolicyJson()}, nil
 }
 
-// startProbeDBTargets 启动 db 探针目标下行轮询（R4：server 按
-// db_sources.owner_agent_id 归属派生；探测面未装配时不启动）。
+// startProbeDBTargets starts the db probe target downlink poll (R4: derived by the server from
+// db_sources.owner_agent_id ownership; does not start when the probe surface is not assembled).
 func (a *App) startProbeDBTargets(ctx context.Context) {
 	if a == nil || a.probeManager == nil || a.upstream == nil {
 		return
@@ -77,8 +77,8 @@ func (a *App) startProbeDBTargets(ctx context.Context) {
 	NewProbeDBTargetsPuller(a.probeManager, a.fetchProbeDBTargets, configsync.DefaultInterval, nil).Start(ctx)
 }
 
-// fetchProbeDBTargets db 目标拉取（经 control conn 的 MsgProbeDBTargetsRequest；
-// version = 目标集内容 hash，空集也有 hash）。
+// fetchProbeDBTargets pulls db targets (via MsgProbeDBTargetsRequest on the control conn;
+// version = content hash of the target set; even an empty set has a hash).
 func (a *App) fetchProbeDBTargets(ctx context.Context) (*configsync.Versioned[string], error) {
 	resp, err := a.upstream.PullProbeDBTargets(ctx)
 	if err != nil {

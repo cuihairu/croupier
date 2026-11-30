@@ -11,24 +11,24 @@ import (
 	"github.com/cuihairu/croupier/core/healthprobe"
 )
 
-// ProbePolicyFetch 采样策略下行拉取 seam（生产经 UpstreamClient.PullProbePolicy
-// 走 control conn；测试注入）。返回 version 空串 = 服务端未发布。
+// ProbePolicyFetch is the downlink fetch seam for the sampling policy (in production, via UpstreamClient.PullProbePolicy
+// over the control conn; injected in tests). An empty version string = the server has not published.
 type ProbePolicyFetch func(ctx context.Context) (*configsync.Versioned[string], error)
 
-// ProbePolicyPuller probe.policy 采样策略下行轮询（评审简档 §13.3 C）：
-// config_versions 资产 → server 按 agent 会话 scope 读 → agent 周期拉取 →
-// 热更生效（间隔函数读侧现取，下轮即跟随，无需重启探针）。
+// ProbePolicyPuller polls the probe.policy sampling policy downlink (review profile §13.3 C):
+// config_versions asset -> server reads by agent session scope -> agent polls periodically ->
+// hot-applied (the interval function is read fresh on each call, so the next round follows it without restarting probes).
 //
-// 降级语义（诚实标注）：拉取失败或策略解析失败一律保持最后已知策略；服务端
-// 未发布（空版本空内容）保持现状，不清空已生效的策略。
+// Degradation semantics (explicitly documented): fetch failures or policy parse failures always keep the last known policy; if the server
+// has not published (empty version and empty payload), keep the current state and do not clear the applied policy.
 type ProbePolicyPuller struct {
 	puller *configsync.Puller[string]
 	pm     *ProbeManager
 }
 
-// NewProbePolicyPuller 装配采样策略拉取器。interval<=0 取 configsync 默认
-// 30s。fetch 缺一 PullOnce 报错；探针面缺一等价于未发布（拉取直接归一为
-// 无下发，不算错误、不静默生效）。
+// NewProbePolicyPuller assembles the sampling-policy puller. interval<=0 uses the configsync default
+// of 30s. A missing fetch makes PullOnce fail; a missing probe surface is equivalent to not published (the pull normalizes directly to
+// no delivery, which is not an error and does not take effect silently).
 func NewProbePolicyPuller(pm *ProbeManager, fetch ProbePolicyFetch, interval time.Duration, log *slog.Logger) *ProbePolicyPuller {
 	if log == nil {
 		log = slog.Default()
@@ -46,7 +46,7 @@ func NewProbePolicyPuller(pm *ProbeManager, fetch ProbePolicyFetch, interval tim
 			if err != nil {
 				return nil, err
 			}
-			// 空版本空内容 = 服务端未发布：归一为无下发，不触发 apply/onApply。
+			// Empty version and empty payload = server has not published: normalize to no delivery, do not trigger apply/onApply.
 			if v != nil && v.Version == "" && strings.TrimSpace(v.Payload) == "" {
 				return nil, nil
 			}
@@ -65,8 +65,8 @@ func NewProbePolicyPuller(pm *ProbeManager, fetch ProbePolicyFetch, interval tim
 	return p
 }
 
-// Start 启动轮询（立即一轮 + 周期循环，ctx 取消退出）。探针面未装配时空转
-// 返回——没有探测就没有采样频率可言。
+// Start launches polling (one immediate round + periodic loop, exits on ctx cancellation). With no probe surface, it is a no-op
+// and returns -- without probes there is no sampling frequency to speak of.
 func (p *ProbePolicyPuller) Start(ctx context.Context) {
 	if p == nil || p.pm == nil {
 		return
@@ -74,7 +74,7 @@ func (p *ProbePolicyPuller) Start(ctx context.Context) {
 	p.puller.Start(ctx)
 }
 
-// PullOnce 执行一轮拉取与热生效；返回本轮是否实际应用了新版本与错误。
+// PullOnce performs one fetch and hot-apply round; it returns whether a new version was actually applied this round and any error.
 func (p *ProbePolicyPuller) PullOnce(ctx context.Context) (bool, error) {
 	if p == nil {
 		return false, fmt.Errorf("probe policy puller not initialized")
@@ -82,7 +82,7 @@ func (p *ProbePolicyPuller) PullOnce(ctx context.Context) (bool, error) {
 	return p.puller.PullOnce(ctx)
 }
 
-// LastVersion 最近一次生效的策略版本号（未生效过为空串）。
+// LastVersion returns the version of the last applied policy (empty string if never applied).
 func (p *ProbePolicyPuller) LastVersion() string {
 	if p == nil {
 		return ""
@@ -90,8 +90,8 @@ func (p *ProbePolicyPuller) LastVersion() string {
 	return p.puller.LastVersion()
 }
 
-// applyPolicy 校验并热更策略快照（与面板发布预检共用 core/healthprobe 解析
-// 真值——同款拒绝一份坏策略在两侧产生分歧）。空内容 = 未发布，保持现状。
+// applyPolicy validates and hot-applies the policy snapshot (it shares the core/healthprobe parser with the panel publish precheck
+// as the single source of truth -- the same rejection avoids divergent bad-policy handling on both sides). Empty payload = not published, keep current state.
 func (p *ProbePolicyPuller) applyPolicy(payload string) error {
 	if strings.TrimSpace(payload) == "" {
 		return nil

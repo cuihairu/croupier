@@ -16,7 +16,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// policyTargets 双目标：down-a/down-b（闭合端口，确定失败），各带本地间隔。
+// policyTargets provides two targets: down-a/down-b (closed ports, deterministic failure), each with a local interval.
 func policyTargets() []healthprobe.TargetConfig {
 	return []healthprobe.TargetConfig{
 		{Name: "down-a", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget,
@@ -38,7 +38,7 @@ func newPolicyTestManager(t *testing.T) *ProbeManager {
 	return pm
 }
 
-// 未下发策略时回落本地 probe.targets 声明的间隔（不写死 agent 默认）。
+// With no policy delivered, falls back to the intervals declared in local probe.targets (not hardcoded agent defaults).
 func TestProbeManagerIntervalFallsBackToLocalConfig(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	now := time.Now()
@@ -47,7 +47,7 @@ func TestProbeManagerIntervalFallsBackToLocalConfig(t *testing.T) {
 	assert.Equal(t, 25*time.Second, pm.IntervalFor("down-b", now))
 }
 
-// 策略热更即换快照：基础间隔 + 按目标覆盖，未覆盖者仍取策略基础间隔。
+// A policy hot update swaps the snapshot: base interval plus per-target overrides; targets without an override use the policy base interval.
 func TestProbeManagerPolicyOverridesLocalConfig(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	policy, err := healthprobe.ParseProbePolicy(
@@ -61,7 +61,7 @@ func TestProbeManagerPolicyOverridesLocalConfig(t *testing.T) {
 	assert.Equal(t, 10*time.Second, pm.Policy().BaseInterval())
 }
 
-// 清除策略（nil）回落到本地配置间隔——「撤销下发」有确定语义。
+// Clearing the policy (nil) falls back to local config intervals — "revoke delivery" has deterministic semantics.
 func TestProbeManagerClearPolicyRestoresLocalInterval(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	policy, err := healthprobe.ParseProbePolicy(`{"interval":"4s"}`)
@@ -74,7 +74,7 @@ func TestProbeManagerClearPolicyRestoresLocalInterval(t *testing.T) {
 	assert.Equal(t, 20*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// 异常态提频：开窗目标间隔减半并有 5s 下限；恢复后回原频率；其他目标不受影响。
+// Anomaly boost: while the window is open the target interval is halved with a 5s floor; after recovery the original frequency returns; other targets are unaffected.
 func TestProbeManagerBoostWhileWindowOpen(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	policy, err := healthprobe.ParseProbePolicy(`{"interval":"30s"}`)
@@ -84,7 +84,7 @@ func TestProbeManagerBoostWhileWindowOpen(t *testing.T) {
 	now := time.Now()
 	require.Equal(t, 30*time.Second, pm.IntervalFor("down-a", now))
 
-	// down-a 探一次失败（FailThreshold=1）→ 窗口打开 → 提频 15s；down-b 未探仍 30s。
+	// down-a fails once (FailThreshold=1) -> window opens -> boosted to 15s; down-b is unprobed and stays at 30s.
 	probes := pm.Probes()
 	require.Len(t, probes, 2)
 	probes[0].ProbeOnce(context.Background())
@@ -93,7 +93,7 @@ func TestProbeManagerBoostWhileWindowOpen(t *testing.T) {
 	assert.Equal(t, 30*time.Second, pm.IntervalFor("down-b", now))
 }
 
-// 提频下限：策略间隔 6s 时减半到 3s 被 5s 下限托住（绝不慢于原值）。
+// Boost floor: with a 6s policy interval, halving to 3s is held up by the 5s floor (never slower than the original).
 func TestProbeManagerBoostRespectsFloor(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	policy, err := healthprobe.ParseProbePolicy(`{"interval":"6s"}`)
@@ -104,7 +104,7 @@ func TestProbeManagerBoostRespectsFloor(t *testing.T) {
 	assert.Equal(t, 5*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// autoBoost=false 时开窗不提速（策略显式关）。
+// With autoBoost=false the window does not boost (explicitly disabled by the policy).
 func TestProbeManagerBoostCanBeDisabled(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	policy, err := healthprobe.ParseProbePolicy(`{"interval":"30s","autoBoost":false}`)
@@ -115,7 +115,7 @@ func TestProbeManagerBoostCanBeDisabled(t *testing.T) {
 	assert.Equal(t, 30*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// fetchSeq 依次返回预置拉取结果（末条重复复用），记录调用次数。
+// fetchSeq returns preset fetch results in order (the last entry is reused repeatedly) and records the call count.
 type fetchSeq struct {
 	calls int
 	resp  []*configsync.Versioned[string]
@@ -134,7 +134,7 @@ func (f *fetchSeq) fetch(context.Context) (*configsync.Versioned[string], error)
 	return f.resp[i], nil
 }
 
-// 下发即生效；版本未变则跳过（省叶轮，不重复生效）。
+// Applies on delivery; skips when the version is unchanged (saves a polling round, no repeated apply).
 func TestProbePolicyPullerAppliesAndSkipsSameVersion(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	f := &fetchSeq{resp: []*configsync.Versioned[string]{
@@ -154,7 +154,7 @@ func TestProbePolicyPullerAppliesAndSkipsSameVersion(t *testing.T) {
 	assert.Equal(t, 10*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// 新版本热换快照。
+// A new version hot-swaps the snapshot.
 func TestProbePolicyPullerAppliesNewVersion(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	f := &fetchSeq{resp: []*configsync.Versioned[string]{
@@ -171,7 +171,7 @@ func TestProbePolicyPullerAppliesNewVersion(t *testing.T) {
 	assert.Equal(t, 15*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// 坏策略不生效、版本游标不推进：保持最后已知策略，下轮重试。
+// A bad policy does not apply and the version cursor does not advance: keep the last known policy and retry next round.
 func TestProbePolicyPullerKeepsLastGoodOnBadPolicy(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	good, err := healthprobe.ParseProbePolicy(`{"interval":"10s"}`)
@@ -190,7 +190,7 @@ func TestProbePolicyPullerKeepsLastGoodOnBadPolicy(t *testing.T) {
 	assert.Empty(t, p.LastVersion(), "version cursor must not advance on failed apply")
 }
 
-// 服务端未发布（空版本空内容）保持现状，不算错误、不清空已有策略。
+// Server not published (empty version and payload) keeps the status quo: not an error and does not clear the existing policy.
 func TestProbePolicyPullerEmptyPayloadKeepsCurrent(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	good, err := healthprobe.ParseProbePolicy(`{"interval":"10s"}`)
@@ -206,7 +206,7 @@ func TestProbePolicyPullerEmptyPayloadKeepsCurrent(t *testing.T) {
 	assert.Equal(t, 10*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// 拉取失败（通道未连/读失败）向上传播并保持现状。
+// A fetch failure (channel not connected/read failure) propagates up and keeps the status quo.
 func TestProbePolicyPullerFetchErrorPropagates(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	f := &fetchSeq{
@@ -221,7 +221,7 @@ func TestProbePolicyPullerFetchErrorPropagates(t *testing.T) {
 	assert.Equal(t, 20*time.Second, pm.IntervalFor("down-a", time.Now()))
 }
 
-// 装配不全（无探针面/无拉取 seam）时空转不 panic：PullOnce 报错、Start 直接返回。
+// Incomplete wiring (no probe surface/no fetch seam) idles without panic: PullOnce errors and Start returns immediately.
 func TestProbePolicyPullerNilSafe(t *testing.T) {
 	pm := newPolicyTestManager(t)
 
@@ -230,13 +230,13 @@ func TestProbePolicyPullerNilSafe(t *testing.T) {
 	_, err := nilPuller.PullOnce(context.Background())
 	assert.Error(t, err)
 
-	// 有探针面无 fetch seam。
+	// Has a probe surface but no fetch seam.
 	noFetch := NewProbePolicyPuller(pm, nil, 0, nil)
 	_, err = noFetch.PullOnce(context.Background())
 	assert.Error(t, err)
 	noFetch.Start(context.Background())
 
-	// 有 fetch seam 无探针面：拉取正常返回，但无处生效（不 panic、不静默生效）。
+	// Has a fetch seam but no probe surface: the fetch returns normally but has nowhere to apply (no panic, no silent apply).
 	orphan := NewProbePolicyPuller(nil, func(context.Context) (*configsync.Versioned[string], error) {
 		return &configsync.Versioned[string]{Version: "3", Payload: `{"interval":"10s"}`}, nil
 	}, configsync.DefaultInterval, nil)
@@ -245,7 +245,7 @@ func TestProbePolicyPullerNilSafe(t *testing.T) {
 	assert.False(t, applied)
 }
 
-// Start 拉起轮询循环：策略在首轮即生效（不等一个周期）。
+// Start launches the polling loop: the policy applies on the first round (without waiting one period).
 func TestProbePolicyPullerStartAppliesImmediately(t *testing.T) {
 	pm := newPolicyTestManager(t)
 	f := &fetchSeq{resp: []*configsync.Versioned[string]{
@@ -262,7 +262,7 @@ func TestProbePolicyPullerStartAppliesImmediately(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
-// 下行 wire：agent 侧 PullProbePolicy 发出 AgentId 并解码响应。
+// Downstream wire: the agent-side PullProbePolicy sends AgentId and decodes the response.
 func TestUpstreamPullProbePolicyDecodesResponse(t *testing.T) {
 	resp := &opsv1.ProbePolicyConfigResponse{Version: "12", PolicyJson: `{"interval":"10s"}`}
 	raw, err := proto.Marshal(resp)
@@ -296,7 +296,7 @@ func TestUpstreamPullProbePolicyErrors(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// tcp/mux 两面 wire 出口：客户端未装配时报错而非 panic。
+// tcp/mux wire exits: when the client is not wired they error rather than panic.
 func TestControlClientsPullProbePolicyNilSafe(t *testing.T) {
 	var tcp *tcpControlClient
 	_, err := tcp.PullProbePolicy(context.Background(), nil)

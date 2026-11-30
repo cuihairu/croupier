@@ -8,22 +8,22 @@ import (
 	"strings"
 )
 
-// #24：Windows 计划任务采集的 schtasks CSV 解析。
+// #24: schtasks CSV parsing for Windows scheduled task collection.
 //
-// 该文件不带 windows build tag：解析是纯函数，linux CI 也要跑回归；
-// exec.Command("schtasks", ...) 的调用方在 sysinfo_windows.go（仅 windows 编译）。
+// This file has no windows build tag: parsing is a pure function that linux CI must also regression-test;
+// the exec.Command("schtasks", ...) caller lives in sysinfo_windows.go (compiled only on windows).
 //
-// schtasks /query /fo csv /v 的输出首行是本地化的列名（英文系统如下，顺序固定）：
+// The first line of schtasks /query /fo csv /v output holds localized column names (English systems as below, fixed order):
 //
 //	HostName,TaskName,Next Run Time,Status,Logon Mode,Last Run Time,Last Result,
 //	Author,Task To Run,Start In,Comment,Scheduled Task State,Idle Time,Power
 //	Management,Run As User,Delete Task If Not Rescheduled,Stop Task If Runs X Hours
 //	and X Mins,Schedule Type,Start Time,Date,Days,Months,Repeat: Every,...
 //
-// 非英文系统列名是译文，无法按名匹配——回退到固定下标（顺序跨 locale 不变）；
-// 状态值同样本地化（"Disabled"/"已禁用"），Enabled 判定用禁用词启发式。
+// Non-English systems have translated column names that cannot be matched by name — fall back to fixed indices (order is stable across locales);
+// status values are localized too ("Disabled"/localized equivalents), so the Enabled check uses a disabled-word heuristic.
 
-// schtasks 英文列名 → 固定下标的回退表（/v 输出顺序，跨 locale 稳定）
+// English schtasks column name -> fixed-index fallback table (/v output order, stable across locales)
 const (
 	schtasksIdxTaskName           = 1
 	schtasksIdxStatus             = 3
@@ -35,10 +35,10 @@ const (
 	schtasksIdxDays               = 20
 )
 
-// schtasksDisabledMarkers 命中任意片段即视为禁用（覆盖英文与常见中文输出）
+// schtasksDisabledMarkers: matching any fragment marks the task disabled (covers English and common Chinese output)
 var schtasksDisabledMarkers = []string{"disabl", "禁用"}
 
-// schtasksColumnIndex 按 header 行求列下标；找不到（非英文 locale）回退 -1
+// schtasksColumnIndex finds the column index from the header row; returns -1 when not found (non-English locale)
 func schtasksColumnIndex(header []string, name string) int {
 	for i := range header {
 		if strings.EqualFold(strings.TrimSpace(header[i]), name) {
@@ -48,7 +48,7 @@ func schtasksColumnIndex(header []string, name string) int {
 	return -1
 }
 
-// schtasksCell 按列下标取值；下标越界（畸形行）返回空串
+// schtasksCell reads a value by column index; returns an empty string when the index is out of range (malformed row)
 func schtasksCell(row []string, idx int) string {
 	if idx < 0 || idx >= len(row) {
 		return ""
@@ -56,8 +56,8 @@ func schtasksCell(row []string, idx int) string {
 	return strings.TrimSpace(row[idx])
 }
 
-// schtasksScheduleText 把 Schedule Type/Days/Start Time 拼成人类可读的计划文本
-// （Windows 无原生 cron 表达式，展示语义对齐 CronJob.Schedule 的「计划描述」位）
+// schtasksScheduleText joins Schedule Type/Days/Start Time into a human-readable schedule text
+// (Windows has no native cron expression; the display semantics align with the CronJob.Schedule "schedule description" slot)
 func schtasksScheduleText(typ, days, startTime string) string {
 	parts := make([]string, 0, 3)
 	if typ != "" {
@@ -72,8 +72,8 @@ func schtasksScheduleText(typ, days, startTime string) string {
 	return strings.Join(parts, " ")
 }
 
-// schtasksEnabled 判定任务是否启用：优先 Scheduled Task State 列，
-// 非英文 locale 下该值本地化，用禁用词启发式
+// schtasksEnabled determines whether a task is enabled: prefers the Scheduled Task State column;
+// under non-English locales that value is localized, so a disabled-word heuristic is used
 func schtasksEnabled(stateValue string) bool {
 	lower := strings.ToLower(stateValue)
 	for _, marker := range schtasksDisabledMarkers {
@@ -84,12 +84,12 @@ func schtasksEnabled(stateValue string) bool {
 	return true
 }
 
-// ParseSchtasksCSV 解析 `schtasks /query /fo csv /v` 输出（含 header 行）。
-// 解析失败的脏行跳过（不中断整表）；返回的任务保持输出顺序。
+// ParseSchtasksCSV parses `schtasks /query /fo csv /v` output (including the header row).
+// Dirty rows that fail to parse are skipped (without aborting the whole table); returned tasks keep the output order.
 func ParseSchtasksCSV(output []byte) []CronJob {
 	reader := csv.NewReader(bytes.NewReader(output))
-	// 列数不固定：脏行（缺列）按实际列数宽容解析，缺的列取空串，
-	// 不因个别行异常丢弃整表（运维只读展示面，宁缺勿断）
+	// Column count is variable: dirty rows (missing columns) are parsed leniently by actual column count, missing columns become empty strings,
+	// and an individual bad row does not discard the whole table (read-only ops display surface; prefer missing over broken)
 	reader.FieldsPerRecord = -1
 	records, err := reader.ReadAll()
 	if err != nil || len(records) < 2 {
@@ -104,7 +104,7 @@ func ParseSchtasksCSV(output []byte) []CronJob {
 	idxStart := schtasksColumnIndex(header, "Start Time")
 	idxDays := schtasksColumnIndex(header, "Days")
 	if idxTaskName < 0 {
-		// 非英文 locale：列名匹配不到，回退固定下标
+		// Non-English locale: column names do not match, fall back to fixed indices
 		idxTaskName = schtasksIdxTaskName
 		idxState = schtasksIdxScheduledTaskState
 		idxRun = schtasksIdxTaskToRun
@@ -134,8 +134,8 @@ func ParseSchtasksCSV(output []byte) []CronJob {
 	return jobs
 }
 
-// FilterSchtasksSystemJobs 剔除 Windows 内置的计划任务（\Microsoft\ 前缀）。
-// 内置任务动辄数百条且非 GM 关注点，采集端裁剪、注释与文档「已知边界」均有说明。
+// FilterSchtasksSystemJobs removes built-in Windows scheduled tasks (the \Microsoft\ prefix).
+// Built-in tasks number in the hundreds and are not GM concerns; collection-side trimming is documented in comments and the "known boundaries" docs.
 func FilterSchtasksSystemJobs(jobs []CronJob) []CronJob {
 	kept := make([]CronJob, 0, len(jobs))
 	for _, j := range jobs {

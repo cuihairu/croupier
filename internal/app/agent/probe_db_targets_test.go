@@ -16,7 +16,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// dbTargets 归属派生的 db 目标声明形态（server 派生前缀 db:、timeout=5s）。
+// dbTargets derived db-target declaration shape (server-derived prefix db:, timeout=5s).
 func dbTargets(names ...string) []healthprobe.TargetConfig {
 	out := make([]healthprobe.TargetConfig, 0, len(names))
 	for _, n := range names {
@@ -29,7 +29,7 @@ func dbTargets(names ...string) []healthprobe.TargetConfig {
 	return out
 }
 
-// NewProbeManager 空静态集 = 动态可增删的探测面（R4 参与语义）。
+// NewProbeManager empty static set = a dynamically add/remove probe surface (R4 participation semantics).
 func TestNewProbeManagerEmptyStaticSetIsDynamicOnly(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1", GameID: "demo", Env: "prod"})
 	require.NoError(t, err)
@@ -37,7 +37,7 @@ func TestNewProbeManagerEmptyStaticSetIsDynamicOnly(t *testing.T) {
 	assert.NotNil(t, pm.Probes(), "manager must exist so Add can start probes")
 }
 
-// 新增目标即装配；缺失目标即卸载（解除归属/源被删）。
+// adding a target assembles it; a missing target unmounts it (unassigns ownership/source removed).
 func TestApplyTargetsAddsAndRemovesDynamic(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1", Send: (&recordingSend{}).send})
 	require.NoError(t, err)
@@ -51,13 +51,13 @@ func TestApplyTargetsAddsAndRemovesDynamic(t *testing.T) {
 	assert.Equal(t, []string{"db:audit", "db:orders"}, pm.DynamicTargets())
 	require.Len(t, pm.Probes(), 2)
 
-	// 空集 = 解除全部归属，必须卸干净。
+	// empty set = unassign all ownership, must unmount cleanly.
 	require.NoError(t, pm.ApplyTargets(nil))
 	assert.Empty(t, pm.DynamicTargets())
 	assert.Empty(t, pm.Probes())
 }
 
-// 配置未变即保留原探针（窗口状态不清零）；配置变了才重建。
+// unchanged config keeps the existing probe (window state is not cleared); a changed config rebuilds it.
 func TestApplyTargetsKeepsProbeWhenConfigUnchanged(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
@@ -72,19 +72,19 @@ func TestApplyTargetsKeepsProbeWhenConfigUnchanged(t *testing.T) {
 	changed[0].DSN = "postgres://ro2:ro2@127.0.0.1/db"
 	require.NoError(t, pm.ApplyTargets(changed))
 	assert.NotSame(t, before, pm.Probes()[0], "changed config must rebuild the probe")
-	// 重建后名字与动态记账保持一致（DSN 属探针内部 checker，不外露）。
+	// after rebuild the name stays consistent with dynamic bookkeeping (the DSN belongs to the probe internal checker, not exposed).
 	assert.Equal(t, []string{"db:orders"}, pm.DynamicTargets())
 }
 
-// 与本地 probe.targets[] 撞名 → 整体拒绝（上行路由按名分流，撞名静默串台）。
+// a name clash with local probe.targets[] → reject the whole thing (uplink routing dispatches by name, a clash silently cross-talks).
 func TestApplyTargetsRejectsCollisionWithLocalTargets(t *testing.T) {
 	pm, err := NewProbeManager(tcpTargets(), ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
 
-	require.NoError(t, pm.ApplyTargets(dbTargets("orders"))) // 无冲突，基线可装
-	require.Len(t, pm.Probes(), 3)                           // 2 静态 + 1 动态
+	require.NoError(t, pm.ApplyTargets(dbTargets("orders"))) // no conflict, the baseline is installable
+	require.Len(t, pm.Probes(), 3)                           // 2 static + 1 dynamic
 
-	// 动态目标名与本地静态 down-a 相同 → 拒绝且不动现有装配。
+	// a dynamic target name identical to local static down-a → reject and leave the existing assembly untouched.
 	clash := append(dbTargets("orders"), healthprobe.TargetConfig{Name: "down-a", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeDB, DSN: "x", Driver: "pgx"})
 	err = pm.ApplyTargets(clash)
 	require.Error(t, err)
@@ -93,19 +93,19 @@ func TestApplyTargetsRejectsCollisionWithLocalTargets(t *testing.T) {
 	require.Len(t, pm.Probes(), 3)
 }
 
-// 目标非法（缺 DSN）→ 整体拒绝，不做半装配。
+// an invalid target (missing DSN) → reject the whole thing, do not half-assemble.
 func TestApplyTargetsRejectsInvalidTargetAtomically(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
 
 	bad := dbTargets("orders")
-	bad[0].DSN = "" // db checker 必需 dsn + driver
+	bad[0].DSN = "" // a db checker requires dsn + driver
 	err = pm.ApplyTargets(bad)
 	require.Error(t, err)
 	assert.Empty(t, pm.DynamicTargets())
 	assert.Empty(t, pm.Probes())
 
-	// 重名目标集同样整体拒绝。
+	// a duplicate-name target set is likewise rejected wholesale.
 	dup := dbTargets("orders")
 	dup = append(dup, dbTargets("orders")[0])
 	err = pm.ApplyTargets(dup)
@@ -113,7 +113,7 @@ func TestApplyTargetsRejectsInvalidTargetAtomically(t *testing.T) {
 	assert.Empty(t, pm.DynamicTargets())
 }
 
-// Puller：应用新版本、跳过同版本、坏载荷保持现状、空版本空正文保持现状。
+// Puller: apply a new version, skip the same version, a bad payload keeps the current, an empty version + empty body keeps the current.
 func TestProbeDBTargetsPullerAppliesAndSkips(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestProbeDBTargetsPullerAppliesAndSkips(t *testing.T) {
 	assert.Equal(t, "hash-a", p.LastVersion())
 	assert.Equal(t, []string{"db:orders"}, pm.DynamicTargets())
 
-	changed, err = p.PullOnce(context.Background()) // 同版本跳过
+	changed, err = p.PullOnce(context.Background()) // skip the same version
 	require.NoError(t, err)
 	assert.False(t, changed)
 
@@ -153,7 +153,7 @@ func TestProbeDBTargetsPullerKeepsLastGoodOnError(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"db:orders"}, pm.DynamicTargets())
 
-	// 坏载荷：版本游标不推进，现有目标集保持不变。
+	// bad payload: the version cursor does not advance, the existing target set is unchanged.
 	p2 := NewProbeDBTargetsPuller(pm, func(context.Context) (*configsync.Versioned[string], error) {
 		return &configsync.Versioned[string]{Version: "hash-b", Payload: `{`}, nil
 	}, configsync.DefaultInterval, nil)
@@ -161,7 +161,7 @@ func TestProbeDBTargetsPullerKeepsLastGoodOnError(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, []string{"db:orders"}, pm.DynamicTargets())
 
-	// 拉取失败同样保持现状。
+	// a pull failure likewise keeps the current.
 	p3 := NewProbeDBTargetsPuller(pm, func(context.Context) (*configsync.Versioned[string], error) {
 		return nil, errors.New("upstream down")
 	}, configsync.DefaultInterval, nil)
@@ -170,7 +170,7 @@ func TestProbeDBTargetsPullerKeepsLastGoodOnError(t *testing.T) {
 	assert.Equal(t, []string{"db:orders"}, pm.DynamicTargets())
 }
 
-// 空版本 + 空正文 = 服务端不可派生：归一为无下发（保持现状，不算错误）。
+// empty version + empty body = the server cannot derive it: normalize to no push (keep the current, not an error).
 func TestProbeDBTargetsPullerEmptyVersionAndPayloadKeepsCurrent(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
@@ -192,7 +192,7 @@ func TestProbeDBTargetsPullerEmptyVersionAndPayloadKeepsCurrent(t *testing.T) {
 	assert.Equal(t, []string{"db:orders"}, pm.DynamicTargets())
 }
 
-// 空正文（有版本）是协议违约：报错而非静默清空。
+// an empty body (with a version) is a protocol violation: error rather than silently clearing.
 func TestProbeDBTargetsPullerRejectsEmptyPayload(t *testing.T) {
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
@@ -204,13 +204,13 @@ func TestProbeDBTargetsPullerRejectsEmptyPayload(t *testing.T) {
 	assert.Empty(t, pm.DynamicTargets())
 }
 
-// Nil 安全与默认降级（未装配探针面/未注入 fetch）。
+// nil safety and default degradation (no probe surface assembled / no fetch injected).
 func TestProbeDBTargetsPullerNilSafe(t *testing.T) {
 	var p *ProbeDBTargetsPuller
 	_, err := p.PullOnce(context.Background())
 	assert.Error(t, err)
 	assert.Empty(t, p.LastVersion())
-	p.Start(context.Background()) // 不得 panic
+	p.Start(context.Background()) // must not panic
 
 	pm, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-1"})
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func TestProbeDBTargetsPullerNilSafe(t *testing.T) {
 	_, err = p.PullOnce(context.Background())
 	require.Error(t, err)
 
-	// fetch seam 未注入时 Start 只回告警不 panic，ctx 取消即退出循环。
+	// when the fetch seam is not injected Start only alerts without panicking, and exits the loop on ctx cancellation.
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -234,7 +234,7 @@ func TestProbeDBTargetsPullerNilSafe(t *testing.T) {
 	}
 }
 
-// UpstreamClient 出口：解码 db 目标响应 + 各错误面。
+// UpstreamClient exit: decode the db-target response + the error surfaces.
 func TestUpstreamPullProbeDBTargetsDecodesResponse(t *testing.T) {
 	resp := &opsv1.ProbeDBTargetsConfigResponse{
 		Version:     "hash-1",
@@ -254,7 +254,7 @@ func TestUpstreamPullProbeDBTargetsDecodesResponse(t *testing.T) {
 	assert.Equal(t, "hash-1", got.GetVersion())
 	require.NotEmpty(t, got.GetTargetsJson())
 
-	// fetch seam 视角：返回 Versioned 载荷供 configsync 消费。
+	// fetch seam perspective: return a Versioned payload for configsync to consume.
 	gotv, err := (&App{upstream: c}).fetchProbeDBTargets(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "hash-1", gotv.Version)
@@ -277,7 +277,7 @@ func TestUpstreamPullProbeDBTargetsErrors(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// tcp/mux 两面 wire 出口：客户端未装配时报错而非 panic。
+// tcp/mux both wire exits: error rather than panic when the client is not assembled.
 func TestControlClientsPullProbeDBTargetsNilSafe(t *testing.T) {
 	var tcp *tcpControlClient
 	_, err := tcp.PullProbeDBTargets(context.Background(), nil)
@@ -288,7 +288,7 @@ func TestControlClientsPullProbeDBTargetsNilSafe(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// mockControlClientV9 默认出口：空版本 + 空正文 = 服务端不可派生。
+// mockControlClientV9 default exit: empty version + empty body = the server cannot derive it.
 func TestMockControlClientPullProbeDBTargetsDefaultEmpty(t *testing.T) {
 	cc := &mockControlClientV9{}
 	raw, err := cc.PullProbeDBTargets(context.Background(), nil)

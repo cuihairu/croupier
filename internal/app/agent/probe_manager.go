@@ -16,65 +16,88 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// ProbeManager agent 侧探测装配（R2：M1 多探针 + M2 上行接线）。职责：
+// ProbeManager agent-side probe assembly (R2: M1 multi-probe + M2 uplink
+// wiring). Responsibilities:
 //
-//	配置 probe.targets[] → core/healthprobe.Manager（多 Probe 周期探测）
-//	                     → 逐目标 report.ProbeUplink（不对称上行 §13.1）
-//	                     → DrainProbeStats 折进 MetricsReport 批量面
+//	configure probe.targets[] -> core/healthprobe.Manager (periodic probing of
+//	multiple probes)
+//	                     -> per-target report.ProbeUplink (asymmetric uplink
+//	                     section 13.1)
+//	                     -> DrainProbeStats folded into the MetricsReport
+//	                     batch surface
 //
-// 硬约束（R2 验收）：窗口事件消费者**只做上行**，绝不触发进程重启/恢复动作——
-// 探测是观测面，恢复是 supervisor 面；把两者耦合会让「发现故障」直接变成
-// 「对故障动手」。本文件因此不引用任何 supervisor/ops 装配。
+// Hard constraint (R2 acceptance): window-event consumers **only uplink** and
+// must never trigger process restart/recovery actions -- probing is the
+// observation surface, recovery is the supervisor surface; coupling the two
+// would turn "fault detected" into "acting on the fault". This file therefore
+// references no supervisor/ops assembly.
 
-// ProbeManagerOptions 装配参数。Send 为 nil 时只统计不上行（server 不消费
-// 或通道未就绪时 agent 照跑，§13.1 M2 可回退语义）。
+// ProbeManagerOptions assembly parameters. When Send is nil, statistics only
+// are collected and nothing is uplinked (the agent keeps running when the
+// server does not consume it or the channel is not ready, the fallback
+// semantics of section 13.1 M2).
 type ProbeManagerOptions struct {
 	AgentID string
 	GameID  string
 	Env     string
-	// Send 单发 AlertEvent 正文（经 UpstreamClient.AlertEventSender 注入）。
+	// Send sends a single AlertEvent body (injected via
+	// UpstreamClient.AlertEventSender).
 	Send func(ctx context.Context, body []byte) error
-	// MaxDetailsPerWindow 每故障窗口每目标的失败明细条数上限（<=0 用默认）。
+	// MaxDetailsPerWindow is the per-target cap on failure-detail entries per
+	// failure window (<=0 uses the default).
 	MaxDetailsPerWindow int
 	Logger              *slog.Logger
 }
 
-// ProbeConfig 探测面配置契约（agent 配置 `probe:` 段，键一律小驼峰）。
-// Targets 只声明「探什么」，阈值/语义/间隔/上行口径由本包给显式默认。
+// ProbeConfig is the probe-surface configuration contract (the `probe:`
+// section of the agent config; all keys use lowerCamelCase). Targets only
+// declares "what to probe"; thresholds, semantics, intervals and uplink
+// conventions have explicit defaults in this package.
 type ProbeConfig struct {
 	Targets []healthprobe.TargetConfig `json:"targets" yaml:"targets"`
-	// MaxDetailsPerWindow 每故障窗口每目标的失败明细条数上限（<=0 用默认 10）。
+	// MaxDetailsPerWindow is the per-target cap on failure-detail entries per
+	// failure window (<=0 uses the default of 10).
 	MaxDetailsPerWindow int `json:"maxDetailsPerWindow,omitempty" yaml:"maxDetailsPerWindow,omitempty"`
 }
 
-// ProbeManager 多目标探针 + 上行桥的组合体。
+// ProbeManager is a combination of multi-target probes and uplink bridges.
 type ProbeManager struct {
 	manager *healthprobe.Manager
 	uplinks map[string]*report.ProbeUplink
 	order   []string
 	logger  *slog.Logger
-	opts    ProbeManagerOptions // 供 R4 动态目标的 uplink 后补装配复用
+	opts    ProbeManagerOptions // reused for late uplink assembly of R4 dynamic targets
 
-	// mu 守 uplinks/unavailable/localInterval/order/dynamic：静态装配写一次
-	// 后由 ApplyTargets（R4 下行热更）与探针 goroutine（读回调路由）并发访问。
+	// mu guards uplinks/unavailable/localInterval/order/dynamic: written once
+	// by static assembly, then accessed concurrently by ApplyTargets (R4
+	// downlink hot update) and the probe goroutines (read callback routing).
 	mu sync.RWMutex
 
-	// policy 采样策略热更快照（probe.policy 下行）；nil = 用本地配置间隔。
-	// 读侧按需取值，热更无需重建探针（采样策略不是探针结构变更）。
+	// policy is the hot-update snapshot of the sampling policy (pushed via
+	// probe.policy); nil = use the locally configured interval. Readers fetch
+	// the value on demand, and a hot update does not rebuild probes (a
+	// sampling policy is not a probe-structure change).
 	policy atomic.Pointer[healthprobe.ProbePolicy]
-	// unavailable 每目标当前是否开着故障窗口（窗口开着 = 异常态，用于提频）。
+	// unavailable tracks whether each target currently has an open failure
+	// window (open window = abnormal state, used to raise the frequency).
 	unavailable map[string]*atomic.Bool
-	// localInterval 每目标本地配置的基础间隔（策略未覆盖/未下发时回落）。
+	// localInterval is the locally configured base interval per target
+	// (fallback when the policy does not cover it or has not been pushed).
 	localInterval map[string]time.Duration
-	// dynamic R4：server 按 db_sources.owner_agent_id 派生的 db 目标集（本地
-	// probe.targets[] 之外的动态增删，键为目标名）。
+	// dynamic is the R4 set of db targets derived by the server from
+	// db_sources.owner_agent_id (dynamic additions/removals outside local
+	// probe.targets[], keyed by target name).
 	dynamic map[string]healthprobe.TargetConfig
 }
 
-// NewProbeManager 从目标声明装配探测面。任一目标非法（含重名）整体报错——
-// 重名会让上行路由静默串台，宁可不起装配。cfgs 为空时装配「空静态 + 动态
-// 可增删」的探测面（R4：归属 agent 可不声明本地目标，db 目标由 server 下发；
-// agent 配置 `probe:` 段存在即参与探测面，targets 为空是合法声明）。
+// NewProbeManager assembles the probe surface from target declarations. Any
+// invalid target (including duplicate names) fails the whole assembly --
+// duplicates would silently cross-wire uplink routing, so it is better not to
+// start at all. When cfgs is empty, an "empty static + dynamically
+// addable/removable" probe surface is assembled (R4: an owning agent may
+// declare no local targets, with db targets pushed by the server; the mere
+// presence of the `probe:` section in the agent config opts into the probe
+// surface, and empty targets is a valid declaration).
 func NewProbeManager(cfgs []healthprobe.TargetConfig, opts ProbeManagerOptions) (*ProbeManager, error) {
 	logger := opts.Logger
 	if logger == nil {
@@ -118,14 +141,17 @@ func NewProbeManager(cfgs []healthprobe.TargetConfig, opts ProbeManagerOptions) 
 		unavailable: unavailable, localInterval: localInterval,
 		dynamic: map[string]healthprobe.TargetConfig{}, opts: opts}
 
-	// 单一消费者路由器：core Manager 给的是共享回调，逐目标分流到各自上行桥。
+	// Single-consumer router: the core Manager provides shared callbacks, which
+	// are dispatched per target to the respective uplink bridges.
 	routeWindow := func(ev healthprobe.WindowEvent) {
 		pm.mu.RLock()
 		flag, ok := pm.unavailable[ev.Window.Target]
 		up, upOK := pm.uplinks[ev.Window.Target]
 		pm.mu.RUnlock()
 		if ok {
-			// 窗口开 = 不可用（异常态提频的触发信号，与采样策略解耦）。
+			// Open window = unavailable (trigger signal for raising the
+			// frequency in the abnormal state, decoupled from the sampling
+			// policy).
 			flag.Store(ev.Kind == healthprobe.EventUnavailable)
 		}
 		if !upOK {
@@ -155,8 +181,9 @@ func NewProbeManager(cfgs []healthprobe.TargetConfig, opts ProbeManagerOptions) 
 	return pm, nil
 }
 
-// Start 启动全部探针；阻塞至 ctx 取消。间隔按每轮向采样策略快照现取——
-// probe.policy 下行热更后下轮即跟随，无需重启探针。
+// Start starts all probes and blocks until ctx is cancelled. The interval is
+// fetched from the sampling-policy snapshot each round -- after a probe.policy
+// downlink hot update, the next round follows it without restarting probes.
 func (m *ProbeManager) Start(ctx context.Context) {
 	if m == nil || m.manager == nil {
 		return
@@ -164,8 +191,9 @@ func (m *ProbeManager) Start(ctx context.Context) {
 	m.manager.StartDynamic(ctx, m.IntervalFor)
 }
 
-// SetPolicy 热更采样策略快照（probe.policy 下行，评审简档 §13.3 C）。
-// nil = 清除策略，回落本地 probe.targets 声明的间隔。
+// SetPolicy hot-updates the sampling-policy snapshot (pushed via probe.policy;
+// review profile section 13.3 C). nil = clear the policy and fall back to the
+// intervals declared in local probe.targets.
 func (m *ProbeManager) SetPolicy(p *healthprobe.ProbePolicy) {
 	if m == nil {
 		return
@@ -177,7 +205,7 @@ func (m *ProbeManager) SetPolicy(p *healthprobe.ProbePolicy) {
 	}
 }
 
-// Policy 返回当前采样策略快照（未下发时 nil）。
+// Policy returns the current sampling-policy snapshot (nil if not pushed).
 func (m *ProbeManager) Policy() *healthprobe.ProbePolicy {
 	if m == nil {
 		return nil
@@ -185,11 +213,14 @@ func (m *ProbeManager) Policy() *healthprobe.ProbePolicy {
 	return m.policy.Load()
 }
 
-// IntervalFor 目标 target 在 now 的生效采样间隔：策略快照已下发即以策略为
-// 唯一真值（§13.3 C「频率是 server 下发的策略，agent 不本地写死」——不做
-// 「本地值兜底」隐藏层，未声明即继承策略基础间隔）；未下发时回落本地
-// probe.targets 声明的间隔。目标开着故障窗口且策略允许时按 C#5 提频
-// （减半、下限 5s、绝不慢于原值）。
+// IntervalFor returns the effective sampling interval for target at now: when
+// a policy snapshot has been pushed, the policy is the single source of truth
+// (section 13.3 C: "frequency is a policy pushed by the server, not hardcoded
+// locally in the agent" -- no hidden "local-value fallback" layer; undeclared
+// targets inherit the policy base interval); otherwise it falls back to the
+// interval declared in local probe.targets. When the target has an open
+// failure window and the policy allows it, the frequency is raised as in C#5
+// (halved, floor of 5s, never slower than the original value).
 func (m *ProbeManager) IntervalFor(target string, now time.Time) time.Duration {
 	policy := m.Policy()
 	if policy == nil {
@@ -216,8 +247,8 @@ func (m *ProbeManager) IntervalFor(target string, now time.Time) time.Duration {
 	return policy.EffectiveIntervalFor(target, now, unavailable)
 }
 
-// DrainProbeStats 供 metrics 采样器折叠（正常态聚合面）。目标顺序稳定，便于
-// 断言与排查。
+// DrainProbeStats is for the metrics sampler to fold in (the normal-state
+// aggregation surface). Target order is stable for assertions and diagnosis.
 func (m *ProbeManager) DrainProbeStats() []*opsv1.ProbeStats {
 	if m == nil {
 		return nil
@@ -235,7 +266,8 @@ func (m *ProbeManager) DrainProbeStats() []*opsv1.ProbeStats {
 	return out
 }
 
-// Probes 返回装配出的探针（只读视图，供内部诊断/测试）。
+// Probes returns the assembled probes (read-only view for internal
+// diagnostics/tests).
 func (m *ProbeManager) Probes() []*healthprobe.Probe {
 	if m == nil || m.manager == nil {
 		return nil
@@ -243,7 +275,8 @@ func (m *ProbeManager) Probes() []*healthprobe.Probe {
 	return m.manager.Probes()
 }
 
-// currentWindow 汇报当前所有开着的故障窗口（启动日志与排障用）。
+// currentWindow reports all currently open failure windows (for startup logs
+// and troubleshooting).
 func (m *ProbeManager) currentWindow() []healthprobe.Window {
 	var out []healthprobe.Window
 	for _, p := range m.Probes() {
@@ -254,8 +287,9 @@ func (m *ProbeManager) currentWindow() []healthprobe.Window {
 	return out
 }
 
-// ProbeManagerOnce 启动探针并在首次探测后立即返回（单次诊断用途；周期探测
-// 用 Start）。窗口事件消费者同样只做上行。
+// ProbeManagerOnce starts the probes and returns immediately after the first
+// probe (for one-shot diagnostics; use Start for periodic probing). Window
+// event consumers likewise only uplink.
 func (m *ProbeManager) ProbeManagerOnce(ctx context.Context) {
 	if m == nil {
 		return
@@ -281,7 +315,8 @@ func (m *ProbeManager) ProbeManagerOnce(ctx context.Context) {
 	}
 }
 
-// DynamicTargets 返回当前动态目标名（升序快照，R4 下行装配的诊断/测试面）。
+// DynamicTargets returns the current dynamic target names (ascending snapshot;
+// the diagnostics/test surface of R4 downlink assembly).
 func (m *ProbeManager) DynamicTargets() []string {
 	if m == nil {
 		return nil
@@ -296,16 +331,23 @@ func (m *ProbeManager) DynamicTargets() []string {
 	return out
 }
 
-// ApplyTargets 应用 server 下发的 db 目标集（R4：db_sources.owner_agent_id
-// 归属派生，version 未变时调用方不会进来）。按目标名 diff：
+// ApplyTargets applies the db target set pushed by the server (R4: derived
+// from db_sources.owner_agent_id ownership; the caller does not enter when
+// version is unchanged). Diff by target name:
 //
-//   - 新增 → 装配探针与上行桥并立即起跑（manager 已 Start 时）；
-//   - 缺失 → 停探针、摘上行桥（卸载语义：解除归属/源被删）；
-//   - 名字在且配置未变 → 保留原探针（窗口状态不清零）；
-//   - 名字在但配置变了 → 重建探针（DSN/驱动等变了，旧窗口状态不再成立）。
+//   - Added -> assemble probes and uplink bridges and start immediately (when
+//     the manager has been Started);
+//   - Missing -> stop the probe and remove the uplink bridge (unload semantics:
+//     ownership removed/source deleted);
+//   - Present and unchanged -> keep the original probe (window state not
+//     cleared);
+//   - Present but changed -> rebuild the probe (DSN/driver etc. changed, old
+//     window state no longer holds).
 //
-// 重名、与本地 probe.targets[] 撞名、或任一目标非法一律整体拒绝——返回错误
-// 且不改动现有装配（宁可拒绝，不静默少探；调用方版本游标不推进，下轮重试）。
+// Duplicates, collisions with local probe.targets[], or any invalid target are
+// rejected wholesale -- an error is returned and the existing assembly is
+// untouched (better to reject than silently probe less; the caller's version
+// cursor is not advanced, so it retries next round).
 func (m *ProbeManager) ApplyTargets(cfgs []healthprobe.TargetConfig) error {
 	if m == nil || m.manager == nil {
 		return fmt.Errorf("probe manager: not initialized")
@@ -325,8 +367,10 @@ func (m *ProbeManager) ApplyTargets(cfgs []healthprobe.TargetConfig) error {
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// 先整体校验再动装配：撞本地静态目标名（上行路由按名分流，撞名静默串台）
-	// 或 checker 构造失败都拒绝，避免半装配。
+	// Validate everything before touching the assembly: collisions with local
+	// static target names (uplink routing dispatches by name, so collisions
+	// silently cross-wire) or checker construction failures are rejected, to
+	// avoid a half-assembled state.
 	for name := range want {
 		if _, occupied := m.uplinks[name]; occupied {
 			if _, isDynamic := m.dynamic[name]; !isDynamic {
@@ -340,19 +384,21 @@ func (m *ProbeManager) ApplyTargets(cfgs []healthprobe.TargetConfig) error {
 		}
 	}
 
-	// 卸：不在新集合内的动态目标。
+	// Unload: dynamic targets not in the new set.
 	for name := range m.dynamic {
 		if _, keep := want[name]; !keep {
 			m.removeDynamicLocked(name)
 		}
 	}
-	// 装/换：新增与配置变更的目标。
+	// Install/replace: newly added and configuration-changed targets.
 	for name, tc := range want {
 		if old, ok := m.dynamic[name]; ok {
-			// steps 入列后 TargetConfig 不可比较（含切片），变配检测改
-			// DeepEqual——语义仍只判「配置逐字段一致则不重建探针」。
+			// Once steps are enqueued, TargetConfig is not comparable (it
+			// contains slices), so config-change detection uses DeepEqual
+			// instead -- the semantics remain "if every field is identical,
+			// do not rebuild the probe".
 			if reflect.DeepEqual(old, tc) {
-				continue // 配置未变，保留原探针（窗口状态不清零）
+				continue // unchanged config, keep the original probe (window state not cleared)
 			}
 			m.removeDynamicLocked(name)
 		}
@@ -363,11 +409,12 @@ func (m *ProbeManager) ApplyTargets(cfgs []healthprobe.TargetConfig) error {
 	return nil
 }
 
-// removeDynamicLocked 摘除一个动态目标：停探针 goroutine、删上行桥与记账
-// （调用方持写锁）。
+// removeDynamicLocked removes a dynamic target: stops the probe goroutine and
+// deletes the uplink bridge and bookkeeping (caller holds the write lock).
 func (m *ProbeManager) removeDynamicLocked(name string) {
-	// manager.Remove 未知名报错属幂等场景，忽略——记账面（dynamic map）才是
-	// 增删真值。
+	// An error from manager.Remove for an unknown name is an idempotent case;
+	// ignore it -- the bookkeeping surface (dynamic map) is the source of truth
+	// for additions/removals.
 	_ = m.manager.Remove(name)
 	delete(m.uplinks, name)
 	delete(m.unavailable, name)
@@ -381,8 +428,9 @@ func (m *ProbeManager) removeDynamicLocked(name string) {
 	}
 }
 
-// addDynamicLocked 装配一个动态目标：上行桥 + 提频标志 + 本地间隔 + 探针。
-// manager.Add 失败即回滚本目标全部记账（调用方持写锁）。
+// addDynamicLocked assembles a dynamic target: uplink bridge + frequency-raise
+// flag + local interval + probe. If manager.Add fails, all bookkeeping for the
+// target is rolled back (caller holds the write lock).
 func (m *ProbeManager) addDynamicLocked(tc healthprobe.TargetConfig) error {
 	name := tc.Name
 	sem := tc.Semantics

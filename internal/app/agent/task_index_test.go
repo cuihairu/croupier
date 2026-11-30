@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestNewTaskIndex 测试创建任务索引
+// TestNewTaskIndex tests creation of the task index
 func TestNewTaskIndex(t *testing.T) {
 	idx := newTaskIndex()
 	if idx == nil {
@@ -16,11 +16,11 @@ func TestNewTaskIndex(t *testing.T) {
 	}
 }
 
-// TestTaskIndex_Set_Get 测试设置和获取任务地址
+// TestTaskIndex_Set_Get tests setting and getting a task address
 func TestTaskIndex_Set_Get(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 测试基本设置和获取
+	// Test basic set and get
 	idx.Set("task1", "addr1")
 	addr, ok := idx.Get("task1")
 	if !ok {
@@ -30,100 +30,100 @@ func TestTaskIndex_Set_Get(t *testing.T) {
 		t.Errorf("Get() = %s, want 'addr1'", addr)
 	}
 
-	// 测试获取不存在的任务
+	// Test getting a non-existent task
 	_, ok = idx.Get("nonexistent")
 	if ok {
 		t.Error("Get() should return false for non-existent task")
 	}
 }
 
-// TestTaskIndex_Set_EmptyValues 测试空值处理
+// TestTaskIndex_Set_EmptyValues tests empty-value handling
 func TestTaskIndex_Set_EmptyValues(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 空 taskID 应该被忽略
+	// An empty taskID should be ignored
 	idx.Set("", "addr1")
 	if idx.Len() != 0 {
 		t.Error("Set with empty taskID should not add entry")
 	}
 
-	// 空 addr 应该被忽略
+	// An empty addr should be ignored
 	idx.Set("task1", "")
 	if idx.Len() != 0 {
 		t.Error("Set with empty addr should not add entry")
 	}
 
-	// 两个都为空
+	// Both empty
 	idx.Set("", "")
 	if idx.Len() != 0 {
 		t.Error("Set with both empty should not add entry")
 	}
 }
 
-// TestTaskIndex_Delete 测试删除任务
+// TestTaskIndex_Delete tests deleting a task
 func TestTaskIndex_Delete(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 添加一个任务
+	// Add a task
 	idx.Set("task1", "addr1")
 	if idx.Len() != 1 {
 		t.Errorf("Len() = %d, want 1", idx.Len())
 	}
 
-	// 删除任务
+	// Delete the task
 	idx.Delete("task1")
 	if idx.Len() != 0 {
 		t.Errorf("Len() after Delete = %d, want 0", idx.Len())
 	}
 
-	// 验证任务已被删除
+	// Verify the task has been deleted
 	_, ok := idx.Get("task1")
 	if ok {
 		t.Error("Get() should return false after Delete")
 	}
 }
 
-// TestTaskIndex_Delete_EmptyTaskID 测试删除空 taskID
+// TestTaskIndex_Delete_EmptyTaskID tests deleting an empty taskID
 func TestTaskIndex_Delete_EmptyTaskID(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 添加一个任务
+	// Add a task
 	idx.Set("task1", "addr1")
 
-	// 删除空 taskID 应该是安全的（no-op）
+	// Deleting an empty taskID should be safe (no-op)
 	idx.Delete("")
 	if idx.Len() != 1 {
 		t.Error("Delete with empty taskID should not remove entries")
 	}
 
-	// 验证原任务仍然存在
+	// Verify the original task still exists
 	_, ok := idx.Get("task1")
 	if !ok {
 		t.Error("Original task should still exist after Delete(\"\")")
 	}
 }
 
-// TestTaskIndex_Delete_NonExistent 测试删除不存在的任务
+// TestTaskIndex_Delete_NonExistent tests deleting a non-existent task
 func TestTaskIndex_Delete_NonExistent(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 删除不存在的任务应该是安全的
+	// Deleting a non-existent task should be safe
 	idx.Delete("nonexistent")
 	if idx.Len() != 0 {
 		t.Error("Delete non-existent task should be safe")
 	}
 }
 
-// TestTaskIndex_Len 测试长度计数
+// TestTaskIndex_Len tests length counting
 func TestTaskIndex_Len(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 空索引
+	// Empty index
 	if idx.Len() != 0 {
 		t.Errorf("Len() of empty index = %d, want 0", idx.Len())
 	}
 
-	// 添加几个任务
+	// Add a few tasks
 	idx.Set("task1", "addr1")
 	if idx.Len() != 1 {
 		t.Errorf("Len() after 1 add = %d, want 1", idx.Len())
@@ -139,43 +139,43 @@ func TestTaskIndex_Len(t *testing.T) {
 		t.Errorf("Len() after 3 adds = %d, want 3", idx.Len())
 	}
 
-	// 删除一个任务
+	// Delete a task
 	idx.Delete("task1")
 	if idx.Len() != 2 {
 		t.Errorf("Len() after delete = %d, want 2", idx.Len())
 	}
 }
 
-// TestTaskIndex_Overwrite 测试覆盖现有任务
+// TestTaskIndex_Overwrite tests overwriting an existing task
 func TestTaskIndex_Overwrite(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 设置初始值
+	// Set the initial value
 	idx.Set("task1", "addr1")
 	addr, _ := idx.Get("task1")
 	if addr != "addr1" {
 		t.Errorf("Initial addr = %s, want 'addr1'", addr)
 	}
 
-	// 覆盖
+	// Overwrite
 	idx.Set("task1", "addr2")
 	addr, _ = idx.Get("task1")
 	if addr != "addr2" {
 		t.Errorf("After overwrite addr = %s, want 'addr2'", addr)
 	}
 
-	// 长度应该仍然是 1
+	// The length should still be 1
 	if idx.Len() != 1 {
 		t.Errorf("Len() after overwrite = %d, want 1", idx.Len())
 	}
 }
 
-// TestTaskIndex_ConcurrentAccess 测试并发访问
+// TestTaskIndex_ConcurrentAccess tests concurrent access
 func TestTaskIndex_ConcurrentAccess(t *testing.T) {
 	idx := newTaskIndex()
 	var wg sync.WaitGroup
 
-	// 并发写入
+	// Concurrent writes
 	for i := 0; i < 100; i++ {
 		wg.Add(1)
 		go func(n int) {
@@ -186,7 +186,7 @@ func TestTaskIndex_ConcurrentAccess(t *testing.T) {
 		}(i)
 	}
 
-	// 并发读取
+	// Concurrent reads
 	for i := 0; i < 50; i++ {
 		wg.Add(1)
 		go func(n int) {
@@ -196,7 +196,7 @@ func TestTaskIndex_ConcurrentAccess(t *testing.T) {
 		}(i)
 	}
 
-	// 并发删除
+	// Concurrent deletes
 	for i := 0; i < 30; i++ {
 		wg.Add(1)
 		go func(n int) {
@@ -208,7 +208,7 @@ func TestTaskIndex_ConcurrentAccess(t *testing.T) {
 
 	wg.Wait()
 
-	// 验证索引仍然可用
+	// Verify the index is still usable
 	idx.Set("test", "value")
 	addr, ok := idx.Get("test")
 	if !ok || addr != "value" {
@@ -216,11 +216,11 @@ func TestTaskIndex_ConcurrentAccess(t *testing.T) {
 	}
 }
 
-// TestTaskIndex_MultipleOperations 测试多种操作组合
+// TestTaskIndex_MultipleOperations tests a combination of multiple operations
 func TestTaskIndex_MultipleOperations(t *testing.T) {
 	idx := newTaskIndex()
 
-	// 添加多个任务
+	// Add multiple tasks
 	tasks := []struct {
 		taskID string
 		addr   string
@@ -236,7 +236,7 @@ func TestTaskIndex_MultipleOperations(t *testing.T) {
 		idx.Set(task.taskID, task.addr)
 	}
 
-	// 验证所有任务都能被找到
+	// Verify all tasks can be found
 	for _, task := range tasks {
 		addr, ok := idx.Get(task.taskID)
 		if !ok {
@@ -247,16 +247,16 @@ func TestTaskIndex_MultipleOperations(t *testing.T) {
 		}
 	}
 
-	// 验证长度
+	// Verify the length
 	if idx.Len() != len(tasks) {
 		t.Errorf("Len() = %d, want %d", idx.Len(), len(tasks))
 	}
 
-	// 删除部分任务
+	// Delete some tasks
 	idx.Delete("task2")
 	idx.Delete("task4")
 
-	// 验证删除后的状态
+	// Verify the state after deletion
 	if idx.Len() != 3 {
 		t.Errorf("Len() after deletes = %d, want 3", idx.Len())
 	}
@@ -266,7 +266,7 @@ func TestTaskIndex_MultipleOperations(t *testing.T) {
 		t.Error("task2 should not exist after Delete")
 	}
 
-	// 验证未删除的任务仍然存在
+	// Verify the non-deleted tasks still exist
 	_, ok = idx.Get("task1")
 	if !ok {
 		t.Error("task1 should still exist")

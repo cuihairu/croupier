@@ -12,11 +12,11 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// execSensitiveEnvKeys 是「可改写白名单命令行为」的环境变量名集合（C-008）。
-// LD_PRELOAD/LD_LIBRARY_PATH/LD_AUDIT 注入共享库；PATH 重定向二进制解析；
-// PYTHON*/PERL*/RUBY*/NODE_* 注入解释器启动代码；BASH_ENV/ENV 注入 shell
-// 启动文件；GIT_* 重定向 git 对象库；IFS/SHELLOPTS/BASHOPTS/CDPATH 改写
-// shell 行为。拒绝任一命中（环境变量名惯例大写，比较做 upper 归一）。
+// execSensitiveEnvKeys is the set of environment variable names that can rewrite allowlisted-command behavior (C-008).
+// LD_PRELOAD/LD_LIBRARY_PATH/LD_AUDIT inject shared libraries; PATH redirects binary resolution;
+// PYTHON*/PERL*/RUBY*/NODE_* inject interpreter startup code; BASH_ENV/ENV inject the shell
+// startup file; GIT_* redirect the git object store; IFS/SHELLOPTS/BASHOPTS/CDPATH rewrite
+// shell behavior. Reject any hit (env var names are conventionally uppercase; comparison upper-normalizes).
 var execSensitiveEnvKeys = map[string]struct{}{
 	"LD_PRELOAD": {}, "LD_LIBRARY_PATH": {}, "LD_AUDIT": {}, "LD_DEBUG": {},
 	"DYLD_INSERT_LIBRARIES": {}, "DYLD_LIBRARY_PATH": {},
@@ -30,9 +30,9 @@ var execSensitiveEnvKeys = map[string]struct{}{
 	"RUSTC_BOOTSTRAP": {},
 }
 
-// execInlineCodeInterpreters 是「命令即解释器、参数即脚本」的二进制 basename
-// （C-008）。白名单命中这些且携带内联/交互/特权参数（-c/-i/-p/-e）即任意
-// 执行，命令白名单失去意义——须拒绝而非放行。
+// execInlineCodeInterpreters is the set of binary basenames where "the command is an interpreter and args are scripts"
+// (C-008). If the allowlist matches one of these and it carries inline/interactive/privileged args (-c/-i/-p/-e) that is arbitrary
+// execution, making the command allowlist meaningless — reject rather than allow.
 var execInlineCodeInterpreters = map[string]struct{}{
 	"sh": {}, "bash": {}, "dash": {}, "zsh": {}, "ksh": {}, "ash": {},
 	"fish": {}, "csh": {}, "tcsh": {},
@@ -41,15 +41,15 @@ var execInlineCodeInterpreters = map[string]struct{}{
 	"perl": {}, "ruby": {}, "node": {}, "php": {}, "lua": {},
 }
 
-// execInlineCodeFlags 是上述解释器中把参数当内联代码执行的开关。
+// execInlineCodeFlags are the switches in the above interpreters that execute args as inline code.
 var execInlineCodeFlags = map[string]struct{}{
 	"-c": {}, "-i": {}, "-p": {}, "-e": {}, "-r": {},
 }
 
-// validateExecBoundary 校验白名单命令的 Args/Env/WorkingDir 不用于改写行为。
-// fail-closed：任一命中即返回错误，调用方不得执行。
+// validateExecBoundary checks that an allowlisted command's Args/Env/WorkingDir are not used to rewrite behavior.
+// fail-closed: any hit returns an error and the caller must not execute.
 func validateExecBoundary(req *opsv1.ExecuteCommandRequest) error {
-	// 1) 环境变量：敏感键拒绝（LD_PRELOAD/PATH 等）。
+	// 1) Environment variables: reject sensitive keys (LD_PRELOAD/PATH etc.).
 	for k := range req.Env {
 		upper := strings.ToUpper(k)
 		if _, bad := execSensitiveEnvKeys[upper]; bad {
@@ -57,7 +57,7 @@ func validateExecBoundary(req *opsv1.ExecuteCommandRequest) error {
 		}
 	}
 
-	// 2) 参数：解释器 + 内联代码开关 = 任意执行，拒绝。
+	// 2) Arguments: interpreter + inline-code switch = arbitrary execution, reject.
 	base := filepath.Base(req.Command)
 	if _, isInterp := execInlineCodeInterpreters[base]; isInterp {
 		for _, a := range req.Args {
@@ -67,8 +67,8 @@ func validateExecBoundary(req *opsv1.ExecuteCommandRequest) error {
 		}
 	}
 
-	// 3) 工作目录：必须绝对路径且原始路径不含 .. 段（Clean 会把 .. 解析掉，
-	// 须在清洗前检查原始段，否则 /tmp/../../etc 会静默变 /etc 逃逸）。
+	// 3) Working directory: must be an absolute path and the raw path must not contain a .. segment (Clean resolves .. away,
+	// so check raw segments before cleaning, otherwise /tmp/../../etc silently becomes /etc and escapes).
 	if req.WorkingDir != "" {
 		if !filepath.IsAbs(req.WorkingDir) {
 			return fmt.Errorf("exec working dir must be absolute")
@@ -89,8 +89,8 @@ func (s *OpsServer) ExecuteCommand(ctx context.Context, req *opsv1.ExecuteComman
 		return nil, fmt.Errorf("ops exec is not enabled")
 	}
 
-	// 白名单前置（§10.7 远程 Shell 边界）：命中才放行；空列表一律拒绝
-	// （fail-closed）——Validate 已拦配置面，此处兜底程序内直构路径。
+	// Allowlist precondition (§10.7 remote shell boundary): only a hit is allowed; an empty list is rejected outright
+	// (fail-closed) — Validate already guards the config surface; this is the backstop for in-program direct construction.
 	allowed := false
 	for _, cmd := range s.config.ExecAllowedCommands {
 		if cmd == req.Command {
@@ -105,9 +105,9 @@ func (s *OpsServer) ExecuteCommand(ctx context.Context, req *opsv1.ExecuteComman
 		return nil, fmt.Errorf("command '%s' is not allowed", req.Command)
 	}
 
-	// C-008：白名单只锁命令名。Args/Env/WorkingDir 原样透传会让「允许 ls」
-	// 变成任意行为（LD_PRELOAD 注入共享库、PATH 重定向二进制、shell -c 任意
-	// 命令、WorkingDir 逃逸）。三层校验均 fail-closed，命中即拒。
+	// C-008: the allowlist locks only the command name. Passing Args/Env/WorkingDir through verbatim would turn "ls is allowed"
+	// into arbitrary behavior (LD_PRELOAD injects shared libraries, PATH redirects binaries, shell -c arbitrary
+	// commands, WorkingDir escape). All three validation layers are fail-closed and reject on hit.
 	if err := validateExecBoundary(req); err != nil {
 		return nil, err
 	}

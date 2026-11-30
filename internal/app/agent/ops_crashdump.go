@@ -1,13 +1,21 @@
 package agent
 
-// 崩溃产物只读枚举（通用能力，跨平台）：
-//   Linux  = systemd-coredump 目录 /var/lib/systemd/coredump（文件名自带 exe/pid/uid/signal/epoch）
-//   Windows = WER 报告目录（ReportArchive/ReportQueue/LocalDumps，AppCrash_*.hdmp/.dmp/.wer）
-//   macOS  = DiagnosticReports（用户域 + 系统域，.ips 头行 JSON / .crash 文本）
-// 身份与边界（2026-10-20 已代决，用户口径「只看不管理」「通用能力」）：
-//   - 只读目录项与文件名/首行元数据；不执行 coredumpctl/werutil/spindump 等诊断命令；
-//   - 不读 dump 正文（core/dmp/ips 全文含进程内存或敏感栈，属敏感数据）；
-//   - 不提权：只访问 agent 进程普通用户可读路径，不可读目录静默跳过，永不阻塞启动。
+// Read-only enumeration of crash artifacts (generic capability, cross-platform):
+//   Linux  = systemd-coredump directory /var/lib/systemd/coredump (filenames
+//   carry exe/pid/uid/signal/epoch)
+//   Windows = WER report directories (ReportArchive/ReportQueue/LocalDumps,
+//   AppCrash_*.hdmp/.dmp/.wer)
+//   macOS  = DiagnosticReports (user + system domains, .ips header-line JSON /
+//   .crash text)
+// Identity and boundaries (decided on behalf of the user on 2026-10-20, per the
+// user's "view only, do not manage" / "generic capability" stance):
+//   - Only read directory entries and filename/first-line metadata; do not run
+//     diagnostic commands such as coredumpctl/werutil/spindump;
+//   - Do not read dump bodies (full core/dmp/ips text contains process memory
+//     or sensitive stacks, which is sensitive data);
+//   - No privilege escalation: only access paths readable by the agent's
+//     ordinary process user; silently skip unreadable directories and never
+//     block startup.
 
 import (
 	"os"
@@ -20,10 +28,11 @@ import (
 	"time"
 )
 
-// crashDumpListMax 单平台枚举上限（防目录膨胀拖慢巡检）。
+// crashDumpListMax is the per-platform enumeration cap (prevents directory
+// bloat from slowing down inspection).
 const crashDumpListMax = 20
 
-// CrashDumpEntry 是一条崩溃产物的只读元数据。
+// CrashDumpEntry is one piece of read-only metadata for a crash artifact.
 type CrashDumpEntry struct {
 	Platform   string    `json:"platform"`
 	Source     string    `json:"source"`
@@ -33,7 +42,8 @@ type CrashDumpEntry struct {
 	SizeBytes  int64     `json:"sizeBytes"`
 }
 
-// crashDumpDirs 返回各平台的扫描目录（包级变量，测试注入临时目录）。
+// crashDumpDirs returns the scan directories per platform (package-level
+// variable so tests can inject temporary directories).
 var crashDumpDirs = func(goos string) map[string][]string {
 	switch goos {
 	case "linux":
@@ -62,21 +72,27 @@ var crashDumpDirs = func(goos string) map[string][]string {
 	}
 }
 
-// linuxCoreName systemd-coredump 文件名：<exe>-<pid>+<uid>+<sig>+<epoch>.core[.zst|.lz4|.gz]
+// linuxCoreName matches systemd-coredump filenames:
+// <exe>-<pid>+<uid>+<sig>+<epoch>.core[.zst|.lz4|.gz]
 var linuxCoreName = regexp.MustCompile(`^(.+)-(\d+)\+(\d+)\+(\d+)\+(\d+)\.core(?:\.(?:zst|lz4|gz))?$`)
 
-// darwinIpsHeader .ips 首行 JSON 的最小字段面（app_name 可选）。
+// darwinIpsHeader is the minimal field surface of the .ips first-line JSON
+// (app_name is optional).
 var darwinIpsHeader = regexp.MustCompile(`"app_name"\s*:\s*"([^"]+)"`)
 
-// crashDumpExecutableWin WER 报告目录名形态：AppCrash_<exe>_... / <exe>_...，
-// 取首个路径段整体作为可执行名（目录名整段进 executable）。
+// crashDumpExecutableWin matches WER report directory name forms:
+// AppCrash_<exe>_... / <exe>_..., taking the first path segment in full as the
+// executable name (the whole directory name segment goes into executable).
 var crashDumpExecutableWin = regexp.MustCompile(`^([A-Za-z0-9._-]+)`)
 
-// crashDumpPlatform 由 source 名解析目录内产物规范所属的平台。
-// 扫描目录由 runtime.GOOS 决定（本机能看见哪些目录），但目录里的产物规范属于
-// source：systemd-coredump 是 linux、diagnostic-reports-* 是 darwin、wer-* 是
-// windows。两者分开后，解析器不依赖本机 GOOS 就能单独验证（注入 crashDumpDirs
-// 即可），也不会在「本机是 linux 但目录是 WER 布局」时解析错位。
+// crashDumpPlatform resolves, from the source name, the platform to which the
+// artifact convention in the directory belongs. Scan directories are decided
+// by runtime.GOOS (which directories the host can see), but the artifact
+// convention inside a directory belongs to the source: systemd-coredump is
+// linux, diagnostic-reports-* is darwin, wer-* is windows. Separating the two
+// means the parser can be verified independently of the host GOOS (just inject
+// crashDumpDirs), and cannot misparse when "the host is linux but the directory
+// has a WER layout".
 func crashDumpPlatform(source string) string {
 	switch {
 	case strings.HasPrefix(source, "systemd-coredump"):
@@ -90,7 +106,8 @@ func crashDumpPlatform(source string) string {
 	}
 }
 
-// scanCrashDumps 枚举当前平台崩溃产物（只读、best-effort、有界）。
+// scanCrashDumps enumerates crash artifacts for the current platform (read-only,
+// best-effort, bounded).
 func scanCrashDumps() []CrashDumpEntry {
 	var out []CrashDumpEntry
 	for source, dirs := range crashDumpDirs(runtime.GOOS) {
@@ -106,7 +123,8 @@ func scanCrashDumps() []CrashDumpEntry {
 	return out
 }
 
-// scanCrashDumpDir 扫描单个目录；目录不存在/不可读一律静默返回 nil。
+// scanCrashDumpDir scans a single directory; a missing/unreadable directory
+// always returns nil silently.
 func scanCrashDumpDir(goos, source, dir string) []CrashDumpEntry {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -115,7 +133,8 @@ func scanCrashDumpDir(goos, source, dir string) []CrashDumpEntry {
 	var out []CrashDumpEntry
 	for _, e := range entries {
 		if e.IsDir() {
-			// Windows WER：报告是目录，取目录内最大的 dump/wer 文件做元数据。
+			// Windows WER: a report is a directory; take the largest dump/wer
+			// file inside it for metadata.
 			if goos == "windows" {
 				if entry, ok := scanWindowsReportDir(source, dir, e); ok {
 					out = append(out, entry)
@@ -137,8 +156,10 @@ func scanCrashDumpDir(goos, source, dir string) []CrashDumpEntry {
 		}
 		switch goos {
 		case "linux":
-			// 只认 systemd-coredump 文件名（<exe>-<pid>+<uid>+<sig>+<epoch>.core[.zst|…]）：
-			// 目录里的说明文件或手工放进去的文件不是转储，混进来只会污染崩溃列表。
+			// Only recognize systemd-coredump filenames
+			// (<exe>-<pid>+<uid>+<sig>+<epoch>.core[.zst|...]): README files or
+			// manually placed files in the directory are not dumps, and mixing
+			// them in would only pollute the crash list.
 			m := linuxCoreName.FindStringSubmatch(e.Name())
 			if m == nil {
 				continue
@@ -152,30 +173,35 @@ func scanCrashDumpDir(goos, source, dir string) []CrashDumpEntry {
 				entry.Executable = darwinExecutable(filepath.Join(dir, e.Name()))
 			}
 		default:
-			// 非预期平台分支保持原始元数据（名称/大小/mtime 仍有观测价值）。
+			// Unexpected-platform branches keep the raw metadata (name/size/mtime
+			// still have observational value).
 		}
 		out = append(out, entry)
 	}
 	return out
 }
 
-// windowsReportScanDepth WER 报告目录树的下钻上限（ReportQueue/AppCrash_*/<日期>/文件），
-// 有界避免在异常目录上无限下钻。
+// windowsReportScanDepth is the maximum drill-down depth of a WER report
+// directory tree (ReportQueue/AppCrash_*/<date>/file), bounded to avoid
+// infinite descent on malformed directories.
 const windowsReportScanDepth = 4
 
-// windowsDumpExt WER 报告目录里视为转储/报告载荷的文件扩展名。
+// windowsDumpExt is the set of file extensions treated as dump/report payloads
+// in WER report directories.
 var windowsDumpExt = map[string]bool{".dmp": true, ".hdmp": true, ".mdmp": true, ".wer": true}
 
-// windowsDump 是 WER 报告目录树里最大的转储文件。
+// windowsDump is the largest dump file in a WER report directory tree.
 type windowsDump struct {
-	rel   string // 相对报告目录的路径
+	rel   string // path relative to the report directory
 	size  int64
 	mtime time.Time
 }
 
-// scanWindowsReportDir 从 WER 报告目录提取最大转储文件的元数据（只读目录项）。
-// 报告是目录树：ReportArchive|ReportQueue/AppCrash_*/<日期>/{*.dmp,*.hdmp,*.wer}，
-// 也兼容 Report.wer 直接落在报告目录的旧布局；报告目录内没有任何转储文件就跳过。
+// scanWindowsReportDir extracts metadata for the largest dump file from a WER
+// report directory (read-only directory entries). A report is a directory
+// tree: ReportArchive|ReportQueue/AppCrash_*/<date>/{*.dmp,*.hdmp,*.wer}; the
+// legacy layout with Report.wer directly in the report directory is also
+// supported. Skip a report directory if it contains no dump files.
 func scanWindowsReportDir(source, parent string, e os.DirEntry) (CrashDumpEntry, bool) {
 	dump, ok := largestWindowsDump(filepath.Join(parent, e.Name()), "", 0)
 	if !ok {
@@ -188,7 +214,8 @@ func scanWindowsReportDir(source, parent string, e os.DirEntry) (CrashDumpEntry,
 		Timestamp: dump.mtime,
 		SizeBytes: dump.size,
 	}
-	// 可执行名取转储所在的 AppCrash_* 报告目录；旧布局里报告目录名就是它。
+	// The executable name comes from the AppCrash_* report directory holding the
+	// dump; in the legacy layout the report directory name is exactly that.
 	if seg, _, cut := strings.Cut(dump.rel, string(filepath.Separator)); cut {
 		if m := crashDumpExecutableWin.FindStringSubmatch(seg); m != nil {
 			entry.Executable = m[1]
@@ -199,7 +226,8 @@ func scanWindowsReportDir(source, parent string, e os.DirEntry) (CrashDumpEntry,
 	return entry, true
 }
 
-// largestWindowsDump 在下钻深度内找最大的转储文件，返回相对 dir 的路径。
+// largestWindowsDump finds the largest dump file within the drill-down depth
+// and returns its path relative to dir.
 func largestWindowsDump(dir, rel string, depth int) (windowsDump, bool) {
 	if depth > windowsReportScanDepth {
 		return windowsDump{}, false
@@ -234,8 +262,9 @@ func largestWindowsDump(dir, rel string, depth int) (windowsDump, bool) {
 	return best, seen
 }
 
-// darwinExecutable 只读 .ips 首行（头部 JSON）提取 app_name；.crash 走文本 "Process:" 行。
-// 失败返回空串（best-effort，不读全文）。
+// darwinExecutable reads only the .ips first line (header JSON) to extract
+// app_name; for .crash it uses the text "Process:" line. Returns an empty
+// string on failure (best-effort, does not read the whole file).
 func darwinExecutable(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -246,7 +275,7 @@ func darwinExecutable(path string) string {
 	n, _ := f.Read(buf)
 	head := string(buf[:n])
 	if idx := strings.IndexByte(head, '\n'); idx >= 0 {
-		head = head[:idx] // .ips 只看首行 JSON
+		head = head[:idx] // .ips: only the first-line JSON matters
 	}
 	if m := darwinIpsHeader.FindStringSubmatch(head); m != nil {
 		return m[1]

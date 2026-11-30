@@ -1,47 +1,58 @@
 package agent
 
-// coverage_k_final_test.go 组 K 验收补充：两个行为回归用例 + 全部残留
-// 分支的可达性论证（行号对照 cover 块，详见交付报告）。
+// coverage_k_final_test.go group K acceptance supplement: two behavioral
+// regression cases + reachability arguments for all remaining branches (line
+// numbers cross-referenced to cover blocks; see the delivery report for
+// details).
 //
-// 死分支（当前调用契约下不可达）：
-//   - app.go:472-475  ApplyPayload 失败：ExtensionRuntime.ApplyPayload 在
-//     非 nil runtime、非 nil payload 下恒返回 nil error（失败仅计入
-//     result.Failed 并标记 degraded）
-//   - app.go:521-523  SyncExtensionProviders 失败：该函数吞掉全部 init
-//     错误（log+continue），恒 return nil
-//   - app.go:550-551  fn nil/空 ID 防御：discoverExtensionFunctions 的
-//     pushWithResource 只 append 非 nil 且 ID 非空的描述符
-//   - app.go:697-698  sanitizeNodeKey 后 provider 名为空：ParseProviderBinding
-//     成功意味着 provider 是 SanitizeKey 输出（Trim "._-" 后非空、必含
-//     [a-z0-9]），sanitizeNodeKey 对同类字符集恒保留
-//   - extension_external_bridge.go:46-48 provider/method 为空：
-//     ParseFunctionID 返回 ok 时保证两者非空，payload 覆盖仅接受非空值
-//   - extension_sync_puller.go:92-94 ApplyPayload 失败：runtime 为具体类型
-//     *ExtensionRuntime，同 ApplyPayload 恒 nil 论证
-//   - ops_server.go:477-479/578-580 listCronJobs 错误：
-//     listCronJobsPlatform 吞掉全部 IO 错误恒 return nil
-//   - systemd_parse.go:223-225 Index<0：上一行 Contains("path=") 为真时
-//     Index 恒 >=0，冗余防御
-//   - upstream.go:362-365 去抖定时器排水分支：Go 1.23+ timer channel 为
-//     同步交付（unbuffered），fire 值要么当场交付给 select 的 timer.C
-//     case（随后 timer 置 nil），要么被分支体末尾的 Reset 丢弃，不存在
-//     "已 fire 未交付时选中 updateCh" 的窗口，Stop 恒返回 true
-//   - app.go:180-182 Serve 错误日志：正常关闭先 close(closing) 使 Serve
-//     返回 nil；非 Canceled 错误仅在 Accept 系统级故障（如 EMFILE）出现
+// Dead branches (unreachable under the current calling contract):
+//   - app.go:472-475 ApplyPayload failure: ExtensionRuntime.ApplyPayload always
+//     returns a nil error when runtime and payload are non-nil (failures are
+//     only counted in result.Failed and marked degraded)
+//   - app.go:521-523 SyncExtensionProviders failure: this function swallows
+//     all init errors (log+continue) and always returns nil
+//   - app.go:550-551 fn nil/empty-ID guard: discoverExtensionFunctions'
+//     pushWithResource only appends non-nil descriptors with non-empty IDs
+//   - app.go:697-698 empty provider name after sanitizeNodeKey: a successful
+//     ParseProviderBinding means the provider is a SanitizeKey output (non-empty
+//     after Trim of "._-" and necessarily containing [a-z0-9]);
+//     sanitizeNodeKey always preserves such a character set
+//   - extension_external_bridge.go:46-48 empty provider/method: when
+//     ParseFunctionID returns ok both are guaranteed non-empty, and payload
+//     overrides only accept non-empty values
+//   - extension_sync_puller.go:92-94 ApplyPayload failure: runtime is the
+//     concrete type *ExtensionRuntime, same "ApplyPayload always nil" argument
+//   - ops_server.go:477-479/578-580 listCronJobs errors:
+//     listCronJobsPlatform swallows all IO errors and always returns nil
+//   - systemd_parse.go:223-225 Index<0: when the previous line's
+//     Contains("path=") is true, Index is always >=0; redundant guard
+//   - upstream.go:362-365 debounce-timer drain branch: in Go 1.23+ the timer
+//     channel is synchronous (unbuffered); a fired value is either delivered
+//     on the spot to the select's timer.C case (with timer then set to nil) or
+//     discarded by the Reset at the end of the branch body. There is no window
+//     of "fired but undelivered when updateCh is selected", and Stop always
+//     returns true
+//   - app.go:180-182 Serve error logging: normal shutdown first closes
+//     (closing) so Serve returns nil; non-Canceled errors only occur on
+//     system-level Accept failures (e.g. EMFILE)
 //
-// 平台/环境分支（Linux 测试环境不可达）：
-//   - sysinfo.go:60-62 windows service manager 分支
-//   - sysinfo.go:76 return "unknown"：需 /run/systemd 不存在；绝对路径
-//     探测无注入点（本机为 systemd 环境，实验验证恒走 systemd 分支）
-//   - systemd_parse.go:13-15 默认 systemdRunner 闭包：Linux 上被
-//     sysinfo_linux.go 的 init() 无条件替换，默认闭包对象已丢失
+// Platform/environment branches (unreachable in the Linux test environment):
+//   - sysinfo.go:60-62 windows service manager branch
+//   - sysinfo.go:76 return "unknown": requires /run/systemd to be absent;
+//     the absolute-path probe has no injection point (this host is a systemd
+//     environment, experiments confirm the systemd branch is always taken)
+//   - systemd_parse.go:13-15 default systemdRunner closure: on Linux it is
+//     unconditionally replaced by sysinfo_linux.go's init(), so the default
+//     closure object is lost
 //
-// 产品 bug 阻塞（不可测）：
-//   - ops_server.go:403-408 Stop 循环体：p.mu.Lock() 后误调 p.mu.RUnlock()
-//     （写锁配读锁解锁），processes 非空时 Stop 必 fatal
-//     "sync: RUnlock of unlocked RWMutex"。生产路径 Start() 登记
-//     AutoRestart 进程后 Close()→Stop() 将崩溃整个 agent 进程。修复
-//     （RUnlock→Unlock）后该循环体即可补测。
+// Product bug blocking (not testable):
+//   - ops_server.go:403-408 Stop loop body: p.mu.Lock() is followed by an
+//     erroneous p.mu.RUnlock() (write lock paired with read unlock), so Stop
+//     always goes fatal when processes is non-empty:
+//     "sync: RUnlock of unlocked RWMutex". In the production path, after
+//     Start() registers an AutoRestart process, Close()→Stop() crashes the
+//     whole agent process. Once fixed (RUnlock→Unlock), this loop body can be
+//     covered by tests.
 
 import (
 	"testing"
@@ -50,7 +61,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// --- app.go:467 ApplyExtensionSyncPayloadJSON 对非法 JSON 报错并记录 ---
+// --- app.go:467 ApplyExtensionSyncPayloadJSON reports and records invalid JSON ---
 
 func TestApplyExtensionSyncPayloadJSONInvalidJSON_K(t *testing.T) {
 	app := &App{extensionRuntime: NewExtensionRuntime()}
@@ -64,7 +75,7 @@ func TestApplyExtensionSyncPayloadJSONInvalidJSON_K(t *testing.T) {
 	assert.NotEmpty(t, snap.LastError)
 }
 
-// --- app.go:684 buildExtensionProviderEntries 跳过非 external-platform 安装 ---
+// --- app.go:684 buildExtensionProviderEntries skips non-external-platform installations ---
 
 func TestBuildExtensionProviderEntriesSkipsNonExternalInstallations_K(t *testing.T) {
 	externalBinding := RuntimeBinding{
@@ -77,8 +88,9 @@ func TestBuildExtensionProviderEntriesSkipsNonExternalInstallations_K(t *testing
 	snap := ExtensionRuntimeSnapshot{
 		Installations: []RuntimeInstallation{
 			{
-				// 普通（非 external-platform）扩展：即使带 provider binding
-				// 也必须被 continue 跳过，不得生成 provider entry。
+				// Regular (non external-platform) extension: even with a
+				// provider binding it must be skipped by continue and must not
+				// yield a provider entry.
 				ExtensionID:    "croupier.regular-extension",
 				ReleaseVersion: "1.0.0",
 				Bindings:       []RuntimeBinding{externalBinding},

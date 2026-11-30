@@ -1,10 +1,10 @@
 package agent
 
-// 定时动作调度用例（agent-supervisor-design §10.6 调度状态）：调度入口统一
-// 一份 schedule 模型（与 server 侧 internal/tasks/scheduler 同一 ParseCron），
-// 触发走显式动作同一漏斗（desired-state 与 supervisor 事件随流）。关键属性：
-// scheduled stop 与手动停同信号（stopCh），恢复环不把定时停误拉起；分钟槽
-// 去重保证 30s 扫描幂等；无补跑（agent 停机错过槽位不补触发，crond 语义）。
+// Scheduled action scheduling cases (agent-supervisor-design §10.6 schedule state): the scheduling entry uses one
+// unified schedule model (same ParseCron as the server-side internal/tasks/scheduler), and
+// firing goes through the same funnel as explicit actions (desired-state and supervisor events flow along). Key properties:
+// scheduled stop uses the same signal as manual stop (stopCh), and the recovery loop does not wrongly restart a scheduled stop; minute-slot
+// deduplication keeps the 30s scan idempotent; no catch-up (slots missed while the agent is down are not re-fired, crond semantics).
 
 import (
 	"testing"
@@ -16,13 +16,13 @@ import (
 )
 
 func TestValidateScheduleClosedSetAndCron(t *testing.T) {
-	// 动作闭集：start/stop/restart 之外的值配置加载即失败。
+	// Closed action set: a value other than start/stop/restart fails at config load.
 	badAction := ManagedProcessConfig{Schedule: []ProcessScheduleAction{{Action: "pause", Cron: "* * * * *"}}}
 	err := badAction.Validate()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "action")
 
-	// cron 与 server 侧同一解析器：字段数/取值域不对即失败（一份 schedule 模型）。
+	// cron uses the same parser as the server side: wrong field count/range fails (one schedule model).
 	badCrons := []string{"0 0 * *", "* * * * * *", "61 * * * *", "0 25 * * *", ""}
 	for _, expr := range badCrons {
 		cfg := ManagedProcessConfig{Schedule: []ProcessScheduleAction{{Action: "stop", Cron: expr}}}
@@ -37,7 +37,7 @@ func TestValidateScheduleClosedSetAndCron(t *testing.T) {
 	}}
 	assert.NoError(t, good.Validate())
 
-	// 空 schedule 合法（存量配置零漂移）。
+	// An empty schedule is valid (zero drift for existing configs).
 	var empty ManagedProcessConfig
 	assert.NoError(t, empty.Validate())
 }
@@ -59,13 +59,13 @@ func TestScheduledStopRecordsDesiredStateAndBlocksAutoRestart(t *testing.T) {
 	require.NoError(t, s.Start())
 	defer s.Stop()
 
-	// 开机自启先起来。
+	// Boot autostart brings it up first.
 	require.Eventually(t, func() bool {
 		snaps := s.SampleSupervisedProcesses()
 		return len(snaps) == 1 && snaps[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
 	}, 3*time.Second, 20*time.Millisecond, "boot should start the process")
 
-	// 定时 stop 到点：走与手动停同一漏斗 → STOPPED + 期望停落盘。
+	// Scheduled stop comes due: goes through the same funnel as manual stop -> STOPPED plus desired stop persisted.
 	require.Eventually(t, func() bool {
 		snaps := s.SampleSupervisedProcesses()
 		return len(snaps) == 1 && snaps[0].GetState() == opsv1.ProcessState_PROCESS_STATE_STOPPED
@@ -75,13 +75,13 @@ func TestScheduledStopRecordsDesiredStateAndBlocksAutoRestart(t *testing.T) {
 	assert.True(t, ok, "scheduled stop must record desired state")
 	assert.False(t, running)
 
-	// §10.6 关键属性：定时停=主动停止（同 stopCh 信号），恢复环不误拉起。
+	// §10.6 key property: scheduled stop = intentional stop (same stopCh signal); the recovery loop does not wrongly restart.
 	time.Sleep(300 * time.Millisecond)
 	snaps := s.SampleSupervisedProcesses()
 	require.Len(t, snaps, 1)
 	assert.Equal(t, int32(0), snaps[0].GetPid(), "process must stay stopped after scheduled stop")
 
-	// 事件留痕：schedule_fire（区别于 manual_stop，§10.3 四类状态可分辨）。
+	// Event trace: schedule_fire (distinct from manual_stop; the four states in §10.3 are distinguishable).
 	fired := false
 	for _, ev := range s.supLog.EventsSince(0) {
 		if ev.GetEvent() == "schedule_fire" {
@@ -99,7 +99,7 @@ func TestScheduledStartMaterializesAndRuns(t *testing.T) {
 			"demo-app": {
 				Command: "sleep",
 				Args:    []string{"30"},
-				// 非 AutoRestart：开机自启不拉起，仅定时 start 到点物化并启动。
+				// Not AutoRestart: boot autostart does not bring it up; only the scheduled start materializes and starts it when due.
 				Schedule: []ProcessScheduleAction{{Action: "start", Cron: "* * * * *"}},
 			},
 		},
@@ -131,7 +131,7 @@ func TestScheduledRestartAndMinuteSlotDedup(t *testing.T) {
 			},
 		},
 	}, "agent-a", "test", nil)
-	// 直接驱动 scheduleTick：真实循环 tick 拉长到 1h 避免并发触发。
+	// Drive scheduleTick directly: the real loop tick is lengthened to 1h to avoid concurrent firing.
 	s.schedTick = time.Hour
 	require.NoError(t, s.Start())
 	defer s.Stop()
@@ -140,21 +140,21 @@ func TestScheduledRestartAndMinuteSlotDedup(t *testing.T) {
 		snaps := s.SampleSupervisedProcesses()
 		return len(snaps) == 1 && snaps[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
 	}, 3*time.Second, 20*time.Millisecond)
-	// boot 计一次 restart。
+	// boot counts as one restart.
 	require.Equal(t, int32(1), s.SampleSupervisedProcesses()[0].GetRestartCount())
 
-	// 钉到分钟初+10s：+30s 必须落在同一分钟槽内（now 落在后半分钟时
-	// +30s 会截断进下一槽，合法地再触发一次，断言 2 变 3）。
+	// Pin to minute start + 10s: +30s must land in the same minute slot (when now falls in the second half of the minute,
+	// +30s truncates into the next slot, legitimately firing again and changing assertion 2 to 3).
 	now := time.Now().Truncate(time.Minute).Add(10 * time.Second)
 	s.scheduleTick(now)
 	assert.Equal(t, int32(2), s.SampleSupervisedProcesses()[0].GetRestartCount(), "matching slot fires once")
 
-	// 同一分钟槽内重复扫描不重复触发（30s 扫描器的幂等窗口）。
+	// Repeated scans within the same minute slot do not re-fire (the idempotency window of the 30s scanner).
 	s.scheduleTick(now)
 	s.scheduleTick(now.Add(30 * time.Second))
 	assert.Equal(t, int32(2), s.SampleSupervisedProcesses()[0].GetRestartCount(), "same slot must not re-fire")
 
-	// 下一分钟槽到点再触发（每个匹配分钟恰一次）。
+	// The next minute slot fires again when due (exactly once per matching minute).
 	s.scheduleTick(now.Add(time.Minute))
 	assert.Equal(t, int32(3), s.SampleSupervisedProcesses()[0].GetRestartCount(), "next slot fires again")
 }
@@ -167,7 +167,7 @@ func TestScheduledStopOnMissingInstanceIsIdempotent(t *testing.T) {
 			"demo-app": {
 				Command: "sleep",
 				Args:    []string{"30"},
-				// 非 AutoRestart：开机不启动 → 实例不存在。
+				// Not AutoRestart: not started at boot -> no instance exists.
 				Schedule: []ProcessScheduleAction{{Action: "stop", Cron: "* * * * *"}},
 			},
 		},
@@ -176,7 +176,7 @@ func TestScheduledStopOnMissingInstanceIsIdempotent(t *testing.T) {
 	require.NoError(t, s.Start())
 	defer s.Stop()
 
-	// 未运行的进程无可停：幂等空操作，不物化实例、不留事件。
+	// A non-running process has nothing to stop: idempotent no-op, no instance materialized, no event left.
 	s.scheduleTick(time.Now())
 
 	s.mu.RLock()
@@ -215,7 +215,7 @@ func TestScheduleSnapshotNextFields(t *testing.T) {
 		}{sp.GetNextScheduleAtUnix(), sp.GetNextScheduleAction()}
 	}
 
-	// 调度状态事前可见：下一次触发时间与动作随快照上行。
+	// Schedule state is visible in advance: the next fire time and action are sent up with the snapshot.
 	now := time.Now()
 	nextAt := time.Unix(byName["scheduled-app"].at, 0)
 	assert.Equal(t, "stop", byName["scheduled-app"].event)
@@ -223,7 +223,7 @@ func TestScheduleSnapshotNextFields(t *testing.T) {
 	assert.True(t, nextAt.After(now), "next fire must be in the future")
 	assert.True(t, nextAt.Sub(now) < 24*time.Hour, "daily cron fires within a day")
 
-	// 无调度条目零字段（零漂移）。
+	// No schedule entry means zero fields (zero drift).
 	assert.Equal(t, int64(0), byName["plain-app"].at)
 	assert.Empty(t, byName["plain-app"].event)
 }
@@ -244,7 +244,7 @@ func TestScheduleLoopFiresEndToEnd(t *testing.T) {
 	require.NoError(t, s.Start())
 	defer s.Stop()
 
-	// 真实循环（ticker + 分钟槽去重 + 漏斗）端到端拉起进程。
+	// The real loop (ticker + minute-slot dedup + funnel) brings the process up end to end.
 	require.Eventually(t, func() bool {
 		snaps := s.SampleSupervisedProcesses()
 		return len(snaps) == 1 && snaps[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING

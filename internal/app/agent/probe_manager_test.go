@@ -15,7 +15,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// recordingSend 收集上行 AlertEvent 正文（并发安全）。
+// recordingSend collects uplink AlertEvent payloads (concurrency-safe).
 type recordingSend struct {
 	mu  sync.Mutex
 	buf [][]byte
@@ -41,7 +41,7 @@ func (r *recordingSend) events(t *testing.T) []*opsv1.AlertEvent {
 	return out
 }
 
-// deadTCPTarget 指向闭合端口（RFC 抓取段确定拒绝/超时），保证 tcp Checker 失败。
+// deadTCPTarget points to a closed port (RFC capture section: definite refusal/timeout), ensuring the tcp Checker fails.
 const deadTCPTarget = "127.0.0.1:1"
 
 func tcpTargets() []healthprobe.TargetConfig {
@@ -59,8 +59,8 @@ func targetOf(ev *opsv1.AlertEvent) string {
 }
 
 func TestProbeManagerRejectsInvalidConfigs(t *testing.T) {
-	// 「空集」自 R4 起合法（空静态 + 动态可增删的探测面，见
-	// TestNewProbeManagerEmptyStaticSetIsDynamicOnly），不再属拒绝面。
+	// An "empty set" has been valid since R4 (empty static set + dynamically adjustable probe surface, see
+	// TestNewProbeManagerEmptyStaticSetIsDynamicOnly); it is no longer part of the rejection surface.
 	cases := map[string][]healthprobe.TargetConfig{
 		"duplicate name": {
 			{Name: "dup", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget},
@@ -117,15 +117,15 @@ func TestProbeManagerUplinksPerTarget(t *testing.T) {
 			t.Fatalf("unexpected kind %q", ev.Kind)
 		}
 	}
-	// 每个目标各自开窗 → 各自一条 probe.window，互不串台。
+	// Each target opens its own window -> one probe.window each, with no cross-talk.
 	assert.Equal(t, 1, windows["down-a"])
 	assert.Equal(t, 1, windows["down-b"])
-	// 异常明细与窗口事件都即时回流（不对称上行：失败不等批量窗口）。
+	// Failure details and window events are both uplinked immediately (asymmetric uplink: failures do not wait for the batched window).
 	assert.GreaterOrEqual(t, details["down-a"], 1)
 	assert.GreaterOrEqual(t, details["down-b"], 1)
 
-	// 窗口消费者只上行：不产生任何恢复/重启副作用——此处断言开窗数与探针数
-	// 一一对应（多一次即意味着有副作用路径）。
+	// The window consumer only uplinks: no recovery/restart side effects -- here we assert that the window count
+	// matches the probe count one-to-one (one extra means a side-effect path).
 	assert.Len(t, pm.currentWindow(), 2)
 }
 
@@ -155,12 +155,12 @@ func TestProbeManagerDrainStats(t *testing.T) {
 	assert.NotEmpty(t, byTarget["down-a"].LastReason)
 	assert.Equal(t, "demo", byTarget["down-a"].GameId)
 
-	// Drain 已复位：下一轮无新探测不重复上报。
+	// Drain has been reset: with no new probes, the next round does not report again.
 	assert.Empty(t, pm.DrainProbeStats())
 }
 
 func TestProbeManagerWithoutSendStillProbes(t *testing.T) {
-	// server 未接入时 agent 照跑（M2 可回退语义）。
+	// The agent keeps running when the server is unavailable (M2 fallback semantics).
 	pm, err := NewProbeManager([]healthprobe.TargetConfig{
 		{Name: "down", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget, FailThreshold: 1},
 	}, ProbeManagerOptions{AgentID: "agent-1"})
@@ -171,9 +171,9 @@ func TestProbeManagerWithoutSendStillProbes(t *testing.T) {
 	assert.EqualValues(t, 1, stats[0].Failed)
 }
 
-// TestProbeManagerCarriesTypeProtocolPhase 静态与动态（R4 下行）两条装配路径
-// 都把 probeType/protocol 带进聚合统计（§5.5.3 标注面）；adapter 名只在
-// `protocol:` 子路径非空，声明式 steps 路径留空。
+// TestProbeManagerCarriesTypeProtocolPhase: both the static and dynamic (R4 downlink) assembly paths
+// carry probeType/protocol into aggregated stats (§5.5.3 annotation surface); the adapter name is set only
+// on the `protocol:` subpath when non-empty, and left empty on the declarative steps path.
 func TestProbeManagerCarriesTypeProtocolPhase(t *testing.T) {
 	s := &recordingSend{}
 	pm, err := NewProbeManager([]healthprobe.TargetConfig{
@@ -190,8 +190,8 @@ func TestProbeManagerCarriesTypeProtocolPhase(t *testing.T) {
 	assert.Empty(t, stats[0].Protocol, "声明式 steps 未绑定适配器，不造名")
 	assert.Equal(t, "dial", stats[0].Phase)
 
-	// 动态目标走同一漏斗：适配器路径带上 protocol 名；协议期望声明位
-	//（reachable-unverified 触发）静态/动态两条路径同样透传。
+	// Dynamic targets use the same funnel: the adapter path carries the protocol name; the protocol-expectation flag
+	// (triggered by reachable-unverified) is propagated the same way on both static and dynamic paths.
 	pm2, err := NewProbeManager(nil, ProbeManagerOptions{AgentID: "agent-2"})
 	require.NoError(t, err)
 	require.NoError(t, pm2.ApplyTargets([]healthprobe.TargetConfig{
@@ -208,9 +208,9 @@ func TestProbeManagerCarriesTypeProtocolPhase(t *testing.T) {
 	assert.Equal(t, "dial", stats[0].Phase)
 }
 
-// TestProbeManagerCarriesProtocolExpected 静态与动态装配路径都把协议期望
-// 声明位带进聚合统计（§5.5.3 reachable-unverified）：L1 目标声明后面板才
-// 能标「可达≠可用」；未声明不带。
+// TestProbeManagerCarriesProtocolExpected: both static and dynamic assembly paths carry the protocol-expectation
+// flag into aggregated stats (§5.5.3 reachable-unverified): only after an L1 target declares it can the panel
+// mark "reachable != usable"; undeclared targets do not carry it.
 func TestProbeManagerCarriesProtocolExpected(t *testing.T) {
 	pm, err := NewProbeManager([]healthprobe.TargetConfig{
 		{Name: "gw-tcp", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget,
@@ -234,7 +234,7 @@ func TestProbeManagerCarriesProtocolExpected(t *testing.T) {
 	require.Len(t, stats, 1)
 	assert.True(t, stats[0].ProtocolExpected, "动态（R4 下行）路径同样透传声明位")
 
-	// 未声明的静态目标不带该位（零值 false）。
+	// A static target without the declaration does not carry the flag (zero value false).
 	pm3, err := NewProbeManager([]healthprobe.TargetConfig{
 		{Name: "plain", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: deadTCPTarget,
 			FailThreshold: 1},

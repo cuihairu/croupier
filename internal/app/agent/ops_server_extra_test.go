@@ -48,7 +48,7 @@ func TestOpsServer_StopProcessLifecycle(t *testing.T) {
 	cfg.AllowRestart = true
 	cfg.ManagedProcesses["sleeper"] = ManagedProcessConfig{
 		Command: "sleep",
-		Args:    []string{"0"}, // 立即退出，便于观察 monitor 的 FAILED 状态迁移
+		Args:    []string{"0"}, // Exits immediately, making the monitor's FAILED state transition easy to observe
 	}
 	s := NewOpsServer(cfg, "a", "v", nil)
 	ctx := context.Background()
@@ -60,15 +60,15 @@ func TestOpsServer_StopProcessLifecycle(t *testing.T) {
 	})
 
 	t.Run("start stop restart", func(t *testing.T) {
-		// sleep 0 立即退出：monitor 协程的 Wait 先完成，随后 Stop/Restart 的
-		// Wait 是顺序调用，规避 stopProcess/monitorProcess 并发 Wait 的数据竞争
-		// （该竞争为产品 bug，单独上报）。
+		// sleep 0 exits immediately: the monitor goroutine's Wait completes first, and the subsequent Stop/Restart
+		// Wait calls are sequential, avoiding the stopProcess/monitorProcess concurrent Wait data race
+		// (that race is a product bug, reported separately).
 		startResp, err := s.StartProcess(ctx, &opsv1.StartProcessRequest{ProcessName: "sleeper"})
 		require.NoError(t, err)
 		assert.True(t, startResp.Success)
 		assert.NotZero(t, startResp.Pid)
 
-		// 等待 monitor 将状态置为 FAILED（非自动重启 + 退出）
+		// Wait for the monitor to set the state to FAILED (no auto-restart + exit)
 		require.Eventually(t, func() bool {
 			list, err := s.ListProcesses(ctx, &emptypb.Empty{})
 			if err != nil || len(list.Processes) != 1 {
@@ -77,7 +77,7 @@ func TestOpsServer_StopProcessLifecycle(t *testing.T) {
 			return list.Processes[0].State == opsv1.ProcessState_PROCESS_STATE_FAILED
 		}, 3*time.Second, 20*time.Millisecond)
 
-		// 重复启动守卫：手工将状态置回 RUNNING
+		// Duplicate-start guard: manually set the state back to RUNNING
 		s.mu.RLock()
 		p := s.processes["sleeper"]
 		s.mu.RUnlock()
@@ -98,7 +98,7 @@ func TestOpsServer_StopProcessLifecycle(t *testing.T) {
 		restartResp, err := s.RestartProcess(ctx, &opsv1.RestartProcessRequest{ProcessName: "sleeper"})
 		require.NoError(t, err)
 		assert.True(t, restartResp.Success)
-		// 重启后的 sleep 0 自行退出，无需再 Stop（避免并发 Wait 竞争）
+		// After restart, sleep 0 exits on its own; no further Stop is needed (avoiding the concurrent Wait race)
 	})
 }
 
@@ -142,7 +142,7 @@ func TestOpsServer_ExecuteCommand(t *testing.T) {
 		cfg := DefaultOpsConfig()
 		cfg.Enabled = true
 		cfg.AllowExec = true
-		// 白名单前置（§10.7）：空列表不再等价「放行一切」，显式声明被测命令。
+		// Allowlist precondition (§10.7): an empty list no longer means "allow everything"; the commands under test are declared explicitly.
 		cfg.ExecAllowedCommands = []string{"echo", "sh", "bash", "python3", "node", "sleep", "false", "pwd", "printenv", "/nonexistent/cmd-xyz"}
 		cfg.ExecTimeout = 10 * time.Second
 		if mutate != nil {
@@ -178,7 +178,7 @@ func TestOpsServer_ExecuteCommand(t *testing.T) {
 	})
 
 	t.Run("nonzero exit code", func(t *testing.T) {
-		// C-008：shell -c 已拒（任意执行），非零退出路径改用非解释器命令 false。
+		// C-008: shell -c is already rejected (arbitrary execution); the non-zero exit path uses the non-interpreter command false.
 		s := newServer(nil)
 		resp, err := s.ExecuteCommand(ctx, &opsv1.ExecuteCommandRequest{
 			Command: "false",
@@ -195,8 +195,8 @@ func TestOpsServer_ExecuteCommand(t *testing.T) {
 	})
 
 	t.Run("env and working dir", func(t *testing.T) {
-		// C-008：env/工作目录校验不误伤合法非解释器命令（pwd 反映 WorkingDir，
-		// printenv 反映 Env 透传）。
+		// C-008: env/working-directory validation does not wrongly reject legitimate non-interpreter commands (pwd reflects WorkingDir,
+		// printenv reflects Env passthrough).
 		dir := t.TempDir()
 		s := newServer(nil)
 		resp, err := s.ExecuteCommand(ctx, &opsv1.ExecuteCommandRequest{
@@ -281,7 +281,7 @@ func TestOpsServer_StartStopManagedProcesses(t *testing.T) {
 		Command:      "sleep",
 		Args:         []string{"30"},
 		AutoRestart:  true,
-		RestartDelay: time.Hour, // 防止 monitor 竞态重启产生孤儿进程
+		RestartDelay: time.Hour, // Prevent the monitor's race-driven restart from creating orphan processes
 	}
 	cfg.ManagedProcesses["broken"] = ManagedProcessConfig{
 		Command:     "/nonexistent/broken-xyz",
@@ -293,13 +293,13 @@ func TestOpsServer_StartStopManagedProcesses(t *testing.T) {
 
 	list, err := s.ListProcesses(context.Background(), &emptypb.Empty{})
 	require.NoError(t, err)
-	// broken 进程启动失败被跳过，仅 auto 在运行
+	// The broken process is skipped after a start failure; only auto is running
 	require.Len(t, list.Processes, 1)
 	assert.Equal(t, "auto", list.Processes[0].Name)
 	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_RUNNING, list.Processes[0].State)
 
-	// 注意：不调用 s.Stop()/s.Close()（Stop 存在 Lock/RUnlock 不匹配 bug，
-	// 且 stopProcess 与 monitor 存在并发 Wait 竞争）。auto 进程 30 秒后自行退出。
+	// Note: do not call s.Stop()/s.Close() (Stop has a Lock/RUnlock mismatch bug,
+	// and stopProcess and monitor have a concurrent Wait race). The auto process exits on its own after 30 seconds.
 }
 
 func TestOpsServer_MonitorProcessFailedAndRestart(t *testing.T) {
@@ -319,7 +319,7 @@ func TestOpsServer_MonitorProcessFailedAndRestart(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, startResp.Success)
 
-	// monitor 检测到非零退出并按 AutoRestart 重启
+	// The monitor detects a non-zero exit and restarts per AutoRestart
 	require.Eventually(t, func() bool {
 		list, err := s.ListProcesses(ctx, &emptypb.Empty{})
 		if err != nil || len(list.Processes) != 1 {
@@ -328,7 +328,7 @@ func TestOpsServer_MonitorProcessFailedAndRestart(t *testing.T) {
 		return list.Processes[0].RestartCount >= 2
 	}, 5*time.Second, 20*time.Millisecond)
 
-	// 置 STOPPED 终止重启循环（当前 sh 很快自行退出，无孤儿进程）
+	// Set STOPPED to end the restart loop (the current sh exits on its own quickly, no orphan process)
 	s.mu.RLock()
 	p := s.processes["crashy"]
 	s.mu.RUnlock()
@@ -394,7 +394,7 @@ func TestOpsServer_SystemServiceMethods(t *testing.T) {
 	if resp, err := s.ListServices(ctx, &ListServicesRequest{Limit: 5}); err == nil {
 		assert.LessOrEqual(t, len(resp.Services), 5)
 	}
-	// 部分实现找不到服务时返回零值而非错误，此处仅覆盖调用路径
+	// Some implementations return a zero value instead of an error when the service is not found; this only covers the call path
 	_, _ = s.GetServiceStatus(ctx, &GetServiceStatusRequest{Name: "nonexistent-service-xyz"})
 	_, _ = s.ListCronJobs(ctx)
 }
@@ -433,7 +433,7 @@ func TestMetricsCollector_StartReporting(t *testing.T) {
 		})
 	}()
 
-	// 启动立即上报一次，之后每 50ms 一次
+	// Reports once immediately on start, then every 50ms
 	select {
 	case r := <-reports:
 		require.NotNil(t, r)
@@ -460,9 +460,9 @@ func TestMetricsCollector_Collect(t *testing.T) {
 	assert.NotZero(t, report.Timestamp)
 }
 
-// TestOpsServer_ListCronJobsErrorBranchsViaSeam 经 listCronJobs 接缝注入
-// error 驱动两个 handler 的错误分支（linux 实现 listCronJobsPlatform 恒
-// 返回 nil error，见 sysinfo.go 接缝注释）。
+// TestOpsServer_ListCronJobsErrorBranchsViaSeam injects an error through the listCronJobs seam to
+// drive the error branches of both handlers (the linux implementation listCronJobsPlatform always
+// returns nil error; see the seam comment in sysinfo.go).
 func TestOpsServer_ListCronJobsErrorBranchsViaSeam(t *testing.T) {
 	orig := listCronJobs
 	listCronJobs = func() ([]CronJob, error) {

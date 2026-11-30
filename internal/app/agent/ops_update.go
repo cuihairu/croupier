@@ -1,24 +1,34 @@
 package agent
 
-// 受管程序二进制更新（agent-supervisor-design §10.4 更新状态+指纹）。
+// Managed-program binary update (agent-supervisor-design §10.4 update state +
+// fingerprint).
 //
-// 五要求的 v1 落地面与诚实边界：
-//   - 内容哈希校验：已实现（sha256 fail-closed，expectedSha256 必填）。
-//     签名校验未实现（签名随密钥轮换会变，哈希才是稳定可查锚点）。
-//   - 运行中文件占用：先停后换（coreStop → 换文件 → coreStart）；旧二进制
-//     先改名备份供回滚。
-//   - 新版本启动失败回滚：稳定性窗口内退出（waitDone 关闭）即回滚旧版并留
-//     update_rolled_back 事件；窗口后退出属运行态，走既有监管/恢复环，不算
-//     更新失败。窗口缺省 5s（updateStabilityWindow 可测注入）。
-//   - 兼容性检查：无通用实现（DB/配置兼容是游戏侧知识；配置版本由调用方关联）。
-//   - 游戏进程维护窗口 / 在线人数阈值 / 流量导入闸：未核实，随首个真实游戏
-//     接入定（设计文档 §10.4 已记）。
+// v1 landing surface and honest boundaries of the five requirements:
+//   - Content hash verification: implemented (sha256 fail-closed,
+//     expectedSha256 is required). Signature verification is not implemented
+//     (signatures change with key rotation; the hash is the stable, checkable
+//     anchor).
+//   - In-use file: stop first, then swap (coreStop -> swap file -> coreStart);
+//     the old binary is renamed to a backup first for rollback.
+//   - Rollback on new-version startup failure: an exit within the stability
+//     window (waitDone closed) rolls back to the old version and emits an
+//     update_rolled_back event; an exit after the window is a runtime state
+//     handled by the existing supervision/recovery loop and does not count as
+//     an update failure. The window defaults to 5s (updateStabilityWindow is
+//     injectable for tests).
+//   - Compatibility checks: no generic implementation (DB/config compatibility
+//     is game-side knowledge; the config version is correlated by the caller).
+//   - Game-process maintenance window / online-player threshold / traffic
+//     drain gate: not verified, decided at first real game integration (already
+//     recorded in design doc §10.4).
 //
-// 指纹记录（硬要求）：更新结果落 supervisor 事件（update_applied /
-// update_rolled_back，message 带旧→新指纹）；持久查询主入口=server 侧 execlog
-// 审计（source=process_update，入参/结果全文含指纹）；快照携带运行实例指纹。
-// 期望状态语义：更新动作自己发起的启动即视为显式运行意图（desired=true），
-// 与手动 restart 一致。
+// Fingerprint recording (hard requirement): update results land in supervisor
+// events (update_applied / update_rolled_back, with old->new fingerprints in
+// the message); the primary persistent-query entry is the server-side execlog
+// audit (source=process_update, full input/result text includes fingerprints);
+// the snapshot carries the running instance fingerprint. Desired-state
+// semantics: a start initiated by the update action itself counts as an
+// explicit running intent (desired=true), consistent with a manual restart.
 
 import (
 	"context"
@@ -35,19 +45,24 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// updateStabilityWindow 是「新版本启动失败回滚」的判定窗口：窗口内进程退出
-// 即判定启动失败并回滚；窗口后退出属运行态，走既有监管/恢复环。
+// updateStabilityWindow is the decision window for "rollback on new-version
+// startup failure": an exit within the window is judged a startup failure and
+// rolled back; an exit after the window is a runtime state handled by the
+// existing supervision/recovery loop.
 const updateStabilityWindow = 5 * time.Second
 
-// updateBackupSuffix 是换包前旧二进制备份的后缀（同目录，rename 原子）。
-// 更新成功后保留为 last-known-good（滚动覆盖），供人工回滚。
+// updateBackupSuffix is the suffix for the pre-swap backup of the old binary
+// (same directory, atomic rename). After a successful update it is kept as
+// last-known-good (rolling overwrite) for manual rollback.
 const updateBackupSuffix = ".croupier-bak"
 
-// sha256HexPattern 约束期望指纹为 64 位小写 hex（调用面 fail-closed）。
+// sha256HexPattern constrains the expected fingerprint to 64 lowercase hex
+// chars (fail-closed caller surface).
 var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// sha256HexFile 计算文件内容 sha256（hex 小写）；读不到返回空串——指纹缺失
-// 本身是可见事实，不伪造值。
+// sha256HexFile computes the file-content sha256 (lowercase hex); returns an
+// empty string when unreadable -- a missing fingerprint is itself a visible
+// fact, no fabricated value.
 func sha256HexFile(path string) string {
 	if strings.TrimSpace(path) == "" {
 		return ""
@@ -69,8 +84,9 @@ func sha256HexFile(path string) string {
 // early exit. Events: update_applied / update_rolled_back (fingerprints in the
 // message); the persistent query entry is the server-side execlog audit.
 func (s *OpsServer) UpdateProcess(ctx context.Context, req *opsv1.UpdateProcessRequest) (*opsv1.UpdateProcessResponse, error) {
-	// 独立授权闸（§10.7 程序操作=明确受授权动作）：update 与 restart/exec
-	// 同属双闸家族，独立键控。
+	// Independent authorization gate (§10.7 process operations = explicitly
+	// authorized actions): update, restart and exec belong to the same
+	// two-gate family, keyed independently.
 	if !s.config.Enabled || !s.config.AllowUpdate {
 		return nil, fmt.Errorf("ops update is not enabled")
 	}
@@ -90,7 +106,8 @@ func (s *OpsServer) UpdateProcess(ctx context.Context, req *opsv1.UpdateProcessR
 	s.mu.RUnlock()
 
 	if !ok {
-		// 更新目标必须是已声明受管进程（未物化时同 StartProcess 路径物化为停止态）。
+		// The update target must be an already-declared managed process (when not
+		// materialized, materialize it as stopped, same as the StartProcess path).
 		s.mu.RLock()
 		cfg, hasCfg := s.config.ManagedProcesses[name]
 		s.mu.RUnlock()
@@ -115,8 +132,9 @@ func (s *OpsServer) UpdateProcess(ctx context.Context, req *opsv1.UpdateProcessR
 		return nil, fmt.Errorf("process '%s' has no command to update", name)
 	}
 
-	// 内容哈希校验（fail-closed）：staged 文件的 sha256 不等于期望值一律拒绝，
-	// 不碰运行中的进程与目标文件。
+	// Content hash verification (fail-closed): if the staged file's sha256 does
+	// not equal the expected value, reject outright and do not touch the
+	// running process or the target file.
 	newFP := sha256HexFile(staged)
 	if newFP == "" {
 		return nil, fmt.Errorf("staged file unreadable: %s", staged)
@@ -127,15 +145,19 @@ func (s *OpsServer) UpdateProcess(ctx context.Context, req *opsv1.UpdateProcessR
 
 	oldFP := sha256HexFile(target)
 
-	// 先停后换（运行中文件占用处理）：静默核心（不写 manual_* 事件、不动
-	// 期望状态——更新成败由 update_applied / update_rolled_back 单事件定论）。
+	// Stop first, then swap (handling in-use files): silent on the core (no
+	// manual_* events written, desired state untouched -- update success or
+	// failure is decided solely by the update_applied / update_rolled_back
+	// event).
 	s.coreStopProcess(p)
 
 	return s.swapAndStart(p, target, staged, oldFP, newFP), nil
 }
 
-// swapAndStart 备份旧二进制 → 换入新二进制 → 拉起 → 守稳定性窗口；窗口内退出
-// 即回滚旧版。任何失败都先把目标路径恢复到旧内容再启动（不留半更新态）。
+// swapAndStart backs up the old binary -> installs the new binary -> starts it
+// -> watches the stability window; an exit within the window rolls back to the
+// old version. Any failure first restores the target path to the old content
+// before restarting (no half-updated state left behind).
 func (s *OpsServer) swapAndStart(p *managedProcess, target, staged, oldFP, newFP string) *opsv1.UpdateProcessResponse {
 	backup := target + updateBackupSuffix
 	hadBackup := false
@@ -158,8 +180,10 @@ func (s *OpsServer) swapAndStart(p *managedProcess, target, staged, oldFP, newFP
 		return s.rollback(p, target, backup, hadBackup, oldFP, newFP, "start new binary failed: "+err.Error())
 	}
 
-	// 稳定性窗口：waitDone 由 monitorProcess 在进程退出后关闭——窗口内关闭
-	// 即启动失败（新版本崩溃），窗口后关闭属运行态（走既有恢复环）。
+	// Stability window: waitDone is closed by monitorProcess after the process
+	// exits -- closing within the window means a startup failure (the new
+	// version crashed); closing after the window is a runtime state (handled by
+	// the existing recovery loop).
 	p.mu.RLock()
 	waitDone := p.waitDone
 	p.mu.RUnlock()
@@ -170,8 +194,9 @@ func (s *OpsServer) swapAndStart(p *managedProcess, target, staged, oldFP, newFP
 	}
 
 	s.desired.SetRunning(p.name, true)
-	// 备份保留为 last-known-good（同目录 <target>.croupier-bak，滚动覆盖）：
-	// 人工回滚的最后手段，不随成功删除。
+	// Keep the backup as last-known-good (same directory,
+	// <target>.croupier-bak, rolling overwrite): the last resort for manual
+	// rollback, not deleted on success.
 	ev := newSupervisorEvent(p.name, supervisorEventUpdateApplied)
 	ev.Message = fmt.Sprintf("binary updated sha256 %s -> %s", fpOrUnknown(oldFP), newFP)
 	s.emitSupervisorEvent(p, ev)
@@ -184,8 +209,10 @@ func (s *OpsServer) swapAndStart(p *managedProcess, target, staged, oldFP, newFP
 	}
 }
 
-// restoreAndReport 处理换包前段失败（备份/安装失败）：目标路径恢复为旧内容后
-// 重新拉起旧版，进程状态回到更新前；结果如实上报（无事件——二进制未变）。
+// restoreAndReport handles first-half swap failures (backup/install failure):
+// restore the target path to the old content, start the old version again, and
+// return the process state to its pre-update value; report the result as-is
+// (no event -- the binary did not change).
 func (s *OpsServer) restoreAndReport(p *managedProcess, target, backup string, hadBackup bool, oldFP, newFP, reason string) *opsv1.UpdateProcessResponse {
 	if hadBackup {
 		_ = os.Remove(target)
@@ -200,15 +227,19 @@ func (s *OpsServer) restoreAndReport(p *managedProcess, target, backup string, h
 	}
 }
 
-// rollback 处理换包后段失败（新版本启动失败/窗口内退出）：恢复旧内容并重新
-// 拉起，留 update_rolled_back 事件（rolledBackTo=旧指纹，回滚路径同样留痕）。
+// rollback handles second-half swap failures (new-version startup failure /
+// exit within the window): restore the old content and start it again, leaving
+// an update_rolled_back event (rolledBackTo = old fingerprint; the rollback
+// path also leaves a trace).
 func (s *OpsServer) rollback(p *managedProcess, target, backup string, hadBackup bool, oldFP, newFP, reason string) *opsv1.UpdateProcessResponse {
 	s.coreStopProcess(p)
 
 	if !hadBackup {
-		// 无旧版可回滚（首次安装即失败）：目标路径已是新内容，不再触碰。
-		// 事件闭集仅 update_applied / update_rolled_back——此路径无事件，
-		// 留痕在 execlog 审计（持久查询主入口）。
+		// No old version to roll back to (first install already failed): the
+		// target path already holds the new content; do not touch it again.
+		// The event closed set is only update_applied / update_rolled_back --
+		// this path emits no event; the trace is in the execlog audit (the
+		// primary persistent-query entry).
 		return &opsv1.UpdateProcessResponse{
 			Success:        false,
 			Message:        "update failed and no rollback target (no prior binary): " + reason,
@@ -246,17 +277,21 @@ func (s *OpsServer) rollback(p *managedProcess, target, backup string, hadBackup
 	}
 }
 
-// restartRestoredBinary 把恢复后的旧二进制重新拉起（静默核心+显式运行意图）。
-// coreStopProcess 已先 close 旧 stopCh，恢复环据此判定主动停止不再并发拉起。
+// restartRestoredBinary starts the restored old binary again (silent on the
+// core + explicit running intent). coreStopProcess has already closed the old
+// stopCh, so the recovery loop recognizes a deliberate stop and does not start
+// it concurrently.
 func (s *OpsServer) restartRestoredBinary(p *managedProcess, target string) {
 	if _, _, err := s.coreStartProcess(p); err == nil {
 		s.desired.SetRunning(p.name, true)
 	}
 }
 
-// installFile 把 staged 内容落到 target：优先 rename（同目录 staged 时原子）；
-// rename 失败（跨设备 EXDEV 等）时写同目录临时文件再 rename，目标路径替换
-// 仍保持原子，并尽量保留 staged 文件的可执行位。
+// installFile places the staged content at target: prefer rename (atomic when
+// staged is in the same directory); if rename fails (cross-device EXDEV etc.),
+// write a temporary file in the same directory and rename it, keeping the
+// target-path replacement atomic, and preserve the staged file's executable
+// bits where possible.
 func installFile(staged, target string) error {
 	if err := os.Rename(staged, target); err == nil {
 		return nil
@@ -293,7 +328,8 @@ func installFile(staged, target string) error {
 	return os.Rename(tmpName, target)
 }
 
-// fpOrUnknown 指纹留痕展示：未知（首次安装）记 "-"，不留空白歧义。
+// fpOrUnknown renders a fingerprint for tracing: unknown (first install) is
+// recorded as "-", leaving no ambiguous blank.
 func fpOrUnknown(fp string) string {
 	if fp == "" {
 		return "-"

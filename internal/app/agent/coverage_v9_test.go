@@ -1,9 +1,9 @@
 package agent
 
-// coverage_v9_test.go 补充 internal/app/agent 未覆盖分支：
-// app.go（StartLocalServer 闭包/回调、Stop、超时与透传方法、扩展同步边界）、
-// extension_runtime.go（decode 失败路径）、extension_driver_runtime.go（Sync 失败路径）、
-// extension_sync_puller.go（ticker 与非法 URL）、control_client.go（mux 守卫与拨号失败）。
+// coverage_v9_test.go adds uncovered branches in internal/app/agent:
+// app.go (StartLocalServer closures/callbacks, Stop, timeout and passthrough methods, extension sync boundaries),
+// extension_runtime.go (decode failure path), extension_driver_runtime.go (Sync failure path),
+// extension_sync_puller.go (ticker and invalid URL), control_client.go (mux guard and dial failure).
 
 import (
 	"context"
@@ -36,12 +36,12 @@ func TestAppStartLocalServer_OpenAPICallerPathsV9(t *testing.T) {
 	defer app.Stop()
 	require.NotNil(t, app.providerManager)
 
-	// providerManager 已初始化：caller 透传到 ProviderManager.Call（未注册 provider 报错）。
+	// providerManager already initialized: caller passes through to ProviderManager.Call (unregistered provider errors).
 	_, err := app.extensionDrivers.Invoke(context.Background(), "openapi-driver", "external.v9.echo", []byte("{}"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "provider not found")
 
-	// providerManager 被置空后：caller 返回 "provider manager not initialized"。
+	// providerManager set to nil: caller returns "provider manager not initialized".
 	app.providerManager = nil
 	_, err = app.extensionDrivers.Invoke(context.Background(), "openapi-driver", "external.v9.echo", []byte("{}"))
 	require.Error(t, err)
@@ -57,7 +57,7 @@ func TestAppStartLocalServer_OutboundTLSV9(t *testing.T) {
 	require.NotNil(t, app.localHandler)
 }
 
-// connectSDKProviderV9 用 MuxConn 模拟 SDK Provider 接入 App 的本地 TCP 网关。
+// connectSDKProviderV9 uses MuxConn to simulate an SDK Provider attaching to the App local TCP gateway.
 func connectSDKProviderV9(t *testing.T, addr string) *tcptr.MuxConn {
 	t.Helper()
 	conn, err := net.Dial("tcp", addr)
@@ -76,8 +76,8 @@ func TestAppStartLocalServer_OnConnectDisconnectCallbacksV9(t *testing.T) {
 	require.NoError(t, app.StartLocalServer())
 	defer app.Stop()
 
-	// 直接用 SDK Provider 接入触发 App 自身的 OnConnect/OnDisconnect 闭包：
-	// 连接建立 → a.store.Register；断开 → a.store.RemoveProvider。
+	// attaching directly with an SDK Provider triggers the App own OnConnect/OnDisconnect closures:
+	// connection established → a.store.Register; disconnected → a.store.RemoveProvider.
 	provider := connectSDKProviderV9(t, app.GetLocalServerAddr())
 	connectBody, err := proto.Marshal(&sdkv1.ProviderConnectRequest{
 		ServiceId: "svc-v9",
@@ -100,7 +100,7 @@ func TestAppStartLocalServer_OnConnectDisconnectCallbacksV9(t *testing.T) {
 	}, 3*time.Second, 50*time.Millisecond)
 }
 
-// --- app.go: Stop / SetProviderCallTimeout / 透传配置 ---
+// --- app.go: Stop / SetProviderCallTimeout / passthrough config ---
 
 func TestAppStop_WithTelemetryV9(t *testing.T) {
 	svc, err := telemetry.NewGameTelemetryService(telemetry.TelemetryConfig{
@@ -110,18 +110,18 @@ func TestAppStop_WithTelemetryV9(t *testing.T) {
 
 	app := New("127.0.0.1:1", "agent-v9-stop")
 	app.WithTelemetry(svc)
-	app.Stop() // telemetry 非 nil → Shutdown 路径
+	app.Stop() // telemetry non-nil → Shutdown path
 }
 
 func TestAppSetProviderCallTimeoutV9(t *testing.T) {
 	var nilApp *App
-	nilApp.SetProviderCallTimeout(time.Second) // nil / 未初始化 guard
+	nilApp.SetProviderCallTimeout(time.Second) // nil / uninitialized guard
 
 	app := NewWithConfigDir("127.0.0.1:1", "agent-v9-timeout", t.TempDir())
 	app.SetLocalAddr("127.0.0.1:0")
 	require.NoError(t, app.StartLocalServer())
 	defer app.Stop()
-	app.SetProviderCallTimeout(3 * time.Second) // 透传 LocalHandler
+	app.SetProviderCallTimeout(3 * time.Second) // passthrough LocalHandler
 }
 
 func TestAppWithUpstreamTLSAndTransportKindV9(t *testing.T) {
@@ -131,7 +131,7 @@ func TestAppWithUpstreamTLSAndTransportKindV9(t *testing.T) {
 	assert.Equal(t, "tcp", app.upstream.transportKind)
 }
 
-// --- app.go: 扩展同步边界 ---
+// --- app.go: extension sync boundaries ---
 
 func TestAppSyncExtensionsFromRuntime_NilGuardsV9(t *testing.T) {
 	var nilApp *App
@@ -139,7 +139,7 @@ func TestAppSyncExtensionsFromRuntime_NilGuardsV9(t *testing.T) {
 
 	app := New("127.0.0.1:1", "agent-v9-nostore")
 	app.store = nil
-	app.syncExtensionFunctionsFromRuntime() // store 为 nil 直接返回
+	app.syncExtensionFunctionsFromRuntime() // store is nil returns immediately
 }
 
 func TestAppExtensionRuntimeDynamicLabels_WithInstallationsV9(t *testing.T) {
@@ -182,26 +182,26 @@ func TestAppInvokeExtensionFunction_ProviderManagerCallV9(t *testing.T) {
 	app.extensionRoutes["external.v9.missing"] = extensionFunctionRoute{Driver: "workflow-driver"}
 	app.extensionMu.Unlock()
 
-	// providerManager 已初始化，Call 因 provider 未注册而失败。
+	// providerManager already initialized, Call fails because the provider is unregistered.
 	_, err := app.invokeExtensionFunction(context.Background(), "external.v9.missing", []byte("{}"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "provider not found")
 }
 
-// --- app.go: discoverExtensionFunctions / resolveFunctionDriver 边界 ---
+// --- app.go: discoverExtensionFunctions / resolveFunctionDriver boundaries ---
 
 func TestDiscoverExtensionFunctions_EdgesV9(t *testing.T) {
 	item := RuntimeInstallation{
 		ExtensionID:    "ext-v9",
 		ReleaseVersion: "1.0.0",
 		Bindings: []RuntimeBinding{
-			// key 不匹配目标函数的 binding（resolveFunctionDriver 中被跳过）。
+			// a binding whose key does not match the target function (skipped inside resolveFunctionDriver).
 			{BindingType: "function", BindingKey: "other.fn"},
-			// 带显式 driver 的目标 binding。
+			// a target binding with an explicit driver.
 			{BindingType: "function", BindingKey: "v9.fn", Spec: map[string]any{"driver": "custom-v9"}},
-			// 空 id：push 守卫直接返回。
+			// empty id: the push guard returns immediately.
 			{BindingType: "function", BindingKey: "   "},
-			// capability 无 operations：单函数降级。
+			// capability without operations: single-function fallback.
 			{BindingType: "capability", BindingKey: "cap-v9", Spec: map[string]any{}},
 		},
 	}
@@ -214,7 +214,7 @@ func TestDiscoverExtensionFunctions_EdgesV9(t *testing.T) {
 	assert.True(t, ids["v9.fn"])
 	assert.False(t, ids[""])
 
-	// 遍历顺序中先遇到 key 不匹配的 binding（continue 分支），最终命中目标。
+	// during iteration a key-mismatched binding is encountered first (the continue branch), eventually hitting the target.
 	assert.Equal(t, "custom-v9", resolveFunctionDriver(item, "v9.fn"))
 }
 
@@ -257,7 +257,7 @@ func TestExtensionRuntimeDecodeFailuresV9(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Failed)
 
-	// 有失败项时快照进入 degraded 状态。
+	// when there are failing items the snapshot enters degraded state.
 	snap := rt.Snapshot()
 	assert.Equal(t, "degraded", snap.LastApplyStatus)
 	assert.NotEmpty(t, snap.LastError)
@@ -266,7 +266,7 @@ func TestExtensionRuntimeDecodeFailuresV9(t *testing.T) {
 
 // --- extension_driver_runtime.go ---
 
-// flakyDriverV9 可注入 Init/Reload/Stop 失败。
+// flakyDriverV9 can inject Init/Reload/Stop failures.
 type flakyDriverV9 struct {
 	name        string
 	failInit    bool
@@ -318,7 +318,7 @@ func TestExtensionDriverRuntimeSync_FailurePathsV9(t *testing.T) {
 	rt.RegisterDriver(bad)
 	rt.RegisterDriver(initFail)
 
-	// 覆盖 Init 失败：安装 2 的驱动 Init 直接报错。
+	// covers Init failure: a driver installed with 2 errors out in Init directly.
 	initSnap := ExtensionRuntimeSnapshot{Installations: []RuntimeInstallation{
 		{InstallationID: 2, Bindings: []RuntimeBinding{
 			{BindingType: "driver", Spec: map[string]any{"driver": "init-fail-v9"}},
@@ -335,16 +335,16 @@ func TestExtensionDriverRuntimeSync_FailurePathsV9(t *testing.T) {
 		}},
 	}}
 
-	// 初始化成功，建立 assignment。
+	// initialization succeeded, assignment established.
 	_, err = rt.Sync(context.Background(), snap)
 	require.NoError(t, err)
 
-	// 已初始化的驱动走 Reload，注入失败（失败后驱动会被卸载）。
+	// an already-initialized driver takes Reload, injecting a failure (the driver is unloaded after the failure).
 	bad.failReload = true
 	_, err = rt.Sync(context.Background(), snap)
 	require.Error(t, err)
 
-	// 重新初始化，随后清空快照触发 Stop，注入失败。
+	// reinitialize, then clear the snapshot to trigger Stop, injecting a failure.
 	bad.failReload = false
 	_, err = rt.Sync(context.Background(), snap)
 	require.NoError(t, err)
@@ -357,13 +357,13 @@ func TestExtensionDriverRuntimeSync_FailurePathsV9(t *testing.T) {
 }
 
 func TestResolveDriverNames_EdgesV9(t *testing.T) {
-	// 空 TargetRef（"driver:" 前缀后为空）被 push 守卫忽略。
+	// an empty TargetRef (empty after the "driver:" prefix) is ignored by the push guard.
 	names := resolveDriverNames(RuntimeInstallation{Bindings: []RuntimeBinding{
 		{BindingType: "driver", TargetRef: "driver:"},
 	}})
 	assert.Equal(t, []string{"workflow-driver"}, names)
 
-	// 无任何 binding 时回退 workflow-driver。
+	// with no bindings it falls back to workflow-driver.
 	assert.Equal(t, []string{"workflow-driver"}, resolveDriverNames(RuntimeInstallation{}))
 }
 
@@ -431,7 +431,7 @@ func TestMuxControlClientCall_AfterCloseV9(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, mc.Close())
 
-	// 连接关闭后 Call 失败。
+	// Call fails after the connection is closed.
 	_, err = mc.Heartbeat(context.Background(), &agentv1.HeartbeatRequest{AgentId: "a"})
 	require.Error(t, err)
 }
@@ -446,7 +446,7 @@ func TestInvokeExternalPlatformFunction_NilCallerV9(t *testing.T) {
 	assert.Nil(t, out)
 }
 
-// --- 杂项：LocalStore 语义（配合上面的 provider 会话用例） ---
+// --- misc: LocalStore semantics (paired with the provider session cases above) ---
 
 func TestLocalStoreRegisterEmptyFuncsNoopV9(t *testing.T) {
 	store := agentlocal.NewLocalStore()

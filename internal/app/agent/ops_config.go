@@ -26,15 +26,15 @@ type OpsConfig struct {
 	// Requires Enabled=true. Default: false
 	AllowExec bool `json:"allowExec" yaml:"allowExec"`
 
-	// AllowUpdate permits managed-process binary updates (§10.4 更新状态).
-	// Independent authorization gate (§10.7 程序操作=明确受授权动作): updates
+	// AllowUpdate permits managed-process binary updates (§10.4 update state).
+	// Independent authorization gate (§10.7 program operations = explicitly authorized actions): updates
 	// are a separate action family from restart/exec, gated on their own key.
 	// Content-pinned: every update must carry the expected sha256 (fail-closed).
 	// Requires Enabled=true. Default: false
 	AllowUpdate bool `json:"allowUpdate" yaml:"allowUpdate"`
 
 	// MetricsInterval defines how often to collect and report metrics
-	// (OPS-010 默认 15s，可配，最小 3s）。
+	// (OPS-010: default 15s, configurable, minimum 3s).
 	// Default: 15s
 	MetricsInterval time.Duration `json:"metricsInterval" yaml:"metricsInterval"`
 
@@ -42,7 +42,7 @@ type OpsConfig struct {
 	// Default: true (when Enabled=true)
 	MetricsEnabled bool `json:"metricsEnabled" yaml:"metricsEnabled"`
 
-	// LogFiles lists application log files to tail (OPS-005 日志采集). Each
+	// LogFiles lists application log files to tail (OPS-005 log collection). Each
 	// entry is a path (glob NOT expanded; use explicit paths). Lines are
 	// batched into the metrics uplink. Default: none (disabled).
 	LogFiles []string `json:"logFiles" yaml:"logFiles"`
@@ -67,8 +67,8 @@ type OpsConfig struct {
 	ManagedProcesses map[string]ManagedProcessConfig `json:"managedProcesses" yaml:"managedProcesses"`
 
 	// ExecAllowedCommands limits which commands can be executed.
-	// Hard prerequisite for AllowExec (agent-supervisor-design §10.7 白名单
-	// 前置): the list must be non-empty when AllowExec=true — an empty list
+	// Hard prerequisite for AllowExec (agent-supervisor-design §10.7 allowlist
+	// prerequisite): the list must be non-empty when AllowExec=true -- an empty list
 	// denies everything (fail-closed), it never means "allow all".
 	ExecAllowedCommands []string `json:"execAllowedCommands" yaml:"execAllowedCommands"`
 
@@ -130,10 +130,10 @@ type SupervisorLogConfig struct {
 
 // ManagedProcessConfig defines how to manage a process.
 //
-// Kind 区分受管对象类别（agent-supervisor-design §10.1 统一受管对象）：
-// program 是游戏辅助程序，probe-adapter 是外部探测适配器——两类共用同一套
-// 生命周期（启停/监管/快照/调度/更新），不各建一套。适配器清单只声明身份、
-// 入口、协议、能力（§10.8）；游戏地址/频率/授权/凭证留在探测面配置，不进清单。
+// Kind distinguishes managed-object categories (agent-supervisor-design §10.1 unified managed objects):
+// program is a game sidecar program, probe-adapter is an external probe adapter -- both share one
+// lifecycle (start/stop, supervision, snapshot, schedule, update) instead of separate ones. The adapter manifest declares only identity,
+// entrypoint, protocol, and capabilities (§10.8); game address/frequency/authorization/credentials stay in the probe-surface config, not in the manifest.
 type ManagedProcessConfig struct {
 	// Command is the command to start the process.
 	Command string `json:"command" yaml:"command"`
@@ -207,7 +207,7 @@ type ManagedProcessConfig struct {
 	// auto-detection). Default: none (no snapshot switches injected).
 	SnapshotProfile string `json:"snapshotProfile" yaml:"snapshotProfile"`
 
-	// Schedule declares timed start/stop/restart actions (§10.6 调度状态).
+	// Schedule declares timed start/stop/restart actions (§10.6 schedule state).
 	// Same five-field cron model as the server-side task scheduler
 	// (internal/tasks/scheduler) — one schedule model across the repo. Local
 	// declared intent from the agent's own config: same trust root as
@@ -225,13 +225,13 @@ var snapshotProfileClosure = map[string]bool{
 	"none": true, "go": true, "node": true, "python": true, "jvm": true,
 }
 
-// 受管对象类别闭集（§10.1）。kind=program 是缺省类别；probe-adapter 是外部
-// 探测适配器（§10.8 清单只声明身份/入口/协议/能力）。
+// Closed set of managed-object kinds (§10.1). kind=program is the default; probe-adapter is an external
+// probe adapter (§10.8: the manifest declares only identity/entrypoint/protocol/capabilities).
 const (
 	ManagedKindProgram      = "program"
 	ManagedKindProbeAdapter = "probe-adapter"
-	// defaultAdapterProtocol 是外部探测适配器的 IPC 契约名（字段规范由
-	// §10.8 待定项收敛，契约名先行固定）。
+	// defaultAdapterProtocol is the IPC contract name for external probe adapters (the field specification is
+	// to be settled under §10.8; the contract name is fixed first).
 	defaultAdapterProtocol = "croupier-probe-jsonl-v1"
 )
 
@@ -239,7 +239,7 @@ var managedKindClosure = map[string]bool{
 	ManagedKindProgram: true, ManagedKindProbeAdapter: true,
 }
 
-// 定时动作闭集（§10.6 调度状态）。
+// Closed set of timed actions (§10.6 schedule state).
 const (
 	ScheduleActionStart   = "start"
 	ScheduleActionStop    = "stop"
@@ -250,7 +250,7 @@ var scheduleActionClosure = map[string]bool{
 	ScheduleActionStart: true, ScheduleActionStop: true, ScheduleActionRestart: true,
 }
 
-// kind 报告受管对象类别；缺省=program（存量配置零漂移）。
+// kind reports the managed-object kind; the default is program (zero drift for existing configs).
 func (c *ManagedProcessConfig) kind() string {
 	if c == nil {
 		return ManagedKindProgram

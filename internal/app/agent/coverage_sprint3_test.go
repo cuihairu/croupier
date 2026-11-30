@@ -1,8 +1,8 @@
-// 本轮覆盖率冲刺补充用例：
-//   - sysinfo.go：systemdDetectPath 注入覆盖非 systemd 分支（"unknown"）
-//   - ops_server.go：stopProcessWaitTimeout 注入 + 无人 close 的 waitDone
-//     覆盖等待超时分支
-//   - upstream.go：stopAndResetTimer 排水模式的已触发/未触发两分支
+// Coverage-sprint supplemental cases:
+//   - sysinfo.go: systemdDetectPath injection covers the non-systemd branch ("unknown")
+//   - ops_server.go: stopProcessWaitTimeout injection + waitDone with no closer
+//     covers the wait-timeout branch
+//   - upstream.go: stopAndResetTimer drain mode covers both the fired and not-fired branches
 package agent
 
 import (
@@ -18,11 +18,11 @@ func TestDetectLinuxServiceManager_PathInjected(t *testing.T) {
 	orig := systemdDetectPath
 	defer func() { systemdDetectPath = orig }()
 
-	// 指向不存在的路径 → 走 "unknown" 分支。
+	// Point at a nonexistent path -> take the "unknown" branch.
 	systemdDetectPath = t.TempDir() + "/no-such-systemd"
 	assert.Equal(t, "unknown", detectLinuxServiceManager())
 
-	// 指向真实存在的目录 → 恢复 "systemd" 判定，证明探测逻辑本身未变形。
+	// Point at a directory that really exists -> restore the "systemd" verdict, proving the detection logic itself is intact.
 	systemdDetectPath = t.TempDir()
 	assert.Equal(t, "systemd", detectLinuxServiceManager())
 }
@@ -32,8 +32,8 @@ func TestStopProcess_WaitDoneTimeoutBranch(t *testing.T) {
 	defer func() { stopProcessWaitTimeout = orig }()
 	stopProcessWaitTimeout = 20 * time.Millisecond
 
-	// 构造一个真实存活但无人收尸（无 monitorProcess、waitDone 永不关闭）
-	// 的托管进程：stopProcess 在 Kill 后只能走等待超时分支。
+	// Construct a genuinely live managed process that nobody reaps (no monitorProcess,
+	// waitDone is never closed): after Kill, stopProcess can only take the wait-timeout branch.
 	cmd := exec.Command("sleep", "5")
 	require.NoError(t, cmd.Start())
 	defer func() { _ = cmd.Wait() }()
@@ -41,7 +41,7 @@ func TestStopProcess_WaitDoneTimeoutBranch(t *testing.T) {
 	p := &managedProcess{
 		name:     "orphan-sleeper",
 		cmd:      cmd,
-		waitDone: make(chan struct{}), // 无人 close
+		waitDone: make(chan struct{}), // nobody closes it
 	}
 	s := NewOpsServer(nil, "agent-stop-timeout", "1.0.0", nil)
 
@@ -49,16 +49,16 @@ func TestStopProcess_WaitDoneTimeoutBranch(t *testing.T) {
 	s.stopProcess(p)
 	elapsed := time.Since(start)
 
-	// 超时分支生效：既不能立刻返回（waitDone 未关闭），也不应等满默认 5s。
+	// The timeout branch is in effect: it must not return immediately (waitDone is open), nor wait the full default 5s.
 	assert.GreaterOrEqual(t, elapsed, 20*time.Millisecond, "must have waited the injected timeout")
 	assert.Less(t, elapsed, 3*time.Second, "must not wait the default 5s timeout")
 }
 
 func TestStopAndResetTimer_FiredTimer(t *testing.T) {
-	// timer 已触发但值未被消费：Stop() 返回 false，排水分支清掉旧值，
-	// Reset 后的短窗口内 timer.C 不应有值。
+	// The timer has fired but its value has not been consumed: Stop() returns false, the drain branch clears the stale value,
+	// so timer.C must not carry a value in the short window after Reset.
 	timer := time.NewTimer(time.Millisecond)
-	time.Sleep(20 * time.Millisecond) // 确保 fire
+	time.Sleep(20 * time.Millisecond) // make sure it fires
 
 	stopAndResetTimer(timer, 10*time.Second)
 
@@ -70,7 +70,7 @@ func TestStopAndResetTimer_FiredTimer(t *testing.T) {
 }
 
 func TestStopAndResetTimer_ActiveTimer(t *testing.T) {
-	// timer 未触发：Stop() 返回 true（不走排水），Reset 后新周期到期可读到值。
+	// The timer has not fired: Stop() returns true (no drain), and after Reset the value is readable when the new period elapses.
 	timer := time.NewTimer(time.Minute)
 
 	stopAndResetTimer(timer, 10*time.Millisecond)

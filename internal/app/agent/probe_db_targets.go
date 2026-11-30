@@ -12,26 +12,26 @@ import (
 	"github.com/cuihairu/croupier/core/healthprobe"
 )
 
-// ProbeDBTargetsFetch db 探针目标下行拉取 seam（生产经
-// UpstreamClient.PullProbeDBTargets 走 control conn；测试注入）。version =
-// 目标集内容 hash（非空；空集也有 hash）。
+// ProbeDBTargetsFetch is the downlink fetch seam for db probe targets (in production, via
+// UpstreamClient.PullProbeDBTargets over the control conn; injected in tests). version =
+// content hash of the target set (non-empty; an empty set also has a hash).
 type ProbeDBTargetsFetch func(ctx context.Context) (*configsync.Versioned[string], error)
 
-// ProbeDBTargetsPuller db 探针目标下行轮询（R4：周期 db 探测下放归属 agent
-// 执行；server 按 db_sources.owner_agent_id 拉取时派生，不写
-// config_versions、无推送通道）。
+// ProbeDBTargetsPuller polls db probe targets downlink (R4: periodic db probing is delegated to the owning agent;
+// derived by the server when pulling by db_sources.owner_agent_id; does not write
+// config_versions and has no push channel).
 //
-// 降级语义（诚实标注）：拉取失败保持最后已知目标集；空版本空正文 = 服务端
-// 不可派生，同样保持现状（区别于采样策略的空版本=保持现状：本通道的空**集**
-// 是真实状态——解除全部归属必须让 agent 卸掉动态探针，空集 hash 即其版本）。
+// Degradation semantics (explicitly documented): fetch failures keep the last known target set; empty version and empty payload = the server
+// cannot derive targets, which also keeps the current state (unlike the sampling policy's empty version = keep current state: an empty **set**
+// on this channel is a real state -- removing all ownership must make the agent unload dynamic probes, and the empty-set hash is its version).
 type ProbeDBTargetsPuller struct {
 	puller *configsync.Puller[string]
 	pm     *ProbeManager
 }
 
-// NewProbeDBTargetsPuller 装配目标拉取器。interval<=0 取 configsync 默认
-// 30s。fetch 缺一 PullOnce 报错；探针面缺一等价于无归属（拉取直接归一为
-// 无下发，不算错误、不静默生效）。
+// NewProbeDBTargetsPuller assembles the target puller. interval<=0 uses the configsync default
+// of 30s. A missing fetch makes PullOnce fail; a missing probe surface is equivalent to no ownership (the pull normalizes directly to
+// no delivery, which is not an error and does not take effect silently).
 func NewProbeDBTargetsPuller(pm *ProbeManager, fetch ProbeDBTargetsFetch, interval time.Duration, log *slog.Logger) *ProbeDBTargetsPuller {
 	if log == nil {
 		log = slog.Default()
@@ -49,7 +49,7 @@ func NewProbeDBTargetsPuller(pm *ProbeManager, fetch ProbeDBTargetsFetch, interv
 			if err != nil {
 				return nil, err
 			}
-			// 空版本 + 空正文 = 服务端不可派生：归一为无下发，保持现有目标。
+			// Empty version + empty payload = server cannot derive: normalize to no delivery and keep the current targets.
 			if v != nil && v.Version == "" && strings.TrimSpace(v.Payload) == "" {
 				return nil, nil
 			}
@@ -68,8 +68,8 @@ func NewProbeDBTargetsPuller(pm *ProbeManager, fetch ProbeDBTargetsFetch, interv
 	return p
 }
 
-// Start 启动轮询（立即一轮 + 周期循环，ctx 取消退出）。探针面未装配时空转
-// 返回——没有探测面就没有目标可载。
+// Start launches polling (one immediate round + periodic loop, exits on ctx cancellation). With no probe surface, it is a no-op
+// and returns -- without a probe surface there are no targets to load.
 func (p *ProbeDBTargetsPuller) Start(ctx context.Context) {
 	if p == nil || p.pm == nil {
 		return
@@ -77,7 +77,7 @@ func (p *ProbeDBTargetsPuller) Start(ctx context.Context) {
 	p.puller.Start(ctx)
 }
 
-// PullOnce 执行一轮拉取与热生效；返回本轮是否实际应用了新版本与错误。
+// PullOnce performs one fetch and hot-apply round; it returns whether a new version was actually applied this round and any error.
 func (p *ProbeDBTargetsPuller) PullOnce(ctx context.Context) (bool, error) {
 	if p == nil {
 		return false, fmt.Errorf("probe db targets puller not initialized")
@@ -85,7 +85,7 @@ func (p *ProbeDBTargetsPuller) PullOnce(ctx context.Context) (bool, error) {
 	return p.puller.PullOnce(ctx)
 }
 
-// LastVersion 最近一次生效的目标集内容 hash（未生效过为空串）。
+// LastVersion returns the content hash of the last applied target set (empty string if never applied).
 func (p *ProbeDBTargetsPuller) LastVersion() string {
 	if p == nil {
 		return ""
@@ -93,8 +93,8 @@ func (p *ProbeDBTargetsPuller) LastVersion() string {
 	return p.puller.LastVersion()
 }
 
-// applyTargets 解析目标集 JSON 并 diff 装配。空正文视协议违约报错（版本游标
-// 不推进，下轮重试）——空**集**合法（卸载全部动态探针），空**正文**不合法。
+// applyTargets parses the target-set JSON and applies it as a diff. An empty payload is a protocol violation and fails (the version cursor
+// does not advance, so the next round retries) -- an empty **set** is valid (unload all dynamic probes), an empty **payload** is not.
 func (p *ProbeDBTargetsPuller) applyTargets(payload string) error {
 	if strings.TrimSpace(payload) == "" {
 		return fmt.Errorf("probe db targets: empty targets payload")
