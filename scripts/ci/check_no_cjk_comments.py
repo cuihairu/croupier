@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anti-regression gate: no Chinese (CJK) text in C++/Lua/Python comments
+"""Anti-regression gate: no Chinese (CJK) text in C++/Lua/Python/Go comments
 or docstrings.
 
 Scans tracked source files; text inside string literals is NOT flagged —
@@ -16,16 +16,23 @@ import sys
 
 from cjk_comment_lexer import ALLOW_MARK, comment_spans, has_cjk, line_of_offset
 
-EXTS = {"cpp", "cc", "cxx", "h", "hh", "hpp", "hxx", "inl", "ipp", "lua", "py"}
+EXTS = {"cpp", "cc", "cxx", "h", "hh", "hpp", "hxx", "inl", "ipp", "lua", "py", "go"}
+
+# Generated protobuf output is committed under pkg/pb/ (mirrored in
+# sdks/go/pkg/pb/); its comments come from .proto sources, not hand-written
+# code, so the gate skips them (same exclusion as the review checklists in
+# CLAUDE.md).
+GENERATED_PREFIXES = ("pkg/pb/", "sdks/go/pkg/pb/")
 
 
 def main() -> int:
     out = subprocess.run(
         ["git", "ls-files", "*.cpp", "*.cc", "*.cxx", "*.h", "*.hh", "*.hpp",
-         "*.hxx", "*.inl", "*.ipp", "*.lua", "*.py"],
+         "*.hxx", "*.inl", "*.ipp", "*.lua", "*.py", "*.go"],
         capture_output=True, text=True, check=True,
     )
     files = [p for p in out.stdout.splitlines() if p]
+    files = [p for p in files if not p.startswith(GENERATED_PREFIXES)]
     total = 0
     for path in files:
         try:
