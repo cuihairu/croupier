@@ -1,20 +1,22 @@
 package page
 
-// 覆盖目标（缝隙注入类分支，缝隙默认值与生产行为完全一致）：
-//  1. service.go SaveDraft/RegenerateDraft/Publish/Rollback 的 CurrentUsername
-//     失败分支：requirePage* 先经 RequireAnyPermission→LoadCurrentAdmin→
-//     CurrentUsername，无 username 时在权限检查处即失败，后续调用恒成功。
-//  2. service.go Publish 的 specJSON/contractsJSON marshal 失败分支：
-//     pageSpec 经 pageSpecFromModel 反序列化得到（RawMessage 必然合法），
-//     纯结构体序列化恒成功。
-//  3. service.go RegenerateDraft 的 buildPageSpecJSON/pageSpecFromModel 失败
-//     分支：p.SpecJSON 刚被 applyPageSpecToModel 覆盖为合法产物。
-//  4. service.go validatePublishBindingSelectors 的 warnings 循环：
-//     spec.ValidateSelector/ValidateOutputAssignments 仅 addError，
-//     result.Warnings 恒为空。
-//  5. handler.go Versions/VersionDetail 的 *PageNotFoundError 分支：
-//     service.Versions 忽略 Find 错误、VersionDetail 仅返回 errorx.NotFound，
-//     均不产生 *PageNotFoundError。
+// Coverage targets (gap-injection branches; gap defaults match production behavior):
+//  1. service.go SaveDraft/RegenerateDraft/Publish/Rollback CurrentUsername
+//     failure branch: requirePage* goes through RequireAnyPermission ->
+//     LoadCurrentAdmin -> CurrentUsername first; without a username it fails at
+//     the permission check, and later calls always succeed.
+//  2. service.go Publish specJSON/contractsJSON marshal failure branch:
+//     pageSpec comes from pageSpecFromModel deserialization (RawMessage is always
+//     valid), and marshaling a plain struct always succeeds.
+//  3. service.go RegenerateDraft buildPageSpecJSON/pageSpecFromModel failure
+//     branch: p.SpecJSON has just been overwritten by applyPageSpecToModel with
+//     a valid product.
+//  4. service.go validatePublishBindingSelectors warnings loop:
+//     spec.ValidateSelector/ValidateOutputAssignments only call addError, so
+//     result.Warnings is always empty.
+//  5. handler.go Versions/VersionDetail *PageNotFoundError branch:
+//     service.Versions ignores Find errors and VersionDetail only returns
+//     errorx.NotFound; neither produces *PageNotFoundError.
 
 import (
 	"context"
@@ -93,7 +95,7 @@ func TestGapfixRollback_CurrentUsernameError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "Rollback() error = %v, want injected", err)
 }
 
-// Publish：pageSpec 序列化（第 1 次 marshal）失败。
+// Publish: pageSpec serialization (first marshal) failure.
 func TestGapfixPublish_PageSpecMarshalError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -109,7 +111,7 @@ func TestGapfixPublish_PageSpecMarshalError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "Publish() error = %v, want injected", err)
 }
 
-// Publish：contracts 序列化（第 2 次 marshal）失败。
+// Publish: contracts serialization (second marshal) failure.
 func TestGapfixPublish_ContractsMarshalError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -132,7 +134,7 @@ func TestGapfixPublish_ContractsMarshalError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "Publish() error = %v, want injected", err)
 }
 
-// gapfixRegenerateEnv 准备一份可再生的草稿（proposal + page 记录），返回其 pageKey。
+// gapfixRegenerateEnv prepares a regenerable draft (proposal + page records) and returns its pageKey.
 func gapfixRegenerateEnv(t *testing.T, service *Service, ctx context.Context) string {
 	t.Helper()
 	seedResourceProposal(t, service)
@@ -206,7 +208,7 @@ func assertWarningDiagnostic(t *testing.T, diags []spec.Diagnostic, code, field 
 	t.Fatalf("expected warning diagnostic %s at %s, got %#v", code, field, diags)
 }
 
-// input selector warnings：Field 非空拼接子字段、Field 为空保持基础路径。
+// Input selector warnings: a non-empty Field appends the subfield, an empty Field keeps the base path.
 func TestGapfixValidatePublishBindingSelectors_InputWarnings(t *testing.T) {
 	orig := validateSelectorFn
 	validateSelectorFn = func(spec.SelectorAST, spec.JSONSchema, spec.SelectorContext) spec.SelectorValidationResult {
@@ -245,7 +247,7 @@ func TestGapfixValidatePublishBindingSelectors_InputWarnings(t *testing.T) {
 	assertWarningDiagnostic(t, diags, "binding_selector_gapfix_w2", "b.selectors.input")
 }
 
-// output selector warnings：Field 非空拼接子字段、Field 为空保持基础路径。
+// Output selector warnings: a non-empty Field appends the subfield, an empty Field keeps the base path.
 func TestGapfixValidatePublishBindingSelectors_OutputWarnings(t *testing.T) {
 	orig := validateOutputAssignmentsFn
 	validateOutputAssignmentsFn = func([]spec.OutputAssignment, spec.JSONSchema) spec.SelectorValidationResult {
@@ -284,7 +286,7 @@ func TestGapfixValidatePublishBindingSelectors_OutputWarnings(t *testing.T) {
 	assertWarningDiagnostic(t, diags, "binding_selector_gapfix_w4", "b.selectors.output")
 }
 
-// handler Versions：service 返回 *PageNotFoundError → 404。
+// handler Versions: service returns *PageNotFoundError -> 404.
 func TestGapfixVersionsHandler_NotFoundError(t *testing.T) {
 	handler := setupTestHandler(t)
 
@@ -302,7 +304,7 @@ func TestGapfixVersionsHandler_NotFoundError(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "page not found: missing-page")
 }
 
-// handler VersionDetail：service 返回 *PageNotFoundError → 404。
+// handler VersionDetail: service returns *PageNotFoundError -> 404.
 func TestGapfixVersionDetailHandler_NotFoundError(t *testing.T) {
 	handler := setupTestHandler(t)
 

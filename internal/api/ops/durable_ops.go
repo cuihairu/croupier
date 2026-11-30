@@ -1,9 +1,11 @@
 package ops
 
-// GAME-010 slice 4：业务操作凭据的运维面（GAME-009 D4 查询 / D5 取消确认）。
-// 作用域走 X-Game-ID/X-Env 头（GameDBMiddleware 注入 ctx），query 携带的
-// scope 被静默忽略是既有坑，此处不读；路径参数是唯一入参源（bodyless POST，
-// 同进程动作面 #59 口径）。
+// GAME-010 slice 4: the ops surface for business operation credentials
+// (GAME-009 D4 query / D5 cancel confirmation). Scope comes from the
+// X-Game-ID/X-Env headers (GameDBMiddleware injects them into ctx); a scope
+// carried in the query is silently ignored -- an existing pitfall -- so it
+// is not read here. The path parameter is the sole input source (bodyless
+// POST, matching the in-process action surface convention from #59).
 
 import (
 	"errors"
@@ -26,14 +28,16 @@ func NewDurableOpsHandler(svcCtx *svc.ServiceContext) *DurableOpsHandler {
 	return &DurableOpsHandler{svcCtx: svcCtx}
 }
 
-// newCancelInvoker 生产装配 DispatcherCancelInvoker（经平台 Dispatcher 派发
-// 取消确认函数）；变量化供测试注入 stub——ops 包没有 dispatcher/agent 测试
-// 基建，D5 全链语义在 HTTP 层用 stub invoker 验证。
+// newCancelInvoker produces a DispatcherCancelInvoker (dispatches the cancel
+// confirmation function via the platform Dispatcher); it is a variable so
+// tests can inject a stub -- the ops package has no dispatcher/agent test
+// infrastructure, so D5 end-to-end semantics are verified at the HTTP layer
+// with a stub invoker.
 var newCancelInvoker = func(svcCtx *svc.ServiceContext) gameops.CancelInvoker {
 	return functioninvoke.NewDispatcherCancelInvoker(svcCtx)
 }
 
-// DurableCredentialGet 查询凭据收敛结果（D4 客户端凭 operationId 查询）。
+// DurableCredentialGet queries the credential convergence result (D4 client query by operationId).
 func (h *DurableOpsHandler) DurableCredentialGet(c *gin.Context) {
 	operationID := strings.TrimSpace(c.Param("operationId"))
 	if operationID == "" {
@@ -53,8 +57,10 @@ func (h *DurableOpsHandler) DurableCredentialGet(c *gin.Context) {
 	response.Success(c, view)
 }
 
-// DurableCredentialCancel 取消确认（D5）：平台绝不自行标 canceled，必须拿到
-// 游戏侧 cancelHint 函数的权威信封（canceled/cancel_failed）才迁移状态。
+// DurableCredentialCancel confirms a cancellation (D5): the platform never
+// marks canceled on its own; state only transitions after receiving the
+// authoritative envelope (canceled/cancel_failed) from the game-side
+// cancelHint function.
 func (h *DurableOpsHandler) DurableCredentialCancel(c *gin.Context) {
 	operationID := strings.TrimSpace(c.Param("operationId"))
 	if operationID == "" {
@@ -65,8 +71,9 @@ func (h *DurableOpsHandler) DurableCredentialCancel(c *gin.Context) {
 		response.Error(c, serviceUnavailable("business operation credential store unavailable"))
 		return
 	}
-	// Dispatcher 未装配不在前置守卫拦截：先做凭据支持性/状态判定（409），
-	// 确认通道不可用在 invoker 层报 ErrCancelChannelUnavailable → 503。
+	// A missing Dispatcher is not blocked by the upfront guard: credential
+	// support/state checks run first (409), and an unavailable confirmation
+	// channel surfaces as ErrCancelChannelUnavailable -> 503 at the invoker layer.
 	scope := svc.GameScopeFromContext(c.Request.Context())
 	view, err := gameops.ConfirmCancellation(
 		c.Request.Context(),
@@ -82,11 +89,11 @@ func (h *DurableOpsHandler) DurableCredentialCancel(c *gin.Context) {
 	response.Success(c, view)
 }
 
-// mapCredentialError 把 gameops 域错误映射到 HTTP 契约：
-//   - 凭据不存在 → 404；
-//   - 未声明取消确认函数 → 409 cancel_not_supported（状态性冲突，非参数错误）；
-//   - 其余（派发失败/信封非法/outcome 不可采信）原样透传——凭据未迁移，
-//     调用方可重试确认。
+// mapCredentialError maps gameops domain errors to the HTTP contract:
+//   - credential not found -> 404;
+//   - no cancel confirmation function declared -> 409 cancel_not_supported (a state conflict, not a parameter error);
+//   - everything else (dispatch failure, invalid envelope, unusable outcome) passes through unchanged -- the credential was not migrated,
+//     so the caller may retry the confirmation.
 func mapCredentialError(err error, operationID string) error {
 	if errors.Is(err, gameops.ErrCredentialNotFound) {
 		return errorx.NewNotFound("business operation credential not found: " + operationID)

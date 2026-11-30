@@ -9,9 +9,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// 测试注入缝隙：默认值与生产行为完全一致，仅用于在测试中注入
-// *PageNotFoundError 以覆盖 handler 的 NotFound 分支
-// （service.Versions/VersionDetail 真实路径不返回该错误类型）。
+// Test-injection seam: defaults match production behavior exactly; this only
+// lets tests inject *PageNotFoundError to exercise the handler's NotFound
+// branch (the real service.Versions/VersionDetail paths never return that error
+// type).
 var (
 	serviceVersionsFn      = (*Service).Versions
 	serviceVersionDetailFn = (*Service).VersionDetail
@@ -29,10 +30,11 @@ func NewHandler(service *Service) *Handler {
 
 // ListDrafts handles GET /api/v1/pages
 func (h *Handler) ListDrafts(c *gin.Context) {
-	// 过滤参数必须真正绑定（OPEN-ISSUES #13/#30）：此前 req 从未接 query，
-	// dto 上的 resourceKey/status 形同虚设，前端传了也被静默忽略。
-	// BindQueryCompat 与 resource-catalog List 同款：绑定恒成功（无 binding
-	// 约束的 string 字段），反射兜底防 form tag 漂移（#5 教训）。
+	// Filter parameters must actually be bound (OPEN-ISSUES #13/#30): previously req
+	// never received the query, so the dto's resourceKey/status did nothing and
+	// values the frontend sent were silently ignored. BindQueryCompat is the same as
+	// resource-catalog List: binding always succeeds (string fields without binding
+	// constraints), with a reflection fallback to guard against form tag drift (lesson from #5).
 	var req PageDraftListRequest
 	_ = requestbind.BindQueryCompat(c, &req)
 
@@ -44,8 +46,9 @@ func (h *Handler) ListDrafts(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// Resources handles GET /api/v1/pages/resources — scope 内页面涉及资源的
-// 服务端聚合（#13 过滤下拉选项），静态段优先于 /:pageKey 匹配。
+// Resources handles GET /api/v1/pages/resources — server-side aggregation of
+// resources referenced by pages in scope (#13 filter dropdown options); the
+// static segment takes priority over /:pageKey matching.
 func (h *Handler) Resources(c *gin.Context) {
 	resp, err := h.service.Resources(c.Request.Context())
 	if err != nil {
@@ -76,8 +79,8 @@ func (h *Handler) GetDraft(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// SetMenu handles PUT /api/v1/pages/:pageKey/menu — 挂载/解除页面与菜单的
-// 关联（menuId 为 null 或 0 表示解除）。
+// SetMenu handles PUT /api/v1/pages/:pageKey/menu — attaches/detaches the
+// page/menu association (menuId null or 0 means detach).
 func (h *Handler) SetMenu(c *gin.Context) {
 	var req PageMenuUpdateRequest
 	if err := c.ShouldBindUri(&req); err != nil {
@@ -90,7 +93,7 @@ func (h *Handler) SetMenu(c *gin.Context) {
 	}
 	resp, err := h.service.SetPageMenu(c.Request.Context(), &req)
 	if err != nil {
-		// AUD-047：同其余 handler——页面不存在按 404 呈现，不落 opaque 500。
+		// AUD-047: like the other handlers, a missing page is presented as 404, not an opaque 500.
 		var notFound *PageNotFoundError
 		if errors.As(err, &notFound) {
 			response.NotFound(c, err.Error())
@@ -277,7 +280,7 @@ func (h *Handler) Versions(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	// limit/offset 走 query string，需要单独绑定
+	// limit/offset come from the query string and must be bound separately
 	if err := c.ShouldBindQuery(&req); err != nil {
 		response.Error(c, err)
 		return
@@ -342,7 +345,7 @@ func (h *Handler) Rollback(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// BulkPublish 处理一键发布全部 ready/basic 提案。
+// BulkPublish handles one-click publish of all ready/basic proposals.
 func (h *Handler) BulkPublish(c *gin.Context) {
 	resp, err := h.service.BulkPublish(c.Request.Context(), &PageBulkRequest{})
 	if err != nil {
@@ -352,7 +355,7 @@ func (h *Handler) BulkPublish(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// BulkUnpublish 处理一键下架全部已发布页面。
+// BulkUnpublish handles one-click unpublish of all published pages.
 func (h *Handler) BulkUnpublish(c *gin.Context) {
 	resp, err := h.service.BulkUnpublish(c.Request.Context(), &PageBulkRequest{})
 	if err != nil {
@@ -362,8 +365,9 @@ func (h *Handler) BulkUnpublish(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// BulkRepublish 处理契约变更队列的一键重新发布。body 可为空（此时处理
-// scope 内全部 stale 已发布页面），因此容忍空请求体的 io.EOF。
+// BulkRepublish handles one-click republish of the contract-change queue.
+// The body may be empty (in which case all stale published pages in scope are
+// processed), so an empty request body yielding io.EOF is tolerated.
 func (h *Handler) BulkRepublish(c *gin.Context) {
 	req := &PageBulkRepublishRequest{}
 	if err := c.ShouldBindJSON(req); err != nil && !errors.Is(err, io.EOF) {
@@ -378,9 +382,10 @@ func (h *Handler) BulkRepublish(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// BulkSyncSelectors 处理契约变更队列的批量 selector 同步（只写草稿）。
-// body 可为空（此时处理 scope 内全部契约变更页面），因此容忍空请求体
-// 的 io.EOF。
+// BulkSyncSelectors handles batch selector sync of the contract-change queue
+// (draft only). The body may be empty (in which case all pages in scope with
+// contract changes are processed), so an empty request body yielding io.EOF is
+// tolerated.
 func (h *Handler) BulkSyncSelectors(c *gin.Context) {
 	req := &PageBulkSyncSelectorsRequest{}
 	if err := c.ShouldBindJSON(req); err != nil && !errors.Is(err, io.EOF) {
@@ -395,7 +400,7 @@ func (h *Handler) BulkSyncSelectors(c *gin.Context) {
 	response.Success(c, resp)
 }
 
-// SeedDemoData 处理演示数据填充（Terms/发布页面/注册警告）。
+// SeedDemoData handles demo data seeding (Terms/published pages/registration warnings).
 func (h *Handler) SeedDemoData(c *gin.Context) {
 	resp, err := h.service.SeedDemoData(c.Request.Context(), &PageSeedDemoRequest{})
 	if err != nil {

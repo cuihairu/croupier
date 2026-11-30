@@ -113,12 +113,12 @@ func TestListBindings_MasksSecrets(t *testing.T) {
 func TestUpsertBinding_CreateAndUpdate_MaskedRoundTrip(t *testing.T) {
 	r, db := newTestEnv(t)
 
-	// 创建。
+	// Create.
 	rec := doJSON(r, http.MethodPost, "/api/v1/config-explorer/sources",
 		`{"gameId":"demo","env":"prod","name":"redis-src","type":"redis","config":"{\"addr\":\"1.2.3.4:6379\",\"password\":\"hunter2\",\"dsn\":\"user:secret@tcp(10.0.0.2)/cfg\"}"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// 读取脱敏后的 config，改 addr 与 DSN host 后写回。
+	// Read the masked config, change addr and the DSN host, then write it back.
 	var resp bindingItems
 	rec = doReq(r, http.MethodGet, "/api/v1/config-explorer/sources?gameId=demo&env=prod")
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
@@ -129,7 +129,7 @@ func TestUpsertBinding_CreateAndUpdate_MaskedRoundTrip(t *testing.T) {
 	rec = doJSON(r, http.MethodPost, "/api/v1/config-explorer/sources", update)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// DB 侧：脱敏占位被还原为旧凭据；game/env 不可改；其余字段更新。
+	// On the DB side: masked placeholders are restored to the old credentials; game/env cannot change; other fields are updated.
 	var stored model.ConfigSourceBinding
 	require.NoError(t, db.First(&stored, id).Error)
 	assert.Equal(t, "demo", stored.GameID)
@@ -145,19 +145,19 @@ func TestUpsertBinding_CreateAndUpdate_MaskedRoundTrip(t *testing.T) {
 func TestUpsertBinding_Errors(t *testing.T) {
 	r, _ := newTestEnv(t)
 
-	// 非法类型。
+	// Invalid type.
 	rec := doJSON(r, http.MethodPost, "/api/v1/config-explorer/sources",
 		`{"gameId":"demo","env":"prod","name":"bad","type":"ftp","config":"{}"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "invalid config source type")
 
-	// 缺字段。
+	// Missing fields.
 	rec = doJSON(r, http.MethodPost, "/api/v1/config-explorer/sources",
 		`{"gameId":"demo","env":"prod","type":"redis"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "gameId/env/name required")
 
-	// 空 body。
+	// Empty body.
 	rec = doJSON(r, http.MethodPost, "/api/v1/config-explorer/sources", "")
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
@@ -197,7 +197,7 @@ func TestTreeAndRead_CroupierSource(t *testing.T) {
 	require.NoError(t, err)
 	id := seedBinding(t, db, "demo", "prod", "croupier-src", model.ConfigSourceTypeCroupier, `{}`)
 
-	// 根目录 = namespace。
+	// Root directory = namespace.
 	rec := doReq(r, http.MethodGet, fmt.Sprintf("/api/v1/config-explorer/tree?sourceId=%d", id))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var tree struct {
@@ -209,7 +209,7 @@ func TestTreeAndRead_CroupierSource(t *testing.T) {
 	assert.True(t, tree.Items[0].Dir)
 	assert.Equal(t, "runtime", tree.Items[1].Name)
 
-	// 子目录 = key 文件。
+	// Subdirectories = key files.
 	rec = doReq(r, http.MethodGet, fmt.Sprintf("/api/v1/config-explorer/tree?sourceId=%d&dir=gameplay", id))
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tree))
 	require.Len(t, tree.Items, 1)
@@ -217,7 +217,7 @@ func TestTreeAndRead_CroupierSource(t *testing.T) {
 	assert.Equal(t, "gameplay/shop.items.json", tree.Items[0].Path)
 	assert.NotEmpty(t, tree.Items[0].ModTime)
 
-	// 读取：文本直出。
+	// Read: text is returned verbatim.
 	rec = doReq(r, http.MethodGet, fmt.Sprintf("/api/v1/config-explorer/file?sourceId=%d&path=gameplay/shop.items.json", id))
 	require.Equal(t, http.StatusOK, rec.Code)
 	var file FileResponse
@@ -228,19 +228,20 @@ func TestTreeAndRead_CroupierSource(t *testing.T) {
 	assert.True(t, file.Writable)
 	assert.Equal(t, int64(len(`{"gold":100}`)), file.Size)
 
-	// 不存在的 key：configsource 源头仍是裸 error → AUD-047 opaque 500
-	// （原文只进日志；分类到 404 属 configsource 包的后续改造）。
+	// Missing key: the configsource source still returns a bare error -> AUD-047 opaque 500
+	// (the original text only goes to the log; classifying it as 404 is a future
+	// change to the configsource package).
 	rec = doReq(r, http.MethodGet, fmt.Sprintf("/api/v1/config-explorer/file?sourceId=%d&path=gameplay/nope.json", id))
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Contains(t, rec.Body.String(), "internal_error")
 
-	// 非法 sourceId。
+	// Invalid sourceId.
 	rec = doReq(r, http.MethodGet, "/api/v1/config-explorer/tree?sourceId=abc")
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	rec = doReq(r, http.MethodGet, "/api/v1/config-explorer/file?sourceId=0")
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 
-	// 不存在的 source。
+	// Missing source.
 	rec = doReq(r, http.MethodGet, "/api/v1/config-explorer/tree?sourceId=99999")
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Contains(t, rec.Body.String(), "source not found")
@@ -262,7 +263,7 @@ func TestWrite_CroupierSource_BumpsVersion(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"ok":true}`, rec.Body.String())
 
-	// 新版本落库，内容生效。
+	// The new version is persisted and takes effect.
 	var versions []model.ConfigVersion
 	require.NoError(t, db.Where("key = ?", "shop.items").Order("version ASC").Find(&versions).Error)
 	require.Len(t, versions, 2)
@@ -271,7 +272,7 @@ func TestWrite_CroupierSource_BumpsVersion(t *testing.T) {
 	assert.Equal(t, "应急调价", versions[1].Message)
 	assert.Equal(t, "config-explorer", versions[1].CreatedBy)
 
-	// 读回新内容。
+	// Read back the new content.
 	rec = doReq(r, http.MethodGet, fmt.Sprintf("/api/v1/config-explorer/file?sourceId=%d&path=gameplay/shop.items.json", id))
 	require.Equal(t, http.StatusOK, rec.Code)
 	var after FileResponse
@@ -294,13 +295,13 @@ func TestWrite_Validation(t *testing.T) {
 	r, db := newTestEnv(t)
 	id := seedBinding(t, db, "demo", "prod", "croupier-src", model.ConfigSourceTypeCroupier, `{}`)
 
-	// 缺 reason。
+	// Missing reason.
 	rec := doJSON(r, http.MethodPut, "/api/v1/config-explorer/file",
 		fmt.Sprintf(`{"sourceId":%d,"path":"gameplay/k.json","content":"1"}`, id))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Contains(t, rec.Body.String(), "reason required")
 
-	// 缺 path。
+	// Missing path.
 	rec = doJSON(r, http.MethodPut, "/api/v1/config-explorer/file",
 		fmt.Sprintf(`{"sourceId":%d,"reason":"x"}`, id))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)

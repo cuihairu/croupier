@@ -1,7 +1,8 @@
-// 覆盖目标：handler 错误分支（500）、NewService 可选 opsStore、
-// GetProfile/GetUserGames/GetPermissions 的 model 错误分支、
-// GetUserGames 的过滤分支、UpdateProfile/ChangePassword 的写库失败分支、
-// resolveLastLoginAt 的查询失败与时间解析失败分支、UpdateScope 的环境校验分支。
+// Coverage targets: handler error branch (500), optional opsStore in NewService,
+// model error branches of GetProfile/GetUserGames/GetPermissions, filtering
+// branches of GetUserGames, write-failure branches of UpdateProfile/ChangePassword,
+// query-failure and time-parsing-failure branches of resolveLastLoginAt, and the
+// environment validation branch of UpdateScope.
 package profile
 
 import (
@@ -20,8 +21,8 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// dropAndRestoreTables 删除指定表并在测试结束后通过 AutoMigrate 恢复，
-// 用于触发 model 层数据库错误分支。
+// dropAndRestoreTables drops the specified tables and restores them via
+// AutoMigrate at test end, to trigger model-layer database error branches.
 func dropAndRestoreTables(t *testing.T, db *gorm.DB, tables ...string) {
 	t.Helper()
 	for _, table := range tables {
@@ -33,14 +34,14 @@ func dropAndRestoreTables(t *testing.T, db *gorm.DB, tables ...string) {
 	})
 }
 
-// newRealService 基于共享测试库构造真实 service，并保证结束时清理数据。
+// newRealService builds a real service on the shared test DB and cleans up its data at the end.
 func newRealService(t *testing.T) *Service {
 	t.Helper()
 	db := setupTestDB(t)
 	return NewService(model.NewAdminModel(db), model.NewGameModel(db), model.NewRoleModel(db))
 }
 
-// createPlainAdmin 创建不带角色的管理员。
+// createPlainAdmin creates an admin with no roles.
 func createPlainAdmin(t *testing.T, db *gorm.DB, username string) *model.Admin {
 	t.Helper()
 	admin := &model.Admin{
@@ -52,7 +53,7 @@ func createPlainAdmin(t *testing.T, db *gorm.DB, username string) *model.Admin {
 	return admin
 }
 
-// assignRole 创建角色并绑定到管理员。
+// assignRole creates a role and binds it to the admin.
 func assignRole(t *testing.T, db *gorm.DB, adminID uint, roleName string) {
 	t.Helper()
 	role := &model.Role{Name: roleName}
@@ -118,7 +119,7 @@ func TestService_GetPermissions_GetAdminRolesError(t *testing.T) {
 	assert.Contains(t, err.Error(), "获取用户角色失败")
 }
 
-// registerFailUpdateCallback 注册一个在命中指定更新列时失败的 update callback。
+// registerFailUpdateCallback registers an update callback that fails when a specified update column is hit.
 func registerFailUpdateCallback(t *testing.T, db *gorm.DB, name string, failKeys ...string) {
 	t.Helper()
 	keySet := make(map[string]struct{}, len(failKeys))
@@ -213,7 +214,7 @@ func TestService_GetUserGames_ScopeWithZeroGameIDSkipped(t *testing.T) {
 	require.NoError(t, game.SetEnvs([]model.GameEnv{{Env: "prod"}}))
 	createProfileTestGame(t, model.NewGameModel(db), game)
 
-	// 有效 scope + GameID 为 0 的脏数据 scope（应被跳过）
+	// A valid scope plus a dirty-data scope with GameID 0 (should be skipped)
 	require.NoError(t, model.NewAdminModel(db).SetGameEnvScope(context.Background(), admin.ID, game.ID, "prod"))
 	require.NoError(t, db.Exec("INSERT INTO admin_game_env_scopes (admin_id, game_id, env, created_at, updated_at) VALUES (?, 0, 'prod', ?, ?)",
 		admin.ID, time.Now(), time.Now()).Error)
@@ -270,7 +271,7 @@ func TestService_GetUserGames_UnauthorizedEnvSkipped(t *testing.T) {
 	require.NoError(t, game.SetEnvs([]model.GameEnv{{Env: "prod"}, {Env: "staging"}}))
 	createProfileTestGame(t, model.NewGameModel(db), game)
 
-	// operator 仅被授权 prod，staging 环境应被过滤
+	// operator is only authorized for prod; the staging env should be filtered out
 	require.NoError(t, model.NewAdminModel(db).SetGameEnvScope(context.Background(), admin.ID, game.ID, "prod"))
 
 	resp, err := service.GetUserGames(context.Background(), "partialscopeuser")
@@ -285,7 +286,7 @@ func TestService_GetUserGames_GameWithoutBindingSkipped(t *testing.T) {
 	createPlainAdmin(t, db, "nobindinguser")
 	assignRole(t, db, mustGetAdminID(t, db, "nobindinguser"), "admin")
 
-	// 只创建 game 元数据，不创建 game_envs 绑定
+	// Create only the game metadata, no game_envs binding
 	game := &model.Game{Name: "nobinding_game", AliasName: "No Binding Game", Color: "#123456", Status: "running"}
 	require.NoError(t, model.NewGameModel(db).Create(context.Background(), game))
 
@@ -318,7 +319,7 @@ func TestService_GetPermissions_MergesRolePermissionIDs(t *testing.T) {
 
 	role := &model.Role{}
 	require.NoError(t, db.Where("name = ?", "custom_operator").First(role).Error)
-	// 权限 id 形如 resource:action（configs/permissions.json 的 38 条目录统一如此）
+	// Permission IDs look like resource:action (uniform across the 38 entries in configs/permissions.json)
 	require.NoError(t, db.Create(&model.RolePermission{
 		RoleID:       role.ID,
 		PermissionID: "function:invoke",
@@ -327,11 +328,11 @@ func TestService_GetPermissions_MergesRolePermissionIDs(t *testing.T) {
 	resp, err := service.GetPermissions(context.Background(), "rolepermuser")
 	require.NoError(t, err)
 	assert.Contains(t, resp.PermissionIDs, "function:invoke")
-	// 角色名只出现在 roles，不再混进 permissionIDs（BUG-019）
+	// Role names appear only in roles, not mixed into permissionIDs (BUG-019)
 	assert.Contains(t, resp.Roles, "custom_operator")
 	assert.NotContains(t, resp.PermissionIDs, "custom_operator",
 		"角色名不是权限 id；前端会拿 permissionIDs 与权限目录比对，混进去就是一条假权限")
-	// 真实分组：function:invoke → resource=function, actions=[invoke]
+	// Real grouping: function:invoke → resource=function, actions=[invoke]
 	require.Len(t, resp.Permissions, 1)
 	assert.Equal(t, "function", resp.Permissions[0].Resource)
 	assert.Equal(t, []string{"invoke"}, resp.Permissions[0].Actions)
@@ -368,7 +369,7 @@ func TestService_UpdateScope_HasEnvBindingError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// mustGetAdminID 按用户名查询管理员 ID。
+// mustGetAdminID looks up an admin ID by username.
 func mustGetAdminID(t *testing.T, db *gorm.DB, username string) uint {
 	t.Helper()
 	admin, err := model.NewAdminModel(db).FindByUsername(context.Background(), username)
@@ -376,7 +377,7 @@ func mustGetAdminID(t *testing.T, db *gorm.DB, username string) uint {
 	return admin.ID
 }
 
-// --- handler 错误与成功分支 ---
+// --- handler error and success branches ---
 
 func TestHandler_GetProfile_NotFound_Returns500(t *testing.T) {
 	handler := NewHandler(newRealService(t))
@@ -386,7 +387,7 @@ func TestHandler_GetProfile_NotFound_Returns500(t *testing.T) {
 	assertProfileHTTPStatus(t, rec, http.StatusInternalServerError)
 }
 
-// newHandlerOnDB 在指定 db 上构造 handler 与 service，避免重复清库。
+// newHandlerOnDB builds a handler and service on the given db, avoiding repeated DB cleanup.
 func newHandlerOnDB(db *gorm.DB) *Handler {
 	return NewHandler(NewService(model.NewAdminModel(db), model.NewGameModel(db), model.NewRoleModel(db)))
 }

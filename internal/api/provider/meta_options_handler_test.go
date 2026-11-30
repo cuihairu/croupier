@@ -1,11 +1,13 @@
-// MetaOptions / SdkStats handler 层回归（覆盖率巡检：此前 MetaOptions
-// handler 0%、service 75%）。
+// MetaOptions / SdkStats handler-layer regression (coverage audit: the
+// MetaOptions handler was previously at 0%, the service at 75%).
 //
-// 已知不可达的防御分支（不强行造路径）：① SdkStats 的 ShouldBindQuery
-// 错误分支——请求结构体只有 string 字段，HTTP 层无法触发绑定失败；
-// ② service.MetaOptions 的 items==nil→[] 归一——store 内存/DB 两条聚合
-// 路径均恒返非空切片（groupMetaOptions 恒 make），nil 仅来自 nil store
-// （该情形 service 已提前报错）。
+// Known unreachable defensive branches (no need to force a path): 1) the
+// ShouldBindQuery error branch in SdkStats -- the request struct only has
+// string fields, so the HTTP layer cannot trigger a binding failure;
+// 2) the items==nil->[] normalization in service.MetaOptions -- both store
+// in-memory/DB aggregation paths always return non-empty slices
+// (groupMetaOptions always makes one), and nil can only come from a nil
+// store (where the service already errors early).
 package provider
 
 import (
@@ -18,12 +20,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// metaOptionsBody 是 GET /api/v1/providers/meta-options 的响应体。
+// metaOptionsBody is the response body of GET /api/v1/providers/meta-options.
 type metaOptionsBody struct {
 	Items []registry.ProviderMetaKeyOption `json:"items"`
 }
 
-// seedMetaProvider 向 DB-less registry 写入一个带元数据的 provider 注册。
+// seedMetaProvider writes a metadata-carrying provider registration into the DB-less registry.
 func seedMetaProvider(t *testing.T, store *registry.Store, agentID, gameID, env, providerID string, metadata map[string]string) {
 	t.Helper()
 	err := store.UpsertAgent(&registry.AgentSession{
@@ -39,8 +41,10 @@ func seedMetaProvider(t *testing.T, store *registry.Store, agentID, gameID, env,
 	}
 }
 
-// MetaOptions HTTP 层（#2/#11 覆盖缺口，此前 0%）：scoped 聚合返回 200 +
-// 去重键值；其他 scope 的键值不得泄漏；无数据时 items 为 [] 而非 null。
+// MetaOptions HTTP layer (#2/#11 coverage gap, previously 0%): the scoped
+// aggregation returns 200 with deduplicated key/values; key/values from
+// other scopes must not leak; empty data yields [] rather than null for
+// items.
 func TestMetaOptionsHandlerReturnsScopedAggregation(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)
@@ -50,7 +54,7 @@ func TestMetaOptionsHandlerReturnsScopedAggregation(t *testing.T) {
 		map[string]string{"serverId": "s-1"})
 	seedMetaProvider(t, store, "agent-2", "demo", "dev", "svc-2",
 		map[string]string{"serverId": "s-2", "region": "cn-north"})
-	// 其他 scope：不得泄漏进 demo/dev 聚合
+	// other scope: must not leak into the demo/dev aggregation
 	seedMetaProvider(t, store, "agent-3", "other", "prod", "svc-3",
 		map[string]string{"serverId": "s-other"})
 
@@ -84,7 +88,7 @@ func TestMetaOptionsHandlerReturnsScopedAggregation(t *testing.T) {
 		t.Fatalf("serverId values = %v, want s-1:1 s-2:1", serverID)
 	}
 	if _, leak := byKey["region"]; !leak {
-		// region 键只在 svc-2 上，demo/dev scope 内应存在
+		// the region key only exists on svc-2, so it must be present within the demo/dev scope
 		t.Fatalf("missing region key in scope aggregation, got %v", body.Items)
 	}
 	for _, key := range body.Items {
@@ -96,7 +100,7 @@ func TestMetaOptionsHandlerReturnsScopedAggregation(t *testing.T) {
 	}
 }
 
-// scope 无任何实例元数据时，聚合为空数组（service 的 nil→[] 归一分支）。
+// when the scope has no instance metadata, the aggregation is an empty array (the service nil->[] normalization branch).
 func TestMetaOptionsHandlerEmptyScopeYieldsEmptyItems(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)
@@ -120,7 +124,7 @@ func TestMetaOptionsHandlerEmptyScopeYieldsEmptyItems(t *testing.T) {
 	}
 }
 
-// ctx 无 scope（内部直调）：保持全量行为（service 既有语义），仍 200。
+// ctx without a scope (direct internal call): keeps the full-scope behavior (existing service semantics), still 200.
 func TestMetaOptionsHandlerWithoutScopeStillSucceeds(t *testing.T) {
 	t.Parallel()
 	gin.SetMode(gin.TestMode)
@@ -146,8 +150,8 @@ func TestMetaOptionsHandlerWithoutScopeStillSucceeds(t *testing.T) {
 	}
 }
 
-// ensureRegistryStore 在 nil store 时报错：handler 走 response.Error。
-// 注：不加 t.Parallel，与 store 相关的全局 mock 隔离。
+// ensureRegistryStore errors on a nil store: the handler goes through response.Error.
+// Note: no t.Parallel, to isolate from store-related global mocks.
 func TestMetaOptionsHandlerNilStoreReturnsError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -167,7 +171,7 @@ func TestMetaOptionsHandlerNilStoreReturnsError(t *testing.T) {
 	}
 }
 
-// SdkStats handler 的 service 错误分支（nil store → response.Error）。
+// the service error branch of the SdkStats handler (nil store -> response.Error).
 func TestSdkStatsHandlerNilStoreReturnsError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -181,7 +185,7 @@ func TestSdkStatsHandlerNilStoreReturnsError(t *testing.T) {
 	}
 }
 
-// 空库 + 无 scope：store 返回 nil 时的归一分支（items=[]）。
+// empty DB + no scope: the normalization branch when the store returns nil (items=[]).
 func TestMetaOptionsHandlerEmptyUnscopedYieldsEmptyItems(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

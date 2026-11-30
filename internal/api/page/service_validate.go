@@ -70,19 +70,21 @@ func (s *Service) ValidatePageSpecInScope(ctx context.Context, gameID, env strin
 	if strings.TrimSpace(page.Category.Key) == "" {
 		diags = append(diags, diagnostic("category_key_missing", spec.SeverityError, "category.key is required", "category.key"))
 	}
-	// category.labels 校验已随菜单系统接管一并移除（T-M8）：分类名称由
-	// menu_items.labels 提供，页面规格不再承载。
+	// category.labels validation was removed when the menu system took over
+	// (T-M8): category names come from menu_items.labels and are no longer
+	// carried in the page spec.
 	if len(page.Bindings) == 0 {
 		diags = append(diags, diagnostic("bindings_missing", spec.SeverityError, "page must bind at least one function", "bindings"))
 	}
 	diags = append(diags, validatePageShape(page)...)
 	if publish {
-		// Publish path: ValidatePublishablePageShape 已包含表单呈现校验，
-		// 避免重复诊断。
+		// Publish path: ValidatePublishablePageShape already includes form
+		// presentation validation, so avoid duplicate diagnostics.
 		diags = append(diags, spec.ValidatePublishablePageShape(page)...)
 	} else {
-		// 保存/预览路径只跑形状校验，补上表单呈现校验（全部为 error 严重度，
-		// 行为幂等）。
+		// Save/preview paths run only shape validation, so add form presentation
+		// validation here (all diagnostics are error severity and behavior is
+		// idempotent).
 		diags = append(diags, spec.ValidateFormPresentations(page)...)
 	}
 
@@ -99,10 +101,12 @@ func (s *Service) ValidatePageSpecInScope(ctx context.Context, gameID, env strin
 		}
 	}
 	if publish {
-		// SUI-033：发布路径把变体字段键对照当前契约 input schema 复核。
-		// 草稿 schema 可能滞后于契约（未重新生成），回滚目标的 schema 冻结
-		// 在发布快照里——发布/回滚预检不得复活指向已删除/改名契约字段的
-		// 变体（form_variant_contract_stale 定位到变体键）。
+		// SUI-033: the publish path rechecks variant field keys against the
+		// current contract input schema. A draft schema may lag behind the
+		// contract (not regenerated), and the rollback target's schema is frozen
+		// in the publish snapshot: publish/rollback prechecks must not revive
+		// variants pointing at deleted or renamed contract fields
+		// (form_variant_contract_stale identifies the variant key).
 		diags = append(diags, spec.ValidateVariantContractFreshness(page, functions)...)
 	}
 
@@ -327,10 +331,12 @@ func buildBindingContracts(bindings []spec.PageFunctionBinding, functions map[st
 	return out, nil
 }
 
-// digestRaw 冻结 binding 契约快照 digest。必须与 freshness 评估端共用
-// CanonicalDigest：raw 字节哈希会因 jsonb 列键序/空格形态与 canonical 序不同，
-// 同一 schema 也恒不等，导致 bindingFreshness 永远报 schema stale（2026-09-19
-// 线上 operation 页面 5 changes 无法收敛的根因）。
+// digestRaw freezes the binding contract snapshot digest. It must share
+// CanonicalDigest with the freshness evaluator: a raw byte hash differs from
+// the canonical order because of jsonb column key order/whitespace, so even
+// identical schemas never compare equal, making bindingFreshness report
+// schema stale forever (root cause of the 2026-09-19 production issue where
+// 5 changes on the operation page could not converge).
 func digestRaw(raw []byte) string {
 	return freshness.CanonicalDigest(raw)
 }
@@ -353,7 +359,8 @@ func pageDraftResponseFromModel(p *model.PageSpec) (*PageDraftResponse, error) {
 	}, nil
 }
 
-// menuIDToDTO 把模型层 *uint 菜单外键转成 API 契约的 *int64。
+// menuIDToDTO converts the model-layer *uint menu foreign key to the *int64
+// used by the API contract.
 func menuIDToDTO(menuID *uint) *int64 {
 	if menuID == nil {
 		return nil
@@ -458,8 +465,9 @@ func applyPageSpecToModel(p *model.PageSpec, ps spec.PageSpec) error {
 	p.CategoryOrder = ps.Category.Order
 	p.Order = ps.Order
 	p.Icon = strings.TrimSpace(ps.Icon)
-	// SetTitle 恒返回 nil（model 层实现为 `b, _ := json.Marshal(
-	// map[string]string)`，无出错路径），err 检查已删。
+	// SetTitle always returns nil (the model layer implements it as
+	// `b, _ := json.Marshal(
+	// map[string]string)`, with no error path), so the err check was removed.
 	_ = p.SetTitle(normalizeLocaleKeys(ps.Title))
 	raw, err := marshalPageSpec(ps)
 	if err != nil {
@@ -551,9 +559,11 @@ func diagnosticsFromJSON(raw []byte) []spec.Diagnostic {
 	return diagnostics
 }
 
-// hasDefaultLocale 校验默认名称必填、翻译可选（T12）：任一 locale 有
-// 非空值即通过——zh-CN 是第一推荐展示语言（渲染回退链首位），但不再
-// 强制 en-US 双写，仅有 en-US 的存量页面也不被误拒。全空/全空白拒绝。
+// hasDefaultLocale requires a default name but treats translations as
+// optional (T12): any locale with a non-empty value passes. zh-CN is the
+// preferred display language (first in the render fallback chain), but en-US
+// is no longer required as well, so existing pages with only en-US are not
+// wrongly rejected. All-empty or all-whitespace is rejected.
 func hasDefaultLocale(labels spec.LocalizedText) bool {
 	if labels == nil {
 		return false

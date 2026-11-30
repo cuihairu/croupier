@@ -12,11 +12,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-032 验收：命名展示变体（SUI-031 协议）随草稿与发布快照写入现有表
-//（page_specs / published_page_specs 的 SpecJSON blob），草稿回读、旧版本
-// 快照回读与「服务器重启后重查」数据一致。表结构零变更：变体位于表单
-// 节点内部，随 SpecJSON blob 经既有 typed 序列化链落库；发布前校验、
-// 编辑器与渲染解析分别在 SUI-033/034/035 落地。
+// SUI-032 acceptance: named presentation variants (SUI-031 protocol) are written
+// into existing tables with drafts and published snapshots (the SpecJSON blob of
+// page_specs / published_page_specs); draft readback, old-version snapshot readback,
+// and data after a "server restart re-query" all agree. Zero schema changes:
+// variants live inside the form node and are persisted with the SpecJSON blob via
+// the existing typed serialization chain; pre-publish validation, editor, and
+// render parsing land in SUI-033/034/035 respectively.
 
 func banFormWithVariants() *spec.FormPresentationSpec {
 	form := spec.DefaultFormPresentation(spec.JSONSchema(`{
@@ -81,9 +83,10 @@ func TestFormVariantsDraftAndSnapshotRoundtrip(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read", "pages:publish")
 	gameID, env := "demo-game", "development"
 
-	// SUI-033 契约新鲜度：发布时变体字段键会对照 player.action 的当前
-	// input schema 复解析——把测试契约对齐到表单 fixture 的字段集
-	//（playerId/reason/keyword），保证本测试的差异来源只在存储链。
+	// SUI-033 contract freshness: at publish time variant field keys are re-parsed
+	// against the current input schema of player.action -- align the test contract to
+	// the form fixture's field set (playerId/reason/keyword) so the only difference
+	// in this test comes from the storage chain.
 	rebuildFunctionContract(t, service.svcCtx.DB, ctx, "player.action", reg.FunctionMeta{
 		Enabled:      true,
 		Version:      "1.0.0",
@@ -95,7 +98,7 @@ func TestFormVariantsDraftAndSnapshotRoundtrip(t *testing.T) {
 		OutputSchema: `{"type":"object","properties":{"success":{"type":"boolean"}}}`,
 	})
 
-	// v1：无变体的旧形态（SUI-031 之前发布的页面沿用原呈现），先发布留快照。
+	// v1: legacy form with no variants (pages published before SUI-031 keep their original presentation); publish first to leave a snapshot.
 	legacyForm := spec.DefaultFormPresentation(spec.JSONSchema(`{
 		"type":"object",
 		"properties":{"playerId":{"type":"string"},"reason":{"type":"string"},"keyword":{"type":"string"}},
@@ -105,11 +108,11 @@ func TestFormVariantsDraftAndSnapshotRoundtrip(t *testing.T) {
 	_, err := service.Publish(ctx, &PagePublishRequest{PageKey: "player.ban", DraftRevision: &rev1})
 	require.NoError(t, err)
 
-	// v2：同一表单携带命名变体 + 默认项。
+	// v2: the same form with named variants plus a default.
 	rev2 := saveBanDraftRevision(t, service, ctx, rev1, banFormWithVariants())
 	require.Greater(t, rev2, rev1)
 
-	// 草稿回读：变体与默认 key 原样。
+	// Draft readback: variants and the default key are unchanged.
 	draft, err := service.GetDraft(ctx, &PageDraftRequest{PageKey: "player.ban"})
 	require.NoError(t, err)
 	require.NotNil(t, draft.Operation)
@@ -122,11 +125,11 @@ func TestFormVariantsDraftAndSnapshotRoundtrip(t *testing.T) {
 	require.NotNil(t, draft.Operation.Form.Variants[1].SubmitButton)
 	assert.Equal(t, spec.LocalizedText{"zh-CN": "封禁"}, draft.Operation.Form.Variants[1].SubmitButton.Text)
 
-	// 发布 v2（DeactivatePage 置 v1 快照 active=false，行保留）。
+	// Publish v2 (DeactivatePage sets the v1 snapshot to active=false, keeping the row).
 	_, err = service.Publish(ctx, &PagePublishRequest{PageKey: "player.ban", DraftRevision: &rev2})
 	require.NoError(t, err)
 
-	// 发布快照回读（现有表 published_page_specs，零新表）。
+	// Published snapshot readback (existing table published_page_specs, no new tables).
 	publishedModel := model.NewPublishedPageSpecModel(service.svcCtx.DB)
 	v2row, err := publishedModel.FindByScopePageKeyAndVersion(ctx, gameID, env, "player.ban", rev2)
 	require.NoError(t, err)
@@ -136,7 +139,7 @@ func TestFormVariantsDraftAndSnapshotRoundtrip(t *testing.T) {
 	assert.Equal(t, draft.Operation.Form.Variants, v2spec.Operation.Form.Variants)
 	assert.Equal(t, "compact", v2spec.Operation.Form.DefaultVariant)
 
-	// 旧版本（v1）快照回读：无 variants/defaultVariant 键，逐字稳定。
+	// Old version (v1) snapshot readback: no variants/defaultVariant keys, byte-stable.
 	v1row, err := publishedModel.FindByScopePageKeyAndVersion(ctx, gameID, env, "player.ban", rev1)
 	require.NoError(t, err)
 	v1spec := parsePageSpecJSON(t, v1row.SpecJSON)
@@ -147,8 +150,9 @@ func TestFormVariantsDraftAndSnapshotRoundtrip(t *testing.T) {
 	assert.NotContains(t, v1row.SpecJSON, `"variants"`)
 	assert.NotContains(t, v1row.SpecJSON, `"defaultVariant"`)
 
-	// 服务器重启模拟：全新模型实例（模型无状态，状态在 DB）重新反序列
-	// 化草稿行，与发布快照内容一致。
+	// Server restart simulation: a fresh model instance (models are stateless; state
+	// lives in the DB) deserializes the draft row again and matches the published
+	// snapshot content.
 	freshPageModel := model.NewPageSpecModel(service.svcCtx.DB)
 	freshDraft, err := freshPageModel.FindByScopeAndPageKey(ctx, gameID, env, "player.ban")
 	require.NoError(t, err)

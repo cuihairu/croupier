@@ -1,13 +1,16 @@
 package ops
 
-// 系统维护板块（OPEN-ISSUES #52）：运行版本/启动时间/在线时长快照 +
-// 检查更新入口。
+// System maintenance section (OPEN-ISSUES #52): running version/start time/
+// uptime snapshot plus the check-for-updates endpoint.
 //
-// 「自动更新」按最小可行收口：本文件只做「检查 + 版本注记」，不自动执行
-// 升级（升级涉及二进制替换/重启编排，另行立项）。检查源为可选的 L3 配置
-// system.updateCheckUrl：未配置时返回版本注记（checked=false）；已配置时
-// 拉取 JSON 版本清单（识别 version/tagName/tag_name/latestVersion 任意一
-// 键，兼容 GitHub releases/latest）与当前版本做点分数值比较。
+// "Automatic update" is deliberately minimal: this file only performs the
+// check plus a version note; it does not execute the upgrade (binary
+// replacement and restart orchestration are tracked separately). The check
+// source is the optional L3 setting system.updateCheckUrl: when unset it
+// returns a version note (checked=false); when set it fetches a JSON version
+// manifest (recognizing any of version/tagName/tag_name/latestVersion,
+// compatible with GitHub releases/latest) and compares it with the current
+// version by numeric dot-separated segments.
 
 import (
 	"context"
@@ -24,18 +27,20 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// SystemRuntimeResponse 是 GET /api/v1/ops/system/runtime 的响应。
+// SystemRuntimeResponse is the response for GET /api/v1/ops/system/runtime.
 type SystemRuntimeResponse struct {
 	Version       string `json:"version"`
 	GitCommit     string `json:"gitCommit"`
 	BuildTime     string `json:"buildTime"`
-	StartedAt     string `json:"startedAt"` // RFC3339；进程启动时间未知时为空
+	StartedAt     string `json:"startedAt"` // RFC3339; empty when process start time is unknown
 	UptimeSeconds int64  `json:"uptimeSeconds"`
 }
 
-// SystemCheckUpdateResponse 是 POST /api/v1/ops/system/check-update 的响应。
-// Checked 仅在成功取得远端版本时为 true；HasUpdate 仅在版本可比较且远端
-// 更新时为 true。Note 始终是人读注记（前端展示原样透出）。
+// SystemCheckUpdateResponse is the response for POST /api/v1/ops/system/check-update.
+// Checked is true only when the remote version was successfully retrieved;
+// HasUpdate is true only when versions are comparable and a newer remote
+// version exists. Note is always a human-readable note (passed through
+// verbatim by the frontend).
 type SystemCheckUpdateResponse struct {
 	CurrentVersion string `json:"currentVersion"`
 	LatestVersion  string `json:"latestVersion,omitempty"`
@@ -45,11 +50,13 @@ type SystemCheckUpdateResponse struct {
 	Note           string `json:"note"`
 }
 
-// 可注入缝隙（同 Service 顶部函数变量化口径）：更新源读取与远端拉取。
+// Injectable seams (same function-variable pattern used at the top of Service):
+// update-source read and remote fetch.
 var (
 	systemUpdateCheckURLFn = func() string {
-		// bare-background-ok: 零参注入缝隙（同 Service 顶部函数变量化口径），
-		// settings 读取不经请求 ctx（CR-FIX-22 豁免清单）。
+		// bare-background-ok: zero-argument injectable seam (same
+		// function-variable pattern used at the top of Service); the settings
+		// read does not go through the request ctx (CR-FIX-22 exemption list).
 		v, _, ok := settings.Current().GetString(context.Background(), settings.KeySystemUpdateCheckURL)
 		if !ok {
 			return ""
@@ -70,7 +77,8 @@ func systemRuntime(svcCtx *svc.ServiceContext) *SystemRuntimeResponse {
 			resp.UptimeSeconds = int64(time.Since(svcCtx.StartTime).Seconds())
 		}
 	}
-	// ldflags 兜底（测试手工构造 svcCtx 常为空；生产两处值一致）
+	// ldflags fallback (tests often construct a nil svcCtx by hand; in
+	// production the two values agree).
 	if resp.Version == "" {
 		resp.Version = svc.ServerVersion
 	}
@@ -115,9 +123,12 @@ func systemCheckUpdate(ctx context.Context, svcCtx *svc.ServiceContext) *SystemC
 	return resp
 }
 
-// fetchRemoteVersion 拉取更新源并以字符串返回远端版本号。
-// 出站安全守卫（OPEN-ISSUES #56）：sec.* 开启时拦截受限目标。
-// 出站调用策略（OPEN-ISSUES #57）：net.* 超时/重试/退避接线（GET 幂等可安全重试）。
+// fetchRemoteVersion fetches the update source and returns the remote version
+// as a string.
+// Outbound security guard (OPEN-ISSUES #56): when sec.* is enabled, blocks
+// restricted targets.
+// Outbound call policy (OPEN-ISSUES #57): net.* timeout/retry/backoff wiring
+// (a GET is idempotent and safe to retry).
 func fetchRemoteVersion(ctx context.Context, url string) (string, error) {
 	guard := secguard.Resolve(settings.Current())
 	if err := secguard.CheckURL(ctx, guard, url); err != nil {
@@ -143,9 +154,10 @@ func fetchRemoteVersion(ctx context.Context, url string) (string, error) {
 	return version, nil
 }
 
-// extractVersionFromManifest 从 JSON 清单提取版本号：version/tagName/
-// tag_name/latestVersion 任一非空字符串键（tag_name 兼容 GitHub
-// releases/latest），非 JSON 或全部缺失时报错。
+// extractVersionFromManifest extracts a version number from a JSON manifest:
+// any non-empty string key among version/tagName/tag_name/latestVersion
+// (tag_name is for GitHub releases/latest compatibility); errors on non-JSON
+// input or when all keys are missing.
 func extractVersionFromManifest(body []byte) (string, error) {
 	var manifest map[string]any
 	if err := json.Unmarshal(body, &manifest); err != nil {
@@ -161,11 +173,12 @@ func extractVersionFromManifest(body []byte) (string, error) {
 	return "", fmt.Errorf("更新源清单缺少版本字段（version/tagName/tag_name/latestVersion）")
 }
 
-// versionParts 是点分版本号的数值段。
+// versionParts holds the numeric segments of a dot-separated version.
 type versionParts []int
 
-// parseVersionParts 解析 "v1.2.3" 形态的点分版本号；任一段非数字即报错
-// （此时检查端不猜大小，诚实返回「无法比较」）。
+// parseVersionParts parses a dot-separated version such as "v1.2.3"; any
+// non-numeric segment is an error (the checker then declines to guess and
+// honestly reports "incomparable").
 func parseVersionParts(v string) (versionParts, error) {
 	v = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(v), "v"), "V")
 	if v == "" {
@@ -183,7 +196,8 @@ func parseVersionParts(v string) (versionParts, error) {
 	return out, nil
 }
 
-// compareVersions 逐段数值比较，缺段补 0（1.2 == 1.2.0）。
+// compareVersions compares segment by segment numerically, padding missing
+// segments with zero (1.2 == 1.2.0).
 func compareVersions(a, b versionParts) int {
 	n := len(a)
 	if len(b) > n {

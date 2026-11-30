@@ -15,8 +15,9 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// Service implements the online config explorer：只读浏览各配置中心 +
-// 可写源的应急编辑（写回配置中心本身）。
+// Service implements the online config explorer: read-only browsing of each
+// config center, plus emergency edits on writable sources (written back to
+// the config center itself).
 type Service struct {
 	svcCtx *svc.ServiceContext
 }
@@ -25,7 +26,7 @@ func NewService(svcCtx *svc.ServiceContext) *Service {
 	return &Service{svcCtx: svcCtx}
 }
 
-// ListBindings returns bindings for a game env（config 脱敏）.
+// ListBindings returns bindings for a game env (config masked).
 func (s *Service) ListBindings(ctx context.Context, gameID, env string) ([]BindingDTO, error) {
 	bindings, err := s.svcCtx.ConfigSourceBindingModel.ListByScope(ctx, gameID, env)
 	if err != nil {
@@ -43,9 +44,12 @@ func (s *Service) UpsertBinding(ctx context.Context, req *BindingUpsertRequest) 
 	if req == nil {
 		return nil, errorx.NewBadRequest("request body cannot be empty")
 	}
-	// AUD-047：输入校验前置为 400——模型层 Create/Update 内嵌的同类校验
-	// 返回裸 error，经统一错误出口会落 opaque 500（原文只进日志），操作员
-	// 看不到原因。此处先行给出契约形态（同判据，消息保持一致）。
+	// AUD-047: input validation is hoisted here as a 400 — the equivalent
+	// validation embedded in the model layer Create/Update returns a bare
+	// error that the unified error outlet renders as an opaque 500 (the
+	// original text only reaches the logs), leaving the operator without the
+	// reason. This gives the contract shape up front (same criteria, message
+	// kept consistent).
 	if _, ok := model.NormalizeConfigSourceType(req.Type); !ok {
 		return nil, errorx.NewBadRequest("invalid config source type")
 	}
@@ -65,9 +69,9 @@ func (s *Service) UpsertBinding(ctx context.Context, req *BindingUpsertRequest) 
 		if err != nil {
 			return nil, err
 		}
-		// game/env 不可改（绑定属于特定游戏环境）
+		// game/env are immutable (a binding belongs to one specific game env)
 		binding.GameID, binding.Env = existing.GameID, existing.Env
-		// 脱敏值（******）沿用旧凭据；config 为空整体保留
+		// masked values (******) keep the old credential; an empty config keeps everything
 		binding.Config = mergeMaskedConfig(existing.Config, req.Config)
 		if err := s.svcCtx.ConfigSourceBindingModel.Update(ctx, binding); err != nil {
 			return nil, err
@@ -160,7 +164,7 @@ func (s *Service) Read(ctx context.Context, sourceID uint, path string) (*FileRe
 	return resp, nil
 }
 
-// Write performs the emergency edit：只允许可写源，reason 必填，写回源本身。
+// Write performs the emergency edit: only writable sources are allowed, reason is required, and content is written back to the source itself.
 func (s *Service) Write(ctx context.Context, req *WriteRequest, actor string) error {
 	if req == nil || req.SourceID == 0 || strings.TrimSpace(req.Path) == "" {
 		return errorx.NewBadRequest("sourceId/path required")
@@ -174,7 +178,7 @@ func (s *Service) Write(ctx context.Context, req *WriteRequest, actor string) er
 	}
 	ws, ok := src.(configsource.WritableSource)
 	if !ok {
-		// AUD-047：只读源拒绝是客户端输入错误，按 400 呈现而非落 opaque 500。
+		// AUD-047: rejecting a read-only source is a client input error; surface it as a 400 rather than an opaque 500.
 		return errorx.NewBadRequest(fmt.Sprintf("source %s is read-only (改 %s 请走项目组流程)",
 			binding.Type, binding.Type))
 	}
@@ -210,8 +214,9 @@ func (s *Service) auditBindingChange(ctx context.Context, isUpdate bool, b *mode
 	}
 }
 
-// mergeMaskedConfig 用提交的 config 覆盖旧值，但值为脱敏占位（******）的
-// 字段沿用旧凭据；新 config 为空则整体保留旧值。
+// mergeMaskedConfig overwrites old values with the submitted config, but
+// fields whose value is the masked placeholder (******) keep the old
+// credential; an empty new config keeps the old value wholesale.
 func mergeMaskedConfig(oldJSON, newJSON string) string {
 	if strings.TrimSpace(newJSON) == "" {
 		return oldJSON
@@ -232,21 +237,23 @@ func mergeMaskedConfig(oldJSON, newJSON string) string {
 			}
 		}
 	}
-	// DSN 内嵌密码脱敏占位：用旧 DSN 的凭据段（user:pass@）替换新 DSN 同段
+	// Masked password placeholder embedded in the DSN: replace that segment of the new DSN with the old DSN credential segment (user:pass@)
 	if s, ok := newCfg["dsn"].(string); ok && strings.Contains(s, ":******@") {
 		if oldDSN, exists := oldCfg["dsn"].(string); exists {
 			newCfg["dsn"] = restoreDSNPassword(oldDSN, s)
 		}
 	}
-	// 设计债清理：newCfg 为 json.Unmarshal 产物，值域均为 JSON 可表示类型
-	// （string/float64/bool/nil/slice/map），对其再 Marshal 恒成功，
-	// 原 err 回退分支不可达已删除。
+	// Design-debt cleanup: newCfg is a json.Unmarshal product whose values
+	// are all JSON-representable types (string/float64/bool/nil/slice/map),
+	// so marshaling it again always succeeds; the former err fallback branch
+	// was unreachable and has been removed.
 	out, _ := json.Marshal(newCfg)
 	return string(out)
 }
 
-// restoreDSNPassword 把 newDSN 中 "user:******@" 的密码段替换回 oldDSN
-// 的凭据段（user:pass@）。任一 DSN 形态不符则回退 oldDSN。
+// restoreDSNPassword replaces the masked password segment "user:******@" in
+// newDSN with the credential segment (user:pass@) from oldDSN. Falls back to
+// oldDSN when either DSN does not match the expected shape.
 func restoreDSNPassword(oldDSN, newDSN string) string {
 	oldAt := strings.Index(oldDSN, "@")
 	newAt := strings.Index(newDSN, "@")
@@ -289,7 +296,7 @@ func formatOf(path string) string {
 	}
 }
 
-// isTextFormat reports whether the format renders as text（否则 base64 给前端）.
+// isTextFormat reports whether the format renders as text (otherwise base64 is returned to the frontend).
 func isTextFormat(format string) bool {
 	switch format {
 	case "json", "yaml", "csv", "ini", "xml", "lua", "python", "txt", "md", "toml", "properties", "plaintext":

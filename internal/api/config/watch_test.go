@@ -34,10 +34,12 @@ func newWatchTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// lockedResponseWriter 串行化 SSE handler goroutine 的写与测试 goroutine 的读，
-// 消除 httptest.ResponseRecorder 上 Write 与 Body.String 的 data race。
-// 需实现完整 gin.ResponseWriter：CloseNotify/Hijack/Pusher 由 httptest
-// ResponseRecorder 提升不及，测试用 SSE 路径不会触达，按不支持语义返回。
+// lockedResponseWriter serializes writes from the SSE handler goroutine with
+// reads from the test goroutine, eliminating the data race between Write and
+// Body.String on httptest.ResponseRecorder. It implements the full
+// gin.ResponseWriter: CloseNotify/Hijack/Pusher are not promoted from httptest
+// ResponseRecorder, and the SSE path under test never reaches them, so they
+// return unsupported semantics.
 type lockedResponseWriter struct {
 	*httptest.ResponseRecorder
 	mu sync.Mutex
@@ -79,8 +81,9 @@ func (w *lockedResponseWriter) Size() int {
 	return w.ResponseRecorder.Body.Len()
 }
 
-// 以下方法在本工具链的 httptest.ResponseRecorder 上不存在（或为私有语义），
-// 按 recorder 实际状态实现，供 gin.ResponseWriter 契约完整。
+// These methods do not exist (or have private semantics) on this toolchain's
+// httptest.ResponseRecorder; implement them from the recorder's actual state to
+// complete the gin.ResponseWriter contract.
 func (w *lockedResponseWriter) Status() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -93,7 +96,7 @@ func (w *lockedResponseWriter) Written() bool {
 	return w.ResponseRecorder.Code != 0
 }
 
-// WriteHeaderNow 在 recorder 上无缓冲语义，no-op 即可。
+// WriteHeaderNow has no buffering semantics on the recorder, so a no-op suffices.
 func (w *lockedResponseWriter) WriteHeaderNow() {}
 
 func (w *lockedResponseWriter) body() string {
@@ -201,7 +204,8 @@ func TestPublicHandler_List(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w2.Code)
 }
 
-// AUD-037：公开端点缺 gameId/env 或只给半边 → 400，绝不回落成全局读。
+// AUD-037: a public endpoint missing gameId/env or given only one of them → 400,
+// never falling back to a global read.
 func TestPublicHandler_List_RequiresScope(t *testing.T) {
 	db := newWatchTestDB(t)
 	require.NoError(t, db.Create(&model.ConfigVersion{
@@ -224,7 +228,8 @@ func TestPublicHandler_List_RequiresScope(t *testing.T) {
 	}
 }
 
-// AUD-037：越权负例——请求其他 game 或 env 的 scope 返回空，不泄漏别家配置。
+// AUD-037: cross-scope negative case — requesting another game's or env's scope
+// returns empty, without leaking another party's config.
 func TestPublicHandler_List_CrossScopeEmpty(t *testing.T) {
 	db := newWatchTestDB(t)
 	require.NoError(t, db.Create(&model.ConfigVersion{
@@ -234,7 +239,7 @@ func TestPublicHandler_List_CrossScopeEmpty(t *testing.T) {
 	h := NewPublicHandler(NewPublicService(svcCtx))
 	gin.SetMode(gin.TestMode)
 
-	// 声明 g2/prod → 查不到 g1/prod 的行。
+	// Declaring g2/prod → cannot see the g1/prod row.
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/public/configs?ns=iap&gameId=g2&env=prod", nil)
@@ -242,7 +247,7 @@ func TestPublicHandler_List_CrossScopeEmpty(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.NotContains(t, w.Body.String(), "shop.enabled", "cross-game scope must not leak other game config")
 
-	// 声明 g1/staging → 查不到 g1/prod 的行。
+	// Declaring g1/staging → cannot see the g1/prod row.
 	w2 := httptest.NewRecorder()
 	c2, _ := gin.CreateTestContext(w2)
 	c2.Request = httptest.NewRequest(http.MethodGet, "/public/configs?ns=iap&gameId=g1&env=staging", nil)
@@ -259,7 +264,7 @@ func copyVersions(in map[string]int) map[string]int {
 	return out
 }
 
-// 轮询循环分支：无变更 → ping 心跳；版本变更 → changed 事件；取消 → 返回。
+// Polling loop branches: no change → ping heartbeat; version change → changed event; cancellation → return.
 func TestWatchHandler_Loop_PingChangedDone(t *testing.T) {
 	db := newWatchTestDB(t)
 	require.NoError(t, db.Create(&model.ConfigVersion{
@@ -274,7 +279,7 @@ func TestWatchHandler_Loop_PingChangedDone(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.Request = httptest.NewRequest(http.MethodGet, "/configs/watch?namespaces=runtime", nil).WithContext(ctx)
-	// SSE 长连接：handler goroutine 写 recorder、测试轮询读 body，需串行化。
+	// SSE long connection: the handler goroutine writes to the recorder while the test polls the body; serialization is required.
 	lw := &lockedResponseWriter{ResponseRecorder: w}
 	c.Writer = lw
 
@@ -284,13 +289,13 @@ func TestWatchHandler_Loop_PingChangedDone(t *testing.T) {
 		h.Watch(c)
 	}()
 
-	// 等几轮 tick：前几轮无变更 → ping
+	// Wait a few ticks: no change in the early rounds → ping
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && !strings.Contains(lw.body(), ": ping") {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	// 版本 bump → 下一轮 tick 发 changed
+	// Version bump → the next tick emits changed
 	require.NoError(t, db.Create(&model.ConfigVersion{
 		Namespace: "runtime", Key: "k1", Version: 2, Value: "v2", Format: "json",
 	}).Error)
@@ -309,7 +314,7 @@ func TestWatchHandler_Loop_PingChangedDone(t *testing.T) {
 	}
 }
 
-// currentVersions 查询失败 → 告警并返回空表（不 panic）。
+// currentVersions: query failure → warn and return an empty map (no panic).
 func TestWatchService_CurrentVersions_DBError(t *testing.T) {
 	db := newWatchTestDB(t)
 	require.NoError(t, db.Migrator().DropTable("config_versions"))
@@ -318,7 +323,7 @@ func TestWatchService_CurrentVersions_DBError(t *testing.T) {
 	assert.Empty(t, out)
 }
 
-// parseNamespaces 重复项去重。
+// parseNamespaces deduplicates repeated entries.
 func TestParseNamespaces_Dedup(t *testing.T) {
 	ns, err := parseNamespaces("runtime,runtime")
 	require.NoError(t, err)

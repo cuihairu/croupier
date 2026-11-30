@@ -11,12 +11,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// 本文件收敛 generateMenuFromMenuItems / consoleMenuItemFromMenu /
-// getLocalizedText 的残余分支。错误注入沿用包内既定手法（gorm 回调按
-// 表名注错；主回调在 db.Error != nil 时短路，SQL 不真正下发）。
+// This file collects the residual branches of generateMenuFromMenuItems /
+// consoleMenuItemFromMenu / getLocalizedText. Error injection follows the package's
+// established technique (a gorm callback injects errors by table name; the main
+// callback short-circuits when db.Error != nil, so no SQL is actually dispatched).
 
-// coverageFTable 取当前语句的目标表名（Statement.Table 为空时回退已解析
-// schema 的表名）。
+// coverageFTable returns the target table name of the current statement (falls back
+// to the resolved schema's table name when Statement.Table is empty).
 func coverageFTable(tx *gorm.DB) string {
 	if tx.Statement == nil {
 		return ""
@@ -30,9 +31,10 @@ func coverageFTable(tx *gorm.DB) string {
 	return ""
 }
 
-// generateMenuFromMenuItems 的菜单树读取错误分支：menu_items 查询注入
-// 失败 → AccessibleTree 报错 → 整体失败（与整库 Close 不同，前置的
-// 身份/角色查询不受影响，错误精确落在菜单树读取一行）。
+// Menu-tree read error branch of generateMenuFromMenuItems: inject a failure into the
+// menu_items query → AccessibleTree errors → the whole operation fails (unlike closing
+// the whole database, the preceding identity/role queries are unaffected, so the error
+// lands precisely on the menu-tree read).
 func TestCoverageFGenerateMenuItemsQueryFailure(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	_, err := seedConsoleMenu(service.svcCtx, ctx, "player", spec.LocalizedText{"zh-CN": "玩家"}, 1, "")
@@ -49,13 +51,13 @@ func TestCoverageFGenerateMenuItemsQueryFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "menu_items")
 }
 
-// 挂载映射循环的 menuID nil 分支：draft page_specs 行未挂任何菜单
-// （menu_id 为 NULL）→ continue 跳过，菜单树不受影响。
+// The menuID nil branch of the mount-mapping loop: a draft page_specs row is attached
+// to no menu (menu_id NULL) → continue skips it, the menu tree is unaffected.
 func TestCoverageFSkipUnattachedDraftPage(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	_, err := seedConsoleMenu(service.svcCtx, ctx, "player", spec.LocalizedText{"zh-CN": "玩家"}, 1, "")
 	require.NoError(t, err)
-	// menuID 传 nil：draft 行存在但没有挂载目标。
+	// Pass nil menuID: the draft row exists but has no mount target.
 	require.NoError(t, seedConsolePageSpecMount(service.svcCtx, ctx, "floating", nil))
 
 	resp, err := service.Menu(ctx, &ConsoleMenuRequest{Language: "zh-CN"})
@@ -64,11 +66,13 @@ func TestCoverageFSkipUnattachedDraftPage(t *testing.T) {
 	assert.Empty(t, resp.Items[0].Children, "未挂载的 draft 页面不进树")
 }
 
-// consoleMenuItemFromMenu 的子项排序决胜链：Order 相同时先比本地化标题，
-// 标题再同比 key。五个子项全部 Order=5——菜单子项 ka/kv/kt 与挂载页
-// page.t/page.z。码点序「乙」(U+4E59) < 「同」(U+540C) < 「甲」(U+7532)：
-//   - page.z(乙) 与「同题」组比较命中 title 决胜（left != right）；
-//   - ka/kv/page.t 三项标题全同，命中 key 决胜（left == right）。
+// Child ordering tie-break chain of consoleMenuItemFromMenu: when Order is equal, the
+// localized titles are compared first, then the key. All five children have Order=5 —
+// menu children ka/kv/kt plus mounted pages page.t/page.z. The zh-CN titles are
+// U+4E59 (page.z), U+540C (the identical-title group), and U+7532 (kt); in code point
+// order U+4E59 < U+540C < U+7532, so:
+//   - page.z hits the title tie-break against the identical-title group (left != right);
+//   - ka/kv/page.t share identical titles and hit the key tie-break (left == right).
 func TestCoverageFConsoleMenuItemChildrenTieBreak(t *testing.T) {
 	node := &menu.MenuDTO{
 		ID:        7,
@@ -97,7 +101,8 @@ func TestCoverageFConsoleMenuItemChildrenTieBreak(t *testing.T) {
 	assert.Equal(t, []string{"page.z", "ka", "kv", "page.t", "kt"}, keys)
 }
 
-// getLocalizedText 的 en-US 回落分支：请求语言与 zh-CN 均未命中时取 en-US。
+// en-US fallback branch of getLocalizedText: use en-US when neither the requested
+// language nor zh-CN matches.
 func TestCoverageFGetLocalizedTextEnglishFallback(t *testing.T) {
 	assert.Equal(t, "Only", getLocalizedText(spec.LocalizedText{"en-US": "Only"}, "zh-CN", "fb"))
 }

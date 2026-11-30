@@ -62,8 +62,8 @@ func (s *Service) rebuildContractForSourceBinding(
 	if functionID == "" {
 		return errorx.NewBadRequest("functionId is required for OpenAPI contract rebuild")
 	}
-	// 设计债清理：functionMetaInputForBinding 为纯组装函数（唯一出口无
-	// 出错路径），error 返回值已随签名收紧删除。
+	// Design-debt cleanup: functionMetaInputForBinding is a pure assembly function
+	// (no error path); the error return was removed with the signature tightening.
 	meta := s.functionMetaInputForBinding(source, operation, functionID, runtimeMeta)
 
 	slog.Info("rebuilding contract for source binding",
@@ -93,8 +93,9 @@ func (s *Service) rebuildContractForSourceBinding(
 	return nil
 }
 
-// functionMetaInputForBinding 以 OpenAPI 操作为主、运行时元数据兜底组装
-// 契约重建入参。设计债清理：纯组装无出错路径，error 返回值已随签名收紧删除。
+// functionMetaInputForBinding builds contract rebuild input from the OpenAPI
+// operation, falling back to runtime metadata. Design-debt cleanup: pure assembly
+// with no error path; the error return was removed with the signature tightening.
 // sourceRequestDiagnostics classifies the operation's request contract
 // (SUI-011) at the one point where the raw request shape is still on hand: the
 // projected input schema has already flattened parameters and dropped the media
@@ -161,12 +162,14 @@ func sourceBindingInput(source *model.OpenAPISource, operation OpenAPISourceOper
 	return openAPIRequestSchema(op)
 }
 
-// createUnboundContractsForSource 为无运行时函数的 operation 生成 unbound
-// 契约（D1/D4、T4）：functionId 用 deriveFunctionID 同一确定性映射
-// （operationId 优先，否则 path 段拼接）——运行时后续注册同名函数时才能
-// 自动绑定（D3）。已有 provider 绑定的 operation 走既有 bound 重建路径，
-// 此处跳过；已存在契约（bound 或 unbound）不覆盖不降级（幂等）。
-// 返回本次新建契约的元信息（供 T5 提案联动与摘要计数）。
+// createUnboundContractsForSource creates unbound contracts for operations with no
+// runtime function (D1/D4, T4): the functionId uses the same deterministic mapping as
+// deriveFunctionID (operationId first, otherwise path segments joined) so a function
+// registered later at runtime can bind automatically (D3). Operations already bound to
+// a provider go through the existing bound rebuild path and are skipped here; existing
+// contracts (bound or unbound) are never overwritten or downgraded (idempotent).
+// Returns metadata for the contracts created in this run (for T5 proposal linkage and
+// summary counts).
 func (s *Service) createUnboundContractsForSource(
 	ctx context.Context,
 	gameID string,
@@ -190,9 +193,11 @@ func (s *Service) createUnboundContractsForSource(
 			continue
 		}
 		if boundOperations[operationID] {
-			// 该操作已显式绑定运行时函数（bound 契约落在绑定函数名下）：
-			// 先前上传在 operationId 名下生成的 unbound 物料已被取代，
-			// 重放时清理，避免组件面板出现永不可执行的重复物料。
+			// This operation is explicitly bound to a runtime function (the bound
+			// contract lives under the bound function's name): the unbound material
+			// created by a previous upload under the operationId has been superseded
+			// and is cleaned up on replay to avoid permanently unexecutable duplicate
+			// material in the component panel.
 			supersededID := unboundFunctionID(funcopenapi.DeriveFunctionID(operationsByID[operationID], operation.Path))
 			if supersededID != "" {
 				if err := s.removeSupersededUnboundContract(ctx, contractService, gameID, env, supersededID); err != nil {
@@ -226,13 +231,15 @@ func (s *Service) createUnboundContractsForSource(
 	return created, nil
 }
 
-// unboundFunctionID 把确定性映射结果归一到平台 functionId 字符集
-// （^[a-z0-9][a-z0-9._-]*$）：小写折叠，非 [a-z0-9._-] 字符替换为 "-"，
-// 去除首尾的 "."/"-"/"_"，首字符仍非小写字母/数字则加 "fn-" 前缀。
-// OpenAPI 文档常见 camelCase operationId（listPlayers → listplayers）；
-// 运行时注册的 functionId 受同一字符集约束（恒小写），归一后 D3 的
-// 精确匹配语义不变。同文档两个 operationId 归一后冲突时后者被存在性
-// 检查幂等跳过（一料一契约）。
+// unboundFunctionID normalizes a deterministic mapping result to the platform
+// functionId charset (^[a-z0-9][a-z0-9._-]*$): lowercase folding, replace any
+// character outside [a-z0-9._-] with "-", strip leading/trailing "."/"-"/"_",
+// and prefix "fn-" if the first character is still not a lowercase letter or digit.
+// OpenAPI documents commonly use camelCase operationIds (listPlayers → listplayers);
+// runtime-registered functionIds are subject to the same charset (always lowercase),
+// so normalization preserves D3's exact-match semantics. When two operationIds in the
+// same document collide after normalization, the latter is idempotently skipped by the
+// existence check (one material, one contract).
 func unboundFunctionID(derived string) string {
 	lowered := strings.ToLower(strings.TrimSpace(derived))
 	var b strings.Builder
@@ -253,9 +260,10 @@ func unboundFunctionID(derived string) string {
 	return "fn-" + out
 }
 
-// removeSupersededUnboundContract 删除已被 provider 绑定取代的 operationId
-// unbound 契约（仅限 openapi 来源的 unbound 行——bound 行与 sdk 来源行不动；
-// 绑定函数与 operationId 同名时 bound 契约就在本名下，同样不删）。
+// removeSupersededUnboundContract deletes the operationId unbound contract that was
+// superseded by a provider binding (only openapi-sourced unbound rows — bound rows and
+// sdk-sourced rows are untouched; when the bound function has the same name as the
+// operationId, the bound contract lives under that name and is likewise preserved).
 func (s *Service) removeSupersededUnboundContract(
 	ctx context.Context,
 	contractService *dashboardservice.ContractService,
@@ -263,7 +271,7 @@ func (s *Service) removeSupersededUnboundContract(
 ) error {
 	existing, err := contractService.GetContract(ctx, gameID, env, functionID)
 	if err != nil || existing == nil {
-		return nil // 不存在即无事可做；查询失败不阻断（下次重放再清）
+		return nil // nothing to do when absent; query failures do not block (cleaned up on next replay)
 	}
 	if existing.ExecutionState != string(spec.ExecutionStateUnbound) || strings.TrimSpace(existing.Source) != "openapi" {
 		return nil
@@ -274,8 +282,9 @@ func (s *Service) removeSupersededUnboundContract(
 	return nil
 }
 
-// functionMetaInputForOperation 以 OpenAPI 操作元数据组装 unbound 契约入参
-// （functionMetaInputForBinding 的无运行时版本：无 runtimeMeta 兜底，纯物料）。
+// functionMetaInputForOperation builds unbound contract input from OpenAPI operation
+// metadata (the no-runtime version of functionMetaInputForBinding: no runtimeMeta
+// fallback, pure material).
 func (s *Service) functionMetaInputForOperation(
 	source *model.OpenAPISource,
 	operation OpenAPISourceOperation,

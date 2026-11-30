@@ -26,7 +26,7 @@ func newConfigSvcDBV9(t *testing.T) (*gorm.DB, *svc.ServiceContext) {
 	return db, &svc.ServiceContext{ConfigVersionModel: model.NewConfigVersionModel(db)}
 }
 
-// CompileXLSX：sheet 数量超过上限（默认 50）。
+// CompileXLSX: sheet count exceeds the limit (default 50).
 func TestCompileXLSX_TooManySheetsV9(t *testing.T) {
 	f := excelize.NewFile()
 	for i := 1; i < 51; i++ {
@@ -41,7 +41,7 @@ func TestCompileXLSX_TooManySheetsV9(t *testing.T) {
 	assert.Contains(t, err.Error(), "上限")
 }
 
-// CompileXLSX：编译错误透传（重复字段）。
+// CompileXLSX: compile errors propagate (duplicate field).
 func TestCompileXLSX_CompileErrorV9(t *testing.T) {
 	data := buildXLSX(t, map[string][][]string{
 		"Bad": {{"id", "id"}},
@@ -51,7 +51,7 @@ func TestCompileXLSX_CompileErrorV9(t *testing.T) {
 	assert.Contains(t, err.Error(), "重复")
 }
 
-// CompileXLSX：所有 sheet 均为空。
+// CompileXLSX: all sheets are empty.
 func TestCompileXLSX_AllSheetsEmptyV9(t *testing.T) {
 	data := buildXLSX(t, map[string][][]string{
 		"Empty": {{"   "}},
@@ -61,7 +61,8 @@ func TestCompileXLSX_AllSheetsEmptyV9(t *testing.T) {
 	assert.Contains(t, err.Error(), "均为空")
 }
 
-// CompileSnapshot：非法 JSON / 无 sheet / 超 sheet 上限 / 全空 sheet。
+// CompileSnapshot: invalid JSON / no sheets / sheet limit exceeded / all
+// sheets empty.
 func TestCompileSnapshot_GuardsV9(t *testing.T) {
 	_, err := CompileSnapshot([]byte(`{bad json`))
 	require.Error(t, err)
@@ -89,7 +90,8 @@ func TestCompileSnapshot_GuardsV9(t *testing.T) {
 	assert.Contains(t, err.Error(), "均为空")
 }
 
-// snapshotToRows：无效行/列 key 被跳过；全无效 key 返回 nil（该 sheet 被跳过）。
+// snapshotToRows: invalid row/column keys are skipped; all-invalid keys
+// return nil (that sheet is skipped).
 func TestCompileSnapshot_InvalidRowColKeysV9(t *testing.T) {
 	snap := `{"sheets":{
 		"A":{"cellData":{
@@ -108,7 +110,8 @@ func TestCompileSnapshot_InvalidRowColKeysV9(t *testing.T) {
 	assert.False(t, hasB, "全无效 key 的 sheet 应被跳过")
 }
 
-// compileRows 直测：空数据/无字段名/类型行过短/非法类型/超行数/空单元格/仅表头。
+// compileRows direct tests: empty data / no field names / type row too
+// short / invalid type / row limit exceeded / empty cells / header only.
 func TestCompileRows_BranchesV9(t *testing.T) {
 	opts := CompileOptions{MaxRows: 100, MaxSheets: 10}
 
@@ -140,7 +143,7 @@ func TestCompileRows_BranchesV9(t *testing.T) {
 	assert.Nil(t, sheet, "仅表头无数据行应返回 nil")
 }
 
-// splitIdentifiers / coerceCell 补充分支。
+// splitIdentifiers / coerceCell supplementary branches.
 func TestExcelPureHelpersV9(t *testing.T) {
 	assert.Equal(t, []string{"a", "b"}, splitIdentifiers([]string{"a", " ", "b"}))
 
@@ -162,7 +165,8 @@ func TestExcelPureHelpersV9(t *testing.T) {
 	assert.ErrorContains(t, err, "不是 bool")
 }
 
-// ExcelService.CompileSnapshot：空快照 / 默认 key / register 落库失败。
+// ExcelService.CompileSnapshot: empty snapshot / default key / register
+// persistence failure.
 func TestExcelService_CompileSnapshotV9(t *testing.T) {
 	db, svcCtx := newConfigSvcDBV9(t)
 	s := NewExcelService(svcCtx)
@@ -182,14 +186,14 @@ func TestExcelService_CompileSnapshotV9(t *testing.T) {
 	require.Error(t, err)
 }
 
-// ImportExcel：上传非 xlsx 内容 → 编译失败 400。
+// ImportExcel: uploading non-xlsx content -> compile failure 400.
 func TestHandler_ImportExcel_CompileErrorV9(t *testing.T) {
 	r, _ := newImportExcelRouter(t)
 	w := postMultipart(r, "/configs/excel/import", "bad.xlsx", []byte("this is not an xlsx"))
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
-// CompileExcelSnapshot：非法 JSON body → 400。
+// CompileExcelSnapshot: invalid JSON body -> 400.
 func TestHandler_CompileExcelSnapshot_BadJSONV9(t *testing.T) {
 	_, svcCtx := newConfigSvcDBV9(t)
 	h := NewHandler(NewService(svcCtx), svcCtx)
@@ -198,7 +202,7 @@ func TestHandler_CompileExcelSnapshot_BadJSONV9(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
-// Service 数据库错误分支：Upsert / SaveConfig / ListVersions。
+// Service database error branches: Upsert / SaveConfig / ListVersions.
 func TestService_DBErrorBranchesV9(t *testing.T) {
 	db, svcCtx := newConfigSvcDBV9(t)
 	s := NewService(svcCtx)
@@ -215,7 +219,7 @@ func TestService_DBErrorBranchesV9(t *testing.T) {
 	require.Error(t, err)
 }
 
-// configScopeValue：ctx 携带 game scope 时优先于 fallback。
+// configScopeValue: a game scope in ctx takes precedence over the fallback.
 func TestConfigScopeValueV9(t *testing.T) {
 	base := context.Background()
 	gameCtx := svc.WithGameScope(base, svc.GameScope{GameID: "g1"})
@@ -231,7 +235,8 @@ func TestConfigScopeValueV9(t *testing.T) {
 	assert.Equal(t, "fb", configScopeValue(base, " fb ", true))
 }
 
-// 带 game scope 的查询：GetConfig/ListVersions/GetVersion 走 ByScope 模型方法。
+// Queries with a game scope: GetConfig/ListVersions/GetVersion use the
+// ByScope model methods.
 func TestService_ScopedQueriesV9(t *testing.T) {
 	db, svcCtx := newConfigSvcDBV9(t)
 	require.NoError(t, db.Create(&model.ConfigVersion{
@@ -259,7 +264,7 @@ func TestService_ScopedQueriesV9(t *testing.T) {
 	assert.Equal(t, "v1", gv.Version.Value)
 }
 
-// Watch handler：无效 namespace → 400。
+// Watch handler: invalid namespace -> 400.
 func TestWatchHandler_InvalidNamespaceV9(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewWatchHandler(NewWatchService(&svc.ServiceContext{}))
@@ -270,7 +275,7 @@ func TestWatchHandler_InvalidNamespaceV9(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
-// currentVersions / latest：nil 模型时安全返回空结果。
+// currentVersions / latest: safely return empty results for nil models.
 func TestWatchAndPublic_NilSvcCtxV9(t *testing.T) {
 	ws := NewWatchService(&svc.ServiceContext{})
 	assert.Empty(t, ws.currentVersions(context.Background(), []string{"runtime"}))
@@ -281,7 +286,8 @@ func TestWatchAndPublic_NilSvcCtxV9(t *testing.T) {
 	assert.Empty(t, items)
 }
 
-// PublicService.latest：keys 过滤 + 查询错误分支；handler 错误 → 500。
+// PublicService.latest: keys filtering plus query error branches; handler
+// error -> 500.
 func TestPublicService_Latest_KeysAndDBErrorV9(t *testing.T) {
 	db, svcCtx := newConfigSvcDBV9(t)
 	require.NoError(t, db.Create(&model.ConfigVersion{

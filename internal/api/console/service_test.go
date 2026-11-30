@@ -53,7 +53,8 @@ func TestServiceMenuAllowsPagesReadPermission(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resp.Items, 1)
 	assert.Equal(t, "player", resp.Items[0].Key)
-	// 菜单标题来自 menu_items.labels（菜单管理是控制台导航唯一来源）。
+	// Menu titles come from menu_items.labels (menu management is the sole
+	// source of console navigation).
 	assert.Equal(t, "player", resp.Items[0].Title["zh-CN"])
 	require.Len(t, resp.Items[0].Children, 1)
 	assert.Equal(t, "player.manage", resp.Items[0].Children[0].Key)
@@ -75,7 +76,8 @@ func TestServiceMenuUsesPublishedPageScope(t *testing.T) {
 	assert.Equal(t, "/console/player/player.manage", resp.Items[0].Children[0].Path)
 }
 
-// menu_items 驱动核心语义：无菜单 → 空 items（即使存在已发布页面）。
+// Core menu_items-driven semantics: no menus means empty items, even when
+// published pages exist.
 func TestServiceMenuEmptyWithoutMenus(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	require.NoError(t, seedConsolePublishedPage(service.svcCtx, ctx))
@@ -86,7 +88,7 @@ func TestServiceMenuEmptyWithoutMenus(t *testing.T) {
 	assert.Empty(t, resp.Items)
 }
 
-// 已发布页面未挂菜单 → 不出现在控制台导航。
+// A published page with no menu mount does not appear in console navigation.
 func TestServiceMenuSkipsUnmountedPublishedPages(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	require.NoError(t, seedConsolePublishedPage(service.svcCtx, ctx))
@@ -100,7 +102,8 @@ func TestServiceMenuSkipsUnmountedPublishedPages(t *testing.T) {
 	assert.Empty(t, resp.Items[0].Children)
 }
 
-// 挂载了菜单但页面未发布（draft-only）→ 不伪造控制台入口。
+// A page mounted to a menu but not published (draft-only) does not get a
+// fabricated console entry.
 func TestServiceMenuSkipsDraftOnlyMountedPages(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	playerMenu, err := seedConsoleMenu(service.svcCtx, ctx, "player", spec.LocalizedText{"zh-CN": "玩家"}, 1, "")
@@ -114,7 +117,8 @@ func TestServiceMenuSkipsDraftOnlyMountedPages(t *testing.T) {
 	assert.Empty(t, resp.Items[0].Children)
 }
 
-// 菜单级权限：用户不持有 → 整个菜单（含挂载页面）不出现。
+// Menu-level permission: if the user lacks it, the whole menu (including
+// mounted pages) is hidden.
 func TestServiceMenuFiltersMenuPermission(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	require.NoError(t, seedConsolePublishedPage(service.svcCtx, ctx))
@@ -131,8 +135,9 @@ func TestServiceMenuFiltersMenuPermission(t *testing.T) {
 	assert.Equal(t, "mail", resp.Items[0].Key)
 }
 
-// 子菜单与挂载页面混排 children，按 order → 本地化标题 → key 排序；
-// 路径段沿用菜单 key（URL 语义不变）。
+// Submenus and mounted pages are interleaved in children, sorted by order,
+// then localized title, then key; path segments keep using the menu key (URL
+// semantics unchanged).
 func TestServiceMenuMergesSubmenusAndMountedPages(t *testing.T) {
 	service, ctx := newConsoleTestService(t, "console:read")
 	require.NoError(t, seedConsoleMountedPublishedPage(service.svcCtx, ctx, "player", "player.manage"))
@@ -155,13 +160,15 @@ func TestServiceMenuMergesSubmenusAndMountedPages(t *testing.T) {
 	require.Len(t, resp.Items, 1)
 	children := resp.Items[0].Children
 	require.Len(t, children, 2)
-	// 子菜单排序在前（sortOrder 0 < 页面 order 1）；path 为单段
-	// /console/{menuKey}（菜单 key 全局唯一，匹配前端 /console/:categoryKey 路由）
+	// The submenu sorts first (sortOrder 0 < page order 1); its path is a single
+	// segment /console/{menuKey} (menu keys are globally unique, matching the
+	// frontend /console/:categoryKey route).
 	assert.Equal(t, "audit", children[0].Key)
 	assert.Equal(t, "/console/audit", children[0].Path)
 	assert.Equal(t, "player.manage", children[1].Key)
 	assert.Equal(t, "/console/player/player.manage", children[1].Path)
-	// 路径段转义（沿用页面驱动菜单时代的 URL 契约）
+	// Path segment escaping (URL contract carried over from the page-driven
+	// menu era)
 	assert.Equal(t, "/console/player%20ops/player.ban", consolePagePath("player ops", "player.ban"))
 }
 
@@ -502,8 +509,9 @@ func TestRemovedRegisteredFunctionInvalidatesProposalAndStalesPublishedPage(t *t
 		Env:       "development",
 		Functions: map[string]reg.FunctionMeta{},
 	}))
-	// 摘除宽限：快照消失只打 pending 标记，契约与页面绑定宽限期内保留
-	// （瞬态摘除不制造 stale 抖动）。
+	// Removal grace period: when a snapshot disappears, only mark it pending;
+	// the contract and page bindings remain during the grace period so
+	// transient removals do not cause stale flapping.
 	contract, err := model.NewFunctionContractModel(service.svcCtx.DB).FindByScopeAndFunctionID(ctx, "demo-game", "development", "player.query")
 	require.NoError(t, err)
 	assert.NotNil(t, contract.RemovalPendingAt)
@@ -511,7 +519,8 @@ func TestRemovedRegisteredFunctionInvalidatesProposalAndStalesPublishedPage(t *t
 	require.NoError(t, err)
 	assert.Empty(t, freshResp.Page.BindingFreshness, "宽限期内绑定保持 fresh")
 
-	// 宽限过期清扫：契约真删，页面绑定转为 function_missing / stale。
+	// Post-grace cleanup: the contract is really deleted and page bindings
+	// become function_missing / stale.
 	_, err = contractSvc.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	_, err = model.NewFunctionContractModel(service.svcCtx.DB).FindByScopeAndFunctionID(ctx, "demo-game", "development", "player.query")
@@ -597,9 +606,10 @@ func newConsoleTestServiceWithAudit(t *testing.T, permissions ...string) (*Servi
 		AuditService:           audit.NewAuditService(auditStore, nil),
 		Cache:                  nullCache,
 		CacheHelper:            cache.NewCacheHelper(nullCache),
-		// ARCH-024 (R30-01)：Govern 现跑 CheckInvokePermission，nil
-		// FunctionModel 会 fail-closed 拒绝（403）。绑定执行（ExecuteBinding
-		// → Invoke → Govern）经此授权，调用者已 grant function:invoke。
+		// ARCH-024 (R30-01): Govern now runs CheckInvokePermission, so a nil
+		// FunctionModel fails closed with 403. Binding execution (ExecuteBinding
+		// -> Invoke -> Govern) is authorized here; the caller already has
+		// function:invoke granted.
 		FunctionModel: model.NewFunctionModel(db),
 	}
 	ctx := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo-game", Env: "development"})
@@ -679,7 +689,8 @@ func seedConsolePublishedPage(svcCtx *svc.ServiceContext, ctx context.Context) e
 	return seedConsolePublishedPageForScope(svcCtx, ctx, "player.manage", "player", "玩家", 1)
 }
 
-// seedConsoleMenu 创建一条可见的根菜单（labels/order/permission 可控）。
+// seedConsoleMenu creates one visible root menu (labels/order/permission are
+// configurable).
 func seedConsoleMenu(svcCtx *svc.ServiceContext, ctx context.Context, menuKey string, labels spec.LocalizedText, order int, permission string) (*model.MenuItem, error) {
 	scope := svc.GameScopeFromContext(ctx)
 	item := &model.MenuItem{
@@ -699,14 +710,16 @@ func seedConsoleMenu(svcCtx *svc.ServiceContext, ctx context.Context, menuKey st
 	return item, nil
 }
 
-// seedConsoleMenuByKey 按标识取回既有菜单（子菜单用例拿父 ID）。
+// seedConsoleMenuByKey retrieves an existing menu by key (submenu tests use
+// it to get the parent ID).
 func seedConsoleMenuByKey(svcCtx *svc.ServiceContext, ctx context.Context, menuKey string) (*model.MenuItem, error) {
 	scope := svc.GameScopeFromContext(ctx)
 	return svcCtx.MenuModel.FindByScopeAndKey(ctx, scope.GameID, scope.Env, menuKey)
 }
 
-// seedConsolePageSpecMount 写一条 draft page_spec 并把页面挂到菜单——
-// 控制台菜单的挂载映射读 draft 表 page_specs.menu_id。
+// seedConsolePageSpecMount writes a draft page_spec and mounts the page to a
+// menu: the console menu mount mapping reads page_specs.menu_id from the draft
+// table.
 func seedConsolePageSpecMount(svcCtx *svc.ServiceContext, ctx context.Context, pageKey string, menuID *uint) error {
 	scope := svc.GameScopeFromContext(ctx)
 	return svcCtx.PageSpecModel.Upsert(ctx, &model.PageSpec{
@@ -719,7 +732,8 @@ func seedConsolePageSpecMount(svcCtx *svc.ServiceContext, ctx context.Context, p
 	})
 }
 
-// seedConsoleMountedPublishedPage 一站式构造「菜单 + 已发布页面 + 挂载」。
+// seedConsoleMountedPublishedPage sets up a menu, a published page, and
+// their mount in one step.
 func seedConsoleMountedPublishedPage(svcCtx *svc.ServiceContext, ctx context.Context, menuKey string, pageKey string) error {
 	return seedConsoleMountedPublishedPageForScope(svcCtx, ctx, menuKey, pageKey, 1)
 }

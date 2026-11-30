@@ -1,9 +1,9 @@
-// 覆盖目标（coverage final）：
-//  1. CompileXLSX：工作簿无 sheet（DeleteSheet 移除唯一 sheet）。
-//  2. CompileXLSX：GetRows 解析失败（重打包 zip，损坏 worksheet XML）。
-//  3. ExcelService.register：json.Marshal 失败（untyped "NaN" 单元格）。
-//  4. handler List/Validate/ListVersions/GetVersion 的 bind 失败分支（Validator 注入）。
-//  5. handler ImportExcel 的 file.Read 失败分支（反射注入 /dev/full tmpfile）。
+// Coverage targets (coverage final):
+//  1. CompileXLSX: workbook with no sheets (DeleteSheet removes the only sheet).
+//  2. CompileXLSX: GetRows parse failure (repacked zip, corrupt worksheet XML).
+//  3. ExcelService.register: json.Marshal failure (untyped "NaN" cell).
+//  4. Handler List/Validate/ListVersions/GetVersion bind failure branches (Validator injection).
+//  5. Handler ImportExcel file.Read failure branch (/dev/full tmpfile injected via reflection).
 package config
 
 import (
@@ -44,7 +44,8 @@ func cfgWithFailingValidator(t *testing.T) {
 	t.Cleanup(func() { binding.Validator = orig })
 }
 
-// Bind 兼容层在 Validator 为 nil 时跳过校验，这里确认注入失败可传导。
+// The Bind compatibility layer skips validation when Validator is nil; this confirms the
+// injected failure propagates.
 var _ = requestbind.BindQueryCompat
 
 func newCfgFinalFixture(t *testing.T) (*Handler, *gorm.DB) {
@@ -71,9 +72,10 @@ func TestCompileXLSX_GetRowsFailure(t *testing.T) {
 	require.ErrorContains(t, err, "读取 sheet")
 }
 
-// renameSheetTooLongXLSX 重打包 xlsx，把 workbook.xml 中的 sheet 名改为
-// 超长（>31 字符）名字：GetSheetList 不校验名字仍会返回，而 GetRows 内
-// checkSheetName 拒绝超长名 → 覆盖 GetRows 错误分支。
+// renameSheetTooLongXLSX repacks the xlsx, renaming the sheet in workbook.xml to an
+// over-long (>31 chars) name: GetSheetList does not validate names and still returns it,
+// while GetRows' internal checkSheetName rejects the over-long name → covers the GetRows
+// error branch.
 func renameSheetTooLongXLSX(t *testing.T, data []byte) []byte {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -112,7 +114,7 @@ func TestExcelService_Register_MarshalFailure(t *testing.T) {
 		ConfigVersionModel: model.NewConfigVersionModel(db),
 	})
 	_ = h
-	// untyped 单元格 "NaN"：ParseFloat 成功 → float64 NaN → json.Marshal 失败。
+	// untyped cell "NaN": ParseFloat succeeds → float64 NaN → json.Marshal fails.
 	snap := `{"sheets":{"N":{"cellData":{
 		"0":{"0":{"v":"id"},"1":{"v":"x"}},
 		"1":{"0":{"v":"1"},"1":{"v":"NaN"}}
@@ -161,8 +163,9 @@ func TestConfigHandler_ImportExcel_ReadFailure(t *testing.T) {
 	r.POST("/configs/excel/import", h.ImportExcel)
 
 	req := httptest.NewRequest(http.MethodPost, "/configs/excel/import", nil)
-	// 预填已解析的 MultipartForm：FileHeader 的 tmpfile 指向目录
-	// （os.Open 成功，read(2) 返回 EISDIR），覆盖单次 file.Read(data) 错误分支。
+	// Prepopulate a parsed MultipartForm: the FileHeader's tmpfile points to a directory
+	// (os.Open succeeds, read(2) returns EISDIR), covering the single file.Read(data)
+	// error branch.
 	dir := t.TempDir()
 	fh := &multipart.FileHeader{Filename: "boom.xlsx", Size: 64}
 	setFileHeaderTmpfile(fh, dir)
@@ -177,13 +180,14 @@ func TestConfigHandler_ImportExcel_ReadFailure(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "读取文件失败")
 }
 
-// setFileHeaderTmpfile 通过反射写入 multipart.FileHeader 的私有 tmpfile 字段。
+// setFileHeaderTmpfile writes multipart.FileHeader's private tmpfile field via reflection.
 func setFileHeaderTmpfile(fh *multipart.FileHeader, path string) {
 	v := reflect.ValueOf(fh).Elem().FieldByName("tmpfile")
 	reflect.NewAt(v.Type(), unsafe.Pointer(v.UnsafeAddr())).Elem().SetString(path)
 }
 
-// buildEmptyWorkbookXLSX 生成保留合法 workbook.xml 但不含任何 sheet 的 xlsx。
+// buildEmptyWorkbookXLSX produces an xlsx that keeps a valid workbook.xml but contains
+// no sheets at all.
 func buildEmptyWorkbookXLSX(t *testing.T) []byte {
 	t.Helper()
 	f := buildXLSX(t, map[string][][]string{"Solo": {{"id"}, {"1"}}})
@@ -193,7 +197,7 @@ func buildEmptyWorkbookXLSX(t *testing.T) []byte {
 	var out bytes.Buffer
 	zw := zip.NewWriter(&out)
 	for _, zf := range zr.File {
-		// 跳过 worksheet 本体；workbook.xml 替换为空 sheets 声明。
+		// Skip the worksheet body; replace workbook.xml with an empty sheets declaration.
 		if strings.Contains(zf.Name, "worksheets") {
 			continue
 		}

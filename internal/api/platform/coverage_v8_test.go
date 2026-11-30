@@ -26,7 +26,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// ---- fake session plumbing：让 Dispatcher.Invoke 走通成功路径 ----
+// ---- fake session plumbing: lets Dispatcher.Invoke take the success path ----
 
 type v8SessionCaller struct {
 	mu       sync.Mutex
@@ -71,7 +71,7 @@ func newInvokeSuccessDispatcher(t *testing.T, payload []byte) *dispatch.Dispatch
 	return d
 }
 
-// Service.Call：Dispatcher.Invoke 成功且返回合法 JSON → Response 为解析结果
+// Service.Call: Dispatcher.Invoke succeeds with valid JSON -> Response is the parsed result
 func TestServiceCallDispatcherSuccessJSON_V8(t *testing.T) {
 	d := newInvokeSuccessDispatcher(t, []byte(`{"ok":true,"count":3}`))
 	service := NewService(&svc.ServiceContext{Dispatcher: d})
@@ -89,7 +89,7 @@ func TestServiceCallDispatcherSuccessJSON_V8(t *testing.T) {
 	assert.Equal(t, float64(3), m["count"])
 }
 
-// Service.Call：Dispatcher.Invoke 成功且返回空 payload → Response 为 nil
+// Service.Call: Dispatcher.Invoke succeeds with an empty payload -> Response is nil
 func TestServiceCallDispatcherSuccessEmptyPayload_V8(t *testing.T) {
 	d := newInvokeSuccessDispatcher(t, nil)
 	service := NewService(&svc.ServiceContext{Dispatcher: d})
@@ -103,7 +103,7 @@ func TestServiceCallDispatcherSuccessEmptyPayload_V8(t *testing.T) {
 	assert.Nil(t, resp.Response)
 }
 
-// Service.Call：Dispatcher.Invoke 成功但 payload 非法 JSON → 回退为字符串
+// Service.Call: Dispatcher.Invoke succeeds but the payload is invalid JSON -> fall back to a string
 func TestServiceCallDispatcherSuccessNonJSONPayload_V8(t *testing.T) {
 	d := newInvokeSuccessDispatcher(t, []byte("not-json"))
 	service := NewService(&svc.ServiceContext{Dispatcher: d})
@@ -116,7 +116,7 @@ func TestServiceCallDispatcherSuccessNonJSONPayload_V8(t *testing.T) {
 	assert.Equal(t, "not-json", resp.Response)
 }
 
-// Handler.Call：Dispatcher.Invoke 成功 → writeCallResponse 成功分支输出 payload
+// Handler.Call: Dispatcher.Invoke succeeds -> writeCallResponse success branch outputs the payload
 func TestHandlerCallDispatcherSuccess_V8(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	d := newInvokeSuccessDispatcher(t, []byte(`{"ok":true}`))
@@ -134,7 +134,7 @@ func TestHandlerCallDispatcherSuccess_V8(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"source":"extension"`)
 }
 
-// writeCallResponse：resp.Code >= 400 → CodeError 分支
+// writeCallResponse: resp.Code >= 400 -> CodeError branch
 func TestWriteCallResponseErrorCode_V8(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
@@ -143,7 +143,7 @@ func TestWriteCallResponseErrorCode_V8(t *testing.T) {
 	assert.Equal(t, http.StatusBadGateway, rec.Code)
 }
 
-// writeListPlatformsResponse：resp.Code >= 400 → CodeError 分支
+// writeListPlatformsResponse: resp.Code >= 400 -> CodeError branch
 func TestWriteListPlatformsResponseErrorCode_V8(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
@@ -152,7 +152,7 @@ func TestWriteListPlatformsResponseErrorCode_V8(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
 
-// writeListMethodsResponse：resp 为 nil → 500
+// writeListMethodsResponse: resp is nil -> 500
 func TestWriteListMethodsResponseNil_V8(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
@@ -161,7 +161,7 @@ func TestWriteListMethodsResponseNil_V8(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 }
 
-// discoverExternalPlatforms：agents map 中存在 nil session → 跳过
+// discoverExternalPlatforms: a nil session in the agents map -> skip it
 func TestDiscoverExternalPlatformsNilAgentEntry_V8(t *testing.T) {
 	store := reg.NewStore()
 	require.NoError(t, store.UpsertAgent(&reg.AgentSession{
@@ -181,8 +181,8 @@ func TestDiscoverExternalPlatformsNilAgentEntry_V8(t *testing.T) {
 	assert.Len(t, got["v8"], 1)
 }
 
-// ListMethods：EqualFold 判定不同但 ToLower 归一相同（U+0130 'İ' → 'i'）
-// 的重复方法名触发 addMethods 的 merged 去重分支
+// ListMethods: duplicate method names that differ under EqualFold but normalize
+// identically under ToLower (U+0130 'İ' -> 'i') trigger addMethods' merged dedup branch
 func TestListMethodsFoldCaseDedup_V8(t *testing.T) {
 	store := reg.NewStore()
 	require.NoError(t, store.UpsertAgent(&reg.AgentSession{
@@ -199,11 +199,11 @@ func TestListMethodsFoldCaseDedup_V8(t *testing.T) {
 	resp, err := service.ListMethods(context.Background(), "v8")
 	require.NoError(t, err)
 	assert.Equal(t, 200, resp.Code)
-	// alpha + (i/İ 去重后 1 个) = 2
+	// alpha + (1 after i/İ dedup) = 2
 	assert.Len(t, resp.Methods, 2)
 }
 
-// ---- installation bindings 发现路径 ----
+// ---- installation bindings discovery path ----
 
 type v8InstallFixture struct {
 	db      *gorm.DB
@@ -258,7 +258,7 @@ func (f *v8InstallFixture) createBinding(t *testing.T, installationID uint, prov
 	}).Error)
 }
 
-// 非 external-platform 扩展安装记录被跳过（IsExternalPlatformExtensionID false）
+// Non-external-platform extension installations are skipped (IsExternalPlatformExtensionID false)
 func TestDiscoverSkipsNonExternalExtension_V8(t *testing.T) {
 	f := newV8InstallFixture(t)
 	item := f.createInstallation(t, "plain-ext", "plain-ext", "installed", "installed")
@@ -268,7 +268,7 @@ func TestDiscoverSkipsNonExternalExtension_V8(t *testing.T) {
 	assert.NotContains(t, got, "plainprovider")
 }
 
-// status=uninstalled / desiredState=uninstalled 均被跳过
+// Both status=uninstalled and desiredState=uninstalled are skipped
 func TestDiscoverSkipsUninstalledStatus_V8(t *testing.T) {
 	f := newV8InstallFixture(t)
 	byStatus := f.createInstallation(t, "uninst-1", "vendor.external-platform", "uninstalled", "installed")
@@ -281,7 +281,7 @@ func TestDiscoverSkipsUninstalledStatus_V8(t *testing.T) {
 	assert.NotContains(t, got, "bydesired")
 }
 
-// ListBindings 出错时跳过该安装的 bindings
+// When ListBindings fails, skip that installation's bindings
 func TestDiscoverSkipsBindingsError_V8(t *testing.T) {
 	f := newV8InstallFixture(t)
 	item := f.createInstallation(t, "ok-ext", "vendor.external-platform", "installed", "installed")
@@ -300,7 +300,7 @@ func TestDiscoverSkipsBindingsError_V8(t *testing.T) {
 	assert.NotContains(t, got, "okprovider")
 }
 
-// 正常 external-platform 安装 + bindings 被发现并合并
+// Normal external-platform installation: bindings are discovered and merged
 func TestDiscoverIncludesExternalExtensionBindings_V8(t *testing.T) {
 	f := newV8InstallFixture(t)
 	item := f.createInstallation(t, "ok-ext", "vendor.external-platform", "installed", "installed")

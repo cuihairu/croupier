@@ -12,9 +12,9 @@ import (
 
 func ptrString(v string) *string { return &v }
 
-// 权限拒绝矩阵：各写路径在无对应权限时统一拒绝。
+// Permission denial matrix: every write path is uniformly denied without the matching permission.
 func TestMenuServicePermissionDenied(t *testing.T) {
-	service, ctx := newMenuTestService(t) // 无任何权限
+	service, ctx := newMenuTestService(t) // no permissions at all
 
 	_, err := service.List(ctx)
 	assert.Error(t, err, "List 无 menu:read 应拒绝")
@@ -28,9 +28,9 @@ func TestMenuServicePermissionDenied(t *testing.T) {
 	assert.Error(t, err, "UpdateSort 无 menu:sort 应拒绝")
 }
 
-// scope 缺失：所有入口统一要求 X-Game-ID；缺 env 单独提示。
-// 权限检查先于 scope 检查，上下文须带已授权登录用户（newMenuTestService
-// 固定创建 username=menu_tester）但剥离 game scope。
+// Missing scope: every entry point requires X-Game-ID uniformly; a missing env is reported separately.
+// Permission checks run before scope checks, so the context must carry an authorized, logged-in user (newMenuTestService
+// always creates username=menu_tester) with the game scope stripped.
 func TestMenuServiceScopeMissing(t *testing.T) {
 	service, _ := newMenuTestService(t, "admin:all")
 	noScope := context.WithValue(context.Background(), "username", "menu_tester")
@@ -50,14 +50,14 @@ func TestMenuServiceScopeMissing(t *testing.T) {
 	_, err = service.Accessible(noScope)
 	assert.ErrorContains(t, err, "X-Game-ID")
 
-	// 有 gameId 缺 env：requireScope 的第二个守卫
+	// gameId present but env missing: requireScope second guard
 	noEnv := svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo-game", Env: ""})
 	noEnv = context.WithValue(noEnv, "username", "menu_tester")
 	_, err = service.List(noEnv)
 	assert.ErrorContains(t, err, "X-Env")
 }
 
-// 更新/删除路径的参数与状态校验：非法 ID、非法 key、key 冲突、labels 非法、目标缺失。
+// Parameter and state validation for update/delete paths: invalid ID, invalid key, key conflict, invalid labels, missing target.
 func TestMenuServiceUpdateValidation(t *testing.T) {
 	service, ctx := newMenuTestService(t, "menu:create", "menu:update")
 
@@ -66,7 +66,7 @@ func TestMenuServiceUpdateValidation(t *testing.T) {
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "second", Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// 非法数字 ID
+	// invalid numeric ID
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: "abc"})
 	assert.Error(t, err)
 	err = service.Delete(ctx, &UpdateMenuRequest{ID: "abc"})
@@ -74,22 +74,22 @@ func TestMenuServiceUpdateValidation(t *testing.T) {
 	_, err = service.UpdateSort(ctx, &SortMenuRequest{ID: "abc", SortOrder: 1})
 	assert.Error(t, err)
 
-	// 更新为非法 menuKey
+	// update to an invalid menuKey
 	badKey := "bad key!"
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(first.ID)), MenuKey: &badKey})
 	assert.Error(t, err)
 
-	// 更新为已存在 key → 冲突
+	// update to an existing key -> conflict
 	dup := "second"
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(first.ID)), MenuKey: &dup})
 	assert.Error(t, err)
 
-	// 更新 labels 为全空 → 校验失败
+	// update labels to all-empty -> validation failure
 	emptyLabels := spec.LocalizedText{"zh-CN": ""}
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(first.ID)), Labels: &emptyLabels})
 	assert.Error(t, err)
 
-	// 目标菜单不存在
+	// target menu does not exist
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: "424242"})
 	assert.Error(t, err)
 	_, err = service.UpdateSort(ctx, &SortMenuRequest{ID: "424242", SortOrder: 3})
@@ -98,7 +98,7 @@ func TestMenuServiceUpdateValidation(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// 部分更新指针字段：permission/sortOrder/isVisible 单独下发即生效。
+// Partial update pointer fields: sending permission/sortOrder/isVisible alone takes effect.
 func TestMenuServiceUpdatePartialPointerFields(t *testing.T) {
 	service, ctx := newMenuTestService(t, "menu:create", "menu:update")
 
@@ -120,7 +120,7 @@ func TestMenuServiceUpdatePartialPointerFields(t *testing.T) {
 	assert.False(t, updated.IsVisible)
 }
 
-// 父菜单校验：不存在 / 自身 / 环路拒绝、无环移动成功、链上孤儿父记录容忍。
+// Parent menu validation: missing / self / cycle rejected, acyclic move succeeds, orphaned parent records in the chain tolerated.
 func TestMenuServiceParentResolution(t *testing.T) {
 	service, ctx := newMenuTestService(t, "menu:create", "menu:update")
 	const gameID, env = "demo-game", "development"
@@ -132,28 +132,30 @@ func TestMenuServiceParentResolution(t *testing.T) {
 	other, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "other", Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// 父不存在
+	// parent missing
 	missing := int64(424242)
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "orphan", ParentID: &missing, Labels: menuLabels()})
 	assert.ErrorContains(t, err, "父菜单不存在")
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(other.ID)), ParentID: &missing})
 	assert.ErrorContains(t, err, "父菜单不存在")
 
-	// 父是自身
+	// parent is self
 	selfID := int64(root.ID)
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(root.ID)), ParentID: &selfID})
 	assert.ErrorContains(t, err, "父菜单不能是自身")
 
-	// 环路：把祖先移到自己的后代下
+	// cycle: moving an ancestor under its own descendant
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(root.ID)), ParentID: &child.ID})
 	assert.ErrorContains(t, err, "子级")
 
-	// 无环移动：other 挂到 child 下，向上走到 root 不成环 → 成功
+	// acyclic move: other under child; walking up to root forms no cycle -> succeeds
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(int64(other.ID)), ParentID: &child.ID})
 	require.NoError(t, err)
 
-	// 链上父记录缺失（悬挂 parentId）：直接硬删中间父制造 dangling 链，
-	// 环检测向上走到缺失行时视为无环（孤儿容忍）。
+	// Missing parent record in the chain (dangling parentId): hard-delete the
+	// intermediate parent to create a dangling chain; the cycle detection
+	// treats the walk as acyclic when it reaches the missing row (orphan
+	// tolerance).
 	dangParent, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "dang-parent", Labels: menuLabels()})
 	require.NoError(t, err)
 	dangChild, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "dang-child", ParentID: &dangParent.ID, Labels: menuLabels()})
@@ -165,7 +167,7 @@ func TestMenuServiceParentResolution(t *testing.T) {
 	require.NoError(t, err, "环检测走到缺失父记录应视为无环")
 }
 
-// DB 故障注入（关闭底层连接）：各读写的 error 分支统一返回错误而非 panic。
+// DB fault injection (close the underlying connection): every read/write error branch returns an error instead of panicking.
 func TestMenuServiceDBFailureBranches(t *testing.T) {
 	service, ctx := newMenuTestService(t, "admin:all", "menu:create", "menu:read", "menu:update", "menu:delete", "menu:sort")
 	const gameID, env = "demo-game", "development"

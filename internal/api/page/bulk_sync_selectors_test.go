@@ -12,11 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// redriftPlayerQuery 在页面发布后重写 player.query 契约。version 与 risk
-// 由用例控制：版本不变的纯 schema 漂移是 selector 同步可修复的形态；
-// 版本/risk 漂移在 post-sync freshness 里仍进 Manual（发布快照未变），
-// 批量同步按设计跳过。schema 采用真实分页契约形态（page+page_size
-// 齐备，新增 keyword 筛选），与 bulk-republish 漂移基准一致。
+// redriftPlayerQuery rewrites the player.query contract after page publication.
+// version and risk are controlled by the test: a pure schema drift with an unchanged
+// version is repairable by selector sync; a version/risk drift still lands in Manual
+// during post-sync freshness (the published snapshot is unchanged), so bulk sync skips
+// it by design. The schema uses a realistic pagination contract shape (page+page_size
+// present, with a new keyword filter), matching the bulk-republish drift baseline.
 func redriftPlayerQuery(t *testing.T, service *Service, version, risk string) {
 	t.Helper()
 	db := service.svcCtx.DB
@@ -36,9 +37,9 @@ func redriftPlayerQuery(t *testing.T, service *Service, version, risk string) {
 	require.NoError(t, contractsvc.NewContractService(db).RebuildProposalsForResource(ctx, "demo-game", "development", "player"))
 }
 
-// F：契约变更批量 selector 同步——默认集合（Inbox ContractChanges 全量
-// pageKey）逐页 apply：selector 拉齐 + DraftRevision+1；published 快照
-// 不动（同步只写草稿，上线走 bulk-republish）。
+// F: bulk selector sync for contract changes — the default set (all pageKeys in Inbox
+// ContractChanges) is applied page by page: selectors aligned + DraftRevision+1; the
+// published snapshot is untouched (sync only writes drafts, going live uses bulk-republish).
 func TestBulkSyncSelectors_SyncsSchemaDriftPages(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -53,7 +54,7 @@ func TestBulkSyncSelectors_SyncsSchemaDriftPages(t *testing.T) {
 	publishedBefore, err := service.svcCtx.PublishedPageSpecModel.FindLatestByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
 	require.NoError(t, err)
 
-	// 版本不变的纯 schema 漂移：selector 可修复、post-sync freshness 干净。
+	// Pure schema drift with an unchanged version: selector-repairable, post-sync freshness is clean.
 	redriftPlayerQuery(t, service, "1.0.0", "safe")
 
 	resp, err := service.BulkSyncSelectors(ctx, &PageBulkSyncSelectorsRequest{})
@@ -73,8 +74,9 @@ func TestBulkSyncSelectors_SyncsSchemaDriftPages(t *testing.T) {
 	assert.Equal(t, publishedBefore.Version, publishedAfter.Version)
 }
 
-// F：governance 漂移（risk 变更）不可由 selector 同步修复——dry-run 判定
-// Manual 非空 → 整页 Skipped 并透传诊断，草稿不动。
+// F: governance drift (risk change) cannot be repaired by selector sync — dry-run
+// yields non-empty Manual → the whole page is Skipped with diagnostics passed through,
+// and the draft is untouched.
 func TestBulkSyncSelectors_SkipsGovernanceDrift(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -87,8 +89,8 @@ func TestBulkSyncSelectors_SkipsGovernanceDrift(t *testing.T) {
 	draftBefore, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(ctx, "demo-game", "development", pageKey)
 	require.NoError(t, err)
 
-	// risk 必须是合法枚举值（非法值会被 mustParseRisk 回落 safe，漂移
-	// 不生效）。
+	// risk must be a legal enum value (an illegal value falls back to safe via mustParseRisk,
+	// so the drift would not take effect).
 	redriftPlayerQuery(t, service, "1.0.0", "high")
 
 	resp, err := service.BulkSyncSelectors(ctx, &PageBulkSyncSelectorsRequest{PageKeys: []string{pageKey}})
@@ -112,7 +114,8 @@ func TestBulkSyncSelectors_SkipsGovernanceDrift(t *testing.T) {
 	assert.Equal(t, draftBefore.DraftRevision, draftAfter.DraftRevision, "Skipped 页面草稿不动")
 }
 
-// F：显式 pageKeys 只处理指定页面；不存在的页面进入 failed 且不中断。
+// F: explicit pageKeys process only the specified pages; missing pages go to failed
+// without interrupting the batch.
 func TestBulkSyncSelectors_ExplicitKeys_ReportFailures(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -125,22 +128,22 @@ func TestBulkSyncSelectors_ExplicitKeys_ReportFailures(t *testing.T) {
 
 	resp, err := service.BulkSyncSelectors(ctx, &PageBulkSyncSelectorsRequest{PageKeys: []string{"resource:missing", " ", "resource--player"}})
 	require.NoError(t, err)
-	// 空白 key 被过滤，不计数
+	// Blank keys are filtered out and not counted
 	assert.Equal(t, 2, resp.Total)
 	assert.Contains(t, resp.Synced, "resource--player")
 	require.Len(t, resp.Failed, 1)
 	assert.Equal(t, "resource:missing", resp.Failed[0]["pageKey"])
 }
 
-// F：批量同步要求 pages:edit 权限（编辑语义，非 publish）。
+// F: bulk sync requires the pages:edit permission (edit semantics, not publish).
 func TestBulkSyncSelectors_RequiresEditPermission(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:read")
 	_, err := service.BulkSyncSelectors(ctx, &PageBulkSyncSelectorsRequest{})
 	require.Error(t, err)
 }
 
-// F：单页 apply 失败（sqlite 触发器 RAISE 阻断 UPDATE）只计入 failed，
-// 批量入口不冒泡错误。
+// F: a per-page apply failure (a sqlite trigger RAISE blocks UPDATE) only counts as
+// failed; the bulk entry point does not bubble up the error.
 func TestBulkSyncSelectors_TxUpsertErrorContinues(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish")
 	seedResourceProposal(t, service)
@@ -162,8 +165,8 @@ func TestBulkSyncSelectors_TxUpsertErrorContinues(t *testing.T) {
 	assert.Contains(t, resp.Failed[0]["error"], "injected upsert failure bulk-sync")
 }
 
-// 路由注册：POST /api/v1/pages/bulk-sync-selectors 必须存在（与
-// bulk-republish 同级，web 客户端契约）。
+// Route registration: POST /api/v1/pages/bulk-sync-selectors must exist (at the same
+// level as bulk-republish; a web client contract).
 func TestBulkSyncSelectorsRouteMatchesWebClientContract(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()

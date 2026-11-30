@@ -1,9 +1,10 @@
 package ops
 
-// runbooks.go 补测：runbookStore.Delete 与 ListRunning 适配层、七个 Service
-// 编排器未装配早退（"runbook store unavailable"）、runbookBatchRunner 创建
-// 失败透传、runbookDeployRunner.RollbackDeployment 错误透传、以及启动恢复
-// RecoverStaleRunbookRuns 的 nil 守卫与真实收敛（stale running → failed）。
+// Additional coverage for runbooks.go: the runbookStore.Delete and ListRunning
+// adapter layer, early returns from seven Service orchestrators when not wired
+// ("runbook store unavailable"), runbookBatchRunner create-error propagation,
+// runbookDeployRunner.RollbackDeployment error propagation, and startup recovery
+// via RecoverStaleRunbookRuns — nil guards and real convergence (stale running → failed).
 
 import (
 	"context"
@@ -41,7 +42,7 @@ func TestRunbookStoreDeleteAndListRunning(t *testing.T) {
 	_, err := store.Find(ctx, "g", "e", "rb1")
 	require.Error(t, err, "deleted runbook must be gone")
 
-	// 三条运行：一条 48h 前仍 running（stale）、一条新鲜 running（保留）、一条已完成
+	// Three runs: one still running from 48h ago (stale), one fresh running (kept), one finished
 	stale := time.Now().Add(-48 * time.Hour)
 	require.NoError(t, store.CreateRun(ctx, &model.RunbookRun{
 		RunID: "run-stale", RunbookID: "rb1", GameID: "g", Env: "e",
@@ -81,7 +82,7 @@ func TestRunbookServiceOrchestratorUnavailable(t *testing.T) {
 }
 
 func TestRunbookBatchRunnerCreateError(t *testing.T) {
-	// BatchOpCreate 在 DB/registry 未装配时早退 → RunBatch 透传
+	// BatchOpCreate returns early when DB/registry is not wired → RunBatch propagates the error
 	r := &runbookBatchRunner{service: NewService(&svc.ServiceContext{})}
 	_, err := r.RunBatch(context.Background(), "g", "e", &batchop.CreateRequest{GameID: "g", Env: "e"})
 	require.Error(t, err)
@@ -121,13 +122,13 @@ func TestRunbookGetDeleteSuccess(t *testing.T) {
 func TestRecoverStaleRunbookRuns(t *testing.T) {
 	ctx := context.Background()
 
-	// nil 守卫
+	// nil guards
 	_, err := RecoverStaleRunbookRuns(ctx, nil, time.Now())
 	require.ErrorContains(t, err, "runbook store unavailable")
 	_, err = RecoverStaleRunbookRuns(ctx, &svc.ServiceContext{}, time.Now())
 	require.ErrorContains(t, err, "runbook store unavailable")
 
-	// 真实收敛：stale running → failed
+	// Real convergence: stale running → failed
 	db := runbookDB(t)
 	require.NoError(t, model.NewRunbookRunModel(db).Create(ctx, &model.RunbookRun{
 		RunID: "run-recover", RunbookID: "rb1", GameID: "g", Env: "e",
@@ -144,35 +145,37 @@ func TestRecoverStaleRunbookRuns(t *testing.T) {
 	require.Contains(t, got.Error, "interrupted by process restart")
 }
 
-// TestRecoverStaleRunbookRuns_WithinGraceSkippedThenReScanConverges 覆盖 AUD-025：
-// 启动恢复只跑一次，宽限内的遗留 running 行被跳过——若不再重扫将永久停留 running。
-// 本用例先以宽限界扫描（启动时点）断言宽限内的遗留行与活跃运行均不被误收；再以
-// 已越过宽限的界（等效于时间推进、run 年龄超过宽限）重扫，断言遗留行被收敛为
-// failed、活跃运行仍保留 running。
+// TestRecoverStaleRunbookRuns_WithinGraceSkippedThenReScanConverges covers AUD-025:
+// startup recovery runs once and skips leftover running rows inside the grace window —
+// without a rescan they would stay running forever. The test first scans at the grace
+// boundary (startup time) to assert neither the in-grace leftover nor the active run is
+// collected, then rescans past the grace boundary (equivalent to time advancing beyond
+// the run's grace age) to assert the leftover converges to failed while the active run
+// stays running.
 func TestRecoverStaleRunbookRuns_WithinGraceSkippedThenReScanConverges(t *testing.T) {
 	ctx := context.Background()
 	db := runbookDB(t)
 	svcCtx := &svc.ServiceContext{DB: db}
 	now := time.Now().UTC()
 
-	// 遗留运行：启动时 2h 龄（宽限 24h 内），会被跳过。
+	// Leftover run: 2h old at startup (within the 24h grace), so it will be skipped.
 	require.NoError(t, model.NewRunbookRunModel(db).Create(ctx, &model.RunbookRun{
 		RunID: "run-within-grace", RunbookID: "rb1", GameID: "g", Env: "e",
 		Status: model.RunbookRunStatusRunning, StartedAt: now.Add(-2 * time.Hour),
 	}))
-	// 另一实例的活跃运行：刚启动，同样在宽限内，绝不能被误收。
+	// Active run from another instance: just started, also within the grace window; it must never be collected.
 	require.NoError(t, model.NewRunbookRunModel(db).Create(ctx, &model.RunbookRun{
 		RunID: "run-fresh-active", RunbookID: "rb1", GameID: "g", Env: "e",
 		Status: model.RunbookRunStatusRunning, StartedAt: now.Add(-time.Minute),
 	}))
 
-	// 启动时点扫描（cutoff = now-24h）：两行均不满足 olderThan，均跳过。
+	// Scan at startup time (cutoff = now-24h): neither row is olderThan, so both are skipped.
 	n, err := RecoverStaleRunbookRuns(ctx, svcCtx, now.Add(-RunbookStaleRunGrace))
 	require.NoError(t, err)
 	require.Equal(t, 0, n, "宽限内的遗留行不得在启动时点被误收")
 
-	// 时间推进、run 年龄越过宽限后重扫（cutoff = now-1h 等效于遗留行已超 24h）：
-	// 遗留行收敛，活跃运行保留。
+	// Rescan after time advances past the grace window (cutoff = now-1h, equivalent to
+	// the leftover row being over 24h old): the leftover converges, the active run stays.
 	n, err = RecoverStaleRunbookRuns(ctx, svcCtx, now.Add(-time.Hour))
 	require.NoError(t, err)
 	require.Equal(t, 1, n, "越过宽限后必须能巡检收敛遗留行")
@@ -186,9 +189,9 @@ func TestRecoverStaleRunbookRuns_WithinGraceSkippedThenReScanConverges(t *testin
 	require.Equal(t, model.RunbookRunStatusRunning, active.Status, "活跃运行不得被误收")
 }
 
-// TestStartRunbookStaleRecoverySweep_ConvergesAndStops 覆盖 AUD-025 的周期重扫：
-// 越过宽限的遗留 running 行在后台重扫周期内被收敛为 failed；取消 ctx 后重扫停止
-// （无 panic、无泄漏）。
+// TestStartRunbookStaleRecoverySweep_ConvergesAndStops covers AUD-025's periodic rescan:
+// leftover running rows past the grace window converge to failed during the background
+// sweep; canceling ctx stops the sweep (no panic, no leak).
 func TestStartRunbookStaleRecoverySweep_ConvergesAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -208,13 +211,14 @@ func TestStartRunbookStaleRecoverySweep_ConvergesAndStops(t *testing.T) {
 		return got.Status == model.RunbookRunStatusFailed
 	}, 5*time.Second, 10*time.Millisecond, "周期重扫必须把越过宽限的遗留行收敛为 failed")
 
-	// 取消后重扫退出；再等一轮 tick 窗口确认不再改动（此处仅验证取消不 panic）。
+	// After cancellation the sweep exits; wait another tick window to confirm no further
+	// changes (here we only verify that cancellation does not panic).
 	cancel()
 	time.Sleep(30 * time.Millisecond)
 }
 
-// TestStartRunbookStaleRecoverySweep_Guards 覆盖未装配 DB / interval<=0 / nil 入参
-// 的早退守卫：不启动、不 panic。
+// TestStartRunbookStaleRecoverySweep_Guards covers early-return guards for unwired DB /
+// interval<=0 / nil input: no start, no panic.
 func TestStartRunbookStaleRecoverySweep_Guards(t *testing.T) {
 	var nilCtx context.Context
 	StartRunbookStaleRecoverySweep(nilCtx, &svc.ServiceContext{DB: runbookDB(t)}, time.Hour)

@@ -14,12 +14,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// T5/D4 验收：上传单请求完成全链生成（契约→组件模板→页面提案）后，
-// 响应摘要各计数与库内实际产出一致，解析诊断透传。
-// 不并行：注入的模板重建器是进程级单例（与 routes.go 装配同构），
-// 并行用例的契约落库会经全局钩子写入本用例的库（并行用例只与其他
-// 并行用例并发，顺序用例恢复 nil 后才轮到它们）。
-// 文件型 sqlite：见 setupOpenAPITestServiceWithDSN 注释。
+// T5/D4 acceptance: after a single upload request completes the full pipeline
+// (contract → component template → page proposal), each response summary count matches
+// the actual database output and parsing diagnostics are passed through.
+// Not parallel: the injected template regenerator is a process-wide singleton (same
+// shape as the routes.go wiring), and parallel cases' contract writes would land in this
+// case's database via the global hook (parallel cases only run alongside other parallel
+// cases; they start after the sequential case resets it to nil).
+// File-backed sqlite: see the setupOpenAPITestServiceWithDSN comment.
 func TestService_CreateSourcePipelineSummaryMatchesActualOutput(t *testing.T) {
 	service, _, _ := setupOpenAPITestServiceWithDSN(t, filepath.Join(t.TempDir(), "pipeline.db"),
 		"openapi_sources:read", "openapi_sources:write")
@@ -47,7 +49,8 @@ func TestService_CreateSourcePipelineSummaryMatchesActualOutput(t *testing.T) {
 	assert.Equal(t, 3, resp.Summary.Operations)
 	assert.Equal(t, 3, resp.Summary.ContractsCreated)
 
-	// 模板计数与库内内置模板总数一致（首传全部为新建）。
+	// The template count matches the total number of built-in templates in the database
+	// (all created on the first upload).
 	_, templateTotal, err := model.NewComponentTemplateModel(db).List(context.Background(),
 		model.ComponentTemplateListOptions{
 			PaginationOptions: model.PaginationOptions{Page: 1, PageSize: 100},
@@ -57,17 +60,17 @@ func TestService_CreateSourcePipelineSummaryMatchesActualOutput(t *testing.T) {
 	require.Greater(t, templateTotal, int64(0), "首传应产出内置组件模板")
 	assert.Equal(t, int(templateTotal), resp.Summary.TemplatesUpdated)
 
-	// 提案计数与 scope 内提案总数一致（首传全部为新建）。
+	// The proposal count matches the total proposals in the scope (all created on the first upload).
 	proposals, err := model.NewPageProposalModel(db).ListByScope(openAPITestContext(), "demo-game", "development")
 	require.NoError(t, err)
 	require.NotEmpty(t, proposals, "首传应产出页面提案")
 	assert.Equal(t, len(proposals), resp.Summary.ProposalsCreated)
 
-	// 诊断透传：REST 能力推断产生 info 级诊断。
+	// Diagnostics passed through: REST capability inference produces an info-level diagnostic.
 	require.NotEmpty(t, resp.Summary.Diagnostics)
 	assert.Contains(t, diagnosticCodes(resp.Summary.Diagnostics), "rest_capability_inferred")
 
-	// 重传幂等：无新建契约/提案，模板内容不变（digest 一致）。
+	// Re-upload idempotency: no new contracts/proposals, template content unchanged (digest identical).
 	updated, err := service.UpdateSource(openAPITestContext(), &OpenAPISourceUpdateRequest{
 		SourceID: resp.Source.SourceID,
 		Spec:     rawSpec(t, unboundSpecFixture()),
@@ -80,8 +83,9 @@ func TestService_CreateSourcePipelineSummaryMatchesActualOutput(t *testing.T) {
 	assert.Equal(t, 0, updated.Summary.ProposalsCreated, "重传无新提案")
 }
 
-// T5 验收（无重建器注入的环境）：摘要结构稳定携带、重传计数归零；
-// GetSource 响应不携带摘要（wire 兼容，summary 仅 create/update 响应）。
+// T5 acceptance (environment without a regenerator injected): the summary struct is
+// carried stably and re-upload counts drop to zero; the GetSource response carries no
+// summary (wire compatibility, summary only on create/update responses).
 func TestService_UpdateSourcePipelineSummaryIdempotent(t *testing.T) {
 	t.Parallel()
 
@@ -122,11 +126,12 @@ func diagnosticCodes(diags []spec.Diagnostic) []string {
 	return codes
 }
 
-// M6 大文档护栏：finishUploadPipeline 对超阈值（openapi.
-// pipelineOperationGuard，0=默认 500，负数=禁用）的文档追加 warn 级
-// large_document_pipeline diagnostic（提示分批/拆分，不阻断）。直接以
-// tracker 注入 operations 数——不需要真实大文档 fixture。不注入模板
-// 重建器，可并行。
+// M6 large-document guard: finishUploadPipeline appends a warn-level
+// large_document_pipeline diagnostic for documents exceeding the threshold
+// (openapi.pipelineOperationGuard; 0=default 500, negative=disabled) — it suggests
+// splitting/batching but does not block. Operations count is injected directly via the
+// tracker — no real large-document fixture needed. No template regenerator injected,
+// so the case can run in parallel.
 func TestFinishUploadPipeline_LargeDocumentGuard(t *testing.T) {
 	newTracker := func(operations int) *uploadPipelineTracker {
 		return &uploadPipelineTracker{
@@ -146,7 +151,7 @@ func TestFinishUploadPipeline_LargeDocumentGuard(t *testing.T) {
 
 	t.Run("over default threshold appends warning", func(t *testing.T) {
 		t.Parallel()
-		service := setupOpenAPITestService(t) // Config 零值 → 默认阈值 500
+		service := setupOpenAPITestService(t) // zero-value Config → default threshold 500
 		summary, err := service.finishUploadPipeline(openAPITestContext(), "demo-game", "development", "src-guard", newTracker(501), nil)
 		require.NoError(t, err)
 		guard := findGuard(summary.Diagnostics)

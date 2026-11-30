@@ -72,7 +72,8 @@ func TestExecuteBindingIdempotency_SuccessThenReplay(t *testing.T) {
 	require.NotEmpty(t, first.Result.RequestID)
 	assert.Equal(t, 1, caller.calls)
 
-	// 重复提交（同 key 同上下文）：重放存储结果，不重复下发、不重复写留痕。
+	// Repeated submission (same key, same context): replays the stored result without
+	// re-dispatching or duplicating the audit/execution trail.
 	second, err := service.ExecuteBinding(ctx, req)
 	require.NoError(t, err)
 	assert.True(t, second.Replayed, "同 key 重复提交应重放")
@@ -80,7 +81,7 @@ func TestExecuteBindingIdempotency_SuccessThenReplay(t *testing.T) {
 	assert.JSONEq(t, string(first.Result.Data), string(second.Result.Data))
 	assert.Equal(t, 1, caller.calls, "重放不得再次下发执行")
 
-	// 一次动作一条审计记录、一条执行留痕。
+	// One action, one audit record, one execution trail entry.
 	records, total, err := auditStore.List(audit.AuditFilter{EventType: []audit.AuditEventType{audit.EventPageExecute}}, audit.AuditPage{PageSize: 20})
 	require.NoError(t, err)
 	assert.Equal(t, 1, total, "重放不得重复写审计链")
@@ -92,7 +93,7 @@ func TestExecuteBindingIdempotency_SuccessThenReplay(t *testing.T) {
 	require.NoError(t, service.svcCtx.DB.Find(&logs).Error)
 	assert.Len(t, logs, 1, "重放不得重复写执行留痕")
 
-	// 占位行已回写 completed 与结果 JSON。
+	// The placeholder row has been updated with completed status and result JSON.
 	rec, err := model.NewPageExecuteIdempotencyModel(service.svcCtx.DB).
 		Find(ctx, "demo-game", "development", "player.manage", "player.query", "retry-1")
 	require.NoError(t, err)
@@ -106,8 +107,9 @@ func TestExecuteBindingIdempotency_SuccessThenReplay(t *testing.T) {
 	assert.Equal(t, first.Result.RequestID, stored.RequestID)
 }
 
-// TestExecuteBindingIdempotency_NoKeyUnchanged 无 key 时行为与既有完全一致：
-// 两次同上下文提交都真实下发（幂等不启用、不阻断正常重复执行）。
+// TestExecuteBindingIdempotency_NoKeyUnchanged: without a key the behavior is exactly
+// as before — two submissions with the same context both dispatch for real (idempotency
+// is not enabled and does not block normal repeated execution).
 func TestExecuteBindingIdempotency_NoKeyUnchanged(t *testing.T) {
 	service, ctx, _ := newConsoleTestServiceWithAudit(t, "function:invoke", "player:query")
 	require.NoError(t, seedConsolePublishedPageWithSchema(service.svcCtx, ctx, idemInputSchema, idemOutputSchema))
@@ -129,9 +131,9 @@ func TestExecuteBindingIdempotency_NoKeyUnchanged(t *testing.T) {
 	assert.Zero(t, rows, "无 key 时不得写入幂等表")
 }
 
-// TestExecuteBindingIdempotency_DifferentPayloadRejected 同 key 但请求内容
-// 不同 = 键误复用（409 idempotency_key_reused）：不重放、不占位，换 key 可
-// 正常执行。
+// TestExecuteBindingIdempotency_DifferentPayloadRejected: same key but different
+// request payload = key mis-reuse (409 idempotency_key_reused): no replay, no
+// placeholder; executing with a different key works normally.
 func TestExecuteBindingIdempotency_DifferentPayloadRejected(t *testing.T) {
 	service, ctx, _ := newConsoleTestServiceWithAudit(t, "function:invoke", "player:query")
 	require.NoError(t, seedConsolePublishedPageWithSchema(service.svcCtx, ctx, idemInputSchema, idemOutputSchema))
@@ -149,7 +151,7 @@ func TestExecuteBindingIdempotency_DifferentPayloadRejected(t *testing.T) {
 	assert.Equal(t, "idempotency_key_reused", err.(*errorx.CodeError).ErrorCode())
 	assert.Equal(t, 1, caller.calls, "键误复用不得下发执行")
 
-	// 新 key 可正常执行（前一次占位未污染后续动作）。
+	// A new key executes normally (the previous placeholder did not pollute later actions).
 	next := &ConsoleExecuteBindingRequest{PageKey: "player.manage", BindingID: "player.query", Context: idemContext("k2"), IdempotencyKey: "dup-2"}
 	third, err := service.ExecuteBinding(ctx, next)
 	require.NoError(t, err)
@@ -157,9 +159,10 @@ func TestExecuteBindingIdempotency_DifferentPayloadRejected(t *testing.T) {
 	assert.Equal(t, 2, caller.calls)
 }
 
-// TestExecuteBindingIdempotency_InUseAfterFailedDispatch 下发失败（超时/中断）
-// 时结果未知：占位保持 running，同 key 重试判 409 idempotency_key_in_use，
-// 提示用同一请求稍后重试而非换新 key 盲目重跑。
+// TestExecuteBindingIdempotency_InUseAfterFailedDispatch: when dispatch fails
+// (timeout/interruption) the result is unknown — the placeholder stays running, a retry
+// with the same key returns 409 idempotency_key_in_use, telling the caller to retry the
+// same request later rather than blindly rerunning with a fresh key.
 func TestExecuteBindingIdempotency_InUseAfterFailedDispatch(t *testing.T) {
 	service, ctx, auditStore := newConsoleTestServiceWithAudit(t, "function:invoke", "player:query")
 	require.NoError(t, seedConsolePublishedPageWithSchema(service.svcCtx, ctx, idemInputSchema, idemOutputSchema))
@@ -176,8 +179,8 @@ func TestExecuteBindingIdempotency_InUseAfterFailedDispatch(t *testing.T) {
 	assert.Equal(t, "idempotency_key_in_use", err.(*errorx.CodeError).ErrorCode())
 	assert.Equal(t, 1, caller.calls, "结果未知期间不得再次下发")
 
-	// 两次尝试各记一条审计（被拒也是请求，与门禁失败一致），但只有第一次
-	// 真实下发过副作用。
+	// Both attempts leave an audit record (a rejection is still a request, like a gate
+	// failure), but only the first attempt dispatched side effects.
 	records, total, err := auditStore.List(audit.AuditFilter{EventType: []audit.AuditEventType{audit.EventPageExecute}}, audit.AuditPage{PageSize: 20})
 	require.NoError(t, err)
 	assert.Equal(t, 2, total, "两次提交各留一条审计，均不重复下发")
@@ -187,8 +190,9 @@ func TestExecuteBindingIdempotency_InUseAfterFailedDispatch(t *testing.T) {
 	}
 }
 
-// TestDraftExecuteBindingIdempotency_ApprovalOnce 审批闸同样受幂等保护：
-// 同 key 重复提交重放同一审批单号，不重复落审批单（重复提交不再制造重复工单）。
+// TestDraftExecuteBindingIdempotency_ApprovalOnce: the approval gate is idempotency-
+// protected too — a repeated submission with the same key replays the same approval ID
+// without creating a second approval (no duplicate tickets from resubmission).
 func TestDraftExecuteBindingIdempotency_ApprovalOnce(t *testing.T) {
 	service, ctx, _ := newConsoleTestServiceWithAudit(t, "function:invoke", "player:query")
 	store := approvals.NewMemStore()
@@ -215,8 +219,9 @@ func TestDraftExecuteBindingIdempotency_ApprovalOnce(t *testing.T) {
 	assert.Len(t, stored, 1)
 }
 
-// TestExecuteBindingHandlerIdempotencyHeader 覆盖请求头接线：Idempotency-Key
-// 经 handler 归一后进入服务端幂等；非法头按未携带处理，不阻断执行。
+// TestExecuteBindingHandlerIdempotencyHeader covers header wiring: the Idempotency-Key
+// header is normalized by the handler and feeds server-side idempotency; an invalid
+// header is treated as absent and does not block execution.
 func TestExecuteBindingHandlerIdempotencyHeader(t *testing.T) {
 	service, ctx, _ := newConsoleTestServiceWithAudit(t, "function:invoke", "player:query")
 	require.NoError(t, seedConsolePublishedPageWithSchema(service.svcCtx, ctx, idemInputSchema, idemOutputSchema))
@@ -246,15 +251,17 @@ func TestExecuteBindingHandlerIdempotencyHeader(t *testing.T) {
 	assert.Contains(t, second.Body.String(), `"replayed":true`, "同 key 头重放存储结果")
 	assert.Equal(t, 1, caller.calls, "同 key 不得重复下发副作用")
 
-	// 非法头（含空格与符号）按未携带处理：正常执行、不启用幂等。
+	// An invalid header (with spaces and symbols) is treated as absent: normal execution,
+	// idempotency not enabled.
 	bad := execute("bad key!@#")
 	require.Equal(t, http.StatusOK, bad.Code)
 	assert.NotContains(t, bad.Body.String(), `"replayed"`)
 	assert.Equal(t, 2, caller.calls)
 }
 
-// TestNormalizeIdempotencyKey 覆盖请求头归一契约：合法字符集 [A-Za-z0-9._:-]、
-// 上限 128；trim 两侧空白；任何非法形态按未携带处理（空串），坏头不阻断执行。
+// TestNormalizeIdempotencyKey covers the header normalization contract: legal charset
+// [A-Za-z0-9._:-], max 128; whitespace trimmed on both sides; any illegal form is treated
+// as absent (empty string) and a bad header does not block execution.
 func TestNormalizeIdempotencyKey(t *testing.T) {
 	cases := []struct {
 		name string

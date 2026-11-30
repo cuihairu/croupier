@@ -64,9 +64,10 @@ func (r *runbookBatchRunner) RunBatch(ctx context.Context, gameID, env string, r
 	if err != nil {
 		return nil, err
 	}
-	// 非 dry-run 在后台 ctx 上执行（客户端断开不取消整批，与 BatchOpExecute
-	// 一致）。WithoutCancel 从入参派生：保留 ctx 携带的值（game DB 路由等）
-	// 但与请求生命周期解绑（CR-FIX-22）。
+	// Non-dry-run executes on a background ctx (a client disconnect does not
+	// cancel the whole batch, matching BatchOpExecute). WithoutCancel derives
+	// from the request ctx: values carried by ctx (game DB routing, etc.) are
+	// kept, but the lifecycle is unbound from the request (CR-FIX-22).
 	bg, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	return r.service.BatchOpExecute(bg, gameID, env, op.BatchID, req.DryRun)
@@ -89,9 +90,11 @@ func (r *runbookDeployRunner) RollbackDeployment(ctx context.Context, deployment
 // runbookOrchestrator wires the OPS-009 engine to the meta DB store and the
 // OPS-004/OPS-006 capability runners. Requires the meta DB (schema 0062).
 //
-// AUD-024：每请求调用都会 New 一个临时编排器；其自带恢复循环若各自启动会遗留
-// 永不退出的后台 goroutine。故按服务生命周期共享单实例——首次调用经
-// runbookRecoveryOnce 建循环并注册到 svcCtx（服务退出时 Stop），后续请求复用。
+// AUD-024: each request call news up a temporary orchestrator; if each started
+// its own recovery loop, background goroutines that never exit would leak.
+// Therefore a single instance is shared per service lifetime: the first call
+// builds the loop via runbookRecoveryOnce and registers it with svcCtx
+// (stopped on service exit); later requests reuse it.
 func (s *Service) runbookOrchestrator() (*runbook.Orchestrator, error) {
 	if s.svcCtx == nil || s.svcCtx.DB == nil {
 		return nil, errors.New("runbook store unavailable")
@@ -151,8 +154,8 @@ func (s *Service) RunbookRun(ctx context.Context, gameID, env, runbookID string,
 	if err != nil {
 		return nil, err
 	}
-	// WithoutCancel 从入参派生：断开不取消运行，同时保留 ctx 值
-	//（game DB 路由等）（CR-FIX-22）。
+	// WithoutCancel derives from the request ctx: a disconnect does not cancel
+	// the run, while ctx values (game DB routing, etc.) are kept (CR-FIX-22).
 	bg, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	return o.Run(bg, gameID, env, runbookID, params, operator)
@@ -166,15 +169,22 @@ func (s *Service) RunbookRunGet(ctx context.Context, gameID, env, runID string) 
 	return o.GetRun(ctx, gameID, env, runID)
 }
 
-// RunbookStaleRunGrace 启动恢复宽限：仅收敛 started_at 早于 now-该宽限且仍
-// running 的行。runbook 为短时编排（步骤秒级），宽限远大于正常时长；多实例 HA
-// 下避免把另一实例仍在执行的运行误判为遗留。若单个 runbook 合法运行超过该宽限，
-// 不应依赖自动启动恢复（属策略决策，需人工处置）。
+// RunbookStaleRunGrace is the startup recovery grace: only rows whose
+// started_at is older than now-minus-grace and still running are converged.
+// Runbooks are short-lived orchestrations (steps take seconds), so the grace
+// is far longer than a normal run; under multi-instance HA this avoids
+// misjudging a run still executing on another instance as leftover. If a
+// single runbook legitimately runs longer than this grace, do not rely on
+// automatic startup recovery (that is a policy decision requiring manual
+// handling).
 const RunbookStaleRunGrace = 24 * time.Hour
 
-// RecoverStaleRunbookRuns 是服务器启动时的一次性恢复：把前次进程重启前未及
-// 持久化终态、遗留 running 的 runbook 运行收敛为 failed（终态结果已随进程丢失，
-// 无法诚实重建）。返回收敛行数。DB 不可用时如实报错（启动方记录告警即可）。
+// RecoverStaleRunbookRuns is the one-time recovery at server startup: it
+// converges runbook runs left running from before the previous process
+// restart, whose terminal state was never persisted, to failed (the terminal
+// result was lost with the process and cannot be honestly reconstructed).
+// Returns the number of converged rows. If the DB is unavailable it returns
+// the error honestly (the caller at startup just logs a warning).
 func RecoverStaleRunbookRuns(ctx context.Context, svcCtx *svc.ServiceContext, olderThan time.Time) (int, error) {
 	if svcCtx == nil || svcCtx.DB == nil {
 		return 0, errors.New("runbook store unavailable")
@@ -187,16 +197,23 @@ func RecoverStaleRunbookRuns(ctx context.Context, svcCtx *svc.ServiceContext, ol
 	return o.RecoverStaleRuns(ctx, olderThan)
 }
 
-// RunbookStaleSweepInterval 是遗留 running 行周期重扫的默认间隔。启动恢复只执行
-// 一次：启动时不足宽限（RunbookStaleRunGrace）的遗留行被跳过，若再无重扫将永久
-// 停留 running（AUD-025）。周期重扫确保越过宽限后下一周期即被收敛。
+// RunbookStaleSweepInterval is the default interval for periodic resweeps of
+// leftover running rows. Startup recovery runs only once: leftover rows that
+// have not yet exceeded the grace (RunbookStaleRunGrace) at startup are
+// skipped, and without a resweep they would stay running forever (AUD-025).
+// The periodic resweep guarantees they are converged on the cycle after the
+// grace elapses.
 const RunbookStaleSweepInterval = time.Hour
 
-// StartRunbookStaleRecoverySweep 派生 rootCtx 启动后台周期重扫：每 interval 重跑
-// 一次 RecoverStaleRunbookRuns（olderThan = now-宽限），使启动时不足宽限的遗留
-// running 行在越过宽限后被收敛（AUD-025）。goroutine 随 ctx 取消退出；interval<=0
-// 或 DB 未装配时不启动。多实例 HA 下宽限界不变——仍不误收另一实例仍在执行的运行
-// （其 started_at 在宽限内，不满足 olderThan 筛选）。
+// StartRunbookStaleRecoverySweep starts a background periodic resweep derived
+// from rootCtx: every interval it re-runs RecoverStaleRunbookRuns
+// (olderThan = now-minus-grace) so leftover running rows that had not
+// exceeded the grace at startup are converged once the grace elapses
+// (AUD-025). The goroutine exits when ctx is canceled; it is not started when
+// interval<=0 or the DB is not wired. Under multi-instance HA the grace bound
+// is unchanged: runs still executing on another instance are still not
+// wrongly converged (their started_at is within the grace, failing the
+// olderThan filter).
 func StartRunbookStaleRecoverySweep(ctx context.Context, svcCtx *svc.ServiceContext, interval time.Duration) {
 	if ctx == nil || svcCtx == nil || svcCtx.DB == nil || interval <= 0 {
 		return

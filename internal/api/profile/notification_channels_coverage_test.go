@@ -1,20 +1,23 @@
 package profile
 
-// 覆盖率巡检补测：notification-channels 的 HTTP 层与生产配置源。
+// Coverage sweep follow-up tests: the HTTP layer and production config source
+// of notification-channels.
 //
-// 既有 notification_channels_test.go 全部走 WithNotifyBaseStatus 注入路径，
-// 生产读取函数 readBaseStatus（settings 单例）与 GetNotificationChannels
-// handler 此前 0%。本文件补齐：
-//   - handler 层（缺 username 401 / 正常 200 三通道）；
-//   - readBaseStatus 的零配置默认值（测试包内 settings 单例为 nil，
-//     Layered 各 getter 均有 nil 守卫，行为确定）；
-//   - baseStatus 未注入时的回落分支；
-//   - WithObjectStore 装配 + resolveAvatar 签名失败退化占位图分支。
+// Existing notification_channels_test.go all use the WithNotifyBaseStatus injection
+// path, leaving the production reader readBaseStatus (settings singleton) and the
+// GetNotificationChannels handler at 0%. This file covers:
+//   - handler layer (401 when username is missing / 200 with all three channels);
+//   - readBaseStatus zero-config defaults (the settings singleton is nil in this
+//     test package, and all Layered getters have nil guards, so behavior is deterministic);
+//   - the fallback branch when baseStatus is not injected;
+//   - WithObjectStore wiring plus the resolveAvatar branch that degrades to a
+//     placeholder when signing fails.
 //
-// 已知不可达（不强行造路径）：ChangePassword 的 UpdatePassword/Update/
-// BumpTokenVersion 错误分支需要模型层在「ValidatePassword 与 FindByUsername
-// 均成功后」才失败——同一活库上无法在不侵入 mock 模型的情况下构造，
-// 包内无模型 mock 设施，按既有登记口径留白。
+// Known unreachable (no forced path): ChangePassword's UpdatePassword/Update/
+// BumpTokenVersion error branches require the model layer to fail only after
+// both ValidatePassword and FindByUsername succeed -- this cannot be constructed
+// against the same live DB without an intrusive mock model, and the package has
+// no model mock facilities; left as a documented gap per existing practice.
 
 import (
 	"context"
@@ -32,7 +35,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/objstore"
 )
 
-// errStore 是 SignedURL 恒失败的 Store 替身：模拟签名服务不可用。
+// errStore is a Store stand-in whose SignedURL always fails: simulates an unavailable signing service.
 type errStore struct{}
 
 func (errStore) Put(context.Context, string, objstore.ReadSeeker, int64, string) error {
@@ -55,7 +58,7 @@ func (errStore) RenamePrefix(context.Context, string, string) error {
 
 var _ objstore.Store = errStore{}
 
-// handler 缺 username 时 401（此前该 handler 0%）。
+// Handler returns 401 when username is missing (this handler was previously at 0%).
 func TestHandler_GetNotificationChannels_RequiresUsername(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	handler := NewHandler(&Service{})
@@ -65,7 +68,7 @@ func TestHandler_GetNotificationChannels_RequiresUsername(t *testing.T) {
 	assertProfileErrorCode(t, rec, "unauthorized")
 }
 
-// handler 正常路径：200 + 三通道齐全（in_app/email/sms）。
+// Handler happy path: 200 with all three channels present (in_app/email/sms).
 func TestHandler_GetNotificationChannels_ReturnsAllChannels(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc, _ := newChannelService(t, "13800000000", "a@b.c", nil)
@@ -87,8 +90,9 @@ func TestHandler_GetNotificationChannels_ReturnsAllChannels(t *testing.T) {
 	assert.True(t, keys["in_app"] && keys["email"] && keys["sms"], "channels = %v", body.Channels)
 }
 
-// readBaseStatus 是生产配置源：settings 单例为 nil（本包测试未初始化）时
-// 走各 getter 的零值守卫，得到零配置默认值——站内信开、邮件关、SMTP 未配。
+// readBaseStatus is the production config source: with a nil settings singleton
+// (not initialized by this package's tests), each getter's zero-value guard yields
+// zero-config defaults -- in-app enabled, email disabled, SMTP unconfigured.
 func TestReadBaseStatus_NilSingletonYieldsZeroConfigDefaults(t *testing.T) {
 	st := readBaseStatus()
 	assert.True(t, st.InAppEnabled, "站内信零配置即通")
@@ -96,11 +100,12 @@ func TestReadBaseStatus_NilSingletonYieldsZeroConfigDefaults(t *testing.T) {
 	assert.False(t, st.SMTPConfigured)
 }
 
-// 未注入 notifyBase 时回落到生产读取（baseStatus 的 fallback 分支）：
-// 零配置下邮件如实报不可用，站内信可用。
+// Without an injected notifyBase it falls back to the production reader (the
+// baseStatus fallback branch): under zero config, email correctly reports
+// unavailable while in-app is available.
 func TestGetNotificationChannels_FallsBackToProductionBaseStatus(t *testing.T) {
 	svc, _ := newChannelService(t, "", "", nil)
-	// 覆盖 newChannelService 注入的 seam，回归生产路径。
+	// Override the seam injected by newChannelService to exercise the production path.
 	svc.notifyBase = nil
 
 	resp := svc.GetNotificationChannels(context.Background(), "chanuser")
@@ -112,8 +117,9 @@ func TestGetNotificationChannels_FallsBackToProductionBaseStatus(t *testing.T) {
 	assert.Equal(t, "smtp_not_configured", email.Reason)
 }
 
-// WithObjectStore 装配后生效：签名失败时头像退化为空串（前端占位图），
-// profile 读取本身不报错。
+// Effective once WithObjectStore is wired: when signing fails the avatar degrades
+// to an empty string (frontend placeholder), while reading the profile itself
+// does not error.
 func TestWithObjectStore_SignedURLFailureDegradesAvatar(t *testing.T) {
 	service, _, admin := newAvatarService(t)
 	service.WithObjectStore(errStore{})

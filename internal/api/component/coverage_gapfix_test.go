@@ -1,15 +1,20 @@
-// 覆盖目标（缝隙注入类死分支，对齐 internal/policy/manager.go 的
-// 函数变量缝隙惯例；默认缝隙与生产行为完全一致）：
-//  1. demo_constants.go buildDemoConstantTemplate 两次 marshal 失败分支
-//     （输入均为字面 string/[]string/map 结构，真实序列化恒成功）。
-//  2. demo_constants.go buildDemoConstantTemplates / SeedDemoConstants 的
-//     错误传播链。
-//  3. generator.go GenerateSingleFunctionTemplates 的 tpl==nil 防御分支
-//     （buildSingleFunctionTemplate 唯一出口为构造字面量，永不返回 nil）。
-//  4. generator.go RegenerateFromContracts / handler.go Regenerate 的
-//     GenerateSingleFunctionTemplates 错误传播分支（该方法恒返回 nil）。
-//  5. handler.go validateTemplateParams 的规范化 marshal 失败分支
-//     （params 中的 RawMessage 字段经外层 Unmarshal 校验必然合法）。
+// Coverage targets (dead branches of the seam-injection kind, following the
+// function-variable seam convention in internal/policy/manager.go; default
+// seams behave exactly like production):
+//  1. demo_constants.go buildDemoConstantTemplate's two marshal failure branches
+//     (inputs are literal string/[]string/map structures, so real serialization
+//     always succeeds).
+//  2. Error propagation chain of demo_constants.go buildDemoConstantTemplates /
+//     SeedDemoConstants.
+//  3. generator.go GenerateSingleFunctionTemplates' tpl==nil defensive branch
+//     (buildSingleFunctionTemplate only returns constructed literals and never
+//     returns nil).
+//  4. GenerateSingleFunctionTemplates error propagation in generator.go
+//     RegenerateFromContracts / handler.go Regenerate (that method always
+//     returns nil).
+//  5. handler.go validateTemplateParams' normalized marshal failure branch
+//     (RawMessage fields in params are necessarily valid after the outer
+//     Unmarshal validation).
 package component
 
 import (
@@ -33,7 +38,7 @@ func withDemoJSONMarshalError(t *testing.T, injected error) {
 	t.Cleanup(func() { demoJSONMarshal = orig })
 }
 
-// buildDemoConstantTemplate：staticSchema marshal 失败。
+// buildDemoConstantTemplate: staticSchema marshal fails.
 func TestGapfixBuildDemoConstantTemplate_StaticSchemaMarshalError(t *testing.T) {
 	injected := errors.New("injected staticSchema marshal failure")
 	withDemoJSONMarshalError(t, injected)
@@ -45,7 +50,7 @@ func TestGapfixBuildDemoConstantTemplate_StaticSchemaMarshalError(t *testing.T) 
 	assert.True(t, errors.Is(err, injected), "error should wrap injected failure, got %v", err)
 }
 
-// buildDemoConstantTemplate：staticSchema 成功、tree marshal 失败。
+// buildDemoConstantTemplate: staticSchema succeeds, tree marshal fails.
 func TestGapfixBuildDemoConstantTemplate_TreeMarshalError(t *testing.T) {
 	injected := errors.New("injected tree marshal failure")
 	orig := demoJSONMarshal
@@ -65,7 +70,7 @@ func TestGapfixBuildDemoConstantTemplate_TreeMarshalError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "error should wrap injected failure, got %v", err)
 }
 
-// buildDemoConstantTemplates：单模板构造失败向上传播。
+// buildDemoConstantTemplates: single-template construction failure propagates up.
 func TestGapfixBuildDemoConstantTemplates_PropagateError(t *testing.T) {
 	injected := errors.New("injected templates marshal failure")
 	withDemoJSONMarshalError(t, injected)
@@ -76,7 +81,8 @@ func TestGapfixBuildDemoConstantTemplates_PropagateError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "error should wrap injected failure, got %v", err)
 }
 
-// SeedDemoConstants：模板构造失败 → HTTP 500 错误响应，不创建任何模板。
+// SeedDemoConstants: template construction failure yields an HTTP 500 error
+// response and creates no templates.
 func TestGapfixSeedDemoConstants_TemplateBuildError(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -88,14 +94,15 @@ func TestGapfixSeedDemoConstants_TemplateBuildError(t *testing.T) {
 
 	w := doReq(r, http.MethodPost, "/api/v1/component-templates/seed-demo-constants", "")
 	require.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque：原文只进日志
+	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: raw text goes to logs only
 
 	var total int64
 	require.NoError(t, db.Model(&model.ComponentTemplate{}).Count(&total).Error)
 	assert.Zero(t, total, "no demo template should be created when build fails")
 }
 
-// GenerateSingleFunctionTemplates：缝隙返回 nil 模板 → 跳过且不落库、不报错。
+// GenerateSingleFunctionTemplates: the seam returns a nil template, which is
+// skipped without persistence or error.
 func TestGapfixGenerateSingleFunctionTemplates_NilTemplateSkipped(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -114,7 +121,8 @@ func TestGapfixGenerateSingleFunctionTemplates_NilTemplateSkipped(t *testing.T) 
 	assert.Zero(t, total, "nil template must be skipped without upsert")
 }
 
-// RegenerateFromContracts：单函数模板生成失败 → 包装错误返回。
+// RegenerateFromContracts: single-function template generation failure is
+// returned as a wrapped error.
 func TestGapfixRegenerateFromContracts_SingleFunctionError(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -134,7 +142,7 @@ func TestGapfixRegenerateFromContracts_SingleFunctionError(t *testing.T) {
 	assert.True(t, errors.Is(err, injected), "error should wrap injected failure, got %v", err)
 }
 
-// Regenerate handler：service 返回错误 → HTTP 500 错误响应。
+// Regenerate handler: service error yields an HTTP 500 error response.
 func TestGapfixRegenerateHandler_ServiceError(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -150,10 +158,10 @@ func TestGapfixRegenerateHandler_ServiceError(t *testing.T) {
 
 	w := doReq(r, http.MethodPost, "/api/v1/component-templates/regenerate", "")
 	require.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque：原文只进日志
+	assert.Contains(t, w.Body.String(), "internal_error") // AUD-047 opaque: raw text goes to logs only
 }
 
-// validateTemplateParams：规范化 marshal 失败 → 返回错误。
+// validateTemplateParams: normalized marshal failure returns an error.
 func TestGapfixValidateTemplateParams_MarshalError(t *testing.T) {
 	injected := errors.New("injected params marshal failure")
 	orig := paramsJSONMarshal

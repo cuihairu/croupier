@@ -1,8 +1,9 @@
-// 覆盖目标：validateTemplateParams 的 JSON 解析错误、collectTreeNodeIDs 的
-// tree 解析错误、List 的 stale 检测（非 builtin 跳过 / builtin 家族 key 失配）、
-// Create/Update 的 params 校验失败、Update 的 params 持久化与 DB 更新失败、
-// RegenerateFromContracts 中查询组合模板 Upsert 失败的告警分支。
-// 不改变产品语义：仅注入 DB 故障与非常规输入。
+// Coverage targets: JSON parse errors in validateTemplateParams, tree parse
+// errors in collectTreeNodeIDs, stale detection in List (skip non-builtin /
+// builtin family key mismatch), params validation failures in Create/Update,
+// params persistence and DB update failures in Update, and the warning branch
+// for query composition template Upsert failures in RegenerateFromContracts.
+// Product semantics are unchanged: only DB failures and unusual inputs are injected.
 package component
 
 import (
@@ -22,7 +23,7 @@ import (
 	"gorm.io/gorm/schema"
 )
 
-// ---- gorm 错误注入 ----
+// ---- gorm error injection ----
 
 var covSchemaCache = &sync.Map{}
 
@@ -88,9 +89,9 @@ func (f *covFailureInjector) register(db *gorm.DB) {
 	_ = db.Callback().Delete().Before("gorm:delete").Register("cov_fail_delete", callback("delete"))
 }
 
-// ---- 纯函数 ----
+// ---- pure functions ----
 
-// validateTemplateParams：params 非合法 JSON。
+// validateTemplateParams: params is not valid JSON.
 func TestValidateTemplateParamsCov_UnmarshalError(t *testing.T) {
 	out, err := validateTemplateParams(json.RawMessage(`not-json`), json.RawMessage(`[{"id":"n1"}]`))
 	require.Error(t, err)
@@ -98,13 +99,13 @@ func TestValidateTemplateParamsCov_UnmarshalError(t *testing.T) {
 	assert.Contains(t, err.Error(), "params 格式无效")
 }
 
-// collectTreeNodeIDs：tree 非法 JSON 时直接返回（不收集任何节点）。
+// collectTreeNodeIDs: return immediately when tree is invalid JSON (no nodes collected).
 func TestCollectTreeNodeIDSCov_BadTreeJSON(t *testing.T) {
 	out := map[string]bool{}
 	collectTreeNodeIDs(json.RawMessage(`{oops`), out)
 	assert.Empty(t, out)
 
-	// 非数组但合法的 JSON 同样无法解码为节点列表。
+	// Valid JSON that is not an array also fails to decode into a node list.
 	out2 := map[string]bool{}
 	collectTreeNodeIDs(json.RawMessage(`{"id":"n1"}`), out2)
 	assert.Empty(t, out2)
@@ -112,7 +113,7 @@ func TestCollectTreeNodeIDSCov_BadTreeJSON(t *testing.T) {
 
 // ---- handler ----
 
-// Create：params 校验失败 → 400。
+// Create: params validation failure -> 400.
 func TestCreateHandlerCov_ParamsInvalid(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -124,7 +125,7 @@ func TestCreateHandlerCov_ParamsInvalid(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "params")
 }
 
-// Update：params 校验失败 → 400。
+// Update: params validation failure -> 400.
 func TestUpdateHandlerCov_ParamsInvalid(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -138,7 +139,7 @@ func TestUpdateHandlerCov_ParamsInvalid(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-// Update：合法 params 被持久化（updates["params"] 分支）。
+// Update: valid params are persisted (updates["params"] branch).
 func TestUpdateHandlerCov_ParamsPersisted(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -156,7 +157,7 @@ func TestUpdateHandlerCov_ParamsPersisted(t *testing.T) {
 	assert.Contains(t, string(tpl.Params), `"title1"`)
 }
 
-// Update：model.Update DB 失败 → 500（FindByKey 先行成功后注入 update 错误）。
+// Update: model.Update DB failure -> 500 (inject the update error after FindByKey succeeds).
 func TestUpdateHandlerCov_UpdateDBError(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), nil)
@@ -174,27 +175,28 @@ func TestUpdateHandlerCov_UpdateDBError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-// ---- List 的 stale 检测 ----
+// ---- List stale detection ----
 
-// 契约存在时：非 builtin 模板跳过 stale 检测；builtin 家族 key 无对应
-// 生成条件（函数已删除/能力变更）时标记 stale。
+// When contracts exist: non-builtin templates are skipped by stale detection;
+// builtin family keys with no matching generation condition (function removed /
+// capability changed) are marked stale.
 func TestListHandlerCov_StaleDetectionBranches(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), model.NewFunctionContractModel(db))
 	r := newV4Router(h)
 
-	// 契约：一个 action 函数（生成 fn--cov.fn 期望值）。
+	// Contract: one action function (produces the expected value fn--cov.fn).
 	require.NoError(t, db.Create(&model.FunctionContract{
 		GameID: "covgame", Env: "dev", FunctionID: "cov.fn", Version: "1.0.0",
 		Enabled: true, Capability: dbenum.CapabilityAction, Execution: "sync",
 	}).Error)
 
-	// 非 builtin 模板：即使 key 不在期望集也不参与 stale 检测。
+	// Non-builtin template: not subject to stale detection even if its key is not in the expected set.
 	require.NoError(t, db.Create(&model.ComponentTemplate{
 		Key: "custom--x", Name: model.JSON(`{"zh-CN":"自定义"}`),
 		Tree: model.JSON(`[]`), Builtin: false, CreatedBy: "cov",
 	}).Error)
-	// builtin 家族 key 但无生成条件 → stale。
+	// Builtin family key with no generation condition -> stale.
 	require.NoError(t, db.Create(&model.ComponentTemplate{
 		Key: "fn--ghost", Name: model.JSON(`{"zh-CN":"幽灵"}`),
 		Tree: model.JSON(`[]`), Builtin: true,
@@ -210,10 +212,11 @@ func TestListHandlerCov_StaleDetectionBranches(t *testing.T) {
 	assert.Contains(t, w.Body.String(), `"fn--ghost"`)
 }
 
-// ---- 生成器 ----
+// ---- Generator ----
 
-// RegenerateFromContracts：带查询参数的 collection_query 契约生成查询组合
-// 模板时 Upsert 失败 → 仅记告警，整体仍成功（slog 分支）。
+// RegenerateFromContracts: when a collection_query contract with query
+// parameters fails to Upsert its query composition template -> log a warning
+// only; the overall call still succeeds (slog branch).
 func TestRegenerateFromContractsCov_QueryTemplateUpsertFailure(t *testing.T) {
 	db := setupV4DB(t)
 	h := NewHandler(model.NewComponentTemplateModel(db), model.NewFunctionContractModel(db))
@@ -224,7 +227,7 @@ func TestRegenerateFromContractsCov_QueryTemplateUpsertFailure(t *testing.T) {
 		InputSchema: model.JSON(`{"type":"object","properties":{"kw":{"type":"string"}}}`),
 	}}
 
-	// 表删除后单函数/查询组合/CRUD 的 upsert 全部失败，但只告警不返回错误。
+	// After dropping the table, upserts for single functions / query compositions / CRUD all fail, but only warnings are logged and no error is returned.
 	require.NoError(t, db.Migrator().DropTable("component_templates"))
 	require.NoError(t, h.RegenerateFromContracts(context.Background(), contracts))
 }

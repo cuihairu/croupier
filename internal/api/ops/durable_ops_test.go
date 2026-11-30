@@ -1,9 +1,11 @@
 package ops
 
-// GAME-010 slice 4：业务操作凭据运维面（GET 查询 / POST 取消确认）路由级用例。
-// 作用域经 scope 中间件注入（生产为 GameDBMiddleware）；取消 invoker 注入
-// stub（D5 派发语义在 gameops/functioninvoke 包已测，这里验 HTTP 契约映射：
-// 200 视图 / 404 / 409 两种状态性冲突 / 503 通道不可用）。
+// GAME-010 slice 4: route-level cases for the business-operation credential ops
+// surface (GET query / POST cancel-confirm). Scopes are injected by the scope
+// middleware (GameDBMiddleware in production); the cancel invoker is stubbed
+// (D5 dispatch semantics are covered in the gameops/functioninvoke package; this
+// file verifies the HTTP contract mapping: 200 view / 404 / the two 409 state
+// conflicts / 503 channel unavailable).
 
 import (
 	"context"
@@ -25,7 +27,7 @@ import (
 
 const durableOpsOpID = "cg:env-a:demo:018f3b27-5c2e-7b10-8000-0000000000ab"
 
-// stubOpsCancelInvoker 按脚本回放信封或错误（HTTP 层注入）。
+// stubOpsCancelInvoker replays a scripted envelope or error (injected at the HTTP layer).
 type stubOpsCancelInvoker struct {
 	payload json.RawMessage
 	err     error
@@ -51,7 +53,7 @@ func newDurableOpsTestEnv(t *testing.T) (*gin.Engine, *gorm.DB) {
 	svcCtx := &svc.ServiceContext{DB: db}
 
 	r := gin.New()
-	// 生产 GameDBMiddleware 的 scope 注入等价物 + 审计用户名。
+	// Equivalent of GameDBMiddleware's production scope injection + audit username.
 	r.Use(func(c *gin.Context) {
 		ctx := svc.WithGameScope(c.Request.Context(), svc.GameScope{GameID: "cg", Env: "env-a"})
 		c.Request = c.Request.WithContext(ctx)
@@ -97,7 +99,7 @@ func TestDurableCredentialGet_ViewAndNotFound(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "not_found")
 }
 
-// 游戏确认 canceled → 200 + 凭据迁移（D5 唯一 canceled 路径）。
+// Game confirms canceled → 200 + credential migration (D5's only canceled path).
 func TestDurableCredentialCancel_GameConfirmed(t *testing.T) {
 	r, db := newDurableOpsTestEnv(t)
 	seedDurableCredential(t, db, model.BizOpOutcomePending, "demo.cancel", false)
@@ -119,8 +121,9 @@ func TestDurableCredentialCancel_GameConfirmed(t *testing.T) {
 	_ = restore
 }
 
-// cancel_failed → 200 + 原 result 保留（响应如实回 cancel_failed，不谎称回滚；
-// 信封自带回执不得覆盖原业务结果——补偿引用原凭据）。
+// cancel_failed → 200 + original result preserved (the response honestly reports
+// cancel_failed instead of claiming a rollback; the envelope's own receipt must not
+// overwrite the original business result — compensation references the original credential).
 func TestDurableCredentialCancel_CancelFailedKeepsResult(t *testing.T) {
 	r, db := newDurableOpsTestEnv(t)
 	seedDurableCredential(t, db, model.BizOpOutcomeUnknown, "demo.cancel", true)
@@ -142,8 +145,8 @@ func TestDurableCredentialCancel_CancelFailedKeepsResult(t *testing.T) {
 	assert.JSONEq(t, `{"granted":true}`, string(row.ResultJSON), "取消失败保留原 result")
 }
 
-// 终态凭据（succeeded）→ 409 cancel_not_applicable，不派发（契约 §5：撤销
-// 走补偿/撤销新 operationId）。
+// Terminal credential (succeeded) → 409 cancel_not_applicable, no dispatch (contract
+// §5: revocation goes through compensation/a new revocation operationId).
 func TestDurableCredentialCancel_TerminalRefused(t *testing.T) {
 	r, db := newDurableOpsTestEnv(t)
 	seedDurableCredential(t, db, model.BizOpOutcomeSucceeded, "demo.cancel", true)
@@ -157,7 +160,7 @@ func TestDurableCredentialCancel_TerminalRefused(t *testing.T) {
 	assert.Equal(t, 0, stub.calls)
 }
 
-// 未声明取消函数 → 409 cancel_not_supported，不派发。
+// No cancel function declared → 409 cancel_not_supported, no dispatch.
 func TestDurableCredentialCancel_NoHintRefused(t *testing.T) {
 	r, db := newDurableOpsTestEnv(t)
 	seedDurableCredential(t, db, model.BizOpOutcomePending, "", false)
@@ -171,7 +174,8 @@ func TestDurableCredentialCancel_NoHintRefused(t *testing.T) {
 	assert.Equal(t, 0, stub.calls)
 }
 
-// invoker 派发失败 → 500 原样透传，凭据原状（可重试确认，不谎报 cancel_failed）。
+// invoker dispatch failure → 500 passed through as-is, credential untouched (the
+// confirm can be retried; do not falsely report cancel_failed).
 func TestDurableCredentialCancel_DispatchFailureIntact(t *testing.T) {
 	r, db := newDurableOpsTestEnv(t)
 	seedDurableCredential(t, db, model.BizOpOutcomePending, "demo.cancel", false)
@@ -188,12 +192,12 @@ func TestDurableCredentialCancel_DispatchFailureIntact(t *testing.T) {
 	assert.Equal(t, model.BizOpOutcomePending, row.Outcome)
 }
 
-// Dispatcher 未装配 → 503 通道不可用（≠ 取消成功）。
+// Dispatcher not wired → 503 channel unavailable (not a successful cancel).
 func TestDurableCredentialCancel_NilDispatcher503(t *testing.T) {
 	_, db := newDurableOpsTestEnv(t)
 	seedDurableCredential(t, db, model.BizOpOutcomePending, "demo.cancel", false)
-	// 生产 invoker（svcCtx.Dispatcher 为 nil）→ ConfirmCancellation 前的
-	// handler 守卫先挡。
+	// Production invoker (svcCtx.Dispatcher is nil) → blocked first by the handler
+	// guard before ConfirmCancellation.
 	h := NewDurableOpsHandler(&svc.ServiceContext{DB: db})
 	r2 := gin.New()
 	r2.Use(func(c *gin.Context) {

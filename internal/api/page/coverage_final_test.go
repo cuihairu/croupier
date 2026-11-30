@@ -14,7 +14,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// gorm 注入辅助（按 Dest 类型 + 发生序号）
+// gorm injection helpers (by Dest type + occurrence number)
 // ---------------------------------------------------------------------------
 
 func pageDestIs[T any](tx *gorm.DB) bool {
@@ -76,10 +76,10 @@ func isPageVersionDest(tx *gorm.DB) bool {
 }
 
 // ---------------------------------------------------------------------------
-// SaveDraft / RegenerateDraft 错误分支
+// SaveDraft / RegenerateDraft error branches
 // ---------------------------------------------------------------------------
 
-// SaveDraft：非法 JSONSchema（RawMessage）使 marshalPageSpec 失败。
+// SaveDraft: invalid JSONSchema (RawMessage) makes marshalPageSpec fail.
 func TestFinalSaveDraft_InvalidSchemaMarshal(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	rev := 0
@@ -97,7 +97,7 @@ func TestFinalSaveDraft_InvalidSchemaMarshal(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// SaveDraft 事务内 pageModel.Upsert 失败。
+// SaveDraft: pageModel.Upsert fails inside the transaction.
 func TestFinalSaveDraft_UpsertError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	injectFinalCreateFailure(t, service.svcCtx.DB, "test.fail.ps.create", isPageSpecDest)
@@ -116,7 +116,7 @@ func TestFinalSaveDraft_UpsertError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// RegenerateDraft：先保存草稿，再注入 create 失败。
+// RegenerateDraft: save a draft first, then inject a create failure.
 func TestFinalRegenerate_UpsertError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit")
 	seedResourceProposal(t, service)
@@ -153,7 +153,7 @@ func TestFinalRegenerate_UpsertError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Publish 错误分支
+// Publish error branches
 // ---------------------------------------------------------------------------
 
 func finalPublishedDraft(t *testing.T, service *Service, ctx context.Context) int {
@@ -164,7 +164,7 @@ func finalPublishedDraft(t *testing.T, service *Service, ctx context.Context) in
 	return rev
 }
 
-// Publish：第二次读取函数契约失败 → buildBindingContracts 找不到函数。
+// Publish: the second function-contract read fails, so buildBindingContracts cannot find the function.
 func TestFinalPublish_ContractReloadFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -174,15 +174,16 @@ func TestFinalPublish_ContractReloadFailure(t *testing.T) {
 		return pageDestIs[model.FunctionContract](tx)
 	}, 2)
 
-	// 需要知道第一次函数契约查询发生在哪之前：validatePageSpec 内为 #1，
-	// normalizedFunctions(#2) 注错 → buildBindingContracts 报错。
+	// Need to know when the first function-contract query happens: #1 is inside
+	// validatePageSpec, so inject the error at normalizedFunctions (#2) to reach
+	// the buildBindingContracts error.
 	_ = contractQueries
 	resp, err := service.Publish(ctx, &PagePublishRequest{PageKey: "player.manage", DraftRevision: intPtrFinal(rev)})
 	require.Error(t, err)
 	assert.Nil(t, resp)
 }
 
-// Publish 事务内：最新草稿读取失败。
+// Publish transaction: reading the latest draft fails.
 func TestFinalPublish_TxFindFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -206,7 +207,8 @@ func TestFinalPublish_TxFindFailure(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// Publish 事务内：读取后在同事务内推进 draft_revision → 冲突分支。
+// Publish transaction: advance draft_revision after the read within the same
+// transaction to reach the conflict branch.
 func TestFinalPublish_TxRevisionConflict(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -232,14 +234,14 @@ func TestFinalPublish_TxRevisionConflict(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// Publish 事务内：DeactivatePage 失败（published 表更新）。
+// Publish transaction: DeactivatePage fails (published table update).
 func TestFinalPublish_DeactivateFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
-	// 先成功发布一次，使 published 记录存在。
+	// Publish once successfully first so a published record exists.
 	_, err := service.Publish(ctx, &PagePublishRequest{PageKey: "player.manage", DraftRevision: intPtrFinal(rev)})
 	require.NoError(t, err)
-	// 重新保存草稿形成新版本再发布。
+	// Save the draft again to form a new version, then publish.
 	rev2 := rev
 	_, err2 := service.SaveDraft(ctx, &PageSaveRequest{
 		PageKey:       "player.manage",
@@ -265,7 +267,7 @@ func TestFinalPublish_DeactivateFailure(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// Publish 事务内：pageModel.Upsert（page_specs update）失败。
+// Publish transaction: pageModel.Upsert (page_specs update) fails.
 func TestFinalPublish_PageUpsertFailure(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -277,7 +279,7 @@ func TestFinalPublish_PageUpsertFailure(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Unpublish / Rollback 错误分支
+// Unpublish / Rollback error branches
 // ---------------------------------------------------------------------------
 
 func TestFinalUnpublish_UpsertError(t *testing.T) {
@@ -290,12 +292,12 @@ func TestFinalUnpublish_UpsertError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// Rollback：目标版本的 SpecJSON 中 pageKey 为空 → buildPageSpecJSON 失败。
+// Rollback: pageKey is empty in the target version's SpecJSON, so buildPageSpecJSON fails.
 func TestFinalRollback_BuildSpecError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit", "pages:rollback")
 	rev := saveTestPageDraft(t, service, ctx)
 
-	// 直接把 1 号版本改成 pageKey 为空的合法 JSON。
+	// Directly change version 1 to valid JSON with an empty pageKey.
 	broken := `{"pageKey":"","type":"operation","title":{"zh-CN":"t"},"category":{"key":"player","labels":{"zh-CN":"玩家"}},"bindings":[]}`
 	require.NoError(t, service.svcCtx.DB.Exec(
 		"UPDATE page_versions SET spec_json = ? WHERE game_id = ? AND env = ? AND page_key = ? AND version = 1",
@@ -309,7 +311,7 @@ func TestFinalRollback_BuildSpecError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// Rollback：pageModel.Upsert 失败。
+// Rollback: pageModel.Upsert fails.
 func TestFinalRollback_UpsertError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit", "pages:rollback")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -323,7 +325,7 @@ func TestFinalRollback_UpsertError(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
-// Rollback：versionModel.Upsert（page_versions create）失败。
+// Rollback: versionModel.Upsert (page_versions create) fails.
 func TestFinalRollback_VersionUpsertError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit", "pages:rollback")
 	rev := saveTestPageDraft(t, service, ctx)
@@ -338,7 +340,7 @@ func TestFinalRollback_VersionUpsertError(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// applyPageSpecToModel / marshalPageSpec 单元分支
+// applyPageSpecToModel / marshalPageSpec unit branches
 // ---------------------------------------------------------------------------
 
 func TestFinalApplyPageSpecToModel_MarshalError(t *testing.T) {
@@ -370,7 +372,7 @@ func TestFinalMarshalPageSpec_InvalidSchema(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Bulk / Seed 错误分支
+// Bulk / Seed error branches
 // ---------------------------------------------------------------------------
 
 func TestFinalRebuildAllProposals_CapabilityTableMissing(t *testing.T) {
@@ -393,13 +395,15 @@ func TestFinalBulkPublish_RebuildError(t *testing.T) {
 
 func TestFinalBulkPublish_ListProposalsError(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:publish", "pages:edit")
-	// Rebuild 之后 ListProposalsByStatus 查询失败：注入 page_proposals 首次查询错误。
+	// ListProposalsByStatus fails after Rebuild: inject an error on the first
+	// page_proposals query.
 	injectFinalQueryFailure(t, service.svcCtx.DB, "test.fail.pp.query", func(tx *gorm.DB) bool {
 		return pageDestIs[model.PageProposal](tx)
 	}, 1)
 
 	resp, err := service.BulkPublish(ctx, &PageBulkRequest{})
-	// 若 Rebuild 内部也读 page_proposals，则错误来自 Rebuild，同样是目标分支之一。
+	// If Rebuild also reads page_proposals, the error comes from Rebuild instead,
+	// which is equally one of the target branches.
 	require.Error(t, err)
 	assert.Nil(t, resp)
 }

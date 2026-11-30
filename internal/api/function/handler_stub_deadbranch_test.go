@@ -9,26 +9,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 本文件按 deadbranch 惯例（对齐 internal/analytics/mq/deadbranch_doc_test.go）
-// 固化本包剩余不可达分支的结论，合计 18 条语句：
+// Following the deadbranch convention (aligned with
+// internal/analytics/mq/deadbranch_doc_test.go), this file records the
+// conclusions for this package's remaining unreachable branches, 18
+// statements in total:
 //
-//  1. handler.go 八处 service 错误分支（:54 FunctionsPending、:99 FunctionCopy、
-//     :186 FunctionPublish、:203 FunctionInstances、:218 FunctionInstancesAll、
-//     :264 FunctionWarnings、:301 BatchCopyFunctions、:316 BatchDeleteFunctions，
-//     各 2 条语句）：对应 helper 均为恒返回 nil error 的桩实现
-//     （functionsPending/functionCopy/functionPublish/functionInstances/
-//     functionInstancesAll/functionWarnings/batchCopyFunctions/batchDeleteFunctions），
-//     Service 层为纯委托，不存在可构造的错误输入。
-//  2. helpers.go:227 functionHistory 的 items==nil 分支：logic 层
-//     FunctionHistory 在 err==nil 时恒返回非 nil 切片（至少含 function-created
-//     条目；offset 越界时返回非 nil 空切片）。
-//  3. helpers.go:1239 rawJSONFromBytes 的 json.Marshal(string) 错误分支：
-//     对 string 类型 marshal 不存在失败输入。
+//  1. Eight service error branches in handler.go (:54 FunctionsPending,
+//     :99 FunctionCopy, :186 FunctionPublish, :203 FunctionInstances,
+//     :218 FunctionInstancesAll, :264 FunctionWarnings, :301
+//     BatchCopyFunctions, :316 BatchDeleteFunctions, 2 statements each):
+//     the corresponding helpers are stubs that always return a nil error
+//     (functionsPending/functionCopy/functionPublish/functionInstances/
+//     functionInstancesAll/functionWarnings/batchCopyFunctions/batchDeleteFunctions);
+//     the Service layer is pure delegation, so no error input can be constructed.
+//  2. helpers.go:227 functionHistory's items==nil branch: the logic-layer
+//     FunctionHistory always returns a non-nil slice when err==nil (at least a
+//     function-created entry; an out-of-range offset returns a non-nil empty
+//     slice).
+//  3. helpers.go:1239 rawJSONFromBytes' json.Marshal(string) error branch:
+//     there is no failing input for marshaling a string.
 //
-// 上述分支构成该包语句覆盖率的理论上限（804/822 = 97.8%）。
+// These branches form the theoretical upper bound on this package's statement
+// coverage (804/822 = 97.8%).
 
-// TestStubServicesNeverReturnError 逐一驱动八个桩 service，证明对任意
-// svcCtx / 请求形态 err 恒为 nil，handler 错误分支不可触达。
+// TestStubServicesNeverReturnError drives all eight stub services one by one
+// to show err is always nil for any svcCtx/request shape, so the handler error
+// branches are unreachable.
 func TestStubServicesNeverReturnError(t *testing.T) {
 	ctx := context.Background()
 	empty := &svc.ServiceContext{}
@@ -85,8 +91,9 @@ func TestStubServicesNeverReturnError(t *testing.T) {
 	})
 }
 
-// TestFunctionHistoryItemsNeverNil 证明 err==nil 时 logic 层恒返回非 nil 切片，
-// helpers.go:227 的 items==nil 分支不可触达。
+// TestFunctionHistoryItemsNeverNil shows the logic layer always returns a
+// non-nil slice when err==nil, making helpers.go:227's items==nil branch
+// unreachable.
 func TestFunctionHistoryItemsNeverNil(t *testing.T) {
 	f := newInvokeFixture(t)
 	resp, err := NewService(f.svcCtx).FunctionHistory(context.Background(), &FunctionHistoryRequest{ID: "doc.history.fn"})
@@ -96,8 +103,9 @@ func TestFunctionHistoryItemsNeverNil(t *testing.T) {
 	assert.Equal(t, "function_created", resp.Items[0].Action)
 }
 
-// TestRawJSONFromBytesInvalidBytes 证明非法 JSON 字节走 string marshal 路径
-// 恒成功（json.Marshal 对 string 无失败输入），:1239 错误分支不可触达。
+// TestRawJSONFromBytesInvalidBytes shows invalid JSON bytes take the string
+// marshal path and always succeed (json.Marshal has no failing string input),
+// so the :1239 error branch is unreachable.
 func TestRawJSONFromBytesInvalidBytes(t *testing.T) {
 	out := rawJSONFromBytes([]byte("plain text"))
 	require.NotNil(t, out)

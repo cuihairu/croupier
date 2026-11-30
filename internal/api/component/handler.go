@@ -1,4 +1,4 @@
-// Package component 提供组件模板 CRUD API（V4 三层组合）。
+// Package component provides the component template CRUD API (V4 three-layer composition).
 package component
 
 import (
@@ -56,17 +56,18 @@ type TemplateDTO struct {
 	Category          string          `json:"category,omitempty"`
 	Icon              string          `json:"icon,omitempty"`
 	RequiredFunctions json.RawMessage `json:"requiredFunctions,omitempty"`
-	// Params 参数定义（U6）：实例化时按值替换对应节点 prop。
+	// Params parameter definitions (U6): the matching node prop is replaced by value at instantiation time.
 	Params    json.RawMessage `json:"params,omitempty"`
 	Tree      json.RawMessage `json:"tree"`
 	Builtin   bool            `json:"builtin"`
 	CreatedBy string          `json:"createdBy,omitempty"`
-	// Digest 模板内容指纹（U11 更新提醒）：页面快照与之比对得出「有新版本」。
+	// Digest fingerprint of the template content (U11 update notice): page snapshots compare against it to detect "a newer version exists".
 	Digest string `json:"digest,omitempty"`
-	// UpdatedAt 最近一次内容更新时间（提示「模板已改版」的辅助信息）。
+	// UpdatedAt time of the last content update (auxiliary info for "template has been revised" notices).
 	UpdatedAt time.Time `json:"updatedAt"`
-	// Stale builtin 模板与其依赖契约的当前重算结果不一致（契约已变化，
-	// 需「从契约重新生成」刷新）。仅 builtin 模板会标记。
+	// Stale marks builtin templates whose recomputation against their
+	// dependent contracts no longer matches (contracts changed; refresh via
+	// "regenerate from contracts"). Only builtin templates get this flag.
 	Stale bool `json:"stale,omitempty"`
 }
 
@@ -87,8 +88,9 @@ func toDTO(t *model.ComponentTemplate) TemplateDTO {
 	}
 }
 
-// TemplateParam 是模板参数定义（U6）。prop 限白名单（展示类字段，
-// 不允许参数化执行类配置：functionId/联动/事件等）。
+// TemplateParam is a template parameter definition (U6). prop is restricted
+// to a whitelist (display-only fields; execution-related configuration such
+// as functionId/linkage/events may not be parameterized).
 type TemplateParam struct {
 	Key     string          `json:"key"`
 	Label   json.RawMessage `json:"label,omitempty"`
@@ -97,19 +99,21 @@ type TemplateParam struct {
 	Default json.RawMessage `json:"default,omitempty"`
 }
 
-// parameterizableProps 参数可替换的 prop 白名单（展示类）。
+// parameterizableProps is the whitelist of props that parameters may replace (display-only).
 var parameterizableProps = map[string]bool{
 	"title":   true,
 	"span":    true,
 	"autoRun": true,
 }
 
-// paramsJSONMarshal 是 json.Marshal 的可注入缝隙（默认与生产行为一致，
-// 测试中替换以覆盖规范化序列化失败分支）。
+// paramsJSONMarshal is an injection seam for json.Marshal (defaults to the
+// production behavior; tests swap it to cover the canonical serialization
+// failure branch).
 var paramsJSONMarshal = json.Marshal
 
-// validateTemplateParams 校验参数定义：key 非空且唯一、nodeId 存在于 tree、
-// prop 在白名单内。返回规范化后的 JSON；空/缺省返回 nil。
+// validateTemplateParams validates parameter definitions: key non-empty and
+// unique, nodeId present in the tree, prop within the whitelist. Returns the
+// canonical JSON; empty/absent input returns nil.
 func validateTemplateParams(raw, tree json.RawMessage) (json.RawMessage, error) {
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || trimmed == "null" || trimmed == "[]" {
@@ -119,7 +123,7 @@ func validateTemplateParams(raw, tree json.RawMessage) (json.RawMessage, error) 
 	if err := json.Unmarshal(raw, &params); err != nil {
 		return nil, fmt.Errorf("params 格式无效: %w", err)
 	}
-	// 收集 tree 节点 id 集合
+	// collect the set of node ids in the tree
 	nodeIDs := map[string]bool{}
 	collectTreeNodeIDs(tree, nodeIDs)
 	seen := map[string]bool{}
@@ -145,7 +149,7 @@ func validateTemplateParams(raw, tree json.RawMessage) (json.RawMessage, error) 
 	return out, nil
 }
 
-// collectTreeNodeIDs 递归收集 tree（PageNode[]）中的节点 id。
+// collectTreeNodeIDs recursively collects node ids within the tree (PageNode[]).
 func collectTreeNodeIDs(tree json.RawMessage, out map[string]bool) {
 	var nodes []struct {
 		ID       string          `json:"id"`
@@ -197,9 +201,11 @@ func (h *Handler) listContractsByScope(ctx context.Context, gameID, env string) 
 	return h.contractMdl.ListByScope(ctx, gameID, env)
 }
 
-// computeStaleKeys 对 builtin 模板做 stale 检测：按当前 scope 契约在内存中
-// 重算同类模板（单函数/查询/CRUD），Tree 不一致即 stale。仅 builtin 参与；
-// 契约不可用或无契约时返回空集（不误标）。
+// computeStaleKeys detects stale builtin templates: it recomputes the same
+// template families (single-function/query/CRUD) in memory from the current
+// scope contracts and marks a template stale when its Tree differs. Only
+// builtin templates participate; returns an empty set when contracts are
+// unavailable or absent (no false positives).
 func (h *Handler) computeStaleKeys(ctx context.Context, gameID, env string, items []model.ComponentTemplate) map[string]bool {
 	contracts, err := h.listContractsByScope(ctx, gameID, env)
 	if err != nil || len(contracts) == 0 {
@@ -254,7 +260,7 @@ func (h *Handler) computeStaleKeys(ctx context.Context, gameID, env string, item
 		}
 		exp, ok := expected[item.Key]
 		if !ok {
-			// 生成条件已消失（函数删除/能力变更导致不再生成该类模板）
+			// generation conditions vanished (function deleted or capability changed so this family is no longer generated)
 			if isBuiltinFamily(item.Key) {
 				stale[item.Key] = true
 			}
@@ -267,7 +273,7 @@ func (h *Handler) computeStaleKeys(ctx context.Context, gameID, env string, item
 	return stale
 }
 
-// isBuiltinFamily 判断 key 是否属于自动生成家族（fn--/crud--/query--）。
+// isBuiltinFamily reports whether key belongs to an auto-generated family (fn--/crud--/query--).
 func isBuiltinFamily(key string) bool {
 	return strings.HasPrefix(key, "fn--") ||
 		strings.HasPrefix(key, "crud--") ||
@@ -422,10 +428,10 @@ func currentUser(c *gin.Context) string {
 	return ""
 }
 
-// Regenerate serves POST /component-templates/regenerate：
-// 扫描当前 scope 全部契约 → 生成/更新内置组件模板。
+// Regenerate serves POST /component-templates/regenerate:
+// scans all contracts in the current scope and generates/updates builtin component templates.
 func (h *Handler) Regenerate(c *gin.Context) {
-	// 从 FunctionContractModel 拉取当前 scope 的契约
+	// fetch the current scope contracts from FunctionContractModel
 	contracts, err := h.loadContracts(c)
 	if err != nil {
 		response.Error(c, err)

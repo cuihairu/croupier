@@ -88,7 +88,7 @@ func doMenuRequest(t *testing.T, r *gin.Engine, method, target, body string) (*h
 func TestMenuHandlerCRUDRoutes(t *testing.T) {
 	r, _ := newMenuTestRouter(t, "menu:create", "menu:read", "menu:update", "menu:delete", "menu:sort")
 
-	// POST /api/v1/menus → 201
+	// POST /api/v1/menus -> 201
 	rec, created := doMenuRequest(t, r, http.MethodPost, "/api/v1/menus",
 		`{"menuKey":"resource","labels":{"zh-CN":"资源管理","en-US":"Resource"},"icon":"DatabaseOutlined","sortOrder":1}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -98,12 +98,12 @@ func TestMenuHandlerCRUDRoutes(t *testing.T) {
 	require.True(t, ok)
 	idStr := strconv.FormatInt(int64(id), 10)
 
-	// 子菜单
+	// child menu
 	rec, _ = doMenuRequest(t, r, http.MethodPost, "/api/v1/menus",
 		`{"menuKey":"player","parentId":`+idStr+`,"labels":{"zh-CN":"玩家管理"}}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 
-	// GET /api/v1/menus → 树
+	// GET /api/v1/menus -> tree
 	rec, list := doMenuRequest(t, r, http.MethodGet, "/api/v1/menus", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	items, ok := list["items"].([]any)
@@ -114,21 +114,21 @@ func TestMenuHandlerCRUDRoutes(t *testing.T) {
 	require.Len(t, children, 1)
 	assert.Equal(t, "player", children[0].(map[string]any)["menuKey"])
 
-	// PUT /api/v1/menus/:id → 更新 icon
+	// PUT /api/v1/menus/:id -> update icon
 	rec, updated := doMenuRequest(t, r, http.MethodPut, "/api/v1/menus/"+idStr, `{"icon":"TeamOutlined"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "TeamOutlined", updated["icon"])
 
-	// PUT /api/v1/menus/:id/sort → 排序
+	// PUT /api/v1/menus/:id/sort -> sort
 	rec, sorted := doMenuRequest(t, r, http.MethodPut, "/api/v1/menus/"+idStr+"/sort", `{"sortOrder":7}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.EqualValues(t, 7, sorted["sortOrder"])
 
-	// DELETE /api/v1/menus/:id → 204
+	// DELETE /api/v1/menus/:id -> 204
 	rec, _ = doMenuRequest(t, r, http.MethodDelete, "/api/v1/menus/"+idStr, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 
-	// 删除后 GET → 空树
+	// GET after deletion -> empty tree
 	rec, list = doMenuRequest(t, r, http.MethodGet, "/api/v1/menus", "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	items, _ = list["items"].([]any)
@@ -138,14 +138,14 @@ func TestMenuHandlerCRUDRoutes(t *testing.T) {
 func TestMenuHandlerErrorShapes(t *testing.T) {
 	r, _ := newMenuTestRouter(t, "menu:create", "menu:read", "menu:update")
 
-	// 400：非法 key（统一错误对象 error/message）
+	// 400: invalid key (unified error object with error/message)
 	rec, payload := doMenuRequest(t, r, http.MethodPost, "/api/v1/menus",
 		`{"menuKey":"bad key!","labels":{"zh-CN":"x"}}`)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "bad_request", payload["error"])
 	assert.NotEmpty(t, payload["message"])
 
-	// 409：重复 key（先成功创建一次）
+	// 409: duplicate key (first create once successfully)
 	rec, payload = doMenuRequest(t, r, http.MethodPost, "/api/v1/menus",
 		`{"menuKey":"resource","labels":{"zh-CN":"资源管理"}}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -154,12 +154,12 @@ func TestMenuHandlerErrorShapes(t *testing.T) {
 	require.Equal(t, http.StatusConflict, rec.Code)
 	assert.Equal(t, "conflict", payload["error"])
 
-	// 404：更新不存在的菜单
+	// 404: update a menu that does not exist
 	rec, payload = doMenuRequest(t, r, http.MethodPut, "/api/v1/menus/424242", `{"icon":"X"}`)
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	assert.Equal(t, "not_found", payload["error"])
 
-	// 403：无 delete 权限
+	// 403: no delete permission
 	rec, payload = doMenuRequest(t, r, http.MethodDelete, "/api/v1/menus/1", "")
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Equal(t, "permission_denied", payload["error"])
@@ -171,7 +171,7 @@ func TestMenuHandlerErrorShapes(t *testing.T) {
 func TestMenuHandlerAccessibleRoute(t *testing.T) {
 	r, _ := newMenuTestRouter(t, "menu:create", "secret:read")
 
-	// 建一个需要 secret:read 的菜单（当前用户有）+ 一个无权限要求的
+	// create a menu requiring secret:read (the current user has it) and one with no permission requirement
 	rec, _ := doMenuRequest(t, r, http.MethodPost, "/api/v1/menus",
 		`{"menuKey":"gated","labels":{"zh-CN":"受限"},"permission":"secret:read"}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -196,32 +196,32 @@ func TestMenuHandlerMissingScope(t *testing.T) {
 	assert.True(t, strings.Contains(rec.Body.String(), "X-Game-ID"), rec.Body.String())
 }
 
-// 各写入口的 JSON bind 失败与 service 错误统一走 response.Error。
+// JSON bind failures and service errors at every write endpoint uniformly go through response.Error.
 func TestMenuHandlerBindAndServiceErrors(t *testing.T) {
 	r, _ := newMenuTestRouter(t, "menu:create", "menu:update", "menu:sort")
 
-	// Create：非法 JSON body → 400
+	// Create: invalid JSON body -> 400
 	rec, payload := doMenuRequest(t, r, http.MethodPost, "/api/v1/menus", `{"menuKey":`)
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	assert.Equal(t, "bad_request", payload["error"])
 
-	// Update：非法 JSON body → 400
+	// Update: invalid JSON body -> 400
 	rec, payload = doMenuRequest(t, r, http.MethodPut, "/api/v1/menus/1", `not-json`)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "bad_request", payload["error"])
 
-	// UpdateSort：非法 JSON body → 400
+	// UpdateSort: invalid JSON body -> 400
 	rec, payload = doMenuRequest(t, r, http.MethodPut, "/api/v1/menus/1/sort", `{`)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "bad_request", payload["error"])
 
-	// UpdateSort：service 错误（非数字 ID）→ 400
+	// UpdateSort: service error (non-numeric ID) -> 400
 	rec, payload = doMenuRequest(t, r, http.MethodPut, "/api/v1/menus/abc/sort", `{"sortOrder":1}`)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "bad_request", payload["error"])
 }
 
-// accessible 入口缺 scope → 400（登录期接口同受 scope 契约约束）。
+// the accessible endpoint without a scope -> 400 (login-time endpoints are subject to the same scope contract).
 func TestMenuHandlerAccessibleMissingScope(t *testing.T) {
 	r, _ := newMenuTestRouterWithScope(t, false)
 

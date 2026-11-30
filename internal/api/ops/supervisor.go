@@ -13,11 +13,12 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// defaultSupervisorLogMaxBytes 日志下载缺省 tail 上限（512KB）。
+// defaultSupervisorLogMaxBytes is the default tail limit for log downloads (512KB).
 const defaultSupervisorLogMaxBytes = 512 * 1024
 
-// supervisorStateString 把 proto ProcessState 映射为面板契约的小写状态串。
-// 闭集映射，未知值显式落 unknown（proto 加新枚举时此处同步）。
+// supervisorStateString maps proto ProcessState to the panel contract's lowercase status
+// string. The mapping is closed-set; unknown values explicitly fall to unknown (update
+// this when new proto enum values are added).
 func supervisorStateString(s opsv1.ProcessState) string {
 	switch s {
 	case opsv1.ProcessState_PROCESS_STATE_RUNNING:
@@ -39,8 +40,9 @@ func supervisorStateString(s opsv1.ProcessState) string {
 	}
 }
 
-// summarizeSupervised 聚合状态灯：任一 FAILED/BROKEN → error；其余存在非
-// RUNNING 或带超限标记 → warn；空集/全 RUNNING 无标记 → ok。
+// summarizeSupervised computes the aggregate status light: any FAILED/BROKEN → error;
+// otherwise any non-RUNNING state or an over-limit flag → warn; empty set or all
+// RUNNING with no flags → ok.
 func summarizeSupervised(procs []*opsv1.SupervisedProcessSnapshot) OpsSupervisorSummary {
 	summary := OpsSupervisorSummary{Status: "ok", Total: len(procs)}
 	if len(procs) == 0 {
@@ -69,7 +71,7 @@ func summarizeSupervised(procs []*opsv1.SupervisedProcessSnapshot) OpsSupervisor
 	return summary
 }
 
-// supervisedProcessFromSnapshot 把 wire 快照转为面板 DTO（flags 拷贝，防别名）。
+// supervisedProcessFromSnapshot converts a wire snapshot to a panel DTO (flags copied to prevent aliasing).
 func supervisedProcessFromSnapshot(snap *opsv1.SupervisedProcessSnapshot) OpsSupervisedProcess {
 	out := OpsSupervisedProcess{
 		Name:               snap.Name,
@@ -98,9 +100,9 @@ func supervisedProcessFromSnapshot(snap *opsv1.SupervisedProcessSnapshot) OpsSup
 	return out
 }
 
-// agentSupervisorFromEntry 从最新 metrics 上报构建 supervisor 视图。
-// agent 从未上报（无 entry）时返回空 processes + ok 汇总——面板以
-// timestamp 缺失/陈旧判断数据新鲜度，不在此处硬 404。
+// agentSupervisorFromEntry builds the supervisor view from the latest metrics report.
+// If the agent has never reported (no entry), return empty processes + ok summary — the
+// panel judges data freshness from a missing/stale timestamp; no hard 404 here.
 func agentSupervisorFromEntry(agentID string, entry *registry.MetricsEntry) *OpsAgentSupervisorResponse {
 	resp := &OpsAgentSupervisorResponse{
 		AgentID:   agentID,
@@ -132,8 +134,8 @@ func opsAgentSupervisor(ctx context.Context, svcCtx *svc.ServiceContext, req *Op
 	return agentSupervisorFromEntry(req.AgentID, entry), nil
 }
 
-// supervisorEventFromProto 把 wire 事件转为面板 DTO（时间戳走统一格式化，
-// 0 值时间输出空串）。
+// supervisorEventFromProto converts a wire event to a panel DTO (timestamps use the
+// unified formatter; a zero timestamp yields an empty string).
 func supervisorEventFromProto(ev *opsv1.SupervisorEvent) OpsSupervisorEvent {
 	out := OpsSupervisorEvent{
 		Seq:          ev.Seq,
@@ -185,9 +187,9 @@ func opsAgentSupervisorEvents(ctx context.Context, svcCtx *svc.ServiceContext, r
 	return resp, nil
 }
 
-// opsAgentSupervisorLog 代理拉取 agent 本地事件日志文件（tail 截断）。响应
-// 走文件下载而非 JSON envelope（CLAUDE.md API 契约显式豁免类）。agent 会话
-// 不存在时返回 404 语义错误。
+// opsAgentSupervisorLog proxies fetching the agent's local event log file (tail-truncated).
+// The response goes out as a file download rather than a JSON envelope (an explicit
+// exception in the CLAUDE.md API contract). A missing agent session returns a 404 semantic error.
 func opsAgentSupervisorLog(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsAgentSupervisorLogRequest) (*opsv1.GetSupervisorLogResponse, error) {
 	if err := NewAgentService(svcCtx).requireAgentScope(ctx, req.AgentID); err != nil {
 		return nil, err
@@ -207,9 +209,10 @@ func opsAgentSupervisorLog(ctx context.Context, svcCtx *svc.ServiceContext, req 
 	return wrapper.GetSupervisorLog(ctx, &opsv1.GetSupervisorLogRequest{MaxBytes: int32(maxBytes)})
 }
 
-// attachSupervisorSummaries 给 agent 列表逐项补 supervisor 聚合灯（零额外
-// 请求：数据来自 MetricsStore 最新一报的 SupervisedProcesses）。store 为空
-// 或该 agent 无上报时字段保持 nil，前端展示「-」。
+// attachSupervisorSummaries adds the supervisor aggregate light to each agent in the
+// list (zero extra requests: data comes from the latest MetricsStore report's
+// SupervisedProcesses). The field stays nil when the store is empty or the agent has
+// not reported, and the frontend shows "-".
 func attachSupervisorSummaries(svcCtx *svc.ServiceContext, agents []OpsAgentInfo) {
 	if svcCtx == nil || svcCtx.MetricsStore == nil || len(agents) == 0 {
 		return

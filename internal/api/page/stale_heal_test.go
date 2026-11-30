@@ -23,10 +23,11 @@ func healCtx() context.Context {
 	return svc.WithGameScope(context.Background(), svc.GameScope{GameID: "demo-game", Env: "development"})
 }
 
-// TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes：契约漂移
-// （uid→player_id rename）属语义判断，系统愈合默认只落提案：不同步草稿、
-// 不发布、stale 保持可见；用户在编辑器带发布权限一键同步后自动接续发布，
-// stale 清零；二轮扫描幂等。
+// TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes: contract drift
+// (uid→player_id rename) is a semantic judgment; automatic healing leaves a
+// proposal by default: no draft sync, no publish, stale stays visible. After a
+// one-click sync in the editor with publish permission, publishing resumes and
+// stale is cleared; a second scan is a no-op.
 func TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	db := service.svcCtx.DB
@@ -42,7 +43,7 @@ func TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes(t *testing.T) {
 	require.NoError(t, err)
 	pageKey := published.PageKey
 
-	// v2 漂移：uid → player_id（发布页 stale）
+	// v2 drift: uid → player_id (published page goes stale)
 	rebuildFunctionContract(t, db, ctx, functionID, syncGiftMeta(
 		`{"type":"object","properties":{"player_id":{"type":"string"},"count":{"type":"integer"}},"required":["player_id","count"]}`,
 	))
@@ -62,7 +63,7 @@ func TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes(t *testing.T) {
 	require.NoError(t, err, "rename 漂移必须留下待人工审核的提案")
 	assert.Contains(t, string(proposal.PageSpec), "/player_id", "提案必须携带 rename 推断结果")
 
-	// 用户一键同步（ctx 具备 publish 权限）→ 自动接续发布，stale 清零
+	// One-click user sync (ctx has publish permission) → publishing resumes automatically, stale cleared
 	rev := pageAfter.DraftRevision
 	syncResp, err := service.SyncSelectors(ctx, &PageSyncSelectorsRequest{PageKey: pageKey, DraftRevision: &rev})
 	require.NoError(t, err)
@@ -71,7 +72,7 @@ func TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, service.bindingFreshnessForPublishedDraft(healCtx(), pagePublished), "sync+auto publish must clear stale")
 
-	// 幂等：二轮扫描无变化不得再 bump revision（护栏）。
+	// Idempotence: a second scan with no changes must not bump the revision again (guardrail).
 	revAfter := pagePublished.DraftRevision
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{})
 	pageAgain, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
@@ -79,8 +80,9 @@ func TestStaleHeal_RenameProposesOnlyThenUserAutoPublishes(t *testing.T) {
 	assert.Equal(t, revAfter, pageAgain.DraftRevision, "second round must be a no-op")
 }
 
-// TestStaleHeal_LeavesManualRequiredAlone：新 schema 存在 selector 无法
-// 自动映射的 required 字段时，愈合循环不得自动发布（stale 保留给编辑器）。
+// TestStaleHeal_LeavesManualRequiredAlone: when the new schema has a required
+// field that selectors cannot map automatically, the healing loop must not
+// auto-publish (stale stays visible in the editor).
 func TestStaleHeal_LeavesManualRequiredAlone(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	db := service.svcCtx.DB
@@ -96,7 +98,7 @@ func TestStaleHeal_LeavesManualRequiredAlone(t *testing.T) {
 	require.NoError(t, err)
 	pageKey := published.PageKey
 
-	// v2：uid 消失，新 required couponCode 无同名表单字段可映射
+	// v2: uid is gone; the new required couponCode has no same-named form field to map to
 	rebuildFunctionContract(t, db, ctx, functionID, reg.FunctionMeta{
 		Enabled:      true,
 		Version:      "1.0.0",
@@ -109,7 +111,7 @@ func TestStaleHeal_LeavesManualRequiredAlone(t *testing.T) {
 
 	after, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(healCtx(), "demo-game", "development", pageKey)
 	require.NoError(t, err)
-	// 底线：绝不自动发布——published 快照仍指向旧版本，stale 必须持续可见
+	// Bottom line: never auto-publish — the published snapshot still points to the old version, so stale must stay visible
 	stale := service.bindingFreshnessForPublishedDraft(healCtx(), after)
 	require.NotEmpty(t, stale, "manual-required drift must never be healed silently")
 	var hasRequired bool
@@ -136,14 +138,17 @@ func TestStaleHeal_LoopLifecycle(t *testing.T) {
 		t.Fatal("loop must exit on ctx cancel")
 	}
 	var nilSvc *Service
-	nilSvc.StartStaleHealLoop(healCtx(), time.Second, healStaleOptions{}) // 不得 panic
+	nilSvc.StartStaleHealLoop(healCtx(), time.Second, healStaleOptions{}) // must not panic
 }
 
-// TestStaleHeal_MultiGameHealsAcrossGameDBs（U1）：分库模式 page_specs 在
-// game 库、meta 库无行——旧实现在 meta 直查得零 scope 静默跳过，愈合永不
-// 执行。修复后 scope 从 game_envs 绑定枚举，页级查询经 Router 落到 game 库：
-// 默认只把提案写进 game 库（人工草稿不动），显式自动发布时独立修订同样
-// 落在 game 库并清零 stale。
+// TestStaleHeal_MultiGameHealsAcrossGameDBs (U1): in multi-DB mode, page_specs
+// live in the game DB with no rows in the meta DB — the old implementation
+// queried meta directly, got zero scopes, and silently skipped, so healing
+// never ran. After the fix, scopes are enumerated from game_envs bindings and
+// page queries go through Router to the game DB: by default only the proposal
+// is written to the game DB (the manual draft is untouched); with explicit
+// auto-publish, the separate revision likewise lands in the game DB and stale
+// is cleared.
 func TestStaleHeal_MultiGameHealsAcrossGameDBs(t *testing.T) {
 	service, gctx, _ := newPageTestService(t, "pages:edit", "pages:publish", "pages:read")
 	metaDB := service.svcCtx.DB
@@ -162,12 +167,12 @@ func TestStaleHeal_MultiGameHealsAcrossGameDBs(t *testing.T) {
 		MigrateGame: func(_ context.Context, db *gorm.DB) error { return model.AutoMigrateGame(db) },
 	}, metaDB)
 
-	// meta 侧登记绑定（分库 scope 枚举源）
+	// Register the binding on the meta side (source for scope enumeration in multi-DB mode)
 	require.NoError(t, model.NewGameModel(metaDB).AddEnvBinding(gctx, "demo-game", "development", "game_demo_development", "", ""))
 
-	// game 库内播种：发布 gift.send 页 → 契约漂移（uid→player_id rename）。
-	// seedCtx 与 heal 循环同构（scope + dbctx game 库覆盖），播种与断言都
-	// 经它落到 game 库。
+	// Seed inside the game DB: publish the gift.send page → contract drift
+	// (uid→player_id rename). seedCtx is isomorphic to the heal loop (scope +
+	// dbctx game DB override), so both seeding and assertions land in the game DB.
 	seedCtx, err := service.scopeDBContext(gctx, "demo-game", "development")
 	require.NoError(t, err)
 	_, gdb, err := service.svcCtx.Router.Resolve(gctx, "demo-game", "development")
@@ -191,7 +196,7 @@ func TestStaleHeal_MultiGameHealsAcrossGameDBs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, service.bindingFreshnessForPublishedDraft(seedCtx, pageBefore), "seeded drift must be stale before heal")
 
-	// 默认路径：提案必须写进 game 库，草稿与发布快照不动。
+	// Default path: the proposal must be written to the game DB; draft and published snapshot stay unchanged.
 	service.healStalePublishedPagesOnce(context.Background(), healStaleOptions{})
 	pageAfter, err := service.svcCtx.PageSpecModel.FindByScopeAndPageKey(seedCtx, "demo-game", "development", pageKey)
 	require.NoError(t, err)
@@ -201,8 +206,9 @@ func TestStaleHeal_MultiGameHealsAcrossGameDBs(t *testing.T) {
 	require.NoError(t, err, "分库模式下提案必须落在 game 库")
 	assert.Contains(t, string(proposal.PageSpec), "/player_id")
 
-	// 显式自动发布（安全漂移）：独立修订落在 game 库并清零 stale。
-	// 先把 rename 换成 heal-safe 的 removed+kept 漂移。
+	// Explicit auto-publish (safe drift): the separate revision lands in the game
+	// DB and stale is cleared. First swap the rename for a heal-safe removed+kept
+	// drift.
 	rebuildFunctionContract(t, gdb, gctx, functionID, syncGiftMeta(
 		`{"type":"object","properties":{"count":{"type":"integer"}},"required":["count"]}`,
 	))
@@ -213,7 +219,7 @@ func TestStaleHeal_MultiGameHealsAcrossGameDBs(t *testing.T) {
 	assert.Empty(t, service.bindingFreshnessForPublishedDraft(seedCtx, pagePublished), "自动发布后 stale 必须清零")
 }
 
-// 单库路径不回归：Router 为 nil 时仍从 page_specs 枚举 scope（含多 scope）。
+// Single-DB path does not regress: with a nil Router, scopes (including multiple ones) are still enumerated from page_specs.
 func TestStaleHealScopes_SingleDBEnumeratesFromPageSpecs(t *testing.T) {
 	service, _, _ := newPageTestService(t, "pages:edit")
 	db := service.svcCtx.DB

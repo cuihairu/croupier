@@ -1,12 +1,13 @@
-// 覆盖目标（coverage final）：
-//  1. Service.resolveLastLoginAt：admin 无 last_login_at 且 audit_records 无
-//     成功登录记录 → MAX(timestamp) 为 NULL，回退空串（service.go:98）。
-//  2. Service.GetUserGames：games 表出现 TrimSpace 后同 ID 的两条记录
-//     （唯一索引按原文判重，业务键按 TrimSpace 判重）→ 第二条被去重跳过
-//     （service.go:181）。
-//  3. Service.ChangePassword：旧密码校验通过后 FindByUsername 失败
-//     （service.go:276）——用计数 query 回调只在第 2 次 admins 查询注错，
-//     复现「ValidatePassword 内部查询成功、外层查询失败」的窗口。
+// Coverage targets (coverage final):
+//  1. Service.resolveLastLoginAt: admin has no last_login_at and audit_records has no
+//     successful login → MAX(timestamp) is NULL, falls back to an empty string (service.go:98).
+//  2. Service.GetUserGames: the games table contains two records with the same ID after
+//     TrimSpace (the unique index dedupes on the raw value, the business key dedupes on
+//     TrimSpace) → the second record is skipped by dedup (service.go:181).
+//  3. Service.ChangePassword: FindByUsername fails after the old password validates
+//     (service.go:276) — a counting query callback injects an error only on the second
+//     admins query, reproducing the window where "ValidatePassword's internal query
+//     succeeds but the outer query fails".
 package profile
 
 import (
@@ -26,12 +27,13 @@ import (
 func TestGetProfile_LastLoginAtEmptyWithoutAuditRecords(t *testing.T) {
 	db := setupTestDB(t)
 	createTestAdminWithRole(t, db, "nologin-user", "pw123456", "admin")
-	// 空结果集时 MAX(timestamp) 为 NULL，Scan 报错走 err 分支；这里补一条
-	// timestamp 为空串的原始行，让 MAX 返回 '' 且扫描成功，覆盖 last==""
-	// 分支（sqlite 动态类型允许 datetime 列存 ''）。audit_records 是全包共享
-	// 库且不被 setupTestDB 清表，其他用例的 seedAuditLogin 会留下
-	// chain_sequence=1 的行；-shuffle=on 下本用例可能后跑，必须先清表否则
-	// UNIQUE(chain_sequence) 冲突（CI 实证 2026-11-12）。
+	// With an empty result set MAX(timestamp) is NULL, Scan fails and takes the err
+	// branch; here we add a raw row with an empty-string timestamp so MAX returns ''
+	// and the scan succeeds, covering the last=="" branch (SQLite's dynamic typing
+	// allows a '' in a datetime column). audit_records is a shared per-package database
+	// not cleared by setupTestDB; other cases' seedAuditLogin leaves rows with
+	// chain_sequence=1. With -shuffle=on this case may run later, so the table must be
+	// cleared first or UNIQUE(chain_sequence) collides (observed in CI on 2026-11-12).
 	db.Exec("DELETE FROM audit_records")
 	require.NoError(t, db.Exec(`INSERT INTO audit_records
 		(event_type, category, severity, outcome, actor_id, chain_hash, chain_sequence, created_at, timestamp)
@@ -41,7 +43,7 @@ func TestGetProfile_LastLoginAtEmptyWithoutAuditRecords(t *testing.T) {
 
 	resp, err := svc.GetProfile(context.Background(), "nologin-user")
 	require.NoError(t, err)
-	// 审计表无可用时间戳 → 空串兜底。
+	// No usable timestamp in the audit table → empty-string fallback.
 	assert.Equal(t, "", resp.LastLoginAt)
 }
 
@@ -49,8 +51,9 @@ func TestGetUserGames_DuplicateGameIDDeduped(t *testing.T) {
 	db := setupTestDB(t)
 	createTestAdminWithRole(t, db, "dupgame-admin", "pw123456", "admin")
 
-	// GameID 唯一索引按原文判重：前导空格绕过索引，业务键 TrimSpace 后相同。
-	// AliasName 同为唯一索引，需各自显式赋不同值避免空串冲突。
+	// The GameID unique index dedupes on the raw value: a leading space bypasses the
+	// index while the business key is identical after TrimSpace. AliasName is also
+	// uniquely indexed, so assign distinct explicit values to avoid an empty-string collision.
 	g1 := &model.Game{GameID: "dupgame", Name: "Dup A", AliasName: "dup-a"}
 	g2 := &model.Game{GameID: " dupgame", Name: "Dup B", AliasName: "dup-b"}
 	require.NoError(t, db.Create(g1).Error)
@@ -73,11 +76,11 @@ func TestGetUserGames_DuplicateGameIDDeduped(t *testing.T) {
 	assert.Equal(t, 1, found, "TrimSpace 后同 GameID 的游戏应去重为一条")
 }
 
-// profileCovSchemaCache 供语句表名解析缓存复用。
+// profileCovSchemaCache is reused for statement table-name resolution caching.
 var profileCovSchemaCache = &sync.Map{}
 
-// profileCovTable 解析当前语句操作的物理表（显式 Table 优先，其次
-// Model/Dest 的 schema）。
+// profileCovTable resolves the physical table targeted by the current statement
+// (explicit Table first, then Model/Dest schema).
 func profileCovTable(tx *gorm.DB) string {
 	if tx.Statement == nil {
 		return ""
@@ -97,7 +100,7 @@ func profileCovTable(tx *gorm.DB) string {
 }
 
 func TestChangePassword_FindByUsernameFailsAfterValidation(t *testing.T) {
-	// 独立内存库 + 回调注入，不影响共享测试库。
+	// Independent in-memory database + callback injection, does not affect the shared test database.
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, model.AutoMigrate(db))
@@ -107,8 +110,8 @@ func TestChangePassword_FindByUsernameFailsAfterValidation(t *testing.T) {
 	admin := &model.Admin{Username: "chpw-user", Nickname: "CHPW", Status: 1}
 	require.NoError(t, adminModel.Create(ctx, admin, "oldpass123"))
 
-	// admins 查询计数：第 1 次（ValidatePassword 内部）成功，第 2 次
-	//（ChangePassword 外层）注入失败。
+	// Count admins queries: the first (inside ValidatePassword) succeeds, the second
+	// (outer ChangePassword query) gets an injected failure.
 	var adminQueries int
 	require.NoError(t, db.Callback().Query().Before("gorm:query").
 		Register("profile_cov:second_admin_query_fails", func(tx *gorm.DB) {

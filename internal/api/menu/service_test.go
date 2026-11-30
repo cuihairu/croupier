@@ -122,30 +122,30 @@ func TestMenuCreateAndListTree(t *testing.T) {
 func TestMenuCreateValidation(t *testing.T) {
 	service, ctx := newMenuTestService(t, "menu:create")
 
-	// 非法 key
+	// invalid key
 	_, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "1bad key", Labels: menuLabels()})
 	assert.Error(t, err)
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "", Labels: menuLabels()})
 	assert.Error(t, err)
 
-	// labels 全空
+	// labels all empty
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "resource"})
 	assert.Error(t, err)
 
-	// 合法创建
+	// valid create
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "resource", Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// 重复 key → conflict
+	// duplicate key -> conflict
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "resource", Labels: menuLabels()})
 	assert.Error(t, err)
 
-	// 父菜单不存在
+	// parent menu does not exist
 	badParent := int64(99999)
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "player", ParentID: &badParent, Labels: menuLabels()})
 	assert.Error(t, err)
 
-	// IsVisible 显式 false
+	// IsVisible explicitly false
 	hidden, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "hidden", Labels: menuLabels(), IsVisible: ptrBool(false)})
 	require.NoError(t, err)
 	assert.False(t, hidden.IsVisible)
@@ -164,26 +164,26 @@ func TestMenuUpdatePartial(t *testing.T) {
 	assert.Equal(t, "resource", updated.MenuKey, "未提供字段保持不变")
 	assert.Equal(t, map[string]string{"zh-CN": "资源管理", "en-US": "Resource"}, map[string]string(updated.Labels))
 
-	// 改 key
+	// change key
 	newKey := "resource2"
 	updated, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(created.ID), MenuKey: &newKey})
 	require.NoError(t, err)
 	assert.Equal(t, "resource2", updated.MenuKey)
 
-	// 改 key 冲突
+	// change key conflicts with existing
 	other, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "operation", Labels: menuLabels()})
 	require.NoError(t, err)
 	conflictKey := "operation"
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(created.ID), MenuKey: &conflictKey})
 	assert.Error(t, err)
 
-	// 移到根（ParentID=0）
+	// move to root (ParentID=0)
 	root := int64(0)
 	moved, err := service.Update(ctx, &UpdateMenuRequest{ID: formatID(other.ID), ParentID: &root})
 	require.NoError(t, err)
 	assert.Nil(t, moved.ParentID)
 
-	// 菜单不存在
+	// menu does not exist
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: "99999"})
 	assert.Error(t, err)
 }
@@ -198,11 +198,11 @@ func TestMenuUpdateCycleRejected(t *testing.T) {
 	grandchild, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "leaderboard", ParentID: &child.ID, Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// 把祖先移到自己子孙下 → 环
+	// moving an ancestor under its own descendant -> cycle
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(root.ID), ParentID: &grandchild.ID})
 	assert.Error(t, err, "moving root under its own descendant must be rejected")
 
-	// 自环
+	// self-cycle
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(root.ID), ParentID: &root.ID})
 	assert.Error(t, err)
 }
@@ -227,7 +227,7 @@ func TestMenuDeleteCascadesDescendants(t *testing.T) {
 	}
 	assert.Equal(t, []string{"operation"}, keys, "descendants removed, unrelated kept")
 
-	// 再删一次 → not found
+	// delete again -> not found
 	err = service.Delete(ctx, &UpdateMenuRequest{ID: formatID(root.ID)})
 	assert.Error(t, err)
 }
@@ -259,7 +259,7 @@ func TestMenuScopeIsolation(t *testing.T) {
 }
 
 func TestMenuPermissionDenied(t *testing.T) {
-	service, ctx := newMenuTestService(t, "menu:read") // 无 create 权限
+	service, ctx := newMenuTestService(t, "menu:read") // no create permission
 
 	_, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "resource", Labels: menuLabels()})
 	assert.Error(t, err, "无 menu:create 权限应被拒绝")
@@ -280,10 +280,10 @@ func TestMenuMissingScope(t *testing.T) {
 func TestMenuAccessiblePermissionFiltering(t *testing.T) {
 	service, ctx := newMenuTestService(t, "menu:create", "resource:read", "order:read")
 
-	// 结构：resource(需 resource:read) → player(需 player:read，用户无)
-	//                       → order(需 order:read，用户有)
-	//       operation(无权限要求，所有人可见)
-	//       secret(需 secret:read，用户无；隐藏分支)
+	// structure: resource(needs resource:read) -> player(needs player:read, user lacks)
+	//                       -> order(needs order:read, user has)
+	//       operation(no permission requirement, visible to everyone)
+	//       secret(needs secret:read, user lacks; hidden branch)
 	resource, err := service.Create(ctx, &CreateMenuRequest{
 		MenuKey: "resource", Labels: menuLabels(), Permission: "resource:read",
 	})
@@ -306,7 +306,7 @@ func TestMenuAccessiblePermissionFiltering(t *testing.T) {
 	keys := menuTreeKeys(resp.Items)
 	assert.Equal(t, []string{"resource", "operation"}, keys, "受限分支与无权限分支整体隐藏")
 
-	// resource 下只有 order 可见（player 被 player:read 过滤）
+	// only order visible under resource (player filtered out by player:read)
 	require.Len(t, resp.Items[0].Children, 1)
 	assert.Equal(t, "order", resp.Items[0].Children[0].MenuKey)
 }
@@ -314,7 +314,7 @@ func TestMenuAccessiblePermissionFiltering(t *testing.T) {
 func TestMenuAccessibleInheritsParentPermission(t *testing.T) {
 	service, ctx := newMenuTestService(t, "menu:create", "resource:read")
 
-	// 父有权限要求且用户持有；子自身无权限字段 → 继承父级可见
+	// parent has a permission requirement the user holds; child has none -> inherits parent visibility
 	root, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "resource", Labels: menuLabels(), Permission: "resource:read"})
 	require.NoError(t, err)
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "player", ParentID: &root.ID, Labels: menuLabels()})
@@ -335,14 +335,14 @@ func TestMenuAccessibleHidesInvisible(t *testing.T) {
 	child, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "player", ParentID: &root.ID, Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// 根不可见 → 整支隐藏
+	// root invisible -> entire branch hidden
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(root.ID), IsVisible: ptrBool(false)})
 	require.NoError(t, err)
 	resp, err := service.Accessible(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, resp.Items)
 
-	// 根可见、子不可见 → 只隐藏子
+	// root visible, child invisible -> only child hidden
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(root.ID), IsVisible: ptrBool(true)})
 	require.NoError(t, err)
 	_, err = service.Update(ctx, &UpdateMenuRequest{ID: formatID(child.ID), IsVisible: ptrBool(false)})
@@ -365,7 +365,7 @@ func TestMenuAccessibleAdminSeesAll(t *testing.T) {
 }
 
 func TestMenuAccessibleNoPermissionUserSeesUngated(t *testing.T) {
-	// 创建者带全部权限；查询者无任何角色权限
+	// creator has all permissions; querying user has none
 	service, ctx := newMenuTestService(t, "menu:create")
 
 	_, err := service.Create(ctx, &CreateMenuRequest{MenuKey: "gated", Labels: menuLabels(), Permission: "secret:read"})
@@ -388,7 +388,7 @@ func TestMenuDeleteClearsPageReferences(t *testing.T) {
 	_, err = service.Create(ctx, &CreateMenuRequest{MenuKey: "player", ParentID: &root.ID, Labels: menuLabels()})
 	require.NoError(t, err)
 
-	// 两个页面分别挂到父/子菜单
+	// attach two pages to the parent/child menus
 	pageModel := service.svcCtx.PageSpecModel
 	for _, key := range []string{"resource--player", "resource--order"} {
 		page := &model.PageSpec{
@@ -405,7 +405,7 @@ func TestMenuDeleteClearsPageReferences(t *testing.T) {
 	require.NoError(t, pageModel.UpdateMenuID(ctx, "demo-game", "development", "resource--player", &rootMenuID))
 	require.NoError(t, pageModel.UpdateMenuID(ctx, "demo-game", "development", "resource--order", &childMenu.ID))
 
-	// 删除父菜单（级联子菜单）→ 页面引用全部解除
+	// delete parent menu (children cascade) -> all page references cleared
 	require.NoError(t, service.Delete(ctx, &UpdateMenuRequest{ID: formatID(root.ID)}))
 
 	for _, key := range []string{"resource--player", "resource--order"} {

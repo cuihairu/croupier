@@ -11,23 +11,25 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SUI-033 验收：发布前验证变体与当前契约——
-//  1. 变体引用的契约字段被删除/改名后，发布与版本化回滚预检必须以
-//     form_variant_contract_stale 定位到受影响变体（草稿 schema 冻结在
-//     旧形态，只有对照当前契约才能发现漂移）；
-//  2. 保存/预览路径（publish=false）不跑契约新鲜度——草稿允许滞后，
-//     重新生成才是变体同步的正规路径（stale-draft 模型边界）。
+// SUI-033 acceptance: validate variants against the current contract before publishing —
+//  1. Once a contract field referenced by a variant is deleted or renamed, publish
+//     and versioned rollback preflight must identify the affected variant with
+//     form_variant_contract_stale (the draft schema is frozen in its old shape,
+//     so drift can only be detected by comparing against the current contract);
+//  2. The save/preview path (publish=false) does not check contract freshness —
+//     drafts may lag, and regeneration is the canonical way to sync variants
+//     (the stale-draft model boundary).
 //
-// 变体 key 冲突 / defaultVariant 不可解析 / 非法覆盖键的定位错误在
-// spec 包单测覆盖（form_validation_variants_test.go），此处走服务级
-// 全链路（SaveDraft → Publish → 回滚预检）。
+// Variant key conflicts, unresolvable defaultVariant and illegal override keys are
+// covered by unit tests in the spec package (form_validation_variants_test.go);
+// this file exercises the full service path (SaveDraft → Publish → rollback preflight).
 
 const banContractSchemaWithKeyword = `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"},"keyword":{"type":"string"}},"required":["playerId","reason"]}`
 
 const banContractSchemaWithoutKeyword = `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"}},"required":["playerId","reason"]}`
 
-// staleVariantBanForm 的 compact 变体引用 keyword——契约删除该字段后
-// 该变体即过期（受影响变体名 = compact）。
+// The compact variant in staleVariantBanForm references keyword — once the contract
+// removes that field, the variant becomes stale (affected variant name = compact).
 func staleVariantBanForm() *spec.FormPresentationSpec {
 	form := spec.DefaultFormPresentation(spec.JSONSchema(banContractSchemaWithKeyword))
 	form.Fields = []spec.FormFieldSpec{
@@ -51,9 +53,9 @@ func staleVariantBanForm() *spec.FormPresentationSpec {
 	return form
 }
 
-// staleVariantBanBindings 的 selector 覆盖契约全部 required 字段
-// （playerId/reason，改名前后都在契约里），保证发布/回滚预检失败时唯一
-// 差异来源是变体契约新鲜度而非 selector。
+// The selectors in staleVariantBanBindings cover all contract required fields
+// (playerId/reason, present before and after the rename), so the only difference
+// when publish/rollback preflight fails is variant contract freshness, not selectors.
 func staleVariantBanBindings() []spec.PageFunctionBinding {
 	return []spec.PageFunctionBinding{
 		{
@@ -118,14 +120,14 @@ func TestPublishRejectsStaleVariantAgainstCurrentContract(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read", "pages:publish")
 	gameID, env := "demo-game", "development"
 
-	// 契约仍含 keyword：保存 + 发布全绿。
+	// Contract still has keyword: save + publish all green.
 	rebuildBanContract(t, service, ctx, "1.0.0", banContractSchemaWithKeyword)
 	rev := saveStaleVariantDraft(t, service, ctx, 0)
 	_, err := service.Publish(ctx, &PagePublishRequest{PageKey: "player.ban", DraftRevision: &rev})
 	require.NoError(t, err)
 
-	// 契约删除 keyword（改名场景同形态）：草稿 schema 冻结旧形态，
-	// 保存/预览不报（stale-draft 模型），发布必须定位受影响变体。
+	// Contract drops keyword (same shape as a rename): the draft schema stays frozen,
+	// save/preview does not report (stale-draft model), but publish must identify the affected variant.
 	rebuildBanContract(t, service, ctx, "1.1.0", banContractSchemaWithoutKeyword)
 
 	draft, err := service.GetDraft(ctx, &PageDraftRequest{PageKey: "player.ban"})
@@ -151,7 +153,7 @@ func TestPublishRejectsStaleVariantAgainstCurrentContract(t *testing.T) {
 
 	_, err = service.Publish(ctx, &PagePublishRequest{PageKey: "player.ban", DraftRevision: &rev})
 	require.Error(t, err)
-	// details map 按 field→message 组织：定位路径 + 受影响变体名都在。
+	// The details map is organized field→message: both the locating path and the affected variant name are present.
 	assert.Contains(t, err.Error(), "operation.form.variants[1].fields[2].key")
 	assert.Contains(t, err.Error(), `variant "compact"`)
 }
@@ -160,17 +162,18 @@ func TestVersioningRollbackPreflightRejectsStaleVariant(t *testing.T) {
 	service, ctx, _ := newPageTestService(t, "pages:edit", "pages:read", "pages:publish")
 	gameID, env := "demo-game", "development"
 
-	// 发布带变体的 v1（契约含 keyword，回滚目标快照合法）。
+	// Publish v1 with the variant (the contract still has keyword, so the rollback target snapshot is valid).
 	rebuildBanContract(t, service, ctx, "1.0.0", banContractSchemaWithKeyword)
 	rev := saveStaleVariantDraft(t, service, ctx, 0)
 	_, err := service.Publish(ctx, &PagePublishRequest{PageKey: "player.ban", DraftRevision: &rev})
 	require.NoError(t, err)
 
-	// 回滚预检在契约未变时通过。
+	// Rollback preflight passes when the contract is unchanged.
 	require.NoError(t, service.ValidateVersioningRollbackTarget(ctx, gameID, env, "player.ban", rev))
 
-	// 契约删除 keyword 后：快照里的变体指向已删除字段，回滚预检必须
-	// 拒绝并暴露受影响变体——否则回滚会复活过期呈现。
+	// After the contract drops keyword, the variant in the snapshot points at a deleted
+	// field; rollback preflight must reject and name the affected variant — otherwise
+	// rollback would revive stale presentation.
 	rebuildBanContract(t, service, ctx, "1.1.0", banContractSchemaWithoutKeyword)
 	err = service.ValidateVersioningRollbackTarget(ctx, gameID, env, "player.ban", rev)
 	require.Error(t, err)
@@ -178,7 +181,7 @@ func TestVersioningRollbackPreflightRejectsStaleVariant(t *testing.T) {
 	assert.True(t, strings.Contains(err.Error(), `variant "compact"`),
 		"rollback preflight must name the affected variant, got %v", err)
 
-	// 契约恢复 keyword（字段改名回原形）后同一快照重新可回滚。
+	// After the contract restores keyword (field renamed back to its original form), the same snapshot becomes rollback-eligible again.
 	rebuildBanContract(t, service, ctx, "1.2.0", banContractSchemaWithKeyword)
 	require.NoError(t, service.ValidateVersioningRollbackTarget(ctx, gameID, env, "player.ban", rev))
 }

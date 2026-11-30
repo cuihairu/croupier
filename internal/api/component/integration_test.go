@@ -18,7 +18,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// V4-6 集成测试：契约→生成模板→CRUD API→模板结构断言（round-trip）。
+// V4-6 integration test: contracts -> generated templates -> CRUD API -> template structure assertions (round-trip).
 
 var v4Seq int
 
@@ -63,14 +63,14 @@ func TestV4_GenerateAndCRUDRoundTrip(t *testing.T) {
 	)
 	ctx := context.Background()
 
-	// 1. 从契约生成内置模板
+	// 1. Generate built-in templates from contracts
 	contracts, err := h.loadContractsForTest(ctx, "demo", "dev")
 	require.NoError(t, err)
 	require.NotEmpty(t, contracts)
 
 	require.NoError(t, h.RegenerateFromContracts(ctx, contracts))
 
-	// 2. 验证单函数模板
+	// 2. Verify the single-function template
 	tpls, total, err := h.model.List(ctx, model.ComponentTemplateListOptions{})
 	require.NoError(t, err)
 	assert.True(t, total >= 5, "至少 5 个模板（5 函数 + CRUD 组合），got %d", total)
@@ -85,7 +85,7 @@ func TestV4_GenerateAndCRUDRoundTrip(t *testing.T) {
 	assert.Equal(t, "table", extractViewFromTree(string(playerListTpl.Tree)))
 	assert.Contains(t, string(playerListTpl.RequiredFunctions), "player.list")
 
-	// 3. 验证 CRUD 组合模板
+	// 3. Verify the CRUD composition template
 	var crudTpl *model.ComponentTemplate
 	for i := range tpls {
 		if tpls[i].Key == "crud--player" {
@@ -102,7 +102,7 @@ func TestV4_GenerateAndCRUDRoundTrip(t *testing.T) {
 	assert.Contains(t, treeStr, "create-modal", "CRUD 应有新建弹窗")
 	assert.Contains(t, treeStr, "onSuccess", "CRUD 应有联动刷新")
 
-	// 4. 验证非 CRUD 资源不生成组合模板（mail 只有 action）
+	// 4. Verify no composition template is generated for non-CRUD resources (mail only has action)
 	var mailCrud *model.ComponentTemplate
 	for i := range tpls {
 		if tpls[i].Key == "crud--mail" {
@@ -111,7 +111,7 @@ func TestV4_GenerateAndCRUDRoundTrip(t *testing.T) {
 	}
 	assert.Nil(t, mailCrud, "mail 无 collection_query+item_query，不应生成 CRUD 模板")
 
-	// 5. 用户创建自定义模板
+	// 5. User creates a custom template
 	err = h.model.Create(ctx, &model.ComponentTemplate{
 		Key:               "custom--test",
 		Name:              model.JSON(`{"zh-CN":"测试组件"}`),
@@ -122,17 +122,17 @@ func TestV4_GenerateAndCRUDRoundTrip(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 6. 删除自定义模板
+	// 6. Delete the custom template
 	var custom *model.ComponentTemplate
 	custom, err = h.model.FindByKey(ctx, "custom--test")
 	require.NoError(t, err)
 	require.NoError(t, h.model.Delete(ctx, custom.ID))
 
-	// 7. 删除内置模板应被拒
+	// 7. Deleting a built-in template must be rejected
 	err = h.model.Delete(ctx, playerListTpl.ID)
 	assert.Error(t, err, "内置模板不可删除")
 
-	// 8. 幂等：重新生成不重复
+	// 8. Idempotence: regeneration does not duplicate entries
 	require.NoError(t, h.RegenerateFromContracts(ctx, contracts))
 	tpls2, total2, _ := h.model.List(ctx, model.ComponentTemplateListOptions{})
 	assert.Equal(t, total, total2, "重新生成后数量不变（幂等 upsert）")
@@ -152,7 +152,7 @@ func TestV4_HandlerAPI(t *testing.T) {
 	r := gin.New()
 	h.Register(r.Group("/api/v1/component-templates"))
 
-	// 1. 触发生成
+	// 1. Trigger generation
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/component-templates/regenerate", nil)
 	req.Header.Set("X-Game-ID", "demo")
@@ -160,25 +160,25 @@ func TestV4_HandlerAPI(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	// 2. 列表
+	// 2. List
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/component-templates", nil))
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "fn--player.list")
 	assert.Contains(t, w.Body.String(), "crud--player")
 
-	// 3. 详情
+	// 3. Detail
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/component-templates/crud--player", nil))
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), "player.list")
 
-	// 4. 不存在
+	// 4. Not found
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/component-templates/nonexistent", nil))
 	assert.Equal(t, http.StatusNotFound, w.Code)
 
-	// 5. 创建自定义
+	// 5. Create custom
 	body := `{"key":"custom--api","name":{"zh-CN":"API组件"},"tree":[{"type":"fnTable","props":{"functionId":"player.list"}}],"requiredFunctions":["player.list"]}`
 	w = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/api/v1/component-templates", strings.NewReader(body))
@@ -186,23 +186,23 @@ func TestV4_HandlerAPI(t *testing.T) {
 	r.ServeHTTP(w, req)
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	// 6. 删除自定义
+	// 6. Delete custom
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/v1/component-templates/custom--api", nil))
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	// 7. 删除内置 → 500
+	// 7. Deleting a built-in -> 500
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/v1/component-templates/fn--player.list", nil))
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
-// loadContractsForTest 直接按 scope 拉取契约（测试辅助）。
+// loadContractsForTest fetches contracts directly by scope (test helper).
 func (h *Handler) loadContractsForTest(ctx context.Context, gameID, env string) ([]*model.FunctionContract, error) {
 	return h.contractMdl.ListByScope(ctx, gameID, env)
 }
 
-// extractViewFromTree 从 tree JSON 中提取第一个节点的 view 类型。
+// extractViewFromTree extracts the first node's view type from the tree JSON.
 func extractViewFromTree(treeJSON string) string {
 	if strings.Contains(treeJSON, `"type":"fnTable"`) {
 		return "table"

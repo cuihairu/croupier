@@ -18,8 +18,8 @@ import (
 )
 
 func opsNodes(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNodesRequest) (*OpsNodesResponse, error) {
-	// 全局 scope（X-Game-ID/X-Env header，GameDBMiddleware 注入）决定
-	// 节点可见性：切换游戏/环境后列表随之过滤。
+	// The global scope (X-Game-ID/X-Env headers, injected by GameDBMiddleware)
+	// determines node visibility: switching game/env filters the list accordingly.
 	scope := svc.GameScopeFromContext(ctx)
 	gameID := strings.TrimSpace(scope.GameID)
 	env := strings.TrimSpace(scope.Env)
@@ -46,9 +46,10 @@ func opsNodeDrain(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNodeC
 	if nodeID == "" {
 		return nil, errorx.NewBadRequest("nodeId is required")
 	}
-	// 跨 scope 动作拒绝（AGENT-001）：drain 是节点级写动作，须与列表/详情
-	// 同一 scope 口径——节点不属于当前请求 scope（X-Game-ID/X-Env 注入）时
-	// fail-closed，禁止 A scope 管理员对 B scope 节点执行动作。
+	// Cross-scope action rejected (AGENT-001): drain is a node-level write action
+	// and must use the same scope semantics as list/detail — fail closed when the
+	// node is not in the current request scope (injected via X-Game-ID/X-Env),
+	// preventing an A-scope admin from acting on a B-scope node.
 	if err := NewAgentService(svcCtx).requireAgentScope(ctx, nodeID); err != nil {
 		return nil, err
 	}
@@ -63,15 +64,17 @@ func opsNodeDrain(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNodeC
 		return nil, errorx.NewNotFound("node not found or no active connection: " + nodeID)
 	}
 
-	// 先落注册表路由门：dispatcher 的 agentCanInvoke 从此刻起不再给该节点
-	// 派新请求（wire contract：drain 先停新路由，再等在途），而非等到
-	// agent ACK 之后才生效。
+	// Install the registry routing gate first: the dispatcher's agentCanInvoke
+	// stops dispatching new requests to this node from this point (wire contract:
+	// drain halts new routing before waiting for in-flight calls), not after the
+	// agent ACK.
 	if svcCtx.RegistryStore != nil {
 		svcCtx.RegistryStore.SetAgentDraining(nodeID, true)
 	}
 
-	// Send drain command to agent via TCP. ACK 由 agent 侧在在途归零或宽限
-	// 到点后返回（caller.Call 同步等待，至多一个宽限窗）。
+	// Send drain command to agent via TCP. The ACK is returned by the agent when
+	// in-flight calls reach zero or the grace window expires (caller.Call waits
+	// synchronously, at most one grace window).
 	drainBody, err := proto.Marshal(&sdkv1.ProviderDrainRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("marshal ProviderDrainRequest: %w", err)
@@ -123,13 +126,15 @@ func opsNodeMeta(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNodeMe
 	}
 	store.Mu().RUnlock()
 
-	// 未命中按契约回 404（此前裸 errors.New 被 response.Error 映射成
-	// 500 internal_error，线上 /nodes/:id/meta 恒 500 的第二病灶）。
+	// On a miss, return 404 per contract (previously a bare errors.New was mapped
+	// by response.Error to 500 internal_error — the second cause of /nodes/:id/meta
+	// always returning 500 in production).
 	if found == nil {
 		return nil, errorx.NewNotFound("node not found: " + req.NodeID)
 	}
-	// 跨 scope 读拒绝（AGENT-001）：meta 与列表/详情同 scope 口径，节点不属于
-	// 当前请求 scope 时 fail-closed（同 requireAgentScope 的 agent 端点口径）。
+	// Cross-scope read rejected (AGENT-001): meta uses the same scope semantics
+	// as list/detail, failing closed when the node is outside the current request
+	// scope (same semantics as requireAgentScope for agent endpoints).
 	if err := NewAgentService(svcCtx).requireAgentScope(ctx, req.NodeID); err != nil {
 		return nil, err
 	}
@@ -137,14 +142,15 @@ func opsNodeMeta(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNodeMe
 	return &OpsNodeMetaResponse{Labels: labels}, nil
 }
 
-// opsNodeDetail 单设备详情：与 GET /ops/nodes 列表同源同过滤（含 scope 头
-// 可见性语义），按 id 命中返回完整 Node；未命中按契约回 404。
+// opsNodeDetail: single-node detail. Same source and filtering as the
+// GET /ops/nodes list (including scope-header visibility semantics); returns
+// the full Node on an id match; a miss returns 404 per contract.
 func opsNodeDetail(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNodeDetailRequest) (*OpsNodeDetailResponse, error) {
 	nodeID := strings.TrimSpace(req.NodeID)
 	if nodeID == "" {
 		return nil, errorx.NewBadRequest("nodeId is required")
 	}
-	// 与 opsNodes 相同的 scope 口径：切换游戏/环境后详情可见性随列表一致。
+	// Same scope semantics as opsNodes: detail visibility follows the list after a game/env switch.
 	scope := svc.GameScopeFromContext(ctx)
 	for _, node := range listNodes(ctx, svcCtx, strings.TrimSpace(scope.GameID), strings.TrimSpace(scope.Env), "") {
 		if node.Id == nodeID {
@@ -159,7 +165,7 @@ func opsNodeRestart(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNod
 	if nodeID == "" {
 		return nil, errorx.NewBadRequest("nodeId is required")
 	}
-	// 跨 scope 动作拒绝（AGENT-001）：restart 与 drain 同口径 fail-closed。
+	// Cross-scope action rejected (AGENT-001): restart uses the same fail-closed semantics as drain.
 	if err := NewAgentService(svcCtx).requireAgentScope(ctx, nodeID); err != nil {
 		return nil, err
 	}
@@ -194,7 +200,7 @@ func opsNodeUndrain(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNod
 	if nodeID == "" {
 		return nil, errorx.NewBadRequest("nodeId is required")
 	}
-	// 跨 scope 动作拒绝（AGENT-001）：undrain 与 drain 同口径 fail-closed。
+	// Cross-scope action rejected (AGENT-001): undrain uses the same fail-closed semantics as drain.
 	if err := NewAgentService(svcCtx).requireAgentScope(ctx, nodeID); err != nil {
 		return nil, err
 	}
@@ -209,9 +215,10 @@ func opsNodeUndrain(ctx context.Context, svcCtx *svc.ServiceContext, req *OpsNod
 		return nil, errorx.NewNotFound("node not found or no active connection: " + nodeID)
 	}
 
-	// 先清注册表路由门：即使下行的 undrain 失败，server 侧调度也立即恢复
-	//（agent 侧 draining 标记在连接存活时是收紧项，清不掉只影响该节点
-	// 本地的兜底拒绝，不影响 server 恢复派发）。
+	// Clear the registry routing gate first: even if the downstream undrain fails,
+	// server-side scheduling resumes immediately (the agent-side draining flag is a
+	// tightening measure while the connection is alive; failing to clear it only
+	// affects that node's local fallback rejection, not server dispatch resumption).
 	if svcCtx.RegistryStore != nil {
 		svcCtx.RegistryStore.SetAgentDraining(nodeID, false)
 	}
