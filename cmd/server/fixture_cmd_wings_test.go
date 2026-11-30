@@ -1,24 +1,33 @@
-// 覆盖率巡检第二十三轮（wt-api）：dev-fixture 命令 RunE + provider
-// 两翼——
-// ① fixtureCmd.RunE 启动失败翼：BaseDir 指向已存在文件 → MkdirAll
+// Coverage inspection round 23 (wt-api): the dev-fixture command RunE plus
+// provider wings —
+// ① fixtureCmd.RunE start-failure wing: BaseDir points at an existing file →
 //
-//	失败 → StartDashboardFixture 报错上抛；
+//	MkdirAll fails → StartDashboardFixture errors and propagates it up;
 //
-// ② fixtureCmd.RunE 全链：真实 server+agent+SDK+provider 起全栈，
+// ② fixtureCmd.RunE full chain: a real server+agent+SDK+provider full stack
 //
-//	FIXTURE_READY 后 SIGINT 触发清理与退出（命令内 signal.Notify 已
-//	提前到启动之前注册——与 FIXTURE_READY 行零窗口——就绪后首发
-//	SIGINT 必落入命令等待通道）；
-//	CleanupScope 失败的 Fprintf 翼登记不可达（需运行中破坏 fixture
-//	库写路径，无确定性注入面，破坏失败即用例白跑）；
+//	boots,
 //
-// ③ players provider 更新的 name-only 翼（192）：PUT 只带 name（既有
+//	then after FIXTURE_READY SIGINT triggers cleanup and exit (the in-command
+//	signal.Notify is registered before startup — zero window with the
+//	FIXTURE_READY line — so the first SIGINT after readiness must land in
+//	the command's wait channel);
+//	the CleanupScope-failure Fprintf wing is unreachable and therefore
+//	registered as untestable (it would need the fixture store write path
+//	sabotaged at runtime, and there is no deterministic injection point —
+//	a failed sabotage makes the case a white-run);
 //
-//	CRUD 用例只动 level，本翼从未触达）；
+// ③ players provider update name-only wing (192): PUT with name only
 //
-// ④ readBody 的 nil Body 翼（237）：http.Server 恒给非 nil Body，
+//	(the existing
 //
-//	零值 http.Request 直测 helper 契约。
+//	CRUD cases only touch level; this wing has never been reached);
+//
+// ④ readBody nil Body wing (237): http.Server always hands a non-nil Body,
+//
+//	so the
+//
+//	zero-value http.Request directly exercises the helper contract.
 package main
 
 import (
@@ -50,11 +59,13 @@ func TestFixtureCmd_RunE_StartError(t *testing.T) {
 		"BaseDir 被文件占位 → MkdirAll 失败 → RunE 报错")
 }
 
-// TestFixtureCmd_RunE_SignalNotifyBeforeStart 钉死注册程序序（零墙钟、
-// 零竞态窗口）：signal 注册必须先于 StartDashboardFixture 调用——启动
-// 失败翼（BaseDir 被文件占位）里启动根本不会成功、FIXTURE_READY 永不
-// 打印，修复后的程序序下桩仍必然已被调用；旧实现（Printf 之后才注册）
-// 在此路径从不注册，事件缺 notify，断言必红。
+// TestFixtureCmd_RunE_SignalNotifyBeforeStart pins the registration ordering
+// (zero wall clock, zero race window): signal registration must precede the
+// StartDashboardFixture call — in the start-failure wing (BaseDir occupied by
+// a file) startup never succeeds and FIXTURE_READY is never printed, yet under
+// the fixed ordering the stub must still have been called; the old
+// implementation (registered only after Printf) never registered on this path,
+// the event lacks notify, and the assertion necessarily goes red.
 func TestFixtureCmd_RunE_SignalNotifyBeforeStart(t *testing.T) {
 	occupied := filepath.Join(t.TempDir(), "occupied-file")
 	require.NoError(t, os.WriteFile(occupied, nil, 0o600))
@@ -74,10 +85,12 @@ func TestFixtureCmd_RunE_SignalNotifyBeforeStart(t *testing.T) {
 }
 
 func TestFixtureCmd_RunE_FullBootAndSignalShutdown(t *testing.T) {
-	// 顺序钉死（零墙钟依赖）：fixtureSignalNotify 桩在真实注册后记
-	// "notify"，stdoutRecorder 在 FIXTURE_READY 落盘时记 "ready"——程序序
-	// 必为 notify 先于 ready。旧实现（Printf 之后才注册）该断言必红：
-	// 桩根本不被调用，事件序列缺 notify。
+	// Pin the ordering (no wall-clock dependence): the fixtureSignalNotify
+	// stub records "notify" after the real registration, and stdoutRecorder
+	// records "ready" when FIXTURE_READY lands — the program order must be
+	// notify before ready. The old implementation (registered only after
+	// Printf) makes this assertion necessarily red: the stub is never called
+	// and the event sequence lacks notify.
 	events := []string{}
 	var evMu sync.Mutex
 	origNotify := fixtureSignalNotify
@@ -98,10 +111,13 @@ func TestFixtureCmd_RunE_FullBootAndSignalShutdown(t *testing.T) {
 	fixtureBaseDir, fixtureHTTPAddr = t.TempDir(), httpAddr
 	t.Cleanup(func() { fixtureBaseDir, fixtureHTTPAddr = oldBase, oldHTTP })
 
-	// 就绪信号锚定 FIXTURE_READY 行（全组件起完后打印）：命令内
-	// signal.Notify 已提前到启动之前（76f057be9 同型修补），就绪行与
-	// 监听注册之间零窗口，就绪后首发 SIGINT 即触发清理退出——旧实现的
-	// 200ms 等待 + 幂等重发工作窗已随根因消失，不再需要。
+	// The ready signal anchors on the FIXTURE_READY line (printed after all
+	// components are up): the in-command signal.Notify was moved ahead of
+	// start-up (76f057be9-style fix), leaving zero window between the ready
+	// line and the listener registration, so the first SIGINT after readiness
+	// triggers cleanup and exit — the old implementation's 200ms wait plus
+	// idempotent-resend workaround disappeared with the root cause and is no
+	// longer needed.
 	oldStdout := os.Stdout
 	r, w, err := os.Pipe()
 	require.NoError(t, err)
@@ -118,7 +134,8 @@ func TestFixtureCmd_RunE_FullBootAndSignalShutdown(t *testing.T) {
 				break
 			}
 		}
-		// 持续排空：子进程（e2eprovider）继承同一管道，不排空会写满阻塞
+		// Keep draining continuously: the child processes (e2eprovider) inherit
+		// the same pipe, so without draining it fills up and blocks
 		io.Copy(io.Discard, r)
 	}()
 
@@ -133,7 +150,8 @@ func TestFixtureCmd_RunE_FullBootAndSignalShutdown(t *testing.T) {
 	}
 	os.Stdout = oldStdout
 
-	// 程序序断言：注册必须先于就绪行（window-free，不依赖墙钟时序）。
+	// Program-order assertion: registration must precede the ready line
+	// (window-free, no wall-clock timing dependence).
 	evMu.Lock()
 	order := append([]string(nil), events...)
 	evMu.Unlock()
@@ -141,7 +159,9 @@ func TestFixtureCmd_RunE_FullBootAndSignalShutdown(t *testing.T) {
 	require.Equal(t, "notify", order[0],
 		"signal.Notify must register before the FIXTURE_READY line is printed")
 
-	// 首发 SIGINT：监听注册先于启动，就绪行打印时命令等待通道必然在位。
+	// First SIGINT: the listener registration precedes start-up, so the
+	// command's wait channel is necessarily in place when the ready line is
+	// printed.
 	require.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGINT))
 	select {
 	case err := <-done:
@@ -153,7 +173,7 @@ func TestFixtureCmd_RunE_FullBootAndSignalShutdown(t *testing.T) {
 	}
 }
 
-// players provider 更新路径的 name-only 翼（req.Level == nil）。
+// players provider update path name-only wing (req.Level == nil).
 func TestPlayersProvider_UpdateNameOnlyWing(t *testing.T) {
 	h := newPlayersProvider().handler()
 
@@ -163,7 +183,8 @@ func TestPlayersProvider_UpdateNameOnlyWing(t *testing.T) {
 	assert.Equal(t, float64(20), updated["level"], "level 未随 name-only 更新变动（种子值保持）")
 }
 
-// readBody 的 nil Body 契约（http.Server 请求恒非 nil Body，直测 helper）。
+// readBody nil-Body contract (http.Server requests always carry a non-nil
+// Body; the helper is exercised directly).
 func TestReadBody_NilBodyWing(t *testing.T) {
 	raw, err := readBody(&http.Request{})
 	require.NoError(t, err)

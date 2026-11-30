@@ -5,13 +5,14 @@ import (
 	"testing"
 )
 
-// decoder.go 防御臂收口：各消息类型的解析错误包装、Type/Origin 消息跳过、
-// commit 点事件自检失败、schema 历史乱序位点报错、relationEqual 的身份/
-// 列差异两分支、tupleImage 的 null 首列与未知列形态、datumJSON 的 bool
-// 'f' 分支。
+// Defensive-arm coverage for decoder.go: parse error wrapping per message
+// type, Type/Origin message skipping, commit point-event self-check failure,
+// out-of-order schema history position error, the identity/column-difference
+// branches of relationEqual, the null first column and unknown column shapes
+// of tupleImage, and the bool 'f' branch of datumJSON.
 //
-// 诚实跳过：datumJSON 的 json.Marshal(string) 失败臂（317-318）——string
-// 序列化恒成功，结构性不可达。
+// Honest skip: the json.Marshal(string) failure arm of datumJSON (317-318) —
+// string serialization always succeeds, structurally unreachable.
 
 func TestDecoderFeedParseErrorArms(t *testing.T) {
 	cases := []struct {
@@ -36,7 +37,8 @@ func TestDecoderFeedParseErrorArms(t *testing.T) {
 	}
 }
 
-// Type/Origin/逻辑消息与行变更无关，静默跳过（181）。
+// Type/Origin/logical messages are unrelated to row changes and are skipped
+// silently (181).
 func TestDecoderSkipsTypeOriginMessages(t *testing.T) {
 	d := NewDecoder("s")
 	for _, typ := range []byte{'Y', 'O', 'M'} {
@@ -47,8 +49,9 @@ func TestDecoderSkipsTypeOriginMessages(t *testing.T) {
 	}
 }
 
-// commit 点事件自检失败：空 SourceID 的解码器产出的首事件过不了契约
-// 校验，按本包缺陷暴露（138-139）。
+// Commit point-event self-check failure: the first event produced by a
+// decoder with an empty SourceID fails contract validation and surfaces as a
+// defect of this package (138-139).
 func TestDecoderCommitValidateRejectsMissingSourceID(t *testing.T) {
 	d := NewDecoder("")
 	mustFeed(t, d, wireMessage('R', relPayload(itemsOID, "game", "items", 'd',
@@ -61,8 +64,9 @@ func TestDecoderCommitValidateRejectsMissingSourceID(t *testing.T) {
 	}
 }
 
-// schema 历史乱序位点：同表在更早位点记新版本 = 协议致命错误（345-346
-// → Feed 包装 148-149）。
+// Out-of-order schema history position: recording a new version of the same
+// table at an earlier position is a fatal protocol error (345-346, wrapped
+// by Feed at 148-149).
 func TestDecoderHistoryRecordRejectsOutOfOrderLSN(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeedAt(t, d, "200", itemsRelation('d'))
@@ -72,8 +76,9 @@ func TestDecoderHistoryRecordRejectsOutOfOrderLSN(t *testing.T) {
 	}
 }
 
-// relationEqual 身份差异（366-367）：同 OID 同列集但 ReplicaIdentity 变化
-// 视为结构变化，修订号 bump。
+// relationEqual identity difference (366-367): same OID and same column set
+// but a changed ReplicaIdentity counts as a schema change and bumps the
+// revision.
 func TestDecoderRelationIdentityChangeBumpsRevision(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeedAt(t, d, "100", itemsRelation('d'))
@@ -86,7 +91,8 @@ func TestDecoderRelationIdentityChangeBumpsRevision(t *testing.T) {
 	}
 }
 
-// relationEqual 列差异（374-375）：同列数但列类型 OID 变化视为结构变化。
+// relationEqual column difference (374-375): same column count but a changed
+// column type OID counts as a schema change.
 func TestDecoderColumnTypeChangeBumpsRevision(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeedAt(t, d, "100", itemsRelation('d'))
@@ -102,8 +108,8 @@ func TestDecoderColumnTypeChangeBumpsRevision(t *testing.T) {
 	}
 }
 
-// tupleImage 防御臂：null 首列初始化行像（254-255）、未知列形态拒绝
-// （272-273）。
+// tupleImage defensive arms: null first column initializes the row image
+// (254-255); unknown column shape is rejected (272-273).
 func TestDecoderTupleImageDefensiveArms(t *testing.T) {
 	d := NewDecoder("s")
 	rel := &Relation{OID: 1, Schema: "g", Name: "t",
@@ -120,7 +126,7 @@ func TestDecoderTupleImageDefensiveArms(t *testing.T) {
 	}
 }
 
-// datumJSON bool 'f' 分支（307）。
+// The bool 'f' branch of datumJSON (307).
 func TestDecoderDatumJSONFalseBool(t *testing.T) {
 	v, err := datumJSON(boolTypeOID, []byte("f"))
 	if err != nil || string(v) != "false" {
@@ -128,8 +134,9 @@ func TestDecoderDatumJSONFalseBool(t *testing.T) {
 	}
 }
 
-// appendRow 的旧像译码失败包装（223-224 经 Feed 的 update 包装）：update
-// 键元组列数与 Relation 不符。
+// appendRow's old-image decode failure wrapping (223-224, wrapped by Feed's
+// update path): the update key tuple column count does not match the
+// Relation.
 func TestDecoderUpdateOldTupleShapeMismatch(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, itemsRelation('d'))
@@ -142,7 +149,8 @@ func TestDecoderUpdateOldTupleShapeMismatch(t *testing.T) {
 	}
 }
 
-// truncate 消息带多个 OID 时按关系数计数（TruncatedRelations 面补齐）。
+// When a truncate message carries multiple OIDs, count them as the number of
+// relations (covering the TruncatedRelations surface).
 func TestDecoderTruncateCountsAllRelations(t *testing.T) {
 	d := NewDecoder("s")
 	payload := append(u32v(2), 0)

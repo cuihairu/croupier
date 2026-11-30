@@ -1,23 +1,28 @@
-// 覆盖率巡检第二十三轮（wt-api）：cmd/server cluster.go 三处翼——
-// ① owner 表 EnsureTable 失败降级翼（115）：两连接构造——可写连接预建
+// Coverage sweep round 23 (wt-api): three wings of cmd/server cluster.go —
+// (1) owner table EnsureTable failure degradation wing (115): built with two
 //
-//	成员表后以 mode=ro 重开，成员表 EnsureTable 幂等通过、owner 表
-//	CREATE 被拒（推翻 coverage-exemptions.md cmd-5 中「单连接无法
-//	构造」的论证，豁免项同步收窄为仅 NormalizeConfig）；
+//	connections — the writable connection pre-builds the membership table,
+//	then reopen in mode=ro; EnsureTable is idempotently fine for the
+//	membership table but owner table CREATE is denied (refuting the argument
+//	in coverage-exemptions.md cmd-5 that "a single connection cannot build
+//	this", with the exemption narrowed to NormalizeConfig only);
 //
-// ② reconcile 循环 Touch 失败 warn 翼（170）：BEFORE UPDATE 触发器
+// (2) reconcile loop Touch failure warn wing (170): a BEFORE UPDATE trigger
 //
-//	只拦 cluster_agent_owners——成员表心跳（Renew/Register）不受影响，
-//	归属续期被拒后 last_seen_at 保持陈旧即为可观测后果；
+//	blocks only cluster_agent_owners — membership heartbeats
+//	(Renew/Register) are unaffected, and the observable consequence of
+//	denied ownership renewal is a stale last_seen_at;
 //
-// ③ 互联 Serve 出错 warn 翼（221）：不 Close 只 cancel ctx——Accept
+// (3) interconnect Serve error warn wing (221): cancel ctx without Close —
 //
-//	deadline（1s）到期后 Serve 返回 ctx.Err()=Canceled 走错误日志
-//	路径（既有用例先 srv.Close 走 closing 通道返回 nil，到不了本翼）。
+//	after the Accept deadline (1s) expires, Serve returns
+//	ctx.Err()=Canceled and takes the error log path (existing tests call
+//	srv.Close first and return nil via the closing channel, so they never
+//	reach this wing).
 //
-// 另登记 refreshRemoteSnapshots 的 nil 会话 continue（439）防御不可达：
-// LoadActiveSessions（registry/agent_session_db.go:104）逐行值扫描
-// append，不产出 nil 元素。
+// Also recorded: refreshRemoteSnapshots' nil-session continue (439) defense
+// is unreachable — LoadActiveSessions (registry/agent_session_db.go:104)
+// scans row values and appends, so it never produces nil elements.
 package main
 
 import (
@@ -37,9 +42,10 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// 成员表已建成、owner 表建不上：只读连接上 AutoMigrate 对已存在的
-// cluster_instances 幂等（纯 schema 读比对），对缺失的
-// cluster_agent_owners CREATE 被拒 → standalone 降级。
+// Membership table exists, owner table cannot be created: on the read-only
+// connection, AutoMigrate is idempotent for the existing cluster_instances
+// (pure schema read comparison) but the CREATE for the missing
+// cluster_agent_owners is denied → standalone degradation.
 func TestStartCluster_OwnerEnsureTableFailure(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "owner_ro.db")
@@ -64,8 +70,10 @@ func TestStartCluster_OwnerEnsureTableFailure(t *testing.T) {
 	assert.Nil(t, srv)
 }
 
-// reconcile 兜底循环的 Touch 失败翼：触发器拦归属表 UPDATE，成员表
-// 写入（Register/Renew/INSERT）不受影响，集群正常启动、归属行不被续期。
+// Touch failure wing of the reconcile fallback loop: the trigger blocks
+// ownership table UPDATEs while membership writes
+// (Register/Renew/INSERT) are unaffected — the cluster starts normally and
+// the ownership row is not renewed.
 func TestStartCluster_ReconcileTouchFailure(t *testing.T) {
 	old := reconcileTickerInterval
 	reconcileTickerInterval = 20 * time.Millisecond
@@ -79,7 +87,8 @@ func TestStartCluster_ReconcileTouchFailure(t *testing.T) {
 		ExpireAt: now.Add(time.Hour), LastSeen: now,
 	}))
 
-	// 预建归属行（属本实例）→ 拨陈旧 → 挂触发器拦后续 UPDATE
+	// Pre-create the ownership row (belonging to this instance) → set it
+	// stale → install a trigger to block subsequent UPDATEs.
 	resolver := cluster.NewDBOwnerResolver(svcCtx.DB, 0)
 	require.NoError(t, resolver.EnsureTable(ctx))
 	require.NoError(t, resolver.ClaimOwner(ctx, "agent-touchfail", "demo", "prod", "server-touch", 1, nil))
@@ -101,7 +110,7 @@ func TestStartCluster_ReconcileTouchFailure(t *testing.T) {
 	require.NotNil(t, lc)
 	require.NotNil(t, srv)
 
-	time.Sleep(300 * time.Millisecond) // 若干 tick 尝试 Touch 均被触发器拒绝
+	time.Sleep(300 * time.Millisecond) // several ticks all attempt Touch, each denied by the trigger
 
 	var rec cluster.AgentOwnerRecord
 	require.NoError(t, svcCtx.DB.Where("agent_id = ?", "agent-touchfail").First(&rec).Error)
@@ -112,8 +121,9 @@ func TestStartCluster_ReconcileTouchFailure(t *testing.T) {
 	stopCluster(t, lc, srv)
 }
 
-// 互联 Serve 的错误日志翼：cancel 而不 Close——Accept 的 1s deadline
-// 到期后走 ctx.Done → 返回 Canceled（非 nil）→ goroutine 记 warn。
+// Error-log wing of the interconnect Serve: cancel instead of Close — after
+// the Accept 1s deadline expires, ctx.Done → returns Canceled (non-nil) →
+// the goroutine logs a warning.
 func TestStartCluster_InterconnectServeError(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -127,7 +137,7 @@ func TestStartCluster_InterconnectServeError(t *testing.T) {
 	require.NotNil(t, srv)
 
 	cancel()
-	time.Sleep(1500 * time.Millisecond) // > Accept deadline：Serve 已带 ctx.Err() 返回
+	time.Sleep(1500 * time.Millisecond) // > Accept deadline: Serve already returned with ctx.Err()
 
-	stopCluster(t, lc, srv) // srv.Close 后置无害（Serve 已退出）
+	stopCluster(t, lc, srv) // harmless after srv.Close (Serve already exited)
 }

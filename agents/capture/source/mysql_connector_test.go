@@ -9,7 +9,8 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// 行像键化：位置下标键（ColumnsMapped=false 语义），空/坏 JSON 不伪造。
+// Row-image keying: positional index keys (ColumnsMapped=false semantics); empty/malformed JSON is
+// never fabricated.
 func TestPositionImage(t *testing.T) {
 	img := positionImage(json.RawMessage(`[1,"gold",null]`))
 	if len(img) != 3 || string(img["0"]) != "1" || string(img["1"]) != `"gold"` || string(img["2"]) != "null" {
@@ -26,7 +27,7 @@ func TestPositionImage(t *testing.T) {
 	}
 }
 
-// 操作闭集互转 + 未知操作暴露（不静默映射）。
+// Closed-set operation conversion plus explicit exposure of unknown operations (no silent mapping).
 func TestConnectorOperation(t *testing.T) {
 	tests := map[Op]connector.Operation{
 		OpInsert: connector.OpInsert,
@@ -44,8 +45,8 @@ func TestConnectorOperation(t *testing.T) {
 	}
 }
 
-// 契约映射：source.ChangeEvent → connector.ChangeEvent 字段对齐（位点
-// kind=gtid、行像位置键化、账号/时间戳保留）。
+// Contract mapping: field alignment from source.ChangeEvent to connector.ChangeEvent (position
+// kind=gtid, positional row-image keys, account/timestamp preserved).
 func TestBridgeEvent(t *testing.T) {
 	ce, err := bridgeEvent("mysql-itest", "mysql", ChangeEvent{
 		SourceType: "mysql",
@@ -82,13 +83,14 @@ func TestBridgeEvent(t *testing.T) {
 	if ce.Account != "probe_user" || ce.TsUnixMs != 1748736000000 {
 		t.Fatalf("account/ts = %q/%d", ce.Account, ce.TsUnixMs)
 	}
-	// 契约自检门槛：桥接产出的事件须过 connector.ChangeEvent.Validate。
+	// Contract self-check gate: bridged events must pass connector.ChangeEvent.Validate.
 	if err := ce.Validate(); err != nil {
 		t.Fatalf("bridged event fails contract validation: %v", err)
 	}
 }
 
-// 身份回落：sourceID 缺省取源类型（契约事件自检要求非空，不静默降为空）。
+// Identity fallback: an empty sourceID defaults to the source type (contract events require a
+// non-empty identity; never silently downgraded to empty).
 func TestBridgeEventSourceIDFallback(t *testing.T) {
 	ce, err := bridgeEvent("", "mysql", ChangeEvent{
 		Database: "game", Table: "items", Op: OpDelete,
@@ -102,8 +104,8 @@ func TestBridgeEventSourceIDFallback(t *testing.T) {
 	}
 }
 
-// 位点 kind 按源类型（checkpoint 还原真值：mysql=gtid，postgres=lsn，
-// mongodb=token）。
+// Position kind is derived from the source type (truth for checkpoint restoration: mysql=gtid,
+// postgres=lsn, mongodb=token).
 func TestPositionKindOf(t *testing.T) {
 	if got := PositionKindOf("mysql"); got != "gtid" {
 		t.Fatalf("mysql kind = %q", got)
@@ -119,8 +121,8 @@ func TestPositionKindOf(t *testing.T) {
 	}
 }
 
-// ProviderConnector：Provider 形态源经桥接泵出契约事件（白名单二次过滤 +
-// 未知操作终止流）。
+// ProviderConnector: a Provider-style source pumps contract events through the bridge (second
+// whitelist filter + unknown operations terminate the stream).
 func TestProviderConnectorPoll(t *testing.T) {
 	fp := &fakePumpSource{events: []ChangeEvent{
 		{Database: "game", Table: "items", Op: OpInsert, AfterJSON: json.RawMessage(`[1,"a"]`), GTID: "g1", TsUnixMs: 1748736000000},
@@ -143,7 +145,7 @@ func TestProviderConnectorPoll(t *testing.T) {
 	}
 }
 
-// fakePumpSource 最小 Provider（推完即关流）。
+// fakePumpSource is a minimal Provider (closes the stream after pushing all events).
 type fakePumpSource struct {
 	events []ChangeEvent
 }
@@ -160,7 +162,7 @@ func (f *fakePumpSource) Open(_ context.Context, _ Bookmark) (<-chan ChangeEvent
 func (f *fakePumpSource) Bookmark() Bookmark { return Bookmark{} }
 func (f *fakePumpSource) Close() error       { return nil }
 
-// ProviderConnector 守卫：Open 留存配置（SourceID 透传）、无 Provider 拒绝。
+// ProviderConnector guards: Open retains config (SourceID passthrough); operations without a Provider are rejected.
 func TestProviderConnectorGuards(t *testing.T) {
 	p := NewProviderConnector(nil, "mysql", nil)
 	if _, err := p.Poll(t.Context(), connector.PollRequest{}); err == nil {
@@ -177,7 +179,7 @@ func TestProviderConnectorGuards(t *testing.T) {
 	}
 }
 
-// 契约守卫：Open 前拒绝（不静默空转）；Snapshot 能力缺失显式报错。
+// Contract guards: reject calls before Open (no silent no-op); unsupported Snapshot fails explicitly.
 func TestMySQLConnectorGuards(t *testing.T) {
 	c := NewMySQLConnector(connector.SourceConfig{SourceID: "x"}, nil)
 	if _, err := c.Discover(t.Context(), connector.DiscoveryRequest{}); err == nil {
@@ -238,22 +240,22 @@ func TestMySQLConnectorAckCheckpoint(t *testing.T) {
 	}
 }
 
-// Open 凭据与参数解析：只走 DSNEnv 通道，serverId/tables 必填。
+// Open credential and option parsing: DSNEnv is the only channel; serverId/tables are required.
 func TestMySQLConnectorOpen(t *testing.T) {
 	const env = "CROUPIER_CAPTURE_MYSQL_DSN_TEST"
 	t.Setenv(env, "probe_user:probe_pass@tcp(127.0.0.1:3306)/")
 
-	// dsnEnv 缺失。
+	// dsnEnv missing.
 	if err := NewMySQLConnector(connector.SourceConfig{}, nil).Open(t.Context(), connector.SourceConfig{}); err == nil {
 		t.Fatal("open without dsnEnv accepted")
 	}
-	// 环境变量未设置（错误只提变量名，不回显取值）。
+	// env var not set (the error names the variable but never echoes its value).
 	if err := NewMySQLConnector(connector.SourceConfig{DSNEnv: env + "_MISSING"}, nil).
 		Open(t.Context(), connector.SourceConfig{DSNEnv: env + "_MISSING"}); err == nil ||
 		!contains(err.Error(), env+"_MISSING") {
 		t.Fatalf("missing env: %v", err)
 	}
-	// DSN 解析失败。
+	// DSN parse failure.
 	t.Setenv(env, "bad@@dsn")
 	if err := NewMySQLConnector(connector.SourceConfig{DSNEnv: env, Options: map[string]string{"serverId": "1", "tables": "a.b"}}, nil).
 		Open(t.Context(), connector.SourceConfig{DSNEnv: env, Options: map[string]string{"serverId": "1", "tables": "a.b"}}); err == nil {
@@ -264,7 +266,7 @@ func TestMySQLConnectorOpen(t *testing.T) {
 		Open(t.Context(), connector.SourceConfig{DSNEnv: env, Options: map[string]string{"serverId": "1", "tables": "a.b"}}); err == nil {
 		t.Fatal("bad port accepted")
 	}
-	// serverId 必填；tables 必填。
+	// serverId required; tables required.
 	t.Setenv(env, "probe_user:probe_pass@tcp(127.0.0.1:3307)/")
 	for _, opts := range []map[string]string{
 		{"tables": "a.b"},
@@ -278,7 +280,7 @@ func TestMySQLConnectorOpen(t *testing.T) {
 	}
 }
 
-// Open 成功路径：DSN 解析结果落到 MySQLSource 配置（不建连接）。
+// Successful Open path: the parsed DSN lands in the MySQLSource config (no connection is made).
 func TestMySQLConnectorOpenSuccess(t *testing.T) {
 	const env = "CROUPIER_CAPTURE_MYSQL_DSN_TEST"
 	t.Setenv(env, "probe_user:probe_pass@tcp(cdc-host:3307)/")

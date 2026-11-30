@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// platformFamily 是 kardianos 平台串的归一函数：linux+systemd 返回
-// "linux-systemd" 而非 "linux"，历史代码精确比较恒 false（真实缺陷，
-// 2026-09-22 修复）。此表锁定归一语义本身。
+// platformFamily normalizes the kardianos platform string: linux+systemd
+// returns "linux-systemd" rather than "linux", which made the legacy exact
+// comparison always false (a real defect, fixed 2026-09-22). This table pins
+// the normalization semantics themselves.
 func TestPlatformFamily(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"linux-systemd", "linux"},
@@ -29,9 +30,10 @@ func TestPlatformFamily(t *testing.T) {
 	}
 }
 
-// createService 的 linux 分支：kardianos 在 linux+systemd 返回
-// "linux-systemd"，修复前 == "linux" 恒 false，unit 的 network-online 依赖
-// 与 croupier 运行用户从未写入（经 service.New 接缝捕获 svcConfig 断言）。
+// The linux branch of createService: kardianos returns "linux-systemd" on
+// linux+systemd; before the fix it equaled "linux" and was always false, so
+// the unit's network-online dependency and the croupier run user were never
+// written (asserted via the svcConfig captured at the service.New seam).
 func TestCreateService_LinuxUnitOptions(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir, oldName := serviceConfigDir, serviceName
@@ -57,8 +59,9 @@ func TestCreateService_LinuxUnitOptions(t *testing.T) {
 	assert.Contains(t, gotCfg.Dependencies, "Wants=network-online.target")
 }
 
-// runServiceStatus 三态与平台提示：经 service.New 接缝注入可控 fake，
-// 不碰真实 systemd。
+// runServiceStatus's three states plus per-platform hints: a controllable
+// fake is injected through the service.New seam, without touching real
+// systemd.
 func TestRunServiceStatus_States(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir, oldName, oldDisplay := serviceConfigDir, serviceName, serviceDisplayName
@@ -132,7 +135,7 @@ func TestRunServiceStatus_States(t *testing.T) {
 		})
 	}
 
-	// Status 查询失败 → 统一报错
+	// Status query failure → unified error
 	t.Run("status-error", func(t *testing.T) {
 		restore := newKardianosService
 		newKardianosService = func(_ service.Interface, _ *service.Config) (service.Service, error) {
@@ -146,7 +149,7 @@ func TestRunServiceStatus_States(t *testing.T) {
 		assert.ErrorContains(t, err, "查询服务状态失败")
 	})
 
-	// createService 失败 → 入口守卫
+	// createService failure → entry guard
 	t.Run("create-failure", func(t *testing.T) {
 		restore := newKardianosService
 		newKardianosService = func(_ service.Interface, _ *service.Config) (service.Service, error) {
@@ -159,14 +162,15 @@ func TestRunServiceStatus_States(t *testing.T) {
 	})
 }
 
-// runServiceRun 的 createService 失败变体：配置文件存在、服务名缺失 →
-// service.New 拒绝 → "创建服务对象失败"。
+// The createService-failure variant of runServiceRun: the config file exists
+// and the service name is empty → service.New refuses → the "failed to
+// create service object" error.
 func TestRunServiceRun_CreateFailure(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir, oldName := serviceConfigDir, serviceName
 	dir := t.TempDir()
 	serviceConfigDir = dir
-	serviceName = "" // createService → service.New 拒绝空服务名
+	serviceName = "" // createService → service.New rejects an empty service name
 	t.Cleanup(func() { serviceConfigDir, serviceName = oldDir, oldName })
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "agent.yaml"), []byte("log:\n  level: info\n"), 0o600))
 
@@ -174,9 +178,10 @@ func TestRunServiceRun_CreateFailure(t *testing.T) {
 	assert.ErrorContains(t, err, "创建服务对象失败")
 }
 
-// createService 的 Abs 失败回退链：configPath 为相对路径且 Getwd 失败
-// （删除 cwd 构造）→ filepath.Abs(execPath) 对绝对输入不查 Getwd 恒成功
-// → 回退到「可执行文件同级目录」拼接。
+// The filepath.Abs failure fallback chain of createService: configPath is
+// relative and Getwd fails (cwd deleted) → filepath.Abs(execPath) never
+// consults Getwd for absolute input and always succeeds → falls back to
+// joining "the executable's directory".
 func TestCreateService_AbsFailureFallback(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir, oldArgs := serviceConfigDir, os.Args
@@ -190,7 +195,7 @@ func TestCreateService_AbsFailureFallback(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
 	require.NoError(t, os.MkdirAll(gone, 0o755))
 	require.NoError(t, os.Chdir(gone))
-	require.NoError(t, os.RemoveAll(gone)) // Getwd 此后失败
+	require.NoError(t, os.RemoveAll(gone)) // Getwd fails from here on
 
 	serviceConfigDir = "relative-etc"
 	os.Args = []string{"prog"}
@@ -206,30 +211,32 @@ func TestCreateService_AbsFailureFallback(t *testing.T) {
 	_, err = createService()
 	require.NoError(t, err)
 	require.NotNil(t, gotCfg)
-	// 回退：相对路径挂到可执行文件目录下
+	// Fallback: the relative path is anchored under the executable's directory
 	assert.Equal(t,
 		filepath.Join(filepath.Dir(gotCfg.Executable), "relative-etc", "agent.yaml"),
 		gotCfg.Arguments[1],
 	)
 }
 
-// runServiceRun：configDir 为空 → defaultConfigDir 兜底（环境变量注入保证
-// 确定性）→ 目录内无 agent.yaml → 配置缺失报错。
+// runServiceRun: empty configDir → defaultConfigDir fallback (made
+// deterministic via an env var injection) → no agent.yaml in the directory →
+// missing-config error.
 func TestRunServiceRun_DefaultConfigDir(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir := serviceConfigDir
 	serviceConfigDir = ""
 	t.Cleanup(func() { serviceConfigDir = oldDir })
-	t.Setenv("CROUPIER_CONFIG_DIR", t.TempDir()) // 目录内无 agent.yaml
+	t.Setenv("CROUPIER_CONFIG_DIR", t.TempDir()) // no agent.yaml in the directory
 
 	err := runServiceRun(nil, nil)
 	assert.ErrorContains(t, err, "配置文件不存在")
 }
 
-// runServiceRun 的启动成功路径：配置文件存在 → createService（接缝注入
-// fake）→ svcObj.Start 同步检查通过后立即返回 nil → runServiceRun 返回
-// nil；后台 runAgentFunc 替身返回错误，触发 fake 的 Stop（waitStopped
-// 确认）。
+// runServiceRun's successful start path: the config file exists →
+// createService (fake injected at the seam) → after svcObj.Start's synchronous
+// check passes it returns nil immediately → runServiceRun returns nil; the
+// background runAgentFunc stub returns an error, triggering the fake's Stop
+// (confirmed by waitStopped).
 func TestRunServiceRun_Starts(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir, oldName := serviceConfigDir, serviceName
@@ -238,7 +245,7 @@ func TestRunServiceRun_Starts(t *testing.T) {
 	serviceName = "croupier-agent-test"
 	t.Cleanup(func() { serviceConfigDir, serviceName = oldDir, oldName })
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "agent.yaml"), []byte("log:\n  level: info\n"), 0o600))
-	stubRunAgentFunc(t, assert.AnError) // 后台启动失败 → svc.Stop
+	stubRunAgentFunc(t, assert.AnError) // background start fails → svc.Stop
 
 	fake := newFakeService()
 	restore := newKardianosService

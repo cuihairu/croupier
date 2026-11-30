@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// captureServerStdout 捕获函数执行期间的 stdout 输出。
+// captureServerStdout captures stdout output produced during a function call.
 func captureServerStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	old := os.Stdout
@@ -33,9 +33,9 @@ func captureServerStdout(t *testing.T, fn func()) string {
 	return <-done
 }
 
-// platformFamily 是 kardianos 平台串的归一函数：linux+systemd 返回
-// "linux-systemd" 而非 "linux"，历史代码精确比较恒 false（真实缺陷，
-// 2026-09-22 修复）。此表锁定归一语义本身。
+// platformFamily normalizes kardianos platform strings: linux+systemd returns
+// "linux-systemd" rather than "linux"; older code compared exactly and always got false (a real bug,
+// fixed 2026-09-22). This table pins the normalization semantics.
 func TestPlatformFamily(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"linux-systemd", "linux"},
@@ -52,9 +52,9 @@ func TestPlatformFamily(t *testing.T) {
 	}
 }
 
-// createServerService 的 linux 分支：kardianos 在 linux+systemd 返回
-// "linux-systemd"，修复前 == "linux" 恒 false，unit 的 network-online 依赖
-// 与 croupier 运行用户从未写入（经 service.New 接缝捕获 svcConfig 断言）。
+// Linux branch of createServerService: kardianos returns "linux-systemd" on linux+systemd;
+// before the fix, == "linux" was always false, so the unit's network-online dependencies
+// and the croupier run user were never written (asserted on the svcConfig captured at the service.New seam).
 func TestCreateServerService_LinuxUnitOptions(t *testing.T) {
 	saveServerServiceGlobals(t)
 	oldDisplay := serviceDisplayName
@@ -80,8 +80,8 @@ func TestCreateServerService_LinuxUnitOptions(t *testing.T) {
 	assert.Contains(t, gotCfg.Dependencies, "Wants=network-online.target")
 }
 
-// runServerServiceStatus 三态与平台提示：经 service.New 接缝注入可控 fake，
-// 不碰真实 systemd。
+// Three states and platform hints for runServerServiceStatus: a controllable fake is injected
+// through the service.New seam; real systemd is never touched.
 func TestRunServerServiceStatus_States(t *testing.T) {
 	saveServerServiceGlobals(t)
 	oldDisplay := serviceDisplayName
@@ -155,7 +155,7 @@ func TestRunServerServiceStatus_States(t *testing.T) {
 		})
 	}
 
-	// Status 查询失败 → 统一报错
+	// Status query failure -> unified error
 	t.Run("status-error", func(t *testing.T) {
 		restore := newKardianosService
 		newKardianosService = func(_ service.Interface, _ *service.Config) (service.Service, error) {
@@ -169,7 +169,7 @@ func TestRunServerServiceStatus_States(t *testing.T) {
 		assert.ErrorContains(t, err, "查询服务状态失败")
 	})
 
-	// createServerService 失败 → 入口守卫
+	// createServerService failure -> entry guard
 	t.Run("create-failure", func(t *testing.T) {
 		restore := newKardianosService
 		newKardianosService = func(_ service.Interface, _ *service.Config) (service.Service, error) {
@@ -182,8 +182,8 @@ func TestRunServerServiceStatus_States(t *testing.T) {
 	})
 }
 
-// runServerServiceRun 的 createServerService 失败变体：配置文件存在、
-// 服务名缺失 → service.New 拒绝 → "创建服务对象失败"。
+// createServerService failure variant of runServerServiceRun: the config file exists but
+// the service name is missing -> service.New rejects -> "failed to create service object".
 func TestRunServerServiceRun_CreateFailure(t *testing.T) {
 	saveServerServiceGlobals(t)
 	oldName := serviceName
@@ -197,9 +197,10 @@ func TestRunServerServiceRun_CreateFailure(t *testing.T) {
 	assert.ErrorContains(t, err, "创建服务对象失败")
 }
 
-// createServerService 的 Abs 失败回退链：configPath 为相对路径且 Getwd 失败
-// （删除 cwd 构造）→ 回退到「可执行文件同级目录」拼接，相对目录不得被
-// 静默丢弃（Abs 的 err 返回会清零承接变量，历史实现曾在拼接时丢目录）。
+// Abs-failure fallback chain in createServerService: configPath is relative and Getwd fails
+// (constructed by deleting the cwd) -> fall back to joining with the executable's directory; the
+// relative directory must not be silently dropped (Abs's err return clears the destination variable,
+// and an older implementation lost the directory during the join).
 func TestCreateServerService_AbsFailureFallback(t *testing.T) {
 	saveServerServiceGlobals(t)
 	oldArgs := os.Args
@@ -213,7 +214,7 @@ func TestCreateServerService_AbsFailureFallback(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
 	require.NoError(t, os.MkdirAll(gone, 0o755))
 	require.NoError(t, os.Chdir(gone))
-	require.NoError(t, os.RemoveAll(gone)) // Getwd 此后失败
+	require.NoError(t, os.RemoveAll(gone)) // Getwd fails after this
 
 	serviceConfigDir = "relative-etc"
 	os.Args = []string{"prog"}
@@ -235,23 +236,23 @@ func TestCreateServerService_AbsFailureFallback(t *testing.T) {
 	)
 }
 
-// runServerServiceRun：configDir 为空 → defaultServerConfigDir 兜底（环境
-// 变量注入保证确定性）→ 目录内无 server.yaml → 配置缺失报错。
+// runServerServiceRun: empty configDir -> defaultServerConfigDir fallback (env var injection keeps it
+// deterministic) -> no server.yaml in the directory -> missing-config error.
 func TestRunServerServiceRun_DefaultConfigDir(t *testing.T) {
 	saveServerServiceGlobals(t)
 	oldDir := serviceConfigDir
 	serviceConfigDir = ""
 	t.Cleanup(func() { serviceConfigDir = oldDir })
-	t.Setenv("CROUPIER_CONFIG_DIR", t.TempDir()) // 目录内无 server.yaml
+	t.Setenv("CROUPIER_CONFIG_DIR", t.TempDir()) // no server.yaml in the directory
 
 	err := runServerServiceRun(nil, nil)
 	assert.ErrorContains(t, err, "配置文件不存在")
 }
 
-// runServerServiceRun 的启动成功路径：配置文件存在 → createServerService
-// （接缝注入 fake）→ svcObj.Start 同步检查通过后立即返回 nil →
-// runServerServiceRun 返回 nil；后台 runServerFunc 替身返回错误，触发
-// fake 的 Stop（waitServerStopped 确认）。
+// Successful start path of runServerServiceRun: config file exists -> createServerService
+// (fake injected at the seam) -> svcObj.Start passes its synchronous check and returns nil ->
+// runServerServiceRun returns nil; the background runServerFunc stub returns an error, triggering
+// the fake's Stop (confirmed by waitServerStopped).
 func TestRunServerServiceRun_Starts(t *testing.T) {
 	saveServerServiceGlobals(t)
 	oldDir, oldName := serviceConfigDir, serviceName
@@ -260,7 +261,7 @@ func TestRunServerServiceRun_Starts(t *testing.T) {
 	serviceName = "croupier-server-test"
 	t.Cleanup(func() { serviceConfigDir, serviceName = oldDir, oldName })
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "server.yaml"), []byte("log:\n  level: info\n"), 0o600))
-	stubRunServerFunc(t, assert.AnError) // 后台启动失败 → svc.Stop
+	stubRunServerFunc(t, assert.AnError) // background start failure -> svc.Stop
 
 	fake := newFakeServerSvc()
 	restore := newKardianosService

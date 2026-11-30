@@ -2,25 +2,36 @@ package pg
 
 import "github.com/cuihairu/croupier/agents/capture/connector"
 
-// PostgresCapabilities 本源的能力自报（connector 简档 §3.1 的 PG logical
-// replication 实现面；注册 labels captureConnectorCapabilities 的数据源，
-// server 发布校验能力感知 lint 消费）。诚实口径（与 MySQL 侧同规矩）：
-//   - afterImage：变更后像恒可得（pgoutput 新元组必发）；
-//   - transactionMetadata：xid + 事务边界 + LSN 位点（Begin/Commit 消息）；
-//   - resumableCheckpoint：replication slot confirmed_flush_lsn 断点续传；
-//   - beforeImage：依赖源端 REPLICA IDENTITY（'d'/'i' 只给身份键列、'f'
-//     才给全行、'n' 无旧像）——agent 不可靠感知也不可强制源端配置，从严
-//     声明 false（与 MySQL binlog_row_image 同口径）；运行时事件里旧像
-//     可得性如实表达（'K' 元组=仅身份键、缺失=nil）；
-//   - snapshot：已实现真实一致性快照。Snapshot 使用临时 logical slot
-//     EXPORT_SNAPSHOT 返回的 consistent point，并在独立只读 REPEATABLE
-//     READ 事务中 SET TRANSACTION SNAPSHOT 后逐表扫描；
-//   - schemaHistory：已实现连续 DDL/schema 演进历史——decoder 按 Relation
-//     消息位点把结构变化（列名/类型 OID/typmod）记录为版本化列型映射
-//     （SchemaVersion 修订号 + schema.History），恢复时可按事务位点校验
-//     旧事件列集（引用时点外列→拒绝），见 pkg/cdc/schema 与 Decoder.SchemaHistory；
-//     仍不宣称 PITR（完整事务边界能力之外的时间点恢复面未实现）；
-//   - pushdown：无（表过滤是 agent 侧代码过滤，非源端下推）。
+// PostgresCapabilities is this source's capability self-report (the PG
+// logical replication implementation face of connector profile §3.1; the data
+// source behind the registered captureConnectorCapabilities labels, consumed
+// by the capability-aware lint in the server publish check). Honest
+// accounting (the same rules as the MySQL side):
+//   - afterImage: the after image of a change is always available (pgoutput
+//     always sends the new tuple);
+//   - transactionMetadata: xid + transaction boundaries + LSN positions
+//     (Begin/Commit messages);
+//   - resumableCheckpoint: replication slot confirmed_flush_lsn resume;
+//   - beforeImage: depends on the source's REPLICA IDENTITY ('d'/'i' yield
+//     only identity-key columns, 'f' yields the full row, 'n' yields no old
+//     image) — the agent can neither reliably detect it nor force the source
+//     configuration, so it is declared conservatively as false (same
+//     accounting as MySQL binlog_row_image); runtime events express old-image
+//     availability truthfully ('K' tuple = identity keys only, missing = nil);
+//   - snapshot: a real consistent snapshot is implemented. Snapshot uses the
+//     consistent point returned by EXPORT_SNAPSHOT on a temporary logical
+//     slot, then scans table by table inside an independent read-only
+//     REPEATABLE READ transaction after SET TRANSACTION SNAPSHOT;
+//   - schemaHistory: continuous DDL/schema evolution history is implemented —
+//     the decoder records structural changes (column name/type OID/typmod)
+//     keyed by the Relation-message position as versioned column-type mappings
+//     (SchemaVersion revision + schema.History); on recovery, an old event's
+//     column set can be validated against its transaction position (columns
+//     outside the referenced point → rejected); see pkg/cdc/schema and
+//     Decoder.SchemaHistory. PITR is still not claimed (point-in-time recovery
+//     beyond the full transaction-boundary capability is not implemented);
+//   - pushdown: none (table filtering is agent-side code filtering, not
+//     pushed down to the source).
 func PostgresCapabilities() connector.Capabilities {
 	return connector.Capabilities{
 		AfterImage:          true,

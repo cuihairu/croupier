@@ -18,15 +18,16 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// relayPeerServer 会话中继 e2e 的 server 侧（真 MuxConn）：向 agent 下行
-// 会话请求（Call），接收上行会话事件（handler 捕获）。
+// relayPeerServer is the server side of the session-relay e2e (a real
+// MuxConn): it sends session requests down to the agent (Call) and receives
+// upstream session events (captured by the handler).
 type relayPeerServer struct {
 	t      *testing.T
 	ln     net.Listener
 	events chan *opsv1.DevopsSessionEvent
 
 	mu   sync.Mutex
-	_mux *tcp.MuxConn // mu 保护；accept goroutine 写、测试读
+	_mux *tcp.MuxConn // guarded by mu; written by the accept goroutine, read by tests
 }
 
 func (p *relayPeerServer) setMux(m *tcp.MuxConn) {
@@ -103,7 +104,7 @@ func (p *relayPeerServer) call(t *testing.T, msgID uint32, req, resp proto.Messa
 	}
 }
 
-// waitEvent 取一条上行事件（超时即失败）。
+// waitEvent takes one upstream event (fails on timeout).
 func (p *relayPeerServer) waitEvent(t *testing.T) *opsv1.DevopsSessionEvent {
 	t.Helper()
 	select {
@@ -115,8 +116,8 @@ func (p *relayPeerServer) waitEvent(t *testing.T) *opsv1.DevopsSessionEvent {
 	}
 }
 
-// drainOutputEvents 收集 output 事件直到拼出 want 或超时（echo 分片不保证
-// 单帧到达）。
+// drainOutputEvents collects output events until want is assembled or the
+// timeout fires (echo chunks are not guaranteed to arrive in a single frame).
 func (p *relayPeerServer) drainOutputEvents(t *testing.T, want string) string {
 	t.Helper()
 	var got []byte
@@ -139,8 +140,9 @@ func (p *relayPeerServer) drainOutputEvents(t *testing.T, want string) string {
 	}
 }
 
-// newRelayEnv 真实链路装配：echo SSH 服务端 + 真 sshTarget + Broker/Hub +
-// Relay（audit 走 fake 断言建立链）。
+// newRelayEnv assembles the real link: an echo SSH server + a real sshTarget
+// + Broker/Hub + Relay (audit goes through a fake whose recorded chain the
+// assertions inspect).
 func newRelayEnv(t *testing.T) (*Relay, *Hub, *fakeAudit, *echoSSHServer, string, int) {
 	t.Helper()
 	srv := newEchoSSHServer(t, "ops", "secret")
@@ -164,14 +166,16 @@ func newRelayEnv(t *testing.T) (*Relay, *Hub, *fakeAudit, *echoSSHServer, string
 	return relay, hub, audit, srv, host, port
 }
 
-// TestRelayEndToEnd 真实 SSH 全链：peer(server 角色) 下行 open/input/resize/
-// close → Broker/Hub/sshTarget → echo SSH 服务端 → 上行 output/end 事件，
-// 断线清理可验（hub 摘除 + 结束审计 + peer 侧 end 事件）。
+// TestRelayEndToEnd drives the full real-SSH chain: the peer (server role)
+// sends open/input/resize/close down → Broker/Hub/sshTarget → echo SSH
+// server → upstream output/end events, with teardown verifiable (hub
+// removal + end audit + end event on the peer side).
 func TestRelayEndToEnd(t *testing.T) {
 	relay, hub, audit, srv, host, port := newRelayEnv(t)
 	peer, ln := newRelayPeerServer(t)
 
-	// agent 侧：真 MuxConn 挂 Relay；上行 sender 走该连接（runner 同款装配）。
+	// Agent side: a real MuxConn carrying the Relay; the upstream sender goes
+	// over that connection (same wiring as the runner).
 	muxCh := make(chan *tcp.MuxConn, 1)
 	go func() {
 		conn, err := net.Dial("tcp", ln.Addr().String())
@@ -197,10 +201,11 @@ func TestRelayEndToEnd(t *testing.T) {
 		return agentMux.Send(ctx, msgID, data)
 	})
 
-	// 等 server 侧 mux 就绪（Accept 完成）。
+	// Wait for the server-side mux to be ready (Accept done).
 	waitFor(t, peer.ready)
 
-	// 1) open：server 下行 → 建立链放行 → 会话进入数据面。
+	// 1) open: server sends it down → the admission chain allows it → the
+	// session enters the data plane.
 	openResp := &opsv1.DevopsSessionOpenResponse{}
 	peer.call(t, protocol.MsgDevopsSessionOpenRequest, &opsv1.DevopsSessionOpenRequest{
 		SessionId: "sess-relay-1", Operator: "alice", Protocol: "ssh",
@@ -216,7 +221,8 @@ func TestRelayEndToEnd(t *testing.T) {
 		t.Fatalf("live = %d", hub.Count())
 	}
 
-	// 2) input：键盘数据下行 → echo SSH 服务端回显 → 上行 output 事件。
+	// 2) input: keyboard data goes down → the echo SSH server echoes it → an
+	// upstream output event arrives.
 	inputResp := &opsv1.DevopsSessionInputResponse{}
 	peer.call(t, protocol.MsgDevopsSessionInputRequest, &opsv1.DevopsSessionInputRequest{
 		SessionId: "sess-relay-1", Data: []byte("hello relay\n"),
@@ -226,7 +232,8 @@ func TestRelayEndToEnd(t *testing.T) {
 	}
 	got := peer.drainOutputEvents(t, "hello relay\n")
 
-	// 3) resize：窗口调整下行 → echo 服务端收到 window-change。
+	// 3) resize: the window change goes down → the echo server receives a
+	// window-change.
 	resizeResp := &opsv1.DevopsSessionResizeResponse{}
 	peer.call(t, protocol.MsgDevopsSessionResizeRequest, &opsv1.DevopsSessionResizeRequest{
 		SessionId: "sess-relay-1", Cols: 120, Rows: 40,
@@ -239,7 +246,8 @@ func TestRelayEndToEnd(t *testing.T) {
 		t.Fatalf("resizes = %v", rz)
 	}
 
-	// 4) close：主动断开 → 完整断线清理链 → end 事件上行。
+	// 4) close: proactive disconnect → the full teardown chain → the end event
+	// travels upstream.
 	closeResp := &opsv1.DevopsSessionCloseResponse{}
 	peer.call(t, protocol.MsgDevopsSessionCloseRequest, &opsv1.DevopsSessionCloseRequest{
 		SessionId: "sess-relay-1", Reason: "panel close",
@@ -263,7 +271,7 @@ func TestRelayEndToEnd(t *testing.T) {
 	}
 	_ = got
 
-	// 断线清理审计链：admitted + success + session.end(closed)。
+	// Teardown audit chain: admitted + success + session.end(closed).
 	records := audit.snapshot()
 	if len(records) < 3 {
 		t.Fatalf("audit records = %d", len(records))
@@ -277,14 +285,15 @@ func TestRelayEndToEnd(t *testing.T) {
 	}
 }
 
-// TestRelayRefusals 建立链拒绝经中继如实回帧：白名单外主机、未知会话的
-// input/close。
+// TestRelayRefusals checks that admission-chain refusals come back over the
+// relay as honest frames: a host outside the allowlist, and input/close for
+// an unknown session.
 func TestRelayRefusals(t *testing.T) {
 	relay, _, audit, _, host, port := newRelayEnv(t)
 
 	openResp := &opsv1.DevopsSessionOpenResponse{}
 	if err := relayHandle(t, relay, protocol.MsgDevopsSessionOpenRequest, &opsv1.DevopsSessionOpenRequest{
-		Operator: "bob", Protocol: "ssh", Host: host, Port: int32(port + 1), // 白名单外端口
+		Operator: "bob", Protocol: "ssh", Host: host, Port: int32(port + 1), // port outside the allowlist
 	}, openResp); err != nil {
 		t.Fatalf("handle open: %v", err)
 	}
@@ -312,12 +321,14 @@ func TestRelayRefusals(t *testing.T) {
 		t.Fatalf("close response = %+v", closeResp)
 	}
 
-	// 白名单拒绝留痕（链内 result 记录）。
+	// The allowlist refusal leaves an audit trail (a result record in the
+	// chain).
 	waitFor(t, func() bool { return len(audit.snapshot()) >= 1 })
 }
 
-// TestRelayDisabledPlane hub 未装配（devops.enabled=false 同款）时 open
-// 如实回「会话面关闭」，不伪装成功。
+// TestRelayDisabledPlane checks that when the hub is not wired (the same
+// shape as devops.enabled=false), open honestly replies "session plane
+// closed" instead of faking success.
 func TestRelayDisabledPlane(t *testing.T) {
 	relay := NewRelay(nil, nil)
 	openResp := &opsv1.DevopsSessionOpenResponse{}
@@ -331,8 +342,9 @@ func TestRelayDisabledPlane(t *testing.T) {
 	}
 }
 
-// TestRelayControlLossClosesSessions 控制面丢失 = 会话面关闭：fake 终端
-// 会话经 OnConnClosed 全量收束（hub 摘除 + session.end 审计）。
+// TestRelayControlLossClosesSessions checks that losing the control plane
+// means closing the session plane: fake terminal sessions are fully wound
+// down via OnConnClosed (hub removal + session.end audit).
 func TestRelayControlLossClosesSessions(t *testing.T) {
 	term := newFakeTerminal("s-loss")
 	env := newHubEnv(t, term, HubConfig{InputWait: time.Second})
@@ -345,7 +357,7 @@ func TestRelayControlLossClosesSessions(t *testing.T) {
 	}
 	relay.OnConnClosed()
 	waitFor(t, func() bool { return env.hub.Count() == 0 })
-	// 结束审计已落（清理链末步）。
+	// The end audit has landed (last step of the teardown chain).
 	waitFor(t, func() bool {
 		for _, rec := range env.audit.snapshot() {
 			if rec.Action == "session.end" {
@@ -356,7 +368,8 @@ func TestRelayControlLossClosesSessions(t *testing.T) {
 	})
 }
 
-// relayHandle 直接驱动 Relay.Handle（绕过 wire，供拒绝分支用例聚焦语义）。
+// relayHandle drives Relay.Handle directly (bypassing the wire so refusal
+// test cases can focus on the semantics).
 func relayHandle(t *testing.T, relay *Relay, msgID uint32, req, resp proto.Message) error {
 	t.Helper()
 	data, err := proto.Marshal(req)
@@ -370,7 +383,8 @@ func relayHandle(t *testing.T, relay *Relay, msgID uint32, req, resp proto.Messa
 	return proto.Unmarshal(respData, resp)
 }
 
-// TestRelayUnknownMessage 未知消息回空帧不回错（读循环不断链）。
+// TestRelayUnknownMessage checks that an unknown message gets an empty frame
+// back, not an error (the read loop stays connected).
 func TestRelayUnknownMessage(t *testing.T) {
 	relay := NewRelay(nil, nil)
 	body, err := relay.Handle(context.Background(), protocol.MsgHeartbeatRequest, 1, []byte("{}"))

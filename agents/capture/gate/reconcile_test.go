@@ -9,20 +9,21 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// rowJSON 行像构造（C1 现实：位置数组 JSON）。
+// rowJSON builds a row image (the C1 reality: positional array JSON).
 func rowJSON(vals ...interface{}) json.RawMessage {
 	b, err := json.Marshal(vals)
 	if err != nil {
-		panic(err) // 仅基础类型入参，构造不可失败
+		panic(err) // only basic-type inputs; construction cannot fail
 	}
 	return b
 }
 
-// rowMap 契约行像构造（位置下标键 map，ColumnsMapped=false 语义）。
+// rowMap builds a contract row image (map keyed by positional index, the
+// ColumnsMapped=false semantics).
 func rowMap(vals ...interface{}) map[string]json.RawMessage {
 	var arr []json.RawMessage
 	if err := json.Unmarshal(rowJSON(vals...), &arr); err != nil {
-		panic(err) // rowJSON 产物必为数组
+		panic(err) // rowJSON output is always an array
 	}
 	m := make(map[string]json.RawMessage, len(arr))
 	for i, v := range arr {
@@ -31,7 +32,7 @@ func rowMap(vals ...interface{}) map[string]json.RawMessage {
 	return m
 }
 
-// itemEvent 道具表事件：行像 [ "junk", key ]，键规格 "1"。
+// itemEvent builds an item-table event: row image [ "junk", key ], key spec "1".
 func itemEvent(op connector.Operation, key string, tsMs int64) connector.ChangeEvent {
 	img := rowMap("junk", key)
 	ev := connector.ChangeEvent{
@@ -47,7 +48,7 @@ func itemEvent(op connector.Operation, key string, tsMs int64) connector.ChangeE
 	return ev
 }
 
-// ledgerEvent 流水表事件：行像 [ key, "memo" ]，键规格 "0"。
+// ledgerEvent builds a ledger-table event: row image [ key, "memo" ], key spec "0".
 func ledgerEvent(key string, tsMs int64) connector.ChangeEvent {
 	return connector.ChangeEvent{
 		SourceID: "mysql", SourceType: "mysql", Database: "game", Table: "ledger", Operation: connector.OpInsert,
@@ -88,7 +89,7 @@ func TestReconcileItemThenLedgerMatches(t *testing.T) {
 	if g.PendingCount() != 0 {
 		t.Fatalf("pending after match = %d, want 0", g.PendingCount())
 	}
-	// 超窗扫一遍：无残留命中
+	// sweep past the window: no residual hits
 	if hits := g.Sweep(1_000_000 + 61_000); len(hits) != 0 {
 		t.Fatalf("residual hits: %+v", hits)
 	}
@@ -139,12 +140,12 @@ func TestReconcileMissingLedgerSweepHit(t *testing.T) {
 func TestReconcileWithinWindowNoHit(t *testing.T) {
 	g, now := newGate(t, testRule())
 	g.Evaluate(mustPtr(itemEvent(connector.OpInsert, "400", *now)))
-	// 恰好 window-1ms：不命中
+	// exactly window-1ms: no hit
 	hits := g.Sweep(*now + 59_999)
 	if len(hits) != 0 {
 		t.Fatalf("hits before window: %+v", hits)
 	}
-	// 恰好 window：命中
+	// exactly window: hit
 	if hits := g.Sweep(*now + 60_000); len(hits) != 1 {
 		t.Fatalf("hits at window = %d, want 1", len(hits))
 	}
@@ -166,14 +167,15 @@ func TestReconcileExemptKeySkipped(t *testing.T) {
 
 func TestReconcileMissingKeySentinelAlert(t *testing.T) {
 	g, now := newGate(t, testRule())
-	// 键规格越界：道具侧取不到键 → 哨兵入窗（宁误报不漏报）
+	// key spec out of range: the item side cannot extract a key → sentinel
+	// enters the window (better a false positive than a miss)
 	ev := itemEvent(connector.OpInsert, "500", *now)
 	ev.After = rowMap("only-one-column")
 	g.Evaluate(mustPtr(ev))
 	if g.PendingCount() != 1 {
 		t.Fatalf("sentinel should enqueue, pending = %d", g.PendingCount())
 	}
-	// 流水事件永远无法匹配哨兵键（真实键非空）
+	// ledger events can never match the sentinel key (real keys are non-empty)
 	g.Evaluate(mustPtr(ledgerEvent("500", *now)))
 	if g.PendingCount() != 2 {
 		t.Fatalf("ledger should not consume sentinel, pending = %d", g.PendingCount())
@@ -190,7 +192,7 @@ func TestReconcileMissingKeySentinelAlert(t *testing.T) {
 
 func TestReconcileLedgerNoKeySkipped(t *testing.T) {
 	g, _ := newGate(t, testRule())
-	// 流水行像空数组：键规格 "0" 越界 → 跳过并计数（不挂窗）
+	// ledger row image is an empty array: key spec "0" out of range → skip and count (not enqueued)
 	ev := ledgerEvent("600", 999_000)
 	ev.After = rowMap()
 	g.Evaluate(mustPtr(ev))
@@ -216,7 +218,8 @@ func TestReconcileDeleteUsesBeforeImage(t *testing.T) {
 
 func TestReconcileUpdateUsesAfterImage(t *testing.T) {
 	g, _ := newGate(t, testRule())
-	// update：前像键 800-old，后像键 800；规格取后像 → 与 800 流水匹配
+	// update: before-image key 800-old, after-image key 800; the spec reads the
+	// after image → matches the 800 ledger entry
 	ev := itemEvent(connector.OpUpdate, "800", 999_000)
 	ev.Before = rowMap("junk", "800-old")
 	g.Evaluate(mustPtr(ev))
@@ -228,7 +231,8 @@ func TestReconcileUpdateUsesAfterImage(t *testing.T) {
 
 func TestReconcileReplayBackfillNoInstantExpire(t *testing.T) {
 	g, now := newGate(t, testRule())
-	// 事件 ts 远早于窗口（binlog 回放补扫）：入窗时刻取 max(事件ts, now)
+	// event ts far earlier than the window (binlog replay backfill): the window
+	// start takes max(event ts, now)
 	old := *now - 10_000_000
 	g.Evaluate(mustPtr(itemEvent(connector.OpInsert, "900", old)))
 	if hits := g.Sweep(*now + 1); len(hits) != 0 {
@@ -259,7 +263,7 @@ func TestReconcileCapOverflowEviction(t *testing.T) {
 	if g.PendingCount() != 2 {
 		t.Errorf("pending = %d, want 2", g.PendingCount())
 	}
-	// 被驱逐的 a 不再产 second hit；b/c 超窗各命中一次
+	// evicted a no longer produces a second hit; b/c each hit once past the window
 	hits = g.Sweep(1_000_000 + 61_000)
 	if len(hits) != 2 {
 		t.Fatalf("sweep hits = %d, want 2: %+v", len(hits), hits)
@@ -270,7 +274,8 @@ func TestReconcileCreditEvictedSilently(t *testing.T) {
 	rule := testRule()
 	rule.MaxPending = 1
 	g, _ := newGate(t, rule)
-	// credit 挂满容量（键 y），不同键的 debit 入窗触发驱逐：credit 静默清
+	// a credit fills capacity (key y); a debit of a different key entering the
+	// window triggers eviction: the credit is silently dropped
 	g.Evaluate(mustPtr(ledgerEvent("y", 999_000)))
 	if hits := g.Evaluate(mustPtr(itemEvent(connector.OpInsert, "x", 999_001))); len(hits) != 0 {
 		t.Fatalf("credit eviction must be silent: %+v", hits)
@@ -286,7 +291,8 @@ func TestReconcileTwoRulesIndependent(t *testing.T) {
 		ItemKey: "0", LedgerKey: "1", WindowSec: 30, Severity: SeverityCritical,
 	}
 	g, now := newGate(t, testRule(), ruleB)
-	// 规则 A 道具入窗；规则 B 流水先到（同键值也不跨规则匹配）
+	// rule A's item enters the window; rule B's ledger arrives first (even the
+	// same key value never matches across rules)
 	g.Evaluate(mustPtr(itemEvent(connector.OpInsert, "100", *now)))
 	g.Evaluate(mustPtr(connector.ChangeEvent{
 		SourceType: "mysql", Database: "game", Table: "mail_log", Operation: connector.OpInsert,
@@ -295,7 +301,7 @@ func TestReconcileTwoRulesIndependent(t *testing.T) {
 	if g.PendingCount() != 2 {
 		t.Fatalf("cross-rule match detected, pending = %d, want 2", g.PendingCount())
 	}
-	// A 超窗命中（warn）；B 的 credit 同刻静默清
+	// A hits past the window (warn); B's credit is silently dropped at the same time
 	*now += 61_000
 	hits := g.Sweep(*now)
 	if len(hits) != 1 {
@@ -353,7 +359,8 @@ func TestReconcileValidation(t *testing.T) {
 		}
 	}
 
-	// 同表跨规则复用：角色路由必须无歧义（r2 的道具表占用 r1 的流水表）
+	// cross-rule reuse of the same table: role routing must be unambiguous
+	// (r2's item table takes over r1's ledger table)
 	dup := testRule()
 	dup2 := testRule()
 	dup2.Name = "r2"
@@ -368,5 +375,5 @@ func TestReconcileValidation(t *testing.T) {
 	}
 }
 
-// mustPtr 供 Evaluate 取址。
+// mustPtr takes the address of ev for Evaluate.
 func mustPtr(ev connector.ChangeEvent) *connector.ChangeEvent { return &ev }

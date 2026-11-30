@@ -1,8 +1,9 @@
 package runner
 
-// runner.go 补测：runSourceOnce 生命周期分支（位点损坏 / Open / Poll /
-// journal 过滤编译与打开失败 / 流结束收尾 / ctx 取消终刷）、flushBookmark
-// 分支、loadPosition legacy 回落、probeTarget 地址解析变体。
+// runner.go supplementary tests: runSourceOnce lifecycle branches (corrupt
+// bookmark / Open / Poll / journal filter compile and open failure /
+// stream-end final flush / ctx-cancel final flush), flushBookmark branches,
+// loadPosition legacy fallback, and probeTarget address-resolution variants.
 
 import (
 	"context"
@@ -17,17 +18,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubSource 可编程错误注入的最小连接器（区别于 runner_test.go 的 fakeConnector：
-// 那个只走成功路径）。
+// stubSource is a minimal connector with programmable error injection
+// (unlike the fakeConnector in runner_test.go, which only walks the success
+// path).
 type stubSource struct {
 	openErr  error
 	pollErr  error
 	cpErr    error
 	cp       connector.Position
-	block    bool                    // Poll 返回永不关闭的通道（模拟常驻流）
-	events   []connector.ChangeEvent // 非空时 Poll 交付这批事件后关流
-	ackErr   error                   // AckCheckpoint 注入失败
-	ackCnt   int                     // AckCheckpoint 调用次数（AUD-059 断言检查点是否前移）
+	block    bool                    // Poll returns a channel that never closes (simulating a resident stream)
+	events   []connector.ChangeEvent // when non-empty, Poll delivers this batch of events and then closes the stream
+	ackErr   error                   // failure injected into AckCheckpoint
+	ackCnt   int                     // AckCheckpoint call count (AUD-059: asserts whether the checkpoint advanced)
 	closeCnt int
 }
 
@@ -98,7 +100,8 @@ func TestRunSourceOnce_JournalBranches(t *testing.T) {
 	ctx := context.Background()
 	stub := &stubSource{}
 
-	// enabled 但 maxBytes 非正 → 过滤编译失败，连接器须释放
+	// enabled but a non-positive maxBytes → filter compile failure; the
+	// connector must be released
 	cfg := testConfig(t, false)
 	cfg.Capture.Journal = config.Journal{Enabled: true}
 	r := New(cfg, nil)
@@ -106,7 +109,7 @@ func TestRunSourceOnce_JournalBranches(t *testing.T) {
 	require.ErrorContains(t, r.runSourceOnce(ctx), "compile journal filter")
 	require.Equal(t, 1, stub.closeCnt)
 
-	// journal 文件打开失败：路径父目录是普通文件
+	// journal file open failure: the path's parent directory is a regular file
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))
 	cfg2 := testConfig(t, false)
@@ -152,28 +155,29 @@ func TestFlushBookmark_Branches(t *testing.T) {
 	stub := &stubSource{}
 	ctx := context.Background()
 
-	// Checkpoint 读取失败：不落盘
+	// Checkpoint read failure: nothing is written to disk
 	stub.cpErr = errors.New("cp unavailable")
 	r.flushBookmark(ctx, stub, true)
 	bm, err := r.store.Load()
 	require.NoError(t, err)
 	require.Empty(t, bm.Position)
 
-	// 零位点：跳过落盘
+	// Zero position: skip the disk write
 	stub.cpErr = nil
 	r.flushBookmark(ctx, stub, false)
 	bm, err = r.store.Load()
 	require.NoError(t, err)
 	require.Empty(t, bm.Position)
 
-	// 有效位点：kind:value 落盘
+	// Valid position: kind:value is written to disk
 	stub.cp = connector.Position{Kind: "gtid", Value: "g-9"}
 	r.flushBookmark(ctx, stub, true)
 	bm, err = r.store.Load()
 	require.NoError(t, err)
 	require.Contains(t, bm.Position, "g-9")
 
-	// 落盘失败：store 路径父目录是普通文件（走 warn 分支，不 panic）
+	// Disk-write failure: the store path's parent directory is a regular file
+	// (takes the warn branch, no panic)
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))
 	r.store = source.NewStore(filepath.Join(blocker, "bm.json"))
@@ -183,14 +187,15 @@ func TestFlushBookmark_Branches(t *testing.T) {
 func TestLoadPosition_LegacyBareValueAndEmpty(t *testing.T) {
 	r := New(testConfig(t, false), nil)
 
-	// legacy 裸值串：kind 按源类型回落（缺省 mysql → gtid）
+	// legacy bare value string: the kind falls back by source type (default
+	// mysql → gtid)
 	require.NoError(t, r.store.Save(source.Bookmark{Position: "g-legacy", UpdatedAtUnixMs: 1}))
 	pos, err := r.loadPosition()
 	require.NoError(t, err)
 	require.Equal(t, "gtid", pos.Kind)
 	require.Equal(t, "g-legacy", pos.Value)
 
-	// 空位点 → 零值
+	// Empty position → zero value
 	require.NoError(t, r.store.Save(source.Bookmark{}))
 	pos, err = r.loadPosition()
 	require.NoError(t, err)
@@ -198,7 +203,7 @@ func TestLoadPosition_LegacyBareValueAndEmpty(t *testing.T) {
 }
 
 func TestProbeTarget_Variants(t *testing.T) {
-	// legacy capture.mysql 直取 host:port
+	// legacy capture.mysql: reads host:port directly
 	r := New(testConfig(t, false), nil)
 	addr, ok := r.probeTarget()
 	require.True(t, ok)
@@ -208,7 +213,7 @@ func TestProbeTarget_Variants(t *testing.T) {
 	cfg.Capture.MySQL = nil
 	r = New(cfg, nil)
 
-	// canonical 无 DSNEnv → 降级跳过
+	// canonical without DSNEnv → falls back and skips
 	_, ok = r.probeTarget()
 	require.False(t, ok)
 
@@ -236,7 +241,7 @@ func TestProbeTarget_Variants(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "127.0.0.1:3307", addr)
 
-	// 环境变量缺失 → 降级
+	// Environment variable missing → fallback
 	cfg.Capture.DSNEnv = "CROUPIER_TEST_PROBE_MISSING"
 	r = New(cfg, nil)
 	_, ok = r.probeTarget()

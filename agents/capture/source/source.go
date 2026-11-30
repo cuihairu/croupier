@@ -6,45 +6,52 @@ import (
 	"fmt"
 )
 
-// Provider 事件源 Provider 接口（设计 §3.2）：把源日志翻译成 ChangeEvent 流。
-// 实现方负责断线重连与位点推进；事件经 MatchesTable 过滤后才进 channel。
+// Provider is the event-source Provider interface (design §3.2): it translates
+// source logs into a ChangeEvent stream. Implementations own reconnection and
+// position advancement; events enter the channel only after MatchesTable
+// filtering.
 type Provider interface {
-	// Open 建立 CDC 连接并从 bookmark 起点续读。返回的事件 channel 在 ctx
-	// 取消或致命错误后关闭。
+	// Open establishes the CDC connection and resumes from the bookmark position.
+	// The returned event channel closes after ctx cancellation or a fatal error.
 	Open(ctx context.Context, bookmark Bookmark) (<-chan ChangeEvent, error)
-	// Bookmark 当前位点快照（崩溃前由 runner 周期落盘）。
+	// Bookmark snapshots the current position (persisted periodically by the runner
+	// before a crash).
 	Bookmark() Bookmark
 	Close() error
 }
 
-// Bookmark 位点书签（GTID/LSN bookmark，崩溃安全）：本地原子持久化 + 上报
-// server 双写（上报侧随 C2 wire 落地），崩溃拉起后从 bookmark 续读——不丢
-// 事件、幂等去重。
+// Bookmark is a position bookmark (GTID/LSN bookmark, crash-safe): local atomic
+// persistence plus dual-write reporting to the server (the reporting side lands
+// with the C2 wire). After a crash it resumes reading from the bookmark — no
+// lost events, idempotent deduplication.
 type Bookmark struct {
-	// GTIDSet MySQL GTID 集合形态（如 "3E11FA47-71CA-11E1-9E33-C80AA9429562:1-5"）；
-	// PG 侧为 LSN 字符串，同样存此字段。
+	// GTIDSet holds the MySQL GTID set form (e.g. "3E11FA47-71CA-11E1-9E33-C80AA9429562:1-5");
+	// on the PG side it is an LSN string stored in the same field.
 	Position string `json:"position"`
-	// UpdatedAtUnixMs 最近推进时刻（运维排查位点滞后告警用）。
+	// UpdatedAtUnixMs is the time of the most recent advancement (for ops
+	// investigating position-lag alerts).
 	UpdatedAtUnixMs int64 `json:"updatedAtUnixMs"`
 }
 
-// Valid 书签是否可用（空位点 = 从可得起点重扫，binlog 保留期短于停机时长
-// 时的降级路径，设计 §9）。
+// Valid reports whether the bookmark is usable (empty position = rescan from
+// the earliest available point, the degradation path when the binlog retention
+// period is shorter than the downtime, design §9).
 func (b Bookmark) Valid() bool { return b.Position != "" }
 
-// Store 位点持久化（本地文件，原子写 tmp+rename）。
+// Store persists the position (local file, atomic write via tmp+rename).
 type Store struct {
 	path string
 }
 
-// NewStore 位点文件存取器。
+// NewStore creates a position-file accessor.
 func NewStore(path string) *Store { return &Store{path: path} }
 
-// Load 读回书签；文件不存在返回零值书签（首启/位点丢失降级重扫）。
+// Load reads the bookmark back; a missing file returns a zero-value bookmark
+// (first start / degraded rescan after position loss).
 func (s *Store) Load() (Bookmark, error) {
 	data, err := readFile(s.path)
 	if err != nil {
-		return Bookmark{}, nil // 不存在/不可读 = 空书签，不阻断首启
+		return Bookmark{}, nil // missing/unreadable = empty bookmark, does not block first start
 	}
 	var b Bookmark
 	if err := json.Unmarshal(data, &b); err != nil {
@@ -53,8 +60,9 @@ func (s *Store) Load() (Bookmark, error) {
 	return b, nil
 }
 
-// Save 原子落盘书签（写同目录临时文件后 rename 覆盖——崩溃时要么旧位点要么
-// 新位点，不出现半截文件）。
+// Save atomically persists the bookmark (write a temp file in the same
+// directory, then rename over it — after a crash it is either the old position
+// or the new one, never a half-written file).
 func (s *Store) Save(b Bookmark) error {
 	data, err := json.Marshal(b)
 	if err != nil {

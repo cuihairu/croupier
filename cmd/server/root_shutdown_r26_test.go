@@ -1,13 +1,18 @@
-// ARCH-017 回归：优雅停机不得被活跃 Agent 控制连接阻塞。
+// ARCH-017 regression: graceful shutdown must not be blocked by an active
+// Agent control connection.
 //
-// 旧实现：停机 goroutine 先调用 TCPListener.Close()，其内部 wg.Wait() 等待
-// 所有活跃会话结束——而会话只会在 rootCancel（排在 Close 之后）后结束，
-// 形成互相等待：持有任一 Agent 连接时 SIGINT 永远走不完优雅停机。
+// Old implementation: the shutdown goroutine called TCPListener.Close()
+// first, whose internal wg.Wait() waited for all active sessions to end —
+// but sessions only end after rootCancel (which is queued after Close),
+// creating a mutual wait: with any Agent connection held open, SIGINT would
+// never finish graceful shutdown.
 //
-// 新实现：StopAccepting（只停接受循环）→ HTTP drain → rootCancel（解除会话
-// 读阻塞）→ 有界 WaitConnections → 冲刷/关池。本用例开一条「连接后不发任何
-// 帧」的 Agent 连接占用 serveConn goroutine，断言 SIGINT 后 runServer 在有界
-// 时间内返回 nil——旧代码在此挂死，新代码必须走完。
+// New implementation: StopAccepting (stop only the accept loop) → HTTP drain
+// → rootCancel (unblocks session reads) → bounded WaitConnections → flush /
+// close pools. This test opens an Agent connection that sends no frames
+// after connecting, occupying a serveConn goroutine, and asserts that after
+// SIGINT runServer returns nil within a bounded time — the old code hung
+// here; the new code must complete.
 package main
 
 import (
@@ -28,22 +33,25 @@ import (
 )
 
 func TestRunServer_SigintWithActiveControlConn(t *testing.T) {
-	// 预注册 SIGINT：任何时刻的 Kill 都不会落入默认处置（杀测试进程）。
+	// Pre-register SIGINT: a Kill at any moment never falls through to the
+	// default disposition (which would kill the test process).
 	mine := make(chan os.Signal, 1)
 	signal.Notify(mine, syscall.SIGINT)
 	t.Cleanup(func() { signal.Stop(mine) })
 
-	// SetupLoggerWithFile 替换进程级 slog 默认 logger（指向启动管道），
-	// 结束后恢复，避免污染后续用例。
+	// SetupLoggerWithFile replaces the process-level default slog logger
+	// (pointing at the startup pipe); it is restored afterwards to avoid
+	// polluting later cases.
 	oldLogger := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
-	// 相对路径（data/uploads、日志）隔离。
+	// Isolate relative paths (data/uploads, logs).
 	t.Chdir(t.TempDir())
 
 	dbPath := filepath.Join(t.TempDir(), "shutdown.db")
 
-	// 预选空闲控制端口（确定性拨号目标；控制服务器此时必然已监听）。
+	// Pre-pick a free control port (a deterministic dial target; the control
+	// server must be listening by then).
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	ctrlPort := ln.Addr().(*net.TCPAddr).Port
@@ -78,7 +86,8 @@ func TestRunServer_SigintWithActiveControlConn(t *testing.T) {
 				break
 			}
 		}
-		// 持续排空：gin 调试路由表等大量输出写满管道会阻塞启动路径。
+		// Keep draining: bulky output such as the gin debug route table can
+		// fill the pipe and block the startup path.
 		io.Copy(io.Discard, r)
 	}()
 
@@ -92,15 +101,17 @@ func TestRunServer_SigintWithActiveControlConn(t *testing.T) {
 		t.Fatal("runServer 未在期限内打出就绪行")
 	}
 
-	// 开一条 Agent 控制连接并保持打开（不发任何帧）。其 serveConn
-	// goroutine 阻塞在 mux.Run 的读循环——旧 Close 的 wg.Wait 在此等待
-	// 会话结束，而会话只会因 rootCancel 结束（排在 Close 之后）。
+	// Open an Agent control connection and keep it open (no frames sent).
+	// Its serveConn goroutine blocks in mux.Run's read loop — the old
+	// Close's wg.Wait waited there for the session to end, and the session
+	// only ends because of rootCancel (queued after Close).
 	agentConn, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", ctrlPort))
 	require.NoError(t, err)
 	defer agentConn.Close()
-	time.Sleep(200 * time.Millisecond) // 让服务端 accept 并进入 serveConn
+	time.Sleep(200 * time.Millisecond) // let the server accept and enter serveConn
 
-	// SIGINT → runServer 必须随优雅停机返回 nil，而非挂在活跃连接上。
+	// SIGINT → runServer must return nil along graceful shutdown rather than
+	// hanging on the active connection.
 	var shutdownErr error
 	exited := false
 	for i := 0; i < 20 && !exited; i++ {

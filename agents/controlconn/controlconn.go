@@ -1,7 +1,9 @@
-// Package controlconn core 系 agent 共用上行控制连接（core/register.Conn 适配
-// core/transport/tcp.Client）。语义对齐 internal/app/agent 的 tcpControlClient
-// （Register/Heartbeat 走 agentv1 wire），但依赖面收在 agents/*→core/*→proto
-// 不变量内：不 import internal/。
+// Package controlconn provides the shared upstream control connection used by
+// core-tier agents (a core/register.Conn adapter backed by
+// core/transport/tcp.Client). Semantics mirror the tcpControlClient in
+// internal/app/agent (Register/Heartbeat go over the agentv1 wire), but the
+// dependency surface stays inside the agents/*→core/*→proto invariant: no
+// import of internal/.
 package controlconn
 
 import (
@@ -18,8 +20,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// TLS 上行通道 TLS 配置（对齐 configs/agent.yaml outboundTLS 块语义）。
-// nil / Enabled=false → Insecure 裸连。
+// TLS configures the upstream-channel TLS (semantics match the outboundTLS
+// block in configs/agent.yaml).
+// nil / Enabled=false → plain insecure connection.
 type TLS struct {
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
 	CertFile           string `yaml:"certFile" json:"certFile"`
@@ -29,12 +32,13 @@ type TLS struct {
 	InsecureSkipVerify bool   `yaml:"insecureSkipVerify" json:"insecureSkipVerify"`
 }
 
-// Conn 上行控制连接，实现 core/register.Conn。
+// Conn is the upstream control connection; it implements core/register.Conn.
 type Conn struct {
 	client *tcp.Client
 }
 
-// Dial 建立上行控制连接（未注册；注册由 core/register.Client 驱动）。
+// Dial establishes the upstream control connection (unregistered; registration
+// is driven by core/register.Client).
 func Dial(addr string, tlsCfg *TLS) (*Conn, error) {
 	cfg := &tcp.Config{
 		Address:        normalizeAddr(addr),
@@ -57,10 +61,10 @@ func Dial(addr string, tlsCfg *TLS) (*Conn, error) {
 	return &Conn{client: client}, nil
 }
 
-// Connected 连接是否存活。
+// Connected reports whether the connection is alive.
 func (c *Conn) Connected() bool { return c != nil && c.client != nil && !c.client.IsClosed() }
 
-// Close 关闭连接（幂等）。
+// Close closes the connection (idempotent).
 func (c *Conn) Close() error {
 	if c == nil || c.client == nil {
 		return nil
@@ -68,7 +72,7 @@ func (c *Conn) Close() error {
 	return c.client.Close()
 }
 
-// Register 上线注册。
+// Register performs the online registration.
 func (c *Conn) Register(ctx context.Context, req *agentv1.RegisterRequest) (*agentv1.RegisterResponse, error) {
 	resp := &agentv1.RegisterResponse{}
 	if err := c.call(ctx, protocol.MsgRegisterRequest, req, resp); err != nil {
@@ -77,7 +81,7 @@ func (c *Conn) Register(ctx context.Context, req *agentv1.RegisterRequest) (*age
 	return resp, nil
 }
 
-// Heartbeat 存活心跳。
+// Heartbeat sends a liveness heartbeat.
 func (c *Conn) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
 	resp := &agentv1.HeartbeatResponse{}
 	if err := c.call(ctx, protocol.MsgHeartbeatRequest, req, resp); err != nil {
@@ -86,7 +90,8 @@ func (c *Conn) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*a
 	return resp, nil
 }
 
-// SendAlertReport 上报 capture 规则命中告警（服务端幂等落 alerts 表）。
+// SendAlertReport reports a capture rule-hit alert (stored idempotently in
+// the server-side alerts table).
 func (c *Conn) SendAlertReport(ctx context.Context, req *opsv1.CaptureRuleHitReport) (*opsv1.CaptureRuleHitAck, error) {
 	resp := &opsv1.CaptureRuleHitAck{}
 	if err := c.call(ctx, protocol.MsgAlertEventRequest, req, resp); err != nil {
@@ -119,8 +124,9 @@ func (c *Conn) PullSyntheticsTargets(ctx context.Context, req *opsv1.SyntheticsT
 	return resp, nil
 }
 
-// PullCaptureGates 拉取 capture 闸规则下行配置（服务端读 config_versions
-// 的 capture.gates，version 空串 = 未发布，agent 保持现状）。
+// PullCaptureGates pulls the downstream capture gate-rule configuration (the
+// server reads capture.gates from config_versions; an empty version string =
+// nothing published, the agent keeps its current state).
 func (c *Conn) PullCaptureGates(ctx context.Context, req *opsv1.CaptureGatesConfigRequest) (*opsv1.CaptureGatesConfigResponse, error) {
 	resp := &opsv1.CaptureGatesConfigResponse{}
 	if err := c.call(ctx, protocol.MsgCaptureConfigRequest, req, resp); err != nil {
@@ -129,8 +135,10 @@ func (c *Conn) PullCaptureGates(ctx context.Context, req *opsv1.CaptureGatesConf
 	return resp, nil
 }
 
-// PullDevopsAllowlist 拉取 devops 会话白名单下行配置（服务端读 config_versions
-// 的 devops.allowlist，version 空串 = 未发布，agent 保持现状）。
+// PullDevopsAllowlist pulls the downstream devops session allowlist
+// configuration (the server reads devops.allowlist from config_versions; an
+// empty version string = nothing published, the agent keeps its current
+// state).
 func (c *Conn) PullDevopsAllowlist(ctx context.Context, req *opsv1.DevopsAllowlistConfigRequest) (*opsv1.DevopsAllowlistConfigResponse, error) {
 	resp := &opsv1.DevopsAllowlistConfigResponse{}
 	if err := c.call(ctx, protocol.MsgDevopsAllowlistConfigRequest, req, resp); err != nil {
@@ -168,7 +176,8 @@ func (c *Conn) call(ctx context.Context, msgID uint32, req proto.Message, resp p
 	return nil
 }
 
-// normalizeAddr 剥 tcp:// 前缀（对齐 sidecar 配置宽容度）。
+// normalizeAddr strips the tcp:// prefix (matching the sidecar config
+// leniency).
 func normalizeAddr(addr string) string {
 	for _, p := range []string{"tcp://", "tcp:"} {
 		if len(addr) >= len(p) && addr[:len(p)] == p {
@@ -178,21 +187,27 @@ func normalizeAddr(addr string) string {
 	return addr
 }
 
-// MuxSession 双向控制连接（AGENT-002 devops 会话中继面）：MuxConn 之上的
-// register.Conn 适配。读循环后台运行——server 下行的会话请求经 handler
-// 处理并回帧，agent 上行经 Call（拉取/注册/心跳）与 Send（会话事件流）。
+// MuxSession is the bidirectional control connection (the AGENT-002 devops
+// session relay surface): a register.Conn adapter on top of MuxConn. The read
+// loop runs in the background — server-pushed session requests are handled by
+// the handler and answered with frames, while agent upstream traffic goes
+// through Call (pull/register/heartbeat) and Send (session event stream).
 type MuxSession struct {
 	mux    *tcp.MuxConn
 	cancel context.CancelFunc
-	// onClosed 连接读循环退出（断连）回调，恰发一次；nil = 忽略。devops
-	// runner 用它收束会话面（控制面丢失 = 会话面关闭，堡垒机安全缺省）。
+	// onClosed is the callback fired exactly once when the connection read
+	// loop exits (disconnect); nil = ignore. The devops runner uses it to
+	// tear down the session surface (control plane lost = session surface
+	// closed, the safe default for bastion hosts).
 	onClosedMu sync.Mutex
 	onClosed   func()
 	closedOnce sync.Once
 }
 
-// DialMux 建立双向控制连接。handler 处理 server 下行请求/事件（可为 nil：
-// 下行请求将被协议错误拒断——只上行拉取的 agent 用 Dial 即可）。
+// DialMux establishes the bidirectional control connection. The handler
+// processes server-pushed requests/events (it may be nil: downstream requests
+// are then rejected with a protocol error — agents that only pull upstream
+// can simply use Dial).
 func DialMux(addr string, tlsCfg *TLS, handler transportcore.Handler) (*MuxSession, error) {
 	cfg := &tcp.Config{
 		Address:        normalizeAddr(addr),
@@ -229,18 +244,20 @@ func DialMux(addr string, tlsCfg *TLS, handler transportcore.Handler) (*MuxSessi
 	return s, nil
 }
 
-// SetOnClosed 装配断连回调（读循环退出时恰发一次；须在 DialMux 后尽早调用，
-// 丢掉极早期断连属可接受竞态——register 重连链随后重拨）。
+// SetOnClosed installs the disconnect callback (fired exactly once when the
+// read loop exits; call it as early as possible after DialMux — dropping a
+// very early disconnect is an acceptable race, since the register reconnect
+// chain dials again afterwards).
 func (c *MuxSession) SetOnClosed(fn func()) {
 	c.onClosedMu.Lock()
 	c.onClosed = fn
 	c.onClosedMu.Unlock()
 }
 
-// Connected 连接是否存活。
+// Connected reports whether the connection is alive.
 func (c *MuxSession) Connected() bool { return c != nil && c.mux != nil && !c.mux.IsClosed() }
 
-// Close 关闭连接（幂等）。
+// Close closes the connection (idempotent).
 func (c *MuxSession) Close() error {
 	if c == nil || c.mux == nil {
 		return nil
@@ -249,7 +266,7 @@ func (c *MuxSession) Close() error {
 	return c.mux.Close()
 }
 
-// Register 上线注册。
+// Register performs the online registration.
 func (c *MuxSession) Register(ctx context.Context, req *agentv1.RegisterRequest) (*agentv1.RegisterResponse, error) {
 	resp := &agentv1.RegisterResponse{}
 	if err := c.call(ctx, protocol.MsgRegisterRequest, req, resp); err != nil {
@@ -258,7 +275,7 @@ func (c *MuxSession) Register(ctx context.Context, req *agentv1.RegisterRequest)
 	return resp, nil
 }
 
-// Heartbeat 存活心跳。
+// Heartbeat sends a liveness heartbeat.
 func (c *MuxSession) Heartbeat(ctx context.Context, req *agentv1.HeartbeatRequest) (*agentv1.HeartbeatResponse, error) {
 	resp := &agentv1.HeartbeatResponse{}
 	if err := c.call(ctx, protocol.MsgHeartbeatRequest, req, resp); err != nil {
@@ -267,12 +284,14 @@ func (c *MuxSession) Heartbeat(ctx context.Context, req *agentv1.HeartbeatReques
 	return resp, nil
 }
 
-// Call 下行请求的调用面（devops 白名单拉取同 wire；会话事件经 Send）。
+// Call is the invocation surface for downstream requests (the devops allowlist
+// pull uses the same wire; session events go through Send).
 func (c *MuxSession) Call(ctx context.Context, msgID uint32, req proto.Message, resp proto.Message) error {
 	return c.call(ctx, msgID, req, resp)
 }
 
-// Send 上行单发事件帧（devops 会话输出/结束事件流）。
+// Send emits a single upstream event frame (the devops session output/end
+// event stream).
 func (c *MuxSession) Send(ctx context.Context, msgID uint32, msg proto.Message) error {
 	if c == nil || c.mux == nil {
 		return fmt.Errorf("control conn not initialized")
@@ -284,8 +303,10 @@ func (c *MuxSession) Send(ctx context.Context, msgID uint32, msg proto.Message) 
 	return c.mux.Send(ctx, msgID, data)
 }
 
-// PullDevopsAllowlist 拉取 devops 会话白名单下行配置（服务端读 config_versions
-// 的 devops.allowlist，version 空串 = 未发布，agent 保持现状）。
+// PullDevopsAllowlist pulls the downstream devops session allowlist
+// configuration (the server reads devops.allowlist from config_versions; an
+// empty version string = nothing published, the agent keeps its current
+// state).
 func (c *MuxSession) PullDevopsAllowlist(ctx context.Context, req *opsv1.DevopsAllowlistConfigRequest) (*opsv1.DevopsAllowlistConfigResponse, error) {
 	resp := &opsv1.DevopsAllowlistConfigResponse{}
 	if err := c.call(ctx, protocol.MsgDevopsAllowlistConfigRequest, req, resp); err != nil {

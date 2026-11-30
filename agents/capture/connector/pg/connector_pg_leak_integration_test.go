@@ -15,18 +15,22 @@ import (
 
 	"github.com/cuihairu/croupier/agents/capture/connector"
 
-	// pgx stdlib：database/sql 驱动注册（walsender 计数探测用普通连接）。
+	// pgx stdlib: database/sql driver registration (plain connections for the
+	// walsender count probe).
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// Poll 启动序列失败不得残留 walsender（todo 4301 增量：重开循环 55006 级联
-// 耗尽 max_wal_senders 的现场回归）。槽被 A 连接器占用时，B 连接器的 Poll
-// 必在 START_REPLICATION 处报 55006——此前的实现直接 return，B 刚拨好的
-// replication 连接以 startup walsender 形态挂在 PG 侧永不释放；agent 重开
-// 循环逐轮泄漏一个，直至 max_wal_senders 耗尽、全员无法重连。
+// A failed Poll start sequence must not leave a walsender behind (todo 4301
+// increment: field regression of the reopen loop cascading 55006 until
+// max_wal_senders is exhausted). When connector A holds the slot, connector
+// B's Poll must fail at START_REPLICATION with 55006 — the earlier
+// implementation returned directly, leaving B's freshly dialed replication
+// connection parked on the PG side as a startup walsender that never goes
+// away; the agent reopen loop leaked one per round until max_wal_senders ran
+// out and no one could reconnect.
 //
-// 环境变量：TEST_POSTGRES_CAPTURE_DSN（缺席跳过；与 runner_pg_chain 集成
-// 测试同跑法）。
+// Environment variable: TEST_POSTGRES_CAPTURE_DSN (skip when absent; same
+// setup as the runner_pg_chain integration test).
 func TestPostgresConnectorPollStartErrorDropsReplicationConn(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_CAPTURE_DSN")
 	if dsn == "" {
@@ -47,7 +51,8 @@ func TestPostgresConnectorPollStartErrorDropsReplicationConn(t *testing.T) {
 		},
 	}
 
-	// A：空 From → resolveStart 自动建槽并流式占住。
+	// A: empty From → resolveStart auto-creates the slot and holds it while
+	// streaming.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a := NewPostgresConnector(cfgA, slog.New(slog.DiscardHandler))
@@ -60,7 +65,7 @@ func TestPostgresConnectorPollStartErrorDropsReplicationConn(t *testing.T) {
 	}
 	waitWalsenderCount(t, probe, 1, 10*time.Second)
 
-	// B：同槽第二连接器 → START_REPLICATION 55006。
+	// B: a second connector on the same slot → START_REPLICATION 55006.
 	b := NewPostgresConnector(cfgA, slog.New(slog.DiscardHandler))
 	if err := b.Open(ctx, cfgA); err != nil {
 		t.Fatalf("B open: %v", err)
@@ -73,17 +78,20 @@ func TestPostgresConnectorPollStartErrorDropsReplicationConn(t *testing.T) {
 		t.Fatalf("B poll error = %v, want slot-active 55006", err)
 	}
 
-	// 核心断言：B 的失败连接必须立即弃置——walsender 计数回落到 1（仅剩
-	// A）。泄漏形态下 B 的 startup sender 永久残留，此断言超时。
+	// Core assertion: B's failed connection must be discarded immediately —
+	// the walsender count falls back to 1 (only A remains). In the leaking
+	// shape B's startup sender lingers forever and this assertion times out.
 	waitWalsenderCount(t, probe, 1, 5*time.Second)
 
-	// A 仍持有槽（B 的失败不影响在途流）。
+	// A still holds the slot (B's failure does not affect the in-flight
+	// stream).
 	var active bool
 	if err := probe.QueryRow(`SELECT active FROM pg_replication_slots WHERE slot_name = $1`, slot).Scan(&active); err != nil || !active {
 		t.Fatalf("slot %s active = %v err = %v, want held by A", slot, active, err)
 	}
 
-	// 收尾：A 退场后再删槽（持久槽留给位点恢复，不随连接删除）。
+	// Teardown: drop the slot only after A has exited (the persistent slot is
+	// kept for position recovery and is not dropped with the connection).
 	drainA(eventsA)
 	cancel()
 	_ = a.Close(context.Background())
@@ -101,8 +109,10 @@ func TestPostgresConnectorPollStartErrorDropsReplicationConn(t *testing.T) {
 	}
 }
 
-// drainA 消费 A 的事件通道（后台）：不消费会因 64 容量背压堵住 pump，
-// 不影响本用例断言，但收尾时避免 goroutine 悬挂。
+// drainA consumes A's event channel (in the background): without draining,
+// backpressure against the capacity of 64 would stall the pump. It does not
+// affect this test's assertions, but it avoids a dangling goroutine at
+// teardown.
 func drainA(events <-chan connector.ChangeEvent) {
 	go func() {
 		for range events {
@@ -110,8 +120,8 @@ func drainA(events <-chan connector.ChangeEvent) {
 	}()
 }
 
-// waitWalsenderCount 等待 pg_stat_replication 行数到达 n（walsender 全集，
-// 探测连接自身不在此视图）。
+// waitWalsenderCount waits until pg_stat_replication reaches n rows (the full
+// walsender set; the probe connection itself does not appear in that view).
 func waitWalsenderCount(t *testing.T, db *sql.DB, n int, d time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(d)

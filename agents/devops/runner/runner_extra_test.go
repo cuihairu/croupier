@@ -1,10 +1,12 @@
 package runner
 
-// runner.go 补测：fetchAllowlist 闭包全分支（无连接 / 线上拉取：空版本保持
-// 现状、已发布取载荷、wire 错误透传）、applyAllowlistCenter 校验与热换分支、
-// Run 的审计/存档/SSH 装配失败早退（audit-first 不降级）、注册上线成功路径
-// （conn 存储 + Connected）、Hub 句柄与会话 observer 打点、tlsFromCfg 两侧、
-// newAllowlistPuller 的 apply seam 与 OnApply。
+// Supplementary tests for runner.go: all branches of the fetchAllowlist closure
+// (no connection / live pull: empty version keeps the status quo, published
+// version takes the payload, wire errors pass through), the applyAllowlistCenter
+// validation and hot-swap branches, Run's early exit on audit/archive/SSH wiring
+// failures (audit-first, no degradation), the successful registration path
+// (conn stored + Connected), the Hub handle and session observer counting, both
+// sides of tlsFromCfg, and newAllowlistPuller's apply seam with OnApply.
 
 import (
 	"context"
@@ -31,8 +33,10 @@ import (
 
 const validAllowlistJSON = `[{"host":"h1","ports":[22],"protocols":["ssh"]}]`
 
-// runnerServer 注册/心跳/白名单帧级应答服务；ver() 返回当前发布的白名单
-// 版本（"" = 未发布），failAllowlist 置真后服务端收到白名单拉取即断连。
+// runnerServer is a frame-level responder for register/heartbeat/allowlist
+// frames; ver() returns the currently published allowlist version ("" =
+// unpublished), and once failAllowlist is set the server drops the connection
+// upon receiving an allowlist pull.
 type allowServerState struct {
 	ver           atomic.Value // string
 	failAllowlist atomic.Bool
@@ -69,7 +73,7 @@ func runnerServer(t *testing.T, state *allowServerState) string {
 				resp, respID = &agentv1.HeartbeatResponse{}, protocol.MsgHeartbeatResponse
 			case protocol.MsgDevopsAllowlistConfigRequest:
 				if state.failAllowlist.Load() {
-					return // 断连模拟 wire 错误
+					return // drop the connection to simulate a wire error
 				}
 				respID = protocol.MsgDevopsAllowlistConfigResponse
 				if v, _ := state.ver.Load().(string); v == "" {
@@ -112,12 +116,12 @@ func TestFetchAllowlistLiveConnBranches(t *testing.T) {
 	r.conn.Store(conn)
 	ctx := context.Background()
 
-	// 空版本 = 服务端未发布 → nil 载荷，Puller 保持现状
+	// empty version = server unpublished → nil payload, puller keeps the status quo
 	got, err := r.fetchAllowlist(ctx)
 	require.NoError(t, err)
 	require.Nil(t, got)
 
-	// 发布 v7 → 取载荷
+	// published v7 → take the payload
 	state.ver.Store("7")
 	got, err = r.fetchAllowlist(ctx)
 	require.NoError(t, err)
@@ -125,14 +129,14 @@ func TestFetchAllowlistLiveConnBranches(t *testing.T) {
 	require.Equal(t, "7", got.Version)
 	require.Contains(t, string(got.Payload), "h1")
 
-	// wire 错误（服务端断连）→ 透传
+	// wire error (server drops the connection) → pass through
 	state.failAllowlist.Store(true)
 	_, err = r.fetchAllowlist(ctx)
 	require.Error(t, err)
 }
 
-// stubRunnerTarget/stubRunnerAudit Broker 装配的最小替身（SwapAllowlist 不触
-// Open/审计面）。
+// stubRunnerTarget/stubRunnerAudit are minimal stand-ins for broker wiring
+// (SwapAllowlist never touches Open or the audit surface).
 type stubRunnerTarget struct{}
 
 func (stubRunnerTarget) Name() string { return "stub" }
@@ -149,18 +153,18 @@ func TestApplyAllowlistCenterBranches(t *testing.T) {
 	r := New(testConfig(false), nil)
 	ctx := context.Background()
 
-	// 坏 JSON
+	// bad JSON
 	require.ErrorContains(t, r.applyAllowlistCenter(ctx, []byte("{bad")), "parse allowlist json")
-	// 空名单
+	// empty list
 	require.ErrorContains(t, r.applyAllowlistCenter(ctx, []byte("[]")), "must not be empty")
-	// 缺 host
+	// missing host
 	require.ErrorContains(t, r.applyAllowlistCenter(ctx,
 		[]byte(`[{"host":"","ports":[22],"protocols":["ssh"]}]`)), "host is required")
 
-	// broker 未装配
+	// broker not wired
 	require.ErrorContains(t, r.applyAllowlistCenter(ctx, []byte(validAllowlistJSON)), "broker not wired")
 
-	// 装配后整体热换
+	// after wiring, hot-swap as a whole
 	allow := session.NewAllowlist(testConfig(false).Devops.Allowlist)
 	r.broker = session.NewBroker(allow, stubRunnerAudit{}, stubRunnerTarget{}, nil,
 		"devops", "d1", "demo", "prod")
@@ -178,7 +182,7 @@ func TestNewAllowlistPullerKeepsInjectedApplyAndFiresOnApply(t *testing.T) {
 		return nil
 	}
 
-	puller := r.newAllowlistPuller() // 注入的 apply 不被中心实现覆盖
+	puller := r.newAllowlistPuller() // the injected apply is not overwritten by the central implementation
 	ok, err := puller.PullOnce(context.Background())
 	require.NoError(t, err)
 	require.True(t, ok)
@@ -194,20 +198,20 @@ func TestRunAssemblyFailuresExitWithError(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))
 
-	// 审计通道打不开 → 返回错误交监管，不降级为无审计放行
+	// audit channel cannot open → return an error for the supervisor, never degrade to unaudited passthrough
 	cfg := testConfig(true)
 	cfg.Devops.SessionDir = t.TempDir()
 	cfg.Devops.ExeclogDir = filepath.Join(blocker, "exec")
 	require.Error(t, New(cfg, nil).Run(context.Background()))
 
-	// 存档目录打不开
+	// archive directory cannot open
 	cfg = testConfig(true)
 	cfg.Devops.SessionDir = filepath.Join(blocker, "sessions")
 	cfg.Devops.ExeclogDir = t.TempDir()
 	cfg.Devops.SSH = config.SSH{User: "ops", PasswordFile: mkPasswordFile(t), InsecureHostKey: true}
 	require.Error(t, New(cfg, nil).Run(context.Background()))
 
-	// SSH 凭据缺失 → 不起会话面
+	// SSH credentials missing → no session surface comes up
 	cfg = testConfig(true)
 	cfg.Devops.SessionDir = t.TempDir()
 	cfg.Devops.ExeclogDir = t.TempDir()
@@ -236,7 +240,7 @@ func TestRunRegistrationStoresConnAndFetches(t *testing.T) {
 		c := r.conn.Load()
 		return c != nil && c.Connected()
 	})
-	// 注册成功后的 conn 直接可拉白名单（空版本保持现状）
+	// the conn stored on successful registration can pull the allowlist directly (empty version keeps the status quo)
 	got, err := r.fetchAllowlist(context.Background())
 	require.NoError(t, err)
 	require.Nil(t, got)
@@ -258,11 +262,11 @@ func TestRunEnabledWiresHubAndObserver(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- r.Run(ctx) }()
 
-	// allowlist_apply/ready 在 Hub 装配之后打出 —— 以此为同步点读 Hub
+	// allowlist_apply/ready are emitted after the Hub is wired — use them as the sync point to read the Hub
 	waitForCount(t, counts, "allowlist_apply", "ready")
 	require.NotNil(t, r.Hub(), "hub not wired when enabled")
 
-	// 白名单外开会被拒 → observer 打 session/fail
+	// opening a host outside the allowlist is rejected → observer emits session/fail
 	_, err := r.Broker().OpenSession(ctx, session.SessionRequest{
 		Protocol: session.ProtocolSSH, Host: "not-allowed", Port: 22, Operator: "ops",
 	})
@@ -295,7 +299,7 @@ func TestTLSFromCfg(t *testing.T) {
 	require.True(t, got.InsecureSkipVerify)
 }
 
-// captureCounts 记录 Count 打点的 recorder（channel 传递，跨 goroutine 无 race）。
+// captureCounts is a recorder for Count events (values travel through a channel, so no cross-goroutine races).
 type captureCounts struct {
 	counts chan countHit
 }

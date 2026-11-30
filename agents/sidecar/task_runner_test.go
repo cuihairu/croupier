@@ -14,8 +14,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// recordingReporter 捕获上报事件（随迁用例的最小替身；internal 侧另有完整
-// mockTaskEventReporter 服务 LocalHandler 用例）。
+// recordingReporter captures reported events (a minimal stand-in for the
+// migrated cases; the internal side has a full mockTaskEventReporter serving
+// LocalHandler cases).
 type recordingReporter struct {
 	mu     sync.Mutex
 	events []*sdkv1.TaskEvent
@@ -46,8 +47,9 @@ func TestMarshalTaskInvokeV9(t *testing.T) {
 	assert.Equal(t, "fn.v9", decoded.GetFunctionId())
 }
 
-// 覆盖率补洞（group L）：task_runner.go marshalTaskInvoke 的 Marshal 失败分支
-// （proto3 string 含无效 UTF-8 必败）。
+// Coverage gap filler (group L): the Marshal failure branch of
+// task_runner.go's marshalTaskInvoke (a proto3 string containing invalid UTF-8
+// always fails).
 func TestMarshalTaskInvoke_NilAndInvalidUTF8(t *testing.T) {
 	assert.Nil(t, marshalTaskInvoke(nil))
 	assert.Nil(t, marshalTaskInvoke(&sdkv1.InvokeRequest{
@@ -110,8 +112,9 @@ func (f *flakyReporter) totalCalls() int {
 	return f.calls
 }
 
-// TestTaskRunner_DuplicateStartIdempotentNoop（ARCH-014 D1）：在途同 ID 的
-// 第二次 Start 是幂等 no-op——不启动第二次执行、不产生第二条事件流。
+// TestTaskRunner_DuplicateStartIdempotentNoop (ARCH-014 D1): a second Start
+// with an in-flight ID is an idempotent no-op — no second execution and no
+// second event stream.
 func TestTaskRunner_DuplicateStartIdempotentNoop(t *testing.T) {
 	var calls int32
 	started := make(chan struct{}, 1)
@@ -149,9 +152,10 @@ func TestTaskRunner_DuplicateStartIdempotentNoop(t *testing.T) {
 	assert.Equal(t, "dup-noop", reporter.events[0].GetTaskId())
 }
 
-// TestTaskRunner_CancelKeepsEntryUntilExecutorReturns（ARCH-014 D1）：Cancel
-// 不急切删除跟踪项；项存活到执行器真正返回，收尾期同 ID Start 仍视为在途
-// no-op。
+// TestTaskRunner_CancelKeepsEntryUntilExecutorReturns (ARCH-014 D1): Cancel
+// does not eagerly delete the tracking entry; it lives until the executor
+// actually returns, and a same-ID Start during wind-down is still treated as
+// an in-flight no-op.
 func TestTaskRunner_CancelKeepsEntryUntilExecutorReturns(t *testing.T) {
 	var calls int32
 	started := make(chan struct{}, 1)
@@ -182,9 +186,11 @@ func TestTaskRunner_CancelKeepsEntryUntilExecutorReturns(t *testing.T) {
 	require.Eventually(t, func() bool { return r.Count() == 0 }, 2*time.Second, 10*time.Millisecond)
 }
 
-// TestTaskRunner_OldCleanupDoesNotDeleteNewSameIDTask（ARCH-015 验收项）：旧
-// 协程收尾的清理只删除自身代际的项——若同 ID 已有新代际项，旧清理不得删除
-// 它。直接注入同 ID 新代际项，验证旧 run 的 deferred cleanup 跳过。
+// TestTaskRunner_OldCleanupDoesNotDeleteNewSameIDTask (ARCH-015 acceptance
+// item): cleanup at the end of an old goroutine only deletes entries from its
+// own generation — if a newer entry with the same ID already exists, the old
+// cleanup must not delete it. Inject a same-ID entry of a new generation
+// directly and verify the old run's deferred cleanup skips it.
 func TestTaskRunner_OldCleanupDoesNotDeleteNewSameIDTask(t *testing.T) {
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
@@ -200,15 +206,16 @@ func TestTaskRunner_OldCleanupDoesNotDeleteNewSameIDTask(t *testing.T) {
 	r.Start(&sdkv1.InvokeRequest{Metadata: map[string]string{"taskId": id}})
 	<-started // gen-1 task in-flight
 
-	// 同 ID 出现新代际项（正常情况下 Start 在途 no-op 使此不成立，但代际守卫
-	// 必须防御住：旧清理不得删它）。
+	// a new-generation entry with the same ID appears (normally an in-flight
+	// Start is a no-op so this cannot happen, but the generation guard must
+	// defend against it: old cleanup must not delete it).
 	r.mu.Lock()
 	r.nextGen++
 	gen2 := r.nextGen
 	r.tasks[id] = &taskEntry{generation: gen2, cancel: func() {}}
 	r.mu.Unlock()
 
-	close(release) // gen-1 任务结束；其 cleanup 必须保留 gen-2 项
+	close(release) // gen-1 task finishes; its cleanup must preserve the gen-2 entry
 	require.Eventually(t, func() bool {
 		r.mu.RLock()
 		defer r.mu.RUnlock()
@@ -217,16 +224,16 @@ func TestTaskRunner_OldCleanupDoesNotDeleteNewSameIDTask(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
-// TestTaskRunner_TerminalEventRetriedUntilAck（ARCH-014 D2）：终态事件在传输
-// 故障后重试至 Server ACK（nil 响应）。started 为尽力而为单发；completed 带
-// 界重试。
+// TestTaskRunner_TerminalEventRetriedUntilAck (ARCH-014 D2): a terminal event
+// retries after transport failures until the Server ACKs (nil response).
+// started is best-effort single-shot; completed retries within bounds.
 func TestTaskRunner_TerminalEventRetriedUntilAck(t *testing.T) {
 	var calls int32
 	executor := func(_ context.Context, _ *sdkv1.InvokeRequest) ([]byte, error) {
 		atomic.AddInt32(&calls, 1)
 		return []byte("ok"), nil
 	}
-	reporter := &flakyReporter{failBefore: 2} // started 失败（忽略）+ completed 第 1 次失败
+	reporter := &flakyReporter{failBefore: 2} // started fails (ignored) + first completed attempt fails
 	r := NewTaskRunner(executor, reporter, nil)
 	r.SetEventRetryPolicy(3, time.Millisecond)
 
@@ -241,20 +248,21 @@ func TestTaskRunner_TerminalEventRetriedUntilAck(t *testing.T) {
 	assert.Equal(t, "retry-ack", reporter.events[0].GetTaskId())
 }
 
-// TestTaskRunner_TerminalEventGivesUpAfterBound（ARCH-014 D2）：重试达到上界
-// 后丢弃终态事件（交 Server 收割器 D3），不无限阻塞任务收尾。
+// TestTaskRunner_TerminalEventGivesUpAfterBound (ARCH-014 D2): once retries
+// hit the bound, the terminal event is dropped (left to the Server-side
+// reaper, D3) rather than blocking task wind-up indefinitely.
 func TestTaskRunner_TerminalEventGivesUpAfterBound(t *testing.T) {
 	executor := func(_ context.Context, _ *sdkv1.InvokeRequest) ([]byte, error) {
 		return []byte("ok"), nil
 	}
-	reporter := &flakyReporter{failBefore: 1 << 30} // 恒失败
+	reporter := &flakyReporter{failBefore: 1 << 30} // always fails
 	r := NewTaskRunner(executor, reporter, nil)
-	r.SetEventRetryPolicy(2, time.Millisecond) // 2 次尝试后放弃
+	r.SetEventRetryPolicy(2, time.Millisecond) // give up after 2 attempts
 
 	r.Start(&sdkv1.InvokeRequest{Metadata: map[string]string{"taskId": "retry-giveup"}})
 	require.Eventually(t, func() bool { return r.Count() == 0 }, 2*time.Second, 10*time.Millisecond)
 
-	// started(1) + completed 尝试(2) = 3 次调用；无成功上报。
+	// started(1) + completed attempts(2) = 3 calls; no successful report.
 	assert.Equal(t, 3, reporter.totalCalls())
 	assert.Equal(t, 0, reporter.count())
 }

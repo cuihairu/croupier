@@ -1,16 +1,21 @@
 package main
 
-// mcp 子命令（MCP-001）：stdio MCP server，暴露三个只读工具——
-// list_sessions / query_jobs / invoke_function——全部转发到运行中的
-// croupier-server REST API（Bearer JWT + X-Game-ID/X-Env scope 头）。
-// 工具语义即 REST 语义，本进程不直连 DB、不另立真值。
+// The mcp subcommand (MCP-001): a stdio MCP server exposing three read-only
+// tools — list_sessions / query_jobs / invoke_function — all forwarded to the
+// running croupier-server REST API (Bearer JWT plus X-Game-ID/X-Env scope
+// headers). Tool semantics are REST semantics; this process never touches the
+// DB directly and never stands up a second source of truth.
 //
-// 边界诚实：游戏侧写操作（封禁/补偿/订单等）不在本批——等 GAME-009/010
-// 凭据协议定稿后再引入，工具清单如实缺位，不以假工具补位。invoke_function
-// 固定 sync 模式（同步结果直读；异步任务创建属任务面，非本批工具）。
+// Honest boundary: game-side write operations (bans/compensation/orders, etc.)
+// are not part of this batch — they arrive once the GAME-009/010 credential
+// protocol is finalized; the tool list honestly omits them rather than
+// padding with fake tools. invoke_function is fixed to sync mode (synchronous
+// result read directly; async task creation belongs to the task surface and
+// is not a tool in this batch).
 //
-// 部署形态：AI 宿主 spawn `croupier-server mcp --server-url ... --token ...`，
-// MCP 协议走 stdin/stdout，日志与错误走 stderr（stdio 协议不容 stdout 污染）。
+// Deployment shape: the AI host spawns `croupier-server mcp --server-url ...
+// --token ...`; the MCP protocol runs over stdin/stdout, while logs and
+// errors go to stderr (the stdio protocol tolerates no stdout pollution).
 
 import (
 	"context"
@@ -60,7 +65,8 @@ var (
 )
 
 func init() {
-	// 默认值取环境变量：AI 宿主的 MCP 配置普遍只写 command + env。
+	// Defaults come from environment variables: AI hosts' MCP configs
+	// typically only set command + env.
 	mcpCmd.Flags().StringVar(&mcpServerURL, "server-url", os.Getenv("CROUPIER_MCP_SERVER_URL"),
 		"croupier-server 基地址，如 http://127.0.0.1:18780（env: CROUPIER_MCP_SERVER_URL）")
 	mcpCmd.Flags().StringVar(&mcpToken, "token", os.Getenv("CROUPIER_MCP_TOKEN"),
@@ -87,7 +93,8 @@ func runMCPServer() error {
 		token:   token,
 		gameID:  strings.TrimSpace(mcpGameID),
 		env:     strings.TrimSpace(mcpEnvName),
-		// 65s 覆盖同步调用上限 60s（timeoutMs clamp 上界）+ 转发开销。
+		// 65s covers the 60s sync-call ceiling (the timeoutMs clamp upper
+		// bound) plus forwarding overhead.
 		httpClient: &http.Client{Timeout: mcpHTTPTimeout},
 	}
 
@@ -96,8 +103,8 @@ func runMCPServer() error {
 	return newMCPServer(client).Run(ctx, &mcp.StdioTransport{})
 }
 
-// newMCPServer 装配三个只读工具。测试复用：InMemoryTransport 直连验证，
-// 不经 stdio。
+// newMCPServer wires up the three read-only tools. Reused by tests:
+// InMemoryTransport connects directly, bypassing stdio.
 func newMCPServer(client *mcpRESTClient) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "croupier-server-mcp",
@@ -148,9 +155,11 @@ func newMCPServer(client *mcpRESTClient) *mcp.Server {
 	return server
 }
 
-// ---- 工具入参（jsonschema tag 即字段描述，SDK 自动生成 input schema）----
+// ---- Tool arguments (jsonschema tags are the field descriptions; the SDK
+// generates the input schema automatically) ----
 
-// mcpListSessionsArgs 无入参：scope 由连接参数决定（AI 宿主不能跳 scope）。
+// mcpListSessionsArgs takes no arguments: the scope comes from the connection
+// parameters (the AI host cannot skip scope).
 type mcpListSessionsArgs struct{}
 
 type mcpQueryJobsArgs struct {
@@ -183,13 +192,15 @@ type mcpInvokeFunctionArgs struct {
 	TimeoutMs int            `json:"timeoutMs,omitempty" jsonschema:"sync call timeout budget in ms, clamped to [1000,60000]"`
 }
 
-// ---- REST 薄客户端 ----
+// ---- Thin REST client ----
 
 const mcpHTTPTimeout = 65 * time.Second
 
-// mcpRESTClient 是 croupier-server REST API 的转发客户端：鉴权头 + scope
-// 头 + 统一错误对象解析。不做响应字段的二次建模——工具输出即 REST payload
-// 原文（JSON text content），避免 MCP 侧漂移出第二份契约。
+// mcpRESTClient is the forwarding client for the croupier-server REST API:
+// auth headers + scope headers + unified error-object parsing. It does not
+// remodel response fields — tool output is the REST payload verbatim (JSON
+// text content), preventing the MCP side from drifting into a second
+// contract.
 type mcpRESTClient struct {
 	baseURL    string
 	token      string
@@ -198,7 +209,7 @@ type mcpRESTClient struct {
 	httpClient *http.Client
 }
 
-// mcpAPIError 是 REST 统一错误对象（API Response Contract）。
+// mcpAPIError is the REST unified error object (API Response Contract).
 type mcpAPIError struct {
 	Error   string `json:"error"`
 	Message string `json:"message"`
@@ -250,8 +261,9 @@ func (c *mcpRESTClient) do(ctx context.Context, method, path string, query url.V
 	return json.RawMessage(raw), nil
 }
 
-// mcpRESTError 把统一错误对象转成 error（SDK 自动落成 isError 工具结果，
-// AI 宿主可见可自纠）。
+// mcpRESTError converts the unified error object into an error (the SDK
+// lands it as an isError tool result, visible and self-correctable by the AI
+// host).
 func mcpRESTError(status int, raw []byte) error {
 	apiErr := &mcpAPIError{}
 	if err := json.Unmarshal(raw, apiErr); err == nil && apiErr.Error != "" {
@@ -260,7 +272,8 @@ func mcpRESTError(status int, raw []byte) error {
 	return fmt.Errorf("croupier REST %d: %s", status, strings.TrimSpace(string(raw)))
 }
 
-// mcpTextResult 把 REST payload 原文放进 text content（不二次建模）。
+// mcpTextResult puts the REST payload verbatim into text content (no
+// re-modeling).
 func mcpTextResult(raw json.RawMessage) *mcp.CallToolResult {
 	return &mcp.CallToolResult{
 		Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}},

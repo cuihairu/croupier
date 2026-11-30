@@ -158,8 +158,10 @@ func fixtureFreePort() (int, error) {
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
 
-// fixtureListenAddr 归一化 bind-first 监听地址：空 host / 0.0.0.0 收敛到
-// 127.0.0.1，缺端口补 :0（内核分配）。绑定后从 listener 回填具体地址。
+// fixtureListenAddr normalizes a bind-first listen address: an empty host /
+// 0.0.0.0 collapses to 127.0.0.1 and a missing port gets :0 (kernel
+// allocated). After binding, the concrete address is read back from the
+// listener.
 func fixtureListenAddr(addr string) string {
 	addr = strings.TrimSpace(addr)
 	host, port, err := net.SplitHostPort(addr)
@@ -248,18 +250,23 @@ func StartDashboardFixture(ctx context.Context, opts DashboardFixtureOptions) (*
 		return nil, err
 	}
 
-	// Control/AgentLocal 由内部组件绑定（root.go startControlServer /
-	// agentcore），组件只收具体地址：沿用预分配（探测后释放再交给组件）。
+	// Control/AgentLocal are bound by internal components (root.go
+	// startControlServer / agentcore), which only accept a concrete address:
+	// keep using pre-allocation (probe, then release and hand it to the
+	// component).
 	if f.ControlAddr, err = fixtureAddrWithPort(opts.ControlAddr); err != nil {
 		return nil, err
 	}
 	if f.AgentLocalAddr, err = fixtureAddrWithPort(opts.AgentLocalAddr); err != nil {
 		return nil, err
 	}
-	// HTTP/Provider/Fixture 由本文件直接绑定：预分配（bind+close 再 rebind）
-	// 的窗口会被并发分配抢走——flaky probe（-count=3）实证 provider 预分配
-	// 端口在 rebind 前被抢（2026-11-17 nightly Flaky probe 失败）。这三个
-	// 改为 bind-first：绑定瞬间由内核分配端口，再从 listener 回填具体地址。
+	// HTTP/Provider/Fixture are bound directly in this file: the window of
+	// pre-allocation (bind + close, then rebind) can be stolen by a concurrent
+	// allocation — the flaky probe (-count=3) demonstrated a provider's
+	// pre-allocated port being taken before rebind (2026-11-17 nightly Flaky
+	// probe failure). These three use bind-first instead: the kernel allocates
+	// the port at bind time, then the concrete address is read back from the
+	// listener.
 	f.HTTPAddr = fixtureListenAddr(opts.HTTPAddr)
 	f.ProviderAddr = fixtureListenAddr(opts.ProviderAddr)
 	f.FixtureAddr = fixtureListenAddr(opts.FixtureAddr)
@@ -288,8 +295,9 @@ func StartDashboardFixture(ctx context.Context, opts DashboardFixtureOptions) (*
 		return nil, fmt.Errorf("start fixture agent: %w", err)
 	}
 
-	// Fixture API 先于 SDK 启动：startSDK 需要 f.FixtureAddr 的具体地址
-	// （report URL），而该地址由 startFixtureAPI 绑定后回填。
+	// Fixture API starts before the SDK: startSDK needs the concrete address
+	// of f.FixtureAddr (the report URL), which is read back after
+	// startFixtureAPI binds it.
 	if err := f.startFixtureAPI(); err != nil {
 		cleanupOnError()
 		return nil, fmt.Errorf("start fixture api: %w", err)
@@ -313,14 +321,17 @@ func (f *DashboardFixture) startServer(ctx context.Context, opts DashboardFixtur
 		bootstrapDir = defaultFixtureBootstrapDir()
 	}
 
-	// bind-first：立即绑定内核分配端口并回填具体地址，消除「预分配端口随后
-	// rebind」的窗口竞态（flaky probe 实证：-count=3 下预分配端口被并发抢占）。
+	// bind-first: bind the kernel-allocated port immediately and read back the
+	// concrete address, eliminating the "pre-allocated port then rebind" race
+	// window (proven by the flaky probe: with -count=3 a pre-allocated port is
+	// grabbed concurrently).
 	httpLn, err := net.Listen("tcp", f.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", f.HTTPAddr, err)
 	}
 	f.HTTPAddr = httpLn.Addr().String()
-	// Serve 前的任一失败路径都释放监听，避免泄漏端口。
+	// Every failure path before Serve releases the listener, avoiding a
+	// leaked port.
 	serving := false
 	defer func() {
 		if !serving {
@@ -346,17 +357,22 @@ func (f *DashboardFixture) startServer(ctx context.Context, opts DashboardFixtur
 	cfg.Database.DataSource = filepath.Join(f.BaseDir, "croupier-server.db")
 	cfg.Control.Addr = f.ControlAddr
 	cfg.Auth.JWTSecret = "real-dashboard-fixture-secret"
-	// demo/e2e 豁免（与 configs/server-test.yaml、release-quality-gate.sh 同一
-	// 约定）：real-dashboard 套件以出厂默认口令 admin/admin123 登录（web/e2e
-	// 各 spec 与 globalSetup）。不豁免会被 CR-FIX-27 的新装口令轮换换成随机
-	// 口令，登录全部 401（CI 实证：real-dashboard-e2e 26 连败，2026-11-10 起）。
+	// demo/e2e exemption (the same convention as configs/server-test.yaml and
+	// release-quality-gate.sh): the real-dashboard suite logs in with the
+	// factory default credentials admin/admin123 (the web/e2e specs and
+	// globalSetup). Without the exemption, CR-FIX-27's fresh-install password
+	// rotation would replace it with a random password and every login would
+	// 401 (CI evidence: real-dashboard-e2e 26 consecutive failures since
+	// 2026-11-10).
 	cfg.Auth.AllowDefaultCredentials = true
 	cfg.BootstrapData.BaseDir = bootstrapDir
 	cfg.Storage.Driver = "file"
 	cfg.Storage.BaseDir = filepath.Join(f.BaseDir, "uploads")
-	// 发布分级覆盖（T10/T11 E2E）：默认缺省（按 env 内置规则 dev=auto、其余
-	// required）；real-dashboard 上传管线场景（upload-pipeline.spec.ts）需要
-	// auto 链路验证「保存即发布」，经环境变量注入，未设置时行为不变。
+	// Publish-review level override (T10/T11 E2E): empty by default (built-in
+	// per-env rules, dev=auto and required elsewhere); the real-dashboard
+	// upload pipeline scenario (upload-pipeline.spec.ts) needs the auto path
+	// to verify "save publishes immediately", injected via environment
+	// variable; behavior is unchanged when unset.
 	if v := strings.TrimSpace(os.Getenv("CROUPIER_E2E_PUBLISH_REVIEW")); v != "" {
 		cfg.Pages.PublishReview = v
 	}
@@ -476,8 +492,9 @@ func (f *DashboardFixture) ensureUIScope(ctx context.Context) error {
 
 func (f *DashboardFixture) startProvider() error {
 	f.provider = newPlayersProvider()
-	// bind-first：绑定后回填具体地址（消费在 startAgent 的 providers.yaml，
-	// 晚于本函数，顺序安全）。
+	// bind-first: read back the concrete address after binding (consumed by
+	// startAgent's providers.yaml, which runs after this function — order is
+	// safe).
 	ln, err := net.Listen("tcp", f.ProviderAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", f.ProviderAddr, err)
@@ -676,9 +693,10 @@ func (f *DashboardFixture) ready() bool {
 	if f.svcCtx == nil || f.svcCtx.RegistryStore == nil {
 		return false
 	}
-	// AgentsUnsafe 契约是调用方自持锁：注册/心跳路径在 store 锁内写
-	// session 字段（含 Functions map 引用替换），这里轮询读必须持 RLock，
-	// 否则 data race。
+	// The AgentsUnsafe contract is that the caller holds the lock: the
+	// registration/heartbeat paths write session fields (including replacing
+	// the Functions map reference) under the store lock, so this polling read
+	// must hold the RLock, otherwise it is a data race.
 	f.svcCtx.RegistryStore.Mu().RLock()
 	agent, ok := f.svcCtx.RegistryStore.AgentsUnsafe()["real-dashboard-agent"]
 	if !ok || agent == nil {
@@ -839,8 +857,9 @@ type fixtureHealthResponse struct {
 }
 
 func (f *DashboardFixture) startFixtureAPI() error {
-	// bind-first：绑定后回填具体地址（消费在 startSDKLocked 的 report URL 与
-	// /__fixture__/health 响应，均晚于本函数，顺序安全）。
+	// bind-first: read back the concrete address after binding (consumed by
+	// startSDKLocked's report URL and the /__fixture__/health response, both
+	// after this function — order is safe).
 	ln, err := net.Listen("tcp", f.FixtureAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", f.FixtureAddr, err)

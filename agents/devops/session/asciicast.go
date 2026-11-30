@@ -12,18 +12,22 @@ import (
 	"time"
 )
 
-// asciicast v2（asciinema 回放格式）：每行一个 JSON 对象——首行 header、
-// 之后每行一个事件 {time, eventtype, eventdata}。选它做会话内容回放存档
-// 的原因：开放格式、asciinema play/cat 直接消费、时间轴单调可裁剪。
-// 本文件只产不读（回放消费方是 asciinema/前端播放器）。
+// asciicast v2 (the asciinema replay format): one JSON object per line —
+// a header on the first line, then one event {time, eventtype, eventdata} per
+// line. It was chosen as the session-content replay archive because it is an
+// open format, consumed directly by asciinema play/cat, with a monotonic
+// timeline that can be trimmed. This file only writes; it never reads back
+// (the replay consumer is asciinema / the frontend player).
 //
-// 边界（诚实）：存档内容为 SSH 终端输出事件流（含服务端回显的输入），非
-// 键盘事件级录制；asciicast 的 'i'（input）事件不落——终端回显已覆盖审计
-// 可读性，且键盘级记录会引入密码等敏感输入落盘面。
+// Honest boundary: the archive content is the SSH terminal output event
+// stream (including server-side echo of input), not a keyboard-event-level
+// recording; asciicast 'i' (input) events are not recorded — terminal echo
+// already covers audit readability, and keyboard-level recording would add a
+// sensitive-input-at-rest surface (passwords and the like).
 
-// CastHeader asciicast v2 header（asciinema-2.0 规范字段）。
+// CastHeader is the asciicast v2 header (fields per the asciinema-2.0 spec).
 type CastHeader struct {
-	Version   int               `json:"version"` // 恒 2
+	Version   int               `json:"version"` // always 2
 	Width     int               `json:"width"`
 	Height    int               `json:"height"`
 	Timestamp int64             `json:"timestamp"`
@@ -31,36 +35,40 @@ type CastHeader struct {
 	Env       map[string]string `json:"env,omitempty"`
 }
 
-// castEvent asciicast v2 事件行。Data 分两形：
-//   - "o"（output）：JSON 字符串（原样终端字节）
-//   - "r"（resize）：JSON 数组 [cols, rows]
+// castEvent is one asciicast v2 event line. Data comes in two shapes:
+//   - "o" (output): a JSON string (raw terminal bytes)
+//   - "r" (resize): a JSON array [cols, rows]
 type castEvent struct {
 	Time  float64         `json:"time"`
 	Event string          `json:"event"`
 	Data  json.RawMessage `json:"eventdata"`
 }
 
-// CastWriter 单会话 asciicast 写入器（ casts/<sessionID>.cast，JSONL 追加）。
+// CastWriter is a per-session asciicast writer (casts/<sessionID>.cast,
+// appended as JSONL).
 type CastWriter struct {
 	mu    sync.Mutex
 	f     *os.File
 	bw    *bufio.Writer
 	start time.Time
-	mono  func() time.Time // 测试注入
+	mono  func() time.Time // injected for tests
 	count int
 	bytes int64
-	err   error // sticky：首次写失败后全部 no-op，会话面按「存档断」处理
+	err   error // sticky: after the first write failure everything is a no-op; the session surface treats this as "archive broken"
 }
 
-// validCastSessionID 是会话 id 的白名单（C-010）。仅 [A-Za-z0-9_-]：newSessionID
-// 产 hex（[0-9a-f]），客户端可透传 req.SessionID——白名单外的 ../、/、\
-// 等会让 filepath.Join 逃逸 cast 目录写任意路径。fail-closed。
+// validCastSessionID is the allowlist for session ids (C-010). Only
+// [A-Za-z0-9_-]: newSessionID produces hex ([0-9a-f]), and clients may pass
+// through req.SessionID — anything outside the allowlist (../, /, \, etc.)
+// would let filepath.Join escape the cast directory and write arbitrary
+// paths. Fail-closed.
 var validCastSessionID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// castFileName 会话 id → 存档文件名。
+// castFileName maps a session id to its archive file name.
 func castFileName(sessionID string) string { return sessionID + ".cast" }
 
-// OpenCast 打开会话内容回放存档并落 header（dir 不存在即建）。
+// OpenCast opens the session-content replay archive and writes the header
+// (creating dir if it does not exist).
 func OpenCast(dir, sessionID string, header CastHeader, now time.Time) (*CastWriter, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("session: cast dir is required")
@@ -68,8 +76,10 @@ func OpenCast(dir, sessionID string, header CastHeader, now time.Time) (*CastWri
 	if sessionID == "" {
 		return nil, fmt.Errorf("session: cast session id is required")
 	}
-	// C-010：路径穿越（潜伏）。sessionID 进 filepath.Join 前先过白名单，
-	// 含 ../、/、\ 等即拒——不再把客户端可控字符串拼进存档路径。
+	// C-010: path traversal (latent). Run sessionID through the allowlist
+	// before it reaches filepath.Join; reject anything containing ../, /, \
+	// and the like — no longer splicing a client-controlled string into the
+	// archive path.
 	if !validCastSessionID.MatchString(sessionID) {
 		return nil, fmt.Errorf("session: cast session id %q contains invalid characters (only [A-Za-z0-9_-] allowed)", sessionID)
 	}
@@ -97,12 +107,14 @@ func OpenCast(dir, sessionID string, header CastHeader, now time.Time) (*CastWri
 	return w, nil
 }
 
-// Output 追加一条终端输出事件（尽力而为；失败置 sticky，由 Hub 收束会话）。
+// Output appends one terminal output event (best effort; a failure sets the
+// sticky error and the Hub winds the session down).
 func (w *CastWriter) Output(data []byte) {
 	w.append("o", mustJSONString(string(data)))
 }
 
-// Resize 追加一条窗口调整事件（回放时终端尺寸跟随变化）。
+// Resize appends one window-resize event (the replaying terminal resizes to
+// match).
 func (w *CastWriter) Resize(cols, rows int) {
 	raw, _ := json.Marshal([]int{cols, rows})
 	w.append("r", raw)
@@ -128,21 +140,24 @@ func (w *CastWriter) append(eventType string, data json.RawMessage) {
 	w.bytes += int64(len(line) + 1)
 }
 
-// Events 已落盘事件数（含 header 前的内容事件）。
+// Events reports the number of events written so far (content events, header
+// excluded).
 func (w *CastWriter) Events() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.count
 }
 
-// Err sticky 写错误（nil = 至今全部落盘成功）。
+// Err returns the sticky write error (nil = everything written so far
+// succeeded).
 func (w *CastWriter) Err() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.err
 }
 
-// Close 冲刷并关闭存档（幂等；返回 flush 错误——sticky 错误优先）。
+// Close flushes and closes the archive (idempotent; returns the flush error —
+// the sticky error takes precedence).
 func (w *CastWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -162,18 +177,22 @@ func (w *CastWriter) Close() error {
 	return ferr
 }
 
-// mustJSONString 文本 → JSON 字符串字面量（json.Marshal 对 string 恒成功）。
+// mustJSONString converts text to a JSON string literal (json.Marshal on a
+// string always succeeds).
 func mustJSONString(s string) json.RawMessage {
 	b, _ := json.Marshal(s)
 	return b
 }
 
-// CastProbe 回放存档的形状断言输入（测试与运维抽查共用）。
+// CastProbe asserts the shape of a replay archive (shared by tests and
+// ops spot checks).
 type CastProbe struct{}
 
-// ValidateCastFile 校验 .cast 文件是合法 asciicast v2（header 版本=2、事件
-// 行 time 非负、o 事件 data 为字符串、r 事件 data 为 [cols,rows]）。返回
-// 事件数。回放样本实证的最小程序化入口——不依赖 asciinema 安装。
+// ValidateCastFile checks that a .cast file is a valid asciicast v2 (header
+// version == 2, event line time non-negative, "o" event data a string, "r"
+// event data [cols,rows]) and returns the event count. A minimal
+// programmatic entry point proven against real replay samples — no asciinema
+// installation required.
 func ValidateCastFile(path string) (int, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

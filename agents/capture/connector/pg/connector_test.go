@@ -7,7 +7,8 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// 复制标识白名单（slot/publication 名走 SQL 拼接，闭集校验杜绝注入面）。
+// Replication identifier whitelist (slot/publication names are concatenated
+// into SQL, so closed-set validation eliminates the injection surface).
 func TestValidateReplicationIdent(t *testing.T) {
 	for _, ok := range []string{"croupier_cap", "slot1", "a"} {
 		if err := validateReplicationIdent("slot name", ok); err != nil {
@@ -21,10 +22,11 @@ func TestValidateReplicationIdent(t *testing.T) {
 	}
 }
 
-// 起点 LSN 决策：检查点位点续读 / 空 From 走槽 confirmed 位点 / 非法形态
-// 早失败（发起复制前）。
+// Start-LSN decision: resume from a checkpoint position / empty From uses the
+// slot's confirmed position / invalid shapes fail early (before replication
+// is started).
 func TestResolveStartLSN(t *testing.T) {
-	// 检查点十进制串 → LSN。
+	// Decimal checkpoint string → LSN.
 	lsn, err := resolveStartLSN(connector.Position{Kind: "lsn", Value: "12345678901"}, "")
 	if err != nil {
 		t.Fatalf("lsn checkpoint: %v", err)
@@ -32,7 +34,7 @@ func TestResolveStartLSN(t *testing.T) {
 	if lsn != 12345678901 {
 		t.Fatalf("lsn checkpoint = %d, want 12345678901", lsn)
 	}
-	// "X/Y" hex 形态也收（服务端原生态位）。
+	// The "X/Y" hex form is accepted too (the server's native shape).
 	lsn, err = resolveStartLSN(connector.Position{Kind: "lsn", Value: "3/1"}, "")
 	if err != nil {
 		t.Fatalf("lsn hex: %v", err)
@@ -40,7 +42,7 @@ func TestResolveStartLSN(t *testing.T) {
 	if lsn != 0x3_00000001 {
 		t.Fatalf("lsn hex = %d, want %d", lsn, 0x3_00000001)
 	}
-	// 空 From → slot confirmed。
+	// Empty From → slot confirmed position.
 	lsn, err = resolveStartLSN(connector.Position{}, "0/16B37D0")
 	if err != nil {
 		t.Fatalf("confirmed: %v", err)
@@ -48,7 +50,7 @@ func TestResolveStartLSN(t *testing.T) {
 	if lsn == 0 {
 		t.Fatalf("confirmed lsn = 0")
 	}
-	// 错误路径。
+	// Error paths.
 	if _, err := resolveStartLSN(connector.Position{Kind: "lsn", Value: "not-an-lsn"}, ""); err == nil {
 		t.Fatal("bad checkpoint accepted")
 	}
@@ -60,7 +62,8 @@ func TestResolveStartLSN(t *testing.T) {
 	}
 }
 
-// Open 凭据红线：环境变量缺席报错且只提变量名，不回显取值。
+// Open credential red line: a missing environment variable reports an error
+// naming only the variable, never echoing its value.
 func TestPostgresConnectorOpenMissingEnv(t *testing.T) {
 	t.Setenv("CROUPIER_CAPTURE_PG_DSN_MISSING", "")
 	c := NewPostgresConnector(connector.SourceConfig{
@@ -73,15 +76,16 @@ func TestPostgresConnectorOpenMissingEnv(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "CROUPIER_CAPTURE_PG_DSN_MISSING") {
 		t.Fatalf("error should name the env var, got: %v", err)
 	}
-	// dsnEnv 缺失。
+	// dsnEnv missing.
 	c2 := NewPostgresConnector(connector.SourceConfig{SourceID: "pg-test", SourceType: "postgres"}, nil)
 	if err := c2.Open(t.Context(), c2.cfg); err == nil {
 		t.Fatal("open without dsnEnv accepted")
 	}
 }
 
-// Poll 契约守卫：未 Open 拒绝；Options 缺 slotName/publication 拒绝（发
-// 起 I/O 前失败）；非 open 连接的 Discover/Snapshot/Checkpoint 同样拒绝。
+// Poll contract guard: rejects before Open; rejects Options missing
+// slotName/publication (fails before any I/O is started); Discover/Snapshot/
+// Checkpoint on a non-open connection are rejected the same way.
 func TestPostgresConnectorContractGuards(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{
 		SourceID:   "pg-test",
@@ -100,8 +104,9 @@ func TestPostgresConnectorContractGuards(t *testing.T) {
 	}
 }
 
-// Options 契约：slotName/publication 必填且过白名单（Poll 发起 I/O 前的
-// 校验，单测直测纯函数）。
+// Options contract: slotName/publication are required and must pass the
+// whitelist (validated before Poll starts I/O; the unit test exercises the
+// pure function directly).
 func TestPostgresReplicationOptions(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 	if _, _, err := c.replicationOptions(); err == nil || !strings.Contains(err.Error(), "slotName") {
@@ -121,7 +126,8 @@ func TestPostgresReplicationOptions(t *testing.T) {
 	}
 }
 
-// Snapshot 契约守卫：未 Open 与空表清单均显式拒绝。
+// Snapshot contract guard: both not-open and an empty table list are
+// rejected explicitly.
 func TestPostgresSnapshotErrUnsupported(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 	for _, req := range []connector.SnapshotRequest{{}, {Tables: []string{}}} {
@@ -162,9 +168,11 @@ func TestPostgresAckCheckpoint(t *testing.T) {
 	}
 }
 
-// 「槽位早于发布」流中报错的识别与处置提示（E2E 实测踩中的死循环形态：
-// START_REPLICATION 成功但 change 回调的历史快照看不到后建的发布，每次重连
-// 都重读同一旧位点）。
+// Recognition and remediation hint for the "slot older than publication"
+// mid-stream error (a livelock shape hit in real E2E: START_REPLICATION
+// succeeds but the change callback's history snapshot cannot see the
+// publication created afterwards, so every reconnect re-reads the same old
+// position).
 func TestPublicationPrematureHint(t *testing.T) {
 	hint, ok := publicationPrematureHint(`publication "cap_e2e_pub" does not exist`)
 	if !ok {
@@ -176,11 +184,11 @@ func TestPublicationPrematureHint(t *testing.T) {
 
 	for _, bad := range []string{
 		"",
-		"publication cap_e2e_pub does not exist", // 无引号：不是本识别面
-		`publication "" does not exist`,          // 空名
+		"publication cap_e2e_pub does not exist", // no quotes: not this recognition surface
+		`publication "" does not exist`,          // empty name
 		`publication "a
-b" does not exist`, // 换行注入面
-		"replication slot \"cap_e2e_slot\" is active", // 其他错误不误报
+b" does not exist`, // newline injection surface
+		"replication slot \"cap_e2e_slot\" is active", // other errors must not false-positive
 		`publication "cap_e2e_pub" is already exists`,
 		"unknown failure",
 	} {

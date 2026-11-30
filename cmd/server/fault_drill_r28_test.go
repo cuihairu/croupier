@@ -1,17 +1,24 @@
-// ARCH-017 停机收尾故障钻机：注入卡死的调度器 tick（R30-07 场景——tick 用
-// context.Background 驱动库调用，卡死时不观察 stopCh），经真实停机入口
-// （SIGINT → runServer 优雅停机序列）核对：
+// ARCH-017 shutdown wind-down fault drill: inject a stuck scheduler tick (the
+// R30-07 scenario — the tick drives library calls with context.Background and
+// does not observe stopCh while stuck), verified through the real shutdown
+// entry (SIGINT → runServer graceful shutdown sequence):
 //
-//  1. 总截止：停机序列与 runServer 的 defer 兜底都有界返回——卡死调度
-//     不拖死进程（旧行为：外层 30s 返回后仍执行无界 defer StopScheduler，
-//     最终返回无限等待）。
-//  2. 关池顺序：shutdownDone 只在 svcCtx.Close()（冲刷留痕 + 释放池）之后
-//     关闭——runServer 正常返回（非「timed out, forcing exit」强制路径）即
-//     证明关池已推进执行，而非仅打超时日志就当作资源已释放。
-//  3. 资源释放：HTTP 与控制 TCP 监听在返回后不再接受连接（socket 已关）。
+//  1. Overall deadline: both the shutdown sequence and runServer's defer
+//     fallback return with bounds — a stuck scheduler does not drag the
+//     process down (old behavior: after the outer 30s return, the unbounded
+//     defer StopScheduler still ran, ultimately waiting forever).
+//  2. Pool close ordering: shutdownDone is closed only after svcCtx.Close()
+//     (flush with an audit trail + release the pool) — runServer returning
+//     normally (not the "timed out, forcing exit" forced path) proves the pool
+//     close has progressed, rather than assuming resources are released just
+//     because a timeout was logged.
+//  3. Resource release: the HTTP and control TCP listeners no longer accept
+//     connections after return (sockets closed).
 //
-// 边界诚实：卡死 tick 的 goroutine 在 block 释放前仍存活（随进程退出回收），
-// 本钻机不断言其「已终止」，只断言停机入口不被它拖死、关池照常推进。
+// Honest boundary: the stuck tick's goroutine stays alive until block is
+// released (reclaimed at process exit); this drill does not assert that it
+// "has terminated", only that the shutdown entry is not dragged down by it and
+// the pool close still progresses.
 package main
 
 import (
@@ -27,8 +34,9 @@ import (
 )
 
 func TestDrill_BlockedScheduler_ShutdownBoundedAndCloseRuns(t *testing.T) {
-	// 注入：tick 卡死 + 短扫描周期（首 tick 即卡死）+ 1s Stop 上限
-	// （缺省 5s，缩短以压钻机时长；仍验证「超时返回不无限等待」语义）。
+	// injection: stuck tick + short scan interval (the first tick sticks) +
+	// a 1s Stop bound (default 5s, shortened to keep drill duration down; the
+	// "timeout returns, never wait forever" semantics is still verified).
 	entered := make(chan struct{}, 1)
 	block := make(chan struct{})
 	oldHook := drillSchedulerHook
@@ -45,19 +53,20 @@ func TestDrill_BlockedScheduler_ShutdownBoundedAndCloseRuns(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		drillSchedulerHook = oldHook
-		close(block) // 释放卡死 tick：循环退出，不跨用例泄漏 goroutine
+		close(block) // release the stuck tick: the loop exits, no goroutine leaks across tests
 	})
 
 	s := drillBoot(t)
 
-	// 等待首个 tick 进入卡死点（循环停在 tick 内，不观察 stopCh）。
+	// wait for the first tick to enter the stuck point (the loop is parked
+	// inside the tick and does not observe stopCh).
 	select {
 	case <-entered:
 	case <-time.After(10 * time.Second):
 		t.Fatal("scheduler tick did not enter the blocked hook")
 	}
 
-	// 卡死调度下的真实停机入口。
+	// the real shutdown entry under a stuck scheduler.
 	require.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGINT))
 	start := time.Now()
 	require.NoError(t, s.waitExit(t, 30*time.Second),
@@ -65,7 +74,8 @@ func TestDrill_BlockedScheduler_ShutdownBoundedAndCloseRuns(t *testing.T) {
 	require.Less(t, time.Since(start), 30*time.Second,
 		"shutdown exceeded the outer 30s budget")
 
-	// 资源释放：HTTP 与控制监听不再接受连接（socket 已关）。
+	// resource release: the HTTP and control listeners no longer accept
+	// connections (sockets closed).
 	require.Eventually(t, func() bool {
 		_, err := net.DialTimeout("tcp", strings.TrimPrefix(s.base, "http://"), 200*time.Millisecond)
 		return err != nil

@@ -1,11 +1,14 @@
-// 覆盖率巡检第二十五轮（wt-api）：cmd/server service 变更命令主体——
-// runServerServiceInstall/Uninstall/Start/Stop/Restart 五体经
-// newKardianosService 接缝注入可控 fake（status/statusErr + 各方法错误 +
-// 调用计数）分支矩阵全数直测，不碰真实 systemd（与 cmd/agent 侧
-// service_wings_r25_test.go 同批；cmd-2 豁免随两包收窄）。调用形态沿用
-// service_status_extra_test.go 先例：直接调 run* 函数体（install 传空
-// cobra.Command——其首行经 Flags().GetString 回写全局，
-// saveServerServiceGlobals 兜底还原）。
+// Coverage sweep round 25 (wt-api): the cmd/server service mutation command
+// bodies — runServerServiceInstall/Uninstall/Start/Stop/Restart, all five —
+// are tested directly across their branch matrix by injecting a controllable
+// fake (status/statusErr + per-method errors + call counters) through the
+// newKardianosService seam, without touching real systemd (same batch as the
+// cmd/agent side service_wings_r25_test.go; the cmd-2 exemption narrows as
+// both packages are covered). The invocation shape follows the
+// service_status_extra_test.go precedent: call the run* function bodies
+// directly (install gets an empty cobra.Command — its first lines write back
+// globals via Flags().GetString; saveServerServiceGlobals restores them as a
+// safety net).
 package main
 
 import (
@@ -19,9 +22,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// serverSvcCmdFake：五个变更命令的可控假服务（与 agent 侧 svcCmdFake
-// 同构；两包测试各自独立编译，无共享）。计数器供「未触达该调用即早退」
-// 断言（区别于只看错误串）。
+// serverSvcCmdFake is a controllable fake service for the five mutation
+// commands (isomorphic to the agent-side svcCmdFake; the two packages'
+// tests compile independently, nothing shared). The counters back
+// "early-exit without reaching the call" assertions (as opposed to only
+// inspecting error strings).
 type serverSvcCmdFake struct {
 	status                                      service.Status
 	statusErr                                   error
@@ -74,7 +79,8 @@ func (f *serverSvcCmdFake) Status() (service.Status, error) {
 	return f.status, nil
 }
 
-// injectServerSvcCmdFake：newKardianosService 接缝注入，返回 fake 供断言。
+// injectServerSvcCmdFake injects through the newKardianosService seam and
+// returns the fake for assertions.
 func injectServerSvcCmdFake(t *testing.T) *serverSvcCmdFake {
 	t.Helper()
 	fake := &serverSvcCmdFake{}
@@ -86,7 +92,7 @@ func injectServerSvcCmdFake(t *testing.T) *serverSvcCmdFake {
 	return fake
 }
 
-// injectServerSvcCreateError：createServerService 失败翼。
+// injectServerSvcCreateError is the createServerService failure wing.
 func injectServerSvcCreateError(t *testing.T) {
 	t.Helper()
 	restore := newKardianosService
@@ -123,7 +129,8 @@ func TestRunServerServiceInstall_Branches(t *testing.T) {
 		out := captureServerStdout(t, func() { err = runServerServiceInstall(&cobra.Command{}, nil) })
 		require.NoError(t, err)
 		assert.Equal(t, 1, fake.installs)
-		// server 侧打印完整平台串（agent 侧只打 [:1]，两包契约各自锁定）
+		// The server side prints the full platform string (the agent side only
+		// prints [:1]; each package locks its own contract)
 		assert.Contains(t, out, "平台: linux-systemd")
 		assert.Contains(t, out, "安装成功")
 	})
@@ -164,7 +171,8 @@ func TestRunServerServiceUninstall_Branches(t *testing.T) {
 		require.ErrorContains(t, runServerServiceUninstall(&cobra.Command{}, nil), "卸载服务失败")
 	})
 
-	// running + 干净 Stop：走 2s 等待后卸载成功（sleep 翼随成功路径覆盖）
+	// running + clean Stop: waits 2s, then uninstall succeeds (the sleep wing
+	// is covered by the success path)
 	t.Run("running-success", func(t *testing.T) {
 		fake := injectServerSvcCmdFake(t)
 		fake.status = service.StatusRunning
@@ -304,7 +312,8 @@ func TestRunServerServiceRestart_Branches(t *testing.T) {
 		assert.Zero(t, fake.starts)
 	})
 
-	// running + 干净 Stop 后 Start 失败：覆盖 Stop→2s 等待→Start 错误翼
+	// running + clean Stop then a failed Start: covers the Stop → 2s wait →
+	// Start-error wing
 	t.Run("running-start-error", func(t *testing.T) {
 		fake := injectServerSvcCmdFake(t)
 		fake.status = service.StatusRunning
@@ -313,7 +322,8 @@ func TestRunServerServiceRestart_Branches(t *testing.T) {
 		assert.Equal(t, 1, fake.stops)
 	})
 
-	// stopped：跳过 Stop 块直接 Start（status != Running 分支）
+	// stopped: skips the Stop block and goes straight to Start (the
+	// status != Running branch)
 	t.Run("stopped-success", func(t *testing.T) {
 		fake := injectServerSvcCmdFake(t)
 		fake.status = service.StatusStopped
@@ -326,9 +336,10 @@ func TestRunServerServiceRestart_Branches(t *testing.T) {
 	})
 }
 
-// Start 后台 goroutine 的 panic 恢复翼（154-156）：runAgentFunc 同款的
-// runServerFunc 替身改为 panic → recover 捕获 → svc.Stop。既有用例只盖了
-// 错误返回与成功两翼，panic 翼从未触达。
+// The panic-recovery wing of the Start background goroutine (154-156): a
+// runServerFunc stub, mirroring the runAgentFunc one, that panics → recover
+// catches it → svc.Stop. Existing cases only covered the error-return and
+// success wings; the panic wing was never reached.
 func TestServerServiceStart_RunServerPanic(t *testing.T) {
 	saveServerServiceGlobals(t)
 	old := runServerFunc
@@ -342,8 +353,10 @@ func TestServerServiceStart_RunServerPanic(t *testing.T) {
 	require.NoError(t, s.Stop(fake))
 }
 
-// wd 的 Getwd 失败翼（595）：chdir 进已删除目录构造 ENOENT。全包无
-// t.Parallel（顺序执行），进程级 cwd 操纵安全，结束恢复原目录。
+// The Getwd failure wing of wd (595): chdir into a deleted directory to
+// produce ENOENT. The package has no t.Parallel (sequential execution), so
+// process-level cwd manipulation is safe; the original directory is restored
+// at the end.
 func TestWd_GetwdFailureWing(t *testing.T) {
 	home, err := os.Getwd()
 	require.NoError(t, err)

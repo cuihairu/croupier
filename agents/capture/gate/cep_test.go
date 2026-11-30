@@ -9,7 +9,7 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// amountRow 行像 [ key, amount ]：键下标 0、数量下标 1（契约位置键 map）。
+// amountRow builds a row image [ key, amount ]: key at index 0, amount at index 1 (contract positional-key map).
 func amountRow(key string, amount int) map[string]json.RawMessage {
 	return rowMap(key, amount)
 }
@@ -44,7 +44,7 @@ func TestOffHoursInsideWindowNoHit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCEP: %v", err)
 	}
-	// 03:00 UTC = 120+60=180min 落窗内
+	// 03:00 UTC = 120+60=180 min, inside the window
 	ev := amountEvent(connector.OpInsert, "a", 0, 100, tsOf(0, 3, 0))
 	if hits := g.Evaluate(&ev); len(hits) != 0 {
 		t.Fatalf("inside window should not hit: %+v", hits)
@@ -57,7 +57,7 @@ func TestOffHoursOutsideWindowHits(t *testing.T) {
 		Windows: []OffHoursWindow{{StartMin: 120, EndMin: 240}},
 	}
 	g, _ := NewCEP([]OffHoursRule{rule}, nil, nil)
-	// 12:00 UTC 落窗外
+	// 12:00 UTC is outside the window
 	ev := amountEvent(connector.OpUpdate, "a", 100, 500, tsOf(0, 12, 0))
 	hits := g.Evaluate(&ev)
 	if len(hits) != 1 {
@@ -73,18 +73,18 @@ func TestOffHoursOutsideWindowHits(t *testing.T) {
 }
 
 func TestOffHoursWrapWindowAndTz(t *testing.T) {
-	// 22:00-04:00（跨零点），东八区（tzOffsetMin=480）
+	// 22:00-04:00 (crossing midnight), UTC+8 (tzOffsetMin=480)
 	rule := OffHoursRule{
 		Name: "wallet-night", Table: "game.wallet", TzOffsetMin: 480,
 		Windows: []OffHoursWindow{{StartMin: 22 * 60, EndMin: 4 * 60}},
 	}
 	g, _ := NewCEP([]OffHoursRule{rule}, nil, nil)
-	// 18:00 UTC = 次日 02:00 北京（跨零点窗内）→ 不命中
+	// 18:00 UTC = 02:00 Beijing next day (inside the wrap-around window) -> no hit
 	ev := amountEvent(connector.OpInsert, "a", 0, 1, tsOf(0, 18, 0))
 	if hits := g.Evaluate(&ev); len(hits) != 0 {
 		t.Fatalf("02:00 CST should be inside wrap window: %+v", hits)
 	}
-	// 20:00 UTC = 04:00 北京（右端开）→ 命中
+	// 20:00 UTC = 04:00 Beijing (exclusive end) -> hit
 	ev2 := amountEvent(connector.OpInsert, "a", 0, 1, tsOf(0, 20, 0))
 	hits := g.Evaluate(&ev2)
 	if len(hits) != 1 {
@@ -101,12 +101,12 @@ func TestOffHoursOpsFilter(t *testing.T) {
 		Windows: []OffHoursWindow{{StartMin: 600, EndMin: 610}},
 	}
 	g, _ := NewCEP([]OffHoursRule{rule}, nil, nil)
-	// update 不在 ops 名单 → 直通
+	// update not in the ops list -> passes through
 	ev := amountEvent(connector.OpUpdate, "a", 1, 2, tsOf(0, 23, 0))
 	if hits := g.Evaluate(&ev); len(hits) != 0 {
 		t.Fatalf("filtered op should not hit: %+v", hits)
 	}
-	// insert 落窗外 → 命中
+	// insert outside the window -> hit
 	ev2 := amountEvent(connector.OpInsert, "a", 0, 2, tsOf(0, 23, 0))
 	if hits := g.Evaluate(&ev2); len(hits) != 1 {
 		t.Fatalf("insert outside window should hit: %+v", hits)
@@ -133,12 +133,12 @@ func TestBurstSingleOverThreshold(t *testing.T) {
 		Threshold: 1000, Mode: "single",
 	}
 	g, _ := NewCEP(nil, []BurstRule{rule}, nil)
-	// delta 400+500=900 < 1000：不命中
+	// delta 400+500=900 < 1000: no hit
 	ev := amountEvent(connector.OpUpdate, "a", 100, 500, tsOf(0, 1, 0))
 	if hits := g.Evaluate(&ev); len(hits) != 0 {
 		t.Fatalf("below threshold should not hit: %+v", hits)
 	}
-	// delta -5000：|delta| 超阈命中（双向突变）
+	// delta -5000: |delta| exceeds the threshold -> hit (spike in either direction)
 	ev2 := amountEvent(connector.OpUpdate, "a", 5000, 0, tsOf(0, 1, 1))
 	hits := g.Evaluate(&ev2)
 	if len(hits) != 1 || hits[0].Rule != RuleBurstDelta {
@@ -155,12 +155,12 @@ func TestBurstInsertDeleteFullAmount(t *testing.T) {
 		Threshold: 1000, Mode: "single",
 	}
 	g, _ := NewCEP(nil, []BurstRule{rule}, nil)
-	// insert：后像值即 delta
+	// insert: the after image is the delta
 	ev := amountEvent(connector.OpInsert, "a", 0, 2000, tsOf(0, 1, 0))
 	if hits := g.Evaluate(&ev); len(hits) != 1 {
 		t.Fatalf("insert delta = after image, want hit: %+v", hits)
 	}
-	// delete：前像值即 delta
+	// delete: the before image is the delta
 	ev2 := amountEvent(connector.OpDelete, "a", 3000, 0, tsOf(0, 1, 1))
 	if hits := g.Evaluate(&ev2); len(hits) != 1 {
 		t.Fatalf("delete delta = before image, want hit: %+v", hits)
@@ -174,7 +174,7 @@ func TestBurstWindowCumulative(t *testing.T) {
 	}
 	g, _ := NewCEP(nil, []BurstRule{rule}, nil)
 	base := tsOf(0, 1, 0)
-	// 600+500 = 1100 ≥ 1000：第 2 笔命中
+	// 600+500 = 1100 >= 1000: the second event hits
 	ev1 := amountEvent(connector.OpUpdate, "a", 0, 600, base)
 	ev2 := amountEvent(connector.OpUpdate, "b", 0, 500, base+1000)
 	if hits := g.Evaluate(&ev1); len(hits) != 0 {
@@ -187,12 +187,12 @@ func TestBurstWindowCumulative(t *testing.T) {
 	if !strings.Contains(hits[0].Detail, "sum") || !strings.Contains(hits[0].Detail, "60s window") {
 		t.Errorf("detail = %q", hits[0].Detail)
 	}
-	// 命中即清零再计时：第 3 笔 400 不命中
+	// a hit clears the count and restarts timing: the third event (400) does not hit
 	ev3 := amountEvent(connector.OpUpdate, "c", 0, 400, base+2000)
 	if hits := g.Evaluate(&ev3); len(hits) != 0 {
 		t.Fatalf("after reset should not hit: %+v", hits)
 	}
-	// 越窗桶项不再累计：60s 后再来 500 也不命中
+	// expired bucket entries no longer accumulate: another 500 after 60s does not hit
 	ev4 := amountEvent(connector.OpUpdate, "d", 0, 500, base+61_000)
 	if hits := g.Evaluate(&ev4); len(hits) != 0 {
 		t.Fatalf("expired bucket should not accumulate: %+v", hits)
@@ -201,7 +201,7 @@ func TestBurstWindowCumulative(t *testing.T) {
 
 func TestBurstNoDeltaSkipped(t *testing.T) {
 	rule := BurstRule{
-		Name: "wallet-drain", Table: "game.wallet", DeltaField: "9", // 越界列
+		Name: "wallet-drain", Table: "game.wallet", DeltaField: "9", // out-of-range column
 		Threshold: 1, Mode: "single",
 	}
 	g, _ := NewCEP(nil, []BurstRule{rule}, nil)
@@ -223,14 +223,14 @@ func TestProbingCountAndRearm(t *testing.T) {
 	}
 	g, _ := NewCEP(nil, nil, []ProbeRule{rule})
 	base := tsOf(0, 1, 0)
-	// 2 次小变更：不命中
+	// two small changes: no hit
 	for i := int64(0); i < 2; i++ {
 		ev := amountEvent(connector.OpUpdate, "p1", 0, 5, base+i*1000)
 		if hits := g.Evaluate(&ev); len(hits) != 0 {
 			t.Fatalf("before count reached should not hit: %+v", hits)
 		}
 	}
-	// 第 3 次：命中，Key = 行键
+	// third change: hit, Key = row key
 	ev3 := amountEvent(connector.OpUpdate, "p1", 0, 5, base+2000)
 	hits := g.Evaluate(&ev3)
 	if len(hits) != 1 || hits[0].Rule != RuleProbing || hits[0].Key != "p1" {
@@ -239,7 +239,7 @@ func TestProbingCountAndRearm(t *testing.T) {
 	if !strings.Contains(hits[0].Detail, "3 small changes") {
 		t.Errorf("detail = %q", hits[0].Detail)
 	}
-	// 命中即重置：同键继续小额变更需再积 3 次
+	// a hit resets: three more small changes are needed for the same key
 	for i := int64(0); i < 2; i++ {
 		ev := amountEvent(connector.OpUpdate, "p1", 0, 5, base+3000+i*1000)
 		if hits := g.Evaluate(&ev); len(hits) != 0 {
@@ -259,7 +259,7 @@ func TestProbingKeyIsolationAndBigBreak(t *testing.T) {
 	}
 	g, _ := NewCEP(nil, nil, []ProbeRule{rule})
 	base := tsOf(0, 1, 0)
-	// 不同键不累计：p1×2 + p2×2 都不命中
+	// different keys do not accumulate: p1 x2 + p2 x2 produce no hits
 	for i := int64(0); i < 2; i++ {
 		e1 := amountEvent(connector.OpUpdate, "p1", 0, 5, base+i*1000)
 		e2 := amountEvent(connector.OpUpdate, "p2", 0, 5, base+i*1000)
@@ -270,7 +270,7 @@ func TestProbingKeyIsolationAndBigBreak(t *testing.T) {
 			t.Fatalf("p2 should not hit: %+v", hits)
 		}
 	}
-	// 大额变更打断序列：p1 归零
+	// a large change breaks the sequence: p1 resets to zero
 	big := amountEvent(connector.OpUpdate, "p1", 0, 999, base+3000)
 	if hits := g.Evaluate(&big); len(hits) != 0 {
 		t.Fatalf("big change should not hit probing: %+v", hits)
@@ -279,7 +279,7 @@ func TestProbingKeyIsolationAndBigBreak(t *testing.T) {
 	if hits := g.Evaluate(&small); len(hits) != 0 {
 		t.Fatalf("sequence broken, one small change should not hit: %+v", hits)
 	}
-	// p2 未被打断：第 3 次命中
+	// p2 was not interrupted: the third change hits
 	p2 := amountEvent(connector.OpUpdate, "p2", 0, 5, base+4000)
 	if hits := g.Evaluate(&p2); len(hits) != 1 {
 		t.Fatalf("p2 third small change should hit: %+v", hits)
@@ -293,7 +293,7 @@ func TestProbingExpiredEntriesAndSweep(t *testing.T) {
 	}
 	g, _ := NewCEP(nil, nil, []ProbeRule{rule})
 	base := tsOf(0, 1, 0)
-	// t0、t1 各一次，t+70s 时窗口已空 → 之后 3 连发才命中
+	// one event at t0 and one at t1; the window is empty at t+70s, so three fresh events are needed to hit
 	for i := int64(0); i < 2; i++ {
 		ev := amountEvent(connector.OpUpdate, "p1", 0, 5, base+i*1000)
 		g.Evaluate(&ev)
@@ -313,7 +313,7 @@ func TestProbingExpiredEntriesAndSweep(t *testing.T) {
 
 func TestProbingNoKeySkipped(t *testing.T) {
 	rule := ProbeRule{
-		Name: "slow-scrape", Table: "game.wallet", KeyField: "5", DeltaField: "1", // 键越界
+		Name: "slow-scrape", Table: "game.wallet", KeyField: "5", DeltaField: "1", // out-of-range key
 		SmallBelow: 10, Count: 2, WindowSec: 60,
 	}
 	g, _ := NewCEP(nil, nil, []ProbeRule{rule})
@@ -337,27 +337,27 @@ func TestProbingMaxTrackedFIFOEviction(t *testing.T) {
 		ev := amountEvent(connector.OpUpdate, k, 0, 5, base)
 		g.Evaluate(&ev)
 	}
-	// 第 3 键 c 挤掉最老的 a → 在册 [b, c]
+	// the third key c evicts the oldest a -> tracked [b, c]
 	evC := amountEvent(connector.OpUpdate, "c", 0, 5, base+1000)
 	g.Evaluate(&evC)
-	// a 回册：挤掉 b → 在册 [c, a]；a 从零计起不命中
+	// a returns: evicts b -> tracked [c, a]; a restarts from zero and does not hit
 	evA := amountEvent(connector.OpUpdate, "a", 0, 5, base+2000)
 	if hits := g.Evaluate(&evA); len(hits) != 0 {
 		t.Fatalf("evicted key must restart from zero: %+v", hits)
 	}
-	// b 已被挤掉：从零计起不命中（同时挤掉 c → 在册 [a, b]）
+	// b was already evicted: restarts from zero and does not hit (it evicts c -> tracked [a, b])
 	evB := amountEvent(connector.OpUpdate, "b", 0, 5, base+3000)
 	if hits := g.Evaluate(&evB); len(hits) != 0 {
 		t.Fatalf("re-evicted key must restart from zero: %+v", hits)
 	}
-	// a 在册已有 1 次 + 本次 = 2 → 命中
+	// a already has 1 tracked event + this one = 2 -> hit
 	evA2 := amountEvent(connector.OpUpdate, "a", 0, 5, base+4000)
 	if hits := g.Evaluate(&evA2); len(hits) != 1 {
 		t.Fatalf("tracked key should hit on second: %+v", hits)
 	}
 }
 
-// --- 校验 ---
+// --- validation ---
 
 func TestCEPValidation(t *testing.T) {
 	if err := (OffHoursRule{Name: "x", Table: "db.t", Windows: []OffHoursWindow{{StartMin: 1, EndMin: 2}}}).Validate(); err != nil {
@@ -407,14 +407,14 @@ func TestCEPValidation(t *testing.T) {
 }
 
 func TestCEPMultiRuleSameTable(t *testing.T) {
-	// 同表多实例合法（时段 + 突变并存），与对账闸"同表唯一"不同
+	// multiple rules on the same table are allowed (off-hours and burst coexist), unlike the reconciliation gate's "one rule per table"
 	off := OffHoursRule{Name: "oh", Table: "game.wallet", Windows: []OffHoursWindow{{StartMin: 600, EndMin: 610}}}
 	burst := BurstRule{Name: "bd", Table: "game.wallet", DeltaField: "1", Threshold: 100, Mode: "single"}
 	g, err := NewCEP([]OffHoursRule{off}, []BurstRule{burst}, nil)
 	if err != nil {
 		t.Fatalf("NewCEP: %v", err)
 	}
-	// 大额 + 落窗外：两实例各出一条命中（评估序 = offHours → burst，稳定排序保持）
+	// large change + outside window: each rule yields one hit (evaluation order = offHours -> burst, preserved by stable sort)
 	ev := amountEvent(connector.OpInsert, "a", 0, 5000, tsOf(0, 23, 0))
 	hits := g.Evaluate(&ev)
 	if len(hits) != 2 {
@@ -444,8 +444,8 @@ func TestCEPNonSubscribedTableDirect(t *testing.T) {
 	}
 }
 
-// tsOf 构造 UTC 当日时分的事件 ts。
+// tsOf builds an event timestamp for the given UTC hour and minute.
 func tsOf(_ int, hour, minute int) int64 {
-	// 固定锚日 2026-10-11T00:00:00Z = 1791676800s
+	// fixed anchor date 2026-10-11T00:00:00Z = 1791676800s
 	return int64(1791676800+hour*3600+minute*60) * 1000
 }

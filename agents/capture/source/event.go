@@ -1,10 +1,13 @@
-// Package source capture-agent 源层（capture C1）：把游戏库变更日志翻译成
-// 统一变更事件流（ChangeSource Provider，设计 §3）。MySQL binlog 为 C1 唯一
-// 内置源，PostgreSQL 逻辑复制为 C3 扩展位；规则层三道闸只认 ChangeEvent，
-// 与源解耦。
+// Package source is the capture-agent source layer (capture C1): it turns
+// game-database change logs into a unified change-event stream (the
+// ChangeSource Provider, design §3). MySQL binlog is C1's only built-in
+// source; PostgreSQL logical replication is the C3 extension slot. The rule
+// layer's three gates only accept ChangeEvent and stay decoupled from the
+// source.
 //
-// 本包不 import 任何源驱动：契约/位点/幂等/过滤是纯逻辑，单测零依赖；
-// 源驱动封在各 provider 文件（mysql.go import go-mysql）。
+// This package imports no source drivers: the contract/position/idempotency/
+// filtering logic is pure, so unit tests are dependency-free; source drivers
+// are wrapped in the individual provider files (mysql.go imports go-mysql).
 package source
 
 import (
@@ -14,7 +17,7 @@ import (
 	"fmt"
 )
 
-// Op 变更操作（闭集，随源扩展）。
+// Op is the change operation (a closed set, extended as sources are added).
 type Op string
 
 const (
@@ -23,36 +26,42 @@ const (
 	OpDelete Op = "delete"
 )
 
-// ChangeEvent 统一变更事件（设计 §3.1 十一字段，wire 契约 lowerCamelCase；
-// proto 化随 C2 告警上报一并做，此前为进程内契约）。
+// ChangeEvent is the unified change event (the eleven fields of design §3.1;
+// the wire contract is lowerCamelCase; proto conversion happens together with
+// the C2 alert reporting — until then this is an in-process contract).
 type ChangeEvent struct {
-	SourceType string          `json:"sourceType"` // "mysql" | "postgres"（闭集）
+	SourceType string          `json:"sourceType"` // "mysql" | "postgres" (closed set)
 	Database   string          `json:"database"`
 	Table      string          `json:"table"`
 	Op         Op              `json:"op"`
-	BeforeJSON json.RawMessage `json:"beforeJson,omitempty"` // 前像（update/delete 有）
-	AfterJSON  json.RawMessage `json:"afterJson,omitempty"`  // 后像（insert/update 有）
-	GTID       string          `json:"gtid"`                 // 源原生位点：MySQL GTID / PG LSN
-	TxID       string          `json:"txId,omitempty"`       // 事务 ID（事务元数据能力缺失时为空）
-	TxSeq      int64           `json:"txSeq,omitempty"`      // 事务内事件序号，从 1 开始
-	TxEnd      bool            `json:"txEnd,omitempty"`      // 事务末事件标记
-	Account    string          `json:"account,omitempty"`    // 连接账号（血缘闸核心；PG 拿不到，降级空）
-	ClientAddr string          `json:"clientAddr,omitempty"` // 尽力而为
+	BeforeJSON json.RawMessage `json:"beforeJson,omitempty"` // before image (present on update/delete)
+	AfterJSON  json.RawMessage `json:"afterJson,omitempty"`  // after image (present on insert/update)
+	GTID       string          `json:"gtid"`                 // native source position: MySQL GTID / PG LSN
+	TxID       string          `json:"txId,omitempty"`       // transaction ID (empty when the transaction-metadata capability is missing)
+	TxSeq      int64           `json:"txSeq,omitempty"`      // event sequence within the transaction, starting at 1
+	TxEnd      bool            `json:"txEnd,omitempty"`      // marks the last event of the transaction
+	Account    string          `json:"account,omitempty"`    // connection account (core of the lineage gate; unavailable on PG, degrades to empty)
+	ClientAddr string          `json:"clientAddr,omitempty"` // best effort
 	TsUnixMs   int64           `json:"tsUnixMs"`
-	ServerID   string          `json:"serverId,omitempty"` // 源实例标识（多实例分流）
+	ServerID   string          `json:"serverId,omitempty"` // source instance identity (multi-instance routing)
 }
 
-// IDempotencyKey 幂等键组成部分：GTID + 库表 + 行定位 + 操作。行定位用行像
-// 内容 SHA-256（before+after 拼接哈希，FULL row image 下唯一定位该行该次变
-// 更；设计口径的「主键」在此以 rowHash 落地——不引 schema 缓存拿主键列，
-// C1 边界）。
+// IDempotencyKey is built from GTID + database.table + row locator + operation.
+// The row locator is a SHA-256 of the row-image content (a hash over the
+// before+after concatenation; with FULL row image it uniquely identifies that
+// row for that change). The design's "primary key" is realized here as a
+// rowHash — no schema cache is consulted for primary-key columns (the C1
+// boundary).
 func (e *ChangeEvent) IDempotencyKey() string {
 	sum := sha256.Sum256(append(append([]byte{}, e.BeforeJSON...), e.AfterJSON...))
 	return fmt.Sprintf("%s|%s.%s|%s|%s", e.GTID, e.Database, e.Table, hex.EncodeToString(sum[:8]), e.Op)
 }
 
-// MatchesTable 是否命中订阅白名单（库.表 精确匹配；只订道具相关表，噪声
-// 与带宽双控）。白名单空 = 全订（测试用，生产配置必须显式列出）。
+// MatchesTable reports whether the event hits the subscription allowlist
+// (exact database.table match; only item-related tables are subscribed,
+// controlling both noise and bandwidth). An empty allowlist = subscribe to
+// everything (for tests; production configuration must list tables
+// explicitly).
 func (e *ChangeEvent) MatchesTable(tables map[string]bool) bool {
 	if len(tables) == 0 {
 		return true

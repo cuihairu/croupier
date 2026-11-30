@@ -1,13 +1,13 @@
 package declare
 
-// declare.go 补测：ParseFunctionOwner 的全形态表（非插件前缀/空尾段/
-// 无点分隔/正常提取）、ValidatePluginName 的连字符与边界长度闭集、
-// Validate 的插件名校验透传、validateObjectSchema 的非对象顶层 JSON
-// （json.Valid 放行、结构化解码拒绝）、Metadata 的校验透传/默认低危/
-// 版本号兜底，以及 risk→FunctionSecurity 枚举与 behaviorMode 的四档
-// 映射（全经 Metadata 端到端断言）。
+// Additional tests for declare.go: full shape table for ParseFunctionOwner (non-plugin prefix / empty
+// trailing segment / no dot separator / normal extraction), hyphen and boundary-length closed set for
+// ValidatePluginName, plugin-name validation passthrough in Validate, non-object top-level JSON in
+// validateObjectSchema (accepted by json.Valid, rejected by structured decoding), validation passthrough /
+// default low risk / version fallback in Metadata, and the risk-to-FunctionSecurity enum and four-level
+// behaviorMode mapping (all asserted end-to-end through Metadata).
 //
-// 无诚实跳过：本包是纯函数契约面，全臂可达。
+// Honest skips: none - this package is a pure-function contract surface with all arms reachable.
 
 import (
 	"strings"
@@ -20,11 +20,11 @@ func TestParseFunctionOwnerShapes(t *testing.T) {
 	for _, pair := range []struct {
 		in, want string
 	}{
-		{"game.item.get", ""},   // 非插件前缀
-		{"pluginology.x.y", ""}, // 前缀非完整段（CutPrefix 是纯串前缀）
-		{"plugin.", ""},         // rest 为空
-		{"plugin.shop", ""},     // 无点分隔
-		{"plugin..x", ""},       // 空段名
+		{"game.item.get", ""},   // non-plugin prefix
+		{"pluginology.x.y", ""}, // prefix is not a full segment (CutPrefix matches a raw string prefix)
+		{"plugin.", ""},         // empty rest
+		{"plugin.shop", ""},     // no dot separator
+		{"plugin..x", ""},       // empty segment name
 		{"plugin.shop.item.get", "shop"},
 	} {
 		if got := ParseFunctionOwner(pair.in); got != pair.want {
@@ -40,12 +40,12 @@ func TestValidatePluginNameBoundaries(t *testing.T) {
 		}
 	}
 	for _, name := range []string{
-		"a",                     // 过短
-		strings.Repeat("a", 65), // 过长
-		"Ab",                    // 大写
-		"-ab",                   // 前导连字符
-		"shop_api",              // 下划线不在字符集
-		"sh op",                 // 空格
+		"a",                     // too short
+		strings.Repeat("a", 65), // too long
+		"Ab",                    // uppercase
+		"-ab",                   // leading hyphen
+		"shop_api",              // underscore is outside the character set
+		"sh op",                 // space
 	} {
 		if err := ValidatePluginName(name); err == nil {
 			t.Fatalf("ValidatePluginName(%q) accepted", name)
@@ -54,7 +54,7 @@ func TestValidatePluginNameBoundaries(t *testing.T) {
 }
 
 func TestValidatePropagatesPluginNameCheck(t *testing.T) {
-	// 合法描述符 + 非法插件名 → 插件名校验先行收口
+	// valid descriptor + invalid plugin name -> plugin-name check rejects first
 	if err := Validate("AB", validDescriptor()); err == nil ||
 		!strings.Contains(err.Error(), "must match [a-z0-9][a-z0-9-]*") {
 		t.Fatalf("validate plugin name = %v", err)
@@ -62,7 +62,7 @@ func TestValidatePropagatesPluginNameCheck(t *testing.T) {
 }
 
 func TestValidateObjectSchemaRejectsNonObjectJSON(t *testing.T) {
-	// json.Valid 放行的数组字面量：结构化解码进 type 头时拒绝
+	// array literal accepted by json.Valid: rejected by structured decoding at the type header
 	d := validDescriptor()
 	d.ParamSchema = "[]"
 	if err := Validate("httpget", d); err == nil ||
@@ -73,7 +73,7 @@ func TestValidateObjectSchemaRejectsNonObjectJSON(t *testing.T) {
 
 func TestMetadataPropagatesValidationFailure(t *testing.T) {
 	d := validDescriptor()
-	d.ID = "game.item.get" // 越出插件命名空间
+	d.ID = "game.item.get" // outside the plugin namespace
 	if _, err := Metadata("httpget", "1.0.0", d); err == nil ||
 		!strings.Contains(err.Error(), "plugin.httpget.") {
 		t.Fatalf("metadata validate passthrough = %v", err)
@@ -119,7 +119,7 @@ func TestMetadataMapsRiskLevelsEndToEnd(t *testing.T) {
 		if md.Security.RiskLevel != pair.want {
 			t.Fatalf("risk %s mapped to %v, want %v", pair.risk, md.Security.RiskLevel, pair.want)
 		}
-		// 非低危 → 非幂等 command（保守默认，直到描述符长出显式 behavior 字段）
+		// non-low risk -> non-idempotent command (conservative default until descriptors gain an explicit behavior field)
 		if md.Behavior.Mode != functionv1.FunctionBehavior_MODE_COMMAND || md.Behavior.Idempotent {
 			t.Fatalf("risk %s behavior = %v/%v", pair.risk, md.Behavior.Mode, md.Behavior.Idempotent)
 		}

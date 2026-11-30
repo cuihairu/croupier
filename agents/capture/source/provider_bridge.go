@@ -11,25 +11,25 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// ProviderConnector 把既有 Provider 形态源包进统一 SourceConnector 契约——
-// todo 4306 增量四「MySQL 双形态收口」：runner 只消费契约面，Provider 形态
-// （MySQLSource 进程内直连）只在此边界被桥接，不再向上暴露。
+// ProviderConnector wraps an existing Provider-style source in the unified SourceConnector contract.
+// todo 4306 increment 4 "MySQL dual-form convergence": the runner consumes only the contract surface;
+// the Provider form (in-process MySQLSource connection) is bridged here and never exposed upstream.
 //
-// 与 MySQLConnector 的区别：MySQLConnector 走 DSNEnv 凭据通道（明文不进
-// 契约），本桥接器服务于 legacy 配置（host/port/user/password 仍在 YAML，
-// 凭据留在源实现内部，不进契约、不落日志）。
+// Unlike MySQLConnector, which uses the DSNEnv credential channel (plaintext never enters
+// the contract), this bridge serves legacy configs (host/port/user/password remain in YAML):
+// credentials stay inside the source implementation, out of the contract and the logs.
 type ProviderConnector struct {
 	sourceType string
 	log        *slog.Logger
 	src        Provider
-	cfg        connector.SourceConfig // Open 时留存（SourceID 透传到契约事件）
+	cfg        connector.SourceConfig // retained at Open (SourceID is passed through to contract events)
 
 	cpMu sync.Mutex
 	cp   connector.Position
 }
 
-// NewProviderConnector 构造 Provider→契约桥接连接器（不建连接；Poll 时才
-// 触发 Provider.Open）。
+// NewProviderConnector builds a Provider-to-contract bridge connector (no connection is made;
+// Provider.Open is triggered lazily on Poll).
 func NewProviderConnector(src Provider, sourceType string, log *slog.Logger) *ProviderConnector {
 	if log == nil {
 		log = slog.Default()
@@ -37,26 +37,26 @@ func NewProviderConnector(src Provider, sourceType string, log *slog.Logger) *Pr
 	return &ProviderConnector{sourceType: sourceType, log: log, src: src}
 }
 
-// Open 契约握手：Provider 形态按 Poll 懒建流，此步只留配置（忽略 DSNEnv——
-// legacy 路径凭据不经环境变量通道）。
+// Open is the contract handshake: Provider-style streams are created lazily by Poll, so this step only
+// retains the config (DSNEnv is ignored - legacy credentials do not flow through env vars).
 func (p *ProviderConnector) Open(_ context.Context, cfg connector.SourceConfig) error {
 	p.cfg = cfg
 	return nil
 }
 
-// Discover 桥接形态不支持（legacy 源无信息模式摄取通道；元数据面随契约
-// 连接器落地——不静默回空结果）。
+// Discover is unsupported for bridged sources (legacy sources have no information-schema ingestion path;
+// metadata support comes with contract connectors - no silently empty result).
 func (p *ProviderConnector) Discover(_ context.Context, _ connector.DiscoveryRequest) (*connector.DiscoveryResult, error) {
 	return nil, fmt.Errorf("source: discovery unsupported for provider-bridged source %q", p.sourceType)
 }
 
-// Snapshot 能力缺失显式拒绝（不静默回空流）。
+// Snapshot is explicitly rejected when unsupported (no silently empty stream).
 func (p *ProviderConnector) Snapshot(_ context.Context, _ connector.SnapshotRequest) (<-chan connector.ChangeEvent, error) {
 	return nil, connector.ErrUnsupportedSnapshot
 }
 
-// Poll 从 req.From.Value 续读（Provider 形态位点是裸串，kind 由源类型决定），
-// 事件过契约桥接；req.Tables 非空时二次白名单过滤。
+// Poll resumes from req.From.Value (Provider-style positions are bare strings; kind is derived from the
+// source type), translating events to the contract; when req.Tables is non-empty, a second whitelist filter applies.
 func (p *ProviderConnector) Poll(ctx context.Context, req connector.PollRequest) (<-chan connector.ChangeEvent, error) {
 	if p.src == nil {
 		return nil, fmt.Errorf("source: no provider bridged")
@@ -114,8 +114,8 @@ func (p *ProviderConnector) AckCheckpoint(_ context.Context, position connector.
 	return nil
 }
 
-// Checkpoint 最近消费确认位点（kind 按源类型：mysql/mariadb=gtid，
-// postgres=lsn）。未确认前返回零位点，避免把已读取但未消费的位置持久化。
+// Checkpoint returns the latest consumer-acknowledged position (kind by source type: mysql/mariadb=gtid,
+// postgres=lsn). Before any ack it returns the zero position, so read-but-unconsumed positions are never persisted.
 func (p *ProviderConnector) Checkpoint(context.Context) (connector.Position, error) {
 	if p.src == nil {
 		return connector.Position{}, fmt.Errorf("source: no provider bridged")
@@ -125,7 +125,7 @@ func (p *ProviderConnector) Checkpoint(context.Context) (connector.Position, err
 	return p.cp, nil
 }
 
-// Close 断开源流（幂等）。
+// Close disconnects the source stream (idempotent).
 func (p *ProviderConnector) Close(_ context.Context) error {
 	if p.src == nil {
 		return nil
@@ -133,10 +133,10 @@ func (p *ProviderConnector) Close(_ context.Context) error {
 	return p.src.Close()
 }
 
-// bridgeEvent 进程内形态 → 契约形态（无损映射）：行像按位置下标键化（MySQL
-// binlog ROW 裸数组，契约 ColumnsMapped=false 语义）、位点 kind 按源类型、
-// 操作闭集互转（未知操作显式报错，不静默映射）。sourceID 空时回落源类型
-// （契约事件自检要求身份非空）。
+// bridgeEvent maps the in-process form to the contract form losslessly: row images are keyed by position
+// index (raw MySQL binlog ROW arrays, contract semantics ColumnsMapped=false), position kind comes from the
+// source type, and operations are converted as a closed set (unknown operations fail explicitly, never mapped
+// silently). An empty sourceID falls back to the source type (contract events require a non-empty identity).
 func bridgeEvent(sourceID, sourceType string, ev ChangeEvent) (connector.ChangeEvent, error) {
 	if sourceID == "" {
 		sourceID = sourceType
@@ -153,7 +153,7 @@ func bridgeEvent(sourceID, sourceType string, ev ChangeEvent) (connector.ChangeE
 		Operation:     op,
 		Before:        positionImage(ev.BeforeJSON),
 		After:         positionImage(ev.AfterJSON),
-		ColumnsMapped: false, // binlog ROW 裸下标；列名映射随 Discover 摄取
+		ColumnsMapped: false, // raw binlog ROW indexes; column-name mapping comes with Discover ingestion
 		Account:       ev.Account,
 		TsUnixMs:      ev.TsUnixMs,
 		Tx:            connector.TxInfo{ID: ev.TxID, Seq: ev.TxSeq, End: ev.TxEnd},
@@ -161,8 +161,8 @@ func bridgeEvent(sourceID, sourceType string, ev ChangeEvent) (connector.ChangeE
 	}, nil
 }
 
-// PositionKindOf 源类型的位点 kind（checkpoint 位点还原用：kind 由源类型决定，
-// 位点值本身不带 kind 前缀）。
+// PositionKindOf returns the position kind for a source type (used when restoring checkpoints: the kind
+// is determined by the source type; the position value itself carries no kind prefix).
 func PositionKindOf(sourceType string) string {
 	switch sourceType {
 	case "postgres":
@@ -174,7 +174,7 @@ func PositionKindOf(sourceType string) string {
 	}
 }
 
-// connectorOperation 源层操作 → 契约操作（闭集互转）。
+// connectorOperation converts source-layer operations to contract operations (closed-set mapping).
 func connectorOperation(op Op) (connector.Operation, error) {
 	switch op {
 	case OpInsert:
@@ -188,8 +188,8 @@ func connectorOperation(op Op) (connector.Operation, error) {
 	}
 }
 
-// positionImage 行像 JSON 数组 → 位置下标键 map（{"0","1",…}）。空行像/
-// 非法 JSON 返回 nil（与 source 层的 nil 语义对齐）。
+// positionImage converts a row-image JSON array into a map keyed by positional indexes ({"0","1",...}).
+// Empty or invalid JSON returns nil (aligned with the source layer's nil semantics).
 func positionImage(raw json.RawMessage) map[string]json.RawMessage {
 	if len(raw) == 0 {
 		return nil

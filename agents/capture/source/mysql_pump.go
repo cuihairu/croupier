@@ -10,23 +10,29 @@ import (
 	"github.com/go-mysql-org/go-mysql/replication"
 )
 
-// binlogEventStream 是 pump 需要的最小事件流面；*replication.BinlogStreamer
-// 在生产路径实现，测试可用内存事件序列复现提交边界。
+// binlogEventStream is the minimal event-stream surface the pump needs;
+// *replication.BinlogStreamer implements it in production, while tests can
+// replay commit boundaries with in-memory event sequences.
 type binlogEventStream interface {
 	GetEvent(context.Context) (*replication.BinlogEvent, error)
 }
 
-// pump 消费 binlog 事件流：行事件先按源事务 GTID 暂存，并在提交边界
-// （XID/Query）统一补事务 ID、连续序号与末事件标记后，过白名单再进 out。
-// GTID 集合只在边界推进，未提交行事件不会提前暴露。致命错误记日志并关闭
-// out——上层 runner 感知流关闭后交由 supervisor 拉起恢复。
+// pump consumes the binlog event stream: row events are staged by the source
+// transaction's GTID first, and at the commit boundary (XID/Query) the
+// transaction ID, contiguous sequence numbers, and end-of-transaction marker
+// are filled in before the whitelist filter lets them into out. The GTID set
+// advances only at boundaries, so uncommitted row events are never exposed
+// early. Fatal errors are logged and out is closed — once the upstream runner
+// notices the closed stream, the supervisor takes over and restarts recovery.
 func (s *MySQLSource) pump(ctx context.Context, streamer binlogEventStream, out chan<- ChangeEvent) {
 	defer close(out)
 	pending := make([]ChangeEvent, 0)
 	currentTxID := ""
-	// 放行前先把 GTID 集合推进到提交点（XID/Query 携带的 GSet 已含本事务），
-	// 再作为所有已提交事件的位点——emitRows 不再逐事件填 GTID，桥接面
-	// （bridgeEvent → Position.Value）与 IdempotencyKey 依赖它。
+	// Before releasing, advance the GTID set to the commit point (the GSet
+	// carried by XID/Query already includes this transaction) and use it as the
+	// position for all committed events — emitRows no longer fills the GTID per
+	// event; the bridging surface (bridgeEvent → Position.Value) and
+	// IdempotencyKey depend on it.
 	flush := func() {
 		if len(pending) > 0 {
 			gtid := s.gtidSnapshot()
@@ -34,8 +40,9 @@ func (s *MySQLSource) pump(ctx context.Context, streamer binlogEventStream, out 
 				pending[index].GTID = gtid
 			}
 			for _, event := range annotateTx(pending, currentTxID) {
-				// C-028：发送加 ctx.Done 分支，消费者停止后 Close 不再永久
-				// 阻塞在 out<-（对齐 PG pump 的 ctx 收敛）。
+				// C-028: the send gains a ctx.Done branch, so after the consumer
+				// stops, Close no longer blocks forever on out<- (aligning with
+				// the PG pump's ctx convergence).
 				select {
 				case out <- event:
 				case <-ctx.Done():
@@ -51,7 +58,7 @@ func (s *MySQLSource) pump(ctx context.Context, streamer binlogEventStream, out 
 		if err != nil {
 			select {
 			case <-ctx.Done():
-				return // 主动停机，静默
+				return // deliberate shutdown, stay silent
 			default:
 			}
 			s.log.Error("mysql binlog stream ended", "err", err)
@@ -67,9 +74,10 @@ func (s *MySQLSource) pump(ctx context.Context, streamer binlogEventStream, out 
 			if gtid, err := e.GTIDNext(); err == nil && gtid != nil {
 				currentTxID = gtid.String()
 			}
-		case *replication.QueryEvent: // BEGIN 或 DDL 事务边界
-			// BEGIN 只开启事务，位点必须等 XID 提交后再推进；DDL/显式提交
-			// 仍按 Query 边界处理。
+		case *replication.QueryEvent: // BEGIN or DDL transaction boundary
+			// BEGIN only opens a transaction; the position must wait for the
+			// XID commit before advancing. DDL / explicit commits are still
+			// handled as Query boundaries.
 			if isTransactionBegin(e.Query) {
 				continue
 			}
@@ -88,15 +96,19 @@ func (s *MySQLSource) pump(ctx context.Context, streamer binlogEventStream, out 
 	}
 }
 
-// isTransactionBegin 判断 QueryEvent 是否只是事务开启语句。BEGIN 时源已把
-// 当前 GTID 放进 GSet，但事务尚未提交，不能据此推进恢复位点。
+// isTransactionBegin reports whether a QueryEvent is merely a transaction-start
+// statement. At BEGIN the source has already put the current GTID into the
+// GSet, but the transaction is not committed yet, so the recovery position
+// must not advance on that basis.
 func isTransactionBegin(query []byte) bool {
 	q := strings.ToUpper(strings.TrimSpace(string(query)))
 	return q == "BEGIN" || strings.HasPrefix(q, "BEGIN ") ||
 		q == "START TRANSACTION" || strings.HasPrefix(q, "START TRANSACTION ")
 }
 
-// annotateTx 给事务内待放行的行事件统一补事务 ID、连续序号与末事件标记。
+// annotateTx fills in the transaction ID, contiguous sequence numbers, and
+// end-of-transaction marker for the row events pending release within a
+// transaction.
 func annotateTx(pending []ChangeEvent, txID string) []ChangeEvent {
 	for index := range pending {
 		pending[index].TxID = txID
@@ -106,8 +118,9 @@ func annotateTx(pending []ChangeEvent, txID string) []ChangeEvent {
 	return pending
 }
 
-// rowEvents 按事件类型翻译行事件（v1/v2 共用 RowsEvent 载荷），白名单
-// 在此提前过滤；事务元数据由泵循环在提交边界统一补齐。
+// rowEvents translates row events by event type (v1/v2 share the RowsEvent
+// payload); the whitelist filters early here, and transaction metadata is
+// filled in by the pump loop at the commit boundary.
 func (s *MySQLSource) rowEvents(ev *replication.BinlogEvent, e *replication.RowsEvent) []ChangeEvent {
 	tsUnixMs := int64(ev.Header.Timestamp) * 1000
 	serverID := strconv.FormatUint(uint64(ev.Header.ServerID), 10)
@@ -119,7 +132,7 @@ func (s *MySQLSource) rowEvents(ev *replication.BinlogEvent, e *replication.Rows
 	case replication.DELETE_ROWS_EVENTv1, replication.DELETE_ROWS_EVENTv2:
 		events = append(events, s.emitRows(e, e.Rows, nil, OpDelete, tsUnixMs, serverID)...)
 	case replication.UPDATE_ROWS_EVENTv1, replication.UPDATE_ROWS_EVENTv2:
-		// UPDATE 行像成对：Rows[i] = [before, after]。
+		// UPDATE row images come in pairs: Rows[i] = [before, after].
 		for _, pair := range e.Rows {
 			if len(pair) != 2 {
 				continue
@@ -135,8 +148,9 @@ func (s *MySQLSource) rowEvents(ev *replication.BinlogEvent, e *replication.Rows
 	return events
 }
 
-// emitRows 把行像翻译成未提交的 ChangeEvent（位置数组 JSON，无列名——
-// 不引 schema 缓存，C1 边界；白名单过滤后返回）。
+// emitRows translates row images into uncommitted ChangeEvents (positional
+// array JSON, no column names — no schema cache, the C1 boundary; returned
+// after whitelist filtering).
 func (s *MySQLSource) emitRows(tbl *replication.RowsEvent, afters, befores [][]interface{}, op Op, tsUnixMs int64, serverID string) []ChangeEvent {
 	db, table := string(tbl.Table.Schema), string(tbl.Table.Table)
 	probe := ChangeEvent{Database: db, Table: table}
@@ -153,9 +167,11 @@ func (s *MySQLSource) emitRows(tbl *replication.RowsEvent, afters, befores [][]i
 			AfterJSON:  mustRowJSON(after),
 			TsUnixMs:   tsUnixMs,
 			ServerID:   serverID,
-			// Account：MySQL binlog ROW 事件不携带会话账号（与设计 §3.3
-			// 的乐观假设不符，已补文档边界）——血缘闸在 MySQL 侧同样拿不到
-			// 原生值，C1 一律空，C2 接线时按降级态处理。
+			// Account: MySQL binlog ROW events do not carry the session account
+			// (contrary to design §3.3's optimistic assumption; the doc boundary
+			// has been added) — the lineage gate cannot get a native value on the
+			// MySQL side either, so C1 always leaves it empty and C2 wiring must
+			// treat it as a degraded state.
 		}
 		if i < len(befores) {
 			ce.BeforeJSON = mustRowJSON(befores[i])
@@ -168,8 +184,10 @@ func (s *MySQLSource) emitRows(tbl *replication.RowsEvent, afters, befores [][]i
 func mustRowJSON(row []interface{}) json.RawMessage {
 	data, err := json.Marshal(row)
 	if err != nil {
-		// 行像值全部来自 go-mysql 解码（int/string/[]byte/time/decimal），不可
-		// 能到这；万一异常序列化成错误占位，不让单行毒性阻塞整条流。
+		// Row-image values all come from go-mysql decoding
+		// (int/string/[]byte/time/decimal), so this is unreachable; in the
+		// unlikely failure case serialize an error placeholder rather than let
+		// one poisoned row block the whole stream.
 		return json.RawMessage(fmt.Sprintf(`{"rowJsonError":%q}`, err.Error()))
 	}
 	return data

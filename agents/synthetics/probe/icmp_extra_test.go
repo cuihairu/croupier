@@ -1,20 +1,26 @@
 package probe
 
-// icmp.go 补测：经注入式 dial 替身覆盖 Run 聚合层（解析失败/取消/重试
-// 耗尽取 lastErr/超时聚合）与 pingOnce 全分支（dial 权限错误 →
-// CapabilityError、SetDeadline/WriteTo/ReadFrom 失败、超时、坏包跳过、
-// 非 Echo 主体跳过、ID/Seq/载荷不匹配跳过、回声应答命中成功、类型不符
-// 报错）、classifyICMPError 三分类、CapabilityError 两形态、
-// NewICMPProbe 零值兜底、真到期驱动的超时聚合。
+// Extra coverage for icmp.go: exercise the Run aggregation layer through an
+// injected dial double (resolve failure/cancel/retry exhaustion taking
+// lastErr/timeout aggregation) and all branches of pingOnce (dial permission
+// error → CapabilityError; SetDeadline/WriteTo/ReadFrom failures; timeout;
+// bad-packet skip; non-Echo body skip; ID/Seq/payload mismatch skip; echo
+// reply hit success; type-mismatch error), the three-way
+// classifyICMPError, both forms of CapabilityError, NewICMPProbe zero-value
+// fallback, and timeout aggregation driven by a real deadline expiry.
 //
-// 诚实跳过（结构性不可达）：pingOnce 的 Marshal 错误分支（:101，报文由
-// 固定类型 + 随机载荷构成，Echo 主体恒可序列化）与 ctx.Deadline 无期限
-// 分支（:105，Run 恒经 WithTimeout 派生 ctx，唯一调用点必带 deadline）。
+// Honest skips (structurally unreachable): the Marshal error branch of
+// pingOnce (:101, the packet is a fixed type + random payload so the Echo
+// body is always serializable) and the ctx.Deadline-forever branch (:105, Run
+// always derives its ctx via WithTimeout so the sole call site always carries
+// a deadline).
 //
-// 已知生产缺陷（只加测试不改行为）：IPv6 回声应答的 received.Type 动态
-// 类型为 ipv6.ICMPType，与 replyType（ipv4.ICMPType 转换值）的 ==
-// 比较按动态类型判定永假——正确的 IPv6 应答也会走「network: ICMP …」
-// 错误分支（TestICMPv6EchoReplyDefectPinned 钉住现状，修复须用户指令）。
+// Known production defect (tests only, no behavior change): the dynamic type
+// of received.Type for an IPv6 echo reply is ipv6.ICMPType, so the == against
+// replyType (an ipv4.ICMPType conversion) is always false by dynamic type —
+// a correct IPv6 reply also falls into the "network: ICMP ..." error branch
+// (TestICMPv6EchoReplyDefectPinned pins the current status; fixing it needs
+// user instruction).
 
 import (
 	"context"
@@ -31,15 +37,17 @@ import (
 	"golang.org/x/net/ipv6"
 )
 
-// fakePacketConn 可注入失败与回放报文的 PacketConn 替身。
+// fakePacketConn is a PacketConn double with injectable failures and
+// replayable packets.
 type fakePacketConn struct {
 	deadlineErr error
 	writeErr    error
 	writeHook   func(p []byte)
 	readErr     error
 	readBufs    [][]byte
-	// blockUntilDeadline 为真时 ReadFrom 睡到 SetDeadline 记录的期限再
-	// 返回超时（模拟真实 socket 行为，驱动 Run 的真到期聚合分支）。
+	// When blockUntilDeadline is true, ReadFrom sleeps until the deadline
+	// recorded by SetDeadline and then returns timeout (mimics real socket
+	// behavior, driving Run's real-deadline-expiry aggregation branch).
 	blockUntilDeadline bool
 	deadline           time.Time
 }
@@ -78,7 +86,8 @@ func (c *fakePacketConn) SetDeadline(d time.Time) error    { c.deadline = d; ret
 func (c *fakePacketConn) SetReadDeadline(time.Time) error  { return nil }
 func (c *fakePacketConn) SetWriteDeadline(time.Time) error { return nil }
 
-// echoReplyFrom 从捕获的请求报文构造回声应答（保 ID/Seq/载荷）。
+// echoReplyFrom builds an echo reply from a captured request packet,
+// preserving ID/Seq/payload.
 func echoReplyFrom(t *testing.T, proto int, req []byte, mutate func(*icmp.Echo)) []byte {
 	t.Helper()
 	msg, err := icmp.ParseMessage(proto, req)
@@ -117,22 +126,24 @@ func TestClassifyICMPErrorFamilies(t *testing.T) {
 }
 
 func TestICMPRunResolveError(t *testing.T) {
-	// 非法字面量（256 溢出八位组）→ 解析必失败（空串其实可解析为 nil）
+	// An invalid literal (256 overflows an octet) must fail to resolve (an
+	// empty string actually parses to nil).
 	r := NewICMPProbe("256.256.256.256", time.Second, 1).Run(context.Background())
 	require.False(t, r.OK)
 	require.Contains(t, r.Error, "dns: ")
 }
 
 func TestNewICMPProbeDefaults(t *testing.T) {
-	// 零值兜底：count/timeout 非正时取 1 次 / 1s
+	// Zero-value fallback: non-positive count/timeout become 1 attempt / 1s.
 	p := NewICMPProbe("127.0.0.1", 0, 0)
 	require.Equal(t, 1, p.Count)
 	require.Equal(t, time.Second, p.Timeout)
 }
 
 func TestICMPRunAggregateTimeoutAtDeadline(t *testing.T) {
-	// ReadFrom 真睡到期限 → ctx 实际到期 → Run 聚合层 timeout 文案
-	// （即时返回超时错误的路径走的是 lastErr 分支，文案相同）
+	// ReadFrom really sleeps until the deadline → ctx actually expires →
+	// Run's aggregation layer produces the timeout text (the path that
+	// returns a timeout error immediately goes through lastErr, same text).
 	p := NewICMPProbe("127.0.0.1", 100*time.Millisecond, 1)
 	p.dial = func(string, string) (net.PacketConn, error) {
 		return &fakePacketConn{blockUntilDeadline: true}, nil
@@ -153,7 +164,8 @@ func TestICMPRunDialPermissionError(t *testing.T) {
 }
 
 func TestICMPRunRetryExhaustedKeepsLastError(t *testing.T) {
-	// 重试耗尽且 ctx 未到期 → 聚合 lastErr（非 timeout/cancelled 分支）
+	// Retries exhausted while ctx has not expired → lastErr is aggregated
+	// (not the timeout/cancelled branches).
 	p := NewICMPProbe("127.0.0.1", time.Second, 2)
 	p.dial = func(string, string) (net.PacketConn, error) {
 		return nil, errors.New("dial: connection refused")
@@ -190,7 +202,8 @@ func TestICMPRunSuccessWithFakeConn(t *testing.T) {
 }
 
 func TestICMPRunIgnoresForeignReplies(t *testing.T) {
-	// 回放序列：坏包 → 非 Echo 主体 → ID 不符 → 载荷不符 → 正确应答
+	// Replay sequence: garbage packet → non-Echo body → wrong ID → wrong
+	// payload → correct reply
 	conn := &fakePacketConn{}
 	conn.writeHook = func(p []byte) {
 		reply, err := icmp.ParseMessage(1, p)
@@ -224,10 +237,11 @@ func TestICMPRunIgnoresForeignReplies(t *testing.T) {
 }
 
 func TestICMPRunEchoRequestAsReplyErrors(t *testing.T) {
-	// Echo 主体三元组全匹配但类型是请求不是应答 → 报 ICMP 类型错误
+	// The Echo body triple matches fully but the type is a request, not a
+	// reply → an ICMP type error is raised.
 	conn := &fakePacketConn{}
 	conn.writeHook = func(p []byte) {
-		conn.readBufs = append(conn.readBufs, p) // 原样回显（请求类型）
+		conn.readBufs = append(conn.readBufs, p) // echoed verbatim (request type)
 	}
 	p := NewICMPProbe("127.0.0.1", time.Second, 1)
 	p.dial = func(string, string) (net.PacketConn, error) { return conn, nil }
@@ -244,30 +258,31 @@ func TestICMPRunPingOnceFailureFamilies(t *testing.T) {
 		return p
 	}
 
-	// SetDeadline 失败
+	// SetDeadline failure
 	p := newProbe(&fakePacketConn{deadlineErr: errors.New("fd gone")})
 	r := p.Run(context.Background())
 	require.Contains(t, r.Error, "network: fd gone")
 
-	// WriteTo 失败
+	// WriteTo failure
 	p = newProbe(&fakePacketConn{writeErr: errors.New("send refused")})
 	r = p.Run(context.Background())
 	require.Contains(t, r.Error, "network: send send refused")
 
-	// ReadFrom 一般错误
+	// Generic ReadFrom error
 	p = newProbe(&fakePacketConn{readErr: errors.New("reset by peer")})
 	r = p.Run(context.Background())
 	require.Contains(t, r.Error, "network: reset by peer")
 
-	// ReadFrom 超时（pingOnce 超时 + Run 聚合 timeout 文案）
+	// ReadFrom timeout (pingOnce timeout + Run aggregation timeout text)
 	p = newProbe(&fakePacketConn{})
 	r = p.Run(context.Background())
 	require.Contains(t, r.Error, "timeout: no ICMP reply within ")
 }
 
 func TestICMPv6EchoReplyDefectPinned(t *testing.T) {
-	// 缺陷钉住（只加测试不改行为）：IPv6 正确应答的类型比较按动态类型
-	// 判定（ipv6.ICMPType vs ipv4.ICMPType）永假 → 正确应答也被判错误。
+	// Defect pinned (tests only, no behavior change): the type comparison for
+	// a correct IPv6 reply is always false by dynamic type (ipv6.ICMPType vs
+	// ipv4.ICMPType) → a correct reply is judged erroneous too.
 	conn := &fakePacketConn{}
 	conn.writeHook = func(p []byte) {
 		conn.readBufs = append(conn.readBufs, echoReplyFrom(t, 58, p, nil))

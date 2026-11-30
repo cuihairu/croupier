@@ -1,9 +1,12 @@
 package runner
 
-// AUD-059：告警持久化失败时保留可重放进度——事件上下文命中路由失败
-// （spool 写失败/无 spool 队列满）时 consume 上抛，检查点不前移；源重投
-// 后闸层重评、命中重生成重试。覆盖 journal / 无 journal 两种装配的重试
-// 回放，以及销账命中（无源事件可重投）保持丢弃计数的边界。
+// AUD-059: keep replayable progress when alert persistence fails — when
+// routing an event-context hit fails (spool write failure / no-spool queue
+// full), consume bubbles up and the checkpoint does not advance; after the
+// source redelivers, the gate re-evaluates, the hit is regenerated and the
+// route retried. Covers the retry replay for both journal / no-journal
+// assemblies, plus the boundary where a reconciliation hit (no source event
+// to redeliver) keeps counting as a drop.
 
 import (
 	"context"
@@ -18,8 +21,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// lineageHitFixture 装配 lineage 白名单闸（game.items 仅允许 app 账号），
-// 非白名单账号的事件在 Evaluate 即产生命中（事件上下文命中源）。
+// lineageHitFixture assembles a lineage whitelist gate (only the app account
+// is allowed on game.items); events from non-whitelisted accounts produce a
+// hit at Evaluate time (the event-context hit source).
 func lineageHitFixture(t *testing.T) *Runner {
 	t.Helper()
 	r := New(testConfig(t, true), nil)
@@ -28,10 +32,14 @@ func lineageHitFixture(t *testing.T) *Runner {
 	return r
 }
 
-// lineageIntruderEvent 构造白名单外账号的写事件（触发 lineage 命中）。
-// OpInsert 携带事件本体即可入 journal（UPDATE 需 before/after 行像）。
-// TsUnixMs 必须固定：journal 按内容哈希去重，重投同一逻辑事件要求两轮
-// 字节一致（真实源重投时事件体来自 binlog，不随重放墙钟变化）。
+// lineageIntruderEvent builds a write event from an account outside the
+// whitelist (triggers a lineage hit).
+// OpInsert carries the event body itself, which is enough to enter the
+// journal (UPDATE needs before/after row images).
+// TsUnixMs must be fixed: the journal dedupes by content hash, so
+// redelivering the same logical event requires byte-identical payloads in
+// both rounds (when a real source redelivers, the event body comes from the
+// binlog and does not change with the replay wall clock).
 func lineageIntruderEvent(pos string) connector.ChangeEvent {
 	return connector.ChangeEvent{
 		SourceID: "s1", SourceType: "mysql", Database: "game", Table: "items",
@@ -41,7 +49,7 @@ func lineageIntruderEvent(pos string) connector.ChangeEvent {
 	}
 }
 
-// brokenSpool 注入 spool 写失败（磁盘满口径）。
+// brokenSpool injects a spool write failure (disk-full semantics).
 func brokenSpool(r *Runner) {
 	r.hitSpool.writeFile = func(string, []byte) error {
 		return errors.New("disk unavailable")
@@ -73,15 +81,18 @@ func TestConsumeDurable_JournalAssemblyReplayRetriesHit(t *testing.T) {
 	stub := &stubSource{events: []connector.ChangeEvent{lineageIntruderEvent("g-1")}}
 	r.newConnector = func() connector.SourceConnector { return stub }
 
-	// 第一轮：命中持久化失败 → 检查点不前移（journal 已落，Append 幂等）
+	// Round 1: hit persistence fails → checkpoint does not advance (the
+	// event is already journaled, Append is idempotent)
 	brokenSpool(r)
 	err = r.runSourceOnce(context.Background())
 	require.ErrorContains(t, err, "advance checkpoint")
 	require.Equal(t, 0, stub.ackCnt)
 	require.EqualValues(t, 1, journal.LastSequence(), "event journaled before consume failed")
 
-	// 第二轮（重开重投同一事件）：spool 恢复 → 命中重路由成功，检查点前移；
-	// journal 幂等去重不重复落（事件交付后流关闭返回 errStreamEnded 可重开）
+	// Round 2 (reopen and redeliver the same event): spool recovers → the hit
+	// is rerouted successfully and the checkpoint advances; the journal's
+	// idempotent dedup does not record it twice (after event delivery the
+	// stream closes with errStreamEnded, which is reopenable)
 	r.hitSpool.writeFile = writeFileAtomic
 	stub = &stubSource{events: []connector.ChangeEvent{lineageIntruderEvent("g-1")}}
 	r.newConnector = func() connector.SourceConnector { return stub }
@@ -94,7 +105,7 @@ func TestConsumeDurable_JournalAssemblyReplayRetriesHit(t *testing.T) {
 
 func TestConsumeDurable_NoSpoolQueueFullHoldsCheckpoint(t *testing.T) {
 	r := lineageHitFixture(t)
-	r.hitSpool = nil // 纯内存队列口径
+	r.hitSpool = nil // in-memory-only queue semantics
 	for i := 0; i < hitQueueSize; i++ {
 		r.hitCh <- gate.Hit{Rule: "filler"}
 	}
@@ -108,7 +119,8 @@ func TestConsumeDurable_NoSpoolQueueFullHoldsCheckpoint(t *testing.T) {
 }
 
 func TestSweepHitsRouteFailureCountsDropNotHold(t *testing.T) {
-	// 销账命中无源事件可重投：路由失败按丢弃计，不阻塞 sweep。
+	// A reconciliation hit has no source event to redeliver: a route failure
+	// counts as a drop and does not block the sweep.
 	r := lineageHitFixture(t)
 	brokenSpool(r)
 	r.recordHits([]gate.Hit{r.pendingHit()}, false)
@@ -117,8 +129,10 @@ func TestSweepHitsRouteFailureCountsDropNotHold(t *testing.T) {
 }
 
 func TestConsumeHappyPathStillAcks(t *testing.T) {
-	// 白名单内账号（无命中）→ 消费照常确认进度（既有语义不回归）。
-	// 事件交付后流关闭返回 errStreamEnded（可重开），检查点已前移。
+	// A whitelisted account (no hit) → consumption acknowledges progress as
+	// usual (existing semantics do not regress).
+	// After event delivery the stream closes with errStreamEnded (reopenable)
+	// and the checkpoint has advanced.
 	r := lineageHitFixture(t)
 	stub := &stubSource{events: []connector.ChangeEvent{{
 		SourceID: "s1", SourceType: "mysql", Database: "game", Table: "items",

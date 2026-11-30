@@ -1,16 +1,20 @@
 package source
 
-// fsutil.go 补测：readFile 的非 NotExist 失败分支（目录读取）、atomicWrite
-// 的 MkdirAll/Rename 失败收口（rename 目标是目录）、dirOf 无分隔符兜底；
-// Store 位点读写往返与损坏书签报错；AddressFromDSN 的未设/坏 DSN/unix
-// socket 降级/无端口补 3306。
+// Extra coverage for fsutil.go: the non-NotExist failure branch of readFile
+// (reading a directory); the MkdirAll/Rename failure closures of atomicWrite
+// (rename target is a directory); the no-separator fallback of dirOf; Store
+// position read/write roundtrip and corrupt bookmark error; AddressFromDSN's
+// unset/bad DSN/unix socket degradation/no-port defaults to 3306.
 //
-// 诚实跳过（不可稳定注入）：atomicWrite 的 CreateTemp/Write/Close 失败
-// 分支——顺序上 MkdirAll 先行失败截住目录级故障，文件级 IO 失败需内核
-// 注入，不在单测范围。AddressFromDSN 的无端口补默认分支同理不可达——
-// go-sql-driver ParseDSN 已把 tcp 地址归一为 host:port（用例断言归一
-// 结果本身）。Store.Save 的序列化失败分支（source.go :61）同理结构性不可
-// 达——Bookmark 仅 string+int64 字段，json.Marshal 恒成功。
+// Honest skips (not injectable deterministically): the CreateTemp/Write/Close
+// failure branches of atomicWrite — sequentially, an earlier MkdirAll
+// failure intercepts directory-level faults, and file-level IO failures
+// would need kernel injection, out of scope for unit tests. The no-port
+// default branch of AddressFromDSN is likewise unreachable — go-sql-driver's
+// ParseDSN already normalizes tcp addresses to host:port (the tests assert
+// the normalized result itself). The serialization failure branch of
+// Store.Save (source.go :61) is also structurally unreachable — Bookmark has
+// only string+int64 fields, so json.Marshal always succeeds.
 
 import (
 	"os"
@@ -25,24 +29,25 @@ func TestReadFileErrorFamilies(t *testing.T) {
 	_, err := readFile(filepath.Join(t.TempDir(), "missing.txt"))
 	require.True(t, os.IsNotExist(err))
 
-	// 目录读取 → 非 NotExist 失败（EISDIR）
+	// Reading a directory → non-NotExist failure (EISDIR)
 	_, err = readFile(t.TempDir())
 	require.Error(t, err)
 	require.False(t, os.IsNotExist(err))
 }
 
 func TestAtomicWriteFailureClosures(t *testing.T) {
-	// MkdirAll 失败：父路径被现有文件占位
+	// MkdirAll failure: the parent path is occupied by an existing file
 	fileAsDir := filepath.Join(t.TempDir(), "occupied")
 	require.NoError(t, os.WriteFile(fileAsDir, []byte("x"), 0o600))
 	require.Error(t, atomicWrite(filepath.Join(fileAsDir, "bookmark.json"), []byte("{}")))
 
-	// Rename 失败：目标是已存在的目录（同目录临时文件已建好，收口清理）
+	// Rename failure: the target is an existing directory (the temp file in
+	// the same directory was created fine, testing the cleanup closure)
 	target := filepath.Join(t.TempDir(), "adir")
 	require.NoError(t, os.Mkdir(target, 0o755))
 	require.Error(t, atomicWrite(target, []byte("{}")))
 
-	// 健全路径往返
+	// Happy-path roundtrip
 	ok := filepath.Join(t.TempDir(), "bm.json")
 	require.NoError(t, atomicWrite(ok, []byte(`{"position":"g:1"}`)))
 	data, err := os.ReadFile(ok)
@@ -58,7 +63,7 @@ func TestDirOfFallback(t *testing.T) {
 func TestStoreRoundtripAndCorrupt(t *testing.T) {
 	store := NewStore(filepath.Join(t.TempDir(), "bookmark.json"))
 
-	// 首启：文件不存在 = 零值书签
+	// First start: file missing = zero-value bookmark
 	b, err := store.Load()
 	require.NoError(t, err)
 	require.False(t, b.Valid())
@@ -69,7 +74,8 @@ func TestStoreRoundtripAndCorrupt(t *testing.T) {
 	require.Equal(t, "g:1-5", b.Position)
 	require.Equal(t, int64(42), b.UpdatedAtUnixMs)
 
-	// 损坏书签显式报错（不静默当零值吞掉）
+	// Corrupt bookmark reports explicitly (never silently swallowed as zero
+	// value)
 	require.NoError(t, os.WriteFile(store.path, []byte("{broken"), 0o600))
 	_, err = store.Load()
 	require.ErrorContains(t, err, "corrupt bookmark")
@@ -78,33 +84,34 @@ func TestStoreRoundtripAndCorrupt(t *testing.T) {
 func TestAddressFromDSNShapes(t *testing.T) {
 	const env = "CROUPIER_CAPTURE_MYSQL_ADDR_EXTRA_TEST"
 
-	// 未设置
+	// Unset
 	_, err := AddressFromDSN(env)
 	require.ErrorContains(t, err, env)
 
-	// 坏 DSN（ParseDSN 失败包装）
+	// Bad DSN (ParseDSN failure wrapped)
 	t.Setenv(env, "bad@@dsn")
 	_, err = AddressFromDSN(env)
 	require.ErrorContains(t, err, "parse dsn")
 
-	// unix socket → 空串降级（不可 TCP 探测）
+	// unix socket → degrades to empty string (not TCP probeable)
 	t.Setenv(env, "u:p@unix(/tmp/mysql.sock)/db")
 	addr, err := AddressFromDSN(env)
 	require.NoError(t, err)
 	require.Empty(t, addr)
 
-	// 无端口地址补默认端口
+	// Portless address gets the default port
 	t.Setenv(env, "u:p@tcp(10.0.0.8)/db")
 	addr, err = AddressFromDSN(env)
 	require.NoError(t, err)
 	require.Equal(t, "10.0.0.8:3306", addr)
 
-	// 带端口原样
+	// Port present, kept as is
 	t.Setenv(env, "u:p@tcp(10.0.0.8:3307)/db")
 	addr, err = AddressFromDSN(env)
 	require.NoError(t, err)
 	require.Equal(t, "10.0.0.8:3307", addr)
 
-	// 防御：驱动注册在位（AddressFromDSN 与 connector 同源解析器）
+	// Defense: the driver is registered (AddressFromDSN shares the connector's
+	// resolver)
 	require.NotNil(t, drivermysql.MySQLDriver{})
 }

@@ -14,35 +14,43 @@ import (
 
 	"github.com/cuihairu/croupier/agents/capture/connector"
 
-	// go-sql-driver DSN 解析（凭据红线：明文连接串只从环境变量取值，
-	// 契约面只携带环境变量名 DSNEnv）。
+	// go-sql-driver DSN parsing (credential red line: the plaintext connection
+	// string is taken only from an environment variable; the contract surface
+	// carries only the environment variable name DSNEnv).
 	drivermysql "github.com/go-sql-driver/mysql"
 )
 
-// MySQLConnector 把既有 MySQLSource（Provider 形态）包进统一 SourceConnector
-// 契约（todo 4306 增量三：MySQL 迁移契约——runner 多 Connector 装配与
-// 三闸消费面统一切换的前置件）。
+// MySQLConnector wraps the existing MySQLSource (the Provider shape) into the
+// unified SourceConnector contract (todo 4306 increment three: the MySQL
+// migration contract — the prerequisite for the runner's multi-Connector
+// assembly and the unified switch of the three-gate consumer surface).
 //
-// 契约映射口径（无损）：
-//   - 行像：MySQL binlog ROW 事件是裸值数组（位置下标），契约的
-//     ColumnsMapped=false 语义正是位置下标键——Before/After 按
-//     {"0","1",…} 键化，不升列名（列名映射随 Discover 摄取在契约面落地）；
-//   - 位点：source.GTID → connector.Position{Kind:"gtid"}；
-//   - 能力：Discover 产出与 MySQLCapabilities 同源声明（afterImage/
-//     transactionMetadata/resumableCheckpoint=true；beforeImage 依赖源端
-//     binlog_row_image=FULL 从严 false；snapshot/pushdown=false）。
+// Contract mapping semantics (lossless):
+//   - Row image: MySQL binlog ROW events are bare value arrays (positional
+//     indexes); the contract's ColumnsMapped=false semantics is exactly
+//     positional keys — Before/After are keyed as {"0","1",…} and are not
+//     promoted to column names (column-name mapping lands on the contract
+//     surface via Discover ingestion);
+//   - Position: source.GTID → connector.Position{Kind:"gtid"};
+//   - Capabilities: Discover emits the same declarations as MySQLCapabilities
+//     (afterImage/transactionMetadata/resumableCheckpoint=true; beforeImage
+//     stays strictly false because it depends on the source's
+//     binlog_row_image=FULL; snapshot/pushdown=false).
 //
-// 凭据只走契约通道：DSNEnv 指向的环境变量（go-sql-driver DSN 形态，
-// ParseDSN 解析出 host/port/user/password）；Options 仅承载 serverId/
-// flavor/tables 等非密参数。明文密码不进契约、不落日志（红线）。
+// Credentials travel only through the contract channel: the environment
+// variable DSNEnv points at (a go-sql-driver DSN, from which ParseDSN extracts
+// host/port/user/password); Options carries only non-secret parameters such as
+// serverId/flavor/tables. Plaintext passwords never enter the contract and
+// never reach logs (red line).
 type MySQLConnector struct {
 	cfg     connector.SourceConfig
 	log     *slog.Logger
-	bridge  *ProviderConnector // Open 后组装的 Provider→契约桥接（流/位点复用同一份映射）
+	bridge  *ProviderConnector // Provider→contract bridge assembled at Open (stream/position share one mapping)
 	execSQL func(ctx context.Context, query string) (sql.Result, error)
 }
 
-// NewMySQLConnector 构造 MySQL 契约连接器（不立即连接，Open 时解析配置）。
+// NewMySQLConnector builds the MySQL contract connector (no immediate
+// connection; the config is resolved during Open).
 func NewMySQLConnector(cfg connector.SourceConfig, log *slog.Logger) *MySQLConnector {
 	if log == nil {
 		log = slog.Default()
@@ -50,7 +58,8 @@ func NewMySQLConnector(cfg connector.SourceConfig, log *slog.Logger) *MySQLConne
 	return &MySQLConnector{cfg: cfg, log: log, execSQL: defaultConnectorSQLExecutor(cfg.DSNEnv)}
 }
 
-// Open 解析 DSNEnv → MySQLConfig → 构造 MySQLSource（不建连接）。
+// Open resolves DSNEnv → MySQLConfig → builds the MySQLSource (no connection
+// is established).
 func (c *MySQLConnector) Open(_ context.Context, cfg connector.SourceConfig) error {
 	if cfg.DSNEnv == "" {
 		return errors.New("mysql connector: dsnEnv missing (credential channel)")
@@ -103,8 +112,9 @@ func (c *MySQLConnector) Open(_ context.Context, cfg connector.SourceConfig) err
 	return nil
 }
 
-// Discover information_schema 摄取列元数据与主键（ColumnsMapped 契约的
-// MySQL 数据源；与能力声明同源产出）。
+// Discover ingests column metadata and primary keys from information_schema
+// (the MySQL data source of the ColumnsMapped contract; produced from the same
+// source as the capability declarations).
 func (c *MySQLConnector) Discover(ctx context.Context, req connector.DiscoveryRequest) (*connector.DiscoveryResult, error) {
 	if c.bridge == nil {
 		return nil, errors.New("mysql connector: not open")
@@ -339,9 +349,11 @@ func snapshotImage(values []any) (map[string]json.RawMessage, error) {
 	return image, nil
 }
 
-// Poll 从 req.From 续读（空位点探测当前起点），事件过契约桥接为统一
-// ChangeEvent；req.Tables 非空时作为运行时白名单二次过滤。流/桥接复用
-// ProviderConnector（Provider 形态在此边界收口，映射口径单一实现）。
+// Poll resumes reading from req.From (an empty position probes the current
+// start point) and bridges events into unified ChangeEvents; when req.Tables
+// is non-empty it acts as a runtime allowlist applied as a second filter.
+// Stream and bridge reuse ProviderConnector (the Provider shape is confined to
+// this boundary, with a single implementation of the mapping).
 func (c *MySQLConnector) Poll(ctx context.Context, req connector.PollRequest) (<-chan connector.ChangeEvent, error) {
 	if c.bridge == nil {
 		return nil, errors.New("mysql connector: not open")
@@ -349,7 +361,8 @@ func (c *MySQLConnector) Poll(ctx context.Context, req connector.PollRequest) (<
 	return c.bridge.Poll(ctx, req)
 }
 
-// Checkpoint 当前 GTID 位点快照（runner 周期落盘数据源）。
+// Checkpoint returns a snapshot of the current GTID position (the data source
+// for the runner's periodic persistence).
 func (c *MySQLConnector) Checkpoint(ctx context.Context) (connector.Position, error) {
 	if c.bridge == nil {
 		return connector.Position{}, errors.New("mysql connector: not open")
@@ -357,7 +370,7 @@ func (c *MySQLConnector) Checkpoint(ctx context.Context) (connector.Position, er
 	return c.bridge.Checkpoint(ctx)
 }
 
-// AckCheckpoint runner 消费完成后确认 GTID 位点。
+// AckCheckpoint confirms the GTID position after the runner has consumed it.
 func (c *MySQLConnector) AckCheckpoint(ctx context.Context, position connector.Position) error {
 	if c.bridge == nil {
 		return errors.New("mysql connector: not open")
@@ -365,7 +378,7 @@ func (c *MySQLConnector) AckCheckpoint(ctx context.Context, position connector.P
 	return c.bridge.AckCheckpoint(ctx, position)
 }
 
-// Close 断开复制流（幂等）。
+// Close disconnects the replication stream (idempotent).
 func (c *MySQLConnector) Close(ctx context.Context) error {
 	if c.bridge == nil {
 		return nil
