@@ -30,7 +30,7 @@ func main() {
 	r := runner.New(cfg, slog.Default())
 	rec, err := agentrec.Build(context.Background(), cfg.Telemetry, slog.Default())
 	if err != nil {
-		// fail-closed：telemetry.enabled=true 但 no_otel 裁剪构建时不静默无导出。
+		// fail-closed: telemetry.enabled=true must not silently run without an exporter on no_otel trimmed builds.
 		slog.Error("telemetry setup failed", "error", err)
 		os.Exit(2)
 	}

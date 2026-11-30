@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// no_otel 裁剪构建 + 总开配置 → sidecar 启动 fail-closed 报错
-// （与 no_go_plugin 插件门禁同策略，todo.md:31），报错指明 build tag。
+// no_otel trimmed build + master-on config -> sidecar startup fails closed
+// (same policy as the no_go_plugin plugin gate, todo.md:31); the error names the build tag.
 func TestStartAgentCore_TelemetryTrimBuildFailsClosed(t *testing.T) {
 	saveRootGlobals(t)
 	isolateTelemetryEnv(t)
@@ -28,7 +28,7 @@ func TestStartAgentCore_TelemetryTrimBuildFailsClosed(t *testing.T) {
 	assert.Contains(t, err.Error(), "built without OTel support")
 }
 
-// no_otel 裁剪构建 + 关闭配置 → 正常启动且不接线遥测服务。
+// no_otel trimmed build + off config -> normal startup with no telemetry service wired.
 func TestStartAgentCore_TelemetryTrimBuildMasterOffRunsLightweight(t *testing.T) {
 	saveRootGlobals(t)
 	isolateTelemetryEnv(t)

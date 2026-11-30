@@ -12,7 +12,7 @@ import (
 	"github.com/cuihairu/croupier/internal/telemetry"
 )
 
-// sidecarTelemetryBaseline 返回最小可启动配置（无遥测段）。
+// sidecarTelemetryBaseline returns a minimal bootable config (no telemetry section).
 func sidecarTelemetryBaseline() *AgentConfig {
 	return &AgentConfig{
 		Server: AgentServerConfig{Insecure: true},
@@ -20,7 +20,7 @@ func sidecarTelemetryBaseline() *AgentConfig {
 	}
 }
 
-// 清掉 OTEL_* 环境变量，保证用例只受 YAML 段影响。
+// Clear OTEL_* environment variables so cases only depend on the YAML section.
 func isolateTelemetryEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
@@ -34,8 +34,9 @@ func isolateTelemetryEnv(t *testing.T) {
 	}
 }
 
-// 缺省（未配置 telemetry 段）=总开关关闭：不建遥测服务，进程内零
-// exporter/零周期导出任务（todo.md:31 默认集成=编译含 OTel，运行时开关收口）。
+// Default (no telemetry section) = master switch off: no telemetry service,
+// zero in-process exporters, zero periodic export jobs (todo.md:31 default-integration:
+// OTel is compiled in, gated at runtime).
 func TestStartAgentCore_TelemetryMasterOffByDefault(t *testing.T) {
 	saveRootGlobals(t)
 	isolateTelemetryEnv(t)
@@ -48,8 +49,9 @@ func TestStartAgentCore_TelemetryMasterOffByDefault(t *testing.T) {
 	assert.Nil(t, core.TelemetryService(), "master off must not wire a telemetry service")
 }
 
-// buildAgentTelemetryConfig：service name 缺省 croupier-agent，子开关透传，
-// 总开关仍只由 enabled 决定（子开关不得点亮总开关）。
+// buildAgentTelemetryConfig: service name defaults to croupier-agent, sub-switches
+// pass through, and the master switch is still decided only by enabled
+// (sub-switches must not light up the master).
 func TestBuildAgentTelemetryConfigDefaultsAndMasterGate(t *testing.T) {
 	isolateTelemetryEnv(t)
 
