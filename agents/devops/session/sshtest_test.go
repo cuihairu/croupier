@@ -12,11 +12,12 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// 在进程内起一台真实 SSH 服务端（x/crypto/ssh server side，非 mock——走完整
-// SSH 协议：握手/认证/频道/pty/窗口调整）。echo 行为：stdin → stdout 原样
-// 回显（telnet 式），供端到端数据流断言。
+// Runs a real in-process SSH server (x/crypto/ssh server side, not a mock —
+// full SSH protocol: handshake/auth/channels/pty/window changes). Echo
+// behavior: stdin → stdout echoed verbatim (telnet style) for end-to-end
+// data-flow assertions.
 
-// echoSSHServer 测试用 SSH 服务端。
+// echoSSHServer is an SSH server for tests.
 type echoSSHServer struct {
 	t           *testing.T
 	cfg         *ssh.ServerConfig
@@ -28,7 +29,7 @@ type echoSSHServer struct {
 	wg          sync.WaitGroup
 }
 
-// newEchoSSHServer 起本机随机端口 SSH 服务端（口令认证 user/pass）。
+// newEchoSSHServer starts a loopback random-port SSH server (password auth user/pass).
 func newEchoSSHServer(t *testing.T, user, pass string) *echoSSHServer {
 	t.Helper()
 	signer, err := ssh.ParsePrivateKey(testHostKeyPEM)
@@ -55,26 +56,26 @@ func newEchoSSHServer(t *testing.T, user, pass string) *echoSSHServer {
 	return s
 }
 
-// Addr 服务端地址（host:port）。
+// Addr returns the server address (host:port).
 func (s *echoSSHServer) Addr() string { return s.ln.Addr().String() }
 
-// HostPort 拆出 host 与 port。
+// HostPort splits out the host and port.
 func (s *echoSSHServer) HostPort() (string, int) {
 	addr := s.ln.Addr().(*net.TCPAddr)
 	return addr.IP.String(), addr.Port
 }
 
-// port 服务端口。
+// port is the server port.
 func (s *echoSSHServer) port() int { return s.ln.Addr().(*net.TCPAddr).Port }
 
-// Resizes 记录到的窗口调整序列。
+// Resizes returns the recorded window-change sequence.
 func (s *echoSSHServer) Resizes() [][2]int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([][2]int(nil), s.resizes...)
 }
 
-// PTYRequests 收到的 pty 请求次数。
+// PTYRequests returns the number of pty requests received.
 func (s *echoSSHServer) PTYRequests() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -133,8 +134,8 @@ func (s *echoSSHServer) handleChannel(ch ssh.Channel, reqs <-chan *ssh.Request) 
 				continue
 			}
 			_ = req.Reply(true, nil)
-			// echo：stdin → stdout，EOF 结束（goroutine——请求循环必须继续
-			// 服务 window-change 等后续请求）。
+			// echo: stdin → stdout, EOF ends it (a goroutine — the request loop
+			// must keep serving window-change and other follow-up requests).
 			go func() {
 				buf := make([]byte, 1024)
 				for {
@@ -176,8 +177,9 @@ func (s *echoSSHServer) Close() {
 	s.wg.Wait()
 }
 
-// testHostKeyPEM / testClientKeyPEM 每次测试进程运行时生成的 ed25519 密钥
-// （host key 与 client key 独立；指纹断言不依赖固定值）。
+// testHostKeyPEM / testClientKeyPEM are ed25519 keys generated each time the
+// test process runs (host key and client key are independent; fingerprint
+// assertions do not depend on fixed values).
 var (
 	testHostKeyPEM   []byte
 	testClientKeyPEM []byte

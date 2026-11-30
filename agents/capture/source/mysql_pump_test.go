@@ -61,16 +61,17 @@ func TestEmitInsertFiltersWhitelist(t *testing.T) {
 	assert.Equal(t, int64(1700000000000), ev.TsUnixMs)
 	assert.Equal(t, "1", ev.ServerID)
 	assert.Empty(t, ev.Account, "binlog carries no session account (C1 boundary)")
-	// 事务元数据由 pump 在提交边界（annotateTx）统一补齐，emitRows 本身不填。
+	// Transaction metadata is filled in by the pump at commit boundaries
+	// (annotateTx); emitRows itself does not set it.
 	assert.Empty(t, ev.GTID)
 
-	// 白名单外：不出事件
+	// Outside the whitelist: no events emitted
 	other := &replication.RowsEvent{Table: &replication.TableMapEvent{Schema: []byte("game"), Table: []byte("users")}}
 	assert.Empty(t, s.emitRows(other, [][]interface{}{{int64(1)}}, nil, OpInsert, 1, "1"))
 }
 
 func TestEmitUpdatePairsBeforeAfter(t *testing.T) {
-	s := newTestSource(nil) // 全订
+	s := newTestSource(nil) // subscribe to all
 	tbl := testTableMap()
 
 	evs := s.emitRows(tbl, [][]interface{}{{int64(42), 99}}, [][]interface{}{{int64(42), 1}}, OpUpdate, 1, "1")
@@ -94,7 +95,8 @@ func TestEmitDeleteKeepsBeforeOnly(t *testing.T) {
 }
 
 func TestAnnotateTxMetadata(t *testing.T) {
-	// 事务元数据由 pump 在提交边界统一补齐：同事务 ID、连续序号、末事件标记。
+	// Transaction metadata is filled in by the pump at commit boundaries: same
+	// tx ID, sequential numbers, end-of-tx flag.
 	pending := []ChangeEvent{{Table: "a"}, {Table: "b"}, {Table: "c"}}
 	annotateTx(pending, "uuid:1-5")
 	assert.Equal(t, "uuid:1-5", pending[0].TxID)
@@ -107,7 +109,7 @@ func TestAnnotateTxMetadata(t *testing.T) {
 	assert.Equal(t, int64(3), pending[2].TxSeq)
 	assert.True(t, pending[2].TxEnd)
 
-	// 无待放行事件时幂等，不改状态。
+	// Idempotent when there are no pending events to release; state untouched.
 	assert.Empty(t, annotateTx(nil, ""))
 }
 
@@ -171,7 +173,8 @@ func TestPumpCtxCancelUnblocksBlockedSend(t *testing.T) {
 	sid, err := uuid.Parse("3E11FA47-71CA-11E1-9E33-C80AA9429562")
 	require.NoError(t, err)
 
-	// 消费者不读 out（容量 0），提交边界 out<- 会阻塞；取消 ctx 后 pump 必须退出。
+	// The consumer never reads out (capacity 0), so out<- at the commit
+	// boundary blocks; pump must exit once ctx is cancelled.
 	stream := &scriptedEventStream{events: []*replication.BinlogEvent{
 		binlogEvent(replication.GTID_EVENT, &replication.GTIDEvent{SID: sid[:], GNO: 5}),
 		binlogEvent(replication.QUERY_EVENT, &replication.QueryEvent{Query: []byte("BEGIN"), GSet: gset}),
@@ -180,14 +183,14 @@ func TestPumpCtxCancelUnblocksBlockedSend(t *testing.T) {
 	}}
 	s := newTestSource(nil)
 	ctx, cancel := context.WithCancel(context.Background())
-	out := make(chan ChangeEvent) // 无缓冲，消费者停止 = 永久阻塞
+	out := make(chan ChangeEvent) // unbuffered: consumer stops = blocked forever
 	done := make(chan struct{})
 	go func() {
 		s.pump(ctx, stream, out)
 		close(done)
 	}()
 
-	// 让 pump 推进到提交边界并阻塞在 out<-，再取消 ctx。
+	// Let pump advance to the commit boundary and block on out<-, then cancel ctx.
 	select {
 	case <-done:
 		t.Fatal("pump exited before ctx cancel")
@@ -196,7 +199,7 @@ func TestPumpCtxCancelUnblocksBlockedSend(t *testing.T) {
 	cancel()
 	select {
 	case <-done:
-		// C-028：ctx 取消解除 out<- 阻塞，pump 正常退出。
+		// C-028: ctx cancel unblocks the out<- send, pump exits normally.
 	case <-time.After(2 * time.Second):
 		t.Fatal("pump did not exit after ctx cancel (blocked send)")
 	}
@@ -250,7 +253,7 @@ func TestOpenRejectsBadBookmarkAndUnprobedStart(t *testing.T) {
 	_, err = s2.Open(context.Background(), Bookmark{})
 	require.Error(t, err, "no bookmark + failing probe = no blind rescan")
 
-	// probe 返回坏串也报错
+	// a bad string from probe also errors
 	s3 := newTestSource(nil)
 	s3.probe = func(ctx context.Context) (string, error) { return "garbage", nil }
 	_, err = s3.Open(context.Background(), Bookmark{})
@@ -258,7 +261,8 @@ func TestOpenRejectsBadBookmarkAndUnprobedStart(t *testing.T) {
 }
 
 func TestOpenWithFakeProbeConnectFailsFast(t *testing.T) {
-	// probe 可用但源不可达：StartSyncGTID 报错，Open 收口为 error（不挂死）。
+	// probe works but the source is unreachable: StartSyncGTID errors and Open
+	// settles to an error (no hang).
 	s := newTestSource(nil)
 	s.probe = func(ctx context.Context) (string, error) { return "3E11FA47-71CA-11E1-9E33-C80AA9429562:1-5", nil }
 	_, err := s.Open(context.Background(), Bookmark{})

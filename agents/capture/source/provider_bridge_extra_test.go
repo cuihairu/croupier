@@ -1,11 +1,13 @@
 package source
 
-// provider_bridge.go 补测：Discover/Snapshot 的能力缺失显式拒绝、Poll 的
-// Open 失败透传、事件流关闭收口、发送阻塞下的 ctx 取消两条收敛路径、
-// AckCheckpoint 的无桥接与非法位点守卫。
+// provider_bridge.go supplemental tests: explicit refusal of Discover/Snapshot
+// on missing capabilities, Poll's Open-failure passthrough, event-stream close
+// settlement, both ctx-cancel convergence paths while blocked on send, and
+// AckCheckpoint's no-bridge and invalid-position guards.
 //
-// 诚实跳过（结构性）：CheckPoint 无桥接分支已被既有 guards 用例覆盖；
-// Poll 的白名单过滤与 bridgeEvent 错误路径同上。
+// Honestly skipped (structural): the CheckPoint no-bridge branch is already
+// covered by existing guards cases; likewise Poll's whitelist filtering and
+// the bridgeEvent error path.
 
 import (
 	"context"
@@ -17,7 +19,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubBridgeProvider 可注入 Open 失败与事件流桥接替身。
+// stubBridgeProvider injects an Open failure and stands in for the event
+// stream bridge.
 type stubBridgeProvider struct {
 	openErr error
 	events  chan ChangeEvent
@@ -68,8 +71,9 @@ func TestProviderBridgePollClosesOnStreamEnd(t *testing.T) {
 }
 
 func TestProviderBridgePollSendCancelledByCtx(t *testing.T) {
-	// out 缓冲 64：65 条单事件把缓冲填满并卡在发送 select 上，随后取消
-	// ctx——非缓冲 events 的第 65 次发送完成即证明桥接已阻塞在 out<-。
+	// out buffers 64: the 65th single event fills the buffer and sticks on the
+	// send select, then ctx is cancelled — completing the 65th send on the
+	// unbuffered events channel proves the bridge was blocked on out<-.
 	ev := make(chan ChangeEvent)
 	p := NewProviderConnector(&stubBridgeProvider{events: ev}, "mysql", nil)
 
@@ -83,13 +87,13 @@ func TestProviderBridgePollSendCancelledByCtx(t *testing.T) {
 			ev <- ChangeEvent{Database: "game", Table: "items", Op: OpInsert}
 		}
 	}()
-	time.Sleep(300 * time.Millisecond) // 前 64 条入缓冲，第 65 条阻塞发送
+	time.Sleep(300 * time.Millisecond) // first 64 go into the buffer, the 65th blocks on send
 	cancel()
 	waitClosed(t, out)
 }
 
 func TestProviderBridgePollCtxCancelsIdleStream(t *testing.T) {
-	// 事件流安静未关闭 → 外层 select 的 ctx.Done 收敛
+	// Event stream is quiet but not closed → outer select converges via ctx.Done
 	ev := make(chan ChangeEvent)
 	p := NewProviderConnector(&stubBridgeProvider{events: ev}, "mysql", nil)
 
@@ -101,20 +105,22 @@ func TestProviderBridgePollCtxCancelsIdleStream(t *testing.T) {
 }
 
 func TestProviderBridgeAckCheckpointGuards(t *testing.T) {
-	// 无桥接
+	// no bridge
 	p := &ProviderConnector{sourceType: "mysql", log: nil}
 	require.ErrorContains(t, p.AckCheckpoint(t.Context(), connector.Position{Kind: "gtid", Value: "g:1"}),
 		"no provider bridged")
 
-	// 位点 kind 与源类型不符 → 拒绝；kind 在闭集但值为空属合法位点
-	// （Valid 只校验 kind 闭集，不校验值形态）
+	// Position kind mismatching the source type → rejected; a kind in the
+	// closed set with an empty value is still a valid position (Valid only
+	// checks the kind set, not the value shape)
 	p = NewProviderConnector(&stubBridgeProvider{}, "mysql", nil)
 	require.ErrorContains(t, p.AckCheckpoint(t.Context(), connector.Position{Kind: "lsn", Value: "g:1"}),
 		"invalid mysql checkpoint")
 	require.NoError(t, p.AckCheckpoint(t.Context(), connector.Position{Kind: "gtid", Value: ""}))
 }
 
-// waitClosed 轮询等待契约流关闭（桥接 goroutine 异步收口）。
+// waitClosed polls until the contract stream closes (the bridge goroutine
+// settles asynchronously).
 func waitClosed(t *testing.T, out <-chan connector.ChangeEvent) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

@@ -9,7 +9,7 @@ import (
 )
 
 func TestTelemetryDefaultsOffAndBlockParses(t *testing.T) {
-	// 缺省：telemetry.enabled=false（总开关收口，零开销 noop 路径）。
+	// Default: telemetry.enabled=false (single master switch, zero-overhead noop path).
 	if valid().Telemetry.Enabled {
 		t.Fatal("telemetry.enabled must default to false")
 	}

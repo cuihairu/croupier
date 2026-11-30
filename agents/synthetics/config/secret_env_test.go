@@ -1,5 +1,5 @@
 // Credential-reference validation for synthetics targets (todo.md:36
-// 凭证边界): config carries env var NAMES only, never secret values.
+// credential boundary): config carries env var NAMES only, never secret values.
 // Compiled in both builds — the validation lives in the shared config
 // package, ahead of any plugin host.
 package config

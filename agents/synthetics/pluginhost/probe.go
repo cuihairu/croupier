@@ -21,7 +21,7 @@ type CheckInput struct {
 	// PayloadJSON is the optional plugin-specific payload.
 	PayloadJSON string
 	// Credentials carries the target-scoped credential values the host
-	// resolved from its own environment (todo.md:36 凭证边界). They ride
+	// resolved from its own environment (todo.md:36 credential boundary). They ride
 	// only this per-check call — never the handshake or Describe — and
 	// the host scrubs their values from everything it persists or logs.
 	Credentials map[string]string

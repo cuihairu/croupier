@@ -3,6 +3,6 @@
 package config
 
 // validatePluginBuild is a no-op in the default build: the go-plugin
-// host is compiled in (默认集成) and the switch/trim semantics live in
+// host is compiled in (integrated by default) and the switch/trim semantics live in
 // the runner and pluginhost packages.
 func validatePluginBuild(Config) error { return nil }

@@ -20,7 +20,7 @@
 //	ECHO_PROBE_EXIT_AFTER_CHECKS  os.Exit before answering the Nth check of
 //	                              this process (crash injection)
 //
-// Credential-boundary targets (todo.md:36 凭证边界, mirrored by the
+// Credential-boundary targets (todo.md:36 credential boundary, mirrored by the
 // Python/JS probe_echo plugins): a target named "cred..." reports the
 // credential count it received, "leak..." echoes a credential value back
 // so hosts can prove their redaction scrubs it.
@@ -107,7 +107,7 @@ func (p *echoProbe) Check(ctx context.Context, in pluginhost.CheckInput) (plugin
 	if os.Getenv("ECHO_PROBE_FAIL") == "1" {
 		return pluginhost.CheckOutput{OK: false, Error: "echo: forced failure", At: time.Now()}, nil
 	}
-	// Credential-boundary knobs (todo.md:36 凭证边界), mirrored by the
+	// Credential-boundary knobs (todo.md:36 credential boundary), mirrored by the
 	// Python/JS probe_echo reference plugins so hostdriver can prove the
 	// cross-language path:
 	//   target "cred..."  → detail reports how many credentials arrived

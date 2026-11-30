@@ -15,13 +15,16 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
-// 活源兼容性冒烟（todo 4307，CI capture-matrix 与本地 docker 同跑法）：
-// 每个 flavor（TEST_MYSQL_DSN / TEST_MARIADB_DSN，缺席跳过）走完整链——
-// 建库建表写种子行 → 空书签 Open（探测当前 GTID 起点）→ 追写一行 →
-// 白名单过滤后收到该行事件 → Bookmark 位点按方言可解析回读。
+// Live-source compatibility smoke (todo 4307, same run mode for CI
+// capture-matrix and local docker): every flavor (TEST_MYSQL_DSN /
+// TEST_MARIADB_DSN, skipped when absent) walks the full chain — create
+// database and table with a seed row → Open with an empty bookmark (probe the
+// current GTID start) → append a row → receive that row's event after
+// whitelist filtering → Bookmark position parseable back per dialect.
 //
-// 源端前置（CI service/本地 docker 同参数）：binlog 开 + ROW + server_id，
-// MySQL 另需 --gtid-mode=ON --enforce-gtid-consistency=ON（MariaDB GTID 恒开）。
+// Source-side prerequisites (identical args for CI service / local docker):
+// binlog on + ROW + server_id; MySQL additionally needs
+// --gtid-mode=ON --enforce-gtid-consistency=ON (MariaDB GTID is always on).
 
 type flavorCase struct {
 	name   string
@@ -47,8 +50,10 @@ func flavorCases(t *testing.T) []flavorCase {
 	return out
 }
 
-// mustExecStmts 逐条执行 DDL/DML（go-sql-driver 默认不开 multi-statement，
-// 逐条既是兼容做法也让失败定位到语句级；库/表先 DROP 再建，测试可重复跑）。
+// mustExecStmts executes DDL/DML one statement at a time (go-sql-driver does
+// not enable multi-statement by default; per-statement is both the compatible
+// approach and pinpoints failures to a statement; DB/table are DROPped before
+// create so tests can rerun).
 func mustExecStmts(t *testing.T, dsn string, stmts ...string) {
 	t.Helper()
 	db, err := sql.Open("mysql", dsn)
@@ -63,7 +68,8 @@ func mustExecStmts(t *testing.T, dsn string, stmts ...string) {
 	}
 }
 
-// waitEvent 从事件 channel 等指定表的首个 marker 命中事件（超时即失败）。
+// waitEvent waits on the events channel for the first event hitting the given
+// marker (fails on timeout).
 func waitEvent(t *testing.T, events <-chan ChangeEvent, marker string) ChangeEvent {
 	t.Helper()
 	deadline := time.After(15 * time.Second)
@@ -107,20 +113,23 @@ func TestCaptureSourceFlavors(t *testing.T) {
 			defer cancel()
 
 			s := NewMySQLSource(cfg, nil)
-			// 空书签：探测当前起点（验证方言 GTID 变量/格式分支）。
+			// Empty bookmark: probe the current start (validates dialect GTID
+			// variable/format branches).
 			events, err := s.Open(ctx, Bookmark{})
 			if err != nil {
 				t.Fatalf("open with empty bookmark: %v", err)
 			}
 
-			// 追写一行 → 期望事件（白名单过滤语义同链验证）。
+			// Append a row → expect the event (whitelist-filter semantics
+			// validated in the same chain).
 			mustExecStmts(t, dsn, fmt.Sprintf("INSERT INTO %s.t1 (v) VALUES ('marker-live')", dbname))
 			ev := waitEvent(t, events, "marker-live")
 			if ev.Database != dbname || ev.Table != "t1" || ev.Op != OpInsert {
 				t.Fatalf("event identity mismatch: %+v", ev)
 			}
 
-			// 位点快照按方言可解析（书签回放语义的前提）。
+			// Position snapshot parseable per dialect (prerequisite for
+			// bookmark replay semantics).
 			bm := s.Bookmark()
 			if !bm.Valid() {
 				t.Fatalf("bookmark empty after events")
@@ -137,7 +146,7 @@ func TestCaptureSourceFlavors(t *testing.T) {
 	}
 }
 
-// ---- DSN 拆解（服务容器 DSN 形态 root:root@tcp(127.0.0.1:3306)/）----
+// ---- DSN parsing (service container DSN shape root:root@tcp(127.0.0.1:3306)/) ----
 
 func portFromDSN(t *testing.T, dsn string) uint16 {
 	t.Helper()

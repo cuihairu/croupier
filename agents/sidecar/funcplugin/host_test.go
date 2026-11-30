@@ -62,7 +62,7 @@ func testHost(t *testing.T, target string, mutate func(*[]PluginConfig)) *Host {
 	return h
 }
 
-// TestHostRegistersDeclaredFunctions covers 注册与 schema 校验 through
+// TestHostRegistersDeclaredFunctions covers registration and schema validation through
 // the real subprocess: the plugin starts, Describe stamps the version,
 // declarations validate against the namespace contract and register as
 // shared metadata.
@@ -89,7 +89,7 @@ func TestHostRegistersDeclaredFunctions(t *testing.T) {
 	}
 }
 
-// TestHostInvokeMapsToHTTPGet covers 调用映射成功: the invoke reaches the
+// TestHostInvokeMapsToHTTPGet covers successful invoke mapping: the invoke reaches the
 // plugin, the plugin maps it onto GET <target><path> and the result
 // envelope carries the game interface's answer.
 func TestHostInvokeMapsToHTTPGet(t *testing.T) {
@@ -119,7 +119,7 @@ func TestHostInvokeMapsToHTTPGet(t *testing.T) {
 	}
 }
 
-// TestHostInvokeTranslatesTargetFailure covers 映射目标失败时的错误翻译:
+// TestHostInvokeTranslatesTargetFailure covers error translation on mapping-target failure:
 // the game interface failing is a BUSINESS failure riding the closed-set
 // envelope (ok=false, target_unavailable/target_rejected), never a fake
 // success and never a plugin_* cause.
@@ -167,7 +167,7 @@ func TestHostInvokeTranslatesTargetFailure(t *testing.T) {
 	})
 }
 
-// TestHostScopeBoundary covers scope 边界: a blank agent scope refuses
+// TestHostScopeBoundary covers the scope boundary: a blank agent scope refuses
 // to host plugins at all (fail closed — plugin functions inherit the
 // sidecar scope), disabled plugins never launch, and unregistered ids
 // never dispatch.

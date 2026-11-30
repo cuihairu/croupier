@@ -27,7 +27,7 @@ type AgentScope struct {
 	Env    string
 }
 
-// Validate fails closed on a blank scope (blank after trim, same 口径 as
+// Validate fails closed on a blank scope (blank after trim, same criterion as
 // internal/app/agent.ValidateAgentScope): plugin functions inherit the
 // sidecar scope, so "no scope" must never silently become "no scope
 // check".
@@ -51,7 +51,7 @@ type PluginConfig struct {
 }
 
 // IsEnabled reports the per-plugin runtime switch; nil defaults to
-// enabled (默认集成).
+// enabled (integrated by default).
 func (p PluginConfig) IsEnabled() bool { return p.Enabled == nil || *p.Enabled }
 
 // InvokeInput is the host→plugin invoke call payload.

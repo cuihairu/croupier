@@ -160,10 +160,11 @@ func validateSchema(schema, field string) error {
 
 // Metadata builds the functionv1.FunctionMetadata for a validated
 // descriptor so plugin functions enter the SAME registration, approval
-// and audit chain as SDK functions (todo.md:35: 复用函数注册、权限审批、
-// 审计及路由链). Plugin functions are always audit-logged; the risk
-// level is the plugin's declared one, and approval/permission remain
-// server-side policy — the plugin adds no bypass.
+// and audit chain as SDK functions (todo.md:35: reuse the function
+// registration, approval, audit and routing chain). Plugin functions
+// are always audit-logged; the risk level is the plugin's declared one,
+// and approval/permission remain server-side policy — the plugin adds
+// no bypass.
 func Metadata(pluginName, pluginVersion string, d Descriptor) (*functionv1.FunctionMetadata, error) {
 	if err := Validate(pluginName, d); err != nil {
 		return nil, err

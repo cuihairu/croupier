@@ -1,8 +1,10 @@
 package session
 
-// sshtarget.go 补测：NewSSHChannelTarget 装配守卫闭集（缺用户/缺凭据/坏密钥/
-// 空口令文件/缺 host key 策略/坏 known_hosts）、真实 SSH 会话的 ID/Stderr/
-// Wait 收尾、Resize 非法窗口与已断会话分支。
+// sshtarget.go extra tests: the closed set of NewSSHChannelTarget assembly
+// guards (missing user / missing credentials / bad key / empty password
+// file / missing host key policy / bad known_hosts), plus ID/Stderr/Wait
+// teardown of a real SSH session and the invalid-window and
+// disconnected-session branches of Resize.
 
 import (
 	"context"
@@ -16,11 +18,11 @@ func TestNewSSHChannelTarget_Guards(t *testing.T) {
 	_, err := NewSSHChannelTarget(SSHConfig{User: "  "})
 	require.ErrorContains(t, err, "user is required")
 
-	// 无任何凭据
+	// No credentials at all.
 	_, err = NewSSHChannelTarget(SSHConfig{User: "ops"})
 	require.ErrorContains(t, err, "requires private key or password")
 
-	// 私钥文件缺失 / 内容非 PEM
+	// Missing private key file / non-PEM content.
 	_, err = NewSSHChannelTarget(SSHConfig{
 		User: "ops", PrivateKeyFile: filepath.Join(t.TempDir(), "missing.pem")})
 	require.ErrorContains(t, err, "read ssh private key")
@@ -28,7 +30,7 @@ func TestNewSSHChannelTarget_Guards(t *testing.T) {
 		User: "ops", PrivateKeyFile: writeTestFile(t, "bad.pem", []byte("not a key"))})
 	require.ErrorContains(t, err, "parse ssh private key")
 
-	// 口令文件缺失 / 空文件
+	// Missing password file / empty file.
 	_, err = NewSSHChannelTarget(SSHConfig{
 		User: "ops", PasswordFile: filepath.Join(t.TempDir(), "missing.txt")})
 	require.ErrorContains(t, err, "read ssh password file")
@@ -36,7 +38,7 @@ func TestNewSSHChannelTarget_Guards(t *testing.T) {
 		User: "ops", PasswordFile: writeTestFile(t, "empty.txt", []byte(""))})
 	require.ErrorContains(t, err, "password file is empty")
 
-	// 有凭据但缺 host key 策略；known_hosts 文件打不开
+	// Credentials present but host key policy missing; known_hosts file unreadable.
 	_, err = NewSSHChannelTarget(SSHConfig{
 		User: "ops", PasswordFile: writeTestFile(t, "p.txt", []byte("pw\n"))})
 	require.ErrorContains(t, err, "host key policy required")
@@ -61,14 +63,14 @@ func TestSSHTerminalLifecycleStderrAndWait(t *testing.T) {
 	require.Equal(t, "sess-x", sess.ID())
 	require.NotNil(t, term.Stderr())
 
-	// 非法窗口尺寸被闸在本地
+	// Invalid window size is gated locally.
 	require.Error(t, term.Resize(0, 0))
 
-	// 断开后 Resize：远端链已拆 → 报错
+	// Resize after close: the remote channel is gone → error.
 	require.NoError(t, sess.Close())
 	require.Error(t, term.Resize(120, 40))
 
-	// Wait 收尾（幂等 once）：已断会话立即返回
+	// Wait teardown (idempotent once): a closed session returns immediately.
 	exit, err := term.Wait()
 	_ = exit
 	require.Error(t, err, "closed remote session must surface a wait error")

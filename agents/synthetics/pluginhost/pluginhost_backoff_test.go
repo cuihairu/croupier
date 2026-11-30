@@ -101,7 +101,7 @@ func TestControllerCrashBackoffAndCircuitBreaker(t *testing.T) {
 }
 
 // TestControllerPerPluginSwitchDegradesWithoutLaunch pins the per-plugin
-// enabled switch (todo.md:36 第二片): a plugin declared enabled:false
+// enabled switch (todo.md:36 second slice): a plugin declared enabled:false
 // never starts and any check routed at it degrades with plugin_disabled,
 // which the runner maps onto the native HTTP probe fallback.
 func TestControllerPerPluginSwitchDegradesWithoutLaunch(t *testing.T) {

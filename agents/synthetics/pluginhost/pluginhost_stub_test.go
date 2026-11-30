@@ -12,7 +12,7 @@ import (
 )
 
 // TestTrimmedRuntimeAlwaysDegrades exercises the trimmed controller stub
-// (todo.md:36 第二片): without the go-plugin runtime the API surface the
+// (todo.md:36 second slice): without the go-plugin runtime the API surface the
 // runner consumes still works, every plugin-routed check degrades with an
 // explicit cause, and nothing launches or exposes plugin metadata.
 func TestTrimmedRuntimeAlwaysDegrades(t *testing.T) {

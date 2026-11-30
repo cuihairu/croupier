@@ -12,7 +12,7 @@ import (
 
 // TestSyntheticsPluginKnobsYamlTwoStates pins the yaml surface of the
 // slice-2 plugin knobs (todo.md:36): pluginsEnabled defaults to on
-// (默认集成) and parses an explicit false; per-plugin enabled:false
+// (integrated by default) and parses an explicit false; per-plugin enabled:false
 // parses; optional duration knobs parse; negative values are rejected.
 func TestSyntheticsPluginPayloadValidation(t *testing.T) {
 	t.Run("parses and forwards plugin payload", func(t *testing.T) {

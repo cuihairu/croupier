@@ -1,8 +1,8 @@
 package session
 
-// 补测：ExecAudit execlog 适配（真实 Gate+Logger 落盘）、Hub.Get/ID/Meta、
-// Broker 白名单热替换与通道名、Recorder 守卫与关闭态、OpenCast 守卫、
-// ValidateCastFile 全坏形分支。
+// Supplementary tests: ExecAudit execlog adapter (real Gate+Logger persistence), Hub.Get/ID/Meta,
+// Broker allowlist hot-swap and channel name, Recorder guards and closed state, OpenCast guards,
+// ValidateCastFile all bad-shape branches.
 
 import (
 	"context"
@@ -43,7 +43,7 @@ func TestBrokerSwapAllowlistAndChannel(t *testing.T) {
 	var nilBroker *Broker
 	require.Empty(t, nilBroker.Channel())
 
-	// 热替换：1 → 2 条，新主机即放行
+	// Hot swap: 1 → 2 entries, the new host is allowed immediately
 	prev, cur := broker.SwapAllowlist([]config.AllowHost{
 		{Host: "h1", Ports: []int{22}, Protocols: []string{"ssh"}},
 		{Host: "h2", Ports: []int{2222}, Protocols: []string{"ssh"}},
@@ -56,7 +56,7 @@ func TestBrokerSwapAllowlistAndChannel(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sess.Close())
 
-	// 换成空名单 → 原主机也拒
+	// Swap to an empty list → the original host is rejected too
 	prev, cur = broker.SwapAllowlist(nil)
 	require.Equal(t, 2, prev)
 	require.Equal(t, 0, cur)
@@ -130,7 +130,7 @@ func TestOpenCastGuards(t *testing.T) {
 	_, err = OpenCast(filepath.Join(blocker, "sub"), "s1", header, time.Unix(0, 0))
 	require.Error(t, err)
 
-	// Version=0 归一为 v2；正常打开可写
+	// Version=0 normalizes to v2; opens normally and is writable
 	w, err := OpenCast(filepath.Join(dir, "casts"), "s1", header, time.Unix(0, 0))
 	require.NoError(t, err)
 	w.Output([]byte("hi"))
@@ -144,18 +144,18 @@ func TestValidateCastFile_BadShapes(t *testing.T) {
 		return path
 	}
 
-	// 文件缺失
+	// File missing
 	_, err := ValidateCastFile(filepath.Join(t.TempDir(), "missing.cast"))
 	require.Error(t, err)
-	// 只有 header 无事件
+	// Header only, no events
 	_, err = ValidateCastFile(write("header-only", "{\"version\":2}\n"))
 	require.ErrorContains(t, err, "at least one event")
-	// header 损坏 / 版本不对
+	// Corrupt header / wrong version
 	_, err = ValidateCastFile(write("bad-header", "{bad\n{\"time\":0}\n"))
 	require.ErrorContains(t, err, "header")
 	_, err = ValidateCastFile(write("bad-version", "{\"version\":3}\n{\"time\":0}\n"))
 	require.ErrorContains(t, err, "want 2")
-	// 事件行形态各分支
+	// Event-line shape branches
 	_, err = ValidateCastFile(write("bad-event", "{\"version\":2}\n{bad\n"))
 	require.ErrorContains(t, err, "event 0")
 	_, err = ValidateCastFile(write("neg-time", "{\"version\":2}\n{\"time\":-1,\"event\":\"o\",\"eventdata\":\"x\"}\n"))
@@ -167,7 +167,7 @@ func TestValidateCastFile_BadShapes(t *testing.T) {
 	_, err = ValidateCastFile(write("bad-type", "{\"version\":2}\n{\"time\":0,\"event\":\"x\",\"eventdata\":\"x\"}\n"))
 	require.ErrorContains(t, err, "unknown event type")
 
-	// 合法档（header + 输出 + resize）
+	// Valid file (header + output + resize)
 	_, err = ValidateCastFile(write("good",
 		`{"version":2}`+"\n"+`{"time":0,"event":"o","eventdata":"hi"}`+"\n"+`{"time":1,"event":"r","eventdata":[120,40]}`+"\n"))
 	require.NoError(t, err)

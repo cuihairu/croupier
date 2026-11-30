@@ -6,10 +6,11 @@ import (
 	"testing"
 )
 
-// Close 与会话清理链的残余 goroutine 并发不再有数据竞争（2026-11-17 CI
-// race 门禁实证：t.Cleanup 的 rec.Close 置 f=nil 与清理中会话的 EndStats
-// 读 f 竞争，TestHubConsumerEvictionOnTimeout 随机红）。f 的全部访问已收进
-// r.mu；本用例在 -race 下并发对撞，并锁定关档后的行为契约。
+// Close no longer races with leftover goroutines from the session cleanup chain (2026-11-17 CI
+// race gate evidence: rec.Close in t.Cleanup setting f=nil raced with EndStats reading f in a
+// session being cleaned up, which made TestHubConsumerEvictionOnTimeout randomly red). All access
+// to f is now confined to r.mu; this test hammers it concurrently under -race and locks the
+// post-close behavior contract.
 func TestRecorderConcurrentCloseNoRace(t *testing.T) {
 	rec, err := OpenRecorder(filepath.Join(t.TempDir(), "sessions"))
 	if err != nil {
@@ -32,7 +33,7 @@ func TestRecorderConcurrentCloseNoRace(t *testing.T) {
 	}
 	<-done
 
-	// 关档后写入统一返回 recorder is closed；Close 幂等。
+	// Writes after close uniformly return recorder is closed; Close is idempotent.
 	if err := rec.EndStats("s-1", "eof", CastStats{}); err == nil ||
 		!strings.Contains(err.Error(), "recorder is closed") {
 		t.Fatalf("want recorder is closed, got %v", err)

@@ -18,7 +18,7 @@ import (
 	"github.com/cuihairu/croupier/agents/synthetics/probe"
 )
 
-// Defaults for the bounded plugin runtime knobs (todo.md:36 第二片) live
+// Defaults for the bounded plugin runtime knobs (todo.md:36 second slice) live
 // in the shared core engine; re-exported here for config-facing callers.
 const (
 	DefaultMaxConcurrent = coreplugin.DefaultMaxConcurrent
@@ -90,7 +90,7 @@ func NewController(syn config.Synthetics, log *slog.Logger) *Controller {
 // probe result so plugin outcomes traverse the existing AlertEvent /
 // probe_events chain unchanged.
 //
-// Credential boundary (todo.md:36 凭证边界): the target's secretEnv
+// Credential boundary (todo.md:36 credential boundary): the target's secretEnv
 // references are resolved from the host environment per check and ride
 // only this one call into the plugin — never the handshake or Describe.
 // A missing reference degrades with plugin_credential_missing before any

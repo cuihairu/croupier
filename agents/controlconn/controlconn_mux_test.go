@@ -14,11 +14,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// muxPeerServer 起一台真 MuxConn 服务端：处理注册/心跳/自定义下行请求，
-// 并可向 agent 方向单发事件帧（会话事件流的反向验证面）。
+// muxPeerServer starts a real MuxConn server: it handles register/heartbeat/
+// custom downstream requests and can one-way send event frames toward the
+// agent (reverse verification surface for the session event stream).
 type muxPeerServer struct {
 	t *testing.T
-	// onRequest 由测试注入：返回 (response, handled)。handled=false 时回空体。
+	// onRequest is injected by the test: returns (response, handled).
+	// handled=false replies with an empty body.
 	onRequest func(msgID uint32, body []byte) (proto.Message, bool)
 	ln        net.Listener
 	mux       *tcp.MuxConn
@@ -55,10 +57,11 @@ func (s *muxPeerServer) serve() {
 	_ = s.mux.Run(context.Background())
 }
 
-// Addr 服务端地址。
+// Addr returns the server address.
 func (s *muxPeerServer) Addr() string { return s.ln.Addr().String() }
 
-// SendEvent 向 agent 方向单发事件帧（验证 agent 侧 handler 收事件）。
+// SendEvent one-way sends an event frame toward the agent (verifies the
+// agent-side handler receives events).
 func (s *muxPeerServer) SendEvent(ctx context.Context, msgID uint32, msg proto.Message) error {
 	data, err := proto.Marshal(msg)
 	if err != nil {
@@ -67,8 +70,9 @@ func (s *muxPeerServer) SendEvent(ctx context.Context, msgID uint32, msg proto.M
 	return s.mux.Send(ctx, msgID, data)
 }
 
-// TestMuxSessionRegisterHeartbeatAndInbound 全链路：MuxSession 上行注册/心跳
-// （MuxConn Call 面），server 下行请求经 handler 回帧，事件单发抵达 handler。
+// TestMuxSessionRegisterHeartbeatAndInbound full chain: MuxSession uplink
+// register/heartbeat (MuxConn Call surface), server downstream request
+// answered through the handler, one-way event reaching the handler.
 func TestMuxSessionRegisterHeartbeatAndInbound(t *testing.T) {
 	inboundOpen := make(chan *opsv1.DevopsSessionOpenRequest, 1)
 	upEvent := make(chan *opsv1.DevopsSessionEvent, 1)
@@ -125,7 +129,7 @@ func TestMuxSessionRegisterHeartbeatAndInbound(t *testing.T) {
 		t.Fatalf("heartbeat: %v", err)
 	}
 
-	// server 下行会话请求 → agent handler 已回帧给 Call。
+	// Server downstream session request → agent handler already replied to the Call.
 	openResp := &opsv1.DevopsSessionOpenResponse{}
 	if err := sess.Call(context.Background(), protocol.MsgDevopsSessionOpenRequest,
 		&opsv1.DevopsSessionOpenRequest{SessionId: "s1", Operator: "admin", Protocol: "ssh"}, openResp); err != nil {
@@ -143,7 +147,7 @@ func TestMuxSessionRegisterHeartbeatAndInbound(t *testing.T) {
 		t.Fatal("open request never reached the agent handler")
 	}
 
-	// agent → server 事件单发（server 读循环 → handler）。
+	// agent → server one-way event (server read loop → handler).
 	if err := sess.Send(context.Background(), protocol.MsgDevopsSessionEvent,
 		&opsv1.DevopsSessionEvent{SessionId: "s1", Kind: "output", Data: []byte("hi")}); err != nil {
 		t.Fatalf("send event: %v", err)
@@ -157,7 +161,7 @@ func TestMuxSessionRegisterHeartbeatAndInbound(t *testing.T) {
 		t.Fatal("uplink event never reached the server handler")
 	}
 
-	// server → agent 事件单发（agent 读循环 → handler）。
+	// server → agent one-way event (agent read loop → handler).
 	if err := srv.SendEvent(context.Background(), protocol.MsgDevopsSessionEvent,
 		&opsv1.DevopsSessionEvent{SessionId: "s1", Kind: "end", Outcome: "eof"}); err != nil {
 		t.Fatalf("server send event: %v", err)
@@ -172,7 +176,8 @@ func TestMuxSessionRegisterHeartbeatAndInbound(t *testing.T) {
 	}
 }
 
-// TestMuxSessionOnClosed 断连回调恰发一次：server 关闭后读循环退出触发。
+// TestMuxSessionOnClosed the disconnect callback fires exactly once: triggered
+// by the read loop exiting after the server closes.
 func TestMuxSessionOnClosed(t *testing.T) {
 	srv := newMuxPeerServer(t, func(msgID uint32, _ []byte) (proto.Message, bool) {
 		if msgID == protocol.MsgRegisterRequest {
@@ -192,7 +197,7 @@ func TestMuxSessionOnClosed(t *testing.T) {
 	if !sess.Connected() {
 		t.Fatal("session should be connected after register")
 	}
-	// 服务端收尾（Cleanup 关 listener；直接关 mux 更快）。
+	// Server teardown (Cleanup closes the listener; closing the mux directly is faster).
 	if srv.mux != nil {
 		_ = srv.mux.Close()
 	}
@@ -201,7 +206,7 @@ func TestMuxSessionOnClosed(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("onClosed never fired after server closed")
 	}
-	// 幂等：连接自身再关不重复触发。
+	// Idempotent: closing the connection itself again does not re-trigger.
 	_ = sess.Close()
 	select {
 	case <-closed:

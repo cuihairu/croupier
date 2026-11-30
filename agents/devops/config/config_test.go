@@ -61,7 +61,7 @@ func TestLoadOverridesDefaults(t *testing.T) {
 }
 
 func TestLoadTelemetryDefaultsOffAndBlockParses(t *testing.T) {
-	// 缺省：telemetry.enabled=false（总开关收口，零开销 noop 路径）。
+	// Default: telemetry.enabled=false (master switch settles off, zero-cost noop path).
 	cfg, err := Load(writeCfg(t, validBody))
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -70,7 +70,7 @@ func TestLoadTelemetryDefaultsOffAndBlockParses(t *testing.T) {
 		t.Fatal("telemetry.enabled must default to false")
 	}
 
-	// 显式开启 + OTLP endpoint（lowerCamelCase 契约键）。
+	// Explicitly enabled + OTLP endpoint (lowerCamelCase contract keys).
 	on, err := Load(writeCfg(t, validBody+`
 telemetry:
   enabled: true

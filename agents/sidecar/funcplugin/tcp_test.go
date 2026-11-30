@@ -79,7 +79,7 @@ func serveTCP(t *testing.T, reply string, neverReply bool) (addr string, frames 
 	return ln.Addr().String(), frames
 }
 
-// TestHostInvokeMapsToTCP covers the TCP half of 调用映射成功: the invoke
+// TestHostInvokeMapsToTCP covers the TCP half of successful invoke mapping: the invoke
 // reaches the plugin, the plugin maps it onto one newline-terminated
 // request line of the game interface and carries the reply back.
 func TestHostInvokeMapsToTCP(t *testing.T) {
@@ -112,7 +112,7 @@ func TestHostInvokeMapsToTCP(t *testing.T) {
 	}
 }
 
-// TestHostInvokeTranslatesTCPFailure covers 映射目标失败时的错误翻译 over
+// TestHostInvokeTranslatesTCPFailure covers error translation on mapping-target failure over
 // TCP: every failure stays a business failure on the closed-set envelope,
 // never a fake success and never a plugin_* cause.
 func TestHostInvokeTranslatesTCPFailure(t *testing.T) {
@@ -211,7 +211,7 @@ func TestHostInvokeTCPTargetTimeout(t *testing.T) {
 	}
 }
 
-// TestHostInvokeTCPCallDeadlineBounded covers the host half of 超时取消:
+// TestHostInvokeTCPCallDeadlineBounded covers the host half of timeout cancellation:
 // when the call deadline is shorter than the adapter's target timeout, the
 // host owns the bound and reports plugin_timeout — the call is bounded
 // either way, never wedged.

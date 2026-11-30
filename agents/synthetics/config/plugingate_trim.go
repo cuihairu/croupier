@@ -5,7 +5,7 @@ package config
 import "fmt"
 
 // validatePluginBuild fails closed in the trimmed build (todo.md:36
-// 第二片): a binary built with the no_go_plugin tag contains no go-plugin
+// slice 2): a binary built with the no_go_plugin tag contains no go-plugin
 // host code, so declaring plugins is an operator mistake. Startup (config
 // load) aborts with an explicit error instead of silently probing targets
 // over plain HTTP while the config lies about plugin routing.

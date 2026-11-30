@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// SessionMeta 会话存档条目（JSONL 追加，事件两态：started/ended）。会话
-// 内容回放存档为 asciicast v2（casts/<id>.cast，asciinema 直接可回放）；
-// 本文件是会话索引——「谁、何时、连哪台、多久、回放档在哪、多大」。
+// SessionMeta is a session archive entry (JSONL append; events have two states:
+// started/ended). Session content is replay-archived as asciicast v2 (casts/<id>.cast,
+// directly playable by asciinema); this file is the session index — who, when, which
+// host, how long, where the replay file is, and how big it is.
 type SessionMeta struct {
 	Event         string `json:"event"` // started | ended
 	SessionID     string `json:"sessionId"`
@@ -19,23 +20,23 @@ type SessionMeta struct {
 	Host          string `json:"host"`
 	Port          int    `json:"port"`
 	Operator      string `json:"operator"`
-	Channel       string `json:"channel"` // provider 名（ssh / guacd / …）
+	Channel       string `json:"channel"` // provider name (ssh / guacd / ...)
 	StartedUnixMs int64  `json:"startedUnixMs"`
 	EndedUnixMs   int64  `json:"endedUnixMs,omitempty"`
-	Outcome       string `json:"outcome,omitempty"` // ended 态：closed | eof | error | cast-broken
-	// 回放存档收尾统计（ended 态；File 为相对声明——运维按 SessionDir 拼）。
+	Outcome       string `json:"outcome,omitempty"` // ended state: closed | eof | error | cast-broken
+	// Replay-archive closing stats (ended state; File is a relative declaration — ops joins it against SessionDir).
 	CastFile   string `json:"castFile,omitempty"`
 	CastEvents int    `json:"castEvents,omitempty"`
 	CastBytes  int64  `json:"castBytes,omitempty"`
 }
 
-// Recorder 会话存档写入器（JSONL 追加写；单文件 sessions.jsonl）。
+// Recorder is the session archive writer (JSONL append-only; single file sessions.jsonl).
 type Recorder struct {
 	mu sync.Mutex
 	f  *os.File
 }
 
-// OpenRecorder 打开会话存档（目录不存在即建）。
+// OpenRecorder opens the session archive (creating the directory if missing).
 func OpenRecorder(dir string) (*Recorder, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("session: recorder dir is required")
@@ -51,9 +52,9 @@ func OpenRecorder(dir string) (*Recorder, error) {
 	return &Recorder{f: f}, nil
 }
 
-// append 落一行 JSONL（audit 真值同款语义：追加成功即留痕）。
-// f 的读取与写入都收在互斥锁内：Close 与会话清理链的残余 goroutine 并发时
-// 不产生数据竞争（2026-11-17 CI race 门禁实证：EndStats 读 f 对 Close 置 nil）。
+// append writes one JSONL line (same semantics as the audit truth source: a successful append is the record).
+// All reads and writes of f stay inside the mutex: Close running concurrently with leftover goroutines from the
+// session cleanup chain causes no data race (2026-11-17 CI race gate evidence: EndStats reading f vs Close nil-ing it).
 func (r *Recorder) append(meta SessionMeta) error {
 	if r == nil {
 		return fmt.Errorf("session: recorder is closed")
@@ -73,14 +74,14 @@ func (r *Recorder) append(meta SessionMeta) error {
 	return nil
 }
 
-// Start 记会话开始（error 仅返回给调用方记日志，不阻断已建立的会话）。
+// Start records session start (the error is only returned for the caller to log; it does not block an established session).
 func (r *Recorder) Start(meta SessionMeta) error {
 	meta.Event = "started"
 	return r.append(meta)
 }
 
-// End 记会话结束（幂等语义靠事件行本身，不做状态机）。关档后的调用统一
-// 返回 recorder is closed（判断在 append 的锁内，见 append 注释）。
+// End records session end (idempotency comes from the event lines themselves; no state machine). Calls after
+// the archive is closed uniformly return recorder is closed (the check is inside append's lock, see append).
 func (r *Recorder) End(sessionID string, outcome string) error {
 	if r == nil {
 		return fmt.Errorf("session: recorder is closed")
@@ -93,8 +94,9 @@ func (r *Recorder) End(sessionID string, outcome string) error {
 	})
 }
 
-// EndStats 记会话结束并携带回放存档收尾统计（Hub 断线清理用；stats.File
-// 只存文件名——目录由 SessionDir 契约定位）。与 Close 并发安全（同 append）。
+// EndStats records session end together with replay-archive closing stats (used by Hub disconnect cleanup;
+// stats.File stores only the file name — the directory is located via the SessionDir contract).
+// Safe to call concurrently with Close (same as append).
 func (r *Recorder) EndStats(sessionID, outcome string, stats CastStats) error {
 	if r == nil {
 		return fmt.Errorf("session: recorder is closed")
@@ -114,7 +116,7 @@ func (r *Recorder) EndStats(sessionID, outcome string, stats CastStats) error {
 	})
 }
 
-// Close 关闭存档文件（幂等；与写入/结束记账并发安全——f 置 nil 在锁内）。
+// Close closes the archive file (idempotent; safe concurrently with writes/end bookkeeping — f is set to nil inside the lock).
 func (r *Recorder) Close() error {
 	if r == nil {
 		return nil

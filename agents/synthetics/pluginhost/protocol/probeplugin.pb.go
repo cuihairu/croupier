@@ -127,7 +127,7 @@ type CheckRequest struct {
 	TimeoutMs int64 `protobuf:"varint,2,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	// Optional plugin-specific payload, JSON encoded.
 	PayloadJson string `protobuf:"bytes,3,opt,name=payload_json,json=payloadJson,proto3" json:"payload_json,omitempty"`
-	// Credential boundary (todo.md:36 凭证边界): target-scoped credentials
+	// Credential boundary (todo.md:36): target-scoped credentials
 	// resolved from the host environment (secretEnv references, never
 	// inline config values). They travel only on this per-check call —
 	// never in the handshake or Describe — and the host scrubs their

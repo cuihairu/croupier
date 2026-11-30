@@ -51,7 +51,7 @@ type PluginConfig struct {
 	Command string        `yaml:"command"`
 	Args    []string      `yaml:"args"`
 	Timeout time.Duration `yaml:"timeout"`
-	// Enabled is the per-plugin runtime switch (todo.md:36 第二片).
+	// Enabled is the per-plugin runtime switch (todo.md:36 slice 2).
 	// nil defaults to enabled; false keeps the plugin process never
 	// launched and plugin-routed targets degrade to the native HTTP
 	// probe with an explicit plugin_disabled cause.
@@ -97,13 +97,13 @@ type Synthetics struct {
 	Targets  []Target       `yaml:"targets"`
 	Plugins  []PluginConfig `yaml:"plugins"`
 
-	// No-op go-plugin runtime knobs (todo.md:36 第二片). All fields are
+	// No-op go-plugin runtime knobs (todo.md:36 slice 2). All fields are
 	// optional: zero values select the host defaults in
 	// pluginhost.Default* constants, so a config that declares nothing
 	// keeps the slice-1 behavior.
 	//
 	// PluginsEnabled is the runtime master switch: default enabled
-	// (默认集成、可禁用口径). false never starts any plugin subprocess and
+	// (integrated by default, can be disabled). false never starts any plugin subprocess and
 	// plugin-routed targets directly degrade to the native HTTP probe
 	// with an explicit plugin_disabled cause.
 	PluginsEnabled *bool `yaml:"pluginsEnabled"`
@@ -127,7 +127,7 @@ func (s *Synthetics) UnmarshalYAML(n *yaml.Node) error {
 		Interval string         `yaml:"interval"`
 		Targets  []Target       `yaml:"targets"`
 		Plugins  []PluginConfig `yaml:"plugins"`
-		// Plugin runtime knobs (todo.md:36 第二片).
+		// Plugin runtime knobs (todo.md:36 slice 2).
 		PluginsEnabled      *bool  `yaml:"pluginsEnabled"`
 		PluginMaxConcurrent int    `yaml:"pluginMaxConcurrent"`
 		PluginQueueWindow   string `yaml:"pluginQueueWindow"`
@@ -174,8 +174,8 @@ func (s *Synthetics) UnmarshalYAML(n *yaml.Node) error {
 }
 
 // PluginsOn reports the normalized runtime master switch (todo.md:36).
-// The nil value keeps the 默认集成 contract: the plugin host is built in
-// and only an explicit pluginsEnabled: false turns it off.
+// The nil value keeps the integrated-by-default contract: the plugin host is
+// built in and only an explicit pluginsEnabled: false turns it off.
 func (s Synthetics) PluginsOn() bool { return s.PluginsEnabled == nil || *s.PluginsEnabled }
 
 type Target struct {
@@ -207,8 +207,8 @@ type Target struct {
 	// every durable result so operators never guess ownership.
 	TargetCategory string `yaml:"targetCategory"`
 	// SecretEnv lists environment variable NAMES whose values are the
-	// target's credentials (todo.md:36 凭证边界: config carries references,
-	// never inline secret values). At check time the plugin host resolves
+	// target's credentials (todo.md:36 credential boundary: config carries
+	// references, never inline secret values). At check time the plugin host resolves
 	// them from its own environment and passes them to the plugin on that
 	// one call only; unset or empty references degrade the check with
 	// plugin_credential_missing before any plugin process is touched.
@@ -258,8 +258,10 @@ func Load(path string) (Config, error) {
 	return c, c.Validate()
 }
 func (c Config) Validate() error {
-	// 注册身份四字段走公共校验规则（core/agentscope：去空白即拒、按声明顺序
-	// 报第一个缺项——原 map 遍历使首个报错字段随 map 序漂移）。
+	// The four registration identity fields use the shared validation rules
+	// (core/agentscope: reject after trimming whitespace, report the first
+	// missing field in declaration order -- the old map iteration made the
+	// first reported field drift with map order).
 	if err := agentscope.Identity(c.Agent.ID, c.Agent.ServerAddr, c.Agent.GameID, c.Agent.Env); err != nil {
 		return err
 	}

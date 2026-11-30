@@ -1,11 +1,13 @@
 package source
 
-// mysql.go 补测：NewMySQLSource 仅注入 ExecSQL 时的探测兜底装配、
-// MySQLCapabilities 能力自报、Open 的未知方言拒绝与有效书签解析路径
-// （不可达源快速失败，同步器无泄漏）、Close 的同步器释放与幂等。
+// mysql.go supplemental tests: probe fallback wiring when NewMySQLSource only
+// gets ExecSQL injected, MySQLCapabilities self-reported features, Open's
+// unknown-flavor rejection and valid-bookmark parse path (unreachable source
+// fails fast, no syncer leak), and Close's syncer release and idempotency.
 //
-// 诚实跳过（需真实服务端）：Open 成功尾段（事件泵启动）与 Close 后的
-// 复制流真正断开——由 TEST_MYSQL_DSN 集成测试覆盖。
+// Honestly skipped (needs a real server): the successful tail of Open (event
+// pump startup) and actual replication-stream teardown after Close — covered
+// by the TEST_MYSQL_DSN integration tests.
 
 import (
 	"context"
@@ -17,14 +19,14 @@ import (
 )
 
 func TestNewMySQLSourceExecSQLOnlyWiring(t *testing.T) {
-	// 只注入 ExecSQL：探测闭包兜底装配（两者独立可选）
+	// ExecSQL injected only: probe closure fallback wiring (each is independently optional)
 	s := NewMySQLSource(MySQLConfig{
 		ExecSQL: func(_ context.Context, _ string) (sql.Result, error) { return nil, nil },
 	}, nil)
 	require.NotNil(t, s.probe)
 	require.NotNil(t, s.execSQL)
 
-	// 只注入 Probe：一致性锁连接兜底装配
+	// Probe injected only: consistency-lock connection fallback wiring
 	s2 := NewMySQLSource(MySQLConfig{
 		Probe: func(context.Context) (string, error) { return "g:1", nil },
 	}, nil)
@@ -51,7 +53,8 @@ func TestOpenValidBookmarkParsesThenFailsFast(t *testing.T) {
 	_, err := s.Open(t.Context(), Bookmark{Position: gtid})
 	require.Error(t, err, "unreachable source must fail fast after bookmark parse")
 	require.Nil(t, s.syncer, "failed open must not leak syncer")
-	// 位点在连接建立前已进快照（Bookmark 随时可观测）
+	// The position enters the snapshot before the connection is established
+	// (Bookmark is observable at any time)
 	require.Equal(t, "3e11fa47-71ca-11e1-9e33-c80aa9429562:1-5", s.Bookmark().Position, "gtid set normalizes to lowercase")
 }
 

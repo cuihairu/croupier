@@ -1,8 +1,10 @@
 package controlconn
 
-// Send*/Pull* 请求包装补测：走帧级应答服务的往返面（告警上报、探针策略、
-// synthetics 目标、capture 闸门、devops 白名单）、SendProbeEvent 单向事件、
-// nil-conn 守卫，以及 TLS 配置面打明文端口的失败路径。
+// Send*/Pull* request wrapper supplemental tests: round trips against a
+// frame-level response server (alert report, probe policy, synthetics
+// targets, capture gates, devops allowlist), SendProbeEvent one-way event,
+// nil-conn guards, and the failure path of a TLS-configured dial against a
+// plaintext port.
 
 import (
 	"context"
@@ -16,8 +18,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// pairServer 按 msgID 查表应答的帧级服务（reqID 原样回传，应答 msgID = 请求+1，
-// 与 wire 请求/应答对齐）。handler 返回 nil 消息表示单向事件、不回帧。
+// pairServer is a frame-level server answering by msgID table lookup (reqID
+// echoed back, response msgID = request+1, aligned with wire request/response
+// pairs). A nil message from the handler means a one-way event: no frame is
+// written back.
 func pairServer(t *testing.T, handlers map[uint32]func(body []byte) (proto.Message, error)) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

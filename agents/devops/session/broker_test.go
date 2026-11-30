@@ -14,7 +14,7 @@ import (
 	"github.com/cuihairu/croupier/core/execlog"
 )
 
-// fakeAudit 捕获审计记录；admitErr 模拟审计通道不可写。
+// fakeAudit captures audit records; admitErr simulates an unwritable audit channel.
 type fakeAudit struct {
 	mu       sync.Mutex
 	records  []execlog.Record
@@ -44,7 +44,7 @@ func (f *fakeAudit) snapshot() []execlog.Record {
 	return append([]execlog.Record(nil), f.records...)
 }
 
-// stubTarget 捕获 Open 调用并回固定会话（或错误）。
+// stubTarget captures Open calls and returns a fixed session (or error).
 type stubTarget struct {
 	name    string
 	opened  []SessionRequest
@@ -103,21 +103,21 @@ func TestBrokerSessionObserver(t *testing.T) {
 		events = append(events, event+":"+boolStr(success))
 	})
 
-	// 允许名单内 → open 成功。
+	// Inside the allowlist → open succeeds.
 	sess, err := b.OpenSession(context.Background(), baseRequest())
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	_ = sess.Close()
 
-	// 允许名单外 → open 失败（whitelist 前置拒绝）。
+	// Outside the allowlist → open fails (whitelist rejects up front).
 	rej := baseRequest()
 	rej.Host = "10.0.1.99"
 	if _, err := b.OpenSession(context.Background(), rej); err == nil {
 		t.Fatal("expected allowlist reject")
 	}
 
-	// 会话结束 → end 事件。
+	// Session ends → end event.
 	b.RecordEnd("s1", "ops", "closed", 10)
 
 	mu.Lock()
@@ -153,7 +153,7 @@ func TestBrokerHappyPathChain(t *testing.T) {
 		t.Fatalf("provider opened %d times, want 1", len(target.opened))
 	}
 
-	// admitted 放行凭据 + success 结果，顺序不可倒。
+	// admitted credential + success result, in that fixed order.
 	if len(audit.records) != 2 {
 		t.Fatalf("audit records = %d, want 2 (admitted+success)", len(audit.records))
 	}
@@ -170,7 +170,7 @@ func TestBrokerHappyPathChain(t *testing.T) {
 		t.Fatal("session id not assigned")
 	}
 
-	// 会话存档：started 行（Close 后再落 ended 行）。
+	// Session archive: started line (the ended line lands after Close).
 	raw, err := os.ReadFile(rec.f.Name())
 	if err != nil {
 		t.Fatalf("read archive: %v", err)
@@ -192,19 +192,19 @@ func TestBrokerAllowlistRejectsBeforeProvider(t *testing.T) {
 	target := &stubTarget{name: "stub", session: &stubSession{}}
 	b, _ := testBroker(t, audit, target)
 
-	// 主机不在名单。
+	// Host not in the list.
 	req := baseRequest()
 	req.Host = "10.9.9.9"
 	if _, err := b.OpenSession(context.Background(), req); err == nil {
 		t.Fatal("non-allowlisted host accepted")
 	}
-	// 端口不在名单。
+	// Port not in the list.
 	req = baseRequest()
 	req.Port = 3389
 	if _, err := b.OpenSession(context.Background(), req); err == nil {
 		t.Fatal("non-allowlisted port accepted")
 	}
-	// 协议不在名单。
+	// Protocol not in the list.
 	req = baseRequest()
 	req.Protocol = ProtocolRDP
 	if _, err := b.OpenSession(context.Background(), req); err == nil {
@@ -213,7 +213,7 @@ func TestBrokerAllowlistRejectsBeforeProvider(t *testing.T) {
 	if len(target.opened) != 0 {
 		t.Fatalf("provider opened %d times on rejects, want 0", len(target.opened))
 	}
-	// 拒绝也留痕（谁试图进哪台），且无 admitted 凭据。
+	// Rejects are recorded too (who tried to enter which host), and no admitted credential is issued.
 	for _, rec := range audit.records {
 		if rec.Status == execlog.StatusAdmitted {
 			t.Fatal("admitted credential issued on allowlist reject")

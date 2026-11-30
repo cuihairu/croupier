@@ -15,8 +15,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// newKeepaliveTestSession 用 net.Pipe 建一条真实 MuxConn 会话入池（provider
-// 端 handler 可控），语义与生产同构：Call/Close/IsClosed 全走 core transport。
+// newKeepaliveTestSession uses net.Pipe to put a real MuxConn session into the
+// pool (with a controllable provider-side handler); semantics are isomorphic to
+// production: Call/Close/IsClosed all go through the core transport.
 func newKeepaliveTestSession(t *testing.T, serviceID string, handler func(ctx context.Context, msgID uint32, body []byte) ([]byte, error)) (*ProviderSessionStore, *ProviderSession) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -83,14 +84,15 @@ func TestProviderKeepaliveHealthyProviderStays(t *testing.T) {
 	defer cancel()
 	go k.Run(ctx)
 
-	// 跑过多个探测周期后健康 provider 应仍在池中
+	// the healthy provider should remain in the pool after several probe cycles
 	require.Eventually(t, func() bool { return true }, 150*time.Millisecond, 50*time.Millisecond)
 	_, ok := store.GetBySessionID(session.SessionID)
 	assert.True(t, ok, "healthy provider must stay in the pool")
 }
 
 func TestProviderKeepaliveDeadProviderRemoved(t *testing.T) {
-	// provider 端对心跳永不响应（模拟 SDK 事件循环卡死；conn Run 退出时放行）
+	// the provider side never answers heartbeats (simulates a stuck SDK event
+	// loop; it is released when conn Run exits)
 	store, session := newKeepaliveTestSession(t, "dead-provider",
 		func(ctx context.Context, _ uint32, _ []byte) ([]byte, error) {
 			<-ctx.Done()
@@ -113,7 +115,8 @@ func TestProviderKeepaliveClosedConnRemovedWithoutProbe(t *testing.T) {
 	store, session := newKeepaliveTestSession(t, "closing-provider",
 		func(context.Context, uint32, []byte) ([]byte, error) { return nil, nil })
 
-	// 先关掉连接，再跑探测：走 conn.IsClosed() 分支直接摘除
+	// close the connection first, then probe: hits the conn.IsClosed() branch
+	// and removes directly
 	require.NoError(t, session.Close())
 
 	k := NewProviderKeepalive(store, time.Hour, nil)
@@ -123,9 +126,11 @@ func TestProviderKeepaliveClosedConnRemovedWithoutProbe(t *testing.T) {
 	assert.False(t, ok, "closed provider must be removed")
 }
 
-// proto3 string 字段含无效 UTF-8 时 Marshal 必败。探测帧的 SessionID 来自
-// ProviderSessionStore（不经 proto 反序列化闸门直填），可以构造出编码必败
-// 的会话——probeOnce 必须跳过它而不是误摘除。
+// Marshal must fail when a proto3 string field carries invalid UTF-8. The probe
+// frame's SessionID comes from the ProviderSessionStore (filled in directly,
+// without passing through the proto deserialization gate), so a session whose
+// encoding always fails can be constructed -- probeOnce must skip it rather
+// than remove it by mistake.
 func TestProviderKeepaliveProbeOnce_MarshalFailureSkipsWithoutRemoval(t *testing.T) {
 	store := NewProviderSessionStore()
 
@@ -135,7 +140,7 @@ func TestProviderKeepaliveProbeOnce_MarshalFailureSkipsWithoutRemoval(t *testing
 	defer func() { _ = conn.Close() }()
 
 	sess := NewProviderSession(conn)
-	sess.SessionID = "\xff\xfe" // 无效 UTF-8：心跳探测帧编码必败
+	sess.SessionID = "\xff\xfe" // invalid UTF-8: the heartbeat probe frame cannot be encoded
 	sess.ServiceID = "svc-bad-utf8"
 	require.NoError(t, store.Add(sess))
 

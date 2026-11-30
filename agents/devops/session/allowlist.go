@@ -8,25 +8,27 @@ import (
 	"github.com/cuihairu/croupier/agents/devops/config"
 )
 
-// Allowlist 白名单（§7.6：能操作但仅限白名单主机/端口；白名单外一律拒绝）。
-// 精确匹配语义：主机大小写不敏感精确等值、端口/协议须显式列出——不做 CIDR、
-// 通配与隐式默认放行。
+// Allowlist is the whitelist (§7.6: operators may act, but only against allowlisted
+// hosts/ports; anything outside the allowlist is rejected). Exact-match semantics:
+// host is a case-insensitive exact match, ports/protocols must be listed explicitly —
+// no CIDR, no wildcards, no implicit default allow.
 //
-// 热更语义：快照原子整体替换（Swap，configsync 下发 apply 走这里）——Check
-// 永远读到完整一致的一份名单，不撕裂；非法名单在 apply 侧已校验拒绝，
-// keep last-good，本类型不做二次校验。
+// Hot-reload semantics: the snapshot is replaced atomically as a whole (Swap; configsync
+// apply dispatch lands here) — Check always reads one fully consistent list, never torn;
+// invalid lists are already validated and rejected on the apply side (keep last-good),
+// so this type performs no second validation.
 type Allowlist struct {
 	snap atomic.Pointer[allowSnapshot]
 }
 
-// allowSnapshot 一份不可变名单快照（构造后只读）。
+// allowSnapshot is an immutable snapshot of the list (read-only once constructed).
 type allowSnapshot struct {
 	entries []config.AllowHost
 	byHost  map[string][]config.AllowHost
 }
 
-// NewAllowlist 装配白名单（entries 须已经 config.Validate 校验：host/ports/
-// protocols 非空、端口合法）。
+// NewAllowlist builds the allowlist (entries must already be validated by config.Validate:
+// host/ports/protocols non-empty, ports valid).
 func NewAllowlist(entries []config.AllowHost) *Allowlist {
 	a := &Allowlist{}
 	a.snap.Store(buildSnapshot(entries))
@@ -42,20 +44,21 @@ func buildSnapshot(entries []config.AllowHost) *allowSnapshot {
 	return s
 }
 
-// Swap 原子整体替换名单（configsync 下发热生效；当前名单大小返回给日志）。
+// Swap atomically replaces the whole list (hot-effective on configsync dispatch; the
+// list sizes before/after are returned for logging).
 func (a *Allowlist) Swap(entries []config.AllowHost) (prev, cur int) {
 	old := a.snap.Load()
 	a.snap.Store(buildSnapshot(entries))
 	return len(old.entries), len(entries)
 }
 
-// Len 当前名单条目数。
+// Len returns the number of entries in the current list.
 func (a *Allowlist) Len() int {
 	return len(a.snap.Load().entries)
 }
 
-// Check 校验 (host, port, protocol) 是否在白名单内；不在即拒绝（错误信息
-// 点名原因，可进审计 summary）。
+// Check verifies whether (host, port, protocol) is inside the allowlist; anything else
+// is rejected (the error message names the reason and can feed the audit summary).
 func (a *Allowlist) Check(host string, port int, p Protocol) error {
 	snap := a.snap.Load()
 	key := strings.ToLower(strings.TrimSpace(host))
@@ -80,7 +83,7 @@ func (a *Allowlist) Check(host string, port int, p Protocol) error {
 			}
 		}
 	}
-	// 主机在名单但端口/协议不匹配：区分端口与协议给可读错误。
+	// Host is listed but port/protocol does not match: distinguish port vs protocol for a readable error.
 	for _, e := range entries {
 		for _, allowed := range e.Ports {
 			if allowed == port {

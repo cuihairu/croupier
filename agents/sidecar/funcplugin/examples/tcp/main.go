@@ -275,7 +275,7 @@ func (p *tcpPlugin) fail(out funcplugin.InvokeOutput, code, msg string) (funcplu
 // caller's timer strictly owns the expiry. Arming both at the same instant
 // makes the kernel read timer race the host's context timer, and whichever
 // the scheduler notices first wins — turning caller-deadline semantics into
-// a target_unavailable (CI 实证). The grace keeps the socket deadline a
+// a target_unavailable (verified in CI). The grace keeps the socket deadline a
 // backstop for the lost-host case instead of a co-equal enforcer.
 const socketGrace = 250 * time.Millisecond
 

@@ -12,8 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// manualServer 应答注册/心跳的帧级服务（reqID 原样回传，wire 与 server 侧
-// ControlService 一致）。
+// manualServer is a frame-level server answering register/heartbeat (reqID
+// echoed back, matching the wire and server-side ControlService).
 func manualServer(t *testing.T, handle func(msgID uint32, req proto.Message) (proto.Message, bool)) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -134,7 +134,8 @@ func TestDialFailureAddr(t *testing.T) {
 }
 
 func TestTLSConfigDisabledKeepsInsecure(t *testing.T) {
-	// enabled=false 等价 nil：连一个不存在端口也应走裸连路径（不因缺证书报错）。
+	// enabled=false is equivalent to nil: dialing a nonexistent port should
+	// still take the bare-dial path (no missing-certificate error).
 	_, err := Dial("127.0.0.1:1", &TLS{Enabled: false})
 	if err == nil {
 		t.Fatal("expected dial error")

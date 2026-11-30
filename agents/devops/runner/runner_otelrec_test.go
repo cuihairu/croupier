@@ -8,7 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeRecorder 用 channel 同步生命周期事件（避免 sleep 读共享字段的 data race）。
+// fakeRecorder syncs lifecycle events via channels (avoids data races from
+// sleeping before reading shared fields).
 type fakeRecorder struct {
 	started chan struct{}
 }
@@ -31,8 +32,9 @@ func (f *fakeRecorder) Count(context.Context, string, int64, map[string]string) 
 }
 func (f *fakeRecorder) Observe(context.Context, string, float64, map[string]string) {}
 
-// SetRecorder 装配自定义 recorder 后 Run 应触发 Start；ctx 取消后 Run 返回
-// （devops.enabled=false 时 Run=注册上线+等 ctx，退出路径最短）。
+// With a custom recorder wired via SetRecorder, Run should trigger Start; Run returns
+// once ctx is cancelled (with devops.enabled=false, Run = register online + wait on ctx,
+// the shortest exit path).
 func TestSetRecorder_LifecycleStartObserved(t *testing.T) {
 	r := New(testConfig(false), nil)
 	rec := newFakeRecorder()
@@ -57,7 +59,7 @@ func TestSetRecorder_LifecycleStartObserved(t *testing.T) {
 	}
 }
 
-// SetRecorder(nil) 回退 noop（默认关闭=零开销路径契约）。
+// SetRecorder(nil) falls back to noop (default-off = zero-overhead path contract).
 func TestSetRecorder_NilFallsBackToNoop(t *testing.T) {
 	r := New(testConfig(false), nil)
 	r.SetRecorder(nil)

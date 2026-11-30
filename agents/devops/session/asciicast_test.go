@@ -10,9 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// C-010：sessionID 进 filepath.Join 前过白名单 [A-Za-z0-9_-]。
-// 合法 id 照常落 dir；非法 id（含 ../、/、\、空白、分号）在 OpenCast 即拒，
-// 不得在 dir 外创建文件（路径穿越潜伏面）。
+// C-010: sessionID passes the [A-Za-z0-9_-] whitelist before entering filepath.Join.
+// Valid ids land in dir as usual; invalid ids (with ../, /, \, whitespace, semicolons)
+// are rejected right at OpenCast and must not create files outside dir
+// (latent path-traversal surface).
 func TestOpenCast_RejectsPathTraversalSessionID(t *testing.T) {
 	dir := t.TempDir()
 	hdr := CastHeader{Width: 80, Height: 24}
@@ -37,19 +38,19 @@ func TestOpenCast_RejectsPathTraversalSessionID(t *testing.T) {
 		}
 	}
 
-	// 路径穿越不得在 dir 之外落文件：父目录不应出现 evil.cast / b.cast。
+	// Path traversal must not drop files outside dir: evil.cast / b.cast must not appear in the parent directory.
 	parent := filepath.Dir(dir)
 	assert.NoFileExists(t, filepath.Join(parent, "evil.cast"))
 	assert.NoFileExists(t, filepath.Join(parent, "b.cast"))
 	assert.NoFileExists(t, filepath.Join(parent, "..", "evil.cast"))
 }
 
-// C-010：castFileName 直构也保持纯拼接（校验在 OpenCast 入口，不依赖调用方）。
+// C-010: castFileName stays pure concat even when constructed directly (validation lives at the OpenCast entry, not in callers).
 func TestCastFileName_AppendsExtension(t *testing.T) {
 	assert.Equal(t, "sess-1.cast", castFileName("sess-1"))
 }
 
-// C-010：validCastSessionID 白名单本身可独立断言（含空串拒）。
+// C-010: the validCastSessionID whitelist is independently assertable (including empty-string rejection).
 func TestValidCastSessionID_Allowlist(t *testing.T) {
 	for _, ok := range []string{"sess-1", "abc", "A_B-c", "0123456789abcdef"} {
 		assert.True(t, validCastSessionID.MatchString(ok), "should match %q", ok)
@@ -59,14 +60,14 @@ func TestValidCastSessionID_Allowlist(t *testing.T) {
 	}
 }
 
-// C-010：OpenCast 对 dir 为空仍报错（既有语义不破）。
+// C-010: OpenCast still errors when dir is empty (existing semantics preserved).
 func TestOpenCast_RequiresDir(t *testing.T) {
 	_, err := OpenCast("", "sess-1", CastHeader{Version: 2}, time.Now())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "cast dir is required")
 }
 
-// C-010：合法 id 落盘后 header 行存在（回放格式不破）。
+// C-010: after a valid id is written to disk the header line exists (replay format preserved).
 func TestOpenCast_WritesHeader(t *testing.T) {
 	dir := t.TempDir()
 	w, err := OpenCast(dir, "sess-hdr", CastHeader{Version: 2, Width: 80, Height: 24}, time.Now())
