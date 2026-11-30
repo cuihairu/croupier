@@ -7,9 +7,10 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/gate"
 )
 
-// ValidateGates 全量校验真值单测：静态校验（Validate*）与构造期检查
-// （New*：对账表路由唯一性）+ 事件粗过滤合法性三层都要拦。
-// 与 agent 侧 buildGateSet 的等价性由 runner 包 pinning 测试锁定。
+// ValidateGates full-truth validation tests: static validation (Validate*) and
+// construction-time checks (New*: reconcile-table routing uniqueness) plus event
+// coarse-filter legality — all three layers must be intercepted.
+// Equivalence with agent-side buildGateSet is locked by runner package pinning tests.
 
 func validGates() Gates {
 	var g Gates
@@ -45,7 +46,7 @@ func TestValidateGates_ReconcileStaticInvalid(t *testing.T) {
 }
 
 func TestValidateGates_ReconcileDuplicateRouting(t *testing.T) {
-	// 静态校验放行、构造期检查拦截：两条规则路由同一道具表。
+	// Static validation passes, construction-time check intercepts: two rules route the same item table.
 	g := validGates()
 	g.Reconcile.Rules = append(g.Reconcile.Rules, g.Reconcile.Rules[0])
 	g.Reconcile.Rules[1].Name = "item-ledger-2"
@@ -83,7 +84,7 @@ func TestValidateGates_EventOpsInvalid(t *testing.T) {
 }
 
 func TestValidateGates_EmptyGatesValid(t *testing.T) {
-	// 空规则集合法（全闸关闭态，与缺省行为一致）。
+	// Empty rule set is legal (all gates off, consistent with default behavior).
 	if err := ValidateGates(Gates{}); err != nil {
 		t.Fatalf("empty gates rejected: %v", err)
 	}

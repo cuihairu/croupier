@@ -220,8 +220,9 @@ func TestRecordHitsPersistsWhenQueueSaturated(t *testing.T) {
 }
 
 func TestRecordHitsHoldsWhenSpoolWriteFails(t *testing.T) {
-	// AUD-059：事件上下文命中 spool 写失败（磁盘满）不丢弃——计
-	// AlertPersistFailed 并返回错误，由 consume 上抛暂缓检查点重试。
+	// AUD-059: a hit carrying event context whose spool write fails (disk
+	// full) is not dropped — count AlertPersistFailed and return an error,
+	// which consume surfaces to hold the checkpoint for retry.
 	r := hitFixture(t)
 	r.hitSpool = newAlertSpool(r.cfg.AlertSpoolPath())
 	r.hitSpool.writeFile = func(string, []byte) error {

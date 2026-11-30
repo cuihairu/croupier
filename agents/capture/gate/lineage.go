@@ -6,16 +6,20 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// RuleLineageWhitelistViolation 血缘闸规则 ID（设计 §4.4）。
+// RuleLineageWhitelistViolation is the lineage gate rule ID (design §4.4).
 const RuleLineageWhitelistViolation = "lineage.whitelist_violation"
 
-// LineageRule 闸三·血缘（设计 §4.3）：非白名单账号对受监控表的写入 = 异常
-// （人工直改库未走审批流）。
+// LineageRule is gate 3, lineage (design §4.3): a write to a monitored table
+// by a non-whitelisted account = anomaly (manual DB edits that bypass the
+// approval flow).
 //
-// C1 降级态（诚实清单）：binlog/WAL 事件均不携带会话账号，`account` 恒空
-// （§3.3）——空账号事件**跳过并计数 Degraded**（既不误报也不放过：告警无
-// 归因主体，落出来只会是噪声）；一旦源侧补上账号（general log/audit 侧通道
-// 评估中），本闸零改动生效。面板「降级态」标注随面板配置面批。
+// C1 degraded state (honesty list): binlog/WAL events carry no session
+// account, so `account` is always empty (§3.3). Empty-account events are
+// **skipped and counted in Degraded** (neither a false positive nor letting
+// anything through: an alert with no attribution subject would only be noise
+// once it lands). Once the source side supplies accounts (general log/audit
+// side channel under evaluation), this gate takes effect with zero changes.
+// The panel "degraded" annotation ships with the panel config batch.
 type LineageRule struct {
 	Name          string   `yaml:"name" json:"name"`
 	Table         string   `yaml:"table" json:"table"`
@@ -24,7 +28,7 @@ type LineageRule struct {
 	Severity      string   `yaml:"severity" json:"severity"`
 }
 
-// Validate 血缘规则静态校验。
+// Validate performs static validation of a lineage rule.
 func (r LineageRule) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("lineage rule name is required")
@@ -41,7 +45,7 @@ func (r LineageRule) Validate() error {
 	return checkSeverity(r.Severity)
 }
 
-// ValidateLineageRules 血缘规则全量校验（config.Load 启动即拦）。
+// ValidateLineageRules validates all lineage rules (config.Load blocks at startup).
 func ValidateLineageRules(rules []LineageRule) error {
 	for i, r := range rules {
 		if err := r.Validate(); err != nil {
@@ -51,14 +55,14 @@ func ValidateLineageRules(rules []LineageRule) error {
 	return nil
 }
 
-// LineageGate 血缘闸：账号白名单逐事件判定。
+// LineageGate is the lineage gate: per-event account whitelist check.
 type LineageGate struct {
 	rules    []*LineageRule
 	allow    []map[string]bool
-	degraded int64 // 空账号事件跳过计数（C1 恒空 → 即总评估量；面板降级态标注）
+	degraded int64 // skip count for empty-account events (C1 always empty → equals total evaluations; panel degraded annotation)
 }
 
-// NewLineage 构造血缘闸（规则先过 ValidateLineageRules；此处防御性复验）。
+// NewLineage builds a lineage gate (rules first pass ValidateLineageRules; defensively re-checked here).
 func NewLineage(rules []LineageRule) (*LineageGate, error) {
 	if err := ValidateLineageRules(rules); err != nil {
 		return nil, err
@@ -75,10 +79,10 @@ func NewLineage(rules []LineageRule) (*LineageGate, error) {
 	return g, nil
 }
 
-// Degraded 空账号跳过累计计数（C1 恒空：即血缘闸总评估量）。
+// Degraded returns the cumulative skip count for empty accounts (C1 always empty: equals total lineage gate evaluations).
 func (g *LineageGate) Degraded() int64 { return g.degraded }
 
-// Evaluate 消费一个变更事件：命中该表白名单规则的违规写入。
+// Evaluate consumes one change event: hits the whitelist rule of the table on violating writes.
 func (g *LineageGate) Evaluate(ev *connector.ChangeEvent) []Hit {
 	table := ev.Database + "." + ev.Table
 	var hits []Hit
@@ -87,7 +91,7 @@ func (g *LineageGate) Evaluate(ev *connector.ChangeEvent) []Hit {
 			continue
 		}
 		if ev.Account == "" {
-			g.degraded++ // 源未提供账号：跳过（降级态，不误报）
+			g.degraded++ // source provided no account: skip (degraded state, no false positive)
 			continue
 		}
 		if g.allow[i][ev.Account] {

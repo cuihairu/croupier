@@ -7,10 +7,11 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/gate"
 )
 
-// pinning 测试：buildGateSet 的校验语义必须等于 config.ValidateGates
-// （中心面板 dry-run 的校验真值）。任何一侧单独改动（例如新增构造期
-// 检查只改 buildGateSet）都会在文本比对上炸，防止「面板校验通过、
-// agent 拒绝生效」的静默漂移。
+// Pinning test: buildGateSet's validation semantics must equal config.ValidateGates
+// (the validation ground truth for central console dry-run). Any one-sided change
+// (e.g. adding a construction-time check only to buildGateSet) explodes on the
+// text comparison, preventing silent drift of "console validation passes but the
+// agent refuses to apply".
 
 func pinningCases() []struct {
 	name string

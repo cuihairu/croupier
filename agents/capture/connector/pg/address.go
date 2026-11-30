@@ -11,9 +11,11 @@ import (
 
 const defaultPostgresPort = 5432
 
-// AddressFromDSN 从环境变量 DSN 解析连接地址（host:port，非凭据）——runner
-// 装配 Readiness 探测目标用。凭据只留在环境变量内（错误消息只提变量名，
-// 不回显取值）。
+// AddressFromDSN parses the connection address (host:port, no credentials)
+// from the DSN in the given environment variable, used by the runner to
+// assemble Readiness probe targets. Credentials stay only inside the
+// environment variable (error messages name the variable, never echo its
+// value).
 func AddressFromDSN(envName string) (string, error) {
 	dsn := os.Getenv(envName)
 	if dsn == "" {

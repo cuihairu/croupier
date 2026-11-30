@@ -10,7 +10,7 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// reconcileRulesFor 带对账规则 + 事件白名单的门面 JSON（验证过滤在进闸前生效）。
+// reconcileRulesFor builds facade JSON with a reconcile rule + event whitelist (verifies filtering happens before gates).
 func reconcileRulesFor() string {
 	return `{"reconcile":{"rules":[{"name":"item-ledger","itemTable":"game.items","ledgerTable":"game.ledger","itemKey":"1","ledgerKey":"0","windowSec":60}]},"event":{"ops":["insert","delete"]}}`
 }
@@ -33,7 +33,7 @@ func TestEventFilterWiringFromConfig(t *testing.T) {
 		t.Fatal("reconcile gate should still be wired alongside event filter")
 	}
 
-	// update 未列入白名单：进闸前丢弃，对账闸不收窗（FilteredNoMatch 计数）
+	// update not on the whitelist: dropped before gates, reconcile gate does not open a window (FilteredNoMatch counted)
 	update := connector.ChangeEvent{
 		SourceType: "mysql", Database: "game", Table: "items", Operation: connector.OpUpdate,
 		After: contractRow("junk", "9001"), Position: connector.Position{Kind: "gtid", Value: "g1"},
@@ -47,7 +47,7 @@ func TestEventFilterWiringFromConfig(t *testing.T) {
 		t.Fatalf("filtered update must not enter reconcile window, pending = %d", r.gates.Load().reconcile.PendingCount())
 	}
 
-	// insert 在白名单内：正常进闸入窗
+	// insert is whitelisted: passes the gate and enters the reconcile window normally
 	insert := update
 	insert.Operation = connector.OpInsert
 	r.consume(insert)
@@ -85,7 +85,7 @@ func TestEventFilterInvalidSectionKeepsLastGood(t *testing.T) {
 	if err := r.applyGates(context.Background(), []byte(reconcileRulesFor())); err != nil {
 		t.Fatalf("applyGates: %v", err)
 	}
-	// 非法 op：整体拒绝（all-or-nothing），keep last-good
+	// invalid op: the whole payload is rejected (all-or-nothing), keep last-good
 	if err := r.applyGates(context.Background(), []byte(`{"event":{"ops":["bogus"]}}`)); err == nil {
 		t.Fatal("invalid event ops should reject the whole gates payload")
 	}
@@ -99,7 +99,7 @@ func TestEventFilterInvalidSectionKeepsLastGood(t *testing.T) {
 	if got := gs.event.Evaluate("update"); got.String() != "no_match" {
 		t.Fatalf("surviving filter behavior changed: %v", got)
 	}
-	// 空白名单（缺省段）：回到全放行且无过滤实例
+	// empty whitelist (section absent): back to allow-all with no filter instance
 	if err := r.applyGates(context.Background(), []byte(reconcileRuleJSON("item-ledger", "game.items", "game.ledger"))); err != nil {
 		t.Fatalf("applyGates without event section: %v", err)
 	}

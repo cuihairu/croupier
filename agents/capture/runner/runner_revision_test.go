@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-// appliedRevision 上报链（CDC 平台化批阶段三）：拉取器 onApply 记录生效
-// 版本 → buildPayload 以 captureGatesRevision label 捎带（经重注册刷新
-// server session labels）。reg 未就绪（测试/启动窗口）容忍跳过。
+// appliedRevision reporting chain (CDC platformization batch, phase 3): the puller's onApply records
+// the applied version -> buildPayload piggybacks it as the captureGatesRevision label (refreshed via
+// re-registration of server session labels). A not-yet-ready reg (test/startup window) tolerates skips.
 func TestAppliedRevisionLabelFollowsPull(t *testing.T) {
 	r := New(testConfig(t, true), nil)
 
-	// 未生效任何面板版本：不带键（面板侧语义 = 文件规则）
+	// No console version applied yet: no label (console-side semantics = file rules)
 	if req, err := r.buildPayload(context.Background()); err != nil {
 		t.Fatalf("buildPayload: %v", err)
 	} else if _, ok := req.Labels["captureGatesRevision"]; ok {
@@ -37,7 +37,7 @@ func TestAppliedRevisionLabelFollowsPull(t *testing.T) {
 		t.Fatalf("captureGatesRevision = %q, want 7", got)
 	}
 
-	// 版本推进：label 跟随（reg 未就绪不 panic——重注册是尽力而为）
+	// Version advances: the label follows (no panic with reg not ready — re-registration is best-effort)
 	if applied, err := puller.PullOnce(context.Background()); err != nil || !applied {
 		t.Fatalf("v9 pull = %v, %v; want applied", applied, err)
 	}
@@ -49,7 +49,7 @@ func TestAppliedRevisionLabelFollowsPull(t *testing.T) {
 		t.Fatalf("captureGatesRevision = %q, want 9", got)
 	}
 
-	// 生效失败（非法规则）不推进版本游标，label 保持上一生效值
+	// Failed apply (invalid rules) does not advance the version cursor; the label keeps the last applied value
 	r.fetchConfig = (&scriptedFetch{results: []fetchResult{
 		{version: "10", payload: []byte(`{"reconcile":`)},
 	}}).fetch
@@ -68,7 +68,7 @@ func TestAppliedRevisionLabelFollowsPull(t *testing.T) {
 
 func TestAppliedRevisionSyncFailureTolerated(t *testing.T) {
 	r := New(testConfig(t, true), nil)
-	// reg 保持 nil（Run 未装配）：onApply 回调不得因重注册句柄缺失 panic
+	// reg stays nil (Run not assembled): the onApply callback must not panic on a missing re-registration handle
 	script := &scriptedFetch{results: []fetchResult{
 		{version: "3", payload: []byte(reconcileRuleJSON("item-ledger", "game.items", "game.ledger"))},
 	}}

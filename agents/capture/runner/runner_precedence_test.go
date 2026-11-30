@@ -7,13 +7,14 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/filter"
 )
 
-// 业务规则迁出 YAML（CDC 平台化批阶段三）的优先链契约：文件规则只是
-// fallback——启动生效，中心（config_versions capture.gates）已发布版本
-// 拉取生效后整体覆盖；无中心版本时文件规则持续兜底。
+// Precedence-chain contract for moving business rules out of YAML (CDC platformization batch, phase 3):
+// file rules are only a fallback — they take effect at startup, and once a published central
+// version (config_versions capture.gates) is pulled and applied it overrides them wholesale;
+// without a central version, file rules keep serving as the fallback.
 
 func TestFileRulesFallbackOverriddenByCenterPublish(t *testing.T) {
 	cfg := testConfig(t, true)
-	cfg.Capture.Gates.Event.Ops = []string{"delete"} // 文件规则：只放行 delete
+	cfg.Capture.Gates.Event.Ops = []string{"delete"} // file rule: allow only delete
 	r := New(cfg, nil)
 
 	if gs := r.gates.Load(); gs == nil || gs.event == nil {
@@ -22,7 +23,7 @@ func TestFileRulesFallbackOverriddenByCenterPublish(t *testing.T) {
 		t.Fatalf("file rule Evaluate(delete) = %v, want match", got)
 	}
 
-	// 中心版本生效：操作白名单换成 insert——文件规则被整体覆盖。
+	// Central version applied: the op whitelist switches to insert — the file rule is overridden wholesale.
 	script := &scriptedFetch{results: []fetchResult{
 		{version: "5", payload: []byte(`{"event":{"ops":["insert"]}}`)},
 	}}
@@ -41,7 +42,7 @@ func TestFileRulesFallbackOverriddenByCenterPublish(t *testing.T) {
 	if got := gs.event.Evaluate("insert"); got != filter.ResultMatch {
 		t.Fatalf("after center apply Evaluate(insert) = %v, want match (center rule active)", got)
 	}
-	// appliedRevision 跟随中心版本：注册 label 反映中心发布态而非文件语义。
+	// appliedRevision follows the central version: the registration label reflects central publish state, not file semantics.
 	if v := r.appliedGatesRevision.Load(); v == nil || *v != "5" {
 		t.Fatalf("appliedGatesRevision = %v, want 5", r.appliedGatesRevision.Load())
 	}
@@ -52,8 +53,8 @@ func TestFileRulesHoldWithoutCenterVersion(t *testing.T) {
 	cfg.Capture.Gates.Event.Ops = []string{"delete"}
 	r := New(cfg, nil)
 
-	// 服务端未发布（fetchConfig 语义：空版本 → nil 响应）→ 本轮无动作，
-	// 文件规则继续兜底，appliedRevision 不记录。
+	// Server has not published (fetchConfig semantics: empty version -> nil response) -> this pull is a
+	// no-op; file rules keep serving as the fallback and appliedRevision is not recorded.
 	r.fetchConfig = (&scriptedFetch{results: []fetchResult{
 		{nilResp: true},
 	}}).fetch

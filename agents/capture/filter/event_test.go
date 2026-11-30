@@ -14,7 +14,7 @@ func TestNewEventFilterValidation(t *testing.T) {
 }
 
 func TestEventFilterEvaluate(t *testing.T) {
-	// 空白名单 = 全放行（直通）
+	// Empty whitelist = pass everything (passthrough)
 	passthrough, err := NewEventFilter(nil)
 	if err != nil {
 		t.Fatalf("NewEventFilter: %v", err)
@@ -30,7 +30,7 @@ func TestEventFilterEvaluate(t *testing.T) {
 	if got := f.Evaluate("insert"); got != ResultMatch {
 		t.Fatalf("listed op should Match, got %v", got)
 	}
-	// 未知操作 = Error（形态不可评估），不是 NoMatch
+	// Unknown operation = Error (shape unevaluable), not NoMatch
 	if got := f.Evaluate("truncate"); got != ResultError {
 		t.Fatalf("unknown op should be Error, got %v", got)
 	}

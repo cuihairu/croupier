@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeRecorder 用 channel 同步生命周期事件（避免 sleep 读共享字段的 data race）。
+// fakeRecorder synchronizes lifecycle events via channels (avoids data races from sleeping and reading shared fields).
 type fakeRecorder struct {
 	started chan struct{}
 	stopped chan error
@@ -39,8 +39,9 @@ func (f *fakeRecorder) Count(context.Context, string, int64, map[string]string) 
 }
 func (f *fakeRecorder) Observe(context.Context, string, float64, map[string]string) {}
 
-// SetRecorder 装配自定义 recorder 后 Run 应触发 Start；ctx 取消后应触发 Stop
-// 且 Run 返回（capture.enabled=false 时 Run=注册上线+等 ctx，退出路径最短）。
+// After SetRecorder installs a custom recorder, Run should trigger Start; after ctx
+// cancellation it should trigger Stop and return (with capture.enabled=false,
+// Run=register online + wait on ctx, the shortest exit path).
 func TestSetRecorder_LifecycleStartStopObserved(t *testing.T) {
 	cfg := config.Config{Agent: config.Agent{ID: "cap-tel", GameID: "g", Env: "test"}}
 	r := New(cfg, nil)
@@ -64,17 +65,18 @@ func TestSetRecorder_LifecycleStartStopObserved(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case stopErr := <-rec.stopped:
-		// 干净关停（ctx 取消且 Run 返回 nil）Stop 必须不带 error（审核发现
-		// 861）：正常信号关停恒等于 context.Canceled，不得记为 error。
+		// Clean shutdown (ctx canceled and Run returns nil) — Stop must carry no error
+		// (review finding 861): normal signal-driven shutdown always equals
+		// context.Canceled and must not be recorded as an error.
 		require.Nil(t, stopErr, "clean shutdown Stop must not carry error")
-		// Stop 先于 Run 返回触发（defer 序），等 done 兜底即可。
+		// Stop fires before Run returns (defer order); waiting on done is a sufficient backstop.
 		<-done
 	case <-time.After(5 * time.Second):
 		t.Fatal("expected Run to return after cancel")
 	}
 }
 
-// SetRecorder(nil) 回退 noop（默认关闭=零开销路径契约）。
+// SetRecorder(nil) falls back to noop (default-off = zero-overhead path contract).
 func TestSetRecorder_NilFallsBackToNoop(t *testing.T) {
 	cfg := config.Config{Agent: config.Agent{ID: "cap-tel", GameID: "g", Env: "test"}}
 	r := New(cfg, nil)

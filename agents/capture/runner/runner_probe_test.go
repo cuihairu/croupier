@@ -8,9 +8,10 @@ import (
 	"github.com/cuihairu/croupier/core/healthprobe"
 )
 
-// 数据源连通探测已迁到 core/healthprobe 的声明式装配（TargetConfig →
-// Manager，§12 R2）。本组用例锁住迁移后的行为边界：目标名沿用
-// sourceType:addr、周期不变、装配失败必报错而非静默无探针。
+// Data-source connectivity probing has moved to core/healthprobe declarative assembly
+// (TargetConfig -> Manager, §12 R2). This group of cases locks in the post-migration
+// behavior boundary: target names keep the sourceType:addr form, the interval is
+// unchanged, and assembly failure must error out rather than silently drop the probe.
 func TestReadinessProbeUsesDeclarativeAssembly(t *testing.T) {
 	cfg := testConfig(t, true)
 	r := New(cfg, nil)
@@ -42,13 +43,13 @@ func TestReadinessProbeUsesDeclarativeAssembly(t *testing.T) {
 		t.Fatalf("probes = %d, want 1", len(probes))
 	}
 
-	// 迁移不改行为：探测立刻探一次，闭端口即失败并开窗（周期 10s 不变）。
+	// Migration does not change behavior: the probe fires once immediately, and a closed port fails and opens a window (interval stays 10s).
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	r.startReadinessProbe(ctx)
 
-	// Manager.Start 阻塞至 ctx 取消；这里另起一个探针实例做等价断言，
-	// 避免等待真实周期。
+	// Manager.Start blocks until ctx is canceled; here a separate probe instance runs the
+	// equivalent assertion, avoiding a wait for the real interval.
 	solo := healthprobe.New(target, healthprobe.SemanticsReadiness,
 		healthprobe.NewTCPChecker(addr, 200*time.Millisecond),
 		healthprobe.WithThresholds(1, 1))
@@ -75,13 +76,13 @@ func TestReadinessProbeSkippedWhenAddressUnresolvable(t *testing.T) {
 	if _, ok := r.probeTarget(); ok {
 		t.Fatal("probeTarget must report unresolvable when no source config exists")
 	}
-	// 不 panic 即达标（仅记 warn 日志后返回，不起探针）。
+	// Not panicking is the bar (logs a warn and returns without starting a probe).
 	r.startReadinessProbe(context.Background())
 }
 
 func TestReadinessProbeDeclarationRejectsInvalidTarget(t *testing.T) {
-	// 声明非法时统一装配必须报错——capture 不再自写 Checker 接线，装配校验
-	// 是唯一的守门点（漏了就会静默无探针）。
+	// Declarative assembly must error on an invalid declaration — capture no longer wires
+	// its own Checkers, and assembly validation is the only gate (skipping it silently drops the probe).
 	if _, err := healthprobe.NewManager([]healthprobe.TargetConfig{
 		{
 			Name:     "broken",

@@ -51,7 +51,7 @@ func TestLineageEmptyAccountDegraded(t *testing.T) {
 	g, _ := NewLineage([]LineageRule{{
 		Name: "items-accounts", Table: "game.items", AllowAccounts: []string{"app_writer"},
 	}})
-	// C1 binlog 无会话账号：跳过计数，不误报
+	// C1: binlog has no session account; skip and count, no false positive
 	for i := 0; i < 3; i++ {
 		ev := lineageEvent(connector.OpUpdate, "")
 		if hits := g.Evaluate(&ev); len(hits) != 0 {
@@ -68,18 +68,18 @@ func TestLineageOpsFilterAndTableRoute(t *testing.T) {
 		Name: "items-del", Table: "game.items", Ops: []string{"delete"},
 		AllowAccounts: []string{"app_writer"},
 	}})
-	// insert 不在 ops 名单：直通且不计数
+	// insert is not in the ops list: passes through silently and is not counted
 	ev := lineageEvent(connector.OpInsert, "root")
 	if hits := g.Evaluate(&ev); len(hits) != 0 || g.Degraded() != 0 {
 		t.Fatalf("filtered op should pass silently: hits=%+v degraded=%d", hits, g.Degraded())
 	}
-	// 非订阅表：直通
+	// table not subscribed: passes through
 	ev2 := lineageEvent(connector.OpDelete, "root")
 	ev2.Table = "other"
 	if hits := g.Evaluate(&ev2); len(hits) != 0 {
 		t.Fatalf("other table should not hit: %+v", hits)
 	}
-	// delete 白名单外：命中
+	// delete outside the whitelist: hits
 	ev3 := lineageEvent(connector.OpDelete, "root")
 	if hits := g.Evaluate(&ev3); len(hits) != 1 {
 		t.Fatalf("delete by root should hit: %+v", hits)

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// AddressFromDSN：host:port 提取（非凭据面）；缺省端口补 27017；多 host 取
-// 首个；错误只提变量名。
+// AddressFromDSN: host:port extraction (non-credential surface); default port
+// 27017 filled in; multi-host takes the first; errors mention only the variable name.
 func TestAddressFromDSN(t *testing.T) {
 	if _, err := AddressFromDSN("TEST_MONGO_DSN_UNSET"); err == nil || !strings.Contains(err.Error(), "TEST_MONGO_DSN_UNSET") {
 		t.Fatalf("unset env err = %v", err)

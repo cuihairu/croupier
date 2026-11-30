@@ -7,8 +7,8 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/source"
 )
 
-// 采集范围与连接器能力自报 labels（发布校验服务端化：server 依赖/能力
-// 感知 lint 的数据源；captureGatesRevision 同通道零 proto）。
+// Capture scope and connector capability self-report labels (publish validation moved server-side:
+// dependency/capability-aware lint data source; captureGatesRevision shares the channel with zero proto).
 func TestBuildPayloadCarriesTablesAndCapabilities(t *testing.T) {
 	r := New(testConfig(t, true), nil)
 	req, err := r.buildPayload(context.Background())
@@ -18,7 +18,7 @@ func TestBuildPayloadCarriesTablesAndCapabilities(t *testing.T) {
 	if got := req.Labels["captureTables"]; got != "game.items" {
 		t.Fatalf("captureTables = %q, want game.items", got)
 	}
-	// MySQL 有后像、事务元数据与断点续传；事务边界由 pump 在提交时补齐。
+	// MySQL has after-image, transaction metadata and resumable checkpoints; transaction boundaries are filled in by the pump at commit time.
 	if got := req.Labels["captureConnectorCapabilities"]; got != "afterImage,transactionMetadata,resumableCheckpoint" {
 		t.Fatalf("captureConnectorCapabilities = %q", got)
 	}
@@ -51,8 +51,9 @@ func TestBuildPayloadOmitsScopeLabelsWhenCaptureDisabled(t *testing.T) {
 	}
 }
 
-// 能力声明组合自检兜底：声明 snapshot 必须带 resumableCheckpoint——
-// MySQL 自报不含 snapshot，这里锁死 MySQLCapabilities 不违组合约束。
+// Composition self-check fallback for capability declarations: declaring snapshot
+// requires resumableCheckpoint — MySQL self-reports no snapshot, so this locks in
+// that MySQLCapabilities does not violate the composition constraint.
 func TestMySQLCapabilitiesSelfConsistent(t *testing.T) {
 	caps := source.MySQLCapabilities()
 	if err := caps.Validate(); err != nil {

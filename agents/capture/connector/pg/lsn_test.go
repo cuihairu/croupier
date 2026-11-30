@@ -42,7 +42,7 @@ func TestParseLSN(t *testing.T) {
 }
 
 func TestLSNFormats(t *testing.T) {
-	// 三形态互逆：wire 展示 "X/Y" ↔ uint64 ↔ checkpoint 十进制串。
+	// The three forms are mutual inverses: wire display "X/Y" ↔ uint64 ↔ checkpoint decimal string.
 	orig := LSN(0x16)<<32 | LSN(0x3C219F48)
 	if got := orig.String(); got != "16/3C219F48" {
 		t.Fatalf("String() = %q, want 16/3C219F48", got)

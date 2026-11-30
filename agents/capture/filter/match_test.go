@@ -15,7 +15,8 @@ func mustMatcher(t *testing.T, include, exclude []string) *TableMatcher {
 }
 
 func TestTableMatcherDefaultDeny(t *testing.T) {
-	// 默认拒绝：include 空 = 不授权任何表（契约红线，简档 §1.1）
+	// Default deny: empty include = no table authorized (contract red line,
+	// profile §1.1)
 	m := mustMatcher(t, nil, nil)
 	if m.Authorized("game", "items") {
 		t.Fatal("empty include must deny all tables")
@@ -45,7 +46,8 @@ func TestTableMatcherExactAndWildcard(t *testing.T) {
 	}
 }
 
-// Tables 原样回显 include 授权集（发布校验/面板回显面）。
+// Tables echoes the include authorization set verbatim (publish validation /
+// panel echo surface).
 func TestTableMatcherTablesEchoesInclude(t *testing.T) {
 	m := mustMatcher(t, []string{"game.items", "audit.*"}, nil)
 	got := m.Tables()
@@ -56,7 +58,7 @@ func TestTableMatcherTablesEchoesInclude(t *testing.T) {
 }
 
 func TestTableMatcherExcludeWins(t *testing.T) {
-	// 排除优先：显式 exclude 压过宽 include（运维关闸手段）
+	// Exclude wins: an explicit exclude beats a broad include (ops kill-switch)
 	m := mustMatcher(t, []string{"game.*"}, []string{"game.secret"})
 	if m.Authorized("game", "secret") {
 		t.Fatal("exact exclude must win over db wildcard include")
@@ -65,7 +67,7 @@ func TestTableMatcherExcludeWins(t *testing.T) {
 		t.Fatal("non-excluded table should stay authorized")
 	}
 
-	// 库级 exclude 压过一切 include（关整个库）
+	// Db-level exclude beats every include (shut down the whole db)
 	m2 := mustMatcher(t, []string{"game.items", "game.*"}, []string{"game.*"})
 	if m2.Authorized("game", "items") {
 		t.Fatal("db-level exclude must deny whole db")
@@ -73,11 +75,12 @@ func TestTableMatcherExcludeWins(t *testing.T) {
 }
 
 func TestTableMatcherBuildErrors(t *testing.T) {
-	// include/exclude 同项 = 构造即错（冲突发布时检测，简档 §3）
+	// Same entry in include/exclude = build-time error (conflict detected at
+	// publish, profile §3)
 	if _, err := NewTableMatcher([]string{"game.items"}, []string{"game.items"}); err == nil {
 		t.Fatal("include/exclude conflict should be rejected at build time")
 	}
-	// 非法表项
+	// Illegal table entries
 	for _, bad := range [][]string{
 		{"items"},
 		{"game.items.extra"},
@@ -97,19 +100,21 @@ func TestTableMatcherBuildErrors(t *testing.T) {
 func TestMissingDependencies(t *testing.T) {
 	m := mustMatcher(t, []string{"game.items", "game.*"}, nil)
 
-	// 对账双表都在范围内 = 依赖满足
+	// Both reconciliation tables in scope = dependencies satisfied
 	if got := m.MissingDependencies([]string{"game.items", "game.ledger"}); len(got) != 0 {
 		t.Fatalf("dependencies should be satisfied, missing=%v", got)
 	}
-	// 流水表未授权 = 点名缺失（不为省事件量漏掉业务流水表）
+	// Unauthorized ledger table = named as missing (never drop business ledger
+	// tables to save event volume)
 	if got := m.MissingDependencies([]string{"game.items", "audit.flow"}); len(got) != 1 || got[0] != "audit.flow" {
 		t.Fatalf("missing should name audit.flow, got %v", got)
 	}
-	// 非法表形态视为缺失（保守）
+	// Malformed table shape counts as missing (conservative)
 	if got := m.MissingDependencies([]string{"no-dot"}); len(got) != 1 {
 		t.Fatalf("malformed dependency should be missing, got %v", got)
 	}
-	// nil matcher = 全部缺失（无授权信息不得声称依赖满足）
+	// nil matcher = everything missing (without authorization info, never
+	// claim dependencies are satisfied)
 	var nilMatcher *TableMatcher
 	if got := nilMatcher.MissingDependencies([]string{"game.items"}); len(got) != 1 {
 		t.Fatalf("nil matcher should report all missing, got %v", got)

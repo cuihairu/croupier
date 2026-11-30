@@ -31,7 +31,7 @@ func TestPositionRoundTrip(t *testing.T) {
 		{Position{Kind: "gtid", Value: "srv-1:1-42"}, "gtid:srv-1:1-42", true},
 		{Position{Kind: "lsn", Value: "12345678"}, "lsn:12345678", true},
 		{Position{Kind: "token", Value: "oplog-7"}, "token:oplog-7", true},
-		{Position{}, "", false}, // 零位点：String 空（checkpoint 未落），Valid 严格拒
+		{Position{}, "", false}, // zero position: String empty (checkpoint not yet persisted), Valid rejects strictly
 		{Position{Kind: "bogus", Value: "x"}, "bogus:x", false},
 	}
 	for _, c := range cases {
@@ -74,7 +74,7 @@ func TestChangeEventValidate(t *testing.T) {
 		t.Fatalf("base event should validate: %v", err)
 	}
 
-	// update 双像全空 = 契约拒绝（不伪造：能力不足应走 insert/delete 单像或报错）
+	// update with both images empty = contract rejection (do not fabricate: insufficient capability should use insert/delete single image or error)
 	noImages := base
 	noImages.Before = nil
 	noImages.After = nil
@@ -82,14 +82,14 @@ func TestChangeEventValidate(t *testing.T) {
 		t.Fatal("update with no images should be rejected")
 	}
 
-	// update 仅有前像（afterImage 能力不足）合法——能力差异表达
+	// update with only before image (afterImage capability insufficient) is legal — capability difference expression
 	beforeOnly := base
 	beforeOnly.After = nil
 	if err := beforeOnly.Validate(); err != nil {
 		t.Fatalf("update with before-only image should validate: %v", err)
 	}
 
-	// delete 仅有前像合法
+	// delete with only before image is legal
 	del := base
 	del.Operation = OpDelete
 	del.After = nil
@@ -133,7 +133,7 @@ func TestCapabilities(t *testing.T) {
 		t.Fatalf("empty Requires should pass: %v", err)
 	}
 
-	// snapshot 无 resumableCheckpoint = 非法组合
+	// snapshot without resumableCheckpoint = invalid combination
 	if err := (Capabilities{Snapshot: true}).Validate(); err == nil {
 		t.Fatal("snapshot without resumableCheckpoint should be rejected")
 	}
@@ -162,7 +162,7 @@ func TestParseCapabilitiesStrict(t *testing.T) {
 	}
 }
 
-// fakeConnector 编译期契约满足性检查：接口面以最小实现锁定（方法集/签名）。
+// fakeConnector compile-time contract conformance check: interface surface locked by a minimal implementation (method set/signatures).
 type fakeConnector struct{ opened bool }
 
 func (f *fakeConnector) Open(context.Context, SourceConfig) error { f.opened = true; return nil }

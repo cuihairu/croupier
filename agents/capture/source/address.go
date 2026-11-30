@@ -5,19 +5,22 @@ import (
 	"os"
 	"strings"
 
-	// go-sql-driver DSN 解析（与 mysql_connector.go 同源：只取非凭据的连接
-	// 地址，供 Readiness 探测使用）。
+	// go-sql-driver DSN parsing (same source as mysql_connector.go: only the
+	// non-credential connection address is extracted, for readiness probes).
 	drivermysql "github.com/go-sql-driver/mysql"
 )
 
 const defaultMySQLPort = 3306
 
-// AddressFromDSN 从环境变量 DSN 解析连接地址（host:port，非凭据）。Runner 用
-// 它装配 Readiness 探测目标——凭据仍只在环境变量内，不进配置文件、不落日志
-// （错误消息只提环境变量名）。
+// AddressFromDSN parses the connection address (host:port, non-credential)
+// from the DSN in an environment variable. The runner uses it to assemble the
+// readiness probe target — credentials stay only inside environment variables,
+// never in config files or logs (error messages mention only the env var
+// name).
 //
-// unix socket 地址不可 TCP 探测：返回空串由调用方降级（跳过探测并记日志），
-// 不伪造一个探测不到的目标。
+// A unix socket address cannot be probed over TCP: return an empty string so
+// the caller degrades (skips probing and logs) instead of fabricating a
+// target that cannot be probed.
 func AddressFromDSN(envName string) (string, error) {
 	dsn := os.Getenv(envName)
 	if dsn == "" {
@@ -28,7 +31,8 @@ func AddressFromDSN(envName string) (string, error) {
 		return "", fmt.Errorf("source: parse dsn from %s: %w", envName, err)
 	}
 	if dsnCfg.Net == "unix" {
-		// unix socket 地址不可 TCP 探测：空串由调用方降级（跳过探测）。
+		// A unix socket address cannot be probed over TCP: the caller degrades
+		// on the empty string (skips probing).
 		return "", nil
 	}
 	addr := dsnCfg.Addr

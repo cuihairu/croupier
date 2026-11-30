@@ -9,7 +9,7 @@ import (
 	"github.com/cuihairu/croupier/core/configsync"
 )
 
-// gatesJSON 组装面板下发形态的 capture.gates 块（与配置文件语义一致）。
+// gatesJSON builds the capture.gates block as delivered by the panel (same semantics as the config file).
 func gatesJSON(t *testing.T, raw string) []byte {
 	t.Helper()
 	return []byte(raw)
@@ -33,7 +33,7 @@ func TestApplyGatesHotSwapsSnapshot(t *testing.T) {
 		t.Fatal("reconcile gate should be wired after hot apply")
 	}
 
-	// 换新版本：旧快照整体被替换（指针切换，不叠加）。
+	// new version: the old snapshot is replaced wholesale (pointer swap, no stacking).
 	if err := r.applyGates(context.Background(), gatesJSON(t, `{}`)); err != nil {
 		t.Fatalf("applyGates empty: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestApplyGatesKeepsLastGoodOnInvalid(t *testing.T) {
 	}
 }
 
-// scriptedFetch 按序回放拉取结果（版本化载荷/空/错误）。
+// scriptedFetch replays fetch results in order (versioned payload / empty / error).
 type scriptedFetch struct {
 	results []fetchResult
 	calls   int
@@ -96,9 +96,9 @@ func TestGatesPullerVersionSkipsAndLastGood(t *testing.T) {
 	script := &scriptedFetch{results: []fetchResult{
 		{version: "3", payload: gatesJSON(t, reconcileRuleJSON("v3", "game.items", "game.ledger"))},
 		{version: "3", payload: gatesJSON(t, reconcileRuleJSON("v3-again", "game.items", "game.ledger"))},
-		{nilResp: true}, // 服务端未发布（空版本）→ 保持现状
+		{nilResp: true}, // server has not published (empty version) → keep current state
 		{err: errors.New("dial timeout")},
-		{version: "4", payload: []byte(`{"reconcile":`)}, // 非法规则 → 拒绝
+		{version: "4", payload: []byte(`{"reconcile":`)}, // invalid rule → reject
 		{version: "5", payload: gatesJSON(t, reconcileRuleJSON("v5", "game.items", "game.ledger"))},
 	}}
 	r.fetchConfig = script.fetch

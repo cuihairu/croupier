@@ -14,7 +14,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// hitFixture 造一条对账命中（未销账道具超窗）。
+// hitFixture builds a reconcile hit (item with no matching ledger entry past the window).
 func hitFixture(t *testing.T) *Runner {
 	t.Helper()
 	cfg := testConfig(t, true)
@@ -37,7 +37,7 @@ func hitFixture(t *testing.T) *Runner {
 	return r
 }
 
-// recordingSend 捕获上报并回执。
+// recordingSend captures sent reports and returns a stubbed ack.
 type recordingSend struct {
 	mu   sync.Mutex
 	sent []*opsv1.CaptureRuleHitReport
@@ -212,7 +212,7 @@ func TestHitSenderDuplicateAckAccepted(t *testing.T) {
 	r.startHitSender(ctx)
 
 	send.waitReport(t)
-	// duplicate 回执不算丢弃，也不算失败。
+	// a duplicate ack counts neither as a drop nor as a failure.
 	time.Sleep(50 * time.Millisecond)
 	if st := r.Stats(); st.AlertDropped != 0 {
 		t.Fatalf("dropped = %d, want 0 for duplicate ack", st.AlertDropped)
@@ -240,8 +240,10 @@ func TestHitSenderKeepsAlertWithoutAck(t *testing.T) {
 }
 
 func TestHitSenderQueueFullHoldsForReplay(t *testing.T) {
-	// AUD-059：无 spool 时队列满（发送方断连）不再静默丢弃——事件上下文
-	// 命中返回错误，consume 上抛暂缓检查点，源重投后重评重试。
+	// AUD-059: with no spool, a full queue (sender disconnected) no longer
+	// drops silently — an event-context hit returns an error, consume
+	// surfaces it to hold the checkpoint, and the source re-delivers for
+	// re-evaluation and retry.
 	r := hitFixtureWithoutSpool(t)
 	r.hitCh = make(chan gate.Hit)
 	if r.hitSpool != nil {

@@ -8,9 +8,9 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// 过滤统计装配链（过滤策略简档 §8 口径）：evaluated=进闸评估才计；
-// policy_apply_errors=应用失败 keep last-good 计数；rule_evaluation_errors=
-// 检测失败保留事件，sweep 周期聚合门上计数（SkippedNoDelta 口径推广）。
+// Filter stats wiring chain (filter policy profile, §8 semantics): evaluated counts only events that reach gate
+// evaluation; policy_apply_errors counts apply failures under keep last-good; rule_evaluation_errors keeps the
+// event on detection failure and counts on the gate, aggregated each sweep (generalized from the SkippedNoDelta semantics).
 
 func statsEvent(op connector.Operation) connector.ChangeEvent {
 	return connector.ChangeEvent{
@@ -20,8 +20,8 @@ func statsEvent(op connector.Operation) connector.ChangeEvent {
 	}
 }
 
-// cepSkipRules 单事件突变规则，deltaField 指向越界列（键规格配错形态）：
-// 事件可进闸但 delta 不可数值化 = 检测失败保留事件只计数。
+// cepSkipRules: a single-event delta rule whose deltaField points at an out-of-range column (mis-keyed spec shape):
+// the event reaches the gate but the delta cannot be numericized = detection failure keeps the event and only counts.
 func cepSkipRules() string {
 	return `{"cep":{"burst":[{"name":"amount-spike","table":"game.items","ops":["update"],"deltaField":"9","threshold":100,"mode":"single","severity":"warn"}]}}`
 }
@@ -29,7 +29,7 @@ func cepSkipRules() string {
 func TestConsumeCountsEvaluated(t *testing.T) {
 	r := New(testConfig(t, true), nil)
 
-	// 启动=文件规则空：无任何闸实例，事件直通不计 evaluated
+	// Startup = empty file rules: no gate instances, events pass through without counted evaluated
 	r.consume(statsEvent("insert"))
 	if st := r.Stats(); st.Evaluated != 0 {
 		t.Fatalf("no gates: Evaluated = %d, want 0", st.Evaluated)
@@ -38,9 +38,9 @@ func TestConsumeCountsEvaluated(t *testing.T) {
 	if err := r.applyGates(context.Background(), []byte(reconcileRulesFor())); err != nil {
 		t.Fatalf("applyGates: %v", err)
 	}
-	r.consume(statsEvent("insert"))   // 白名单内 → 进闸评估
-	r.consume(statsEvent("update"))   // 未列入白名单 → 粗过滤丢弃，不计
-	r.consume(statsEvent("truncate")) // 非法操作形态 → 计 FilteredError，不计
+	r.consume(statsEvent("insert"))   // in allowlist -> enters gate evaluation
+	r.consume(statsEvent("update"))   // not in allowlist -> dropped by coarse filtering, not counted
+	r.consume(statsEvent("truncate")) // invalid operation shape -> counts FilteredError, not evaluated
 
 	st := r.Stats()
 	if st.Evaluated != 1 || st.FilteredNoMatch != 1 || st.FilteredError != 1 {
@@ -64,7 +64,7 @@ func TestApplyGatesFailureCountsPolicyApplyErrors(t *testing.T) {
 		t.Fatalf("PolicyApplyErrors = %d, want 2", st.PolicyApplyErrors)
 	}
 
-	// 应用失败=没生效（keep last-good）：旧闸仍在位，计数是可观测信号
+	// Apply failure = not applied (keep last-good): the old gates stay in place; the counter is the observable signal
 	gs := r.gates.Load()
 	if gs.event == nil || gs.reconcile == nil {
 		t.Fatalf("last-good gateSet must survive apply failures: %+v", gs)
@@ -77,7 +77,7 @@ func TestSweepAggregatesRuleEvalErrors(t *testing.T) {
 		t.Fatalf("applyGates: %v", err)
 	}
 
-	// 事件保留（不丢不静默），门上计数，sweep 聚合进统一可观测面
+	// Event is kept (not dropped, not silent), counted on the gate, aggregated by sweep into the unified observability surface
 	e := statsEvent("update")
 	r.consume(e)
 	if st := r.Stats(); st.RuleEvalErrors != 0 {
@@ -94,7 +94,7 @@ func TestSweepAggregatesRuleEvalErrors(t *testing.T) {
 		t.Fatalf("RuleEvalErrors = %d, want 2", st.RuleEvalErrors)
 	}
 
-	// 热换新门实例：门上计数归零，基线重置不产生虚增
+	// Hot-swap to a new gate instance: the on-gate counter resets to zero, baseline reset adds no phantom delta
 	if err := r.applyGates(context.Background(), []byte(cepSkipRules())); err != nil {
 		t.Fatalf("re-apply: %v", err)
 	}

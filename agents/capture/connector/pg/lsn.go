@@ -1,13 +1,18 @@
-// Package pg PostgreSQL logical replication 解码层（CDC 平台化批 4306 P0 第一
-// 增量）：pgoutput 协议二进制负载 → connector.ChangeEvent（平台契约面）。
+// Package pg is the PostgreSQL logical replication decoding layer (CDC
+// platformization batch 4306 P0, first increment): pgoutput protocol binary
+// payloads → connector.ChangeEvent (the platform contract surface).
 //
-// 定位：纯逻辑零驱动——本包不建立网络连接、不引 pgx/pglogrepl；复制流握手
-// （CREATE_REPLICATION_SLOT/START_REPLICATION/keepalive）是下一增量（流式接线
-// 层），活体验证随 4301 式清单走。单元测试用手工二进制 fixture 锁协议布局。
+// Positioning: pure logic, zero drivers — this package opens no network
+// connections and imports no pgx/pglogrepl; the replication stream handshake
+// (CREATE_REPLICATION_SLOT/START_REPLICATION/keepalive) is the next increment
+// (the streaming wiring layer), with live verification following a 4301-style
+// checklist. Unit tests lock the protocol layout with handcrafted binary
+// fixtures.
 //
-// 协议依据：PostgreSQL 文档「Logical Replication Message Formats」（pgoutput,
-// protocol_version=1）。事务事件在 Commit 点一次吐出（事务完整性：从 commit
-// 位点恢复时整事务原子重放）。
+// Protocol reference: the PostgreSQL document "Logical Replication Message
+// Formats" (pgoutput, protocol_version=1). Transaction events are emitted
+// once at the Commit point (transaction integrity: restoring from a commit
+// position replays the whole transaction atomically).
 package pg
 
 import (
@@ -16,13 +21,15 @@ import (
 	"strings"
 )
 
-// LSN PostgreSQL WAL 位点（Log Sequence Number，uint64）。标准串形态 "X/Y"
-// （两段十六进制，如 "16/3C219F48"）；checkpoint 持久化形态用十进制串
-// （connector.Position.Value 契约注释约定 "LSN 十进制"）。
+// LSN is a PostgreSQL WAL position (Log Sequence Number, uint64). The standard
+// string form is "X/Y" (two hex segments, e.g. "16/3C219F48"); the checkpoint
+// persistence form uses a decimal string (the connector.Position.Value
+// contract comment specifies "LSN decimal").
 type LSN uint64
 
-// ParseLSN 解析 LSN 串：接受 "X/Y" 十六进制标准形态与纯十进制串（后者是
-// 本包 Decimal() 的输出，bookmark 回放路径）。其他形态报错。
+// ParseLSN parses an LSN string: it accepts the "X/Y" hex standard form and a
+// pure decimal string (the latter is this package's Decimal() output, the
+// bookmark replay path). Other forms are an error.
 func ParseLSN(s string) (LSN, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -46,12 +53,13 @@ func ParseLSN(s string) (LSN, error) {
 	return LSN(v), nil
 }
 
-// String 标准展示形态 "X/Y"（十六进制两段，PG psql 口径）。
+// String is the standard display form "X/Y" (two hex segments, PG psql style).
 func (l LSN) String() string {
 	return fmt.Sprintf("%X/%X", uint64(l)>>32, uint64(l)&0xFFFFFFFF)
 }
 
-// Decimal 十进制串（connector.Position.Value 持久化形态；ParseLSN 可逆）。
+// Decimal is the decimal string (connector.Position.Value persistence form;
+// reversible via ParseLSN).
 func (l LSN) Decimal() string {
 	return strconv.FormatUint(uint64(l), 10)
 }

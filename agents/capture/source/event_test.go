@@ -38,7 +38,7 @@ func TestChangeEventTypeAndFields(t *testing.T) {
 		assert.Contains(t, m, key)
 	}
 
-	// insert 无前像：beforeJson 省略
+	// insert has no before image: beforeJson is omitted
 	e.Op = OpInsert
 	e.BeforeJSON = nil
 	data, _ = json.Marshal(e)
@@ -53,16 +53,17 @@ func TestIDempotencyKey(t *testing.T) {
 	assert.Contains(t, k1, string(OpUpdate))
 	assert.Equal(t, k1, e.IDempotencyKey(), "same event = same key")
 
-	// 同一行同 op 前后像相同 → 同键（at-least-once 去重锚点）
+	// same row, same op, identical before/after images -> same key
+	// (at-least-once dedup anchor)
 	dup := e
 	assert.Equal(t, k1, dup.IDempotencyKey())
 
-	// 前像不同（行内容变）→ 键变
+	// different row image (row content changed) -> different key
 	other := e
 	other.AfterJSON = json.RawMessage(`{"id":42,"count":100}`)
 	assert.NotEqual(t, k1, other.IDempotencyKey())
 
-	// delete 只用前像
+	// delete uses only the before image
 	del := e
 	del.Op = OpDelete
 	del.AfterJSON = nil
@@ -78,13 +79,14 @@ func TestMatchesTable(t *testing.T) {
 	e.Table = "users"
 	assert.False(t, e.MatchesTable(whitelist), "not in subscription whitelist")
 
-	// 空白名单 = 全订（仅测试语义；生产配置必须显式列出）
+	// empty whitelist = subscribe to everything (test-only semantics;
+	// production config must list tables explicitly)
 	assert.True(t, e.MatchesTable(nil))
 }
 
 func TestBookmarkStoreRoundTripAndAtomic(t *testing.T) {
 	dir := t.TempDir()
-	s := NewStore(filepath.Join(dir, "pos", "bookmark.json")) // 父目录不存在也应可写
+	s := NewStore(filepath.Join(dir, "pos", "bookmark.json")) // writable even when the parent directory is missing
 
 	b, err := s.Load()
 	require.NoError(t, err)
@@ -98,13 +100,13 @@ func TestBookmarkStoreRoundTripAndAtomic(t *testing.T) {
 	assert.Equal(t, b, got)
 	assert.True(t, got.Valid())
 
-	// 覆盖推进
+	// overwrite advances the position
 	b.Position = "3E11FA47:1-9"
 	require.NoError(t, s.Save(b))
 	got, _ = s.Load()
 	assert.Equal(t, "3E11FA47:1-9", got.Position)
 
-	// 临时文件不残留
+	// no temp file leftovers
 	entries, _ := os.ReadDir(filepath.Join(dir, "pos"))
 	for _, e := range entries {
 		assert.NotContains(t, e.Name(), ".bookmark-", "temp file must be renamed away")
@@ -120,5 +122,5 @@ func TestBookmarkStoreCorruptFile(t *testing.T) {
 	require.Error(t, err, "corrupt bookmark must surface, not silently rescan")
 }
 
-// compile-time 接口面自检：ctx 形态可用。
+// compile-time self-check of the interface surface: the ctx form is usable.
 var _ = context.Background

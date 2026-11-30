@@ -14,11 +14,12 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/source"
 )
 
-// fakeConnector 可编程契约源：Open 推 events 后按 closeAfter 控制是否关流。
+// fakeConnector is a programmable contract source: Open pushes events, then
+// closeAfter controls whether the stream gets closed.
 type fakeConnector struct {
 	mu         sync.Mutex
 	events     []connector.ChangeEvent
-	closeAfter int // 推完多少条后关流；0=保持开
+	closeAfter int // close the stream after this many events are pushed; 0 = keep open
 	closed     bool
 	ch         chan connector.ChangeEvent
 	checkpoint connector.Position
@@ -107,7 +108,8 @@ func TestBuildPayloadCarriesLineageDegradedLabel(t *testing.T) {
 		t.Fatalf("labels = %v, want no lineage label without lineage gate", req.Labels)
 	}
 
-	// 面板下发血缘规则热生效后，下次注册载荷即带降级标注。
+	// Once lineage rules pushed by the panel take effect hot, the next
+	// registration payload carries the degraded label.
 	lineageJSON := `{"lineage":{"rules":[{"name":"gw","table":"game.items","allowAccounts":["app"]}]}}`
 	if err := r.applyGates(context.Background(), []byte(lineageJSON)); err != nil {
 		t.Fatalf("applyGates: %v", err)
@@ -157,7 +159,7 @@ func TestRunConsumesEventsAndFlushesBookmark(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		time.Sleep(300 * time.Millisecond) // 留出事件消费+周期刷位点
+		time.Sleep(300 * time.Millisecond) // leave room for event consumption plus periodic bookmark flush
 		cancel()
 	}()
 	if err := r.Run(ctx); err != nil {
@@ -258,8 +260,10 @@ func TestStatsSnapshotIsCopy(t *testing.T) {
 	}
 }
 
-// loadPosition 位点形态兼容：kind:value 契约形态直用；legacy 裸值串（kind
-// 不在闭集）按源类型回落——旧位点文件平滑续读，不强制迁移。
+// loadPosition handles position form compatibility: the kind:value contract
+// form is used directly; legacy bare value strings (kind not in the closed
+// set) fall back by source type — old bookmark files keep reading smoothly,
+// no forced migration.
 func TestLoadPositionLegacyBookmarkFallback(t *testing.T) {
 	r := New(testConfig(t, true), nil)
 	pos, err := r.loadPosition()
@@ -272,7 +276,8 @@ func TestLoadPositionLegacyBookmarkFallback(t *testing.T) {
 	if pos, err = r.loadPosition(); err != nil || pos.Kind != "gtid" || pos.Value != "0-1-42" {
 		t.Fatalf("contract position = %+v, %v", pos, err)
 	}
-	// legacy 裸 GTID（UUID 含冒号但 kind 不在闭集）：回落 gtid 续读
+	// legacy bare GTID (UUID contains colons but kind is not in the closed
+	// set): fall back to gtid and keep reading
 	if err := r.store.Save(source.Bookmark{Position: "0-1-42:5-12"}); err != nil {
 		t.Fatalf("save legacy form: %v", err)
 	}

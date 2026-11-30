@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"os"
 
-	_ "github.com/go-sql-driver/mysql" // database/sql 驱动注册（gtid 探测连接）
+	_ "github.com/go-sql-driver/mysql" // database/sql driver registration (gtid probe connection)
 )
 
-// GTIDProbe 空位点时的起点探测：返回源当前 gtid_executed 字符串。
-// 位点失效降级路径——「从可得起点重扫」= 从当前时刻起订阅，不回放历史。
+// GTIDProbe probes the starting point when the position is empty: returns the
+// source's current gtid_executed string. This is the degraded path for an
+// invalid position — "rescan from an obtainable starting point" means
+// subscribing from the current moment, not replaying history.
 type GTIDProbe func(ctx context.Context) (string, error)
 
 // DSNProber builds a probe that executes one SQL statement against a plain
@@ -46,11 +48,12 @@ func CurrentGTIDProbe(cfg MySQLConfig) (GTIDProbe, error) {
 
 func defaultGTIDProbe(cfg MySQLConfig) GTIDProbe {
 	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/?timeout=5s", cfg.User, cfg.Password, cfg.Host, cfg.Port)
-	// 方言分叉（todo 4307）：GTID 位点变量与格式两侧不同——
-	//   mysql:   @@GLOBAL.gtid_executed（UUID:interval 集合）
-	//   mariadb: @@GLOBAL.gtid_current_pos（domain-server-seq；MariaDB 没有
-	//            gtid_executed 变量，查询直接报错）
-	flavor, _ := cfg.normalizeFlavor() // 未知值由 Open 报错；探测侧兜底 mysql
+	// Flavor fork (todo 4307): both the GTID position variable and its format
+	// differ —
+	//   mysql:   @@GLOBAL.gtid_executed (UUID:interval set)
+	//   mariadb: @@GLOBAL.gtid_current_pos (domain-server-seq; MariaDB has no
+	//            gtid_executed variable, the query errors out directly)
+	flavor, _ := cfg.normalizeFlavor() // unknown values error in Open; the probe side falls back to mysql
 	query := "SELECT @@GLOBAL.gtid_executed"
 	if flavor == "mariadb" {
 		query = "SELECT @@GLOBAL.gtid_current_pos"

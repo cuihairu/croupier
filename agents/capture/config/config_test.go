@@ -91,7 +91,7 @@ agent:
 }
 
 func TestLoadTelemetryDefaultsOffAndBlockParses(t *testing.T) {
-	// 缺省：telemetry.enabled=false（总开关收口，零开销 noop 路径）。
+	// Default: telemetry.enabled=false (master switch off, zero-overhead noop path).
 	cfg, err := Load(writeCfg(t, `
 agent:
   id: capture-01
@@ -106,7 +106,7 @@ agent:
 		t.Fatal("telemetry.enabled must default to false")
 	}
 
-	// 显式开启 + OTLP endpoint（lowerCamelCase 契约键）。
+	// Explicitly enabled + OTLP endpoint (lowerCamelCase contract key).
 	on, err := Load(writeCfg(t, `
 agent:
   id: capture-01
@@ -194,7 +194,7 @@ capture:
 	}
 }
 
-// canonicalYAML sourceType/dsnEnv 契约面配置（凭据只走环境变量引用）。
+// canonicalYAML sourceType/dsnEnv contract-surface config (credentials only via env var reference).
 const canonicalYAML = `
 agent: {id: capture-01, serverAddr: 127.0.0.1:19090, gameId: demo, env: prod}
 capture:
@@ -229,8 +229,9 @@ func TestLoadCanonicalSourceConfig(t *testing.T) {
 	}
 }
 
-// legacy 配置面：Tables 排序输出；SourceConfig 不携带凭据通道（凭据留 YAML
-// 源实现内部，不进契约）；位点文件与 canonical mysql 同名（迁移不丢续读）。
+// legacy config surface: Tables sorted output; SourceConfig carries no credential
+// channel (credentials stay inside the YAML source impl, not in the contract);
+// bookmark file shares name with canonical mysql (migration does not lose resumable read).
 func TestLegacySourceConfigShape(t *testing.T) {
 	cfg, err := Load(writeCfg(t, validYAML))
 	if err != nil {
@@ -286,7 +287,7 @@ capture:
 			t.Fatalf("%s: expected validation error", name)
 		}
 	}
-	// mongodb 受纳（闭集扩展随 Connector 落地）：canonical 配置通过校验。
+	// mongodb accepted (closed-set extension landing with the Connector): canonical config passes validation.
 	ok := `
 agent: {id: a, serverAddr: s:1, gameId: g, env: prod}
 capture:

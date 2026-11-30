@@ -5,8 +5,10 @@ import (
 	"testing"
 )
 
-// AddressFromDSN Readiness 探测地址解析：host:port 非凭据面；unix socket 不可
-// TCP 探测 → 空串降级；错误消息只提环境变量名（凭据红线）。
+// AddressFromDSN readiness probe address parsing: host:port is the
+// non-credential surface; unix sockets cannot be probed over TCP -> degrade
+// to an empty string; error messages mention only the env var name
+// (credential red line).
 func TestAddressFromDSN(t *testing.T) {
 	const env = "CROUPIER_CAPTURE_MYSQL_ADDR_TEST"
 	t.Setenv(env, "probe_user:probe_pass@tcp(cdc-host:3307)/db")

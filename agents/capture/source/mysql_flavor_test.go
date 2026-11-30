@@ -6,8 +6,10 @@ import (
 	"github.com/go-mysql-org/go-mysql/mysql"
 )
 
-// 方言归一（todo 4307）：空兜底 mysql；已知两值原样；未知值拒绝——方言错配
-// 的失败形态是连接后 GTID 乱套，须在 Open 前置检查暴露。
+// Flavor normalization (todo 4307): empty falls back to mysql; the two known
+// values pass through as-is; unknown values are rejected — the failure mode
+// of a flavor mismatch is GTID chaos after connecting, so it must surface in
+// the pre-Open check.
 func TestNormalizeFlavor(t *testing.T) {
 	tests := []struct {
 		in     string
@@ -18,7 +20,7 @@ func TestNormalizeFlavor(t *testing.T) {
 		{in: "mysql", want: "mysql"},
 		{in: "mariadb", want: "mariadb"},
 		{in: "mysql2", wantEr: true},
-		{in: "MySQL", wantEr: true}, // 大小写敏感：配置面不做宽容归一
+		{in: "MySQL", wantEr: true}, // case-sensitive: no lenient normalization on the config surface
 	}
 	for _, tt := range tests {
 		got, err := MySQLConfig{Flavor: tt.in}.normalizeFlavor()
@@ -37,7 +39,8 @@ func TestNormalizeFlavor(t *testing.T) {
 	}
 }
 
-// 位点解析按方言分派：mysql=UUID 集合、mariadb=domain-server-seq，互不通用。
+// Position parsing dispatches by flavor: mysql = UUID sets, mariadb =
+// domain-server-seq; neither is interchangeable with the other.
 func TestParseGTIDSetPerFlavor(t *testing.T) {
 	if _, err := mysql.ParseGTIDSet("mariadb", "0-1-5"); err != nil {
 		t.Fatalf("mariadb parse: %v", err)
@@ -45,7 +48,8 @@ func TestParseGTIDSetPerFlavor(t *testing.T) {
 	if _, err := mysql.ParseGTIDSet("mysql", "3E11FA47-71CA-11E1-9E33-C80AA9429562:1-5"); err != nil {
 		t.Fatalf("mysql parse: %v", err)
 	}
-	// 交叉格式必须报错（书签写入方言与源方言不一致时早暴露）。
+	// Cross-format must error (surfaces early when the bookmark flavor
+	// differs from the source flavor).
 	if _, err := mysql.ParseGTIDSet("mariadb", "3E11FA47-71CA-11E1-9E33-C80AA9429562:1-5"); err == nil {
 		t.Fatal("mysql-format set accepted by mariadb flavor, want error")
 	}

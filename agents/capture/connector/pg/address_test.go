@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// AddressFromDSN Readiness 探测地址解析（非凭据面）；错误消息只提环境变量名
-// （凭据红线：不回显取值）。
+// AddressFromDSN Readiness probe address parsing (non-credential surface);
+// error messages mention the environment variable name only (credential red
+// line: never echo its value).
 func TestAddressFromDSN(t *testing.T) {
 	const env = "CROUPIER_CAPTURE_PG_ADDR_TEST"
 	t.Setenv(env, "postgres://repl:secret@cdc-host:5433/db")

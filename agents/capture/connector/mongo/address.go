@@ -11,10 +11,11 @@ import (
 
 const defaultMongoPort = 27017
 
-// AddressFromDSN 从环境变量 DSN 解析连接地址（host:port，非凭据）——runner
-// 装配 Readiness 探测目标用。凭据只留在环境变量内（错误消息只提变量名，
-// 不回显取值）。mongodb+srv 走 SRV 记录解析（driver 同语义）；多 host 取
-// 首个（探测面只需一个可达代表）。
+// AddressFromDSN parses the connection address (host:port, non-credential) from the DSN env var —
+// used by the runner to assemble the Readiness probe target. Credentials stay inside the env
+// var only (error messages mention the variable name, never echo its value). mongodb+srv goes
+// through SRV record resolution (same semantics as the driver); multi-host takes the first
+// (probe surface only needs one reachable representative).
 func AddressFromDSN(envName string) (string, error) {
 	dsn := os.Getenv(envName)
 	if dsn == "" {

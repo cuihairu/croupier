@@ -1,8 +1,9 @@
 package runner
 
-// alert_spool.go 补测：legacy map 形态恢复、entries 空/重复键跳过、
-// hitForKey 命中与未命中、writer 置空的入队回滚、writeFileAtomic 的
-// MkdirAll / rename 失败注入。
+// Extra tests for alert_spool.go: legacy map format recovery, skipping empty
+// and duplicate keys in entries, hitForKey found and miss, enqueue rollback
+// when the writer is nil, and MkdirAll / rename failure injection in
+// writeFileAtomic.
 
 import (
 	"encoding/json"
@@ -28,7 +29,7 @@ func spoolHit(rule string) gate.Hit {
 func TestAlertSpool_RecoversLegacyMapFormat(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "alerts.json")
-	// 旧形态：map[string]gate.Hit；键序故意逆序，验证恢复后按 key 排序
+	// legacy format: map[string]gate.Hit; keys deliberately out of order to verify sorting by key after recovery
 	legacy := map[string]gate.Hit{
 		"b-key": spoolHit("rule-b"),
 		"a-key": spoolHit("rule-a"),
@@ -43,7 +44,7 @@ func TestAlertSpool_RecoversLegacyMapFormat(t *testing.T) {
 	require.Equal(t, "rule-a", got.Rule, "order must sort by key after legacy recovery")
 	require.Equal(t, 2, s.spoolCountOn(t))
 
-	// 恢复后再入队：落盘应翻新为 entries 形态且包含 legacy 条目
+	// after recovery, enqueueing again must rewrite the file in entries form and include the legacy entries
 	require.NoError(t, s.enqueue(spoolHit("rule-c")))
 	var file alertSpoolFile
 	raw, err := os.ReadFile(path)
@@ -57,10 +58,10 @@ func TestAlertSpool_SkipsEmptyAndDuplicateKeys(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "alerts.json")
 	file := alertSpoolFile{Entries: []alertSpoolEntry{
-		{Key: "", Hit: spoolHit("rule-empty")}, // 空键丢弃
-		{Key: "k-b", Hit: spoolHit("rule-b1")}, // 首次保留
-		{Key: "k-b", Hit: spoolHit("rule-b2")}, // 重复键跳过
-		{Key: "k-a", Hit: spoolHit("rule-a1")}, // 追加在后
+		{Key: "", Hit: spoolHit("rule-empty")}, // empty key dropped
+		{Key: "k-b", Hit: spoolHit("rule-b1")}, // first occurrence kept
+		{Key: "k-b", Hit: spoolHit("rule-b2")}, // duplicate key skipped
+		{Key: "k-a", Hit: spoolHit("rule-a1")}, // appended after
 	}}
 	data, err := json.Marshal(file)
 	require.NoError(t, err)
@@ -100,7 +101,7 @@ func TestAlertSpool_NilWriterRollsBackEnqueue(t *testing.T) {
 	first := spoolHit("rule-1")
 	require.NoError(t, s.enqueue(first))
 
-	// 写盘句柄不可用：第二条入队报错且回滚，首条仍待发
+	// write handle unavailable: the second enqueue errors and rolls back, first stays pending
 	s.writeFile = nil
 	err := s.enqueue(spoolHit("rule-2"))
 	require.ErrorContains(t, err, "writer unavailable")
@@ -112,7 +113,7 @@ func TestWriteFileAtomic_MkdirAllFailure(t *testing.T) {
 	dir := t.TempDir()
 	blocker := filepath.Join(dir, "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))
-	// 目录组件是普通文件 → MkdirAll 失败
+	// a path component is a regular file → MkdirAll fails
 	require.Error(t, writeFileAtomic(filepath.Join(blocker, "sub", "alerts.json"), []byte("{}")))
 }
 
@@ -127,7 +128,7 @@ func TestWriteFileAtomic_CreateTempFailure(t *testing.T) {
 
 func TestWriteFileAtomic_RenameFailure(t *testing.T) {
 	dir := t.TempDir()
-	// 目标路径是已存在目录：rename 文件→目录失败，临时文件应清理
+	// target path is an existing directory: renaming a file onto it fails, temp file must be cleaned up
 	target := filepath.Join(dir, "occupied")
 	require.NoError(t, os.Mkdir(target, 0o755))
 	require.Error(t, writeFileAtomic(target, []byte("{}")))

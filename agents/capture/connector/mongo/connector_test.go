@@ -13,8 +13,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-// 能力声明闭集（设计 §4）：afterImage/transactionMetadata/resumableCheckpoint
-// 开，beforeImage/snapshot/pushdown/schemaHistory 关。
+// Capability declaration closed set (design §4): afterImage/transactionMetadata/resumableCheckpoint
+// on, beforeImage/snapshot/pushdown/schemaHistory off.
 func TestMongoCapabilities(t *testing.T) {
 	caps := MongoCapabilities()
 	if !caps.AfterImage || caps.TransactionMetadata || !caps.ResumableCheckpoint {
@@ -26,7 +26,7 @@ func TestMongoCapabilities(t *testing.T) {
 	if err := caps.Validate(); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
-	// 能力感知守卫消费面：依赖前像/快照的规则必须被拒。
+	// Capability-aware guard consumption surface: rules depending on before image/snapshot must be rejected.
 	if err := caps.Requires(connector.CapBeforeImage); err == nil {
 		t.Fatal("requires beforeImage should fail (declared false)")
 	}
@@ -35,8 +35,8 @@ func TestMongoCapabilities(t *testing.T) {
 	}
 }
 
-// 契约守卫：未 open 前 Poll/Discover 拒绝、Snapshot 显式 ErrUnsupportedSnapshot
-// （不静默回空流）、Close 幂等。
+// Contract guards: Poll/Discover rejected before open, Snapshot explicitly ErrUnsupportedSnapshot
+// (no silent empty stream), Close idempotent.
 func TestMongoContractGuards(t *testing.T) {
 	cn := NewMongoConnector(connector.SourceConfig{SourceType: "mongodb"}, nil)
 	if _, err := cn.Snapshot(t.Context(), connector.SnapshotRequest{}); !errors.Is(err, connector.ErrUnsupportedSnapshot) {
@@ -56,7 +56,7 @@ func TestMongoContractGuards(t *testing.T) {
 	}
 }
 
-// DSNEnv 未设/环境变量为空：凭据红线（错误只提变量名，不回显值）。
+// DSNEnv unset / env var empty: credential red line (errors mention only the variable name, never echo the value).
 func TestMongoOpenMissingEnv(t *testing.T) {
 	cn := NewMongoConnector(connector.SourceConfig{SourceType: "mongodb", DSNEnv: "TEST_MONGO_DSN_UNSET"}, nil)
 	if err := cn.Open(t.Context(), connector.SourceConfig{SourceType: "mongodb", DSNEnv: "TEST_MONGO_DSN_UNSET"}); err == nil {
@@ -84,8 +84,8 @@ func TestMongoAckCheckpoint(t *testing.T) {
 	}
 }
 
-// 非行级操作（drop/rename/invalidate/未知）映射拒绝——流级 $in 已排除，
-// 这是第二道防线。
+// Non-row-level operations (drop/rename/invalidate/unknown) rejected at mapping — the stream-level $in
+// already excludes them; this is the second line of defense.
 func TestMapChangeEventNonRowRejected(t *testing.T) {
 	for _, op := range []string{"drop", "rename", "invalidate", "dropDatabase", "other"} {
 		raw, err := bson.Marshal(bson.D{
@@ -101,8 +101,8 @@ func TestMapChangeEventNonRowRejected(t *testing.T) {
 	}
 }
 
-// 事件映射四操作面：insert 全量后像 / update updateLookup 后像+无像跳过 /
-// delete 无像合法 / replace 并入 update。
+// Event mapping across the four operations: insert full after image / update updateLookup after image,
+// skip when no image / delete with no image is legal / replace folded into update.
 func TestMapChangeEventOperations(t *testing.T) {
 	doc := bson.D{
 		{Key: "_id", Value: bson.Binary{Subtype: 4, Data: []byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}}},
@@ -218,8 +218,8 @@ func TestMapChangeEventOperations(t *testing.T) {
 	})
 }
 
-// 行像 ext-JSON relaxed 形态：ObjectId→{"$oid"}（schema-less 边界的可观测
-// 面向消费方的固定形态）。
+// Row image ext-JSON relaxed form: ObjectId→{"$oid"} (fixed consumer-facing shape at the schema-less
+// observability boundary).
 func TestBSONToJSONMapExtJSONShape(t *testing.T) {
 	oid := bson.ObjectID{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c}
 	raw, err := bson.Marshal(bson.D{
@@ -245,7 +245,7 @@ func TestBSONToJSONMapExtJSONShape(t *testing.T) {
 	}
 }
 
-// token 位点序列化往返（hex；与契约 ParsePosition/String 闭环）。
+// token position serialization round trip (hex; closes the loop with contract ParsePosition/String).
 func TestTokenRoundTrip(t *testing.T) {
 	tok := bson.Raw([]byte{0x05, 0x00, 0x00, 0x00, 0x00})
 	s := encodeToken(tok)
@@ -266,7 +266,7 @@ func TestTokenRoundTrip(t *testing.T) {
 	}
 }
 
-// 流级 pipeline：行级 $in 恒在；白名单 ns $or 按两段形态，空白名单=全库。
+// Stream-level pipeline: row-level $in always present; whitelist ns $or in two-segment form, empty whitelist = all databases.
 func TestBuildPipeline(t *testing.T) {
 	p := buildPipeline(nil)
 	if len(p) != 1 {

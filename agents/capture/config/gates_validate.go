@@ -7,14 +7,14 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/gate"
 )
 
-// ValidateGates gates 规则集全量校验真值（单一实现，防两侧漂移）：
-// 静态规则校验（Validate*：表名形态/必填/严重级）+ 构造期检查（New*：
-// 对账表路由唯一性等）+ 事件粗过滤合法性。消费方两处：
-//   - agent 侧 runner.buildGateSet（启动加载 + 面板下发热生效，keep last-good）；
-//   - 中心面板 dry-run（internal/api/ops 的 POST /capture/gates/validate，
-//     发布前拦下「agent 必拒」的坏版本，避免发布成功 ≠ 可生效的运维噪声）。
+// ValidateGates validates the full truth of the gate rule set (single implementation, prevents drift between the two sides):
+// static rule validation (Validate*: table-name shape / required / severity) + construction-time checks (New*:
+// reconcile-table routing uniqueness, etc.) + event coarse-filter legality. Consumers in two places:
+//   - agent-side runner.buildGateSet (startup load + panel push hot-apply, keep last-good);
+//   - central-panel dry-run (internal/api/ops POST /capture/gates/validate,
+//     intercepts bad versions that "agent would reject" before publish, avoiding the operational noise of a successful publish ≠ effective deploy).
 //
-// 仅校验不构造运行期闸对象——dry-run 面不产生副作用。
+// Validate-only, does not construct runtime gate objects — dry-run surface produces no side effects.
 func ValidateGates(g Gates) error {
 	if err := gate.ValidateReconcileRules(g.Reconcile.Rules); err != nil {
 		return err

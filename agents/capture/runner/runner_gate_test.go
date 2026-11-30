@@ -10,11 +10,11 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/gate"
 )
 
-// contractRow 契约行像构造（位置下标键 map，ColumnsMapped=false 语义）。
+// contractRow builds a contract row image (map keyed by positional index, ColumnsMapped=false semantics).
 func contractRow(vals ...interface{}) map[string]json.RawMessage {
 	b, err := json.Marshal(vals)
 	if err != nil {
-		panic(err) // 仅基础类型入参，构造不可失败
+		panic(err) // only basic-type inputs, construction cannot fail
 	}
 	var arr []json.RawMessage
 	if err := json.Unmarshal(b, &arr); err != nil {
@@ -38,7 +38,7 @@ func TestGateWiringEvaluateAndSweep(t *testing.T) {
 		t.Fatal("reconcile gate should be built from config rules")
 	}
 
-	// 道具变更入窗（位置下标键行像，键在 "1"）
+	// Item change enters the window (positionally keyed row image, key at "1")
 	item := connector.ChangeEvent{
 		SourceType: "mysql", Database: "game", Table: "items", Operation: connector.OpInsert,
 		After: contractRow("junk", "9001"), Position: connector.Position{Kind: "gtid", Value: "g1"},
@@ -49,7 +49,7 @@ func TestGateWiringEvaluateAndSweep(t *testing.T) {
 		t.Fatalf("gate hits before expiry = %d, want 0", st.GateHits)
 	}
 
-	// 同键流水销账 → 不命中
+	// Ledger entry with the same key settles it -> no hit
 	ledger := connector.ChangeEvent{
 		SourceType: "mysql", Database: "game", Table: "ledger", Operation: connector.OpInsert,
 		After: contractRow("9001", "memo"), Position: connector.Position{Kind: "gtid", Value: "g2"},
@@ -63,7 +63,7 @@ func TestGateWiringEvaluateAndSweep(t *testing.T) {
 		t.Fatalf("pending = %d, want 0", r.gates.Load().reconcile.PendingCount())
 	}
 
-	// 未销账道具超窗 → Sweep 产出命中并计数
+	// Unsettled item past the window -> Sweep produces a hit and counts it
 	r.consume(item)
 	r.sweepGates(time.Now().UnixMilli() + 61_000)
 	if st := r.Stats(); st.GateHits != 1 {
@@ -104,7 +104,7 @@ func TestGateCEPWiringAndHit(t *testing.T) {
 	if r.gates.Load().cep == nil {
 		t.Fatal("cep gate should be built from config rules")
 	}
-	// 大额单笔突变：事件到达即命中
+	// Large single-event delta: hits as soon as the event arrives
 	big := connector.ChangeEvent{
 		SourceType: "mysql", Database: "game", Table: "items", Operation: connector.OpUpdate,
 		Before: contractRow("junk", 100), After: contractRow("junk", 9000),
@@ -114,7 +114,7 @@ func TestGateCEPWiringAndHit(t *testing.T) {
 	if st := r.Stats(); st.GateHits != 1 {
 		t.Fatalf("gate hits = %d, want 1", st.GateHits)
 	}
-	// Sweep 只做清桶卫生，不产命中
+	// Sweep only does bucket hygiene and produces no hits
 	r.sweepGates(time.Now().UnixMilli() + 60_000)
 	if st := r.Stats(); st.GateHits != 1 {
 		t.Fatalf("gate hits after sweep = %d, want 1", st.GateHits)

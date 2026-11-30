@@ -13,8 +13,10 @@ func readFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-// atomicWrite 写临时文件后 rename 覆盖（同目录，同分区 rename 原子）。
-// 父目录自动创建（位点目录随数据目录声明，不要求预建）。
+// atomicWrite writes a temp file and then renames over the target (same
+// directory, so the same-partition rename is atomic). The parent directory is
+// created automatically (the position directory is declared alongside the
+// data directory and need not pre-exist).
 func atomicWrite(path string, data []byte) error {
 	dir := dirOf(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

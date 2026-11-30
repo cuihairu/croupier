@@ -1,11 +1,13 @@
 package source
 
-// mysql_pump.go 补测：MariaDB GTID 事件的事务 ID 捕获、QueryEvent DDL 提交
-// 边界（GSet 推进 + 暂存冲刷）、rowEvents 的 v1/v2 全事件类型翻译（写/删/
-// 更新成对行像与畸形对跳过）、mustRowJSON 的不可序列化占位兜底、GetEvent
-// 失败在主动停机下的静默收敛。
+// Additional tests for mysql_pump.go: transaction ID capture for MariaDB GTID
+// events, the QueryEvent DDL commit boundary (GSet advance + staged flush),
+// rowEvents v1/v2 translation of all event types (write/delete, paired update
+// row images, and malformed-pair skipping), mustRowJSON's non-serializable
+// placeholder fallback, and GetEvent failure converging silently under a
+// deliberate shutdown.
 //
-// 诚实跳过：无（binlog 事件载荷可内存构造）。
+// Honest skips: none (binlog event payloads can be constructed in memory).
 
 import (
 	"context"
@@ -43,7 +45,8 @@ func TestPumpCapturesMariadbGTID(t *testing.T) {
 }
 
 func TestPumpQueryEventCommitsPendingRows(t *testing.T) {
-	// DDL Query 边界：GSet 推进 + 暂存行事件冲刷（XID 之外的提交路径）
+	// DDL query boundary: GSet advance + staged row event flush (the commit
+	// path other than XID)
 	gset, err := mysql.ParseGTIDSet("mysql", "3e11fa47-71ca-11e1-9e33-c80aa9429562:1-7")
 	require.NoError(t, err)
 
@@ -89,7 +92,8 @@ func TestRowEventsTranslatesAllEventTypes(t *testing.T) {
 		require.Equal(t, OpDelete, evs[0].Op)
 	}
 
-	// 更新成对行像（v1/v2）：pair = e.Rows[i] = [before 像, after 像]
+	// paired update row images (v1/v2): pair = e.Rows[i] = [before image,
+	// after image]
 	for _, v := range []replication.EventType{
 		replication.UPDATE_ROWS_EVENTv1, replication.UPDATE_ROWS_EVENTv2,
 	} {
@@ -105,28 +109,30 @@ func TestRowEventsTranslatesAllEventTypes(t *testing.T) {
 func TestRowEventsSkipsMalformedUpdatePairs(t *testing.T) {
 	s := newTestSource(nil)
 	e := rowsEvent([][]interface{}{
-		{"lonely"},                               // 奇数长度对 → 跳过
-		{"not-slice", 42},                        // 非行像切片 → 跳过
-		{[]interface{}{"o"}, []interface{}{"n"}}, // 合法对
+		{"lonely"},                               // odd-length pair -> skip
+		{"not-slice", 42},                        // non-row-image slice -> skip
+		{[]interface{}{"o"}, []interface{}{"n"}}, // valid pair
 	})
 	evs := s.rowEvents(binlogEvent(replication.UPDATE_ROWS_EVENTv2, e), e)
 	require.Len(t, evs, 1, "malformed pairs must be skipped, good pair kept")
 	require.Equal(t, OpUpdate, evs[0].Op)
 
-	// 非行事件类型 → 空翻译
+	// non-row event type -> empty translation
 	require.Empty(t, s.rowEvents(
 		binlogEvent(replication.ROTATE_EVENT, &replication.RotateEvent{}),
 		e))
 }
 
 func TestMustRowJSONErrorPlaceholder(t *testing.T) {
-	// 不可序列化值 → 占位 JSON，不让单行毒性阻塞整条流
+	// non-serializable value -> placeholder JSON; a single toxic row must not
+	// block the whole stream
 	raw := mustRowJSON([]interface{}{make(chan int)})
 	require.True(t, strings.HasPrefix(string(raw), `{"rowJsonError":`), "got %s", raw)
 }
 
 func TestPumpSilentOnCancelledCtxError(t *testing.T) {
-	// GetEvent 失败 + ctx 已取消 → 静默返回（主动停机不刷错误日志）
+	// GetEvent failure + cancelled ctx -> silent return (a deliberate shutdown
+	// must not spam error logs)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	stream := &blockedEventStream{ctx: ctx}
@@ -144,7 +150,8 @@ func TestPumpSilentOnCancelledCtxError(t *testing.T) {
 	}
 }
 
-// blockedEventStream 模拟被取消打断的复制流读取。
+// blockedEventStream simulates a replication stream read interrupted by
+// cancellation.
 type blockedEventStream struct{ ctx context.Context }
 
 func (b *blockedEventStream) GetEvent(ctx context.Context) (*replication.BinlogEvent, error) {

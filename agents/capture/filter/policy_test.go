@@ -41,21 +41,23 @@ func TestPolicyHeaderValidate(t *testing.T) {
 
 func TestPolicyHeaderNewerThan(t *testing.T) {
 	h := PolicyHeader{Revision: 12}
-	// 严格新于才推进
+	// Only strictly newer advances
 	if !h.NewerThan(11) {
 		t.Fatal("12 should be newer than 11")
 	}
-	// 同 revision = 同一份策略（幂等 no-op）
+	// Same revision = same policy (idempotent no-op)
 	if h.NewerThan(12) {
 		t.Fatal("12 should not be newer than 12")
 	}
-	// 回退旧 revision 拒绝——回滚走「历史内容再发一版」，不认指针回拨
+	// Reject rollback to an older revision — rollback means republishing the
+	// historical content as a new revision, not rewinding the pointer
 	if h.NewerThan(13) {
 		t.Fatal("12 should not be newer than 13")
 	}
 }
 
-// 生命周期闭集枚举（retired 只读留档不再下发）与未知态拒绝。
+// Lifecycle closed-set enumeration (retired stays read-only for records and
+// is no longer delivered) plus rejection of unknown states.
 func TestPolicyStateClosedSet(t *testing.T) {
 	for _, s := range []PolicyState{StateDraft, StatePublished, StateRetired} {
 		if !s.Valid() {

@@ -1,8 +1,9 @@
 package runner
 
-// runner.go 补测：New 装配的 sendAlert/fetchConfig 上行 seam 在连接未就绪
-// 时的兜底分支，以及 newConnector 按数据源类型的选取（legacy mysql /
-// postgres / mongodb / 缺省 mysql）。
+// Extra tests for runner.go: fallback branches of the sendAlert/fetchConfig
+// upstream seams wired by New when the connection is not ready, and
+// newConnector selection by source type (legacy mysql / postgres / mongodb /
+// default mysql).
 
 import (
 	"context"
@@ -28,7 +29,7 @@ func TestFetchConfigWithoutConnFails(t *testing.T) {
 }
 
 func TestNewConnectorSelectsBySourceType(t *testing.T) {
-	// legacy capture.mysql → Provider 桥接收口
+	// legacy capture.mysql → provider bridge seam
 	r := New(testConfig(t, false), nil)
 	_, ok := r.newConnector().(*source.ProviderConnector)
 	require.True(t, ok, "legacy mysql must yield provider connector")
