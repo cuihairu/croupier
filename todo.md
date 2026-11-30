@@ -2816,4 +2816,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 9 [P1] internal/api 第 9 批 Top40 文件翻译（约 470 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit c5d480e0c（i18n: translate internal/api batch 9）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/api/... -count=1 EXIT=0。internal/api 尚余 83 文件。
-- [ ] I18N-DRAIN 批次 10 [P1] 接力：internal/api 剩余 83 文件，按 CJK 注释密度取 Top40（清空该目录还差一批半），同批纪律不变。
+- [x] I18N-DRAIN 批次 10 [P1] internal/api 第 10 批 Top40 文件翻译（约 275 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit e1f3d871b（i18n: translate internal/api batch 10）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/api/... -count=1 EXIT=0。internal/api 尚余 43 文件。
+- [ ] I18N-DRAIN 批次 11 [P1] 接力：internal/api 剩余 43 文件，按 CJK 注释密度取 Top40（含 page/service.go），同批纪律不变；随后扫尾 3 文件。
