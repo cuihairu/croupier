@@ -56,12 +56,12 @@ func FunctionSpecFromContract(contract *model.FunctionContract) spec.FunctionSpe
 		Version:    strings.TrimSpace(contract.Version),
 		Enabled:    contract.Enabled,
 		Deprecated: contract.Deprecated,
-		// D2/T3：执行状态透传（wire json executionState）；存量行空值归一
-		// 为 bound（迁移 DEFAULT 的投影层对应物）。
+		// D2/T3: execution state passthrough (wire json executionState); legacy rows with
+		// empty values normalize to bound (projection-layer counterpart of the migration DEFAULT).
 		ExecutionState: spec.NormalizeExecutionState(contract.ExecutionState),
 		InputSchema:    spec.JSONSchema(normalizeJSONSchema(json.RawMessage(contract.InputSchema))),
 		OutputSchema:   spec.JSONSchema(normalizeJSONSchema(json.RawMessage(contract.OutputSchema))),
-		// 上一次注册的 schema（sync-selectors rename 精确推断用）
+		// Schema from the previous registration (used for sync-selectors rename precise inference)
 		PreviousInputSchema:  spec.JSONSchema(normalizeJSONSchema(json.RawMessage(contract.PrevInputSchema))),
 		PreviousOutputSchema: spec.JSONSchema(normalizeJSONSchema(json.RawMessage(contract.PrevOutputSchema))),
 		Summary:              LocalizedTextFromJSONMap(contract.Summary),
@@ -70,18 +70,18 @@ func FunctionSpecFromContract(contract *model.FunctionContract) spec.FunctionSpe
 		Operation:            strings.TrimSpace(contract.OperationKey),
 		Capability:           spec.CapabilityKind(contract.Capability.String()),
 		Execution:            spec.FunctionExecution(contract.Execution),
-		// TimeoutMs 投影补全：模型列（0016 迁移）早已存在，此前漏投影导致
-		// descriptors API 的 timeoutMs 恒空，UI 侧看不到声明式超时预算。
+		// TimeoutMs projection completion: the model column (0016 migration) existed long
+		// ago, but the missing projection left descriptors API's timeoutMs always empty, hiding the declarative timeout budget from the UI.
 		TimeoutMs:  int(contract.TimeoutMs),
 		Approval:   ApprovalPolicyFromJSONMap(contract.Approval),
 		Risk:       spec.RiskLevel(contract.Risk.String()),
 		Permission: strings.TrimSpace(contract.Permission),
-		// F13：契约诊断（含 schema_breaking_change 告警）透传给 descriptors API
+		// F13: contract diagnostics (including schema_breaking_change warnings) passed through to the descriptors API
 		Diagnostics: DiagnosticsFromJSON(json.RawMessage(contract.Diagnostics)),
 	}
 }
 
-// DiagnosticsFromJSON 解析契约 Diagnostics 列；非法 JSON 返回 nil。
+// DiagnosticsFromJSON parses the contract Diagnostics column; invalid JSON returns nil.
 func DiagnosticsFromJSON(raw json.RawMessage) []spec.Diagnostic {
 	if len(raw) == 0 {
 		return nil

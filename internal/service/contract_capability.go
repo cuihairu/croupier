@@ -20,11 +20,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// backfillInputFromClassification 用既有 unbound 契约（OpenAPI 上传物料）
-// 回补运行时注册入参中缺失的分类字段（D3/T6）：schema/分类以运行时与
-// 上传物料中非空一方为准——运行时 schema 是真实 I/O 契约，OpenAPI 分类
-// （resource/capability/risk/permission/approval）驱动页面生成与风控，
-// 两边谁有值用谁，均空保持空。Summary 回补保证提案标题不退化。
+// backfillInputFromClassification backfills classification fields missing from the runtime
+// registration input using the existing unbound contract (OpenAPI uploaded material) (D3/T6):
+// for schema/classification, whichever of runtime vs uploaded material is non-empty wins —
+// the runtime schema is the real I/O contract; the OpenAPI classification (resource/capability/risk/permission/approval) drives page generation and risk control; take whichever side has a value and keep empty when both are empty. The Summary backfill keeps proposal titles from degrading.
 func backfillInputFromClassification(input *spec.FunctionContractInput, existing *model.FunctionContract) {
 	if input == nil || existing == nil {
 		return
@@ -44,8 +43,8 @@ func backfillInputFromClassification(input *spec.FunctionContractInput, existing
 	if strings.TrimSpace(input.Risk) == "" {
 		input.Risk = existing.Risk.String()
 	}
-	// SDK 重注册路径不携带 timeout（agentv1.FunctionDescriptor 无此字段），
-	// 0 按「未声明」处理：保留 OpenAPI 上传等路径已声明的预算，避免静默清零。
+	// The SDK re-registration path carries no timeout (agentv1.FunctionDescriptor has no such
+	// field), so 0 is treated as "undeclared": keep the budget already declared by paths like OpenAPI upload instead of silently zeroing it.
 	if input.TimeoutMs <= 0 {
 		input.TimeoutMs = int(existing.TimeoutMs)
 	}
@@ -71,9 +70,9 @@ func backfillInputFromClassification(input *spec.FunctionContractInput, existing
 	}
 }
 
-// localizedStringFromJSONMap 从契约行的 Summary/Description JSONMap
-// （LocalizedText 形态）提取展示文案：优先系统默认语言，其次 en-US，
-// 任意非空值兜底。
+// localizedStringFromJSONMap extracts display copy from a contract row's Summary/Description
+// JSONMap (LocalizedText shape): prefer the system default language, then en-US, falling back to
+// any non-empty value.
 func localizedStringFromJSONMap(m datatypes.JSONMap) string {
 	if len(m) == 0 {
 		return ""
@@ -91,9 +90,9 @@ func localizedStringFromJSONMap(m datatypes.JSONMap) string {
 	return ""
 }
 
-// logAutoBindingAudit D3/T6：unbound 契约被运行时注册自动置 bound 时写
-// openapi_source.binding_auto 审计事件；audit 服务未注入或写入失败不影响
-// 注册主流程。
+// logAutoBindingAudit D3/T6: when an unbound contract is automatically flipped to bound by runtime
+// registration, write the openapi_source.binding_auto audit event; an audit service that is not
+// injected, or whose write fails, does not affect the main registration flow.
 func (s *ContractService) logAutoBindingAudit(ctx context.Context, gameID, env, source, functionID string, previous *model.FunctionContract) {
 	if s.auditSvc == nil {
 		return
@@ -114,13 +113,13 @@ func (s *ContractService) logAutoBindingAudit(ctx context.Context, gameID, env, 
 		audit.WithActorID("system", "system", "Contract Rebuild"),
 		audit.WithDetails(details),
 	); err != nil {
-		// 副作用（契约绑定）已完成：呈现缺口而非静默，也不返回 5xx。
+		// The side effect (contract binding) already completed: surface the gap instead of staying silent, and do not return 5xx.
 		s.auditSvc.ReportWriteGap(ctx, audit.EventOpenAPISourceBindingAuto, err)
 	}
 }
 
-// logContractUpdateAudit 在契约更新（非首次注册）时写审计事件；audit 服务
-// 未注入或写入失败不影响注册主流程。
+// logContractUpdateAudit writes an audit event on contract update (not first registration); an
+// audit service that is not injected, or whose write fails, does not affect the main registration flow.
 func (s *ContractService) logContractUpdateAudit(
 	ctx context.Context,
 	gameID, env, source, functionID string,
@@ -149,13 +148,13 @@ func (s *ContractService) logContractUpdateAudit(
 		audit.WithActorID("system", "system", "Contract Rebuild"),
 		audit.WithDetails(details),
 	); err != nil {
-		// 副作用（契约更新）已完成：呈现缺口而非静默，也不返回 5xx。
+		// The side effect (contract update) already completed: surface the gap instead of staying silent, and do not return 5xx.
 		s.auditSvc.ReportWriteGap(ctx, audit.EventFunctionContractUpdated, err)
 	}
 }
 
-// warnBreakingSchemaChanges 将 schema 破坏性变更写入告警中心。
-// AlertID 含变更内容指纹：相同变更不重复告警；修复后再次出现会重新告警。
+// warnBreakingSchemaChanges writes breaking schema changes into the alert center.
+// AlertID carries a fingerprint of the change content: the same change does not alert twice; re-occurrence after a fix alerts again.
 func (s *ContractService) warnBreakingSchemaChanges(
 	ctx context.Context, gameID, env, source, functionID string, findings []schemadiff.Finding,
 ) {
@@ -181,7 +180,7 @@ func (s *ContractService) warnBreakingSchemaChanges(
 	alertID := "schema-diff-" + fmt.Sprintf("%x", sha256.Sum256([]byte(fingerprint)))[:16]
 
 	if existing, err := s.alertModel.FindByAlertID(ctx, alertID); err == nil && existing != nil {
-		return // 相同变更已告警过
+		return // same change has already alerted
 	}
 	message := fmt.Sprintf("函数 %s 的 schema 存在 %d 处破坏性变更（来源 %s）", functionID, len(breaking), source)
 	if err := s.alertModel.Create(ctx, &model.Alert{
@@ -257,8 +256,8 @@ func (s *ContractService) RebuildResourceCapability(ctx context.Context, gameID,
 		return fmt.Errorf("find existing capability semantics: %w", err)
 	}
 	semantics.SourceDigest = computeDigest(contracts)
-	// BUG-031 第三病灶：内容未变的重注册（agent 重连）不得 bump 版本，也不得
-	// 追加语义版本历史行——否则每次重连灌一版历史+一版提案快照。
+	// BUG-031 third lesion: re-registration with unchanged content (agent reconnect) must not bump
+	// the version or append a semantic version history row — otherwise every reconnect pours in one history entry plus one proposal snapshot.
 	changed, err := s.semanticsModel.UpsertSemantics(ctx, semantics)
 	if err != nil {
 		return fmt.Errorf("upsert capability semantics: %w", err)
@@ -601,10 +600,10 @@ func inferIdentityField(sem *model.CapabilitySemantics, contracts []*model.Funct
 		valueType string
 	}
 	candidates := make([]identityCandidate, 0, len(candidateKeys))
-	// 候选三键恒互异，原 duplicate 去重分支为死代码，已删（连带 seen map）：
-	// "id" / resourceKey+"_id" / resourceKey+"Id" 两两比较——后两者同前缀不同
-	// 后缀（"_id" != "Id"）恒不等；resourceKey+"_id"=="id" 需 resourceKey==""
-	//（得 "_id"≠"id"），resourceKey+"Id"=="id" 同理（"Id"≠"id"，大小写不同）。
+	// The three candidate keys are always pairwise distinct; the original duplicate dedup branch was
+	// dead code and has been removed (along with the seen map): comparing "id" / resourceKey+"_id" /
+	// resourceKey+"Id" pairwise — the latter two share the prefix but differ in suffix
+	// ("_id" != "Id") so they never match; resourceKey+"_id"=="id" needs resourceKey=="" (giving "_id" != "id"), and resourceKey+"Id"=="id" likewise ("Id" != "id", different case).
 	for _, key := range candidateKeys {
 		raw, ok := props[key]
 		if !ok {

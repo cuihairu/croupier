@@ -1,5 +1,5 @@
-// 覆盖目标：dispatchExternal 各渠道投递失败（服务端 500 → sender 报错仅记日志）、
-// dispatchInApp 站内信写库失败（数据库已关闭）仅记日志不 panic。
+// Coverage targets: dispatchExternal per-channel delivery failures (server 500 →
+// sender error logged only) and dispatchInApp in-app message write failure (database closed) logged only, no panic.
 package notify_test
 
 import (
@@ -18,8 +18,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// 企业微信/飞书/通用 webhook 三渠道均返回 500：sender 判定失败，
-// Dispatch 只记日志，站内信主流程不受影响。
+// All three channels (WeCom/Feishu/generic webhook) return 500: the sender
+// reports failure, Dispatch only logs, and the in-app message main flow is unaffected.
 func TestDispatchExternalChannelFailuresV9(t *testing.T) {
 	svc, db := setupNotify(t)
 	cs := newCapturedServer(http.StatusInternalServerError)
@@ -40,18 +40,18 @@ func TestDispatchExternalChannelFailuresV9(t *testing.T) {
 		})
 	})
 
-	// 三渠道各收到一次投递请求（服务端 500，但请求已发出）。
+	// Each of the three channels receives one delivery request (server 500, but the request was sent).
 	assert.Len(t, cs.body("/wecom"), 1)
 	assert.Len(t, cs.body("/feishu"), 1)
 	assert.Len(t, cs.body("/hook"), 1)
 
-	// 站内信不受外部渠道失败影响。
+	// In-app messages are unaffected by external channel failures.
 	var count int64
 	require.NoError(t, db.Model(&model.Message{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 }
 
-// 站内信写库失败（连接池已关闭）：仅记 Warn 日志，不 panic。
+// In-app message write failure (connection pool closed): only a Warn log, no panic.
 func TestDispatchInAppCreateFailureV9(t *testing.T) {
 	settings.ResetForTest()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/notify-v9.db"), &gorm.Config{})
@@ -61,7 +61,7 @@ func TestDispatchInAppCreateFailureV9(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	// layered 为 nil：外部渠道跳过，仅站内信路径生效。
+	// layered is nil: external channels are skipped, only the in-app message path is active.
 	svc := notifyservice.New(nil, model.NewMessageModel(db))
 	assert.NotPanics(t, func() {
 		svc.Dispatch(context.Background(), notifyservice.Event{

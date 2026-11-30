@@ -12,8 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// unboundMaterialInput 模拟 T4 上传管线产物：OpenAPI 富分类（resource/
-// capability/risk/permission/approval）+ 文档推导 schema。
+// unboundMaterialInput simulates a T4 upload pipeline artifact: OpenAPI rich
+// classification (resource/capability/risk/permission/approval) + doc-derived
+// schema.
 func unboundMaterialInput(id string) spec.FunctionContractInput {
 	return spec.FunctionContractInput{
 		ID: id, Resource: "player", Capability: "item_query", Execution: "sync",
@@ -27,7 +28,8 @@ func unboundMaterialInput(id string) spec.FunctionContractInput {
 	}
 }
 
-// sdkRegistrationInput 模拟运行时注册：仅函数名 + 真实 schema，无分类标注。
+// sdkRegistrationInput simulates runtime registration: function name + real schema
+// only, with no classification annotations.
 func sdkRegistrationInput(id string) spec.FunctionContractInput {
 	return spec.FunctionContractInput{
 		ID:           id,
@@ -37,9 +39,11 @@ func sdkRegistrationInput(id string) spec.FunctionContractInput {
 	}
 }
 
-// T6/D3 验收：unbound → 注册同名函数 → 自动 bound，且上传物料的富分类
-// （resource/capability/risk/permission/approval）不被稀疏的运行时注册
-// 覆盖丢失；审计事件 openapi_source.binding_auto 落库。
+// T6/D3 acceptance: unbound -> register the same-named function -> automatically
+// bound, and the uploaded material's rich classification
+// (resource/capability/risk/permission/approval) is not lost to the sparse runtime
+// registration overwriting it; the openapi_source.binding_auto audit event is
+// persisted.
 func TestAutoBindUnboundContractOnRuntimeRegistration(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -56,7 +60,8 @@ func TestAutoBindUnboundContractOnRuntimeRegistration(t *testing.T) {
 	stored, err := contractModel.FindByScopeAndFunctionID(ctx, "g-t6", "e-t6", "player.get")
 	require.NoError(t, err)
 	assert.Equal(t, string(spec.ExecutionStateBound), stored.ExecutionState, "运行时注册同名函数自动置 bound")
-	// 分类回补：SDK 未声明的字段保留 OpenAPI 物料值。
+	// Classification backfill: fields not declared by the SDK keep their OpenAPI
+	// material values.
 	assert.Equal(t, "player", stored.ResourceKey)
 	assert.Equal(t, "item_query", stored.Capability.String())
 	assert.Equal(t, "warning", stored.Risk.String())
@@ -70,15 +75,17 @@ func TestAutoBindUnboundContractOnRuntimeRegistration(t *testing.T) {
 	assert.Equal(t, "player.get", records[0].Resource.ID)
 	assert.Equal(t, "openapi", records[0].Details["materialSource"], "审计标注物料来源")
 
-	// 幂等：再次重注册不重复写 binding_auto（已 bound，非翻转）。
+	// Idempotency: re-registering again does not write binding_auto a second time
+	// (already bound, not a flip).
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g-t6", "e-t6", "sdk", sdkRegistrationInput("player.get")))
 	_, total, err = auditStore.List(audit.AuditFilter{EventType: []audit.AuditEventType{audit.EventOpenAPISourceBindingAuto}}, audit.AuditPage{PageSize: 10})
 	require.NoError(t, err)
 	assert.Equal(t, 1, total, "非 unbound→bound 翻转的重注册不重复审计")
 }
 
-// T6 验收：functionId 不匹配不误绑——注册其他函数不触碰既有 unbound 行，
-// 未匹配上传物料的新注册照常写 bound。
+// T6 acceptance: a functionId mismatch does not mis-bind -- registering another
+// function leaves the existing unbound row untouched, and a new registration that
+// matches no uploaded material writes bound as usual.
 func TestAutoBindDoesNotMatchDifferentFunctionID(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -105,7 +112,8 @@ func TestAutoBindDoesNotMatchDifferentFunctionID(t *testing.T) {
 	assert.Zero(t, total, "无匹配翻转时不写 binding_auto")
 }
 
-// T6 验收：运行时声明的字段优先于上传物料（回补只填空缺，不反向覆盖）。
+// T6 acceptance: runtime-declared fields take precedence over the uploaded
+// material (backfill only fills gaps and never overwrites in reverse).
 func TestAutoBindKeepsRuntimeDeclaredFields(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()

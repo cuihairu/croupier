@@ -35,9 +35,11 @@ func normalizeSchemaToJSON(raw json.RawMessage) model.JSON {
 // registration contract. It does not create a second DTO or conversion path.
 type FunctionMetaInput = spec.FunctionContractInput
 
-// timeoutMsToInt32 把归一后的契约预算（int）安全收窄为 int32。
-// 归一层已 clamp [1000, 60000]，这里再设防御上界——收窄转换必须显式
-// 有界（CodeQL go/incorrect-integer-conversion），负值按未声明归零。
+// timeoutMsToInt32 safely narrows the normalized contract budget (int) to int32.
+// The normalizer already clamps to [1000, 60000]; this adds a defensive upper
+// bound -- narrowing conversions must be explicitly bounded (CodeQL
+// go/incorrect-integer-conversion); negative values count as undeclared and become
+// zero.
 func timeoutMsToInt32(v int) int32 {
 	if v < 0 {
 		return 0
@@ -84,19 +86,20 @@ func hasDiagnostic(diags []spec.Diagnostic, target spec.Diagnostic) bool {
 	return false
 }
 
-// mergeSchemaDiffDiagnostics 在契约 upsert 前对比库中现有契约的
-// input/output schema：破坏性变更（F12）作为 Diagnostic 追加到现有
-// diagnostics 之后；无现有契约（首次注册）或非破坏性差异时原样返回。
-// existing 由调用方（rebuildContract）加载传入——T6 自动绑定检测与
-// 本 diff 复用同一查询；返回全部 findings 与是否为更新（供 F13 审计
-// 消费）。
+// mergeSchemaDiffDiagnostics compares the input/output schema of the existing
+// contract in the DB before the contract upsert: breaking changes (F12) are
+// appended as Diagnostics after the existing diagnostics; when there is no existing
+// contract (first registration) or the diff is non-breaking, the input is returned
+// as-is. existing is loaded and passed in by the caller (rebuildContract) -- T6
+// auto-bind detection and this diff reuse the same query; the return value carries
+// all findings plus whether this is an update (consumed by the F13 audit).
 func mergeSchemaDiffDiagnostics(
 	existing *model.FunctionContract,
 	contract *model.FunctionContract,
 	base model.JSON,
 ) (model.JSON, []schemadiff.Finding, bool) {
 	if existing == nil {
-		// 首次注册：无对比对象，跳过 diff
+		// First registration: nothing to compare against, skip the diff
 		return base, nil, false
 	}
 
@@ -107,7 +110,7 @@ func mergeSchemaDiffDiagnostics(
 		return base, findings, true
 	}
 
-	// 现有 diagnostics（数组）之上追加 schema diff 条目
+	// Append schema diff entries on top of the existing diagnostics (array)
 	var diags []interface{}
 	if len(base) > 0 {
 		_ = json.Unmarshal(base, &diags)

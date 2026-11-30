@@ -19,7 +19,7 @@ func ginParamsV9(key, value string) gin.Params {
 	return gin.Params{{Key: key, Value: value}}
 }
 
-// ListProposalDTOs：非法 PageSpec → DTO 转换错误；页面已物化 → PageExists。
+// ListProposalDTOs: invalid PageSpec -> DTO conversion error; page already materialized -> PageExists.
 func TestListProposalDTOsBranchesV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -52,7 +52,7 @@ func TestListProposalDTOsBranchesV9(t *testing.T) {
 	assert.True(t, dtos[0].PageExists)
 }
 
-// Inbox：blocked issue 查询失败与契约列表查询失败分别向上返回错误。
+// Inbox: blocked issue query failure and contract list query failure each return an error upward.
 func TestInboxErrorBranchesV9(t *testing.T) {
 	ctx := context.Background()
 
@@ -74,7 +74,7 @@ func TestInboxErrorBranchesV9(t *testing.T) {
 	})
 }
 
-// AcceptProposal：PageSpec 校验失败（缺 zh-CN 标题/绑定）返回验证错误。
+// AcceptProposal: PageSpec validation failure (missing zh-CN title/bindings) returns a validation error.
 func TestAcceptProposalValidationFailedV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := proposalTestContext()
@@ -90,7 +90,7 @@ func TestAcceptProposalValidationFailedV9(t *testing.T) {
 	assert.ErrorContains(t, err, "validation")
 }
 
-// AcceptAndPublishProposal：非法 PageSpec JSON → 解析错误。
+// AcceptAndPublishProposal: invalid PageSpec JSON -> parse error.
 func TestAcceptAndPublishInvalidPageSpecV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -106,7 +106,7 @@ func TestAcceptAndPublishInvalidPageSpecV9(t *testing.T) {
 	assert.ErrorContains(t, err, "invalid JSON")
 }
 
-// listContractChanges 及其子查询的错误分支。
+// Error branches of listContractChanges and its sub-queries.
 func TestListContractChangesErrorBranchesV9(t *testing.T) {
 	ctx := context.Background()
 
@@ -135,25 +135,25 @@ func TestListContractChangesErrorBranchesV9(t *testing.T) {
 	})
 }
 
-// listContractChanges：排序 comparator（时间相同→Kind→PageKey）与
-// 无 stale 诊断的 published/draft 跳过分支。
+// listContractChanges: the sort comparator (same time -> Kind -> PageKey) and the
+// published/draft skip branches that carry no stale diagnostics.
 func TestListContractChangesSortAndSkipsV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
 	svc := NewProposalService(db)
 	stale := time.Time{}
 
-	// stale published（绑定缺契约快照）。
+	// stale published (binding missing its contract snapshot).
 	require.NoError(t, db.Create(&model.PublishedPageSpec{
 		GameID: "g9", Env: "e9", PageKey: "pb", Version: 1, Active: true, PublishedAt: stale,
 		SpecJSON: `{"pageKey":"pb","type":"operation","bindings":[{"id":"x","functionId":"ghost.fn"}]}`,
 	}).Error)
-	// fresh published（无绑定）→ continue。
+	// fresh published (no bindings) -> continue.
 	require.NoError(t, db.Create(&model.PublishedPageSpec{
 		GameID: "g9", Env: "e9", PageKey: "pfresh", Version: 1, Active: true, PublishedAt: stale,
 		SpecJSON: `{"pageKey":"pfresh","type":"operation","bindings":[]}`,
 	}).Error)
-	// stale drafts（绑定指向不存在的函数）。
+	// stale drafts (bindings pointing at nonexistent functions).
 	require.NoError(t, db.Create(&model.PageSpec{
 		GameID: "g9", Env: "e9", PageKey: "pa", Type: "operation", Status: "draft",
 		SpecJSON: `{"pageKey":"pa","type":"operation","bindings":[{"id":"x","functionId":"ghost.fn"}]}`,
@@ -162,20 +162,20 @@ func TestListContractChangesSortAndSkipsV9(t *testing.T) {
 		GameID: "g9", Env: "e9", PageKey: "pz", Type: "operation", Status: "draft",
 		SpecJSON: `{"pageKey":"pz","type":"operation","bindings":[{"id":"x","functionId":"ghost.fn"}]}`,
 	}).Error)
-	// fresh draft（无绑定）→ continue。
+	// fresh draft (no bindings) -> continue.
 	require.NoError(t, db.Create(&model.PageSpec{
 		GameID: "g9", Env: "e9", PageKey: "pd", Type: "operation", Status: "draft",
 		SpecJSON: `{"pageKey":"pd","type":"operation","bindings":[]}`,
 	}).Error)
-	// 慢机上多行 Create 可能跨秒，UpdatedAt 落入不同秒会绕过
-	// Kind/PageKey tie-breaker，显式统一时间戳锁定同秒排序分支。
-	// published 侧排序键 PublishedAt 已显式为零值，无需拨动。
+	// On slow machines, multi-row Create calls may straddle a second boundary; UpdatedAt landing in
+	// different seconds would bypass the Kind/PageKey tie-breaker, so an explicit uniform timestamp
+	// locks in the same-second sort branch. The published-side sort key PublishedAt is already explicitly zero and needs no adjustment.
 	require.NoError(t, db.Exec("UPDATE page_specs SET updated_at = '2026-01-01 00:00:00' WHERE game_id = 'g9'").Error)
 
 	changes, err := svc.listContractChanges(ctx, "g9", "e9", "")
 	require.NoError(t, err)
 	require.Len(t, changes, 3)
-	// 时间相同：draft < published（Kind），draft 之间按 PageKey 升序。
+	// Same time: draft < published (Kind); drafts order by PageKey ascending.
 	assert.Equal(t, "pa", changes[0].PageKey)
 	assert.Equal(t, "draft", changes[0].Kind)
 	assert.Equal(t, "pz", changes[1].PageKey)
@@ -183,7 +183,7 @@ func TestListContractChangesSortAndSkipsV9(t *testing.T) {
 	assert.Equal(t, "published", changes[2].Kind)
 }
 
-// validateDirectPublishPageSpec：契约查询失败；query 绑定缺 output selectors。
+// validateDirectPublishPageSpec: contract query failure; query binding missing output selectors.
 func TestValidateDirectPublishPageSpecBranchesV9(t *testing.T) {
 	ctx := context.Background()
 
@@ -221,7 +221,7 @@ func TestValidateDirectPublishPageSpecBranchesV9(t *testing.T) {
 	})
 }
 
-// Handler 成功路径：GetContract / GetProposal / Accept / AcceptAndPublish / Reject。
+// Handler success paths: GetContract / GetProposal / Accept / AcceptAndPublish / Reject.
 func TestHandlerSuccessPathsV9(t *testing.T) {
 	ctx := proposalTestContext()
 
@@ -244,7 +244,7 @@ func TestHandlerSuccessPathsV9(t *testing.T) {
 		handler := NewProposalHandler(svc)
 		svc.SetProposalDraftPublisher(acceptAndPublishFallback{db: db})
 
-		// GetProposal 成功。
+		// GetProposal succeeds.
 		page := testProposalPageSpec("resource--player")
 		pageJSON, err := json.Marshal(page)
 		require.NoError(t, err)
@@ -259,14 +259,14 @@ func TestHandlerSuccessPathsV9(t *testing.T) {
 		handler.GetProposal(c)
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		// AcceptProposal 成功。
+		// AcceptProposal succeeds.
 		c, w = newHandlerTestContext(http.MethodPost, "/api/proposals/resource:player/accept")
 		c.Params = ginParamsV9("proposalKey", "resource:player")
 		c.Request = c.Request.WithContext(ctx)
 		handler.AcceptProposal(c)
 		assert.Equal(t, http.StatusOK, w.Code)
 
-		// RejectProposal 成功（新提案）。
+		// RejectProposal succeeds (new proposal).
 		require.NoError(t, svc.proposalModel.UpsertProposal(ctx, &model.PageProposal{
 			GameID: "demo-game", Env: "development", ProposalKey: "resource:reject",
 			PageKey: "resource--reject", PageType: "operation", ResourceKey: "player",
@@ -319,7 +319,7 @@ func TestHandlerSuccessPathsV9(t *testing.T) {
 	})
 }
 
-// ExportAllPages：published 页查询失败分支。
+// ExportAllPages: published page query failure branch.
 func TestExportAllPagesPublishedErrorV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	svc := NewDataExportService(db)

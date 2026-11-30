@@ -14,8 +14,9 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// previewSections 组合页预览用例的统一输入：详情 + 表格两区块，表格依赖详情
-// 的 page_state 联动（与生产提案用例同形态）。
+// previewSections is the shared input for the composite preview cases: a
+// details + table pair, where the table depends on the details section via
+// page_state linkage (same shape as the production proposal cases).
 func previewSections() []CompositeSectionRequest {
 	return []CompositeSectionRequest{
 		{FunctionID: "player.get", View: "fields", Title: "玩家信息"},
@@ -23,8 +24,9 @@ func previewSections() []CompositeSectionRequest {
 	}
 }
 
-// TestBuildCompositePageSpec_NoWrite：预览生成链只读——不产生提案行、
-// 不产生提案版本快照，与「保存→发布」路径的写入副作用完全隔离。
+// TestBuildCompositePageSpec_NoWrite: the preview generation chain is
+// read-only - it produces no proposal rows and no proposal version snapshots,
+// fully isolated from the write side effects of the save -> publish path.
 func TestBuildCompositePageSpec_NoWrite(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -54,9 +56,10 @@ func TestBuildCompositePageSpec_NoWrite(t *testing.T) {
 	assert.Equal(t, versionsBefore, count("page_proposal_versions"), "预览不得写入提案版本快照")
 }
 
-// TestBuildCompositePageSpec_SameAsPersistedProposal：预览产物与保存提案的
-// PageSpec 逐字段一致——编辑器预览消费的 spec 与发布页来自同一份生成链，
-// 不出现「预览一套结构、发布另一套结构」的漂移。
+// TestBuildCompositePageSpec_SameAsPersistedProposal: the preview output is
+// field-by-field identical to the saved proposal's PageSpec - the spec the
+// editor preview consumes and the published page come from the same generation
+// chain, with no drift of "preview one structure, publish another".
 func TestBuildCompositePageSpec_SameAsPersistedProposal(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -76,8 +79,9 @@ func TestBuildCompositePageSpec_SameAsPersistedProposal(t *testing.T) {
 	assert.Len(t, generated.Diagnostics, 0)
 }
 
-// TestBuildCompositePageSpec_Errors：预览路径继承生成链的全部输入校验，
-// 不另设一套宽松规则；每条校验失败都带可定位到输入项的 details。
+// TestBuildCompositePageSpec_Errors: the preview path inherits every input
+// validation of the generation chain instead of a looser set of rules; each
+// validation failure carries details that point at the offending input item.
 func TestBuildCompositePageSpec_Errors(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -101,12 +105,13 @@ func TestBuildCompositePageSpec_Errors(t *testing.T) {
 	assert.Contains(t, requireValidationErrorDetails(t, err)["sections[1].key"], `key "same"`)
 
 	_, _, err = svc.BuildCompositePageSpec(ctx, "g9", "e9", "preview--static", []CompositeSectionRequest{
-		{Static: true, Key: "s"}, // 缺 form.jsonSchema
+		{Static: true, Key: "s"}, // missing form.jsonSchema
 	}, nil)
 	require.ErrorContains(t, err, "requires form.jsonSchema")
 	assert.Contains(t, requireValidationErrorDetails(t, err)["sections[0].form.jsonSchema"], "form.jsonSchema")
 
-	// 全 static 区块无契约可生成：原因落在 sections 而非编造字段路径
+	// An all-static section set has no contract to generate from: the reason lands
+	// on sections rather than a fabricated field path
 	_, _, err = svc.BuildCompositePageSpec(ctx, "g9", "e9", "preview--static-only", []CompositeSectionRequest{
 		{Static: true, Key: "s", Form: &spec.FormPresentationSpec{JSONSchema: spec.JSONSchema(
 			`{"type":"object","properties":{"text":{"type":"string"}}}`)}},
@@ -115,9 +120,9 @@ func TestBuildCompositePageSpec_Errors(t *testing.T) {
 	assert.Contains(t, requireValidationErrorDetails(t, err)["sections"], "no functional section")
 }
 
-// requireValidationErrorDetails 断言生成链输入校验错误是结构化 400
-// （Code=400 + StableCode=validation_failed + 非空 details），返回 details
-// 供字段路径级断言复用。
+// requireValidationErrorDetails asserts the generation chain input validation
+// error is a structured 400 (Code=400 + StableCode=validation_failed + non-empty
+// details) and returns the details for reuse in field-path-level assertions.
 func requireValidationErrorDetails(t *testing.T, err error) map[string]any {
 	t.Helper()
 	var codeErr *errorx.CodeError
@@ -128,9 +133,11 @@ func requireValidationErrorDetails(t *testing.T, err error) map[string]any {
 	return codeErr.Details
 }
 
-// TestBuildCompositePageSpec_StaticAndTemplateSnapshot：预览路径与提案路径
-// 共用 static 区块交错与模板快照透传——常量表单不经生成器，模板快照只作来源
-// 标记，两者在预览产物中保持同一位置与同一内容。
+// TestBuildCompositePageSpec_StaticAndTemplateSnapshot: the preview path and the
+// proposal path share static section interleaving and template snapshot
+// pass-through - constant forms bypass the generator and the template snapshot
+// only marks provenance; both keep the same position and content in the preview
+// output.
 func TestBuildCompositePageSpec_StaticAndTemplateSnapshot(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()

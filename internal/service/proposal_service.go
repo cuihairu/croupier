@@ -17,10 +17,10 @@ type ProposalService struct {
 	contractModel  *model.FunctionContractModel
 	publishedModel *model.PublishedPageSpecModel
 	blockedModel   *model.BlockedProposalIssueModel
-	// 发布分级（T10 扩展）：auto env 下 AcceptProposal 落 draft 后自动
-	// 接续发布。策略与发布回调由 routes 装配时注入（回调形式保持依赖
-	// 单向——ProposalService 不 import api/page）。缺省时 accept 维持
-	// 「只落 draft」现状。
+	// Publish tiering (T10 extension): under auto env, AcceptProposal automatically
+	// continues publishing after dropping the draft. The policy and publish callback
+	// are injected at routes assembly time (the callback form keeps the dependency
+	// one-way — ProposalService does not import api/page). By default accept keeps the "draft only" status quo.
 	publishReviewPolicy func(env string) string
 	autoPublish         func(ctx context.Context, gameID, env, proposalKey string) error
 	publishDraft        ProposalDraftPublisher
@@ -50,10 +50,10 @@ func (s *ProposalService) SetPermissionGuard(guard func(context.Context, string)
 	s.permissionGuard = guard
 }
 
-// SetPublishReviewHooks 注入发布分级策略与 auto 发布回调（镜像
-// versioning.Service.SetPublishReviewHooks）。policy 返回
-// config.PublishReviewAuto/Required；autoPublish 由 routes 绑定 page
-// service（AutoPublishComposite）。
+// SetPublishReviewHooks injects the publish tiering policy and the auto publish
+// callback (mirroring versioning.Service.SetPublishReviewHooks). policy returns
+// config.PublishReviewAuto/Required; autoPublish is bound by routes to the page
+// service (AutoPublishComposite).
 func (s *ProposalService) SetPublishReviewHooks(
 	policy func(env string) string,
 	autoPublish func(ctx context.Context, gameID, env, proposalKey string) error,

@@ -115,17 +115,17 @@ func TestContractService_RebuildContractFromFunctionMeta(t *testing.T) {
 	assert.Equal(t, "sdk", contract.Source)
 }
 
-// 设计债回归（契约写入路径 function_id 未归一 / trim 不对称）：投影层
-// （contract_projection）读取时对 gameID/env/function_id TrimSpace，写入
-// 侧此前裸写 gameID/env/version——注册入参带首尾空白时落库行与投影层
-// 归一不对称，发布链 FindByScopeAndFunctionID 精确匹配落空。修复后写入
-// 前归一：落库值必须已 trimmed，投影层按无空白 scope 能读回同一契约。
+// Design-debt regression (contract write path function_id not normalized / asymmetric trim): the
+// projection layer (contract_projection) TrimSpaces gameID/env/function_id on read, while the write
+// side previously wrote gameID/env/version raw -- when registration inputs carried leading/trailing
+// whitespace, the stored row and the projection layer's normalization were asymmetric and the publish
+// chain's FindByScopeAndFunctionID exact match missed. After the fix, normalize before writing: stored values must already be trimmed, and the projection layer reads back the same contract by whitespace-free scope.
 func TestContractService_RebuildContractTrimsScopeFields(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
 	service := NewContractService(db)
 
-	// 全部 scope 字段带首尾空白注册。
+	// Register with leading/trailing whitespace on every scope field.
 	err := service.RebuildContractFromFunctionMeta(ctx, "  demo-game  ", "  development  ", "sdk", FunctionMetaInput{
 		ID:          "  player.trim  ",
 		Version:     "  1.0.0  ",
@@ -139,7 +139,7 @@ func TestContractService_RebuildContractTrimsScopeFields(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 落库值必须已 trimmed（按无空白值能精确查到该行）。
+	// Stored values must already be trimmed (the row is found exactly by whitespace-free values).
 	var stored model.FunctionContract
 	require.NoError(t, db.Where("function_id = ?", "player.trim").First(&stored).Error)
 	assert.Equal(t, "demo-game", stored.GameID)
@@ -150,14 +150,14 @@ func TestContractService_RebuildContractTrimsScopeFields(t *testing.T) {
 	assert.Equal(t, "trim", stored.OperationKey)
 	assert.Equal(t, "player.trim.invoke", stored.Permission)
 
-	// 库中不得残留任何带空白的 scope 字段行（防止 trim 失效写出带空白行）。
+	// No row with whitespace in scope fields may remain in the DB (guards against trim regression writing padded rows).
 	var paddedCount int64
 	require.NoError(t, db.Model(&model.FunctionContract{}).
 		Where("game_id LIKE ? OR env LIKE ? OR function_id LIKE ?", "% %", "% %", "% %").
 		Count(&paddedCount).Error)
 	assert.Zero(t, paddedCount, "不得存在带空白的 game_id/env/function_id 落库")
 
-	// 投影层按无空白 scope 读回，map key 与 spec.ID 均无空白。
+	// The projection layer reads back by whitespace-free scope; map keys and spec.ID have no whitespace.
 	specs, err := FunctionSpecsByScope(ctx, model.NewFunctionContractModel(db), "demo-game", "development")
 	require.NoError(t, err)
 	require.Contains(t, specs, "player.trim")
@@ -540,8 +540,8 @@ func TestContractService_RebuildProposalsForResourceKeepsUnsafeActionStandalone(
 	var resourcePage spec.PageSpec
 	require.NoError(t, json.Unmarshal(resourceProposal.PageSpec, &resourcePage))
 	require.NotNil(t, resourcePage.Resource)
-	// id(必填 identity) + reason 现以内联表单行操作并入资源页；
-	// 独立 operation 页被回收（CRUD 吞并规则）。
+	// id (the required identity) + reason are now merged into the resource page as inline form row actions;
+	// the standalone operation page is reclaimed (the CRUD absorption rule).
 	require.Len(t, resourcePage.Resource.ListView.RowActions, 1)
 	action := resourcePage.Resource.ListView.RowActions[0]
 	assert.Equal(t, "action.ban", action.BindingID)
@@ -925,9 +925,9 @@ func TestReportSemanticsByQueryFunction(t *testing.T) {
 	assert.Contains(t, result, "report2")
 }
 
-// BUG-031 残留回归：agent 每次重注册 upsert 语义行会刷新 UpdatedAt/ID 等
-// DB 元数据，旧 computeDigest(semantics) 把整结构体（含时间戳）吃进 digest，
-// 内容未变也判「有变化」——线上实测 agent 重启后每提案 +4 版快照。
+// BUG-031 residual regression: each agent re-registration upserts the semantics row and refreshes
+// UpdatedAt/ID and other DB metadata; the old computeDigest(semantics) fed the whole struct
+// (timestamps included) into the digest, judging "changed" even when content was identical -- in production, each agent restart added +4 snapshot versions per proposal.
 func TestSemanticsComparableDigest_StableAcrossRegistrationRefresh(t *testing.T) {
 	base := &model.CapabilitySemantics{
 		GameID: "g", Env: "e", ResourceKey: "player",
@@ -935,7 +935,7 @@ func TestSemanticsComparableDigest_StableAcrossRegistrationRefresh(t *testing.T)
 		Reports: model.JSON(`{"items":[{"functionId":"ops.restart"}],"b":1}`),
 	}
 
-	// 重注册后的回读形态：语义内容等价（jsonb 键序/空白漂移），DB 元数据全变。
+	// The read-back shape after re-registration: semantically equivalent content (jsonb key-order/whitespace drift) with all DB metadata changed.
 	refreshed := &model.CapabilitySemantics{
 		GameID: "g", Env: "e", ResourceKey: "player",
 		Version: 3, IdentityField: "player_id", Source: "sdk_explicit",
@@ -946,7 +946,7 @@ func TestSemanticsComparableDigest_StableAcrossRegistrationRefresh(t *testing.T)
 	refreshed.ID = 99
 	refreshed.CreatedAt = time.Now().Add(-time.Hour)
 
-	// 旧整结构体 digest 确实不稳定（本 bug 的根）：同一内容、不同元数据即不同。
+	// The old whole-struct digest is indeed unstable (the root of this bug): same content with different metadata differs.
 	assert.NotEqual(t, computeDigest(base), computeDigest(refreshed),
 		"old whole-struct digest must be unstable across refresh (documents the residual bug)")
 
@@ -958,8 +958,8 @@ func TestSemanticsComparableDigest_StableAcrossRegistrationRefresh(t *testing.T)
 	assert.NotEqual(t, semanticsComparableDigest(base), semanticsComparableDigest(&changed),
 		"real content change must still be detected")
 
-	// nil（无资源/无语义行）必须仍产出 64 字符稳定 digest（列契约），
-	// 且与全零语义行等价——回归：曾返回空串令无资源提案断言失败。
+	// nil (no resource/no semantics row) must still produce a stable 64-character digest (column contract),
+	// and be equivalent to the all-zero semantics row -- regression: it once returned an empty string and broke the no-resource proposal assertion.
 	nilDigest := semanticsComparableDigest(nil)
 	assert.Len(t, nilDigest, 64)
 	assert.NotEmpty(t, nilDigest)
@@ -979,22 +979,22 @@ func TestSemanticsComparableDigest_IgnoresRowVersion(t *testing.T) {
 }
 
 func TestGeneratedProposalChanged(t *testing.T) {
-	// JSONB 回读归一化回归：page_proposals.page_spec/diagnostics 是 jsonb，
-	// Postgres 会重排键序/去空白——fresh marshal 与 DB 回读的字节永不相等。
-	// digest 必须做 canonical JSON：否则每次重建 guard 恒判「有变化」，
-	// 提案版本快照被灌水（线上实证：单提案累计 261 版、每轮重建 +11 版），
-	// pages 界面出现成堆需人工处理的假性变更。
+	// JSONB read-back normalization regression: page_proposals.page_spec/diagnostics are jsonb,
+	// Postgres reorders keys/strips whitespace -- fresh marshal and DB read-back bytes are never equal.
+	// The digest must use canonical JSON: otherwise every rebuild round the guard reports "changed",
+	// proposal version snapshots get flooded (production evidence: one proposal accumulated 261 versions,
+	// +11 per rebuild round), and the pages UI fills with piles of phantom changes needing manual handling.
 	existingJSONB := &model.PageProposal{
 		PageSpec: model.JSON(`{"b":1,"a":{"y":1,"x":[2,3]}}`),
 	}
 	nextJSONB := &model.PageProposal{
-		// 语义相同、键序/空白不同——jsonb 归一化后的等价形态。
+		// Same semantics, different key order/whitespace -- the equivalent shape after jsonb normalization.
 		PageSpec: model.JSON(`{"a": {"x": [2, 3], "y": 1}, "b": 1}`),
 	}
 	assert.False(t, generatedProposalChanged(existingJSONB, nextJSONB),
 		"semantically identical PageSpec with different key order must not be reported as changed")
 
-	// 语义确实不同时仍必须判变化（canonical 化不能把 guard 变瞎）。
+	// Truly different semantics must still be judged changed (canonicalization must not blind the guard).
 	assert.True(t, generatedProposalChanged(existingJSONB, &model.PageProposal{
 		PageSpec: model.JSON(`{"b":2,"a":{"y":1,"x":[2,3]}}`),
 	}))
@@ -1685,12 +1685,12 @@ func TestContractService_GeneratedProposalUsesTermDictionary(t *testing.T) {
 	require.NoError(t, json.Unmarshal(proposal.PageSpec, &page))
 	assert.Equal(t, "inventory", page.Category.Key)
 
-	// title 没有 summary，回退到 operation 术语
+	// The title has no summary, falling back to the operation term
 	assert.Equal(t, "消耗", page.Title["zh-CN"])
 	assert.Equal(t, "Consume", page.Title["en-US"])
 }
 
-// F12：注册时 schema 破坏性变更写入契约 Diagnostics（不阻断注册）。
+// F12: on registration, a schema breaking change is written into the contract's Diagnostics (registration is not blocked).
 func TestContractService_SchemaBreakingChangeWritesDiagnostics(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -1707,14 +1707,14 @@ func TestContractService_SchemaBreakingChangeWritesDiagnostics(t *testing.T) {
 		InputSchema: `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"}}}`,
 	}
 
-	// 首次注册：无 schema diff 告警
+	// First registration: no schema diff alert
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", base))
 	contract, err := service.GetContract(ctx, "demo-game", "development", "player.ban")
 	require.NoError(t, err)
 	assert.NotContains(t, string(contract.Diagnostics), "schema_breaking_change")
 
-	// 第二次注册：删除 reason 字段 = breaking → Diagnostics 追加告警，
-	// 注册本身仍成功（不阻断）
+	// Second registration: removing the reason field = breaking -> Diagnostics gains an alert,
+	// and registration itself still succeeds (not blocked)
 	breaking := base
 	breaking.InputSchema = `{"type":"object","properties":{"playerId":{"type":"string"}}}`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", breaking))
@@ -1723,7 +1723,7 @@ func TestContractService_SchemaBreakingChangeWritesDiagnostics(t *testing.T) {
 	assert.Contains(t, string(contract.Diagnostics), "schema_breaking_change")
 	assert.Contains(t, string(contract.Diagnostics), "inputSchema$/reason")
 
-	// 兼容性变更（新增可选字段）：不产生告警
+	// Compatible change (new optional field): no alert produced
 	compatible := base
 	compatible.InputSchema = `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"},"level":{"type":"integer"}}}`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", compatible))
@@ -1736,7 +1736,7 @@ func TestContractService_SchemaBreakingChangeWritesDiagnostics(t *testing.T) {
 	assert.Contains(t, props, "level")
 }
 
-// F13：契约更新写 function.contract_updated 审计（含 diff 摘要）；首注不写。
+// F13: contract updates write a function.contract_updated audit (with diff summary); the first registration writes none.
 func TestContractService_ContractUpdateAudit(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -1755,13 +1755,13 @@ func TestContractService_ContractUpdateAudit(t *testing.T) {
 		InputSchema: `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"}}}`,
 	}
 
-	// 首次注册不写 contract_updated
+	// First registration writes no contract_updated
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	records, _, err := store.List(audit.AuditFilter{EventType: []audit.AuditEventType{audit.EventFunctionContractUpdated}}, audit.AuditPage{})
 	require.NoError(t, err)
 	assert.Empty(t, records)
 
-	// 更新且含 breaking：写审计并带 diff 摘要
+	// Update with a breaking change: write an audit with a diff summary
 	meta.InputSchema = `{"type":"object","properties":{"playerId":{"type":"string"}}}`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	records, _, err = store.List(audit.AuditFilter{EventType: []audit.AuditEventType{audit.EventFunctionContractUpdated}}, audit.AuditPage{})
@@ -1772,7 +1772,7 @@ func TestContractService_ContractUpdateAudit(t *testing.T) {
 	breaking := auditBreakList(records[0])
 	assert.NotEmpty(t, breaking)
 
-	// 无 breaking 的更新也写审计（变更事实本身值得记录），但 breaking 为空
+	// Updates without breaking also write an audit (the change fact itself is worth recording), but breaking is empty
 	meta.InputSchema = `{"type":"object","properties":{"playerId":{"type":"string"},"note":{"type":"string"}}}`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	records, _, err = store.List(audit.AuditFilter{EventType: []audit.AuditEventType{audit.EventFunctionContractUpdated}}, audit.AuditPage{})
@@ -1795,7 +1795,7 @@ func auditBreakList(record *audit.AuditRecord) []string {
 	}
 }
 
-// F：schema 破坏性变更写告警中心（去重：相同变更不重复）。
+// F: schema breaking changes write to the alert center (dedup: identical changes are not repeated).
 func TestContractService_SchemaBreakingChangeCreatesAlert(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -1812,19 +1812,19 @@ func TestContractService_SchemaBreakingChangeCreatesAlert(t *testing.T) {
 		InputSchema: `{"type":"object","properties":{"playerId":{"type":"string"},"reason":{"type":"string"}}}`,
 	}
 
-	// 首次注册：无告警
+	// First registration: no alert
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	alerts, _, err := service.alertModel.List(ctx, model.ListAlertsOptions{Source: "contract"})
 	require.NoError(t, err)
 	assert.Empty(t, alerts)
 
-	// 相同 schema 重复注册：仍无告警
+	// Duplicate registration with the same schema: still no alert
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	alerts, _, err = service.alertModel.List(ctx, model.ListAlertsOptions{Source: "contract"})
 	require.NoError(t, err)
 	assert.Empty(t, alerts)
 
-	// breaking：删除 reason 字段 → 告警产生
+	// breaking: removing the reason field -> an alert is produced
 	meta.InputSchema = `{"type":"object","properties":{"playerId":{"type":"string"}}}`
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	alerts, _, err = service.alertModel.List(ctx, model.ListAlertsOptions{Source: "contract"})
@@ -1834,15 +1834,15 @@ func TestContractService_SchemaBreakingChangeCreatesAlert(t *testing.T) {
 	assert.Equal(t, "warning", alerts[0].Level)
 	assert.Contains(t, alerts[0].Message, "player.ban")
 
-	// 相同 breaking 再次注册：指纹相同，不重复告警
+	// Re-registering the same breaking change: same fingerprint, no duplicate alert
 	require.NoError(t, service.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", meta))
 	alerts, _, err = service.alertModel.List(ctx, model.ListAlertsOptions{Source: "contract"})
 	require.NoError(t, err)
 	assert.Len(t, alerts, 1)
 }
 
-// SDK 重注册（input.TimeoutMs=0，descriptor 无此字段）不得清零 OpenAPI
-// 上传路径已声明的预算；显式声明值则覆盖。
+// SDK re-registration (input.TimeoutMs=0, the descriptor lacks this field) must not zero out a budget
+// already declared by the OpenAPI upload path; an explicitly declared value overrides it.
 func TestBackfillInputFromClassification_PreservesDeclaredTimeout(t *testing.T) {
 	existing := &model.FunctionContract{TimeoutMs: 15000}
 

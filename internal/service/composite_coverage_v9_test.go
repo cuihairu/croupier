@@ -15,7 +15,7 @@ func jsonUnmarshalV9(raw []byte, v interface{}) error {
 	return json.Unmarshal(raw, v)
 }
 
-// seedCompositeV9 注册 player.get / order.list 两个契约，供组合页用例复用。
+// seedCompositeV9 registers the player.get / order.list contracts for reuse by composite page test cases.
 func seedCompositeV9(t *testing.T, svc *ContractService, ctx context.Context) {
 	t.Helper()
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "agent-1", spec.FunctionContractInput{
@@ -30,8 +30,8 @@ func seedCompositeV9(t *testing.T, svc *ContractService, ctx context.Context) {
 	}))
 }
 
-// CreateCompositeProposal 校验失败分支：空 pageKey、区块数不足、重复 key、契约缺失、
-// 全空 FunctionID（无法生成）、以及提案写入失败。
+// CreateCompositeProposal validation failure branches: empty pageKey, too few sections, duplicate key,
+// missing contract, all-empty FunctionID (cannot generate), and proposal write failure.
 func TestCreateCompositeProposalValidationBranchesV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -43,7 +43,7 @@ func TestCreateCompositeProposalValidationBranchesV9(t *testing.T) {
 	}, nil)
 	assert.ErrorContains(t, err, "pageKey is required")
 
-	// D1：单区块（单函数）组合页合法——可创建、可发布。
+	// D1: a single-section (single-function) composite page is legal — it can be created and published.
 	single, err := svc.CreateCompositeProposal(ctx, "g9", "e9", "composite--one", []CompositeSectionRequest{
 		{FunctionID: "player.get"},
 	}, nil)
@@ -58,7 +58,7 @@ func TestCreateCompositeProposalValidationBranchesV9(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "composite--one", pubRes.PageKey)
 
-	// 空 FunctionID 区块被跳过：仍剩两个有效区块，可正常生成。
+	// Sections with an empty FunctionID are skipped: two valid sections remain and generation succeeds.
 	proposal, err := svc.CreateCompositeProposal(ctx, "g9", "e9", "composite--skip-empty", []CompositeSectionRequest{
 		{FunctionID: "   "},
 		{FunctionID: "player.get", View: "fields", Title: "玩家信息"},
@@ -68,28 +68,28 @@ func TestCreateCompositeProposalValidationBranchesV9(t *testing.T) {
 	require.NotNil(t, proposal)
 	assert.NotEmpty(t, proposal.ProposalKey)
 
-	// 重复区块 key。
+	// Duplicate section key.
 	_, err = svc.CreateCompositeProposal(ctx, "g9", "e9", "composite--dup", []CompositeSectionRequest{
 		{Key: "k", FunctionID: "player.get"},
 		{Key: "k", FunctionID: "order.list"},
 	}, nil)
 	assert.ErrorContains(t, err, "duplicate section key")
 
-	// 契约不存在。
+	// Contract does not exist.
 	_, err = svc.CreateCompositeProposal(ctx, "g9", "e9", "composite--ghost", []CompositeSectionRequest{
 		{FunctionID: "player.get"},
 		{FunctionID: "ghost.fn"},
 	}, nil)
 	assert.ErrorContains(t, err, "ghost.fn contract not found")
 
-	// 全空 FunctionID → 无有效区块 → 无法生成。
+	// All-empty FunctionID -> no valid sections -> cannot generate.
 	_, err = svc.CreateCompositeProposal(ctx, "g9", "e9", "composite--empty", []CompositeSectionRequest{
 		{FunctionID: " "}, {FunctionID: "  "},
 	}, nil)
 	assert.ErrorContains(t, err, "composite page cannot be generated")
 }
 
-// CreateCompositeProposal：行操作/工具栏按钮请求被转换并写入生成的提案。
+// CreateCompositeProposal: row action/toolbar button requests are converted and written into the generated proposal.
 func TestCreateCompositeProposalWithActionsV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -126,7 +126,7 @@ func TestCreateCompositeProposalWithActionsV9(t *testing.T) {
 	require.NotEmpty(t, page.Composite.Sections)
 }
 
-// CreateCompositeProposal：提案写入失败（触发器阻断 INSERT）。
+// CreateCompositeProposal: proposal write failure (trigger blocks INSERT).
 func TestCreateCompositeProposalUpsertErrorV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -141,8 +141,8 @@ func TestCreateCompositeProposalUpsertErrorV9(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// 常量表单（static）区块：无契约/绑定，编辑器透传 form.jsonSchema；
-// 与绑定区块混合创建 → 发布形状校验通过（static 无 bindingId 合法）。
+// Constant form (static) section: no contract/binding, the editor passes form.jsonSchema through;
+// mixed creation with bound sections -> publish shape validation passes (static without bindingId is legal).
 func TestCreateCompositeProposalWithStaticSectionV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -175,7 +175,7 @@ func TestCreateCompositeProposalWithStaticSectionV9(t *testing.T) {
 	require.NoError(t, jsonUnmarshalV9(proposal.PageSpec, &pageSpec))
 	require.NotNil(t, pageSpec.Composite)
 
-	// static 区块：无 bindingId，schema 保留
+	// static section: no bindingId, schema preserved
 	var staticSec *spec.CompositeSection
 	bindingKeys := map[string]bool{}
 	for i := range pageSpec.Composite.Sections {
@@ -193,21 +193,21 @@ func TestCreateCompositeProposalWithStaticSectionV9(t *testing.T) {
 	require.NotNil(t, staticSec.Form)
 	assert.Contains(t, string(staticSec.Form.JSONSchema), "prod")
 
-	// 每个非 static 区块都有独立 binding；static 区块不在 bindings 中
+	// every non-static section has its own binding; the static section is not among bindings
 	assert.Len(t, bindingKeys, 2)
 	for _, b := range pageSpec.Bindings {
 		assert.False(t, staticSec.Key == b.ID, "static section must not produce a binding")
 	}
 
-	// 发布形状校验：static 无 bindingId 不再报 binding_missing
+	// publish shape validation: static without bindingId no longer reports binding_missing
 	diags := spec.ValidatePublishablePageShape(pageSpec)
 	for _, d := range diags {
 		assert.NotContains(t, d.Code, "binding_missing", "static section must not trigger binding_missing")
 	}
 }
 
-// static 区块按输入流位置交错合并：在首位/中间时不被追加到页尾，
-// 发布 sections 顺序与请求顺序一致（编辑器画布顺序=发布渲染顺序）。
+// static sections are interleaved by their input-stream position: at the start/middle they are not
+// appended to the page tail; published section order matches request order (editor canvas order = publish render order).
 func TestCreateCompositeProposalStaticOrderV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -231,7 +231,7 @@ func TestCreateCompositeProposalStaticOrderV9(t *testing.T) {
 	require.NotNil(t, pageSpec.Composite)
 	require.Len(t, pageSpec.Composite.Sections, 4)
 
-	// 顺序断言：static 在首位、第二个 static 夹在两个生成区块之间
+	// Order assertion: the first static sits in position one and the second static sits between the two generated sections.
 	keys := make([]string, 0, len(pageSpec.Composite.Sections))
 	for _, sec := range pageSpec.Composite.Sections {
 		keys = append(keys, sec.Key)
@@ -239,8 +239,8 @@ func TestCreateCompositeProposalStaticOrderV9(t *testing.T) {
 	assert.Equal(t, []string{"consts", "player.get", "consts2", "order.list"}, keys)
 }
 
-// 显式参数映射（P0）：上游常量表单字段 → 下游表格参数（page_state），
-// 按 target 覆盖自动映射；literal 固定值。
+// Explicit input mapping (P0): upstream constant form field -> downstream table parameter (page_state),
+// overriding automatic mapping by target; literal is a fixed value.
 func TestCreateCompositeProposalWithInputMappingV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -272,7 +272,7 @@ func TestCreateCompositeProposalWithInputMappingV9(t *testing.T) {
 	require.NoError(t, jsonUnmarshalV9(proposal.PageSpec, &pageSpec))
 	require.NotNil(t, pageSpec.Bindings)
 
-	// 找 order.list 的绑定：playerId 参数来源应覆盖为 page_state(consts)/currency
+	// Find the order.list binding: the playerId parameter source should be overridden to page_state(consts)/currency
 	var found bool
 	for _, b := range pageSpec.Bindings {
 		if b.FunctionID != "order.list" || b.Selectors == nil || len(b.Selectors.Input.Assignments) == 0 {

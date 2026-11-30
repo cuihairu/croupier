@@ -17,8 +17,8 @@ import (
 
 // AcceptProposal accepts a proposal and materializes it as a PageSpec draft.
 // Proposals with error-level diagnostics cannot be accepted.
-// 发布分级（T10 扩展）：auto env 下落 draft 成功后自动接续发布；发布
-// 失败不回滚 accept——draft 已在，PublishError 带回前端走人工链。
+// Publish tiering (T10 extension): under auto env, a successful draft drop is
+// automatically followed by publishing; publish failure does not roll back accept — the draft remains, PublishError carries it back to the frontend for the manual flow.
 func (s *ProposalService) AcceptProposal(ctx context.Context, gameID, env, proposalKey string) (ProposalAcceptOutcome, error) {
 	proposal, err := s.proposalModel.FindByScopeAndKey(ctx, gameID, env, proposalKey)
 	if err != nil {
@@ -80,8 +80,8 @@ func (s *ProposalService) AcceptProposal(ctx context.Context, gameID, env, propo
 			CreatedAt:           now,
 			UpdatedAt:           now,
 		}
-		// SetTitle 恒返回 nil（model 层实现为 `b, _ := json.Marshal(
-		// map[string]string)`，无出错路径），原 err 检查为死分支，已删。
+		// SetTitle always returns nil (the model layer implements it as `b, _ := json.Marshal(
+		// map[string]string)`, no error path); the original err check was a dead branch, removed.
 		_ = draft.SetTitle(normalizeLocalizedText(pageSpec.Title))
 		if err := pageModel.Upsert(txCtx, draft); err != nil {
 			return fmt.Errorf("create page draft from proposal: %w", err)
@@ -109,9 +109,9 @@ func (s *ProposalService) AcceptProposal(ctx context.Context, gameID, env, propo
 	return s.autoPublishAfterAccept(ctx, gameID, env, proposalKey)
 }
 
-// autoPublishAfterAccept 在 accept 事务提交后按发布分级接续发布。
-// 未注入钩子或策略非 auto 时维持「只落 draft」现状；auto 发布失败不回滚
-// accept（镜像 versioning.CreateCompositePage 的降级语义）。
+// autoPublishAfterAccept continues publishing per the publish tier after the
+// accept transaction commits. When no hook is injected or the policy is not auto, the "draft only" status quo is kept; an auto publish failure does not roll back
+// accept (mirroring versioning.CreateCompositePage's degradation semantics).
 func (s *ProposalService) autoPublishAfterAccept(ctx context.Context, gameID, env, proposalKey string) (ProposalAcceptOutcome, error) {
 	if s.publishReviewPolicy == nil || s.publishReviewPolicy(env) != config.PublishReviewAuto || s.autoPublish == nil {
 		return ProposalAcceptOutcome{}, nil
@@ -210,7 +210,7 @@ func (s *ProposalService) AcceptAndPublishProposal(ctx context.Context, gameID, 
 			CreatedAt:           now,
 			UpdatedAt:           now,
 		}
-		// 同 AcceptProposal：SetTitle 恒返回 nil，err 检查为死分支，已删。
+		// Same as AcceptProposal: SetTitle always returns nil, the err check was a dead branch, removed.
 		_ = draft.SetTitle(normalizeLocalizedText(pageSpec.Title))
 		if err := pageModel.Upsert(txCtx, draft); err != nil {
 			return fmt.Errorf("create page draft from proposal: %w", err)

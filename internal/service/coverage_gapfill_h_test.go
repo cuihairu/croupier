@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// AcceptProposal：草稿落库（page_specs 写入）被触发器阻断 →
-// "create page draft from proposal" 错误分支。
+// AcceptProposal: the draft persistence (the page_specs write) is blocked by a
+// trigger -> the "create page draft from proposal" error branch.
 func TestAcceptProposal_DraftUpsertBlockedV9H(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := newPublishAuthorizedContext(t, db, "gapfill_publisher")
@@ -26,8 +26,8 @@ func TestAcceptProposal_DraftUpsertBlockedV9H(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, svc.proposalModel.UpsertProposal(ctx, proposal))
 
-	// 只阻断 page_specs 的写入：提案快照（page_proposal_versions）仍可写，
-	// 失败点精确落在 pageModel.Upsert。
+	// Block only the page_specs writes: the proposal snapshot (page_proposal_versions)
+	// stays writable, so the failure lands precisely on pageModel.Upsert.
 	abortWritesV9(t, db, &model.PageSpec{}, "INSERT", "UPDATE")
 
 	_, err = svc.AcceptProposal(ctx, "demo-game", "development", proposal.ProposalKey)
@@ -35,8 +35,9 @@ func TestAcceptProposal_DraftUpsertBlockedV9H(t *testing.T) {
 	assert.Contains(t, err.Error(), "create page draft from proposal")
 }
 
-// AcceptAndPublishProposal：规范化与快照契约共用 TRIM 精确查询，
-// 带空白 function_id 的契约可命中同一行，不再因读写归一漂移失败。
+// AcceptAndPublishProposal: normalization and the snapshot contract share a
+// TRIM-exact query, so a contract with a whitespace-padded function_id can hit the
+// same row and no longer fails due to read/write normalization drift.
 func TestAcceptAndPublish_BuildBindingContractsMissV9H(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := newPublishAuthorizedContext(t, db, "gapfill_contract_publisher")
@@ -55,8 +56,9 @@ func TestAcceptAndPublish_BuildBindingContractsMissV9H(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// CreateCompositeProposal：panic → recover 显式转为错误（nil proposalModel
-// 触发确定性空指针，验证 defer recover 不让 500 空响应逃逸）。
+// CreateCompositeProposal: a panic is explicitly converted into an error via
+// recover (a nil proposalModel triggers a deterministic nil pointer, verifying that
+// the defer recover does not let a 500 empty response escape).
 func TestCreateCompositeProposal_PanicRecoveredV9H(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -66,8 +68,9 @@ func TestCreateCompositeProposal_PanicRecoveredV9H(t *testing.T) {
 		Capability: dbenum.CapabilityCollectionQuery,
 	}).Error)
 
-	// proposalModel 置空：生成链走完后 upsertGeneratedProposal 首个
-	// proposalModel 调用即空指针 panic，由函数顶部 recover 捕获。
+	// proposalModel set to nil: after the generation chain completes, the first
+	// proposalModel call in upsertGeneratedProposal panics with a nil pointer and is
+	// caught by the recover at the top of the function.
 	svc := NewContractService(db)
 	svc.proposalModel = nil
 

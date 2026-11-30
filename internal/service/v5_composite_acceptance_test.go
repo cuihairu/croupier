@@ -16,10 +16,12 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// TestV5CompositeProposalRoundTrip T5.7 验收：V5 特有的 wire 形态（inputAssignments
-// 多段 page_state 路径、row.x 行操作参数、事件 params 表达式原文）通过
-// CreateCompositeProposal → AcceptAndPublishProposal 完整往返，并在
-// PublishedPageSpec 中保持不变——服务端不解释表达式、只透传编译产物（设计 D2）。
+// TestV5CompositeProposalRoundTrip T5.7 acceptance: V5-specific wire shapes
+// (inputAssignments multi-segment page_state paths, row.x row action params,
+// event params verbatim expressions) round-trip through
+// CreateCompositeProposal -> AcceptAndPublishProposal unchanged and stay
+// unchanged in PublishedPageSpec - the server does not interpret expressions,
+// it only passes compiled artifacts through (design D2).
 func TestV5CompositeProposalRoundTrip(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/v5.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -48,7 +50,7 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 	proposalSvc.SetProposalDraftPublisher(acceptAndPublishFallback{db: db})
 	ctx := newPublishAuthorizedContext(t, db, "v5_composite_publisher")
 
-	// 种契约：player.list（表格）+ mail.send（操作表单）
+	// Seed contracts: player.list (table) + mail.send (action form)
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "demo", "prod", "sdk", spec.FunctionContractInput{
 		ID: "player.list", Resource: "player", Capability: "collection_query", Execution: "sync", Enabled: true,
 		InputSchema:  `{"type":"object","properties":{"keyword":{"type":"string"}}}`,
@@ -59,7 +61,7 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 		InputSchema: `{"type":"object","properties":{"playerId":{"type":"string"},"title":{"type":"string"},"keyword":{"type":"string"},"total":{"type":"integer"}},"required":["playerId"]}`,
 	}))
 
-	// 创建组合页提案——包含 V5 wire 形态
+	// Create the composite page proposal - including the V5 wire shapes
 	v5Sections := []CompositeSectionRequest{
 		{
 			Key:        "playerListTable",
@@ -73,8 +75,8 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 					Label:         "发邮件",
 					TargetSection: "mailSendModal",
 					Params: map[string]string{
-						"playerId": "row.uid",      // {{row.uid}} 编译产物
-						"nickname": "row.nickname", // {{row.nickname}} 编译产物
+						"playerId": "row.uid",      // compiled artifact of {{row.uid}}
+						"nickname": "row.nickname", // compiled artifact of {{row.nickname}}
 					},
 				},
 			},
@@ -85,7 +87,7 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 						Kind:   "runBinding",
 						Target: "mailSendForm",
 						Params: map[string]string{
-							"nickname": "{{playerListTable.selectedRow.nickname}}", // V5 表达式原文
+							"nickname": "{{playerListTable.selectedRow.nickname}}", // verbatim V5 expression
 						},
 					},
 				},
@@ -110,7 +112,7 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 			Display:    "dialog",
 			Group:      "mailSendModal",
 			InputAssignments: []CompositeInputAssignmentRequest{
-				// V5 page_state 多段路径（§6 编译规则）：selectedRow / values / data 分支
+				// V5 page_state multi-segment paths (§6 compile rules): selectedRow / values / data branches
 				{Target: "/playerId", Kind: "page_state", Key: "playerListTable", Path: "/selectedRow/uid"},
 				{Target: "/keyword", Kind: "page_state", Key: "filterForm", Path: "/values/keyword"},
 				{Target: "/total", Kind: "page_state", Key: "playerListTable", Path: "/data/total"},
@@ -123,12 +125,12 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 	require.NoError(t, err, "CreateCompositeProposal must accept V5 wire format")
 	require.NotNil(t, proposal)
 
-	// 接受并发布
+	// Accept and publish
 	result, err := proposalSvc.AcceptAndPublishProposal(ctx, "demo", "prod", proposal.ProposalKey)
 	require.NoError(t, err, "AcceptAndPublishProposal must not reject V5 wire format")
 	assert.NotEqual(t, 0, result.DraftRevision, "draft revision should be set")
 
-	// 读取草稿快照，验证 V5 wire 形态完整保留
+	// Read the draft snapshot and verify the V5 wire shapes are fully preserved
 	draft, err := model.NewPageSpecModel(db).
 		FindByScopeAndPageKey(ctx, "demo", "prod", proposal.PageKey)
 	require.NoError(t, err, "draft should exist with isolated publisher")
@@ -146,7 +148,7 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 		bindingByID[b.ID] = b
 	}
 
-	// ---- inputAssignments：多段 page_state 路径保留在绑定 selectors 上 ----
+	// ---- inputAssignments: multi-segment page_state paths are preserved on binding selectors ----
 	form := secMap["mailSendForm"]
 	require.NotEmpty(t, form.BindingID, "dialog form section must reference a binding")
 	formBinding := bindingByID[form.BindingID]
@@ -168,7 +170,7 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 	assert.Equal(t, "literal", string(byTarget["/title"].Source.Kind))
 	assert.JSONEq(t, `"固定标题"`, string(byTarget["/title"].Source.Value))
 
-	// ---- rowActions：row.x 参数保留 ----
+	// ---- rowActions: row.x params are preserved ----
 	table := secMap["playerListTable"]
 	require.NotNil(t, table.Table, "table section must have table spec")
 	require.Len(t, table.Table.RowActions, 1)
@@ -176,15 +178,16 @@ func TestV5CompositeProposalRoundTrip(t *testing.T) {
 	assert.Equal(t, "row.uid", ra.Params["playerId"], "rowAction playerId preserves row.uid")
 	assert.Equal(t, "row.nickname", ra.Params["nickname"], "rowAction nickname preserves row.nickname")
 
-	// ---- 事件绑定：表达式 params 原文保留 ----
+	// ---- event bindings: expression params are preserved verbatim ----
 	require.Len(t, table.Events, 1)
 	ev := table.Events[0]
 	assert.Equal(t, "rowSelected", ev.Event)
 	assert.Equal(t, "{{playerListTable.selectedRow.nickname}}", ev.Action.Params["nickname"],
 		"event params preserve expression string verbatim")
 
-	// ---- sections 顺序：static 区块（filterForm 输入在中间）按输入位置保留，
-	// accept-and-publish 全链路后发布快照顺序与请求一致 ----
+	// ---- section order: static sections (filterForm in the middle of the input)
+	// are kept at their input position; after the full accept-and-publish chain
+	// the published snapshot order matches the request ----
 	order := make([]string, 0, len(pageSpec.Composite.Sections))
 	for _, s := range pageSpec.Composite.Sections {
 		order = append(order, s.Key)

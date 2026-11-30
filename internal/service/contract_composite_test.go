@@ -14,7 +14,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// 复现组合页创建 panic：全模型 sqlite 环境（元数据库形状与生产一致）。
+// Reproduce the composite page creation panic: full-model sqlite environment (meta database shape matches production).
 func TestCreateCompositeProposal_Repro(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta.db"), &gorm.Config{})
 	if err != nil {
@@ -32,7 +32,7 @@ func TestCreateCompositeProposal_Repro(t *testing.T) {
 	svc := NewContractService(db)
 
 	ctx := context.Background()
-	// 种契约（player.get + order.list，形状与线上一致）
+	// Seed contracts (player.get + order.list, shapes matching production)
 	if err := svc.RebuildContractFromFunctionMeta(ctx, "demo_game", "development", "agent-1", spec.FunctionContractInput{ID: "player.get", Resource: "player", Capability: "item_query", Execution: "sync", Enabled: true, InputSchema: `{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`, OutputSchema: `{"type":"object","properties":{"player":{"type":"object"},"gold":{"type":"integer"}}}`}); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestCreateCompositeProposal_Repro(t *testing.T) {
 	}
 }
 
-// 生产路由形态：ctx 注入 per-game DB 覆盖（GameDBMiddleware 路径）。
+// Production routing shape: the ctx carries a per-game DB override (the GameDBMiddleware path).
 func TestCreateCompositeProposal_ScopedCtxRepro(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/scoped.db"), &gorm.Config{})
 	if err != nil {
@@ -92,7 +92,7 @@ func TestCreateCompositeProposal_ScopedCtxRepro(t *testing.T) {
 	}
 }
 
-// TestConvChainAndEvents V3.2：请求动作链/事件绑定 → generator 输入透传。
+// TestConvChainAndEvents V3.2: request action chain/event binding -> generator input pass-through.
 func TestConvChainAndEvents(t *testing.T) {
 	chain := convChain([]ActionStepReq{
 		{Kind: "navigate", Params: map[string]string{"url": "/x"}},
@@ -124,8 +124,8 @@ func TestConvChainAndEvents(t *testing.T) {
 	}
 }
 
-// Group 弹窗分组必须透传到生成 spec：渲染端 openDialog 按 group 聚合
-// dialog 区块（PageRenderer groupOf），service 转换层漏传会让弹窗永远打不开。
+// Group dialog grouping must pass through to the generated spec: the renderer's openDialog gathers
+// dialog sections by group (PageRenderer groupOf); if the service conversion layer drops it, the dialog can never open.
 func TestCreateCompositeProposal_GroupPassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/group.db"), &gorm.Config{})
 	if err != nil {
@@ -170,9 +170,9 @@ func TestCreateCompositeProposal_GroupPassthrough(t *testing.T) {
 	}
 }
 
-// TestCreateCompositeProposal_TabPassthrough V2 页签容器：display=tab 与
-// group/tab 必须透传到生成 spec（fn 区块经生成器、static 区块在 service
-// 手动落位）——渲染端按 group→Tabs、tab→页聚合，漏传会让页签页散落平铺。
+// TestCreateCompositeProposal_TabPassthrough V2 tab container: display=tab and group/tab must
+// pass through to the generated spec (fn sections via the generator, static sections placed
+// manually in the service) -- the renderer aggregates group->Tabs and tab->page; dropping it scatters tab pages flat.
 func TestCreateCompositeProposal_TabPassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/tab.db"), &gorm.Config{})
 	if err != nil {
@@ -242,10 +242,10 @@ func TestCreateCompositeProposal_TabPassthrough(t *testing.T) {
 	}
 }
 
-// TestCreateCompositeProposal_CardTitlePassthrough #94 卡片分组：display=card
-// 与 cardTitle 必须透传到生成 spec（fn 区块经生成器、static 区块在 service
-// 手动落位）——渲染端按 group 聚合进 Card、cardTitle 作卡片标题，漏传会让
-// 卡片组散落平铺或标题回退组名。
+// TestCreateCompositeProposal_CardTitlePassthrough #94 card grouping: display=card and cardTitle
+// must pass through to the generated spec (fn sections via the generator, static sections placed
+// manually in the service) -- the renderer aggregates into Card by group with cardTitle as the card
+// title; dropping it scatters card groups flat or falls the title back to the group name.
 func TestCreateCompositeProposal_CardTitlePassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/card-title.db"), &gorm.Config{})
 	if err != nil {
@@ -309,10 +309,10 @@ func TestCreateCompositeProposal_CardTitlePassthrough(t *testing.T) {
 	}
 }
 
-// TestCreateCompositeProposal_VisibleWhenPassthrough U10 区块级条件显示：
-// visibleWhen 必须透传到生成 spec（fn 区块经生成器、static 区块在 service
-// 手动落位）——渲染端 sectionVisible 按叶子 key+path 求值，漏传会让条件
-// 区块恒显/恒隐。
+// TestCreateCompositeProposal_VisibleWhenPassthrough U10 section-level conditional display:
+// visibleWhen must pass through to the generated spec (fn sections via the generator, static
+// sections placed manually in the service) -- the renderer's sectionVisible evaluates by leaf key+path;
+// dropping it makes conditional sections always visible/hidden.
 func TestCreateCompositeProposal_VisibleWhenPassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/visible-when.db"), &gorm.Config{})
 	if err != nil {
@@ -388,10 +388,10 @@ func TestCreateCompositeProposal_VisibleWhenPassthrough(t *testing.T) {
 	}
 }
 
-// U8 transform 透传：inputAssignments[].transform（default 缺省兜底 /
-// rename 整对象改名）必须落进 binding.Selectors.Input.Assignments 的
-// Source.Transform——漏传会让编辑器编译产出的变换在提案入口被静默丢弃，
-// 执行端（console resolveSelectorValue）永远收不到。
+// U8 transform pass-through: inputAssignments[].transform (default as the fallback when missing /
+// rename to rename the whole object) must land in binding.Selectors.Input.Assignments'
+// Source.Transform -- dropping it silently discards the editor-compiled transforms at the proposal
+// entry, and the executor (console resolveSelectorValue) never receives them.
 func TestCreateCompositeProposal_InputAssignmentTransformPassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/ia-transform.db"), &gorm.Config{})
 	if err != nil {
@@ -444,8 +444,8 @@ func TestCreateCompositeProposal_InputAssignmentTransformPassthrough(t *testing.
 	if err := jsonUnmarshalV9(proposal.PageSpec, &page); err != nil {
 		t.Fatalf("unmarshal pageSpec: %v", err)
 	}
-	// 找 detail 绑定的 selector assignments（按 target 覆盖自动映射）；
-	// 只看 detail——players 的自动映射 /id 无 transform 属正常
+	// Find the detail binding's selector assignments (overriding auto-mapping by target);
+	// only look at detail -- players' auto-mapped /id having no transform is expected
 	var found int
 	for _, b := range page.Bindings {
 		if b.ID != "detail" || b.Selectors == nil {
@@ -479,8 +479,8 @@ func TestCreateCompositeProposal_InputAssignmentTransformPassthrough(t *testing.
 	}
 }
 
-// U11 模板快照透传：componentTemplates（key+digest）原样落进 PageSpec
-// （去重/trim 规范化），空 key 条目被丢弃；nil 不产生字段。
+// U11 template snapshot pass-through: componentTemplates (key+digest) land in PageSpec as-is
+// (dedup/trim normalization); empty-key entries are dropped; nil produces no field.
 func TestCreateCompositeProposal_ComponentTemplatesSnapshot(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/ctpl-snap.db"), &gorm.Config{})
 	if err != nil {
@@ -503,8 +503,8 @@ func TestCreateCompositeProposal_ComponentTemplatesSnapshot(t *testing.T) {
 		{FunctionID: "order.list", View: "table"},
 	}, []spec.ComponentTemplateUsage{
 		{Key: "player.crud", Digest: "d1"},
-		{Key: "  player.crud  ", Digest: "dup"}, // 同 key 去重（保留首个）
-		{Key: "   ", Digest: "x"},               // 空白 key 丢弃
+		{Key: "  player.crud  ", Digest: "dup"}, // dedup by key (keep the first)
+		{Key: "   ", Digest: "x"},               // whitespace key dropped
 		{Key: "mail.quick", Digest: "  d2  "},   // digest trim
 	})
 	if err != nil {
@@ -525,7 +525,7 @@ func TestCreateCompositeProposal_ComponentTemplatesSnapshot(t *testing.T) {
 		t.Fatalf("second usage = %+v", page.ComponentTemplates[1])
 	}
 
-	// nil/空快照不产生字段（存量请求零影响）
+	// nil/empty snapshot produces no field (zero impact on existing requests)
 	proposal2, err := svc.CreateCompositeProposal(ctx, "demo_game", "development", "composite--tpl-none", []CompositeSectionRequest{
 		{FunctionID: "player.get", View: "fields"},
 		{FunctionID: "order.list", View: "table"},
@@ -545,7 +545,7 @@ func TestCreateCompositeProposal_ComponentTemplatesSnapshot(t *testing.T) {
 	}
 }
 
-// 声明式超时契约往返：输入 TimeoutMs → 契约列落库可读（执行层接线依赖）。
+// Declarative timeout contract round-trip: input TimeoutMs -> stored readable in the contract column (the execution layer wiring depends on it).
 func TestContractTimeoutMsRoundTrip(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta.db"), &gorm.Config{})
 	if err != nil {
@@ -565,7 +565,7 @@ func TestContractTimeoutMsRoundTrip(t *testing.T) {
 	}
 	if err := svc.RebuildContractFromFunctionMeta(ctx, "demo", "prod", "openapi", spec.FunctionContractInput{
 		ID: "player.query", Resource: "player", Capability: "item_query", Execution: "sync",
-		Enabled: true, // 未声明 → 0
+		Enabled: true, // not declared -> 0
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -586,10 +586,10 @@ func TestContractTimeoutMsRoundTrip(t *testing.T) {
 		t.Fatalf("undeclared timeout_ms = %d, want 0", without.TimeoutMs)
 	}
 
-	// 再声明（重注册覆盖）：clamp 后的值更新落库
+	// Declare again (re-registration overrides): the clamped value is updated in storage
 	if err := svc.RebuildContractFromFunctionMeta(ctx, "demo", "prod", "openapi", spec.FunctionContractInput{
 		ID: "player.ban", Resource: "player", Capability: "update", Execution: "sync",
-		Enabled: true, TimeoutMs: 300000, // 越界 → 60000
+		Enabled: true, TimeoutMs: 300000, // out of range -> 60000
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -602,7 +602,7 @@ func TestContractTimeoutMsRoundTrip(t *testing.T) {
 	}
 }
 
-// timeoutMsToInt32：收窄转换显式有界（CodeQL go/incorrect-integer-conversion）。
+// timeoutMsToInt32: the narrowing conversion is explicitly bounded (CodeQL go/incorrect-integer-conversion).
 func TestTimeoutMsToInt32Bounds(t *testing.T) {
 	if got := timeoutMsToInt32(-5); got != 0 {
 		t.Fatalf("negative = %d, want 0", got)
@@ -615,10 +615,10 @@ func TestTimeoutMsToInt32Bounds(t *testing.T) {
 	}
 }
 
-// TestCreateCompositeProposal_CascadePolicyPassthrough U9 级联失败策略：
-// cascadePolicy 必须透传到生成 spec（fn 区块经生成器、static 区块在
-// service 落位）——渲染端按策略处理上游 refreshOn 失败，漏传会让下游
-// 回落缺省 pause 且编辑器 round-trip 丢配置。
+// TestCreateCompositeProposal_CascadePolicyPassthrough U9 cascade failure policy:
+// cascadePolicy must pass through to the generated spec (fn sections via the generator, static
+// sections placed in the service) -- the renderer handles upstream refreshOn failures per policy;
+// dropping it makes downstream fall back to the default pause and the editor round-trip lose the config.
 func TestCreateCompositeProposal_CascadePolicyPassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/cascade-policy.db"), &gorm.Config{})
 	if err != nil {
@@ -668,15 +668,15 @@ func TestCreateCompositeProposal_CascadePolicyPassthrough(t *testing.T) {
 	if got := byKey["player.get"].CascadePolicy; got != spec.CascadePolicyKeep {
 		t.Fatalf("fn section cascadePolicy = %q, want keep", got)
 	}
-	// 未声明 → 空（渲染端缺省回退 pause）
+	// Not declared -> empty (the renderer falls back to pause by default)
 	if got := byKey["filter-panel"].CascadePolicy; got != "" {
 		t.Fatalf("static section cascadePolicy = %q, want empty (default pause)", got)
 	}
 }
 
-// TestCreateCompositeProposal_PaginationPassthrough 请求 DTO 的显式分页配置
-// 必须到达生成 spec 的区块 table.pagination——编辑器的服务端分页开关若在此
-// 环节被丢，发布态表格永远拿不到分页配置。
+// TestCreateCompositeProposal_PaginationPassthrough: the request DTO's explicit pagination config
+// must reach the generated spec's section table.pagination -- if the editor's server-side paging
+// switch is dropped at this hop, the published table never gets the pagination config.
 func TestCreateCompositeProposal_PaginationPassthrough(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/pagination.db"), &gorm.Config{})
 	if err != nil {
@@ -728,7 +728,7 @@ func TestCreateCompositeProposal_PaginationPassthrough(t *testing.T) {
 	if pg.DefaultSize != 10 || len(pg.PageSizes) != 3 || pg.PageSizes[2] != 50 {
 		t.Fatalf("pagination detail mismatch: %+v", pg)
 	}
-	// 未配置 → 组合页不推导，保持关闭
+	// Not configured -> the composite page does not derive it and keeps it off
 	if pg := byKey["player.plain"].Table.Pagination; pg != nil {
 		t.Fatalf("unconfigured table must not carry pagination: %+v", pg)
 	}

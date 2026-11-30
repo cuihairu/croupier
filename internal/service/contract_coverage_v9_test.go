@@ -15,10 +15,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// setupTestDBFileV9 与 setupTestDB 相同迁移集，但使用临时文件数据库：
-// 连接池中多个连接共享同一物理库，触发器/表改动对后续查询稳定可见
-// （":memory:" 每个连接是独立库，触发器类用例会随机失效）。
-// synchronous(OFF)：文件库 AutoMigrate 的 fsync 在慢盘上会拖垮包超时。
+// setupTestDBFileV9 has the same migration set as setupTestDB but uses a temporary file database:
+// multiple connections in the pool share one physical database, so trigger/table changes are
+// stably visible to later queries (":memory:" gives each connection its own database and trigger-based cases fail randomly).
+// synchronous(OFF): the file database's AutoMigrate fsync would drag down the package timeout on slow disks.
 func setupTestDBFileV9(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/cov9.db?_pragma=synchronous(OFF)"), &gorm.Config{})
@@ -45,7 +45,7 @@ func setupTestDBFileV9(t *testing.T) *gorm.DB {
 	return db
 }
 
-// tableNameV9 解析 gorm 模型对应的物理表名。
+// tableNameV9 resolves the physical table name for a gorm model.
 func tableNameV9(t *testing.T, db *gorm.DB, mdl interface{}) string {
 	t.Helper()
 	stmt := &gorm.Statement{DB: db}
@@ -53,8 +53,8 @@ func tableNameV9(t *testing.T, db *gorm.DB, mdl interface{}) string {
 	return stmt.Table
 }
 
-// stubTableV9 用只含 id 列的空表替换原表：SELECT 具名列会报
-// "no such column"，用于触发查询错误分支（非 missing-table）。
+// stubTableV9 replaces the original table with an empty table holding only an id column: a SELECT
+// naming specific columns reports "no such column", used to trigger the query error branch (not missing-table).
 func stubTableV9(t *testing.T, db *gorm.DB, mdl interface{}) {
 	t.Helper()
 	table := tableNameV9(t, db, mdl)
@@ -62,7 +62,7 @@ func stubTableV9(t *testing.T, db *gorm.DB, mdl interface{}) {
 	require.NoError(t, db.Exec("CREATE TABLE "+table+" (id integer primary key)").Error)
 }
 
-// abortWritesV9 在表上创建 RAISE(ABORT) 触发器：SELECT 正常、写失败。
+// abortWritesV9 creates a RAISE(ABORT) trigger on a table: SELECTs work, writes fail.
 func abortWritesV9(t *testing.T, db *gorm.DB, mdl interface{}, events ...string) {
 	t.Helper()
 	table := tableNameV9(t, db, mdl)
@@ -73,9 +73,9 @@ func abortWritesV9(t *testing.T, db *gorm.DB, mdl interface{}, events ...string)
 	}
 }
 
-// abortDeletesWhenV9 创建带 WHEN 条件的 DELETE 阻断触发器，
-// 用于只让特定行的硬删除失败（standalone 提案删除路径是 Unscoped DELETE，
-// 只能拦 DELETE 语句；条件里用 OLD 引用被删行）。
+// abortDeletesWhenV9 creates a DELETE blocking trigger with a WHEN condition,
+// used to make only specific rows' hard deletes fail (the standalone proposal delete path is an
+// Unscoped DELETE; only the DELETE statement can be intercepted; the condition references the deleted row via OLD).
 func abortDeletesWhenV9(t *testing.T, db *gorm.DB, mdl interface{}, when string) {
 	t.Helper()
 	table := tableNameV9(t, db, mdl)
@@ -99,7 +99,7 @@ func registerPlayerListV9(t *testing.T, svc *ContractService, ctx context.Contex
 	}))
 }
 
-// WithAlertModel（0% → 注入/链式）与 mustParseRisk 兜底分支。
+// WithAlertModel (0% -> injection/chaining) and mustParseRisk fallback branches.
 func TestWithAlertModelAndMustParseRiskV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	svc := NewContractService(db)
@@ -112,8 +112,8 @@ func TestWithAlertModelAndMustParseRiskV9(t *testing.T) {
 	assert.Equal(t, dbenum.RiskHigh, mustParseRisk("high"))
 }
 
-// 纯函数分支：requiredSchemaFields 非法 JSON、inferCollectionFields nil 契约、
-// convChain 空、pageShapeMatchesType 组合页两分支。
+// Pure function branches: requiredSchemaFields invalid JSON, inferCollectionFields nil contract,
+// empty convChain, and both composite page branches of pageShapeMatchesType.
 func TestPureHelpersV9(t *testing.T) {
 	assert.Nil(t, requiredSchemaFields(map[string]json.RawMessage{"required": json.RawMessage(`[1,2]`)}))
 	assert.Nil(t, requiredSchemaFields(nil))
@@ -132,7 +132,7 @@ func TestPureHelpersV9(t *testing.T) {
 	}))
 }
 
-// inferIdentityField：候选字段非标量（跳过→无候选）与多候选（歧义）分支。
+// inferIdentityField: non-scalar candidate field (skip -> no candidates) and multiple candidates (ambiguous) branches.
 func TestInferIdentityFieldBranchesV9(t *testing.T) {
 	sem := &model.CapabilitySemantics{ResourceKey: "player", CollectionQueryID: 1}
 	contract := &model.FunctionContract{
@@ -155,8 +155,8 @@ func TestInferIdentityFieldBranchesV9(t *testing.T) {
 	assert.Contains(t, string(semAmbiguous.Diagnostics), "resource_identity_ambiguous")
 }
 
-// schema diff：混合 findings（breaking + compatible）→ 非 breaking 条目被 continue 跳过；
-// 同一破坏性变更重复出现 → 告警按指纹去重跳过。
+// schema diff: mixed findings (breaking + compatible) -> non-breaking entries are skipped by continue;
+// the same breaking change reappearing -> the alert is skipped by fingerprint dedup.
 func TestSchemaDiffMixedFindingsAndAlertDedupV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -175,7 +175,7 @@ func TestSchemaDiffMixedFindingsAndAlertDedupV9(t *testing.T) {
 	}
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "sdk", base))
 
-	// v2：删 b（breaking）+ 加 c（compatible）→ 混合 findings + 告警落库。
+	// v2: remove b (breaking) + add c (compatible) -> mixed findings + an alert persisted.
 	v2 := base
 	v2.OutputSchema = `{"type":"object","properties":{"a":{"type":"string"},"c":{"type":"string"}}}`
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "sdk", v2))
@@ -184,23 +184,23 @@ func TestSchemaDiffMixedFindingsAndAlertDedupV9(t *testing.T) {
 	require.NoError(t, db.Model(&model.Alert{}).Count(&alertCount).Error)
 	require.Equal(t, int64(1), alertCount)
 
-	// 回退 v1（删 c → 不同指纹的新告警）。
+	// Fall back to v1 (removing c -> a new alert with a different fingerprint).
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "sdk", base))
 	require.NoError(t, db.Model(&model.Alert{}).Count(&alertCount).Error)
 	require.Equal(t, int64(2), alertCount)
 
-	// 再次 v2：与第一次完全相同的 breaking findings → 命中已有告警，跳过创建。
+	// v2 again: breaking findings exactly identical to the first time -> hits the existing alert, skips creation.
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "sdk", v2))
 	require.NoError(t, db.Model(&model.Alert{}).Count(&alertCount).Error)
 	assert.Equal(t, int64(2), alertCount)
 }
 
-// 告警写入失败只记日志；审计服务写失败同样不影响注册主流程。
+// Alert write failures only log; audit service write failures likewise do not affect the registration main flow.
 func TestWarnAndAuditFailurePathsV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
 
-	// 审计存储指向已关闭的数据库：Log 必失败 → slog.Warn 分支。
+	// The audit store points at a closed database: Log must fail -> the slog.Warn branch.
 	auditStore, err := audit.NewSQLAuditStore(newClosedServiceDB(t))
 	require.NoError(t, err)
 	svc := NewContractService(db).WithAuditService(audit.NewAuditService(auditStore, nil))
@@ -217,13 +217,13 @@ func TestWarnAndAuditFailurePathsV9(t *testing.T) {
 	}
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "sdk", base))
 
-	// 告警插入被触发器阻断：Create 失败 → warn 分支。
+	// Alert insert blocked by a trigger: Create fails -> the warn branch.
 	abortWritesV9(t, db, &model.Alert{}, "INSERT")
 	base.OutputSchema = `{"type":"object","properties":{"y":{"type":"string"}}}`
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g9", "e9", "sdk", base))
 }
 
-// RebuildResourceCapability 各写入/查询错误分支。
+// RebuildResourceCapability's various write/query error branches.
 func TestRebuildResourceCapabilityErrorBranchesV9(t *testing.T) {
 	ctx := context.Background()
 
@@ -279,15 +279,15 @@ func TestRebuildResourceCapabilityErrorBranchesV9(t *testing.T) {
 		registerPlayerListV9(t, svc, ctx, "g9", "e9", "player", "player.list")
 		require.NoError(t, svc.RebuildResourceCapability(ctx, "g9", "e9", "player"))
 		require.NoError(t, svc.contractModel.DeleteByScopeAndFunctionID(ctx, "g9", "e9", "player.list"))
-		// 软删除走 UPDATE：阻断 UPDATE 即可让删除失败。
+		// Soft delete goes through UPDATE: blocking UPDATE makes the deletion fail.
 		abortWritesV9(t, db, &model.CapabilitySemantics{}, "UPDATE")
 		err := svc.RebuildResourceCapability(ctx, "g9", "e9", "player")
 		assert.ErrorContains(t, err, "delete capability semantics")
 	})
 }
 
-// RebuildProposalsForResource：digest 漂移回写、列表错误、提案写入错误、
-// standalone 提案写入错误、resolveBlockedIssue 错误、consumed 回收与回收失败。
+// RebuildProposalsForResource: digest drift write-back, list errors, proposal write errors,
+// standalone proposal write errors, resolveBlockedIssue errors, and consumed reclaim plus reclaim failure.
 func TestRebuildProposalsErrorBranchesV9(t *testing.T) {
 	ctx := context.Background()
 	gameID, env := "g9", "e9"
@@ -338,7 +338,7 @@ func TestRebuildProposalsErrorBranchesV9(t *testing.T) {
 
 	t.Run("resource proposal upsert error", func(t *testing.T) {
 		db, svc := buildResource(t)
-		// 资源页提案已存在：upsert 走 UPDATE；新建场景走 INSERT，两者都阻断。
+		// The resource page proposal already exists: upsert goes through UPDATE; creation goes through INSERT; block both.
 		abortWritesV9(t, db, &model.PageProposal{}, "INSERT", "UPDATE")
 		err := svc.RebuildProposalsForResource(ctx, gameID, env, "player")
 		assert.Error(t, err)
@@ -366,7 +366,7 @@ func TestRebuildProposalsErrorBranchesV9(t *testing.T) {
 
 	t.Run("resolve blocked issue error", func(t *testing.T) {
 		db, svc := buildResource(t)
-		// 预置一条 open 状态的 blocked issue，让 resolve 的 UPDATE 能命中行。
+		// Seed an open blocked issue so the resolve UPDATE can hit a row.
 		require.NoError(t, db.Create(&model.BlockedProposalIssue{
 			GameID: gameID, Env: env, ResourceKey: "player", Status: "open", UpdatedBy: "system",
 		}).Error)
@@ -377,7 +377,7 @@ func TestRebuildProposalsErrorBranchesV9(t *testing.T) {
 
 	t.Run("consumed standalone proposal reclaimed", func(t *testing.T) {
 		_, svc := buildResource(t)
-		// 预置一条遗留 standalone 提案：资源页吞并 player.list 后应被回收。
+		// Seed a stale standalone proposal: it should be reclaimed after the resource page absorbs player.list.
 		require.NoError(t, svc.proposalModel.UpsertProposal(ctx, &model.PageProposal{
 			GameID: gameID, Env: env, ProposalKey: "operation:player.list",
 			PageKey: "operation--player.list", PageType: "operation", ResourceKey: "player",
@@ -397,15 +397,15 @@ func TestRebuildProposalsErrorBranchesV9(t *testing.T) {
 			Quality: "basic", Status: dbenum.ProposalStatusPending,
 			PageSpec: model.JSON(`{"pageKey":"operation--player.list","type":"operation"}`),
 		}))
-		// 仅阻断 standalone 提案行的删除（删除路径已改硬删 DELETE），
-		// 资源页提案的 upsert 不受影响。
+		// Block only the standalone proposal row's deletion (the delete path has changed to a hard-delete DELETE),
+		// the resource page proposal's upsert is unaffected.
 		abortDeletesWhenV9(t, db, &model.PageProposal{}, "OLD.proposal_key = 'operation:player.list'")
 		err := svc.RebuildProposalsForResource(ctx, gameID, env, "player")
 		assert.ErrorContains(t, err, "delete standalone proposal")
 	})
 }
 
-// RebuildProposalForFunction：语义存在（task/report 语义装配）与语义查询错误分支。
+// RebuildProposalForFunction: semantics present (task/report semantics assembly) and semantics query error branches.
 func TestRebuildProposalForFunctionSemanticsBranchesV9(t *testing.T) {
 	ctx := context.Background()
 	gameID, env := "g9", "e9"
@@ -446,7 +446,7 @@ func TestRebuildProposalForFunctionSemanticsBranchesV9(t *testing.T) {
 	})
 }
 
-// RemoveFunctionContract：契约删除、standalone 回收、blocked issue resolve 的失败分支。
+// RemoveFunctionContract: failure branches of contract delete, standalone reclaim, and blocked issue resolve.
 func TestRemoveFunctionContractErrorBranchesV9(t *testing.T) {
 	ctx := context.Background()
 	gameID, env := "g9", "e9"
@@ -468,7 +468,7 @@ func TestRemoveFunctionContractErrorBranchesV9(t *testing.T) {
 
 	t.Run("standalone delete error", func(t *testing.T) {
 		db, svc := seed(t)
-		// 预置 standalone 提案：硬删 DELETE 需命中行才触发 RAISE。
+		// Seed a standalone proposal: a hard-delete DELETE needs to hit a row to fire the RAISE.
 		require.NoError(t, svc.proposalModel.UpsertProposal(ctx, &model.PageProposal{
 			GameID: gameID, Env: env, ProposalKey: "operation:player.list",
 			PageKey: "operation--player.list", PageType: "operation", ResourceKey: "player",
@@ -491,7 +491,7 @@ func TestRemoveFunctionContractErrorBranchesV9(t *testing.T) {
 	})
 }
 
-// upsertGeneratedProposal：空 key 短路、查询已有提案失败、写提案失败、快照失败。
+// upsertGeneratedProposal: empty key short-circuit, find-existing failure, proposal write failure, snapshot failure.
 func TestUpsertGeneratedProposalDirectPathsV9(t *testing.T) {
 	ctx := context.Background()
 
@@ -530,7 +530,7 @@ func TestUpsertGeneratedProposalDirectPathsV9(t *testing.T) {
 	})
 }
 
-// createProposalVersionSnapshot：GetNextVersion 成功但 CreateVersion 失败。
+// createProposalVersionSnapshot: GetNextVersion succeeds but CreateVersion fails.
 func TestCreateProposalVersionSnapshotCreateErrorV9(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()

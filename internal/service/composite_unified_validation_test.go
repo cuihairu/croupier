@@ -1,6 +1,6 @@
-// 统一校验规则回归：提案创建即运行发布级 selector 校验（单一规则源
-// CollectBindingSelectorIssues）——违规前置为 error 诊断并降级 needs_review，
-// 不再「保存看似可发布、accept-and-publish 才 422」。
+// Unified validation rule regression: proposal creation runs publish-level selector
+// validation (single rule source CollectBindingSelectorIssues) — violations are
+// surfaced up front as error diagnostics and downgrade to needs_review, no more "saves as publishable, only to 422 at accept-and-publish".
 package service
 
 import (
@@ -27,8 +27,8 @@ func diagnosticsByCode(proposalDiagnostics []byte) map[string]spec.Diagnostic {
 	return out
 }
 
-// 必填参数被显式映射为非法 source kind → 统一校验在保存期即失败：
-// 质量降级 needs_review + publish_validation_failed 诊断（发布前可见）。
+// A required parameter explicitly mapped to an illegal source kind → unified
+// validation fails at save time: quality downgraded to needs_review + publish_validation_failed diagnostics (visible before publish).
 func TestCreateCompositeProposalPublishValidationDowngradesQuality(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -39,7 +39,7 @@ func TestCreateCompositeProposalPublishValidationDowngradesQuality(t *testing.T)
 		{FunctionID: "player.get", View: "fields", Title: "玩家信息"},
 		{
 			FunctionID: "order.list", View: "table", Title: "订单",
-			// row 来源在无 detail 视图的 query 区块上下文中不合法 →
+			// The row source is illegal in a query block context without a detail view →
 			// ValidateSelector: "source kind not allowed in this context"
 			InputAssignments: []CompositeInputAssignmentRequest{{
 				Target: "/playerId", Kind: "row", Path: "/playerId",
@@ -62,7 +62,7 @@ func TestCreateCompositeProposalPublishValidationDowngradesQuality(t *testing.T)
 	assert.True(t, foundInvalidSource, "诊断必须包含 source kind 违规，实际: %v", issues)
 }
 
-// 显式参数映射补齐必填参数 → 不产生违规、质量不被降级（同一规则源通过）。
+// Explicit parameter mapping fills the required parameter → no violations, quality not downgraded (passes the same rule source).
 func TestCreateCompositeProposalExplicitAssignmentPassesUnifiedCheck(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
@@ -86,7 +86,7 @@ func TestCreateCompositeProposalExplicitAssignmentPassesUnifiedCheck(t *testing.
 		"通过统一校验的提案不应被降级")
 }
 
-// 单一规则源本身：disabled 函数同样在提案创建期暴露。
+// The single rule source itself: disabled functions are surfaced at proposal creation too.
 func TestCollectBindingSelectorIssuesDisabledFunction(t *testing.T) {
 	page := spec.PageSpec{
 		PageKey: "p", Type: spec.PageTypeOperation,

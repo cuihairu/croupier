@@ -25,8 +25,9 @@ func compositeSectionsForReview() []service.CompositeSectionRequest {
 	}
 }
 
-// T10 发布分级：auto 策略下 composite 保存成功后调用 autoPublish，
-// outcome.Published=true；提案本体照常落库。
+// T10 publish grading: under the auto policy, a successful composite save calls
+// autoPublish with outcome.Published=true; the proposal itself is persisted as
+// usual.
 func TestCreateCompositePage_AutoPolicyPublishes(t *testing.T) {
 	db := setupTestDB(t)
 	seedCompositeContractsV9(t, db)
@@ -55,13 +56,15 @@ func TestCreateCompositePage_AutoPolicyPublishes(t *testing.T) {
 	assert.Equal(t, "development", calledWith[1])
 	assert.Equal(t, outcome.Proposal.ProposalKey, calledWith[2])
 
-	// 提案本体照常落库（pending，人工链可追溯）
+	// The proposal itself is persisted as usual (pending, traceable through the
+	// manual chain)
 	stored, err := model.NewPageProposalModel(db).FindByScopeAndKey(ctx, "demo-game", "development", outcome.Proposal.ProposalKey)
 	require.NoError(t, err)
 	assert.Equal(t, dbenum.ProposalStatusPending, stored.Status)
 }
 
-// T10 发布分级：required 策略维持现状——只建提案，autoPublish 不被调用。
+// T10 publish grading: the required policy keeps the status quo -- only a proposal
+// is created and autoPublish is not called.
 func TestCreateCompositePage_RequiredPolicyKeepsManualFlow(t *testing.T) {
 	db := setupTestDB(t)
 	seedCompositeContractsV9(t, db)
@@ -83,8 +86,9 @@ func TestCreateCompositePage_RequiredPolicyKeepsManualFlow(t *testing.T) {
 	assert.False(t, called, "required 策略不应触发自动发布")
 }
 
-// T10 发布分级：auto 发布失败不回滚保存——outcome 带回 PublishError，
-// 提案仍在，CreateCompositePage 本身不报错（前端降级人工链）。
+// T10 publish grading: an auto publish failure does not roll back the save --
+// outcome carries PublishError back, the proposal remains, and CreateCompositePage
+// itself does not error (the frontend degrades to the manual chain).
 func TestCreateCompositePage_AutoPublishErrorKeepsProposal(t *testing.T) {
 	db := setupTestDB(t)
 	seedCompositeContractsV9(t, db)
@@ -107,7 +111,8 @@ func TestCreateCompositePage_AutoPublishErrorKeepsProposal(t *testing.T) {
 	require.NoError(t, err, "提案保留供人工链重试")
 }
 
-// T10 发布分级：hooks 未注入（缺省装配）时保存链维持「只建提案」现状。
+// T10 publish grading: when the hooks are not injected (default wiring), the save
+// chain keeps the "proposal only" status quo.
 func TestCreateCompositePage_WithoutHooksKeepsDefault(t *testing.T) {
 	db := setupTestDB(t)
 	seedCompositeContractsV9(t, db)
@@ -118,9 +123,10 @@ func TestCreateCompositePage_WithoutHooksKeepsDefault(t *testing.T) {
 	assert.Empty(t, outcome.PublishError)
 }
 
-// T10 发布分级：handler 响应契约——auto 成功带 published:true；auto 发布
-// 失败带 publishError（无 published 字段歧义：false）；required 只回
-// published:false 且不带 publishError 字段。
+// T10 publish grading: handler response contract -- auto success carries
+// published:true; an auto publish failure carries publishError (no published field
+// ambiguity: false); required returns only published:false without a publishError
+// field.
 func TestHandler_CreateCompositePage_PublishReviewResponse(t *testing.T) {
 	type respPayload struct {
 		ProposalKey  string `json:"proposalKey"`

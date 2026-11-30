@@ -1,7 +1,7 @@
 package service
 
-// 本文件只做覆盖率补洞（gap-fill）：针对 contract_service.go /
-// proposal_service.go 中尚未覆盖的可达分支补充用例。不修改产品代码。
+// This file only fills coverage holes (gap-fill): it adds cases for reachable branches not yet covered
+// in contract_service.go / proposal_service.go. It does not modify product code.
 
 import (
 	"context"
@@ -20,8 +20,8 @@ import (
 
 // --- helpers ---------------------------------------------------------------
 
-// matchTable 在 gorm:query / gorm:create 等回调触发点解析语句目标表：
-// Query 链中 Statement.Table 可能尚未解析（Scan/Model 延迟 parse）。
+// matchTable resolves a statement's target table at gorm:query / gorm:create callback trigger points:
+// in the Query chain Statement.Table may not be parsed yet (Scan/Model parse lazily).
 func matchTable(tx *gorm.DB, table string) bool {
 	if tx.Statement == nil {
 		return false
@@ -32,7 +32,7 @@ func matchTable(tx *gorm.DB, table string) bool {
 	return tx.Statement.Table == table
 }
 
-// injectWriteFailCallback 让指定表的 gorm 写入（create/update）失败，读放行。
+// injectWriteFailCallback makes gorm writes (create/update) on the given table fail, reads pass through.
 func injectWriteFailCallback(db *gorm.DB, table string) (remove func()) {
 	name := "test.failwrite." + table
 	fail := func(tx *gorm.DB) {
@@ -48,7 +48,7 @@ func injectWriteFailCallback(db *gorm.DB, table string) (remove func()) {
 	}
 }
 
-// injectFailCallback 让指定表的 gorm 语句（增删改查）失败。
+// injectFailCallback makes gorm statements (create/update/query/delete) on the given table fail.
 func injectFailCallback(db *gorm.DB, table string) (remove func()) {
 	name := "test.fail." + table
 	fail := func(tx *gorm.DB) {
@@ -58,7 +58,7 @@ func injectFailCallback(db *gorm.DB, table string) (remove func()) {
 	}
 	_ = db.Callback().Create().Before("gorm:create").Register(name, fail)
 	_ = db.Callback().Update().Before("gorm:update").Register(name, fail)
-	// gorm 的 Scan 走 Row 回调链（非 Query），Find 走 Query 链：两处都拦。
+	// gorm's Scan goes through the Row callback chain (not Query) while Find goes through Query: block both.
 	_ = db.Callback().Query().Before("gorm:query").Register(name, fail)
 	_ = db.Callback().Row().Before("gorm:row").Register(name, fail)
 	_ = db.Callback().Delete().Before("gorm:delete").Register(name, fail)
@@ -87,8 +87,8 @@ func mustPersistProposal(t *testing.T, svc *ProposalService, page spec.PageSpec,
 	}))
 }
 
-// setupPublishableProposal 建立可发布的 operation 提案（action binding +
-// 启用的 mail.send 契约），返回 pageKey。
+// setupPublishableProposal builds a publishable operation proposal (an action binding + an
+// enabled mail.send contract) and returns the pageKey.
 func setupPublishableProposal(t *testing.T, db *gorm.DB, svc *ProposalService, pageKey string) spec.PageSpec {
 	t.Helper()
 	ctx := proposalTestContext()
@@ -126,13 +126,13 @@ func setupPublishableProposal(t *testing.T, db *gorm.DB, svc *ProposalService, p
 
 // --- contract_service.go ---------------------------------------------------
 
-// L971-975: RebuildProposalsForResource digest 变化 + UpsertSemantics 失败。
+// L971-975: RebuildProposalsForResource with a digest change + UpsertSemantics failure.
 func TestRebuildProposalsForResource_UpsertSemanticsError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
 	svc := NewContractService(db)
 
-	// 先正常 rebuild 一次，建立 semantics。
+	// Rebuild normally once first to establish semantics.
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", FunctionMetaInput{
 		ID: "player.list", Version: "1.0.0", Enabled: true,
 		Resource: "player", Operation: "list",
@@ -143,7 +143,7 @@ func TestRebuildProposalsForResource_UpsertSemanticsError(t *testing.T) {
 	require.NoError(t, svc.RebuildResourceCapability(ctx, "demo-game", "development", "player"))
 	require.NoError(t, svc.RebuildProposalsForResource(ctx, "demo-game", "development", "player"))
 
-	// 修改契约使 digest 变化，然后注入 capability_semantics 写失败。
+	// Modify the contract to change the digest, then inject a capability_semantics write failure.
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", FunctionMetaInput{
 		ID: "player.list", Version: "1.1.0", Enabled: true,
 		Resource: "player", Operation: "list",
@@ -159,8 +159,8 @@ func TestRebuildProposalsForResource_UpsertSemanticsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "update semantics digest")
 }
 
-// L1082-1084: GenerateResourcePageProposal 返回 !ok（CollectionQueryID=0）
-// 且 removeResourceProposal 失败。
+// L1082-1084: GenerateResourcePageProposal returns !ok (CollectionQueryID=0)
+// and removeResourceProposal fails.
 func TestUpsertResourceProposal_GenerateNotOKRemoveError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -177,7 +177,7 @@ func TestUpsertResourceProposal_GenerateNotOKRemoveError(t *testing.T) {
 	assert.Contains(t, err.Error(), "delete resource proposal")
 }
 
-// L1085: GenerateResourcePageProposal 返回 !ok 时清空 resource proposal。
+// L1085: GenerateResourcePageProposal returns !ok, clearing the resource proposal.
 func TestUpsertResourceProposal_GenerateNotOK(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -192,16 +192,16 @@ func TestUpsertResourceProposal_GenerateNotOK(t *testing.T) {
 	assert.Empty(t, consumed)
 }
 
-// 说明：upsertResourceProposal 的 ShouldBlockProposal 分支
-// (contract_service.go L1087-1094) 论证不可达——
-// GenerateResourcePageProposal 的诊断 code 集合封闭于
+// Note: the ShouldBlockProposal branch of upsertResourceProposal
+// (contract_service.go L1087-1094) is argued unreachable --
+// the diagnostic code set of GenerateResourcePageProposal is closed over
 // {resource_semantics_missing, identity_missing, collection_query_missing,
 // semantic_conflicts_invalid, semantic_conflict_unresolved,
 // resource_identity_column_missing, resource_action_*,
-// json_schema_generation_subset_*}，而 ShouldBlockProposal 仅对
-// function_id_missing / function_disabled 返回 true，二者不相交。
+// json_schema_generation_subset_*}, while ShouldBlockProposal returns true only for
+// function_id_missing / function_disabled; the two sets are disjoint.
 
-// L1118/L1124: upsertStandaloneProposals 跳过 nil 契约与空 FunctionID。
+// L1118/L1124: upsertStandaloneProposals skips nil contracts and empty FunctionIDs.
 func TestUpsertStandaloneProposals_SkipsNilAndEmptyContracts(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -213,7 +213,7 @@ func TestUpsertStandaloneProposals_SkipsNilAndEmptyContracts(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// L1141-1145: standalone 生成被 error 诊断 block（函数禁用）。
+// L1141-1145: standalone generation is blocked by an error diagnostic (function disabled).
 func TestUpsertStandaloneProposals_BlockedByDisabledFunction(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -238,7 +238,7 @@ func TestUpsertStandaloneProposals_BlockedByDisabledFunction(t *testing.T) {
 	assert.Equal(t, "mail.send", issues[0].FunctionID)
 }
 
-// L1142-1144: standalone block 分支 upsertBlockedIssue 失败。
+// L1142-1144: the standalone block branch's upsertBlockedIssue fails.
 func TestUpsertStandaloneProposals_BlockedUpsertIssueError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -260,7 +260,7 @@ func TestUpsertStandaloneProposals_BlockedUpsertIssueError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L1183: removeStandaloneProposalsForFunction 删除失败。
+// L1183: removeStandaloneProposalsForFunction delete fails.
 func TestRemoveStandaloneProposalsForFunction_DeleteError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -273,7 +273,7 @@ func TestRemoveStandaloneProposalsForFunction_DeleteError(t *testing.T) {
 	assert.Contains(t, err.Error(), "delete standalone proposal")
 }
 
-// L1065-1067: RebuildProposalForFunction 中 upsertGeneratedProposal 失败。
+// L1065-1067: upsertGeneratedProposal inside RebuildProposalForFunction fails.
 func TestRebuildProposalForFunction_UpsertProposalError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -292,7 +292,7 @@ func TestRebuildProposalForFunction_UpsertProposalError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L1477-1479 / L1480-1482: 组合页静态区块 key 缺失 / 重复。
+// L1477-1479 / L1480-1482: composite static section key missing / duplicate.
 func TestCreateCompositeProposal_StaticSectionKeyErrors(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -315,7 +315,7 @@ func TestCreateCompositeProposal_StaticSectionKeyErrors(t *testing.T) {
 
 // --- proposal_service.go ---------------------------------------------------
 
-// L315-317: AcceptProposal 事务内回写提案状态失败。
+// L315-317: AcceptProposal fails to write back the proposal status inside the transaction.
 func TestAcceptProposal_UpdateProposalStatusError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -332,7 +332,7 @@ func TestAcceptProposal_UpdateProposalStatusError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L282-284: AcceptProposal 事务内查找现有 page draft 失败。
+// L282-284: AcceptProposal fails to find the existing page draft inside the transaction.
 func TestAcceptProposal_FindExistingDraftError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -348,8 +348,8 @@ func TestAcceptProposal_FindExistingDraftError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L533-535: createProposalVersionSnapshot 中 json.Marshal(proposal) 失败
-// （Diagnostics 为无效 JSON 落库；hasBlockingDiagnostics 解析失败不拦截）。
+// L533-535: json.Marshal(proposal) inside createProposalVersionSnapshot fails
+// (Diagnostics is stored as invalid JSON; hasBlockingDiagnostics does not block on parse failure).
 func TestAcceptProposal_SnapshotMarshalError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -374,7 +374,7 @@ func TestAcceptProposal_SnapshotMarshalError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L328-330: AcceptProposal 写 page version 失败。
+// L328-330: AcceptProposal fails to write the page version.
 func TestAcceptProposal_UpsertVersionError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -389,14 +389,14 @@ func TestAcceptProposal_UpsertVersionError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// 说明：AcceptAndPublishProposal 的 buildBindingContracts 失败分支
-// (proposal_service.go L363-365) 论证不可达——
-// validateDirectPublishPageSpec 前置运行 CollectBindingSelectorIssues，
-// 其对缺失/禁用函数分别报 "bound function contract does not exist" /
-// "bound function is disabled"，任何能让 buildBindingContracts 失败的
-// 输入都会先被该校验拒绝（422），不会进入事务前的快照构建。
+// Note: the buildBindingContracts failure branch of AcceptAndPublishProposal
+// (proposal_service.go L363-365) is argued unreachable --
+// validateDirectPublishPageSpec runs CollectBindingSelectorIssues up front; it reports
+// "bound function contract does not exist" / "bound function is disabled" for missing/disabled
+// functions respectively, so any input that could fail buildBindingContracts
+// is rejected (422) by that validation first and never reaches the pre-transaction snapshot build.
 
-// L388-390: AcceptAndPublishProposal 事务内查找 page draft 失败。
+// L388-390: AcceptAndPublishProposal fails to find the page draft inside the transaction.
 func TestAcceptAndPublishProposal_FindDraftError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -410,7 +410,7 @@ func TestAcceptAndPublishProposal_FindDraftError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L395-397: AcceptAndPublishProposal GetNextVersion 失败。
+// L395-397: AcceptAndPublishProposal GetNextVersion fails.
 func TestAcceptAndPublishProposal_NextVersionError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -424,7 +424,7 @@ func TestAcceptAndPublishProposal_NextVersionError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L402-404: AcceptAndPublishProposal 提案快照失败。
+// L402-404: AcceptAndPublishProposal proposal snapshot fails.
 func TestAcceptAndPublishProposal_SnapshotError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -438,7 +438,7 @@ func TestAcceptAndPublishProposal_SnapshotError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L432-434: AcceptAndPublishProposal DeactivatePage 失败。
+// L432-434: AcceptAndPublishProposal DeactivatePage fails.
 func TestAcceptAndPublishProposal_DeactivateError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -453,7 +453,7 @@ func TestAcceptAndPublishProposal_DeactivateError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L451-453: AcceptAndPublishProposal 发布快照 Create 失败。
+// L451-453: AcceptAndPublishProposal published snapshot Create fails.
 func TestAcceptAndPublishProposal_PublishedCreateError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -462,7 +462,7 @@ func TestAcceptAndPublishProposal_PublishedCreateError(t *testing.T) {
 
 	page := setupPublishableProposal(t, db, svc, "operation--mail-pub5")
 
-	// DeactivatePage 是 UPDATE；Create 是 INSERT：只对 create 失败。
+	// DeactivatePage is an UPDATE; Create is an INSERT: fail only on create.
 	name := "test.fail.published.create"
 	_ = db.Callback().Create().Before("gorm:create").Register(name, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "published_page_specs" {
@@ -474,7 +474,7 @@ func TestAcceptAndPublishProposal_PublishedCreateError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L454-456: AcceptAndPublishProposal page draft upsert 失败。
+// L454-456: AcceptAndPublishProposal page draft upsert fails.
 func TestAcceptAndPublishProposal_DraftUpsertError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -483,7 +483,7 @@ func TestAcceptAndPublishProposal_DraftUpsertError(t *testing.T) {
 
 	page := setupPublishableProposal(t, db, svc, "operation--mail-pub6")
 
-	// 查询放行，仅对 page_specs 的写入失败。
+	// Queries pass through; only writes to page_specs fail.
 	name := "test.fail.pages.create"
 	_ = db.Callback().Create().Before("gorm:create").Register(name, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "page_specs" {
@@ -496,7 +496,7 @@ func TestAcceptAndPublishProposal_DraftUpsertError(t *testing.T) {
 	assert.Contains(t, err.Error(), "create page draft from proposal")
 }
 
-// L467-469: AcceptAndPublishProposal 写发布版本失败。
+// L467-469: AcceptAndPublishProposal fails to write the published version.
 func TestAcceptAndPublishProposal_VersionUpsertError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -505,7 +505,7 @@ func TestAcceptAndPublishProposal_VersionUpsertError(t *testing.T) {
 
 	page := setupPublishableProposal(t, db, svc, "operation--mail-pub7")
 
-	// GetNextVersion 是 SELECT（放行），仅对 page_versions 的写入失败。
+	// GetNextVersion is a SELECT (passes through); only writes to page_versions fail.
 	name := "test.fail.pageversions.create"
 	_ = db.Callback().Create().Before("gorm:create").Register(name, func(tx *gorm.DB) {
 		if tx.Statement != nil && tx.Statement.Table == "page_versions" {
@@ -518,8 +518,8 @@ func TestAcceptAndPublishProposal_VersionUpsertError(t *testing.T) {
 	assert.Contains(t, err.Error(), "create page published version from proposal")
 }
 
-// L1272-1274: upsertGeneratedProposal 中 json.Marshal(PageSpec) 失败
-// （generated.PageSpec 携带无效 JSONSchema RawMessage）。
+// L1272-1274: json.Marshal(PageSpec) inside upsertGeneratedProposal fails
+// (generated.PageSpec carries an invalid JSONSchema RawMessage).
 func TestUpsertGeneratedProposal_MarshalError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -540,7 +540,7 @@ func TestUpsertGeneratedProposal_MarshalError(t *testing.T) {
 	assert.Contains(t, err.Error(), "marshal generated page spec")
 }
 
-// L652-654: listContractChanges 中 publishedContractChanges 失败（非缺表错误）。
+// L652-654: publishedContractChanges inside listContractChanges fails (a non missing-table error).
 func TestListContractChanges_PublishedQueryError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -552,7 +552,7 @@ func TestListContractChanges_PublishedQueryError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L656-658: listContractChanges 中 draftContractChanges 失败。
+// L656-658: draftContractChanges inside listContractChanges fails.
 func TestListContractChanges_DraftQueryError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -564,7 +564,7 @@ func TestListContractChanges_DraftQueryError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L664-666: listContractChanges 排序中 Kind 不同、时间相同的分支。
+// L664-666: listContractChanges sort branch where Kind differs at equal times.
 func TestListContractChanges_SortKindTieBreaker(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -573,7 +573,7 @@ func TestListContractChanges_SortKindTieBreaker(t *testing.T) {
 	now := "2024-01-01 00:00:00+00:00"
 	publishedAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	// published stale：绑定函数不存在。
+	// published stale: the bound function does not exist.
 	pub := &model.PublishedPageSpec{
 		GameID: "demo-game", Env: "development", PageKey: "resource--pub", Version: 1,
 		SpecJSON:    `{"pageKey":"resource--pub","type":"operation","bindings":[{"id":"b1","functionId":"gone.fn","usage":"action","execution":{"mode":"sync"}}]}`,
@@ -583,7 +583,7 @@ func TestListContractChanges_SortKindTieBreaker(t *testing.T) {
 	}
 	require.NoError(t, model.NewPublishedPageSpecModel(db).Create(ctx, pub))
 
-	// draft stale：绑定函数不存在。
+	// draft stale: the bound function does not exist.
 	draft := &model.PageSpec{
 		GameID: "demo-game", Env: "development", PageKey: "resource--draft",
 		Type: "operation", Status: "draft", DraftRevision: 1,
@@ -592,28 +592,28 @@ func TestListContractChanges_SortKindTieBreaker(t *testing.T) {
 	require.NoError(t, draft.SetTitle(map[string]string{"zh-CN": "草稿"}))
 	require.NoError(t, model.NewPageSpecModel(db).Upsert(ctx, draft))
 
-	// 强制两个 UpdatedAt/PublishedAt 相同。
+	// Force both UpdatedAt/PublishedAt to be equal.
 	require.NoError(t, db.Exec("UPDATE published_page_specs SET published_at = ? WHERE page_key = ?", now, "resource--pub").Error)
 	require.NoError(t, db.Exec("UPDATE page_specs SET updated_at = ? WHERE page_key = ?", now, "resource--draft").Error)
 
 	changes, err := svc.listContractChanges(ctx, "demo-game", "development", "")
 	require.NoError(t, err)
 	require.Len(t, changes, 2)
-	// draft < published（字母序），时间相同时按 Kind 排序。
+	// draft < published (alphabetical); with equal times, sort by Kind.
 	assert.Equal(t, "draft", changes[0].Kind)
 	assert.Equal(t, "published", changes[1].Kind)
 }
 
-// L1115-1122: upsertResourceProposal 的 ShouldBlockProposal 阻断分支，经
-// shouldBlockResourceProposal 接缝注入 true 驱动（resource 生成器诊断 code
-// 与阻断清单不相交、生产不可达，论证见 contract_service.go 注释）。
+// L1115-1122: upsertResourceProposal's ShouldBlockProposal blocking branch, driven by
+// injecting true through the shouldBlockResourceProposal seam (the resource generator's
+// diagnostic codes are disjoint from the block list and unreachable in production; see the contract_service.go note).
 func TestUpsertResourceProposal_ShouldBlockViaSeam(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
 	svc := NewContractService(db)
 
-	// 构造可生成 resource 页面的契约与语义（同 RebuildProposalsForResource
-	// 成功用例：collection_query + identityField=id）。
+	// Build contracts and semantics that can generate a resource page (same as the
+	// RebuildProposalsForResource success case: collection_query + identityField=id).
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "demo-game", "development", "sdk", FunctionMetaInput{
 		ID: "player.list", Version: "1.0.0", Enabled: true,
 		Resource: "player", Operation: "list",
@@ -637,8 +637,8 @@ func TestUpsertResourceProposal_ShouldBlockViaSeam(t *testing.T) {
 	assert.Empty(t, consumed)
 }
 
-// L1122/L1125: 阻断分支内 removeResourceProposal / upsertBlockedIssue 的
-// 错误传播（seam 注入 true 后以写失败回调驱动）。
+// L1122/L1125: error propagation of removeResourceProposal / upsertBlockedIssue inside
+// the blocking branch (driven by write-failure callbacks after the seam injects true).
 func TestUpsertResourceProposal_ShouldBlockErrorsViaSeam(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -661,21 +661,21 @@ func TestUpsertResourceProposal_ShouldBlockErrorsViaSeam(t *testing.T) {
 	shouldBlockResourceProposal = func(diags []spec.Diagnostic) bool { return true }
 	t.Cleanup(func() { shouldBlockResourceProposal = orig })
 
-	// removeResourceProposal 失败（page_proposals 删除被拒）。
+	// removeResourceProposal fails (the page_proposals delete is rejected).
 	removeDel := injectFailCallback(db, "page_proposals")
 	_, err = svc.upsertResourceProposal(ctx, "demo-game", "development", sem, contracts)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "delete resource proposal")
 	removeDel()
 
-	// 先无注入跑一次：resolveBlockedIssue 会把 RebuildResourceCapability
-	// 遗留的 open issue 关闭，使下一次 removeResourceProposal 全链成功。
+	// Run once without injection first: resolveBlockedIssue closes the open issue left
+	// behind by RebuildResourceCapability, so the next removeResourceProposal succeeds fully.
 	_, err = svc.upsertResourceProposal(ctx, "demo-game", "development", sem, contracts)
 	require.NoError(t, err)
 
-	// upsertBlockedIssue 失败：只拦 Create 链——removeResourceProposal 内的
-	// resolveBlockedIssue 走 Update 关闭上一轮创建的 open issue（放行），
-	// upsertBlockedIssue 走 First(NotFound)→Create（被拒），精确命中该分支。
+	// upsertBlockedIssue fails: block only the Create chain -- the resolveBlockedIssue inside
+	// removeResourceProposal goes through Update to close the open issue created in the previous
+	// round (passes), while upsertBlockedIssue goes First(NotFound)->Create (rejected), hitting exactly this branch.
 	name := "test.failcreate.blocked_proposal_issues"
 	failCreate := func(tx *gorm.DB) {
 		if matchTable(tx, "blocked_proposal_issues") {

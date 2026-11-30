@@ -10,8 +10,9 @@ import (
 	"gorm.io/datatypes"
 )
 
-// HasBlockingDiagnostics 包装层：nil 提案不拦截；error 级诊断拦截；
-// 仅 warn 不拦截；无效 JSON 不拦截（沿用 hasBlockingDiagnostics 语义）。
+// HasBlockingDiagnostics wrapper: nil proposals do not block; error-level
+// diagnostics block; warn-only does not block; invalid JSON does not block
+// (reusing the hasBlockingDiagnostics semantics).
 func TestHasBlockingDiagnosticsProposalWrapper(t *testing.T) {
 	assert.False(t, HasBlockingDiagnostics(nil))
 
@@ -28,8 +29,9 @@ func TestHasBlockingDiagnosticsProposalWrapper(t *testing.T) {
 	assert.False(t, HasBlockingDiagnostics(empty))
 }
 
-// localizedStringFromJSONMap：空 map 空串；zh-CN 优先于 en-US；空白值跳过；
-// 任意非空 locale 兜底；非字符串值忽略。
+// localizedStringFromJSONMap: an empty map yields an empty string; zh-CN takes
+// precedence over en-US; blank values are skipped; any non-empty locale is used as
+// a fallback; non-string values are ignored.
 func TestLocalizedStringFromJSONMap(t *testing.T) {
 	assert.Equal(t, "", localizedStringFromJSONMap(datatypes.JSONMap{}))
 
@@ -39,32 +41,33 @@ func TestLocalizedStringFromJSONMap(t *testing.T) {
 	enOnly := datatypes.JSONMap{"en-US": "Players"}
 	assert.Equal(t, "Players", localizedStringFromJSONMap(enOnly))
 
-	// zh-CN 只有空白 → 落到 en-US
+	// zh-CN blank only -> falls back to en-US
 	blankZh := datatypes.JSONMap{"zh-CN": "   ", "en-US": "Players"}
 	assert.Equal(t, "Players", localizedStringFromJSONMap(blankZh))
 
-	// 非预设 locale：任意非空字符串兜底
+	// Non-preset locale: any non-empty string is used as a fallback
 	other := datatypes.JSONMap{"ja-JP": "プレイヤー", "count": 3.0}
 	assert.Equal(t, "プレイヤー", localizedStringFromJSONMap(other))
 
-	// 全部非字符串 → 空串
+	// All non-string values -> empty string
 	nonString := datatypes.JSONMap{"count": 3.0}
 	assert.Equal(t, "", localizedStringFromJSONMap(nonString))
 }
 
-// CreateUnboundContract 入口守卫与失败分支：空 functionId 拒绝、契约
-// schema 携带表现层字段拒绝、find 查询失败包装错误（不落库）。
+// CreateUnboundContract entry guards and failure branches: an empty functionId is
+// rejected, a contract schema carrying presentation fields is rejected, and a
+// failed find query wraps the error (nothing is persisted).
 func TestCreateUnboundContractGuards(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	ctx := context.Background()
 	service := NewContractService(db)
 
-	// 空 functionId
+	// Empty functionId
 	created, err := service.CreateUnboundContract(ctx, "g-u1", "e-u1", "openapi", unboundMaterialInput("  "))
 	require.Error(t, err)
 	assert.False(t, created)
 
-	// schema 携带禁止的表现层字段 → rebuildContract 拒绝
+	// Schema carrying forbidden presentation fields -> rebuildContract rejects
 	bad := unboundMaterialInput("player.bad")
 	bad.InputSchema = `{"type":"object","x-menu":"Players"}`
 	created, err = service.CreateUnboundContract(ctx, "g-u1", "e-u1", "openapi", bad)
@@ -72,7 +75,7 @@ func TestCreateUnboundContractGuards(t *testing.T) {
 	assert.ErrorContains(t, err, "forbidden presentation field")
 	assert.False(t, created)
 
-	// find 查询失败（连接关闭）→ 包装错误
+	// find query failure (connection closed) -> wrapped error
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())

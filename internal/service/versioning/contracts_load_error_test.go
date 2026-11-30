@@ -1,10 +1,13 @@
 package versioning
 
-// 设计债回归测试：contractsForPage 循环内对契约查询错误一律 continue，契约
-// 表故障被静默吞成「无契约」且恒返 nil error，调用方（GetChangeChain /
-// functionSpecsByID / regenerateStandaloneProposal）的错误检查沦为死代码。
-// 已定案修法：ErrRecordNotFound 视为契约缺失的正常业务态跳过；其他错误包装
-// 为 "load contract %s" 传播。
+// Design-debt regression tests: contractsForPage used to continue past any
+// contract query error inside its loop, so a contract table failure was
+// silently swallowed into "no contracts" and always returned a nil error,
+// turning the callers' error checks (GetChangeChain /
+// functionSpecsByID / regenerateStandaloneProposal) into dead code.
+// Decided fix: ErrRecordNotFound is treated as the normal business state of a
+// missing contract and skipped; other errors are wrapped as "load contract %s"
+// and propagated.
 
 import (
 	"context"
@@ -21,8 +24,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// 契约查询报错（非 NotFound，这里用 DropTable 注入表故障）时错误必须传播，
-// 且错误信息定位到具体的 functionID。
+// When a contract query errors (non-NotFound; a table failure is injected here
+// via DropTable), the error must propagate, and the message must point at the
+// specific functionID.
 func TestContractsForPage_QueryErrorPropagates(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
@@ -40,7 +44,8 @@ func TestContractsForPage_QueryErrorPropagates(t *testing.T) {
 	assert.NotContains(t, strings.ToLower(err.Error()), "not found", "表故障不得被误判为契约缺失")
 }
 
-// 契约缺失（gorm.ErrRecordNotFound）是正常业务态：跳过该 binding，不报错。
+// A missing contract (gorm.ErrRecordNotFound) is a normal business state: skip
+// that binding without an error.
 func TestContractsForPage_NotFoundSkipsSilently(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
@@ -55,8 +60,9 @@ func TestContractsForPage_NotFoundSkipsSilently(t *testing.T) {
 	assert.Empty(t, contracts)
 }
 
-// GetChangeChain：页面存在但契约表故障 → "list contracts" 包装传播，
-// 不得静默返回空契约链（否则表故障被掩盖成「无函数变更」）。
+// GetChangeChain: the page exists but the contract table is broken ->
+// "list contracts" is wrapped and propagated; it must not silently return an
+// empty chain (otherwise the table failure is masked as "no function changes").
 func TestGetChangeChain_ContractQueryErrorPropagates(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
@@ -69,7 +75,8 @@ func TestGetChangeChain_ContractQueryErrorPropagates(t *testing.T) {
 		},
 	}
 	require.NoError(t, createVersioningTestPage(db, "demo-game", "development", page))
-	// GetChangeChain 先查 page 后查契约，page 表保留、仅契约表故障。
+	// GetChangeChain queries the page first, then contracts; the page table is kept
+	// and only the contract table is broken.
 	require.NoError(t, db.Migrator().DropTable("function_contracts"))
 
 	chain, err := svc.GetChangeChain(context.Background(), &GetChangeChainRequest{
@@ -83,7 +90,7 @@ func TestGetChangeChain_ContractQueryErrorPropagates(t *testing.T) {
 	assert.Contains(t, err.Error(), "load contract player.ban")
 }
 
-// functionSpecsByID：contractsForPage 的错误原样传播到调用方。
+// functionSpecsByID: the error from contractsForPage propagates verbatim to the caller.
 func TestFunctionSpecsByID_ContractQueryErrorPropagates(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
@@ -100,9 +107,11 @@ func TestFunctionSpecsByID_ContractQueryErrorPropagates(t *testing.T) {
 	assert.Contains(t, err.Error(), "load contract fn1")
 }
 
-// regenerateStandaloneProposal：主契约查询成功后，functionSpecsByID 内的
-// 契约查询故障必须中断重新生成——用 Before("gorm:query") 按 functionID
-// 定点注错，保证主契约（player.ban）可查而次要 binding（boom-fn）故障。
+// regenerateStandaloneProposal: after the main contract query succeeds, a
+// contract query failure inside functionSpecsByID must abort regeneration -
+// inject a targeted error keyed on functionID via Before("gorm:query"), so the
+// main contract (player.ban) stays queryable while the secondary binding
+// (boom-fn) fails.
 func TestRegenerateStandaloneProposal_ContractQueryErrorAborts(t *testing.T) {
 	db := setupTestDB(t)
 	svc := NewService(db)
@@ -122,8 +131,9 @@ func TestRegenerateStandaloneProposal_ContractQueryErrorAborts(t *testing.T) {
 		if tx.Statement == nil || tx.Statement.Table != "function_contracts" {
 			return
 		}
-		// Statement.Vars 在 gorm:query 的 BuildQuerySQL 阶段才填充，故必须
-		// 用 After 钩子按参数定点覆盖错误（Before 阶段 Vars 恒空）。
+		// Statement.Vars is only populated at the BuildQuerySQL stage of gorm:query,
+		// so an After hook must be used to override the error keyed on the params
+		// (at the Before stage Vars is always empty).
 		for _, v := range tx.Statement.Vars {
 			if s, ok := v.(string); ok && s == "boom-fn" {
 				tx.Error = errors.New("injected contract query failure")

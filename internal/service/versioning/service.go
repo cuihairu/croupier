@@ -23,9 +23,10 @@ type Service struct {
 	pageModel            *model.PageSpecModel
 	publishedModel       *model.PublishedPageSpecModel
 	pageVersionModel     *model.PageVersionModel
-	// T10 发布分级：策略与 auto 发布回调由 routes 装配时注入（回调形式
-	// 保持依赖单向——versioning 不 import api/page）。缺省时保存链维持
-	// 「只建提案」现状。
+	// T10 publish grading: the policy and auto publish callbacks are injected when
+	// routes are wired (the callback form keeps dependencies one-directional --
+	// versioning does not import api/page). Without them the save chain keeps the
+	// "proposal only" status quo.
 	publishReviewPolicy func(env string) string
 	autoPublish         func(ctx context.Context, gameID, env, proposalKey string) error
 	publishDraft        VersionDraftPublisher
@@ -57,9 +58,9 @@ func NewService(db *gorm.DB) *Service {
 	}
 }
 
-// SetPublishReviewHooks 注入发布分级策略与 auto 发布回调（T10/D5）。
-// policy 返回 config.PublishReviewAuto/Required；autoPublish 由 routes
-// 绑定 page service（AutoPublishComposite）。
+// SetPublishReviewHooks injects the publish grading policy and the auto publish
+// callback (T10/D5). policy returns config.PublishReviewAuto/Required; autoPublish
+// is bound by routes to the page service (AutoPublishComposite).
 func (s *Service) SetPublishReviewHooks(
 	policy func(env string) string,
 	autoPublish func(ctx context.Context, gameID, env, proposalKey string) error,
@@ -97,10 +98,12 @@ func actorFromContext(ctx context.Context) string {
 
 func (s *Service) withTransaction(ctx context.Context, fn func(context.Context) error) error {
 	db := dbctx.Resolve(ctx, s.db)
-	// 文件型 sqlite 高负载下，deferred 事务读→写升级会撞上并发写锁：
-	// 升级死锁规避路径不经过 busy_handler，SQLITE_BUSY 立即返回（E2E
-	// safe-auto-merge 在 CI 上实证 0.1ms 内 500）。事务回滚后 fn 的全部
-	// 副作用作废，短暂退避重试安全。
+	// Under high load on file-backed sqlite, a deferred transaction's read->write
+	// upgrade collides with concurrent write locks: the upgrade deadlock-avoidance
+	// path bypasses busy_handler and SQLITE_BUSY returns immediately (proven on CI
+	// by the E2E safe-auto-merge case 500ing within 0.1ms). Once the transaction
+	// rolls back, all of fn's side effects are void, so a short backoff retry is
+	// safe.
 	const maxAttempts = 5
 	for attempt := 1; ; attempt++ {
 		err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

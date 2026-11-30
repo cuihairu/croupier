@@ -53,7 +53,7 @@ func (s *ContractService) RebuildProposalsForResource(ctx context.Context, gameI
 
 	if semantics.SourceDigest != newDigest {
 		semantics.SourceDigest = newDigest
-		// 源契约 digest 已变（真实内容变化路径），changed 结果无需另行处理。
+		// The source contract digest changed (the real content-change path); the changed result needs no further handling.
 		if _, err := s.semanticsModel.UpsertSemantics(ctx, semantics); err != nil {
 			return fmt.Errorf("update semantics digest: %w", err)
 		}
@@ -116,9 +116,9 @@ func (s *ContractService) RebuildProposalForFunction(ctx context.Context, gameID
 		}
 		return fmt.Errorf("find function contract %s: %w", functionID, err)
 	}
-	// FindByScopeAndFunctionID 用 gorm First 实现：err==nil 时恒返回非 nil
-	// 指针（未命中走上方 ErrRecordNotFound 分支），原 contract==nil 防御
-	// 分支为死代码，已删。
+	// FindByScopeAndFunctionID is implemented with gorm First: whenever err==nil it always returns a non-nil
+	// pointer (a miss takes the ErrRecordNotFound branch above), so the old contract==nil defensive
+	// branch was dead code and has been removed.
 	if isCRUDCapability(contract.Capability.String()) && strings.TrimSpace(contract.ResourceKey) != "" {
 		return nil
 	}
@@ -152,10 +152,10 @@ func (s *ContractService) RebuildProposalForFunction(ctx context.Context, gameID
 	return s.resolveBlockedIssue(ctx, gameID, env, contract.ResourceKey, contract.FunctionID)
 }
 
-// shouldBlockResourceProposal 是 generator.ShouldBlockProposal 的包级接缝：
-// 生产恒为真实实现，测试注入 true 驱动 upsertResourceProposal 的阻断分支
-// （该分支的不可达论证见调用处注释——resource 生成器诊断 code 与阻断
-// 清单不相交；主生成器两处调用点可达、无需接缝）。
+// shouldBlockResourceProposal is the package-level seam for generator.ShouldBlockProposal:
+// production always uses the real implementation; tests inject true to drive upsertResourceProposal's
+// blocking branch (for the unreachability argument of that branch see the note at the call site --
+// the resource generator's diagnostic codes are disjoint from the block list; the main generator's two call sites are reachable and need no seam).
 var shouldBlockResourceProposal = generator.ShouldBlockProposal
 
 func (s *ContractService) upsertResourceProposal(
@@ -174,15 +174,15 @@ func (s *ContractService) upsertResourceProposal(
 		}
 		return map[string]struct{}{}, nil
 	}
-	// 不可达论证（C 类）：ShouldBlockProposal 仅对 code ∈ {function_id_missing,
-	// function_disabled} 的 Error 诊断返回 true，而这两个 code 只由主生成器
-	// 的 assessBaseCandidate（generator.go）产生；GenerateResourcePageProposal
-	// 的诊断来源（assessResourceSemantics / schemaSubsetDiagnostics /
-	// buildInlineResourceActions / validateGeneratedResourceViews）的 code 集合
-	// 与阻断清单不相交，故此分支生产恒 false，经 shouldBlockResourceProposal
-	// 接缝测试驱动。保留原因：阻断机制是发布安全防线，resource 生成器未来
-	// 新增 Error 诊断时该路径即被激活，删除会静默放行本应阻断的提案；
-	// generator 的 code 常量为跨包隐式契约，无编译期保护，不宜按死分支删除。
+	// Unreachability argument (class C): ShouldBlockProposal returns true only for Error diagnostics
+	// with code in {function_id_missing, function_disabled}, and these two codes are produced only
+	// by the main generator's assessBaseCandidate (generator.go); the diagnostic sources of
+	// GenerateResourcePageProposal (assessResourceSemantics / schemaSubsetDiagnostics /
+	// buildInlineResourceActions / validateGeneratedResourceViews) have code sets disjoint from
+	// the block list, so this branch is always false in production and is exercised through the
+	// shouldBlockResourceProposal seam in tests. Reason to keep it: the blocking mechanism is a publish
+	// safety line; if the resource generator gains new Error diagnostics this path activates, and
+	// deleting it would silently let through proposals that should be blocked; the generator's code constants are a cross-package implicit contract with no compile-time protection, so it should not be deleted as a dead branch.
 	if shouldBlockResourceProposal(generated.Diagnostics) {
 		if err := s.removeResourceProposal(ctx, gameID, env, semantics.ResourceKey); err != nil {
 			return nil, err
@@ -420,17 +420,17 @@ func generatedProposalChanged(existing *model.PageProposal, next *model.PageProp
 	return proposalComparableDigest(existing) != proposalComparableDigest(next)
 }
 
-// semanticsComparableDigest 只对语义的**稳定内容**做 digest，唯一实现下沉在
-// model.CapabilitySemantics.StableContentDigest（model 层 UpsertSemantics 的
-// 内容变更判定必须与 proposal 的 SemanticsDigest 同源，两份投影必然漂移）。
-// 历史：BUG-031 两段——先修「整结构体吃 gorm 时间戳」，再修「行 Version 被
-// 无条件自增又被投影吃进」（线上 resource 提案每次 agent 重连 +3 版，
-// FunctionDigest/PageSpec 恒等、仅 SemanticsDigest 变），最终收敛为模型层
-// 单一稳定内容投影，且 UpsertSemantics 内容未变时不再 bump Version。
+// semanticsComparableDigest digests only the semantics' stable content; the single implementation
+// lives in model.CapabilitySemantics.StableContentDigest (the model layer's UpsertSemantics
+// content-change decision must share the same source as the proposal's SemanticsDigest, or the
+// two projections inevitably drift). History: BUG-031 in two parts -- first fix "the whole struct
+// feeding gorm timestamps into the digest", then fix "the row Version being unconditionally
+// incremented and fed into the projection" (in production, resource proposals gained +3 versions
+// per agent reconnect with FunctionDigest/PageSpec identical and only SemanticsDigest changing); it finally converged to a single model-layer stable content projection, and UpsertSemantics no longer bumps Version when content is unchanged.
 func semanticsComparableDigest(semantics *model.CapabilitySemantics) string {
-	// nil（无资源/无语义行）与全零语义投影等价：digest 保持 64 字符非空
-	// （PageProposal.SemanticsDigest 的列契约），且与「空语义行」不可区分——
-	// 二者本来就没有可比较的内容差异。
+	// nil (no resource/no semantics row) is equivalent to the all-zero semantics projection: the digest
+	// stays a non-empty 64 characters (the PageProposal.SemanticsDigest column contract) and is
+	// indistinguishable from an "empty semantics row" -- the two never had any comparable content difference.
 	if semantics == nil {
 		semantics = &model.CapabilitySemantics{}
 	}
@@ -472,12 +472,12 @@ func proposalComparableDigest(proposal *model.PageProposal) string {
 	})
 }
 
-// canonicalJSONBytes 把 JSON 字节归一化为「解析后按键序重排再序列化」的
-// 规范形态（与 model 层 contractSemanticallyEqual 的 canonicalJSON 同思路）。
-// page_proposals.page_spec/diagnostics 是 jsonb：Postgres 回读与 fresh
-// marshal 的字节形态永不一致（键重排/去空白），digest 直接吃原始字节会让
-// generatedProposalChanged 恒判「有变化」——每轮提案重建灌一批版本快照，
-// pages 界面出现成堆需人工处理的假性变更。
+// canonicalJSONBytes normalizes JSON bytes into the canonical form of "parse, re-sort keys, re-serialize"
+// (same idea as the model layer's contractSemanticallyEqual canonicalJSON).
+// page_proposals.page_spec/diagnostics are jsonb: Postgres read-back and a fresh marshal never agree
+// byte-for-byte (key reordering/whitespace removal), so a digest over raw bytes would make
+// generatedProposalChanged always report "changed" -- every rebuild round would flood in a batch of
+// version snapshots and the pages UI would fill with piles of phantom changes needing manual handling.
 func canonicalJSONBytes(raw model.JSON) model.JSON {
 	if len(raw) == 0 {
 		return nil

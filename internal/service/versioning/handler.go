@@ -154,8 +154,8 @@ func (h *Handler) RegenerateProposal(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	// body 可选（Force 为唯一可选字段）：前端「重新生成」按钮不带 body，
-	// 空 body 不应报 EOF。
+	// body is optional (Force is the only optional field): the frontend
+	// "regenerate" button sends no body, and an empty body must not fail with EOF.
 	if c.Request.Body != nil && c.Request.ContentLength > 0 {
 		if err := c.ShouldBindJSON(&req); err != nil {
 			response.Error(c, err)
@@ -184,7 +184,7 @@ func (h *Handler) Republish(c *gin.Context) {
 		response.Error(c, err)
 		return
 	}
-	// body 可选（Reason 为唯一可选字段）：空 body 不报 EOF
+	// body is optional (Reason is the only optional field): an empty body does not fail with EOF
 	if c.Request.Body != nil && c.Request.ContentLength > 0 {
 		if err := c.ShouldBindJSON(&req); err != nil {
 			response.Error(c, err)
@@ -212,20 +212,23 @@ func getScope(c *gin.Context) (string, string) {
 	return scope.GameID, scope.Env
 }
 
-// CreateCompositePageRequest 创建组合页提案。
+// CreateCompositePageRequest creates a composite page proposal.
 type CreateCompositePageRequest struct {
 	PageKey  string                            `json:"pageKey"`
 	Sections []service.CompositeSectionRequest `json:"sections"`
-	// ComponentTemplates 页面级模板快照（U11 更新提醒）：编辑器实例化时
-	// 登记的 key+digest，原样透传进 PageSpec 供回读比对。
+	// ComponentTemplates is the page-level template snapshot (U11 update
+	// reminder): the key+digest registered when the editor instantiates
+	// templates, passed through verbatim into PageSpec for read-back comparison.
 	ComponentTemplates []spec.ComponentTemplateUsage `json:"componentTemplates,omitempty"`
 }
 
-// CreateCompositePage handles POST /versioning/pages/composite：聚合 2+
-// 资源生成 composite 页提案（进入 ProposalInbox，接受并发布后生效）。
-// 发布分级（T10）pages.publishReview=auto 时，published=true 表示保存后
-// 已直接发布；publishError 非空表示自动发布被质量门槛拒绝或失败，提案
-// 仍保留、可走人工接受链重试。
+// CreateCompositePage handles POST /versioning/pages/composite: aggregates 2+
+// resources to generate a composite page proposal (entering ProposalInbox,
+// taking effect after being accepted and published).
+// With publish grading (T10) pages.publishReview=auto, published=true means
+// the page was published directly after saving; a non-empty publishError means
+// auto publish was rejected by the quality gate or failed, and the proposal
+// is kept so the manual accept chain can retry.
 func (h *Handler) CreateCompositePage(c *gin.Context) {
 	var req CreateCompositePageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -252,12 +255,16 @@ func (h *Handler) CreateCompositePage(c *gin.Context) {
 	response.Success(c, body)
 }
 
-// PreviewCompositePage handles POST /versioning/pages/composite/preview：
-// 与保存入口共用同一生成链生成 composite 页 PageSpec，但**不落库**——
-// 不产生提案/草稿/审计，编辑器预览由此消费与发布产物逐字段一致的 spec，
-// 而非客户端另行拼装（区块列/行结构、绑定分配与 selector 校验均由服务端
-// 生成链决定，客户端复刻会漂移）。响应 pageSpec 为完整 GeneratedPageSpec，
-// 含 quality 与 diagnostics，供预览栏就地展示生成质量与告警。
+// PreviewCompositePage handles POST /versioning/pages/composite/preview:
+// it generates the composite page PageSpec through the same generation chain
+// as the save entry point, but **does not persist it** - no proposal/draft/
+// audit is produced. The editor preview thereby consumes a spec that is
+// field-by-field identical to the published artifact, instead of the client
+// assembling its own (section columns/rows, binding allocation, and selector
+// validation are all decided by the server generation chain; a client-side
+// replica would drift). The response pageSpec is a full GeneratedPageSpec,
+// including quality and diagnostics, so the preview pane can show generation
+// quality and warnings in place.
 func (h *Handler) PreviewCompositePage(c *gin.Context) {
 	var req CreateCompositePageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -276,8 +283,9 @@ func (h *Handler) PreviewCompositePage(c *gin.Context) {
 	})
 }
 
-// DeletePage handles DELETE /versioning/pages/:pageKey：清理草稿/已发布/提案
-// （废弃页面 schema 的清理，如旧 tab 版组合页）。
+// DeletePage handles DELETE /versioning/pages/:pageKey: cleans up draft/
+// published/proposal artifacts (cleanup of deprecated page schemas, such as
+// old tab-style composite pages).
 func (h *Handler) DeletePage(c *gin.Context) {
 	pageKey := strings.TrimSpace(c.Param("pageKey"))
 	if pageKey == "" {

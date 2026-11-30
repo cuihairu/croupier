@@ -12,8 +12,8 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// previewBodyV9 预览与保存共用的最小有效组合页请求体：详情 + 表格两区块，
-// 表格依赖详情的 page_state 联动（与生产提案用例同形态）。
+// previewBodyV9 is the minimal valid composite page request body shared by preview and save:
+// a detail section plus a table section, where the table depends on the detail via page_state linkage (same shape as the production proposal test cases).
 func previewBodyV9(pageKey string) string {
 	return `{"pageKey":"` + pageKey + `","sections":[` +
 		`{"functionId":"player.get","view":"fields","title":"玩家信息"},` +
@@ -21,8 +21,8 @@ func previewBodyV9(pageKey string) string {
 		`]}`
 }
 
-// TestV9Handler_PreviewCompositePage_Success：预览端点返回完整 GeneratedPageSpec
-// ——区块结构、绑定分配、生成质量都由服务端生成链决定，客户端不再自行拼装。
+// TestV9Handler_PreviewCompositePage_Success: the preview endpoint returns a complete GeneratedPageSpec
+// — section structure, binding allocation and generation quality are all decided by the server-side generation chain; the client no longer assembles them itself.
 func TestV9Handler_PreviewCompositePage_Success(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -55,7 +55,7 @@ func TestV9Handler_PreviewCompositePage_Success(t *testing.T) {
 	require.NotEmpty(t, specView.Bindings, "预览产物必须带绑定分配")
 }
 
-// TestV9Handler_PreviewCompositePage_NoWrite：预览是纯只读链路——不产生提案行。
+// TestV9Handler_PreviewCompositePage_NoWrite: preview is a purely read-only path — it must not produce proposal rows.
 func TestV9Handler_PreviewCompositePage_NoWrite(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -70,9 +70,9 @@ func TestV9Handler_PreviewCompositePage_NoWrite(t *testing.T) {
 	assert.Zero(t, n, "预览不得写入提案")
 }
 
-// TestV9Handler_PreviewCompositePage_ContractMissing：预览继承生成链的契约校验，
-// 缺契约时返回 400 + validation_failed + details，前端可把原因定位到
-// sections[1].functionId 对应的那一个区块，而不是只看到一条笼统报错。
+// TestV9Handler_PreviewCompositePage_ContractMissing: preview inherits the generation chain's contract
+// validation; when a contract is missing it returns 400 + validation_failed + details, so the frontend
+// can locate the one section matching sections[1].functionId instead of seeing only a generic error.
 func TestV9Handler_PreviewCompositePage_ContractMissing(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -86,8 +86,8 @@ func TestV9Handler_PreviewCompositePage_ContractMissing(t *testing.T) {
 	assert.Contains(t, details["sections[1].functionId"], "no.such.fn contract not found")
 }
 
-// TestV9Handler_PreviewCompositePage_PageKeyRequired：缺 pageKey → 400 +
-// details.pageKey，原因可指到具体输入项。
+// TestV9Handler_PreviewCompositePage_PageKeyRequired: missing pageKey -> 400 + details.pageKey,
+// so the reason can point at the specific input item.
 func TestV9Handler_PreviewCompositePage_PageKeyRequired(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -99,8 +99,8 @@ func TestV9Handler_PreviewCompositePage_PageKeyRequired(t *testing.T) {
 	assert.Contains(t, details["pageKey"], "pageKey is required")
 }
 
-// TestV9Handler_PreviewCompositePage_DuplicateSectionKey：区块 key 冲突时，
-// details 键带上发生冲突的区块下标，编辑者可定位到具体区块。
+// TestV9Handler_PreviewCompositePage_DuplicateSectionKey: on section key conflict, the details key
+// carries the index of the conflicting section so the editor can locate the specific section.
 func TestV9Handler_PreviewCompositePage_DuplicateSectionKey(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -114,8 +114,8 @@ func TestV9Handler_PreviewCompositePage_DuplicateSectionKey(t *testing.T) {
 	assert.Contains(t, details["sections[1].key"], `duplicate section key "k1"`)
 }
 
-// TestV9Handler_PreviewCompositePage_StaticSectionValidation：static 区块的
-// key 缺失与 form.jsonSchema 缺失分别落到对应字段路径。
+// TestV9Handler_PreviewCompositePage_StaticSectionValidation: a static section's missing key and
+// missing form.jsonSchema land on the corresponding field paths respectively.
 func TestV9Handler_PreviewCompositePage_StaticSectionValidation(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -137,8 +137,8 @@ func TestV9Handler_PreviewCompositePage_StaticSectionValidation(t *testing.T) {
 	})
 }
 
-// TestV9Handler_PreviewCompositePage_NoFunctionalSection：全 static 区块无契约可
-// 生成（生成器空输入流拒绝），回退原因落在 sections 而非编造字段路径。
+// TestV9Handler_PreviewCompositePage_NoFunctionalSection: all-static sections give the generator no
+// contract to generate from (the generator rejects an empty input stream); the fallback reason lands on sections rather than a fabricated field path.
 func TestV9Handler_PreviewCompositePage_NoFunctionalSection(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -151,7 +151,7 @@ func TestV9Handler_PreviewCompositePage_NoFunctionalSection(t *testing.T) {
 	assert.Contains(t, details["sections"], "no functional section")
 }
 
-// TestV9Handler_PreviewCompositePage_InvalidBody：坏 JSON 按 400 返回。
+// TestV9Handler_PreviewCompositePage_InvalidBody: malformed JSON returns 400.
 func TestV9Handler_PreviewCompositePage_InvalidBody(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -160,8 +160,8 @@ func TestV9Handler_PreviewCompositePage_InvalidBody(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-// requireValidationErrorBody 断言统一验证错误形状（400 + error=validation_failed
-// + 非空结构化 details）并返回 details，供字段路径级断言复用。
+// requireValidationErrorBody asserts the unified validation error shape (400 + error=validation_failed
+// + non-empty structured details) and returns details for reuse by field-path-level assertions.
 func requireValidationErrorBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	t.Helper()
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
@@ -177,9 +177,9 @@ func requireValidationErrorBody(t *testing.T, rec *httptest.ResponseRecorder) ma
 	return body.Details
 }
 
-// TestV9Handler_PreviewCompositePage_SameSpecAsSaved：同一请求体下，预览响应的
-// PageSpec 与「保存」入口落库的 PageSpec 逐字段一致——编辑器预览消费的 spec 与
-// 发布页来自同一份生成链，不存在「预览一套结构、发布另一套结构」的漂移。
+// TestV9Handler_PreviewCompositePage_SameSpecAsSaved: with the same request body, the PageSpec in the
+// preview response matches field by field the PageSpec persisted by the save endpoint — the spec the
+// editor preview consumes and the published page come from the same generation chain, with no "preview one structure, publish another" drift.
 func TestV9Handler_PreviewCompositePage_SameSpecAsSaved(t *testing.T) {
 	db := setupTestDB(t)
 	router := newVersioningHandlerRouterV9(t, db)
@@ -206,8 +206,8 @@ func TestV9Handler_PreviewCompositePage_SameSpecAsSaved(t *testing.T) {
 	var proposal model.PageProposal
 	require.NoError(t, db.Where("proposal_key = ?", created.ProposalKey).First(&proposal).Error)
 
-	// 预览响应里的 pageSpec 是 GeneratedPageSpec（PageSpec + quality/diagnostics），
-	// 提案落库的是 PageSpec 本体：剥离生成元信息后逐字段对拍。
+	// The pageSpec in the preview response is a GeneratedPageSpec (PageSpec + quality/diagnostics),
+	// while the proposal persists the PageSpec itself: strip the generation metadata before comparing field by field.
 	var previewMap map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(preview.PageSpec, &previewMap))
 	delete(previewMap, "quality")

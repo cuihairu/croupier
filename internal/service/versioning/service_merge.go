@@ -100,10 +100,12 @@ func draftRevisionConflict(expected, current int) error {
 }
 
 // Merge applies changes with the given strategy.
-// threeWayMerge 是 dashboardmerge.ThreeWayMerge 的包级接缝：生产恒为真实
-// 实现，测试注入携带白名单外 field 的 AutoMerge 项以驱动 Merge 内
-// applyAutoMergeItems 的 fail-fast 分支（ThreeWayMerge 产出项恒在白名单内，
-// 不可达论证见各调用处注释）。
+// threeWayMerge is the package-level seam over dashboardmerge.ThreeWayMerge:
+// production always uses the real implementation, and tests inject AutoMerge
+// items whose field is outside the whitelist to drive the fail-fast branch of
+// applyAutoMergeItems inside Merge (items produced by ThreeWayMerge are always
+// within the whitelist; see the per-call-site comments for the unreachability
+// argument).
 var threeWayMerge = dashboardmerge.ThreeWayMerge
 
 func (s *Service) Merge(ctx context.Context, req *MergeRequest) (*MergeResponse, error) {
@@ -182,15 +184,20 @@ func (s *Service) Merge(ctx context.Context, req *MergeRequest) (*MergeResponse,
 		if err != nil {
 			return nil, err
 		}
-		// 不可达论证（C 类）：applyAutoMergeItems 对 ThreeWayMerge 产出的
-		// items 恒成功——①非索引字段的 MergedValue 为 toJSON(同类型字段)
-		// 产物，decode 回同类型恒成功；②索引字段的 index 由 compareColumns/
-		// compareDetailFields 等的三方存在性检查保证小于 len(draft)，apply
-		// 目标即同一 draftPage（normalizePageSpec 不改数组长度），越界分支
-		// 不可达；③AutoMergeFields 白名单的每个 key 均被 applyAutoMergeItem
-		// 的 switch 或 applyIndexedAutoMergeItem 覆盖。保留检查原因：白名单
-		// （dashboardmerge 包）与处理器（本包）是跨包隐式契约，合并器新增
-		// key 未同步时 fail-fast 报错优于静默丢弃 auto-merge 项。
+		// Unreachability argument (class C): applyAutoMergeItems always succeeds
+		// for items produced by ThreeWayMerge - (1) for non-indexed fields,
+		// MergedValue is the output of toJSON on a same-typed field, so decoding
+		// back into the same type always succeeds; (2) for indexed fields, the
+		// index is guaranteed by the three-way existence checks in
+		// compareColumns/compareDetailFields etc. to be smaller than len(draft),
+		// and the apply target is the same draftPage (normalizePageSpec does not
+		// change array lengths), so the out-of-range branch is unreachable;
+		// (3) every key in the AutoMergeFields whitelist is covered by
+		// applyAutoMergeItem's switch or applyIndexedAutoMergeItem. Reason the
+		// checks are kept: the whitelist (dashboardmerge package) and the
+		// handlers (this package) form a cross-package implicit contract, and
+		// when the merger gains a new key that is not synced, fail-fast errors
+		// beat silently dropping auto-merge items.
 		mergedPage, err := applyAutoMergeItems(draftPage, mergeResult.AutoMerge)
 		if err != nil {
 			return nil, err
@@ -254,9 +261,9 @@ func (s *Service) Merge(ctx context.Context, req *MergeRequest) (*MergeResponse,
 		}, nil
 	}
 
-	// 不可达论证（C 类）：同上方 MergeStrategyManual 分支——apply 对
-	// ThreeWayMerge 产出的 items 恒成功，保留检查仅为跨包白名单失配时
-	// fail-fast。
+	// Unreachability argument (class C): same as the MergeStrategyManual branch
+	// above - apply always succeeds for items produced by ThreeWayMerge; the
+	// checks are kept only to fail fast on a cross-package whitelist mismatch.
 	mergedPage, err := applyAutoMergeItems(draftPage, mergeResult.AutoMerge)
 	if err != nil {
 		return nil, err
@@ -413,7 +420,8 @@ func (s *Service) persistMergedDraft(ctx context.Context, params persistMergedDr
 		if !writeRevision {
 			return nil
 		}
-		// 同上：mergedPage 为 Unmarshal/合并产物，marshalPageSpec 恒成功。
+		// Same as above: mergedPage is the Unmarshal/merge product, so
+		// marshalPageSpec always succeeds.
 		specJSON, _ := marshalPageSpec(mergedPage)
 		return versionModel.UpsertByScopePageKeyVersion(txCtx, &model.PageVersion{
 			GameID:    params.Request.GameID,

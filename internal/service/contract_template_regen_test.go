@@ -14,8 +14,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// withTestTemplateRegen 注入真实组件模块闭包（与 routes.go 装配等价），
-// 测试结束恢复未注入态（包级单例，避免污染其他用例）。
+// withTestTemplateRegen injects the real component module closure (equivalent to
+// the routes.go wiring) and restores the uninjected state after the test (package-level singleton, avoid polluting other cases).
 func withTestTemplateRegen(t *testing.T, db *gorm.DB) (*model.ComponentTemplateModel, *int) {
 	t.Helper()
 	tplModel := model.NewComponentTemplateModel(db)
@@ -42,10 +42,10 @@ func t2ContractInput(id string) spec.FunctionContractInput {
 	}
 }
 
-// 契约重建本体不再内联触发模板联动（事务内写全局模板表在文件型 sqlite
-// 下与事务写锁自死锁，收口挪到各事务边界提交后的
-// RegenerateContractTemplates——注册边界的行为见 registry
-// store_template_regen_test.go）。
+// Contract rebuild no longer triggers template regeneration inline (writing the
+// global template table inside a transaction self-deadlocks with the transaction
+// write lock on file-based sqlite; the consolidation moved to RegenerateContractTemplates
+// after each transaction boundary commit — see registry store_template_regen_test.go).
 func TestContractRebuildDoesNotRegenTemplatesInline(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	require.NoError(t, db.AutoMigrate(&model.ComponentTemplate{}))
@@ -56,8 +56,8 @@ func TestContractRebuildDoesNotRegenTemplatesInline(t *testing.T) {
 	assert.Equal(t, 0, *calls, "契约落库不应内联触发模板重建（由事务边界提交后收口）")
 }
 
-// T2 验收：提交后单次收口——RegenerateContractTemplates 拉当前 scope 契约
-// 全量重建，builtin 模板自动生成（无需手动 regenerate 端点）。
+// T2 acceptance: single consolidation after commit — RegenerateContractTemplates
+// pulls the current scope's contracts and rebuilds fully; builtin templates are auto-generated (no manual regenerate endpoint needed).
 func TestRegenerateContractTemplatesBuildsTemplates(t *testing.T) {
 	db := setupTestDBFileV9(t)
 	require.NoError(t, db.AutoMigrate(&model.ComponentTemplate{}))
@@ -74,14 +74,14 @@ func TestRegenerateContractTemplatesBuildsTemplates(t *testing.T) {
 	assert.True(t, tpl.Builtin)
 }
 
-// 未注入（单测/裁剪部署）时收口入口 no-op 返回 nil，不 panic。
+// When not injected (unit tests / trimmed deployments), the consolidation entry is a no-op returning nil, no panic.
 func TestRegenerateContractTemplatesNoopWithoutInjector(t *testing.T) {
 	SetContractTemplateRegenerator(nil)
 	assert.NoError(t, RegenerateContractTemplates(context.Background(), "g", "e"))
 	assert.NoError(t, NewContractService(nil).RegenerateContractTemplates(context.Background(), "g", "e"))
 }
 
-// 收口失败把错误返回给调用方（注册/绑定边界按 T2 语义仅告警不回滚）。
+// A consolidation failure returns the error to the caller (registration/binding boundaries only warn without rollback per T2 semantics).
 func TestRegenerateContractTemplatesReturnsClosureError(t *testing.T) {
 	SetContractTemplateRegenerator(func(ctx context.Context, gameID, env string) error {
 		return errors.New("regen boom")

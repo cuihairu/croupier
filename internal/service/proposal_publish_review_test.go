@@ -18,8 +18,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// T10 发布分级（扩展）：auto 策略下 AcceptProposal 落 draft 后调用
-// autoPublish，outcome.Published=true；draft 与提案 accepted 照常落库。
+// T10 publish grading (extension): under the auto policy, AcceptProposal stores the
+// draft and then calls autoPublish with outcome.Published=true; the draft and the
+// accepted proposal are persisted as usual.
 func TestAcceptProposal_AutoPolicyPublishes(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -52,7 +53,8 @@ func TestAcceptProposal_AutoPolicyPublishes(t *testing.T) {
 	assert.Equal(t, "development", calledWith[1])
 	assert.Equal(t, "operation:op--auto-ok", calledWith[2])
 
-	// accept 本体语义不因接续发布改变：draft 落库、提案 accepted。
+	// The accept semantics themselves are unchanged by the follow-up publish: the
+	// draft is stored and the proposal becomes accepted.
 	draft, err := model.NewPageSpecModel(db).FindByScopeAndPageKey(ctx, "demo-game", "development", "op--auto-ok")
 	require.NoError(t, err)
 	assert.Equal(t, "draft", draft.Status)
@@ -61,8 +63,8 @@ func TestAcceptProposal_AutoPolicyPublishes(t *testing.T) {
 	assert.Equal(t, dbenum.ProposalStatusAccepted, stored.Status)
 }
 
-// T10 发布分级（扩展）：required 策略维持现状——accept 只落 draft，
-// autoPublish 不被调用。
+// T10 publish grading (extension): the required policy keeps the status quo --
+// accept only stores the draft and autoPublish is not called.
 func TestAcceptProposal_RequiredPolicyKeepsManualFlow(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -94,8 +96,9 @@ func TestAcceptProposal_RequiredPolicyKeepsManualFlow(t *testing.T) {
 	assert.Equal(t, "draft", draft.Status)
 }
 
-// T10 发布分级（扩展）：auto 发布失败不回滚 accept——outcome 带回
-// PublishError，draft 与提案 accepted 保留，可走手动发布重试。
+// T10 publish grading (extension): an auto publish failure does not roll back the
+// accept -- outcome carries PublishError back, the draft and the accepted proposal
+// are preserved, and manual publish retry remains available.
 func TestAcceptProposal_AutoPublishErrorKeepsDraft(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -127,8 +130,8 @@ func TestAcceptProposal_AutoPublishErrorKeepsDraft(t *testing.T) {
 	assert.Equal(t, dbenum.ProposalStatusAccepted, stored.Status)
 }
 
-// T10 发布分级（扩展）：hooks 未注入（缺省装配）时 accept 维持「只落
-// draft」现状。
+// T10 publish grading (extension): when the hooks are not injected (default
+// wiring), accept keeps the status quo of only storing the draft.
 func TestAcceptProposal_WithoutHooksKeepsDefault(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := proposalTestContext()
@@ -146,9 +149,10 @@ func TestAcceptProposal_WithoutHooksKeepsDefault(t *testing.T) {
 	assert.Empty(t, outcome.PublishError)
 }
 
-// T10 发布分级（扩展）：handler 响应契约——auto 成功带 published:true；
-// auto 发布失败带 publishError；required 只回 published:false 且不带
-// publishError 字段（对齐 versioning composite 响应模式）。
+// T10 publish grading (extension): handler response contract -- auto success
+// carries published:true; an auto publish failure carries publishError; required
+// returns only published:false without a publishError field (aligned with the
+// versioning composite response pattern).
 func TestHandler_AcceptProposal_PublishReviewResponse(t *testing.T) {
 	type respPayload struct {
 		Message      string `json:"message"`

@@ -29,9 +29,9 @@ func NewPermissionService(db *gorm.DB) *PermissionService {
 }
 
 // CheckPermission checks if admin has permission for specific resource and action
-// enforceAnyPermission 是 rbac.EnforceAnyPermission 的包级接缝：生产恒为
-// 真实实现，测试注入失败以驱动 CheckPermission 的错误透传分支（真实路径
-// 不可达论证见 CheckPermission 内注释）。
+// enforceAnyPermission is the package-level seam for rbac.EnforceAnyPermission:
+// production always uses the real implementation; tests inject failures to drive
+// CheckPermission's error propagation branch (see the comment inside CheckPermission for why the real path is unreachable).
 var enforceAnyPermission = rbac.EnforceAnyPermission
 
 func (s *PermissionService) CheckPermission(ctx context.Context, adminID uint, resource, action string) (bool, error) {
@@ -58,11 +58,11 @@ func (s *PermissionService) CheckPermission(ctx context.Context, adminID uint, r
 	candidates := permissionCandidates(resource, action)
 	allowed, err := enforceAnyPermission(fmt.Sprintf("admin:%d", adminID), permissionIDs, candidates...)
 	if err != nil {
-		// 不可达论证（C 类）：EnforceAnyPermission 的错误仅两个来源——
-		// ① newLogicalModelFromString(logicalPermissionModel)：模型是包内
-		//   编译期常量字符串，解析恒成功；② casbin Enforce：该模型的 matcher
-		//   为纯字符串等值比较（无 eval/内置函数），对 (string,string,string)
-		//   三元组无求值错误路径。生产路径恒 nil，仅接缝注入可驱动。
+		// Unreachability argument (class C): EnforceAnyPermission errors have only two
+		// sources: (1) newLogicalModelFromString(logicalPermissionModel): the model is a
+		//   package-internal compile-time constant string, parsing always succeeds;
+		// (2) casbin Enforce: the model's matcher is pure string equality comparison
+		//   (no eval/built-in functions), with no evaluation error path for a (string,string,string) triple. Production always returns nil; only seam injection can drive this.
 		return false, fmt.Errorf("failed to enforce permission with casbin: %w", err)
 	}
 	return allowed, nil
@@ -247,7 +247,7 @@ func permissionCandidates(resource, action string) []string {
 		case "read":
 			keys = append(keys, "games:read", "games:manage", "games:write")
 		case "create", "update", "edit", "delete":
-			// 游戏本体增删改与环境管理（games:manage）分离，须持 games:write。
+			// Game entity create/update/delete is separated from environment management (games:manage); games:write is required.
 			keys = append(keys, "games:write")
 		}
 	case "function":

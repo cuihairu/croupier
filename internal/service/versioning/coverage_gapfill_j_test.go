@@ -1,7 +1,7 @@
 package versioning
 
-// 覆盖率补洞（gap-fill）：只针对 service.go 中尚未覆盖的可达分支。
-// 不修改产品代码与既有测试。
+// Coverage gap-fill: only targets reachable branches in service.go that are
+// not yet covered. Does not modify product code or existing tests.
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// 只拦 Row 链（gorm Scan）：Find（Query 链）放行。
+// Only intercepts the Row chain (gorm Scan): Find (Query chain) passes.
 func injectVersioningFailRowOnly(db *gorm.DB, table string) (remove func()) {
 	name := "zz.failrow." + table
 	fail := func(tx *gorm.DB) {
@@ -55,17 +55,20 @@ func versioningMatchTable(tx *gorm.DB, table string) bool {
 	return tx.Statement.Table == table
 }
 
-// 历史不可达论证（L130/L670/L731，contractsForPage 错误传播）已失效并修复：
-// contractsForPage 原先对 FindByScopeAndFunctionID 的任意错误 continue 容错，
-// 唯一 return 路径的 error 恒为 nil。设计债已定案修复——契约缺失
-// （ErrRecordNotFound）仍跳过，其他错误包装为 "load contract %s" 传播，
-// GetChangeChain / functionSpecsByID / regenerateStandaloneProposal 中
-// 对其错误的包装分支现已可达（见 contracts_load_error_test.go）。
-// L700（proposalKey 为空）同样不可达：mainContract 经非空 functionID 查得，
-// proposalKeyForPage 对非空 functionID 恒返回非空 key。
+// The historical unreachable argument (L130/L670/L731, contractsForPage error
+// propagation) is now obsolete and fixed: contractsForPage originally continued
+// past any error from FindByScopeAndFunctionID, so the error on the only return
+// path was always nil. The design debt has been decided to be fixed - missing
+// contract (ErrRecordNotFound) is still skipped, other errors are wrapped as
+// "load contract %s" and propagated, and the error-wrapping branches in
+// GetChangeChain / functionSpecsByID / regenerateStandaloneProposal are now
+// reachable (see contracts_load_error_test.go).
+// L700 (empty proposalKey) is likewise unreachable: mainContract is found via
+// a non-empty functionID, and proposalKeyForPage always returns a non-empty key
+// for a non-empty functionID.
 
-// L739: upsertGeneratedProposal 中 json.Marshal(PageSpec) 失败
-// （generated.PageSpec 携带无效 JSONSchema RawMessage）。
+// L739: json.Marshal(PageSpec) fails inside upsertGeneratedProposal
+// (generated.PageSpec carries an invalid JSONSchema RawMessage).
 func TestUpsertGeneratedProposal_MarshalError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -85,8 +88,8 @@ func TestUpsertGeneratedProposal_MarshalError(t *testing.T) {
 	assert.Contains(t, err.Error(), "marshal generated page spec")
 }
 
-// L784: createProposalVersionSnapshot 中 json.Marshal(proposal) 失败
-// （已落库提案的 PageSpec 为无效 JSON RawMessage）。
+// L784: json.Marshal(proposal) fails inside createProposalVersionSnapshot
+// (the persisted proposal's PageSpec is an invalid JSON RawMessage).
 func TestCreateProposalVersionSnapshot_MarshalError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -104,7 +107,7 @@ func TestCreateProposalVersionSnapshot_MarshalError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L795: createProposalVersionSnapshot 中 CreateVersion 失败。
+// L795: CreateVersion fails inside createProposalVersionSnapshot.
 func TestCreateProposalVersionSnapshot_CreateError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -124,7 +127,7 @@ func TestCreateProposalVersionSnapshot_CreateError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// L1581: RollbackDraft 事务内 GetNextVersion（page_versions）失败。
+// L1581: GetNextVersion (page_versions) fails inside the RollbackDraft transaction.
 func TestRollbackDraft_NextVersionError(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -144,8 +147,8 @@ func TestRollbackDraft_NextVersionError(t *testing.T) {
 	require.NoError(t, createVersioningTestPage(db, "demo-game", "development", page))
 	require.NoError(t, createVersioningTestPageVersion(db, "demo-game", "development", page, 3, "v3"))
 
-	// findPageVersion 走 Find（Query 链）放行；事务内 GetNextVersion 走
-	// Scan（Row 链）被拦。
+	// findPageVersion goes through Find (Query chain) and passes; GetNextVersion inside
+	// the transaction goes through Scan (Row chain) and is intercepted.
 	remove := injectVersioningFailRowOnly(db, "page_versions")
 	defer remove()
 	_, err := svc.RollbackDraft(ctx, &RollbackRequest{

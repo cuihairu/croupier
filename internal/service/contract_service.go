@@ -21,8 +21,8 @@ import (
 // revision. It participates in proposalComparableDigest, so bumping it makes
 // every stored proposal compare as changed on the next rebuild pass and get
 // regenerated from the current generator (e.g. after label-fallback changes).
-// page-generator:3：humanize 兜底上线（裸 key → 可读标题），存量提案
-// 在下一轮 RebuildAllProposals 时按版本差异自动重生成。
+// page-generator:3: humanize fallback shipped (bare key -> readable title); existing
+// proposals are regenerated automatically on the next RebuildAllProposals when versions differ.
 const PageProposalGeneratorVersion = "page-generator:3"
 
 // ContractService manages FunctionContract persistence and semantic rebuilding.
@@ -30,7 +30,7 @@ const PageProposalGeneratorVersion = "page-generator:3"
 // Contract-state boundary: this service owns persisted contract versions,
 // conversion and lifecycle (the DB models wired in NewContractService). The
 // runtime snapshot of what agents currently serve lives in
-// internal/platform/registry/store.Store — the registry never owns
+// internal/platform/registry/store.Store -- the registry never owns
 // versioning, this service never owns live sessions.
 type ContractService struct {
 	db               *gorm.DB
@@ -46,14 +46,14 @@ type ContractService struct {
 	alertModel       *model.AlertModel
 }
 
-// WithAlertModel 注入告警模型（可选）：schema 破坏性变更写告警中心。
+// WithAlertModel injects the alert model (optional): breaking schema changes write to the alert center.
 func (s *ContractService) WithAlertModel(m *model.AlertModel) *ContractService {
 	s.alertModel = m
 	return s
 }
 
-// WithAuditService 注入审计服务（可选）：契约更新时写 function.contract_updated
-// 审计事件（含 schema 兼容性 diff 摘要）。
+// WithAuditService injects the audit service (optional): on contract updates it writes the
+// function.contract_updated audit event (including a schema compatibility diff summary).
 func (s *ContractService) WithAuditService(auditSvc *audit.AuditService) *ContractService {
 	s.auditSvc = auditSvc
 	return s
@@ -82,11 +82,11 @@ func (s *ContractService) RebuildContractFromFunctionMeta(ctx context.Context, g
 	return s.rebuildContract(ctx, gameID, env, source, input, spec.ExecutionStateBound)
 }
 
-// CreateUnboundContract 为上传管线生成 unbound 契约（D1/D4、T4）：仅当同
-// (game_id, env, function_id) 契约不存在时创建——已有 bound 契约的 operation
-// 不降级，重复上传幂等（仅不存在时建）。落库与注册路径共用 rebuildContract
-// （归一/digest/诊断一致），执行状态为 unbound；模板联动由上传管线在事务
-// 提交后单次收口（T5 RegenerateContractTemplates）。
+// CreateUnboundContract generates an unbound contract for the upload pipeline (D1/D4, T4):
+// it creates one only when no contract exists for the same (game_id, env, function_id) --
+// an operation whose bound contract exists is not degraded; duplicate uploads are idempotent (created only when absent). Persistence and the registration path share rebuildContract
+// (identical normalization/digest/diagnostics); the execution state is unbound; the template
+// linkage is closed out once by the upload pipeline after the transaction commits (T5 RegenerateContractTemplates).
 func (s *ContractService) CreateUnboundContract(ctx context.Context, gameID, env, source string, input spec.FunctionContractInput) (bool, error) {
 	gameID = strings.TrimSpace(gameID)
 	env = strings.TrimSpace(env)
@@ -107,15 +107,15 @@ func (s *ContractService) CreateUnboundContract(ctx context.Context, gameID, env
 	return true, nil
 }
 
-// rebuildContract 是注册（bound）与上传管线（unbound）共用的契约落库路径：
-// 归一 → digest → schema diff → upsert → 审计/告警。组件模板联动（T2）由
-// 各事务边界在提交后经 RegenerateContractTemplates 单次收口（见函数尾注）。
+// rebuildContract is the contract persistence path shared by registration (bound) and the
+// upload pipeline (unbound): normalize -> digest -> schema diff -> upsert -> audit/alert.
+// Component template linkage (T2) is closed out once after commit at each transaction boundary via RegenerateContractTemplates (see the tail note in this function).
 func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, source string, input spec.FunctionContractInput, executionState spec.ExecutionState) error {
-	// 入库前归一（scope 字段）：投影层（contract_projection）读取时对
-	// gameID/env/function_id TrimSpace，写入侧在此同步归一，保证两侧
-	// 对称——避免上游传入（或 DB 直写/迁移数据）的首尾空白让发布链
-	// FindByScopeAndFunctionID 精确匹配落空。函数入口先归一，使本函数
-	// 内所有查找/审计/落库使用同一组 scope 值。
+	// Normalize before persisting (scope fields): the projection layer (contract_projection)
+	// TrimSpaces gameID/env/function_id on read; the write side normalizes here in sync so both
+	// sides stay symmetric -- leading/trailing whitespace coming from upstream (or DB direct
+	// writes/migration data) would otherwise make the publish chain's FindByScopeAndFunctionID
+	// exact match miss. Normalize at function entry so all lookups/audit/persistence in this function use one set of scope values.
 	gameID = strings.TrimSpace(gameID)
 	env = strings.TrimSpace(env)
 	input.ID = strings.TrimSpace(input.ID)
@@ -124,13 +124,13 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 		return fmt.Errorf("function contract contains forbidden presentation field %q at %s", violation.Field, violation.Location)
 	}
 
-	// D3/T6 自动绑定：bound 注册路径（运行时/SDK/显式 provider 绑定）命中
-	// 同 (game_id, env, function_id) 的 unbound 契约时，先回补运行时元数据
-	// 缺失的分类字段再按 bound 落库（OpenAPI 上传是富分类来源，SDK 注册常
-	// 只带 schema——与 functionMetaInputForBinding 的「OpenAPI 优先、运行时
-	// 兜底」同一取舍）。查询失败不阻断注册（跳过自动绑定与 schema diff，
-	// 与既有容错一致）。模板/提案 freshness 走既有 digest 门控：回补/运行时
-	// schema 变化即重算；内容完全一致时无谓重算被跳过（心跳风暴防护）。
+	// D3/T6 auto-binding: when the bound registration path (runtime/SDK/explicit provider
+	// binding) hits an unbound contract for the same (game_id, env, function_id), first backfill
+	// the missing classification fields from runtime metadata, then persist as bound (OpenAPI
+	// upload is the richer classification source, SDK registration usually carries only a
+	// schema -- the same tradeoff as functionMetaInputForBinding's "OpenAPI first, runtime
+	// fallback"). Query failure does not block registration (skip auto-binding and the schema
+	// diff, consistent with existing tolerance). Template/proposal freshness keeps the existing digest gate: backfill/runtime schema changes recompute it; recomputation is skipped when content is fully identical (heartbeat storm protection).
 	existing, err := s.contractModel.FindByScopeAndFunctionID(ctx, gameID, env, input.ID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		slog.Warn("auto-bind: failed to load existing contract",
@@ -178,9 +178,9 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 	digest := computeDigest(result.Function)
 
 	// 3. Build FunctionContract
-	// 入库前归一，保证与投影层 TrimSpace 对称（normalizer 已对多数
-	// 字段 trim，此处显式兜底 Version 等 normalizer 不处理的字段，
-	// 不依赖上游实现细节）。
+	// Normalize before persisting to stay symmetric with the projection layer's TrimSpace (the
+	// normalizer already trims most fields; this explicitly covers fields the normalizer does
+	// not handle, such as Version, without relying on upstream implementation details).
 	contract := &model.FunctionContract{
 		GameID:       gameID,
 		Env:          env,
@@ -192,9 +192,9 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 		OperationKey: strings.TrimSpace(result.Function.Operation),
 		Capability:   mustParseCapability(string(result.Function.Capability)),
 		Execution:    string(result.Function.Execution),
-		// D2/T3：执行状态由调用路径决定——运行时/SDK 注册（bound）或
-		// 上传管线 unbound 物料（T4）；运行时命中同 function_id 的
-		// unbound 行由自动绑定（T6）翻转。
+		// D2/T3: the execution state is decided by the call path -- runtime/SDK registration (bound)
+		// or unbound material from the upload pipeline (T4); runtime hits on an unbound row of the
+		// same function_id are flipped by auto-binding (T6).
 		ExecutionState: string(executionState),
 		TimeoutMs:      timeoutMsToInt32(result.Function.TimeoutMs),
 		Approval:       approvalPolicyToJSONMap(result.Function.Approval),
@@ -210,21 +210,21 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 		Diagnostics:    toJSON(contractDiagnostics),
 	}
 
-	// 4. Schema 兼容性 diff（F12）：与库中现有契约对比，破坏性变更
-	// 写入 Diagnostics 告警（不阻断注册，由告警/可视化层消费）。
-	// existing 由函数入口统一加载（T6 自动绑定检测复用同一查询）。
+	// 4. Schema compatibility diff (F12): compare against the existing contract in the DB;
+	// breaking changes are written into Diagnostics as alerts (registration is not blocked; consumed by the alert/visualization layer).
+	// existing is loaded uniformly at function entry (T6 auto-binding detection reuses the same query).
 	diagnostics, diffFindings, isUpdate := mergeSchemaDiffDiagnostics(existing, contract, toJSON(contractDiagnostics))
-	// ExecutionState 空值归一与 UpsertContract 内部一致——B2 历史判据
-	// （contractContentChanged）必须在归一后比较，否则「跳过写」与
-	// 「跳过历史」判据漂移。
+	// ExecutionState empty-value normalization matches UpsertContract's internal one -- the B2
+	// history criterion (contractContentChanged) must compare after normalization, otherwise
+	// the "skip write" and "skip history" criteria drift apart.
 	if strings.TrimSpace(contract.ExecutionState) == "" {
 		contract.ExecutionState = string(spec.ExecutionStateBound)
 	}
-	// B2：版本历史判据与 UpsertContract 的跳过写完全一致。
+	// B2: the version history criterion is exactly the same as UpsertContract's skip-write.
 	contractChanged := contractContentChanged(existing, contract)
-	// 契约更新时把上一版 schema 存入 prev 列——sync-selectors 的 rename
-	// 精确推断依赖它；schema 未变的重注册在 UpsertContract 内被跳过，
-	// prev 不会被无意义刷新。
+	// On contract update, store the previous schema into the prev column -- sync-selectors'
+	// precise rename inference depends on it; re-registration with an unchanged schema is
+	// skipped inside UpsertContract, so prev is not refreshed pointlessly.
 	if existing != nil {
 		contract.PrevInputSchema = existing.InputSchema
 		contract.PrevOutputSchema = existing.OutputSchema
@@ -235,19 +235,19 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 	if err := s.contractModel.UpsertContract(ctx, contract); err != nil {
 		return fmt.Errorf("upsert function contract: %w", err)
 	}
-	// 摘除宽限：宽限期内重注册清除 pending 标记——瞬态摘除（重启窗口/
-	// 门槛误配/闪断）不产生 removed+created 版本噪音，契约行全程存活。
-	// 无 pending 时是零成本 no-op；清除失败降级告警（下轮清扫最多误删
-	// 一次后由本轮注册物化恢复，不阻断注册）。
+	// Removal grace: re-registration within the grace window clears the pending marker --
+	// transient removals (restart windows/misconfigured thresholds/brief outages) do not
+	// produce removed+created version noise, and the contract row stays alive throughout. With
+	// no pending marker this is a zero-cost no-op; a clear failure degrades to a warning (the next sweep // may wrongly delete once at most, and this round's registration restores it; registration is not blocked).
 	if err := s.contractModel.ClearRemovalPending(ctx, gameID, env, input.ID); err != nil {
 		slog.Warn("clear contract removal pending failed",
 			"game_id", gameID, "env", env, "function_id", input.ID, "error", err)
 	}
 
-	// B2：内容变化才落版本历史。历史是衍生审计数据（与 proposals/templates
-	// 重建同档），写失败降级为告警不阻断注册——迁移 0029 + 启动期
-	// MinimumRequiredVersion=29 已保证表存在，此处软失败是为并发/边界容错，
-	// 绝不在注册事务内因软删竞态等把整条注册带崩。
+	// B2: only content changes land in version history. History is derived audit data (same
+	// tier as proposals/templates rebuilds); a write failure degrades to a warning and does not
+	// block registration -- migration 0029 plus MinimumRequiredVersion=29 at startup already
+	// guarantee the table exists; soft failure here is concurrency/edge tolerance, never letting a soft-delete race crash the whole registration inside its transaction.
 	if contractChanged {
 		if err := s.appendContractVersion(ctx, existing, contract, diffFindings); err != nil {
 			slog.Warn("append function contract version failed",
@@ -255,10 +255,10 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 		}
 	}
 
-	// F13：契约更新审计（function.contract_updated，含 diff 摘要）。
+	// F13: contract update audit (function.contract_updated, including a diff summary).
 	s.logContractUpdateAudit(ctx, gameID, env, source, input.ID, isUpdate, diffFindings)
 
-	// F：schema 破坏性变更写告警中心（主动提醒运营；按内容去重防骚扰）。
+	// F: breaking schema changes write to the alert center (proactively reminding ops; deduplicated by content to avoid noise).
 	s.warnBreakingSchemaChanges(ctx, gameID, env, source, input.ID, diffFindings)
 
 	slog.Info("rebuilt function contract",
@@ -268,14 +268,14 @@ func (s *ContractService) rebuildContract(ctx context.Context, gameID, env, sour
 		"resource", input.Resource,
 		"capability", input.Capability)
 
-	// T2/D1 模板联动不在此处内联触发：组件模板表经进程级注入闭包走全局
-	// 连接，而本函数常在调用方事务内执行（agent 注册 / OpenAPI 绑定），
-	// 文件型 sqlite 下跨连接写模板表会与事务写锁互等待 busy_timeout(60s)
-	// 自死锁（E2E probe register 超时根因）。收口统一挪到各事务边界提交
-	// 后单次执行（RegenerateContractTemplates）：注册 → registry Store；
-	// 上传/更新源 → finishUploadPipeline；显式绑定/解绑 → openapi service。
+	// T2/D1 template linkage is not triggered inline here: the component template table goes
+	// through a process-level injected closure on the global connection, while this function
+	// often runs inside the caller's transaction (agent registration / OpenAPI binding); on
+	// file-based sqlite, cross-connection template writes deadlock with the transaction write
+	// lock until busy_timeout(60s) (root cause of the E2E probe register timeout). Close-out
+	// moved uniformly to a single post-commit run at each transaction boundary (RegenerateContractTemplates): registration -> registry Store;
 
-	// D3/T6：unbound→bound 翻转落库后写自动绑定审计事件（失败不阻塞）。
+	// D3/T6: after the unbound->bound flip persists, write the auto-binding audit event (failure does not block).
 	if autoBound {
 		s.logAutoBindingAudit(ctx, gameID, env, source, input.ID, existing)
 	}
@@ -312,8 +312,8 @@ func (s *ContractService) RemoveFunctionContract(ctx context.Context, gameID, en
 	if err := s.contractModel.DeleteByScopeAndFunctionID(ctx, gameID, env, functionID); err != nil {
 		return "", fmt.Errorf("delete function contract %s: %w", functionID, err)
 	}
-	// B2：删除也是可查询的历史事件（快照保留删除前最后一版）。
-	// 同 rebuildContract：历史写失败降级告警，不回滚已成功的删除。
+	// B2: deletion is also a queryable history event (the snapshot keeps the last version before deletion).
+	// Same as rebuildContract: a history write failure degrades to a warning and does not roll back the already-successful deletion.
 	if err := s.appendRemovedContractVersion(ctx, contract); err != nil {
 		slog.Warn("append function contract version failed",
 			"game_id", gameID, "env", env, "function_id", functionID, "error", err)
@@ -327,8 +327,8 @@ func (s *ContractService) RemoveFunctionContract(ctx context.Context, gameID, en
 	return resourceKey, nil
 }
 
-// MarkContractRemovalPending 注册链函数消失时打摘除宽限标记（不立即
-// 真删）。契约行不存在时静默返回（无对象可标记，语义等同已删）。
+// MarkContractRemovalPending marks the removal grace window when a function disappears from
+// the registration chain (no immediate real delete). Returns silently when the contract row does not exist (nothing to mark; semantically already deleted).
 func (s *ContractService) MarkContractRemovalPending(ctx context.Context, gameID, env, functionID string) error {
 	if s.contractModel == nil {
 		return nil
@@ -344,19 +344,19 @@ func (s *ContractService) MarkContractRemovalPending(ctx context.Context, gameID
 	return nil
 }
 
-// removalSweepBatchSize 单轮清扫最多认领的候选行数：候选查询按
-// removal_pending_at 最旧优先 LIMIT 截断，剩余候选 30s 后下一轮继续，
-// 积压再大也不拖垮单轮预算（索引 idx_function_contracts_removal_pending
-// 支持过滤+排序）。
+// removalSweepBatchSize is the maximum number of candidate rows claimed per sweep round:
+// the candidate query is truncated with LIMIT, oldest removal_pending_at first, and the
+// remaining candidates continue in the next round 30s later -- however large the backlog,
+// a single round's budget is not blown (index idx_function_contracts_removal_pending supports filter+sort).
 const removalSweepBatchSize = 200
 
-// FinalizeExpiredContractRemovals 清扫宽限已到期的摘除 pending 行：
-// 条件删除原子认领（HA 多实例清扫只有一个命中，removed 历史不双写；
-// 宽限内重注册已清 pending，条件删除命中不了，函数不会被误删）。
-// 真删后补 removed 版本历史 + 提案清理 + 资源能力/页面提案重建 +
-// 组件模板收口（与 RemoveFunctionContract 即时路径同净效果）。衍生
-// 动作失败不中断整轮清扫（其余候选继续），但聚合进返回错误——否则
-// 契约已真删而衍生状态残缺时运维不可见、下轮也不再处理。
+// FinalizeExpiredContractRemovals sweeps removal-pending rows whose grace has expired:
+// conditional delete claims atomically (only one HA sweeper instance hits, so removed
+// history is never double-written; re-registration within the grace window already cleared
+// pending, so the conditional delete cannot hit and the function is never wrongly deleted).
+// After the real delete: backfill the removed version history + proposal cleanup +
+// resource capability/page proposal rebuild + component template close-out (same net effect as the RemoveFunctionContract immediate path). Derived-action failures do not abort the round (remaining candidates continue) but aggregate into the returned error -- otherwise a contract already really deleted with incomplete derived state stays invisible to ops and is never processed again.
+// FinalizeExpiredContractRemovals continues.
 func (s *ContractService) FinalizeExpiredContractRemovals(ctx context.Context, grace time.Duration) (int, error) {
 	if s.contractModel == nil {
 		return 0, nil
@@ -367,17 +367,17 @@ func (s *ContractService) FinalizeExpiredContractRemovals(ctx context.Context, g
 	}
 	finalized := 0
 	var errs []error
-	templatesToRegen := [][2]string{} // 去重后的 (gameID, env) 收口清单
+	templatesToRegen := [][2]string{} // the deduplicated (gameID, env) close-out list
 	for _, contract := range candidates {
 		deleted, err := s.contractModel.DeleteIfRemovalPending(ctx, contract.GameID, contract.Env, contract.FunctionID)
 		if err != nil {
-			// 认领失败不提前收整轮：其余候选继续清扫，失败聚合返回
-			//（与衍生动作失败同一口径，R6/R7）。
+			// A claim failure does not close out the round early: remaining candidates keep being swept and the failure aggregates into the return
+			// (same policy as derived-action failures, R6/R7).
 			errs = append(errs, fmt.Errorf("claim pending removal %s: %w", contract.FunctionID, err))
 			continue
 		}
 		if !deleted {
-			continue // 被另一实例认领，或宽限内已重注册
+			continue // claimed by another instance, or re-registered within the grace window
 		}
 		if err := s.appendRemovedContractVersion(ctx, contract); err != nil {
 			slog.Warn("append function contract version failed",
@@ -400,10 +400,10 @@ func (s *ContractService) FinalizeExpiredContractRemovals(ctx context.Context, g
 					"game_id", contract.GameID, "env", contract.Env, "resource", resourceKey, "error", err)
 				errs = append(errs, fmt.Errorf("resource %s capability: %w", resourceKey, err))
 			}
-			// 与即时移除路径同净效果：资源仍有其他存活契约时重生成
-			// 资源页提案（摘除已删函数的 binding，旧提案若直接发布会
-			// 产出 binding_function_missing 的必败绑定）；资源已无存活
-			// 契约（能力聚合被清）时，资源页提案一并摘除。
+			// Same net effect as the immediate removal path: when the resource still has other surviving
+			// contracts, regenerate the resource page proposal (removing the deleted function's binding;
+			// publishing the stale proposal directly would produce a binding_function_missing binding
+			// that always fails); when the resource has no surviving contracts (capability aggregation cleared), the resource page proposal is removed along with it.
 			_, capErr := s.capabilityModel.FindByScopeAndResourceKey(ctx, contract.GameID, contract.Env, resourceKey)
 			switch {
 			case errors.Is(capErr, gorm.ErrRecordNotFound):
@@ -436,8 +436,8 @@ func (s *ContractService) FinalizeExpiredContractRemovals(ctx context.Context, g
 			templatesToRegen = append(templatesToRegen, [2]string{contract.GameID, contract.Env})
 		}
 	}
-	// 组件模板收口：只对发生真删的 scope 重建一次（模板内容含契约
-	// 形态，残留死函数模板与提案同理误导运营）。
+	// Component template close-out: rebuild only once per scope that had a real deletion (template
+	// content embeds contract shapes; stale dead-function templates mislead operators just like proposals).
 	for _, scope := range templatesToRegen {
 		if err := s.RegenerateContractTemplates(ctx, scope[0], scope[1]); err != nil {
 			slog.Warn("regenerate contract templates after pending removal failed",

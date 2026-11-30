@@ -21,13 +21,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// CompositePageOutcome composite 保存结果（T10：含 auto 发布分级结果）。
+// CompositePageOutcome is the composite save result (T10: includes the auto publish tiering result).
 type CompositePageOutcome struct {
 	Proposal *model.PageProposal
-	// Published auto 策略下保存后已直接发布。
+	// Published: the proposal was published directly right after saving under the auto policy.
 	Published bool
-	// PublishError 非空 = auto 发布被质量门槛拒绝或失败（保存本身已成功，
-	// 可走人工提案链重试）。
+	// PublishError non-empty = auto publish was rejected by the quality gate or failed (the save
+	// itself succeeded; retry via the manual proposal chain).
 	PublishError string
 }
 
@@ -74,10 +74,10 @@ func (s *Service) contractsForPage(ctx context.Context, gameID, env string, page
 		seen[functionID] = struct{}{}
 		contract, err := s.contractModel.FindByScopeAndFunctionID(ctx, gameID, env, functionID)
 		if err != nil {
-			// 区分两种情况：契约缺失（ErrRecordNotFound）是正常业务态——页面
-			// 引用的函数可能尚未注册，跳过即可；其他错误（表故障/连接失败等）
-			// 不能静默吞成「无契约」，否则契约表故障被掩盖且调用方的错误检查
-			// 沦为死代码。
+			// Distinguish two cases: a missing contract (ErrRecordNotFound) is a normal business state —
+			// the function referenced by the page may not be registered yet, so just skip it; other errors
+			// (table failure/connection failure etc.) must not be silently swallowed as "no contract",
+			// otherwise contract table failures get masked and the caller's error check becomes dead code.
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				continue
 			}
@@ -123,8 +123,8 @@ func (s *Service) regenerateStandaloneProposal(ctx context.Context, gameID, env 
 		Functions:     functions,
 		Terms:         s.loadTermDictionary(ctx),
 	})
-	// 错误级诊断（函数禁用/schema 非法等）= 重新生成无法产出可用页面，
-	// 直接失败并把原因带回去——假装成功、刷新后报错依旧，只会更困惑。
+	// Error-level diagnostics (function disabled/invalid schema etc.) = regeneration cannot produce
+	// a usable page: fail directly and carry the reason back — faking success while the error still shows after a refresh only confuses users.
 	for i := range generated.Diagnostics {
 		if generated.Diagnostics[i].Severity != spec.SeverityError {
 			continue
@@ -133,9 +133,9 @@ func (s *Service) regenerateStandaloneProposal(ctx context.Context, gameID, env 
 			"无法重新生成：%s（%s）。请先修复函数契约状态（如启用函数/修正 schema）后再试",
 			generated.Diagnostics[i].Message, generated.Diagnostics[i].Code))
 	}
-	// 页面身份以现存 pageKey 为准：生成器派生 key 可能因契约 execution/
-	// resource 语义变化而漂移，此时内容仍刷新到当前页面（重新生成 =
-	// 以当前页为身份重写），漂移仅记录诊断，不再 409 卡死页面。
+	// Page identity follows the existing pageKey: the generator-derived key can drift when contract
+	// execution/resource semantics change; the content is still refreshed onto the current page
+	// (regenerate = rewrite with the current page as identity), the drift is only recorded as a diagnostic and no longer blocks the page with 409.
 	if strings.TrimSpace(generated.PageKey) != strings.TrimSpace(pageSpec.PageKey) {
 		slog.WarnContext(ctx, "regenerated pageKey drifted; keeping current page identity",
 			"current", pageSpec.PageKey, "derived", generated.PageKey)
@@ -145,10 +145,10 @@ func (s *Service) regenerateStandaloneProposal(ctx context.Context, gameID, env 
 	if proposalKey == "" {
 		proposalKey = proposalKeyForPage(pageSpec.Type, strings.TrimSpace(mainContract.FunctionID))
 	}
-	// proposalKey 恒非空：mainContract 来自 FindByScopeAndFunctionID(gameID,
-	// env, functionID)，functionID 为 trim 后非空值且即查询条件，返回记录的
-	// FunctionID 恒等于该非空值，proposalKeyForPage 对非空 functionID 恒返回
-	// 非空 key——原 proposalKey=="" 防御分支为死代码，已删。
+	// proposalKey is always non-empty: mainContract comes from FindByScopeAndFunctionID(gameID,
+	// env, functionID) where functionID is a trimmed non-empty value and is itself the query
+	// condition, so the returned record's FunctionID always equals that non-empty value, and
+	// proposalKeyForPage always returns a non-empty key for a non-empty functionID — the original proposalKey=="" defensive branch was dead code and has been removed.
 	return s.upsertGeneratedProposal(ctx, gameID, env, proposalKey, []*model.FunctionContract{mainContract}, generated)
 }
 
@@ -474,12 +474,12 @@ func proposalKeyForPage(pageType spec.PageType, functionID string) string {
 	}
 }
 
-// CreateCompositePage 聚合多资源生成组合页提案（委托 ContractService，
-// 复用提案/接受/发布既有工作流）。componentTemplates 为页面级模板快照
-// （U11 更新提醒），原样透传进 PageSpec。
-// CreateCompositePage 保存组合页提案；发布分级（T10）auto 策略下保存成功
-// 后直接自动发布（发布失败不回滚保存——提案仍在，PublishError 带回前端
-// 降级人工链）。
+// CreateCompositePage aggregates multiple resources to generate a composite page proposal
+// (delegates to ContractService, reusing the existing proposal/accept/publish workflow).
+// componentTemplates is the page-level template snapshot (U11 update reminder), passed through into PageSpec as-is.
+// CreateCompositePage saves the composite page proposal; under the T10 publish tiering auto policy,
+// a successful save auto-publishes directly (a publish failure does not roll back the save — the proposal remains,
+// and PublishError carries the failure back to the frontend's manual fallback chain).
 func (s *Service) CreateCompositePage(ctx context.Context, gameID, env, pageKey string, sections []service.CompositeSectionRequest, componentTemplates []spec.ComponentTemplateUsage) (*CompositePageOutcome, error) {
 	proposal, err := service.NewContractService(s.db).CreateCompositeProposal(ctx, gameID, env, pageKey, sections, componentTemplates)
 	if err != nil {
@@ -499,11 +499,11 @@ func (s *Service) CreateCompositePage(ctx context.Context, gameID, env, pageKey 
 	return outcome, nil
 }
 
-// PreviewCompositePage 生成组合页 PageSpec 而不落库：编辑器实时预览消费与
-// 「保存→发布」同一份生成链（同一区块契约解析、绑定分配、static 交错、模板
-// 快照与发布级 selector 校验），预览产物与发布产物逐字段一致。
-// 纯只读：不产生提案/草稿/审计，故无需 pages:publish 门槛；契约可见性仍受
-// 请求链上的 scope 与权限中间件约束。
+// PreviewCompositePage generates the composite page PageSpec without persisting it: the editor's
+// live preview consumes the same generation chain as "save -> publish" (same section contract resolution,
+// binding allocation, static interleaving, template snapshot and publish-level selector validation),
+// so the preview output matches the published output field by field. Purely read-only: it produces no
+// proposal/draft/audit, hence no pages:publish gate; contract visibility is still bounded by the scope and permission middleware on the request chain.
 func (s *Service) PreviewCompositePage(ctx context.Context, gameID, env, pageKey string, sections []service.CompositeSectionRequest, componentTemplates []spec.ComponentTemplateUsage) (spec.GeneratedPageSpec, error) {
 	generated, _, err := service.NewContractService(s.db).BuildCompositePageSpec(ctx, gameID, env, pageKey, sections, componentTemplates)
 	if err != nil {

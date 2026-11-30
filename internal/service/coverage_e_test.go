@@ -1,10 +1,10 @@
 package service
 
-// 本文件补 contract_history.go / contract_service.go 中尚未覆盖的可达分支：
-// B2 版本历史写路径的守卫与序列化失败、摘除宽限清扫（FinalizeExpiredContract
-// Removals）真删后各衍生动作的错误聚合分支、模板收口去重等。只新增测试，
-// 不改产品代码。错误注入全部确定性：gorm 回调（Before 阶段按表名/Dest
-// 形态注错）与 sqlite 触发器（RAISE ABORT / RAISE IGNORE），无时序依赖。
+// This file adds coverage for reachable branches not yet covered by
+// contract_history.go / contract_service.go: B2 version history write-path
+// guards and serialization failures; error aggregation of each derived action
+// after real deletion in the removal-grace sweep (FinalizeExpiredContract
+// Removals); template regeneration dedup; and more. Tests only, no product code changes. All fault injection is deterministic: gorm callbacks (errors injected at the Before phase keyed by table name/Dest shape) and sqlite triggers (RAISE ABORT / RAISE IGNORE); no timing dependence.
 
 import (
 	"context"
@@ -22,9 +22,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// setupCoverageEDB 文件型 sqlite + 全量模型（含 function_contract_versions）：
-// 触发器类用例要求连接池共享同一物理库（":memory:" 每连接独立库会随机失效）；
-// 摘除历史的 AppendVersion 依赖版本表存在——成功路径不能被静默降级掩盖。
+// setupCoverageEDB: file-based sqlite + full model set (including
+// function_contract_versions): trigger-based cases require the connection pool to share one physical database (":memory:" gives each connection its own database and fails randomly);
+// AppendVersion for removal history depends on the version table existing -- the success path must not be masked by silent degradation.
 func setupCoverageEDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/cov_e.db"), &gorm.Config{})
@@ -47,12 +47,12 @@ func setupCoverageEDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// covEValidSchema 合法入参 schema（快照可正常序列化）。
+// covEValidSchema is a valid input schema (the snapshot can serialize normally).
 const covEValidSchema = `{"type":"object","properties":{"id":{"type":"string"}}}`
 
-// covESeedPendingContract 直插一行已过宽限的 pending 契约：绕开注册链，
-// 精确控制 removal_pending_at（固定过去时刻，不依赖 MarkRemovalPending 与
-// 清扫调用之间的时钟推进）与 schema 形态；清扫链只消费行状态。
+// covESeedPendingContract inserts a pending contract already past its grace window directly: it bypasses the registration chain,
+// controls removal_pending_at precisely (a fixed past moment, with no dependence on clock movement between MarkRemovalPending and
+// the sweep call) and the schema shape; the sweep chain only consumes row state.
 func covESeedPendingContract(t *testing.T, db *gorm.DB, gameID, env, functionID, resourceKey string, pendingAge time.Duration, inputSchema string) {
 	t.Helper()
 	pending := time.Now().Add(-pendingAge)
@@ -66,8 +66,8 @@ func covESeedPendingContract(t *testing.T, db *gorm.DB, gameID, env, functionID,
 	}).Error)
 }
 
-// covEInjectQueryFail 只让指定表的 SELECT 失败（Query/Row 链），写放行：
-// 用于区分「前置读成功、后置读失败」的分支（全表注错会让前置查询先炸）。
+// covEInjectQueryFail makes only the given table's SELECTs fail (Query/Row chains) while writes pass through:
+// it separates "early read succeeds, later read fails" branches (failing every table would blow up the early query first).
 func covEInjectQueryFail(db *gorm.DB, table string) (remove func()) {
 	name := "test.cov_e.failquery." + table
 	fail := func(tx *gorm.DB) {
@@ -87,9 +87,9 @@ func covEInjectQueryFail(db *gorm.DB, table string) (remove func()) {
 // contract_history.go
 // ---------------------------------------------------------------------------
 
-// contractContentChanged：既有行为软删（deleted_at 非零）时视同内容变化——
-// 重注册语义是复活，必须写历史（与 UpsertContract 的 Unscoped 命中软删后
-// 必写保持同一判据）。
+// contractContentChanged: when the existing row is soft-deleted (deleted_at non-zero), treat it as a content change --
+// re-registration semantics are revival, so history must be written (the same criterion as UpsertContract's
+// Unscoped hit on a soft-deleted row).
 func TestCoverageE_ContractContentChangedSoftDeletedExisting(t *testing.T) {
 	existing := &model.FunctionContract{Model: gorm.Model{
 		DeletedAt: gorm.DeletedAt{Time: time.Now(), Valid: true},
@@ -98,29 +98,29 @@ func TestCoverageE_ContractContentChangedSoftDeletedExisting(t *testing.T) {
 	assert.True(t, contractContentChanged(nil, &model.FunctionContract{}), "无既有行恒为变化")
 }
 
-// appendContractVersion：版本模型未注入（裁剪构造）时 no-op——历史是衍生
-// 审计数据，缺表/缺模型不阻断注册主流程。
+// appendContractVersion: no-op when the version model is not injected (trimmed construction) -- history is derived
+// audit data; a missing table/model must not block the registration main flow.
 func TestCoverageE_AppendContractVersionNilModelGuard(t *testing.T) {
 	s := &ContractService{}
 	require.NoError(t, s.appendContractVersion(context.Background(), nil, &model.FunctionContract{FunctionID: "fn"}, nil))
 	require.NoError(t, s.appendContractVersion(context.Background(), nil, nil, nil))
 }
 
-// appendContractVersion：快照序列化失败必须把错误交回调用方（调用方降级为
-// 告警）。可达构造：InputSchema 列写入非法 JSON 文本——normalizeJSONSchema
-// 原样透传、spec.JSONSchema.MarshalJSON 原样返回，encoding/json 的 compact
-// 校验失败，json.Marshal 报错。
+// appendContractVersion: snapshot serialization failure must hand the error back to the caller (the caller degrades it
+// to a warning). Reachable construction: write invalid JSON text into the InputSchema column -- normalizeJSONSchema
+// passes it through as-is and spec.JSONSchema.MarshalJSON returns it as-is, so encoding/json's compact
+// validation fails and json.Marshal errors out.
 func TestCoverageE_AppendContractVersionMarshalFailure(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
 	err := svc.appendContractVersion(context.Background(), nil, &model.FunctionContract{
 		GameID: "g-e", Env: "e-e", FunctionID: "fn.bad-schema",
-		InputSchema: model.JSON(`{"type":"object"`), // 截断的非法 JSON
+		InputSchema: model.JSON(`{"type":"object"`), // invalid JSON, truncated
 	}, nil)
 	require.Error(t, err)
 }
 
-// appendRemovedContractVersion：nil 守卫 + 同款序列化失败分支。
+// appendRemovedContractVersion: nil guard + the same serialization failure branch.
 func TestCoverageE_AppendRemovedContractVersionBranches(t *testing.T) {
 	s := &ContractService{}
 	require.NoError(t, s.appendRemovedContractVersion(context.Background(), &model.FunctionContract{FunctionID: "fn"}))
@@ -129,17 +129,17 @@ func TestCoverageE_AppendRemovedContractVersionBranches(t *testing.T) {
 	svc := NewContractService(db)
 	err := svc.appendRemovedContractVersion(context.Background(), &model.FunctionContract{
 		GameID: "g-e", Env: "e-e", FunctionID: "fn.bad-schema",
-		OutputSchema: model.JSON(`{"type":`), // 非法 JSON
+		OutputSchema: model.JSON(`{"type":`), // invalid JSON
 	})
 	require.Error(t, err)
 }
 
 // ---------------------------------------------------------------------------
-// contract_service.go：注册 / 回填 / 审计
+// contract_service.go: registration / backfill / audit
 // ---------------------------------------------------------------------------
 
-// CreateUnboundContract：同 (game_id, env, function_id) 已有契约时幂等返回
-// (false, nil)——已有 bound 契约的 operation 不因重复上传降级。
+// CreateUnboundContract: when a contract already exists for the same (game_id, env, function_id), return (false, nil)
+// idempotently -- an operation whose bound contract already exists is not degraded by a duplicate upload.
 func TestCoverageE_CreateUnboundContractIdempotentWhenExists(t *testing.T) {
 	db := setupCoverageEDB(t)
 	ctx := context.Background()
@@ -154,9 +154,9 @@ func TestCoverageE_CreateUnboundContractIdempotentWhenExists(t *testing.T) {
 	assert.False(t, created, "重复上传幂等：已存在即不重建")
 }
 
-// rebuildContract：executionState 传空（遗留调用形态）时归一为 bound 落库
-// ——与 UpsertContract 内部归一对齐，否则零值行在语义比较里恒不等，
-// 「内容无变化跳过写」失效。
+// rebuildContract: when executionState is passed empty (legacy call shape), normalize to bound before persisting
+// -- aligned with UpsertContract's internal normalization; otherwise zero-value rows never compare equal in the
+// semantic comparison and the "skip write when content unchanged" shortcut breaks.
 func TestCoverageE_RebuildContractBlankExecutionStateNormalized(t *testing.T) {
 	db := setupCoverageEDB(t)
 	ctx := context.Background()
@@ -169,10 +169,10 @@ func TestCoverageE_RebuildContractBlankExecutionStateNormalized(t *testing.T) {
 	assert.Equal(t, string(spec.ExecutionStateBound), stored.ExecutionState)
 }
 
-// rebuildContract：宽限标记清除失败只降级告警、不阻断注册（下轮清扫最多
-// 误删一次后由本轮注册物化恢复）。注错按 Dest 形态精确命中——
-// ClearRemovalPending 的 UpdateColumn 语句 Dest 是含 removal_pending_at 键的
-// map，而 UpsertContract 的 Save 语句 Dest 是结构体，互不影响。
+// rebuildContract: failure to clear the grace marker only degrades to a warning and does not block registration
+// (the next sweep may wrongly delete once at most, and this round's registration restores it). The error is
+// injected precisely by Dest shape -- ClearRemovalPending's UpdateColumn statement Dest is a map containing the
+// removal_pending_at key, while UpsertContract's Save statement Dest is a struct, so they do not interfere.
 func TestCoverageE_RebuildContractClearRemovalPendingFailureIsDegraded(t *testing.T) {
 	db := setupCoverageEDB(t)
 	ctx := context.Background()
@@ -195,11 +195,11 @@ func TestCoverageE_RebuildContractClearRemovalPendingFailureIsDegraded(t *testin
 	defer func() { _ = db.Callback().Update().Remove(name) }()
 
 	second := sdkRegistrationInput("fn.grace")
-	second.Version = "2.0.0" // 内容变化强制 Save，绕开「无变化跳过写」
+	second.Version = "2.0.0" // content change forces Save, bypassing the "no change, skip write" shortcut
 	require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g-e", "e-e", "sdk", second),
 		"清除 pending 失败不得把注册带崩")
 
-	// 历史链不受清除失败影响：created + updated 两条。
+	// The history chain is unaffected by the clear failure: created + updated, two rows.
 	var versions int64
 	require.NoError(t, db.Model(&model.FunctionContractVersion{}).
 		Where("game_id = ? AND env = ? AND function_id = ?", "g-e", "e-e", "fn.grace").
@@ -207,7 +207,7 @@ func TestCoverageE_RebuildContractClearRemovalPendingFailureIsDegraded(t *testin
 	assert.Equal(t, int64(2), versions)
 }
 
-// backfillInputFromClassification：nil 入参守卫（防御式直调不 panic）。
+// backfillInputFromClassification: nil argument guards (defensive direct calls do not panic).
 func TestCoverageE_BackfillInputFromClassificationNilGuards(t *testing.T) {
 	backfillInputFromClassification(nil, &model.FunctionContract{ResourceKey: "player"})
 	input := &spec.FunctionContractInput{}
@@ -215,8 +215,8 @@ func TestCoverageE_BackfillInputFromClassificationNilGuards(t *testing.T) {
 	assert.Empty(t, input.Resource)
 }
 
-// covEFailingAuditStore 审计写入恒失败：驱动 logAutoBindingAudit 的
-// auditSvc.Log 错误分支（写审计失败只告警，不影响注册主流程）。
+// covEFailingAuditStore always fails audit writes: it drives the auditSvc.Log
+// error branch of logAutoBindingAudit (audit write failure only warns; the registration main flow is unaffected).
 type covEFailingAuditStore struct {
 	*audit.InMemoryAuditStore
 }
@@ -229,13 +229,13 @@ func TestCoverageE_LogAutoBindingAuditFailureIsDegraded(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db).WithAuditService(
 		audit.NewAuditService(&covEFailingAuditStore{audit.NewInMemoryAuditStore()}, nil))
-	// previous 非 nil / nil 两种形态各触发一次，均只告警不上抛。
+	// Both the non-nil and nil previous shapes trigger once each; both only warn and never propagate.
 	svc.logAutoBindingAudit(context.Background(), "g-e", "e-e", "sdk", "fn.x", &model.FunctionContract{Source: "openapi"})
 	svc.logAutoBindingAudit(context.Background(), "g-e", "e-e", "sdk", "fn.x", nil)
 }
 
-// MarkContractRemovalPending：契约模型未注入（裁剪构造）静默返回；打标失败
-// 包装错误上抛（清扫链与注册链调用方依赖该错误决定是否重试）。
+// MarkContractRemovalPending: returns silently when the contract model is not injected (trimmed construction); a failed
+// marking wraps and returns the error (sweep-chain and registration-chain callers rely on it to decide whether to retry).
 func TestCoverageE_MarkContractRemovalPendingBranches(t *testing.T) {
 	require.NoError(t, (&ContractService{}).MarkContractRemovalPending(context.Background(), "g", "e", "fn"))
 
@@ -252,17 +252,17 @@ func TestCoverageE_MarkContractRemovalPendingBranches(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// FinalizeExpiredContractRemovals：真删后衍生动作的错误聚合分支
+// FinalizeExpiredContractRemovals: error aggregation branches of derived actions after real deletion
 // ---------------------------------------------------------------------------
 
-// 模型未注入（裁剪构造）：整轮清扫短路返回 (0, nil)。
+// Model not injected (trimmed construction): the whole sweep short-circuits and returns (0, nil).
 func TestCoverageE_FinalizeNilContractModelGuard(t *testing.T) {
 	finalized, err := (&ContractService{}).FinalizeExpiredContractRemovals(context.Background(), time.Minute)
 	require.NoError(t, err)
 	assert.Zero(t, finalized)
 }
 
-// 候选列举失败：整轮提前返回包装错误。
+// Candidate listing failure: the whole round returns early with a wrapped error.
 func TestCoverageE_FinalizeListExpiredPendingRemovalsFailure(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -277,9 +277,9 @@ func TestCoverageE_FinalizeListExpiredPendingRemovalsFailure(t *testing.T) {
 	assert.Zero(t, finalized)
 }
 
-// 认领失败（DeleteIfRemovalPending 报错）聚合进返回错误且其余候选继续的
-// 控制流成立（本例单候选即终止）。契约删除是软删（UPDATE deleted_at），
-// 用 BEFORE UPDATE 触发器按 NEW.deleted_at 非空精确拦下这次「删除」。
+// Claim failure (DeleteIfRemovalPending errors) aggregates into the returned error while the remaining candidates
+// continue: the control flow holds (this case has a single candidate and stops there). Contract deletion is a
+// soft delete (UPDATE deleted_at), so a BEFORE UPDATE trigger intercepts exactly this "deletion" via non-null NEW.deleted_at.
 func TestCoverageE_FinalizeClaimPendingRemovalFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -293,15 +293,15 @@ func TestCoverageE_FinalizeClaimPendingRemovalFailureAggregated(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "claim pending removal")
 	assert.Zero(t, finalized)
-	// 行未被本实例认领：仍可查到且 pending 标记仍在。
+	// The row was not claimed by this instance: still findable and the pending marker remains.
 	contract, findErr := model.NewFunctionContractModel(db).FindByScopeAndFunctionID(context.Background(), "g-e", "e-e", "fn.claim")
 	require.NoError(t, findErr)
 	require.NotNil(t, contract.RemovalPendingAt)
 }
 
-// DeleteIfRemovalPending 命中 0 行（HA 下被另一实例先认领、或宽限内已重
-// 注册）：不报错、不计 finalized、不触发衍生动作。RAISE(IGNORE) 让软删
-// UPDATE 跳过该行——语句成功且 changes=0，等价于条件删除未命中。
+// DeleteIfRemovalPending hits 0 rows (another HA instance claimed first, or the contract was re-registered within the
+// grace window): no error, no finalized count, no derived actions. RAISE(IGNORE) makes the soft-delete UPDATE skip the
+// row -- the statement succeeds with changes=0, equivalent to the conditional delete missing.
 func TestCoverageE_FinalizeClaimLostToConcurrentInstanceSkips(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -318,9 +318,9 @@ func TestCoverageE_FinalizeClaimLostToConcurrentInstanceSkips(t *testing.T) {
 	require.NoError(t, findErr, "行仍在（未被本实例删除）")
 }
 
-// removed 版本历史写失败：真删不回退（finalized 仍计 1），错误聚合返回。
-// 可达构造同 TestCoverageE_AppendContractVersionMarshalFailure——schema 列
-// 为非法 JSON 文本，快照序列化失败。
+// removed version history write failure: the real delete is not rolled back (finalized still counts 1); the error
+// aggregates into the return. Reachable construction same as TestCoverageE_AppendContractVersionMarshalFailure --
+// the schema column holds invalid JSON text, so snapshot serialization fails.
 func TestCoverageE_FinalizeRemovedHistoryFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -332,9 +332,9 @@ func TestCoverageE_FinalizeRemovedHistoryFailureAggregated(t *testing.T) {
 	assert.Equal(t, 1, finalized, "衍生动作失败不回退真删计数")
 }
 
-// standalone 提案摘除失败：聚合返回。page_proposals 的 DeleteByScopeAndKey
-// 是 Unscoped 硬删——预置目标行后用 BEFORE DELETE 触发器拦（0 行命中的
-// DELETE 不会触发行级触发器，所以必须先落行）。
+// standalone proposal removal failure: aggregated return. page_proposals' DeleteByScopeAndKey is an Unscoped hard
+// delete -- seed the target row first, then block it with a BEFORE DELETE trigger (a DELETE hitting 0 rows does not
+// fire row-level triggers, so the row must exist beforehand).
 func TestCoverageE_FinalizeStandaloneProposalRemovalFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -351,8 +351,8 @@ func TestCoverageE_FinalizeStandaloneProposalRemovalFailureAggregated(t *testing
 	assert.Equal(t, 1, finalized)
 }
 
-// 阻断议题解决失败：聚合返回。Resolve 是 Updates(map)（Update 回调链），
-// 表级写注错即可命中（0 行命中的 UPDATE 语句同样执行回调）。
+// Blocked issue resolution failure: aggregated return. Resolve is Updates(map) (the Update callback chain), so a
+// table-level write error hits it (an UPDATE hitting 0 rows still executes callbacks).
 func TestCoverageE_FinalizeResolveBlockedIssueFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -367,9 +367,9 @@ func TestCoverageE_FinalizeResolveBlockedIssueFailureAggregated(t *testing.T) {
 	assert.Equal(t, 1, finalized)
 }
 
-// 资源能力重建失败：聚合返回。最后一个契约被清扫后 RebuildResourceCapability
-// 走 removeResourceDerivedState——能力行删除是软删（UPDATE deleted_at），用
-// BEFORE UPDATE 触发器精确拦这次删除；行级触发器需要命中行，故预置能力行。
+// Resource capability rebuild failure: aggregated return. After the last contract is swept, RebuildResourceCapability
+// goes through removeResourceDerivedState -- capability row deletion is a soft delete (UPDATE deleted_at); a BEFORE
+// UPDATE trigger intercepts exactly this deletion; row-level triggers need a matching row, so a capability row is seeded.
 func TestCoverageE_FinalizeRebuildCapabilityFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -388,10 +388,10 @@ func TestCoverageE_FinalizeRebuildCapabilityFailureAggregated(t *testing.T) {
 	assert.Equal(t, 1, finalized)
 }
 
-// 真删后能力查询 NotFound → 资源页提案摘除失败：聚合返回。能力行已被上一步
-// RebuildResourceCapability 软删（First 自动过滤软删行 → NotFound），随后
-// removeResourceProposal 的硬删被 BEFORE DELETE 触发器拦（预置 resource:player
-// 行使命中非 0）。
+// After real deletion the capability lookup returns NotFound -> resource page proposal removal fails: aggregated
+// return. The capability row was already soft-deleted by the earlier RebuildResourceCapability (First auto-filters
+// soft-deleted rows -> NotFound), then removeResourceProposal's hard delete is blocked by a BEFORE DELETE trigger
+// (the seeded resource:player row makes the hit count non-zero).
 func TestCoverageE_FinalizeResourceProposalRemovalFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -408,9 +408,9 @@ func TestCoverageE_FinalizeResourceProposalRemovalFailureAggregated(t *testing.T
 	assert.Equal(t, 1, finalized)
 }
 
-// 真删后能力查询报错（非 NotFound）：聚合返回。前面 RebuildResourceCapability
-// 在 0 存活契约路径只做删除不读能力表——SELECT 注错精确命中清扫尾部的
-// capability 查询而不影响前置链路。
+// After real deletion the capability lookup errors (not NotFound): aggregated return. Earlier, RebuildResourceCapability
+// on the zero-surviving-contracts path only deletes and never reads the capability table -- the SELECT error hits
+// exactly the capability query at the sweep tail without affecting the earlier chain.
 func TestCoverageE_FinalizeCapabilityLookupFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -425,15 +425,15 @@ func TestCoverageE_FinalizeCapabilityLookupFailureAggregated(t *testing.T) {
 	assert.Equal(t, 1, finalized)
 }
 
-// 资源仍有存活契约（能力查询命中 default 分支）→ 资源页提案重建失败：
-// 聚合返回。page_proposals 写注错只拦 UpsertProposal 的 Save（Update 链），
-// 前置的 standalone 硬删走 Delete 链不受影响。
+// The resource still has surviving contracts (the capability lookup hits the default branch) -> resource page
+// proposal rebuild failure: aggregated return. The page_proposals write error only blocks UpsertProposal's Save
+// (Update chain); the earlier standalone hard delete goes through the Delete chain and is unaffected.
 func TestCoverageE_FinalizeResourceProposalRebuildFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	ctx := context.Background()
 	svc := NewContractService(db)
 
-	// 幸存函数是 collection_query（资源页提案的存在前提），被摘函数是 action。
+	// The surviving function is collection_query (the prerequisite for a resource page proposal to exist); the removed function is action.
 	register := func(id, capability string) {
 		require.NoError(t, svc.RebuildContractFromFunctionMeta(ctx, "g-e", "e-e", "sdk", FunctionMetaInput{
 			ID:           id,
@@ -452,7 +452,7 @@ func TestCoverageE_FinalizeResourceProposalRebuildFailureAggregated(t *testing.T
 	require.NoError(t, svc.RebuildResourceCapability(ctx, "g-e", "e-e", "player"))
 	require.NoError(t, svc.RebuildProposalsForResource(ctx, "g-e", "e-e", "player"))
 
-	// 直接把宽限起点拨到一小时前：不依赖 Mark 与清扫之间的时钟推进。
+	// Set the grace start directly to one hour ago: no dependence on clock movement between Mark and the sweep.
 	past := time.Now().Add(-time.Hour)
 	require.NoError(t, db.Model(&model.FunctionContract{}).
 		Where("game_id = ? AND env = ? AND function_id = ?", "g-e", "e-e", "player.ban").
@@ -467,9 +467,9 @@ func TestCoverageE_FinalizeResourceProposalRebuildFailureAggregated(t *testing.T
 	assert.Equal(t, 1, finalized)
 }
 
-// 同 scope 两个候选都真删：模板收口清单必须去重——RegenerateContractTemplates
-// 对同 (game_id, env) 只调用一次。断言稳定性质（调用次数），与候选遍历顺序
-// 无关。
+// Both candidates in the same scope are really deleted: the template regeneration list must be deduplicated --
+// RegenerateContractTemplates is called only once per (game_id, env). Asserts stable properties (call count),
+// independent of candidate iteration order.
 func TestCoverageE_FinalizeTemplateRegenScopeDeduplicated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)
@@ -489,9 +489,9 @@ func TestCoverageE_FinalizeTemplateRegenScopeDeduplicated(t *testing.T) {
 	assert.Equal(t, int32(1), atomic.LoadInt32(&calls), "同 scope 模板收口去重为一次")
 }
 
-// 模板收口失败：聚合返回（模板内容含契约形态，残留死函数模板误导运营，
-// 失败必须对运维可见）。经包级注入点 SetContractTemplateRegenerator 注入
-// 恒败重建器（仓库既定的测试注入手法）。
+// Template regeneration failure: aggregated return (template content embeds contract shapes; stale dead-function
+// templates mislead operators, so the failure must be visible to ops). Injects an always-failing regenerator via
+// the package-level injection point SetContractTemplateRegenerator (the repo's established test injection technique).
 func TestCoverageE_FinalizeTemplateRegenFailureAggregated(t *testing.T) {
 	db := setupCoverageEDB(t)
 	svc := NewContractService(db)

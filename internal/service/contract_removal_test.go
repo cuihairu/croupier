@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// 摘除宽限清扫的服务层行为：宽限未到期不删、到期真删；同资源仍有存活
-// 契约时资源能力与资源页提案保留（与即时移除路径同净效果）。
+// Service-layer behavior of removal-grace sweeping: not deleted before the grace
+// period expires, truly deleted after; when the resource still has surviving contracts, resource capability and resource page proposals are kept (same net effect as the immediate removal path).
 func TestContractService_FinalizeExpiredRemovals(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -31,7 +31,7 @@ func TestContractService_FinalizeExpiredRemovals(t *testing.T) {
 			Execution:    "sync",
 		}))
 	}
-	// 幸存函数是 collection_query（资源页提案的存在前提），被摘函数是 action。
+	// The surviving function is collection_query (the prerequisite for the resource page proposal); the removed function is action.
 	build("player.ban", "player", "ban", "action", `{"type":"object","properties":{"success":{"type":"boolean"}}}`)
 	build("player.list", "player", "list", "collection_query", `{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}}}},"total":{"type":"integer"}}}`)
 	require.NoError(t, service.RebuildResourceCapability(ctx, "demo-game", "development", "player"))
@@ -40,15 +40,15 @@ func TestContractService_FinalizeExpiredRemovals(t *testing.T) {
 	contractModel := model.NewFunctionContractModel(db)
 	require.NoError(t, service.MarkContractRemovalPending(ctx, "demo-game", "development", "player.ban"))
 
-	// 宽限未到期：不进候选、不删行。
+	// Grace period not expired: not a candidate, no row deleted.
 	finalized, err := service.FinalizeExpiredContractRemovals(ctx, 10*time.Minute)
 	require.NoError(t, err)
 	assert.Zero(t, finalized)
 	_, err = contractModel.FindByScopeAndFunctionID(ctx, "demo-game", "development", "player.ban")
 	require.NoError(t, err, "宽限未到期契约行保留")
 
-	// 宽限过期：真删目标契约；同资源仍有存活契约（player.list），
-	// 资源能力与资源页提案必须保留。
+	// Grace period expired: the target contract is truly deleted; the resource still
+	// has a surviving contract (player.list), so resource capability and resource page proposals must be kept.
 	finalized, err = service.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, finalized)
@@ -63,7 +63,7 @@ func TestContractService_FinalizeExpiredRemovals(t *testing.T) {
 	assert.NoError(t, err, "资源仍有存活契约时资源页提案保留")
 }
 
-// 资源最后一个契约被清扫：资源能力、语义与资源页提案一并摘除。
+// Last contract of a resource swept: resource capability, semantics, and the resource page proposal are all removed.
 func TestContractService_FinalizeExpiredRemovals_LastContractRemovesResourceState(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -95,7 +95,7 @@ func TestContractService_FinalizeExpiredRemovals_LastContractRemovesResourceStat
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "资源无存活契约时资源页提案摘除")
 }
 
-// 对不存在的契约打标：静默返回（语义等同已删），不创建行。
+// Marking a nonexistent contract: silent return (semantically equivalent to deleted), no row created.
 func TestContractService_MarkRemovalPending_MissingContractIsSilent(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()

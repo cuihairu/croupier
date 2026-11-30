@@ -12,10 +12,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// B2：函数契约版本历史写路径。以 (game_id, env, function_id) 为主维度，
-// 每次内容变化追加一条快照；「是否变化」判据与 model.UpsertContract 的
-// 跳过写完全一致（model.ContractSemanticallyEqual），保证不存在
-// 「写了历史没落契约」或「契约变了没历史」的漂移。
+// B2: function contract version history write path. Keyed primarily by
+// (game_id, env, function_id), a snapshot is appended on every content change;
+// the "changed" criterion is exactly the same as model.UpsertContract's
+// skip-on-write check (model.ContractSemanticallyEqual), guaranteeing there is
+// no drift of "history written but contract missing" or "contract changed but
+// no history".
 
 const (
 	ContractVersionChangeCreated = "created"
@@ -23,8 +25,9 @@ const (
 	ContractVersionChangeRemoved = "removed"
 )
 
-// contractFieldChange diff_json 条目：标量字段记 from/to；schema 类字段
-// 不存整值（快照已含全量），只记 change 与 schemadiff findings。
+// contractFieldChange is a diff_json entry: scalar fields record from/to;
+// schema-type fields do not store the full value (the snapshot already contains
+// everything), only change and schemadiff findings are recorded.
 type contractFieldChange struct {
 	Field    string               `json:"field"`
 	From     string               `json:"from,omitempty"`
@@ -33,9 +36,11 @@ type contractFieldChange struct {
 	Findings []schemadiff.Finding `json:"findings,omitempty"`
 }
 
-// contractContentChanged 复刻 UpsertContract 的写入判据（service 侧视角：
-// existing 由 FindByScopeAndFunctionID 加载，软删行按 NotFound 返回 nil，
-// 即「复活」在这里天然是 created，与 model 侧 Unscoped 命中软删后必写一致）。
+// contractContentChanged replicates UpsertContract's write criterion (service
+// side view: existing is loaded via FindByScopeAndFunctionID, soft-deleted rows
+// come back as nil via NotFound, i.e. "revival" is naturally created here,
+// consistent with the model side where Unscoped hitting a soft-deleted row
+// always writes).
 func contractContentChanged(existing, contract *model.FunctionContract) bool {
 	if existing == nil {
 		return true
@@ -100,9 +105,10 @@ func schemaDiffEntries(
 	return entries
 }
 
-// appendContractVersion 记录 created/updated 历史。错误由调用方降级为告警
-// （历史是衍生审计数据，与 proposals/templates 重建同档；表存在性由
-// 迁移 0029 + 启动期 MinimumRequiredVersion=29 保证）。
+// appendContractVersion records created/updated history. Errors are downgraded
+// to warnings by the caller (history is derived audit data, in the same tier as
+// the proposals/templates rebuild; table existence is guaranteed by migration
+// 0029 + startup MinimumRequiredVersion=29).
 func (s *ContractService) appendContractVersion(
 	ctx context.Context,
 	existing, contract *model.FunctionContract,
@@ -142,8 +148,9 @@ func (s *ContractService) appendContractVersion(
 	})
 }
 
-// appendRemovedContractVersion 记录 removed 历史：快照保留删除前最后一版，
-// 让「函数消失」本身也成为可查询事件。
+// appendRemovedContractVersion records removed history: the snapshot keeps the
+// last version before deletion, so "function disappeared" itself becomes a
+// queryable event.
 func (s *ContractService) appendRemovedContractVersion(ctx context.Context, contract *model.FunctionContract) error {
 	if s.contractVersions == nil || contract == nil {
 		return nil
@@ -193,10 +200,13 @@ func canonicalUnmarshal(raw model.JSON) interface{} {
 	return v
 }
 
-// BackfillInitialContractVersion 为「有契约但无任何版本历史」的存量函数补
-// 一条 created 初始快照。B2 版本历史（迁移 0029）晚于函数注册面引入——
-// 此前注册的存量契约没有 created 记录，变更历史页面显示为空。幂等：已有
-// 任意历史的函数直接跳过；契约不存在（含软删）同样跳过。返回是否补写。
+// BackfillInitialContractVersion backfills a created initial snapshot for
+// existing functions that have a contract but no version history at all. B2
+// version history (migration 0029) was introduced after the function
+// registration surface - contracts registered before that have no created
+// record, and the change history page shows empty. Idempotent: functions with
+// any existing history are skipped; a missing contract (including soft-deleted)
+// is skipped too. Returns whether a backfill was written.
 func (s *ContractService) BackfillInitialContractVersion(ctx context.Context, gameID, env, functionID string) (bool, error) {
 	if s == nil || s.contractVersions == nil || s.contractModel == nil {
 		return false, nil
