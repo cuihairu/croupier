@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// ProbeOnce 执行一次探测并推进状态机；窗口开/合在此产生（事件回调在解锁后
-// 触发，listener 内再调 Probe 的查询方法不会死锁）。
+// ProbeOnce runs one probe and advances the state machine; window open/close happens here
+// (events fire after unlock, so listener calls to Probe queries do not deadlock).
 func (p *Probe) ProbeOnce(ctx context.Context) Result {
 	start := time.Now()
 	err := p.check.Check(ctx)
@@ -83,16 +83,16 @@ func (p *Probe) ProbeOnce(ctx context.Context) Result {
 	return res
 }
 
-// Run 周期探测：启动即探一次，随后按 interval 驱动，ctx 取消退出。
+// Run probes periodically: immediately once, then every interval until ctx is canceled.
 func (p *Probe) Run(ctx context.Context, interval time.Duration) {
 	p.RunDynamic(ctx, func(time.Time) time.Duration { return interval })
 }
 
-// RunDynamic 周期探测（动态间隔）：每轮探测后向 intervalFn 取下一间隔——
-// 采样策略热更（probe.policy configsync 下拉）与异常态提频经此生效，无需
-// 推送通道或 ticker 重建协议（函数读侧自取最新值）。返回 <=0 按
-// DefaultInterval。intervalFn 在探测循环 goroutine 内调用（可在其内读探针
-// 自身 Available()——ProbeOnce 已解锁，无死锁）。
+// RunDynamic probes periodically with a dynamic interval: after each probe it asks intervalFn
+// for the next interval. Sampling policy hot reload (probe.policy configsync) and faster checks
+// in anomalous states take effect here with no push channel or ticker rebuild (the fn reads the
+// latest value). A result <=0 uses DefaultInterval. intervalFn runs in the probe loop goroutine
+// and may call Available() there, since ProbeOnce has already unlocked.
 func (p *Probe) RunDynamic(ctx context.Context, intervalFn func(now time.Time) time.Duration) {
 	if intervalFn == nil {
 		intervalFn = func(time.Time) time.Duration { return DefaultInterval }
@@ -111,14 +111,14 @@ func (p *Probe) RunDynamic(ctx context.Context, intervalFn func(now time.Time) t
 	}
 }
 
-// Available 当下是否可用（两态机结论，非单次探测结果）。
+// Available reports whether it is available right now (two-state machine result, not a single probe result).
 func (p *Probe) Available() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.available
 }
 
-// CurrentWindow 返回进行中故障窗口（无则 false）。
+// CurrentWindow returns the ongoing fault window (false if none).
 func (p *Probe) CurrentWindow() (Window, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -128,7 +128,7 @@ func (p *Probe) CurrentWindow() (Window, bool) {
 	return *p.current, true
 }
 
-// History 返回已闭合窗口的快照（副本，时间倒序不保证——按闭合顺序追加）。
+// History returns a snapshot of closed windows (a copy; not sorted by time, appended in close order).
 func (p *Probe) History() []Window {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -137,7 +137,7 @@ func (p *Probe) History() []Window {
 	return out
 }
 
-// appendHistoryLocked 追加历史并按 maxHistory 截断（调用方持锁）。
+// appendHistoryLocked appends to history and truncates to maxHistory (caller holds the lock).
 func (p *Probe) appendHistoryLocked(w Window) {
 	p.history = append(p.history, w)
 	if len(p.history) > p.maxHistory {

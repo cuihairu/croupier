@@ -1,15 +1,15 @@
 package deploy
 
-// 部署编排补测：NewDeployment 校验臂与 1% 小批切分、Start 的包校验/CAS 注错、
-// Advance 的投递失败/BatchWait 两分支/回写失败两臂、健康门禁的默认参数/
-// 空原因/取消/重试成功、Rollback 的 pending 跳过/apply 失败/回写失败，以及
-// NewPackageID。
+// Deployment orchestration supplemental tests: NewDeployment validation arms and 1% small-batch
+// splitting, Start package validation / CAS error injection, Advance delivery failure / BatchWait
+// branches / write-back failure arms, health gate defaults / empty reason / cancel / retry success,
+// Rollback pending skip / apply failure / write-back failure, plus NewPackageID.
 //
-// 诚实跳过：
-//   - NewDeploymentID 的 rand.Read 失败回退臂（id.go 14-15）：测试无法替换
-//     crypto/rand 熵源，熵失败不可复现。
-//   - saveTargets 的 json.Marshal 错误臂（325-326）：DeploymentTarget 全为
-//     字符串/整型字段，marshal 恒成功。
+// Honest skips:
+//   - NewDeploymentID rand.Read failure fallback arm (id.go 14-15): tests cannot replace the
+//     crypto/rand entropy source, so entropy failure is not reproducible.
+//   - saveTargets json.Marshal error arm (325-326): DeploymentTarget has only string/int fields,
+//     so marshal always succeeds.
 
 import (
 	"context"
@@ -24,11 +24,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// errKnobStore 在 fakeStore 上注入 CAS 错误与第 N 次 Update 失败。
+// errKnobStore injects a CAS error and Nth Update failure into fakeStore.
 type errKnobStore struct {
 	*fakeStore
 	casErr       error
-	updateFailAt int // 1-indexed；0 = 永不失败
+	updateFailAt int // 1-indexed; 0 = never fail
 	updateCalls  int
 }
 
@@ -47,7 +47,7 @@ func (f *errKnobStore) CompareAndSwapState(ctx context.Context, id, from, to str
 	return f.fakeStore.CompareAndSwapState(ctx, id, from, to)
 }
 
-// flakyHealthyAgent 前 N 次 Healthy 返回不健康，其后透传。
+// flakyHealthyAgent returns unhealthy for the first N Healthy calls, then passes through.
 type flakyHealthyAgent struct {
 	*fakeAgent
 	fails       int
@@ -66,7 +66,7 @@ func (f *flakyHealthyAgent) Healthy(ctx context.Context, agentID string) (bool, 
 	return f.fakeAgent.Healthy(ctx, agentID)
 }
 
-// NewDeployment：非法百分比（79）、空目标（82）、1% 小批切分下限（89）。
+// NewDeployment: invalid percent (79), empty targets (82), 1% small-batch floor (89).
 func TestNewDeployment_ValidationArms(t *testing.T) {
 	_, err := NewDeployment("pkg-1", "d", "g", "prod", "role", "game", 25, []string{"a"}, "x")
 	require.Error(t, err)
@@ -76,20 +76,20 @@ func TestNewDeployment_ValidationArms(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "at least one target")
 
-	// 5 台 * 1% → 每批下限 1 → 5 批。
+	// 5 agents * 1% -> floor of 1 per batch -> 5 batches.
 	d, err := NewDeployment("pkg-1", "d", "g", "prod", "role", "game", 1, []string{"a", "b", "c", "d", "e"}, "x")
 	require.NoError(t, err)
 	require.Equal(t, 5, d.BatchCount)
 }
 
-// NewPackageID 复用部署单 id 生成器（21-22）。
+// NewPackageID reuses the deployment id generator (21-22).
 func TestNewPackageID(t *testing.T) {
 	id := NewPackageID()
 	require.True(t, strings.HasPrefix(id, "dep-"))
 	require.NotEqual(t, id, NewPackageID())
 }
 
-// Start：包缺 objectKey（133）、CAS 注错（138）。
+// Start: package missing objectKey (133), CAS error injection (138).
 func TestStart_ValidationAndCASError(t *testing.T) {
 	ctx := context.Background()
 	d, err := NewDeployment("pkg-1", "d", "g", "prod", "role", "game", 100, []string{"a"}, "x")
@@ -109,7 +109,7 @@ func TestStart_ValidationAndCASError(t *testing.T) {
 	require.ErrorIs(t, err, casErr)
 }
 
-// Start：调用方持陈旧 draft 副本、库内行已推进时由 CAS 拒绝（141）。
+// Start: caller holds a stale draft while the stored row has advanced, rejected by CAS (141).
 func TestStart_StaleDraftRejectedByCAS(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -130,7 +130,7 @@ func TestStart_StaleDraftRejectedByCAS(t *testing.T) {
 	require.Contains(t, err.Error(), "cannot start from state")
 }
 
-// Advance：StagePackage 失败 → 批次失败并落 paused 原因（169-178）。
+// Advance: StagePackage failure -> batch failure with a paused reason persisted (169-178).
 func TestAdvance_StageFailure(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -150,12 +150,12 @@ func TestAdvance_StageFailure(t *testing.T) {
 	require.Contains(t, targets[0].Message, "stage: no space")
 }
 
-// 健康门禁：不健康且原因为空时回退默认文案（197）。
+// Health gate: unhealthy with empty reason falls back to the default message (197).
 func TestHealthGate_EmptyReason(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
 	agent := newFakeAgent()
-	agent.healthy["a"] = false // healthyMsg 为空
+	agent.healthy["a"] = false // healthyMsg is empty
 	d, err := NewDeployment("pkg-1", "d", "g", "prod", "role", "game", 100, []string{"a"}, "x")
 	require.NoError(t, err)
 	require.NoError(t, store.Create(ctx, d))
@@ -170,8 +170,8 @@ func TestHealthGate_EmptyReason(t *testing.T) {
 	require.Contains(t, targets[0].Message, "health gate failed: health gate failed")
 }
 
-// Advance：BatchWait 正常等待后完成（214/217）；ctx 已取消时直接返回
-// ctx.Err（216）。
+// Advance: completes after a normal BatchWait (214/217); an already-cancelled ctx
+// returns ctx.Err directly (216).
 func TestAdvance_BatchWaitArms(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -189,7 +189,7 @@ func TestAdvance_BatchWaitArms(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.DeploymentStateComplete, done.State)
 
-	// 预取消的 ctx：BatchWait 的 select 只可能命中 Done。
+	// Pre-cancelled ctx: BatchWait's select can only hit Done.
 	draft, err := NewDeployment("pkg-1", "d2", "g", "prod", "role", "game", 100, []string{"a"}, "x")
 	require.NoError(t, err)
 	require.NoError(t, store.Create(ctx, draft))
@@ -199,13 +199,13 @@ func TestAdvance_BatchWaitArms(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-// Advance：回写失败两臂——批完成后回写失败（223）与全部完成回写失败（154）。
+// Advance: two write-back failure arms -- post-batch write-back failure (223) and full-completion write-back failure (154).
 func TestAdvance_UpdateErrorArms(t *testing.T) {
 	ctx := context.Background()
 	agent := newFakeAgent()
 	agent.healthy["a"] = true
 
-	// 第 1 次 Update（批完成回写）失败。
+	// The 1st Update (batch-completion write-back) fails.
 	store := newFakeStore()
 	d, err := NewDeployment("pkg-1", "d", "g", "prod", "role", "game", 100, []string{"a"}, "x")
 	require.NoError(t, err)
@@ -216,7 +216,7 @@ func TestAdvance_UpdateErrorArms(t *testing.T) {
 	_, err = o.Start(ctx, d, pkg())
 	require.ErrorContains(t, err, "update failpoint")
 
-	// 第 2 次 Update（全部完成回写）失败。
+	// The 2nd Update (full-completion write-back) fails.
 	store2 := newFakeStore()
 	d2, err := NewDeployment("pkg-1", "d2", "g", "prod", "role", "game", 100, []string{"a"}, "x")
 	require.NoError(t, err)
@@ -228,7 +228,7 @@ func TestAdvance_UpdateErrorArms(t *testing.T) {
 	require.ErrorContains(t, err, "update failpoint")
 }
 
-// Rollback：pending 目标跳过不回滚（236）。
+// Rollback: pending targets are skipped, not rolled back (236).
 func TestRollback_SkipsPendingTargets(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -253,7 +253,7 @@ func TestRollback_SkipsPendingTargets(t *testing.T) {
 	require.Equal(t, model.DeploymentTargetPending, after[1].State, "pending 目标不参与回滚")
 }
 
-// Rollback：目标 apply 失败 → rollback_failed 并上抛（248-252）。
+// Rollback: target apply failure -> rollback_failed and error is returned (248-252).
 func TestRollback_ApplyError(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -278,7 +278,7 @@ func TestRollback_ApplyError(t *testing.T) {
 	require.Contains(t, after[0].Message, "rollback apply: apply boom")
 }
 
-// Rollback：回写失败上抛（267）。
+// Rollback: write-back failure is returned (267).
 func TestRollback_UpdateError(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -298,14 +298,14 @@ func TestRollback_UpdateError(t *testing.T) {
 	require.ErrorContains(t, err, "update failpoint")
 }
 
-// 健康门禁：零值编排器走默认重试/间隔（279/283）；重试等待中 ctx 取消返回
-// cancelled（288）；首次不健康、重试后健康（290）。
+// Health gate: a zero-value orchestrator uses default retries/interval (279/283); ctx
+// cancellation during the retry wait returns cancelled (288); unhealthy first, healthy on retry (290).
 func TestHealthGate_DefaultsCancelAndRetry(t *testing.T) {
 	ctx := context.Background()
 	agent := newFakeAgent()
 	agent.healthy["a"] = true
 
-	// 零值编排器：默认 3 次 / 30s（首轮即健康，不触发等待）。
+	// Zero-value orchestrator: default 3 tries / 30s (healthy on the first round, no wait triggered).
 	store := newFakeStore()
 	d, err := NewDeployment("pkg-1", "d", "g", "prod", "role", "game", 100, []string{"a"}, "x")
 	require.NoError(t, err)
@@ -314,9 +314,9 @@ func TestHealthGate_DefaultsCancelAndRetry(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.DeploymentStateComplete, done.State)
 
-	// 等待间隔内 ctx 已取消：长间隔保证 select 只命中 Done。
+	// ctx cancelled during the wait interval: the long interval ensures the select only hits Done.
 	store2 := newFakeStore()
-	agent2 := newFakeAgent() // 恒不健康
+	agent2 := newFakeAgent() // always unhealthy
 	d2, err := NewDeployment("pkg-1", "d2", "g", "prod", "role", "game", 100, []string{"a"}, "x")
 	require.NoError(t, err)
 	require.NoError(t, store2.Create(ctx, d2))
@@ -332,7 +332,7 @@ func TestHealthGate_DefaultsCancelAndRetry(t *testing.T) {
 	require.Equal(t, model.DeploymentTargetFailed, targets[0].State)
 	require.Contains(t, targets[0].Message, "cancelled", "取消原因写入目标消息")
 
-	// 首次不健康、重试后健康：等待分支真正走到 time.After。
+	// Unhealthy first, healthy on retry: the wait branch actually reaches time.After.
 	store3 := newFakeStore()
 	flaky := &flakyHealthyAgent{fakeAgent: newFakeAgent(), fails: 1}
 	flaky.healthy["a"] = true

@@ -74,11 +74,11 @@ func TestProbeEventSinkSweepExpired(t *testing.T) {
 
 	s.add("agent-1", detailEvent("t", "old"))
 
-	// 保留期内仍在。
+	// Still present within the retention period.
 	now = now.Add(probeDetailRetention - time.Minute)
 	assert.Len(t, s.recent("agent-1", 0), 1)
 
-	// 过期即整环丢弃（长驻 agent 的零频目标不能无限占内存）。
+	// Once expired the whole ring is dropped (a zero-frequency target of a long-running agent cannot occupy memory forever).
 	now = now.Add(2 * time.Minute)
 	assert.Empty(t, s.recent("agent-1", 0))
 }
@@ -94,7 +94,7 @@ func TestProbeEventSinkNilAndEmptyGuards(t *testing.T) {
 	assert.Empty(t, live.recent("agent-1", 0))
 }
 
-// --- handler 接收面（R2 边界：校验 + 留证 + 日志，不落 Alert 表） ---
+// --- handler receive side (R2 boundary: validate + preserve evidence + log, no Alert table write) ---
 
 func marshalAlertEvent(t *testing.T, ev *opsv1.AlertEvent) []byte {
 	t.Helper()
@@ -137,7 +137,7 @@ func TestHandleProbeEventRejects(t *testing.T) {
 		})
 	}
 
-	// 垃圾字节反序列化失败同样拒收。
+	// Garbage bytes that fail deserialization are rejected too.
 	_, err := svc.handleProbeEvent(context.Background(), []byte{0xff, 0xff, 0xff})
 	assert.Error(t, err)
 

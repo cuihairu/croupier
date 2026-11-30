@@ -7,19 +7,19 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// 探测事件诊断面是持久化 probe_events 之外的短期现场缓存。
-// 窗口事件→Alert 生命周期由 probe_lifecycle 处理；失败明细不触发告警。
+// The probe event diagnostics surface is a short-lived on-scene cache beyond the persisted probe_events table.
+// Window event -> Alert lifecycle is handled by probe_lifecycle; failure details do not trigger alerts.
 
-// probeEventRingSize 每 agent 诊断环容量（§13.1 显式默认：同 supervisor 事件环
-// 先例 registry/metrics.go supervisorEventRingSize=500）。
+// probeEventRingSize diagnostic ring capacity per agent (explicit default per section 13.1: same as the
+// supervisor event ring precedent registry/metrics.go supervisorEventRingSize=500).
 const probeEventRingSize = 500
 
-// probeDetailRetention 单 agent 明细环保留时长：超出即整环丢弃，防长驻 agent
-// 零频目标占内存（明示常量，不隐式）。
+// probeDetailRetention how long a per-agent detail ring is kept: past this the whole ring is dropped,
+// guarding against long-running agents pinning memory with zero-frequency targets (explicit constant, not implicit).
 const probeDetailRetention = 30 * time.Minute
 
-// probeEventSink 探测事件诊断环（per-agent 有界，重传/乱序不去重——明细是
-// 现场事实，重复比缺失好排查）。
+// probeEventSink probe event diagnostic ring (per-agent bounded; no dedup of retransmits/out-of-order
+// packets - details are on-scene facts, duplicates are easier to troubleshoot than gaps).
 type probeEventSink struct {
 	mu   sync.Mutex
 	ring map[string][]probeEventEntry
@@ -35,7 +35,7 @@ func newProbeEventSink() *probeEventSink {
 	return &probeEventSink{ring: make(map[string][]probeEventEntry), now: time.Now}
 }
 
-// add 收一条探测事件（agent_id 已校验）。
+// add collects one probe event (agent_id already validated).
 func (p *probeEventSink) add(agentID string, ev *opsv1.AlertEvent) {
 	if p == nil || agentID == "" || ev == nil {
 		return
@@ -50,7 +50,7 @@ func (p *probeEventSink) add(agentID string, ev *opsv1.AlertEvent) {
 	p.ring[agentID] = entries
 }
 
-// recent 返回该 agent 最近 limit 条（时间正序；limit<=0 取全部）。
+// recent returns the agent's most recent limit entries (ascending time; limit<=0 returns all).
 func (p *probeEventSink) recent(agentID string, limit int) []*opsv1.AlertEvent {
 	if p == nil || agentID == "" {
 		return nil
@@ -69,7 +69,7 @@ func (p *probeEventSink) recent(agentID string, limit int) []*opsv1.AlertEvent {
 	return out
 }
 
-// sweep 丢弃超过保留期的条目（调用方不持锁）。
+// sweep drops entries past the retention window (caller does not hold the lock).
 func (p *probeEventSink) sweep(agentID string) {
 	cutoff := p.clock().Add(-probeDetailRetention)
 	p.mu.Lock()
@@ -84,7 +84,7 @@ func (p *probeEventSink) sweep(agentID string) {
 	}
 }
 
-// clock 便于测试注入固定时钟。
+// clock allows injecting a fixed clock in tests.
 func (p *probeEventSink) clock() time.Time {
 	if p != nil && p.now != nil {
 		return p.now()

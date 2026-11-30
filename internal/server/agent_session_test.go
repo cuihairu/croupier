@@ -429,7 +429,7 @@ func TestSessionResolverAdapter(t *testing.T) {
 	}
 }
 
-// SetClusterHooks setter 覆盖（TCPListener + ControlService 两处）。
+// SetClusterHooks setter coverage (both TCPListener and ControlService).
 func TestSetClusterHooks_Setters(t *testing.T) {
 	ln := &TCPListener{}
 	assert.Nil(t, ln.clusterHooks)

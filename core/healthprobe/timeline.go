@@ -9,18 +9,18 @@ import (
 	"sync"
 )
 
-// TimelineWriter 故障窗口时间线的本地留存（真值通道；离线不丢）。
+// TimelineWriter is the local retention of the failure-window timeline (source-of-truth channel; no loss while offline).
 type TimelineWriter interface {
 	AppendWindow(ev WindowEvent) error
 }
 
-// FileTimeline JSON-lines 追加文件（每行一个窗口事件）。
+// FileTimeline is a JSON-lines append file (one window event per line).
 type FileTimeline struct {
 	mu sync.Mutex
 	f  *os.File
 }
 
-// OpenFileTimeline 打开（必要时创建父目录）本地时间线文件。
+// OpenFileTimeline opens (creating parent dirs when needed) the local timeline file.
 func OpenFileTimeline(path string) (*FileTimeline, error) {
 	if dir := filepath.Dir(path); dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -34,7 +34,7 @@ func OpenFileTimeline(path string) (*FileTimeline, error) {
 	return &FileTimeline{f: f}, nil
 }
 
-// AppendWindow 追加一条窗口事件（JSON 行）。
+// AppendWindow appends one window event (a JSON line).
 func (t *FileTimeline) AppendWindow(ev WindowEvent) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -51,7 +51,7 @@ func (t *FileTimeline) AppendWindow(ev WindowEvent) error {
 	return t.f.Sync()
 }
 
-// Close 落盘并关闭文件。
+// Close flushes to disk and closes the file.
 func (t *FileTimeline) Close() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -63,7 +63,7 @@ func (t *FileTimeline) Close() error {
 	return err
 }
 
-// LoadTimeline 读回全部窗口事件（按文件顺序）。
+// LoadTimeline reads back all window events (in file order).
 func LoadTimeline(path string) ([]WindowEvent, error) {
 	f, err := os.Open(path)
 	if err != nil {

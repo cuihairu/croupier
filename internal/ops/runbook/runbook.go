@@ -44,8 +44,8 @@ type Store interface {
 	FindRun(ctx context.Context, gameID, env, runID string) (*model.RunbookRun, error)
 	ListRuns(ctx context.Context, gameID, env, runbookID string, limit int) ([]model.RunbookRun, error)
 	UpdateRunStatus(ctx context.Context, id uint, status string, currentStep int, stepsResultJSON, errMsg string) error
-	// ListRunning 返回 started_at 早于 olderThan 且仍为 running 的运行行（启动
-	// 恢复用：只取足够旧的，避免误伤另一实例仍在执行的运行）。
+	// ListRunning returns run rows still running whose started_at is older than olderThan (for
+	// startup recovery: take only ones old enough to avoid touching runs another instance is still executing).
 	ListRunning(ctx context.Context, olderThan time.Time) ([]*model.RunbookRun, error)
 }
 
@@ -56,7 +56,7 @@ type Store interface {
 type StepSpec struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	// ContinueOnFailure 步失败不中断后续步骤（最终状态 partial）。
+	// ContinueOnFailure keeps later steps running after a step fails (final status partial).
 	ContinueOnFailure bool `json:"continueOnFailure"`
 	// Batch step fields (OPS-006).
 	Labels   map[string]string      `json:"labels,omitempty"`
@@ -105,25 +105,25 @@ type Orchestrator struct {
 	batch   BatchRunner
 	deploy  DeployRunner
 	auditFn func(ctx context.Context, gameID, env, event, ref, status string, detail map[string]any)
-	// recovery 是单一后台恢复循环（审核发现：每次终态持久化失败都创建无限
-	// 重试的独立 goroutine，持续错误下会累积任务并周期性冲击数据库——改为
-	// 一个共享有界循环，无论多少运行只占一个 goroutine）。服务层应经
-	// WithRecovery 注入按服务生命周期共享的唯一实例（AUD-024）。
+	// recovery is the single background recovery loop (audit finding: each terminal-state persist
+	// failure used to spawn an unbounded-retry goroutine, accumulating tasks and periodically hitting
+	// the DB under sustained errors — now one shared bounded loop uses a single goroutine regardless
+	// of run count). Services should inject the service-lifetime singleton via WithRecovery (AUD-024).
 	recovery *RecoveryLoop
 }
 
 // New builds an orchestrator. batch/deploy may be nil (steps of that kind then
 // fail honestly at run time); auditFn nil skips audit.
 //
-// New 自带独立恢复循环；服务层若跨请求共享（每请求一个临时编排器会遗留一个
-// 永不退出的 worker，AUD-024），应调用 WithRecovery 注入共享实例。
+// New has its own recovery loop; if a service shares it across requests (a per-request temporary
+// orchestrator would leave a never-exiting worker, AUD-024), call WithRecovery to inject the shared instance.
 func New(store Store, batch BatchRunner, deploy DeployRunner, auditFn func(ctx context.Context, gameID, env, event, ref, status string, detail map[string]any)) *Orchestrator {
 	return &Orchestrator{store: store, batch: batch, deploy: deploy, auditFn: auditFn, recovery: NewRecoveryLoop(store)}
 }
 
-// WithRecovery 让编排器使用外部（服务生命周期）共享的恢复循环（AUD-024）。
-// 服务层用 NewRecoveryLoop 构造唯一实例并跨请求复用，避免每请求启动一个永不
-// 退出的后台 goroutine；服务退出时对该实例调用 Stop。
+// WithRecovery makes the orchestrator use an externally (service-lifetime) shared recovery loop (AUD-024).
+// The service builds the singleton with NewRecoveryLoop and reuses it across requests, avoiding
+// a never-exiting background goroutine per request; call Stop on that instance when the service exits.
 func (o *Orchestrator) WithRecovery(r *RecoveryLoop) *Orchestrator {
 	if o != nil && r != nil {
 		o.recovery = r
@@ -280,8 +280,8 @@ func (o *Orchestrator) Run(ctx context.Context, gameID, env, runbookID string, p
 			result.Steps = append(result.Steps, sr)
 			if step.ContinueOnFailure {
 				result.Status = model.RunbookRunStatusPartial
-				// 部分成功也把失败信息写入 RunResult.Error（错误列聚合面），
-				// 逐步 FinishedAt 已设，面板可按 error 列聚合失败步。
+				// Even partial success records failure info in RunResult.Error (error-column
+				// aggregation surface); each step's FinishedAt is set, so the panel can aggregate failed steps by error column.
 				if result.Error == "" {
 					result.Error = err.Error()
 				} else {
@@ -300,10 +300,10 @@ func (o *Orchestrator) Run(ctx context.Context, gameID, env, runbookID string, p
 	if result.Status == model.RunbookRunStatusRunning {
 		result.Status = model.RunbookRunStatusSucceeded
 	}
-	// 终态落库必须可靠：若复用已取消/出错的 ctx（客户端断开、executeStep
-	// 取消），UpdateRunStatus 失败会把 runbook_runs 永久留在 running（重启/
-	// 重试均不收敛）。用独立于请求 ctx 的有界上下文重试落库，避免 DB 随
-	// ctx 中止。
+	// Terminal-state persistence must be reliable: reusing a canceled/failed ctx (client disconnect,
+	// executeStep cancellation) would leave runbook_runs stuck in running forever if UpdateRunStatus fails
+	// (neither restart nor retry converges). Retry persistence with a bounded context independent of
+	// the request ctx so the DB is not aborted with the ctx.
 	if err := o.persistTerminal(ctx, run.ID, result); err != nil {
 		return result, fmt.Errorf("runbook: persist terminal state: %w", err)
 	}
@@ -315,11 +315,11 @@ func (o *Orchestrator) Run(ctx context.Context, gameID, env, runbookID string, p
 	return result, nil
 }
 
-// persistTerminal 用独立于请求 ctx 的有界上下文写终态，失败重试最多
-// persistTerminalAttempts 次（每次有界超时）。重试窗口内仍未写成的，交由
-// 后台恢复循环（detached goroutine + 指数退避）继续写，避免数据库短暂故
-// 障超过重试窗口时 runbook_runs 永久停留 running；运行结果照常返回，行在
-// 后台收敛，不因终态写库失败丢掉已执行的结果。
+// persistTerminal writes the terminal state with a bounded context independent of the request ctx,
+// retrying at most persistTerminalAttempts times (each with a bounded timeout). If still unwritten
+// within the retry window, hand it to the background recovery loop (detached goroutine + exponential
+// backoff) to keep writing, so a transient DB outage beyond the retry window does not leave runbook_runs
+// stuck in running; the run result is returned and the row converges in the background without data loss.
 func (o *Orchestrator) persistTerminal(parent context.Context, runID uint, result *RunResult) error {
 	stepsJSON, _ := json.Marshal(result.Steps)
 	var lastErr error
@@ -344,12 +344,12 @@ func (o *Orchestrator) persistTerminal(parent context.Context, runID uint, resul
 	return nil
 }
 
-// RecoverStaleRuns 是启动恢复（审核发现：终态只保存在进程内的后台重试任务中，
-// 数据库恢复前进程重启会丢失结果且没有启动恢复机制，已返回成功的 run 仍会永久
-// 停留 running）。对启动前已遗留的 running 行——其终态结果已随原进程丢失，
-// 无法诚实重建——收敛为 failed 并记录原因，使行不再永久 running。调用方须传
-// olderThan 界（通常 now-宽限窗口），避免 HA 下误标记另一实例仍在执行的运行。
-// 返回本次收敛的行数。
+// RecoverStaleRuns is the startup recovery (audit finding: terminal state lived only in in-process
+// background retry tasks, so a restart before the DB recovered lost results with no startup recovery,
+// leaving already-successful runs stuck in running forever). For running rows left over before startup
+// — whose terminal result was lost with the original process and cannot be honestly rebuilt — converge
+// them to failed with a recorded reason so rows no longer stay running forever. Callers must pass an
+// olderThan bound (usually now minus a grace window) to avoid marking runs another instance still executes under HA; returns the converged row count.
 func (o *Orchestrator) RecoverStaleRuns(ctx context.Context, olderThan time.Time) (int, error) {
 	if o.store == nil {
 		return 0, errors.New("runbook: store not initialized")
@@ -363,8 +363,8 @@ func (o *Orchestrator) RecoverStaleRuns(ctx context.Context, olderThan time.Time
 	for _, run := range stale {
 		msg := "runbook: run interrupted by process restart before terminal state was persisted; converged to failed on startup recovery"
 		if err := o.store.UpdateRunStatus(ctx, run.ID, model.RunbookRunStatusFailed, run.CurrentStep, run.StepsResultJSON, msg); err != nil {
-			// 审核发现：单行失败不中断整体恢复——继续收敛其余遗留行，最后聚合
-			// 错误上报，避免「部分收敛 + 调用方仅记告警」留下永久 running 行。
+			// Audit finding: a single-row failure must not stop overall recovery — keep converging the
+			// remaining stale rows and report aggregated errors at the end, avoiding "partial convergence + caller only warns" leaving permanent running rows.
 			errs = append(errs, fmt.Sprintf("run %d: %v", run.ID, err))
 			slog.Warn("runbook: stale run recovery failed", "run_id", run.RunID, "id", run.ID, "error", err)
 			continue
@@ -378,7 +378,7 @@ func (o *Orchestrator) RecoverStaleRuns(ctx context.Context, olderThan time.Time
 	return recovered, nil
 }
 
-// pendingTerminal 是一次待后台收敛的终态写。
+// pendingTerminal is one terminal-state write pending background convergence.
 type pendingTerminal struct {
 	runID       uint
 	status      string
@@ -387,27 +387,27 @@ type pendingTerminal struct {
 	errMsg      string
 }
 
-// RecoveryLoop 是共享的、有界的终态后台恢复循环：无论累积多少待收敛运行，
-// 只占一个 goroutine，按批次顺序写库，指数退避封顶，无泄漏/风暴风险。
-//
-// AUD-024：循环须按服务生命周期共享——服务层建一个实例并跨请求注入编排器
-// （WithRecovery），服务退出调用 Stop 收敛后台 goroutine；否则每个临时编排器
-// 各自 enqueue 会遗留一个永不退出的 worker。
+// RecoveryLoop is the shared, bounded background terminal-state recovery loop: no matter how many
+// runs accumulate pending convergence, it uses a single goroutine, writes to the DB in batch order,
+// with capped exponential backoff and no leak/storm risk. AUD-024: it must be shared per service
+// lifetime — the service builds one instance and injects it into orchestrators across requests
+// (WithRecovery), calling Stop on exit; otherwise each temporary orchestrator enqueue leaves a
+// never-exiting worker.
 type RecoveryLoop struct {
 	store   Store
 	mu      sync.Mutex
 	pending map[uint]*pendingTerminal
 	wake    chan struct{}
 	once    sync.Once
-	// AUD-024 停止面：stop 关闭 stopped 唤醒 loop 退出并置位 done；
-	// started 记录 loop 是否已启动（stop 只在已启动时等 done）。
+	// AUD-024 stop surface: stop closes stopped to wake the loop to exit and sets done;
+	// started records whether the loop has started (stop waits on done only when started).
 	stopped  chan struct{}
 	done     chan struct{}
 	started  atomic.Bool
 	stopOnce sync.Once
 }
 
-// NewRecoveryLoop 构造共享恢复循环（store 持久化终态）。
+// NewRecoveryLoop builds a shared recovery loop (store persists terminal state).
 func NewRecoveryLoop(store Store) *RecoveryLoop {
 	return &RecoveryLoop{
 		store:   store,
@@ -418,9 +418,9 @@ func NewRecoveryLoop(store Store) *RecoveryLoop {
 	}
 }
 
-// Stop 关闭恢复循环并等待后台 goroutine 退出（幂等）。若循环从未被 enqueue
-// 启动过，直接返回。停止时不冲刷残余 pending（未及写入的终态由下次启动的
-// RecoverStaleRunbookRuns 收敛），避免在关闭竞态中依赖正在释放的 DB 池。
+// Stop shuts down the recovery loop and waits for the background goroutine to exit (idempotent).
+// If the loop was never started by enqueue it returns directly. Stop does not flush remaining pending
+// (unwritten terminal states converge via RecoverStaleRunbookRuns on next startup), avoiding a reliance on a releasing DB pool during shutdown races.
 func (r *RecoveryLoop) Stop() {
 	if r == nil {
 		return
@@ -433,7 +433,7 @@ func (r *RecoveryLoop) Stop() {
 	})
 }
 
-// enqueue 记录一次待收敛终态（同 runID 取最新，去重），并确保循环已启动。
+// enqueue records one pending-convergence terminal write (latest per runID, deduped) and ensures the loop has started.
 func (r *RecoveryLoop) enqueue(t *pendingTerminal) {
 	r.mu.Lock()
 	r.pending[t.runID] = t
@@ -479,10 +479,10 @@ func (r *RecoveryLoop) loop() {
 				continue
 			}
 			r.mu.Lock()
-			// 审核发现：快照 items 与这里之间若有同一 runID 的新终态入队，
-			// 直接按 runID delete 会把新条目一并删掉使其永不写库。仅当 pending
-			// 仍指向本次快照的同一 *pendingTerminal（未被替换）才删除；否则保留
-			// 新条目由下一轮收敛。
+			// Audit finding: if a new terminal state for the same runID is enqueued between the snapshot
+			// items and here, deleting by runID would delete the new entry too so it never gets written.
+			// Delete only when pending still points to this snapshot's same *pendingTerminal (not replaced);
+			// otherwise keep the new entry for the next round to converge.
 			if cur, ok := r.pending[t.runID]; ok && cur == t {
 				delete(r.pending, t.runID)
 			}
@@ -522,13 +522,13 @@ func (r *RecoveryLoop) loop() {
 }
 
 const (
-	// persistTerminalTimeout 单次终态写库超时。
+	// persistTerminalTimeout is the timeout for one terminal-state write.
 	persistTerminalTimeout = 5 * time.Second
-	// persistTerminalAttempts 终态写库重试次数（含首次）。
+	// persistTerminalAttempts is the retry count for terminal-state writes (including the first).
 	persistTerminalAttempts = 3
-	// persistTerminalBackoffMin 后台恢复循环首次重试前等待。
+	// persistTerminalBackoffMin is the wait before the background recovery loop's first retry.
 	persistTerminalBackoffMin = 1 * time.Second
-	// persistTerminalBackoffMax 后台恢复循环退避封顶。
+	// persistTerminalBackoffMax caps the background recovery loop's backoff.
 	persistTerminalBackoffMax = 30 * time.Second
 )
 

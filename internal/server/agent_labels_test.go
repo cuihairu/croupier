@@ -9,9 +9,9 @@ import (
 	"github.com/cuihairu/croupier/internal/common/labels"
 )
 
-// agent 注册自报的系统标签（os/arch/hostname/ip）必须保留进会话：
-// /ops/nodes 的连接来源 IP 经 LB 后全为 LB 地址，自报标签才是区分
-// agent 的关键。同时限制数量与长度，防止注册路径被塞入超大标签集。
+// Agent registration self-reported system labels (os/arch/hostname/ip) must survive: after
+// the LB every /ops/nodes source IP is the LB address, so labels are what distinguish agents.
+// Cap count and length to prevent oversized label sets on the registration path.
 func TestSanitizeAgentLabels(t *testing.T) {
 	t.Run("nil 与空输入返回空 map", func(t *testing.T) {
 		assert.Empty(t, sanitizeAgentLabels(nil))
@@ -49,9 +49,9 @@ func TestSanitizeAgentLabels(t *testing.T) {
 		assert.Empty(t, out)
 	})
 
-	// 平台契约键（agent 注册自报的运行二进制指纹，system-info 持久锚点
-	// 唯一数据源）豁免数量上限：Go map 迭代次序随机，满额 break 会按
-	// 运气静默丢弃锚点——限额约束的是用户自选标签量，平台键固定 1 个不占额度。
+	// Platform contract keys (the self-reported running-binary fingerprint, sole data source
+	// of the system-info persistent anchor) are exempt from the count cap: random map iteration
+	// would silently drop the anchor by luck; the cap bounds user labels, the platform key is free.
 	t.Run("平台契约键豁免限额不被丢弃", func(t *testing.T) {
 		many := map[string]string{}
 		for i := 0; i < 50; i++ {
@@ -60,7 +60,7 @@ func TestSanitizeAgentLabels(t *testing.T) {
 		many[labels.AgentBinarySHA256] = "fp-anchor"
 		out := sanitizeAgentLabels(many)
 		assert.Equal(t, "fp-anchor", out[labels.AgentBinarySHA256])
-		assert.Len(t, out, 33) // 32 用户标签 + 1 平台键
+		assert.Len(t, out, 33) // 32 user labels + 1 platform key
 	})
 
 	t.Run("平台契约键空值不入集合", func(t *testing.T) {

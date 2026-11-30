@@ -1,20 +1,20 @@
 package runbook_test
 
-// runbook 编排补测：Define/Get/List/Delete/GetRun/ListRuns 的 store 守卫与
-// 透传、Define 的 Create 失败与缺省步名、Run 的 Find/解码/空步骤/CreateRun
-// 失败臂、连续 continueOnFailure 的错误聚合、batch/deploy_rollback 步骤的
-// 未装配运行器与回滚透传，以及 batch_push/deploy_rollback 的 Define 校验臂。
+// Additional runbook orchestration tests: store guards and passthrough for Define/Get/List/Delete/GetRun/ListRuns,
+// Define's Create failure and default step name, Run's Find/decode/empty-steps/CreateRun
+// failure arms, error aggregation across consecutive continueOnFailure steps, unassembled runners and rollback
+// passthrough for batch/deploy_rollback steps, plus the Define validation arms for batch_push/deploy_rollback.
 //
-// 诚实跳过：
-//   - Define 的 stepsJSON marshal 错误臂（145）：[]StepSpec 全类型化字段。
-//   - Run 的 substituteStep 失败臂（253-259）：substituteStep 四个 JSON 往返
-//     均作用于类型化结构，恒成功；其内部 marshal 臂（565/569/574）同理。
-//   - persistTerminal 失败透传臂（293）：persistTerminal 重试耗尽后转后台
-//     恢复循环并恒返回 nil，该分支为防御性死臂。
-//   - recoveryLoop 的「全部成功但仍有新 pending」臂（451）：需 enqueue 恰落在
-//     快照与 more 检查之间的并发窗口，单线程测试不可确定复现。
-//   - recoveryLoop 的退避封顶钳制臂（457）：需连续 6 轮失败退避（>63s 真实
-//     睡眠）才能触顶，测试不可接受该时长。
+// Honestly skipped:
+//   - Define's stepsJSON marshal error arm (145): []StepSpec is fully typed.
+//   - Run's substituteStep failure arm (253-259): all four JSON round-trips of substituteStep
+//     act on typed structures and always succeed; its internal marshal arms (565/569/574) likewise.
+//   - persistTerminal failure passthrough arm (293): after retries are exhausted, persistTerminal hands off to the
+//     background recovery loop and always returns nil, making this a defensive dead arm.
+//   - recoveryLoop's "all succeeded but new pending" arm (451): requires enqueue to land exactly in the
+//     concurrency window between the snapshot and the more check; not deterministically reproducible in a single-threaded test.
+//   - recoveryLoop's backoff cap clamp arm (457): needs 6 consecutive failure backoffs (>63s of real
+//     sleep) to hit the cap; unacceptable duration for a test.
 
 import (
 	"context"
@@ -30,7 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// createFailStore / createRunFailStore：注入 Create/CreateRun 失败。
+// createFailStore / createRunFailStore: inject Create/CreateRun failures.
 type createFailStore struct{ *fakeStore }
 
 func (s *createFailStore) Create(_ context.Context, _ *model.Runbook) error {
@@ -43,14 +43,14 @@ func (s *createRunFailStore) CreateRun(_ context.Context, _ *model.RunbookRun) e
 	return errors.New("create run boom")
 }
 
-// listRunningFailStore 注入启动恢复的遗留行查询失败。
+// listRunningFailStore injects failure of the stale-row query at startup recovery.
 type listRunningFailStore struct{ *fakeStore }
 
 func (s *listRunningFailStore) ListRunning(_ context.Context, _ time.Time) ([]*model.RunbookRun, error) {
 	return nil, errors.New("list running boom")
 }
 
-// Define：store 未初始化（122）、空请求（125）、Create 失败透传（159）。
+// Define: store not initialized (122), empty request (125), Create failure passthrough (159).
 func TestDefine_GuardsAndCreateError(t *testing.T) {
 	ctx := context.Background()
 	nilStore := runbook.New(nil, nil, nil, nil)
@@ -70,8 +70,8 @@ func TestDefine_GuardsAndCreateError(t *testing.T) {
 	require.ErrorContains(t, err, "create boom")
 }
 
-// Define：步名缺省继承 kind（522）、push 缺目标选择（537）、rollback 缺
-// deploymentId（545）。
+// Define: step name defaults to kind (522), push missing target selection (537), rollback missing
+// deploymentId (545).
 func TestDefine_StepDefaultsAndValidationArms(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, nil, nil, nil)
@@ -99,8 +99,8 @@ func TestDefine_StepDefaultsAndValidationArms(t *testing.T) {
 	assert.Contains(t, err.Error(), "deploymentId")
 }
 
-// Get/List/GetRun/ListRuns：store 未初始化守卫与成功透传
-// （170/177-180/199-202/207-210）。
+// Get/List/GetRun/ListRuns: store-not-initialized guard and success passthrough
+// (170/177-180/199-202/207-210).
 func TestReadPaths_GuardsAndPassthrough(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -138,7 +138,7 @@ func TestReadPaths_GuardsAndPassthrough(t *testing.T) {
 	require.Len(t, runs, 1)
 }
 
-// Delete：store 未初始化（186）与成功审计（191-194）。
+// Delete: store not initialized (186) and successful audit (191-194).
 func TestDelete_GuardAndAudit(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -155,8 +155,8 @@ func TestDelete_GuardAndAudit(t *testing.T) {
 	assert.Contains(t, store.audited, "runbook.delete")
 }
 
-// Run：Find 失败（222）、steps 解码失败（226）、空步骤（229）、CreateRun
-// 失败（244）。
+// Run: Find failure (222), steps decode failure (226), empty steps (229), CreateRun
+// failure (244).
 func TestRun_PreExecutionErrorArms(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()
@@ -188,7 +188,7 @@ func TestRun_PreExecutionErrorArms(t *testing.T) {
 	require.ErrorContains(t, err, "create run boom")
 }
 
-// Run：连续两个 continueOnFailure 失败步 → 错误聚合为 "e1; e2"（273）。
+// Run: two consecutive continueOnFailure failing steps -> errors aggregated as "e1; e2" (273).
 func TestRun_ContinueOnFailureAggregatesErrors(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, &fakeBatch{fail: true}, nil, nil)
@@ -210,7 +210,7 @@ func TestRun_ContinueOnFailureAggregatesErrors(t *testing.T) {
 	assert.Contains(t, res.Error, "b-fail")
 }
 
-// Run：batch 步骤未装配运行器 → 诚实失败（478）。
+// Run: batch step without an assembled runner -> honest failure (478).
 func TestRun_BatchNilRunner(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, nil, nil, nil)
@@ -224,7 +224,7 @@ func TestRun_BatchNilRunner(t *testing.T) {
 	assert.Contains(t, res.Steps[0].Detail, "batch runner unavailable")
 }
 
-// RecoverStaleRuns：store 未初始化（340）与 ListRunning 失败透传（344）。
+// RecoverStaleRuns: store not initialized (340) and ListRunning failure passthrough (344).
 func TestRecoverStaleRuns_GuardsAndListError(t *testing.T) {
 	ctx := context.Background()
 	_, err := runbook.New(nil, nil, nil, nil).RecoverStaleRuns(ctx, time.Now().UTC())
@@ -236,7 +236,7 @@ func TestRecoverStaleRuns_GuardsAndListError(t *testing.T) {
 	require.ErrorContains(t, err, "list stale runs")
 }
 
-// Run：deploy_rollback 步骤——运行器未装配（508-510）与成功透传（511）。
+// Run: deploy_rollback step — runner unassembled (508-510) and success passthrough (511).
 func TestRun_DeployRollbackStep(t *testing.T) {
 	ctx := context.Background()
 	store := newFakeStore()

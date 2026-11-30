@@ -17,8 +17,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// newConfigTestService：:memory: sqlite + config_versions 表 + 注入
-// ControlService（单连接防 :memory: 多实例库漂移）。
+// newConfigTestService: in-memory sqlite + config_versions table + injected
+// ControlService (single connection to avoid :memory: multi-instance database drift).
 func newConfigTestService(t *testing.T) (*ControlService, *gorm.DB) {
 	t.Helper()
 	db, err := gorm.Open(gosqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{
@@ -40,7 +40,7 @@ func newConfigTestService(t *testing.T) (*ControlService, *gorm.DB) {
 	return svc, db
 }
 
-// seedCaptureAgent 直接灌注册会话（UpsertAgent 全量物化链对拉取测试冗余）。
+// seedCaptureAgent directly seeds registration sessions (UpsertAgent's full materialization is redundant here).
 func seedCaptureAgent(t *testing.T, svc *ControlService, agentID, gameID, env string) {
 	t.Helper()
 	svc.registry.Mu().Lock()
@@ -109,7 +109,7 @@ func TestHandleCaptureConfig_EmptyWhenNotPublished(t *testing.T) {
 
 func TestHandleCaptureConfig_ScopeIsolatedBySession(t *testing.T) {
 	svc, db := newConfigTestService(t)
-	// agent 会话属 demo/prod；发布的是 demo/dev → 不串。
+	// agent session is demo/prod; published value is demo/dev -> no bleed.
 	seedCaptureAgent(t, svc, "capture-01", "demo", "prod")
 	if err := db.Create(&model.ConfigVersion{
 		Key: "capture.gates", Version: 9, Value: "{}",
@@ -155,7 +155,7 @@ func TestHandleCaptureConfig_UnknownAgentAndNilModel(t *testing.T) {
 	}
 }
 
-// fakeGameDBResolver GameDBResolver 测试桩：返回带独立 game 库覆盖的 ctx。
+// fakeGameDBResolver GameDBResolver test stub: returns a ctx carrying an independent game DB override.
 type fakeGameDBResolver struct {
 	gameDB *gorm.DB
 	err    error
@@ -172,7 +172,7 @@ func TestHandleCaptureConfig_GameDBResolverOverride(t *testing.T) {
 	svc, _ := newConfigTestService(t)
 	seedCaptureAgent(t, svc, "capture-01", "demo", "prod")
 
-	// 独立 game 库：规则只发布在这里；meta 库（svc 里的）为空。
+	// Independent game DB: rules are only published here; the meta DB (the one inside svc) is empty.
 	gameDB, err := gorm.Open(gosqlite.Open("file:"+t.Name()+"-game?mode=memory&cache=private"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})

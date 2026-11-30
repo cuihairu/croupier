@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// httpTarget 恒失败目标（127.0.0.1:1 立即拒绝，阈值 1）：Checker 失败即计数，
-// 结果回调可断言探针确实在跑，无需真实连通依赖。短间隔保证生命周期断言在
-// 亚秒级完成。
+// httpTarget: always-failing target (127.0.0.1:1 refuses immediately, threshold 1).
+// Checker failures count and the result callback proves the probe is actually running
+// without a real connectivity dependency. Short interval keeps lifecycle assertions sub-second.
 func httpTarget(name string) TargetConfig {
 	return TargetConfig{
 		Name: name, Category: TargetCategoryGame, Type: TargetTypeHTTP,
@@ -32,7 +32,7 @@ func TestManagerAddRunsImmediatelyAfterStart(t *testing.T) {
 		close(done)
 	}()
 
-	// Start 后 Add：探针立即起跑（首个 ProbeOnce 先于下一间隔）。
+	// Add after Start: the probe starts immediately (first ProbeOnce ahead of the next interval).
 	require.NoError(t, m.Add(httpTarget("dyn-a")))
 	require.Eventually(t, func() bool { return probes.Load() >= 1 },
 		2*time.Second, 10*time.Millisecond, "added probe must run its first check")

@@ -1,142 +1,142 @@
-// Package provision 实现云资源供给引擎（OPS-001）：用 hashicorp terraform-exec
-// 驱动 tofu/terraform，provider 模板内嵌（aliyun/tencent/aws/hetzner），一键扩容
-// 闭环 = 选厂商/地域/规格 → create → cloud-init 注入 croupier agent（bootstrap
-// token+hub 地址）→ 自注册 → 按网络审批策略（个人直通/团队工单）→ 纳管。
+// Package provision implements the cloud resource provisioning engine (OPS-001): it uses hashicorp terraform-exec
+// to drive tofu/terraform with embedded provider templates (aliyun/tencent/aws/hetzner). The one-click scale-out
+// loop = pick vendor/region/spec -> create -> cloud-init injects the croupier agent (bootstrap
+// token + hub address) -> self-register -> network approval policy (personal direct / team ticket) -> adopted.
 //
-// 设计边界：本包不实现任何云适配器——云资源全部走 Terraform provider 模板；
-// croupier 只做策略与编排。执行层经 Runner 接口抽象：生产用 terraform-exec
-// （TfexecRunner），测试用 FakeRunner 走同一编排代码路径（真实 provider 集成
-// 需云凭据 + tofu 二进制，登记为部署后人工验收项，见 docs/review/）。
+// Design boundary: this package implements no cloud adapters — all cloud resources go through Terraform provider
+// templates; croupier only does policy and orchestration. The execution layer is abstracted behind the Runner
+// interface: production uses terraform-exec (TfexecRunner), tests use FakeRunner on the same orchestration code
+// path (real provider integration needs cloud credentials + the tofu binary; registered as a post-deploy manual acceptance item, see docs/review/).
 package provision
 
 import (
 	"time"
 )
 
-// Provider 是支持的云厂商标识。
+// Provider is a supported cloud vendor identifier.
 type Provider string
 
 const (
-	// ProviderAliyun 阿里云（alicloud provider）。
+	// ProviderAliyun is Alibaba Cloud (alicloud provider).
 	ProviderAliyun Provider = "aliyun"
-	// ProviderTencent 腾讯云（tencentcloud provider）。
+	// ProviderTencent is Tencent Cloud (tencentcloud provider).
 	ProviderTencent Provider = "tencent"
-	// ProviderAWS AWS（aws provider）。
+	// ProviderAWS is AWS (aws provider).
 	ProviderAWS Provider = "aws"
-	// ProviderHetzner Hetzner（hcloud provider）。
+	// ProviderHetzner is Hetzner (hcloud provider).
 	ProviderHetzner Provider = "hetzner"
 )
 
-// AllProviders 返回支持的 provider 列表（模板渲染与校验共用真值）。
+// AllProviders returns the supported provider list (shared source of truth for template rendering and validation).
 func AllProviders() []Provider {
 	return []Provider{ProviderAliyun, ProviderTencent, ProviderAWS, ProviderHetzner}
 }
 
-// PolicyMode 是网络审批策略：个人直通（direct，自动放行）或团队工单（ticket，
-// 需审批通过后继续）。
+// PolicyMode is the network approval policy: personal direct (direct, auto-approved) or team ticket
+// (ticket, continues only after approval).
 type PolicyMode string
 
 const (
-	// PolicyDirect 个人直通：请求创建即执行扩容。
+	// PolicyDirect personal direct: scale-out executes as soon as the request is created.
 	PolicyDirect PolicyMode = "direct"
-	// PolicyTicket 团队工单：先建审批记录，批准后才执行扩容。
+	// PolicyTicket team ticket: create the approval record first; scale-out runs only after approval.
 	PolicyTicket PolicyMode = "ticket"
 )
 
-// State 是供给运行的状态。
+// State is the state of a provisioning run.
 type State string
 
 const (
-	// StatePending 已受理，等待执行（ticket 模式下等待审批通过）。
+	// StatePending accepted, waiting to execute (waiting for approval in ticket mode).
 	StatePending State = "pending"
-	// StateApplying terraform apply 执行中。
+	// StateApplying terraform apply is running.
 	StateApplying State = "applying"
-	// StateWaitingRegister 已创建，等待 agent 自注册（bootstrap 拨入）。
+	// StateWaitingRegister created, waiting for agent self-registration (bootstrap dial-in).
 	StateWaitingRegister State = "waiting_register"
-	// StateAdopted 已纳管（agent 注册成功，纳入 game/env 作用域）。
+	// StateAdopted adopted (agent registered successfully, scoped into game/env).
 	StateAdopted State = "adopted"
-	// StateFailed 失败（含 apply 失败/注册超时/审批拒绝）。
+	// StateFailed failed (apply failure / registration timeout / approval rejected).
 	StateFailed State = "failed"
-	// StateDestroyed 已销毁（OPS-002 drain→destroy 复用同一状态）。
+	// StateDestroyed destroyed (OPS-002 drain->destroy reuses the same state).
 	StateDestroyed State = "destroyed"
-	// StateDestroyPending 已受理销毁申请单，等待审批通过（workflow 模式）。
+	// StateDestroyPending destroy request accepted, waiting for approval (workflow mode).
 	StateDestroyPending State = "destroy_pending"
-	// StateDestroying 销毁执行中（并发销毁闸；防双 destroy 与在途 apply 竞态）。
+	// StateDestroying destroy in progress (concurrent destroy gate; prevents double destroy racing an in-flight apply).
 	StateDestroying State = "destroying"
-	// StateDestroyFailed 销毁执行失败（terraform destroy 报错）；run 从
-	// destroying 回退落库为 destroy_failed，使销毁可重试（DestroyResume
-	// 以 destroy_failed 为入口重新执行，Destroy 以 failed 同理不再永久卡死）。
+	// StateDestroyFailed destroy execution failed (terraform destroy errored); the run
+	// falls back from destroying to destroy_failed on disk so destroy can be retried
+	// (DestroyResume re-enters from destroy_failed, and Destroy likewise from failed so neither is stuck forever).
 	StateDestroyFailed State = "destroy_failed"
 )
 
-// Spec 是实例规格（跨 provider 归一化；provider 模板映射到各自 instance_type）。
+// Spec is an instance spec (normalized across providers; provider templates map it to their own instance_type).
 type Spec struct {
-	// InstanceType 是规格，如 hetzner "cx21"、aws "t3.micro"、aliyun "ecs.s6-c1.m1.large"。
+	// InstanceType is the spec, e.g. hetzner "cx21", aws "t3.micro", aliyun "ecs.s6-c1.m1.large".
 	InstanceType string `json:"instanceType"`
-	// Image 是镜像标识；空则用 provider 模板默认（各云最新 LTS 或 provider 内默认）。
+	// Image is the image identifier; empty uses the provider template default (each cloud's latest LTS or the provider default).
 	Image string `json:"image,omitempty"`
-	// DiskSizeGB 是系统盘大小（GB）；空用模板默认。
+	// DiskSizeGB is the system disk size (GB); empty uses the template default.
 	DiskSizeGB int `json:"diskSizeGB,omitempty"`
 }
 
-// Request 是一次扩容请求（API 入参 + 编排输入）。
+// Request is one scale-out request (API input + orchestration input).
 type Request struct {
-	// Provider 云厂商（aliyun/tencent/aws/hetzner）。
+	// Provider cloud vendor (aliyun/tencent/aws/hetzner).
 	Provider Provider `json:"provider"`
-	// Region 地域（如 "eu-central"、"cn-hangzhou"、"ap-southeast-1"）。
+	// Region region (e.g. "eu-central", "cn-hangzhou", "ap-southeast-1").
 	Region string `json:"region"`
-	// Count 实例数量（>=1）。
+	// Count instance count (>=1).
 	Count int `json:"count"`
-	// Spec 实例规格。
+	// Spec instance spec.
 	Spec Spec `json:"spec"`
-	// GameID 纳管作用域游戏。
+	// GameID game for the adoption scope.
 	GameID string `json:"gameId"`
-	// Env 纳管作用域环境（prod/staging/...）。
+	// Env environment for the adoption scope (prod/staging/...).
 	Env string `json:"env"`
-	// Policy 网络审批策略（direct/ticket）；空默认 direct。
+	// Policy network approval policy (direct/ticket); empty defaults to direct.
 	Policy PolicyMode `json:"policy,omitempty"`
-	// Labels 附加标签（随 agent 注册注入，供筛选/纳管）。
+	// Labels extra labels (injected with agent registration, for filtering/adoption).
 	Labels map[string]string `json:"labels,omitempty"`
-	// CloudInitExtra 追加到 cloud-init 的自定义片段（如安装内网 agent 包地址）。
+	// CloudInitExtra custom snippet appended to cloud-init (e.g. an intranet agent package URL).
 	CloudInitExtra string `json:"cloudInitExtra,omitempty"`
-	// RequestedBy 是发起人（认证上下文）。
+	// RequestedBy is the requester (from the auth context).
 	RequestedBy string `json:"requestedBy,omitempty"`
-	// BootstrapToken 是注入 agent 的注册 token（敏感，仅编排内部使用，不入库）。
+	// BootstrapToken is the registration token injected into the agent (sensitive, orchestration-internal only, never persisted).
 	BootstrapToken string `json:"-"`
-	// HubAddr 是 agent 拨入的 hub 地址（host:port）。
+	// HubAddr is the hub address the agent dials (host:port).
 	HubAddr string `json:"-"`
 }
 
-// Run 是一次供给运行的持久化状态。
+// Run is the persisted state of one provisioning run.
 type Run struct {
-	// ID 是运行 ID（requestId）。
+	// ID is the run ID (requestId).
 	ID string `json:"id"`
-	// Request 是入参快照。
+	// Request is the input snapshot.
 	Request Request `json:"request"`
-	// State 当前状态。
+	// State current state.
 	State State `json:"state"`
-	// Outputs 是 terraform apply 的输出（实例 id/ip/agent_id 等）。
+	// Outputs is the terraform apply output (instance id/ip/agent_id etc.).
 	Outputs map[string]string `json:"outputs,omitempty"`
-	// AgentIDs 是已纳管的 agent id 列表（自注册完成）。
+	// AgentIDs is the list of adopted agent ids (self-registration complete).
 	AgentIDs []string `json:"agentIDs,omitempty"`
-	// ApprovalID 是 ticket 模式创建的审批记录 id。
+	// ApprovalID is the approval record id created in ticket mode.
 	ApprovalID string `json:"approvalID,omitempty"`
-	// DestroyApprovalID 是 workflow 模式销毁申请单的审批记录 id。
+	// DestroyApprovalID is the approval record id for the destroy request in workflow mode.
 	DestroyApprovalID string `json:"destroyApprovalID,omitempty"`
-	// DestroyProtected 是数据盘护栏（OPS-002）：true 时拒绝自动销毁
-	// （数据盘不可再自动回收）。经 PUT /ops/provision/:runId/protection 设置。
+	// DestroyProtected is the data-disk guardrail (OPS-002): when true, automatic destroy is refused
+	// (data disks are no longer auto-reclaimed). Set via PUT /ops/provision/:runId/protection.
 	DestroyProtected bool `json:"destroyProtected"`
-	// Error 是失败原因（State=Failed 时）。
+	// Error is the failure reason (when State=Failed).
 	Error string `json:"error,omitempty"`
-	// CreatedAt/UpdatedAt 时间戳。
+	// CreatedAt/UpdatedAt timestamps.
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// RegisterWait 是等待自注册的约束：超时与判定谓词。
+// RegisterWait is the constraint for waiting on self-registration: timeout and predicate.
 type RegisterWait struct {
-	// Timeout 等待注册的超时；0 用默认（5m）。
+	// Timeout wait-for-registration timeout; 0 uses the default (5m).
 	Timeout time.Duration
-	// ExpectedAgentIDs 由 apply 输出推导出的预期 agent id（可选）。
+	// ExpectedAgentIDs expected agent ids derived from the apply output (optional).
 	ExpectedAgentIDs []string
 }

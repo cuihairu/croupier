@@ -8,14 +8,14 @@ import (
 	"os"
 )
 
-// ProcessChecker 探测本机进程是否存活（Liveness）。
-// Windows 无信号 0 探测，退化为 FindProcess 存在性检查（PID 复用窗口内
-// 可能误报存活；精确判活需 x/sys/windows OpenProcess，按需再引）。
+// ProcessChecker probes whether a local process is alive (Liveness).
+// Windows has no signal-0 probing, so this degrades to a FindProcess existence check (within the
+// PID-reuse window it may falsely report alive; exact liveness needs x/sys/windows OpenProcess, to be imported on demand).
 type ProcessChecker struct {
 	PID int
 }
 
-// NewProcessChecker 构造进程存活探测。
+// NewProcessChecker builds a process liveness checker.
 func NewProcessChecker(pid int) *ProcessChecker { return &ProcessChecker{PID: pid} }
 
 // Check implements Checker.

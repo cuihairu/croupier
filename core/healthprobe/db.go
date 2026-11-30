@@ -8,16 +8,16 @@ import (
 	"time"
 )
 
-// DefaultDBTimeout DB 探测硬超时（对齐 server 侧 dbmon 探针 5s 硬超时口径）。
+// DefaultDBTimeout is the DB probe hard timeout (aligned with the server-side dbmon probe's 5s hard timeout).
 const DefaultDBTimeout = 5 * time.Second
 
-// QueryModePing 声明式跳过只读断言（只 Ping 连通）。
+// QueryModePing declaratively skips the read-only assertion (Ping only, for connectivity).
 const QueryModePing = "NONE"
 
-// DBChecker 数据库源连通探测：只用标准库 database/sql，core 零外部依赖不破——
-// driver 由装配侧 blank import 注册（server/agent 各自依赖图已含 mysql/pgx）。
-// Check 执行一次「连接+Ping+只读断言」；Query 为空用默认 SELECT 1，QueryModePing
-// 跳过断言。
+// DBChecker probes database source connectivity: stdlib database/sql only, core keeps zero
+// external dependencies — the driver registers via blank import on the wiring side
+// (server/agent dependency graphs already include mysql/pgx). Check runs one
+// "connect + Ping + read-only assertion"; empty Query uses default SELECT 1; QueryModePing skips it.
 type DBChecker struct {
 	DSN     string
 	Driver  string
@@ -25,7 +25,7 @@ type DBChecker struct {
 	Query   string
 }
 
-// NewDBChecker 构造 DB 探测。
+// NewDBChecker builds a DB probe.
 func NewDBChecker(dsn, driver string, timeout time.Duration) *DBChecker {
 	return &DBChecker{DSN: dsn, Driver: driver, Timeout: timeout}
 }
@@ -35,10 +35,10 @@ func (c *DBChecker) Check(ctx context.Context) error {
 	return c.CheckWith(ctx, nil)
 }
 
-// CheckWith 在给定连接上执行同一套连通判定（Ping + 只读断言）；db 为 nil 时
-// 自开连接（语义同 Check）。装配侧（dbmon 诊断端点）用它把连通判定与诊断
-// 电池合到同一次执行（同一连接）——探测实现只留一份，不新开第二套连接。
-// db 已就绪时 Driver/DSN 不参与（它们只用于自开连接）。
+// CheckWith runs the same connectivity verdict (Ping + read-only assertion) on the given connection;
+// when db is nil it opens its own (same semantics as Check). The wiring side (dbmon diagnostic endpoint)
+// folds verdict + diagnostic battery into one execution (one connection) — one probe implementation, no
+// second connection set; Driver/DSN unused when db is provided (they only apply to opening a connection).
 func (c *DBChecker) CheckWith(ctx context.Context, db *sql.DB) error {
 	timeout := c.Timeout
 	if timeout <= 0 {
@@ -81,7 +81,7 @@ func (c *DBChecker) CheckWith(ctx context.Context, db *sql.DB) error {
 	return rows.Err()
 }
 
-// Details implements Detailing：随结果上报的探测类型明细。
+// Details implements Detailing: probe type details reported with the result.
 func (c *DBChecker) Details() map[string]string {
 	q := strings.TrimSpace(c.Query)
 	if q == "" {

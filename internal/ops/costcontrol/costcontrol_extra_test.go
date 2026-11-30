@@ -1,13 +1,13 @@
 package costcontrol
 
-// 成本控制补测：价格目录 provider 未命中、磁盘附加费、Summary 的未来时间
-// 钳制与未知规格不计价、闲置策略默认值/归一化、闲置评估的默认指标源/空
-// agent/时长钳制/批量判定，预算评估的 nil/零预算/默认阈值/通知分发，以及
-// 按域聚合的未知规格跳过与时间钳制。
+// Additional cost-control tests: price catalog provider misses, disk surcharges, Summary future-time
+// clamping and unknown-spec no-charge, idle policy defaults/normalization, idle evaluation default
+// metrics source/empty agent/hour clamping/batch decisions, budget evaluation nil/zero budget/default
+// threshold/notification dispatch, and scope aggregation unknown-spec skips and time clamping.
 //
-// 诚实跳过：
-//   - Evaluate 的 low == 0 防御臂（65-66）：窗口样本为空已在 len(cpus)==0
-//     提前返回，循环后 low == len(cpus) > 0 恒成立，不可达。
+// Honest skips:
+//   - Evaluate's low == 0 defensive arm (65-66): an empty window sample already returns early at
+//     len(cpus)==0; after the loop low == len(cpus) > 0 always holds, so this arm is unreachable.
 
 import (
 	"context"
@@ -33,14 +33,14 @@ func newCostExtraDB(t *testing.T) (*gorm.DB, *model.CostBudgetModel) {
 	return db, model.NewCostBudgetModel(db)
 }
 
-// 价格目录：provider 未命中（29）。
+// Price catalog: provider miss (29).
 func TestRate_ProviderMiss(t *testing.T) {
 	r, ok := Rate("unknown-cloud", "cx21")
 	assert.False(t, ok)
 	assert.Equal(t, 0.0, r)
 }
 
-// 估算：附加系统盘按 GB 折算小时价（72）。
+// Estimate: attached system disk converted to an hourly price by GB (72).
 func TestComputeEstimate_DiskCost(t *testing.T) {
 	est, err := ComputeEstimate(EstimateInput{Provider: "hetzner", InstanceType: "cx21", Count: 1, Hours: 1, DiskSizeGB: 720})
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func TestComputeEstimate_DiskCost(t *testing.T) {
 	assert.InDelta(t, 0.006+0.08, est.TotalUSD, 1e-9)
 }
 
-// Summary：未来创建时间钳为 0 时长（119）、未知规格不计价（123）。
+// Summary: future creation time clamped to 0 hours (119), unknown spec not charged (123).
 func TestBuildSummary_ClampsAndUnknown(t *testing.T) {
 	now := time.Now()
 	runs := []model.ProvisionRun{
@@ -69,7 +69,7 @@ func TestBuildSummary_ClampsAndUnknown(t *testing.T) {
 	assert.Equal(t, 0.0, byAgent["a2"].CostUSD, "未知规格不计价")
 }
 
-// 策略：安全默认值（172）与 Normalize 补零（178/181）。
+// Policy: safe defaults (172) and Normalize filling zeros (178/181).
 func TestDefaultIdlePolicyAndNormalize(t *testing.T) {
 	def := DefaultIdlePolicy()
 	assert.Equal(t, 24.0, def.IdleHours)
@@ -87,7 +87,7 @@ func TestDefaultIdlePolicyAndNormalize(t *testing.T) {
 	assert.Equal(t, 5.0, p.CPUThreshold)
 }
 
-// 评估器：nil 指标源注入默认函数（28）→ 视为无样本。
+// Evaluator: nil metrics source injects the default function (28) -> treated as no samples.
 func TestIdleEvaluator_DefaultMetrics(t *testing.T) {
 	eval := NewIdleEvaluator(IdlePolicy{}, nil)
 	st := eval.Evaluate("a1", time.Now())
@@ -95,7 +95,7 @@ func TestIdleEvaluator_DefaultMetrics(t *testing.T) {
 	assert.Contains(t, st.Reason, "no recent")
 }
 
-// 评估器：空 agentID（46）与 Metrics 为 nil 的裸构造（49）。
+// Evaluator: empty agentID (46) and bare construction with nil Metrics (49).
 func TestIdleEvaluator_EmptyAgentAndNilMetrics(t *testing.T) {
 	eval := NewIdleEvaluator(IdlePolicy{IdleHours: 1}, func(string, time.Time) ([]float64, bool) {
 		return []float64{1}, true
@@ -110,7 +110,7 @@ func TestIdleEvaluator_EmptyAgentAndNilMetrics(t *testing.T) {
 	assert.Contains(t, st.Reason, "metrics unavailable")
 }
 
-// 评估器：估算时长超出策略阈值时钳制（69）。
+// Evaluator: clamp estimated hours when they exceed the policy threshold (69).
 func TestIdleEvaluator_ClampsIdleHours(t *testing.T) {
 	eval := NewIdleEvaluator(IdlePolicy{IdleHours: 1, CPUThreshold: 5}, func(string, time.Time) ([]float64, bool) {
 		return []float64{0, 0, 0, 0, 0}, true // 5 * 0.25h = 1.25h > 1h
@@ -120,7 +120,7 @@ func TestIdleEvaluator_ClampsIdleHours(t *testing.T) {
 	assert.Equal(t, 1.0, st.IdleHours, "估算时长钳到策略阈值")
 }
 
-// 批量判定：按 agent 逐个评估（80-84）。
+// Batch decisions: evaluate each agent individually (80-84).
 func TestIdleEvaluator_IdleSummary(t *testing.T) {
 	eval := NewIdleEvaluator(IdlePolicy{IdleHours: 1, CPUThreshold: 5}, func(id string, _ time.Time) ([]float64, bool) {
 		if id == "a1" {
@@ -134,7 +134,7 @@ func TestIdleEvaluator_IdleSummary(t *testing.T) {
 	assert.False(t, out["a2"].Idle)
 }
 
-// 预算：nil 接收器与无 Store 均返回 (nil, nil)（111）。
+// Budget: nil receiver and no Store both return (nil, nil) (111).
 func TestBudgetEvaluator_NilAndNoStore(t *testing.T) {
 	ctx := context.Background()
 	var nilEval *BudgetEvaluator
@@ -147,7 +147,7 @@ func TestBudgetEvaluator_NilAndNoStore(t *testing.T) {
 	assert.Nil(t, alert)
 }
 
-// 预算：已配置但月预算为 0 → 不评估（122）。
+// Budget: configured but monthly budget is 0 -> no evaluation (122).
 func TestBudgetEvaluator_ZeroBudget(t *testing.T) {
 	_, m := newCostExtraDB(t)
 	require.NoError(t, m.Upsert(context.Background(), &model.CostBudget{GameID: "g", Env: "e"}))
@@ -156,7 +156,7 @@ func TestBudgetEvaluator_ZeroBudget(t *testing.T) {
 	assert.Nil(t, alert)
 }
 
-// 预算：未设置阈值时默认 80（127）。
+// Budget: default 80 when no threshold is set (127).
 func TestBudgetEvaluator_DefaultThreshold(t *testing.T) {
 	_, m := newCostExtraDB(t)
 	require.NoError(t, m.Upsert(context.Background(), &model.CostBudget{GameID: "g", Env: "e", MonthlyUSD: 100}))
@@ -167,7 +167,7 @@ func TestBudgetEvaluator_DefaultThreshold(t *testing.T) {
 	assert.True(t, alert.OverThreshold)
 }
 
-// 预算：超阈值且配置通知服务时触发分发（134-147）。
+// Budget: over threshold with a notification service configured triggers dispatch (134-147).
 func TestBudgetEvaluator_DispatchNotify(t *testing.T) {
 	_, m := newCostExtraDB(t)
 	require.NoError(t, m.Upsert(context.Background(), &model.CostBudget{GameID: "g", Env: "e", MonthlyUSD: 100, NotifyChannelsJSON: `["in_app"]`}))
@@ -179,7 +179,7 @@ func TestBudgetEvaluator_DispatchNotify(t *testing.T) {
 	assert.Equal(t, "g", alert.GameID)
 }
 
-// 聚合：未知规格跳过（162）、未来创建时间贡献为 0（166）。
+// Aggregation: skip unknown specs (162), future creation time contributes 0 (166).
 func TestAggregateByScope_SkipsAndClamps(t *testing.T) {
 	now := time.Now()
 	runs := []model.ProvisionRun{

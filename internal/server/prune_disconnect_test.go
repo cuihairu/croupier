@@ -19,8 +19,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// newLoadFixture：带 sqlite 的 registry store（LoadFromDBFiltered 要求
-// store 挂 DB）+ 注入 stub loader。
+// newLoadFixture: registry store backed by sqlite (LoadFromDBFiltered requires
+// the store attached to a DB) + injected stub loader.
 func newLoadFixture(t *testing.T, sessions []*registry.AgentSession) (*ControlService, *registry.Store) {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{
@@ -31,10 +31,10 @@ func newLoadFixture(t *testing.T, sessions []*registry.AgentSession) (*ControlSe
 	return NewControlService(store, &mockAgentSessionLoader{sessions: sessions}), store
 }
 
-// 端到端断连清理：注册经 ControlService 写 registry → 断开 → serveConn
-// 的 RemoveAgentIfStale 同步清掉 registry 条目（此前僵尸到 ExpireAt 24h）。
-// TCPListener 与 ControlService 必须共享同一 registry store（装配期由
-// svcCtx.RegistryStore 保证）。
+// End-to-end disconnect pruning: register via ControlService writes registry -> disconnect ->
+// serveConn's RemoveAgentIfStale sync-clears the entry (previously it lingered as a zombie
+// until the 24h ExpireAt). TCPListener and ControlService must share the same registry store
+// (guaranteed at wiring time by svcCtx.RegistryStore).
 func TestServeConn_DisconnectPrunesRegistry(t *testing.T) {
 	store := registry.NewStore()
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
@@ -46,7 +46,7 @@ func TestServeConn_DisconnectPrunesRegistry(t *testing.T) {
 
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
-	go func() { // 排水：mux 响应帧同步写管道
+	go func() { // Drain: mux response frames are written synchronously to the pipe
 		buf := make([]byte, 4096)
 		for {
 			if _, rerr := clientEnd.Read(buf); rerr != nil {
@@ -101,8 +101,8 @@ func TestServeConn_DisconnectPrunesRegistry(t *testing.T) {
 	assert.False(t, inRegistry, "disconnect must prune registry entry immediately")
 }
 
-// TestServeConn_DisconnectReapsAgentTasks（ARCH-014 D3）：会话真正被移除后调
-// 用装配的收割回调，把该 agent 的非终态任务收敛到 unknown。
+// TestServeConn_DisconnectReapsAgentTasks (ARCH-014 D3): after the session is truly removed,
+// call the wired reaper callback to converge the agent's non-terminal tasks to unknown.
 func TestServeConn_DisconnectReapsAgentTasks(t *testing.T) {
 	store := registry.NewStore()
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
@@ -170,7 +170,7 @@ func TestServeConn_DisconnectReapsAgentTasks(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
-// directory stub：可控活跃集合/错误。
+// directory stub: controllable active set/errors.
 type stubActiveDirectory struct {
 	ids []string
 	err error
@@ -180,7 +180,7 @@ func (d stubActiveDirectory) ActiveAgentIDs(context.Context) ([]string, error) {
 	return d.ids, d.err
 }
 
-// LoadAgentSessions 注入 directory 时按归属表活跃集合过滤快照行。
+// LoadAgentSessions filters snapshot rows by the owner-table active set when a directory is injected.
 func TestLoadAgentSessions_FiltersByActiveDirectory(t *testing.T) {
 	svc, store := newLoadFixture(t, []*registry.AgentSession{
 		{AgentID: "agent-alive", GameID: "g", Env: "dev", ExpireAt: time.Now().Add(time.Hour), LastSeen: time.Now()},
@@ -197,7 +197,7 @@ func TestLoadAgentSessions_FiltersByActiveDirectory(t *testing.T) {
 	assert.Nil(t, agents["agent-dead"], "归属表无行的快照行不得恢复")
 }
 
-// directory 查询失败降级全量恢复（启动路径不放大归属表故障）。
+// directory query failure falls back to restoring all (the startup path does not amplify owner-table failures).
 func TestLoadAgentSessions_DirectoryFailureFallsBackToAll(t *testing.T) {
 	svc, store := newLoadFixture(t, []*registry.AgentSession{
 		{AgentID: "agent-a", GameID: "g", Env: "dev", ExpireAt: time.Now().Add(time.Hour), LastSeen: time.Now()},

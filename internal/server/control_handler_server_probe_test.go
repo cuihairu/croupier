@@ -1,8 +1,8 @@
 package server
 
-// server 本机探针事件入站 seam（R3 server 侧内核装配）：与 agent 上行同
-// 一条链路——诊断环留证 + 窗口→Alert 生命周期（视角=server，alertID 派生
-// probe:server:<target>）。
+// Server-local probe event inbound seam (R3 server-side kernel assembly): same
+// path as agent uplink -- diagnostic ring evidence + window -> Alert lifecycle
+// (viewpoint = server, alertID derived from probe:server:<target>).
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// serverWindowEvent server 视角窗口事件（agentID 空走回退）。
+// serverWindowEvent: window event from the server viewpoint (empty agentID takes the fallback).
 func serverWindowEvent(target, kind string) *opsv1.AlertEvent {
 	return &opsv1.AlertEvent{
 		Kind:    "probe.window",
@@ -29,8 +29,8 @@ func serverWindowEvent(target, kind string) *opsv1.AlertEvent {
 	}
 }
 
-// 空载荷 agentID 回退 server；开窗落 firing、alertID=probe:server:<target>；
-// 诊断环留证（明细查询同口径）。
+// Empty-payload agentID falls back to server; window open -> firing, alertID=probe:server:<target>;
+// diagnostic ring keeps evidence (same view as detail queries).
 func TestHandleServerProbeEvent_WindowLifecycle(t *testing.T) {
 	svc, alertModel := newProbeLifecycleTestService(t)
 
@@ -41,19 +41,19 @@ func TestHandleServerProbeEvent_WindowLifecycle(t *testing.T) {
 	require.NotNil(t, row)
 	assert.Equal(t, "firing", row.Status)
 
-	// 诊断环留证：server 视角可查最近事件。
+	// Diagnostic ring evidence: recent events queryable from the server viewpoint.
 	recents := svc.ProbeEventSink().recent(ServerProbeAgentID, 0)
 	require.Len(t, recents, 1)
 	assert.Equal(t, "billing-api", recents[0].GetWindow().GetTarget())
 
-	// 闭窗 → resolved（同一行转换）。
+	// Window close -> resolved (same row transition).
 	svc.HandleServerProbeEvent(context.Background(), serverWindowEvent("billing-api", "recovered"))
 	row, err = alertModel.FindByAlertID(context.Background(), probeAlertID(ServerProbeAgentID, "billing-api"))
 	require.NoError(t, err)
 	assert.Equal(t, "resolved", row.Status)
 }
 
-// lifecycle 未装配（未 SetProbeLifecycleModel）时仅诊断环留证，不 panic。
+// When lifecycle is not assembled (no SetProbeLifecycleModel), only diagnostic ring evidence is kept; no panic.
 func TestHandleServerProbeEvent_LifecycleAbsentKeepsSinkOnly(t *testing.T) {
 	svc := NewControlService(nil, nil)
 	svc.SetLogger(nil)
@@ -63,7 +63,7 @@ func TestHandleServerProbeEvent_LifecycleAbsentKeepsSinkOnly(t *testing.T) {
 	assert.Len(t, svc.ProbeEventSink().recent(ServerProbeAgentID, 0), 1)
 }
 
-// nil 事件与 nil 接收者安全。
+// nil event and nil receiver are safe.
 func TestHandleServerProbeEvent_NilSafe(t *testing.T) {
 	svc, _ := newProbeLifecycleTestService(t)
 	svc.HandleServerProbeEvent(context.Background(), nil)
@@ -72,7 +72,7 @@ func TestHandleServerProbeEvent_NilSafe(t *testing.T) {
 	nilSvc.HandleServerProbeEvent(context.Background(), serverWindowEvent("x", "unavailable"))
 }
 
-// 视角并存：server 与 agent 探同一目标不串行（alertID 维度隔离，§4.3）。
+// Viewpoints coexist: server and agent probing the same target do not serialize (alertID isolation, §4.3).
 func TestHandleServerProbeEvent_ViewpointsCoexist(t *testing.T) {
 	svc, alertModel := newProbeLifecycleTestService(t)
 

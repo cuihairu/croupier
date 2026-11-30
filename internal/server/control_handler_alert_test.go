@@ -18,8 +18,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// newAlertTestService：:memory: sqlite + Alert 表 + 注入 ControlService
-// （单连接防 :memory: 多实例库漂移）。
+// newAlertTestService: in-memory sqlite + Alert table + injected ControlService
+// (single connection to prevent :memory: multi-instance DB drift).
 func newAlertTestService(t *testing.T) (*ControlService, *model.AlertModel) {
 	t.Helper()
 	db, err := gorm.Open(gosqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{
@@ -80,7 +80,7 @@ func TestHandleAlertEvent_PersistsIdempotently(t *testing.T) {
 		t.Fatalf("ack = %+v, want accepted non-duplicate", ack)
 	}
 
-	// 同输入重推（重连重放）→ duplicate 折叠。
+	// Repush the same input (reconnect replay) -> folded as duplicate.
 	respData2, err := svc.handleAlertEvent(context.Background(), data)
 	if err != nil {
 		t.Fatalf("handleAlertEvent replay: %v", err)
@@ -155,7 +155,7 @@ func TestHandleAlertEvent_SeverityMapping(t *testing.T) {
 func TestHandleAlertEvent_ValidationAndNilModel(t *testing.T) {
 	svc, _ := newAlertTestService(t)
 
-	// 空载荷 → unmarshal 或校验失败。
+	// Empty payload -> unmarshal or validation failure.
 	if _, err := svc.handleAlertEvent(context.Background(), []byte("not-proto")); err == nil {
 		t.Fatal("garbage payload accepted")
 	}
@@ -168,7 +168,7 @@ func TestHandleAlertEvent_ValidationAndNilModel(t *testing.T) {
 		t.Fatal("missing rule accepted")
 	}
 
-	// 未配置 alertModel → 显式错误（同 task store 语义）。
+	// Unconfigured alertModel -> explicit error (same semantics as task store).
 	bare := NewControlService(nil, nil)
 	req := &opsv1.CaptureRuleHitReport{Rule: "r", Table: "game.items"}
 	if _, err := bare.handleAlertEvent(context.Background(), mustMarshalHit(t, req)); err == nil {
@@ -186,7 +186,7 @@ func TestHandleAlertEvent_OccurredAtDefaults(t *testing.T) {
 	if err != nil || len(alerts) != 1 {
 		t.Fatalf("list = %d, %v", len(alerts), err)
 	}
-	// JSON 列回读数值形态随驱动浮动（int64/float64/json.Number），统一取毫秒比对。
+	// JSON column read-back numeric shape varies by driver (int64/float64/json.Number); unify to milliseconds for comparison.
 	var occ int64
 	switch v := alerts[0].Details["occurredAtUnixMs"].(type) {
 	case int64:
@@ -213,7 +213,7 @@ func TestHandleAlertEvent_OccurredAtDefaults(t *testing.T) {
 	}
 }
 
-// recordingOutlet 捕获 Dispatch 事件（Manager 扇出异步，测试轮询等待）。
+// recordingOutlet captures Dispatch events (Manager fans out asynchronously; the test polls and waits).
 type recordingOutlet struct {
 	mu     sync.Mutex
 	events []outlet.AlertEvent

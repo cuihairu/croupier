@@ -1,6 +1,6 @@
-// 覆盖目标：OPS-009 runbook 编排——定义校验、参数化步骤序列执行
-// （batch_exec/batch_push/deploy_start/deploy_rollback）、单步失败中断、
-// continueOnFailure 部分成功、参数替换、审计触发。
+// Coverage target: OPS-009 runbook orchestration - definition validation, parameterized step
+// sequence execution (batch_exec/batch_push/deploy_start/deploy_rollback), stop on step failure,
+// continueOnFailure partial success, parameter substitution, audit triggers.
 package runbook_test
 
 import (
@@ -18,19 +18,19 @@ import (
 	"time"
 )
 
-// fakeStore 内存 store：runbooks + runs，记录 audit。
+// fakeStore is an in-memory store for runbooks + runs, recording audits.
 type fakeStore struct {
 	mu       sync.Mutex
 	runbooks map[string]*model.Runbook
 	runs     map[string]*model.RunbookRun
 	nextID   uint
 	audited  []string
-	// updateRunStatusErrFails 终态写库前 N 次失败（审核发现 865 重试回归）。
+	// updateRunStatusErrFails fails the first N terminal writes (review finding 865 retry regression).
 	updateRunStatusErrFails int
 }
 
-// selectiveFailStore 包装 fakeStore，仅对指定 ID 的 UpdateRunStatus 返回一次
-// 错误，其余委托原实现。用于验证 RecoverStaleRuns 单行失败不中断整体收敛。
+// selectiveFailStore wraps fakeStore, erroring once for a specified ID's UpdateRunStatus
+// and delegating the rest, to verify a single-row failure does not interrupt convergence.
 type selectiveFailStore struct {
 	*fakeStore
 	failID uint
@@ -155,11 +155,11 @@ func (s *fakeStore) ListRunning(_ context.Context, olderThan time.Time) ([]*mode
 	return out, nil
 }
 
-// fakeBatch 记录收到的 CreateRequest，可注入失败/错误。
+// fakeBatch records received CreateRequests, can inject failure/error.
 type fakeBatch struct {
 	mu   sync.Mutex
 	got  []*batchop.CreateRequest
-	fail bool // 聚合失败（res.Status=failed）
+	fail bool // aggregate failure (res.Status=failed)
 	err  error
 }
 
@@ -182,7 +182,7 @@ func (f *fakeBatch) requests() []*batchop.CreateRequest {
 	return f.got
 }
 
-// fakeDeploy 记录部署动作，可注入错误。
+// fakeDeploy records deployment actions, can inject error.
 type fakeDeploy struct {
 	mu       sync.Mutex
 	starts   []string
@@ -217,7 +217,7 @@ func execStep(name, command string) runbook.StepSpec {
 		Exec: &batchop.ExecPayload{Command: command}, Labels: map[string]string{"role": "game"}}
 }
 
-// TestDefine_PersistsAndAudits 定义合法 runbook：落库 + 审计 create。
+// TestDefine_PersistsAndAudits defines a valid runbook: persist + audit create.
 func TestDefine_PersistsAndAudits(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, nil, nil, auditRecorder(store))
@@ -237,7 +237,7 @@ func TestDefine_PersistsAndAudits(t *testing.T) {
 	assert.Contains(t, store.audited, "runbook.create")
 }
 
-// TestDefine_Validation 非法定义逐项拒绝。
+// TestDefine_Validation rejects invalid definitions one by one.
 func TestDefine_Validation(t *testing.T) {
 	o := runbook.New(newFakeStore(), nil, nil, nil)
 	base := runbook.DefineRequest{Name: "x", GameID: "g", Env: "e", Steps: []runbook.StepSpec{execStep("s", "cmd")}}
@@ -293,7 +293,7 @@ func TestDefine_Validation(t *testing.T) {
 	}
 }
 
-// TestRun_AllSucceed 三步骤全成功 → succeeded + 审计 run。
+// TestRun_AllSucceed: all three steps succeed -> succeeded + audit run.
 func TestRun_AllSucceed(t *testing.T) {
 	store := newFakeStore()
 	batch := &fakeBatch{}
@@ -327,7 +327,7 @@ func TestRun_AllSucceed(t *testing.T) {
 	assert.Contains(t, store.audited, "runbook.run")
 }
 
-// TestRun_BatchFailStops 聚合失败步骤中断后续步骤，终态 failed。
+// TestRun_BatchFailStops: an aggregate-failed step stops later steps, terminal state failed.
 func TestRun_BatchFailStops(t *testing.T) {
 	store := newFakeStore()
 	batch := &fakeBatch{fail: true}
@@ -349,7 +349,7 @@ func TestRun_BatchFailStops(t *testing.T) {
 	assert.Empty(t, deploy.starts, "later step must not run")
 }
 
-// TestRun_BatchErrStops 运行器错误 → failed。
+// TestRun_BatchErrStops: runner error -> failed.
 func TestRun_BatchErrStops(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, &fakeBatch{err: errors.New("boom")}, nil, nil)
@@ -363,7 +363,7 @@ func TestRun_BatchErrStops(t *testing.T) {
 	assert.Equal(t, "failed", res.Steps[0].Status)
 }
 
-// TestRun_ContinueOnFailure 失败步 continueOnFailure → partial，后续仍执行。
+// TestRun_ContinueOnFailure: failed step with continueOnFailure -> partial, later steps still run.
 func TestRun_ContinueOnFailure(t *testing.T) {
 	store := newFakeStore()
 	deploy := &fakeDeploy{}
@@ -385,9 +385,9 @@ func TestRun_ContinueOnFailure(t *testing.T) {
 	require.Len(t, deploy.starts, 1)
 }
 
-// TestRun_ContinueOnFailure_PersistsErrorAndFinishedAt（审核发现 864）：
-// partial 运行必须把失败信息写入 RunResult.Error 并给失败步设 FinishedAt，
-// 面板才能按 error 列聚合（此前仅步 detail 携带消息）。
+// TestRun_ContinueOnFailure_PersistsErrorAndFinishedAt (review finding 864):
+// A partial run must write failure info into RunResult.Error and set FinishedAt on
+// the failed step so the panel can aggregate by the error column (previously only step detail carried the message).
 func TestRun_ContinueOnFailure_PersistsErrorAndFinishedAt(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, &fakeBatch{fail: true}, nil, nil)
@@ -414,9 +414,9 @@ func TestRun_ContinueOnFailure_PersistsErrorAndFinishedAt(t *testing.T) {
 	assert.NotEmpty(t, run.Error, "落库 error 列非空")
 }
 
-// TestRun_TerminalPersistRetries（审核发现 865）：终态落库失败（如客户端
-// 断开后 ctx 已取消）必须重试而非把 run 永久留在 running；成功重试后
-// status 终态、不返回错误。
+// TestRun_TerminalPersistRetries (review finding 865): a failed terminal persistence (e.g. client
+// disconnect cancels ctx) must retry instead of leaving the run running forever; after a
+// successful retry the status is terminal with no error returned.
 func TestRun_TerminalPersistRetries(t *testing.T) {
 	store := newFakeStore()
 	store.updateRunStatusErrFails = 1
@@ -427,7 +427,7 @@ func TestRun_TerminalPersistRetries(t *testing.T) {
 			Exec: &batchop.ExecPayload{Command: "x"}, Labels: map[string]string{"role": "game"}}},
 	})
 	require.NoError(t, err)
-	// 客户端断开：请求 ctx 已取消，终态仍须落库成功。
+	// Client disconnect: request ctx is canceled, terminal state must still persist.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	res, err := o.Run(ctx, "g", "e", rb.RunbookID, nil, "admin")
@@ -435,14 +435,14 @@ func TestRun_TerminalPersistRetries(t *testing.T) {
 	assert.Equal(t, model.RunbookRunStatusSucceeded, res.Status)
 }
 
-// TestRun_TerminalPersistHandsOffToBackground（审核发现 884）：终态写库 3 次
-// 内联重试全失败（数据库短暂故障超过重试窗口）时，不得把 run 永久留在
-// running——persistTerminal 交后台恢复循环继续写，Run 照常返回已执行结果
-// （不返回错误把结果当 500 丢掉），行随后在后台收敛到终态。
+// TestRun_TerminalPersistHandsOffToBackground (review finding 884): when all 3 inline retries fail
+// (brief DB outage past the retry window), the run must not stay running forever - persistTerminal
+// hands off to the background recovery loop to keep writing, Run returns results normally (no error
+// dropping results as 500), and the row converges to a terminal state in the background.
 func TestRun_TerminalPersistHandsOffToBackground(t *testing.T) {
 	store := newFakeStore()
-	// 恰好等于内联重试次数（persistTerminalAttempts=3）：3 次内联全失败，
-	// 后台恢复循环首次重试即成功。
+	// Exactly equal to inline retry count (persistTerminalAttempts=3): all 3 inline fail,
+	// background recovery loop succeeds on its first retry.
 	store.updateRunStatusErrFails = 3
 	o := runbook.New(store, &fakeBatch{}, nil, nil)
 	rb, err := o.Define(context.Background(), &runbook.DefineRequest{
@@ -452,12 +452,12 @@ func TestRun_TerminalPersistHandsOffToBackground(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 运行结果照常返回：persistTerminal 不再把「写库失败」当错误上抛丢结果。
+	// Run results return as usual: persistTerminal no longer throws "write failure" as an error and drops results.
 	res, err := o.Run(context.Background(), "g", "e", rb.RunbookID, nil, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, model.RunbookRunStatusSucceeded, res.Status)
 
-	// 后台恢复循环在退避后把行收敛到终态（1s 起步退避，5s 内应完成）。
+	// Background recovery loop converges the row to terminal state after backoff (1s start backoff, within 5s).
 	require.Eventually(t, func() bool {
 		store.mu.Lock()
 		defer store.mu.Unlock()
@@ -466,7 +466,7 @@ func TestRun_TerminalPersistHandsOffToBackground(t *testing.T) {
 	}, 5*time.Second, 50*time.Millisecond, "runbook_runs 必须在后台收敛到终态，不得永久停留 running")
 }
 
-// TestRun_ParamSubstitution 步骤串字段 {{param}} 在运行前替换。
+// TestRun_ParamSubstitution: step string fields {{param}} are substituted before the run.
 func TestRun_ParamSubstitution(t *testing.T) {
 	store := newFakeStore()
 	batch := &fakeBatch{}
@@ -497,7 +497,7 @@ func TestRun_ParamSubstitution(t *testing.T) {
 	assert.Equal(t, "dep-9", deploy.starts[0])
 }
 
-// TestRun_JsonInjectSafe 参数含 JSON 结构字符只作为字符串值替换，不逃逸结构。
+// TestRun_JsonInjectSafe: params with JSON structural characters are substituted only as string values, never escaping structure.
 func TestRun_JsonInjectSafe(t *testing.T) {
 	store := newFakeStore()
 	batch := &fakeBatch{}
@@ -513,18 +513,18 @@ func TestRun_JsonInjectSafe(t *testing.T) {
 	require.NoError(t, err)
 	req := batch.requests()[0]
 	assert.Equal(t, `a"}; DROP TABLE x; --`, req.Exec.Command)
-	// 步骤 payload 仍是合法 JSON（结构未破坏）
+	// Step payload is still valid JSON (structure intact)
 	rb2, _ := o.Get(context.Background(), "g", "e", rb.RunbookID)
 	var steps []runbook.StepSpec
 	require.NoError(t, json.Unmarshal([]byte(rb2.StepsJSON), &steps))
 	assert.Len(t, steps, 1)
 }
 
-// TestRun_UnknownKind 库内未知 kind（绕过 Define 校验直插）→ 步诚实失败。
+// TestRun_UnknownKind: an unknown kind in the DB (inserted bypassing Define validation) -> step fails honestly.
 func TestRun_UnknownKind(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, &fakeBatch{}, nil, nil)
-	// Define 会拒绝未知 kind；此处直插库模拟存量/外部写入的坏数据。
+	// Define rejects unknown kinds; direct insert simulates legacy/external bad data.
 	rb := &model.Runbook{RunbookID: "rb-bad", Name: "bad", GameID: "g", Env: "e",
 		StepsJSON: `[{"name":"s","kind":"nope"}]`, CreatedBy: "admin"}
 	require.NoError(t, store.Create(context.Background(), rb))
@@ -534,7 +534,7 @@ func TestRun_UnknownKind(t *testing.T) {
 	assert.Contains(t, res.Steps[0].Detail, "unknown step kind")
 }
 
-// TestRun_DeployNilRunner 未装配部署运行器 → 步诚实失败。
+// TestRun_DeployNilRunner: no deploy runner wired -> step fails honestly.
 func TestRun_DeployNilRunner(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, nil, nil, nil)
@@ -549,7 +549,7 @@ func TestRun_DeployNilRunner(t *testing.T) {
 	assert.Contains(t, res.Steps[0].Detail, "deploy runner unavailable")
 }
 
-// TestDelete_NotExist 删除不存在的 runbook 报 not found。
+// TestDelete_NotExist: deleting a nonexistent runbook reports not found.
 func TestDelete_NotExist(t *testing.T) {
 	o := runbook.New(newFakeStore(), nil, nil, nil)
 	err := o.Delete(context.Background(), "g", "e", "rb-nope")
@@ -557,7 +557,7 @@ func TestDelete_NotExist(t *testing.T) {
 	assert.Contains(t, err.Error(), "not found")
 }
 
-// TestRun_StoreNil 未初始化 store 报错。
+// TestRun_StoreNil: uninitialized store reports an error.
 func TestRun_StoreNil(t *testing.T) {
 	o := runbook.New(nil, nil, nil, nil)
 	_, err := o.Run(context.Background(), "g", "e", "rb", nil, "admin")
@@ -565,10 +565,10 @@ func TestRun_StoreNil(t *testing.T) {
 	assert.Contains(t, err.Error(), "not initialized")
 }
 
-// TestRun_RecoverStaleRuns（审核发现 895）：终态只保存在进程内的后台重试任务中，
-// 数据库恢复前进程重启会丢失结果且没有启动恢复机制，已返回成功的 run 会永久
-// 停留 running。启动恢复必须把遗留 running 行收敛为 failed（终态结果已随进程
-// 丢失，无法诚实重建），且只收敛足够旧的行（HA 不误伤在途运行）。
+// TestRun_RecoverStaleRuns (review finding 895): terminal states live only in in-process retry
+// tasks, so a restart before DB recovery loses results with no startup recovery and succeeded runs
+// stay running forever. Startup recovery must converge leftover running rows to failed (results are
+// lost with the process, cannot be honestly rebuilt) and only sufficiently old rows (HA-safe).
 func TestRun_RecoverStaleRuns(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, &fakeBatch{}, nil, nil)
@@ -579,21 +579,21 @@ func TestRun_RecoverStaleRuns(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 模拟：运行开始（running），终态持久化从未成功，进程重启。
+	// Simulate: run starts (running), terminal persistence never succeeded, process restarts.
 	run := &model.RunbookRun{
 		RunID: "run-stale", RunbookID: rb.RunbookID, GameID: "g", Env: "e",
 		Status: model.RunbookRunStatusRunning, StartedAt: time.Now().UTC().Add(-48 * time.Hour),
 	}
 	require.NoError(t, store.CreateRun(context.Background(), run))
 
-	// 另一实例仍「在途」：足够新，不得被误收敛。
+	// Another instance still "in-flight": new enough, must not be wrongly converged.
 	fresh := &model.RunbookRun{
 		RunID: "run-fresh", RunbookID: rb.RunbookID, GameID: "g", Env: "e",
 		Status: model.RunbookRunStatusRunning, StartedAt: time.Now().UTC(),
 	}
 	require.NoError(t, store.CreateRun(context.Background(), fresh))
 
-	// 启动恢复：只收敛 started_at < now-24h 的遗留行。
+	// Startup recovery: only converge leftover rows with started_at < now-24h.
 	n, err := o.RecoverStaleRuns(context.Background(), time.Now().UTC().Add(-24*time.Hour))
 	require.NoError(t, err)
 	require.Equal(t, 1, n, "只收敛足够旧的遗留运行")
@@ -606,10 +606,10 @@ func TestRun_RecoverStaleRuns(t *testing.T) {
 	require.Equal(t, model.RunbookRunStatusRunning, store.runs["run-fresh"].Status, "在途运行不得被误收敛")
 }
 
-// 审核发现 904（回归）：RecoverStaleRuns 在任一行 UpdateRunStatus 失败时立即
-// return，后续遗留 running 行不再收敛、保持 running 直到下次重启——部分收敛
-// 而非继续处理并聚合错误。修复后单行失败不中断整体：其余行仍收敛为 failed，
-// 返回已收敛计数并聚合错误（调用方可告警，但不再留下永久 running 行）。
+// Review finding 904 (regression): RecoverStaleRuns returned immediately when any row's UpdateRunStatus
+// failed, leaving later running rows unconverged until the next restart - partial convergence instead of
+// aggregating errors. The fix keeps a single-row failure from interrupting the batch: other rows still
+// converge to failed and the count is returned with aggregated errors (no permanently running rows).
 func TestRun_RecoverStaleRuns_PartialFailureStillConvergesRest(t *testing.T) {
 	store := newFakeStore()
 	o := runbook.New(store, &fakeBatch{}, nil, nil)
@@ -620,7 +620,7 @@ func TestRun_RecoverStaleRuns_PartialFailureStillConvergesRest(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 三个足够旧的遗留 running 行。
+	// Three sufficiently old leftover running rows.
 	for _, id := range []string{"run-stale-1", "run-stale-2", "run-stale-3"} {
 		run := &model.RunbookRun{
 			RunID: id, RunbookID: rb.RunbookID, GameID: "g", Env: "e",
@@ -629,7 +629,7 @@ func TestRun_RecoverStaleRuns_PartialFailureStillConvergesRest(t *testing.T) {
 		require.NoError(t, store.CreateRun(context.Background(), run))
 	}
 
-	// 取 run-stale-2 的数据库 ID，让包装 store 只对该行写库失败。
+	// Take the DB ID of run-stale-2 so the wrapping store fails only that row's write.
 	store.mu.Lock()
 	var failID uint
 	for _, run := range store.runs {
@@ -640,7 +640,7 @@ func TestRun_RecoverStaleRuns_PartialFailureStillConvergesRest(t *testing.T) {
 	store.mu.Unlock()
 	require.NotZero(t, failID)
 
-	// 通过包装 store 精确定位 run-stale-2 失败，其余仍收敛。
+	// The wrapping store pinpoints the run-stale-2 failure; the rest still converge.
 	failStore := &selectiveFailStore{fakeStore: store, failID: failID}
 	o2 := runbook.New(failStore, &fakeBatch{}, nil, nil)
 

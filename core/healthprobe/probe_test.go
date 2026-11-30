@@ -25,7 +25,7 @@ func TestProbeThresholdsOpenAndCloseWindow(t *testing.T) {
 	)
 	ctx := context.Background()
 
-	// 初始 available；单次失败不达阈值不变态、不开窗。
+	// Initially available; a single failure below the threshold: no state change, no window.
 	r := p.ProbeOnce(ctx)
 	assert.True(t, r.Available)
 	assert.False(t, r.WindowOpen)
@@ -42,16 +42,16 @@ func TestProbeThresholdsOpenAndCloseWindow(t *testing.T) {
 	assert.Equal(t, "prod", events[0].Window.Env)
 	assert.Equal(t, string(SemanticsReadiness), events[0].Window.Semantics)
 
-	// 未恢复前继续失败：仍是一个窗口，last_reason 持续刷新。
+	// Continued failures before recovery: still one window; last_reason keeps refreshing.
 	p.ProbeOnce(ctx)
 	_, open := p.CurrentWindow()
 	require.True(t, open)
 	cur, _ := p.CurrentWindow()
 	assert.Equal(t, "conn refused", cur.LastReason)
 
-	// 恢复达阈值：闭窗 + duration 落值 + recovered 事件。
+	// Recovery reaches threshold: window closed + duration set + recovered event.
 	fail = false
-	time.Sleep(2 * time.Millisecond) // 保证 duration > 0
+	time.Sleep(2 * time.Millisecond) // ensure duration > 0
 	r = p.ProbeOnce(ctx)
 	assert.True(t, r.Available)
 	assert.False(t, r.WindowOpen)
@@ -72,10 +72,10 @@ func TestProbeRecoverThreshold(t *testing.T) {
 	}), WithThresholds(1, 2))
 	ctx := context.Background()
 
-	assert.True(t, p.ProbeOnce(ctx).WindowOpen) // fail=1 立即开窗
+	assert.True(t, p.ProbeOnce(ctx).WindowOpen) // fail=1 opens a window immediately
 	fail = false
-	assert.True(t, p.ProbeOnce(ctx).WindowOpen)  // 恢复 1 次不达阈值
-	assert.False(t, p.ProbeOnce(ctx).WindowOpen) // 连续 2 次闭窗
+	assert.True(t, p.ProbeOnce(ctx).WindowOpen)  // one recovery below the threshold
+	assert.False(t, p.ProbeOnce(ctx).WindowOpen) // two consecutive closes the window
 }
 
 func TestProbeHistoryLimit(t *testing.T) {
@@ -95,7 +95,7 @@ func TestProbeHistoryLimit(t *testing.T) {
 }
 
 func TestProbeListenerNotDeadlockedByCallback(t *testing.T) {
-	// listener 内回调查询方法：验证事件在解锁后触发。
+	// Query methods from a callback inside the listener: verifies events fire after unlock.
 	var p *Probe
 	p = New("t", SemanticsLiveness, CheckerFunc(func(context.Context) error {
 		return errors.New("down")
@@ -128,7 +128,7 @@ func (c *detailingChecker) Check(context.Context) error { return c.err }
 func (c *detailingChecker) Details() map[string]string  { return c.detail }
 
 func TestProbeOnceResultFields(t *testing.T) {
-	// 明细型 Checker：Details 随结果带出；成功/失败两态都带。
+	// Detail-capable Checker: Details ride along with the result in both success and failure states.
 	chk := &detailingChecker{err: errors.New("phase login failed"),
 		detail: map[string]string{"probeType": "protocol", "phase": "login"}}
 	var results []Result
@@ -143,7 +143,7 @@ func TestProbeOnceResultFields(t *testing.T) {
 	assert.Equal(t, map[string]string{"probeType": "protocol", "phase": "login"}, r.Details)
 	assert.GreaterOrEqual(t, r.LatencyMS, int64(0))
 	assert.False(t, r.Available)
-	require.Len(t, results, 1) // 失败明细逐次回调，不等窗口开合
+	require.Len(t, results, 1) // failure details callback per probe, without waiting for window open/close
 
 	chk.err = nil
 	r = p.ProbeOnce(ctx)
@@ -163,7 +163,7 @@ func TestProbeOnceLatencyMeasured(t *testing.T) {
 }
 
 func TestProbeOnResultWithoutWindow(t *testing.T) {
-	// OnResult 每次探测必回调（含未开窗的失败），窗口事件仍只在达阈值时产生。
+	// OnResult fires on every probe (including failures that do not open a window); window events still only fire at the threshold.
 	fail := true
 	var windows []WindowEvent
 	var results []Result
@@ -177,7 +177,7 @@ func TestProbeOnResultWithoutWindow(t *testing.T) {
 		OnResult(func(r Result) { results = append(results, r) }))
 	ctx := context.Background()
 
-	for range 2 { // 两次失败：2 条 result、0 条窗口
+	for range 2 { // two failures: 2 results, 0 windows
 		p.ProbeOnce(ctx)
 	}
 	assert.Empty(t, windows)

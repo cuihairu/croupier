@@ -1,8 +1,8 @@
 package server
 
-// 覆盖率补洞（group L）：control_handler.go snapshotAgentSession 的 nil 与
-// Labels 深拷贝分支；handleHeartbeatRequest 自愈 reseed 的 UpsertAgent 失败
-// 分支（关闭底层 sql.DB 注入确定性错误）。只新增用例，不改产品代码与既有测试。
+// Coverage gap fill (group L): the nil and Labels deep-copy branches of snapshotAgentSession in
+// control_handler.go; the UpsertAgent failure branch of handleHeartbeatRequest self-heal reseed
+// (closing the underlying sql.DB injects a deterministic error). Only new cases; no product code or existing tests changed.
 
 import (
 	"context"
@@ -18,20 +18,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// lCovOwnerLookup 声明本实例持有目标 agent（驱动心跳自愈 reseed 路径）。
+// lCovOwnerLookup declares that this instance owns the target agent (drives the heartbeat self-heal reseed path).
 type lCovOwnerLookup struct{}
 
 func (lCovOwnerLookup) SelfOwnerScope(context.Context, string) (string, string, bool) {
 	return "demo_game", "development", true
 }
 
-// TestSnapshotAgentSession_Nil：nil 会话直接返回 nil。
+// TestSnapshotAgentSession_Nil: a nil session returns nil directly.
 func TestSnapshotAgentSession_Nil(t *testing.T) {
 	assert.Nil(t, snapshotAgentSession(nil))
 }
 
-// TestSnapshotAgentSession_DeepCopiesLabels：Labels 是原地 merge 语义，快照
-// 必须深拷贝；无 Labels 会话的快照 Labels 保持 nil。
+// TestSnapshotAgentSession_DeepCopiesLabels: Labels has in-place merge semantics, so snapshots
+// must deep-copy; a session without Labels keeps nil snapshot Labels.
 func TestSnapshotAgentSession_DeepCopiesLabels(t *testing.T) {
 	src := &registry.AgentSession{
 		AgentID:   "agent-1",
@@ -52,15 +52,15 @@ func TestSnapshotAgentSession_DeepCopiesLabels(t *testing.T) {
 	assert.Nil(t, plain.Labels)
 }
 
-// TestHandleHeartbeatRequest_SelfHealReseedUpsertFails：自愈 reseed 写回
-// 失败（底层 sql.DB 已关闭，Transaction 确定性报错）时只记日志并返回空
-// 应答——不向 agent 泄漏内部错误，也不留下半成品会话。
+// TestHandleHeartbeatRequest_SelfHealReseedUpsertFails: when the self-heal reseed write-back
+// fails (underlying sql.DB closed, Transaction errors deterministically), only log and return an
+// empty response — no internal error leaks to the agent, no half-built session is left behind.
 func TestHandleHeartbeatRequest_SelfHealReseedUpsertFails(t *testing.T) {
 	gdb, err := gorm.Open(gsqlite.Open(t.TempDir()+"/l_cov_reseed.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := gdb.DB()
 	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close()) // 后续 Transaction 必败：注入 UpsertAgent 错误
+	require.NoError(t, sqlDB.Close()) // subsequent Transactions must fail: injects the UpsertAgent error
 
 	svc := NewControlService(registry.NewStoreWithDB(gdb), nil)
 	svc.SetLogger(slog.Default())

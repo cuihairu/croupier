@@ -12,16 +12,16 @@ import (
 	"gorm.io/gorm"
 )
 
-// IdleEvaluator 评估单机闲置状态（低负载判定）。
+// IdleEvaluator evaluates per-agent idle state (low-load detection).
 type IdleEvaluator struct {
 	Policy IdlePolicy
-	// Metrics 查询单机最近 CPU 使用率（nil=无数据源，全部视为未知）。
+	// Metrics queries an agent's recent CPU usage (nil=no data source, all treated as unknown).
 	Metrics func(agentID string, since time.Time) ([]float64, bool)
-	// Now 注入时钟（测试用）。
+	// Now injects the clock (for tests).
 	Now func() time.Time
 }
 
-// NewIdleEvaluator 构造闲置评估器（策略归一化）。
+// NewIdleEvaluator builds an idle evaluator (normalizes the policy).
 func NewIdleEvaluator(policy IdlePolicy, metrics func(string, time.Time) ([]float64, bool)) *IdleEvaluator {
 	policy.Normalize()
 	if metrics == nil {
@@ -30,7 +30,7 @@ func NewIdleEvaluator(policy IdlePolicy, metrics func(string, time.Time) ([]floa
 	return &IdleEvaluator{Policy: policy, Metrics: metrics, Now: time.Now}
 }
 
-// IdleState 是单机闲置判定结果。
+// IdleState is the per-agent idle verdict.
 type IdleState struct {
 	AgentID    string  `json:"agentId"`
 	Idle       bool    `json:"idle"`
@@ -39,8 +39,8 @@ type IdleState struct {
 	Actionable bool    `json:"actionable"`
 }
 
-// Evaluate 对单机判断是否满足闲置（CPU 低于阈值持续 >= IdleHours）。
-// 无数据源/无近期样本视为未知（Idle=false，不误判）。
+// Evaluate judges whether an agent is idle (CPU below threshold for >= IdleHours).
+// No data source / no recent samples counts as unknown (Idle=false, no misjudgment).
 func (e *IdleEvaluator) Evaluate(agentID string, latestAt time.Time) IdleState {
 	if agentID == "" {
 		return IdleState{AgentID: agentID}
@@ -53,7 +53,7 @@ func (e *IdleEvaluator) Evaluate(agentID string, latestAt time.Time) IdleState {
 	if !ok || len(cpus) == 0 {
 		return IdleState{AgentID: agentID, Reason: "no recent samples"}
 	}
-	// 窗口内全部样本低于阈值才判闲置（保守：任何超阈样本取消）。
+	// Idle only if every sample in the window is below threshold (conservative: any over-threshold sample cancels).
 	low := 0
 	for _, v := range cpus {
 		if v >= e.Policy.CPUThreshold {
@@ -64,7 +64,7 @@ func (e *IdleEvaluator) Evaluate(agentID string, latestAt time.Time) IdleState {
 	if low == 0 {
 		return IdleState{AgentID: agentID, Idle: false, Reason: "cpu above threshold"}
 	}
-	idleHours := float64(low) * 0.25 // 样本间隔按 15s 上报折算（仅估算）
+	idleHours := float64(low) * 0.25 // converted at a 15s sample reporting interval (rough estimate)
 	if idleHours > e.Policy.IdleHours {
 		idleHours = e.Policy.IdleHours
 	}
@@ -75,7 +75,7 @@ func (e *IdleEvaluator) Evaluate(agentID string, latestAt time.Time) IdleState {
 	}
 }
 
-// IdleSummary 批量闲置判定。
+// IdleSummary does batch idle evaluation.
 func (e *IdleEvaluator) IdleSummary(agentIDs []string, latestAt time.Time) map[string]IdleState {
 	out := make(map[string]IdleState, len(agentIDs))
 	for _, id := range agentIDs {
@@ -84,7 +84,7 @@ func (e *IdleEvaluator) IdleSummary(agentIDs []string, latestAt time.Time) map[s
 	return out
 }
 
-// BudgetAlert 是预算告警载荷。
+// BudgetAlert is the budget alert payload.
 type BudgetAlert struct {
 	GameID        string  `json:"gameId"`
 	Env           string  `json:"env"`
@@ -94,25 +94,25 @@ type BudgetAlert struct {
 	OverThreshold bool    `json:"overThreshold"`
 }
 
-// BudgetEvaluator 评估月度预算使用。
+// BudgetEvaluator evaluates monthly budget usage.
 type BudgetEvaluator struct {
-	// Store 读取预算配置（nil=无配置）。
+	// Store reads budget config (nil=no config).
 	Store *model.CostBudgetModel
-	// Notify 分发通知（nil=跳过）。
+	// Notify dispatches notifications (nil=skip).
 	Notify *notify.Service
-	// ThresholdPct 触发阈值（默认 80）。
+	// ThresholdPct is the trigger threshold (default 80).
 	ThresholdPct float64
 }
 
-// Evaluate 对给定 scope 评估预算（spent 由调用方按 game/env 聚合传入）。
-// 超过阈值时触发通知；未配置预算返回 nil（非故障）。
+// Evaluate evaluates the budget for a given scope (spent is aggregated by game/env and passed in).
+// Triggers a notification over threshold; returns nil when no budget is configured (not a failure).
 func (e *BudgetEvaluator) Evaluate(ctx context.Context, gameID, env string, spentUSD float64) (*BudgetAlert, error) {
 	if e == nil || e.Store == nil {
 		return nil, nil
 	}
 	b, err := e.Store.Get(ctx, gameID, env)
 	if err != nil {
-		// 仅「未配置」返回 nil；真实 DB 故障必须上抛，否则预算告警静默失效。
+		// Only "not configured" returns nil; real DB errors must propagate, or budget alerts fail silently.
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, fmt.Errorf("cost budget get: %w", err)
 		}
@@ -148,7 +148,7 @@ func (e *BudgetEvaluator) Evaluate(ctx context.Context, gameID, env string, spen
 	return alert, nil
 }
 
-// AggregateByScope 按 (game/env) 聚合 run 成本。
+// AggregateByScope aggregates run costs by (game/env).
 func AggregateByScope(runs []model.ProvisionRun, now time.Time) map[string]float64 {
 	out := map[string]float64{}
 	for i := range runs {

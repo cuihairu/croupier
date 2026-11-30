@@ -44,7 +44,7 @@ func TestTCPChecker(t *testing.T) {
 func TestProcessChecker(t *testing.T) {
 	assert.NoError(t, NewProcessChecker(os.Getpid()).Check(context.Background()))
 
-	// 已退出的子进程：Wait 收尸后 signal 0 返回 ESRCH。
+	// Exited child process: after Wait reaps it, signal 0 returns ESRCH.
 	cmd := exec.Command("true")
 	require.NoError(t, cmd.Start())
 	pid := cmd.Process.Pid
@@ -62,7 +62,7 @@ func TestFileTimelineRoundTrip(t *testing.T) {
 	require.NoError(t, tw.AppendWindow(WindowEvent{Kind: EventRecovered, Window: w1}))
 	require.NoError(t, tw.AppendWindow(WindowEvent{Kind: EventUnavailable, Window: w2}))
 	require.NoError(t, tw.Close())
-	require.Error(t, tw.AppendWindow(WindowEvent{})) // 关闭后写失败
+	require.Error(t, tw.AppendWindow(WindowEvent{})) // write fails after close
 
 	events, err := LoadTimeline(path)
 	require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestFileTimelineRoundTrip(t *testing.T) {
 	assert.Equal(t, EventUnavailable, events[1].Kind)
 	assert.Equal(t, int64(0), events[1].Window.EndTS)
 
-	// JSON 行形态（机器可解析契约）。
+	// JSON line format (machine-parseable contract).
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
 	var line map[string]any

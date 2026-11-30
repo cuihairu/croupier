@@ -15,7 +15,7 @@ func TestHeartbeatFileBeatAndAge(t *testing.T) {
 	assert.Equal(t, path, h.Path())
 
 	_, ok := h.LastBeat()
-	assert.False(t, ok) // 未打点
+	assert.False(t, ok) // no beat yet
 
 	require.NoError(t, h.Beat())
 	last, ok := h.LastBeat()
@@ -27,7 +27,7 @@ func TestHeartbeatFileBeatAndAge(t *testing.T) {
 	assert.GreaterOrEqual(t, age, time.Duration(0))
 	assert.Less(t, age, time.Second)
 
-	// 再次打点刷新 mtime。
+	// Beating again refreshes mtime.
 	time.Sleep(5 * time.Millisecond)
 	require.NoError(t, h.Beat())
 	last2, _ := h.LastBeat()

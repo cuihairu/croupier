@@ -9,12 +9,12 @@ import (
 	"syscall"
 )
 
-// ProcessChecker 探测本机进程是否存活（Liveness：信号 0 探测，不注入信号）。
+// ProcessChecker probes whether a local process is alive (liveness: signal 0 probe, no signal injected).
 type ProcessChecker struct {
 	PID int
 }
 
-// NewProcessChecker 构造进程存活探测。
+// NewProcessChecker constructs a process liveness checker.
 func NewProcessChecker(pid int) *ProcessChecker { return &ProcessChecker{PID: pid} }
 
 // Check implements Checker.

@@ -14,14 +14,14 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// configVersionRow 指定 scope 的 config_versions 行构造。
+// configVersionRow builds a config_versions row for the given scope.
 func configVersionRow(key, gameID, env string, version int, value string) model.ConfigVersion {
 	return model.ConfigVersion{Key: key, Version: version, Value: value, GameID: gameID, Env: env, Namespace: "ops"}
 }
 
 var errDBDown = errors.New("db down")
 
-// newGameDBWithPolicy 独立 :memory: game 库，预置 probe.policy v7。
+// newGameDBWithPolicy builds a separate :memory: game DB preloaded with probe.policy v7.
 func newGameDBWithPolicy(t *testing.T, value string) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gosqlite.Open("file:"+t.Name()+"-game?mode=memory&cache=private"), &gorm.Config{
@@ -98,7 +98,7 @@ func TestHandleProbePolicyConfig_EmptyWhenNotPublished(t *testing.T) {
 
 func TestHandleProbePolicyConfig_ScopeIsolatedBySession(t *testing.T) {
 	svc, db := newConfigTestService(t)
-	// agent 会话属 demo/prod；发布的是 demo/dev → 不串。
+	// The agent session belongs to demo/prod; what is published is demo/dev -> no cross-talk.
 	seedCaptureAgent(t, svc, "sidecar-01", "demo", "prod")
 	row9 := configVersionRow("probe.policy", "demo", "dev", 9, "{}")
 	if err := db.Create(&row9).Error; err != nil {
@@ -130,7 +130,7 @@ func TestHandleProbePolicyConfig_GameDBResolverOverride(t *testing.T) {
 	svc, _ := newConfigTestService(t)
 	seedCaptureAgent(t, svc, "sidecar-01", "demo", "prod")
 
-	// 独立 game 库：策略只发布在这里；meta 库（svc 里的）为空。
+	// Separate game DB: the policy is only published here; the meta DB (the one in svc) is empty.
 	gameDB := newGameDBWithPolicy(t, `{"interval": "15s"}`)
 	svc.SetGameDBResolver(&fakeGameDBResolver{gameDB: gameDB})
 

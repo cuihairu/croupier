@@ -67,10 +67,10 @@ func (s *ControlService) handleTaskEvent(ctx context.Context, data []byte) ([]by
 		updates["status"] = tasks.StatusRunning
 	}
 
-	// R30-03（ARCH-015）：状态更新与事件追加在单一事务内完成（RecordTaskEvent），
-	// 任一失败整体回滚——不再有「task_runs 已终态但 task_events 缺失」的部分
-	// 写入被终态 guard 静默 ACK。终态 guard 拦截时（updated=false）不追加事件，
-	// 终态任务保持终态，任务流在终态事件后不再暴露误导性事件。
+	// R30-03 (ARCH-015): status update and event append happen in one transaction (RecordTaskEvent);
+	// any failure rolls back - no partial task_runs-terminal/task_events-missing writes silently ACKed
+	// by the guard. When it blocks (updated=false), no event is appended; the task stays terminal
+	// and the stream no longer exposes misleading events after the terminal event.
 	if _, err := taskStore.RecordTaskEvent(ctx, taskID, blockedStatuses, updates, tasks.EventType(req.GetType()), req.GetProgress(), req.GetMessage(), req.GetPayload()); err != nil {
 		return nil, fmt.Errorf("record task event: %w", err)
 	}

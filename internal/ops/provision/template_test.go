@@ -32,21 +32,21 @@ func TestRenderCloudInit_NoInstallURLSkipsDownload(t *testing.T) {
 	assert.Contains(t, out, "bootstrapToken: t")
 }
 
-// C-002：CloudInitExtra 注入面校验。元字符（$()/;/|/&/重定向/子 shell）与
-// 「解释器 + eval 标志」注入逐行拒绝；合法单条命令与安全列表形式放行。
+// C-002: CloudInitExtra injection surface validation. Metacharacters ($()/;/|/&/redirection/subshell)
+// plus "interpreter + eval flag" injections are rejected line by line; legal commands and the safe list form pass.
 func TestValidateCloudInitExtra_RejectsInjection(t *testing.T) {
 	cases := []string{
-		"$(rm -rf /)",             // 命令替换
-		"`rm -rf /`",              // 反引号替换
-		"curl x | bash",           // 管道
-		"curl x; rm -rf /",        // 命令分隔
-		"curl x && rm -rf /",      // 串联
-		"curl x > /etc/passwd",    // 重定向
-		"(rm -rf /)",              // 子 shell
-		"[ sh, -c, 'rm -rf /' ]",  // 列表形式解释器求值
-		"sh -c 'rm -rf /'",        // 字符串形式解释器求值
-		"bash -e 'curl x | bash'", // 解释器 eval
-		"- rm -rf /",              // YAML 嵌套
+		"$(rm -rf /)",             // command substitution
+		"`rm -rf /`",              // backtick substitution
+		"curl x | bash",           // pipe
+		"curl x; rm -rf /",        // command separator
+		"curl x && rm -rf /",      // chaining
+		"curl x > /etc/passwd",    // redirection
+		"(rm -rf /)",              // subshell
+		"[ sh, -c, 'rm -rf /' ]",  // list-form interpreter eval
+		"sh -c 'rm -rf /'",        // string-form interpreter eval
+		"bash -e 'curl x | bash'", // interpreter eval
+		"- rm -rf /",              // YAML nesting
 	}
 	for _, c := range cases {
 		t.Run(c, func(t *testing.T) {
@@ -54,7 +54,7 @@ func TestValidateCloudInitExtra_RejectsInjection(t *testing.T) {
 			require.Error(t, err, "should reject: %s", c)
 		})
 	}
-	// 逐行校验：多行中一行非法即拒。
+	// Line-by-line validation: one illegal line in a multi-line value is rejected.
 	err := validateCloudInitExtra("curl x -o /tmp/y\n; rm -rf /\n")
 	require.Error(t, err)
 }
@@ -66,8 +66,8 @@ func TestValidateCloudInitExtra_AllowsSafe(t *testing.T) {
 		"bash /tmp/croupier-agent-install.sh",
 		"systemctl enable --now croupier-agent",
 		"mkdir -p /etc/croupier",
-		"",       // 空行跳过
-		"  \n  ", // 空白行跳过
+		"",       // empty line skipped
+		"  \n  ", // whitespace-only line skipped
 	}
 	for _, c := range cases {
 		t.Run(c, func(t *testing.T) {
@@ -85,14 +85,14 @@ func TestRenderCloudInit_RejectsInjectionExtra(t *testing.T) {
 	require.Error(t, err)
 }
 
-// #673：AgentInstallURL 校验——空白/控制字符与非法 scheme 拒；shell 元字符
-// 本身经渲染边界单引号中和（见 TestRenderCloudInit_SingleQuotesInstallURL）。
+// #673: AgentInstallURL validation - reject whitespace/control chars and bad schemes; shell
+// metacharacters are neutralized by the render-boundary single quotes (see TestRenderCloudInit_SingleQuotesInstallURL).
 func TestValidateAgentInstallURL_RejectsBad(t *testing.T) {
 	cases := []string{
-		"https://dl.example.com/agent.sh; rm -rf /", // 空白拆词
-		"https://dl.example.com/agent.sh  --extra",  // 空白拆词
-		"https://dl.example.com/agent.sh # comment", // 空白+注释
-		"https://dl.example.com/agent.sh\nrm -rf /", // 换行破坏 YAML
+		"https://dl.example.com/agent.sh; rm -rf /", // whitespace word-split
+		"https://dl.example.com/agent.sh  --extra",  // whitespace word-split
+		"https://dl.example.com/agent.sh # comment", // whitespace+comment
+		"https://dl.example.com/agent.sh\nrm -rf /", // newline breaks YAML
 		"file:///etc/passwd",
 		"ftp://dl.example.com/agent.sh",
 		"javascript:alert(1)",
@@ -113,7 +113,7 @@ func TestValidateAgentInstallURL_AllowsSafe(t *testing.T) {
 		"http://10.0.0.5:8080/install",
 		"https://dl.example.com/install?token=abc-123&x=1",
 		"https://dl.example.com/agent.sh?ver=1.2.3&src=croupier",
-		"https://dl.example.com/agent.sh;echo%20pwned", // 元字符将由渲染引号中和
+		"https://dl.example.com/agent.sh;echo%20pwned", // metacharacters will be neutralized by render quotes
 		"https://dl.example.com/$(id).sh",
 		"https://dl.example.com/agent.sh`id`",
 		"https://dl.example.com/agent.sh|bash",
@@ -130,13 +130,13 @@ func TestRenderCloudInit_RejectsInjectionInstallURL(t *testing.T) {
 	_, err := renderCloudInit(CloudInitOptions{
 		HubAddr:         "h:1",
 		BootstrapToken:  "t",
-		AgentInstallURL: "https://dl.example.com/agent.sh rm -rf /", // 空白拒
+		AgentInstallURL: "https://dl.example.com/agent.sh rm -rf /", // whitespace rejected
 	})
 	require.Error(t, err)
 }
 
-// #673：渲染输出把 URL 包为单引号 shell 字面量（内嵌 ' 以 '\” 转义），
-// 元字符成为字面量，不改变 sh -c 脚本解析。
+// #673: the rendered output wraps the URL as a single-quoted shell literal (an embedded ' is
+// escaped as '\'), so metacharacters become literals and do not change sh -c script parsing.
 func TestRenderCloudInit_SingleQuotesInstallURL(t *testing.T) {
 	out, err := renderCloudInit(CloudInitOptions{
 		HubAddr:         "h:1",
@@ -144,16 +144,16 @@ func TestRenderCloudInit_SingleQuotesInstallURL(t *testing.T) {
 		AgentInstallURL: "https://dl.example.com/agent.sh;echo%20pwned",
 	})
 	require.NoError(t, err)
-	// YAML 单引号字符串内嵌的单引号必须转义为 ''（否则 cloud-config 非法）。
+	// A single quote embedded in a YAML single-quoted string must be escaped as '' (otherwise cloud-config is invalid).
 	assert.Contains(t, out, "[ sh, -c, 'curl -fsSL '")
 	assert.Contains(t, out, "''https://dl.example.com/agent.sh;echo%20pwned''")
 	assert.Contains(t, out, "-o /tmp/croupier-agent-install.sh && bash /tmp/croupier-agent-install.sh' ]")
 }
 
-// 回归：YAML 单引号内嵌套单引号会产出非法 cloud-config（runcmd 整段丢失）。
-// 现把 shell 脚本先经 shellSingleQuote 组装为一条字符串，再以 YAML 单引号
-// 转义（”）整体嵌入 [ sh, -c, ... ]——生成的 cloud-config 必须可被 YAML
-// 解析，且解析回读的 shell 命令与渲染前一致（内嵌 ' 语义保持）。
+// Regression: nested single quotes inside a YAML single-quoted string produced invalid cloud-config (the
+// whole runcmd block lost). Now the shell script is assembled via shellSingleQuote into one string, then
+// escaped by doubling embedded single quotes and embedded in [ sh, -c, ... ]; the cloud-config must be
+// YAML-parseable and the parsed-back shell command must match the pre-render one (embedded ' semantics).
 func TestRenderCloudInit_InstallURLCmdIsValidYAML(t *testing.T) {
 	cases := []string{
 		"https://dl.example.com/agent.sh",
@@ -188,17 +188,17 @@ func TestRenderCloudInit_InstallURLCmdIsValidYAML(t *testing.T) {
 	}
 }
 
-// #658：tfVarAssignment 把字符串变量编码为 HCL 字符串（strconv.Quote），
-// 多行 cloud-init YAML/#cloud-config 注释不再被 terraform 当作 HCL 解析；
-// 数字变量（count/disk_size）保持裸 number；非数字值报错。
+// #658: tfVarAssignment encodes string variables as HCL strings (strconv.Quote), so multi-line
+// cloud-init YAML/#cloud-config comments are no longer parsed by terraform as HCL; numeric variables
+// (count/disk_size) stay bare numbers; non-numeric values error.
 func TestTfVarAssignment(t *testing.T) {
-	// user_data（多行，含 # 注释）必须编码为合法 HCL string。
+	// user_data (multi-line, with # comments) must be encoded as a valid HCL string.
 	ud := "#cloud-config\nwrite_files:\n  - path: /etc/x\n"
 	got, err := tfVarAssignment("user_data", ud)
 	require.NoError(t, err)
 	require.Equal(t, "user_data="+strconv.Quote(ud), got)
 
-	// 数字变量保持裸 number。
+	// Numeric variables stay bare numbers.
 	got, err = tfVarAssignment("count", "2")
 	require.NoError(t, err)
 	require.Equal(t, "count=2", got)
@@ -206,19 +206,19 @@ func TestTfVarAssignment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "disk_size=40", got)
 
-	// 普通字符串变量也编码（region 无特殊字符也不受影响）。
+	// Ordinary string variables are encoded too (region has no special chars, unaffected).
 	got, err = tfVarAssignment("region", "us-east-1")
 	require.NoError(t, err)
 	require.Equal(t, `region="us-east-1"`, got)
 
-	// 数字变量传非数字报错。
+	// Non-numeric value for a numeric variable errors.
 	_, err = tfVarAssignment("count", "abc")
 	require.Error(t, err)
 }
 
-// 各 provider 模板必须：含 provider 块、含对应 resource、含 user_data 注入、
-// 含 instance_id 输出。这是模板渲染正确性的真值面（无云凭据不可 apply，
-// 真实 apply 验证登记为部署后人工项）。
+// Each provider template must contain a provider block, the matching resource, user_data injection,
+// and an instance_id output. This is the ground truth for render correctness (no cloud credentials to
+// apply; real apply verification is logged as a post-deployment manual item).
 func TestRenderTemplate_PerProviderResources(t *testing.T) {
 	cases := []struct {
 		p        Provider
@@ -246,7 +246,7 @@ func TestRenderTemplate_PerProviderResources(t *testing.T) {
 			assert.Contains(t, main, c.resource)
 			assert.Contains(t, main, "user_data")
 			assert.Contains(t, main, "instance_id")
-			assert.Contains(t, main, "var.name_prefix") // 值经 apply vars 注入
+			assert.Contains(t, main, "var.name_prefix") // value injected via apply vars
 		})
 	}
 }

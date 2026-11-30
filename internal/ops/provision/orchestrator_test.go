@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeRunner 记录调用并返回预设输出；Init/Apply/Destroy 全部走 Fake 路径。
+// fakeRunner records calls and returns preset outputs; Init/Apply/Destroy all go through the fake path.
 type fakeRunner struct {
 	mu               sync.Mutex
 	applied          int
@@ -54,7 +54,7 @@ func (f *fakeRunner) Destroy(ctx context.Context, _ string) error {
 	return f.destroyErr
 }
 
-// fakeRegistry 返回注册结果（空=超时）。记录等待的标签键值。
+// fakeRegistry returns registration results (empty = timeout). Records the label key/value waited on.
 type fakeRegistry struct {
 	ids        []string
 	delay      time.Duration
@@ -73,7 +73,7 @@ func (f *fakeRegistry) WaitRegistered(_ context.Context, labelKey, labelValue st
 	return f.ids, nil
 }
 
-// fakeApproval 记录创建并返回批准状态。
+// fakeApproval records creation and returns approval status.
 type fakeApproval struct {
 	mu                  sync.Mutex
 	created             []*Request
@@ -107,7 +107,7 @@ func (f *fakeApproval) Approved(_ context.Context, _ string) (bool, error) {
 	return f.approved, nil
 }
 
-// fakeStore 是 map 背书的 RunStore。
+// fakeStore is a map-backed RunStore.
 type fakeStore struct {
 	mu   sync.Mutex
 	runs map[string]*Run
@@ -131,8 +131,8 @@ func (s *fakeStore) Update(_ context.Context, r *Run) error {
 	return nil
 }
 
-// CompareAndSwapState 仅当当前 state == from 时更新为 to（fake 与 DB 语义一致：
-// 并发续行只有第一个通过 pending→applying 闸）。
+// CompareAndSwapState updates to "to" only when the current state == "from" (fake matches DB semantics:
+// of concurrent resumes only the first passes the pending->applying gate).
 func (s *fakeStore) CompareAndSwapState(_ context.Context, id, from, to string) (bool, *Run, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -171,9 +171,9 @@ func (s *fakeStore) List(_ context.Context, _ int) ([]*Run, error) {
 	return out, nil
 }
 
-// ctxAwareStore 模拟真实 DB 的 ctx 行为：ctx 已取消时 Update 直接失败（gorm
-// 会随 ctx 中止 UPDATE）。用于回归「客户端断开后 destroy_failed/destroyed 仍
-// 可靠落库」——base fakeStore 忽略 ctx，测不出旧缺陷。
+// ctxAwareStore simulates a real DB's ctx behavior: Update fails directly when ctx is cancelled
+// (gorm aborts the UPDATE with ctx). Used for the regression "destroy_failed/destroyed still
+// persists reliably after client disconnect" - the base fakeStore ignores ctx, hiding the old defect.
 type ctxAwareStore struct {
 	*fakeStore
 }
@@ -226,15 +226,15 @@ func TestSubmit_Direct_RunsFullLoopAndAdopts(t *testing.T) {
 	assert.Equal(t, 1, runner.applied)
 	assert.Equal(t, 1, runner.inited)
 	assert.Equal(t, 1, reg.callCount)
-	// apply vars 必须携带 name_prefix/disk_size/user_data（值经 apply 注入模板）。
+	// apply vars must carry name_prefix/disk_size/user_data (values are injected into the template via apply).
 	assert.Equal(t, "croupier-demo-prod", runner.lastVars["name_prefix"])
 	assert.Equal(t, "40", runner.lastVars["disk_size"])
 	assert.Contains(t, runner.lastVars["user_data"], "bootstrapToken: tok-1")
-	// user_data 内含供给标签（等待注册按标签匹配），等待调用也用同键值。
+	// user_data embeds the provisioning labels (the registration wait matches by label); the wait call uses the same key/value.
 	assert.Contains(t, runner.lastVars["user_data"], "croupier-provisioned: "+run.ID)
 	assert.Equal(t, ProvisionLabelKey, reg.labelKey)
 	assert.Equal(t, run.ID, reg.labelValue)
-	// 工作目录必须写了 main.tf（不含 token——user_data 不落工作目录）。
+	// the workdir must contain main.tf (no token - user_data is not written to the workdir).
 	_, err = os.Stat(filepath.Join(o.WorkDir, run.ID, "main.tf"))
 	require.NoError(t, err)
 	mainTF, err := os.ReadFile(filepath.Join(o.WorkDir, run.ID, "main.tf"))
@@ -255,16 +255,16 @@ func TestSubmit_Ticket_PendingThenResumeAdopts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, StatePending, run.State)
 	assert.Equal(t, "approval-1", run.ApprovalID)
-	assert.Equal(t, 0, runner.applied) // 未批准不执行
+	assert.Equal(t, 0, runner.applied) // not executed while unapproved
 	require.Len(t, app.created, 1)
 	assert.Equal(t, PolicyTicket, app.created[0].Policy)
 
-	// 未批准时 Resume 拒绝。
+	// Resume is rejected while unapproved.
 	_, err = o.Resume(context.Background(), run.ID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not yet approved")
 
-	// 批准后 Resume 全链。
+	// After approval Resume runs the full chain.
 	app.approved = true
 	run2, err := o.Resume(context.Background(), run.ID)
 	require.NoError(t, err)
@@ -272,16 +272,16 @@ func TestSubmit_Ticket_PendingThenResumeAdopts(t *testing.T) {
 	assert.Equal(t, 1, runner.applied)
 }
 
-// #657：ticket 续行时 HubAddr/BootstrapToken 不入库（json:"-"），须经
-// InjectResumeParams 重新注入（server 配置可轮换 token），否则渲染出空
-// hubAddr/token 的 cloud-init，agent 引导失败。
+// #657: on ticket resume HubAddr/BootstrapToken are not persisted (json:"-"), so they must be
+// re-injected via InjectResumeParams (the server config can rotate the token); otherwise
+// cloud-init is rendered with empty hubAddr/token and the agent bootstrap fails.
 func TestResume_ReinjectsServerParams(t *testing.T) {
 	runner := &fakeRunner{outputs: map[string]string{"instance_id": `"i-9"`}}
 	reg := &fakeRegistry{ids: []string{`"i-9"`}}
 	app := &fakeApproval{}
 	st := newFakeStore()
 	o := newOrchestrator(t, runner, reg, app, st)
-	// 模拟 API 层装配：续行时从 server 配置重新注入 hub/token。
+	// Simulate API-layer wiring: on resume, hub/token are re-injected from server config.
 	o.InjectResumeParams = func(req *Request) error {
 		req.HubAddr = "hub-reinjected:19090"
 		req.BootstrapToken = "tok-reinjected"
@@ -292,8 +292,8 @@ func TestResume_ReinjectsServerParams(t *testing.T) {
 	req.Policy = PolicyTicket
 	run, err := o.Submit(context.Background(), req)
 	require.NoError(t, err)
-	// 持久化层不落敏感字段：Store.Get 返回的 Request 中 HubAddr/BootstrapToken
-	// 为空（fakeStore 直接拷贝，此处显式清空模拟 json:"-" 语义）。
+	// The persistence layer stores no sensitive fields: HubAddr/BootstrapToken in the Request
+	// returned by Store.Get are empty (fakeStore copies directly; here we clear them for json:"-").
 	st.mu.Lock()
 	persisted := st.runs[run.ID]
 	persisted.Request.HubAddr = ""
@@ -304,7 +304,7 @@ func TestResume_ReinjectsServerParams(t *testing.T) {
 	run2, err := o.Resume(context.Background(), run.ID)
 	require.NoError(t, err)
 	assert.Equal(t, StateAdopted, run2.State)
-	// 渲染的 cloud-init 必须含重新注入的 hub/token。
+	// The rendered cloud-init must contain the re-injected hub/token.
 	assert.Contains(t, runner.lastVars["user_data"], "hubAddr: hub-reinjected:19090")
 	assert.Contains(t, runner.lastVars["user_data"], "bootstrapToken: tok-reinjected")
 }
@@ -323,7 +323,7 @@ func TestCreate_ApplyFailure_StateFailed(t *testing.T) {
 
 func TestCreate_NoRegister_StateFailed(t *testing.T) {
 	runner := &fakeRunner{outputs: map[string]string{"instance_id": `"i-3"`}}
-	reg := &fakeRegistry{} // 空注册
+	reg := &fakeRegistry{} // empty registration
 	st := newFakeStore()
 	o := newOrchestrator(t, runner, reg, &fakeApproval{}, st)
 
@@ -347,8 +347,8 @@ func TestDestroy_Transitions(t *testing.T) {
 	assert.Equal(t, 1, runner.destroy)
 }
 
-// #662：并发双销毁只有一个通过（adopted→destroying CAS + applyMu 互斥），
-// 另一个被状态闸拒绝；terraform destroy 只执行一次。
+// #662: of two concurrent destroys only one passes (adopted->destroying CAS + applyMu mutex),
+// the other is rejected by the state gate; terraform destroy runs only once.
 func TestDestroy_ConcurrentOnlyOnce(t *testing.T) {
 	runner := &fakeRunner{outputs: map[string]string{"instance_id": `"i-5"`}}
 	reg := &fakeRegistry{ids: []string{`"i-5"`}}
@@ -386,7 +386,7 @@ func TestValidate_Nil(t *testing.T) {
 	require.Error(t, err)
 }
 
-// waitState 轮询 store 至 run 达到目标状态（异步 apply 后台执行，无返回通道）。
+// waitState polls the store until the run reaches the target state (async apply has no return channel).
 func waitState(t *testing.T, st *fakeStore, id string, want State, timeout time.Duration) *Run {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -411,7 +411,7 @@ func TestSubmitAsync_Direct_ReturnsApplyingThenAdopts(t *testing.T) {
 
 	run, err := o.SubmitAsync(context.Background(), baseRequest())
 	require.NoError(t, err)
-	// 立即返回：已持久化 applying（请求未阻塞在 apply/等注册）。
+	// Returns immediately with applying already persisted (the request is not blocked on apply/registration wait).
 	assert.Equal(t, StateApplying, run.State)
 	assert.NotEmpty(t, run.ID)
 
@@ -436,8 +436,8 @@ func TestSubmitAsync_Ticket_ReturnsPendingNoApply(t *testing.T) {
 	assert.Equal(t, "approval-1", run.ApprovalID)
 }
 
-// #660：异步 apply（spawnApply）在 Init/Apply 失败时不得只记日志——run 须
-// 落 StateFailed（此前 apply 仅等注册分支置 failed，run 永久停在 applying）。
+// #660: async apply (spawnApply) must not just log on Init/Apply failure - the run must
+// reach StateFailed (previously only the wait-registration branch set failed, leaving it stuck in applying).
 func TestSubmitAsync_ApplyFailureMarksRunFailed(t *testing.T) {
 	runner := &fakeRunner{applyErr: os.ErrInvalid}
 	reg := &fakeRegistry{}
@@ -455,7 +455,7 @@ func TestSubmitAsync_ApplyFailureMarksRunFailed(t *testing.T) {
 
 func TestResumeAsync_NotApproved_Rejected(t *testing.T) {
 	runner := &fakeRunner{}
-	app := &fakeApproval{} // 未批准
+	app := &fakeApproval{} // unapproved
 	st := newFakeStore()
 	o := newOrchestrator(t, runner, &fakeRegistry{}, app, st)
 
@@ -483,7 +483,7 @@ func TestResumeAsync_DoubleResume_SecondRejected(t *testing.T) {
 	first, err := o.ResumeAsync(context.Background(), run.ID)
 	require.NoError(t, err)
 	assert.Equal(t, StateApplying, first.State)
-	// 状态闸：第二个续行读到已非 pending，必须被拒（防双跑 terraform）。
+	// State gate: the second resume reads a non-pending state and must be rejected (no double terraform run).
 	_, err = o.ResumeAsync(context.Background(), run.ID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not pending")
@@ -494,11 +494,11 @@ func TestResumeAsync_DoubleResume_SecondRejected(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// OPS-003 审批双模式：销毁申请单（RequestDestroy → DestroyResume）路径。
+// OPS-003 dual approval modes: destroy request (RequestDestroy -> DestroyResume) path.
 // ---------------------------------------------------------------------------
 
-// TestRequestDestroy_TransitionsToDestroyPending 校验：adopted 运行受理销毁
-// 申请后创建销毁审批记录并推进 destroy_pending，且未执行 terraform destroy。
+// TestRequestDestroy_TransitionsToDestroyPending verifies: accepting a destroy request on an
+// adopted run creates a destroy approval, advances to destroy_pending, without running terraform destroy.
 func TestRequestDestroy_TransitionsToDestroyPending(t *testing.T) {
 	runner := &fakeRunner{}
 	st := newFakeStore()
@@ -512,17 +512,17 @@ func TestRequestDestroy_TransitionsToDestroyPending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, StateDestroyPending, req.State)
 	assert.Equal(t, "destroy-approval-1", req.DestroyApprovalID)
-	assert.Equal(t, 0, runner.destroy) // 申请单不销毁资源
+	assert.Equal(t, 0, runner.destroy) // request does not destroy resources
 
-	// 持久化读回一致。
+	// Persistence read-back matches.
 	got, err := st.Get(context.Background(), run.ID)
 	require.NoError(t, err)
 	assert.Equal(t, StateDestroyPending, got.State)
 	assert.Equal(t, "destroy-approval-1", got.DestroyApprovalID)
 }
 
-// TestRequestDestroy_NonAdopted_Rejected 校验：非 adopted 运行受理销毁申请
-// 被拒（状态闸），含 destroyed 后重复申请。
+// TestRequestDestroy_NonAdopted_Rejected verifies: accepting a destroy request on a
+// non-adopted run is rejected by the state gate, including a repeat request after destroyed.
 func TestRequestDestroy_NonAdopted_Rejected(t *testing.T) {
 	st := newFakeStore()
 	o := newOrchestrator(t, &fakeRunner{}, &fakeRegistry{ids: []string{`"i-x"`}}, &fakeApproval{}, st)
@@ -536,8 +536,8 @@ func TestRequestDestroy_NonAdopted_Rejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "not destroy pending")
 }
 
-// TestRequestDestroy_DoubleRequest_Rejected 校验：已受理销毁申请（已含
-// destroy_approval_id）再申请被拒，防重复创建审批记录。
+// TestRequestDestroy_DoubleRequest_Rejected verifies: a second request after the destroy request
+// was accepted (already carrying destroy_approval_id) is rejected, preventing duplicate approvals.
 func TestRequestDestroy_DoubleRequest_Rejected(t *testing.T) {
 	st := newFakeStore()
 	o := newOrchestrator(t, &fakeRunner{}, &fakeRegistry{ids: []string{`"i-x"`}}, &fakeApproval{}, st)
@@ -549,15 +549,15 @@ func TestRequestDestroy_DoubleRequest_Rejected(t *testing.T) {
 
 	_, err = o.RequestDestroy(context.Background(), run.ID)
 	require.Error(t, err)
-	// run 已是 destroy_pending（非 adopted）——状态闸先拒绝。
+	// The run is already destroy_pending (not adopted) - the state gate rejects first.
 	assert.Contains(t, err.Error(), "not destroy pending")
 }
 
-// TestDestroyResume_NotApproved_Rejected 校验：未批准时销毁续行被拒，且
-// 资源未销毁。
+// TestDestroyResume_NotApproved_Rejected verifies: destroy resume is rejected while unapproved,
+// and resources are not destroyed.
 func TestDestroyResume_NotApproved_Rejected(t *testing.T) {
 	runner := &fakeRunner{}
-	app := &fakeApproval{} // 未批准
+	app := &fakeApproval{} // unapproved
 	st := newFakeStore()
 	o := newOrchestrator(t, runner, &fakeRegistry{ids: []string{`"i-x"`}}, app, st)
 
@@ -572,8 +572,8 @@ func TestDestroyResume_NotApproved_Rejected(t *testing.T) {
 	assert.Equal(t, 0, runner.destroy)
 }
 
-// TestDestroyResume_Approved_Transitions 校验：批准后销毁续行执行 terraform
-// destroy 原语并推进 destroyed。
+// TestDestroyResume_Approved_Transitions verifies: after approval, destroy resume executes the
+// terraform destroy primitive and advances to destroyed.
 func TestDestroyResume_Approved_Transitions(t *testing.T) {
 	runner := &fakeRunner{}
 	app := &fakeApproval{approved: true}
@@ -591,8 +591,8 @@ func TestDestroyResume_Approved_Transitions(t *testing.T) {
 	assert.Equal(t, 1, runner.destroy)
 }
 
-// TestDestroyResume_DoubleResume_SecondRejected 校验：批准后双续行，第二个
-// 读到已非 destroy_pending 被拒（防双跑 terraform destroy）。
+// TestDestroyResume_DoubleResume_SecondRejected verifies: the second resume after approval reads
+// a non-destroy_pending state and is rejected (avoiding double terraform destroy).
 func TestDestroyResume_DoubleResume_SecondRejected(t *testing.T) {
 	runner := &fakeRunner{}
 	app := &fakeApproval{approved: true}
@@ -665,12 +665,12 @@ func TestDestroy_FailureFallsBackToDestroyFailed(t *testing.T) {
 	assert.Equal(t, 2, runner.destroy)
 }
 
-// 回归（todo.md 审核发现 orchestrator.go:509,512,527）：客户端断开（HTTP 请求
-// ctx 已取消）后销毁仍必须落库终态，不得复用已取消 ctx 写库（真实 gorm 会随
-// ctx 中止 UPDATE，run 永久卡 destroying）。runDestroy 成功面：Store.Update 经
-// context.WithoutCancel 派生上下文，destroyed 仍落库。
+// Regression (found in todo.md review of orchestrator.go:509,512,527): after a client disconnect
+// (HTTP request ctx cancelled) the destroy must still persist a terminal state, not write with the
+// cancelled ctx (real gorm aborts the UPDATE, leaving the run stuck in destroying). runDestroy
+// success side: Store.Update derives a context via context.WithoutCancel, so destroyed persists.
 func TestRunDestroy_PersistsDestroyed_AfterCtxCancelled(t *testing.T) {
-	runner := &fakeRunner{} // destroy 成功
+	runner := &fakeRunner{} // destroy succeeds
 	st := &ctxAwareStore{fakeStore: newFakeStore()}
 	o := newOrchestrator(t, runner, &fakeRegistry{ids: []string{`"i-x"`}}, &fakeApproval{}, st)
 
@@ -680,12 +680,12 @@ func TestRunDestroy_PersistsDestroyed_AfterCtxCancelled(t *testing.T) {
 	run.UpdatedAt = time.Now()
 	require.NoError(t, st.Update(context.Background(), run))
 
-	// runDestroy 需 workdir/main.tf 存在才走到 Runner.Destroy。
+	// runDestroy only reaches Runner.Destroy when workdir/main.tf exists.
 	dir := filepath.Join(o.WorkDir, run.ID)
 	require.NoError(t, os.MkdirAll(dir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.tf"), []byte(""), 0o644))
 
-	// 客户端断开：请求 ctx 已取消。
+	// Client disconnect: the request ctx is already cancelled.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -696,9 +696,9 @@ func TestRunDestroy_PersistsDestroyed_AfterCtxCancelled(t *testing.T) {
 	assert.Equal(t, StateDestroyed, got.State)
 }
 
-// 同回归的失败面：runner.Destroy 返回错误 + 请求 ctx 已取消，failDestroy 仍
-// 必须把 destroy_failed 落库（而非让 Update 随取消 ctx 中止、状态悬空），
-// Destroy/DestroyResume 才能重试。
+// Failure side of the same regression: runner.Destroy returns an error and the request ctx is
+// cancelled; failDestroy must still persist destroy_failed (rather than letting Update abort with
+// the cancelled ctx and leave the state dangling), so Destroy/DestroyResume can retry.
 func TestFailDestroy_PersistsDestroyFailed_AfterCtxCancelled(t *testing.T) {
 	runner := &fakeRunner{destroyErr: errors.New("destroy failed")}
 	st := &ctxAwareStore{fakeStore: newFakeStore()}
@@ -727,10 +727,10 @@ func TestFailDestroy_PersistsDestroyFailed_AfterCtxCancelled(t *testing.T) {
 	assert.Contains(t, got.Error, "destroy failed")
 }
 
-// 回归（todo.md 审核发现 orchestrator.go:509,512,527）：客户端断开后
-// terraform destroy 必须用独立于请求 ctx 的上下文执行——若仍复用已取消的
-// ctx，Runner.Destroy 立即 context.Canceled，真实销毁中止且失败面靠
-// failDestroy 补救（但已取消 ctx 下 Runner.Destroy 永远失败，销毁不可达）。
+// Regression (found in todo.md review of orchestrator.go:509,512,527): after a client disconnect,
+// terraform destroy must use a context independent of the request ctx - reusing the cancelled ctx
+// makes Runner.Destroy return context.Canceled immediately and aborts the real destroy, with the
+// failure side left to failDestroy (but under a cancelled ctx it always fails, so destroy is unreachable).
 func TestRunDestroy_UsesIndependentCtxForRunner(t *testing.T) {
 	runner := &fakeRunner{}
 	st := &ctxAwareStore{fakeStore: newFakeStore()}
@@ -757,10 +757,10 @@ func TestRunDestroy_UsesIndependentCtxForRunner(t *testing.T) {
 	assert.NoError(t, destroyErrAtCall, "Runner.Destroy ctx must not be cancelled by client disconnect at call time")
 }
 
-// 回归：RequestDestroy 的 Get→检查→Create 审批→Update 非原子读改写，并发
-// 重复请求会在两个 goroutine 都通过 adopted 检查后各自创建审批（孤儿审批
-// 记录，TOCTOU）。destroyMu 串行化后第二个必须看到已含 DestroyApprovalID/
-// 非 adopted 而被拒——只创建一个销毁审批。
+// Regression: RequestDestroy's Get->check->Create approval->Update is a non-atomic read-modify-write,
+// so concurrent duplicate requests can each create an approval after both pass the adopted check
+// (orphan approval records, TOCTOU). destroyMu serialization makes the second one see the
+// already-set DestroyApprovalID / non-adopted state and be rejected - only one approval is created.
 func TestRequestDestroy_ConcurrentNoOrphanApproval(t *testing.T) {
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})

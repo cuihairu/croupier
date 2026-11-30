@@ -1,6 +1,6 @@
-// Package deploy 实现 OPS-004 运维部署发版编排：包仓库登记 + 发版单分批 +
-// 健康门禁自动暂停 + 回滚。投递与健康检查经 Agent 接口抽象（生产适配复用
-// 既有 ops AgentService，测试用 Fake 验证编排语义），不引入新的 wire 消息。
+// Package deploy implements OPS-004 deployment release orchestration: package registration +
+// batched release orders + health-gate auto-pause + rollback. Delivery and health checks use the
+// Agent interface abstraction (production reuses ops AgentService, tests use fakes); no new wire messages.
 package deploy
 
 import (
@@ -13,41 +13,41 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// Agent 是部署编排所需的 agent 能力面（投递包 + 换包 + 健康检查）。
+// Agent is the agent capability surface needed by deployment orchestration (package delivery + package swap + health check).
 type Agent interface {
-	// StagePackage 把包内容投递到 agent 本地 staging 路径，返回该路径。
-	// 生产实现复用对象存储签名 URL + agent 下载；测试用 Fake。
+	// StagePackage delivers package contents to the agent's local staging path and returns that path.
+	// The production implementation reuses object storage signed URLs + agent download; tests use fakes.
 	StagePackage(ctx context.Context, agentID string, pkg *model.DeployPackage) (string, error)
-	// ApplyUpdate 在 agent 上换入受管进程新二进制（指纹校验由 agent 侧完成）。
+	// ApplyUpdate swaps in the managed process's new binary on the agent (fingerprint verification is done on the agent side).
 	ApplyUpdate(ctx context.Context, agentID, processName, stagedPath, expectedSha256 string) (fingerprint string, err error)
-	// Healthy 判断目标机当前健康（探针/资源门禁）；false 时暂停批次。
+	// Healthy determines whether the target machine is currently healthy (probe/resource gate); false pauses the batch.
 	Healthy(ctx context.Context, agentID string) (bool, string)
 }
 
-// Store 是部署编排的持久化面（model 助手接口，便于测试）。
+// Store is the persistence surface for deployment orchestration (a model helper interface, convenient for testing).
 type Store interface {
 	Create(ctx context.Context, d *model.Deployment) error
 	Update(ctx context.Context, d *model.Deployment) error
 	FindByID(ctx context.Context, id string) (*model.Deployment, error)
 	List(ctx context.Context, limit int) ([]model.Deployment, error)
-	// CompareAndSwapState 原子地仅当当前 state == from 时更新为 to（并回读
-	// 整行）。返回 ok=false 表示 state 已被其它并发 Start 改走。
+	// CompareAndSwapState atomically updates to "to" only if the current state == "from" (and
+	// reads back the whole row). ok=false means the state was already taken by a concurrent Start.
 	CompareAndSwapState(ctx context.Context, id, from, to string) (bool, *model.Deployment, error)
 }
 
-// Orchestrator 编排发版单。
+// Orchestrator orchestrates release orders.
 type Orchestrator struct {
 	store Store
 	agent Agent
-	// HealthRetry 是单机健康确认前的等待（默认 30s，测试注入）。
+	// HealthRetry is the wait before a single machine's health confirmation (default 30s, injected in tests).
 	HealthRetry time.Duration
-	// HealthRetries 是每机健康确认最大次数（默认 3）。
+	// HealthRetries is the maximum number of health confirmations per machine (default 3).
 	HealthRetries int
-	// BatchWait 是批次间等待（默认 0，测试注入）。
+	// BatchWait is the wait between batches (default 0, injected in tests).
 	BatchWait time.Duration
 }
 
-// New 构造编排器。
+// New constructs the orchestrator.
 func New(store Store, agent Agent) *Orchestrator {
 	return &Orchestrator{
 		store:         store,
@@ -58,7 +58,7 @@ func New(store Store, agent Agent) *Orchestrator {
 	}
 }
 
-// BatchPercent 闭集：1/10/50/100。
+// BatchPercent closed set: 1/10/50/100.
 func BatchPercent(v int) bool {
 	switch v {
 	case 1, 10, 50, 100:
@@ -67,7 +67,7 @@ func BatchPercent(v int) bool {
 	return false
 }
 
-// NewDeployment 构造发版单（draft），并把目标机按批次切分。
+// NewDeployment constructs a release order (draft) and splits target machines into batches.
 func NewDeployment(packageID, name, gameID, env, role, processName string, batchPercent int, targets []string, createdBy string) (*model.Deployment, error) {
 	if packageID == "" {
 		return nil, errors.New("deploy: packageId required")
@@ -82,7 +82,7 @@ func NewDeployment(packageID, name, gameID, env, role, processName string, batch
 		return nil, errors.New("deploy: at least one target required")
 	}
 
-	// 按百分比切批：每批大小 = max(1, ceil(n*pct/100))。
+	// Split into batches by percentage: each batch size = max(1, ceil(n*pct/100)).
 	n := len(targets)
 	perBatch := n * batchPercent / 100
 	if perBatch < 1 {
@@ -124,7 +124,7 @@ func NewDeployment(packageID, name, gameID, env, role, processName string, batch
 	}, nil
 }
 
-// Start 从 draft 进入 deploying，并同步执行第一轮（批次推进）。
+// Start moves from draft to deploying and synchronously executes the first round (batch advancement).
 func (o *Orchestrator) Start(ctx context.Context, d *model.Deployment, pkg *model.DeployPackage) (*model.Deployment, error) {
 	if d.State != model.DeploymentStateDraft {
 		return d, fmt.Errorf("deploy: cannot start from state %s", d.State)
@@ -132,7 +132,7 @@ func (o *Orchestrator) Start(ctx context.Context, d *model.Deployment, pkg *mode
 	if pkg == nil || pkg.ObjectKey == "" {
 		return d, errors.New("deploy: package must have objectKey")
 	}
-	// 原子 draft→deploying CAS：并发 Start 只有一个能通过。
+	// Atomic draft->deploying CAS: only one of the concurrent Starts can pass.
 	ok, row, err := o.store.CompareAndSwapState(ctx, d.DeploymentID, model.DeploymentStateDraft, model.DeploymentStateDeploying)
 	if err != nil {
 		return d, err
@@ -143,7 +143,7 @@ func (o *Orchestrator) Start(ctx context.Context, d *model.Deployment, pkg *mode
 	return o.Advance(ctx, row, pkg)
 }
 
-// Advance 执行当前批次（分批推进 + 健康门禁 + 自动暂停）。
+// Advance executes the current batch (batched advancement + health gate + automatic pause).
 func (o *Orchestrator) Advance(ctx context.Context, d *model.Deployment, pkg *model.DeployPackage) (*model.Deployment, error) {
 	targets := decodeTargets(d.TargetsJSON)
 	currentBatch := nextBatch(targets)
@@ -156,7 +156,7 @@ func (o *Orchestrator) Advance(ctx context.Context, d *model.Deployment, pkg *mo
 		return d, nil
 	}
 
-	// 当前批的目标：逐个部署。
+	// Current batch's targets: deploy each one.
 	for i := range targets {
 		t := &targets[i]
 		if t.Batch != currentBatch || t.State != model.DeploymentTargetPending {
@@ -190,7 +190,7 @@ func (o *Orchestrator) Advance(ctx context.Context, d *model.Deployment, pkg *mo
 		}
 		t.NewFingerprint = fp
 
-		// 健康门禁：确认成功才标 healthy；false 时记录原因（不再忽略）。
+		// Health gate: only mark healthy once confirmed; on false record the reason (no longer ignored).
 		if healthy, reason := o.healthGate(ctx, t.AgentID); !healthy {
 			t.State = model.DeploymentTargetFailed
 			if reason == "" {
@@ -209,10 +209,10 @@ func (o *Orchestrator) Advance(ctx context.Context, d *model.Deployment, pkg *mo
 		t.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
 
-	// 当前批全部健康：先把本批目标事实落库，再进入可取消的批次等待
-	// （AUD-022）。落库用 WithoutCancel——批次等待是取消点，取消恰好与
-	// 本次写入并发时不能吃掉已换包/已健康的事实（否则 DB 停在 pending，
-	// 已换包目标被静默重放）。
+	// The current batch is fully healthy: persist this batch's target facts first, then enter the
+	// cancellable batch wait (AUD-022). Persistence uses WithoutCancel - the batch wait is a cancel
+	// point, and a cancellation racing with this write must not eat the already-swapped/already-healthy
+	// facts (otherwise the DB stays at pending and swapped targets are silently replayed).
 	d.UpdatedAt = time.Now()
 	_ = saveTargets(d, targets)
 	if err := o.store.Update(context.WithoutCancel(ctx), d); err != nil {
@@ -221,8 +221,8 @@ func (o *Orchestrator) Advance(ctx context.Context, d *model.Deployment, pkg *mo
 	if o.BatchWait > 0 {
 		select {
 		case <-ctx.Done():
-			// 收敛策略：本批目标事实已落库，发版单保持 deploying；再次
-			// Advance 时本批已健康目标被跳过、按 nextBatch 推进下一批。
+			// Convergence strategy: this batch's target facts are persisted and the order stays
+			// deploying; a later Advance skips this batch's healthy targets and goes to the next batch.
 			return d, ctx.Err()
 		case <-time.After(o.BatchWait):
 		}
@@ -230,12 +230,12 @@ func (o *Orchestrator) Advance(ctx context.Context, d *model.Deployment, pkg *mo
 	return o.Advance(ctx, d, pkg)
 }
 
-// Rollback 指回上一版本重放：把目标机恢复为上一指纹（由调用方传入 oldFingerprint
-// 包），本编排只标记回滚状态并逐机调用 ApplyUpdate。
+// Rollback replays the previous version: it restores target machines to the previous fingerprint
+// (the oldFingerprint package supplied by the caller); marks rollback state and calls ApplyUpdate per machine.
 func (o *Orchestrator) Rollback(ctx context.Context, d *model.Deployment, pkg *model.DeployPackage) (*model.Deployment, error) {
-	// AUD-023：正在发版（deploying）不得回滚——发版单尚未收敛，在途批次推进
-	// 与回滚互斥；目标机中间态（pending/deploying）也不可回滚。由调用方在
-	// 发版结束后（complete/paused/failed）重试。
+	// AUD-023: no rollback while deploying - the order has not converged and in-flight batch
+	// advancement and rollback are mutually exclusive; intermediate target states (pending/deploying)
+	// cannot be rolled back. The caller must retry after the release ends (complete/paused/failed).
 	if d.State == model.DeploymentStateDeploying {
 		return d, fmt.Errorf("deploy: cannot rollback while state is %s", d.State)
 	}
@@ -268,14 +268,14 @@ func (o *Orchestrator) Rollback(ctx context.Context, d *model.Deployment, pkg *m
 		t.Message = "rolled back to " + pkg.Version
 		t.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
-	// AUD-023：零目标操作不得虚报整体 RolledBack——要么全部目标已是回滚态
-	// （重复回滚），要么无已应用/已失败目标（无可回滚内容）。此时保持原状态
-	// 并显式报错，绝不写 rolled_back。
+	// AUD-023: zero operated targets must not falsely report an overall RolledBack - either all
+	// targets are already rolled back (repeated rollback) or there are no applied/failed targets
+	// (nothing to roll back). Keep the original state and return an explicit error; never write rolled_back.
 	if operated == 0 {
 		return d, errors.New("deploy: nothing to rollback (no healthy/failed targets)")
 	}
 	if rollbackErr != nil {
-		// 部分/全部目标回滚失败：不得虚报整体 RolledBack。
+		// Some/all target rollbacks failed: do not falsely report an overall RolledBack.
 		d.State = model.DeploymentStateRollbackFailed
 	} else {
 		d.State = model.DeploymentStateRolledBack
@@ -291,7 +291,7 @@ func (o *Orchestrator) Rollback(ctx context.Context, d *model.Deployment, pkg *m
 	return d, nil
 }
 
-// healthGate 等待目标机健康确认；返回 (是否健康, 最近一次不健康原因)。
+// healthGate waits for the target machine's health confirmation; returns (whether healthy, most recent unhealthy reason).
 func (o *Orchestrator) healthGate(ctx context.Context, agentID string) (bool, string) {
 	retries := o.HealthRetries
 	if retries <= 0 {
@@ -319,7 +319,7 @@ func (o *Orchestrator) healthGate(ctx context.Context, agentID string) (bool, st
 	return false, lastReason
 }
 
-// nextBatch 返回下一待执行批号；0=全部完成。
+// nextBatch returns the next batch number to execute; 0 = all complete.
 func nextBatch(targets []model.DeploymentTarget) int {
 	next := 0
 	for _, t := range targets {

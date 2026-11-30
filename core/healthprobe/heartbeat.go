@@ -8,20 +8,20 @@ import (
 	"time"
 )
 
-// HeartbeatFile Heartbeat 语义的打点文件：mtime 即最近活体时刻（supervisor
-// 的 last_heartbeat_unix 事件上下文采样同源）。core 系 agent 周期 Beat()，
-// 监管方/面板经 LastBeat/Age 判断活性。
+// HeartbeatFile is a heartbeat touch file: its mtime is the latest liveness moment (same
+// source as the supervisor's last_heartbeat_unix event context). Core-family agents call
+// Beat() periodically; supervisors/dashboards judge liveness via LastBeat/Age.
 type HeartbeatFile struct {
 	path string
 }
 
-// NewHeartbeatFile 构造打点文件句柄（不立即落盘；首次 Beat 时创建）。
+// NewHeartbeatFile builds a heartbeat file handle (no immediate write; created on first Beat).
 func NewHeartbeatFile(path string) *HeartbeatFile { return &HeartbeatFile{path: path} }
 
-// Path 返回打点文件路径。
+// Path returns the heartbeat file path.
 func (h *HeartbeatFile) Path() string { return h.path }
 
-// Beat 打点：写当前 unix 毫秒（mtime 随之刷新）。
+// Beat touches: writes the current unix milliseconds (mtime refreshed along the way).
 func (h *HeartbeatFile) Beat() error {
 	if dir := filepath.Dir(h.path); dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -34,7 +34,7 @@ func (h *HeartbeatFile) Beat() error {
 	return nil
 }
 
-// LastBeat 返回最近打点时刻（文件 mtime；文件不存在返回 false）。
+// LastBeat returns the latest touch time (file mtime; false if the file does not exist).
 func (h *HeartbeatFile) LastBeat() (time.Time, bool) {
 	info, err := os.Stat(h.path)
 	if err != nil {
@@ -43,7 +43,7 @@ func (h *HeartbeatFile) LastBeat() (time.Time, bool) {
 	return info.ModTime(), true
 }
 
-// Age 返回距最近打点的时长（文件不存在返回 false）。
+// Age returns the time elapsed since the last touch (false if the file does not exist).
 func (h *HeartbeatFile) Age() (time.Duration, bool) {
 	last, ok := h.LastBeat()
 	if !ok {

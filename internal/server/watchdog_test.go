@@ -1,7 +1,7 @@
 package server
 
-// ARCH-018 D3 看门狗收割器测试：runTaskWatchdog 触发、nil reaper no-op、
-// taskWatchdogLoop ticker 调度分支、watchdogIntervalFor 钳位。
+// ARCH-018 D3 watchdog reaper tests: runTaskWatchdog firing, nil reaper no-op,
+// taskWatchdogLoop ticker scheduling branch, watchdogIntervalFor clamping.
 
 import (
 	"context"
@@ -40,18 +40,18 @@ func TestControlService_RunTaskWatchdog_Fires(t *testing.T) {
 	require.Equal(t, 4*time.Second, reaper.budget)
 	require.Equal(t, string(tasks.StatusTimedOut), reaper.status)
 	require.Equal(t, "no event past watchdog budget; execution state unknown", reaper.message)
-	// SetTaskReaper 同步推导收割间隔。
+	// SetTaskReaper derives the reap interval synchronously.
 	require.Equal(t, 2*time.Second, svc.watchdogInterval)
 }
 
 func TestControlService_RunTaskWatchdog_NoReaper(t *testing.T) {
 	svc := newTestControlService()
-	// nil reaper：no-op，不 panic（后台循环只在 reaper 装配时启动）。
+	// nil reaper: no-op, no panic (the background loop only starts when a reaper is wired).
 	require.NotPanics(t, func() { svc.runTaskWatchdog() })
 }
 
 func TestControlService_TaskWatchdogLoop_TickFires(t *testing.T) {
-	// 钳位下限注入 1ms，使 budget 4ms → interval 2ms，快速 tick。
+	// Lower the clamp floor to 1ms so budget 4ms -> interval 2ms ticks fast.
 	origMin := watchdogIntervalMin
 	watchdogIntervalMin = time.Millisecond
 	t.Cleanup(func() { watchdogIntervalMin = origMin })
@@ -86,10 +86,10 @@ func TestWatchdogIntervalFor_Clamps(t *testing.T) {
 	require.Equal(t, watchdogIntervalMax, watchdogIntervalFor(-time.Second))
 }
 
-// 发现 7：SetTaskReaper 在写锁下写 watchdogBudget/watchdogInterval，而
-// runTaskWatchdog 与 taskWatchdogLoop 后台循环此前无锁读。虽因「须在
-// StartBackgroundTasks 前调用」靠 goroutine happens-before 免于现行 race，
-// 字段读写无同步契约。修复后读侧加 RLock，与写锁对齐（race 检测干净）。
+// Finding 7: SetTaskReaper writes watchdogBudget/watchdogInterval under the write lock, while
+// runTaskWatchdog and taskWatchdogLoop previously read them unlocked. The "must be called before
+// StartBackgroundTasks" rule dodges a live race via happens-before, but there was no sync contract;
+// the fix adds RLock on reads, aligning with the write lock (race detector clean).
 func TestControlService_WatchdogFields_RaceFreeRead(t *testing.T) {
 	svc := newTestControlService()
 	reaper := &mockTaskReaper{rows: 1}
@@ -98,7 +98,7 @@ func TestControlService_WatchdogFields_RaceFreeRead(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		// 循环读（等价于后台 taskWatchdogLoop/runTaskWatchdog 的字段读）。
+		// Loop reads (equivalent to the field reads done by background taskWatchdogLoop/runTaskWatchdog).
 		for i := 0; i < 1000; i++ {
 			svc.mu.RLock()
 			_ = svc.watchdogBudget
@@ -108,7 +108,7 @@ func TestControlService_WatchdogFields_RaceFreeRead(t *testing.T) {
 			svc.runTaskWatchdog()
 		}
 	}()
-	// 并发写（等价于 SetTaskReaper 在运行期被调用）。
+	// Concurrent writes (equivalent to SetTaskReaper being called at runtime).
 	for i := 0; i < 100; i++ {
 		svc.SetTaskReaper(reaper, time.Duration(i%10)*time.Second+time.Second)
 	}

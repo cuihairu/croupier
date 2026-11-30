@@ -1,16 +1,16 @@
 package batchop
 
-// Orchestrator 校验臂/错误臂与 RegistrySelector 过滤路径补测：Create 的
-// 空请求/缺 scope/未知 kind/缺目标/store 失败/审计记录，Execute 的 Find/CAS/
-// 选址失败/targets 更新失败/dry-run 更新失败/聚合更新失败/审计，dispatch 的
-// 载荷损坏/非零退出/bad base64/push 失败/拒绝/未知 kind，以及 registry 会话
-// 的 scope/label/显式 ID 三维过滤。
+// Additional coverage for Orchestrator validation/error arms and RegistrySelector filter paths: Create's
+// empty request/missing scope/unknown kind/missing targets/store failure/audit record, Execute's Find/CAS/
+// selection failure/targets update failure/dry-run update failure/aggregate update failure/audit, dispatch's
+// corrupt payload/nonzero exit/bad base64/push failure/rejection/unknown kind, and the
+// scope/label/explicit-ID three-dimensional filtering of registry sessions.
 //
-// 诚实跳过：
-//   - Create 的三个 json.Marshal 错误臂（137/141/145）：入参是
-//     map[string]string / []string / 类型化 payload 结构体，marshal 恒成功。
-//   - Execute 聚合的 skipped 计数分支（252）：dispatch 只产出 success/failed
-//     两种状态，公开路径无法把 skipped 写进 res.Items（防御性统计）。
+// Honestly skipped:
+//   - Create's three json.Marshal error arms (137/141/145): the inputs are
+//     map[string]string / []string / typed payload structs, so marshal always succeeds.
+//   - Execute's aggregate skipped counter branch (252): dispatch only produces success/failed
+//     statuses; the public path cannot put skipped into res.Items (defensive accounting).
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- selector：registry 会话三维过滤 ----
+// ---- selector: three-dimensional filtering of registry sessions ----
 
 func seedRegistryAgent(t *testing.T, store *reg.Store, sess *reg.AgentSession) {
 	t.Helper()
@@ -36,45 +36,45 @@ func seedRegistryAgent(t *testing.T, store *reg.Store, sess *reg.AgentSession) {
 	store.AgentsUnsafe()[sess.AgentID] = sess
 }
 
-// TestRegistrySelector_SelectFilters 覆盖 scope 过滤、显式 ID 交集、label
-// 匹配（want 空 / 不匹配 / 全匹配）与 nil / 空 AgentID 会话跳过。
+// TestRegistrySelector_SelectFilters covers scope filtering, explicit ID intersection,
+// label matching (empty want / no match / full match) and skipping nil / empty AgentID sessions.
 func TestRegistrySelector_SelectFilters(t *testing.T) {
 	ctx := context.Background()
 	store := reg.NewStore()
 	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "agent-1", GameID: "g", Env: "e", Labels: map[string]string{"role": "gate", "dc": "us"}})
 	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "agent-2", GameID: "g", Env: "e", Labels: map[string]string{"role": "battle"}})
-	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "agent-3", GameID: "g", Env: "other"}) // env 不匹配
-	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "agent-4", GameID: "other", Env: "e"}) // game 不匹配
-	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "", GameID: "g", Env: "e"})            // 空 AgentID 跳过
+	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "agent-3", GameID: "g", Env: "other"}) // env mismatch
+	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "agent-4", GameID: "other", Env: "e"}) // game mismatch
+	seedRegistryAgent(t, store, &reg.AgentSession{AgentID: "", GameID: "g", Env: "e"})            // empty AgentID skipped
 	sel := NewRegistrySelector(store)
 
-	// 无过滤：只回收 scope 内会话。
+	// No filtering: only collect in-scope sessions.
 	got, err := sel.Select(ctx, "g", "e", nil, nil)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"agent-1", "agent-2"}, got)
 
-	// label 不匹配 → 跳过；label 全匹配 → 命中。
+	// label mismatch -> skipped; all labels match -> hit.
 	got, err = sel.Select(ctx, "g", "e", map[string]string{"role": "gate"}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"agent-1"}, got)
 
-	// 多 key want 部分命中即失败。
+	// Multi-key want with only a partial match fails.
 	got, err = sel.Select(ctx, "g", "e", map[string]string{"role": "gate", "dc": "eu"}, nil)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	// 显式 ID 交集：ID 命中但 label 不匹配 → 空。
+	// Explicit ID intersection: ID matches but label does not -> empty.
 	got, err = sel.Select(ctx, "g", "e", map[string]string{"role": "battle"}, []string{"agent-1"})
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	// 仅显式 ID：未列入的跳过。
+	// Explicit IDs only: unlisted agents skipped.
 	got, err = sel.Select(ctx, "g", "e", nil, []string{"agent-1"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"agent-1"}, got)
 }
 
-// ---- Create 校验与失败臂 ----
+// ---- Create validation and failure arms ----
 
 type auditRecorder struct {
 	mu     sync.Mutex
@@ -108,7 +108,7 @@ func TestCreate_ValidationArms(t *testing.T) {
 	assert.Contains(t, err.Error(), "labels or agentIds required")
 }
 
-// Create：store 写入失败透传（163）、审计事件记录（166）。
+// Create: store write failure propagation (163), audit event recording (166).
 func TestCreate_StoreErrorAndAudit(t *testing.T) {
 	ctx := context.Background()
 	createErr := errors.New("store down")
@@ -127,7 +127,7 @@ func TestCreate_StoreErrorAndAudit(t *testing.T) {
 	assert.Equal(t, model.BatchOpStatusDraft, op.Status)
 }
 
-// ---- Execute 失败臂 ----
+// ---- Execute failure arms ----
 
 type failingSelector struct{ err error }
 
@@ -135,7 +135,7 @@ func (f *failingSelector) Select(context.Context, string, string, map[string]str
 	return nil, f.err
 }
 
-// knobStore 支持 Create/Find/CAS 注错与「前 N 次 UpdateStatus 成功、其余失败」。
+// knobStore supports fault injection for Create/Find/CAS and "first N UpdateStatus calls succeed, rest fail".
 type knobStore struct {
 	mu sync.Mutex
 
@@ -144,7 +144,7 @@ type knobStore struct {
 	createErr error
 	findErr   error
 	casErr    error
-	// failUpdateAfter: 前 N 次 UpdateStatus 成功，其后全部失败（0 = 首次即失败）。
+	// failUpdateAfter: first N UpdateStatus calls succeed, all later ones fail (0 = fail on first).
 	failUpdateAfter int
 	updateErr       error
 	updateCalls     int
@@ -227,25 +227,25 @@ func (f *knobStore) CompareAndSwapStatus(_ context.Context, id uint, from, to st
 	return true, f.op, nil
 }
 
-// Execute：Find 失败（177）、CAS 失败（182）、选址失败落 failed（195）、
-// targets 更新失败（202）、聚合回写失败同时返回结果与错误（265）、审计
-// （268），Get/List 透传（275/280）。
+// Execute: Find failure (177), CAS failure (182), selection failure -> failed (195),
+// targets update failure (202), aggregate write-back failure returning result and error
+// together (265), audit (268), Get/List pass-through (275/280).
 func TestExecute_StoreErrorArms(t *testing.T) {
 	ctx := context.Background()
 
-	// Find 失败：未知批次。
+	// Find failure: unknown batch.
 	o := New(&fakeSelector{}, &fakeExecutor{}, newFakeStore(), nil)
 	_, err := o.Execute(ctx, "g", "e", "missing", false)
 	require.Error(t, err)
 
-	// CAS 失败。
+	// CAS failure.
 	casErr := errors.New("cas down")
 	knob := &knobStore{casErr: casErr}
 	require.NoError(t, knob.Create(ctx, &model.BatchOp{BatchID: "b-cas", GameID: "g", Env: "e", Kind: model.BatchOpKindExec, Status: model.BatchOpStatusDraft}))
 	_, err = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-cas", false)
 	require.ErrorIs(t, err, casErr)
 
-	// 选址失败：批次落 failed 并回传错误（selectors 须合法才能走到 Select）。
+	// Selection failure: batch goes to failed and the error is returned (selectors must be valid to reach Select).
 	selErr := errors.New("selector down")
 	knob = &knobStore{failUpdateAfter: 10}
 	require.NoError(t, knob.Create(ctx, seededRawOp("b-sel", model.BatchOpKindExec, `{"command":"ls"}`, `["agent-1"]`)))
@@ -255,13 +255,13 @@ func TestExecute_StoreErrorArms(t *testing.T) {
 	assert.Equal(t, model.BatchOpStatusFailed, knob.op.Status)
 	knob.mu.Unlock()
 
-	// targets 更新失败：首轮 UpdateStatus 即注错。
+	// targets update failure: fault injected on the first UpdateStatus.
 	knob = &knobStore{failUpdateAfter: 0}
 	require.NoError(t, knob.Create(ctx, seededRawOp("b-tgt", model.BatchOpKindExec, `{"command":"ls"}`, `["agent-1"]`)))
 	_, err = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-tgt", false)
 	require.Error(t, err)
 
-	// 聚合回写失败：结果与错误同时返回（执行本身已完成）。
+	// Aggregate write-back failure: result and error returned together (execution itself completed).
 	knob = &knobStore{failUpdateAfter: 1}
 	require.NoError(t, knob.Create(ctx, seededRawOp("b-final", model.BatchOpKindExec, `{"command":"ls"}`, `["agent-1"]`)))
 	res, err := New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-final", false)
@@ -269,7 +269,7 @@ func TestExecute_StoreErrorArms(t *testing.T) {
 	require.NotNil(t, res)
 	assert.Equal(t, 1, res.Succeeded)
 
-	// Get / List 透传。
+	// Get / List pass-through.
 	got, err := New(&fakeSelector{}, &fakeExecutor{}, knob, nil).Get(ctx, "g", "e", "b-final")
 	require.NoError(t, err)
 	require.NotNil(t, got)
@@ -279,11 +279,11 @@ func TestExecute_StoreErrorArms(t *testing.T) {
 	require.Len(t, rows, 1)
 }
 
-// Execute：dry-run 状态回写失败（213）与 dry-run 审计（216）、执行审计（268）。
+// Execute: dry-run status write-back failure (213), dry-run audit (216), execution audit (268).
 func TestExecute_DryRunUpdateErrorAndAudit(t *testing.T) {
 	ctx := context.Background()
 
-	// 前 1 次 UpdateStatus（targets）成功，dry-run 状态回写注错。
+	// First UpdateStatus (targets) succeeds; fault injected on dry-run status write-back.
 	knob := &knobStore{failUpdateAfter: 1}
 	rec := &auditRecorder{}
 	req := &CreateRequest{GameID: "g", Env: "e", Kind: model.BatchOpKindExec, AgentIDs: []string{"agent-1"}, DryRun: true, Exec: &ExecPayload{Command: "ls"}}
@@ -301,7 +301,7 @@ func TestExecute_DryRunUpdateErrorAndAudit(t *testing.T) {
 	assert.Empty(t, rec.events, "状态回写失败不得记成功审计")
 	rec.mu.Unlock()
 
-	// dry-run 成功路径记 batch_op.dry_run 审计。
+	// Successful dry-run path records batch_op.dry_run audit.
 	rec2 := &auditRecorder{}
 	o := New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, newFakeStore(), rec2.record)
 	op, err := o.Create(ctx, req)
@@ -312,7 +312,7 @@ func TestExecute_DryRunUpdateErrorAndAudit(t *testing.T) {
 	assert.Equal(t, []string{string(audit.EventBatchOpCreate), string(audit.EventBatchOpDryRun)}, rec2.events)
 	rec2.mu.Unlock()
 
-	// 执行成功路径记 batch_op.execute 审计。
+	// Successful execution path records batch_op.execute audit.
 	rec3 := &auditRecorder{}
 	o = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, newFakeStore(), rec3.record)
 	op, err = o.Create(ctx, &CreateRequest{GameID: "g", Env: "e", Kind: model.BatchOpKindExec, AgentIDs: []string{"agent-1"}, Exec: &ExecPayload{Command: "ls"}})
@@ -324,7 +324,7 @@ func TestExecute_DryRunUpdateErrorAndAudit(t *testing.T) {
 	rec3.mu.Unlock()
 }
 
-// ---- dispatch 臂 ----
+// ---- dispatch arms ----
 
 type exitCodeExecutor struct{ code int32 }
 
@@ -353,7 +353,7 @@ func (f *pushRejectExecutor) PushFile(context.Context, string, *opsv1.PushFileRe
 	return &opsv1.PushFileResponse{Success: f.success, Message: f.message}, nil
 }
 
-// seededRawOp 绕过 Create 校验直接铺库内行（decode/未知 kind 臂专用）。
+// seededRawOp bypasses Create validation and seeds a store row directly (for decode/unknown-kind arms).
 func seededRawOp(batchID, kind, payloadJSON, agentsJSON string) *model.BatchOp {
 	return &model.BatchOp{
 		BatchID: batchID, GameID: "g", Env: "e", Kind: kind,
@@ -362,13 +362,13 @@ func seededRawOp(batchID, kind, payloadJSON, agentsJSON string) *model.BatchOp {
 	}
 }
 
-// dispatch：exec 载荷损坏（288）、非零退出（300）、config 载荷损坏（307）、
-// bad base64（311）、push 失败（321）、push 拒绝（324）、未知 kind（328）、
-// agentsJSON 损坏（365）。
+// dispatch: corrupt exec payload (288), nonzero exit (300), corrupt config payload (307),
+// bad base64 (311), push failure (321), push rejection (324), unknown kind (328),
+// corrupt agentsJSON (365).
 func TestExecute_DispatchArms(t *testing.T) {
 	ctx := context.Background()
 
-	// exec 载荷损坏 → 目标 failed。
+	// corrupt exec payload -> target failed.
 	knob := &knobStore{op: seededRawOp("b-badexec", model.BatchOpKindExec, "not-json", `["agent-1"]`), failUpdateAfter: 10}
 	res, err := New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-badexec", false)
 	require.NoError(t, err)
@@ -376,7 +376,7 @@ func TestExecute_DispatchArms(t *testing.T) {
 	assert.Equal(t, "failed", res.Items[0].Status)
 	assert.Equal(t, 1, res.Failed)
 
-	// 非零退出码 → failed + ExitCode 透传。
+	// nonzero exit code -> failed + ExitCode passed through.
 	o := New(&fakeSelector{agents: []string{"agent-1"}}, &exitCodeExecutor{code: 7}, newFakeStore(), nil)
 	op, err := o.Create(ctx, &CreateRequest{GameID: "g", Env: "e", Kind: model.BatchOpKindExec, AgentIDs: []string{"agent-1"}, Exec: &ExecPayload{Command: "false"}})
 	require.NoError(t, err)
@@ -387,14 +387,14 @@ func TestExecute_DispatchArms(t *testing.T) {
 	assert.Equal(t, int32(7), res.Items[0].ExitCode)
 	assert.Equal(t, model.BatchOpStatusFailed, res.Status)
 
-	// config 载荷损坏 → failed。
+	// corrupt config payload -> failed.
 	knob = &knobStore{op: seededRawOp("b-badcfg", model.BatchOpKindConfig, "not-json", `["agent-1"]`), failUpdateAfter: 10}
 	res, err = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-badcfg", false)
 	require.NoError(t, err)
 	require.Len(t, res.Items, 1)
 	assert.Equal(t, "failed", res.Items[0].Status)
 
-	// bad base64：Create 只校验非空，解码失败落目标 failed。
+	// bad base64: Create only checks non-empty; decode failure -> target failed.
 	o = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, newFakeStore(), nil)
 	op, err = o.Create(ctx, &CreateRequest{GameID: "g", Env: "e", Kind: model.BatchOpKindConfig, AgentIDs: []string{"agent-1"}, Config: &ConfigPayload{Path: "/etc/app.yaml", ContentBase64: "%%not-base64%%"}})
 	require.NoError(t, err)
@@ -404,7 +404,7 @@ func TestExecute_DispatchArms(t *testing.T) {
 	assert.Equal(t, "failed", res.Items[0].Status)
 	assert.Equal(t, "bad base64", res.Items[0].Message)
 
-	// PushFile 传输错误 → failed。
+	// PushFile transport error -> failed.
 	o = New(&fakeSelector{agents: []string{"agent-1"}}, &pushRejectExecutor{err: errors.New("push refused")}, newFakeStore(), nil)
 	op, err = o.Create(ctx, &CreateRequest{GameID: "g", Env: "e", Kind: model.BatchOpKindConfig, AgentIDs: []string{"agent-1"}, Config: &ConfigPayload{Path: "/etc/app.yaml", ContentBase64: "aGVsbG8="}})
 	require.NoError(t, err)
@@ -414,7 +414,7 @@ func TestExecute_DispatchArms(t *testing.T) {
 	assert.Equal(t, "failed", res.Items[0].Status)
 	assert.Contains(t, res.Items[0].Message, "push refused")
 
-	// PushFile 返回 success=false → failed + 消息透传。
+	// PushFile returns success=false -> failed + message passed through.
 	o = New(&fakeSelector{agents: []string{"agent-1"}}, &pushRejectExecutor{success: false, message: "sha mismatch"}, newFakeStore(), nil)
 	op, err = o.Create(ctx, &CreateRequest{GameID: "g", Env: "e", Kind: model.BatchOpKindConfig, AgentIDs: []string{"agent-1"}, Config: &ConfigPayload{Path: "/etc/app.yaml", ContentBase64: "aGVsbG8="}})
 	require.NoError(t, err)
@@ -424,7 +424,7 @@ func TestExecute_DispatchArms(t *testing.T) {
 	assert.Equal(t, "failed", res.Items[0].Status)
 	assert.Equal(t, "sha mismatch", res.Items[0].Message)
 
-	// 未知 kind（库内行直接铺入）→ dispatch 默认臂 failed。
+	// unknown kind (row seeded directly) -> dispatch default arm failed.
 	knob = &knobStore{op: seededRawOp("b-kind", "restart-apps", "{}", `["agent-1"]`), failUpdateAfter: 10}
 	res, err = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-kind", false)
 	require.NoError(t, err)
@@ -432,7 +432,7 @@ func TestExecute_DispatchArms(t *testing.T) {
 	assert.Equal(t, "failed", res.Items[0].Status)
 	assert.Equal(t, "unknown kind", res.Items[0].Message)
 
-	// agentsJSON 损坏：labels 合法、agents 解码失败 → Execute 报错落 failed。
+	// corrupt agentsJSON: labels valid, agents decode fails -> Execute errors and goes failed.
 	knob = &knobStore{op: seededRawOp("b-agents", model.BatchOpKindExec, "{}", "not-json"), failUpdateAfter: 10}
 	_, err = New(&fakeSelector{agents: []string{"agent-1"}}, &fakeExecutor{}, knob, nil).Execute(ctx, "g", "e", "b-agents", false)
 	require.Error(t, err)
