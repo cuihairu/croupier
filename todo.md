@@ -2828,4 +2828,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 13 [P1] agents/+cmd 第 13 批 Top40 文件翻译（约 2580 条中文注释→英文；CLI 文案/断言消息/fixture 字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit d9809b4ca（i18n: translate agents/cmd batch 13）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
-- [ ] I18N-DRAIN 批次 14 [P1] 接力：agents/+cmd 剩余 ~163 文件，按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 14 [P1] agents/+cmd 第 14 批 Top40 文件翻译（约 1200 条中文注释→英文；CLI 文案/断言消息/fixture 字符串逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 8c55ecf14（i18n: translate agents/cmd batch 14）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
+- [ ] I18N-DRAIN 批次 15 [P1] 接力：agents/+cmd 剩余 123 文件，按 CJK 注释密度取 Top40（清单 /tmp/batch15.txt），同批纪律不变。
