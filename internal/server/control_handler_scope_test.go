@@ -18,9 +18,9 @@ func newScopeTestService(t *testing.T) *ControlService {
 	return NewControlService(registry.NewStore(), nil)
 }
 
-// SDK/自定义游戏服注册时 scope 与 agent 不一致 → 业务层注册警告
-// （/system/functions/warnings，研发视角）；不进运维告警（分层原则：
-// 运维不关注业务接入问题）。
+// When an SDK/custom game server registers with a scope inconsistent with the agent -> a
+// business-layer registration warning (/system/functions/warnings, dev-facing); it does not
+// enter ops alerts (layering principle: ops does not watch business onboarding issues).
 func TestValidateProviderScope_MismatchWritesRegistrationWarning(t *testing.T) {
 	svc := newScopeTestService(t)
 	req := &agentv1.RegisterRequest{AgentId: "agent-1", GameId: "demo-game", Env: "development"}
@@ -42,7 +42,7 @@ func TestValidateProviderScope_MismatchWritesRegistrationWarning(t *testing.T) {
 		t.Fatalf("warning = %+v", got[0])
 	}
 
-	// 重复注册同 mismatch：Upsert 计数累加而非新增条目。
+	// Re-registering the same mismatch: Upsert accumulates the count instead of adding a row.
 	var w2 []string
 	svc.validateProviderScope(context.Background(), req, p, &w2)
 	got = svc.registry.ListRegistrationWarnings(registry.RegistrationWarningFilter{
@@ -53,7 +53,7 @@ func TestValidateProviderScope_MismatchWritesRegistrationWarning(t *testing.T) {
 	}
 }
 
-// provider 修正配置后一致注册 → 业务层闭环：历史警告被清除。
+// After the provider fixes its config and re-registers consistently -> business-layer loop closes: history warnings cleared.
 func TestValidateProviderScope_MatchClearsWarning(t *testing.T) {
 	svc := newScopeTestService(t)
 	req := &agentv1.RegisterRequest{AgentId: "agent-1", GameId: "demo-game", Env: "development"}
@@ -77,8 +77,8 @@ func TestValidateProviderScope_MatchClearsWarning(t *testing.T) {
 	}
 }
 
-// 硬切无兼容：provider 未上报 scope（空值）同样视为 mismatch——
-// SDK 必须显式携带 game_id/env（作用域规范 §14）。
+// Hard cut, no compatibility: a provider that reports no scope (empty) is also a mismatch -
+// the SDK must carry game_id/env explicitly (scope spec §14).
 func TestValidateProviderScope_EmptyProviderScopeIsMismatch(t *testing.T) {
 	svc := newScopeTestService(t)
 	req := &agentv1.RegisterRequest{AgentId: "agent-1", GameId: "demo-game", Env: "development"}
@@ -97,8 +97,8 @@ func TestValidateProviderScope_EmptyProviderScopeIsMismatch(t *testing.T) {
 	}
 }
 
-// 心跳自愈：本地会话丢失但 TCP 仍活 → 从归属表回读本实例 scope 重建
-// 会话并重新 Claim（僵尸连接不再静默成功）。
+// Heartbeat self-heal: local session lost but TCP alive -> rebuild the session from the scope
+// read back from the owner table and re-Claim (zombie connections no longer succeed silently).
 func TestHandleHeartbeatRequest_SelfHealsMissingSession(t *testing.T) {
 	gdb, err := gorm.Open(gosqlite.Open(t.TempDir()+"/owner.db"), &gorm.Config{})
 	if err != nil {
@@ -113,7 +113,7 @@ func TestHandleHeartbeatRequest_SelfHealsMissingSession(t *testing.T) {
 	}
 
 	svc := NewControlService(registry.NewStore(), nil)
-	// 模拟本实例为 croupier-server 的持有者：
+	// Simulate this instance being the owner under croupier-server:
 	if err := resolver.ClaimOwner(context.Background(), "agent-1", "demo_game", "development", "croupier-server", 10, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestHandleHeartbeatRequest_SelfHealsMissingSession(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 会话被重建且 scope 从归属表回读正确。
+	// Session rebuilt with the scope correctly read back from the owner table.
 	sess := svc.registry.AgentsUnsafe()["agent-1"]
 	if sess == nil {
 		t.Fatal("session not re-seeded")
@@ -132,7 +132,7 @@ func TestHandleHeartbeatRequest_SelfHealsMissingSession(t *testing.T) {
 		t.Fatalf("reseeded session = %+v", sess)
 	}
 
-	// 第二次心跳：会话已存在，走正常续期路径（不再自愈分支）。
+	// Second heartbeat: session exists, normal renewal path (no more self-heal branch).
 	hbBefore := sess.LastSeen
 	time.Sleep(5 * time.Millisecond)
 	if _, err := svc.handleHeartbeatRequest(context.Background(), &agentv1.HeartbeatRequest{AgentId: "agent-1"}); err != nil {
@@ -143,7 +143,7 @@ func TestHandleHeartbeatRequest_SelfHealsMissingSession(t *testing.T) {
 	}
 }
 
-// 非本实例持有的 agent 心跳：不自愈（避免跨实例复活僵尸）。
+// Heartbeat for an agent not owned by this instance: no self-heal (avoids cross-instance zombie revival).
 func TestHandleHeartbeatRequest_ForeignClaimNoSelfHeal(t *testing.T) {
 	gdb, err := gorm.Open(gosqlite.Open(t.TempDir()+"/owner.db"), &gorm.Config{})
 	if err != nil {
@@ -168,8 +168,8 @@ func TestHandleHeartbeatRequest_ForeignClaimNoSelfHeal(t *testing.T) {
 	}
 }
 
-// 三方对账（agent 视角）：注册响应回传 instanceId；agent 自报 owner
-// 存入 session labels 供 nodes 视图对账。
+// Three-way reconciliation (agent view): the register response returns instanceId; the agent's
+// self-reported owner is stored in session labels for nodes-view reconciliation.
 func TestRegisterResponseCarriesInstanceID(t *testing.T) {
 	svc := newScopeTestService(t)
 	svc.SetClusterInstanceID("croupier-server")
@@ -187,7 +187,7 @@ func TestRegisterResponseCarriesInstanceID(t *testing.T) {
 
 func TestHeartbeatStoresReportedOwner(t *testing.T) {
 	svc := newScopeTestService(t)
-	// 先注册（建立会话），再心跳携带自报 owner。
+	// Register first (create the session), then heartbeat carrying the self-reported owner.
 	if _, err := svc.handleRegisterRequest(context.Background(), &agentv1.RegisterRequest{
 		AgentId: "agent-1", GameId: "g", Env: "e",
 	}, "10.0.0.1:12345"); err != nil {
@@ -204,10 +204,10 @@ func TestHeartbeatStoresReportedOwner(t *testing.T) {
 	}
 }
 
-// AGENT-001 scope 隔离矩阵：同 AgentID 已绑定到某 (game_id, env) 后，
-// 再次以不同 scope 注册必须拒绝——防止同一 agent 身份跨 scope 指派导致
-// 路由/契约物化串扰（同 ID 冲突）。同 scope 重注册（agent 重启/重连）
-// 应正常通过。
+// AGENT-001 scope isolation matrix: once an AgentID is bound to some (game_id, env),
+// re-registering with a different scope must be rejected - prevents the same agent identity
+// being assigned across scopes and crosstalking routing/contract materialization (same-ID
+// collision). Same-scope re-registration (agent restart/reconnect) passes normally.
 func TestHandleRegisterRequest_SameAgentIDCrossScopeRejected(t *testing.T) {
 	svc := newScopeTestService(t)
 
@@ -217,7 +217,7 @@ func TestHandleRegisterRequest_SameAgentIDCrossScopeRejected(t *testing.T) {
 		t.Fatalf("first register in scope A should succeed: %v", err)
 	}
 
-	// 同 ID 换 env → 拒绝。
+	// Same ID, different env -> rejected.
 	if _, err := svc.handleRegisterRequest(context.Background(), &agentv1.RegisterRequest{
 		AgentId: "agent-1", GameId: "demo-game", Env: "production",
 	}, "10.0.0.1:12346"); err == nil {
@@ -226,7 +226,7 @@ func TestHandleRegisterRequest_SameAgentIDCrossScopeRejected(t *testing.T) {
 		t.Fatalf("unexpected error = %v", err)
 	}
 
-	// 同 ID 换 game → 拒绝。
+	// Same ID, different game -> rejected.
 	if _, err := svc.handleRegisterRequest(context.Background(), &agentv1.RegisterRequest{
 		AgentId: "agent-1", GameId: "other-game", Env: "development",
 	}, "10.0.0.1:12347"); err == nil {
@@ -235,14 +235,14 @@ func TestHandleRegisterRequest_SameAgentIDCrossScopeRejected(t *testing.T) {
 		t.Fatalf("unexpected error = %v", err)
 	}
 
-	// 同 ID 同 scope（重连/重启）→ 通过。
+	// Same ID, same scope (reconnect/restart) -> passes.
 	if _, err := svc.handleRegisterRequest(context.Background(), &agentv1.RegisterRequest{
 		AgentId: "agent-1", GameId: "demo-game", Env: "development",
 	}, "10.0.0.1:12348"); err != nil {
 		t.Fatalf("same-scope re-register should succeed: %v", err)
 	}
 
-	// 原 scope 会话保留，未被跨 scope 尝试污染。
+	// The original-scope session survives, unpolluted by cross-scope attempts.
 	sess := svc.registry.AgentsUnsafe()["agent-1"]
 	if sess == nil {
 		t.Fatal("session missing")
@@ -252,10 +252,10 @@ func TestHandleRegisterRequest_SameAgentIDCrossScopeRejected(t *testing.T) {
 	}
 }
 
-// 0063 审核发现：注册入口未限制 agent_id 长度，而 agent_id 列均按
-// size:64 建表，PostgreSQL 等严格库会在写入/迁移时拒绝超长 ID。注册
-// 必须在入口拒绝超 64 字节的 agent_id，确保任何 store 与 0063 迁移
-// 不会遇到不可收敛的超长行。
+// 0063 review finding: the registration entry point did not limit agent_id length, while
+// agent_id columns are all sized size:64; strict stores like PostgreSQL reject over-long IDs
+// on write/migration. Registration must reject agent_id over 64 bytes at the entry so no store
+// or the 0063 migration ever sees an unconvergably long row.
 func TestHandleRegisterRequest_OverlongAgentIDRejected(t *testing.T) {
 	svc := newScopeTestService(t)
 
@@ -268,7 +268,7 @@ func TestHandleRegisterRequest_OverlongAgentIDRejected(t *testing.T) {
 		t.Fatalf("unexpected error = %v", err)
 	}
 
-	// 恰好 64 字节边界允许。
+	// Exactly the 64-byte boundary is allowed.
 	boundary := strings.Repeat("a", maxAgentIDLen)
 	if _, err := svc.handleRegisterRequest(context.Background(), &agentv1.RegisterRequest{
 		AgentId: boundary, GameId: "g", Env: "e",

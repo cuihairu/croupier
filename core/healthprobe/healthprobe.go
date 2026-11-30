@@ -1,12 +1,12 @@
-// Package healthprobe 三语义健康探针（对标 k8s probe 术语），三 agent 共用：
+// Package healthprobe provides three-semantics health probes (k8s probe terminology), shared by the three agents:
 //
-//	Liveness  存活——自己/受管进程活没活（sidecar-agent 游戏进程探活）
-//	Readiness 就绪——依赖就绪没就绪（devops 探 CI 端点、capture 探库连通）
-//	Heartbeat 心跳——周期打点最近活体时刻（supervisor 事件上下文/面板「最后上报」）
+//	Liveness  alive -- is self/the managed process alive (sidecar-agent game process liveness)
+//	Readiness ready -- are dependencies ready (devops probing CI endpoints, capture probing DB connectivity)
+//	Heartbeat heartbeat -- periodically marks the most recent alive time (supervisor event context / panel "last report")
 //
-// 一个能力一份实现：业务 agent 只声明「探什么」（Checker），语义/失败阈值/
-// 故障窗口/打点一律复用本包；窗口记录见 probe.go（双通道：本地时间线文件 +
-// WindowListener 上报出口）。core 包零外部依赖。
+// One capability, one implementation: business agents only declare "what to probe" (Checker); semantics/failure
+// thresholds/failure windows/markers are all reused from this package; window recording lives in probe.go (dual channel:
+// local timeline file + WindowListener reporting outlet). The core package has zero external dependencies.
 package healthprobe
 
 import (
@@ -17,35 +17,35 @@ import (
 	"time"
 )
 
-// Semantics 探针语义。
+// Semantics is the probe semantics.
 type Semantics string
 
 const (
 	SemanticsLiveness  Semantics = "liveness"
 	SemanticsReadiness Semantics = "readiness"
-	// SemanticsHeartbeat 由 HeartbeatFile 打点文件承载（非 Checker 轮询），
-	// 仅用于窗口记录/上报时的语义标注。
+	// SemanticsHeartbeat is carried by the HeartbeatFile marker file (not Checker polling);
+	// used only as the semantics annotation for window recording/reporting.
 	SemanticsHeartbeat Semantics = "heartbeat"
 )
 
-// Checker 单次探测：返回 nil 即本次通过。
+// Checker performs a single probe: returning nil means the probe passed.
 type Checker interface {
 	Check(ctx context.Context) error
 }
 
-// CheckerFunc 适配普通函数。
+// CheckerFunc adapts a plain function.
 type CheckerFunc func(ctx context.Context) error
 
 // Check implements Checker.
 func (f CheckerFunc) Check(ctx context.Context) error { return f(ctx) }
 
-// HTTPChecker 探测 HTTP 端点：状态码 2xx/3xx 视为通过。
+// HTTPChecker probes an HTTP endpoint: status codes 2xx/3xx count as passing.
 type HTTPChecker struct {
 	URL    string
 	Client *http.Client
 }
 
-// NewHTTPChecker 构造 HTTP 探测（timeout<=0 用默认 5s）。
+// NewHTTPChecker constructs an HTTP probe (timeout<=0 uses the default 5s).
 func NewHTTPChecker(rawURL string, timeout time.Duration) *HTTPChecker {
 	if timeout <= 0 {
 		timeout = 5 * time.Second
@@ -70,13 +70,13 @@ func (c *HTTPChecker) Check(ctx context.Context) error {
 	return nil
 }
 
-// TCPChecker 探测 TCP 端口可达。
+// TCPChecker probes TCP port reachability.
 type TCPChecker struct {
 	Addr        string
 	DialTimeout time.Duration
 }
 
-// NewTCPChecker 构造 TCP 探测（timeout<=0 用默认 3s）。
+// NewTCPChecker constructs a TCP probe (timeout<=0 uses the default 3s).
 func NewTCPChecker(addr string, timeout time.Duration) *TCPChecker {
 	if timeout <= 0 {
 		timeout = 3 * time.Second

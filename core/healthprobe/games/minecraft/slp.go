@@ -1,12 +1,12 @@
-// Package minecraft 层 3 游戏协议适配器：Minecraft Java 版 Server List Ping（SLP）。
+// Package minecraft is the layer 3 game protocol adapter: Minecraft Java Server List Ping (SLP).
 //
-// 实现按公开协议规范（wiki.vg「Server List Ping」）自写，零第三方代码/数据
-// 文件（game-data-sources.md 红线：PrismarineJS/minecraft-data 只作协议事实
-// 参考，不入库不分发）；仅用标准库，core 零外部依赖约束保持。
+// Implemented from the published protocol spec (wiki.vg "Server List Ping"), zero third-party
+// code/data files (game-data-sources.md red line: PrismarineJS/minecraft-data is a protocol
+// reference only, not vendored or distributed); stdlib only, core stays zero-external-dependency.
 //
-// SLP 是只读状态查询：握手(state=1)→Status Request→Status Response(JSON)，
-// 无需登录/加密（online-mode 的加密链在 Login 流程，SLP 不涉及——本适配器
-// 因此可零账号验证任意 Java 版服务器；「待真机账号」卡点只挡 Login 级探测）。
+// SLP is a read-only status query: Handshake(state=1)->Status Request->Status Response(JSON),
+// no login/encryption needed (online-mode's encryption chain lives in the Login flow, which SLP never
+// touches -- this adapter can validate any Java server with zero accounts; the "awaiting real machine accounts" blocker only gates Login-level probes).
 package minecraft
 
 import (
@@ -26,42 +26,42 @@ import (
 )
 
 const (
-	// DefaultSLPTimeout 整轮握手+状态交换超时（两包交互，5s 与内核单步默认同档）。
+	// DefaultSLPTimeout timeout for a full handshake + status exchange (two-packet exchange; 5s matches the kernel's single-step default).
 	DefaultSLPTimeout = 5 * time.Second
-	// DefaultProtocolVersion 握手声明的客户端协议版本（47=1.8.9）。服务器对
-	// status 请求不校验版本（版本协商发生在 Login 流程），vanilla/Paper 对
-	// 任意声明值均正常回 Status Response；个别代理实现可能严格——已知边界。
+	// DefaultProtocolVersion client protocol version declared by the handshake (47=1.8.9). Servers
+	// do not validate it for status requests (negotiation happens in the Login flow); vanilla/Paper
+	// reply Status Response for any declared value -- some proxies may be strict, a known boundary.
 	DefaultProtocolVersion = 47
-	// DefaultPort 地址缺端口时的 Minecraft Java 默认端口。
+	// DefaultPort Minecraft Java default port used when the address has no port.
 	DefaultPort = 25565
-	// maxStatusBytes 状态响应长度上限（favicon 场景实测 KB 级，2 MiB 为宽上限，
-	// 防异常服务器把探测拖成内存事故）。
+	// maxStatusBytes length cap on the status response (favicon scenarios measure in KB; 2 MiB is a
+	// generous cap guarding against abnormal servers turning the probe into a memory incident).
 	maxStatusBytes = 2 << 20
 )
 
-// SLP status 流的包 ID（handshake/request/response 三个阶段包 ID 均为 0x00，
-// 各自独立常量以承载协议语义）。
+// SLP status stream packet IDs (handshake/request/response all use 0x00;
+// separate constants carry the protocol semantics).
 const (
-	slpPacketHandshake = 0x00 // 握手包（nextState=1 进 status）
-	slpPacketRequest   = 0x00 // Status Request（无载荷）
+	slpPacketHandshake = 0x00 // handshake packet (nextState=1 enters status)
+	slpPacketRequest   = 0x00 // Status Request (no payload)
 	slpPacketResponse  = 0x00 // Status Response
 )
 
-// SLPChecker Minecraft Java SLP 探测：实现 healthprobe.Checker + Detailing。
-// 一次 Check=新建连接、SLP 全流程、关连接（与骨架同规则：不跨 Check 复用会话）。
+// SLPChecker probes Minecraft Java via SLP: implements healthprobe.Checker + Detailing.
+// One Check = new connection, full SLP flow, close (skeleton rule: no session reuse across Checks).
 type SLPChecker struct {
-	Address         string        // host:port；缺端口补 DefaultPort
-	Timeout         time.Duration // 整轮交互超时；<=0 用 DefaultSLPTimeout
-	ProtocolVersion int           // 握手声明版本；<=0 用 DefaultProtocolVersion
+	Address         string        // host:port; DefaultPort appended when missing
+	Timeout         time.Duration // whole-exchange timeout; <=0 uses DefaultSLPTimeout
+	ProtocolVersion int           // version declared by the handshake; <=0 uses DefaultProtocolVersion
 
-	// dialer 可选注入（测试用；生产 nil）。
+	// dialer optional injection (tests; nil in production).
 	dialer func(ctx context.Context, network, addr string) (net.Conn, error)
 
 	mu      sync.Mutex
 	lastRun map[string]string
 }
 
-// NewSLPChecker 构造 Minecraft SLP 探测。
+// NewSLPChecker constructs a Minecraft SLP probe.
 func NewSLPChecker(address string, timeout time.Duration) *SLPChecker {
 	return &SLPChecker{Address: address, Timeout: timeout}
 }
@@ -72,7 +72,7 @@ func init() {
 	})
 }
 
-// Check implements healthprobe.Checker。
+// Check implements healthprobe.Checker.
 func (c *SLPChecker) Check(ctx context.Context) error {
 	details := map[string]string{"probeType": "minecraft", "address": c.Address}
 	defer func() {
@@ -91,7 +91,7 @@ func (c *SLPChecker) Check(ctx context.Context) error {
 		return fmt.Errorf("minecraft slp: dial %s: %w", c.Address, err)
 	}
 	defer func() { _ = conn.Close() }()
-	// 整轮交互共用一个绝对期限（两包交换，无需按包分段计时）。
+	// The whole exchange shares one absolute deadline (two-packet exchange; no per-packet timing needed).
 	deadline := time.Now().Add(timeout)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
@@ -136,7 +136,7 @@ func (c *SLPChecker) Check(ctx context.Context) error {
 	return nil
 }
 
-// Details implements healthprobe.Detailing：最近一次 Check 的阶段明细。
+// Details implements healthprobe.Detailing: phase breakdown of the most recent Check.
 func (c *SLPChecker) Details() map[string]string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -147,7 +147,7 @@ func (c *SLPChecker) Details() map[string]string {
 	return out
 }
 
-// slpStatus 版本/玩家摘要（只取探测需要的字段，不做完整协议建模）。
+// slpStatus version/player summary (only fields needed by the probe; no full protocol modeling).
 type slpStatus struct {
 	Name     string
 	Protocol int
@@ -177,7 +177,7 @@ func (c *SLPChecker) dialSLP(ctx context.Context, timeout time.Duration) (net.Co
 	return dial(ctx, "tcp", addr)
 }
 
-// resolveSLPAddress 补默认端口；裸 IPv6 由 JoinHostPort 自动补方括号。
+// resolveSLPAddress appends the default port; JoinHostPort auto-brackets bare IPv6.
 func resolveSLPAddress(address string) (string, error) {
 	address = strings.TrimSpace(address)
 	if address == "" {
@@ -186,7 +186,7 @@ func resolveSLPAddress(address string) (string, error) {
 	if _, _, err := net.SplitHostPort(address); err == nil {
 		return address, nil
 	} else if isSplitAddrErr(err) {
-		// 缺端口（host）或裸 IPv6（::1）都补默认端口成合法 host:port。
+		// Missing port (host) or bare IPv6 (::1) both get the default port appended to form a legal host:port.
 		return net.JoinHostPort(address, strconv.Itoa(DefaultPort)), nil
 	} else {
 		return "", fmt.Errorf("invalid address %q: %w", address, err)
@@ -199,7 +199,7 @@ func isSplitAddrErr(err error) bool {
 		(ae.Err == "missing port in address" || ae.Err == "too many colons in address")
 }
 
-// splitSLPAddress 拆出握手包所需的 host（不带端口）与 port。
+// splitSLPAddress splits out the host (no port) and port needed by the handshake packet.
 func splitSLPAddress(address string) (string, int, error) {
 	resolved, err := resolveSLPAddress(address)
 	if err != nil {
@@ -216,7 +216,7 @@ func splitSLPAddress(address string) (string, int, error) {
 	return host, port, nil
 }
 
-// appendVarInt 追加 LEB128 变长整数（Minecraft 协议 VarInt，≤5 字节）。
+// appendVarInt appends a LEB128 varint (Minecraft protocol VarInt, <=5 bytes).
 func appendVarInt(b []byte, v uint32) []byte {
 	for {
 		if v&^0x7F == 0 {
@@ -227,7 +227,7 @@ func appendVarInt(b []byte, v uint32) []byte {
 	}
 }
 
-// readVarInt 读 VarInt（≤5 字节，超长即坏包）。
+// readVarInt reads a VarInt (<=5 bytes; longer is a bad packet).
 func readVarInt(r *bytes.Reader) (uint32, error) {
 	var result uint32
 	for i := 0; i < 5; i++ {
@@ -243,15 +243,15 @@ func readVarInt(r *bytes.Reader) (uint32, error) {
 	return 0, errors.New("varint too long")
 }
 
-// slpFrame 包帧：VarInt(载荷长度) + 载荷；载荷=VarInt(包 ID) + 数据。
+// slpFrame packet frame: VarInt(payload length) + payload; payload = VarInt(packet ID) + data.
 func slpFrame(packetID byte, payload []byte) []byte {
 	data := append([]byte{packetID}, payload...)
 	frame := appendVarInt(nil, uint32(len(data)))
 	return append(frame, data...)
 }
 
-// buildHandshakePacket 构造 Handshake（state=1 status）：VarInt 协议版本、
-// String 服务器地址（host 不带端口）、u16 大端端口、VarInt nextState=1。
+// buildHandshakePacket builds the Handshake (state=1 status): VarInt protocol version,
+// String server address (host without port), u16 big-endian port, VarInt nextState=1.
 func buildHandshakePacket(protocolVersion int, host string, port int) []byte {
 	var payload []byte
 	payload = appendVarInt(payload, uint32(protocolVersion))
@@ -262,13 +262,13 @@ func buildHandshakePacket(protocolVersion int, host string, port int) []byte {
 	return slpFrame(slpPacketHandshake, payload)
 }
 
-// buildStatusRequestPacket 构造 Status Request（status 流 0x00，无载荷）。
+// buildStatusRequestPacket builds the Status Request (status stream 0x00, no payload).
 func buildStatusRequestPacket() []byte {
 	return slpFrame(slpPacketRequest, nil)
 }
 
-// readStatusResponse 读 Status Response 帧并剥出 JSON 串（VarInt 长度前缀
-// + VarInt 包 ID + VarInt 串长 + UTF-8 JSON）。
+// readStatusResponse reads a Status Response frame and extracts the JSON string (VarInt length prefix
+// + VarInt packet ID + VarInt string length + UTF-8 JSON).
 func readStatusResponse(conn net.Conn) ([]byte, error) {
 	length, err := readConnVarInt(conn)
 	if err != nil {
@@ -318,8 +318,8 @@ func readConnVarInt(conn net.Conn) (uint32, error) {
 	return 0, errors.New("varint too long")
 }
 
-// parseStatus 解析 Status JSON：version 键必须存在（SLP 已验证的硬标准）；
-// players 可缺省（部分代理省略）。
+// parseStatus parses Status JSON: the version key must exist (a hard requirement verified for SLP);
+// players may be absent (some proxies omit it).
 func parseStatus(statusJSON []byte) (slpStatus, slpPlayers, error) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(statusJSON, &raw); err != nil {
@@ -336,7 +336,7 @@ func parseStatus(statusJSON []byte) (slpStatus, slpPlayers, error) {
 	var players slpPlayers
 	if pRaw, ok := raw["players"]; ok {
 		if err := json.Unmarshal(pRaw, &players); err != nil {
-			// players 解析失败不判失败：SLP 验证以 version 为准。
+			// A players parse failure is not a failure: SLP validation is based on version.
 			players = slpPlayers{}
 		}
 	}

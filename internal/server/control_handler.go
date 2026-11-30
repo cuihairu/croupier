@@ -36,9 +36,9 @@ type AgentSessionLoader interface {
 }
 
 // TaskStore defines the interface for task run persistence used by handleTaskEvent.
-// RecordTaskEvent 在单一事务内完成带 guard 的状态更新与事件追加（R30-03 /
-// ARCH-015）：保证 task_runs 与 task_events 持久一致，事件写失败整体回滚，
-// 不再产生「状态已终态但事件缺失」的部分写入（旧两段式写入的缺口）。
+// RecordTaskEvent performs the guarded status update and event append in a single transaction (R30-03 /
+// ARCH-015): this keeps task_runs and task_events consistent; if the event write fails, everything rolls back,
+// so no partial write ("status terminal but event missing") occurs (the gap of the old two-phase write).
 type TaskStore interface {
 	RecordTaskEvent(ctx context.Context, taskID string, blockedStatuses []string, updates map[string]interface{}, eventType tasks.EventType, progress int32, message string, payload []byte) (bool, error)
 }
@@ -74,70 +74,70 @@ type ControlService struct {
 	watchdogInterval  time.Duration
 	alertModel        *model.AlertModel
 	probeEventModel   *model.ProbeEventModel
-	// probeEvents 探测事件诊断环（§13.1 R2 接收侧：明细留证 + 窗口记日志）。
+	// probeEvents probe event diagnostic ring (§13.1 R2 receiver side: detail evidence + window logging).
 	probeEvents *probeEventSink
-	// lifecycle 探测窗口→Alert 生命周期消费者（§12 R3）：probe.window 事件
-	// 开/合转换 firing/resolved。nil = 未装配（仅诊断环留证）。
+	// lifecycle probe window -> Alert lifecycle consumer (§12 R3): probe.window events
+	// transition firing/resolved on window open/close. nil = not wired (diagnostic ring only).
 	lifecycle     *probeLifecycle
 	outletManager *outlet.Manager
 	configModel   *model.ConfigVersionModel
-	// dbSourceModel DB 源模型（meta 库 db_sources；R4 归属派生 db 探针目标）。
+	// dbSourceModel DB source model (meta DB db_sources; R4 derives db probe targets by ownership).
 	dbSourceModel *model.DBSourceModel
 	gameDBs       GameDBResolver
 
 	upstream Handler
 
-	// schemaDiffWarn 注册时 schema 兼容性检查开关（默认开）：破坏性
-	// schema 变更写入注册警告并随 RegisterResponse.warnings 返回 agent，
-	// 不阻断注册。
+	// schemaDiffWarn registration-time schema compatibility check switch (on by default): breaking
+	// schema changes are written as registration warnings and returned to the agent via
+	// RegisterResponse.warnings, without blocking registration.
 	schemaDiffWarn bool
 
-	// sdkVersionMinimums 按语言配置的最低可注册 SDK 版本（来自
-	// registry.sdkVersionMinimums，键已归一小写）：自报版本低于配置值
-	// 的 provider 独占声明函数不注册（只产生告警）。绝对下限，优先于
-	// 滑动高水位门槛；nil/空表示未配置。
+	// sdkVersionMinimums minimum registrable SDK version per language (from
+	// registry.sdkVersionMinimums, keys normalized to lowercase): providers reporting a version below the
+	// configured value do not register exclusively declared functions (only a warning is produced). Absolute
+	// floor, takes priority over the sliding high-water mark; nil/empty means unconfigured.
 	sdkVersionMinimums map[string]string
 
-	// upsertOpenAPI 是注册链路 UpsertOpenAPI 的注入点：生产为 nil（走
-	// registry.UpsertOpenAPI 真实实现），测试注入失败以驱动注册警告分支
-	//（registry 为具体类型 *reg.Store、无接口 seam，该 Warn 分支的生产
-	// 不可达论证见 handleRegisterRequest 内注释）。
+	// upsertOpenAPI is the injection point for UpsertOpenAPI in the registration chain: nil in production
+	// (uses the real registry.UpsertOpenAPI); tests inject a failure to drive the registration warning branch
+	// (registry is a concrete type *reg.Store with no interface seam; the argument that this Warn branch is
+	// unreachable in production is in the comment inside handleRegisterRequest).
 	upsertOpenAPI func(functionID string, op *openapi3.Operation) error
 
-	// clusterHooks 集群归属钩子（多实例 HA；nil = 未启用，no-op）。
+	// clusterHooks cluster ownership hooks (multi-instance HA; nil = disabled, no-op).
 	clusterHooks interface {
 		OnAgentRegistered(ctx context.Context, agentID, gameID, env string, labels map[string]string)
 		OnAgentHeartbeat(ctx context.Context, agentID string)
 		OnAgentDisconnected(ctx context.Context, agentID string)
 	}
 
-	// sessionPersistMu/sessionPersistAt 心跳 DB 落盘节流：距上次落盘
-	// 不足 sessionPersistInterval 的心跳跳过异步 Upsert——全量 JSON
-	// 会话每 30s 写一次既浪费也放大 sqlite/小实例的写锁竞争
-	//（real-dashboard fixture 曾因与注册事务互锁挂死）。
+	// sessionPersistMu/sessionPersistAt throttle heartbeat DB persistence: heartbeats closer than
+	// sessionPersistInterval to the last write skip the async Upsert -- writing the full JSON session
+	// every 30s is wasteful and amplifies write-lock contention on sqlite/small instances
+	// (the real-dashboard fixture once deadlocked with the registration transaction).
 	sessionPersistMu       sync.Mutex
 	sessionPersistAt       map[string]time.Time
 	sessionPersistInterval time.Duration
 
-	// heartbeatOwnerLookup 心跳自愈用：本地会话丢失时从共享归属表回读
-	// 本实例持有的 agent 真实 scope 重建会话（装配期注入；nil = 无自愈）。
+	// heartbeatOwnerLookup for heartbeat self-healing: when the local session is lost, read back the
+	// real scope of this instance's agent from the shared ownership table to rebuild the session (injected at wiring time; nil = no self-healing).
 	heartbeatOwnerLookup interface {
 		SelfOwnerScope(ctx context.Context, agentID string) (gameID, env string, ok bool)
 	}
 
-	// activeAgentDirectory 启动恢复过滤用：共享归属表的活跃 agent 全集
-	// （任一实例持有连接即活跃；装配期注入；nil = 单实例，全量恢复不变）。
+	// activeAgentDirectory for startup recovery filtering: the full set of active agents in the shared
+	// ownership table (active if any instance holds a connection; injected at wiring time; nil = single instance, full recovery unchanged).
 	activeAgentDirectory interface {
 		ActiveAgentIDs(ctx context.Context) ([]string, error)
 	}
 
-	// clusterInstanceID 本实例的集群身份（注册响应回传给 agent 做三方
-	// 对账；单实例/未启用时为空）。
+	// clusterInstanceID this instance's cluster identity (returned in the register response to the agent
+	// for three-way reconciliation; empty for single-instance/disabled).
 	clusterInstanceID string
 
-	// devopsSessions devops 会话中继运营面（AGENT-002）：agent 上行的
-	// DevopsSessionEvent 经此扇出给面板 SSE 消费者。nil = 未装配，事件
-	// 静默丢弃（事件面不是审计真值，丢失不影响 agent 侧存档）。
+	// devopsSessions devops session relay operations surface (AGENT-002): agent-uplinked
+	// DevopsSessionEvents are fanned out to dashboard SSE consumers here. nil = not wired, events
+	// are silently dropped (the event surface is not an audit source of truth; loss does not affect agent-side archiving).
 	devopsSessions *devopssessions.Hub
 
 	mu     sync.RWMutex
@@ -169,14 +169,14 @@ func NewControlService(registry *reg.Store, loader AgentSessionLoader) *ControlS
 	}
 }
 
-// SetSchemaDiffWarnEnabled 开关注册时 schema 兼容性告警（默认开启）。
+// SetSchemaDiffWarnEnabled toggles registration-time schema compatibility warnings (on by default).
 func (s *ControlService) SetSchemaDiffWarnEnabled(enabled bool) {
 	s.schemaDiffWarn = enabled
 }
 
-// SetSDKVersionMinimums 注入按语言配置的最低可注册 SDK 版本
-// （registry.sdkVersionMinimums）。语言键归一小写，空版本值的条目
-// 丢弃；传 nil/空表即未配置（仅滑动高水位门槛生效）。
+// SetSDKVersionMinimums injects the minimum registrable SDK version per language
+// (registry.sdkVersionMinimums). Language keys are normalized to lowercase; entries with
+// empty version values are dropped; passing nil/an empty map means unconfigured (only the sliding high-water mark applies).
 func (s *ControlService) SetSDKVersionMinimums(minimums map[string]string) {
 	if len(minimums) == 0 {
 		return
@@ -201,8 +201,8 @@ func (s *ControlService) SetTaskStore(store TaskStore) {
 	s.taskStore = store
 }
 
-// SetTaskReaper 注入 D3 看门狗收割器与无事件预算（budget 决定收割 tick
-// 间隔）。必须在 StartBackgroundTasks 之前调用，否则后台循环不启动。
+// SetTaskReaper injects the D3 watchdog reaper and no-event budget (budget decides the reap tick
+// interval). Must be called before StartBackgroundTasks, otherwise the background loop does not start.
 func (s *ControlService) SetTaskReaper(reaper TaskReaper, budget time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -212,7 +212,7 @@ func (s *ControlService) SetTaskReaper(reaper TaskReaper, budget time.Duration) 
 }
 
 // SetAlertModel sets the alert model for capture rule-hit persistence
-// (nil = 未配置，告警上行返回错误，同 task store 语义).
+// (nil = unconfigured, alert uplink returns an error, same semantics as the task store).
 func (s *ControlService) SetAlertModel(m *model.AlertModel) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -227,21 +227,21 @@ func (s *ControlService) SetProbeEventModel(m *model.ProbeEventModel) {
 }
 
 // SetOutletManager sets the alert outlet manager for capture rule-hit
-// dispatch (nil = 出口未配置，只落库不分发).
+// dispatch (nil = outlet not configured, persist only, no dispatch).
 func (s *ControlService) SetOutletManager(m *outlet.Manager) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.outletManager = m
 }
 
-// GameDBResolver multiGame 分库模式下按 (gameID, env) 解析库并把覆盖
-// 注入 ctx（dbctx）。结构性满足 *router.Router——control 包不引 internal/db。
+// GameDBResolver resolves the per-(gameID, env) database in multiGame sharding mode and injects
+// the override into ctx (dbctx). Structurally satisfies *router.Router -- the control package does not import internal/db.
 type GameDBResolver interface {
 	Resolve(ctx context.Context, gameID, env string) (context.Context, *gorm.DB, error)
 }
 
 // SetConfigVersionModel sets the config-version model for capture gate-rule
-// pull (nil = 未配置，规则下行返回错误).
+// pull (nil = unconfigured, rule downlink returns an error).
 func (s *ControlService) SetConfigVersionModel(m *model.ConfigVersionModel) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -249,16 +249,16 @@ func (s *ControlService) SetConfigVersionModel(m *model.ConfigVersionModel) {
 }
 
 // SetDBSourceModel sets the DB source model for probe db-target derivation
-// (R4: 周期 db 探测按 owner_agent_id 归属下发给 agent；nil = 未配置，目标
-// 下行返回错误，agent 保持现有目标).
+// (R4: periodic db probes are delivered by ownership via owner_agent_id; nil = unconfigured, target
+// downlink returns an error, and the agent keeps its existing targets).
 func (s *ControlService) SetDBSourceModel(m *model.DBSourceModel) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.dbSourceModel = m
 }
 
-// SetGameDBResolver 注入 game 分库解析器（multiGame 模式必配；nil = 单库，
-// FindLatestByScope 走默认连接）.
+// SetGameDBResolver injects the game sharding resolver (required in multiGame mode; nil = single DB,
+// FindLatestByScope uses the default connection).
 func (s *ControlService) SetGameDBResolver(r GameDBResolver) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -321,7 +321,7 @@ func (s *ControlService) TransportHandler() transportcore.Handler {
 }
 
 // StartBackgroundTasks starts background maintenance loops (DB loading, metrics pruning, etc.).
-// SetClusterHooks 注入集群归属钩子（幂等，可在装配期任意时刻调用）。
+// SetClusterHooks injects cluster ownership hooks (idempotent, callable at any point during wiring).
 func (s *ControlService) SetClusterHooks(h interface {
 	OnAgentRegistered(ctx context.Context, agentID, gameID, env string, labels map[string]string)
 	OnAgentHeartbeat(ctx context.Context, agentID string)
@@ -332,21 +332,21 @@ func (s *ControlService) SetClusterHooks(h interface {
 	s.mu.Unlock()
 }
 
-// SetClusterInstanceID 注入本实例集群身份（注册响应回传 agent 三方对账）。
+// SetClusterInstanceID injects this instance's cluster identity (returned in the register response to the agent for three-way reconciliation).
 func (s *ControlService) SetClusterInstanceID(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.clusterInstanceID = id
 }
 
-// SetDevopsSessions 注入 devops 会话中继运营面（AGENT-002；nil=未装配）。
+// SetDevopsSessions injects the devops session relay operations surface (AGENT-002; nil = not wired).
 func (s *ControlService) SetDevopsSessions(h *devopssessions.Hub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.devopsSessions = h
 }
 
-// SetHeartbeatOwnerLookup 注入共享归属表回读能力（心跳自愈用）。
+// SetHeartbeatOwnerLookup injects shared ownership table read-back (for heartbeat self-healing).
 func (s *ControlService) SetHeartbeatOwnerLookup(l interface {
 	SelfOwnerScope(ctx context.Context, agentID string) (gameID, env string, ok bool)
 }) {
@@ -355,7 +355,7 @@ func (s *ControlService) SetHeartbeatOwnerLookup(l interface {
 	s.heartbeatOwnerLookup = l
 }
 
-// SetActiveAgentDirectory 注入共享归属表活跃全集查询（启动恢复过滤用）。
+// SetActiveAgentDirectory injects a query for the full active set in the shared ownership table (for startup recovery filtering).
 func (s *ControlService) SetActiveAgentDirectory(d interface {
 	ActiveAgentIDs(ctx context.Context) ([]string, error)
 }) {
@@ -438,8 +438,8 @@ func (s *ControlService) handleRequestAsAgent(ctx context.Context, msgID uint32,
 	case protocol.MsgAlertEvent:
 		return s.handleProbeEventAsAgent(ctx, data, identity)
 	case protocol.MsgDevopsSessionEvent:
-		// 单向事件帧（agent → server，MuxConn 事件路径丢弃返回值）：
-		// 路由到中继运营面扇出给面板消费者；未知会话/未装配静默丢弃。
+		// One-way event frame (agent -> server; the MuxConn event path drops the return value):
+		// route to the relay operations surface and fan out to dashboard consumers; unknown sessions/not wired are silently dropped.
 		s.mu.RLock()
 		hub := s.devopsSessions
 		s.mu.RUnlock()

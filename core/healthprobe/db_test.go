@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 假 driver：仅实现 Ping + 只读断言可观测的 QueryerContext，验证 DBChecker 的
-// 「连接→Ping→只读断言」链路与 QueryModePing 跳过路径。
+// Fake driver: implements only Ping + a QueryerContext observable by read-only assertions, to verify the DBChecker
+// "connect -> Ping -> read-only assertion" chain and the QueryModePing skip path.
 
 type fakeDBDriver struct {
 	openErr  error
@@ -42,10 +42,10 @@ func (c *fakeDBConn) Prepare(query string) (driver.Stmt, error) {
 func (c *fakeDBConn) Close() error              { return nil }
 func (c *fakeDBConn) Begin() (driver.Tx, error) { return nil, errors.New("unreachable") }
 
-// Ping implements driver.Pinger。
+// Ping implements driver.Pinger.
 func (c *fakeDBConn) Ping(context.Context) error { return c.d.pingErr }
 
-// QueryContext implements driver.QueryerContext：记录断言语句并返回可关闭空集。
+// QueryContext implements driver.QueryerContext: records the assertion query and returns a closable empty set.
 func (c *fakeDBConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	c.d.queryHit.Add(1)
 	c.d.queries = append(c.d.queries, query)
@@ -65,8 +65,8 @@ var fakeDriverSeq atomic.Int64
 
 func nextFakeDriverID() int64 { return fakeDriverSeq.Add(1) }
 
-// registerFakeDB 注册一个唯一名字的假 driver（sql.Register 无注销 API，同名
-// 会 panic，故用递增序号保证进程内唯一）。
+// registerFakeDB registers a uniquely-named fake driver (sql.Register has no unregister API, and duplicate
+// names panic, so an incrementing counter keeps them unique within the process).
 func registerFakeDB(t *testing.T, d *fakeDBDriver) string {
 	t.Helper()
 	name := fmt.Sprintf("healthprobe-fake-%d", nextFakeDriverID())
@@ -81,7 +81,7 @@ func TestDBCheckerPingAndAssertion(t *testing.T) {
 
 	require.NoError(t, c.Check(context.Background()))
 	assert.Equal(t, int32(1), d.queryHit.Load())
-	// 空 Query 走默认 SELECT 1。
+	// empty Query takes the default SELECT 1.
 	require.Len(t, d.queries, 1)
 	assert.Equal(t, "SELECT 1", d.queries[0])
 	assert.True(t, c.Check(context.Background()) == nil)
@@ -106,12 +106,12 @@ func TestDBCheckerPingFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db ping")
 	assert.Contains(t, err.Error(), "connection refused")
-	// Ping 失败即返回，不执行断言。
+	// Ping failure returns immediately; the assertion is not executed.
 	assert.Equal(t, int32(0), d.queryHit.Load())
 }
 
 func TestDBCheckerOpenFailure(t *testing.T) {
-	// database/sql 的 Open 是懒连接：driver.Open 的首个错误经 Ping 冒泡。
+	// database/sql's Open is lazy: the first error from driver.Open is surfaced via Ping.
 	d := &fakeDBDriver{openErr: errors.New("driver exploded")}
 	name := registerFakeDB(t, d)
 	err := NewDBChecker("dsn", name, time.Second).Check(context.Background())
@@ -138,7 +138,7 @@ func TestDBCheckerQueryModePingSkipsAssertion(t *testing.T) {
 	require.NoError(t, c.Check(context.Background()))
 	assert.Equal(t, int32(0), d.queryHit.Load())
 	assert.Empty(t, d.queries)
-	// 大小写不敏感。
+	// case-insensitive.
 	c.Query = "none"
 	require.NoError(t, c.Check(context.Background()))
 	assert.Equal(t, int32(0), d.queryHit.Load())
@@ -159,7 +159,7 @@ func TestDBCheckerMissingParams(t *testing.T) {
 }
 
 func TestDBCheckerDefaultTimeout(t *testing.T) {
-	// timeout<=0 时 Check 内部用 DefaultDBTimeout（不回写结构体字段）。
+	// when timeout<=0, Check uses DefaultDBTimeout internally (does not write back the struct field).
 	d := &fakeDBDriver{}
 	name := registerFakeDB(t, d)
 	c := NewDBChecker("dsn", name, 0)
@@ -180,8 +180,8 @@ func TestDBCheckerDetails(t *testing.T) {
 	assert.Equal(t, "SELECT 1", c.Details()["assertion"])
 }
 
-// CheckWith 装配侧注入缝：dbmon 诊断端点把连通判定与诊断电池合到同一次
-// 执行（同一连接）——连接已就绪时 Driver/DSN 不参与，不新开第二套连接。
+// CheckWith is a wiring-side injection seam: the dbmon diagnostic endpoint combines the connectivity check and
+// the diagnostic battery into one execution (same connection) -- when a connection is ready, Driver/DSN do not participate and no second connection is opened.
 func TestDBCheckerCheckWithReusesProvidedConn(t *testing.T) {
 	d := &fakeDBDriver{}
 	name := registerFakeDB(t, d)
@@ -189,14 +189,14 @@ func TestDBCheckerCheckWithReusesProvidedConn(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	// Driver/DSN 留空：连接已提供时不参与（只有自开连接才需要它们）。
+	// Driver/DSN left empty: they do not participate when a connection is provided (only self-opened connections need them).
 	c := &DBChecker{Timeout: time.Second}
 	require.NoError(t, c.CheckWith(context.Background(), db))
 	assert.Equal(t, int32(1), d.queryHit.Load())
 	require.Len(t, d.queries, 1)
 	assert.Equal(t, "SELECT 1", d.queries[0])
 
-	// Ping 失败同样短路，不执行断言。
+	// Ping failure short-circuits the same way; the assertion is not executed.
 	d2 := &fakeDBDriver{pingErr: errors.New("gone")}
 	name2 := registerFakeDB(t, d2)
 	db2, err := sql.Open(name2, "dsn")

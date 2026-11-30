@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// startProbeListener 起 mock listener（私有握手演示用），返回地址；测试结束关闭。
+// startProbeListener starts a mock listener (for private-handshake demos), returns the address; closed at test end.
 func startProbeListener(t *testing.T, handler func(conn net.Conn)) (string, func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -44,7 +44,7 @@ func TestNewProtocolCheckerValidation(t *testing.T) {
 	chk, err := NewProtocolChecker("127.0.0.1:1", []StepSpec{{Name: "a", Timeout: time.Second}}, 3*time.Second)
 	require.NoError(t, err)
 	assert.Equal(t, 3*time.Second, chk.DialTimeout)
-	// 构造期拷贝步骤切片，外部后续改动不影响已构造的探测。
+	// Steps are copied at construction; later external changes don't affect the built checker.
 	steps := []StepSpec{{Name: "a"}}
 	chk, err = NewProtocolChecker("127.0.0.1:1", steps, 0)
 	require.NoError(t, err)
@@ -52,15 +52,15 @@ func TestNewProtocolCheckerValidation(t *testing.T) {
 	assert.Equal(t, "a", chk.Steps[0].Name)
 }
 
-// TestNewProtocolCheckerHexFields 配置面十六进制字段归一（sendHex/containsHex/
-// prefixHex）：解码进字节字段、双写报错、坏 hex 构造期报。
+// TestNewProtocolCheckerHexFields config surface hex field normalization (sendHex/containsHex/
+// prefixHex): decode into byte fields, error on double-write, bad hex fails at construction.
 func TestNewProtocolCheckerHexFields(t *testing.T) {
 	chk, err := NewProtocolChecker("127.0.0.1:1", []StepSpec{
 		{Name: "hs", SendHex: "48454c4f", Expect: StepExpect{PrefixHex: "57454c"}},
 	}, 0)
 	require.NoError(t, err)
 	assert.Equal(t, []byte("HELO"), chk.Steps[0].Send)
-	assert.Equal(t, "", chk.Steps[0].SendHex) // 归一后不留双源
+	assert.Equal(t, "", chk.Steps[0].SendHex) // no dual source left after normalization
 	assert.Equal(t, []byte("WEL"), chk.Steps[0].Expect.Prefix)
 	assert.Equal(t, "", chk.Steps[0].Expect.PrefixHex)
 
@@ -78,8 +78,8 @@ func TestNewProtocolCheckerHexFields(t *testing.T) {
 	assert.ErrorContains(t, err, "invalid sendHex")
 }
 
-// TestProtocolCheckerPrivateHandshake §5.5.4 L2 验收主场景：mock listener 演示
-// 私有握手——发握手包→期望前缀→发登录→期望成功码，配置零码接入。
+// TestProtocolCheckerPrivateHandshake §5.5.4 L2 acceptance main scenario: mock listener demonstrates
+// a private handshake -- send handshake packet -> expect prefix -> send login -> expect success code, zero-code config onboarding.
 func TestProtocolCheckerPrivateHandshake(t *testing.T) {
 	addr, stop := startProbeListener(t, func(conn net.Conn) {
 		defer func() { _ = conn.Close() }()
@@ -113,8 +113,8 @@ func TestProtocolCheckerPrivateHandshake(t *testing.T) {
 	assert.NotContains(t, d, "reconnect")
 }
 
-// TestProtocolCheckerStepFailureMarksPhase 协议失败：error 串带阶段标记，Details
-// 记 phase/step；经 Probe 进窗口后 LastReason 同样可辨（§5.5.3 protocol-failed）。
+// TestProtocolCheckerStepFailureMarksPhase protocol failure: error string carries the phase tag,
+// Details records phase/step; via Probe into a window LastReason is likewise distinguishable (§5.5.3 protocol-failed).
 func TestProtocolCheckerStepFailureMarksPhase(t *testing.T) {
 	addr, stop := startProbeListener(t, func(conn net.Conn) {
 		defer func() { _ = conn.Close() }()
@@ -122,12 +122,12 @@ func TestProtocolCheckerStepFailureMarksPhase(t *testing.T) {
 		if _, err := io.ReadFull(conn, buf); err != nil {
 			return
 		}
-		_, _ = conn.Write([]byte("WELCOME")) // 步骤 1 通过
+		_, _ = conn.Write([]byte("WELCOME")) // step 1 passes
 		line := make([]byte, 9)
 		if _, err := io.ReadFull(conn, line); err != nil {
 			return
 		}
-		_, _ = conn.Write([]byte("REJECTED")) // 步骤 2：不含期望的 OK
+		_, _ = conn.Write([]byte("REJECTED")) // step 2: does not contain expected OK
 	})
 	defer stop()
 
@@ -139,12 +139,12 @@ func TestProtocolCheckerStepFailureMarksPhase(t *testing.T) {
 	err = chk.Check(context.Background())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "protocol failed at step 2 (login)")
-	assert.Contains(t, err.Error(), "REJECTED") // 现场字节进诊断串
+	assert.Contains(t, err.Error(), "REJECTED") // live bytes enter the diagnostic string
 	d := chk.Details()
 	assert.Equal(t, "login", d["phase"])
 	assert.Equal(t, "2/2", d["step"])
 
-	// 经 Probe：failThreshold=1 直接开窗，LastReason 带阶段标记。
+	// Via Probe: failThreshold=1 opens a window immediately, LastReason carries the phase tag.
 	var windows []Window
 	tc := TargetConfig{Name: "gw", Type: TargetTypeProtocol, Address: addr,
 		Category: TargetCategoryGame, Steps: chk.Steps, FailThreshold: 1}
@@ -157,8 +157,8 @@ func TestProtocolCheckerStepFailureMarksPhase(t *testing.T) {
 	assert.Equal(t, "login", res.Details["phase"])
 }
 
-// TestProtocolCheckerDialFailureDistinct 与上例对偶：dial 失败的 LastReason 不带
-// 「protocol failed」前缀，两类故障可区分（§5.5.3 验收）。
+// TestProtocolCheckerDialFailureDistinct dual to the previous case: a dial failure's LastReason
+// lacks the "protocol failed" prefix, so the two fault classes are distinguishable (§5.5.3 acceptance).
 func TestProtocolCheckerDialFailureDistinct(t *testing.T) {
 	chk, err := NewProtocolChecker("127.0.0.1:1", []StepSpec{{Name: "handshake", Send: []byte("HELO")}}, 0)
 	require.NoError(t, err)
@@ -181,7 +181,7 @@ func TestProtocolCheckerDialFailureDistinct(t *testing.T) {
 	assert.Equal(t, "dial", res.Details["phase"])
 }
 
-// TestProtocolCheckerDialRetryOnce 规则 4：建连瞬时错误单次重试，计数进 Details。
+// TestProtocolCheckerDialRetryOnce rule 4: one retry on transient dial errors, count recorded in Details.
 func TestProtocolCheckerDialRetryOnce(t *testing.T) {
 	var attempts atomic.Int32
 	chk := &ProtocolChecker{
@@ -192,18 +192,18 @@ func TestProtocolCheckerDialRetryOnce(t *testing.T) {
 				return nil, errors.New("connection reset")
 			}
 			c1, c2 := net.Pipe()
-			go func() { _ = c1.Close() }() // 立即 EOF：无响应步骤将失败
+			go func() { _ = c1.Close() }() // immediate EOF: no-response step will fail
 			return c2, nil
 		},
 	}
-	// 步骤无 Send 且管道立即 EOF → 无响应失败，但重试计数必须已记录。
+	// Step has no Send and the pipe hits immediate EOF -> no-response failure, but the retry count must be recorded.
 	err := chk.Check(context.Background())
 	require.Error(t, err)
 	d := chk.Details()
 	assert.Equal(t, "1", d["reconnect"])
 	assert.EqualValues(t, 2, attempts.Load())
 
-	// 重试后成功：reconnect=1 且 Check 通过。
+	// Success after retry: reconnect=1 and Check passes.
 	var attempts2 atomic.Int32
 	chk2 := &ProtocolChecker{
 		Address: "127.0.0.1:0",
@@ -225,12 +225,12 @@ func TestProtocolCheckerDialRetryOnce(t *testing.T) {
 	assert.EqualValues(t, 2, attempts2.Load())
 }
 
-// TestProtocolCheckerNoRetryMidHandshake 握手半途不重试（非幂等）：步骤失败时
-// 不得出现重拨。
+// TestProtocolCheckerNoRetryMidHandshake no retry halfway through the handshake (non-idempotent):
+// a step failure must not trigger a redial.
 func TestProtocolCheckerNoRetryMidHandshake(t *testing.T) {
 	addr, stop := startProbeListener(t, func(conn net.Conn) {
 		defer func() { _ = conn.Close() }()
-		// 收到后不回应，等对端超时。
+		// Read but do not respond; wait for the peer to time out.
 		buf := make([]byte, 4)
 		_, _ = io.ReadFull(conn, buf)
 		time.Sleep(2 * time.Second)
@@ -249,11 +249,11 @@ func TestProtocolCheckerNoRetryMidHandshake(t *testing.T) {
 	err := chk.Check(context.Background())
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "protocol failed at step 1 (handshake)")
-	assert.EqualValues(t, 1, dials.Load()) // 半途失败不重拨
+	assert.EqualValues(t, 1, dials.Load()) // no redial on mid-handshake failure
 	assert.NotContains(t, chk.Details(), "reconnect")
 }
 
-// TestProtocolCheckerFreshConnectionPerCheck 规则 1：每次 Check 新建连接。
+// TestProtocolCheckerFreshConnectionPerCheck rule 1: a new connection per Check.
 func TestProtocolCheckerFreshConnectionPerCheck(t *testing.T) {
 	var conns atomic.Int32
 	addr, stop := startProbeListener(t, func(conn net.Conn) {
@@ -297,7 +297,7 @@ func TestProtocolCheckerExpectVariants(t *testing.T) {
 		addr, stop := startProbeListener(t, func(conn net.Conn) {
 			defer func() { _ = conn.Close() }()
 			_, _ = conn.Write([]byte("status=red"))
-			time.Sleep(500 * time.Millisecond) // 保持连接：不关，等对端读超时
+			time.Sleep(500 * time.Millisecond) // keep connection open: wait for the peer's read timeout
 		})
 		defer stop()
 		chk, err := NewProtocolChecker(addr, []StepSpec{
@@ -311,7 +311,7 @@ func TestProtocolCheckerExpectVariants(t *testing.T) {
 	t.Run("partial data then closed", func(t *testing.T) {
 		addr, stop := startProbeListener(t, func(conn net.Conn) {
 			_, _ = conn.Write([]byte("status=red"))
-			_ = conn.Close() // 收到部分数据即断开：与「空缓冲 EOF」区分
+			_ = conn.Close() // close after receiving partial data: distinct from empty-buffer EOF
 		})
 		defer stop()
 		chk, err := NewProtocolChecker(addr, []StepSpec{
@@ -334,7 +334,7 @@ func TestProtocolCheckerExpectVariants(t *testing.T) {
 		require.NoError(t, err)
 		assert.NoError(t, chk.Check(context.Background()))
 
-		// Contains 不满足 → 等到超时失败。
+		// Contains not satisfied -> wait until timeout failure.
 		chk, err = NewProtocolChecker(addr, []StepSpec{
 			{Name: "only", Expect: StepExpect{Prefix: []byte("PREFIX"), Contains: []byte("great")}, Timeout: 200 * time.Millisecond},
 		}, 0)
@@ -343,7 +343,7 @@ func TestProtocolCheckerExpectVariants(t *testing.T) {
 	})
 	t.Run("closed without response", func(t *testing.T) {
 		addr, stop := startProbeListener(t, func(conn net.Conn) {
-			_ = conn.Close() // 直接断开
+			_ = conn.Close() // close immediately
 		})
 		defer stop()
 		chk, err := NewProtocolChecker(addr, []StepSpec{{Name: "only", Timeout: time.Second}}, 0)
@@ -366,7 +366,7 @@ func TestProtocolCheckerExpectVariants(t *testing.T) {
 	})
 }
 
-// TestNewCheckerProtocolTarget 工厂收口：steps 声明式与 protocol 适配器两条子路径。
+// TestNewCheckerProtocolTarget factory closure: two subpaths, declarative steps and the protocol adapter.
 func TestNewCheckerProtocolTarget(t *testing.T) {
 	chk, err := NewChecker(TargetConfig{Name: "gw", Type: TargetTypeProtocol,
 		Category: TargetCategoryGame,
@@ -378,22 +378,22 @@ func TestNewCheckerProtocolTarget(t *testing.T) {
 	require.Len(t, pc.Steps, 1)
 	assert.Equal(t, "handshake", pc.Steps[0].Name)
 
-	// 缺地址 / 缺步骤与适配器名。
+	// Missing address / missing steps and adapter name.
 	_, err = NewChecker(TargetConfig{Name: "gw", Category: TargetCategoryGame, Type: TargetTypeProtocol, Steps: []StepSpec{{Name: "a"}}})
 	assert.ErrorContains(t, err, "requires address")
 	_, err = NewChecker(TargetConfig{Name: "gw", Category: TargetCategoryGame, Type: TargetTypeProtocol, Address: "127.0.0.1:1"})
 	assert.ErrorContains(t, err, "requires steps or protocol")
 
-	// steps 与 protocol 互斥。
+	// steps and protocol are mutually exclusive.
 	_, err = NewChecker(TargetConfig{Name: "gw", Type: TargetTypeProtocol, Address: "127.0.0.1:1",
 		Category: TargetCategoryGame, Protocol: "testgame", Steps: []StepSpec{{Name: "a"}}})
 	assert.ErrorContains(t, err, "mutually exclusive")
 
-	// 未注册的适配器名。
+	// Unregistered adapter name.
 	_, err = NewChecker(TargetConfig{Name: "gw", Category: TargetCategoryGame, Type: TargetTypeProtocol, Address: "127.0.0.1:1", Protocol: "no-such-game"})
 	assert.ErrorContains(t, err, "unknown game protocol")
 
-	// 注册（包内测试用假适配器）→ 工厂解析到注册器产物。
+	// Register (in-package test fake adapter) -> factory resolves to the registered artifact.
 	registerTestGameOnce.Do(func() {
 		RegisterGameProtocol("TestGame", func(tc TargetConfig) (Checker, error) {
 			return CheckerFunc(func(ctx context.Context) error { return errors.New("testgame stub") }), nil

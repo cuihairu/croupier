@@ -1,8 +1,10 @@
 package server
 
-// AGENT-002 server 侧接线测试：ControlService 派发 MsgDevopsSessionEvent
-// 到中继运营面（fanout 可验）；TCPListener 断连清理收束该 agent 的代理
-// 会话（控制面丢失 = 会话面关闭，与 agent 侧 OnConnClosed 对称）。
+// AGENT-002 server-side wiring tests: ControlService dispatches
+// MsgDevopsSessionEvent to the relay operations surface (verifiable via
+// fanout); TCPListener disconnect cleanup closes the agent's proxied
+// sessions (control-plane loss = session-plane close, symmetric with the
+// agent side's OnConnClosed).
 
 import (
 	"context"
@@ -19,7 +21,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// devopsTestCaller devops 会话 wire 假 agent：open 恒 ok（echo 会话 ID）。
+// devopsTestCaller is a fake agent on the devops session wire: open always
+// returns ok (echoing the session ID).
 type devopsTestCaller struct{}
 
 func (devopsTestCaller) Call(_ context.Context, msgID uint32, reqBody []byte) (uint32, []byte, error) {
@@ -35,7 +38,8 @@ func (devopsTestResolver) ResolveAgentConn(string) (transport.SessionCaller, boo
 	return devopsTestCaller{}, true
 }
 
-// openDevopsSession 经真实 Open 链登记一条代理会话（operator=alice）。
+// openDevopsSession registers a proxied session via the real Open chain
+// (operator=alice).
 func openDevopsSession(t *testing.T, hub *devopssessions.Hub, agentID string) *devopssessions.Session {
 	t.Helper()
 	sess, err := hub.Open(context.Background(), devopsTestResolver{}, agentID, &opsv1.DevopsSessionOpenRequest{
@@ -56,7 +60,8 @@ func TestControlServiceRoutesDevopsSessionEvent(t *testing.T) {
 
 	data, err := proto.Marshal(&opsv1.DevopsSessionEvent{SessionId: sess.SessionID, Kind: "output", Data: []byte("hi")})
 	require.NoError(t, err)
-	// 单向事件帧：返回值恒 nil（MuxConn 事件路径丢弃返回值，不回帧）。
+	// One-way event frame: the return value is always nil (the MuxConn event
+	// path discards return values and sends no reply frame).
 	resp, err := svc.handleRequestAsAgent(context.Background(), protocol.MsgDevopsSessionEvent, data,
 		&AgentIdentity{AgentID: "agent-1", GameID: "demo", Env: "prod"})
 	require.NoError(t, err)
@@ -70,7 +75,7 @@ func TestControlServiceRoutesDevopsSessionEvent(t *testing.T) {
 		t.Fatal("routed event never reached consumer")
 	}
 
-	// 未知会话 / 跨 agent 事件：静默丢弃不炸。
+	// Unknown session / cross-agent events: silently dropped, no crash.
 	resp, err = svc.handleRequestAsAgent(context.Background(), protocol.MsgDevopsSessionEvent, data,
 		&AgentIdentity{AgentID: "agent-1"})
 	require.NoError(t, err)
@@ -80,15 +85,16 @@ func TestControlServiceRoutesDevopsSessionEvent(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, resp)
 
-	// 坏载荷：静默丢弃。
+	// Bad payload: silently dropped.
 	resp, err = svc.handleRequestAsAgent(context.Background(), protocol.MsgDevopsSessionEvent, []byte("{bad"),
 		&AgentIdentity{AgentID: "agent-1"})
 	require.NoError(t, err)
 	require.Nil(t, resp)
 }
 
-// TestControlServiceDevopsEventWithoutHub 未装配中继（nil hub）时事件帧
-// 不炸不回帧（事件面不是审计真值，可丢）。
+// TestControlServiceDevopsEventWithoutHub verifies that with no relay wired
+// (nil hub) an event frame neither crashes nor gets a reply (the event
+// surface is not an audit source of truth and may be dropped).
 func TestControlServiceDevopsEventWithoutHub(t *testing.T) {
 	svc := newTestControlService()
 	data, _ := proto.Marshal(&opsv1.DevopsSessionEvent{SessionId: "s", Kind: "output"})
@@ -98,9 +104,11 @@ func TestControlServiceDevopsEventWithoutHub(t *testing.T) {
 	require.Nil(t, resp)
 }
 
-// TestTCPListenerDisconnectClosesDevopsSessions serveConn 断连清理块收束
-// 该 agent 的全部代理会话：注册建会话 → hub 预登记 agent-1 的代理会话 →
-// 断开管道 → 会话路由态被摘除，消费者收到合成 end。
+// TestTCPListenerDisconnectClosesDevopsSessions verifies that serveConn's
+// disconnect cleanup closes all of the agent's proxied sessions: registration
+// creates the session -> the hub pre-registers agent-1's proxied session ->
+// the pipe is disconnected -> the session routing state is removed and the
+// consumer receives a synthetic end.
 func TestTCPListenerDisconnectClosesDevopsSessions(t *testing.T) {
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
@@ -118,7 +126,7 @@ func TestTCPListenerDisconnectClosesDevopsSessions(t *testing.T) {
 
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
-	go func() { // 排水：mux 响应帧同步写管道
+	go func() { // drain: mux response frames are written to the pipe synchronously
 		buf := make([]byte, 4096)
 		for {
 			if _, err := clientEnd.Read(buf); err != nil {
@@ -142,7 +150,7 @@ func TestTCPListenerDisconnectClosesDevopsSessions(t *testing.T) {
 	_, werr := clientEnd.Write(wrapped)
 	require.NoError(t, werr)
 
-	// 等注册生效。
+	// Wait for the registration to take effect.
 	store := listener.SessionStore()
 	deadline := time.Now().Add(2 * time.Second)
 	registered := false
@@ -155,7 +163,7 @@ func TestTCPListenerDisconnectClosesDevopsSessions(t *testing.T) {
 	}
 	require.True(t, registered, "register must create agent session")
 
-	// 断开：serveConn 清理块 → RemoveSession + CloseAgentSessions。
+	// Disconnect: serveConn cleanup -> RemoveSession + CloseAgentSessions.
 	_ = clientEnd.Close()
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

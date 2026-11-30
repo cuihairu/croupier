@@ -1,16 +1,20 @@
 package healthprobe
 
-// healthprobe 补测（跨文件零块）：icmp.go 的 DNS 解析失败臂（用非 IP 且
-// 非法字面量的主机名确定性触发——本环境 DNS 通配解析 .invalid，原
-// no-such-host.invalid 守卫在本机被跳过）、timeline.go 的写失败臂
-// （/dev/full 恒 ENOSPC）。
+// healthprobe supplemental tests (zero blocks across files): the DNS
+// resolution failure arm of icmp.go (triggered deterministically with a
+// non-IP, invalid-literal hostname — this environment wildcard-resolves
+// .invalid DNS, so the original no-such-host.invalid guard was skipped on
+// this machine) and the write-failure arm of timeline.go (/dev/full always
+// yields ENOSPC).
 //
-// 诚实跳过（均为不可达防御臂）：icmp.go 的 message.Marshal 错误臂
-// （116-117，请求体恒为 &icmp.Echo{...} 合法结构，Marshal 不可失败）、
-// timeline.go 的 json.Marshal 错误臂（45-47，WindowEvent 全为 string/
-// int64 字段，序列化恒成功）、process_unix.go 的 FindProcess 错误臂
-// （24-25，unix 的 findProcess 恒构造 &Process{pid} 返回 nil 错误，
-// 实测 -1 也走 Signal(0) 的 already-released 臂而非此处）。
+// Honestly skipped (all unreachable defensive arms): icmp.go's
+// message.Marshal error arm (116-117, the request body is always a valid
+// &icmp.Echo{...} struct, Marshal cannot fail), timeline.go's json.Marshal
+// error arm (45-47, WindowEvent is all string/int64 fields, serialization
+// always succeeds), and process_unix.go's FindProcess error arm (24-25,
+// unix's findProcess always constructs &Process{pid} with a nil error; in
+// practice even -1 takes the Signal(0) already-released arm rather than
+// this one).
 
 import (
 	"context"
@@ -21,14 +25,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 非法主机名字面量（非 IP 且含非法字符）→ ResolveIPAddr 确定性失败，
-// 不依赖 DNS 通配解析行为。
+// An invalid hostname literal (non-IP with illegal characters) makes
+// ResolveIPAddr fail deterministically, without relying on DNS wildcard
+// resolution behavior.
 func TestICMPCheckDNSFailureDeterministic(t *testing.T) {
 	err := NewICMPChecker("999.999.999.999", time.Second, 1).Check(context.Background())
 	require.ErrorContains(t, err, "dns:")
 }
 
-// /dev/full 写恒 ENOSPC → Write 错误透传（timeline 48-50）。
+// Writing to /dev/full always yields ENOSPC -> the Write error propagates
+// (timeline 48-50).
 func TestFileTimelineWriteFailure(t *testing.T) {
 	tl, err := OpenFileTimeline("/dev/full")
 	require.NoError(t, err)

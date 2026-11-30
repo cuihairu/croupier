@@ -54,13 +54,13 @@ func TestParseProbePolicyRejects(t *testing.T) {
 			assert.Error(t, err, tc.content)
 		})
 	}
-	// 未知键宽容（前向扩展不改面板，capture gates 同口径）。
+	// Unknown keys are tolerated (forward extension without dashboard changes, same as capture gates).
 	_, err := ParseProbePolicy(`{"interval": "30s", "future": {"x": 1}}`)
 	assert.NoError(t, err)
 }
 
-// 时段匹配按 now 自带时区的钟点（生产传 time.Now()=服务器配置时区；测试
-// 钉固定时区保证确定性），event 匹配按绝对时刻（+08:00 显式偏移）。
+// Window matching uses the clock hour in now's own timezone (production passes time.Now() =
+// server timezone; tests pin a fixed zone); event matching uses absolute instants (+08:00 offset).
 var testTZ = time.FixedZone("test", 8*3600)
 
 func TestEffectiveIntervalOverlay(t *testing.T) {
@@ -74,20 +74,20 @@ func TestEffectiveIntervalOverlay(t *testing.T) {
 
 	at := func(h, m int) time.Time { return time.Date(2026, 10, 20, h, m, 0, 0, testTZ) }
 
-	// 基础。
+	// Base.
 	assert.Equal(t, 30*time.Second, p.EffectiveInterval("other", at(12, 0)))
-	// 按目标覆盖（基础之上的第一层）。
+	// Per-target override (first layer above the base).
 	assert.Equal(t, 10*time.Second, p.EffectiveInterval("db-primary", at(12, 0)))
-	// 时段覆盖目标（19:30 落在窗口内）。
+	// Window overrides the target (19:30 falls inside the window).
 	assert.Equal(t, 8*time.Second, p.EffectiveInterval("db-primary", at(19, 30)))
-	// 窗口边界：start 含、end 不含。
+	// Window boundary: start inclusive, end exclusive.
 	assert.Equal(t, 8*time.Second, p.EffectiveInterval("other", at(19, 0)))
 	assert.Equal(t, 30*time.Second, p.EffectiveInterval("other", at(23, 0)))
-	// event 最优先（20:30 同时落在窗口与 event 区间）。
+	// Event has top priority (20:30 falls in both the window and the event range).
 	assert.Equal(t, 5*time.Second, p.EffectiveInterval("db-primary", at(20, 30)))
-	// event 结束后（21:30）回落窗口。
+	// After the event ends (21:30), falls back to the window.
 	assert.Equal(t, 8*time.Second, p.EffectiveInterval("db-primary", at(21, 30)))
-	// event 起点前一刻（19:59）不命中 event：窗口生效。
+	// One tick before the event start (19:59) misses the event: the window applies.
 	assert.Equal(t, 8*time.Second, p.EffectiveInterval("other", at(19, 59)))
 }
 
@@ -101,20 +101,20 @@ func TestEffectiveIntervalForBoost(t *testing.T) {
 
 	at := func(h, m int) time.Time { return time.Date(2026, 10, 20, h, m, 0, 0, testTZ) }
 
-	// 正常态：纯叠加。
+	// Normal state: plain overlay.
 	assert.Equal(t, 8*time.Second, p.EffectiveIntervalFor("other", at(19, 30), false))
-	// 异常态提频：30s→15s；8s→5s（下限）；覆盖时段策略。
+	// Abnormal state boost: 30s->15s; 8s->5s (floor); overrides window policy.
 	assert.Equal(t, 15*time.Second, p.EffectiveIntervalFor("other", at(12, 0), true))
 	assert.Equal(t, 5*time.Second, p.EffectiveIntervalFor("other", at(19, 30), true))
-	// 原间隔已低于下限 → 提频绝不放慢。
+	// Original interval already below the floor -> boost never slows down.
 	assert.Equal(t, 4*time.Second, fast.EffectiveIntervalFor("t", time.Time{}, true))
-	// 开关关：不提频。
+	// Switch off: no boost.
 	assert.Equal(t, 30*time.Second, noBoost.EffectiveIntervalFor("t", time.Time{}, true))
 }
 
 func TestProbeRunDynamic(t *testing.T) {
-	// 间隔函数首轮回 20ms、后续回 40ms：断言动态取值生效（多轮探测都被
-	// 执行）且 ctx 取消后循环退出。
+	// The interval function returns 20ms on the first call and 40ms after: asserts dynamic
+	// values take effect (multiple probe rounds run) and the loop exits once ctx is canceled.
 	var calls int32
 	results := make(chan Result, 8)
 	p := New("t", SemanticsReadiness, CheckerFunc(func(context.Context) error { return nil }), OnResult(func(r Result) {
@@ -131,7 +131,7 @@ func TestProbeRunDynamic(t *testing.T) {
 		})
 		close(done)
 	}()
-	// 首轮探测立即发生，随后按动态间隔推进；收到 3 个结果即取消。
+	// The first probe fires immediately, then advances by the dynamic interval; cancel after 3 results.
 	deadline := time.After(5 * time.Second)
 	for i := 0; i < 3; i++ {
 		select {
@@ -167,7 +167,7 @@ func TestManagerStartDynamic(t *testing.T) {
 		mgr.StartDynamic(ctx, fn)
 		close(done)
 	}()
-	// StartDynamic 每轮取间隔：等 fn 被调用多次即证明循环在跑。
+	// StartDynamic takes the interval each round: waiting for fn to be called repeatedly proves the loop runs.
 	deadline := time.After(5 * time.Second)
 	for atomic.LoadInt32(&mu) < 3 {
 		select {

@@ -9,26 +9,26 @@ import (
 	"github.com/cuihairu/croupier/internal/tasks"
 )
 
-// pruneMetricsOnce 执行一轮指标/缓存修剪（供循环调用与直接测试）。
+// pruneMetricsOnce performs one round of metrics/cache pruning (for loop calls and direct tests).
 func (s *ControlService) pruneMetricsOnce() {
 	s.metricsStore.Prune(time.Hour)
 	s.systemInfoCache.Prune(time.Hour)
 }
 
-// backgroundLoopInterval 是指标修剪/会话清理/摘除宽限清扫三个后台循环的
-// 定时间隔；抽为包级变量仅为测试注入短间隔覆盖 ticker 分支，默认 5 分钟
-// 与历史行为一致。
+// backgroundLoopInterval is the periodic interval for the three background loops: metrics pruning,
+// session cleanup, and removal-grace sweep. It is a package-level variable only so tests can inject
+// a short interval to cover the ticker branch; the 5-minute default matches historical behavior.
 var backgroundLoopInterval = 5 * time.Minute
 
-// watchdogIntervalMin/Max 是 D3 看门狗收割 tick 间隔的钳位边界；Min 抽为
-// 包级变量仅为测试注入短间隔（生产默认 1s 起）。
+// watchdogIntervalMin/Max are the clamp bounds for the D3 watchdog reaper tick interval; Min is
+// a package-level variable only so tests can inject a short interval (production default starts at 1s).
 var (
 	watchdogIntervalMin = time.Second
 	watchdogIntervalMax = 30 * time.Second
 )
 
-// watchdogIntervalFor 由无事件预算推导看门狗收割 tick 间隔：budget/2，
-// 钳位到 [watchdogIntervalMin, watchdogIntervalMax]。短预算（测试）得短间隔。
+// watchdogIntervalFor derives the watchdog reaper tick interval from the no-event budget: budget/2,
+// clamped to [watchdogIntervalMin, watchdogIntervalMax]. Short budgets (tests) yield short intervals.
 func watchdogIntervalFor(budget time.Duration) time.Duration {
 	if budget <= 0 {
 		return watchdogIntervalMax
@@ -56,7 +56,7 @@ func (s *ControlService) pruneOldMetrics() {
 	}
 }
 
-// runSessionCleanup 执行一轮过期会话清理（供循环调用与直接测试）。
+// runSessionCleanup performs one round of expired-session cleanup (for loop calls and direct tests).
 func (s *ControlService) runSessionCleanup() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -81,8 +81,8 @@ func (s *ControlService) cleanupLoop() {
 	}
 }
 
-// runContractRemovalSweep 执行一轮摘除宽限到期契约的清扫（供循环调用与直接测试）。
-// 未接线契约服务（内存注册面）时 SweepExpiredContractRemovals 为 no-op。
+// runContractRemovalSweep performs one sweep of expired contract removals (for loop calls and direct tests).
+// When no contract service is wired (in-memory registration surface), SweepExpiredContractRemovals is a no-op.
 func (s *ControlService) runContractRemovalSweep() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -107,9 +107,9 @@ func (s *ControlService) contractRemovalSweepLoop() {
 	}
 }
 
-// runTaskWatchdog 执行一轮无事件任务收割（供循环调用与直接测试）。
-// ARCH-018 D3 看门狗：活动行 updated_at 早于预算 → timed_out（终态，
-// 含义是「无进一步证据」而非「游戏侧失败」）。
+// runTaskWatchdog performs one round of no-event task reaping (for loop calls and direct tests).
+// ARCH-018 D3 watchdog: an active row whose updated_at is older than the budget -> timed_out (terminal
+// state, meaning "no further evidence" rather than "game-side failure").
 func (s *ControlService) runTaskWatchdog() {
 	s.mu.RLock()
 	reaper := s.taskReaper
@@ -149,8 +149,8 @@ func (s *ControlService) taskWatchdogLoop() {
 }
 
 // LoadAgentSessions loads active agent sessions from the database into memory.
-// 多实例时按共享归属表活跃全集过滤——断连 agent 的残留快照行不再作为
-// 僵尸复活（归属表无行 = 无任何实例持有连接）。
+// With multiple instances, filter by the shared ownership table's active set — stale snapshot rows of
+// disconnected agents are no longer resurrected as zombies (no ownership row = no instance holds the connection).
 func (s *ControlService) LoadAgentSessions() error {
 	if s.agentSessionLoader == nil {
 		return nil
@@ -164,7 +164,7 @@ func (s *ControlService) LoadAgentSessions() error {
 	if directory != nil {
 		ids, err := directory.ActiveAgentIDs(ctx)
 		if err != nil {
-			// 查询失败降级全量恢复：启动路径不放大归属表故障。
+			// Query failure falls back to restoring all snapshots: the startup path does not amplify an ownership table failure.
 			s.logger.Warn("active agent directory unavailable, restoring all snapshots", "error", err)
 		} else {
 			alive := make(map[string]bool, len(ids))

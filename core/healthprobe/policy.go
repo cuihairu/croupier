@@ -7,28 +7,28 @@ import (
 	"time"
 )
 
-// 采样策略（评审简档 §13.3 C）：频率是 server 下发的策略，agent 不本地写死。
-// JSON 形态（config_versions 键 probe.policy，namespace=ops；agent 经
-// configsync 下拉热更，面板与 agent 两侧共用本包解析校验）：
+// Sampling policy (review brief §13.3 C): the interval is a policy pushed by the server, not hardcoded in the agent.
+// JSON form (config_versions key probe.policy, namespace=ops; the agent pulls it via
+// configsync for hot reload, and both the panel and the agent share this package for parsing/validation):
 //
 //	{
-//	  "interval": "30s",   // ① 基础采样频率（缺省 30s）
-//	  "autoBoost": true,   // 异常态提频开关（缺省开）
+//	  "interval": "30s",   // (1) base sampling interval (default 30s)
+//	  "autoBoost": true,   // boost on unhealthy state (default on)
 //	  "targets": [ { "target": "db-primary", "interval": "10s" } ],
 //	  "windows": [ { "start": "19:00", "end": "23:00", "interval": "10s" } ],
 //	  "events":  [ { "at": "2026-10-20T09:00:00+08:00", "duration": "30m", "interval": "5s" } ]
 //	}
 //
-// 叠加优先级（C#2「未设置=继承基础间隔，无隐藏层级」）：特殊时间点 event >
-// 时间段 window > 按目标 target > 基础 interval。时段用服务器本地时区钟点
-// （不跨午夜，跨段拆两段声明）；event 用 RFC3339 带显式偏移（无时区歧义）。
-// 时段降频只作用于成功样本的节奏；目标处于开窗（unavailable）时异常态提频
-// 覆盖时段策略（C#5），见 EffectiveIntervalFor。
+// Override precedence (C#2 "unset = inherit the base interval, no hidden layers"): special-point event >
+// time window > per-target interval > base interval. Windows use server local-time clock hours
+// (no overnight spans; split them into two declarations); events use RFC3339 with an explicit offset (no timezone ambiguity).
+// Window slowdown only affects the cadence of successful samples; while the target is in an
+// open window (unavailable), unhealthy-state boosting overrides the window policy (C#5), see EffectiveIntervalFor.
 
-// PolicyBoostFloor 异常态提频下限（C#5：interval/2、下限 5s 防内网打爆）。
+// PolicyBoostFloor unhealthy-state boost lower bound (C#5: interval/2, floor 5s to avoid flooding the intranet).
 const PolicyBoostFloor = 5 * time.Second
 
-// ProbePolicy probe.policy 顶层策略（区间/时点粒度全显式，未设置即继承）。
+// ProbePolicy top-level probe.policy policy (window/point granularity fully explicit; unset means inherit).
 type ProbePolicy struct {
 	Interval  string              `json:"interval,omitempty"`
 	AutoBoost *bool               `json:"autoBoost,omitempty"`
@@ -37,29 +37,29 @@ type ProbePolicy struct {
 	Events    []ProbePolicyEvent  `json:"events,omitempty"`
 }
 
-// ProbePolicyTarget 按目标覆盖采样频率（target 名须与 probe.targets 声明一致）。
+// ProbePolicyTarget per-target sampling interval override (target name must match the probe.targets declaration).
 type ProbePolicyTarget struct {
 	Target   string `json:"target"`
 	Interval string `json:"interval"`
 }
 
-// ProbePolicyWindow 按时间段覆盖（服务器本地时区钟点，start<end 同日内）。
+// ProbePolicyWindow per-time-window override (server local-time clock hours, start<end within one day).
 type ProbePolicyWindow struct {
 	Start    string `json:"start"`
 	End      string `json:"end"`
 	Interval string `json:"interval"`
 }
 
-// ProbePolicyEvent 特殊时间点（一次性；RFC3339 带显式偏移，如活动开服前）。
+// ProbePolicyEvent special point in time (one-shot; RFC3339 with explicit offset, e.g. before a launch event).
 type ProbePolicyEvent struct {
 	At       string `json:"at"`
 	Duration string `json:"duration"`
 	Interval string `json:"interval"`
 }
 
-// ParseProbePolicy 解析并校验 probe.policy JSON（面板发布预检与 agent apply
-// 同一校验真值，capture gates 先例）。空内容拒绝——「未发布」语义由调用方
-// （空版本不下发）承担，不靠空串静默通过。
+// ParseProbePolicy parses and validates probe.policy JSON (panel publish precheck and agent apply
+// share the same validation source of truth, following the capture gates precedent). Empty content is rejected --
+// the "not published" semantics belong to the caller (an empty version is not pushed), not to silent acceptance of an empty string.
 func ParseProbePolicy(content string) (*ProbePolicy, error) {
 	if strings.TrimSpace(content) == "" {
 		return nil, fmt.Errorf("probe policy content is empty")
@@ -74,8 +74,8 @@ func ParseProbePolicy(content string) (*ProbePolicy, error) {
 	return &p, nil
 }
 
-// Validate 语义校验：时长全部可解析且为正；时段钟点合法且 start<end（不跨
-// 午夜）；event 为 RFC3339 带偏移且时长为正；目标名非空且不重复。
+// Validate semantic validation: all durations parse and are positive; window clocks are valid with start<end (no
+// overnight span); events are RFC3339 with offset and positive duration; target names are non-empty and unique.
 func (p *ProbePolicy) Validate() error {
 	if p == nil {
 		return nil
@@ -128,8 +128,8 @@ func (p *ProbePolicy) Validate() error {
 	return nil
 }
 
-// BaseInterval 基础采样频率（未设置或解析异常回 DefaultInterval——解析异常
-// 已被 ParseProbePolicy 拦在门外，此处仅防御内存构造）。
+// BaseInterval base sampling interval (unset or parse failure falls back to DefaultInterval -- parse errors
+// are already rejected by ParseProbePolicy; this is only a guard for in-memory construction).
 func (p *ProbePolicy) BaseInterval() time.Duration {
 	if p == nil {
 		return DefaultInterval
@@ -140,13 +140,13 @@ func (p *ProbePolicy) BaseInterval() time.Duration {
 	return DefaultInterval
 }
 
-// AutoBoostEnabled 异常态提频开关（缺省开）。
+// AutoBoostEnabled unhealthy-state boost switch (on by default).
 func (p *ProbePolicy) AutoBoostEnabled() bool {
 	return p == nil || p.AutoBoost == nil || *p.AutoBoost
 }
 
-// EffectiveInterval 目标 t 在 now 的生效采样频率（不含异常态提频）：
-// event > window > target > base，未命中即继承下一层。
+// EffectiveInterval effective sampling interval for target t at now (excluding unhealthy-state boost):
+// event > window > target > base; a miss inherits the next layer.
 func (p *ProbePolicy) EffectiveInterval(target string, now time.Time) time.Duration {
 	if p == nil {
 		return DefaultInterval
@@ -186,9 +186,9 @@ func (p *ProbePolicy) EffectiveInterval(target string, now time.Time) time.Durat
 	return p.BaseInterval()
 }
 
-// EffectiveIntervalFor 目标 t 在 now 的生效采样频率（含异常态提频，C#5）：
-// 开窗（unavailable）且开关开 → interval/2、下限 5s、绝不慢于原值；覆盖
-// 时段策略（提频分支直接给出结果，不与时段降频叠加）。
+// EffectiveIntervalFor effective sampling interval for target t at now (including unhealthy-state boost, C#5):
+// if the window is open (unavailable) and the switch is on -> interval/2, floor 5s, never slower than the original;
+// this overrides the window policy (the boost branch returns directly, no stacking with window slowdown).
 func (p *ProbePolicy) EffectiveIntervalFor(target string, now time.Time, unavailable bool) time.Duration {
 	d := p.EffectiveInterval(target, now)
 	if !unavailable || !p.AutoBoostEnabled() {
@@ -204,7 +204,7 @@ func (p *ProbePolicy) EffectiveIntervalFor(target string, now time.Time, unavail
 	return half
 }
 
-// parsePolicyDuration 解析策略时长（"30s"/"10s"/"1m30s"；必须为正）。
+// parsePolicyDuration parses a policy duration ("30s"/"10s"/"1m30s"; must be positive).
 func parsePolicyDuration(s string) (time.Duration, error) {
 	d, err := time.ParseDuration(strings.TrimSpace(s))
 	if err != nil {
@@ -216,7 +216,7 @@ func parsePolicyDuration(s string) (time.Duration, error) {
 	return d, nil
 }
 
-// parseClock 解析 "15:04" 钟点（返回时:分）。
+// parseClock parses a "15:04" clock time (returns hour, minute).
 func parseClock(s string) (hour, minute int, err error) {
 	t, err := time.Parse("15:04", strings.TrimSpace(s))
 	if err != nil {

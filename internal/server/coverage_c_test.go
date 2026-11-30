@@ -1,10 +1,10 @@
 package server
 
-// C 批覆盖补齐（control_handler.go）：
-//   - SetSDKVersionMinimums：空 map 早退与空白键/值过滤分支；
-//   - runContractRemovalSweep：清扫返回错误（Error 日志分支）与
-//     finalized>0（Info 日志分支）——通过 registry.SetContractService
-//     注入 stub 契约服务（生产由 db 注册面实现）驱动，确定性无时序。
+// Batch C coverage fill-in (control_handler.go):
+//   - SetSDKVersionMinimums: empty-map early return and blank key/value filter branches;
+//   - runContractRemovalSweep: sweep returning an error (Error log branch) and
+//     finalized>0 (Info log branch) -- driven by injecting a stub contract service
+//     via registry.SetContractService (in production it is the db registration surface), deterministic with no timing.
 
 import (
 	"context"
@@ -16,28 +16,28 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SetSDKVersionMinimums 边界：空 map 直接返回（不覆盖既有配置）；空白
-// 键/值的条目被过滤；合法键归一小写、值去空白。
+// SetSDKVersionMinimums edges: an empty map returns directly (does not overwrite the existing config); entries
+// with blank keys/values are filtered; valid keys are normalized to lowercase and values trimmed.
 func TestCoverageC_SetSDKVersionMinimums_Edges(t *testing.T) {
 	svc := newTestControlService()
 
-	// 空入参：早退，字段保持 nil
+	// empty input: early return, field stays nil
 	svc.SetSDKVersionMinimums(nil)
 	require.Nil(t, svc.sdkVersionMinimums)
 	svc.SetSDKVersionMinimums(map[string]string{})
 	require.Nil(t, svc.sdkVersionMinimums)
 
-	// 全空白条目被 continue 过滤；合法条目归一化保留
+	// all-blank entries are filtered by continue; valid entries are normalized and kept
 	svc.SetSDKVersionMinimums(map[string]string{
-		"  ": "",        // 键、值均为空白：过滤
-		"GO": " 0.4.0 ", // 键小写、值去空白
-		"js": "   ",     // 值空白：过滤
+		"  ": "",        // both key and value blank: filtered
+		"GO": " 0.4.0 ", // key lowercased, value trimmed
+		"js": "   ",     // blank value: filtered
 	})
 	require.Equal(t, map[string]string{"go": "0.4.0"}, svc.sdkVersionMinimums)
 }
 
-// stubContractMaterializerC 只实现 FinalizeExpiredContractRemovals 的行为
-// 分支，其余方法为签名占位（sweep 路径不会触达）。
+// stubContractMaterializerC implements only the behavior branches of FinalizeExpiredContractRemovals;
+// the other methods are signature placeholders (never reached on the sweep path).
 type stubContractMaterializerC struct {
 	finalized int
 	err       error
@@ -75,7 +75,7 @@ func (s *stubContractMaterializerC) RegenerateContractTemplates(context.Context,
 	return nil
 }
 
-// 清扫返回错误：Error 日志分支（不得 panic——失败仅记录，循环继续）。
+// sweep returns an error: the Error log branch (must not panic -- failures are only logged and the loop continues).
 func TestCoverageC_RunContractRemovalSweep_SweepError(t *testing.T) {
 	svc := newTestControlService()
 	svc.registry.SetContractService(&stubContractMaterializerC{err: errors.New("coverage: sweep refused")})
@@ -83,7 +83,7 @@ func TestCoverageC_RunContractRemovalSweep_SweepError(t *testing.T) {
 	require.NotPanics(t, func() { svc.runContractRemovalSweep() })
 }
 
-// 清扫落地了摘除宽限到期的契约：finalized>0 的 Info 日志分支。
+// the sweep finalized contracts whose removal grace period expired: the finalized>0 Info log branch.
 func TestCoverageC_RunContractRemovalSweep_FinalizedPositive(t *testing.T) {
 	svc := newTestControlService()
 	svc.registry.SetContractService(&stubContractMaterializerC{finalized: 3})

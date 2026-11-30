@@ -14,9 +14,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// 端到端 serveConn 生命周期（net.Pipe）：注册建会话 → 心跳全路径 →
-// agent_id 失配拒绝 → 断开清理（RemoveSession + clusterHooks）。
-// 覆盖 serveConn 清理块 / validateHeartbeatAgentID / handleHeartbeatRequest。
+// End-to-end serveConn lifecycle (net.Pipe): register creates session -> heartbeat full path ->
+// agent_id mismatch rejection -> disconnect cleanup (RemoveSession + clusterHooks).
+// Covers the serveConn cleanup block / validateHeartbeatAgentID / handleHeartbeatRequest.
 func TestServeConn_LifecycleOverPipe(t *testing.T) {
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
@@ -30,7 +30,7 @@ func TestServeConn_LifecycleOverPipe(t *testing.T) {
 
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
-	go func() { // 排水：mux 响应帧同步写管道
+	go func() { // drain: mux response frames written to the pipe synchronously
 		buf := make([]byte, 4096)
 		for {
 			if _, err := clientEnd.Read(buf); err != nil {
@@ -55,11 +55,11 @@ func TestServeConn_LifecycleOverPipe(t *testing.T) {
 		require.NoError(t, werr)
 	}
 
-	// 1. 注册：建会话（agent-1）
+	// 1. Register: create the session (agent-1)
 	regReq, _ := proto.Marshal(&agentv1.RegisterRequest{AgentId: "agent-1", GameId: "game-1", Env: "dev"})
 	writeFrame(protocol.MsgRegisterRequest, 1, regReq)
 
-	// 等注册生效：会话出现在 store
+	// Wait for the registration to take effect: session appears in the store
 	store := listener.SessionStore()
 	deadline := time.Now().Add(2 * time.Second)
 	var registered bool
@@ -72,12 +72,12 @@ func TestServeConn_LifecycleOverPipe(t *testing.T) {
 	}
 	require.True(t, registered, "register must create agent session")
 
-	// 2. 心跳（agent_id 匹配，带 owner 自报）→ 全路径处理
+	// 2. Heartbeat (agent_id matches, with owner self-report) -> full-path handling
 	hb, _ := proto.Marshal(&agentv1.HeartbeatRequest{AgentId: "agent-1", OwnerInstanceId: "inst-9"})
 	writeFrame(protocol.MsgHeartbeatRequest, 2, hb)
 	time.Sleep(100 * time.Millisecond)
 
-	// 3. 心跳 agent_id 失配 → validateHeartbeatAgentID 拒绝
+	// 3. Heartbeat with mismatched agent_id -> validateHeartbeatAgentID rejects
 	hbBad, _ := proto.Marshal(&agentv1.HeartbeatRequest{AgentId: "agent-2"})
 	writeFrame(protocol.MsgHeartbeatRequest, 3, hbBad)
 	time.Sleep(100 * time.Millisecond)
@@ -85,7 +85,7 @@ func TestServeConn_LifecycleOverPipe(t *testing.T) {
 	_, still := store.Get("agent-1")
 	assert.True(t, still, "mismatched heartbeat must not evict session")
 
-	// 4. 断开 → serveConn 清理：RemoveSession + OnAgentDisconnected
+	// 4. Disconnect -> serveConn cleanup: RemoveSession + OnAgentDisconnected
 	_ = clientEnd.Close()
 	deadline = time.Now().Add(2 * time.Second)
 	var removed bool
@@ -100,7 +100,7 @@ func TestServeConn_LifecycleOverPipe(t *testing.T) {
 	assert.True(t, hooks.disconnected.Load(), "clusterHooks.OnAgentDisconnected must fire")
 }
 
-// 供生命周期测试使用的 hook（带断言状态）。
+// Hook for the lifecycle tests (carries assertion state).
 type lifecycleHook struct {
 	disconnected atomic.Bool
 }
@@ -112,15 +112,15 @@ func (h *lifecycleHook) OnAgentDisconnected(context.Context, string) {
 	h.disconnected.Store(true)
 }
 
-// serveConn 补充分支：坏帧容错（unmarshal 失败不中断）、无效注册告警、
-// 新连接替换旧会话后旧连接断开走"已被替换"跳过分支。
+// serveConn extra branches: bad-frame tolerance (unmarshal failure does not abort), invalid
+// registration warning, and the "already replaced" skip branch when an old connection drops after a new one replaced its session.
 func TestServeConn_EdgeBranches(t *testing.T) {
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
 	require.NoError(t, err)
 	listener.SetHandler(newTestControlService())
 
-	// 子场景 A：空 AgentId 注册失败分支（独立连接，避免污染后续注册状态机）
+	// Sub-scenario A: empty AgentId registration failure branch (separate connection, to avoid polluting the later registration state machine)
 	{
 		se, ce := net.Pipe()
 		ctx, cancel := context.WithCancel(context.Background())
@@ -141,7 +141,7 @@ func TestServeConn_EdgeBranches(t *testing.T) {
 
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
-	// 排水：mux 的响应帧写管道是同步的，无人读会卡住响应写
+	// Drain: mux response-frame writes to the pipe are synchronous; with no reader the response write stalls
 	go func() {
 		buf := make([]byte, 4096)
 		for {
@@ -175,28 +175,28 @@ func TestServeConn_EdgeBranches(t *testing.T) {
 		}
 	}
 
-	// 1. 非法注册（AgentId 为空）：proto 合法但校验失败 → 告警分支（353）
+	// 1. Invalid registration (empty AgentId): proto is valid but validation fails -> warning branch (353)
 	writeFrame(protocol.MsgRegisterRequest, 3,
 		mustProto(t, &agentv1.RegisterRequest{AgentId: "", GameId: "g"}))
 	time.Sleep(80 * time.Millisecond)
 
-	// 2. 正常注册 agent-1（session-old）
+	// 2. Normal registration of agent-1 (session-old)
 	writeFrame(protocol.MsgRegisterRequest, 4,
 		mustProto(t, &agentv1.RegisterRequest{AgentId: "agent-1", GameId: "game-1", Env: "dev"}))
 	waitSession("agent-1", true)
 	_, regCheck := listener.SessionStore().Get("agent-1")
 	require.True(t, regCheck, "edge: register must create session")
 
-	// 3. 已注册后：坏 protobuf 体的 re-register / 心跳 → 各自的 unmarshal
-	//    失败分支（255 / 291），连接不断
+	// 3. After registration: re-register / heartbeat with a bad protobuf body -> their respective
+	//    unmarshal failure branches (255 / 291); the connection stays up
 	writeFrame(protocol.MsgRegisterRequest, 5, []byte{0xff, 0xff, 0xff})
 	writeFrame(protocol.MsgHeartbeatRequest, 6, []byte{0xff, 0xff, 0xff})
 	time.Sleep(80 * time.Millisecond)
 	_, still2 := listener.SessionStore().Get("agent-1")
 	require.True(t, still2, "bad frames must not kill session")
 
-	// 3b. 合法 protobuf 但函数非法（空函数 ID）→ handleRegisterRequest
-	//     失败告警分支（353），会话保持
+	// 3b. Valid protobuf but invalid function (empty function ID) -> handleRegisterRequest
+	//     failure warning branch (353); the session is kept
 	writeFrame(protocol.MsgRegisterRequest, 7, mustProto(t, &agentv1.RegisterRequest{
 		AgentId: "agent-1", GameId: "game-1", Env: "dev",
 		Functions: []*agentv1.FunctionDescriptor{{Id: ""}},
@@ -205,7 +205,7 @@ func TestServeConn_EdgeBranches(t *testing.T) {
 	_, still3 := listener.SessionStore().Get("agent-1")
 	require.True(t, still3, "failed re-register must keep session")
 
-	// 4. 模拟新连接替换：同 agent 注入新 session → 旧连接断开后应走"已被替换"分支
+	// 4. Simulate a new-connection replacement: inject a new session for the same agent -> after the old connection drops, the "already replaced" branch should be taken
 	require.NoError(t, listener.SessionStore().Upsert(&AgentSession{
 		AgentID: "agent-1", GameID: "game-1", Env: "dev", SessionID: "session-new",
 	}))
@@ -218,12 +218,12 @@ func TestServeConn_EdgeBranches(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	// session-new 仍在（旧连接清理不得误删新会话）
+	// session-new is still there (old-connection cleanup must not evict the new session)
 	_, still := listener.SessionStore().Get("agent-1")
 	assert.True(t, still, "old connection cleanup must not evict newer session")
 }
 
-// tcpListenAddress nil 兜底。
+// tcpListenAddress nil fallback.
 func TestTcpListenAddress_NilConfig(t *testing.T) {
 	addr := tcpListenAddress(nil)
 	assert.NotEmpty(t, addr)

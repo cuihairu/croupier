@@ -7,28 +7,28 @@ import (
 	"time"
 )
 
-// DefaultInterval 默认采样频率（30s）：与 configsync 轮询、metrics 上报同档；
-// 配内核默认 fail=3 → 最坏 90s 开窗（健康评审 §13.3 显式默认值）。
+// DefaultInterval default sampling interval (30s): same cadence as configsync polling and metrics reporting;
+// built-in default fail=3 -> worst-case 90s window (explicit default in health review §13.3).
 const DefaultInterval = 30 * time.Second
 
-// 目标声明类型闭集。
+// Closed set of target declaration types.
 const (
 	TargetTypeHTTP     = "http"
 	TargetTypeTCP      = "tcp"
 	TargetTypeICMP     = "icmp"
 	TargetTypeDB       = "db"
-	TargetTypeProtocol = "protocol" // 声明式私有协议（steps）或游戏协议适配器（protocol）
+	TargetTypeProtocol = "protocol" // declarative private protocol (steps) or game protocol adapter (protocol)
 )
 
-// 外部探测目标归属闭集：game = 游戏自有系统，third_party = 外部服务/依赖。
+// Closed set of external probe target categories: game = game-owned systems, third_party = external services/dependencies.
 const (
 	TargetCategoryGame       = "game"
 	TargetCategoryThirdParty = "third_party"
 )
 
-// TargetConfig 探针目标声明（agent 配置 probe.targets[] 元素）：只声明探什么；
-// 语义/失败阈值/故障窗口/打点一律复用本包（一个能力一份实现，核心零外部依赖）。
-// 配置键 lowerCamelCase（http/tcp 域内；db 域用 dsn 等本包契约键）。
+// TargetConfig probe target declaration (an element of the agent's probe.targets[] config): declares only what to probe;
+// semantics/failure thresholds/failure windows/metrics all reuse this package (one implementation per capability, zero external dependencies in the core).
+// Config keys are lowerCamelCase (within the http/tcp domain; the db domain uses contract keys such as dsn).
 type TargetConfig struct {
 	Name             string        `json:"name" yaml:"name"`
 	Type             string        `json:"type" yaml:"type"`                     // http | tcp | db | protocol
@@ -45,19 +45,19 @@ type TargetConfig struct {
 	FailThreshold    int           `json:"failThreshold,omitempty" yaml:"failThreshold,omitempty"`
 	RecoverThreshold int           `json:"recoverThreshold,omitempty" yaml:"recoverThreshold,omitempty"`
 
-	// protocol 类型专属：Steps=声明式私有协议握手（§5.5.1 层 2 零码接入）；
-	// Protocol=已注册游戏协议适配器名（层 3，RegisterGameProtocol），二者互斥。
+	// protocol type only: Steps = declarative private protocol handshake (§5.5.1 layer 2 zero-code onboarding);
+	// Protocol = registered game protocol adapter name (layer 3, RegisterGameProtocol); the two are mutually exclusive.
 	Steps    []StepSpec `json:"steps,omitempty" yaml:"steps,omitempty"`
 	Protocol string     `json:"protocol,omitempty" yaml:"protocol,omitempty"`
 
-	// ProtocolExpected 协议期望声明（§5.5.3 reachable-unverified 的触发位）：
-	// 该目标本应接入协议级探测、当前只落在 http/tcp/db 层——面板据此标注
-	// 「可达≠可用 / 未接入协议探测」灰态。纯声明式意图位、配置事实，
-	// 不参与任何探测行为与窗口判定（只有执行了的 Check 驱动窗口）。
+	// ProtocolExpected protocol expectation declaration (trigger flag for §5.5.3 reachable-unverified):
+	// this target should have protocol-level probing but currently only has http/tcp/db coverage -- the panel uses this
+	// to mark the gray state "reachable != usable / no protocol probe". Pure declarative intent bit, a config fact,
+	// not involved in any probe behavior or window decision (only executed Checks drive windows).
 	ProtocolExpected bool `json:"protocolExpected,omitempty" yaml:"protocolExpected,omitempty"`
 }
 
-// EffectiveInterval 返回生效采样频率：显式值优先，否则全局默认 30s。
+// EffectiveInterval returns the effective sampling interval: the explicit value wins, otherwise the global 30s default.
 func (t TargetConfig) EffectiveInterval() time.Duration {
 	if t.Interval > 0 {
 		return t.Interval
@@ -65,7 +65,7 @@ func (t TargetConfig) EffectiveInterval() time.Duration {
 	return DefaultInterval
 }
 
-// NewChecker 按目标声明构造 Checker（工厂收口在本包——各 agent 不许各写探测装配）。
+// NewChecker builds a Checker from a target declaration (the factory is centralized in this package -- agents must not assemble probes on their own).
 func NewChecker(t TargetConfig) (Checker, error) {
 	if t.Category != TargetCategoryGame && t.Category != TargetCategoryThirdParty {
 		return nil, fmt.Errorf("target %q: targetCategory must be game|third_party", t.Name)
@@ -134,9 +134,9 @@ func NewChecker(t TargetConfig) (Checker, error) {
 	}
 }
 
-// ProbeFromTarget 从目标声明构造 Probe（阈值/语义/间隔取显式值或默认；
-// onWindow/onResult 回调可选——窗口事件与失败明细的上行出口）。
-// process 类型不进工厂：PID 由运行时（supervisor）解析，声明式配置无法表达。
+// ProbeFromTarget builds a Probe from a target declaration (thresholds/semantics/interval use explicit values or defaults;
+// the onWindow/onResult callbacks are optional -- upstream outlets for window events and failure details).
+// The process type is not part of the factory: the PID is resolved at runtime by the supervisor and cannot be expressed in declarative config.
 func ProbeFromTarget(t TargetConfig, scopeGame, scopeEnv string, onWindow WindowListener, onResult ResultListener) (*Probe, error) {
 	chk, err := NewChecker(t)
 	if err != nil {

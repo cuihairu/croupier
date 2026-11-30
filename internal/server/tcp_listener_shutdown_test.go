@@ -1,7 +1,7 @@
-// ARCH-017：TCPListener 停机原语——StopAccepting（不等待活跃会话）/
-// WaitConnections（有界等待）/ Close（全加入）三者拆分的语义验证。
-// 旧实现把「停止接收」与「等待活跃会话结束」耦合在 Close 的 wg.Wait 里，
-// 活跃 Agent 连接（长生命）会让优雅停机死锁住 HTTP 停机与根取消。
+// ARCH-017: TCPListener shutdown primitives - semantic verification of the split between
+// StopAccepting (does not wait for active sessions) / WaitConnections (bounded wait) / Close
+// (join all). The old implementation coupled "stop accepting" with "wait for active sessions" in
+// Close's wg.Wait; a long-lived Agent connection deadlocked HTTP shutdown and the root cancel.
 package server
 
 import (
@@ -24,7 +24,7 @@ func startTestListener(t *testing.T) *TCPListener {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = l.Serve(ctx) }()
 	t.Cleanup(cancel)
-	<-l.serveStarted // 接受循环已运行
+	<-l.serveStarted // accept loop is running
 	return l
 }
 
@@ -45,7 +45,7 @@ func TestTCPListener_StopAcceptingDoesNotWaitActiveConn(t *testing.T) {
 	conn := dialAccepted(t, l)
 	defer conn.Close()
 
-	// StopAccepting 必须在活跃会话仍开着时立即返回（不等待 wg）。
+	// StopAccepting must return immediately while the active session is still open (no wg wait).
 	done := make(chan struct{})
 	go func() { _ = l.StopAccepting(); close(done) }()
 	select {
@@ -53,10 +53,10 @@ func TestTCPListener_StopAcceptingDoesNotWaitActiveConn(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("StopAccepting blocked on an active connection")
 	}
-	// 会话 goroutine 仍存活（连接未关）。
+	// The session goroutine is still alive (connection not closed).
 	require.EqualValues(t, 1, l.ActiveConnections())
 
-	// 关闭连接后会话加入，WaitConnections 随即返回。
+	// After closing the connection the session joins; WaitConnections then returns.
 	_ = conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -70,13 +70,13 @@ func TestTCPListener_WaitConnectionsBounded(t *testing.T) {
 
 	require.NoError(t, l.StopAccepting())
 
-	// 会话仍开：有界等待必须超时返回，不得挂死。
+	// Session still open: the bounded wait must time out, never hang.
 	shortCtx, sc := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer sc()
 	err := l.WaitConnections(shortCtx)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
-	// 连接关闭后，新等待返回 nil。
+	// After the connection closes, a new wait returns nil.
 	_ = conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -87,7 +87,7 @@ func TestTCPListener_CloseStillJoins(t *testing.T) {
 	l := startTestListener(t)
 	conn := dialAccepted(t, l)
 
-	// Close 必须阻塞到连接关闭（全加入语义保持）。
+	// Close must block until the connection closes (join-all semantics kept).
 	closed := make(chan struct{})
 	go func() { _ = l.Close(); close(closed) }()
 	select {
@@ -104,12 +104,12 @@ func TestTCPListener_CloseStillJoins(t *testing.T) {
 	require.EqualValues(t, 0, l.ActiveConnections())
 }
 
-// 未启动 Serve 的 listener：StopAccepting 不得卡在 serveStarted 上。
+// A listener that never ran Serve: StopAccepting must not block on serveStarted.
 func TestTCPListener_StopAcceptingBeforeServe(t *testing.T) {
 	cfg := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
 	l, err := NewTCPListener(cfg, NewAgentSessionStore(), nil, slog.Default())
 	require.NoError(t, err)
 	require.NoError(t, l.StopAccepting())
-	require.NoError(t, l.StopAccepting()) // 幂等
+	require.NoError(t, l.StopAccepting()) // idempotent
 	require.True(t, l.IsClosed())
 }

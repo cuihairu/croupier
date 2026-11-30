@@ -10,34 +10,34 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// 窗口→Alert 生命周期（review §12 R3 / §13.1）。
+// Window -> Alert lifecycle (review §12 R3 / §13.1).
 //
-// 消费 probe.window 事件维护 Alert 行：unavailable → firing（幂等 upsert），
-// recovered → resolved（更新既有行）。alertID 稳定派生（agent+target），
-// 开/合落在同一行——与入站 webhook 的 alertID 唯一键去重语义同构，但生命周期
-// 转换需要「已存在也更新状态」，因此不走 UpsertByAlertID（它去重不更新）。
+// Consumes probe.window events to maintain Alert rows: unavailable -> firing (idempotent upsert),
+// recovered -> resolved (updates the existing row). alertID is derived stably (agent+target),
+// open/close land on the same row -- structurally the same dedup semantics as the inbound webhook's
+// alertID unique key, but a transition needs "update even if present", so it skips UpsertByAlertID (which dedups without updating).
 //
-// 失败明细序列（probe.detail 诊断环）在开窗时随 Alert details 永久落库
-// （§13.1「开窗时最近 N 次序列随 Alert details 永久落库」）：明细面=内存诊断
-// 环（30min 保留），长期留存=Alert 行 details（双通道语义，同既有
-// FileTimeline 口径）。
+// The failure detail sequence (probe.detail diagnostic ring) is persisted permanently with the Alert
+// details when the window opens (§13.1 "the most recent N sequences at window open are persisted with
+// Alert details"): the detail view is the in-memory diagnostic ring (30min retention), long-term retention
+// is the Alert row details (dual-channel semantics, same approach as the existing FileTimeline).
 const (
-	// probeAlertKind 探测告警类型（Alert.Type，可 grep 的闭集标识）。
+	// probeAlertKind probe alert type (Alert.Type, a grep-able closed-set identifier).
 	probeAlertKind = "probe"
-	// probeAlertSource 探测告警来源（Alert.Source）。
+	// probeAlertSource probe alert source (Alert.Source).
 	probeAlertSource = "probe"
-	// probeWindowRecentFailures 随 details 永久落库的最近失败明细条数
-	// （§13.1：最近 N=5 次序列）。
+	// probeWindowRecentFailures number of recent failure details persisted permanently with details
+	// (§13.1: the most recent N=5 sequence).
 	probeWindowRecentFailures = 5
 )
 
-// probeAlertID 探测告警的 alertID 派生（review §12 R3）：agent+target 唯一，
-// 窗口开/合复用同 id——生命周期转换落在同一行。
+// probeAlertID derives the alertID for a probe alert (review §12 R3): unique per agent+target,
+// window open/close reuse the same id -- lifecycle transitions land on the same row.
 func probeAlertID(agentID, target string) string {
 	return "probe:" + agentID + ":" + target
 }
 
-// probeLifecycle 探测窗口事件的 Alert 生命周期消费者。
+// probeLifecycle is the Alert lifecycle consumer for probe window events.
 type probeLifecycle struct {
 	alerts *model.AlertModel
 	sink   *probeEventSink
@@ -51,8 +51,8 @@ func newProbeLifecycle(alerts *model.AlertModel, sink *probeEventSink, logger *s
 	return &probeLifecycle{alerts: alerts, sink: sink, logger: logger}
 }
 
-// onWindow 处理一条 probe.window 事件。alerts 为 nil（未装配）时静默跳过——
-// 诊断环已先行留证，生命周期是消费面不是接收面，缺装配不报错。
+// onWindow handles one probe.window event. When alerts is nil (not wired), it skips silently --
+// the diagnostic ring already captured the evidence; a missing lifecycle wiring is not an error (consumer, not receiver).
 func (l *probeLifecycle) onWindow(ctx context.Context, agentID string, ev *opsv1.AlertEvent) {
 	if l == nil || l.alerts == nil || l.logger == nil {
 		return
@@ -87,9 +87,9 @@ func (l *probeLifecycle) onWindow(ctx context.Context, agentID string, ev *opsv1
 	}
 }
 
-// transitionFiring unavailable → firing：不存在则建；已 resolved 则复活为新事件
-// （status + message + details 刷到最新窗口）；firing 中重放 → 幂等不动（重连
-// 重放不产生重复行）。
+// transitionFiring unavailable -> firing: create if absent; revive as a new event if already resolved
+// (status + message + details refreshed to the latest window); replay while firing -> idempotent no-op
+// (reconnect replays do not produce duplicate rows).
 func (l *probeLifecycle) transitionFiring(ctx context.Context, alertID string, ev *opsv1.AlertEvent, w *opsv1.ProbeWindow, details map[string]interface{}) error {
 	row, err := l.alerts.FindByAlertID(ctx, alertID)
 	if err != nil {
@@ -102,9 +102,9 @@ func (l *probeLifecycle) transitionFiring(ctx context.Context, alertID string, e
 	return l.alerts.UpdateLifecycle(ctx, row.AlertID, "firing", probeWindowMessage(w, "firing"), details)
 }
 
-// transitionResolved recovered → resolved：不存在（server 重启错过了开窗事件）
-// 也落 resolved 行——事实优先，不丢闭窗事实；firing → resolved 转换并刷
-// message + details（resolved 行自带完整窗口+明细序列，排障自包含）。
+// transitionResolved recovered -> resolved: when absent (the server restarted and missed the window-open
+// event) a resolved row is still written -- facts win, the window-close fact is not lost; firing -> resolved also refreshes
+// message + details (the resolved row carries the full window + detail sequence, making troubleshooting self-contained).
 func (l *probeLifecycle) transitionResolved(ctx context.Context, alertID string, ev *opsv1.AlertEvent, w *opsv1.ProbeWindow, details map[string]interface{}) error {
 	row, err := l.alerts.FindByAlertID(ctx, alertID)
 	if err != nil {
@@ -117,8 +117,8 @@ func (l *probeLifecycle) transitionResolved(ctx context.Context, alertID string,
 	return l.alerts.UpdateLifecycle(ctx, row.AlertID, "resolved", probeWindowMessage(w, "resolved"), details)
 }
 
-// newProbeWindowAlert 组装探测窗口告警行。scope 打戳取事件载荷（与 capture
-// 告警同口径：载荷自带 game/env，空 = 平台级）。
+// newProbeWindowAlert assembles a probe window alert row. Scope stamping takes the event payload
+// (same approach as capture alerts: the payload carries game/env; empty = platform level).
 func newProbeWindowAlert(alertID string, ev *opsv1.AlertEvent, w *opsv1.ProbeWindow, details map[string]interface{}, status string) *model.Alert {
 	return &model.Alert{
 		AlertID:   alertID,
@@ -129,15 +129,15 @@ func newProbeWindowAlert(alertID string, ev *opsv1.AlertEvent, w *opsv1.ProbeWin
 		Status:    status,
 		Details:   details,
 		CreatedBy: "probe",
-		// 4862：scope 打戳来自事件载荷（agent 侧注册会话与 payload 一致）。
-		// 空 = 平台级告警（全局可见）。
+		// 4862: scope stamping comes from the event payload (the agent-side registered session matches the payload).
+		// Empty = platform-level alert (globally visible).
 		GameID: ev.GetGameId(),
 		Env:    ev.GetEnv(),
 	}
 }
 
-// probeWindowMessage 窗口告警文案：中文（同 evaluator/notify 服务端生成告警
-// 的语言口径），状态与持续时长进文案，明细进 details。
+// probeWindowMessage builds the window alert text: Chinese (same language convention as
+// evaluator/notify server-generated alerts); status and duration go into the text, details go into details.
 func probeWindowMessage(w *opsv1.ProbeWindow, status string) string {
 	target := w.GetTarget()
 	switch status {
@@ -148,7 +148,7 @@ func probeWindowMessage(w *opsv1.ProbeWindow, status string) string {
 	}
 }
 
-// buildDetails 组装 Alert details：窗口本体字段 + 最近 N 次失败明细。
+// buildDetails assembles the Alert details: the window's own fields plus the most recent N failure details.
 func (l *probeLifecycle) buildDetails(agentID string, ev *opsv1.AlertEvent) map[string]interface{} {
 	w := ev.GetWindow()
 	details := map[string]interface{}{
@@ -171,9 +171,9 @@ func (l *probeLifecycle) buildDetails(agentID string, ev *opsv1.AlertEvent) map[
 	return details
 }
 
-// recentFailures 取本窗口内最近 N 条失败明细（时间正序）。过滤口径：
-// kind=probe.detail + target 匹配 + at >= 窗口起点（只看本窗口，历史窗口的
-// 明细不串台）。
+// recentFailures returns the most recent N failure details within this window (in time order). Filter criteria:
+// kind=probe.detail + matching target + at >= window start (only this window; details from
+// historical windows do not leak in).
 func (l *probeLifecycle) recentFailures(agentID, target string, startTs int64) []map[string]interface{} {
 	if l == nil || l.sink == nil {
 		return nil

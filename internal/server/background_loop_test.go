@@ -1,11 +1,11 @@
 package server
 
-// 覆盖目标：pruneOldMetrics/cleanupLoop 的 ticker.C 调度分支（此前仅覆盖
-// ctx.Done 退出分支）。手法：backgroundLoopInterval 是包级变量，测试注入
-// 5ms 短间隔；cleanupLoop 用 mock loader 的 DeleteExpired 原子计数观察触发；
-// pruneOldMetrics 用挂 sqlite 的 MetricsStore 观察一条 2 小时前的
-// AgentMetricsHistory 行被 Prune(time.Hour) 的 DB 分支删除。
-// 轮询窗口 2s 远大于 5ms 间隔，不构成时序敏感断言。
+// Coverage target: the ticker.C scheduling branches of pruneOldMetrics/cleanupLoop (previously only
+// the ctx.Done exit branch was covered). Approach: backgroundLoopInterval is a package-level variable,
+// tests inject a short 5ms interval; cleanupLoop uses the mock loader's DeleteExpired atomic counter
+// to observe firing; pruneOldMetrics uses a MetricsStore backed by sqlite to observe a two-hour-old
+// AgentMetricsHistory row deleted by the Prune(time.Hour) DB branch.
+// The 2s polling window is far larger than the 5ms interval, so there is no timing-sensitive assertion.
 
 import (
 	"context"
@@ -40,7 +40,7 @@ func waitLoopCond(t *testing.T, cond func() bool) {
 	t.Fatal("loop tick condition not met within 2s")
 }
 
-// cleanupLoop：ticker 触发后 runSessionCleanup 调 DeleteExpired。
+// cleanupLoop: after the ticker fires, runSessionCleanup calls DeleteExpired.
 func TestControlService_CleanupLoop_TickFires(t *testing.T) {
 	withShortLoopInterval(t)
 	loader := &mockAgentSessionLoader{}
@@ -62,8 +62,8 @@ func TestControlService_CleanupLoop_TickFires(t *testing.T) {
 	}
 }
 
-// pruneOldMetrics：ticker 触发后 pruneMetricsOnce → MetricsStore.Prune(1h)
-// 删除 sqlite 中 2 小时前的历史行。
+// pruneOldMetrics: after the ticker fires, pruneMetricsOnce -> MetricsStore.Prune(1h)
+// deletes the two-hour-old history row in sqlite.
 func TestControlService_PruneOldMetrics_TickFires(t *testing.T) {
 	withShortLoopInterval(t)
 	svc := newTestControlService()
@@ -102,10 +102,10 @@ func TestControlService_PruneOldMetrics_TickFires(t *testing.T) {
 	}
 }
 
-// contractRemovalSweepLoop：ticker 触发后 runContractRemovalSweep →
-// registry.SweepExpiredContractRemovals 转发到契约服务的清扫入口。
-// sweepContractService 是 registry.Store 契约物化接口的桩，原子计数
-// 观察触发（循环 goroutine 并发读写，与 mockAgentSessionLoader 同手法）。
+// contractRemovalSweepLoop: after the ticker fires, runContractRemovalSweep ->
+// registry.SweepExpiredContractRemovals forwards to the contract service's sweep entry.
+// sweepContractService is a stub of the registry.Store contract materialization interface, observing
+// firing via an atomic counter (concurrent access from the loop goroutine, same approach as mockAgentSessionLoader).
 type sweepContractService struct {
 	called int32
 }

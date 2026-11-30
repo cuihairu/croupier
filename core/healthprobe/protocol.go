@@ -14,26 +14,26 @@ import (
 	"time"
 )
 
-// 协议适配骨架（agent-health-recovery-review §5.5 层 2）：声明式多步交互运行时。
-// 职责=连接生命周期、步骤推进、阶段标记、期望匹配、结果语义、传输层重试；
-// 游戏协议知识一律不进此层（每游戏一份适配器=层 3，见 games/ 与 RegisterGameProtocol）。
+// Protocol adaptation skeleton (agent-health-recovery-review §5.5 layer 2): declarative multi-step interaction runtime.
+// Responsibilities = connection lifecycle, step advancement, phase markers, expectation matching, result semantics, transport-layer retry;
+// game protocol knowledge never enters this layer (one adapter per game = layer 3, see games/ and RegisterGameProtocol).
 //
-// 内核是唯一失败计数权威：ProtocolChecker 只实现 Checker 契约，失败阈值/防抖/
-// 窗口/上行全部复用 Probe，骨架不得自持计数器或状态机。
+// The kernel is the single failure-counting authority: ProtocolChecker only implements the Checker contract; failure threshold/debounce/
+// window/uplink are all reused from Probe; the skeleton must not hold its own counter or state machine.
 const (
-	// DefaultStepTimeout 单步默认超时（§5.5.1：Timeout<=0 用默认 5s）。
+	// DefaultStepTimeout default per-step timeout (§5.5.1: Timeout<=0 uses the default 5s).
 	DefaultStepTimeout = 5 * time.Second
-	// DefaultDialTimeout 建连默认超时（对齐 TCP 目标工厂默认 2s）。
+	// DefaultDialTimeout default dial timeout (aligned with the TCP target factory default of 2s).
 	DefaultDialTimeout = 2 * time.Second
 )
 
-// StepExpect 步骤期望：字节级匹配，三形态覆盖静态私有协议握手（§5.5.1 契约）。
-// 指定多个形态时全部须满足（AND）。加密、压缩、挑战-响应表达不了 → 升级层 3
-// 代码适配，骨架不塞加密原语。
+// StepExpect step expectation: byte-level matching; three forms cover static private protocol handshakes (§5.5.1 contract).
+// When multiple forms are specified, all must match (AND). Encryption, compression, challenge-response cannot be
+// expressed -> upgrade to a layer 3 code adapter; the skeleton does not embed crypto primitives.
 //
-// 字节字段双形态：Contains/Prefix 给程序构造用；配置面（YAML/JSON）用
-// containsHex/prefixHex 十六进制串（[]byte 的 yaml 缺省编码是 base64，对
-// 写握手魔数的运维不友好），工厂归一到字节字段，双写报错。
+// Byte fields have two forms: Contains/Prefix for programmatic construction; the config surface (YAML/JSON)
+// uses containsHex/prefixHex hex strings (yaml's default encoding for []byte is base64, unfriendly to
+// operators writing handshake magic numbers); the factory normalizes into byte fields, double-write is an error.
 type StepExpect struct {
 	Contains    []byte `json:"contains,omitempty" yaml:"contains,omitempty"`
 	Prefix      []byte `json:"prefix,omitempty" yaml:"prefix,omitempty"`
@@ -42,36 +42,36 @@ type StepExpect struct {
 	Regexp      string `json:"regexp,omitempty" yaml:"regexp,omitempty"`
 }
 
-// StepSpec 单步：发什么、等什么、等多久。Name=阶段标记（进 Result.Details
-// 与 LastReason）；Send 留空=纯等待（只收不发）；Expect 留空=任意响应即通过。
-// Send/SendHex 双形态同 StepExpect（配置面用 sendHex）。
+// StepSpec one step: what to send, what to wait for, how long to wait. Name = phase marker (goes into
+// Result.Details and LastReason); Send empty = pure wait (receive only); Expect empty = any response passes.
+// Send/SendHex dual forms same as StepExpect (config surface uses sendHex).
 type StepSpec struct {
 	Name    string        `json:"name,omitempty" yaml:"name,omitempty"`
 	Send    []byte        `json:"send,omitempty" yaml:"send,omitempty"`
 	SendHex string        `json:"sendHex,omitempty" yaml:"sendHex,omitempty"`
 	Expect  StepExpect    `json:"expect,omitempty" yaml:"expect,omitempty"`
-	Timeout time.Duration `json:"timeout,omitempty" yaml:"timeout,omitempty"` // <=0 用 DefaultStepTimeout
+	Timeout time.Duration `json:"timeout,omitempty" yaml:"timeout,omitempty"` // <=0 uses DefaultStepTimeout
 }
 
-// ProtocolChecker 骨架本体：实现 Checker——一次 Check=新建连接、走完步骤、
-// 关连接（规则 1：不跨 Check 复用会话，无状态）。错误串携带阶段标记
-// （protocol failed at step 2 (login): ...）落 Window.LastReason；阶段标记
-// 同时以 Details（Detailing）出口：phase=login、step=2/5、reconnect=1。
+// ProtocolChecker skeleton body: implements Checker — one Check = new connection, run all steps,
+// close connection (rule 1: no session reuse across Checks, stateless). Error strings carry the
+// phase marker (protocol failed at step 2 (login): ...) into Window.LastReason; the phase marker
+// is also exported via Details (Detailing): phase=login, step=2/5, reconnect=1.
 type ProtocolChecker struct {
-	Address     string // host:port（L2 v1 仅 TCP；HTTP 归 HTTPChecker）
+	Address     string // host:port (L2 v1 TCP only; HTTP goes to HTTPChecker)
 	Steps       []StepSpec
-	DialTimeout time.Duration // 建连超时；<=0 用 DefaultDialTimeout（配置侧取 target.timeout）
+	DialTimeout time.Duration // dial timeout; <=0 uses DefaultDialTimeout (config side takes target.timeout)
 
-	// dialer 可选注入（测试用；生产 nil）。骨架只提供 dialer 注入——注入的
-	// net.Conn 已可完全控制读写行为，无需另设 Reader 注入口。
+	// dialer optional injection (for tests; nil in production). The skeleton only offers dialer injection — an
+	// injected net.Conn already gives full control over read/write behavior, no separate Reader injection point.
 	dialer func(ctx context.Context, network, addr string) (net.Conn, error)
 
 	mu      sync.Mutex
-	lastRun map[string]string // 最近一次 Check 的明细（Details 出口）
+	lastRun map[string]string // details of the most recent Check (Details outlet)
 }
 
-// NewProtocolChecker 构造声明式协议探测；步骤名、十六进制配置字段与正则在
-// 构造期校验（配置 fail-fast，坏配置不留到探测期反复报）。
+// NewProtocolChecker constructs a declarative protocol probe; step names, hex config fields and regexps
+// are validated at construction (config fail-fast, bad config is not left to fail repeatedly during probing).
 func NewProtocolChecker(address string, steps []StepSpec, dialTimeout time.Duration) (*ProtocolChecker, error) {
 	if strings.TrimSpace(address) == "" {
 		return nil, fmt.Errorf("protocol checker: address required")
@@ -90,8 +90,8 @@ func NewProtocolChecker(address string, steps []StepSpec, dialTimeout time.Durat
 	return &ProtocolChecker{Address: address, Steps: normalized, DialTimeout: dialTimeout}, nil
 }
 
-// normalizeStepSpec 归一单步：hex 配置字段解码进字节字段（双写报错），步骤名
-// 与正则校验。构造期一次性完成，探测路径零解析开销。
+// normalizeStepSpec normalizes one step: hex config fields are decoded into byte fields (double-write
+// is an error), step name and regexp validated. Done once at construction, zero parsing cost on the probe path.
 func normalizeStepSpec(s StepSpec) (StepSpec, error) {
 	if strings.TrimSpace(s.Name) == "" {
 		return s, fmt.Errorf("name required (phase marker)")
@@ -135,7 +135,7 @@ func normalizeStepSpec(s StepSpec) (StepSpec, error) {
 	return s, nil
 }
 
-// Check implements Checker：新建连接→逐步 Send/收→匹配→关连接。
+// Check implements Checker: new connection -> step-by-step send/receive -> match -> close connection.
 func (c *ProtocolChecker) Check(ctx context.Context) error {
 	details := map[string]string{"probeType": "protocol", "address": c.Address}
 	defer func() {
@@ -144,7 +144,7 @@ func (c *ProtocolChecker) Check(ctx context.Context) error {
 		c.mu.Unlock()
 	}()
 
-	// 规则 4：传输层重试仅限建连阶段瞬时错误（此刻未发出任何字节）单次重试。
+	// Rule 4: transport-layer retry is limited to a single retry for transient errors during dial (no bytes sent yet).
 	conn, retried, dialErr := c.dial(ctx)
 	if retried {
 		details["reconnect"] = "1"
@@ -161,8 +161,8 @@ func (c *ProtocolChecker) Check(ctx context.Context) error {
 			stepTimeout = DefaultStepTimeout
 		}
 		if err := c.runStep(ctx, conn, step, stepTimeout); err != nil {
-			// 规则 2/3：阶段标记进错误串（→LastReason）与 Details。握手半途
-			// 不重试（非幂等：登录半状态），失败即整次 Check 失败。
+			// Rules 2/3: phase marker goes into the error string (-> LastReason) and Details. No retry
+			// mid-handshake (non-idempotent: half-login state); failure fails the whole Check.
 			details["phase"] = step.Name
 			details["step"] = fmt.Sprintf("%d/%d", i+1, len(c.Steps))
 			return fmt.Errorf("protocol failed at step %d (%s): %w", i+1, step.Name, err)
@@ -173,9 +173,9 @@ func (c *ProtocolChecker) Check(ctx context.Context) error {
 	return nil
 }
 
-// Details implements Detailing：最近一次 Check 的阶段标记明细（ProbeOnce 探测
-// 到即写 Result.Details，随后随失败明细上行）。从未执行过 Check 时只含探测
-// 配置面（无 phase）。
+// Details implements Detailing: phase marker details of the most recent Check (ProbeOnce writes
+// to Result.Details as soon as detected, then uplinks with failure details). Before any Check,
+// only the probe config surface is present (no phase).
 func (c *ProtocolChecker) Details() map[string]string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -186,8 +186,8 @@ func (c *ProtocolChecker) Details() map[string]string {
 	return out
 }
 
-// dial 建连：瞬时失败单次重试（规则 4）。retried=true 表示重试过（成功与否），
-// 调用方记 reconnect=1；err 为最终失败原因（重试过则取重试那次）。
+// dial connects: single retry on transient failure (rule 4). retried=true means a retry happened
+// (success or not); caller records reconnect=1; err is the final failure reason (from the retry if retried).
 func (c *ProtocolChecker) dial(ctx context.Context) (net.Conn, bool, error) {
 	dial := c.dialer
 	if dial == nil {
@@ -199,7 +199,7 @@ func (c *ProtocolChecker) dial(ctx context.Context) (net.Conn, bool, error) {
 		return conn, false, nil
 	}
 	if ctx.Err() != nil {
-		return nil, false, err // 上层取消不算瞬时错误，重试只会放大取消延迟
+		return nil, false, err // caller cancellation is not a transient error; retry would only increase cancel latency
 	}
 	conn, err = dial(ctx, "tcp", c.Address)
 	if err != nil {
@@ -215,14 +215,14 @@ func (c *ProtocolChecker) dialTimeout() time.Duration {
 	return DefaultDialTimeout
 }
 
-// runStep 执行单步：Send（若有）→ 流式收包直到匹配或超时/EOF。
-// 期望匹配只做字节级（规则 5）：Contains/Prefix/Regexp 全缓冲判定，指定多个
-// 形态时 AND。期望留空=收到 ≥1 字节即通过。每步读缓冲独立（上一步残余字节
-// 不跨步携带——一步多包的协议属层 3 适配范畴）。
+// runStep executes one step: Send (if any) -> stream reads until match or timeout/EOF.
+// Expectation matching is byte-level only (rule 5): Contains/Prefix/Regexp judged over the
+// full buffer, AND when multiple forms are given. Empty expectation = any >=1 byte received passes.
+// Each step's read buffer is independent (leftover bytes do not carry across steps — multi-packet protocols are layer 3).
 func (c *ProtocolChecker) runStep(ctx context.Context, conn net.Conn, step StepSpec, stepTimeout time.Duration) error {
 	deadline := time.Now().Add(stepTimeout)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d // 上层 ctx 更早到期时以更紧者为准
+		deadline = d // tighter of the two wins when the caller ctx expires earlier
 	}
 	if err := conn.SetDeadline(deadline); err != nil {
 		return fmt.Errorf("set deadline: %w", err)
@@ -247,7 +247,7 @@ func (c *ProtocolChecker) runStep(ctx context.Context, conn net.Conn, step StepS
 			}
 		}
 		if rerr != nil {
-			// 超时/EOF 都是终态：无法再收到更多字节，按收到的现场报。
+			// timeout/EOF are both terminal: no more bytes can arrive, report the current buffer state.
 			if isTimeoutErr(rerr) {
 				if len(buf) == 0 {
 					return fmt.Errorf("timeout waiting for response")
@@ -265,7 +265,7 @@ func (c *ProtocolChecker) runStep(ctx context.Context, conn net.Conn, step StepS
 	}
 }
 
-// stepMatcher 返回全缓冲判定函数；Regexp 非法在探测期报（构造期已拦截配置路径）。
+// stepMatcher returns a full-buffer matcher function; an invalid regexp fails at probe time (config path already rejected at construction).
 func newStepMatcher(e StepExpect) (func([]byte) bool, error) {
 	var re *regexp.Regexp
 	if e.Regexp != "" {
@@ -285,19 +285,19 @@ func newStepMatcher(e StepExpect) (func([]byte) bool, error) {
 		if re != nil && !re.Match(buf) {
 			return false
 		}
-		// 全形态为空=任意响应即通过（buf 非空由调用方保证）。
+		// All forms empty = any response passes (caller guarantees buf is non-empty).
 		return true
 	}, nil
 }
 
-// isTimeoutErr 判定读超时：net.Error 且 Timeout()=true（os.ErrDeadlineExceeded
-// 经 deadline 触发的读失败也实现该接口，统一走接口判定而非错误串匹配）。
+// isTimeoutErr detects read timeout: net.Error with Timeout()=true (read failures triggered
+// via deadline by os.ErrDeadlineExceeded also implement that interface; unified interface check instead of error string matching).
 func isTimeoutErr(err error) bool {
 	var ne net.Error
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-// clipBytes 诊断串里最多带 64 字节现场，防止大响应刷爆 LastReason。
+// clipBytes keeps at most 64 bytes of evidence in diagnostics, preventing large responses from flooding LastReason.
 func clipBytes(buf []byte) []byte {
 	if len(buf) > 64 {
 		return buf[:64]
@@ -305,8 +305,8 @@ func clipBytes(buf []byte) []byte {
 	return buf
 }
 
-// GameProtocolMaker 游戏协议适配器构造器（层 3 接入点）：从目标声明构造
-// Checker。适配器包在 init() 里注册，装配侧 blank import（db driver 先例）。
+// GameProtocolMaker game protocol adapter constructor (layer 3 entry point): builds
+// a Checker from a target declaration. Adapter packages register in init(); assembly side blank-imports (db driver precedent).
 type GameProtocolMaker func(t TargetConfig) (Checker, error)
 
 var (
@@ -314,9 +314,9 @@ var (
 	gameProtocolMakers = map[string]GameProtocolMaker{}
 )
 
-// RegisterGameProtocol 注册游戏协议适配器（层 3 接入点）。重复注册=装配错误，
-// 直接 panic（database/sql driver 注册同口径）。panic-ok: init 期
-// 注册不变量（CR-FIX-22 豁免清单）。
+// RegisterGameProtocol registers a game protocol adapter (layer 3 entry point). Duplicate registration
+// = assembly error, panic directly (same policy as database/sql driver registration). panic-ok: init-time
+// registration invariant (CR-FIX-22 exemption list).
 func RegisterGameProtocol(name string, maker GameProtocolMaker) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
@@ -328,14 +328,14 @@ func RegisterGameProtocol(name string, maker GameProtocolMaker) {
 	gameProtocolMu.Lock()
 	defer gameProtocolMu.Unlock()
 	if _, dup := gameProtocolMakers[name]; dup {
-		// panic-ok: 重复注册=装配错误，database/sql driver 注册同口径
-		//（CR-FIX-22 豁免清单）。
+		// panic-ok: duplicate registration = assembly error, same policy as database/sql driver
+		// registration (CR-FIX-22 exemption list).
 		panic("healthprobe: RegisterGameProtocol called twice for " + name)
 	}
 	gameProtocolMakers[name] = maker
 }
 
-// RegisteredGameProtocols 返回已注册的游戏协议名（诊断用）。
+// RegisteredGameProtocols returns the registered game protocol names (for diagnostics).
 func RegisteredGameProtocols() []string {
 	gameProtocolMu.RLock()
 	defer gameProtocolMu.RUnlock()

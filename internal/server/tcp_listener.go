@@ -38,20 +38,20 @@ type TCPListenerConfig struct {
 	RecvTimeout time.Duration
 	SendTimeout time.Duration
 
-	// RequireAuth 收紧 agent 注册凭据（AUD-040）：true 时监听面必须处于 mTLS
-	// 状态（CAFile 配置 + 非 Insecure），否则 NewTCPListener 拒绝启动（fail-
-	// closed）；注册时还要求对端携带已校验的客户端证书身份。缺省 false =
-	// 兼容存量部署（insecure 仍可启动，但启动日志 WARN 提示未加固）。
+	// RequireAuth tightens agent registration credentials (AUD-040): when true the
+	// listener must be in mTLS state (CAFile configured + not Insecure), otherwise
+	// NewTCPListener refuses to start (fail-closed); registration also requires the
+	// peer to present a verified client certificate identity. Default false = compatible with existing deployments (insecure can still start, with a WARN in the startup log that it is not hardened).
 	RequireAuth bool
 
-	// AllowedGameEnvs 是 agent 注册可声明的作用域白名单（AUD-040 game/env
-	// 授权）：非空时注册声明的 (game_id, env) 必须命中，否则拒绝；空 = 不限制
-	// （兼容存量，授权细粒度化登记为后续）。按 (GameID, Env) 精确匹配。
+	// AllowedGameEnvs is the scope whitelist an agent may declare at registration
+	// (AUD-040 game/env authorization): when non-empty the declared (game_id, env)
+	// must hit it or registration is rejected; empty = unrestricted (legacy-compatible, finer-grained authorization deferred). Exact match on (GameID, Env).
 	AllowedGameEnvs []GameEnvScope
 }
 
-// GameEnvScope 是 agent 注册声明作用域白名单条目（AUD-040）。运行时值，
-// 不做 YAML/JSON 解码（解码面在 config.ControlConfig.allowedGameEnvs）。
+// GameEnvScope is one entry of the agent registration scope whitelist (AUD-040).
+// Runtime value only, no YAML/JSON decoding (decoding lives in config.ControlConfig.allowedGameEnvs).
 type GameEnvScope struct {
 	GameID string
 	Env    string
@@ -68,16 +68,16 @@ type TCPListener struct {
 	config       *TCPListenerConfig
 	listener     net.Listener
 	sessionStore *AgentSessionStore
-	// clusterHooks 集群归属钩子（断连释放归属；nil = 未启用）。
+	// clusterHooks cluster ownership hooks (released on disconnect; nil = disabled).
 	clusterHooks interface {
 		OnAgentDisconnected(ctx context.Context, agentID string)
 	}
-	// agentDisconnectReaper（ARCH-014 D3）：agent 会话被移除时收敛该 agent 的
-	// 非终态 task_runs 到 unknown。nil = 未装配（任务行不被收割）。装配期由
-	// cmd/server 注入具体 task store 的闭包。
+	// agentDisconnectReaper (ARCH-014 D3): reaps the agent's non-terminal task_runs
+	// to unknown when its session is removed. nil = not wired (task rows are not
+	// reaped). cmd/server injects the closure over the concrete task store at assembly time.
 	agentDisconnectReaper func(ctx context.Context, agentID string) error
-	// devopsSessions devops 会话中继运营面（AGENT-002）：会话被真正移除时
-	// 收束该 agent 的全部代理会话（控制面丢失 = 会话面关闭）。nil = 未装配。
+	// devopsSessions devops session-relay operations surface (AGENT-002): when a
+	// session is truly removed it closes all proxy sessions of the agent (control plane lost = session plane closed). nil = not wired.
 	devopsSessions *devopssessions.Hub
 	registry       *reg.Store
 	handler        *ControlService // control-plane service
@@ -159,10 +159,10 @@ func NewTCPListener(config *TCPListenerConfig, sessionStore *AgentSessionStore, 
 		registry = reg.NewStore()
 	}
 
-	// AUD-040：RequireAuth 是显式加固开关（insecure 默认值收紧，兼容存量部署）。
-	// 置位后监听面必须处于 mTLS（CAFile 配置 + 非明文），否则 fail-closed 拒绝
-	// 启动——不允许「声称要鉴权却跑明文/服务端证书-only」。未置位时明文/无
-	// 客户端证书校验仍可启动（兼容存量），但 WARN 提示该缺口（生产应加固）。
+	// AUD-040: RequireAuth is an explicit hardening switch (tightens the insecure
+	// default; existing deployments stay compatible). When set, the listener must
+	// be in mTLS (CAFile configured + not plaintext), otherwise fail-closed refuses
+	// to start -- "claims to authenticate but runs plaintext / server-cert-only" is not allowed. When unset, plaintext / no client-certificate verification can still start (legacy-compatible), with a WARN flagging the gap (production should harden).
 	if config.RequireAuth {
 		if config.Insecure || config.CAFile == "" {
 			return nil, fmt.Errorf("control listener RequireAuth=true requires mTLS (CAFile configured and Insecure=false); refusing to start unauthenticated listener")
@@ -248,11 +248,11 @@ func (l *TCPListener) serveConn(ctx context.Context, conn net.Conn) {
 		SendTimeout: l.config.SendTimeout,
 	}
 
-	// AUD-040：tls.Listener 的握手惰性发生在首次读写，而 accept 后的
-	// ConnectionState 尚未产出对端证书——身份必须在注册门禁读取前确定，
-	// 这里显式提前完成握手（失败即断开，客户端证书校验失败以 TLS alert
-	// 呈现，而非在连接深处误报成注册错误）。握手受 deadline 约束：对端
-	// 卡在握手阶段时在此期限内断开，不悬挂 goroutine。
+	// AUD-040: tls.Listener defers the handshake to the first read/write, so right
+	// after Accept the ConnectionState has not produced the peer certificate yet --
+	// identity must be settled before the registration gate reads it, so the
+	// handshake is completed explicitly here (on failure the connection is dropped;
+	// a client-certificate verification failure surfaces as a TLS alert, not as a misreported registration error deep inside the connection). The handshake is deadline-bounded: a peer stuck in the handshake phase is disconnected within this budget and no goroutine hangs.
 	if tlsConn, ok := conn.(*tls.Conn); ok {
 		handshakeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		err := tlsConn.HandshakeContext(handshakeCtx)
@@ -271,8 +271,8 @@ func (l *TCPListener) serveConn(ctx context.Context, conn net.Conn) {
 		registered: false,
 		agentID:    "",
 		sessionID:  "",
-		// AUD-040：对端 mTLS 身份（握手已完成，State.PeerCertificates 非空），
-		// 注册门禁据此判断连接是否携带已校验客户端证书。
+		// AUD-040: peer mTLS identity (handshake already done, State.PeerCertificates non-empty);
+		// the registration gate uses it to decide whether the connection carries a verified client certificate.
 		peerIdentity: peerIdentityFromConn(conn),
 	}
 
@@ -298,10 +298,10 @@ func (l *TCPListener) serveConn(ctx context.Context, conn net.Conn) {
 			l.logger.Info("Agent session removed on disconnect",
 				"agent_id", handler.agentID,
 				"session_id", handler.sessionID)
-			// 同步清 registry 内存条目（函数视图/lb/broadcast 候选即时
-			// 真实化——此前僵尸滞留到 ExpireAt 24h）。notAfter 校验挡住
-			// 「断连瞬间重连注册已覆盖 registry」的竞态：新注册的
-			// LastSeen 必然晚于断连时刻。
+			// Clear the registry's in-memory entry synchronously (function view / lb /
+			// broadcast candidates become real immediately -- zombies previously
+			// lingered until ExpireAt 24h). The notAfter check blocks the race where a
+			// reconnect re-register already overwrote the registry: the new registration's LastSeen is necessarily later than the disconnect time.
 			if l.registry != nil && l.registry.RemoveAgentIfStale(handler.agentID, disconnectedAt) {
 				l.logger.Info("Removed registry session on disconnect",
 					"agent_id", handler.agentID)
@@ -309,17 +309,17 @@ func (l *TCPListener) serveConn(ctx context.Context, conn net.Conn) {
 			if l.clusterHooks != nil {
 				l.clusterHooks.OnAgentDisconnected(context.Background(), handler.agentID)
 			}
-			// ARCH-014 D3：会话被真正移除后收敛该 agent 的非终态任务到
-			// unknown（执行状态未确立，不得自动重跑）。收割失败仅记日志：
-			// 断连清理不得阻断会话移除。
+			// ARCH-014 D3: after the session is truly removed, converge the agent's
+			// non-terminal tasks to unknown (execution state is not established, so no
+			// automatic retry). Reap failures are logged only: disconnect cleanup must not block session removal.
 			if l.agentDisconnectReaper != nil {
 				if err := l.agentDisconnectReaper(context.Background(), handler.agentID); err != nil {
 					l.logger.Warn("task reap on agent disconnect failed",
 						"agent_id", handler.agentID, "error", err)
 				}
 			}
-			// AGENT-002：控制面丢失 = 会话面关闭——收束该 agent 的全部代理
-			// 会话（与 agent 侧 OnConnClosed 对称；重连后面板须重新开会话）。
+			// AGENT-002: control plane lost = session plane closed -- close all proxy
+			// sessions of the agent (symmetric with the agent-side OnConnClosed; the UI must reopen sessions after reconnect).
 			if l.devopsSessions != nil {
 				l.devopsSessions.CloseAgentSessions(handler.agentID, "agent disconnected")
 			}
@@ -331,22 +331,22 @@ func (l *TCPListener) serveConn(ctx context.Context, conn net.Conn) {
 	}
 }
 
-// SetClusterHooks 注入集群归属钩子（装配期调用）。
+// SetClusterHooks injects cluster ownership hooks (called at assembly time).
 func (l *TCPListener) SetClusterHooks(h interface {
 	OnAgentDisconnected(ctx context.Context, agentID string)
 }) {
 	l.clusterHooks = h
 }
 
-// SetAgentDisconnectReaper 注入 agent 断连任务收割回调（ARCH-014 D3）。装配
-// 期由 cmd/server 绑定 task store 的 ReapAgentNonTerminal 闭包；nil 或零值
-// 关闭收割。
+// SetAgentDisconnectReaper injects the agent-disconnect task reaper callback
+// (ARCH-014 D3). At assembly time cmd/server binds the task store's
+// ReapAgentNonTerminal closure; nil or zero value disables reaping.
 func (l *TCPListener) SetAgentDisconnectReaper(reap func(ctx context.Context, agentID string) error) {
 	l.agentDisconnectReaper = reap
 }
 
-// SetDevopsSessions 注入 devops 会话中继运营面（AGENT-002）。会话被真正
-// 移除（非重连替换竞态）时收束该 agent 的全部代理会话。
+// SetDevopsSessions injects the devops session-relay operations surface (AGENT-002).
+// When a session is truly removed (not a reconnect-replacement race), it closes all proxy sessions of that agent.
 func (l *TCPListener) SetDevopsSessions(h *devopssessions.Hub) {
 	l.devopsSessions = h
 }
@@ -445,9 +445,9 @@ type agentSessionHandler struct {
 	registered bool
 	agentID    string
 	sessionID  string // assigned on successful registration
-	// peerIdentity 是本次连接对端经 TLS 校验的客户端证书身份（AUD-040）：
-	// 空 = 明文连接或未配置 CA（无 mTLS 身份）。RequireAuth=true 时注册必须
-	// 非空（服务端启动已保证监听面处于 mTLS，此为注册级二次防线）。
+	// peerIdentity is this connection's TLS-verified client certificate identity
+	// (AUD-040): empty = plaintext connection or no CA configured (no mTLS identity).
+	// With RequireAuth=true registration requires it to be non-empty (server startup already guarantees the listener is in mTLS; this is a second line of defense at the registration level).
 	peerIdentity string
 }
 
@@ -535,14 +535,14 @@ func (h *agentSessionHandler) validateHeartbeatAgentID(body []byte) error {
 	return nil
 }
 
-// validateRegisterAuthorization 是 AUD-040 的注册凭据与作用域门禁（注册成功即
-// 绑定连接、scope 与函数表，门禁必须在物化会话之前拒绝）：
-//   - RequireAuth=true（insecure 默认值收紧后的显式加固）：要求本次连接携带经
-//     TLS 校验的客户端证书身份；明文或无客户端证书的连接拒绝注册。启动期
-//     NewTCPListener 已保证 RequireAuth 时监听面处于 mTLS（否则拒绝启动），
-//     此处为注册级二次防线。
-//   - AllowedGameEnvs 非空：注册声明的 (game_id, env) 必须命中白名单，否则拒绝
-//     （game/env 授权）；空白名单 = 不限制（兼容存量部署）。
+// validateRegisterAuthorization is the AUD-040 registration credential and scope
+// gate (a successful registration binds connection, scope and function table, so the gate must reject before the session is materialized):
+//   - RequireAuth=true (explicit hardening after the insecure default was tightened):
+//     requires the connection to carry a TLS-verified client certificate identity; plaintext
+//     or certificate-less connections are refused. At startup NewTCPListener already
+//     guarantees RequireAuth implies an mTLS listener (else it refuses to start), a second
+//     line of defense at the registration level.
+//   - AllowedGameEnvs non-empty: the declared (game_id, env) must hit the whitelist or be refused (game/env authorization); empty = unrestricted (legacy-compatible).
 func (h *agentSessionHandler) validateRegisterAuthorization(agentID, gameID, env string) error {
 	cfg := h.listener.config
 	if cfg == nil {
@@ -576,8 +576,8 @@ func (h *agentSessionHandler) handleRegister(ctx context.Context, body []byte) (
 	}
 	req.AgentId, req.GameId, req.Env = agentID, gameID, env
 
-	// AUD-040：凭据与作用域授权门禁（注册成功即绑定连接、scope、函数表，
-	// 必须在物化会话前拒绝，避免未授权 agent 劫持注册）。
+	// AUD-040: credential and scope authorization gate (a successful registration binds
+	// connection, scope and function table, so reject before materializing the session to avoid an unauthorized agent hijacking registration).
 	if err := h.validateRegisterAuthorization(agentID, gameID, env); err != nil {
 		return nil, err
 	}
@@ -628,9 +628,9 @@ func (h *agentSessionHandler) handleRegister(ctx context.Context, body []byte) (
 		} else {
 			h.listener.logger.Warn("register functions to dispatcher registry failed",
 				"agent_id", req.AgentId, "error", err)
-			// 注册错误黑洞修复：物化失败仍回成功（避免 agent 重连风暴），
-			// 但必须经 warnings 显式回传，否则 agent 侧完全不可见，
-			// 调用端只会看到 "no live agent for function"。
+			// Registration error black-hole fix: still return success on materialize failure
+			// (to avoid agent reconnect storms), but it must be reported explicitly via warnings;
+			// otherwise the agent side cannot see it and callers only see "no live agent for function".
 			regWarnings = append(regWarnings, "registration_materialize_failed: "+err.Error())
 		}
 	}
@@ -663,10 +663,10 @@ func (h *agentSessionHandler) handleHeartbeat(ctx context.Context, body []byte) 
 		sess.UpdateLastSeen()
 	}
 
-	// 完整心跳链路必须走 ControlService：registry 内存续期 + 集群
-	// owner Touch（跨实例转发路由依据）+ DB 异步落盘。此前的捷径只
-	// 更新 sessionStore 就应答——owner 表 3 分钟后过期、拓扑页
-	// agentCount 归零、跨实例调用解析不到 owner 全部源于这里被绕过。
+	// Full heartbeat path must go through ControlService: registry renewal, cluster owner
+	// Touch (basis for cross-instance forwarding) and async DB persistence. The old shortcut only
+	// updated sessionStore before replying -- owner table expiry after 3 minutes, topology page
+	// agentCount dropping to zero and cross-instance owner resolution failures all stem from this.
 	if h.listener.handler != nil {
 		if _, err := h.listener.handler.handleHeartbeatRequest(ctx, req); err != nil {
 			h.listener.logger.Warn("heartbeat full-path handling failed",
@@ -686,9 +686,9 @@ func listenTCP(config *TCPListenerConfig) (net.Listener, error) {
 		return net.Listen("tcp", addr)
 	}
 
-	// AUD-040：握手整体在 serveConn 里用带 deadline 的 HandshakeContext 完成
-	//（tls.Config 无 HandshakeTimeout 字段，超时经 ctx 传递），避免对端卡在
-	// 握手阶段时悬挂 goroutine。
+	// AUD-040: the whole handshake is completed in serveConn with a deadline-bound
+	// HandshakeContext (tls.Config has no HandshakeTimeout field; the timeout is passed via
+	// ctx), so a peer stuck in the handshake phase cannot hang a goroutine.
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 
 	if config.CertFile != "" && config.KeyFile != "" {
@@ -715,9 +715,9 @@ func listenTCP(config *TCPListenerConfig) (net.Listener, error) {
 	return tls.Listen("tcp", addr, tlsConfig)
 }
 
-// peerIdentityFromConn 从已建立的连接推导对端经 TLS 校验的客户端证书身份
-// （AUD-040）。非 TLS 连接（明文）或 TLS 但未强制客户端证书（服务端证书-only）
-// 返回空串；有已校验客户端证书时返回其身份串，供 RequireAuth 注册门禁与日志留证。
+// peerIdentityFromConn derives the peer's TLS-verified client certificate identity
+// from an established connection (AUD-040). Non-TLS (plaintext) or TLS without mandatory
+// client certificates (server-cert-only) return ""; a verified client certificate returns its identity string for the RequireAuth gate and log evidence.
 func peerIdentityFromConn(conn net.Conn) string {
 	tlsConn, ok := conn.(*tls.Conn)
 	if !ok {
@@ -730,8 +730,8 @@ func peerIdentityFromConn(conn net.Conn) string {
 	return certificateIdentity(state.PeerCertificates[0])
 }
 
-// certificateIdentity 从客户端证书派生稳定身份串：优先 CommonName，缺 CN 时
-// 用第一个 DNS SAN；均无则不可推导（返回空，交由 RequireAuth 拒绝注册）。
+// certificateIdentity derives a stable identity string from a client certificate:
+// CommonName first, then the first DNS SAN when CN is missing; with neither it cannot be derived (empty, leaving RequireAuth to reject registration).
 func certificateIdentity(cert *x509.Certificate) string {
 	if cert == nil {
 		return ""

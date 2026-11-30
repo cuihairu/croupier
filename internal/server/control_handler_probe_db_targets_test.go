@@ -1,9 +1,9 @@
 package server
 
-// R4：db 探针目标下行拉取（MsgProbeDBTargetsRequest）。server 按
-// db_sources.owner_agent_id 拉取时派生目标集（不写 config_versions、无
-// 推送通道），version 为目标集内容 hash——空集也有 hash（空集语义 =
-// 解除全部归属，agent 必须卸掉动态探针）。
+// R4: db probe target downlink pull (MsgProbeDBTargetsRequest). The server derives the target
+// set at pull time from db_sources.owner_agent_id (no config_versions writes, no push channel);
+// version is the target-set content hash -- an empty set also gets a hash (empty set = release
+// all ownership, the agent must unload its dynamic probes).
 
 import (
 	"context"
@@ -36,8 +36,8 @@ func seedDBSource(t *testing.T, dbModel *model.DBSourceModel, name, driver, dsn,
 	src := model.DBSource{Name: name, Driver: driver, DSN: dsn, OwnerAgentID: owner, Enabled: true, GameID: gameID, Env: env}
 	require.NoError(t, dbModel.Create(context.Background(), &src))
 	if !enabled {
-		// gorm default:true 标签下零值 bool 建行时会被省略（落列默认 true），
-		// 显式 Update 兜底禁用。
+		// With the gorm default:true tag a zero-valued bool is omitted when the row is created
+		// (column default true); an explicit Update forces the disable.
 		require.NoError(t, dbModel.Update(context.Background(), src.ID, map[string]interface{}{"enabled": false}))
 		src.Enabled = false
 	}
@@ -67,7 +67,7 @@ func mustDecodeTargets(t *testing.T, raw string) []healthprobe.TargetConfig {
 func TestDeriveProbeDBTargets_EmptySetHasHash(t *testing.T) {
 	targets, version := deriveProbeDBTargets(nil)
 	require.Empty(t, targets)
-	// 空集也有 hash：空集语义 = 解除全部归属，agent 必须感知到「变了」。
+	// An empty set also gets a hash: empty set = release all ownership, the agent must perceive "it changed".
 	require.NotEmpty(t, version)
 	require.Len(t, version, 64, "sha256 hex")
 }
@@ -81,13 +81,13 @@ func TestDeriveProbeDBTargets_SortsByIDAndStableHash(t *testing.T) {
 
 	targets, _ := deriveProbeDBTargets([]model.DBSource{a, b})
 	require.Len(t, targets, 2)
-	// id 升序：audit(1) 在前。
+	// Ascending id: audit(1) comes first.
 	assert.Equal(t, "db:audit", targets[0].Name)
 	assert.Equal(t, healthprobe.TargetCategoryGame, targets[0].Category)
 	assert.Equal(t, "db:orders", targets[1].Name)
 	assert.Equal(t, healthprobe.TargetCategoryGame, targets[1].Category)
 	assert.Equal(t, healthprobe.TargetTypeDB, targets[1].Type)
-	// driver 映射：postgres → pgx（dbmon 同款），mysql 保持小写。
+	// Driver mapping: postgres -> pgx (same as dbmon), mysql stays lowercase.
 	assert.Equal(t, "pgx", targets[1].Driver)
 	assert.Equal(t, "mysql", targets[0].Driver)
 	assert.Equal(t, healthprobe.DefaultDBTimeout, targets[1].Timeout)
@@ -119,7 +119,7 @@ func TestHandleProbeDBTargets_DerivesOwnedEnabledSources(t *testing.T) {
 	seedCaptureAgent(t, svc, "sidecar-01", "demo", "prod")
 	seedDBSource(t, dbModel, "orders", "postgres", "postgres://ro:ro@db/orders", "sidecar-01", true, "demo", "prod")
 	seedDBSource(t, dbModel, "audit", "MySQL", "mysql://ro:ro@db/audit", "sidecar-01", true, "demo", "prod")
-	// 非归属 / 禁用源不得进入目标集。
+	// Non-owned / disabled sources must not enter the target set.
 	seedDBSource(t, dbModel, "other", "postgres", "postgres://ro:ro@db/other", "sidecar-02", true, "demo", "prod")
 	seedDBSource(t, dbModel, "disabled", "postgres", "postgres://ro:ro@db/disabled", "sidecar-01", false, "demo", "prod")
 
@@ -128,13 +128,13 @@ func TestHandleProbeDBTargets_DerivesOwnedEnabledSources(t *testing.T) {
 	require.NotEmpty(t, resp.GetVersion())
 	targets := mustDecodeTargets(t, resp.GetTargetsJson())
 	require.Len(t, targets, 2)
-	// id 升序（创建顺序）：orders(1) 在前，MySQL → mysql 小写映射。
+	// Ascending id (creation order): orders(1) first, MySQL -> mysql lowercase mapping.
 	assert.Equal(t, "db:orders", targets[0].Name)
 	assert.Equal(t, "pgx", targets[0].Driver)
 	assert.Equal(t, "db:audit", targets[1].Name)
 	assert.Equal(t, "mysql", targets[1].Driver)
 
-	// 集合内容不变 → 同 hash（agent 侧 configsync 跳过无变化轮次）。
+	// Unchanged set content -> same hash (agent-side configsync skips unchanged rounds).
 	resp2, err := mustRunProbeDBTargets(t, svc, "sidecar-01")
 	require.NoError(t, err)
 	assert.Equal(t, resp.GetVersion(), resp2.GetVersion())
@@ -154,19 +154,19 @@ func TestHandleProbeDBTargets_Errors(t *testing.T) {
 	svc, _ := newDBTargetsTestService(t)
 	seedCaptureAgent(t, svc, "sidecar-01", "demo", "prod")
 
-	// 未知 agent。
+	// Unknown agent.
 	_, err := mustRunProbeDBTargets(t, svc, "ghost")
 	require.Error(t, err)
 
-	// 空 agent_id。
+	// Empty agent_id.
 	_, err = mustRunDBTargetsRaw(t, svc, "")
 	require.Error(t, err)
 
-	// 垃圾正文。
+	// Garbage body.
 	_, err = svc.handleProbeDBTargets(context.Background(), []byte("not-proto"))
 	require.Error(t, err)
 
-	// 未装配 model。
+	// Model not wired.
 	bare := NewControlService(svc.registry, nil)
 	_, err = mustRunProbeDBTargets(t, bare, "sidecar-01")
 	require.Error(t, err)
@@ -186,7 +186,7 @@ func TestHandleProbeDBTargets_OwnerCannotCrossAgentScope(t *testing.T) {
 	assert.Equal(t, "db:same-scope", targets[0].Name)
 }
 
-// mustRunProbeDBTargets 的裸变体：允许空 agent_id 走错误分支。
+// Bare variant of mustRunProbeDBTargets: allows an empty agent_id to hit the error branch.
 func mustRunDBTargetsRaw(t *testing.T, svc *ControlService, agentID string) (*opsv1.ProbeDBTargetsConfigResponse, error) {
 	t.Helper()
 	data, err := proto.Marshal(&opsv1.ProbeDBTargetsConfigRequest{AgentId: agentID})
@@ -210,6 +210,6 @@ func TestProbeDBTargetsMsgIDPair(t *testing.T) {
 }
 
 func TestDeriveProbeDBTargetsTimeoutMatchesDefaultDBTimeout(t *testing.T) {
-	// 派生目标超时对齐 DBChecker 默认（5s）；健康探测不长期占住连接。
+	// Derived target timeout aligns with DBChecker's default (5s); health probes must not hold connections for long.
 	assert.LessOrEqual(t, healthprobe.DefaultDBTimeout, 10*time.Second)
 }

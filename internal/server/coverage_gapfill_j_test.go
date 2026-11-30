@@ -1,7 +1,7 @@
 package server
 
-// 覆盖率补洞（gap-fill）：只针对 agent_session.go / control_handler.go /
-// tcp_listener.go 中尚未覆盖的可达分支。不修改产品代码与既有测试。
+// Coverage gap-fill: only targets reachable branches not yet covered in agent_session.go / control_handler.go /
+// tcp_listener.go. Does not modify product code or existing tests.
 
 import (
 	"context"
@@ -26,10 +26,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// badProto 是对 protobuf unmarshal 恒非法的载荷。
+// badProto is a payload that is always invalid for protobuf unmarshal.
 var badProto = []byte{0xff, 0xff, 0xff, 0xff, 0x7f}
 
-// L311: handleRegister 的 proto.Unmarshal 失败。
+// L311: proto.Unmarshal failure in handleRegister.
 func TestHandleRegister_BadProto(t *testing.T) {
 	svc := newTestControlService()
 	_, err := svc.handleRegister(context.Background(), badProto)
@@ -37,7 +37,7 @@ func TestHandleRegister_BadProto(t *testing.T) {
 	assert.Contains(t, err.Error(), "unmarshal RegisterRequest")
 }
 
-// L323: handleHeartbeat 的 proto.Unmarshal 失败。
+// L323: proto.Unmarshal failure in handleHeartbeat.
 func TestHandleHeartbeat_BadProto(t *testing.T) {
 	svc := newTestControlService()
 	_, err := svc.handleHeartbeat(context.Background(), badProto)
@@ -45,7 +45,7 @@ func TestHandleHeartbeat_BadProto(t *testing.T) {
 	assert.Contains(t, err.Error(), "unmarshal HeartbeatRequest")
 }
 
-// L335: handleRegisterCapabilities 的 proto.Unmarshal 失败。
+// L335: proto.Unmarshal failure in handleRegisterCapabilities.
 func TestHandleRegisterCapabilities_BadProto(t *testing.T) {
 	svc := newTestControlService()
 	_, err := svc.handleRegisterCapabilities(context.Background(), badProto)
@@ -53,7 +53,7 @@ func TestHandleRegisterCapabilities_BadProto(t *testing.T) {
 	assert.Contains(t, err.Error(), "unmarshal RegisterCapabilitiesRequest")
 }
 
-// L425-427: handleMetricEvent 将报告写入 metricsStore。
+// L425-427: handleMetricEvent writes the report into metricsStore.
 func TestHandleMetricEvent_StoresReport(t *testing.T) {
 	svc := newTestControlService()
 	report, err := proto.Marshal(&opsv1.MetricsReport{
@@ -68,7 +68,7 @@ func TestHandleMetricEvent_StoresReport(t *testing.T) {
 	assert.True(t, ok, "metrics report must be stored")
 }
 
-// L526-528: ToOpenAPIOperation 失败（非法 JSON schema 透传到转换器）。
+// L526-528: ToOpenAPIOperation failure (invalid JSON schema passed through to the converter).
 func TestHandleRegisterRequest_OpenAPIConversionFails(t *testing.T) {
 	svc := newTestControlService()
 	_, err := svc.handleRegisterRequest(context.Background(), &agentv1.RegisterRequest{
@@ -83,11 +83,11 @@ func TestHandleRegisterRequest_OpenAPIConversionFails(t *testing.T) {
 			},
 		},
 	}, "127.0.0.1:1")
-	// 注册本身不因 OpenAPI 转换失败而失败（只告警）。
+	// Registration itself does not fail due to an OpenAPI conversion failure (warning only).
 	require.NoError(t, err)
 }
 
-// L547: schema diff 的非破坏性发现被 continue 跳过。
+// L547: non-breaking schema diff finding is skipped by continue.
 func TestHandleRegisterRequest_SchemaDiffNonBreakingFinding(t *testing.T) {
 	svc := newTestControlService()
 	ctx := context.Background()
@@ -107,8 +107,8 @@ func TestHandleRegisterRequest_SchemaDiffNonBreakingFinding(t *testing.T) {
 	_, err := svc.handleRegisterRequest(ctx, first, "")
 	require.NoError(t, err)
 
-	// 第二次注册：输入 schema 新增可选字段（非破坏性）→ finding 非
-	// SeverityBreaking → L547 continue。
+	// Second registration: input schema adds an optional field (non-breaking) -> finding is not
+	// SeverityBreaking -> L547 continue.
 	second := &agentv1.RegisterRequest{
 		AgentId: "agent-diff", GameId: "game-1",
 		Env: "dev",
@@ -149,8 +149,8 @@ func (h *recordingHooks) OnAgentRegistered(context.Context, string, string, stri
 func (h *recordingHooks) OnAgentHeartbeat(context.Context, string)    {}
 func (h *recordingHooks) OnAgentDisconnected(context.Context, string) {}
 
-// L665-667/L685/L688: 未知 agent 心跳自愈：TTL<=0 走默认值、重建会话并
-// 触发 OnAgentRegistered 钩子。
+// L665-667/L685/L688: unknown-agent heartbeat self-heal: TTL<=0 uses the default, reseeds the
+// session and fires the OnAgentRegistered hook.
 func TestHandleHeartbeatRequest_SelfHealDefaultTTLAndHooks(t *testing.T) {
 	svc := newTestControlService()
 	svc.SetDefaultSessionTTL(0)
@@ -162,7 +162,7 @@ func TestHandleHeartbeatRequest_SelfHealDefaultTTLAndHooks(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, resp)
 
-	// 会话被重建（带 reseeded 标记，ExpireAt 使用默认 TTL）。
+	// Session is reseeded (with a reseeded marker, ExpireAt uses the default TTL).
 	svc.registry.Mu().RLock()
 	agent := svc.registry.AgentsUnsafe()["agent-gone"]
 	svc.registry.Mu().RUnlock()
@@ -172,7 +172,7 @@ func TestHandleHeartbeatRequest_SelfHealDefaultTTLAndHooks(t *testing.T) {
 	assert.True(t, hooks.registered.Load(), "OnAgentRegistered hook must fire for reseed")
 }
 
-// L642-646: 已存在 agent 心跳自报 owner 时补建 Labels map。
+// L642-646: create the Labels map when an existing agent heartbeat self-reports an owner.
 func TestHandleHeartbeatRequest_EnsureLabelsMap(t *testing.T) {
 	svc := newTestControlService()
 	_ = svc.registry.UpsertAgent(&registry.AgentSession{AgentID: "agent-lb", GameID: "game-1"})
@@ -190,7 +190,7 @@ func TestHandleHeartbeatRequest_EnsureLabelsMap(t *testing.T) {
 	assert.Equal(t, "inst-7", agent.Labels["reportedOwner"])
 }
 
-// L706-708: 心跳异步落库 goroutine 中的 Upsert 错误分支。
+// L706-708: Upsert error branch in the async heartbeat persistence goroutine.
 func TestHandleHeartbeatRequest_AsyncPersistError(t *testing.T) {
 	loader := newMockAgentSessionLoader()
 	loader.upsertErr = errors.New("db down")
@@ -207,14 +207,14 @@ func TestHandleHeartbeatRequest_AsyncPersistError(t *testing.T) {
 	}
 }
 
-// L728-729: 心跳落盘节流（间隔内第二次返回 false）。
+// L728-729: heartbeat persistence throttling (second attempt within the interval returns false).
 func TestShouldPersistSession_Throttled(t *testing.T) {
 	svc := newTestControlService()
 	assert.True(t, svc.shouldPersistSession("agent-x"), "first persist allowed")
 	assert.False(t, svc.shouldPersistSession("agent-x"), "second persist within interval throttled")
 }
 
-// L858-859: LoadAgentSessions 中 LoadFromDB 失败。
+// L858-859: LoadFromDB failure inside LoadAgentSessions.
 func TestLoadAgentSessions_LoadError(t *testing.T) {
 	loader := newMockAgentSessionLoader()
 	loader.loadErr = errors.New("load failed")
@@ -225,13 +225,13 @@ func TestLoadAgentSessions_LoadError(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to load agent sessions")
 }
 
-// L158: RemoveSession 命中不存在的 agent。
+// L158: RemoveSession on a non-existent agent.
 func TestAgentSessionStore_RemoveSession_Missing(t *testing.T) {
 	store := NewAgentSessionStore()
 	assert.False(t, store.RemoveSession("nope", ""))
 }
 
-// agent_session.go L57/L218/L230: 带 conn 的会话 Addr/Resolve 路径。
+// agent_session.go L57/L218/L230: session Addr/Resolve paths with a live conn.
 func TestAgentSessionStore_WithMuxConn(t *testing.T) {
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
@@ -256,13 +256,13 @@ func TestAgentSessionStore_WithMuxConn(t *testing.T) {
 	assert.NotNil(t, caller)
 }
 
-// tcp_listener.go L121: Accept 非超时错误且 listener 未标记关闭。
+// tcp_listener.go L121: non-timeout Accept error while the listener is not marked closed.
 func TestTCPListener_Serve_AcceptError(t *testing.T) {
 	listener, err := NewTCPListener(&TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}, NewAgentSessionStore(), nil, nil)
 	require.NoError(t, err)
 
-	// 直接关闭底层 listener（不走 TCPListener.Close()，closing 保持打开）
-	// → Serve 收到非超时 accept 错误 → 包装返回。
+	// Close the underlying listener directly (not via TCPListener.Close(), so closing stays open)
+	// -> Serve receives a non-timeout accept error -> wrapped and returned.
 	require.NoError(t, listener.listener.Close())
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -272,7 +272,7 @@ func TestTCPListener_Serve_AcceptError(t *testing.T) {
 	assert.Contains(t, err.Error(), "accept:")
 }
 
-// tcp_listener.go L353: 注册链路 handleRegisterRequest 失败（upstream 返回错误）。
+// tcp_listener.go L353: registration path handleRegisterRequest failure (upstream returns an error).
 func TestServeConn_RegisterRequestErrorWarn(t *testing.T) {
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
@@ -284,7 +284,7 @@ func TestServeConn_RegisterRequestErrorWarn(t *testing.T) {
 
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
-	go func() { // 排水：mux 响应帧同步写管道
+	go func() { // drain: mux response frames written to the pipe synchronously
 		buf := make([]byte, 4096)
 		for {
 			if _, err := clientEnd.Read(buf); err != nil {
@@ -310,7 +310,7 @@ func TestServeConn_RegisterRequestErrorWarn(t *testing.T) {
 	_ = clientEnd.Close()
 }
 
-// tcp_listener.go L392: 心跳全路径 handleHeartbeatRequest 失败（upstream 错误）。
+// tcp_listener.go L392: heartbeat full-path handleHeartbeatRequest failure (upstream error).
 func TestServeConn_HeartbeatRequestErrorWarn(t *testing.T) {
 	config := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
@@ -322,7 +322,7 @@ func TestServeConn_HeartbeatRequestErrorWarn(t *testing.T) {
 
 	serverEnd, clientEnd := net.Pipe()
 	defer func() { _ = clientEnd.Close() }()
-	go func() { // 排水
+	go func() { // drain
 		buf := make([]byte, 4096)
 		for {
 			if _, err := clientEnd.Read(buf); err != nil {
@@ -334,7 +334,7 @@ func TestServeConn_HeartbeatRequestErrorWarn(t *testing.T) {
 	defer cancel()
 	go listener.serveConn(ctx, serverEnd)
 
-	// 先注册（upstream register 成功路径），再心跳（失败告警）。
+	// Register first (upstream register success path), then heartbeat (failure warning).
 	regFrame := protocol.NewMessageBody(protocol.MsgRegisterRequest, 1,
 		mustProto(t, &agentv1.RegisterRequest{AgentId: "agent-hb", GameId: "g"}))
 	hbFrame := protocol.NewMessageBody(protocol.MsgHeartbeatRequest, 2,
@@ -353,8 +353,8 @@ func TestServeConn_HeartbeatRequestErrorWarn(t *testing.T) {
 	_ = clientEnd.Close()
 }
 
-// L311/L323/L335: handleRegister/handleHeartbeat/handleRegisterCapabilities
-// 中下游请求处理失败的错误传播（upstream 返回错误）。
+// L311/L323/L335: error propagation of downstream request handling failures in
+// handleRegister/handleHeartbeat/handleRegisterCapabilities (upstream returns errors).
 func TestHandleMessage_UpstreamErrorPropagation(t *testing.T) {
 	svc := newTestControlService()
 	svc.SetUpstreamHandler(&mockHandler{
@@ -382,7 +382,7 @@ func TestHandleMessage_UpstreamErrorPropagation(t *testing.T) {
 	assert.Contains(t, err.Error(), "upstream capabilities down")
 }
 
-// L860: LoadAgentSessions 成功路径（带 DB 的 registry）。
+// L860: LoadAgentSessions success path (registry with a DB).
 func TestLoadAgentSessions_Success(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/sessions.db"), &gorm.Config{})
 	require.NoError(t, err)

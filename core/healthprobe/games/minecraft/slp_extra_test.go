@@ -1,18 +1,18 @@
 package minecraft
 
-// slp.go 补测：Check 的默认超时兜底臂、ctx 期限优先臂、SetDeadline 失败臂、
-// 握手地址端口非法臂与写握手失败臂（经 dialer 注入桩连接）、protocolVersion
-// 两臂、dialSLP 的空地址臂、resolveSLPAddress 的非法地址臂、splitSLPAddress
-// 的 resolve 失败透传臂、appendVarInt 多字节循环体、readVarInt 的 EOF 与超长
-// 臂、readStatusResponse 的帧长/载荷截断/包 ID/串长各守卫臂、readConnVarInt
-// 超长臂、parseStatus 的 version 形状错误与 players 容错臂。
+// slp.go supplementary tests: Check's default timeout fallback arm, ctx deadline-priority arm,
+// SetDeadline failure arm, handshake invalid-port arm and handshake write-failure arm (via injected
+// stub connections through the dialer), the two protocolVersion arms, dialSLP's empty-address arm,
+// resolveSLPAddress's invalid-address arm, splitSLPAddress's resolve-failure pass-through arm,
+// appendVarInt's multi-byte loop body, readVarInt's EOF and overlong arms, readStatusResponse's guard arms
+// (frame length/payload truncation/packet id/string length), readConnVarInt's overlong arm, and parseStatus's shape/tolerant arms.
 //
-// 诚实跳过：readStatusResponse 的最终 io.ReadFull（301）——串长守卫（296）
-// 已保证 strLen ≤ bytes.Reader 剩余量，bytes.Reader 读满前不报错，该臂不可
-// 达；splitSLPAddress 的 resolve 后再 SplitHostPort 防御臂（210）——
-// resolveSLPAddress 返回值要么原样透传（已在 resolve 内验证可拆分），要么是
-// JoinHostPort 输出（两类被容忍的 AddrError 输入经补括号后均可拆分），二次
-// 拆分恒成功。
+// Honestly skipped: readStatusResponse's final io.ReadFull (301) — the string length guard (296)
+// already guarantees strLen <= bytes.Reader remaining, so bytes.Reader never errors before being
+// fully read and this arm is unreachable; splitSLPAddress's post-resolve SplitHostPort defensive arm (210)
+// — resolveSLPAddress returns either the input as-is (already verified splittable inside resolve) or
+// JoinHostPort output (both tolerated AddrError input forms are bracketed and thus splittable), so the
+// second split always succeeds.
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubConn 测试桩连接：从内置 reader 读、写直丢弃，可注入 deadline/write 错误。
+// stubConn is a test stub connection: reads from a built-in reader, writes are discarded, deadline/write errors can be injected.
 type stubConn struct {
 	io.Reader
 	setDeadlineErr error
@@ -62,12 +62,12 @@ func TestSLPCheckerDefaultTimeoutAndCtxDeadline(t *testing.T) {
 	addr, stop := startSLPServer(t, statusFixture("vanilla", 47, 0, 0))
 	defer stop()
 
-	// Timeout<=0 → DefaultSLPTimeout（86）
+	// Timeout<=0 -> DefaultSLPTimeout (86)
 	chk := NewSLPChecker(addr, 0)
 	require.NoError(t, chk.Check(context.Background()))
 	require.Equal(t, "done", chk.Details()["phase"])
 
-	// ctx 期限早于超时上限 → 取 ctx 期限（97）
+	// ctx deadline earlier than the timeout cap -> take the ctx deadline (97)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	chk2 := NewSLPChecker(addr, time.Hour)
@@ -83,14 +83,14 @@ func TestSLPCheckerDeadlineSetFailure(t *testing.T) {
 }
 
 func TestSLPCheckerHandshakeBadPortAndWriteFailure(t *testing.T) {
-	// 端口非法：splitSLPAddress 拒绝（split 的 invalid port 守卫 + Check 的
-	// handshake 阶段透传臂）
+	// invalid port: splitSLPAddress rejects (split's invalid port guard + Check's
+	// handshake-stage pass-through arm)
 	badPort := &SLPChecker{Address: "host:abc", dialer: stubDialer(&stubConn{Reader: bytes.NewReader(nil)})}
 	err := badPort.Check(context.Background())
 	require.ErrorContains(t, err, "invalid port")
 	require.Equal(t, "handshake", badPort.Details()["phase"])
 
-	// 写握手失败
+	// handshake write failure
 	chk := &SLPChecker{Address: "127.0.0.1:25565", dialer: stubDialer(
 		&stubConn{Reader: bytes.NewReader(nil), writeErr: errors.New("pipe broken")})}
 	err = chk.Check(context.Background())
@@ -102,13 +102,13 @@ func TestProtocolVersionAndDialAddressArms(t *testing.T) {
 	require.Equal(t, 47, (&SLPChecker{ProtocolVersion: 47}).protocolVersion())
 	require.Equal(t, DefaultProtocolVersion, (&SLPChecker{}).protocolVersion())
 
-	// 空地址：dialSLP 的 resolve 失败透传
+	// empty address: dialSLP's resolve failure pass-through
 	_, err := (&SLPChecker{}).dialSLP(context.Background(), time.Second)
 	require.ErrorContains(t, err, "address required")
 }
 
 func TestResolveAndSplitAddressArms(t *testing.T) {
-	// 裸 IPv6 之外的非法形态（缺 ']'）：非被容忍的 AddrError → invalid address
+	// invalid form other than bare IPv6 (missing ']'): not a tolerated AddrError -> invalid address
 	_, err := resolveSLPAddress("[::1")
 	require.ErrorContains(t, err, "invalid address")
 
@@ -117,7 +117,7 @@ func TestResolveAndSplitAddressArms(t *testing.T) {
 }
 
 func TestAppendVarIntMultiByte(t *testing.T) {
-	// 300 = 0b100101100 → 低 7 位 |0x80 后接终字节
+	// 300 = 0b100101100 -> low 7 bits |0x80 followed by the final byte
 	require.Equal(t, []byte{0xAC, 0x02}, appendVarInt(nil, 300))
 }
 
@@ -136,27 +136,27 @@ func TestReadConnVarIntTooLong(t *testing.T) {
 }
 
 func TestReadStatusResponseGuardArms(t *testing.T) {
-	// 帧长为 0
+	// frame length is 0
 	_, err := readStatusResponse(&stubConn{Reader: bytes.NewReader(testVarInt(nil, 0))})
 	require.ErrorContains(t, err, "invalid frame length")
 
-	// 载荷截断
+	// payload truncated
 	_, err = readStatusResponse(&stubConn{
 		Reader: bytes.NewReader(append(testVarInt(nil, 8), 0x01))})
 	require.ErrorContains(t, err, "read payload")
 
-	// 包 ID 变长字节不完整
+	// packet id varint bytes incomplete
 	_, err = readStatusResponse(&stubConn{
 		Reader: bytes.NewReader(append(testVarInt(nil, 1), 0x80))})
 	require.ErrorContains(t, err, "read packet id")
 
-	// 串长变长字节不完整
+	// string length varint bytes incomplete
 	payload := append([]byte{slpPacketResponse}, 0x80)
 	_, err = readStatusResponse(&stubConn{Reader: bytes.NewReader(
 		append(testVarInt(nil, uint32(len(payload))), payload...))})
 	require.ErrorContains(t, err, "read string length")
 
-	// 串长超出剩余载荷
+	// string length exceeds remaining payload
 	payload = append([]byte{slpPacketResponse}, testVarInt(nil, 16)...)
 	_, err = readStatusResponse(&stubConn{Reader: bytes.NewReader(
 		append(testVarInt(nil, uint32(len(payload))), payload...))})
@@ -164,11 +164,11 @@ func TestReadStatusResponseGuardArms(t *testing.T) {
 }
 
 func TestParseStatusArms(t *testing.T) {
-	// version 键存在但形状错 → malformed version
+	// version key present but wrong shape -> malformed version
 	_, _, err := parseStatus([]byte(`{"version":5}`))
 	require.ErrorContains(t, err, "malformed version")
 
-	// players 解析失败被容忍：以 version 为准返回成功、players 归零
+	// players parse failure tolerated: success decided by version, players zeroed
 	st, pl, err := parseStatus([]byte(`{"version":{"name":"v","protocol":47},"players":"oops"}`))
 	require.NoError(t, err)
 	require.Equal(t, "v", st.Name)

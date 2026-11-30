@@ -828,8 +828,8 @@ func TestAgentSessionHandler_HandleRegister(t *testing.T) {
 			listener: listener,
 		}
 
-		// agent_id/game_id/env 任一缺失或去空白后为空都确定拒绝（归一化前），
-		// 且不物化任何会话（todo.md:29 四类显式归属，server 身份绑定前置防线）。
+		// any of agent_id/game_id/env missing or empty after trimming is definitively rejected (before normalization),
+		// and no session is materialized (todo.md:29 four kinds of explicit ownership, server-side pre-check for identity binding).
 		cases := map[string]func(*agentv1.RegisterRequest) *agentv1.RegisterRequest{
 			"missing agentId": func(r *agentv1.RegisterRequest) *agentv1.RegisterRequest { r.AgentId = ""; return r },
 			"missing gameId":  func(r *agentv1.RegisterRequest) *agentv1.RegisterRequest { r.GameId = ""; return r },
@@ -891,8 +891,8 @@ func TestAgentSessionHandler_HandleRegister(t *testing.T) {
 	})
 }
 
-// failingMaterializerForRegisterTest 契约物化恒失败，用于验证注册错误
-// 可见性链路（registration_materialize_failed 必须经 warnings 回传）。
+// failingMaterializerForRegisterTest always fails contract materialization, used to verify the registration error
+// visibility chain (registration_materialize_failed must be returned via warnings).
 type failingMaterializerForRegisterTest struct{}
 
 func (failingMaterializerForRegisterTest) RebuildContractFromFunctionMeta(context.Context, string, string, string, spec.FunctionContractInput) error {
@@ -942,7 +942,7 @@ func TestAgentSessionHandler_HandleRegisterErrorVisibility(t *testing.T) {
 		}
 		data, _ := proto.Marshal(req)
 
-		// 保持「回成功」语义（避免 agent 重连风暴），但失败必须可见
+		// keep the "return success" semantics (to avoid agent reconnect storms), but the failure must be visible
 		respBytes, err := handler.handleRegister(context.Background(), data)
 		require.NoError(t, err)
 		resp := &agentv1.RegisterResponse{}
@@ -1109,11 +1109,11 @@ func TestSessionResolverAdapter_ResolveAgentConn(t *testing.T) {
 	})
 }
 
-// TestAgentSessionHandler_HeartbeatTouchesClusterOwner 回归（线上事故）：
-// session 层心跳捷径曾只更新 sessionStore 即应答，绕过 ControlService
-// 的完整心跳链路——集群 owner 表永不 Touch、3 分钟后过期，拓扑页
-// agentCount 归零、跨实例转发解析不到 owner、函数调用报不在线。
-// 心跳必须委托 handleHeartbeatRequest（内部触发 OnAgentHeartbeat）。
+// TestAgentSessionHandler_HeartbeatTouchesClusterOwner regression (production incident):
+// the session-layer heartbeat shortcut once only updated sessionStore and replied, bypassing the ControlService
+// full heartbeat chain -- the cluster owner table was never Touched and expired after 3 minutes, so the topology page's
+// agentCount dropped to zero, cross-instance forwarding could not resolve the owner, and function calls reported offline.
+// Heartbeats must delegate to handleHeartbeatRequest (which triggers OnAgentHeartbeat internally).
 func TestAgentSessionHandler_HeartbeatTouchesClusterOwner(t *testing.T) {
 	config := &TCPListenerConfig{Address: ":0", Insecure: true}
 	listener, err := NewTCPListener(config, nil, nil, nil)
@@ -1130,7 +1130,7 @@ func TestAgentSessionHandler_HeartbeatTouchesClusterOwner(t *testing.T) {
 		listener: listener,
 		conn:     nil,
 	}
-	// 先注册（建立 registry 会话 + owner Claim）。
+	// register first (establishes the registry session + owner Claim).
 	regReq := &agentv1.RegisterRequest{AgentId: "agent-hb", GameId: "g", Env: "prod"}
 	regData, _ := proto.Marshal(regReq)
 	_, err = handler.Handle(context.Background(), protocol.MsgRegisterRequest, 1, regData)
@@ -1155,14 +1155,14 @@ func (c *countingClusterHooks) OnAgentHeartbeat(ctx context.Context, agentID str
 }
 func (c *countingClusterHooks) OnAgentDisconnected(ctx context.Context, agentID string) {}
 
-// listenTCP TLS 分支：cert/key 正常加载、坏路径/坏 CA 报错（此前 63.2%）。
+// listenTCP TLS branches: cert/key load normally; bad paths/bad CA report errors (previously 63.2% uncovered).
 func TestListenTCP_TLSBranches(t *testing.T) {
 	dir := t.TempDir()
 	certPath := filepath.Join(dir, "cert.pem")
 	keyPath := filepath.Join(dir, "key.pem")
 	caPath := filepath.Join(dir, "ca.pem")
 
-	// 生成自签证书（crypto/x509 标准库，无外部依赖）
+	// generate a self-signed certificate (crypto/x509 standard library, no external dependency)
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	tmpl := x509.Certificate{
@@ -1182,7 +1182,7 @@ func TestListenTCP_TLSBranches(t *testing.T) {
 	require.NoError(t, os.WriteFile(keyPath, keyPEM, 0o600))
 	require.NoError(t, os.WriteFile(caPath, certPEM, 0o600))
 
-	// cert+key+CA 齐备：TLS listener 建立成功
+	// cert+key+CA all present: TLS listener is created successfully
 	ln, err := listenTCP(&TCPListenerConfig{
 		Address:  "127.0.0.1:0",
 		Insecure: false,
@@ -1191,14 +1191,14 @@ func TestListenTCP_TLSBranches(t *testing.T) {
 	require.NoError(t, err)
 	_ = ln.Close()
 
-	// 坏证书路径 → load server certificate 错误
+	// bad certificate path -> load server certificate error
 	_, err = listenTCP(&TCPListenerConfig{
 		Address: "127.0.0.1:0", Insecure: false,
 		CertFile: filepath.Join(dir, "missing.pem"), KeyFile: keyPath,
 	})
 	require.ErrorContains(t, err, "load server certificate")
 
-	// 坏 CA 文件路径 → read CA file 错误
+	// bad CA file path -> read CA file error
 	_, err = listenTCP(&TCPListenerConfig{
 		Address: "127.0.0.1:0", Insecure: false,
 		CertFile: certPath, KeyFile: keyPath,
@@ -1206,7 +1206,7 @@ func TestListenTCP_TLSBranches(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "read CA file")
 
-	// 非 PEM 内容 → append CA certificate 错误
+	// non-PEM content -> append CA certificate error
 	badCA := filepath.Join(dir, "bad-ca.pem")
 	require.NoError(t, os.WriteFile(badCA, []byte("not a pem"), 0o600))
 	_, err = listenTCP(&TCPListenerConfig{
@@ -1216,7 +1216,7 @@ func TestListenTCP_TLSBranches(t *testing.T) {
 	require.ErrorContains(t, err, "append CA certificate")
 }
 
-// Serve 空闲等连接：accept 1s 超时 → continue 循环 → ctx 取消后退出（113-121）。
+// Serve idles waiting for connections: accept 1s timeout -> continue loop -> exits after ctx cancel (113-121).
 func TestTCPListener_Serve_IdleTimeoutThenCancel(t *testing.T) {
 	listener, err := NewTCPListener(&TCPListenerConfig{Address: ":0", Insecure: true}, nil, nil, nil)
 	require.NoError(t, err)
@@ -1225,7 +1225,7 @@ func TestTCPListener_Serve_IdleTimeoutThenCancel(t *testing.T) {
 	errCh := make(chan error, 1)
 	go func() { errCh <- listener.Serve(ctx) }()
 
-	time.Sleep(1200 * time.Millisecond) // 跨过一次 1s accept deadline
+	time.Sleep(1200 * time.Millisecond) // cross one 1s accept deadline
 	cancel()
 	select {
 	case err := <-errCh:

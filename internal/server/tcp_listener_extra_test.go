@@ -1,12 +1,12 @@
 package server
 
-// tcp_listener.go 补测：AgentIdentityFromContext 的 nil ctx / 无身份 ctx /
-// 身份往返、心跳全路径处理失败的告警降级（upstream HandleHeartbeat 错误不
-// 打断心跳应答）、断连收割失败的告警降级（清理不得阻断会话移除）。
+// tcp_listener.go supplementary tests: AgentIdentityFromContext nil ctx / identity-less ctx /
+// identity round-trip, warning degradation on full-path heartbeat failure (upstream HandleHeartbeat
+// errors do not interrupt the reply) and on disconnect reaper failure (cleanup must not block removal).
 //
-// 注：coverage_gapfill_j_test.go 的 TestServeConn_HeartbeatRequestErrorWarn
-// 的注册帧缺 Env，注册即被拒，心跳到不了全路径——本文件用完整三元组注册
-// 真正触达 :570-572。
+// Note: TestServeConn_HeartbeatRequestErrorWarn in coverage_gapfill_j_test.go registers with a
+// frame missing Env, gets rejected, and the heartbeat never reaches the full path - this file
+// registers with a complete triple to actually touch :570-572.
 
 import (
 	"context"
@@ -23,12 +23,12 @@ import (
 )
 
 func TestAgentIdentityFromContextNilAndRoundTrip(t *testing.T) {
-	// nil ctx → nil（非控制面入口）
+	// nil ctx -> nil (not the control-plane entry)
 	require.Nil(t, AgentIdentityFromContext(nil))
-	// 无身份 ctx → nil
+	// identity-less ctx -> nil
 	require.Nil(t, AgentIdentityFromContext(context.Background()))
 
-	// 身份往返
+	// identity round-trip
 	identity := &AgentIdentity{AgentID: "agent-1", GameID: "demo", Env: "prod"}
 	got := AgentIdentityFromContext(withAgentIdentity(context.Background(), identity))
 	require.NotNil(t, got)
@@ -37,8 +37,8 @@ func TestAgentIdentityFromContextNilAndRoundTrip(t *testing.T) {
 	require.Equal(t, "prod", got.Env)
 }
 
-// newPipeListener 起一条 net.Pipe 上的 serveConn，返回写帧、注册等待与
-// 主动断开三个闭包。
+// newPipeListener starts serveConn over a net.Pipe and returns three closures: write frame,
+// wait for registration, and active disconnect.
 func newPipeListener(t *testing.T, listener *TCPListener) (
 	writeFrame func(uint32, uint32, []byte),
 	waitRegistered func(string) bool,
@@ -47,7 +47,7 @@ func newPipeListener(t *testing.T, listener *TCPListener) (
 	t.Helper()
 	serverEnd, clientEnd := net.Pipe()
 	t.Cleanup(func() { _ = clientEnd.Close() })
-	go func() { // 排水：mux 响应帧同步写管道
+	go func() { // drain: mux response frames are written to the pipe synchronously
 		buf := make([]byte, 4096)
 		for {
 			if _, err := clientEnd.Read(buf); err != nil {
@@ -90,7 +90,7 @@ func TestServeConn_HeartbeatFullPathErrorDegrades(t *testing.T) {
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
 	require.NoError(t, err)
 
-	// upstream 心跳恒失败 → 全路径失败仅告警，心跳仍应答（:570-572）
+	// upstream heartbeat always fails -> full-path failure only warns, heartbeat still answered (:570-572)
 	svc := newTestControlService()
 	svc.SetUpstreamHandler(&mockHandler{heartbeatErr: errors.New("upstream down")})
 	listener.SetHandler(svc)
@@ -117,7 +117,7 @@ func TestServeConn_DisconnectReaperErrorDegrades(t *testing.T) {
 	listener, err := NewTCPListener(config, NewAgentSessionStore(), nil, nil)
 	require.NoError(t, err)
 
-	// 断连收割恒失败 → 仅告警，不得阻断会话移除（:263-267）
+	// disconnect reaper always fails -> only warns, must not block session removal (:263-267)
 	var reaped atomic.Int32
 	listener.SetAgentDisconnectReaper(func(context.Context, string) error {
 		reaped.Add(1)
@@ -131,7 +131,7 @@ func TestServeConn_DisconnectReaperErrorDegrades(t *testing.T) {
 	writeFrame(protocol.MsgRegisterRequest, 1, regReq)
 	require.True(t, waitRegistered("agent-reap"))
 
-	// 主动断开 → 会话移除 + 收割回调触发（收割失败仅告警）
+	// active disconnect -> session removal + reaper callback fires (reaper failure only warns)
 	disconnect()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

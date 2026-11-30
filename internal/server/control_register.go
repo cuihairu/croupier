@@ -159,10 +159,12 @@ func (s *ControlService) handleRegisterRequest(ctx context.Context, req *agentv1
 		})
 	}
 
-	// SDK 滑动版本门槛（针对函数注册）：按 (game_id, env, sdk_language) 的
-	// 历史最高 SDK 版本评估各 provider 进程；落后超容忍窗（低 2 个及以上
-	// minor 或 1 个及以上 major）的进程其函数不进本次注册。判定在
-	// sess.Functions 构造之前完成；抬升高水位在 UpsertAgent 成功之后。
+	// SDK sliding version floor (applies to function registration): evaluate
+	// each provider process against the historical highest SDK version for
+	// (game_id, env, sdk_language); functions from processes behind by more
+	// than the tolerance window (2+ minors or 1+ major) do not enter this
+	// registration. The verdict completes before sess.Functions is built;
+	// the high watermark is raised after UpsertAgent succeeds.
 	sdkFloor := s.evaluateSDKVersionFloor(ctx, req, &warningTexts)
 
 	sess := &reg.AgentSession{
@@ -173,19 +175,23 @@ func (s *ControlService) handleRegisterRequest(ctx context.Context, req *agentv1
 		Version: req.Version,
 		Region:  "",
 		Zone:    "",
-		// 保留 agent 自报系统标签（os/arch/hostname/ip 等）：IP 列显示的是
-		// server 看到的 TCP 对端（经 LB 时全为 LB 地址），自报 ip/hostname
-		// 是区分 agent 的关键信息。心跳路径的 reportedOwner 在后续心跳写入。
+		// Keep agent-reported system labels (os/arch/hostname/ip etc.): the IP
+		// column shows the TCP peer as seen by the server (all LB addresses
+		// when going through an LB), so self-reported ip/hostname is the key
+		// information for telling agents apart. reportedOwner from the
+		// heartbeat path is written by later heartbeats.
 		Labels:    sanitizeAgentLabels(req.GetLabels()),
 		ExpireAt:  time.Now().Add(ttl),
 		LastSeen:  time.Now(),
 		Functions: map[string]reg.FunctionMeta{},
 	}
 
-	// validateAndNormalizeFunctions 的后置条件：输出切片中每个 f 非 nil 且
-	// Id 为 trim+lower 后非空、通过 functionIDPattern 校验的值（nil 与
-	// 空 Id 在该函数内已全部 continue 剔除并转为 warning），故此处原
-	// `if f == nil || f.Id == "" { continue }` 防御分支为死代码，已删。
+	// Postcondition of validateAndNormalizeFunctions: every f in the output
+	// slice is non-nil and its Id is non-empty after trim+lower and passes
+	// functionIDPattern (nil entries and empty Ids are all continue-skipped
+	// and converted to warnings inside that function), so the original
+	// `if f == nil || f.Id == "" { continue }` guard here was dead code
+	// and has been removed.
 	for _, f := range functions {
 		if sdkFloor.rejected[f.Id] {
 			continue
@@ -229,19 +235,25 @@ func (s *ControlService) handleRegisterRequest(ctx context.Context, req *agentv1
 			DurableCancel: f.GetDurableCancel(),
 			DurableUndo:   f.GetDurableUndo(),
 		}); err == nil {
-			// UpsertOpenAPI 的错误在合法输入域不可达（C 类）：functionID 非空
-			// 由 validateAndNormalizeFunctions 后置条件保证（空 Id 被 skip）；op 非
-			// nil 由 converter 成功路径恒返回字面量构造保证；cloneOpenAPIOperation
-			// 的 MarshalJSON 对「Unmarshal 成功产物」恒成功——与 versioning 曾误删
-			// 的场景（未校验的 JSONSchema 原始文本直接透传进 Marshal，可被
-			// "{invalid" 击穿）本质不同：非法 InputSchema 在 converter 的第一层
-			// json.Unmarshal 即被拒绝（走下方 else Warn 分支），进入 clone 的
-			// Schema 是 kin-openapi 类型化字段 + Extensions(仅 string 字面量
-			// x-resource/x-risk 等)，json.Unmarshal 产出的值类型集合对 Marshal
-			// 无条件可序列化。已用 28 组恶意 InputSchema（2000 层深嵌套、lone
-			// surrogate、任意 x- 扩展 map、大整数、混合 enum、$ref 等）实证
-			// 无法构造 UpsertOpenAPI 失败。该 Warn 为防御性错误处理保留，
-			// 经 upsertOpenAPI 注入点测试驱动。
+			// UpsertOpenAPI errors are unreachable for valid input (class C):
+			// non-empty functionID is guaranteed by the
+			// validateAndNormalizeFunctions postcondition (empty Ids are
+			// skipped); op is non-nil because the converter's success path
+			// always returns a literal-built value; cloneOpenAPIOperation's
+			// MarshalJSON always succeeds on "a product of a successful
+			// Unmarshal" — essentially different from the scenario versioning
+			// once mishandled (unvalidated raw JSONSchema text passed straight
+			// into Marshal, breakable by "{invalid"): an invalid InputSchema is
+			// rejected at the converter's first json.Unmarshal (taking the else
+			// Warn branch below), and the Schema reaching clone holds
+			// kin-openapi typed fields + Extensions (only string literals like
+			// x-resource/x-risk), whose json.Unmarshal value types are
+			// unconditionally serializable for Marshal. Verified with 28
+			// malicious InputSchemas (2000-level deep nesting, lone surrogates,
+			// arbitrary x- extension maps, big integers, mixed enums, $ref,
+			// etc.) that UpsertOpenAPI failure cannot be constructed. This Warn
+			// is kept as defensive error handling and driven by the
+			// upsertOpenAPI injection-point test.
 			upsert := s.upsertOpenAPI
 			if upsert == nil {
 				upsert = s.registry.UpsertOpenAPI
@@ -254,13 +266,17 @@ func (s *ControlService) handleRegisterRequest(ctx context.Context, req *agentv1
 		}
 	}
 
-	// F12：注册时 schema 兼容性检查——与会话中上一次注册的 schema 对比，
-	// 破坏性变更写入注册警告并随 RegisterResponse.warnings 返回 agent。
-	// 只告警不阻断；必须在 UpsertAgent 覆盖会话之前执行。
+	// F12: schema compatibility check at registration — diff against the
+	// schema from the previous registration in the session; breaking changes
+	// are written as registration warnings and returned to the agent via
+	// RegisterResponse.warnings. Warn-only, no blocking; must run before
+	// UpsertAgent overwrites the session.
 	if s.schemaDiffWarn {
-		// 同上：functions 经 validateAndNormalizeFunctions 后置条件保证非 nil
-		// 且 Id 非空，原防御分支为死代码，已删。被门槛拒绝的函数不进本次
-		// 注册，其 schema 对比是无意义的噪音，跳过。
+		// Same as above: functions are non-nil with non-empty Ids per the
+		// validateAndNormalizeFunctions postcondition; the original guard was
+		// dead code and has been removed. Functions rejected by the floor do
+		// not enter this registration, and diffing their schemas is pointless
+		// noise, so skip them.
 		for _, f := range functions {
 			if sdkFloor.rejected[f.Id] {
 				continue
@@ -298,14 +314,19 @@ func (s *ControlService) handleRegisterRequest(ctx context.Context, req *agentv1
 			if p == nil || p.ServiceId == "" {
 				continue
 			}
-			// Provider（SDK/自定义游戏服）scope 校验（作用域规范 §14.5）：
-			// agent 会话绑定单一 (game_id, env)，provider 上报的 scope 必须
-			// 一致——空值同样视为 mismatch，无兼容分支。不一致说明 SDK 侧
-			// 配置错误：产生业务层注册警告（路由仍按 agent scope 保持稳定）。
+			// Provider (SDK/custom game server) scope validation (scope spec
+			// §14.5): an agent session is bound to a single (game_id, env), and
+			// the scope a provider reports must match — empty values count as
+			// mismatch too, no compatibility branch. A mismatch means an SDK
+			// misconfiguration: raises a business-layer registration warning
+			// (routing stays stable per the agent scope).
 			s.validateProviderScope(ctx, req, p, &warningTexts)
-			// provider 会话版本与函数槽同门槛：非 semver（含空/"unknown"/误传
-			// providerID）不进 version 槽——函数实例页该列即「契约版本」，
-			// 脏值直通会让下游 sdkversion gate/排障全部失真。
+			// Provider session version follows the same gate as function
+			// slots: non-semver values (empty/"unknown"/a mis-passed
+			// providerID) do not enter the version slot — that column is the
+			// "contract version" on the function instance page; letting dirty
+			// values through would skew the downstream sdkversion gate and
+			// triage.
 			providerVersion := strings.TrimSpace(p.Version)
 			if !versionutil.IsValid(providerVersion) {
 				normalized := versionutil.ValidOrDefault(providerVersion)
@@ -335,14 +356,17 @@ func (s *ControlService) handleRegisterRequest(ctx context.Context, req *agentv1
 		return nil, fmt.Errorf("register agent dashboard contract rebuild failed: %w", err)
 	}
 
-	// 门槛放行的 provider 注册成功后抬升 (game_id, env, sdk_language) 高水位，
-	// 作为后续注册的滑动下限。放行 ≠ 抬升：低版本放行（容忍窗内）不抬；
-	// 不可解析版本（"unknown"）不抬。
+	// After an allowed provider's registration succeeds, raise the
+	// (game_id, env, sdk_language) high watermark, which becomes the sliding
+	// floor for later registrations. Allowed != raised: a low version allowed
+	// (within the tolerance window) does not raise; an unparseable version
+	// ("unknown") does not raise.
 	for _, raise := range sdkFloor.raises {
 		s.registry.ObserveSDKVersion(req.GameId, req.Env, raise.language, raise.version)
 	}
 
-	// 集群归属：本实例持有该 Agent 连接（多实例 HA 转发路由依据）。
+	// Cluster ownership: this instance holds the agent connection (basis for
+	// multi-instance HA forwarding/routing).
 	s.mu.RLock()
 	hooks := s.clusterHooks
 	s.mu.RUnlock()
@@ -382,8 +406,9 @@ func (s *ControlService) handleHeartbeatRequest(ctx context.Context, req *agentv
 
 	s.registry.Mu().Lock()
 	agent := s.registry.AgentsUnsafe()[req.AgentId]
-	// agent 自报 owner（三方对账，agent 视角）：存入 session labels 供
-	// nodes/cluster 视图与归属表 claim、LB 会话对照（半开/漂移探测）。
+	// Agent-reported owner (three-way reconciliation, agent's view): stored
+	// in session labels for the nodes/cluster views, ownership-table claims,
+	// and LB session cross-checks (half-open/drift probing).
 	if agent != nil && req.OwnerInstanceId != "" {
 		if agent.Labels == nil {
 			agent.Labels = map[string]string{}
@@ -392,9 +417,12 @@ func (s *ControlService) handleHeartbeatRequest(ctx context.Context, req *agentv
 	}
 	if agent == nil {
 		s.registry.Mu().Unlock()
-		// 僵尸防线：会话在本地 registry 意外丢失（过期清理/替换竞态）但
-		// TCP 连接仍活——心跳不能再静默成功，否则归属行冻结、agent 永不
-		// 自愈。从共享归属表回读真实 scope 重建最小会话并重新 Claim。
+		// Zombie defense: the session vanished from the local registry
+		// unexpectedly (expiry cleanup/replacement race) while the TCP
+		// connection is still alive — the heartbeat must not silently
+		// succeed, or the ownership row freezes and the agent never
+		// self-heals. Rebuild a minimal session from the real scope read back
+		// from the shared ownership table and re-Claim.
 		var gameID, env string
 		var owns bool
 		s.mu.RLock()
@@ -447,9 +475,11 @@ func (s *ControlService) handleHeartbeatRequest(ctx context.Context, req *agentv
 		}
 		s.registry.Mu().Lock()
 		if s.agentSessionLoader != nil && s.shouldPersistSession(req.AgentId) {
-			// 快照后再异步落盘：agent 指针仍挂在 registry 上，后续心跳会在
-			// registry 锁内继续写 ExpireAt/LastSeen 与 Labels["reportedOwner"]，
-			// 异步 Upsert 直接读活动指针构成 data race。
+			// Snapshot first, then persist asynchronously: the agent pointer
+			// stays attached to the registry, and later heartbeats keep
+			// writing ExpireAt/LastSeen and Labels["reportedOwner"] under the
+			// registry lock; an async Upsert reading the live pointer would be
+			// a data race.
 			agentToUpdate := snapshotAgentSession(agent)
 			go func() {
 				if err := s.agentSessionLoader.Upsert(context.Background(), agentToUpdate); err != nil {
@@ -463,11 +493,14 @@ func (s *ControlService) handleHeartbeatRequest(ctx context.Context, req *agentv
 	return &agentv1.HeartbeatResponse{}, nil
 }
 
-// sanitizeAgentLabels 复制 agent 注册时上报的系统标签。限制数量与键值
-// 长度，防止注册路径被塞入任意大的标签集合；空键/空值丢弃，超长值截断。
-// 平台契约键（agentBinarySha256）豁免数量上限：map 迭代次序随机，满额
-// break 会按运气静默丢弃指纹锚点的唯一数据源——限额约束的是用户自选
-// 标签量，平台键固定 1 个、不占额度。
+// sanitizeAgentLabels copies the system labels an agent reports at
+// registration. It caps count and key/value lengths to keep the registration
+// path from being stuffed with arbitrarily large label sets; empty keys or
+// values are dropped and over-long values truncated. The platform contract
+// key (agentBinarySha256) is exempt from the count cap: map iteration order
+// is random, and a full-cap break would silently drop the sole source of the
+// fingerprint anchor by luck — the cap constrains user-chosen labels; there
+// is exactly 1 platform key and it does not consume quota.
 func sanitizeAgentLabels(agentLabels map[string]string) map[string]string {
 	const (
 		maxLabels = 32
@@ -484,7 +517,7 @@ func sanitizeAgentLabels(agentLabels map[string]string) map[string]string {
 	out := make(map[string]string, min(len(agentLabels), maxLabels))
 	for k, v := range agentLabels {
 		if k == labels.AgentBinarySHA256 {
-			continue // 平台键走豁免通道，不占限额也不受随机次序影响
+			continue // platform key takes the exemption path: no quota use, immune to random order
 		}
 		if len(out) >= maxLabels {
 			break
@@ -508,10 +541,12 @@ func sanitizeAgentLabels(agentLabels map[string]string) map[string]string {
 	return out
 }
 
-// snapshotAgentSession 在 registry 锁内拷贝会话快照（异步落盘用）。
-// 值拷贝覆盖标量与 map 引用：Functions/Providers 是替换语义（重新注册
-// 换新 map，旧 map 不再被写），引用拷贝即安全；Labels 是原地 merge
-// 语义（心跳写 reportedOwner、注册 merge 标签），必须深拷贝。
+// snapshotAgentSession copies a session snapshot under the registry lock
+// (for async persistence). The value copy covers scalars and map references:
+// Functions/Providers are replace-semantics (re-registration swaps in a new
+// map and the old one is no longer written), so copying the reference is
+// safe; Labels is merge-in-place semantics (heartbeats write reportedOwner,
+// registration merges labels), so it must be deep-copied.
 func snapshotAgentSession(a *reg.AgentSession) *reg.AgentSession {
 	if a == nil {
 		return nil
@@ -526,7 +561,8 @@ func snapshotAgentSession(a *reg.AgentSession) *reg.AgentSession {
 	return &snap
 }
 
-// shouldPersistSession 心跳落盘节流：间隔内只落一次（注册路径不受限）。
+// shouldPersistSession throttles heartbeat persistence: at most one write
+// per interval (the registration path is not throttled).
 func (s *ControlService) shouldPersistSession(agentID string) bool {
 	s.sessionPersistMu.Lock()
 	defer s.sessionPersistMu.Unlock()
@@ -544,15 +580,20 @@ func (s *ControlService) shouldPersistSession(agentID string) bool {
 	return true
 }
 
-// validateProviderScope 校验 provider 上报的 game/env 与 agent 会话 scope
-// 是否一致。警告只进业务层注册警告（/system/functions/warnings，研发
-// 视角）——分层原则：业务层（接入契约）与支持层（运维告警，资源/
-// 基础设施）分开，运维不关注业务接入问题，研发不关注支持层信息。
-// 修复闭环同样在业务层：一致注册时清除该 provider 的历史 mismatch
-// 警告（生命周期跟随注册行为）。硬切无兼容：空 scope 即 mismatch。
+// validateProviderScope checks that the game/env a provider reports matches
+// the agent session scope. Warnings go only to business-layer registration
+// warnings (/system/functions/warnings, developer view) — layering
+// principle: business layer (access contract) and support layer (ops
+// alerts, resources/infrastructure) stay separate; ops does not care about
+// business access issues and developers do not care about support-layer
+// info. The fix loop is also business-layer: a consistent registration
+// clears the provider's historical mismatch warnings (lifecycle follows
+// registration behavior). Hard cut, no compatibility: an empty scope is a
+// mismatch.
 func (s *ControlService) validateProviderScope(ctx context.Context, req *agentv1.RegisterRequest, p *agentv1.AgentProcess, warningTexts *[]string) {
-	// 硬切无兼容（作用域规范 §14）：provider 必须上报 scope 且与 agent
-	// 会话一致——空值同样视为 mismatch（SDK 必须显式携带 scope）。
+	// Hard cut, no compatibility (scope spec §14): the provider must report
+	// a scope matching the agent session — empty values count as mismatch
+	// too (the SDK must carry the scope explicitly).
 	mismatches := make([]string, 0, 2)
 	if p.GameId != req.GameId {
 		mismatches = append(mismatches, fmt.Sprintf("game_id mismatch: provider=%q agent=%q", p.GameId, req.GameId))
@@ -562,7 +603,8 @@ func (s *ControlService) validateProviderScope(ctx context.Context, req *agentv1
 	}
 
 	if len(mismatches) == 0 {
-		// 一致注册：清除该 agent 的历史 scope mismatch 警告（修复闭环）。
+		// Consistent registration: clear this agent's historical scope
+		// mismatch warnings (fix loop).
 		s.registry.RemoveRegistrationWarnings(reg.RegistrationWarningFilter{
 			GameID:  req.GameId,
 			Env:     req.Env,
@@ -584,56 +626,78 @@ func (s *ControlService) validateProviderScope(ctx context.Context, req *agentv1
 	})
 }
 
-// sdkFloorRaise 是一次通过门槛且需要抬升高水位的版本观测。
+// sdkFloorRaise is one version observation that passed the floor and needs
+// to raise the high watermark.
 type sdkFloorRaise struct {
 	language string
 	version  string
 }
 
-// sdkFloorOutcome 是一次注册请求的 SDK 滑动版本门槛评估结果：
-// rejected 为被拒函数集合（不进 sess.Functions、不物化契约），raises 为
-// 注册成功后待抬升的 (language, version) 观测。
+// sdkFloorOutcome is the SDK sliding version floor verdict for one
+// registration request: rejected holds the rejected function set (excluded
+// from sess.Functions and contract materialization); raises holds the
+// (language, version) observations to raise after registration succeeds.
 type sdkFloorOutcome struct {
 	rejected map[string]bool
 	raises   []sdkFloorRaise
 }
 
-// evaluateSDKVersionFloor 两道判定：
+// evaluateSDKVersionFloor applies two gates:
 //
-//  1. 函数级最低函数版本（function_version_floors）：比描述符自身
-//     version，旧版函数声明不物化（防契约回退），逐函数告警；
+//  1. Function-level minimum function version (function_version_floors):
+//     compares against the descriptor's own version; older function
+//     declarations are not materialized (prevents contract regression) with
+//     a per-function warning;
 //
-//  2. 按 (game_id, env, sdk_language) 的历史最高 SDK 版本（高水位）
-//     评估注册请求中的 provider 进程（sdkversion 三档判定）：
+//  2. Evaluates provider processes in the registration request against the
+//     historical highest SDK version (high watermark) per
+//     (game_id, env, sdk_language) (three-way sdkversion verdict):
 //
-//     - 配置了 registry.sdkVersionMinimums 的语言，自报版本低于配置值
-//     的进程直接拒注册（绝对下限，优先于高水位判定，无高水位也生效）；
-//     - 无 sdk_language/sdk_version 自报的进程（自定义游戏服直连）不参与
-//     门槛，函数照常放行且不抬升高水位；
-//     - 版本解析失败的进程一律放行（门槛只在两端都可解析时生效）；
-//     - 落后超容忍窗（低 2 个及以上 minor 或 1 个及以上 major）的进程，
-//     其独占声明的函数从本次注册中剔除——多个进程交叉提供同一函数时，
-//     只要任一放行进程也声明了该函数就不剔（避免误伤），即使其声明者
-//     部分被拒。
+//     - For languages with registry.sdkVersionMinimums configured, a process
+//     whose self-reported version is below the configured value is rejected
+//     outright (absolute floor, takes precedence over the high watermark,
+//     and applies even without a watermark);
+//     - Processes without self-reported sdk_language/sdk_version (custom
+//     game servers dialing directly) do not join the floor; their functions
+//     pass as usual and do not raise the watermark;
+//     - Processes whose version fails to parse are always allowed (the
+//     floor only applies when both ends parse);
+//     - Processes behind by more than the tolerance window (2+ minors or
+//     1+ major) have their exclusively-declared functions removed from this
+//     registration — when multiple processes cross-provide the same
+//     function, it is not removed as long as any allowed process also
+//     declares it (avoids collateral damage), even if some of its declarers
+//     are rejected.
 //
-// 剔除只作用于函数面（sess.Functions 与物化路径）；provider 进程记录与
-// 其自报 function_ids 保留在会话中（进程存在是事实，调度候选第一道门
-// 是 agent.Functions，不会误路由）。连接保持，拒绝以注册警告 +
-// RegisterResponse.warnings 传达 agent 日志。
+// Removal only affects the function surface (sess.Functions and the
+// materialization path); provider process records and their self-reported
+// function_ids stay in the session (the process exists as a fact, and the
+// first scheduling-candidate gate is agent.Functions, so no misrouting).
+// The connection stays up; rejection is conveyed via registration warnings +
+// RegisterResponse.warnings into the agent log.
 func (s *ControlService) evaluateSDKVersionFloor(ctx context.Context, req *agentv1.RegisterRequest, warningTexts *[]string) sdkFloorOutcome {
 	outcome := sdkFloorOutcome{rejected: map[string]bool{}}
-	rejectedByProc := map[string][]string{} // service_id -> 被拒声明的函数
-	allowedDeclared := map[string]bool{}    // 任一放行进程声明的函数
-	// 函数级最低版本门槛（function_version_floors 表，UI 按函数配置）：
-	// 批量取一次，逐函数判定——低于该函数配置值的声明单独被拒（不影响
-	// 同进程其他达标函数），优先级高于语言级 yaml 与高水位（后两者是
-	// 进程级判定，函数级在放行路径上再叠一层）。未自报版本的进程
-	// （SdkVersion 为空）Below 恒 false，不受函数级门槛限制（保守一致）。
-	// 函数级最低版本门槛（function_version_floors 表，UI 按函数配置）：
-	// 比的是函数描述符自身的版本，与 SDK 版本无关——滚动升级窗口里
-	// 旧 game server 的重注册会把物化契约刷回旧版（契约回退/振荡），
-	// 低于配置值的旧版函数声明不物化（只产生告警），契约永不回退。
-	// 版本不可解析（空/"unknown"）不触发（保守一致，Below 恒 false）。
+	rejectedByProc := map[string][]string{} // service_id -> functions whose declarations were rejected
+	allowedDeclared := map[string]bool{}    // functions declared by any allowed process
+	// Function-level minimum version floor (function_version_floors table,
+	// configured per function in the UI): fetched once in bulk, judged per
+	// function — declarations below the function's configured value are
+	// rejected individually (other qualifying functions in the same process
+	// are unaffected), with priority above the language-level yaml and the
+	// high watermark (the latter two are process-level verdicts; the
+	// function-level gate adds another layer on the allowed path). For
+	// processes that do not self-report a version (empty SdkVersion), Below
+	// is always false and the function-level floor does not apply
+	// (consistently conservative).
+	// Function-level minimum version floor (function_version_floors table,
+	// configured per function in the UI): what is compared is the function
+	// descriptor's own version, independent of the SDK version — within a
+	// rolling upgrade window, re-registration from an old game server would
+	// flush the materialized contract back to the old version (contract
+	// regression/oscillation); old function declarations below the
+	// configured value are not materialized (warning only), so the contract
+	// never regresses. Unparseable versions (empty/"unknown") do not trigger
+	// it (consistently conservative, Below always false).
 	fnFloors := s.registry.GetFunctionVersionFloors(req.GameId, req.Env)
 	for _, f := range req.Functions {
 		if f == nil || f.Id == "" {
@@ -658,10 +722,14 @@ func (s *ControlService) evaluateSDKVersionFloor(ctx context.Context, req *agent
 				Message:    msg,
 			})
 		} else {
-			// 修复闭环（生命周期跟随注册行为，对齐 provider_scope_mismatch）：
-			// 达标版本注册成功即清该函数的历史拦截警告——执行侧门槛拦截
-			// 判定（dispatcher.noLiveAgentError）依赖「警告存在 ⟹ 最近注册
-			// 仍被拦」，不清会把已恢复函数误述成被门槛拦截。
+			// Fix loop (lifecycle follows registration behavior, aligned
+			// with provider_scope_mismatch): a successful registration at a
+			// qualifying version clears the function's historical rejection
+			// warning — the execution-side floor interception verdict
+			// (dispatcher.noLiveAgentError) relies on "warning exists
+			// ⟹ the most recent registration is still intercepted"; without
+			// clearing, a recovered function would be misreported as
+			// floor-intercepted.
 			s.registry.RemoveRegistrationWarnings(reg.RegistrationWarningFilter{
 				GameID:     req.GameId,
 				Env:        req.Env,
@@ -684,9 +752,11 @@ func (s *ControlService) evaluateSDKVersionFloor(ctx context.Context, req *agent
 			}
 			continue
 		}
-		// 配置最低版本门槛（registry.sdkVersionMinimums）：绝对下限，
-		// 优先于滑动高水位——即使尚无高水位观测，低于配置值也拒注册。
-		// 版本解析失败不触发（Below 恒 false，与高水位门槛同样保守）。
+		// Configured minimum version floor (registry.sdkVersionMinimums):
+		// absolute floor, takes precedence over the sliding high watermark —
+		// registration is rejected below the configured value even with no
+		// watermark observation yet. Unparseable versions do not trigger it
+		// (Below always false, as conservative as the watermark floor).
 		if minimum, ok := s.sdkVersionMinimums[strings.ToLower(language)]; ok && sdkversion.Below(p.SdkVersion, minimum) {
 			rejectedByProc[p.ServiceId] = p.FunctionIds
 			msg := fmt.Sprintf("service_id=%s sdk=%s/%s below configured minimum %s: function registration rejected (%d functions)", p.ServiceId, language, p.SdkVersion, minimum, len(p.FunctionIds))
@@ -707,7 +777,8 @@ func (s *ControlService) evaluateSDKVersionFloor(ctx context.Context, req *agent
 			for _, fid := range p.FunctionIds {
 				allowedDeclared[fid] = true
 			}
-			// 不可解析版本 Compare 恒 Allow，但高水位只记可解析版本。
+			// Unparseable versions always Compare to Allow, but only
+			// parseable versions are recorded in the high watermark.
 			if sdkversion.Parseable(p.SdkVersion) {
 				outcome.raises = append(outcome.raises, sdkFloorRaise{language: language, version: p.SdkVersion})
 			}
@@ -741,8 +812,10 @@ func (s *ControlService) evaluateSDKVersionFloor(ctx context.Context, req *agent
 	}
 	for _, fids := range rejectedByProc {
 		for _, fid := range fids {
-			// 交叉提供保护：任一放行进程（或无 SDK 自报进程）也声明该函数
-			// 时不剔——函数仍可由放行方提供，拒绝不应造成可用性缺口。
+			// Cross-provision protection: do not remove the function if any
+			// allowed process (or a process without SDK self-report) also
+			// declares it — allowed providers can still serve it, and
+			// rejection must not create an availability gap.
 			if !allowedDeclared[fid] {
 				outcome.rejected[fid] = true
 			}
@@ -773,7 +846,8 @@ func (s *ControlService) handleRegisterCapabilitiesRequest(ctx context.Context, 
 		OpenAPIDoc: manifestData,
 		UpdatedAt:  time.Now(),
 	}
-	// Upsert 仅在 ID 为空时报错；ID 已由上游 provider 注册校验保证非空。
+	// Upsert only errors on an empty ID; the ID is guaranteed non-empty by
+	// the upstream provider registration validation.
 	_ = s.registry.UpsertOpenAPIProvider(providerCaps)
 
 	s.logger.Info("Provider capabilities registered", "provider_id", req.Provider.Id)

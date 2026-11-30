@@ -8,15 +8,18 @@ import (
 	"time"
 )
 
-// Manager 多目标探针装配（M1）：per-agent 声明 probe.targets[] → 多 Probe，
-// 每目标按各自 EffectiveInterval 周期探测。窗口事件与结果回调经装配注入
-// （上行出口由调用方决定——capture 走本地日志+事件上行，sidecar 走
-// report.ProbeUplink）。
+// Manager assembles multiple target probes (M1): a per-agent probe.targets[]
+// declaration maps to multiple Probe instances, each probing on its own
+// EffectiveInterval. Window events and result callbacks are injected by the
+// assembly (the caller decides the uplink exit — capture uses local logs +
+// event uplink, sidecar uses report.ProbeUplink).
 //
-// 动态目标集（R4）：server 按 db_sources.owner_agent_id 派生的 db 目标经
-// Add/Remove 增删——Start 之后 Add 的探针立即起跑（自带 per-probe 派生
-// ctx），Remove 按目标名取消对应探针 goroutine。采样策略/窗口状态归探针
-// 自身与装配侧管理，增删不动存活目标。
+// Dynamic target set (R4): db targets derived by the server from
+// db_sources.owner_agent_id are added/removed via Add/Remove — probes added
+// after Start begin running immediately (with their own derived per-probe
+// ctx), and Remove cancels the corresponding probe goroutine by target name.
+// Sampling policy and window state belong to the probes and the assembly;
+// add/remove does not affect surviving targets.
 type Manager struct {
 	mu        sync.Mutex
 	items     []managerItem
@@ -25,8 +28,9 @@ type Manager struct {
 	onWindow  WindowListener
 	onResult  ResultListener
 
-	// 动态装配记账：StartDynamic 记 ctx/intervalFn 并置 running；此后 Add
-	// 的目标立即起跑。关闭（ctx 取消）时按 per-probe cancel 停全部探针。
+	// Dynamic assembly bookkeeping: StartDynamic stores ctx/intervalFn and
+	// sets running; targets added afterwards start immediately. On shutdown
+	// (ctx canceled) all probes are stopped via their per-probe cancels.
 	ctx        context.Context
 	intervalFn func(target string, now time.Time) time.Duration
 	running    bool
@@ -36,16 +40,19 @@ type Manager struct {
 type managerItem struct {
 	cfg    TargetConfig
 	probe  *Probe
-	cancel context.CancelFunc // per-probe 取消（Remove/整体关闭用）
+	cancel context.CancelFunc // per-probe cancel (used by Remove and full shutdown)
 }
 
-// newManagerBase 空装配底座：目标经 NewManager 批量声明或 Add 逐个进入。
+// newManagerBase builds an empty assembly base: targets come in either in
+// bulk via NewManager or one by one via Add.
 func newManagerBase(scopeGame, scopeEnv string, onWindow WindowListener, onResult ResultListener) *Manager {
 	return &Manager{scopeGame: scopeGame, scopeEnv: scopeEnv, onWindow: onWindow, onResult: onResult}
 }
 
-// NewManager 从目标声明构造多探针。任一目标校验失败即整体报错（宁可不起
-// 装配，不静默丢弃——与 capture 配置校验同哲学）。
+// NewManager builds multiple probes from target declarations. Any target
+// validation failure fails the whole assembly (better not to start the
+// assembly than to silently drop a target — the same philosophy as capture
+// config validation).
 func NewManager(cfgs []TargetConfig, scopeGame, scopeEnv string, onWindow WindowListener, onResult ResultListener) (*Manager, error) {
 	if len(cfgs) == 0 {
 		return nil, fmt.Errorf("probe manager: no targets configured")
@@ -59,14 +66,17 @@ func NewManager(cfgs []TargetConfig, scopeGame, scopeEnv string, onWindow Window
 	return m, nil
 }
 
-// NewDynamicManager 无本地目标声明的空装配底座（R4：server 派生的 db 目标
-// 全部经 Add 进入；本地 probe.targets[] 为空的归属 agent 用此构造）。
+// NewDynamicManager builds an empty assembly base with no local target
+// declarations (R4: server-derived db targets all come in via Add; use this
+// constructor for owning agents whose local probe.targets[] is empty).
 func NewDynamicManager(scopeGame, scopeEnv string, onWindow WindowListener, onResult ResultListener) *Manager {
 	return newManagerBase(scopeGame, scopeEnv, onWindow, onResult)
 }
 
-// Add 追加目标。重名或目标校验失败返回错误且不改动现有装配；manager 已
-// Start 时新探针立即起跑，否则由后续 Start 统一拉起。
+// Add appends a target. A duplicate name or failed target validation returns
+// an error without changing the existing assembly; if the manager has
+// already been started, the new probe starts immediately, otherwise a later
+// Start brings it up.
 func (m *Manager) Add(cfg TargetConfig) error {
 	if m == nil {
 		return fmt.Errorf("probe manager: nil manager")
@@ -76,7 +86,8 @@ func (m *Manager) Add(cfg TargetConfig) error {
 	return m.addItemLocked(cfg, m.running && m.ctx != nil)
 }
 
-// addItemLocked 校验并登记目标；startNow 时立即起跑（调用方持锁）。
+// addItemLocked validates and registers a target; if startNow is set it
+// starts immediately (caller holds the lock).
 func (m *Manager) addItemLocked(cfg TargetConfig, startNow bool) error {
 	name := strings.TrimSpace(cfg.Name)
 	if name == "" {
@@ -99,8 +110,9 @@ func (m *Manager) addItemLocked(cfg TargetConfig, startNow bool) error {
 	return nil
 }
 
-// startPendingLocked 拉起所有尚未起跑的目标（per-probe 派生 ctx 写回 items，
-// Remove/关闭据此取消）。调用方持锁；manager 已置 running 且 ctx 就绪。
+// startPendingLocked starts all targets not yet running (writes the derived
+// per-probe ctx back into items so Remove/shutdown can cancel them). Caller
+// holds the lock; the manager is already marked running with ctx ready.
 func (m *Manager) startPendingLocked() {
 	for i := range m.items {
 		if m.items[i].cancel != nil {
@@ -117,8 +129,8 @@ func (m *Manager) startPendingLocked() {
 	}
 }
 
-// managerIntervalFunc 单目标的间隔函数：intervalFn 为 nil 时按目标声明的
-// EffectiveInterval 驱动。
+// managerIntervalFunc is the interval function for a single target: when
+// intervalFn is nil, the target's declared EffectiveInterval drives it.
 func managerIntervalFunc(intervalFn func(target string, now time.Time) time.Duration, cfg TargetConfig) func(time.Time) time.Duration {
 	return func(now time.Time) time.Duration {
 		if intervalFn == nil {
@@ -128,8 +140,8 @@ func managerIntervalFunc(intervalFn func(target string, now time.Time) time.Dura
 	}
 }
 
-// Remove 按目标名移除并停止对应探针 goroutine；未知名返回错误（装配侧
-// 幂等场景自行忽略）。
+// Remove removes a target by name and stops its probe goroutine; an unknown
+// name returns an error (the assembly side may ignore it for idempotence).
 func (m *Manager) Remove(name string) error {
 	if m == nil {
 		return fmt.Errorf("probe manager: nil manager")
@@ -149,7 +161,7 @@ func (m *Manager) Remove(name string) error {
 	return fmt.Errorf("probe manager: target %q not found", name)
 }
 
-// Probes 返回装配出的探针（只读视图）。
+// Probes returns the assembled probes (read-only view).
 func (m *Manager) Probes() []*Probe {
 	if m == nil {
 		return nil
@@ -163,17 +175,21 @@ func (m *Manager) Probes() []*Probe {
 	return out
 }
 
-// Start 启动全部探针周期探测；ctx 取消即全部停止（含此后 Add 进来的）。
-// 每目标一个 goroutine，各自按 EffectiveInterval 驱动（默认 30s）。阻塞至
-// ctx 取消且全部探针退出。
+// Start starts periodic probing for all probes; canceling ctx stops them all
+// (including targets added later). One goroutine per target, driven by its
+// own EffectiveInterval (default 30s). Blocks until ctx is canceled and all
+// probes have exited.
 func (m *Manager) Start(ctx context.Context) {
 	m.StartDynamic(ctx, nil)
 }
 
-// StartDynamic 动态间隔驱动全部探针：intervalFn 按目标名取下一间隔（采样
-// 策略快照的读侧——热更即换快照，探针下轮自动跟随；异常态提频由调用方在
-// fn 内结合探针自身状态叠加）。fn 为 nil 时等价 Start。Start 后 Add 的目标
-// 立即按同一 fn 起跑。
+// StartDynamic drives all probes with a dynamic interval: intervalFn returns
+// the next interval for a target name (read side of a sampling-policy
+// snapshot — a hot reload swaps the snapshot and probes follow it on their
+// next round; raising frequency in an abnormal state is layered by the
+// caller inside fn using the probe's own state). A nil fn is equivalent to
+// Start. Targets added after Start begin running immediately with the same
+// fn.
 func (m *Manager) StartDynamic(ctx context.Context, intervalFn func(target string, now time.Time) time.Duration) {
 	m.mu.Lock()
 	m.ctx = ctx
@@ -187,7 +203,8 @@ func (m *Manager) StartDynamic(ctx context.Context, intervalFn func(target strin
 	m.wg.Wait()
 }
 
-// stopAll 取消全部 per-probe ctx 并退出运行态（之后 Add 不再自动起跑）。
+// stopAll cancels all per-probe ctx values and leaves the running state
+// (later Add calls no longer start automatically).
 func (m *Manager) stopAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

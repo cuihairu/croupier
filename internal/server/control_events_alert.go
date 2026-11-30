@@ -17,10 +17,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// handleAlertEvent 落库 capture 规则命中告警（幂等：alertID 由
-// agent|rule|gtid|table|key|ts 哈希派生，重推折叠为 duplicate），随后
-// 可选分发出口（Manager nil = 只落库）。severity 经闸层校验只有
-// warn/critical，仍防御性归一：未知值按 warning 处理。
+// handleAlertEvent persists a capture rule-hit alert (idempotent: alertID is
+// derived from the agent|rule|gtid|table|key|ts hash, so a re-push folds into
+// a duplicate), then optionally dispatches through outlets (Manager nil =
+// persist only). Severity is validated at the gate layer to only be
+// warn/critical, but is still defensively normalized: unknown values are
+// treated as warning.
 func (s *ControlService) handleAlertEvent(ctx context.Context, data []byte) ([]byte, error) {
 	req := &opsv1.CaptureRuleHitReport{}
 	if err := proto.Unmarshal(data, req); err != nil {
@@ -80,7 +82,8 @@ func (s *ControlService) handleAlertEvent(ctx context.Context, data []byte) ([]b
 				"agentId": req.GetAgentId(),
 			},
 		},
-		// 4862：capture 告警归属 = 请求 scope（game/env 已在 Details.scope 内）。
+		// 4862: capture alert ownership = request scope (game/env are already
+		// inside Details.scope).
 		GameID: req.GetGameId(),
 		Env:    req.GetEnv(),
 	}
@@ -137,8 +140,9 @@ func (s *ControlService) handleAlertEventAsAgent(ctx context.Context, data []byt
 	return s.handleAlertEvent(ctx, normalized)
 }
 
-// captureAlertID 派生 ≤64 字符的幂等键（model.Alert.AlertID 是
-// size:64 唯一索引）："capture." + 摘要前 16 hex。
+// captureAlertID derives an idempotency key of <=64 chars
+// (model.Alert.AlertID is a size:64 unique index): "capture." + the first 16
+// hex chars of the digest.
 func captureAlertID(agentID, rule, gtid, table, key string, occurredAt int64) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{
 		agentID, rule, gtid, table, key, strconv.FormatInt(occurredAt, 10),
@@ -146,15 +150,19 @@ func captureAlertID(agentID, rule, gtid, table, key string, occurredAt int64) st
 	return "capture." + hex.EncodeToString(sum[:])[:16]
 }
 
-// captureConfigKey config_versions 里的闸规则键（namespace=ops；面板与
-// agent 两侧同键）。gates_json 对 server 不透明——闸层结构由 agent 在
-// apply 时全量校验（validator of last resort）。
+// captureConfigKey is the gate rules key in config_versions (namespace=ops;
+// the same key on both the panel and the agent). gates_json is opaque to the
+// server — the gate structure is fully validated by the agent at apply time
+// (validator of last resort).
 const captureConfigKey = "capture.gates"
 
-// handleCaptureConfig 响应 capture-agent 的闸规则下行拉取：从注册会话取
-// scope（game/env），读 config_versions 最新版本回给 agent。无记录/读失败/
-// 分库解析失败统一回空版本（agent 语义 = 保持现状）——拉取是周期轮询，
-// 单轮读异常不应放大为通道错误打断节奏。
+// handleCaptureConfig serves the capture-agent's downstream gate-rule pull:
+// takes the scope (game/env) from the registration session, reads the latest
+// config_versions entry and returns it to the agent. Missing record / read
+// failure / per-game DB resolution failure all return an empty version
+// (agent semantics = keep current) — the pull is periodic polling, and a
+// single failed read must not escalate into a channel error that breaks the
+// cadence.
 func (s *ControlService) handleCaptureConfig(ctx context.Context, data []byte) ([]byte, error) {
 	req := &opsv1.CaptureGatesConfigRequest{}
 	if err := proto.Unmarshal(data, req); err != nil {

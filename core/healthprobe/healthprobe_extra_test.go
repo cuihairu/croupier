@@ -1,9 +1,9 @@
 package healthprobe
 
-// 分散分支补测：HTTP/TCP checker 构造默认值与失败面、HeartbeatFile 落盘
-// 故障分支、Manager nil 守卫与 start 后 Add 确定性感跑、ProbePolicy 全校验
-// 分支与 EffectiveInterval 逐层 continue/兜底、Probe.Run/RunDynamic 兜底
-// 分支、ProtocolChecker 探测期故障分支（stub conn + 注入 dialer）。
+// Coverage for scattered branches: HTTP/TCP checker constructor defaults and failure paths, HeartbeatFile write
+// failure branches, Manager nil guards and deterministic execution of Add after start, all ProbePolicy validation
+// branches and EffectiveInterval layer-by-layer continue/fallback, Probe.Run/RunDynamic fallback
+// branches, ProtocolChecker probe-time failure branches (stub conn + injected dialer).
 
 import (
 	"context"
@@ -25,11 +25,11 @@ func TestCheckerConstructorsDefaultTimeouts(t *testing.T) {
 	assert.Equal(t, 5*time.Second, NewHTTPChecker("http://x", 0).Client.Timeout)
 	assert.Equal(t, 3*time.Second, NewTCPChecker("127.0.0.1:1", 0).DialTimeout)
 
-	// HTTP 请求装配失败（坏 URL，请求发出前即报）
+	// HTTP request assembly failure (bad URL, reported before the request is sent)
 	err := NewHTTPChecker("://bad", time.Second).Check(context.Background())
 	require.Error(t, err)
 
-	// TCP 拨号失败
+	// TCP dial failure
 	err = NewTCPChecker("127.0.0.1:1", 50*time.Millisecond).Check(context.Background())
 	require.Error(t, err)
 }
@@ -38,17 +38,17 @@ func TestHeartbeatFileFailureBranches(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))
 
-	// 父目录建不出来
+	// parent directory cannot be created
 	err := NewHeartbeatFile(filepath.Join(blocker, "hb")).Beat()
 	require.ErrorContains(t, err, "create heartbeat dir")
 
-	// 路径是目录 → 写入失败
+	// path is a directory -> write fails
 	dir := filepath.Join(t.TempDir(), "as-dir")
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	err = NewHeartbeatFile(dir).Beat()
 	require.ErrorContains(t, err, "write heartbeat")
 
-	// 文件不存在 → LastBeat/Age 均不可用
+	// file does not exist -> LastBeat/Age are both unavailable
 	hb := NewHeartbeatFile(filepath.Join(t.TempDir(), "never-beat"))
 	_, ok := hb.LastBeat()
 	assert.False(t, ok)
@@ -65,14 +65,14 @@ func TestManagerNilGuardsAndConstructFailures(t *testing.T) {
 	_, err := NewManager(nil, "", "", nil, nil)
 	require.ErrorContains(t, err, "no targets configured")
 
-	// 目标校验失败 → 整体报错不产半装配
+	// target validation failure -> overall error, no partial assembly
 	_, err = NewManager([]TargetConfig{{Name: "  ", Category: TargetCategoryGame, Type: TargetTypeTCP, Address: "x:1"}}, "", "", nil, nil)
 	require.Error(t, err)
 }
 
 func TestManagerAddAfterStartDeterministic(t *testing.T) {
-	// 先等首个目标真的跑起来，再 Add 第二个 —— startNow 分支（立即起跑）
-	// 与「已起跑条目跳过」分支确定性感发（原用例靠 goroutine 竞速，覆盖漂移）。
+	// Wait for the first target to actually run, then add the second -- the startNow branch (immediate start)
+	// and the "skip already-started entries" branch are exercised deterministically (the old test raced goroutines, causing coverage drift).
 	var probes atomic.Int32
 	m := NewDynamicManager("", "", nil, func(Result) { probes.Add(1) })
 	m.Add(httpTarget("first"))
@@ -88,7 +88,7 @@ func TestManagerAddAfterStartDeterministic(t *testing.T) {
 		2*time.Second, 10*time.Millisecond, "post-start add must run")
 	assert.Len(t, m.Probes(), 2)
 
-	// Remove 未命中已有条目 → 走 continue 分支后 not found
+	// Remove misses existing entries -> takes the continue branch, then not found
 	require.ErrorContains(t, m.Remove("ghost"), "not found")
 
 	cancel()
@@ -100,7 +100,7 @@ func TestManagerAddAfterStartDeterministic(t *testing.T) {
 }
 
 func TestProbePolicyValidateAllBranches(t *testing.T) {
-	// nil 策略校验通过
+	// nil policy passes validation
 	var nilPolicy *ProbePolicy
 	require.NoError(t, nilPolicy.Validate())
 	assert.Equal(t, DefaultInterval, nilPolicy.BaseInterval())
@@ -147,37 +147,37 @@ func TestProbePolicyEffectiveIntervalLayers(t *testing.T) {
 	now := time.Date(2026, 11, 9, 10, 30, 0, 0, time.UTC)
 	inWindowAt := "2026-11-09T10:00:00Z"
 
-	// 事件层命中（duration 覆盖 now）
+	// event layer hit (duration covers now)
 	p := &ProbePolicy{Events: []ProbePolicyEvent{{At: inWindowAt, Duration: "1h", Interval: "2s"}}}
 	assert.Equal(t, 2*time.Second, p.EffectiveInterval("t", now))
 
-	// 事件 At 坏 → continue 落窗口层
+	// bad event At -> continue to the window layer
 	p = &ProbePolicy{
 		Events:  []ProbePolicyEvent{{At: "bad", Duration: "1h", Interval: "2s"}},
 		Windows: []ProbePolicyWindow{{Start: "10:00", End: "11:00", Interval: "4s"}},
 	}
 	assert.Equal(t, 4*time.Second, p.EffectiveInterval("t", now))
 
-	// 事件 duration 坏 → continue 落窗口层
+	// bad event duration -> continue to the window layer
 	p = &ProbePolicy{
 		Events:  []ProbePolicyEvent{{At: inWindowAt, Duration: "bad", Interval: "2s"}},
 		Windows: []ProbePolicyWindow{{Start: "10:00", End: "11:00", Interval: "6s"}},
 	}
 	assert.Equal(t, 6*time.Second, p.EffectiveInterval("t", now))
 
-	// 事件 interval 坏 → policyDurationOr 兜底 DefaultInterval
+	// bad event interval -> policyDurationOr falls back to DefaultInterval
 	p = &ProbePolicy{Events: []ProbePolicyEvent{{At: inWindowAt, Duration: "1h", Interval: "nope"}}}
 	assert.Equal(t, DefaultInterval, p.EffectiveInterval("t", now))
 
-	// 窗口 start 坏 → continue → base
+	// bad window start -> continue -> base
 	p = &ProbePolicy{Windows: []ProbePolicyWindow{{Start: "bad", End: "11:00", Interval: "4s"}}}
 	assert.Equal(t, DefaultInterval, p.EffectiveInterval("t", now))
 
-	// 窗口 end 坏 → continue → base
+	// bad window end -> continue -> base
 	p = &ProbePolicy{Windows: []ProbePolicyWindow{{Start: "10:00", End: "bad", Interval: "4s"}}}
 	assert.Equal(t, DefaultInterval, p.EffectiveInterval("t", now))
 
-	// 窗口命中但不覆盖 now → base；BaseInterval 自身坏 → 防御性兜底
+	// window hit but does not cover now -> base; bad BaseInterval -> defensive fallback
 	p = &ProbePolicy{Interval: "broken"}
 	assert.Equal(t, DefaultInterval, p.BaseInterval())
 }
@@ -186,11 +186,11 @@ func TestProbeTargetGetterAndFallbackLoops(t *testing.T) {
 	pr := New("db-primary", SemanticsReadiness, CheckerFunc(func(context.Context) error { return nil }))
 	assert.Equal(t, "db-primary", pr.Target())
 
-	// 无窗可用 → CurrentWindow miss 分支
+	// no window available -> CurrentWindow miss branch
 	_, open := pr.CurrentWindow()
 	assert.False(t, open)
 
-	// 探测失败 → Result.Err 落值
+	// probe failure -> Result.Err carries the value
 	p := New("x", SemanticsLiveness, CheckerFunc(func(context.Context) error {
 		return errors.New("boom")
 	}))
@@ -206,7 +206,7 @@ func TestProbeRunAndDynamicFallbacks(t *testing.T) {
 		return nil
 	}))
 
-	// Run（固定间隔闭包）→ 首探即跑，cancel 退出
+	// Run (fixed interval closure) -> first probe runs immediately, cancel exits
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { p.Run(ctx, time.Hour); close(done) }()
@@ -218,7 +218,7 @@ func TestProbeRunAndDynamicFallbacks(t *testing.T) {
 		t.Fatal("Run did not exit after cancel")
 	}
 
-	// RunDynamic：intervalFn 为 nil / 返回 <=0 都兜底 DefaultInterval
+	// RunDynamic: nil intervalFn / returning <=0 both fall back to DefaultInterval
 	var runs2 atomic.Int32
 	p2 := New("run-y", SemanticsLiveness, CheckerFunc(func(context.Context) error {
 		runs2.Add(1)
@@ -237,27 +237,27 @@ func TestProbeRunAndDynamicFallbacks(t *testing.T) {
 }
 
 func TestDBCheckerOpenUnknownDriverFails(t *testing.T) {
-	// 未知 driver → sql.Open 即报（延迟连接的 driver 系列在 Open 不报错，
-	// 这里取的是 Open 面的早失败分支）
+	// unknown driver -> sql.Open reports immediately (lazy-connection driver families do not report
+	// at Open; this takes the early-failure branch of the Open path)
 	c := &DBChecker{Driver: "no-such-driver", DSN: "x"}
 	err := c.CheckWith(context.Background(), nil)
 	require.ErrorContains(t, err, "db open")
 }
 
 func TestCheckerContextDeadlineTightens(t *testing.T) {
-	// 上层 ctx deadline 更早 → 以更紧者为准（TCP 侧与 protocol 步进侧同语义）
+	// upper-level ctx deadline is earlier -> the tighter one wins (same semantics on the TCP side and the protocol step side)
 	deadlined, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Nanosecond))
 	defer cancel()
 	require.Error(t, NewTCPChecker("127.0.0.1:1", time.Second).Check(deadlined))
 
-	// protocol 步进侧：ctx deadline 紧于 step timeout，正常回包即通过（不等待）
+	// protocol step side: ctx deadline is tighter than the step timeout, a normal reply passes immediately (no waiting)
 	conn := &stubProtoConn{reads: [][]byte{[]byte("ok")}}
 	c := handBuiltProtocol(conn, StepSpec{Name: "a"})
 	require.NoError(t, c.Check(deadlined))
 }
 
 func TestICMPPingOnceWithoutContextDeadline(t *testing.T) {
-	// 直接驱动 pingOnce（无 ctx deadline → 回退 checker timeout 分支）
+	// drive pingOnce directly (no ctx deadline -> falls back to the checker timeout branch)
 	c := NewICMPChecker("127.0.0.1", 200*time.Millisecond, 1)
 	c.open = func(string, string) (net.PacketConn, error) {
 		return &fakeICMPConn{
@@ -271,10 +271,10 @@ func TestICMPPingOnceWithoutContextDeadline(t *testing.T) {
 	require.NoError(t, c.pingOnce(context.Background(), ip))
 }
 
-// ipv4ReplyType 应答回声类型（测试文件内小助手，避免散写转换）。
+// ipv4ReplyType answer echo type (a small helper inside the test file, avoiding scattered conversions).
 func ipv4ReplyType() icmp.Type { return ipv4.ICMPTypeEchoReply }
 
-// failTimeline AppendWindow 恒失败的 timeline 替身（打点失败不炸探测链）。
+// failTimeline a timeline double that always fails AppendWindow (a metric failure does not blow up the probe chain).
 type failTimeline struct{}
 
 func (failTimeline) AppendWindow(WindowEvent) error { return errors.New("disk full") }
@@ -289,14 +289,14 @@ func TestProbeTimelineAppendFailureWarnsOnly(t *testing.T) {
 	}), WithThresholds(1, 1), WithTimeline(failTimeline{}))
 
 	res := p.ProbeOnce(context.Background())
-	require.False(t, res.OK) // 窗口开启
+	require.False(t, res.OK) // window opens
 	res = p.ProbeOnce(context.Background())
-	require.True(t, res.OK) // 闭窗；两窗口事件都走 append 失败分支
+	require.True(t, res.OK) // window closes; both window events go through the append-failure branch
 	assert.GreaterOrEqual(t, runs.Load(), int32(2))
 }
 
 func TestProbeRunClosureAndNilIntervalFallback(t *testing.T) {
-	// checker 内部 cancel：保证 ProbeOnce 后 intervalFn 必被执行（无竞速）
+	// internal checker cancel: guarantees intervalFn runs after ProbeOnce (no race)
 	ctx, cancel := context.WithCancel(context.Background())
 	var runs atomic.Int32
 	p := New("run-z", SemanticsLiveness, CheckerFunc(func(context.Context) error {
@@ -305,9 +305,9 @@ func TestProbeRunClosureAndNilIntervalFallback(t *testing.T) {
 		}
 		return nil
 	}))
-	p.Run(ctx, time.Hour) // 固定间隔闭包至少执行一次后退出
+	p.Run(ctx, time.Hour) // the fixed interval closure runs at least once, then exits
 
-	// RunDynamic nil intervalFn → DefaultInterval 兜底闭包
+	// RunDynamic nil intervalFn -> DefaultInterval fallback closure
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	var runs2 atomic.Int32
 	p2 := New("run-w", SemanticsLiveness, CheckerFunc(func(context.Context) error {
@@ -319,7 +319,7 @@ func TestProbeRunClosureAndNilIntervalFallback(t *testing.T) {
 	p2.RunDynamic(ctx2, nil)
 }
 
-// containsHex 成功归一路径（send/prefix 已有既有用例覆盖）
+// containsHex successful normalization path (send/prefix are covered by existing cases)
 func TestProtocolCheckerContainsHexNormalize(t *testing.T) {
 	chk, err := NewProtocolChecker("127.0.0.1:1", []StepSpec{
 		{Name: "hs", Expect: StepExpect{ContainsHex: "4f4b"}},
@@ -333,17 +333,17 @@ func TestFileTimelineFailureBranches(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	require.NoError(t, os.WriteFile(blocker, []byte("x"), 0o644))
 
-	// 父目录建不出
+	// parent directory cannot be created
 	_, err := OpenFileTimeline(filepath.Join(blocker, "tl.jsonl"))
 	require.ErrorContains(t, err, "create timeline dir")
 
-	// 打不开（目标是目录）
+	// cannot open (target is a directory)
 	dir := filepath.Join(t.TempDir(), "as-dir")
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	_, err = OpenFileTimeline(dir)
 	require.ErrorContains(t, err, "open timeline file")
 
-	// 正常链路：写一条 → Close → 二次 Close 幂等 → Append 报已关闭
+	// happy path: write one entry -> Close -> second Close is idempotent -> Append reports closed
 	path := filepath.Join(t.TempDir(), "tl.jsonl")
 	tl, err := OpenFileTimeline(path)
 	require.NoError(t, err)
@@ -352,7 +352,7 @@ func TestFileTimelineFailureBranches(t *testing.T) {
 	require.NoError(t, tl.Close())
 	require.ErrorContains(t, tl.AppendWindow(WindowEvent{}), "timeline closed")
 
-	// LoadTimeline：坏行报 decode 错误并保留已解析前缀；空行跳过
+	// LoadTimeline: a bad line reports a decode error and keeps the parsed prefix; empty lines are skipped
 	bad := filepath.Join(t.TempDir(), "bad.jsonl")
 	require.NoError(t, os.WriteFile(bad, []byte("{\"kind\":\"unavailable\"}\n\n{bad}\n"), 0o644))
 	events, err := LoadTimeline(bad)
@@ -361,8 +361,8 @@ func TestFileTimelineFailureBranches(t *testing.T) {
 }
 
 func TestProcessCheckerFindProcessFailure(t *testing.T) {
-	// unix FindProcess 对不存在的 pid 也成功；负 pid 走 FindProcess 错误分支
-	// （不可达的环境跳过）。
+	// unix FindProcess succeeds even for a nonexistent pid; a negative pid takes the FindProcess error branch
+	// (environments where it is unreachable skip).
 	if _, err := os.FindProcess(-1); err != nil {
 		err = NewProcessChecker(-1).Check(context.Background())
 		require.ErrorContains(t, err, "find process")
@@ -372,7 +372,7 @@ func TestProcessCheckerFindProcessFailure(t *testing.T) {
 // ---- protocol.go ----
 
 func TestProtocolCheckerNormalizeRestConflicts(t *testing.T) {
-	// contains/prefix 双写冲突 + 坏 hex + 构造期坏 regexp
+	// contains/prefix double-write conflict + bad hex + constructor-time bad regexp
 	_, err := NewProtocolChecker("127.0.0.1:1", []StepSpec{
 		{Name: "a", Expect: StepExpect{Contains: []byte("A"), ContainsHex: "41"}},
 	}, 0)
@@ -399,11 +399,11 @@ func TestProtocolCheckerNormalizeRestConflicts(t *testing.T) {
 	require.ErrorContains(t, err, "invalid regexp")
 }
 
-// stubProtoConn net.Conn 替身：SetDeadline/Write 可注入故障，Read 按序列
-// 返回预置数据后挂起到 deadline。
+// stubProtoConn a net.Conn double: SetDeadline/Write can inject faults; Read returns the
+// preset data in sequence, then blocks until the deadline.
 type stubProtoConn struct {
 	reads        [][]byte
-	readErr      error // reads 耗尽后返回（非超时/EOF 类读错误走 "read:" 分支）
+	readErr      error // returned after reads are exhausted (non-timeout/EOF read errors take the "read:" branch)
 	deadlineErr  error
 	writeErr     error
 	defaultDelay time.Duration
@@ -412,7 +412,7 @@ type stubProtoConn struct {
 func (c *stubProtoConn) Read(p []byte) (int, error) {
 	if len(c.reads) > 0 {
 		r := c.reads[0]
-		c.reads = c.reads[1:] // 消费式：残余数据只回放一次，否则匹配循环永转
+		c.reads = c.reads[1:] // consumed: leftover data is replayed only once, otherwise the match loop spins forever
 		return copy(p, r), nil
 	}
 	if c.readErr != nil {
@@ -448,22 +448,22 @@ func handBuiltProtocol(conn net.Conn, steps ...StepSpec) *ProtocolChecker {
 func TestProtocolCheckerRunStepFaults(t *testing.T) {
 	ctx := context.Background()
 
-	// SetDeadline 失败
+	// SetDeadline failure
 	c := handBuiltProtocol(&stubProtoConn{deadlineErr: errors.New("bad fd")},
 		StepSpec{Name: "a"})
 	require.ErrorContains(t, c.Check(ctx), "set deadline")
 
-	// Send 写失败
+	// Send write failure
 	c = handBuiltProtocol(&stubProtoConn{writeErr: errors.New("broken pipe")},
 		StepSpec{Name: "a", Send: []byte("ping")})
 	require.ErrorContains(t, c.Check(ctx), "write 4 bytes")
 
-	// 探测期非法 regexp（绕过构造期的手装 checker）
+	// invalid regexp at probe time (bypassing the constructor via the hand-built checker)
 	c = handBuiltProtocol(&stubProtoConn{},
 		StepSpec{Name: "a", Expect: StepExpect{Regexp: "["}})
 	require.ErrorContains(t, c.Check(ctx), "invalid regexp")
 
-	// Contains 不匹配 → 超时；>64 字节现场被截断
+	// Contains mismatch -> timeout; the failure-scene data is truncated to 64 bytes
 	long := make([]byte, 100)
 	for i := range long {
 		long[i] = 'x'
@@ -475,12 +475,12 @@ func TestProtocolCheckerRunStepFaults(t *testing.T) {
 	require.Contains(t, err.Error(), string(long[:64]))
 	require.NotContains(t, err.Error(), string(long))
 
-	// Prefix 不匹配 → 同样等到超时
+	// Prefix mismatch -> also waits until timeout
 	c = handBuiltProtocol(&stubProtoConn{reads: [][]byte{[]byte("hello")}, defaultDelay: time.Second},
 		StepSpec{Name: "a", Expect: StepExpect{Prefix: []byte("bye")}, Timeout: 80 * time.Millisecond})
 	require.ErrorContains(t, c.Check(ctx), "timeout waiting for match")
 
-	// 非超时/EOF 类读错误 → "read:" 分支透传
+	// non-timeout/EOF read error -> passed through the "read:" branch
 	c = handBuiltProtocol(&stubProtoConn{reads: [][]byte{[]byte("x")}, readErr: errors.New("conn reset")},
 		StepSpec{Name: "a", Expect: StepExpect{Contains: []byte("needle")}})
 	require.ErrorContains(t, c.Check(ctx), "read: conn reset")
@@ -494,7 +494,7 @@ func TestProtocolCheckerDialTimeoutDefault(t *testing.T) {
 }
 
 func TestProtocolCheckerDialCancelledNoRetry(t *testing.T) {
-	// 上层取消不算瞬时错误：失败后不重试（retried=false）
+	// upper-level cancellation is not a transient error: no retry after failure (retried=false)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	var calls int

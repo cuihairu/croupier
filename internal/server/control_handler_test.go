@@ -121,9 +121,9 @@ type mockTaskStore struct {
 	lastEventType   tasks.EventType
 }
 
-// RecordTaskEvent 模拟单一事务的「guard 更新 + 事件追加」：updateRunErr 或
-// !updateAccepted 时不追加（对应终态 guard 拦截），否则追加并透传 appendEventErr
-// （对应事务内事件写失败整体回滚）。镜像真实 *tasks.Store.RecordTaskEvent。
+// RecordTaskEvent mimics a single transaction of "guard update + event append": no append when
+// updateRunErr or !updateAccepted (terminal-state guard blocks), otherwise append and pass through
+// appendEventErr (an in-transaction event write failure rolls back). Mirrors *tasks.Store.RecordTaskEvent.
 func (m *mockTaskStore) RecordTaskEvent(ctx context.Context, taskID string, blockedStatuses []string, updates map[string]interface{}, eventType tasks.EventType, progress int32, message string, payload []byte) (bool, error) {
 	m.updateRunCalled++
 	m.lastTaskID = taskID
@@ -1166,10 +1166,10 @@ func TestControlService_HandleTaskEvent(t *testing.T) {
 	})
 }
 
-// R30-03（ARCH-015）全链验证：真实 *tasks.Store 下事件写失败时状态更新整体
-// 回滚（不产生「task_runs 已终态但 task_events 缺失」的部分写入），来源恢复
-// 后重试补写事件并收敛终态——旧两段式写入在第一次失败后会把状态置为终态，
-// 重试被终态 guard 直接 ACK，缺失事件永不补写。
+// R30-03 (ARCH-015) full-chain verification: with the real *tasks.Store, an event write failure
+// rolls back the whole status update (no partial "task_runs terminal but task_events missing"
+// write); the source recovery retry backfills events and converges the terminal state - the old
+// two-phase write ACKed retries via the terminal guard and never backfilled missing events.
 func TestControlService_HandleTaskEvent_RealStore_NoPartialWrite(t *testing.T) {
 	db, err := gorm.Open(gosqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -1189,8 +1189,8 @@ func TestControlService_HandleTaskEvent_RealStore_NoPartialWrite(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 注入事件来源故障：task_events 表缺失 → 追加失败 → 事务回滚，
-	// task_runs 不得被置为 failed（无部分写入），错误向上返回（不静默 ACK）。
+	// Inject an event source fault: task_events missing -> append fails -> transaction rollback;
+	// task_runs must not become failed (no partial write); the error returns (no silent ACK).
 	require.NoError(t, db.Migrator().DropTable(&model.TaskEvent{}))
 	_, err = svc.handleTaskEvent(context.Background(), data)
 	require.Error(t, err)
@@ -1200,7 +1200,7 @@ func TestControlService_HandleTaskEvent_RealStore_NoPartialWrite(t *testing.T) {
 	require.Equal(t, "queued", run.Status, "事件写失败必须回滚状态更新")
 	require.Nil(t, run.FinishedAt)
 
-	// 来源恢复后重试：事件补写（seq=1）、状态收敛 failed。
+	// Retry after source recovery: events backfilled (seq=1), status converges to failed.
 	require.NoError(t, db.AutoMigrate(&model.TaskEvent{}))
 	_, err = svc.handleTaskEvent(context.Background(), data)
 	require.NoError(t, err)
@@ -2094,7 +2094,7 @@ func TestCloneStringMap(t *testing.T) {
 	assert.NotEqual(t, input, result3)
 }
 
-// F12：重复注册时 schema 破坏性变更 → warnings 透传 + 注册警告；开关关闭则不告警。
+// F12: breaking schema change on re-registration -> warnings passthrough + registration warning; no warning when off.
 func TestControlService_HandleRegisterSchemaDiffWarnings(t *testing.T) {
 	newReq := func(reason string) *agentv1.RegisterRequest {
 		return &agentv1.RegisterRequest{
@@ -2134,7 +2134,7 @@ func TestControlService_HandleRegisterSchemaDiffWarnings(t *testing.T) {
 	t.Run("breaking change produces warning", func(t *testing.T) {
 		svc := newTestControlService()
 
-		// 首次注册：无 schema diff 警告
+		// first registration: no schema diff warnings
 		resp, err := svc.handleRegisterRequest(context.Background(), newReq("v1"), "")
 		require.NoError(t, err)
 		for _, warning := range resp.Warnings {
@@ -2142,7 +2142,7 @@ func TestControlService_HandleRegisterSchemaDiffWarnings(t *testing.T) {
 			assert.NotContains(t, warning, "reason")
 		}
 
-		// 二次注册删除 reason 字段 = breaking → warnings 透传
+		// re-registration removing the reason field = breaking -> warnings passthrough
 		resp, err = svc.handleRegisterRequest(context.Background(), breakingReq, "")
 		require.NoError(t, err)
 		found := false
@@ -2153,7 +2153,7 @@ func TestControlService_HandleRegisterSchemaDiffWarnings(t *testing.T) {
 		}
 		assert.True(t, found, "expected breaking change warning in %v", resp.Warnings)
 
-		// 注册警告表可查
+		// registration warnings table is queryable
 		warnings := svc.registry.ListRegistrationWarnings(registry.RegistrationWarningFilter{
 			GameID:     "game-1",
 			Env:        "prod",
@@ -2184,12 +2184,12 @@ func TestControlService_HandleRegisterSchemaDiffWarnings(t *testing.T) {
 	})
 }
 
-// 后台 loop 的 ctx 取消退出路径（此前 cleanupLoop 41.7% / pruneOldMetrics 71.4%）：
-// 预取消 ctx 后同步直调，两个 loop 应立即返回且不 panic。
+// The ctx-cancel exit path of the background loops (previously cleanupLoop 41.7% /
+// pruneOldMetrics 71.4%): with a pre-canceled ctx, both loops return immediately, no panic.
 func TestControlService_BackgroundLoops_ExitOnCanceledContext(t *testing.T) {
 	t.Run("pruneOldMetrics returns on done", func(t *testing.T) {
 		svc := newTestControlService()
-		svc.Stop() // 预取消
+		svc.Stop() // pre-canceled
 		done := make(chan struct{})
 		go func() {
 			svc.pruneOldMetrics()
@@ -2219,34 +2219,34 @@ func TestControlService_BackgroundLoops_ExitOnCanceledContext(t *testing.T) {
 	})
 }
 
-// runSessionCleanup / pruneMetricsOnce 直接单测（loop tick 体提取后可测）。
+// runSessionCleanup / pruneMetricsOnce direct unit tests (testable after extracting the loop tick body).
 func TestControlService_BackgroundLoopTicks(t *testing.T) {
 	t.Run("session cleanup success and error", func(t *testing.T) {
 		loader := &mockAgentSessionLoader{}
 		svc := newTestControlServiceWithLoader(loader)
-		svc.runSessionCleanup() // deleted == 0：静默分支
+		svc.runSessionCleanup() // deleted == 0: silent branch
 
 		loader.deleteErr = assert.AnError
-		svc.runSessionCleanup() // error 分支：仅记日志不 panic
+		svc.runSessionCleanup() // error branch: log only, no panic
 
 		loader.deleteErr = nil
 		loader.deleteCount = 3
-		svc.runSessionCleanup() // deleted > 0：info 分支
+		svc.runSessionCleanup() // deleted > 0: info branch
 	})
 
 	t.Run("prune metrics once", func(t *testing.T) {
 		svc := newTestControlService()
-		svc.pruneMetricsOnce() // 空 store 上 prune 不 panic
+		svc.pruneMetricsOnce() // prune on an empty store must not panic
 	})
 }
 
-// descriptorPresentationField 的未知 proto 字段拒绝 + compareSemver 解析兜底。
+// descriptorPresentationField unknown proto field rejection + compareSemver parse fallback.
 func TestDescriptorUnknownFieldsAndSemverFallback(t *testing.T) {
 	t.Run("unknown proto fields rejected", func(t *testing.T) {
 		desc := &agentv1.FunctionDescriptor{Id: "f.v1", Version: "1.0.0"}
 		raw, err := proto.Marshal(desc)
 		require.NoError(t, err)
-		// 追加未知字段（field 200, varint 1）：wire = 0xC0 0x0C 0x01
+		// append unknown field (field 200, varint 1): wire = 0xC0 0x0C 0x01
 		raw = append(raw, 0xC0, 0x0C, 0x01)
 		var parsed agentv1.FunctionDescriptor
 		require.NoError(t, proto.Unmarshal(raw, &parsed))
@@ -2256,21 +2256,21 @@ func TestDescriptorUnknownFieldsAndSemverFallback(t *testing.T) {
 	})
 
 	t.Run("semver compare fallback on non numeric", func(t *testing.T) {
-		// 非数字段 → parse 返回 [0,0,0]，比较不 panic
+		// non-numeric field -> parse returns [0,0,0], comparison must not panic
 		assert.Equal(t, 0, compareSemver("1.2.x", "1.2.y"))
 		assert.Equal(t, -1, compareSemver("0.0.0", "1.0.0"))
 	})
 }
 
-// NewTCPListener nil 配置兜底。
+// NewTCPListener nil config fallback.
 //
-// 该用例此前直接 NewTCPListener(nil, ...)，从而真的去 bind 生产默认端口
-// :19090（docs/BUGS.md BUG-001）。只要开发机上跑着本地栈（control.addr
-// 默认同为 :19090），或并行测试占着该端口，用例就会以
-// "bind: address already in use" 失败——一个与被测逻辑无关的环境耦合。
+// This test previously called NewTCPListener(nil, ...) directly and actually bound the
+// production default port :19090 (docs/BUGS.md BUG-001). If a local stack was running on the
+// dev machine (control.addr also defaults to :19090), or a parallel test held that port, the test
+// failed with "bind: address already in use" - an environmental coupling unrelated to the logic.
 //
-// 拆成两条：默认值用纯函数断言（不占端口），监听器可用性改用临时端口
-// （:0，由内核分配）验证。
+// Split into two: pure-function assertion of defaults (no port use), and listener creation
+// verified on an ephemeral port (:0, assigned by the kernel).
 func TestNewTCPListener_NilConfigDefaults(t *testing.T) {
 	cfg := defaultTCPListenerConfig(nil)
 	require.NotNil(t, cfg)
@@ -2278,7 +2278,7 @@ func TestNewTCPListener_NilConfigDefaults(t *testing.T) {
 	assert.True(t, cfg.Insecure, "nil 配置应默认关闭 TLS")
 }
 
-// defaultTCPListenerConfig 对非 nil 配置是恒等返回：不得覆盖调用方显式设置。
+// defaultTCPListenerConfig is an identity for non-nil configs: must not override explicit caller settings.
 func TestNewTCPListener_ConfigDefaults_PreservesExplicitValues(t *testing.T) {
 	in := &TCPListenerConfig{Address: "127.0.0.1:0", Insecure: false, RecvTimeout: 7 * time.Second}
 	got := defaultTCPListenerConfig(in)
@@ -2288,8 +2288,8 @@ func TestNewTCPListener_ConfigDefaults_PreservesExplicitValues(t *testing.T) {
 	assert.Equal(t, 7*time.Second, got.RecvTimeout)
 }
 
-// nil 依赖项（sessionStore/registry/logger）兜底 + 监听器可创建。
-// 用 :0 临时端口，避免与本地栈或并行用例抢占固定端口。
+// nil deps (sessionStore/registry/logger) fallback + listener creation.
+// Uses a :0 ephemeral port to avoid clashing with the local stack or parallel tests.
 func TestNewTCPListener_NilDepsUseDefaults(t *testing.T) {
 	listener, err := NewTCPListener(&TCPListenerConfig{Address: "127.0.0.1:0", Insecure: true}, nil, nil, nil)
 	require.NoError(t, err)
@@ -2298,13 +2298,13 @@ func TestNewTCPListener_NilDepsUseDefaults(t *testing.T) {
 	assert.NotNil(t, listener.sessionStore, "nil sessionStore 应兜底为新建 store")
 	assert.NotNil(t, listener.registry, "nil registry 应兜底为新建 store")
 	assert.NotNil(t, listener.logger, "nil logger 应兜底为 slog.Default()")
-	// 实际 bind 成功且拿到可用端口（内核分配的临时端口非 :0）
+	// bind actually succeeded and got a usable port (kernel-assigned ephemeral, not :0)
 	addr := listener.listener.Addr().String()
 	assert.NotEmpty(t, addr)
 	assert.NotEqual(t, defaultControlAddress, addr, "临时端口不应等于生产默认端口")
 }
 
-// LoadAgentSessions 的 loader 错误分支。
+// LoadAgentSessions loader error branch.
 func TestControlService_LoadAgentSessions_LoadError(t *testing.T) {
 	loader := &mockAgentSessionLoader{loadErr: assert.AnError}
 	svc := newTestControlServiceWithLoader(loader)
@@ -2313,9 +2313,9 @@ func TestControlService_LoadAgentSessions_LoadError(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to load agent sessions")
 }
 
-// TestHandleRegisterRequest_UpsertOpenAPIErrorViaSeam 经 upsertOpenAPI 注入点
-// 注入失败，驱动注册警告分支（合法输入域下 UpsertOpenAPI 不可达失败、
-// registry 为具体类型无接口 seam，论证见 control_handler.go 注释）。
+// TestHandleRegisterRequest_UpsertOpenAPIErrorViaSeam injects failure through the upsertOpenAPI
+// seam to drive the registration-warning branch (UpsertOpenAPI cannot fail on the legal input
+// domain and the registry is a concrete type without an interface seam; see control_handler.go).
 func TestHandleRegisterRequest_UpsertOpenAPIErrorViaSeam(t *testing.T) {
 	svc := newTestControlService()
 	svc.upsertOpenAPI = func(functionID string, op *openapi3.Operation) error {
@@ -2336,7 +2336,7 @@ func TestHandleRegisterRequest_UpsertOpenAPIErrorViaSeam(t *testing.T) {
 		},
 	}
 
-	// Warn 分支不阻断注册：响应仍成功。
+	// The Warn branch does not block registration: the response still succeeds.
 	resp, err := svc.handleRegisterRequest(context.Background(), req, "")
 	require.NoError(t, err)
 	require.NotNil(t, resp)

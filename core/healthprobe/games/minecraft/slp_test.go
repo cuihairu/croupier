@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- 测试侧 SLP 服务器（按协议自写，非第三方代码）----
+// ---- Test-side SLP server (written from the protocol spec, not third-party code) ----
 
 func testVarInt(b []byte, v uint32) []byte {
 	for {
@@ -46,7 +46,7 @@ func (r testVarIntReader) readVarInt() (uint32, error) {
 	return 0, fmt.Errorf("varint too long")
 }
 
-// readTestFrame 读一帧：长度前缀 + 载荷。
+// readTestFrame reads one frame: length prefix + payload.
 func readTestFrame(conn net.Conn) ([]byte, error) {
 	one := make([]byte, 1)
 	var length uint32
@@ -82,8 +82,8 @@ func ioReadFullReader(r interface{ Read([]byte) (int, error) }, buf []byte) (int
 	return total, nil
 }
 
-// startSLPServer 起 mock SLP 服务器：解析握手（校验 nextState=1）、读 Status
-// Request、回 statusJSON。statusJSON 为 nil 时回写完握手即断开（badServer 场景）。
+// startSLPServer starts a mock SLP server: parses the handshake (checks nextState=1), reads the
+// Status Request, and replies statusJSON. With statusJSON nil it drops after the handshake (badServer).
 func startSLPServer(t *testing.T, statusJSON []byte) (string, func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -105,7 +105,7 @@ func startSLPServer(t *testing.T, statusJSON []byte) (string, func()) {
 				if err != nil || id != 0 {
 					return
 				}
-				proto, err := r.readVarInt() // 协议版本
+				proto, err := r.readVarInt() // protocol version
 				if err != nil {
 					return
 				}
@@ -114,7 +114,7 @@ func startSLPServer(t *testing.T, statusJSON []byte) (string, func()) {
 					return
 				}
 				host := make([]byte, hostLen)
-				if _, err := ioReadFullReader(r, host); err != nil { // 帧内读，不动连接流
+				if _, err := ioReadFullReader(r, host); err != nil { // read inside the frame, connection stream untouched
 					return
 				}
 				portBytes := make([]byte, 2)
@@ -123,7 +123,7 @@ func startSLPServer(t *testing.T, statusJSON []byte) (string, func()) {
 				}
 				nextState, err := r.readVarInt()
 				if err != nil || nextState != 1 {
-					return // 非 status 握手，不回应
+					return // non-status handshake, no reply
 				}
 				_ = proto
 				_ = string(host)
@@ -134,7 +134,7 @@ func startSLPServer(t *testing.T, statusJSON []byte) (string, func()) {
 				if statusJSON == nil {
 					return
 				}
-				// 帧内载荷 = VarInt(包 ID) + VarInt(串长) + JSON。
+				// In-frame payload = VarInt(packet ID) + VarInt(string length) + JSON.
 				payload := append(testVarInt(nil, uint32(slpPacketResponse)), testVarInt(nil, uint32(len(statusJSON)))...)
 				payload = append(payload, statusJSON...)
 				resp := append(testVarInt(nil, uint32(len(payload))), payload...)
@@ -157,7 +157,7 @@ func statusFixture(name string, protocol int, online, max int) []byte {
 	return b
 }
 
-// ---- 用例 ----
+// ---- Test cases ----
 
 func TestSLPCheckerSuccess(t *testing.T) {
 	addr, stop := startSLPServer(t, statusFixture("Paper 1.21.4", 769, 3, 20))
@@ -184,8 +184,8 @@ func TestSLPCheckerDialFailure(t *testing.T) {
 }
 
 func TestSLPCheckerHandshakeClosed(t *testing.T) {
-	// 接受连接后立即断开：写握手阶段失败（或读响应 EOF 前）→ handshake/status
-	// 阶段可辨，绝非 dial。
+	// Close right after accepting: the handshake write fails (or EOF before reading the reply)
+	// -> phase resolves to handshake/status, never dial.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer func() { _ = ln.Close() }()
@@ -208,7 +208,7 @@ func TestSLPCheckerHandshakeClosed(t *testing.T) {
 }
 
 func TestSLPCheckerGarbageStatus(t *testing.T) {
-	// 回一帧非协议字节（长度对了但包 ID 乱）：status 阶段失败。
+	// Reply with one frame of non-protocol bytes (length right, packet ID garbage): status phase fails.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	defer func() { _ = ln.Close() }()
@@ -220,7 +220,7 @@ func TestSLPCheckerGarbageStatus(t *testing.T) {
 			}
 			go func() {
 				defer func() { _ = conn.Close() }()
-				if _, err := readTestFrame(conn); err != nil { // 握手
+				if _, err := readTestFrame(conn); err != nil { // handshake
 					return
 				}
 				if _, err := readTestFrame(conn); err != nil { // Status Request
@@ -240,7 +240,7 @@ func TestSLPCheckerGarbageStatus(t *testing.T) {
 }
 
 func TestSLPCheckerMissingVersion(t *testing.T) {
-	// JSON 合法但没有 version 键：SLP 未验证（协议半途而非连通性问题）。
+	// Valid JSON but no version key: SLP unverified (protocol cut short, not connectivity).
 	addr, stop := startSLPServer(t, []byte(`{"players":{"online":1,"max":2}}`))
 	defer stop()
 	chk := NewSLPChecker(addr, time.Second)
@@ -248,7 +248,7 @@ func TestSLPCheckerMissingVersion(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "response missing version")
 	assert.Equal(t, "status", chk.Details()["phase"])
-	assert.NotContains(t, chk.Details(), "players") // 失败不记摘要
+	assert.NotContains(t, chk.Details(), "players") // no summary recorded on failure
 }
 
 func TestSLPCheckerInvalidJSON(t *testing.T) {
@@ -261,7 +261,7 @@ func TestSLPCheckerInvalidJSON(t *testing.T) {
 }
 
 func TestSLPCheckerLargeFavicon(t *testing.T) {
-	// favicon 大响应（~64KB）不破帧解析。
+	// A large favicon response (~64KB) does not break frame parsing.
 	body := statusFixture("Paper 1.21.4", 769, 0, 20)
 	favicon := fmt.Sprintf(`,"favicon":"data:image/png;base64,%s"}`, strings.Repeat("A", 64*1024))
 	withFavicon := append(bytes.TrimSuffix(body, []byte("}")), []byte(favicon)...)
@@ -273,8 +273,8 @@ func TestSLPCheckerLargeFavicon(t *testing.T) {
 	assert.Equal(t, "Paper 1.21.4", chk.Details()["version"])
 }
 
-// TestSLPCheckerHandshakeShape 校验握手帧内容（协议正确性而非仅成功）：
-// 服务器侧收到的 host/port/nextState 断言。
+// TestSLPCheckerHandshakeShape verifies handshake frame contents (protocol correctness, not
+// just success): asserts the host/port/nextState received on the server side.
 func TestSLPCheckerHandshakeShape(t *testing.T) {
 	var gotProto, gotHost, gotPort, gotNext atomic.Value
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -300,7 +300,7 @@ func TestSLPCheckerHandshakeShape(t *testing.T) {
 				proto, _ := r.readVarInt()
 				hostLen, _ := r.readVarInt()
 				host := make([]byte, hostLen)
-				if _, err := ioReadFullReader(r, host); err != nil { // 帧内读，不动连接流
+				if _, err := ioReadFullReader(r, host); err != nil { // read inside the frame, connection stream untouched
 					return
 				}
 				portBytes := make([]byte, 2)
@@ -326,7 +326,7 @@ func TestSLPCheckerHandshakeShape(t *testing.T) {
 		}
 	}()
 
-	// 地址显式端口：握手 host 不带端口、端口独立字段、nextState=1。
+	// Explicit port in the address: handshake host without port, port as a separate field, nextState=1.
 	chk := NewSLPChecker(ln.Addr().String(), time.Second)
 	require.NoError(t, chk.Check(context.Background()))
 	assert.EqualValues(t, DefaultProtocolVersion, gotProto.Load())
@@ -339,7 +339,7 @@ func TestSLPCheckerHandshakeShape(t *testing.T) {
 func TestResolveSLPAddress(t *testing.T) {
 	got, err := resolveSLPAddress("127.0.0.1")
 	require.NoError(t, err)
-	assert.Equal(t, "127.0.0.1:25565", got) // 缺端口补默认
+	assert.Equal(t, "127.0.0.1:25565", got) // default port added when missing
 
 	got, err = resolveSLPAddress("mc.example.com:25566")
 	require.NoError(t, err)
@@ -347,13 +347,13 @@ func TestResolveSLPAddress(t *testing.T) {
 
 	got, err = resolveSLPAddress("::1")
 	require.NoError(t, err)
-	assert.Equal(t, "[::1]:25565", got) // 裸 IPv6 补方括号
+	assert.Equal(t, "[::1]:25565", got) // bare IPv6 gets brackets
 
 	_, err = resolveSLPAddress("")
 	assert.ErrorContains(t, err, "address required")
 }
 
-// TestSLPCheckerViaNewChecker 工厂接线：protocol=minecraft 解析到本包 Checker。
+// TestSLPCheckerViaNewChecker factory wiring: protocol=minecraft resolves to this package's Checker.
 func TestSLPCheckerViaNewChecker(t *testing.T) {
 	chk, err := healthprobe.NewChecker(healthprobe.TargetConfig{
 		Name: "mc", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeProtocol, Address: "127.0.0.1:25565", Protocol: "minecraft",

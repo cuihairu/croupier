@@ -15,8 +15,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// newProbeLifecycleTestService：:memory: sqlite + Alert 表 + ControlService
-// 装配生命周期（单连接防 :memory: 多实例库漂移）。
+// newProbeLifecycleTestService sets up a :memory: sqlite + Alert table +
+// ControlService lifecycle (single connection to prevent :memory: multi-
+// instance database drift).
 func newProbeLifecycleTestService(t *testing.T) (*ControlService, *model.AlertModel) {
 	t.Helper()
 	db, err := gorm.Open(gosqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{
@@ -41,7 +42,7 @@ func newProbeLifecycleTestService(t *testing.T) (*ControlService, *model.AlertMo
 	return svc, alertModel
 }
 
-// probeWindowEvent 完整窗口事件（含 window_kind 与时间轴）。
+// probeWindowEvent is a complete window event (including window_kind and the timeline).
 func probeWindowEvent(target, kind string, startTs, endTs, durationMs int64) *opsv1.AlertEvent {
 	return &opsv1.AlertEvent{
 		Kind:           "probe.window",
@@ -61,7 +62,8 @@ func probeWindowEvent(target, kind string, startTs, endTs, durationMs int64) *op
 	}
 }
 
-// probeDetailEvent 失败明细事件（atTsUnixMs 必须 >= 窗口起点才会被计入序列）。
+// probeDetailEvent is a failure detail event (atTsUnixMs must be >= the window
+// start to be counted into the sequence).
 func probeDetailEvent(target, err string, atTs int64, open bool) *opsv1.AlertEvent {
 	return &opsv1.AlertEvent{
 		Kind:    "probe.detail",
@@ -82,7 +84,8 @@ func probeDetailEvent(target, err string, atTs int64, open bool) *opsv1.AlertEve
 	}
 }
 
-// jsonInt64 JSON 列回读数值形态随驱动浮动（int64/float64/json.Number），统一取毫秒比对。
+// jsonInt64 normalizes JSON column round-trip value shapes, which vary by
+// driver (int64/float64/json.Number), into a millisecond comparison.
 func jsonInt64(t *testing.T, v interface{}) int64 {
 	t.Helper()
 	switch n := v.(type) {
@@ -108,7 +111,8 @@ func jsonInt64(t *testing.T, v interface{}) int64 {
 	return 0
 }
 
-// failuresOf 取 details.recentFailures 的明细条数与首条错误。
+// failuresOf extracts the detail count and first error from
+// details.recentFailures.
 func failuresOf(t *testing.T, details map[string]interface{}) []map[string]interface{} {
 	t.Helper()
 	v, ok := details["recentFailures"].([]interface{})
@@ -135,14 +139,15 @@ func TestProbeAlertIDFormat(t *testing.T) {
 func TestProbeLifecycleFiringThenResolved(t *testing.T) {
 	svc, alertModel := newProbeLifecycleTestService(t)
 
-	// 3 次失败明细（开窗前到达，诊断环先行）。
+	// 3 failure details (arriving before the window opens; the diagnostic ring
+	// is populated first).
 	for i, err := range []string{"refused", "timeout", "refused"} {
 		if _, e := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeDetailEvent("redis:6379", err, int64(1000+i), true))); e != nil {
 			t.Fatalf("detail: %v", e)
 		}
 	}
 
-	// 开窗 → firing。
+	// Window opens -> firing.
 	if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0))); err != nil {
 		t.Fatalf("window unavailable: %v", err)
 	}
@@ -173,7 +178,7 @@ func TestProbeLifecycleFiringThenResolved(t *testing.T) {
 		t.Fatalf("targetCategory = %v", row.Details["targetCategory"])
 	}
 
-	// 闭窗 → resolved（同一行）。
+	// Window closes -> resolved (same row).
 	if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeWindowEvent("redis:6379", "recovered", 1000, 13000, 12000))); err != nil {
 		t.Fatalf("window recovered: %v", err)
 	}
@@ -236,7 +241,7 @@ func TestProbeLifecycleRefireAfterResolve(t *testing.T) {
 
 	fire(1000, 0, 0, "unavailable")
 	fire(1000, 2000, 1000, "recovered")
-	// 第二个故障窗口：resolved → firing 复活，不产生新行。
+	// Second fault window: resolved -> firing revives, no new row.
 	fire(3000, 0, 0, "unavailable")
 
 	alerts, _, err := alertModel.List(context.Background(), model.ListAlertsOptions{PageSize: 10})
@@ -257,7 +262,8 @@ func TestProbeLifecycleRefireAfterResolve(t *testing.T) {
 func TestProbeLifecycleResolvedWithoutObservedOpen(t *testing.T) {
 	svc, alertModel := newProbeLifecycleTestService(t)
 
-	// server 重启错过开窗事件，只收到闭窗：事实优先，仍落 resolved 行。
+	// The server restart missed the window-open event and only sees the
+	// close: facts win, still recorded as a resolved row.
 	if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeWindowEvent("redis:6379", "recovered", 1000, 2000, 1000))); err != nil {
 		t.Fatalf("recovered: %v", err)
 	}
@@ -273,17 +279,19 @@ func TestProbeLifecycleResolvedWithoutObservedOpen(t *testing.T) {
 func TestProbeLifecycleRecentFailuresWindowScoped(t *testing.T) {
 	svc, alertModel := newProbeLifecycleTestService(t)
 
-	// 上一个窗口的明细（at < 本窗口起点）不得串台。
+	// Details from the previous window (at < this window's start) must not
+	// bleed across.
 	if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeDetailEvent("redis:6379", "stale", 500, true))); err != nil {
 		t.Fatalf("stale detail: %v", err)
 	}
-	// 本窗口 7 条明细 → 上限 5 条（取最近 5，时序正序）。
+	// 7 details in this window -> capped at 5 (most recent 5, in ascending
+	// time order).
 	for i := 0; i < 7; i++ {
 		if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeDetailEvent("redis:6379", "err"+strconv.Itoa(i), int64(1000+i*10), true))); err != nil {
 			t.Fatalf("detail %d: %v", i, err)
 		}
 	}
-	// 其他 target 的明细不混入。
+	// Details from other targets must not be mixed in.
 	if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeDetailEvent("mysql:3306", "other", 1100, true))); err != nil {
 		t.Fatalf("other target detail: %v", err)
 	}
@@ -316,7 +324,8 @@ func TestProbeLifecycleRecentFailuresWindowScoped(t *testing.T) {
 }
 
 func TestProbeLifecycleNilSafe(t *testing.T) {
-	// 未装配 alertModel / lifecycle：事件仍接收（诊断环留证），不落库不 panic。
+	// No alertModel / lifecycle wired: events are still accepted (kept as
+	// evidence in the diagnostic ring), with no DB write and no panic.
 	svc := newTestControlService()
 	if _, err := svc.handleProbeEvent(context.Background(), marshalAlertEvent(t, probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0))); err != nil {
 		t.Fatalf("event must still be accepted without lifecycle: %v", err)
@@ -327,7 +336,7 @@ func TestProbeLifecycleNilSafe(t *testing.T) {
 
 	var lifecycle *probeLifecycle
 	ctx := context.Background()
-	lifecycle.onWindow(ctx, "agent-1", probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0)) // 不 panic
+	lifecycle.onWindow(ctx, "agent-1", probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0)) // no panic
 	lifecycle.onWindow(ctx, "agent-1", &opsv1.AlertEvent{})
 }
 
@@ -347,7 +356,8 @@ func TestProbeLifecycleRejectsBadWindowKind(t *testing.T) {
 }
 
 func TestProbeLifecycleNilSinkKeepsDetails(t *testing.T) {
-	// sink 为 nil 时 details 仍含窗口本体字段（明细序列缺省）。
+	// With a nil sink, details still carries the window's own fields (detail
+	// sequence defaults).
 	lifecycle := newProbeLifecycle(&model.AlertModel{}, nil, nil)
 	details := lifecycle.buildDetails("agent-1", probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0))
 	if details["recentFailures"] != nil {
@@ -358,7 +368,7 @@ func TestProbeLifecycleNilSinkKeepsDetails(t *testing.T) {
 	}
 }
 
-// 空 target 与空 window_kind 边界：不建行、不 panic。
+// Empty target and empty window_kind boundary: no row is created, no panic.
 func TestProbeLifecycleEmptyTargetAndNilWindow(t *testing.T) {
 	lifecycle := newProbeLifecycle(&model.AlertModel{}, nil, nil)
 	lifecycle.onWindow(context.Background(), "agent-1", &opsv1.AlertEvent{Window: &opsv1.ProbeWindow{Target: " "}})

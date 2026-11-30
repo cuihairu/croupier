@@ -1,9 +1,9 @@
 package server
 
-// probe_lifecycle.go 补测：onWindow 的 nil 接收者/未装配告警模型/nil window
-// 载荷守卫、不支持 window_kind 告警、firing/resolved 转换落库失败的告警
-// 降级（生命周期是消费面，缺装配/落库失败不得放大为通道错误）、recovered
-// 重放的 resolved 幂等、recentFailures 的 nil 接收者/nil sink 守卫。
+// probe_lifecycle.go extra tests: onWindow's nil receiver / unwired alert model / nil window payload
+// guards, unsupported window_kind alert, alert downgrading for firing/resolved transition persistence
+// failures (the lifecycle is a consumer; missing wiring / persistence failure must not escalate into a
+// channel error), resolved idempotency for recovered replays, and recentFailures' nil receiver / nil sink guards.
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"log/slog"
 )
 
-// brokenAlertsLifecycle alerts 表缺失的生命周期（落库失败告警面）。
+// brokenAlertsLifecycle is a lifecycle with the alerts table missing (persistence-failure alert surface).
 func brokenAlertsLifecycle(t *testing.T) *probeLifecycle {
 	t.Helper()
 	db, err := gorm.Open(gosqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{
@@ -36,27 +36,27 @@ func brokenAlertsLifecycle(t *testing.T) *probeLifecycle {
 func TestProbeLifecycleNilGuards(t *testing.T) {
 	ctx := context.Background()
 
-	// nil 接收者 → 直接返回
+	// nil receiver -> return immediately
 	var nilLifecycle *probeLifecycle
 	nilLifecycle.onWindow(ctx, "agent-1", probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0))
 	require.Nil(t, nilLifecycle.recentFailures("agent-1", "redis:6379", 0))
 
-	// alerts 未装配 → 静默跳过
+	// alerts not wired -> silently skipped
 	unwired := newProbeLifecycle(nil, nil, slog.Default())
 	unwired.onWindow(ctx, "agent-1", probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0))
 
-	// nil window 载荷 → 告警返回（alerts 需在册，否则前置守卫先返回）
+	// nil window payload -> alert returns (alerts must be registered, otherwise the earlier guard returns first)
 	_, wiredAlerts := newProbeLifecycleTestService(t)
 	wired := newProbeLifecycle(wiredAlerts, nil, slog.Default())
 	wired.onWindow(ctx, "agent-1", &opsv1.AlertEvent{Kind: "probe.window"})
 
-	// 不支持的 window_kind → 告警返回
+	// Unsupported window_kind -> alert returns
 	svc, _ := newProbeLifecycleTestService(t)
 	_, err := svc.handleProbeEvent(ctx, marshalAlertEvent(t,
 		probeWindowEvent("redis:6379", "flapping", 1000, 0, 0)))
 	require.NoError(t, err, "unsupported window kind must not fail the channel")
 
-	// recentFailures 的 nil sink 守卫
+	// recentFailures' nil sink guard
 	require.Nil(t, wired.recentFailures("agent-1", "redis:6379", 0))
 }
 
@@ -64,9 +64,9 @@ func TestProbeLifecycleTransitionFailWarns(t *testing.T) {
 	ctx := context.Background()
 	l := brokenAlertsLifecycle(t)
 
-	// firing 转换落库失败 → 告警降级，不放大为错误
+	// firing transition persistence failure -> alert degrades, not escalated to an error
 	l.onWindow(ctx, "agent-1", probeWindowEvent("redis:6379", "unavailable", 1000, 0, 0))
-	// resolved 转换落库失败 → 同上
+	// resolved transition persistence failure -> same as above
 	l.onWindow(ctx, "agent-1", probeWindowEvent("redis:6379", "recovered", 1000, 13000, 12000))
 }
 
@@ -80,7 +80,7 @@ func TestProbeLifecycleResolvedReplayIdempotent(t *testing.T) {
 	_, err = svc.handleProbeEvent(ctx, marshalAlertEvent(t,
 		probeWindowEvent("redis:6379", "recovered", 1000, 13000, 12000)))
 	require.NoError(t, err)
-	// recovered 重放（重连重放）→ resolved 幂等，不动已终态行
+	// recovered replay (reconnect replay) -> resolved idempotency, terminal rows untouched
 	_, err = svc.handleProbeEvent(ctx, marshalAlertEvent(t,
 		probeWindowEvent("redis:6379", "recovered", 1000, 13000, 12000)))
 	require.NoError(t, err)

@@ -12,7 +12,7 @@ import (
 	agentv1 "github.com/cuihairu/croupier/pkg/pb/croupier/agent/v1"
 )
 
-// 首个 SDK 版本注册：无高水位 → 放行、函数进会话、注册成功后抬升高水位。
+// First SDK version registration: no high watermark -> allowed, function enters session, watermark raised after successful registration.
 func TestSDKVersionFloor_FirstRegistrationRaises(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
@@ -37,9 +37,9 @@ func TestSDKVersionFloor_FirstRegistrationRaises(t *testing.T) {
 	assert.Equal(t, "0.3.0", svc.registry.GetSDKVersionFloor("game-1", "dev", "go"))
 }
 
-// 落后高水位 2 个 minor：函数注册被拒（不进会话/契约），连接保持
-// （handleRegisterRequest 不返回 error），拒绝以注册警告 + response
-// warnings 传达；高水位不被低版本拉低。
+// Two minors behind the high watermark: function registration rejected (does not enter session/contract),
+// connection preserved (handleRegisterRequest returns no error), rejection conveyed via registration
+// warning + response warnings; the watermark is not lowered by an older version.
 func TestSDKVersionFloor_RejectBehindTwoMinors(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
@@ -59,7 +59,7 @@ func TestSDKVersionFloor_RejectBehindTwoMinors(t *testing.T) {
 	}
 	seed()
 
-	// 0.1.4 比 0.3.0 低 2 个 minor → 拒绝其独占函数。
+	// 0.1.4 is two minors below 0.3.0 -> reject its exclusive function.
 	resp, err := svc.handleRegisterRequest(ctx, &agentv1.RegisterRequest{
 		AgentId: "agent-floor",
 		GameId:  "game-1",
@@ -76,13 +76,13 @@ func TestSDKVersionFloor_RejectBehindTwoMinors(t *testing.T) {
 	sess := svc.registry.AgentsUnsafe()["agent-floor"]
 	require.NotNil(t, sess)
 	assert.NotContains(t, sess.Functions, "player.ban", "rejected function must not enter the session")
-	// provider 进程记录保留（进程存在是事实，调度第一道门是 agent.Functions）。
+	// Provider process record is kept (the process exists as a fact; the first dispatch gate is agent.Functions).
 	require.Len(t, sess.Providers, 1)
 	assert.Equal(t, "0.1.4", sess.Providers[0].SDKVersion)
 
 	assert.Equal(t, "0.3.0", svc.registry.GetSDKVersionFloor("game-1", "dev", "go"), "low version must not lower the floor")
 
-	// 注册警告 + response warnings 双通道。
+	// Registration warning + response warnings dual channel.
 	got := svc.registry.ListRegistrationWarnings(registry.RegistrationWarningFilter{
 		GameID: "game-1", Env: "dev", AgentID: "agent-floor", Code: registry.WarningCodeSDKVersionFloorRejected,
 	})
@@ -99,11 +99,11 @@ func TestSDKVersionFloor_RejectBehindTwoMinors(t *testing.T) {
 	assert.True(t, found, "response warnings must carry the rejection, got %v", resp.GetWarnings())
 }
 
-// 落后 1 个 minor（容忍窗内）：放行 + 警告，高水位不抬升。
+// One minor behind (within tolerance window): allowed with warning, watermark not raised.
 func TestSDKVersionFloor_AllowBehindOneMinorWithWarning(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
-	// 直接经 store 抬升基础高水位。
+	// Raise the base high watermark directly via the store.
 	svc.registry.ObserveSDKVersion("game-1", "dev", "go", "0.3.0")
 
 	resp, err := svc.handleRegisterRequest(ctx, &agentv1.RegisterRequest{
@@ -137,7 +137,7 @@ func TestSDKVersionFloor_AllowBehindOneMinorWithWarning(t *testing.T) {
 	assert.True(t, found, "response warnings must carry the behind notice, got %v", resp.GetWarnings())
 }
 
-// 版本解析失败（"unknown"）：一律放行，不当高水位。
+// Unparseable version ("unknown"): always allowed, not treated as a watermark.
 func TestSDKVersionFloor_UnparseableVersionPasses(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
@@ -163,7 +163,7 @@ func TestSDKVersionFloor_UnparseableVersionPasses(t *testing.T) {
 	assert.Equal(t, "0.3.0", svc.registry.GetSDKVersionFloor("game-1", "dev", "python"))
 }
 
-// 交叉提供保护：被拒进程独占的函数剔除，放行进程也声明的函数保留。
+// Cross-provider protection: functions exclusive to rejected processes are dropped; functions also declared by allowed processes are kept.
 func TestSDKVersionFloor_CrossProvidedFunctionKept(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
@@ -178,9 +178,9 @@ func TestSDKVersionFloor_CrossProvidedFunctionKept(t *testing.T) {
 			{Id: "shared.fn", Version: "1.0.0", Enabled: true},
 		},
 		Processes: []*agentv1.AgentProcess{
-			// go/0.8.0 低 1 个 major → 拒绝，独占 solo.fn、共提 shared.fn。
+			// go/0.8.0 is one major behind -> rejected, exclusive solo.fn dropped, shared.fn co-provided.
 			{ServiceId: "svc-old", SdkLanguage: "go", SdkVersion: "0.8.0", FunctionIds: []string{"solo.fn", "shared.fn"}, GameId: "game-1", Env: "dev"},
-			// python 当前版本 → 放行，声明 shared.fn。
+			// python at current version -> allowed, declares shared.fn.
 			{ServiceId: "svc-py", SdkLanguage: "python", SdkVersion: "0.3.0", FunctionIds: []string{"shared.fn"}, GameId: "game-1", Env: "dev"},
 		},
 	}, "")
@@ -192,8 +192,8 @@ func TestSDKVersionFloor_CrossProvidedFunctionKept(t *testing.T) {
 	assert.Contains(t, sess.Functions, "shared.fn", "cross-provided function must survive")
 }
 
-// 无 SDK 自报的进程（自定义游戏服直连）：不参与门槛，函数照常放行，
-// 不抬升高水位。
+// Processes with no SDK self-report (custom game server direct connect): not subject to the floor,
+// functions are allowed normally, watermark not raised.
 func TestSDKVersionFloor_PlainGameServerUnaffected(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
@@ -218,7 +218,7 @@ func TestSDKVersionFloor_PlainGameServerUnaffected(t *testing.T) {
 	assert.Empty(t, svc.registry.GetSDKVersionFloor("game-1", "dev", ""))
 }
 
-// 追赶闭环：落后进程升级到高水位后，同函数重新注册成功且无新警告。
+// Catch-up loop: after a lagging process upgrades to the high watermark, the same function re-registers successfully with no new warnings.
 func TestSDKVersionFloor_CatchUpReRegisters(t *testing.T) {
 	svc := newScopeTestService(t)
 	ctx := context.Background()
@@ -240,12 +240,12 @@ func TestSDKVersionFloor_CatchUpReRegisters(t *testing.T) {
 	}
 
 	reg("0.3.0")
-	reg("0.1.0") // 低 2 minor 被拒
+	reg("0.1.0") // two minors behind, rejected
 	sess := svc.registry.AgentsUnsafe()["agent-catchup"]
 	require.NotNil(t, sess)
 	assert.NotContains(t, sess.Functions, "player.query")
 
-	final := reg("0.3.0") // 追赶回高水位 → 重新注册成功
+	final := reg("0.3.0") // caught up to the watermark -> re-registration succeeds
 	sess = svc.registry.AgentsUnsafe()["agent-catchup"]
 	require.NotNil(t, sess)
 	assert.Contains(t, sess.Functions, "player.query")
@@ -254,9 +254,9 @@ func TestSDKVersionFloor_CatchUpReRegisters(t *testing.T) {
 	}
 }
 
-// 配置最低版本（registry.sdkVersionMinimums go=0.3.0）：即使没有任何
-// 高水位观测，自报 0.1.0 的 provider 独占声明函数也不注册，拒绝以注册
-// 警告 + response warnings 双通道传达，连接保持。
+// Configured minimum version (registry.sdkVersionMinimums go=0.3.0): even with no watermark
+// observations, functions exclusively declared by a provider self-reporting 0.1.0 are not registered;
+// rejection is conveyed via registration warning + response warnings dual channel, connection preserved.
 func TestSDKVersionFloor_ConfiguredMinimumRejects(t *testing.T) {
 	svc := newScopeTestService(t)
 	svc.SetSDKVersionMinimums(map[string]string{"go": "0.3.0"})
@@ -295,7 +295,7 @@ func TestSDKVersionFloor_ConfiguredMinimumRejects(t *testing.T) {
 	assert.True(t, found, "response warnings must carry the rejection, got %v", resp.GetWarnings())
 }
 
-// 自报版本等于/高于配置最低版本：正常注册，无告警。
+// Self-reported version equal to or above the configured minimum: registers normally, no warnings.
 func TestSDKVersionFloor_ConfiguredMinimumAllowsAtOrAbove(t *testing.T) {
 	svc := newScopeTestService(t)
 	svc.SetSDKVersionMinimums(map[string]string{"go": "0.3.0"})
@@ -324,8 +324,8 @@ func TestSDKVersionFloor_ConfiguredMinimumAllowsAtOrAbove(t *testing.T) {
 	}
 }
 
-// 配置最低版本对解析失败的自报版本不生效（Below 恒 false），与高水位
-// 门槛同样保守。
+// The configured minimum has no effect on unparseable self-reported versions (Below always false),
+// conservative like the watermark floor.
 func TestSDKVersionFloor_ConfiguredMinimumUnparseablePasses(t *testing.T) {
 	svc := newScopeTestService(t)
 	svc.SetSDKVersionMinimums(map[string]string{"go": "0.3.0"})
@@ -349,14 +349,14 @@ func TestSDKVersionFloor_ConfiguredMinimumUnparseablePasses(t *testing.T) {
 	assert.Contains(t, sess.Functions, "player.list")
 }
 
-// 未配置最低版本的语言不受配置门槛影响（仅走滑动高水位）；语言键大小写
-// 不敏感（配置 "Go" 命中自报 "go"）。
+// Languages without a configured minimum are unaffected by the config floor (only the sliding
+// watermark applies); language keys are case-insensitive (config "Go" matches self-reported "go").
 func TestSDKVersionFloor_ConfiguredMinimumScopeAndCase(t *testing.T) {
 	svc := newScopeTestService(t)
 	svc.SetSDKVersionMinimums(map[string]string{"Go": "0.3.0"})
 	ctx := context.Background()
 
-	// python 未配置：0.0.1 也放行。
+	// python unconfigured: 0.0.1 is allowed too.
 	resp, err := svc.handleRegisterRequest(ctx, &agentv1.RegisterRequest{
 		AgentId: "agent-py",
 		GameId:  "game-1",
@@ -372,7 +372,7 @@ func TestSDKVersionFloor_ConfiguredMinimumScopeAndCase(t *testing.T) {
 	assert.Empty(t, resp.GetWarnings())
 	assert.Contains(t, svc.registry.AgentsUnsafe()["agent-py"].Functions, "player.list")
 
-	// go 自报 0.1.0：配置键 "Go" 归一后仍命中 → 拒。
+	// go self-reports 0.1.0: normalized config key "Go" still matches -> rejected.
 	resp2, err := svc.handleRegisterRequest(ctx, &agentv1.RegisterRequest{
 		AgentId: "agent-go",
 		GameId:  "game-1",
@@ -395,8 +395,8 @@ func TestSDKVersionFloor_ConfiguredMinimumScopeAndCase(t *testing.T) {
 	assert.True(t, found, "case-insensitive language key must match, got %v", resp2.GetWarnings())
 }
 
-// 低于配置最低版本的 provider 与放行 provider 交叉声明同一函数：函数
-// 保留（拒绝不造成可用性缺口），但拒绝告警照常记录。
+// A provider below the configured minimum and an allowed provider cross-declare the same function:
+// the function is kept (rejection does not create an availability gap), but the rejection warning is still recorded.
 func TestSDKVersionFloor_ConfiguredMinimumCrossProvidedKept(t *testing.T) {
 	svc := newScopeTestService(t)
 	svc.SetSDKVersionMinimums(map[string]string{"go": "0.3.0"})
@@ -432,10 +432,10 @@ func TestSDKVersionFloor_ConfiguredMinimumCrossProvidedKept(t *testing.T) {
 	assert.True(t, found)
 }
 
-// 函数级最低函数版本（function_version_floors）：比的是描述符自身的
-// version——player.ban 以 1.0.0 注册、门槛 2.0.0 时不物化（防契约回退），
-// 同请求里无门槛的 player.list 照常注册；拒绝以
-// function_version_below_minimum 告警 + response warnings 双通道传达。
+// Function-level minimum version (function_version_floors): compares the descriptor's own
+// version — player.ban registered at 1.0.0 with floor 2.0.0 does not materialize (prevents contract regression);
+// player.list with no floor in the same request registers normally; rejection is conveyed via
+// function_version_below_minimum warning + response warnings dual channel.
 func TestFunctionVersionFloor_RejectsOnlyFlooredFunction(t *testing.T) {
 	svc := newScopeTestService(t)
 	require.NoError(t, svc.registry.SetFunctionVersionFloor("game-1", "dev", "player.ban", "2.0.0", "admin"))
@@ -473,7 +473,7 @@ func TestFunctionVersionFloor_RejectsOnlyFlooredFunction(t *testing.T) {
 	assert.True(t, found, "response warnings must carry the rejection, got %v", resp.GetWarnings())
 }
 
-// 描述符版本等于/高于门槛：正常注册，无告警。
+// Descriptor version equal to or above the floor: registers normally, no warnings.
 func TestFunctionVersionFloor_AllowsAtOrAbove(t *testing.T) {
 	svc := newScopeTestService(t)
 	require.NoError(t, svc.registry.SetFunctionVersionFloor("game-1", "dev", "player.ban", "1.0.0", "admin"))
@@ -492,10 +492,10 @@ func TestFunctionVersionFloor_AllowsAtOrAbove(t *testing.T) {
 	assert.Contains(t, svc.registry.AgentsUnsafe()["agent-fnok"].Functions, "player.ban")
 }
 
-// 版本不可解析（空串/"unknown"）：根本到不了门槛——上游注册校验已按
-// invalid_version 拒绝（"invalid semver and skipped"），不产生
-// function_version_below_minimum 告警。即平台上的函数版本恒为可解析
-// semver，门槛的 Below 判定始终有意义。
+// Unparseable version (empty string/"unknown"): never reaches the floor — upstream registration
+// validation already rejects with invalid_version ("invalid semver and skipped"), no
+// function_version_below_minimum warning is produced. That is, function versions on the platform are
+// always parseable semver, so the floor's Below check is always meaningful.
 func TestFunctionVersionFloor_UnparseableRejectedUpstream(t *testing.T) {
 	svc := newScopeTestService(t)
 	require.NoError(t, svc.registry.SetFunctionVersionFloor("game-1", "dev", "player.ban", "2.0.0", "admin"))
@@ -532,7 +532,7 @@ func TestFunctionVersionFloor_UnparseableRejectedUpstream(t *testing.T) {
 	}
 }
 
-// 清空函数级门槛后，此前被拒的旧版本照常注册（设置可逆）。
+// After clearing the function-level floor, the previously rejected old version registers normally (the setting is reversible).
 func TestFunctionVersionFloor_ClearedFloorRegisters(t *testing.T) {
 	svc := newScopeTestService(t)
 	require.NoError(t, svc.registry.SetFunctionVersionFloor("game-1", "dev", "player.ban", "2.0.0", "admin"))
@@ -552,10 +552,10 @@ func TestFunctionVersionFloor_ClearedFloorRegisters(t *testing.T) {
 	assert.Contains(t, svc.registry.AgentsUnsafe()["agent-fnclear"].Functions, "player.ban")
 }
 
-// E9 配套：拦截警告必须携带 FunctionID/Version（执行侧 dispatcher 按
-// (game,env,function) 过滤警告做门槛归因）；达标版本注册即清该函数的
-// 历史拦截警告（生命周期跟随注册行为），保证「警告存在 ⟹ 最近注册仍
-// 被拦」，执行侧不会把已恢复函数误述成被门槛拦截。
+// E9 companion: rejection warnings must carry FunctionID/Version (the execution-side dispatcher
+// filters warnings by (game,env,function) for floor attribution); registering a compliant version
+// clears the function's historical rejection warnings (lifecycle follows registration behavior), ensuring
+// "warning present => most recent registration still rejected", so the execution side does not misreport a recovered function as floor-rejected.
 func TestFunctionVersionFloor_WarningCarriesFunctionAndClearsOnCompliant(t *testing.T) {
 	svc := newScopeTestService(t)
 	require.NoError(t, svc.registry.SetFunctionVersionFloor("game-1", "dev", "player.ban", "2.0.0", "admin"))
@@ -577,7 +577,7 @@ func TestFunctionVersionFloor_WarningCarriesFunctionAndClearsOnCompliant(t *test
 	assert.Equal(t, "player.ban", got[0].FunctionID, "警告必须按函数可过滤")
 	assert.Equal(t, "1.0.0", got[0].Version, "警告必须携带被拦版本")
 
-	// 升级后达标注册：警告清除，函数物化。
+	// Compliant registration after upgrade: warning cleared, function materialized.
 	_, err = svc.handleRegisterRequest(ctx, &agentv1.RegisterRequest{
 		AgentId: "agent-fnflag",
 		GameId:  "game-1",
