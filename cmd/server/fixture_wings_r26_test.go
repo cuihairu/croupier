@@ -1,42 +1,59 @@
-// 覆盖率巡检第二十六轮（wt-api）：cmd/server dashboard_fixture.go 装配翼——
-// 不做完整 boot 的确定性直测：纯 helper 矩阵（fixtureAddrWithPort /
-// fixtureListenAddr / defaultFixtureBootstrapDir / fixtureSDKDir）+
-// StartDashboardFixture 前置错误翼（control/agent-local addr 预分配解析
-// 失败、MkdirTemp 失败、空 BaseDir 的自有目录分支与 cleanupOnError 删除
-// 链）+ start* 方法的手工构造 fixture 错误翼（bind 失败 / listen 被占 /
-// MkdirAll 被占 / SDK cmd.Start 失败）+
-// ensureUIScope nil 模型翼 + WaitReady/ready/Close/CleanupScope 的空态与
-// 幂等翼 + fixture API 端点全方法臂（经真实 listener 真实 HTTP 请求，
-// 含 audit 三态 404/500 解码失败/200）。
-// 登记不可达（不造假用例、不删防御分支）：
-//   - fixtureFreePort 的 net.Listen("tcp","127.0.0.1:0") 错误翼及其在
-//     fixtureAddrWithPort 两分支的透传翼：环回随机端口绑定在测试进程内
-//     无确定性失败注入面（fd 耗尽不可构造）；
-//   - defaultFixtureBootstrapDir/fixtureSDKDir 候选循环内的 filepath.Abs
-//     失败翼：进入循环前提是 Getwd 已成功，同进程内紧跟的 Abs（相对输入
-//     走 Getwd）再失败的窗口只有并发删除 cwd，顺序用例无法稳定构造；
-//   - startServer 的 NewTelemetryService 错误翼：第二十四轮六形态探针
-//     已证伪（OTLP 客户端不预解析 endpoint，构造期恒 nil error）；
-//   - startServer 内 ensureUIScope 错误透传翼（335）：boot 自带的
-//     NewServiceContext 每次新建全量迁移的 DB，ensureUIScope 的深层错误
-//     阶梯已由 TestEnsureUIScope_EscalationWings 直测收口，「在真实
-//     boot 中途破坏其自有 DB」无注入缝；
-//   - 三个 Serve goroutine 的非 ErrServerClosed 错误日志翼（http/agent/
-//     provider/fixtureAPI 四处）：Close 走 Shutdown → ErrServerClosed 被
-//     过滤，其余形态需存活 listener 突然故障，无确定性注入面；
-//   - Game.SetEnvs 的 json.Marshal 错误翼：[]GameEnv 纯字符串/颜色字段，
-//     Marshal 无失败路径；
-//   - startSDKLocked 的 json.Marshal 错误翼：FixtureSDKFunction 全字符串
-//     字段，Marshal 无失败路径；
-//   - WaitReady 的 60s 超时翼：硬编码 deadline，等待成本与价值不成比例。
-//   - bind-first 改造（2026-11-18，消 -count=N 预分配端口竞态）灭失的翼：
-//     http/provider/fixture-api 坏 addr 前置解析错误翼（fixtureListenAddr
-//     归一 + 内核 bind 权威判定，非法形态收敛 :0，helper 矩阵见
-//     TestFixtureListenAddr）；startServer 的 SplitHostPort/Sscanf 解析翼
-//     （bind 是首个动作）；serving=false 的 defer close 分支（listen 成功
-//     后的唯一失败翼均已登记不可达，纯防御）；CROUPIER_E2E_PUBLISH_REVIEW
-//     环境覆盖体（listen 前移后 boot 不再途经 cfg 构建，env 未设时成功
-//     boot 不进分支体）。
+// Coverage sweep round 26 (wt-api): assembly wings of cmd/server
+// dashboard_fixture.go — deterministic direct tests without a full boot:
+// pure helper matrix (fixtureAddrWithPort / fixtureListenAddr /
+// defaultFixtureBootstrapDir / fixtureSDKDir) + pre-boot error wings of
+// StartDashboardFixture (control/agent-local addr pre-allocation parse
+// failure, MkdirTemp failure, the owned-directory branch of an empty
+// BaseDir and the cleanupOnError deletion chain) + hand-built fixture
+// error wings of the start* methods (bind failure / listen port taken /
+// MkdirAll port taken / SDK cmd.Start failure) + the ensureUIScope nil
+// model wing + empty-state and idempotence wings of
+// WaitReady/ready/Close/CleanupScope + all-method arms of the fixture API
+// endpoints (real HTTP requests over a real listener, including the
+// audit tri-states 404/500 decode failure/200).
+// Registered as unreachable (no fake test cases, no removal of defensive
+// branches):
+//   - the net.Listen("tcp","127.0.0.1:0") error wing of fixtureFreePort
+//     and its pass-through wings in both fixtureAddrWithPort branches:
+//     loopback random-port binding has no deterministic failure injection
+//     surface inside the test process (fd exhaustion is not constructible);
+//   - the filepath.Abs failure wing inside the candidate loops of
+//     defaultFixtureBootstrapDir/fixtureSDKDir: entering the loop requires
+//     Getwd to have succeeded, and the only window where the immediately
+//     following Abs (relative input goes through Getwd) fails again is a
+//     concurrent deletion of cwd, which sequential test cases cannot
+//     construct stably;
+//   - the NewTelemetryService error wing of startServer: already refuted
+//     by the round-24 six-shape probes (the OTLP client does not
+//     pre-resolve the endpoint; construction always yields nil error);
+//   - the ensureUIScope error pass-through wing inside startServer (335):
+//     the boot's own NewServiceContext creates a fully migrated DB every
+//     time, and the deep error ladder of ensureUIScope is directly closed
+//     off by TestEnsureUIScope_EscalationWings; "breaking its own DB in
+//     the middle of a real boot" has no injection seam;
+//   - the non-ErrServerClosed error log wings of the three Serve
+//     goroutines (http/agent/provider/fixtureAPI, four sites): Close goes
+//     through Shutdown so ErrServerClosed is filtered out; the remaining
+//     shapes require a live listener to fail suddenly — no deterministic
+//     injection surface;
+//   - the json.Marshal error wing of Game.SetEnvs: []GameEnv holds pure
+//     string/color fields, so Marshal has no failure path;
+//   - the json.Marshal error wing of startSDKLocked: FixtureSDKFunction
+//     has all-string fields, so Marshal has no failure path;
+//   - the 60s timeout wing of WaitReady: hardcoded deadline; the wait cost
+//     is out of proportion to the value.
+//   - wings lost to the bind-first rework (2026-11-18, removing the
+//     -count=N pre-allocated port race): the pre-parse error wings of bad
+//     http/provider/fixture-api addrs (fixtureListenAddr normalization +
+//     kernel bind as the authority; invalid shapes converge on :0; see
+//     TestFixtureListenAddr for the helper matrix); the
+//     SplitHostPort/Sscanf parse wings of startServer (bind is the first
+//     action); the serving=false defer close branch (after a successful
+//     listen all remaining failure wings are registered unreachable —
+//     pure defense); the CROUPIER_E2E_PUBLISH_REVIEW env override body
+//     (after the listen moved earlier, boot no longer passes through cfg
+//     construction; with the env unset, a successful boot never enters
+//     the branch body).
 package main
 
 import (
@@ -69,9 +86,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// r26TestDBSeq 给每次调用发互不重名的内存库名。命名 file:<x>?mode=memory&
-// cache=shared 的库只要还有连接开着就继续存活：-count=3 下上一遍未关尽的
-// 连接池会让下一遍命中上一遍残留数据（审计表非空 → 期望 404 却返回 200）。
+// r26TestDBSeq hands out a uniquely-named in-memory DB name per call. A DB
+// named file:<x>?mode=memory&cache=shared stays alive as long as any
+// connection is open: under -count=3 the previous run's not-fully-closed
+// pool makes the next run hit residual data (audit table non-empty → 404
+// expected but 200 returned).
 var r26TestDBSeq atomic.Uint64
 
 func r26TestDBName(prefix string) string {
@@ -79,7 +98,7 @@ func r26TestDBName(prefix string) string {
 }
 
 func TestFixtureAddrWithPort_Matrix(t *testing.T) {
-	// 空串 → 环回随机端口
+	// empty string → loopback random port
 	addr, err := fixtureAddrWithPort("")
 	require.NoError(t, err)
 	host, port, err := net.SplitHostPort(addr)
@@ -87,37 +106,40 @@ func TestFixtureAddrWithPort_Matrix(t *testing.T) {
 	assert.Equal(t, "127.0.0.1", host)
 	assert.NotEqual(t, "0", port)
 
-	// 前后空白被裁剪后仍走 ":0" 分支 → 环回随机端口
+	// after trimming, surrounding whitespace still hits the ":0" branch → loopback random port
 	addr2, err := fixtureAddrWithPort("  :0  ")
 	require.NoError(t, err)
 	_, port2, err := net.SplitHostPort(addr2)
 	require.NoError(t, err)
 	assert.NotEqual(t, "0", port2)
 
-	// 0.0.0.0 归一到环回、显式端口保留
+	// 0.0.0.0 normalizes to loopback, explicit port preserved
 	got, err := fixtureAddrWithPort("0.0.0.0:1234")
 	require.NoError(t, err)
 	assert.Equal(t, "127.0.0.1:1234", got)
 
-	// 命名主机保留（不归一）
+	// named host preserved (no normalization)
 	got, err = fixtureAddrWithPort("localhost:1234")
 	require.NoError(t, err)
 	assert.Equal(t, "localhost:1234", got)
 
-	// 非数字端口在 addr 层放行（SplitHostPort 只要冒号）——契约行为，
-	// 该形态由 startServer 的 Sscanf 翼拦截
+	// Non-numeric ports are allowed at the addr layer (SplitHostPort only
+	// requires a colon) — contract behavior; this shape is caught by the
+	// Sscanf wing of startServer
 	got, err = fixtureAddrWithPort("127.0.0.1:notaport")
 	require.NoError(t, err)
 	assert.Equal(t, "127.0.0.1:notaport", got)
 
-	// 无冒号 → SplitHostPort 报错
+	// no colon → SplitHostPort error
 	_, err = fixtureAddrWithPort("no-port")
 	require.Error(t, err)
 }
 
-// defaultFixtureBootstrapDir：候选缺失回落 "configs"（206）与 Getwd
-// 失败回落（191，chdir 进已删除目录）。全程手动 chdir（不用 t.Chdir：
-// 其 cleanup 会存下已删除的 doomed 路径），统一在 t.Cleanup 恢复。
+// defaultFixtureBootstrapDir: fallback to "configs" when no candidate
+// exists (206) and fallback on Getwd failure (191, chdir into a deleted
+// directory). Uses manual chdir throughout (not t.Chdir: its cleanup would
+// hold a doomed path that has already been deleted), restored uniformly
+// via t.Cleanup.
 func TestDefaultFixtureBootstrapDir_Wings(t *testing.T) {
 	home, err := os.Getwd()
 	require.NoError(t, err)
@@ -128,12 +150,14 @@ func TestDefaultFixtureBootstrapDir_Wings(t *testing.T) {
 	require.NoError(t, os.RemoveAll(doomed))
 	assert.Equal(t, "configs", defaultFixtureBootstrapDir(), "Getwd 失败回落")
 
-	// 恢复到无 configs/admins.json 的目录再测候选缺失回落
+	// return to a directory without configs/admins.json to retest the
+	// no-candidate fallback
 	require.NoError(t, os.Chdir(t.TempDir()))
 	assert.Equal(t, "configs", defaultFixtureBootstrapDir(), "无候选回落")
 }
 
-// fixtureSDKDir：Getwd 失败翼（511）与模块缺失错误翼（497）。
+// fixtureSDKDir: the Getwd failure wing (511) and the missing-module
+// error wing (497).
 func TestFixtureSDKDir_Wings(t *testing.T) {
 	home, err := os.Getwd()
 	require.NoError(t, err)
@@ -150,13 +174,16 @@ func TestFixtureSDKDir_Wings(t *testing.T) {
 	require.ErrorContains(t, err, "sdks/go module not found")
 }
 
-// StartDashboardFixture 的 addr 预分配解析错误翼——bind-first 改造后仅
-// control/agent-local 仍走 fixtureAddrWithPort 预分配（组件只收具体地址），
-// 坏 addr 在 startServer 之前拦截，无需任何 boot；http/provider/fixture-api
-// 的坏 addr 已由 fixtureListenAddr 归一（内核 bind 权威判定），不再前置
-// 报错。control 坏 addr + 空 BaseDir 变体同时覆盖 MkdirTemp 分支（225）、
-// ownsBaseDir=true（229）与 cleanupOnError 的 RemoveAll 链（255-258）；
-// TMPDIR 指向文件覆盖 MkdirTemp 错误翼（226-228）。
+// The addr pre-allocation parse error wings of StartDashboardFixture —
+// after the bind-first rework only control/agent-local still go through
+// fixtureAddrWithPort pre-allocation (those components only accept a
+// concrete address); a bad addr is rejected before startServer, with no
+// boot at all. Bad http/provider/fixture-api addrs are already normalized
+// by fixtureListenAddr (the kernel bind is authoritative) and no longer
+// produce a pre-boot error. The control bad-addr + empty-BaseDir variant
+// also covers the MkdirTemp branch (225), ownsBaseDir=true (229), and the
+// cleanupOnError RemoveAll chain (255-258); TMPDIR pointing at a file
+// covers the MkdirTemp error wing (226-228).
 func TestStartDashboardFixture_AddrWings(t *testing.T) {
 	cases := []struct {
 		name string
@@ -184,9 +211,11 @@ func TestStartDashboardFixture_AddrWings(t *testing.T) {
 	})
 }
 
-// startServer 的 bind-first 翼——bind 是函数首个动作（cfg/svc 均在其后），
-// 坏 addr 在零 boot 成本处报错；地址合法性由 net.Listen 权威判定
-// （SplitHostPort/Sscanf 解析翼已随 bind-first 移除）。
+// The bind-first wings of startServer — bind is the function's first
+// action (cfg/svc come after it), so a bad addr fails at zero boot cost;
+// address validity is authoritatively decided by net.Listen (the
+// SplitHostPort/Sscanf parse wings were removed along with the bind-first
+// rework).
 func TestStartServer_BindFirstWings(t *testing.T) {
 	ctx := context.Background()
 
@@ -199,8 +228,9 @@ func TestStartServer_BindFirstWings(t *testing.T) {
 		f2.startServer(ctx, DashboardFixtureOptions{BootstrapDir: t.TempDir()}), "unknown port")
 }
 
-// startProvider / startAgent / startFixtureAPI 的监听与建目录错误翼——
-// 手工构造 fixture，各自单点注入。
+// The listen and directory-creation error wings of
+// startProvider / startAgent / startFixtureAPI — hand-built fixture with
+// a single injection point for each.
 func TestStartComponents_ErrorWings(t *testing.T) {
 	ctx := context.Background()
 
@@ -227,7 +257,8 @@ func TestStartComponents_ErrorWings(t *testing.T) {
 		require.ErrorContains(t, f.startFixtureAPI(), "listen")
 	})
 
-	// CROUPIER_E2E_PROVIDER_BIN 指向目录：exec.Start 必失败（558-559）
+	// CROUPIER_E2E_PROVIDER_BIN pointing at a directory: exec.Start must
+	// fail (558-559)
 	t.Run("sdk-cmd-start-fail", func(t *testing.T) {
 		t.Setenv("CROUPIER_E2E_PROVIDER_BIN", t.TempDir())
 		f := &DashboardFixture{
@@ -240,14 +271,14 @@ func TestStartComponents_ErrorWings(t *testing.T) {
 	})
 }
 
-// ensureUIScope 的 nil 模型守卫翼。
+// The nil-model guard wing of ensureUIScope.
 func TestEnsureUIScope_NilModelsWing(t *testing.T) {
 	f := &DashboardFixture{}
 	require.ErrorContains(t, f.ensureUIScope(context.Background()), "fixture scope models are unavailable")
 }
 
-// WaitReady 的 ctx 取消翼 + ready 的 nil svcCtx 翼 + Close 的空态/幂等翼
-// + CleanupScope 的 nil DB 早退翼。
+// WaitReady's ctx-cancel wing + ready's nil svcCtx wing + Close's
+// empty-state/idempotence wings + CleanupScope's nil-DB early-return wing.
 func TestFixture_LifecycleCheapWings(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -262,8 +293,9 @@ func TestFixture_LifecycleCheapWings(t *testing.T) {
 	require.NoError(t, (&DashboardFixture{}).CleanupScope(context.Background()), "nil DB 早退 nil")
 }
 
-// ensureUIScope 的底层错误透传翼（335-336）：手工装配 svcCtx（games 表
-// 缺失）→ FindByGameIDString 报错 → Create 兜底也报错 → 包装上抛。
+// The underlying error pass-through wing of ensureUIScope (335-336):
+// hand-assemble svcCtx (games table missing) → FindByGameIDString errors →
+// the Create fallback also errors → wrapped and propagated.
 func TestEnsureUIScope_QueryErrorWing(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(r26TestDBName("r26scope")), &gorm.Config{})
 	require.NoError(t, err)
@@ -278,9 +310,10 @@ func TestEnsureUIScope_QueryErrorWing(t *testing.T) {
 	require.ErrorContains(t, f.ensureUIScope(context.Background()), "fixture game")
 }
 
-// fixture API 端点全方法臂：真实 listener + 真实 HTTP 请求驱动 mux 的
-// 每个 handler 分支（health / sdk/functions 三态 / sdk/calls 五臂 /
-// audit 三态 / provider 两端点）。
+// All-method arms of the fixture API endpoints: a real listener + real
+// HTTP requests drive every handler branch of the mux (health /
+// sdk/functions tri-states / sdk/calls five arms / audit tri-states /
+// the two provider endpoints).
 func TestFixtureAPI_Endpoints(t *testing.T) {
 	port, err := fixtureFreePort()
 	require.NoError(t, err)
@@ -334,7 +367,7 @@ func TestFixtureAPI_Endpoints(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, code)
 		assert.Contains(t, body, "invalid_json")
 
-		// 合法载荷 + 替换失败（BIN 指向目录）→ 500
+		// valid payload + replacement failure (BIN points at a directory) → 500
 		t.Setenv("CROUPIER_E2E_PROVIDER_BIN", t.TempDir())
 		code, body = do(http.MethodPost, "/__fixture__/sdk/functions", `{"functions":[]}`)
 		require.Equal(t, http.StatusInternalServerError, code)
@@ -364,12 +397,12 @@ func TestFixtureAPI_Endpoints(t *testing.T) {
 	})
 
 	t.Run("audit-page-execute", func(t *testing.T) {
-		// 空表 → 404
+		// empty table → 404
 		code, body := get("/__fixture__/audit/page-execute")
 		require.Equal(t, http.StatusNotFound, code)
 		assert.Contains(t, body, "page_execute_audit_not_found")
 
-		// 垃圾 ActorJSON → ToRecord 解码失败 → 500
+		// garbage ActorJSON → ToRecord decode failure → 500
 		bad := &audit.AuditModel{
 			AuditID: "r26-bad", Timestamp: time.Now(),
 			EventType: string(audit.EventPageExecute), Category: "page",
@@ -382,7 +415,7 @@ func TestFixtureAPI_Endpoints(t *testing.T) {
 		require.Equal(t, http.StatusInternalServerError, code)
 		assert.Contains(t, body, "audit_decode_failed")
 
-		// 合法行（JSON 列全空）→ 200
+		// valid row (JSON columns all empty) → 200
 		require.NoError(t, db.Unscoped().Where("audit_id = ?", "r26-bad").Delete(&audit.AuditModel{}).Error)
 		good := &audit.AuditModel{
 			AuditID: "r26-good", Timestamp: time.Now(),
@@ -408,7 +441,8 @@ func TestFixtureAPI_Endpoints(t *testing.T) {
 	})
 }
 
-// occupyTCP 占住一个环回端口，返回其 addr（监听期贯穿整个用例）。
+// occupyTCP holds a loopback port and returns its address (the listener
+// stays open for the whole test case).
 func occupyTCP(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -417,12 +451,15 @@ func occupyTCP(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// StartDashboardFixture 的五步失败翼（262-283）：① 廉价——非数字端口过
-// fixtureListenAddr 透传（SplitHostPort 只看冒号），startServer 的
-// bind-first listen 即败（在 NewServiceContext 之前返回），cleanupOnError
-// 首次真实执行（rootCancel + 自有 BaseDir RemoveAll）；②-⑤ 各自要求
-// startServer 真实全量启动后在目标步骤失败（provider 端口被占 / agent
-// 目录被占 / SDK cmd.Start 失败 / fixture API 端口被占）。
+// The five-step failure wings of StartDashboardFixture (262-283):
+//  1. cheap — a non-numeric port passes through fixtureListenAddr
+//     (SplitHostPort only looks for a colon) and startServer's bind-first
+//     listen fails immediately (returning before NewServiceContext), with
+//     cleanupOnError really executing for the first time (rootCancel +
+//     RemoveAll of the owned BaseDir);
+//     2-5. each requires startServer to really start fully and then fail at
+//     the target step (provider port taken / agent directory taken / SDK
+//     cmd.Start failure / fixture API port taken).
 func TestStartDashboardFixture_StepFailureWings(t *testing.T) {
 	t.Run("server-addr-bind-fail", func(t *testing.T) {
 		f, err := StartDashboardFixture(context.Background(), DashboardFixtureOptions{HTTPAddr: "127.0.0.1:notaport"})
@@ -463,10 +500,11 @@ func TestStartDashboardFixture_StepFailureWings(t *testing.T) {
 		assert.Nil(t, f)
 	})
 
-	// startServer 的 bind-first listen 错误翼（362）：HTTPAddr 显式占住
-	// 端口——bind 是首个动作，在 cfg/NewServiceContext 之前即失败
-	// （CROUPIER_E2E_PUBLISH_REVIEW 环境覆盖体已随 bind 前移失去到达
-	// 路径，见文件头登记）。
+	// startServer's bind-first listen error wing (362): HTTPAddr explicitly
+	// occupies the port — bind is the first action, so it fails before
+	// cfg/NewServiceContext (the CROUPIER_E2E_PUBLISH_REVIEW env override
+	// body has lost its reachable path with the earlier bind; see the
+	// registration at the top of the file).
 	t.Run("server-listen-occupied", func(t *testing.T) {
 		f, err := StartDashboardFixture(context.Background(), DashboardFixtureOptions{
 			BaseDir:  t.TempDir(),
@@ -477,8 +515,9 @@ func TestStartDashboardFixture_StepFailureWings(t *testing.T) {
 	})
 }
 
-// startAgent 的 providers.yaml 写失败翼（448-449）：agent 目录存在但
-// providers.yaml 被目录占位 → WriteFile 报错。
+// startAgent's providers.yaml write failure wing (448-449): the agent
+// directory exists but providers.yaml is occupied by a directory →
+// WriteFile errors.
 func TestStartAgent_ProvidersYAMLOccupiedWing(t *testing.T) {
 	base := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(base, "agent", "providers.yaml"), 0o755))
@@ -486,8 +525,8 @@ func TestStartAgent_ProvidersYAMLOccupiedWing(t *testing.T) {
 	require.Error(t, f.startAgent(context.Background()))
 }
 
-// startSDKLocked 的 fixtureSDKDir 失败翼（541-542）与 go build 失败翼
-// （550-551）。
+// The fixtureSDKDir failure wing (541-542) and the go build failure wing
+// (550-551) of startSDKLocked.
 func TestStartSDK_SearchAndBuildWings(t *testing.T) {
 	ctx := context.Background()
 
@@ -495,7 +534,7 @@ func TestStartSDK_SearchAndBuildWings(t *testing.T) {
 		home, err := os.Getwd()
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = os.Chdir(home) })
-		require.NoError(t, os.Chdir(t.TempDir())) // 无 sdks/go 候选
+		require.NoError(t, os.Chdir(t.TempDir())) // no sdks/go candidate
 		f := &DashboardFixture{
 			BaseDir:        t.TempDir(),
 			AgentLocalAddr: "127.0.0.1:19093",
@@ -506,7 +545,8 @@ func TestStartSDK_SearchAndBuildWings(t *testing.T) {
 	})
 
 	t.Run("build-fail", func(t *testing.T) {
-		// GOOS 非法值使 go build 子进程必败（sdkDir 正常解析、bin 未预置）
+		// an invalid GOOS makes the go build subprocess fail (sdkDir
+		// resolves normally, bin is not pre-staged)
 		t.Setenv("GOOS", "invalidos")
 		f := &DashboardFixture{
 			BaseDir:        t.TempDir(),
@@ -518,8 +558,9 @@ func TestStartSDK_SearchAndBuildWings(t *testing.T) {
 	})
 }
 
-// ensureUIScope 的深层错误翼阶梯：FindEnvBinding 缺表 / AddEnvBinding 被
-// 触发器拒写 / FindByUsername 缺表 / UpdateLastScope 被触发器拒写。
+// The deep error wing ladder of ensureUIScope: missing table for
+// FindEnvBinding / write refused by trigger for AddEnvBinding / missing
+// table for FindByUsername / write refused by trigger for UpdateLastScope.
 func TestEnsureUIScope_EscalationWings(t *testing.T) {
 	ctx := context.Background()
 	newDB := func(name string) *gorm.DB {
@@ -548,7 +589,8 @@ func TestEnsureUIScope_EscalationWings(t *testing.T) {
 		db := newDB("r26_esc2")
 		require.NoError(t, db.AutoMigrate(&model.Game{}, &model.GameEnvBinding{}))
 		require.NoError(t, db.Exec("CREATE TRIGGER block_env_insert BEFORE INSERT ON game_envs BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error)
-		// Router 非 nil 翼（412）：databaseName 改走 Router.NameForGame
+		// non-nil Router wing (412): databaseName goes through
+		// Router.NameForGame
 		f := newFixture(db, "esc2")
 		f.svcCtx.Router = router.New(router.Config{}, db)
 		require.ErrorContains(t, f.ensureUIScope(ctx), "create fixture environment binding")
@@ -569,10 +611,11 @@ func TestEnsureUIScope_EscalationWings(t *testing.T) {
 	})
 }
 
-// fixture API 的 health agent 在线分支（880-881）与 ready 的深层翼：
-// 经 UpsertAgent 注入带函数契约的会话后，health 报 agentConnected=true；
-// ready 走完函数核对后在 DB 为 nil 处判未就绪；空 store 的 ready 直接
-// 走 agent 缺席翼。
+// The health agent-online branch (880-881) of the fixture API and the
+// deep wings of ready: after injecting a session with function contracts
+// via UpsertAgent, health reports agentConnected=true; ready finishes
+// function verification but reports not-ready where DB is nil; ready on
+// an empty store goes straight through the agent-absent wing.
 func TestFixtureAPI_HealthAndReady_WithAgent(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(r26TestDBName("r26agent")), &gorm.Config{})
 	require.NoError(t, err)
@@ -629,12 +672,13 @@ func TestFixtureAPI_HealthAndReady_WithAgent(t *testing.T) {
 	}
 	assert.False(t, empty.ready(), "无 agent 会话 → 未就绪")
 
-	// 函数缺失翼（668）：agent 会话在但少一个 sdkFn → 核对 break 判未就绪
+	// missing-function wing (668): the agent session exists but lacks one
+	// sdkFn → verification breaks and reports not-ready
 	partialDB, err := gorm.Open(sqlite.Open(r26TestDBName("r26partial")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, registry.MigrateAgentSessions(partialDB))
 	partialMap := map[string]registry.FunctionMeta{}
-	for _, fn := range fns[1:] { // 跳过 fns[0]，Functions 缺该函数
+	for _, fn := range fns[1:] { // skip fns[0]; Functions lacks that function
 		partialMap[fn.ID] = registry.FunctionMeta{}
 	}
 	partialStore := registry.NewStoreWithDB(partialDB)
@@ -654,8 +698,10 @@ func TestFixtureAPI_HealthAndReady_WithAgent(t *testing.T) {
 	}
 	assert.False(t, partial.ready(), "agent 函数缺一 → 未就绪")
 
-	// 契约计数翼（668）：agent 函数齐备 + DB 非 nil 但 function_contracts
-	// 缺表 → 契约核对报错判未就绪（须在函数核对通过之后才触达）
+	// contract-count wing (668): agent functions complete + DB non-nil but
+	// function_contracts missing its table → contract verification errors
+	// and reports not-ready (only reached after function verification
+	// passes)
 	missingDB, err := gorm.Open(sqlite.Open(r26TestDBName("r26nocontract")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, registry.MigrateAgentSessions(missingDB))
@@ -677,8 +723,8 @@ func TestFixtureAPI_HealthAndReady_WithAgent(t *testing.T) {
 	assert.False(t, contractsMissing.ready(), "契约缺表 → 未就绪")
 }
 
-// fixture API 的 audit 查询失败翼（880-881）：DB 非 nil 但 audit_records
-// 缺表 → 500 audit_query_failed。
+// The audit query failure wing of the fixture API (880-881): DB is
+// non-nil but audit_records is missing its table → 500 audit_query_failed.
 func TestFixtureAPI_AuditQueryFailedWing(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(r26TestDBName("r26noaudit")), &gorm.Config{})
 	require.NoError(t, err)
@@ -705,8 +751,9 @@ func TestFixtureAPI_AuditQueryFailedWing(t *testing.T) {
 	assert.Contains(t, string(raw), "audit_query_failed")
 }
 
-// Close 的运行时句柄分支（754-793）：control 监听 + 双 HTTP 服务 +
-// telemetry + 自有 BaseDir 删除链全走完。
+// The populated runtime-handle branch of Close (754-793): the control
+// listener + both HTTP servers + telemetry + the owned BaseDir deletion
+// chain all run through.
 func TestClose_PopulatedRuntimeWings(t *testing.T) {
 	svcCtxCtl, _ := newControlServerSvcCtx(t)
 	c := &config.Config{}
@@ -725,8 +772,8 @@ func TestClose_PopulatedRuntimeWings(t *testing.T) {
 		rootCancel: cancel,
 		svcCtx: &svc.ServiceContext{
 			Telemetry: telSvc,
-			// Router 非 nil 翼（781）：Close 尾部走 Router.Close（空缓存，
-			// 恒 nil error）
+			// non-nil Router wing (781): the tail of Close goes through
+			// Router.Close (empty cache, always nil error)
 			Router: router.New(router.Config{}, nil),
 		},
 		BaseDir:     base,
@@ -738,10 +785,13 @@ func TestClose_PopulatedRuntimeWings(t *testing.T) {
 	assert.True(t, os.IsNotExist(statErr), "自有 BaseDir 须随 Close 删除")
 }
 
-// CleanupScope 的错误翼阶梯（689-735）：六处 return 逐级注入——前两处用
-// 缺表（子查询报错），第三处用 scoped 循环内缺 PageSpec 表，后三处用
-// BEFORE UPDATE/DELETE 触发器在「前面全过、目标步骤被拒」处精确引爆。
-// 每臂独立内存库，触发器互不干扰。
+// The error wing ladder of CleanupScope (689-735): injection at six
+// returns, one level at a time — the first two use missing tables
+// (subquery errors), the third uses a missing PageSpec table inside the
+// scoped loop, and the last three use BEFORE UPDATE/DELETE triggers to
+// fire precisely where "everything before passes and the target step is
+// refused." Each arm has its own in-memory DB, so triggers do not
+// interfere with one another.
 func TestCleanupScope_EscalationWings(t *testing.T) {
 	ctx := context.Background()
 	newDB := func(name string) *gorm.DB {
@@ -791,7 +841,8 @@ func TestCleanupScope_EscalationWings(t *testing.T) {
 		migrateAll(db, false)
 		admin := &model.Admin{Username: "cs4-admin"}
 		require.NoError(t, db.Create(admin).Error)
-		// UPDATE 须命中真实行——零行更新不报错，触发器无从引爆
+		// UPDATE must hit a real row — a zero-row update does not error, so
+		// the trigger would never fire
 		require.NoError(t, db.Exec("CREATE TRIGGER block_admin_upd BEFORE UPDATE ON admins BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error)
 		f := &DashboardFixture{
 			GameID: "cs4", Env: "e",
@@ -806,7 +857,7 @@ func TestCleanupScope_EscalationWings(t *testing.T) {
 	t.Run("env-binding-removal-refused", func(t *testing.T) {
 		db := newDB("r26_cs5")
 		migrateAll(db, false)
-		// DELETE 须命中真实绑定行
+		// DELETE must hit a real binding row
 		require.NoError(t, db.Create(&model.GameEnvBinding{GameID: "cs5", Env: "e", DatabaseName: "cs5db"}).Error)
 		require.NoError(t, db.Exec("CREATE TRIGGER block_env_del BEFORE DELETE ON game_envs BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error)
 		f := &DashboardFixture{
@@ -820,7 +871,7 @@ func TestCleanupScope_EscalationWings(t *testing.T) {
 	t.Run("game-delete-refused", func(t *testing.T) {
 		db := newDB("r26_cs6")
 		migrateAll(db, false)
-		// DELETE 须命中真实游戏行
+		// DELETE must hit a real game row
 		require.NoError(t, db.Create(&model.Game{GameID: "cs6", Name: "cs6"}).Error)
 		require.NoError(t, db.Exec("CREATE TRIGGER block_game_del BEFORE DELETE ON games BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error)
 		f := &DashboardFixture{

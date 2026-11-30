@@ -9,54 +9,58 @@ import (
 	"github.com/cuihairu/croupier/pkg/cdc/schema"
 )
 
-// Decoder pgoutput 流解码状态机：把逐条 replication 消息翻译成
-// connector.ChangeEvent。事务事件缓冲到 Commit 一次吐出（整事务原子，
-// 从 commit EndLSN 恢复时重放语义完整）；Relation 消息维护表结构缓存
-// （OID → 列名/身份键），并按结构变化推进 SchemaVersion 修订号（DDL
-// 漂移检测消费）。
+// Decoder is the pgoutput stream decoding state machine: it translates each replication message
+// into a connector.ChangeEvent. Transaction events are buffered and emitted all at once on Commit
+// (the whole transaction is atomic, preserving complete replay semantics when resuming from a
+// commit EndLSN); Relation messages maintain the table structure cache (OID -> column names /
+// identity keys) and advance the SchemaVersion revision on structure changes (consumed by DDL
+// drift detection).
 //
-// 决策记录（诚实口径）：
-//   - TOAST 未重写列（'u'）：行像 map 中**缺键**（不是 null）——值未携带
-//     而非值为 NULL；
-//   - 副本身份不足（update/delete 无旧像）：Before=nil，能力声明
-//     beforeImage=false 是真相源，不伪造；
-//   - TRUNCATE：connector.Operation 闭集无对应操作，跳过 + 计数
-//     （TruncatedRelations），消费方按可观测性看待；
-//   - 账号：pgoutput 不携带会话账号，Account 恒空（契约注释既有口径）。
+// Decision record (honest semantics):
+//   - TOAST-unmodified column ('u'): the key is **absent** from the row image map (not null) --
+//     the value was not carried, rather than being NULL;
+//   - insufficient replica identity (update/delete with no old image): Before=nil; the
+//     beforeImage=false capability declaration is the source of truth, nothing is fabricated;
+//   - TRUNCATE: the connector.Operation closed set has no matching operation, so skip and count
+//     (TruncatedRelations) -- consumers treat it as an observability signal;
+//   - account: pgoutput does not carry the session account, so Account is always empty (existing
+//     convention in the contract comments).
 type Decoder struct {
 	sourceID string
-	// relations 表结构缓存（wire OID → 解析结果 + 修订号）。
+	// relations is the table structure cache (wire OID -> parsed result + revision).
 	relations map[uint32]*relationEntry
-	revision  int64 // 全局结构修订号（每次结构变化 +1，SchemaVersion 取值）
-	// schemaHist 源侧 schema 演进历史：每次结构变化按消息位点记录一个
-	// 列型映射版本（DDL→版本化；恢复时按事务位点查询校验）。见 SchemaHistory。
+	revision  int64 // global structure revision (+1 on each structure change; used as SchemaVersion)
+	// schemaHist is the source-side schema evolution history: for each structure change, one
+	// column-type mapping version is recorded at the message position (DDL -> versioned;
+	// queried and validated by transaction position during recovery). See SchemaHistory.
 	schemaHist *schema.History
 
 	cur    *txnAcc
-	curLSN LSN // 最近 Commit 的 EndLSN（解码器当前位点快照）
-	// curBeginLSN 当前事务 Begin 消息位点：pgoutput 的 Relation 消息是
-	// catalog 消息，不携带自身 WAL 位点（WALStart=0）——schema 版本的生效
-	// 点用所在事务的 Begin 位点兜底定位（见 cacheRelation）。
+	curLSN LSN // EndLSN of the most recent Commit (decoder's current position snapshot)
+	// curBeginLSN is the position of the current transaction's Begin message: pgoutput Relation
+	// messages are catalog messages and carry no WAL position of their own (WALStart=0) -- the
+	// effective point of a schema version falls back to the containing transaction's Begin
+	// position (see cacheRelation).
 	curBeginLSN string
-	// TruncatedRelations 已跳过的 TRUNCATE 关系数（可观测性）。
+	// TruncatedRelations is the number of skipped TRUNCATE relations (observability).
 	TruncatedRelations int64
 }
 
-// relationEntry 缓存条目：结构 + 首见/变化时分配的修订号。
+// relationEntry is a cache entry: structure + the revision assigned on first sight or change.
 type relationEntry struct {
 	rel      *Relation
 	revision int64
 }
 
-// txnAcc 进行中事务的事件缓冲。
+// txnAcc is the event buffer for an in-progress transaction.
 type txnAcc struct {
 	xid    uint32
 	events []connector.ChangeEvent
-	seq    int64 // 事务内事件序号（Tx.Seq，1 起）
+	seq    int64 // event sequence within the transaction (Tx.Seq, starting at 1)
 }
 
-// NewDecoder 构造解码器。sourceID 进事件的 SourceID（策略 scope 对齐）。
-// schema 历史以 LSN 位点排序（十进制串比较）。
+// NewDecoder builds a decoder. sourceID goes into each event's SourceID (aligned with policy
+// scope). Schema history is ordered by LSN position (decimal string comparison).
 func NewDecoder(sourceID string) *Decoder {
 	return &Decoder{
 		sourceID:   sourceID,
@@ -65,7 +69,8 @@ func NewDecoder(sourceID string) *Decoder {
 	}
 }
 
-// lsnLess 十进制 LSN 串的严格弱序（LSN.Decimal() 无前导零，长度即量级）。
+// lsnLess is a strict weak ordering for decimal LSN strings (LSN.Decimal() has no leading
+// zeros, so length encodes magnitude).
 func lsnLess(a, b string) bool {
 	if len(a) != len(b) {
 		return len(a) < len(b)
@@ -73,15 +78,17 @@ func lsnLess(a, b string) bool {
 	return a < b
 }
 
-// SchemaHistory 返回本解码器记录的 schema 演进历史（结构变化→列型映射
-// 版本，按消息位点排序）。连接器把它接到恢复校验；消费方应使用 Clone()
-// 或只读访问，避免与并发 Feed 竞态。
+// SchemaHistory returns the schema evolution history recorded by this decoder (structure
+// changes -> column-type mapping versions, sorted by message position). The connector wires it
+// into recovery validation; consumers should use Clone() or read-only access to avoid racing
+// with concurrent Feed calls.
 func (d *Decoder) SchemaHistory() *schema.History {
 	return d.schemaHist
 }
 
-// Checkpoint 当前位点（最近提交的 EndLSN 十进制串；尚无提交时零值位点）。
-// connector.SourceConnector.Checkpoint 的解码层真值源（流式接线层包装）。
+// Checkpoint returns the current position (decimal string of the most recent committed EndLSN;
+// zero value if no commit yet). It is the decoding-layer source of truth for
+// connector.SourceConnector.Checkpoint (wrapped by the stream wiring layer).
 func (d *Decoder) Checkpoint() connector.Position {
 	if d.curLSN == 0 {
 		return connector.Position{}
@@ -89,11 +96,13 @@ func (d *Decoder) Checkpoint() connector.Position {
 	return connector.Position{Kind: "lsn", Value: d.curLSN.Decimal()}
 }
 
-// Feed 消费一条 pgoutput 消息负载（含首字节消息类型；对齐 pglogrepl
-// XLogData.WALData 载荷形态）及其消息位点（XLogData.WALStart 十进制串，
-// Relation 消息用它定位 schema 版本生效点；空串=位点未知，schema 历史
-// 跳过该版本——不猜）。返回提交完成时整段事务的事件（其余消息返回 nil）。
-// 解码错误返回 error（调用方按协议致命处理，重连换槽续读）。
+// Feed consumes a single pgoutput message payload (including the first byte message type;
+// aligned with pglogrepl XLogData.WALData payload shape) and its message position (XLogData.WALStart
+// decimal string; Relation messages use it to locate where a schema version takes effect;
+// empty string = position unknown, the schema history skips that version -- no guessing). It
+// returns the whole transaction's events when the commit completes (nil otherwise). Decode errors
+// return an error (the caller treats them as protocol-fatal and reconnects with a new slot to
+// resume).
 func (d *Decoder) Feed(payload []byte, msgLSN string) ([]connector.ChangeEvent, error) {
 	if len(payload) == 0 {
 		return nil, fmt.Errorf("pg: empty payload")
@@ -109,7 +118,7 @@ func (d *Decoder) Feed(payload []byte, msgLSN string) ([]connector.ChangeEvent, 
 			return nil, fmt.Errorf("pg: begin inside transaction %d", d.cur.xid)
 		}
 		d.cur = &txnAcc{xid: begin.XID}
-		d.curBeginLSN = msgLSN // 事务位点（Relation 兜底定位用）
+		d.curBeginLSN = msgLSN // transaction position (fallback for Relation positioning)
 	case 'C':
 		commit, err := ParseCommit(body)
 		if err != nil {
@@ -121,11 +130,14 @@ func (d *Decoder) Feed(payload []byte, msgLSN string) ([]connector.ChangeEvent, 
 		events := d.cur.events
 		d.cur = nil
 		d.curLSN = commit.EndLSN
-		// 事务结束：清空事务 Begin 位点。Relation 是 catalog 消息，不带自身
-		// WAL 位点，cacheRelation 用所在事务 Begin 位点兜底；若不清空，事务外
-		// 且位点未知的 Relation 会误回退到「上一个事务」的陈旧位点，把新
-		// schema 版本记到早于实际变更的位置（Record not-after 断流或恢复时点
-		// 误判列集）。事务外且无位点应走 cacheRelation 的「跳过（不猜）」。
+		// Transaction ended: clear the transaction Begin position. Relation is a catalog
+		// message with no WAL position of its own, and cacheRelation falls back to the containing
+		// transaction's Begin position; if not cleared, a Relation outside a transaction with an
+		// unknown position would wrongly fall back to the stale position of the "previous
+		// transaction", recording the new schema version earlier than the actual change (Record
+		// not-after breaks the stream or misjudges the column set at a recovery point). A Relation
+		// outside a transaction with no position should take cacheRelation's "skip (no guessing)"
+		// path.
 		d.curBeginLSN = ""
 		if len(events) > 0 {
 			events[len(events)-1].Tx.End = true
@@ -134,7 +146,8 @@ func (d *Decoder) Feed(payload []byte, msgLSN string) ([]connector.ChangeEvent, 
 			events[i].TsUnixMs = commit.TsUnixMs
 			events[i].Position = connector.Position{Kind: "lsn", Value: commit.EndLSN.Decimal()}
 			if err := events[i].Validate(); err != nil {
-				// 解码器产出自检不过 = 本包缺陷（非数据问题），按错误暴露。
+				// Failing the decoder's own self-check = a bug in this package (not a data
+				// problem), expose it as an error.
 				return nil, fmt.Errorf("pg: decoded event %d: %w", i, err)
 			}
 		}
@@ -176,18 +189,20 @@ func (d *Decoder) Feed(payload []byte, msgLSN string) ([]connector.ChangeEvent, 
 		if err != nil {
 			return nil, fmt.Errorf("pg: truncate: %w", err)
 		}
-		// 闭集无 truncate 操作：跳过 + 计数（不伪造 delete，不静默）。
+		// The closed set has no truncate operation: skip and count (do not fabricate a delete,
+		// and do not stay silent).
 		d.TruncatedRelations += int64(len(msg.RelationOIDs))
 	case 'Y', 'O', 'M':
-		// Type / Origin / 逻辑消息：与行变更无关，跳过。
+		// Type / Origin / logical messages: irrelevant to row changes, skip.
 	default:
 		return nil, fmt.Errorf("pg: unknown pgoutput message type %q", typ)
 	}
 	return nil, nil
 }
 
-// appendRow 行事件入事务缓冲：结构缓存查列名 → 元组译行像 → 契约自检 →
-// 入队（位点/时间在 Commit 点统一回填）。
+// appendRow puts a row event into the transaction buffer: look up column names in the structure
+// cache -> translate the tuple into a row image -> contract self-check -> enqueue (position and
+// time are backfilled uniformly at Commit).
 func (d *Decoder) appendRow(op connector.Operation, relOID uint32, old, new *Tuple) error {
 	if d.cur == nil {
 		return fmt.Errorf("row message outside transaction")
@@ -204,7 +219,7 @@ func (d *Decoder) appendRow(op connector.Operation, relOID uint32, old, new *Tup
 		Database:      rel.Schema,
 		Table:         rel.Name,
 		Operation:     op,
-		ColumnsMapped: true, // pgoutput Relation 携带列名（MySQL binlog 裸下标的关键差异）
+		ColumnsMapped: true, // pgoutput Relation carries column names (key difference from raw MySQL binlog indexes)
 		Key:           rel.KeyColumns(),
 		Tx:            connector.TxInfo{ID: strconv.FormatUint(uint64(d.cur.xid), 10)},
 		SchemaVersion: entry.revision,
@@ -216,16 +231,18 @@ func (d *Decoder) appendRow(op connector.Operation, relOID uint32, old, new *Tup
 		}
 	}
 	if op != connector.OpInsert {
-		// 旧像可得性随源端 REPLICA IDENTITY：'K' 身份键元组非键列为 'u'
-		// （仅键入像）；缺失（身份 'd' 无索引更新？PG 保证 d/i 发 K、f 发 O、
-		// n 不发旧元组）= Before 不可得，nil 不伪造。
+		// Old-image availability depends on the source REPLICA IDENTITY: 'K' identity-key tuple
+		// has 'u' for non-key columns (key-only image); missing (identity 'd' with no index for an
+		// update? PG guarantees d/i send K, f sends O, n sends no old tuple) = Before unavailable,
+		// nil rather than fabricated.
 		if ce.Before, err = d.tupleImage(rel, old); err != nil {
 			return err
 		}
 	}
 	if op == connector.OpUpdate && len(ce.Before) == 0 && len(ce.After) == 0 {
-		// 契约自检的行像部分（位点/时间在 Commit 点回填后才跑全量 Validate）：
-		// 协议保证 update 至少携带新像，双像全空 = 本包缺陷，按错误暴露。
+		// The contract self-check on the row image part (full Validate only runs after position and
+		// time are backfilled at Commit): the protocol guarantees an update carries at least the new
+		// image, so both images being empty = a bug in this package, exposed as an error.
 		return fmt.Errorf("pg: update event has neither before nor after image")
 	}
 	d.cur.seq++
@@ -234,10 +251,10 @@ func (d *Decoder) appendRow(op connector.Operation, relOID uint32, old, new *Tup
 	return nil
 }
 
-// tupleImage 元组 → 行像 map（列名 → JSON 值）。'n'=JSON null（值真为
-// NULL）；'u'=缺键（TOAST 未重写，值未携带）；空像返回 nil（契约 Before/
-// After「拿不到=nil」口径）。元组列数与 Relation 列数不符 = 协议/缓存漂移，
-// 报错拒绝。
+// tupleImage converts a tuple into a row image map (column name -> JSON value). 'n' = JSON null
+// (value truly NULL); 'u' = missing key (TOAST unmodified, value not carried); an empty image
+// returns nil (contract convention "unavailable = nil" for Before/After). A tuple column count
+// that differs from the Relation column count = protocol/cache drift, rejected with an error.
 func (d *Decoder) tupleImage(rel *Relation, t *Tuple) (map[string]json.RawMessage, error) {
 	if t == nil {
 		return nil, nil
@@ -255,7 +272,7 @@ func (d *Decoder) tupleImage(rel *Relation, t *Tuple) (map[string]json.RawMessag
 			}
 			image[rel.Columns[i].Name] = json.RawMessage("null")
 		case tupleUnchanged:
-			// 缺键（非 null）——TOAST 未重写，本消息不携带该列值。
+			// Missing key (not null) -- TOAST unmodified; this message does not carry the column value.
 		case tupleText:
 			v, err := datumJSON(rel.Columns[i].TypeOID, c.Text)
 			if err != nil {
@@ -279,9 +296,10 @@ func (d *Decoder) tupleImage(rel *Relation, t *Tuple) (map[string]json.RawMessag
 	return image, nil
 }
 
-// numericTypeOIDs 文本值可直通为 JSON 数字的类型（int8/int2/int4/float4/
-// float8/numeric）——PG 文本格式数值即其规范十进制串。NaN/Infinity 等非
-// JSON 合法字面量回退为字符串（不伪造数字）。
+// numericTypeOIDs lists the types whose text values can pass through directly as JSON numbers
+// (int8/int2/int4/float4/float8/numeric) -- in PG text format a numeric value is already its
+// canonical decimal string. NaN/Infinity and other non-JSON-legal literals fall back to strings
+// (numbers are never fabricated).
 var numericTypeOIDs = map[uint32]bool{
 	20:   true, // int8
 	21:   true, // int2
@@ -291,12 +309,12 @@ var numericTypeOIDs = map[uint32]bool{
 	1700: true, // numeric
 }
 
-// boolTypeOID bool 类型 OID（文本值 "t"/"f"）。
+// boolTypeOID is the bool type OID (text values "t"/"f").
 const boolTypeOID = 16
 
-// datumJSON 文本 datum → JSON 值（按类型 OID）：数值直通、bool 译真假、
-// 其余一律 JSON 字符串——无类型推断的形态不猜（能力诚实口径在数据面同
-// 样适用）。
+// datumJSON converts a text datum to a JSON value (by type OID): numerics pass through, bool
+// translates to true/false, everything else becomes a JSON string -- shapes without type
+// information are never guessed (the honest-semantics policy applies to the data plane too).
 func datumJSON(typeOID uint32, raw []byte) (json.RawMessage, error) {
 	switch {
 	case typeOID == boolTypeOID:
@@ -309,35 +327,38 @@ func datumJSON(typeOID uint32, raw []byte) (json.RawMessage, error) {
 			return nil, fmt.Errorf("invalid bool datum %q", raw)
 		}
 	case numericTypeOIDs[typeOID] && json.Valid(raw):
-		// 数值文本即 JSON 数字字面量；拷贝脱离底层负载（上游可能复用缓冲）。
+		// Numeric text is already a JSON number literal; copy it away from the underlying payload
+		// (the upstream may reuse the buffer).
 		return json.RawMessage(append([]byte(nil), raw...)), nil
 	default:
 		v, err := json.Marshal(string(raw))
 		if err != nil {
-			return nil, err // string marshaling 不可能失败；防御性返回
+			return nil, err // string marshaling cannot fail; defensive return
 		}
 		return v, nil
 	}
 }
 
-// cacheRelation 结构缓存更新：形状未变复用（修订号稳定）；首见或变化时
-// 全局修订号 +1（SchemaVersion 漂移信号），并按消息位点把该版本记入
-// schema 历史。pgoutput 的 Relation 是 catalog 消息，自身不带 WAL 位点
-// （WALStart=0）——用所在事务的 Begin 位点兜底定位（版本自该事务起生效，
-// 语义正确）；事务外且位点仍未知时整体跳过：不记历史、不推进修订号、
-// 不更新关系缓存（修订号与历史必须同进同退，否则后续 DML 产出历史解析
-// 不到的 SchemaVersion，恢复校验对该表该时点按「无版本」拒绝
-// （fail-closed，不猜））。历史链不连续（乱序位点）按协议致命错误暴露，
-// 不静默丢版本。
+// cacheRelation updates the structure cache: reuse when the shape is unchanged (revision stays
+// stable); on first sight or change, increment the global revision (SchemaVersion drift signal)
+// and record that version in the schema history at the message position. A pgoutput Relation is a
+// catalog message and carries no WAL position of its own (WALStart=0) -- the containing
+// transaction's Begin position is used as a fallback (the version takes effect from that
+// transaction, which is semantically correct); outside a transaction with the position still
+// unknown, skip everything: no history record, no revision increment, no relation cache update
+// (the revision and history must advance together, otherwise later DML produces a SchemaVersion
+// the history cannot resolve, and recovery validation rejects that table at that point as
+// "no version" -- fail-closed, no guessing). A discontinuous history chain (out-of-order
+// positions) is exposed as a protocol-fatal error, never silently dropping a version.
 func (d *Decoder) cacheRelation(rel *Relation, lsn string) error {
 	if cur, ok := d.relations[rel.OID]; ok && relationEqual(cur.rel, rel) {
 		return nil
 	}
 	if lsn == "" || lsn == "0" {
-		lsn = d.curBeginLSN // catalog 消息位点缺失 → 事务位点兜底
+		lsn = d.curBeginLSN // catalog message position missing -> fall back to transaction position
 	}
 	if lsn == "" || lsn == "0" {
-		return nil // 事务外且无位点：跳过（不猜）——不推进修订号、不更新关系缓存
+		return nil // outside a transaction with no position: skip (no guessing) -- no revision increment, no cache update
 	}
 	d.revision++
 	d.relations[rel.OID] = &relationEntry{rel: rel, revision: d.revision}
@@ -347,8 +368,9 @@ func (d *Decoder) cacheRelation(rel *Relation, lsn string) error {
 	return nil
 }
 
-// tableSchemaOf Relation → schema.TableSchema（列型映射；Type 取 wire OID
-// 十进制串，TypeMod 透传——恢复侧按同源语义解释，不跨方言猜测）。
+// tableSchemaOf converts a Relation to a schema.TableSchema (column-type mapping; Type takes the
+// wire OID decimal string, TypeMod passes through -- the recovery side interprets them with the
+// same semantics, without cross-dialect guessing).
 func tableSchemaOf(rel *Relation) schema.TableSchema {
 	cols := make([]schema.Column, len(rel.Columns))
 	for i, c := range rel.Columns {

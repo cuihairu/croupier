@@ -1,7 +1,9 @@
-// Package config devops-agent 配置加载（与 capture/config 同构：极简 YAML，
-// gopkg.in/yaml.v3 直读，不经 viper；agents/* 不 import internal/ 的配置栈）。
-// 命名遵循仓内配置契约（lowerCamelCase）；`devops.enabled` 缺省关（会话面
-// 缺省关，注册上线不受影响，设计 agent-core §7.4）。
+// Package config loads devops-agent configuration (structured like
+// capture/config: minimal YAML read directly via gopkg.in/yaml.v3, not
+// through viper; agents/* do not import the internal/ config stack).
+// Names follow the repo config contract (lowerCamelCase); `devops.enabled`
+// defaults to off (the session surface is off by default, so registration
+// and rollout are unaffected; design agent-core §7.4).
 package config
 
 import (
@@ -17,8 +19,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// OutboundTLS 上行控制通道 TLS（与 capture OutboundTLS 同形——各 agent 配置
-// 自包含，不跨 agent import）。
+// OutboundTLS TLS for the upstream control channel (same shape as capture
+// OutboundTLS — each agent's config is self-contained, no cross-agent
+// imports).
 type OutboundTLS struct {
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
 	CertFile           string `yaml:"certFile" json:"certFile"`
@@ -28,75 +31,97 @@ type OutboundTLS struct {
 	InsecureSkipVerify bool   `yaml:"insecureSkipVerify" json:"insecureSkipVerify"`
 }
 
-// Agent 进程身份与上游地址。
+// Agent process identity and upstream address.
 type Agent struct {
-	// ID 注册用 agent 唯一 id（必填）。
+	// ID unique agent id used for registration (required).
 	ID string `yaml:"id" json:"id"`
-	// ServerAddr 上游控制面地址 host:port（必填，tcp:// 前缀可省）。
+	// ServerAddr upstream control-plane address host:port (required;
+	// tcp:// prefix may be omitted).
 	ServerAddr string `yaml:"serverAddr" json:"serverAddr"`
-	// GameID 游戏域标签（必填，注册携带，面板按此过滤）。
+	// GameID game-domain tag (required, carried in registration; the
+	// dashboard filters by it).
 	GameID string `yaml:"gameId" json:"gameId"`
-	// Env 逻辑环境标签（必填）。
+	// Env logical environment tag (required).
 	Env string `yaml:"env" json:"env"`
-	// HeartbeatFile supervisable 心跳打点文件路径（监管方采样 mtime）。
+	// HeartbeatFile path to the supervisable heartbeat tick file (the
+	// supervisor samples its mtime).
 	HeartbeatFile string `yaml:"heartbeatFile" json:"heartbeatFile"`
 }
 
-// AllowHost 白名单条目：主机 + 显式端口/协议闭集（§7.6「仅限白名单主机/端口」）。
-// 端口与协议都必须显式列出——空列表按配置错误拒起，不做隐式通配（堡垒机
-// 白名单的默认开放面越小越好）。host/ports/protocols 的 JSON 形态与 YAML
-// 一致（json tag 同名），是 configsync 下发（config_versions devops.allowlist）
-// 与面板发布的统一载荷。
+// AllowHost allowlist entry: host + explicit closed sets of ports and
+// protocols (§7.6 "allowlisted hosts/ports only"). Ports and protocols
+// must both be listed explicitly — an empty list is treated as a config
+// error and the agent refuses to start; no implicit wildcards (the default
+// open surface of a bastion-host allowlist should be as small as
+// possible). The JSON shape of host/ports/protocols matches the YAML
+// (same json tags), making it the unified payload for configsync delivery
+// (config_versions devops.allowlist) and dashboard publishing.
 type AllowHost struct {
-	// Host 精确主机名或 IP（大小写不敏感；不做 CIDR/通配，另批评估）。
+	// Host exact hostname or IP (case-insensitive; no CIDR/wildcards,
+	// evaluated in a separate batch).
 	Host string `yaml:"host" json:"host"`
-	// Ports 允许连接的端口（显式闭集）。
+	// Ports ports allowed for connection (explicit closed set).
 	Ports []int `yaml:"ports" json:"ports"`
-	// Protocols 允许的协议（ssh/rdp/vnc 闭集）。
+	// Protocols allowed protocols (ssh/rdp/vnc closed set).
 	Protocols []string `yaml:"protocols" json:"protocols"`
 }
 
-// SSH SSH 通道凭据与主机指纹策略（devops.enabled=true 必填完整——凭据缺失
-// 或主机指纹策略未声明宁可不起会话面，不静默降级为无认证/无校验通道）。
+// SSH SSH channel credentials and host fingerprint policy (fully required
+// when devops.enabled=true — missing credentials or an undeclared host
+// fingerprint policy means the session surface does not start; it never
+// silently degrades into an unauthenticated / unverified channel).
 type SSH struct {
-	// User SSH 登录用户（必填；全部白名单目标共用一个身份，目标级差异
-	// 由后续批次按 host 细化）。
+	// User SSH login user (required; all allowlisted targets share one
+	// identity, per-target differences to be refined by host in a later
+	// batch).
 	User string `yaml:"user" json:"user"`
-	// PrivateKeyFile 私钥 PEM 文件路径（与 passwordFile 至少配一）。
+	// PrivateKeyFile path to the private-key PEM file (at least one of this
+	// or passwordFile must be set).
 	PrivateKeyFile string `yaml:"privateKeyFile" json:"privateKeyFile"`
-	// PasswordFile 口令文件路径（首行为口令；与 privateKeyFile 至少配一；
-	// 口令不进 YAML、不进日志，与 dsnEnv 同款文件化纪律）。
+	// PasswordFile password file path (first line is the password; at least
+	// one of this or privateKeyFile must be set; the password never enters
+	// YAML or logs, same file-based discipline as dsnEnv).
 	PasswordFile string `yaml:"passwordFile" json:"passwordFile"`
-	// KnownHostsFile OpenSSH known_hosts 文件（host key 固定信任锚；
-	// 与 insecureHostKey 二选一必须显式声明其一，缺省两者皆空 = 拒起）。
+	// KnownHostsFile OpenSSH known_hosts file (the fixed trust anchor for
+	// host keys; exactly one of this or insecureHostKey must be declared
+	// explicitly, with both empty by default = refuse to start).
 	KnownHostsFile string `yaml:"knownHostsFile" json:"knownHostsFile"`
-	// InsecureHostKey 跳过 host key 校验（TOFU 之外的测试逃生门；生产
-	// 必须 false，开启时启动日志显式标注）。
+	// InsecureHostKey skips host key verification (a test escape hatch
+	// beyond TOFU; must be false in production; startup logs call it out
+	// explicitly when enabled).
 	InsecureHostKey bool `yaml:"insecureHostKey" json:"insecureHostKey"`
-	// ConnectTimeoutMs TCP+握手超时毫秒（0 = 缺省 10s）。
+	// ConnectTimeoutMs TCP + handshake timeout in milliseconds (0 =
+	// default 10s).
 	ConnectTimeoutMs int `yaml:"connectTimeoutMs" json:"connectTimeoutMs"`
 }
 
-// Devops 会话面配置。
+// Devops session-surface configuration.
 type Devops struct {
-	// Enabled 会话面总开关，缺省 false（注册上线不受影响，面板可见）。
+	// Enabled master switch for the session surface, default false
+	// (registration and rollout unaffected; visible on the dashboard).
 	Enabled bool `yaml:"enabled" json:"enabled"`
-	// Allowlist 可接入主机白名单（enabled=true 必填非空；空名单 = 全拒绝，
-	// 属误配，宁可不起进程）。configsync 下发（devops.allowlist）生效后
-	// 整体覆盖本块，无中心/未发布时文件配置兜底。
+	// Allowlist host allowlist that may be connected to (required non-empty
+	// when enabled=true; an empty list = deny all, which is a
+	// misconfiguration — better not to start the process). Once configsync
+	// delivery (devops.allowlist) takes effect it replaces this block
+	// entirely; the file config is the fallback when there is no control
+	// plane / nothing published.
 	Allowlist []AllowHost `yaml:"allowlist" json:"allowlist"`
-	// SessionDir 会话存档目录（会话起止元数据 JSONL + asciicast 内容回放）。
+	// SessionDir session archive directory (session start/end metadata
+	// JSONL + asciicast content replay).
 	SessionDir string `yaml:"sessionDir" json:"sessionDir"`
-	// ExeclogDir 审计文件目录（execlog 本地真值，audit-first 前提）。
+	// ExeclogDir audit file directory (execlog as local source of truth,
+	// the audit-first prerequisite).
 	ExeclogDir string `yaml:"execlogDir" json:"execlogDir"`
-	// SSH SSH 通道凭据与主机指纹策略（enabled=true 必填完整）。
+	// SSH SSH channel credentials and host fingerprint policy (fully
+	// required when enabled=true).
 	SSH SSH `yaml:"ssh" json:"ssh"`
-	// GuacdAddr guacd（Guacamole 协议网关）地址——预留字段，RDP/VNC 通道
-	// 另批（agent-core §7.5）。
+	// GuacdAddr guacd (Guacamole protocol gateway) address — reserved
+	// field; the RDP/VNC channels are a separate batch (agent-core §7.5).
 	GuacdAddr string `yaml:"guacdAddr" json:"guacdAddr"`
 }
 
-// Config devops-agent 全量配置。
+// Config full devops-agent configuration.
 type Config struct {
 	Agent       Agent                   `yaml:"agent" json:"agent"`
 	OutboundTLS OutboundTLS             `yaml:"outboundTLS" json:"outboundTLS"`
@@ -104,7 +129,7 @@ type Config struct {
 	Telemetry   otelrec.TelemetryConfig `yaml:"telemetry" json:"telemetry"`
 }
 
-// Load 读入并校验 YAML 配置。
+// Load reads and validates the YAML config.
 func Load(path string) (Config, error) {
 	var cfg Config
 	raw, err := os.ReadFile(path)
@@ -120,9 +145,13 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-// Validate 必填项与取值校验（缺 id/serverAddr/gameId/env 直接报错，宁可不起进程）。
+// Validate required-field and value validation (missing
+// id/serverAddr/gameId/env errors out immediately — better not to start
+// the process).
 func (c Config) Validate() error {
-	// 注册身份四字段走公共校验规则（core/agentscope：去空白即拒、声明顺序报错）。
+	// The four registration identity fields go through the shared validation
+	// rules (core/agentscope: whitespace-only is rejected, errors reported
+	// in declaration order).
 	if err := agentscope.Identity(c.Agent.ID, c.Agent.ServerAddr, c.Agent.GameID, c.Agent.Env); err != nil {
 		return err
 	}
@@ -137,8 +166,10 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// ValidateAllowlist 白名单条目全量校验（文件配置与 configsync 下发 apply、
-// 面板发布预检共用同一校验真值——任一条非法即整体拒绝，不半换）。
+// ValidateAllowlist full validation of allowlist entries (file config,
+// configsync-delivered apply, and dashboard publish preflight all share
+// the same validation truth — any invalid entry rejects the whole set, no
+// partial swap).
 func ValidateAllowlist(entries []AllowHost) error {
 	if len(entries) == 0 {
 		return fmt.Errorf("devops.allowlist must not be empty")
@@ -167,8 +198,10 @@ func ValidateAllowlist(entries []AllowHost) error {
 	return nil
 }
 
-// ParseAllowlistJSON 解析 configsync 下发的白名单载荷（面板发布与 agent
-// apply 同一解析真值；未知字段拒绝，防手滑键名静默失效）。
+// ParseAllowlistJSON parses the allowlist payload delivered by configsync
+// (the dashboard publish and the agent apply share the same parsing
+// truth; unknown fields are rejected to prevent a typo'd key from failing
+// silently).
 func ParseAllowlistJSON(data []byte) ([]AllowHost, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -179,8 +212,10 @@ func ParseAllowlistJSON(data []byte) ([]AllowHost, error) {
 	return entries, nil
 }
 
-// validate SSH 通道凭据与主机指纹策略校验（audit-first 纪律的凭据面：
-// 缺用户/缺凭据/缺指纹策略都拒起，不静默降级）。
+// validate SSH channel credential and host fingerprint policy validation
+// (the credential face of the audit-first discipline: missing user /
+// missing credentials / missing fingerprint policy all refuse to start,
+// no silent degradation).
 func (s SSH) validate() error {
 	if strings.TrimSpace(s.User) == "" {
 		return fmt.Errorf("devops.ssh.user is required when devops.enabled is true")
@@ -194,7 +229,7 @@ func (s SSH) validate() error {
 	return nil
 }
 
-// SessionDir 会话存档目录（缺省 data/devops/sessions）。
+// SessionDir session archive directory (default data/devops/sessions).
 func (c Config) SessionDir() string {
 	if c.Devops.SessionDir != "" {
 		return c.Devops.SessionDir
@@ -202,7 +237,7 @@ func (c Config) SessionDir() string {
 	return "data/devops/sessions"
 }
 
-// ExeclogDir 审计文件目录（缺省 data/devops/execlog）。
+// ExeclogDir audit file directory (default data/devops/execlog).
 func (c Config) ExeclogDir() string {
 	if c.Devops.ExeclogDir != "" {
 		return c.Devops.ExeclogDir

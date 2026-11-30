@@ -1,13 +1,13 @@
-// ARCH-018 执行故障钻机：在真实 runServer 进程内注入 断链 / drain / SIGTERM /
-// 看门狗四类执行中断，逐项记录新请求拒绝、终态/未知态收敛、截止时间与资源
-// 释放。
+// ARCH-018 fault-drill execution: inject four kinds of execution interruption into a real runServer process
+// — disconnect / drain / SIGTERM / watchdog — and record, for each, new-request rejection, convergence
+// to terminal/unknown state, deadlines, and resource release.
 //
-// 边界诚实：探针（e2e-agent-probe -hang / -step-ms）只是计数 fixture——
-// 探针侧的任务/副作用计数不构成游戏恢复凭据。本文件断言的只有平台收敛行为
-// （状态机终态/未知态/拒绝语义/资源释放），不断言游戏 exactly-once
-// （GAME-010 仍 NOT RUN，见 docs/design/task-retry-recovery-protocol.md 已知边界）。
+// Honest boundaries: the probe (e2e-agent-probe -hang / -step-ms) is only a counting fixture —
+// task/side-effect counts on the probe side do not constitute game-recovery evidence. This file asserts only
+// platform convergence behavior (state-machine terminal/unknown state, rejection semantics, resource release),
+// not game exactly-once (GAME-010 is still NOT RUN; see the known boundaries in docs/design/task-retry-recovery-protocol.md).
 //
-// 各场景共启一个 runServer + 一个探针子进程，包变量共享故顺序执行（不 Parallel）。
+// All scenarios share one runServer plus one probe subprocess; package variables are shared, so they run sequentially (no Parallel).
 package main
 
 import (
@@ -50,11 +50,11 @@ const (
 	drillAdminUser  = "admin"
 	drillAdminPass  = "admin123"
 	drillJWTSecret  = "drill-secret-0123456789"
-	// 看门狗预算：drill 配置 taskLog.reaperTimeout=4s，短预算驱动 2s 收割 tick。
+	// Watchdog budget: drill config taskLog.reaperTimeout=4s; a short budget drives a 2s reaping tick.
 	drillReaperBudget = 4 * time.Second
 )
 
-// 探针二进制只构建一次（sync.Once），4 场景共用。
+// The probe binary is built only once (sync.Once) and shared by all four scenarios.
 var (
 	drillProbeOnce sync.Once
 	drillProbePath string
@@ -65,7 +65,7 @@ func drillRepoRoot(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
 	require.True(t, ok)
-	// fault_drill_r27_test.go → cmd/server → cmd → 仓库根。
+	// fault_drill_r27_test.go → cmd/server → cmd → repository root.
 	return filepath.Dir(filepath.Dir(filepath.Dir(file)))
 }
 
@@ -92,10 +92,10 @@ func drillBuildProbe(t *testing.T) string {
 	return drillProbePath
 }
 
-// drillServer 持有一次 runServer boot 的句柄与资源。
+// drillServer holds the handle and resources of one runServer boot.
 type drillServer struct {
 	base     string // http://127.0.0.1:<port>
-	ctrlAddr string // 127.0.0.1:<control-port>（探针拨号目标）
+	ctrlAddr string // 127.0.0.1:<control-port> (the probe's dial target)
 	dbPath   string
 	probeBin string
 	done     chan error
@@ -104,7 +104,7 @@ type drillServer struct {
 }
 
 func drillBoot(t *testing.T) *drillServer {
-	// 预注册 SIGINT/SIGTERM：任何时刻的 Kill 都不落入默认处置（杀测试进程）。
+	// Pre-register SIGINT/SIGTERM: a Kill at any moment does not fall through to the default disposition (killing the test process).
 	mine := make(chan os.Signal, 4)
 	signal.Notify(mine, syscall.SIGINT, syscall.SIGTERM)
 	t.Cleanup(func() { signal.Stop(mine) })
@@ -112,11 +112,11 @@ func drillBoot(t *testing.T) *drillServer {
 	oldLogger := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
-	// 相对路径（data/uploads、日志）隔离。
+	// Isolate relative paths (data/uploads, logs).
 	t.Chdir(t.TempDir())
 
 	dbPath := filepath.Join(t.TempDir(), "drill.db")
-	// 预选空闲 HTTP/控制端口（确定性拨号目标；HTTP 服务器必然在就绪行后监听）。
+	// Pre-select free HTTP/control ports (deterministic dial targets; the HTTP server always listens after the ready line).
 	httpPort := drillFreePort(t)
 	ctrlPort := drillFreePort(t)
 
@@ -136,7 +136,7 @@ func drillBoot(t *testing.T) *drillServer {
 		host, logLevel, bootstrapDataDir = oldHost, oldLevel, oldBoot
 	})
 	cfgFile = cfg
-	// 真实 configs 引导：seed admin（admin/admin123）与 default 游戏。
+	// Real configs bootstrap: seed admin (admin/admin123) and the default game.
 	bootstrapDataDir = filepath.Join(drillRepoRoot(t), "configs")
 
 	oldStdout := os.Stdout
@@ -152,23 +152,23 @@ func drillBoot(t *testing.T) *drillServer {
 				break
 			}
 		}
-		// 持续排空：gin 调试路由表等大量输出写满管道会阻塞启动路径。
+		// Keep draining: heavy output such as gin's debug route table filling the pipe would block the startup path.
 		io.Copy(io.Discard, r)
 	}()
 
-	// 进程级单例重置：jwtutil 全局密钥是 sync.Once，哪个测试先初始化谁生效。
-	// 全量跑时前面的测试已初始化过——drill 的 runServer 里 InitGlobalSecret
-	// 会静默 no-op，导致 login 用配置密钥签名而 authority 用旧全局密钥验证
-	// → 401（全量跑实测）。重置使 drill 的配置密钥成为当前全局（cleanup 还原）。
+	// Process-level singleton reset: the jwtutil global secret is a sync.Once, so whichever test initializes it first wins.
+	// In a full run an earlier test has already initialized it — InitGlobalSecret in the drill's runServer then becomes a silent
+	// no-op, so login signs with the configured secret while authority verifies with the old global secret
+	// → 401 (observed in full runs). The reset makes the drill's configured secret current (cleanup restores it).
 	jwtRestore := jwtutil.ResetGlobalSecretForTesting(drillJWTSecret)
 	t.Cleanup(jwtRestore)
 
-	// DB env 覆盖清场（CROP-REAP-001）：CI Test 步骤注入 DATABASE_URL=:memory:
-	// （svc.resolveDriverAndDSN 里 env 无条件压过配置 dataSource），drill 的
-	// runServer 会因此跑在进程内存库上——停机即失，末尾 drillReadStatusDB 读
-	// 配置文件库的落库断言永不成立（实测：文件根本不会被创建）。这里为
-	// runServer 清掉 DB_DRIVER/DATABASE_URL，让其用上方配置的 dbPath（独立
-	// TempDir，仍然 hermetic）；其余 env（STORAGE_*）不冲突，保留。
+	// DB env override cleanup (CROP-REAP-001): the CI Test step injects DATABASE_URL=:memory:
+	// (svc.resolveDriverAndDSN lets env unconditionally override the configured dataSource), so the drill's runServer would
+	// run on an in-process in-memory database — lost on shutdown, making the final drillReadStatusDB assertion against the
+	// config-file database never hold (in practice the file is never created). Clear DB_DRIVER/DATABASE_URL for runServer here
+	// so it uses the dbPath configured above (an independent TempDir, still hermetic); other env (STORAGE_*) does not conflict
+	// and is preserved.
 	oldDBDriver, oldDBURL := os.Getenv("DB_DRIVER"), os.Getenv("DATABASE_URL")
 	require.NoError(t, os.Unsetenv("DB_DRIVER"))
 	require.NoError(t, os.Unsetenv("DATABASE_URL"))
@@ -211,7 +211,7 @@ func drillFreePort(t *testing.T) int {
 	return port
 }
 
-// waitExit 等待 runServer 返回，记录终局并返回其错误（超时则失败测试）。
+// waitExit waits for runServer to return, records the outcome, and returns its error (fails the test on timeout).
 func (s *drillServer) waitExit(t *testing.T, timeout time.Duration) error {
 	t.Helper()
 	select {
@@ -225,7 +225,7 @@ func (s *drillServer) waitExit(t *testing.T, timeout time.Duration) error {
 	}
 }
 
-// stop 以 SIGINT 触发优雅停机并等待 runServer 返回（已在停机测试中退出则 no-op）。
+// stop triggers graceful shutdown with SIGINT and waits for runServer to return (no-op if already exited in a shutdown test).
 func (s *drillServer) stop(t *testing.T) {
 	t.Helper()
 	if s.exited {
@@ -235,13 +235,13 @@ func (s *drillServer) stop(t *testing.T) {
 	s.waitExit(t, 30*time.Second)
 }
 
-// drillProbe 是探针子进程句柄。
+// drillProbe is a handle to the probe subprocess.
 type drillProbe struct {
 	cmd     *exec.Cmd
 	logPath string
 }
 
-// spawnProbe 启动探针 serve 模式并等待其打出「serving function」。
+// spawnProbe starts the probe in serve mode and waits for it to print "serving function".
 func (s *drillServer) spawnProbe(t *testing.T, agentID string, extra ...string) *drillProbe {
 	t.Helper()
 	logPath := filepath.Join(t.TempDir(), "probe.log")
@@ -284,7 +284,7 @@ func (p *drillProbe) waitServing(t *testing.T) {
 	t.Fatalf("probe 未在期限内打出 serving function（log: %s）", raw)
 }
 
-// drillAPI 是带 Bearer + game scope 头的 HTTP 客户端。
+// drillAPI is an HTTP client with a Bearer token and game-scope headers.
 type drillAPI struct {
 	base   string
 	token  string
@@ -366,7 +366,7 @@ type drillDetail struct {
 	FinishedAt string `json:"finishedAt"`
 }
 
-// waitStatus 轮询任务详情直到 status==want（返回终值详情）。
+// waitStatus polls task detail until status==want (returns the final detail).
 func (a *drillAPI) waitStatus(t *testing.T, taskID string, timeout time.Duration, want string) drillDetail {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -386,7 +386,7 @@ func (a *drillAPI) waitStatus(t *testing.T, taskID string, timeout time.Duration
 	return last
 }
 
-// waitEvent 轮询任务事件直到出现指定 type。
+// waitEvent polls task events until the given type appears.
 func (a *drillAPI) waitEvent(t *testing.T, taskID, eventType string, timeout time.Duration) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
@@ -413,14 +413,14 @@ func (a *drillAPI) waitEvent(t *testing.T, taskID, eventType string, timeout tim
 	t.Fatalf("task %s: 事件 %q 未在 %s 内出现（已见 %v）", taskID, eventType, timeout, seen)
 }
 
-// drillSeedFunction 直插函数元数据行（REST 入口 FindByFunctionID 需要）。
-// 在就绪行之后调用（表已由服务端 AutoMigrate 建出）。
+// drillSeedFunction inserts a function-metadata row directly (needed by the REST entry FindByFunctionID).
+// Call after the ready line (the table has been created by server-side AutoMigrate).
 func drillSeedFunction(t *testing.T, dbPath string) {
 	t.Helper()
-	// functions 表属于 game 库（database-per-game）；meta 库不含它，且 router
-	// 只在首次打开该库时懒迁移（此时尚未发生）。这里按 runServer 同一派生
-	// 规则定位 game DSN 并主动建表，避免写 meta 库（no such table: functions）
-	// 或空等 router 的懒迁移。
+	// The functions table belongs to the game database (database-per-game); the meta database does not contain it, and the
+	// router only lazily migrates it on first open (which has not happened yet). Locate the game DSN using the same derivation
+	// as runServer and create the table proactively, avoiding writes to the meta database (no such table: functions)
+	// or waiting in vain for the router's lazy migration.
 	gameDSN, err := svc.EnsureGameDatabase(context.Background(), "sqlite", dbPath, drillGameID)
 	require.NoError(t, err)
 	db, err := gorm.Open(gsqlite.Open(gameDSN+"?_pragma=busy_timeout(5000)"), &gorm.Config{
@@ -441,10 +441,10 @@ func drillSeedFunction(t *testing.T, dbPath string) {
 	require.NoError(t, sqlDB.Close())
 }
 
-// drillReadStatusDB 在停机（连接池已关）后以独立连接读任务终值。
-// drill 配置为单库（无 multiGame → 无 router）：task_runs 就在 svcCtx.DB
-// （即 dbPath 文件，ScopeSingle 基线含 GameModels）；drillSeedFunction 另建
-// 的独立 game 库只承载 functions 表——故这里直接读 dbPath，不要派生 game DSN。
+// drillReadStatusDB reads a task's final value over a separate connection after shutdown (pool closed).
+// The drill config uses a single database (no multiGame → no router): task_runs lives in svcCtx.DB
+// (the dbPath file; the ScopeSingle baseline includes GameModels); the separate game database created by drillSeedFunction
+// carries only the functions table — so read dbPath directly here, without deriving a game DSN.
 func drillReadStatusDB(t *testing.T, dbPath, taskID string) model.TaskRun {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(dbPath+"?_pragma=busy_timeout(5000)"), &gorm.Config{
@@ -459,7 +459,7 @@ func drillReadStatusDB(t *testing.T, dbPath, taskID string) model.TaskRun {
 	return run
 }
 
-// --- 场景 1：断链（kill 探针）→ running 收敛 unknown，新请求 503 ---
+// --- Scenario 1: disconnect (kill probe) → running converges to unknown, new requests 503 ---
 
 func TestDrill_AgentKilled_MarksUnknown(t *testing.T) {
 	s := drillBoot(t)
@@ -470,22 +470,22 @@ func TestDrill_AgentKilled_MarksUnknown(t *testing.T) {
 	taskID := api.startTask(t)
 	api.waitEvent(t, taskID, "started", 15*time.Second)
 
-	// 断链注入：杀探针进程 → 服务端 serveConn EOF → 会话移除 → 断连收割。
+	// Disconnect injection: kill the probe process → server serveConn EOF → session removal → disconnect reaping.
 	require.NoError(t, p.cmd.Process.Kill())
 
-	// 收敛：running → unknown + 断连消息（执行状态未确立，不得自动重跑）。
+	// Convergence: running → unknown + disconnect message (execution state not established, no automatic rerun).
 	detail := api.waitStatus(t, taskID, 15*time.Second, tasks.StatusUnknown)
 	require.Equal(t, "agent session lost; execution state unknown", detail.Message)
 	require.NotEmpty(t, detail.FinishedAt, "unknown 收割须置 finished_at")
 
-	// 新请求拒绝：唯一 agent 已死，路由无候选 → 503（新请求拒绝记录）。
+	// New-request rejection: the only agent is dead, routing has no candidate → 503 (new-request rejection recorded).
 	code, raw := api.do(t, http.MethodPost, "/api/v1/tasks", map[string]any{
 		"functionId": drillFunctionID, "gameId": drillGameID, "env": drillEnv,
 	})
 	require.Equal(t, http.StatusServiceUnavailable, code, "断链后新请求应 503: %s", raw)
 }
 
-// --- 场景 2：drain → 在途完成 + 新请求拒绝；undrain 后恢复 ---
+// --- Scenario 2: drain → in-flight completes + new requests rejected; recovered after undrain ---
 
 func TestDrill_Drain_InflightCompletes_NewRejected(t *testing.T) {
 	s := drillBoot(t)
@@ -496,22 +496,22 @@ func TestDrill_Drain_InflightCompletes_NewRejected(t *testing.T) {
 	t1 := api.startTask(t)
 	api.waitEvent(t, t1, "started", 15*time.Second)
 
-	// drain 注入：注册表路由门先停新请求（在途由探针继续完成）。
+	// Drain injection: the registry routing gate first stops new requests (the probe continues in-flight work).
 	code, raw := api.do(t, http.MethodPost, "/api/v1/ops/nodes/drill-agent-drain/drain",
 		map[string]string{"nodeId": "drill-agent-drain"})
 	require.Equal(t, http.StatusOK, code, "drain: %s", raw)
 
-	// 新请求拒绝：唯一节点已 draining → 无候选 → 503。
+	// New-request rejection: the only node is draining → no candidate → 503.
 	code, raw = api.do(t, http.MethodPost, "/api/v1/tasks", map[string]any{
 		"functionId": drillFunctionID, "gameId": drillGameID, "env": drillEnv,
 	})
 	require.Equal(t, http.StatusServiceUnavailable, code, "drain 期间新请求应 503: %s", raw)
 
-	// 在途不打断：探针继续流事件 → 终态 succeeded。
+	// In-flight work is not disturbed: the probe keeps streaming events → terminal state succeeded.
 	detail := api.waitStatus(t, t1, 15*time.Second, tasks.StatusSucceeded)
 	require.NotEmpty(t, detail.FinishedAt)
 
-	// undrain → 新请求恢复，成功完成。
+	// undrain → new requests recover and complete successfully.
 	code, raw = api.do(t, http.MethodPost, "/api/v1/ops/nodes/drill-agent-drain/undrain",
 		map[string]string{"nodeId": "drill-agent-drain"})
 	require.Equal(t, http.StatusOK, code, "undrain: %s", raw)
@@ -519,40 +519,41 @@ func TestDrill_Drain_InflightCompletes_NewRejected(t *testing.T) {
 	api.waitStatus(t, t2, 15*time.Second, tasks.StatusSucceeded)
 }
 
-// --- 场景 3：看门狗收割 hang 任务 → timed_out（agent 存活，非断连所致） ---
+// --- Scenario 3: watchdog reaps a hang task → timed_out (agent alive, not caused by disconnect) ---
 
 func TestDrill_Watchdog_ReapsHangingToTimedOut(t *testing.T) {
 	s := drillBoot(t)
 	api := drillLogin(t, s.base)
 	drillSeedFunction(t, s.dbPath)
 
-	// -hang：started 后永不发 terminal，会话保持存活（无断连收割），
-	// 只能由 D3 看门狗按 reaperTimeout=4s（tick=2s）收割为 timed_out。
+	// -hang: never emits a terminal after started, the session stays alive (no disconnect reaping),
+	// so only the D3 watchdog can reap it as timed_out per reaperTimeout=4s (tick=2s).
 	s.spawnProbe(t, "drill-agent-hang", "-hang")
 	taskID := api.startTask(t)
-	anchor := time.Now() // 锚点：started 事件写入（bump updated_at）前后。
+	anchor := time.Now() // Anchor: just around when the started event is written (bumping updated_at).
 	api.waitEvent(t, taskID, "started", 15*time.Second)
 
 	detail := api.waitStatus(t, taskID, 20*time.Second, tasks.StatusTimedOut)
 	elapsed := time.Since(anchor)
 
-	// 截止时间：不早于预算（无事件满预算才转）且不显著晚于预算+tick+轮询。
-	// 下界 3s 容忍锚点 slop（started 写入可能先于 anchor 毫秒级），仍区分
-	// 立即收割的病态（≤1s）；上界 12s 远大于预算+tick（4+2s）留调度裕量。
+	// Deadlines: not earlier than the budget (no event, full budget must elapse before transition) and not significantly later than
+	// budget+tick+polling. The lower bound of 3s tolerates anchor slop (started may be written milliseconds before anchor), while
+	// still distinguishing the pathological immediate-reap case (≤1s); the upper bound of 12s is well beyond budget+tick (4+2s),
+	// leaving scheduling margin.
 	require.GreaterOrEqual(t, elapsed, 3*time.Second,
 		"timed_out 早于看门狗预算：收割谓词失效（预算未生效）")
 	require.LessOrEqual(t, elapsed, 12*time.Second,
 		"timed_out 显著晚于预算+tick：收割循环失灵")
 	require.NotEmpty(t, detail.FinishedAt, "timed_out 必须置 finished_at")
 
-	// agent 仍存活：timed_out 是「无证据」终态，非断连所致——新请求照常派发。
+	// Agent still alive: timed_out is a "no-evidence" terminal state, not caused by disconnect — new requests dispatch normally.
 	code, raw := api.do(t, http.MethodPost, "/api/v1/tasks", map[string]any{
 		"functionId": drillFunctionID, "gameId": drillGameID, "env": drillEnv,
 	})
 	require.Equal(t, http.StatusOK, code, "hang 探针存活时新请求应 200: %s", raw)
 }
 
-// --- 场景 4：SIGTERM → 优雅停机 + 在途收敛 unknown + 资源释放 ---
+// --- Scenario 4: SIGTERM → graceful shutdown + in-flight converges to unknown + resources released ---
 
 func TestDrill_Sigterm_InFlightUnknown_ResourcesReleased(t *testing.T) {
 	s := drillBoot(t)
@@ -563,27 +564,26 @@ func TestDrill_Sigterm_InFlightUnknown_ResourcesReleased(t *testing.T) {
 	taskID := api.startTask(t)
 	api.waitEvent(t, taskID, "started", 15*time.Second)
 
-	// SIGTERM 注入：runServer 自己的 Notify 捕获后走 ARCH-017 优雅停机。
+	// SIGTERM injection: runServer's own Notify catches it and goes through ARCH-017 graceful shutdown.
 	require.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGTERM))
 	runErr := s.waitExit(t, 30*time.Second)
 	require.NoError(t, runErr, "SIGTERM 后 runServer 须走完优雅停机并返回 nil")
 
-	// 资源释放：HTTP 监听已关（无新请求可接入）。
+	// Resources released: the HTTP listener is closed (no new requests can be accepted).
 	conn, err := net.DialTimeout("tcp", strings.TrimPrefix(s.base, "http://"), 2*time.Second)
 	if err == nil {
 		conn.Close()
 		t.Fatal("停机后 HTTP 端口仍可连接：监听未释放")
 	}
 
-	// 停机路径断连收割已落库：在途任务 → unknown（独立连接读终值，池已关）。
+	// Disconnect reaping on the shutdown path has been persisted: in-flight task → unknown (final value read over a separate connection, pool closed).
 	//
-	// 历史缺陷（2026-11-10 CI 暴露，CROP-REAP-001 已修）：taskStore 曾只绑定
-	// svcCtx.DB（meta 库），而 task_runs 表只在 game 库（model.GameModels），
-	// multi-game 下收割报 no such table: task_runs、DB 终值从未落库。修法：
-	// tasks.Store 经 SetScopeResolver 按 Router.OpenScopes 逐 game 库 fan-out
-	// （dbctx 注入，cmd/server routerTaskScopes 适配器），单库（本 drill 的
-	// 配置形态）保持原路径直接落 svcCtx.DB。env 门作为回归开关保留，
-	// CI 的 Test 步骤已设 CROUPIER_DRILL_DB_FIXED=1 启用本断言。
+	// Historical bug (exposed by CI on 2026-11-10, fixed by CROP-REAP-001): taskStore used to bind only to svcCtx.DB (the meta
+	// database), while the task_runs table exists only in the game database (model.GameModels); under multi-game, reaping reported
+	// no such table: task_runs and the DB final value was never persisted. Fix: tasks.Store uses SetScopeResolver to fan out per
+	// game database via Router.OpenScopes (dbctx injection, the cmd/server routerTaskScopes adapter); single-database setups (this
+	// drill's config shape) keep the original path writing directly to svcCtx.DB. The env gate remains as a regression switch;
+	// the CI Test step sets CROUPIER_DRILL_DB_FIXED=1 to enable this assertion.
 	if os.Getenv("CROUPIER_DRILL_DB_FIXED") != "1" {
 		t.Skip("断连收割 DB 落库断言默认跳过（历史缺陷回归门）；设 CROUPIER_DRILL_DB_FIXED=1 启用（CI Test 步骤已设）。")
 	}

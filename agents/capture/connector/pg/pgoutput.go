@@ -5,33 +5,33 @@ import (
 	"fmt"
 )
 
-// pgoutput 协议消息解析（二进制负载，不含首字节消息类型——调用方按类型分发
-// 后把余下负载传入；本文件只做无损解码，事件组装在 decoder.go）。
+// pgoutput protocol message decoding (binary payload, excluding the leading message-type byte — the caller dispatches by type
+// and passes the remaining payload here; this file only decodes losslessly, event assembly is in decoder.go).
 //
-// 布局依据 PG 官方文档 pgoutput v1；多字节序为大端。cstring 以 NUL 结尾。
+// Layout follows PG official docs for pgoutput v1; multi-byte values are big-endian. cstrings are NUL-terminated.
 
-// TupleColumnKind 元组列值形态（pgoutput 'n'/'u'/'t'/'b' 四态）。
+// TupleColumnKind is the shape of a tuple column value (pgoutput's four states 'n'/'u'/'t'/'b').
 const (
-	tupleNull      byte = 'n' // 值为 SQL NULL
-	tupleUnchanged byte = 'u' // TOAST 未重写（本消息不携带该列值）
-	tupleText      byte = 't' // 文本格式值
-	tupleBinary    byte = 'b' // 二进制格式值（本解码层不申请 binary 模式，防御性报错）
+	tupleNull      byte = 'n' // Value is SQL NULL
+	tupleUnchanged byte = 'u' // TOAST not rewritten (this message does not carry the column value)
+	tupleText      byte = 't' // Text-format value
+	tupleBinary    byte = 'b' // Binary-format value (this decode layer does not request binary mode; rejected defensively)
 )
 
-// FlagReplicaIdentity Relation 列标志：该列属于副本身份键（主键/身份索引）。
+// FlagReplicaIdentity relation column flag: the column is part of the replica identity key (primary key / identity index).
 const FlagReplicaIdentity byte = 1
 
-// Relation 表结构（pgoutput Relation 消息）。列名可用 ⇒ 解出的事件
-// ColumnsMapped=true（与 MySQL binlog 裸位置下标的关键差异）。
+// Relation table structure (pgoutput Relation message). Column names are available ⇒ decoded events have
+// ColumnsMapped=true (key difference from raw positional indexes in MySQL binlog).
 type Relation struct {
 	OID             uint32
 	Schema          string
 	Name            string
-	ReplicaIdentity byte // 'd' 默认(身份索引) / 'n' 无 / 'f' 全行 / 'i' 索引 / ' ' 未知
+	ReplicaIdentity byte // 'd' default (identity index) / 'n' none / 'f' full row / 'i' index / ' ' unknown
 	Columns         []RelationColumn
 }
 
-// RelationColumn 列元数据。
+// RelationColumn column metadata.
 type RelationColumn struct {
 	Flags   byte
 	Name    string
@@ -39,8 +39,8 @@ type RelationColumn struct {
 	TypeMod int32
 }
 
-// KeyColumns 副本身份列名集（对账关联键保护消费，过滤策略简档 §6）。
-// 身份为 'f'（全行）或 'n'（无）时无键信息，返回 nil——不猜。
+// KeyColumns replica identity column name set (protects consumption for reconciliation join keys, filter profile §6).
+// With identity 'f' (full row) or 'n' (none) there is no key info, so return nil — no guessing.
 func (r *Relation) KeyColumns() []string {
 	if r.ReplicaIdentity != 'd' && r.ReplicaIdentity != 'i' {
 		return nil
@@ -54,7 +54,7 @@ func (r *Relation) KeyColumns() []string {
 	return keys
 }
 
-// parseCString 读 NUL 结尾串并推进游标。
+// parseCString reads a NUL-terminated string and advances the cursor.
 func parseCString(b []byte, off int) (string, int, error) {
 	end := off
 	for end < len(b) && b[end] != 0 {
@@ -66,7 +66,7 @@ func parseCString(b []byte, off int) (string, int, error) {
 	return string(b[off:end]), end + 1, nil
 }
 
-// ParseRelation 解析 Relation 消息负载。
+// ParseRelation parses a Relation message payload.
 func ParseRelation(payload []byte) (*Relation, error) {
 	if len(payload) < 10 {
 		return nil, fmt.Errorf("pg: relation payload too short: %d", len(payload))
@@ -85,7 +85,7 @@ func ParseRelation(payload []byte) (*Relation, error) {
 	off++
 	ncols := int(binary.BigEndian.Uint16(payload[off:]))
 	off += 2
-	if ncols > len(payload) { // 防御：列数上限不会超过负载字节数
+	if ncols > len(payload) { // Defense: the column count cannot exceed the payload byte count
 		return nil, fmt.Errorf("pg: relation %s.%s column count %d exceeds payload", r.Schema, r.Name, ncols)
 	}
 	r.Columns = make([]RelationColumn, 0, ncols)
@@ -111,18 +111,18 @@ func ParseRelation(payload []byte) (*Relation, error) {
 	return r, nil
 }
 
-// Tuple 行像元组。
+// Tuple row image tuple.
 type Tuple struct {
 	Columns []TupleColumn
 }
 
-// TupleColumn 单列值（Kind ∈ n/u/t/b；Text 仅 t 态有值）。
+// TupleColumn single column value (Kind ∈ n/u/t/b; Text has a value only for t).
 type TupleColumn struct {
 	Kind byte
 	Text []byte
 }
 
-// ParseTuple 解析 TupleData：uint16 列数 + 每列 [kind, t/b 另带 int32 长度+字节]。
+// ParseTuple parses TupleData: uint16 column count + per column [kind, plus int32 length and bytes for t/b].
 func ParseTuple(payload []byte) (*Tuple, error) {
 	if len(payload) < 2 {
 		return nil, fmt.Errorf("pg: tuple payload too short: %d", len(payload))
@@ -138,7 +138,7 @@ func ParseTuple(payload []byte) (*Tuple, error) {
 		off++
 		switch c.Kind {
 		case tupleNull, tupleUnchanged:
-			// 无随附值
+			// No accompanying value
 		case tupleText, tupleBinary:
 			if off+4 > len(payload) {
 				return nil, fmt.Errorf("pg: tuple column %d length truncated", i)
@@ -158,13 +158,13 @@ func ParseTuple(payload []byte) (*Tuple, error) {
 	return t, nil
 }
 
-// BeginMsg 事务开始（XID 是 PG 事务标识）。
+// BeginMsg transaction begin (XID is the PG transaction identifier).
 type BeginMsg struct {
 	XID uint32
 }
 
-// ParseBegin 解析 Begin：int64 finalLSN + int64 commitTS + int32 xid（前两者
-// 由 decoder 的 Commit 侧取位点/时间，这里只取 xid）。
+// ParseBegin parses Begin: int64 finalLSN + int64 commitTS + int32 xid (the first two
+// are taken from the decoder's Commit side for position/time; only xid is read here).
 func ParseBegin(payload []byte) (BeginMsg, error) {
 	if len(payload) < 20 {
 		return BeginMsg{}, fmt.Errorf("pg: begin payload too short: %d", len(payload))
@@ -172,19 +172,19 @@ func ParseBegin(payload []byte) (BeginMsg, error) {
 	return BeginMsg{XID: binary.BigEndian.Uint32(payload[16:])}, nil
 }
 
-// CommitMsg 事务提交。EndLSN 是提交完成后的下一位点（resume 起点：从该位点
-// 重启整事务原子重放）。
+// CommitMsg transaction commit. EndLSN is the next position after the commit (resume start: from this position
+// restart and atomically replay the entire transaction).
 type CommitMsg struct {
 	EndLSN LSN
-	// TsUnixMs 提交时间（PG epoch 微秒 → Unix 毫秒）。
+	// TsUnixMs commit time (PG epoch microseconds → Unix milliseconds).
 	TsUnixMs int64
 }
 
-// pgEpochUnixMs PG 内部时间纪元（2000-01-01 UTC）的 Unix 毫秒。
+// pgEpochUnixMs Unix milliseconds of PG's internal time epoch (2000-01-01 UTC).
 const pgEpochUnixMs = int64(946684800) * 1000
 
-// ParseCommit 解析 Commit：uint8 flags + int64 commitLSN + int64 endLSN +
-// int64 commitTS（微秒，PG 纪元）。
+// ParseCommit parses Commit: uint8 flags + int64 commitLSN + int64 endLSN +
+// int64 commitTS (microseconds, PG epoch).
 func ParseCommit(payload []byte) (CommitMsg, error) {
 	if len(payload) < 25 {
 		return CommitMsg{}, fmt.Errorf("pg: commit payload too short: %d", len(payload))
@@ -195,13 +195,13 @@ func ParseCommit(payload []byte) (CommitMsg, error) {
 	}, nil
 }
 
-// InsertMsg 插入：int32 relationOID + 'N' + tuple。
+// InsertMsg insert: int32 relationOID + 'N' + tuple.
 type InsertMsg struct {
 	RelationOID uint32
 	New         *Tuple
 }
 
-// ParseInsert 解析 Insert 负载。
+// ParseInsert parses an Insert payload.
 func ParseInsert(payload []byte) (*InsertMsg, error) {
 	if len(payload) < 5 {
 		return nil, fmt.Errorf("pg: insert payload too short: %d", len(payload))
@@ -218,17 +218,17 @@ func ParseInsert(payload []byte) (*InsertMsg, error) {
 	return m, nil
 }
 
-// UpdateMsg 更新：int32 relationOID + [ 'K'|'O' + 旧元组 ] + 'N' + 新元组。
-// 旧元组仅在副本身份提供时出现（'K'=身份键列，'O'=全行）；缺失 = Before 不
-// 可得（能力诚实口径，decoder 置 nil 不伪造）。
+// UpdateMsg update: int32 relationOID + [ 'K'|'O' + old tuple ] + 'N' + new tuple.
+// The old tuple appears only when replica identity provides one ('K' = identity key columns, 'O' = full row); missing = Before is
+// unavailable (capability-honesty policy; decoder sets nil rather than fabricating).
 type UpdateMsg struct {
 	RelationOID uint32
-	Old         *Tuple // nil=源端未提供
-	OldIsKey    bool   // true=Old 来自 'K'（仅身份键列，其余列标 'u'）
+	Old         *Tuple // nil = not provided by the source
+	OldIsKey    bool   // true = Old comes from 'K' (identity key columns only, all other columns marked 'u')
 	New         *Tuple
 }
 
-// ParseUpdate 解析 Update 负载。
+// ParseUpdate parses an Update payload.
 func ParseUpdate(payload []byte) (*UpdateMsg, error) {
 	if len(payload) < 5 {
 		return nil, fmt.Errorf("pg: update payload too short: %d", len(payload))
@@ -274,8 +274,8 @@ func ParseUpdate(payload []byte) (*UpdateMsg, error) {
 	return m, nil
 }
 
-// tupleSize 计算从 b 起始的 TupleData 总字节数（解析一次数长度，供
-// 「同负载双元组」场景推进游标）。
+// tupleSize computes the total byte size of TupleData starting at b (measures lengths in one
+// pass to advance the cursor for the "two tuples in one payload" scenario).
 func tupleSize(b []byte) int {
 	t, err := ParseTuple(b)
 	if err != nil {
@@ -291,15 +291,15 @@ func tupleSize(b []byte) int {
 	return off
 }
 
-// DeleteMsg 删除：int32 relationOID + 'K'|'O' + 旧元组（副本身份 'n' 时源端
-// 仍会发旧元组但全列为 'u'/'n'——Before 不可得，decoder 置 nil）。
+// DeleteMsg delete: int32 relationOID + 'K'|'O' + old tuple (with replica identity 'n', the source
+// still sends an old tuple but all columns are 'u'/'n' — Before is unavailable, decoder sets nil).
 type DeleteMsg struct {
 	RelationOID uint32
 	OldIsKey    bool
 	Old         *Tuple
 }
 
-// ParseDelete 解析 Delete 负载。
+// ParseDelete parses a Delete payload.
 func ParseDelete(payload []byte) (*DeleteMsg, error) {
 	if len(payload) < 6 {
 		return nil, fmt.Errorf("pg: delete payload too short: %d", len(payload))
@@ -320,13 +320,13 @@ func ParseDelete(payload []byte) (*DeleteMsg, error) {
 	return m, nil
 }
 
-// TruncateMsg 截断（connector.Operation 闭集无 truncate——decoder 跳过并
-// 计数，见 decoder.go；此处保留解析供测试锁定布局）。
+// TruncateMsg truncate (connector.Operation has no truncate — the decoder skips it and
+// counts it, see decoder.go; parsing is kept here to lock the layout in tests).
 type TruncateMsg struct {
 	RelationOIDs []uint32
 }
 
-// ParseTruncate 解析 Truncate：int32 关系数 + uint8 flags + int32 oid 列表。
+// ParseTruncate parses Truncate: int32 relation count + uint8 flags + int32 oid list.
 func ParseTruncate(payload []byte) (*TruncateMsg, error) {
 	if len(payload) < 5 {
 		return nil, fmt.Errorf("pg: truncate payload too short: %d", len(payload))
@@ -336,7 +336,7 @@ func ParseTruncate(payload []byte) (*TruncateMsg, error) {
 		return nil, fmt.Errorf("pg: truncate relation list truncated: want %d oids, payload %d bytes", n, len(payload))
 	}
 	m := &TruncateMsg{RelationOIDs: make([]uint32, 0, n)}
-	off := 5 // 跳过 flags 字节
+	off := 5 // Skip the flags byte
 	for i := 0; i < n; i++ {
 		m.RelationOIDs = append(m.RelationOIDs, binary.BigEndian.Uint32(payload[off:]))
 		off += 4

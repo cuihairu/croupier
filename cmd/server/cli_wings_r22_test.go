@@ -1,9 +1,11 @@
-// 覆盖率巡检第二十二轮（wt-api）：cmd/server 小文件 CLI 翼收口——
-// health/validate/version/completion 四命令 RunE、db fanout 四路径、
-// meshForwarder 的 !OK 返回翼与 callerFromContext nil-ctx 翼、
-// remote_agent_source 的 ActiveAgentIDs 错误翼。
-// 本包无 t.Parallel（已核实），全局 cobra 变量（cfgFile/bootstrapDataDir/
-// dbFanoutDryRun/GitCommit/BuildTime）操纵安全，t.Cleanup 恢复。
+// Coverage sweep round 22 (wt-api): closing CLI wings for the small
+// cmd/server files — RunE of the health/validate/version/completion
+// commands, the four db-fanout paths, the meshForwarder !OK return wing
+// and the callerFromContext nil-ctx wing, and the
+// remote_agent_source ActiveAgentIDs error wing.
+// This package has no t.Parallel (verified); manipulating the global
+// cobra variables (cfgFile/bootstrapDataDir/dbFanoutDryRun/GitCommit/
+// BuildTime) is safe and restored via t.Cleanup.
 package main
 
 import (
@@ -38,11 +40,12 @@ func withGlobalsR22(t *testing.T, cfg string, bootstrapDir string, dryRun bool) 
 }
 
 func TestHealthCmd_RunE_Wings(t *testing.T) {
-	// NewServiceContext 对空 DataSource 回落 data/croupier.db（相对 cwd
-	// 自动建库），t.Chdir 隔离避免污染包目录。
+	// NewServiceContext falls back to data/croupier.db (creating the
+	// database relative to cwd) for an empty DataSource; t.Chdir isolates
+	// to avoid polluting the package directory.
 	t.Chdir(t.TempDir())
 
-	// DB 已配置 + JWT 已配置 + bootstrapDataDir 覆盖翼
+	// DB configured + JWT configured + bootstrapDataDir override wing
 	dbPath := filepath.Join(t.TempDir(), "health.db")
 	cfg := writeCfgR22(t, "server:\n  host: 127.0.0.1\n  port: 18780\n"+
 		"database:\n  driver: sqlite\n  dataSource: "+dbPath+"\n"+
@@ -56,8 +59,10 @@ func TestHealthCmd_RunE_Wings(t *testing.T) {
 	assert.Contains(t, out, "JWT密钥已配置")
 	assert.Contains(t, out, "服务上下文初始化成功")
 
-	// DB 未配置 + JWT 未配置双警告翼：空 DataSource 经 driver=auto 回落
-	// sqlite 默认 data/croupier.db，健康命令仍按配置面打印警告。
+	// DB unconfigured + JWT unconfigured dual-warning wing: an empty
+	// DataSource falls back through driver=auto to the sqlite default
+	// data/croupier.db, and the health command still prints warnings from
+	// the config surface.
 	cfgNoDB := writeCfgR22(t, "server:\n  host: 127.0.0.1\n  port: 18780\n")
 	withGlobalsR22(t, cfgNoDB, "", false)
 	out = captureServerStdout(t, func() {
@@ -66,13 +71,13 @@ func TestHealthCmd_RunE_Wings(t *testing.T) {
 	assert.Contains(t, out, "数据库未配置")
 	assert.Contains(t, out, "JWT密钥未配置")
 
-	// 配置文件缺失 → loadConfigFile 错误上抛
+	// missing config file → loadConfigFile error propagates up
 	withGlobalsR22(t, filepath.Join(t.TempDir(), "missing.yaml"), "", false)
 	require.Error(t, healthCmd.RunE(healthCmd, nil))
 }
 
 func TestValidateCmd_RunE_AndMask(t *testing.T) {
-	// multiGame 启用翼 + 长密钥掩码尾 4 位
+	// multiGame enabled wing + last-4-digit masking of a long secret
 	cfg := writeCfgR22(t, "server:\n  host: 127.0.0.1\n  port: 18780\n  mode: dev\n"+
 		"database:\n  driver: sqlite\n  dataSource: "+filepath.Join(t.TempDir(), "v.db")+"\n  multiGame: true\n"+
 		"auth:\n  jwtSecret: r22-validate-secret-abcdef\n")
@@ -84,12 +89,12 @@ func TestValidateCmd_RunE_AndMask(t *testing.T) {
 	assert.Contains(t, out, "多游戏分库: 启用")
 	assert.Contains(t, out, "***cdef")
 
-	// maskIfSet 三翼
+	// the three maskIfSet wings
 	assert.Equal(t, "未设置", maskIfSet(""))
 	assert.Equal(t, "已设置", maskIfSet("short"))
 	assert.Equal(t, "已设置 (***wxyz)", maskIfSet("0123456789wxyz"))
 
-	// 配置文件缺失 → loadConfigFile 错误上抛
+	// missing config file → loadConfigFile error propagates up
 	withGlobalsR22(t, filepath.Join(t.TempDir(), "missing.yaml"), "", false)
 	require.Error(t, validateCmd.RunE(validateCmd, nil))
 }
@@ -104,7 +109,7 @@ func TestVersionCmd_PrintWings(t *testing.T) {
 	assert.Contains(t, out, "Git commit: r22abc")
 	assert.Contains(t, out, "Build time: 2026-09-29T00:00:00Z")
 
-	// ldflags 缺省形态：unknown/空 → 不打印 commit/build 行
+	// default ldflags shape: unknown/empty → no commit/build lines printed
 	GitCommit, BuildTime = "unknown", ""
 	out = captureServerStdout(t, func() { versionCmd.Run(versionCmd, nil) })
 	assert.Contains(t, out, "Croupier Server")
@@ -113,7 +118,8 @@ func TestVersionCmd_PrintWings(t *testing.T) {
 }
 
 func TestCompletionCmd_FourShells(t *testing.T) {
-	// 生成脚本走 os.Stdout，包一层捕获防测试日志被刷屏
+	// generated scripts go to os.Stdout; wrap in a capture to keep test
+	// logs from being flooded
 	for _, shell := range []string{"bash", "zsh", "fish", "powershell"} {
 		shell := shell
 		_ = captureServerStdout(t, func() {
@@ -121,17 +127,21 @@ func TestCompletionCmd_FourShells(t *testing.T) {
 				"shell %s 生成失败", shell)
 		})
 	}
-	// default 分支登记不可达：Args=OnlyValidArgs 在 RunE 前拦截
-	// （四词之外任何参数到不了 switch 的 default 臂），证明性断言锁定前提
+	// the default branch is registered unreachable: Args=OnlyValidArgs
+	// intercepts before RunE (any argument beyond the four words never
+	// reaches the switch's default arm); the proving assertion locks in
+	// that premise
 	require.Error(t, completionCmd.Args(completionCmd, []string{"tcsh"}),
 		"非法 shell 应被参数校验拦截（default 臂不可达前提）")
 }
 
-// meshForwarder 的 !OK 返回翼：owner 解析为本实例 → mesh 防御性回
-// OK=false("owner is self")，forwarder 须包装为 remote invoke failed。
-// NotOwner/成功载荷两翼登记不可达：只经真实 peer 环路（transport 拨号）
-// 触达，cluster 层 interconnect e2e 已覆盖同语义（coverage_v9 断言
-// "owner is self" 原文）。
+// The meshForwarder !OK return wing: the owner resolves to this instance →
+// mesh defensively returns OK=false("owner is self"), and the forwarder
+// must wrap it as a remote invoke failed. The NotOwner/success-payload
+// wings are registered unreachable: they are only reached through a real
+// peer round trip (transport dial), and the cluster-layer interconnect
+// e2e already covers the same semantics (coverage_v9 asserts the
+// "owner is self" text verbatim).
 type selfOwnerResolverR22 struct{}
 
 func (selfOwnerResolverR22) ResolveOwner(context.Context, string) (*cluster.PeerInfo, error) {
@@ -156,7 +166,7 @@ func TestCallerFromContext_NilCtxWing(t *testing.T) {
 	assert.Empty(t, caller.Username, "nil ctx 早退：不读身份键")
 }
 
-// remote_agent_source ActiveAgentIDs 的 ListAliveOwners 错误翼。
+// The ListAliveOwners error wing of remote_agent_source ActiveAgentIDs.
 type failingListOwnersStoreR22 struct {
 	cluster.OwnerStore
 }
@@ -182,13 +192,16 @@ func runDbFanoutR22(t *testing.T) (string, error) {
 }
 
 func TestDbFanoutCmd_RunE_Paths(t *testing.T) {
-	// CI Unit 步骤带 DB_DRIVER/DATABASE_URL=:memory:（多数包需要），但
-	// resolveDriverAndDSN 让 env 覆盖配置 DSN——那样本用例的目录 DSN 会被
-	// 内存库顶掉，"meta 库打不开"路径永不触发（cmd/server 2026-11-10 起
-	// 才纳入 PR CI，与该 env 的冲突随之暴露）。清空 env 恢复配置语义。
+	// The CI Unit step carries DB_DRIVER/DATABASE_URL=:memory: (needed by
+	// most packages), but resolveDriverAndDSN lets env override the config
+	// DSN — in that case this case's directory DSN is replaced by the
+	// in-memory DB and the "meta DB cannot be opened" path never triggers
+	// (cmd/server only entered PR CI from 2026-11-10, exposing the conflict
+	// with that env). Clearing the env restores config semantics.
 	t.Setenv("DB_DRIVER", "")
 	t.Setenv("DATABASE_URL", "")
-	// dry-run：合法 sqlite meta 库 → 报告表格打印（含 (meta) 行）、无错误
+	// dry-run: valid sqlite meta DB → the report table is printed
+	// (including the (meta) row), no error
 	cfg := writeCfgR22(t, "server:\n  host: 127.0.0.1\n  port: 18780\n"+
 		"database:\n  driver: sqlite\n  dataSource: "+filepath.Join(t.TempDir(), "meta.db")+"\n")
 	withGlobalsR22(t, cfg, "", true)
@@ -198,13 +211,14 @@ func TestDbFanoutCmd_RunE_Paths(t *testing.T) {
 	assert.Contains(t, out, "(meta)")
 	assert.Contains(t, out, "total=1")
 
-	// 配置文件缺失 → loadConfigFile 错误翼
+	// missing config file → loadConfigFile error wing
 	withGlobalsR22(t, filepath.Join(t.TempDir(), "nope.yaml"), "", false)
 	_, err = runDbFanoutR22(t)
 	require.Error(t, err)
 
-	// meta 库打不开（DSN 是目录）→ fanout: open meta database 错误上抛
-	//（经报告打印之后的 return err 路径）
+	// meta DB cannot be opened (DSN is a directory) → the fanout: open meta
+	// database error propagates up (via the return err path after the
+	// report is printed)
 	cfgDir := writeCfgR22(t, "server:\n  host: 127.0.0.1\n  port: 18780\n"+
 		"database:\n  driver: sqlite\n  dataSource: "+t.TempDir()+"\n")
 	withGlobalsR22(t, cfgDir, "", false)
@@ -212,9 +226,11 @@ func TestDbFanoutCmd_RunE_Paths(t *testing.T) {
 	require.ErrorContains(t, err, "fanout: open meta database")
 	assert.Contains(t, out, "total=0", "打开失败时报告通道仍打印空表")
 
-	// 迁移被拒 → 报告 status=error → ErrFanoutFailures（错误经报告
-	// 通道而非 RunMigrationFanout 返回值）：DSN 带 _pragma=query_only(1)
-	// 使每条连接只读，Open/ping 成功而首个 CREATE TABLE 被拒。
+	// migration refused → report status=error → ErrFanoutFailures (the
+	// error goes through the report channel, not the RunMigrationFanout
+	// return value): a DSN with _pragma=query_only(1) makes every
+	// connection read-only, so Open/ping succeed but the first CREATE TABLE
+	// is refused.
 	dir := t.TempDir()
 	refusePath := filepath.Join(dir, "refuse.db")
 	require.NoError(t, os.WriteFile(refusePath, nil, 0o600))

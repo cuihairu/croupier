@@ -1,9 +1,12 @@
-// Package mongo 实现 MongoDB CDC 源连接器（设计：docs/design/cdc-mongodb-connector.md）。
+// Package mongo implements the MongoDB CDC source connector (design:
+// docs/design/cdc-mongodb-connector.md).
 //
-// 数据面：change streams（MongoDB 6.0+，go driver v2 线）。行级事件
-// insert/update/replace/delete 进契约 ChangeEvent；drop/rename/invalidate
-// 非行级，在流级 $match 排除（不进客户端，也不进 runner 计数——简档原文
-// 「runner 计数 Skipped」修正为流级排除，见设计文档决策记录）。
+// Data plane: change streams (MongoDB 6.0+, go driver v2 line). Row-level
+// events insert/update/replace/delete become contract ChangeEvents;
+// drop/rename/invalidate are not row-level and are excluded by stream-level
+// $match (they never reach the client and are not counted by the runner —
+// the profile's original "runner counts Skipped" is corrected to
+// stream-level exclusion; see the design doc decision record).
 package mongo
 
 import (
@@ -26,9 +29,10 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// MongoConnector change streams 源连接器（契约六方法）。
-// 结构沿 pg 先例：pollMu 串行化生命周期方法；pump goroutine 持流，
-// close-join 模式收尾（置位 closed → cancel pump ctx → 等 pump 退出 → 断开）。
+// MongoConnector change-streams source connector (six contract methods).
+// Structure follows the pg precedent: pollMu serializes lifecycle methods;
+// the pump goroutine holds the stream, and teardown uses a close-join
+// pattern (set closed → cancel pump ctx → wait for pump exit → disconnect).
 type MongoConnector struct {
 	cfg  connector.SourceConfig
 	log  *slog.Logger
@@ -44,7 +48,8 @@ type MongoConnector struct {
 	closed atomic.Bool
 }
 
-// NewMongoConnector 构造连接器（不立即连接，Open 时建立）。
+// NewMongoConnector constructs the connector (no immediate connection;
+// established in Open).
 func NewMongoConnector(cfg connector.SourceConfig, log *slog.Logger) *MongoConnector {
 	if log == nil {
 		log = slog.Default()
@@ -52,11 +57,14 @@ func NewMongoConnector(cfg connector.SourceConfig, log *slog.Logger) *MongoConne
 	return &MongoConnector{cfg: cfg, log: log}
 }
 
-// errNoImage update 的 fullDocument 查不回（行已被删/权限不可见）：双像
-// 全空的 update 会被契约 Validate 拒绝，跳过不伪造。
+// errNoImage an update whose fullDocument cannot be retrieved (row
+// deleted / not visible by permissions): an update with both images empty
+// would be rejected by contract Validate, so it is skipped rather than
+// fabricated.
 var errNoImage = errors.New("mongo: update event has no retrievable full document")
 
-// changeDoc change stream 事件的解码头（只取契约映射所需字段）。
+// changeDoc decode header for a change stream event (only the fields
+// needed for contract mapping).
 type changeDoc struct {
 	OperationType string `bson:"operationType"`
 	Namespace     struct {
@@ -72,9 +80,11 @@ type changeDoc struct {
 	WallTime    bson.DateTime  `bson:"wallTime,omitempty"`
 }
 
-// Open 建立 client 连接并校验拓扑。DSN 只从 DSNEnv 指向的环境变量解析
-// （凭据红线：不进配置文件、不落日志）；standalone mongod 无 change
-// streams，fail-fast 给可执行提示（不静默降级）。
+// Open establishes the client connection and validates the topology. The
+// DSN is only resolved from the environment variable DSNEnv points at
+// (credential red line: never in config files, never in logs); a
+// standalone mongod has no change streams, so fail fast with an actionable
+// message (no silent degradation).
 func (c *MongoConnector) Open(ctx context.Context, cfg connector.SourceConfig) error {
 	c.poll.Lock()
 	defer c.poll.Unlock()
@@ -101,9 +111,10 @@ func (c *MongoConnector) Open(ctx context.Context, cfg connector.SourceConfig) e
 		_ = cl.Disconnect(context.Background())
 		return fmt.Errorf("mongo: ping via %s: %w", cfg.DSNEnv, err)
 	}
-	// 拓扑硬前置：setName 非 null = rs 成员；msg=isdbgrid = mongos；
-	// loadBalanced=true URI 是 LB 面（hello 无 setName）——三者之外视为
-	// standalone，change streams 不可用。
+	// Hard topology prerequisites: non-null setName = replica-set member;
+	// msg=isdbgrid = mongos; a loadBalanced=true URI is the LB face (hello
+	// has no setName) — anything outside these three is treated as
+	// standalone, where change streams are unavailable.
 	if !strings.Contains(dsn, "loadBalanced=true") {
 		topoCtx, tcancel := context.WithTimeout(ctx, 5*time.Second)
 		defer tcancel()
@@ -125,9 +136,10 @@ func (c *MongoConnector) Open(ctx context.Context, cfg connector.SourceConfig) e
 	return nil
 }
 
-// Discover listCollections 摄取 db.collection 清单（schema-less 无列元数据，
-// PrimaryKey 恒 ["_id"]）。Options["database"] 限定单库扫描，缺省扫全部
-// 非系统库（admin/local/config 跳过）。
+// Discover ingests the db.collection list via listCollections
+// (schema-less, no column metadata; PrimaryKey is always ["_id"]).
+// Options["database"] restricts the scan to a single database; by default
+// all non-system databases are scanned (admin/local/config skipped).
 func (c *MongoConnector) Discover(ctx context.Context, req connector.DiscoveryRequest) (*connector.DiscoveryResult, error) {
 	c.poll.Lock()
 	defer c.poll.Unlock()
@@ -169,14 +181,18 @@ func (c *MongoConnector) Discover(ctx context.Context, req connector.DiscoveryRe
 	return &connector.DiscoveryResult{Tables: tables, Capabilities: MongoCapabilities()}, nil
 }
 
-// Snapshot v1 不做（能力声明 snapshot=false，绝不静默回空流）。
+// Snapshot not done in v1 (capability declares snapshot=false; never
+// silently returns an empty stream).
 func (c *MongoConnector) Snapshot(_ context.Context, _ connector.SnapshotRequest) (<-chan connector.ChangeEvent, error) {
 	return nil, connector.ErrUnsupportedSnapshot
 }
 
-// Poll 打开 change stream 永久消费（From 空=从当前时间点起，起点显式记日志；
-// From=token 按位续传）。行级 $in 过滤 + 白名单 ns $match 都在流级下推；
-// 非行级事件（drop/rename/invalidate）不进客户端。
+// Poll opens a change stream for permanent consumption (empty From =
+// start from the current point in time, with the start point logged
+// explicitly; From=token resumes positionally). The row-level $in filter
+// and the allowlisted-namespace $match are both pushed down at stream
+// level; non-row-level events (drop/rename/invalidate) never reach the
+// client.
 func (c *MongoConnector) Poll(ctx context.Context, req connector.PollRequest) (<-chan connector.ChangeEvent, error) {
 	c.poll.Lock()
 	defer c.poll.Unlock()
@@ -237,8 +253,10 @@ func (c *MongoConnector) Poll(ctx context.Context, req connector.PollRequest) (<
 	return events, nil
 }
 
-// Checkpoint 最近消费的 resume token（kind=token，值=token 序列化 hex）。
-// pump 并发写，锁内取；无位点时返回零 Position（消费方按无效跳过落盘）。
+// Checkpoint the most recently consumed resume token (kind=token, value =
+// hex serialization of the token). The pump writes concurrently, so it is
+// read under the lock; with no position it returns a zero Position (the
+// consumer treats it as invalid and skips persisting it).
 func (c *MongoConnector) Checkpoint(_ context.Context) (connector.Position, error) {
 	c.cpMu.Lock()
 	defer c.cpMu.Unlock()
@@ -257,8 +275,9 @@ func (c *MongoConnector) AckCheckpoint(_ context.Context, position connector.Pos
 	return nil
 }
 
-// Close 断开连接（幂等）。close-join：置位 closed → cancel 流 ctx（解除
-// Next 阻塞，流由 pump 退出时关闭）→ 等 pump 退出 → Disconnect。
+// Close disconnects (idempotent). close-join: set closed → cancel the
+// stream ctx (unblocking Next; the stream is closed when the pump exits) →
+// wait for the pump to exit → Disconnect.
 func (c *MongoConnector) Close(_ context.Context) error {
 	c.poll.Lock()
 	defer c.poll.Unlock()
@@ -293,10 +312,13 @@ func (c *MongoConnector) setCheckpoint(p connector.Position) {
 	c.cpMu.Unlock()
 }
 
-// buildPipeline 流级过滤：行级操作闭集 $in + 白名单 ns $or（空白名单=全库，
-// 契约 PollRequest.Tables 语义）。表名两段 "db.collection"，首段为库——
-// 点号集合名只以整段 coll 匹配（含点集合名与两段白名单形态不兼容，属
-// 已知边界）。
+// buildPipeline stream-level filtering: a closed set of row-level
+// operations via $in + allowlisted namespaces via $or (an empty allowlist
+// = all databases, per the PollRequest.Tables contract semantics). Table
+// names have two segments "db.collection", with the first being the
+// database — dotted collection names only match as the whole coll segment
+// (dotted collection names are incompatible with the two-segment
+// allowlist form; a known boundary).
 func buildPipeline(tables []string) []bson.D {
 	pipeline := []bson.D{{
 		{Key: "$match", Value: bson.D{{Key: "operationType",
@@ -319,9 +341,11 @@ func buildPipeline(tables []string) []bson.D {
 	return pipeline
 }
 
-// mapChangeEvent 事件映射（纯函数，单测覆盖）：insert→insert、update/replace
-// →update（After=fullDocument，updateLookup 后像；Before 恒 nil——能力声明
-// beforeImage=false，不伪造）、delete→delete（无像，单像缺失合法）。
+// mapChangeEvent event mapping (pure function, covered by unit tests):
+// insert→insert, update/replace→update (After=fullDocument, the
+// updateLookup after-image; Before is always nil — the capability declares
+// beforeImage=false, so nothing is fabricated), delete→delete (no image;
+// a missing single image is legal).
 func mapChangeEvent(sourceID string, raw bson.Raw, tokenHex string) (connector.ChangeEvent, error) {
 	var cd changeDoc
 	if err := bson.Unmarshal(raw, &cd); err != nil {
@@ -348,7 +372,7 @@ func mapChangeEvent(sourceID string, raw bson.Raw, tokenHex string) (connector.C
 		Database:      cd.Namespace.Db,
 		Table:         cd.Namespace.Coll,
 		Operation:     op,
-		ColumnsMapped: true, // 像键=bson 字段名（非位置下标）
+		ColumnsMapped: true, // image keys are bson field names (not positional indices)
 		Key:           []string{"_id"},
 		Position:      connector.Position{Kind: "token", Value: tokenHex},
 		TsUnixMs:      ts,
@@ -373,9 +397,10 @@ func mapChangeEvent(sourceID string, raw bson.Raw, tokenHex string) (connector.C
 	return ev, nil
 }
 
-// bsonToJSONMap 行像转 JSON 键值。ext-JSON relaxed 形态：数值保数值、
-// ObjectId→{"$oid"}、日期→{"$date"}（schema-less 源无标量保证，消费方按
-// ext-JSON 形态理解——已知边界，见设计文档）。
+// bsonToJSONMap converts a row image to JSON key-values. ext-JSON relaxed
+// form: numbers stay numbers, ObjectId→{"$oid"}, dates→{"$date"} (a
+// schema-less source offers no scalar guarantees, so consumers must read
+// the ext-JSON form — a known boundary; see the design doc).
 func bsonToJSONMap(raw bson.Raw) (map[string]json.RawMessage, error) {
 	if len(raw) == 0 {
 		return nil, nil
@@ -395,8 +420,9 @@ func bsonToJSONMap(raw bson.Raw) (map[string]json.RawMessage, error) {
 	return m, nil
 }
 
-// 位点 token 序列化：resume token 是 BSON 文档，hex 串即稳定可持久化形态
-// （Position.Kind="token" 契约闭集既有值，零枚举扩展）。
+// Checkpoint token serialization: a resume token is a BSON document and
+// its hex string is the stable persistable form (Position.Kind="token" is
+// an existing value in the contract closed set; no enum extension).
 func encodeToken(raw bson.Raw) string {
 	if len(raw) == 0 {
 		return ""

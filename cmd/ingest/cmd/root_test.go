@@ -31,13 +31,13 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// nowUnixStr 当前 Unix 秒（签名契约的时间戳格式）。
+// nowUnixStr is the current Unix seconds (timestamp format required by the signature contract).
 func nowUnixStr() string { return strconv.FormatInt(time.Now().Unix(), 10) }
 
-// intPtr 指针字面量（fakeQueue 失败下标注入用）。
+// intPtr is a pointer literal (used for fakeQueue failure index injection).
 func intPtr(i int) *int { return &i }
 
-// newTestRedisClient 用 miniredis 地址构造已连接的 redis 客户端。
+// newTestRedisClient builds a connected Redis client using the miniredis address.
 func newTestRedisClient(t *testing.T, addr string) *redis.Client {
 	t.Helper()
 	opt, err := redis.ParseURL("redis://" + addr)
@@ -45,7 +45,7 @@ func newTestRedisClient(t *testing.T, addr string) *redis.Client {
 	return redis.NewClient(opt)
 }
 
-// waitTimeout 等待 WaitGroup 完成，超时判失败（避免 goroutine 泄漏静默通过）。
+// waitTimeout waits for a WaitGroup to finish; timeout is a failure (avoids silent pass on goroutine leaks).
 func waitTimeout(t *testing.T, wg *sync.WaitGroup) {
 	t.Helper()
 	done := make(chan struct{})
@@ -57,7 +57,7 @@ func waitTimeout(t *testing.T, wg *sync.WaitGroup) {
 	}
 }
 
-// signPayload 按认证契约生成签名：base64(HMAC_SHA256(secret, ts + "\n" + nonce + "\n" + sha256hex(body)))。
+// signPayload generates a signature per the auth contract: base64(HMAC_SHA256(secret, ts + "\n" + nonce + "\n" + sha256hex(body))).
 func signPayload(secret string, ts int64, nonce string, body []byte) string {
 	sum := sha256.Sum256(body)
 	msg := strconv.FormatInt(ts, 10) + "\n" + nonce + "\n" + hex.EncodeToString(sum[:])
@@ -66,18 +66,18 @@ func signPayload(secret string, ts int64, nonce string, body []byte) string {
 	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// fakeQueue 可注入失败的 mq.Queue 替身，并支持积压查询接口。
+// fakeQueue is a replaceable mq.Queue with injectable failures and a backlog query interface.
 type fakeQueue struct {
 	pubEventErr error
 	pubPayErr   error
-	// failEventAtIndex/failPayAtIndex：第 N 条发布失败（nil=不按序号失败），
-	// DATA-017 部分成功响应用。指针避免零值 0 误命中下标 0。
+	// failEventAtIndex/failPayAtIndex: the Nth publish fails (nil = no index-based failure),
+	// used for DATA-017 partial-success responses. Pointers avoid the zero value 0 accidentally matching index 0.
 	failEventAtIndex *int
 	failPayAtIndex   *int
 	events           []map[string]any
 	payments         []map[string]any
 
-	// DATA-047：积压采样走 BacklogReporter（消费组进度拆分读数）。
+	// DATA-047: backlog sampling goes through BacklogReporter (readings split by consumer group progress).
 	backlog      mq.QueueBacklog
 	backlogErr   error
 	backlogCalls int64
@@ -107,7 +107,7 @@ func (f *fakeQueue) PublishPayment(pay map[string]any) error {
 
 func (f *fakeQueue) Close() error { return nil }
 
-// Backlog 返回注入的拆分读数（DATA-047）；backlogErr 模拟查询失败。
+// Backlog returns the injected split readings (DATA-047); backlogErr simulates a query failure.
 func (f *fakeQueue) Backlog(ctx context.Context) (mq.QueueBacklog, error) {
 	atomic.AddInt64(&f.backlogCalls, 1)
 	if f.backlogErr != nil {
@@ -165,9 +165,9 @@ func TestRespondJSON(t *testing.T) {
 func TestSecretForGame(t *testing.T) {
 	s := &server{secret: "global", perSecret: map[string]string{"game-a": "secret-a"}}
 	assert.Equal(t, "secret-a", s.secretForGame("game-a"))
-	// perSecret 未命中时回落全局密钥
+	// perSecret falls back to the global key on a miss
 	assert.Equal(t, "global", s.secretForGame("game-b"))
-	// 空 gameID 直接走全局
+	// An empty gameID goes straight to global
 	assert.Equal(t, "global", s.secretForGame(""))
 }
 
@@ -182,7 +182,7 @@ func TestValidateEventPayload(t *testing.T) {
 	require.NoError(t, validateEventPayload(valid, "g"))
 	require.NoError(t, validateEventPayload(valid, ""))
 
-	// 缺每个必填字段都要报对应错误
+	// Every missing required field must report its corresponding error
 	for _, key := range []string{"game_id", "env", "ts", "event"} {
 		broken := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "event": "login"}
 		delete(broken, key)
@@ -191,7 +191,7 @@ func TestValidateEventPayload(t *testing.T) {
 		assert.Contains(t, err.Error(), "missing "+key)
 	}
 
-	// header game 与 payload game 不一致
+	// header game differs from payload game
 	err := validateEventPayload(valid, "other")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "mismatch")
@@ -211,25 +211,25 @@ func TestValidatePaymentPayload(t *testing.T) {
 
 	require.ErrorContains(t, validatePaymentPayload(valid, "other"), "mismatch")
 
-	// amount_cents 缺失 / 非正数 / 非数值类型（DATA-018：只收正整数
-	// json.Number，逐位解析）
+	// amount_cents missing / non-positive / non-numeric type (DATA-018: only positive
+	// json.Number integers are accepted, parsed digit by digit)
 	noAmount := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid"}
 	require.ErrorContains(t, validatePaymentPayload(noAmount, ""), "amount_cents")
 	zero := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid", "amount_cents": json.Number("0")}
 	require.ErrorContains(t, validatePaymentPayload(zero, ""), "amount_cents")
 	negative := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid", "amount_cents": json.Number("-1")}
 	require.ErrorContains(t, validatePaymentPayload(negative, ""), "amount_cents")
-	// 分值小数与超范围值拒绝
+	// Fractional score values and out-of-range values are rejected
 	fraction := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid", "amount_cents": json.Number("10.5")}
 	require.ErrorContains(t, validatePaymentPayload(fraction, ""), "positive integer")
 	overflow := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid", "amount_cents": json.Number("99999999999999999999")}
 	require.ErrorContains(t, validatePaymentPayload(overflow, ""), "positive integer")
-	// 合法整数（含 >2^53 的精确大整数）通过
+	// Valid integers (including exact large integers >2^53) pass
 	for _, v := range []json.Number{json.Number("1"), json.Number("999"), json.Number("9007199254740993")} {
 		ok := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid", "amount_cents": v}
 		require.NoError(t, validatePaymentPayload(ok, ""), "amount %s", v)
 	}
-	// 字符串金额拒绝
+	// String amounts are rejected
 	strAmount := map[string]any{"game_id": "g", "env": "prod", "ts": "1", "order_id": "o1", "status": "paid", "amount_cents": "1"}
 	require.ErrorContains(t, validatePaymentPayload(strAmount, ""), "amount_cents")
 }
@@ -267,7 +267,7 @@ func TestNewDedupeClient(t *testing.T) {
 	require.NotNil(t, client)
 	require.NoError(t, client.Close())
 
-	// INGEST_REDIS_URL 未设置时回落 REDIS_URL
+	// INGEST_REDIS_URL falls back to REDIS_URL when unset
 	t.Setenv("INGEST_REDIS_URL", "")
 	t.Setenv("REDIS_URL", "redis://"+mr.Addr())
 	client2, ok2 := newDedupeClient().(*redis.Client)
@@ -323,7 +323,7 @@ func TestPrintVersionInfo(t *testing.T) {
 
 	out := captureStdout(t, func() { PrintVersionInfo() })
 	assert.Contains(t, out, "Croupier Ingest")
-	// dev 默认值下不输出 commit / build time
+	// In dev defaults, commit / build time are not emitted
 	assert.NotContains(t, out, "Git commit")
 
 	Version, GitCommit, BuildTime = "v9", "abc", "built-at"
@@ -333,7 +333,7 @@ func TestPrintVersionInfo(t *testing.T) {
 	assert.Contains(t, out, "Build time: built-at")
 }
 
-// captureStdout 捕获函数期间的 stdout 输出。
+// captureStdout captures stdout output during a function.
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	orig := os.Stdout
@@ -366,7 +366,7 @@ func newTestServer(q mq.Queue) *server {
 
 func TestHealthzHandler(t *testing.T) {
 	s := newTestServer(&fakeQueue{})
-	s.latencySum = 3000 // 3ms 总量
+	s.latencySum = 3000 // 3ms total
 	s.latencyCount = 2
 	s.eventsProcessed = 5
 
@@ -379,12 +379,12 @@ func TestHealthzHandler(t *testing.T) {
 	assert.Equal(t, "ok", body["status"])
 	metrics := body["metrics"].(map[string]any)
 	assert.Equal(t, float64(5), metrics["events_processed"])
-	// 平均延迟 = 3000µs / 2 / 1000 = 1.5ms
+	// average latency = 3000µs / 2 / 1000 = 1.5ms
 	assert.InDelta(t, 1.5, metrics["avg_latency_ms"], 1e-9)
 	assert.Contains(t, body, "system")
 	assert.Contains(t, body, "config")
 
-	// latencyCount=0 的零除保护路径
+	// zero-division guard path for latencyCount=0
 	w2 := httptest.NewRecorder()
 	s.latencyCount = 0
 	s.healthzHandler(w2, httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -395,7 +395,7 @@ func TestHealthzHandler(t *testing.T) {
 }
 
 func TestAuthMiddlewareDisabled(t *testing.T) {
-	s := &server{} // 无全局密钥也无 per-game 密钥
+	s := &server{} // Neither a global key nor per-game keys
 	w := httptest.NewRecorder()
 	s.authMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(
 		w, httptest.NewRequest(http.MethodPost, "/api/ingest/events", strings.NewReader("{}")))
@@ -486,7 +486,7 @@ func TestAuthMiddleware(t *testing.T) {
 		s.authMiddleware(next).ServeHTTP(w, req)
 		assert.Equal(t, http.StatusAccepted, w.Code)
 		assert.Equal(t, before+1, nextCalled)
-		// gameID 透传给下游 header
+		// gameID is passed through to the downstream header
 		assert.Equal(t, "", req.Header.Get("X-Game-Id"))
 	})
 
@@ -519,7 +519,7 @@ func TestAuthMiddleware(t *testing.T) {
 		s.authMiddleware(next).ServeHTTP(w, req)
 		assert.Equal(t, http.StatusAccepted, w.Code)
 
-		// 同 nonce 重放 → 429 duplicate_nonce
+		// Same nonce replay → 429 duplicate_nonce
 		req2 := signedRequest(t, s.secret, ts, "nonce-replay", "", body)
 		w2 := httptest.NewRecorder()
 		s.authMiddleware(next).ServeHTTP(w2, req2)
@@ -530,7 +530,7 @@ func TestAuthMiddleware(t *testing.T) {
 	t.Run("dedupe_errors_still_pass_through", func(t *testing.T) {
 		mr := miniredis.RunT(t)
 		client := newTestRedisClient(t, mr.Addr())
-		require.NoError(t, client.Close()) // 关闭后 Exists/SetEx 均报错
+		require.NoError(t, client.Close()) // After closing, Exists/SetEx both report errors
 		s := newSrv()
 		s.dedupe = client
 
@@ -538,13 +538,13 @@ func TestAuthMiddleware(t *testing.T) {
 		req := signedRequest(t, s.secret, nowUnixStr(), "n-err", "", "{}")
 		w := httptest.NewRecorder()
 		s.authMiddleware(next).ServeHTTP(w, req)
-		// dedupe 故障不阻断业务（warn 后放行）
+		// dedupe failures do not block business flow (warn and proceed)
 		assert.Equal(t, http.StatusAccepted, w.Code)
 		assert.Equal(t, before+1, nextCalled)
 	})
 }
 
-// signedRequest 构造带认证 header 的请求；sig 为空则填占位值。
+// signedRequest builds a request with auth headers; an empty sig is replaced with a placeholder.
 func signedRequest(t *testing.T, secret, ts, nonce, sig, body string) *http.Request {
 	t.Helper()
 	if sig == "" {
@@ -572,7 +572,7 @@ func TestRateLimitMiddleware(t *testing.T) {
 	assert.Equal(t, 1, called)
 	assert.Equal(t, int64(0), atomic.LoadInt64(&s.requestsDropped))
 
-	// burst=0 → 永不允许 → 429
+	// burst=0 → never allowed → 429
 	s2 := &server{limiter: rate.NewLimiter(rate.Limit(1), 0), rateLimit: 1}
 	w := httptest.NewRecorder()
 	s2.rateLimitMiddleware(next).ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/x", nil))
@@ -700,7 +700,7 @@ func TestIngestEvents(t *testing.T) {
 		assert.Equal(t, int64(2), atomic.LoadInt64(&s.eventsProcessed))
 	})
 
-	// DATA-016：后项非法时返回条目位置且全批入队数为 0（先整批校验再发布）。
+	// DATA-016: when a later item is invalid, return its position and zero enqueued items for the whole batch (validate the entire batch before publishing).
 	t.Run("late_invalid_item_enqueues_nothing_and_reports_index", func(t *testing.T) {
 		fq := &fakeQueue{}
 		s := newTestServer(fq)
@@ -783,7 +783,7 @@ func TestIngestPayments(t *testing.T) {
 		assert.Equal(t, int64(1), atomic.LoadInt64(&s.paymentsProcessed))
 	})
 
-	// DATA-016：支付批次同样先整批校验再发布，非法批次零入队并返回条目位置。
+	// DATA-016: payment batches likewise validate the whole batch before publishing; invalid batches enqueue nothing and report the item position.
 	t.Run("late_invalid_item_enqueues_nothing_and_reports_index", func(t *testing.T) {
 		fq := &fakeQueue{}
 		s := newTestServer(fq)
@@ -801,8 +801,8 @@ func TestIngestPayments(t *testing.T) {
 		assert.Contains(t, w.Body.String(), `"error":"invalid_payload"`)
 	})
 
-	// DATA-017：第 N 条入队失败时，响应显式披露已入队前缀（enqueued）与
-	// 失败位置，客户端可对账后以相同内容整批重试。
+	// DATA-017: when the Nth enqueue fails, the response explicitly reveals the enqueued prefix (enqueued) and
+	// the failure position, so the client can reconcile and retry the entire batch with the same content.
 	t.Run("partial_publish_failure_reports_enqueued_prefix", func(t *testing.T) {
 		fq := &fakeQueue{failEventAtIndex: intPtr(1)}
 		s := newTestServer(fq)
@@ -837,7 +837,7 @@ func TestIngestPayments(t *testing.T) {
 		assert.Contains(t, w.Body.String(), `"total":2`)
 	})
 
-	// DATA-018：分值小数与超范围金额拒绝，全批零入队并返回条目位置。
+	// DATA-018: fractional and out-of-range amounts are rejected; the whole batch enqueues nothing and reports the item position.
 	t.Run("fractional_amount_rejected_with_index", func(t *testing.T) {
 		fq := &fakeQueue{}
 		s := newTestServer(fq)
@@ -864,8 +864,8 @@ func TestIngestPayments(t *testing.T) {
 		assert.Contains(t, w.Body.String(), "positive integer")
 	})
 
-	// DATA-018：合法大整数逐位往返——入队载荷保留原始数字字面量，
-	// 不经 float64 有损转换（9007199254740993 = 2^53+1 不可被 float64 表示）。
+	// DATA-018: valid large integers round-trip digit by digit — the enqueued payload preserves the original numeric literal,
+	// without lossy float64 conversion (9007199254740993 = 2^53+1 cannot be represented by float64).
 	t.Run("big_integer_amount_round_trips_exactly", func(t *testing.T) {
 		fq := &fakeQueue{}
 		s := newTestServer(fq)
@@ -897,7 +897,7 @@ func TestMonitorQueueBacklog(t *testing.T) {
 		s.monitorQueueBacklog(ctx)
 	}()
 
-	// DATA-047：pending 字段 = 未派发 + 已派发未ACK（不是 XLEN 留存长度）
+	// DATA-047: pending field = undispatched + dispatched but unacked (not the XLEN retention length)
 	require.Eventually(t, func() bool {
 		return atomic.LoadInt64(&s.eventsPending) == 46 && atomic.LoadInt64(&s.paymentsPending) == 1
 	}, 2*time.Second, 5*time.Millisecond)
@@ -905,7 +905,7 @@ func TestMonitorQueueBacklog(t *testing.T) {
 		return atomic.LoadInt64(&s.eventsRetained) == 50 && atomic.LoadInt64(&s.paymentsRetained) == 7
 	}, 2*time.Second, 5*time.Millisecond)
 
-	// 查询报错时保留上次读数
+	// On query error, keep the previous readings
 	fq.backlogErr = errors.New("x")
 	before := atomic.LoadInt64(&s.eventsPending)
 	require.Eventually(t, func() bool { return atomic.LoadInt64(&fq.backlogCalls) >= 3 }, 2*time.Second, 5*time.Millisecond)
@@ -913,12 +913,12 @@ func TestMonitorQueueBacklog(t *testing.T) {
 
 	cancel()
 	waitTimeout(t, &wg)
-	// 采样循环已退出，此处读取 queueLastCheck 才与写方有序。
+	// The sampling loop has exited, so reading queueLastCheck here is ordered with the writer.
 	assert.False(t, s.queueLastCheck.IsZero())
 }
 
 func TestReportMetrics(t *testing.T) {
-	// 告警分支（错误率/积压/延迟）用单轮直测，确定性覆盖
+	// Alert branches (error rate / backlog / latency) are tested directly in a single round for deterministic coverage
 	s := &server{}
 	atomic.StoreInt64(&s.requestsTotal, 10)
 	atomic.StoreInt64(&s.requestsError, 2)
@@ -928,7 +928,7 @@ func TestReportMetrics(t *testing.T) {
 	atomic.StoreInt64(&s.latencyCount, 2)
 	s.reportMetricsOnce()
 
-	// 循环体 + 复位分支：延迟计数超阈值时被周期复位
+	// Loop body + reset branch: the latency count is periodically reset when it exceeds the threshold
 	s2 := &server{metricsInterval: time.Millisecond}
 	atomic.StoreInt64(&s2.latencyCount, 1_000_001)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -977,8 +977,8 @@ func TestRunIngestMQFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "init analytics MQ")
 }
 
-// TestRunIngest_ConfigFallbacks 覆盖 runIngest 的配置边界分支：
-// 空密钥告警 + 非法监听地址报错。
+// TestRunIngest_ConfigFallbacks covers runIngest's config boundary branches:
+// empty-key warning + invalid listen address error.
 func TestRunIngest_ConfigFallbacks(t *testing.T) {
 	t.Setenv("ANALYTICS_MQ_TYPE", "noop")
 	t.Setenv("ANALYTICS_INGEST_SECRETS", "")
@@ -990,11 +990,11 @@ func TestRunIngest_ConfigFallbacks(t *testing.T) {
 	origListen, origSecret := listenAddr, sharedSecret
 	t.Cleanup(func() { listenAddr, sharedSecret = origListen, origSecret })
 
-	// 空密钥 → 启动时告警（仍能起服务，因 perSecret 也为空则端点 403）
+	// Empty key → startup warning (service still starts; if perSecret is also empty, the endpoint returns 403)
 	listenAddr, sharedSecret = "127.0.0.1:18923", "  "
 	require.NoError(t, runIngest())
 
-	// 非法监听地址 → 报错返回
+	// Invalid listen address → error returned
 	listenAddr = "bogus listen addr"
 	err := runIngest()
 	require.Error(t, err)
@@ -1002,9 +1002,9 @@ func TestRunIngest_ConfigFallbacks(t *testing.T) {
 	waitForShutdownFn = orig
 }
 
-// TestRunIngest_Full 驱动完整装配链：noop MQ + 真实 mux + 签名请求走通
-// auth → rate limit → metrics → handler 全链路。waitForShutdownFn 接缝
-// 让 runIngest 在探查完 mux 后立即收尾。
+// TestRunIngest_Full drives the complete assembly chain: noop MQ + real mux + signed request passing through
+// auth → rate limit → metrics → handler end to end. The waitForShutdownFn seam
+// lets runIngest finish immediately after probing the mux.
 func TestRunIngest_Full(t *testing.T) {
 	t.Setenv("ANALYTICS_MQ_TYPE", "noop")
 	t.Setenv("ANALYTICS_INGEST_SECRETS", "")
@@ -1017,7 +1017,7 @@ func TestRunIngest_Full(t *testing.T) {
 		}
 	})
 
-	// 保存并恢复全局 flag 值
+	// Save and restore the global flag value
 	origListen, origSecret, origSkew := listenAddr, sharedSecret, skewSeconds
 	origRPS, origBurst, origMB := rateLimitRPS, rateBurst, maxBodySizeMB
 	t.Cleanup(func() {
@@ -1030,8 +1030,8 @@ func TestRunIngest_Full(t *testing.T) {
 	skewSeconds = 300
 	rateLimitRPS, rateBurst, maxBodySizeMB = 1000, 100, 10
 
-	// 预占端口 → 后台 ListenAndServe 立即失败，确定性覆盖报错日志分支；
-	// 探查走 svr.Handler 直调，不依赖监听成功。
+	// Occupy the port → background ListenAndServe fails immediately, deterministically covering the error-log branch;
+	// probing goes through svr.Handler directly, without depending on successful listen.
 	occupied, err := net.Listen("tcp", "127.0.0.1:18924")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = occupied.Close() })
@@ -1039,13 +1039,13 @@ func TestRunIngest_Full(t *testing.T) {
 	var captured *http.Server
 	waitForShutdownFn = func(svr *http.Server, sig <-chan os.Signal, serverErr <-chan error) error {
 		captured = svr
-		// 经装配好的 mux 走一遍健康检查
+		// Run a health check through the assembled mux
 		w := httptest.NewRecorder()
 		svr.Handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 		if w.Code != http.StatusOK {
 			return fmt.Errorf("healthz status = %d", w.Code)
 		}
-		// 签名事件请求走完整中间件链（auth → rate limit → metrics → handler）
+		// Signed event request through the full middleware chain (auth → rate limit → metrics → handler)
 		body := `[{"game_id":"e2e","env":"prod","ts":"1","event":"login"}]`
 		ts := time.Now().Unix()
 		req := httptest.NewRequest(http.MethodPost, "/api/ingest/events", strings.NewReader(body))
@@ -1058,7 +1058,7 @@ func TestRunIngest_Full(t *testing.T) {
 		if w2.Code != http.StatusAccepted {
 			return fmt.Errorf("events status = %d body = %s", w2.Code, w2.Body.String())
 		}
-		// 未签名请求应被拒（401）
+		// Unsigned request should be rejected (401)
 		w3 := httptest.NewRecorder()
 		svr.Handler.ServeHTTP(w3, httptest.NewRequest(http.MethodPost, "/api/ingest/events", strings.NewReader(body)))
 		if w3.Code != http.StatusUnauthorized {
@@ -1072,13 +1072,13 @@ func TestRunIngest_Full(t *testing.T) {
 	restored = true
 	waitForShutdownFn = orig
 	require.NoError(t, captured.Shutdown(context.Background()))
-	// 等后台 ListenAndServe goroutine 跑完（端口被占应立即报错退出），
-	// 避免它与测试进程退出竞态丢覆盖
+	// Wait for the background ListenAndServe goroutine to finish (with the port occupied it should fail immediately),
+	// so it does not race test process exit and lose coverage
 	time.Sleep(200 * time.Millisecond)
 }
 
-// ARCH-013：Kafka 发布端没有内置消费者（analytics-worker 只读 Redis 流）。
-// 未显式确认外部消费者时，kafka 组合启动即拒绝；redis/noop/默认链不受影响。
+// ARCH-013: the Kafka publishing side has no built-in consumer (analytics-worker only reads the Redis stream).
+// Without explicit confirmation of an external consumer, the kafka combination refuses to start; redis/noop/default chains are unaffected.
 func TestValidateMQCombination(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -1168,7 +1168,7 @@ func TestAuthMiddlewareBodyCapBeforeVerification(t *testing.T) {
 	t.Run("declared_oversize_rejected_before_verification", func(t *testing.T) {
 		s := newSrv()
 		body := strings.Repeat("x", limit*4)
-		// 签名故意错误：若上限在验签之后应用，这里会得到 401 bad_signature。
+		// Signature is deliberately wrong: if the cap were applied after signature verification, this would yield 401 bad_signature.
 		req := signedRequest(t, s.secret, nowUnixStr(), "cap-declared", "bogus-signature", body)
 		w := httptest.NewRecorder()
 		s.authMiddleware(neverNext).ServeHTTP(w, req)
@@ -1181,7 +1181,7 @@ func TestAuthMiddlewareBodyCapBeforeVerification(t *testing.T) {
 		huge := strings.Repeat("x", limit*1024)
 		counting := &countingReader{r: strings.NewReader(huge)}
 		req := httptest.NewRequest(http.MethodPost, "/x", counting)
-		req.ContentLength = 0 // 分块请求：无 Content-Length
+		req.ContentLength = 0 // Chunked request: no Content-Length
 		req.Header.Set("X-Timestamp", nowUnixStr())
 		req.Header.Set("X-Nonce", "cap-chunked")
 		req.Header.Set("X-Signature", "bogus")
@@ -1189,7 +1189,7 @@ func TestAuthMiddlewareBodyCapBeforeVerification(t *testing.T) {
 		s.authMiddleware(neverNext).ServeHTTP(w, req)
 		assert.Equal(t, http.StatusRequestEntityTooLarge, w.Code)
 		assert.Contains(t, w.Body.String(), "body_too_large")
-		// 在上限处停止读取：底层只被拉动上限附近字节，远小于完整 body
+		// Stop reading at the cap: the underlying reader is pulled only around the cap's worth of bytes, far less than the full body
 		assert.LessOrEqual(t, counting.n, int64(limit+1))
 	})
 

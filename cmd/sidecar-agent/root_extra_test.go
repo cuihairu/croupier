@@ -21,7 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// saveRootGlobals 还原 runAgent/startAgentCore 测试触碰的旗标全局变量。
+// saveRootGlobals restores the flag globals touched by runAgent/startAgentCore tests.
 func saveRootGlobals(t *testing.T) {
 	t.Helper()
 	oldCfgFile, oldMode, oldDebug := cfgFile, mode, debug
@@ -35,7 +35,7 @@ func TestCollectSystemLabels(t *testing.T) {
 	assert.NotEmpty(t, labels["hostname"])
 	assert.NotEmpty(t, labels["cpu_count"])
 	assert.Contains(t, labels["go_version"], "go")
-	// 本机必有非回环 IPv4 或键缺失均可接受，但值不应是回环地址
+	// Either a non-loopback IPv4 on this host or a missing key is acceptable, but the value must not be a loopback address
 	if ip, ok := labels["ip"]; ok {
 		assert.NotEqual(t, "127.0.0.1", ip)
 	}
@@ -45,27 +45,27 @@ func TestRunAgent_ErrorPaths(t *testing.T) {
 	saveRootGlobals(t)
 	dir := t.TempDir()
 
-	// 缺配置路径
+	// Missing config path
 	cfgFile = ""
 	assert.EqualError(t, runAgent(), "配置文件是必需的")
 
-	// 读失败
+	// Read failure
 	cfgFile = filepath.Join(dir, "missing.yaml")
 	assert.ErrorContains(t, runAgent(), "failed to read config file")
 
-	// 解析失败（yaml 非法）
+	// Parse failure (invalid yaml)
 	bad := filepath.Join(dir, "bad.yaml")
 	require.NoError(t, os.WriteFile(bad, []byte("server: {unclosed"), 0o644))
 	cfgFile = bad
 	assert.ErrorContains(t, runAgent(), "failed to parse config")
 
-	// 缺 agent.gameId/env（作用域必填）
+	// Missing agent.gameId/env (scope is required)
 	noScope := filepath.Join(dir, "noscope.yaml")
 	require.NoError(t, os.WriteFile(noScope, []byte("server:\n  addr: \"\"\n"), 0o644))
 	cfgFile = noScope
 	assert.ErrorContains(t, runAgent(), "agent.gameId 和 agent.env 为必填")
 
-	// startAgentCore 失败：非 Insecure + CA 缺失 + 证书目录只读（root 下跳过）
+	// startAgentCore failure: non-Insecure + missing CA + read-only cert directory (skipped when running as root)
 	if os.Getuid() != 0 {
 		dir2 := t.TempDir()
 		require.NoError(t, os.MkdirAll(filepath.Join(dir2, "certs"), 0o555))
@@ -83,8 +83,8 @@ agent:
 	}
 }
 
-// TestRunAgent_SuccessSignalsShutdown 走完整成功路径：本地网关起监听后向自身
-// 发 SIGTERM，signal.NotifyContext 收口优雅退出（core.Stop 由 defer 执行）。
+// TestRunAgent_SuccessSignalsShutdown takes the full success path: after the local gateway starts listening it sends SIGTERM to
+// itself, signal.NotifyContext closes down gracefully (core.Stop runs via defer).
 func TestRunAgent_SuccessSignalsShutdown(t *testing.T) {
 	saveRootGlobals(t)
 	dir := t.TempDir()
@@ -121,7 +121,7 @@ agent:
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	// 优雅关闭：SIGTERM 被自身处理器接住，runAgent 返回 nil
+	// Graceful shutdown: SIGTERM is caught by our own handler and runAgent returns nil
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
 	select {
 	case err := <-done:
@@ -327,8 +327,8 @@ func TestStartAgentCore_NilConfig(t *testing.T) {
 	assert.EqualError(t, err, "missing config")
 }
 
-// TestStartAgentCore_Wiring 覆盖地址推导与 TLS/Outbound/Ops 的接线分支；
-// server addr 留空让 Run 不发起上游连接，用例结束即 Stop。
+// TestStartAgentCore_Wiring covers address derivation and the TLS/Outbound/Ops wiring branches;
+// leave server addr empty so Run does not open an upstream connection, and Stop at test end.
 func TestStartAgentCore_Wiring(t *testing.T) {
 	saveRootGlobals(t)
 	dir := t.TempDir()
@@ -380,7 +380,7 @@ func TestStartAgentCore_Wiring(t *testing.T) {
 			name: "TLS + OutboundTLS + Ops 全开",
 			cfg: AgentConfig{
 				Server: AgentServerConfig{
-					Addr: "", Insecure: true, // Insecure=true → TLSConfig=nil 分支
+					Addr: "", Insecure: true, // Insecure=true → TLSConfig=nil branch
 					TLSCertFile: "/no/cert.pem", TLSKeyFile: "/no/key.pem",
 				},
 				Agent:       AgentInfoConfig{GameID: "g", Env: "e", LocalAddr: "127.0.0.1:0", InvokeTimeoutMs: 3000},
@@ -395,7 +395,7 @@ func TestStartAgentCore_Wiring(t *testing.T) {
 			cfg: AgentConfig{
 				Server:      AgentServerConfig{Insecure: true},
 				Agent:       AgentInfoConfig{GameID: "g", Env: "e", LocalAddr: "127.0.0.1:0", Labels: map[string]string{"rack": "a"}},
-				OutboundTLS: AgentTLSConfig{}, // Enabled=false → nil 分支
+				OutboundTLS: AgentTLSConfig{}, // Enabled=false → nil branch
 				Ops:         &OpsConfig{Enabled: true, MetricsInterval: -time.Second},
 			},
 			wantLocal:    "127.0.0.1:0",
@@ -414,8 +414,8 @@ func TestStartAgentCore_Wiring(t *testing.T) {
 	}
 }
 
-// TestStartAgentCore_DevCertGeneration：非 Insecure + CA 缺失 → 自动生成 dev 证书；
-// 证书目录不可写时生成失败报错（root 下权限模型不生效，跳过失败分支）。
+// TestStartAgentCore_DevCertGeneration: non-Insecure + missing CA → generate a dev certificate automatically;
+// generation failure when the cert directory is unwritable is reported as an error (the permission model does not apply under root, so the failure branch is skipped).
 func TestStartAgentCore_DevCertGeneration(t *testing.T) {
 	saveRootGlobals(t)
 	dir := t.TempDir()
@@ -433,8 +433,8 @@ func TestStartAgentCore_DevCertGeneration(t *testing.T) {
 	assert.NoError(t, statErr, "dev CA 应已生成")
 
 	if os.Getuid() != 0 {
-		// 独立配置目录 + 预置只读空证书目录 → EnsureDevCA 写入失败。
-		// （首个用例的 certDir 已有证书，EnsureDevCA 直接复用不会触发写入。）
+		// An independent config directory plus a pre-created empty read-only cert directory → EnsureDevCA write failure.
+		// (The first case's certDir already has a certificate and EnsureDevCA reuses it without triggering a write.)
 		dir2 := t.TempDir()
 		cfgFile = filepath.Join(dir2, "agent.yaml")
 		certDir2 := filepath.Join(dir2, "certs")
@@ -449,17 +449,17 @@ func TestStartAgentCore_DevCertGeneration(t *testing.T) {
 	}
 }
 
-// TestStartAgentCore_UsesPassedAgentID（审核发现 885）：startAgentCore 必须
-// 使用调用方解析一次传入的 agent id，而不是从配置重新 resolveAgentID。此前
-// runAgent 与 startAgentCore 各自解析，未配置 id 时兜底 host-<Unix秒> 跨秒
-// 会产生不同 id，recorder base 与 core 注册不一致。观测面走 App.AgentID()
-// 读回：传入与配置不同的 id，若 core 用了配置值（旧行为）则断言失败。
+// TestStartAgentCore_UsesPassedAgentID (review finding 885): startAgentCore must use the agent id resolved once by the caller,
+// not re-run resolveAgentID from config. Previously runAgent and startAgentCore each resolved it; when no id was configured, the
+// host-<Unix seconds> fallback could differ across a second boundary, leaving the recorder base and core registration inconsistent.
+// Observability: read back via App.AgentID() — pass an id different from the config; if core uses the config value (old behavior)
+// the assertion fails.
 func TestStartAgentCore_UsesPassedAgentID(t *testing.T) {
 	saveRootGlobals(t)
 	dir := t.TempDir()
 	cfgFile = filepath.Join(dir, "agent.yaml")
 	cfg := &AgentConfig{
-		// server addr 留空让 Run 不发起上游连接（对齐 TestStartAgentCore_Wiring）。
+		// Leave server addr empty so Run does not open an upstream connection (aligned with TestStartAgentCore_Wiring).
 		Server: AgentServerConfig{Insecure: true},
 		Agent:  AgentInfoConfig{ID: "config-id", GameID: "g", Env: "e", LocalAddr: "127.0.0.1:0"},
 	}
@@ -470,7 +470,7 @@ func TestStartAgentCore_UsesPassedAgentID(t *testing.T) {
 		"startAgentCore 必须使用调用方传入的 agent id，不得从配置重新解析")
 }
 
-// ---- YAML 兼容解析矩阵：legacy PascalCase ↔ canonical 小驼峰 ----
+// ---- YAML compatibility parsing matrix: legacy PascalCase ↔ canonical lowerCamelCase ----
 
 func TestUnmarshalLegacyLogConfigCompat(t *testing.T) {
 	// legacy Logging（PascalCase）→ toCommon（legacyAgentLogConfig.toCommon）
@@ -499,9 +499,9 @@ Logging:
 	assert.Equal(t, 7, cfg.Logging.MaxAge)
 	assert.True(t, cfg.Logging.Compress)
 
-	// canonical log（小驼峰）→ canonicalAgentLogConfig.toCommon。
-	// 注意：common.LogConfig 无显式 yaml 键名（yaml.v3 全小写化），驼峰键
-	// maxSize/maxBackups 只能经 canonical 分支接管——前提是 plain 解码全零。
+	// Canonical log (lowerCamelCase) → canonicalAgentLogConfig.toCommon.
+	// Note: common.LogConfig has no explicit yaml key names (yaml.v3 lowercases everything), so the camelCase keys
+	// maxSize/maxBackups can only be taken over via the canonical branch — provided plain decoding yields all zeros.
 	canon := []byte(`
 agent:
   gameId: g
@@ -515,7 +515,7 @@ log:
 	assert.Equal(t, 5, cfg2.Logging.MaxSize)
 	assert.Equal(t, 7, cfg2.Logging.MaxAge)
 
-	// 同时给 legacy + canonical → canonical 优先
+	// Supply both legacy + canonical → canonical takes priority
 	both := []byte(`
 agent:
   gameId: g
@@ -531,7 +531,7 @@ log:
 }
 
 func TestUnmarshalLegacyTLSCompat(t *testing.T) {
-	// legacy TLS 段（PascalCase 字段）走 AgentTLSConfig compat 分支
+	// The legacy TLS section (PascalCase fields) goes through the AgentTLSConfig compat branch
 	legacy := []byte(`
 agent:
   gameId: g
@@ -553,7 +553,7 @@ TLS:
 	assert.Equal(t, "srv.local", cfg.TLS.ServerName)
 	assert.True(t, cfg.TLS.InsecureSkipVerify)
 
-	// legacy OutboundTLS 段同理
+	// The legacy OutboundTLS section works the same way
 	outbound := []byte(`
 agent:
   gameId: g
@@ -569,8 +569,8 @@ OutboundTLS:
 }
 
 func TestUnmarshalLegacyServerInfoUpstreamCompat(t *testing.T) {
-	// Server/Agent 段 legacy 字段（PascalCase）走 compat 分支。
-	// 注意：compat 是整段级别合并（decoded 段全零才整体替换），非字段级混排。
+	// Legacy fields in the Server/Agent sections (PascalCase) go through the compat branch.
+	// Note: compat merges whole sections (replace only when the decoded section is all zeros), not field by field.
 	data := []byte(`
 Server:
   Addr: srv:19090
@@ -609,7 +609,7 @@ Agent:
 	assert.Equal(t, "127.0.0.1:2", cfg.Agent.HTTPAddr)
 	assert.Equal(t, map[string]string{"rack": "a"}, cfg.Agent.Labels)
 
-	// Upstream legacy int 指针 compat
+	// Upstream legacy int pointer compat
 	up := []byte(`
 agent:
   gameId: g
@@ -629,7 +629,7 @@ Upstream:
 }
 
 func TestUnmarshalTopLevelLegacyCompat(t *testing.T) {
-	// 顶层 Name/Host/Port 的 legacy 透传
+	// Legacy pass-through of top-level Name/Host/Port
 	data := []byte(`
 Name: top-name
 Host: 10.0.0.1
@@ -646,29 +646,29 @@ agent:
 }
 
 func TestUnmarshalDecodeErrors(t *testing.T) {
-	// plain decode 失败：Port 类型不合法
+	// Plain decode failure: invalid Port type
 	var cfg AgentConfig
 	assert.Error(t, yaml.Unmarshal([]byte("Port: [not-a-number]"), &cfg))
 
-	// canonical decode 失败：log.maxSize 类型不合法
+	// Canonical decode failure: invalid log.maxSize type
 	var cfg2 AgentConfig
 	assert.Error(t, yaml.Unmarshal([]byte("log:\n  maxSize: {bad: mapping}"), &cfg2))
 
-	// compat decode 失败：Logging.MaxSize 类型不合法
+	// Compat decode failure: invalid Logging.MaxSize type
 	var cfg3 AgentConfig
 	assert.Error(t, yaml.Unmarshal([]byte("Logging:\n  MaxSize: [1,2]"), &cfg3))
 
-	// Server 段 plain decode 失败
+	// Plain decode failure in the Server section
 	var cfg4 AgentConfig
 	assert.Error(t, yaml.Unmarshal([]byte("Server: 42"), &cfg4))
 }
 
 func TestApplyAgentConfigDefaults_Nil(t *testing.T) {
-	// nil 入口直接返回（防御分支）
+	// A nil input returns immediately (defensive branch)
 	applyAgentConfigDefaults(nil)
 }
 
-// TestRootCommandRunEAliases 直调根命令与 agent 别名的 RunE 闭包（cfgFile 为空报错）。
+// TestRootCommandRunEAliases directly calls the RunE closures of the root command and agent alias (empty cfgFile returns an error).
 func TestRootCommandRunEAliases(t *testing.T) {
 	saveRootGlobals(t)
 	cfgFile = ""
@@ -682,11 +682,11 @@ func TestRootCommandRunEAliases(t *testing.T) {
 	cmd, _, err = rootCmd.Find([]string{"version"})
 	require.NoError(t, err)
 	require.NotNil(t, cmd.Run)
-	cmd.Run(cmd, nil) // 仅验证不 panic（PrintVersionInfo 单测覆盖输出）
+	cmd.Run(cmd, nil) // Only verify no panic (PrintVersionInfo output is covered by its own unit test)
 }
 
-// TestUnmarshalCompatDecodeErrors 覆盖 compat 解析错误分支：
-// yaml.v3 精确键匹配，PascalCase/snake 专属键 plain 视而不见、compat 撞类型错。
+// TestUnmarshalCompatDecodeErrors covers compat parsing error branches:
+// yaml.v3 matches keys exactly; PascalCase/snake-only keys are invisible to plain decoding and hit type errors in compat.
 func TestUnmarshalCompatDecodeErrors(t *testing.T) {
 	cases := []struct {
 		name string
@@ -708,7 +708,7 @@ func TestUnmarshalCompatDecodeErrors(t *testing.T) {
 	}
 }
 
-// TestUnmarshalCanonicalTLSOverride canonical tls/outboundTLS 段接管（plain 内联全零时）。
+// TestUnmarshalCanonicalTLSOverride: canonical tls/outboundTLS sections take over (when inline plain decoding is all zeros).
 func TestUnmarshalCanonicalTLSOverride(t *testing.T) {
 	data := []byte(`
 agent:
@@ -729,8 +729,8 @@ outboundTLS:
 	assert.Equal(t, "/ca.pem", cfg.OutboundTLS.CAFile)
 }
 
-// TestIsLoopbackAddr（AUD-001）：绑定地址的 loopback 判定——只有回环主机/
-// IP 才算，空 host（全接口）与任意网卡地址都不是。
+// TestIsLoopbackAddr (AUD-001): loopback check for bind addresses — only a loopback host/IP counts; an empty host
+// (all interfaces) and any NIC address do not.
 func TestIsLoopbackAddr(t *testing.T) {
 	cases := []struct {
 		addr string
@@ -754,17 +754,16 @@ func TestIsLoopbackAddr(t *testing.T) {
 	}
 }
 
-// TestStartAgentCore_ProviderAuthCleartextGuard（AUD-001）：providerAuth.require
-// =true 且本地 listener 绑非 loopback 且 agent.tls 关闭 → 启动即阻断（令牌经
-// 明文链路可被监听重放，不是注释提醒）；loopback 绑定或已启用 TLS 的等价
-// 配置保持可用。
+// TestStartAgentCore_ProviderAuthCleartextGuard (AUD-001): with providerAuth.require=true and a local listener bound to a
+// non-loopback address while agent.tls is off → startup is blocked (the token could be sniffed and replayed over the cleartext
+// link; this is not just a comment warning); equivalent configs with a loopback binding or TLS enabled remain usable.
 func TestStartAgentCore_ProviderAuthCleartextGuard(t *testing.T) {
 	saveRootGlobals(t)
 	dir := t.TempDir()
 	cfgFile = filepath.Join(dir, "agent.yaml")
 
-	// TLS 开启分支会加载真实证书（startAgentCore 校验 cert 文件），故为该
-	// 分支生成一对可用的 dev 证书。
+	// The TLS-enabled branch loads real certificates (startAgentCore validates the cert files), so generate a usable dev
+	// certificate pair for that branch.
 	caCrt, caKey, err := devcert.EnsureDevCA(dir)
 	require.NoError(t, err)
 	srvCrt, srvKey, err := devcert.EnsureServerCert(dir, caCrt, caKey, []string{"localhost"})

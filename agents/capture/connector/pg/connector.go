@@ -23,54 +23,63 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 )
 
-// PostgresConnector SourceConnector 的 PostgreSQL 逻辑复制实现（todo 4306
-// 增量二：pglogrepl 握手 + 槽管理 + keepalive → SourceConnector 组装；
-// 解码真值在 Decoder，本层只做流式接线）。
+// PostgresConnector is the PostgreSQL logical replication implementation of SourceConnector
+// (todo 4306 increment 2: pglogrepl handshake + slot management + keepalive ->
+// SourceConnector assembly; the decoding source of truth lives in Decoder, this layer only
+// wires up the stream).
 //
-// 双连接形态（PG 复制协议约束）：普通连接承载 Discover/槽管理 SQL；
-// START_REPLICATION 要求 replication 启动参数，Poll 时按 Open 解析的配置
-// 克隆一条复制连接（RuntimeParams replication=database）。槽管理走 SQL
-// 函数（pg_create_logical_replication_slot）——复制命令版
-// CREATE_REPLICATION_SLOT 在普通连接上报语法错，SQL 函数版无需复制连接。
+// Dual-connection shape (PG replication protocol constraint): the regular connection carries
+// Discover / slot management SQL; START_REPLICATION requires the replication startup parameter,
+// so Poll clones a replication connection from the config parsed by Open
+// (RuntimeParams replication=database). Slot management uses the SQL
+// function pg_create_logical_replication_slot -- the replication-command version
+// CREATE_REPLICATION_SLOT reports a syntax error on a regular connection, while the SQL
+// function version needs no replication connection.
 //
-// 前置条件（缺一 Open/Poll 报错）：
-//   - 源端 wal_level=logical（否则 START_REPLICATION 被拒）；
-//   - publication 已预建（CREATE PUBLICATION … FOR TABLE …，Options.publication
-//     指名）——连接器不自动建发布：pgoutput 只投递发布内表的变更，自动建
-//     FOR ALL TABLES 会把全库变更卷进槽，属源端副作用，须运维显式决策；
-//   - DSNEnv 指向的环境变量已设置（明文连接串不进契约/日志，凭据红线）。
+// Prerequisites (missing any one causes Open/Poll to fail):
+//   - source has wal_level=logical (otherwise START_REPLICATION is rejected);
+//   - publication already pre-created (CREATE PUBLICATION ... FOR TABLE ..., named by
+//     Options.publication) -- the connector does not create publications automatically:
+//     pgoutput only delivers changes for tables in the publication, and auto-creating
+//     FOR ALL TABLES would pull all database changes into the slot, a source-side side
+//     effect that requires an explicit operations decision;
+//   - the environment variable named by DSNEnv is set (plaintext connection strings never
+//     enter contracts/logs; credential red line).
 //
-// 位点语义：Checkpoint = 最近提交的 commit EndLSN（十进制）；从该位点续读
-// 是 at-least-once（边界事务可能重放），与 MySQL 源同口径，下游幂等消费。
+// Position semantics: Checkpoint = EndLSN of the most recent committed commit (decimal);
+// resuming from that position is at-least-once (the boundary transaction may be replayed),
+// consistent with the MySQL source; downstream consumers must be idempotent.
 type PostgresConnector struct {
 	cfg connector.SourceConfig
 	log *slog.Logger
 
-	pcc    *pgconn.Config // Open 时解析的连接配置（复制连接克隆源）
-	conn   *pgconn.PgConn // 普通连接：Discover / 槽管理 SQL
-	repl   *pgconn.PgConn // 复制连接：START_REPLICATION（Poll 懒建；pump 退出时关闭）
-	closed atomic.Bool    // Close 置位；pump 收敛判定与接口拒绝共用（atomic 免锁）
+	pcc    *pgconn.Config // connection config parsed by Open (source for cloning the replication connection)
+	conn   *pgconn.PgConn // regular connection: Discover / slot management SQL
+	repl   *pgconn.PgConn // replication connection: START_REPLICATION (lazily created by Poll; closed when pump exits)
+	closed atomic.Bool    // set by Close; shared by pump convergence checks and interface rejection (atomic, no lock)
 
-	pollMu sync.Mutex // Poll 互斥（同一连接只承载一条流）
+	pollMu sync.Mutex // Poll mutex (a single connection carries only one stream)
 
-	// pump 生命周期句柄（Poll 内 pollMu 下赋值，Close 内 pollMu 下消费）：
-	// pumpCancel 解除 pump 阻塞，pumpDone 等 pump 退出后 Close 才能安全收尾
-	// ——pgconn 不允许 Close 与 ReceiveMessage 并发，复制连接由 pump 侧独占
-	// 关闭（close-join 模式，见 Close 注释）。
+	// Pump lifecycle handles (assigned by Poll under pollMu, consumed by Close under pollMu):
+	// pumpCancel unblocks the pump; pumpDone lets Close finish safely only after the pump exits
+	// -- pgconn does not allow Close to run concurrently with ReceiveMessage, so the replication
+	// connection is closed exclusively by the pump side (close-join pattern, see Close comment).
 	pumpCancel context.CancelFunc
 	pumpDone   chan struct{}
 
 	cpMu sync.Mutex
-	cp   connector.Position // 最近提交位点（pump 写，Checkpoint 读）
+	cp   connector.Position // latest committed position (written by pump, read by Checkpoint)
 
-	// schema 演进历史（SchemaHistorySource 扩展面）：pump 会话记录，重建即
-	// 替换。历史是当前复制会话的，重连后从新会话起点重记（会话级边界，诚实
-	// 声明——跨会话持久 schema 历史由恢复平台层负责持久化）。
+	// Schema evolution history (SchemaHistorySource extension): recorded by the pump session and
+	// replaced on rebuild. The history belongs to the current replication session and starts fresh
+	// after reconnection (session-level boundary, stated honestly -- persistent cross-session
+	// schema history is the recovery platform layer's responsibility).
 	schemaMu   sync.RWMutex
 	schemaHist *schema.History
 }
 
-// NewPostgresConnector 构造 PG 连接器（不立即连接，Open 时建立）。
+// NewPostgresConnector builds a PG connector (does not connect immediately; the connection is
+// established on Open).
 func NewPostgresConnector(cfg connector.SourceConfig, log *slog.Logger) *PostgresConnector {
 	if log == nil {
 		log = slog.Default()
@@ -78,8 +87,9 @@ func NewPostgresConnector(cfg connector.SourceConfig, log *slog.Logger) *Postgre
 	return &PostgresConnector{cfg: cfg, log: log}
 }
 
-// 复制标识符闭集：slot/publication 名进 SQL 字符串拼接（复制协议命令不支持
-// 参数绑定），白名单校验杜绝注入面。
+// Closed set of replication identifiers: slot/publication names go into SQL string
+// concatenation (replication protocol commands do not support parameter binding), so
+// whitelist validation removes the injection surface.
 var replicationIdentRe = regexp.MustCompile(`^[a-z0-9_]{1,63}$`)
 
 func validateReplicationIdent(kind, name string) error {
@@ -89,10 +99,11 @@ func validateReplicationIdent(kind, name string) error {
 	return nil
 }
 
-// resolveStartLSN 起点 LSN 决策（纯逻辑，单测覆盖）：
-//   - From 是合法 lsn 位点 → 从该处续读；
-//   - From 空 → slot 的 confirmed_flush_lsn（存量槽）/ 建槽 consistent point
-//     （新槽），由调用方查询后传入 confirmed；契约要求起点显式记日志。
+// resolveStartLSN decides the starting LSN (pure logic, covered by unit tests):
+//   - From is a valid lsn position -> resume from there;
+//   - From is empty -> the slot's confirmed_flush_lsn (existing slot) / the slot creation
+//     consistent point (new slot), queried by the caller and passed in as confirmed; the
+//     contract requires the starting point to be logged explicitly.
 func resolveStartLSN(from connector.Position, confirmed string) (pglogrepl.LSN, error) {
 	switch from.Kind {
 	case "":
@@ -105,7 +116,8 @@ func resolveStartLSN(from connector.Position, confirmed string) (pglogrepl.LSN, 
 		}
 		return lsn, nil
 	case "lsn":
-		// 位点值是 Decoder 落的十进制串；ParseLSN 双形态兼容（十进制/X-Y hex）。
+		// The position value is the decimal string produced by Decoder; ParseLSN accepts both
+		// forms (decimal / X-Y hex).
 		lsn, err := ParseLSN(from.Value)
 		if err != nil {
 			return 0, fmt.Errorf("pg: parse checkpoint lsn %q: %w", from.Value, err)
@@ -116,9 +128,10 @@ func resolveStartLSN(from connector.Position, confirmed string) (pglogrepl.LSN, 
 	}
 }
 
-// Open 建立复制连接（识别系统不在此步——START_REPLICATION 时服务端才要求
-// 复制形态；普通连接即可完成 Discover/槽管理）。DSN 从 DSNEnv 指向的环境
-// 变量解析；错误消息只提环境变量名，不回显取值。
+// Open establishes the replication connection (system detection does not happen here -- the
+// server only requires replication form at START_REPLICATION; a regular connection suffices for
+// Discover / slot management). The DSN is resolved from the environment variable named by
+// DSNEnv; error messages mention only the variable name, never its value.
 func (c *PostgresConnector) Open(_ context.Context, cfg connector.SourceConfig) error {
 	c.pollMu.Lock()
 	defer c.pollMu.Unlock()
@@ -149,8 +162,9 @@ func (c *PostgresConnector) Open(_ context.Context, cfg connector.SourceConfig) 
 	return nil
 }
 
-// Discover information_schema 摄取表/列/PK 元数据（ColumnsMapped 契约的
-// 数据源）。Tables 过滤用 "schema.table" 全名；能力声明与元数据同源产出。
+// Discover ingests table/column/PK metadata from information_schema (the data source for the
+// ColumnsMapped contract). The Tables filter uses full "schema.table" names; capability
+// declarations are produced from the same metadata source.
 func (c *PostgresConnector) Discover(ctx context.Context, req connector.DiscoveryRequest) (*connector.DiscoveryResult, error) {
 	c.pollMu.Lock()
 	defer c.pollMu.Unlock()
@@ -222,11 +236,13 @@ WHERE tc.constraint_type = 'PRIMARY KEY'`
 	return result, nil
 }
 
-// Snapshot 返回临时 logical slot 的一致性快照流。导出的 slot snapshot 绑定
-// slot creation consistent point：先通过复制协议创建临时 slot 拿 snapshot
-// 和 LSN，再在独立只读 REPEATABLE READ 事务中导入同一 snapshot 逐表扫描。
-// 这保证行像与 WAL 增量边界不重不漏。快照行组共享 synthetic transaction
-// 边界，位点统一为 slot consistent point，最后一行标记 End。
+// Snapshot returns a consistent snapshot stream from a temporary logical slot. The exported
+// slot snapshot is bound to the slot creation consistent point: first create a temporary slot
+// via the replication protocol to obtain the snapshot and LSN, then import the same snapshot
+// in a separate read-only REPEATABLE READ transaction and scan table by table. This guarantees
+// no gaps or overlaps between row images and the WAL incremental boundary. Snapshot row groups
+// share a synthetic transaction boundary, all use the slot consistent point as their position,
+// and the last row is marked End.
 func (c *PostgresConnector) Snapshot(ctx context.Context, req connector.SnapshotRequest) (<-chan connector.ChangeEvent, error) {
 	c.pollMu.Lock()
 	defer c.pollMu.Unlock()
@@ -502,10 +518,11 @@ func snapshotDatumJSON(dataType string, value []byte) (json.RawMessage, error) {
 	return encoded, nil
 }
 
-// Poll 增量变更流：复制连接（懒建，DSN 克隆加 replication=database 启动
-// 参数）→ 确保逻辑槽存在 → START_REPLICATION（pgoutput v1，指名
-// publication）→ 接收循环（XLogData → Decoder → 白名单过滤 → 事件通道；
-// keepalive 与周期 standby 状态上报防服务端掐空闲连接）。ctx 取消即流关闭。
+// Poll is the incremental change stream: replication connection (lazily created, cloned from
+// the DSN with the replication=database startup parameter) -> ensure the logical slot exists ->
+// START_REPLICATION (pgoutput v1, named publication) -> receive loop (XLogData -> Decoder ->
+// whitelist filter -> event channel; keepalives and periodic standby status updates prevent
+// the server from dropping an idle connection). Cancelling ctx closes the stream.
 func (c *PostgresConnector) Poll(ctx context.Context, req connector.PollRequest) (<-chan connector.ChangeEvent, error) {
 	c.pollMu.Lock()
 	defer c.pollMu.Unlock()
@@ -520,10 +537,12 @@ func (c *PostgresConnector) Poll(ctx context.Context, req connector.PollRequest)
 	if err != nil {
 		return nil, err
 	}
-	// 启动序列失败即弃连：START_REPLICATION 前的任何错误（起点解析、槽被
-	// 占 55006 等）都必须关掉 repl 并复位缓存——失败连接以 startup walsender
-	// 形态挂在 PG 侧占 max_wal_senders 配额，重开循环逐轮泄漏一个直至耗尽
-	// （55006 级联全员无法重连）。本调用持有 pollMu，可直接改缓存。
+	// Discard the connection on startup failure: any error before START_REPLICATION
+	// (start position parsing, slot in use 55006, etc.) must close repl and reset the cache --
+	// a failed connection lingers on the PG side as a startup walsender occupying a
+	// max_wal_senders slot, so each retry leaks one until the quota is exhausted
+	// (55006 cascades to everyone being unable to reconnect). This call holds pollMu and can
+	// modify the cache directly.
 	abort := func(cause error) error {
 		if c.repl == repl {
 			c.repl = nil
@@ -540,9 +559,9 @@ func (c *PostgresConnector) Poll(ctx context.Context, req connector.PollRequest)
 		"startLsn", pglogrepl.LSN(startLSN).String())
 
 	err = pglogrepl.StartReplication(ctx, repl, slotName, startLSN, pglogrepl.StartReplicationOptions{
-		// 插件参数每项是完整 "name 'value'" 对（repl_gram 语法：选项名与值
-		// 空格分隔、值单引号；逗号只分隔不同选项）。pub 已过白名单校验，
-		// 无引号注入面。
+		// Each plugin argument is a complete "name 'value'" pair (repl_gram syntax: option name
+		// and value separated by a space, value single-quoted; commas only separate distinct
+		// options). pub has passed whitelist validation, so there is no quote injection surface.
 		PluginArgs: []string{"proto_version '1'", "publication_names '" + pub + "'"},
 	})
 	if err != nil {
@@ -554,9 +573,9 @@ func (c *PostgresConnector) Poll(ctx context.Context, req connector.PollRequest)
 	for _, t := range req.Tables {
 		whitelist[t] = true
 	}
-	// pump 包装：复制连接的关闭权归 pump 侧（pgconn.Close 与 ReceiveMessage
-	// 并发会在 pgconn 内部数据上竞态）——pump 退出后本包装统一关 repl，Close
-	// 只取消 + join，不直接动 repl。
+	// Pump wrapper: ownership of closing the replication connection belongs to the pump side
+	// (concurrent pgconn.Close and ReceiveMessage race on pgconn internal data) -- this wrapper
+	// closes repl once the pump exits; Close only cancels and joins, never touches repl directly.
 	pumpCtx, cancel := context.WithCancel(ctx)
 	c.pumpCancel = cancel
 	c.pumpDone = make(chan struct{})
@@ -568,13 +587,15 @@ func (c *PostgresConnector) Poll(ctx context.Context, req connector.PollRequest)
 	return out, nil
 }
 
-// publicationPrematureHint 识别「槽位重启点早于发布创建」的流中报错并给处置
-// 提示。pgoutput 的 change 回调按**槽位起点的历史目录快照**解析发布归属：槽
-// 位起点（confirmed_flush/restart_lsn）停在发布创建之前的 WAL 上时，
-// START_REPLICATION 仍能成功（启动校验只读当前目录），但解码到该处变更立即
-// 报 publication "X" does not exist，且每次重连都重读同一旧位点 = 永久重连
-// 死循环。识别面：message 形如 publication "name" does not exist。命中返回
-// 处置提示（推进槽位越过该处 / 重建槽位）。
+// publicationPrematureHint recognizes the "slot restart position predates publication creation"
+// in-stream error and supplies a remediation hint. pgoutput's change callback resolves publication
+// membership against the **historic catalog snapshot at the slot position**: when the slot position
+// (confirmed_flush/restart_lsn) sits on WAL from before the publication was created,
+// START_REPLICATION still succeeds (startup validation reads only the current catalog), but decoding
+// changes at that point immediately reports publication "X" does not exist, and every reconnect
+// rereads the same stale position = permanent reconnect loop. Detection surface: a message of the
+// form publication "name" does not exist. On a match, return a remediation hint (advance the slot
+// past that point / recreate the slot).
 func publicationPrematureHint(message string) (string, bool) {
 	const marker = "publication \""
 	if !strings.HasPrefix(message, marker) {
@@ -596,8 +617,9 @@ func publicationPrematureHint(message string) (string, bool) {
 		name), true
 }
 
-// ensureReplConn 复制连接（幂等）：Open 解析的配置克隆 + replication=database
-// 启动参数（逻辑复制必须挂库；replication=true 是物理复制语义，不适用）。
+// ensureReplConn gets the replication connection (idempotent): a clone of the config parsed by
+// Open plus the replication=database startup parameter (logical replication must be attached to
+// a database; replication=true is physical replication semantics and does not apply).
 func (c *PostgresConnector) ensureReplConn() (*pgconn.PgConn, error) {
 	if c.repl != nil {
 		return c.repl, nil
@@ -616,8 +638,8 @@ func (c *PostgresConnector) ensureReplConn() (*pgconn.PgConn, error) {
 	return conn, nil
 }
 
-// replicationOptions 槽/发布名取值与校验（Options 契约面：slotName、
-// publication 必填）。
+// replicationOptions reads and validates the slot/publication names (Options contract surface:
+// slotName and publication are required).
 func (c *PostgresConnector) replicationOptions() (slot, pub string, err error) {
 	slot = c.cfg.Options["slotName"]
 	pub = c.cfg.Options["publication"]
@@ -636,8 +658,9 @@ func (c *PostgresConnector) replicationOptions() (slot, pub string, err error) {
 	return slot, pub, nil
 }
 
-// resolveStart 起点 LSN：From 位点优先；空 From 查槽的 confirmed_flush_lsn
-// （槽不存在则先建槽，用建槽返回的 consistent point）。
+// resolveStart determines the start LSN: the From position takes priority; when From is empty,
+// query the slot's confirmed_flush_lsn (create the slot first if absent, using the consistent
+// point returned by slot creation).
 func (c *PostgresConnector) resolveStart(ctx context.Context, slot string, from connector.Position) (pglogrepl.LSN, error) {
 	if from.Kind != "" || from.Value != "" {
 		return resolveStartLSN(from, "")
@@ -653,8 +676,9 @@ func (c *PostgresConnector) resolveStart(ctx context.Context, slot string, from 
 	return lsn, nil
 }
 
-// slotConfirmedLSN 查询槽位点；槽不存在时经 SQL 函数创建（pgoutput，持久
-// 槽——位点恢复语义依赖槽在服务端保留未消费 WAL）。
+// slotConfirmedLSN queries the slot position; if the slot does not exist, create it via the SQL
+// function (pgoutput, persistent slot -- position recovery relies on the server retaining
+// unconsumed WAL for the slot).
 func (c *PostgresConnector) slotConfirmedLSN(ctx context.Context, slot string) (string, error) {
 	rows, err := c.conn.Exec(ctx,
 		`SELECT confirmed_flush_lsn FROM pg_replication_slots WHERE slot_name = '`+slot+`'`).ReadAll()
@@ -677,10 +701,10 @@ func (c *PostgresConnector) slotConfirmedLSN(ctx context.Context, slot string) (
 	return lsn, nil
 }
 
-// pump 接收循环（Poll 独占复制连接；ctx 取消/流错误 → 事件通道关闭收敛）。
-// standby 心跳采用 pglogrepl 官方 demo 形态：ReceiveMessage 挂 10s 截止，
-// 超时即发一次状态上报（服务端 wal_sender_timeout 默认 60s，10s 上报有
-// 4 倍裕量）。
+// pump is the receive loop (Poll owns the replication connection exclusively; ctx cancellation /
+// stream error -> event channel closes and converges). The standby heartbeat follows the official
+// pglogrepl demo pattern: ReceiveMessage has a 10s deadline, and on timeout one status update is
+// sent (the server's wal_sender_timeout defaults to 60s, giving the 10s updates 4x margin).
 func (c *PostgresConnector) pump(ctx context.Context, repl *pgconn.PgConn, out chan<- connector.ChangeEvent, whitelist map[string]bool) {
 	defer close(out)
 	dec := NewDecoder(c.cfg.SourceID)
@@ -705,10 +729,10 @@ func (c *PostgresConnector) pump(ctx context.Context, repl *pgconn.PgConn, out c
 		cancel()
 		if err != nil {
 			if ctx.Err() != nil || c.closed.Load() {
-				return // 上层取消 / Close 断流：正常收敛，不计错误
+				return // caller cancelled / Close cut the stream: normal convergence, not an error
 			}
 			if pgconn.Timeout(err) {
-				continue // 心跳截止到点，回循环发状态
+				continue // heartbeat deadline reached, loop back to send status
 			}
 			c.log.Error("postgres poll: receive failed", "error", err)
 			return
@@ -716,8 +740,9 @@ func (c *PostgresConnector) pump(ctx context.Context, repl *pgconn.PgConn, out c
 		if errMsg, ok := rawMsg.(*pgproto3.ErrorResponse); ok {
 			args := []any{"severity", errMsg.Severity, "message", errMsg.Message}
 			if hint, ok := publicationPrematureHint(errMsg.Message); ok {
-				// 流建立后才到的 ErrorResponse 是 change 回调里的历史快照
-				// 解码失败，与启动校验是两条路；给运维一条可执行的处置提示。
+				// An ErrorResponse arriving after the stream is established is a historic
+				// snapshot decode failure in the change callback, distinct from startup
+				// validation; give operations an actionable remediation hint.
 				args = append(args, "hint", hint)
 			}
 			c.log.Error("postgres poll: server error response", args...)
@@ -738,7 +763,7 @@ func (c *PostgresConnector) pump(ctx context.Context, repl *pgconn.PgConn, out c
 				clientXLogPos = pkm.ServerWALEnd
 			}
 			if pkm.ReplyRequested {
-				nextStandbyDeadline = time.Time{} // 立即回状态上报
+				nextStandbyDeadline = time.Time{} // report status immediately
 			}
 		case pglogrepl.XLogDataByteID:
 			xld, err := pglogrepl.ParseXLogData(msg.Data[1:])
@@ -774,16 +799,18 @@ func (c *PostgresConnector) storeCheckpoint(p connector.Position) {
 	c.cpMu.Unlock()
 }
 
-// Checkpoint 最近提交位点（pump 循环并发读写，锁内取）。
+// Checkpoint is the latest committed position (concurrently read/written by the pump loop,
+// read under lock).
 func (c *PostgresConnector) Checkpoint(_ context.Context) (connector.Position, error) {
 	c.cpMu.Lock()
 	defer c.cpMu.Unlock()
 	return c.cp, nil
 }
 
-// SchemaAt connector.SchemaHistorySource：表在指定位点当时生效的列型映射。
-// 历史未覆盖（无活动流 / 表未记录 / 位点早于首版）返回错误——fail-closed，
-// 恢复校验据此拒绝，不猜。
+// SchemaAt implements connector.SchemaHistorySource: the column-type mapping in effect for a
+// table at the given position. If the history has no coverage (no active stream / table not
+// recorded / position predates the first version), return an error -- fail-closed; recovery
+// validation rejects on that basis rather than guessing.
 func (c *PostgresConnector) SchemaAt(_ context.Context, table string, pos connector.Position) (connector.TableSchema, error) {
 	h := c.schemaHistorySnapshot()
 	if h == nil {
@@ -799,7 +826,8 @@ func (c *PostgresConnector) SchemaAt(_ context.Context, table string, pos connec
 	return ts, nil
 }
 
-// CurrentSchemaVersions connector.SchemaHistorySource：各表当前生效版本号。
+// CurrentSchemaVersions implements connector.SchemaHistorySource: the currently effective
+// version number for each table.
 func (c *PostgresConnector) CurrentSchemaVersions(_ context.Context) (map[string]int64, error) {
 	h := c.schemaHistorySnapshot()
 	if h == nil {
@@ -835,13 +863,15 @@ func (c *PostgresConnector) AckCheckpoint(_ context.Context, position connector.
 	return nil
 }
 
-// Close 断开连接（幂等；槽为持久槽，不随连接删除——位点恢复依赖）。
+// Close disconnects (idempotent; the slot is persistent and is not deleted with the connection
+// -- position recovery depends on it).
 //
-// close-join 模式：置位 closed → 取消 pumpCtx（解除 ReceiveMessage 阻塞）→
-// 等 pump 退出（repl 由 pump 包装 goroutine 关闭）→ 最后关普通连接。不得在
-// 此直接 Close repl：与 pump 在途的 ReceiveMessage 并发关同一 pgconn 是
-// 数据竞态（-race 实证），且 ReceiveMessage 只能靠 ctx 取消或连接对端断开
-// 解除阻塞，前者归 pumpCancel，后者归 pump 自己的 repl.Close。
+// Close-join pattern: set closed -> cancel pumpCtx (unblocking ReceiveMessage) -> wait for the pump
+// to exit (repl is closed by the pump's wrapper goroutine) -> finally close the regular connection.
+// Do not close repl directly here: closing the same pgconn concurrently with the pump's in-flight
+// ReceiveMessage is a data race (proven by -race), and ReceiveMessage can only be unblocked by
+// ctx cancellation or the peer dropping the connection -- the former belongs to pumpCancel, the
+// latter to the pump's own repl.Close.
 func (c *PostgresConnector) Close(_ context.Context) error {
 	c.pollMu.Lock()
 	defer c.pollMu.Unlock()
@@ -854,16 +884,19 @@ func (c *PostgresConnector) Close(_ context.Context) error {
 		select {
 		case <-c.pumpDone:
 		case <-time.After(5 * time.Second):
-			// 防御：pump 极端滞留时不无限挂死 Close；repl 留给 pump 退出时关。
+			// Guard: do not let Close hang forever if the pump is stuck; leave repl to be
+			// closed when the pump exits.
 			c.log.Error("pg: close timed out waiting for pump exit")
 		}
 		c.pumpCancel = nil
 		c.pumpDone = nil
-		// 流已由 pump 包装关闭，这里只复位缓存（不动已关连接）。
+		// The stream was already closed by the pump wrapper; only reset the cache here (do not
+		// touch the closed connection).
 		c.repl = nil
 	} else if c.repl != nil {
-		// pump 从未启动（Poll 在启动序列失败后遗留）的兜底：无人负责关闭，
-		// Close 收尾。持有 pollMu，与 Poll 的弃连路径互斥，无双关竞态。
+		// Fallback for the case where the pump never started (left over after a failed Poll
+		// startup sequence): nobody else owns closing it, so Close finishes the job. Holding
+		// pollMu excludes Poll's discard path, so there is no double-close race.
 		_ = c.repl.Close(context.Background())
 		c.repl = nil
 	}

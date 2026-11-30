@@ -21,7 +21,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// 写测试文件并返回路径（独立临时目录）。
+// writeTestFile writes a test file and returns its path (dedicated temp
+// directory).
 func writeTestFile(t *testing.T, name string, data []byte) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
@@ -31,10 +32,11 @@ func writeTestFile(t *testing.T, name string, data []byte) string {
 	return p
 }
 
-// ---- SSH 通道（真实协议，进程内服务端）----
+// ---- SSH channel (real protocol, in-process server) ----
 
-// newTestTarget 以真实 SSH 服务端装配 sshTarget（password 认证 + insecure
-// host key 逃生门；known_hosts 校验链在专门用例覆盖）。
+// newTestTarget assembles an sshTarget against a real SSH server (password
+// auth + the insecure host key escape hatch; the known_hosts verification
+// chain is covered in dedicated cases).
 func newTestTarget(t *testing.T, user, pass string) Target {
 	t.Helper()
 	tgt, err := NewSSHChannelTarget(SSHConfig{
@@ -67,7 +69,7 @@ func TestSSHChannelOpenAndEcho(t *testing.T) {
 		t.Fatalf("pty requests = %d, want 1", srv.PTYRequests())
 	}
 
-	// 写入 → 服务端 echo → 读回。
+	// write → server echoes → read back.
 	go func() {
 		if _, err := term.Stdin().Write([]byte("hello devops\n")); err != nil {
 			t.Errorf("stdin write: %v", err)
@@ -81,7 +83,8 @@ func TestSSHChannelOpenAndEcho(t *testing.T) {
 		t.Fatalf("echo = %q", string(buf))
 	}
 
-	// Resize → 服务端收到 window-change（rows/cols 顺序以远端记录为准）。
+	// Resize → the server receives window-change (rows/cols order is judged
+	// by the remote's record).
 	if err := term.Resize(120, 40); err != nil {
 		t.Fatalf("resize: %v", err)
 	}
@@ -90,7 +93,7 @@ func TestSSHChannelOpenAndEcho(t *testing.T) {
 		t.Fatalf("resizes = %v, want [[120 40]]", rz)
 	}
 
-	// Close 幂等。
+	// Close is idempotent.
 	if err := sess.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
@@ -134,7 +137,7 @@ func TestSSHHostKeyVerification(t *testing.T) {
 	}
 	authorized := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
 
-	// 1) 指纹匹配：knownhosts 链放行。
+	// 1) fingerprint match: the knownhosts chain allows it.
 	tgtOK, err := NewSSHChannelTarget(SSHConfig{
 		User:           "ops",
 		PasswordFile:   writeTestFile(t, "pass", []byte("secret\n")),
@@ -152,7 +155,7 @@ func TestSSHHostKeyVerification(t *testing.T) {
 	}
 	_ = sess.Close()
 
-	// 2) 指纹不匹配（另一把 key）：必须拒。
+	// 2) fingerprint mismatch (a different key): must be rejected.
 	other, err := ssh.ParsePrivateKey(mustGenKeyPEM())
 	if err != nil {
 		t.Fatal(err)
@@ -201,9 +204,10 @@ func TestSSHConfigValidation(t *testing.T) {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
-// ---- Hub（数据面）----
+// ---- Hub (data plane) ----
 
-// fakeTerminal 可编程 Terminal（Hub 数据面单测；不依赖网络）。
+// fakeTerminal programmable Terminal (Hub data-plane unit tests; no
+// network dependency).
 type fakeTerminal struct {
 	id       string
 	stdinR   io.ReadCloser
@@ -217,8 +221,9 @@ type fakeTerminal struct {
 	closed   bool
 }
 
-// signalWriter Close 时额外发一个 done 信号（stdout 写端关闭 = 远端 EOF），
-// 让 Wait() 能在不消费 stdout 数据的前提下感知会话结束。
+// signalWriter additionally sends a done signal on Close (closing the
+// stdout writer = remote EOF), letting Wait() detect session end without
+// consuming stdout data.
 type signalWriter struct {
 	w       io.WriteCloser
 	onClose func()
@@ -243,8 +248,9 @@ func newFakeTerminal(id string) *fakeTerminal {
 		stdoutR: soutR,
 		waitCh:  make(chan struct{}),
 	}
-	// stdout 写端 Close = 远端 EOF：发 done 信号给 Wait()（不消费 stdout 数据，
-	// 与两个 outputPump 不再抢同一管道）。
+	// stdout writer Close = remote EOF: send a done signal to Wait()
+	// (without consuming stdout data, so it no longer competes with the two
+	// outputPumps for the same pipe).
 	f.stdoutW = &signalWriter{w: soutW, onClose: f.signalEnd}
 	return f
 }
@@ -256,7 +262,7 @@ func (f *fakeTerminal) signalEnd() {
 func (f *fakeTerminal) ID() string        { return f.id }
 func (f *fakeTerminal) Stdin() io.Writer  { return f.stdinW }
 func (f *fakeTerminal) Stdout() io.Reader { return f.stdoutR }
-func (f *fakeTerminal) Stderr() io.Reader { return f.stdoutR } // 复用同流（测试足够）
+func (f *fakeTerminal) Stderr() io.Reader { return f.stdoutR } // reuse the same stream (good enough for tests)
 func (f *fakeTerminal) Resize(c, r int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -264,8 +270,10 @@ func (f *fakeTerminal) Resize(c, r int) error {
 	return nil
 }
 
-// Wait 远端结束 = stdout 写端关闭（EOF，经 signalWriter 发 done 信号）。
-// 不消费 stdout 数据——否则会与 outputPump 抢同一管道并丢字节（CI 竞态根因）。
+// Wait remote end = the stdout writer is closed (EOF, signalEnd is sent via
+// signalWriter). stdout data is not consumed — otherwise it would compete
+// with the outputPumps for the same pipe and drop bytes (the root cause of
+// a CI race).
 func (f *fakeTerminal) Wait() (TerminalExit, error) {
 	<-f.waitCh
 	return TerminalExit{ExitCode: 0}, nil
@@ -285,7 +293,8 @@ func (f *fakeTerminal) Close() error {
 	return nil
 }
 
-// fakeHubTarget 把预建 fakeTerminal 经 Target 语义交给 Broker。
+// fakeHubTarget hands a pre-built fakeTerminal to the Broker through the
+// Target semantics.
 type fakeHubTarget struct{ t Terminal }
 
 func (f *fakeHubTarget) Name() string { return "fake" }
@@ -345,7 +354,7 @@ func TestHubOpenDataFlowAndCleanup(t *testing.T) {
 	if err := ls.Write([]byte("ls -la\r")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	// 模拟远端输出 → 消费者 + asciicast 双落。
+	// simulate remote output → dual landing on the consumer and asciicast.
 	if _, err := term.stdoutW.Write([]byte("total 0\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -361,11 +370,12 @@ func TestHubOpenDataFlowAndCleanup(t *testing.T) {
 		t.Fatalf("term resizes = %v", rz)
 	}
 
-	// 远端 EOF → 断线清理全链（end 审计行是清理末步，以它为收束信号）。
+	// remote EOF → full disconnect cleanup chain (the end audit row is the
+	// last cleanup step; use it as the completion signal).
 	_ = term.stdoutW.Close()
 	waitFor(t, func() bool { return len(env.audit.snapshot()) >= 3 })
 
-	// 审计：admitted + success + session.end（顺序不可倒）。
+	// audit: admitted + success + session.end (order must not be reversed).
 	records := env.audit.snapshot()
 	if len(records) < 3 {
 		t.Fatalf("audit records = %d", len(records))
@@ -379,7 +389,7 @@ func TestHubOpenDataFlowAndCleanup(t *testing.T) {
 		t.Fatalf("end record = %+v", last)
 	}
 
-	// 结束存档行带回放档统计。
+	// the ending archive row carries replay-file statistics.
 	meta := readSessionsJSONL(t, filepath.Join(env.dir, "sessions", "sessions.jsonl"))
 	var ended *SessionMeta
 	for i := range meta {
@@ -394,7 +404,8 @@ func TestHubOpenDataFlowAndCleanup(t *testing.T) {
 		t.Fatalf("ended row = %+v", ended)
 	}
 
-	// asciicast v2 可回放（形状校验：输出 + resize 事件都在）。
+	// asciicast v2 is replayable (shape check: output + resize events are
+	// both present).
 	events, err := ValidateCastFile(filepath.Join(env.dir, "casts", "s1.cast"))
 	if err != nil {
 		t.Fatalf("cast invalid: %v", err)
@@ -403,7 +414,7 @@ func TestHubOpenDataFlowAndCleanup(t *testing.T) {
 		t.Fatalf("cast events = %d, want >=2 (output + resize)", events)
 	}
 
-	// 会话收束后写/Resize 拒绝。
+	// after session wrap-up, Write/Resize are refused.
 	if err := ls.Write([]byte("x")); err == nil {
 		t.Fatal("write after close accepted")
 	}
@@ -414,8 +425,10 @@ func TestHubOpenDataFlowAndCleanup(t *testing.T) {
 
 func TestHubBackpressureBusy(t *testing.T) {
 	term := newFakeTerminal("s2")
-	// stdin 无人读（pipe 写端阻塞）→ 泵卡死在消费第一段，队列必然填满：
-	// 队列 2 + 泵在途 1，四段连写必有 busy（与泵启动时序无关的上界）。
+	// no stdin reader (pipe writer blocks) → the pump stalls consuming the
+	// first segment, so the queue must fill: queue 2 + pump in-flight 1
+	// means four consecutive writes must produce busy (an upper bound
+	// independent of pump startup timing).
 	env := newHubEnv(t, term, HubConfig{InputQueue: 2, InputWait: 30 * time.Millisecond})
 	ls, err := env.hub.Open(context.Background(), hubRequest())
 	if err != nil {
@@ -463,7 +476,8 @@ func TestHubConsumerEvictionOnTimeout(t *testing.T) {
 		t.Fatal("consumer never received data")
 	}
 
-	// 摘除后新输出不再投递（不阻塞泵）。
+	// after eviction, new output is no longer delivered (without blocking
+	// the pump).
 	done := make(chan struct{})
 	go func() {
 		_, _ = term.stdoutW.Write([]byte("more"))
@@ -497,11 +511,13 @@ func TestHubConsumerTimeoutCancelsBlockingWrite(t *testing.T) {
 	if _, err := term.stdoutW.Write([]byte("out")); err != nil {
 		t.Fatal(err)
 	}
-	// 超时后 writer 被 deadline 取消：写返回且消费者被摘除，写 goroutine 收束。
+	// after timeout the writer is canceled by the deadline: the write
+	// returns, the consumer is evicted, and the write goroutine winds down.
 	waitFor(t, func() bool { return ls.consumerCount() == 0 })
 	waitFor(t, func() bool { return cancellable.cancelled() })
 
-	// C-027：超时取消后写 goroutine 已收束，goroutine 总数不得增长。
+	// C-027: after timeout cancellation the write goroutine has wound down;
+	// the total goroutine count must not grow.
 	waitFor(t, func() bool { return runtime.NumGoroutine() <= before })
 }
 
@@ -513,7 +529,7 @@ type deadlineBlockingWriter struct {
 }
 
 func (w *deadlineBlockingWriter) Write(p []byte) (int, error) {
-	<-w.release // 阻塞直到测试放行或被 deadline 取消
+	<-w.release // block until the test releases or the deadline cancels
 	return len(p), nil
 }
 
@@ -543,7 +559,7 @@ func TestHubMaxSessionsRefusal(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "session limit") {
 		t.Fatalf("over-limit open = %v", err)
 	}
-	// 拒绝留痕进审计（failure 行）。
+	// the refusal is trailed into the audit log (failure row).
 	last := env.audit.snapshot()[len(env.audit.snapshot())-1]
 	if last.Status != execlog.StatusFailure || !strings.Contains(last.Summary, "session limit") {
 		t.Fatalf("refusal not audited: %+v", last)
@@ -555,7 +571,7 @@ func TestHubBadWindowRejected(t *testing.T) {
 	term := newFakeTerminal("s5")
 	env := newHubEnv(t, term, HubConfig{})
 	req := hubRequest()
-	req.Rows = 1001 // 越界（1..1000）
+	req.Rows = 1001 // out of range (1..1000)
 	if _, err := env.hub.Open(context.Background(), req); err == nil {
 		t.Fatal("out-of-range window accepted")
 	}
@@ -575,12 +591,15 @@ func TestHubCloseAllIdempotent(t *testing.T) {
 	if env.hub.Count() != 0 {
 		t.Fatalf("live after hub close = %d", env.hub.Count())
 	}
-	_ = ls.Close() // 幂等（cleanup 单点收敛）
+	_ = ls.Close() // idempotent (cleanup converges at a single point)
 }
 
-// TestHubStdinBreakTriggersCleanup 回归：inputPump 致命条件（stdin 写失败）
-// 原先直接调 cleanup → pumpWG.Wait 等本泵 → 死锁。修复后走 triggerCleanup
-// 拆终端让 watch() 收束。验证不死锁、审计 outcome=error、存档完整。
+// TestHubStdinBreakTriggersCleanup regression: the inputPump fatal
+// condition (stdin write failure) used to call cleanup directly →
+// pumpWG.Wait waits for its own pump → deadlock. After the fix it goes
+// through triggerCleanup, tearing down the terminal so watch() can wind
+// down. Verifies no deadlock, audit outcome=error, and a complete
+// archive.
 func TestHubStdinBreakTriggersCleanup(t *testing.T) {
 	term := newFakeTerminal("s7")
 	env := newHubEnv(t, term, HubConfig{InputWait: time.Second})
@@ -588,12 +607,13 @@ func TestHubStdinBreakTriggersCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	// 拆 stdin 写端——inputPump 写 stdin 必失败。
+	// break the stdin writer — inputPump writing stdin must fail.
 	_ = term.stdinW.Close()
 	if err := ls.Write([]byte("x")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	// watch() 经 triggerCleanup 收束 → 审计末行 session.end outcome=error。
+	// watch() winds down via triggerCleanup → last audit row session.end
+	// outcome=error.
 	waitFor(t, func() bool { return len(env.audit.snapshot()) >= 3 })
 	records := env.audit.snapshot()
 	last := records[len(records)-1]
@@ -605,9 +625,11 @@ func TestHubStdinBreakTriggersCleanup(t *testing.T) {
 	}
 }
 
-// TestHubCastBrokenTriggersCleanup 回归：outputPump 存档断（磁盘满/权限）
-// 原先直接调 cleanup → 死锁。修复后走 triggerCleanup（outcome=cast-broken）
-// 让 watch() 收束。验证不死锁、审计 outcome=cast-broken。
+// TestHubCastBrokenTriggersCleanup regression: an outputPump archive break
+// (disk full / permissions) used to call cleanup directly → deadlock.
+// After the fix it goes through triggerCleanup (outcome=cast-broken) so
+// watch() can wind down. Verifies no deadlock and audit
+// outcome=cast-broken.
 func TestHubCastBrokenTriggersCleanup(t *testing.T) {
 	term := newFakeTerminal("s8")
 	env := newHubEnv(t, term, HubConfig{})
@@ -615,16 +637,17 @@ func TestHubCastBrokenTriggersCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	// 直接置 cast sticky 错误（模拟磁盘满）——同包可见。
+	// set the cast sticky error directly (simulating a full disk) — visible
+	// within the same package.
 	ls.cast.mu.Lock()
 	ls.cast.err = errors.New("disk full")
 	ls.cast.mu.Unlock()
-	// 产生输出 → outputPump 读到 → cast.Output no-op → cast.Err 非 nil →
-	// triggerCleanup("cast-broken", ...)。
+	// produce output → outputPump reads it → cast.Output no-op → cast.Err
+	// non-nil → triggerCleanup("cast-broken", ...).
 	if _, err := term.stdoutW.Write([]byte("hello\n")); err != nil {
 		t.Fatal(err)
 	}
-	// watch() 收束 → 审计末行 outcome=cast-broken。
+	// watch() winds down → last audit row outcome=cast-broken.
 	waitFor(t, func() bool { return len(env.audit.snapshot()) >= 3 })
 	records := env.audit.snapshot()
 	last := records[len(records)-1]
@@ -655,7 +678,8 @@ func TestAllowlistSwapConcurrent(t *testing.T) {
 	}()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		// 读侧永远看到完整一致快照：h1:22 ssh 始终放行。
+		// the reader side always sees a complete consistent snapshot: h1:22
+		// ssh is always allowed.
 		if err := a.Check("h1", 22, ProtocolSSH); err != nil {
 			t.Fatalf("snapshot torn: %v", err)
 		}
@@ -685,7 +709,7 @@ func doneClosed(ch <-chan struct{}) bool {
 	}
 }
 
-// ---- 测试小件 ----
+// ---- small test helpers ----
 
 type lockedBuffer struct {
 	mu  sync.Mutex
@@ -715,7 +739,7 @@ func (w *blockingWriter) Write(p []byte) (int, error) {
 	if !w.started {
 		w.started = true
 		w.mu.Unlock()
-		<-w.release // 第一次写阻塞到测试放行 → 触发消费超时摘除
+		<-w.release // the first write blocks until the test releases it → triggers consumer timeout eviction
 		return len(p), nil
 	}
 	w.mu.Unlock()
@@ -728,7 +752,8 @@ func (w *blockingWriter) writeStarted() bool {
 	return w.started
 }
 
-// consumerCount 同包测试观察口：当前挂着的消费者数。
+// consumerCount an in-package test observation point: the number of
+// consumers currently attached.
 func (ls *LiveSession) consumerCount() int {
 	ls.conMu.Lock()
 	defer ls.conMu.Unlock()

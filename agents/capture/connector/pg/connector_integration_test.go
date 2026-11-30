@@ -13,19 +13,21 @@ import (
 
 	"github.com/cuihairu/croupier/agents/capture/connector"
 
-	// pgx stdlib：database/sql 驱动注册（测试建表/发布用普通连接）。
+	// pgx stdlib: database/sql driver registration (tests use a regular connection for
+	// table/publication setup).
 	"github.com/cuihairu/croupier/pkg/cdc/schema"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// 活栈冒烟（todo 4306 增量二，CI capture-matrix 与本地 docker 同跑法）：
-// wal_level=logical 的 postgres:16 走完整链——建表建发布 → 空位点 Poll
-// （自动建槽）→ INSERT/UPDATE/DELETE 事件全收（列名映射/主键/前像能力）→
-// Checkpoint=lsn 可续读 → 断开后从检查点位点重连收到后续事件。
+// Live-stack smoke test (todo 4306 increment 2, same run method for CI capture-matrix and local
+// docker): a postgres:16 with wal_level=logical runs the full chain -- create table and
+// publication -> Poll with an empty position (auto-create slot) -> receive all INSERT/UPDATE/DELETE
+// events (column mapping / primary key / before-image capability) -> Checkpoint=lsn is resumable ->
+// disconnect and reconnect from the checkpoint position to receive subsequent events.
 //
-// 环境变量：TEST_POSTGRES_CAPTURE_DSN（缺席跳过；与迁移矩阵的
-// TEST_POSTGRES_DSN 区分——本测试要求源端 wal_level=logical，普通实例
-// 会被 START_REPLICATION 拒绝，不能混用）。
+// Environment variable: TEST_POSTGRES_CAPTURE_DSN (skip when absent; distinct from the migration
+// matrix's TEST_POSTGRES_DSN -- this test requires source-side wal_level=logical, and a regular
+// instance would reject START_REPLICATION, so they cannot be shared).
 
 func mustExecPG(t *testing.T, dsn string, stmts ...string) {
 	t.Helper()
@@ -62,7 +64,8 @@ func waitPGEvent(t *testing.T, events <-chan connector.ChangeEvent, match func(c
 	}
 }
 
-// imageHasMarker 行像任一键值含 marker 串（JSON 文本层匹配，测试够用）。
+// imageHasMarker checks whether any key value in a row image contains the marker string (matching
+// at the JSON text level, sufficient for tests).
 func imageHasMarker(ev connector.ChangeEvent, marker string) bool {
 	for _, img := range []map[string]json.RawMessage{ev.Before, ev.After} {
 		for _, raw := range img {
@@ -82,7 +85,8 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 	const slot = "capture_pg_test_slot"
 	const pub = "capture_pg_test_pub"
 
-	// 复位：旧槽/发布/表清掉（可重复跑；槽随库存在，先删槽再删表）。
+	// Reset: clear old slot/publication/table (repeatable; slots persist with the database, so
+	// drop the slot before the table).
 	mustExecPG(t, dsn,
 		`SELECT pg_drop_replication_slot('`+slot+`') WHERE EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name='`+slot+`')`,
 		`DROP PUBLICATION IF EXISTS `+pub,
@@ -91,7 +95,8 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 		`CREATE PUBLICATION `+pub+` FOR TABLE public.t1`,
 	)
 	t.Cleanup(func() {
-		// 连接已由 defer 关闭，但 pump 收敛可能有半拍延迟——删槽带重试。
+		// The connection is closed by defer, but pump convergence may lag slightly -- retry the
+		// slot drop.
 		for i := 0; i < 10; i++ {
 			db, err := sql.Open("pgx", dsn)
 			if err != nil {
@@ -123,10 +128,11 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 	if err := c.Open(ctx, cfg); err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	// Fatalf（Goexit）也保证连接关闭，槽不被复制流占住（cleanup 删槽依赖）。
+	// Even Fatalf (Goexit) guarantees the connection is closed, keeping the slot unoccupied by
+	// the replication stream (cleanup's slot drop depends on this).
 	defer func() { _ = c.Close(ctx) }()
 
-	// Discover：元数据与能力同源。
+	// Discover: metadata and capabilities come from the same source.
 	disc, err := c.Discover(ctx, connector.DiscoveryRequest{Tables: []string{"public.t1"}})
 	if err != nil {
 		t.Fatalf("discover: %v", err)
@@ -141,7 +147,7 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 		t.Fatalf("capabilities = %+v", disc.Capabilities)
 	}
 
-	// 空位点 Poll：自动建槽，从 consistent point 起订。
+	// Poll with an empty position: auto-create the slot and subscribe from the consistent point.
 	events, err := c.Poll(ctx, connector.PollRequest{Tables: []string{"public.t1"}})
 	if err != nil {
 		t.Fatalf("poll: %v", err)
@@ -153,7 +159,7 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	// INSERT → 事件（列名映射/主键/后像）。
+	// INSERT -> event (column mapping / primary key / after-image).
 	if _, err := db.Exec(`INSERT INTO public.t1 (id, v) VALUES (1, 'marker-ins')`); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
@@ -173,8 +179,9 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 		t.Fatalf("insert position/ts: %+v", ev)
 	}
 
-	// UPDATE 非键列 → 前像真没有：REPLICA IDENTITY DEFAULT 只在键列变更时
-	// 携带 'K' 旧元组——与能力声明 beforeImage=false 的诚实口径一致。
+	// UPDATE of a non-key column -> the before image truly does not exist: REPLICA IDENTITY DEFAULT
+	// only carries a 'K' old tuple when a key column changes -- consistent with the
+	// beforeImage=false capability declaration's honest semantics.
 	if _, err := db.Exec(`UPDATE public.t1 SET v = 'marker-upd' WHERE id = 1`); err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -188,8 +195,9 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 		t.Fatalf("update after image: %v", ev.After)
 	}
 
-	// UPDATE 键列（id 1→2）→ 'K' 身份键旧元组出现（活体实测：'K' 元组全宽，
-	// 非键列为 null 占位，非「仅键列」——Before={"id":1,"v":null}）。
+	// UPDATE of a key column (id 1 -> 2) -> the 'K' identity-key old tuple appears (live test
+	// confirms: the 'K' tuple is full-width, with null placeholders for non-key columns, not
+	// "key columns only" -- Before={"id":1,"v":null}).
 	if _, err := db.Exec(`UPDATE public.t1 SET id = 2 WHERE id = 1`); err != nil {
 		t.Fatalf("key update: %v", err)
 	}
@@ -204,8 +212,8 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 		t.Fatalf("key update after = %v, want id=2", ev.After)
 	}
 
-	// Checkpoint：先确认位点，再读快照（b0e035d 起 Checkpoint 只回已确认位点），
-	// lsn 位点可解析回读。
+	// Checkpoint: ack the position first, then read the snapshot (from b0e035d on, Checkpoint only
+	// returns acked positions); the lsn position can be parsed back.
 	if err := c.AckCheckpoint(ctx, ev.Position); err != nil {
 		t.Fatalf("ack checkpoint: %v", err)
 	}
@@ -217,7 +225,7 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 		t.Fatalf("checkpoint lsn %q unparseable: %v", cp.Value, err)
 	}
 
-	// 断开 → 从检查点续读 → DELETE 事件收到（槽保留位点语义）。
+	// Disconnect -> resume from the checkpoint -> receive the DELETE event (slot preserves position semantics).
 	if err := c.Close(ctx); err != nil {
 		t.Fatalf("close: %v", err)
 	}
@@ -237,8 +245,9 @@ func TestPostgresConnectorLogicalReplication(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM public.t1 WHERE id = 2`); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	// 从检查点续读可能重放边界事务（at-least-once），按操作闭集匹配 DELETE。
-	// DELETE 在 REPLICA IDENTITY DEFAULT 下恒带 'K' 身份键旧元组。
+	// Resuming from a checkpoint may replay the boundary transaction (at-least-once), so match
+	// DELETE by the operation closed set. Under REPLICA IDENTITY DEFAULT, DELETE always carries the
+	// 'K' identity-key old tuple.
 	ev = waitPGEvent(t, events2, func(e connector.ChangeEvent) bool {
 		return e.Operation == connector.OpDelete && len(e.After) == 0 && string(e.Before["id"]) == "2"
 	})
@@ -354,10 +363,12 @@ func TestPostgresConnectorSnapshot(t *testing.T) {
 	}
 }
 
-// schema 演进历史真实容器验收（todo 69）：DDL 变更（ALTER TABLE ADD COLUMN）
-// 注入真实 postgres 复制流 → 连接器按消息位点记录列型映射版本化；恢复按
-// 事务时点查询 schema（SchemaAt）——旧事务位点得到旧列集、DDL 后得到新
-// 列集；引用时点外列的事件按历史 schema 拒绝（旧事件恢复拒绝路径）。
+// Real-container acceptance of schema evolution history (todo 69): a DDL change (ALTER TABLE ADD
+// COLUMN) is injected into a real postgres replication stream -> the connector records versioned
+// column-type mappings at message positions; recovery queries the schema by transaction point in
+// time (SchemaAt) -- an old transaction position yields the old column set and post-DDL yields the
+// new column set; events referencing columns outside the time point are rejected by the historic
+// schema (the old-event recovery rejection path).
 func TestPostgresConnectorSchemaEvolutionHistory(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_CAPTURE_DSN")
 	if dsn == "" {
@@ -416,7 +427,7 @@ func TestPostgresConnectorSchemaEvolutionHistory(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	// v1 事件（DDL 前：id, v 两列）。
+	// v1 event (pre-DDL: the two columns id, v).
 	if _, err := db.Exec(`INSERT INTO ` + table + ` (id, v) VALUES (1, 'v1')`); err != nil {
 		t.Fatalf("insert v1: %v", err)
 	}
@@ -430,12 +441,12 @@ func TestPostgresConnectorSchemaEvolutionHistory(t *testing.T) {
 		t.Fatalf("v1 event position = %+v", ev1.Position)
 	}
 
-	// DDL 注入：加列 w。
+	// DDL injection: add column w.
 	if _, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN w INT`); err != nil {
 		t.Fatalf("alter: %v", err)
 	}
 
-	// v2 事件（DDL 后：id, v, w 三列）。
+	// v2 event (post-DDL: the three columns id, v, w).
 	if _, err := db.Exec(`INSERT INTO ` + table + ` (id, v, w) VALUES (2, 'v2', 7)`); err != nil {
 		t.Fatalf("insert v2: %v", err)
 	}
@@ -446,7 +457,7 @@ func TestPostgresConnectorSchemaEvolutionHistory(t *testing.T) {
 		t.Fatalf("v2 event schema version = %d, want 2", ev2.SchemaVersion)
 	}
 
-	// 连接器暴露的 schema 历史：两版本，列集按 DDL 分割。
+	// The connector's exposed schema history: two versions, with column sets split by the DDL.
 	hist := c.schemaHistorySnapshot()
 	if err := hist.Validate(); err != nil {
 		t.Fatalf("history validate: %v", err)
@@ -466,7 +477,7 @@ func TestPostgresConnectorSchemaEvolutionHistory(t *testing.T) {
 		t.Fatalf("At(ev2 lsn) = rev %d found %v cols %v, want rev 2 with w", rev2, found2, s2.ColumnNames())
 	}
 
-	// 连接器 SchemaHistorySource 扩展面：SchemaAt 与 CurrentSchemaVersions。
+	// The connector's SchemaHistorySource extension surface: SchemaAt and CurrentSchemaVersions.
 	viaConn, err := c.SchemaAt(ctx, table, ev1.Position)
 	if err != nil {
 		t.Fatalf("SchemaAt(ev1): %v", err)
@@ -489,11 +500,12 @@ func TestPostgresConnectorSchemaEvolutionHistory(t *testing.T) {
 		t.Fatalf("current schema versions = %v, want %s=2", cur, table)
 	}
 
-	// 旧事件恢复拒绝路径：v2 事件列集（含 w）在 v1 时点 schema 下被拒。
+	// Old-event recovery rejection path: the v2 event column set (with w) is rejected under the
+	// v1 time-point schema.
 	if err := schema.ValidateColumns(s1, []string{"id", "v", "w"}); err == nil {
 		t.Fatal("v2 event columns validated under v1 time-point schema must be rejected")
 	}
-	// v1 事件列集在 v1 时点 schema 下通过（不误伤）。
+	// The v1 event column set passes under the v1 time-point schema (no false rejection).
 	if err := schema.ValidateColumns(s1, []string{"id", "v"}); err != nil {
 		t.Fatalf("v1 event under v1 schema: %v", err)
 	}

@@ -38,9 +38,9 @@ import (
 )
 
 var (
-	Version   = "dev"     // 版本信息，通过 ldflags 设置
-	GitCommit = "unknown" // Git 提交哈希
-	BuildTime = ""        // 构建时间
+	Version   = "dev"     // Version information, set via ldflags
+	GitCommit = "unknown" // Git commit hash
+	BuildTime = ""        // Build time
 
 	cfgFile          string
 	mode             string
@@ -50,10 +50,10 @@ var (
 	logLevel         string
 	bootstrapDataDir string
 
-	// drillSchedulerHook 仅停机钻机（fault_drill_r28_test.go）使用：在
-	// StartScheduler 装配后、循环 Start 前注入，用于阻塞 tick / 缩短
-	// Stop 等待上限，模拟 R30-07「tick 卡死在 context.Background 库调用」
-	// 下的真实停机。生产恒为 nil。
+	// drillSchedulerHook is only used by the shutdown drill (fault_drill_r28_test.go): inject it
+	// after StartScheduler is assembled but before the loop's Start, to block a tick / shorten the
+	// Stop wait bound, simulating R30-07 ("tick stuck in a context.Background library call")
+	// real shutdown scenario. Always nil in production.
 	drillSchedulerHook func(*scheduler.Manager)
 )
 
@@ -88,10 +88,10 @@ func main() {
 }
 
 func init() {
-	// 设置版本信息
+	// Set version information
 	rootCmd.Version = Version
 
-	// 全局标志
+	// Global flags
 	rootCmd.PersistentFlags().StringVarP(&cfgFile, "config", "f", "etc/server.yaml", "配置文件路径")
 	rootCmd.PersistentFlags().StringVarP(&mode, "mode", "m", "dev", "运行模式 (dev|prod|test)")
 	rootCmd.PersistentFlags().IntVarP(&port, "port", "p", 0, "覆盖配置文件中的端口 (0=使用配置)")
@@ -101,11 +101,11 @@ func init() {
 	defaultBootstrapDir := runtime.DefaultBootstrapDataDir()
 	rootCmd.PersistentFlags().StringVar(&bootstrapDataDir, "bootstrap-data-dir", defaultBootstrapDir, "引导数据目录（如 configs），用于加载默认管理员/游戏等 JSON 文件")
 
-	// 版本标志
+	// Version flag
 	rootCmd.Flags().BoolP("version", "V", false, "显示版本信息")
 	rootCmd.SetVersionTemplate("{{printf \"%s %s\\n\" .Name .Version}}")
 
-	// 添加子命令
+	// Add subcommands
 	rootCmd.AddCommand(validateCmd)
 	rootCmd.AddCommand(healthCmd)
 	rootCmd.AddCommand(completionCmd)
@@ -119,7 +119,7 @@ func init() {
 		},
 	})
 
-	// 初始化服务管理命令
+	// Initialize service management commands
 	initServiceCommand()
 }
 
@@ -129,7 +129,7 @@ func runServer() error {
 		return err
 	}
 
-	// 覆盖配置文件设置
+	// Override config file settings
 	if port > 0 {
 		c.Server.Port = port
 	}
@@ -137,7 +137,7 @@ func runServer() error {
 		c.Server.Host = host
 	}
 
-	// 根据模式调整配置
+	// Adjust configuration based on mode
 	switch mode {
 	case "prod":
 		c.Server.Mode = "prod"
@@ -147,7 +147,7 @@ func runServer() error {
 		c.Server.Mode = "dev"
 	}
 
-	// 调试模式设置
+	// Debug mode setup
 	if debug {
 		fmt.Println("Debug mode enabled")
 		c.Server.Mode = "dev"
@@ -156,14 +156,14 @@ func runServer() error {
 		}
 	}
 
-	// 日志级别设置
+	// Log level setup
 	if logLevel != "" {
 		if c.Logging.Level == "" {
 			c.Logging.Level = logLevel
 		}
 	}
 
-	// 初始化日志系统
+	// Initialize logging
 	if c.Logging.Level == "" {
 		c.Logging.Level = "info"
 	}
@@ -180,37 +180,37 @@ func runServer() error {
 		c.Logging.Compress,
 	)
 
-	// 引导数据目录
+	// Bootstrap data directories
 	if bootstrapDataDir != "" {
 		c.BootstrapData.BaseDir = bootstrapDataDir
 	}
 
-	// 集群环境变量覆盖（HA 多实例部署共用同一份 server.yaml，按实例
-	// 注入差异：CROUPIER_CLUSTER_INSTANCE_ID / CROUPIER_CLUSTER_ADVERTISE_ADDR；
+	// Cluster environment variable overrides (HA multi-instance deployments share one server.yaml;
+	// per-instance differences are injected via CROUPIER_CLUSTER_INSTANCE_ID / CROUPIER_CLUSTER_ADVERTISE_ADDR;
 	// docs/architecture/server-ha-multi-instance.md）
 	applyClusterEnvironmentOverrides(&c)
 	applyAuthSecretEnvironmentOverrides(&c)
 
 	applyRuntimeDefaults(&c)
 
-	// CR-FIX-03（P0-3）fail-closed：集群启用但互联证书面缺失/跳过校验时拒绝
-	// 启动并明示原因，除非显式 allowPlaintextInterconnect=true（仅受信隔离内网，
-	// 就绪面记录降级）。放在昂贵装配前 fail-fast，避免静默降级明文。
+	// CR-FIX-03 (P0-3) fail-closed: refuse to start when clustering is enabled but the interconnect cert surface is missing or verification is skipped,
+	// stating the reason, unless allowPlaintextInterconnect=true is explicitly set (trusted isolated networks only;
+	// the readiness surface records the downgrade). Fail fast before expensive assembly to avoid silently falling back to plaintext.
 	if err := c.Cluster.ValidateInterconnectTLS(); err != nil {
 		return err
 	}
 
-	// AUD-040 fail-closed：control.requireAuth=true 但监听面 mTLS 不完整时拒绝
-	// 启动并明示缺项（与 ValidateInterconnectTLS 同型），避免「声称要鉴权却
-	// 监听明文/无客户端证书校验」的静默降级。
+	// AUD-040 fail-closed: refuse to start when control.requireAuth=true but the listener's mTLS setup is incomplete,
+	// stating what is missing (same pattern as ValidateInterconnectTLS), to avoid silently downgrading to
+	// plaintext / no client certificate verification while claiming authentication is required.
 	if err := c.Control.ValidateControlRequireAuth(); err != nil {
 		return err
 	}
 
-	// 创建服务上下文
+	// Create service context
 	svcCtx := svc.NewServiceContext(c)
 	wireDashboardRegistrationPipeline(svcCtx)
-	// 平台配置分层读取入口（L1←L2←L3，docs/architecture/config-layering.md）
+	// Entry point for layered platform config reads (L1←L2←L3, docs/architecture/config-layering.md)
 	settings.InitLayered(context.Background(), &settings.ConfigInput{
 		SiteName:             "Croupier",
 		DefaultLocale:        "zh-CN",
@@ -219,22 +219,22 @@ func runServer() error {
 		ObsGrafanaExploreURL: os.Getenv("CROUPIER_GRAFANA_EXPLORE_URL"),
 		ObsJaegerURL:         os.Getenv("CROUPIER_JAEGER_URL"),
 	}, svcCtx.PlatformSettingModel)
-	// 报告生成器注入调度器（Kind=incident_report 的调度 server-local 执行，
+	// Inject the report generator into the scheduler (schedules with Kind=incident_report run server-local,
 	// docs/design/incident-reports.md §6——internal/api/incident import svc，
-	// 须在 cmd 层反向注入避免环）。
+	// so it must be injected at the cmd layer to avoid an import cycle).
 	svcCtx.SetReportRunner(incident.NewService(svcCtx))
-	// cron 定时任务调度循环（Dispatcher 就绪后装配，含报表调度播种）。
+	// Cron scheduling loop (assembled after Dispatcher is ready; includes seeding report schedules).
 	mgr := svcCtx.StartScheduler()
 	if mgr != nil {
-		// 停机钻机钩子（生产 nil）：须在循环 Start 前注入，使卡死 tick 点
-		// 在首个扫描周期即就位（ARCH-017 / R30-07 故障钻机）。
+		// Shutdown drill hook (nil in production): must be injected before the loop's Start so a stuck tick point
+		// is in place on the very first scan cycle (ARCH-017 / R30-07 fault drill).
 		if drillSchedulerHook != nil {
 			drillSchedulerHook(mgr)
 		}
-		// 执行治理注入（ARCH-024）：自动触发以调度创建者（s.Actor）为
-		// 自动化主体逐次重新授权——撤权后不继续裸派发。与 functionInvoke、
-		// /tasks Start、手动调度共用同一条 Govern 链。函数级治理不适用于
-		// Kind=incident_report 的进程内生成器（不经函数派发链）。
+		// Execution governance injection (ARCH-024): automatically triggered executions are re-authorized per
+		// run with the schedule creator (s.Actor) as the automation principal — after revocation, no raw dispatch.
+		// Shares the same Govern chain as functionInvoke, /tasks Start and manual schedules. Function-level
+		// governance does not apply to the in-process generator for Kind=incident_report (bypasses function dispatch).
 		mgr.SetGovernHook(func(ctx context.Context, s *model.TaskSchedule) (scheduler.GovernDecision, error) {
 			governed, err := functioninvoke.Govern(ctx, svcCtx, &functioninvoke.Request{
 				ID:      s.FunctionID,
@@ -251,7 +251,7 @@ func runServer() error {
 			}
 			return scheduler.GovernAllow, nil
 		})
-		// 全部钩子就位后启动循环（StartScheduler 不再自动 Start）。
+		// Start the loop only after all hooks are in place (StartScheduler no longer calls Start automatically).
 		mgr.Start()
 	}
 	defer svcCtx.StopScheduler()
@@ -268,10 +268,10 @@ func runServer() error {
 		}()
 	}
 
-	// 创建 AgentSessionStore 用于管理 Agent TCP session
+	// Create AgentSessionStore to manage Agent TCP sessions
 	sessionStore := server.NewAgentSessionStore()
 
-	// 初始化 Agent Ops 客户端并注入 session resolver
+	// Initialize the Agent Ops client and inject the session resolver
 	ops.InitAgentOpsClient()
 	opsClient := ops.GetAgentOpsClient()
 	sessionResolver := server.NewSessionResolverAdapter(sessionStore)
@@ -280,42 +280,42 @@ func runServer() error {
 	// Set session resolver on ServiceContext for ops API
 	svcCtx.AgentSessionResolver = sessionResolver
 
-	// 检查数据库连接
+	// Check database connection
 	dbHealth := svc.NewDBHealth(svcCtx)
 	if err := dbHealth.Ping(); err != nil {
 		fmt.Printf("警告: 数据库连接失败: %v\n", err)
 		fmt.Println("某些功能可能无法正常工作，请检查数据库配置")
 	}
 
-	// 将 session resolver 注入到 Dispatcher
+	// Inject the session resolver into Dispatcher
 	if svcCtx.Dispatcher != nil {
 		svcCtx.Dispatcher.SetSessionResolver(server.NewSessionResolverAdapter(sessionStore))
 	}
-	// ops 代理（主机 cron/服务列表）需要经会话表解析在线 Agent。
+	// ops proxies (host cron / service list) need to resolve online Agents via the session table.
 	svcCtx.AgentSessions = sessionStore
 	if svcCtx.Dispatcher != nil {
-		// 将 task event query 注入到 Dispatcher（用于 StreamTask 查询）
+		// Inject the task event query into Dispatcher (used by StreamTask queries)
 		taskRunModel := model.NewTaskRunModel(svcCtx.DB)
 		taskEventModel := model.NewTaskEventModel(svcCtx.DB)
 		taskQuery := dispatch.NewTaskEventQueryAdapter(taskEventModel, taskRunModel)
 		svcCtx.Dispatcher.SetTaskEventQuery(taskQuery)
-		// 将 task run writer 注入到 Dispatcher（dispatch 时创建 task_runs 行，
-		// 使 agent 回传的事件能正确匹配到行）
+		// Inject the task run writer into Dispatcher (creates a task_runs row on dispatch,
+		// so events returned by the agent match the row correctly)
 		svcCtx.Dispatcher.SetTaskRunWriter(dispatch.NewTaskRunWriterAdapter(taskRunModel))
 	}
 
-	// 创建根 context，所有后台组件（TCP listener、ControlService、清理任务、
-	// registry cleanup）都派生自它，确保收到停机信号时能级联取消。
+	// Create the root context; all background components (TCP listener, ControlService, cleanup tasks,
+	// registry cleanup) derive from it, ensuring cascading cancellation on shutdown signals.
 	rootCtx, rootCancel := context.WithCancel(context.Background())
 	defer rootCancel()
 
-	// runbook 启动恢复（审核发现：终态只保存在进程内的后台重试任务中，数据库
-	// 恢复前进程重启会丢失结果且没有启动恢复机制，已返回成功的 run 会永久停留
-	// running）。只收敛 started_at 早于宽限且仍 running 的行——终态结果已随原
-	// 进程丢失，无法诚实重建，收敛为 failed 并记录原因；宽限避免多实例 HA 下
-	// 误伤另一实例仍在执行的运行。失败不阻断启动（记录告警，后续运行照常）。
-	// 启动恢复只跑一次：不足宽限的遗留行被跳过后，由 StartRunbookStaleRecoverySweep
-	// 周期重扫在越过宽限后收敛（AUD-025），否则将永久停留 running。
+	// Runbook startup recovery (review finding: terminal state was held only in in-process background retry
+	// tasks; a restart before DB recovery lost the result, and runs already returned as successful stayed in
+	// running forever with no startup recovery). Only converge rows still running with started_at before the
+	// grace window — the terminal result was lost with the old process and cannot be honestly rebuilt, so mark
+	// them failed with a reason; the grace window avoids touching another HA instance's active runs. Startup is not blocked on failure (a warning is logged; later runs proceed).
+	// Startup recovery runs once: rows not yet past the grace window are skipped, and
+	// StartRunbookStaleRecoverySweep converges them on a periodic rescan after the grace period (AUD-025); otherwise they stay running forever.
 	if svcCtx.DB != nil {
 		recoverCtx, recoverCancel := context.WithTimeout(rootCtx, 30*time.Second)
 		if n, err := apiops.RecoverStaleRunbookRuns(recoverCtx, svcCtx, time.Now().UTC().Add(-apiops.RunbookStaleRunGrace)); err != nil {
@@ -324,22 +324,22 @@ func runServer() error {
 			slog.Default().Info("runbook stale-run recovery converged", "recovered", n)
 		}
 		recoverCancel()
-		// 周期重扫（AUD-025）：复用同一宽限界，不误收另一实例的活跃运行。
+		// Periodic rescan (AUD-025): reuse the same grace boundary so another instance's active runs are not collected.
 		apiops.StartRunbookStaleRecoverySweep(rootCtx, svcCtx, apiops.RunbookStaleSweepInterval)
 	}
 
-	// 定期备份调度（OPS-008 Stage E）：config backup.schedule.enabled 缺省
-	// false=不装配；显式 true 才派生后台循环（枚举注册启用的数据源触发备份）。
+	// Periodic backup scheduling (OPS-008 Stage E): config backup.schedule.enabled defaults
+	// to false = not wired; only an explicit true spawns the background loop (enumerating enabled data sources triggers backups).
 	if c.Backup.Schedule.Enabled {
 		go backupexec.NewScheduler(svcCtx.BackupModel, svcCtx.DBSourceModel, svcCtx.ObjectStore).
 			Loop(rootCtx, c.Backup.Schedule.EffectiveInterval())
 	}
 
-	// 数据管道健康监控：ClickHouse 断连/事件断流/骤降/死信与 MQ 积压 → 告警中心
+	// Data pipeline health monitoring: ClickHouse disconnects / stalled or dropped event flow / dead letters and MQ backlog → alert center
 	startPipelineMonitor(rootCtx, svcCtx)
 
-	// Server 多实例 HA：成员注册 + 互联端口 + 发现循环
-	// （docs/architecture/server-ha-multi-instance.md；未启用时零开销单实例）。
+	// Server multi-instance HA: member registration + interconnect port + discovery loop
+	// (docs/architecture/server-ha-multi-instance.md; zero-overhead single instance when disabled).
 	clusterLifecycle, interconnectSrv := startCluster(rootCtx, &c, svcCtx)
 	if clusterLifecycle != nil {
 		defer func() {
@@ -352,22 +352,22 @@ func runServer() error {
 		}()
 	}
 
-	// 启动控制服务器（TCP），返回可关闭的资源句柄用于优雅停机。
+	// Start the control server (TCP), returning closable resource handles for graceful shutdown.
 	controlResources := startControlServer(rootCtx, &c, svcCtx, sessionStore)
-	// 集群归属钩子注入：Agent 注册/心跳/断连写共享归属表（多实例 HA）。
+	// Cluster ownership hook injection: Agent register / heartbeat / disconnect write the shared ownership table (multi-instance HA).
 	wireClusterHooks(svcCtx, controlResources)
 
-	// HA 转发注入：本地无该 agent 连接时经互联 mesh 转发到 owner 实例。
-	// 必须在 startCluster 之后（Cluster.Mesh 那时才存在）——曾因放在
-	// Dispatcher 初始化块（startCluster 之前）导致 svcCtx.Cluster 恒为
-	// nil、转发器从未装上，跨实例调用全部 "session not found"。
+	// HA forwarding injection: when there is no local connection for the agent, forward to the owner instance via the interconnect mesh.
+	// Must come after startCluster (Cluster.Mesh only exists then) — placing this in the
+	// Dispatcher init block (before startCluster) left svcCtx.Cluster permanently
+	// nil, so the forwarder was never installed and every cross-instance call returned "session not found".
 	if svcCtx.Dispatcher != nil && svcCtx.Cluster != nil && svcCtx.Cluster.Mesh != nil {
 		svcCtx.Dispatcher.SetRemoteForwarder(newMeshForwarder(svcCtx.Cluster.Mesh))
 	}
 
-	// 远端候选目录注入：本地候选集为空时按共享归属表 + agent_sessions
-	// 快照表同步兜底（双活下 30s 回灌窗口内的新注册/快照缺失不再误报
-	// no live agent），选中的远端候选经上面的转发器到 owner 执行。
+	// Remote candidate directory injection: when the local candidate set is empty, fall back to the shared
+	// ownership table + agent_sessions snapshot table (in active-active mode, new registrations / missing
+	// snapshots within the 30s backfill window no longer report "no live agent"); selected remote candidates reach the owner via the forwarder above.
 	if svcCtx.Dispatcher != nil && svcCtx.Cluster != nil && svcCtx.Cluster.ListAgentOwners != nil && svcCtx.DB != nil {
 		svcCtx.Dispatcher.SetRemoteAgentSource(&ownerAgentSource{
 			owners: svcCtx.Cluster.ListAgentOwners,
@@ -376,16 +376,16 @@ func runServer() error {
 		})
 	}
 
-	// 跨实例任务取消兜底：task routing 是 per-instance 内存 map，取消请求
-	// 落到非发起实例时从共享 task_runs 行解析 agent（dispatch 时写入）。
+	// Cross-instance task cancellation fallback: task routing is a per-instance in-memory map, so a
+	// cancellation arriving at a non-originating instance resolves the agent from the shared task_runs row (written at dispatch).
 	if svcCtx.Dispatcher != nil && svcCtx.DB != nil {
 		svcCtx.Dispatcher.SetTaskAgentLookup(&taskRunAgentLookup{m: model.NewTaskRunModel(svcCtx.DB)})
 	}
 
-	// 启动 Registry 清理任务（定期删除过期的 AgentSession）
+	// Start the Registry cleanup task (periodically removes stale AgentSessions)
 	go startRegistryCleanup(rootCtx, svcCtx)
 
-	// 设置 Gin 模式
+	// Set Gin mode
 	switch c.Server.Mode {
 	case "prod":
 		gin.SetMode(gin.ReleaseMode)
@@ -395,30 +395,30 @@ func runServer() error {
 		gin.SetMode(gin.DebugMode)
 	}
 
-	// 创建 REST 服务器
+	// Create REST server
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.Use(cors.Default())
 
-	// 禁用自动重定向 trailing slash（避免 /api/v1/profile → /api/v1/profile/ 的 301 重定向）
+	// Disable automatic trailing-slash redirect (avoids 301 redirects from /api/v1/profile → /api/v1/profile/)
 	r.RedirectTrailingSlash = false
 	r.RedirectFixedPath = false
 
-	// 添加认证中间件
+	// Add authentication middleware
 	authMiddleware := svc.NewAuthMiddleware(svcCtx)
 	r.Use(authMiddleware)
 
-	// GameDBMiddleware 不再挂全局，而是在 routes.go 中仅应用于
-	// 需要 game/env scope 的路由组（见 registerScopedRoutes）。
+	// GameDBMiddleware is no longer global; it is applied in routes.go only to
+	// route groups that need game/env scope (see registerScopedRoutes).
 
-	// 注册路由
+	// Register routes
 	handler.RegisterHandlers(r, svcCtx)
 
 	addr := fmt.Sprintf("%s:%d", c.Server.Host, c.Server.Port)
 	fmt.Printf("Starting Croupier Server at %s (mode: %s, debug: %v)...\n",
 		addr, c.Server.Mode, debug)
 
-	// 配置 HTTP 服务器（支持 SSE 长连接）
+	// Configure HTTP server (supports long-lived SSE connections)
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      wrapHTTPHandler(svcCtx, r),
@@ -427,15 +427,15 @@ func runServer() error {
 		IdleTimeout:  120 * time.Second,
 	}
 
-	// 中断信号监听必须先于就绪行（Starting Croupier Server at …）安装：
-	// 就绪行之后编排器即视为「可发 SIGTERM」，而监听注册前到达的信号不会
-	// 进入本通道（测试里被预注册通道收走、生产直接走默认处置），runServer
-	// 将永远停在 <-quit，停机预算整段耗尽（deep-test 停机钻机实证：
-	// SIGINT 落在就绪行与 Notify 之间时 fault_drill_r28_test.go:63 超时）。
+	// The signal handler must be installed before the readiness line ("Starting Croupier Server at ..."):
+	// after that line the orchestrator considers the server safe to SIGTERM, but signals arriving before
+	// handler registration never reach this channel (tests catch them in a pre-registered channel; in production
+	// they take the default disposition), leaving runServer blocked on <-quit until the whole shutdown budget is
+	// exhausted (deep-test shutdown drill: SIGINT between the readiness line and Notify times out at fault_drill_r28_test.go:63).
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	// 启动 HTTP 服务（在 goroutine 中）
+	// Start HTTP server in a goroutine
 	go func() {
 		fmt.Printf("Starting Croupier Server at %s (mode: %s, debug: %v)...\n",
 			addr, c.Server.Mode, debug)
@@ -448,13 +448,13 @@ func runServer() error {
 	<-quit
 	fmt.Println("\nShutting down server...")
 
-	// 优雅停机，按顺序（ARCH-017 重新排序）：停止接收新连接 → drain 在途
-	// HTTP 请求 → 取消根 context（解除活跃 agent 会话）→ 停后台循环 →
-	// 有界等待会话 goroutine 退出 → 冲刷留痕并释放连接池。
-	// 关键顺序不变量：rootCancel 必须先于 agent 会话等待——会话只会在取消
-	// 后结束，若先等（旧 Close 的 wg.Wait 语义）会死锁住后续所有步骤；
-	// HTTP drain 先于 rootCancel，保证在途 REST→agent 派发在会话仍活时完成。
-	// 整体超时兜底，避免卡死。
+	// Graceful shutdown, in order (reordered in ARCH-017): stop accepting new connections → drain in-flight
+	// HTTP requests → cancel root context (unblock active agent sessions) → stop background loops →
+	// wait with a bound for session goroutines to exit → flush audit trails and close connection pools.
+	// Key ordering invariant: rootCancel must precede the agent session wait — sessions only end after
+	// cancellation; waiting first (the old Close's wg.Wait semantics) deadlocks every later step;
+	// HTTP drain precedes rootCancel so in-flight REST→agent dispatches finish while sessions are still alive.
+	// Overall timeout fallback to avoid hanging.
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer shutdownCancel()
 	shutdownDone := make(chan struct{})
@@ -462,34 +462,34 @@ func runServer() error {
 	go func() {
 		defer close(shutdownDone)
 
-		// 1. 停止接收新的 TCP Agent 连接。不在此等待活跃会话：等待只会
-		//    阻塞后续步骤，且会话只会在步骤 3 的 rootCancel 后结束。
+		// 1. Stop accepting new TCP Agent connections. Do not wait for active sessions here: waiting only
+		//    blocks later steps, and sessions only end after step 3's rootCancel.
 		if controlResources != nil && controlResources.tcpListener != nil {
 			if err := controlResources.tcpListener.StopAccepting(); err != nil {
 				slog.Default().Error("Failed to close TCP listener", "error", err)
 			}
 		}
 
-		// 2. HTTP REST：停止接收新请求，drain 在途请求。在途 handler 的
-		//    审计/留痕写在池关闭（步骤 6）前同步完成——Close 的冲刷契约。
+		// 2. HTTP REST: stop accepting new requests and drain in-flight ones. Audit trail writes from
+		//    in-flight handlers complete synchronously before pools close (step 6) — Close's flush contract.
 		if err := srv.Shutdown(shutdownCtx); err != nil {
 			fmt.Fprintf(os.Stderr, "HTTP server forced to shutdown: %v\n", err)
 		}
 
-		// 3. 取消根 context，级联停止后台任务（ControlService 后台循环、
-		//    registry cleanup、session prune ticker），并解除所有活跃
-		//    agent 会话的读阻塞（MuxConn 的 ctx 观察设置 read deadline）。
+		// 3. Cancel the root context, cascading to background tasks (ControlService loops,
+		//    registry cleanup, session prune ticker), and unblock all active
+		//    agent session reads (MuxConn's ctx watcher sets a read deadline).
 		rootCancel()
 
-		// 4. 停调度器（幂等；defer 兜底仍安全）与 ControlService 后台任务。
+		// 4. Stop the scheduler (idempotent; the defer fallback is safe) and ControlService background tasks.
 		svcCtx.StopScheduler()
 		if controlResources != nil && controlResources.controlService != nil {
 			controlResources.controlService.Stop()
 		}
 
-		// 5. 有界等待 agent 连接 goroutine 退出（socket/goroutine 释放）。
-		//    断连清理（RemoveSession/registry 移除/任务收割）此时仍在池活
-		//    状态下执行；预算用尽则记警告并继续关池，不无限阻塞。
+		// 5. Wait with a bound for agent connection goroutines to exit (socket/goroutine release).
+		//    Disconnect cleanup (RemoveSession / registry removal / task reaping) still runs here while
+		//    pools are alive; if the budget runs out, log a warning and continue closing pools rather than block forever.
 		if controlResources != nil && controlResources.tcpListener != nil {
 			if err := controlResources.tcpListener.WaitConnections(shutdownCtx); err != nil {
 				slog.Default().Warn("agent connections still draining at shutdown budget",
@@ -497,13 +497,13 @@ func runServer() error {
 			}
 		}
 
-		// 6. 冲刷留痕（执行留痕队列、retention）并释放连接池（per-game
-		//    Router、缓存、元库）。幂等。
+		// 6. Flush trails (execution trail queue, retention) and release connection pools (per-game
+		//    Router, caches, meta DB). Idempotent.
 		svcCtx.Close()
-		// 7. 清包级模板重建器单例（RegisterHandlers 装配、闭包捕获本进程
-		//    svcCtx 的 DB）。池已关，置 nil 使迟到调用者走 no-op 而非打到
-		//    已关闭连接上——测试内多次 runServer boot 共享该单例，不停机
-		//    清理会让后续引用方拿到已关池的陈旧闭包。
+		// 7. Clear the package-level template rebuilder singleton (assembled by RegisterHandlers, its closure
+		//    captures this process's svcCtx DB). With pools closed, setting it to nil makes late callers no-op instead
+		//    of hitting closed connections — multiple runServer boots in tests share this singleton, and without
+		//    shutdown cleanup later holders get a stale closure over a closed pool.
 		service.SetContractTemplateRegenerator(nil)
 	}()
 
@@ -523,40 +523,40 @@ type controlRuntime struct {
 	controlService *server.ControlService
 }
 
-// startControlServer 启动控制服务器（TCP）。所有后台组件派生自 ctx，ctx 取消后
-// 停止接收新连接；返回的资源句柄用于优雅停机时 Close。
+// startControlServer starts the control server (TCP). All background components derive from ctx;
+// canceling it stops accepting new connections; the returned handles are closed during graceful shutdown.
 func startControlServer(ctx context.Context, c *config.Config, svcCtx *svc.ServiceContext, sessionStore *server.AgentSessionStore) *controlRuntime {
-	// 解析监听地址
+	// Resolve listen address
 	addr := c.Control.Addr
 	if addr == "" {
-		addr = ":19090" // 默认 ControlService 端口
+		addr = ":19090" // Default ControlService port
 	}
 	if addr[0] == ':' {
 		addr = "0.0.0.0" + addr
 	}
 
-	// 创建 ControlService
+	// Create ControlService
 	controlService := server.NewControlService(svcCtx.RegistryStore, svcCtx.AgentSessionModel)
-	// devops 会话中继运营面（AGENT-002）：面板代理会话的路由态 + agent 上行
-	// 事件扇出。装配到 ControlService（事件派发）与 TCPListener（断连收束）；
-	// svcCtx 供 REST 面板端点使用。
+	// devops session relay operations surface (AGENT-002): routing state for panel proxy sessions + agent uplink
+	// event fan-out. Wired into ControlService (event dispatch) and TCPListener (disconnect cleanup);
+	// svcCtx is used by REST panel endpoints.
 	devopsHub := devopssessions.NewHub(slog.Default())
 	svcCtx.DevopsSessions = devopsHub
 	controlService.SetDevopsSessions(devopsHub)
-	// F12：注册时 schema 兼容性告警开关（descriptors.schemaDiffWarn，默认开）
+	// F12: toggle for schema compatibility warnings at registration (descriptors.schemaDiffWarn, on by default)
 	controlService.SetSchemaDiffWarnEnabled(svcCtx.Config.Descriptors.SchemaDiffWarnEnabled())
-	// 最低 SDK 版本门槛（registry.sdkVersionMinimums，按语言配置的绝对
-	// 下限，低于配置值的 provider 独占声明函数不注册、只产生告警）
+	// Minimum SDK version gate (registry.sdkVersionMinimums, per-language absolute
+	// floor; providers below the configured value do not register exclusively declared functions, only a warning is emitted)
 	controlService.SetSDKVersionMinimums(c.Registry.SDKVersionMinimums)
-	// 心跳自愈：本地会话丢失（过期清理/替换竞态）但 TCP 仍活时，从
-	// 共享归属表回读本实例持有的 scope 重建会话——僵尸连接不再静默。
+	// Heartbeat self-healing: when a local session is lost (expiry cleanup / replacement race) but TCP is alive,
+	// rebuild the session from the scopes this instance holds in the shared ownership table — zombie connections are no longer silent.
 	if svcCtx.Cluster != nil && svcCtx.Cluster.Resolver != nil {
 		controlService.SetHeartbeatOwnerLookup(svcCtx.Cluster.Resolver)
-		// 启动恢复过滤：只恢复归属表活跃（任一实例持有连接）的快照行，
-		// 断连 agent 的残留行不再作为僵尸复活（单实例不注入，全量恢复）。
+		// Startup recovery filter: only restore snapshot rows active in the ownership table (held by some instance);
+		// stale rows from disconnected agents are no longer resurrected as zombies (not injected in single-instance mode; full restore).
 		controlService.SetActiveAgentDirectory(activeAgentIDDirectory{resolver: svcCtx.Cluster.Resolver})
 	}
-	// 集群身份（注册响应回传 agent 三方对账；单实例为空）
+	// Cluster identity (returned to the agent in the registration response for three-way reconciliation; empty in single-instance mode)
 	if svcCtx.Cluster != nil {
 		controlService.SetClusterInstanceID(svcCtx.Cluster.InstanceID)
 	}
@@ -564,27 +564,27 @@ func startControlServer(ctx context.Context, c *config.Config, svcCtx *svc.Servi
 		model.NewTaskRunModel(svcCtx.DB),
 		model.NewTaskEventModel(svcCtx.DB),
 	)
-	// multiGame 分库：task_runs 只在 game 库（model.GameModels），meta 库无此
-	// 表——断连收割与看门狗收割按 router 已打开的 game 库逐库扫、合计
-	// RowsAffected（CROP-REAP-001）；单库（router nil）保持原路径，
-	// ScopeSingle 基线已建 task_runs。
+	// multiGame DB-per-game: task_runs lives only in game databases (model.GameModels); the meta DB has no
+	// such table — disconnect reaping and watchdog reaping scan each game DB already opened by the router and sum
+	// RowsAffected (CROP-REAP-001); single-DB mode (router nil) keeps the original path, and
+	// the ScopeSingle baseline already has task_runs.
 	if svcCtx.Router != nil {
 		taskStore.SetScopeResolver(routerTaskScopes{router: svcCtx.Router})
 	}
 	controlService.SetTaskStore(taskStore)
-	// ARCH-018 D3 看门狗：无事件超预算任务收敛到 timed_out（终态、无进一步
-	// 证据）。须在 StartBackgroundTasks 前注入，否则后台循环不启动。
+	// ARCH-018 D3 watchdog: tasks exceeding the budget with no events converge to timed_out (terminal, no further
+	// evidence). Must be injected before StartBackgroundTasks or the background loop will not start.
 	controlService.SetTaskReaper(taskStore, c.TaskLog.EffectiveReaperTimeout())
 	controlService.SetMetricsDB(svcCtx.DB)
 	svcCtx.LogStore = controlService.LogStore()
-	// capture 规则命中告警：落 alerts 表 + 出口分发（Manager 可为 nil）
+	// Alerts on capture rule hits: persist to the alerts table + dispatch via egress (Manager may be nil)
 	controlService.SetAlertModel(svcCtx.AlertModel)
 	controlService.SetProbeEventModel(model.NewProbeEventModel(svcCtx.DB))
-	// 探测窗口→Alert 生命周期（review §12 R3）：probe.window 开/合转 firing/resolved。
+	// Probe window → Alert lifecycle (review §12 R3): probe.window opening/closing transitions to firing/resolved.
 	controlService.SetProbeLifecycleModel(svcCtx.AlertModel)
-	// server 本机探针（R3 server 侧内核装配，§4.2/§4.3）：探 server 自身
-	// 依赖与只有 server 可达的第三方平台 API；窗口/明细事件与 agent 上行
-	// 同一条生命周期（视角=server）。配置非法即启动失败（与 agent 同口径）。
+	// Server-local probes (R3 server-side kernel wiring, §4.2/§4.3): probe the server's own
+	// dependencies and third-party platform APIs reachable only from the server; window/detail events share
+	// the same lifecycle as agent uplink events (perspective = server). Invalid config fails startup (same policy as agent).
 	serverProbes, err := svc.NewServerProbeManager(
 		c.Probe.Targets,
 		controlService.HandleServerProbeEvent,
@@ -599,30 +599,30 @@ func startControlServer(ctx context.Context, c *config.Config, svcCtx *svc.Servi
 		svcCtx.ServerProbes = serverProbes
 		go serverProbes.Start(ctx)
 	}
-	// GAME-010：业务操作凭据 D4 自动收敛（unknown→queryHint 查询 ×10、retryable_failed
-	// 同快照重派 ×8 退避）；缺 DB 不启动（收敛循环无凭据可扫）。
+	// GAME-010: D4 auto-convergence of business operation credentials (unknown → queryHint query ×10, retryable_failed
+	// same-snapshot redispatch ×8 with backoff); no DB = no startup (the convergence loop would have no credentials to scan).
 	if svcCtx.DB != nil {
 		operationConverge := functioninvoke.NewOperationConverger(svcCtx, slog.Default())
 		go operationConverge.Start(ctx)
 	}
 	controlService.SetOutletManager(svcCtx.OutletManager)
-	// capture 闸规则下行拉取：config_versions capture.gates（分库模式注入
-	// Router 解析 game 库；单库 nil 即走默认连接）
+	// Downstream pull of capture gate rules: config_versions capture.gates (in DB-per-game mode, inject
+	// Router to resolve the game DB; nil in single-DB mode uses the default connection)
 	controlService.SetConfigVersionModel(svcCtx.ConfigVersionModel)
 	if svcCtx.Router != nil {
 		controlService.SetGameDBResolver(svcCtx.Router)
 	}
-	// db 探针目标下行拉取（R4）：按 db_sources.owner_agent_id 归属派生
-	// （meta 库 db_sources，不随 game 分库）
+	// Downstream pull of DB probe targets (R4): derived from db_sources.owner_agent_id ownership
+	// (db_sources lives in the meta DB, not in per-game databases)
 	controlService.SetDBSourceModel(svcCtx.DBSourceModel)
 	controlService.StartBackgroundTasks()
 
-	// 将 ControlService 的 MetricsStore 同步到 ServiceContext
-	// 这样 ops API 也能访问到带数据库连接的 MetricsStore
+	// Sync ControlService's MetricsStore into ServiceContext
+	// so the ops API can also access a MetricsStore with a DB connection
 	svcCtx.MetricsStore = controlService.MetricsStore()
 
-	// 创建 TCPListener (管理 Agent session)
-	// 如果配置了 TLS 证书，启用 TLS；否则使用 insecure 模式
+	// Create TCPListener (manages Agent sessions)
+	// Enable TLS when certificates are configured; otherwise use insecure mode
 	hasTLS := c.Control.Cert != "" && c.Control.Key != ""
 	allowedGameEnvs := make([]server.GameEnvScope, 0, len(c.Control.AllowedGameEnvs))
 	for _, e := range c.Control.AllowedGameEnvs {
@@ -645,21 +645,21 @@ func startControlServer(ctx context.Context, c *config.Config, svcCtx *svc.Servi
 		return &controlRuntime{controlService: controlService}
 	}
 
-	// 设置 control handler
+	// Set control handler
 	tcpListener.SetHandler(controlService)
-	// AGENT-002：agent 上行会话事件派发 + 断连收束代理会话。
+	// AGENT-002: dispatch agent uplink session events + clean up proxy sessions on disconnect.
 	controlService.SetDevopsSessions(devopsHub)
 	tcpListener.SetDevopsSessions(devopsHub)
 
-	// ARCH-014 D3：agent 会话被移除时收敛其非终态任务到 unknown（执行状态
-	// 未确立，不得自动重跑）。断连清理不得阻塞——收割失败仅记日志。
+	// ARCH-014 D3: when an agent session is removed, converge its non-terminal tasks to unknown (execution status
+	// is unestablished, so no automatic retry). Disconnect cleanup must not block — log reaping failures only.
 	tcpListener.SetAgentDisconnectReaper(func(ctx context.Context, agentID string) error {
 		_, err := taskStore.ReapAgentNonTerminal(ctx, agentID, tasks.StatusUnknown, "agent session lost; execution state unknown")
 		return err
 	})
 
-	// 启动 session 清理任务（定期删除过时的 session）。
-	// 派生自 ctx，ctx 取消后退出。
+	// Start the session cleanup task (periodically removes stale sessions).
+	// Derives from ctx and exits when ctx is canceled.
 	go func() {
 		ticker := time.NewTicker(30 * time.Second)
 		defer ticker.Stop()
@@ -689,8 +689,8 @@ func startControlServer(ctx context.Context, c *config.Config, svcCtx *svc.Servi
 	}
 }
 
-// startRegistryCleanup 启动后台清理任务，定期删除过期的 AgentSession。
-// 派生自 ctx，ctx 取消后退出。
+// startRegistryCleanup starts a background task that periodically removes expired AgentSessions.
+// Derives from ctx and exits when ctx is canceled.
 func startRegistryCleanup(ctx context.Context, svcCtx *svc.ServiceContext) {
 	store := svcCtx.RegistryStore
 	if store == nil {
@@ -698,7 +698,7 @@ func startRegistryCleanup(ctx context.Context, svcCtx *svc.ServiceContext) {
 		return
 	}
 
-	// 启动清理任务，默认每分钟执行一次。store.StartCleanupRoutine 内部会响应 ctx 取消。
+	// Start the cleanup task, running once per minute by default. store.StartCleanupRoutine honors ctx cancellation.
 	store.StartCleanupRoutine(ctx, 1*time.Minute)
 }
 
@@ -768,8 +768,8 @@ func applyClusterEnvironmentOverrides(c *config.Config) {
 	}
 }
 
-// applyAuthSecretEnvironmentOverrides 让外部身份源（LDAP/OIDC）凭据经
-// 环境变量注入而不落 yaml（部署模板注释样例默认关闭；生产凭据走
+// applyAuthSecretEnvironmentOverrides injects external identity provider (LDAP/OIDC) credentials via
+// environment variables instead of persisting them in YAML (deployment template samples are disabled by default; production credentials use
 // CROUPIER_AUTH_LDAP_BIND_PASSWORD / CROUPIER_AUTH_OIDC_CLIENT_SECRET）。
 func applyAuthSecretEnvironmentOverrides(c *config.Config) {
 	if c == nil {
@@ -790,13 +790,13 @@ func wrapHTTPHandler(svcCtx *svc.ServiceContext, handler http.Handler) http.Hand
 	return svcCtx.Telemetry.HTTPMiddleware(handler)
 }
 
-// validateAndAdjustTimeout 确保 Timeout > SSE intervals
+// validateAndAdjustTimeout ensures Timeout > SSE intervals
 func validateAndAdjustTimeout(c *config.Config) {
-	// SSE 配置默认值（秒）
-	updateInterval := 2     // 默认 2 秒
-	keepAliveInterval := 30 // 默认 30 秒
+	// Default SSE config values (seconds)
+	updateInterval := 2     // 2 seconds by default
+	keepAliveInterval := 30 // 30 seconds by default
 
-	// 读取配置值
+	// Read config values
 	if c.SSE.UpdateInterval > 0 {
 		updateInterval = c.SSE.UpdateInterval
 	}
@@ -804,20 +804,20 @@ func validateAndAdjustTimeout(c *config.Config) {
 		keepAliveInterval = c.SSE.KeepAliveInterval
 	}
 
-	// 计算最小安全超时：至少 3 倍的 keep-alive 间隔
-	// 这样允许至少 2 次 keep-alive + 容错余量
+	// Compute the minimum safe timeout: at least 3× the keep-alive interval
+	// this allows at least 2 keep-alives plus a tolerance margin
 	minSafeTimeout := keepAliveInterval * 3
-	currentTimeoutSec := c.Server.Timeout / 1000 // 毫秒转秒
+	currentTimeoutSec := c.Server.Timeout / 1000 // Milliseconds to seconds
 
-	// 如果当前超时小于安全值，自动调整并警告
+	// If the current timeout is below the safe value, adjust it automatically and warn
 	if currentTimeoutSec < int64(minSafeTimeout) {
 		fmt.Printf("⚠️  警告: Timeout (%d秒) 小于 SSE KeepAliveInterval (%d秒) 的 3 倍\n",
 			currentTimeoutSec, keepAliveInterval)
 		fmt.Printf("   自动调整 Timeout 为 %d 秒以防止 SSE 连接过早断开\n", minSafeTimeout)
 
-		c.Server.Timeout = int64(minSafeTimeout) * 1000 // 秒转毫秒
+		c.Server.Timeout = int64(minSafeTimeout) * 1000 // Seconds to milliseconds
 	} else {
-		// 验证通过，显示配置信息
+		// Validation passed; show config info
 		fmt.Printf("✅ SSE 配置验证通过:\n")
 		fmt.Printf("   - HTTP WriteTimeout: 10 分钟\n")
 		fmt.Printf("   - SSE UpdateInterval: %d 秒\n", updateInterval)

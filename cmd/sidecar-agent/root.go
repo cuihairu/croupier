@@ -94,18 +94,18 @@ type AgentConfig struct {
 	Ops         *OpsConfig                       `json:"ops,omitempty" yaml:"ops,omitempty"`
 	Probe       *ProbeConfig                     `json:"probe,omitempty" yaml:"probe,omitempty"`
 	Functions   *agentcore.FunctionPluginsConfig `json:"functions,omitempty" yaml:"functions,omitempty"`
-	// Telemetry 是 OTel 遥测面（todo.md:31，与 server 同一结构同一语义）：
-	// enabled 总开关 + enable_tracing/enable_metrics 子开关 + collector_url；
-	// OTEL_* 环境变量经 telemetry.MergeEnv 同口径覆盖。缺省（未配置）=关闭，
-	// 不创建 provider/周期导出任务。
+	// Telemetry is the OTel telemetry surface (todo.md:31, same structure and semantics as the server's):
+	// enabled master switch + enable_tracing/enable_metrics sub-switches + collector_url;
+	// OTEL_* environment variables are overlaid with the same semantics via telemetry.MergeEnv. Defaults (unconfigured) = off,
+	// with no provider or periodic export task created.
 	Telemetry telemetry.TelemetryConfig `json:"telemetry" yaml:"telemetry"`
 }
 
-// ProbeConfig 探测面配置（声明式探针，R2）。targets[] 只声明探什么；阈值、
-// 语义、间隔与上行口径由 core/healthprobe 给显式默认。键一律小驼峰。
+// ProbeConfig is the probe surface config (declarative probes, R2). targets[] only declares what to probe; thresholds,
+// semantics, intervals and uplink policy come from explicit defaults in core/healthprobe. Keys are always lowerCamelCase.
 type ProbeConfig struct {
 	Targets []healthprobe.TargetConfig `json:"targets" yaml:"targets"`
-	// MaxDetailsPerWindow 每故障窗口每目标的失败明细条数上限（<=0 用默认 10）。
+	// MaxDetailsPerWindow caps failure detail entries per target per failure window (<=0 uses the default 10).
 	MaxDetailsPerWindow int `json:"maxDetailsPerWindow,omitempty" yaml:"maxDetailsPerWindow,omitempty"`
 }
 
@@ -215,9 +215,9 @@ func (c *AgentConfig) UnmarshalYAML(value *yaml.Node) error {
 			decoded.Logging = compat.Logging.toCommon()
 		}
 	}
-	// TLS/OutboundTLS 不设 canonical 视图：AgentConfig 内联字段本身就是
-	// canonical 键（yaml:"tls"/"outboundTLS"），plain 解码已捕获；这里只
-	// 需要把旧部署的 PascalCase（TLS:/OutboundTLS:）兼容进来。
+	// TLS/OutboundTLS have no separate canonical view: AgentConfig's inline fields are already
+	// canonical keys (yaml:"tls"/"outboundTLS") captured by plain decoding; here we only
+	// need to accept PascalCase from older deployments (TLS:/OutboundTLS:).
 	if isZeroInlineTLSConfig(decoded.TLS) && !isZeroAgentTLSConfig(compat.TLS) {
 		decoded.TLS = compat.TLS
 	}
@@ -297,23 +297,23 @@ type AgentInfoConfig struct {
 	LocalAddr string            `json:"localAddr" yaml:"localAddr"`
 	HTTPAddr  string            `json:"httpAddr" yaml:"httpAddr"`
 	Labels    map[string]string `json:"labels" yaml:"labels"`
-	// InvokeTimeoutMs 是 Agent → Provider 同步调用的默认预算（毫秒）。
-	// 请求 metadata["timeout_ms"] 声明更小值时取更小者；默认 15000
-	// （对齐 Server 派发层）；上限 60000。
+	// InvokeTimeoutMs is the default budget for Agent → Provider synchronous calls (milliseconds).
+	// When request metadata["timeout_ms"] declares a smaller value, the smaller one wins; default 15000
+	// (aligned with the Server dispatch layer); cap 60000.
 	InvokeTimeoutMs int `json:"invokeTimeoutMs,omitempty" yaml:"invokeTimeoutMs,omitempty"`
-	// ProviderAuth 控制 SDK Provider 握手鉴权（CR-FIX-11）：Require=true
-	// 时 ProviderConnectRequest.metadata["authToken"] 必须等于 Token，
-	// 否则握手被拒（连接关闭、不注册会话）。
+	// ProviderAuth controls SDK Provider handshake authentication (CR-FIX-11): when Require=true,
+	// ProviderConnectRequest.metadata["authToken"] must equal Token,
+	// otherwise the handshake is rejected (connection closed, no session registered).
 	ProviderAuth AgentProviderAuthConfig `json:"providerAuth,omitempty" yaml:"providerAuth,omitempty"`
 }
 
-// AgentProviderAuthConfig 是 agent.providerAuth 配置块。
+// AgentProviderAuthConfig is the agent.providerAuth config block.
 type AgentProviderAuthConfig struct {
-	// Require 开启强制握手鉴权；开启时 Token 必须非空（启动校验拦截，
-	// fail-closed 不允许裸奔配置）。
+	// Require enables mandatory handshake auth; when enabled Token must be non-empty (startup validation blocks
+	// the config, fail-closed forbids running unprotected).
 	Require bool `json:"require,omitempty" yaml:"require,omitempty"`
-	// Token 是握手共享令牌；SDK Provider 侧经各语言 config 的 authToken
-	// 字段注入 ProviderConnectRequest.metadata["authToken"]。
+	// Token is the handshake shared secret; SDK Provider sides inject the authToken field from each
+	// language's config into ProviderConnectRequest.metadata["authToken"].
 	Token string `json:"token,omitempty" yaml:"token,omitempty"`
 }
 
@@ -475,7 +475,7 @@ func runAgent() (retErr error) {
 		return fmt.Errorf("配置文件是必需的")
 	}
 
-	// 获取配置文件所在目录（用于 providers.yaml 等辅助配置）
+	// Get the directory containing the config file (for auxiliary config such as providers.yaml)
 	configDir := filepath.Dir(cfgFile)
 
 	// Read YAML config file
@@ -493,8 +493,8 @@ func runAgent() (retErr error) {
 			return fmt.Errorf("invalid functions config: %w", err)
 		}
 	}
-	// Agent 会话绑定单一 (gameId, env)（作用域规范 §14）——scope 必填，
-	// 缺失直接启动失败（无空值兼容：provider 校验依赖 agent scope 非空）。
+	// An Agent session binds a single (gameId, env) (scope spec §14) — scope is required,
+	// missing scope fails startup (no empty-value fallback: provider validation depends on a non-empty agent scope).
 	if err := agentcore.ValidateAgentScope(c.Agent.GameID, c.Agent.Env); err != nil {
 		return err
 	}
@@ -506,7 +506,7 @@ func runAgent() (retErr error) {
 		"env", strings.TrimSpace(c.Agent.Env),
 	)
 
-	// 初始化日志系统
+	// Initialize logging
 	if c.Logging.Level == "" {
 		c.Logging.Level = "info"
 	}
@@ -526,33 +526,33 @@ func runAgent() (retErr error) {
 	runCtx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	// Agent 观测面（OBS-AGENT-001）：复用同一 telemetry 总开关/采集端
-	// （enable_metrics 子开关关时不打点）；disabled 返回零开销 noop，开启则
-	// fail-closed（no_otel 裁剪构建 + enabled=true 时报错，不静默无导出）。
+	// Agent observability surface (OBS-AGENT-001): reuses the same telemetry master switch / collector endpoint
+	// (no metrics emitted when the enable_metrics sub-switch is off); disabled returns a zero-cost noop, enabled is
+	// fail-closed (no_otel trimmed build + enabled=true is an error, never silently no-export).
 	rec, err := agentrec.Build(runCtx, buildAgentRecorderConfig(buildAgentTelemetryConfig(&c)), slog.Default())
 	if err != nil {
 		return err
 	}
-	// 观测面 base 必须在 go core.Run 之前设置：core.Run 的 Connected/Disconnected
-	// 回调经 armRecorderChaining 打到 recorder，若 Start 晚于启动 goroutine，
-	// 首个连接事件会丢 role/agent 维度且 start/connected 乱序（审核发现 863）。
-	// 与其他 agent 一致，base 同时携带 agent id 与 role。
-	// agent id 只解析一次：未配置 id 时兜底是 host-<Unix秒>，两处独立解析
-	// 跨秒会得到不同 id（recorder base 与 core 注册不一致）。解析结果同时
-	// 供 recorder base 与 startAgentCore 使用。
+	// The observability base must be set before go core.Run: core.Run's Connected/Disconnected
+	// callbacks reach the recorder via armRecorderChaining; if Start lags the startup goroutine,
+	// the first connection event loses role/agent dimensions and start/connected arrive out of order (review finding 863).
+	// As with other agents, base also carries the agent id and role.
+	// The agent id is resolved once: without a configured id the fallback is host-<Unix seconds>; resolving it
+	// independently in two places across a second boundary would yield different ids (recorder base vs core registration). The result is
+	// used by both the recorder base and startAgentCore.
 	agentID := resolveAgentID(strings.TrimSpace(c.Agent.ID))
 	rec.Start(runCtx, map[string]string{"agent": agentID, "role": "sidecar"})
 	core, localAddr, runErr, err := startAgentCore(runCtx, &c, configDir, rec, agentID)
 	if err != nil {
-		// Start 已打点：装配失败也必须收尾（否则 lifecycle=start 无对应 stop）。
+		// Start is already metered: assembly failures must also finish the span (otherwise lifecycle=start has no matching stop).
 		rec.Stop(runCtx, err)
 		_ = rec.Shutdown(context.Background())
 		return err
 	}
 
 	defer func() {
-		// 干净关停（runCtx 取消且 retErr==nil）Stop 不带 error；只有真实失败
-		// 才携带（命名返回值让 defer 看到实际退出原因，而非 runCtx.Err()）。
+		// A clean shutdown (runCtx canceled and retErr==nil) means Stop carries no error; only a real failure
+		// carries one (the named return value lets defer see the actual exit reason, not runCtx.Err()).
 		rec.Stop(runCtx, retErr)
 		_ = rec.Shutdown(context.Background())
 	}()
@@ -602,7 +602,7 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 
 	slog.Info("loading agent config", "config_file", cfgFile, "config_dir", configDir)
 
-	// SDK 连接的是 Agent 本地 TCP 服务，而不是 Server 控制端口。
+	// SDKs connect to the Agent's local TCP service, not the Server control port.
 	localListenAddr := strings.TrimSpace(c.Agent.LocalAddr)
 	if localListenAddr == "" {
 		host := strings.TrimSpace(c.Host)
@@ -616,7 +616,7 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 	localListenAddr = strings.TrimPrefix(localListenAddr, "tcp://")
 	localAddr := localListenAddr
 
-	// 收集系统标签
+	// Collect system labels
 	labels := collectSystemLabels()
 	labels["role"] = "sidecar"
 	// Merge with config labels
@@ -624,19 +624,19 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 		labels[k] = v
 	}
 
-	// 使用 NewWithConfigDir 以确保 providers.yaml 能从正确的目录加载
+	// Use NewWithConfigDir so providers.yaml loads from the right directory
 	core := agentcore.NewWithConfigDir(strings.TrimSpace(c.Server.Addr), agentID, configDir)
 	core.SetLocalAddr(localAddr)
 	core.SetUpstreamTransportKind(strings.TrimSpace(c.Server.Transport))
-	// 观测面（OBS-AGENT-001）：必须在 App.Run（go core.Run）前装配，保证
-	// Run 内的连接/事件回调读到已设置的 recorder。rec==nil 回退 noop。
+	// Observability surface (OBS-AGENT-001): must be wired before App.Run (go core.Run), guaranteeing
+	// connection/event callbacks inside Run read the installed recorder. rec==nil falls back to noop.
 	core.SetRecorder(rec)
 
-	// OTel 遥测面接线（todo.md:31）：与 server 同一 TelemetryConfig/总开关
-	// 语义。关闭=不建服务（App 生命周期内零 exporter/零周期导出任务）；
-	// 开启则挂到 App.WithTelemetry，App.Stop 统一 5s 有界 Shutdown。
-	// no_otel 裁剪构建下配置启用 → NewGameTelemetryService fail-closed 报错，
-	// 启动即失败而非静默无导出。
+	// OTel telemetry wiring (todo.md:31): same TelemetryConfig / master switch semantics
+	// as the server. Off = no service created (zero exporters / periodic export tasks for the App's lifetime);
+	// on = attached via App.WithTelemetry, with a unified bounded 5s Shutdown in App.Stop.
+	// With a no_otel trimmed build, enabling in config makes NewGameTelemetryService fail-closed,
+	// failing at startup rather than silently exporting nothing.
 	telCfg := buildAgentTelemetryConfig(c)
 	if telCfg.Enabled {
 		telSvc, telErr := telemetry.NewGameTelemetryService(telCfg, slog.Default())
@@ -651,21 +651,21 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 		)
 	}
 
-	// Agent → Provider 同步调用预算（默认 15s，可经 agent.invokeTimeoutMs 配置）
+	// Agent → Provider synchronous call budget (15s default, configurable via agent.invokeTimeoutMs)
 	core.SetProviderCallTimeout(time.Duration(c.Agent.InvokeTimeoutMs) * time.Millisecond)
 
-	// Provider 握手鉴权（CR-FIX-11，可经 agent.providerAuth 配置）：
-	// require=true 且 token 为空是无效配置——fail-closed 语义下所有握手
-	// 都会被拒，等于自断 SDK 注册链路，启动即报错而非静默裸奔。
+	// Provider handshake authentication (CR-FIX-11, configurable via agent.providerAuth):
+	// require=true with an empty token is invalid config — under fail-closed semantics all handshakes
+	// would be rejected, effectively cutting off SDK registration; startup errors instead of silently running unprotected.
 	providerAuth := c.Agent.ProviderAuth
 	providerAuth.Token = strings.TrimSpace(providerAuth.Token)
 	if providerAuth.Require && providerAuth.Token == "" {
 		return nil, "", nil, fmt.Errorf(
 			"agent.providerAuth.require=true but providerAuth.token is empty: every provider handshake would be rejected (fail-closed); configure a token or disable require")
 	}
-	// AUD-001：require=true 时把手握令牌与传输保密绑定。本地 listener 绑到
-	// 非 loopback 且 agent.tls 关闭时，令牌经明文链路可被同网段监听并重放，
-	// 启动即阻断（不可忽略的配置错误，不是注释提醒）；loopback 开发配置仍可用。
+	// AUD-001: bind the handshake token to transport confidentiality when require=true. When the local listener binds
+	// to a non-loopback address and agent.tls is off, the token can be sniffed and replayed on a plaintext link,
+	// so startup blocks it (an unignorable config error, not merely a comment warning); loopback dev configs still work.
 	if providerAuth.Require && !c.TLS.Enabled && !isLoopbackAddr(localAddr) {
 		return nil, "", nil, fmt.Errorf(
 			"agent.providerAuth.require=true but agent.tls.enabled=false and local listener %q binds non-loopback: the provider handshake token would cross the network in cleartext (replayable); enable agent.tls (certFile+keyFile) or bind only loopback", localAddr)
@@ -720,9 +720,9 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 		core.WithOutboundTLSConfig(nil)
 	}
 
-	// 本地网关 TLS（`tls:` 段）：SDK Provider 拨入 agent 本地监听的加密面。
-	// TLS 在 TCP 之上、分帧之下，wire 协议不受影响；证书缺失在启动期报错，
-	// 杜绝「配置了却不生效」的静默降级（能力矩阵批次 E 接线）。
+	// Local gateway TLS (`tls:` section): encryption surface for SDK Providers dialing the agent's local listener.
+	// TLS sits above TCP and below framing; the wire protocol is unaffected. Missing certificates fail at startup,
+	// eliminating silent "configured but ineffective" downgrades (capability matrix batch E wiring).
 	if c.TLS.Enabled {
 		localTLS, err := tcp.BuildServerTLSConfig(
 			strings.TrimSpace(c.TLS.CertFile),
@@ -754,9 +754,9 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 		)
 	}
 
-	// 探测面参与声明（`probe:` 段存在即参与）：targets 可空——空静态目标集
-	// = 只接 server 按 db_sources.owner_agent_id 派生的 db 目标（R4）。非法
-	// 目标声明即启动失败：观测面配置错了却静默不探，比直接报错危险。
+	// Probe surface participation (presence of the `probe:` section = enabled): targets may be empty — empty static target set
+	// = only DB targets derived by the server from db_sources.owner_agent_id (R4). Invalid
+	// target declarations fail startup: silently not probing with bad observability config is more dangerous than an error.
 	if c.Probe != nil {
 		probeCfg := &agentcore.ProbeConfig{
 			Targets:             c.Probe.Targets,
@@ -768,9 +768,9 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 		slog.Info("probe face enabled", "static_targets", len(c.Probe.Targets))
 	}
 
-	// 函数适配插件（`functions:` 段，todo.md:35）：显式声明的插件进程由
-	// 宿主拉起并注册其函数；scope 校验在装配层 fail-closed（函数继承
-	// agent 的 game/env，插件不自带 scope）。
+	// Function adapter plugins (`functions:` section, todo.md:35): explicitly declared plugin processes are
+	// launched and registered by the host; scope validation is fail-closed in the assembly layer (functions inherit
+	// the agent's game/env; plugins do not carry their own scope).
 	if c.Functions != nil {
 		if err := core.WithFunctionPlugins(c.Functions); err != nil {
 			return nil, "", nil, fmt.Errorf("agent function plugins: %w", err)
@@ -787,9 +787,9 @@ func startAgentCore(ctx context.Context, c *AgentConfig, configDir string, rec o
 	return core, localAddr, runErr, nil
 }
 
-// buildAgentTelemetryConfig 解析 sidecar 遥测配置（todo.md:31）：service
-// name 缺省为 croupier-agent，随后走与 server 同一套 OTEL_* 环境覆盖与
-// normalize（总开关只认 enabled 字段/OTEL_ENABLED/CROUPIER_TELEMETRY_ENABLED）。
+// buildAgentTelemetryConfig parses sidecar telemetry config (todo.md:31): service
+// name defaults to croupier-agent, then the same OTEL_* env overrides and
+// normalization as the server apply (master switch honors only the enabled field / OTEL_ENABLED / CROUPIER_TELEMETRY_ENABLED).
 func buildAgentTelemetryConfig(c *AgentConfig) telemetry.TelemetryConfig {
 	cfg := c.Telemetry
 	if strings.TrimSpace(cfg.ServiceName) == "" {
@@ -798,10 +798,10 @@ func buildAgentTelemetryConfig(c *AgentConfig) telemetry.TelemetryConfig {
 	return telemetry.MergeEnv(cfg)
 }
 
-// buildAgentRecorderConfig 把既有 telemetry 块（游戏遥测/分析，todo.md:31）
-// 映射为 agent 观测面 recorder 配置（OBS-AGENT-001）。同一总开关同一采集端：
-// enable_metrics 关时不打点（计数/直方图属指标面）；use_tls 决定 exporter 走
-// https 还是 http。
+// buildAgentRecorderConfig maps the existing telemetry block (game telemetry/analytics, todo.md:31)
+// to the agent observability recorder config (OBS-AGENT-001). Same master switch, same collector endpoint:
+// no metrics when enable_metrics is off (counters/histograms belong to the metrics surface); use_tls decides whether
+// the exporter uses https or http.
 func buildAgentRecorderConfig(tc telemetry.TelemetryConfig) otelrec.TelemetryConfig {
 	serviceName := tc.ServiceName
 	if strings.TrimSpace(serviceName) == "" {
@@ -820,29 +820,29 @@ func resolveAgentID(configured string) string {
 		return strings.TrimSpace(configured)
 	}
 	host, _ := os.Hostname()
-	// os.Hostname 对可运行进程恒非空（仅病态系统调用失败才落入兜底），
-	// 分支不可构造（coverage-exemptions.md cmd-6）。
+	// os.Hostname is always non-empty for a runnable process (only pathological syscall failures hit the fallback);
+	// the branch is unconstructible (coverage-exemptions.md cmd-6).
 	if host == "" {
 		host = "agent"
 	}
 	return fmt.Sprintf("%s-%d", host, time.Now().Unix())
 }
 
-// collectSystemLabels 收集系统信息作为标签
+// collectSystemLabels gathers system information as labels
 func collectSystemLabels() map[string]string {
 	labels := make(map[string]string)
 
-	// 操作系统
+	// OS
 	labels["os"] = runtime.GOOS
-	// CPU 架构
+	// CPU architecture
 	labels["arch"] = runtime.GOARCH
 
-	// 主机名
+	// Hostname
 	if hostname, err := os.Hostname(); err == nil {
 		labels["hostname"] = hostname
 	}
 
-	// 获取第一个非回环 IP 地址
+	// Get the first non-loopback IP address
 	if addrs, err := net.InterfaceAddrs(); err == nil {
 		for _, addr := range addrs {
 			if ipnet, ok := addr.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
@@ -854,10 +854,10 @@ func collectSystemLabels() map[string]string {
 		}
 	}
 
-	// CPU 核心数
+	// CPU core count
 	labels["cpu_count"] = fmt.Sprintf("%d", runtime.NumCPU())
 
-	// Go 版本
+	// Go version
 	labels["go_version"] = runtime.Version()
 
 	return labels

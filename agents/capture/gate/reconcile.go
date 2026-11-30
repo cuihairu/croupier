@@ -1,12 +1,17 @@
-// Package gate capture-agent 闸层（C2）：统一变更事件流上的规则评估层，
-// 与源解耦——所有闸只认 connector.ChangeEvent（设计 §4）。规则模板是代码，
-// 规则本体是纯数据（设计 §5 择最简：无表达式语言、无 DSL、无脚本注入面）。
+// Package gate is the gate layer (C2) of the capture-agent: the rule
+// evaluation layer over the unified change event stream, decoupled from
+// sources — every gate only sees connector.ChangeEvent (design §4).
+// Rule templates are code; the rule bodies are pure data (design §5
+// chooses the simplest option: no expression language, no DSL, no script
+// injection surface).
 //
-// 并发契约：单 goroutine 消费（runner 事件循环内 Evaluate、位点 tick 内
-// Sweep 同循环串行），闸内状态不加锁。
+// Concurrency contract: single-goroutine consumption (Evaluate inside the
+// runner event loop, Sweep on the same loop serialized with the position
+// tick); gate-internal state is lock-free.
 //
-// 命中（Hit）落 agent 日志+计数；告警上报链（outlet kind capture.rule_hit
-// 闭集已备）随闸层收口批接线。
+// Hits (Hit) land in agent logs + counts; the alert-reporting chain
+// (outlet kind capture.rule_hit, closed set prepared) will be wired with
+// the gate layer's closing batch.
 package gate
 
 import (
@@ -20,44 +25,51 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// 规则 ID 闭集（设计 §4.4）。
+// Rule ID closed set (design §4.4).
 const (
-	// RuleReconcileMissingLedger 对账闸：道具变更超窗未对到业务流水。
+	// RuleReconcileMissingLedger reconcile gate: item changes not matched
+	// to business flows beyond the window.
 	RuleReconcileMissingLedger = "reconcile.missing_ledger"
 )
 
-// 严重度闭集（设计 §4.4）。
+// Severity closed set (design §4.4).
 const (
 	SeverityWarn     = "warn"
 	SeverityCritical = "critical"
 )
 
 const (
-	defaultWindowSec   = 300           // 设计 §4.1 默认 ±5 分钟
-	defaultMaxPending  = 10000         // 单规则在窗条目上限（环形窗口容量）
-	missingKeySentinel = "\x00missing" // 道具侧取不到键的 never-match 哨兵
+	defaultWindowSec   = 300           // design §4.1 default ±5 minutes
+	defaultMaxPending  = 10000         // per-rule in-window entry cap (ring-window capacity)
+	missingKeySentinel = "\x00missing" // never-match sentinel when the item side cannot resolve a key
 )
 
-// ReconcileRule 对账规则（设计 §4.1，纯数据）：道具表变更必须能在时间窗内
-// 对上业务流水（订单/邮件附件/GM 补偿单），无流水 = 异常。
+// ReconcileRule reconcile rule (design §4.1, pure data): item-table changes
+// must be matchable to business flows (orders / mail attachments / GM
+// compensation tickets) within the time window; no flow = anomaly.
 //
-// 键取值形态（C1 行像为位置数组 JSON、无列名映射）：整数串（如 "3"）= 按
-// 位置索引取值；字段名形态前向兼容列名映射/对象行像，在数组像上取不到值
-// ——道具侧取不到键按 never-match 哨兵入窗（超窗告警，宁误报不漏报），
-// 流水侧取不到键跳过并计数（SkippedNoKey）。
+// Key lookup forms (C1 row images are positional-array JSON with no column
+// mapping): integer strings (e.g. "3") = value by positional index; the
+// field-name form is forward-compatible with column mappings / object row
+// images, but yields no value on an array image — when the item side cannot
+// resolve the key it enters the window as the never-match sentinel
+// (window overflow alerts; prefers false positives over missed reports);
+// when the ledger side cannot resolve the key it is skipped and counted
+// (SkippedNoKey).
 type ReconcileRule struct {
 	Name        string   `yaml:"name" json:"name"`
-	ItemTable   string   `yaml:"itemTable" json:"itemTable"`     // "库.表"
-	LedgerTable string   `yaml:"ledgerTable" json:"ledgerTable"` // "库.表"
-	ItemKey     string   `yaml:"itemKey" json:"itemKey"`         // 道具行像键取值规格
-	LedgerKey   string   `yaml:"ledgerKey" json:"ledgerKey"`     // 流水行像键取值规格
+	ItemTable   string   `yaml:"itemTable" json:"itemTable"`     // "db.table"
+	LedgerTable string   `yaml:"ledgerTable" json:"ledgerTable"` // "db.table"
+	ItemKey     string   `yaml:"itemKey" json:"itemKey"`         // item row-image key lookup spec
+	LedgerKey   string   `yaml:"ledgerKey" json:"ledgerKey"`     // ledger row-image key lookup spec
 	WindowSec   int      `yaml:"windowSec" json:"windowSec"`     // 0 → defaultWindowSec
 	Severity    string   `yaml:"severity" json:"severity"`       // "" → warn
-	ExemptKeys  []string `yaml:"exemptKeys" json:"exemptKeys"`   // 关联键值精确豁免（批处理流水等）
-	MaxPending  int      `yaml:"maxPending" json:"maxPending"`   // 单规则在窗条目上限，0 → defaultMaxPending
+	ExemptKeys  []string `yaml:"exemptKeys" json:"exemptKeys"`   // exact related-key exemptions (batch flows etc.)
+	MaxPending  int      `yaml:"maxPending" json:"maxPending"`   // per-rule in-window entry cap, 0 → defaultMaxPending
 }
 
-// Validate 规则静态校验（config.Load 启动即拦，宁可不起进程）。
+// Validate static rule validation (config.Load rejects at startup; would
+// rather not start the process).
 func (r ReconcileRule) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("reconcile rule name is required")
@@ -88,7 +100,8 @@ func (r ReconcileRule) Validate() error {
 	return nil
 }
 
-// Window 规则时间窗（秒→时长；非法值回落默认）。
+// Window rule time window (seconds → duration; invalid values fall back
+// to the default).
 func (r ReconcileRule) Window() time.Duration {
 	if r.WindowSec > 0 {
 		return time.Duration(r.WindowSec) * time.Second
@@ -96,7 +109,7 @@ func (r ReconcileRule) Window() time.Duration {
 	return defaultWindowSec * time.Second
 }
 
-// cap 在窗条目上限（非法值回落默认）。
+// cap in-window entry limit (invalid values fall back to the default).
 func (r ReconcileRule) cap() int {
 	if r.MaxPending > 0 {
 		return r.MaxPending
@@ -104,10 +117,11 @@ func (r ReconcileRule) cap() int {
 	return defaultMaxPending
 }
 
-// ValidateReconcileRules 全量规则校验：逐条静态校验 + 表路由唯一（同表不得
-// 出现在两条规则——角色路由必须无歧义）。
+// ValidateReconcileRules validates all rules: static validation of each
+// rule + unique table routing (the same table must not appear in two
+// rules — role routing must be unambiguous).
 func ValidateReconcileRules(rules []ReconcileRule) error {
-	seen := map[string]string{} // "库.表" → 规则名
+	seen := map[string]string{} // "db.table" → rule name
 	for i, r := range rules {
 		if err := r.Validate(); err != nil {
 			return fmt.Errorf("reconcile rules[%d]: %w", i, err)
@@ -122,35 +136,36 @@ func ValidateReconcileRules(rules []ReconcileRule) error {
 	return nil
 }
 
-// Hit 规则命中（设计 §4.4 命中详情的进程内形态；告警上报时映射
-// capture.rule_hit 载荷）。
+// Hit rule hit (the in-process form of the hit details in design §4.4;
+// mapped to a capture.rule_hit payload when reporting an alert).
 type Hit struct {
-	Rule     string                // 规则 ID（reconcile.missing_ledger）
+	Rule     string                // rule ID (reconcile.missing_ledger)
 	Severity string                // warn | critical
-	Table    string                // "库.表"
-	Key      string                // 关联键值（"" = 道具侧键缺失哨兵）
-	Detail   string                // 人读细节（窗口/驱逐原因）
-	Event    connector.ChangeEvent // 触发事件快照
+	Table    string                // "db.table"
+	Key      string                // related key value ("" = item-side key-missing sentinel)
+	Detail   string                // human-readable detail (window / eviction reason)
+	Event    connector.ChangeEvent // triggering event snapshot
 }
 
-// entryKind 在窗条目角色。
+// entryKind the role of an in-window entry.
 type entryKind uint8
 
 const (
-	kindDebit  entryKind = iota // 道具侧待销（超窗未销 = 告警）
-	kindCredit                  // 流水侧挂窗（超窗静默清：流水无道具变更非异常）
+	kindDebit  entryKind = iota // item-side pending settlement (unsettled beyond window = alert)
+	kindCredit                  // ledger-side window holder (silently cleared beyond window: a flow without an item change is not an anomaly)
 )
 
 type entry struct {
 	ruleIdx int
 	key     string
-	tsMs    int64 // 入窗时刻 = max(事件 ts, now)：binlog 回放补扫不即刻超窗
+	tsMs    int64 // entry time = max(event ts, now): binlog replay backfills do not immediately exceed the window
 	kind    entryKind
 	ev      connector.ChangeEvent
 }
 
-// pairQueue 同 (规则, 键) 的双向待配对队列（设计 §4.1：窗口内双向匹配销账，
-// 道具先动/流水先动两种时序都成立）。
+// pairQueue bidirectional pending-match queue for the same (rule, key)
+// (design §4.1: bidirectional matching and settlement within the window,
+// covering both item-first and ledger-first orderings).
 type pairQueue struct {
 	debits  []entry
 	credits []entry
@@ -161,22 +176,25 @@ type pairKey struct {
 	key     string
 }
 
-// ReconcileGate 对账闸：道具变更 ↔ 业务流水时间窗双向销账；超窗未销道具
-// 变更 = reconcile.missing_ledger 告警。环形窗口 + map，不引对账引擎。
+// ReconcileGate reconciliation gate: bidirectional settlement of item
+// changes ↔ business flows within a time window; item changes unsettled
+// beyond the window = reconcile.missing_ledger alert. Ring window + map,
+// no reconciliation engine pulled in.
 type ReconcileGate struct {
 	rules        []ReconcileRule
 	itemIdx      map[string]int
 	ledgerIdx    map[string]int
 	exempt       map[int]map[string]bool
 	queues       map[pairKey]*pairQueue
-	order        [][]pairKey  // 逐规则入窗 FIFO（容量驱逐用；空队列惰性清理）
-	pending      []int        // 逐规则在窗条目数
-	now          func() int64 // 毫秒（测试注入）
-	skippedNoKey int64        // 流水侧取不到键计数（单 goroutine 契约）
+	order        [][]pairKey  // per-rule in-window FIFO (for capacity eviction; empty queues cleaned lazily)
+	pending      []int        // per-rule in-window entry count
+	now          func() int64 // milliseconds (injected in tests)
+	skippedNoKey int64        // ledger-side key-unresolvable count (single-goroutine contract)
 }
 
-// NewReconcile 构造对账闸（规则先过 ValidateReconcileRules；此处防御性
-// 复验，出错由调用方决定降级形态）。
+// NewReconcile constructs the reconciliation gate (rules pass
+// ValidateReconcileRules first; rechecked here defensively, with the
+// caller deciding the degradation form on error).
 func NewReconcile(rules []ReconcileRule) (*ReconcileGate, error) {
 	if err := ValidateReconcileRules(rules); err != nil {
 		return nil, err
@@ -205,13 +223,15 @@ func NewReconcile(rules []ReconcileRule) (*ReconcileGate, error) {
 	return g, nil
 }
 
-// SetNow 注入时钟（测试用）。
+// SetNow injects the clock (for tests).
 func (g *ReconcileGate) SetNow(now func() int64) { g.now = now }
 
-// SkippedNoKey 流水侧取不到键的累计计数（键形态与行像不匹配的配置错误信号）。
+// SkippedNoKey cumulative count of ledger-side entries whose key could not
+// be resolved (a signal of key-spec/row-image configuration mismatch).
 func (g *ReconcileGate) SkippedNoKey() int64 { return g.skippedNoKey }
 
-// PendingCount 当前在窗条目数（全部规则 debits + credits）。
+// PendingCount the current in-window entry count (debits + credits across
+// all rules).
 func (g *ReconcileGate) PendingCount() int {
 	n := 0
 	for _, p := range g.pending {
@@ -220,8 +240,8 @@ func (g *ReconcileGate) PendingCount() int {
 	return n
 }
 
-// Evaluate 消费一个变更事件：先销到期，再按角色入窗/销账。非订阅表零开销
-// 直通。
+// Evaluate consumes one change event: settle expired entries first, then
+// window/settle by role. Non-subscribed tables pass through at zero cost.
 func (g *ReconcileGate) Evaluate(ev *connector.ChangeEvent) []Hit {
 	table := ev.Database + "." + ev.Table
 	nowMs := g.now()
@@ -238,12 +258,15 @@ func (g *ReconcileGate) Evaluate(ev *connector.ChangeEvent) []Hit {
 	return nil
 }
 
-// Sweep 周期销账（runner 位点 tick 同频调用）：超窗未销道具变更产出命中；
-// 超窗 credit 静默清。
+// Sweep periodic settlement (called at the same frequency as the runner
+// position tick): item changes unsettled beyond the window produce hits;
+// credits beyond the window are silently cleared.
 func (g *ReconcileGate) Sweep(nowMs int64) []Hit { return g.sweep(nowMs) }
 
-// sweep 全窗到期销账 + 队列/序表惰性回收。map 遍历序不定，命中出函数前
-// 统一排序保证确定性。
+// sweep settles expired entries across the whole window and lazily
+// reclaims queues / the order list. Map traversal order is unspecified, so
+// hits are sorted uniformly before leaving the function to guarantee
+// determinism.
 func (g *ReconcileGate) sweep(nowMs int64) []Hit {
 	var hits []Hit
 	for pk, q := range g.queues {
@@ -275,9 +298,12 @@ func (g *ReconcileGate) sweep(nowMs int64) []Hit {
 	return hits
 }
 
-// onItem 道具侧：豁免直通；同键已挂窗 credit 先销（流水先到的双向时序，
-// 否则 debit 会在 credit 之上超窗误报）；取不到键按哨兵入窗（永不匹配，
-// 超窗即告警——NULL trace id 本身就是可疑形态）；容量驱逐命中一并返回。
+// onItem item side: exempt entries pass through; an already-windowed
+// credit with the same key is settled first (bidirectional ledger-first
+// ordering — otherwise the debit would falsely alert by expiring over the
+// credit); an unresolvable key enters the window as the sentinel (never
+// matches, alerts on expiry — a NULL trace id is itself suspicious);
+// capacity eviction hits, if any, are returned together.
 func (g *ReconcileGate) onItem(idx int, ev *connector.ChangeEvent, nowMs int64) []Hit {
 	rule := g.rules[idx]
 	key, keyOK := extractKey(rowImage(ev), rule.ItemKey)
@@ -299,9 +325,11 @@ func (g *ReconcileGate) onItem(idx int, ev *connector.ChangeEvent, nowMs int64) 
 	return g.enqueue(entry{ruleIdx: idx, key: key, tsMs: maxInt64(ev.TsUnixMs, nowMs), kind: kindDebit, ev: *ev})
 }
 
-// onLedger 流水侧：优先销最早同键 debit（双向窗口），无待销则挂窗 credit
-// （流水先于道具变更到达的时序）。取不到键跳过并计数（无法定位销账对象，
-// 通常是 itemKey/ledgerKey 规格配错）。
+// onLedger ledger side: settle the earliest same-key debit first
+// (bidirectional window), or window a credit if nothing is pending (the
+// ledger-before-item-change ordering). An unresolvable key is skipped and
+// counted (cannot locate the settlement target; usually itemKey/ledgerKey
+// specs are misconfigured).
 func (g *ReconcileGate) onLedger(idx int, ev *connector.ChangeEvent, nowMs int64) {
 	key, ok := extractKey(rowImage(ev), g.rules[idx].LedgerKey)
 	if !ok {
@@ -320,8 +348,10 @@ func (g *ReconcileGate) onLedger(idx int, ev *connector.ChangeEvent, nowMs int64
 	g.enqueue(entry{ruleIdx: idx, key: key, tsMs: maxInt64(ev.TsUnixMs, nowMs), kind: kindCredit, ev: *ev})
 }
 
-// enqueue 入窗 + 逐规则容量驱逐：超 cap 时按入窗 FIFO 驱逐该规则最老条目
-// ——debit 驱逐产出命中（宁误报不漏报），credit 静默清。
+// enqueue windows the entry and performs per-rule capacity eviction: when
+// over cap, the rule's oldest entries are evicted in in-window FIFO order
+// — debit evictions produce hits (prefers false positives over missed
+// reports), credits are silently cleared.
 func (g *ReconcileGate) enqueue(e entry) []Hit {
 	pk := pairKey{ruleIdx: e.ruleIdx, key: e.key}
 	q := g.queues[pk]
@@ -342,9 +372,10 @@ func (g *ReconcileGate) enqueue(e entry) []Hit {
 	for g.pending[e.ruleIdx] > cap {
 		front, fq := g.liveFront(e.ruleIdx)
 		if fq == nil {
-			break // 防御：计数与队列失配时不空转
+			break // defensive: no spinning when count and queues disagree
 		}
-		// 驱逐该队列里更老的一侧（ts 相同优先 debit：先告警后静默）
+		// evict the older side of that queue (on equal ts, prefer debit:
+		// alert first, then silent clearing)
 		if len(fq.debits) > 0 && (len(fq.credits) == 0 || fq.debits[0].tsMs <= fq.credits[0].tsMs) {
 			hits = append(hits, g.hitFor(fq.debits[0], evictDetail(g.rules[e.ruleIdx])))
 			fq.debits = fq.debits[1:]
@@ -359,7 +390,8 @@ func (g *ReconcileGate) enqueue(e entry) []Hit {
 	return hits
 }
 
-// liveFront 规则序表队首的存活队列（惰性跳过已清空键）。
+// liveFront the live queue at the head of a rule's order list (empty keys
+// skipped lazily).
 func (g *ReconcileGate) liveFront(ruleIdx int) (pairKey, *pairQueue) {
 	ord := g.order[ruleIdx]
 	for len(ord) > 0 {
@@ -382,7 +414,7 @@ func (g *ReconcileGate) hitFor(e entry, detail string) Hit {
 	}
 	key := e.key
 	if key == missingKeySentinel {
-		key = "" // 键缺失告警：空键即信号本体
+		key = "" // key-missing alert: the empty key is the signal itself
 	}
 	return Hit{
 		Rule:     RuleReconcileMissingLedger,
@@ -402,8 +434,8 @@ func evictDetail(rule ReconcileRule) string {
 	return fmt.Sprintf("pending cap %d exceeded, evicted oldest unmatched item", rule.cap())
 }
 
-// sortHitOrder 命中确定性排序：事件 ts → 表 → 键 → GTID；键全等的命中
-// 保持评估序（稳定排序）。
+// sortHitOrder deterministic hit ordering: event ts → table → key → GTID;
+// hits with fully equal keys keep evaluation order (stable sort).
 func sortHitOrder(hits []Hit) {
 	sort.SliceStable(hits, func(i, j int) bool {
 		a, b := hits[i], hits[j]
@@ -420,8 +452,9 @@ func sortHitOrder(hits []Hit) {
 	})
 }
 
-// rowImage 键提取行像：insert/update 取后像，delete 取前像（C1 UPDATE 为
-// 前像+后像成对的双行像）。
+// rowImage the row image used for key extraction: after-image for
+// insert/update, before-image for delete (C1 UPDATE is a paired pair of
+// before/after row images).
 func rowImage(ev *connector.ChangeEvent) map[string]json.RawMessage {
 	if ev.Operation == connector.OpDelete {
 		return ev.Before
@@ -429,8 +462,10 @@ func rowImage(ev *connector.ChangeEvent) map[string]json.RawMessage {
 	return ev.After
 }
 
-// extractKey 行像键取值：行像为契约 map（ColumnsMapped=false 时键为十进制
-// 位置下标 "0","1",…；列名映射后为列名）。取不到返回 ("", false)。
+// extractKey row-image key lookup: the row image is a contract map (with
+// ColumnsMapped=false the keys are decimal positional indices "0","1",…;
+// after column mapping they are column names). Returns ("", false) when
+// unresolvable.
 func extractKey(img map[string]json.RawMessage, spec string) (string, bool) {
 	if len(img) == 0 || spec == "" {
 		return "", false
@@ -442,8 +477,10 @@ func extractKey(img map[string]json.RawMessage, spec string) (string, bool) {
 	return keyValue(raw)
 }
 
-// keyValue 键值字符串化（两侧规则各自提取后必须可比）：字符串原样；数值走
-// json.Number 原文（避免浮点重排）；null 不可作键；对象/数组取紧凑 JSON。
+// keyValue key-value stringification (values extracted from both sides'
+// rules must be comparable): strings verbatim; numbers as the
+// json.Number literal (avoids float reshuffling); null cannot be a key;
+// objects/arrays as compact JSON.
 func keyValue(raw json.RawMessage) (string, bool) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -479,8 +516,8 @@ func maxInt64(a, b int64) int64 {
 	return b
 }
 
-// isQualifiedTable "库.表" 形态校验（与 ChangeEvent.Database+"."+Table
-// 路由键同构：两段非空）。
+// isQualifiedTable validates the "db.table" form (isomorphic with the
+// ChangeEvent.Database+"."+Table routing key: two non-empty segments).
 func isQualifiedTable(t string) bool {
 	db, table, ok := strings.Cut(t, ".")
 	return ok && db != "" && table != "" && !strings.Contains(table, ".")

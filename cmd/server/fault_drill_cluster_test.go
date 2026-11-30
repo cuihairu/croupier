@@ -1,25 +1,30 @@
-// ARCH-005 集群故障钻机：双实例注入四类集群故障，逐例记录 拒绝 / 摘流 /
-// 恢复 / 副作用次数。
+// ARCH-005 cluster fault drill: inject four classes of cluster fault into a two-instance setup,
+// recording rejection / draining / recovery / side-effect counts for each case.
 //
-//  1. 协调库断连：miniredis SetError 令全部协调命令失败 → 续租连续失败
-//     跨过 TTL 窗口 → 就绪面租约不可用 → /readyz 503（摘流）；转发解析
-//     owner 失败（拒绝）；协调库恢复后实例以同 ID 重加入（重连）→ 就绪
-//     面恢复 → /readyz 200 且转发恢复（恢复）。
-//  2. 互联占端口：预占实例互联端口 → 该实例互联监听绑定失败 → 半加入态
-//     就绪面 interconnect=false → /readyz 503（摘流）；对端解析到该实例
-//     的 owner 行并拨号被拒（拒绝，副作用 0 次）；端口释放后以同 ID
-//     重启 → 互联绑定成功 → /readyz 200（恢复）。
-//  3. owner 退出：owner 实例 Stop/Resign → 对端发现目录不再含 owner →
-//     解析无存活 owner → ErrNoRoute（拒绝，副作用不增长）；owner 以同 ID
-//     重启并重新 Claim → 对端重发现 → 转发成功（恢复，副作用恢复增长）。
-//  4. 旧 epoch：owner 侧 ServeForwardHandler 收到 CallerEpoch 与本实例
-//     当前 epoch 不一致 → NotOwner 拒绝且本地执行不增长（副作用 0 次）；
-//     携带正确 epoch 的帧 → 本地执行（恢复，副作用增长）。
+//  1. Coordination store disconnect: miniredis SetError makes all coordination commands fail ->
+//     consecutive lease renewals fail past the TTL window -> readiness lease unavailable ->
+//     /readyz 503 (draining); forwarding fails to resolve the owner (rejection); after the store
+//     recovers the instances rejoin with the same IDs (reconnect) -> readiness recovers ->
+//     /readyz 200 and forwarding resumes (recovery).
+//  2. Interconnect port occupied: pre-occupy an instance's interconnect port -> that instance's
+//     interconnect listener fails to bind -> half-joined state with readiness interconnect=false
+//     -> /readyz 503 (draining); the peer resolves the instance's owner row and its dial is
+//     refused (rejection, 0 side effects); after the port is released, restart with the same ID
+//     -> interconnect binds successfully -> /readyz 200 (recovery).
+//  3. Owner exit: the owner instance Stop/Resign -> the peer's discovered directory no longer
+//     contains an owner -> resolution finds no live owner -> ErrNoRoute (rejection, side effects
+//     do not grow); the owner restarts with the same ID and Claims again -> the peer rediscovers
+//     it -> forwarding succeeds (recovery, side effects grow again).
+//  4. Stale epoch: the owner-side ServeForwardHandler receives a CallerEpoch that differs from
+//     this instance's current epoch -> NotOwner rejection with no increase in local execution
+//     (0 side effects); a frame carrying the correct epoch -> local execution (recovery, side
+//     effects grow).
 //
-// 边界诚实：本钻机在真实 startCluster 装配下运行（成员注册/续租/发现/
-// 互联 TCP 监听/转发 handler 均为生产代码），Agent 会话层以
-// fakeLocalDispatcher 计数——本钻机只断言平台收敛行为（拒绝/摘流/恢复/
-// 副作用次数），不断言游戏 exactly-once（与 ARCH-018 同边界）。
+// Boundary honesty: this drill runs against the real startCluster assembly (member registration,
+// lease renewal, discovery, interconnect TCP listener and forwarding handler are all production
+// code), with the Agent session layer counted by fakeLocalDispatcher -- the drill only asserts
+// platform convergence behavior (rejection / draining / recovery / side-effect counts), not game
+// exactly-once (same boundary as ARCH-018).
 package main
 
 import (
@@ -41,7 +46,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// drillClusterInst 是 startCluster 启动的一个集群实例句柄（幂等停止）。
+// drillClusterInst is a handle for a cluster instance started by startCluster (idempotent stop).
 type drillClusterInst struct {
 	id     string
 	addr   string
@@ -54,16 +59,18 @@ type drillClusterInst struct {
 	stopOnce sync.Once
 }
 
-// stop 幂等停止：取消循环 + 成员 Resign + 关互联监听。可安全多次调用。
+// stop is an idempotent shutdown: cancel the loop + member Resign + close the interconnect
+// listener. Safe to call multiple times.
 func (d *drillClusterInst) stop() {
 	if d == nil {
 		return
 	}
 	d.stopOnce.Do(func() {
-		// 先 Resign 再取消循环：Resign 需协调面客户端仍在（生产 root.go 的
-		// 停机顺序是先 clusterLifecycle.Stop 再 rootCancel，此处保持一致），
-		// 否则 Redis 客户端被 ctx.Done goroutine 提前关闭，成员 key 残留，
-		// 对端发现目录仍含本实例（owner 退出用例 stale peer）。
+		// Resign before cancelling the loop: Resign needs the coordination client to still be
+		// alive (production root.go shuts down in the order clusterLifecycle.Stop then rootCancel;
+		// keep that here), otherwise the Redis client is closed early by the ctx.Done goroutine,
+		// the member key lingers, and the peer's discovered directory still contains this instance
+		// (a stale peer in the owner-exit case).
 		if d.lc != nil {
 			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -76,7 +83,7 @@ func (d *drillClusterInst) stop() {
 	})
 }
 
-// drillClusterSvcCtx 构造可承载协调面 + readyz 的完整服务上下文。
+// drillClusterSvcCtx builds a full service context that can carry the coordination layer + readyz.
 func drillClusterSvcCtx(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	sc := newClusterSvcCtx(t)
@@ -84,9 +91,10 @@ func drillClusterSvcCtx(t *testing.T) *svc.ServiceContext {
 	return sc
 }
 
-// startDrillClusterAt 在指定 advertise 地址启动一个 redis 协调面的集群实例。
-// fake 非 nil 时该实例的 owner 侧本地执行用计数替身（仅该实例生效——
-// 注入点在 startCluster 同步段读取并随即清除，不泄漏到后续实例）。
+// startDrillClusterAt starts a cluster instance with a Redis coordination layer at the given
+// advertise address. When fake is non-nil, this instance's owner-side local execution uses a
+// counting stand-in (only for this instance -- the injection point is read and immediately
+// cleared in the synchronous section of startCluster, so it does not leak to later instances).
 func startDrillClusterAt(t *testing.T, mr *miniredis.Miniredis, id, addr string, fake *fakeLocalDispatcher) *drillClusterInst {
 	t.Helper()
 	sc := drillClusterSvcCtx(t)
@@ -161,14 +169,15 @@ func waitPeerGone(t *testing.T, inst *drillClusterInst, peerID string) {
 	t.Fatalf("peer %s still present in %s peers after exit", peerID, inst.id)
 }
 
-// handshakedDrillCtx 构造已完成互联 hello 握手的上下文（ARCH-003 门禁）。
+// handshakedDrillCtx builds a context that has completed the interconnect hello handshake
+// (ARCH-003 gate).
 func handshakedDrillCtx() context.Context {
 	ctx := internaltcp.WithConnectionSession(context.Background(), internaltcp.NewConnectionSession())
 	internaltcp.ConnectionSessionFromContext(ctx).Set(internaltcp.ConnectionHandshakeKey, true)
 	return ctx
 }
 
-// --- 故障 1：协调库断连 → 租约摘流 → 重连恢复 ---
+// --- Fault 1: coordination store disconnect -> lease draining -> reconnect recovery ---
 
 func TestDrillCluster_CoordinationDisconnect_DrainRecover(t *testing.T) {
 	mr := miniredis.RunT(t)
@@ -176,14 +185,15 @@ func TestDrillCluster_CoordinationDisconnect_DrainRecover(t *testing.T) {
 	a := startDrillClusterAt(t, mr, "inst-coord-a", freeDrillAddr(t), fake)
 	b := startDrillClusterAt(t, mr, "inst-coord-b", freeDrillAddr(t), nil)
 
-	// 基线：两实例就绪面全绿。
+	// Baseline: both instances are fully ready.
 	require.Equal(t, "ok", readyStatus(t, a.svcCtx))
 	require.Equal(t, "ok", readyStatus(t, b.svcCtx))
 
-	// 注入：协调库命令全部失败（模拟协调库断连）。
+	// Inject: all coordination commands fail (simulating a coordination store disconnect).
 	mr.SetError("LOADING coordination store down")
 
-	// 摘流：续租连续失败跨过 TTL 窗口 → 租约不可用 → 两实例 not_ready。
+	// Draining: consecutive lease renewal failures cross the TTL window -> lease unavailable ->
+	// both instances not_ready.
 	require.Eventually(t, func() bool {
 		return !a.svcCtx.ClusterReadiness.Snapshot().LeaseHealthy &&
 			!b.svcCtx.ClusterReadiness.Snapshot().LeaseHealthy
@@ -192,13 +202,15 @@ func TestDrillCluster_CoordinationDisconnect_DrainRecover(t *testing.T) {
 	require.Equal(t, "not_ready", readyStatus(t, a.svcCtx), "coord-down instance A must be drained")
 	require.Equal(t, "not_ready", readyStatus(t, b.svcCtx), "coord-down instance B must be drained")
 
-	// 拒绝：协调面不可达 → 转发解析 owner 失败（请求被拒，非路由成功）。
+	// Rejection: the coordination layer is unreachable -> forwarding fails to resolve the owner
+	// (the request is rejected, not successfully routed).
 	_, err := a.lc.Mesh().Forward(context.Background(), "any-agent", &cluster.ForwardedInvoke{FunctionID: "demo.fn"})
 	require.Error(t, err, "forward must be rejected while coordination is down")
 
-	// 恢复：协调库恢复但租约已过期——Redis 成员 key 已 TTL 失效，续租
-	// 返回 lease lost，运行期不会自动重新注册。诚实记录：唯一恢复路径是
-	// 以同 ID 重启（重连 → 重新注册拿新 epoch）。
+	// Recovery: the store recovers but the lease has expired -- the Redis member key has TTL'd
+	// out, renewal returns lease lost, and runtime does not automatically re-register. Recorded
+	// honestly: the only recovery path is a restart with the same ID (reconnect -> re-register
+	// with a new epoch).
 	mr.SetError("")
 	a.stop()
 	b.stop()
@@ -207,7 +219,8 @@ func TestDrillCluster_CoordinationDisconnect_DrainRecover(t *testing.T) {
 	require.Equal(t, "ok", readyStatus(t, a2.svcCtx), "reconnected instance A must be ready")
 	require.Equal(t, "ok", readyStatus(t, b2.svcCtx), "reconnected instance B must be ready")
 
-	// 转发恢复：owner 重连接并重新 Claim → 对端重发现 → 成功，副作用增长。
+	// Forwarding recovery: the owner reconnects and Claims again -> the peer rediscovers it ->
+	// success, side effects grow.
 	require.NoError(t, a2.svcCtx.Cluster.Resolver.ClaimOwner(
 		context.Background(), "agent-recover", "demo", "prod", a2.id, a2.lc.Epoch(), nil))
 	waitForPeer(t, b2, a2.id)
@@ -219,7 +232,7 @@ func TestDrillCluster_CoordinationDisconnect_DrainRecover(t *testing.T) {
 	require.Len(t, fake.invokeAgentIDs, 1, "forward must resume after reconnect")
 }
 
-// --- 故障 2：互联占端口 → 半加入态摘流 → 恢复 ---
+// --- Fault 2: interconnect port occupied -> half-joined draining -> recovery ---
 
 func TestDrillCluster_InterconnectPortOccupied_DrainRecover(t *testing.T) {
 	mr := miniredis.RunT(t)
@@ -231,7 +244,8 @@ func TestDrillCluster_InterconnectPortOccupied_DrainRecover(t *testing.T) {
 	a := startDrillClusterAt(t, mr, "inst-ic-a", occupied, fake)
 	b := startDrillClusterAt(t, mr, "inst-ic-b", freeDrillAddr(t), nil)
 
-	// 摘流：A 的互联端口被占 → 监听绑定失败 → 半加入态（已加入但互联不可用）。
+	// Draining: A's interconnect port is occupied -> the listener fails to bind -> half-joined
+	// state (joined but interconnect unavailable).
 	require.NotNil(t, a.lc, "member still registers even when interconnect port occupied")
 	require.Nil(t, a.srv, "interconnect listener must fail to bind on occupied port")
 	snap := a.svcCtx.ClusterReadiness.Snapshot()
@@ -241,8 +255,9 @@ func TestDrillCluster_InterconnectPortOccupied_DrainRecover(t *testing.T) {
 	require.Equal(t, "not_ready", readyStatus(t, a.svcCtx), "port-occupied instance A must be drained")
 	require.Equal(t, "ok", readyStatus(t, b.svcCtx), "healthy instance B unaffected")
 
-	// 拒绝：对端 B 解析到 A 的 owner 行，拨号 A 的互联地址——A 监听从未
-	// 绑定（端口被占），释放占位后拨号被拒；副作用不得发生。
+	// Rejection: the peer B resolves A's owner row and dials A's interconnect address -- A's
+	// listener never bound (the port was occupied); after the occupation is released the dial is
+	// refused; no side effects may occur.
 	require.NoError(t, a.svcCtx.Cluster.Resolver.ClaimOwner(
 		context.Background(), "agent-ic", "demo", "prod", a.id, a.lc.Epoch(), nil))
 	waitForPeer(t, b, a.id)
@@ -253,7 +268,8 @@ func TestDrillCluster_InterconnectPortOccupied_DrainRecover(t *testing.T) {
 	require.Error(t, err, "forward to drained owner must be rejected")
 	require.Empty(t, fake.invokeAgentIDs, "drained owner must not execute side effects")
 
-	// 恢复：端口释放后以同 ID 重启 → 互联监听绑定成功 → readyz ok。
+	// Recovery: after the port is released, restart with the same ID -> the interconnect listener
+	// binds successfully -> readyz ok.
 	a.stop()
 	a2 := startDrillClusterAt(t, mr, "inst-ic-a", occupied, fake)
 	require.NotNil(t, a2.srv, "restart on freed port must bind interconnect")
@@ -261,7 +277,7 @@ func TestDrillCluster_InterconnectPortOccupied_DrainRecover(t *testing.T) {
 	require.Equal(t, "ok", readyStatus(t, a2.svcCtx), "restarted instance must be ready")
 }
 
-// --- 故障 3：owner 退出 → 无路由拒绝 → 重连恢复 ---
+// --- Fault 3: owner exit -> no-route rejection -> reconnect recovery ---
 
 func TestDrillCluster_OwnerExit_NoRouteThenRecover(t *testing.T) {
 	mr := miniredis.RunT(t)
@@ -273,7 +289,8 @@ func TestDrillCluster_OwnerExit_NoRouteThenRecover(t *testing.T) {
 		context.Background(), "agent-own", "demo", "prod", a.id, a.lc.Epoch(), nil))
 	waitForPeer(t, b, a.id)
 
-	// 基线：owner 存活时转发成功，owner 侧本地执行 1 次。
+	// Baseline: forwarding succeeds while the owner is alive, with one local execution on the
+	// owner side.
 	res, err := b.svcCtx.Cluster.Mesh.Forward(context.Background(), "agent-own", &cluster.ForwardedInvoke{
 		FunctionID: "demo.fn", Payload: []byte(`{}`),
 	})
@@ -281,18 +298,19 @@ func TestDrillCluster_OwnerExit_NoRouteThenRecover(t *testing.T) {
 	require.True(t, res.OK)
 	require.Len(t, fake.invokeAgentIDs, 1, "owner-side invoke must execute once")
 
-	// owner 退出：Stop 内 Resign 清掉成员记录。
+	// Owner exit: Resign inside Stop clears the member record.
 	a.stop()
 	waitPeerGone(t, b, a.id)
 
-	// 拒绝：目录无存活 owner → ErrNoRoute；副作用计数不增长。
+	// Rejection: no live owner in the directory -> ErrNoRoute; the side-effect count does not grow.
 	_, err = b.svcCtx.Cluster.Mesh.Forward(context.Background(), "agent-own", &cluster.ForwardedInvoke{
 		FunctionID: "demo.fn", Payload: []byte(`{}`),
 	})
 	require.ErrorIs(t, err, cluster.ErrNoRoute, "forward after owner exit must be no-route")
 	require.Len(t, fake.invokeAgentIDs, 1, "no side effect while owner is dead")
 
-	// 恢复：owner 以同 ID 重启（epoch 递增）并重新 Claim → 对端重发现 → 成功。
+	// Recovery: the owner restarts with the same ID (epoch increments) and Claims again -> the
+	// peer rediscovers it -> success.
 	a2 := startDrillClusterAt(t, mr, "inst-own-a", freeDrillAddr(t), fake)
 	require.NoError(t, a2.svcCtx.Cluster.Resolver.ClaimOwner(
 		context.Background(), "agent-own", "demo", "prod", a2.id, a2.lc.Epoch(), nil))
@@ -305,7 +323,7 @@ func TestDrillCluster_OwnerExit_NoRouteThenRecover(t *testing.T) {
 	require.Len(t, fake.invokeAgentIDs, 2, "owner-side invoke must resume after reconnect")
 }
 
-// --- 故障 4：旧 epoch → fencing 拒绝（副作用 0）→ 恢复 ---
+// --- Fault 4: stale epoch -> fencing rejection (0 side effects) -> recovery ---
 
 func TestDrillCluster_StaleEpoch_FencingRejectsThenRecovers(t *testing.T) {
 	mr := miniredis.RunT(t)
@@ -315,8 +333,8 @@ func TestDrillCluster_StaleEpoch_FencingRejectsThenRecovers(t *testing.T) {
 	handler := newInterconnectHandler(a.lc, localInvoker{dispatcher: fake})
 	current := a.lc.Epoch()
 
-	// 旧 epoch（僵尸 owner 视角）：CallerEpoch 落后本实例 → NotOwner 拒绝，
-	// 且本地执行（副作用）不得发生。
+	// Stale epoch (from a zombie owner's perspective): CallerEpoch lags this instance -> NotOwner
+	// rejection, and no local execution (side effect) may occur.
 	staleBody, err := json.Marshal(cluster.ForwardedInvoke{
 		Forwarded: true, CallerEpoch: current - 1,
 		AgentID: "agent-stale", FunctionID: "demo.fn", Payload: []byte(`{}`),
@@ -330,7 +348,7 @@ func TestDrillCluster_StaleEpoch_FencingRejectsThenRecovers(t *testing.T) {
 	require.False(t, staleRes.OK)
 	require.Empty(t, fake.invokeAgentIDs, "fenced request must not reach local invoke")
 
-	// 恢复：携带正确 epoch → 本地执行成功，副作用计数增长。
+	// Recovery: the correct epoch is carried -> local execution succeeds, side-effect count grows.
 	okBody, err := json.Marshal(cluster.ForwardedInvoke{
 		Forwarded: true, CallerEpoch: current,
 		AgentID: "agent-stale", FunctionID: "demo.fn", Payload: []byte(`{}`),

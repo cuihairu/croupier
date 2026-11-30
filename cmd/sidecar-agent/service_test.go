@@ -15,8 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeService 是 service.Service 的最小假实现，只记录 Stop 调用。
-// platform/status/statusErr 可注入，驱动 runServiceStatus 的三态与平台分支。
+// fakeService is a minimal fake implementation of service.Service that only records Stop calls.
+// platform/status/statusErr are injectable and drive runServiceStatus's three states and platform
+// branches.
 type fakeService struct {
 	stopped   chan struct{}
 	platform  string
@@ -55,10 +56,10 @@ func (f *fakeService) Status() (service.Status, error) {
 	return f.status, nil
 }
 
-// saveServiceGlobals 还原测试触碰的全局状态。service 四个 run 变更命令的
-// 第一行都会经 cmd.Flags().GetString 把 name/display-name/description/
-// config-dir 回写进全局（fake cmd 无旗标时返回空串），故这里必须覆盖全部
-// 五个全局，否则 -count>1 的下一轮会被跨轮污染。
+// saveServiceGlobals restores the globals touched by tests. The first line of each of service's four
+// run-mutation commands writes name/display-name/description/config-dir back into globals via
+// cmd.Flags().GetString (returning the empty string when a fake cmd has no flags), so all five globals
+// must be restored here, or the next round with -count>1 would be polluted cross-round.
 func saveServiceGlobals(t *testing.T) {
 	t.Helper()
 	oldCfgFile := cfgFile
@@ -84,9 +85,9 @@ func waitStopped(t *testing.T, ch chan struct{}) {
 	}
 }
 
-// stubRunAgentFunc 注入不读全局的 runAgent 替身：Start 的后台 goroutine
-// 与 saveServiceGlobals 的 cleanup 并发，替身根除二者对全局 cfgFile 的
-// 数据竞争。err 为替身的返回值（nil = 启动成功路径）。
+// stubRunAgentFunc injects a runAgent stand-in that does not read globals: Start's background
+// goroutine runs concurrently with saveServiceGlobals' cleanup, and the stand-in eliminates their
+// data race on the global cfgFile. err is the stand-in's return value (nil = successful startup path).
 func stubRunAgentFunc(t *testing.T, err error) {
 	t.Helper()
 	old := runAgentFunc
@@ -94,7 +95,8 @@ func stubRunAgentFunc(t *testing.T, err error) {
 	t.Cleanup(func() { runAgentFunc = old })
 }
 
-// Start 的 runAgent 失败分支：替身返回错误 → goroutine 内调 svc.Stop。
+// Start's runAgent failure branch: the stand-in returns an error -> svc.Stop is called inside the
+// goroutine.
 func TestAgentServiceStart_RunAgentFailure(t *testing.T) {
 	stubRunAgentFunc(t, assert.AnError)
 
@@ -103,15 +105,16 @@ func TestAgentServiceStart_RunAgentFailure(t *testing.T) {
 	require.NoError(t, svc.Start(fake))
 	waitStopped(t, fake.stopped)
 
-	// Stop 方法：取消 ctx 并记录日志。runner 已以错误退出，Stop 必须把该
-	// 错误如实报告给服务管理器（AUD-004），而非伪装成干净停机。
+	// Stop method: cancels ctx and logs. The runner already exited with an error, so Stop must
+	// report that error truthfully to the service manager (AUD-004), not disguise it as a clean
+	// shutdown.
 	err := svc.Stop(fake)
 	require.ErrorIs(t, err, assert.AnError)
 	require.ErrorContains(t, err, "agent runner 以错误退出")
 }
 
-// Start 的 ctx 取消分支：runAgentFunc 替身走成功路径，取消 ctx 后
-// ctx.Done goroutine 触发 svc.Stop。
+// Start's ctx cancellation branch: the runAgentFunc stand-in takes the success path; after ctx is
+// cancelled, the ctx.Done goroutine triggers svc.Stop.
 func TestAgentServiceStart_ContextCancel(t *testing.T) {
 	stubRunAgentFunc(t, nil)
 
@@ -120,11 +123,12 @@ func TestAgentServiceStart_ContextCancel(t *testing.T) {
 	require.NoError(t, svc.Start(fake))
 	svc.cancel()
 	waitStopped(t, fake.stopped)
-	// ctx.Done 分支的 svc.Stop() 是 fakeService 即时报（不等 done）；Start.func1
-	// 成功路径在 close(done) 之前还写「服务已启动」到 stdout。若用例在
-	// waitStopped 后即返回，Start.func1 残段会在下一用例换装 os.Stdout 时
-	// 继续写 stdout（-race 实证 2026-11-12，shuffle 下 TestPrintVersionInfo
-	// 的 captureAgentStdout 与残段读 os.Stdout 竞争）。等 done 收口。
+	// svc.Stop() on the ctx.Done branch is reported immediately by fakeService (it does not wait
+	// for done); Start.func1's success path still writes "service started" to stdout before
+	// close(done). If the test returns right after waitStopped, the tail of Start.func1 keeps
+	// writing stdout when the next test swaps in a new os.Stdout (proven by -race on 2026-11-12:
+	// under shuffle, TestPrintVersionInfo's captureAgentStdout races with the tail reading
+	// os.Stdout). Wait for done to converge.
 	select {
 	case <-svc.done:
 	case <-time.After(5 * time.Second):
@@ -132,7 +136,8 @@ func TestAgentServiceStart_ContextCancel(t *testing.T) {
 	}
 }
 
-// writeAgentConfigForStart 播种一份能真正起监听的 agent 配置（空上游地址）。
+// writeAgentConfigForStart seeds an agent config that can actually start a listener (empty
+// upstream address).
 func writeAgentConfigForStart(t *testing.T, dir, port string) string {
 	t.Helper()
 	path := filepath.Join(dir, "agent.yaml")
@@ -148,7 +153,8 @@ agent:
 	return path
 }
 
-// Start 的 runAgent 成功分支：网关监听就绪后打「服务已启动」，SIGTERM 收口。
+// Start's runAgent success branch: print "service started" once the gateway listener is ready,
+// then converge on SIGTERM.
 func TestAgentServiceStart_RunAgentSuccess(t *testing.T) {
 	saveServiceGlobals(t)
 	cfgFile = writeAgentConfigForStart(t, t.TempDir(), "18932")
@@ -157,7 +163,7 @@ func TestAgentServiceStart_RunAgentSuccess(t *testing.T) {
 	fake := newFakeService()
 	require.NoError(t, svc.Start(fake))
 
-	// 监听就绪 → runAgent 已进入信号等待（即成功分支）
+	// Listener ready -> runAgent has entered signal wait (the success branch).
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		conn, err := net.DialTimeout("tcp", "127.0.0.1:18932", 200*time.Millisecond)
@@ -172,7 +178,8 @@ func TestAgentServiceStart_RunAgentSuccess(t *testing.T) {
 	}
 
 	require.NoError(t, syscall.Kill(syscall.Getpid(), syscall.SIGTERM))
-	// 服务管理器语义：Stop 由管理器调用 → cancel ctx → ctx.Done goroutine 触发 svc.Stop
+	// Service manager semantics: Stop is called by the manager -> cancel ctx -> the ctx.Done
+	// goroutine triggers svc.Stop.
 	require.NoError(t, svc.Stop(fake))
 	waitStopped(t, fake.stopped)
 }
@@ -182,13 +189,13 @@ func TestCreateService_ConfigPathVariants(t *testing.T) {
 	oldArgs := os.Args
 	t.Cleanup(func() { serviceConfigDir = oldDir; os.Args = oldArgs })
 
-	// 相对路径 + os.Args 带 --config → getFlagValue 命中覆盖
+	// Relative path + os.Args carries --config -> getFlagValue hits the override.
 	serviceConfigDir = "relative-etc"
 	os.Args = []string{"prog", "--config", "/abs/from/flag.yaml"}
 	_, err := createService()
 	require.NoError(t, err)
 
-	// config-dir 为空 → defaultConfigDir 兜底
+	// config-dir empty -> defaultConfigDir fallback.
 	serviceConfigDir = ""
 	os.Args = []string{"prog"}
 	_, err = createService()
@@ -198,11 +205,11 @@ func TestCreateService_ConfigPathVariants(t *testing.T) {
 func TestCreateService(t *testing.T) {
 	svc, err := createService()
 	require.NoError(t, err)
-	// kardianos String() 语义：有 DisplayName 时返回 DisplayName
+	// kardianos String() semantics: returns DisplayName when DisplayName is set.
 	assert.Equal(t, serviceDisplayName, svc.String())
 	assert.NotEmpty(t, svc.Platform())
 
-	// 空配置名 → service.New 拒绝
+	// Empty config name -> service.New rejects.
 	oldName := serviceName
 	serviceName = ""
 	_, err = createService()
@@ -237,7 +244,7 @@ func TestGetFlagValue(t *testing.T) {
 func TestRunServiceRun_MissingConfig(t *testing.T) {
 	saveServiceGlobals(t)
 	oldDir := serviceConfigDir
-	serviceConfigDir = t.TempDir() // 目录内无 agent.yaml
+	serviceConfigDir = t.TempDir() // the directory has no agent.yaml inside
 	t.Cleanup(func() { serviceConfigDir = oldDir })
 
 	err := runServiceRun(nil, nil)
@@ -245,14 +252,14 @@ func TestRunServiceRun_MissingConfig(t *testing.T) {
 }
 
 func TestDefaultConfigDir(t *testing.T) {
-	// 1. 环境变量优先
+	// 1. Environment variable takes priority.
 	t.Setenv("CROUPIER_CONFIG_DIR", "/from/env")
 	assert.Equal(t, "/from/env", defaultConfigDir())
 
 	os.Unsetenv("CROUPIER_CONFIG_DIR")
 	t.Cleanup(func() { _ = os.Setenv("CROUPIER_CONFIG_DIR", "") })
 
-	// 2. 可执行文件同级的 etc 目录存在则用之
+	// 2. Use the etc directory next to the executable when it exists.
 	execPath, err := os.Executable()
 	require.NoError(t, err)
 	etcDir := filepath.Join(filepath.Dir(execPath), "etc")
@@ -260,46 +267,50 @@ func TestDefaultConfigDir(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(etcDir) })
 	assert.Equal(t, etcDir, defaultConfigDir())
 
-	// 3. 无 etc 目录 → 回退系统配置目录（linux 分支）
+	// 3. No etc directory -> fall back to the system config directory (linux branch).
 	require.NoError(t, os.RemoveAll(etcDir))
 	assert.Equal(t, "/etc/croupier", defaultConfigDir())
 }
 
-// runServiceStatus 只读：状态查询在本环境对未安装服务报错（或打印未安装提示）。
-// 断言按实际返回分支收敛，避免依赖部署环境是否装了同名服务。
+// runServiceStatus is read-only: in this environment, a status query errors (or prints a
+// not-installed notice) for an uninstalled service. Assertions follow whichever branch actually
+// returns, avoiding dependence on whether the deployment environment has a service with the same
+// name installed.
 func TestRunServiceStatus(t *testing.T) {
 	err := runServiceStatus(nil, nil)
 	if err != nil {
 		assert.ErrorContains(t, err, "查询服务状态失败")
 		return
 	}
-	// 平台未报错 → 必然打印服务名（运行中/已停止/未安装 三态之一）
-	// runServiceStatus 直接写 stdout，这里只验证无 panic 且返回 nil。
+	// No platform error -> the service name must have been printed (one of running/stopped/not
+	// installed). runServiceStatus writes stdout directly; here we only verify no panic and a nil
+	// return.
 }
 
 func TestPrintVersionInfo(t *testing.T) {
 	oldVer, oldCommit, oldBuild := Version, GitCommit, BuildTime
 	t.Cleanup(func() { Version, GitCommit, BuildTime = oldVer, oldCommit, oldBuild })
 
-	// 仅版本行（GitCommit=unknown、BuildTime 为空时）
+	// Version line only (GitCommit=unknown, BuildTime empty).
 	Version, GitCommit, BuildTime = "vtest", "unknown", ""
 	out := captureAgentStdout(t, PrintVersionInfo)
 	assert.Contains(t, out, "Croupier Agent vtest")
 	assert.NotContains(t, out, "Git commit")
 
-	// 全量三行
+	// All three lines.
 	Version, GitCommit, BuildTime = "vtest", "abc123", "2026-01-01"
 	out = captureAgentStdout(t, PrintVersionInfo)
 	assert.True(t, strings.Contains(out, "Git commit: abc123") && strings.Contains(out, "Build time: 2026-01-01"))
 }
 
-// 五个 service 变更命令的入口守卫：服务名缺失 → createService 报错 →
-// 统一 "创建服务失败"。真实的 install/start/stop/restart 会做系统级变更
-// （systemd unit 安装、服务启停），单测不执行该部分（豁免入档）。
+// Entry guard of the five service mutation commands: a missing service name -> createService
+// errors -> the uniform "create service failed" message. Real install/start/stop/restart perform
+// system-level changes (systemd unit installation, service start/stop); unit tests do not execute
+// that part (documented exemption).
 func TestRunServiceCommands_CreateFailure(t *testing.T) {
 	saveServiceGlobals(t)
 	serviceConfigDir = t.TempDir()
-	serviceName = "" // createService 拒绝空服务名
+	serviceName = "" // createService rejects an empty service name
 
 	cmd := &cobra.Command{}
 	for name, run := range map[string]func(*cobra.Command, []string) error{

@@ -13,9 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakeServerSvc 是 service.Service 的最小假实现，只记录 Stop 调用。
-// platform/status/statusErr 可注入，驱动 runServerServiceStatus 的三态与
-// 平台分支。
+// fakeServerSvc is a minimal fake implementation of service.Service that only records Stop calls.
+// platform/status/statusErr can be injected to drive the three states and platform branches of runServerServiceStatus.
 type fakeServerSvc struct {
 	stopped   chan struct{}
 	platform  string
@@ -54,11 +53,10 @@ func (f *fakeServerSvc) Status() (service.Status, error) {
 	return f.status, nil
 }
 
-// saveServerServiceGlobals 还原 service.go 测试触碰的全局变量。五个 service
-// 变更命令的第一行都会经 cmd.Flags().GetString 把 name/display-name/
-// description/config-dir 回写进全局（fake cmd 无旗标时返回空串），故除
-// cfgFile 外四个 service 全局都必须覆盖，否则 -count>1 的下一轮会被跨轮
-// 污染。
+// saveServerServiceGlobals restores the globals touched by service.go tests. The first line of each of the five service
+// change commands writes name/display-name/description/config-dir back into globals via cmd.Flags().GetString (a fake cmd with
+// no flags returns empty strings), so all four service globals besides cfgFile must be covered, otherwise the next round of
+// -count>1 is polluted across rounds.
 func saveServerServiceGlobals(t *testing.T) {
 	t.Helper()
 	oldCfgFile := cfgFile
@@ -75,7 +73,7 @@ func saveServerServiceGlobals(t *testing.T) {
 	})
 }
 
-// waitServerStopped 等待假服务的 Stop 被调用。
+// waitServerStopped waits for the fake service's Stop to be called.
 func waitServerStopped(t *testing.T, ch chan struct{}) {
 	t.Helper()
 	select {
@@ -85,9 +83,9 @@ func waitServerStopped(t *testing.T, ch chan struct{}) {
 	}
 }
 
-// stubRunServerFunc 注入不读全局的 runServer 替身：Start 的后台 goroutine
-// 与 saveServerServiceGlobals 的 cleanup 并发，替身根除二者对全局 cfgFile
-// 的数据竞争。err 为替身的返回值（nil = 启动成功路径）。
+// stubRunServerFunc injects a runServer double that does not read globals: Start's background goroutine runs concurrently
+// with saveServerServiceGlobals' cleanup, and the double eliminates their data race on the global cfgFile. err is the
+// double's return value (nil = successful startup path).
 func stubRunServerFunc(t *testing.T, err error) {
 	t.Helper()
 	old := runServerFunc
@@ -95,7 +93,7 @@ func stubRunServerFunc(t *testing.T, err error) {
 	t.Cleanup(func() { runServerFunc = old })
 }
 
-// Start 的配置缺失分支：cfgFile 指向不存在的文件 → 同步报错。
+// Start config-missing branch: cfgFile points at a nonexistent file → synchronous error.
 func TestServerServiceStart_ConfigMissing(t *testing.T) {
 	s := newServerService(filepath.Join(t.TempDir(), "missing.yaml"))
 	err := s.Start(newFakeServerSvc())
@@ -103,7 +101,7 @@ func TestServerServiceStart_ConfigMissing(t *testing.T) {
 	s.Stop(newFakeServerSvc())
 }
 
-// Start 的 runServer 失败分支：替身返回错误 → goroutine 内调 svc.Stop。
+// Start runServer failure branch: the double returns an error → svc.Stop is called inside the goroutine.
 func TestServerServiceStart_RunServerFailure(t *testing.T) {
 	saveServerServiceGlobals(t)
 	stubRunServerFunc(t, assert.AnError)
@@ -115,8 +113,8 @@ func TestServerServiceStart_RunServerFailure(t *testing.T) {
 	require.NoError(t, s.Stop(fake))
 }
 
-// Start 的 ctx 取消分支：runServerFunc 替身走成功路径，取消 ctx 后
-// ctx.Done goroutine 触发 svc.Stop。
+// Start ctx-cancellation branch: the runServerFunc double takes the success path, and after cancelling ctx the
+// ctx.Done goroutine triggers svc.Stop.
 func TestServerServiceStart_ContextCancel(t *testing.T) {
 	saveServerServiceGlobals(t)
 	stubRunServerFunc(t, nil)
@@ -128,26 +126,26 @@ func TestServerServiceStart_ContextCancel(t *testing.T) {
 	waitServerStopped(t, fake.stopped)
 }
 
-// initLoggingFromConfig 三分支：空配置早退 / 读失败与解析失败回落默认 /
-// 有效配置应用日志设置。
+// initLoggingFromConfig has three branches: early return on empty config / read failure and parse failure fall back to
+// defaults / valid config applies the logging settings.
 func TestServerService_InitLoggingFromConfig(t *testing.T) {
 	s := newServerService("")
-	s.initLoggingFromConfig() // cfgFile 空 → 早退
+	s.initLoggingFromConfig() // Empty cfgFile → early return
 
 	s = newServerService(filepath.Join(t.TempDir(), "missing.yaml"))
-	s.initLoggingFromConfig() // 读失败 → 默认日志
+	s.initLoggingFromConfig() // Read failure → default logging
 
 	bad := filepath.Join(t.TempDir(), "bad.yaml")
 	require.NoError(t, os.WriteFile(bad, []byte("{unclosed"), 0o644))
 	s = newServerService(bad)
-	s.initLoggingFromConfig() // 解析失败 → 默认日志
+	s.initLoggingFromConfig() // Parse failure → default logging
 
 	ok := filepath.Join(t.TempDir(), "ok.yaml")
 	require.NoError(t, os.WriteFile(ok, []byte("logging:\n  level: warn\n  format: json\n"), 0o644))
 	s = newServerService(ok)
-	s.initLoggingFromConfig() // 有效配置走 SetupLoggerWithFile
+	s.initLoggingFromConfig() // Valid config goes through SetupLoggerWithFile
 
-	// 还原全局日志器，避免污染其他用例
+	// Restore the global logger to avoid polluting other cases.
 	common.SetupLoggerWithFile("info", "console", "", 0, 0, 0, false)
 }
 
@@ -156,30 +154,30 @@ func TestCreateServerService(t *testing.T) {
 	oldArgs := os.Args
 	t.Cleanup(func() { os.Args = oldArgs })
 	serviceConfigDir = t.TempDir()
-	os.Args = []string{"prog"} // getServerFlagValue 不命中 → configPath/server.yaml
+	os.Args = []string{"prog"} // getServerFlagValue no match → configPath/server.yaml
 
 	svcObj, err := createServerService()
 	require.NoError(t, err)
-	// kardianos String() 语义：有 DisplayName 时返回 DisplayName
+	// kardianos String() semantics: return DisplayName when one is set
 	assert.Equal(t, serviceDisplayName, svcObj.String())
 	assert.NotEmpty(t, svcObj.Platform())
 
-	// --config 旗标覆盖 cfgFile 路径（仅验证不报错，路径在 Arguments 里）
+	// --config flag overrides the cfgFile path (only verify no error; the path is in Arguments)
 	os.Args = []string{"prog", "--config", "/abs/from/flag.yaml"}
 	_, err = createServerService()
 	require.NoError(t, err)
 
-	// 相对 configDir → Abs 归一
+	// A relative configDir → normalized to Abs
 	serviceConfigDir = "relative-etc"
 	_, err = createServerService()
 	require.NoError(t, err)
 
-	// 空 configDir → defaultServerConfigDir 兜底
+	// An empty configDir → defaultServerConfigDir fallback
 	serviceConfigDir = ""
 	_, err = createServerService()
 	require.NoError(t, err)
 
-	// 空服务名 → service.New 拒绝
+	// An empty service name → service.New rejects it
 	serviceName = ""
 	_, err = createServerService()
 	assert.Error(t, err)
@@ -208,7 +206,7 @@ func TestGetServerFlagValue(t *testing.T) {
 	}
 }
 
-// runServerServiceRun：configDir 无 server.yaml → 配置缺失报错。
+// runServerServiceRun: no server.yaml in configDir → config-missing error.
 func TestRunServerServiceRun_MissingConfig(t *testing.T) {
 	saveServerServiceGlobals(t)
 	serviceConfigDir = t.TempDir()
@@ -217,8 +215,8 @@ func TestRunServerServiceRun_MissingConfig(t *testing.T) {
 	assert.ErrorContains(t, err, "配置文件不存在")
 }
 
-// runServerServiceStatus 只读：状态查询在本环境对未安装服务报错（或打印
-// 未安装提示）。断言按实际返回分支收敛，避免依赖部署环境。
+// runServerServiceStatus is read-only: status queries in this environment either error for an uninstalled service or print
+// an uninstall notice. Assertions follow the actual returned branch to avoid depending on the deployment environment.
 func TestRunServerServiceStatus(t *testing.T) {
 	saveServerServiceGlobals(t)
 	serviceConfigDir = t.TempDir()
@@ -227,18 +225,18 @@ func TestRunServerServiceStatus(t *testing.T) {
 	if err != nil {
 		assert.ErrorContains(t, err, "查询服务状态失败")
 	}
-	// 平台未报错 → 打印三态之一，只验证无 panic 且返回 nil
+	// Platform reported no error → print one of the three states; only verify no panic and a nil return
 }
 
 func TestDefaultServerConfigDir(t *testing.T) {
-	// 1. 环境变量优先
+	// 1. Environment variable takes priority
 	t.Setenv("CROUPIER_CONFIG_DIR", "/from/env")
 	assert.Equal(t, "/from/env", defaultServerConfigDir())
 
 	os.Unsetenv("CROUPIER_CONFIG_DIR")
 	t.Cleanup(func() { _ = os.Setenv("CROUPIER_CONFIG_DIR", "") })
 
-	// 2. 可执行文件同级的 etc 目录存在则用之
+	// 2. Use the etc directory next to the executable if it exists
 	execPath, err := os.Executable()
 	require.NoError(t, err)
 	etcDir := filepath.Join(filepath.Dir(execPath), "etc")
@@ -246,7 +244,7 @@ func TestDefaultServerConfigDir(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(etcDir) })
 	assert.Equal(t, etcDir, defaultServerConfigDir())
 
-	// 3. 无 etc 目录 → 回退系统配置目录（linux 分支）
+	// 3. No etc directory → fall back to the system config directory (linux branch)
 	require.NoError(t, os.RemoveAll(etcDir))
 	assert.Equal(t, "/etc/croupier", defaultServerConfigDir())
 }
@@ -261,13 +259,13 @@ func TestWdAndExePath(t *testing.T) {
 	assert.FileExists(t, path)
 }
 
-// 五个 service 变更命令的入口守卫：服务名缺失 → createServerService 报错
-// → 统一 "创建服务失败"。真实的 install/start/stop/restart 会做系统级
-// 变更（systemd unit 安装、服务启停），单测不执行该部分（豁免入档）。
+// Entry guard for the five service change commands: missing service name → createServerService error → unified
+// → a unified service-creation failure message. Real install/start/stop/restart perform system-level changes (systemd unit installation, service start/stop),
+// which unit tests do not execute (exemption documented).
 func TestRunServerServiceCommands_CreateFailure(t *testing.T) {
 	saveServerServiceGlobals(t)
 	serviceConfigDir = t.TempDir()
-	serviceName = "" // createServerService 拒绝空服务名
+	serviceName = "" // createServerService rejects an empty service name
 
 	cmd := &cobra.Command{}
 	for name, run := range map[string]func(*cobra.Command, []string) error{

@@ -21,20 +21,20 @@ var (
 )
 
 func init() {
-	// 默认服务配置
+	// Default service config
 	serviceName = "CroupierAgent"
 	serviceDisplayName = "Croupier Agent - Game Operations Control Plane Agent"
 	serviceDescription = "Croupier Agent 用于与游戏实例交互、分发作业以及上报指标"
 	serviceConfigDir = defaultConfigDir()
 
-	// 服务命令
+	// Service command
 	serviceCmd := &cobra.Command{
 		Use:   "service",
 		Short: "系统服务管理",
 		Long:  `管理系统服务的安装、卸载、启动、停止等操作`,
 	}
 
-	// 安装命令
+	// Install command
 	installCmd := &cobra.Command{
 		Use:   "install",
 		Short: "安装为系统服务",
@@ -46,7 +46,7 @@ func init() {
 	installCmd.Flags().StringVar(&serviceDescription, "description", serviceDescription, "服务描述")
 	installCmd.Flags().StringVar(&serviceConfigDir, "config-dir", serviceConfigDir, "配置文件目录")
 
-	// 卸载命令
+	// Uninstall command
 	uninstallCmd := &cobra.Command{
 		Use:   "uninstall",
 		Short: "卸载系统服务",
@@ -54,7 +54,7 @@ func init() {
 		RunE:  runServiceUninstall,
 	}
 
-	// 启动命令
+	// Start command
 	startCmd := &cobra.Command{
 		Use:   "start",
 		Short: "启动服务",
@@ -62,7 +62,7 @@ func init() {
 		RunE:  runServiceStart,
 	}
 
-	// 停止命令
+	// Stop command
 	stopCmd := &cobra.Command{
 		Use:   "stop",
 		Short: "停止服务",
@@ -70,7 +70,7 @@ func init() {
 		RunE:  runServiceStop,
 	}
 
-	// 重启命令
+	// Restart command
 	restartCmd := &cobra.Command{
 		Use:   "restart",
 		Short: "重启服务",
@@ -78,7 +78,7 @@ func init() {
 		RunE:  runServiceRestart,
 	}
 
-	// 状态命令
+	// Status command
 	statusCmd := &cobra.Command{
 		Use:   "status",
 		Short: "查看服务状态",
@@ -86,7 +86,7 @@ func init() {
 		RunE:  runServiceStatus,
 	}
 
-	// 运行命令 (由服务管理器调用)
+	// Run command (invoked by the service manager)
 	runCmd := &cobra.Command{
 		Use:    "run",
 		Short:  "运行服务 (由系统服务管理器调用)",
@@ -105,20 +105,20 @@ func init() {
 	rootCmd.AddCommand(serviceCmd)
 }
 
-// croupierAgentService 实现 service.Interface
+// croupierAgentService implements service.Interface
 type croupierAgentService struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	cfgFile string
-	// done 在 Start 的后台 runner goroutine 全部收尾后关闭（runAgent 返回、
-	// 其 defer 拆除完毕、启动/失败日志落定）；Stop 以此等待后台 runner 静默。
+	// done closes after all of Start's background runner goroutines have finished (runAgent returned,
+	// its defer teardown completed and the start/failure log written); Stop waits on it for the runner to go quiet.
 	done chan struct{}
-	// runErr 记录 runAgent 的返回错误（nil = 正常退出）。Start 的后台
-	// goroutine 在 close(done) 前写入，Stop 在收到 done 后读取——close 与
-	// 接收建立 happens-before，读取无竞争（AUD-004）。
+	// runErr records runAgent's returned error (nil = clean exit). Start's background
+	// goroutine writes it before close(done), and Stop reads it after receiving done — close and
+	// receive establish happens-before, so the read is race-free (AUD-004).
 	runErr error
-	// stopTimeout 是 Stop 等待后台 runner 静默的上限，超时返回错误而非伪装
-	// 成功（AUD-004）。构造默认 15s，测试注入短值驱动超时分支。
+	// stopTimeout bounds how long Stop waits for the background runner to go quiet; on timeout it
+	// returns an error instead of faking success (AUD-004). Defaults to 15s; tests inject a short value to drive the timeout branch.
 	stopTimeout time.Duration
 }
 
@@ -133,30 +133,30 @@ func newAgentService(cfgFile string) *croupierAgentService {
 	}
 }
 
-// Start 由服务管理器调用
+// Start is called by the service manager
 func (s *croupierAgentService) Start(svc service.Service) error {
-	// 设置全局配置文件
+	// Set the global config file
 	if s.cfgFile != "" {
 		cfgFile = s.cfgFile
 	}
 
 	s.logger("info", "Croupier Agent 服务启动中...")
 
-	// 启动 agent。接缝变量在 Start 的同步段读取一次，goroutine 只用局部
-	// 副本：测试对 runAgentFunc 的注入/还原不与后台 goroutine 竞争。
+	// Start the agent. The seam variable is read once in Start's synchronous section; the goroutine uses only the local
+	// copy: test injection/restoration of runAgentFunc does not race with the background goroutine.
 	runFn := runAgentFunc
 	go func() {
 		err := runFn()
 		if err != nil {
 			s.logger("error", fmt.Sprintf("Agent 启动失败: %v", err))
-			// 先记录 runErr 再关 done：Stop 在收到 done 后据此区分「runner 以
-			// 错误退出」与「正常退出」（AUD-004）。close(done) 建立 happens-
-			// before，使 Stop 对 runErr 的读取安全。
+			// Record runErr before closing done: Stop uses it after done to distinguish "runner exited with
+			// an error" from "clean exit" (AUD-004). close(done) establishes happens-
+			// before, making Stop's read of runErr safe.
 			s.runErr = err
-			// 先关 done 再触发 Stop：svc.Stop 会等待 done，若不先行关闭，
-			// 本 goroutine 内发起的 Stop 会与自身互等（15s 兜底也救不了语义）。
+			// Close done before triggering Stop: svc.Stop waits on done, so without closing it first,
+			// a Stop initiated from within this goroutine would deadlock with itself (the 15s fallback does not fix the semantics).
 			close(s.done)
-			// 启动失败，停止服务
+			// Startup failed; stop the service
 			_ = svc.Stop()
 			return
 		}
@@ -164,7 +164,7 @@ func (s *croupierAgentService) Start(svc service.Service) error {
 		close(s.done)
 	}()
 
-	// 等待上下文取消
+	// Wait for context cancellation
 	go func() {
 		<-s.ctx.Done()
 		_ = svc.Stop()
@@ -173,19 +173,19 @@ func (s *croupierAgentService) Start(svc service.Service) error {
 	return nil
 }
 
-// Stop 由服务管理器调用。三种结果区分（AUD-004）：
-//   - 正常退出（runAgent 返回 nil）：日志「已停止」，返回 nil；
-//   - runner 以错误退出（runAgent 返回 err）：日志并返回该错误（服务管理器
-//     经 kardianos run() 看到非 nil，不再把失败伪装成干净停机）；
-//   - 超时（done 未在 stopTimeout 内关闭，runner 仍未退出）：日志并返回可
-//     识别的超时错误。
+// Stop is called by the service manager. Three outcomes (AUD-004):
+//   - Clean exit (runAgent returns nil): log "stopped", return nil;
+//   - Runner exits with an error (runAgent returns err): log and return that error (the service manager
+//     sees non-nil via kardianos run() and no longer disguises failure as a clean stop);
+//   - Timeout (done not closed within stopTimeout, runner still alive): log and return a
+//     recognizable timeout error.
 func (s *croupierAgentService) Stop(svc service.Service) error {
 	s.logger("info", "Croupier Agent 服务停止中...")
 	s.cancel()
-	// 等后台 runner 静默（含 runAgent 的 defer 拆除与最终日志）后再返回：
-	// 否则 runner 残段会在 Stop 之后继续写 stdout / 拆 App（-race 全量实证，
-	// 与后续用例换装 os.Stdout 或读本地监听构成数据竞争）。超时兜底防卡死；
-	// 失败分支由 runner 自身发起 Stop，done 已先行关闭，不会互等。
+	// Wait for the background runner to go quiet (including runAgent's defer teardown and final log) before returning:
+	// otherwise the runner's tail can keep writing stdout / tearing down the App after Stop (proven by full -race run,
+	// racing with later test cases that swap os.Stdout or read local listeners). The timeout fallback prevents hanging;
+	// on the failure branch the runner itself triggers Stop, done is already closed, so no mutual wait occurs.
 	timer := time.NewTimer(s.stopTimeout)
 	defer timer.Stop()
 	select {
@@ -203,26 +203,26 @@ func (s *croupierAgentService) Stop(svc service.Service) error {
 }
 
 func (s *croupierAgentService) logger(level, msg string) {
-	// 简单的日志输出，因为主日志系统可能还没初始化
+	// Simple log output, since the main logging system may not be initialized yet
 	timestamp := time.Now().Format("2006-01-02 15:04:05")
 	fmt.Printf("[%s] [%s] %s\n", timestamp, level, msg)
 }
 
-// runAgentFunc 是 runAgent 的包级接缝（时序分支用注入点）：Start 的后台
-// goroutine 与测试的全局变量 cleanup 并发，测试注入不读全局的替身以根除
-// 数据竞争。
+// runAgentFunc is the package-level seam for runAgent (injection point for timing branches): Start's background
+// goroutine runs concurrently with test global cleanup, so tests inject a replacement that never reads globals to
+// eliminate data races.
 var runAgentFunc = runAgent
 
-// newKardianosService 是 service.New 的包级接缝：测试注入 fake 以驱动
-// runServiceStatus 的三态输出与平台提示分支（环境分支用注入点，不碰真实
+// newKardianosService is the package-level seam for service.New: tests inject a fake to drive
+// runServiceStatus's three-state output and platform hint branches (environment-branch injection point, without touching
 // systemd）。
 var newKardianosService = service.New
 
-// platformFamily 把 kardianos 平台串归一为 OS 家族。service.Platform() 在
-// linux+systemd 环境返回 "linux-systemd"（darwin 为 "darwin-launchd"、windows
-// 为 "windows-service"），与 "linux"/"windows" 精确比较恒 false——曾导致
-// systemd unit 的 network-online 依赖与 croupier 运行用户从未写入。未识别
-// 的平台串原样返回。
+// platformFamily normalizes kardianos platform strings to OS families. service.Platform() returns
+// "linux-systemd" in linux+systemd environments ("darwin-launchd" on darwin, "windows-service" on
+// windows), so exact comparisons with "linux"/"windows" are always false — this once caused
+// the systemd unit's network-online dependency and croupier run user to never be written. Unrecognized
+// platform strings are returned as-is.
 func platformFamily(p string) string {
 	for _, family := range []string{"linux", "windows", "darwin"} {
 		if strings.HasPrefix(p, family) {
@@ -232,30 +232,30 @@ func platformFamily(p string) string {
 	return p
 }
 
-// 创建服务对象
+// Create service object
 func createService() (service.Service, error) {
-	// 确定可执行文件路径
+	// Determine executable path
 	execPath, err := os.Executable()
-	// os.Executable 对自身进程恒成功，err 分支为防御性兜底
+	// os.Executable always succeeds for the current process; the err branch is defensive only
 	// （coverage-exemptions.md cmd-6）。
 	if err != nil {
 		return nil, fmt.Errorf("无法获取可执行文件路径: %w", err)
 	}
 
-	// 确定配置文件路径
+	// Determine config file path
 	configPath := serviceConfigDir
 	if configPath == "" {
 		configPath = defaultConfigDir()
 	}
 	if !filepath.IsAbs(configPath) {
-		// 如果是相对路径，转换为绝对路径。Abs 失败（如 cwd 已被删除）时
-		// 回退到「可执行文件同级目录」拼接：必须用独立变量承接 Abs 结果，
-		// 否则 err 返回会把 configPath 清零、相对目录在拼接时被静默丢弃。
+		// For a relative path, convert to absolute. If Abs fails (e.g. cwd was deleted),
+		// fall back to joining "executable sibling directory" — Abs's result must be captured in a separate variable,
+		// otherwise returning err resets configPath and silently drops the relative directory during the join.
 		absPath, err := filepath.Abs(configPath)
 		if err != nil {
 			returnPath, err := filepath.Abs(execPath)
-			// execPath 已确认是绝对路径，Abs 对绝对输入直接 Clean 返回
-			// （不查 Getwd），恒成功（coverage-exemptions.md cmd-6）。
+			// execPath is already absolute, so Abs just Cleans it and returns
+			// (no Getwd lookup), always successful (coverage-exemptions.md cmd-6).
 			if err != nil {
 				return nil, fmt.Errorf("无法转换配置路径: %w", err)
 			}
@@ -264,13 +264,13 @@ func createService() (service.Service, error) {
 		configPath = absPath
 	}
 
-	// 配置文件路径
+	// Config file path
 	cfgFile := filepath.Join(configPath, "agent.yaml")
 	if cfgFileFlag := getFlagValue("config"); cfgFileFlag != "" {
 		cfgFile = cfgFileFlag
 	}
 
-	// 服务参数: 使用 "run" 子命令
+	// Service arguments: use the "run" subcommand
 	svcConfig := &service.Config{
 		Name:        serviceName,
 		DisplayName: serviceDisplayName,
@@ -279,10 +279,10 @@ func createService() (service.Service, error) {
 		Arguments:   []string{"--config", cfgFile, "service", "run"},
 	}
 
-	// 平台特定配置（windows 分支为跨平台面，linux 测试环境不可达，
+	// Platform-specific config (the windows branch is cross-platform surface, unreachable in linux test
 	// coverage-exemptions.md cmd-6）
 	if platformFamily(service.Platform()) == "windows" {
-		// Windows: 设置为自动启动
+		// Windows: set to auto-start
 		svcConfig.Option = service.KeyValue{
 			"StartType": "auto",
 		}
@@ -296,7 +296,7 @@ func createService() (service.Service, error) {
 		svcConfig.UserName = "croupier"
 	}
 
-	// 创建服务对象
+	// Create service object
 	svc, err := newKardianosService(nil, svcConfig)
 	if err != nil {
 		return nil, fmt.Errorf("创建服务对象失败: %w", err)
@@ -316,13 +316,13 @@ func runServiceInstall(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("创建服务失败: %w", err)
 	}
 
-	// 检查服务是否已存在
+	// Check whether the service already exists
 	status, err := svc.Status()
 	if err == nil && status != service.StatusUnknown {
 		return fmt.Errorf("服务 '%s' 已存在 (状态: %d)", serviceName, status)
 	}
 
-	// 安装服务
+	// Install the service
 	fmt.Printf("正在安装服务 '%s'...\n", serviceName)
 	fmt.Printf("  可执行文件: %s\n", svc.Platform()[:1])
 	fmt.Printf("  配置目录: %s\n", serviceConfigDir)
@@ -347,7 +347,7 @@ func runServiceUninstall(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("创建服务失败: %w", err)
 	}
 
-	// 检查服务状态
+	// Check service status
 	status, err := svc.Status()
 	if err != nil {
 		return fmt.Errorf("查询服务状态失败: %w", err)
@@ -357,7 +357,7 @@ func runServiceUninstall(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("服务 '%s' 不存在", serviceName)
 	}
 
-	// 如果服务正在运行，先停止
+	// If the service is running, stop it first
 	if status == service.StatusRunning {
 		fmt.Printf("正在停止服务 '%s'...\n", serviceName)
 		if err := svc.Stop(); err != nil {
@@ -366,7 +366,7 @@ func runServiceUninstall(cmd *cobra.Command, args []string) error {
 		time.Sleep(2 * time.Second)
 	}
 
-	// 卸载服务
+	// Uninstall the service
 	fmt.Printf("正在卸载服务 '%s'...\n", serviceName)
 	if err := svc.Uninstall(); err != nil {
 		return fmt.Errorf("卸载服务失败: %w", err)
@@ -382,7 +382,7 @@ func runServiceStart(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("创建服务失败: %w", err)
 	}
 
-	// 检查服务状态
+	// Check service status
 	status, err := svc.Status()
 	if err != nil {
 		return fmt.Errorf("查询服务状态失败: %w", err)
@@ -397,7 +397,7 @@ func runServiceStart(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// 启动服务
+	// Start the service
 	fmt.Printf("正在启动服务 '%s'...\n", serviceName)
 	if err := svc.Start(); err != nil {
 		return fmt.Errorf("启动服务失败: %w", err)
@@ -413,7 +413,7 @@ func runServiceStop(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("创建服务失败: %w", err)
 	}
 
-	// 检查服务状态
+	// Check service status
 	status, err := svc.Status()
 	if err != nil {
 		return fmt.Errorf("查询服务状态失败: %w", err)
@@ -428,7 +428,7 @@ func runServiceStop(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// 停止服务
+	// Stop the service
 	fmt.Printf("正在停止服务 '%s'...\n", serviceName)
 	if err := svc.Stop(); err != nil {
 		return fmt.Errorf("停止服务失败: %w", err)
@@ -444,7 +444,7 @@ func runServiceRestart(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("创建服务失败: %w", err)
 	}
 
-	// 检查服务状态
+	// Check service status
 	status, err := svc.Status()
 	if err != nil {
 		return fmt.Errorf("查询服务状态失败: %w", err)
@@ -456,7 +456,7 @@ func runServiceRestart(cmd *cobra.Command, args []string) error {
 
 	fmt.Printf("正在重启服务 '%s'...\n", serviceName)
 
-	// 先停止
+	// Stop first
 	if status == service.StatusRunning {
 		if err := svc.Stop(); err != nil {
 			return fmt.Errorf("停止服务失败: %w", err)
@@ -464,7 +464,7 @@ func runServiceRestart(cmd *cobra.Command, args []string) error {
 		time.Sleep(2 * time.Second)
 	}
 
-	// 再启动
+	// then start
 	if err := svc.Start(); err != nil {
 		return fmt.Errorf("启动服务失败: %w", err)
 	}
@@ -479,7 +479,7 @@ func runServiceStatus(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("创建服务失败: %w", err)
 	}
 
-	// 获取服务状态
+	// Get service status
 	status, err := svc.Status()
 	if err != nil {
 		return fmt.Errorf("查询服务状态失败: %w", err)
@@ -500,10 +500,10 @@ func runServiceStatus(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// 获取平台特定信息
+	// Get platform-specific information
 	fmt.Printf("平台: %s\n", svc.Platform())
 
-	// Windows 额外信息
+	// Windows extra information
 	if platformFamily(svc.Platform()) == "windows" {
 		if status == service.StatusRunning {
 			fmt.Printf("\n管理命令:\n")
@@ -512,7 +512,7 @@ func runServiceStatus(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Linux 额外信息
+	// Linux extra information
 	if platformFamily(svc.Platform()) == "linux" {
 		fmt.Printf("\n管理命令:\n")
 		fmt.Printf("  systemctl status %s\n", serviceName)
@@ -523,59 +523,59 @@ func runServiceStatus(cmd *cobra.Command, args []string) error {
 }
 
 func runServiceRun(cmd *cobra.Command, args []string) error {
-	// 确定配置文件路径
+	// Determine config file path
 	cfgFilePath := serviceConfigDir
 	if cfgFilePath == "" {
 		cfgFilePath = defaultConfigDir()
 	}
 	cfgFile = filepath.Join(cfgFilePath, "agent.yaml")
 
-	// 检查配置文件是否存在
+	// Check whether the config file exists
 	if _, err := os.Stat(cfgFile); os.IsNotExist(err) {
 		return fmt.Errorf("配置文件不存在: %s\n请先创建配置文件或安装服务", cfgFile)
 	}
 
-	// 创建服务对象
+	// Create service object
 	svcObj := newAgentService(cfgFile)
 
-	// 使用 kardianos/service 运行
-	// 这会阻塞直到服务停止
+	// Run via kardianos/service
+	// This blocks until the service stops
 	s, err := createService()
 	if err != nil {
 		return fmt.Errorf("创建服务对象失败: %w", err)
 	}
 
-	// 使用 kardianos/service 的控制机制
+	// Use kardianos/service's control mechanism
 	errChan := make(chan error, 1)
 
 	go func() {
 		errChan <- svcObj.Start(s)
 	}()
 
-	// 等待系统停止信号
+	// Wait for a system stop signal
 	return <-errChan
 }
 
-// defaultConfigDir 返回默认配置目录
-// 优先级: 环境变量 > 可执行文件目录/etc > 系统配置目录
+// defaultConfigDir returns the default config directory
+// Priority: environment variable > etc next to executable > system config directory
 func defaultConfigDir() string {
-	// 1. 环境变量优先
+	// 1. Environment variable first
 	if dir := os.Getenv("CROUPIER_CONFIG_DIR"); dir != "" {
 		return dir
 	}
 
-	// 2. 使用可执行文件所在目录下的 etc 目录
+	// 2. Use the etc directory next to the executable
 	if execPath, err := os.Executable(); err == nil {
 		execDir := filepath.Dir(execPath)
 		etcDir := filepath.Join(execDir, "etc")
-		// 检查 etc 目录是否存在
+		// Check whether the etc directory exists
 		if info, err := os.Stat(etcDir); err == nil && info.IsDir() {
 			return etcDir
 		}
 	}
 
-	// 3. 回退到系统配置目录（windows/darwin case 为跨平台面，linux 测试
-	// 环境不可达，coverage-exemptions.md cmd-6）
+	// 3. Fall back to the system config directory (the windows/darwin cases are cross-platform surface;
+	//    unreachable in linux test environments, coverage-exemptions.md cmd-6)
 	switch platformFamily(service.Platform()) {
 	case "windows":
 		return "C:\\ProgramData\\Croupier\\config"
@@ -586,9 +586,9 @@ func defaultConfigDir() string {
 	}
 }
 
-// getFlagValue 获取命令行标志值
+// getFlagValue reads a command-line flag value
 func getFlagValue(name string) string {
-	// 从命令行参数中解析
+	// Parse from command-line arguments
 	args := os.Args[1:]
 	for i, arg := range args {
 		if arg == "--"+name || arg == "-"+name[:1] {

@@ -10,7 +10,7 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/connector"
 )
 
-// CEP 规则 ID 闭集（设计 §4.4）。
+// Closed set of CEP rule IDs (design §4.4).
 const (
 	RuleOffHours   = "cep.off_hours"
 	RuleBurstDelta = "cep.burst_delta"
@@ -18,35 +18,35 @@ const (
 )
 
 const (
-	burstModeSingle = "single" // 单事件 delta 超阈值
-	burstModeWindow = "window" // 滑动窗口累计 |delta| 超阈值
+	burstModeSingle = "single" // Single-event delta exceeds threshold
+	burstModeWindow = "window" // Sliding-window cumulative |delta| exceeds threshold
 
-	defaultBurstMaxEvents  = 10000 // 累计桶上限（环形窗口容量）
-	defaultProbeMaxTracked = 10000 // 追踪键上限
+	defaultBurstMaxEvents  = 10000 // Accumulation bucket cap (ring-window capacity)
+	defaultProbeMaxTracked = 10000 // Maximum tracked keys
 )
 
-// OffHoursWindow 每日允许时段（分钟偏移 0..1440；startMin > endMin 表示跨零点）。
+// OffHoursWindow is the daily allowed period (minute offset 0..1440; startMin > endMin means it crosses midnight).
 type OffHoursWindow struct {
 	StartMin int `yaml:"startMin" json:"startMin"`
 	EndMin   int `yaml:"endMin" json:"endMin"`
 }
 
-// OffHoursRule 闸二·非白名单时段（设计 §4.2）：表/操作 × 时段白名单，
-// 名单外时段的变更即告警。
+// OffHoursRule is gate 2, off-allowlist hours (design §4.2): table/operation × allowed-period allowlist;
+// a change outside the listed periods raises an alert.
 type OffHoursRule struct {
 	Name        string           `yaml:"name" json:"name"`
 	Table       string           `yaml:"table" json:"table"`
-	Ops         []string         `yaml:"ops" json:"ops"` // 空 = 全部变更
+	Ops         []string         `yaml:"ops" json:"ops"` // Empty = all changes
 	Windows     []OffHoursWindow `yaml:"windows" json:"windows"`
-	TzOffsetMin int              `yaml:"tzOffsetMin" json:"tzOffsetMin"` // 0 = UTC；东八区写 480
+	TzOffsetMin int              `yaml:"tzOffsetMin" json:"tzOffsetMin"` // 0 = UTC; UTC+8 is 480
 	Severity    string           `yaml:"severity" json:"severity"`
 }
 
-// BurstRule 闸二·数量突变（设计 §4.2）：单事件 delta 或滑动窗口累计 |delta|
-// 超阈值。deltaField 键规格同 ReconcileRule.ItemKey 形态（整数串=位置下标）。
+// BurstRule is gate 2, volume spike (design §4.2): a single-event delta or sliding-window cumulative |delta|
+// exceeding the threshold. The deltaField key spec follows the ReconcileRule.ItemKey shape (integer string = positional index).
 //
-// 百分比基线（设计 §4.2 提及）v1 不做：基线需历史分布来源（analytics/面板侧），
-// 事件流本身给不出基线值——随 C2 差异记录。
+// The percentage baseline mentioned in design §4.2 is not implemented in v1: a baseline needs a historical
+// distribution source (analytics/dashboard side), which the event stream itself cannot provide — recorded as a C2 difference.
 type BurstRule struct {
 	Name       string   `yaml:"name" json:"name"`
 	Table      string   `yaml:"table" json:"table"`
@@ -54,30 +54,31 @@ type BurstRule struct {
 	DeltaField string   `yaml:"deltaField" json:"deltaField"`
 	Threshold  float64  `yaml:"threshold" json:"threshold"`
 	Mode       string   `yaml:"mode" json:"mode"`           // single | window
-	WindowSec  int      `yaml:"windowSec" json:"windowSec"` // mode=window 必填 > 0
+	WindowSec  int      `yaml:"windowSec" json:"windowSec"` // Required > 0 for mode=window
 	MaxEvents  int      `yaml:"maxEvents" json:"maxEvents"` // 0 → defaultBurstMaxEvents
 	Severity   string   `yaml:"severity" json:"severity"`
 }
 
-// ProbeRule 闸二·连续试探（设计 §4.2）：同 (键, 表) 滑动窗口内 N 次小变更
-// ——低频慢刷形态。
+// ProbeRule is gate 2, consecutive probing (design §4.2): N small changes within a sliding window for the same (key, table)
+// — a low-frequency, slow-trickle shape.
 //
-// 键降级：设计原文按 (账号, 表)，C1 `account` 恒空（binlog/WAL 不带会话账号，
-// §3.3），故键降级为 (行键, 表)：同一行被反复小额改动即可疑，不同行不累计。
+// Key downgrade: the design originally uses (account, table), but in C1 `account` is always empty (binlog/WAL carry no session
+// account, §3.3), so the key is downgraded to (row key, table): repeated small changes to the same row are suspicious, while
+// different rows are not accumulated together.
 type ProbeRule struct {
 	Name       string   `yaml:"name" json:"name"`
 	Table      string   `yaml:"table" json:"table"`
 	Ops        []string `yaml:"ops" json:"ops"`
 	KeyField   string   `yaml:"keyField" json:"keyField"`
 	DeltaField string   `yaml:"deltaField" json:"deltaField"`
-	SmallBelow float64  `yaml:"smallBelow" json:"smallBelow"` // 单次 |delta| < 此值算小变更
+	SmallBelow float64  `yaml:"smallBelow" json:"smallBelow"` // Single |delta| below this counts as a small change
 	Count      int      `yaml:"count" json:"count"`
 	WindowSec  int      `yaml:"windowSec" json:"windowSec"`
 	MaxTracked int      `yaml:"maxTracked" json:"maxTracked"` // 0 → defaultProbeMaxTracked
 	Severity   string   `yaml:"severity" json:"severity"`
 }
 
-// Validate 时段规则静态校验。
+// Validate performs static validation of an off-hours rule.
 func (r OffHoursRule) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("offHours rule name is required")
@@ -102,7 +103,7 @@ func (r OffHoursRule) Validate() error {
 	return checkSeverity(r.Severity)
 }
 
-// Validate 数量突变规则静态校验。
+// Validate performs static validation of a burst rule.
 func (r BurstRule) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("burst rule name is required")
@@ -134,7 +135,7 @@ func (r BurstRule) Validate() error {
 	return checkSeverity(r.Severity)
 }
 
-// Validate 连续试探规则静态校验。
+// Validate performs static validation of a probing rule.
 func (r ProbeRule) Validate() error {
 	if r.Name == "" {
 		return fmt.Errorf("probing rule name is required")
@@ -163,7 +164,7 @@ func (r ProbeRule) Validate() error {
 	return checkSeverity(r.Severity)
 }
 
-// ValidateCEPRules 三模板全量校验（config.Load 启动即拦）。
+// ValidateCEPRules validates all three templates (config.Load rejects at startup).
 func ValidateCEPRules(offHours []OffHoursRule, burst []BurstRule, probing []ProbeRule) error {
 	for i, r := range offHours {
 		if err := r.Validate(); err != nil {
@@ -183,7 +184,7 @@ func ValidateCEPRules(offHours []OffHoursRule, burst []BurstRule, probing []Prob
 	return nil
 }
 
-// burstState 数量突变累计桶（滑动窗口，事件时间驱动）。
+// burstState is the volume-spike accumulation bucket (sliding window, driven by event time).
 type burstState struct {
 	rule   BurstRule
 	tss    []int64
@@ -191,23 +192,23 @@ type burstState struct {
 	sum    float64
 }
 
-// probeState 连续试探按键计数（滑动窗口，事件时间驱动）。
+// probeState is the per-key counter for consecutive probing (sliding window, driven by event time).
 type probeState struct {
 	rule  ProbeRule
-	seq   map[string][]int64 // 行键 → 小变更 ts 序列
-	order []string           // 键入册 FIFO（容量驱逐确定性）
+	seq   map[string][]int64 // Row key → sequence of small-change timestamps
+	order []string           // Key registry FIFO (deterministic capacity eviction)
 }
 
-// CEPGate 闸二 CEP：三个固定模板的参数化实例集。环形桶计数，不引 CEP 引擎。
+// CEPGate is gate 2 CEP: a set of parameterized instances of three fixed templates. Ring-bucket counting, no CEP engine.
 type CEPGate struct {
 	offHours        []*OffHoursRule
 	burst           map[string][]*burstState
 	probing         map[string][]*probeState
-	skippedNoDelta  int64 // delta 字段不可数值化计数（键规格配错信号）
-	skippedProbeKey int64 // 试探行键不可提取计数
+	skippedNoDelta  int64 // Count of non-numeric delta fields (signal of a misconfigured key spec)
+	skippedProbeKey int64 // Count of unextractable probe row keys
 }
 
-// NewCEP 构造 CEP 闸（规则先过 ValidateCEPRules；此处防御性复验）。
+// NewCEP constructs the CEP gate (rules are first validated by ValidateCEPRules; revalidated here defensively).
 func NewCEP(offHours []OffHoursRule, burst []BurstRule, probing []ProbeRule) (*CEPGate, error) {
 	if err := ValidateCEPRules(offHours, burst, probing); err != nil {
 		return nil, err
@@ -229,18 +230,18 @@ func NewCEP(offHours []OffHoursRule, burst []BurstRule, probing []ProbeRule) (*C
 	return g, nil
 }
 
-// Empty 无规则配置（runner 不必接闸）。
+// Empty means no rules are configured (the runner need not attach the gate).
 func (g *CEPGate) Empty() bool {
 	return len(g.offHours) == 0 && len(g.burst) == 0 && len(g.probing) == 0
 }
 
-// SkippedNoDelta delta 字段不可数值化的累计计数。
+// SkippedNoDelta is the cumulative count of non-numeric delta fields.
 func (g *CEPGate) SkippedNoDelta() int64 { return g.skippedNoDelta }
 
-// SkippedProbeKey 试探行键不可提取的累计计数。
+// SkippedProbeKey is the cumulative count of unextractable probe row keys.
 func (g *CEPGate) SkippedProbeKey() int64 { return g.skippedProbeKey }
 
-// Evaluate 消费一个变更事件：评估该表命中的三模板实例。非订阅表零开销直通。
+// Evaluate consumes one change event and evaluates the template instances matching that table. Non-subscribed tables pass through at zero cost.
 func (g *CEPGate) Evaluate(ev *connector.ChangeEvent) []Hit {
 	table := ev.Database + "." + ev.Table
 	var hits []Hit
@@ -259,8 +260,8 @@ func (g *CEPGate) Evaluate(ev *connector.ChangeEvent) []Hit {
 	return hits
 }
 
-// Sweep 周期清桶（runner 位点 tick 同频）：丢弃越窗桶项与空键序列。
-// CEP 命中在事件到达时即时产出，Sweep 只做内存卫生。
+// Sweep periodically clears buckets (at the runner's bookmark tick frequency): discard out-of-window bucket entries and empty key sequences.
+// CEP hits are emitted immediately when an event arrives; Sweep only performs memory hygiene.
 func (g *CEPGate) Sweep(nowMs int64) {
 	for _, states := range g.burst {
 		for _, s := range states {
@@ -284,17 +285,17 @@ func (g *CEPGate) Sweep(nowMs int64) {
 	}
 }
 
-// evalOffHours 时段白名单判定：取事件时间（源真值；回放补扫不改变历史判定时点，
-// 重复告警由位点幂等兜底——重扫本身就是异常路径）。
+// evalOffHours decides the allowed-period allowlist using event time (source truth; replay/rescan does not change the historical
+// decision point, and duplicate alerts are handled by bookmark idempotency — rescanning is itself an exceptional path).
 func evalOffHours(r *OffHoursRule, ev *connector.ChangeEvent) []Hit {
 	if !opAllowed(r.Ops, ev.Operation) {
 		return nil
 	}
 	ts := ev.TsUnixMs
 	if ts == 0 {
-		ts = time.Now().UnixMilli() // 占位源未带事件时间时按落点时间判
+		ts = time.Now().UnixMilli() // Use arrival time when a placeholder source carries no event time
 	}
-	// 秒级日模（跨时区偏移可能跨日）→ 分钟偏移
+	// Seconds-of-day modulo (a timezone offset may cross a day boundary) → minute offset
 	minOfDay := int(((ts/1000+int64(r.TzOffsetMin)*60)%86400 + 86400) % 86400 / 60)
 	if inWindows(minOfDay, r.Windows) {
 		return nil
@@ -329,7 +330,7 @@ func (g *CEPGate) evalBurst(s *burstState, ev *connector.ChangeEvent) []Hit {
 	if s.sum >= r.Threshold {
 		detail := fmt.Sprintf("|delta| sum %.6g over %ds window exceeds threshold %.6g", s.sum, r.WindowSec, r.Threshold)
 		hits := []Hit{hitOf(RuleBurstDelta, r.Severity, r.Table, "", detail, *ev)}
-		s.tss, s.deltas, s.sum = s.tss[:0], s.deltas[:0], 0 // 命中即清零再计时，避免逐事件刷屏
+		s.tss, s.deltas, s.sum = s.tss[:0], s.deltas[:0], 0 // Reset on hit and start timing again, avoiding per-event flooding
 		return hits
 	}
 	return nil
@@ -351,7 +352,7 @@ func (g *CEPGate) evalProbe(s *probeState, ev *connector.ChangeEvent) []Hit {
 		return nil
 	}
 	if math.Abs(d) >= r.SmallBelow {
-		// 大额变更打断试探序列（大额本身由数量突变规则判定）
+		// A large change interrupts the probing sequence (large changes are judged by the volume-spike rule)
 		if _, tracked := s.seq[key]; tracked {
 			delete(s.seq, key)
 		}
@@ -359,7 +360,7 @@ func (g *CEPGate) evalProbe(s *probeState, ev *connector.ChangeEvent) []Hit {
 	}
 	if _, tracked := s.seq[key]; !tracked {
 		if len(s.seq) >= capOf(r.MaxTracked, defaultProbeMaxTracked) {
-			// 追踪键达上限：FIFO 丢最老键（确定性驱逐）
+			// Tracked-key cap reached: FIFO evicts the oldest key (deterministic eviction)
 			oldest := s.order[0]
 			s.order = s.order[1:]
 			delete(s.seq, oldest)
@@ -370,14 +371,14 @@ func (g *CEPGate) evalProbe(s *probeState, ev *connector.ChangeEvent) []Hit {
 	dq = append(dq, ev.TsUnixMs)
 	s.seq[key] = dq
 	if len(dq) >= r.Count {
-		delete(s.seq, key) // 命中即重置：每键每窗口只告警一次
+		delete(s.seq, key) // Reset on hit: alert only once per key per window
 		detail := fmt.Sprintf("%d small changes (< %.6g) within %ds", r.Count, r.SmallBelow, r.WindowSec)
 		return []Hit{hitOf(RuleProbing, r.Severity, r.Table, key, detail, *ev)}
 	}
 	return nil
 }
 
-// trimBurst 丢弃越窗桶项 + 桶上限（FIFO 丢最老），底层数组过量时回收。
+// trimBurst drops out-of-window bucket entries and enforces the bucket cap (FIFO drops the oldest), recycling oversized backing arrays.
 func trimBurst(s *burstState, cutoff int64) {
 	head := 0
 	for head < len(s.tss) && s.tss[head] < cutoff {
@@ -398,7 +399,7 @@ func trimBurst(s *burstState, cutoff int64) {
 	}
 }
 
-// trimDeque 丢弃早于 cutoff 的队首项。
+// trimDeque drops leading entries older than the cutoff.
 func trimDeque(dq []int64, cutoff int64) []int64 {
 	for len(dq) > 0 && dq[0] < cutoff {
 		dq = dq[1:]
@@ -433,7 +434,7 @@ func compactTs(v []int64) []int64 {
 	return out
 }
 
-// hitOf 组装命中（severity 缺省 warn）。
+// hitOf assembles a hit (severity defaults to warn).
 func hitOf(ruleID, severity, table, key, detail string, ev connector.ChangeEvent) Hit {
 	sev := severity
 	if sev == "" {
@@ -442,7 +443,7 @@ func hitOf(ruleID, severity, table, key, detail string, ev connector.ChangeEvent
 	return Hit{Rule: ruleID, Severity: sev, Table: table, Key: key, Detail: detail, Event: ev}
 }
 
-// opAllowed 操作过滤：空名单 = 全部变更。
+// opAllowed filters operations: an empty allowlist means all changes.
 func opAllowed(ops []string, op connector.Operation) bool {
 	if len(ops) == 0 {
 		return true
@@ -455,7 +456,7 @@ func opAllowed(ops []string, op connector.Operation) bool {
 	return false
 }
 
-// checkOps 操作闭集校验。
+// checkOps validates the closed set of operations.
 func checkOps(ops []string) error {
 	for _, o := range ops {
 		switch connector.Operation(o) {
@@ -467,7 +468,7 @@ func checkOps(ops []string) error {
 	return nil
 }
 
-// checkSeverity 严重度闭集校验（空 = warn）。
+// checkSeverity validates the closed set of severities (empty = warn).
 func checkSeverity(s string) error {
 	switch s {
 	case "", SeverityWarn, SeverityCritical:
@@ -477,7 +478,7 @@ func checkSeverity(s string) error {
 	}
 }
 
-// inWindows 分钟偏移是否落在任一允许时段（start > end = 跨零点；区间左闭右开）。
+// inWindows checks whether a minute offset falls in any allowed period (start > end = crosses midnight; interval is [start, end)).
 func inWindows(minOfDay int, windows []OffHoursWindow) bool {
 	for _, w := range windows {
 		if w.StartMin <= w.EndMin {
@@ -493,8 +494,8 @@ func inWindows(minOfDay int, windows []OffHoursWindow) bool {
 	return false
 }
 
-// deltaOf 变更量：insert = 后像值（新增全额），delete = 前像值（清空全额），
-// update = 后像 - 前像。字段不可数值化 → 不 ok（调用方计数跳过）。
+// deltaOf computes the change amount: insert = after-image value (full amount for an addition), delete = before-image value (full
+// amount for a removal), update = after - before. A non-numeric field → not ok (the caller counts and skips).
 func deltaOf(ev *connector.ChangeEvent, spec string) (float64, bool) {
 	if ev.Operation == connector.OpInsert {
 		return numericValue(ev.After, spec)
@@ -510,8 +511,8 @@ func deltaOf(ev *connector.ChangeEvent, spec string) (float64, bool) {
 	return after - before, true
 }
 
-// numericValue 数量字段取值（键规格形态同 extractKey，值须可数值化）。
-// float64 精度边界：整数金额 < 2^53 安全（§8 差异记录）。
+// numericValue reads a volume field (key spec shape follows extractKey; the value must be numeric).
+// float64 precision boundary: integer amounts < 2^53 are safe (§8 difference record).
 func numericValue(img map[string]json.RawMessage, spec string) (float64, bool) {
 	key, ok := extractKey(img, spec)
 	if !ok {

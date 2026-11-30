@@ -22,21 +22,27 @@ import (
 	"github.com/cuihairu/croupier/agents/capture/gate"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 
-	// pgx stdlib：database/sql 驱动注册（建表/发布/槽位探测用普通连接）。
+	// pgx stdlib: database/sql driver registration (plain connections for table
+	// creation, publication and slot probing).
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// PG 活栈全链（todo 4306 P0 闭环「规则→面板」的 agent 侧证据）：真 PG
-// （wal_level=logical）→ PostgresConnector → runSourceOnce 消费链（事件
-// 粗过滤 → 三闸评估 → sweep 销账 → 告警上报）→ 位点落盘与重启续读。
+// Full chain against a live PG stack (agent-side evidence for the todo 4306 P0
+// "rules→dashboard" loop): real PG (wal_level=logical) → PostgresConnector →
+// runSourceOnce consumption chain (coarse event filtering → three-gate
+// evaluation → sweep reconciliation → alert reporting) → bookmark flush and
+// resume after restart.
 //
-// 关键口径：PG 行像按列名键化（ColumnsMapped=true，pgoutput Relation 携带
-// 列名）——闸规则键 spec 用列名（如 "player_id"），与 MySQL 位置下标形态
-// （"0","1"）对偶。本测试锁死「列名 spec 在 PG 上正确取键、闸命中、告警
-// 携带正确键值」，证明三闸链非 MySQL 专属。
+// Key detail: PG row images are keyed by column name (ColumnsMapped=true;
+// the pgoutput Relation carries column names) — gate-rule specs use column
+// names (e.g. "player_id"), dual to MySQL's positional-index form ("0",
+// "1"). This test locks in that column-name specs resolve keys correctly on
+// PG, gates hit, and alerts carry the right key values, proving the three-gate
+// chain is not MySQL-specific.
 //
-// 环境变量：TEST_POSTGRES_CAPTURE_DSN（缺席跳过；须 wal_level=logical，
-// 与 CI capture-matrix 同跑法：docker run postgres:16 -c wal_level=logical）。
+// Environment variable: TEST_POSTGRES_CAPTURE_DSN (skip if absent; requires
+// wal_level=logical, run the same way as CI capture-matrix:
+// docker run postgres:16 -c wal_level=logical).
 
 func mustChainExec(t *testing.T, dsn string, stmts ...string) {
 	t.Helper()
@@ -52,8 +58,9 @@ func mustChainExec(t *testing.T, dsn string, stmts ...string) {
 	}
 }
 
-// chainDiagnostics 失败现场：源库实际行 + runner 事件级日志（判定「哪条
-// 事件被哪个角色消费」）。
+// chainDiagnostics captures the failure scene: actual rows in the source DB
+// plus the runner's event-level log (to determine which event was consumed
+// by which role).
 func chainDiagnostics(logBuf *bytes.Buffer, dsn string) string {
 	var out strings.Builder
 	db, err := sql.Open("pgx", dsn)
@@ -118,7 +125,8 @@ func waitForStats(t *testing.T, r *Runner, match func(Stats) bool, diag ...func(
 	return Stats{}
 }
 
-// captureSend 捕获告警上报（测试桩：同包替换 sendAlert 接缝）。
+// captureSend records alert reports (test stub: replaces the sendAlert seam
+// in the same package).
 type captureSend struct {
 	mu   sync.Mutex
 	sent []*opsv1.CaptureRuleHitReport
@@ -151,7 +159,8 @@ func waitReportCount(t *testing.T, s *captureSend, n int) []*opsv1.CaptureRuleHi
 	return nil
 }
 
-// TestRunnerPostgresFullChain 真源→过滤→三闸→告警→位点→续读。
+// TestRunnerPostgresFullChain: real source → filtering → three gates → alerts
+// → bookmark → resume.
 func TestRunnerPostgresFullChain(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_CAPTURE_DSN")
 	if dsn == "" {
@@ -170,7 +179,8 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		`CREATE PUBLICATION `+pub+` FOR TABLE game.items, game.ledger`,
 	)
 	t.Cleanup(func() {
-		// 槽在连接释放后才能删（best effort，失败仅日志不阻塞用例）。
+		// The slot can only be dropped after the connection is released (best effort;
+		// failures are logged but do not block the test).
 		db, err := sql.Open("pgx", dsn)
 		if err == nil {
 			_, _ = db.Exec(`SELECT pg_drop_replication_slot($1) WHERE EXISTS (SELECT 1 FROM pg_replication_slots WHERE slot_name = $1)`, slot)
@@ -198,7 +208,8 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 			},
 		},
 	}
-	// Gates 内层是匿名 struct（config.Gates），按 runner_gate_test.go 先例逐字段赋值。
+	// Gates' inner layer is an anonymous struct (config.Gates); following the
+	// runner_gate_test.go precedent, each field is assigned individually.
 	cfg.Capture.Gates.Reconcile.Rules = []gate.ReconcileRule{{
 		Name: "item-ledger", ItemTable: "game.items", LedgerTable: "game.ledger",
 		ItemKey: "player_id", LedgerKey: "player_id", WindowSec: 2, Severity: "warn",
@@ -207,11 +218,13 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		Name: "drain", Table: "game.items", DeltaField: "amount",
 		Threshold: 1000, Mode: "single", Severity: "critical",
 	}}
-	// 事件粗过滤白名单：insert/delete 放行（本用例全部 DML 为 insert），
-	// 未列入的合法操作=NoMatch、非法操作形态=Error（阶段④验证计数链）。
+	// Coarse event-filter allowlist: insert/delete allowed (all DML in this case
+	// is insert), a valid operation not listed = NoMatch, an invalid operation
+	// form = Error (phase ④ verifies the counter chain).
 	cfg.Capture.Gates.Event.Ops = []string{"insert", "delete"}
-	// DEBUG 日志器缓冲：失败时导出事件级痕迹（consume 的 "change event" 行
-	// 带 table/op/gtid，是判定「哪条事件进了哪个角色」的地面真值）。
+	// DEBUG logger buffer: on failure, export event-level traces (consume's
+	// "change event" lines carry table/op/gtid, the ground truth for determining
+	// which event went to which role).
 	var logBuf bytes.Buffer
 	r := New(cfg, slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	send := &captureSend{}
@@ -228,14 +241,19 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		}
 	}()
 
-	// 就绪同步：复制槽 active = START_REPLICATION 已起，此后 DML 必达。
+	// Readiness sync: replication slot active = START_REPLICATION is up, so all
+	// subsequent DML is guaranteed to arrive.
 	waitSlotActive(t, dsn, slot)
 
-	// ① 对账闸（列名键 spec）：道具变更入窗，无流水 → tick sweep（生产销账
-	// 路径：事件循环内 Evaluate、位点 tick 内 Sweep 同循环串行，FlushInterval
-	// =1s，WindowSec=2 → ~2-3s 内命中）超窗产出 reconcile.missing_ledger。
-	// 测试 goroutine 不得旁路并发调 r.sweepGates——闸层状态不加锁（包注释
-	// 并发契约），旁路调用曾致 concurrent map writes 假失败。
+	// ① Reconcile gate (column-name key spec): an item change enters the window
+	// with no ledger entry → a tick sweep (production reconciliation path:
+	// Evaluate in the event loop and Sweep in the bookmark tick run serially in
+	// the same loop, FlushInterval=1s, WindowSec=2 → hit within ~2-3s) past the
+	// window yields reconcile.missing_ledger.
+	// The test goroutine must not concurrently call r.sweepGates out of band —
+	// gate-layer state is lock-free (see the package comment's concurrency
+	// contract), and such side calls previously caused spurious concurrent-map-
+	// writes failures.
 	mustChainExec(t, dsn, `INSERT INTO game.items VALUES (9001, 1, 500)`)
 	waitForStats(t, r, func(st Stats) bool { return st.GateHits >= 1 },
 		func() string { return chainDiagnostics(&logBuf, dsn) })
@@ -248,19 +266,23 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		t.Fatalf("report key = %q, want 9001 (column-name spec extraction)", got)
 	}
 
-	// ② 流水销账：同键流水后新变更不命中（键提取两侧对偶成立）；9002 无
-	// 流水 → tick sweep 超窗命中，总命中 2。
+	// ② Ledger reconciliation: after a ledger entry with the same key, new
+	// changes do not hit (key extraction is dual on both sides); 9002 has no
+	// ledger entry → a tick sweep past the window hits, for 2 hits total.
 	mustChainExec(t, dsn, `INSERT INTO game.ledger VALUES (9001, 1, 'purchase')`)
 	waitForStats(t, r, func(st Stats) bool { return st.Total >= 2 })
 	mustChainExec(t, dsn, `INSERT INTO game.items VALUES (9002, 2, 300)`)
 	waitForStats(t, r, func(st Stats) bool { return st.GateHits >= 2 },
 		func() string { return chainDiagnostics(&logBuf, dsn) })
 
-	// ③ CEP 突变闸（列名数值 spec）：amount 超阈值即时命中，无需 sweep。
-	// burst 是表级规则（设计 §8.2：无行键提取，仅 probing 降级 (行键, 表)），
-	// key=空=proto 允许的 missing-key sentinel；PG 特有证据是 detail 里带
-	// "delta 5000"——证明 deltaOf 按列名 "amount" 从 PG 行像取到值（MySQL 侧
-	// 用位置下标键形态，本测试锁死列名形态对 PG 成立）。
+	// ③ CEP burst gate (column-name numeric spec): amount above the threshold
+	// hits immediately, with no sweep needed.
+	// burst is a table-level rule (design §8.2: no row-key extraction; only
+	// probing degrades to (row key, table)), so key=empty is the proto-allowed
+	// missing-key sentinel; the PG-specific evidence is "delta 5000" in the
+	// detail — proving deltaOf read the value from the PG row image by column
+	// name "amount" (MySQL uses positional-index key form; this test locks in
+	// that the column-name form works on PG).
 	mustChainExec(t, dsn, `INSERT INTO game.items VALUES (9003, 3, 5000)`)
 	waitReportCount(t, send, 3)
 	last := send.snapshot()[2]
@@ -274,11 +296,13 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		t.Fatalf("burst detail = %q, want column-name delta extraction of 5000", last.GetDetail())
 	}
 
-	// ④ 事件粗过滤（EventFilterPolicy v1）：注入白名单外非法操作形态
-	// （真源不会产出非 insert/update/delete 的 op），证明进闸前有计数可
-	// 观测的丢弃链——FilteredError++，不静默、不进闸。跨 goroutine 调
-	// consume 之所以安全：非法 op 在事件过滤层即返回，不触闸层状态
-	// （单 goroutine 并发契约只约束闸层读写）。
+	// ④ Coarse event filtering (EventFilterPolicy v1): inject an invalid
+	// operation form outside the allowlist (a real source never emits an op other
+	// than insert/update/delete) to prove there is a counted, observable drop
+	// chain before gates — FilteredError++, not silent, never reaching gates.
+	// Calling consume across goroutines is safe here because an invalid op returns
+	// at the event-filter layer and never touches gate-layer state (the
+	// single-goroutine concurrency contract only constrains gate reads/writes).
 	r.consume(connector.ChangeEvent{
 		SourceType: "postgres", Database: "game", Table: "game.items",
 		Operation: connector.Operation("truncate"), ColumnsMapped: true,
@@ -286,8 +310,9 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 	})
 	waitForStats(t, r, func(st Stats) bool { return st.FilteredError >= 1 })
 
-	// ⑤ 位点落盘：postgres.json 存在且为合法 lsn 位点（周期 tick 落盘，
-	// BookmarkFlushIntervalSec=1 → 轮询等待文件出现）。
+	// ⑤ Bookmark flush: postgres.json exists with a valid lsn position (flushed
+	// on a periodic tick, BookmarkFlushIntervalSec=1 → poll until the file
+	// appears).
 	var raw []byte
 	var rerr error
 	deadline := time.Now().Add(5 * time.Second)
@@ -315,7 +340,7 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		t.Fatalf("bookmark = %+v err = %v, want lsn position", bm, perr)
 	}
 
-	// ⑥ 重启续读：首实例退场（flush-then-close）后，新实例只收新事件。
+	// ⑥ Resume after restart: once the first instance exits (flush-then-close),
 	cancel()
 	<-done
 	mustChainExec(t, dsn, `INSERT INTO game.items VALUES (9004, 4, 10)`)
@@ -329,8 +354,11 @@ func TestRunnerPostgresFullChain(t *testing.T) {
 		defer close(done2)
 		_ = r2.runSourceOnce(ctx2)
 	}()
-	// 失败路径也必须确定停机（flush 会写 BookmarkDir）：本 cleanup 注册晚于
-	// t.TempDir()，LIFO 保证先停 r2 再删目录，消除落盘竞态。
+	// the new instance receives only new events.
+	// The failure path must also stop deterministically (flush writes to
+	// BookmarkDir): this cleanup is registered after t.TempDir(), and LIFO
+	// guarantees r2 stops before the directory is deleted, eliminating a flush
+	// race.
 	t.Cleanup(func() {
 		cancel2()
 		<-done2

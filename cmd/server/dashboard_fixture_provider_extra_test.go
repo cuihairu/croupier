@@ -22,7 +22,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// doJSON 向 handler 发请求并返回状态码与解码后的响应体。
+// doJSON sends a request to the handler and returns the status code and decoded response body.
 func doJSON(t *testing.T, h http.Handler, method, path, body string) (int, map[string]any) {
 	t.Helper()
 	var req *http.Request
@@ -40,17 +40,17 @@ func doJSON(t *testing.T, h http.Handler, method, path, body string) (int, map[s
 	return w.Code, out
 }
 
-// playersProvider handler() 的 REST 全语义：list/get/create/update/delete/kick
-// 加各自 404、create/update 的 400、方法不允许与 openapi.json。
+// playersProvider handler() covers the full REST semantics: list/get/create/update/delete/kick
+// plus their respective 404s, 400s for create/update, method-not-allowed, and openapi.json.
 func TestPlayersProviderHandlerCRUD(t *testing.T) {
 	h := newPlayersProvider().handler()
 
-	// openapi.json 可拉取且是合法 OpenAPI 文档
+	// openapi.json is fetchable and is a valid OpenAPI document
 	code, doc := doJSON(t, h, http.MethodGet, "/openapi.json", "")
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "3.0.3", doc["openapi"])
 
-	// 列表默认分页
+	// List defaults to pagination
 	code, list := doJSON(t, h, http.MethodGet, "/players", "")
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, float64(2), list["total"])
@@ -58,7 +58,7 @@ func TestPlayersProviderHandlerCRUD(t *testing.T) {
 	require.Len(t, items, 2)
 	assert.Equal(t, "Ada", items[0].(map[string]any)["name"])
 
-	// 分页参数越界收敛
+	// Out-of-range pagination parameters are clamped
 	code, list = doJSON(t, h, http.MethodGet, "/players?page=99&page_size=1", "")
 	require.Equal(t, http.StatusOK, code)
 	assert.Empty(t, list["items"].([]any))
@@ -66,14 +66,14 @@ func TestPlayersProviderHandlerCRUD(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	require.Len(t, list["items"].([]any), 2)
 
-	// 详情：命中与未命中
+	// Get: hit and miss
 	code, one := doJSON(t, h, http.MethodGet, "/players/p-001", "")
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "p-001", one["id"])
 	code, _ = doJSON(t, h, http.MethodGet, "/players/none", "")
 	assert.Equal(t, http.StatusNotFound, code)
 
-	// 创建：成功 / 缺 name / 非法 JSON
+	// Create: success / missing name / invalid JSON
 	code, created := doJSON(t, h, http.MethodPost, "/players", `{"name":"Cid","level":30}`)
 	require.Equal(t, http.StatusCreated, code)
 	assert.Equal(t, "p-003", created["id"])
@@ -82,7 +82,7 @@ func TestPlayersProviderHandlerCRUD(t *testing.T) {
 	code, _ = doJSON(t, h, http.MethodPost, "/players", `{bad`)
 	assert.Equal(t, http.StatusBadRequest, code)
 
-	// 更新：部分字段 / 未命中 / 非法 JSON
+	// Update: partial fields / miss / invalid JSON
 	code, updated := doJSON(t, h, http.MethodPut, "/players/p-001", `{"level":11}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, float64(11), updated["level"])
@@ -92,7 +92,7 @@ func TestPlayersProviderHandlerCRUD(t *testing.T) {
 	code, _ = doJSON(t, h, http.MethodPut, "/players/p-001", `{bad`)
 	assert.Equal(t, http.StatusBadRequest, code)
 
-	// 删除：成功（204 无体）/ 未命中
+	// Delete: success (204 no body) / miss
 	code, _ = doJSON(t, h, http.MethodDelete, "/players/p-003", "")
 	require.Equal(t, http.StatusNoContent, code)
 	code, list = doJSON(t, h, http.MethodGet, "/players", "")
@@ -101,20 +101,20 @@ func TestPlayersProviderHandlerCRUD(t *testing.T) {
 	code, _ = doJSON(t, h, http.MethodDelete, "/players/p-003", "")
 	assert.Equal(t, http.StatusNotFound, code)
 
-	// 行动作 kick：命中与未命中
+	// Action kick: hit and miss
 	code, kicked := doJSON(t, h, http.MethodPost, "/players/p-001/kick", `{"reason":"test"}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, true, kicked["success"])
 	code, _ = doJSON(t, h, http.MethodPost, "/players/none/kick", `{}`)
 	assert.Equal(t, http.StatusNotFound, code)
 
-	// 方法不允许（集合级 + 条目级）
+	// Method not allowed (collection-level and item-level)
 	code, _ = doJSON(t, h, http.MethodPut, "/players", "")
 	assert.Equal(t, http.StatusMethodNotAllowed, code)
 	code, _ = doJSON(t, h, http.MethodPatch, "/players/p-001", "")
 	assert.Equal(t, http.StatusMethodNotAllowed, code)
 
-	// reset 后回到种子状态、调用日志清空
+	// After reset: back to seed state and the call log is cleared
 	p := newPlayersProvider()
 	doJSON(t, p.handler(), http.MethodGet, "/players", "")
 	require.NotEmpty(t, p.calls())
@@ -132,7 +132,7 @@ func TestPlayersProviderBatchRecharge(t *testing.T) {
 	p := newPlayersProvider()
 	h := p.handler()
 
-	// openapi 文档携带 D2/D5 字段语义（unit/enum/per-target/identity）
+	// The OpenAPI document carries D2/D5 field semantics (unit/enum/per-target/identity)
 	code, doc := doJSON(t, h, http.MethodGet, "/openapi.json", "")
 	require.Equal(t, http.StatusOK, code)
 	raw, _ := json.Marshal(doc)
@@ -142,7 +142,7 @@ func TestPlayersProviderBatchRecharge(t *testing.T) {
 	assert.Contains(t, string(raw), "x-field-per-target")
 	assert.Contains(t, string(raw), "player.batchRecharge")
 
-	// 批量充值：两目标 + 每人 50 → 各 +50
+	// Batch recharge: two targets + 50 each → +50 for both
 	code, out := doJSON(t, h, http.MethodPost, "/players/batch-recharge", `{"playerIds":["p-001","p-002"],"amount":50}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, true, out["success"])
@@ -152,18 +152,18 @@ func TestPlayersProviderBatchRecharge(t *testing.T) {
 	_, two := doJSON(t, h, http.MethodGet, "/players/p-002", "")
 	assert.Equal(t, float64(250), two["balanceGold"])
 
-	// 空目标拒绝
+	// Empty targets are rejected
 	code, _ = doJSON(t, h, http.MethodPost, "/players/batch-recharge", `{"playerIds":[]}`)
 	assert.Equal(t, http.StatusBadRequest, code)
 
-	// 未知目标只计命中数
+	// Unknown targets only count toward the hit count
 	code, out = doJSON(t, h, http.MethodPost, "/players/batch-recharge", `{"playerIds":["p-001","nope"]}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, float64(1), out["affected"])
 }
 
 func TestReadBody(t *testing.T) {
-	// 空 body → json decode EOF 报错
+	// Empty body → json decode reports EOF
 	raw, err := readBody(httptest.NewRequest(http.MethodPost, "/x", nil))
 	assert.Error(t, err)
 	assert.Nil(t, raw)
@@ -174,17 +174,17 @@ func TestReadBody(t *testing.T) {
 }
 
 func TestFixtureAddrWithPort(t *testing.T) {
-	// 空 → 回环随机端口
+	// Empty → loopback with a random port
 	addr, err := fixtureAddrWithPort("")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(addr, "127.0.0.1:"), addr)
 
-	// 端口 0 → 换成已取到的空闲端口
+	// Port 0 → replaced with an acquired free port
 	addr, err = fixtureAddrWithPort("127.0.0.1:0")
 	require.NoError(t, err)
 	assert.False(t, strings.HasSuffix(addr, ":0"), addr)
 
-	// 0.0.0.0 / 空 host 归一为回环
+	// 0.0.0.0 / empty host is normalized to loopback
 	addr, err = fixtureAddrWithPort("0.0.0.0:18999")
 	require.NoError(t, err)
 	assert.Equal(t, "127.0.0.1:18999", addr)
@@ -192,33 +192,33 @@ func TestFixtureAddrWithPort(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "127.0.0.1:18999", addr)
 
-	// 缺端口 → 解析错误
+	// Missing port → parse error
 	_, err = fixtureAddrWithPort("no-port-here")
 	assert.Error(t, err)
 
-	// free port 原语本身可用
+	// The free-port primitive itself works
 	port, err := fixtureFreePort()
 	require.NoError(t, err)
 	assert.NotZero(t, port)
 }
 
 func TestDefaultFixtureBootstrapDir(t *testing.T) {
-	// 从 cmd/server 工作目录能定位到仓库根的 configs（含 admins.json）
+	// The repo-root configs (including admins.json) can be located from the cmd/server working directory
 	dir := defaultFixtureBootstrapDir()
 	require.NotEmpty(t, dir)
 	_, err := os.Stat(filepath.Join(dir, "admins.json"))
 	assert.NoError(t, err)
 }
 
-// newFixtureAPIFixture 构造一个只带 provider/存储句柄的轻量 fixture，
-// startFixtureAPI 的全部端点经真实监听回环验证。
+// newFixtureAPIFixture builds a lightweight fixture with only provider/storage handles;
+// all startFixtureAPI endpoints are verified over a real loopback listener.
 func newFixtureAPIFixture(t *testing.T) *DashboardFixture {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "fx.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, model.AutoMigrate(db))
 	require.NoError(t, reg.MigrateAgentSessions(db))
-	// audit_records 不在 model.AutoMigrate 清单内（svc 启动时补建），端点查询需要它。
+	// audit_records is not in the model.AutoMigrate list (svc creates it at startup), but the endpoint query needs it.
 	require.NoError(t, db.AutoMigrate(&audit.AuditModel{}))
 
 	store := reg.NewStoreWithDB(db)
@@ -234,7 +234,7 @@ func newFixtureAPIFixture(t *testing.T) *DashboardFixture {
 		},
 	}))
 
-	fixtureAddr, err := fixtureAddrWithPort("") // 手工构造 fixture 直调，需自带具体端口（bind 后回写同值）
+	fixtureAddr, err := fixtureAddrWithPort("") // a manually built fixture called directly needs a concrete port (written back to the same value after bind)
 	require.NoError(t, err)
 	f := &DashboardFixture{
 		GameID:      "e2e-game",
@@ -282,14 +282,14 @@ func TestStartFixtureAPI_Endpoints(t *testing.T) {
 		return got.StatusCode, out
 	}
 
-	// health：svcCtx + registry 有 agent → agentConnected + 函数清单
+	// health: svcCtx + registry has an agent → agentConnected + function list
 	code, health := get("/__fixture__/health")
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "ok", health["status"])
 	assert.Equal(t, true, health["agentConnected"])
 	assert.Contains(t, health["functions"], "mail.send")
 
-	// provider calls/reset：先打一条 provider 调用再读回、重置
+	// provider calls/reset: make one provider call, read it back, then reset
 	doJSON(t, f.provider.handler(), http.MethodGet, "/players", "")
 	code, calls := get("/__fixture__/provider/calls")
 	require.Equal(t, http.StatusOK, code)
@@ -302,7 +302,7 @@ func TestStartFixtureAPI_Endpoints(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	assert.Empty(t, calls["calls"].([]any))
 
-	// sdk/calls：POST 记录 / GET 读回 / DELETE 清空 / 非法 JSON 400 / 其他方法 405
+	// sdk/calls: POST records / GET reads back / DELETE clears / invalid JSON 400 / other methods 405
 	code, _ = call(http.MethodPost, "/__fixture__/sdk/calls", `{"functionId":"mail.send","payload":{"a":1}}`)
 	require.Equal(t, http.StatusOK, code)
 	code, calls = get("/__fixture__/sdk/calls")
@@ -318,7 +318,7 @@ func TestStartFixtureAPI_Endpoints(t *testing.T) {
 	require.Equal(t, http.StatusOK, code)
 	assert.Empty(t, calls["calls"].([]any))
 
-	// sdk/functions：GET 405 / 非法 JSON 400 / POST 交给 /bin/true 假 provider
+	// sdk/functions: GET 405 / invalid JSON 400 / POST delegated to the /bin/true fake provider
 	code, _ = get("/__fixture__/sdk/functions")
 	assert.Equal(t, http.StatusMethodNotAllowed, code)
 	code, _ = call(http.MethodPost, "/__fixture__/sdk/functions", `{bad`)
@@ -330,13 +330,13 @@ func TestStartFixtureAPI_Endpoints(t *testing.T) {
 	assert.Equal(t, float64(1), replaced["count"])
 	assert.Equal(t, []FixtureSDKFunction{{ID: "mail.send", Enabled: true}}, f.SDKFunctions())
 
-	// audit/page-execute：有 DB 无行 → 404；方法不允许 → 405
+	// audit/page-execute: DB present with no rows → 404; method not allowed → 405
 	code, _ = get("/__fixture__/audit/page-execute")
 	assert.Equal(t, http.StatusNotFound, code)
 	code, _ = call(http.MethodPost, "/__fixture__/audit/page-execute", "")
 	assert.Equal(t, http.StatusMethodNotAllowed, code)
 
-	// 无 DB 的 fixture → 503（database_unavailable）
+	// Fixture without a DB → 503 (database_unavailable)
 	f2Addr, err := fixtureAddrWithPort("")
 	require.NoError(t, err)
 	f2 := &DashboardFixture{FixtureAddr: f2Addr, provider: newPlayersProvider()}
@@ -348,13 +348,13 @@ func TestStartFixtureAPI_Endpoints(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 }
 
-// listen 地址非法时 startFixtureAPI 报错（net.Listen 失败分支）。
+// startFixtureAPI errors on an invalid listen address (the net.Listen failure branch).
 func TestStartFixtureAPI_ListenError(t *testing.T) {
 	f := &DashboardFixture{FixtureAddr: "bad-addr-without-port", provider: newPlayersProvider()}
 	assert.Error(t, f.startFixtureAPI())
 }
 
-// 轻量工具面：DB/WaitReady/ready/SDKCalls 在未启动 fixture 时的防御语义。
+// Lightweight helper surface: defensive semantics of DB/WaitReady/ready/SDKCalls on an unstarted fixture.
 func TestDashboardFixture_UnstartedHelpers(t *testing.T) {
 	f := &DashboardFixture{}
 	assert.Nil(t, f.DB())
@@ -366,12 +366,12 @@ func TestDashboardFixture_UnstartedHelpers(t *testing.T) {
 	cancel()
 	assert.ErrorIs(t, f.WaitReady(ctx), context.Canceled)
 
-	// svcCtx 缺 RegistryStore 的 ready 分支
+	// ready branch when svcCtx lacks a RegistryStore
 	f.svcCtx = &svc.ServiceContext{}
 	assert.False(t, f.ready())
 
-	// ReplaceSDKFunctions：rootCtx 缺省时回落 WithoutCancel；
-	// 外部 provider 二进制用 /bin/true（立即退出，Start 成功即可）。
+	// ReplaceSDKFunctions: falls back to WithoutCancel when rootCtx is absent;
+	// the external provider binary is /bin/true (exits immediately; Start succeeding is enough).
 	t.Setenv("CROUPIER_E2E_PROVIDER_BIN", "/bin/true")
 	f2 := &DashboardFixture{BaseDir: t.TempDir(), FixtureAddr: "127.0.0.1:1", AgentLocalAddr: "127.0.0.1:1"}
 	require.NoError(t, f2.ReplaceSDKFunctions(context.Background(), []FixtureSDKFunction{{ID: "x", Enabled: true}}))

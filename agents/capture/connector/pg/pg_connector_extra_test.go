@@ -1,22 +1,22 @@
 package pg
 
-// connector.go 补测：Open 的关闭态/已打开/坏 DSN/不可达收口、resolveStart
-// 位点直通与 confirmed 坏值、Snapshot 的校验守卫链（poll 活跃/空与重复表/
-// 形态与标识符闭集/空清单）、ensureReplConn 的缓存复用与连接失败弃连、
-// snapshot 元数据纯函数面（splitQualifiedTable/quoteIdent/selectNames/
-// rowImage/snapshotDatumJSON 全臂）、SchemaHistorySource 三面（无会话
-// fail-closed / 位点形态 / 未记录与命中）、AckCheckpoint 守卫、Close 的
-// 关闭守卫与 pump join 收尾。
+// Additional tests for connector.go: Open's closed/already-open/bad-DSN/unreachable paths,
+// resolveStart's position pass-through and bad confirmed values, Snapshot's validation guard chain
+// (active poll / empty and duplicate tables / shape and identifier closed set / empty list),
+// ensureReplConn's cache reuse and connection-failure discard, the snapshot metadata pure-function
+// surface (all arms of splitQualifiedTable/quoteIdent/selectNames/rowImage/snapshotDatumJSON),
+// the three SchemaHistorySource surfaces (no-session fail-closed / position shape / unrecorded
+// and hit), AckCheckpoint guards, and Close's closed guard and pump-join finish.
 //
-// 网络路径（Discover 行集解析、临时 slot 快照事务、pump 接收循环、
-// slotConfirmedLSN 的槽查询与创建、Close 的 repl/conn 直关）由
-// fakepg_test.go 的进程内假 PG wire 服务器覆盖。
+// Network paths (Discover row-set parsing, temporary slot snapshot transaction, pump receive loop,
+// slotConfirmedLSN slot query and creation, Close's direct repl/conn close) are covered by the
+// in-process fake PG wire server in fakepg_test.go.
 //
-// 诚实跳过（结构性不可达 / 需流内故障注入，见 fakepg_test.go 文件头）：
-// Snapshot 的 rand.Read 失败与生成 slot 名超长校验分支（时间戳+随机后缀
-// 恒在 63 字符内）；rowImage/snapshotDatumJSON 的 json.Marshal 失败分支
-// （string 序列化恒成功）；快照读连接拨号失败（与 repl 同 DSN，repl 先
-// 失败）。
+// Honest skips (structurally unreachable / require in-stream fault injection, see the header of
+// fakepg_test.go): Snapshot's rand.Read failure and generated slot-name overlength validation
+// branches (the timestamp + random suffix always stays within 63 characters); the json.Marshal
+// failure branches of rowImage/snapshotDatumJSON (string serialization always succeeds); and
+// snapshot reader connection dial failure (same DSN as repl, which fails first).
 
 import (
 	"context"
@@ -32,7 +32,7 @@ const pgExtraDSNEnv = "CROUPIER_CAPTURE_PG_DSN_EXTRA_TEST"
 func TestOpenClosedAndAlreadyOpenGuards(t *testing.T) {
 	const dsn = "postgres://u:p@127.0.0.1:1/db?connect_timeout=1"
 
-	// 关闭态拒绝
+	// Closed state rejects.
 	c := NewPostgresConnector(connector.SourceConfig{DSNEnv: pgExtraDSNEnv}, nil)
 	c.closed.Store(true)
 	if err := c.Open(context.Background(), connector.SourceConfig{DSNEnv: pgExtraDSNEnv}); err == nil ||
@@ -40,7 +40,7 @@ func TestOpenClosedAndAlreadyOpenGuards(t *testing.T) {
 		t.Fatalf("open after close = %v", err)
 	}
 
-	// 已打开拒绝（连接体占位即可，Open 不触碰连接方法）
+	// Already-open rejects (a placeholder connection object suffices; Open does not touch connection methods).
 	c2 := NewPostgresConnector(connector.SourceConfig{}, nil)
 	c2.conn = &pgconn.PgConn{}
 	if err := c2.Open(context.Background(), connector.SourceConfig{DSNEnv: pgExtraDSNEnv}); err == nil ||
@@ -48,7 +48,7 @@ func TestOpenClosedAndAlreadyOpenGuards(t *testing.T) {
 		t.Fatalf("double open = %v", err)
 	}
 
-	// 坏 DSN（解析失败，只提环境变量名）
+	// Bad DSN (parse failure; the error mentions only the environment variable name).
 	t.Setenv(pgExtraDSNEnv, "postgres://%zz@host/db")
 	c3 := NewPostgresConnector(connector.SourceConfig{}, nil)
 	if err := c3.Open(context.Background(), connector.SourceConfig{DSNEnv: pgExtraDSNEnv}); err == nil ||
@@ -56,7 +56,7 @@ func TestOpenClosedAndAlreadyOpenGuards(t *testing.T) {
 		t.Fatalf("bad dsn = %v", err)
 	}
 
-	// 不可达：连接失败收口（127.0.0.1:1 即刻拒绝）
+	// Unreachable: connection failure path (127.0.0.1:1 refuses immediately).
 	t.Setenv(pgExtraDSNEnv, dsn)
 	c4 := NewPostgresConnector(connector.SourceConfig{}, nil)
 	if err := c4.Open(context.Background(), connector.SourceConfig{DSNEnv: pgExtraDSNEnv}); err == nil ||
@@ -66,13 +66,13 @@ func TestOpenClosedAndAlreadyOpenGuards(t *testing.T) {
 }
 
 func TestResolveStartConfirmedGarbageAndFromPosition(t *testing.T) {
-	// confirmed 位点坏值（:104）
+	// Bad confirmed position (:104).
 	if _, err := resolveStartLSN(connector.Position{}, "garbage-lsn"); err == nil ||
 		!strings.Contains(err.Error(), "parse slot confirmed position") {
 		t.Fatalf("bad confirmed = %v", err)
 	}
 
-	// resolveStart 的位点直通臂（不触碰连接）
+	// resolveStart's position pass-through arm (does not touch the connection).
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 	if _, err := c.resolveStart(context.Background(), "slot",
 		connector.Position{Kind: "lsn", Value: "not-an-lsn"}); err == nil {
@@ -87,9 +87,9 @@ func TestResolveStartConfirmedGarbageAndFromPosition(t *testing.T) {
 
 func TestSnapshotValidationGuards(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{SourceID: "pg-x"}, nil)
-	c.conn = &pgconn.PgConn{} // 只过「已打开」守卫，校验臂在触碰连接前返回
+	c.conn = &pgconn.PgConn{} // only passes the "already open" guard; validation arms return before touching the connection
 
-	// poll 活跃时拒绝快照
+	// Reject snapshot while poll is active.
 	c.pumpCancel = func() {}
 	_, err := c.Snapshot(context.Background(), connector.SnapshotRequest{Tables: []string{"game.items"}})
 	if err == nil || !strings.Contains(err.Error(), "not allowed while poll is active") {
@@ -97,7 +97,7 @@ func TestSnapshotValidationGuards(t *testing.T) {
 	}
 	c.pumpCancel = nil
 
-	// 空表名 / 重复表名
+	// Empty table name / duplicate table name.
 	_, err = c.Snapshot(context.Background(), connector.SnapshotRequest{Tables: []string{""}})
 	if err == nil || !strings.Contains(err.Error(), `table "" invalid`) {
 		t.Fatalf("empty table = %v", err)
@@ -107,7 +107,7 @@ func TestSnapshotValidationGuards(t *testing.T) {
 		t.Fatalf("duplicate table = %v", err)
 	}
 
-	// 形态与标识符闭集
+	// Shape and identifier closed set.
 	for _, table := range []string{"nodot", ".tbl", "db.", "Game.items"} {
 		_, err = c.Snapshot(context.Background(), connector.SnapshotRequest{Tables: []string{table}})
 		if err == nil {
@@ -115,7 +115,7 @@ func TestSnapshotValidationGuards(t *testing.T) {
 		}
 	}
 
-	// 空清单
+	// Empty list.
 	_, err = c.Snapshot(context.Background(), connector.SnapshotRequest{})
 	if err == nil || !strings.Contains(err.Error(), "explicit table list") {
 		t.Fatalf("empty list = %v", err)
@@ -125,7 +125,7 @@ func TestSnapshotValidationGuards(t *testing.T) {
 func TestEnsureReplConnCacheAndFailure(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 
-	// 缓存复用：已有复制连接直接返回（不新建、不关闭）
+	// Cache reuse: an existing replication connection is returned directly (no new connection, no close).
 	fake := &pgconn.PgConn{}
 	c.repl = fake
 	got, err := c.ensureReplConn()
@@ -134,7 +134,7 @@ func TestEnsureReplConnCacheAndFailure(t *testing.T) {
 	}
 	c.repl = nil
 
-	// 不可达：克隆配置加 replication 参数后连接失败收口
+	// Unreachable: connection failure path after cloning the config and adding the replication parameter.
 	pcc, err := pgconn.ParseConfig("postgres://u:p@127.0.0.1:1/db?connect_timeout=1")
 	if err != nil {
 		t.Fatalf("parse config: %v", err)
@@ -181,7 +181,7 @@ func TestRowImageArms(t *testing.T) {
 		{Name: "note", Type: "text"},
 	}}
 
-	// 长度不符拒绝
+	// Length mismatch is rejected.
 	if _, err := m.rowImage([][]byte{{'t'}}); err == nil {
 		t.Fatal("row length mismatch accepted")
 	}
@@ -194,13 +194,13 @@ func TestRowImageArms(t *testing.T) {
 		t.Fatalf("image = %v", image)
 	}
 
-	// NULL 列像 → null
+	// NULL column image -> null.
 	image, err = m.rowImage([][]byte{nil, []byte("1"), []byte("x")})
 	if err != nil || string(image["flag"]) != "null" {
 		t.Fatalf("null column = %v, %v", image["flag"], err)
 	}
 
-	// 数值域非 JSON 字面（NaN/Infinity）与坏数值 → 字符串兜底
+	// Numeric domain non-JSON literals (NaN/Infinity) and bad numerics -> string fallback.
 	image, err = m.rowImage([][]byte{[]byte("f"), []byte("NaN"), []byte("12x")})
 	if err != nil || string(image["flag"]) != "false" || string(image["gold"]) != `"NaN"` || string(image["note"]) != `"12x"` {
 		t.Fatalf("non-json arms = %v, %v", image, err)
@@ -229,7 +229,7 @@ func TestSnapshotDatumJSONArms(t *testing.T) {
 			t.Fatalf("snapshotDatumJSON(%s, %s) = %s, %v (want %s)", pair.typ, pair.in, got, err, pair.want)
 		}
 	}
-	// 结果是独立副本（不改写传入切片底层数组）
+	// The result is an independent copy (does not overwrite the passed slice's underlying array).
 	v := []byte("42")
 	out, _ := snapshotDatumJSON("integer", v)
 	v[0] = '9'
@@ -241,7 +241,7 @@ func TestSnapshotDatumJSONArms(t *testing.T) {
 func TestSchemaHistorySourceFailsClosed(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{SourceID: "pg-h"}, nil)
 
-	// 无活动会话 → fail-closed
+	// No active session -> fail-closed.
 	if _, err := c.SchemaAt(context.Background(), "game.items",
 		connector.Position{Kind: "lsn", Value: "200"}); err == nil ||
 		!strings.Contains(err.Error(), "no active poll session") {
@@ -251,7 +251,7 @@ func TestSchemaHistorySourceFailsClosed(t *testing.T) {
 		t.Fatal("versions without session accepted")
 	}
 
-	// 经解码器建立两版历史（v1@100 三列 → v2@500 加列）
+	// Build two history versions via the decoder (v1@100 with three columns -> v2@500 with an added column).
 	d := NewDecoder("pg-h")
 	mustFeedAt(t, d, "100", wireMessage('R', relPayload(itemsOID, "game", "items", 'd',
 		relCol(FlagReplicaIdentity, "id", 23), relCol(0, "name", 25), relCol(0, "gold", 1700))))
@@ -262,21 +262,21 @@ func TestSchemaHistorySourceFailsClosed(t *testing.T) {
 	c.schemaHist = d.SchemaHistory()
 	c.schemaMu.Unlock()
 
-	// 位点形态守卫：非 lsn kind 拒绝
+	// Position shape guard: non-lsn kind is rejected.
 	_, err := c.SchemaAt(context.Background(), "game.items",
 		connector.Position{Kind: "gtid", Value: "1"})
 	if err == nil || !strings.Contains(err.Error(), "needs an lsn position") {
 		t.Fatalf("gtid lookup = %v", err)
 	}
 
-	// 未记录：位点早于首版
+	// Unrecorded: position predates the first version.
 	if _, err = c.SchemaAt(context.Background(), "game.items",
 		connector.Position{Kind: "lsn", Value: "50"}); err == nil ||
 		!strings.Contains(err.Error(), "no schema version recorded") {
 		t.Fatalf("pre-first-version lookup = %v", err)
 	}
 
-	// 命中 v1（无 extra）与当前版本号 2
+	// Hit v1 (no extra) and current version number 2.
 	v1, err := c.SchemaAt(context.Background(), "game.items",
 		connector.Position{Kind: "lsn", Value: "100"})
 	if err != nil || v1.HasColumn("extra") {
@@ -287,7 +287,7 @@ func TestSchemaHistorySourceFailsClosed(t *testing.T) {
 		t.Fatalf("versions = %v, %v", versions, err)
 	}
 
-	// 快照非 nil 且内容一致（Clone 面）
+	// The snapshot is non-nil and consistent (Clone surface).
 	snap := c.schemaHistorySnapshot()
 	if snap == nil {
 		t.Fatal("snapshot nil with wired history")
@@ -300,7 +300,7 @@ func TestSchemaHistorySourceFailsClosed(t *testing.T) {
 func TestAckCheckpointGuards(t *testing.T) {
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 
-	// 关闭态拒绝
+	// Closed state rejects.
 	c.closed.Store(true)
 	if err := c.AckCheckpoint(context.Background(),
 		connector.Position{Kind: "lsn", Value: "1"}); err == nil ||
@@ -309,14 +309,14 @@ func TestAckCheckpointGuards(t *testing.T) {
 	}
 	c.closed.Store(false)
 
-	// 位点 kind 闭集
+	// Position kind closed set.
 	if err := c.AckCheckpoint(context.Background(),
 		connector.Position{Kind: "gtid", Value: "1"}); err == nil ||
 		!strings.Contains(err.Error(), "invalid lsn checkpoint") {
 		t.Fatalf("gtid ack = %v", err)
 	}
 
-	// 合法位点落 checkpoint
+	// A valid position lands in the checkpoint.
 	if err := c.AckCheckpoint(context.Background(),
 		connector.Position{Kind: "lsn", Value: "12345"}); err != nil {
 		t.Fatalf("valid ack = %v", err)
@@ -328,8 +328,8 @@ func TestAckCheckpointGuards(t *testing.T) {
 }
 
 func TestPollReplicationOptionsRequired(t *testing.T) {
-	// 已打开但缺槽/发布名：Poll 在触碰复制连接前拒绝（ensureReplConn
-	// 之前收口，不建连接）
+	// Already open but missing slot/publication name: Poll rejects before touching the replication
+	// connection (wired off before ensureReplConn; no connection is created).
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 	c.conn = &pgconn.PgConn{}
 	if _, err := c.Poll(context.Background(), connector.PollRequest{}); err == nil ||
@@ -337,7 +337,7 @@ func TestPollReplicationOptionsRequired(t *testing.T) {
 		t.Fatalf("poll without slot = %v", err)
 	}
 
-	// 发布名标识符闭集（replicationOptions 的 pub 校验臂）
+	// Publication name identifier closed set (replicationOptions' pub validation arm).
 	c.cfg.Options = map[string]string{"slotName": "slot_ok", "publication": "BAD PUB"}
 	if _, _, err := c.replicationOptions(); err == nil ||
 		!strings.Contains(err.Error(), "publication name") {
@@ -346,9 +346,9 @@ func TestPollReplicationOptionsRequired(t *testing.T) {
 }
 
 func TestCloseJoinsStuckPumpWithTimeout(t *testing.T) {
-	// pump 滞留：Close 防御超时（5s）后收尾，不无限挂死
+	// Pump stuck: Close finishes after its defensive timeout (5s) instead of hanging forever.
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
-	c.pumpCancel = func() {} // 永不结束的 pump
+	c.pumpCancel = func() {} // a pump that never ends
 	c.pumpDone = make(chan struct{})
 	c.repl = &pgconn.PgConn{}
 	if err := c.Close(context.Background()); err != nil {
@@ -360,7 +360,7 @@ func TestCloseJoinsStuckPumpWithTimeout(t *testing.T) {
 }
 
 func TestCloseJoinPumpAndGuards(t *testing.T) {
-	// 未开连接的 Close 是 no-op，幂等
+	// Close without an open connection is a no-op and idempotent.
 	c := NewPostgresConnector(connector.SourceConfig{}, nil)
 	if err := c.Close(context.Background()); err != nil {
 		t.Fatalf("close fresh = %v", err)
@@ -369,7 +369,7 @@ func TestCloseJoinPumpAndGuards(t *testing.T) {
 		t.Fatalf("close idempotent = %v", err)
 	}
 
-	// pump join 收尾：取消函数被调用、句柄复位、repl 缓存清空
+	// Pump-join finish: the cancel function was called, handles reset, repl cache cleared.
 	cancelled := false
 	done := make(chan struct{})
 	repl := &pgconn.PgConn{}

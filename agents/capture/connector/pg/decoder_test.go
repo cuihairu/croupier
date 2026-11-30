@@ -10,7 +10,7 @@ import (
 	"github.com/cuihairu/croupier/pkg/cdc/schema"
 )
 
-// game.items 表 fixture：id(身份键, int4) name(text) gold(numeric) blob(text)。
+// game.items table fixture: id (identity key, int4), name (text), gold (numeric), blob (text).
 const itemsOID = uint32(16384)
 
 func itemsRelation(identity byte) []byte {
@@ -22,9 +22,10 @@ func itemsRelation(identity byte) []byte {
 	))
 }
 
-// itemsRelationChanged 结构变化版（新增 level 列）：事务外重发的 Relation
-// 若结构未变，cacheRelation 经 relationEqual 提前返回，根本不会进入陈旧
-// Begin 位点的 Record 回退路径；用结构变化版才真正覆盖该缺陷路径。
+// itemsRelationChanged is the structure-changed variant (adds a level column): a Relation
+// re-sent outside a transaction with an unchanged structure returns early in cacheRelation via
+// relationEqual and never reaches the stale Begin-position Record fallback path at all; only the
+// structure-changed variant genuinely covers that defect path.
 func itemsRelationChanged(identity byte) []byte {
 	return wireMessage('R', relPayload(itemsOID, "game", "items", identity,
 		relCol(FlagReplicaIdentity, "id", 23),
@@ -37,7 +38,7 @@ func itemsRelationChanged(identity byte) []byte {
 
 func beginMsg(xid uint32) []byte { return wireMessage('B', beginPayload(xid)) }
 func commitMsg(lsn uint64) []byte {
-	// 2025-06-01T00:00:00Z 对应的 PG 纪元微秒（可读性优先，公式即断言）。
+	// PG epoch microseconds corresponding to 2025-06-01T00:00:00Z (readability first; formula is the assertion).
 	const unixMs = int64(1748736000000)
 	micros := uint64((unixMs - pgEpochUnixMs) * 1000)
 	return wireMessage('C', commitPayload(lsn, micros))
@@ -78,8 +79,9 @@ func mustFeedAt(t *testing.T, d *Decoder, lsn string, payload []byte) []connecto
 	return events
 }
 
-// 完整事务：B → I → U(K) → U(无旧像) → D → T → C，四行事件在提交点一次
-// 吐出，元数据（列名映射/身份键/事务序号/位点/时间/结构修订）齐备。
+// Full transaction: B -> I -> U(K) -> U (no old image) -> D -> T -> C; four row events are emitted
+// at once at the commit point, with complete metadata (column mapping / identity key / transaction
+// sequence / position / time / structure revision).
 func TestDecoderTransactionAssembly(t *testing.T) {
 	d := NewDecoder("cap-pg-1")
 	mustFeed(t, d, itemsRelation('d'))
@@ -114,14 +116,14 @@ func TestDecoderTransactionAssembly(t *testing.T) {
 			ev.Database != "game" || ev.Table != "items" {
 			t.Fatalf("event %d identity mismatch: %+v", i, ev)
 		}
-		// 列名映射（PG 关键差异）+ 身份键。
+		// Column mapping (the key PG difference) + identity key.
 		if !ev.ColumnsMapped {
 			t.Fatalf("event %d ColumnsMapped = false, want true", i)
 		}
 		if len(ev.Key) != 1 || ev.Key[0] != "id" {
 			t.Fatalf("event %d key = %v, want [id]", i, ev.Key)
 		}
-		// 事务元数据 + 结构修订 + 位点 + 提交时间。
+		// Transaction metadata + structure revision + position + commit time.
 		if ev.Tx.ID != "77" || ev.Tx.Seq != int64(i+1) {
 			t.Fatalf("event %d tx = %+v", i, ev.Tx)
 		}
@@ -139,7 +141,8 @@ func TestDecoderTransactionAssembly(t *testing.T) {
 		}
 	}
 
-	// 行像抽查：insert 全后像；update(K) 前像仅身份键、后像全行；delete 前像。
+	// Spot-check row images: insert has a full after-image; update(K) has a key-only before-image
+	// and a full after-image; delete has a before-image.
 	ins := events[0]
 	if v, _ := ins.After["name"], ins.After["gold"]; string(v) != `"sword"` {
 		t.Fatalf("insert after.name = %s", v)
@@ -177,8 +180,9 @@ func TestDecoderTransactionAssembly(t *testing.T) {
 	}
 }
 
-// 值类型化：数值直通为 JSON 数字、bool 译真假、NaN 等非 JSON 字面量回退
-// 字符串（不伪造数字）、文本一律 JSON 字符串。
+// Value typing: numeric pass-through as JSON numbers, bool translated to true/false, NaN
+// and other non-JSON literals fall back to strings (numbers never fabricated), and text
+// is always a JSON string.
 func TestDecoderValueTyping(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, wireMessage('R', relPayload(1, "g", "t", 'd',
@@ -209,7 +213,7 @@ func TestDecoderValueTyping(t *testing.T) {
 	}
 }
 
-// bool datum 非法值报错（防御性：PG 只发 t/f）。
+// Bool datum invalid value is rejected (defensive: PG only sends t/f).
 func TestDecoderInvalidBoolDatum(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, wireMessage('R', relPayload(1, "g", "t", 'd',
@@ -222,7 +226,8 @@ func TestDecoderInvalidBoolDatum(t *testing.T) {
 	}
 }
 
-// 二进制 datum：本解码层只申请 text 模式，遇到 'b' 报错而非瞎猜。
+// Binary datum: this decoding layer only requests text mode, so encountering 'b' is an error
+// rather than a guess.
 func TestDecoderBinaryDatumRejected(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, wireMessage('R', relPayload(1, "g", "t", 'd',
@@ -235,8 +240,8 @@ func TestDecoderBinaryDatumRejected(t *testing.T) {
 	}
 }
 
-// 副本身份 'n'：delete 旧元组全 'u' → Before 不可得置 nil（事件仍合法，
-// 契约允许 delete 单像缺失）。
+// Replica identity 'n': the delete old tuple is all 'u' -> Before is unavailable and set to nil
+// (the event is still valid; the contract allows a delete with only one image).
 func TestDecoderDeleteWithoutIdentity(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, itemsRelation('n'))
@@ -254,8 +259,8 @@ func TestDecoderDeleteWithoutIdentity(t *testing.T) {
 	}
 }
 
-// update 双像全空（新元组全 'u' 且无旧像）= 契约违例：解码器产出自检
-// 拦截，不下发坏事件。
+// An update with both images empty (new tuple all 'u' and no old image) = contract violation:
+// the decoder's self-check intercepts it and does not emit a bad event.
 func TestDecoderUpdateWithoutImagesRejected(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, itemsRelation('n'))
@@ -266,8 +271,9 @@ func TestDecoderUpdateWithoutImagesRejected(t *testing.T) {
 	}
 }
 
-// TOAST 未重写列：UPDATE 新元组里未重写列（'u'）行像缺键（非 null），
-// 其余列不受影响——真实场景：UPDATE 只改 gold，name/blob 未动。
+// TOAST-unmodified column: an unmodified column ('u') in the UPDATE new tuple is a missing key in
+// the row image (not null), while the other columns are unaffected -- real scenario: an UPDATE
+// that only changes gold, leaving name/blob untouched.
 func TestDecoderToastUnchangedOmitted(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, itemsRelation('d'))
@@ -294,12 +300,12 @@ func TestDecoderToastUnchangedOmitted(t *testing.T) {
 	}
 }
 
-// 结构修订：首见 revision=1；相同结构重发不 bump；列集变化 bump →
-// SchemaVersion 漂移信号。
+// Structure revision: first sight -> revision 1; an identical-structure re-send does not bump;
+// a column-set change bumps -> SchemaVersion drift signal.
 func TestDecoderRelationRevisionBump(t *testing.T) {
 	d := NewDecoder("s")
 
-	// n=列数（DDL 加列后 insert 元组同步加宽）。
+	// n = column count (after a DDL add-column, insert tuples widen accordingly).
 	feedInsert := func(n int) int64 {
 		tup := [][]byte{textDatum("1"), textDatum("n"), textDatum("0"), nullDatum()}
 		for i := 4; i < n; i++ {
@@ -318,7 +324,7 @@ func TestDecoderRelationRevisionBump(t *testing.T) {
 	if v := feedInsert(4); v != 1 {
 		t.Fatalf("first revision = %d, want 1", v)
 	}
-	mustFeed(t, d, itemsRelation('d')) // 相同结构重发（PG 会周期性重发）
+	mustFeed(t, d, itemsRelation('d')) // identical structure re-sent (PG re-sends periodically)
 	if v := feedInsert(4); v != 1 {
 		t.Fatalf("stable revision = %d, want 1", v)
 	}
@@ -327,15 +333,15 @@ func TestDecoderRelationRevisionBump(t *testing.T) {
 		relCol(0, "name", 25),
 		relCol(0, "gold", 1700),
 		relCol(0, "blob", 25),
-		relCol(0, "extra", 25), // DDL：新列
+		relCol(0, "extra", 25), // DDL: new column
 	))
-	mustFeedAt(t, d, "200", changed) // DDL 在新位点生效（真实 WAL 里结构消息位点单调递增）
+	mustFeedAt(t, d, "200", changed) // DDL takes effect at the new position (structure message positions monotonically increase in real WAL)
 	if v := feedInsert(5); v != 2 {
 		t.Fatalf("bumped revision = %d, want 2", v)
 	}
 }
 
-// 协议违例与漂移逐项报错。
+// Protocol violations and drift are each reported as errors.
 func TestDecoderProtocolErrors(t *testing.T) {
 	t.Run("行消息在事务外", func(t *testing.T) {
 		d := NewDecoder("s")
@@ -383,14 +389,15 @@ func TestDecoderProtocolErrors(t *testing.T) {
 		d := NewDecoder("s")
 		mustFeed(t, d, itemsRelation('d'))
 		mustFeed(t, d, beginMsg(1))
-		_, err := d.Feed(insertMsg(textDatum("1")), "100") // 少 3 列
+		_, err := d.Feed(insertMsg(textDatum("1")), "100") // 3 columns short
 		if err == nil || !strings.Contains(err.Error(), "columns") {
 			t.Fatalf("err = %v", err)
 		}
 	})
 }
 
-// 提交时间换算：PG 纪元微秒 → Unix 毫秒（与 PG 服务器时间对齐）。
+// Commit timestamp conversion: PG epoch microseconds -> Unix milliseconds (aligned with PG
+// server time).
 func TestDecoderCommitTimestamp(t *testing.T) {
 	d := NewDecoder("s")
 	mustFeed(t, d, itemsRelation('d'))
@@ -402,7 +409,7 @@ func TestDecoderCommitTimestamp(t *testing.T) {
 	if !got.Equal(want) {
 		t.Fatalf("commit ts = %v, want %v", got, want)
 	}
-	// 行像值 JSON 可反序列化（契约面 RawMessage 完整性）。
+	// Row image values are JSON-deserializable (RawMessage integrity on the contract surface).
 	var row map[string]json.RawMessage
 	if err := json.Unmarshal(mustJSON(t, events[0].After), &row); err != nil {
 		t.Fatalf("after image not valid JSON object: %v", err)
@@ -418,13 +425,14 @@ func mustJSON(t *testing.T, m map[string]json.RawMessage) []byte {
 	return data
 }
 
-// schema 演进历史：DDL（结构变化消息）→ 列型映射版本化，按消息位点记录；
-// At() 按事务时点返回当时生效的列集——恢复校验据此拒绝引用时点外列的旧事件。
-// 流序即真实 WAL 序：v1 结构@100 → v1 事务（提交位点 200）→ DDL → v2 结构@500
-// → v2 事务（提交位点 600）。
+// Schema evolution history: DDL (structure change messages) -> versioned column-type mappings,
+// recorded at message positions; At() returns the column set in effect at a transaction point in
+// time -- recovery validation uses it to reject old events that reference columns from outside
+// that point. Stream order equals real WAL order: v1 structure @100 -> v1 transaction (commit
+// position 200) -> DDL -> v2 structure @500 -> v2 transaction (commit position 600).
 func TestDecoderSchemaHistoryVersions(t *testing.T) {
 	d := NewDecoder("s")
-	// v1：三列（id/name/gold），位点 100 生效。
+	// v1: three columns (id/name/gold), in effect at position 100.
 	mustFeedAt(t, d, "100", wireMessage('R', relPayload(itemsOID, "game", "items", 'd',
 		relCol(FlagReplicaIdentity, "id", 23), relCol(0, "name", 25), relCol(0, "gold", 1700))))
 	mustFeedAt(t, d, "150", beginMsg(1))
@@ -433,7 +441,7 @@ func TestDecoderSchemaHistoryVersions(t *testing.T) {
 	if len(ev1) != 1 || ev1[0].SchemaVersion != 1 {
 		t.Fatalf("v1 event revision = %+v, want 1", ev1)
 	}
-	// DDL 加列 extra：v2 四列，位点 500 生效。
+	// DDL adds column extra: v2 has four columns, in effect at position 500.
 	mustFeedAt(t, d, "500", wireMessage('R', relPayload(itemsOID, "game", "items", 'd',
 		relCol(FlagReplicaIdentity, "id", 23), relCol(0, "name", 25), relCol(0, "gold", 1700),
 		relCol(0, "extra", 25))))
@@ -451,8 +459,8 @@ func TestDecoderSchemaHistoryVersions(t *testing.T) {
 	if got := len(h.Versions("game.items")); got != 2 {
 		t.Fatalf("versions = %d, want 2", got)
 	}
-	// 按事务时点查询：v1 事件提交位点 200 → v1 列集（无 extra）；
-	// v2 事件提交位点 600 → v2 列集（含 extra）。
+	// Query by transaction point in time: v1 event committed at 200 -> v1 column set (no extra);
+	// v2 event committed at 600 -> v2 column set (with extra).
 	v1, rev, found := h.At("game.items", ev1[0].Position.Value)
 	if !found || rev != 1 || v1.HasColumn("extra") {
 		t.Fatalf("At(v1 commit) = rev %d found %v cols %v", rev, found, v1.ColumnNames())
@@ -461,16 +469,18 @@ func TestDecoderSchemaHistoryVersions(t *testing.T) {
 	if rev != 2 || !v2.HasColumn("extra") {
 		t.Fatalf("At(v2 commit) = rev %d cols %v", rev, v2.ColumnNames())
 	}
-	// 列型映射版本化：同列名跨版本类型签名可核对（wire OID 十进制）。
+	// Versioned column-type mapping: the same column name can be type-compared across versions
+	// (decimal wire OIDs).
 	if v1.Columns[2].Type != "1700" || v2.Columns[3].Name != "extra" {
 		t.Fatalf("column type mapping drift: %+v vs %+v", v1.Columns[2], v2.Columns[3])
 	}
-	// 首版之前无版本（不猜）：恢复校验 fail-closed。
+	// No version before the first one (no guessing): recovery validation is fail-closed.
 	if _, _, found := h.At("game.items", "50"); found {
 		t.Fatal("position before first version must not resolve")
 	}
 
-	// 旧事件列集按旧版本校验通过；引用 v2 新列的事件在 v1 时点被拒绝。
+	// An old event's column set validates under the old version; an event referencing v2's new
+	// column is rejected at the v1 point in time.
 	if err := schema.ValidateColumns(v1, imageColumnNames(ev1[0].After)); err != nil {
 		t.Fatalf("v1 event under v1 schema: %v", err)
 	}
@@ -482,7 +492,7 @@ func TestDecoderSchemaHistoryVersions(t *testing.T) {
 	}
 }
 
-// imageColumnNames 行像键集（列名；ColumnsMapped=true 面）。
+// imageColumnNames extracts the row image key set (column names; the ColumnsMapped=true surface).
 func imageColumnNames(image map[string]json.RawMessage) []string {
 	names := make([]string, 0, len(image))
 	for name := range image {
@@ -491,41 +501,45 @@ func imageColumnNames(image map[string]json.RawMessage) []string {
 	return names
 }
 
-// 事务 Begin 位点生命周期：Commit 后必须清空，避免事务外且位点未知的
-// Relation 回退到「上一个事务」的陈旧 Begin 位点。
+// Transaction Begin position lifecycle: it must be cleared after Commit so a Relation outside a
+// transaction with an unknown position cannot fall back to the stale Begin position of the
+// "previous transaction".
 //
-// 场景：事务 T1（Begin LSN=100）内先见 Relation（WALStart=0）→ 记入 T1 位点；
-// Commit 后，事务外再收到一条 Relation（WALStart=0/空）——它不代表任何已
-// 开始事务的 DDL，cacheRelation 应「跳过（不猜）」而非复用 T1 的 100。
+// Scenario: inside transaction T1 (Begin LSN=100), a Relation (WALStart=0) is seen first -> recorded
+// at T1's position; after Commit, another Relation arrives outside a transaction (WALStart=0/empty)
+// -- it does not represent DDL from any started transaction, so cacheRelation should "skip (no
+// guessing)" rather than reusing T1's 100.
 func TestDecoderBeginLSNResetAfterCommit(t *testing.T) {
 	d := NewDecoder("s")
 
-	// T1：Begin(100) + Relation(位点缺失) + Insert + Commit。
-	// Relation 在事务内，应记入 Begin 位点 100。
+	// T1: Begin(100) + Relation(position missing) + Insert + Commit.
+	// A Relation inside a transaction is recorded at the Begin position 100.
 	mustFeedAt(t, d, "100", beginMsg(1))
-	mustFeedAt(t, d, "", itemsRelation('d')) // 无位点 → 兜底事务 Begin
+	mustFeedAt(t, d, "", itemsRelation('d')) // no position -> falls back to transaction Begin
 	mustFeedAt(t, d, "", insertMsg(textDatum("1"), textDatum("n"), textDatum("0"), nullDatum()))
 	mustFeedAt(t, d, "100", commitMsg(10))
 	if _, _, found := d.SchemaHistory().At("game.items", "100"); !found {
 		t.Fatal("relation in txn must be recorded at begin LSN")
 	}
-	// 事务外 Relation（无 Begin，结构已变化）：位点未知 → 不猜，跳过记录。
-	// 结构不变的重发会经 relationEqual 提前返回，不触及陈旧 Begin 位点的
-	// Record 回退路径；用结构变化版才真实覆盖「Commit 未清空 curBeginLSN」
-	// 的回归（父提交在此会复现 revision 2 "not after" 断流）。
+	// Relation outside a transaction (no Begin, structure changed): position unknown -> no
+	// guessing, skip the record. An identical-structure re-send returns early via relationEqual
+	// and never touches the stale Begin-position Record fallback path; only the structure-changed
+	// variant genuinely covers the "Commit did not clear curBeginLSN" regression (the parent
+	// commit reproduced a revision 2 "not after" stream break here).
 	mustFeedAt(t, d, "", itemsRelationChanged('d'))
-	// 不新增版本：At 仍只有 100 一个版本。
+	// No new version: At still resolves only the single version at 100.
 	vers := d.SchemaHistory().Versions("game.items")
 	if len(vers) != 1 {
 		t.Fatalf("versions = %d, want 1 (txn-outside relation must be skipped)", len(vers))
 	}
 }
 
-// 事务外 Relation 若携带真实 WAL 位点（非 0/空），仍应正常记录（不依赖
-// 事务 Begin 兜底），Commit 清空不应误伤。
+// A Relation outside a transaction that carries a real WAL position (not 0/empty) should still be
+// recorded normally (no reliance on the transaction Begin fallback), and the Commit clear must not
+// hurt it.
 func TestDecoderRelationWithOwnLSNOutsideTxn(t *testing.T) {
 	d := NewDecoder("s")
-	// 无 Begin，直接带位点 200 的 Relation：正常记录到 200。
+	// No Begin; a Relation carrying position 200 directly: recorded normally at 200.
 	mustFeedAt(t, d, "200", itemsRelation('d'))
 	if _, _, found := d.SchemaHistory().At("game.items", "200"); !found {
 		t.Fatal("relation with own LSN must be recorded")
@@ -535,17 +549,19 @@ func TestDecoderRelationWithOwnLSNOutsideTxn(t *testing.T) {
 	}
 }
 
-// 事务外且位点未知的结构变化 Relation 被跳过时，不得推进全局修订号/关系
-// 缓存：否则后续 DML 产出 SchemaVersion=2 而历史只覆盖 revision 1，恢复
-// 校验按事务时点解析不到该版本（fail-closed 契约被打破）。
+// When a structure-changed Relation outside a transaction with an unknown position is skipped, it
+// must not advance the global revision / relation cache: otherwise later DML produces
+// SchemaVersion=2 while the history only covers revision 1, and recovery validation cannot resolve
+// that version at its transaction point in time (breaking the fail-closed contract).
 //
-// 场景：T1（Begin=100）内见 Relation（4 列）→ 记入 revision 1@100；
-// 事务外重发结构变化版 Relation（5 列，位点缺失）→ 跳过（不猜）；
-// T2 内再发 DML（4 列同 T1 结构）→ 必须仍产出 SchemaVersion=1（可解析）。
+// Scenario: inside T1 (Begin=100), a Relation (4 columns) is seen -> recorded as revision 1@100;
+// a structure-changed Relation is re-sent outside a transaction (5 columns, position missing) ->
+// skipped (no guessing); DML inside T2 (4 columns, same structure as T1) -> must still produce
+// a resolvable SchemaVersion=1.
 func TestDecoderSkippedRelationDoesNotAdvanceRevision(t *testing.T) {
 	d := NewDecoder("s")
 
-	// T1：Begin(100) + Relation(4列) + Commit(100) → revision 1 @100。
+	// T1: Begin(100) + Relation (4 columns) + Commit(100) -> revision 1 @100.
 	mustFeedAt(t, d, "100", beginMsg(1))
 	mustFeedAt(t, d, "", itemsRelation('d'))
 	mustFeedAt(t, d, "100", commitMsg(10))
@@ -553,10 +569,12 @@ func TestDecoderSkippedRelationDoesNotAdvanceRevision(t *testing.T) {
 		t.Fatal("relation in txn must be recorded at begin LSN")
 	}
 
-	// 事务外结构变化 Relation（无 Begin、无位点）：跳过，不推进状态。
+	// Structure-changed Relation outside a transaction (no Begin, no position): skip, do not
+	// advance state.
 	mustFeedAt(t, d, "", itemsRelationChanged('d'))
 
-	// 被跳过的结构变化不得推进修订号/关系缓存（fail-closed：不猜）。
+	// A skipped structure change must not advance the revision / relation cache (fail-closed:
+	// no guessing).
 	if d.revision != 1 {
 		t.Fatalf("revision = %d, want 1 (skipped relation must not advance)", d.revision)
 	}
@@ -564,7 +582,8 @@ func TestDecoderSkippedRelationDoesNotAdvanceRevision(t *testing.T) {
 		t.Fatalf("cache revision = %+v, want 1 (skipped relation must not update cache)", ent)
 	}
 
-	// T2：结构仍按 T1 4 列解释，DML 必须产出可解析的 SchemaVersion=1。
+	// T2: the structure is still interpreted as T1's 4 columns, so DML must produce a resolvable
+	// SchemaVersion=1.
 	mustFeedAt(t, d, "200", beginMsg(2))
 	mustFeedAt(t, d, "", insertMsg(textDatum("1"), textDatum("n"), textDatum("0"), nullDatum()))
 	ev := mustFeedAt(t, d, "300", commitMsg(300))

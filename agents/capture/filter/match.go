@@ -5,11 +5,11 @@ import (
 	"strings"
 )
 
-// Result 策略执行结果四分类（过滤策略简档 §5 语义红线：不能一律丢弃）：
-//   - SourceFilter 语义：Match=表在授权范围；NoMatch=未授权（默认拒绝）；
-//     Error=规则无法执行（解析失败/形态非法）；Unsupported=能力不支持。
-//   - Detection 语义（阶段二接线时适用）：NoMatch=条件不满足（正常），
-//     Error=规则执行错误（优先保留事件+计数，不静默吞）。
+// Result is the four-way classification of policy execution results (filter profile §5 semantic red line: never drop everything):
+//   - SourceFilter semantics: Match = table is within the authorized scope; NoMatch = unauthorized (default deny);
+//     Error = rule cannot execute (parse failure / invalid shape); Unsupported = capability not supported.
+//   - Detection semantics (applies when wired in phase two): NoMatch = condition not met (normal),
+//     Error = rule execution error (prefer retaining the event + counting, never silently swallow).
 type Result int
 
 const (
@@ -19,7 +19,7 @@ const (
 	ResultUnsupported
 )
 
-// String 可观测/日志形态（Stats 分类计数直接用此串作 label）。
+// String is the observable/log form (Stats category counting uses this string directly as a label).
 func (r Result) String() string {
 	switch r {
 	case ResultMatch:
@@ -34,15 +34,15 @@ func (r Result) String() string {
 	return "unknown"
 }
 
-// isQualifiedTable "库.表" 形态校验（与 gate 包口径一致：一段=缺库前缀，
-// 三段以上=表名含点，均拒）。
+// isQualifiedTable checks the "db.table" shape (same standard as the gate package: one segment = missing db prefix,
+// three or more segments = table name contains a dot; both are rejected).
 func isQualifiedTable(s string) bool {
 	parts := strings.Split(s, ".")
 	return len(parts) == 2 && parts[0] != "" && parts[1] != ""
 }
 
-// parseTableEntry 解析授权表项：精确 "db.table" 或库级通配 "db.*"。
-// 返回 (库, 表, ok)；表段 "*" 表示库级通配。
+// parseTableEntry parses an authorized table entry: exact "db.table" or database-level wildcard "db.*".
+// Returns (db, table, ok); a table segment of "*" means a database-level wildcard.
 func parseTableEntry(entry string) (db, table string, ok bool) {
 	if !isQualifiedTable(entry) {
 		return "", "", false
@@ -51,28 +51,28 @@ func parseTableEntry(entry string) (db, table string, ok bool) {
 	return entry[:i], entry[i+1:], true
 }
 
-// TableMatcher 库表授权匹配（SourceFilter 契约面）。
+// TableMatcher matches database/table authorization (the SourceFilter contract surface).
 //
-// 语义（简档 §1.1/§3 红线，实现即契约）：
-//   - 默认拒绝：include 空 = 不授权任何表（授权必须显式；现 source 包
-//     「白名单空=全订」是 C1 文件配置兜底语义，策略化接线时以本契约为准，
-//     迁移见 todo 阶段三）。
-//   - 冲突发布时检测：同一表项同时出现在 include 与 exclude = 构造即错
-//     （不靠各 Agent 自行解释，简档 §3）。
-//   - 排除优先：多 include 模式共同覆盖、且与某 exclude 项相交时，排除
-//     赢（显式 exclude 是运维关闸的手段，不被宽 include 淹没）。
+// Semantics (profile §1.1/§3 red lines; the implementation is the contract):
+//   - Default deny: empty include = no table is authorized (authorization must be explicit; the current source package's
+//     "empty allowlist = subscribe to all" is C1 file-config fallback semantics; when policy wiring happens this contract
+//     governs — see todo phase three for the migration).
+//   - Conflict detected at publish time: the same table entry in both include and exclude = a construction error
+//     (not left to each Agent to interpret; profile §3).
+//   - Exclude wins: when several include patterns jointly cover a table that intersects an exclude entry, exclusion wins
+//     (an explicit exclude is the operator's gate-closing tool and must not be drowned out by broad includes).
 type TableMatcher struct {
-	include map[string]tableEntry // "db.table" 或 "db.*" 原样键
+	include map[string]tableEntry // verbatim "db.table" or "db.*" keys
 	exclude map[string]tableEntry
 }
 
 type tableEntry struct {
 	db    string
-	table string // "*" = 库级通配
+	table string // "*" = database-level wildcard
 }
 
-// NewTableMatcher 构造并校验（include/exclude 冲突在此暴露，非法表项
-// 在此暴露——构造失败即发布校验失败，不进运行期）。
+// NewTableMatcher constructs and validates (include/exclude conflicts surface here, as do invalid entries —
+// a construction failure is a publish-validation failure and never reaches runtime).
 func NewTableMatcher(include, exclude []string) (*TableMatcher, error) {
 	m := &TableMatcher{
 		include: make(map[string]tableEntry, len(include)),
@@ -90,9 +90,9 @@ func NewTableMatcher(include, exclude []string) (*TableMatcher, error) {
 		if !ok {
 			return nil, fmt.Errorf("filter: exclude entry %q must be \"db.table\" or \"db.*\"", entry)
 		}
-		// 冲突只认精确项同列两侧：库级 exclude 覆盖 include 是合法的
-		// 「关整库」手势（排除确定性取胜，无歧义）；精确表既授又排才是
-		// 发布时必须拦下的歧义。
+		// Conflicts are only recognized for exact entries on both sides: a database-level exclude overriding an include is the legitimate
+		// "close the whole database" gesture (exclusion deterministically wins, no ambiguity); an exact table both granted and excluded
+		// is the ambiguity that must be blocked at publish time.
 		if tbl != "*" {
 			if _, dup := m.include[entry]; dup {
 				return nil, fmt.Errorf("filter: table %q listed in both include and exclude", entry)
@@ -103,10 +103,10 @@ func NewTableMatcher(include, exclude []string) (*TableMatcher, error) {
 	return m, nil
 }
 
-// Authorized 表是否在授权采集范围内（SourceFilter 执行面）。
-// 排除优先：精确排除与库级排除任一命中即拒（显式 exclude 是运维关闸的
-// 手段，不被宽 include 淹没）；授权命中精确项或库级通配项。空 include=
-// 全拒（默认拒绝）。
+// Authorized reports whether a table is within the authorized collection scope (the SourceFilter execution surface).
+// Exclude wins: a hit on either an exact exclude or a database-level exclude rejects (an explicit exclude is the operator's
+// gate-closing tool and must not be drowned out by broad includes); authorization matches exact entries or database-level wildcards.
+// Empty include = reject all (default deny).
 func (m *TableMatcher) Authorized(db, table string) bool {
 	if len(m.include) == 0 {
 		return false
@@ -125,7 +125,7 @@ func (m *TableMatcher) Authorized(db, table string) bool {
 	return ok
 }
 
-// Result 事件级授权判定（Result 四分类口径：授权=Match，未授权=NoMatch）。
+// Result is the event-level authorization decision (Result four-way classification: authorized = Match, unauthorized = NoMatch).
 func (m *TableMatcher) Result(db, table string) Result {
 	if m.Authorized(db, table) {
 		return ResultMatch
@@ -133,7 +133,7 @@ func (m *TableMatcher) Result(db, table string) Result {
 	return ResultNoMatch
 }
 
-// Tables 返回 include 授权集原样键（发布校验/面板回显用；只读遍历面）。
+// Tables returns the verbatim keys of the include authorization set (for publish validation / dashboard echo; a read-only iteration surface).
 func (m *TableMatcher) Tables() []string {
 	out := make([]string, 0, len(m.include))
 	for k := range m.include {
@@ -142,10 +142,10 @@ func (m *TableMatcher) Tables() []string {
 	return out
 }
 
-// MissingDependencies 规则依赖检查（发布校验契约：对账双表必须在采集
-// 范围内——过滤策略简档 §1.1「不为省事件量漏掉业务流水表」的执行面）。
-// 返回未授权表清单；空=依赖满足。nil matcher（未配置 SourceFilter）返回
-// 全部依赖——契约层保守：无授权信息时不能声称依赖已满足。
+// MissingDependencies checks rule dependencies (the publish-validation contract: both reconcile tables must be within the
+// collection scope — the execution surface of filter profile §1.1 "do not skip business ledger tables to save event volume").
+// Returns the list of unauthorized tables; empty = dependencies satisfied. A nil matcher (no SourceFilter configured) returns
+// all dependencies — conservative at the contract layer: without authorization information it cannot claim dependencies are met.
 func (m *TableMatcher) MissingDependencies(needed []string) []string {
 	var missing []string
 	for _, table := range needed {

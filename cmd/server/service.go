@@ -25,20 +25,20 @@ var (
 )
 
 func initServiceCommand() {
-	// 默认服务配置
+	// Default service config
 	serviceName = "CroupierServer"
 	serviceDisplayName = "Croupier Server - Game Operations Control Plane"
 	serviceDescription = "Croupier 游戏管理服务器 - 三层分布式游戏管理后端系统"
 	serviceConfigDir = defaultServerConfigDir()
 
-	// 服务命令
+	// Service command
 	serviceCmd := &cobra.Command{
 		Use:   "service",
 		Short: "系统服务管理",
 		Long:  `管理系统服务的安装、卸载、启动、停止等操作`,
 	}
 
-	// 安装命令
+	// Install command
 	installCmd := &cobra.Command{
 		Use:   "install",
 		Short: "安装为系统服务",
@@ -50,7 +50,7 @@ func initServiceCommand() {
 	installCmd.Flags().StringVar(&serviceDescription, "description", serviceDescription, "服务描述")
 	installCmd.Flags().StringVar(&serviceConfigDir, "config-dir", serviceConfigDir, "配置文件目录")
 
-	// 卸载命令
+	// Uninstall command
 	uninstallCmd := &cobra.Command{
 		Use:   "uninstall",
 		Short: "卸载系统服务",
@@ -58,7 +58,7 @@ func initServiceCommand() {
 		RunE:  runServerServiceUninstall,
 	}
 
-	// 启动命令
+	// Start command
 	startCmd := &cobra.Command{
 		Use:   "start",
 		Short: "启动服务",
@@ -66,7 +66,7 @@ func initServiceCommand() {
 		RunE:  runServerServiceStart,
 	}
 
-	// 停止命令
+	// Stop command
 	stopCmd := &cobra.Command{
 		Use:   "stop",
 		Short: "停止服务",
@@ -74,7 +74,7 @@ func initServiceCommand() {
 		RunE:  runServerServiceStop,
 	}
 
-	// 重启命令
+	// Restart command
 	restartCmd := &cobra.Command{
 		Use:   "restart",
 		Short: "重启服务",
@@ -82,7 +82,7 @@ func initServiceCommand() {
 		RunE:  runServerServiceRestart,
 	}
 
-	// 状态命令
+	// Status command
 	statusCmd := &cobra.Command{
 		Use:   "status",
 		Short: "查看服务状态",
@@ -90,7 +90,7 @@ func initServiceCommand() {
 		RunE:  runServerServiceStatus,
 	}
 
-	// 运行命令 (由服务管理器调用)
+	// Run command (invoked by the service manager)
 	runCmd := &cobra.Command{
 		Use:    "run",
 		Short:  "运行服务 (由系统服务管理器调用)",
@@ -109,7 +109,7 @@ func initServiceCommand() {
 	rootCmd.AddCommand(serviceCmd)
 }
 
-// croupierServerService 实现 service.Interface
+// croupierServerService implements service.Interface
 type croupierServerService struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -125,9 +125,9 @@ func newServerService(cfgFile string) *croupierServerService {
 	}
 }
 
-// Start 由服务管理器调用
+// Start is called by the service manager
 func (s *croupierServerService) Start(svc service.Service) error {
-	// 从配置文件初始化日志系统
+	// Initialize logging from the config file
 	s.initLoggingFromConfig()
 
 	slog.Info("=== Croupier Server 服务启动 ===",
@@ -135,18 +135,18 @@ func (s *croupierServerService) Start(svc service.Service) error {
 		"working_dir", wd(),
 		"executable", exePath())
 
-	// 检查配置文件是否存在
+	// Check whether the config file exists
 	if s.cfgFile != "" {
 		if _, err := os.Stat(s.cfgFile); os.IsNotExist(err) {
 			slog.Error("配置文件不存在", "file", s.cfgFile)
 			return fmt.Errorf("配置文件不存在: %s", s.cfgFile)
 		}
-		// 设置全局配置文件
+		// Set the global config file
 		cfgFile = s.cfgFile
 	}
 
-	// 启动 server。接缝变量在 Start 的同步段读取一次，goroutine 只用局部
-	// 副本：测试对 runServerFunc 的注入/还原不与后台 goroutine 竞争。
+	// Start the server. The seam variable is read once in Start's synchronous section; the goroutine uses only the local
+	// copy: test injection/restoration of runServerFunc does not race with the background goroutine.
 	runFn := runServerFunc
 	go func() {
 		defer func() {
@@ -159,14 +159,14 @@ func (s *croupierServerService) Start(svc service.Service) error {
 		slog.Info("正在调用 runServer()...")
 		if err := runFn(); err != nil {
 			slog.Error("Server 启动失败", "error", err)
-			// 启动失败，停止服务
+			// Startup failed; stop the service
 			_ = svc.Stop()
 		} else {
 			slog.Info("Croupier Server 服务已启动")
 		}
 	}()
 
-	// 等待上下文取消
+	// Wait for context cancellation
 	go func() {
 		<-s.ctx.Done()
 		slog.Info("收到停止信号")
@@ -176,19 +176,19 @@ func (s *croupierServerService) Start(svc service.Service) error {
 	return nil
 }
 
-// Stop 由服务管理器调用
+// Stop is called by the service manager
 func (s *croupierServerService) Stop(svc service.Service) error {
 	slog.Info("Croupier Server 服务停止中...")
 	s.cancel()
 	return nil
 }
 
-// runServerFunc 是 runServer 的包级接缝（时序分支用注入点）：Start 的后台
-// goroutine 与测试的全局变量 cleanup 并发，测试注入不读全局的替身以根除
-// 数据竞争。
+// runServerFunc is the package-level seam for runServer (injection point for timing branches): Start's background
+// goroutine runs concurrently with test global cleanup, so tests inject a replacement that never reads globals to
+// eliminate data races.
 var runServerFunc = runServer
 
-// initLoggingFromConfig 从配置文件初始化日志系统
+// initLoggingFromConfig initializes logging from the config file
 func (s *croupierServerService) initLoggingFromConfig() {
 	if s.cfgFile == "" {
 		return
@@ -197,18 +197,18 @@ func (s *croupierServerService) initLoggingFromConfig() {
 	var cfg config.Config
 	data, err := os.ReadFile(s.cfgFile)
 	if err != nil {
-		// 配置加载失败，使用默认日志配置
+		// Config load failed; use default logging config
 		common.SetupLoggerWithFile("info", "console", "", 0, 0, 0, false)
 		return
 	}
 	expanded := os.ExpandEnv(string(data))
 	if err := yaml.Unmarshal([]byte(expanded), &cfg); err != nil {
-		// 配置加载失败，使用默认日志配置
+		// Config load failed; use default logging config
 		common.SetupLoggerWithFile("info", "console", "", 0, 0, 0, false)
 		return
 	}
 
-	// 使用配置中的日志设置
+	// Use the logging settings from config
 	logCfg := cfg.Logging
 	if logCfg.Level == "" {
 		logCfg.Level = "info"
@@ -227,16 +227,16 @@ func (s *croupierServerService) initLoggingFromConfig() {
 	)
 }
 
-// newKardianosService 是 service.New 的包级接缝：测试注入 fake 以驱动
-// runServerServiceStatus 的三态输出与平台提示分支（环境分支用注入点，不碰
-// 真实 systemd）。
+// newKardianosService is the package-level seam for service.New: tests inject a fake to drive
+// runServiceStatus's three-state output and platform hint branches (environment-branch injection point, without touching
+// real systemd).
 var newKardianosService = service.New
 
-// platformFamily 把 kardianos 平台串归一为 OS 家族。service.Platform() 在
-// linux+systemd 环境返回 "linux-systemd"（darwin 为 "darwin-launchd"、windows
-// 为 "windows-service"），与 "linux"/"windows" 精确比较恒 false——曾导致
-// systemd unit 的 network-online 依赖与 croupier 运行用户从未写入。未识别
-// 的平台串原样返回。
+// platformFamily normalizes kardianos platform strings to OS families. service.Platform() returns
+// "linux-systemd" in linux+systemd environments ("darwin-launchd" on darwin, "windows-service" on
+// windows), so exact comparisons with "linux"/"windows" are always false — this once caused
+// the systemd unit's network-online dependency and croupier run user to never be written. Unrecognized
+// platform strings are returned as-is.
 func platformFamily(p string) string {
 	for _, family := range []string{"linux", "windows", "darwin"} {
 		if strings.HasPrefix(p, family) {
@@ -246,10 +246,10 @@ func platformFamily(p string) string {
 	return p
 }
 
-// 创建服务对象
+// Create service object
 func createServerService() (service.Service, error) {
 	execPath, err := os.Executable()
-	// os.Executable 对自身进程恒成功，err 分支为防御性兜底
+	// os.Executable always succeeds for the current process; the err branch is defensive only
 	// （coverage-exemptions.md cmd-6）。
 	if err != nil {
 		return nil, fmt.Errorf("无法获取可执行文件路径: %w", err)
@@ -260,14 +260,14 @@ func createServerService() (service.Service, error) {
 		configPath = defaultServerConfigDir()
 	}
 	if !filepath.IsAbs(configPath) {
-		// 如果是相对路径，转换为绝对路径。Abs 失败（如 cwd 已被删除）时
-		// 回退到「可执行文件同级目录」拼接：必须用独立变量承接 Abs 结果，
-		// 否则 err 返回会把 configPath 清零、相对目录在拼接时被静默丢弃。
+		// For a relative path, convert to absolute. If Abs fails (e.g. cwd was deleted),
+		// fall back to joining "executable sibling directory" — Abs's result must be captured in a separate variable,
+		// otherwise returning err resets configPath and silently drops the relative directory during the join.
 		absPath, err := filepath.Abs(configPath)
 		if err != nil {
 			returnPath, err := filepath.Abs(execPath)
-			// execPath 已确认是绝对路径，Abs 对绝对输入直接 Clean 返回
-			// （不查 Getwd），恒成功（coverage-exemptions.md cmd-6）。
+			// execPath is already absolute, so Abs just Cleans it and returns
+			// (no Getwd lookup), always successful (coverage-exemptions.md cmd-6).
 			if err != nil {
 				return nil, fmt.Errorf("无法转换配置路径: %w", err)
 			}
@@ -289,7 +289,7 @@ func createServerService() (service.Service, error) {
 		Arguments:   []string{"--config", cfgFile, "service", "run"},
 	}
 
-	// windows 分支为跨平台面，linux 测试环境不可达
+	// The windows branch is cross-platform surface, unreachable in linux test environments
 	// （coverage-exemptions.md cmd-6）
 	if platformFamily(service.Platform()) == "windows" {
 		svcConfig.Option = service.KeyValue{
@@ -540,26 +540,26 @@ func runServerServiceRun(cmd *cobra.Command, args []string) error {
 	return <-errChan
 }
 
-// defaultServerConfigDir 返回默认配置目录
-// 优先级: 环境变量 > 可执行文件目录/etc > 系统配置目录
+// defaultServerConfigDir returns the default config directory
+// Priority: environment variable > etc next to executable > system config directory
 func defaultServerConfigDir() string {
-	// 1. 环境变量优先
+	// 1. Environment variable first
 	if dir := os.Getenv("CROUPIER_CONFIG_DIR"); dir != "" {
 		return dir
 	}
 
-	// 2. 使用可执行文件所在目录下的 etc 目录
+	// 2. Use the etc directory next to the executable
 	if execPath, err := os.Executable(); err == nil {
 		execDir := filepath.Dir(execPath)
 		etcDir := filepath.Join(execDir, "etc")
-		// 检查 etc 目录是否存在
+		// Check whether the etc directory exists
 		if info, err := os.Stat(etcDir); err == nil && info.IsDir() {
 			return etcDir
 		}
 	}
 
-	// 3. 回退到系统配置目录（windows/darwin case 为跨平台面，linux 测试
-	// 环境不可达，coverage-exemptions.md cmd-6）
+	// 3. Fall back to the system config directory (the windows/darwin cases are cross-platform surface;
+	//    unreachable in linux test environments, coverage-exemptions.md cmd-6)
 	switch platformFamily(service.Platform()) {
 	case "windows":
 		return "C:\\ProgramData\\Croupier\\config"
@@ -570,7 +570,7 @@ func defaultServerConfigDir() string {
 	}
 }
 
-// getServerFlagValue 获取命令行标志值
+// getServerFlagValue reads a command-line flag value
 func getServerFlagValue(name string) string {
 	args := os.Args[1:]
 	for i, arg := range args {
@@ -587,7 +587,7 @@ func getServerFlagValue(name string) string {
 	return ""
 }
 
-// wd 返回当前工作目录
+// wd returns the current working directory
 func wd() string {
 	if dir, err := os.Getwd(); err == nil {
 		return dir
@@ -595,7 +595,7 @@ func wd() string {
 	return "unknown"
 }
 
-// exePath 返回可执行文件路径
+// exePath returns the executable path
 func exePath() string {
 	if path, err := os.Executable(); err == nil {
 		return path

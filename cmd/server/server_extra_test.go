@@ -40,7 +40,7 @@ func TestTaskRunAgentLookup(t *testing.T) {
 	db := newTaskLookupDB(t)
 	m := model.NewTaskRunModel(db)
 
-	// nil 接收者与 nil model → 防御错误
+	// nil receiver and nil model → defensive error
 	var nilLookup *taskRunAgentLookup
 	_, err := nilLookup.AgentForTask(ctx, "t1")
 	assert.EqualError(t, err, "task run model unavailable")
@@ -49,33 +49,33 @@ func TestTaskRunAgentLookup(t *testing.T) {
 
 	lookup := &taskRunAgentLookup{m: m}
 
-	// 无行 → FindByTaskID 的 record not found 透传
+	// No rows → FindByTaskID's record-not-found is passed through
 	_, err = lookup.AgentForTask(ctx, "missing")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
-	// 行存在但 AgentID 空（dispatch 未写 agent）→ has no agent
+	// Row exists but AgentID is empty (dispatch wrote no agent) → has no agent
 	require.NoError(t, m.Create(ctx, &model.TaskRun{TaskID: "t1", AgentID: ""}))
 	_, err = lookup.AgentForTask(ctx, "t1")
 	assert.ErrorContains(t, err, "has no agent")
 
-	// 正常：dispatch 发起实例写入的 AgentID 可被对端解析
+	// Normal: the AgentID written by dispatch can be resolved by the peer
 	require.NoError(t, m.Create(ctx, &model.TaskRun{TaskID: "t2", AgentID: "agent-7"}))
 	agentID, err := lookup.AgentForTask(ctx, "t2")
 	require.NoError(t, err)
 	assert.Equal(t, "agent-7", agentID)
 }
 
-// ---- activeAgentIDDirectory + ownerAgentSource 守卫 ----
+// ---- activeAgentIDDirectory + ownerAgentSource guards ----
 
 func TestActiveAgentIDDirectory(t *testing.T) {
 	ctx := context.Background()
 
-	// nil resolver → 空集
+	// nil resolver → empty set
 	ids, err := activeAgentIDDirectory{}.ActiveAgentIDs(ctx)
 	require.NoError(t, err)
 	assert.Nil(t, ids)
 
-	// 同 agent 多实例持有（跨实例重连竞态）→ 去重
+	// Same agent held by multiple instances (cross-instance reconnect race) → dedup
 	d := activeAgentIDDirectory{resolver: &refreshOwnerFake{recs: []cluster.AgentOwnerRecord{
 		{AgentID: "a1", InstanceID: "s1"},
 		{AgentID: "a1", InstanceID: "s2"},
@@ -90,7 +90,7 @@ func TestOwnerAgentSource_Guards(t *testing.T) {
 	ctx := context.Background()
 	src, db := newRemoteSourceFixture(t)
 
-	// owners/db 守卫 → (nil, nil)
+	// owners/db guards → (nil, nil)
 	sessions, err := src.RemoteAgentSessions(ctx, "demo", "prod", false)
 	require.NoError(t, err)
 	assert.Nil(t, sessions)
@@ -103,20 +103,20 @@ func TestOwnerAgentSource_Guards(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, sessions)
 
-	// 归属表故障透传
+	// Owner-table failures are passed through
 	src.owners = func(context.Context) ([]cluster.AgentOwnerRecord, error) {
 		return nil, context.DeadlineExceeded
 	}
 	_, err = src.RemoteAgentSessions(ctx, "demo", "prod", false)
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 
-	// var _ 断言的接口实现面
+	// var _ assertion's interface implementation surface
 	var _ interface {
 		RemoteAgentSessions(context.Context, string, string, bool) ([]*reg.AgentSession, error)
 	} = src
 }
 
-// ---- registrationContractPipeline scopedDB / 守卫 / 委托 ----
+// ---- registrationContractPipeline scopedDB / guards / delegation ----
 
 func newSingleDBPipeline(t *testing.T) (*registrationContractPipeline, *gorm.DB) {
 	t.Helper()
@@ -133,7 +133,7 @@ func TestRegistrationPipeline_ScopedDBBranches(t *testing.T) {
 	ctx := context.Background()
 	p, db := newSingleDBPipeline(t)
 
-	// 未初始化守卫
+	// Uninitialized guard
 	var nilP *registrationContractPipeline
 	_, err := nilP.scopedDB(ctx, "g", "e")
 	assert.EqualError(t, err, "dashboard registration pipeline is not initialized")
@@ -142,19 +142,19 @@ func TestRegistrationPipeline_ScopedDBBranches(t *testing.T) {
 	_, err = (&registrationContractPipeline{svcCtx: &svc.ServiceContext{}}).scopedDB(ctx, "g", "e")
 	assert.EqualError(t, err, "dashboard registration pipeline is not initialized")
 
-	// ctx 内已有 scoped 事务 → 原样返回
+	// ctx already carries a scoped transaction → returned unchanged
 	scoped := svc.WithGameScope(ctx, svc.GameScope{GameID: "g", Env: "e"})
 	got, err := p.scopedDB(dbctx.WithDB(scoped, db), "g", "e")
 	require.NoError(t, err)
 	assert.Same(t, db, got)
 
-	// Router nil（单库）→ meta DB 直达
+	// Router nil (single-DB) → straight to the meta DB
 	got, err = p.scopedDB(ctx, "g", "e")
 	require.NoError(t, err)
 	assert.Same(t, db, got)
 }
 
-// 分库模式下 scopedDB 的三个错误分支：空 scope / 绑定缺失 / 逐委托透传。
+// scopedDB's three error branches in multi-database mode: empty scope / missing binding / per-delegation passthrough.
 func TestRegistrationPipeline_ScopedDBGameRouterErrors(t *testing.T) {
 	dir := t.TempDir()
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "meta.db")), &gorm.Config{})
@@ -182,17 +182,17 @@ func TestRegistrationPipeline_ScopedDBGameRouterErrors(t *testing.T) {
 	p := &registrationContractPipeline{svcCtx: svcCtx}
 	ctx := context.Background()
 
-	// 分库但 scope 为空 → 明确报错
+	// Multi-database mode with an empty scope → explicit error
 	_, err = p.scopedDB(ctx, "  ", "e")
 	assert.ErrorContains(t, err, "game_id and env are required")
 	_, err = p.scopedDB(ctx, "g", " ")
 	assert.ErrorContains(t, err, "game_id and env are required")
 
-	// 绑定缺失 → game scope not found
+	// Binding missing → game scope not found
 	_, err = p.scopedDB(ctx, "ghost", "prod")
 	assert.ErrorContains(t, err, "game scope not found")
 
-	// 绑定存在 → 解析到对应 game 库
+	// Binding present → resolves to the corresponding game database
 	require.NoError(t, metaDB.Create(&model.GameEnvBinding{
 		GameID: "demo", Env: "prod", DatabaseName: "game_demo_prod",
 	}).Error)
@@ -200,7 +200,7 @@ func TestRegistrationPipeline_ScopedDBGameRouterErrors(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got)
 
-	// 六个委托方法在 scopedDB 失败时统一透传错误（空 scope 触发）
+	// All six delegation methods uniformly pass through the error when scopedDB fails (triggered by an empty scope)
 	empty := " "
 	_, err = p.RemoveFunctionContract(ctx, empty, "e", "fn")
 	assert.ErrorContains(t, err, "game_id and env are required")
@@ -215,17 +215,17 @@ func TestRegistrationPipeline_ScopedDBGameRouterErrors(t *testing.T) {
 	err = p.RebuildProposalForFunction(ctx, empty, "e", "fn")
 	assert.ErrorContains(t, err, "game_id and env are required")
 
-	// 未初始化管道走委托同样透传
+	// Uninitialized pipeline goes through delegation and likewise passes the error through
 	emptyP := &registrationContractPipeline{}
 	_, err = emptyP.RemoveFunctionContract(ctx, "g", "e", "fn")
 	assert.Error(t, err)
 }
 
-// FinalizeExpiredContractRemovals 的防御分支矩阵。
+// FinalizeExpiredContractRemovals defensive-branch matrix.
 func TestRegistrationPipeline_FinalizeGuards(t *testing.T) {
 	ctx := context.Background()
 
-	// nil 接收者 / nil svcCtx / nil DB → (0, nil) 静默跳过
+	// nil receiver / nil svcCtx / nil DB → (0, nil) silently skipped
 	var nilP *registrationContractPipeline
 	n, err := nilP.FinalizeExpiredContractRemovals(ctx, time.Minute)
 	require.NoError(t, err)
@@ -237,17 +237,17 @@ func TestRegistrationPipeline_FinalizeGuards(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n)
 
-	// 分库但 GameModel 未装配 → 明确报错
+	// Multi-database mode but GameModel not wired → explicit error
 	p, _ := newSingleDBPipeline(t)
 	p.svcCtx.Router = &router.Router{}
 	_, err = p.FinalizeExpiredContractRemovals(ctx, time.Minute)
 	assert.ErrorContains(t, err, "game model is not initialized")
 
-	// 绑定表缺失 → ListAllEnvBindings 报错透传
+	// Binding table missing → ListAllEnvBindings error passed through
 	dir := t.TempDir()
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "meta.db")), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, metaDB.AutoMigrate(&model.Game{})) // 不迁移 GameEnvBinding
+	require.NoError(t, metaDB.AutoMigrate(&model.Game{})) // GameEnvBinding is not migrated
 	rt := router.New(router.Config{
 		Driver:         "sqlite",
 		MetaDSN:        filepath.Join(dir, "meta.db"),
@@ -266,27 +266,29 @@ func TestRegistrationPipeline_FinalizeGuards(t *testing.T) {
 	_, err = p2.FinalizeExpiredContractRemovals(ctx, time.Minute)
 	assert.ErrorContains(t, err, "list game env bindings")
 
-	// 绑定行指向打不开的库 → 逐 scope warn 收集 firstErr，但继续其余 scope
+	// A binding row points at an unopenable database → warn per scope, collect firstErr, but continue with the rest
 	require.NoError(t, metaDB.AutoMigrate(&model.GameEnvBinding{}))
 	require.NoError(t, metaDB.Create(&model.GameEnvBinding{
 		GameID: "bad", Env: "prod", DatabaseName: "barrier",
 	}).Error)
 	barrier := filepath.Join(dir, "barrier")
-	require.NoError(t, os.WriteFile(barrier, []byte("x"), 0o644)) // 库名被文件占位 → open 失败
+	require.NoError(t, os.WriteFile(barrier, []byte("x"), 0o644)) // The database name is occupied by a file → open fails
 	n, err = p2.FinalizeExpiredContractRemovals(ctx, time.Minute)
 	require.Error(t, err)
 	assert.Zero(t, n)
 }
 
-// RegenerateContractTemplates 未注入闭包时 no-op 返回 nil（注册事务提交后的
-// 模板收口由进程级注入；测试进程无注入 → 安全直调）。
+// RegenerateContractTemplates returns nil as a no-op when no closure was injected (template
+// consolidation after the registration transaction is wired at process level;
+// the test process has no injection → a safe direct call).
 func TestRegistrationPipeline_RegenerateTemplatesNoop(t *testing.T) {
 	p, _ := newSingleDBPipeline(t)
 	assert.NoError(t, p.RegenerateContractTemplates(context.Background(), "g", "e"))
 }
 
-// wireDashboardRegistrationPipeline 的装配守卫：nil 上下文 / 缺 RegistryStore
-// / 缺 DB 时静默跳过，齐全时注入 pipeline。
+// wireDashboardRegistrationPipeline assembly guards: nil context / missing RegistryStore
+// / missing DB is silently skipped; with everything present the pipeline is
+// injected.
 func TestWireDashboardRegistrationPipeline(t *testing.T) {
 	wireDashboardRegistrationPipeline(nil)
 	wireDashboardRegistrationPipeline(&svc.ServiceContext{})
@@ -299,11 +301,12 @@ func TestWireDashboardRegistrationPipeline(t *testing.T) {
 
 	store := reg.NewStoreWithDB(db)
 	full := &svc.ServiceContext{DB: db, RegistryStore: store}
-	wireDashboardRegistrationPipeline(full) // 注入不 panic 即装配路径生效
+	wireDashboardRegistrationPipeline(full) // Injection not panicking means the assembly path took effect
 }
 
-// 单库模式委托成功路径：ghost 函数删除静默返回、不存在资源的 rebuild 走
-// 清扫 no-op。
+// Single-database-mode delegation success paths: deleting a ghost function returns
+// silently, and rebuilding a nonexistent resource goes through the no-op
+// cleanup.
 func TestRegistrationPipeline_DelegateSuccessPaths(t *testing.T) {
 	ctx := context.Background()
 	p, _ := newSingleDBPipeline(t)
@@ -316,11 +319,11 @@ func TestRegistrationPipeline_DelegateSuccessPaths(t *testing.T) {
 	assert.NoError(t, p.RebuildProposalsForResource(ctx, "g", "e", "ghost-resource"))
 }
 
-// scopedDB 分库错误面：绑定表查询失败 / 绑定存在但 game 库解析失败。
+// scopedDB multi-database error surface: binding-table query failure / binding present but game-database resolution failure.
 func TestRegistrationPipeline_ScopedDBResolveErrors(t *testing.T) {
 	dir := t.TempDir()
 
-	// 1. LookupDatabaseName 查询失败：Game 表迁了但 game_envs 没迁
+	// 1. LookupDatabaseName query failure: the Game table was migrated but game_envs was not
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "m1.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, metaDB.AutoMigrate(&model.Game{}))
@@ -331,7 +334,7 @@ func TestRegistrationPipeline_ScopedDBResolveErrors(t *testing.T) {
 	_, err = p.scopedDB(context.Background(), "demo", "prod")
 	assert.ErrorContains(t, err, "lookup game database binding")
 
-	// 2. 绑定存在但 EnsureDatabase 失败 → Router.GameDB 错误透传
+	// 2. Binding present but EnsureDatabase fails → Router.GameDB error passed through
 	metaDB2, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "m2.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, metaDB2.AutoMigrate(&model.Game{}, &model.GameEnvBinding{}))
@@ -348,8 +351,8 @@ func TestRegistrationPipeline_ScopedDBResolveErrors(t *testing.T) {
 	assert.ErrorContains(t, err, "resolve game database")
 }
 
-// FinalizeExpiredContractRemovals 的逐 scope 清扫：坏 scope 解析失败收集
-// firstErr 但不拖累好 scope（continue 语义）。
+// FinalizeExpiredContractRemovals per-scope cleanup: a bad scope collecting firstErr
+// does not drag down good scopes (continue semantics).
 func TestRegistrationPipeline_FinalizeMixedScopes(t *testing.T) {
 	dir := t.TempDir()
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "meta.db")), &gorm.Config{})
@@ -379,7 +382,7 @@ func TestRegistrationPipeline_FinalizeMixedScopes(t *testing.T) {
 	assert.Zero(t, n)
 }
 
-// newRouterFixture 造一个 sqlite 分库路由（open 回调直连文件；ensure 可注入错误）。
+// newRouterFixture builds a sqlite multi-database router (the open callback connects to files directly; ensure can inject errors).
 func newRouterFixture(t *testing.T, dir, metaName string, ensure func(_ context.Context, _ string, _ string, dbName string) (string, error)) *router.Router {
 	t.Helper()
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, metaName)), &gorm.Config{})
@@ -400,13 +403,13 @@ func newRouterFixture(t *testing.T, dir, metaName string, ensure func(_ context.
 
 func TestStartPipelineMonitor(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // 立即取消：monitor.Run 在首个 select 即返回
+	cancel() // Cancelled immediately: monitor.Run returns at the first select
 
 	// nil svcCtx / nil AlertModel → no-op
 	startPipelineMonitor(ctx, nil)
 	startPipelineMonitor(ctx, &svc.ServiceContext{})
 
-	// 有效 AlertModel：坏 REDIS_URL 只降级告警，监控循环照常启动并随 ctx 退出
+	// Valid AlertModel: a bad REDIS_URL only downgrades alerting; the monitor loop still starts and exits with ctx
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "alert.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Alert{}))
@@ -414,7 +417,7 @@ func TestStartPipelineMonitor(t *testing.T) {
 	t.Setenv("REDIS_URL", "http://[::bad-addr")
 	startPipelineMonitor(ctx, svcCtx)
 
-	// 合法 REDIS_URL → deadCounter 客户端装配（不主动连接）
+	// Valid REDIS_URL → deadCounter client is wired (no proactive connection)
 	t.Setenv("REDIS_URL", "redis://127.0.0.1:1/0")
 	startPipelineMonitor(ctx, svcCtx)
 	cancel()
@@ -423,10 +426,10 @@ func TestStartPipelineMonitor(t *testing.T) {
 // ---- startRegistryCleanup / wrapHTTPHandler ----
 
 func TestStartRegistryCleanup(t *testing.T) {
-	// nil store → 打印跳过提示
+	// nil store → prints a skip notice
 	startRegistryCleanup(context.Background(), &svc.ServiceContext{})
 
-	// 真实 store：cleanup 例程响应 ctx 取消
+	// Real store: the cleanup routine responds to ctx cancellation
 	store := reg.NewStore()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -458,8 +461,8 @@ func newControlServerSvcCtx(t *testing.T) (*svc.ServiceContext, *gorm.DB) {
 	}, db
 }
 
-// startControlServer 全流程：insecure 监听就绪、MetricsStore 同步、
-// ctx 取消后监听退出；资源句柄可 Close。
+// startControlServer end to end: insecure listener ready, MetricsStore synced,
+// listener exits after ctx cancel; resource handles can be Closed.
 func TestStartControlServer_InsecureListen(t *testing.T) {
 	svcCtx, _ := newControlServerSvcCtx(t)
 	c := &config.Config{}
@@ -477,7 +480,7 @@ func TestStartControlServer_InsecureListen(t *testing.T) {
 	rt.controlService.Stop()
 }
 
-// 证书文件缺失 → TCP listener 创建失败，仍返回仅含 controlService 的运行时。
+// Certificate file missing → TCP listener creation fails, but a runtime containing only the controlService is still returned.
 func TestStartControlServer_CertFailure(t *testing.T) {
 	svcCtx, _ := newControlServerSvcCtx(t)
 	c := &config.Config{}
@@ -492,8 +495,8 @@ func TestStartControlServer_CertFailure(t *testing.T) {
 	rt.controlService.Stop()
 }
 
-// wireClusterHooks 的守卫矩阵：nil 资源 / nil Cluster / 有钩子时注入真实
-// ControlService（tcpListener 为 nil 的分支）。
+// wireClusterHooks guard matrix: nil resources / nil Cluster / injecting the real
+// ControlService when hooks are present (the branch where tcpListener is nil).
 func TestWireClusterHooks_Guards(t *testing.T) {
 	// nil svcCtx / nil Cluster / nil OwnerHooks
 	wireClusterHooks(nil, nil)
@@ -502,7 +505,7 @@ func TestWireClusterHooks_Guards(t *testing.T) {
 	svcCtx := &svc.ServiceContext{DB: db, RegistryStore: reg.NewStoreWithDB(db)}
 	wireClusterHooks(svcCtx, &controlRuntime{})
 
-	// 带 OwnerHooks：resources 为 nil 不炸；带 controlService 时注入成功
+	// With OwnerHooks: nil resources do not crash; injection succeeds when a controlService is present
 	svcCtx.Cluster = &svc.ClusterRuntime{OwnerHooks: cluster.NewOwnerHooks(&refreshOwnerFake{}, "self", 1)}
 	wireClusterHooks(svcCtx, nil)
 	control := server.NewControlService(svcCtx.RegistryStore, reg.NewAgentSessionModel(db))

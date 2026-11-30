@@ -92,8 +92,9 @@ type server struct {
 	// Metrics collection
 	mu sync.RWMutex
 
-	// metricsInterval / queueCheckInterval 是后台巡检周期；零值回落到
-	// 产品默认（30s / 10s）。测试注入短周期以确定性驱动循环体。
+	// metricsInterval / queueCheckInterval are the background inspection
+	// periods; zero values fall back to the product defaults (30s / 10s).
+	// Tests inject short periods to drive the loop bodies deterministically.
 	metricsInterval    time.Duration
 	queueCheckInterval time.Duration
 }
@@ -130,9 +131,10 @@ var rootCmd = &cobra.Command{
 	},
 }
 
-// waitForShutdownFn 是 runIngest 的关停等待接缝：产品代码恒为
-// waitForShutdown；测试注入假实现以瞬时收尾 runIngest 并探查已装配的
-// mux。用后必须在测试中复位。
+// waitForShutdownFn is the shutdown-wait seam of runIngest: product code
+// always uses waitForShutdown; tests inject a fake implementation to finish
+// runIngest instantly and inspect the assembled mux. Tests must restore it
+// after use.
 var waitForShutdownFn = func(svr *http.Server, sig <-chan os.Signal, serverErr <-chan error) error {
 	return waitForShutdown(svr, sig, serverErr)
 }
@@ -168,11 +170,13 @@ func init() {
 	rootCmd.AddCommand(versionCmd)
 }
 
-// validateMQCombination（ARCH-013）：启动预检拒绝不支持的分析 MQ 组合。
-// 内置 analytics-worker 只消费 Redis 流；ANALYTICS_MQ_TYPE=kafka 的发布端
-// 没有内置消费者——未显式确认外部消费者时，事件将发布入无人消费的队列，
-// 启动即拒绝。默认 Redis 链不受影响（预检只对 kafka 生效），不扩建
-// Kafka consumer。
+// validateMQCombination (ARCH-013): a startup precheck that rejects
+// unsupported analytics MQ combinations. The built-in analytics-worker
+// only consumes Redis streams; ANALYTICS_MQ_TYPE=kafka has no built-in
+// consumer on the publishing side — without explicit confirmation of an
+// external consumer, events would be published into a queue nobody
+// consumes, so startup is rejected. The default Redis chain is unaffected
+// (the precheck only applies to kafka); no Kafka consumer is added.
 func validateMQCombination() error {
 	if strings.TrimSpace(os.Getenv("ANALYTICS_MQ_TYPE")) != "kafka" {
 		return nil
@@ -282,9 +286,12 @@ func runIngest() error {
 	return waitForShutdownFn(svr, shutdown, serverErr)
 }
 
-// notifyShutdownSignals 注册进程级中断信号（SIGINT/SIGTERM）并返回其通道。
-// 此前实现只创建通道未注册信号源，Ctrl+C 走默认处理直接终止进程，
-// 优雅关闭（含 svr.Shutdown 排空在途请求）永远不会触发。
+// notifyShutdownSignals registers process-level interrupt signals
+// (SIGINT/SIGTERM) and returns their channel.
+// A previous implementation only created the channel without registering
+// the signal source, so Ctrl+C took the default handling and killed the
+// process directly; graceful shutdown (including svr.Shutdown draining
+// in-flight requests) would never trigger.
 func notifyShutdownSignals() <-chan os.Signal {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
@@ -402,7 +409,8 @@ func parseListenAddr(addr string, defaultPort int) (string, int, error) {
 	return host, port, nil
 }
 
-// authMiddleware 校验时间戳/nonce/签名，防止重放。签名: base64(HMAC_SHA256(secret, ts + "\n" + nonce + "\n" + sha256(body))).
+// authMiddleware validates the timestamp/nonce/signature to prevent
+// replay. Signature: base64(HMAC_SHA256(secret, ts + "\n" + nonce + "\n" + sha256(body))).
 func (s *server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.secret == "" && len(s.perSecret) == 0 {
@@ -574,7 +582,8 @@ func (rw *responseWriter) WriteHeader(code int) {
 	rw.ResponseWriter.WriteHeader(code)
 }
 
-// ingestEvents 接收通用事件数组，写入 MQ: analytics:events
+// ingestEvents accepts an array of generic events and writes to MQ:
+// analytics:events
 func (s *server) ingestEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -584,8 +593,9 @@ func (s *server) ingestEvents(w http.ResponseWriter, r *http.Request) {
 	// Read body with size limit
 	limitedReader := http.MaxBytesReader(w, r.Body, int64(s.maxBodySize))
 	var arr []map[string]any
-	// UseNumber：JSON 数字保持 json.Number 原始字面量，不落 float64
-	// （DATA-018：金额等数值逐位往返无损）。
+	// UseNumber: JSON numbers keep their json.Number original literal, not
+	// float64 (DATA-018: values such as amounts round-trip losslessly,
+	// digit-for-digit).
 	dec := json.NewDecoder(limitedReader)
 	dec.UseNumber()
 	if err := dec.Decode(&arr); err != nil {
@@ -598,8 +608,9 @@ func (s *server) ingestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gameID := strings.TrimSpace(r.Header.Get("X-Game-Id"))
-	// 先整批校验再发布：第 N 条非法时返回条目位置且全批入队数为 0，
-	// 不留下"前项已入队、响应却是 400"的部分成功批次。
+	// Validate the entire batch before publishing: when item N is invalid,
+	// return its position and enqueue nothing from the batch — no partial
+	// success where "earlier items were enqueued but the response was 400".
 	for i, e := range arr {
 		if err := validateEventPayload(e, gameID); err != nil {
 			respondJSON(w, http.StatusBadRequest, map[string]any{
@@ -612,8 +623,10 @@ func (s *server) ingestEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, e := range arr {
 		if err := s.q.PublishEvent(e); err != nil {
-			// 部分成功必须显式披露：items 0..i-1 已入队。客户端以相同内容
-			// 整批重试即可对账——重复项在 ClickHouse 侧按 event_id 自然键收敛。
+			// Partial success must be explicitly disclosed: items 0..i-1
+			// were enqueued. The client can reconcile by retrying the whole
+			// batch with the same content — duplicates converge on the
+			// ClickHouse side by the natural event_id key.
 			respondJSON(w, http.StatusInternalServerError, map[string]any{
 				"error":   "queue_write_failed",
 				"message": fmt.Sprintf("batch partially enqueued: items 0..%d accepted, item %d failed", i, i),
@@ -626,7 +639,8 @@ func (s *server) ingestEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// ingestPayments 接收支付事件数组，写入 MQ: analytics:payments
+// ingestPayments accepts an array of payment events and writes to MQ:
+// analytics:payments
 func (s *server) ingestPayments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -636,7 +650,8 @@ func (s *server) ingestPayments(w http.ResponseWriter, r *http.Request) {
 	// Read body with size limit
 	limitedReader := http.MaxBytesReader(w, r.Body, int64(s.maxBodySize))
 	var arr []map[string]any
-	// UseNumber 同 ingestEvents：金额精度要求原始数字字面量（DATA-018）。
+	// UseNumber as in ingestEvents: amount precision requires the original
+	// numeric literal (DATA-018).
 	dec := json.NewDecoder(limitedReader)
 	dec.UseNumber()
 	if err := dec.Decode(&arr); err != nil {
@@ -649,7 +664,8 @@ func (s *server) ingestPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	gameID := strings.TrimSpace(r.Header.Get("X-Game-Id"))
-	// 同 ingestEvents：先整批校验再发布，非法批次零入队并返回条目位置。
+	// Same as ingestEvents: validate the whole batch before publishing; an
+	// invalid batch enqueues nothing and returns the item position.
 	for i, e := range arr {
 		if err := validatePaymentPayload(e, gameID); err != nil {
 			respondJSON(w, http.StatusBadRequest, map[string]any{
@@ -662,7 +678,8 @@ func (s *server) ingestPayments(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, e := range arr {
 		if err := s.q.PublishPayment(e); err != nil {
-			// 同 ingestEvents：部分成功显式披露已入队前缀与失败位置。
+			// Same as ingestEvents: partial success explicitly discloses the
+			// enqueued prefix and the failing position.
 			respondJSON(w, http.StatusInternalServerError, map[string]any{
 				"error":   "queue_write_failed",
 				"message": fmt.Sprintf("batch partially enqueued: items 0..%d accepted, item %d failed", i, i),
@@ -727,8 +744,9 @@ func validatePaymentPayload(pay map[string]any, headerGame string) error {
 	if headerGame != "" && mapString(pay, "game_id") != headerGame {
 		return fmt.Errorf("game_id mismatch")
 	}
-	// DATA-018：金额只接受正整数且不超过 uint64 值域（UseNumber 解码下
-	// json.Number 逐位解析），分值小数、负数与超范围值直接拒绝。
+	// DATA-018: amounts accept only positive integers within the uint64
+	// range (json.Number parsed digit-for-digit under UseNumber decoding);
+	// fractional values, negatives and out-of-range values are rejected.
 	amount, err := paymentAmountCents(pay)
 	if err != nil {
 		return err
@@ -739,8 +757,8 @@ func validatePaymentPayload(pay map[string]any, headerGame string) error {
 	return nil
 }
 
-// paymentAmountCents 精确解析 amount_cents：json.Number 走 ParseUint
-// （无 float64 往返），其余形态一律拒绝。
+// paymentAmountCents precisely parses amount_cents: json.Number goes
+// through ParseUint (no float64 round-trip); all other forms are rejected.
 func paymentAmountCents(pay map[string]any) (uint64, error) {
 	v, ok := pay["amount_cents"]
 	if !ok {
@@ -854,10 +872,13 @@ func (s *server) monitorQueueBacklog(ctx context.Context) {
 	}
 }
 
-// sampleQueueBacklog 单轮积压采样：读消费组进度拆分（DATA-047：留存长度、未
-// 派发 lag、已派发未 ACK 分开报告），错误时保留上一次读数，并推进
-// queueLastCheck。不再以 XLEN 冒充积压——消费+ACK 后即使物理长度不变，积压也
-// 应回落；无 BacklogReporter 的队列（如 Kafka）保持 unknown 而非伪造零。
+// sampleQueueBacklog one round of backlog sampling: reads consumer-group
+// progress split (DATA-047: retained length, undelivered lag, and
+// delivered-but-unacked are reported separately); on error the previous
+// readings are kept and queueLastCheck is still advanced. XLEN no longer
+// stands in for backlog — after consumption + ACK, backlog should fall
+// even if the physical length is unchanged; queues without a
+// BacklogReporter (such as Kafka) stay unknown rather than faking zero.
 func (s *server) sampleQueueBacklog() {
 	if br, ok := s.q.(mq.BacklogReporter); ok {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -872,7 +893,8 @@ func (s *server) sampleQueueBacklog() {
 	s.queueLastCheck = time.Now()
 }
 
-// storeStreamBacklog 落一份流的拆分读数；nil 分量重置为 unknown。
+// storeStreamBacklog stores one stream's split readings; nil components
+// reset to unknown.
 func (s *server) storeStreamBacklog(retained, retainedValid, undelivered, undeliveredKnown, pendingAck, pendingAckKnown *int64, b mq.StreamBacklog) {
 	atomic.StoreInt64(retained, b.Retained)
 	atomic.StoreInt64(retainedValid, 1)
@@ -890,8 +912,9 @@ func (s *server) storeStreamBacklog(retained, retainedValid, undelivered, undeli
 	}
 }
 
-// storePendingSummary 派生旧 events_pending/payments_pending 字段：
-// 未派发+未 ACK 都已知时为其和，否则标记 unknown（渲染为 null）。
+// storePendingSummary derives the legacy events_pending/payments_pending
+// fields: when both undelivered and pending-ack are known it is their sum;
+// otherwise it is marked unknown (rendered as null).
 func (s *server) storePendingSummary(pending, valid *int64, b mq.StreamBacklog) {
 	if b.Undelivered != nil && b.PendingAck != nil {
 		atomic.StoreInt64(pending, *b.Undelivered+*b.PendingAck)
@@ -901,7 +924,8 @@ func (s *server) storePendingSummary(pending, valid *int64, b mq.StreamBacklog) 
 	}
 }
 
-// streamBacklogJSON 渲染一条流的 DATA-047 拆分；nil 分量即 unknown（JSON null）。
+// streamBacklogJSON renders the DATA-047 split for one stream; nil
+// components mean unknown (JSON null).
 func (s *server) streamBacklogJSON(retained, retainedValid, undelivered, undeliveredKnown, pendingAck, pendingAckKnown *int64) map[string]interface{} {
 	m := map[string]interface{}{"retained": nil, "undelivered": nil, "pendingAck": nil}
 	if atomic.LoadInt64(retainedValid) == 1 {
@@ -935,8 +959,9 @@ func (s *server) reportMetrics(ctx context.Context) {
 	}
 }
 
-// reportMetricsOnce 单轮指标输出：吞吐/积压/延迟日志、错误率与积压告警，
-// 以及延迟计数器的周期性复位。
+// reportMetricsOnce single-round metric output: throughput/backlog/latency
+// logs, error-rate and backlog alerts, plus periodic reset of the latency
+// counters.
 func (s *server) reportMetricsOnce() {
 	total := atomic.LoadInt64(&s.requestsTotal)
 	success := atomic.LoadInt64(&s.requestsSuccess)

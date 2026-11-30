@@ -21,18 +21,15 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// startCluster 启动多实例 HA 组件：成员注册、互联端口、发现/心跳循环。
-// 返回 (nil, nil) 表示未启用（单实例默认）。
+// startCluster starts the multi-instance HA components: membership registration, the interconnect port, and the discovery/heartbeat loop.
+// Returning (nil, nil) means it is not enabled (single-instance is the default).
 //
-// 互联消息处理复用 ControlService 的 TCP 基座；owner 侧本地执行
-// （ForwardedInvoke → Agent session）与 caller 侧转发均已接线
-// （cmd/server/root.go 的 SetRemoteForwarder + 本文件 localInvoker）。
-// reconcileTickerInterval 归属 reconcile 兜底周期。包级变量是测试注入点
-// （时序分支禁相位对齐，用注入点驱动循环体），生产语义 30s。
+// Interconnect message handling reuses the ControlService TCP base; owner-side local execution (ForwardedInvoke → Agent session) and caller-side forwarding are both wired (SetRemoteForwarder in cmd/server/root.go plus localInvoker in this file).
+// reconcileTickerInterval is the fallback period for ownership reconciliation. The package variable is a test injection point (timing branches must not align phases; drive the loop body through the injection point); in production it means 30s.
 var reconcileTickerInterval = 30 * time.Second
 
-// clusterInvokerOverride 是故障钻机的 owner 侧本地执行注入点：非 nil 时
-// startCluster 用它替代 dispatcher 装配的 localInvoker（测试计数替身）。
+// clusterInvokerOverride is the fault-drill injection point for owner-side local execution:
+// when non-nil, startCluster uses it in place of the dispatcher-wired localInvoker (a counting test double).
 var clusterInvokerOverride cluster.LocalInvoker
 
 func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceContext) (*cluster.Lifecycle, *internaltcp.Server) {
@@ -44,8 +41,8 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 		slog.Warn("cluster: enabled but service context unavailable, running standalone")
 		return nil, nil
 	}
-	// 协调面存储选择：db（默认，共享关系库）| redis。redis 模式不依赖
-	// 共享 DB（成员表/归属表全走 Redis 租约键），DB 仅剩业务库职责。
+	// Coordination-plane store selection: db (default, shared relational database) | redis. Redis mode does not depend on a shared DB
+	// (membership and owner tables all use Redis lease keys); the DB then only serves as the business database.
 	useRedis := strings.EqualFold(strings.TrimSpace(cfg.Store), "redis")
 
 	lcCfg, err := cluster.NormalizeConfig(struct {
@@ -63,20 +60,20 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 		LeaseTTL:          cfg.LeaseTTL,
 		PeerPollInterval:  cfg.PeerPollInterval,
 	})
-	// NormalizeConfig 是默认值填充型归一化，恒返回 nil error；本分支为死代码
-	// 防御（coverage-exemptions.md cmd-5），实现增加真实校验时须补 standalone 用例。
+	// NormalizeConfig only fills defaults and always returns a nil error; this branch is dead-code defense
+	// (coverage-exemptions.md cmd-5). Add a standalone case if real validation is introduced.
 	if err != nil {
 		slog.Error("cluster: config invalid, running standalone", "error", err)
 		return nil, nil
 	}
 
-	// ARCH-004 就绪面：cluster.enabled 时创建（即使启动期降级为 standalone），
-	// 供 /readyz 判定与 /healthz 集群组件观测。nil 仅当 svcCtx 不可得。
+	// ARCH-004 readiness surface: created when cluster.enabled (even if startup degrades to standalone),
+	// for /readyz decisions and /healthz cluster-component observability. Nil only when svcCtx is unavailable.
 	readiness := cluster.NewReadiness(lcCfg.HeartbeatInterval, lcCfg.LeaseTTL)
 	svcCtx.ClusterReadiness = readiness
-	// degrade 记录启动期协调库/注册不可用并返回单实例（是否允许降级由
-	// 监测服务按 config.Cluster.AllowStandaloneDegrade 判定；本函数始终
-	// 继续启动进程，/readyz 负责把「要求集群但不可用」的实例摘流）。
+	// degrade records an unavailable coordination store/registration at startup and returns a single instance
+	// (whether degradation is allowed is decided by the monitoring service via config.Cluster.AllowStandaloneDegrade;
+	// this function always continues starting the process, and /readyz removes traffic from instances that require a cluster but are unavailable).
 	degrade := func(reason string) (*cluster.Lifecycle, *internaltcp.Server) {
 		readiness.SetJoined(false)
 		readiness.RecordDegrade(reason)
@@ -105,9 +102,9 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 		if err != nil {
 			return degrade("redis store unavailable: " + err.Error())
 		}
-		// 客户端随集群生命周期存活（member/resolver 长期持有它）；不能
-		// defer Close——那会在本函数返回时立刻关掉协调面（member 续租、
-		// 归属解析全部 "client is closed"）。
+		// The client lives as long as the cluster (member/resolver hold it long-term); do not defer Close —
+		// that would shut down the coordination plane the moment this function returns (member lease renewal
+		// and owner resolution would all get "client is closed").
 		go func() {
 			<-ctx.Done()
 			_ = rdb.Close()
@@ -128,24 +125,24 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 		}
 		member = dbm
 		dbr := cluster.NewDBOwnerResolver(svcCtx.DB, ownerTTL)
-		// 与成员表共用同一 DB 连接；owner 表 DDL 失败翼经「可写连接预建
-		// 成员表 + mode=ro 重开」构造（cluster_ddl_wings_test.go）。
+		// Shares the same DB connection as the membership table; the owner-table DDL failure wing is constructed
+		// via "pre-create membership table on a writable connection + reopen with mode=ro" (cluster_ddl_wings_test.go).
 		if err := dbr.EnsureTable(ctx); err != nil {
 			return degrade("ensure owner table failed: " + err.Error())
 		}
 		resolver = dbr
 	}
 
-	// 互联身份认证（ARCH-003）：专用证书面。cert/key/ca 三者齐备时启用
-	// mTLS——server 校验对端证书必须为 server 角色（双 EKU），Agent 证书
-	// 被拒；InsecureSkipTLS 或任一证书缺省时维持内网明文（向后兼容），
-	// 并在就绪面记录降级。dialer 与 server 必须同语义，共用同一 Config。
+	// Interconnect authentication (ARCH-003): a dedicated certificate surface. When cert/key/ca are all present, mTLS is enabled —
+	// the server verifies the peer certificate must have the server role (dual EKU), rejecting Agent certificates;
+	// with InsecureSkipTLS or any missing certificate, intranet plaintext is retained (backward compatible) and the degradation
+	// is recorded on the readiness surface. The dialer and server must share the same semantics and the same Config.
 	icAddr := cfg.InterconnectAddr
 	if icAddr == "" {
 		icAddr = cfg.AdvertiseAddr
 	}
-	// 与 ValidateInterconnectTLS 共用同一谓词：fail-closed 校验与运行时
-	// 选择必须同源，避免两处条件漂移导致「校验拒绝/运行时明文」。
+	// Shares the same predicate as ValidateInterconnectTLS: fail-closed validation and the runtime choice must come from one source,
+	// avoiding drift between the two conditions that would yield "rejected by validation / plaintext at runtime".
 	useInterconnectTLS := cfg.InterconnectTLSComplete()
 	icCfg := &tcp.Config{
 		Address:     icAddr,
@@ -168,17 +165,17 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 	lcCfg.Readiness = readiness
 	lifecycle := cluster.Start(ctx, lcCfg, member, resolver, cluster.NewTCPDialer(icCfg))
 	if lifecycle == nil {
-		// 成员注册失败已由 cluster.Start 记录到 readiness（SetJoined(false)
-		// + RecordDegrade）；未降级时 /readyz 按「要求集群但不可用」判 503。
+		// Membership registration failure is already recorded by cluster.Start on readiness (SetJoined(false) + RecordDegrade);
+		// when not degraded, /readyz returns 503 for "cluster required but unavailable".
 		return nil, nil
 	}
 
-	// 归属 reconcile 兜底：本实例持有的 agent，只要本地 registry 会话
-	// 仍存活（LastSeen 新鲜），周期性续期归属行——防止心跳处理路径的
-	// 偶发漏 Touch 把活跃 agent 冻成过期（/ops/nodes 聚合按 TTL 判活）。
-	// 本地会话过期（僵尸）则不再续期，行按 TTL 自然衰减。
-	// 注入点变量在 startCluster 同步段读取一次，goroutine 只用局部副本：
-	// 测试对 reconcileTickerInterval 的注入/还原不与后台 goroutine 竞争。
+	// Ownership reconciliation fallback: for agents owned by this instance, as long as the local registry session is alive
+	// (fresh LastSeen), periodically renew the ownership row — this prevents an occasional missed Touch in the heartbeat path
+	// from freezing an active agent as expired (/ops/nodes aggregation decides liveness by TTL). Expired local sessions (zombies)
+	// are not renewed; their rows decay naturally by TTL. The injection-point variable is read once in the synchronous part
+	// of startCluster and the goroutine uses only a local copy: test injection/restoration of reconcileTickerInterval does not
+	// race the background goroutine.
 	reconcileInterval := reconcileTickerInterval
 	go func() {
 		ticker := time.NewTicker(reconcileInterval)
@@ -206,11 +203,11 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 					}
 				}
 
-				// 远端 agent 快照刷新：owner 表活跃但连接在对端的 agent，
-				// 本地 registry 快照的 ExpireAt/函数表冻结（心跳只更新持有
-				// 实例的内存），过期后会被内存清理器删除——跨实例函数调用
-				// 的候选集随本地实例视角丢失（"no live agent"）。从共享 DB
-				// 回读刷新（持有实例的节流落盘保证 DB 行新鲜）。
+				// Remote agent snapshot refresh: for agents active in the owner table but connected to another instance, the local
+				// registry snapshot's ExpireAt/function table is frozen (heartbeats only update the owning instance's memory) and after
+				// expiry the in-memory cleaner deletes it — the candidate set for cross-instance function calls is lost from this
+				// instance's view ("no live agent"). Read back from the shared DB to refresh (the owning instance's throttled
+				// persistence keeps DB rows fresh).
 				refreshRemoteSnapshots(ctx, svcCtx, resolver, lcCfg.InstanceID)
 			}
 		}
@@ -221,12 +218,12 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 		Epoch:      lifecycle.Epoch(),
 		Mesh:       lifecycle.Mesh(),
 		Resolver:   resolver,
-		// LB 监控代理（未配置 Prometheus 时 nil，/ops/lb 隐藏）
+		// LB stats proxy (nil when Prometheus is not configured; /ops/lb is hidden)
 		LBStats: lbstats.NewLBStatsService(cfg.LbPrometheusUrl),
 	}
 
-	// 归属钩子：Agent 注册/心跳/断连 → 共享归属表
-	//（需要在 control/tcp listener 装配后注入，见 wiringClusterHooks）。
+	// Ownership hooks: agent registration/heartbeat/disconnect → shared owner table
+	// (must be injected after the control/tcp listener is wired; see wiringClusterHooks).
 	ownerHooks := cluster.NewOwnerHooks(resolver, lcCfg.InstanceID, lifecycle.Epoch())
 	svcCtx.Cluster.OwnerHooks = ownerHooks
 	svcCtx.Cluster.Membership = member
@@ -251,8 +248,9 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 	srv, err := internaltcp.NewServer(icCfg, handler)
 	if err != nil {
 		slog.Error("cluster: interconnect listen failed (mesh dial-out still active)", "addr", icAddr, "error", err)
-		// 互联监听不可用：成员已注册但实例间不可达——「要求集群」语义下
-		// /readyz 503（无论是否允许 standalone 降级，半加入态不能服务）。
+		// Interconnect listen unavailable: membership registered but instances cannot reach each other —
+		// under "cluster required" semantics /readyz returns 503 (whether or not standalone degradation is allowed,
+		// a half-joined state cannot serve).
 		readiness.SetInterconnect(false, err)
 		return lifecycle, nil
 	}
@@ -266,7 +264,7 @@ func startCluster(ctx context.Context, c *config.Config, svcCtx *svc.ServiceCont
 	return lifecycle, srv
 }
 
-// interconnectHandler 把互联消息路由到 cluster 处理器。
+// interconnectHandler routes interconnect messages to the cluster handlers.
 type interconnectHandler struct {
 	lifecycle *cluster.Lifecycle
 	forward   func(ctx context.Context, body []byte) []byte
@@ -297,8 +295,8 @@ func (h *interconnectHandler) Handle(ctx context.Context, msgID uint32, reqID ui
 	}
 }
 
-// wireClusterHooks 把归属钩子注入 control service 与 TCP listener。
-// controlResources 在 startControlServer 之后调用（cluster.Start 已先行）。
+// wireClusterHooks injects ownership hooks into the control service and TCP listener.
+// controlResources is called after startControlServer (cluster.Start has already run).
 func wireClusterHooks(svcCtx *svc.ServiceContext, resources *controlRuntime) {
 	if svcCtx == nil || svcCtx.Cluster == nil || svcCtx.Cluster.OwnerHooks == nil {
 		return
@@ -311,16 +309,16 @@ func wireClusterHooks(svcCtx *svc.ServiceContext, resources *controlRuntime) {
 	}
 }
 
-// localInvoker 适配 dispatcher 为集群本地执行器：转发请求 → 本地 Agent 连接。
-// 按 ForwardedInvoke.Kind 分发三类调用（invoke/start_task/cancel_task）。
+// localInvoker adapts the dispatcher into a cluster-local executor: forward a request → local agent connection.
+// It dispatches three call types by ForwardedInvoke.Kind (invoke/start_task/cancel_task).
 type localInvoker struct {
 	dispatcher interface {
 		InvokeRequestOnAgent(ctx context.Context, agentID string, req *sdkv1.InvokeRequest) ([]byte, error)
 		StartTaskOnAgent(ctx context.Context, agentID string, req *sdkv1.InvokeRequest) ([]byte, error)
 		CancelTaskOnAgent(ctx context.Context, agentID, taskID string) ([]byte, error)
 	}
-	// audit 为 nil（AuditService 未初始化，如 DB 不可用）时跳过 owner 侧
-	// 审计——转发执行不受影响。
+	// A nil audit (AuditService not initialized, e.g. DB unavailable) skips owner-side auditing —
+	// forwarded execution is unaffected.
 	audit *audit.AuditService
 }
 
@@ -336,8 +334,8 @@ func (li localInvoker) InvokeLocal(ctx context.Context, req *cluster.ForwardedIn
 func (li localInvoker) dispatch(ctx context.Context, req *cluster.ForwardedInvoke) (*cluster.ForwardedResult, error) {
 	switch req.Kind {
 	case cluster.ForwardKindCancel:
-		// 取消：TaskID 随帧；路由清理是 caller 职责（task routing 在
-		// caller 实例内存态），owner 只投递给本地 agent 连接。
+		// Cancellation: TaskID travels in the frame; route cleanup is the caller's job (task routing lives in the caller
+		// instance's memory), the owner only delivers to the local agent connection.
 		if strings.TrimSpace(req.TaskID) == "" {
 			return &cluster.ForwardedResult{OK: false, Error: "cancel_task forward missing taskId"}, nil
 		}
@@ -346,15 +344,15 @@ func (li localInvoker) dispatch(ctx context.Context, req *cluster.ForwardedInvok
 		}
 		return &cluster.ForwardedResult{OK: true}, nil
 	case cluster.ForwardKindStartTask:
-		// 异步任务：task_runs 行与服务端 task ID 均为 caller 职责（ID 在
-		// metadata.taskId 里随帧带到），owner 只做本地投递。
+		// Async tasks: both the task_runs row and the server-side task ID are the caller's responsibility
+		// (the ID arrives in the frame as metadata.taskId); the owner only delivers locally.
 		respBytes, err := li.dispatcher.StartTaskOnAgent(ctx, req.AgentID, forwardInvokeRequest(req))
 		if err != nil {
 			return &cluster.ForwardedResult{OK: false, Error: err.Error()}, nil
 		}
 		return &cluster.ForwardedResult{OK: true, Payload: respBytes}, nil
 	default:
-		// Kind 为空 = invoke（转发链路首个使用者，旧 caller 兼容）。
+		// An empty Kind means invoke (the first user of the forwarding chain, for old caller compatibility).
 		respBytes, err := li.dispatcher.InvokeRequestOnAgent(ctx, req.AgentID, forwardInvokeRequest(req))
 		if err != nil {
 			return &cluster.ForwardedResult{OK: false, Error: err.Error()}, nil
@@ -363,26 +361,26 @@ func (li localInvoker) dispatch(ctx context.Context, req *cluster.ForwardedInvok
 	}
 }
 
-// auditForward 落 owner 侧转发执行审计（成功与失败各一条语义，本方法
-// 每次投递调用一次）。
+// auditForward writes the owner-side audit for forwarded execution (one semantic entry for success and one for failure;
+// this method is called once per delivery).
 //
-// 信任边界：互联 mesh 是内网明文 TCP、hello 仅校验角色字符串，Caller
-// 身份由 caller 实例注入，owner **不重查** policy/approval——caller 已
-// 走完完整鉴权链（policy+审批），重查会卡审批续跑。此设计的前提是
-// 互联端口仅集群内网可达，接 mTLS 前不得暴露公网
-// （docs/architecture/server-ha-multi-instance.md §5.3）。
+// Trust boundary: the interconnect mesh is intranet plaintext TCP and hello only checks the role string; Caller identity
+// is injected by the caller instance, and the owner **does not re-check** policy/approval — the caller has already completed
+// the full authorization chain (policy + approval), and a re-check would block approval continuation. This design assumes
+// the interconnect port is reachable only from the cluster intranet; do not expose it to the public internet before mTLS
+// is enabled (docs/architecture/server-ha-multi-instance.md §5.3).
 func (li localInvoker) auditForward(ctx context.Context, req *cluster.ForwardedInvoke, res *cluster.ForwardedResult, err error) {
 	if li.audit == nil {
 		return
 	}
-	// ForwardKindInvoke 常量本身是空串（wire 兼容旧 caller），审计
-	// details 里落显式字面便于检索。
+	// The ForwardKindInvoke constant itself is an empty string (wire compatibility with old callers), so an explicit literal
+	// is recorded in the audit details for searchability.
 	kind := req.Kind
 	if kind == "" {
 		kind = "invoke"
 	}
-	// actor 与 caller 侧审计（internal/api/function）同键：username 作
-	// id，后台派发（scheduler，无身份）回落 system。
+	// The actor uses the same key as caller-side auditing (internal/api/function): username as the id,
+	// falling back to system for background dispatch (scheduler, no identity).
 	actor := req.Caller.Username
 	if actor == "" {
 		actor = "system"
@@ -407,9 +405,9 @@ func (li localInvoker) auditForward(ctx context.Context, req *cluster.ForwardedI
 	if req.TaskID != "" {
 		details["task_id"] = req.TaskID
 	}
-	// 审计失败不影响转发主路径（与 caller 侧审计同策略），但必须留痕：
-	// 双实例链 sequence 撞号重试耗尽等写库失败若静默吞掉，排障时只能靠
-	// postgres 日志抓现场（2026-09-11 线上即此路径）。
+	// Audit failure does not affect the main forwarding path (same policy as caller-side auditing), but it must leave a trace:
+	// silently swallowing a DB write failure such as exhausted retries on a two-instance chain sequence collision leaves
+	// troubleshooting dependent on postgres logs (this was the production path on 2026-09-11).
 	if _, err := li.audit.Log(ctx, audit.EventFunctionInvoke,
 		audit.WithActorID(actor, "user", actor),
 		audit.WithResourceID("function", req.FunctionID),
@@ -421,8 +419,8 @@ func (li localInvoker) auditForward(ctx context.Context, req *cluster.ForwardedI
 	}
 }
 
-// forwardInvokeRequest 从转发帧重建 InvokeRequest（invoke/start_task 共用）：
-// 转发标记不透传 Agent；调用者信息进 metadata 供审计与 scope 路由。
+// forwardInvokeRequest rebuilds an InvokeRequest from a forwarded frame (shared by invoke/start_task): the forwarding
+// marker is not passed through to the Agent; caller information goes into metadata for auditing and scope routing.
 func forwardInvokeRequest(req *cluster.ForwardedInvoke) *sdkv1.InvokeRequest {
 	invokeReq := &sdkv1.InvokeRequest{
 		FunctionId:     req.FunctionID,
@@ -443,14 +441,14 @@ func forwardInvokeRequest(req *cluster.ForwardedInvoke) *sdkv1.InvokeRequest {
 	return invokeReq
 }
 
-// refreshRemoteSnapshots 把归属表活跃、连接在对端实例的 agent 的 DB
-// 会话刷回本地 registry（函数表 + ExpireAt），维持跨实例调用候选集；
-// 同时反向对账——归属表无行的本地条目（对端断连后的回灌快照副本、
-// 本实例断连残留）按宽限窗口清理，不再僵尸到 ExpireAt（24h）。
+// refreshRemoteSnapshots refreshes the local registry from DB sessions of agents that are active in the owner table but
+// connected to another instance (function table + ExpireAt), maintaining the cross-instance call candidate set; it also
+// reconciles in reverse — local entries with no owner row (a back-filled snapshot copy after a peer disconnect, or residue
+// from this instance's disconnect) are cleaned up after a grace window instead of remaining zombies until ExpireAt (24h).
 func refreshRemoteSnapshots(ctx context.Context, svcCtx *svc.ServiceContext, resolver cluster.OwnerStore, selfID string) {
 	owners, err := resolver.ListAliveOwners(ctx)
 	if err != nil {
-		// 归属表不可达：既不回灌也不对账（无法判断存活）。
+		// Owner table unreachable: neither back-fill nor reconcile (liveness cannot be determined).
 		return
 	}
 	pruneOrphanSnapshots(svcCtx, owners)
@@ -490,11 +488,11 @@ func refreshRemoteSnapshots(ctx context.Context, svcCtx *svc.ServiceContext, res
 			continue
 		}
 		cur, ok := local[sess.AgentID]
-		// 本地无快照（被清理）或快照临期/函数表/Provider 表落后：刷回。
-		// 持有连接的实例永远走本地实时会话，这里的 Upsert 不会覆盖活跃
-		// 本地视图（need 集合已排除本实例持有的 agent）。Functions 与
-		// Providers 都是「只升不降」：收缩（provider 断开）不在此回灌，
-		// 等 ExpireAt 临期条件兜底，避免 DB 写节流窗口内来回抖动。
+		// Refresh if there is no local snapshot (cleaned up), or the snapshot is near expiry / its function or Provider table lags.
+		// The instance holding the connection always uses the live local session, so the Upsert here never overwrites an active
+		// local view (the need set excludes agents owned by this instance). Functions and Providers are "monotonically increasing":
+		// shrinkage (provider disconnect) is not back-filled here; it is left to the ExpireAt-near expiry fallback, avoiding
+		// flapping within the DB write-throttling window.
 		if !ok || cur == nil || len(sess.Functions) > len(cur.Functions) || len(sess.Providers) > len(cur.Providers) || time.Until(cur.ExpireAt) < 10*time.Minute {
 			if err := store.UpsertAgent(sess); err == nil && (!ok || cur == nil) {
 				slog.Info("cluster: refreshed remote agent snapshot", "agent_id", sess.AgentID, "owner", ownerInstance(owners, sess.AgentID))
@@ -503,15 +501,15 @@ func refreshRemoteSnapshots(ctx context.Context, svcCtx *svc.ServiceContext, res
 	}
 }
 
-// orphanSnapshotGrace 对账清理宽限窗口：大于归属 lease TTL（3min），
-// 防 Touch 失败/DB 抖动导致归属行瞬时缺失但连接活着的误删——活连接的
-// 心跳直接刷新内存 LastSeen，必然新鲜；归属表真无行 + LastSeen 陈旧 =
-// 全实例视角都已死亡，清理安全。
+// orphanSnapshotGrace is the reconciliation cleanup grace window: larger than the ownership lease TTL (3min), preventing
+// accidental deletion when a failed Touch / DB blip momentarily removes the owner row while the connection is alive — a
+// live connection's heartbeat refreshes in-memory LastSeen directly, so it is always fresh; truly no owner row plus a stale
+// LastSeen means the agent is dead from every instance's view, making cleanup safe.
 const orphanSnapshotGrace = 5 * time.Minute
 
-// pruneOrphanSnapshots 清理「归属表无行且 LastSeen 超过宽限窗口」的本地
-// registry 条目。筛选在读锁内完成、删除逐条走 RemoveAgentIfStale（写锁
-// 内复核 LastSeen），筛选与删除之间发生的新注册不会误删。
+// pruneOrphanSnapshots cleans local registry entries that have no owner row and a LastSeen older than the grace window.
+// Selection happens under the read lock; deletion goes through RemoveAgentIfStale one by one (which rechecks LastSeen
+// under the write lock), so a new registration between selection and deletion is not accidentally removed.
 func pruneOrphanSnapshots(svcCtx *svc.ServiceContext, owners []cluster.AgentOwnerRecord) {
 	store := svcCtx.RegistryStore
 	if store == nil {
@@ -548,8 +546,8 @@ func ownerInstance(owners []cluster.AgentOwnerRecord, agentID string) string {
 	return ""
 }
 
-// openClusterRedis 解析协调面 Redis 连接：cluster.redisAddr 优先，
-// 空则回退 cache 段的 redis 配置（复用同一实例，不额外搭存储）。
+// openClusterRedis resolves the coordination-plane Redis connection: cluster.redisAddr takes precedence; if empty,
+// fall back to the redis config in the cache section (reuse the same instance rather than adding another store).
 func openClusterRedis(cfg config.ClusterConfig, c *config.Config) (*redis.Client, error) {
 	addr := strings.TrimSpace(cfg.RedisAddr)
 	password := cfg.RedisPassword

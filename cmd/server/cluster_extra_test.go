@@ -27,7 +27,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// newClusterSvcCtx 建一个可承载协调面表的 sqlite 服务上下文。
+// newClusterSvcCtx builds a sqlite service context that can hold the
+// coordination-plane tables.
 func newClusterSvcCtx(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "cluster.db")), &gorm.Config{
@@ -55,31 +56,32 @@ func TestStartCluster_DisabledAndGuards(t *testing.T) {
 	ctx := context.Background()
 	c := &config.Config{}
 
-	// 未启用 → (nil, nil) 单实例
+	// not enabled → (nil, nil), single instance
 	lc, srv := startCluster(ctx, c, nil)
 	assert.Nil(t, lc)
 	assert.Nil(t, srv)
 
-	// 启用但 svcCtx 缺失 → standalone
+	// enabled but svcCtx missing → standalone
 	c.Cluster.Enabled = true
 	lc, srv = startCluster(ctx, c, nil)
 	assert.Nil(t, lc)
 	assert.Nil(t, srv)
 
-	// db 存储但 DB 缺失 → standalone
+	// db store but DB missing → standalone
 	c.Cluster.Store = "db"
 	lc, srv = startCluster(ctx, c, &svc.ServiceContext{})
 	assert.Nil(t, lc)
 	assert.Nil(t, srv)
 
-	// redis 存储但无可用地址 → standalone
+	// redis store but no usable address → standalone
 	c.Cluster.Store = "redis"
 	lc, srv = startCluster(ctx, c, &svc.ServiceContext{})
 	assert.Nil(t, lc)
 	assert.Nil(t, srv)
 }
 
-// redis 存储全流程：miniredis 作为协调面，互联监听落在临时端口。
+// Full redis-store flow: miniredis as the coordination plane, with the
+// interconnect listener on an ephemeral port.
 func TestStartCluster_RedisStore(t *testing.T) {
 	mr := miniredis.RunT(t)
 	svcCtx := newClusterSvcCtx(t)
@@ -103,7 +105,8 @@ func TestStartCluster_RedisStore(t *testing.T) {
 	assert.NotNil(t, svcCtx.Cluster.Mesh)
 	assert.NotNil(t, svcCtx.Cluster.Resolver)
 
-	// 装配的闭包可调用（空表 → 空/零值不报错）
+	// the assembled closures are callable (empty tables → empty/zero values,
+	// no errors)
 	counts := svcCtx.Cluster.OwnerStats(context.Background())
 	assert.Empty(t, counts)
 	owners, err := svcCtx.Cluster.ListAgentOwners(context.Background())
@@ -113,11 +116,12 @@ func TestStartCluster_RedisStore(t *testing.T) {
 	stopCluster(t, lc, srv)
 }
 
-// db 存储全流程 + 互联监听端口被占 → 只返回 lifecycle 不炸。
+// Full db-store flow + interconnect listen port occupied → only returns a
+// lifecycle, no panic.
 func TestStartCluster_DBStore_InterconnectListenFailure(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 
-	// 预占端口制造互联 listen 失败
+	// pre-occupy the port to force an interconnect listen failure
 	busy, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = busy.Close() })
@@ -140,9 +144,11 @@ func TestStartCluster_DBStore_InterconnectListenFailure(t *testing.T) {
 	stopCluster(t, lc, nil)
 }
 
-// TestStartCluster_InterconnectTLSWiring 验证 ARCH-003 配置面：证书齐备时
-// 互联走 mTLS 且监听成功；证书缺失时 NewServer 返回错误 → 就绪面记录
-// interconnect=false（不炸，降级为只留 lifecycle）。
+// TestStartCluster_InterconnectTLSWiring verifies the ARCH-003 config
+// surface: with complete certificates the interconnect uses mTLS and
+// listens successfully; with certificates missing NewServer returns an
+// error → the readiness surface records interconnect=false (no panic,
+// degrades to lifecycle only).
 func TestStartCluster_InterconnectTLSWiring(t *testing.T) {
 	dir := t.TempDir()
 	caCrt, caKey, err := devcert.EnsureDevCA(dir)
@@ -173,7 +179,8 @@ func TestStartCluster_InterconnectTLSWiring(t *testing.T) {
 	stopCluster(t, lc, srv)
 }
 
-// db 存储正常路径：成员/归属表自建、互联监听成功、Handle 消息路由。
+// Normal db-store path: member/owner tables created, interconnect listen
+// succeeds, Handle routes messages.
 func TestStartCluster_DBStore_FullWiring(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -188,28 +195,31 @@ func TestStartCluster_DBStore_FullWiring(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	svcCtx.Dispatcher = dispatch.NewDispatcher(svcCtx.RegistryStore) // 触发 localInvoker 装配分支
+	svcCtx.Dispatcher = dispatch.NewDispatcher(svcCtx.RegistryStore) // trigger the localInvoker assembly branch
 	lc, srv := startCluster(ctx, c, svcCtx)
 	require.NotNil(t, lc)
 	require.NotNil(t, srv)
 
-	// 互联消息路由：hello / forward（含 fencing）/ 未知消息
+	// interconnect message routing: hello / forward (including fencing) /
+	// unknown message
 	fake := &fakeLocalDispatcher{}
 	handler := newInterconnectHandler(lc, localInvoker{dispatcher: fake})
 	hctx := context.Background()
-	// 模拟真实互联连接：注入连接会话并完成 hello 握手（生产语义中
-	// serveConn 创建 session，hello 后标记握手；直接调 handler 的测试
-	// 需要显式构造以通过 ARCH-003 握手门禁）。
+	// Simulate a real interconnect connection: inject a connection session
+	// and complete the hello handshake (in production semantics serveConn
+	// creates the session and marks the handshake after hello; a test
+	// calling the handler directly must construct it explicitly to pass the
+	// ARCH-003 handshake gate).
 	hctx = internaltcp.WithConnectionSession(hctx, internaltcp.NewConnectionSession())
 
-	// hello：回 JSON（SelfInfo + epoch）
+	// hello: responds with JSON (SelfInfo + epoch)
 	helloBody, err := handler.Handle(hctx, protocol.MsgServerHelloRequest, 1, []byte(`{"role":"server"}`))
 	require.NoError(t, err)
 	var helloInfo map[string]any
 	require.NoError(t, json.Unmarshal(helloBody, &helloInfo))
 	assert.Contains(t, helloInfo, "instanceId")
 
-	// forward：epoch 匹配 → 本地执行 → OK
+	// forward: epoch matches → local execution → OK
 	forwardReq := func(epoch uint64) []byte {
 		raw, err := json.Marshal(map[string]any{
 			"forwarded": true, "callerEpoch": epoch,
@@ -227,13 +237,13 @@ func TestStartCluster_DBStore_FullWiring(t *testing.T) {
 	require.Len(t, fake.invokeAgentIDs, 1)
 	assert.Equal(t, "agent-1", fake.invokeAgentIDs[0])
 
-	// forward：epoch 陈旧 → NotOwner（fencing 铁律二）
+	// forward: stale epoch → NotOwner (fencing iron rule two)
 	fwdBody, err = handler.Handle(hctx, protocol.MsgForwardInvokeReq, 3, forwardReq(lc.Epoch()+999))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(fwdBody, &fwd))
 	assert.True(t, fwd.NotOwner)
 
-	// forward：缺 forwarded 标记 → 拒绝
+	// forward: missing forwarded flag → rejected
 	raw, err := json.Marshal(map[string]any{"callerEpoch": lc.Epoch()})
 	require.NoError(t, err)
 	fwdBody, err = handler.Handle(hctx, protocol.MsgForwardInvokeReq, 4, raw)
@@ -241,17 +251,18 @@ func TestStartCluster_DBStore_FullWiring(t *testing.T) {
 	require.NoError(t, json.Unmarshal(fwdBody, &fwd))
 	assert.False(t, fwd.OK)
 
-	// 非法 JSON → bad request
+	// invalid JSON → bad request
 	fwdBody, err = handler.Handle(hctx, protocol.MsgForwardInvokeReq, 5, []byte(`{bad`))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(fwdBody, &fwd))
 	assert.False(t, fwd.OK)
 
-	// 未知消息 → 错误
+	// unknown message → error
 	_, err = handler.Handle(hctx, 0x3fffff, 6, nil)
 	assert.ErrorContains(t, err, "unexpected msg")
 
-	// invoker 缺失 → 本地执行报错经 forward 通道回 NotOK
+	// invoker missing → local execution error returned as NotOK through the
+	// forward channel
 	nilInvoker := newInterconnectHandler(lc, nil)
 	fwdBody, err = nilInvoker.Handle(hctx, protocol.MsgForwardInvokeReq, 7, forwardReq(lc.Epoch()))
 	require.NoError(t, err)
@@ -262,7 +273,7 @@ func TestStartCluster_DBStore_FullWiring(t *testing.T) {
 }
 
 func TestOpenClusterRedis(t *testing.T) {
-	// 显式 redisAddr 优先
+	// explicit redisAddr takes priority
 	client, err := openClusterRedis(config.ClusterConfig{RedisAddr: "r-addr:6379", RedisPassword: "pw", RedisDB: 3}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "r-addr:6379", client.Options().Addr)
@@ -270,7 +281,7 @@ func TestOpenClusterRedis(t *testing.T) {
 	assert.Equal(t, 3, client.Options().DB)
 	_ = client.Close()
 
-	// 空地址回退 cache 段（同实例复用）
+	// empty address falls back to the cache section (same instance reused)
 	client, err = openClusterRedis(config.ClusterConfig{}, &config.Config{Cache: config.CacheConfig{
 		Type: "redis", Addr: "cache:6379", Password: "cpw", DB: 5,
 	}})
@@ -280,7 +291,8 @@ func TestOpenClusterRedis(t *testing.T) {
 	assert.Equal(t, 5, client.Options().DB)
 	_ = client.Close()
 
-	// cache 显式字段不覆盖 cluster 段已给出的值
+	// explicit cache fields do not override values already given in the
+	// cluster section
 	client, err = openClusterRedis(config.ClusterConfig{RedisDB: 2}, &config.Config{Cache: config.CacheConfig{
 		Type: "redis", Addr: "cache:6379", Password: "cpw", DB: 5,
 	}})
@@ -288,7 +300,7 @@ func TestOpenClusterRedis(t *testing.T) {
 	assert.Equal(t, 2, client.Options().DB)
 	_ = client.Close()
 
-	// 双空 / cache 非 redis → 报错
+	// both empty / cache not redis → error
 	_, err = openClusterRedis(config.ClusterConfig{}, nil)
 	assert.Error(t, err)
 	_, err = openClusterRedis(config.ClusterConfig{}, &config.Config{Cache: config.CacheConfig{Type: "local"}})
@@ -307,12 +319,14 @@ func TestOwnerInstance(t *testing.T) {
 
 // ---- meshForwarder ----
 
-// meshForwarder 错误路径：mesh 无 owner 路由 → 错误统一 wrap 为可换候选重试。
+// meshForwarder error path: mesh has no owner route → the error is wrapped
+// uniformly into a switchable candidate for retry.
 func TestMeshForwarder_NoRoute(t *testing.T) {
 	mesh := cluster.NewMeshInterconnect(cluster.PeerInfo{InstanceID: "self"}, &refreshOwnerFake{}, nil)
 	f := newMeshForwarder(mesh)
 
-	// 三种 MsgID（invoke/start/cancel）都走同一错误通道（Kind 映射先于转发）
+	// all three MsgIDs (invoke/start/cancel) go through the same error
+	// channel (Kind mapping precedes forwarding)
 	for _, msgID := range []uint32{0, protocol.MsgStartTaskRequest, protocol.MsgCancelTaskRequest} {
 		_, err := f.Forward(context.Background(), &dispatch.RemoteCall{
 			AgentID:    "ghost-agent",
@@ -323,7 +337,7 @@ func TestMeshForwarder_NoRoute(t *testing.T) {
 	}
 }
 
-// forwardInvokeRequest 的 metadata 注入（nil metadata 兜底）。
+// Metadata injection of forwardInvokeRequest (nil metadata fallback).
 func TestForwardInvokeRequest_MetadataInjection(t *testing.T) {
 	req := forwardInvokeRequest(&cluster.ForwardedInvoke{
 		FunctionID: "demo.fn",
@@ -334,14 +348,14 @@ func TestForwardInvokeRequest_MetadataInjection(t *testing.T) {
 	assert.Equal(t, "demo", req.Metadata["gameId"])
 	assert.Equal(t, "prod", req.Metadata["env"])
 
-	// nil metadata → 自动建 map 再注入
+	// nil metadata → map created automatically, then injected
 	req = forwardInvokeRequest(&cluster.ForwardedInvoke{Caller: cluster.CallerContext{Username: "x"}})
 	assert.Equal(t, "x", req.Metadata["forwarded_by"])
 	assert.NotContains(t, req.Metadata, "gameId")
 }
 
-// auditForward 的 outcome 分支补漏：res.OK=false（非 error 通道）落 failure，
-// AdminID/TaskID 进 details。
+// Missing outcome branch of auditForward: res.OK=false (not the error
+// channel) lands on failure; AdminID/TaskID go into details.
 func TestAuditForward_NotOKOutcome(t *testing.T) {
 	store := audit.NewInMemoryAuditStore()
 	li := localInvoker{dispatcher: &fakeLocalDispatcher{}, audit: audit.NewAuditService(store, nil)}
@@ -364,13 +378,14 @@ func TestAuditForward_NotOKOutcome(t *testing.T) {
 	assert.Equal(t, "tr", rec.Details["traceId"])
 }
 
-// ---- startCluster 降级分支矩阵 ----
+// ---- startCluster degradation branch matrix ----
 
-// redis open 成功但 ping 失败（协调面实际不可用）→ standalone。
+// redis open succeeds but ping fails (coordination plane actually
+// unavailable) → standalone.
 func TestStartCluster_RedisPingFailure(t *testing.T) {
 	mr := miniredis.RunT(t)
 	addr := mr.Addr()
-	mr.Close() // 关闭后 open 惰性成功、ping 必失败
+	mr.Close() // after closing, open succeeds lazily but ping must fail
 
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -383,7 +398,8 @@ func TestStartCluster_RedisPingFailure(t *testing.T) {
 	assert.Nil(t, srv)
 }
 
-// db 存储但成员表 DDL 失败（file: URI 只读打开已存在的库）→ standalone。
+// db store but member-table DDL fails (file: URI opens an existing DB
+// read-only) → standalone.
 func TestStartCluster_DBEnsureTableFailure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ro.db")
 	seed, err := gorm.Open(gsqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
@@ -404,11 +420,13 @@ func TestStartCluster_DBEnsureTableFailure(t *testing.T) {
 	assert.Nil(t, srv)
 }
 
-// 归属表 DDL 失败（成员表已建成但 owner 表建不上）：两连接构造已落地，
-// 见 cluster_ddl_wings_test.go 的 TestStartCluster_OwnerEnsureTableFailure
-//（可写连接预建成员表 + mode=ro 重开，成员表幂等通过、owner 表 CREATE 被拒）。
+// Owner-table DDL failure (member table created but the owner table
+// cannot be created): both connection constructions have landed; see
+// TestStartCluster_OwnerEnsureTableFailure in cluster_ddl_wings_test.go
+// (writable connection pre-creates the member table + reopen with mode=ro;
+// member table passes idempotently, owner-table CREATE is refused).
 
-// AdvertiseAddr 为空 → cluster.Start 拒绝 → standalone。
+// Empty AdvertiseAddr → cluster.Start rejects → standalone.
 func TestStartCluster_EmptyAdvertiseAddr(t *testing.T) {
 	svcCtx := newClusterSvcCtx(t)
 	c := &config.Config{}
@@ -418,9 +436,11 @@ func TestStartCluster_EmptyAdvertiseAddr(t *testing.T) {
 	assert.Nil(t, srv)
 }
 
-// 归属 reconcile 兜底循环体：已声明的归属行被周期续期（Touch 只续期不
-// 创建，创建靠 ClaimOwner）、RegistryStore 缺失时跳过、循环随 ctx 退出；
-// ticker 间隔走包级注入点。
+// The ownership reconcile fallback loop body: already-claimed owner rows
+// are periodically renewed (Touch only renews, never creates; creation is
+// via ClaimOwner), skipped when RegistryStore is missing, and the loop
+// exits with ctx; the ticker interval goes through a package-level
+// injection point.
 func TestStartCluster_ReconcileLoop(t *testing.T) {
 	old := reconcileTickerInterval
 	reconcileTickerInterval = 20 * time.Millisecond
@@ -443,7 +463,8 @@ func TestStartCluster_ReconcileLoop(t *testing.T) {
 	require.NotNil(t, lc)
 	require.NotNil(t, srv)
 
-	// 声明归属行后把 last_seen_at 拨旧，等 reconcile tick 续期回新
+	// after claiming the owner row, set last_seen_at back in time and wait
+	// for the reconcile tick to renew it
 	require.NoError(t, svcCtx.Cluster.Resolver.ClaimOwner(
 		context.Background(), "agent-recon", "demo", "prod", "server-recon", lc.Epoch(), nil))
 	stale := time.Now().Add(-2 * time.Minute)
@@ -457,7 +478,7 @@ func TestStartCluster_ReconcileLoop(t *testing.T) {
 		err := svcCtx.DB.Where("agent_id = ?", "agent-recon").First(&rec).Error
 		require.NoError(t, err)
 		if rec.LastSeenAt.After(stale.Add(time.Minute)) {
-			break // 已被 reconcile 续期
+			break // already renewed by reconcile
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("reconcile loop did not touch owner row")
@@ -465,13 +486,15 @@ func TestStartCluster_ReconcileLoop(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// tick 顺带驱动 refreshRemoteSnapshots（owners 全是本实例 → 无远端回灌）
+	// the tick also drives refreshRemoteSnapshots (all owners are this
+	// instance → no remote backfill)
 	svcCtx.Cluster.OwnerStats(context.Background())
 
 	cancel()
 	stopCluster(t, lc, srv)
 
-	// RegistryStore 缺失 → 循环内 continue 分支（不续期、不炸）
+	// RegistryStore missing → in-loop continue branch (no renewal, no
+	// panic)
 	svcCtx2 := newClusterSvcCtx(t)
 	svcCtx2.RegistryStore = nil
 	c2 := &config.Config{}
@@ -482,12 +505,13 @@ func TestStartCluster_ReconcileLoop(t *testing.T) {
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	lc2, srv2 := startCluster(ctx2, c2, svcCtx2)
 	require.NotNil(t, lc2)
-	time.Sleep(60 * time.Millisecond) // 至少一个 tick 走 RegistryStore nil 分支
+	time.Sleep(60 * time.Millisecond) // at least one tick goes through the nil RegistryStore branch
 	cancel2()
 	stopCluster(t, lc2, srv2)
 }
 
-// OwnerStats 闭包在 resolver 故障时回空 map（LB 监控不因协调面抖动报 500）。
+// The OwnerStats closure returns an empty map when the resolver fails (LB
+// monitoring must not report 500 due to coordination-plane jitter).
 func TestStartCluster_OwnerStatsError(t *testing.T) {
 	mr := miniredis.RunT(t)
 	svcCtx := newClusterSvcCtx(t)
@@ -500,15 +524,16 @@ func TestStartCluster_OwnerStatsError(t *testing.T) {
 	lc, srv := startCluster(ctx, c, svcCtx)
 	require.NotNil(t, lc)
 
-	cancel() // ctx 取消 → rdb 关闭 → CountAgentsByOwner 报错 → 空 map
+	cancel() // ctx canceled → rdb closed → CountAgentsByOwner errors → empty map
 	stopCluster(t, lc, srv)
 	assert.Empty(t, svcCtx.Cluster.OwnerStats(context.Background()))
 }
 
-// ---- localInvoker 分发错误与审计留痕 ----
+// ---- localInvoker dispatch errors and audit trail ----
 
-// 三种 Kind 的 dispatcher 错误统一收敛为 OK=false（错误文本进 res.Error，
-// 外层 err 通道仅在 dispatcher 缺失时非 nil）。
+// Dispatcher errors for all three Kinds converge uniformly on OK=false
+// (error text goes into res.Error; the outer err channel is only non-nil
+// when the dispatcher is missing).
 func TestLocalInvoker_DispatchErrors(t *testing.T) {
 	store := audit.NewInMemoryAuditStore()
 	fake := &fakeLocalDispatcher{invokeErr: context.DeadlineExceeded}
@@ -532,14 +557,14 @@ func TestLocalInvoker_DispatchErrors(t *testing.T) {
 	assert.False(t, res.OK)
 	assert.Contains(t, res.Error, "context deadline exceeded")
 
-	// dispatcher 为 nil → 明确报错（唯一的 err 通道出口）
+	// nil dispatcher → explicit error (the only err-channel exit)
 	nilLi := localInvoker{}
 	_, err = nilLi.InvokeLocal(ctx, &cluster.ForwardedInvoke{})
 	assert.EqualError(t, err, "dispatcher unavailable")
 }
 
-// auditForward 的 err 通道分支：dispatch 返回错误（非 res.OK=false）时
-// outcome=failure 且 ErrorMessage 取 err 文本。
+// The err-channel branch of auditForward: when dispatch returns an error
+// (not res.OK=false), outcome=failure and ErrorMessage takes the err text.
 func TestAuditForward_DispatchErrorOutcome(t *testing.T) {
 	store := audit.NewInMemoryAuditStore()
 	li := localInvoker{dispatcher: &fakeLocalDispatcher{}, audit: audit.NewAuditService(store, nil)}
@@ -555,8 +580,9 @@ func TestAuditForward_DispatchErrorOutcome(t *testing.T) {
 	assert.Equal(t, "context deadline exceeded", recs[0].ErrorMessage)
 }
 
-// failingAuditStore 除 Create 外全部委托内存实现，Create 恒报错（owner 侧
-// 审计写失败只 warn 不影响转发主路径）。
+// failingAuditStore delegates everything except Create to the in-memory
+// implementation; Create always errors (an owner-side audit write failure
+// only warns and does not affect the forwarding main path).
 type failingAuditStore struct {
 	audit.AuditStore
 }
@@ -568,27 +594,30 @@ func TestAuditForward_AuditLogError(t *testing.T) {
 		dispatcher: &fakeLocalDispatcher{},
 		audit:      audit.NewAuditService(&failingAuditStore{AuditStore: audit.NewInMemoryAuditStore()}, nil),
 	}
-	// 不 panic、不改变主路径返回值即视为留痕分支生效
+	// the trail branch counts as effective if it neither panics nor changes
+	// the main path's return values
 	res, err := li.InvokeLocal(context.Background(), &cluster.ForwardedInvoke{AgentID: "a1", FunctionID: "f"})
 	require.NoError(t, err)
 	assert.True(t, res.OK)
 }
 
-// ---- refreshRemoteSnapshots 错误面 ----
+// ---- refreshRemoteSnapshots error surface ----
 
-// 归属表不可达 / DB 会话加载失败 / 非远端成员跳过 / store 缺失。
+// Owner table unreachable / DB session load failure / non-remote members
+// skipped / store missing.
 func TestRefreshRemoteSnapshots_Guards(t *testing.T) {
 	ctx := context.Background()
 
-	// ListAliveOwners 失败 → 既不回灌也不对账
+	// ListAliveOwners failure → neither backfill nor reconcile
 	broken := &refreshOwnerFake{listErr: context.DeadlineExceeded}
 	svcCtx := &svc.ServiceContext{RegistryStore: reg.NewStore()}
 	refreshRemoteSnapshots(ctx, svcCtx, broken, "self")
 
-	// pruneOrphanSnapshots：store 缺失 → 早退
+	// pruneOrphanSnapshots: store missing → early return
 	pruneOrphanSnapshots(&svc.ServiceContext{}, nil)
 
-	// LoadActiveSessions 失败（DB 无 agent_sessions 表）→ 静默返回
+	// LoadActiveSessions failure (DB has no agent_sessions table) → silent
+	// return
 	dir := t.TempDir()
 	metaDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "m.db")), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -599,7 +628,8 @@ func TestRefreshRemoteSnapshots_Guards(t *testing.T) {
 		{AgentID: "a1", InstanceID: "peer"},
 	}}, "self")
 
-	// 会话集合含非远端成员（!need → continue）与远端命中（无本地快照 → 回灌）
+	// the session set includes non-remote members (!need → continue) and a
+	// remote hit (no local snapshot → backfill)
 	fullDB, err := gorm.Open(gsqlite.Open(filepath.Join(dir, "full.db")), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
@@ -626,7 +656,8 @@ func TestRefreshRemoteSnapshots_Guards(t *testing.T) {
 	assert.False(t, hasLocal, "非远端成员不回灌")
 }
 
-// wireClusterHooks 的 TCP listener 注入分支（带真实监听的 controlRuntime）。
+// The TCP listener injection branch of wireClusterHooks (with a real-listening
+// controlRuntime).
 func TestWireClusterHooks_WithTCPListener(t *testing.T) {
 	svcCtx, _ := newControlServerSvcCtx(t)
 	svcCtx.Cluster = &svc.ClusterRuntime{OwnerHooks: cluster.NewOwnerHooks(&refreshOwnerFake{}, "self", 1)}

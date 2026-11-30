@@ -1,16 +1,15 @@
-// Package runner devops-agent 装配：注册上线/心跳（core/register，payload
-// 带 game_id+env 标签，role=devops）+ execlog 审计真值落盘 + 会话建立链
-// （Broker）+ 会话数据面（Hub：SSH 三向数据流/窗口调整/背压/断线清理/
-// asciicast 回放存档）。`devops.enabled=false` 时仅注册上线（面板可见，
-// 会话面关闭，agent-core 简档 §7.4）。
+// Package runner wires the devops agent: registration/heartbeat (core/register, with game_id+env labels in the payload,
+// role=devops) plus execlog audit-truth persistence, the session-establishment chain (Broker), and the session data plane
+// (Hub: SSH three-way data flow / window resizing / backpressure / disconnect cleanup / asciicast replay archive). With
+// `devops.enabled=false` it only registers (visible in the dashboard, session plane off; agent-core profile §7.4).
 //
-// 白名单下发：config_versions 键 devops.allowlist（namespace=ops）经 wire
-// 拉取（PullDevopsAllowlist）+ core/configsync 热生效（文件配置为兜底，
-// 中心版本生效后整体覆盖；面板发布预检与 agent apply 共用同一校验真值）。
+// Allowlist distribution: the config_versions key devops.allowlist (namespace=ops) is fetched via wire
+// (PullDevopsAllowlist) and hot-applied via core/configsync (file config is the fallback; a published center version
+// overrides it wholesale; dashboard publish precheck and agent apply share the same validation truth).
 //
-// 边界（诚实）：面板→server→agent 的会话建立下行通道与流式中继未接
-// （agent 侧会话面经 Hub.Attach 暴露接线点，中继随下行控制批）；RDP/VNC
-// （guacd 通道）另批——allowlist 声明了 rdp/vnc 时 Open 显式拒绝。
+// Honest boundaries: the dashboard→server→agent session-establishment downstream channel and streaming relay are not wired
+// (the agent-side session plane exposes the wiring point via Hub.Attach; the relay comes with the downstream control batch);
+// RDP/VNC (the guacd channel) is a separate batch — Open explicitly rejects it when the allowlist declares rdp/vnc.
 package runner
 
 import (
@@ -37,39 +36,39 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// devopsAllowlistConfigKey config_versions 里的白名单键（server 拉取侧
-// internal/server 同名常量，两侧键一致是 wire 契约）。
+// devopsAllowlistConfigKey is the allowlist key in config_versions (the server-side internal/server constant has the same name;
+// matching keys on both sides are the wire contract).
 const devopsAllowlistConfigKey = "devops.allowlist"
 
-// Version 注册携带的 agent 版本（可经 ldflags 覆盖）。
+// Version is the agent version carried in registration (can be overridden via ldflags).
 var Version = "dev"
 
-// GitCommit/BuildTime 构建元信息（Makefile agent-devops target 注入，注册携带）。
+// GitCommit/BuildTime build metadata (injected by the Makefile agent-devops target, carried in registration).
 var (
 	GitCommit = "unknown"
 	BuildTime = "unknown"
 )
 
-// Runner 是 supervisable.RunFunc 的载体。
+// Runner hosts a supervisable.RunFunc.
 type Runner struct {
 	cfg    config.Config
 	log    *slog.Logger
 	rec    otelrec.Recorder
 	broker *session.Broker
 	hub    *session.Hub
-	// relay 会话中继面（AGENT-002）：注册期即装配（hub 未建时 open 如实
-	// 回「会话面关闭」），Run 内 hub 装配后 SetHub 接通。
+	// relay is the session-relay plane (AGENT-002): wired at registration time (when the hub does not yet exist, open honestly
+	// reports "session plane closed"), and connected via SetHub once the hub is built in Run.
 	relay *session.Relay
 
-	// conn 最近一次 Dial 成产出的上行连接（白名单拉取跟随重连换新）。
+	// conn is the most recent upstream connection produced by Dial (allowlist fetching follows reconnects).
 	conn atomic.Pointer[controlconn.MuxSession]
-	// fetchAllowlist 拉取 seam（测试注入；生产经 conn.PullDevopsAllowlist）。
+	// fetchAllowlist is the fetch seam (injected by tests; in production uses conn.PullDevopsAllowlist).
 	fetchAllowlist func(ctx context.Context) (*configsync.Versioned[[]byte], error)
-	// applyAllowlist 热生效 seam（测试断言；生产为校验+Swap+日志）。
+	// applyAllowlist is the hot-apply seam (asserted in tests; in production it validates + swaps + logs).
 	applyAllowlist func(ctx context.Context, payload []byte) error
 }
 
-// New 装配 Runner。cfg 须先经 config.Load 校验。
+// New assembles a Runner. cfg must first be validated by config.Load.
 func New(cfg config.Config, log *slog.Logger) *Runner {
 	if log == nil {
 		log = slog.Default()
@@ -85,7 +84,7 @@ func New(cfg config.Config, log *slog.Logger) *Runner {
 		if err != nil {
 			return nil, err
 		}
-		// 空版本 = 服务端未发布过白名单：返回 nil 载荷，Puller 保持现状。
+		// Empty version = the server has never published an allowlist: return a nil payload and the Puller keeps its current state.
 		if strings.TrimSpace(resp.GetVersion()) == "" {
 			return nil, nil
 		}
@@ -94,7 +93,7 @@ func New(cfg config.Config, log *slog.Logger) *Runner {
 	return r
 }
 
-// SetRecorder 装配 OTel 观测面（nil=noop；必须在 Run 前调用）。
+// SetRecorder wires the OTel observability surface (nil = noop; must be called before Run).
 func (r *Runner) SetRecorder(rec otelrec.Recorder) {
 	if rec == nil {
 		rec = otelrec.Discard()
@@ -102,23 +101,23 @@ func (r *Runner) SetRecorder(rec otelrec.Recorder) {
 	r.rec = rec
 }
 
-// Broker 会话建立链句柄（测试观察）。
+// Broker returns the session-establishment chain handle (for test observation).
 func (r *Runner) Broker() *session.Broker { return r.broker }
 
-// Hub 会话数据面句柄（下行中继批的接线点；测试观察）。
+// Hub returns the session data-plane handle (the wiring point for the downstream relay batch; for test observation).
 func (r *Runner) Hub() *session.Hub { return r.hub }
 
-// Run 是 supervisable.RunFunc：注册上线 + 审计/会话面装配，ctx 取消即收尾。
+// Run is a supervisable.RunFunc: register online + wire the audit/session plane, wrapping up when ctx is cancelled.
 func (r *Runner) Run(ctx context.Context) (runErr error) {
 	r.rec.Start(ctx, map[string]string{"agent": r.cfg.Agent.ID, "role": "devops"})
-	// 干净关停（ctx 取消且 Run 返回 nil）时 Stop 不带 error；只有真实失败
-	// 才携带（命名返回值让 defer 看到实际退出原因，而非 ctx.Err()）。
+	// On a clean shutdown (ctx cancelled and Run returns nil), Stop carries no error; only a real failure carries one (the named
+	// return value lets the defer see the actual exit reason instead of ctx.Err()).
 	defer func() { r.rec.Stop(ctx, runErr) }()
 	reg := register.New(register.Config{
 		AgentID: r.cfg.Agent.ID,
 		Dial: func(context.Context) (register.Conn, error) {
-			// 极早期断连丢回调窗口的兜底扫（SetOnClosed 竞态见 controlconn
-			// 注释）：旧连接已死但回调未及挂上时，显式收束会话面。
+			// Fallback sweep for a very early disconnect that misses the callback (see the SetOnClosed race in the controlconn comment):
+			// if the old connection is dead but the callback has not been attached yet, explicitly close the session plane.
 			if old := r.conn.Load(); old != nil && !old.Connected() {
 				r.relay.OnConnClosed()
 			}
@@ -148,8 +147,8 @@ func (r *Runner) Run(ctx context.Context) (runErr error) {
 		return nil
 	}
 
-	// 审计真值落盘（audit-first 前提）：打不开 = 无审计通道，会话面不得
-	// 服务——返回错误退出交监管，不降级为「无审计放行」。
+	// Audit-truth persistence (audit-first prerequisite): if the writer cannot be opened there is no audit channel and the session
+	// plane must not serve — return an error and exit for the supervisor, never degrading to "allow without audit".
 	writer, err := execlog.OpenFileWriter(r.cfg.ExeclogDir(), "exec.log", execlog.WriterOptions{})
 	if err != nil {
 		return err
@@ -163,7 +162,7 @@ func (r *Runner) Run(ctx context.Context) (runErr error) {
 	}
 	defer func() { _ = recorder.Close() }()
 
-	// SSH 真实通道（构造期装载凭据与指纹策略；失败即不起会话面）。
+	// The real SSH channel (credentials and host-key policy loaded at construction; failure means no session plane).
 	target, err := session.NewSSHChannelTarget(sshConfigFromCfg(r.cfg))
 	if err != nil {
 		return fmt.Errorf("devops ssh channel: %w", err)
@@ -190,12 +189,12 @@ func (r *Runner) Run(ctx context.Context) (runErr error) {
 	castDir := filepath.Join(r.cfg.SessionDir(), "casts")
 	r.hub = session.NewHub(r.broker, recorder, castDir, session.HubConfig{}, r.log)
 	defer func() { _ = r.hub.Close() }()
-	// 会话中继接通：hub 装配后，server 下行的 open/input/resize/close 落
-	// 到 Broker/Hub 链，输出/结束经上行事件流回传（AGENT-002）。
+	// Session relay connected: once the hub is built, server-downstream open/input/resize/close land on the Broker/Hub chain,
+	// with output/end returned over the upstream event stream (AGENT-002).
 	r.relay.SetHub(r.hub)
 
-	// 白名单 configsync 下发（capture gates/probe policy 同款通道语义：
-	// 周期拉取 → 版本比对 → 校验 → 整体热换；坏版本 keep last-good）。
+	// Allowlist via configsync (same channel semantics as capture gates / probe policy: periodic fetch → version comparison →
+	// validation → whole hot swap; a bad version keeps last-good).
 	r.newAllowlistPuller().Start(ctx)
 	r.rec.Count(ctx, "allowlist_apply", 1, map[string]string{"outcome": "ready"})
 
@@ -207,7 +206,7 @@ func (r *Runner) Run(ctx context.Context) (runErr error) {
 	return nil
 }
 
-// newAllowlistPuller 白名单下行拉取器（测试可同步 PullOnce，不启 goroutine）。
+// newAllowlistPuller is the allowlist downstream fetcher (tests can call PullOnce synchronously without starting a goroutine).
 func (r *Runner) newAllowlistPuller() *configsync.Puller[[]byte] {
 	if r.applyAllowlist == nil {
 		r.applyAllowlist = r.applyAllowlistCenter
@@ -218,8 +217,8 @@ func (r *Runner) newAllowlistPuller() *configsync.Puller[[]byte] {
 		}))
 }
 
-// applyAllowlistCenter 校验后整体热换白名单（面板发布预检与 agent apply
-// 同一校验真值；任一条非法即整体拒绝，保持 last-good）。
+// applyAllowlistCenter hot-swaps the allowlist wholesale after validation (dashboard publish precheck and agent apply share the
+// same validation truth; any invalid entry rejects the whole batch, keeping last-good).
 func (r *Runner) applyAllowlistCenter(ctx context.Context, payload []byte) error {
 	entries, err := config.ParseAllowlistJSON(payload)
 	if err != nil {
@@ -239,8 +238,8 @@ func (r *Runner) applyAllowlistCenter(ctx context.Context, payload []byte) error
 	return nil
 }
 
-// buildPayload 组装 RegisterRequest（role=devops；无函数面——core 系 agent
-// 没有函数注册能力是定位而非缺陷）。
+// buildPayload assembles the RegisterRequest (role=devops; no function surface — core-series agents have no function registration
+// capability by design, not by defect).
 func (r *Runner) buildPayload(context.Context) (*agentv1.RegisterRequest, error) {
 	host, _ := os.Hostname()
 	return &agentv1.RegisterRequest{
@@ -259,7 +258,7 @@ func (r *Runner) buildPayload(context.Context) (*agentv1.RegisterRequest, error)
 	}, nil
 }
 
-// sshConfigFromCfg 配置面 → SSH 通道装配参数。
+// sshConfigFromCfg maps the config surface to SSH channel wiring parameters.
 func sshConfigFromCfg(cfg config.Config) session.SSHConfig {
 	s := cfg.Devops.SSH
 	return session.SSHConfig{

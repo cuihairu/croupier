@@ -1,37 +1,51 @@
-// 覆盖率巡检第二十四轮（wt-api）：cmd/server root.go 装配面——
-// ① runServer 配置缺失翼 + rootCmd.RunE / server 别名闭包（错误路径
+// Coverage audit round 24 (wt-api): cmd/server root.go assembly surface —
+// ① runServer missing-config wing + rootCmd.RunE / server alias closures (error path
 //
-//	共享同一廉价入口：坏 cfgFile 让 runServer 在 loadConfigFile 即返回）；
+//	sharing the same cheap entry: a bad cfgFile makes runServer return at
 //
-// ② runServer 全链 ×3 boot（mode/debug/logLevel 组合矩阵全覆盖）：
+// loadConfigFile);
 //
-//	真实 NewServiceContext + 路由注册 + 集群 db 协调面 + 遥测服务 +
-//	信号等待与优雅停机全序列。就绪锚定 "Starting Croupier Server at "
-//	同步打印行（第二十三轮 fixture 用例同款：管道探测 + 持续排空 +
-//	SIGINT 幂等重发消除命令内 signal.Notify 注册窗口竞态）；
+// ② runServer full chain ×3 boots (full mode/debug/logLevel combination matrix):
+//
+//	real NewServiceContext + route registration + cluster db coordination +
+//
+// telemetry service + the full signal-wait and graceful-shutdown sequence.
+// Readiness is anchored on the synchronous "Starting Croupier Server at "
+// print line (same as the round-23 fixture case: pipe probing + continuous
+// draining + idempotent SIGINT resends to eliminate the in-command
+// signal.Notify registration window race);
+//
 //	boot A mode=test/logLevel=debug（131 + 146-150 + gin TestMode）
 //	boot B mode=prod（129 + gin ReleaseMode）
 //	boot C mode=dev/debug=true（133 + 137-143 + gin DebugMode）
-//	boot C 额外经全局 port/host 覆盖翼（119-124），A/B 走配置 127.0.0.1:0；
+//	boot C additionally exercises the global port/host override wing
 //
-// ③ startControlServer 地址归一两翼（""→:19090→0.0.0.0、':'前缀→
+// (119-124); A/B use the configured 127.0.0.1:0;
 //
-//	0.0.0.0 拼接）与 TLS 证书加载失败翼（468-471，不存在的证书文件
-//	确定性构造，不依赖端口冲突）；
+// ③ startControlServer's two address-normalization wings (""→:19090→0.0.0.0,
+// ':' prefix→
 //
-// ④ startRegistryCleanup 的 nil store 翼；⑤ 三个 env 覆盖函数的
-// nil 配置翼 + 全部环境变量注入体；⑥ wrapHTTPHandler 的遥测中间件
-// 翼（离线构造：enabled 但 tracing/metrics 关闭，无 exporter 无出站）；
-// ⑦ validateAndAdjustTimeout 矩阵（自定义/缺省间隔 × 调整/通过两翼）。
+//	0.0.0.0 concatenation) plus the TLS certificate load-failure wing
 //
-// 登记不可达（不造假用例、不删防御分支）：
-//   - root.go Execute/main（65-74）：cmd-1 进程边界豁免（os.Exit）；
-//   - HTTP ListenAndServe 错误翼（348-350）：分支体是 os.Exit(1)，进程内
-//     任何构造（端口被占即触发）都会直接杀死测试二进制；
-//   - 会话 prune ticker 体（486-489）：30s 硬编码间隔 + 5min 陈旧阈值，
-//     无 reconcileTickerInterval 式注入点，等待成本与价值不成比例；
-//   - tcpListener.Serve 非 Canceled 错误翼（497-498）：Close→nil、
-//     cancel→Canceled（被过滤），无确定性第三形态。
+// (468-471, deterministically constructed with a nonexistent certificate
+// file, without relying on port conflicts);
+//
+// ④ startRegistryCleanup's nil-store wing; ⑤ the three env override
+// functions' nil-config wings plus full environment-variable injection bodies;
+// ⑥ wrapHTTPHandler's telemetry middleware wing (constructed offline: enabled
+// but tracing/metrics off, no exporter and no outbound traffic); ⑦
+// validateAndAdjustTimeout matrix (custom/default interval × adjust/pass wings).
+//
+// Recorded as unreachable (no fabricated cases, no defense branches removed):
+//   - root.go Execute/main (65-74): cmd-1 process-boundary exemption (os.Exit);
+//   - HTTP ListenAndServe error wing (348-350): the branch body is os.Exit(1),
+//     so any in-process construction (triggered by an occupied port) would
+//     kill the test binary directly;
+//   - session prune ticker body (486-489): hardcoded 30s interval + 5min
+//     staleness threshold, with no reconcileTickerInterval-style injection
+//     point — waiting is not worth the cost;
+//   - tcpListener.Serve non-Canceled error wing (497-498): Close→nil,
+//     cancel→Canceled (filtered), with no deterministic third form.
 package main
 
 import (
@@ -58,8 +72,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 坏 cfgFile：runServer 在 loadConfigFile 即返回错误——同时覆盖
-// rootCmd.RunE 转发闭包与 "server" 别名命令闭包，无需完整启动。
+// Bad cfgFile: runServer returns an error at loadConfigFile — covering both
+// the rootCmd.RunE forwarding closure and the "server" alias command closure
+// without a full startup.
 func TestRunServer_MissingConfigWing(t *testing.T) {
 	oldCfg := cfgFile
 	cfgFile = filepath.Join(t.TempDir(), "no-such-server.yaml")
@@ -77,8 +92,9 @@ func TestRunServer_MissingConfigWing(t *testing.T) {
 	require.True(t, found, "rootCmd 应注册 server 别名子命令")
 }
 
-// runServerBootR24：单次完整启动 + SIGINT 优雅停机。全局参数由调用方
-// 预先布置（mode/debug/logLevel/port/host 组合即矩阵轴）。
+// runServerBootR24: a single full startup + SIGINT graceful shutdown. Global
+// parameters are arranged by the caller in advance (the
+// mode/debug/logLevel/port/host combination forms the matrix axes).
 func runServerBootR24(t *testing.T) {
 	t.Helper()
 
@@ -95,7 +111,8 @@ func runServerBootR24(t *testing.T) {
 				break
 			}
 		}
-		// 持续排空：gin 调试路由表等大量输出写满管道会阻塞启动路径
+		// Continuous draining: large output (e.g. gin's debug route table) filling
+		// the pipe would block the startup path
 		io.Copy(io.Discard, r)
 	}()
 
@@ -108,15 +125,18 @@ func runServerBootR24(t *testing.T) {
 		os.Stdout = oldStdout
 		t.Fatal("runServer 未在期限内打出就绪行")
 	}
-	// runServer 已把 signal.Notify 提前到就绪行之前，同步打印与监听注册之间
-	// 的窗口不复存在；保留短暂等待仅为让 SIGINT 稳定落在监听注册之后。
+	// runServer already moves signal.Notify ahead of the readiness line, so the
+	// window between the synchronous print and listener registration is gone; the
+	// short sleep remains only to make SIGINT land reliably after registration.
 	time.Sleep(200 * time.Millisecond)
 
-	// os.Stdout 必须等 runServer 返回后才换回原值：就绪行由 HTTP goroutine
-	// 打印，管道数据不构成 race detector 的 happens-before 边，就绪后立即赋值
-	// 会与该 goroutine 对全局变量的读取竞态。runServer 在 srv.Shutdown 与该
-	// goroutine 同步后才向 done 写值，取到 done 即与之有序；断言输出放到恢复
-	// 之后打印，避免失败信息被管道吞掉。
+	// os.Stdout must not be restored until runServer returns: the readiness line
+	// is printed by an HTTP goroutine, and pipe data is not a happens-before edge
+	// for the race detector, so assigning immediately after readiness races with
+	// that goroutine's read of the global. runServer writes to done only after
+	// syncing with that goroutine in srv.Shutdown, so receiving from done orders
+	// us with it; assertions are printed after restoration so failure messages
+	// are not swallowed by the pipe.
 	var shutdownErr error
 	exited := false
 	for i := 0; i < 20 && !exited; i++ {
@@ -132,25 +152,27 @@ func runServerBootR24(t *testing.T) {
 		t.Fatal("runServer 未随 SIGINT 退出")
 	}
 	require.NoError(t, shutdownErr, "SIGINT 后 runServer 须走完优雅停机并返回 nil")
-	// 注意：不能 Close(w)——runServer 的 SetupLoggerWithFile 把
-	// 全局 slog handler 指向该管道 *os.File，关闭后 isTerminal
-	// 对 closed file Stat 得 nil FileInfo 再解引用即 panic
-	//（后续任意 slog.Info 都会炸）。留开 + 排空 goroutine 持续
-	// 消费即可；slog.Default 由矩阵用例统一恢复。
+	// Caution: do not Close(w) — runServer's SetupLoggerWithFile points the
+	// global slog handler at this pipe's *os.File. After closing, isTerminal
+	// gets nil FileInfo from Stat on the closed file and dereferencing it panics
+	// (any subsequent slog.Info will crash). Leave it open and let the drain
+	// goroutine consume continuously; the matrix case restores slog.Default.
 }
 
 func TestRunServer_FullBootMatrix(t *testing.T) {
-	// 预注册 SIGINT：任何时刻的 Kill 都不会落入默认处置（杀测试进程）
+	// Pre-register SIGINT: a Kill at any moment will not hit the default handler
+	// (which would kill the test process)
 	mine := make(chan os.Signal, 1)
 	signal.Notify(mine, syscall.SIGINT)
 	t.Cleanup(func() { signal.Stop(mine) })
 
-	// SetupLoggerWithFile 替换进程级 slog 默认 logger（指向启动管道），
-	// 矩阵结束后恢复，避免污染后续用例的日志输出路径
+	// SetupLoggerWithFile replaces the process-level default slog logger (pointing
+	// it at the startup pipe); it is restored after the matrix to avoid polluting
+	// the log output path of later cases
 	oldLogger := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
-	// 相对路径（data/uploads、日志）隔离
+	// Isolate relative paths (data/uploads, logs)
 	t.Chdir(t.TempDir())
 
 	dbPath := filepath.Join(t.TempDir(), "r24-fullboot.db")
@@ -163,7 +185,8 @@ func TestRunServer_FullBootMatrix(t *testing.T) {
 		"  allowPlaintextInterconnect: true\n"+
 		"telemetry:\n  enabled: true\n")
 
-	// 预选空闲 HTTP 端口（boot C 的全局 port 覆盖翼需要确定端口）
+	// Pre-select a free HTTP port (boot C's global port override wing needs a
+	// deterministic port)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	httpPort := ln.Addr().(*net.TCPAddr).Port
@@ -184,11 +207,11 @@ func TestRunServer_FullBootMatrix(t *testing.T) {
 		debugVal bool
 		levelVal string
 	}{
-		// test 模式 + 显式 logLevel：131 + 146-150 + gin TestMode(306)
+		// test mode + explicit logLevel: 131 + 146-150 + gin TestMode(306)
 		{"test-mode", "test", 0, "", false, "debug"},
-		// prod 模式：129 + gin ReleaseMode(304)
+		// prod mode: 129 + gin ReleaseMode(304)
 		{"prod-mode", "prod", 0, "", false, ""},
-		// 默认模式 + debug：133 + 137-143 + gin DebugMode(308)
+		// default mode + debug: 133 + 137-143 + gin DebugMode(308)
 		{"dev-debug", "dev", httpPort, "127.0.0.1", true, ""},
 	}
 	for _, b := range boots {
@@ -201,14 +224,18 @@ func TestRunServer_FullBootMatrix(t *testing.T) {
 	}
 }
 
-// 遥测服务初始化失败翼（198-199）登记不可达：经探针实证（第二十四轮，
-// internal/telemetry 侧临时用例六形态扫描后移除），NewGameTelemetryService
-// 对畸形输入全部 EAGER 返回 nil error——OTLP HTTP 客户端不预先解析
-// endpoint（首次上传才失败）、resource 属性解析宽松、headers 坏 JSON
-// 不在构造期校验。错误仅在 exporter 运行期上传时产生，构造路径无可
-// 注入失败面，不造假用例。
+// Telemetry service initialization-failure wing (198-199) is recorded as
+// unreachable: probing confirmed (round 24, temporary cases on the
+// internal/telemetry side scanned across six shapes then removed) that
+// NewGameTelemetryService eagerly returns nil error for all malformed input —
+// the OTLP HTTP client does not parse the endpoint up front (it only fails on
+// first upload), resource attribute parsing is lenient, and malformed header
+// JSON is not validated at construction. Errors only arise during exporter
+// uploads at runtime, so there is no injectable failure surface on the
+// construction path; no fake case was added.
 
-// startControlServer 的地址归一两翼 + TLS 证书加载失败翼。
+// startControlServer's two address-normalization wings + TLS certificate
+// load-failure wing.
 func TestStartControlServer_AddrAndTLSWings(t *testing.T) {
 	newCfg := func(addr, cert, key string) *config.Config {
 		c := &config.Config{}
@@ -218,8 +245,9 @@ func TestStartControlServer_AddrAndTLSWings(t *testing.T) {
 		return c
 	}
 
-	// ① addr "": 默认 :19090 → 0.0.0.0:19090。绑定成败均合法
-	//（端口被真实 server 占用时落到错误翼），断言只钉返回结构。
+	// ① addr "": defaults :19090 → 0.0.0.0:19090. Either bind outcome is valid
+	// (it lands on the error wing when a real server occupies the port);
+	// assertions only pin the returned structure.
 	svcCtx, _ := newControlServerSvcCtx(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	rt := startControlServer(ctx, newCfg("", "", ""), svcCtx, server.NewAgentSessionStore())
@@ -230,7 +258,8 @@ func TestStartControlServer_AddrAndTLSWings(t *testing.T) {
 	rt.controlService.Stop()
 	cancel()
 
-	// ② ':' 前缀：拼接 0.0.0.0 → 随机端口绑定成功，句柄齐备。
+	// ② ':' prefix: concatenated with 0.0.0.0 → random-port bind succeeds, all
+	// handles present.
 	svcCtx2, _ := newControlServerSvcCtx(t)
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	rt2 := startControlServer(ctx2, newCfg(":0", "", ""), svcCtx2, server.NewAgentSessionStore())
@@ -240,7 +269,8 @@ func TestStartControlServer_AddrAndTLSWings(t *testing.T) {
 	rt2.controlService.Stop()
 	cancel2()
 
-	// ③ TLS 证书缺失：NewTCPListener 加载失败 → 只返回 controlService。
+	// ③ TLS certificate missing: NewTCPListener load fails → only controlService
+	// is returned.
 	svcCtx3, _ := newControlServerSvcCtx(t)
 	ctx3, cancel3 := context.WithCancel(context.Background())
 	rt3 := startControlServer(ctx3, newCfg("127.0.0.1:0", "no-such-cert.pem", "no-such-key.pem"), svcCtx3, server.NewAgentSessionStore())
@@ -250,7 +280,7 @@ func TestStartControlServer_AddrAndTLSWings(t *testing.T) {
 	cancel3()
 }
 
-// startRegistryCleanup 的 nil store 翼（打印后跳过清理例程）。
+// startRegistryCleanup's nil-store wing (prints then skips the cleanup routine).
 func TestStartRegistryCleanup_NilStoreWing(t *testing.T) {
 	out := captureServerStdout(t, func() {
 		startRegistryCleanup(context.Background(), &svc.ServiceContext{})
@@ -258,7 +288,8 @@ func TestStartRegistryCleanup_NilStoreWing(t *testing.T) {
 	assert.Contains(t, out, "RegistryStore is nil")
 }
 
-// 三个环境变量覆盖函数：nil 配置翼 + 全部注入体。
+// Three environment-variable override functions: nil-config wings + full
+// injection bodies.
 func TestApplyEnvOverrides_Wings(t *testing.T) {
 	t.Run("nil-config", func(t *testing.T) {
 		applyStorageEnvironmentOverrides(nil)
@@ -302,8 +333,8 @@ func TestApplyEnvOverrides_Wings(t *testing.T) {
 	})
 }
 
-// wrapHTTPHandler 的遥测中间件翼：离线构造（tracing/metrics 关闭，
-// 无 exporter 无出站连接）。
+// wrapHTTPHandler's telemetry middleware wing: constructed offline (tracing/
+// metrics off, no exporter and no outbound connections).
 func TestWrapHTTPHandler_TelemetryWing(t *testing.T) {
 	telSvc, err := telemetry.NewGameTelemetryService(telemetry.TelemetryConfig{
 		Enabled:     true,
@@ -318,18 +349,21 @@ func TestWrapHTTPHandler_TelemetryWing(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	wrapped := wrapHTTPHandler(&svc.ServiceContext{Telemetry: telSvc}, h)
-	// 原句柄直返形态已由 NilSvcCtx/NilTelemetry 既有用例锁定；本翼以
-	// 行为证明：返回的包装仍委托内层 handler（otelhttp.NewHandler 本身
-	// 也返回 http.HandlerFunc，类型断言无法区分，不走恒等比较）。
+	// The direct-return form of the original handler is already locked by the
+	// existing NilSvcCtx/NilTelemetry cases; this wing proves behaviorally that
+	// the returned wrapper still delegates to the inner handler (otelhttp.NewHandler
+	// itself also returns http.HandlerFunc, so type assertions cannot tell them
+	// apart and identity comparison is not used).
 	rec := httptest.NewRecorder()
 	wrapped.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	assert.True(t, called, "包装后仍委托内层 handler")
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
-// validateAndAdjustTimeout：自定义间隔 × 调整翼 / 缺省间隔 × 通过翼。
+// validateAndAdjustTimeout: custom interval × adjust wing / default interval ×
+// pass wing.
 func TestValidateAndAdjustTimeout_Matrix(t *testing.T) {
-	// 超时小于 3×keep-alive → 警告并自动调整
+	// Timeout below 3× keep-alive → warn and auto-adjust
 	c := &config.Config{}
 	c.SSE.UpdateInterval = 5
 	c.SSE.KeepAliveInterval = 30
@@ -338,7 +372,7 @@ func TestValidateAndAdjustTimeout_Matrix(t *testing.T) {
 	assert.Contains(t, out, "自动调整")
 	assert.Equal(t, int64(90000), c.Server.Timeout)
 
-	// 缺省间隔（2/30）+ 足够超时 → 验证通过原样保留
+	// Default intervals (2/30) + sufficient timeout → validation passes, unchanged
 	c2 := &config.Config{}
 	c2.Server.Timeout = 600000
 	out2 := captureServerStdout(t, func() { validateAndAdjustTimeout(c2) })
