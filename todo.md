@@ -2917,3 +2917,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit e878db4d8（i18n: translate tasks core transport audit batch 39）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+710/-710 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/tasks/... ./internal/core/... ./core/transport/... ./internal/audit/... -count=1 EXIT=0（12 pkg 全绿）。**internal/tasks、core/transport、internal/audit、internal/core 真清零**（下一批复扫为准）。
 - [ ] I18N-DRAIN 批次 40 [P1] 接力：pkg/cdc（余 11）+ internal/cicd（10）+ internal/hotreload（10）+ examples/cmd（9）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 40 [P1] pkg/cdc 11 + internal/cicd 10 + internal/hotreload 10 + examples/cmd Top9（按密度 Top40），共 40 文件 / 803 条注释。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit cba769b92（i18n: translate cdc cicd hotreload examples batch 40）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical，+820/-814 行数不对称系中文块英译换行微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./pkg/cdc/... ./internal/cicd/... ./internal/hotreload/... ./examples/cmd/... -count=1 EXIT=0（14 pkg 全绿）。**examples/cmd 真清零**；pkg/cdc、cicd、hotreload 有余量（下一批复扫为准）。
+- [ ] I18N-DRAIN 批次 41 [P1] 接力：internal/analytics（9）+ internal/config（9）+ core/register（8）+ internal/transport（8）按密度凑批 Top40。
