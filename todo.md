@@ -2837,4 +2837,10 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 16 [P1] agents 第 16 批 Top39 文件翻译 + probeplugin.proto 注释翻译并 gen.sh 重生成 pb.go（工具链 protoc 3.21.12 + protoc-gen-go v1.36.12 与原 gencode 一致，diff 仅 2 行）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 59176f79b（i18n: translate agents batch 16，41 文件）
   - 完成：comment-only 验证 OK、CJK 注释复扫 0（含 protocol/ 三文件）、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
-- [ ] I18N-DRAIN 批次 17 [P1] 接力：agents/+cmd 剩余 43 文件，取 Top40（agents/ 5 + cmd/ 35），同批纪律不变；批次 17 后剩 3 文件扫尾。
+- [x] I18N-DRAIN 批次 17 [P1] agents/+cmd 第 17 批 Top40 文件翻译（agents/ 5 + cmd/ 35；CLI 文案/断言消息/fixture 字符串逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 51f21e8d1（i18n: translate agents/cmd batch 17）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
+- [x] I18N-DRAIN 批次 18（扫尾）[P1] agents/+cmd 最后 3 文件翻译（telemetry_wiring_test.go、telemetry_wiring_trim_test.go、synthetics-agent/main.go，10 条注释内联完成）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 582936b64（i18n: translate agents/cmd sweep batch）
+  - 完成：comment-only 验证 OK、gofmt 0、go build EXIT=0、go test ./cmd/sidecar-agent/... ./cmd/synthetics-agent/... -count=1 EXIT=0。**agents/+cmd 已清零（252 文件 0 CJK 注释）**。
+- [ ] I18N-DRAIN 批次 19 [P1] 接力：internal/svc（~97 文件），按 CJK 注释密度取 Top40，同批纪律不变。
