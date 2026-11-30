@@ -2877,3 +2877,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4df0c7b54（i18n: translate go sdk batch 29）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、sdks/go module 内 go build EXIT=0、go test EXIT=0（14 pkg ok；sdks/go 是独立 module 须 cd sdks/go 跑）。
 - [ ] I18N-DRAIN 批次 30 [P1] 接力：sdks/go 剩余 19 文件扫尾 + 下一目录，按密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 30 [P1] internal/logic + internal/service 扫尾批 56 文件（125 条注释）翻译；**纠正批 27/28 的「已清零」误记**：sweep 后的 per-dir 复扫脚本再次误用 comment_spans 得假 0，正确 API 全仓复扫实证 logic 余 37、service 余 19、sdks/go 余 19，本批清掉前两者。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit fcfa9d7c0（i18n: translate logic and service batch 30）
+  - 完成：56 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0（/tmp tmpfs 配额满，GOTMPDIR 重定向 /home/cui/go-tmp）、go test ./internal/logic/... ./internal/service/... -count=1 EXIT=0（10 pkg ok）。**internal/logic、internal/service 真清零（0 CJK 注释）**。全仓余 577 文件 / 9376 条（按批前 633/9501 减本批推算）。
+- [ ] I18N-DRAIN 批次 31 [P1] 接力：sdks/go 剩余 19 文件扫尾（独立 module，须 cd sdks/go 跑 build/test 门禁）+ internal/dashboard（56 文件）按密度凑批。sweep 判零只认 cjkscan2.py 全仓复扫，临时 per-dir 检查脚本一律不信。
