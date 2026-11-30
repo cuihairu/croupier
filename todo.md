@@ -2831,4 +2831,10 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 14 [P1] agents/+cmd 第 14 批 Top40 文件翻译（约 1200 条中文注释→英文；CLI 文案/断言消息/fixture 字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 8c55ecf14（i18n: translate agents/cmd batch 14）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
-- [ ] I18N-DRAIN 批次 15 [P1] 接力：agents/+cmd 剩余 123 文件，按 CJK 注释密度取 Top40（清单 /tmp/batch15.txt），同批纪律不变。
+- [x] I18N-DRAIN 批次 15 [P1] agents 第 15 批 Top40 文件翻译（约 480 条中文注释→英文；CLI 文案/断言消息/fixture 字符串逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 16f9fe010（i18n: translate agents batch 15）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
+- [x] I18N-DRAIN 批次 16 [P1] agents 第 16 批 Top39 文件翻译 + probeplugin.proto 注释翻译并 gen.sh 重生成 pb.go（工具链 protoc 3.21.12 + protoc-gen-go v1.36.12 与原 gencode 一致，diff 仅 2 行）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 59176f79b（i18n: translate agents batch 16，41 文件）
+  - 完成：comment-only 验证 OK、CJK 注释复扫 0（含 protocol/ 三文件）、gofmt 0、go build EXIT=0、go test ./cmd/... ./agents/... -count=1 EXIT=0。
+- [ ] I18N-DRAIN 批次 17 [P1] 接力：agents/+cmd 剩余 43 文件，取 Top40（agents/ 5 + cmd/ 35），同批纪律不变；批次 17 后剩 3 文件扫尾。
