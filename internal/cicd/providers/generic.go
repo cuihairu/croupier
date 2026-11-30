@@ -14,20 +14,20 @@ import (
 	"github.com/cuihairu/croupier/internal/cicd"
 )
 
-// genericProvider 对接任意自定义 REST 构建系统的通用 provider：用户配置
-// 触发/查询端点模板与可选认证头，约定轻量 JSON 契约。
+// genericProvider is a generic provider talking to any custom REST build system: the user configures
+// trigger/query endpoint templates and an optional auth header, with a lightweight JSON contract.
 //
-// Extra 键：
-//   - triggerUrl：触发端点（可选；缺省时只能 webhook 回写，不能站内触发）
-//   - statusUrl：状态查询模板，{id} 占位符替换为 ExternalID（可选）
-//   - headerName / headerValue：两者都配置时为触发与查询请求附带认证头
-//   - pipeline：默认流水线标识（Trigger 未指定 Pipeline 时回退）
+// Extra keys:
+//   - triggerUrl: trigger endpoint (optional; when missing, only webhook callbacks work, no in-app trigger)
+//   - statusUrl: status query template, the {id} placeholder is replaced with ExternalID (optional)
+//   - headerName / headerValue: when both are configured, attach an auth header to trigger and query requests
+//   - pipeline: default pipeline identifier (fall back when Trigger omits Pipeline)
 //
-// 触发请求：POST triggerUrl，JSON body {"pipeline":…,"params":{…}}；响应
-// 取 JSON {"id","webUrl"}（id 缺省时回退 Location 头）。
-// 状态响应：JSON {"status","webUrl","artifactUrl","checksum"}（status 经
-// model.NormalizeCicdBuildStatus 归一：success/ok/passed/done→success 等，
-// 未识别→unknown）。
+// Trigger request: POST triggerUrl with JSON body {"pipeline":…,"params":{…}}; response takes
+// JSON {"id","webUrl"} (fall back to Location header when id is missing).
+// Status response: JSON {"status","webUrl","artifactUrl","checksum"} (status is normalized
+// via model.NormalizeCicdBuildStatus: success/ok/passed/done->success, etc.,
+// unrecognized->unknown).
 type genericProvider struct {
 	pipeline    string
 	triggerURL  string
@@ -163,8 +163,8 @@ func (p *genericProvider) GetBuild(ctx context.Context, ref cicd.BuildRef) (*cic
 	}, nil
 }
 
-// normalizeGenericStatus 宽收常见状态词，未识别回落 unknown（与 model
-// 归一同语义，独立实现避免 cicd→model import）。
+// normalizeGenericStatus broadly accepts common status words and falls back to unknown when unrecognized (same
+// semantics as model normalization; implemented independently to avoid the cicd->model import).
 func normalizeGenericStatus(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "queued", "pending", "created", "waiting", "preparing":

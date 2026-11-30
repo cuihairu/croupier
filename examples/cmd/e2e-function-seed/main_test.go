@@ -17,7 +17,7 @@ import (
 
 const progName = "e2e-function-seed"
 
-// runSeed 在进程内执行 runMain，返回退出码与全部诊断输出。
+// runSeed runs runMain in-process and returns the exit code and all diagnostic output.
 func runSeed(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	var out bytes.Buffer
@@ -25,7 +25,7 @@ func runSeed(t *testing.T, args ...string) (int, string) {
 	return code, out.String()
 }
 
-// openSeedDB 用与被测程序相同的 driver/DSN 形态打开库（测试造数据用）。
+// openSeedDB opens the DB with the same driver/DSN form as the program under test (for test data).
 func openSeedDB(t *testing.T, dsn string) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(dsn+"?_pragma=busy_timeout(5000)"), &gorm.Config{
@@ -83,7 +83,7 @@ func TestRunMainFlagErrors(t *testing.T) {
 }
 
 func TestRunMainOpenFailure(t *testing.T) {
-	// 目录不能当 sqlite 库文件：gorm.Open 阶段即失败。
+	// A directory cannot be used as a sqlite DB file: gorm.Open fails immediately.
 	dsn := t.TempDir()
 	code, out := runSeed(t, "-dsn", dsn, "-function-id", "e2e.echo")
 	if code != 1 {
@@ -99,7 +99,7 @@ func TestRunMainOpenFailure(t *testing.T) {
 
 func TestRunMainAutoMigrateFailure(t *testing.T) {
 	dsn := filepath.Join(t.TempDir(), "migrate.db")
-	// 预置一个与 gorm 将创建的唯一索引同名的表，令 AutoMigrate 建索引失败。
+	// Pre-create a table named like the unique index gorm will create so AutoMigrate fails building it.
 	openSeedDB(t, dsn).Exec(`CREATE TABLE idx_functions_function_id (x INTEGER)`)
 
 	code, out := runSeed(t, "-dsn", dsn, "-function-id", "e2e.echo")
@@ -125,7 +125,7 @@ func TestRunMainSeedIdempotent(t *testing.T) {
 		t.Fatalf("first run output mismatch, got %q", out)
 	}
 
-	// 重复执行命中 OnConflict DoNothing：不再插入新行。
+	// A repeat run hits OnConflict DoNothing: no new row is inserted.
 	code, out = runSeed(t, "-dsn", dsn, "-function-id", "e2e.echo", "-game-id", "e2e-game", "-name", "Echo")
 	if code != 0 {
 		t.Fatalf("second run exit code = %d, want 0 (out=%q)", code, out)
@@ -149,7 +149,7 @@ func TestRunMainInsertFailure(t *testing.T) {
 	if err := db.AutoMigrate(&model.Function{}); err != nil {
 		t.Fatalf("auto-migrate: %v", err)
 	}
-	// 让后续 INSERT 被触发器拒绝，覆盖 res.Error 分支。
+	// Make the subsequent INSERT fail via a trigger, to cover the res.Error branch.
 	if err := db.Exec(`CREATE TRIGGER seed_reject BEFORE INSERT ON functions BEGIN SELECT RAISE(ABORT, 'seed rejected'); END`).Error; err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
@@ -192,12 +192,12 @@ func TestMainUsesExitHook(t *testing.T) {
 	}
 }
 
-// ── 子进程重入：验证真实 os.Exit 路径的退出码与输出 ────────────────────
+// ── Subprocess re-entry: verify exit code and output on the real os.Exit path ─────
 
 const seedHelperEnv = "CROUPIER_E2E_FUNCTION_SEED_MAIN"
 
-// TestMainHelperProcess 只在子进程中按环境变量切换 os.Args 后调用 main()
-// （main 经 exit 走真实 os.Exit，不再返回）。
+// TestMainHelperProcess calls main() only in a subprocess, after switching os.Args from
+// environment variables (main reaches the real os.Exit via exit and never returns).
 func TestMainHelperProcess(t *testing.T) {
 	switch os.Getenv(seedHelperEnv) {
 	case "missing":

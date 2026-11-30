@@ -26,16 +26,16 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// exit 是 os.Exit 的测试注入点：main 只经由它退出，测试替换后可直接调用
-// main 断言退出码而不终止测试进程；生产路径等价于 os.Exit(code)。
+// exit is the test injection point for os.Exit: main only exits via it, so tests can
+// call it directly to assert exit codes without ending the test process; production is os.Exit(code).
 var exit = os.Exit
 
 func main() {
 	exit(runMain(os.Args[0], os.Args[1:], os.Stderr))
 }
 
-// runMain 解析 flag 并执行种子写入，返回进程退出码：
-// 0=成功，1=运行期失败（诊断已写 output），2=flag 解析错误（-h 为 0）。
+// runMain parses flags, performs seeding, and returns the process exit code:
+// 0 = success, 1 = runtime failure (diagnostics written to output), 2 = flag parse error (-h is 0).
 func runMain(prog string, args []string, output io.Writer) int {
 	fs := flag.NewFlagSet(prog, flag.ContinueOnError)
 	fs.SetOutput(output)
@@ -87,7 +87,7 @@ func runMain(prog string, args []string, output io.Writer) int {
 	return 0
 }
 
-// fail 打印诊断并返回退出码 1；真正的进程出口由 main 的 exit 执行。
+// fail prints diagnostics and returns exit code 1; the real process exit is performed by main's exit.
 func fail(output io.Writer, format string, args ...any) int {
 	fmt.Fprintf(output, "function-seed: FAIL — "+format+"\n", args...)
 	return 1

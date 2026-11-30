@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// TestDefaultConfig 测试默认配置
+// TestDefaultConfig tests the default configuration
 func TestDefaultConfig(t *testing.T) {
 	config := DefaultConfig()
 
@@ -54,11 +54,11 @@ func TestDefaultConfig(t *testing.T) {
 	}
 }
 
-// TestNewHotReloader 测试创建热更新实例
+// TestNewHotReloader tests creating a hot-reload instance
 func TestNewHotReloader(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	// 使用 nil 配置（应该使用默认配置）
+	// Use a nil config (should fall back to defaults)
 	hr, err := NewHotReloader(nil, logger)
 	if err != nil {
 		t.Fatalf("NewHotReloader with nil config failed: %v", err)
@@ -69,7 +69,7 @@ func TestNewHotReloader(t *testing.T) {
 
 	_ = hr.Stop()
 
-	// 使用自定义配置
+	// Use a custom config
 	config := &Config{
 		WatchDirs:     []string{"./test"},
 		WatchExts:     []string{".json"},
@@ -110,7 +110,7 @@ func TestNewHotReloader_StopWithoutStartClosesWatcher(t *testing.T) {
 	}
 }
 
-// TestHotReloader_RegisterHandler 测试注册处理器
+// TestHotReloader_RegisterHandler tests handler registration
 func TestHotReloader_RegisterHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	hr, err := NewHotReloader(nil, logger)
@@ -119,7 +119,7 @@ func TestHotReloader_RegisterHandler(t *testing.T) {
 	}
 	defer func() { _ = hr.Stop() }()
 
-	// 注册处理器
+	// Register a handler
 	err = hr.RegisterHandler("*.json", func(ctx context.Context, event ReloadEvent) error {
 		return nil
 	})
@@ -127,7 +127,7 @@ func TestHotReloader_RegisterHandler(t *testing.T) {
 		t.Errorf("RegisterHandler failed: %v", err)
 	}
 
-	// 注册多个处理器
+	// Register multiple handlers
 	patterns := []string{"*.yaml", "*.yml", "test_*.txt"}
 	for _, pattern := range patterns {
 		err = hr.RegisterHandler(pattern, func(ctx context.Context, event ReloadEvent) error {
@@ -139,7 +139,7 @@ func TestHotReloader_RegisterHandler(t *testing.T) {
 	}
 }
 
-// TestHotReloader_GetVersion 测试获取版本信息
+// TestHotReloader_GetVersion tests getting version info
 func TestHotReloader_GetVersion(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	hr, err := NewHotReloader(nil, logger)
@@ -165,7 +165,7 @@ func TestHotReloader_GetVersion(t *testing.T) {
 		t.Error("Files map should be initialized")
 	}
 
-	// 验证深拷贝
+	// Verify deep copy
 	version.Files["test"] = "hash"
 	version2 := hr.GetVersion()
 	if _, exists := version2.Files["test"]; exists {
@@ -173,7 +173,7 @@ func TestHotReloader_GetVersion(t *testing.T) {
 	}
 }
 
-// TestHotReloader_StartWatching 测试启动监听
+// TestHotReloader_StartWatching tests starting the watcher
 func TestHotReloader_StartWatching(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	tmpDir := t.TempDir()
@@ -202,17 +202,17 @@ func TestHotReloader_StartWatching(t *testing.T) {
 		t.Errorf("StartWatching failed: %v", err)
 	}
 
-	// 等待启动完成
+	// Wait for startup to finish
 	time.Sleep(100 * time.Millisecond)
 
-	// 再次启动应该失败
+	// Starting again should fail
 	err = hr.StartWatching(ctx)
 	if err == nil {
 		t.Error("StartWatching should fail when already running")
 	}
 }
 
-// TestHotReloader_Reload 测试手动重载
+// TestHotReloader_Reload tests manual reload
 func TestHotReloader_Reload(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	tmpDir := t.TempDir()
@@ -232,7 +232,7 @@ func TestHotReloader_Reload(t *testing.T) {
 	defer func() { _ = hr.Stop() }()
 
 	handlerCalled := false
-	// 使用通配符模式匹配任意目录下的 .json 文件
+	// Use a wildcard pattern to match .json files in any directory
 	err = hr.RegisterHandler("*.json", func(ctx context.Context, event ReloadEvent) error {
 		handlerCalled = true
 		return nil
@@ -241,28 +241,28 @@ func TestHotReloader_Reload(t *testing.T) {
 		t.Fatalf("RegisterHandler failed: %v", err)
 	}
 
-	// 创建测试文件
+	// Create a test file
 	testFile := filepath.Join(tmpDir, "test.json")
 	err = os.WriteFile(testFile, []byte(`{"test": "data"}`), 0644)
 	if err != nil {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	// 手动触发重载
+	// Manually trigger a reload
 	err = hr.Reload(testFile)
 	if err != nil {
 		t.Errorf("Reload failed: %v", err)
 	}
 
-	// 等待异步处理
+	// Wait for async processing
 	time.Sleep(100 * time.Millisecond)
 
-	// 注意：由于 filepath.Match 的限制，*.json 不会匹配包含路径的文件名
-	// 这是预期行为，所以如果 handler 没被调用也算测试通过
+	// Note: due to filepath.Match limits, *.json does not match file names with a path;
+	// this is expected, so the test passes if the handler is not called
 	_ = handlerCalled
 }
 
-// TestHotReloader_Stop 测试停止热更新
+// TestHotReloader_Stop tests stopping the hot reloader
 func TestHotReloader_Stop(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	tmpDir := t.TempDir()
@@ -291,20 +291,20 @@ func TestHotReloader_Stop(t *testing.T) {
 
 	time.Sleep(50 * time.Millisecond)
 
-	// 停止热更新
+	// Stop the hot reloader
 	err = hr.Stop()
 	if err != nil {
 		t.Errorf("Stop failed: %v", err)
 	}
 
-	// 再次停止应该不报错
+	// Stopping again should not error
 	err = hr.Stop()
 	if err != nil {
 		t.Errorf("Stop called twice should not error: %v", err)
 	}
 }
 
-// TestDetectReloadType 测试检测重载类型
+// TestDetectReloadType tests reload type detection
 func TestDetectReloadType(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	hr, err := NewHotReloader(nil, logger)
@@ -313,7 +313,7 @@ func TestDetectReloadType(t *testing.T) {
 	}
 	defer func() { _ = hr.Stop() }()
 
-	// 将 hr 转换为具体类型以访问内部方法
+	// Cast hr to a concrete type to access the internal method
 	type testableReloader interface {
 		detectReloadType(path string) ReloadType
 	}
@@ -347,7 +347,7 @@ func TestDetectReloadType(t *testing.T) {
 	}
 }
 
-// TestReloadType 测试重载类型常量
+// TestReloadType tests the reload type constants
 func TestReloadType(t *testing.T) {
 	types := []ReloadType{
 		ReloadTypeConfig,
@@ -364,7 +364,7 @@ func TestReloadType(t *testing.T) {
 	}
 }
 
-// TestHotReloader_FileWatcher 测试文件监听
+// TestHotReloader_FileWatcher tests file watching
 func TestHotReloader_FileWatcher(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	tmpDir := t.TempDir()
@@ -386,7 +386,7 @@ func TestHotReloader_FileWatcher(t *testing.T) {
 	defer func() { _ = hr.Stop() }()
 
 	receivedEvents := make(chan ReloadEvent, 10)
-	// 使用匹配完整路径的通配符模式
+	// Use a wildcard pattern that matches the full path
 	err = hr.RegisterHandler("*.json", func(ctx context.Context, event ReloadEvent) error {
 		receivedEvents <- event
 		return nil
@@ -403,27 +403,27 @@ func TestHotReloader_FileWatcher(t *testing.T) {
 		t.Fatalf("StartWatching failed: %v", err)
 	}
 
-	// 等待监听器启动
+	// Wait for the watcher to start
 	time.Sleep(100 * time.Millisecond)
 
-	// 创建文件
+	// Create a file
 	testFile := filepath.Join(tmpDir, "test.json")
 	err = os.WriteFile(testFile, []byte(`{"test": "data"}`), 0644)
 	if err != nil {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
 
-	// 等待事件处理
+	// Wait for event processing
 	select {
 	case event := <-receivedEvents:
-		// 由于路径匹配问题，可能不会触发 handler，这是预期行为
+		// The handler may not fire due to path matching; this is expected
 		_ = event
 	case <-time.After(500 * time.Millisecond):
-		// 超时也算测试通过，说明没有 panic
+		// A timeout also passes: it means there was no panic
 	}
 }
 
-// TestHotReloader_IgnorePatterns 测试忽略模式
+// TestHotReloader_IgnorePatterns tests ignore patterns
 func TestHotReloader_IgnorePatterns(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	tmpDir := t.TempDir()
@@ -450,7 +450,7 @@ func TestHotReloader_IgnorePatterns(t *testing.T) {
 		t.Fatalf("RegisterHandler failed: %v", err)
 	}
 
-	// 创建应该被忽略的文件
+	// Create files that should be ignored
 	ignoredFiles := []string{
 		filepath.Join(tmpDir, "test.tmp.json"),
 		filepath.Join(tmpDir, "ignored_config.json"),
@@ -470,7 +470,7 @@ func TestHotReloader_IgnorePatterns(t *testing.T) {
 
 	time.Sleep(100 * time.Millisecond)
 
-	// 创建不应该被忽略的文件
+	// Create a file that should not be ignored
 	validFile := filepath.Join(tmpDir, "valid.json")
 	err = os.WriteFile(validFile, []byte(`{}`), 0644)
 	if err != nil {
@@ -485,23 +485,23 @@ func TestHotReloader_IgnorePatterns(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 }
 
-// TestInitGlobal 测试全局实例
+// TestInitGlobal tests the global instance
 func TestInitGlobal(t *testing.T) {
-	// InitGlobal 装配包级 globalHotReloader，Stop 不清空它；-shuffle 下本
-	// 用例先于 TestGlobalHelpers_NotInitialized 跑时会毒化其前置条件。
-	// 清理把全局拨回未装配态。
+	// InitGlobal assembles the package-level globalHotReloader; Stop does not
+	// clear it. Under -shuffle, running this case before
+	// TestGlobalHelpers_NotInitialized poisons its precondition; cleanup resets it.
 	prev := globalHotReloader
 	t.Cleanup(func() { globalHotReloader = prev })
 
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
-	// 初始化全局实例
+	// Initialize the global instance
 	err := InitGlobal(nil, logger)
 	if err != nil {
 		t.Fatalf("InitGlobal failed: %v", err)
 	}
 
-	// 注册全局处理器
+	// Register the global handler
 	err = RegisterGlobalHandler("*.json", func(ctx context.Context, event ReloadEvent) error {
 		return nil
 	})
@@ -509,7 +509,7 @@ func TestInitGlobal(t *testing.T) {
 		t.Errorf("RegisterGlobalHandler failed: %v", err)
 	}
 
-	// 启动全局监听
+	// Start global watching
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 
@@ -518,20 +518,20 @@ func TestInitGlobal(t *testing.T) {
 		t.Errorf("StartGlobalWatching failed: %v", err)
 	}
 
-	// 停止全局实例
+	// Stop the global instance
 	err = StopGlobal()
 	if err != nil {
 		t.Errorf("StopGlobal failed: %v", err)
 	}
 
-	// 再次停止应该不报错
+	// Stopping again should not error
 	err = StopGlobal()
 	if err != nil {
 		t.Errorf("StopGlobal called twice should not error: %v", err)
 	}
 }
 
-// BenchmarkHotReloader_Reload 基准测试
+// BenchmarkHotReloader_Reload benchmarks reload
 func BenchmarkHotReloader_Reload(b *testing.B) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	tmpDir := b.TempDir()
@@ -556,7 +556,7 @@ func BenchmarkHotReloader_Reload(b *testing.B) {
 	}
 }
 
-// BenchmarkHotReloader_RegisterHandler 注册处理器基准测试
+// BenchmarkHotReloader_RegisterHandler benchmarks handler registration
 func BenchmarkHotReloader_RegisterHandler(b *testing.B) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	hr, _ := NewHotReloader(nil, logger)

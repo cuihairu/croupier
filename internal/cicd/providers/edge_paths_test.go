@@ -1,13 +1,13 @@
 package providers_test
 
-// provider 边界翼补测（覆盖率巡检）：四个 provider 的 Kind 契约、构造默认
-// 兜底（client/now 缺省、token 形态）、出站传输失败、URL 解析失败、非 2xx、
-// 畸形 JSON、状态映射全矩阵、空标识域与时间字段解析。
+// provider edge-wing coverage test: Kind contracts of the four providers,
+// constructor defaults (missing client/now, token shape), transport failures,
+// URL parse failures, non-2xx, malformed JSON, status matrix, empty IDs/time parsing.
 //
-// 手法统一：① epFailClient 恒传输失败打穿 client.Do 错误翼；② epBadURL 过
-// provider 的「必须 http(s) 前缀」校验但让 http.NewRequestWithContext 解析
-// 失败；③ 假服务器回固定状态码/负载覆盖非 2xx 与解码失败；④ 状态映射一律
-// 经真实 HTTP 面验证（不直接调未导出的归一函数）。
+// Uniform approach: (1) epFailClient always fails transport to hit client.Do
+// errors; (2) epBadURL passes the http(s)-prefix check but fails to parse in
+// http.NewRequestWithContext; (3) fake servers return fixed statuses/payloads
+// for non-2xx/decode failures; (4) status mapping via HTTP, not unexported helpers.
 
 import (
 	"context"
@@ -23,23 +23,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- 通用夹具 ----
+// ---- Common fixtures ----
 
-// epBadURLEndpoint 能过各 provider 的「必须 http(s) 前缀」校验，但主机名含
-// 空格 → url.Parse 在 http.NewRequestWithContext 处失败。
+// epBadURLEndpoint passes each provider's "must have http(s) prefix" check, but
+// its hostname contains a space, so url.Parse fails in http.NewRequestWithContext.
 const epBadURLEndpoint = "http://exa mple.com"
 
-// epFailTransport 恒定传输失败，模拟目标系统不可达/连接被拒。
+// epFailTransport always fails transport, simulating an unreachable or refused target.
 type epFailTransport struct{}
 
 func (epFailTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, errors.New("dial tcp: connection refused")
 }
 
-// epFailClient 返回走恒失败 Transport 的客户端。
+// epFailClient returns a client using the always-failing Transport.
 func epFailClient() *http.Client { return &http.Client{Transport: epFailTransport{}} }
 
-// epFixedServer 对任意路径回固定状态码与负载。
+// epFixedServer returns a fixed status code and payload for any path.
 func epFixedServer(t *testing.T, status int, body string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -50,9 +50,9 @@ func epFixedServer(t *testing.T, status int, body string) *httptest.Server {
 	return srv
 }
 
-// ---- Kind 契约与构造默认兜底 ----
+// ---- Kind contracts and constructor defaults ----
 
-// TestProviders_KindContract 四个 provider 的 Kind 必须与注册名一致。
+// TestProviders_KindContract: each provider's Kind must match its registration name.
 func TestProviders_KindContract(t *testing.T) {
 	srv := epFixedServer(t, http.StatusOK, `{}`)
 	cases := []struct {
@@ -74,8 +74,8 @@ func TestProviders_KindContract(t *testing.T) {
 	assert.Contains(t, cicd.Kinds(), "generic")
 }
 
-// TestProviders_NilClientDefaults Config.HTTP/Now 缺省时回落 http.DefaultClient
-// 与 time.Now，且仍能正常出站（生产路径的兜底语义）。
+// TestProviders_NilClientDefaults: missing Config.HTTP/Now falls back to http.DefaultClient
+// and time.Now, with outbound calls still working (production fallback semantics).
 func TestProviders_NilClientDefaults(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/s/{id}", func(w http.ResponseWriter, _ *http.Request) {
@@ -87,7 +87,7 @@ func TestProviders_NilClientDefaults(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	// generic：仅注入 URL，未注入 client/now → 默认 client 直连本地假服务器
+	// generic: only URLs injected, no client/now -> default client calls the local fake server
 	p, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"statusUrl": srv.URL + "/s/{id}", "triggerUrl": srv.URL + "/t"},
 	})
@@ -115,8 +115,8 @@ func TestProviders_NilClientDefaults(t *testing.T) {
 
 // ---- generic ----
 
-// TestGenericProvider_ConfigValidationWings 构造期剩余 URL 形态分支与空格 URL
-// 的请求构造失败。
+// TestGenericProvider_ConfigValidationWings: remaining constructor URL-shape wings and
+// request construction failures for URLs with spaces.
 func TestGenericProvider_ConfigValidationWings(t *testing.T) {
 	_, err := cicd.New("generic", cicd.Config{Extra: map[string]string{"statusUrl": "ftp://x"}})
 	require.ErrorContains(t, err, "statusUrl")
@@ -124,7 +124,7 @@ func TestGenericProvider_ConfigValidationWings(t *testing.T) {
 	_, err = cicd.New("generic", cicd.Config{Extra: map[string]string{"pipeline": "p"}})
 	require.ErrorContains(t, err, "至少配置一个")
 
-	// 过前缀校验但 url.Parse 失败 → 构造期不报，出站时报 NewRequest 错误
+	// Passes prefix check but url.Parse fails -> no construction error; NewRequest fails on send
 	p, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{
 			"triggerUrl": epBadURLEndpoint + "/t", "statusUrl": epBadURLEndpoint + "/s/{id}",
@@ -139,8 +139,8 @@ func TestGenericProvider_ConfigValidationWings(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestGenericProvider_TriggerWings pipeline 回退链、出站失败、非 2xx 与
-// id 缺省回退 Location 头。
+// TestGenericProvider_TriggerWings: pipeline fallback chain, outbound failures, non-2xx and
+// fallback to the Location header when id is absent.
 func TestGenericProvider_TriggerWings(t *testing.T) {
 	state := &struct{ body, loc, ct string }{}
 	mux := http.NewServeMux()
@@ -150,7 +150,7 @@ func TestGenericProvider_TriggerWings(t *testing.T) {
 		state.body = string(buf[:n])
 		state.ct = r.Header.Get("Content-Type")
 		w.Header().Set("Location", "http://ci/queue/9")
-		_, _ = w.Write([]byte(`{"webUrl":"http://ci/9"}`)) // 无 id → 回退 Location
+		_, _ = w.Write([]byte(`{"webUrl":"http://ci/9"}`)) // no id -> fall back to Location
 	})
 	mux.HandleFunc("/t-500", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -168,7 +168,7 @@ func TestGenericProvider_TriggerWings(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Pipeline 未指定 → 回退 Extra["pipeline"]
+	// Pipeline not set -> fall back to Extra["pipeline"]
 	ref, err := p.TriggerBuild(context.Background(), cicd.TriggerRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "default-pipeline", ref.Pipeline)
@@ -177,11 +177,11 @@ func TestGenericProvider_TriggerWings(t *testing.T) {
 	assert.Equal(t, "application/json", state.ct)
 	assert.Contains(t, state.body, `"pipeline":"default-pipeline"`)
 
-	// pipeline 与默认值均为空白 → 报错
+	// pipeline and default both blank -> error
 	_, err = p.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "   "})
 	require.ErrorContains(t, err, "pipeline")
 
-	// 传恒失败 client → 出站错误透传
+	// always-failing client -> outbound error propagated
 	fail, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"triggerUrl": srv.URL + "/t-ok"},
 		HTTP:  epFailClient(),
@@ -190,7 +190,7 @@ func TestGenericProvider_TriggerWings(t *testing.T) {
 	_, err = fail.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "x"})
 	require.ErrorContains(t, err, "connection refused")
 
-	// 非 2xx → 错误含状态码与截断的响应体
+	// non-2xx -> error includes status code and truncated response body
 	bad, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"triggerUrl": srv.URL + "/t-500"},
 		HTTP:  srv.Client(),
@@ -201,10 +201,10 @@ func TestGenericProvider_TriggerWings(t *testing.T) {
 	require.ErrorContains(t, err, "boom")
 }
 
-// TestGenericProvider_GetBuildWings 状态拉取的空 statusUrl / 空 id / 非 200 /
-// 畸形 JSON / 传输失败。
+// TestGenericProvider_GetBuildWings: empty statusUrl / empty id / non-200 /
+// malformed JSON / transport failure on status fetch.
 func TestGenericProvider_GetBuildWings(t *testing.T) {
-	// 未配置 statusUrl
+	// statusUrl not configured
 	trig, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"triggerUrl": epBadURLEndpoint},
 	})
@@ -214,7 +214,7 @@ func TestGenericProvider_GetBuildWings(t *testing.T) {
 	_, err = trig.ListArtifacts(context.Background(), cicd.BuildRef{ExternalID: "1"})
 	require.ErrorContains(t, err, "statusUrl")
 
-	// 缺构建 id
+	// missing build id
 	ok, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"statusUrl": epBadURLEndpoint + "/s/{id}"},
 	})
@@ -222,7 +222,7 @@ func TestGenericProvider_GetBuildWings(t *testing.T) {
 	_, err = ok.GetBuild(context.Background(), cicd.BuildRef{})
 	require.ErrorContains(t, err, "构建 id")
 
-	// 非 200
+	// non-200
 	srv404 := epFixedServer(t, http.StatusNotFound, `nope`)
 	p404, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"statusUrl": srv404.URL + "/s/{id}"}, HTTP: srv404.Client(),
@@ -231,7 +231,7 @@ func TestGenericProvider_GetBuildWings(t *testing.T) {
 	_, err = p404.GetBuild(context.Background(), cicd.BuildRef{ExternalID: "1"})
 	require.ErrorContains(t, err, "status http 404")
 
-	// 畸形 JSON → 解码错误
+	// malformed JSON -> decode error
 	srvBad := epFixedServer(t, http.StatusOK, `{"status":`)
 	pBad, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"statusUrl": srvBad.URL + "/s/{id}"}, HTTP: srvBad.Client(),
@@ -240,7 +240,7 @@ func TestGenericProvider_GetBuildWings(t *testing.T) {
 	_, err = pBad.GetBuild(context.Background(), cicd.BuildRef{ExternalID: "1"})
 	require.Error(t, err)
 
-	// 传输失败
+	// transport failure
 	pFail, err := cicd.New("generic", cicd.Config{
 		Extra: map[string]string{"statusUrl": "http://ci.invalid/s/{id}"}, HTTP: epFailClient(),
 	})
@@ -249,8 +249,8 @@ func TestGenericProvider_GetBuildWings(t *testing.T) {
 	require.ErrorContains(t, err, "connection refused")
 }
 
-// TestGenericProvider_ListArtifacts 有 artifactUrl 时合成单条目；无则回非 nil
-// 空切片；状态失败时透传错误。
+// TestGenericProvider_ListArtifacts: synthesize one entry when artifactUrl is set;
+// otherwise a non-nil empty slice; propagate status errors.
 func TestGenericProvider_ListArtifacts(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/s/with", func(w http.ResponseWriter, _ *http.Request) {
@@ -286,8 +286,8 @@ func TestGenericProvider_ListArtifacts(t *testing.T) {
 	require.ErrorContains(t, err, "status http 502")
 }
 
-// TestGenericProvider_StatusMatrix 状态词归一全矩阵（大小写/空白不敏感，未
-// 识别回落 unknown），并顺带验证 startedAt/finishedAt 的解析与丢弃。
+// TestGenericProvider_StatusMatrix: full status-word normalization matrix
+// (case/whitespace insensitive, unknown fallback), plus startedAt/finishedAt parsing and dropping.
 func TestGenericProvider_StatusMatrix(t *testing.T) {
 	cases := []struct{ raw, want string }{
 		{"queued", cicd.StatusQueued}, {"PENDING", cicd.StatusQueued},
@@ -333,7 +333,7 @@ func TestGenericProvider_StatusMatrix(t *testing.T) {
 
 // ---- github-actions ----
 
-// TestGitHubActionsProvider_ConfigWings endpoint 形态校验与默认 ref=main。
+// TestGitHubActionsProvider_ConfigWings: endpoint shape validation and default ref=main.
 func TestGitHubActionsProvider_ConfigWings(t *testing.T) {
 	_, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: "ftp://x", Extra: map[string]string{"repo": "o/r"},
@@ -342,19 +342,19 @@ func TestGitHubActionsProvider_ConfigWings(t *testing.T) {
 
 	srv := epFixedServer(t, http.StatusNoContent, ``)
 	p, err := cicd.New("github-actions", cicd.Config{
-		Endpoint: srv.URL + "/", // 尾斜杠应被 TrimRight 修掉
+		Endpoint: srv.URL + "/", // trailing slash should be trimmed by TrimRight
 		Extra:    map[string]string{"repo": "o/r", "workflow": "w.yml"},
 	})
 	require.NoError(t, err)
-	// 未配 ref → 默认 main
+	// ref not set -> defaults to main
 	ref, err := p.TriggerBuild(context.Background(), cicd.TriggerRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, "w.yml", ref.Pipeline)
 	assert.Equal(t, "https://github.com/o/r/actions/workflows/w.yml", ref.WebURL)
 }
 
-// TestGitHubActionsProvider_TriggerWings 无 token 不带 Authorization、ref
-// 参数覆盖、inputs 剔除 ref/branch、传输失败、非 204。
+// TestGitHubActionsProvider_TriggerWings: no token means no Authorization header, ref
+// param override, ref/branch excluded from inputs, transport failure, non-204.
 func TestGitHubActionsProvider_TriggerWings(t *testing.T) {
 	state := &struct{ auth, accept, body string }{}
 	mux := http.NewServeMux()
@@ -375,7 +375,7 @@ func TestGitHubActionsProvider_TriggerWings(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	// 无 token → 不带 Authorization 头
+	// no token -> no Authorization header
 	p, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: srv.URL, HTTP: srv.Client(),
 		Extra: map[string]string{"repo": "o/r", "workflow": "w.yml", "ref": "main"},
@@ -390,7 +390,7 @@ func TestGitHubActionsProvider_TriggerWings(t *testing.T) {
 	assert.Contains(t, state.body, `"ref":"release"`, "branch 参数应覆盖默认 ref")
 	assert.Contains(t, state.body, `"inputs":{"env":"prod"}`, "ref/branch 不应进 inputs")
 
-	// workflow 缺失（请求与配置都无）→ 报错
+	// workflow missing (neither request nor config) -> error
 	noWf, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"repo": "o/r"}, HTTP: srv.Client(),
 	})
@@ -398,7 +398,7 @@ func TestGitHubActionsProvider_TriggerWings(t *testing.T) {
 	_, err = noWf.TriggerBuild(context.Background(), cicd.TriggerRequest{})
 	require.ErrorContains(t, err, "workflow")
 
-	// 传输失败
+	// transport failure
 	fail, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"repo": "o/r", "workflow": "w.yml"},
 		HTTP: epFailClient(),
@@ -407,7 +407,7 @@ func TestGitHubActionsProvider_TriggerWings(t *testing.T) {
 	_, err = fail.TriggerBuild(context.Background(), cicd.TriggerRequest{})
 	require.ErrorContains(t, err, "connection refused")
 
-	// 非 204
+	// non-204
 	bad, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"repo": "o/r", "workflow": "bad.yml"},
 		HTTP: srv.Client(),
@@ -418,7 +418,7 @@ func TestGitHubActionsProvider_TriggerWings(t *testing.T) {
 	require.ErrorContains(t, err, "no access")
 }
 
-// TestGitHubActionsProvider_GetBuildWings run 查询与最近 run 查询的错误域。
+// TestGitHubActionsProvider_GetBuildWings: error wings of run lookup and latest-run lookup.
 func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/o/r/actions/runs/7", func(w http.ResponseWriter, _ *http.Request) {
@@ -449,7 +449,7 @@ func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 
 	p, err := cicd.New("github-actions", base)
 	require.NoError(t, err)
-	// ref.Pipeline 缺省 → 回退 Extra["workflow"]；此处两者皆空 → 报错
+	// ref.Pipeline missing -> fall back to Extra["workflow"]; both empty here -> error
 	_, err = p.GetBuild(context.Background(), cicd.BuildRef{})
 	require.ErrorContains(t, err, "workflow")
 
@@ -460,7 +460,7 @@ func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 	_, err = pWF.GetBuild(context.Background(), cicd.BuildRef{})
 	require.ErrorContains(t, err, "暂无运行记录")
 
-	// 带 run id 的错误域
+	// error wings with a run id
 	_, err = p.GetBuild(context.Background(), cicd.BuildRef{ExternalID: "7"})
 	require.ErrorContains(t, err, "run http 404")
 	_, err = p.GetBuild(context.Background(), cicd.BuildRef{ExternalID: "8"})
@@ -472,7 +472,7 @@ func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 	_, err = p.ListArtifacts(context.Background(), cicd.BuildRef{})
 	require.ErrorContains(t, err, "run id")
 
-	// 最近 run 查询的错误域
+	// error wings of the latest-run lookup
 	for _, wf := range []string{"broken.yml", "garbage.yml"} {
 		c := base
 		c.Extra = map[string]string{"repo": "o/r", "workflow": wf}
@@ -482,7 +482,7 @@ func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 		require.Error(t, err, wf)
 	}
 
-	// 传输失败
+	// transport failure
 	pf, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"repo": "o/r", "workflow": "w.yml"},
 		HTTP: epFailClient(),
@@ -495,7 +495,7 @@ func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 	_, err = pf.ListArtifacts(context.Background(), cicd.BuildRef{ExternalID: "9"})
 	require.ErrorContains(t, err, "connection refused")
 
-	// 空格 URL → 请求构造失败
+	// URL with spaces -> request construction fails
 	pBad, err := cicd.New("github-actions", cicd.Config{
 		Endpoint: epBadURLEndpoint, Extra: map[string]string{"repo": "o/r", "workflow": "w.yml"},
 	})
@@ -504,7 +504,7 @@ func TestGitHubActionsProvider_GetBuildWings(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestGitHubActionsProvider_StatusMatrix run 状态 × conclusion 映射全矩阵。
+// TestGitHubActionsProvider_StatusMatrix: full run status x conclusion mapping matrix.
 func TestGitHubActionsProvider_StatusMatrix(t *testing.T) {
 	cases := []struct{ name, body, want string }{
 		{"queued", `{"id":1,"status":"queued"}`, cicd.StatusQueued},
@@ -541,8 +541,8 @@ func TestGitHubActionsProvider_StatusMatrix(t *testing.T) {
 	}
 }
 
-// TestGitHubActionsProvider_ArtifactsEmptyList 产物列表为空数组时回非 nil 空
-// 切片（消费方按切片语义判断）。
+// TestGitHubActionsProvider_ArtifactsEmptyList: empty artifact array returns a non-nil empty
+// slice (consumers rely on slice semantics).
 func TestGitHubActionsProvider_ArtifactsEmptyList(t *testing.T) {
 	srv := epFixedServer(t, http.StatusOK, `{"total_count":0,"artifacts":[]}`)
 	p, err := cicd.New("github-actions", cicd.Config{
@@ -557,8 +557,8 @@ func TestGitHubActionsProvider_ArtifactsEmptyList(t *testing.T) {
 
 // ---- gitlab-ci ----
 
-// TestGitlabCIProvider_TriggerWings ref 回退、variables 拼接、project 路径
-// 转义、PRIVATE-TOKEN 头、非 2xx、畸形 JSON、传输失败。
+// TestGitlabCIProvider_TriggerWings: ref fallback, variables assembly, project path
+// escaping, PRIVATE-TOKEN header, non-2xx, malformed JSON, transport failure.
 func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	state := &struct{ path, token string }{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -583,7 +583,7 @@ func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	// 纯数字 project 不转义；无 token 不带 PRIVATE-TOKEN；ref 回退 Extra
+	// numeric project is not escaped; no token means no PRIVATE-TOKEN; ref falls back to Extra
 	p, err := cicd.New("gitlab-ci", cicd.Config{
 		Endpoint: srv.URL, HTTP: srv.Client(),
 		Extra: map[string]string{"project": "7", "ref": "main"},
@@ -599,7 +599,7 @@ func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	assert.Contains(t, state.path, "variables%5BBRANCH%5D=main")
 	assert.Empty(t, state.token)
 
-	// group/repo 形态走 PathEscape 且带上 token 头
+	// group/repo form uses PathEscape and carries the token header
 	pr, err := cicd.New("gitlab-ci", cicd.Config{
 		Endpoint: srv.URL, HTTP: srv.Client(), Token: "glpat-1",
 		Extra: map[string]string{"project": "group/repo"},
@@ -612,7 +612,7 @@ func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	assert.Equal(t, "glpat-1", state.token)
 	assert.Contains(t, state.path, "/api/v4/projects/group%2Frepo/pipeline")
 
-	// ref 与默认 ref 均空 → 报错
+	// both ref and default ref empty -> error
 	noRef, err := cicd.New("gitlab-ci", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"project": "7"}, HTTP: srv.Client(),
 	})
@@ -620,15 +620,15 @@ func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	_, err = noRef.TriggerBuild(context.Background(), cicd.TriggerRequest{})
 	require.ErrorContains(t, err, "ref")
 
-	// 非 2xx
+	// non-2xx
 	_, err = p.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "boom"})
 	require.ErrorContains(t, err, "trigger http 500")
 	require.ErrorContains(t, err, "kaboom")
-	// 2xx 但响应体畸形
+	// 2xx but malformed response body
 	_, err = p.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "garbage"})
 	require.Error(t, err)
 
-	// 传输失败
+	// transport failure
 	pf, err := cicd.New("gitlab-ci", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"project": "7"}, HTTP: epFailClient(),
 	})
@@ -636,7 +636,7 @@ func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	_, err = pf.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "main"})
 	require.ErrorContains(t, err, "connection refused")
 
-	// 空格 URL → 请求构造失败
+	// URL with spaces -> request construction fails
 	pb, err := cicd.New("gitlab-ci", cicd.Config{
 		Endpoint: epBadURLEndpoint, Extra: map[string]string{"project": "7"},
 	})
@@ -645,7 +645,7 @@ func TestGitlabCIProvider_TriggerWings(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestGitlabCIProvider_StatusMatrix pipeline 状态词全矩阵 + 时间字段四形态。
+// TestGitlabCIProvider_StatusMatrix: full pipeline status-word matrix + four timestamp shapes.
 func TestGitlabCIProvider_StatusMatrix(t *testing.T) {
 	cases := []struct {
 		raw, want         string
@@ -697,8 +697,8 @@ func TestGitlabCIProvider_StatusMatrix(t *testing.T) {
 	}
 }
 
-// TestGitlabCIProvider_GetBuildWings 空 pipeline id、非 200、畸形 JSON、传输
-// 失败；ListArtifacts 同族四翼 + 非 success job 过滤。
+// TestGitlabCIProvider_GetBuildWings: empty pipeline id, non-200, malformed JSON, transport
+// failures; the same four wings for ListArtifacts + non-success job filtering.
 func TestGitlabCIProvider_GetBuildWings(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v4/projects/7/pipelines/1", func(w http.ResponseWriter, _ *http.Request) {
@@ -770,8 +770,8 @@ func TestGitlabCIProvider_GetBuildWings(t *testing.T) {
 
 // ---- jenkins ----
 
-// TestJenkinsProvider_TriggerWings job 回退、buildWithParameters、Location 重写
-// 与解析失败、无 Location、crumb 关闭、非 2xx、job 缺失、传输失败。
+// TestJenkinsProvider_TriggerWings: job fallback, buildWithParameters, Location rewrite
+// and parse failure, no Location, crumb disabled, non-2xx, missing job, transport failure.
 func TestJenkinsProvider_TriggerWings(t *testing.T) {
 	state := &struct {
 		path, crumb, user, pass string
@@ -793,11 +793,11 @@ func TestJenkinsProvider_TriggerWings(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	})
 	mux.HandleFunc("/job/locrel/build", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Location", "http://svc") // 无路径
+		w.Header().Set("Location", "http://svc") // no path
 		w.WriteHeader(http.StatusCreated)
 	})
 	mux.HandleFunc("/job/locbad/build", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Location", "http://[::1") // url.Parse 失败
+		w.Header().Set("Location", "http://[::1") // url.Parse fails
 		w.WriteHeader(http.StatusCreated)
 	})
 	mux.HandleFunc("/job/err500/build", func(w http.ResponseWriter, _ *http.Request) {
@@ -822,7 +822,7 @@ func TestJenkinsProvider_TriggerWings(t *testing.T) {
 	assert.Equal(t, "u1", state.user)
 	assert.Equal(t, "tok-1", state.pass)
 
-	// 带参数 → buildWithParameters + query 拼接 + Location 重写到真实 host
+	// with params -> buildWithParameters + query assembly + Location rewritten to real host
 	ref2, err := p.TriggerBuild(context.Background(), cicd.TriggerRequest{
 		Pipeline: "nc", Params: map[string]string{"A": "1", "B": "2"},
 	})
@@ -830,28 +830,28 @@ func TestJenkinsProvider_TriggerWings(t *testing.T) {
 	assert.Equal(t, srv.URL+"/queue/item/3/", ref2.ExternalID)
 	assert.Equal(t, "/job/nc/buildWithParameters?A=1&B=2", state.path)
 
-	// Location 无路径 → 保持原样
+	// Location without path -> left as-is
 	ref3, err := p.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "locrel"})
 	require.NoError(t, err)
 	assert.Equal(t, "http://svc", ref3.ExternalID)
 
-	// Location 不可解析 → 保持原样
+	// unparseable Location -> left as-is
 	ref4, err := p.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "locbad"})
 	require.NoError(t, err)
 	assert.Equal(t, "http://[::1", ref4.ExternalID)
 
-	// 非 2xx
+	// non-2xx
 	_, err = p.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "err500"})
 	require.ErrorContains(t, err, "trigger http 500")
 	require.ErrorContains(t, err, "broken")
 
-	// job 缺失
+	// missing job
 	noJob, err := cicd.New("jenkins", cicd.Config{Endpoint: srv.URL, HTTP: srv.Client()})
 	require.NoError(t, err)
 	_, err = noJob.TriggerBuild(context.Background(), cicd.TriggerRequest{Pipeline: "  "})
 	require.ErrorContains(t, err, "job")
 
-	// 传输失败
+	// transport failure
 	pf, err := cicd.New("jenkins", cicd.Config{
 		Endpoint: srv.URL, HTTP: epFailClient(),
 		Extra: map[string]string{"job": "j", "crumbDisabled": "true"},
@@ -860,7 +860,7 @@ func TestJenkinsProvider_TriggerWings(t *testing.T) {
 	_, err = pf.TriggerBuild(context.Background(), cicd.TriggerRequest{})
 	require.ErrorContains(t, err, "connection refused")
 
-	// 空格 URL → 请求构造失败（crumb 取不到不阻断，随后主请求构造失败）
+	// URL with spaces -> request construction fails (crumb failure is non-blocking; main request fails afterwards)
 	pb, err := cicd.New("jenkins", cicd.Config{
 		Endpoint: epBadURLEndpoint, Extra: map[string]string{"job": "j"},
 	})
@@ -869,8 +869,8 @@ func TestJenkinsProvider_TriggerWings(t *testing.T) {
 	require.Error(t, err)
 }
 
-// epModeTransport 在 crumbIssuer 请求上注入指定故障（经 X-Mode 头选路），
-// 其余请求透传。
+// epModeTransport injects a chosen fault on crumbIssuer requests (selected via the
+// X-Mode header) and passes other requests through.
 type epModeTransport struct {
 	base http.RoundTripper
 	mode string
@@ -888,8 +888,8 @@ func (t *epModeTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r2)
 }
 
-// TestJenkinsProvider_CrumbErrorWings crumb 获取失败（非 200 / 畸形 JSON /
-// 传输失败）不得阻断触发——关闭 CSRF 的实例无 crumbIssuer。
+// TestJenkinsProvider_CrumbErrorWings: crumb fetch failures (non-200 / malformed JSON /
+// transport failure) must not block triggering - CSRF-disabled instances have no crumbIssuer.
 func TestJenkinsProvider_CrumbErrorWings(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/crumbIssuer/api/json", func(w http.ResponseWriter, r *http.Request) {
@@ -927,15 +927,15 @@ func TestJenkinsProvider_CrumbErrorWings(t *testing.T) {
 	}
 }
 
-// TestJenkinsProvider_ResolveBuildWings 队列项四种结果、job#n 与纯 n 两种
-// ExternalID 形态、构建详情与 lastBuild 错误域、job 缺失、传输失败。
+// TestJenkinsProvider_ResolveBuildWings: four queue-item outcomes, job#n and plain-n
+// ExternalID shapes, build-detail and lastBuild error wings, missing job, transport failure.
 func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/queue/item/1/api/json", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"executable":null}`)) // 仍在排队
+		_, _ = w.Write([]byte(`{"executable":null}`)) // still queued
 	})
 	mux.HandleFunc("/queue/item/2/api/json", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"executable":{"number":0}}`)) // 0 号构建
+		_, _ = w.Write([]byte(`{"executable":{"number":0}}`)) // build number 0
 	})
 	mux.HandleFunc("/queue/item/3/api/json", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -969,24 +969,24 @@ func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 	require.NoError(t, err)
 	ctx := context.Background()
 
-	// 队列项仍排队 → queued，WebURL 回填队列 URL
+	// queue item still queued -> queued; WebURL backfilled from the queue URL
 	st, err := p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: srv.URL + "/queue/item/1/"})
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusQueued, st.Status)
 	assert.Equal(t, srv.URL+"/queue/item/1/", st.WebURL)
 
-	// executable.number == 0 → 同为排队态
+	// executable.number == 0 -> still queued
 	st, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: srv.URL + "/queue/item/2/"})
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusQueued, st.Status)
 
-	// 队列项错误域
+	// queue item error wings
 	_, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: srv.URL + "/queue/item/3/"})
 	require.ErrorContains(t, err, "queue http 404")
 	_, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: srv.URL + "/queue/item/4/"})
 	require.Error(t, err)
 
-	// "job#n" 形态 → 解析出构建号并规范化 ExternalID
+	// "job#n" shape -> parse the build number and normalize ExternalID
 	st, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: "j#77"})
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusCancelled, st.Status)
@@ -994,18 +994,18 @@ func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 	require.NotNil(t, st.StartedAt)
 	require.NotNil(t, st.FinishedAt)
 
-	// 纯数字形态（ref.Pipeline 缺省 → 回退 Extra["job"]）
+	// plain numeric shape (missing ref.Pipeline -> fall back to Extra["job"])
 	st, err = p.GetBuild(ctx, cicd.BuildRef{ExternalID: "77"})
 	require.NoError(t, err)
 	assert.Equal(t, "j#77", st.ExternalID)
 
-	// 构建详情错误域
+	// build-detail error wings
 	_, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: "78"})
 	require.ErrorContains(t, err, "build http 404")
 	_, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: "79"})
 	require.Error(t, err)
 
-	// 非数字 ExternalID → lastBuild（此处 503 / 畸形负载两种）
+	// non-numeric ExternalID -> lastBuild (here 503 and malformed payload)
 	_, err = p.GetBuild(ctx, cicd.BuildRef{Pipeline: "j", ExternalID: "not-a-number"})
 	require.ErrorContains(t, err, "lastBuild http 503")
 
@@ -1018,7 +1018,7 @@ func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 	_, err = pb2.ListArtifacts(ctx, cicd.BuildRef{Pipeline: "jb", ExternalID: "not-a-number"})
 	require.Error(t, err)
 
-	// job 缺失
+	// missing job
 	noJob, err := cicd.New("jenkins", cicd.Config{Endpoint: srv.URL, HTTP: srv.Client()})
 	require.NoError(t, err)
 	_, err = noJob.GetBuild(ctx, cicd.BuildRef{ExternalID: "1"})
@@ -1026,7 +1026,7 @@ func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 	_, err = noJob.ListArtifacts(ctx, cicd.BuildRef{ExternalID: "1"})
 	require.ErrorContains(t, err, "缺少 job")
 
-	// 传输失败（队列 / 构建 / lastBuild 三形态）
+	// transport failure (queue / build / lastBuild shapes)
 	pf, err := cicd.New("jenkins", cicd.Config{
 		Endpoint: srv.URL, HTTP: epFailClient(), Extra: map[string]string{"job": "j"},
 	})
@@ -1042,7 +1042,7 @@ func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 		require.ErrorContains(t, err, "connection refused")
 	}
 
-	// 空格 URL
+	// URL with spaces
 	pb, err := cicd.New("jenkins", cicd.Config{
 		Endpoint: epBadURLEndpoint, Extra: map[string]string{"job": "j"},
 	})
@@ -1051,8 +1051,8 @@ func TestJenkinsProvider_ResolveBuildWings(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestJenkinsProvider_ArtifactsBaseFallback 构建详情无 url 时按 p.base 兜底拼
-// 产物下载基址；产物列表为空时回非 nil 空切片。
+// TestJenkinsProvider_ArtifactsBaseFallback: use p.base as the artifact download base
+// when build details have no url; empty artifact list returns a non-nil empty slice.
 func TestJenkinsProvider_ArtifactsBaseFallback(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/job/nourl/5/api/json", func(w http.ResponseWriter, _ *http.Request) {
@@ -1076,7 +1076,7 @@ func TestJenkinsProvider_ArtifactsBaseFallback(t *testing.T) {
 	require.Len(t, arts, 1)
 	assert.Equal(t, srv.URL+"/job/nourl/5/artifact/out/app.tgz", arts[0].URL)
 
-	// building 且 result 为 nil → running；ExternalID 规范化为 job#n
+	// building with nil result -> running; ExternalID normalized to job#n
 	st, err := p.GetBuild(ctx, cicd.BuildRef{Pipeline: "nourl", ExternalID: "5"})
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusRunning, st.Status)

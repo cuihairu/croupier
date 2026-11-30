@@ -208,10 +208,10 @@ type Auditor interface {
 }
 
 // SchemaHistoryAt resolves the source schema version current at a source
-// position (恢复时按事务位点的 schema 校验). It is consulted only when
-// plan.RequireSchemaHistory is set; a lookup miss or unverifiable event is
-// fail-closed (reject), never silently re-mapped. The recovery wiring fills it
-// from the source connector's recorded schema history.
+// position (schema validated at the transaction's position during recovery). It is
+// consulted only when plan.RequireSchemaHistory is set; a lookup miss or
+// unverifiable event is fail-closed (reject), never silently re-mapped. The
+// recovery wiring fills it from the source connector's recorded schema history.
 type SchemaHistoryAt func(ctx context.Context, table string, pos cdc.Position) (schema.TableSchema, error)
 
 // Executor coordinates preflight, authorization, audit and journal replay.
@@ -223,8 +223,8 @@ type Executor struct {
 	Target       Applier
 	Audit        Auditor
 	Source       cdc.Capabilities
-	// SchemaHistory 时点 schema 查询（RequireSchemaHistory 计划校验用；为 nil
-	// 时要求 schema 历史的计划在重放前即拒绝——不降级为跳过）。
+	// SchemaHistory queries schema at a time point (for RequireSchemaHistory plans);
+	// when nil such plans are rejected before replay -- never downgraded to a skip.
 	SchemaHistory SchemaHistoryAt
 }
 
@@ -279,8 +279,8 @@ func (x *Executor) Execute(ctx context.Context, plan Plan) (Result, error) {
 		return result, err
 	}
 	if plan.RequireSchemaHistory && x.SchemaHistory == nil {
-		// 能力声明了 schema 历史，但重放侧没有时点查询来源：fail-closed，
-		// 不降级为跳过校验。
+		// Capabilities declare schema history, but the replay side has no time-point
+		// query source: fail-closed, never downgrade to skipping validation.
 		err := errors.New("recovery: plan requires schema history but executor has no schema history source")
 		_ = x.audit(ctx, plan, "preflight_failed", 0, nil, err)
 		return result, err
@@ -392,10 +392,11 @@ func (s *recoverySink) Apply(ctx context.Context, events []cdc.ChangeEvent) erro
 	return nil
 }
 
-// validateSchemaTimePoint 恢复时按事务时点校验 schema：RequireSchemaHistory
-// 计划对每个事件的列集按其源位点当时的 schema 版本核验（旧事件引用时点外
-// 的列→拒绝）。位置下标像（ColumnsMapped=false）、空校验面与查询失败都
-// fail-closed——不可核验的事件不静默放行。
+// validateSchemaTimePoint checks schema at a transaction's time point during
+// recovery: for RequireSchemaHistory plans, each event's columns are verified
+// against the source schema at its position (old columns outside the point -> reject).
+// Positional images, empty checks and lookup failures are all fail-closed -- no
+// unverifiable event is silently allowed.
 func (x *Executor) validateSchemaTimePoint(ctx context.Context, plan Plan, events []cdc.ChangeEvent) error {
 	if !plan.RequireSchemaHistory {
 		return nil
@@ -424,7 +425,7 @@ func (x *Executor) validateSchemaTimePoint(ctx context.Context, plan Plan, event
 	return nil
 }
 
-// eventColumnNames 行像引用的列名集合（before/after 并集）。
+// eventColumnNames returns the set of column names referenced by row images (before/after union).
 func eventColumnNames(event *cdc.ChangeEvent) []string {
 	seen := make(map[string]struct{})
 	for _, image := range []map[string]json.RawMessage{event.Before, event.After} {

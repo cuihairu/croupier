@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// lsnLessForTest 与 PG 连接器同口径的十进制位点序（长度=量级）。
+// lsnLessForTest uses the same decimal position ordering as the PG connector (length = magnitude).
 func lsnLessForTest(a, b string) bool {
 	if len(a) != len(b) {
 		return len(a) < len(b)
@@ -35,17 +35,17 @@ func TestHistoryRecordAndAt(t *testing.T) {
 		t.Fatalf("record v2: %v", err)
 	}
 
-	// 时点查询：位点前的版本归前一版；首版之前无版本（未知→found=false）。
+	// Time-point query: a position before the next version maps to the previous one; before the first version there is no version (unknown -> found=false).
 	cases := []struct {
 		pos      string
 		revision int64
 		found    bool
 	}{
-		{"50", 0, false},  // 早于首版：无版本（不猜）
-		{"100", 1, true},  // 恰在 v1 生效点
-		{"499", 1, true},  // v2 之前
-		{"500", 2, true},  // 恰在 v2 生效点
-		{"9999", 2, true}, // 之后
+		{"50", 0, false},  // Before v1: no version (no guessing)
+		{"100", 1, true},  // Exactly at v1 effective point
+		{"499", 1, true},  // Before v2
+		{"500", 2, true},  // Exactly at v2 effective point
+		{"9999", 2, true}, // After both
 	}
 	for _, c := range cases {
 		ts, rev, found := h.At("game.items", c.pos)
@@ -56,7 +56,7 @@ func TestHistoryRecordAndAt(t *testing.T) {
 			t.Fatalf("At(%q) schema missing key column", c.pos)
 		}
 	}
-	// v2 时点含新列，v1 时点不含——列集按时点区分。
+	// The v2 time point has the new column; v1 does not -- column sets are distinguished by time point.
 	tsV2, _, _ := h.At("game.items", "500")
 	if !tsV2.HasColumn("gold") {
 		t.Fatal("v2 schema missing new column gold")
@@ -73,7 +73,7 @@ func TestHistoryRecordIdempotentReplay(t *testing.T) {
 	if err := h.Record("game.items", 1, "100", v1); err != nil {
 		t.Fatalf("first: %v", err)
 	}
-	// 重连后同版本同位点同结构重发：幂等吸收。
+	// Re-sending the same version, position, and schema after reconnect: absorbed idempotently.
 	if err := h.Record("game.items", 1, "100", v1); err != nil {
 		t.Fatalf("replay same version: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestHistoryRecordRejectsBadInput(t *testing.T) {
 			t.Fatalf("%s: err = %v, want containing %q", c.name, err, c.wantIn)
 		}
 	}
-	// 拒绝后历史不被污染。
+	// Rejected records must not pollute the history.
 	if got := len(h.Versions("game.items")); got != 1 {
 		t.Fatalf("versions after rejects = %d, want 1", got)
 	}
@@ -130,20 +130,20 @@ func TestHistoryUnknownTable(t *testing.T) {
 
 func TestValidateColumnsTimePointCheck(t *testing.T) {
 	old := testSchema("game", "items", "id", "name")
-	// 旧事件列集 ⊆ 旧 schema：通过（旧事件按事务时点校验）。
+	// Old event column set is a subset of the old schema: passes (old events are validated at their transaction time point).
 	if err := ValidateColumns(old, []string{"id", "name"}); err != nil {
 		t.Fatalf("old event under old schema: %v", err)
 	}
-	// 部分列（副本身份旧像）合法。
+	// A partial column set (replica identity old image) is legal.
 	if err := ValidateColumns(old, []string{"id"}); err != nil {
 		t.Fatalf("partial image: %v", err)
 	}
-	// 引用时点尚不存在的新列（gold 由后续 DDL 加入）：拒绝——不静默重映射。
+	// Referencing a new column that does not exist at the time point (gold is added by a later DDL): reject -- no silent remapping.
 	err := ValidateColumns(old, []string{"id", "gold"})
 	if err == nil || !strings.Contains(err.Error(), "gold") {
 		t.Fatalf("future column err = %v, want naming gold", err)
 	}
-	// 空列集拒绝（无可校验面）。
+	// An empty column set is rejected (nothing to validate).
 	if err := ValidateColumns(old, nil); err == nil {
 		t.Fatal("empty columns must be rejected")
 	}
@@ -164,7 +164,7 @@ func TestHistoryValidateAndClone(t *testing.T) {
 	if _, _, found := cp.At("a.t", "15"); !found {
 		t.Fatal("clone lost versions")
 	}
-	// clone 后续记录不影响原历史（深隔离）。
+	// Later records on the clone do not affect the original history (deep isolation).
 	if err := cp.Record("b.u", 1, "10", testSchema("b", "u", "id")); err != nil {
 		t.Fatal(err)
 	}

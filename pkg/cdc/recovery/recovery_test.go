@@ -184,8 +184,8 @@ func (a *memoryAudit) Append(_ context.Context, record AuditRecord) error {
 	return nil
 }
 
-// 恢复时按事务时点校验 schema（RequireSchemaHistory）：旧事件列集按其源位点
-// 当时的 schema 版本核验——引用时点外列→拒绝（旧事件恢复拒绝路径）。
+// During recovery, validate schema against the transaction time point (RequireSchemaHistory): old event column sets
+// are checked against the schema version at their source position—columns outside the time point are rejected.
 func TestExecuteSchemaHistoryTimePointValidation(t *testing.T) {
 	histSchema := func(columns ...string) schema.TableSchema {
 		ts := schema.TableSchema{Database: "db", Table: "items"}
@@ -199,7 +199,7 @@ func TestExecuteSchemaHistoryTimePointValidation(t *testing.T) {
 		x, target, _ := setupExecutor(t, nil)
 		x.Source.SchemaHistory = true
 		x.SchemaHistory = func(_ context.Context, table string, pos cdc.Position) (schema.TableSchema, error) {
-			return histSchema("id"), nil // 事件携带 id → 存在
+			return histSchema("id"), nil // event carries id -> exists
 		}
 		plan := validPlan(ModeDryRun)
 		plan.RequireSchemaHistory = true
@@ -215,7 +215,7 @@ func TestExecuteSchemaHistoryTimePointValidation(t *testing.T) {
 	t.Run("reject old event referencing column outside its time-point schema", func(t *testing.T) {
 		x, target, _ := setupExecutor(t, nil)
 		x.Source.SchemaHistory = true
-		// 事件携带 id；时点 schema 无 id（该列 DDL 后已不存在）→ 拒绝。
+		// Event carries id; the time-point schema has no id (the column no longer exists after the DDL) -> reject.
 		x.SchemaHistory = func(_ context.Context, table string, pos cdc.Position) (schema.TableSchema, error) {
 			return histSchema("name"), nil
 		}
@@ -234,7 +234,7 @@ func TestExecuteSchemaHistoryTimePointValidation(t *testing.T) {
 	t.Run("fail closed when executor has no schema history source", func(t *testing.T) {
 		x, target, _ := setupExecutor(t, nil)
 		x.Source.SchemaHistory = true
-		x.SchemaHistory = nil // 接线缺失
+		x.SchemaHistory = nil // wiring missing
 		plan := validPlan(ModeApply)
 		plan.RequireSchemaHistory = true
 		plan.Snapshot.SchemaVersions = map[string]int64{"db.items": 1}
@@ -252,7 +252,7 @@ func TestExecuteSchemaHistoryTimePointValidation(t *testing.T) {
 		plan := validPlan(ModeApply)
 		plan.RequireSchemaHistory = true
 		plan.Snapshot.SchemaVersions = map[string]int64{"db.items": 1}
-		_, err := x.Execute(context.Background(), plan) // x.Source.SchemaHistory 默认 false
+		_, err := x.Execute(context.Background(), plan) // x.Source.SchemaHistory defaults to false
 		if err == nil || !strings.Contains(err.Error(), "does not provide schema history") {
 			t.Fatalf("execute err = %v, want capability rejection", err)
 		}
@@ -262,7 +262,7 @@ func TestExecuteSchemaHistoryTimePointValidation(t *testing.T) {
 	})
 }
 
-// 位置下标像（ColumnsMapped=false）不可按列名 schema 校验：fail-closed。
+// Positional images (ColumnsMapped=false) cannot be validated against a column-name schema: fail-closed.
 func TestExecuteSchemaHistoryRejectsPositionalImages(t *testing.T) {
 	log, err := journal.Open(filepath.Join(t.TempDir(), "events.jsonl"))
 	if err != nil {

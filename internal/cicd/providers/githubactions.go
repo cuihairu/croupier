@@ -14,20 +14,20 @@ import (
 	"github.com/cuihairu/croupier/internal/cicd"
 )
 
-// githubActionsProvider 对接 GitHub Actions（REST，Bearer PAT）。
+// githubActionsProvider connects to GitHub Actions (REST, Bearer PAT).
 //
-// Extra 键：
-//   - repo：owner/name（必填）
-//   - workflow：workflow 文件名（如 build.yml）或数字 ID（Trigger 未指定
-//     Pipeline 时回退）
-//   - ref：默认分支/tag（缺省 main）
+// Extra keys:
+//   - repo: owner/name (required)
+//   - workflow: workflow file name (e.g. build.yml) or numeric ID (fallback when
+//     Trigger does not specify a Pipeline)
+//   - ref: default branch/tag (defaults to main)
 //
-// 触发走 workflow dispatch（返回 204 无 run id）→ GetBuild 以空 ExternalID
-// 查询时取该 workflow+ref 最近一次 run 并回填 ExternalID（v1 边界：触发后
-// 立即查询存在竞态，webhook 回写为主通道）。状态映射：queued/requested/
-// waiting/pending→queued；in_progress→running；completed 按 conclusion
-// success→success / failure/timed_out/startup_failure→failed /
-// cancelled→cancelled；其余→unknown。
+// Trigger uses workflow dispatch (returns 204, no run id) -> GetBuild with an empty
+// ExternalID takes the most recent run for that workflow+ref and backfills ExternalID
+// (v1 boundary: an immediate query after trigger races; webhook write-back is primary).
+// Status mapping: queued/requested/waiting/pending -> queued; in_progress -> running;
+// completed by conclusion: success -> success / failure/timed_out/startup_failure -> failed /
+// cancelled -> cancelled; everything else -> unknown.
 type githubActionsProvider struct {
 	base     string
 	token    string
@@ -183,7 +183,7 @@ func (p *githubActionsProvider) GetBuild(ctx context.Context, ref cicd.BuildRef)
 		}
 		return p.statusFromRun(workflow, &r), nil
 	}
-	// 空 ExternalID：取 workflow+ref 最近一次 run
+	// Empty ExternalID: take the most recent run for workflow+ref
 	if strings.TrimSpace(workflow) == "" {
 		return nil, errors.New("github-actions: 缺少 workflow")
 	}

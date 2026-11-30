@@ -38,7 +38,7 @@ func TestGitlabCIProvider_TriggerStatusArtifacts(t *testing.T) {
 			{"id": 2, "name": "deploy", "status": "failed", "stage": "deploy"},
 		})
 	})
-	// 路径形态 project（group/repo）转义
+	// Path form project (group/repo) escaping
 	mux.HandleFunc("/api/v4/projects/group%2Frepo/pipelines/901", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": 901, "status": "canceled"})
 	})
@@ -68,7 +68,7 @@ func TestGitlabCIProvider_TriggerStatusArtifacts(t *testing.T) {
 	assert.Equal(t, "build", arts[0].Name)
 	assert.True(t, strings.HasSuffix(arts[0].URL, "/jobs/1/artifacts"))
 
-	// group/repo 路径形态
+	// group/repo path form
 	p2, err := cicd.New("gitlab-ci", cicd.Config{
 		Endpoint: srv.URL, Extra: map[string]string{"project": "group/repo"}, HTTP: srv.Client(),
 	})
@@ -145,13 +145,13 @@ func TestGitHubActionsProvider_DispatchAndRuns(t *testing.T) {
 	assert.Equal(t, "main", state.dispatchRef)
 	assert.Empty(t, ref.ExternalID, "dispatch 不返回 run id")
 
-	// 空 ExternalID → 最近 run
+	// Empty ExternalID -> latest run
 	st, err := p.GetBuild(context.Background(), *ref)
 	require.NoError(t, err)
 	assert.Equal(t, "66", st.ExternalID)
 	assert.Equal(t, cicd.StatusRunning, st.Status)
 
-	// 带 run id → completed+success
+	// With run id -> completed+success
 	st2, err := p.GetBuild(context.Background(), cicd.BuildRef{Pipeline: "build.yml", ExternalID: "55"})
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusSuccess, st2.Status)
@@ -212,7 +212,7 @@ func TestGenericProvider_TriggerStatus(t *testing.T) {
 	assert.Equal(t, "http://ci/artifacts/77.zip", st.ArtifactURL)
 	assert.Equal(t, "sha256:abc", st.ArtifactChecksum)
 
-	// 未知状态 → unknown
+	// Unknown status -> unknown
 	mux.HandleFunc("/ci/status/build-88", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"weird"}`))
 	})

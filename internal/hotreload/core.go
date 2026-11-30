@@ -16,28 +16,28 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// HotReloader Croupier热更新核心接口
+// HotReloader is the core Croupier hot reload interface
 type HotReloader interface {
-	// 注册热更新处理器
+	// Register a hot reload handler
 	RegisterHandler(pattern string, handler ReloadHandler) error
 
-	// 启动文件监听
+	// Start watching files
 	StartWatching(ctx context.Context) error
 
-	// 手动触发重载
+	// Trigger a reload manually
 	Reload(path string) error
 
-	// 获取当前版本信息
+	// Get current version information
 	GetVersion() *VersionInfo
 
-	// 停止热更新
+	// Stop hot reloading
 	Stop() error
 }
 
-// ReloadHandler 热更新回调函数
+// ReloadHandler is a hot reload callback
 type ReloadHandler func(ctx context.Context, event ReloadEvent) error
 
-// ReloadEvent 热更新事件
+// ReloadEvent describes a hot reload event
 type ReloadEvent struct {
 	Type      ReloadType             `json:"type"`
 	Path      string                 `json:"path"`
@@ -47,7 +47,7 @@ type ReloadEvent struct {
 	Metadata  map[string]interface{} `json:"metadata,omitempty"`
 }
 
-// ReloadType 热更新类型
+// ReloadType is a hot reload type
 type ReloadType string
 
 const (
@@ -58,35 +58,35 @@ const (
 	ReloadTypeFunction ReloadType = "function"
 )
 
-// VersionInfo 版本信息
+// VersionInfo holds version information
 type VersionInfo struct {
 	Version   string            `json:"version"`
 	BuildTime time.Time         `json:"buildTime"`
 	Files     map[string]string `json:"files"` // path -> hash
 }
 
-// Config 热更新配置
+// Config is the hot reload configuration
 type Config struct {
-	// 基础配置
-	ServerURL   string `json:"serverUrl"`   // Croupier服务器地址
-	GameID      string `json:"gameId"`      // 游戏ID
-	Environment string `json:"environment"` // 环境：dev/test/prod
+	// Basic settings
+	ServerURL   string `json:"serverUrl"`   // Croupier server address
+	GameID      string `json:"gameId"`      // Game ID
+	Environment string `json:"environment"` // Environment: dev/test/prod
 
-	// 监听配置
-	WatchDirs      []string `json:"watchDirs"`      // 监听目录
-	WatchExts      []string `json:"watchExts"`      // 监听扩展名
-	IgnorePatterns []string `json:"ignorePatterns"` // 忽略模式
+	// Watch settings
+	WatchDirs      []string `json:"watchDirs"`      // Directories to watch
+	WatchExts      []string `json:"watchExts"`      // File extensions to watch
+	IgnorePatterns []string `json:"ignorePatterns"` // Ignore patterns
 
-	// 行为配置
-	PollInterval  time.Duration `json:"pollInterval"`  // 轮询间隔
-	DebounceTime  time.Duration `json:"debounceTime"`  // 防抖时间
-	MaxRetries    int           `json:"maxRetries"`    // 最大重试次数
-	EnableRemote  bool          `json:"enableRemote"`  // 启用远程更新
-	AutoReload    bool          `json:"autoReload"`    // 自动重载
-	BackupEnabled bool          `json:"backupEnabled"` // 启用备份
+	// Behavior settings
+	PollInterval  time.Duration `json:"pollInterval"`  // Polling interval
+	DebounceTime  time.Duration `json:"debounceTime"`  // Debounce time
+	MaxRetries    int           `json:"maxRetries"`    // Maximum retry count
+	EnableRemote  bool          `json:"enableRemote"`  // Enable remote updates
+	AutoReload    bool          `json:"autoReload"`    // Automatic reload
+	BackupEnabled bool          `json:"backupEnabled"` // Enable backups
 }
 
-// DefaultConfig 默认配置
+// DefaultConfig returns the default configuration
 func DefaultConfig() *Config {
 	return &Config{
 		Environment:    "development",
@@ -102,7 +102,7 @@ func DefaultConfig() *Config {
 	}
 }
 
-// croupierHotReloader Croupier热更新实现
+// croupierHotReloader is the Croupier hot reload implementation
 type croupierHotReloader struct {
 	config   *Config
 	logger   *slog.Logger
@@ -111,13 +111,13 @@ type croupierHotReloader struct {
 	plugins  map[string]*plugin.Plugin
 	version  *VersionInfo
 
-	// 运行时状态
+	// Runtime state
 	running    bool
 	stopChan   chan struct{}
 	debouncers map[string]*time.Timer
 	mutex      sync.RWMutex
 
-	// 远程同步
+	// Remote sync
 	httpClient *http.Client
 }
 
@@ -126,7 +126,7 @@ type croupierHotReloader struct {
 // based fault injection is environment-sensitive and flaky on CI runners).
 var newWatcher = fsnotify.NewWatcher
 
-// NewHotReloader 创建热更新实例
+// NewHotReloader creates a hot reload instance
 func NewHotReloader(config *Config, logger *slog.Logger) (HotReloader, error) {
 	if config == nil {
 		config = DefaultConfig()
@@ -148,7 +148,7 @@ func NewHotReloader(config *Config, logger *slog.Logger) (HotReloader, error) {
 		httpClient: &http.Client{Timeout: 10 * time.Second},
 	}
 
-	// 初始化版本信息
+	// Initialize version information
 	hr.version = &VersionInfo{
 		Version:   "1.0.0",
 		BuildTime: time.Now(),
@@ -158,7 +158,7 @@ func NewHotReloader(config *Config, logger *slog.Logger) (HotReloader, error) {
 	return hr, nil
 }
 
-// RegisterHandler 注册处理器
+// RegisterHandler registers a handler
 func (hr *croupierHotReloader) RegisterHandler(pattern string, handler ReloadHandler) error {
 	hr.mutex.Lock()
 	defer hr.mutex.Unlock()
@@ -168,7 +168,7 @@ func (hr *croupierHotReloader) RegisterHandler(pattern string, handler ReloadHan
 	return nil
 }
 
-// StartWatching 开始监听
+// StartWatching starts watching files
 func (hr *croupierHotReloader) StartWatching(ctx context.Context) error {
 	hr.mutex.Lock()
 	if hr.running {
@@ -178,17 +178,17 @@ func (hr *croupierHotReloader) StartWatching(ctx context.Context) error {
 	hr.running = true
 	hr.mutex.Unlock()
 
-	// 添加监听目录
+	// Add watched directories
 	for _, dir := range hr.config.WatchDirs {
 		if err := hr.addWatchDir(dir); err != nil {
 			hr.logger.Error("Failed to add watch dir", "dir", dir, "error", err)
 		}
 	}
 
-	// 启动监听协程
+	// Start the watching goroutine
 	go hr.watchLoop(ctx)
 
-	// 启动远程同步（如果启用）
+	// Start remote sync (if enabled)
 	if hr.config.EnableRemote {
 		go hr.remoteSyncLoop(ctx)
 	}
@@ -200,7 +200,7 @@ func (hr *croupierHotReloader) StartWatching(ctx context.Context) error {
 	return nil
 }
 
-// addWatchDir 添加监听目录
+// addWatchDir adds a watched directory
 func (hr *croupierHotReloader) addWatchDir(dir string) error {
 	return filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -214,7 +214,7 @@ func (hr *croupierHotReloader) addWatchDir(dir string) error {
 	})
 }
 
-// watchLoop 监听循环
+// watchLoop runs the watch loop
 func (hr *croupierHotReloader) watchLoop(ctx context.Context) {
 	for {
 		select {
@@ -236,16 +236,16 @@ func (hr *croupierHotReloader) watchLoop(ctx context.Context) {
 	}
 }
 
-// handleFileEvent 处理文件事件
+// handleFileEvent handles a file event
 func (hr *croupierHotReloader) handleFileEvent(ctx context.Context, event fsnotify.Event) {
-	// 过滤不需要的事件
+	// Filter out unneeded events
 	if !hr.shouldHandleFile(event.Name) {
 		return
 	}
 
 	hr.logger.Debug("File event", "event", event.Op.String(), "file", event.Name)
 
-	// 防抖处理
+	// Debounce handling
 	hr.debounceReload(ctx, event.Name, func() {
 		if err := hr.reloadFile(ctx, event.Name); err != nil {
 			hr.logger.Error("Failed to reload file", "file", event.Name, "error", err)
@@ -253,27 +253,27 @@ func (hr *croupierHotReloader) handleFileEvent(ctx context.Context, event fsnoti
 	})
 }
 
-// debounceReload 防抖重载
+// debounceReload debounces a reload
 func (hr *croupierHotReloader) debounceReload(ctx context.Context, path string, reloadFunc func()) {
 	hr.mutex.Lock()
 	defer hr.mutex.Unlock()
 
-	// 取消之前的定时器
+	// Cancel the previous timer
 	if timer, exists := hr.debouncers[path]; exists {
 		timer.Stop()
 	}
 
-	// 创建新的定时器
+	// Create a new timer
 	hr.debouncers[path] = time.AfterFunc(hr.config.DebounceTime, reloadFunc)
 }
 
-// shouldHandleFile 判断是否需要处理文件
+// shouldHandleFile reports whether a file needs handling
 func (hr *croupierHotReloader) shouldHandleFile(path string) bool {
-	// 检查扩展名
+	// Check the extension
 	ext := filepath.Ext(path)
 	for _, allowedExt := range hr.config.WatchExts {
 		if ext == allowedExt {
-			// 检查是否在忽略列表中
+			// Check whether it matches an ignore pattern
 			for _, pattern := range hr.config.IgnorePatterns {
 				if matched, _ := filepath.Match(pattern, filepath.Base(path)); matched {
 					return false
@@ -285,15 +285,15 @@ func (hr *croupierHotReloader) shouldHandleFile(path string) bool {
 	return false
 }
 
-// reloadFile 重载文件
+// reloadFile reloads a file
 func (hr *croupierHotReloader) reloadFile(ctx context.Context, path string) error {
-	// 读取文件内容
+	// Read the file content
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("failed to read file: %w", err)
 	}
 
-	// 创建重载事件
+	// Create a reload event
 	reloadEvent := ReloadEvent{
 		Type:      hr.detectReloadType(path),
 		Path:      path,
@@ -306,18 +306,18 @@ func (hr *croupierHotReloader) reloadFile(ctx context.Context, path string) erro
 		},
 	}
 
-	// 备份原文件（如果启用）
+	// Back up the original file (if enabled)
 	if hr.config.BackupEnabled {
 		if err := hr.backupFile(path); err != nil {
 			hr.logger.Warn("Failed to backup file", "file", path, "error", err)
 		}
 	}
 
-	// 调用匹配的处理器
+	// Call matching handlers
 	return hr.callHandlers(ctx, reloadEvent)
 }
 
-// detectReloadType 检测重载类型
+// detectReloadType detects the reload type
 func (hr *croupierHotReloader) detectReloadType(path string) ReloadType {
 	ext := filepath.Ext(path)
 	base := filepath.Base(path)
@@ -336,15 +336,15 @@ func (hr *croupierHotReloader) detectReloadType(path string) ReloadType {
 	}
 }
 
-// generateVersion 生成版本号
+// generateVersion generates a version string
 func (hr *croupierHotReloader) generateVersion(path string, content []byte) string {
-	// 简单的基于时间戳和内容哈希的版本号
-	hash := fmt.Sprintf("%x", len(content)) // 简化的哈希
+	// Simple version based on timestamp and content hash
+	hash := fmt.Sprintf("%x", len(content)) // Simplified hash
 	timestamp := time.Now().Format("20060102150405")
 	return fmt.Sprintf("%s_%s", timestamp, hash)
 }
 
-// backupFile 备份文件
+// backupFile backs up a file
 func (hr *croupierHotReloader) backupFile(path string) error {
 	backupDir := "./backups/hotreload"
 	if err := os.MkdirAll(backupDir, 0755); err != nil {
@@ -363,7 +363,7 @@ func (hr *croupierHotReloader) backupFile(path string) error {
 	return os.WriteFile(backupPath, content, 0644)
 }
 
-// callHandlers 调用处理器
+// callHandlers calls matching handlers
 func (hr *croupierHotReloader) callHandlers(ctx context.Context, event ReloadEvent) error {
 	hr.mutex.RLock()
 	defer hr.mutex.RUnlock()
@@ -371,7 +371,7 @@ func (hr *croupierHotReloader) callHandlers(ctx context.Context, event ReloadEve
 	var lastError error
 	handlerCalled := false
 
-	// 查找匹配的处理器
+	// Find matching handlers
 	for pattern, handler := range hr.handlers {
 		matched, err := filepath.Match(pattern, event.Path)
 		if err != nil {
@@ -399,18 +399,18 @@ func (hr *croupierHotReloader) callHandlers(ctx context.Context, event ReloadEve
 	return lastError
 }
 
-// Reload 手动触发重载
+// Reload triggers a reload manually
 func (hr *croupierHotReloader) Reload(path string) error {
 	ctx := context.Background()
 	return hr.reloadFile(ctx, path)
 }
 
-// GetVersion 获取版本信息
+// GetVersion returns version information
 func (hr *croupierHotReloader) GetVersion() *VersionInfo {
 	hr.mutex.RLock()
 	defer hr.mutex.RUnlock()
 
-	// 深拷贝避免并发问题
+	// Deep copy to avoid concurrency issues
 	version := &VersionInfo{
 		Version:   hr.version.Version,
 		BuildTime: hr.version.BuildTime,
@@ -424,7 +424,7 @@ func (hr *croupierHotReloader) GetVersion() *VersionInfo {
 	return version
 }
 
-// remoteSyncLoop 远程同步循环
+// remoteSyncLoop runs the remote sync loop
 func (hr *croupierHotReloader) remoteSyncLoop(ctx context.Context) {
 	ticker := time.NewTicker(hr.config.PollInterval)
 	defer ticker.Stop()
@@ -443,10 +443,10 @@ func (hr *croupierHotReloader) remoteSyncLoop(ctx context.Context) {
 	}
 }
 
-// checkRemoteUpdates 检查远程更新
+// checkRemoteUpdates checks for remote updates
 func (hr *croupierHotReloader) checkRemoteUpdates(ctx context.Context) error {
 	if hr.config.ServerURL == "" || hr.config.GameID == "" {
-		return nil // 未配置远程服务器
+		return nil // No remote server configured
 	}
 
 	url := fmt.Sprintf("%s/api/hotreload/version?game_id=%s&env=%s",
@@ -467,32 +467,32 @@ func (hr *croupierHotReloader) checkRemoteUpdates(ctx context.Context) error {
 		return err
 	}
 
-	// 比较版本并处理更新
+	// Compare versions and handle updates
 	return hr.handleRemoteUpdate(ctx, &remoteVersion)
 }
 
-// handleRemoteUpdate 处理远程更新
+// handleRemoteUpdate handles a remote update
 func (hr *croupierHotReloader) handleRemoteUpdate(ctx context.Context, remoteVersion *VersionInfo) error {
-	// 简化实现：比较版本号
+	// Simplified implementation: compare version strings
 	if remoteVersion.Version != hr.version.Version {
 		hr.logger.Info("Remote version differs",
 			"local", hr.version.Version,
 			"remote", remoteVersion.Version)
 
-		// 这里可以实现具体的更新逻辑
-		// 例如：下载新文件、触发重载等
+		// Concrete update logic can be implemented here
+		// For example: download new files, trigger reloads, etc.
 		return hr.downloadAndApplyUpdates(ctx, remoteVersion)
 	}
 
 	return nil
 }
 
-// downloadAndApplyUpdates 下载并应用更新
+// downloadAndApplyUpdates downloads and applies updates
 func (hr *croupierHotReloader) downloadAndApplyUpdates(ctx context.Context, version *VersionInfo) error {
-	// 实现具体的下载和应用逻辑
+	// Implement the concrete download and apply logic
 	hr.logger.Info("Applying remote updates", "version", version.Version)
 
-	// 更新本地版本信息
+	// Update local version information
 	hr.mutex.Lock()
 	hr.version = version
 	hr.mutex.Unlock()
@@ -500,14 +500,14 @@ func (hr *croupierHotReloader) downloadAndApplyUpdates(ctx context.Context, vers
 	return nil
 }
 
-// Stop 停止热更新
+// Stop stops hot reloading
 func (hr *croupierHotReloader) Stop() error {
 	hr.mutex.Lock()
 	defer hr.mutex.Unlock()
 
-	// 审核发现：未启动的 reloader 也必须释放 fsnotify watcher。此前
-	// !running 直接返回，NewHotReloader→defer Stop 的测试路径每次泄漏一个
-	// inotify 实例；达到系统 max_user_instances 后后续测试报 too many open files。
+	// Review finding: even a reloader that was never started must release its fsnotify
+	// watcher. Previously !running returned early, leaking one inotify instance per
+	// NewHotReloader -> defer Stop test path until max_user_instances caused too many open files.
 	if !hr.running {
 		if hr.watcher != nil {
 			_ = hr.watcher.Close()
@@ -518,12 +518,12 @@ func (hr *croupierHotReloader) Stop() error {
 	hr.running = false
 	close(hr.stopChan)
 
-	// 取消所有防抖定时器
+	// Cancel all debounce timers
 	for _, timer := range hr.debouncers {
 		timer.Stop()
 	}
 
-	// 关闭文件监听器
+	// Close the file watcher
 	if hr.watcher != nil {
 		_ = hr.watcher.Close()
 	}
@@ -532,11 +532,11 @@ func (hr *croupierHotReloader) Stop() error {
 	return nil
 }
 
-// === 便捷的全局实例 ===
+// === Convenient global instance ===
 
 var globalHotReloader HotReloader
 
-// InitGlobal 初始化全局热更新实例
+// InitGlobal initializes the global hot reload instance
 func InitGlobal(config *Config, logger *slog.Logger) error {
 	hr, err := NewHotReloader(config, logger)
 	if err != nil {
@@ -546,7 +546,7 @@ func InitGlobal(config *Config, logger *slog.Logger) error {
 	return nil
 }
 
-// RegisterGlobalHandler 注册全局处理器
+// RegisterGlobalHandler registers a global handler
 func RegisterGlobalHandler(pattern string, handler ReloadHandler) error {
 	if globalHotReloader == nil {
 		return fmt.Errorf("global hot reloader not initialized")
@@ -554,7 +554,7 @@ func RegisterGlobalHandler(pattern string, handler ReloadHandler) error {
 	return globalHotReloader.RegisterHandler(pattern, handler)
 }
 
-// StartGlobalWatching 开始全局监听
+// StartGlobalWatching starts global watching
 func StartGlobalWatching(ctx context.Context) error {
 	if globalHotReloader == nil {
 		return fmt.Errorf("global hot reloader not initialized")
@@ -562,7 +562,7 @@ func StartGlobalWatching(ctx context.Context) error {
 	return globalHotReloader.StartWatching(ctx)
 }
 
-// StopGlobal 停止全局热更新
+// StopGlobal stops global hot reloading
 func StopGlobal() error {
 	if globalHotReloader != nil {
 		return globalHotReloader.Stop()

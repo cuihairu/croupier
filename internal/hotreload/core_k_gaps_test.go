@@ -1,8 +1,8 @@
 package hotreload
 
-// core_k_gaps_test.go 补齐 watchLoop 中 watcher.Errors 事件分支：
-// fsnotify 的 Errors 是导出 channel，测试直接注入错误事件，
-// 驱动 watchLoop 走到“File watcher error”日志路径。
+// core_k_gaps_test.go fills in the watcher.Errors event branch in watchLoop:
+// fsnotify's Errors is an exported channel, so the test injects an error event directly,
+// driving watchLoop down the "File watcher error" logging path.
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func TestWatchLoopLogsWatcherError_K(t *testing.T) {
 		close(done)
 	}()
 
-	// Errors channel 无缓冲；watchLoop 阻塞在 select 上会立即接收。
+	// The Errors channel is unbuffered; watchLoop blocked on select receives immediately.
 	go func() {
 		hr.watcher.Errors <- errors.New("injected watcher error k")
 	}()

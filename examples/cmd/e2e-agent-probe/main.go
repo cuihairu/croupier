@@ -36,16 +36,16 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// exit 是 os.Exit 的测试注入点：main 只经由它退出，测试替换后可直接调用
-// main 断言退出码而不终止测试进程；生产路径等价于 os.Exit(code)。
+// exit is the test injection point for os.Exit: main only exits through it, so tests
+// can replace it and assert codes without ending the process; in production it is os.Exit(code).
 var exit = os.Exit
 
 func main() {
 	exit(runMain(os.Args[0], os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// runMain 解析 flag 并执行探针，返回进程退出码：
-// 0=成功，1=运行期失败（诊断已写 stderr），2=flag 解析错误（-h 为 0）。
+// runMain parses flags, runs the probe and returns the process exit code:
+// 0=success, 1=runtime failure (diagnostic written to stderr), 2=flag parse error (-h is 0).
 func runMain(prog string, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(prog, flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -193,8 +193,8 @@ func runMain(prog string, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// serveLoop 是 serve 模式的等待循环：serve-duration 到期、exit-after-tasks
-// 达成或会话提前结束时退出。返回非 nil 表示 mux 会话异常结束（调用方 fail）。
+// serveLoop is the serve-mode wait loop: it exits on serve-duration expiry,
+// exit-after-tasks reached or early session end; non-nil means mux failure (caller fails).
 func serveLoop(handler *probeHandler, taskCh <-chan struct{}, runErrCh <-chan error, exitAfterTasks int, serveDuration time.Duration) error {
 	deadline := time.NewTimer(serveDuration)
 	defer deadline.Stop()
@@ -250,7 +250,7 @@ type probeHandler struct {
 	inflight       sync.WaitGroup
 	onTask         func()
 	logger         *slog.Logger
-	// send 是 TaskEvent 上行通道：生产实现为 mux.Send，测试注入记录器。
+	// send is the upstream TaskEvent channel: mux.Send in production, injected recorder in tests.
 	send func(ctx context.Context, msgID uint32, body []byte) error
 }
 
@@ -327,9 +327,9 @@ func (h *probeHandler) runMockTask(taskID string) {
 
 	h.sendEvent(taskID, "started", "mock task started", 0, nil)
 	if h.hang {
-		// ARCH-018 卡死 fixture：started 后永不发 progress/completed，会话
-		// 保持存活（服务端读超时仅 continue、不关连接），无断连收割，只等
-		// 取消/停机；服务端 D3 看门狗将其收割为 timed_out。
+		// ARCH-018 hang fixture: never sends progress/completed after started; the session
+		// stays alive (server read timeout only continues, does not close), no disconnect reaping -
+		// only cancellation/shutdown; server D3 watchdog reaps it as timed_out.
 		<-ctx.Done()
 		return
 	}
@@ -342,7 +342,7 @@ func (h *probeHandler) runMockTask(taskID string) {
 			return
 		case <-time.After(step):
 		}
-		// 步长固定 20、从 0 起：progress 恰好停在 100，原 `>100` clamp 为死代码。
+		// Step is fixed at 20 from 0: progress lands exactly on 100; the old `>100` clamp is dead code.
 		progress += 20
 		h.sendEvent(taskID, "progress", "", int32(progress), nil)
 	}
@@ -378,7 +378,7 @@ func (h *probeHandler) waitIdle(ctx context.Context) {
 	}
 }
 
-// fail 打印诊断并返回退出码 1；真正的进程出口由 main 的 exit 执行。
+// fail prints a diagnostic and returns exit code 1; main's exit performs the real process exit.
 func fail(stderr io.Writer, format string, args ...any) int {
 	fmt.Fprintf(stderr, "e2e-agent-probe: FAIL — "+format+"\n", args...)
 	return 1

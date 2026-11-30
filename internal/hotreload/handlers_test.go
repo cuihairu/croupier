@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// mockScriptInterpreter 模拟脚本解释器
+// mockScriptInterpreter is a mock script interpreter
 type mockScriptInterpreter struct{}
 
 func (m *mockScriptInterpreter) Execute(script []byte, context map[string]interface{}) (interface{}, error) {
@@ -18,7 +18,7 @@ func (m *mockScriptInterpreter) Validate(script []byte) error {
 	return nil
 }
 
-// TestNewGoPluginHandler 测试创建 Go 插件处理器
+// TestNewGoPluginHandler tests creation of a Go plugin handler
 func TestNewGoPluginHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewGoPluginHandler(logger)
@@ -36,7 +36,7 @@ func TestNewGoPluginHandler(t *testing.T) {
 	}
 }
 
-// TestGoPluginHandler_GetPlugin_NonExistent 测试获取不存在的插件
+// TestGoPluginHandler_GetPlugin_NonExistent tests fetching a non-existent plugin
 func TestGoPluginHandler_GetPlugin_NonExistent(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewGoPluginHandler(logger)
@@ -51,14 +51,14 @@ func TestGoPluginHandler_GetPlugin_NonExistent(t *testing.T) {
 	}
 }
 
-// TestGoPluginHandler_Handle_IgnoreNonPlugin 测试忽略非插件文件
+// TestGoPluginHandler_Handle_IgnoreNonPlugin tests ignoring non-plugin files
 func TestGoPluginHandler_Handle_IgnoreNonPlugin(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewGoPluginHandler(logger)
 
 	ctx := context.Background()
 	event := ReloadEvent{
-		Type: ReloadTypeConfig, // 不是插件类型
+		Type: ReloadTypeConfig, // not a plugin type
 		Path: "/test/config.yaml",
 	}
 
@@ -68,7 +68,7 @@ func TestGoPluginHandler_Handle_IgnoreNonPlugin(t *testing.T) {
 	}
 }
 
-// TestNewConfigHandler 测试创建配置处理器
+// TestNewConfigHandler tests creation of a config handler
 func TestNewConfigHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewConfigHandler(logger)
@@ -86,7 +86,7 @@ func TestNewConfigHandler(t *testing.T) {
 	}
 }
 
-// TestConfigHandler_GetConfig_NonExistent 测试获取不存在的配置
+// TestConfigHandler_GetConfig_NonExistent tests fetching a non-existent config
 func TestConfigHandler_GetConfig(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewConfigHandler(logger)
@@ -101,7 +101,7 @@ func TestConfigHandler_GetConfig(t *testing.T) {
 	}
 }
 
-// TestNewScriptHandler 测试创建脚本处理器
+// TestNewScriptHandler tests creation of a script handler
 func TestNewScriptHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewScriptHandler(logger)
@@ -119,7 +119,7 @@ func TestNewScriptHandler(t *testing.T) {
 	}
 }
 
-// TestScriptHandler_ExecuteScript_NonExistent 测试执行不存在的脚本
+// TestScriptHandler_ExecuteScript_NonExistent tests executing a non-existent script
 func TestScriptHandler_ExecuteScript_NonExistent(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewScriptHandler(logger)
@@ -130,22 +130,22 @@ func TestScriptHandler_ExecuteScript_NonExistent(t *testing.T) {
 	}
 }
 
-// TestScriptHandler_RegisterInterpreter 测试注册解释器
+// TestScriptHandler_RegisterInterpreter tests interpreter registration
 func TestScriptHandler_RegisterInterpreter(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewScriptHandler(logger)
 
-	// 注册一个模拟的解释器
+	// Register a mock interpreter
 	mockInterpreter := &mockScriptInterpreter{}
 	handler.RegisterInterpreter(".lua", mockInterpreter)
 
-	// 验证解释器已注册
+	// Verify the interpreter is registered
 	if len(handler.interpreters) != 1 {
 		t.Errorf("Expected 1 interpreter, got %d", len(handler.interpreters))
 	}
 }
 
-// TestNewAssetHandler 测试创建资源处理器
+// TestNewAssetHandler tests creation of an asset handler
 func TestNewAssetHandler(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewAssetHandler(logger)
@@ -163,7 +163,7 @@ func TestNewAssetHandler(t *testing.T) {
 	}
 }
 
-// TestAssetHandler_GetAsset_NonExistent 测试获取不存在的资源
+// TestAssetHandler_GetAsset_NonExistent tests fetching a non-existent asset
 func TestAssetHandler_GetAsset(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewAssetHandler(logger)
@@ -178,7 +178,7 @@ func TestAssetHandler_GetAsset(t *testing.T) {
 	}
 }
 
-// TestAssetHandler_assetHooksField 测试 assetHooks 字段初始化
+// TestAssetHandler_assetHooksField tests assetHooks field initialization
 func TestAssetHandler_assetHooksField(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewAssetHandler(logger)
@@ -192,7 +192,7 @@ func TestAssetHandler_assetHooksField(t *testing.T) {
 	}
 }
 
-// TestNewHandlerManager 测试创建处理器管理器
+// TestNewHandlerManager tests creation of a handler manager
 func TestNewHandlerManager(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	manager := NewHandlerManager(logger)
@@ -218,7 +218,7 @@ func TestNewHandlerManager(t *testing.T) {
 	}
 }
 
-// TestHandlerManager_GetHandlers 测试获取各个处理器
+// TestHandlerManager_GetHandlers tests fetching each handler
 func TestHandlerManager_GetHandlers(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	manager := NewHandlerManager(logger)
@@ -244,7 +244,7 @@ func TestHandlerManager_GetHandlers(t *testing.T) {
 	}
 }
 
-// TestGoPluginHandler_Handle_NonSoFile 测试处理非 .so 文件
+// TestGoPluginHandler_Handle_NonSoFile tests handling a non-.so file
 func TestGoPluginHandler_Handle_NonSoFile(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	handler := NewGoPluginHandler(logger)
@@ -252,7 +252,7 @@ func TestGoPluginHandler_Handle_NonSoFile(t *testing.T) {
 	ctx := context.Background()
 	event := ReloadEvent{
 		Type: ReloadTypePlugin,
-		Path: "/test/plugin.txt", // 不是 .so 文件
+		Path: "/test/plugin.txt", // not a .so file
 	}
 
 	err := handler.Handle(ctx, event)
@@ -260,7 +260,7 @@ func TestGoPluginHandler_Handle_NonSoFile(t *testing.T) {
 		t.Errorf("Expected nil error for non-.so file, got %v", err)
 	}
 
-	// 验证插件没有被加载
+	// Verify the plugin is not loaded
 	_, exists := handler.GetPlugin("/test/plugin.txt")
 	if exists {
 		t.Error("Plugin should not be loaded for non-.so file")

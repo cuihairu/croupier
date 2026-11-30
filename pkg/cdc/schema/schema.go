@@ -2,7 +2,7 @@
 // versioned, per-table column-type mapping keyed by source position. A source
 // connector records each DDL-driven schema change; a recovery plan can then
 // look up the schema that was current at any transaction's source position and
-// validate an event's columns against it (恢复时按事务时点的 schema 校验).
+// validate an event's columns against it (validate at restore time against the schema current at the transaction's source position).
 //
 // The package deliberately contains no database-driver dependency and no
 // product policy: position ordering is injected by the caller so the same
@@ -111,8 +111,8 @@ func (h *History) Record(qualified string, revision int64, from string, ts Table
 	if len(ts.Columns) == 0 {
 		return fmt.Errorf("schema: revision %d for %s has no columns", revision, qualified)
 	}
-	// 单锁在函数顶部取得（L94），此处不再重复加锁——sync.RWMutex 不可重入，
-	// 二次 Lock 会永久阻塞（merge 曾把两边的加锁拼成双锁导致 Record 死锁）。
+	// The single lock is taken at the top of the function (L94); do not lock again here -
+	// sync.RWMutex is not reentrant; a second Lock blocks forever (a merge once produced a double lock, deadlocking Record).
 	vers := h.tables[qualified]
 	if len(vers) > 0 {
 		last := vers[len(vers)-1]
@@ -216,8 +216,8 @@ func (h *History) Clone() *History {
 	for table, vers := range h.tables {
 		cpVers := make([]Version, len(vers))
 		for i, v := range vers {
-			// 深拷贝每版本的列型映射：Clone 注释承诺与并发 Record 隔离，
-			// 浅拷 Column 切片会让调用方与记录侧共享底层数组。
+			// Deep-copy each version's column-type map: Clone promises isolation from concurrent
+			// Records; a shallow Column slice would share its backing array with the recorder.
 			cpVers[i] = v
 			cpVers[i].Schema.Columns = append([]Column(nil), v.Schema.Columns...)
 		}

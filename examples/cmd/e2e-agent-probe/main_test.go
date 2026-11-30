@@ -24,7 +24,7 @@ import (
 
 const probeProg = "e2e-agent-probe"
 
-// ── 线协议帧读写（与 internal/transport/tcp 的 4 字节长度前缀一致）───────
+// ── Wire frame read/write (4-byte length prefix, same as internal/transport/tcp) ────
 
 type frame struct {
 	msgID uint32
@@ -72,8 +72,8 @@ func mustMarshal(t *testing.T, m proto.Message) []byte {
 	return body
 }
 
-// startMock 启动一个本地 TCP 桩；handle 决定该连接的行为，不能使用 *testing.T
-// （连接 goroutine 的生命周期可能长于测试函数本身）。
+// startMock starts a local TCP stub; handle decides the connection behavior and cannot use
+// *testing.T (connection goroutines may outlive the test function).
 func startMock(t *testing.T, handle func(net.Conn)) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -96,8 +96,8 @@ func startMock(t *testing.T, handle func(net.Conn)) string {
 	return ln.Addr().String()
 }
 
-// handshakeMock 应答 Register 与 Heartbeat（respondHeartbeat=false 时忽略心跳），
-// 之后阻塞读到对端关闭。
+// handshakeMock answers Register and Heartbeat (ignores heartbeat when
+// respondHeartbeat=false), then blocks reading until the peer closes.
 func handshakeMock(regBody []byte, respondHeartbeat bool) func(net.Conn) {
 	return func(conn net.Conn) {
 		f, err := readFrameFrom(conn)
@@ -123,7 +123,7 @@ func registerBody(t *testing.T, session string) []byte {
 	return mustMarshal(t, &agentv1.RegisterResponse{SessionId: session})
 }
 
-// ── probeHandler 的事件记录器（send 注入点）─────────────────────────────
+// ── probeHandler event recorder (send injection point) ───────────────────
 
 type eventRecorder struct {
 	mu     sync.Mutex
@@ -208,7 +208,7 @@ func testCtx(t *testing.T) context.Context {
 	return ctx
 }
 
-// ── flag / 校验 / 拨号 ──────────────────────────────────────────────────
+// ── flags / validation / dialing ─────────────────────────────────────────
 
 func TestRunMainFlagErrors(t *testing.T) {
 	t.Run("help", func(t *testing.T) {
@@ -381,7 +381,7 @@ func TestHandleStartTask(t *testing.T) {
 
 func TestHandleStartTaskGeneratedIDWithoutOnTask(t *testing.T) {
 	h, _ := newTestHandler(0)
-	// h.onTask 为 nil：覆盖 onTask 缺省分支。
+	// h.onTask is nil: covers the default onTask branch.
 	resp, err := h.Handle(testCtx(t), protocol.MsgStartTaskRequest, 1, invokeBody(t, ""))
 	if err != nil {
 		t.Fatalf("Handle(StartTask) = %v", err)
@@ -405,7 +405,7 @@ func TestHandleStartTaskGeneratedIDWithoutOnTask(t *testing.T) {
 
 func TestHandleStartTaskBadBody(t *testing.T) {
 	h, _ := newTestHandler(0)
-	// 长度前缀声明 8 字节但只有 1 字节：截断的 proto。
+	// length prefix declares 8 bytes but only 1 follows: truncated proto.
 	_, err := h.Handle(testCtx(t), protocol.MsgStartTaskRequest, 1, []byte{0x0a, 0x08, 'x'})
 	if err == nil {
 		t.Fatal("expected unmarshal error, got nil")
@@ -508,7 +508,7 @@ func TestHandleUnsupportedMsgID(t *testing.T) {
 
 func TestSendEventMarshalFailure(t *testing.T) {
 	h, rec := newTestHandler(0)
-	// TaskEvent.message 是 proto3 string：非法 UTF-8 使 Marshal 失败。
+	// TaskEvent.message is a proto3 string: invalid UTF-8 makes Marshal fail.
 	h.sendEvent("task-1", "started", "\xff", 0, nil)
 	if got := len(rec.snapshot()); got != 0 {
 		t.Fatalf("events = %d, want 0 (marshal must fail)", got)
@@ -587,7 +587,7 @@ func TestServeLoopExitAfterTasksReached(t *testing.T) {
 	h.tasksHandled = 1
 	taskCh := make(chan struct{}, 1)
 	taskCh <- struct{}{}
-	// 只有 taskCh 就绪：必须在这里退出，而不是等到 serve-duration（1min）。
+	// Only taskCh is ready: must exit here, not wait for serve-duration (1min).
 	err, _ := runServeLoop(t, h, taskCh, make(chan error), 1, time.Minute)
 	if err != nil {
 		t.Fatalf("serveLoop = %v, want nil", err)
@@ -614,8 +614,8 @@ func TestServeLoopKeepsServingBelowThreshold(t *testing.T) {
 				time.Sleep(50 * time.Millisecond)
 				runErrCh <- nil
 			}()
-			// serve-duration 取 3s：若 task 分支错误地 break，函数会立刻返回；
-			// 正确行为是继续等待并消费 runErrCh（约 50ms）。
+			// serve-duration is 3s: if the task branch wrongly breaks, the function returns
+			// immediately; correct behavior is to keep waiting and consume runErrCh (~50ms).
 			err, elapsed := runServeLoop(t, h, taskCh, runErrCh, tc.exitAfter, 3*time.Second)
 			if err != nil {
 				t.Fatalf("serveLoop = %v, want nil", err)
@@ -650,7 +650,7 @@ func TestServeLoopRunErrNonNil(t *testing.T) {
 	}
 }
 
-// ── runMain 端到端（本地 TCP 桩）────────────────────────────────────────
+// ── runMain end-to-end (local TCP stub) ─────────────────────────────────
 
 func TestRunMainHandshake(t *testing.T) {
 	regBody := registerBody(t, "sess-1")
@@ -714,7 +714,7 @@ func TestRunMainRegisterBadResponse(t *testing.T) {
 		if err != nil || f.msgID != protocol.MsgRegisterRequest {
 			return
 		}
-		// 字段 1（varint）后缺值：非法 wire format。
+		// field 1 (varint) has no value: invalid wire format.
 		_ = writeFrameTo(conn, frame{msgID: protocol.MsgRegisterResponse, reqID: f.reqID, body: []byte{0x08}})
 	})
 
@@ -821,7 +821,7 @@ func TestRunMainServeTasks(t *testing.T) {
 	if !strings.Contains(stdout.String(), "e2e-agent-probe: PASS") {
 		t.Fatalf("stdout missing PASS, got %q", stdout.String())
 	}
-	// -step-ms=-1 归零后体现在 serving 行。
+	// -step-ms=-1 is normalized to zero and shown in the serving line.
 	if !strings.Contains(stderr.String(), "serving function=e2e.echo exit-after-tasks=1 max=10s step=0ms") {
 		t.Fatalf("stderr missing serving line, got %q", stderr.String())
 	}
@@ -905,7 +905,7 @@ func TestRunMainServeMuxEndedEarly(t *testing.T) {
 	}
 }
 
-// ── main 的退出出口 ────────────────────────────────────────────────────
+// ── main exit hook ──────────────────────────────────────────────────────
 
 func TestMainUsesExitHook(t *testing.T) {
 	origArgs, origExit := os.Args, exit
@@ -935,12 +935,12 @@ func TestMainUsesExitHook(t *testing.T) {
 	}
 }
 
-// ── 子进程重入：验证真实 os.Exit 路径的退出码与输出 ────────────────────
+// ── subprocess re-entry: verify exit code and output on the real os.Exit path ─
 
 const probeHelperEnv = "CROUPIER_E2E_AGENT_PROBE_MAIN"
 
-// TestMainHelperProcess 只在子进程中按环境变量切换 os.Args 后调用 main()
-// （main 经 exit 走真实 os.Exit，不再返回）。
+// TestMainHelperProcess calls main() only in a subprocess after switching os.Args
+// from the environment (main uses exit -> real os.Exit and never returns).
 func TestMainHelperProcess(t *testing.T) {
 	switch os.Getenv(probeHelperEnv) {
 	case "missing":

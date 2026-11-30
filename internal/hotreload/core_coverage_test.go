@@ -283,9 +283,9 @@ func TestGlobalHelpers_NotInitialized(t *testing.T) {
 }
 
 func TestGlobalLifecycle(t *testing.T) {
-	// InitGlobal 装配包级 globalHotReloader，Stop 不清空它；-shuffle 下本用例
-	// 先于 TestGlobalHelpers_NotInitialized 跑时会把「未初始化」前置条件毒化
-	// （RegisterGlobalHandler 拿 nil error）。清理把全局拨回未装配态。
+	// InitGlobal installs the package-level globalHotReloader and Stop does not clear it;
+	// under -shuffle, running before TestGlobalHelpers_NotInitialized poisons the
+	// "not initialized" precondition (RegisterGlobalHandler returns nil error). Cleanup resets it.
 	prev := globalHotReloader
 	t.Cleanup(func() { globalHotReloader = prev })
 

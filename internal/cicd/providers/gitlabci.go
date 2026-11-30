@@ -14,15 +14,15 @@ import (
 	"github.com/cuihairu/croupier/internal/cicd"
 )
 
-// gitlabCIProvider 对接 GitLab CI（REST v4，PRIVATE-TOKEN 头）。
+// gitlabCIProvider integrates with GitLab CI (REST v4, PRIVATE-TOKEN header).
 //
-// Extra 键：
-//   - project：项目数字 ID 或 URL 路径（如 group/repo，自动转义）
-//   - ref：默认分支/tag（Trigger 未指定 Pipeline 时回退）
+// Extra keys:
+//   - project: numeric project ID or URL path (e.g. group/repo, escaped automatically)
+//   - ref: default branch/tag (fallback when Trigger specifies no Pipeline)
 //
-// ExternalID = pipeline 数字 ID。状态映射：created/waiting_for_resource/
-// pending/preparing→queued；running→running；success→success；failed→failed；
-// canceled/skipped→cancelled；其余→unknown。
+// ExternalID = numeric pipeline ID. Status mapping: created/waiting_for_resource/
+// pending/preparing -> queued; running -> running; success -> success; failed -> failed;
+// canceled/skipped -> cancelled; others -> unknown.
 type gitlabCIProvider struct {
 	base    string
 	token   string
@@ -62,7 +62,7 @@ func init() {
 
 func (p *gitlabCIProvider) Kind() string { return "gitlab-ci" }
 
-// projectEsc 返回 URL 路径安全的 project 标识（纯数字直接用，路径做转义）。
+// projectEsc returns a URL-path-safe project identifier (numeric IDs are used as-is; paths are escaped).
 func (p *gitlabCIProvider) projectEsc() string {
 	if isAllDigits(p.project) {
 		return p.project
@@ -203,8 +203,8 @@ type gitlabJob struct {
 	Stage  string `json:"stage"`
 }
 
-// ListArtifacts 经 pipeline jobs 枚举产物下载链接（v1：每个 job 的
-// artifacts 归档按 job 粒度给出）。
+// ListArtifacts enumerates artifact download links via pipeline jobs (v1: each job's
+// artifacts archive is provided at job granularity).
 func (p *gitlabCIProvider) ListArtifacts(ctx context.Context, ref cicd.BuildRef) ([]cicd.Artifact, error) {
 	pid := strings.TrimSpace(ref.ExternalID)
 	if pid == "" {

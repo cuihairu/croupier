@@ -219,7 +219,7 @@ func TestRemoteSyncLoopLogsCheckErrors(t *testing.T) {
 
 // --- GoPluginHandler: successful plugin load and existing-slot branch ---
 
-// hotreloadTestPluginSeq 给每次构建的插件发互不重名的 module 路径。
+// hotreloadTestPluginSeq gives each built plugin a distinct module path.
 var hotreloadTestPluginSeq uint64
 
 // buildTestPlugin compiles a minimal, dependency-free Go plugin with
@@ -232,9 +232,9 @@ func buildTestPlugin(t *testing.T) string {
 	dir := t.TempDir()
 	plugdir := filepath.Join(dir, "src")
 	require.NoError(t, os.MkdirAll(plugdir, 0o755))
-	// 模块路径必须互不重名：Go 按 module 路径给已加载的 plugin 模块打标记，
-	// 同一测试进程内复用固定 module 名会让 -count=3 的第二遍起 plugin.Open
-	// 报「plugin already loaded」（与 .so 文件路径无关，实测路径不同仍冲突）。
+	// Module paths must be unique: Go marks loaded plugin modules by module path,
+	// so reusing a fixed name in one process makes plugin.Open fail on the second
+	// -count=3 pass with "plugin already loaded" (unrelated to the .so path; distinct paths still collide).
 	require.NoError(t, os.WriteFile(filepath.Join(plugdir, "go.mod"),
 		fmt.Appendf(nil, "module example.com/hotreloadtestplugin_%d\n\ngo 1.26\n",
 			atomic.AddUint64(&hotreloadTestPluginSeq, 1)), 0o644))
@@ -248,8 +248,8 @@ func buildTestPlugin(t *testing.T) string {
 	// ownership restrictions unrelated to plugin behavior.
 	args := []string{"build", "-buildvcs=false", "-buildmode=plugin", "-o", out}
 	if testBinaryRaceEnabled {
-		// 测试二进制带 -race 时插件必须同参数编译，否则 plugin.Open 报
-		// "built with a different version of package internal/runtime/sys"。
+		// When the test binary is built with -race, the plugin must use the same flag, or
+		// plugin.Open reports "built with a different version of package internal/runtime/sys".
 		args = append(args, "-race")
 	}
 	args = append(args, ".")

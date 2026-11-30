@@ -14,7 +14,7 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// openTestDB 建临时 sqlite 库（含建表）。
+// openTestDB creates a temporary sqlite database (with tables).
 func openTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	gdb, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "seed-test.db")), &gorm.Config{
@@ -36,7 +36,7 @@ func openTestDB(t *testing.T) *gorm.DB {
 	return gdb
 }
 
-// count 轻量计数。
+// count is a lightweight row counter.
 func count(t *testing.T, gdb *gorm.DB, m interface{}, cond string, args ...interface{}) int64 {
 	t.Helper()
 	var n int64
@@ -61,7 +61,7 @@ func TestSeedAll_Idempotent(t *testing.T) {
 		"players_edge":  count(t, gdb, &model.Player{}, "game_id LIKE 'edge-p%'"),
 	}
 
-	// 第二次全量执行：不新增行（幂等）
+	// Second full run: no new rows (idempotent)
 	if err := seedAll(gdb, false); err != nil {
 		t.Fatalf("seedAll #2: %v", err)
 	}
@@ -93,18 +93,18 @@ func TestSeedAll_Coverage(t *testing.T) {
 		t.Fatalf("seedAll: %v", err)
 	}
 
-	// 多游戏多环境
+	// Multiple games and environments
 	if got := count(t, gdb, &model.Game{}, "1=1"); got < 4 {
 		t.Errorf("games = %d, want >= 4（demo/rpg/slg/edge-p0）", got)
 	}
 	if got := count(t, gdb, &model.GameEnvBinding{}, "1=1"); got < 6 {
 		t.Errorf("game envs = %d, want >= 6", got)
 	}
-	// 角色用户 + 多角色交叉
+	// Role users + multi-role crossings
 	if got := count(t, gdb, &model.AdminRole{}, "admin_id IN (SELECT id FROM admins WHERE username='seed-admin')"); got < 2 {
 		t.Errorf("seed-admin 角色交叉 = %d, want >= 2", got)
 	}
-	// bcrypt 密码可校验（能真登录）
+	// bcrypt password can be verified (real login)
 	var admin model.Admin
 	if err := gdb.Where(model.Admin{Username: "seed-admin"}).First(&admin).Error; err != nil {
 		t.Fatalf("seed-admin not found: %v", err)
@@ -112,22 +112,22 @@ func TestSeedAll_Coverage(t *testing.T) {
 	if err := bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte("seed-Admin123")); err != nil {
 		t.Errorf("bcrypt 校验失败: %v", err)
 	}
-	// 工单边界行
+	// Ticket edge-case rows
 	if got := count(t, gdb, &model.Ticket{}, "title LIKE ?", "%<script>%"); got == 0 {
 		t.Error("缺少 XSS 注入尝试样例")
 	}
 	if got := count(t, gdb, &model.Ticket{}, "player_id = ?", "ghost-player-404"); got == 0 {
 		t.Error("缺少悬空玩家引用样例")
 	}
-	// bugs↔工单关联（含悬空）
+	// bug-to-ticket links (including dangling)
 	if got := count(t, gdb, &model.Bug{}, "source_ticket_id = 424242"); got == 0 {
 		t.Error("缺少悬空 SourceTicketID 样例")
 	}
-	// 调度任务三态
+	// Three schedule states
 	if got := count(t, gdb, &model.TaskSchedule{}, "status IN ('active','paused','dead_letter')"); got < 3 {
 		t.Errorf("schedules = %d, want >= 3", got)
 	}
-	// 配置版本多版本历史
+	// Multi-version config history
 	if got := count(t, gdb, &model.ConfigVersion{}, "key = ? AND version >= 3", "seed.mail_template"); got == 0 {
 		t.Error("缺少多版本配置历史")
 	}
@@ -147,7 +147,7 @@ func TestSeedHeavy_BulkVolume(t *testing.T) {
 	if got := count(t, gdb, &model.Ticket{}, "game_id = ?", "heavy-load"); got != 10000 {
 		t.Errorf("heavy tickets = %d, want 10000", got)
 	}
-	// 幂等：重跑不翻倍
+	// Idempotent: rerunning does not double the rows
 	if err := seedHeavy(gdb); err != nil {
 		t.Fatalf("seedHeavy #2: %v", err)
 	}

@@ -12,15 +12,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// === Go语言特定的热更新处理器 ===
+// === Go-specific hot reload handlers ===
 
-// GoPluginHandler Go插件热更新处理器
+// GoPluginHandler handles Go plugin hot reloads
 type GoPluginHandler struct {
 	logger  *slog.Logger
 	plugins map[string]*plugin.Plugin
 }
 
-// NewGoPluginHandler 创建Go插件处理器
+// NewGoPluginHandler creates a Go plugin handler
 func NewGoPluginHandler(logger *slog.Logger) *GoPluginHandler {
 	return &GoPluginHandler{
 		logger:  logger,
@@ -28,26 +28,26 @@ func NewGoPluginHandler(logger *slog.Logger) *GoPluginHandler {
 	}
 }
 
-// Handle 处理Go插件热更新
+// Handle processes Go plugin hot reloads
 func (h *GoPluginHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	if event.Type != ReloadTypePlugin {
 		return nil
 	}
 
-	// 检查是否是.so文件（Go插件）
+	// Check whether it is a .so file (Go plugin)
 	if !strings.HasSuffix(event.Path, ".so") {
 		return nil
 	}
 
 	h.logger.Info("Reloading Go plugin", "path", event.Path)
 
-	// 关闭旧插件（如果存在）
+	// Close the old plugin if present
 	if oldPlugin, exists := h.plugins[event.Path]; exists {
-		// Go插件无法真正卸载，只能覆盖引用
+		// Go plugins cannot truly be unloaded; only the reference can be replaced
 		_ = oldPlugin
 	}
 
-	// 加载新插件
+	// Load the new plugin
 	newPlugin, err := plugin.Open(event.Path)
 	if err != nil {
 		return fmt.Errorf("failed to load plugin %s: %w", event.Path, err)
@@ -59,25 +59,25 @@ func (h *GoPluginHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	return nil
 }
 
-// GetPlugin 获取已加载的插件
+// GetPlugin returns a loaded plugin
 func (h *GoPluginHandler) GetPlugin(path string) (*plugin.Plugin, bool) {
 	plugin, exists := h.plugins[path]
 	return plugin, exists
 }
 
-// === 配置文件热更新处理器 ===
+// === Config file hot reload handlers ===
 
-// ConfigHandler 配置文件热更新处理器
+// ConfigHandler handles config file hot reloads
 type ConfigHandler struct {
 	logger      *slog.Logger
 	configStore map[string]interface{}
 	callbacks   map[string][]ConfigChangeCallback
 }
 
-// ConfigChangeCallback 配置变更回调
+// ConfigChangeCallback is a config change callback
 type ConfigChangeCallback func(oldConfig, newConfig interface{}) error
 
-// NewConfigHandler 创建配置处理器
+// NewConfigHandler creates a config handler
 func NewConfigHandler(logger *slog.Logger) *ConfigHandler {
 	return &ConfigHandler{
 		logger:      logger,
@@ -86,7 +86,7 @@ func NewConfigHandler(logger *slog.Logger) *ConfigHandler {
 	}
 }
 
-// Handle 处理配置文件热更新
+// Handle processes config file hot reloads
 func (h *ConfigHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	if event.Type != ReloadTypeConfig {
 		return nil
@@ -94,10 +94,10 @@ func (h *ConfigHandler) Handle(ctx context.Context, event ReloadEvent) error {
 
 	h.logger.Info("Reloading config", "path", event.Path)
 
-	// 保存旧配置
+	// Save the old config
 	oldConfig := h.configStore[event.Path]
 
-	// 解析新配置
+	// Parse the new config
 	var newConfig interface{}
 	ext := filepath.Ext(event.Path)
 
@@ -114,10 +114,10 @@ func (h *ConfigHandler) Handle(ctx context.Context, event ReloadEvent) error {
 		return fmt.Errorf("unsupported config format: %s", ext)
 	}
 
-	// 更新配置存储
+	// Update the config store
 	h.configStore[event.Path] = newConfig
 
-	// 调用配置变更回调
+	// Invoke config change callbacks
 	if callbacks, exists := h.callbacks[event.Path]; exists {
 		for _, callback := range callbacks {
 			if err := callback(oldConfig, newConfig); err != nil {
@@ -131,33 +131,33 @@ func (h *ConfigHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	return nil
 }
 
-// GetConfig 获取配置
+// GetConfig returns a config
 func (h *ConfigHandler) GetConfig(path string) (interface{}, bool) {
 	config, exists := h.configStore[path]
 	return config, exists
 }
 
-// RegisterCallback 注册配置变更回调
+// RegisterCallback registers a config change callback
 func (h *ConfigHandler) RegisterCallback(path string, callback ConfigChangeCallback) {
 	h.callbacks[path] = append(h.callbacks[path], callback)
 }
 
-// === 脚本热更新处理器 ===
+// === Script hot reload handlers ===
 
-// ScriptHandler 脚本热更新处理器
+// ScriptHandler handles script hot reloads
 type ScriptHandler struct {
 	logger       *slog.Logger
 	scripts      map[string][]byte
 	interpreters map[string]ScriptInterpreter
 }
 
-// ScriptInterpreter 脚本解释器接口
+// ScriptInterpreter is the script interpreter interface
 type ScriptInterpreter interface {
 	Execute(script []byte, context map[string]interface{}) (interface{}, error)
 	Validate(script []byte) error
 }
 
-// NewScriptHandler 创建脚本处理器
+// NewScriptHandler creates a script handler
 func NewScriptHandler(logger *slog.Logger) *ScriptHandler {
 	return &ScriptHandler{
 		logger:       logger,
@@ -166,7 +166,7 @@ func NewScriptHandler(logger *slog.Logger) *ScriptHandler {
 	}
 }
 
-// Handle 处理脚本热更新
+// Handle processes script hot reloads
 func (h *ScriptHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	if event.Type != ReloadTypeScript {
 		return nil
@@ -174,31 +174,31 @@ func (h *ScriptHandler) Handle(ctx context.Context, event ReloadEvent) error {
 
 	h.logger.Info("Reloading script", "path", event.Path)
 
-	// 获取脚本类型
+	// Get the script type
 	ext := filepath.Ext(event.Path)
 	interpreter, exists := h.interpreters[ext]
 	if !exists {
 		return fmt.Errorf("no interpreter registered for %s", ext)
 	}
 
-	// 验证脚本语法
+	// Validate script syntax
 	if err := interpreter.Validate(event.Content); err != nil {
 		return fmt.Errorf("script validation failed for %s: %w", event.Path, err)
 	}
 
-	// 更新脚本存储
+	// Update the script store
 	h.scripts[event.Path] = event.Content
 
 	h.logger.Info("Script reloaded successfully", "path", event.Path)
 	return nil
 }
 
-// RegisterInterpreter 注册脚本解释器
+// RegisterInterpreter registers a script interpreter
 func (h *ScriptHandler) RegisterInterpreter(ext string, interpreter ScriptInterpreter) {
 	h.interpreters[ext] = interpreter
 }
 
-// ExecuteScript 执行脚本
+// ExecuteScript executes a script
 func (h *ScriptHandler) ExecuteScript(path string, context map[string]interface{}) (interface{}, error) {
 	script, exists := h.scripts[path]
 	if !exists {
@@ -214,19 +214,19 @@ func (h *ScriptHandler) ExecuteScript(path string, context map[string]interface{
 	return interpreter.Execute(script, context)
 }
 
-// === 资源文件热更新处理器 ===
+// === Asset file hot reload handlers ===
 
-// AssetHandler 资源文件热更新处理器
+// AssetHandler handles asset file hot reloads
 type AssetHandler struct {
 	logger     *slog.Logger
 	assets     map[string][]byte
 	assetHooks map[string][]AssetReloadHook
 }
 
-// AssetReloadHook 资源重载钩子
+// AssetReloadHook is an asset reload hook
 type AssetReloadHook func(path string, content []byte) error
 
-// NewAssetHandler 创建资源处理器
+// NewAssetHandler creates an asset handler
 func NewAssetHandler(logger *slog.Logger) *AssetHandler {
 	return &AssetHandler{
 		logger:     logger,
@@ -235,7 +235,7 @@ func NewAssetHandler(logger *slog.Logger) *AssetHandler {
 	}
 }
 
-// Handle 处理资源文件热更新
+// Handle processes asset file hot reloads
 func (h *AssetHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	if event.Type != ReloadTypeAsset {
 		return nil
@@ -243,10 +243,10 @@ func (h *AssetHandler) Handle(ctx context.Context, event ReloadEvent) error {
 
 	h.logger.Info("Reloading asset", "path", event.Path)
 
-	// 更新资源存储
+	// Update the asset store
 	h.assets[event.Path] = event.Content
 
-	// 调用资源重载钩子
+	// Invoke asset reload hooks
 	if hooks, exists := h.assetHooks[event.Path]; exists {
 		for _, hook := range hooks {
 			if err := hook(event.Path, event.Content); err != nil {
@@ -260,20 +260,20 @@ func (h *AssetHandler) Handle(ctx context.Context, event ReloadEvent) error {
 	return nil
 }
 
-// GetAsset 获取资源
+// GetAsset returns an asset
 func (h *AssetHandler) GetAsset(path string) ([]byte, bool) {
 	asset, exists := h.assets[path]
 	return asset, exists
 }
 
-// RegisterHook 注册资源重载钩子
+// RegisterHook registers an asset reload hook
 func (h *AssetHandler) RegisterHook(path string, hook AssetReloadHook) {
 	h.assetHooks[path] = append(h.assetHooks[path], hook)
 }
 
-// === 复合处理器管理器 ===
+// === Composite handler manager ===
 
-// HandlerManager 处理器管理器
+// HandlerManager manages handlers
 type HandlerManager struct {
 	logger        *slog.Logger
 	pluginHandler *GoPluginHandler
@@ -282,7 +282,7 @@ type HandlerManager struct {
 	assetHandler  *AssetHandler
 }
 
-// NewHandlerManager 创建处理器管理器
+// NewHandlerManager creates a handler manager
 func NewHandlerManager(logger *slog.Logger) *HandlerManager {
 	return &HandlerManager{
 		logger:        logger,
@@ -293,7 +293,7 @@ func NewHandlerManager(logger *slog.Logger) *HandlerManager {
 	}
 }
 
-// Handle 处理所有类型的热更新
+// Handle processes all reload types
 func (m *HandlerManager) Handle(ctx context.Context, event ReloadEvent) error {
 	m.logger.Info("Processing reload event",
 		"type", event.Type,
@@ -302,7 +302,7 @@ func (m *HandlerManager) Handle(ctx context.Context, event ReloadEvent) error {
 
 	var errors []error
 
-	// 根据类型分发到相应处理器
+	// Dispatch by type to the appropriate handler
 	switch event.Type {
 	case ReloadTypePlugin:
 		if err := m.pluginHandler.Handle(ctx, event); err != nil {
@@ -317,14 +317,14 @@ func (m *HandlerManager) Handle(ctx context.Context, event ReloadEvent) error {
 			errors = append(errors, err)
 		}
 	case ReloadTypeAsset:
-		// AssetHandler.Handle 对所有输入均返回 nil（重载钩子失败只记日志、
-		// 不向上传播），此 case 不存在可聚合的错误。
+		// AssetHandler.Handle returns nil for all inputs (hook failures are only
+		// logged, not propagated), so this case has no aggregatable error.
 		_ = m.assetHandler.Handle(ctx, event)
 	default:
 		m.logger.Warn("Unknown reload type", "type", event.Type)
 	}
 
-	// 汇总错误
+	// Aggregate errors
 	if len(errors) > 0 {
 		return fmt.Errorf("reload handler errors: %v", errors)
 	}
@@ -332,29 +332,29 @@ func (m *HandlerManager) Handle(ctx context.Context, event ReloadEvent) error {
 	return nil
 }
 
-// GetPluginHandler 获取插件处理器
+// GetPluginHandler returns the plugin handler
 func (m *HandlerManager) GetPluginHandler() *GoPluginHandler {
 	return m.pluginHandler
 }
 
-// GetConfigHandler 获取配置处理器
+// GetConfigHandler returns the config handler
 func (m *HandlerManager) GetConfigHandler() *ConfigHandler {
 	return m.configHandler
 }
 
-// GetScriptHandler 获取脚本处理器
+// GetScriptHandler returns the script handler
 func (m *HandlerManager) GetScriptHandler() *ScriptHandler {
 	return m.scriptHandler
 }
 
-// GetAssetHandler 获取资源处理器
+// GetAssetHandler returns the asset handler
 func (m *HandlerManager) GetAssetHandler() *AssetHandler {
 	return m.assetHandler
 }
 
-// === 游戏特定的便捷函数 ===
+// === Game-specific helpers ===
 
-// GameConfig 游戏配置结构
+// GameConfig is the game config structure
 type GameConfig struct {
 	Balance GameBalance `json:"balance" yaml:"balance"`
 	Rules   GameRules   `json:"rules" yaml:"rules"`
@@ -372,7 +372,7 @@ type GameRules struct {
 	MatchTimeout int  `json:"matchTimeout" yaml:"match_timeout"`
 }
 
-// RegisterGameConfigHandler 注册游戏配置处理器
+// RegisterGameConfigHandler registers the game config handler
 func RegisterGameConfigHandler(hr HotReloader, configPath string, onChange func(*GameConfig) error) error {
 	return hr.RegisterHandler(configPath, func(ctx context.Context, event ReloadEvent) error {
 		if event.Type != ReloadTypeConfig {
@@ -399,7 +399,7 @@ func RegisterGameConfigHandler(hr HotReloader, configPath string, onChange func(
 	})
 }
 
-// WatchGameAssets 监听游戏资源目录
+// WatchGameAssets watches the game assets directory
 func WatchGameAssets(hr HotReloader, assetsDir string, onAssetChange func(string, []byte) error) error {
 	pattern := filepath.Join(assetsDir, "*")
 

@@ -1,12 +1,12 @@
 package cdc
 
-// 契约面补测：Operation/Position 闭集校验、Position.String/ParsePosition
-// 往返与畸形串、Capabilities 的 Has/Enabled/Requires/Validate 全臂、
-// ParseCapabilities 的严格解析（坏 JSON 与未知键拒绝）、ErrUnsupportedSnapshot
-// 的 errors.Is 判定（直接/包装/异类）、ChangeEvent 的 QualifiedTable 与
-// Validate 全守卫臂。
+// Additional contract tests: closed-set Operation/Position validation,
+// Position.String/ParsePosition round trips and malformed strings, all
+// Capabilities Has/Enabled/Requires/Validate wings, strict ParseCapabilities
+// (bad JSON and unknown keys rejected), ErrUnsupportedSnapshot errors.Is
+// (direct/wrapped/unrelated), ChangeEvent QualifiedTable and Validate guards.
 //
-// 诚实跳过：无——全部为纯函数/纯条件分支，可直测。
+// Honest skips: none - all pure functions / pure conditional branches, directly testable.
 
 import (
 	"encoding/json"
@@ -37,7 +37,7 @@ func TestPositionValidAndString(t *testing.T) {
 }
 
 func TestParsePositionRoundTripAndErrors(t *testing.T) {
-	// 空串 = 零位点
+	// empty string = zero position
 	p, err := ParsePosition("")
 	require.NoError(t, err)
 	require.Equal(t, Position{}, p)
@@ -47,7 +47,7 @@ func TestParsePositionRoundTripAndErrors(t *testing.T) {
 	require.Equal(t, Position{Kind: "lsn", Value: "1042"}, p)
 	require.Equal(t, "lsn:1042", p.String())
 
-	// 无冒号 / 空 kind / 未知 kind
+	// no colon / empty kind / unknown kind
 	_, err = ParsePosition("noseparator")
 	require.ErrorContains(t, err, `malformed position`)
 	_, err = ParsePosition(":1042")
@@ -101,11 +101,11 @@ func TestParseCapabilitiesStrict(t *testing.T) {
 	require.True(t, c.Has(CapPushdown))
 	require.False(t, c.Has(CapSnapshot))
 
-	// 坏 JSON
+	// bad JSON
 	_, err = ParseCapabilities([]byte(`{`))
 	require.ErrorContains(t, err, "parse capabilities")
 
-	// 未知能力键拒绝（闭集契约）
+	// unknown capability key rejected (closed-set contract)
 	_, err = ParseCapabilities([]byte(`{"beforeImage":true,"futureCap":true}`))
 	require.ErrorContains(t, err, "unknown field")
 }
@@ -116,8 +116,8 @@ func TestErrUnsupportedSnapshotIs(t *testing.T) {
 	require.False(t, errors.Is(errors.New("other"), ErrUnsupportedSnapshot))
 	require.Contains(t, ErrUnsupportedSnapshot.Error(), "does not support snapshot")
 
-	// errors.Is 对相等情形短路、对 %w 包装走 fmt.wrapError 自带的 Is——
-	// 契约方法本体只能直测两臂。
+	// errors.Is short-circuits on equality and uses fmt.wrapError's own Is for %w
+	// wrapping; only the two wings of the contract method itself can be tested directly.
 	require.True(t, errUnsupportedSnapshot{}.Is(ErrUnsupportedSnapshot))
 	require.False(t, errUnsupportedSnapshot{}.Is(errors.New("other")))
 }
@@ -130,7 +130,7 @@ func TestChangeEventValidate(t *testing.T) {
 	}
 	require.Equal(t, "app.rows", valid.QualifiedTable())
 
-	// 各守卫臂
+	// each guard wing
 	noSource := valid
 	noSource.SourceID = ""
 	require.ErrorContains(t, noSource.Validate(), "missing source identity")
@@ -151,12 +151,12 @@ func TestChangeEventValidate(t *testing.T) {
 	noTs.TsUnixMs = 0
 	require.ErrorContains(t, noTs.Validate(), "timestamp missing")
 
-	// update 无双像：契约层拒绝（能力不足 nil 不适用 update）
+	// update without either image: rejected by the contract (insufficient capability -> nil is not valid for update)
 	imgless := valid
 	imgless.Operation = OpUpdate
 	require.ErrorContains(t, imgless.Validate(), "neither before nor after image")
 
-	// insert 无像合法（能力不足 nil）；update 单像合法
+	// insert without images is valid (insufficient capability -> nil); update with one image is valid
 	require.NoError(t, valid.Validate())
 
 	upd := valid

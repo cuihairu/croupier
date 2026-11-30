@@ -1,11 +1,12 @@
 package schema
 
-// schema.go 补测：ColumnNames 全函数（非空与空列集）、Record 的无比较器臂
-// 与缺表身份臂、Validate 的乱序错误臂（Record 拒收乱序，乱序链只能同包直
-// 构 tables 注入——防御性审计面）、tableSchemaEqual 的身份不匹配 / 列数
-// 不匹配与列内容不匹配三臂。
+// Additional schema.go tests: all of ColumnNames (non-empty and empty column sets),
+// Record's no-comparator and missing-identity arms, Validate's out-of-order error arm
+// (Record rejects out-of-order entries, so an out-of-order chain can only be injected by
+// building tables directly in-package -- defensive audit surface), and the three
+// tableSchemaEqual false arms: identity mismatch, column count mismatch, column content mismatch.
 //
-// 无诚实跳过：全臂可达（乱序臂经同包直构注入）。
+// No honest skips: every arm is reachable (the out-of-order arm via direct in-package construction).
 
 import (
 	"testing"
@@ -20,12 +21,12 @@ func TestColumnNames(t *testing.T) {
 }
 
 func TestRecordGuardsNoComparatorAndNoIdentity(t *testing.T) {
-	// 无比较器 → 拒绝
+	// No comparator -> rejected
 	h := NewHistory(nil)
 	require.ErrorContains(t, h.Record("db.items", 1, "10", testSchema("db", "items", "id")),
 		"history has no position comparator")
 
-	// 缺表身份 → 拒绝
+	// Missing table identity -> rejected
 	h2 := NewHistory(lsnLessForTest)
 	require.ErrorContains(t, h2.Record("db.items", 1, "10",
 		TableSchema{Columns: []Column{{Name: "id"}}}),
@@ -33,7 +34,8 @@ func TestRecordGuardsNoComparatorAndNoIdentity(t *testing.T) {
 }
 
 func TestValidateDetectsOutOfOrderChain(t *testing.T) {
-	// 乱序链：Record 入口先拒，Validate 作为防御性审计面仅直构可达
+	// Out-of-order chain: the Record entry point rejects it first; Validate is only
+	// reachable via direct construction as a defensive audit surface
 	h := &History{
 		less: lsnLessForTest,
 		tables: map[string][]Version{
@@ -45,7 +47,7 @@ func TestValidateDetectsOutOfOrderChain(t *testing.T) {
 	}
 	require.ErrorContains(t, h.Validate(), "positions out of order")
 
-	// 对照：升序链放行
+	// Control: ascending chain passes
 	ok := &History{
 		less: lsnLessForTest,
 		tables: map[string][]Version{
@@ -61,12 +63,12 @@ func TestValidateDetectsOutOfOrderChain(t *testing.T) {
 func TestTableSchemaEqualFalseArms(t *testing.T) {
 	base := testSchema("db", "items", "id", "name")
 
-	// 身份不匹配（表名不同）
+	// Identity mismatch (different table names)
 	require.False(t, tableSchemaEqual(base, testSchema("db", "other", "id", "name")))
-	// 列数不匹配
+	// Column count mismatch
 	require.False(t, tableSchemaEqual(base, testSchema("db", "items", "id")))
-	// 列内容不匹配（同数不同名）
+	// Column content mismatch (same count, different names)
 	require.False(t, tableSchemaEqual(base, testSchema("db", "items", "id", "other")))
-	// 对照：相等放行
+	// Control: equality passes
 	require.True(t, tableSchemaEqual(base, testSchema("db", "items", "id", "name")))
 }

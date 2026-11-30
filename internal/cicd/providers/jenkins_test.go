@@ -1,8 +1,9 @@
 package providers_test
 
-// provider 行为测试（OPEN-ISSUES #58）：httptest 假服务器逐 provider 验证
-// 触发/状态映射/产物枚举与配置校验。ExternalID 解析、状态映射矩阵为回归
-// 重点——provider 是外部系统的唯一适配面。
+// Provider behavior tests (OPEN-ISSUES #58): an httptest fake server verifies
+// triggering, status mapping, artifact enumeration and config validation per
+// provider. ExternalID parsing and status mapping are regression focuses -- the
+// provider is the only adaptation surface for external systems.
 
 import (
 	"context"
@@ -20,8 +21,8 @@ import (
 
 // ---- jenkins ----
 
-// fakeJenkins 实现最小 Jenkins REST 面：crumbIssuer、job 触发（记录
-// Authorization/crumb 头）、queue item → build、build 详情。
+// fakeJenkins implements a minimal Jenkins REST surface: crumbIssuer, job
+// trigger (records Authorization/crumb headers), queue item -> build, build details.
 func fakeJenkins(t *testing.T) (*httptest.Server, *struct {
 	lastAuth   string
 	lastCrumb  string
@@ -71,7 +72,7 @@ func fakeJenkins(t *testing.T) (*httptest.Server, *struct {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	// 触发时 Location 里的 host 是 http://svc/（占位）——重写为真实 host
+	// The host in Location on trigger is http://svc/ (placeholder) -- rewritten to the real host
 	mux.HandleFunc("/queue/item/7/api/json", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"executable": map[string]any{"number": 42},
@@ -98,7 +99,7 @@ func TestJenkinsProvider_TriggerAndStatus(t *testing.T) {
 	assert.True(t, strings.HasPrefix(state.lastAuth, "Basic "), "应带 basic auth")
 	assert.Equal(t, "crumb-xyz", state.lastCrumb, "触发应带 CSRF crumb")
 
-	// 队列 URL → 解析构建号 → 构建详情（SUCCESS）
+	// Queue URL -> parse build number -> build details (SUCCESS)
 	st, err := p.GetBuild(context.Background(), *ref)
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusSuccess, st.Status)
@@ -107,7 +108,7 @@ func TestJenkinsProvider_TriggerAndStatus(t *testing.T) {
 	require.NotNil(t, st.FinishedAt)
 	assert.Contains(t, st.ExternalID, "42")
 
-	// 空 ExternalID → lastBuild（building=true → running）
+	// Empty ExternalID -> lastBuild (building=true -> running)
 	st2, err := p.GetBuild(context.Background(), cicd.BuildRef{Pipeline: "build-app"})
 	require.NoError(t, err)
 	assert.Equal(t, cicd.StatusRunning, st2.Status)
@@ -134,7 +135,7 @@ func TestJenkinsProvider_ConfigValidation(t *testing.T) {
 }
 
 func TestJenkinsProvider_StatusMappingMatrix(t *testing.T) {
-	// 逐 result 值验证映射（不依赖真实服务器：直接构造 build json）
+	// Verify the mapping for each result value (no real server: build JSON is constructed directly)
 	cases := []struct {
 		result   *string
 		building bool

@@ -12,17 +12,17 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// seedEdges 边界与异常数据集——分页阈值专项由 -heavy（万级）+ 现有自然分布
-// 覆盖；这里补：悬空引用/孤儿、前后空白、emoji/CJK/RTL/XSS 字段、未来时间。
-// 页大小阈值（0/1/恰好一页/±1）属于查询行为，靠 1/19/20/21 条的小表 +
-// 万级大表两端夹逼，由查询方在页面/接口上验证。
+// seedEdges is the boundary and anomaly dataset -- pagination threshold cases are covered by -heavy (10k rows) plus natural distribution;
+// this adds dangling references / orphans, leading and trailing whitespace, emoji/CJK/RTL/XSS fields, and future timestamps.
+// Page size thresholds (0/1/exactly one page/+/-1) are query behavior, bracketed by small tables of 1/19/20/21 rows
+// plus a 10k-row table on the other end, and verified by the query side in pages / APIs.
 func seedEdges(gdb *gorm.DB) error {
-	// 玩家：恰好 0/1/19/20/21 条的分组（按游戏维度天然分页）
+	// Players: groups with exactly 0/1/19/20/21 rows (natural pagination by game dimension)
 	edgeGames := []struct {
 		game  string
 		count int
 	}{{"edge-p0", 0}, {"edge-p1", 1}, {"edge-p19", 19}, {"edge-p20", 20}, {"edge-p21", 21}}
-	// 注意：edge-p0 没有玩家行，但游戏注册让空列表可看（分页阈值 0 条）
+	// Note: edge-p0 has no player rows, but game registration makes the empty list viewable (pagination threshold 0 rows)
 	for _, eg := range edgeGames {
 		if eg.count == 0 {
 			continue
@@ -48,7 +48,7 @@ func seedEdges(gdb *gorm.DB) error {
 			return err
 		}
 	}
-	// 分页阈值 0 条：注册 edge-p0 游戏本身（列表恒空）
+	// Pagination threshold 0 rows: register the edge-p0 game itself (the list is always empty)
 	if err := gdb.Where(model.Game{GameID: "edge-p0"}).FirstOrCreate(&model.Game{
 		GameID: "edge-p0", Name: "分页阈值-0条游戏", AliasName: "edge-p0-alias", Enabled: true, Status: "dev",
 	}).Error; err != nil {
@@ -57,8 +57,8 @@ func seedEdges(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedHeavy 万级数据：1 万玩家 + 1 万工单（-heavy 时执行），把分页/筛选/
-// 排序推到大表量级。批量插入 + 幂等（按 game_id 计数哨兵）。
+// seedHeavy is the 10k dataset: 10k players + 10k tickets (run with -heavy), pushing pagination / filtering /
+// sorting to large-table scale. Batch inserts + idempotency (count sentinel by game_id).
 func seedHeavy(gdb *gorm.DB) error {
 	const total = 10000
 	var n int64
@@ -109,15 +109,15 @@ func seedHeavy(gdb *gorm.DB) error {
 	return gdb.CreateInBatches(&batch, 500).Error
 }
 
-// ---------- 小工具 ----------
+// ---------- helpers ----------
 
-// stringMul 重复 s n 次构造超长字段样例。
+// stringMul repeats s n times to build an overlong field sample.
 func stringMul(s string, n int) string {
 	return strings.Repeat(s, n)
 }
 
-// modelJSONMap 把 JSON 字符串转成 datatypes.JSONMap；非法 JSON 返回空 map
-// （种子数据全部为字面量常量，非法即 bug，测试会暴露）。
+// modelJSONMap converts a JSON string into a datatypes.JSONMap; invalid JSON returns an empty map
+// (all seed data is literal constants, so invalid JSON is a bug and tests will expose it).
 func modelJSONMap(s string) map[string]interface{} {
 	var m map[string]interface{}
 	if err := json.Unmarshal([]byte(s), &m); err != nil {
@@ -128,7 +128,7 @@ func modelJSONMap(s string) map[string]interface{} {
 
 func timePtr(t time.Time) *time.Time { return &t }
 
-// firstOrCreateAllBy 按 username 自然键幂等写入一批玩家。
+// firstOrCreateAllBy idempotently writes a batch of players keyed by the username natural key.
 func firstOrCreateAllBy(gdb *gorm.DB, players *[]model.Player, _ string) error {
 	for i := range *players {
 		if err := gdb.Where(model.Player{Username: (*players)[i].Username}).

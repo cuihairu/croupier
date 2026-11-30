@@ -1,6 +1,6 @@
-// Package providers 注册各外部 CI/CD 系统的 provider 实现（OPEN-ISSUES
-// #58）。每个实现经 init 自注册到 internal/cicd 注册表；消费方 import 本
-// 包即完成注册。新增 provider（drone、teamcity……）= 新文件 + Register。
+// Package providers registers provider implementations for external CI/CD systems (OPEN-ISSUES
+// #58). Each implementation self-registers into the internal/cicd registry via init; consumers
+// just import this package to complete registration. Adding a provider = new file + Register.
 package providers
 
 import (
@@ -17,16 +17,16 @@ import (
 	"github.com/cuihairu/croupier/internal/cicd"
 )
 
-// jenkinsProvider 对接 Jenkins（REST，basic auth + CSRF crumb）。
+// jenkinsProvider talks to Jenkins (REST, basic auth + CSRF crumb).
 //
-// Extra 键：
-//   - job：默认 job 名（Trigger 未指定 Pipeline 时回退）
-//   - crumbDisabled："true" 时跳过 crumb 获取（Jenkins 关闭 CSRF 时）
+// Extra keys:
+//   - job: default job name (fall back when Trigger omits Pipeline)
+//   - crumbDisabled: "true" skips crumb fetching (Jenkins with CSRF disabled)
 //
-// ExternalID 形态：触发返回 Jenkins 队列项 URL（…/queue/item/N/），
-// GetBuild 先查队列项解析出构建号（排队中 → queued），再查构建详情。
-// 状态映射：building→running；result 空→queued；SUCCESS→success；
-// FAILURE/UNSTABLE→failed；ABORTED→cancelled；其余→unknown。
+// ExternalID shape: Trigger returns the Jenkins queue item URL (…/queue/item/N/); GetBuild first
+// resolves the queue item to a build number (still queued -> queued), then fetches build details.
+// Status mapping: building->running; empty result->queued; SUCCESS->success;
+// FAILURE/UNSTABLE->failed; ABORTED->cancelled; others->unknown.
 type jenkinsProvider struct {
 	base    string
 	user    string
@@ -50,7 +50,7 @@ func init() {
 			client:  cfg.HTTP,
 			now:     cfg.Now,
 		}
-		// token 形态支持 "token" 或 "user:token"（apitoken 需要用户名）
+		// token forms "token" or "user:token" (apitoken requires a username)
 		if t := cfg.Token; t != "" {
 			if i := strings.Index(t, ":"); i > 0 {
 				p.user, p.token = t[:i], t[i+1:]
@@ -75,7 +75,7 @@ type jenkinsCrumb struct {
 	CrumbRequestField string `json:"crumbRequestField"`
 }
 
-// do 执行一次认证请求；crumb 为 true 时自动附带 CSRF 头。
+// do performs one authenticated request; when crumb is true it attaches the CSRF header automatically.
 func (p *jenkinsProvider) do(ctx context.Context, method, path string, body io.Reader, crumb bool) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, p.base+path, body)
 	if err != nil {
@@ -89,7 +89,7 @@ func (p *jenkinsProvider) do(ctx context.Context, method, path string, body io.R
 		if err == nil && c.Crumb != "" {
 			req.Header.Set(c.CrumbRequestField, c.Crumb)
 		}
-		// crumb 获取失败不阻断：关闭 CSRF 的实例无 crumbIssuer
+		// crumb fetch failure is non-blocking: instances with CSRF disabled have no crumbIssuer
 	}
 	return p.client.Do(req)
 }
@@ -140,7 +140,7 @@ func (p *jenkinsProvider) TriggerBuild(ctx context.Context, req cicd.TriggerRequ
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return nil, fmt.Errorf("jenkins: trigger http %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 	}
-	// 201 + Location: …/queue/item/N/
+	// 201 with Location: …/queue/item/N/
 	loc := resp.Header.Get("Location")
 	if loc != "" {
 		if u, err := url.Parse(loc); err == nil && u.Path != "" {
@@ -188,7 +188,7 @@ func mapJenkinsResult(b *jenkinsBuild) string {
 	}
 }
 
-// resolveExternal 把 ExternalID（队列 URL 或 "job#n"）解析为 (job, buildNumber)。
+// resolveExternal resolves ExternalID (queue URL or "job#n") into (job, buildNumber).
 func (p *jenkinsProvider) resolveBuild(ctx context.Context, ref cicd.BuildRef) (*jenkinsBuild, error) {
 	job := ref.Pipeline
 	if job == "" {
@@ -197,7 +197,7 @@ func (p *jenkinsProvider) resolveBuild(ctx context.Context, ref cicd.BuildRef) (
 	if strings.TrimSpace(job) == "" {
 		return nil, errors.New("jenkins: 缺少 job")
 	}
-	// 情形一：ExternalID 为队列项 URL → 轮询解析构建号
+	// Case one: ExternalID is a queue item URL -> poll to resolve the build number
 	if ref.ExternalID != "" && strings.HasPrefix(ref.ExternalID, "http") {
 		resp, err := p.do(ctx, http.MethodGet, strings.TrimPrefix(ref.ExternalID, p.base)+"api/json", nil, false)
 		if err != nil {
@@ -212,18 +212,18 @@ func (p *jenkinsProvider) resolveBuild(ctx context.Context, ref cicd.BuildRef) (
 			return nil, err
 		}
 		if qi.Executable == nil || qi.Executable.Number == 0 {
-			return &jenkinsBuild{Building: false, Result: nil, URL: ref.ExternalID}, nil // 仍在排队
+			return &jenkinsBuild{Building: false, Result: nil, URL: ref.ExternalID}, nil // still queued
 		}
 		return p.fetchBuild(ctx, job, qi.Executable.Number)
 	}
-	// 情形二："job#n" 或纯 "n"（配合 Pipeline/ref）
+	// Case two: "job#n" or bare "n" (with Pipeline/ref)
 	n := ref.ExternalID
 	if i := strings.LastIndex(n, "#"); i >= 0 {
 		n = n[i+1:]
 	}
 	num := 0
 	if _, err := fmt.Sscanf(n, "%d", &num); err != nil || num <= 0 {
-		// 无构建号：取最近一次构建
+		// No build number: take the last build
 		return p.fetchLastBuild(ctx, job)
 	}
 	return p.fetchBuild(ctx, job, num)
@@ -282,7 +282,7 @@ func (p *jenkinsProvider) GetBuild(ctx context.Context, ref cicd.BuildRef) (*cic
 			st.FinishedAt = &f
 		}
 	}
-	// 解析出真实构建号后规范化 ExternalID（队列 URL → 稳定的 job#n 标识）
+	// After resolving the real build number, normalize ExternalID (queue URL -> stable job#n id)
 	if b.Number > 0 {
 		job := ref.Pipeline
 		if job == "" {

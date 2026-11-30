@@ -11,16 +11,16 @@ import (
 type Capability string
 
 const (
-	CapBeforeImage         Capability = "beforeImage"         // 可提供变更前像
-	CapAfterImage          Capability = "afterImage"          // 可提供变更后像
-	CapTransactionMetadata Capability = "transactionMetadata" // 事务边界/gtid 级元数据
-	CapSnapshot            Capability = "snapshot"            // 表级快照（历史回补前提）
-	CapResumableCheckpoint Capability = "resumableCheckpoint" // 位点持久化 + 断点续传
-	CapPushdown            Capability = "pushdown"            // 条件下推到源端（log 订阅级过滤）
-	CapSchemaHistory       Capability = "schemaHistory"       // 连续 schema/DDL 变更历史
+	CapBeforeImage         Capability = "beforeImage"         // can provide before images
+	CapAfterImage          Capability = "afterImage"          // can provide after images
+	CapTransactionMetadata Capability = "transactionMetadata" // transaction-boundary / gtid-level metadata
+	CapSnapshot            Capability = "snapshot"            // table-level snapshot (prerequisite for backfill)
+	CapResumableCheckpoint Capability = "resumableCheckpoint" // position persistence + resume from checkpoint
+	CapPushdown            Capability = "pushdown"            // pushdown predicates to the source (log-subscription level filtering)
+	CapSchemaHistory       Capability = "schemaHistory"       // continuous schema/DDL change history
 )
 
-// AllCapabilities 全部能力项（闭集遍历用）。
+// AllCapabilities returns all capability items (for closed-set iteration).
 func AllCapabilities() []Capability {
 	return []Capability{
 		CapBeforeImage,
@@ -33,8 +33,8 @@ func AllCapabilities() []Capability {
 	}
 }
 
-// Capabilities 能力声明集（连接器启动时上报；server 发布校验消费）。
-// JSON tag 即上报面契约键（lowerCamelCase）。
+// Capabilities is the declared capability set (reported when the connector starts; consumed by server publish validation).
+// The JSON tags are the reporting contract keys (lowerCamelCase).
 type Capabilities struct {
 	BeforeImage         bool `json:"beforeImage"`
 	AfterImage          bool `json:"afterImage"`
@@ -45,7 +45,7 @@ type Capabilities struct {
 	SchemaHistory       bool `json:"schemaHistory"`
 }
 
-// Has 单项查询。
+// Has is a single-item query.
 func (c Capabilities) Has(cap Capability) bool {
 	switch cap {
 	case CapBeforeImage:
@@ -66,7 +66,7 @@ func (c Capabilities) Has(cap Capability) bool {
 	return false
 }
 
-// Enabled 已声明能力列表（上报/面板展示形态）。
+// Enabled is the declared capability list (report / panel display form).
 func (c Capabilities) Enabled() []Capability {
 	var out []Capability
 	for _, cap := range AllCapabilities() {
@@ -77,8 +77,8 @@ func (c Capabilities) Enabled() []Capability {
 	return out
 }
 
-// Requires 规则依赖检查（能力感知发布校验的契约面）：所列能力任一缺失
-// 即返回不兼容错误（点名缺失项）。nil/空依赖恒通过。
+// Requires is a rule dependency check (contract surface for capability-aware publish
+// validation): any missing listed capability returns an error naming it; nil/empty passes.
 func (c Capabilities) Requires(needs ...Capability) error {
 	var missing []string
 	for _, need := range needs {
@@ -92,9 +92,9 @@ func (c Capabilities) Requires(needs ...Capability) error {
 	return nil
 }
 
-// ParseCapabilities 严格解析上报 JSON：未知能力键拒绝（不是静默忽略）——
-// 能力闭集是发布校验的依据，静默丢未知键会让新版连接器的扩展能力在上报
-// 面消失，发布校验据此误判兼容。
+// ParseCapabilities strictly parses reporting JSON: unknown capability keys are rejected
+// (not silently ignored); the closed set backs publish validation, so silently dropping
+// them would hide newer connectors' extended capabilities and cause false compatibility.
 func ParseCapabilities(data []byte) (Capabilities, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -105,8 +105,8 @@ func ParseCapabilities(data []byte) (Capabilities, error) {
 	return c, nil
 }
 
-// Validate 声明组合自检：无 resumableCheckpoint 的源不能声称 snapshot
-// （快照做完无法断点续传，回补语义不成立）。
+// Validate self-checks declared combinations: a source without resumableCheckpoint
+// cannot claim snapshot (a finished snapshot cannot resume, so backfill does not hold).
 func (c Capabilities) Validate() error {
 	if c.Snapshot && !c.ResumableCheckpoint {
 		return fmt.Errorf("connector: snapshot without resumableCheckpoint is not a valid capability set")

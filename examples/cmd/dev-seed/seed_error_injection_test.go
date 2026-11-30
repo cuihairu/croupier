@@ -1,17 +1,17 @@
 package main
 
-// 覆盖率巡检补测（dev-seed 包 82%，main 0%、runMain 35%、seeder 错误翼全空）：
+// Additional coverage sweep (dev-seed package 82%, main 0%, runMain 35%, seeder error wings all empty):
 //
-//  1. main()/runMain 全分支——exit 注入点 + os.Args 覆盖 main 体；死端口
-//     postgres dsn → 打库失败（1）；垃圾文件 dsn → 建表失败（1）；games 表
-//     预置 NOT NULL 无默认列 → AutoMigrate 容忍但 seedGames INSERT 违约
-//     → seedAll 失败（1）；空 dsn + t.Chdir 临时目录 → 成功（0）。
-//  2. seeder 错误翼双注入（同 internal/svc C 批口径）：
-//     读翼（哨兵 Count / Pluck）→ DropTable 缺表即错；
-//     写翼（FirstOrCreate / Create / CreateInBatches）→ 全量预铺后
-//     Unscoped 硬删第 k 组行 + PRAGMA query_only 拒写——前组读命中，
-//     第 k 组读未命中、写入被拒。k 遍历各组即覆盖该 seeder 全部写翼。
-//  3. seedHeavy 万级全量只铺一次底，后续错误翼在其上做缺表/拒写变体。
+//  1. All main()/runMain branches -- exit injection point + os.Args cover the main body; dead-port
+//     postgres dsn -> database open failure (1); junk-file dsn -> table creation failure (1); games table
+//     preloaded with a NOT NULL column without a default -> AutoMigrate tolerates it but seedGames INSERT violates it
+//     -> seedAll failure (1); empty dsn + t.Chdir temp dir -> success (0).
+//  2. Double injection on seeder error wings (same approach as internal/svc batch C):
+//     read wing (sentinel Count / Pluck) -> DropTable makes the table missing, causing an error;
+//     write wing (FirstOrCreate / Create / CreateInBatches) -> after full preload,
+//     Unscoped hard-delete the k-th group of rows + PRAGMA query_only rejects writes -- earlier groups read-hit,
+//     the k-th group read-misses and the write is rejected. Iterating k over all groups covers every write wing of that seeder.
+//  3. seedHeavy 10k full dataset is preloaded once; later error wings build missing-table/write-refusal variants on it.
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// seededDB 全量预铺的库（seedAll 轻量模式），作为错误注入的基底。
+// seededDB is a fully pre-seeded database (seedAll lightweight mode), used as the base for error injection.
 func seededDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	gdb := openTestDB(t)
@@ -36,15 +36,15 @@ func seededDB(t *testing.T) *gorm.DB {
 	return gdb
 }
 
-// delAll 硬删整表行（Unscoped 绕过软删，避免软删行污染读命中判定）。
+// delAll hard-deletes all rows in a table (Unscoped bypasses soft delete so soft-deleted rows cannot skew read-hit checks).
 func delAll(m interface{}) func(*gorm.DB) error {
 	return func(gdb *gorm.DB) error {
 		return gdb.Unscoped().Where("1 = 1").Delete(m).Error
 	}
 }
 
-// writeRefusingDB 连接级只读开关：PRAGMA 作用于单连接，锁死连接池大小 1
-// 保证后续操作复用同一被拒写连接（internal/svc coverage_c 同款注入）。
+// writeRefusingDB switches the connection to read-only: PRAGMA applies per connection, so the pool is locked to 1
+// to ensure later operations reuse the same write-refusing connection (same injection as internal/svc coverage_c).
 func writeRefusingDB(t *testing.T, gdb *gorm.DB) {
 	t.Helper()
 	sqlDB, err := gdb.DB()
@@ -55,7 +55,7 @@ func writeRefusingDB(t *testing.T, gdb *gorm.DB) {
 
 // ---- main / runMain ----
 
-// main 体此前 0%：覆盖 exit 注入点 → runMain（-h → 0）→ 注入点收到退出码。
+// The main body was previously at 0%: cover the exit injection point -> runMain (-h -> 0) -> injection point receives the exit code.
 func TestMain_OverridesExitAndCallsRunMain(t *testing.T) {
 	called := -1
 	origExit, origArgs := exit, os.Args
@@ -70,7 +70,7 @@ func TestRunMain_HelpFlagReturnsZero(t *testing.T) {
 	require.Equal(t, 0, runMain("dev-seed", []string{"-h"}, io.Discard))
 }
 
-// 死端口 postgres：gorm.Open 初始化期 ping 失败 → 「打开数据库失败」→ 1。
+// Dead-port postgres: gorm.Open fails its init ping -> "open database failed" -> 1.
 func TestRunMain_OpenDatabaseFailed(t *testing.T) {
 	var out bytes.Buffer
 	code := runMain("dev-seed", []string{
@@ -80,9 +80,9 @@ func TestRunMain_OpenDatabaseFailed(t *testing.T) {
 	require.Contains(t, out.String(), "打开数据库失败")
 }
 
-// 只读库文件：合法空库 chmod 0400 → Open 以只读回落成功，AutoMigrate 首个
-// CREATE TABLE 即「attempt to write a readonly database」→ 「建表失败」→ 1。
-// （垃圾文件打不进本分支：glebarez 在 Open 期即校验文件头，落到打开失败。）
+// Read-only database file: a valid empty DB chmod 0400 -> Open falls back to read-only and succeeds, then the first
+// AutoMigrate CREATE TABLE hits "attempt to write a readonly database" -> "table creation failed" -> 1.
+// (A junk file cannot reach this branch: glebarez validates the file header during Open and lands in open failure.)
 func TestRunMain_AutoMigrateFailed(t *testing.T) {
 	dsn := "file:" + filepath.Join(t.TempDir(), "readonly.db")
 	gdb, err := db.Open(dsn)
@@ -98,8 +98,8 @@ func TestRunMain_AutoMigrateFailed(t *testing.T) {
 	require.Contains(t, out.String(), "建表失败")
 }
 
-// games 表预置一个模型不认识的 NOT NULL 无默认列：AutoMigrate 只加列不删列
-// （建表阶段通过），seedGames 的 INSERT 不带该列 → 违约 → seedAll 包装 → 1。
+// The games table is preloaded with a NOT NULL column without a default that the model does not know: AutoMigrate only adds columns and never drops them
+// (table creation passes), and seedGames' INSERT omits that column -> constraint violation -> seedAll wraps -> 1.
 func TestRunMain_SeedAllFailed(t *testing.T) {
 	dsn := "file:" + filepath.Join(t.TempDir(), "partial-schema.db")
 	gdb, err := db.Open(dsn)
@@ -117,7 +117,7 @@ func TestRunMain_SeedAllFailed(t *testing.T) {
 	require.Contains(t, out.String(), "games:", "seedAll 包装错误应带 step 名")
 }
 
-// 成功路径：空 dsn 落默认 data/croupier.db（t.Chdir 隔离 CWD）→ 0 + 完成提示。
+// Success path: empty dsn falls back to the default data/croupier.db (t.Chdir isolates CWD) -> 0 plus a completion message.
 func TestRunMain_SuccessOnFreshDefaultDSN(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var out bytes.Buffer
@@ -126,9 +126,9 @@ func TestRunMain_SuccessOnFreshDefaultDSN(t *testing.T) {
 	require.Contains(t, out.String(), "完成")
 }
 
-// ---- seedAll 装配翼 ----
+// ---- seedAll wiring wing ----
 
-// 拒写库上 seedAll(heavy=true)：steps append 块 + 首个 seeder 失败的包装分支。
+// seedAll(heavy=true) on a write-refusing DB: the steps append block plus the wrapper branch for the first seeder failure.
 func TestSeedAll_AppendsHeavyAndWrapsSeederFailure(t *testing.T) {
 	gdb := seededDB(t)
 	writeRefusingDB(t, gdb)
@@ -137,7 +137,7 @@ func TestSeedAll_AppendsHeavyAndWrapsSeederFailure(t *testing.T) {
 	require.Contains(t, err.Error(), "games:", "包装错误应带首个失败 step 名")
 }
 
-// ---- seeder 写翼：预铺 → 硬删第 k 组 → 拒写重跑 ----
+// ---- seeder write wing: preload -> hard-delete the k-th group -> rerun with writes refused ----
 
 func TestSeeders_WriteGroupRefusedByQueryOnly(t *testing.T) {
 	cases := []struct {
@@ -181,15 +181,15 @@ func TestSeeders_WriteGroupRefusedByQueryOnly(t *testing.T) {
 	}
 }
 
-// seedEdges 写翼特例：空库上计数 0 < 目标 → 首个 edge 组即 CreateInBatches 被拒。
+// seedEdges write-wing special case: on an empty DB count 0 < target -> the first edge group is refused by CreateInBatches.
 func TestSeedEdges_CreateInBatchesRefusedOnEmpty(t *testing.T) {
 	gdb := openTestDB(t)
 	writeRefusingDB(t, gdb)
 	require.Error(t, seedEdges(gdb))
 }
 
-// 评论写翼特例：评论写在工单哨兵早退之后，拒写注入到不了——改缺表注入：
-// 硬删工单行（哨兵未命中 → 工单 Create 正常）+ drop 评论表 → 评论 Create 撞缺表。
+// Comment write-wing special case: comments are written after the ticket sentinel early-return, so write refusal cannot reach it -- use missing-table injection instead:
+// hard-delete ticket rows (sentinel misses -> ticket Create succeeds) + drop the comment table -> comment Create hits the missing table.
 func TestSeedTickets_CommentCreateFailsOnMissingTable(t *testing.T) {
 	gdb := seededDB(t)
 	require.NoError(t, delAll(&model.Ticket{})(gdb))
@@ -197,9 +197,9 @@ func TestSeedTickets_CommentCreateFailsOnMissingTable(t *testing.T) {
 	require.Error(t, seedTickets(gdb))
 }
 
-// admins/adminRoles 写翼特例：role_permissions 的 OnConflict Create 无存在性
-// 检查（重放为 INSERT…DO NOTHING），拒写注入下必先在 links 翼报错、两翼被
-// 拦截到不了——改缺表注入（links 重放 no-op 放行）。
+// admins/adminRoles write-wing special case: role_permissions' OnConflict Create has no existence
+// check (replayed as INSERT...DO NOTHING), so under write refusal the links wing fails first and both target wings are
+// never reached -- use missing-table injection instead (links replay is a no-op and passes).
 func TestSeedAccounts_AdminGroupsFailOnMissingTables(t *testing.T) {
 	t.Run("admins_first_or_create_missing_table", func(t *testing.T) {
 		gdb := seededDB(t)
@@ -213,7 +213,7 @@ func TestSeedAccounts_AdminGroupsFailOnMissingTables(t *testing.T) {
 	})
 }
 
-// ---- 读翼：缺表即错 ----
+// ---- read wing: missing table means error ----
 
 func TestSeeder_ReadSentinels_FailOnMissingTables(t *testing.T) {
 	cases := []struct {
@@ -224,7 +224,7 @@ func TestSeeder_ReadSentinels_FailOnMissingTables(t *testing.T) {
 		{"seedTickets/sentinel_count", seedTickets, &model.Ticket{}},
 		{"seedFeedback/sentinel_count", seedFeedback, &model.Feedback{}},
 		{"seedBugs/sentinel_count", seedBugs, &model.Bug{}},
-		{"seedBugs/ticket_pluck", seedBugs, &model.Ticket{}}, // bugs 哨兵空库通过 → Pluck 撞缺表
+		{"seedBugs/ticket_pluck", seedBugs, &model.Ticket{}}, // bugs sentinel passes on an empty DB -> Pluck hits the missing table
 		{"seedConfigVersions/sentinel_count", seedConfigVersions, &model.ConfigVersion{}},
 		{"seedEdges/player_count", seedEdges, &model.Player{}},
 		{"seedHeavy/player_count", seedHeavy, &model.Player{}},
@@ -238,17 +238,17 @@ func TestSeeder_ReadSentinels_FailOnMissingTables(t *testing.T) {
 	}
 }
 
-// ---- seedHeavy 万级：铺一次底覆盖剩余两翼 ----
+// ---- seedHeavy 10k: one preload covers the remaining two wings ----
 
-// 空库拒写：玩家计数 0 < total → 首个 CreateInBatches 即被拒（免铺万级）。
+// Write refusal on an empty DB: player count 0 < total -> the first CreateInBatches is refused (no need to preload 10k rows).
 func TestSeedHeavy_PlayersCreateRefusedOnEmpty(t *testing.T) {
 	gdb := openTestDB(t)
 	writeRefusingDB(t, gdb)
 	require.Error(t, seedHeavy(gdb))
 }
 
-// 万级全量铺底后：tickets 缺表 → 玩家哨兵命中跳过、工单计数撞缺表；
-// 重建空表后拒写 → 工单计数 0 → 尾部 CreateInBatches 被拒。
+// After a full 10k preload: tickets table missing -> player sentinel hits and skips, ticket count hits the missing table;
+// after recreating an empty table and refusing writes -> ticket count 0 -> final CreateInBatches is refused.
 func TestSeedHeavy_TicketsCountErrorAndFinalCreateRefused(t *testing.T) {
 	gdb := openTestDB(t)
 	require.NoError(t, seedHeavy(gdb))
@@ -261,9 +261,9 @@ func TestSeedHeavy_TicketsCountErrorAndFinalCreateRefused(t *testing.T) {
 	require.Error(t, seedHeavy(gdb), "工单计数 0 → 尾部 CreateInBatches 应被拒")
 }
 
-// ---- 小工具 ----
+// ---- helpers ----
 
-// 非法 JSON 返回空 map（种子数据全为字面量，非法即 bug）。
+// Invalid JSON returns an empty map (all seed data is literals, so invalid JSON is a bug).
 func TestModelJSONMap_InvalidJSONReturnsEmpty(t *testing.T) {
 	require.Empty(t, modelJSONMap("{bad"))
 	m := modelJSONMap(`{"a":1}`)

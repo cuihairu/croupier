@@ -11,12 +11,12 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// seedPasswordHash 种子账号统一密码 seed-Admin123 的 bcrypt 哈希
-// （包级生成一次，Admin 与 Player 共用）。
+// seedPasswordHash is the bcrypt hash of the shared seed account password seed-Admin123
+// (generated once at package level, shared by Admin and Player).
 var seedPasswordHash, _ = bcrypt.GenerateFromPassword([]byte("seed-Admin123"), bcrypt.DefaultCost)
 
-// seedAll 按依赖顺序铺数据：meta（游戏/账号）→ 支撑（FAQ/工单/缺陷）→
-// 运营（函数/页面/调度/配置）。每步幂等。
+// seedAll seeds data in dependency order: meta (games/accounts) -> support (FAQ/tickets/bugs) ->
+// operations (functions/pages/schedules/config). Each step is idempotent.
 func seedAll(gdb *gorm.DB, heavy bool) error {
 	steps := []struct {
 		name string
@@ -51,7 +51,7 @@ func seedAll(gdb *gorm.DB, heavy bool) error {
 	return nil
 }
 
-// seedGames 三游戏多环境：demo(dev/test/prod)、rpg(dev/prod)、slg(prod)。
+// seedGames seeds three games with multiple environments: demo (dev/test/prod), rpg (dev/prod), slg (prod).
 func seedGames(gdb *gorm.DB) error {
 	games := []model.Game{
 		{GameID: "demo", Name: "演示游戏", AliasName: "demo-alias", Enabled: true, Status: "running", GameType: "casual", Description: "dev-seed 演示游戏", Color: "#4096ff"},
@@ -80,8 +80,8 @@ func seedGames(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedAccounts 角色/权限/账号（bcrypt 密码 seed-Admin123）：admin 全权、
-// gm 客服向、ops 运营向；admin 关联全部角色制造多对多交叉。
+// seedAccounts seeds roles/permissions/accounts (bcrypt password seed-Admin123): admin has full rights,
+// gm is support-oriented, ops is operations-oriented; admin links all roles to create many-to-many crossings.
 func seedAccounts(gdb *gorm.DB) error {
 	hash := seedPasswordHash
 	roles := []model.Role{
@@ -106,7 +106,7 @@ func seedAccounts(gdb *gorm.DB) error {
 			return err
 		}
 	}
-	// role↔permission 交叉：seed-admin 全部、seed-gm 只读、seed-ops 分配读写
+	// role<->permission crossings: seed-admin has all, seed-gm read-only, seed-ops assignment read/write
 	links := []model.RolePermission{
 		{RoleID: roles[0].ID, PermissionID: perms[0].ID},
 		{RoleID: roles[0].ID, PermissionID: perms[1].ID},
@@ -135,7 +135,7 @@ func seedAccounts(gdb *gorm.DB) error {
 	}
 	adminRoles := []model.AdminRole{
 		{AdminID: admins[0].ID, RoleID: roles[0].ID},
-		{AdminID: admins[0].ID, RoleID: roles[1].ID}, // 多角色交叉
+		{AdminID: admins[0].ID, RoleID: roles[1].ID}, // multi-role crossing
 		{AdminID: admins[1].ID, RoleID: roles[1].ID},
 		{AdminID: admins[2].ID, RoleID: roles[2].ID},
 	}
@@ -147,7 +147,7 @@ func seedAccounts(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedAnnouncements 公告（含 popup/角色定向/停用）+ 已读记录（含孤儿）。
+// seedAnnouncements seeds announcements (including popup/role targeting/disabled) plus read records (including orphans).
 func seedAnnouncements(gdb *gorm.DB) error {
 	now := time.Now()
 	anns := []model.Announcement{
@@ -163,7 +163,7 @@ func seedAnnouncements(gdb *gorm.DB) error {
 	reads := []model.AnnouncementRead{
 		{AnnouncementID: anns[0].ID, Username: "seed-admin", ReadAt: now},
 		{AnnouncementID: anns[1].ID, Username: "seed-gm", ReadAt: now},
-		{AnnouncementID: 88888, Username: "seed-admin", ReadAt: now}, // 孤儿：指向不存在的公告
+		{AnnouncementID: 88888, Username: "seed-admin", ReadAt: now}, // orphan: points to a non-existent announcement
 	}
 	for i := range reads {
 		if err := gdb.Clauses(clause.OnConflict{DoNothing: true}).Create(&reads[i]).Error; err != nil {
@@ -173,7 +173,7 @@ func seedAnnouncements(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedMessages 站内消息：已读/未读、类型区分、含 data 载荷。
+// seedMessages seeds in-site messages: read/unread, typed, with data payloads.
 func seedMessages(gdb *gorm.DB) error {
 	now := time.Now()
 	msgs := []model.Message{
@@ -189,7 +189,7 @@ func seedMessages(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedFAQ FAQ 分类 + 条目（slug 作幂等键），覆盖可见/隐藏、排序、浏览数。
+// seedFAQ seeds FAQ categories plus entries (slug as idempotent key), covering visible/hidden, ordering, view counts.
 func seedFAQ(gdb *gorm.DB) error {
 	cats := []model.FAQCategory{
 		{Name: "账号问题", Description: "登录/注册/找回", Sort: 1},
@@ -216,7 +216,7 @@ func seedFAQ(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedFunctions 函数目录：demo/rpg 两游戏，启用/停用混合，含 OpenAPI 形态。
+// seedFunctions seeds the function catalog for demo/rpg games, mixing enabled/disabled entries, including OpenAPI shapes.
 func seedFunctions(gdb *gorm.DB) error {
 	functions := []model.Function{
 		{FunctionID: "player.get", Name: "查询玩家", Resource: "player", GameID: "demo", Status: 1, Version: "1.0.0", Runtime: "go", Entry: "PlayerGet", SpecFormat: "legacy", Schema: modelJSONMap(`{"type":"object","properties":{"playerId":{"type":"string"}}}`)},
@@ -236,7 +236,7 @@ func seedFunctions(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedPages 页面规格：各类型一页 + 一条已发布 + 一条草稿，覆盖菜单排序。
+// seedPages seeds page specs: one page per type plus one published and one draft, covering menu ordering.
 func seedPages(gdb *gorm.DB) error {
 	title := func(zh string) string {
 		return fmt.Sprintf(`{"zh-CN":%q,"en-US":"Seed %s"}`, zh, zh)
@@ -255,7 +255,7 @@ func seedPages(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedPlayers 各游戏玩家：状态/VIP/等级分布 + 边界昵称。
+// seedPlayers seeds players across games: status/VIP/level distributions plus edge-case nicknames.
 func seedPlayers(gdb *gorm.DB) error {
 	type row struct {
 		game   string
@@ -283,16 +283,16 @@ func seedPlayers(gdb *gorm.DB) error {
 		players = append(players, model.Player{
 			Username: r.name, Nickname: r.nick, GameID: r.game,
 			Status: r.status, Level: r.level, VIP: r.vip, Balance: r.bal,
-			Password: string(seedPasswordHash), // 与 Admin 同密码：seed-Admin123
+			Password: string(seedPasswordHash), // same password as Admin: seed-Admin123
 		})
 	}
 	return firstOrCreateAllBy(gdb, &players, "username")
 }
 
-// seedTickets 工单：状态×优先级矩阵、分类、标签、玩家关联（含悬空）、
-// 截止时间（过去/未来）、来源渠道、同秒时间戳组、跨年组。
+// seedTickets seeds tickets: status x priority matrix, categories, tags, player links (including dangling),
+// due times (past/future), source channels, same-second timestamp groups, cross-year groups.
 func seedTickets(gdb *gorm.DB) error {
-	// 哨兵幂等：存在 seed 标记工单则整组跳过
+	// Sentinel idempotency: if a seed-marked ticket exists, skip the whole group
 	var n int64
 	if err := gdb.Model(&model.Ticket{}).Where("title LIKE ?", "【seed】%").Count(&n).Error; err != nil {
 		return err
@@ -308,19 +308,19 @@ func seedTickets(gdb *gorm.DB) error {
 		{Title: "【seed】充值 648 未到账", Content: "订单号 2026092701。", Category: "充值问题", Priority: "urgent", Status: 0, Assignee: "seed-gm", PlayerID: "seed-player-b", GameID: "demo", Env: "prod", Source: "sdk", DueAt: timePtr(now.Add(-2 * time.Hour)), Tags: model.JSON([]byte(`["支付"]`))},
 		{Title: "【seed】副本卡死无法退出", Content: "第三层 boss 房间卡住。", Category: "玩法咨询", Priority: "medium", Status: 2, Assignee: "seed-admin", PlayerID: "seed-rpg-hero", GameID: "rpg", Env: "dev", Source: "web"},
 		{Title: "【seed】已关闭的咨询", Content: "感谢处理。", Category: "玩法咨询", Priority: "low", Status: 3, Assignee: "seed-gm", GameID: "demo", Env: "dev", Source: "web", Model: gorm.Model{CreatedAt: now.AddDate(0, -2, 0), UpdatedAt: now.AddDate(0, -1, 0)}},
-		// 关联边界：引用不存在的玩家
+		// Link edge case: references a non-existent player
 		{Title: "【seed】悬空玩家引用样例", Content: "PlayerID 不存在。", Category: "账号问题", Priority: "low", Status: 0, PlayerID: "ghost-player-404", GameID: "demo", Env: "dev", Source: "web"},
-		// 字段边界
+		// Field edge cases
 		{Title: "【边界】" + stringMul("超长工单标题", 40), Content: stringMul("超长内容。", 300), Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web"},
 		{Title: "   ", Content: "", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web"},
 		{Title: "  前后空白  ", Content: "内容前后有空格   ", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web"},
 		{Title: `<script>alert('ticket-xss')</script>`, Content: "字段含脚本注入尝试，UI 应原样转义展示。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web"},
 		{Title: "【边界】RTL 样例 مرحلةالاختبار", Content: "混合 RTL 文本。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web"},
-		// 时间边界：同秒创建的三条（排序稳定性）
+		// Time edge cases: three rows created in the same second (sort stability)
 		{Title: "【seed】同秒排序-A", Content: "同秒创建 A。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web", Model: gorm.Model{CreatedAt: sameSecond, UpdatedAt: sameSecond}},
 		{Title: "【seed】同秒排序-B", Content: "同秒创建 B。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web", Model: gorm.Model{CreatedAt: sameSecond, UpdatedAt: sameSecond}},
 		{Title: "【seed】同秒排序-C", Content: "同秒创建 C。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web", Model: gorm.Model{CreatedAt: sameSecond, UpdatedAt: sameSecond}},
-		// 时间边界：跨年
+		// Time edge case: cross-year
 		{Title: "【seed】跨年工单-2025", Content: "创建于去年。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web", Model: gorm.Model{CreatedAt: time.Date(2025, 12, 31, 23, 59, 0, 0, time.Local), UpdatedAt: time.Now()}},
 		{Title: "【seed】跨年工单-2026", Content: "创建于今年。", Category: "账号问题", Priority: "low", Status: 0, GameID: "demo", Env: "dev", Source: "web", Model: gorm.Model{CreatedAt: time.Date(2026, 1, 1, 0, 1, 0, 0, time.Local), UpdatedAt: time.Now()}},
 	}
@@ -340,7 +340,7 @@ func seedTickets(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedFeedback 反馈：评分/状态/优先级分布。
+// seedFeedback seeds feedback: rating/status/priority distributions.
 func seedFeedback(gdb *gorm.DB) error {
 	var n int64
 	if err := gdb.Model(&model.Feedback{}).Where("content LIKE ?", "【seed】%").Count(&n).Error; err != nil {
@@ -357,7 +357,7 @@ func seedFeedback(gdb *gorm.DB) error {
 	return gdb.Create(&feeds).Error
 }
 
-// seedBugs 缺陷：严重度/状态分布 + bugs↔工单关联（含悬空 SourceTicketID）。
+// seedBugs seeds bugs: severity/status distributions plus bug-to-ticket links (including dangling SourceTicketID).
 func seedBugs(gdb *gorm.DB) error {
 	var n int64
 	if err := gdb.Model(&model.Bug{}).Where("title LIKE ?", "【seed】%").Count(&n).Error; err != nil {
@@ -377,15 +377,15 @@ func seedBugs(gdb *gorm.DB) error {
 	bugs := []model.Bug{
 		{Title: "【seed】iOS 端战斗结算闪退", Content: "iPhone 15 Pro 系统版本 18.1 复现。", Status: "open", Severity: "critical", Priority: "high", Assignee: "seed-admin", GameID: "demo", Env: "prod", Platform: "ios", Device: "iPhone 15 Pro", OS: "iOS 18.1", Steps: "1. 进入战斗\n2. 击杀 boss\n3. 结算界面闪退", Reproducibility: "always", AffectsVersion: "1.2.0", SourceTicketID: linked},
 		{Title: "【seed】排行榜数字溢出显示 ###", Content: "分数超过 2^31 显示异常。", Status: "in_progress", Severity: "major", Priority: "medium", Assignee: "seed-admin", GameID: "rpg", Env: "dev", Platform: "pc", Reproducibility: "often", AffectsVersion: "1.1.0"},
-		// 关联边界：SourceTicketID 指向不存在的工单
+		// Link edge case: SourceTicketID points to a non-existent ticket
 		{Title: "【seed】悬空工单关联样例", Content: "SourceTicketID=424242 不存在。", Status: "open", Severity: "minor", Priority: "low", GameID: "demo", Env: "dev", Platform: "webgl", Reproducibility: "once", SourceTicketID: 424242},
 		{Title: "【seed】已修复的历史缺陷", Content: "回归通过。", Status: "resolved", Severity: "major", Priority: "medium", GameID: "demo", Env: "dev", Platform: "android", Reproducibility: "sometimes", AffectsVersion: "1.0.9", Model: gorm.Model{CreatedAt: time.Date(2025, 11, 20, 10, 0, 0, 0, time.Local), UpdatedAt: time.Now()}},
 	}
 	return gdb.Create(&bugs).Error
 }
 
-// seedSchedules 调度任务：active/paused/dead_letter + 时区差异 + 下次触发
-// 过去/未来。
+// seedSchedules seeds schedules: active/paused/dead_letter plus timezone differences plus next trigger
+// in the past/future.
 func seedSchedules(gdb *gorm.DB) error {
 	scheds := []model.TaskSchedule{
 		{Name: "【seed】每5分钟发提醒邮件", CronExpr: "*/5 * * * *", GameID: "demo", Env: "prod", FunctionID: "mail.send", Payload: model.JSON([]byte(`{"title":"定时提醒"}`)), Status: "active", Timezone: "Asia/Shanghai", MaxFailedRuns: 5, NextTriggeredAt: timePtr(time.Now().Add(5 * time.Minute)), Actor: "seed-ops"},
@@ -400,7 +400,7 @@ func seedSchedules(gdb *gorm.DB) error {
 	return nil
 }
 
-// seedConfigVersions 配置版本历史（变更历史维度）：同 key 多版本、跨年。
+// seedConfigVersions seeds config version history (change-history dimension): multiple versions per key, cross-year.
 func seedConfigVersions(gdb *gorm.DB) error {
 	var n int64
 	if err := gdb.Model(&model.ConfigVersion{}).Where("key LIKE ?", "seed.%").Count(&n).Error; err != nil {
