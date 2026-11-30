@@ -108,9 +108,9 @@ func ValidateJSONSchemaVerdict(schema any, data []byte) (*SchemaVerdict, error) 
 
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft7)
-	// AddResource 恒成功（v6 实现：固定合法 URL "schema.json" 的 absolute 解析、
-	// 非 meta URL、新 compiler 无重复资源），且它不解析 doc 本身——schema 内容
-	// 的合法性错误全部由下方 Compile 报告，故无需检查其返回值。
+	// AddResource always succeeds (v6 implementation: absolute resolution of the fixed valid URL "schema.json",
+	// a non-meta URL, and a new compiler with no duplicate resources), and it does not parse doc itself -- all
+	// schema content validity errors are reported by Compile below, so its return value needs no check.
 	_ = compiler.AddResource(schemaResourceName, schema)
 	compiled, err := compiler.Compile(schemaResourceName)
 	if err != nil {

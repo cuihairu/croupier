@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// TestWorkerPayloadFromEventTimestampUnit 锁定 ts 单位契约：
-// AnalyticsEvent.Timestamp 是 UnixMilli，payload ts 必须还原为毫秒精度
-// RFC3339——按秒解析会把事件抛到 5 万年后（worker ClickHouse 写入
-// 全部失败进死信，生产实测过）。
+// TestWorkerPayloadFromEventTimestampUnit locks in the ts unit contract:
+// AnalyticsEvent.Timestamp is UnixMilli, and the payload ts must be restored as
+// RFC3339 with millisecond precision -- parsing by seconds would throw events
+// 50k years ahead (worker ClickHouse writes all failed into dead letters in prod).
 func TestWorkerPayloadFromEventTimestampUnit(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond).UTC()
 	evt := AnalyticsEvent{

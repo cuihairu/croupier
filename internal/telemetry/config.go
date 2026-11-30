@@ -6,8 +6,8 @@ import (
 )
 
 // MergeEnv overlays OTEL_* environment variables on top of file config.
-// 总开关只认 OTEL_ENABLED / CROUPIER_TELEMETRY_ENABLED；tracing/metrics/
-// analytics 子开关不得重新点亮总开关（todo.md:31，总关闭=一切关）。
+// The master switch only honors OTEL_ENABLED / CROUPIER_TELEMETRY_ENABLED; the tracing/metrics/
+// analytics sub-switches must not re-enable the master switch (todo.md:31, master off = everything off).
 func MergeEnv(config TelemetryConfig) TelemetryConfig {
 	if v, ok := lookupEnv("OTEL_ENABLED"); ok {
 		config.Enabled = parseBool(v)

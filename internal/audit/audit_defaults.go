@@ -73,14 +73,14 @@ func (s *AuditService) maskSensitiveData(record *AuditRecord) {
 	}
 }
 
-// defaultSensitiveFields 是平台统一的敏感字段清单（精确匹配）。
+// defaultSensitiveFields is the platform-wide list of sensitive fields (exact match).
 var defaultSensitiveFields = []string{
 	"password", "secret", "token", "key", "credential",
 	"api_key", "private_key", "access_token",
 }
 
-// MaskSensitiveValue 递归掩码任意 JSON 值中的敏感字段（与审计记录同一
-// 敏感字段清单）。供执行留痕等需要同口径脱敏的场景复用。
+// MaskSensitiveValue recursively masks sensitive fields in any JSON value
+// (same list as audit records), for scenarios needing the same masking level.
 func MaskSensitiveValue(value interface{}) interface{} {
 	switch v := value.(type) {
 	case map[string]interface{}:

@@ -60,7 +60,7 @@ func TestColoredTextHandler_Handle(t *testing.T) {
 }
 
 func TestColoredTextHandler_PassesThroughNonTerminalFile(t *testing.T) {
-	// *os.File 且非终端：直通底层 TextHandler（key=value 形态，无 ANSI 前缀）。
+	// *os.File and not a terminal: pass through to the underlying TextHandler (key=value form, no ANSI prefix).
 	f, err := os.Create(t.TempDir() + "/out.log")
 	assert.NoError(t, err)
 	defer func() { _ = f.Close() }()

@@ -25,7 +25,7 @@ func TestValidateJSONRawInvalidSchemaJSON(t *testing.T) {
 }
 
 func TestValidateJSONSchemaAddResourceError(t *testing.T) {
-	// 不可序列化的 schema 值 → AddResource 失败
+	// Unserializable schema value -> AddResource fails
 	bad := map[string]any{"type": make(chan int)}
 	if err := ValidateJSONSchema(bad, []byte(`{}`)); err == nil {
 		t.Fatal("unserializable schema should error")
@@ -33,7 +33,7 @@ func TestValidateJSONSchemaAddResourceError(t *testing.T) {
 }
 
 func TestValidateJSONSchemaCompileError(t *testing.T) {
-	// draft7 非法 schema：required 必须是数组
+	// invalid draft7 schema: required must be an array
 	schema := map[string]any{"type": "object", "required": "not-an-array"}
 	err := ValidateJSONSchema(schema, []byte(`{}`))
 	if err == nil {

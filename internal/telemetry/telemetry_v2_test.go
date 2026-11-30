@@ -76,7 +76,7 @@ func TestMergeEnv_AnalyticsEnables(t *testing.T) {
 	defer func() { _ = os.Unsetenv("ANALYTICS_BRIDGE_ENABLED") }()
 
 	config := MergeEnv(TelemetryConfig{})
-	// todo.md:31：analytics 子开关不得重新点亮总开关。
+	// todo.md:31: the analytics sub-switch must not re-light the master switch.
 	assert.False(t, config.Enabled)
 	assert.True(t, config.Analytics.Enabled)
 }
@@ -166,7 +166,7 @@ func TestNormalizeConfigV2(t *testing.T) {
 	assert.Equal(t, "croupier-server", config.ServiceName)
 	assert.Equal(t, "1.0.0", config.ServiceVersion)
 	assert.Equal(t, "development", config.Environment)
-	// todo.md:31：未配置采集端不回填默认远端，留空=装配期跳过导出。
+	// todo.md:31: without a configured collector no default remote is filled in; empty = export skipped at assembly time.
 	assert.Equal(t, "", config.CollectorURL)
 	assert.Equal(t, "default", config.GameID)
 	assert.Equal(t, 1.0, config.SamplingRatio)

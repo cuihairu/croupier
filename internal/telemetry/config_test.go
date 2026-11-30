@@ -113,7 +113,7 @@ func TestMergeEnv_EnablesTracing(t *testing.T) {
 	config := TelemetryConfig{Enabled: false}
 	result := MergeEnv(config)
 
-	// todo.md:31：总开关关闭时 tracing 子开关不得重新点亮总开关。
+	// todo.md:31: with the master switch off, the tracing sub-switch must not turn it back on.
 	if result.Enabled {
 		t.Error("Expected Enabled to stay false when only the tracing sub-switch is on")
 	}
@@ -129,7 +129,7 @@ func TestMergeEnv_EnablesMetrics(t *testing.T) {
 	config := TelemetryConfig{Enabled: false}
 	result := MergeEnv(config)
 
-	// todo.md:31：总开关关闭时 metrics 子开关不得重新点亮总开关。
+	// todo.md:31: with the master switch off, the metrics sub-switch must not turn it back on.
 	if result.Enabled {
 		t.Error("Expected Enabled to stay false when only the metrics sub-switch is on")
 	}
@@ -159,7 +159,7 @@ func TestMergeEnv_Analytics(t *testing.T) {
 	config := TelemetryConfig{Enabled: false}
 	result := MergeEnv(config)
 
-	// todo.md:31：总开关关闭时 analytics 子开关不得重新点亮总开关。
+	// todo.md:31: with the master switch off, the analytics sub-switch must not turn it back on.
 	if result.Enabled {
 		t.Error("Expected Enabled to stay false when only the analytics sub-switch is on")
 	}

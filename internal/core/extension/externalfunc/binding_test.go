@@ -34,9 +34,9 @@ func TestParseProviderBinding_WithConfigMap(t *testing.T) {
 }
 
 func TestParseProviderBinding_PermissionKeysDoNotLeakIntoConfig(t *testing.T) {
-	// manifest provider 块是声明面（闭集 type/operations/permissions，
-	// provider-plugin-design §3.2），binding spec 是实例面；permissions 是
-	// 声明键而非 provider 配置项，不得混入 config。
+	// The manifest provider block is the declaration surface (closed set type/operations/permissions,
+	// provider-plugin-design §3.2); the binding spec is the instance surface; permissions is a
+	// declaration key rather than a provider config item, and must not be mixed into config.
 	spec := map[string]any{
 		"provider":    "external-platform",
 		"type":        "openapi",

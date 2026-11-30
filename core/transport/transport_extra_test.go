@@ -1,8 +1,8 @@
 package transport
 
-// HandlerFunc 适配器补测（包内唯一可执行语句）：闭包透传参数与返回值。
+// HandlerFunc adapter supplementary test (the only executable statement in the package): the closure passes through args and the return value.
 //
-// 诚实跳过：无——接口与常量声明无执行面。
+// Honest skips: none - interface and constant declarations have no execution surface.
 
 import (
 	"context"

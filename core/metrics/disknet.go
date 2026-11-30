@@ -41,9 +41,9 @@ func (c *Collector) collectDisks() []*opsv1.DiskMetrics {
 
 // collectNetworks gathers per-interface counters and derives per-report-window
 // rates (bytes/packets per second) from the delta against the previous scan
-// (OPS-010 网络收发速率）。The cumulative counters stay in the report for
+// (OPS-010 network send/receive rates). The cumulative counters stay in the report for
 // the total-since-boot face; the rate fields are what the panel curves plot.
-// The first scan after agent start has no prior sample → rate 0.
+// The first scan after agent start has no prior sample -> rate 0.
 func (c *Collector) collectNetworks() []*opsv1.NetworkMetrics {
 	var result []*opsv1.NetworkMetrics
 

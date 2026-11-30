@@ -9,8 +9,8 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// failingPipelineHook 仅让 pipeline 执行失败，单命令（SCAN/SET）透传，
-// 用于触发 DeletePattern 每 100 键批量删除时 pipe.Exec 的错误分支。
+// failingPipelineHook makes only pipeline execution fail while single commands
+// (SCAN/SET) pass through, to trigger DeletePattern's pipe.Exec error branch.
 type failingPipelineHook struct{}
 
 func (failingPipelineHook) DialHook(next redis.DialHook) redis.DialHook { return next }
@@ -111,8 +111,8 @@ func TestRedisCache_DeletePatternExactBatchReturnsNilV2(t *testing.T) {
 	}
 	defer func() { _ = cache.Close() }()
 
-	// 恰好 100 个键：第 100 个键触发批内 flush，循环结束后 count%100 == 0，
-	// 跳过剩余 flush 并直接 return nil。
+	// Exactly 100 keys: the 100th key triggers the in-batch flush, and after
+	// the loop count%100 == 0 skips the remaining flush and returns nil.
 	for i := 0; i < 100; i++ {
 		if err := cache.Set(ctx, "exact:"+itoa(i), []byte("v"), time.Minute); err != nil {
 			t.Fatalf("Set: %v", err)

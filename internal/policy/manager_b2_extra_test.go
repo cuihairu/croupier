@@ -8,9 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestGetPolicy_DefaultRowScanError 注入 created_at 非法的 default 行：
-// manual 查询仍返回 ErrRecordNotFound，default 查询扫描失败，
-// 覆盖 GetPolicy 第二次查询返回非 ErrRecordNotFound 错误的分支。
+// TestGetPolicy_DefaultRowScanError injects a default row with invalid created_at:
+// the manual query still returns ErrRecordNotFound while the default query fails to scan,
+// covering the branch where GetPolicy's second query returns an error other than ErrRecordNotFound.
 func TestGetPolicy_DefaultRowScanError(t *testing.T) {
 	db := setupTestDB(t)
 	m, err := NewManager(db, "")

@@ -64,13 +64,13 @@ func TestPullOnceVersionCursorNotAdvancedOnApplyError(t *testing.T) {
 		},
 		func(ctx context.Context, s string) error { return errors.New("boom") },
 	)
-	// 应用失败：错误传播 + 游标不推进
+	// Apply fails: error propagates and the cursor does not advance
 	applied, err := p.PullOnce(context.Background())
 	require.Error(t, err)
 	assert.False(t, applied)
 	assert.Equal(t, "", p.LastVersion())
 
-	// 修复 apply 后同版本仍能生效
+	// After fixing apply, the same version still takes effect
 	p.apply = func(ctx context.Context, s string) error { return nil }
 	applied, err = p.PullOnce(context.Background())
 	require.NoError(t, err)
@@ -111,7 +111,7 @@ func TestPullOnceNilFetchResultAndUninitialized(t *testing.T) {
 	_, err = bare.PullOnce(context.Background())
 	assert.Error(t, err)
 	assert.Equal(t, "", bare.LastVersion())
-	bare.Start(context.Background()) // 不 panic
+	bare.Start(context.Background()) // must not panic
 }
 
 func TestNewDefaultsAndOptions(t *testing.T) {

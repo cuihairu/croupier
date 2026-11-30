@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// 每个 UnmarshalJSON 的「非法枚举名」错误分支（Parse 失败 → return err）。
+// Covers each UnmarshalJSON's invalid enum name error branch (Parse fails -> return err).
 func TestUnmarshalJSONInvalidNames(t *testing.T) {
 	var capEnum Capability
 	var proposal ProposalStatus
@@ -39,7 +39,7 @@ func TestUnmarshalJSONInvalidNames(t *testing.T) {
 	}
 }
 
-// 合法名走完 UnmarshalJSON 的赋值路径。
+// Valid names go through UnmarshalJSON's assignment path.
 func TestUnmarshalJSONValidNames(t *testing.T) {
 	var capEnum Capability
 	var proposal ProposalStatus

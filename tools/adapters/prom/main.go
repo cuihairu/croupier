@@ -16,8 +16,8 @@ import (
 // prom-adapter implements FunctionService with function_id "prom.query_range".
 // It registers itself to the Agent via the provider-session TCP handshake and forwards QueryRange to Prometheus HTTP API.
 //
-// 结构对齐 tools/adapters/http：main 壳 + run(ctx) 装配 + 可注入 interval 的
-// 心跳循环，使装配逻辑可测（fake agent 直测 run，见 adapter_run_test.go）。
+// Structure mirrors tools/adapters/http: main shell + run(ctx) assembly +
+// heartbeat loop with injectable interval, so the wiring is testable (fake agent drives run directly, see adapter_run_test.go).
 
 const (
 	queryInputSchema = `{
@@ -128,7 +128,7 @@ func run(ctx context.Context) error {
 
 	regReq := buildProviderConnectRequest(serviceID, version)
 	regData, err := proto.Marshal(regReq)
-	if err != nil { // C 类豁免：构造的纯类型化消息 Marshal 恒成功（docs/development/coverage-exemptions.md）
+	if err != nil { // Class C exemption: Marshal of a constructed pure typed message always succeeds (docs/development/coverage-exemptions.md)
 		return fmt.Errorf("failed to marshal ProviderConnectRequest: %v", err)
 	}
 
@@ -200,7 +200,7 @@ func heartbeatLoop(ctx context.Context, tcpClient *tcptr.Client, serviceID, sess
 			return nil
 		case <-ticker.C:
 			hbData, marshalErr := proto.Marshal(hbReq)
-			if marshalErr != nil { // C 类豁免：构造的纯类型化消息 Marshal 恒成功（docs/development/coverage-exemptions.md）
+			if marshalErr != nil { // Class C exemption: Marshal of a constructed pure typed message always succeeds (docs/development/coverage-exemptions.md)
 				log.Printf("Failed to marshal ProviderHeartbeatRequest: %v", marshalErr)
 				continue
 			}

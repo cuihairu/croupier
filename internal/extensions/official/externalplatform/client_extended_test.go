@@ -120,7 +120,7 @@ func TestClient_Sign(t *testing.T) {
 		"c": "3",
 	}
 
-	// sign 无出错路径（原 error 返回值恒为 nil，签名已收紧为单返回值）。
+	// sign has no error path (the original error return was always nil, so the signature was tightened to a single return value).
 	sig := c.sign(params)
 
 	// Verify deterministic: same params produce same signature
@@ -536,7 +536,7 @@ func TestClient_Sign_DifferentParams(t *testing.T) {
 func TestClient_Sign_EmptyParams(t *testing.T) {
 	c, _ := NewClient(Config{OpenID: "id", OpenKey: "key"}, nil)
 
-	// sign 无出错路径（签名已收紧为单返回值）。
+	// sign has no error path (the signature was tightened to a single return value).
 	sig := c.sign(map[string]interface{}{})
 	if sig == "" {
 		t.Error("expected non-empty signature for empty params")

@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// 事务 Begin 失败（底层连接池已关闭）必须直接返回错误。
+// A failed transaction Begin (underlying connection pool closed) must return the error directly.
 func TestBindingRepo_ReplaceForInstallation_BeginError(t *testing.T) {
 	db := setupTestDB(t)
 	sqlDB, err := db.DB()
@@ -25,8 +25,8 @@ func TestBindingRepo_ReplaceForInstallation_BeginError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// Count 成功但 Find 失败：通过 query 回调按 Dest 类型注入错误，验证
-// List 的 Find 错误传播（catalog）。
+// Count succeeds but Find fails: inject an error via a query callback based
+// on the Dest type, verifying Find error propagation in List (catalog).
 func TestCatalogRepo_List_FindError(t *testing.T) {
 	db := setupTestDB(t)
 	require.NoError(t, db.Create(&model.ExtensionCatalog{ExtensionID: "e1", Name: "n", Kind: "source", Status: "active"}).Error)

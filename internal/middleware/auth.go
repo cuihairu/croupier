@@ -32,7 +32,7 @@ func Auth() gin.HandlerFunc {
 			return
 		}
 
-		// 解析 Bearer token
+		// Parse the Bearer token
 		parts := strings.SplitN(authHeader, " ", 2)
 		if len(parts) != 2 || parts[0] != "Bearer" {
 			response.Unauthorized(c, "未授权：Authorization header 格式错误")
@@ -42,7 +42,7 @@ func Auth() gin.HandlerFunc {
 
 		token := parts[1]
 
-		// 验证 JWT token
+		// Validate the JWT token
 		claims, err := jwtutil.Parse(token, secret)
 		if err != nil {
 			response.Unauthorized(c, "未授权：token 无效或已过期")
@@ -50,7 +50,7 @@ func Auth() gin.HandlerFunc {
 			return
 		}
 
-		// 将用户信息存入 context
+		// Store user info into the context
 		c.Set("username", claims.Username)
 		c.Set("roles", claims.Roles)
 		c.Set("adminID", claims.AdminID)

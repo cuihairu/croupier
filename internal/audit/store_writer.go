@@ -43,8 +43,8 @@ func (w *AuditWriter) Write(record *AuditRecord) error {
 	record.ChainInfo.Hash = hash
 
 	// Write to underlying writer
-	// 第一次 Marshal 已成功，两次调用之间仅对 ChainInfo.Hash 做 string 赋值，
-	// 第二次 Marshal 恒成功，err 分支为死代码，已删除。
+	// The first Marshal already succeeded, and between the two calls only a string assignment to ChainInfo.Hash is done,
+	// so the second Marshal always succeeds; the err branch is dead code and has been removed.
 	data, _ = json.Marshal(record)
 
 	if _, err := w.w.Write(append(data, '\n')); err != nil {

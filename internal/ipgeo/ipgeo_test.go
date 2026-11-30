@@ -69,7 +69,7 @@ func TestRegion_ValidIPsNoDB(t *testing.T) {
 	resetDB(t)
 	t.Setenv("IP2LOCATION_BIN_PATH", "/nonexistent/no-such.BIN")
 	t.Setenv("IP2LOCATION_BIN_PATH_V6", "")
-	// 合法 IPv4/IPv6、带空白、空串：库不存在时优雅降级为空且不 panic
+	// Valid IPv4/IPv6, whitespace-padded, and empty strings: degrade gracefully to empty when the DB is missing, without panicking
 	if got := Region("8.8.8.8"); got != "" {
 		t.Fatalf("ipv4: %q", got)
 	}
@@ -249,8 +249,8 @@ func TestInitDB_AutoDetectConfigsDir(t *testing.T) {
 	t.Setenv("IP2LOCATION_BIN_PATH", "")
 	t.Setenv("IP2LOCATION_BIN_PATH_V6", "")
 
-	// env 为空时回退到 ./configs 自动探测：文件存在但内容非法 → 打开失败、
-	// 保持 nil 且不 panic（覆盖 os.Stat 探测与 OpenDB 失败分支）。
+	// When env is empty, falls back to ./configs auto-detection: the file exists
+	// but its content is invalid -> open fails, stays nil, no panic (covers the os.Stat probe and the OpenDB failure branches).
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "configs"), 0o755); err != nil {
 		t.Fatal(err)

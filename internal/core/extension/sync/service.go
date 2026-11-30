@@ -114,7 +114,7 @@ func matchesAgentTarget(targetType, targetID, agentID string) bool {
 	case "agent":
 		return tid != "" && tid == aid
 	case "agent_group", "group":
-		// 当前最小实现：默认组/全量组下发到所有 agent。
+		// Current minimal implementation: default/all groups are dispatched to every agent.
 		return tid == "" || tid == "default" || tid == "all" || tid == "*"
 	case "global", "all", "any", "broadcast", "":
 		return true

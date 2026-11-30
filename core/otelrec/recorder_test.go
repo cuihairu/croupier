@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Noop 必须满足 Recorder 且所有调用不 panic（零开销路径契约）。
+// Noop must satisfy Recorder and all calls must not panic (zero-overhead path contract).
 func TestNoopRecorder_ImplementsContract(t *testing.T) {
 	var _ Recorder = NoopRecorder{}
 	r := Discard()

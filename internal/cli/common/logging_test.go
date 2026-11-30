@@ -57,7 +57,7 @@ func TestMergeLogSection(t *testing.T) {
 	}
 }
 
-// 日志装配本体测试随上收迁至 core/logx；此处只验证别名与转发仍可用。
+// The main log setup tests moved to core/logx with the consolidation; here we only verify the aliases and forwarding still work.
 func TestLogxShim(t *testing.T) {
 	assert.NotNil(t, LogConfig{})
 	assert.NotNil(t, GetLogCounters())

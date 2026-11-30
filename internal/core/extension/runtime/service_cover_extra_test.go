@@ -19,7 +19,7 @@ func mustCreateInstallation(t *testing.T, db *gorm.DB) uint {
 	return item.ID
 }
 
-// Save（UPDATE）失败：状态回填持久化报错必须返回错误。
+// Save (UPDATE) failure: a persistence error while writing back the status must return an error.
 func TestReconcile_SaveError(t *testing.T) {
 	db := setupTestDB(t)
 	require.NoError(t, db.Callback().Update().Before("gorm:update").Register("test:update_fail", func(tx *gorm.DB) {
@@ -34,8 +34,8 @@ func TestReconcile_SaveError(t *testing.T) {
 	assert.Contains(t, err.Error(), "save boom")
 }
 
-// ReplaceForInstallation 失败：事务内 binding Create 被注入错误
-// （Save 走 UPDATE 回调不受影响）。
+// ReplaceForInstallation failure: the binding Create inside the transaction gets an injected error
+// (Save goes through the UPDATE callback and is unaffected).
 func TestReconcile_ReplaceBindingsError(t *testing.T) {
 	db := setupTestDB(t)
 	id := mustCreateInstallation(t, db)

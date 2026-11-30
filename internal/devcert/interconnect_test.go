@@ -21,7 +21,7 @@ func TestEnsureInterconnectCert_DualEKUAndSAN(t *testing.T) {
 	if crt == "" || key == "" {
 		t.Fatal("empty paths")
 	}
-	// 双 EKU：ServerAuth + ClientAuth（server 角色，区分 Agent 证书）。
+	// Dual EKU: ServerAuth + ClientAuth (server role, distinct from Agent certs).
 	data, err := os.ReadFile(crt)
 	if err != nil {
 		t.Fatalf("read cert: %v", err)

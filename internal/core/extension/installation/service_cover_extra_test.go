@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// failUpdates 注册一个 update 回调，使所有 Save（UPDATE）失败而
-// Create / Query 不受影响，用于覆盖各状态变更方法的 Save 错误分支。
+// failUpdates registers an update callback that makes every Save (UPDATE) fail
+// while Create / Query are unaffected, to cover the Save error branches of the status-change methods.
 func failUpdates(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	require.NoError(t, db.Callback().Update().Before("gorm:update").Register("test:update_fail", func(tx *gorm.DB) {

@@ -311,10 +311,10 @@ func TestRunSuccessWithDefaultsAndHeartbeat(t *testing.T) {
 	}
 }
 
-// TestMarshalProviderMessagesAlwaysSucceeds pin：构造的纯类型化消息
-// （run() 内联的 ProviderConnectRequest 与 keepAlive 的
-// ProviderHeartbeatRequest，字段均为 string/slice）Marshal 恒成功——
-// main.go 两处 Marshal 错误分支 C 类豁免的不变式。
+// TestMarshalProviderMessagesAlwaysSucceeds pins: the constructed purely typed messages
+// (run()'s inline ProviderConnectRequest and keepAlive's
+// ProviderHeartbeatRequest, fields all string/slice) always succeed at Marshal --
+// the invariant behind main.go's Category C exemption of the two Marshal error branches.
 func TestMarshalProviderMessagesAlwaysSucceeds(t *testing.T) {
 	regReq := &sdkv1.ProviderConnectRequest{
 		ServiceId: "svc-x",

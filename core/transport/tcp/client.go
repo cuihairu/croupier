@@ -211,7 +211,7 @@ func Dial(config *Config) (net.Conn, error) {
 	return tls.DialWithDialer(dialer, "tcp", addr, tlsConfig)
 }
 
-// CreateClientTLSConfig 从 Config 构建 TLS 客户端配置（server 侧经 shim 复用）。
+// CreateClientTLSConfig builds a TLS client config from Config (reused on the server side via a shim).
 func CreateClientTLSConfig(config *Config) (*tls.Config, error) { return createClientTLSConfig(config) }
 
 func createClientTLSConfig(config *Config) (*tls.Config, error) {
@@ -250,7 +250,7 @@ func createClientTLSConfig(config *Config) (*tls.Config, error) {
 	return tlsConfig, nil
 }
 
-// NormalizeAddr 去空白与 tcp:// 前缀（server 侧经 shim 复用）。
+// NormalizeAddr trims whitespace and the tcp:// prefix (reused on the server side via a shim).
 func NormalizeAddr(addr string) string { return normalizeAddr(addr) }
 
 func normalizeAddr(addr string) string {

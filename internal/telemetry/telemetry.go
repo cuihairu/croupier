@@ -188,9 +188,9 @@ func (r *MetricsRegistry) Collect(ctx context.Context) ([]Metric, error) {
 	return metrics, nil
 }
 
-// registryCollect 是指标采集的可注入缝隙（生产实现为
-// (*MetricsRegistry).Collect，其恒返回 nil error），错误分支仅能通过
-// 测试注入触达。
+// registryCollect is the injection seam for metric collection (the production
+// implementation (*MetricsRegistry).Collect always returns a nil error), so the
+// error branch is only reachable via test injection.
 var registryCollect = (*MetricsRegistry).Collect
 
 // ExportPrometheus exports metrics in Prometheus format

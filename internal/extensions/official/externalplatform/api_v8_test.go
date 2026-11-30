@@ -1,4 +1,4 @@
-// 覆盖目标：各 Get*/Create* API 方法在响应 Data 为非法 JSON 时的解析失败分支。
+// Coverage target: parse-failure branches of the Get*/Create* API methods when the response Data is invalid JSON.
 package quicksdk
 
 import (
@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// newBadJSONTestServer 返回 status=true 但 data 为非法 JSON 的服务。
+// newBadJSONTestServer returns a server whose status=true but data is invalid JSON.
 func newBadJSONTestServer(t *testing.T) (*Client, func()) {
 	t.Helper()
 	srv := newTestServer(Response{Status: true, Data: json.RawMessage(`"definitely-not-json"`)})

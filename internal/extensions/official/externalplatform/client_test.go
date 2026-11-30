@@ -147,7 +147,7 @@ func TestRateLimiter_ConcurrentAccess(t *testing.T) {
 	defer cancel()
 
 	var wg sync.WaitGroup
-	// -race 下并发自增裸 int32 会报 DATA RACE，改用 atomic。
+	// Under -race, concurrent increments on a bare int32 trigger a DATA RACE; use atomic instead.
 	var successCount, failCount int32
 
 	// Try to acquire from 20 goroutines

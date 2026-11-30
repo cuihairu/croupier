@@ -42,7 +42,7 @@ func TestIdentity(t *testing.T) {
 	})
 
 	t.Run("declaration order decides the first error", func(t *testing.T) {
-		// 多字段同时缺：固定报声明顺序的第一个（id），不随 map 序漂移。
+		// Multiple fields missing at once: always reports the first in declaration order (id), no map-order drift.
 		err := Identity("", "", "", "")
 		assert.EqualError(t, err, "agent.id is required")
 

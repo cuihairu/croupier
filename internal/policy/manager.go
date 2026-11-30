@@ -15,8 +15,8 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// marshalRoles 是角色列表序列化的可注入缝隙（生产实现为 json.Marshal）。
-// json.Marshal 对 []string 不存在失败输入，错误分支仅能通过测试注入触达。
+// marshalRoles is the injectable seam for role list serialization (production
+// uses json.Marshal, whose error branch is only reachable via test injection).
 var marshalRoles = func(roles []string) ([]byte, error) {
 	return json.Marshal(roles)
 }

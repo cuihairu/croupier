@@ -7,7 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Logger 日志中间件
+// Logger logging middleware
 func Logger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
@@ -30,7 +30,7 @@ func Logger() gin.HandlerFunc {
 	}
 }
 
-// CORS 跨域中间件
+// CORS cross-origin middleware
 func CORS() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")

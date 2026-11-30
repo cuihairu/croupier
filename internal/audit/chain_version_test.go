@@ -254,11 +254,11 @@ func TestReportWriteGap_SurfacesGapAndRateLimits(t *testing.T) {
 	notifier := &countingNotifier{}
 	svc.SetNotifier(notifier)
 
-	// 副作用后审计写失败：呈现缺口（rate-limited 告警），不 panic、不返回 5xx。
+	// Audit write failure after the side effect: surfaces the gap (rate-limited alert), no panic, no 5xx.
 	svc.ReportWriteGap(context.Background(), EventFunctionInvoke, errors.New("audit db down"))
 	assert.Equal(t, 1, notifier.count, "first gap must alert")
 
-	// 窗口内再次失败：rate-limited，不再告警。
+	// Another failure within the window: rate-limited, no second alert.
 	svc.ReportWriteGap(context.Background(), EventFunctionInvoke, errors.New("audit db down"))
 	assert.Equal(t, 1, notifier.count, "rate-limited alert must fire once per window")
 }

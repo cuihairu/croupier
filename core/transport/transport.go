@@ -1,6 +1,6 @@
-// Package transport Croupier 传输层抽象（自研 TCP 产品契约，agent-core K 批
-// 后补上收：agents/* 依赖方向不得 import internal/，capture C1 注册上线以
-// 本包为通道面；internal 侧留 shim，import 路径零变化）。
+// Package transport is Croupier's transport layer abstraction (self-built TCP
+// product contract, added to close out agent-core batch K: agents/* must not
+// import internal/, capture C1 registration ships via this package, internal keeps a shim).
 package transport
 
 import "context"

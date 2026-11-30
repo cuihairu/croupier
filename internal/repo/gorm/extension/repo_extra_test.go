@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 各 List 的 Offset 分支。
+// Offset branches of the various List methods.
 func TestRepoListsWithOffset(t *testing.T) {
 	db := setupTestDB(t)
 	ctx := context.Background()
@@ -48,7 +48,7 @@ func TestRepoListsWithOffset(t *testing.T) {
 	assert.Empty(t, inItems)
 }
 
-// ReplaceForInstallation：删除阶段失败 → 回滚并返回错误。
+// ReplaceForInstallation: delete phase fails -> rollback and return the error.
 func TestBindingRepoReplaceDeleteError(t *testing.T) {
 	db := setupTestDB(t)
 	require.NoError(t, db.Migrator().DropTable(&model.ExtensionRuntimeBinding{}))

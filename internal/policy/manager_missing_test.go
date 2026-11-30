@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 配置文件全部不可读：回落到内置默认策略。
+// All config files unreadable: fall back to the built-in default policy.
 func TestNewManager_NoConfigFallsBackToDefaults(t *testing.T) {
 	dir := t.TempDir()
 	origWd := testWorkingDir(t)
@@ -22,7 +22,7 @@ func TestNewManager_NoConfigFallsBackToDefaults(t *testing.T) {
 	assert.True(t, m.config.High.RequireApproval)
 }
 
-// ListOverrides 查询失败：drop 表后返回错误。
+// ListOverrides query failure: returns an error after dropping the table.
 func TestListOverrides_DBError(t *testing.T) {
 	m, err := NewManager(setupTestDBExtra(t), filepath.Join(t.TempDir(), "no-such.yaml"))
 	require.NoError(t, err)
@@ -32,7 +32,7 @@ func TestListOverrides_DBError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// GetPolicy：manual 查询直接报错（非 RecordNotFound）→ 透传错误。
+// GetPolicy: the manual query errors out directly (not RecordNotFound) -> the error is passed through.
 func TestGetPolicy_FirstQueryError(t *testing.T) {
 	m, err := NewManager(setupTestDBExtra(t), filepath.Join(t.TempDir(), "no-such.yaml"))
 	require.NoError(t, err)

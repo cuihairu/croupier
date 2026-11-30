@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// demoDSN 是演示使用的 SQLite DSN；抽成包级变量仅为让 main 的错误分支
-// 可在测试子进程中被触发，正常运行取值与原实现一致（:memory:）。
+// demoDSN is the SQLite DSN used by the demo; it is a package-level variable only so that main's error branch
+// can be triggered in the test subprocess, while normal runs keep the original value (:memory:).
 var demoDSN = ":memory:"
 
 func main() {
@@ -22,8 +22,8 @@ func main() {
 	}
 }
 
-// taskStore 是演示所需的存储能力子集；抽出接口仅为让演示主体可注入故障，
-// 运行路径仍由 tasks.NewStore 提供真实实现。
+// taskStore is the subset of storage capabilities the demo needs; the interface exists only so the demo
+// body can inject faults, while the run path still uses the real implementation from tasks.NewStore.
 type taskStore interface {
 	CreateRun(ctx context.Context, run *model.TaskRun) error
 	GetRun(ctx context.Context, taskID string) (*model.TaskRun, error)

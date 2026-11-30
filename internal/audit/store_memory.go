@@ -251,8 +251,8 @@ func (s *InMemoryAuditStore) CountByFilter(filter AuditFilter) (int64, error) {
 
 // Export exports audit records
 func (s *InMemoryAuditStore) Export(filter AuditFilter, format string) ([]byte, error) {
-	// InMemoryAuditStore.List 为纯内存过滤，恒返回 nil error，
-	// err 分支为死代码，已删除。
+	// InMemoryAuditStore.List is pure in-memory filtering and always returns a
+	// nil error, so the err branch is dead code and has been removed.
 	records, _, _ := s.List(filter, AuditPage{PageSize: 100000})
 
 	if format == "json" {

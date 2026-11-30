@@ -10,13 +10,13 @@ import (
 )
 
 func TestIsTerminal(t *testing.T) {
-	// 普通文件非终端
+	// regular file is not a terminal
 	f, err := os.Create(filepath.Join(t.TempDir(), "regular.txt"))
 	require.NoError(t, err)
 	defer func() { _ = f.Close() }()
 	assert.False(t, isTerminal(f))
 
-	// 字符设备（/dev/null）判为终端
+	// character device (/dev/null) is treated as a terminal
 	devNull, err := os.Open("/dev/null")
 	require.NoError(t, err)
 	defer func() { _ = devNull.Close() }()

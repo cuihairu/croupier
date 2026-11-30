@@ -10,14 +10,14 @@ import (
 	gocache "github.com/patrickmn/go-cache"
 )
 
-// LocalCache 本地内存缓存实现（使用 go-cache，类似 Java Caffeine）
+// LocalCache local in-memory cache implementation (uses go-cache, similar to Java Caffeine)
 type LocalCache struct {
 	cache      *gocache.Cache
 	defaultTTL time.Duration
 	mu         sync.RWMutex
 }
 
-// NewLocalCache 创建本地缓存实例
+// NewLocalCache creates a local cache instance
 func NewLocalCache(defaultTTL, cleanupInterval time.Duration) *LocalCache {
 	if defaultTTL == 0 {
 		defaultTTL = 5 * time.Minute
@@ -63,7 +63,7 @@ func (c *LocalCache) DeletePattern(ctx context.Context, pattern string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	// 简单的通配符匹配：支持 * 结尾
+	// Simple wildcard matching: supports a trailing *
 	isPrefix := strings.HasSuffix(pattern, "*")
 	prefix := strings.TrimSuffix(pattern, "*")
 
@@ -89,7 +89,7 @@ func (c *LocalCache) Close() error {
 	return nil
 }
 
-// Stats 返回缓存统计信息
+// Stats returns cache statistics
 func (c *LocalCache) Stats() (itemCount int) {
 	return c.cache.ItemCount()
 }

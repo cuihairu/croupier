@@ -12,8 +12,8 @@ import (
 
 var errSecretMarshalBoom = errors.New("secret marshal boom")
 
-// failSecondMarshal 使 marshalJSON 的第二次调用（即 SecretRefs 序列化）失败，
-// 第一次调用（Config 序列化）保持真实行为。
+// failSecondMarshal makes the second call to marshalJSON (the SecretRefs
+// serialization) fail, while the first call (Config serialization) keeps real behavior.
 func failSecondMarshal(t *testing.T) {
 	t.Helper()
 	orig := marshalJSON

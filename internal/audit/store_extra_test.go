@@ -641,7 +641,7 @@ func TestBackfillPromotedFields_FindError(t *testing.T) {
 	store, err := NewSQLAuditStore(db)
 	require.NoError(t, err)
 	require.NoError(t, db.Migrator().DropTable("audit_records"))
-	// 表被删后批量回填查询失败——不应 panic
+	// After the table is dropped the batch backfill query fails -- must not panic
 	store.backfillPromotedFields()
 }
 
@@ -662,13 +662,13 @@ func TestInMemoryListDefaultPagingAndTimeFilter(t *testing.T) {
 	rec := &AuditRecord{ID: "r1", Timestamp: now, Outcome: "success"}
 	require.NoError(t, store.Create(rec))
 
-	// PageSize/Page 非法 → 默认 50/1（806 分支）
+	// Invalid PageSize/Page -> default 50/1 (branch 806)
 	items, total, err := store.List(AuditFilter{}, AuditPage{})
 	require.NoError(t, err)
 	require.EqualValues(t, 1, total)
 	require.Len(t, items, 1)
 
-	// EndTime 过滤排除（848 分支）
+	// EndTime filter excludes (branch 848)
 	past := now.Add(-time.Hour)
 	items, _, err = store.List(AuditFilter{EndTime: &past}, AuditPage{})
 	require.NoError(t, err)

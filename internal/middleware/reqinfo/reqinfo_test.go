@@ -41,7 +41,7 @@ func TestMiddlewareInjectsClientIdentity(t *testing.T) {
 }
 
 func TestFromContextAbsent(t *testing.T) {
-	if _, ok := FromContext(nil); ok { //nolint:staticcheck // 刻意 nil context：验证 FromContext 的 nil 容错
+	if _, ok := FromContext(nil); ok { //nolint:staticcheck // deliberate nil context: verify nil tolerance of FromContext
 		t.Fatal("nil context must not carry info")
 	}
 }

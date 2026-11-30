@@ -50,7 +50,7 @@ func findConfigsDir() string {
 	return ""
 }
 
-// osExecutable 便于测试注入的 os.Executable 别名。
+// osExecutable is an alias of os.Executable to allow test injection.
 var osExecutable = os.Executable
 
 func executableDir() (string, error) {

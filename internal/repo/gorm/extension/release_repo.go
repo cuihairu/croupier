@@ -35,7 +35,7 @@ func (r *ReleaseRepo) Create(ctx context.Context, item *model.ExtensionRelease) 
 	return r.db.WithContext(ctx).Create(item).Error
 }
 
-// DeleteByExtensionID 物理删除该扩展全部版本（catalog 移除时级联；避免软删行占用唯一检索语义）。
+// DeleteByExtensionID physically deletes all releases of the extension (cascaded when a catalog entry is removed; avoids soft-deleted rows occupying unique lookup semantics).
 func (r *ReleaseRepo) DeleteByExtensionID(ctx context.Context, extensionID string) error {
 	return r.db.WithContext(ctx).Unscoped().Where("extension_id = ?", extensionID).Delete(&model.ExtensionRelease{}).Error
 }
