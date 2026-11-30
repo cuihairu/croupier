@@ -2881,3 +2881,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit fcfa9d7c0（i18n: translate logic and service batch 30）
   - 完成：56 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0（/tmp tmpfs 配额满，GOTMPDIR 重定向 /home/cui/go-tmp）、go test ./internal/logic/... ./internal/service/... -count=1 EXIT=0（10 pkg ok）。**internal/logic、internal/service 真清零（0 CJK 注释）**。全仓余 577 文件 / 9376 条（按批前 633/9501 减本批推算）。
 - [ ] I18N-DRAIN 批次 31 [P1] 接力：sdks/go 剩余 19 文件扫尾（独立 module，须 cd sdks/go 跑 build/test 门禁）+ internal/dashboard（56 文件）按密度凑批。sweep 判零只认 cjkscan2.py 全仓复扫，临时 per-dir 检查脚本一律不信。
+- [x] I18N-DRAIN 批次 31 [P1] sdks/go 扫尾 19 文件（31 条）+ internal/dashboard Top21 文件（~700 条）翻译，共 40 文件 / 737 行。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit c78e617d1（i18n: translate dashboard and go sdk batch 31）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0（两目录）、主 module go build EXIT=0 + sdks/go 独立 module go build EXIT=0、go test ./internal/dashboard/...（5 pkg ok）+ cd sdks/go && go test ./...（10 pkg ok）。**sdks/go 真清零（0 CJK 注释）**。internal/dashboard 余 35 文件。
+- [ ] I18N-DRAIN 批次 32 [P1] 接力：internal/dashboard 扫尾（余 35 文件，先复扫取准确清单）+ 下一目录 internal/security（48 文件）按密度凑批。
