@@ -22,7 +22,7 @@ func TestOtpauthURI_ShapeMatchesSpec(t *testing.T) {
 	if u.Host != "totp" {
 		t.Fatalf("host = %q, 期望 totp", u.Host)
 	}
-	// label 必须是 "Issuer:account"（此例恰好无需转义）
+	// label must be "Issuer:account" (this case happens to need no escaping)
 	if got := u.Path; got != "/Croupier:admin" {
 		t.Fatalf("label path = %q, 期望 /Croupier:admin", got)
 	}
@@ -30,8 +30,8 @@ func TestOtpauthURI_ShapeMatchesSpec(t *testing.T) {
 	if q.Get("secret") != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("secret = %q", q.Get("secret"))
 	}
-	// issuer 必须同时出现在 label 前缀与 query 里，否则 Google Authenticator
-	// 会静默丢弃该条目
+	// issuer must appear in both the label prefix and the query, otherwise Google Authenticator
+	// silently drops the entry
 	if q.Get("issuer") != "Croupier" {
 		t.Fatalf("issuer = %q", q.Get("issuer"))
 	}
@@ -46,8 +46,8 @@ func TestOtpauthURI_ShapeMatchesSpec(t *testing.T) {
 	}
 }
 
-// 账号名含特殊字符时必须被转义，否则部分验证器 App 解析失败。
-// 修复前的手写串是 `otpauth://totp/Croupier:%s?...`，完全没有转义。
+// Account names containing special characters must be escaped, otherwise some authenticator apps fail to parse.
+// The pre-fix hand-built string was `otpauth://totp/Croupier:%s?...`, with no escaping at all.
 func TestOtpauthURI_EscapesSpecialAccountNames(t *testing.T) {
 	t.Parallel()
 	cases := []string{
@@ -71,14 +71,14 @@ func TestOtpauthURI_EscapesSpecialAccountNames(t *testing.T) {
 			if err != nil {
 				t.Fatalf("URI 无法解析: %v (%s)", err, uri)
 			}
-			// 未转义的 '?' 或 '#' 会把后面的 query 吃掉
+			// An unescaped '?' or '#' would swallow the rest of the query
 			if q := u.Query(); q.Get("secret") != "JBSWY3DPEHPK3PXP" {
 				t.Fatalf("账号名 %q 未被正确转义，secret 解析为 %q（URI: %s）", account, q.Get("secret"), uri)
 			}
-			// label 反解后应还原成 "Issuer:account"。
-			// 注意必须用 EscapedPath()：url.Parse 返回的 u.Path 已经是解码后的
-			// 形态，再 PathUnescape 一次会二次解码（"100%admin" 里的 "%ad" 会被
-			// 当成十六进制转义）。
+			// Decoding the label should restore "Issuer:account".
+			// Note that EscapedPath() is required: u.Path returned by url.Parse is already
+			// decoded, and a second PathUnescape would decode twice (the "%ad" inside
+			// "100%admin" would be treated as a hex escape).
 			label, err := url.PathUnescape(strings.TrimPrefix(u.EscapedPath(), "/"))
 			if err != nil {
 				t.Fatalf("label 反解失败: %v", err)
@@ -92,7 +92,7 @@ func TestOtpauthURI_EscapesSpecialAccountNames(t *testing.T) {
 
 func TestOtpauthURI_DefaultsAndRejectsEmpty(t *testing.T) {
 	t.Parallel()
-	// 空 issuer 回落到默认名
+	// An empty issuer falls back to the default name
 	uri, err := OtpauthURI("  ", "admin", "SECRET")
 	if err != nil {
 		t.Fatalf("不应报错: %v", err)
@@ -130,7 +130,7 @@ func TestGenerateRecoveryCodes_Shape(t *testing.T) {
 	}
 }
 
-// 字母表刻意排除易混字符（0/O、1/I/l）。
+// The alphabet deliberately excludes ambiguous characters (0/O, 1/I/l).
 func TestGenerateRecoveryCodes_AmbiguousCharsExcluded(t *testing.T) {
 	t.Parallel()
 	codes, err := GenerateRecoveryCodes()
@@ -164,7 +164,7 @@ func TestGenerateRecoveryCodes_Uniqueness(t *testing.T) {
 	}
 }
 
-// 用户常按 4 位一组抄写/粘贴，空白与连字符必须被归一，否则「明明对却无效」。
+// Users often copy/paste codes in groups of 4, so whitespace and hyphens must be normalized, else correct codes fail.
 func TestHashRecoveryCode_NormalizesWhitespaceAndCase(t *testing.T) {
 	t.Parallel()
 	canonical := HashRecoveryCode("ABCD2345EF")
@@ -216,12 +216,12 @@ func TestIsWellFormedRecoveryCode(t *testing.T) {
 	}
 	invalid := []string{
 		"",
-		"TOOSHORT",    // 9 位
-		"TOOLONGCODE", // 11 位
-		"ABCD2345E0",  // 含被排除的 0
-		"ABCD2345EO",  // 含被排除的 O
-		"ABCD2345EI",  // 含被排除的 I
-		"ABCD2345!@",  // 含非字母表字符
+		"TOOSHORT",    // 9 chars
+		"TOOLONGCODE", // 11 chars
+		"ABCD2345E0",  // contains excluded 0
+		"ABCD2345EO",  // contains excluded O
+		"ABCD2345EI",  // contains excluded I
+		"ABCD2345!@",  // contains non-alphabet chars
 	}
 	for _, c := range invalid {
 		if IsWellFormedRecoveryCode(c) {

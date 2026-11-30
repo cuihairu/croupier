@@ -12,15 +12,15 @@ import (
 	"time"
 )
 
-// rfc6238Secret 是 RFC 6238 附录 B 使用的 ASCII 种子
-// "12345678901234567890"，base32（无补位）后为下方常量。
+// rfc6238Secret is the ASCII seed used by RFC 6238 Appendix B,
+// "12345678901234567890", base32-encoded (no padding) as the constant below.
 var rfc6238Secret = base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(
 	[]byte("12345678901234567890"),
 )
 
-// referenceTOTP 是一份**独立于本包实现**的 TOTP 计算，仅用于交叉校验。
-// 直接照 RFC 6238 附录 B 的伪码写成，不复用 hotp/DecodeSecret，
-// 避免「用被测代码验证被测代码」的同义反复。
+// referenceTOTP is a TOTP computation **independent of this package's implementation**, used only
+// for cross-checking. It is written directly from the pseudocode in RFC 6238 Appendix B and does
+// not reuse hotp/DecodeSecret, avoiding the tautology of verifying the code under test with itself.
 func referenceTOTP(secret []byte, unixSeconds int64, digits int) string {
 	counter := uint64(unixSeconds / 30)
 	msg := make([]byte, 8)
@@ -40,13 +40,13 @@ func referenceTOTP(secret []byte, unixSeconds int64, digits int) string {
 	return fmt.Sprintf("%0*d", digits, value%mod)
 }
 
-// TestRFC6238AppendixB_ReferenceVectors 锁定实现符合 RFC 6238 附录 B。
+// TestRFC6238AppendixB_ReferenceVectors locks the implementation to RFC 6238 Appendix B.
 //
-// 这是「不引入 pquerna/otp 也可信」的根本依据：手写实现与规范给出的**官方
-// 测试向量**逐条对齐。向量取自 RFC 6238 Appendix B（SHA-1，8 位）。
+// This is the fundamental basis for trusting it without pulling in pquerna/otp: the handwritten
+// implementation aligns entry by entry with the spec's **official test vectors** (SHA-1, 8 digits).
 //
-// 参考实现里也需要 8 位输出，而本包 Digits 常量是 6（登录用的位数），
-// 因此这里通过 hotp 显式指定位数来验证 8 位向量，再单独验证 6 位截断。
+// The reference implementation also needs 8-digit output while this package's Digits constant is 6 (login),
+// so the 8-digit vectors are verified via hotp with an explicit count, and 6-digit truncation separately.
 func TestRFC6238AppendixB_ReferenceVectors(t *testing.T) {
 	t.Parallel()
 
@@ -67,7 +67,7 @@ func TestRFC6238AppendixB_ReferenceVectors(t *testing.T) {
 	if !ok {
 		t.Fatalf("RFC 种子 base32 解码失败: %s", rfc6238Secret)
 	}
-	// 种子必须是 "12345678901234567890"，否则向量本身没对上
+	// The seed must be "12345678901234567890", otherwise the vectors themselves don't line up
 	if string(key) != "12345678901234567890" {
 		t.Fatalf("种子解码为 %q, 期望 12345678901234567890", string(key))
 	}
@@ -80,7 +80,7 @@ func TestRFC6238AppendixB_ReferenceVectors(t *testing.T) {
 			if got != v.want {
 				t.Fatalf("hotp(t=%d) = %q, RFC 6238 期望 %q", v.unix, got, v.want)
 			}
-			// 独立参考实现必须给出同一结果
+			// The independent reference implementation must produce the same result
 			if ref := referenceTOTP(key, v.unix, 8); ref != v.want {
 				t.Fatalf("参考实现 = %q, 与 RFC 向量 %q 不符（向量或参考实现有误）", ref, v.want)
 			}
@@ -88,10 +88,10 @@ func TestRFC6238AppendixB_ReferenceVectors(t *testing.T) {
 	}
 }
 
-// 登录用的是 6 位。注意 RFC 6238 的「截断」是对动态截断后的 31 位整数取模
-// 10^digits，**不是**把 8 位结果的字符串前 6 位——两者结果不同
-// （例：value=7081804 → 8 位 "07081804"，6 位 "081804"）。
-// 因此这里与独立参考实现在 6 位上逐条对齐，而不是与 8 位做字符串比较。
+// Login uses 6 digits. RFC 6238 "truncation" takes the dynamically truncated 31-bit integer
+// modulo 10^digits; it is **not** the first 6 characters of the 8-digit string - the two differ
+// (e.g. value=7081804 -> 8-digit "07081804", 6-digit "081804"). So this test aligns with the
+// independent reference implementation at 6 digits, not string-comparing against the 8-digit form.
 func TestRFC6238_SixDigitsMatchIndependentReference(t *testing.T) {
 	t.Parallel()
 	key, _ := DecodeSecret(rfc6238Secret)
@@ -101,7 +101,7 @@ func TestRFC6238_SixDigitsMatchIndependentReference(t *testing.T) {
 			t.Fatalf("t=%d: 6 位 = %q, 独立参考实现 = %q", unix, got, ref)
 		}
 	}
-	// 显式锁住一个容易写错的点：6 位不是 8 位的字符串前缀。
+	// Explicitly lock down an easy mistake: 6 digits are not the string prefix of the 8 digits.
 	if eight, six := hotp(key, uint64(1111111109/30), 8), hotp(key, uint64(1111111109/30), Digits); six == eight[:6] {
 		t.Fatalf("6 位(%q) 不应等于 8 位(%q) 的字符串前缀——RFC 6238 是对 31 位值取模", six, eight)
 	}
@@ -142,7 +142,7 @@ func TestVerifyTOTPAt_AcceptsRFCVectorCode(t *testing.T) {
 	}
 }
 
-// skew=1 时接受前一个/后一个时间步的码；skew=0 时不接受。
+// With skew=1 the code of the previous/next time step is accepted; with skew=0 it is not.
 func TestVerifyTOTPAt_SkewWindow(t *testing.T) {
 	t.Parallel()
 	base := time.Unix(1_700_000_000, 0)
@@ -163,7 +163,7 @@ func TestVerifyTOTPAt_SkewWindow(t *testing.T) {
 	}
 }
 
-// VerifyTOTP（无显式时间）必须仍走 time.Now —— 锁住重构没改变生产行为。
+// VerifyTOTP (no explicit time) must still go through time.Now - locks in that the refactor did not change production behavior.
 func TestVerifyTOTP_UsesCurrentTime(t *testing.T) {
 	secret, err := GenerateSecret()
 	if err != nil {
@@ -181,7 +181,7 @@ func TestVerifyTOTP_UsesCurrentTime(t *testing.T) {
 func TestDecodeSecret_AcceptsExporterFormats(t *testing.T) {
 	t.Parallel()
 	want := "12345678901234567890"
-	// 空格分组形态从真实 base32 派生，避免手写常量写错（这正是本用例最初失败的原因）
+	// The space-grouped form is derived from the real base32 to avoid a mistyped handwritten constant (which is exactly why this test failed originally)
 	var spaced string
 	for i, c := range rfc6238Secret {
 		if i > 0 && i%4 == 0 {
@@ -213,7 +213,7 @@ func TestDecodeSecret_AcceptsExporterFormats(t *testing.T) {
 	}
 }
 
-// mixCase 把字母大小写交替，用于覆盖「大小写混排」的导入形态。
+// mixCase alternates letter case, covering the mixed-case import form.
 func mixCase(s string) string {
 	out := []rune(s)
 	for i, r := range out {

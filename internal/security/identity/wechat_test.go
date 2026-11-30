@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// newFakeWeChat 起假微信开放平台（授权页断言 + token/userinfo 端点），
-// 返回 provider 与请求记录。
+// newFakeWeChat starts a fake WeChat Open Platform (authorization page assertions + token/userinfo endpoints),
+// returning the provider and the request log.
 func newFakeWeChat(t *testing.T, tokenBody, userBody string, tokenStatus int) (*WeChatProvider, *[]*http.Request) {
 	t.Helper()
 	var reqs []*http.Request
@@ -53,7 +53,7 @@ func TestWeChatProvider_AuthCodeURL(t *testing.T) {
 	if !strings.HasSuffix(got, "#wechat_redirect") {
 		t.Fatalf("auth url missing wechat_redirect suffix: %q", got)
 	}
-	// redirect_uri 经 url.Values.Encode 转义
+	// redirect_uri is escaped via url.Values.Encode
 	if !strings.Contains(url.QueryEscape("https://gm.example.com/api/v1/auth/wechat/callback"), "%2F") &&
 		!strings.Contains(got, "redirect_uri=https%3A%2F%2Fgm.example.com") {
 		t.Fatalf("redirect_uri not escaped: %q", got)
@@ -75,7 +75,7 @@ func TestWeChatProvider_Exchange(t *testing.T) {
 	if ident.Email != "" {
 		t.Fatalf("wechat identity must not carry email, got %q", ident.Email)
 	}
-	// token 请求以 query 携带凭证（微信协议形态）
+	// token request carries credentials in the query (WeChat protocol shape)
 	q := (*reqs)[0].URL.Query()
 	if q.Get("appid") != "wx-app" || q.Get("secret") != "wx-secret" ||
 		q.Get("code") != "code-1" || q.Get("grant_type") != "authorization_code" {
@@ -84,7 +84,7 @@ func TestWeChatProvider_Exchange(t *testing.T) {
 }
 
 func TestWeChatProvider_ExchangeWeChatError(t *testing.T) {
-	// 微信业务错误：code 已用/过期 → errcode 包裹 ErrInvalidCredentials
+	// WeChat business error: code already used/expired -> errcode wraps ErrInvalidCredentials
 	p, _ := newFakeWeChat(t, `{"errcode":40029,"errmsg":"invalid code"}`, `{}`, 200)
 	_, err := p.Exchange(context.Background(), "bad-code")
 	if !errors.Is(err, ErrInvalidCredentials) {
@@ -93,7 +93,7 @@ func TestWeChatProvider_ExchangeWeChatError(t *testing.T) {
 }
 
 func TestWeChatProvider_ExchangeHTTPFailure(t *testing.T) {
-	// 非 200 是网络/服务侧故障，不归类为凭证错误
+	// Non-200 is a network/service-side failure, not classified as a credential error
 	p, _ := newFakeWeChat(t, `upstream down`, `{}`, 503)
 	_, err := p.Exchange(context.Background(), "code-1")
 	if err == nil || errors.Is(err, ErrInvalidCredentials) {

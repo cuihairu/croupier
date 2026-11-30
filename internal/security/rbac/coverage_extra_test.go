@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// writeCasbinFixture 在临时目录中写一对 model/policy 文件，返回路径。
+// writeCasbinFixture writes a model/policy file pair into a temp dir and returns the paths.
 func writeCasbinFixture(t *testing.T, model, policy string) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -23,13 +23,13 @@ func writeCasbinFixture(t *testing.T, model, policy string) (string, string) {
 	return modelPath, policyPath
 }
 
-// TestCasbinPolicy_KeyMatch2ArityError 在 matcher 中以单参数调用 keyMatch2，
-// 触发 casbin 内置 KeyMatch2Func 的 arity 校验错误，覆盖 Can() 中
-// Enforce 返回错误后 continue 的分支。
+// TestCasbinPolicy_KeyMatch2ArityError calls keyMatch2 with a single argument in the matcher,
+// triggering the arity validation error of casbin's built-in KeyMatch2Func, and covers the
+// continue branch in Can() when Enforce returns an error.
 //
-// 注：NewCasbinPolicy 里注册的自定义 keyMatch2 闭包永远不会被调用 ——
-// casbin v2.135.0 的 FunctionMap.AddFunction 使用 sync.Map.LoadOrStore，
-// 而 "keyMatch2" 已被内置函数表预注册，自定义版本被静默丢弃。
+// Note: the custom keyMatch2 closure registered in NewCasbinPolicy is never called --
+// casbin v2.135.0's FunctionMap.AddFunction uses sync.Map.LoadOrStore,
+// and "keyMatch2" is pre-registered by the built-in function table, so the custom version is silently dropped.
 func TestCasbinPolicy_KeyMatch2ArityError(t *testing.T) {
 	modelPath, policyPath := writeCasbinFixture(t, `
 [request_definition]
@@ -50,7 +50,7 @@ m = keyMatch2(r.obj, p.obj) && keyMatch2(r.obj) && r.sub == p.sub && (p.act == "
 		t.Fatalf("NewCasbinPolicy: %v", err)
 	}
 
-	// 单参数 keyMatch2 使内置函数报 arity 错误 => Enforce 出错 => Can 应 DENY。
+	// Single-arg keyMatch2 makes the built-in function report an arity error => Enforce errors => Can should DENY.
 	if cp.Can("alice", "roles:read") {
 		t.Error("expected DENY when matcher function reports arity error")
 	}
@@ -61,8 +61,8 @@ m = keyMatch2(r.obj, p.obj) && keyMatch2(r.obj) && r.sub == p.sub && (p.act == "
 	}
 }
 
-// TestCasbinPolicy_Can_EnforceError 用 4 个 request token 的模型触发
-// casbin "invalid request size" 错误，覆盖 Can() 中 Enforce 出错 continue 的分支。
+// TestCasbinPolicy_Can_EnforceError uses a model with 4 request tokens to trigger
+// the casbin "invalid request size" error, covering the continue branch in Can() when Enforce errors.
 func TestCasbinPolicy_Can_EnforceError(t *testing.T) {
 	modelPath, policyPath := writeCasbinFixture(t, `
 [request_definition]
@@ -83,30 +83,30 @@ m = r.sub == p.sub && r.obj == p.obj && r.act == p.act
 		t.Fatalf("NewCasbinPolicy: %v", err)
 	}
 
-	// Can 只传 3 个值，模型要求 4 个 => 两种 user 格式均 enforce 失败 => DENY。
+	// Can passes only 3 values while the model requires 4 => both user formats fail enforce => DENY.
 	if cp.Can("alice", "roles:read") {
 		t.Error("expected DENY when enforcer errors on request size mismatch")
 	}
 }
 
-// TestEnhancedEvaluator_UnreachableViaEvaluateTerm 直接调用内部函数，
-// 覆盖经 EvaluateAllowIf 不可达的兜底分支。
+// TestEnhancedEvaluator_UnreachableViaEvaluateTerm calls internal functions directly,
+// covering fallback branches unreachable via EvaluateAllowIf.
 func TestEnhancedEvaluator_InternalFallbacks(t *testing.T) {
 	evaluator := NewEnhancedEvaluator(NewPolicy())
 	ctx := context.Background()
 	authCtx := &AuthContext{User: "u1", Now: time.Now()}
 
 	t.Run("evaluateFunction without paren", func(t *testing.T) {
-		// evaluateTerm 已保证包含 "(" 才进入 evaluateFunction，
-		// 直接调用无括号输入覆盖 openParen == -1 兜底。
+		// evaluateTerm guarantees "(" is present before entering evaluateFunction,
+		// so calling directly with paren-free input covers the openParen == -1 fallback.
 		if evaluator.evaluateFunction(ctx, authCtx, "no_paren_term") {
 			t.Error("term without paren must evaluate false")
 		}
 	})
 
 	t.Run("evaluateComparison without operator", func(t *testing.T) {
-		// containsComparisonOperator 已过滤含操作符的 term，
-		// 直接调用无操作符输入覆盖循环结束后的 return false。
+		// containsComparisonOperator already filtered terms containing operators,
+		// so calling directly with operator-free input covers the return false after the loop ends.
 		if evaluator.evaluateComparison(ctx, authCtx, "plainTerm") {
 			t.Error("term without comparison operator must evaluate false")
 		}
@@ -119,8 +119,8 @@ func TestEnhancedEvaluator_InternalFallbacks(t *testing.T) {
 	})
 }
 
-// TestEnhancedEvaluator_TimeWindowSplitMismatch 覆盖 evaluateTimeWindow：
-// term 匹配时间段正则但按 "-" 切分后不是 2 段（且不匹配星期）时的 return false。
+// TestEnhancedEvaluator_TimeWindowSplitMismatch covers evaluateTimeWindow:
+// the term matches the time-window regex but splitting by "-" yields not 2 parts (and no day match), so it returns false.
 func TestEnhancedEvaluator_TimeWindowSplitMismatch(t *testing.T) {
 	evaluator := NewEnhancedEvaluator(NewPolicy())
 	authCtx := &AuthContext{User: "u1", Now: time.Now()}
@@ -130,8 +130,8 @@ func TestEnhancedEvaluator_TimeWindowSplitMismatch(t *testing.T) {
 	}
 }
 
-// TestUnifiedPolicyEngine_ValidateApprovals_Empty 覆盖 validateApprovals
-// 在 approvals 为空时的快速失败分支。
+// TestUnifiedPolicyEngine_ValidateApprovals_Empty covers validateApprovals'
+// fast-fail branch when approvals is empty.
 func TestUnifiedPolicyEngine_ValidateApprovals_Empty(t *testing.T) {
 	engine := NewUnifiedPolicyEngine(NewPolicy())
 
@@ -140,8 +140,8 @@ func TestUnifiedPolicyEngine_ValidateApprovals_Empty(t *testing.T) {
 	}
 }
 
-// TestUnifiedPolicyEngine_ParseExpiryTime_Invalid 覆盖 parseExpiryTime
-// 在 duration 解析为 0 时返回 nil 的分支。
+// TestUnifiedPolicyEngine_ParseExpiryTime_Invalid covers parseExpiryTime's
+// branch returning nil when the duration parses to 0.
 func TestUnifiedPolicyEngine_ParseExpiryTime_Invalid(t *testing.T) {
 	engine := NewUnifiedPolicyEngine(NewPolicy())
 

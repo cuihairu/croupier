@@ -1,11 +1,11 @@
 package jwtutil
 
-// AUD-052 刷新令轮换的令牌型别测试：
-// - SignAccess / SignRefresh 的 TTL 与 typ 声明
-// - Parse（API 访问路径的统一入口）拒绝 typ=refresh、放行 legacy（无 typ）
-//   与 typ=access
-// - ParseRefresh（兑换端点专用）反向拒绝 access/legacy 令牌
-// 权限面双向收口：刷新令牌换不了 API 访问，访问令牌也进不了兑换端点。
+// AUD-052 token-type tests for refresh token rotation:
+// - TTL and typ claims of SignAccess / SignRefresh
+// - Parse (unified entry point of the API access path) rejects typ=refresh, allows legacy (no typ)
+//   and typ=access
+// - ParseRefresh (exchange endpoint only) rejects access/legacy tokens in reverse
+// Permission surface sealed both ways: refresh tokens cannot buy API access, access tokens cannot enter the exchange endpoint.
 
 import (
 	"testing"
@@ -28,7 +28,7 @@ func TestSignAccessClaimsAndTTL(t *testing.T) {
 	assert.Equal(t, uint(42), claims.AdminID)
 	assert.Equal(t, 3, claims.TokenVersion)
 	assert.Equal(t, TokenTypeAccess, claims.TokenType)
-	// TTL ≈ AccessTokenTTL（2h）：允许秒级时钟量化误差。
+	// TTL ~= AccessTokenTTL (2h): second-level clock quantization error is allowed.
 	span := claims.ExpiresAt.Time.Sub(claims.IssuedAt.Time)
 	assert.Equal(t, AccessTokenTTL, span)
 }
@@ -44,14 +44,14 @@ func TestSignRefreshClaimsAndTTL(t *testing.T) {
 	assert.Equal(t, "alice", claims.Username)
 	assert.Equal(t, uint(42), claims.AdminID)
 	assert.Equal(t, TokenTypeRefresh, claims.TokenType)
-	// 刷新令牌不携带 roles：兑换时从 admins 行重载最新角色。
+	// Refresh tokens carry no roles: the latest roles are reloaded from the admins row at exchange time.
 	assert.Empty(t, claims.Roles)
 	span := claims.ExpiresAt.Time.Sub(claims.IssuedAt.Time)
 	assert.Equal(t, RefreshTokenTTL, span)
 }
 
-// 访问路径拒绝刷新令牌：中间件/认证路径全部经 Parse，typ=refresh 一律
-// 拒绝（AUD-052 权限面收敛的落点）。
+// The access path rejects refresh tokens: all middleware/auth paths go through Parse, which rejects
+// typ=refresh unconditionally (the landing point of AUD-052 permission-surface tightening).
 func TestParseRejectsRefreshToken(t *testing.T) {
 	secret := "aud052-cross-secret"
 	refresh, err := SignRefresh(secret, "alice", 42, 0, time.Now())
@@ -62,8 +62,8 @@ func TestParseRejectsRefreshToken(t *testing.T) {
 	assert.ErrorIs(t, err, ErrRefreshTokenRejected)
 }
 
-// legacy（Sign，无 typ）与 typ=access 的令牌在访问路径均放行：存量客户端
-// 与新 access 各自兼容。
+// Both legacy (Sign, no typ) and typ=access tokens are allowed on the access path:
+// existing clients and new access tokens stay compatible.
 func TestParseAcceptsLegacyAndAccessTokens(t *testing.T) {
 	secret := "aud052-legacy-secret"
 
@@ -79,7 +79,7 @@ func TestParseAcceptsLegacyAndAccessTokens(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// 兑换端点反向拒绝：access 与 legacy 令牌不能当刷新令牌用。
+// The exchange endpoint rejects in reverse: access and legacy tokens cannot be used as refresh tokens.
 func TestParseRefreshRejectsAccessAndLegacyTokens(t *testing.T) {
 	secret := "aud052-reverse-secret"
 
@@ -94,8 +94,8 @@ func TestParseRefreshRejectsAccessAndLegacyTokens(t *testing.T) {
 	assert.Error(t, err, "legacy token must not be exchangeable as refresh token")
 }
 
-// 同一秒内两次签发（登录 + 立即兑换）不得产出相同令牌：NumericDate 只有
-// 秒级精度，jti 随机数保证字节级唯一（哈希唯一索引 + 一次性语义的前提）。
+// Two issuances within the same second (login + immediate exchange) must not produce identical tokens: NumericDate only
+// has second-level precision, so the random jti guarantees byte-level uniqueness (prerequisite for the hash unique index + one-time semantics).
 func TestSignRefreshUniqueWithinSameSecond(t *testing.T) {
 	secret := "aud052-jti-secret"
 	issuedAt := time.Now().UTC()

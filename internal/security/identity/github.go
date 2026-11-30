@@ -13,22 +13,22 @@ import (
 	"golang.org/x/oauth2/github"
 )
 
-// GitHubConfig 是 GitHub OAuth App 登录的参数。
+// GitHubConfig holds parameters for GitHub OAuth App login.
 type GitHubConfig struct {
-	// ClientID / ClientSecret 是 GitHub OAuth App 凭证。
+	// ClientID / ClientSecret are the GitHub OAuth App credentials.
 	ClientID     string
 	ClientSecret string
-	// RedirectURL 是回调地址，须与 GitHub App 注册一致，
-	// 如 "https://croupier.example.com/api/v1/auth/github/callback"。
+	// RedirectURL is the callback URL, which must match the GitHub App registration,
+	// e.g. "https://croupier.example.com/api/v1/auth/github/callback".
 	RedirectURL string
-	// APIBase 覆盖 GitHub API 地址（企业版自建实例用；测试注入 httptest）。
+	// APIBase overrides the GitHub API base URL (for self-hosted enterprise instances; httptest injection in tests).
 	APIBase string
-	// AuthBase 覆盖 GitHub 授权/令牌端点基地址（同上，默认 github.com）。
+	// AuthBase overrides the GitHub authorization/token endpoint base URL (same as above, default github.com).
 	AuthBase string
 }
 
-// GitHubProvider 基于标准 OAuth2 授权码流程认证（非 OIDC：GitHub 不签发
-// id_token，身份经 REST API /user 与 /user/emails 换取）。
+// GitHubProvider authenticates via the standard OAuth2 authorization code flow
+// (not OIDC: GitHub issues no id_token; identity is fetched via REST API /user and /user/emails).
 type GitHubProvider struct {
 	oauth2Config oauth2.Config
 	apiBase      string
@@ -36,8 +36,8 @@ type GitHubProvider struct {
 	client       *http.Client
 }
 
-// NewGitHubProvider 创建 GitHub 提供方（无网络依赖：端点静态已知，
-// 认证时才发起请求——与 LDAP 同款失效时序）。
+// NewGitHubProvider creates a GitHub provider (no network dependency: endpoints are
+// static and requests are only made during authentication, like LDAP's failure timing).
 func NewGitHubProvider(cfg GitHubConfig) (*GitHubProvider, error) {
 	if strings.TrimSpace(cfg.ClientID) == "" || strings.TrimSpace(cfg.ClientSecret) == "" {
 		return nil, errors.New("github: clientId/clientSecret is required")
@@ -47,7 +47,7 @@ func NewGitHubProvider(cfg GitHubConfig) (*GitHubProvider, error) {
 	if apiBase == "" {
 		apiBase = "https://api.github.com"
 	}
-	// 默认端点取 x/oauth2 github 常量；自建实例经 AuthBase 覆盖。
+	// Default endpoints come from the x/oauth2 github constants; self-hosted instances override via AuthBase.
 	endpoint := github.Endpoint
 	if authBase != "" {
 		endpoint = oauth2.Endpoint{
@@ -69,17 +69,17 @@ func NewGitHubProvider(cfg GitHubConfig) (*GitHubProvider, error) {
 	}, nil
 }
 
-// Kind 实现 OAuthProvider。
+// Kind implements OAuthProvider.
 func (p *GitHubProvider) Kind() string { return KindGitHub }
 
-// AuthCodeURL 实现 OAuthProvider：生成跳转到 GitHub 的授权 URL。
+// AuthCodeURL implements OAuthProvider: builds the authorization URL redirecting to GitHub.
 func (p *GitHubProvider) AuthCodeURL(state string) string {
 	return p.oauth2Config.AuthCodeURL(state)
 }
 
-// Exchange 实现 OAuthProvider：授权码换 token 后经 REST API 拉取身份。
-// Username 取 GitHub login（恒存在且唯一）；email 优先 profile 主邮箱，
-// 私密邮箱场景回退 /user/emails 的 primary。
+// Exchange implements OAuthProvider: exchanges the code for a token, then fetches the identity via REST API.
+// Username is the GitHub login (always present and unique); email prefers the profile primary
+// address, falling back to the /user/emails primary when the email is private.
 func (p *GitHubProvider) Exchange(ctx context.Context, code string) (*Identity, error) {
 	token, err := p.oauth2Config.Exchange(ctx, code)
 	if err != nil {
@@ -111,8 +111,8 @@ func (p *GitHubProvider) Exchange(ctx context.Context, code string) (*Identity, 
 	}, nil
 }
 
-// primaryEmail 拉取 /user/emails 取 primary 邮箱；失败静默回空
-// （email 非登录必需要素，私有邮箱 API 拒绝不应阻断登录）。
+// primaryEmail fetches /user/emails for the primary email; failures silently return ""
+// (email is not required for login, so a private-email API rejection must not block login).
 func (p *GitHubProvider) primaryEmail(ctx context.Context, accessToken string) string {
 	var emails []struct {
 		Email   string `json:"email"`

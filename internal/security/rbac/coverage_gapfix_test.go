@@ -9,7 +9,7 @@ import (
 	"github.com/casbin/casbin/v2/model"
 )
 
-// ---- casbin.go keyMatch2Func：直接驱动参数校验与匹配逻辑 ----
+// ---- casbin.go keyMatch2Func: directly drives the argument validation and matching logic ----
 
 func TestKeyMatch2Func_ArityAndMatching(t *testing.T) {
 	t.Run("no args yields false without error", func(t *testing.T) {
@@ -63,7 +63,7 @@ func TestKeyMatch2Func_ArityAndMatching(t *testing.T) {
 	})
 }
 
-// ---- enhanced.go splitComparisonTerm：畸形切分时的 continue 分支 ----
+// ---- enhanced.go splitComparisonTerm: the continue branch on malformed split ----
 
 func TestEvaluateComparison_SplitMismatchContinues(t *testing.T) {
 	orig := splitComparisonTerm
@@ -80,7 +80,7 @@ func TestEvaluateComparison_SplitMismatchContinues(t *testing.T) {
 	}
 }
 
-// ---- logical_permissions.go：注入 enforcer 构造/使用失败 ----
+// ---- logical_permissions.go: injecting enforcer construction/usage failures ----
 
 type fakeLogicalEnforcer struct {
 	addErr     error

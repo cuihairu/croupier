@@ -47,7 +47,7 @@ func OtpauthURI(issuer, account, secret string) (string, error) {
 	if secret == "" {
 		return "", fmt.Errorf("otpauth: 密钥不能为空")
 	}
-	// 规范要求 label 为 "Issuer:account"，整体做 percent-encoding。
+	// The spec requires the label to be "Issuer:account", percent-encoded as a whole.
 	label := url.PathEscape(issuer + ":" + account)
 
 	q := url.Values{}
@@ -61,7 +61,7 @@ func OtpauthURI(issuer, account, secret string) (string, error) {
 }
 
 // ---------------------------------------------------------------------------
-// 备用恢复码（recovery codes）
+// Backup recovery codes
 // ---------------------------------------------------------------------------
 
 const (
@@ -71,16 +71,16 @@ const (
 	RecoveryCodeLength = 10
 )
 
-// recoveryAlphabet 刻意去掉容易混淆的 0/O、1/I/l，方便用户手抄与口述。
+// recoveryAlphabet deliberately omits the confusable 0/O and 1/I/l, making codes easier to copy by hand or read aloud.
 const recoveryAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 var recoveryRandRead = rand.Read
 
 // GenerateRecoveryCodes issues RecoveryCodeCount one-time recovery codes.
 //
-// 每码 RecoveryCodeLength 位，取自 30 字符字母表（约 49.5 bit 熵）。对随机
-// 生成的高熵短码用 SHA-256 存储即可抗离线爆破（对比：用户自设密码需要 bcrypt
-// 这类慢哈希，正因为其熵低、可被字典枚举）。
+// Each code has RecoveryCodeLength characters from a 30-character alphabet (~49.5 bits of entropy). For randomly
+// generated high-entropy short codes, SHA-256 storage is enough to resist offline brute force (by contrast, user-chosen
+// passwords need slow hashes like bcrypt precisely because their entropy is low and they can be enumerated by dictionary).
 func GenerateRecoveryCodes() ([]string, error) {
 	codes := make([]string, 0, RecoveryCodeCount)
 	for i := 0; i < RecoveryCodeCount; i++ {
@@ -99,8 +99,8 @@ func GenerateRecoveryCodes() ([]string, error) {
 
 // HashRecoveryCode returns the storage form of a recovery code.
 //
-// 归一化规则与呈现一致：去空白、转大写。用户在 UI 上按 4 位一组抄写或粘贴时
-// 常带空格/换行，不归一会导致「明明对却提示无效」。
+// The normalization rule matches presentation: strip whitespace, uppercase. Codes copied or pasted
+// from the UI in groups of 4 often carry spaces/newlines; without normalization a correct code would be rejected.
 func HashRecoveryCode(code string) string {
 	normalized := strings.ToUpper(strings.Map(func(r rune) rune {
 		if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '-' {

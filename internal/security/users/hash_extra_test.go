@@ -7,8 +7,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// TestHashPassword_TooLong 覆盖 HashPassword 中 bcrypt 报错分支（store.go:26）：
-// x/crypto bcrypt 对超过 72 字节的密码返回 ErrPasswordTooLong。
+// TestHashPassword_TooLong covers the bcrypt error branch in HashPassword (store.go:26):
+// x/crypto bcrypt returns ErrPasswordTooLong for passwords longer than 72 bytes.
 func TestHashPassword_TooLong(t *testing.T) {
 	long := strings.Repeat("a", 73)
 
@@ -24,7 +24,7 @@ func TestHashPassword_TooLong(t *testing.T) {
 	}
 }
 
-// TestHashPassword_MaxAllowedLength 验证 72 字节边界值仍可正常哈希。
+// TestHashPassword_MaxAllowedLength verifies that the 72-byte boundary value still hashes fine.
 func TestHashPassword_MaxAllowedLength(t *testing.T) {
 	hashed, err := HashPassword(strings.Repeat("a", 72))
 	if err != nil {

@@ -20,9 +20,9 @@ import (
 	"github.com/go-ldap/ldap/v3"
 )
 
-// ---------- LDAP 边界路径 ----------
+// ---------- LDAP boundary paths ----------
 
-// erroringConn 按调用点返回错误，覆盖拨号后各失败分支。
+// erroringConn returns errors per call site, covering the post-dial failure branches.
 type erroringConn struct {
 	startTLSErr  error
 	bindErr      error
@@ -188,7 +188,7 @@ func TestLDAPProvider_AnonymousSearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	// 无 BindDN：匿名搜索后仅一次用户 DN 绑定。
+	// No BindDN: anonymous search, then only one user DN bind.
 	if conn.gotBindCalls != 1 {
 		t.Fatalf("expected 1 bind call (user only), got %d", conn.gotBindCalls)
 	}
@@ -227,9 +227,9 @@ func TestLDAPProvider_ContextCancelled(t *testing.T) {
 	}
 }
 
-// ---------- OIDC Exchange 完整验签流程 ----------
+// ---------- OIDC Exchange full signature-verification flow ----------
 
-// signRS256 手工构造 RS256 JWT。
+// signRS256 manually builds an RS256 JWT.
 func signRS256(t *testing.T, key *rsa.PrivateKey, kid string, claims map[string]interface{}) string {
 	t.Helper()
 	header := map[string]interface{}{"alg": "RS256", "typ": "JWT", "kid": kid}
@@ -251,9 +251,9 @@ func jwksJSON(t *testing.T, key *rsa.PublicKey, kid string) string {
 	return `{"keys":[{"kty":"RSA","kid":"` + kid + `","use":"sig","alg":"RS256","n":"` + n + `","e":"` + e + `"}]}`
 }
 
-// newSignedIDP 启动带 RSA 验签能力的假身份源；sign 用服务器私钥签发
-// id_token 并更新 /token 响应（issuer 自动填服务器地址），setToken 直接
-// 注入裸 token（供篡改场景）。
+// newSignedIDP starts a fake identity source with RSA signature-verification capability; sign issues
+// an id_token with the server's private key and updates the /token response (issuer is auto-filled with
+// the server address), setToken injects a raw token directly (for tampering scenarios).
 func newSignedIDP(t *testing.T) (*httptest.Server, OIDCConfig, func(map[string]interface{}) string, func(string)) {
 	t.Helper()
 
@@ -337,7 +337,7 @@ func TestOIDCProvider_Exchange_HappyPath(t *testing.T) {
 
 func TestOIDCProvider_Exchange_FallbackClaims(t *testing.T) {
 	_, cfg, sign, _ := newSignedIDP(t)
-	// 无 preferred_username → 回退 sub；无 name → 回退 given_name。
+	// No preferred_username -> fall back to sub; no name -> fall back to given_name.
 	sign(map[string]interface{}{
 		"aud":        "croupier",
 		"sub":        "subj-1",
@@ -397,7 +397,7 @@ func TestOIDCProvider_Exchange_TamperedToken(t *testing.T) {
 		"exp": time.Now().Add(time.Hour).Unix(),
 	})
 
-	// 复用原签名，替换 payload 为恶意 claims，注入 token 端点。
+	// Reuse the original signature, replace the payload with malicious claims, and inject into the token endpoint.
 	parts := strings.Split(valid, ".")
 	tampered := parts[0] + "." +
 		base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"`+cfg.Issuer+`","aud":"croupier","sub":"evil","exp":9999999999}`)) +

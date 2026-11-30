@@ -22,10 +22,10 @@ func TestMain(m *testing.M) {
 
 func TestInitGlobalSecret(t *testing.T) {
 	t.Run("initializes global secret", func(t *testing.T) {
-		// 重开首初始化窗口：-shuffle=on 下其他用例可能已把全局密钥初始化成
-		// 任意值（如 TestGetGlobalSecret 的 "my-secret"），InitGlobalSecret
-		// 会静默 no-op，断言拿到别人的值（CI 实证 2026-11-12 seed
-		// 1794452643160985036：expected test-secret, got my-secret）。
+		// Reopen the first-init window: with -shuffle=on other cases may already have
+		// initialized the global secret to any value (e.g. TestGetGlobalSecret's
+		// "my-secret"), so InitGlobalSecret would silently no-op and the assertion would
+		// get someone else's value (CI-proven 2026-11-12 seed 1794452643160985036: expected test-secret, got my-secret).
 		restore := ResetGlobalSecretForTesting("")
 		defer restore()
 		InitGlobalSecret("test-secret")
@@ -33,8 +33,8 @@ func TestInitGlobalSecret(t *testing.T) {
 	})
 
 	t.Run("only initializes once due to sync.Once", func(t *testing.T) {
-		// 同上重开窗口后先建立已初始化状态，再验证第二次调用被忽略：
-		// 首初始化胜出，后续密钥不被改写。
+		// As above, reopen the window and establish an initialized state first, then verify
+		// the second call is ignored: the first init wins and later secrets are not overwritten.
 		restore := ResetGlobalSecretForTesting("")
 		defer restore()
 		InitGlobalSecret("test-secret")
@@ -155,9 +155,9 @@ func TestResolveSecret(t *testing.T) {
 	})
 
 	t.Run("production mode is not downgraded by a dev CROUPIER_ENV", func(t *testing.T) {
-		// AUD-008：生产信号（server.mode=production）不被遗留的 dev 环境变量
-		// 降级——这是修复前的漏洞：dev CROUPIER_ENV 曾把生产部署误判为开发态，
-		// 静默回落公开 dev secret。现在必须报错（fail-closed）。
+		// AUD-008: the production signal (server.mode=production) must not be downgraded
+		// by a legacy dev env var -- pre-fix, a dev CROUPIER_ENV made production look
+		// development and fall back to the public dev secret; it must now error (fail-closed).
 		oldMode := os.Getenv("CROUPIER_MODE")
 		_ = os.Unsetenv("CROUPIER_MODE")
 		defer func() { _ = os.Setenv("CROUPIER_MODE", oldMode) }()
@@ -246,8 +246,8 @@ func TestIsDevelopmentMode(t *testing.T) {
 		assert.True(t, isDevelopmentMode(cfg))
 	})
 
-	// AUD-008：裸 server.mode 生产信号（无任何生产环境变量）此前被误判为开发
-	// 态。现在这三个值都必须判为「非开发」。
+	// AUD-008: a bare server.mode production signal (no production env vars at all) used
+	// to be misjudged as development. These three values must now all be non-development.
 	for _, mode := range []string{"prod", "production", "release"} {
 		t.Run("server.mode="+mode+" is production", func(t *testing.T) {
 			oldMode := os.Getenv("CROUPIER_MODE")
@@ -264,8 +264,8 @@ func TestIsDevelopmentMode(t *testing.T) {
 		})
 	}
 
-	// AUD-008：生产信号单调——遗留的 dev server.mode 不能降级显式生产的
-	// CROUPIER_MODE（此前 dev 短路优先，会把生产部署误判为开发态）。
+	// AUD-008: production signals are monotonic -- a legacy dev server.mode must not downgrade
+	// an explicit production CROUPIER_MODE (previously the dev short-circuit won and misjudged).
 	t.Run("production CROUPIER_MODE wins over dev server.mode", func(t *testing.T) {
 		oldMode := os.Getenv("CROUPIER_MODE")
 		_ = os.Setenv("CROUPIER_MODE", "production")

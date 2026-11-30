@@ -6,30 +6,30 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// AdminValidator 是 LocalProvider 依赖的最小凭证校验接口，
-// 由 *model.AdminModel 实现。定义为接口以便测试与替换。
+// AdminValidator is the minimal credential validation interface required by LocalProvider,
+// implemented by *model.AdminModel. Defined as an interface for testing and substitution.
 type AdminValidator interface {
 	ValidatePassword(ctx context.Context, username, password string) (*model.Admin, error)
 }
 
-// LocalProvider 是默认的本地身份提供方，基于 admins 表做 bcrypt 凭证校验。
+// LocalProvider is the default local identity provider, using the admins table for bcrypt credential checks.
 type LocalProvider struct {
 	admins AdminValidator
 }
 
-// NewLocalProvider 创建基于本地 admins 表的身份提供方。
+// NewLocalProvider creates an identity provider backed by the local admins table.
 func NewLocalProvider(admins AdminValidator) *LocalProvider {
 	return &LocalProvider{admins: admins}
 }
 
-// Kind 实现 PasswordProvider。
+// Kind implements PasswordProvider.
 func (p *LocalProvider) Kind() string { return KindLocal }
 
-// Authenticate 实现 PasswordProvider：校验本地账号密码并映射为 Identity。
+// Authenticate implements PasswordProvider: validates local username/password and maps them to Identity.
 func (p *LocalProvider) Authenticate(ctx context.Context, username, password string) (*Identity, error) {
 	admin, err := p.admins.ValidatePassword(ctx, username, password)
 	if err != nil {
-		// 统一映射为 ErrInvalidCredentials，不向上游暴露"用户不存在"与"密码错误"的差异。
+		// Uniformly map to ErrInvalidCredentials; never reveal "no such user" vs "wrong password" upstream.
 		return nil, ErrInvalidCredentials
 	}
 	return &Identity{

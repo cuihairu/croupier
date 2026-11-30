@@ -1,12 +1,12 @@
-// Package identity 定义认证身份提供方抽象。
+// Package identity defines the authentication identity provider abstraction.
 //
-// 设计意图：登录链路不得把"用户必须来自本地 admins 表"这一假设写死在
-// 核心逻辑里。所有凭证校验都必须经过本包的接口，以便接入外部身份源
-// （OIDC/LDAP 等）时以新 Provider 实现的形式接入，而不侵入登录流程。
+// Design intent: the login flow must not hard-code the assumption that users must
+// come from the local admins table into core logic. All credential checks must go
+// through this package's interfaces, so external sources plug in as new Providers.
 //
-// 边界约定：角色与权限始终由本地 RBAC 体系（admins/roles 表）裁决，
-// Provider 只负责"证明你是谁"，不负责"你能做什么"。外部身份源登录的
-// 用户由登录链路按需 JIT 落库为本地影子账号，再走统一的角色加载。
+// Boundary contract: roles and permissions are always decided by the local RBAC
+// system (admins/roles tables); a Provider only proves "who you are", not "what
+// you can do". External users are JIT persisted as local shadow accounts.
 package identity
 
 import (
@@ -14,7 +14,7 @@ import (
 	"errors"
 )
 
-// ProviderKind 是身份提供方的种类标识。
+// ProviderKind values are the kind identifiers of identity providers.
 const (
 	KindLocal  = "local"
 	KindLDAP   = "ldap"
@@ -22,14 +22,14 @@ const (
 	KindGitHub = "github"
 )
 
-// ErrInvalidCredentials 表示凭证校验失败（用户不存在或密码错误）。
-// 提供方实现必须返回该错误（可用 errors.Is 判定），调用方据此统一
-// 返回"用户名或密码错误"，避免泄露用户是否存在。
+// ErrInvalidCredentials means credential validation failed (unknown user or wrong password).
+// Provider implementations must return it (checkable with errors.Is) so callers can uniformly
+// reply "wrong username or password" without leaking whether the user exists.
 var ErrInvalidCredentials = errors.New("invalid credentials")
 
-// Identity 是认证通过后的身份主体。Provider 字段标识来源；
-// 对 local 提供方，登录链路通常已直接拿到本地 admin 记录，
-// 对外部提供方则由登录链路按需 JIT 建号后再解析本地记录。
+// Identity is the authenticated subject. The Provider field identifies the source;
+// for local providers the login flow usually has the admin record directly,
+// for external providers it JIT-creates the user before resolving the local record.
 type Identity struct {
 	Provider string
 	Username string
@@ -37,25 +37,25 @@ type Identity struct {
 	Email    string
 }
 
-// PasswordProvider 是用户名/密码型身份提供方（local、LDAP）。
+// PasswordProvider is a username/password identity provider (local, LDAP).
 //
-// 实现要求：
-//   - 凭证非法时必须返回 ErrInvalidCredentials（或包裹它的错误）
-//   - 实现必须是并发安全的
+// Implementation requirements:
+//   - must return ErrInvalidCredentials (or an error wrapping it) on bad credentials
+//   - implementations must be concurrency-safe
 type PasswordProvider interface {
-	// Kind 返回提供方种类标识（KindLocal / KindLDAP / ...）。
+	// Kind returns the provider kind identifier (KindLocal / KindLDAP / ...).
 	Kind() string
-	// Authenticate 校验用户名/密码凭证，成功返回 Identity。
+	// Authenticate validates username/password credentials, returning an Identity on success.
 	Authenticate(ctx context.Context, username, password string) (*Identity, error)
 }
 
-// OAuthProvider 是重定向授权型身份提供方（OIDC）。
-// 登录入口生成跳转 URL，回调处用授权码换取身份。
+// OAuthProvider is a redirect-authorization identity provider (OIDC).
+// The login entry builds the redirect URL; the callback exchanges the code for an identity.
 type OAuthProvider interface {
-	// Kind 返回提供方种类标识（KindOIDC）。
+	// Kind returns the provider kind identifier (KindOIDC).
 	Kind() string
-	// AuthCodeURL 生成跳转到身份源的授权 URL，state 原样透传。
+	// AuthCodeURL builds the authorization URL redirecting to the identity source; state passes through unchanged.
 	AuthCodeURL(state string) string
-	// Exchange 用回调携带的授权码换取并验证身份。
+	// Exchange exchanges the authorization code carried by the callback for a verified identity.
 	Exchange(ctx context.Context, code string) (*Identity, error)
 }

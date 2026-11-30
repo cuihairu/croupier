@@ -6,17 +6,17 @@ import (
 	"testing"
 )
 
-// signSegment 用给定密钥对任意 "h.p" 输入计算合法签名段，
-// 使 Verify 能通过签名校验、抵达后续 payload 解码步骤。
+// signSegment computes a valid signature segment for any "h.p" input with the given secret,
+// so Verify passes signature validation and reaches the subsequent payload decoding step.
 func signSegment(secret, head, payload string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(head + "." + payload))
 	return b64enc(mac.Sum(nil))
 }
 
-// TestManager_Verify_InvalidPayloadBase64 覆盖 Verify 中
-// claims 段 base64 解码失败分支（hs256.go:53）：
-// 签名合法（覆盖 "!!!" 这串非法 base64url 字符）但 payload 无法解码。
+// TestManager_Verify_InvalidPayloadBase64 covers the base64 decode failure branch
+// of the claims segment in Verify (hs256.go:53):
+// signature valid (covers "!!!", a string of invalid base64url characters) but payload cannot be decoded.
 func TestManager_Verify_InvalidPayloadBase64(t *testing.T) {
 	m := NewManager("s3cret")
 
@@ -28,9 +28,9 @@ func TestManager_Verify_InvalidPayloadBase64(t *testing.T) {
 	}
 }
 
-// TestManager_Verify_InvalidClaimsJSON 覆盖 Verify 中
-// claims JSON 反序列化失败分支（hs256.go:57）：
-// payload 是合法 base64 但内容不是 JSON。
+// TestManager_Verify_InvalidClaimsJSON covers the claims JSON unmarshal failure branch
+// in Verify (hs256.go:57):
+// payload is valid base64 but its content is not JSON.
 func TestManager_Verify_InvalidClaimsJSON(t *testing.T) {
 	m := NewManager("s3cret")
 

@@ -83,12 +83,12 @@ func newLogicalPermissionEnforcer(subject string, granted []string) (logicalPerm
 	return enforcer, nil
 }
 
-// SplitLogicalPermission 把 `resource:action` 形式的权限 id 拆成两段。
+// SplitLogicalPermission splits a permission id in `resource:action` form into two parts.
 //
-// 与 splitLogicalPermission 同实现；导出给需要**按资源/操作维度渲染权限**
-// 的调用方（例如个人中心的权限树），以保证全后端的通配语义只有一处定义。
-// 通配约定：`""` / `*` / `admin:all` → ("*", "*")；无冒号 → (id, "*")；
-// action 为空或 `all` → "*"。
+// Same implementation as splitLogicalPermission; exported for callers that need to **render
+// permissions by resource/action**, so the whole backend defines wildcard semantics once.
+// Wildcard convention: `""` / `*` / `admin:all` -> ("*", "*"); no colon -> (id, "*"); empty
+// action or `all` -> "*".
 func SplitLogicalPermission(permission string) (string, string) {
 	return splitLogicalPermission(permission)
 }

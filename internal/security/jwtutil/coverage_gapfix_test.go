@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// golang-jwt/v4 校验通过（err == nil）时恒置 token.Valid = true，
-// Parse 的 "!parsed.Valid" 分支只能通过缝隙注入 (nil-error, invalid) 组合触达。
+// When golang-jwt/v4 validation passes (err == nil) it always sets token.Valid = true, so
+// Parse's "!parsed.Valid" branch is only reachable by injecting (nil-error, invalid) via the seam.
 func TestParse_InvalidTokenFlagWithoutError(t *testing.T) {
 	orig := parseWithClaims
 	parseWithClaims = func(tokenString string, claims jwt.Claims, keyFunc jwt.Keyfunc, options ...jwt.ParserOption) (*jwt.Token, error) {
@@ -24,7 +24,7 @@ func TestParse_InvalidTokenFlagWithoutError(t *testing.T) {
 	assert.Equal(t, "invalid token", err.Error())
 }
 
-// 缝隙还原后 Parse 必须恢复真实签名/校验行为。
+// After the seam is restored, Parse must regain its real signing/verification behavior.
 func TestParse_SeamRestoredAfterInjection(t *testing.T) {
 	orig := parseWithClaims
 	parseWithClaims = func(tokenString string, claims jwt.Claims, keyFunc jwt.Keyfunc, options ...jwt.ParserOption) (*jwt.Token, error) {
@@ -45,7 +45,7 @@ func TestParse_SeamRestoredAfterInjection(t *testing.T) {
 	assert.Equal(t, "u", claims.Username)
 }
 
-// 真实路径健全性：错误 token / 错误密钥仍由 jwt 库报错（非缝隙路径）。
+// Real-path sanity: a bad token / wrong secret still errors via the jwt library (non-seam path).
 func TestParse_RealLibraryErrorsUntouched(t *testing.T) {
 	_, err := Parse("not-a-jwt", "secret")
 	require.Error(t, err)

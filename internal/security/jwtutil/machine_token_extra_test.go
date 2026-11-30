@@ -1,11 +1,11 @@
 package jwtutil
 
-// machine_token.go 补测：机器身份上下文键的存取两臂、SignMachine 的
-// issuedAt 零值兜底臂、ParseMachine 的空 secret / 非 HMAC 签名方法 /
-// invalid 标记（缝隙注入，golang-jwt/v4 校验通过恒置 Valid=true）/
-// 缺 agentId 各拒绝臂。
+// Additional tests for machine_token.go: both arms of the machine identity context key,
+// SignMachine's zero-issuedAt fallback arm, and ParseMachine's rejection arms for empty
+// secret / non-HMAC signing method / invalid flag (seam injection; golang-jwt/v4 always sets
+// Valid=true on successful validation) / missing agentId.
 //
-// 诚实跳过：无。
+// Honest skips: none.
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 )
 
 func TestMachineIdentityContextRoundTrip(t *testing.T) {
-	// 无机器身份 → false
+	// No machine identity -> false
 	_, ok := MachineIdentityFrom(context.Background())
 	assert.False(t, ok)
 
@@ -29,7 +29,7 @@ func TestMachineIdentityContextRoundTrip(t *testing.T) {
 	require.Same(t, claims, got)
 }
 
-// issuedAt 零值 → 取当前 UTC；ttl<=0 → 默认 30 天。
+// Zero issuedAt -> current UTC; ttl<=0 -> default 30 days.
 func TestSignMachineZeroIssuedAtFallsBackToNow(t *testing.T) {
 	before := time.Now().UTC().Add(-time.Second)
 	token, err := SignMachine("secret", "agent-1", "game", "prod", 0, time.Time{})
@@ -43,11 +43,11 @@ func TestSignMachineZeroIssuedAtFallsBackToNow(t *testing.T) {
 }
 
 func TestParseMachineRejectionArms(t *testing.T) {
-	// 空 secret
+	// Empty secret
 	_, err := ParseMachine("token", "")
 	require.EqualError(t, err, "jwt secret is empty")
 
-	// 非 HMAC 签名方法（alg=none）
+	// Non-HMAC signing method (alg=none)
 	noneToken := jwt.NewWithClaims(jwt.SigningMethodNone, &MachineClaims{
 		TokenType: MachineTokenType, AgentID: "agent-1",
 	})
@@ -56,8 +56,8 @@ func TestParseMachineRejectionArms(t *testing.T) {
 	_, err = ParseMachine(noneStr, "secret")
 	require.ErrorContains(t, err, "unexpected signing method")
 
-	// tokenType 是 machine 但缺 agentId（SignMachine 拒绝空 agentID，
-	// 只能手工构造声明）
+	// tokenType is machine but agentId is missing (SignMachine rejects an empty agentID,
+	// so the claims must be built by hand)
 	noAgent := jwt.NewWithClaims(jwt.SigningMethodHS256, &MachineClaims{
 		TokenType: MachineTokenType,
 	})
@@ -67,8 +67,8 @@ func TestParseMachineRejectionArms(t *testing.T) {
 	require.EqualError(t, err, "machine token missing agent id")
 }
 
-// golang-jwt/v4 校验通过（err == nil）时恒置 token.Valid = true，
-// ParseMachine 的 "!parsed.Valid" 分支只能通过缝隙注入触达（与 Parse 同款）。
+// golang-jwt/v4 always sets token.Valid = true when validation succeeds (err == nil),
+// so ParseMachine's "!parsed.Valid" branch is only reachable via seam injection (same as Parse).
 func TestParseMachine_InvalidTokenFlagWithoutError(t *testing.T) {
 	orig := parseWithClaims
 	parseWithClaims = func(tokenString string, claims jwt.Claims, keyFunc jwt.Keyfunc, options ...jwt.ParserOption) (*jwt.Token, error) {

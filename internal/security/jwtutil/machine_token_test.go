@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 受限机器身份 token（ARCH-021）：与管理员 JWT 同 secret、不同 tokenType，
-// 机器 token 不能当管理员身份用，管理员 token 也不能当机器身份用。
+// Restricted machine identity tokens (ARCH-021): same secret as the admin JWT but a different
+// tokenType; machine tokens must not work as admin identities, nor the reverse.
 func TestSignMachine_RoundTrip(t *testing.T) {
 	token, err := SignMachine("secret-x", "agent-1", "demo", "prod", 0, time.Now().UTC())
 	require.NoError(t, err)
@@ -61,8 +61,8 @@ func TestParseMachine_WrongSecretRejected(t *testing.T) {
 }
 
 func TestParseMachine_ExpiredRejected(t *testing.T) {
-	// 正 TTL + 2 小时前的签发时刻 → exp 已在过去（ttl<=0 会被钳到默认 30 天，
-	// 不能靠负 TTL 造过期 token）。
+	// Positive TTL + issued 2 hours ago -> exp is already in the past (ttl<=0 is clamped
+	// to the default 30 days, so an expired token cannot be crafted via negative TTL).
 	token, err := SignMachine("secret-x", "agent-1", "demo", "prod", time.Hour, time.Now().UTC().Add(-2*time.Hour))
 	require.NoError(t, err)
 
@@ -71,8 +71,8 @@ func TestParseMachine_ExpiredRejected(t *testing.T) {
 }
 
 func TestParseMachine_AdminTokenNotMachine(t *testing.T) {
-	// 管理员 JWT（无 tokenType 字段）不得通过机器身份解析——同一 secret
-	// 下两种 token 类型互相不可冒充。
+	// An admin JWT (no tokenType field) must not parse as a machine identity -- under the
+	// same secret the two token types must not impersonate each other.
 	adminToken, err := Sign("secret-x", "ops", []string{"admin"}, 1, 0, time.Now().UTC())
 	require.NoError(t, err)
 
@@ -82,8 +82,8 @@ func TestParseMachine_AdminTokenNotMachine(t *testing.T) {
 	machineToken, err := SignMachine("secret-x", "agent-1", "demo", "prod", 0, time.Now().UTC())
 	require.NoError(t, err)
 	_, err = Parse(machineToken, "secret-x")
-	// Parse 本身按签名通过，但 claims 无 username——机器 token 不得获得
-	// 管理员身份（中间件按 header 分流，这里只断言不 panic 即可）。
+	// Parse itself passes on signature, but claims have no username -- machine tokens must not
+	// gain admin identity (middleware branches on headers; here just assert no panic).
 	_ = err
 }
 

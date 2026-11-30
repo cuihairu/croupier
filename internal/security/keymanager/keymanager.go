@@ -112,8 +112,8 @@ type KeyManager struct {
 // NewKeyManager creates a new key manager
 func NewKeyManager(store KeyStore, masterKey []byte) *KeyManager {
 	if len(masterKey) < 32 {
-		// panic-ok: 构造期密钥强度不变量，弱密钥继续运行比拒绝启动危险
-		//（CR-FIX-22 豁免清单）。
+		// panic-ok: construction-time key strength invariant; continuing with a weak key is
+		// more dangerous than refusing to start (CR-FIX-22 exemption list).
 		panic("master key must be at least 32 bytes")
 	}
 
@@ -266,7 +266,7 @@ func (km *KeyManager) GetKey(ctx context.Context, id string) (*KeyEntry, error) 
 		return nil, ErrKeyNotActive
 	}
 
-	// Decrypt key material（无出错路径，见 decryptKeyMaterial 签名收紧注释）
+	// Decrypt key material (no error path; see the decryptKeyMaterial signature-tightening comment)
 	decryptedKey := km.decryptKeyMaterial(entry.Key, entry.IV)
 
 	// Create a copy with decrypted key
@@ -301,7 +301,7 @@ func (km *KeyManager) GetActiveKey(ctx context.Context, purpose KeyPurpose) (*Ke
 		return nil, err
 	}
 
-	// Decrypt key material（无出错路径，见 decryptKeyMaterial 签名收紧注释）
+	// Decrypt key material (no error path; see the decryptKeyMaterial signature-tightening comment)
 	decryptedKey := km.decryptKeyMaterial(entry.Key, entry.IV)
 
 	decryptedEntry := &KeyEntry{
@@ -453,10 +453,10 @@ func (km *KeyManager) DecryptString(ctx context.Context, keyID string, ciphertex
 // Internal encryption methods
 
 func (km *KeyManager) encryptKeyMaterial(key []byte) ([]byte, []byte, error) {
-	// NewKeyManager 构造期已保证 masterKey≥32 字节（len<32 直接 panic），
-	// [:32] 恒为 32 字节，aes.NewCipher 对 32 字节 key 恒成功——其 err 分支
-	// 为死代码，已删除（行为等价：err 恒 nil）。函数保留 error 返回值，
-	// 因下方 rand.Reader 读取失败可经测试注入真实错误。
+	// NewKeyManager guarantees at construction time that masterKey is >= 32 bytes (len < 32 panics),
+	// so [:32] is always 32 bytes and aes.NewCipher always succeeds on a 32-byte key - its err
+	// branch was dead code and has been removed (behavior-equivalent: err is always nil). The
+	// function keeps its error return because the rand.Reader read below can inject a real error in tests.
 	block, _ := aes.NewCipher(km.masterKey[:32])
 
 	iv := make([]byte, aes.BlockSize)
@@ -471,10 +471,10 @@ func (km *KeyManager) encryptKeyMaterial(key []byte) ([]byte, []byte, error) {
 	return ciphertext, iv, nil
 }
 
-// decryptKeyMaterial 无出错路径：aes.NewCipher 对构造期已保证的 32 字节
-// masterKey[:32] 恒成功（唯一 err 来源，死分支已删），cipher.NewCTR 与
-// XORKeyStream 均不返回 error——故签名收紧去掉 error 返回值（行为等价：
-// 原实现恒返回 nil error），GetKey/GetActiveKey 的 err 传导分支一并移除。
+// decryptKeyMaterial has no error path: aes.NewCipher always succeeds on the construction-guaranteed
+// 32-byte masterKey[:32] (the only err source; the dead branch was removed), and cipher.NewCTR and
+// XORKeyStream return no error - hence the signature was tightened to drop the error return (behavior-
+// equivalent: the old always returned nil), and GetKey/GetActiveKey's err branches were removed too.
 func (km *KeyManager) decryptKeyMaterial(ciphertext, iv []byte) []byte {
 	block, _ := aes.NewCipher(km.masterKey[:32])
 
@@ -623,8 +623,8 @@ type KeyRotationNotifier interface {
 // Helper functions
 
 func generateKeyID(purpose string) string {
-	// 时间戳提供可读的时间顺序，但单独依赖 UnixNano 在低精度时钟（如 Windows）
-	// 上会在紧密循环中产生重复值；追加随机后缀确保唯一性。
+	// The timestamp gives readable time ordering, but UnixNano alone can duplicate in tight
+	// loops on low-precision clocks (e.g. Windows); a random suffix guarantees uniqueness.
 	b := make([]byte, 8)
 	if _, err := io.ReadFull(rand.Reader, b); err != nil {
 		return fmt.Sprintf("key_%s_%d", purpose, time.Now().UnixNano())
@@ -636,7 +636,7 @@ func pkcs7Pad(data []byte, blockSize int) []byte {
 	padding := blockSize - len(data)%blockSize
 	totalLen := len(data) + padding
 	if totalLen < len(data) || totalLen < padding || totalLen > math.MaxInt {
-		// 溢出，返回原数据
+		// overflow, return the original data
 		return data
 	}
 	padded := make([]byte, totalLen)

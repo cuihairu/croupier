@@ -9,30 +9,30 @@ import (
 	"github.com/go-ldap/ldap/v3"
 )
 
-// LDAPConfig 是 LDAP 提供方的参数。身份参数与业务配置（默认角色等）
-// 分离，本结构只描述"如何连上并校验 LDAP"。
+// LDAPConfig holds LDAP provider parameters. Identity parameters are separate
+// from business config (default role, etc.); this struct only describes "how to connect to and verify LDAP".
 type LDAPConfig struct {
-	// Addr 是 LDAP 服务地址，如 "ldap://ldap.example.com:389" 或 "ldaps://host:636"。
+	// Addr is the LDAP server address, e.g. "ldap://ldap.example.com:389" or "ldaps://host:636".
 	Addr string
-	// BaseDN 是用户搜索的基础 DN，如 "dc=example,dc=com"。
+	// BaseDN is the base DN for user search, e.g. "dc=example,dc=com".
 	BaseDN string
-	// BindDN / BindPassword 是可选的服务账号，用于先搜索再绑定（推荐）。
-	// 留空时使用匿名搜索（要求目录允许）或 UserDNTemplate 直连绑定。
+	// BindDN / BindPassword is an optional service account for search-then-bind (recommended).
+	// When empty, anonymous search (requires directory support) or UserDNTemplate direct binding is used.
 	BindDN       string
 	BindPassword string
-	// UserFilter 是按用户名搜索的过滤器模板，%s 会被替换为转义后的用户名。
-	// 默认 "(uid=%s)"。
+	// UserFilter is the filter template for search by username; %s is replaced with the escaped username.
+	// Defaults to "(uid=%s)".
 	UserFilter string
-	// UserDNTemplate 是免搜索直连绑定的 DN 模板，如 "uid=%s,ou=people,dc=example,dc=com"。
-	// 仅当 BindDN 为空且目录禁止匿名搜索时需要。
+	// UserDNTemplate is a DN template for search-free direct binding, e.g. "uid=%s,ou=people,dc=example,dc=com".
+	// Only needed when BindDN is empty and the directory disallows anonymous search.
 	UserDNTemplate string
-	// StartTLS 对非 ldaps 连接升级 TLS。
+	// StartTLS upgrades non-ldaps connections to TLS.
 	StartTLS bool
-	// InsecureSkipVerify 跳过 TLS 证书校验（仅自签名目录的开发环境使用）。
+	// InsecureSkipVerify skips TLS certificate verification (dev environments with self-signed directories only).
 	InsecureSkipVerify bool
 }
 
-// ldapConn 抽象 go-ldap 连接，便于测试替身。
+// ldapConn abstracts the go-ldap connection for test doubles.
 type ldapConn interface {
 	Bind(username, password string) error
 	Search(searchRequest *ldap.SearchRequest) (*ldap.SearchResult, error)
@@ -40,20 +40,20 @@ type ldapConn interface {
 	Close() error
 }
 
-// LDAPProvider 基于 LDAP 目录校验用户名/密码。
+// LDAPProvider verifies username/password against an LDAP directory.
 //
-// 认证流程：
-//  1. 建立（可选 StartTLS 的）连接
-//  2. 若配置了 BindDN：服务账号绑定 → 按 UserFilter 搜索用户 DN → 用用户 DN + 密码绑定
-//     若未配置：按 UserDNTemplate 直接拼 DN 绑定（无模板则匿名搜索）
-//  3. 绑定成功即认证通过，顺带提取 cn/mail 作为展示属性
+// Authentication flow:
+//  1. Establish a connection (optionally with StartTLS)
+//  2. If BindDN is configured: bind service account -> search user DN by UserFilter -> bind with user DN + password
+//     If not configured: build DN from UserDNTemplate and bind directly (anonymous search if no template)
+//  3. A successful bind means authentication passed; cn/mail are also extracted as display attributes
 type LDAPProvider struct {
 	cfg    LDAPConfig
 	dial   func(addr string) (ldapConn, error)
 	tlsCfg *tls.Config
 }
 
-// NewLDAPProvider 创建 LDAP 身份提供方。
+// NewLDAPProvider creates an LDAP identity provider.
 func NewLDAPProvider(cfg LDAPConfig) *LDAPProvider {
 	if cfg.UserFilter == "" {
 		cfg.UserFilter = "(uid=%s)"
@@ -67,14 +67,14 @@ func NewLDAPProvider(cfg LDAPConfig) *LDAPProvider {
 			}
 			return conn, nil
 		},
-		tlsCfg: &tls.Config{InsecureSkipVerify: cfg.InsecureSkipVerify}, // #nosec G402 -- 显式配置项，默认 false
+		tlsCfg: &tls.Config{InsecureSkipVerify: cfg.InsecureSkipVerify}, // #nosec G402 -- explicit config option, defaults to false
 	}
 }
 
-// Kind 实现 PasswordProvider。
+// Kind implements PasswordProvider.
 func (p *LDAPProvider) Kind() string { return KindLDAP }
 
-// Authenticate 实现 PasswordProvider。
+// Authenticate implements PasswordProvider.
 func (p *LDAPProvider) Authenticate(ctx context.Context, username, password string) (*Identity, error) {
 	username = strings.TrimSpace(username)
 	if username == "" || password == "" {
@@ -101,7 +101,7 @@ func (p *LDAPProvider) Authenticate(ctx context.Context, username, password stri
 		return nil, err
 	}
 
-	// 用户 DN + 密码绑定，绑定成功即凭证有效。
+	// Bind user DN + password; a successful bind proves the credentials valid.
 	if err := conn.Bind(userDN, password); err != nil {
 		return nil, ErrInvalidCredentials
 	}
@@ -118,7 +118,7 @@ func (p *LDAPProvider) Authenticate(ctx context.Context, username, password stri
 	return ident, nil
 }
 
-// locateUser 解析用户 DN。优先服务账号搜索，其次 DN 模板，最后匿名搜索。
+// locateUser resolves the user DN. Preference order: service account search, then DN template, then anonymous search.
 func (p *LDAPProvider) locateUser(conn ldapConn, username string) (dn, nickname, email string, err error) {
 	if p.cfg.BindDN != "" {
 		if err := conn.Bind(p.cfg.BindDN, p.cfg.BindPassword); err != nil {
@@ -129,7 +129,7 @@ func (p *LDAPProvider) locateUser(conn ldapConn, username string) (dn, nickname,
 	if p.cfg.UserDNTemplate != "" {
 		return fmt.Sprintf(p.cfg.UserDNTemplate, ldap.EscapeFilter(username)), "", "", nil
 	}
-	// 匿名搜索（部分目录允许匿名读，但禁止匿名绑定校验）。
+	// Anonymous search (some directories allow anonymous reads but forbid anonymous bind verification).
 	return p.searchUser(conn, username)
 }
 

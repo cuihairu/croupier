@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// TestLDAPProvider_DefaultDial_ConnectionRefused 走 NewLDAPProvider 内置的
-// 默认 dial 闭包（ldap.DialURL），连向必然拒绝的本地端口，覆盖其错误返回路径。
+// TestLDAPProvider_DefaultDial_ConnectionRefused exercises NewLDAPProvider's built-in
+// default dial closure (ldap.DialURL), connecting to a local port that will refuse, covering its error return path.
 func TestLDAPProvider_DefaultDial_ConnectionRefused(t *testing.T) {
 	p := NewLDAPProvider(LDAPConfig{Addr: "ldap://127.0.0.1:1"})
 
@@ -24,8 +24,8 @@ func TestLDAPProvider_DefaultDial_ConnectionRefused(t *testing.T) {
 	}
 }
 
-// TestLDAPProvider_DefaultDial_Success 覆盖默认 dial 闭包的成功返回路径：
-// TCP 连接本地 listener 成功后，由服务端立即断开使后续 Bind 失败。
+// TestLDAPProvider_DefaultDial_Success covers the success return path of the default dial closure:
+// after the TCP connection to a local listener succeeds, the server disconnects immediately so the following Bind fails.
 func TestLDAPProvider_DefaultDial_Success(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -39,7 +39,7 @@ func TestLDAPProvider_DefaultDial_Success(t *testing.T) {
 			if err != nil {
 				return
 			}
-			// 接受后立刻断开，客户端 Bind 将得到连接错误。
+			// Disconnect right after accepting, so the client's Bind gets a connection error.
 			_ = conn.Close()
 		}
 	}()
@@ -50,15 +50,15 @@ func TestLDAPProvider_DefaultDial_Success(t *testing.T) {
 		InsecureSkipVerify: true,
 	})
 
-	// dial 本身成功；Bind 因服务端断开失败 => ErrInvalidCredentials。
+	// dial itself succeeds; Bind fails because the server disconnected => ErrInvalidCredentials.
 	_, err = p.Authenticate(context.Background(), "alice", "s3cret")
 	if err == nil {
 		t.Fatal("expected bind failure after successful dial")
 	}
 }
 
-// TestOIDCProvider_DiscoveryFailure 覆盖 NewOIDCProvider 中
-// 发现端点请求失败的分支（oidc.go:45）。
+// TestOIDCProvider_DiscoveryFailure covers the branch in NewOIDCProvider where
+// the discovery endpoint request fails (oidc.go:45).
 func TestOIDCProvider_DiscoveryFailure(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
@@ -75,13 +75,13 @@ func TestOIDCProvider_DiscoveryFailure(t *testing.T) {
 	}
 }
 
-// TestOIDCProvider_ExchangeClaimsUnmarshalFailure 覆盖 Exchange 中
-// idToken.Claims 反序列化失败的分支（oidc.go:95）。
+// TestOIDCProvider_ExchangeClaimsUnmarshalFailure covers the branch in Exchange where
+// idToken.Claims deserialization fails (oidc.go:95).
 //
-// 思路：Verify 阶段 go-oidc 先把 payload 反序列化进内部 struct（未知字段
-// "big" 被跳过、不校验数值范围），验签与 issuer/aud/exp 校验全部通过；
-// 随后 Claims 解进 map[string]interface{} 时 "big":1e999 因超出 float64
-// 表示范围而失败。
+// Approach: during Verify, go-oidc first deserializes the payload into an internal struct (unknown field
+// "big" is skipped without numeric range checks), and signature/issuer/aud/exp validation all pass;
+// then when Claims decodes into map[string]interface{}, "big":1e999 fails because it exceeds the float64
+// representable range.
 func TestOIDCProvider_ExchangeClaimsUnmarshalFailure(t *testing.T) {
 	_, cfg, sign, _ := newSignedIDP(t)
 	sign(map[string]interface{}{
@@ -89,8 +89,8 @@ func TestOIDCProvider_ExchangeClaimsUnmarshalFailure(t *testing.T) {
 		"sub": "u1",
 		"exp": json.RawMessage("9999999999"),
 		"iat": json.RawMessage("0"),
-		// go-oidc 的内部 struct 跳过未知字段（不触发数值范围检查），
-		// 而 map[string]interface{} 解码 float64 时溢出报错。
+		// go-oidc's internal struct skips unknown fields (no numeric range check triggered),
+		// while decoding map[string]interface{} into float64 reports an overflow.
 		"big": json.RawMessage("1e999"),
 	})
 

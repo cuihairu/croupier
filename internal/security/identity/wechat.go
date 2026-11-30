@@ -11,31 +11,31 @@ import (
 	"strings"
 )
 
-// KindWeChat 是微信开放平台扫码登录提供方的种类标识（auth.wechat.*）。
+// KindWeChat is the kind identifier of the WeChat Open Platform QR login provider (auth.wechat.*).
 const KindWeChat = "wechat"
 
-// WeChatConfig 是微信开放平台「网站应用扫码登录」的参数。
+// WeChatConfig holds parameters for WeChat Open Platform "QR login for web apps".
 //
-// 语义边界：微信不提供邮箱；username 取 openid（按应用唯一）。同一开放
-// 平台主体下的 unionid 不做身份主键——应用在 standalone 与开放平台间迁移
-// 时 openid 不变，主键选择以稳定优先（unionid 映射列为后续演进）。
+// Semantic boundary: WeChat provides no email; username is the openid (unique per app). unionid
+// under the same open platform account is not the identity primary key -- openid stays unchanged
+// across standalone/open-platform migrations, so the key favors stability (unionid mapping later).
 type WeChatConfig struct {
-	// AppID / AppSecret 是微信开放平台网站应用凭证。
+	// AppID / AppSecret are the WeChat Open Platform web app credentials.
 	AppID     string
 	AppSecret string
-	// RedirectURL 是回调地址（须与开放平台「授权回调域」一致），
-	// 如 "https://croupier.example.com/api/v1/auth/wechat/callback"。
+	// RedirectURL is the callback URL (must match the open platform's
+	// "authorized callback domain"), e.g. "https://croupier.example.com/api/v1/auth/wechat/callback".
 	RedirectURL string
-	// AuthBase 覆盖授权页基地址（默认 https://open.weixin.qq.com，测试注入）。
+	// AuthBase overrides the authorization page base URL (default https://open.weixin.qq.com; injectable in tests).
 	AuthBase string
-	// APIBase 覆盖 sns API 基地址（默认 https://api.weixin.qq.com，测试注入）。
+	// APIBase overrides the sns API base URL (default https://api.weixin.qq.com; injectable in tests).
 	APIBase string
 }
 
-// WeChatProvider 基于微信开放平台扫码登录（qrconnect）认证。
-// 流程形似 OAuth2 授权码，但令牌经 GET query 明文传输（appid/secret 做
-// client 凭证）、身份经 /sns/userinfo 以 access_token+openid 换取，
-// 与标准 oauth2.Config 不兼容，故独立实现 OAuthProvider。
+// WeChatProvider authenticates via WeChat Open Platform QR login (qrconnect).
+// The flow resembles the OAuth2 authorization code flow, but the token travels
+// in plaintext GET query (appid/secret as client credentials) and the identity is
+// exchanged via /sns/userinfo with access_token+openid; hence a standalone OAuthProvider.
 type WeChatProvider struct {
 	appID       string
 	appSecret   string
@@ -45,7 +45,7 @@ type WeChatProvider struct {
 	client      *http.Client
 }
 
-// NewWeChatProvider 创建微信提供方（无网络依赖：认证时才发起请求）。
+// NewWeChatProvider creates a WeChat provider (no network dependency: requests are only made during authentication).
 func NewWeChatProvider(cfg WeChatConfig) (*WeChatProvider, error) {
 	if strings.TrimSpace(cfg.AppID) == "" || strings.TrimSpace(cfg.AppSecret) == "" {
 		return nil, errors.New("wechat: appId/appSecret is required")
@@ -68,11 +68,11 @@ func NewWeChatProvider(cfg WeChatConfig) (*WeChatProvider, error) {
 	}, nil
 }
 
-// Kind 实现 OAuthProvider。
+// Kind implements OAuthProvider.
 func (p *WeChatProvider) Kind() string { return KindWeChat }
 
-// AuthCodeURL 实现 OAuthProvider：生成扫码登录页地址（qrconnect）。
-// scope 固定 snsapi_login；尾缀 #wechat_redirect 为微信侧协议要求。
+// AuthCodeURL implements OAuthProvider: builds the QR login page URL (qrconnect).
+// scope is fixed to snsapi_login; the #wechat_redirect suffix is required by WeChat's protocol.
 func (p *WeChatProvider) AuthCodeURL(state string) string {
 	q := url.Values{}
 	q.Set("appid", p.appID)
@@ -83,11 +83,11 @@ func (p *WeChatProvider) AuthCodeURL(state string) string {
 	return p.authBase + "/connect/qrconnect?" + q.Encode() + "#wechat_redirect"
 }
 
-// RedirectURLOf 返回回调地址（测试断言用）。
+// RedirectURLOf returns the callback URL (used by test assertions).
 func (p *WeChatProvider) RedirectURLOf() string { return p.redirectURL }
 
-// snsToken 是 /sns/oauth2/access_token 的响应（取其 access_token/openid；
-// 微信成功响应不带 refresh_token 场景不适用本登录态——登录即用即弃）。
+// snsToken is the /sns/oauth2/access_token response (only access_token/openid are used;
+// WeChat success responses carry no refresh_token, which does not apply here -- use and discard).
 type snsToken struct {
 	AccessToken string `json:"access_token"`
 	OpenID      string `json:"openid"`
@@ -95,16 +95,16 @@ type snsToken struct {
 	ErrMsg      string `json:"errmsg"`
 }
 
-// snsUser 是 /sns/userinfo 的响应（email 不存在是微信协议事实）。
+// snsUser is the /sns/userinfo response (email does not exist in the WeChat protocol).
 type snsUser struct {
 	OpenID   string `json:"openid"`
 	Nickname string `json:"nickname"`
 	UnionID  string `json:"unionid"`
 }
 
-// Exchange 实现 OAuthProvider：授权码换 access_token 后拉取用户身份。
-// 微信侧业务错误（errcode != 0，如 code 已用/过期）返回包裹
-// ErrInvalidCredentials 的错误，调用方可与网络故障区分。
+// Exchange implements OAuthProvider: exchanges the code for an access_token, then fetches the user identity.
+// WeChat-side business errors (errcode != 0, e.g. code already used/expired) return an error wrapping
+// ErrInvalidCredentials so callers can tell them apart from network failures.
 func (p *WeChatProvider) Exchange(ctx context.Context, code string) (*Identity, error) {
 	q := url.Values{}
 	q.Set("appid", p.appID)

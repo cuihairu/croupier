@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// newFakeIDP 启动一个最小 OIDC 发现服务器（无签名校验，仅覆盖装配与授权 URL）。
+// newFakeIDP starts a minimal OIDC discovery server (no signature validation; covers wiring and auth URL only).
 func newFakeIDP(t *testing.T, tokenHandler http.HandlerFunc) (*httptest.Server, OIDCConfig) {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -78,7 +78,7 @@ func TestOIDCProvider_RequiresIssuer(t *testing.T) {
 func TestOIDCProvider_ExchangeMissingIDToken(t *testing.T) {
 	_, cfg := newFakeIDP(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		// 合法 token 响应但缺 id_token。
+		// Valid token response but missing id_token.
 		_, _ = w.Write([]byte(`{"access_token":"at","token_type":"Bearer","expires_in":3600}`))
 	})
 	p, err := NewOIDCProvider(context.Background(), cfg)

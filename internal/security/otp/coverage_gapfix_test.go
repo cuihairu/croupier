@@ -1,8 +1,8 @@
 package otp
 
-// 覆盖目标：GenerateSecret 的 rand.Read 失败分支（crypto/rand 熵源读取错误）。
-// 生产中 crypto/rand.Read 由 OS 熵源支撑，实际不可失败；这里通过 randRead
-// 缝隙注入故障，断言错误原样向上传播且不返回部分编码的 secret。
+// Coverage target: GenerateSecret's rand.Read failure branch (crypto/rand entropy source
+// read error). In production crypto/rand.Read is backed by the OS entropy source and cannot
+// actually fail; here the fault is injected through the randRead seam, asserting the error propagates as-is and no partially encoded secret is returned.
 
 import (
 	"errors"

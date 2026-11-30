@@ -9,37 +9,37 @@ import (
 	"github.com/golang-jwt/jwt/v4"
 )
 
-// MachineTokenType 是受限机器身份的 tokenType 声明值。它把机器 JWT 与
-// 管理员 JWT（Claims，无此字段）在同一个 HMAC secret 下区分开：机器 token
-// 只能用于注册的机器端点，不能当作管理员身份使用。
+// MachineTokenType is the tokenType claim value for restricted machine identities. It separates
+// machine JWTs from admin JWTs (Claims, no such field) under the same HMAC secret: machine tokens
+// can only be used at registered machine endpoints, not as admin identities.
 const MachineTokenType = "agent-sync"
 
-// MachineTokenHeader 是 Agent 拉取器发送受限机器身份 token 的专用请求头。
-// 与管理员 Authorization: Bearer 分流，避免两种 token 类型在同一个 header
-// 下互相冒充。
+// MachineTokenHeader is the dedicated request header the Agent puller uses to send
+// restricted machine identity tokens. It is kept separate from the admin Authorization: Bearer
+// header so the two token types cannot impersonate each other.
 const MachineTokenHeader = "X-Croupier-Agent-Token"
 
-// machineIdentityKey 是请求上下文里机器身份的键。用非导出类型做键避免
-// 与字符串键冲突。
+// machineIdentityKey is the request-context key for machine identity. An unexported
+// key type avoids collisions with string keys.
 type machineIdentityKeyType struct{}
 
 var machineIdentityKey = machineIdentityKeyType{}
 
-// WithMachineIdentity 把机器身份放入请求上下文（中间件认证通过后调用）。
+// WithMachineIdentity puts the machine identity into the request context (called after middleware auth succeeds).
 func WithMachineIdentity(ctx context.Context, claims *MachineClaims) context.Context {
 	return context.WithValue(ctx, machineIdentityKey, claims)
 }
 
-// MachineIdentityFrom 从请求上下文取机器身份；无机器身份（管理员/公开）
-// 返回 false。
+// MachineIdentityFrom retrieves the machine identity from the request context; returns false
+// when there is no machine identity (admin/public).
 func MachineIdentityFrom(ctx context.Context) (*MachineClaims, bool) {
 	claims, ok := ctx.Value(machineIdentityKey).(*MachineClaims)
 	return claims, ok
 }
 
-// MachineClaims 是 Agent 受限机器身份的 JWT 声明集：绑定单个 agentID 与
-// 其 scope（gameId|env）。签名与管理员 JWT 同一 HMAC secret，但 tokenType
-// 判型 + 路径白名单使机器 token 无法用于管理面。
+// MachineClaims is the JWT claim set for Agent restricted machine identities: bound to a single agentID and
+// its scope (gameId|env). It is signed with the same HMAC secret as admin JWTs, but tokenType
+// discrimination + path allowlist prevent machine tokens from reaching the admin plane.
 type MachineClaims struct {
 	TokenType string `json:"tokenType"`
 	AgentID   string `json:"agentId"`
@@ -48,9 +48,9 @@ type MachineClaims struct {
 	jwt.RegisteredClaims
 }
 
-// SignMachine 签发受限机器身份 token。ttl<=0 取默认 30 天；issuedAt 零值
-// 取当前 UTC。返回的 token 绑定 agentID 与 scope（gameID|env），仅能访问
-// 注册的机器端点。
+// SignMachine issues a restricted machine identity token. ttl<=0 defaults to 30 days; a zero
+// issuedAt defaults to the current UTC time. The returned token is bound to agentID and scope
+// (gameID|env) and can only access registered machine endpoints.
 func SignMachine(secret, agentID, gameID, env string, ttl time.Duration, issuedAt time.Time) (string, error) {
 	if secret == "" {
 		return "", errors.New("jwt secret is empty")
@@ -79,8 +79,8 @@ func SignMachine(secret, agentID, gameID, env string, ttl time.Duration, issuedA
 	return token.SignedString([]byte(secret))
 }
 
-// ParseMachine 校验并解析受限机器身份 token。仅接受 HS256 签名且
-// tokenType=="agent-sync"（管理员 JWT 无该字段，此处解析失败）。
+// ParseMachine validates and parses a restricted machine identity token. Only HS256 signatures with
+// tokenType=="agent-sync" are accepted (admin JWTs lack the field and fail here).
 func ParseMachine(tokenStr, secret string) (*MachineClaims, error) {
 	if secret == "" {
 		return nil, errors.New("jwt secret is empty")

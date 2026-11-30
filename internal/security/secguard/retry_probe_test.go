@@ -1,8 +1,8 @@
 package secguard
 
-// 出站调用策略与探针测试（OPEN-ISSUES #57）：DoWithRetry 重试矩阵
-// （4xx 不重试/5xx 重试后成功/耗尽返回末次响应/body 逐轮重建）、Probe
-// 连通性探测（健康/失败/守卫拦截）、ProbeSMTP 假服务器全对话与拨号拦截。
+// Outbound call policy and probe tests (OPEN-ISSUES #57): the DoWithRetry retry matrix (4xx not
+// retried / 5xx retried then success / exhaustion returns the last response / body rebuilt each round),
+// Probe connectivity checks (healthy / failed / guard-intercepted), and ProbeSMTP's full fake-server conversation plus dial interception.
 
 import (
 	"context"
@@ -21,7 +21,7 @@ func TestDoWithRetry_Matrix(t *testing.T) {
 	ctx := context.Background()
 	client := &http.Client{Timeout: 2 * time.Second}
 
-	// 4xx 不重试
+	// 4xx is not retried
 	var hits int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&hits, 1)
@@ -33,7 +33,7 @@ func TestDoWithRetry_Matrix(t *testing.T) {
 	require.NoError(t, resp.Body.Close())
 	assert.Equal(t, int32(1), atomic.LoadInt32(&hits))
 
-	// 5xx 一次后成功（重试 1 次），body 逐轮重建（POST 有体）
+	// one 5xx then success (1 retry), body rebuilt each round (POST with a body)
 	var posts int32
 	var bodies []string
 	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -55,7 +55,7 @@ func TestDoWithRetry_Matrix(t *testing.T) {
 	assert.Equal(t, int32(2), atomic.LoadInt32(&posts))
 	assert.Equal(t, []string{`{"a":1}`, `{"a":1}`}, bodies)
 
-	// 耗尽：返回末次 5xx 响应（body 未读交调用方）
+	// exhausted: the last 5xx response is returned (body unread, handed to the caller)
 	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 	}))
@@ -65,14 +65,14 @@ func TestDoWithRetry_Matrix(t *testing.T) {
 	assert.Equal(t, http.StatusBadGateway, resp.StatusCode)
 	require.NoError(t, resp.Body.Close())
 
-	// retries=0 不重试
+	// retries=0 means no retry
 	atomic.StoreInt32(&hits, 0)
 	resp, err = DoWithRetry(ctx, client, http.MethodGet, srv3.URL, nil, nil, 0, time.Millisecond)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadGateway, resp.StatusCode)
 	require.NoError(t, resp.Body.Close())
 
-	// ctx 超时即退（预算 50ms，重试 100 次也不会跑满）
+	// ctx timeout exits the loop (50ms budget; even 100 retries won't run to completion)
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(200 * time.Millisecond)
 	}))
@@ -95,7 +95,7 @@ func TestProbe_HTTP(t *testing.T) {
 	assert.Equal(t, http.StatusOK, res.Status)
 	assert.GreaterOrEqual(t, res.LatencyMs, int64(0))
 
-	// 4xx = 不健康但可达
+	// 4xx = unhealthy but reachable
 	srv404 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
@@ -105,18 +105,18 @@ func TestProbe_HTTP(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, res.Status)
 	assert.Contains(t, res.Error, "404")
 
-	// 连接拒绝 → 错误透出
+	// connection refused -> error surfaced
 	res = Probe(ctx, Settings{}, "http://127.0.0.1:1/health")
 	assert.False(t, res.OK)
 	assert.NotEmpty(t, res.Error)
 
-	// SSRF 保护开：回环目标被守卫拦下
+	// SSRF protection on: the loopback target is intercepted by the guard
 	res = Probe(ctx, Settings{SSRFProtection: true}, srv.URL)
 	assert.False(t, res.OK)
 	assert.Contains(t, res.Error, "受限")
 }
 
-// fakeSMTPServer 最小 SMTP 对话：220 问候 → EHLO → NOOP → QUIT。
+// fakeSMTPServer is a minimal SMTP conversation: 220 greeting -> EHLO -> NOOP -> QUIT.
 func fakeSMTPServer(t *testing.T) net.Listener {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -161,7 +161,7 @@ func TestProbeSMTP(t *testing.T) {
 	assert.True(t, res.OK, res.Error)
 	assert.Equal(t, int(0), res.Status)
 
-	// 拒连
+	// connection refused
 	res = ProbeSMTP(context.Background(), Settings{}, "127.0.0.1", 1)
 	assert.False(t, res.OK)
 	assert.NotEmpty(t, res.Error)

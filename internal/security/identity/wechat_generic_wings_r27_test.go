@@ -1,11 +1,11 @@
 package identity
 
-// 覆盖率巡检第二十七轮（wt-api）：wechat.go / genericoauth.go（964e40b
-// 落地）残余错误翼——两 provider 的 Kind 标识、WeChat 构造缺省 base 回落、
-// Exchange / apiGet / fetchUserInfo 的全错误域（token 换取失败、userinfo
-// 非 200 / 坏 JSON、NewRequest 非法 URL、传输失败、声明 Content-Length 后
-// 中断连接的体读取错误、openid 缺失回退与双缺失兜底）。风格沿用本包
-// stdlib testing；错误注入全部走 httptest / 原生 listener，零真实外联。
+// Coverage sweep round 27 (wt-api): wechat.go / genericoauth.go (landed in 964e40b) remaining
+// error wings - both providers' Kind identifiers, WeChat constructor default-base fallback,
+// and the full error domain of Exchange / apiGet / fetchUserInfo (token exchange failure,
+// userinfo non-200 / bad JSON, invalid-URL NewRequest, transport failure, body-read error
+// from a dropped post-Content-Length connection, openid-missing and double-missing fallbacks).
+// Style: this package's stdlib testing; fault injection all via httptest / raw listeners, zero egress.
 
 import (
 	"context"
@@ -16,9 +16,9 @@ import (
 	"testing"
 )
 
-// startTruncatingServer 起一个「声明 Content-Length 远大于实发即断连」的
-// 原生服务：客户端 io.ReadAll 必得 unexpected EOF——ReadAll 错误分支的
-// 唯一确定性注入形态。
+// startTruncatingServer starts a raw server declaring a Content-Length far larger than what it
+// actually sends and then drops the connection: the client's io.ReadAll is guaranteed to get
+// unexpected EOF - the only deterministic injection shape for the ReadAll error branch.
 func startTruncatingServer(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -34,7 +34,7 @@ func startTruncatingServer(t *testing.T) string {
 			go func(c net.Conn) {
 				defer func() { _ = c.Close() }()
 				buf := make([]byte, 4096)
-				_, _ = c.Read(buf) // 丢弃请求头，立即应答
+				_, _ = c.Read(buf) // discard the request headers, reply immediately
 				_, _ = c.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 2048\r\nContent-Type: application/json\r\n\r\n{\"partial\":"))
 			}(conn)
 		}
@@ -43,8 +43,8 @@ func startTruncatingServer(t *testing.T) string {
 	return "http://" + ln.Addr().String()
 }
 
-// TestProviderKindIdentifiers 两 provider 的类型标识（此前 0%）+ WeChat
-// 构造缺省 base 回落（AuthBase/APIBase 空串 → 官方域名）。
+// TestProviderKindIdentifiers both providers' Kind identifiers (previously 0%) + the WeChat
+// constructor's default-base fallback (empty AuthBase/APIBase strings -> official domains).
 func TestProviderKindIdentifiers(t *testing.T) {
 	gen, err := NewGenericOAuthProvider(GenericOAuthConfig{
 		ClientID: "cid", ClientSecret: "cs",
@@ -66,7 +66,7 @@ func TestProviderKindIdentifiers(t *testing.T) {
 	if wx.Kind() != KindWeChat {
 		t.Fatalf("wechat kind = %q", wx.Kind())
 	}
-	// 缺省 base 回落：认证页指向官方开放平台域
+	// default-base fallback: the auth page points at the official open-platform domain
 	if wx.authBase != "https://open.weixin.qq.com" || wx.apiBase != "https://api.weixin.qq.com" {
 		t.Fatalf("default bases = %q / %q", wx.authBase, wx.apiBase)
 	}
@@ -75,10 +75,10 @@ func TestProviderKindIdentifiers(t *testing.T) {
 	}
 }
 
-// TestGenericOAuth_ExchangeWings Exchange 两层失败：token 端点换取失败、
-// token 成功后 userinfo 拉取失败（非 200 透传）。
+// TestGenericOAuth_ExchangeWings Exchange's two failure layers: token endpoint exchange failure,
+// then userinfo fetching failing after the token step succeeded (non-200 passed through).
 func TestGenericOAuth_ExchangeWings(t *testing.T) {
-	// token 端点即失败（closed server → 传输层错误）
+	// token endpoint fails outright (closed server -> transport-level error)
 	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	dead.Close()
 	p, err := NewGenericOAuthProvider(GenericOAuthConfig{
@@ -94,7 +94,7 @@ func TestGenericOAuth_ExchangeWings(t *testing.T) {
 		t.Fatalf("token exchange failure not surfaced: %v", err)
 	}
 
-	// token 成功、userinfo 500 → fetchUserInfo 错误经 Exchange 透传
+	// token succeeds, userinfo returns 500 -> fetchUserInfo error passed through Exchange
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"access_token":"at","token_type":"bearer"}`))
@@ -118,8 +118,8 @@ func TestGenericOAuth_ExchangeWings(t *testing.T) {
 	}
 }
 
-// TestGenericOAuth_FetchUserInfoWings fetchUserInfo 直测四翼：非法 URL 的
-// NewRequest 失败、传输失败、体读取中断、坏 JSON 解码失败。
+// TestGenericOAuth_FetchUserInfoWings four direct wings of fetchUserInfo: NewRequest failure on
+// an invalid URL, transport failure, interrupted body read, and bad-JSON decode failure.
 func TestGenericOAuth_FetchUserInfoWings(t *testing.T) {
 	p := &GenericOAuthProvider{userInfoURL: "http://exa mple.com/user", client: http.DefaultClient}
 	if _, err := p.fetchUserInfo(context.Background(), "at"); err == nil {
@@ -148,23 +148,23 @@ func TestGenericOAuth_FetchUserInfoWings(t *testing.T) {
 	}
 }
 
-// TestWeChat_ExchangeWings Exchange 深层翼：token 响应缺 access_token/
-// openid、token 成功但 userinfo 拉取失败。
+// TestWeChat_ExchangeWings deep wings of Exchange: token response missing access_token/openid,
+// and the token step succeeding while the userinfo fetch fails.
 //
-// 登记不可达（不造假用例、不删防御分支）：Exchange 尾部的 openid 回退
-// （134）与双缺失兜底（137）——上方 122 守卫已按 TrimSpace 拒绝空
-// access_token/openid，通过后 TrimSpace(token.OpenID) 必非空，134 的
-// `if openID == ""` 恒假、137 恒不可达（自证性双保险，同 openapi
-// unboundFunctionID "fn-" 前缀豁免的构造）。openid 语义上由 token 端点
-// 提供，userinfo 的 openid 仅是冗余字段。
+// Registered as unreachable (no fabricated cases, no deleted defensive branches): the openid
+// fallback at the tail of Exchange (134) and the double-missing fallback (137) - the guard at 122
+// above already rejects empty access_token/openid via TrimSpace, so past it TrimSpace(token.OpenID)
+// must be non-empty, making `if openID == ""` at 134 always false and 137 unreachable (self-evident
+// double insurance, same construction as the openapi unboundFunctionID "fn-" prefix exemption).
+// openid semantically comes from the token endpoint; userinfo's openid is just a redundant field.
 func TestWeChat_ExchangeWings(t *testing.T) {
-	// errcode=0 但缺 access_token/openid
+	// errcode=0 but access_token/openid missing
 	p, _ := newFakeWeChat(t, `{"errcode":0}`, `{}`, http.StatusOK)
 	if _, err := p.Exchange(context.Background(), "c"); err == nil || !strings.Contains(err.Error(), "response missing access_token/openid") {
 		t.Fatalf("missing token fields not surfaced: %v", err)
 	}
 
-	// token 成功、userinfo 500
+	// token succeeds, userinfo returns 500
 	userFail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "access_token") {
 			w.Header().Set("Content-Type", "application/json")
@@ -185,8 +185,8 @@ func TestWeChat_ExchangeWings(t *testing.T) {
 	}
 }
 
-// TestWeChat_APIGetWings apiGet 直测四翼：非法 URL 的 NewRequest 失败、
-// 传输失败、体读取中断、坏 JSON 解码失败。
+// TestWeChat_APIGetWings four direct wings of apiGet: NewRequest failure on an invalid URL,
+// transport failure, interrupted body read, and bad-JSON decode failure.
 func TestWeChat_APIGetWings(t *testing.T) {
 	var out map[string]any
 

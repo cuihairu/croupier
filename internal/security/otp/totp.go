@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// randRead 是 crypto/rand.Read 的可注入缝隙（默认与生产行为一致，
-// 测试中替换以覆盖熵源读取失败分支）。
+// randRead is an injectable seam over crypto/rand.Read (defaults to production
+// behavior; tests replace it to cover the entropy-read failure branch).
 var randRead = rand.Read
 
 // GenerateSecret generates a random 160-bit TOTP secret, base32-encoded
@@ -25,12 +25,12 @@ func GenerateSecret() (string, error) {
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(buf), nil
 }
 
-// TOTP 参数。RFC 4226 / RFC 6238 规定的默认值，验证器 App（Google/Microsoft
-// Authenticator、1Password 等）默认也是这一组。
+// TOTP parameters. These are the defaults mandated by RFC 4226 / RFC 6238; authenticator
+// apps (Google/Microsoft Authenticator, 1Password, etc.) default to the same set.
 const (
-	// Period 是时间步长（秒）。
+	// Period is the time step (seconds).
 	Period = 30
-	// Digits 是验证码位数。
+	// Digits is the number of digits in the code.
 	Digits = 6
 )
 
@@ -42,10 +42,10 @@ func VerifyTOTP(secret string, code string, skew int) bool {
 
 // VerifyTOTPAt is VerifyTOTP with an injectable instant.
 //
-// 把「当前时间」作为参数暴露出来有两个用途：
-//   - 用 RFC 6238 附录 B 的官方测试向量锁定实现符合规范（那些向量是固定时间点
-//     的，依赖 time.Now() 的实现在测试里根本无法复现）；
-//   - skew 回溯/前推的行为可以确定性断言。
+// Exposing "current time" as a parameter serves two purposes:
+//   - lock the implementation to the official RFC 6238 Appendix B test vectors (they use
+//     fixed timestamps, which implementations relying on time.Now() cannot reproduce);
+//   - allow deterministic assertions of the skew lookback/lookahead behavior.
 func VerifyTOTPAt(secret string, code string, skew int, at time.Time) bool {
 	if len(code) < 6 || len(code) > 8 {
 		return false
@@ -66,8 +66,8 @@ func VerifyTOTPAt(secret string, code string, skew int, at time.Time) bool {
 
 // DecodeSecret normalizes and base32-decodes a TOTP secret.
 //
-// Authenticator apps 导出的密钥形态不一（小写/大写、带不带 '=' 补位、有时用
-// 空格分组），这些都要能接受。
+// Authenticator apps export secrets in varied forms (lowercase/uppercase, with or
+// without '=' padding, sometimes space-grouped); all must be accepted.
 func DecodeSecret(secret string) ([]byte, bool) {
 	s := strings.ReplaceAll(secret, " ", "")
 	s = strings.ToUpper(strings.TrimSpace(s))
@@ -82,8 +82,8 @@ func DecodeSecret(secret string) ([]byte, bool) {
 	return dec, true
 }
 
-// CodeAt 计算某一时刻的 TOTP 验证码。导出以便用 RFC 测试向量锁定生成侧，
-// 也便于绑定流程回显「你的 App 现在应该显示什么」。
+// CodeAt computes the TOTP code at a given instant. Exported to lock the generation
+// side with RFC test vectors and to echo "what your app should show now" in binding flows.
 func CodeAt(secret string, at time.Time) (string, bool) {
 	key, ok := DecodeSecret(secret)
 	if !ok {

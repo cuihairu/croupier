@@ -132,7 +132,7 @@ func TestLDAPProvider_Authenticate_DNTemplate(t *testing.T) {
 		t.Fatalf("template DN mismatch: %s", conn.bindDN)
 	}
 
-	// 正确密码：直接绑定成功，nickname 回退为用户名。
+	// Correct password: direct bind succeeds, nickname falls back to the username.
 	conn.bindErr = nil
 	ident, err := p.Authenticate(context.Background(), "bob", "pw")
 	if err != nil {
@@ -160,7 +160,7 @@ func TestLDAPProvider_Authenticate_FilterInjectionEscaped(t *testing.T) {
 	}
 
 	_, _ = p.Authenticate(context.Background(), "alice)(objectClass=*", "x")
-	// ldap.EscapeFilter: ) -> \29, ( -> \28, * -> \2a，注入的过滤器结构被破坏。
+	// ldap.EscapeFilter: ) -> \29, ( -> \28, * -> \2a, so the injected filter structure is broken.
 	if !strings.Contains(capturedFilter, `uid=alice\29\28objectClass=\2a`) {
 		t.Fatalf("filter injection not escaped: %q", capturedFilter)
 	}

@@ -1,8 +1,8 @@
 package rbac
 
-// 覆盖率巡检补测：导出包装 SplitLogicalPermission（个人中心权限树消费）
-// 此前 0%——内部 splitLogicalPermission 已有测试覆盖，本文件锁定导出层
-// 透传语义与文档声明的通配约定一致（通配语义全后端唯一实现点的对外表）。
+// Coverage-sweep follow-up: exported SplitLogicalPermission (used by the personal-center permission
+// tree) was at 0% -- internal splitLogicalPermission is tested; this locks the exported passthrough
+// to the documented wildcard contract (the backend's only wildcard implementation's outward face).
 
 import (
 	"testing"
@@ -23,7 +23,7 @@ func TestSplitLogicalPermission_ExportedPassthrough(t *testing.T) {
 		{"players", "players", "*"},
 		{"players:", "players", "*"},
 		{"players:all", "players", "*"},
-		{"  Players:View  ", "players", "view"}, // 大小写与空白归一
+		{"  Players:View  ", "players", "view"}, // case and whitespace normalized
 	}
 	for _, tc := range cases {
 		resource, action := SplitLogicalPermission(tc.in)

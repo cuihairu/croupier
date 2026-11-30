@@ -46,7 +46,7 @@ func TestGenericOAuthProvider_ExchangeFieldMapping(t *testing.T) {
 
 	userSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
-		// 非默认属性名 + 昵称缺失回退 username
+		// non-default attribute names + nickname missing, falling back to username
 		_, _ = w.Write([]byte(`{"login":"zhang.san","full_name":"张三","mail":"z@ex.com"}`))
 	}))
 	defer userSrv.Close()
@@ -77,7 +77,7 @@ func TestGenericOAuthProvider_ExchangeFieldMapping(t *testing.T) {
 }
 
 func TestGenericOAuthProvider_ExchangeDefaultsAndMissingUsername(t *testing.T) {
-	// 默认字段名 username/name/email；缺 username 视为失败
+	// default field names username/name/email; a missing username is treated as failure
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"access_token":"at-8"}`))

@@ -1,15 +1,15 @@
 package identity
 
-// 覆盖率巡检补测（github.go 残余 14 块）：GitHub OAuth2 提供方的失败路径与
-// 两处兜底默认值。此前用例只覆盖到成功换用户与「profile 无 login」，
-// 以下按错误发生的层次逐层锁死：
-//  1. 构造层：Kind() 与 APIBase 缺省回落 api.github.com；
-//  2. 换码层：令牌端点拒绝（code exchange 包装）；
-//  3. REST 层——apiGet 的四翼依次为：URL 构造失败（畸形 APIBase）、
-//     传输失败（无监听端口）、响应体中途断开（读失败）、非 200（含
-//     truncateForLog 的超长/未超长两翼）、200 但非法 JSON；
-//  4. 邮箱兜底：/user/emails 失败与「无 primary 标记」均静默回空。
-// 令牌端点恒由 httptest 承担，APIBase 指向畸形/死端口时也不触网。
+// Coverage sweep additions (14 remaining blocks in github.go): failure paths of the GitHub
+// OAuth2 provider and two default fallbacks. Earlier tests only covered successful user
+// exchange and "profile without login"; the cases below lock down failures layer by layer:
+//  1. Construction: Kind() and default APIBase fallback to api.github.com;
+//  2. Code exchange: token endpoint rejection (code exchange wrapping);
+//  3. REST layer - apiGet's four arms: URL construction failure (malformed APIBase),
+//     transport failure (no listening port), body cut off mid-read (read failure),
+//     non-200 (including truncateForLog's over/under-length arms), and 200 with invalid JSON;
+//  4. Email fallback: /user/emails failure and "no primary flag" both silently return empty.
+// The token endpoint is always served by httptest; malformed/dead APIBase ports never hit the network.
 
 import (
 	"context"
@@ -23,8 +23,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// githubTokenServer 起一个只提供令牌端点的假 GitHub（换码恒成功），
-// 返回其地址与指向该地址的 Provider 构造参数。
+// githubTokenServer starts a fake GitHub that only serves the token endpoint
+// (code exchange always succeeds) and returns its address for Provider construction.
 func githubTokenServer(t *testing.T) string {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -37,7 +37,7 @@ func githubTokenServer(t *testing.T) string {
 	return srv.URL
 }
 
-// githubProviderWith 构造「令牌端点成功 + API 指向 apiBase」的 Provider。
+// githubProviderWith builds a Provider with a working token endpoint and the API pointed at apiBase.
 func githubProviderWith(t *testing.T, authBase, apiBase string) *GitHubProvider {
 	t.Helper()
 	p, err := NewGitHubProvider(GitHubConfig{
@@ -51,8 +51,8 @@ func githubProviderWith(t *testing.T, authBase, apiBase string) *GitHubProvider 
 	return p
 }
 
-// 构造层兜底：Kind() 是身份分派依据（此前无任何用例调用）；APIBase 缺省
-// 回落官方 api.github.com（自建实例才覆盖）。
+// Construction-layer fallback: Kind() drives identity dispatch (never covered before); a missing
+// APIBase falls back to the official api.github.com (only custom instances are covered here).
 func TestGitHubProvider_KindAndDefaultAPIBase(t *testing.T) {
 	p, err := NewGitHubProvider(GitHubConfig{ClientID: "cid", ClientSecret: "secret"})
 	require.NoError(t, err)
@@ -61,14 +61,14 @@ func TestGitHubProvider_KindAndDefaultAPIBase(t *testing.T) {
 	assert.True(t, strings.HasPrefix(p.oauth2Config.Endpoint.TokenURL, "https://github.com"),
 		"未给 AuthBase 时端点取 x/oauth2 github 常量，实际 %q", p.oauth2Config.Endpoint.TokenURL)
 
-	// 自建实例：AuthBase/APIBase 覆盖（尾斜杠被 TrimRight 归一）。
+	// Custom instance: AuthBase/APIBase overrides (trailing slashes normalized via TrimRight).
 	custom := githubProviderWith(t, "https://ghe.example.com/", "https://ghe.example.com/api/v3/")
 	assert.Equal(t, "https://ghe.example.com", custom.authBase)
 	assert.Equal(t, "https://ghe.example.com/api/v3", custom.apiBase)
 	assert.Equal(t, "https://ghe.example.com/login/oauth/authorize", custom.oauth2Config.Endpoint.AuthURL)
 }
 
-// 换码层：令牌端点 400 → code exchange 错误包装（不触达 REST 层）。
+// Code-exchange layer: token endpoint returns 400 -> code exchange error wrapping (never reaches the REST layer).
 func TestGitHubProvider_Exchange_CodeExchangeFailure(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +86,7 @@ func TestGitHubProvider_Exchange_CodeExchangeFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "github code exchange")
 }
 
-// REST 层第 1 翼：APIBase 畸形 → NewRequest 构造失败。
+// REST layer arm 1: malformed APIBase -> NewRequest construction failure.
 func TestGitHubProvider_Exchange_MalformedAPIBaseURL(t *testing.T) {
 	auth := githubTokenServer(t)
 	p := githubProviderWith(t, auth, "://bad-base")
@@ -97,7 +97,7 @@ func TestGitHubProvider_Exchange_MalformedAPIBaseURL(t *testing.T) {
 	assert.Contains(t, err.Error(), "github fetch user")
 }
 
-// REST 层第 2 翼：APIBase 指向无监听端口 → client.Do 传输失败。
+// REST layer arm 2: APIBase points at a port with no listener -> client.Do transport failure.
 func TestGitHubProvider_Exchange_TransportFailure(t *testing.T) {
 	auth := githubTokenServer(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -112,7 +112,7 @@ func TestGitHubProvider_Exchange_TransportFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "github fetch user")
 }
 
-// REST 层第 3 翼：声明 Content-Length 后断连 → 读体失败（200 也一样）。
+// REST layer arm 3: connection dropped after declaring Content-Length -> body read failure (same for a 200).
 func TestGitHubProvider_Exchange_BodyReadFailure(t *testing.T) {
 	auth := githubTokenServer(t)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,8 +135,8 @@ func TestGitHubProvider_Exchange_BodyReadFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "unexpected EOF")
 }
 
-// REST 层第 4 翼：非 200 且响应体未超长 → 原文进错误信息（truncateForLog
-// 的未截断翼）。
+// REST layer arm 4: non-200 with a body within the length limit -> raw body goes into the error
+// (truncateForLog's untruncated arm).
 func TestGitHubProvider_Exchange_HTTPErrorShortBody(t *testing.T) {
 	auth := githubTokenServer(t)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,8 +153,8 @@ func TestGitHubProvider_Exchange_HTTPErrorShortBody(t *testing.T) {
 	assert.Contains(t, err.Error(), "token scope lacks read:user")
 }
 
-// REST 层第 5 翼：200 但响应体非 JSON → decode 错误；另锁 truncateForLog
-// 的截断翼（超长响应体只保留前 200 字节，防日志注入与撑爆日志行）。
+// REST layer arm 5: 200 but non-JSON body -> decode error; also locks truncateForLog's truncating
+// arm (overlong bodies keep only the first 200 bytes, preventing log injection and bloated logs).
 func TestGitHubProvider_Exchange_DecodeFailureAndBodyTruncation(t *testing.T) {
 	auth := githubTokenServer(t)
 	t.Run("decode", func(t *testing.T) {
@@ -186,8 +186,8 @@ func TestGitHubProvider_Exchange_DecodeFailureAndBodyTruncation(t *testing.T) {
 	})
 }
 
-// 邮箱兜底两翼：/user/emails 请求失败（静默回空，email 非登录必需要素）
-// 与「返回列表但无 primary 标记」都不得阻断登录。
+// Email fallback arms: /user/emails request failure (silently returns empty; email is not required
+// for login) and "list returned but no primary flag" must not block login.
 func TestGitHubProvider_Exchange_PrimaryEmailSilentFallbacks(t *testing.T) {
 	profileNoEmail := `{"login":"alice","name":"Alice"}`
 

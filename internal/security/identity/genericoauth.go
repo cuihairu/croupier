@@ -12,35 +12,35 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// KindGenericOAuth 是自定义 OAuth2 提供方的种类标识（auth.genericoauth.*）。
+// KindGenericOAuth is the kind identifier for the custom OAuth2 provider (auth.genericoauth.*).
 const KindGenericOAuth = "generic-oauth"
 
-// GenericOAuthConfig 是自定义 OAuth2（授权码流程）登录的参数。适配任意
-// 遵循标准 authorization code flow 的身份源（Keycloak/Authentik/Auth0/
-// Gitea/企业内网 SSO 等），身份字段经 UserInfo 端点的 JSON 属性映射。
+// GenericOAuthConfig holds the parameters for custom OAuth2 (authorization code flow) login. It adapts any
+// identity source that follows the standard authorization code flow (Keycloak/Authentik/Auth0/
+// Gitea/enterprise intranet SSO, etc.), with identity fields mapped via the UserInfo endpoint's JSON attributes.
 type GenericOAuthConfig struct {
 	ClientID     string
 	ClientSecret string
 	RedirectURL  string
-	// AuthURL / TokenURL 是身份源的授权与令牌端点（必填）。
+	// AuthURL / TokenURL are the authorization and token endpoints of the identity source (required).
 	AuthURL  string
 	TokenURL string
-	// UserInfoURL 是换取身份的端点（必填），以 Bearer 访问令牌请求，
-	// 响应必须是 JSON 对象。
+	// UserInfoURL is the endpoint to exchange for identity (required), requested with a Bearer access token,
+	// and the response must be a JSON object.
 	UserInfoURL string
-	// Scopes 是授权范围（可空）。
+	// Scopes are the authorization scopes (may be empty).
 	Scopes []string
-	// UsernameField / NicknameField / EmailField 是 UserInfo JSON 中的
-	// 属性名（默认 username / name / email；仅支持顶层字段，嵌套属性
-	// 属于 IdP 侧映射职责，本实现不做 JSON Path 求值）。
+	// UsernameField / NicknameField / EmailField are the attribute names in the UserInfo JSON
+	// (default username / name / email; only top-level fields are supported, nested attributes
+	// are the IdP-side mapping responsibility, and this implementation does no JSON Path evaluation).
 	UsernameField string
 	NicknameField string
 	EmailField    string
-	// HTTPClient 覆盖出站客户端（测试注入 httptest；生产留空）。
+	// HTTPClient overrides the outbound client (tests inject httptest; leave empty in production).
 	HTTPClient *http.Client
 }
 
-// GenericOAuthProvider 实现标准 OAuth2 授权码流程的自定义身份源。
+// GenericOAuthProvider implements a custom identity source for the standard OAuth2 authorization code flow.
 type GenericOAuthProvider struct {
 	oauth2Config oauth2.Config
 	userInfoURL  string
@@ -54,8 +54,8 @@ type genericFieldMap struct {
 	email    string
 }
 
-// NewGenericOAuthProvider 创建自定义 OAuth2 提供方（无网络依赖：构建只做
-// 参数校验，认证时才发起请求——与 GitHub 同款失效时序）。
+// NewGenericOAuthProvider creates a custom OAuth2 provider (no network dependency: construction only does
+// parameter validation, requests are made only at authentication time - same lazy timing as GitHub).
 func NewGenericOAuthProvider(cfg GenericOAuthConfig) (*GenericOAuthProvider, error) {
 	if strings.TrimSpace(cfg.ClientID) == "" || strings.TrimSpace(cfg.ClientSecret) == "" {
 		return nil, errors.New("generic-oauth: clientId/clientSecret is required")
@@ -87,17 +87,17 @@ func NewGenericOAuthProvider(cfg GenericOAuthConfig) (*GenericOAuthProvider, err
 	}, nil
 }
 
-// Kind 实现 OAuthProvider。
+// Kind implements OAuthProvider.
 func (p *GenericOAuthProvider) Kind() string { return KindGenericOAuth }
 
-// AuthCodeURL 实现 OAuthProvider。
+// AuthCodeURL implements OAuthProvider.
 func (p *GenericOAuthProvider) AuthCodeURL(state string) string {
 	return p.oauth2Config.AuthCodeURL(state)
 }
 
-// Exchange 实现 OAuthProvider：授权码换 token 后请求 UserInfo 端点，
-// 按属性映射提取身份。Username 属性缺失或为空视为失败（登录必需）；
-// Nickname 回退 Username；Email 缺失为空（非必需）。
+// Exchange implements OAuthProvider: after exchanging the authorization code for a token it requests the UserInfo endpoint,
+// and extracts identity per the attribute mapping. A missing or empty Username attribute is treated as failure (required for login);
+// Nickname falls back to Username; a missing Email is empty (not required).
 func (p *GenericOAuthProvider) Exchange(ctx context.Context, code string) (*Identity, error) {
 	token, err := p.oauth2Config.Exchange(ctx, code)
 	if err != nil {
@@ -152,7 +152,7 @@ func (p *GenericOAuthProvider) fetchUserInfo(ctx context.Context, accessToken st
 	return attrs, nil
 }
 
-// stringField 从 JSON 对象取顶层字符串属性（数值/布尔不适用）。
+// stringField fetches a top-level string attribute from a JSON object (numbers/booleans don't apply).
 func stringField(attrs map[string]any, key string) string {
 	v, _ := attrs[key].(string)
 	return v

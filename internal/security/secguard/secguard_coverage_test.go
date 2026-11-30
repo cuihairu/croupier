@@ -1,12 +1,12 @@
 package secguard
 
-// 覆盖率巡检补测（secguard.go 74.3% / retry_probe.go 87.3% 残余翼）：
-// #56/#57 落地时只测了 CheckURL 矩阵与拨号拦截，守卫的**策略侧**（七键解析、
-// 端口缺省、超时/重试/退避钳制、派生客户端不污染共享实例）与**出站策略侧**
-// （退避缺省、坏请求、重定向跳数、SMTP 探活三段）整块未覆盖。
+// Coverage patrol make-up tests (secguard.go 74.3% / retry_probe.go 87.3% remaining wings):
+// When #56/#57 landed only the CheckURL matrix and dial interception were tested; the guard's **policy side** (seven-key parsing,
+// port defaults, timeout/retry/backoff clamping, derived client not polluting the shared instance) and the **outbound policy side**
+// (backoff defaults, bad requests, redirect hop count, SMTP probe three stages) were entirely uncovered.
 //
-// 注入手法：本地 httptest/net.Listener 假服务（HTTP 重定向链 + 脚本化 SMTP
-// 会话），settings.InitLayered 铺 L3 真值走 Resolve 的非 nil 路径。
+// Injection method: local httptest/net.Listener fake services (HTTP redirect chain + scripted SMTP
+// session), settings.InitLayered lays down L3 real values to take Resolve's non-nil path.
 
 import (
 	"bufio"
@@ -29,7 +29,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// secL3Store 初始化 settings 单例并返回 L3 store 句柄（只迁 platform_settings）。
+// secL3Store initializes the settings singleton and returns the L3 store handle (migrates platform_settings only).
 func secL3Store(t *testing.T) *model.PlatformSettingModel {
 	t.Helper()
 	settings.ResetForTest()
@@ -52,12 +52,12 @@ func secSetL3(t *testing.T, store *model.PlatformSettingModel, key, raw string) 
 	settings.Current().Reload(context.Background(), store)
 }
 
-// Resolve(nil) 是 settings 未初始化的直通路径：必须全关零值而不是 panic。
+// Resolve(nil) is the pass-through path when settings is uninitialized: it must be all-off zero values rather than panic.
 func TestResolve_NilLayeredIsAllOff(t *testing.T) {
 	assert.Equal(t, Settings{}, Resolve(nil))
 }
 
-// 七键解析：逗号/空白分隔、非法片段跳过、缺省值回落。
+// Seven-key parsing: comma/whitespace separation, invalid fragments skipped, defaults fallback.
 func TestResolve_ParsesSevenKeys(t *testing.T) {
 	store := secL3Store(t)
 	secSetL3(t, store, settings.KeySecAllowPorts, `" 443, 8443 ,notaport,0,70000 "`)
@@ -77,11 +77,11 @@ func TestResolve_ParsesSevenKeys(t *testing.T) {
 	assert.Equal(t, 3, got.MaxRetries)
 	assert.Equal(t, 250, got.RetryBackoffMs)
 
-	// 同一实例再解一次（缓存路径）须稳定一致。
+	// Resolving the same instance again (cache path) must be stable and consistent.
 	assert.Equal(t, got, Resolve(settings.Current()))
 }
 
-// 未配置任何键 → 零值（零行为变更基线）。
+// No keys configured -> zero values (zero behavior change baseline).
 func TestResolve_UnsetKeysAreZero(t *testing.T) {
 	_ = secL3Store(t)
 	got := Resolve(settings.Current())
@@ -94,7 +94,7 @@ func TestResolve_UnsetKeysAreZero(t *testing.T) {
 	assert.Zero(t, got.RetryBackoffMs)
 }
 
-// 端口缺省：显式端口 → scheme 缺省（https 443 / http 80）；显式端口非法回落缺省。
+// Port defaults: explicit port -> scheme default (https 443 / http 80); invalid explicit port falls back to default.
 func TestPortOf_SchemeDefaults(t *testing.T) {
 	cases := []struct {
 		raw  string
@@ -104,7 +104,7 @@ func TestPortOf_SchemeDefaults(t *testing.T) {
 		{"http://h.example.com/x", 80},
 		{"https://h.example.com:8443/x", 8443},
 		{"http://h.example.com:8080/x", 8080},
-		// 端口数字溢出：url.Parse 放行（全数字），strconv.Atoi 失败 → 回落 scheme 缺省
+		// Port digit overflow: url.Parse lets it through (all digits), strconv.Atoi fails -> falls back to scheme default
 		{"http://h.example.com:99999999999999999999/x", 80},
 	}
 	for _, tc := range cases {
@@ -114,9 +114,9 @@ func TestPortOf_SchemeDefaults(t *testing.T) {
 	}
 }
 
-// CheckURL：SSRF 开启时域名解析失败必须显式报错（区别于"解析到私有地址"）。
-// 注：本机解析器会把任意短名劫持到 198.18.0.0/15（基准段），故用超长
-// 主机名（>253 字符）触发本地解析器直接失败，不依赖外网 DNS 行为。
+// CheckURL: with SSRF on, DNS resolution failure must explicitly error (distinct from "resolved to private address").
+// Note: the local resolver hijacks any short name to 198.18.0.0/15 (benchmark range), so use an overly long
+// hostname (>253 chars) to trigger a direct local resolver failure, not depending on external DNS behavior.
 func TestCheckURL_DNSResolveFailure(t *testing.T) {
 	s := Settings{SSRFProtection: true}
 	long := strings.Repeat("a", 300) + ".invalid"
@@ -125,7 +125,7 @@ func TestCheckURL_DNSResolveFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "域名解析失败")
 }
 
-// HTTPClient：仅配超时时派生新实例，不得改写包级共享 base（http.DefaultClient）。
+// HTTPClient: when only a timeout is configured, derive a new instance; must not modify the package-level shared base (http.DefaultClient).
 func TestHTTPClient_TimeoutDerivesCopyWithoutMutatingBase(t *testing.T) {
 	base := http.DefaultClient
 	derived := HTTPClient(Settings{RequestTimeoutMs: 2500}, base)
@@ -133,7 +133,7 @@ func TestHTTPClient_TimeoutDerivesCopyWithoutMutatingBase(t *testing.T) {
 	assert.Equal(t, 2500*time.Millisecond, derived.Timeout)
 	assert.Equal(t, time.Duration(0), base.Timeout, "base 超时不得被原地改写")
 
-	// SSRF 开启 + 自定义 base：Timeout/CheckRedirect 需从 base 继承。
+	// SSRF on + custom base: Timeout/CheckRedirect must be inherited from base.
 	cb := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	custom := &http.Client{Timeout: 7 * time.Second, CheckRedirect: cb}
 	withSSRF := HTTPClient(Settings{SSRFProtection: true}, custom)
@@ -141,12 +141,12 @@ func TestHTTPClient_TimeoutDerivesCopyWithoutMutatingBase(t *testing.T) {
 	assert.NotNil(t, withSSRF.CheckRedirect)
 	assert.Equal(t, 7*time.Second, custom.Timeout, "base 超时不得被改写")
 
-	// 全关 → 原样返回 base。
+	// All off -> return base as-is.
 	assert.Same(t, base, HTTPClient(Settings{}, base))
 	assert.Same(t, base, HTTPClient(Settings{RequestTimeoutMs: 0}, base))
 }
 
-// 超时/重试/退避三件套的取值与钳制。
+// Value and clamping of the timeout/retry/backoff trio.
 func TestSettings_TimeoutRetriesBackoff(t *testing.T) {
 	assert.Equal(t, 5*time.Second, Settings{}.TimeoutOrDefault(5*time.Second), "未配置用调用方缺省")
 	assert.Equal(t, 1200*time.Millisecond,
@@ -161,7 +161,7 @@ func TestSettings_TimeoutRetriesBackoff(t *testing.T) {
 	assert.Equal(t, 300*time.Millisecond, Settings{RetryBackoffMs: 300}.Backoff())
 }
 
-// 拨号钩子：地址不可拆端口 / 主机非 IP 两类拒绝。
+// Dial hook: rejects an address whose port can't be split / a host that isn't an IP.
 func TestDialControl_RejectsMalformedAddress(t *testing.T) {
 	hook := dialControl(Settings{})
 	assert.ErrorContains(t, hook("tcp", "no-port-here", nil), "非法地址")
@@ -169,7 +169,7 @@ func TestDialControl_RejectsMalformedAddress(t *testing.T) {
 	assert.NoError(t, hook("tcp", "1.2.3.4:80", nil), "公网地址放行")
 }
 
-// ipAllowed：非法 CIDR 片段跳过且不中断后续条目。
+// ipAllowed: invalid CIDR fragments are skipped without interrupting subsequent entries.
 func TestIPAllowed_SkipsInvalidCIDR(t *testing.T) {
 	loop := net.ParseIP("127.0.0.1")
 	s := Settings{AllowIPs: []string{"not-a-cidr/xx", "10.1.2.3"}}
@@ -178,27 +178,27 @@ func TestIPAllowed_SkipsInvalidCIDR(t *testing.T) {
 	assert.True(t, ipAllowed(net.ParseIP("10.9.9.9"), Settings{AllowIPs: []string{"10.0.0.0/8"}}))
 }
 
-// DoWithRetry：退避缺省（backoff<=0）与请求构造失败两翼。
+// DoWithRetry: the two wings of backoff default (backoff<=0) and request construction failure.
 func TestDoWithRetry_BackoffDefaultAndBadRequest(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
 
-	// backoff<=0 → 回落 DefaultRetryBackoff（本例不重试，不实际等待）。
+	// backoff<=0 -> fall back to DefaultRetryBackoff (this case doesn't retry, no actual wait).
 	resp, err := DoWithRetry(context.Background(), srv.Client(), http.MethodGet, srv.URL, nil, nil, 0, 0)
 	require.NoError(t, err)
 	require.NotNil(t, resp)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	resp.Body.Close()
 
-	// 方法名含空格 → NewRequestWithContext 直接失败。
+	// Method name contains a space -> NewRequestWithContext fails directly.
 	resp, err = DoWithRetry(context.Background(), srv.Client(), "BAD METHOD", srv.URL, nil, nil, 2, time.Millisecond)
 	assert.Nil(t, resp)
 	assert.Error(t, err)
 }
 
-// DoWithRetry：5xx 重试到成功；body/headers 逐轮重建。
+// DoWithRetry: retries on 5xx until success; body/headers rebuilt each round.
 func TestDoWithRetry_RetriesOn5xxThenSucceeds(t *testing.T) {
 	var hits int
 	var gotBody string
@@ -227,7 +227,7 @@ func TestDoWithRetry_RetriesOn5xxThenSucceeds(t *testing.T) {
 	assert.Equal(t, "t", gotHeader)
 	resp.Body.Close()
 
-	// 4xx 不重试：命中即返回。
+	// 4xx is not retried: return on hit.
 	hits = 0
 	resp, err = DoWithRetry(context.Background(), srv.Client(), http.MethodPost, srv.URL,
 		[]byte(`{}`), nil, 3, time.Millisecond)
@@ -235,9 +235,9 @@ func TestDoWithRetry_RetriesOn5xxThenSucceeds(t *testing.T) {
 	resp.Body.Close()
 }
 
-// Probe：重定向跳数——3 跳内放行（OK），超 3 跳报错。
+// Probe: redirect hop count - pass within 3 hops (OK), error beyond 3 hops.
 func TestProbe_RedirectHopLimit(t *testing.T) {
-	// 每级都跳到下一级；hops=2 → via 长度最大 2，放行到终点 200。
+	// Each level jumps to the next; hops=2 -> max via length 2, passes to the final 200.
 	run := func(t *testing.T, hops int) ProbeResult {
 		t.Helper()
 		mux := http.NewServeMux()
@@ -266,9 +266,9 @@ func TestProbe_RedirectHopLimit(t *testing.T) {
 	assert.Equal(t, 0, blocked.Status)
 }
 
-// ProbeSMTP 假服务：脚本化应答，覆盖 greeting/EHLO/NOOP 三段失败与成功。
+// ProbeSMTP fake service: scripted responses covering three-stage success and failure of greeting/EHLO/NOOP.
 func TestProbeSMTP_FakeServerMatrix(t *testing.T) {
-	// startFakeSMTP 起一个按脚本应答的 SMTP 会话服务，返回 host/port。
+	// startFakeSMTP starts an SMTP session service that replies per script, returning host/port.
 	startFakeSMTP := func(t *testing.T, greeting string, ehloReply, noopReply string) (string, int) {
 		t.Helper()
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -334,7 +334,7 @@ func TestProbeSMTP_FakeServerMatrix(t *testing.T) {
 	})
 
 	t.Run("问候语缺失", func(t *testing.T) {
-		host, port := startFakeSMTP(t, "", "", "") // 建连即关闭 → NewClient 读不到 220
+		host, port := startFakeSMTP(t, "", "", "") // connection closed right after connect -> NewClient can't read 220
 		res := ProbeSMTP(context.Background(), Settings{}, host, port)
 		assert.False(t, res.OK)
 		assert.NotEmpty(t, res.Error)

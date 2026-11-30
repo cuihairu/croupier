@@ -11,24 +11,24 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// OIDCConfig 是 OIDC 提供方的参数。
+// OIDCConfig holds the parameters for an OIDC provider.
 type OIDCConfig struct {
-	// Issuer 是身份源签发者地址，如 "https://keycloak.example.com/realms/main"。
-	// 提供方会自动发现 /.well-known/openid-configuration。
+	// Issuer is the identity source issuer address, e.g. "https://keycloak.example.com/realms/main".
+	// The provider automatically discovers /.well-known/openid-configuration.
 	Issuer string
-	// ClientID / ClientSecret 是在本平台注册的 OAuth2 客户端凭证。
+	// ClientID / ClientSecret are the OAuth2 client credentials registered on this platform.
 	ClientID     string
 	ClientSecret string
-	// RedirectURL 是回调地址，须与身份源注册的一致，
-	// 如 "https://croupier.example.com/api/auth/oidc/callback"。
+	// RedirectURL is the callback address, which must match the identity source registration,
+	// e.g. "https://croupier.example.com/api/auth/oidc/callback".
 	RedirectURL string
-	// Scopes 默认 ["openid","profile","email"]。
+	// Scopes default to ["openid","profile","email"].
 	Scopes []string
-	// UsernameClaim 是从 id_token 提取登录名的 claim，默认 "preferred_username"。
+	// UsernameClaim is the claim from which the login name is extracted from id_token, default "preferred_username".
 	UsernameClaim string
 }
 
-// OIDCProvider 基于标准 OIDC 授权码流程认证。
+// OIDCProvider authenticates based on the standard OIDC authorization code flow.
 type OIDCProvider struct {
 	provider      *oidc.Provider
 	oauth2Config  oauth2.Config
@@ -36,7 +36,7 @@ type OIDCProvider struct {
 	usernameClaim string
 }
 
-// NewOIDCProvider 创建 OIDC 提供方，构造时会访问 Issuer 的发现端点。
+// NewOIDCProvider creates an OIDC provider; construction visits the Issuer's discovery endpoint.
 func NewOIDCProvider(ctx context.Context, cfg OIDCConfig) (*OIDCProvider, error) {
 	if strings.TrimSpace(cfg.Issuer) == "" {
 		return nil, errors.New("oidc: issuer is required")
@@ -67,16 +67,16 @@ func NewOIDCProvider(ctx context.Context, cfg OIDCConfig) (*OIDCProvider, error)
 	}, nil
 }
 
-// Kind 实现 OAuthProvider。
+// Kind implements OAuthProvider.
 func (p *OIDCProvider) Kind() string { return KindOIDC }
 
-// AuthCodeURL 实现 OAuthProvider：生成跳转到身份源的授权 URL。
+// AuthCodeURL implements OAuthProvider: generates the authorization URL that redirects to the identity source.
 func (p *OIDCProvider) AuthCodeURL(state string) string {
 	return p.oauth2Config.AuthCodeURL(state)
 }
 
-// Exchange 实现 OAuthProvider：授权码换 token，校验 id_token 签名与签发者，
-// 并从 claim 提取身份。username claim 缺失时依次回退 sub / email。
+// Exchange implements OAuthProvider: exchanges the authorization code for a token, verifies the id_token signature and issuer,
+// and extracts identity from claims. When the username claim is missing, falls back to sub then email.
 func (p *OIDCProvider) Exchange(ctx context.Context, code string) (*Identity, error) {
 	token, err := p.oauth2Config.Exchange(ctx, code)
 	if err != nil {

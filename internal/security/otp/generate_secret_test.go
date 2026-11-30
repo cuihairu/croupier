@@ -1,7 +1,7 @@
 package otp
 
-// 覆盖目标：GenerateSecret 正常路径（160-bit 随机 secret 的 base32 编码、
-// 唯一性以及与 VerifyTOTP 的往返校验）。rand.Read 失败分支无法注入，不做覆盖。
+// Coverage targets: the GenerateSecret happy path (base32 encoding of a 160-bit random secret,
+// uniqueness, and round-trip verification against VerifyTOTP). The rand.Read failure branch cannot be injected, so it is not covered.
 
 import (
 	"crypto/rand"
@@ -15,7 +15,7 @@ func TestGenerateSecret_Base32NoPadding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateSecret() error = %v", err)
 	}
-	// 20 字节 = 160 bit，base32 无填充编码固定 32 字符。
+	// 20 bytes = 160 bits; base32 without padding is fixed at 32 characters.
 	if len(secret) != 32 {
 		t.Fatalf("secret length = %d, want 32", len(secret))
 	}
@@ -57,7 +57,7 @@ func TestGenerateSecret_VerifyRoundTrip(t *testing.T) {
 	if !VerifyTOTP(secret, code, 0) {
 		t.Fatalf("VerifyTOTP with current-step code should succeed, secret=%s code=%s", secret, code)
 	}
-	// 前后各一个时间步的码在 skew=1 下也应通过。
+	// Codes one time step before/after should also pass with skew=1.
 	if !VerifyTOTP(secret, hotp(decoded, uint64(step+1), 6), 1) {
 		t.Fatal("VerifyTOTP with next-step code and skew=1 should succeed")
 	}
@@ -67,7 +67,7 @@ func TestGenerateSecret_VerifyRoundTrip(t *testing.T) {
 }
 
 func TestGenerateSecret_NotAllZero(t *testing.T) {
-	// 连续生成多个全零 secret 的概率可忽略，用于确认熵源可用。
+	// The probability of generating several all-zero secrets in a row is negligible; this confirms the entropy source works.
 	zero := make([]byte, 20)
 	allZero := true
 	for i := 0; i < 8; i++ {
@@ -88,5 +88,5 @@ func TestGenerateSecret_NotAllZero(t *testing.T) {
 	if allZero {
 		t.Fatal("GenerateSecret returned all-zero secrets; entropy source looks broken")
 	}
-	_ = rand.Reader // 保持与生产实现相同的熵源引用
+	_ = rand.Reader // keep the same entropy source reference as the production implementation
 }

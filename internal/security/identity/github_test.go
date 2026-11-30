@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newGitHubFixture 起一个假 GitHub（token 端点 + REST API）并返回指向它的
-// Provider——端点基址经 AuthBase/APIBase 注入，不访问真实 github.com。
+// newGitHubFixture starts a fake GitHub (token endpoint + REST API) and returns a
+// Provider pointing at it -- endpoint bases are injected via AuthBase/APIBase, so real github.com is not contacted.
 func newGitHubFixture(t *testing.T, profile string, emails string) (*GitHubProvider, *[]*http.Request) {
 	t.Helper()
 	var hits []*http.Request
@@ -68,12 +68,12 @@ func TestGitHubProvider_Exchange_HappyPath(t *testing.T) {
 	assert.Equal(t, "octocat", ident.Username)
 	assert.Equal(t, "The Octocat", ident.Nickname)
 	assert.Equal(t, "octo@example.com", ident.Email)
-	// profile 主邮箱存在时不查 /user/emails
+	// /user/emails is not queried when the profile's primary email exists
 	assert.Len(t, *hits, 2, "token + /user only")
 }
 
 func TestGitHubProvider_Exchange_PrivateEmailFallsBackToPrimary(t *testing.T) {
-	// profile email 为空（GitHub 私密邮箱形态）→ 回退 /user/emails 的 primary
+	// empty profile email (GitHub private-email shape) -> fall back to primary from /user/emails
 	p, hits := newGitHubFixture(t,
 		`{"login":"octocat","name":""}`,
 		`[{"email":"alt@example.com","primary":false},{"email":"pri@example.com","primary":true}]`)
