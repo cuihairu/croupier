@@ -2798,3 +2798,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 见 git log（i18n: translate internal/platform batch 4）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、go build EXIT=0、go test ./internal/platform/... -count=1 EXIT=0（23 pkg ok）。
 - [ ] I18N-DRAIN 批次 5 [P1] 接力：internal/platform 剩余 ~80 文件，按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 5 [P1] internal/platform 第 5 批 Top40 文件翻译（230 条中文注释→英文；字符串/断言消息/subtest 名逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 67bdaa1af（i18n: translate internal/platform batch 5）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、go build EXIT=0、go test ./internal/platform/... -count=1 EXIT=0（23 pkg ok）。
+- [ ] I18N-DRAIN 批次 6 [P1] 接力：internal/platform 剩余 ~47 文件扫尾（清空该目录），按 CJK 注释密度取 Top40，同批纪律不变。
