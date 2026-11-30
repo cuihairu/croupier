@@ -20,34 +20,34 @@ import (
 	"gorm.io/gorm"
 )
 
-// NewAuthMiddleware 创建认证中间件
+// NewAuthMiddleware creates the auth middleware
 func NewAuthMiddleware(svcCtx *ServiceContext) gin.HandlerFunc {
 	return NewAuthMiddlewareImpl(svcCtx).Handle
 }
 
-// DBHealth 数据库健康检查
+// DBHealth is the database health check
 type DBHealth struct {
 	svcCtx *ServiceContext
 }
 
-// NewDBHealth 创建数据库健康检查实例
+// NewDBHealth creates the database health check instance
 func NewDBHealth(svcCtx *ServiceContext) *DBHealth {
 	return &DBHealth{
 		svcCtx: svcCtx,
 	}
 }
 
-// Check 检查数据库连接
+// Check checks the database connection
 func (h *DBHealth) Check(ctx context.Context) error {
 	if h.svcCtx == nil || h.svcCtx.AdminModel == nil {
 		return fmt.Errorf("数据库模型未初始化")
 	}
 
-	// 执行简单的查询来检查数据库连接
+	// Run a simple query to check the database connection
 	queryCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
-	// 尝试查询一个管理员（不关心结果）
+	// Try to query one admin (result not inspected)
 	_, err := h.svcCtx.AdminModel.FindOne(queryCtx, 1)
 	if err != nil && err != sql.ErrNoRows {
 		slog.ErrorContext(queryCtx, "Database health check failed", "error", err)
@@ -57,36 +57,36 @@ func (h *DBHealth) Check(ctx context.Context) error {
 	return nil
 }
 
-// Ping 简单的 ping 检查
+// Ping is a simple ping check
 func (h *DBHealth) Ping() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	return h.Check(ctx)
 }
 
-// AuthMiddleware 认证中间件实现
+// AuthMiddleware implements the auth middleware
 type AuthMiddleware struct {
 	svcCtx             *ServiceContext
 	allowPaths         map[string]struct{}
 	allowPref          []string
 	publicReadPrefixes []string
 
-	// tokenVersions 缓存 adminID → (tokenVersion, 缓存时刻)，TTL 内不再打库；
-	// 撤销操作（登出/改密/禁用）最多延迟 TTL 生效，换取每请求零额外查询。
+	// tokenVersions caches adminID → (tokenVersion, fetched time); within the TTL it stops hitting the database;
+	// revocation actions (logout/password change/disable) take effect with at most a TTL delay, in exchange for zero extra queries per request.
 	tokenVersions sync.Map
 
-	// otpEnabledCache 缓存 adminID → (OTPEnabled, 缓存时刻)，供 MFA 强制
-	// gate 查询（与 tokenVersions 同形同 TTL）；绑定确认后最多延迟一个
-	// TTL 生效。
+	// otpEnabledCache caches adminID → (OTPEnabled, fetched time) for the MFA
+	// enforcement gate query (same shape and TTL as tokenVersions); after binding is confirmed it takes effect
+	// with at most one TTL delay.
 	otpEnabledCache sync.Map
 
-	// machinePathPattern 匹配受限机器 token（ARCH-021）允许访问的 Agent
-	// 同步端点：/api/v1/agents/<id>/extensions 与 .../extensions/sync。
-	// 机器 token 出现在其它任何路径即 403（受限身份不可用于管理面）。
+	// machinePathPattern matches the agent sync endpoints that a restricted machine token (ARCH-021) may access:
+	// /api/v1/agents/<id>/extensions and .../extensions/sync.
+	// A machine token on any other path gets 403 (restricted identities cannot be used on the admin surface).
 	machinePathPattern *regexp.Regexp
 }
 
-// tokenVersionCacheTTL 是 token 版本缓存的生存期。撤销生效延迟上界。
+// tokenVersionCacheTTL is the lifetime of the token version cache. Upper bound on revocation propagation delay.
 const tokenVersionCacheTTL = 30 * time.Second
 
 type tokenVersionEntry struct {
@@ -94,7 +94,7 @@ type tokenVersionEntry struct {
 	fetchedAt time.Time
 }
 
-// NewAuthMiddlewareImpl 创建认证中间件实例
+// NewAuthMiddlewareImpl creates the auth middleware instance
 func NewAuthMiddlewareImpl(svcCtx *ServiceContext) *AuthMiddleware {
 	m := &AuthMiddleware{
 		svcCtx: svcCtx,
@@ -102,48 +102,48 @@ func NewAuthMiddlewareImpl(svcCtx *ServiceContext) *AuthMiddleware {
 			"/healthz":                   {},
 			"/api/v1/auth/login":         {},
 			"/api/v1/auth/logout":        {},
-			"/api/v1/auth/providers":     {}, // 登录页渲染 SSO/LDAP 入口（只回 bool）
+			"/api/v1/auth/providers":     {}, // login page renders the SSO/LDAP entry (returns only a bool)
 			"/api/v1/monitoring/health":  {},
 			"/api/v1/monitoring/healthz": {},
 		},
 		allowPref: []string{
 			"/api/v1/auth/login",
-			"/api/v1/auth/oidc/", // SSO 跳转 + 身份源回调（state 校验防 CSRF）
+			"/api/v1/auth/oidc/", // SSO redirect + identity provider callback (state validation guards CSRF)
 		},
 		publicReadPrefixes: []string{
-			"/api/v1/registry", // 公开访问：注册中心（agents、functions）
-			// 客户端公开端点（游戏内 SDK / 玩家侧，无管理台 token）
-			"/api/v1/public/", // 配置拉取 + 玩家客服
+			"/api/v1/registry", // public access: the registry (agents, functions)
+			// Client public endpoints (in-game SDK / player side, no admin console token)
+			"/api/v1/public/", // config fetch + player support
 			"/api/v1/releases/check",
-			// file 存储驱动下的头像静态目录（见 registerUploadStaticRoute）。
-			// 必须免鉴权：<img src> 请求不会携带 Authorization 头，走鉴权必然
-			// 401，头像永远加载不出来。只放行 avatars 子树，其余上传物不对外。
+			// Avatar static directory under the file storage driver (see registerUploadStaticRoute).
+			// Must be auth-exempt: <img src> requests do not carry the Authorization header, so auth would
+			// always 401 and avatars would never load. Only the avatars subtree is allowed; other uploads stay private.
 			string(objstore.AvatarPublicPrefix),
-			// 游戏图标静态目录（registerIconStaticRoute）：同头像逻辑，<img>
-			// 直载免鉴权；内容寻址命名 + CSP 响应头兜 SVG XSS。
+			// Game icon static directory (registerIconStaticRoute): same logic as avatars, <img>
+			// loads directly without auth; content-addressed naming + CSP response headers guard against SVG XSS.
 			string(objstore.IconPublicPrefix),
 		},
 	}
-	// Prometheus 抓取器不带 JWT：端点开启时加入免认证白名单。
+	// The Prometheus scraper carries no JWT: when the endpoint is enabled, add it to the auth-exempt whitelist.
 	if svcCtx != nil && svcCtx.Config.Telemetry.Prometheus.Enabled {
 		m.allowPaths[svcCtx.Config.Telemetry.Prometheus.PrometheusPath()] = struct{}{}
 	}
-	// ARCH-021：受限机器 token 只放行 Agent 扩展同步端点（GET 与 POST sync）。
+	// ARCH-021: restricted machine tokens only get the agent extension sync endpoints (GET and POST sync).
 	m.machinePathPattern = regexp.MustCompile(`^/api/v1/agents/[^/]+/extensions(/sync)?$`)
 	return m
 }
 
-// Handle 处理认证中间件（Gin 风格）
+// Handle runs the auth middleware (Gin style)
 func (m *AuthMiddleware) Handle(c *gin.Context) {
 	if m.shouldBypassGin(c) {
 		c.Next()
 		return
 	}
 
-	// ARCH-021：受限机器身份（X-Croupier-Agent-Token 专用头）。机器 token 与
-	// 管理员 Bearer JWT 分流：只放行扩展同步端点，路径不符即 403；解析失败
-	// 即 401。管理员仍走下方 Authorization 路径（服务端授权不因机器接入而
-	// 被取消）。
+	// ARCH-021: restricted machine identity (the dedicated X-Croupier-Agent-Token header). Machine tokens and
+	// admin Bearer JWTs are split: only the extension sync endpoints are allowed, a path mismatch is 403; parse failure
+	// is 401. Admins still go through the Authorization path below (server-side authorization is not
+	// waived because of machine access).
 	if machineToken := c.GetHeader(jwtutil.MachineTokenHeader); machineToken != "" {
 		if m.machinePathPattern == nil || !m.machinePathPattern.MatchString(c.Request.URL.Path) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "machine_token_forbidden", "message": "机器身份 token 仅限扩展同步端点"})
@@ -162,13 +162,13 @@ func (m *AuthMiddleware) Handle(c *gin.Context) {
 		return
 	}
 
-	// AUD-044：全部 protected 端点只认 Authorization: Bearer header。
-	// 历史上此处还接受 ?token= query param（SSE 前端经 EventSource 无法
-	// 自定义 header），令牌因此落入访问日志/浏览器历史/Referer。C-004 后
-	// 前端 SSE 已改走 fetch 流 + Authorization header（web/src/services/
-	// core/http.ts 的 createEventSource），query 通道再无仓内消费方，整体
-	// 移除：需要流式订阅的客户端同样走 fetch 流（或反向代理注入 header），
-	// 不再把 JWT 放进 URL。
+	// AUD-044: all protected endpoints accept only the Authorization: Bearer header.
+	// Historically this also accepted the ?token= query param (the SSE frontend could not
+	// set custom headers via EventSource), so tokens leaked into access logs/browser history/Referer. After C-004
+	// the frontend SSE moved to fetch streams + the Authorization header (createEventSource in web/src/services/
+	// core/http.ts), leaving no in-repo consumer of the query channel, so it was removed
+	// entirely: clients needing streaming subscriptions also use fetch streams (or a reverse proxy injecting the header),
+	// never putting the JWT in a URL.
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing authorization", "message": "未授权"})
@@ -186,7 +186,7 @@ func (m *AuthMiddleware) Handle(c *gin.Context) {
 		return
 	}
 
-	// 验证 JWT token
+	// Validate the JWT token
 	username, roles, adminID, err := m.authenticate(c.Request.Context(), token)
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "authentication failed", "error", err)
@@ -210,19 +210,19 @@ func (m *AuthMiddleware) Handle(c *gin.Context) {
 	c.Next()
 }
 
-// mfaBypassPaths 是 MFA 强制 gate 的放行前缀：绑定/解绑流程自身、个人
-// 资料与改密（账号恢复通道）、玩家侧公开端点不受 gate 限制。logout 在
-// 免认证白名单，本就不经过此处。
+// mfaBypassPaths lists the prefixes the MFA enforcement gate lets through: the bind/unbind flows themselves,
+// profile and password change (account recovery channel), and player-side public endpoints are not gated. logout is on
+// the auth-exempt whitelist and never reaches here anyway.
 var mfaBypassPrefixes = []string{
 	"/api/v1/auth/mfa",
 	"/api/v1/profile",
 }
 
-// mfaGate 账号安全策略强制 TOTP：security.mfaRequired 开启时，未绑定
-// TOTP 的 local 账号（PasswordHash 非空判定，与 MFA 管理语义一致）只能
-// 访问白名单，其余 API 一律 403 mfa_required——与登录响应
-// mfaSetupRequired 同构，前端据此锁定路由强制引导绑定。
-// 返回 false 表示已写响应、请求终止。
+// mfaGate enforces TOTP via the account security policy: when security.mfaRequired is on, local accounts
+// without TOTP bound (detected by a non-empty PasswordHash, consistent with MFA admin semantics) can only
+// access the whitelist; all other APIs get 403 mfa_required — isomorphic to the login response's
+// mfaSetupRequired, which the frontend uses to lock routes and force the binding flow.
+// Returning false means a response was written and the request terminated.
 func (m *AuthMiddleware) mfaGate(c *gin.Context, adminID uint) bool {
 	if m.svcCtx == nil || m.svcCtx.AdminModel == nil || adminID == 0 {
 		return true
@@ -246,10 +246,10 @@ func (m *AuthMiddleware) mfaGate(c *gin.Context, adminID uint) bool {
 	return false
 }
 
-// cachedOTPEnabled 查询（带 30s 进程内缓存）账号是否已启用 TOTP。
-// 模型查询失败时按 productionFailClosed 分流（AUD-045）：生产信号在场则
-// 视为「未启用」并交给 mfaGate 拦截——存储故障不能成为强制双因素的绕过口；
-// 测试/精简部署（无生产信号）保持旧的可用性优先放行。
+// cachedOTPEnabled queries (with a 30s in-process cache) whether an account has TOTP enabled.
+// On model query failure it branches on productionFailClosed (AUD-045): with a production signal present it
+// is treated as "not enabled" and left to mfaGate to block — a storage failure must not become a bypass for enforced 2FA;
+// tests/trimmed deployments (no production signal) keep the old availability-first pass-through.
 func (m *AuthMiddleware) cachedOTPEnabled(ctx context.Context, adminID uint) bool {
 	if v, ok := m.otpEnabledCache.Load(adminID); ok {
 		entry := v.(tokenVersionEntry)
@@ -290,19 +290,19 @@ func (m *AuthMiddleware) authenticate(ctx context.Context, token string) (string
 		return "", nil, 0, fmt.Errorf("invalid token: %w", err)
 	}
 
-	// ARCH-021 两型严格分流：受限机器 token 与管理员 JWT 共用同一 HMAC
-	// secret，但管理员 Claims 无 tokenType 字段，golang-jwt/v4 反序列化
-	// 忽略未知字段——把机器 token 放进 Authorization: Bearer 时 Parse 会
-	// 以 admin Claims 成功解析（Username 空、AdminID=0），checkTokenVersion
-	// 又会在 AdminID==0 时跳过校验并放行，使机器 token 被当作「空用户名
-	// 管理员身份」通过认证。真实管理员 JWT 恒有非空 Username 与非零
-	// AdminID（issueLogin 从 admins 行签发），此处拒绝退化 claims。
+	// ARCH-021 strict two-type split: restricted machine tokens and admin JWTs share the same HMAC
+	// secret, but admin Claims have no tokenType field and golang-jwt/v4 deserialization
+	// ignores unknown fields — when a machine token is placed in Authorization: Bearer, Parse
+	// succeeds with admin claims (empty Username, AdminID=0), and checkTokenVersion
+	// skips validation and passes when AdminID==0, so the machine token would authenticate as an "empty-username
+	// admin identity". Real admin JWTs always carry a non-empty Username and non-zero
+	// AdminID (issueLogin signs from the admins row), so degenerate claims are rejected here.
 	if claims.AdminID == 0 || claims.Username == "" {
 		return "", nil, 0, errors.New("token missing admin identity")
 	}
 
-	// token 版本比对：改密码/禁用/登出后 admins.token_version 已递增，
-	// 旧 claims 版本落后即拒绝。版本查询走 30s 进程内缓存（见结构体注释）。
+	// Token version comparison: after a password change/disable/logout, admins.token_version has been incremented,
+	// and claims with a stale version are rejected. Version queries go through the 30s in-process cache (see the struct comment).
 	if err := m.checkTokenVersion(ctx, claims); err != nil {
 		return "", nil, 0, err
 	}
@@ -310,11 +310,11 @@ func (m *AuthMiddleware) authenticate(ctx context.Context, token string) (string
 	return claims.Username, claims.Roles, claims.AdminID, nil
 }
 
-// productionFailClosed 报告认证关键查询在存储故障时是否必须 fail-closed。
-// 只有「明确的生产信号」（server.mode 或 CROUPIER_MODE/CROUPIER_ENV）才
-// 收紧；无生产信号的测试/精简部署保留显式兼容（AUD-045）。svcCtx 缺失
-// 或未注入 Config 时无法判定环境，按兼容处理——此时 AdminModel 通常也
-// 未装配，两个校验本就整段跳过。
+// productionFailClosed reports whether auth-critical queries must fail closed on storage errors.
+// Only an "explicit production signal" (server.mode or CROUPIER_MODE/CROUPIER_ENV)
+// tightens this; tests/trimmed deployments without a production signal keep the explicit compatibility (AUD-045). With svcCtx missing
+// or Config not injected the environment cannot be determined, so compatibility applies — at that point AdminModel is usually
+// not wired either, and both validations are skipped wholesale anyway.
 func (m *AuthMiddleware) productionFailClosed() bool {
 	if m.svcCtx == nil {
 		return false
@@ -322,24 +322,24 @@ func (m *AuthMiddleware) productionFailClosed() bool {
 	return !isDevelopmentConfig(m.svcCtx.Config)
 }
 
-// checkTokenVersion 校验 claims.TokenVersion 与库中当前版本一致。
-// AdminModel 不可用（单测/精简部署）时跳过校验，保持向后兼容。
+// checkTokenVersion verifies that claims.TokenVersion matches the current version in the database.
+// When AdminModel is unavailable (unit tests/trimmed deployments) the check is skipped for backward compatibility.
 func (m *AuthMiddleware) checkTokenVersion(ctx context.Context, claims *jwtutil.Claims) error {
 	if m.svcCtx == nil || m.svcCtx.AdminModel == nil || claims.AdminID == 0 {
 		return nil
 	}
 	current, err := m.currentTokenVersion(ctx, claims.AdminID)
 	if err != nil {
-		// AUD-010：账号不存在（硬删/软删，First 无行即 ErrRecordNotFound）
-		// 时旧 JWT 必须拒绝——此前误当存储故障放行，是「删除账号后旧 token
-		// 仍被接受」的安全缺口。返回错误与「token revoked」同语义（认证失败）。
+		// AUD-010: when the account does not exist (hard/soft deleted; First with no row yields ErrRecordNotFound),
+		// old JWTs must be rejected — previously this was misread as a storage failure and passed through, a security gap
+		// where "old tokens were still accepted after the account was deleted". The returned error shares semantics with "token revoked" (authentication failure).
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return errors.New("account not found")
 		}
-		// 真存储故障：生产 fail-closed（AUD-045）。令牌版本无法核验时放行
-		// 等于撤销（登出/改密/禁用）整体失效，且攻击者可用「打挂数据库」
-		// 换一张永久通行证；测试/精简部署（无生产信号）保留旧的可用性优先
-		// 兼容，避免单测与精简形态全站 401。
+		// Genuine storage failure: production fails closed (AUD-045). Passing when the token version cannot be verified
+		// nullifies revocation (logout/password change/disable) entirely, and an attacker could trade a "broken database"
+		// for a permanent pass; tests/trimmed deployments (no production signal) keep the old availability-first
+		// compatibility to avoid sitewide 401s in unit tests and trimmed setups.
 		if m.productionFailClosed() {
 			slog.ErrorContext(ctx, "token version check failed: failing closed", "adminID", claims.AdminID, "error", err)
 			return errors.New("token version unavailable")
@@ -379,7 +379,7 @@ func (m *AuthMiddleware) shouldBypass(r *http.Request) bool {
 		}
 	}
 	if r.Method == http.MethodGet {
-		// 前缀匹配
+		// Prefix match
 		for _, prefix := range m.publicReadPrefixes {
 			if strings.HasPrefix(path, prefix) {
 				return true

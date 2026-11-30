@@ -1,9 +1,9 @@
 package svc
 
-// 0066：external_tokens.game_allowlist/env_allowlist 两列（AUD-036 token 绑定
-// game/env 允许面）。回归用例复刻存量形态：过 0041 的库只有旧列（无允许面）
-// → AddColumn 逐列补齐；存量行两列 NULL = 不限，行为与现状一致；幂等；
-// 缺表跳过（fanout 重放到无该表的库不报错、不建空壳）。
+// 0066: external_tokens.game_allowlist/env_allowlist two columns (AUD-036 binding tokens to
+// the game/env allowlist surface). The regression case replicates the legacy shape: a database past 0041 only has the old columns (no allowlist surface)
+// → AddColumn fills them in column by column; existing rows keep NULL in both columns = unrestricted, matching current behavior; idempotent;
+// missing table is skipped (fanout replay to a database without this table neither errors nor creates an empty shell).
 
 import (
 	"context"
@@ -27,7 +27,7 @@ func TestExternalTokenScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 		enabled numeric DEFAULT 1,
 		last_used_at datetime,
 		created_by text)`).Error)
-	// 存量行：迁移后允许面留空（NULL），不回填
+	// Existing rows: allowlist surface left empty (NULL) after migration, no backfill
 	require.NoError(t, db.Exec(
 		`INSERT INTO external_tokens (created_at, updated_at, name, token_hash, enabled, created_by)
 		VALUES (datetime(), datetime(), 'legacy-bot', 'abc123', 1, 'tester')`).Error)
@@ -38,7 +38,7 @@ func TestExternalTokenScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 	for _, col := range []string{"GameAllowlist", "EnvAllowlist"} {
 		require.True(t, db.Migrator().HasColumn(&model.ExternalToken{}, col), col)
 	}
-	// 存量行允许面留空（NULL 或空串），不回填
+	// Existing rows keep an empty allowlist surface (NULL or empty string), no backfill
 	var nullCount int64
 	require.NoError(t, db.Raw(
 		`SELECT count(*) FROM external_tokens WHERE game_allowlist IS NULL AND env_allowlist IS NULL`).Scan(&nullCount).Error)
@@ -46,7 +46,7 @@ func TestExternalTokenScopeColumnsMigration_LegacyTableShape(t *testing.T) {
 	var name string
 	require.NoError(t, db.Raw(`SELECT name FROM external_tokens WHERE token_hash = 'abc123'`).Scan(&name).Error)
 	require.Equal(t, "legacy-bot", name, "legacy row must be untouched")
-	// 幂等
+	// Idempotent
 	require.NoError(t, migrateExternalTokenScopeColumns(context.Background(), sqlDB))
 }
 

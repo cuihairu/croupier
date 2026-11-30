@@ -1,8 +1,8 @@
 package svc
 
-// 0067 建 admin_refresh_tokens（AUD-052 刷新令牌轮换的持久状态）：新表无
-// 存量约束名漂移（0023 教训），HasTable 检查后 CreateTable；重复运行幂等；
-// 模型列集与表一致（round-trip：兑换/重放判定列全部可读写）。
+// 0067 creates admin_refresh_tokens (AUD-052 refresh token rotation persistent state): a new table has no
+// legacy constraint-name drift (lesson from 0023), CreateTable after a HasTable check; repeated runs are idempotent;
+// the model column set matches the table (round-trip: all redemption/replay decision columns are readable and writable).
 import (
 	"context"
 	"testing"
@@ -24,16 +24,16 @@ func TestAdminRefreshTokenTableMigration_CreatesAndIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	ctx := context.Background()
 
-	// 首次：建表。
+	// First run: create the table.
 	require.NoError(t, migrateAdminRefreshTokenTable(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.AdminRefreshToken{}))
 
-	// 幂等：再跑不报错、表仍在。
+	// Idempotent: rerunning neither errors nor drops the table.
 	require.NoError(t, migrateAdminRefreshTokenTable(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.AdminRefreshToken{}))
 
-	// 模型 round-trip：兑换/重放判定列（token_hash 唯一、used_at、revoked、
-	// rotated_from_id）写入读回一致。
+	// Model round-trip: redemption/replay decision columns (token_hash unique, used_at, revoked,
+	// rotated_from_id) write and read back consistently.
 	m := model.NewAdminRefreshTokenModel(db)
 	now := time.Now().UTC()
 	row := &model.AdminRefreshToken{
@@ -60,9 +60,9 @@ func TestAdminRefreshTokenTableMigration_CreatesAndIdempotent(t *testing.T) {
 	assert.True(t, revoked.Revoked)
 }
 
-// 迁移注册表必须含 0067（防 registerSvcMigrations 漏配）：重置全局注册后
-// 重跑 registerSvcMigrations，再单独注册 0067 必须命中 already registered
-// ——证明 67 已在全局集（与 0052 同一恢复现场模式；顺序执行）。
+// The migration registry must contain 0067 (guards against registerSvcMigrations omissions): after resetting the global
+// registry and rerunning registerSvcMigrations, registering 0067 alone must hit "already registered"
+// -- proving 67 is already in the global set (same recovery-scene pattern as 0052; runs sequentially).
 func TestRegisterSvcMigrations_ContainsAdminRefreshTokens(t *testing.T) {
 	goose.ResetGlobalMigrations()
 	registerSvcMigrations()

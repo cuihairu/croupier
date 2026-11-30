@@ -14,9 +14,9 @@ import (
 )
 
 // executionLogsTableMigration creates the execution_logs table (0020, R1
-// 执行留痕)：payload 级请求/响应落库。新库由 baseline AutoMigrate（已注册
-// GameModels）带出；存量库经本迁移补齐。幂等：表已存在则跳过。
-// 单库/多游戏两种模式都会在对应 scope 上执行本迁移。
+// execution logging): persists payload-level requests/responses. Fresh databases get it from the baseline AutoMigrate
+// (GameModels already registered); existing databases are backfilled by this migration. Idempotent: skipped when the table exists.
+// Both single-database and multi-game modes run this migration on the corresponding scope.
 func executionLogsTableMigration() *goose.Migration {
 	return goose.NewGoMigration(20,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -36,10 +36,10 @@ func executionLogsTableMigration() *goose.Migration {
 	)
 }
 
-// cicdTablesMigration 为 0038：建 cicd_integrations + cicd_builds 表（CI/CD
-// 可插拔 provider 接入 #58）。两张均为新表（无存量约束名漂移问题），
-// HasTable 检查后 CreateTable，幂等；单库/多游戏两种模式都会在对应
-// scope 上执行本迁移（0020 execution_logs 同模式）。
+// cicdTablesMigration is 0038: creates the cicd_integrations + cicd_builds tables (CI/CD
+// pluggable provider integration, #58). Both are new tables (no legacy constraint-name drift),
+// CreateTable after a HasTable check, idempotent; both single-database and multi-game modes run this
+// migration on the corresponding scope (same pattern as 0020 execution_logs).
 func cicdTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(38,
 		&goose.GoFunc{RunDB: migrateCicdTables},
@@ -47,7 +47,7 @@ func cicdTablesMigration() *goose.Migration {
 	)
 }
 
-// migrateCicdTables 是 0038 的迁移体（抽出便于直测）。
+// migrateCicdTables is the 0038 migration body (extracted for direct testing).
 func migrateCicdTables(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -67,13 +67,13 @@ func migrateCicdTables(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// alertHandlingMigration 为 0042：alerts 风险事件工作流状态四列
-// （handle_status/handled_by/handled_remark/handled_at，risk-control-panel
-// 设计 §3.3 风险事件扩展）。HandleStatus 独立于既有 status 列——后者被
-// AlertManager 入站 lifecycle（firing/resolved）占用，人工处理状态混列会
-// 互相覆盖。HasColumn+AddColumn 逐列补齐（0033 同模式；不整模型
-// AutoMigrate——0023 教训）；缺表跳过（fanout 不建空壳）；存量行回填
-// handle_status='pending'（与模型 default 对齐，NULL 不参与语义）。
+// alertHandlingMigration is 0042: the four risk-event workflow state columns of alerts
+// (handle_status/handled_by/handled_remark/handled_at; the risk-event extension in the
+// risk-control-panel design §3.3). HandleStatus is independent of the existing status column — the latter is taken by
+// the AlertManager inbound lifecycle (firing/resolved); mixing manual handling state into it would
+// overwrite either. Per-column HasColumn+AddColumn (same pattern as 0033; no whole-model
+// AutoMigrate — the 0023 lesson); missing-table skip (fanout creates no empty shells); existing rows backfill
+// handle_status='pending' (aligned with the model default; NULL carries no semantics).
 func alertHandlingMigration() *goose.Migration {
 	return goose.NewGoMigration(42,
 		&goose.GoFunc{RunDB: migrateAlertHandlingColumns},
@@ -81,7 +81,7 @@ func alertHandlingMigration() *goose.Migration {
 	)
 }
 
-// migrateAlertHandlingColumns 是 0042 的迁移体（抽出便于直测）。
+// migrateAlertHandlingColumns is the 0042 migration body (extracted for direct testing).
 func migrateAlertHandlingColumns(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -99,7 +99,7 @@ func migrateAlertHandlingColumns(ctx context.Context, sqlDB *sql.DB) error {
 			return fmt.Errorf("migrate: 0042 add alerts.%s: %w", col, err)
 		}
 	}
-	// 存量行回填：待处理是唯一诚实的初始态（幂等，仅 NULL 行）。
+	// Backfill existing rows: pending is the only honest initial state (idempotent, NULL rows only).
 	if err := db.WithContext(ctx).Model(&model.Alert{}).
 		Where("handle_status IS NULL OR handle_status = ''").
 		Update("handle_status", model.AlertHandlePending).Error; err != nil {
@@ -108,10 +108,10 @@ func migrateAlertHandlingColumns(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// alertScopeMigration 为 0043：alerts scope 两列 game_id/env（4862 ops 告警
-// 列表按 game/env 过滤）。空 = 平台级（全局可见），非空 = game/env 级。
-// HasColumn+AddColumn 逐列补齐（0042 同模式）；缺表跳过；存量行不回填——
-// 历史告警无 scope 归属，诚实留空（平台级）。
+// alertScopeMigration is 0043: the two alerts scope columns game_id/env (4862 ops alert
+// list filtered by game/env). Empty = platform level (globally visible), non-empty = game/env level.
+// Per-column HasColumn+AddColumn (same pattern as 0042); missing-table skip; existing rows are not backfilled —
+// historical alerts have no scope ownership, left honestly empty (platform level).
 func alertScopeMigration() *goose.Migration {
 	return goose.NewGoMigration(43,
 		&goose.GoFunc{RunDB: migrateAlertScopeColumns},
@@ -119,7 +119,7 @@ func alertScopeMigration() *goose.Migration {
 	)
 }
 
-// migrateAlertScopeColumns 是 0043 的迁移体（抽出便于直测）。
+// migrateAlertScopeColumns is the 0043 migration body (extracted for direct testing).
 func migrateAlertScopeColumns(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -137,7 +137,7 @@ func migrateAlertScopeColumns(ctx context.Context, sqlDB *sql.DB) error {
 			return fmt.Errorf("migrate: 0043 add alerts.%s: %w", col, err)
 		}
 	}
-	// 存量行不回填：历史告警无 scope 归属，留空（平台级）。
+	// Existing rows are not backfilled: historical alerts have no scope ownership, left empty (platform level).
 	return nil
 }
 
@@ -148,9 +148,9 @@ func agentMetricsProbeJSONMigration() *goose.Migration {
 	)
 }
 
-// migrateAgentMetricsProbeJSON 为 0044：agent_metrics_history 加 probe_json
-// 列（探测统计持久化，评审简档 §13.1）。模型定义在 platform/registry（svc
-// 可 import，无环）。存量行不回填——历史窗口本就无探测统计快照，留空。
+// migrateAgentMetricsProbeJSON is 0044: adds the probe_json column to agent_metrics_history
+// (probe statistics persistence, review brief §13.1). The model is defined in platform/registry (svc
+// can import it, no cycle). Existing rows are not backfilled — historical windows never had probe statistic snapshots anyway, left empty.
 func migrateAgentMetricsProbeJSON(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -169,12 +169,12 @@ func migrateAgentMetricsProbeJSON(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// probeEventsTableMigration 为 0046：probe_events 建表（synthetics 探测事件
-// 持久化，item 31/36 交付的模型 998e79f 起只在 AutoMigrate 路径建表，线上
-// postgres 从未有过该表——2026-10-20 实证 information_schema 无 probe_events，
-// 探测事件写入在线上必报错，页面侧永远查不到数据）。新建表无存量约束名漂移
-// 问题，HasTable 检查后 CreateTable；payload 列类型见 model.ProbeEvent 的
-// 注释（不用 MySQL 专有的 `type:blob`）。
+// probeEventsTableMigration is 0046: creates the probe_events table (synthetics probe event
+// persistence; since model 998e79f delivered in items 31/36 the table was only created on the AutoMigrate path, so production
+// postgres never had it — proven 2026-10-20 that information_schema has no probe_events,
+// probe event writes necessarily error in production and the page side can never query data). New tables have no legacy constraint-name
+// drift; CreateTable after a HasTable check; for the payload column type see the
+// comments on model.ProbeEvent (no MySQL-specific `type:blob`).
 func probeEventsTableMigration() *goose.Migration {
 	return goose.NewGoMigration(46,
 		&goose.GoFunc{RunDB: migrateProbeEventsTable},
@@ -196,8 +196,8 @@ func migrateProbeEventsTable(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// probeEventTargetCategoryMigration 为 0047：已有 probe_events 表补目标
-// 类别列。0046 新表走 GORM CreateTable 已包含模型字段，HasColumn 后跳过。
+// probeEventTargetCategoryMigration is 0047: adds the target category column to existing
+// probe_events tables. Tables created new by 0046 via GORM CreateTable already include the model field; skipped after HasColumn.
 func probeEventTargetCategoryMigration() *goose.Migration {
 	return goose.NewGoMigration(47,
 		&goose.GoFunc{RunDB: migrateProbeEventTargetCategory},
@@ -226,8 +226,8 @@ func migrateProbeEventTargetCategory(ctx context.Context, sqlDB *sql.DB) error {
 // 7-field subset, 2 = canonical SHA-256 over the full record). Existing rows
 // backfill to 1 via the column DEFAULT; existing hashes are never rewritten
 // because each later row's chain_prev_hash references the previous hash
-// value. AddColumn 补列模式（0015/0016/0021/0025/0027）；multiGame fanout
-// 到无 audit_records 表的库由 HasTable 跳过。
+// value. AddColumn add-column pattern (0015/0016/0021/0025/0027); multiGame fanout
+// onto databases without the audit_records table is skipped by HasTable.
 func auditChainVersionMigration() *goose.Migration {
 	return goose.NewGoMigration(49,
 		&goose.GoFunc{RunDB: migrateAuditChainVersionColumn},
@@ -310,7 +310,7 @@ func migrateAgentMetricsHistoryEnrichment(ctx context.Context, sqlDB *sql.DB) er
 	}
 	migrator := db.Migrator()
 
-	// 指标特性不在此库（fanout 重放到无该表的库）：不报错、不建空壳。
+	// The metrics feature is not in this database (fanout replay onto databases without the table): no error, no empty shell.
 	if !migrator.HasTable(&reg.AgentMetricsHistory{}) {
 		return nil
 	}
@@ -367,18 +367,18 @@ func ensureAgentMetricsHourlyConverged(ctx context.Context, db *gorm.DB) error {
 	if !migrator.HasTable(&reg.AgentMetricsHourly{}) {
 		return nil
 	}
-	// 收敛（列回填 + 去重 + 索引重建）须避免「去重已生效但唯一索引已丢」的
-	// 窗口：先建唯一索引 uidx_agent_hour，再删旧非唯一索引 idx_agent_hour，
-	// 任一时刻 (agent_id, hour_start) 上都有索引。SQLite 的 AlterColumn 会重建
-	// 表并删除原有索引，故整体包裹单事务，任一步失败回滚，原索引与数据不变；
-	// MySQL/PostgreSQL 的 DDL（ALTER/CREATE/DROP INDEX）会隐式提交、事务对 DDL
-	// 不具原子性，此时依赖「先建后删」顺序 + 失败上抛（迁移失败即启动失败，
-	// 不静默留下无唯一约束状态）来保证安全。
+	// Convergence (column backfill + dedupe + index rebuild) must avoid the window where
+	// "the dedupe took effect but the unique index is gone": create the unique index uidx_agent_hour first, then drop the old non-unique index idx_agent_hour,
+	// so an index on (agent_id, hour_start) exists at every moment. SQLite's AlterColumn rebuilds the
+	// table and drops its original indexes, so the whole thing is wrapped in a single transaction; any step failing rolls back, leaving the original indexes and data unchanged;
+	// MySQL/PostgreSQL DDL (ALTER/CREATE/DROP INDEX) implicitly commits and transactions are not atomic over DDL,
+	// so there safety relies on the "create before drop" order + propagating failures (a migration failure is a startup failure,
+	// never silently leaving a state without the unique constraint).
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 存量库（已跑 0051 建表）的 agent_id 无尺寸（默认为数据库默认），与新建
-		// 库（0051 CreateTable 按 size:64 建 VARCHAR(64)）schema 分叉；且 MySQL 下
-		// TEXT 无前缀不能建索引，0061 建 uidx_agent_hour 会在存量库失败。统一回填
-		// 为 VARCHAR(64)：先列类型迁移（幂等），再建唯一索引。
+		// On existing databases (tables created by 0051) agent_id is unsized (the database default), diverging in schema from
+		// fresh databases (0051 CreateTable builds VARCHAR(64) per size:64); moreover on MySQL
+		// TEXT without a prefix cannot be indexed, so creating uidx_agent_hour in 0061 would fail on existing databases. Uniformly backfill
+		// to VARCHAR(64): column type migration first (idempotent), then the unique index.
 		if err := alterAgentMetricsHourlyAgentID(ctx, tx); err != nil {
 			return fmt.Errorf("migrate: agent_metrics_hourly alter agent_id: %w", err)
 		}
@@ -391,20 +391,20 @@ WHERE id NOT IN (
 )`).Error; err != nil {
 			return fmt.Errorf("migrate: agent_metrics_hourly dedupe: %w", err)
 		}
-		// 审核发现注入点：去重后、索引重建前模拟崩溃/失败，验证整体回滚。
+		// Injection point found in review: simulate a crash/failure after dedupe and before index rebuild to verify the full rollback.
 		if agentMetricsHourlyConvergeAfterDedupe != nil {
 			if err := agentMetricsHourlyConvergeAfterDedupe(); err != nil {
 				return err
 			}
 		}
 		txMigrator := tx.Migrator()
-		// 先建唯一索引（若失败，旧 idx_agent_hour 仍在，无无索引窗口）。
+		// Create the unique index first (on failure the old idx_agent_hour remains; no index-less window).
 		if !txMigrator.HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
 			if err := txMigrator.CreateIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"); err != nil {
 				return fmt.Errorf("migrate: agent_metrics_hourly create uidx_agent_hour: %w", err)
 			}
 		}
-		// 唯一索引就绪后再删旧非唯一索引。
+		// Drop the old non-unique index only after the unique index is in place.
 		if txMigrator.HasIndex(&reg.AgentMetricsHourly{}, "idx_agent_hour") {
 			if err := txMigrator.DropIndex(&reg.AgentMetricsHourly{}, "idx_agent_hour"); err != nil {
 				return fmt.Errorf("migrate: agent_metrics_hourly drop idx_agent_hour: %w", err)
@@ -418,9 +418,9 @@ WHERE id NOT IN (
 	return nil
 }
 
-// agentMetricsHourlyConvergeAfterDedupe 测试注入点：在去重之后、索引重建之前
-// 被调用。测试用它模拟「表已重建、唯一索引已丢、建索引前崩溃」的窗口，断言
-// 整个收敛在单事务内回滚，原有唯一索引与数据不丢失。生产恒为 nil。
+// agentMetricsHourlyConvergeAfterDedupe is the test injection point: invoked after the dedupe and before
+// the index rebuild. Tests use it to simulate the window where "the table was rebuilt, the unique index is gone, and a crash
+// happened before index creation", asserting that the whole convergence rolls back in a single transaction and the original unique index and data are not lost. Always nil in production.
 var agentMetricsHourlyConvergeAfterDedupe func() error
 
 // alterAgentMetricsHourlyAgentID converges agent_metrics_hourly.agent_id to
@@ -436,7 +436,7 @@ func alterAgentMetricsHourlyAgentID(ctx context.Context, db *gorm.DB) error {
 	case "sqlite":
 		lengthFn = "LENGTH"
 	case "sqlserver":
-		// SQL Server 没有 CHAR_LENGTH，字符串长度函数是 LEN。
+		// SQL Server has no CHAR_LENGTH; its string length function is LEN.
 		lengthFn = "LEN"
 	}
 	if err := db.WithContext(ctx).Raw(
@@ -475,8 +475,8 @@ func alterAgentMetricsHourlyAgentID(ctx context.Context, db *gorm.DB) error {
 					required,
 				).Error
 			default:
-				// SQLite 等不强制 VARCHAR 长度的引擎：缩窄到 size:64 不会因
-				// 存量超长行失败（长度不校验），走常规 AlterColumn 即可。
+				// Engines that do not enforce VARCHAR length (e.g. SQLite): narrowing to size:64 cannot fail on
+				// over-long existing rows (length is not validated), so the regular AlterColumn suffices.
 				return migrator.AlterColumn(&reg.AgentMetricsHourly{}, "AgentID")
 			}
 			return err

@@ -1,7 +1,7 @@
-// 密码箱装配（vault-provider 设计 §4）：config→vault.SourceOptions 逐项
-// 映射 + 启动解锁预检。enabled=false 或提供商构建失败 → ctx.Vault=nil
-// （调用方零改动维持现状）；预检失败不阻断启动（fail-soft，与 outlet
-// token 缺失同口径——调用方持 ErrLocked/ErrPassphraseMissing 自行兜底）。
+// Vault wiring (vault-provider design §4): config→vault.SourceOptions field-by-field
+// mapping + startup unlock preflight. enabled=false or a provider build failure -> ctx.Vault=nil
+// (callers need no changes and keep current behaviour); preflight failures do not block startup (fail-soft, same as a missing outlet
+// token - callers handle ErrLocked/ErrPassphraseMissing themselves).
 package svc
 
 import (
@@ -15,10 +15,10 @@ import (
 	"github.com/cuihairu/croupier/internal/security/jwtutil"
 )
 
-// newVaultProvider 从配置构建密码箱提供商（todo 4251 装配顺序：DB DSN 等
-// 接入点可能是 vault:// 引用，provider 必须先于 openDatabase 就位）。
-// enabled=false → nil（存量内联部署零行为变化）；构建失败 → nil + warn。
-// 解锁预检 fail-soft：口令缺位/不匹配在启动日志暴露，而非首次取凭据时。
+// newVaultProvider builds the vault provider from config (todo 4251 wiring order: DB DSN and other
+// entry points may be vault:// references, so the provider must be in place before openDatabase).
+// enabled=false -> nil (no behaviour change for existing inline deployments); build failure -> nil + warn.
+// Unlock preflight is fail-soft: a missing or mismatched passphrase surfaces in startup logs rather than on first credential fetch.
 func newVaultProvider(c config.Config) vault.Provider {
 	cfg := c.Vault
 	if !cfg.Enabled {
@@ -37,9 +37,9 @@ func newVaultProvider(c config.Config) vault.Provider {
 	return p
 }
 
-// wireVault 把 vault 配置装配成 ctx.Vault / ctx.Secrets。提供商切换=只改
-// 配置 vault.provider 键（验收口径①：业务调用面走 Provider/Resolver 接口
-// 零改动）。
+// wireVault wires the vault config into ctx.Vault / ctx.Secrets. Switching providers = changing only
+// the vault.provider config key (acceptance criterion 1: the business call surface uses the Provider/Resolver interfaces
+// with zero changes).
 func wireVault(ctx *ServiceContext) {
 	p := newVaultProvider(ctx.Config)
 	if p == nil {
@@ -52,8 +52,8 @@ func wireVault(ctx *ServiceContext) {
 	slog.InfoContext(context.Background(), "vault provider wired", "provider", p.Name())
 }
 
-// resolveJWTSecret 展开 JWT 密钥值内引用后交 ResolveSecret 判定（todo 4251）。
-// 引用解析失败返回错误——调用方必须硬失败，不得回落 DevSecret（fail-closed）。
+// resolveJWTSecret expands any reference inside the JWT secret value before passing it to ResolveSecret (todo 4251).
+// A reference resolution failure returns an error - callers must fail hard and must not fall back to DevSecret (fail-closed).
 func resolveJWTSecret(cfg config.Config, secrets vault.Resolver) (string, error) {
 	s, err := secrets(context.Background(), cfg.Auth.JWTSecret)
 	if err != nil {
@@ -63,8 +63,8 @@ func resolveJWTSecret(cfg config.Config, secrets vault.Resolver) (string, error)
 	return jwtutil.ResolveSecret(cfg)
 }
 
-// resolveSecretOrPassthrough 展开凭据值内引用（todo 4251）：resolver 为
-// nil 或值非引用时原样返回（存量直通）。
+// resolveSecretOrPassthrough expands references inside a credential value (todo 4251): when resolver is
+// nil or the value is not a reference, it is returned unchanged (legacy passthrough).
 func resolveSecretOrPassthrough(ctx context.Context, resolve vault.Resolver, value string) (string, error) {
 	if resolve == nil || !vault.IsVaultRef(value) {
 		return value, nil
@@ -72,7 +72,7 @@ func resolveSecretOrPassthrough(ctx context.Context, resolve vault.Resolver, val
 	return resolve(ctx, value)
 }
 
-// buildVaultProvider config→SourceOptions 逐项映射（缺省 provider=local）。
+// buildVaultProvider maps config→SourceOptions field by field (default provider=local).
 func buildVaultProvider(cfg config.VaultConfig) (vault.Provider, error) {
 	provider := cfg.Provider
 	if provider == "" {

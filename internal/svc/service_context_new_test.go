@@ -38,12 +38,12 @@ func TestNewServiceContext_SingleDB(t *testing.T) {
 	require.NotNil(t, ctx.Authority)
 	require.NotNil(t, ctx.AdminManager)
 
-	// 默认引导数据已生成
+	// Default bootstrap data has been generated
 	games, err := ctx.GameModel.ListAll(context.Background())
 	require.NoError(t, err)
 	assert.NotEmpty(t, games)
 
-	// 引导管理员可登录验证
+	// Bootstrap administrator can be validated by logging in
 	require.NotNil(t, ctx.AdminManager.ListAdmins())
 }
 
@@ -53,7 +53,7 @@ func TestNewServiceContext_MultiGame(t *testing.T) {
 	require.NotNil(t, ctx)
 	require.NotNil(t, ctx.Router)
 
-	// game_envs 引导绑定存在，可通过 router 打开游戏库
+	// game_envs bootstrap bindings exist; the game database can be opened through the router
 	bindings, err := ctx.GameModel.ListAllEnvBindings(context.Background())
 	require.NoError(t, err)
 	require.NotEmpty(t, bindings)
@@ -64,8 +64,8 @@ func TestNewServiceContext_MultiGame(t *testing.T) {
 }
 
 func TestNewServiceContext_PanicsOnBadDatabase(t *testing.T) {
-	// env 覆盖优先于 config；清空 CI 注入的 DB_DRIVER/DATABASE_URL，
-	// 否则 "unsupported-driver" 被 sqlite 覆盖、不触发 panic。
+	// Env overrides take precedence over config; clear CI-injected DB_DRIVER/DATABASE_URL,
+	// otherwise "unsupported-driver" is overridden by sqlite and no panic is triggered.
 	t.Setenv("DB_DRIVER", "unsupported-driver")
 	t.Setenv("DATABASE_URL", "")
 	cfg := newSvcConfig(t, false)
@@ -76,7 +76,7 @@ func TestNewServiceContext_PanicsOnBadDatabase(t *testing.T) {
 func TestServiceContext_ScopeResolutionThroughRouter(t *testing.T) {
 	ctx := NewServiceContext(newSvcConfig(t, true))
 
-	// 通过 background 注册 scope 上下文解析游戏库
+	// Resolve the game database through the background-registration scope context
 	out := ctx.scopeContextForBackgroundRegistration("demo", "prod")
 	assert.Equal(t, "demo", GameScopeFromContext(out).GameID)
 }

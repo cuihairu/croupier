@@ -9,11 +9,11 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// adminLoginSecurityMigration 为存量库补 admins 登录安全列（0017）：
-// failed_attempts/locked_until（T1 登录失败锁定）与 token_version
-// （T2 token 撤销）一次补齐，避免两条迁移改同一张表。新库由 baseline
-// AutoMigrate 直接带出；幂等：列已存在则跳过。admins 是 meta 库表，
-// fanout 重放到 game 库时表不存在则直接跳过（与 0015 同理）。
+// adminLoginSecurityMigration adds the admins login-security columns to existing databases (0017):
+// failed_attempts/locked_until (T1 login-failure lockout) and token_version
+// (T2 token revocation) are added in one pass, avoiding two migrations touching the same table. New databases
+// get them via the baseline AutoMigrate; idempotent: skipped when the column already exists. admins is a meta-DB table;
+// when replayed to game DBs where the table does not exist, it is skipped outright (same reasoning as 0015).
 func adminLoginSecurityMigration() *goose.Migration {
 	return goose.NewGoMigration(17,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -39,8 +39,8 @@ func adminLoginSecurityMigration() *goose.Migration {
 	)
 }
 
-// adminMfaMigration 为存量库补 admins.otp_enabled 列（0018）；新库由
-// baseline AutoMigrate 带出；幂等；game 库无 admins 表直接跳过。
+// adminMfaMigration adds the admins.otp_enabled column to existing databases (0018); new databases
+// get it via the baseline AutoMigrate; idempotent; skipped outright when a game DB has no admins table.
 func adminMfaMigration() *goose.Migration {
 	return goose.NewGoMigration(18,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -64,12 +64,12 @@ func adminMfaMigration() *goose.Migration {
 	)
 }
 
-// roleAdminSoftDeleteCleanupMigration 为 0026：roles/admins 删除路径改硬删
-// （Unscoped）之后，把 0024 同族漏网的存量软删行物理清除。roles.name 与
-// admins.username 是物理唯一索引，软删行占着索引位会导致同名重建直接
-// duplicate-key 500（T-M9 菜单 E2E 实证：删除角色后重建报 UNIQUE
-// constraint failed: roles.name）。纯 DELETE，不动表结构，幂等；缺表/缺列跳过。
-// admin_roles 里指向被清行的悬挂关联一并清除（软删时代就存在，借迁移收口）。
+// roleAdminSoftDeleteCleanupMigration is 0026: after the roles/admins delete paths switched to hard deletes
+// (Unscoped), physically purge the legacy soft-deleted rows missed by the 0024 family. roles.name and
+// admins.username are physical unique indexes; soft-deleted rows occupying index slots make recreating the same name fail
+// outright with a duplicate-key 500 (proven by the T-M9 menu E2E: recreating a role after deletion reported UNIQUE
+// constraint failed: roles.name). Pure DELETE, no table structure changes, idempotent; skipped on missing tables/columns.
+// Dangling admin_roles associations pointing at purged rows are removed too (they existed since the soft-delete era; this migration closes them out).
 func roleAdminSoftDeleteCleanupMigration() *goose.Migration {
 	return goose.NewGoMigration(26,
 		&goose.GoFunc{RunDB: migrateRoleAdminSoftDelete},
@@ -77,7 +77,7 @@ func roleAdminSoftDeleteCleanupMigration() *goose.Migration {
 	)
 }
 
-// migrateRoleAdminSoftDelete 是 0026 的迁移体（抽出便于直测）。
+// migrateRoleAdminSoftDelete is the body of migration 0026 (extracted for direct testing).
 func migrateRoleAdminSoftDelete(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -109,10 +109,10 @@ func migrateRoleAdminSoftDelete(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// adminOtpRecoveryCodesMigration 为 0032：建 admin_otp_recovery_codes 表。
+// adminOtpRecoveryCodesMigration is 0032: creates the admin_otp_recovery_codes table.
 //
-// 新建表，无存量数据约束；幂等（表已存在则跳过）。与 0028/0030 同模式：不整
-// 模型 AutoMigrate——存量库上会与既有约束名漂移 panic（0023 教训）。
+// New table, no legacy-data constraints; idempotent (skipped when the table already exists). Same pattern as 0028/0030: no whole-
+// model AutoMigrate — on existing databases it would panic against drifted legacy constraint names (0023 lesson).
 func adminOtpRecoveryCodesMigration() *goose.Migration {
 	return goose.NewGoMigration(32,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -133,11 +133,11 @@ func adminOtpRecoveryCodesMigration() *goose.Migration {
 	)
 }
 
-// adminPasswordPolicyMigration 为存量库补 admins 密码策略列（0033）：
-// must_change_password（登录后必须修改密码）+ password_expires_at（密码
-// 有效期截止，NULL=长期有效）。新库由 baseline AutoMigrate 带出；逐列
-// HasColumn+AddColumn 幂等（0017/0018 加列同模式）；game 库无 admins 表
-// 直接跳过。
+// adminPasswordPolicyMigration adds the admins password-policy columns to existing databases (0033):
+// must_change_password (password must be changed after login) + password_expires_at (password
+// expiry deadline, NULL = never expires). New databases get them via the baseline AutoMigrate; per-column
+// HasColumn+AddColumn is idempotent (same pattern as the 0017/0018 column additions); skipped outright when a game DB
+// has no admins table.
 func adminPasswordPolicyMigration() *goose.Migration {
 	return goose.NewGoMigration(33,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -163,11 +163,11 @@ func adminPasswordPolicyMigration() *goose.Migration {
 	)
 }
 
-// emailVerificationMigration 为 0037：建 email_verifications 表（注册邮箱
-// 验证令牌，#51c 第二批）+ admins 逐列补 email_verified。新表无存量数据
-// （HasTable 后 CreateTable，0032/0035/0036 同模式）；改既有表走
-// HasColumn+AddColumn 逐列补齐（0033 密码策略列同模式；不整模型
-// AutoMigrate——存量约束名漂移 panic，0023 教训）。
+// emailVerificationMigration is 0037: creates the email_verifications table (registration email
+// verification tokens, #51c second batch) + adds email_verified to admins column by column. The new table has no legacy data
+// (HasTable then CreateTable, same pattern as 0032/0035/0036); changes to existing tables go through
+// HasColumn+AddColumn column by column (same pattern as the 0033 password-policy columns; no whole-model
+// AutoMigrate — legacy constraint-name drift panics, 0023 lesson).
 func emailVerificationMigration() *goose.Migration {
 	return goose.NewGoMigration(37,
 		&goose.GoFunc{RunDB: migrateEmailVerification},
@@ -175,7 +175,7 @@ func emailVerificationMigration() *goose.Migration {
 	)
 }
 
-// migrateEmailVerification 是 0037 的迁移体（抽出便于直测）。
+// migrateEmailVerification is the body of migration 0037 (extracted for direct testing).
 func migrateEmailVerification(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -188,7 +188,7 @@ func migrateEmailVerification(ctx context.Context, sqlDB *sql.DB) error {
 		}
 	}
 	if !migrator.HasTable(&model.Admin{}) {
-		return nil // game 库无 admins 表：缺表跳过，fanout 不报错
+		return nil // game DB has no admins table: skipped on missing table, fanout does not error
 	}
 	if migrator.HasColumn(&model.Admin{}, "EmailVerified") {
 		return nil

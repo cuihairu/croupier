@@ -11,8 +11,8 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// SetReportRunner 注入 server-local 报表执行面（cmd/server 启动时布线；
-// 须在 StartScheduler 之前调用）。nil 清除。
+// SetReportRunner injects the server-local report execution surface (wired at cmd/server startup;
+// it must be called before StartScheduler). nil clears it.
 func (ctx *ServiceContext) SetReportRunner(r scheduler.LocalRunner) {
 	if ctx == nil {
 		return
@@ -20,13 +20,13 @@ func (ctx *ServiceContext) SetReportRunner(r scheduler.LocalRunner) {
 	ctx.ReportRunner = r
 }
 
-// StartScheduler 装配 cron 调度循环（幂等：重复调用返回同一实例），但
-// **不启动**循环——调用方在注入治理钩子（与停机钻机钩子）后自行
-// Start()，使钩子在首 tick 前就位（ARCH-017 停机钻机需在循环启动前
-// 注入卡死 tick 点）。依赖 TaskScheduleModel 与 Dispatcher，二者就绪后
-// 即可装配；触发链路复用异步任务派发，失败只记日志不影响主服务。
-// 装配前播种周期报表调度（incident-reports §6，幂等按 name）；注入了
-// ReportRunner 时 Kind=incident_report 的调度走 server-local 执行。
+// StartScheduler assembles the cron scheduling loop (idempotent: repeated calls return the same instance), but
+// does **not start** the loop — the caller itself, after injecting governance hooks (and the shutdown drill hook),
+// calls Start(), so the hooks are in place before the first tick (ARCH-017 needs the stuck tick point injected
+// before loop startup). It depends on TaskScheduleModel and Dispatcher; once both are ready,
+// assembly can proceed; the trigger path reuses async task dispatch, and a failure only logs without affecting the main service.
+// Before assembly, seed periodic report schedules (incident-reports §6, idempotent by name); when a
+// ReportRunner is injected, schedules with Kind=incident_report execute server-locally.
 func (ctx *ServiceContext) StartScheduler() *scheduler.Manager {
 	if ctx == nil || ctx.TaskScheduleModel == nil || ctx.Dispatcher == nil {
 		return nil
@@ -34,10 +34,10 @@ func (ctx *ServiceContext) StartScheduler() *scheduler.Manager {
 	if ctx.Scheduler != nil {
 		return ctx.Scheduler
 	}
-	// AUD-087：multiGame 模式下 task_runs 是 game 模型，live 在 schedule
-	// 所属 (gameID, env) 的 per-game 库——终态回查按作用域路由到 game 库。
-	// Router 为 nil（单库模式，默认 dev/CI）不注入：模型回退自身连接，
-	// task_runs 与调度定义同库，行为不变。
+	// AUD-087: in multiGame mode task_runs is a game model, living in the per-game DB of the
+	// schedule's (gameID, env) — terminal-state rechecks route to the game DB by scope.
+	// A nil Router (single-DB mode, default for dev/CI) is not injected: the model falls back to its own connection,
+	// where task_runs and schedule definitions share the same DB, so behavior is unchanged.
 	if ctx.Router != nil {
 		ctx.TaskScheduleModel.SetScopeResolver(routerScheduleScopes{r: ctx.Router})
 	}
@@ -52,9 +52,9 @@ func (ctx *ServiceContext) StartScheduler() *scheduler.Manager {
 	return mgr
 }
 
-// seedIncidentReportSchedules 播种周/月报调度（幂等；HasTable 守卫在
-// model 侧——multiGame 模式 meta 库无 task_schedules 表时静默跳过，报表
-// 调度为单库模式的已知边界，multiGame 部署手动建调度）。
+// seedIncidentReportSchedules seeds weekly/monthly report schedules (idempotent; the HasTable guard is on the
+// model side — in multiGame mode it silently skips when the meta DB has no task_schedules table; report
+// schedules are a known limitation of single-DB mode, and multiGame deployments create schedules manually).
 func (ctx *ServiceContext) seedIncidentReportSchedules() {
 	n, err := model.SeedIncidentReportSchedules(context.Background(), ctx.TaskScheduleModel,
 		func(cronExpr string) (time.Time, bool) {
@@ -73,10 +73,10 @@ func (ctx *ServiceContext) seedIncidentReportSchedules() {
 	}
 }
 
-// repairMissingNextTriggers 盘点收敛存量死行（active 且 next_triggered_at 为
-// NULL，ListDue 永远扫不出，AUD-088）。启动时运行一次，幂等；cron 非法的行
-// 逐条报出来留人工处置。svc 侧经 scheduler.ParseCron 注入 nextAfter（model
-// 不 import scheduler，防环，与 seedIncidentReportSchedules 同型）。
+// repairMissingNextTriggers inventories and converges existing dead rows (active with next_triggered_at
+// NULL, which ListDue never picks up, AUD-088). Runs once at startup, idempotent; rows with invalid cron
+// are reported one by one for manual handling. The svc side injects nextAfter via scheduler.ParseCron (the model
+// does not import scheduler, to avoid a cycle, same pattern as seedIncidentReportSchedules).
 func (ctx *ServiceContext) repairMissingNextTriggers() {
 	res, err := ctx.TaskScheduleModel.RepairMissingNextTrigger(context.Background(),
 		func(cronExpr string) (time.Time, bool) {
@@ -98,7 +98,7 @@ func (ctx *ServiceContext) repairMissingNextTriggers() {
 	}
 }
 
-// StopScheduler 停止调度循环（server 优雅退出时调用；可为 nil）。
+// StopScheduler stops the scheduling loop (called on graceful server shutdown; may be nil).
 func (ctx *ServiceContext) StopScheduler() {
 	if ctx == nil || ctx.Scheduler == nil {
 		return
@@ -107,8 +107,8 @@ func (ctx *ServiceContext) StopScheduler() {
 	slog.Default().Info("task scheduler stopped")
 }
 
-// dispatcherAdapter 把 *dispatch.Dispatcher 适配为 scheduler.Dispatcher
-// （调度触发统一走结构化 InvokeRequest 以携带 metadata）。
+// dispatcherAdapter adapts *dispatch.Dispatcher to scheduler.Dispatcher
+// (schedule triggers uniformly use structured InvokeRequest to carry metadata).
 type dispatcherAdapter struct {
 	d interface {
 		StartTaskRequest(ctx context.Context, req *sdkv1.InvokeRequest) (*sdkv1.StartTaskResponse, error)
@@ -119,10 +119,10 @@ func (a dispatcherAdapter) StartTask(ctx context.Context, req *sdkv1.InvokeReque
 	return a.d.StartTaskRequest(ctx, req)
 }
 
-// routerScheduleScopes 把 per-game 路由器适配为模型的 ScheduleScopeResolver
-// （与 cmd/server 的 routerTaskScopes 同型）。解析错误必须透传：终态回查的
-// 「查库失败」要与「记录不存在 / 未终态」可区分——静默吞错回退 meta 连接
-// 会令 multiGame 下回查恒判「不存在」，正是 AUD-087 修复的缺陷形态。
+// routerScheduleScopes adapts the per-game router to the model's ScheduleScopeResolver
+// (same pattern as cmd/server's routerTaskScopes). Resolution errors must propagate: a "DB lookup failure" in a
+// terminal-state recheck must be distinguishable from "record missing / not terminal" — silently swallowing the error and falling back to the meta connection
+// makes rechecks under multiGame always report "missing", exactly the defect shape fixed by AUD-087.
 type routerScheduleScopes struct {
 	r *router.Router
 }

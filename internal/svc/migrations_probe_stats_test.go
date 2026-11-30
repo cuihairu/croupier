@@ -1,8 +1,8 @@
 package svc
 
-// 0044：agent_metrics_history.probe_json 列（探测统计持久化，
-// agent-health-recovery-review.md §13.1）。回归用例复刻存量形态：
-// 手工 CREATE TABLE 只有旧列（无 probe_json）→ AddColumn 补齐；幂等；缺表跳过。
+// 0044: agent_metrics_history.probe_json column (probe stats persistence,
+// agent-health-recovery-review.md §13.1). The regression reproduces the legacy shape:
+// a manual CREATE TABLE with only old columns (no probe_json) -> AddColumn fills it in; idempotent; missing table skips.
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 func TestAgentMetricsProbeJSONMigration_LegacyTableShape(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m44.db"), &gorm.Config{})
 	require.NoError(t, err)
-	// 存量老库形态（过 0001 baseline 的表）：只有 cpu/memory/disks 三列。
+	// Legacy DB shape (table past the 0001 baseline): only the cpu/memory/disks columns.
 	require.NoError(t, db.Exec(`CREATE TABLE agent_metrics_history (
 		id integer primary key autoincrement,
 		created_at datetime,
@@ -35,13 +35,13 @@ func TestAgentMetricsProbeJSONMigration_LegacyTableShape(t *testing.T) {
 	require.NoError(t, migrateAgentMetricsProbeJSON(context.Background(), sqlDB))
 	require.True(t, db.Migrator().HasColumn(&reg.AgentMetricsHistory{}, "ProbeJSON"))
 
-	// 存量行原样保留（probe_json 留空——历史窗口无探测统计快照，不回填）。
+	// Legacy rows kept as-is (probe_json left empty -- historical windows have no probe stats snapshot, no backfill).
 	var rows int64
 	require.NoError(t, db.Raw(
 		`SELECT count(*) FROM agent_metrics_history WHERE probe_json IS NULL`).Scan(&rows).Error)
 	require.EqualValues(t, 1, rows, "legacy row keeps NULL probe_json")
 
-	// 幂等。
+	// Idempotent.
 	require.NoError(t, migrateAgentMetricsProbeJSON(context.Background(), sqlDB))
 }
 
@@ -54,16 +54,16 @@ func TestAgentMetricsProbeJSONMigration_MissingTableSkips(t *testing.T) {
 	require.False(t, db.Migrator().HasTable(&reg.AgentMetricsHistory{}))
 }
 
-// 模型侧配套（registry）：持久化与 DB 回读重建由 registry 包自测
-// （metrics_probe_test.go），此处只防迁移与模型列集漂移。
+// Model-side companion (registry): persistence and DB read-back rebuild are covered by the registry package's own tests
+// (metrics_probe_test.go); this test only guards against column-set drift between migration and model.
 func TestAgentMetricsProbeJSONMigration_RoundTripsThroughModelColumn(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m44round.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// 老库过迁移 → 模型（含 ProbeJSON）AutoMigrate 出的列集可直接读写。
+	// Legacy DB through the migration -> the column set produced by AutoMigrate from the model (including ProbeJSON) is directly readable and writable.
 	require.NoError(t, migrateAgentMetricsProbeJSON(context.Background(), sqlDB))
-	// dev/CI 形态：迁移加列 + AutoMigrate 新库 → 列集一致（ProbeJSON 模型字段）。
+	// dev/CI shape: migration adds the column + AutoMigrate on a fresh DB -> consistent column set (ProbeJSON model field).
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHistory{}))
 	entry := reg.AgentMetricsHistory{
 		AgentID:   "agent-round",

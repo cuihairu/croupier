@@ -12,10 +12,10 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// registerOutlets 布线告警出口链（plugin-mechanism §5.1）：站内出口链首恒
-// 注册（默认必有、零外发、不受降级影响）；herald 显式启用且凭证齐全时
-// 注册为外部主出口，否则注册 noop——零配置=零外发红线的真实注册项。
-// MetricsStore 缺失（裁剪部署）时不接线——出口只经 supervisor hook 触达。
+// registerOutlets wires the alert outlet chain (plugin-mechanism §5.1): the internal outlet is always
+// registered first (always present by default, zero outbound sends, unaffected by degradation); herald is
+// registered as the primary external outlet when explicitly enabled with complete credentials, otherwise noop is registered -- the actual registration item enforcing the zero-config = zero-outbound red line.
+// When MetricsStore is missing (trimmed deployment), no wiring occurs -- outlets are reached only via the supervisor hook.
 func registerOutlets(ctx *ServiceContext) {
 	if ctx.MetricsStore == nil {
 		return
@@ -56,10 +56,10 @@ func registerOutlets(ctx *ServiceContext) {
 	wireServerStatusGate(ctx)
 }
 
-// supervisorEventToOutlet 把新监管事件映射为统一信封：v1 闭集只消费
-// breaker_tripped（severity 恒 critical；其余类型出口零改动地忽略）。
-// event_id/dedup_key 携 agentId——seq 是 agent 本地游标、重启归零，跨
-// agent 不加前缀必撞。
+// supervisorEventToOutlet maps new supervisor events into the unified envelope: the v1 closed set consumes only
+// breaker_tripped (severity always critical; outlets ignore all other types without changes).
+// event_id/dedup_key carry agentId -- seq is an agent-local cursor reset on restart, so without a prefix
+// collisions across agents are inevitable.
 func supervisorEventToOutlet(m *outlet.Manager) func(ctx context.Context, agentID string, ev *opsv1.SupervisorEvent) {
 	return func(_ context.Context, agentID string, ev *opsv1.SupervisorEvent) {
 		if m == nil || ev == nil || ev.GetEvent() != "breaker_tripped" {

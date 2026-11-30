@@ -39,8 +39,8 @@ func TestResolveDriverAndDSN_AutoAndEnv(t *testing.T) {
 		{"explicit driver", config.Config{Database: config.DatabaseConfig{Driver: " MySQL ", DataSource: "d"}}, "mysql", "d"},
 	}
 
-	// CI 全局注入 DB_DRIVER/DATABASE_URL（env 优先于 config）；本用例测的是
-	// config 驱动的 auto 推断，必须清空 env 覆盖。
+	// CI globally injects DB_DRIVER/DATABASE_URL (env takes precedence over config); this test covers
+	// config-driven auto inference, so the env overrides must be cleared.
 	t.Setenv("DB_DRIVER", "")
 	t.Setenv("DATABASE_URL", "")
 
@@ -68,7 +68,7 @@ func TestOpenReadOnlyDatabase(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ro.db")
 	cfg := config.Config{Database: config.DatabaseConfig{Driver: "sqlite", DataSource: path}}
 
-	// 只读打开要求文件已存在，先正常创建一次
+	// Read-only open requires the file to exist, so create it once normally first
 	seedDB, err := openGorm("sqlite", path)
 	require.NoError(t, err)
 	seedSQL, _ := seedDB.DB()
@@ -81,7 +81,7 @@ func TestOpenReadOnlyDatabase(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = sqlDB.Close() }()
 
-	// 只读模式：写入应失败
+	// Read-only mode: writes should fail
 	require.Error(t, db.Exec("CREATE TABLE t_ro(v int)").Error)
 }
 
@@ -141,7 +141,7 @@ func TestCreateDatabases_Unreachable(t *testing.T) {
 }
 
 func TestDSNForDatabase_DefaultBranch(t *testing.T) {
-	// 未知驱动回退到 postgres DSN 处理
+	// Unknown drivers fall back to postgres DSN handling
 	dsn := DSNForDatabase("oracle", "postgres://h/meta?sslmode=disable", "game_x")
 	assert.Contains(t, dsn, "game_x")
 }
@@ -273,7 +273,7 @@ func TestGameDBMiddleware_UnknownGameForbidden(t *testing.T) {
 	require.NoError(t, svcCtx.DB.Create(role).Error)
 	require.NoError(t, svcCtx.AdminModel.AssignRole(context.Background(), admin.ID, role.ID))
 
-	// admin 角色跳过 scope 授权，但 game_envs 校验仍拦截未知 scope
+	// The admin role bypasses scope authorization, but game_envs validation still rejects unknown scopes
 	w := doScopedRequest(t, svcCtx, "ghost", "prod", admin.ID)
 	assert.Equal(t, http.StatusForbidden, w.Code)
 	assert.Contains(t, w.Body.String(), "invalid_game_scope")
@@ -289,7 +289,7 @@ func TestGameDBMiddleware_LastScopeFallback(t *testing.T) {
 	scope := &model.AdminGameEnvScope{AdminID: admin.ID, GameID: game.ID, Env: "prod"}
 	require.NoError(t, svcCtx.DB.Create(scope).Error)
 
-	// 持久化的 last scope
+	// Persisted last scope
 	require.NoError(t, svcCtx.DB.Model(admin).Updates(map[string]any{"last_game_id": "demo", "last_env": "prod"}).Error)
 	w := doScopedRequest(t, svcCtx, "", "", admin.ID)
 	require.Equal(t, http.StatusOK, w.Code)
@@ -300,7 +300,7 @@ func TestGameDBMiddleware_StaleLastScopeFallsBackToFirstAuthorized(t *testing.T)
 	svcCtx := newSvcTestContext(t)
 	game, admin := seedGameWithEnv(t, svcCtx, "demo", "prod")
 
-	// last scope 指向不存在的 env → 丢弃，回落到第一个授权 scope
+	// last scope points to a nonexistent env -> discard it and fall back to the first authorized scope
 	require.NoError(t, svcCtx.DB.Model(admin).Updates(map[string]any{"last_game_id": "demo", "last_env": "ghost"}).Error)
 	scope := &model.AdminGameEnvScope{AdminID: admin.ID, GameID: game.ID, Env: "prod"}
 	require.NoError(t, svcCtx.DB.Create(scope).Error)
@@ -314,7 +314,7 @@ func TestResolveFirstAuthorizedGame_AdminAndNonAdmin(t *testing.T) {
 	svcCtx := newSvcTestContext(t)
 	ctx := context.Background()
 
-	// admin 用户：取 game_envs 第一个绑定
+	// Admin user: take the first game_envs binding
 	game1, admin1 := seedGameWithEnv(t, svcCtx, "a-game", "prod")
 	seedGameWithEnv(t, svcCtx, "b-game", "prod")
 	role := &model.Role{Name: "super_admin"}
@@ -325,7 +325,7 @@ func TestResolveFirstAuthorizedGame_AdminAndNonAdmin(t *testing.T) {
 	assert.Equal(t, "a-game", gotGame)
 	assert.Equal(t, "prod", gotEnv)
 
-	// 非管理员：取第一个 admin_game_env_scopes（按 ID 排序）
+	// Non-admin: take the first admin_game_env_scopes (ordered by ID)
 	_, admin2 := seedGameWithEnv(t, svcCtx, "c-game", "dev")
 	scope2 := &model.AdminGameEnvScope{AdminID: admin2.ID, GameID: game1.ID, Env: "staging"}
 	require.NoError(t, svcCtx.DB.Create(scope2).Error)
@@ -334,7 +334,7 @@ func TestResolveFirstAuthorizedGame_AdminAndNonAdmin(t *testing.T) {
 	assert.Equal(t, "a-game", gotGame2)
 	assert.Equal(t, "staging", gotEnv2)
 
-	// 无任何 scope
+	// No scopes at all
 	_, admin3 := seedGameWithEnv(t, svcCtx, "d-game", "prod")
 	gotGame3, gotEnv3 := resolveFirstAuthorizedGame(ctx, svcCtx, admin3.ID)
 	assert.Equal(t, "", gotGame3)
@@ -346,27 +346,27 @@ func TestAuthorizeScope_Direct(t *testing.T) {
 	ctx := context.Background()
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	// nil 模型 → legacy 跳过
+	// nil model -> legacy skip
 	legacy := &ServiceContext{}
 	assert.NoError(t, authorizeScope(ctx, legacy, c, "g", "e"))
 
-	// 无 adminID → 跳过
+	// No adminID -> skip
 	assert.NoError(t, authorizeScope(ctx, svcCtx, c, "g", "e"))
 
 	game, admin := seedGameWithEnv(t, svcCtx, "demo", "prod")
 	c.Set("adminID", admin.ID)
 
-	// 游戏不存在
+	// Game does not exist
 	err := authorizeScope(ctx, svcCtx, c, "ghost", "prod")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "game not found")
 
-	// 无授权 scope
+	// No authorized scope
 	err = authorizeScope(ctx, svcCtx, c, "demo", "prod")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not authorized")
 
-	// 有匹配 scope（大小写与空格不敏感）
+	// Matching scope exists (case- and whitespace-insensitive)
 	sc := &model.AdminGameEnvScope{AdminID: admin.ID, GameID: game.ID, Env: "PROD"}
 	require.NoError(t, svcCtx.DB.Create(sc).Error)
 	assert.NoError(t, authorizeScope(ctx, svcCtx, c, "demo", " prod "))
@@ -376,7 +376,7 @@ func TestValidateGameScope_Direct(t *testing.T) {
 	svcCtx := newSvcTestContext(t)
 	ctx := context.Background()
 
-	// 无 GameModel → legacy 跳过
+	// No GameModel -> legacy skip
 	assert.NoError(t, validateGameScope(ctx, &ServiceContext{}, "g", "e"))
 
 	seedGameWithEnv(t, svcCtx, "demo", "prod")
@@ -398,13 +398,13 @@ func TestGetAdminIDFromGinContext(t *testing.T) {
 // --- service_context.go ---
 
 func TestAuthMiddleware_Handle(t *testing.T) {
-	// InitGlobalSecret 是 sync.Once；同进程其他测试可能已用不同 secret
-	// 初始化过，显式重键并在测试结束后恢复。
+	// InitGlobalSecret is sync.Once; other tests in the same process may have
+	// initialized it with a different secret, so rekey explicitly and restore after the test.
 	defer jwtutil.ResetGlobalSecretForTesting("test-secret-for-svc")()
 	svcCtx := newSvcTestContext(t)
-	// AUD-010：中间件要求账号在库（删除/不存在即拒绝）。此前的「valid token」
-	// 用不存在的 adminID 42/43，靠 RecordNotFound 被误放行的漏洞才通过；现种入
-	// 真实账号，token 版本 0 与初始版本一致。
+	// AUD-010: the middleware requires the account to exist in the DB (deleted/missing is rejected). The old "valid token"
+	// cases used nonexistent adminIDs 42/43 and only passed because of the RecordNotFound false-allow bug; seed
+	// real accounts now, with token version 0 matching the initial version.
 	for _, a := range []*model.Admin{
 		{Model: gorm.Model{ID: 42}, Username: "alice", Status: 1},
 		{Model: gorm.Model{ID: 43}, Username: "bob", Status: 1},
@@ -427,8 +427,8 @@ func TestAuthMiddleware_Handle(t *testing.T) {
 		r.GET("/any", handler)
 		r.GET("/healthz", handler)
 		r.GET("/api/v1/auth/login", handler)
-		// AUD-044 用例需要一条 SSE 形态路径，证明 query token 在 SSE 路由上
-		// 同样不被接受（全部端点一律 Authorization header）。
+		// The AUD-044 case needs an SSE-shaped route to prove query tokens are also
+		// rejected on SSE routes (all endpoints require the Authorization header).
 		r.GET("/api/v1/messages/stream", handler)
 		return r
 	}
@@ -481,7 +481,7 @@ func TestAuthMiddleware_Handle(t *testing.T) {
 		assert.Contains(t, w.Body.String(), "alice")
 	})
 
-	// AUD-044：query token 通道整体移除（含 SSE 路径）——令牌不再经 URL 传递。
+	// AUD-044: the query token channel is removed entirely (including SSE routes) — tokens are no longer passed via URL.
 	t.Run("query token rejected (header only)", func(t *testing.T) {
 		token, err := jwtutil.Sign("test-secret-for-svc", "bob", nil, 43, 0, time.Now())
 		require.NoError(t, err)
@@ -510,7 +510,7 @@ func TestAuthenticate_InvalidToken(t *testing.T) {
 	jwtutil.InitGlobalSecret("test-secret-for-svc")
 	m := NewAuthMiddlewareImpl(nil)
 
-	// 使用错误 secret 签发的 token 应被拒绝
+	// Tokens signed with the wrong secret should be rejected
 	token, err := jwtutil.Sign("wrong-secret", "eve", nil, 1, 0, time.Now())
 	require.NoError(t, err)
 	_, _, _, err = m.authenticate(context.Background(), token)
@@ -583,7 +583,7 @@ func TestInitObjectStore(t *testing.T) {
 		store, err := initObjectStore(ctx, config.StorageConfig{
 			Driver:       "file",
 			BaseDir:      filepath.Join(dir, "uploads"),
-			SignedURLTTL: "not-a-duration", // 非法 TTL 被忽略
+			SignedURLTTL: "not-a-duration", // invalid TTL is ignored
 		})
 		require.NoError(t, err)
 		require.NotNil(t, store)
@@ -636,7 +636,7 @@ func TestSeedBootstrapExtensionCatalog(t *testing.T) {
 	require.NoError(t, svcCtx.DB.Where("extension_id = ?", "ext-1").Find(&releases).Error)
 	assert.Len(t, releases, 2)
 
-	// 二次执行覆盖 update 分支
+	// A second run covers the update branch
 	catalog["items"] = []map[string]any{{"extensionId": "ext-1", "name": "Ext Renamed"}}
 	raw2, _ := json.Marshal(catalog)
 	require.NoError(t, os.WriteFile(filepath.Join(extDir, "catalog.json"), raw2, 0o644))
@@ -649,14 +649,14 @@ func TestSeedBootstrapExtensionCatalog_NoFileAndBadData(t *testing.T) {
 	svcCtx := newSvcTestContext(t)
 	svcCtx.Config = config.Config{BootstrapData: config.BootstrapDataConfig{BaseDir: t.TempDir()}}
 
-	// 目录无 catalog.json → 直接成功
+	// No catalog.json in the directory -> immediate success
 	require.NoError(t, seedBootstrapExtensionCatalog(svcCtx))
 
 	// nil ctx / nil DB
 	require.NoError(t, seedBootstrapExtensionCatalog(nil))
 	require.NoError(t, seedBootstrapExtensionCatalog(&ServiceContext{}))
 
-	// 非法 JSON
+	// Invalid JSON
 	dir := t.TempDir()
 	extDir := filepath.Join(dir, "extensions")
 	require.NoError(t, os.MkdirAll(extDir, 0o755))
@@ -680,7 +680,7 @@ func TestSeedBootstrapGames_Defaults(t *testing.T) {
 	require.NoError(t, svcCtx.DB.Find(&bindings).Error)
 	require.NotEmpty(t, bindings)
 
-	// 已有游戏时直接返回
+	// Return early when games already exist
 	require.NoError(t, seedBootstrapGames(svcCtx))
 	require.NoError(t, svcCtx.DB.Find(&games).Error)
 	assert.Len(t, games, len(games))
@@ -693,16 +693,16 @@ func TestSeedBootstrapGames_NilGuard(t *testing.T) {
 
 func TestDBHealth_WithDB(t *testing.T) {
 	svcCtx := newSvcTestContext(t)
-	// 注意：DBHealth.Check 固定查询 ID=1，且对 "admin not found"（非 sql.ErrNoRows）
-	// 会误判为连接失败（轻微 bug，见报告），先插入 ID=1 的管理员
+	// Note: DBHealth.Check always queries ID=1 and misclassifies "admin not found" (not sql.ErrNoRows)
+	// as a connection failure (minor bug, see report), so insert the ID=1 admin first
 	require.NoError(t, svcCtx.DB.Create(&model.Admin{Username: "health-admin", Status: 1}).Error)
 
 	h := NewDBHealth(svcCtx)
 	require.NoError(t, h.Ping())
 
 	var nilHealth *DBHealth
-	// 注意：Check 对 nil 接收者未做守卫（h.svcCtx 直接解引用会 panic，见报告），
-	// 因此此处不调用 nilHealth.Check/Ping。
+	// Note: Check has no nil-receiver guard (h.svcCtx is dereferenced directly and will panic, see report),
+	// so nilHealth.Check/Ping is not called here.
 	_ = nilHealth
 
 	broken := NewDBHealth(&ServiceContext{})

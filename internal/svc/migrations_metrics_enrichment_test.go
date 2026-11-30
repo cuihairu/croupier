@@ -1,9 +1,9 @@
 package svc
 
-// 0051：agent_metrics_history.networks/processes/ports 列 + agent_metrics_hourly
-// 建表（OPS-010 节点资源指标持久化）。回归用例复刻存量形态：手工 CREATE
-// TABLE 只有旧列（无三面 JSON）→ AddColumn 补齐 + 建聚合表；幂等；缺表跳过
-// （fanout 重放到无指标表的库不报错、不建空壳）。
+// 0051: agent_metrics_history.networks/processes/ports columns + agent_metrics_hourly
+// table creation (OPS-010 node resource metrics persistence). The regression reproduces the legacy shape: a manual CREATE
+// TABLE with only old columns (no three JSON faces) -> AddColumn fills them in + the aggregate table is created; idempotent; missing table skips
+// (fanout replay against a DB without metrics tables neither errors nor creates empty shells).
 
 import (
 	"context"
@@ -19,8 +19,8 @@ import (
 func TestAgentMetricsEnrichmentMigration_LegacyTableShape(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m51.db"), &gorm.Config{})
 	require.NoError(t, err)
-	// 存量老库形态（过 0044 前的表）：cpu/memory/disks/probe_json 列，
-	// 无 networks/processes/ports 三面。
+	// Legacy DB shape (table before 0044): cpu/memory/disks/probe_json columns,
+	// with no networks/processes/ports three faces.
 	require.NoError(t, db.Exec(`CREATE TABLE agent_metrics_history (
 		id integer primary key autoincrement,
 		created_at datetime,
@@ -40,14 +40,14 @@ func TestAgentMetricsEnrichmentMigration_LegacyTableShape(t *testing.T) {
 	require.True(t, db.Migrator().HasColumn(&reg.AgentMetricsHistory{}, "PortsJSON"))
 	require.True(t, db.Migrator().HasTable(&reg.AgentMetricsHourly{}))
 
-	// 存量行原样保留（三面留空——历史窗口无该数据，不回填）。
+	// Legacy rows kept as-is (all three faces left empty -- historical windows have no such data, no backfill).
 	var rows int64
 	require.NoError(t, db.Raw(
 		`SELECT count(*) FROM agent_metrics_history WHERE networks_json IS NULL
 		 AND processes_json IS NULL AND ports_json IS NULL`).Scan(&rows).Error)
 	require.EqualValues(t, 1, rows, "legacy row keeps NULL on all three faces")
 
-	// 幂等。
+	// Idempotent.
 	require.NoError(t, migrateAgentMetricsHistoryEnrichment(context.Background(), sqlDB))
 }
 
@@ -61,14 +61,14 @@ func TestAgentMetricsEnrichmentMigration_MissingTableSkips(t *testing.T) {
 	require.False(t, db.Migrator().HasTable(&reg.AgentMetricsHourly{}), "no empty shell table")
 }
 
-// 模型侧配套（registry）：持久化与 DB 回读重建由 registry 包自测
-// （metrics_hourly_test.go + getFromDB 重建），此处只防迁移与模型列集漂移。
+// Model-side companion (registry): persistence and DB read-back rebuild are covered by the registry package's own tests
+// (metrics_hourly_test.go + getFromDB rebuild); this test only guards against column-set drift between migration and model.
 func TestAgentMetricsEnrichmentMigration_RoundTripsThroughModelColumns(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m51round.db"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// 老库过迁移 → 模型（含三面）AutoMigrate 出的列集可直接读写。
+	// Legacy DB through the migration -> the column set produced by AutoMigrate from the model (including all three faces) is directly readable and writable.
 	require.NoError(t, migrateAgentMetricsHistoryEnrichment(context.Background(), sqlDB))
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHistory{}, &reg.AgentMetricsHourly{}))
 	entry := reg.AgentMetricsHistory{

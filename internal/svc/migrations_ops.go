@@ -10,12 +10,12 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// gameSoftDeleteResidueCleanupMigration 为 0039：games 删除路径改硬删
-// （Unscoped）之后，把 0024/0026 同族的存量软删游戏行物理清除。
-// games.game_id 与 games.alias_name 是含软删行的物理唯一索引，墓碑行占住
-// 索引位会导致同名游戏重建直接 duplicate-key 500（线上实证：删除
-// e2e_walkthrough_tmp 后重建报 idx_games_game_id 冲突）。纯 DELETE，
-// 不动表结构，幂等；缺表/缺列跳过。
+// gameSoftDeleteResidueCleanupMigration is 0039: after the games deletion path switched to hard
+// delete (Unscoped), physically purge the existing soft-deleted game rows of the 0024/0026 family.
+// games.game_id and games.alias_name are physical unique indexes that include soft-deleted rows; tombstone rows
+// occupying index slots make recreation of a same-named game fail with a duplicate-key 500 (proven in production: after deleting
+// e2e_walkthrough_tmp, recreation reported an idx_games_game_id conflict). Pure DELETE,
+// no schema changes, idempotent; skip when the table/column is missing.
 func gameSoftDeleteResidueCleanupMigration() *goose.Migration {
 	return goose.NewGoMigration(39,
 		&goose.GoFunc{RunDB: migrateGameSoftDeleteResidue},
@@ -23,7 +23,7 @@ func gameSoftDeleteResidueCleanupMigration() *goose.Migration {
 	)
 }
 
-// migrateGameSoftDeleteResidue 是 0039 的迁移体（抽出便于直测）。
+// migrateGameSoftDeleteResidue is the 0039 migration body (extracted for direct testing).
 func migrateGameSoftDeleteResidue(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -41,12 +41,12 @@ func migrateGameSoftDeleteResidue(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// incidentTablesMigration 为 0040：事故报表体系批 1（docs/design/
-// incident-reports.md）——incident_categories + incidents 建表（HasTable
-// 检查后 CreateTable，0019/0038 新表模式，无存量约束名漂移）+ bugs 加
-// category_id/subcategory 两列（HasColumn+AddColumn，0025 加列模式）+
-// 播种默认七行类别（未分类兜底 + 六类职能域，按 slug 幂等缺行才插，
-// 已有行不回改）。
+// incidentTablesMigration is 0040: incident report system batch 1 (docs/design/
+// incident-reports.md) — create incident_categories + incidents tables (HasTable
+// check then CreateTable, the 0019/0038 new-table pattern, no legacy constraint-name drift) + add
+// category_id/subcategory columns to bugs (HasColumn+AddColumn, the 0025 add-column pattern) +
+// seed the default seven category rows (uncategorized fallback + six functional domains, idempotent by slug, insert only when missing;
+// existing rows are not rewritten).
 func incidentTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(40,
 		&goose.GoFunc{RunDB: migrateIncidentTables},
@@ -54,7 +54,7 @@ func incidentTablesMigration() *goose.Migration {
 	)
 }
 
-// migrateIncidentTables 是 0040 的迁移体（抽出便于直测）。
+// migrateIncidentTables is the 0040 migration body (extracted for direct testing).
 func migrateIncidentTables(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -71,7 +71,7 @@ func migrateIncidentTables(ctx context.Context, sqlDB *sql.DB) error {
 			return fmt.Errorf("migrate: 0040 create incidents: %w", err)
 		}
 	}
-	// bugs 缺表的库（multiGame fanout 重放到 game 库）整段跳过：不建空壳
+	// Databases missing the bugs table (multiGame fanout replay onto game databases) skip this whole section: no empty shell
 	if m.HasTable(&model.Bug{}) {
 		for _, col := range []string{"CategoryID", "Subcategory"} {
 			if !m.HasColumn(&model.Bug{}, col) {
@@ -87,13 +87,13 @@ func migrateIncidentTables(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// reportDistributionMigration 为 0041：事故报表体系批 4（docs/design/
-// incident-reports.md §2.4/§2.5）——incident_reports + external_tokens 建
-// 表（HasTable 检查后 CreateTable，新表无存量约束名漂移）+ messages 加
-// level/source/ref_type/ref_id/scope 五列（HasColumn+AddColumn，0025 模
-// 式；level 历史行回填 info）+ task_schedules 加 kind 列（回填 function，
-// 存量行全是 function 形态）。调度行播种不在迁移内：Manager 支持 kind
-// 路由（批 4c）之前落行会被误派发到占位 function_id 进 dead_letter。
+// reportDistributionMigration is 0041: incident report system batch 4 (docs/design/
+// incident-reports.md §2.4/§2.5) — create incident_reports + external_tokens
+// tables (HasTable check then CreateTable; new tables have no legacy constraint-name drift) + add the
+// level/source/ref_type/ref_id/scope columns to messages (HasColumn+AddColumn, 0025
+// pattern; legacy level rows backfilled to info) + add the kind column to task_schedules (backfilled to function,
+// all existing rows are of the function shape). Schedule row seeding stays out of the migration: before the Manager supports kind
+// routing (batch 4c), inserted rows would be mis-dispatched to the placeholder function_id and land in dead_letter.
 func reportDistributionMigration() *goose.Migration {
 	return goose.NewGoMigration(41,
 		&goose.GoFunc{RunDB: migrateReportDistribution},
@@ -101,7 +101,7 @@ func reportDistributionMigration() *goose.Migration {
 	)
 }
 
-// migrateReportDistribution 是 0041 的迁移体（抽出便于直测）。
+// migrateReportDistribution is the 0041 migration body (extracted for direct testing).
 func migrateReportDistribution(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -118,7 +118,7 @@ func migrateReportDistribution(ctx context.Context, sqlDB *sql.DB) error {
 			return fmt.Errorf("migrate: 0041 create external_tokens: %w", err)
 		}
 	}
-	// 缺表的库（multiGame fanout 重放到 game 库）整段跳过：不建空壳
+	// Databases missing the table (multiGame fanout replay onto game databases) skip this whole section: no empty shell
 	if m.HasTable(&model.Message{}) {
 		for _, col := range []string{"Level", "Source", "RefType", "RefID", "Scope"} {
 			if !m.HasColumn(&model.Message{}, col) {
@@ -127,7 +127,7 @@ func migrateReportDistribution(ctx context.Context, sqlDB *sql.DB) error {
 				}
 			}
 		}
-		// level 回填：ADD COLUMN 的 default 只保证新行，存量行跨驱动保险
+		// level backfill: the ADD COLUMN default only covers new rows; this UPDATE is the cross-driver safety net for existing rows
 		if err := db.WithContext(ctx).Exec(
 			"UPDATE messages SET level = ? WHERE level IS NULL OR level = ''",
 			model.MessageLevelInfo,
@@ -151,11 +151,11 @@ func migrateReportDistribution(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// externalTokenScopeColumnsMigration 为 0066：外部 incident token 绑定
-// game/env 允许面（AUD-036）——external_tokens 加 game_allowlist/env_allowlist
-// 两列（JSON 数组）。存量行两列 NULL = 不限，行为与现状一致（向后兼容）；
-// AddColumn 补列模式（0025/0043/0053）；缺表跳过（fanout 重放到无该表的
-// 库不报错、不建空壳）。
+// externalTokenScopeColumnsMigration is 0066: bind external incident tokens to a
+// game/env allow surface (AUD-036) — add game_allowlist/env_allowlist
+// columns to external_tokens (JSON arrays). NULL in both columns on existing rows = unrestricted, matching current behavior (backward compatible);
+// the AddColumn add-column pattern (0025/0043/0053); missing-table skip (fanout replay onto databases without the
+// table neither errors nor creates empty shells).
 func externalTokenScopeColumnsMigration() *goose.Migration {
 	return goose.NewGoMigration(66,
 		&goose.GoFunc{RunDB: migrateExternalTokenScopeColumns},
@@ -163,14 +163,14 @@ func externalTokenScopeColumnsMigration() *goose.Migration {
 	)
 }
 
-// migrateExternalTokenScopeColumns 是 0066 的迁移体（抽出便于直测）。
+// migrateExternalTokenScopeColumns is the 0066 migration body (extracted for direct testing).
 func migrateExternalTokenScopeColumns(ctx context.Context, sqlDB *sql.DB) error {
 	_ = ctx
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
 		return err
 	}
-	// 缺表的库（multiGame fanout 重放到 game 库）整段跳过：不建空壳
+	// Databases missing the table (multiGame fanout replay onto game databases) skip this whole section: no empty shell
 	if !db.Migrator().HasTable(&model.ExternalToken{}) {
 		return nil
 	}
@@ -197,8 +197,8 @@ func migrateProvisionRunsTable(ctx context.Context, sqlDB *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	// 新表 CreateTable：索引随建表一次建出，无存量约束名漂移（0023 教训）。
-	// 缺表跳过（fanout 重放到无该特性的库不报错、不建空壳）。
+	// New-table CreateTable: indexes are created in one pass with the table, no legacy constraint-name drift (0023 lesson).
+	// Missing-table skip (fanout replay onto databases without this feature neither errors nor creates empty shells).
 	if !db.Migrator().HasTable(&model.ProvisionRun{}) {
 		if err := db.Migrator().CreateTable(&model.ProvisionRun{}); err != nil {
 			return fmt.Errorf("migrate: 0052 create provision_runs: %w", err)
@@ -209,8 +209,8 @@ func migrateProvisionRunsTable(ctx context.Context, sqlDB *sql.DB) error {
 
 // provisionRunDestroyProtectionMigration adds the OPS-002 data-disk guard
 // column to provision_runs: destroy_protected=true rejects automatic destroy.
-// AddColumn 补列模式（0025/0043/0044/0049/0051）；缺表跳过（fanout 重放到
-// 无该表的库不报错、不建空壳）；存量行默认 false=未护栏，行为与现状一致。
+// AddColumn add-column pattern (0025/0043/0044/0049/0051); missing-table skip (fanout replay onto
+// databases without the table neither errors nor creates empty shells); existing rows default to false = ungated, matching current behavior.
 func provisionRunDestroyProtectionMigration() *goose.Migration {
 	return goose.NewGoMigration(53,
 		&goose.GoFunc{RunDB: migrateProvisionRunDestroyProtection},
@@ -223,7 +223,7 @@ func migrateProvisionRunDestroyProtection(ctx context.Context, sqlDB *sql.DB) er
 	if err != nil {
 		return err
 	}
-	// 供给特性不在此库（fanout 重放到无该表的库）：不报错、不建空壳。
+	// The provisioning feature is not in this database (fanout replay onto databases without the table): no error, no empty shell.
 	if !db.Migrator().HasTable(&model.ProvisionRun{}) {
 		return nil
 	}
@@ -238,8 +238,8 @@ func migrateProvisionRunDestroyProtection(ctx context.Context, sqlDB *sql.DB) er
 
 // provisionRunDestroyApprovalMigration adds the OPS-003 destroy-approval link
 // column to provision_runs: destroy_approval_id links the workflow-mode destroy
-// ticket. AddColumn 补列模式（0025/0043/0044/0049/0051）；缺表跳过（fanout
-// 重放到无该表的库不报错、不建空壳）；存量行空=未申请销毁审批，行为与现状一致。
+// ticket. AddColumn add-column pattern (0025/0043/0044/0049/0051); missing-table skip (fanout
+// replay onto databases without the table neither errors nor creates empty shells); empty on existing rows = no destroy approval requested, matching current behavior.
 func provisionRunDestroyApprovalMigration() *goose.Migration {
 	return goose.NewGoMigration(54,
 		&goose.GoFunc{RunDB: migrateProvisionRunDestroyApproval},
@@ -249,8 +249,8 @@ func provisionRunDestroyApprovalMigration() *goose.Migration {
 
 // provisionRunCloudInitExtraMigration adds the non-sensitive cloud-init extra
 // snapshot column so ticket-mode runs can resume with the submitted fragment.
-// AddColumn 补列模式（0025/0053/0054）；缺表跳过（fanout 重放到无该特性的库
-// 不报错、不建空壳）；存量行空=未提供，行为与现状一致。
+// AddColumn add-column pattern (0025/0053/0054); missing-table skip (fanout replay onto databases without this feature
+// neither errors nor creates empty shells); empty on existing rows = not provided, matching current behavior.
 func provisionRunCloudInitExtraMigration() *goose.Migration {
 	return goose.NewGoMigration(59,
 		&goose.GoFunc{RunDB: migrateProvisionRunCloudInitExtra},
@@ -263,7 +263,7 @@ func migrateProvisionRunDestroyApproval(ctx context.Context, sqlDB *sql.DB) erro
 	if err != nil {
 		return err
 	}
-	// 供给特性不在此库（fanout 重放到无该表的库）：不报错、不建空壳。
+	// The provisioning feature is not in this database (fanout replay onto databases without the table): no error, no empty shell.
 	if !db.Migrator().HasTable(&model.ProvisionRun{}) {
 		return nil
 	}
@@ -294,10 +294,10 @@ func migrateProvisionRunCloudInitExtra(ctx context.Context, sqlDB *sql.DB) error
 }
 
 // backupScopeColumnsMigration adds game/env/source ownership columns to backups
-// (OPS-008). 游戏库备份（ops/backups）归属经 capture 所见数据源登记；平台级
-// 备份（meta DB）三列空。AddColumn 补列模式（0025/0053/0054/0059）；缺表跳过
-// （fanout 重放到无该表的库不报错、不建空壳）；存量行三列空=平台级备份，
-// 行为与现状一致。复合索引经 HasIndex 守卫后 CreateIndex。
+// (OPS-008). Game-database backups (ops/backups) are attributed via the data source seen by capture; platform-level
+// backups (meta DB) leave the three columns empty. AddColumn add-column pattern (0025/0053/0054/0059); missing-table skip
+// (fanout replay onto databases without the table neither errors nor creates empty shells); empty three columns on existing rows = platform-level backup,
+// matching current behavior. The composite index is created via CreateIndex after a HasIndex guard.
 func backupScopeColumnsMigration() *goose.Migration {
 	return goose.NewGoMigration(60,
 		&goose.GoFunc{RunDB: migrateBackupScopeColumns},
@@ -339,9 +339,9 @@ func migrateBackupScopeColumns(ctx context.Context, sqlDB *sql.DB) error {
 }
 
 // deployTablesMigration creates the OPS-004 deploy_packages + deployments tables
-// (包仓库 + 发版单 + 目标分批快照). 新表 CreateTable：索引随建表一次建出，无
-// 存量约束名漂移（0023 教训）。缺表跳过（fanout 重放到无该特性的库不报错、
-// 不建空壳）。
+// (package repo + release orders + per-batch target snapshot). New-table CreateTable: indexes are created in one pass with the table, no
+// legacy constraint-name drift (0023 lesson). Missing-table skip (fanout replay onto databases without this feature neither errors
+// nor creates empty shells).
 func deployTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(55,
 		&goose.GoFunc{RunDB: migrateDeployTables},
@@ -433,8 +433,8 @@ func migrateCostBudgetTables(ctx context.Context, sqlDB *sql.DB) error {
 }
 
 // runbookTablesMigration creates the OPS-009 runbooks + runbook_runs tables
-// (参数化步骤序列引用 OPS-004 部署 / OPS-006 批处理能力). 新表 CreateTable：
-// 索引随建表一次建出，无存量约束名漂移问题（0019 announcements 先例）。
+// (parameterized step sequences referencing the OPS-004 deploy / OPS-006 batch capabilities). New-table CreateTable:
+// indexes are created in one pass with the table, no legacy constraint-name drift (0019 announcements precedent).
 func runbookTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(62,
 		&goose.GoFunc{RunDB: migrateRunbookTables},
@@ -462,10 +462,10 @@ func migrateRunbookTables(ctx context.Context, sqlDB *sql.DB) error {
 
 // powerRequestTablesMigration creates the OPS power management tables:
 // power_requests (approval-gated request header with state machine) +
-// power_request_targets (per-machine outcome rows). 新表 CreateTable：
-// 索引随建表一次建出，无存量约束名漂移问题（0019 announcements 先例）。
-// 缺表跳过（fanout 重放到无该特性的库不报错、不建空壳）——本表与
-// provision_runs 同族属可选特性，直建即可（无存量库携带该表）。
+// power_request_targets (per-machine outcome rows). New-table CreateTable:
+// indexes are created in one pass with the table, no legacy constraint-name drift (0019 announcements precedent).
+// Missing-table skip (fanout replay onto databases without this feature neither errors nor creates empty shells) — these tables belong to
+// the same optional-feature family as provision_runs, so creating directly is fine (no existing database carries them).
 func powerRequestTablesMigration() *goose.Migration {
 	return goose.NewGoMigration(64,
 		&goose.GoFunc{RunDB: migratePowerRequestTables},
@@ -493,11 +493,11 @@ func migratePowerRequestTables(ctx context.Context, sqlDB *sql.DB) error {
 }
 
 // powerRequestTargetStatusMigration adds power_request_targets.status (PWR-003):
-// the per-machine progress marker driving crash recovery. AddColumn 补列模式
-// （0025/0053/0054/0059/0060）；缺表跳过（fanout 重放到无该表的库不报错、不
-// 建空壳）。存量行全写于动作完成后（0064 时代只在整批后落库），回填 done；
-// 列默认 'done' 使 AddColumn 对既有行即得 done，回填 UPDATE 是跨驱动保险
-// （0041 messages.level 先例——旧 MySQL 语义下 ADD COLUMN default 只保新行）。
+// the per-machine progress marker driving crash recovery. AddColumn add-column pattern
+// (0025/0053/0054/0059/0060); missing-table skip (fanout replay onto databases without the table neither errors nor
+// creates empty shells). Existing rows were all written after actions completed (in the 0064 era rows landed only after the whole batch), so backfill done;
+// the column default 'done' makes AddColumn yield done for existing rows immediately, and the backfill UPDATE is the cross-driver safety net
+// (0041 messages.level precedent — under legacy MySQL semantics the ADD COLUMN default only covers new rows).
 func powerRequestTargetStatusMigration() *goose.Migration {
 	return goose.NewGoMigration(65,
 		&goose.GoFunc{RunDB: migratePowerRequestTargetStatus},
@@ -529,10 +529,10 @@ func migratePowerRequestTargetStatus(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// adminRefreshTokenTableMigration 为 0067：admin_refresh_tokens 表（AUD-052
-// 刷新令牌轮换的持久状态——reuse detection 需要服务端已兑换/已吊销记录，
-// 纯 JWT 无状态方案做不到）。新表 CreateTable：索引随建表一次建出，无存量
-// 约束名漂移（0023 教训，0052/0064 先例）；重复运行幂等（HasTable 先查）。
+// adminRefreshTokenTableMigration is 0067: the admin_refresh_tokens table (durable state for AUD-052
+// refresh token rotation — reuse detection needs server-side redeemed/revoked records,
+// which a stateless pure-JWT scheme cannot provide). New-table CreateTable: indexes are created in one pass with the table, no legacy
+// constraint-name drift (0023 lesson, 0052/0064 precedent); re-runs are idempotent (HasTable checked first).
 func adminRefreshTokenTableMigration() *goose.Migration {
 	return goose.NewGoMigration(67,
 		&goose.GoFunc{RunDB: migrateAdminRefreshTokenTable},
@@ -545,7 +545,7 @@ func migrateAdminRefreshTokenTable(ctx context.Context, sqlDB *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	// 新表 CreateTable：索引随建表一次建出，无存量约束名漂移（0023 教训）。
+	// New-table CreateTable: indexes are created in one pass with the table, no legacy constraint-name drift (0023 lesson).
 	if !db.Migrator().HasTable(&model.AdminRefreshToken{}) {
 		if err := db.Migrator().CreateTable(&model.AdminRefreshToken{}); err != nil {
 			return fmt.Errorf("migrate: 0067 create admin_refresh_tokens: %w", err)
@@ -554,10 +554,10 @@ func migrateAdminRefreshTokenTable(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// backupIdempotencyKeyMigration 为 0068：backups.idempotency_key 列 + 唯一
-// 索引（AUD-053 备份创建幂等键）。加列 0025/0066 模式；列是指针列——不带键
-// 的行存 NULL，多行 NULL 三方言均不冲突；唯一索引兜同键并发双写（后到方
-// 冲突回落到已存在行）；缺表跳过（fanout 重放到无该表的库不报错、不建空壳）。
+// backupIdempotencyKeyMigration is 0068: the backups.idempotency_key column + unique
+// index (AUD-053 backup-creation idempotency key). Add-column 0025/0066 pattern; the column is a pointer column — rows
+// without a key store NULL, and multiple NULLs do not conflict on any of the three dialects; the unique index catches concurrent double writes with the same key (the
+// later writer falls back to the existing row on conflict); missing-table skip (fanout replay onto databases without the table neither errors nor creates empty shells).
 func backupIdempotencyKeyMigration() *goose.Migration {
 	return goose.NewGoMigration(68,
 		&goose.GoFunc{RunDB: migrateBackupIdempotencyKey},
@@ -587,11 +587,11 @@ func migrateBackupIdempotencyKey(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// migrateBusinessOperationCredentials 为 0069：business_operation_credentials
-// 表（GAME-009 批准协议 D2，高风险业务操作的游戏侧执行凭据）。新建表无存量
-// 数据、无存量约束名漂移（0028/0030 同模式），HasTable 检查后 CreateTable，
-// 索引随建表一次建出；重复运行幂等；缺表跳过（fanout 重放到无该表的库不报错、
-// 不建空壳）。
+// migrateBusinessOperationCredentials is 0069: the business_operation_credentials
+// table (GAME-009 approval protocol D2, game-side execution credentials for high-risk business operations). New tables have no legacy
+// data and no legacy constraint-name drift (same pattern as 0028/0030); CreateTable after a HasTable check,
+// indexes created in one pass with the table; re-runs are idempotent; missing-table skip (fanout replay onto databases without the table neither errors
+// nor creates empty shells).
 func migrateBusinessOperationCredentials(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -613,12 +613,12 @@ func businessOperationCredentialsTableMigration() *goose.Migration {
 	)
 }
 
-// migrateBusinessOperationCredentialPayloadColumn 为 0070：
-// business_operation_credentials.request_payload JSON 列（GAME-009 批准协议
-// D4 自动重试的参数快照：同 operationId 同快照重放）。加列 0025 模式——
-// HasTable 检查 + HasColumn → AddColumn，幂等；缺表跳过（fanout 重放到
-// 无该表的库不报错、不建空壳）；存量行 NULL = 无快照，不自动重试（诚实留空，
-// 只有 0070 之后登记的凭据才带快照）。
+// migrateBusinessOperationCredentialPayloadColumn is 0070:
+// the business_operation_credentials.request_payload JSON column (GAME-009 approval protocol
+// D4 parameter snapshot for auto-retry: replay with the same operationId and the same snapshot). Add-column 0025 pattern —
+// HasTable check + HasColumn → AddColumn, idempotent; missing-table skip (fanout replay onto
+// databases without the table neither errors nor creates empty shells); NULL on existing rows = no snapshot, no auto-retry (left honestly empty,
+// only credentials registered after 0070 carry a snapshot).
 func migrateBusinessOperationCredentialPayloadColumn(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {

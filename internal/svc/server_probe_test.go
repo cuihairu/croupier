@@ -1,7 +1,7 @@
 package svc
 
-// server 本机探针装配测试：空段不装配、重名报错、窗口/明细经上行桥到达
-// 入站回调（视角=server）、手动诊断按名取探针与周期探测共用状态机。
+// Server-local probe wiring tests: empty sections are not wired, duplicate names are rejected,
+// window/detail events reach the inbound callback via the upstream bridge (viewpoint = server), and on-demand diagnostics share the state machine with periodic probing.
 
 import (
 	"context"
@@ -26,7 +26,7 @@ func serverProbeTargets() []healthprobe.TargetConfig {
 	}
 }
 
-// eventRecorder 收入站回调的事件（并发安全）。
+// eventRecorder collects events from the inbound callback (concurrency-safe).
 type eventRecorder struct {
 	mu     sync.Mutex
 	events []*opsv1.AlertEvent
@@ -56,7 +56,7 @@ func (r *eventRecorder) kinds() []string {
 	return out
 }
 
-// 空目标集不装配：nil 返回，ServiceContext 端据此报「探测面未配置」。
+// Empty target set is not wired: nil return, and ServiceContext reports "probe surface not configured" based on it.
 func TestServerProbeManager_EmptyTargetsNil(t *testing.T) {
 	m, err := NewServerProbeManager(nil, nil, 0, nil)
 	require.NoError(t, err)
@@ -65,7 +65,7 @@ func TestServerProbeManager_EmptyTargetsNil(t *testing.T) {
 	assert.False(t, ok, "nil manager must not panic")
 }
 
-// 重名目标整体报错（agent 同口径：重名让窗口事件串台）。
+// Duplicate target names reject the whole set (same rule as the agent: duplicates let window events bleed across targets).
 func TestServerProbeManager_DuplicateTargetRejected(t *testing.T) {
 	m, err := NewServerProbeManager([]healthprobe.TargetConfig{
 		{Name: "dup", Category: healthprobe.TargetCategoryGame, Type: healthprobe.TargetTypeTCP, Address: "127.0.0.1:1"},
@@ -75,8 +75,8 @@ func TestServerProbeManager_DuplicateTargetRejected(t *testing.T) {
 	assert.Nil(t, m)
 }
 
-// 一次失败探测（failThreshold=1）产生 probe.window（开窗）与 probe.detail
-// （失败明细即时）；事件视角=server、目标与语义随包。
+// A single failed probe (failThreshold=1) produces probe.window (window opens) and probe.detail
+// (failure detail immediately); the event viewpoint = server, target and semantics travel with the packet.
 func TestServerProbeManager_WindowAndDetailEventsRouted(t *testing.T) {
 	rec := &eventRecorder{}
 	m, err := NewServerProbeManager(serverProbeTargets()[:1], rec.send, 0, nil)
@@ -109,7 +109,7 @@ func TestServerProbeManager_WindowAndDetailEventsRouted(t *testing.T) {
 	assert.Equal(t, healthprobe.TargetCategoryGame, win.GetTargetCategory())
 }
 
-// 未知目标 ok=false；目标清单顺序同配置声明。
+// Unknown target: ok=false; the target list order matches the config declaration order.
 func TestServerProbeManager_ProbeOnceByNameUnknown(t *testing.T) {
 	rec := &eventRecorder{}
 	m, err := NewServerProbeManager(serverProbeTargets(), rec.send, 0, nil)
@@ -120,14 +120,14 @@ func TestServerProbeManager_ProbeOnceByNameUnknown(t *testing.T) {
 	assert.Equal(t, []string{"server-db", "platform-api"}, m.Targets())
 }
 
-// Start 对 nil 接收者安全。
+// Start is safe on a nil receiver.
 func TestServerProbeManager_StartNilSafe(t *testing.T) {
 	var m *ServerProbeManager
 	m.Start(context.Background())
 }
 
-// Statuses 透出配置期静态标注面（类型/适配器名/协议期望声明，§5.5.3）：
-// 读现状不注入新事实，声明位逐目标按配置带出。
+// Statuses exposes the configuration-time static annotation surface (type/adapter name/protocol expectation declarations, §5.5.3):
+// it reads the current state without injecting new facts; the declaration bit is carried per target from the config.
 func TestServerProbeManager_StatusesCarryProtocolAnnotations(t *testing.T) {
 	targets := serverProbeTargets()
 	targets[0].ProtocolExpected = true

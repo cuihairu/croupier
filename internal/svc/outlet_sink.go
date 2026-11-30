@@ -10,15 +10,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// messageSink 把 outlet.StationNotice 落 messages 表（站内出口链首的
-// 持久化面；outlet 包只依赖 MessageSink 接口，不反向依赖 model）。
+// messageSink persists an outlet.StationNotice into the messages table (the persistence
+// surface at the head of the in-station outlet chain; the outlet package depends only on the MessageSink interface, never back on model).
 type messageSink struct {
 	db *gorm.DB
 }
 
-// Create implements outlet.MessageSink. 按 (recipient, ref_type, ref_id)
-// upsert（incident-reports §6 重推幂等的站内侧）：同键已存在则刷新标题/
-// 正文并按级别只升不降（info→warn→critical），不新建行。
+// Create implements outlet.MessageSink. Upserts by (recipient, ref_type, ref_id)
+// (the in-station side of incident-reports §6 repush idempotency): when the same key exists the title/
+// content is refreshed and the level only ever rises (info→warn→critical), no new row.
 func (s messageSink) Create(ctx context.Context, n outlet.StationNotice) error {
 	scopeJSON, err := json.Marshal(n.Scope)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s messageSink) Create(ctx context.Context, n outlet.StationNotice) error {
 	})
 }
 
-// noticeLevelRank 通知级别序（只升不降的升级判定）。
+// noticeLevelRank orders notice levels (the upgrade decision behind only-ever-rises).
 func noticeLevelRank(level string) int {
 	switch level {
 	case model.MessageLevelCritical:

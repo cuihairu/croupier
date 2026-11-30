@@ -11,8 +11,8 @@ import (
 	reg "github.com/cuihairu/croupier/internal/platform/registry"
 )
 
-// provisionDBStore 适配 model.ProvisionRunModel 到 provision.RunStore。
-// 敏感字段（BootstrapToken）绝不下库——runToModel 只落非敏感快照。
+// provisionDBStore adapts model.ProvisionRunModel to provision.RunStore.
+// Sensitive fields (BootstrapToken) are never persisted - runToModel only stores a non-sensitive snapshot.
 type provisionDBStore struct{ m *model.ProvisionRunModel }
 
 func newProvisionDBStore(m *model.ProvisionRunModel) *provisionDBStore {
@@ -33,9 +33,9 @@ func (s *provisionDBStore) CompareAndSwapState(ctx context.Context, id, from, to
 		return false, nil, err
 	}
 	if !ok {
-		// 并发已把 state 改走（或行已被并发删除）：如实回读当前行——调用方
-		// 失败分支读 current.State 报稳定冲突（AUD-027，此前丢弃导致 nil
-		// deref panic）。行已删时 current 为 nil，调用方须安全处理。
+		// Concurrency moved the state (or deleted the row): read back the current row faithfully - the caller's
+		// failure branch reads current.State to report a stable conflict (AUD-027; previously discarding it caused a nil
+		// deref panic). If the row was deleted, current is nil and the caller must handle that safely.
 		if row == nil {
 			return false, nil, nil
 		}
@@ -144,8 +144,8 @@ func runFromModel(row *model.ProvisionRun) *provision.Run {
 	return r
 }
 
-// provisionApprovalGate 适配 approvals.Store 到 provision.ApprovalGate。
-// 审批记录以 Metadata 关联供给运行 id，批准状态经 Store.Get 读取。
+// provisionApprovalGate adapts approvals.Store to provision.ApprovalGate.
+// Approval records link the provision run id via Metadata; approved state is read through Store.Get.
 type provisionApprovalGate struct{ store approvals.Store }
 
 func newProvisionApprovalGate(store approvals.Store) *provisionApprovalGate {
@@ -168,7 +168,7 @@ func (g *provisionApprovalGate) CreateApproval(ctx context.Context, req *provisi
 	return a.ID, nil
 }
 
-// CreateDestroyApproval 创建销毁申请单的审批记录（关联 runID），返回 approval id。
+// CreateDestroyApproval creates the approval record for a destruction request (linked to runID) and returns the approval id.
 func (g *provisionApprovalGate) CreateDestroyApproval(ctx context.Context, run *provision.Run) (string, error) {
 	a, err := g.store.Create(&approvals.Approval{
 		FunctionID: "ops.provision.destroy",
@@ -193,9 +193,9 @@ func (g *provisionApprovalGate) Approved(ctx context.Context, approvalID string)
 	return a.State == "approved", nil
 }
 
-// provisionAgentRegistry 适配 reg.Store 到 provision.AgentRegistry：轮询在线
-// agent 会话，按供给标签（ProvisionLabelKey=runID）匹配——agent 的 AgentID
-// 由 agent 自身决定，实例 id 不作为等待判定。
+// provisionAgentRegistry adapts reg.Store to provision.AgentRegistry: polls online
+// agent sessions, matching by the provision label (ProvisionLabelKey=runID) - the agent's AgentID
+// is decided by the agent itself; the instance id is not part of the wait decision.
 type provisionAgentRegistry struct{ store *reg.Store }
 
 func newProvisionAgentRegistry(store *reg.Store) *provisionAgentRegistry {
@@ -208,9 +208,9 @@ func (g *provisionAgentRegistry) WaitRegistered(ctx context.Context, labelKey, l
 	defer ticker.Stop()
 	for {
 		var ids []string
-		// AgentsUnsafe 契约要求持 Mu().RLock——供给等待期间 agent 注册/心跳
-		// 在写锁下改这张 map，无锁迭代并发写会直接 fatal（concurrent map
-		// iteration and map write）。
+		// The AgentsUnsafe contract requires holding Mu().RLock - during a provision wait, agent registration/heartbeats
+		// modify this map under the write lock; iterating without the lock while a write occurs is fatal (concurrent map
+		// iteration and map write).
 		g.store.Mu().RLock()
 		for id, s := range g.store.AgentsUnsafe() {
 			if s.Labels != nil && s.Labels[labelKey] == labelValue {
@@ -222,7 +222,7 @@ func (g *provisionAgentRegistry) WaitRegistered(ctx context.Context, labelKey, l
 			return ids, nil
 		}
 		if time.Now().After(deadline) {
-			return nil, nil // 超时：无注册（调用方判失败）
+			return nil, nil // timeout: no registration (caller decides failure)
 		}
 		select {
 		case <-ctx.Done():

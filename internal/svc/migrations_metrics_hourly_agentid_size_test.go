@@ -1,8 +1,8 @@
 package svc
 
-// 0063：已执行过 0061 的存量库上，agent_metrics_hourly 重新收敛——
-// agent_id 回填 VARCHAR(64) + 去重 + 唯一索引。编辑 0061 就地不会在已升级
-// 实例重跑，须新增版本迁移覆盖（幂等；缺表跳过；fanout 重放安全）。
+// 0063: on existing databases that already ran 0061, agent_metrics_hourly is converged again —
+// backfill agent_id as VARCHAR(64) + deduplicate + add a unique index. Editing 0061 in place will not rerun on already-upgraded
+// instances, so a new numbered migration is required (idempotent; skips missing tables; safe on fanout replay).
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_AlreadyConvergedIdempotent(t *te
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
-	// 复刻已执行过 0061 的存量形态：表存在且已带唯一索引。
+	// Replicate the existing shape that already ran 0061: table present with the unique index in place.
 	require.True(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 
 	hour := time.Now().UTC().Truncate(time.Hour)
@@ -30,7 +30,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_AlreadyConvergedIdempotent(t *te
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// 首次运行 0063：不报错，唯一索引保留，行不丢。
+	// First run of 0063: no error, the unique index is kept, and no rows are lost.
 	require.NoError(t, migrateAgentMetricsHourlyAgentIDSize(context.Background(), sqlDB))
 	var rows []reg.AgentMetricsHourly
 	require.NoError(t, db.Find(&rows).Error)
@@ -38,7 +38,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_AlreadyConvergedIdempotent(t *te
 	require.True(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	require.False(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "idx_agent_hour"))
 
-	// 幂等：再跑一次仍不报错。
+	// Idempotency: a second run is still error-free.
 	require.NoError(t, migrateAgentMetricsHourlyAgentIDSize(context.Background(), sqlDB))
 }
 
@@ -46,7 +46,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_CollapsesDuplicates(t *testing.T
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63dup.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
-	// 去掉唯一索引复刻存量（0051 建表 + 旧 0061 前形态）以插入重复行。
+	// Drop the unique index to replicate the legacy shape (created by 0051 + pre-0061 form) so duplicates can be inserted.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
 		require.NoError(t, db.Migrator().DropIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	}
@@ -78,9 +78,9 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_MissingTableSkips(t *testing.T) 
 	require.NoError(t, migrateAgentMetricsHourlyAgentIDSize(context.Background(), sqlDB))
 }
 
-// 0063 审核发现：注册入口未限制 agent_id 长度时，严格库（PostgreSQL）上
-// 既有超 64 字节的 agent_id 会让缩窄 ALTER 报错并阻止启动。迁移必须不
-// 因存量超长行而失败，且超长行保留（注册入口限长后不再新增）。
+// 0063 review finding: when the registration entry point does not limit agent_id length, on strict databases (PostgreSQL)
+// existing agent_id values over 64 bytes make the narrowing ALTER fail and block startup. The migration must not
+// fail because of legacy overlong rows, and those rows must be preserved (no new ones are added once the registration entry point enforces the limit).
 func TestAgentMetricsHourlyAgentIDSizeMigration_OverlongExistingRowsSurvive(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63long.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_OverlongExistingRowsSurvive(t *t
 
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// 迁移不得因存量超长 agent_id 报错。
+	// The migration must not error because of a legacy overlong agent_id.
 	require.NoError(t, migrateAgentMetricsHourlyAgentIDSize(context.Background(), sqlDB))
 
 	var rows []reg.AgentMetricsHourly
@@ -101,15 +101,15 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_OverlongExistingRowsSurvive(t *t
 	require.Equal(t, longID, rows[0].AgentID, "超长 agent_id 行必须保留")
 }
 
-// 0063 审核发现（SQLite）：AlterColumn 重建表会删除原有唯一索引，去重和重建
-// 索引在独立事务中执行——期间崩溃或建索引失败会使已有实例的小时聚合失去唯一
-// 约束，并发写入可产生重复数据。修复后整个收敛在单事务内：任一步失败整体回滚，
-// 原有索引与数据不变。
+// 0063 review finding (SQLite): AlterColumn rebuilds the table and drops the existing unique index, while deduplication and index rebuild
+// run in separate transactions — a crash or index-creation failure in between leaves existing instances' hourly aggregates without a unique
+// constraint, and concurrent writes can produce duplicates. The fix puts the whole convergence in one transaction: any step failing rolls everything back,
+// leaving the original index and data unchanged.
 func TestAgentMetricsHourlyAgentIDSizeMigration_CrashAfterDedupeRollsBack(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63crash.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
-	// 复刻存量形态：去掉唯一索引，换上旧非唯一索引，写入重复行。
+	// Replicate the legacy shape: drop the unique index, install the old non-unique index, and insert duplicate rows.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
 		require.NoError(t, db.Migrator().DropIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	}
@@ -122,7 +122,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_CrashAfterDedupeRollsBack(t *tes
 	require.NoError(t, db.Create(&reg.AgentMetricsHourly{AgentID: "a1", HourStart: hour, SampleCount: 1}).Error)
 	require.NoError(t, db.Create(&reg.AgentMetricsHourly{AgentID: "a1", HourStart: hour, SampleCount: 2}).Error)
 
-	// 注入「表已重建、唯一索引已丢、建索引前崩溃」窗口。
+	// Inject the "table rebuilt, unique index dropped, crash before index creation" window.
 	agentMetricsHourlyConvergeAfterDedupe = func() error { return errors.New("simulated crash after dedupe") }
 	t.Cleanup(func() { agentMetricsHourlyConvergeAfterDedupe = nil })
 
@@ -132,7 +132,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_CrashAfterDedupeRollsBack(t *tes
 	require.Error(t, err)
 	_ = sqlDB
 
-	// 整体回滚：原有非唯一索引仍在、唯一索引未被创建、重复行未丢失。
+	// Full rollback: the original non-unique index remains, no unique index was created, and duplicate rows are intact.
 	require.True(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "idx_agent_hour"), "崩溃后必须回滚，保留原 idx_agent_hour")
 	require.False(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"), "崩溃后不得留下半成品 uidx_agent_hour")
 	var rows []reg.AgentMetricsHourly
@@ -140,17 +140,17 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_CrashAfterDedupeRollsBack(t *tes
 	require.Len(t, rows, 2, "崩溃后重复行必须保留（去重未提交）")
 }
 
-// 0063 新增审核发现（MySQL/PostgreSQL DDL 隐式提交）：单事务声明「整体回滚」
-// 只对 SQLite 成立；MySQL/PostgreSQL 的 ALTER/CREATE/DROP INDEX 会隐式提交。
-// 修复后按「先建 uidx_agent_hour，再删 idx_agent_hour」顺序执行：任一时刻
-// (agent_id, hour_start) 上都有索引；若唯一索引创建失败，旧索引仍保留。
-// 本测试用 SQLite 验证最终收敛形态：idx_agent_hour 已删、uidx_agent_hour 存在。
+// Additional 0063 review finding (implicit DDL commits on MySQL/PostgreSQL): the "full rollback" claim of a single transaction
+// only holds on SQLite; ALTER/CREATE/DROP INDEX implicitly commit on MySQL/PostgreSQL.
+// The fix executes in the order "create uidx_agent_hour first, then drop idx_agent_hour": at every moment
+// (agent_id, hour_start) is covered by an index; if unique-index creation fails, the old index remains.
+// This test uses SQLite to verify the final converged shape: idx_agent_hour dropped, uidx_agent_hour present.
 func TestAgentMetricsHourlyAgentIDSizeMigration_IndexOrderRemovesLegacyOnlyAfterUniqueExists(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m63order.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
 
-	// 复刻存量形态：去掉唯一索引，换上旧非唯一索引。
+	// Replicate the legacy shape: drop the unique index and install the old non-unique index.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
 		require.NoError(t, db.Migrator().DropIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	}
@@ -166,7 +166,7 @@ func TestAgentMetricsHourlyAgentIDSizeMigration_IndexOrderRemovesLegacyOnlyAfter
 	require.NoError(t, err)
 	require.NoError(t, migrateAgentMetricsHourlyAgentIDSize(context.Background(), sqlDB))
 
-	// 收敛完成后必须只剩唯一索引，旧非唯一索引已删除。
+	// After convergence only the unique index may remain; the old non-unique index must be deleted.
 	require.True(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"),
 		"收敛后唯一索引必须存在")
 	require.False(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "idx_agent_hour"),

@@ -1,10 +1,10 @@
 package svc
 
-// server 本机探针装配（agent-health-recovery-review §4.2/§4.3，R3 server 侧
-// 内核装配）：探测「只有 server 视角才是运维真值」的目标——server 自身依赖
-//（server 库/内部 API）与只有 server 能访问的第三方平台 API。实现层与三
-// agent 共用 core/healthprobe（零第二套），实例层独立装配；窗口/明细事件经
-// 上行桥组包后回调入站（与 agent 上行同一条 Alert 生命周期，视角标注=server）。
+// server local probe assembly (agent-health-recovery-review §4.2/§4.3, R3 server-side
+// kernel assembly): probes targets where "only the server perspective is the ops ground truth" — the server's own
+// dependencies (server database/internal API) and third-party platform APIs only the server can reach. The implementation layer is shared with the
+// agents via core/healthprobe (zero second implementation); instances are assembled independently; window/detail events are
+// packaged by the uplink bridge and delivered back via callback (the same Alert lifecycle as agent uplinks, perspective tag=server).
 
 import (
 	"context"
@@ -19,41 +19,41 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ProbeEventSend server 本机探针事件入站回调（生产=ControlService 的探测
-// 事件入口：诊断环 + 窗口→Alert 生命周期；测试注入）。本机消费无重传通道，
-// 失败语义只记日志，故无错误返回。
+// ProbeEventSend is the server local probe event inbound callback (production=ControlService's probe
+// event entry: diagnosis loop + window→Alert lifecycle; injected in tests). Local consumption has no retransmission channel,
+// failure semantics only log, hence no error return.
 type ProbeEventSend func(ctx context.Context, ev *opsv1.AlertEvent)
 
-// ServerProbeAgentID server 视角常量（真值在 core/report：上行桥组包侧与
-// server 入站回退共用）。
+// ServerProbeAgentID is the server perspective constant (ground truth in core/report: shared by the
+// uplink bridge packaging side and the server inbound fallback).
 const ServerProbeAgentID = report.ServerProbeAgentID
 
-// ServerProbeManager server 本机探针面：多目标探针 + 上行桥。空目标集不
-// 装配（nil 返回），与现状行为零差异。
+// ServerProbeManager is the server local probe surface: multi-target probes + uplink bridge. An empty target set is
+// not assembled (nil return), zero behavior difference from the status quo.
 type ServerProbeManager struct {
 	manager          *healthprobe.Manager
 	uplinks          map[string]*report.ProbeUplink
 	order            []string
 	semByTarget      map[string]string
 	categoryByTarget map[string]string
-	// typeByTarget/protocolByTarget 目标类型与游戏协议适配器名（配置期静态
-	// 声明，随 Statuses 带出——消费方不必解析 last_reason 文本即可区分协议
-	// 探测与网络/存储探测，§5.5.3 协议四态的标注面）。
+	// typeByTarget/protocolByTarget are the target type and game protocol adapter names (statically
+	// declared at config time, carried out with Statuses — consumers can distinguish protocol
+	// probes from network/storage probes without parsing last_reason text; the §5.5.3 four-state labeling surface).
 	typeByTarget     map[string]string
 	protocolByTarget map[string]string
-	// expectedByTarget 目标协议期望声明（§5.5.3 reachable-unverified 触发位）：
-	// 纯配置事实，随 Statuses 带出让面板标「可达≠可用 / 未接入协议探测」。
+	// expectedByTarget holds the target protocol expectation declarations (§5.5.3 reachable-unverified trigger bit):
+	// pure config facts, carried out with Statuses so the panel can mark "reachable ≠ available / protocol probing not wired in".
 	expectedByTarget map[string]bool
-	// phaseMu 守 phaseByTarget：routeResult 由探针 goroutine 并发回调，与
-	// Statuses 读侧并发；agent 侧同语义在 ProbeUplink.lastPhase。
+	// phaseMu guards phaseByTarget: routeResult is called back concurrently by probe goroutines,
+	// concurrent with the Statuses read side; the same semantics on the agent side live in ProbeUplink.lastPhase.
 	phaseMu       sync.Mutex
 	phaseByTarget map[string]string
 	logger        *slog.Logger
 }
 
-// NewServerProbeManager 装配 server 本机探针面。目标非法（重名/类型未知/
-// db Checker 未注册驱动）整体报错——配置配错时启动失败，与 agent 探针面
-// 同口径（观测面配错静默不探比报错危险）。目标集为空返回 (nil, nil)。
+// NewServerProbeManager assembles the server local probe surface. Invalid targets (duplicate names/unknown types/
+// db Checker driver not registered) fail the whole call — a misconfigured probe surface fails startup, same policy
+// as the agent probe surface (a misconfigured observability surface probing silently is more dangerous than erroring). An empty target set returns (nil, nil).
 func NewServerProbeManager(cfgs []healthprobe.TargetConfig, send ProbeEventSend, maxDetailsPerWindow int, logger *slog.Logger) (*ServerProbeManager, error) {
 	if len(cfgs) == 0 {
 		return nil, nil
@@ -65,9 +65,9 @@ func NewServerProbeManager(cfgs []healthprobe.TargetConfig, send ProbeEventSend,
 		send = func(context.Context, *opsv1.AlertEvent) {}
 	}
 
-	// 上行桥的 send 收的是 proto 序列化正文（与 agent 经 wire 上行同构），
-	// 此处解包后走本机回调——组包与消费两侧与 agent 路径完全同构，无第二套。
-	// 解包失败只吞（记日志会刷屏，组包侧同进程不可能产出坏包）。
+	// The uplink bridge's send receives a proto-serialized body (isomorphic to agent uplinks over the wire);
+	// here it is unwrapped and dispatched to the local callback — both the packaging and consumption sides are fully isomorphic to the agent path, no second implementation.
+	// Unwrap failures are swallowed (logging would spam; the packaging side in the same process cannot produce a bad packet).
 	wrappedSend := func(ctx context.Context, body []byte) error {
 		ev := &opsv1.AlertEvent{}
 		if err := proto.Unmarshal(body, ev); err != nil {
@@ -123,20 +123,20 @@ func NewServerProbeManager(cfgs []healthprobe.TargetConfig, send ProbeEventSend,
 	return m, nil
 }
 
-// routeWindow 窗口事件分流到目标上行桥（manager 给的是共享回调）。
+// routeWindow routes window events to the target uplink bridge (the manager hands us a shared callback).
 func (m *ServerProbeManager) routeWindow(ev healthprobe.WindowEvent) {
 	if up, ok := m.uplinks[ev.Window.Target]; ok {
 		up.OnWindow(ev)
 	}
 }
 
-// routeResult 单次结果分流：失败明细即时（不对称上报 §13.1）。
+// routeResult routes a single result: failure details immediately (asymmetric reporting §13.1).
 func (m *ServerProbeManager) routeResult(res healthprobe.Result) {
 	if up, ok := m.uplinks[res.Target]; ok {
 		up.OnResult(res)
 	}
-	// 失败阶段标记留存（与 ProbeUplink.lastPhase 同语义）：只在失败时写，
-	// 成功不覆盖——口径是「最近一次失败的阶段」，与 lastReason 一致。
+	// Failure phase markers are retained (same semantics as ProbeUplink.lastPhase): written only on failure,
+	// success does not overwrite — the rule is "the phase of the most recent failure", consistent with lastReason.
 	if !res.OK {
 		m.phaseMu.Lock()
 		m.phaseByTarget[res.Target] = res.Details["phase"]
@@ -144,7 +144,7 @@ func (m *ServerProbeManager) routeResult(res healthprobe.Result) {
 	}
 }
 
-// Targets 已装配的目标名（顺序同配置声明）。
+// Targets returns the assembled target names (in config declaration order).
 func (m *ServerProbeManager) Targets() []string {
 	if m == nil {
 		return nil
@@ -152,7 +152,7 @@ func (m *ServerProbeManager) Targets() []string {
 	return append([]string(nil), m.order...)
 }
 
-// ServerProbeStatus 单目标当前状态快照（ops 汇总页消费面）。
+// ServerProbeStatus is the current state snapshot of a single target (consumed by the ops summary page).
 type ServerProbeStatus struct {
 	Target     string
 	Semantics  string
@@ -161,18 +161,18 @@ type ServerProbeStatus struct {
 	WindowOpen bool
 	DurationMS int64
 	LastReason string
-	// ProbeType/Protocol 目标类型与游戏协议适配器名；Phase 最近一次失败的
-	// 阶段标记（协议 Detailing 出口，无 phase 的 checker 为空）。三者构成
-	// §5.5.3「协议四态」的标注面：不可达 / 握手失败 / 已验证。
+	// ProbeType/Protocol are the target type and game protocol adapter names; Phase is the
+	// phase marker of the most recent failure (the protocol Detailing outlet, empty for checkers without a phase). Together the three form
+	// the §5.5.3 "protocol four-state" labeling surface: unreachable / handshake failed / verified.
 	ProbeType string
 	Protocol  string
 	Phase     string
-	// ProtocolExpected 目标声明了协议期望（reachable-unverified 触发位）。
+	// ProtocolExpected reports whether the target declared a protocol expectation (reachable-unverified trigger bit).
 	ProtocolExpected bool
 }
 
-// Statuses 全部 server 目标的当前状态快照（读侧不探测——呈现现状不注入
-// 新事实，与 agent 侧「读 probe_stats 快照」同口径）。
+// Statuses returns current state snapshots for all server targets (the read side does not probe — it presents
+// the current state without injecting new facts, the same policy as the agent side's "read the probe_stats snapshot").
 func (m *ServerProbeManager) Statuses() []ServerProbeStatus {
 	if m == nil || m.manager == nil {
 		return nil
@@ -203,8 +203,8 @@ func (m *ServerProbeManager) Statuses() []ServerProbeStatus {
 	return out
 }
 
-// Start 启动全部探针（阻塞至 ctx 取消）。间隔走本地配置声明（probe.policy
-// 采样策略只作用于 agent 侧采样面——server 探的是自身依赖，无下发语义）。
+// Start starts all probes (blocks until ctx is cancelled). Intervals follow the local config declaration (probe.policy
+// sampling strategy only applies to the agent-side sampling surface — the server probes its own dependencies, nothing to dispatch).
 func (m *ServerProbeManager) Start(ctx context.Context) {
 	if m == nil || m.manager == nil {
 		return
@@ -212,9 +212,9 @@ func (m *ServerProbeManager) Start(ctx context.Context) {
 	m.manager.Start(ctx)
 }
 
-// ProbeOnceByName 手动诊断（§4.2）：对已配置目标即时探一次并返回结果。
-// 目标未配置返回 ok=false（404 语义由 API 层落）。探测结果同样过窗口状态
-// 机与上行桥——手动诊断与周期探测共用一份事实。
+// ProbeOnceByName runs a manual diagnosis (§4.2): probes a configured target once immediately and returns the result.
+// An unconfigured target returns ok=false (the 404 semantics live in the API layer). The probe result also goes through the window state
+// machine and the uplink bridge — manual diagnosis and periodic probing share one source of truth.
 func (m *ServerProbeManager) ProbeOnceByName(target string) (healthprobe.Result, bool) {
 	if m == nil || m.manager == nil {
 		return healthprobe.Result{}, false

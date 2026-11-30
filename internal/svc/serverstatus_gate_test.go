@@ -1,7 +1,7 @@
-// 维护状态 gate 装配层覆盖（server-status-provider 设计 §5）：
-// config→serverstatus.Options 逐项映射（tokenEnv 解析、matchBy 回落、
-// 超时/路径/字段映射透传）、三分支接线（抑制整链静默 / 未知标注照报）、
-// 旁路语义（enabled=false 与未注册 provider 不挂 gate）。
+// Maintenance-status gate wiring coverage (server-status-provider design §5):
+// config→serverstatus.Options field-by-field mapping (tokenEnv resolution, matchBy fallback,
+// timeout/path/field mapping passthrough), three-branch wiring (suppress = whole-chain silence / unknown = annotated delivery),
+// and bypass semantics (enabled=false and unregistered providers skip the gate).
 package svc
 
 import (
@@ -16,9 +16,9 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/serverstatus"
 )
 
-// fakeStatusProvider 记录装配得到的 Options，状态与错误可编程。calls 用
-// atomic：GetServerStatus 在 Dispatch 的异步 goroutine 里被调（-race 下
-// 主 goroutine 直读 int 即 DATA RACE）。
+// fakeStatusProvider records the wired Options; status and error are programmable. calls uses
+// an atomic: GetServerStatus is invoked in Dispatch's async goroutine (a direct int read by the
+// main goroutine under -race is a DATA RACE).
 type fakeStatusProvider struct {
 	status serverstatus.ServerStatus
 	err    error
@@ -78,7 +78,7 @@ func agentEnvelope() outlet.AlertEvent {
 
 func TestWireServerStatusGateNilSafe(t *testing.T) {
 	wireServerStatusGate(nil)
-	wireServerStatusGate(&ServiceContext{}) // OutletManager 未布线
+	wireServerStatusGate(&ServiceContext{}) // OutletManager not wired
 }
 
 func TestInstallServerStatusGateMapsOptions(t *testing.T) {
@@ -96,7 +96,7 @@ func TestInstallServerStatusGateMapsOptions(t *testing.T) {
 		t.Fatalf("opts = %+v", got)
 	}
 
-	// InMaintenance → 整链静默：出口零投递，provider 恰好回源一次。
+	// InMaintenance -> whole-chain silence: zero outlet deliveries, exactly one provider fetch.
 	ch := make(chan outlet.AlertEvent, 4)
 	m.Register(&captureOutlet{out: ch})
 	m.Dispatch(agentEnvelope())
@@ -110,7 +110,7 @@ func TestInstallServerStatusGateMapsOptions(t *testing.T) {
 	}
 }
 
-// matchBy 非 agentId：v1 事件 scope 只带 agentId，回落 agentId（不静默忽略配置）。
+// matchBy other than agentId: v1 event scope only carries agentId, so fall back to agentId (without silently ignoring the configuration).
 func TestInstallServerStatusGateMatchByHostFallsBack(t *testing.T) {
 	fake := &fakeStatusProvider{}
 	registerFakeProvider(t, fake)
@@ -121,7 +121,7 @@ func TestInstallServerStatusGateMatchByHostFallsBack(t *testing.T) {
 	}
 }
 
-// 未知状态（provider 错误）→ 照报 + 信封标注 source_unknown（fail-open）。
+// Unknown status (provider error) -> deliver + annotate the envelope with source_unknown (fail-open).
 func TestInstallServerStatusGateUnknownAnnotatesEnvelope(t *testing.T) {
 	fake := &fakeStatusProvider{
 		err: fmt.Errorf("%w: atlas http 503", serverstatus.ErrProviderUnavailable),
@@ -147,7 +147,7 @@ func TestInstallServerStatusGateUnknownAnnotatesEnvelope(t *testing.T) {
 	}
 }
 
-// 旁路：enabled=false 与未注册 provider 都不挂 gate，事件直投零标注。
+// Bypass: enabled=false and unregistered providers both skip the gate, delivering events directly with no annotation.
 func TestInstallServerStatusGateBypassed(t *testing.T) {
 	for name, cfg := range map[string]config.Config{
 		"disabled": {ServerStatus: config.ServerStatusConfig{Enabled: false, Provider: "test-fake"}},

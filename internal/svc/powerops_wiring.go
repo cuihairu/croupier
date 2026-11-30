@@ -20,9 +20,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// poweropsApprovalGate 适配 approvals.Store 到 powerops.ApprovalGate（provisionApprovalGate
-// 同构）：审批记录 FunctionID=ops.power.<action>，Mode=powerops，Metadata 携带
-// 请求 id/动作/目标数/风险词（批准范围快照在请求行里，元数据只是展示与追溯）。
+// poweropsApprovalGate adapts approvals.Store to powerops.ApprovalGate (structurally the same as provisionApprovalGate):
+// approval records have FunctionID=ops.power.<action>, Mode=powerops, and Metadata carrying
+// request id/action/target count/risk word (the approved-scope snapshot lives in the request row; metadata is only for display and traceability).
 type poweropsApprovalGate struct{ store approvals.Store }
 
 func newPoweropsApprovalGate(store approvals.Store) *poweropsApprovalGate {
@@ -57,7 +57,7 @@ func (g *poweropsApprovalGate) Approved(ctx context.Context, approvalID string) 
 	return a.State == "approved", nil
 }
 
-// RejectedApproval 报告审批记录是否已被拒绝（API 层惰性同步 pending→rejected 用）。
+// RejectedApproval reports whether an approval record was rejected (for lazy pending→rejected sync at the API layer).
 func (g *poweropsApprovalGate) RejectedApproval(approvalID string) (bool, error) {
 	a, err := g.store.Get(approvalID)
 	if err != nil {
@@ -66,9 +66,9 @@ func (g *poweropsApprovalGate) RejectedApproval(approvalID string) (bool, error)
 	return a.State == "rejected", nil
 }
 
-// agentOpsCommander 把 powerops.AgentCommander 适配到 agent-ops TCP 通道
-// （logic/ops.AgentOpsClient.ExecuteCommand 同款 wire 协议；直接走 svc 持有的
-// AgentSessionResolver，避免 svc→logic/ops→svc 环）。
+// agentOpsCommander adapts powerops.AgentCommander to the agent-ops TCP channel
+// (same wire protocol as logic/ops.AgentOpsClient.ExecuteCommand; uses the AgentSessionResolver
+// held by svc directly, avoiding a svc→logic/ops→svc import cycle).
 type agentOpsCommander struct {
 	resolver dispatch.AgentSessionResolver
 }
@@ -105,8 +105,8 @@ func (c agentOpsCommander) Execute(ctx context.Context, agentID, command string,
 	return strings.TrimSpace(resp.StdOut), nil
 }
 
-// NodePowerResolver 从 nodes.meta.power 解析机器电源配置（机器清单挂现有
-// Node 模型，design §2）。svc 装配与 api/ops 提交链共用同一解析源。
+// NodePowerResolver reads machine power configuration from nodes.meta.power (the machine inventory lives on the existing
+// Node model, design §2). svc wiring and the api/ops submission path share this single parsing source.
 type NodePowerResolver struct{ DB *gorm.DB }
 
 func (r NodePowerResolver) Resolve(nodeID string) (powerops.Machine, bool) {
@@ -125,7 +125,7 @@ func (r NodePowerResolver) Resolve(nodeID string) (powerops.Machine, bool) {
 	return m, true
 }
 
-// MachineFromMeta 解析 nodes.meta.power 子对象；provider 缺失视为未登记。
+// MachineFromMeta parses the nodes.meta.power sub-object; a missing provider means the machine is unregistered.
 func MachineFromMeta(meta datatypes.JSONMap) (powerops.Machine, bool) {
 	raw, ok := meta["power"].(map[string]interface{})
 	if !ok {
@@ -159,7 +159,7 @@ func MachineFromMeta(meta datatypes.JSONMap) (powerops.Machine, bool) {
 	return m, true
 }
 
-// MachineToMeta 是 MachineFromMeta 的写入侧（JSONMap 键名同一来源）。
+// MachineToMeta is the write side of MachineFromMeta (JSONMap key names come from the same source).
 func MachineToMeta(m powerops.Machine) map[string]interface{} {
 	out := map[string]interface{}{"provider": m.Provider}
 	if m.BmcAddr != "" {
@@ -212,9 +212,9 @@ func registerPowerRiskDeclarations(store interface {
 	}
 }
 
-// newPoweropsOrchestrator 装配电源编排器（provision 同款：enabled=false 不装
-// 配；provider 构建失败（如 ipmitool 缺失）记日志跳过该 kind，请求侧按
-// provider 缺失诚实失败，绝不拖到批准后才报二进制缺失）。
+// newPoweropsOrchestrator wires the power orchestrator (same pattern as provision: no wiring when enabled=false;
+// a provider build failure (e.g. missing ipmitool) is logged and that kind is skipped; the request side fails honestly on
+// a missing provider and never waits until after approval to report a missing binary).
 func newPoweropsOrchestrator(ctx *ServiceContext) *powerops.Orchestrator {
 	cfg := ctx.Config.Powerops
 	providers := map[string]powerops.Provider{}

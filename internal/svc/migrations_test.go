@@ -99,24 +99,24 @@ func TestProbeDialect_Sqlite(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_TaskSchedulesCatchUp 回归：已过 baseline 的存量库
-// （不再跑 AutoMigrate）通过 0014 catch-up 拿到 task_schedules 两张表，
-// 否则 GET /api/v1/schedules 在部署库上 500（表缺失）。
+// TestGoMigrations_TaskSchedulesCatchUp regression: an existing database past the baseline
+// (AutoMigrate no longer runs) obtains the two task_schedules tables via the 0014 catch-up;
+// otherwise GET /api/v1/schedules 500s on deployed databases (missing tables).
 func TestGoMigrations_TaskSchedulesCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
 
-	// 模拟存量部署：只跑 baseline（AutoMigrate 全量模型）+ goose 到 0013
-	// 时代的表集合，其中 TaskSchedule 两张表被当作「尚未存在的 0014 新表」。
+	// Simulate an existing deployment: only the baseline (AutoMigrate over all models) plus the goose table
+	// set of the 0013 era ran; the two TaskSchedule tables are treated as "0014 new tables that do not exist yet".
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 删掉 0014 要补的表，模拟 6aba002b6 之前 baseline 过的库。
+	// Drop the tables 0014 backfills, simulating a database baselined before 6aba002b6.
 	if err := db.Migrator().DropTable("task_schedules", "task_schedule_run_logs"); err != nil {
 		t.Fatalf("drop: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -128,9 +128,9 @@ func TestGoMigrations_TaskSchedulesCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_AgentSessionAddrCatchUp 回归：存量 meta 库通过 0015
-// 拿到 agent_sessions.addr 列（HA 跨实例节点视图的 IP 依赖）；
-// game 库（无该表）重放时不建空壳表。
+// TestGoMigrations_AgentSessionAddrCatchUp regression: an existing meta database obtains the
+// agent_sessions.addr column via 0015 (the IP dependency of the HA cross-instance node view);
+// game databases without the table do not get an empty shell table on replay.
 func TestGoMigrations_AgentSessionAddrCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -138,8 +138,8 @@ func TestGoMigrations_AgentSessionAddrCatchUp(t *testing.T) {
 	if err := reg.MigrateAgentSessions(db); err != nil {
 		t.Fatalf("migrate agent sessions: %v", err)
 	}
-	// 模拟 0014 时代的旧 schema（无 addr 列）——sqlite 的 DropColumn 会
-	// 重建表并丢失唯一索引，直接按旧结构建表更真实。
+	// Simulate the old schema of the 0014 era (no addr column) — sqlite's DropColumn
+	// rebuilds the table and loses the unique index, so creating the table with the old structure directly is more faithful.
 	if err := db.Migrator().DropTable(&reg.AgentSessionDB{}); err != nil {
 		t.Fatalf("drop table: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestGoMigrations_AgentSessionAddrCatchUp(t *testing.T) {
 		t.Fatal("addr column not backfilled by 0015")
 	}
 
-	// 持久化往返：Addr 落库并回读。
+	// Persistence round-trip: Addr is stored and read back.
 	m := reg.NewAgentSessionModel(db)
 	if err := m.Upsert(ctx, &reg.AgentSession{
 		AgentID: "ag-1", GameID: "g", Env: "prod",
@@ -180,9 +180,9 @@ func TestGoMigrations_AgentSessionAddrCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_ContractExecutionStateCatchUp 回归（D2/T3）：已过
-// baseline 的存量库（无 execution_state 列、已有契约行）经 0025 catch-up
-// 拿到该列，存量行随 DEFAULT 回填 bound；显式写入 unbound 的新行往返保持。
+// TestGoMigrations_ContractExecutionStateCatchUp regression (D2/T3): an existing database past the
+// baseline (no execution_state column, contract rows already present) obtains the column via the
+// 0025 catch-up, with existing rows backfilled to bound by the DEFAULT; new rows explicitly written as unbound keep their value in a round-trip.
 func TestGoMigrations_ContractExecutionStateCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -190,8 +190,8 @@ func TestGoMigrations_ContractExecutionStateCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 先落一行 0025 时代之前的契约，再删列模拟存量形态（sqlite 的
-	// DropColumn 重建表但保留行数据）。
+	// First insert a contract row from before the 0025 era, then drop the column to simulate the legacy shape (sqlite's
+	// DropColumn rebuilds the table but keeps row data).
 	if err := db.Exec(`INSERT INTO function_contracts
 		(game_id, env, function_id, execution, created_at, updated_at)
 		VALUES ('g', 'e', 'player.get', 'sync', datetime('now'), datetime('now'))`).Error; err != nil {
@@ -201,7 +201,7 @@ func TestGoMigrations_ContractExecutionStateCatchUp(t *testing.T) {
 		t.Fatalf("drop column: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -216,7 +216,7 @@ func TestGoMigrations_ContractExecutionStateCatchUp(t *testing.T) {
 		t.Fatalf("legacy row execution_state = %q, want bound (DEFAULT backfill)", state)
 	}
 
-	// 新行显式 unbound 往返保持（T4 上传管线的写入形态）。
+	// A new row explicitly written as unbound keeps its value in a round-trip (the write shape of the T4 upload pipeline).
 	if err := db.Exec("UPDATE function_contracts SET execution_state = 'unbound' WHERE function_id = 'player.get'").Error; err != nil {
 		t.Fatalf("flip to unbound: %v", err)
 	}
@@ -228,7 +228,7 @@ func TestGoMigrations_ContractExecutionStateCatchUp(t *testing.T) {
 		t.Fatalf("execution_state round-trip = %q, want unbound", state)
 	}
 
-	// gorm 零值插入走列 DEFAULT → bound。
+	// A gorm zero-value insert goes through the column DEFAULT → bound.
 	if err := db.Exec(`INSERT INTO function_contracts
 		(game_id, env, function_id, execution, created_at, updated_at)
 		VALUES ('g', 'e', 'mail.send', 'sync', datetime('now'), datetime('now'))`).Error; err != nil {
@@ -243,8 +243,8 @@ func TestGoMigrations_ContractExecutionStateCatchUp(t *testing.T) {
 	}
 }
 
-// TestAddContractExecutionStateColumnIdempotent：列已存在时 0025 跳过
-// （幂等）；表不存在的库（meta 表在 game 库重放等场景）也跳过。
+// TestAddContractExecutionStateColumnIdempotent: 0025 skips when the column already exists
+// (idempotent); databases without the table (e.g. meta tables replayed onto game databases) also skip.
 func TestAddContractExecutionStateColumnIdempotent(t *testing.T) {
 	sqlDB := openRawSQLiteDBG(t)
 	if err := addContractExecutionStateColumn(context.Background(), sqlDB); err != nil {
@@ -269,11 +269,11 @@ func TestAddContractExecutionStateColumnIdempotent(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_MenuItemTablesCatchUp 回归（T-M1/T-M4）：已过 baseline
-// 的存量库（无 menu_items 表、无 page_specs.menu_id 列、已有页面行）经
-// 0027 catch-up 建表补列，存量行保留——线上 postgres 实证：menus API
-// 因表缺失 500、页面保存/发布链因全字段 INSERT 报 column "menu_id"
-// does not exist 中断（sqlite/dev 环境走 AutoMigrateGame 建全列，CI 拦不住）。
+// TestGoMigrations_MenuItemTablesCatchUp regression (T-M1/T-M4): an existing database past the
+// baseline (no menu_items table, no page_specs.menu_id column, page rows already present) gets the
+// table created and column added via the 0027 catch-up, with existing rows preserved — proven on production postgres:
+// the menus API 500s on the missing table, and the page save/publish chain breaks on the all-fields INSERT with
+// column "menu_id" does not exist (sqlite/dev environments build all columns via AutoMigrateGame, so CI cannot catch it).
 func TestGoMigrations_MenuItemTablesCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -281,8 +281,8 @@ func TestGoMigrations_MenuItemTablesCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 先落一行菜单时代之前的页面，再删列 + 删表模拟存量形态（sqlite 的
-	// DropColumn 重建表但保留行数据）。
+	// First insert a page row from before the menu era, then drop the column + drop the table to simulate the legacy shape (sqlite's
+	// DropColumn rebuilds the table but keeps row data).
 	if err := db.Exec(`INSERT INTO page_specs
 		(game_id, env, page_key, status, spec_json, created_at, updated_at)
 		VALUES ('demo_game', 'dev', 'resource--player', 'published', '{}', datetime('now'), datetime('now'))`).Error; err != nil {
@@ -295,7 +295,7 @@ func TestGoMigrations_MenuItemTablesCatchUp(t *testing.T) {
 		t.Fatalf("drop menu_items: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestGoMigrations_MenuItemTablesCatchUp(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("legacy page_specs row lost: %d", count)
 	}
-	// 建出的 menu_items 可正常写入（含 uniqueIndex，scope 同键二次写入应被拒）
+	// The created menu_items accepts writes (with the uniqueIndex, a second write with the same scope key should be rejected)
 	if err := db.Exec(`INSERT INTO menu_items (created_at, updated_at, game_id, env, menu_key, labels, is_visible)
 		VALUES (datetime('now'), datetime('now'), 'demo_game', 'dev', 'ops', '{}', 1)`).Error; err != nil {
 		t.Fatalf("insert menu_items: %v", err)
@@ -321,7 +321,7 @@ func TestGoMigrations_MenuItemTablesCatchUp(t *testing.T) {
 		VALUES (datetime('now'), datetime('now'), 'demo_game', 'dev', 'ops', '{}', 1)`).Error; err == nil {
 		t.Fatal("duplicate scope key should violate unique index")
 	}
-	// 补列后页面挂菜单（全字段 UPDATE 带 menu_id 列）不再报缺列
+	// After the column is added, attaching a menu to a page (all-fields UPDATE with the menu_id column) no longer reports a missing column
 	var menuID uint
 	if err := db.Raw("SELECT id FROM menu_items LIMIT 1").Scan(&menuID).Error; err != nil {
 		t.Fatalf("read menu id: %v", err)
@@ -331,8 +331,8 @@ func TestGoMigrations_MenuItemTablesCatchUp(t *testing.T) {
 	}
 }
 
-// TestMigrateMenuItemTablesIdempotent：表列均已存在时 0027 跳过（幂等）；
-// 空库不因缺 page_specs 表报错（menu_items 按 0019 建表先例照常创建）。
+// TestMigrateMenuItemTablesIdempotent: 0027 skips when tables and columns already exist (idempotent);
+// an empty database does not error on the missing page_specs table (menu_items is still created, following the 0019 create-table precedent).
 func TestMigrateMenuItemTablesIdempotent(t *testing.T) {
 	sqlDB := openRawSQLiteDBG(t)
 	if err := migrateMenuItemTables(context.Background(), sqlDB); err != nil {
@@ -357,8 +357,8 @@ func TestMigrateMenuItemTablesIdempotent(t *testing.T) {
 	}
 }
 
-// TestMigrateSDKVersionHighwatermarkIdempotent：表已存在时 0028 跳过
-// （幂等）；空库不报错。
+// TestMigrateSDKVersionHighwatermarkIdempotent: 0028 skips when the table already exists
+// (idempotent); an empty database does not error.
 func TestMigrateSDKVersionHighwatermarkIdempotent(t *testing.T) {
 	sqlDB := openRawSQLiteDBG(t)
 	if err := migrateSDKVersionHighwatermark(context.Background(), sqlDB); err != nil {
@@ -383,10 +383,10 @@ func TestMigrateSDKVersionHighwatermarkIdempotent(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_SDKHighwatermarkCatchUp 回归：已过 baseline 的存量库
-// （模型改动时 baseline 已完成、不再跑 AutoMigrateGame——CI sqlite 环境
-// 拦不住的线上缺口形态）经 0028 catch-up 建出 sdk_version_highwatermarks，
-// 唯一索引与写入语义可用。
+// TestGoMigrations_SDKHighwatermarkCatchUp regression: an existing database past the baseline
+// (the baseline completed before the model change, AutoMigrateGame no longer runs — the production gap shape
+// that the CI sqlite environment cannot catch) gets sdk_version_highwatermarks created via the 0028 catch-up,
+// with the unique index and write semantics usable.
 func TestGoMigrations_SDKHighwatermarkCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -394,19 +394,19 @@ func TestGoMigrations_SDKHighwatermarkCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 模拟存量库：baseline 后模型才加表 → 库里没有该表。
+	// Simulate an existing database: the table was added to the model only after the baseline → the database lacks it.
 	if err := db.Migrator().DropTable(&model.SDKVersionHighwatermark{}); err != nil {
 		t.Fatalf("drop table: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
 	if !db.Migrator().HasTable(&model.SDKVersionHighwatermark{}) {
 		t.Fatal("sdk_version_highwatermarks table not created by 0028")
 	}
-	// 建出的表可写入，(game_id, env, sdk_language) 唯一索引生效。
+	// The created table accepts writes; the (game_id, env, sdk_language) unique index is enforced.
 	if err := db.Exec(`INSERT INTO sdk_version_highwatermarks
 		(updated_at, game_id, env, sdk_language, sdk_version)
 		VALUES (datetime('now'), 'demo_game', 'dev', 'go', '0.3.0')`).Error; err != nil {
@@ -419,9 +419,9 @@ func TestGoMigrations_SDKHighwatermarkCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_FunctionVersionFloorsCatchUp 回归（0030）：已过 baseline
-// 的存量库不再跑 AutoMigrate——function_version_floors 必须由 0030 建出，
-// 否则函数级版本门槛的读写直接炸掉注册评估/设置 API。
+// TestGoMigrations_FunctionVersionFloorsCatchUp regression (0030): existing databases past the baseline
+// no longer run AutoMigrate — function_version_floors must be created by 0030,
+// otherwise reads/writes of function-level version floors break the registry evaluation/settings APIs outright.
 func TestGoMigrations_FunctionVersionFloorsCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -433,20 +433,20 @@ func TestGoMigrations_FunctionVersionFloorsCatchUp(t *testing.T) {
 		t.Fatalf("drop table: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
 	if !db.Migrator().HasTable(&model.FunctionVersionFloor{}) {
 		t.Fatal("function_version_floors table not created by 0030")
 	}
-	// 建出的表可写入（物理唯一索引 game+env+function）。
+	// The created table accepts writes (physical unique index game+env+function).
 	if err := db.Exec(`INSERT INTO function_version_floors
 		(created_at, updated_at, game_id, env, function_id, min_version, updated_by)
 		VALUES (datetime('now'), datetime('now'), 'demo_game', 'dev', 'player.ban', '0.3.0', 'admin')`).Error; err != nil {
 		t.Fatalf("insert row: %v", err)
 	}
-	// 幂等：再跑一次迁移体（已存在跳过，不报错）。
+	// Idempotent: run the migration body again (skips existing, no error).
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("db.DB: %v", err)
@@ -456,9 +456,9 @@ func TestGoMigrations_FunctionVersionFloorsCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_ContractVersionsCatchUp 回归（B2/0029）：已过 baseline 的
-// 存量库不再跑 AutoMigrate——function_contract_versions 必须由 0029 建出，
-// 否则注册链历史写入（与契约写同事务）直接炸掉整条注册。
+// TestGoMigrations_ContractVersionsCatchUp regression (B2/0029): existing databases past the baseline
+// no longer run AutoMigrate — function_contract_versions must be created by 0029,
+// otherwise history writes in the registration chain (same transaction as the contract write) break the entire registration.
 func TestGoMigrations_ContractVersionsCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -470,14 +470,14 @@ func TestGoMigrations_ContractVersionsCatchUp(t *testing.T) {
 		t.Fatalf("drop table: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
 	if !db.Migrator().HasTable(&model.FunctionContractVersion{}) {
 		t.Fatal("function_contract_versions table not created by 0029")
 	}
-	// 建出的表可写入，且 seq 非唯一（多实例竞态允许并列，读取按 seq,id 排序）。
+	// The created table accepts writes, and seq is non-unique (multi-instance races may tie; reads sort by seq,id).
 	for i := 0; i < 2; i++ {
 		if err := db.Exec(`INSERT INTO function_contract_versions
 			(created_at, updated_at, game_id, env, function_id, seq, change_type)
@@ -485,7 +485,7 @@ func TestGoMigrations_ContractVersionsCatchUp(t *testing.T) {
 			t.Fatalf("insert row: %v", err)
 		}
 	}
-	// 幂等：再跑一次迁移体（已存在跳过，不报错）。
+	// Idempotent: run the migration body again (skips existing, no error).
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("db.DB: %v", err)
@@ -495,10 +495,10 @@ func TestGoMigrations_ContractVersionsCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_ContractRemovalPendingCatchUp 回归（摘除宽限）：已过
-// baseline 的存量库（无 removal_pending_at 列、已有契约行）经 0031
-// catch-up 拿到该列，存量行回填 NULL（非 pending 语义——标记只由
-// 注册面 Removed 分支写入，补列不得把存量契约误标摘除）。
+// TestGoMigrations_ContractRemovalPendingCatchUp regression (removal grace): an existing database past
+// the baseline (no removal_pending_at column, contract rows already present) obtains the column via the
+// 0031 catch-up, with existing rows backfilled to NULL (non-pending semantics — the flag is written only by
+// the registration surface's Removed branch; adding the column must not mislabel existing contracts as removed).
 func TestGoMigrations_ContractRemovalPendingCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -506,7 +506,7 @@ func TestGoMigrations_ContractRemovalPendingCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 先落一行 0031 时代之前的契约，再删列模拟存量形态。
+	// First insert a contract row from before the 0031 era, then drop the column to simulate the legacy shape.
 	if err := db.Exec(`INSERT INTO function_contracts
 		(game_id, env, function_id, execution, created_at, updated_at)
 		VALUES ('g', 'e', 'player.get', 'sync', datetime('now'), datetime('now'))`).Error; err != nil {
@@ -516,7 +516,7 @@ func TestGoMigrations_ContractRemovalPendingCatchUp(t *testing.T) {
 		t.Fatalf("drop column: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -532,8 +532,8 @@ func TestGoMigrations_ContractRemovalPendingCatchUp(t *testing.T) {
 	}
 }
 
-// TestAddContractRemovalPendingColumnIdempotent：列已存在时 0031 跳过
-// （幂等）；表不存在的库（meta 表在 game 库重放等场景）也跳过。
+// TestAddContractRemovalPendingColumnIdempotent: 0031 skips when the column already exists
+// (idempotent); databases without the table (e.g. meta tables replayed onto game databases) also skip.
 func TestAddContractRemovalPendingColumnIdempotent(t *testing.T) {
 	sqlDB := openRawSQLiteDBG(t)
 	if err := migrateContractRemovalPendingColumn(context.Background(), sqlDB); err != nil {
@@ -558,10 +558,10 @@ func TestAddContractRemovalPendingColumnIdempotent(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_ProviderMetadataCatchUp 回归（0033，OPEN-ISSUES #11）：
-// 已过 baseline 的存量库不再跑 AutoMigrate——provider_metadata 必须由
-// 0033 建出，否则注册链的元数据投影写入全部告警降级、重启后下拉选项
-// 无源。唯一索引 (game_id, env, service_id, meta_key) 与覆盖更新语义可用。
+// TestGoMigrations_ProviderMetadataCatchUp regression (0033, OPEN-ISSUES #11):
+// existing databases past the baseline no longer run AutoMigrate — provider_metadata must be
+// created by 0033, otherwise metadata projection writes in the registration chain all degrade to warnings and the
+// dropdown options have no source after restart. The unique index (game_id, env, service_id, meta_key) and upsert semantics are usable.
 func TestGoMigrations_ProviderMetadataCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -569,19 +569,19 @@ func TestGoMigrations_ProviderMetadataCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 模拟存量库：baseline 后模型才加表 → 库里没有该表。
+	// Simulate an existing database: the table was added to the model only after the baseline → the database lacks it.
 	if err := db.Migrator().DropTable(&model.ProviderMetadata{}); err != nil {
 		t.Fatalf("drop table: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
 	if !db.Migrator().HasTable(&model.ProviderMetadata{}) {
 		t.Fatal("provider_metadata table not created by 0033")
 	}
-	// 建出的表可写入，(game_id, env, service_id, meta_key) 唯一索引生效。
+	// The created table accepts writes; the (game_id, env, service_id, meta_key) unique index is enforced.
 	if err := db.Exec(`INSERT INTO provider_metadata
 		(updated_at, game_id, env, service_id, meta_key, meta_value)
 		VALUES (datetime('now'), 'demo_game', 'dev', 'svc-1', 'serverId', 's-1')`).Error; err != nil {
@@ -592,7 +592,7 @@ func TestGoMigrations_ProviderMetadataCatchUp(t *testing.T) {
 		VALUES (datetime('now'), 'demo_game', 'dev', 'svc-1', 'serverId', 's-2')`).Error; err == nil {
 		t.Fatal("duplicate EAV key should violate unique index")
 	}
-	// 幂等：再跑一次迁移体（已存在跳过，不报错）。
+	// Idempotent: run the migration body again (skips existing, no error).
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("db.DB: %v", err)
@@ -602,10 +602,10 @@ func TestGoMigrations_ProviderMetadataCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_EmailVerificationCatchUp 回归（#51c 第二批）：已过
-// baseline 的存量库（无 email_verifications 表、无 admins.email_verified
-// 列、已有 admin 行）经 0037 catch-up 建表补列，存量行保留——模型加表/
-// 加列不等于迁移完成（0023/0027 同族教训：本地全绿、线上 postgres 即断）。
+// TestGoMigrations_EmailVerificationCatchUp regression (batch 2 of #51c): an existing database past
+// the baseline (no email_verifications table, no admins.email_verified
+// column, admin rows already present) gets the table created and column added via the 0037 catch-up, with existing rows preserved — adding tables/
+// columns in the model does not equal migration complete (same-family lesson as 0023/0027: all green locally, breaks on production postgres immediately).
 func TestGoMigrations_EmailVerificationCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -613,7 +613,7 @@ func TestGoMigrations_EmailVerificationCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 落一行存量 admin，再删列 + 删表模拟 0037 之前的形态。
+	// Insert an existing admin row, then drop the column + drop the table to simulate the pre-0037 shape.
 	if err := db.Exec(`INSERT INTO admins (username, nickname, email, password_hash, status, created_at, updated_at)
 		VALUES ('legacyadmin', 'Legacy', 'legacy@example.com', 'x', 1, datetime('now'), datetime('now'))`).Error; err != nil {
 		t.Fatalf("seed legacy admin: %v", err)
@@ -625,7 +625,7 @@ func TestGoMigrations_EmailVerificationCatchUp(t *testing.T) {
 		t.Fatalf("drop email_verifications: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -642,8 +642,8 @@ func TestGoMigrations_EmailVerificationCatchUp(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("legacy admin row lost: %d", count)
 	}
-	// 建出的 email_verifications 可正常写入（token_hash uniqueIndex 生效：
-	// 同哈希二次写入应被拒）。
+	// The created email_verifications accepts writes (token_hash uniqueIndex enforced:
+	// a second write with the same hash should be rejected).
 	if err := db.Exec(`INSERT INTO email_verifications (admin_id, token_hash, purpose, expires_at, created_at)
 		VALUES (1, 'deadbeef', 'register', datetime('now'), datetime('now'))`).Error; err != nil {
 		t.Fatalf("insert email_verifications: %v", err)
@@ -654,9 +654,9 @@ func TestGoMigrations_EmailVerificationCatchUp(t *testing.T) {
 	}
 }
 
-// TestGoMigrations_CicdTablesCatchUp 回归（#58 批 1）：已过 baseline 的
-// 存量库缺 cicd_integrations/cicd_builds 两表，0038 应幂等补建且唯一
-// 索引（同接入同 external_id、同 scope 同名接入）生效。
+// TestGoMigrations_CicdTablesCatchUp regression (batch 1 of #58): existing databases past the
+// baseline lack the cicd_integrations/cicd_builds tables; 0038 must backfill them idempotently and the unique
+// indexes (same integration same external_id, same scope same integration name) are enforced.
 func TestGoMigrations_CicdTablesCatchUp(t *testing.T) {
 	db := openMigrationTestDB(t)
 	ctx := context.Background()
@@ -664,7 +664,7 @@ func TestGoMigrations_CicdTablesCatchUp(t *testing.T) {
 	if err := autoMigrate(db); err != nil {
 		t.Fatalf("autoMigrate: %v", err)
 	}
-	// 模拟存量形态：两表整体缺失
+	// Simulate the legacy shape: both tables entirely missing
 	if err := db.Migrator().DropTable(&model.CicdBuild{}); err != nil {
 		t.Fatalf("drop cicd_builds: %v", err)
 	}
@@ -672,7 +672,7 @@ func TestGoMigrations_CicdTablesCatchUp(t *testing.T) {
 		t.Fatalf("drop cicd_integrations: %v", err)
 	}
 	if _, err := migrate.EnsureUpToDate(ctx, db, migrate.ScopeSingle, func(db *gorm.DB) error {
-		return nil // baseline 已完成，禁止再跑 AutoMigrate
+		return nil // baseline already done; AutoMigrate must not run again
 	}); err != nil {
 		t.Fatalf("EnsureUpToDate: %v", err)
 	}
@@ -682,7 +682,7 @@ func TestGoMigrations_CicdTablesCatchUp(t *testing.T) {
 	if !db.Migrator().HasTable(&model.CicdBuild{}) {
 		t.Fatal("cicd_builds table not created by 0038")
 	}
-	// cicd_integrations 可写入且 (game_id, env, name) 唯一索引生效
+	// cicd_integrations accepts writes and the (game_id, env, name) unique index is enforced
 	cols := `created_at, updated_at, game_id, env, kind, name, endpoint, token, enabled`
 	if err := db.Exec(`INSERT INTO cicd_integrations (` + cols + `)
 		VALUES (datetime('now'), datetime('now'), 'demo', 'prod', 'jenkins', 'main-ci', 'https://ci.example.com', 'tok', 1)`).Error; err != nil {
@@ -692,7 +692,7 @@ func TestGoMigrations_CicdTablesCatchUp(t *testing.T) {
 		VALUES (datetime('now'), datetime('now'), 'demo', 'prod', 'generic', 'main-ci', 'https://ci2.example.com', '', 1)`).Error; err == nil {
 		t.Fatal("duplicate (game, env, name) should violate unique index")
 	}
-	// cicd_builds 可写入且 (integration_id, external_id) 唯一索引生效
+	// cicd_builds accepts writes and the (integration_id, external_id) unique index is enforced
 	bcols := `created_at, updated_at, game_id, env, integration_id, external_id, kind, pipeline, status, triggered_by`
 	if err := db.Exec(`INSERT INTO cicd_builds (` + bcols + `)
 		VALUES (datetime('now'), datetime('now'), 'demo', 'prod', 1, 'main-ci#12', 'jenkins', 'pack', 'queued', 'api')`).Error; err != nil {

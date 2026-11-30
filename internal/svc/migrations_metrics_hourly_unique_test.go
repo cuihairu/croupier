@@ -1,8 +1,8 @@
 package svc
 
-// 0061：agent_metrics_hourly 的 (agent_id, hour_start) 索引从非唯一改为唯一。
-// 回归复刻存量形态：表已存在且带非唯一 idx_agent_hour + 重复行 → 去重 +
-// 换唯一索引；幂等；缺表跳过（fanout 重放到无指标表的库不报错、不建空壳）。
+// 0061: the (agent_id, hour_start) index on agent_metrics_hourly changes from non-unique to unique.
+// The regression reproduces the legacy shape: the table exists with a non-unique idx_agent_hour + duplicate rows -> dedupe +
+// swap in the unique index; idempotent; missing table skips (fanout replay against a DB without metrics tables neither errors nor creates empty shells).
 
 import (
 	"context"
@@ -19,10 +19,10 @@ import (
 func TestAgentMetricsHourlyUniqueIndexMigration_ExistingNonUniqueIndex(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m61.db"), &gorm.Config{})
 	require.NoError(t, err)
-	// 存量形态：迁移 0051 建表（非唯一 idx_agent_hour 索引 + 重复行）。
+	// Legacy shape: table created by migration 0051 (non-unique idx_agent_hour index + duplicate rows).
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
-	// AutoMigrate 建的是模型当前（唯一）索引；要复刻存量需先去掉唯一索引、
-	// 改回非唯一，再插重复行。
+	// AutoMigrate creates the model's current (unique) index; to reproduce the legacy shape we must first drop the unique
+	// index, revert to non-unique, and then insert duplicate rows.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
 		require.NoError(t, db.Migrator().DropIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	}
@@ -39,14 +39,14 @@ func TestAgentMetricsHourlyUniqueIndexMigration_ExistingNonUniqueIndex(t *testin
 	require.NoError(t, err)
 	require.NoError(t, migrateAgentMetricsHourlyUniqueIndex(context.Background(), sqlDB))
 
-	// 重复行已去重，唯一索引已建。
+	// Duplicate rows deduplicated and the unique index created.
 	var rows []reg.AgentMetricsHourly
 	require.NoError(t, db.Where("agent_id = ? AND hour_start = ?", "a1", hour).Find(&rows).Error)
 	require.Len(t, rows, 1, "重复 (agent, hour) 行必须去重为 1 条")
 	require.True(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	require.False(t, db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "idx_agent_hour"), "旧非唯一索引必须删除")
 
-	// 幂等：再跑一次不报错。
+	// Idempotent: rerunning neither errors nor drops the table.
 	require.NoError(t, migrateAgentMetricsHourlyUniqueIndex(context.Background(), sqlDB))
 }
 

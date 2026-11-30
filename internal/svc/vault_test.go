@@ -1,8 +1,8 @@
-// 密码箱装配层覆盖（vault-provider 设计 §4）：enabled=false 不装配、
-// 提供商经注册表键构建、启动解锁预检 fail-soft、未知提供商拒绝。
-// 验收口径①（todo 4252 批头「真实切换 provider 只改配置」）在
-// TestWireVaultProviderSwitchConfigOnly 留证：同一取凭据调用面，仅换
-// 配置 provider 键，local/env 两提供商先后交付同一凭据。
+// Vault wiring coverage (vault-provider design §4): enabled=false means no wiring,
+// providers are built by registry key, startup unlock precheck is fail-soft, and unknown providers are rejected.
+// Acceptance criterion 1 (todo 4252 batch header: "switching provider for real requires a config change only") is evidenced
+// in TestWireVaultProviderSwitchConfigOnly: over the same credential-fetch call surface, changing only
+// the config provider key makes the local/env providers deliver the same credential in turn.
 package svc
 
 import (
@@ -15,8 +15,8 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/vault"
 )
 
-// vaultConsumer 模拟业务接入点：只依赖 Provider 接口，不知道也不关心
-// 背后是哪个提供商（4251 接入点改造的目标形态）。
+// vaultConsumer simulates a business integration point: it depends only on the Provider interface and neither knows nor cares
+// which provider backs it (the target shape of the 4251 integration-point refactor).
 func vaultConsumer(p vault.Provider, path string) (string, error) {
 	return p.Read(context.Background(), path)
 }
@@ -56,8 +56,8 @@ func TestWireVaultLocalRoundtrip(t *testing.T) {
 	}
 }
 
-// 验收口径①留证：同一消费者调用面，仅换配置 provider 键（local → env），
-// 凭据照样取到——业务代码零改动。
+// Evidence for acceptance criterion 1: over the same consumer call surface, changing only the config provider key (local -> env),
+// the credential is still retrieved — zero changes to business code.
 func TestWireVaultProviderSwitchConfigOnly(t *testing.T) {
 	t.Setenv("CROUPIER_TEST_VAULT_PASS", "svc-pass-1")
 	t.Setenv("TEST_SWITCH_SMTP_PASSWORD", "smtp-secret-via-env")
@@ -78,7 +78,7 @@ func TestWireVaultProviderSwitchConfigOnly(t *testing.T) {
 		t.Fatalf("local consumer read = %q, %v", got, err)
 	}
 
-	// 只改配置：provider 切到 env（凭据同值，来源换成编排层环境变量）。
+	// Config change only: switch provider to env (same credential value, now sourced from an orchestration-layer env var).
 	ctx2 := &ServiceContext{Config: vaultConfig(vault.ProviderEnv, map[string]config.VaultSourceConfig{
 		vault.ProviderEnv: {Prefix: "TEST_SWITCH_"},
 	})}
@@ -101,8 +101,8 @@ func TestWireVaultUnknownProviderRejected(t *testing.T) {
 }
 
 func TestWireVaultStartupUnlockWarnNotFatal(t *testing.T) {
-	// 口令环境变量缺位：预检失败但不阻断（fail-soft），provider 仍在位，
-	// 调用方拿 ErrLocked 自行兜底（与 outlet token 缺失同口径）。
+	// Missing passphrase env var: the precheck fails without blocking (fail-soft), the provider stays wired,
+	// and the caller handles ErrLocked on its own (same policy as a missing outlet token).
 	path := filepath.Join(t.TempDir(), "vault.json")
 	ctx := &ServiceContext{Config: vaultConfig(vault.ProviderLocal, map[string]config.VaultSourceConfig{
 		vault.ProviderLocal: {Path: path, PassphraseEnv: "CROUPIER_TEST_VAULT_PASS_MISSING"},
@@ -119,9 +119,9 @@ func TestWireVaultStartupUnlockWarnNotFatal(t *testing.T) {
 	}
 }
 
-// ---- 凭据值内引用接入点（todo 4251）----
+// ---- Reference-in-credential-value integration point (todo 4251) ----
 
-// refStubProvider 最小 Provider 桩：Read 命中固定表，其余只读报错。
+// refStubProvider is a minimal Provider stub: Read hits a fixed table; all other reads return errors.
 type refStubProvider struct{ entries map[string]string }
 
 func (p *refStubProvider) Name() string                 { return "stub" }
@@ -140,11 +140,11 @@ func (p *refStubProvider) List(context.Context) ([]vault.EntryMeta, error) {
 }
 func (p *refStubProvider) Delete(context.Context, string) error { return vault.ErrReadOnly }
 
-// DSN 引用展开：展开后的 scheme 驱动 auto 判定（postgres://）。
+// DSN reference expansion: the expanded scheme drives auto detection (postgres://).
 //
-// 环境隔离：CI Unit job 全局导出 DATABASE_URL=":memory:"（db_test 同用），
-// resolveDriverAndDSN 的 env 覆盖会压过本测试构造的 struct DSN——三个用例
-// 均须先清空 DB_DRIVER/DATABASE_URL 再测 struct 面。
+// Environment isolation: the CI Unit job globally exports DATABASE_URL=":memory:" (also used by db_test),
+// so resolveDriverAndDSN's env override would override the struct DSN built by this test — all three cases
+// must first clear DB_DRIVER/DATABASE_URL before testing the struct surface.
 func neutralizeDSNEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("DB_DRIVER", "")
@@ -170,7 +170,7 @@ func TestResolveDriverAndDSN_VaultRefExpanded(t *testing.T) {
 	}
 }
 
-// nil resolver（CLI 面）：引用原样直通，不展开不报错。
+// nil resolver (CLI surface): references pass through as-is, no expansion and no error.
 func TestResolveDriverAndDSN_VaultRefNilResolverPassthrough(t *testing.T) {
 	neutralizeDSNEnv(t)
 	driver, dsn, err := resolveDriverAndDSN(config.Config{
@@ -187,7 +187,7 @@ func TestResolveDriverAndDSN_VaultRefNilResolverPassthrough(t *testing.T) {
 	}
 }
 
-// 解析失败 = 显式错误（fail-closed）：不把引用串当真 DSN 发往驱动。
+// Resolution failure = explicit error (fail-closed): never send the reference string to the driver as a real DSN.
 func TestResolveDriverAndDSN_VaultRefFailureFailsClosed(t *testing.T) {
 	neutralizeDSNEnv(t)
 	secrets := vault.NewResolver(nil)
@@ -202,7 +202,7 @@ func TestResolveDriverAndDSN_VaultRefFailureFailsClosed(t *testing.T) {
 	}
 }
 
-// JWT 密钥内联直通（存量零行为变化）。
+// JWT secret inline passthrough (zero behavior change for existing paths).
 func TestResolveJWTSecret_InlinePassthrough(t *testing.T) {
 	secret, err := resolveJWTSecret(config.Config{
 		Auth: config.AuthConfig{JWTSecret: "inline-jwt-secret"},
@@ -212,7 +212,7 @@ func TestResolveJWTSecret_InlinePassthrough(t *testing.T) {
 	}
 }
 
-// JWT 密钥引用展开：明文来自密码箱（仅内存传递）。
+// JWT secret reference expansion: the plaintext comes from the vault (in-memory only).
 func TestResolveJWTSecret_RefExpanded(t *testing.T) {
 	secret, err := resolveJWTSecret(config.Config{
 		Auth: config.AuthConfig{JWTSecret: "vault://auth/jwt"},
@@ -222,7 +222,7 @@ func TestResolveJWTSecret_RefExpanded(t *testing.T) {
 	}
 }
 
-// JWT 密钥引用解析失败 = 硬错误（fail-closed）：绝不回落 DevSecret。
+// JWT secret reference resolution failure = hard error (fail-closed): never fall back to DevSecret.
 func TestResolveJWTSecret_RefFailureFailsClosed(t *testing.T) {
 	_, err := resolveJWTSecret(config.Config{
 		Auth: config.AuthConfig{JWTSecret: "vault://auth/jwt"},
@@ -235,7 +235,7 @@ func TestResolveJWTSecret_RefFailureFailsClosed(t *testing.T) {
 	}
 }
 
-// wireVault 装配 Resolver：enabled 时 ctx.Vault/ctx.Secrets 同时就位。
+// wireVault wires the Resolver: when enabled, ctx.Vault and ctx.Secrets are set up together.
 func TestWireVaultWiresSecretsResolver(t *testing.T) {
 	t.Setenv("CROUPIER_TEST_VAULT_PASS", "svc-pass-2")
 	dir := t.TempDir()
@@ -247,7 +247,7 @@ func TestWireVaultWiresSecretsResolver(t *testing.T) {
 	if ctx.Vault == nil || ctx.Secrets == nil {
 		t.Fatalf("Vault=%v Secrets=%v, want both wired when enabled", ctx.Vault, ctx.Secrets)
 	}
-	// 经 Resolver 读引用（写入→读取回环）。
+	// Read a reference through the Resolver (write -> read round trip).
 	if err := ctx.Vault.Write(context.Background(), "auth/jwt", "jwt-value"); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestWireVaultWiresSecretsResolver(t *testing.T) {
 		t.Fatalf("Secrets(ref) = %q, %v; want jwt-value", got, err)
 	}
 
-	// disabled：Secrets 保持 nil（NewServiceContext 顶部另行装配恒非 nil）。
+	// Disabled: Secrets stays nil (the top of NewServiceContext wires a non-nil one separately).
 	ctx2 := &ServiceContext{}
 	wireVault(ctx2)
 	if ctx2.Secrets != nil {

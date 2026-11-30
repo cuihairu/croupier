@@ -124,9 +124,9 @@ func bugTrackerMigration() *goose.Migration {
 	)
 }
 
-// agentSessionAddrMigration 为存量库补 agent_sessions.addr 列
-// （0015）：HA 跨实例节点视图的 IP 依赖该列；新库由 baseline AutoMigrate
-// 直接带出。幂等：列已存在则跳过。
+// agentSessionAddrMigration adds the agent_sessions.addr column to existing databases
+// (0015): the HA cross-instance node view depends on this column for IPs; fresh databases get it
+// directly from the baseline AutoMigrate. Idempotent: skipped when the column already exists.
 func agentSessionAddrMigration() *goose.Migration {
 	return goose.NewGoMigration(15,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -134,9 +134,9 @@ func agentSessionAddrMigration() *goose.Migration {
 			if err != nil {
 				return err
 			}
-			// agent_sessions 是 meta/single 库的表——fanout 会在每个 game 库
-			// 重放编号迁移，表不存在的库直接跳过（AddColumn 会凭空建出
-			// 空壳表，破坏后续 enum 迁移的表结构预期）。
+			// agent_sessions is a meta/single-database table — fanout replays numbered migrations
+			// onto every game database, so databases without the table skip directly (AddColumn would conjure up
+			// an empty shell table, breaking the table-shape expectations of later enum migrations).
 			if !db.Migrator().HasTable(&reg.AgentSessionDB{}) {
 				return nil
 			}
@@ -152,9 +152,9 @@ func agentSessionAddrMigration() *goose.Migration {
 	)
 }
 
-// contractTimeoutMigration 为存量库补 function_contracts.timeout_ms 列
-// （0016）：声明式同步调用预算的契约存储；新库由 baseline AutoMigrate 带
-// 出。幂等：列已存在则跳过。
+// contractTimeoutMigration adds the function_contracts.timeout_ms column to existing databases
+// (0016): the contract storage for declarative sync-call budgets; fresh databases get it from the baseline AutoMigrate.
+// Idempotent: skipped when the column already exists.
 func contractTimeoutMigration() *goose.Migration {
 	return goose.NewGoMigration(16,
 		&goose.GoFunc{RunDB: addContractTimeoutColumn},
@@ -162,9 +162,9 @@ func contractTimeoutMigration() *goose.Migration {
 	)
 }
 
-// contractPrevSchemaMigration 为存量库补 function_contracts 的 prev
-// schema 两列（0021）：sync-selectors 用 prev→new 的字段 diff 做 rename
-// 精确推断。新库由 baseline AutoMigrate 带出。幂等：列已存在则跳过。
+// contractPrevSchemaMigration adds the prev schema columns of function_contracts to existing databases
+// (0021): sync-selectors use the prev→new field diff for precise rename
+// inference. Fresh databases get them from the baseline AutoMigrate. Idempotent: skipped when the columns already exist.
 func contractPrevSchemaMigration() *goose.Migration {
 	return goose.NewGoMigration(21,
 		&goose.GoFunc{RunDB: addContractPrevSchemaColumns},
@@ -172,8 +172,8 @@ func contractPrevSchemaMigration() *goose.Migration {
 	)
 }
 
-// addContractPrevSchemaColumns 是 0021 的迁移体（抽出便于直测）：
-// 存量库补 prev_input_schema/prev_output_schema；幂等；缺表跳过。
+// addContractPrevSchemaColumns is the 0021 migration body (extracted for direct testing):
+// adds prev_input_schema/prev_output_schema to existing databases; idempotent; missing-table skip.
 func addContractPrevSchemaColumns(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -193,11 +193,11 @@ func addContractPrevSchemaColumns(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// termDictionaryDisplayMigration 为存量库补 term_dictionary.display JSON
-// 列并回填旧双列（0022）。MigrateTermDictionaryDisplay 不建 display 列
-// （假设 AutoMigrate 已带出），存量库过 baseline 后不再跑 AutoMigrate，
-// 因此先 AddColumn 再复用同一回填实现——与 baseline 路径共享实现，两个
-// 路径不会漂移。幂等；缺表跳过。
+// termDictionaryDisplayMigration adds the term_dictionary.display JSON column to existing databases
+// and backfills the legacy two columns (0022). MigrateTermDictionaryDisplay does not create the display column
+// (it assumes AutoMigrate brought it in), and existing databases past the baseline no longer run AutoMigrate,
+// so this adds the column first and then reuses the same backfill implementation — shared with the baseline path, the two
+// paths cannot drift. Idempotent; missing-table skip.
 func termDictionaryDisplayMigration() *goose.Migration {
 	return goose.NewGoMigration(22,
 		&goose.GoFunc{RunDB: migrateTermDictionaryDisplayColumn},
@@ -205,7 +205,7 @@ func termDictionaryDisplayMigration() *goose.Migration {
 	)
 }
 
-// migrateTermDictionaryDisplayColumn 是 0022 的迁移体（抽出便于直测）。
+// migrateTermDictionaryDisplayColumn is the 0022 migration body (extracted for direct testing).
 func migrateTermDictionaryDisplayColumn(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -222,14 +222,14 @@ func migrateTermDictionaryDisplayColumn(ctx context.Context, sqlDB *sql.DB) erro
 	return model.MigrateTermDictionaryDisplay(db)
 }
 
-// componentTemplateColumnsMigration 为存量 game 库补 component_templates 的
-// params（U6 模板参数化）与 digest（U11 更新提醒）列（0023）。两列加入模型时
-// 均未随版本化迁移发布，存量库过 baseline 后不再跑 AutoMigrate——模板创建/
-// 更新持续报 column "params" does not exist。逐列 AddColumn（同 0015/0016/
-// 0021 模式），**不可**对整模型 AutoMigrate：存量库 key 列的唯一约束名是建表
-// 期老写法（component_templates_key_key），与模型 uniqueIndex 默认名
-// （uni_component_templates_key）不一致，AutoMigrate 的索引对齐在 postgres
-// 上报 constraint "uni_component_templates_key" does not exist 直接 panic。
+// componentTemplateColumnsMigration adds the params (U6 template parameterization) and digest
+// (U11 update reminder) columns of component_templates to existing game databases (0023). Neither column shipped
+// with a numbered migration when it joined the model, and existing databases past the baseline no longer run AutoMigrate — template creation/
+// updates keep failing with column "params" does not exist. Per-column AddColumn (same pattern as 0015/0016/
+// 0021); AutoMigrating the whole model is **forbidden**: the unique constraint name of the key column in existing databases is the old
+// creation-time style (component_templates_key_key), which does not match the model's uniqueIndex default name
+// (uni_component_templates_key); AutoMigrate's index alignment panics on postgres with
+// constraint "uni_component_templates_key" does not exist.
 func componentTemplateColumnsMigration() *goose.Migration {
 	return goose.NewGoMigration(23,
 		&goose.GoFunc{RunDB: migrateComponentTemplateColumns},
@@ -237,8 +237,8 @@ func componentTemplateColumnsMigration() *goose.Migration {
 	)
 }
 
-// migrateComponentTemplateColumns 是 0023 的迁移体（抽出便于直测）：
-// 存量库补 params/digest 两列；幂等；缺表跳过。
+// migrateComponentTemplateColumns is the 0023 migration body (extracted for direct testing):
+// adds the params/digest columns to existing databases; idempotent; missing-table skip.
 func migrateComponentTemplateColumns(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -258,12 +258,12 @@ func migrateComponentTemplateColumns(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// contractExecutionStateMigration 为存量库补 function_contracts.execution_state
-// 列（0025，D2/T3 契约与绑定正交化）：bound=可执行、unbound=纯物料。列带
-// DEFAULT 'bound'，存量行随 ALTER TABLE 直接回填 bound（postgres/mysql 均如此，
-// sqlite 亦支持常量默认值回填），行为与迁移前完全一致。新库由 baseline
-// AutoMigrate 带出。逐列 AddColumn（0015/0016/0021/0023 同模式）；幂等；
-// 缺表跳过。
+// contractExecutionStateMigration adds the function_contracts.execution_state column to existing databases
+// (0025, D2/T3 contract/binding orthogonality): bound = executable, unbound = pure material. The column carries
+// DEFAULT 'bound', so existing rows are backfilled to bound directly by ALTER TABLE (postgres/mysql both behave this way,
+// and sqlite also supports backfilling via a constant default), exactly matching pre-migration behavior. Fresh databases get it from the baseline
+// AutoMigrate. Per-column AddColumn (same pattern as 0015/0016/0021/0023); idempotent;
+// missing-table skip.
 func contractExecutionStateMigration() *goose.Migration {
 	return goose.NewGoMigration(25,
 		&goose.GoFunc{RunDB: addContractExecutionStateColumn},
@@ -271,7 +271,7 @@ func contractExecutionStateMigration() *goose.Migration {
 	)
 }
 
-// addContractExecutionStateColumn 是 0025 的迁移体（抽出便于直测）。
+// addContractExecutionStateColumn is the 0025 migration body (extracted for direct testing).
 func addContractExecutionStateColumn(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -289,9 +289,9 @@ func addContractExecutionStateColumn(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// sdkVersionHighwatermarkMigration 为 0028：SDK 滑动版本门槛的高水位表。
-// 新表 CreateTable（索引随建表一次建出，无存量约束名漂移——0023 教训只
-// 针对改既有表），幂等：已存在时跳过。
+// sdkVersionHighwatermarkMigration is 0028: the high-watermark table for the SDK sliding version floor.
+// New-table CreateTable (indexes created in one pass with the table, no legacy constraint-name drift — the 0023 lesson only
+// applies to altering existing tables), idempotent: skipped when it already exists.
 func sdkVersionHighwatermarkMigration() *goose.Migration {
 	return goose.NewGoMigration(28,
 		&goose.GoFunc{RunDB: migrateSDKVersionHighwatermark},
@@ -299,7 +299,7 @@ func sdkVersionHighwatermarkMigration() *goose.Migration {
 	)
 }
 
-// migrateSDKVersionHighwatermark 是 0028 的迁移体（抽出便于直测）。
+// migrateSDKVersionHighwatermark is the 0028 migration body (extracted for direct testing).
 func migrateSDKVersionHighwatermark(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -313,9 +313,9 @@ func migrateSDKVersionHighwatermark(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// contractVersionTableMigration 为 0029：B2 函数契约变更历史表。
-// 新表 CreateTable（索引随建表一次建出，无存量约束名漂移——0028 同模式），
-// 幂等：已存在时跳过。
+// contractVersionTableMigration is 0029: the B2 function contract change history table.
+// New-table CreateTable (indexes created in one pass with the table, no legacy constraint-name drift — same pattern as 0028),
+// idempotent: skipped when it already exists.
 func contractVersionTableMigration() *goose.Migration {
 	return goose.NewGoMigration(29,
 		&goose.GoFunc{RunDB: migrateFunctionContractVersionTable},
@@ -323,7 +323,7 @@ func contractVersionTableMigration() *goose.Migration {
 	)
 }
 
-// migrateFunctionContractVersionTable 是 0029 的迁移体（抽出便于直测）。
+// migrateFunctionContractVersionTable is the 0029 migration body (extracted for direct testing).
 func migrateFunctionContractVersionTable(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -337,10 +337,10 @@ func migrateFunctionContractVersionTable(ctx context.Context, sqlDB *sql.DB) err
 	return nil
 }
 
-// functionVersionFloorTableMigration 为 0030：函数级最低 SDK 版本门槛表
-// （平台侧设置独立于注册物化，不随描述符回写被冲）。新表 CreateTable
-// （索引随建表一次建出，无存量约束名漂移——0028/0029 同模式），幂等：
-// 已存在时跳过。
+// functionVersionFloorTableMigration is 0030: the function-level minimum SDK version floor table
+// (the platform-side setting is independent of registry materialization and is not clobbered by descriptor write-back). New-table CreateTable
+// (indexes created in one pass with the table, no legacy constraint-name drift — same pattern as 0028/0029), idempotent:
+// skipped when it already exists.
 func functionVersionFloorTableMigration() *goose.Migration {
 	return goose.NewGoMigration(30,
 		&goose.GoFunc{RunDB: migrateFunctionVersionFloorTable},
@@ -348,7 +348,7 @@ func functionVersionFloorTableMigration() *goose.Migration {
 	)
 }
 
-// migrateFunctionVersionFloorTable 是 0030 的迁移体（抽出便于直测）。
+// migrateFunctionVersionFloorTable is the 0030 migration body (extracted for direct testing).
 func migrateFunctionVersionFloorTable(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -362,11 +362,11 @@ func migrateFunctionVersionFloorTable(ctx context.Context, sqlDB *sql.DB) error 
 	return nil
 }
 
-// providerMetadataTableMigration 为 0034：provider 自报元数据 EAV 表
-// （OPEN-ISSUES #11）。元数据此前纯内存态（agent agentlocal + server
-// registry 快照，重启即失），落库后重启可查、聚合接口有源。新表
-// CreateTable（索引随建表一次建出，无存量约束名漂移——0023 教训只针对
-// 改既有表），幂等：已存在时跳过。
+// providerMetadataTableMigration is 0034: the EAV table for provider self-reported metadata
+// (OPEN-ISSUES #11). Metadata was previously purely in-memory (agent agentlocal + the server
+// registry snapshot, lost on restart); once persisted it survives restarts and aggregation APIs have a source. New-table
+// CreateTable (indexes created in one pass with the table, no legacy constraint-name drift — the 0023 lesson only applies to
+// altering existing tables), idempotent: skipped when it already exists.
 func providerMetadataTableMigration() *goose.Migration {
 	return goose.NewGoMigration(34,
 		&goose.GoFunc{RunDB: migrateProviderMetadataTable},
@@ -374,7 +374,7 @@ func providerMetadataTableMigration() *goose.Migration {
 	)
 }
 
-// migrateProviderMetadataTable 是 0034 的迁移体（抽出便于直测）。
+// migrateProviderMetadataTable is the 0034 migration body (extracted for direct testing).
 func migrateProviderMetadataTable(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
@@ -388,10 +388,10 @@ func migrateProviderMetadataTable(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// bugTicketLinkMigration 为 0035：建 bug_ticket_links 表（bug↔工单多对多
-// 关联，#25）。新表，无存量数据约束；幂等（表已存在则跳过）。
-// 与 0028/0030/0032 同模式：不整模型 AutoMigrate——存量库上会与既有约束
-// 名漂移 panic（0023 教训）。0034 已被 provider_metadata 占用故顺延。
+// bugTicketLinkMigration is 0035: creates the bug_ticket_links table (bug↔ticket many-to-many
+// association, #25). New table with no legacy data constraints; idempotent (skipped when the table exists).
+// Same pattern as 0028/0030/0032: no whole-model AutoMigrate — on existing databases it would panic on legacy constraint
+// name drift (0023 lesson). 0034 was already taken by provider_metadata, hence the number shift.
 func bugTicketLinkMigration() *goose.Migration {
 	return goose.NewGoMigration(35,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {
@@ -412,11 +412,11 @@ func bugTicketLinkMigration() *goose.Migration {
 	)
 }
 
-// contractRemovalPendingColumnMigration 为 0031：function_contracts 加
-// removal_pending_at 列 + 清扫候选过滤索引（摘除宽限——瞬态摘除不立即
-// 真删，过期清扫）。改既有表走 HasColumn+AddColumn 逐列补齐（0021/0025
-// 同模式；整模型 AutoMigrate 会与存量约束名漂移 panic——0023 教训），
-// 幂等：列/索引已存在跳过。
+// contractRemovalPendingColumnMigration is 0031: adds the removal_pending_at column to function_contracts
+// plus a sweep-candidate filtering index (removal grace — transient removals are not hard-deleted
+// immediately, they are swept when expired). Altering an existing table goes through per-column HasColumn+AddColumn
+// (same pattern as 0021/0025; whole-model AutoMigrate would panic on legacy constraint name drift — the 0023 lesson),
+// idempotent: skipped when the column/index already exists.
 func contractRemovalPendingColumnMigration() *goose.Migration {
 	return goose.NewGoMigration(31,
 		&goose.GoFunc{RunDB: migrateContractRemovalPendingColumn},
@@ -424,22 +424,22 @@ func contractRemovalPendingColumnMigration() *goose.Migration {
 	)
 }
 
-// migrateContractRemovalPendingColumn 是 0031 的迁移体（抽出便于直测）。
+// migrateContractRemovalPendingColumn is the 0031 migration body (extracted for direct testing).
 func migrateContractRemovalPendingColumn(ctx context.Context, sqlDB *sql.DB) error {
 	db, err := wrapGorm(sqlDB)
 	if err != nil {
 		return err
 	}
 	if !db.Migrator().HasTable(&model.FunctionContract{}) {
-		return nil // 无该表的库（fanout 重放）跳过，不建空壳
+		return nil // databases without this table (fanout replay) skip; no empty shell
 	}
 	if !db.Migrator().HasColumn(&model.FunctionContract{}, "RemovalPendingAt") {
 		if err := db.Migrator().AddColumn(&model.FunctionContract{}, "RemovalPendingAt"); err != nil {
 			return fmt.Errorf("migrate: 0031 add function_contracts.removal_pending_at: %w", err)
 		}
 	}
-	// 清扫循环每 5 分钟按 removal_pending_at IS NOT NULL 过滤候选，
-	// 契约表大后全表扫放大；普通（非部分）索引保证三方言通用。
+	// The sweep loop filters candidates by removal_pending_at IS NOT NULL every 5 minutes;
+	// once the contract table grows, full table scans amplify; a plain (non-partial) index keeps this portable across the three dialects.
 	if !db.Migrator().HasIndex(&model.FunctionContract{}, "idx_function_contracts_removal_pending") {
 		if err := db.Migrator().CreateIndex(&model.FunctionContract{}, "idx_function_contracts_removal_pending"); err != nil {
 			return fmt.Errorf("migrate: 0031 index function_contracts.removal_pending_at: %w", err)
@@ -572,19 +572,19 @@ func probeDialect(sqlDB *sql.DB) (string, error) {
 	if err := sqlDB.QueryRow("SELECT @@version_comment LIMIT 1").Scan(&s); err == nil {
 		return "mysql", nil
 	}
-	// SQL Server: @@VERSION 是 T-SQL 独有（MySQL 用 @@version_comment，
-	// postgres 无系统变量语法，二者已在前面试过）。
+	// SQL Server: @@VERSION is T-SQL only (MySQL uses @@version_comment,
+	// postgres has no system-variable syntax; both were already tried above).
 	if err := sqlDB.QueryRow("SELECT @@VERSION").Scan(&s); err == nil {
 		return "mssql", nil
 	}
 	return "", fmt.Errorf("svc: probe dialect: unsupported database")
 }
 
-// dbSourceOwnerMigration 为 0045：db_sources 加 owner_agent_id 列（R4：DB 源
-// 周期探测下放归属 agent，M3 必须能把 DB 源指到具体 agent；空 = 未归属，
-// server 诊断端点兜底）。HasTable 跳过、HasColumn 幂等、存量行不回填
-// （历史源无归属=未归属，诚实留空）。不加索引：表小（注册源数十级）、
-// 归属查询按 ID 主键过滤后行扫，不为它引入存量索引漂移面。
+// dbSourceOwnerMigration is 0045: adds the owner_agent_id column to db_sources (R4: periodic DB-source
+// probing is delegated to the owning agent, M3 must be able to point a DB source at a specific agent; empty = unassigned,
+// the server diagnostics endpoint is the fallback). HasTable skip, HasColumn idempotence, no backfill of existing rows
+// (historical sources have no owner = unassigned, left honestly empty). No index added: the table is small (tens of registered sources),
+// ownership queries filter by the ID primary key before a row scan, so no legacy index-drift surface is introduced for it.
 func dbSourceOwnerMigration() *goose.Migration {
 	return goose.NewGoMigration(45,
 		&goose.GoFunc{RunDB: migrateDBSourceOwnerColumn},

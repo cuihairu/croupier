@@ -21,14 +21,14 @@ import (
 	"gorm.io/gorm"
 )
 
-// defaultBootstrapPassword 是随发行物打包的出厂默认明文口令
-// （configs/admins.json / users.json）。新装实例首次播种时若检测到它且未
-// 显式豁免（auth.allowDefaultCredentials 或 CROUPIER_BOOTSTRAP_ALLOW_DEFAULT），
-// 会现场生成随机口令替换并在启动日志打印一次（CR-FIX-27）。
+// defaultBootstrapPassword is the factory-default plaintext password bundled
+// with the release artifacts (configs/admins.json / users.json). If a fresh install detects it on first seeding
+// without an explicit exemption (auth.allowDefaultCredentials or CROUPIER_BOOTSTRAP_ALLOW_DEFAULT),
+// a random password is generated on the spot to replace it and printed once in the startup log (CR-FIX-27).
 const defaultBootstrapPassword = "admin123"
 
-// allowDefaultCredentials 裁决出厂默认口令是否按原样落库：配置字段为主，
-// 环境变量为辅（compose/e2e 不改配置文件即可豁免）。
+// allowDefaultCredentials decides whether the factory-default password is stored as-is: the config field is primary,
+// the environment variable is secondary (compose/e2e can be exempted without editing the config file).
 func allowDefaultCredentials(cfg config.Config) bool {
 	if cfg.Auth.AllowDefaultCredentials {
 		return true
@@ -36,9 +36,9 @@ func allowDefaultCredentials(cfg config.Config) bool {
 	return os.Getenv("CROUPIER_BOOTSTRAP_ALLOW_DEFAULT") == "1"
 }
 
-// generateBootstrapPassword 生成 32 字符 base64url 随机口令（192 bit 熵）。
-// crypto/rand 失败在此环境不可恢复（src/crypto/rand 文档：Go 1.24 起
-// Read 恒成功），错误仅作为防御分支透传。
+// generateBootstrapPassword generates a 32-character base64url random password (192 bits of entropy).
+// A crypto/rand failure is unrecoverable in this environment (src/crypto/rand docs: since Go 1.24,
+// Read always succeeds), so the error is only propagated as a defensive branch.
 func generateBootstrapPassword() (string, error) {
 	buf := make([]byte, 24)
 	if _, err := crand.Read(buf); err != nil {
@@ -82,8 +82,8 @@ func seedBootstrapAdmins(ctx *ServiceContext) error {
 			First(&dbAdmin).Error
 
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			// 新装实例口令治理：出厂默认明文口令不得原样落库（CR-FIX-27）。
-			// 仅拦新装首播；存量部署的已有账号走上方 existing 分支不受影响。
+			// Fresh-install password governance: the factory-default plaintext password must not be stored as-is (CR-FIX-27).
+			// Only the first seeding of a fresh install is blocked; existing accounts in existing deployments take the existing branch above and are unaffected.
 			seedPassword := admin.Password
 			if !admin.IsHashedPassword() && strings.TrimSpace(admin.Password) == defaultBootstrapPassword && !allowDefaultCredentials(ctx.Config) {
 				generated, genErr := generateBootstrapPassword()
@@ -125,8 +125,8 @@ func seedBootstrapAdmins(ctx *ServiceContext) error {
 					dbAdmin.Status = bootstrapStatus
 				}
 			}
-			// 存量行档案字段回填：仅补空字段，不覆盖用户已设置的值
-			//（引导配置补齐 nickname/email/phone，docs/BUGS.md BUG-002）。
+			// Backfill profile fields on existing rows: only fill empty fields, never overwrite values already set by the user
+			// (bootstrap config completes nickname/email/phone, docs/BUGS.md BUG-002).
 			updates := map[string]interface{}{}
 			if dbAdmin.Nickname == "" && strings.TrimSpace(admin.Nickname) != "" {
 				updates["nickname"] = strings.TrimSpace(admin.Nickname)
@@ -235,14 +235,14 @@ func seedBootstrapRoles(ctx *ServiceContext) error {
 			continue
 		}
 
-		// 获取现有权限
+		// Fetch existing permissions
 		existingPerms, err := ctx.RoleModel.GetRolePermissionIDs(bg, dbRole.ID)
 		if err != nil {
 			slog.Default().Error("查询角色现有权限失败", "code", code, "error", err)
 			continue
 		}
 
-		// 如果已有权限数量匹配且内容相同，跳过
+		// Skip when the existing permission count matches and the contents are identical
 		if len(existingPerms) == len(normalized) {
 			existingPermMap := make(map[string]bool)
 			for _, ep := range existingPerms {
@@ -256,11 +256,11 @@ func seedBootstrapRoles(ctx *ServiceContext) error {
 				}
 			}
 			if allMatch {
-				continue // 权限完全一致，跳过更新
+				continue // permissions fully identical, skip the update
 			}
 		}
 
-		// 使用 ReplacePermissions 更新，它会先删除旧的再插入新的
+		// Update via ReplacePermissions, which deletes the old ones first and then inserts the new ones
 		if err := ctx.RoleModel.ReplacePermissions(bg, dbRole.ID, normalized); err != nil {
 			slog.Default().Error("更新角色权限失败", "code", code, "error", err)
 		}
@@ -334,8 +334,8 @@ func derivePermissionResourceAction(code, module string) (string, string) {
 	if resource == "" {
 		resource = "global"
 	}
-	// 空 action 兜底已删：action 初值为 "*"，且仅在 baseAction 非空时被
-	// 覆盖（splitPermissionCode 返回的 action 恒非空），恒不可能为 ""。
+	// The empty-action fallback was removed: action starts as "*" and is only
+	// overwritten when baseAction is non-empty (the action from splitPermissionCode is never empty), so it can never be "".
 	return resource, action
 }
 
@@ -522,15 +522,15 @@ func seedBootstrapExtensionCatalog(ctx *ServiceContext) error {
 	return nil
 }
 
-// validateStoreConfig 是 objstore.Validate 的包级接缝：生产恒为真实实现，
-// 测试注入恒 nil 驱动 initObjectStore 的 default 分支（真实 Validate 以同
-// 一 driver 串先拒绝未知值，default 仅在跨包白名单失配时可达，论证见
-// 调用处注释）。
+// validateStoreConfig is the package-level seam over objstore.Validate: production always uses the real implementation,
+// while test injection drives initObjectStore's default branch with a nil Validate (the real Validate rejects unknown
+// values by the same driver string first; the default is only reachable on a cross-package whitelist
+// mismatch, see the comment at the call site for the argument).
 var validateStoreConfig = objstore.Validate
 
-// initObjectStore 构建对象存储。secrets 为可选（variadic）：生产装配传入
-// NewServiceContext 的 resolver（AK/SK 支持 vault:// 引用，todo 4251）；
-// 测试面/未传时为 nil（引用原样直通，存量零行为变化）。
+// initObjectStore builds object storage. secrets is optional (variadic): production wiring passes
+// NewServiceContext's resolver (AK/SK supports vault:// references, todo 4251);
+// in tests or when omitted it is nil (references pass through as-is, zero behavior change for existing paths).
 func initObjectStore(ctx context.Context, cfg config.StorageConfig, secrets ...vault.Resolver) (objstore.Store, error) {
 	driver := strings.TrimSpace(cfg.Driver)
 	if driver == "" {
@@ -541,8 +541,8 @@ func initObjectStore(ctx context.Context, cfg config.StorageConfig, secrets ...v
 		resolve = secrets[0]
 	}
 
-	// AK/SK 支持 vault:// 引用（todo 4251）；解析失败按「未配置」降级
-	// （fail-closed，不把引用串当真凭据发往对象存储端点）。
+	// AK/SK supports vault:// references (todo 4251); on resolution failure, degrade to "not configured"
+	// (fail-closed: never send the reference string to the object storage endpoint as real credentials).
 	accessKey := strings.TrimSpace(cfg.AccessKey)
 	secretKey := strings.TrimSpace(cfg.SecretKey)
 	if v, rerr := resolveSecretOrPassthrough(ctx, resolve, accessKey); rerr != nil {
@@ -588,16 +588,16 @@ func initObjectStore(ctx context.Context, cfg config.StorageConfig, secrets ...v
 	case "file":
 		return objstore.OpenFile(ctx, storeCfg)
 	default:
-		// 不可达论证（C 类）：上方 objstore.Validate 以同一 driver 串
-		// （同样 ToLower）先做 default 拒绝（"unknown storage driver"），
-		// 能到达本 switch 的 driver 必属四个已知值。保留 default 是因为
-		// Validate 是跨包隐式契约：objstore 新增驱动而本 switch 未同步时，
-		// 显式报错优于静默返回 (nil, nil) 的空 Store。经
-		// validateStoreConfig 接缝测试驱动。
+		// Unreachability argument (class C): the objstore.Validate above already performs the default rejection
+		// ("unknown storage driver") on the same driver string (also ToLower'd),
+		// so any driver reaching this switch must be one of the four known values. The default is kept because
+		// Validate is an implicit cross-package contract: if objstore adds a driver and this switch is not synced,
+		// an explicit error beats silently returning an empty Store as (nil, nil). Driven via the
+		// validateStoreConfig seam in tests.
 		return nil, fmt.Errorf("unsupported storage driver: %s", driver)
 	}
 }
 
 // ============================================================================
-// 认证中间件
+// Auth middleware
 // ============================================================================

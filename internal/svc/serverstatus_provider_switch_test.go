@@ -1,7 +1,7 @@
-// 批 S4 切换实测：同一 gate 装配面（installServerStatusGate）下
-// atlas ↔ http ↔ noop 只改配置切换。每种源真打一个 httptest 测试源，覆盖
-// 状态判定三态与降级：在维护=整链静默 / 不在维护=照投零标注 /
-// 源挂掉=fail-open 照投标 source_unknown。
+// Batch S4 switch verification: on the same gate wiring surface (installServerStatusGate),
+// atlas <-> http <-> noop is a configuration-only switch. Each source hits a real httptest server, covering
+// the three status outcomes and degradation: in maintenance = whole-chain silence / not in maintenance = deliver unannotated /
+// source down = fail-open delivery tagged source_unknown.
 package svc
 
 import (
@@ -17,13 +17,13 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/serverstatus"
 )
 
-// switchConfig 拼切换配置：除 provider 键与对应 providers.<key> 段外全同
-// ——「同一 gate 面，只改配置切换」的实证。
+// switchConfig builds a switch config: identical except for the provider key and its providers.<key> section
+// - proof of "same gate surface, configuration-only switch".
 func switchConfig(t *testing.T, provider, baseURL string, tune func(*config.ServerStatusSourceConfig)) config.Config {
 	t.Helper()
 	key := provider
 	if key == "" {
-		key = serverstatus.ProviderAtlas // provider 空=缺省 atlas（批 S4）
+		key = serverstatus.ProviderAtlas // empty provider = default atlas (batch S4)
 	}
 	src := config.ServerStatusSourceConfig{BaseURL: baseURL}
 	if tune != nil {
@@ -39,8 +39,8 @@ func switchConfig(t *testing.T, provider, baseURL string, tune func(*config.Serv
 	}}
 }
 
-// dispatchExpect 投一条 agent 定位事件，断言到达形态（wantSuppressed=整链
-// 静默零投递；否则必须到达且 metadata 标注符合预期）。
+// dispatchExpect sends one agent-location event and asserts its delivery shape (wantSuppressed = whole-chain
+// silence with zero deliveries; otherwise it must arrive with the expected metadata annotation).
 func dispatchExpect(t *testing.T, cfg config.Config, wantSuppressed, wantSourceUnknown bool) {
 	t.Helper()
 	m := outlet.NewManager()
@@ -70,9 +70,9 @@ func dispatchExpect(t *testing.T, cfg config.Config, wantSuppressed, wantSourceU
 	}
 }
 
-// 缺省源=atlas（provider 字段留空），atlas 缺省口径一字段不配（只有
-// baseUrl）：/v1/discovery/servers/{id} 路径参数 + status 枚举判定——
-// 在维护 → 整链静默。
+// Default source = atlas (provider field left empty); the atlas default needs no field configuration (only
+// baseUrl): /v1/discovery/servers/{id} path parameter + status enum check -
+// in maintenance -> whole-chain silence.
 func TestProviderSwitchDefaultAtlasSuppresses(t *testing.T) {
 	var hits atomic.Int64
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,7 +88,7 @@ func TestProviderSwitchDefaultAtlasSuppresses(t *testing.T) {
 	}
 }
 
-// 同一缺省源，状态=online（不在维护）→ 照投零标注。
+// Same default source, status = online (not in maintenance) -> deliver unannotated.
 func TestProviderSwitchDefaultAtlasRunningDelivers(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(r.URL.Path, "/v1/discovery/servers/")
@@ -99,11 +99,11 @@ func TestProviderSwitchDefaultAtlasRunningDelivers(t *testing.T) {
 	dispatchExpect(t, switchConfig(t, "", ts.URL, nil), false, false)
 }
 
-// 切 http 源（只改 provider 键 + providers.http 段）：简易状态 JSON
-// （自定义字段名 + fieldMapping + bool 维护位）→ 在维护 → 整链静默。
+// Switch to the http source (change only the provider key + providers.http section): a simple status JSON
+// (custom field name + fieldMapping + boolean maintenance flag) -> in maintenance -> whole-chain silence.
 func TestProviderSwitchHTTPSuppresses(t *testing.T) {
-	// handler goroutine 写、测试 goroutine 读：atomic 消除数据竞态
-	//（-race 全量三连红由本测试引发）。
+	// Written by the handler goroutine, read by the test goroutine: atomics remove the data race
+	// (three consecutive full -race failures were caused by this test).
 	var gotMatch atomic.Value
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/status.json" {
@@ -125,11 +125,11 @@ func TestProviderSwitchHTTPSuppresses(t *testing.T) {
 	}
 }
 
-// 降级实测（http 源挂掉：连接拒绝）→ fail-open 照投 + source_unknown。
+// Degradation check (http source down: connection refused) -> fail-open delivery + source_unknown.
 func TestProviderSwitchHTTPDownDeliversUnknown(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	base := ts.URL
-	ts.Close() // 源挂掉：端口无人监听
+	ts.Close() // source down: no listener on the port
 
 	cfg := switchConfig(t, "http", base, func(s *config.ServerStatusSourceConfig) {
 		s.TimeoutMs = 1500
@@ -137,13 +137,13 @@ func TestProviderSwitchHTTPDownDeliversUnknown(t *testing.T) {
 	dispatchExpect(t, cfg, false, true)
 }
 
-// 切 noop（只改 provider 键，无需任何状态源）：恒无维护信息 → 照投零标注。
+// Switch to noop (only the provider key changes, no status source needed): never reports maintenance -> deliver unannotated.
 func TestProviderSwitchNoopDelivers(t *testing.T) {
 	dispatchExpect(t, switchConfig(t, "noop", "", nil), false, false)
 }
 
-// 缺省 atlas 但 baseUrl 从未配置：装配旁路不挂 gate（fail-open 只针对
-// 「源挂了」，不针对「从未配置」）——照投零标注，与 enabled=false 同形。
+// Default atlas but baseUrl never configured: wiring bypasses the gate (fail-open only covers
+// "source went down", not "never configured") - deliver unannotated, same as enabled=false.
 func TestProviderSwitchDefaultAtlasNoBaseURLBypasses(t *testing.T) {
 	cfg := config.Config{ServerStatus: config.ServerStatusConfig{Enabled: true}}
 	dispatchExpect(t, cfg, false, false)

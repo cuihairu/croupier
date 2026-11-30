@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// --- db.go 补充 ---
+// --- db.go extras ---
 
 func TestOpenGorm_EmptyDSNRequired(t *testing.T) {
 	for _, driver := range []string{"postgres", "mysql", "sqlserver"} {
@@ -50,7 +50,7 @@ func TestNewGameRouter_WithPrefix(t *testing.T) {
 	defer func() { _ = sqlDB.Close() }()
 }
 
-// --- 缓存层 ---
+// --- cache layer ---
 
 func newCacheTestContext(t *testing.T) *ServiceContext {
 	t.Helper()
@@ -74,7 +74,7 @@ func TestCacheLayer_AdminHelpers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "cache-user", got.Username)
 
-	// 命中缓存
+	// Cache hit
 	got2, err := svcCtx.GetAdminCached(ctx, admin.ID)
 	require.NoError(t, err)
 	assert.Equal(t, got.ID, got2.ID)
@@ -84,18 +84,18 @@ func TestCacheLayer_AdminHelpers(t *testing.T) {
 	require.NotNil(t, byName)
 	assert.Equal(t, admin.ID, byName.ID)
 
-	// 空用户名（设计债修复：返回 error 而非 (nil, nil)）
+	// Empty username (design debt fix: returns error instead of (nil, nil))
 	empty, err := svcCtx.GetAdminByUsernameCached(ctx, "  ")
 	require.Error(t, err)
 	assert.Nil(t, empty)
 
-	// 别名缓存失效
+	// Alias cache invalidation
 	svcCtx.InvalidateAdminCache(ctx, admin.ID, "cache-user")
-	// 二次失效走空 key 分支
+	// The second invalidation takes the empty-key branch
 	svcCtx.InvalidateAdminCache(ctx, admin.ID, "")
 	svcCtx.InvalidateAdminRolesCache(ctx, admin.ID)
 
-	// 未找到
+	// Not found
 	_, err = svcCtx.GetAdminCached(ctx, 9999)
 	require.Error(t, err)
 }
@@ -124,7 +124,7 @@ func TestCacheLayer_RoleAndPermissionHelpers(t *testing.T) {
 	require.NotNil(t, gotPerm)
 	assert.Equal(t, "game:read", gotPerm.ID)
 
-	// 空权限码
+	// Empty permission code
 	emptyPerm, err := svcCtx.GetPermissionCached(ctx, " ")
 	require.NoError(t, err)
 	assert.Nil(t, emptyPerm)
@@ -151,7 +151,7 @@ func TestCacheLayer_GameHelpers(t *testing.T) {
 
 	svcCtx.InvalidateGameCache(ctx, game.ID)
 
-	// 无缓存上下文（nil CacheHelper）走直读分支
+	// Without a cache context (nil CacheHelper), the direct-read branch is taken
 	bare := &ServiceContext{
 		AdminModel: svcCtx.AdminModel,
 		RoleModel:  svcCtx.RoleModel,
@@ -172,11 +172,11 @@ func TestOpsStateStore_Lifecycle(t *testing.T) {
 	store := NewOpsStateStore(baseDir)
 	require.NotNil(t, store)
 
-	// 初始快照与默认值
+	// Initial snapshot and defaults
 	snap := store.Snapshot()
 	assert.False(t, snap.Config.UpdatedAt.IsZero())
 
-	// 更新并持久化
+	// Update and persist
 	updated, err := store.Update(func(state *OpsState) {
 		state.Config.AlertmanagerURL = "http://am.example.com"
 		state.Maintenance.Windows = append(state.Maintenance.Windows, OpsMaintenanceWindow{
@@ -187,13 +187,13 @@ func TestOpsStateStore_Lifecycle(t *testing.T) {
 	assert.Equal(t, "http://am.example.com", updated.Config.AlertmanagerURL)
 	require.Len(t, updated.Maintenance.Windows, 1)
 
-	// 重新加载已持久化文件
+	// Reload the persisted file
 	store2 := NewOpsStateStore(baseDir)
 	snap2 := store2.Snapshot()
 	assert.Equal(t, "http://am.example.com", snap2.Config.AlertmanagerURL)
 	require.Len(t, snap2.Maintenance.Windows, 1)
 
-	// cloneOpsState 深拷贝：修改副本不影响原状态
+	// cloneOpsState deep copy: modifying the copy does not affect the original state
 	cp := cloneOpsState(snap2)
 	cp.Maintenance.Windows[0].ID = "changed"
 	assert.Equal(t, "w1", snap2.Maintenance.Windows[0].ID)
@@ -203,28 +203,28 @@ func TestOpsStateStore_LoadBadJSON(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "ops_state.json"), []byte("{not-json"), 0o644))
 
-	// 加载失败时记录日志并使用默认状态
+	// On load failure, log and fall back to the default state
 	store := NewOpsStateStore(dir)
 	assert.False(t, store.Snapshot().Config.UpdatedAt.IsZero())
 }
 
 func TestOpsStateStore_UpdateSaveFailure(t *testing.T) {
-	// 用一个目录作为文件路径，触发写入失败
+	// Use a directory as the file path to trigger a write failure
 	dirAsPath := t.TempDir()
 	store := NewOpsStateStore(t.TempDir())
 
-	// MkdirAll(已存在目录) 成功，但 WriteFile 到目录失败
+	// MkdirAll(existing directory) succeeds, but WriteFile to a directory fails
 	store.path = dirAsPath
 	_, err := store.Update(func(state *OpsState) {})
 	require.Error(t, err)
 }
 
-// --- 杂项小函数 ---
+// --- miscellaneous small helpers ---
 
 func TestWithGameScope_NilContext(t *testing.T) {
-	// 刻意传 nil：WithGameScope 对 nil ctx 有显式 Background 兜底分支，
-	// 此用例即覆盖该分支（用例名一直叫 NilContext，之前传 TODO 名不副实）。
-	out := WithGameScope(nil, GameScope{GameID: "g", Env: "e"}) //nolint:staticcheck // 刻意 nil context：验证 Background 兜底
+	// Deliberately pass nil: WithGameScope has an explicit Background fallback branch for a nil ctx,
+	// and this case covers exactly that branch (the case has always been named NilContext; TODO did not match the name).
+	out := WithGameScope(nil, GameScope{GameID: "g", Env: "e"}) //nolint:staticcheck // intentional nil context: verifies the Background fallback
 	assert.Equal(t, "g", GameScopeFromContext(out).GameID)
 	assert.Equal(t, "e", GameScopeFromContext(out).Env)
 }
@@ -232,11 +232,11 @@ func TestWithGameScope_NilContext(t *testing.T) {
 func TestResolveBootstrapAuthDir_Variants(t *testing.T) {
 	dir := t.TempDir()
 
-	// UsersConfig 所在目录
+	// Directory containing UsersConfig
 	got := resolveBootstrapAuthDir(config.Config{Auth: config.AuthConfig{UsersConfig: filepath.Join(dir, "users.yaml")}})
 	assert.Equal(t, dir, got)
 
-	// BootstrapData 优先级更高
+	// BootstrapData takes priority
 	priority := filepath.Join(dir, "bootstrap")
 	got2 := resolveBootstrapAuthDir(config.Config{
 		Auth:          config.AuthConfig{UsersConfig: filepath.Join(dir, "users.yaml")},
@@ -248,16 +248,16 @@ func TestResolveBootstrapAuthDir_Variants(t *testing.T) {
 func TestResolveGamesConfigPath_Variants(t *testing.T) {
 	dir := t.TempDir()
 
-	// 显式 GamesConfig
+	// Explicit GamesConfig
 	got := resolveGamesConfigPath(config.Config{Auth: config.AuthConfig{GamesConfig: filepath.Join(dir, "custom-games.json")}})
 	assert.Equal(t, filepath.Join(dir, "custom-games.json"), got)
 
-	// baseDir 存在 games.json
+	// games.json exists in baseDir
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "games.json"), []byte(`{}`), 0o644))
 	got2 := resolveGamesConfigPath(config.Config{BootstrapData: config.BootstrapDataConfig{BaseDir: dir}})
 	assert.Equal(t, filepath.Join(dir, "games.json"), got2)
 
-	// 无任何配置 → 空
+	// No configuration at all -> empty
 	assert.Equal(t, "", resolveGamesConfigPath(config.Config{BootstrapData: config.BootstrapDataConfig{BaseDir: t.TempDir()}}))
 }
 
@@ -297,27 +297,27 @@ func TestLoadGamesBootstrapConfig(t *testing.T) {
 }
 
 func TestLoadTermDictionaryConfig(t *testing.T) {
-	// nil ctx → 默认
+	// nil ctx -> default
 	assert.NotEmpty(t, loadTermDictionaryConfig(nil))
 
 	dir := t.TempDir()
 	svcCtx := &ServiceContext{Config: config.Config{BootstrapData: config.BootstrapDataConfig{BaseDir: dir}}}
 
-	// 无文件 → 默认
+	// No file -> default
 	assert.NotEmpty(t, loadTermDictionaryConfig(svcCtx))
 
-	// 带 BOM 的自定义配置
+	// Custom config with a BOM
 	bom := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"items":[{"domain":"resource","key":"custom","displayZh":"自定义","displayEn":"Custom"}]}`)...)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "term_dictionary.json"), bom, 0o644))
 	cfg := loadTermDictionaryConfig(svcCtx)
 	require.Len(t, cfg.Items, 1)
 	assert.Equal(t, "custom", cfg.Items[0].Key)
 
-	// 非法 JSON → 默认
+	// Invalid JSON -> default
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "term_dictionary.json"), []byte("{bad"), 0o644))
 	assert.NotEmpty(t, loadTermDictionaryConfig(svcCtx))
 
-	// 空条目 → 默认
+	// Empty items -> default
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "term_dictionary.json"), []byte(`{"items":[]}`), 0o644))
 	assert.NotEmpty(t, loadTermDictionaryConfig(svcCtx))
 }
@@ -338,7 +338,7 @@ func TestSeedBootstrapRolesAndPermissions(t *testing.T) {
 	svcCtx.PermissionModel = model.NewPermissionModel(svcCtx.DB)
 	svcCtx.PermissionService = nil
 
-	// Initialize 从 dir 加载 admins/roles/permissions 默认定义
+	// Initialize loads the default admins/roles/permissions definitions from dir
 	require.NoError(t, svcCtx.AdminManager.Initialize())
 
 	require.NoError(t, seedBootstrapPermissions(svcCtx))
@@ -351,11 +351,11 @@ func TestSeedBootstrapRolesAndPermissions(t *testing.T) {
 	var perm model.Permission
 	require.NoError(t, svcCtx.DB.First(&perm, "id = ?", "admin:all").Error)
 
-	// 二次执行幂等
+	// Second run is idempotent
 	require.NoError(t, seedBootstrapRoles(svcCtx))
 	require.NoError(t, seedBootstrapPermissions(svcCtx))
 
-	// nil 守卫
+	// nil guards
 	require.NoError(t, seedBootstrapRoles(nil))
 	require.NoError(t, seedBootstrapRoles(&ServiceContext{}))
 	require.NoError(t, seedBootstrapPermissions(nil))
@@ -379,5 +379,5 @@ func TestNewTelemetryService_EnabledNoCollector(t *testing.T) {
 		require.NotNil(t, svc)
 		assert.NotNil(t, svc)
 	}
-	// 失败也被允许（依赖 provider 实现），此处主要覆盖配置组装路径
+	// Failure is also allowed (depends on the provider implementation); this mainly covers the config assembly path
 }

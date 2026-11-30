@@ -10,9 +10,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// TestMessageSinkUpsertFoldsRepushAndUpgradesLevel 验证站内侧重推幂等：
-// 同 (recipient, ref_type, ref_id) 不新建行、级别只升不降、不同收件人
-// 互不覆盖（incident-reports §6 重推链）。
+// TestMessageSinkUpsertFoldsRepushAndUpgradesLevel verifies repush idempotency on the in-station side:
+// the same (recipient, ref_type, ref_id) creates no new row, the level only ever rises, and different
+// recipients never overwrite each other (incident-reports §6 repush chain).
 func TestMessageSinkUpsertFoldsRepushAndUpgradesLevel(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
@@ -31,7 +31,7 @@ func TestMessageSinkUpsertFoldsRepushAndUpgradesLevel(t *testing.T) {
 	if err := sink.Create(context.Background(), notice); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	// 同键重推：不新建行，级别只升不降。
+	// Same-key repush: no new row, the level only ever rises.
 	notice.Level = "warn"
 	notice.Title = "t2"
 	if err := sink.Create(context.Background(), notice); err != nil {
@@ -51,7 +51,7 @@ func TestMessageSinkUpsertFoldsRepushAndUpgradesLevel(t *testing.T) {
 	if msg.Level != "warn" || msg.Title != "t2" {
 		t.Fatalf("msg = %s/%s, want warn/t2", msg.Level, msg.Title)
 	}
-	// 降级重推不改级别。
+	// Downgraded repush does not change the level.
 	notice.Level = "info"
 	if err := sink.Create(context.Background(), notice); err != nil {
 		t.Fatalf("downgrade: %v", err)
@@ -62,7 +62,7 @@ func TestMessageSinkUpsertFoldsRepushAndUpgradesLevel(t *testing.T) {
 	if msg.Level != "warn" {
 		t.Fatalf("level downgraded to %s, want warn（只升不降）", msg.Level)
 	}
-	// 不同收件人同 ref：新行（leader 分片互不覆盖）。
+	// Same ref for a different recipient: a new row (leader shards never overwrite each other).
 	notice.Level = "info"
 	notice.To = "leader-b"
 	if err := sink.Create(context.Background(), notice); err != nil {

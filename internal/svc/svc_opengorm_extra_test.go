@@ -1,5 +1,5 @@
-// 覆盖目标：openGorm 的内存 sqlite 归一化、空 DSN 默认路径、
-// 不支持的驱动错误分支；EnsureGameDatabase 的 router 缺失分支。
+// Coverage targets: openGorm in-memory sqlite normalization, empty DSN default path,
+// unsupported-driver error branch; EnsureGameDatabase missing-router branch.
 package svc
 
 import (
@@ -17,16 +17,16 @@ func TestOpenGorm_MemorySQLite_Normalized(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = sqlDB.Close() }()
 
-	// 归一化为共享缓存形态：跨连接可见
+	// Normalized to shared-cache form: visible across connections
 	require.NoError(t, db.Exec("CREATE TABLE mem_probe (id INTEGER PRIMARY KEY)").Error)
 	require.NoError(t, db.Exec("INSERT INTO mem_probe VALUES (1)").Error)
 }
 
 func TestOpenGorm_EmptySQLiteDSN_UsesDefault(t *testing.T) {
-	// 空 DSN 走 data/croupier.db 默认路径（相对当前工作目录）
+	// Empty DSN uses the data/croupier.db default path (relative to the current working directory)
 	db, err := openGorm("sqlite", "")
 	if err != nil {
-		// 目录不可写时允许失败，但错误必须来自文件系统而非逻辑
+		// Failure is allowed when the directory is not writable, but the error must come from the filesystem rather than our logic
 		assert.Error(t, err)
 		return
 	}
@@ -51,7 +51,7 @@ func TestOpenGorm_PostgresEmptyDSN_Rejected(t *testing.T) {
 }
 
 func TestOpenGorm_PostgresConnRefused(t *testing.T) {
-	// 端口 1 无人监听 → 连接失败且不含 "does not exist" → else 分支直接返回错误
+	// Nothing listens on port 1 → connection fails without "does not exist" → the else branch returns the error directly
 	_, err := openGorm("pg", "postgres://u:p@127.0.0.1:1/dbname?sslmode=disable")
 	require.Error(t, err)
 }

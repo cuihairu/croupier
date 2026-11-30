@@ -1,8 +1,8 @@
 package svc
 
-// 用 pgproto3 前端直接驱动 fakePGServer，验证其在两种场景下的 wire 行为：
-//  1. failPing 未耗尽：启动阶段收到 FATAL 3D000（库不存在，与真实 PG 一致）；
-//  2. failPing 已耗尽：完整握手（AuthOk + ParameterStatus + RFQ）与 simple query 应答。
+// Drive fakePGServer directly with a pgproto3 frontend to verify its wire behavior in two scenarios:
+//  1. failPing not exhausted: startup receives FATAL 3D000 (database does not exist, matching real PG);
+//  2. failPing exhausted: full handshake (AuthOk + ParameterStatus + RFQ) and simple query response.
 
 import (
 	"net"
@@ -19,7 +19,7 @@ func TestDebugPGFakeHandshake(t *testing.T) {
 	s.failPing = 1
 	s.mu.Unlock()
 
-	// 场景 1：首个连接在启动阶段被拒（database does not exist）。
+	// Scenario 1: the first connection is rejected during startup (database does not exist).
 	rejected, err := net.DialTimeout("tcp", addr, 2*time.Second)
 	require.NoError(t, err)
 	fe1 := pgproto3.NewFrontend(rejected, rejected)
@@ -34,7 +34,7 @@ func TestDebugPGFakeHandshake(t *testing.T) {
 	require.Contains(t, errResp.Message, "does not exist")
 	_ = rejected.Close()
 
-	// 场景 2：后续连接正常握手并应答 simple query。
+	// Scenario 2: subsequent connections complete the handshake normally and answer a simple query.
 	conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
 	require.NoError(t, err)
 	defer func() { _ = conn.Close() }()

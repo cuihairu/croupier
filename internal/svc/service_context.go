@@ -51,7 +51,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// AgentSessionResolver 解析在线 Agent 的会话调用器（ops 代理调用入口）。
+// AgentSessionResolver resolves the session caller for online agents (ops proxy invocation entry).
 type AgentSessionResolver interface {
 	ResolveSessionCaller(agentID string) (transport.SessionCaller, bool)
 }
@@ -68,7 +68,7 @@ type ServiceContext struct {
 	PermissionService *permission.PermissionService
 	RegistryStore     *reg.Store
 	Dispatcher        *dispatch.Dispatcher
-	// AgentSessions 解析在线 Agent 会话（ops 代理调用：cron/服务列表）。
+	// AgentSessions resolves online agent sessions (ops proxy invocation: cron/service list).
 	AgentSessions AgentSessionResolver
 	Cache         cache.CacheStore
 	CacheHelper   *cache.CacheHelper
@@ -80,8 +80,8 @@ type ServiceContext struct {
 	AuditService   *audit.AuditService
 
 	ObjectStore objstore.Store
-	// SMSRegistry 持有短信服务商实例；默认未接入（NewSMSRegistry），
-	// 供个人中心如实上报「短信通道未接入」而非假装已开启。
+	// SMSRegistry holds the SMS provider instance; not wired by default (NewSMSRegistry),
+	// so the profile center honestly reports "SMS channel not connected" instead of pretending it is enabled.
 	SMSRegistry *approvals.SMSRegistry
 	Telemetry   *telemetry.GameTelemetryService
 
@@ -91,26 +91,26 @@ type ServiceContext struct {
 	SystemInfoCache      *reg.SystemInfoCache
 	AgentSessionResolver dispatch.AgentSessionResolver
 
-	// DevopsSessions devops 会话中继运营面（AGENT-002）：面板经 server
-	// 代理开/输入/关 SSH 会话（REST 入口），nil = 未装配（端点如实报 503
-	// devops_relay_not_configured）。
+	// DevopsSessions is the devops session relay operations surface (AGENT-002): the panel opens/inputs into/closes
+	// SSH sessions via the server proxy (REST entry); nil = not wired (the endpoint honestly reports 503
+	// devops_relay_not_configured).
 	DevopsSessions *devopssessions.Hub
 
-	// ServerProbes server 本机探针面（R3 server 侧内核装配）：空段不装配
-	//（nil），手动诊断端点据此如实报「探测面未配置」。
+	// ServerProbes is the server local probe surface (R3 server-side kernel wiring): an empty section means
+	// not wired (nil), and the manual diagnostics endpoint honestly reports "probe surface not configured".
 	ServerProbes *ServerProbeManager
 
-	// Provision 是云资源供给引擎（OPS-001）：provision.enabled=false 时不
-	// 装配（nil），/ops/provision 端点据此如实报 503 provision_not_configured。
+	// Provision is the cloud resource provisioning engine (OPS-001): when provision.enabled=false it is
+	// not wired (nil), and the /ops/provision endpoint honestly reports 503 provision_not_configured.
 	Provision *provision.Orchestrator
 
-	// Powerops 是远程电源管理编排（OPS 电源管理，docs/design/ops-power-management.md）：
-	// powerops.enabled=false 时不装配（nil），/ops/power 端点据此如实报
-	// 503 powerops_not_configured。
+	// Powerops is the remote power management orchestration (OPS power management, docs/design/ops-power-management.md):
+	// when powerops.enabled=false it is not wired (nil), and the /ops/power endpoint honestly reports
+	// 503 powerops_not_configured.
 	Powerops *powerops.Orchestrator
 
-	// Deployments 是运维部署发版编排（OPS-004）：包仓库登记 + 发版单分批 + 健康门禁 + 回滚。
-	// 装配于 DB 与 ObjectStore 就绪后；nil 时 /ops/deploy 端点如实报 503。
+	// Deployments is the ops deployment/release orchestration (OPS-004): package repo registration + batched release orders + health gates + rollback.
+	// Wired after DB and ObjectStore are ready; when nil the /ops/deploy endpoint honestly reports 503.
 	Deployments        *deploy.Orchestrator
 	DeployPackageModel *model.DeployPackageModel
 	DeploymentModel    *model.DeploymentModel
@@ -146,41 +146,41 @@ type ServiceContext struct {
 	DBSourceModel          *model.DBSourceModel
 	PlatformSettingModel   *model.PlatformSettingModel
 	MessageModel           *model.MessageModel
-	// NotifyService 分发审批/告警事件到已配置渠道（站内信/钉钉/webhook/邮件）。
-	// 在 handler 装配时注入（依赖 settings.Layered 单例）。
+	// NotifyService dispatches approval/alert events to configured channels (in-app messages/DingTalk/webhook/email).
+	// Injected when the handler is wired (depends on the settings.Layered singleton).
 	NotifyService *notify.Service
-	// ExecutionLogWriter 执行留痕异步写入器（R1）；Run() 由 server 启动，
-	// enabled=false 时为 nil。
+	// ExecutionLogWriter is the async execution-log writer (R1); Run() is started by the server,
+	// nil when enabled=false.
 	ExecutionLogWriter *executionlog.Writer
 	ExecutionLogModel  *model.ExecutionLogModel
-	// LogRetention 留痕保留期清理器（R3 + #54 手动清理入口）；
-	// ExecutionLog 关闭时为 nil。
+	// LogRetention is the execution-log retention cleaner (R3 + #54 manual cleanup entry);
+	// nil when ExecutionLog is disabled.
 	LogRetention *executionlog.Retention
-	// retentionCancel 取消 LogRetention 的后台 sweep 循环（Close 收尾用）；
-	// ExecutionLog 关闭时为 nil。
+	// retentionCancel cancels the LogRetention background sweep loop (used by Close teardown);
+	// nil when ExecutionLog is disabled.
 	retentionCancel context.CancelFunc
-	// Scheduler 是 cron 定时任务调度循环（StartScheduler 启动）。
+	// Scheduler is the cron scheduled-task dispatch loop (started by StartScheduler).
 	Scheduler *scheduler.Manager
-	// ReportRunner 是 server-local 报表执行面（Kind=incident_report 的调度
-	// 注入 scheduler.LocalRunner）；cmd/server 启动时经 SetReportRunner 注入。
+	// ReportRunner is the server-local report execution surface (the scheduler injects
+	// scheduler.LocalRunner for Kind=incident_report); injected via SetReportRunner at cmd/server startup.
 	ReportRunner scheduler.LocalRunner
-	// OutletManager 是告警出口链管理器（registerOutlets 构造；MetricsStore
-	// 缺失时为 nil）。报表分发经此派发到站内/外部出口。
+	// OutletManager is the alert outlet chain manager (built by registerOutlets; nil
+	// when MetricsStore is missing). Report dispatch fans out through it to in-app/external outlets.
 	OutletManager *outlet.Manager
-	// StationSink 是站内通知落库面（registerOutlets 构造的 messageSink）。
+	// StationSink is the in-app notification persistence surface (the messageSink built by registerOutlets).
 	StationSink outlet.MessageSink
-	// Vault 是密码箱（vault-provider 设计 §4；wireVault 构造）。凭据统一
-	// 存取面——enabled=false 时 nil，接入点迁移（todo 4251）逐点接入。
+	// Vault is the secret vault (vault-provider design §4; built by wireVault). The unified
+	// credential access surface — nil when enabled=false; call sites migrate point by point (todo 4251).
 	Vault vault.Provider
-	// Secrets 是凭据值内引用（vault://）展开函数（NewServiceContext 装配，
-	// 恒非 nil）：密码箱启用时引用经 provider 展开，未启用时引用 fail-closed
-	// 报错、内联值直通（存量部署零行为变化）。
+	// Secrets is the resolver that expands vault:// references inside credential values (wired in
+	// NewServiceContext, never nil): with the vault enabled, references expand via the provider; when disabled,
+	// references fail closed with an error while inline values pass through (zero behavior change for existing deployments).
 	Secrets vault.Resolver
-	// Cluster 是多实例 HA 运行时（未启用时 nil）。
+	// Cluster is the multi-instance HA runtime (nil when not enabled).
 	Cluster *ClusterRuntime
-	// ClusterReadiness 是集群就绪面（ARCH-004）：cluster.enabled 时
-	// 创建（即使启动期降级），/readyz 判定与 /healthz 集群组件观测用；
-	// 未启用集群时 nil。
+	// ClusterReadiness is the cluster readiness surface (ARCH-004): created when cluster.enabled
+	// (even if degraded at startup), used by the /readyz decision and /healthz cluster component observation;
+	// nil when the cluster is not enabled.
 	ClusterReadiness         *cluster.Readiness
 	CertificateModel         *model.CertificateModel
 	ConfigVersionModel       *model.ConfigVersionModel
@@ -194,29 +194,29 @@ type ServiceContext struct {
 	OpenAPISourceModel        *model.OpenAPISourceModel
 	OpenAPISourceBindingModel *model.OpenAPISourceBindingModel
 	MenuModel                 *model.MenuItemModel
-	// MenuSeeder 默认菜单惰性种子（T-M10）：菜单读路径首访空 scope 时导入
-	// bootstrap 目录 default-menus.json 骨架。文件缺失/空 → Disabled no-op。
+	// MenuSeeder is the lazy default menu seeder (T-M10): on first visit to an empty scope, the menu read path imports
+	// the default-menus.json skeleton from the bootstrap directory. Missing/empty file → Disabled no-op.
 	MenuSeeder *MenuSeeder
 
-	// Agent Session 持久化
+	// Agent Session persistence
 	AgentSessionModel *reg.AgentSessionModel
 
-	// 版本信息（由 build 脚本通过 ldflags 注入）
+	// Version info (injected by the build script via ldflags)
 	ServerVersion   string
 	ServerGitCommit string
 	ServerBuildTime string
 
-	// StartTime 记录服务器启动时间
+	// StartTime records the server start time
 	StartTime time.Time
 
 	Extensions *ExtensionServices
 
-	// closeOnce guards Close()（ARCH-017：冲刷 + 池释放幂等收口）。
+	// closeOnce guards Close() (ARCH-017: idempotent flush + pool release teardown).
 	closeOnce sync.Once
 
-	// closerFns 是服务退出时先于连接池释放调用的清理函数（AUD-024：ops runbook
-	// 终态后台恢复循环等长生命周期 worker 随服务关闭释放）。注册须在 Close 前
-	// （初始化期）完成，closerMu 保证注册与释放的并发安全。
+	// closerFns holds cleanup functions invoked before pool release when the service exits (AUD-024: long-lived
+	// workers such as the ops runbook terminal-state recovery loop are released with the service). Registration must
+	// complete before Close (during init); closerMu keeps registration and release concurrency-safe.
 	closerMu  sync.Mutex
 	closerFns []func()
 }
@@ -230,15 +230,15 @@ type ExtensionServices struct {
 }
 
 func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
-	// 密码箱先行（todo 4251）：DB DSN 与后续装配面凭据可能是 vault:// 引用，
-	// provider/resolver 必须先于 openDatabase 就位；resolver 同时注入
-	// settings 层（L3 凭据键读边界展开）。
+	// Vault first (todo 4251): the DB DSN and subsequent wiring credentials may be vault:// references,
+	// so the provider/resolver must be in place before openDatabase; the resolver is also injected
+	// into the settings layer (expanded at the L3 credential key read boundary).
 	vaultProvider := newVaultProvider(c)
 	secrets := vault.NewResolver(vaultProvider)
 	settings.SetSecretResolver(secrets)
 
-	// 初始化数据库连接。dataSource 日志不回显内联明文（密码箱红线）：
-	// vault:// 引用原样打印（路径非密），内联形态只打 driver。
+	// Initialize the database connection. The dataSource log never echoes inline plaintext (vault red line):
+	// vault:// references are printed as-is (the path is not secret); for the inline form only the driver is logged.
 	if vault.IsVaultRef(c.Database.DataSource) {
 		slog.Default().Info("Connecting to database", "driver", c.Database.Driver, "dataSource", c.Database.DataSource)
 	} else {
@@ -246,40 +246,40 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	}
 	db, err := openDatabase(c, secrets)
 	if err != nil {
-		// panic-ok: NewServiceContext 启动装配期，DB 连不上属不可恢复
-		// 启动失败（CR-FIX-22 豁免清单）。
+		// panic-ok: during NewServiceContext startup wiring, an unreachable DB is an unrecoverable
+		// startup failure (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("Failed to connect to database: %v", err))
 	}
 	slog.Default().Info("Database connected successfully")
 
-	// 自动迁移数据库模型
+	// Auto-migrate database models
 	slog.Default().Info("Starting database migration")
 	multiGame := c.Database.MultiGame
 	migrateCtx := context.Background()
 	if multiGame {
 		if _, err := migrateMeta(migrateCtx, db); err != nil {
-			// panic-ok: 启动期迁移失败，库停旧版语义，不可恢复（CR-FIX-22）。
+			// panic-ok: a startup migration failure stops the database on the old version; unrecoverable (CR-FIX-22).
 			panic(fmt.Sprintf("Failed to migrate meta database: %v", err))
 		}
 	} else {
 		if _, err := migrate.EnsureUpToDate(migrateCtx, db, migrate.ScopeSingle, autoMigrate); err != nil {
-			// panic-ok: 启动期迁移失败，库停旧版语义，不可恢复（CR-FIX-22）。
+			// panic-ok: a startup migration failure stops the database on the old version; unrecoverable (CR-FIX-22).
 			panic(fmt.Sprintf("Failed to migrate database: %v", err))
 		}
 	}
 	slog.Default().Info("Database migration completed successfully", "multiGame", multiGame)
 
-	// 创建 per-game 数据库路由（当启用 multiGame 时）
+	// Create the per-game database router (when multiGame is enabled)
 	var dbRouter *router.Router
 	if multiGame {
 		dbRouter = newGameRouter(c, db, secrets)
 		slog.Default().Info("Database-per-game router initialized")
 	}
 
-	// 创建服务
+	// Create services
 	permissionService := permission.NewPermissionService(db)
 
-	// 模型实例（保持在同一处构建，便于逻辑层复用）
+	// Model instances (kept in one place so the logic layer can reuse them)
 	adminModel := model.NewAdminModel(db)
 	adminOTPRecoveryModel := model.NewAdminOTPRecoveryCodeModel(db)
 	emailVerificationModel := model.NewEmailVerificationModel(db)
@@ -314,7 +314,7 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	certificateModel := model.NewCertificateModel(db)
 	configVersionModel := model.NewConfigVersionModel(db)
 	configSourceBindingModel := model.NewConfigSourceBindingModel(db)
-	// 配置浏览器的 croupier 数据源适配器复用共享 ConfigVersionModel
+	// The config browser's croupier data source adapter reuses the shared ConfigVersionModel
 	configsource.SetCroupierVersionModel(configVersionModel)
 	taskScheduleModel := model.NewTaskScheduleModel(db)
 	deployPackageModel := model.NewDeployPackageModel(db)
@@ -328,8 +328,8 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		databaseNameFor = dbRouter.NameForGame
 	}
 	if created, err := gameModel.BackfillEnvBindings(context.Background(), databaseNameFor); err != nil {
-		// panic-ok: 启动期回填失败意味着 game/env 绑定层不完整，带病启动
-		// 会放大成路由错库（CR-FIX-22 豁免清单）。
+		// panic-ok: a startup backfill failure means the game/env binding layer is incomplete; starting in a
+		// degraded state amplifies into routing to the wrong database (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("failed to backfill game environment bindings: %v", err))
 	} else if created > 0 {
 		slog.Default().Info("backfilled game environment bindings", "created", created)
@@ -346,17 +346,17 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	// Agent Session Model for database persistence
 	agentSessionModel := reg.NewAgentSessionModel(db)
 
-	// 创建管理员管理器（基于JSON文件）
+	// Create the admin manager (JSON-file based)
 	configDir := resolveBootstrapAuthDir(c)
 	slog.Default().Info("Initializing AdminManager", "configDir", configDir)
 	adminManager := NewAdminManager(configDir)
 	if err := adminManager.Initialize(); err != nil {
-		// 如果初始化失败，记录错误但不停止服务
+		// If initialization fails, log the error but do not stop the service
 		slog.Default().Error("Failed to initialize AdminManager", "error", err)
-		// 这样可以让服务启动，但登录功能可能受限
-		// 在生产环境中应该更严格地处理这个错误
+		// This lets the service start, though login may be limited
+		// In production this error should be handled more strictly
 	} else {
-		// 记录加载的管理员数量
+		// Log the number of loaded admins
 		admins := adminManager.ListAdmins()
 		slog.Default().Info("AdminManager initialized", "loadedAdmins", len(admins), "configDir", configDir)
 		if len(admins) == 0 {
@@ -364,8 +364,8 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		}
 	}
 
-	// 默认菜单种子（T-M10）：bootstrap 目录 default-menus.json，缺失/空 →
-	// 禁用；解析失败 Error 禁用（不阻断启动，菜单管理仍可手工创建）。
+	// Default menu seeds (T-M10): default-menus.json from the bootstrap directory; missing/empty →
+	// disabled; parse failure logs Error and disables (startup is not blocked; menus can still be created manually).
 	menuSeeds, err := LoadSeedMenus(configDir)
 	if err != nil {
 		slog.Default().Error("Default menu seeds disabled: invalid file", "error", err)
@@ -377,21 +377,21 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 
 	objectStore, err := initObjectStore(context.Background(), c.Storage, secrets)
 	if err != nil {
-		// panic-ok: 启动装配期对象存储初始化失败，属不可恢复配置错误
-		//（CR-FIX-22 豁免清单）。
+		// panic-ok: an object store init failure during startup wiring is an unrecoverable
+		// configuration error (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("Failed to initialize object store: %v", err))
 	}
 
 	approvalsStore, err := approvals.NewSQLStore(db)
 	if err != nil {
-		// panic-ok: 启动装配期 approvals 存储初始化失败，审批面不可用
-		// 不可恢复（CR-FIX-22 豁免清单）。
+		// panic-ok: an approvals store init failure during startup wiring leaves the approval surface
+		// unavailable; unrecoverable (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("failed to initialize approvals SQL store: %v", err))
 	}
 
-	// 初始化审计服务。错误分支已删（原 if err != nil 降级为 nil）：
-	// NewSQLAuditStore 仅对 nil db 报错，而此处 db 来自 openDatabase，
-	// 其失败早在函数开头 panic，恒非 nil。
+	// Initialize the audit service. The error branch was removed (previously if err != nil degraded to nil):
+	// NewSQLAuditStore only errors on a nil db, while db here comes from openDatabase,
+	// which already panics on failure at the top of the function, so it is never nil.
 	auditStore, _ := audit.NewSQLAuditStore(db)
 	var auditSvc *audit.AuditService
 	if auditStore != nil {
@@ -407,17 +407,17 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 			"writeFailurePolicy", auditSvc.WriteFailurePolicy())
 	}
 
-	// 执行留痕写入器（R1）：异步批量落库，失败不影响执行主路径
+	// Execution-log writer (R1): async batched persistence; failures do not affect the main execution path
 	var execLogWriter *executionlog.Writer
-	// 留痕保留期清理器（R3/#54）：ExecutionLog 关闭时不启动、保持 nil
+	// Log retention cleaner (R3/#54): not started, stays nil when ExecutionLog is disabled
 	var logRetention *executionlog.Retention
-	// 留痕后台循环的 ctx 必须可取消：ServiceContext.Close 收停 Writer 与
-	// Retention（此前挂 context.Background() 永不退出，测试 teardown 临时
-	// 目录时在飞 sweep 仍经 router 懒开 sqlite，与 RemoveAll 竞态）。
+	// The retention background loop's ctx must be cancellable: ServiceContext.Close stops both
+	// the Writer and Retention (previously bound to context.Background() it never exited; while tests teardown
+	// temp dirs, in-flight sweeps still lazily opened sqlite via the router, racing with RemoveAll).
 	var retentionCancel context.CancelFunc
 	if c.ExecutionLog.IsEnabled() && db != nil {
-		// multiGame：按 entry 的 game+env 路由到对应物理库（否则读写错位）。
-		// 注意 typed-nil：仅 multiGame 启用时才传入 router 接口。
+		// multiGame: route entries to the matching physical database by game+env (otherwise reads/writes hit the wrong database).
+		// Note the typed-nil: the router interface is passed in only when multiGame is enabled.
 		var execLogRouter executionlog.DBRouter
 		if dbRouter != nil {
 			execLogRouter = dbRouter
@@ -432,7 +432,7 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 
 		retentionCtx, cancelRetention := context.WithCancel(context.Background())
 		retentionCancel = cancelRetention
-		// ResolveDays 每轮清理前读 L3 log.retentionDays 覆盖（#54，热生效）。
+		// ResolveDays reads the L3 log.retentionDays override before each sweep (#54, hot-applied).
 		execDays, taskDays := c.ExecutionLog.EffectiveRetentionDays(), c.TaskLog.EffectiveRetentionDays()
 		logRetention = executionlog.NewRetention(db, executionlog.RetentionConfig{
 			ExecutionLogDays: execDays,
@@ -454,12 +454,12 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 			"taskLogDays", taskDays)
 	}
 
-	// 初始化策略管理器
+	// Initialize the policy manager
 	policyConfigPath := filepath.Join(resolveBootstrapBaseDir(c), "default-policies.yaml")
 	policyManager, err := policymgr.NewManager(db, policyConfigPath)
 	if err != nil {
-		// ARCH-025：配置文件损坏不得静默禁用策略治理。回退到内置默认档位
-		// （high/danger 仍需审批），治理链保持强制；配置故障记录在案。
+		// ARCH-025: a corrupted config file must not silently disable policy governance. Fall back to the built-in
+		// default tier (high/danger still require approval); the governance chain stays enforced and the config failure is logged.
 		slog.Default().Error("Failed to load policy config; falling back to built-in defaults (governance stays enforced)",
 			"error", err, "configPath", policyConfigPath)
 		policyManager = policymgr.NewManagerWithDefaults(db)
@@ -467,8 +467,8 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		slog.Default().Info("PolicyManager initialized", "configPath", policyConfigPath)
 	}
 
-	// 初始化缓存。cache 密码支持 vault:// 引用（todo 4251）；解析失败按
-	// 「未配置密码」降级（fail-closed，不把引用串当真凭据发往 redis）。
+	// Initialize the cache. The cache password supports vault:// references (todo 4251); on resolve failure
+	// degrade to "no password configured" (fail-closed; the reference string is never sent to redis as real credentials).
 	cacheCfg := c.Cache
 	if pw, rerr := secrets(context.Background(), cacheCfg.Password); rerr != nil {
 		slog.Default().Error("Cache password resolve failed; continuing without password", "error", rerr)
@@ -534,7 +534,7 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		LogRetention:              logRetention,
 		retentionCancel:           retentionCancel,
 		ExecutionLogModel:         model.NewExecutionLogModel(db),
-		NotifyService:             nil, // handler 装配时注入（依赖 Layered）
+		NotifyService:             nil, // injected when the handler is wired (depends on Layered)
 		CertificateModel:          certificateModel,
 		ConfigVersionModel:        configVersionModel,
 		ConfigSourceBindingModel:  configSourceBindingModel,
@@ -550,12 +550,12 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		MenuSeeder:                NewMenuSeeder(menuModel, platformSettingModel, menuSeeds),
 		AgentSessionModel:         agentSessionModel,
 
-		// 版本信息（从 version.go 读取，ldflags 注入后会更新）
+		// Version info (read from version.go; updated after ldflags injection)
 		ServerVersion:   ServerVersion,
 		ServerGitCommit: ServerGitCommit,
 		ServerBuildTime: ServerBuildTime,
 
-		// 记录启动时间
+		// Record the start time
 		StartTime:            time.Now(),
 		AnalyticsFiltersLock: &sync.RWMutex{},
 
@@ -597,7 +597,7 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		}
 		ctx.Dispatcher = dispatch.NewDispatcherWithTaskStore(ctx.RegistryStore, taskStore, nil)
 
-		// 设置 TaskRunWriter 以便在调度任务时持久化 task_runs 记录
+		// Set the TaskRunWriter so dispatched tasks persist task_runs records
 		taskRunModel := model.NewTaskRunModel(ctx.DB)
 		taskRunWriter := dispatch.NewTaskRunWriterAdapter(taskRunModel)
 		ctx.Dispatcher.SetTaskRunWriter(taskRunWriter)
@@ -625,10 +625,10 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		}
 	}
 
-	// 引导播种统一 fail-open：权限/角色/管理员三个 seed 的所有失败路径
-	// 均降级为日志并恒返 nil，错误分支已删（返回 error 是演进预留）；
-	// 扩展目录与词条字典可失败（读盘/反序列化），错误仅记录不中断启动；
-	// games seed 的 count 失败是唯一可报错源，同样仅记录。
+	// Bootstrap seeding is uniformly fail-open: every failure path of the three seeds (permissions/roles/admins)
+	// degrades to a log line and always returns nil; error branches were removed (the error return is reserved for evolution);
+	// the extension catalog and term dictionary may fail (disk reads/deserialization); errors are only logged and do not interrupt startup;
+	// a count failure in the games seed is the only error source, and it is likewise only logged.
 	_ = seedBootstrapPermissions(ctx)
 	if err := seedBootstrapExtensionCatalog(ctx); err != nil {
 		slog.Default().Error("failed to seed bootstrap extension catalog", "error", err)
@@ -638,8 +638,8 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	if err := seedBootstrapGames(ctx); err != nil {
 		slog.Default().Error("failed to seed bootstrap games", "error", err)
 	}
-	// 演示审批种子（仅 dev 模式）：approvals 页面三态数据 + 两人复核演示，
-	// 依赖 game_envs 绑定解析 scope，故置于 games seed 之后。
+	// Demo approval seeds (dev mode only): three-state data for the approvals page + two-person review demo,
+	// resolving scope via game_envs bindings, hence placed after the games seed.
 	seedDemoApprovals(ctx)
 	if err := seedBootstrapTermDictionary(ctx); err != nil {
 		slog.Default().Error("failed to seed term dictionary", "error", err)
@@ -649,27 +649,27 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 	if ctx.MetricsStore == nil {
 		ctx.MetricsStore = reg.NewMetricsStore()
 	}
-	// 指标告警规则评估：上报即评估（阈值命中→Alert+通知）。
+	// Metric alert rule evaluation: evaluate on report (threshold hit → Alert + notification).
 	if ctx.AlertRuleModel != nil {
 		evaluator := alertrule.New(ctx.AlertRuleModel, ctx.AlertModel, nil)
 		ctx.MetricsStore.SetOnReport(evaluator.EvaluateAgent)
 	}
-	// 告警出口链（plugin-mechanism §5.1）：站内出口链首恒注册（默认必有、
-	// 零外发）；herald 显式启用且凭证齐全时注册为外部主出口，否则注册
-	// noop（零配置=零外发）。MetricsStore 缺失（裁剪部署）时不接线。
+	// Alert outlet chain (plugin-mechanism §5.1): the in-app outlet is always registered as head of the chain (always present,
+	// zero external egress); herald is registered as the primary external outlet when explicitly enabled with full credentials,
+	// otherwise noop is registered (zero config = zero egress). Not wired when MetricsStore is missing (trimmed deployments).
 	registerOutlets(ctx)
-	// 密码箱（vault-provider §4）：已在函数顶部装配（先于 openDatabase，
-	// DSN 引用展开依赖）；此处接入上下文字段。
+	// Secret vault (vault-provider §4): already wired at the top of this function (before openDatabase,
+	// which depends on DSN reference expansion); here it is attached to the context fields.
 	ctx.Vault = vaultProvider
 	ctx.Secrets = secrets
 	if ctx.SystemInfoCache == nil {
 		ctx.SystemInfoCache = reg.NewSystemInfoCache()
 	}
 
-	// 云资源供给引擎（OPS-001）：provision.enabled=false 不装配（端点如实报
-	// 未配置）。RegistryStore/ApprovalsStore 已在上面就位；bootstrap token
-	// 不入库、启动时不读取——提交请求时经 BootstrapTokenEnv 环境变量读取
-	//（可轮换；env 缺失时该请求被拒，见 api/ops/provision.go 503 语义）。
+	// Cloud resource provisioning engine (OPS-001): provision.enabled=false means not wired (the endpoint honestly reports
+	// not configured). RegistryStore/ApprovalsStore are in place above; the bootstrap token
+	// is not persisted and not read at startup — it is read from the BootstrapTokenEnv environment variable per request
+	// (rotatable; requests are rejected when the env var is missing; see the 503 semantics in api/ops/provision.go).
 	if ctx.Config.Provision.Enabled {
 		runModel := model.NewProvisionRunModel(ctx.DB)
 		orch := &provision.Orchestrator{
@@ -679,9 +679,9 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 			Store:      newProvisionDBStore(runModel),
 			WorkDir:    ctx.Config.Provision.EffectiveWorkDir(),
 			InstallURL: ctx.Config.Provision.AgentInstallURL,
-			// #657：ticket 续行时 HubAddr/BootstrapToken 不入库（json:"-"），
-			// 须从 server 配置/环境重新注入（token 可轮换），否则渲染出空
-			// hubAddr/token 的 cloud-init，agent 引导必然失败。
+			// #657: on ticket resume, HubAddr/BootstrapToken are not persisted (json:"-"),
+			// so they must be re-injected from server config/environment (the token is rotatable);
+			// otherwise a cloud-init with empty hubAddr/token is rendered and agent bootstrap is guaranteed to fail.
 			InjectResumeParams: func(req *provision.Request) error {
 				req.HubAddr = strings.TrimSpace(ctx.Config.Provision.HubAddr)
 				if req.HubAddr == "" {
@@ -701,60 +701,60 @@ func NewServiceContext(c config.Config, opts ...Option) *ServiceContext {
 		slog.Default().Info("provision engine enabled", "binary", ctx.Config.Provision.EffectiveBinaryPath(), "workDir", ctx.Config.Provision.EffectiveWorkDir())
 	}
 
-	// 远程电源管理（OPS 电源管理）：powerops.enabled=false 不装配（端点如实
-	// 报未配置）。provider 构建失败（如 ipmitool 缺失）只记日志跳过该 kind，
-	// 提交时按 provider 缺失诚实失败；ops.power.* 风险声明注入 registry
-	//（force_off 走 high+OTP step-up）。
+	// Remote power management (OPS power management): powerops.enabled=false means not wired (the endpoint honestly
+	// reports not configured). A provider build failure (e.g. missing ipmitool) is only logged and skips that kind;
+	// submission fails honestly on the missing provider; ops.power.* risk declarations are injected into the registry
+	// (force_off uses high + OTP step-up).
 	if ctx.Config.Powerops.Enabled {
 		ctx.Powerops = newPoweropsOrchestrator(ctx)
-		// 启动恢复（PWR-003）：上一次进程崩溃留下的 executing/verifying 请求
-		// 收敛到可观察终态，破坏性操作绝不盲目重放（结果未知的目标记为失败，
-		// 由操作员决定）。恢复在装配后、服务对外之前同步执行。
+		// Startup recovery (PWR-003): requests left in executing/verifying by a previous process crash
+		// converge to an observable terminal state; destructive operations are never blindly replayed (targets of unknown
+		// outcome are recorded as failed, decided by the operator). Recovery runs synchronously after wiring, before the service is exposed.
 		ctx.Powerops.RecoverInFlight()
 		slog.Default().Info("powerops engine enabled", "verifyTimeoutMs", ctx.Config.Powerops.EffectiveVerifyTimeout(), "verifyIntervalMs", ctx.Config.Powerops.EffectiveVerifyInterval())
 	}
 
-	// 初始化 JWT 密钥（从配置文件读取）。值内支持 vault:// 引用（todo 4251）。
-	// 原「非开发态 panic / 开发态兜底 DevSecret」的双分支已收敛为直接 panic：
-	// ResolveSecret 报错 ⟺ secret 为空且 jwtutil.isDevelopmentMode 为 false，
-	// 而该判定与本包 isDevelopmentConfig 对 mode/CROUPIER_ENV/CROUPIER_MODE
-	// 逐条等价，err != nil 时 isDevelopmentConfig 必为 false——开发态兜底
-	// 分支恒不可达（开发态下 ResolveSecret 自身已返回 DevSecret、err 为 nil）。
-	// 引用解析失败走同一 panic 通道（fail-closed：不回落 DevSecret）；展开后
-	// 明文写回 ctx.Config，防下游（routes 装配等）再读到原始引用。
+	// Initialize the JWT secret (read from the config file). The value supports vault:// references (todo 4251).
+	// The previous two branches — "panic in non-dev mode / fall back to DevSecret in dev mode" — have converged into a direct panic:
+	// ResolveSecret errors ⟺ the secret is empty and jwtutil.isDevelopmentMode is false,
+	// and that check is item-by-item equivalent to this package's isDevelopmentConfig over mode/CROUPIER_ENV/CROUPIER_MODE;
+	// when err != nil, isDevelopmentConfig is necessarily false — the dev-mode fallback
+	// branch is unreachable (in dev mode, ResolveSecret itself already returns DevSecret with a nil error).
+	// Reference resolution failures go through the same panic channel (fail-closed: no fallback to DevSecret); after expansion
+	// the plaintext is written back to ctx.Config so downstream (routes wiring etc.) never reads the raw reference.
 	secret, err := resolveJWTSecret(ctx.Config, secrets)
 	if err != nil {
-		// JWT secret 未配置/引用不可解析且不在开发模式，这是一个严重配置错误
-		// panic-ok: 启动期安全配置缺失，拒绝启动优于降级无签名 token
-		//（CR-FIX-22 豁免清单）。
+		// JWT secret not configured / reference unresolvable and not in dev mode: a severe configuration error
+		// panic-ok: missing security config at startup; refusing to start beats degrading to unsigned tokens
+		// (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("JWT secret not configured: %v", err))
 	}
 	ctx.Config.Auth.JWTSecret = secret
 	jwtutil.InitGlobalSecret(secret)
 
-	// 设置认证中间件
+	// Set up the auth middleware
 	ctx.Authority = NewAuthMiddleware(ctx)
 
 	return ctx
 }
 
-// Close 收停 NewServiceContext 起动的后台 goroutine 并释放连接池：
-// 留痕写入器冲刷队列后退出，保留期清理 cancel 后等待在飞的一轮 sweep 结束，
-// 随后按序关闭 per-game Router 连接、缓存与元库连接池（ARCH-017 有界清理）。
-// 进程内多实例（测试、备件装配）teardown 临时目录前必须先 Close——后台
-// sweep 仍经 router 懒开 per-game sqlite 时 RemoveAll 会撞文件竞态。
+// Close stops the background goroutines started by NewServiceContext and releases the connection pools:
+// the log writer flushes its queue and exits, the retention cleaner is cancelled and waits for the in-flight sweep to finish,
+// then the per-game Router connections, cache and meta database pools are closed in order (ARCH-017 bounded teardown).
+// In-process multi-instance setups (tests, spare wiring) must Close before removing temp dirs — while the background
+// sweep can still lazily open per-game sqlite via the router, RemoveAll hits file races.
 //
-// 调用方契约：优雅停机必须在 drain 完在途 HTTP 请求之后调用 Close——审计
-// 与执行留痕的写路径是同步/队列式的，池一关就永远写不进了；顺序是
-// 「drain → 停后台 → Close」，Close 自身不再等待任何在飞请求。
-// 幂等，可安全重复调用。
+// Caller contract: graceful shutdown must call Close only after draining in-flight HTTP requests — the
+// audit and execution-log write paths are synchronous/queued; once the pool closes they can never be written; the order is
+// "drain → stop background → Close"; Close itself no longer waits for any in-flight requests.
+// Idempotent; safe to call repeatedly.
 func (ctx *ServiceContext) Close() {
 	if ctx == nil {
 		return
 	}
 	ctx.closeOnce.Do(func() {
-		// 0. 服务级后台 worker 先释放（AUD-024：runbook 恢复循环等须在连接池
-		//    释放前停止，避免其写库路径踩上已关闭的池）。
+		// 0. Service-level background workers are released first (AUD-024: runbook recovery loops and the like must
+		//    stop before the pool is released, so their DB write paths never hit a closed pool).
 		ctx.closerMu.Lock()
 		fns := ctx.closerFns
 		ctx.closerFns = nil
@@ -762,19 +762,19 @@ func (ctx *ServiceContext) Close() {
 		for _, fn := range fns {
 			fn()
 		}
-		// 1. 执行留痕异步写入器：冲刷队列残余条目（写库须在池关闭前）。
+		// 1. Execution-log async writer: flush remaining queued entries (DB writes must precede pool close).
 		if ctx.ExecutionLogWriter != nil {
 			ctx.ExecutionLogWriter.Stop()
 		}
-		// 2. 留痕保留期清理：cancel 后等在飞 sweep 收尾（同上依赖池）。
+		// 2. Log retention cleanup: cancel, then wait for the in-flight sweep to finish (same pool dependency as above).
 		if ctx.retentionCancel != nil {
 			ctx.retentionCancel()
 		}
 		if ctx.LogRetention != nil {
 			ctx.LogRetention.Wait()
 		}
-		// 3. 释放连接池：per-game Router 先关，缓存次之，元库最后——
-		//    步骤 1/2 的落库路径直到此刻前都有活池可用。
+		// 3. Release connection pools: per-game Router first, cache next, meta database last —
+		//    the persistence paths of steps 1/2 have live pools available until this point.
 		if ctx.Router != nil {
 			if err := ctx.Router.Close(); err != nil {
 				slog.Default().Error("close game database router failed", "error", err)
@@ -795,9 +795,9 @@ func (ctx *ServiceContext) Close() {
 	})
 }
 
-// RegisterCloser 注册服务退出（Close）时调用的清理函数（AUD-024）。
-// 用于让服务生命周期内的后台 worker（如 runbook 终态后台恢复循环）随服务关闭
-// 正确释放，而不是遗留永不退出的 goroutine。注册须在 Close 前（初始化期）。
+// RegisterCloser registers a cleanup function invoked when the service exits (Close) (AUD-024).
+// It lets background workers within the service lifetime (e.g. the runbook terminal-state recovery loop) be released
+// with the service shutdown instead of leaving goroutines that never exit. Registration must precede Close (during init).
 func (ctx *ServiceContext) RegisterCloser(fn func()) {
 	if ctx == nil || fn == nil {
 		return
@@ -807,9 +807,9 @@ func (ctx *ServiceContext) RegisterCloser(fn func()) {
 	ctx.closerFns = append(ctx.closerFns, fn)
 }
 
-// GameScopeContext 解析 (gameId, env) 的游戏作用域 context（含 per-game DB
-// 覆盖）。ops 供给销毁守卫按运行作用域查 task_runs（在途任务闸）经此取
-// game 库连接。
+// GameScopeContext resolves the game-scoped context for (gameId, env) (including the per-game DB
+// override). The ops provision destroy guard queries task_runs by run scope (in-flight task gate) and
+// obtains the game database connection through this.
 func (ctx *ServiceContext) GameScopeContext(gameID, env string) context.Context {
 	return ctx.scopeContextForBackgroundRegistration(gameID, env)
 }

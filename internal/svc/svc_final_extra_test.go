@@ -202,10 +202,10 @@ func TestGameDBMiddleware_RouterFailureReturns400(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-// TestOfficialExtensionSeedFollowsUnifiedPattern（#46 批次 3）：仓库 seed 文件里
-// official.* 四扩展必须符合 official-extension-unified-pattern.md 统一模式——
-// ① 三层权限键 <domain>.read/operate/admin；② 每个版本 manifest 声明页面
-// （required_permission 必填）；③ configSchema 每个属性必须带 type/description。
+// TestOfficialExtensionSeedFollowsUnifiedPattern (#46 batch 3): in the repository seed file,
+// the four official.* extensions must follow the official-extension-unified-pattern.md unified pattern -
+// (1) three permission tiers <domain>.read/operate/admin; (2) each release manifest declares pages
+// (required_permission mandatory); (3) every configSchema property must carry type/description.
 func TestOfficialExtensionSeedFollowsUnifiedPattern(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "configs", "extensions", "catalog.json"))
 	if err != nil {
@@ -229,9 +229,9 @@ func TestOfficialExtensionSeedFollowsUnifiedPattern(t *testing.T) {
 		if !ok {
 			continue
 		}
-		// #66 P1-c：连接器条目不走四扩展统一模式（页/权限/配置面），改由 manifest
-		// provider 块声明 provider 身份；该块是声明面（闭集
-		// type/operations/permissions），与 binding spec 实例面非同构（§3.2）。
+		// #66 P1-c: connector entries do not follow the four-extension unified pattern (pages/permissions/config); instead the manifest
+		// provider block declares provider identity. That block is a declaration surface (closed set of
+		// type/operations/permissions) and is not structurally identical to the binding spec instance surface (§3.2).
 		if domain == "external-platform" {
 			for _, release := range item.Releases {
 				manifest := release.Manifest
@@ -242,7 +242,7 @@ func TestOfficialExtensionSeedFollowsUnifiedPattern(t *testing.T) {
 			}
 			continue
 		}
-		// 统一模式只约束四个业务扩展（见 official-extension-unified-pattern.md §1）。
+		// The unified pattern only constrains the four business extensions (see official-extension-unified-pattern.md §1).
 		if !map[string]bool{"notification": true, "alerting": true, "approval": true, "backup-advanced": true}[domain] {
 			continue
 		}
@@ -284,10 +284,10 @@ func TestOfficialExtensionSeedFollowsUnifiedPattern(t *testing.T) {
 	}
 }
 
-// assertExternalPlatformProviderBlock（#66 P1-c）：official.external-platform 的
-// manifest provider 块是安装时派生 provider 绑定的模板声明。校验走真实解析入口
-// extmanifest.ParseProviderBlock（字段闭集 / type 闭集 / operations 形态 /
-// permissions 层级由解析器统一把关），本测试只锁定该条目的声明值。
+// assertExternalPlatformProviderBlock (#66 P1-c): the manifest provider block of official.external-platform is
+// a template declaration for deriving provider bindings at install time. Validation goes through the real parse entry point
+// extmanifest.ParseProviderBlock (closed field set / closed type set / operations shape /
+// permission tiers are all checked by the parser); this test only pins the declared values of that entry.
 func assertExternalPlatformProviderBlock(t *testing.T, m map[string]any, extID, version string) {
 	t.Helper()
 	block, err := extmanifest.ParseProviderBlock(m)

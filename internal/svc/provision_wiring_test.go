@@ -1,8 +1,8 @@
 package svc
 
-// provision_wiring.go 补测：Run ↔ 模型双向映射（含可选 JSON 段与护栏字段）、
-// DB store CRUD/CAS 适配、不可序列化入参的 marshalJSON 兜底、审批门适配
-// （MemStore 建/批/查）、agent 注册等待（命中/超时/ctx 取消）。
+// Extra tests for provision_wiring.go: bidirectional Run <-> model mapping (including optional JSON sections and guard-rail fields),
+// DB store CRUD/CAS adapter, marshalJSON fallback for unserializable inputs, approval gate adapter
+// (MemStore create/approve/get), and agent registration waiting (hit/timeout/ctx cancel).
 
 import (
 	"context"
@@ -69,40 +69,40 @@ func TestProvisionDBStoreRoundtripAndCAS(t *testing.T) {
 	require.Equal(t, map[string]string{"ip": "10.0.0.1"}, got.Outputs)
 	require.Equal(t, []string{"a-1"}, got.AgentIDs)
 
-	// Update 路径由 TestProvisionDBStoreUpdateByBusinessKey 覆盖（AUD-019：
-	// runToModel 不回填数值主键，Update 现按业务键 run_id 回写既有行）。
+	// The Update path is covered by TestProvisionDBStoreUpdateByBusinessKey (AUD-019:
+	// runToModel does not backfill the numeric primary key; Update now rewrites the existing row by the business key run_id).
 
-	// List 映射
+	// List mapping
 	runs, err := store.List(ctx, 10)
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
 	require.Equal(t, "run-1", runs[0].ID)
 
-	// CAS：from 不匹配 → false + 当前行（AUD-027：适配层不再丢弃当前行，调用方
-	// 失败分支须读 current.State 报稳定冲突；行仍存在时 current 非 nil）
+	// CAS: from mismatch -> false + current row (AUD-027: the adapter no longer discards the current row; the caller's
+	// failure branch must read current.State to report a stable conflict; current is non-nil while the row still exists)
 	ok, cur, err := store.CompareAndSwapState(ctx, "run-1", "pending-x", "applying")
 	require.NoError(t, err)
 	require.False(t, ok)
 	require.NotNil(t, cur)
 	require.Equal(t, provision.StatePending, cur.State)
 
-	// CAS：命中 → true + 新状态运行体
+	// CAS: hit -> true + run in the new state
 	ok, cur, err = store.CompareAndSwapState(ctx, "run-1", "pending", "applying")
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.Equal(t, provision.StateApplying, cur.State)
 
-	// 不存在的 run
+	// Nonexistent run
 	_, err = store.Get(ctx, "no-such-run")
 	require.Error(t, err)
 }
 
-// TestProvisionDBStoreCASDeletedRow 覆盖 AUD-027 的「行已被并发删除」边：模型
-// 在 RowsAffected==0 且行已删时回传 (false, nil, nil)，适配层必须如实透传
-// nil 当前行（调用方经 casConflict 安全格式化，不得 deref 报 panic）。
+// TestProvisionDBStoreCASDeletedRow covers AUD-027's "row already deleted concurrently" edge: the model
+// returns (false, nil, nil) when RowsAffected==0 and the row is gone, so the adapter must faithfully pass through
+// a nil current row (the caller formats safely via casConflict and must not panic on deref).
 func TestProvisionDBStoreCASDeletedRow(t *testing.T) {
 	ctx := context.Background()
-	// 自建 db 句柄：模拟并发删除需绕过模型直写（模型未暴露 Delete）。
+	// Own db handle: simulating concurrent deletion requires writing directly, bypassing the model (the model exposes no Delete).
 	db, err := gorm.Open(gsqlite.Open(filepath.Join(t.TempDir(), "prov-del.db")), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.ProvisionRun{}))
@@ -110,7 +110,7 @@ func TestProvisionDBStoreCASDeletedRow(t *testing.T) {
 	run := wiringRunFixture()
 	require.NoError(t, store.Create(ctx, run))
 
-	// 模拟另一调用在 CAS 窗口内删除该行（并发删除）。
+	// Simulate another call deleting the row inside the CAS window (concurrent deletion).
 	require.NoError(t, db.WithContext(ctx).Where("run_id = ?", "run-1").Delete(&model.ProvisionRun{}).Error)
 
 	ok, cur, err := store.CompareAndSwapState(ctx, "run-1", "pending", "applying")
@@ -119,9 +119,9 @@ func TestProvisionDBStoreCASDeletedRow(t *testing.T) {
 	require.Nil(t, cur, "行已删时 CAS 失败回传 nil 当前行，调用方须安全处理")
 }
 
-// AUD-019：适配器 Update 按业务键回写既有记录。复刻生产编排形态——Create
-// 后持续变更同一个 *provision.Run（无数值主键字段）并反复 Update：ticket
-// 审批关联 + apply 后各状态持久化都必须命中既有行而非隐式再插入。
+// AUD-019: the adapter's Update rewrites the existing record by business key. It replicates the production orchestration shape — Create
+// followed by repeated changes to the same *provision.Run (which has no numeric primary key field) with repeated Updates: the ticket
+// approval association plus persistence of each post-apply state must hit the existing row rather than implicitly re-inserting.
 func TestProvisionDBStoreUpdateByBusinessKey(t *testing.T) {
 	ctx := context.Background()
 	store := newProvisionDBStore(newProvisionWiringModel(t))
@@ -129,7 +129,7 @@ func TestProvisionDBStoreUpdateByBusinessKey(t *testing.T) {
 
 	require.NoError(t, store.Create(ctx, run))
 
-	// ticket 审批关联（orchestrator.CreateTicket 尾部：Create→CreateApproval→Update）。
+	// Ticket approval association (tail of orchestrator.CreateTicket: Create -> CreateApproval -> Update).
 	run.ApprovalID = "ap-ticket"
 	run.UpdatedAt = time.Now()
 	require.NoError(t, store.Update(ctx, run))
@@ -139,7 +139,7 @@ func TestProvisionDBStoreUpdateByBusinessKey(t *testing.T) {
 	require.Equal(t, "ap-ticket", got.ApprovalID)
 	require.Equal(t, provision.StatePending, got.State)
 
-	// apply 后各状态持久化：waiting_register → adopted，含 outputs/agent_ids。
+	// Persistence of each post-apply state: waiting_register -> adopted, including outputs/agent_ids.
 	run.State = provision.StateWaitingRegister
 	run.Outputs = map[string]string{"ip": "10.0.0.1"}
 	run.UpdatedAt = time.Now()
@@ -156,13 +156,13 @@ func TestProvisionDBStoreUpdateByBusinessKey(t *testing.T) {
 	require.Equal(t, map[string]string{"ip": "10.0.0.1"}, got.Outputs)
 	require.Equal(t, []string{"a-1"}, got.AgentIDs)
 
-	// 全程只保留一行（隐式再插入会撞 run_id 唯一键或产生第二行）。
+	// Exactly one row throughout (implicit re-insertion would hit the run_id unique key or create a second row).
 	runs, err := store.List(ctx, 10)
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
 	require.Equal(t, "run-1", runs[0].ID)
 
-	// 不存在的 run：适配层上抛，不得插入。
+	// Nonexistent run: the adapter surfaces an error and must not insert.
 	err = store.Update(ctx, &provision.Run{ID: "run-missing", State: provision.StatePending})
 	require.Error(t, err)
 }
@@ -172,8 +172,8 @@ func TestMarshalJSONUnmarshalableInput(t *testing.T) {
 	require.NotNil(t, marshalJSON(map[string]string{"k": "v"}))
 }
 
-// idAssigningStore MemStore 要求调用方自带审批 ID，而 gate 适配器不填——
-// 生产走 SQLStore 自动生成；测试垫片按序补 ID，聚焦适配层字段映射语义。
+// idAssigningStore: MemStore requires the caller to supply the approval ID, which the gate adapter does not fill in —
+// production uses SQLStore auto-generation; this test shim assigns IDs in sequence, keeping focus on the adapter's field-mapping semantics.
 type idAssigningStore struct {
 	approvals.Store
 	seq int
@@ -185,7 +185,7 @@ func (s *idAssigningStore) Create(a *approvals.Approval) (*approvals.Approval, e
 		a.ID = "ap-" + string(rune('0'+s.seq))
 	}
 	if a.State == "" {
-		a.State = "pending" // SQLStore 侧由列默认值补 pending
+		a.State = "pending" // on the SQLStore side, the column default fills in pending
 	}
 	return s.Store.Create(a)
 }
@@ -200,7 +200,7 @@ func TestProvisionApprovalGateAdapter(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, id)
 
-	// Metadata 关联 run id + mode/route 面
+	// Metadata carries the run id plus the mode/route surface
 	a, err := mem.Get(id)
 	require.NoError(t, err)
 	require.Equal(t, "ops.provision", a.FunctionID)
@@ -233,12 +233,12 @@ func TestWaitRegistered_HitTimeoutAndCancel(t *testing.T) {
 	ctx := context.Background()
 	registry := newProvisionAgentRegistry(reg.NewStore())
 
-	// 超时：无匹配注册 → (nil, nil)
+	// Timeout: no matching registration -> (nil, nil)
 	ids, err := registry.WaitRegistered(ctx, "prov.run", "run-1", 20*time.Millisecond)
 	require.NoError(t, err)
 	require.Nil(t, ids)
 
-	// 命中：带匹配标签的注册会话
+	// Hit: a registered session carrying the matching label
 	registry.store.Mu().Lock()
 	registry.store.AgentsUnsafe()["a-1"] = &reg.AgentSession{
 		AgentID: "a-1", Labels: map[string]string{"prov.run": "run-1"},
@@ -251,7 +251,7 @@ func TestWaitRegistered_HitTimeoutAndCancel(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"a-1"}, ids)
 
-	// ctx 取消：无匹配标签 + 未到期 → 短周期退出
+	// ctx cancel: no matching label + not yet expired -> early exit
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	ids, err = registry.WaitRegistered(cancelled, "prov.run", "run-gone", 10*time.Second)
@@ -261,5 +261,5 @@ func TestWaitRegistered_HitTimeoutAndCancel(t *testing.T) {
 
 func TestServiceContextNilSetterSafe(t *testing.T) {
 	var ctx *ServiceContext
-	ctx.SetReportRunner(nil) // 不应 panic
+	ctx.SetReportRunner(nil) // must not panic
 }

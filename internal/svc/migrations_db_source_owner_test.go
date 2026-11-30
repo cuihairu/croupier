@@ -1,9 +1,9 @@
 package svc
 
-// 0045：db_sources.owner_agent_id 列（DB 源周期探测归属 agent，
-// agent-health-recovery-review.md §12 R4）。回归用例复刻存量形态：
-// 手工 CREATE TABLE 只有旧列（无 owner_agent_id）→ AddColumn 补齐；幂等；
-// 缺表跳过；存量行不回填（历史源无归属=未归属）。
+// 0045: db_sources.owner_agent_id column (periodic probe ownership of DB sources by agent,
+// agent-health-recovery-review.md §12 R4). The regression reproduces the legacy shape:
+// a manual CREATE TABLE with only old columns (no owner_agent_id) -> AddColumn fills it in; idempotent;
+// missing table skips; legacy rows are not backfilled (historical sources with no owner = unowned).
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 func TestDBSourceOwnerMigration_LegacyTableShape(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m45.db"), &gorm.Config{})
 	require.NoError(t, err)
-	// 存量老库形态（过 0012 baseline 的表）：只有注册与阈值旧列。
+	// Legacy DB shape (table past the 0012 baseline): only the old registration and threshold columns.
 	require.NoError(t, db.Exec(`CREATE TABLE db_sources (
 		id integer primary key autoincrement,
 		created_at datetime, updated_at datetime, deleted_at datetime,
@@ -36,14 +36,14 @@ func TestDBSourceOwnerMigration_LegacyTableShape(t *testing.T) {
 	require.NoError(t, migrateDBSourceOwnerColumn(context.Background(), sqlDB))
 	require.True(t, db.Migrator().HasColumn(&model.DBSource{}, "OwnerAgentID"))
 
-	// 存量行不回填：owner_agent_id 留空（未归属=server 诊断端点兜底）。
+	// Legacy rows are not backfilled: owner_agent_id stays empty (unowned = the server diagnostics endpoint acts as fallback).
 	var owner string
 	require.NoError(t, db.Raw(
 		`SELECT COALESCE(owner_agent_id, '') FROM db_sources WHERE name = 'legacy-game-db'`).
 		Scan(&owner).Error)
 	require.Empty(t, owner, "legacy row keeps empty owner_agent_id")
 
-	// 幂等。
+	// Idempotent.
 	require.NoError(t, migrateDBSourceOwnerColumn(context.Background(), sqlDB))
 }
 
@@ -56,7 +56,7 @@ func TestDBSourceOwnerMigration_MissingTableSkips(t *testing.T) {
 	require.False(t, db.Migrator().HasTable(&model.DBSource{}))
 }
 
-// 模型侧配套：迁移与模型列集不漂移（老库过迁移 → 模型字段可读写）。
+// Model-side companion: no column-set drift between migration and model (legacy DB through the migration -> model fields readable and writable).
 func TestDBSourceOwnerMigration_RoundTripsThroughModelColumn(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m45round.db"), &gorm.Config{})
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestDBSourceOwnerMigration_RoundTripsThroughModelColumn(t *testing.T) {
 	require.NoError(t, db.Where("name = ?", "owned-game-db").First(&src).Error)
 	require.Equal(t, "agent-sidecar-1", src.OwnerAgentID)
 
-	// 空归属 = 未归属（server 诊断端点兜底路径）。
+	// Empty owner = unowned (the server diagnostics endpoint fallback path).
 	require.NoError(t, db.Model(&model.DBSource{}).
 		Where("name = ?", "owned-game-db").Update("owner_agent_id", "").Error)
 	require.NoError(t, db.Where("name = ?", "owned-game-db").First(&src).Error)
