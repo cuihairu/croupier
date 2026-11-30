@@ -2,48 +2,48 @@ package model
 
 import "time"
 
-// BusinessOperationCredential 是高风险业务操作的游戏侧执行凭据（GAME-009
-// 批准协议 D2，2026-11-27 用户拍板）：一个 operationId 唯一对应一次业务意图，
-// 凭据行是响应丢失后查询收敛（D4）与「取消不谎称回滚」（D5）的事实来源。
-// 与 taskId/页面幂等（平台传输层）互不替代：本表是业务 exactly-once 的平台
-// 半边，游戏侧持久去重由接入方按 durableIdempotency 能力声明自证（D3）。
+// BusinessOperationCredential is the game-side execution credential for high-risk business operations (GAME-009
+// approval protocol D2, user-decided on 2026-11-27): one operationId maps uniquely to one business intent,
+// the credential row is the source of truth for query-based convergence (D4) after a lost response and for "cancel never falsely claims rollback" (D5).
+// It does not replace taskId/page idempotency (platform transport layer): this table is the platform half
+// of business exactly-once; game-side durable dedup is self-certified by the integrator per the declared durableIdempotency capability (D3).
 type BusinessOperationCredential struct {
 	ID uint `gorm:"primaryKey"`
-	// 唯一作用域 (game_id, env, operation_id)：operationId 本身已编码
-	// scope+domain（D1 复合标识），唯一索引是同 ID 重复执行的物理判据。
+	// Unique scope (game_id, env, operation_id): operationId itself already encodes
+	// scope+domain (D1 composite identity), and the unique index is the physical criterion for duplicate execution of the same ID.
 	GameID      string `gorm:"size:64;not null;uniqueIndex:idx_biz_op_cred_scope,priority:1"`
 	Env         string `gorm:"size:64;not null;uniqueIndex:idx_biz_op_cred_scope,priority:2"`
 	OperationID string `gorm:"size:128;not null;uniqueIndex:idx_biz_op_cred_scope,priority:3;index"`
-	// Domain 是意图域（player/mail/payment 等），取自 operationId 第三段。
+	// Domain is the intent domain (player/mail/payment etc.), taken from the third segment of operationId.
 	Domain string `gorm:"size:64;not null;index"`
-	// FunctionID 是承载该业务操作的契约函数。
+	// FunctionID is the contract function that carries this business operation.
 	FunctionID string `gorm:"size:128;not null;index"`
-	// RequestFingerprint 是「契约函数 + 参数规范化 JSON」的 SHA-256：
-	// 同 operationId 携带不同参数的重放（R5 参数漂移）在此判 409。
+	// RequestFingerprint is the SHA-256 of "contract function + canonicalized parameter JSON":
+	// a replay with the same operationId carrying different parameters (R5 parameter drift) is judged 409 here.
 	RequestFingerprint string `gorm:"size:64;not null"`
-	// RequestPayload 是首次登记时的参数快照（D4 自动重试须同 operationId 同
-	// 快照重放）；重放命中既有行不覆盖快照。列经 0070 加列迁移补齐。
+	// RequestPayload is the parameter snapshot at first registration (D4 automatic retry must reuse the same operationId and
+	// the same snapshot); a replay hitting an existing row does not overwrite the snapshot. The column was added by migration 0070.
 	RequestPayload JSON `gorm:"type:json"`
-	// Outcome 取值见 Outcome* 常量：pending（已登记、副作用未落定）→
-	// succeeded/failed/retryable_failed/unknown → canceled/cancel_failed。
-	// unknown 只能经查询收敛改写，绝不允许被直接改写为 succeeded（D4）。
+	// Outcome values see Outcome* constants: pending (registered, side effect not settled) ->
+	// succeeded/failed/retryable_failed/unknown -> canceled/cancel_failed.
+	// unknown can only be rewritten via query-based convergence, never directly rewritten to succeeded (D4).
 	Outcome string `gorm:"size:32;not null;index"`
-	// GameReceipt 是游戏侧回执（GameOperationResult.gameReceipt）原文；
-	// 列表展示脱敏，操作员/审计走受控全读路径。
+	// GameReceipt is the raw game-side receipt (GameOperationResult.gameReceipt);
+	// masked in list views, operators/auditors use the controlled full-read path.
 	GameReceipt string `gorm:"size:512"`
-	// ResultJSON 是信封 result 字段的 JSON 快照。
+	// ResultJSON is a JSON snapshot of the envelope result field.
 	ResultJSON JSON `gorm:"type:json"`
-	// QueryHint 是契约 durableIdempotency 声明的读结果函数（D4 自动查询
-	// 据此调用游戏方）；空表示接入方未声明查询函数，unknown 只能人工收敛。
+	// QueryHint is the read-result function declared by the contract's durableIdempotency (D4 automatic query
+	// calls the game side accordingly); empty means the integrator declared no query function and unknown can only be resolved manually.
 	QueryHint string `gorm:"size:128"`
-	// CancelHint 是契约 durableIdempotency 声明的取消确认函数（D5）；
-	// 高风险函数取消必须经它取得游戏确认后才可报 canceled。
+	// CancelHint is the cancel-confirmation function declared by the contract's durableIdempotency (D5);
+	// canceling a high-risk function must obtain game-side confirmation through it before reporting canceled.
 	CancelHint string `gorm:"size:128"`
-	// QueryAttempts / RetryAttempts 分别计量 D4 自动查询（上限 10）与
-	// 自动重试（上限 8，同 operationId 同快照）。
+	// QueryAttempts / RetryAttempts count D4 automatic queries (limit 10) and
+	// automatic retries (limit 8, same operationId and same snapshot) respectively.
 	QueryAttempts int `gorm:"not null;default:0"`
 	RetryAttempts int `gorm:"not null;default:0"`
-	// Actor 是发起业务意图的主体（审批/操作员工单），审计链引用。
+	// Actor is the subject that initiated the business intent (approval/operator ticket), referenced by the audit chain.
 	Actor     string    `gorm:"size:128;index"`
 	CreatedAt time.Time `gorm:"not null"`
 	UpdatedAt time.Time `gorm:"not null"`
@@ -53,12 +53,12 @@ func (BusinessOperationCredential) TableName() string {
 	return "business_operation_credentials"
 }
 
-// 凭据 outcome 状态机（D4/D5）。状态迁移规则：
-// pending → succeeded/failed/retryable_failed/unknown（执行回执）；
-// retryable_failed/unknown →（同 ID 同快照自动重试，≤8 次）任意终态；
-// unknown →（读结果函数查询，≤10 次）succeeded/failed，查询耗尽保持 unknown 并告警；
-// pending/运行中 →（取消确认函数确认后）canceled；确认失败 → cancel_failed
-// 且原 result 保留——取消从不隐含回滚。
+// Credential outcome state machine (D4/D5). State transition rules:
+// pending -> succeeded/failed/retryable_failed/unknown (execution receipt);
+// retryable_failed/unknown -> (same-ID same-snapshot automatic retry, <=8 times) any terminal state;
+// unknown -> (read-result function query, <=10 times) succeeded/failed, query exhaustion keeps unknown and alerts;
+// pending/running -> (after cancel-confirmation function confirms) canceled; confirmation failure -> cancel_failed
+// and the original result is kept -- cancellation never implies rollback.
 const (
 	BizOpOutcomePending         = "pending"
 	BizOpOutcomeSucceeded       = "succeeded"
@@ -69,7 +69,7 @@ const (
 	BizOpOutcomeCancelFailed    = "cancel_failed"
 )
 
-// D4 收敛上限：未知结果自动查询 60s×10、自动重试上限 8（1s→60s 退避）。
+// D4 convergence limits: unknown-result automatic query 60s x10, automatic retry limit 8 (1s->60s backoff).
 const (
 	BizOpQueryAttemptsMax = 10
 	BizOpRetryAttemptsMax = 8

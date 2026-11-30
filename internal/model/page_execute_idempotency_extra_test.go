@@ -1,14 +1,18 @@
 package model
 
-// page_execute_idempotency 错误臂补测：Begin 的占位写入失败/冲突后回读失败/
-// 超窗回收更新失败臂，Complete 的空结果/更新失败/无占位行臂，Find 的非
-// NotFound 错误臂，DeleteForTest 清理路径。
+// page_execute_idempotency error-arm tests: Begin's placeholder insert failure /
+// readback failure after conflict / stale-eviction update failure arms,
+// Complete's empty-result / update-failure / no-claim-row arms, Find's
+// non-NotFound error arm, and DeleteForTest cleanup path.
 //
-// 诚实跳过：
-//   - Begin 的「冲突后行读不到」防御臂（149-150）：唯一索引冲突即行存在，
-//     读不到需行在插入与回读窗口内被并发清扫，公开路径不可达。
-//   - purgeOlderThan 的 CAS 竞争失败臂（91-92）：需两 goroutine 在 Load 与
-//     CAS 之间竞争同一原子槽，属真实并发臂，单线程测试不可确定复现。
+// Honest skips:
+//   - Begin's "row unreadable after conflict" defensive arm (149-150): a
+//     unique-index conflict implies the row exists, so unreadable requires
+//     the row to be swept concurrently between insert and readback —
+//     unreachable via public paths.
+//   - purgeOlderThan's CAS race-failure arm (91-92): needs two goroutines
+//     racing on the same atomic slot between Load and CAS — a real
+//     concurrency arm, not deterministically reproducible in a single-threaded test.
 
 import (
 	"context"
@@ -35,8 +39,10 @@ func newIdemTestDB(t *testing.T) (*gorm.DB, *PageExecuteIdempotencyModel, contex
 
 var errIdemFailpoint = errors.New("failpoint: idem store down")
 
-// regIdemFailpoint 按表内第 n 次指定操作注入错误；update/create 走 Before
-// （核心回调见 Error 即短路，写入不落地），query 走 After（调用方以 Error 为准）。
+// regIdemFailpoint injects an error on the nth specified operation against the
+// table; update/create go through Before (core callbacks see Error and
+// short-circuit, the write does not land), query goes through After (callers
+// treat Error as authoritative).
 func regIdemFailpoint(t *testing.T, db *gorm.DB, op string, n int) {
 	t.Helper()
 	var hits int64
@@ -73,23 +79,25 @@ func seedIdemRow(t *testing.T, db *gorm.DB, key, hash, status string, startedAt 
 	return row
 }
 
-// Begin：占位插入失败（134）、冲突后回读失败（145）、超窗回收更新失败（163）。
+// Begin: placeholder insert failure (134), readback failure after conflict (145),
+// stale-eviction update failure (163).
 func TestPageExecuteIdempotencyBeginErrorArms(t *testing.T) {
 	db, m, ctx := newIdemTestDB(t)
 	const scope, env = "demo-game", "development"
 
-	// 134：首次占位插入被注入错误。
+	// 134: first placeholder insert gets error injected.
 	regIdemFailpoint(t, db, "create", 1)
 	_, _, err := m.Begin(ctx, scope, env, "p1", "b1", "k-begin-err", "hash-a", "alice", "player.query")
 	require.ErrorIs(t, err, errIdemFailpoint)
 
-	// 145：同 key 冲突转入回读，回读被注入错误（重注册清零计数）。
+	// 145: same-key conflict transitions to readback, readback gets error injected
+	// (re-registration resets the counter).
 	seedIdemRow(t, db, "k-conflict", "hash-a", PageExecuteIdempotencyRunning, time.Now().UTC())
 	regIdemFailpoint(t, db, "query", 1)
 	_, _, err = m.Begin(ctx, scope, env, "p1", "b1", "k-conflict", "hash-a", "alice", "player.query")
 	require.ErrorIs(t, err, errIdemFailpoint)
 
-	// 163：超窗 running 行的回收条件更新被注入错误。
+	// 163: stale-eviction conditional update on a running row gets error injected.
 	regIdemFailpoint(t, db, "update", 1)
 	stale := time.Now().UTC().Add(-2 * idempotencyStaleWindow)
 	seedIdemRow(t, db, "k-stale", "hash-a", PageExecuteIdempotencyRunning, stale)
@@ -97,24 +105,24 @@ func TestPageExecuteIdempotencyBeginErrorArms(t *testing.T) {
 	require.ErrorIs(t, err, errIdemFailpoint)
 }
 
-// Complete：空结果拒绝（182）、回写失败（194）、无占位行（197）。
+// Complete: empty-result rejection (182), writeback failure (194), no claim row (197).
 func TestPageExecuteIdempotencyCompleteErrorArms(t *testing.T) {
 	db, m, ctx := newIdemTestDB(t)
 	const scope, env = "demo-game", "development"
 
-	// 182：空结果拒绝。
+	// 182: empty-result rejection.
 	require.ErrorContains(t, m.Complete(ctx, scope, env, "p1", "b1", "k-empty", nil), "empty result")
 
-	// 194：回写被注入错误。
+	// 194: writeback gets error injected.
 	seedIdemRow(t, db, "k-complete-err", "hash-a", PageExecuteIdempotencyRunning, time.Now().UTC())
 	regIdemFailpoint(t, db, "update", 1)
 	require.ErrorIs(t, m.Complete(ctx, scope, env, "p1", "b1", "k-complete-err", JSON(`{"ok":true}`)), errIdemFailpoint)
 
-	// 197：作用域内无占位行 → 影响行数 0。
+	// 197: no claim row in scope -> 0 rows affected.
 	require.ErrorContains(t, m.Complete(ctx, scope, env, "p1", "b1", "k-missing", JSON(`{"ok":true}`)), "no claim row")
 }
 
-// Find：非 NotFound 查询错误透传（216）。
+// Find: non-NotFound query error propagates (216).
 func TestPageExecuteIdempotencyFindError(t *testing.T) {
 	db, m, ctx := newIdemTestDB(t)
 	regIdemFailpoint(t, db, "query", 1)
@@ -122,7 +130,7 @@ func TestPageExecuteIdempotencyFindError(t *testing.T) {
 	require.ErrorIs(t, err, errIdemFailpoint)
 }
 
-// DeleteForTest 按键清理占位行（223-226）。
+// DeleteForTest clears the claim row by key (223-226).
 func TestPageExecuteIdempotencyDeleteForTest(t *testing.T) {
 	_, m, ctx := newIdemTestDB(t)
 	const scope, env = "demo-game", "development"

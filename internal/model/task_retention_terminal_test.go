@@ -1,9 +1,10 @@
 package model
 
-// AUD-058：任务保留期以终态为清理边界——运行、排队、等待确认（finished_at
-// IS NULL）的任务与事件超过创建时间阈值仍可继续查询；已结束任务以确定的
-// 终态时间（finished_at，所有终态写入路径都会盖）判断保留期；关联事件与
-// 所属任务同生命周期。
+// AUD-058: task retention uses terminal state as the cleanup boundary —
+// running, queued, and cancel-requested (finished_at IS NULL) tasks and events
+// remain queryable past the created-at threshold; finished tasks judge
+// retention by the settled terminal time (finished_at, stamped by every
+// terminal write path); related events share their task's lifecycle.
 
 import (
 	"context"
@@ -24,8 +25,9 @@ func newTaskRetentionDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// TestTaskRunDeleteBefore_TerminalBoundary 终态边界：只删终态时间超龄的行；
-// 运行/排队/等待确认的超龄任务保留；终态未超龄的保留。
+// TestTaskRunDeleteBefore_TerminalBoundary terminal boundary: only delete rows
+// whose terminal time is aged out; aged running/queued/cancel-requested tasks
+// are kept; tasks whose terminal state has not aged out are kept.
 func TestTaskRunDeleteBefore_TerminalBoundary(t *testing.T) {
 	db := newTaskRetentionDB(t)
 	now := time.Now().UTC()
@@ -49,9 +51,10 @@ func TestTaskRunDeleteBefore_TerminalBoundary(t *testing.T) {
 	assert.Equal(t, []string{"t-cancelreq-old", "t-finished-recent", "t-queued-old", "t-running-old"}, ids)
 }
 
-// TestTaskRunDeleteBefore_ConcurrentFinishMidRetention 状态并发变化：超龄
-// 运行中任务在扫描期间到达终态（finished_at=now），下轮清理以终态时间
-// 判断——终态未超龄不误删。
+// TestTaskRunDeleteBefore_ConcurrentFinishMidRetention concurrent state
+// change: an aged running task reaches terminal state during the scan
+// (finished_at=now), and the next cleanup judges by terminal time — the
+// non-aged terminal state is not deleted by mistake.
 func TestTaskRunDeleteBefore_ConcurrentFinishMidRetention(t *testing.T) {
 	db := newTaskRetentionDB(t)
 	now := time.Now().UTC()
@@ -60,24 +63,26 @@ func TestTaskRunDeleteBefore_ConcurrentFinishMidRetention(t *testing.T) {
 	require.NoError(t, db.Create(&run).Error)
 	cutoff := now.AddDate(0, 0, -7)
 
-	// 第一轮：仍在运行（finished_at NULL）→ 保留
+	// First round: still running (finished_at NULL) -> keep
 	deleted, err := NewTaskRunModel(db).DeleteBefore(context.Background(), cutoff, 1000)
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), deleted)
 
-	// 并发到达终态：finished_at=now
+	// Concurrently reaches terminal: finished_at=now
 	require.NoError(t, db.Model(&TaskRun{}).Where("task_id = ?", "t-late-finish").
 		Update("finished_at", now).Error)
 
-	// 第二轮：终态时间 now 未超龄 → 仍保留
+	// Second round: terminal time now is not aged out -> still kept
 	deleted, err = NewTaskRunModel(db).DeleteBefore(context.Background(), cutoff, 1000)
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), deleted)
 }
 
-// TestTaskEventDeleteBefore_FollowsTaskLifecycle 关联事件清理：事件随所属
-// 任务同生命周期——未结束任务的事件保留；已结束且终态超龄任务的事件清理
-// （含任务行已删的孤儿事件）；已结束但终态未超龄任务的事件保留。
+// TestTaskEventDeleteBefore_FollowsTaskLifecycle related-event cleanup:
+// events share their task's lifecycle — events of unfinished tasks are kept;
+// events of finished tasks with aged-out terminal state are cleaned (including
+// orphan events whose task row is gone); events of finished tasks whose
+// terminal state has not aged out are kept.
 func TestTaskEventDeleteBefore_FollowsTaskLifecycle(t *testing.T) {
 	db := newTaskRetentionDB(t)
 	ctx := context.Background()
@@ -96,20 +101,22 @@ func TestTaskEventDeleteBefore_FollowsTaskLifecycle(t *testing.T) {
 		{TaskID: "t-done-expired", Seq: 1, Type: "progress", CreatedAt: old},
 		{TaskID: "t-still-running", Seq: 1, Type: "progress", CreatedAt: old},
 		{TaskID: "t-done-recent", Seq: 1, Type: "progress", CreatedAt: old},
-		{TaskID: "t-orphan", Seq: 1, Type: "progress", CreatedAt: old}, // 任务行已删
+		{TaskID: "t-orphan", Seq: 1, Type: "progress", CreatedAt: old}, // task row deleted
 	}
 	require.NoError(t, db.Create(&events).Error)
 
-	// 与 retention 同序：先清 run 再清 event（本轮删掉的 run 的事件按孤儿清）
+	// Same order as retention: clean runs first, then events (events of runs
+	// deleted this round are cleaned as orphans)
 	runDeleted, err := NewTaskRunModel(db).DeleteBefore(ctx, cutoff, 1000)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), runDeleted) // t-done-expired
 	eventDeleted, err := NewTaskEventModel(db).DeleteBefore(ctx, cutoff, 1000)
 	require.NoError(t, err)
-	assert.Equal(t, int64(2), eventDeleted) // t-done-expired 的事件 + t-orphan 孤儿
+	assert.Equal(t, int64(2), eventDeleted) // t-done-expired's event + t-orphan orphan
 
 	var ids []string
 	require.NoError(t, db.Model(&TaskEvent{}).Order("task_id").Pluck("task_id", &ids).Error)
-	// 运行中任务与终态未超龄任务的事件保留（超龄也留，可继续查询）
+	// Events of running tasks and of tasks with non-aged terminal state are
+	// kept (aged ones are kept too, so they remain queryable)
 	assert.Equal(t, []string{"t-done-recent", "t-still-running"}, ids)
 }

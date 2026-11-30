@@ -8,19 +8,19 @@ import (
 	"gorm.io/gorm"
 )
 
-// EmailVerification 承载注册邮箱验证令牌（OPEN-ISSUES #51c 第二批）。
+// EmailVerification carries the registration email verification token (OPEN-ISSUES #51c batch 2).
 //
-// 设计要点：
-//   - 只存 SHA-256 哈希不存明文：令牌经邮件链接外发，库泄时不可回放；
-//   - 一次性语义靠 used_at 承载（与 admin_otp_recovery_codes 同款），
-//     验证回调单条 UPDATE ... WHERE used_at IS NULL 天然防并发复用；
-//   - 重发即作废：发新令牌前把该账号未用令牌全部标记 used，旧链接即刻失效。
+// Design notes:
+//   - Store only the SHA-256 hash, not plaintext: the token is sent via email links and cannot be replayed if the database leaks
+//   - One-time semantics are carried by used_at (same as admin_otp_recovery_codes): the verification callback's single
+//     UPDATE ... WHERE used_at IS NULL naturally guards against concurrent reuse
+//   - Resend invalidates: before issuing a new token, mark all of the account's unused tokens as used, so old links fail immediately.
 type EmailVerification struct {
 	ID        uint   `gorm:"primarykey"`
 	AdminID   uint   `gorm:"not null;index"`
 	TokenHash string `gorm:"size:64;not null;uniqueIndex"`
-	// Purpose 预留用途区分（当前仅 register）；同表后续承载改邮箱/找回密码
-	// 时避免再加列迁移。
+	// Purpose reserves the purpose distinction (currently only register); reusing
+	// this table for change-email / password-recovery later avoids another column migration.
 	Purpose   string     `gorm:"size:32;not null;default:register;index"`
 	ExpiresAt time.Time  `gorm:"index"`
 	UsedAt    *time.Time `gorm:"index"`
@@ -45,8 +45,8 @@ func (m *EmailVerificationModel) ensure() error {
 	return nil
 }
 
-// CreateInvalidatingActive 在一个事务里作废该账号同用途的未用令牌并写入新令牌。
-// 重发即作废：同一时刻每个账号至多一个可用令牌，旧邮件链接点击即报失效。
+// CreateInvalidatingActive invalidates the account's unused tokens of the same purpose and writes a new token
+// in one transaction. Resend invalidates: each account has at most one usable token, and an old email link reports invalid.
 func (m *EmailVerificationModel) CreateInvalidatingActive(ctx context.Context, row *EmailVerification) error {
 	if err := m.ensure(); err != nil {
 		return err
@@ -62,8 +62,8 @@ func (m *EmailVerificationModel) CreateInvalidatingActive(ctx context.Context, r
 	})
 }
 
-// FindValidByTokenHash 返回该哈希对应的未使用且未过期令牌；找不到（含已用/
-// 已过期/不存在）统一返回 nil, nil——对外不区分原因，避免令牌有效性探测。
+// FindValidByTokenHash returns the unused, unexpired token for that hash; not found (used / expired / nonexistent)
+// uniformly returns nil, nil - the external reason is not distinguished, avoiding token validity probing.
 func (m *EmailVerificationModel) FindValidByTokenHash(ctx context.Context, tokenHash string) (*EmailVerification, error) {
 	if err := m.ensure(); err != nil {
 		return nil, err
@@ -81,9 +81,9 @@ func (m *EmailVerificationModel) FindValidByTokenHash(ctx context.Context, token
 	return &row, nil
 }
 
-// Consume 在一个事务里把令牌标记已用并将对应账号 email_verified 置真。
-// 单条 UPDATE ... WHERE used_at IS NULL 防并发复用；返回 false 表示令牌
-// 已被并发消费。
+// Consume marks the token used and sets the corresponding account's email_verified true in one
+// transaction. The single UPDATE ... WHERE used_at IS NULL guards against concurrent reuse; a false
+// return means the token was already consumed concurrently.
 func (m *EmailVerificationModel) Consume(ctx context.Context, verification *EmailVerification) (bool, error) {
 	if err := m.ensure(); err != nil {
 		return false, err
@@ -110,8 +110,8 @@ func (m *EmailVerificationModel) Consume(ctx context.Context, verification *Emai
 	return consumed, nil
 }
 
-// LatestCreatedAtFor 返回该账号同用途最近一次发令牌的时间（零值表示从未发过）。
-// 重发频控用：间隔内的重发请求直接拒绝，防止公开端点被刷信。
+// LatestCreatedAtFor returns the time of the most recent token issuance for the account's purpose (zero value
+// means never issued). Used for resend rate control: resend requests within the interval are rejected directly, preventing flooding.
 func (m *EmailVerificationModel) LatestCreatedAtFor(ctx context.Context, adminID uint, purpose string) (time.Time, error) {
 	if err := m.ensure(); err != nil {
 		return time.Time{}, err

@@ -1,22 +1,22 @@
 package model
 
-// #21 覆盖率巡检补测——bug.go 错误路径分支覆盖与登记。
+// #21 coverage sweep supplementary tests - bug.go error-path branch coverage and registration.
 //
-// 分支处置：
-// 1. LinkBugTicket 第 342 行：First(&existing) 返回非 NotFound 错误——
-//    缺 bug_ticket_links 表触达（TestBugModel_LinkBugTicket_ExistingQueryError）。
-// 2. ListTicketsByBug 第 374 行：Scan(&rows) 错误——R50 翻案收口（缺
-//    bug_ticket_links 表即触达，同第 1 条技法；见
-//    bug_list_scan_error_r50_test.go，原「sqlite 无法模拟」登记不成立）。
-// 3. ListBugsByTicket 第 401 行：Scan(&rows) 错误——同上 R50 翻案收口。
+// Branch handling:
+// 1. LinkBugTicket line 342: First(&existing) returns a non-NotFound error -
+//    reached by omitting the bug_ticket_links table (TestBugModel_LinkBugTicket_ExistingQueryError).
+// 2. ListTicketsByBug line 374: Scan(&rows) error - R50 reversal closed out (reached by omitting
+//    the bug_ticket_links table, same technique as item 1; see
+//    bug_list_scan_error_r50_test.go - the original "sqlite cannot simulate" registration does not hold).
+// 3. ListBugsByTicket line 401: Scan(&rows) error - same R50 reversal closure.
 //
-// 构造方式：用共享内存库的独立 DSN + 手工制造表结构损坏/连接失效。
-// 由于 sqlite 内存库无法真正模拟连接级错误，这里用“表不存在/列不存在”
-// 这种 DDL 级错误来触达 Scan/First 的 error 分支。
+// Construction: use an independent DSN on a shared in-memory DB and manually create schema corruption/connection failure.
+// Since a sqlite in-memory DB cannot truly simulate connection-level errors, DDL-level errors such as
+// "table does not exist/column does not exist" are used to reach the error branches of Scan/First.
 //
-// 2026-09-28 修复：初版两个 sanity check 用例漏建 bug_ticket_links 表，
-// 与自身「正常表结构下不应报错」的断言矛盾，fresh run 必挂（被测试缓存
-// 掩盖后带病落库）；拆出 newBugErrNormalDB 补齐完整表结构。
+// 2026-09-28 fix: the first version of two sanity check cases omitted the bug_ticket_links table,
+// contradicting their own assertion that "no error under a normal schema"; a fresh run would always fail (masked by
+// test caching and landed broken); newBugErrNormalDB was split out to build the complete schema.
 
 import (
 	"context"
@@ -40,22 +40,22 @@ func openBugErrDB(t *testing.T, migrate ...any) *gorm.DB {
 	return db
 }
 
-// newBugErrTestDB 故意只建 Bug/Ticket 表、不建 bug_ticket_links 表，
-// 供 LinkBugTicket 的 First 非 NotFound 错误分支使用。
+// newBugErrTestDB deliberately builds only the Bug/Ticket tables and not bug_ticket_links,
+// for use by LinkBugTicket's non-NotFound error branch of First.
 func newBugErrTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	return openBugErrDB(t, &Bug{}, &Ticket{})
 }
 
-// newBugErrNormalDB 完整表结构（含 bug_ticket_links），供正常路径
-// sanity check 使用——缺该表时 List*By* 的 JOIN 直接报 no such table，
-// 测不了「正常结构不报错」（初版漏建此表，fresh run 必挂，2026-09-28 修）。
+// newBugErrNormalDB builds the complete schema (including bug_ticket_links) for the normal-path
+// sanity check - without this table the List*By* JOINs report no such table,
+// so "no error under a normal structure" cannot be tested (the initial version omitted this table; a fresh run always failed; fixed 2026-09-28).
 func newBugErrNormalDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	return openBugErrDB(t, &Bug{}, &Ticket{}, &BugTicketLink{})
 }
 
-// LinkBugTicket: First(&existing) 走非 NotFound 错误（表不存在/列错）。
+// LinkBugTicket: First(&existing) takes the non-NotFound error path (table missing/column wrong).
 func TestBugModel_LinkBugTicket_ExistingQueryError(t *testing.T) {
 	db := newBugErrTestDB(t)
 	ctx := context.Background()
@@ -66,13 +66,13 @@ func TestBugModel_LinkBugTicket_ExistingQueryError(t *testing.T) {
 	ticket := Ticket{Title: "err-link-ticket", Status: dbenum.TicketStatusOpen, Priority: "high"}
 	require.NoError(t, db.Create(&ticket).Error)
 
-	// bug_ticket_links 表不存在 → First(&existing) 返回 SQL 错误（非 NotFound）
+	// bug_ticket_links table missing → First(&existing) returns an SQL error (not NotFound)
 	err := m.LinkBugTicket(ctx, bug.ID, ticket.ID, "alice")
 	require.Error(t, err, "缺关联表应报错，而非静默成功或 NotFound")
 	assert.NotContains(t, err.Error(), "record not found", "应为 DDL 级错误，非 NotFound")
 }
 
-// ListTicketsByBug: 正常表结构 sanity（错误分支收口见 R50 新文件）。
+// ListTicketsByBug: normal-schema sanity (error branch closure in the new R50 file).
 func TestBugModel_ListTicketsByBug_NormalShapeSanity(t *testing.T) {
 	db := newBugErrNormalDB(t)
 	ctx := context.Background()
@@ -81,15 +81,15 @@ func TestBugModel_ListTicketsByBug_NormalShapeSanity(t *testing.T) {
 	bug := Bug{Title: "err-list-bug", Status: BugStatusTriage}
 	require.NoError(t, db.Create(&bug).Error)
 
-	// 正常路径 sanity check
+	// Normal-path sanity check
 	_, err := m.ListTicketsByBug(ctx, bug.ID)
 	require.NoError(t, err, "正常表结构下不应报错")
 
-	// 正常表结构 sanity；错误分支（缺表 DDL 故障）在 R50 翻案收口，
-	// 见 bug_list_scan_error_r50_test.go。
+	// Normal-schema sanity; the error branch (missing-table DDL fault) is closed out in the R50 reversal,
+	// see bug_list_scan_error_r50_test.go.
 }
 
-// ListBugsByTicket: 正常表结构 sanity（错误分支收口见 R50 新文件）。
+// ListBugsByTicket: normal-schema sanity (error branch closure in the new R50 file).
 func TestBugModel_ListBugsByTicket_NormalShapeSanity(t *testing.T) {
 	db := newBugErrNormalDB(t)
 	ctx := context.Background()

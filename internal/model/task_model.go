@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// OptionCount 服务端聚合选项的通用行形态（#23/#33/#34 族过滤下拉）。
-// Scan 目标：`SELECT <col> AS name, COUNT(*) AS count ... GROUP BY <col>`。
+// OptionCount is the common row shape for server-side aggregate options (#23/#33/#34 family filter dropdowns).
+// Scan target: `SELECT <col> AS name, COUNT(*) AS count ... GROUP BY <col>`.
 type OptionCount struct {
 	Name  string
 	Count int64
@@ -24,8 +24,8 @@ type ListTasksOptions struct {
 	Status     string
 	GameID     string
 	Env        string
-	// Actor 按操作者过滤（OPEN-ISSUES #23：/tasks 的 actor 参数此前未接线，
-	// 前端发了参数被静默忽略，页面靠客户端兜底过滤——分页下漏数据）。
+	// Actor filters by operator (OPEN-ISSUES #23: /tasks' actor parameter was previously not wired,
+	// the frontend sent the parameter but it was silently ignored, and the page relied on client-side fallback filtering -- dropping data under pagination).
 	Actor string
 }
 
@@ -79,12 +79,12 @@ func (m *TaskRunModel) UpdateByTaskIDIfStatusNotIn(ctx context.Context, taskID s
 	return result.RowsAffected > 0, nil
 }
 
-// RecordTaskEventTransactional 在单一数据库事务内执行带 guard 的状态更新与
-// 事件追加，保证 task_runs 与 task_events 持久一致（R30-03 / ARCH-015）：
-// 此前 handleTaskEvent 先更新 task_runs 再写 task_events、无共同事务，事件
-// 写失败后重试被终态 guard 直接 ACK，缺失事件永不补写。updated=false 表示
-// 终态 guard 拦截（同 UpdateByTaskIDIfStatusNotIn 语义，事务内不追加事件，
-// 整体提交空操作）。
+// RecordTaskEventTransactional executes a guarded status update and
+// event append within a single database transaction, ensuring task_runs and task_events are durably consistent (R30-03 / ARCH-015):
+// previously handleTaskEvent updated task_runs then wrote task_events without a shared transaction, so an event
+// write failure and retry was directly ACKed by the terminal-state guard and the missing event was never backfilled. updated=false means
+// the terminal-state guard intercepted (same semantics as UpdateByTaskIDIfStatusNotIn; no event is appended within the transaction,
+// the whole commit is a no-op).
 func (m *TaskRunModel) RecordTaskEventTransactional(ctx context.Context, taskID string, blockedStatuses []string, updates map[string]interface{}, event *TaskEvent) (bool, error) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
@@ -111,11 +111,11 @@ func (m *TaskRunModel) RecordTaskEventTransactional(ctx context.Context, taskID 
 			return result.Error
 		}
 		if result.RowsAffected == 0 {
-			return nil // 终态 guard 拦截：不追加事件
+			return nil // terminal-state guard intercepted: do not append the event
 		}
 		updated = true
-		// seq 计算与追加须与状态更新同事务（NextSeq 语义：MAX(seq)+1，
-		// 首条为 1）；失败随事务整体回滚，不产生部分写入。
+		// seq calculation and append must be in the same transaction as the status update (NextSeq semantics: MAX(seq)+1,
+		// first is 1); failure rolls back with the whole transaction and produces no partial write.
 		var latest TaskEvent
 		err := tx.Where("task_id = ?", taskID).Order("seq DESC").First(&latest).Error
 		switch {
@@ -188,10 +188,10 @@ func (m *TaskRunModel) ReapStale(ctx context.Context, activeStatuses []string, s
 }
 
 // CountActiveByAgents counts task_runs rows for the given agent ids that are
-// still in one of the supplied active statuses. OPS-002 destroy guard: 目标机
-// 在途任务未归零（无负载才允许销毁）。空 agentIDs 或空 activeStatuses →
-// 0（无纳管 agent 的运行无负载，不触库）。经 dbctx.Resolve 解析 per-game
-// DB（destroy 守卫按运行作用域查 task_runs）。
+// still in one of the supplied active statuses. OPS-002 destroy guard: the target machine's
+// in-flight tasks are not zeroed (destroy only allowed with no load). Empty agentIDs or empty activeStatuses ->
+// 0 (no managed agent means no load, no DB touch). Resolve the per-game
+// DB via dbctx.Resolve (destroy guard queries task_runs by run scope).
 func (m *TaskRunModel) CountActiveByAgents(ctx context.Context, agentIDs []string, activeStatuses []string) (int64, error) {
 	if len(agentIDs) == 0 || len(activeStatuses) == 0 {
 		return 0, nil
@@ -239,9 +239,9 @@ func (m *TaskRunModel) List(ctx context.Context, opts ListTasksOptions) ([]TaskR
 	return items, total, nil
 }
 
-// OperatorOptions 按 #23 提供 /ops/jobs「有权限的操作者」过滤下拉的
-// 服务端聚合选项：同过滤维度（函数/状态/scope）下的 distinct actor 及其
-// 留痕条数。空 actor（系统触发等无操作者留痕）不是可过滤选项，排除。
+// OperatorOptions provides the /ops/jobs "authorized operators" filter dropdown per #23:
+// server-side aggregate options: distinct actors and their
+// trace counts under the same filter dimensions (function/status/scope). An empty actor (system-triggered etc. with no operator trace) is not a filterable option and is excluded.
 func (m *TaskRunModel) OperatorOptions(ctx context.Context, opts ListTasksOptions) ([]OptionCount, error) {
 	opts.Normalize()
 
@@ -344,12 +344,12 @@ func MustJSON(v interface{}) []byte {
 	return b
 }
 
-// DeleteBefore 删除终态时间早于 cutoff 的任务运行记录，返回删除行数
-// （R3/AUD-058 保留期清理，分批删除防长事务）。终态以 finished_at 划界：
-// 运行、排队、等待确认（finished_at IS NULL）的任务不受 created_at 影响，
-// 超龄也保留（可继续查询）；已结束任务以确定的终态时间判断保留期。所有
-// 终态写入路径都会盖 finished_at（完成/失败/取消事件、agent 会话丢失
-// reap、failover MarkRunFailed），finished_at 为 NULL 的行不会被误删。
+// DeleteBefore deletes task-run records whose terminal time is before cutoff and returns the deleted row count
+// (R3/AUD-058 retention cleanup, batched deletion to avoid long transactions). Terminal state is bounded by finished_at:
+// running, queued, and awaiting-confirmation (finished_at IS NULL) tasks are unaffected by created_at and
+// retained even when over-age (still queryable); finished tasks use their definite terminal time to determine retention. All
+// terminal write paths stamp finished_at (completion/failure/cancel events, agent session-loss
+// reap, failover MarkRunFailed), so rows with finished_at NULL are not mistakenly deleted.
 func (m *TaskRunModel) DeleteBefore(ctx context.Context, cutoff time.Time, batch int) (int64, error) {
 	resolved := dbctx.Resolve(ctx, m.db).WithContext(ctx)
 	if batch <= 0 {
@@ -371,10 +371,10 @@ func (m *TaskRunModel) DeleteBefore(ctx context.Context, cutoff time.Time, batch
 	return total, nil
 }
 
-// DeleteBefore 删除任务事件，返回删除行数。事件与所属任务同生命周期
-// （AUD-058 关联事件清理）：未结束任务（运行/排队/等待确认，finished_at
-// IS NULL）的事件无论多老都保留；已结束任务的事件随任务的保留期走——
-// 任务终态时间早于 cutoff、或任务行已删（孤儿）且事件超龄的才清理。
+// DeleteBefore deletes task events and returns the deleted row count. Events share the lifecycle of their task
+// (AUD-058 associated-event cleanup): events of unfinished tasks (running/queued/awaiting-confirmation, finished_at
+// IS NULL) are kept no matter how old; events of finished tasks follow the task's retention --
+// only cleaned when the task's terminal time is before cutoff or the task row is already deleted (orphan) and the event is over-age.
 func (m *TaskEventModel) DeleteBefore(ctx context.Context, cutoff time.Time, batch int) (int64, error) {
 	resolved := dbctx.Resolve(ctx, m.db).WithContext(ctx)
 	if batch <= 0 {

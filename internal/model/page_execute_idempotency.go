@@ -11,33 +11,33 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// PageExecuteIdempotency 记录页面绑定执行的服务端幂等保证（D4 安全重试）：
-// 浏览器以 Idempotency-Key 请求头标记「一次执行意图」，同一 key 在保留窗口内
-// 只对应一次真实执行——已完成的重放存储结果，进行中的判为结果未知拒绝重复
-// 下发，超窗的遗留行可由同 key 请求回收重跑。
+// PageExecuteIdempotency records the server-side idempotency guarantee for page-bound execution (D4 safe retry):
+// the browser marks "one execution intent" with the Idempotency-Key header; within the retention window one key
+// corresponds to only one real execution — completed rows replay the stored result, in-progress ones are treated as
+// unknown-result and rejected from dispatch, and expired leftovers can be reclaimed and rerun by a same-key request.
 //
-// 与审批单/任务各自的 IdempotencyKey（只标记来源、不强制唯一）不同，本表的
-// (game_id, env, page_key, binding_id, idempotency_key) 是唯一索引，是执行去重
-// 的判据；request_hash 区分「同 key 但请求内容不同」的键误复用。
+// Unlike approval/task IdempotencyKeys (source markers only, no uniqueness), this table's
+// (game_id, env, page_key, binding_id, idempotency_key) is the unique index and the execution-dedup
+// criterion; request_hash distinguishes key misuse with different request content.
 type PageExecuteIdempotency struct {
 	ID uint `gorm:"primaryKey"`
-	// 唯一键作用域：(game_id, env, page_key, binding_id, idempotency_key)。
-	// 复合唯一索引是幂等判定的物理保证（Begin 的插入冲突即同 key 已占位）；
-	// 同名字面键在不同游戏/页面间互不影响。
+	// Unique key scope: (game_id, env, page_key, binding_id, idempotency_key).
+	// The composite unique index physically guarantees idempotency (Begin's insert conflict means the key is claimed);
+	// identically named keys in different games/pages don't affect one another.
 	GameID         string `gorm:"size:64;not null;uniqueIndex:idx_page_execute_idem_scope_key,priority:1"`
 	Env            string `gorm:"size:64;not null;uniqueIndex:idx_page_execute_idem_scope_key,priority:2"`
 	PageKey        string `gorm:"size:255;not null;uniqueIndex:idx_page_execute_idem_scope_key,priority:3"`
 	BindingID      string `gorm:"size:255;not null;uniqueIndex:idx_page_execute_idem_scope_key,priority:4"`
 	IdempotencyKey string `gorm:"size:128;not null;uniqueIndex:idx_page_execute_idem_scope_key,priority:5"`
-	// RequestHash 是 (pageKey, 页面版本, bindingID, functionID, payload) 的
-	// SHA-256：同一 key 复用给不同请求内容时据此判 409。
+	// RequestHash is the SHA-256 of (pageKey, page version, bindingID, functionID, payload):
+	// a 409 is decided when the same key is reused for different request content.
 	RequestHash string `gorm:"size:64;not null"`
-	// Status：running=已占位、副作用尚未确认落定；completed=已回写结果。
+	// Status: running=slot claimed, side effects not confirmed; completed=result written back.
 	Status string `gorm:"size:32;not null;index"`
-	// Result 是 spec.PageExecutionResult 的 JSON（completed 行非空）。
+	// Result is JSON of spec.PageExecutionResult (non-empty on completed rows).
 	Result JSON `gorm:"type:json"`
-	// StartedAt 是本次占位开始时间；running 行超过 idempotencyStaleWindow
-	// 视为遗留（进程崩溃、连接中断），可由同 key 请求回收重跑。
+	// StartedAt is when this slot was claimed; a running row older than idempotencyStaleWindow is
+	// treated as leftover (process crash, connection loss) and can be reclaimed and rerun by a same-key request.
 	StartedAt   time.Time  `gorm:"not null;index"`
 	CompletedAt *time.Time `gorm:"index"`
 	CreatedAt   time.Time  `gorm:"not null"`
@@ -50,8 +50,8 @@ func (PageExecuteIdempotency) TableName() string {
 	return "page_execute_idempotencies"
 }
 
-// 状态常量与占位窗口。保留窗口到期后 Begin 顺带清扫（惰性、低频），
-// 避免补偿式后台任务；未完成的 running 行同样按 started_at 计入保留窗口。
+// Status constants and claim window. At retention expiry, Begin sweeps lazily and infrequently,
+// avoiding a compensating background task; unfinished running rows are also counted by started_at.
 const (
 	PageExecuteIdempotencyRunning   = "running"
 	PageExecuteIdempotencyCompleted = "completed"
@@ -60,13 +60,13 @@ const (
 	idempotencyPurgeInterval        = 10 * time.Minute
 )
 
-// isStale 判断 running 行是否已超出占位窗口（副作用落定的可辨识时限）。
+// isStale reports whether a running row has exceeded the claim window (identifiable side-effect settle limit).
 func (r *PageExecuteIdempotency) isStale(now time.Time) bool {
 	return now.Sub(r.StartedAt) > idempotencyStaleWindow
 }
 
-// PageExecuteIdempotencyModel 是幂等占位表访问（DB 句柄按请求 context 解析，
-// multiGame 模式下路由到对应物理库）。
+// PageExecuteIdempotencyModel accesses the claim table (DB handle resolved from request context,
+// routed to the corresponding physical DB in multiGame mode).
 type PageExecuteIdempotencyModel struct {
 	db *gorm.DB
 }
@@ -75,12 +75,12 @@ func NewPageExecuteIdempotencyModel(db *gorm.DB) *PageExecuteIdempotencyModel {
 	return &PageExecuteIdempotencyModel{db: db}
 }
 
-// 惰性清扫节流：至多每 10 分钟一次物理删除，避免每次执行都发 DELETE。
+// Lazy sweep throttle: at most one physical delete per 10 minutes, avoiding a DELETE per execution.
 var pageExecuteIdemPurgeAt atomic.Int64
 
-// purgeOlderThan 物理清除超过保留窗口的行（completed 与遗留 running 统一按
-// started_at 判界；completed 行的 started_at 必然不晚于 completed_at）。
-// 幂等且容忍失败——保留窗口到期不是正确性前提，只是空间治理。
+// purgeOlderThan physically removes rows past retention (completed and leftover running both judged by
+// started_at; a completed row's started_at is necessarily no later than completed_at).
+// Idempotent and failure-tolerant — retention expiry is not a correctness prerequisite, only space cleanup.
 func (m *PageExecuteIdempotencyModel) purgeOlderThan(ctx context.Context) {
 	now := time.Now().UnixNano()
 	last := pageExecuteIdemPurgeAt.Load()
@@ -97,17 +97,17 @@ func (m *PageExecuteIdempotencyModel) purgeOlderThan(ctx context.Context) {
 		Delete(nil).Error
 }
 
-// Begin 原子占位幂等键：
+// Begin atomically claims an idempotency key:
 //
-//   - 无同 key 记录 → 插入 running 占位，返回 owner=true（本次请求执行）；
-//   - 同 key 已 completed → 返回 existing（调用方重放 existing.Result）；
-//   - 同 key 在占位窗口内仍 running → 返回 existing（结果未知，调用方拒绝）；
-//   - 同 key 的 running 已超窗且请求内容相同 → 条件更新回收该行，owner=true；
-//   - 同 key 但请求内容不同（request_hash 不一致）→ 返回 existing，调用方拒绝。
+//   - no same-key record -> insert running placeholder, return owner=true (execute this request);
+//   - same key completed -> return existing (caller replays existing.Result);
+//   - same key still running within window -> return existing (result unknown, caller rejects);
+//   - same key running past window with same content -> conditionally update reclaim the row, owner=true;
+//   - same key with different content (request_hash mismatch) -> return existing, caller rejects.
 //
-// 回收按调用方传入的 request_hash 做条件更新（不是现存行的值）：同 key 但
-// 请求内容不同的请求不得接管他人在飞行的执行——否则会重跑一次他人请求。
-// 条件更新失败（键误复用，或并发占位者同时抢到）即回读重判。
+// Reclaim does a conditional update using the caller's request_hash (not the stored value): same key with
+// different content must not take over another in-flight execution — otherwise it would rerun someone else's request.
+// If the conditional update fails (key misuse or a competing claimer), re-read and re-judge.
 func (m *PageExecuteIdempotencyModel) Begin(
 	ctx context.Context,
 	gameID, env, pageKey, bindingID, idemKey, requestHash, actor, functionID string,
@@ -129,13 +129,13 @@ func (m *PageExecuteIdempotencyModel) Begin(
 		Actor:          actor,
 		FunctionID:     functionID,
 	}
-	// 冲突不报错：唯一索引命中即转为读现存记录再判定。
+	// Conflicts aren't errors: on a unique-index hit, read the existing record and then judge.
 	if err := db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(rec).Error; err != nil {
 		return nil, false, err
 	}
 	if rec.ID != 0 {
-		// 插入成功：本次请求占位。占位结果不带行 id——Complete 按唯一键范围
-		// 回写，不依赖各方言的主键回填语义。
+		// Insert succeeded: this request claimed the slot. The result carries no row ID — Complete writes back
+		// by unique-key range and doesn't rely on dialect-specific primary-key backfill.
 		m.purgeOlderThan(ctx)
 		return nil, true, nil
 	}
@@ -145,7 +145,7 @@ func (m *PageExecuteIdempotencyModel) Begin(
 		return nil, false, err
 	}
 	if existing == nil {
-		// 理论上唯一索引冲突即记录存在；读不到说明行被并发清扫，交调用方重试。
+		// A unique-index conflict theoretically means the record exists; failing to read it means a concurrent sweep,
 		return nil, false, errors.New("page execute idempotency: conflicting key not found")
 	}
 	if existing.Status == PageExecuteIdempotencyCompleted || !existing.isStale(now) {
@@ -166,13 +166,13 @@ func (m *PageExecuteIdempotencyModel) Begin(
 		m.purgeOlderThan(ctx)
 		return nil, true, nil
 	}
-	// 回收竞争失败（他进程同时接管）：重读按最新状态判定。
+	// Reclaim race lost (another process claimed concurrently): re-read and judge by the latest state.
 	existing, err = m.Find(ctx, gameID, env, pageKey, bindingID, idemKey)
 	return existing, false, err
 }
 
-// Complete 按唯一键范围回写本次执行结果并关闭占位（幂等重跑只应发生在超窗
-// 回收之后）。范围更新而非按 id：占位路径（插入冲突/条件回收）不需要行 id。
+// Complete writes back this execution's result and closes the claim by unique-key range (idempotent reruns should
+// only follow an out-of-window reclaim). Range update, not by ID: the claim paths don't need a row ID.
 func (m *PageExecuteIdempotencyModel) Complete(
 	ctx context.Context,
 	gameID, env, pageKey, bindingID, idemKey string,
@@ -199,7 +199,7 @@ func (m *PageExecuteIdempotencyModel) Complete(
 	return nil
 }
 
-// Find 按唯一键范围取记录；无记录返回 (nil, nil)。
+// Find fetches a record by unique-key range; returns (nil, nil) when absent.
 func (m *PageExecuteIdempotencyModel) Find(
 	ctx context.Context,
 	gameID, env, pageKey, bindingID, idemKey string,
@@ -218,7 +218,7 @@ func (m *PageExecuteIdempotencyModel) Find(
 	return &rec, nil
 }
 
-// DeleteForTest 仅供用例清理占位行（避免并发用例共享库时相互污染）。
+// DeleteForTest is only for tests to clear claim rows (avoiding cross-test pollution in a shared DB).
 func (m *PageExecuteIdempotencyModel) DeleteForTest(ctx context.Context, key string) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Where("idempotency_key = ?", key).

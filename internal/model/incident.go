@@ -8,37 +8,41 @@ import (
 	"gorm.io/gorm"
 )
 
-// Incident 事故登记（docs/design/incident-reports.md §2.2）：人工登记 /
-// 外部 API / 自动源一键转换三入口，按 category_id 关联配置表类别（职能域）。
-// meta DB 存储（跨 game 聚合报表是主用例，game_id 仅作过滤列）。
+// Incident incident record (docs/design/incident-reports.md §2.2): three
+// entry points — manual registration / external API / auto-source one-click
+// conversion — linked to a configured category (functional domain) by
+// category_id. Stored in the meta DB (cross-game aggregate reporting is the
+// main use case, game_id is only a filter column).
 type Incident struct {
 	gorm.Model
-	IncidentKey *string `gorm:"size:128;uniqueIndex:uidx_incidents_key"` // 幂等键；人工登记为 NULL（唯一索引允许多 NULL），外部/自动源必填
+	IncidentKey *string `gorm:"size:128;uniqueIndex:uidx_incidents_key"` // idempotency key; NULL for manual registration (unique index allows multiple NULLs), required for external/auto sources
 	Title       string  `gorm:"size:255;not null"`
 	CategoryID  uint    `gorm:"index"`
 	Subcategory string  `gorm:"size:64"`
 	Severity    string  `gorm:"size:16;index"`
 	Status      string  `gorm:"size:16;index"`
 	Source      string  `gorm:"size:32;index"` // manual|external|alert|cicd|probe|supervisor|bug
-	// 责任归因（登记时快照；execlog 保留期有限，归因不事后反查）
+	// Responsibility attribution (snapshot at registration; execlog retention is
+	// limited, attribution is not looked up retroactively)
 	ResponsibleType string `gorm:"size:16;index"` // agent|operator|change|unknown
 	ResponsibleID   string `gorm:"size:255;index"`
-	// 时间线（时长口径基准：影响时长/MTTR）
+	// Timeline (basis for duration metrics: impact duration / MTTR)
 	DetectedAt time.Time `gorm:"index"`
 	ResolvedAt *time.Time
-	// 关联
+	// Associations
 	GameID     string            `gorm:"size:64;index"`
 	Env        string            `gorm:"size:64;index"`
-	ExecLogIDs JSON              `gorm:"type:json"` // 关联 execution_logs.ID 列表（溯源引用）
+	ExecLogIDs JSON              `gorm:"type:json"` // list of related execution_logs.ID (traceability references)
 	RefType    string            `gorm:"size:32"`   // alert|cicd_build|bug|probe_window|supervisor_event
 	RefID      string            `gorm:"size:128;index"`
 	Details    datatypes.JSONMap `gorm:"type:json"`
-	CreatedBy  string            `gorm:"size:64"` // manual=操作者；external=token 名
+	CreatedBy  string            `gorm:"size:64"` // manual=operator; external=token name
 }
 
 func (Incident) TableName() string { return "incidents" }
 
-// 事故状态机：open → acknowledged → resolved；resolved 可重开（清 ResolvedAt）。
+// Incident state machine: open → acknowledged → resolved; resolved can be
+// reopened (clears ResolvedAt).
 const (
 	IncidentStatusOpen         = "open"
 	IncidentStatusAcked        = "acknowledged"
@@ -65,7 +69,8 @@ const (
 )
 
 // ValidIncidentStatuses / ValidIncidentSeverities / ValidIncidentSources /
-// ValidIncidentRespTypes / ValidIncidentRefTypes 是登记与流转的闭集校验表。
+// ValidIncidentRespTypes / ValidIncidentRefTypes are closed-set validation
+// tables for registration and transitions.
 var (
 	ValidIncidentStatuses = map[string]struct{}{
 		IncidentStatusOpen: {}, IncidentStatusAcked: {}, IncidentStatusResolved: {},
@@ -87,7 +92,7 @@ var (
 	}
 )
 
-// IncidentQueryOptions 控制事故列表过滤。
+// IncidentQueryOptions controls incident list filtering.
 type IncidentQueryOptions struct {
 	PaginationOptions
 	CategoryID      uint
@@ -99,15 +104,16 @@ type IncidentQueryOptions struct {
 	ResponsibleID   string
 	GameID          string
 	Env             string
-	// GameIDs/Envs 是集合过滤（AUD-036 token game/env 允许面）：非空时按
-	// IN 过滤，与 GameID/Env 单值并存（单值优先于集合，见 List）。
+	// GameIDs/Envs are set filters (AUD-036 token game/env allowed surface):
+	// when non-empty they filter by IN, coexisting with the GameID/Env single
+	// value (single value takes precedence over the set, see List).
 	GameIDs []string
 	Envs    []string
 	From    *time.Time
 	To      *time.Time
 }
 
-// IncidentModel 提供 incidents 的数据访问。
+// IncidentModel provides data access for incidents.
 type IncidentModel struct {
 	db *gorm.DB
 }
@@ -128,7 +134,7 @@ func (m *IncidentModel) Get(ctx context.Context, id uint) (*Incident, error) {
 	return &row, nil
 }
 
-// FindByKey 按幂等键取事故（外部 API 幂等重放判定）。
+// FindByKey gets an incident by idempotency key (external API idempotent replay check).
 func (m *IncidentModel) FindByKey(ctx context.Context, key string) (*Incident, error) {
 	var row Incident
 	err := m.db.WithContext(ctx).Where("incident_key = ?", key).First(&row).Error
@@ -142,7 +148,7 @@ func (m *IncidentModel) Update(ctx context.Context, id uint, updates map[string]
 	return m.db.WithContext(ctx).Model(&Incident{}).Where("id = ?", id).Updates(updates).Error
 }
 
-// List 按过滤条件分页查询（detected_at 倒序）。
+// List queries incidents by filter with pagination (detected_at descending).
 func (m *IncidentModel) List(ctx context.Context, opts IncidentQueryOptions) ([]Incident, int64, error) {
 	opts.Normalize()
 	query := m.db.WithContext(ctx).Model(&Incident{})
@@ -195,14 +201,14 @@ func (m *IncidentModel) List(ctx context.Context, opts IncidentQueryOptions) ([]
 	return rows, total, err
 }
 
-// ReassignCategory 把某类别下全部事故归并到目标类别（删除类别级联）。
+// ReassignCategory merges all incidents under one category into the target category (category deletion cascade).
 func (m *IncidentModel) ReassignCategory(ctx context.Context, fromID, toID uint) error {
 	return m.db.WithContext(ctx).Model(&Incident{}).
 		Where("category_id = ?", fromID).
 		Update("category_id", toID).Error
 }
 
-// CountByCategory 某类别下的事故数（删除级联提示）。
+// CountByCategory counts incidents under a category (deletion cascade hint).
 func (m *IncidentModel) CountByCategory(ctx context.Context, categoryID uint) (int64, error) {
 	var count int64
 	err := m.db.WithContext(ctx).Model(&Incident{}).

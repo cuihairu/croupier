@@ -8,24 +8,24 @@ import (
 	"gorm.io/gorm"
 )
 
-// IncidentCategory 是事故报表体系的事故类别（职能域），全部存库可配：
-// 名称/leader/子类白名单/可见范围/启停都可改，slug 建行后不可改（外部 API
-// 与报表 payload 按 slug 稳定引用）。设计见 docs/design/incident-reports.md §2.1/§3。
+// IncidentCategory is an incident category (functional domain) of the incident reporting system, fully
+// configurable in the database: name, leader, subcategory allowlist, visibility scope, and enabled state
+// are all editable; slug cannot be changed after row creation (external APIs and report payloads reference it stably by slug). Design: docs/design/incident-reports.md §2.1/§3.
 type IncidentCategory struct {
 	gorm.Model
 	Name          string `gorm:"size:64;not null;uniqueIndex:uidx_incident_categories_name"`
 	Slug          string `gorm:"size:64;not null;uniqueIndex:uidx_incident_categories_slug"`
 	Sort          int
 	Leader        string `gorm:"size:64;index"`
-	Subcategories JSON   `gorm:"type:json"` // 子类白名单（字符串数组，空=不限子类）
-	Audience      JSON   `gorm:"type:json"` // 可见范围 {roles:[], users:[]}
+	Subcategories JSON   `gorm:"type:json"` // Subcategory allowlist (string array, empty = no subcategory restriction)
+	Audience      JSON   `gorm:"type:json"` // Visibility scope {roles:[], users:[]}
 	Enabled       bool
-	Builtin       bool // 未分类与播种行标记；未分类不可删、slug 不可改
+	Builtin       bool // Marker for the uncategorized and seed rows; uncategorized cannot be deleted and slug cannot be changed
 }
 
 func (IncidentCategory) TableName() string { return "incident_categories" }
 
-// 类别 slug 稳定标识（播种值；名称/leader/子类可改，slug 不可改）。
+// Category slug stable identifier (seed value; name/leader/subcategories are editable, slug is not).
 const (
 	IncidentCatUncategorized = "uncategorized"
 	IncidentCatFrontend      = "frontend"
@@ -36,7 +36,7 @@ const (
 	IncidentCatOps           = "ops"
 )
 
-// incidentCategorySeed 是一条默认类别的播种定义。
+// incidentCategorySeed is the seeding definition for one default category.
 type incidentCategorySeed struct {
 	Slug          string
 	Name          string
@@ -45,8 +45,8 @@ type incidentCategorySeed struct {
 	Subcategories []string
 }
 
-// incidentCategorySeeds 是 0040 迁移与首启共用的默认类别（未分类兜底 + 六类职能域）。
-// 子类白名单是初始样例，后续全在设置页改。
+// incidentCategorySeeds are the default categories shared by the 0040 migration and first startup
+// (uncategorized fallback + six functional domains). The subcategory allowlists are initial samples; they are edited later in the settings page.
 func incidentCategorySeeds() []incidentCategorySeed {
 	return []incidentCategorySeed{
 		{Slug: IncidentCatUncategorized, Name: "未分类", Sort: 0, Builtin: true},
@@ -61,7 +61,7 @@ func incidentCategorySeeds() []incidentCategorySeed {
 	}
 }
 
-// SeedIncidentCategories 幂等播种：按 slug 缺行才插，已有行不回改。
+// SeedIncidentCategories idempotent seeding: insert only when a row is missing by slug; existing rows are not modified.
 func SeedIncidentCategories(ctx context.Context, db *gorm.DB) error {
 	m := NewIncidentCategoryModel(db)
 	for _, seed := range incidentCategorySeeds() {
@@ -81,7 +81,7 @@ func SeedIncidentCategories(ctx context.Context, db *gorm.DB) error {
 			Builtin: seed.Builtin,
 		}
 		if len(seed.Subcategories) > 0 {
-			// []string 经 json.Marshal 恒成功
+			// []string always marshals successfully via json.Marshal
 			subRaw, _ := json.Marshal(seed.Subcategories)
 			row.Subcategories = JSON(subRaw)
 		}
@@ -92,7 +92,7 @@ func SeedIncidentCategories(ctx context.Context, db *gorm.DB) error {
 	return nil
 }
 
-// IncidentCategoryModel 提供 incident_categories 的数据访问。
+// IncidentCategoryModel provides data access for incident_categories.
 type IncidentCategoryModel struct {
 	db *gorm.DB
 }
@@ -113,7 +113,7 @@ func (m *IncidentCategoryModel) Get(ctx context.Context, id uint) (*IncidentCate
 	return &row, nil
 }
 
-// GetBySlug 按 slug 取类别（外部 API 用 slug 引用）。
+// GetBySlug fetches a category by slug (external APIs reference it by slug).
 func (m *IncidentCategoryModel) GetBySlug(ctx context.Context, slug string) (*IncidentCategory, error) {
 	var row IncidentCategory
 	if err := m.db.WithContext(ctx).Where("slug = ?", slug).First(&row).Error; err != nil {
@@ -122,7 +122,7 @@ func (m *IncidentCategoryModel) GetBySlug(ctx context.Context, slug string) (*In
 	return &row, nil
 }
 
-// List 全量类别（含停用；enabledOnly=true 只取启用行，登记选择器用）。
+// List returns all categories (including disabled ones; enabledOnly=true fetches only enabled rows, for the registration selector).
 func (m *IncidentCategoryModel) List(ctx context.Context, enabledOnly bool) ([]IncidentCategory, error) {
 	query := m.db.WithContext(ctx).Model(&IncidentCategory{})
 	if enabledOnly {
@@ -146,12 +146,12 @@ func (m *IncidentCategoryModel) Update(ctx context.Context, id uint, updates map
 	return nil
 }
 
-// Delete 物理删行；builtin 保护由调用方（service 层）裁决。
+// Delete physically deletes the row; builtin protection is adjudicated by the caller (service layer).
 func (m *IncidentCategoryModel) Delete(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).Delete(&IncidentCategory{}, id).Error
 }
 
-// CountEnabledByIDs 校验一组类别 ID 是否全部为启用行（登记校验用，返回缺失 ID）。
+// CountEnabledByIDs validates whether a set of category IDs are all enabled rows (registration validation; returns the missing IDs).
 func (m *IncidentCategoryModel) MissingEnabledIDs(ctx context.Context, ids []uint) ([]uint, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -174,7 +174,7 @@ func (m *IncidentCategoryModel) MissingEnabledIDs(ctx context.Context, ids []uin
 	return missing, nil
 }
 
-// UncategorizedID 取未分类兜底行 ID（删除类别归并目标；缺失视为数据异常报错）。
+// UncategorizedID fetches the uncategorized fallback row ID (merge target when deleting a category; missing is treated as a data anomaly and errors).
 func (m *IncidentCategoryModel) UncategorizedID(ctx context.Context) (uint, error) {
 	var row IncidentCategory
 	err := m.db.WithContext(ctx).Where("slug = ?", IncidentCatUncategorized).First(&row).Error

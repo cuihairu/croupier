@@ -41,7 +41,7 @@ func sampleTemplate(key string, builtin bool) *ComponentTemplate {
 	}
 }
 
-// TestComponentTemplateCRUD 全生命周期。
+// TestComponentTemplateCRUD full lifecycle.
 func TestComponentTemplateCRUD(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
@@ -72,17 +72,17 @@ func TestComponentTemplateCRUD(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestComponentTemplateBuiltinLifecycle 内置模板 upsert + 删除保护。
+// TestComponentTemplateBuiltinLifecycle: builtin template upsert + delete protection.
 func TestComponentTemplateBuiltinLifecycle(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
 	ctx := context.Background()
 
-	// UpsertBuiltin：新建
+	// UpsertBuiltin: create
 	v1 := sampleTemplate("resource-mgmt", true)
 	require.NoError(t, m.UpsertBuiltin(ctx, v1))
 
-	// UpsertBuiltin：更新（同 key）
+	// UpsertBuiltin: update (same key)
 	v2 := sampleTemplate("resource-mgmt", true)
 	v2.Icon = "AppstoreOutlined"
 	require.NoError(t, m.UpsertBuiltin(ctx, v2))
@@ -92,17 +92,17 @@ func TestComponentTemplateBuiltinLifecycle(t *testing.T) {
 	assert.Equal(t, "AppstoreOutlined", got.Icon)
 	assert.True(t, got.Builtin)
 
-	// 内置不可删除
+	// Builtins cannot be deleted
 	err = m.Delete(ctx, got.ID)
 	assert.ErrorIs(t, err, ErrComponentTemplateBuiltinDelete)
 
-	// BuiltinOnly 过滤
+	// BuiltinOnly filter
 	items, _, err := m.List(ctx, ComponentTemplateListOptions{BuiltinOnly: true})
 	require.NoError(t, err)
 	assert.Len(t, items, 1)
 }
 
-// TestComponentTemplateValidation 空 key 拒绝。
+// TestComponentTemplateValidation rejects an empty key.
 func TestComponentTemplateValidation(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
@@ -111,8 +111,8 @@ func TestComponentTemplateValidation(t *testing.T) {
 	assert.ErrorIs(t, err, ErrComponentTemplateKeyRequired)
 }
 
-// TestComputeTemplateDigest canonical 稳定性：同一逻辑内容不受原始 JSON
-// 字节序（键序/空格）影响；内容变化 digest 变化；空/非法输入容错空串。
+// TestComputeTemplateDigest canonical stability: identical logical content isn't affected by raw JSON
+// byte order (key order / whitespace); changed content changes digest; empty/invalid input tolerates empty string.
 func TestComputeTemplateDigest(t *testing.T) {
 	a := ComputeTemplateDigest(JSON(`[{"type":"fnTable","props":{"functionId":"player.list","span":12}}]`))
 	b := ComputeTemplateDigest(JSON(`[ {"props": {"span": 12, "functionId": "player.list"}, "type": "fnTable"} ]`))
@@ -126,9 +126,9 @@ func TestComputeTemplateDigest(t *testing.T) {
 	assert.Empty(t, ComputeTemplateDigest(JSON(`not json`)))
 }
 
-// TestComponentTemplateDeleteHardDeleteRecreateSameKey 删除后同 key 重建：
-// Delete 必须是硬删除——key 列的物理唯一索引会被软删行占位，重建 Create
-// 直接 duplicate-key 500（线上实证过）。重建成功且库内不留残留行。
+// TestComponentTemplateDeleteHardDeleteRecreateSameKey: recreate the same key after delete.
+// Delete must be a hard delete — a physical unique index on key is occupied by soft-deleted rows, so recreation's Create
+// would hit duplicate-key 500 directly (proven in production). Recreate succeeds with no residual rows.
 func TestComponentTemplateDeleteHardDeleteRecreateSameKey(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
@@ -138,7 +138,7 @@ func TestComponentTemplateDeleteHardDeleteRecreateSameKey(t *testing.T) {
 	require.NoError(t, m.Create(ctx, tpl))
 	require.NoError(t, m.Delete(ctx, tpl.ID))
 
-	// 同 key 重建必须成功（软删残留会让这条 Create 撞唯一索引）。
+	// Recreating the same key must succeed (soft-deleted residue would make this Create hit the unique index).
 	reborn := sampleTemplate("recreate-me", false)
 	reborn.Category = "复盘"
 	require.NoError(t, m.Create(ctx, reborn))
@@ -146,15 +146,15 @@ func TestComponentTemplateDeleteHardDeleteRecreateSameKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "复盘", got.Category)
 
-	// 硬删除不留残留：全表（含软删行）只有重建后的这一行。
+	// Hard delete leaves no residue: the whole table (including soft-deleted rows) has only the recreated row.
 	var rawCount int64
 	require.NoError(t, db.Unscoped().Model(&ComponentTemplate{}).Where("key = ?", "recreate-me").Count(&rawCount).Error)
 	assert.Equal(t, int64(1), rawCount, "soft-deleted residue must not linger")
 }
 
-// TestComponentTemplateDigestWritePaths U11 三写路径全覆盖：Create /
-// UpsertBuiltin（新建 + 更新）都自动落 digest；内容不变重写 digest 不变，
-// 内容变化 digest 跟随。
+// TestComponentTemplateDigestWritePaths covers all three U11 write paths: Create /
+// UpsertBuiltin (create + update) persist digest automatically; rewriting unchanged content keeps digest stable,
+// and changed content updates the digest.
 func TestComponentTemplateDigestWritePaths(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
@@ -182,10 +182,10 @@ func TestComponentTemplateDigestWritePaths(t *testing.T) {
 	assert.NotEqual(t, got1.Digest, got2.Digest)
 }
 
-// TestUpsertBuiltinContentGate 卡点 6：builtin 行内容未变时 UpsertBuiltin
-// 跳写（updated_at 不刷新）；JSON 键序/空白不同语义相同视为未变；Tree/
-// Name 变化正常写；非法 JSON 回退字节比较不误跳过；custom 占 key 行不
-// 走门控维持覆盖语义。
+// TestUpsertBuiltinContentGate checkpoint 6: UpsertBuiltin skips writes when a builtin row's content is unchanged
+// (updated_at isn't refreshed); JSON key-order/whitespace-only differences count as unchanged; Tree/
+// Name changes write normally; invalid JSON falls back to byte comparison and doesn't wrongly skip; a custom row
+// occupying the key doesn't use the gate, preserving overwrite semantics.
 func TestUpsertBuiltinContentGate(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
@@ -196,14 +196,14 @@ func TestUpsertBuiltinContentGate(t *testing.T) {
 	require.NoError(t, err)
 
 	time.Sleep(50 * time.Millisecond)
-	// 同内容二次 upsert：跳写，updated_at 不变。
+	// Second upsert with identical content: skip the write, updated_at unchanged.
 	require.NoError(t, m.UpsertBuiltin(ctx, sampleTemplate("gate-mgmt", true)))
 	got2, err := m.FindByKey(ctx, "gate-mgmt")
 	require.NoError(t, err)
 	assert.True(t, got1.UpdatedAt.Equal(got2.UpdatedAt), "unchanged content must skip the write")
 
 	time.Sleep(50 * time.Millisecond)
-	// JSON 键序/空白不同但语义相同：跳写。
+	// JSON key order / whitespace differ but semantics identical: skip the write.
 	reordered := sampleTemplate("gate-mgmt", true)
 	reordered.Name = JSON(`{ "zh-CN" : "玩家管理" }`)
 	reordered.Tree = JSON(`[ { "props" : { "functionId" : "player.list" } , "type" : "fnTable" } ]`)
@@ -213,7 +213,7 @@ func TestUpsertBuiltinContentGate(t *testing.T) {
 	assert.True(t, got2.UpdatedAt.Equal(got3.UpdatedAt), "key-order/whitespace-only differences are not content changes")
 
 	time.Sleep(50 * time.Millisecond)
-	// Tree 内容变化：写，digest 跟随刷新。
+	// Tree content changed: write, digest refreshed.
 	changed := sampleTemplate("gate-mgmt", true)
 	changed.Tree = JSON(`[{"type":"fnForm","props":{"functionId":"mail.send"}}]`)
 	require.NoError(t, m.UpsertBuiltin(ctx, changed))
@@ -223,7 +223,7 @@ func TestUpsertBuiltinContentGate(t *testing.T) {
 	assert.Equal(t, ComputeTemplateDigest(changed.Tree), got4.Digest)
 
 	time.Sleep(50 * time.Millisecond)
-	// Name 变化：写。
+	// Name changed: write.
 	renamed := sampleTemplate("gate-mgmt", true)
 	renamed.Name = JSON(`{"zh-CN":"玩家管理Pro"}`)
 	require.NoError(t, m.UpsertBuiltin(ctx, renamed))
@@ -233,7 +233,7 @@ func TestUpsertBuiltinContentGate(t *testing.T) {
 	assert.Equal(t, renamed.Name, got5.Name)
 
 	time.Sleep(50 * time.Millisecond)
-	// 非法 JSON：解析失败回退字节比较，不误跳过。
+	// Invalid JSON: parse failure falls back to byte comparison, no false skip.
 	broken := sampleTemplate("gate-mgmt", true)
 	broken.Tree = JSON(`not json at all`)
 	require.NoError(t, m.UpsertBuiltin(ctx, broken))
@@ -242,8 +242,8 @@ func TestUpsertBuiltinContentGate(t *testing.T) {
 	assert.True(t, got6.UpdatedAt.After(got5.UpdatedAt), "unparseable JSON must fall back to byte comparison")
 	assert.Equal(t, broken.Tree, got6.Tree)
 
-	// custom 行占 key：不走门控（existing.Builtin=false），内容被覆盖
-	// 且 Builtin 保持 false（现状语义：UpsertBuiltin 不翻转该标记）。
+	// A custom row occupies the key: no gate (existing.Builtin=false), its content is overwritten and
+	// Builtin stays false (current semantics: UpsertBuiltin doesn't flip the flag).
 	customDB := setupCompTplDB(t)
 	m2 := NewComponentTemplateModel(customDB)
 	custom := sampleTemplate("gate-custom", false)
@@ -258,16 +258,16 @@ func TestUpsertBuiltinContentGate(t *testing.T) {
 	assert.True(t, gotC.UpdatedAt.After(custom.UpdatedAt))
 }
 
-// TestBuiltinContentEqualDirect 等价判定纯函数的分支矩阵：nil 守卫、
-// 标量列（Category/Icon）变化、JSON 列规范化比较与解析失败回退。
+// TestBuiltinContentEqualDirect branch matrix for the pure equivalence function: nil guard,
+// scalar column (Category/Icon) changes, JSON column normalized comparison, parse-failure fallback.
 func TestBuiltinContentEqualDirect(t *testing.T) {
 	base := sampleTemplate("eq-base", true)
 
-	// nil 守卫
+	// nil guard
 	assert.False(t, builtinContentEqual(nil, base))
 	assert.False(t, builtinContentEqual(base, nil))
 
-	// 标量列变化 → 不等价
+	// Scalar column change -> not equivalent
 	diffCategory := sampleTemplate("eq-base", true)
 	diffCategory.Category = "数据"
 	assert.False(t, builtinContentEqual(base, diffCategory))
@@ -275,17 +275,17 @@ func TestBuiltinContentEqualDirect(t *testing.T) {
 	diffIcon.Icon = "FundOutlined"
 	assert.False(t, builtinContentEqual(base, diffIcon))
 
-	// JSON 列规范化：键序/空白不同语义相同 → 等价
+	// JSON column normalization: key order / whitespace differ but semantics identical -> equivalent
 	reordered := sampleTemplate("eq-base", true)
 	reordered.Name = JSON(`{ "zh-CN" : "玩家管理" }`)
 	reordered.RequiredFunctions = JSON(`[ "player.list" , "player.get" ]`)
 	assert.True(t, builtinContentEqual(base, reordered))
 
-	// 同字节 → 等价
+	// Same bytes -> equivalent
 	assert.True(t, builtinContentEqual(base, sampleTemplate("eq-base", true)))
 
-	// jsonEquivalent 直测：字节相同、双侧规范化相等、单侧非法 JSON、
-	// 语义不同
+	// Direct jsonEquivalent tests: identical bytes, both sides normalized-equal, one side invalid JSON,
+	// different semantics
 	assert.True(t, jsonEquivalent(JSON(`{"a":1}`), JSON(`{"a":1}`)))
 	assert.True(t, jsonEquivalent(JSON(`{"a":1,"b":2}`), JSON(`{"b":2, "a" : 1}`)))
 	assert.False(t, jsonEquivalent(JSON(`{"a":1}`), JSON(`{"a":2}`)))
@@ -294,9 +294,9 @@ func TestBuiltinContentEqualDirect(t *testing.T) {
 	assert.True(t, jsonEquivalent(JSON(`not json`), JSON(`not json`)), "字节相同直接等价")
 }
 
-// TestUpsertBuiltinScalarAndExistingSideInvalidJSON 门控补充：Category/
-// Icon 变化触发写；存量行本身持有非法 JSON（existing 侧解析失败）也不
-// 误跳过。
+// TestUpsertBuiltinScalarAndExistingSideInvalidJSON gate supplement: Category/
+// Icon changes trigger a write; a stored row that itself holds invalid JSON (existing-side parse failure) also
+// doesn't wrongly skip.
 func TestUpsertBuiltinScalarAndExistingSideInvalidJSON(t *testing.T) {
 	db := setupCompTplDB(t)
 	m := NewComponentTemplateModel(db)
@@ -307,7 +307,7 @@ func TestUpsertBuiltinScalarAndExistingSideInvalidJSON(t *testing.T) {
 	require.NoError(t, err)
 
 	time.Sleep(50 * time.Millisecond)
-	// Category 变化：写
+	// Category change: write
 	categoryChanged := sampleTemplate("scalar-gate", true)
 	categoryChanged.Category = "配置"
 	require.NoError(t, m.UpsertBuiltin(ctx, categoryChanged))
@@ -317,7 +317,7 @@ func TestUpsertBuiltinScalarAndExistingSideInvalidJSON(t *testing.T) {
 	assert.Equal(t, "配置", got2.Category)
 
 	time.Sleep(50 * time.Millisecond)
-	// Icon 变化：写
+	// Icon change: write
 	iconChanged := sampleTemplate("scalar-gate", true)
 	iconChanged.Icon = "SettingOutlined"
 	require.NoError(t, m.UpsertBuiltin(ctx, iconChanged))
@@ -327,8 +327,8 @@ func TestUpsertBuiltinScalarAndExistingSideInvalidJSON(t *testing.T) {
 	assert.Equal(t, "SettingOutlined", got3.Icon)
 
 	time.Sleep(50 * time.Millisecond)
-	// 存量行持有非法 JSON（经 Create 落入）：existing 侧解析失败 → 回退
-	// 字节比较，incoming 合法 JSON 字节不同 → 写。
+	// Stored row holds invalid JSON (landed via Create): existing-side parse failure -> fall back to
+	// byte comparison; incoming valid JSON has different bytes -> write.
 	brokenRow := sampleTemplate("broken-existing", true)
 	brokenRow.Tree = JSON(`{invalid`)
 	require.NoError(t, m.Create(ctx, brokenRow))

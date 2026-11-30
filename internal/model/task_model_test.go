@@ -30,16 +30,16 @@ func TestTaskRunModel_ReapStale(t *testing.T) {
 			Update("updated_at", updatedAt).Error)
 	}
 
-	// active+stale → timed_out（跨 agent 全局收割）。
+	// active+stale → timed_out (global reaping across agents).
 	seed("t-stale-a", "agent-a", "running", now.Add(-10*time.Minute))
 	seed("t-stale-b", "agent-b", "running", now.Add(-10*time.Minute))
-	// fresh 不 reap。
+	// fresh rows are not reaped.
 	seed("t-fresh", "agent-a", "running", now.Add(-1*time.Minute))
-	// terminal/unknown/timed_out 不 reap。
+	// terminal/unknown/timed_out rows are not reaped.
 	seed("t-done", "agent-a", "succeeded", now.Add(-10*time.Minute))
 	seed("t-unknown", "agent-a", "unknown", now.Add(-10*time.Minute))
 	seed("t-timeout", "agent-a", "timed_out", now.Add(-10*time.Minute))
-	// cancel_requested 收割。
+	// cancel_requested is reaped.
 	seed("t-cancel-req", "agent-a", "cancel_requested", now.Add(-10*time.Minute))
 
 	since := now.Add(-5 * time.Minute)
@@ -47,7 +47,7 @@ func TestTaskRunModel_ReapStale(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 3, reaped) // t-stale-a, t-stale-b, t-cancel-req
 
-	// 收割行：状态/消息/finished_at 置位。
+	// Reaped rows: status/message/finished_at are set.
 	for _, taskID := range []string{"t-stale-a", "t-stale-b", "t-cancel-req"} {
 		run, err := m.FindByTaskID(ctx, taskID)
 		require.NoError(t, err)
@@ -56,17 +56,17 @@ func TestTaskRunModel_ReapStale(t *testing.T) {
 		require.NotNil(t, run.FinishedAt)
 	}
 
-	// 未收割行：状态原样（fresh 保持 running；terminal/unknown 不被触碰）。
+	// Unreaped rows: status unchanged (fresh stays running; terminal/unknown untouched).
 	require.Equal(t, "running", func() string { r, _ := m.FindByTaskID(ctx, "t-fresh"); return r.Status }())
 	require.Equal(t, "succeeded", func() string { r, _ := m.FindByTaskID(ctx, "t-done"); return r.Status }())
 	require.Equal(t, "unknown", func() string { r, _ := m.FindByTaskID(ctx, "t-unknown"); return r.Status }())
 	require.Equal(t, "timed_out", func() string { r, _ := m.FindByTaskID(ctx, "t-timeout"); return r.Status }())
-	// terminal 行不受收割影响：message 不被覆写。
+	// terminal rows are unaffected by reaping: message is not overwritten.
 	timeoutRun, err := m.FindByTaskID(ctx, "t-timeout")
 	require.NoError(t, err)
 	require.Empty(t, timeoutRun.Message)
 
-	// 空 activeStatuses no-op。
+	// Empty activeStatuses is a no-op.
 	n, err := m.ReapStale(ctx, nil, since, "timed_out", "msg")
 	require.NoError(t, err)
 	require.Zero(t, n)
@@ -75,9 +75,9 @@ func TestTaskRunModel_ReapStale(t *testing.T) {
 	require.Zero(t, n)
 }
 
-// TestTaskRunModel_CountActiveByAgents（OPS-002 销毁守卫）：按 agent 集合与
-// 活跃状态集计数在途任务——terminal/unknown 不计、跨 agent 累计、空输入
-// no-op（无纳管 agent 的运行无负载）。
+// TestTaskRunModel_CountActiveByAgents (OPS-002 destroy guard): counts in-flight tasks by agent set and
+// active status set - terminal/unknown excluded, accumulated across agents, empty input
+// is a no-op (runs without managed agents carry no load).
 func TestTaskRunModel_CountActiveByAgents(t *testing.T) {
 	db := newModelTestDB(t, &TaskRun{})
 	m := NewTaskRunModel(db)
@@ -103,22 +103,22 @@ func TestTaskRunModel_CountActiveByAgents(t *testing.T) {
 
 	active := []string{"queued", "dispatching", "running", "cancel_requested"}
 
-	// 跨 agent 累计活跃（agent-a:2 + agent-b:1；succeeded/unknown 不计）。
+	// Active tasks accumulated across agents (agent-a:2 + agent-b:1; succeeded/unknown excluded).
 	n, err := m.CountActiveByAgents(ctx, []string{"agent-a", "agent-b"}, active)
 	require.NoError(t, err)
 	require.EqualValues(t, 3, n)
 
-	// 单 agent。
+	// Single agent.
 	n, err = m.CountActiveByAgents(ctx, []string{"agent-b"}, active)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, n)
 
-	// 无活跃 agent（全部 terminal）→ 0。
+	// No active agents (all terminal) → 0.
 	n, err = m.CountActiveByAgents(ctx, []string{"agent-none"}, active)
 	require.NoError(t, err)
 	require.Zero(t, n)
 
-	// 空 agentIDs no-op（不触库，返回 0）。
+	// Empty agentIDs is a no-op (no DB access, returns 0).
 	n, err = m.CountActiveByAgents(ctx, nil, active)
 	require.NoError(t, err)
 	require.Zero(t, n)
@@ -126,14 +126,14 @@ func TestTaskRunModel_CountActiveByAgents(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, n)
 
-	// 空活跃状态集 no-op。
+	// Empty active status set is a no-op.
 	n, err = m.CountActiveByAgents(ctx, []string{"agent-a"}, nil)
 	require.NoError(t, err)
 	require.Zero(t, n)
 }
 
-// R30-03（ARCH-015）：RecordTaskEventTransactional 在单一事务内完成 guard 状态
-// 更新与事件追加，成功路径事件按序落库，终态 guard 拦截时不追加事件。
+// R30-03 (ARCH-015): RecordTaskEventTransactional performs the guard status
+// update and event append in a single transaction; success-path events are stored in order, and no event is appended when the terminal-state guard blocks.
 func TestTaskRunModel_RecordTaskEventTransactional(t *testing.T) {
 	db := newModelTestDB(t, &TaskRun{}, &TaskEvent{})
 	m := NewTaskRunModel(db)
@@ -143,7 +143,7 @@ func TestTaskRunModel_RecordTaskEventTransactional(t *testing.T) {
 	require.NoError(t, m.Create(ctx, &TaskRun{TaskID: "t-1", FunctionID: "f", Status: "queued"}))
 	terminal := []string{"succeeded", "failed", "cancelled", "timed_out"}
 
-	// 首事件：guard 通过 → 状态更新 + seq=1。
+	// First event: guard passes → status update + seq=1.
 	updated, err := m.RecordTaskEventTransactional(ctx, "t-1", terminal,
 		map[string]interface{}{"status": "running", "progress": int32(50)},
 		&TaskEvent{Type: "progress", Progress: 50, Message: "halfway"})
@@ -159,7 +159,7 @@ func TestTaskRunModel_RecordTaskEventTransactional(t *testing.T) {
 	require.EqualValues(t, 1, events[0].Seq)
 	require.Equal(t, "halfway", events[0].Message)
 
-	// 次事件：seq=2。
+	// Second event: seq=2.
 	updated, err = m.RecordTaskEventTransactional(ctx, "t-1", terminal,
 		map[string]interface{}{"progress": int32(90)},
 		&TaskEvent{Type: "progress", Progress: 90})
@@ -170,7 +170,7 @@ func TestTaskRunModel_RecordTaskEventTransactional(t *testing.T) {
 	require.Len(t, events, 2)
 	require.EqualValues(t, 2, events[1].Seq)
 
-	// 终态 guard 拦截：任务已终态 → updated=false，事件不追加。
+	// Terminal-state guard blocks: task is already terminal → updated=false, no event appended.
 	require.NoError(t, m.UpdateByTaskID(ctx, "t-1", map[string]interface{}{"status": "succeeded"}))
 	updated, err = m.RecordTaskEventTransactional(ctx, "t-1", terminal,
 		map[string]interface{}{"status": "running"},
@@ -184,16 +184,16 @@ func TestTaskRunModel_RecordTaskEventTransactional(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, events, 2, "终态 guard 拦截后不得追加事件")
 
-	// 非法入参。
+	// Invalid inputs.
 	_, err = m.RecordTaskEventTransactional(ctx, "", terminal, map[string]interface{}{}, &TaskEvent{})
 	require.Error(t, err)
 	_, err = m.RecordTaskEventTransactional(ctx, "t-1", terminal, map[string]interface{}{}, nil)
 	require.Error(t, err)
 }
 
-// R30-03（ARCH-015）：事件写失败时状态更新整体回滚——不产生「task_runs 已终态
-// 但 task_events 缺失」的部分写入。注入方式：删除 task_events 表使追加失败，
-// 事务应回滚状态更新。
+// R30-03 (ARCH-015): when the event write fails the status update is rolled back as a whole - no partial write with
+// task_runs terminal but task_events missing. Fault injection: drop the task_events table to fail the append,
+// and the transaction should roll back the status update.
 func TestTaskRunModel_RecordTaskEventTransactional_RollsBackOnAppendFailure(t *testing.T) {
 	db := newModelTestDB(t, &TaskRun{}, &TaskEvent{})
 	m := NewTaskRunModel(db)
@@ -210,7 +210,7 @@ func TestTaskRunModel_RecordTaskEventTransactional_RollsBackOnAppendFailure(t *t
 	require.Error(t, err, "事件表缺失必须报错（不得静默 ACK）")
 	require.False(t, updated)
 
-	// 状态更新必须随事务回滚：任务保持 queued，不出现 failed 部分写入。
+	// The status update must roll back with the transaction: the task stays queued, no partial failed write.
 	run, err := m.FindByTaskID(ctx, "t-rb")
 	require.NoError(t, err)
 	require.Equal(t, "queued", run.Status, "事件写失败必须回滚状态更新")

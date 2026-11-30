@@ -28,11 +28,11 @@ func NewFunctionContractModel(db *gorm.DB) *FunctionContractModel {
 
 // UpsertContract creates or updates a function contract.
 func (m *FunctionContractModel) UpsertContract(ctx context.Context, contract *FunctionContract) error {
-	// ExecutionState 空值归一为 bound（spec.ExecutionStateBound）：列默认
-	// default:'bound' 使零值落库即 bound，不归一的话零值重注册与库中
-	// bound 行在 contractSemanticallyEqual（T6 纳入比较）里恒不等，
-	// 「内容无变化跳过写」失效。显式 unbound（上传物料）与状态翻转
-	// （T6 自动绑定）不受影响。
+	// ExecutionState empty values are normalized to bound (spec.ExecutionStateBound): column default
+	// default:'bound' makes a zero value persist as bound; without normalization, a zero-value re-registration and a
+	// stored bound row are never equal in contractSemanticallyEqual (T6 includes it), breaking
+	// "skip write on unchanged content". Explicit unbound (uploaded material) and flips
+	// (T6 auto-bind) are unaffected.
 	if strings.TrimSpace(contract.ExecutionState) == "" {
 		contract.ExecutionState = "bound"
 	}
@@ -46,10 +46,10 @@ func (m *FunctionContractModel) UpsertContract(ctx context.Context, contract *Fu
 	if err != nil {
 		return err
 	}
-	// 内容无变化则跳过写：agent 重启/SDK 重连的重注册是常态，
-	// 盲目 Save 会整行覆盖并刷新 updated_at——下游（proposal 重生成、
-	// 页面 freshness 对比快照）被幽灵扰动，已发布页面出现假性 stale。
-	// 软删除行不算"无变化"——重注册语义上就是复活（保存 DeletedAt 复位）。
+	// Skip writes when content is unchanged: agent restart / SDK reconnect re-registration is routine;
+	// blind Save overwrites the whole row and refreshes updated_at — downstream (proposal regeneration,
+	// page freshness snapshots) is perturbed by ghosts, making published pages falsely stale.
+	// Soft-deleted rows don't count as "unchanged" — re-registration is semantically a resurrection (with DeletedAt reset).
 	if existing.DeletedAt.Time.IsZero() && contractSemanticallyEqual(&existing, contract) {
 		return nil
 	}
@@ -59,21 +59,21 @@ func (m *FunctionContractModel) UpsertContract(ctx context.Context, contract *Fu
 	return db.Save(contract).Error
 }
 
-// ContractSemanticallyEqual 暴露 UpsertContract 的「内容无变化」判据：
-// 版本历史写路径（B2）复用同一函数，保证「跳过写」与「跳过历史」永不漂移。
+// ContractSemanticallyEqual exposes UpsertContract's "content unchanged" criterion:
+// the version-history write path (B2) reuses the same function so "skip write" and "skip history" never drift.
 func ContractSemanticallyEqual(a, b *FunctionContract) bool {
 	return contractSemanticallyEqual(a, b)
 }
 
-// contractSemanticallyEqual 比较契约全部字段（含展示层 Summary/
-// Description/Tags——文案变化需要写入，e2e 契约链路依赖 proposal
-// 反映新文案）；schema 用 canonical JSON（键序/空格形态差异不算
-// 变化——六语言 SDK 各自序列化同 schema 字节不同），JSONMap 走
-// 零值归一（nil 与 {required:false} 等价）。Diagnostics 属注册期
-// 质检快照，轮换不构成契约变化，不参与。ExecutionState 参与比较
-// （D2/T6）：执行状态翻转（unbound→bound 自动绑定）必须落库，不能
-// 被「内容无变化」跳过——但它在 digest 序列里被 json:"-" 排除，翻转
-// 不会扰动下游 freshness/proposal。
+// contractSemanticallyEqual compares all contract fields (including display-layer Summary/
+// Description/Tags — copy changes must be written; the e2e contract chain relies on the proposal
+// reflecting new copy); schemas use canonical JSON (key order / whitespace differences don't count as
+// changes — six-language SDKs serialize the same schema to different bytes); JSONMap uses
+// zero-value normalization (nil == {required:false}). Diagnostics are a registration-time
+// QA snapshot; rotation isn't a contract change and doesn't participate. ExecutionState participates
+// (D2/T6): an execution-state flip (unbound->bound auto-bind) must be persisted and cannot be
+// skipped as "unchanged" — but it is excluded from the digest by json:"-", so flips
+// don't disturb downstream freshness/proposals.
 func contractSemanticallyEqual(a, b *FunctionContract) bool {
 	if a == nil || b == nil {
 		return false
@@ -98,8 +98,8 @@ func contractSemanticallyEqual(a, b *FunctionContract) bool {
 		bytes.Equal(canonicalJSON(a.OutputSchema), canonicalJSON(b.OutputSchema))
 }
 
-// canonicalJSON 解析后按字典序键重排再序列化——语义相同、字节形态
-// 不同的 JSON（六语言 SDK 各自序列化）相等。
+// canonicalJSON reorders keys lexicographically after parsing then re-serializes — semantically identical
+// JSON with different byte shapes (each of six SDKs serializes differently) compares equal.
 func canonicalJSON(raw JSON) []byte {
 	if len(raw) == 0 {
 		return nil
@@ -108,15 +108,15 @@ func canonicalJSON(raw JSON) []byte {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return []byte(raw)
 	}
-	// v 是 json.Unmarshal 的产物，仅含 JSON 基础类型，对其 Marshal 恒成功，
-	// err 分支（回退原字节）为死代码已删。
+	// v comes from json.Unmarshal with only JSON primitives, so Marshal always succeeds; the err branch
+	// (fallback to original bytes) was dead code and removed.
 	out, _ := json.Marshal(v)
 	return out
 }
 
-// jsonMapEqual 比较 datatypes.JSONMap：nil / 空 / 零值（false、""）等价。
-// 注册链对 Approval 的零值在不同路径产生 nil 与 {required:false,policyKey:""}
-// 两种形态语义相同，不应触发重写。
+// jsonMapEqual compares datatypes.JSONMap: nil / empty / zero values (false, "") are equivalent.
+// Registration produces nil and {required:false,policyKey:""} for Approval's zero value on different paths;
+// the two shapes are semantically identical and shouldn't trigger a rewrite.
 func jsonMapEqual(a, b datatypes.JSONMap) bool {
 	na, nb := normalizeJSONMap(a), normalizeJSONMap(b)
 	if len(na) != len(nb) {
@@ -128,7 +128,7 @@ func jsonMapEqual(a, b datatypes.JSONMap) bool {
 	return bytes.Equal(canonicalJSON(mustMarshalMap(na)), canonicalJSON(mustMarshalMap(nb)))
 }
 
-// normalizeJSONMap 剔除零值条目（false/空串），nil 返回空 map。
+// normalizeJSONMap drops zero-value entries (false/empty string); nil returns an empty map.
 func normalizeJSONMap(m datatypes.JSONMap) datatypes.JSONMap {
 	out := datatypes.JSONMap{}
 	for k, v := range m {
@@ -194,13 +194,13 @@ func (m *FunctionContractModel) DeleteByScopeAndFunctionID(ctx context.Context, 
 		Delete(&FunctionContract{}).Error
 }
 
-// MarkRemovalPending 标记摘除宽限起点（函数从注册中消失时调用）。
-// 返回是否存在被标记的行——行已不存在时 false（调用方走即时删除路径
-// 也无对象）。已 pending 的行重复标记会刷新时间点：连续缺席只算最新
-// 一次，宽限从最后一次消失起算。用 UpdateColumn 而非 Update：gorm 的
-// Update 会自动触碰 updated_at，而 computeDigest 整行序列化含
-// updated_at——触碰会让宽限内首轮提案重建误判「契约已变化」，把
-// accepted 提案打回 pending（与宽限「零版本噪音」目标相抵）。
+// MarkRemovalPending marks the removal grace start (called when a function disappears from registration).
+// Returns whether a row was marked — false when the row is gone (the caller takes the immediate-delete path
+// with no object). Re-marking an already pending row refreshes the timestamp: consecutive absences count only as the
+// latest one, and grace runs from the last disappearance. Uses UpdateColumn, not Update: gorm's Update
+// automatically touches updated_at, while computeDigest serializes the whole row including
+// updated_at — a touch would make the first proposal rebuild within grace misjudge "contract changed" and knock
+// an accepted proposal back to pending (undercutting grace's "zero version noise" goal).
 func (m *FunctionContractModel) MarkRemovalPending(ctx context.Context, gameID, env, functionID string) (bool, error) {
 	res := dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&FunctionContract{}).
@@ -212,8 +212,8 @@ func (m *FunctionContractModel) MarkRemovalPending(ctx context.Context, gameID, 
 	return res.RowsAffected > 0, nil
 }
 
-// ClearRemovalPending 清除摘除宽限标记（宽限期内重注册）。无 pending
-// 时是零成本 no-op（WHERE 条件兜底）。UpdateColumn 理由同 MarkRemovalPending。
+// ClearRemovalPending clears the mark (re-registration during grace). Without a pending row it's a zero-cost
+// no-op (WHERE guards); the UpdateColumn rationale matches MarkRemovalPending.
 func (m *FunctionContractModel) ClearRemovalPending(ctx context.Context, gameID, env, functionID string) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&FunctionContract{}).
@@ -221,9 +221,9 @@ func (m *FunctionContractModel) ClearRemovalPending(ctx context.Context, gameID,
 		UpdateColumn("removal_pending_at", nil).Error
 }
 
-// ListExpiredPendingRemovals 列出宽限已到期的 pending 行（清扫器候选项）。
-// limit>0 时按 removal_pending_at 最旧优先截断（清扫每轮批量认领，剩余
-// 候选下一轮继续——未到期的量不该拖垮单轮预算）；limit<=0 不限量。
+// ListExpiredPendingRemovals lists pending rows whose grace expired (sweeper candidates).
+// With limit>0 it truncates oldest removal_pending_at first (the sweeper claims in batches; leftovers
+// continue next round — not-yet-due rows shouldn't exhaust a round's budget); limit<=0 means unlimited.
 func (m *FunctionContractModel) ListExpiredPendingRemovals(ctx context.Context, cutoff time.Time, limit int) ([]*FunctionContract, error) {
 	q := dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Where("removal_pending_at IS NOT NULL AND removal_pending_at < ?", cutoff).
@@ -236,11 +236,11 @@ func (m *FunctionContractModel) ListExpiredPendingRemovals(ctx context.Context, 
 	return rows, err
 }
 
-// DeleteIfRemovalPending 条件删除：仅当行仍处于 pending 时删除成功。
-// 这是 HA 多实例清扫的原子认领——两个实例同时 finalize 同一行时只有一个
-// DELETE 命中（另一个 RowsAffected=0 跳过），removed 版本历史不会双写；
-// 与重注册的竞态同理：宽限内重注册已清除 pending，条件删除命中不了，
-// 刚回来的函数不会被误删。
+// DeleteIfRemovalPending deletes only if the row is still pending.
+// This is atomic claiming for HA multi-instance cleanup: when two instances finalize the same row only one
+// DELETE hits (the other skips with RowsAffected=0), so removed history isn't double-written;
+// same as the re-registration race: re-registration within grace clears pending, so a conditional delete misses and a
+// just-returned function isn't accidentally deleted.
 func (m *FunctionContractModel) DeleteIfRemovalPending(ctx context.Context, gameID, env, functionID string) (bool, error) {
 	res := dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Where("game_id = ? AND env = ? AND function_id = ? AND removal_pending_at IS NOT NULL", gameID, env, functionID).
@@ -322,10 +322,10 @@ func NewCapabilitySemanticsModel(db *gorm.DB) *CapabilitySemanticsModel {
 
 // UpsertSemantics creates or updates capability semantics.
 //
-// 返回 changed 表示语义稳定内容是否发生变化。agent 重注册会以相同内容反复
-// upsert 同一行（BUG-031 第三病灶）：内容未变时不得 bump Version、不得触碰
-// 行（否则 Version 无条件 +1 会被下游 digest 投影吃进去，每次重连灌一版
-// 提案快照）。只有真实内容变化才递增版本并落库。
+// Returns changed indicating whether semantically stable content changed. Agent re-registration repeatedly upserts
+// the same row with identical content (BUG-031 third symptom): unchanged content must not bump Version or touch
+// the row (otherwise unconditional Version+1 feeds the downstream digest projection, pushing a
+// fresh proposal snapshot on every reconnect). Only real content changes bump the version and persist.
 func (m *CapabilitySemanticsModel) UpsertSemantics(ctx context.Context, sem *CapabilitySemantics) (bool, error) {
 	db := dbctx.Resolve(ctx, m.db).WithContext(ctx)
 	var existing CapabilitySemantics
@@ -339,8 +339,8 @@ func (m *CapabilitySemanticsModel) UpsertSemantics(ctx context.Context, sem *Cap
 		return false, err
 	}
 	if existing.StableContentDigest() == sem.StableContentDigest() {
-		// 内容未变：保持行原样（Version/UpdatedAt 都不动），并回填行标识，
-		// 让调用方拿到的是持久化行的真实状态。
+		// Unchanged content: leave the row as-is (neither Version nor UpdatedAt touched) and backfill the row
+		// identity so the caller sees the real persisted state.
 		sem.ID = existing.ID
 		sem.CreatedAt = existing.CreatedAt
 		sem.DeletedAt = existing.DeletedAt
@@ -355,25 +355,25 @@ func (m *CapabilitySemanticsModel) UpsertSemantics(ctx context.Context, sem *Cap
 	return true, db.Save(sem).Error
 }
 
-// normalizeJSONContent 归一 JSON 列内容用于内容比较：jsonb 回读的字节序/空白
-// 漂移不代表内容变化（BUG-031 同病类），Unmarshal→Marshal 输出稳定形态。
+// normalizeJSONContent normalizes JSON column content for comparison: byte-order/whitespace drift in jsonb
+// read-back isn't a content change (BUG-031's family), so Unmarshal->Marshal yields a stable shape.
 func normalizeJSONContent(raw JSON) interface{} {
 	if len(raw) == 0 {
 		return nil
 	}
 	var v interface{}
 	if err := json.Unmarshal(raw, &v); err != nil {
-		// 非法 JSON（不应出现）：按原文字节比较，不掩盖坏数据。
+		// Invalid JSON (shouldn't occur): compare raw bytes, don't mask bad data.
 		return string(raw)
 	}
 	return v
 }
 
-// stripVolatileKeys 递归剔除 JSON 树里的生命周期元数据键（updatedAt/updatedBy）。
-// Provenance 条目在每次重建时刷新时间戳（normalizer/provenance.go:75/85/103/180
-// `UpdatedAt: time.Now()`），这些是「何时写入」的行级元数据而非语义内容，
-// 必须在内容比较前剥除（BUG-031 第四病灶：Provenance 内嵌时间戳致 digest
-// 永不等，每次重连/重建灌版）。
+// stripVolatileKeys recursively strips lifecycle keys (updatedAt/updatedBy) from the JSON tree.
+// Provenance entries refresh timestamps on each rebuild (normalizer/provenance.go:75/85/103/180
+// `UpdatedAt: time.Now()`); these are "when written" row metadata, not semantic content, and must
+// be stripped before comparison (BUG-031 fourth symptom: embedded timestamps keep digest unequal,
+// pushing a version on every reconnect/rebuild).
 func stripVolatileKeys(v interface{}) interface{} {
 	switch t := v.(type) {
 	case map[string]interface{}:
@@ -395,17 +395,17 @@ func stripVolatileKeys(v interface{}) interface{} {
 	}
 }
 
-// normalizeProvenance = normalizeJSONContent + 剥除 Provenance 里的生命周期
-// 键；条目的实质内容（field/value/source/status/confidence/sourceDigest）
-// 全部保留参与变化判定。
+// normalizeProvenance = normalizeJSONContent + strip lifecycle keys inside Provenance; an entry's
+// substantive content (field/value/source/status/confidence/sourceDigest)
+// is fully retained for change detection.
 func normalizeProvenance(raw JSON) interface{} {
 	return stripVolatileKeys(normalizeJSONContent(raw))
 }
 
-// StableContentDigest 返回语义**稳定内容**的摘要：剔除 ID/时间戳/UpdatedBy/
-// Version 等行生命周期元数据。Version 是行版本计数（历史实现里内容未变也
-// 自增），不是语义内容，绝不能参与变化判定；语义内容变化必然反映在其余
-// 投影字段上。service 层的 semanticsComparableDigest 委托本方法。
+// StableContentDigest returns a digest of semantically **stable content**, stripping row-lifecycle
+// metadata like ID/timestamps/UpdatedBy/Version. Version is a row counter (older code incremented it even
+// with no content change), not semantic content, and must never affect comparison; semantic changes are
+// necessarily reflected in other projected fields. The service layer's semanticsComparableDigest delegates here.
 func (sem *CapabilitySemantics) StableContentDigest() string {
 	payload, err := json.Marshal(struct {
 		IdentityField     string

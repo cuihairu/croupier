@@ -1,10 +1,10 @@
 package model
 
-// 本文件补齐函数契约版本历史（function_contract_version.go）、执行日志
-// 聚合（execution_log.go CallStatsByFunction）、摘除宽限错误分支
-// （function_contract_model.go）与菜单计数错误分支（menu.go CountByScope）
-// 的包内语句覆盖。这些路径在 service 层被间接调用，但覆盖率按包归属计算，
-// 必须在 model 包内自证。
+// This file fills in-package statement coverage for the function contract version history
+// (function_contract_version.go), execution log aggregation (execution_log.go CallStatsByFunction),
+// the removal grace error branches (function_contract_model.go), and the menu count error branch (menu.go CountByScope).
+// These paths are invoked indirectly in the service layer, but coverage is computed per package,
+// so they must be proven within the model package itself.
 
 import (
 	"context"
@@ -19,8 +19,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// covContractVersionRow 构造一条历史行（快照载荷非空，供 FindBySeq/List
-// 的 Snapshot 断言使用）。
+// covContractVersionRow builds a history row (non-empty snapshot payload for FindBySeq/List
+// Snapshot assertions).
 func covContractVersionRow(gameID, env, functionID string, seq int64) *FunctionContractVersion {
 	return &FunctionContractVersion{
 		GameID:     gameID,
@@ -35,14 +35,14 @@ func covContractVersionRow(gameID, env, functionID string, seq int64) *FunctionC
 	}
 }
 
-// TestCoverage_FunctionContractVersionModel_Append 覆盖构造器、nil 防御、
-// seq 递增两条路径（maxSeq 为 nil → 1；非 nil → max+1）以及 trim 的
-// 「不足保留上限直接返回」路径——AppendVersion 成功路径必然穿过 trim。
+// TestCoverage_FunctionContractVersionModel_Append covers the constructor, nil defense,
+// the two seq increment paths (maxSeq nil -> 1; non-nil -> max+1), and trim's
+// "return directly when below retention limit" path — AppendVersion's success path always crosses trim.
 func TestCoverage_FunctionContractVersionModel_Append(t *testing.T) {
 	db := setupAllModelsDB(t)
 	ctx := context.Background()
 
-	// nil 输入按 no-op 处理（调用方对 removed 终态可能传 nil 快照）。
+	// nil input is treated as a no-op (callers may pass a nil snapshot for the removed terminal state).
 	m := NewFunctionContractVersionModel(db)
 	require.NoError(t, m.AppendVersion(ctx, nil))
 
@@ -54,8 +54,8 @@ func TestCoverage_FunctionContractVersionModel_Append(t *testing.T) {
 	require.NoError(t, m.AppendVersion(ctx, v2))
 	assert.Equal(t, int64(2), v2.Seq, "已有历史时 seq 应为 max+1")
 
-	// retention<=0 时 trim 内部回退到默认保留上限；行数远小于 50，
-	// 走「keepIDs < retention 直接返回」分支，不删除任何行。
+	// retention<=0 makes trim fall back to the default retention limit internally; the row count is far below 50,
+	// so it takes the "keepIDs < retention returns directly" branch and deletes nothing.
 	mZero := &FunctionContractVersionModel{db: db, retention: 0}
 	v3 := covContractVersionRow("cov-g", "dev", "cov.fn", 0)
 	require.NoError(t, mZero.AppendVersion(ctx, v3))
@@ -66,9 +66,9 @@ func TestCoverage_FunctionContractVersionModel_Append(t *testing.T) {
 	assert.Equal(t, int64(3), total, "未超保留上限时不应淘汰任何历史")
 }
 
-// TestCoverage_FunctionContractVersionModel_AppendErrors 覆盖 AppendVersion
-// 的两条错误分支：MAX(seq) 扫描失败（连接池已关闭）与插入失败
-// （sqlite RAISE 触发器定点拦 INSERT）。
+// TestCoverage_FunctionContractVersionModel_AppendErrors covers AppendVersion's
+// two error branches: MAX(seq) scan failure (connection pool closed), and insert failure
+// (sqlite RAISE trigger pinpointed to block INSERT).
 func TestCoverage_FunctionContractVersionModel_AppendErrors(t *testing.T) {
 	ctx := context.Background()
 
@@ -80,7 +80,7 @@ func TestCoverage_FunctionContractVersionModel_AppendErrors(t *testing.T) {
 
 	t.Run("create error", func(t *testing.T) {
 		db := setupAllModelsDB(t)
-		// 触发器只拦 INSERT：MAX(seq) 扫描成功后 Create 被阻断。
+		// The trigger blocks INSERT only: after the MAX(seq) scan succeeds, Create is blocked.
 		b2Trigger(t, db, `CREATE TRIGGER cov_stop_fcv_ins BEFORE INSERT ON function_contract_versions BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 		m := NewFunctionContractVersionModel(db)
 		err := m.AppendVersion(ctx, covContractVersionRow("cov-g", "dev", "cov.fn", 0))
@@ -88,10 +88,10 @@ func TestCoverage_FunctionContractVersionModel_AppendErrors(t *testing.T) {
 	})
 }
 
-// TestCoverage_FunctionContractVersionModel_TrimDirect 直接调用 trim 覆盖
-// 其全部分支：不足上限返回、淘汰最老、Pluck 失败、DELETE 失败。
-// 直接构造包内结构体可以注入任意 retention（构造器固定为 50，逐条种子
-// 50+ 行既慢又掩盖淘汰语义）。
+// TestCoverage_FunctionContractVersionModel_TrimDirect calls trim directly to cover
+// all its branches: below-limit return, evict oldest, Pluck failure, DELETE failure.
+// Constructing the in-package struct directly allows any retention (the constructor fixes 50; seeding
+// 50+ rows one by one is slow and obscures the eviction semantics).
 func TestCoverage_FunctionContractVersionModel_TrimDirect(t *testing.T) {
 	t.Run("few rows below retention", func(t *testing.T) {
 		db := setupAllModelsDB(t)
@@ -105,7 +105,7 @@ func TestCoverage_FunctionContractVersionModel_TrimDirect(t *testing.T) {
 		m := &FunctionContractVersionModel{db: db, retention: 0}
 		require.NoError(t, db.Create(covContractVersionRow("cov-g", "dev", "cov.fn", 1)).Error)
 		require.NoError(t, db.Create(covContractVersionRow("cov-g", "dev", "cov.fn", 2)).Error)
-		// retention=0 回退为 50，2 < 50 → 不删除。
+		// retention=0 falls back to 50; 2 < 50 -> no deletion.
 		require.NoError(t, m.trim(db, "cov-g", "dev", "cov.fn"))
 		var total int64
 		require.NoError(t, db.Model(&FunctionContractVersion{}).Count(&total).Error)
@@ -125,7 +125,7 @@ func TestCoverage_FunctionContractVersionModel_TrimDirect(t *testing.T) {
 	})
 
 	t.Run("pluck error", func(t *testing.T) {
-		// 连接池已关闭：keepIDs 查询直接失败。
+		// Connection pool closed: the keepIDs query fails directly.
 		db := newClosedDB(t)
 		m := &FunctionContractVersionModel{db: db, retention: 1}
 		assert.Error(t, m.trim(db, "cov-g", "dev", "cov.fn"))
@@ -136,17 +136,17 @@ func TestCoverage_FunctionContractVersionModel_TrimDirect(t *testing.T) {
 		m := &FunctionContractVersionModel{db: db, retention: 1}
 		require.NoError(t, db.Create(covContractVersionRow("cov-g", "dev", "cov.fn", 1)).Error)
 		require.NoError(t, db.Create(covContractVersionRow("cov-g", "dev", "cov.fn", 2)).Error)
-		// 触发器只拦 DELETE：keepIDs 命中保留上限后淘汰语句被阻断。
+		// The trigger blocks DELETE only: keepIDs hits the retention limit, then the eviction statement is blocked.
 		b2Trigger(t, db, `CREATE TRIGGER cov_stop_fcv_del BEFORE DELETE ON function_contract_versions BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 		assert.Error(t, m.trim(db, "cov-g", "dev", "cov.fn"))
 	})
 }
 
-// TestCoverage_FunctionContractVersionModel_ListByFunctionPaged 覆盖分页
-// 成功路径（Snapshot 清空、seq 倒序、offset 翻页）与两条错误分支
-// （Count 失败走关闭库；Find 失败用 gorm After 阶段回调按 SQL 文本定点
-// 注错——Count 的 SQL 含 count(*)，Find 的不含，以此区分，且 After 阶段
-// Statement.SQL 已构建可按文本匹配）。
+// TestCoverage_FunctionContractVersionModel_ListByFunctionPaged covers paging
+// success (Snapshot cleared, seq descending, offset paging) and two error branches
+// (Count failure via closed DB; Find failure via a gorm After-phase callback injecting an error by SQL text —
+// Count's SQL contains count(*), Find's does not, so they are distinguished; in the After phase
+// Statement.SQL is built and can be matched by text).
 func TestCoverage_FunctionContractVersionModel_ListByFunctionPaged(t *testing.T) {
 	ctx := context.Background()
 
@@ -201,9 +201,9 @@ func TestCoverage_FunctionContractVersionModel_ListByFunctionPaged(t *testing.T)
 	})
 }
 
-// TestCoverage_FunctionContractVersionModel_FindBySeq 覆盖单条查询三条
-// 路径：命中（同 seq 并列时 id 最大者优先）、未命中归一为
-// ErrRecordNotFound、非 NotFound 的底层错误原样透传。
+// TestCoverage_FunctionContractVersionModel_FindBySeq covers the three single-row query
+// paths: hit (largest id wins on tied seq), miss normalized to
+// ErrRecordNotFound, and non-NotFound underlying errors passed through untouched.
 func TestCoverage_FunctionContractVersionModel_FindBySeq(t *testing.T) {
 	ctx := context.Background()
 
@@ -212,8 +212,8 @@ func TestCoverage_FunctionContractVersionModel_FindBySeq(t *testing.T) {
 		m := NewFunctionContractVersionModel(db)
 		first := covContractVersionRow("cov-g", "dev", "cov.fn", 1)
 		require.NoError(t, db.Create(first).Error)
-		// 并列 seq（多实例 HA 竞态的合法产物）：读取按 id DESC 稳定取最新；
-		// 自增主键保证 second.ID > first.ID，无需任何时序等待。
+		// Tied seq (legitimate product of multi-instance HA races): reads stably take the newest by id DESC;
+		// the auto-increment primary key guarantees second.ID > first.ID, so no timing wait is needed.
 		second := covContractVersionRow("cov-g", "dev", "cov.fn", 1)
 		require.NoError(t, db.Create(second).Error)
 
@@ -239,9 +239,9 @@ func TestCoverage_FunctionContractVersionModel_FindBySeq(t *testing.T) {
 	})
 }
 
-// TestCoverage_CallStatsByFunction 覆盖按函数聚合统计的成功路径（全量/
-// 成功数/平均耗时/三窗口计数，跨函数数据不得混入）、零数据路径与查询
-// 错误路径。
+// TestCoverage_CallStatsByFunction covers per-function aggregation success (total /
+// success count / average duration / three-window counts, with no cross-function leakage), the
+// zero-data path and the query error path.
 func TestCoverage_CallStatsByFunction(t *testing.T) {
 	ctx := context.Background()
 
@@ -253,9 +253,9 @@ func TestCoverage_CallStatsByFunction(t *testing.T) {
 			{GameID: "cov-g", Env: "dev", FunctionID: "cov.fn", Actor: "u1", Status: "ok", DurationMs: 100, CreatedAt: now},
 			{GameID: "cov-g", Env: "dev", FunctionID: "cov.fn", Actor: "u1", Status: "ok", DurationMs: 200, CreatedAt: now.Add(-1 * time.Hour)},
 			{GameID: "cov-g", Env: "dev", FunctionID: "cov.fn", Actor: "u1", Status: "error", DurationMs: 300, CreatedAt: now.Add(-48 * time.Hour)},
-			// 超出 30d 窗口：计入 Total/Ok/AvgMs，不计入任何窗口。
+			// Beyond the 30d window: counted in Total/Ok/AvgMs, not in any window.
 			{GameID: "cov-g", Env: "dev", FunctionID: "cov.fn", Actor: "u1", Status: "ok", DurationMs: 50, CreatedAt: now.Add(-31 * 24 * time.Hour)},
-			// 其他函数的数据：不得计入 cov.fn。
+			// Other function's data: must not be counted into cov.fn.
 			{GameID: "cov-g", Env: "dev", FunctionID: "cov.other", Actor: "u1", Status: "ok", DurationMs: 999, CreatedAt: now},
 		}
 		require.NoError(t, m.CreateBatch(ctx, rows))
@@ -295,9 +295,9 @@ func TestCoverage_CallStatsByFunction(t *testing.T) {
 	})
 }
 
-// TestCoverage_ContractSemanticallyEqual 覆盖导出包装器：版本历史写路径
-// （B2）经它复用 UpsertContract 的判据，包内必须直接验证委托语义——
-// nil 防御与相等/不等判定。
+// TestCoverage_ContractSemanticallyEqual covers the exported wrapper: the version-history write
+// path (B2) reuses UpsertContract's criterion through it, so the in-package must directly verify delegation —
+// nil defense and equal/not-equal decisions.
 func TestCoverage_ContractSemanticallyEqual(t *testing.T) {
 	assert.False(t, ContractSemanticallyEqual(nil, &FunctionContract{}), "任一侧为 nil 即不等")
 	assert.False(t, ContractSemanticallyEqual(&FunctionContract{}, nil), "任一侧为 nil 即不等")
@@ -310,9 +310,9 @@ func TestCoverage_ContractSemanticallyEqual(t *testing.T) {
 	assert.False(t, ContractSemanticallyEqual(a, b2), "版本号变化构成契约变化")
 }
 
-// TestCoverage_RemovalPendingErrorBranches 覆盖 MarkRemovalPending 与
-// DeleteIfRemovalPending 的 res.Error 分支：外部测试只覆盖了成功路径，
-// 底层写失败必须返回 (false, err) 而非误报「无行受影响」。
+// TestCoverage_RemovalPendingErrorBranches covers the res.Error branches of MarkRemovalPending and
+// DeleteIfRemovalPending: external tests only cover success paths; an underlying write failure must
+// return (false, err) rather than wrongly reporting "no rows affected".
 func TestCoverage_RemovalPendingErrorBranches(t *testing.T) {
 	m := NewFunctionContractModel(newClosedDB(t))
 	ctx := context.Background()
@@ -326,9 +326,9 @@ func TestCoverage_RemovalPendingErrorBranches(t *testing.T) {
 	assert.False(t, deleted)
 }
 
-// TestCoverage_FunctionContractVersionModel_ListDistinctVersions 覆盖
-// ListDistinctVersions 的成功路径（GROUP BY 去重、version <> ” 过滤空串、
-// 按 scope 聚合）与错误分支（查询失败）。
+// TestCoverage_FunctionContractVersionModel_ListDistinctVersions covers
+// ListDistinctVersions' success path (GROUP BY dedup, version <> "" empty-string filter,
+// aggregate by scope) and the error branch (query failure).
 func TestCoverage_FunctionContractVersionModel_ListDistinctVersions(t *testing.T) {
 	ctx := context.Background()
 
@@ -336,23 +336,23 @@ func TestCoverage_FunctionContractVersionModel_ListDistinctVersions(t *testing.T
 		db := setupAllModelsDB(t)
 		m := NewFunctionContractVersionModel(db)
 
-		// 同 function_id、不同 version：应各产生一行。
+		// Same function_id, different versions: each should produce one row.
 		require.NoError(t, db.Create(covContractVersionRow("cov-g", "dev", "cov.fn", 1)).Error)
 		v2 := covContractVersionRow("cov-g", "dev", "cov.fn", 2)
 		v2.Version = "2.0.0"
 		require.NoError(t, db.Create(v2).Error)
 
-		// 另一函数的版本：不干扰 cov.fn 的聚合。
+		// Another function's version: must not interfere with cov.fn's aggregation.
 		require.NoError(t, db.Create(covContractVersionRow("cov-g", "dev", "cov.other", 1)).Error)
 
-		// 空 version 行：应被 WHERE version <> '' 排除。
+		// Empty version rows: should be excluded by WHERE version <> ''.
 		emptyVer := covContractVersionRow("cov-g", "dev", "cov.fn", 3)
 		emptyVer.Version = ""
 		require.NoError(t, db.Create(emptyVer).Error)
 
 		rows, err := m.ListDistinctVersions(ctx, "cov-g", "dev")
 		require.NoError(t, err)
-		// 预期：cov.fn → 1.0.0、2.0.0；cov.other → 1.0.0；空 version 被过滤
+		// Expected: cov.fn -> 1.0.0, 2.0.0; cov.other -> 1.0.0; empty version filtered
 		require.Len(t, rows, 3)
 		found := map[string][]string{}
 		for _, r := range rows {
@@ -377,11 +377,11 @@ func TestCoverage_FunctionContractVersionModel_ListDistinctVersions(t *testing.T
 	})
 }
 
-// TestCoverage_MenuItemModel_CountByScope 覆盖 CountByScope 的成功与错误
-// 分支。成功路径此前包内从未触达（播种器只在 service 层被间接调用）；
-// 断言按 scope 过滤且软删除行不计入——播种器正是靠「计数>0 判定 scope
-// 已有菜单」决定是否跳过默认播种，软删行混入会永久阻断重播种。错误
-// 分支：计数失败必须把错误透传给调用方而不是当作 0 个菜单继续播种。
+// TestCoverage_MenuItemModel_CountByScope covers CountByScope's success and error
+// branches. The success path had never been reached in-package (the seeder is only invoked
+// indirectly at the service layer); assertions verify scope filtering and that soft-deleted rows don't count — the
+// seeder relies on "count>0 decides scope already has menus" to skip default seeding, and soft-deleted
+// rows mixing in would permanently block re-seeding. Error
 func TestCoverage_MenuItemModel_CountByScope(t *testing.T) {
 	ctx := context.Background()
 	db := setupAllModelsDB(t)
@@ -396,7 +396,7 @@ func TestCoverage_MenuItemModel_CountByScope(t *testing.T) {
 			GameID: "cov-g", Env: "dev", MenuKey: key, SortOrder: i,
 		}).Error)
 	}
-	// 软删除一条：Count 必须排除（gorm 默认 scope）。
+	// Soft-delete one row: Count must exclude it (gorm default scope).
 	var auditRow MenuItem
 	require.NoError(t, db.Where(&MenuItem{GameID: "cov-g", Env: "dev", MenuKey: "audit"}).First(&auditRow).Error)
 	require.NoError(t, db.Delete(&MenuItem{}, auditRow.ID).Error)
@@ -405,38 +405,38 @@ func TestCoverage_MenuItemModel_CountByScope(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), count, "软删除行不应计入 scope 计数")
 
-	// 其他 scope 不得串扰。
+	// Other scopes must not cross-talk.
 	other, err := m.CountByScope(ctx, "cov-g", "prod")
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), other)
 
-	// 错误分支：连接池关闭后计数失败。
+	// Error branch: count fails after the connection pool is closed.
 	mClosed := NewMenuItemModel(newClosedDB(t))
 	closed, err := mClosed.CountByScope(ctx, "cov-g", "dev")
 	assert.Error(t, err)
 	assert.Equal(t, int64(0), closed)
 }
 
-// TestCoverage_NormalizeJSONContent 覆盖 normalizeJSONContent 的非法 JSON
-// 兜底分支（line 367）：json.Unmarshal 失败时返回原始字节字符串而非 panic。
+// TestCoverage_NormalizeJSONContent covers normalizeJSONContent's invalid JSON
+// fallback branch (line 367): on json.Unmarshal failure it returns the raw byte string instead of panicking.
 func TestCoverage_NormalizeJSONContent(t *testing.T) {
-	// 合法 JSON：正常解析返回 interface{}
+	// Valid JSON: parses normally, returns interface{}
 	assert.Equal(t, map[string]interface{}{"a": float64(1)}, normalizeJSONContent(JSON(`{"a":1}`)))
 
-	// 空输入：返回 nil（line 362）
+	// Empty input: returns nil (line 362)
 	assert.Nil(t, normalizeJSONContent(JSON(``)))
 
-	// 非法 JSON：json.Unmarshal 报错，兜底返回 string(raw)（line 367）
-	// 这种情况理论上不应出现（DB 列是 jsonb，写入时已校验），但作为防御分支保留。
+	// Invalid JSON: json.Unmarshal errors, fallback returns string(raw) (line 367)
+	// Should theoretically never happen (DB column is jsonb, validated on write), but kept as a defensive branch.
 	bad := JSON(`{not valid json}`)
 	result := normalizeJSONContent(bad)
 	assert.Equal(t, "{not valid json}", result, "非法 JSON 应回退为原始字符串")
 }
 
-// TestCoverage_StripVolatileKeys 覆盖 stripVolatileKeys 的三类输入分支：
-// map（含 updatedAt/updatedBy 剔除）、slice 递归、默认原值返回。
+// TestCoverage_StripVolatileKeys covers stripVolatileKeys' three input branches:
+// map (with updatedAt/updatedBy stripped), slice recursion, and default pass-through.
 func TestCoverage_StripVolatileKeys(t *testing.T) {
-	// map 分支：剔除 updatedAt/updatedBy，其余键递归处理
+	// map branch: strip updatedAt/updatedBy, recurse into other keys
 	inMap := map[string]interface{}{
 		"stable":    "keep",
 		"updatedAt": "2024-01-01T00:00:00Z",
@@ -453,7 +453,7 @@ func TestCoverage_StripVolatileKeys(t *testing.T) {
 	assert.Equal(t, 42, outMap["nested"].(map[string]interface{})["value"])
 	assert.NotContains(t, outMap["nested"].(map[string]interface{}), "updatedAt")
 
-	// slice 分支：逐元素递归（line 389-390）
+	// slice branch: recurse per element (line 389-390)
 	inSlice := []interface{}{
 		map[string]interface{}{"updatedAt": "strip", "keep": 1},
 		"plain string",
@@ -465,21 +465,21 @@ func TestCoverage_StripVolatileKeys(t *testing.T) {
 	assert.Equal(t, "plain string", outSlice[1])
 	assert.Equal(t, 42, outSlice[2])
 
-	// 默认分支：非 map/非 slice 原值返回（line 392）
+	// default branch: return original for non-map/non-slice (line 392)
 	assert.Equal(t, "plain string", stripVolatileKeys("plain string"))
 	assert.Equal(t, 42, stripVolatileKeys(42))
 	assert.Equal(t, true, stripVolatileKeys(true))
 	assert.Nil(t, stripVolatileKeys(nil))
 }
 
-// TestCoverage_StableContentDigest_ErrorBranch 说明 StableContentDigest 的
-// json.Marshal 错误分支（line 458）为防御性不可达。
-// 原因：方法接收者为 *CapabilitySemantics，所有字段均为 Go 原生可序列化类型
-// （string、uint、interface{} 承载已归一化的 JSON）、无循环引用、无 channel/func。
-// json.Marshal 仅在遇到不支持类型（channel、func、循环引用）或编码器内部
-// 错误时失败，上述条件在本结构体不具备。分支保留为防御性兜底，不造假用例触达。
+// TestCoverage_StableContentDigest_ErrorBranch documents that StableContentDigest's
+// json.Marshal error branch (line 458) is a defensive unreachable.
+// Reason: receiver is *CapabilitySemantics, all fields are natively serializable Go types
+// (string, uint, interface{} carrying normalized JSON), no cycles, no channel/func.
+// json.Marshal only fails on unsupported types (channel, func, cycles) or internal encoder
+// error, none of which apply. The branch is kept as a defensive fallback; no fake case reaches it.
 func TestCoverage_StableContentDigest_ErrorBranch(t *testing.T) {
-	// 仅验证正常路径产出非空摘要；错误分支不构造触达场景（见上方注释）。
+	// Only verifies the normal path yields a non-empty digest; no reach scenario for the error branch (see above).
 	sem := &CapabilitySemantics{
 		IdentityField:     "id",
 		IdentityFieldType: "string",

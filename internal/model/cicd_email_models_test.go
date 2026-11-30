@@ -1,12 +1,12 @@
 package model
 
-// 覆盖率巡检补测：本包 177 条未覆盖语句中 171 条集中在三个近零文件——
-// cicd_build.go（1.3%）、cicd_integration.go（2%）、email_verification.go（2%）。
-// api/cicd 域（handler/service 层）归并行会话在途，本文件只测 model 层。
+// Coverage-inspection supplemental tests: of 177 uncovered statements in this package, 171 concentrate in
+// three near-zero files — cicd_build.go (1.3%), cicd_integration.go (2%), email_verification.go (2%).
+// The api/cicd domain (handler/service layer) belongs to an in-flight parallel session; this file only tests the model layer.
 //
-// 注入口径同 svc C 批：读翼缺表即错；写翼 PRAGMA query_only 拒写
-// （锁 MaxOpenConns=1 保证复用同一被拒连接）。写翼的「查得到行但写被拒」
-// 分支必须先铺行再开 query_only（空表查询直接 ErrRecordNotFound 会走错翼）。
+// Access conventions match the svc C batch: the read wing errors on a missing table; the write wing's PRAGMA
+// query_only refuses writes (MaxOpenConns=1 locks into the same refused connection). The "row found but write
+// refused" branch must seed rows before enabling query_only (an empty table query hits ErrRecordNotFound first).
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// refuseWrites 连接级只读开关（PRAGMA 作用于单连接，锁死池大小 1）。
+// refuseWrites sets a connection-level read-only switch (PRAGMA applies to one connection, pool size locked to 1).
 func refuseWrites(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	sqlDB, err := db.DB()
@@ -34,10 +34,10 @@ func refuseWrites(t *testing.T, db *gorm.DB) {
 
 func TestNormalizeCicdBuildStatus_ClosureAndAliases(t *testing.T) {
 	cases := map[string]string{
-		// 闭集原样
+		// Closed set as-is
 		"queued": "queued", "running": "running", "success": "success",
 		"failed": "failed", "cancelled": "cancelled",
-		// 别名收敛
+		// Alias convergence
 		"pending": "queued", "created": "queued", "waiting": "queued",
 		"waiting_for_resource": "queued", "preparing": "queued", "queued_or_running": "queued",
 		"in_progress": "running", "building": "running",
@@ -45,7 +45,7 @@ func TestNormalizeCicdBuildStatus_ClosureAndAliases(t *testing.T) {
 		"done": "success", "complete": "success", "completed_ok": "success",
 		"failure": "failed", "error": "failed", "errored": "failed", "unstable": "failed",
 		"canceled": "cancelled", "aborted": "cancelled", "skipped": "cancelled",
-		// 归一：大小写 + 空白；未识别 → unknown
+		// Normalize: case + whitespace; unrecognized -> unknown
 		"  SUCCESS ": "success", "Pending": "queued", "garbage": "unknown", "": "unknown",
 	}
 	for in, want := range cases {
@@ -76,7 +76,7 @@ func TestCicdBuildModel_UpsertByExternalKey(t *testing.T) {
 	m := NewCicdBuildModel(db)
 	ctx := context.Background()
 
-	// 新键 → 建行
+	// New key -> create a row
 	started := time.Now().Add(-time.Hour)
 	id1, err := m.UpsertByExternalKey(ctx, &CicdBuild{
 		GameID: "demo", Env: "prod", IntegrationID: 7, ExternalID: "b-1", Kind: "jenkins",
@@ -85,7 +85,7 @@ func TestCicdBuildModel_UpsertByExternalKey(t *testing.T) {
 	require.NoError(t, err)
 	require.NotZero(t, id1)
 
-	// 同键 → 更新状态/URL/产物/Raw 与时间戳，行 ID 不变
+	// Same key -> update status/URL/artifacts/Raw and timestamps; row ID unchanged
 	finished := time.Now()
 	raw := datatypes.JSONMap{"result": "SUCCESS"}
 	id2, err := m.UpsertByExternalKey(ctx, &CicdBuild{
@@ -105,19 +105,19 @@ func TestCicdBuildModel_UpsertByExternalKey(t *testing.T) {
 	assert.NotNil(t, row.FinishedAt)
 	assert.Equal(t, "SUCCESS", row.Raw["result"])
 
-	// 首查失败翼：缺表（非 ErrRecordNotFound 的查询错误直传）
+	// First-query failure wing: missing table (non-ErrRecordNotFound query errors pass through)
 	missed := setupAllModelsDB(t)
 	require.NoError(t, missed.Migrator().DropTable(&CicdBuild{}))
 	_, err = NewCicdBuildModel(missed).UpsertByExternalKey(ctx, &CicdBuild{IntegrationID: 1, ExternalID: "x"})
 	require.Error(t, err, "缺表时首查应报错")
 
-	// 建行失败翼：表在、连接拒写 → First 走 ErrRecordNotFound、Create 被拒
+	// Create-failure wing: table exists, connection refuses writes -> First hits ErrRecordNotFound, Create refused
 	roDB := setupAllModelsDB(t)
 	refuseWrites(t, roDB)
 	_, err = NewCicdBuildModel(roDB).UpsertByExternalKey(ctx, &CicdBuild{IntegrationID: 1, ExternalID: "x"})
 	require.Error(t, err, "空表 + 拒写连接：Create 应被拒")
 
-	// 更新失败翼：行在、连接拒写 → First 命中、Updates 被拒（先铺行再开只读）
+	// Update-failure wing: row exists, connection refuses writes -> First hits, Updates refused (seed row first)
 	updDB := setupAllModelsDB(t)
 	seedBuild(t, updDB, &CicdBuild{IntegrationID: 9, ExternalID: "e", Status: CicdBuildQueued})
 	refuseWrites(t, updDB)
@@ -140,11 +140,11 @@ func TestCicdBuildModel_ListFilterMatrixAndPaging(t *testing.T) {
 		require.NoError(t, db.Create(&rows[i]).Error)
 	}
 
-	// 逐过滤维度 + 空白 trim
+	// Per filter dimension + whitespace trim
 	for _, tc := range []struct {
 		name string
 		opts CicdBuildQueryOptions
-		want []string // external_id 期望集，按 id DESC
+		want []string // Expected external_id set, by id DESC
 	}{
 		{"game", CicdBuildQueryOptions{GameID: " demo "}, []string{"d", "b", "a"}},
 		{"env", CicdBuildQueryOptions{Env: "prod"}, []string{"d", "c", "a"}},
@@ -168,17 +168,17 @@ func TestCicdBuildModel_ListFilterMatrixAndPaging(t *testing.T) {
 		})
 	}
 
-	// 分页：offset 跳过 + limit 截断
+	// Paging: offset skip + limit truncation
 	got, _, err := m.List(ctx, CicdBuildQueryOptions{Limit: 2, Offset: 1})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"c", "b"}, []string{got[0].ExternalID, got[1].ExternalID})
 
-	// 负 offset 归零
+	// Negative offset normalized to zero
 	got, _, err = m.List(ctx, CicdBuildQueryOptions{Limit: 1, Offset: -5})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"d"}, []string{got[0].ExternalID})
 
-	// limit 异常值收敛（≤0 或 >200 → 50）：铺到 51 行验证只回 50
+	// Abnormal limit converges (<=0 or >200 -> 50): seed 51 rows to verify only 50 returned
 	for i := 0; i < 51; i++ {
 		require.NoError(t, db.Create(&CicdBuild{
 			GameID: "bulk", IntegrationID: 100, ExternalID: fmt.Sprintf("bulk-%03d", i),
@@ -189,14 +189,14 @@ func TestCicdBuildModel_ListFilterMatrixAndPaging(t *testing.T) {
 	assert.Equal(t, int64(51), total)
 	assert.Len(t, bulk, 50, "limit>200 收敛为 50")
 
-	// 错误翼：缺表（Count 即失败）
+	// Error wing: missing table (Count fails immediately)
 	missed := setupAllModelsDB(t)
 	require.NoError(t, missed.Migrator().DropTable(&CicdBuild{}))
 	_, _, err = NewCicdBuildModel(missed).List(ctx, CicdBuildQueryOptions{})
 	require.Error(t, err)
 
-	// 错误翼：Count 过、Find 挂——用无 id 列的视图顶替表，count(*) 正常
-	// 而 ORDER BY id 报 no such column（deleted_at 以 NULL 恒假列满足软删过滤）
+	// Error wing: Count passes but Find fails — view without id column replaces the table; count(*) works while
+	// ORDER BY id reports no such column (deleted_at as an always-NULL column satisfies soft-delete filter)
 	viewDB := setupAllModelsDB(t)
 	require.NoError(t, viewDB.Migrator().DropTable(&CicdBuild{}))
 	require.NoError(t, viewDB.Exec(
@@ -219,7 +219,7 @@ func TestCicdBuildModel_GetByIDAndUpdateStatus(t *testing.T) {
 	_, err = m.GetByID(ctx, 999999)
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
-	// 全字段回写（webURL + 双时间戳）
+	// Full-field write-back (webURL + both timestamps)
 	started, finished := time.Now().Add(-time.Minute), time.Now()
 	updated, err := m.UpdateStatus(ctx, id, CicdBuildSuccess, "https://ci/s-1", &started, &finished)
 	require.NoError(t, err)
@@ -228,14 +228,14 @@ func TestCicdBuildModel_GetByIDAndUpdateStatus(t *testing.T) {
 	require.NotNil(t, updated.StartedAt)
 	require.NotNil(t, updated.FinishedAt)
 
-	// 条件列缺省：空 webURL / nil 时间戳不覆盖
+	// Optional columns default: empty webURL / nil timestamps do not overwrite
 	updated, err = m.UpdateStatus(ctx, id, CicdBuildFailed, "", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, CicdBuildFailed, updated.Status)
 	assert.Equal(t, "https://ci/s-1", updated.WebURL, "空 URL 不清列")
 	assert.NotNil(t, updated.StartedAt)
 
-	// 错误翼：拒写连接（行在，Updates 被拒）
+	// Error wing: write-refusing connection (row present, Updates refused)
 	refuseWrites(t, db)
 	_, err = m.UpdateStatus(ctx, id, CicdBuildCancelled, "", nil, nil)
 	require.Error(t, err)
@@ -265,7 +265,7 @@ func TestValidateCicdIntegration_Branches(t *testing.T) {
 		return &CicdIntegration{Kind: "jenkins", Name: "ci", Endpoint: "https://ci.example.com"}
 	}
 
-	// 正常 + 三字段 trim
+	// Normal + trimming of three fields
 	in := &CicdIntegration{Kind: " jenkins ", Name: " ci ", Endpoint: " https://ci.example.com "}
 	require.NoError(t, ValidateCicdIntegration(in))
 	assert.Equal(t, "jenkins", in.Kind)
@@ -302,7 +302,7 @@ func TestCicdIntegrationModel_CRUDAndScope(t *testing.T) {
 	m := NewCicdIntegrationModel(db)
 	ctx := context.Background()
 
-	// 建三条：name 倒序写入验证 List 的 name ASC 稳定序
+	// Create three rows with names in reverse order to verify List's stable name ASC order
 	for _, in := range []*CicdIntegration{
 		{GameID: "demo", Env: "prod", Kind: "jenkins", Name: "zeta", Endpoint: "https://z", Enabled: true, CreatedBy: "ops"},
 		{GameID: "demo", Env: "dev", Kind: "gitlab-ci", Name: "mid", Endpoint: "https://m"},
@@ -315,7 +315,7 @@ func TestCicdIntegrationModel_CRUDAndScope(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "zeta", got.Name)
 
-	// scope 过滤 + trim
+	// Scope filter + trim
 	list, err := m.List(ctx, " demo ", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"mid", "zeta"}, []string{list[0].Name, list[1].Name}, "name 升序")
@@ -329,7 +329,7 @@ func TestCicdIntegrationModel_CRUDAndScope(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, list, 3, "空 scope 不限")
 
-	// Update 覆写（Save 全行）
+	// Update overwrite (Save writes the whole row)
 	got.Name = "zeta-2"
 	got.Enabled = false
 	require.NoError(t, m.Update(ctx, got))
@@ -338,7 +338,7 @@ func TestCicdIntegrationModel_CRUDAndScope(t *testing.T) {
 	assert.Equal(t, "zeta-2", after.Name)
 	assert.False(t, after.Enabled)
 
-	// CountByKind 分组
+	// CountByKind grouping
 	counts, err := m.CountByKind(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int64{"jenkins": 2, "gitlab-ci": 1}, counts)
@@ -348,7 +348,7 @@ func TestCicdIntegrationModel_CRUDAndScope(t *testing.T) {
 	_, err = m.GetByID(ctx, got.ID)
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
-	// 错误翼：List / CountByKind 缺表直传
+	// Error wing: List / CountByKind pass through missing-table errors
 	missed := setupAllModelsDB(t)
 	require.NoError(t, missed.Migrator().DropTable(&CicdIntegration{}))
 	mm := NewCicdIntegrationModel(missed)
@@ -401,7 +401,7 @@ func TestEmailVerificationModel_CreateInvalidatesActive(t *testing.T) {
 	issueVerification(t, db, 2, "register", "hash-3")
 	issueVerification(t, db, 1, "reset", "hash-4")
 
-	// 同账号同用途旧令牌全部作废；新令牌与他账号/他用途令牌不动
+	// All old tokens for the same account and purpose are invalidated; new tokens and other accounts/purposes aren't
 	var unusedOld, unusedNew, unusedOther, unusedReset int64
 	db.Model(&EmailVerification{}).Where("token_hash = ? AND used_at IS NULL", "hash-1").Count(&unusedOld)
 	db.Model(&EmailVerification{}).Where("token_hash = ? AND used_at IS NULL", "hash-2").Count(&unusedNew)
@@ -412,7 +412,7 @@ func TestEmailVerificationModel_CreateInvalidatesActive(t *testing.T) {
 	assert.Equal(t, int64(1), unusedOther, "他账号令牌不受影响")
 	assert.Equal(t, int64(1), unusedReset, "他用途令牌不受影响")
 
-	// 错误翼：缺表
+	// Error wing: missing table
 	missed := setupAllModelsDB(t)
 	require.NoError(t, missed.Migrator().DropTable(&EmailVerification{}))
 	err := NewEmailVerificationModel(missed).CreateInvalidatingActive(ctx, &EmailVerification{AdminID: 1, TokenHash: "x", ExpiresAt: time.Now().Add(time.Hour)})
@@ -434,14 +434,14 @@ func TestEmailVerificationModel_FindValidByTokenHash(t *testing.T) {
 	require.NotNil(t, hit)
 	assert.Equal(t, "valid", hit.TokenHash)
 
-	// 已用/过期/不存在统一 nil,nil（不区分原因，防令牌探测）
+	// Used/expired/nonexistent uniformly return nil,nil (cause not distinguished, to prevent token probing)
 	for _, hash := range []string{"used", "expired", "bogus"} {
 		got, err := m.FindValidByTokenHash(ctx, hash)
 		require.NoError(t, err, hash)
 		assert.Nil(t, got, hash)
 	}
 
-	// 错误翼：缺表
+	// Error wing: missing table
 	missed := setupAllModelsDB(t)
 	require.NoError(t, missed.Migrator().DropTable(&EmailVerification{}))
 	_, err = NewEmailVerificationModel(missed).FindValidByTokenHash(ctx, "valid")
@@ -459,7 +459,7 @@ func TestEmailVerificationModel_Consume(t *testing.T) {
 	row := &EmailVerification{AdminID: admin.ID, TokenHash: "consume-me", Purpose: "register", ExpiresAt: time.Now().Add(time.Hour)}
 	require.NoError(t, db.Create(row).Error)
 
-	// 首次消费：令牌置 used + 账号 email_verified 置真
+	// First consumption: token set to used and account's email_verified set true
 	ok, err := m.Consume(ctx, row)
 	require.NoError(t, err)
 	assert.True(t, ok)
@@ -467,12 +467,12 @@ func TestEmailVerificationModel_Consume(t *testing.T) {
 	require.NoError(t, db.First(&after, admin.ID).Error)
 	assert.True(t, after.EmailVerified)
 
-	// 重复消费（已 used）：RowsAffected=0 → false 且不动账号
+	// Repeated consumption (already used): RowsAffected=0 -> false, account untouched
 	ok, err = m.Consume(ctx, row)
 	require.NoError(t, err)
 	assert.False(t, ok, "已用令牌的并发复用被单条 UPDATE 拒绝")
 
-	// 账号更新失败翼：令牌在、admins 表缺 → 事务回滚报错
+	// Account-update failure wing: token present, admins table missing -> transaction rollback with error
 	issueVerification(t, db, admin.ID, "register", "no-admin-table")
 	var pending EmailVerification
 	require.NoError(t, db.Where("token_hash = ?", "no-admin-table").First(&pending).Error)
@@ -486,7 +486,7 @@ func TestEmailVerificationModel_LatestCreatedAtFor(t *testing.T) {
 	m := NewEmailVerificationModel(db)
 	ctx := context.Background()
 
-	// 从未发过：零值无错
+	// Never issued: zero value, no error
 	ts, err := m.LatestCreatedAtFor(ctx, 42, "register")
 	require.NoError(t, err)
 	assert.True(t, ts.IsZero())
@@ -497,12 +497,12 @@ func TestEmailVerificationModel_LatestCreatedAtFor(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, ts.IsZero(), "重发频控查询应拿到最近一次发令牌时间")
 
-	// 他用途不算
+	// Other purposes don't count
 	ts, err = m.LatestCreatedAtFor(ctx, 7, "reset")
 	require.NoError(t, err)
 	assert.True(t, ts.IsZero())
 
-	// 错误翼：缺表
+	// Error wing: missing table
 	missed := setupAllModelsDB(t)
 	require.NoError(t, missed.Migrator().DropTable(&EmailVerification{}))
 	_, err = NewEmailVerificationModel(missed).LatestCreatedAtFor(ctx, 7, "register")

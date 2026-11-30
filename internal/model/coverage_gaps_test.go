@@ -19,19 +19,19 @@ func newModelTestDB(t *testing.T, models ...interface{}) *gorm.DB {
 	return db
 }
 
-// ---- PlatformSettingModel（此前 0%） ----
+// ---- PlatformSettingModel (previously 0%) ----
 
 func TestPlatformSettingModelMethods(t *testing.T) {
 	db := newModelTestDB(t, &PlatformSetting{})
 	m := NewPlatformSettingModel(db)
 	ctx := context.Background()
 
-	// Get 不存在 → ok=false 无错误
+	// Get not-found -> ok=false, no error
 	_, ok, err := m.Get(ctx, "site.name")
 	require.NoError(t, err)
 	assert.False(t, ok)
 
-	// Set 空值 → 错误
+	// Set empty value -> error
 	require.Error(t, m.Set(ctx, "site.name", []byte("  "), "admin"))
 
 	// Set → Get → List
@@ -41,7 +41,7 @@ func TestPlatformSettingModelMethods(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, `"demo"`, string(raw))
 
-	// 再 Set 同 key → upsert 覆盖
+	// Set the same key again -> upsert overwrite
 	require.NoError(t, m.Set(ctx, "site.name", []byte(`"v2"`), "admin2"))
 	raw, _, err = m.Get(ctx, "site.name")
 	require.NoError(t, err)
@@ -52,12 +52,12 @@ func TestPlatformSettingModelMethods(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, all, 2)
 
-	// Clear 存在/不存在
+	// Clear existing/non-existing
 	require.NoError(t, m.Clear(ctx, "site.name"))
 	require.ErrorIs(t, m.Clear(ctx, "site.name"), gorm.ErrRecordNotFound)
 }
 
-// ---- ToolLink 校验与列表（此前 0%） ----
+// ---- ToolLink validation and listing (previously 0%) ----
 
 func TestValidateToolLink(t *testing.T) {
 	assert.ErrorContains(t, ValidateToolLink(&ToolLink{Name: "", URL: "https://x"}), "name")
@@ -67,7 +67,7 @@ func TestValidateToolLink(t *testing.T) {
 	tool := &ToolLink{Name: "  jenkins  ", URL: "  https://ci.example.com  "}
 	require.NoError(t, ValidateToolLink(tool))
 	assert.Equal(t, "jenkins", tool.Name)
-	assert.Equal(t, "other", tool.Category) // 默认类别
+	assert.Equal(t, "other", tool.Category) // default category
 }
 
 func TestToolLinkModelListScopes(t *testing.T) {
@@ -77,23 +77,23 @@ func TestToolLinkModelListScopes(t *testing.T) {
 
 	require.NoError(t, db.Create(&ToolLink{Name: "global-tool", URL: "https://g", Category: "ci", Enabled: true}).Error)
 	require.NoError(t, db.Create(&ToolLink{Name: "scoped-tool", URL: "https://s", Category: "repo", GameID: "demo", Env: "prod", Enabled: true}).Error)
-	// gorm default:true 会把零值 false 变 true——用显式 Update 置为禁用
+	// gorm default:true turns a zero-value false into true -- use an explicit Update to disable
 	require.NoError(t, db.Create(&ToolLink{Name: "disabled-tool", URL: "https://d", Category: "ci"}).Error)
 	require.NoError(t, db.Model(&ToolLink{}).Where("name = ?", "disabled-tool").Update("enabled", false).Error)
 
-	// 带游戏范围：全局 + 本游戏
+	// with game scope: global + this game
 	items, err := m.List(ctx, ToolQueryOptions{GameID: "demo", Env: "prod"})
 	require.NoError(t, err)
 	assert.Len(t, items, 2)
 
-	// 无范围：仅全局
+	// no scope: global only
 	items, err = m.List(ctx, ToolQueryOptions{})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, "global-tool", items[0].Name)
 }
 
-// ---- FAQ Vote / SlugExists（此前 0%） ----
+// ---- FAQ Vote / SlugExists (previously 0%) ----
 
 func TestFAQModelVoteAndSlugExists(t *testing.T) {
 	db := newModelTestDB(t, &FAQ{})
@@ -103,7 +103,7 @@ func TestFAQModelVoteAndSlugExists(t *testing.T) {
 	faq := &FAQ{Question: "q", Answer: "a", Slug: "how-to"}
 	require.NoError(t, db.Create(faq).Error)
 
-	// 空 slug → false
+	// empty slug -> false
 	exists, err := m.SlugExists(ctx, "", 0)
 	require.NoError(t, err)
 	assert.False(t, exists)
@@ -112,7 +112,7 @@ func TestFAQModelVoteAndSlugExists(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists)
 
-	// 排除自身
+	// exclude self
 	exists, err = m.SlugExists(ctx, "how-to", faq.ID)
 	require.NoError(t, err)
 	assert.False(t, exists)
@@ -125,18 +125,18 @@ func TestFAQModelVoteAndSlugExists(t *testing.T) {
 	assert.Equal(t, 2, got.HelpfulCount)
 	assert.Equal(t, 1, got.UnhelpfulCount)
 
-	// 不存在的 FAQ → ErrRecordNotFound
+	// non-existent FAQ -> ErrRecordNotFound
 	require.ErrorIs(t, m.Vote(ctx, 9999, true), gorm.ErrRecordNotFound)
 }
 
-// ---- Hotpatch：FindOne/Create/BucketHit/NormalizeFramework（此前 0%） ----
+// ---- Hotpatch: FindOne/Create/BucketHit/NormalizeFramework (previously 0%) ----
 
 func TestHotpatchModelAndBucketHit(t *testing.T) {
 	db := newModelTestDB(t, &Hotpatch{})
 	m := NewHotpatchModel(db)
 	ctx := context.Background()
 
-	// FindOne 不存在
+	// FindOne not-found
 	_, err := m.FindOne(ctx, 42)
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
@@ -146,13 +146,13 @@ func TestHotpatchModelAndBucketHit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "skynet", got.Framework)
 
-	// Update 部分字段
+	// Update partial fields
 	require.NoError(t, m.Update(ctx, hp.ID, map[string]interface{}{"status": "testing"}))
 
-	// BucketHit 边界
+	// BucketHit boundaries
 	assert.True(t, (&Hotpatch{RolloutPercent: 100}).BucketHit("any"))
 	assert.False(t, (&Hotpatch{RolloutPercent: 0, RolloutSeed: "s"}).BucketHit("any"))
-	assert.True(t, (&Hotpatch{RolloutPercent: 99, RolloutSeed: "seed"}).BucketHit("n1")) // 哈希几乎必中
+	assert.True(t, (&Hotpatch{RolloutPercent: 99, RolloutSeed: "seed"}).BucketHit("n1")) // hash almost certainly hits
 
 	// NormalizeHotpatchFramework
 	n, ok := NormalizeHotpatchFramework("  SKYNET ")
@@ -162,7 +162,7 @@ func TestHotpatchModelAndBucketHit(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// ---- GameRelease Create/Update（此前 0%） ----
+// ---- GameRelease Create/Update (previously 0%) ----
 
 func TestGameReleaseModelCreateUpdate(t *testing.T) {
 	db := newModelTestDB(t, &GameRelease{})
@@ -179,36 +179,36 @@ func TestGameReleaseModelCreateUpdate(t *testing.T) {
 	assert.Equal(t, ReleaseStatusUploading, got.Status)
 }
 
-// ---- TaskSchedule：LastRunStatus 分支 + ListRunLogs（此前 0%） ----
+// ---- TaskSchedule: LastRunStatus branches + ListRunLogs (previously 0%) ----
 
 func TestTaskScheduleLastRunStatusAndRunLogs(t *testing.T) {
 	db := newModelTestDB(t, &TaskRun{}, &TaskScheduleRunLog{})
 	m := NewTaskScheduleModel(db)
 	ctx := context.Background()
 
-	// 空 ID → ""
+	// empty ID -> ""
 	status, err := m.LastRunStatus(ctx, "demo", "prod", "")
 	require.NoError(t, err)
 	assert.Equal(t, "", status)
 
-	// 不存在 → ""
+	// not-found -> ""
 	status, err = m.LastRunStatus(ctx, "demo", "prod", "nope")
 	require.NoError(t, err)
 	assert.Equal(t, "", status)
 
-	// 非终态 → ""
+	// non-terminal -> ""
 	require.NoError(t, db.Create(&TaskRun{TaskID: "t-run", Status: "running"}).Error)
 	status, err = m.LastRunStatus(ctx, "demo", "prod", "t-run")
 	require.NoError(t, err)
 	assert.Equal(t, "", status)
 
-	// 终态 → 原样
+	// terminal -> as-is
 	require.NoError(t, db.Model(&TaskRun{}).Where("task_id = ?", "t-run").Update("status", "succeeded").Error)
 	status, err = m.LastRunStatus(ctx, "demo", "prod", "t-run")
 	require.NoError(t, err)
 	assert.Equal(t, "succeeded", status)
 
-	// ListRunLogs 分页
+	// ListRunLogs pagination
 	for i := 0; i < 3; i++ {
 		require.NoError(t, db.Create(&TaskScheduleRunLog{ScheduleID: 7, Slot: time.Now(), Status: "dispatched"}).Error)
 	}
@@ -216,13 +216,13 @@ func TestTaskScheduleLastRunStatusAndRunLogs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), total)
 	assert.Len(t, logs, 2)
-	logs, total, err = m.ListRunLogs(ctx, 7, 0, 0) // 无分页 → 全量
+	logs, total, err = m.ListRunLogs(ctx, 7, 0, 0) // no pagination -> full set
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), total)
 	assert.Len(t, logs, 3)
 }
 
-// ---- 纯函数 / 访问器 ----
+// ---- pure functions / accessors ----
 
 func TestUnmarshalTermDisplayText(t *testing.T) {
 	assert.Nil(t, UnmarshalTermDisplayText(""))

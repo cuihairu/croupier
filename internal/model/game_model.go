@@ -8,23 +8,24 @@ import (
 	"strings"
 )
 
-// ErrGameNotFound 标识"游戏不存在"。同时包装 gorm.ErrRecordNotFound：
-// 调用方可用 errors.Is 精确识别；漏了翻译的路径也会被响应层的
-// record-not-found 分支兜底成 404，而不是把普通 error 泄成 500。
-// 文案保留 "game not found" 以兼容既有断言。
+// ErrGameNotFound identifies "game not found". It also wraps
+// gorm.ErrRecordNotFound: callers can identify it precisely with errors.Is,
+// and paths that miss the translation still fall back to the response layer's
+// record-not-found branch as a 404 instead of leaking a plain error as 500.
+// The "game not found" text is kept for compatibility with existing assertions.
 var ErrGameNotFound = fmt.Errorf("game not found: %w", gorm.ErrRecordNotFound)
 
-// GameModel 提供游戏数据访问方法
+// GameModel provides game data access methods
 type GameModel struct {
 	db *gorm.DB
 }
 
-// NewGameModel 创建游戏模型实例
+// NewGameModel creates a game model instance
 func NewGameModel(db *gorm.DB) *GameModel {
 	return &GameModel{db: db}
 }
 
-// ListGamesOptions 控制游戏列表查询的分页和过滤选项
+// ListGamesOptions controls pagination and filtering options for game list queries
 type ListGamesOptions struct {
 	Page     int
 	PageSize int
@@ -32,12 +33,12 @@ type ListGamesOptions struct {
 	Search   string
 }
 
-// Create 创建新游戏
+// Create creates a new game
 func (m *GameModel) Create(ctx context.Context, game *Game) error {
 	return m.db.WithContext(ctx).Create(game).Error
 }
 
-// FindOne 根据 ID 获取游戏
+// FindOne retrieves a game by ID
 func (m *GameModel) FindOne(ctx context.Context, id uint) (*Game, error) {
 	var game Game
 	if err := m.db.WithContext(ctx).First(&game, id).Error; err != nil {
@@ -49,7 +50,7 @@ func (m *GameModel) FindOne(ctx context.Context, id uint) (*Game, error) {
 	return &game, nil
 }
 
-// FindByName 根据名称获取游戏
+// FindByName retrieves a game by name
 func (m *GameModel) FindByName(ctx context.Context, name string) (*Game, error) {
 	var game Game
 	if err := m.db.WithContext(ctx).Where("name = ?", name).First(&game).Error; err != nil {
@@ -75,19 +76,21 @@ func (m *GameModel) ExistsByNameIgnoreCase(ctx context.Context, name string, exc
 	return count > 0, nil
 }
 
-// Update 更新游戏
+// Update updates a game
 func (m *GameModel) Update(ctx context.Context, id uint, updates map[string]interface{}) error {
 	return m.db.WithContext(ctx).Model(&Game{}).Where("id = ?", id).Updates(updates).Error
 }
 
-// Delete 删除游戏。物理删除：game_id/alias_name 是含软删行的物理唯一索引，
-// 软删行会占住索引位导致同名游戏重建直接 duplicate-key 500（0024/0026 同族
-// 事故）；游戏本体无恢复入口，墓碑行没有保留价值。
+// Delete deletes a game. Hard delete: game_id/alias_name is a physical unique
+// index that includes soft-deleted rows, and a soft-deleted row occupies the
+// index slot, causing duplicate-key 500 on same-name game recreation (same
+// family of incidents as 0024/0026). Games have no restore path, so tombstone
+// rows have no value.
 func (m *GameModel) Delete(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).Unscoped().Delete(&Game{}, id).Error
 }
 
-// List 分页获取游戏列表
+// List retrieves a paginated game list
 func (m *GameModel) List(ctx context.Context, opts ListGamesOptions) ([]Game, int64, error) {
 	if opts.Page <= 0 {
 		opts.Page = 1
@@ -124,7 +127,7 @@ func (m *GameModel) List(ctx context.Context, opts ListGamesOptions) ([]Game, in
 	return games, total, nil
 }
 
-// UpdateStatus 更新游戏状态
+// UpdateStatus updates a game's status
 func (m *GameModel) UpdateStatus(ctx context.Context, id uint, status string) error {
 	return m.db.WithContext(ctx).
 		Model(&Game{}).
@@ -132,7 +135,7 @@ func (m *GameModel) UpdateStatus(ctx context.Context, id uint, status string) er
 		Update("status", status).Error
 }
 
-// ToggleEnabled 切换游戏启用状态
+// ToggleEnabled toggles a game's enabled state
 func (m *GameModel) ToggleEnabled(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).
 		Model(&Game{}).
@@ -149,7 +152,7 @@ func (m *GameModel) ListAll(ctx context.Context) ([]Game, error) {
 	return games, err
 }
 
-// FindByGameID 根据 GameID 获取游戏
+// FindByGameID retrieves a game by GameID
 func (m *GameModel) FindByGameID(ctx context.Context, gameID uint) (*Game, error) {
 	return m.FindOne(ctx, gameID)
 }
@@ -285,8 +288,9 @@ func (m *GameModel) UpdateEnvsAndBindings(
 // DeleteWithEnvBindings deletes a game and all its routing bindings as one
 // transaction. Both the Game row and the routing metadata are hard-deleted so
 // a future game may reuse the business identifier — games.game_id/alias_name
-// 唯一索引含软删行，软删墓碑会让同名重建直接 duplicate-key 500（线上实证
-// e2e_walkthrough_tmp；0024/0026 软删残留同族）。
+// has a unique index including soft-deleted rows, and a soft-deleted tombstone
+// makes same-name recreation fail with duplicate-key 500 (verified in
+// e2e_walkthrough_tmp; same family as the 0024/0026 soft-delete residue).
 func (m *GameModel) DeleteWithEnvBindings(ctx context.Context, id uint, gameID string) error {
 	return m.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Unscoped().Delete(&Game{}, id).Error; err != nil {

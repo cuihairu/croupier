@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// ProvisionRun 是云资源供给运行记录（OPS-001）。元数据域表（单库/meta）。
-// 敏感字段（BootstrapToken）不入库——入参快照只落非敏感部分。
+// ProvisionRun is a cloud resource provisioning run record (OPS-001). Metadata domain table (single DB/meta).
+// Sensitive fields (BootstrapToken) are not persisted - the input snapshot stores only non-sensitive parts.
 type ProvisionRun struct {
 	ID           uint   `gorm:"primaryKey"`
 	RunID        string `gorm:"size:64;uniqueIndex;not null"`
@@ -24,46 +24,46 @@ type ProvisionRun struct {
 	OutputsJSON  JSON   `gorm:"type:json"`
 	AgentIDsJSON JSON   `gorm:"type:json"`
 	ApprovalID   string `gorm:"size:64"`
-	// DestroyApprovalID 是 workflow 模式销毁申请单的审批记录 id（OPS-003
-	// 迁移 0054 补列；存量行空=未申请销毁审批，行为与现状一致）。
+	// DestroyApprovalID is the approval record id for a workflow-mode destroy request (OPS-003
+	// migration 0054 added the column; empty on existing rows = no destroy approval requested, behavior unchanged).
 	DestroyApprovalID string `gorm:"size:64"`
 	LabelsJSON        JSON   `gorm:"type:json"`
-	// CloudInitExtra 是追加到 cloud-init 的自定义片段（迁移 0055 补列；
-	// 存量行空=未提供，行为与现状一致）。非敏感，可下库。
+	// CloudInitExtra is a custom snippet appended to cloud-init (migration 0055 added the column;
+	// empty on existing rows = not provided, behavior unchanged). Non-sensitive, safe to persist.
 	CloudInitExtra string `gorm:"type:text"`
 	ErrorMsg       string `gorm:"type:text"`
 	RequestedBy    string `gorm:"size:64"`
-	// DestroyProtected 是数据盘护栏（OPS-002）：true 时拒绝自动销毁（迁移
-	// 0053 补列，存量行默认 false=未护栏，行为与现状一致）。
+	// DestroyProtected is the data-disk guardrail (OPS-002): true rejects automatic destruction (migration
+	// 0053 added the column; existing rows default to false = no guardrail, behavior unchanged).
 	DestroyProtected bool `gorm:"default:false"`
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }
 
-// TableName 表名。
+// TableName returns the table name.
 func (ProvisionRun) TableName() string { return "provision_runs" }
 
-// ProvisionRunModel 提供供给运行 CRUD。
+// ProvisionRunModel provides provisioning run CRUD.
 type ProvisionRunModel struct {
 	db *gorm.DB
 }
 
-// NewProvisionRunModel 构造 CRUD 助手。
+// NewProvisionRunModel constructs a CRUD helper.
 func NewProvisionRunModel(db *gorm.DB) *ProvisionRunModel {
 	return &ProvisionRunModel{db: db}
 }
 
-// Create 插入运行记录。
+// Create inserts a run record.
 func (m *ProvisionRunModel) Create(ctx context.Context, run *ProvisionRun) error {
 	return m.db.WithContext(ctx).Create(run).Error
 }
 
-// Update 按业务键 run_id 定位既有行后全字段写回（AUD-019）。
+// Update locates the existing row by business key run_id and writes back all fields (AUD-019).
 //
-// run 常由 provision.Run 重新映射而来（见 svc.runToModel），该运行体无数值
-// 主键字段，转换后 ID 恒为零——直接 Save 会退化成 INSERT 并触发 run_id
-// 唯一键冲突。先按 run_id 解析既有行主键再写回；行不存在时返回
-// gorm.ErrRecordNotFound（调用方语义：更新已建/已读的运行，绝无隐式插入）。
+// run is often remapped from provision.Run (see svc.runToModel), which has no numeric
+// primary key field, so the converted ID is always zero - a direct Save would degenerate into INSERT and trigger a run_id
+// unique key conflict. Resolve the existing row's primary key by run_id first, then write back; if the row does not exist, return
+// gorm.ErrRecordNotFound (caller semantics: update an already created/read run, never an implicit insert).
 func (m *ProvisionRunModel) Update(ctx context.Context, run *ProvisionRun) error {
 	var existing ProvisionRun
 	if err := m.db.WithContext(ctx).
@@ -77,8 +77,8 @@ func (m *ProvisionRunModel) Update(ctx context.Context, run *ProvisionRun) error
 	return m.db.WithContext(ctx).Save(&row).Error
 }
 
-// CompareAndSwapState 仅当当前 state == from 时原子更新为 to（含整行回读）。
-// 返回 (成功, 当前行)。用于 pending→applying 状态闸（#661）。
+// CompareAndSwapState atomically updates to to only when the current state == from (including a full row read-back).
+// Returns (success, current row). Used for the pending→applying state gate (#661).
 func (m *ProvisionRunModel) CompareAndSwapState(ctx context.Context, runID, from, to string) (bool, *ProvisionRun, error) {
 	res := m.db.WithContext(ctx).Model(&ProvisionRun{}).
 		Where("run_id = ? AND state = ?", runID, from).
@@ -87,7 +87,7 @@ func (m *ProvisionRunModel) CompareAndSwapState(ctx context.Context, runID, from
 		return false, nil, res.Error
 	}
 	if res.RowsAffected == 0 {
-		// 并发已把 state 改走：回读当前行供调用方判定/报错（含最新 state）。
+		// Concurrency already moved state: read back the current row for the caller to decide/report an error (with the latest state).
 		cur, err := m.FindByRunID(ctx, runID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -104,7 +104,7 @@ func (m *ProvisionRunModel) CompareAndSwapState(ctx context.Context, runID, from
 	return true, run, nil
 }
 
-// FindByRunID 按 run id 查询。
+// FindByRunID queries by run id.
 func (m *ProvisionRunModel) FindByRunID(ctx context.Context, runID string) (*ProvisionRun, error) {
 	var run ProvisionRun
 	if err := m.db.WithContext(ctx).Where("run_id = ?", runID).First(&run).Error; err != nil {
@@ -113,7 +113,7 @@ func (m *ProvisionRunModel) FindByRunID(ctx context.Context, runID string) (*Pro
 	return &run, nil
 }
 
-// List 列出最近 limit 条（按 CreatedAt 倒序）。
+// List returns the most recent limit rows (ordered by CreatedAt desc).
 func (m *ProvisionRunModel) List(ctx context.Context, limit int) ([]ProvisionRun, error) {
 	var runs []ProvisionRun
 	q := m.db.WithContext(ctx).Order("created_at DESC")
@@ -126,8 +126,8 @@ func (m *ProvisionRunModel) List(ctx context.Context, limit int) ([]ProvisionRun
 	return runs, nil
 }
 
-// ListAdoptedScope 列出指定 scope 的 adopted 运行（按 CreatedAt 倒序）。
-// scope 条件必须下推 SQL，避免先全表/全局 limit 再内存过滤导致较早目标记录被漏计。
+// ListAdoptedScope lists adopted runs for the given scope (ordered by CreatedAt desc).
+// Scope conditions must be pushed down into SQL, to avoid filtering in memory after a full-table/global limit which can miss earlier target records.
 func (m *ProvisionRunModel) ListAdoptedScope(ctx context.Context, gameID, env string, limit int) ([]ProvisionRun, error) {
 	var runs []ProvisionRun
 	q := m.db.WithContext(ctx).

@@ -7,38 +7,38 @@ import (
 	"gorm.io/gorm"
 )
 
-// AlertRule 是主机指标告警规则（阈值评估）。
+// AlertRule is a host metric alert rule (threshold evaluation).
 //
-// 评估语义：report 上报时提取 metric 路径的当前值，与 threshold 按
-// operator 比较；可选持续窗口（durationSeconds 内连续 N 次命中才触发，
-// N = durationSeconds / 上报间隔，工程上简化为连续命中次数 ≥ forCount）。
-// 触发后进入冷却（cooldownSeconds），避免每 30s 上报刷屏。
+// Evaluation semantics: on a report, extract the current value at the metric path and compare it with
+// threshold using operator; an optional duration window (only fire after N consecutive hits within
+// durationSeconds, where N = durationSeconds / report interval, simplified in engineering to consecutive
+// hit count >= forCount). After firing, enter cooldown (cooldownSeconds) to avoid flooding on every 30s report.
 type AlertRule struct {
 	gorm.Model
 	Name        string `gorm:"size:128"`
 	Description string `gorm:"size:255"`
-	// Metric 是指标路径：cpu.usagePercent / memory.usagePercent /
-	// memory.usedPercent / disk.<挂载点>.usedPercent / custom.<key>
+	// Metric is the metric path: cpu.usagePercent / memory.usagePercent /
+	// memory.usedPercent / disk.<mountpoint>.usedPercent / custom.<key>
 	Metric string `gorm:"size:128;index;not null"`
 	// Operator: gt | gte | lt | lte
 	Operator string `gorm:"size:8;not null"`
-	// Threshold 阈值（百分比规则用 0-100，字节规则用字节数）。
+	// Threshold is the threshold (0-100 for percentage rules, byte count for byte rules).
 	Threshold float64 `gorm:"not null"`
-	// ForCount 连续命中次数（默认 1；>=2 实现持续窗口语义）。
+	// ForCount is the consecutive hit count (default 1; >=2 implements the duration window semantics).
 	ForCount int `gorm:"default:1"`
-	// CooldownSeconds 触发后的冷却窗口，抑制重复告警（默认 300）。
+	// CooldownSeconds is the cooldown window after firing, suppressing duplicate alerts (default 300).
 	CooldownSeconds int `gorm:"default:300"`
 	// Level: info | warning | critical
 	Level   string `gorm:"size:16;default:warning"`
 	Enabled bool   `gorm:"default:true"`
-	// AgentFilter 空串 = 所有 agent；否则仅匹配该 agent。
+	// AgentFilter empty string = all agents; otherwise only matches that agent.
 	AgentFilter string `gorm:"size:128;index"`
-	// Scope 限定的 game/env（空 = 平台级）。
+	// Scope limits game/env (empty = platform level).
 	GameID string `gorm:"size:64;index"`
 	Env    string `gorm:"size:64;index"`
-	// 运行态（评估器维护）：
-	HitCount    int        `gorm:"default:0"` // 当前连续命中计数
-	LastFiredAt *time.Time // 上次触发时间（冷却判定）
+	// Runtime state (maintained by the evaluator):
+	HitCount    int        `gorm:"default:0"` // Current consecutive hit count
+	LastFiredAt *time.Time // Last firing time (for cooldown checks)
 	CreatedBy   string     `gorm:"size:64"`
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -46,7 +46,7 @@ type AlertRule struct {
 
 func (AlertRule) TableName() string { return "alert_rules" }
 
-// 规则常量。
+// Rule constants.
 const (
 	AlertRuleLevelInfo     = "info"
 	AlertRuleLevelWarning  = "warning"
@@ -89,8 +89,8 @@ func (m *AlertRuleModel) FindByID(ctx context.Context, id uint) (*AlertRule, err
 }
 
 func (m *AlertRuleModel) Create(ctx context.Context, r *AlertRule) error {
-	// Enabled=false 是零值：gorm Create 会跳过零值字段而落 default:true，
-	// 且会在 Create 后把结构体回填为 default 值。先记住期望值再补写。
+	// Enabled=false is the zero value: gorm Create skips zero-value fields and lets default:true apply,
+	// and after Create it backfills the struct with the default value. Remember the desired value first, then patch it.
 	desired := r.Enabled
 	if err := m.db.WithContext(ctx).Create(r).Error; err != nil {
 		return err

@@ -36,12 +36,12 @@ func sampleMenuItem(menuKey string) *MenuItem {
 		Permission: "resource:read",
 		IsVisible:  true,
 	}
-	// SetLabels 恒成功（json.Marshal map 无出错路径），返回值可安全忽略。
+	// SetLabels always succeeds (json.Marshal on a map has no error path), so its return value is safe to ignore.
 	_ = item.SetLabels(map[string]string{"zh-CN": "资源管理", "en-US": "Resource"})
 	return item
 }
 
-// TestMenuItemAutoMigrateColumns 校验 menu_items 表结构包含设计要求的全部列。
+// TestMenuItemAutoMigrateColumns verifies the menu_items table schema includes every designed column.
 func TestMenuItemAutoMigrateColumns(t *testing.T) {
 	db := setupMenuDB(t)
 	require.True(t, db.Migrator().HasTable("menu_items"))
@@ -54,7 +54,7 @@ func TestMenuItemAutoMigrateColumns(t *testing.T) {
 	}
 }
 
-// TestMenuItemAutoMigrateViaGameModels 校验 GameModels() 自动迁移会创建 menu_items 表。
+// TestMenuItemAutoMigrateViaGameModels verifies GameModels() auto-migration creates the menu_items table.
 func TestMenuItemAutoMigrateViaGameModels(t *testing.T) {
 	db, err := gorm.Open(
 		sqlite.Open(fmt.Sprintf("file:menu_gamemodels_%d?mode=memory&cache=shared", menuDBSeq+1000)),
@@ -65,7 +65,7 @@ func TestMenuItemAutoMigrateViaGameModels(t *testing.T) {
 	assert.True(t, db.Migrator().HasTable(&MenuItem{}))
 }
 
-// TestMenuItemCRUD 全生命周期：创建、按 key 查询、labels 往返、更新、删除。
+// TestMenuItemCRUD covers the full lifecycle: create, query by key, labels round-trip, update, delete.
 func TestMenuItemCRUD(t *testing.T) {
 	db := setupMenuDB(t)
 	m := NewMenuItemModel(db)
@@ -76,7 +76,7 @@ func TestMenuItemCRUD(t *testing.T) {
 	assert.NotZero(t, item.ID)
 	assert.True(t, item.IsVisible)
 
-	// 显式 false 可见性往返不被默认值覆盖
+	// Explicit false visibility must round-trip without being overwritten by a default value
 	hidden := sampleMenuItem("hidden")
 	hidden.IsVisible = false
 	require.NoError(t, m.Create(ctx, hidden))
@@ -91,7 +91,7 @@ func TestMenuItemCRUD(t *testing.T) {
 	assert.Equal(t, "DatabaseOutlined", got.Icon)
 	assert.Equal(t, "resource:read", got.Permission)
 
-	// scope 隔离：其他 game 查不到
+	// Scope isolation: another game cannot see the item
 	_, err = m.FindByScopeAndKey(ctx, "other-game", "development", "resource")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
@@ -106,7 +106,7 @@ func TestMenuItemCRUD(t *testing.T) {
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
 
-// TestMenuItemUniqueScopeKey 同 scope 下 menu_key 唯一；跨 scope 可重名。
+// TestMenuItemUniqueScopeKey verifies menu_key is unique within a scope; names may repeat across scopes.
 func TestMenuItemUniqueScopeKey(t *testing.T) {
 	db := setupMenuDB(t)
 	m := NewMenuItemModel(db)
@@ -123,7 +123,7 @@ func TestMenuItemUniqueScopeKey(t *testing.T) {
 	require.NoError(t, m.Create(ctx, other))
 }
 
-// TestMenuItemNesting 父子嵌套：ParentID 指向父菜单，CountByParent 统计子节点。
+// TestMenuItemNesting covers parent-child nesting: ParentID points to the parent menu, CountByParent counts children.
 func TestMenuItemNesting(t *testing.T) {
 	db := setupMenuDB(t)
 	m := NewMenuItemModel(db)
@@ -147,7 +147,7 @@ func TestMenuItemNesting(t *testing.T) {
 	items, err := m.ListByScope(ctx, "demo-game", "development")
 	require.NoError(t, err)
 	require.Len(t, items, 3)
-	// 父节点 sort_order=1 且 id 最小排第一；子节点 player(1) 在 order(2) 前
+	// Parent node sort_order=1 and lowest id sorts first; child player(1) before order(2)
 	assert.Equal(t, "resource", items[0].MenuKey)
 	assert.Equal(t, "player", items[1].MenuKey)
 	assert.Equal(t, "order", items[2].MenuKey)
@@ -155,7 +155,7 @@ func TestMenuItemNesting(t *testing.T) {
 	assert.Equal(t, parent.ID, *items[1].ParentID)
 }
 
-// TestMenuItemUpdateSortOrder 仅更新排序字段。
+// TestMenuItemUpdateSortOrder verifies only the sort field is updated.
 func TestMenuItemUpdateSortOrder(t *testing.T) {
 	db := setupMenuDB(t)
 	m := NewMenuItemModel(db)
@@ -171,7 +171,7 @@ func TestMenuItemUpdateSortOrder(t *testing.T) {
 	assert.Equal(t, "DatabaseOutlined", got.Icon, "other fields untouched")
 }
 
-// TestPageSpecMenuAssociation 页面 menu_id 挂载/解除/批量清理。
+// TestPageSpecMenuAssociation covers page menu_id attach/detach/bulk clear.
 func TestPageSpecMenuAssociation(t *testing.T) {
 	db, err := gorm.Open(
 		sqlite.Open(fmt.Sprintf("file:menu_page_assoc_%d?mode=memory&cache=shared", menuDBSeq+2000)),
@@ -193,7 +193,7 @@ func TestPageSpecMenuAssociation(t *testing.T) {
 	}
 	require.NoError(t, db.Create(page).Error)
 
-	// 挂载
+	// Attach
 	menuID := menu.ID
 	require.NoError(t, pm.UpdateMenuID(ctx, "demo-game", "development", "resource--player", &menuID))
 	got, err := pm.FindByScopeAndPageKey(ctx, "demo-game", "development", "resource--player")
@@ -201,13 +201,13 @@ func TestPageSpecMenuAssociation(t *testing.T) {
 	require.NotNil(t, got.MenuID)
 	assert.Equal(t, menu.ID, *got.MenuID)
 
-	// 解除
+	// Detach
 	require.NoError(t, pm.UpdateMenuID(ctx, "demo-game", "development", "resource--player", nil))
 	got, err = pm.FindByScopeAndPageKey(ctx, "demo-game", "development", "resource--player")
 	require.NoError(t, err)
 	assert.Nil(t, got.MenuID)
 
-	// 批量清理（挂回两个页面后按菜单清理）
+	// Bulk clear (after re-attaching two pages, clear by menu)
 	second := &PageSpec{
 		GameID:   "demo-game",
 		Env:      "development",
@@ -225,11 +225,11 @@ func TestPageSpecMenuAssociation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.MenuID)
 
-	// 空 ID 列表是 no-op
+	// Empty ID list is a no-op
 	require.NoError(t, pm.ClearMenuReferences(ctx, "demo-game", "development", nil))
 }
 
-// TestMenuItemDeleteByScopeAndKey 按 menu_key 硬删除。
+// TestMenuItemDeleteByScopeAndKey verifies hard delete by menu_key.
 func TestMenuItemDeleteByScopeAndKey(t *testing.T) {
 	db := setupMenuDB(t)
 	m := NewMenuItemModel(db)
@@ -242,13 +242,13 @@ func TestMenuItemDeleteByScopeAndKey(t *testing.T) {
 	_, err := m.FindByScopeAndKey(ctx, "demo-game", "development", "resource")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
-	// 同 key 可重建（硬删除不占用唯一索引）
+	// Same key can be recreated (hard delete does not occupy the unique index)
 	recreated := sampleMenuItem("resource")
 	require.NoError(t, m.Create(ctx, recreated))
 }
 
-// TestMenuItemDBFailureBranches 关闭底层连接：各方法的 error 分支统一
-// 返回错误而非 panic。
+// TestMenuItemDBFailureBranches closes the underlying connection: each
+// method's error branch returns an error rather than panicking.
 func TestMenuItemDBFailureBranches(t *testing.T) {
 	db := setupMenuDB(t)
 	m := NewMenuItemModel(db)

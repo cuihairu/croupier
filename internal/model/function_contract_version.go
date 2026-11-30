@@ -9,20 +9,20 @@ import (
 	"github.com/cuihairu/croupier/internal/db/dbctx"
 )
 
-// FunctionContractVersionRetention 是每个函数保留的版本历史上限（用户已定：
-// 每函数上限 N 条）。超过后按 seq 最老淘汰；历史是审计便利件而非合规存档，
-// 有界增长防高频重注册场景无限膨胀。
+// FunctionContractVersionRetention is the per-function retained version-history limit (user-defined:
+// at most N entries per function). Beyond that, evict the oldest by seq; history is an audit convenience rather than a compliance archive,
+// and bounded growth prevents unbounded expansion in high-frequency re-registration scenarios.
 const FunctionContractVersionRetention = 50
 
-// FunctionContractVersion 记录函数契约的内容变更历史（B2）：以
-// (game_id, env, function_id) 为主维度，每次内容变化（与
-// contractSemanticallyEqual 同一判据，重复注册相同内容不写）追加一条快照。
+// FunctionContractVersion records the content-change history of function contracts (B2): keyed
+// primarily by (game_id, env, function_id), each content change (same criterion as
+// contractSemanticallyEqual; repeated registration of identical content is not written) appends a snapshot.
 //
-// seq 为函数内单调递增序号（max+1 计算，不加唯一索引——多实例 HA 对同库
-// 并发注册时唯一约束冲突会毒化注册事务；乱序竞态仅产生并列 seq，读取按
-// seq DESC, id DESC 稳定排序）。Snapshot 是变更后的 spec.FunctionSpec 投影
-// （removed 时为删除前最后一版）。Diff 是字段级变更摘要 + schema 兼容性命
-// 中结果（schemadiff Finding 数组）。
+// seq is a per-function monotonically increasing sequence number (max+1, no unique index -- in multi-instance HA against the same DB,
+// concurrent registration would make the unique constraint conflict poison the registration transaction; out-of-order races only produce tied seqs, and reads
+// stably sort by seq DESC, id DESC). Snapshot is the post-change spec.FunctionSpec projection
+// (the last version before deletion when removed). Diff is the field-level change summary + schema compatibility hit
+// result (schemadiff Finding array).
 type FunctionContractVersion struct {
 	gorm.Model
 	GameID       string `gorm:"size:64;index:idx_function_contract_versions_function"`
@@ -31,12 +31,12 @@ type FunctionContractVersion struct {
 	Seq          int64  `gorm:"index:idx_function_contract_versions_function"`
 	Version      string `gorm:"size:32"`
 	Source       string `gorm:"size:32"` // sdk|openapi|catalog
-	SourceDigest string `gorm:"size:64"` // 变更后契约内容 digest（与契约行同源）
+	SourceDigest string `gorm:"size:64"` // post-change contract content digest (same source as the contract row)
 	ChangeType   string `gorm:"size:16"` // created|updated|removed
-	Breaking     bool   // input/output schema 破坏性变更
-	Actor        string `gorm:"size:64"`   // system|用户名（注册路径恒 system）
-	Snapshot     JSON   `gorm:"type:json"` // 变更后 FunctionSpec 投影
-	Diff         JSON   `gorm:"type:json"` // 变更摘要数组
+	Breaking     bool   // input/output schema breaking change
+	Actor        string `gorm:"size:64"`   // system|username (registration path is always system)
+	Snapshot     JSON   `gorm:"type:json"` // post-change FunctionSpec projection
+	Diff         JSON   `gorm:"type:json"` // change-summary array
 }
 
 // FunctionContractVersionModel wraps data access for contract version history.
@@ -50,9 +50,9 @@ func NewFunctionContractVersionModel(db *gorm.DB) *FunctionContractVersionModel 
 	return &FunctionContractVersionModel{db: db, retention: FunctionContractVersionRetention}
 }
 
-// AppendVersion 追加一条历史（seq=max+1）并把该函数的历史裁剪到保留上限。
-// 与契约写在同一 ctx/db（dbctx 解析）——注册路径常在调用方事务内，
-// 共享同一事务句柄保证契约行与历史行原子可见。
+// AppendVersion appends a history entry (seq=max+1) and trims that function's history to the retention limit.
+// Shares the same ctx/db as the contract write (dbctx resolution) -- the registration path is often inside the caller's transaction,
+// and sharing the same transaction handle ensures contract rows and history rows are atomically visible.
 func (m *FunctionContractVersionModel) AppendVersion(ctx context.Context, ver *FunctionContractVersion) error {
 	if ver == nil {
 		return nil
@@ -75,7 +75,7 @@ func (m *FunctionContractVersionModel) AppendVersion(ctx context.Context, ver *F
 	return m.trim(db, ver.GameID, ver.Env, ver.FunctionID)
 }
 
-// trim 删除超出保留上限的最老历史（按 seq、id 降序保留最新 N 条）。
+// trim deletes the oldest history beyond the retention limit (keep the newest N by seq, id descending).
 func (m *FunctionContractVersionModel) trim(db *gorm.DB, gameID, env, functionID string) error {
 	retention := m.retention
 	if retention <= 0 {
@@ -97,7 +97,7 @@ func (m *FunctionContractVersionModel) trim(db *gorm.DB, gameID, env, functionID
 		Delete(&FunctionContractVersion{}).Error
 }
 
-// ListByFunctionPaged 返回该函数最新在前的历史页（不含 Snapshot，载荷瘦身）。
+// ListByFunctionPaged returns the history page for that function, newest first (excluding Snapshot, payload slimmed).
 func (m *FunctionContractVersionModel) ListByFunctionPaged(ctx context.Context, gameID, env, functionID string, limit, offset int) ([]*FunctionContractVersion, int64, error) {
 	db := dbctx.Resolve(ctx, m.db).WithContext(ctx)
 	var total int64
@@ -120,7 +120,7 @@ func (m *FunctionContractVersionModel) ListByFunctionPaged(ctx context.Context, 
 	return vers, total, nil
 }
 
-// FindBySeq 返回单条历史（含 Snapshot）。
+// FindBySeq returns a single history entry (including Snapshot).
 func (m *FunctionContractVersionModel) FindBySeq(ctx context.Context, gameID, env, functionID string, seq int64) (*FunctionContractVersion, error) {
 	var ver FunctionContractVersion
 	if err := dbctx.Resolve(ctx, m.db).WithContext(ctx).
@@ -135,17 +135,17 @@ func (m *FunctionContractVersionModel) FindBySeq(ctx context.Context, gameID, en
 	return &ver, nil
 }
 
-// FunctionVersionIndexRow 是 ListDistinctVersions 的行形态（函数 → 出现
-// 过的一个契约版本）。
+// FunctionVersionIndexRow is the row shape of ListDistinctVersions (function -> a contract version
+// that has appeared).
 type FunctionVersionIndexRow struct {
 	FunctionID string
 	Version    string
 }
 
-// ListDistinctVersions 聚合 scope 内每个函数历史出现过的契约版本
-// （OPEN-ISSUES #26：版本门槛只允许选历史出现过的版本）。空版本行
-// （created 时无 semver 的旧数据）排除；去重交给 GROUP BY，排序由
-// 消费方决定（API 层按 semver 降序）。
+// ListDistinctVersions aggregates the contract versions that have appeared in history for each function within the scope
+// (OPEN-ISSUES #26: the version gate only allows versions that have appeared in history). Rows with an empty version
+// (old data with no semver at creation) are excluded; dedup is left to GROUP BY and ordering is left to
+// the consumer (the API layer sorts semver descending).
 func (m *FunctionContractVersionModel) ListDistinctVersions(ctx context.Context, gameID, env string) ([]FunctionVersionIndexRow, error) {
 	var rows []FunctionVersionIndexRow
 	err := dbctx.Resolve(ctx, m.db).WithContext(ctx).

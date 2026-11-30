@@ -7,19 +7,19 @@ import (
 	"gorm.io/gorm"
 )
 
-// MigrateTermDictionaryDisplay 把旧双列 display_zh/display_en 回填进
-// display JSON 列（key 归一为 BCP47），随后删除旧列。
-// 幂等：旧列不存在时直接返回。
+// MigrateTermDictionaryDisplay backfills the legacy display_zh/display_en columns into the
+// display JSON column (keys normalized to BCP47), then drops the legacy columns.
+// Idempotent: returns immediately when the legacy columns do not exist.
 //
-// 实现说明：
-//   - 逐行回填而非 SQL JSON 函数：SQLite/MySQL/Postgres/SQLServer 的
-//     JSON 函数族不统一，Go 侧组装最可移植
-//   - legacyRow 用 *string 承载 display 原始 JSON 文本而非 map——
-//     GORM 对无 serializer 的 plain map 字段会报
-//     "unsupported data type" 并跳过该字段
-//   - 部分驱动（glebarez/sqlite）的 DropColumn 是静默 no-op：残留
-//     旧列无害（模型不再映射），回填幂等（display 已是权威值），
-//     因此删列失败不视为迁移失败
+// Implementation notes:
+//   - Row-by-row backfill instead of SQL JSON functions: SQLite/MySQL/Postgres/SQLServer have
+//     inconsistent JSON function families, assembling on the Go side is most portable.
+//   - legacyRow holds the raw display JSON text with *string rather than a map --
+//     GORM reports "unsupported data type" for plain map fields without a
+//     serializer and skips the field.
+//   - Some drivers (glebarez/sqlite) have a silent no-op DropColumn: leftover legacy columns are
+//     harmless (no longer mapped by the model), backfill is idempotent (display is already
+//     authoritative), so a drop failure is not treated as a migration failure.
 func MigrateTermDictionaryDisplay(db *gorm.DB) error {
 	if db == nil || db.Migrator() == nil {
 		return nil
@@ -48,7 +48,7 @@ func MigrateTermDictionaryDisplay(db *gorm.DB) error {
 
 	type legacyRow struct {
 		ID        uint
-		Display   *string // 原始 JSON 文本，可能为 NULL
+		Display   *string // Raw JSON text, may be NULL
 		DisplayZh string
 		DisplayEn string
 	}
@@ -79,11 +79,11 @@ func MigrateTermDictionaryDisplay(db *gorm.DB) error {
 		}
 	}
 
-	// 删旧列用原生 ALTER TABLE 而非 migrator.DropColumn：GORM 的 sqlite
-	// migrator 走"建新表-拷贝-改名"重建路径，实测会把 serializer 列的
-	// 数据清空。原生 DROP COLUMN 在 SQLite 3.35+/MySQL/PG/SQLServer 均
-	// 受支持；旧驱动不支持时降级保留旧列（无害：模型不再映射它们，
-	// 回填幂等，display 已是权威值）。
+	// Use raw ALTER TABLE instead of migrator.DropColumn to drop legacy columns: GORM's sqlite
+	// migrator takes a "create new table - copy - rename" rebuild path that, in testing, clears
+	// data in serializer columns. Raw DROP COLUMN is supported on SQLite 3.35+/MySQL/PG/SQLServer;
+	// when an older driver does not support it, fall back to keeping the legacy columns (harmless:
+	// no longer mapped by the model, backfill is idempotent, display is already authoritative).
 	if hasZh {
 		if err := db.Exec("ALTER TABLE term_dictionary DROP COLUMN display_zh").Error; err != nil {
 			slog.Default().Warn("term_dictionary: drop legacy column display_zh failed, keeping it", "error", err)

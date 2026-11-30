@@ -10,29 +10,29 @@ import (
 	"gorm.io/gorm"
 )
 
-// HashExternalToken 把明文令牌转成 sha256 十六进制（64 字符定长），存库与
-// 校验共用。明文只在创建时返回一次。
+// HashExternalToken converts a plaintext token into sha256 hex (64 fixed-length chars),
+// shared by storage and verification. The plaintext is returned only once, at creation.
 func HashExternalToken(plain string) string {
 	sum := sha256.Sum256([]byte(plain))
 	return hex.EncodeToString(sum[:])
 }
 
-// ExternalTokenModel 提供 external_tokens 的数据访问（incident-reports §9.2）。
+// ExternalTokenModel provides data access for external_tokens (incident-reports §9.2).
 type ExternalTokenModel struct {
 	db *gorm.DB
 }
 
-// NewExternalTokenModel 创建外部令牌模型。
+// NewExternalTokenModel creates an external token model.
 func NewExternalTokenModel(db *gorm.DB) *ExternalTokenModel {
 	return &ExternalTokenModel{db: db}
 }
 
-// Create 插入新令牌。
+// Create inserts a new token.
 func (m *ExternalTokenModel) Create(ctx context.Context, row *ExternalToken) error {
 	return m.db.WithContext(ctx).Create(row).Error
 }
 
-// FindByHash 按 sha256 哈希取令牌（Bearer 校验路径）。
+// FindByHash fetches a token by its sha256 hash (Bearer verification path).
 func (m *ExternalTokenModel) FindByHash(ctx context.Context, hash string) (*ExternalToken, error) {
 	var row ExternalToken
 	err := m.db.WithContext(ctx).Where("token_hash = ?", hash).First(&row).Error
@@ -42,13 +42,13 @@ func (m *ExternalTokenModel) FindByHash(ctx context.Context, hash string) (*Exte
 	return &row, nil
 }
 
-// ListTokensOptions 分页/过滤参数。
+// ListTokensOptions holds pagination/filter parameters.
 type ListTokensOptions struct {
 	Page     int
 	PageSize int
 }
 
-// List 分页返回全部外部令牌（不含 plaintext，仅元数据）。
+// List returns all external tokens with pagination (no plaintext, metadata only).
 func (m *ExternalTokenModel) List(ctx context.Context, opts ListTokensOptions) ([]ExternalToken, int64, error) {
 	if opts.Page <= 0 {
 		opts.Page = 1
@@ -66,22 +66,22 @@ func (m *ExternalTokenModel) List(ctx context.Context, opts ListTokensOptions) (
 	return rows, total, err
 }
 
-// Update 更新令牌元数据（scope/enabled/name）。
+// Update updates token metadata (scope/enabled/name).
 func (m *ExternalTokenModel) Update(ctx context.Context, id uint, updates map[string]interface{}) error {
 	return m.db.WithContext(ctx).Model(&ExternalToken{}).Where("id = ?", id).Updates(updates).Error
 }
 
-// Delete 吊销/删除令牌。
+// Delete revokes/deletes a token.
 func (m *ExternalTokenModel) Delete(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).Delete(&ExternalToken{}, id).Error
 }
 
-// TouchUsed 记录最近使用时间（成功校验后的非阻塞更新）。
+// TouchUsed records the last-used time (a non-blocking update after successful verification).
 func (m *ExternalTokenModel) TouchUsed(ctx context.Context, id uint, at time.Time) error {
 	return m.db.WithContext(ctx).Model(&ExternalToken{}).Where("id = ?", id).Update("last_used_at", at).Error
 }
 
-// ExternalTokenScope 解析 scope JSON 中的 categories 列表（null 或解析失败视为全量）。
+// ExternalTokenScope parses the categories list from the scope JSON (null or parse failure is treated as full scope).
 func (t *ExternalToken) ScopeCategories() []string {
 	if len(t.Scope) == 0 {
 		return nil
@@ -95,8 +95,8 @@ func (t *ExternalToken) ScopeCategories() []string {
 	return sc.Categories
 }
 
-// parseAllowlist 解析 game/env 允许面列：空字节、空数组、坏 JSON 一律视为
-// 「不限」（nil，调用方按全量处理）。返回 nil 表示未限制。
+// parseAllowlist parses the game/env allowlist columns: empty bytes, empty array, and bad JSON
+// are all treated as unrestricted (nil, callers handle as full scope). A nil return means unrestricted.
 func parseAllowlist(raw JSON) []string {
 	if len(raw) == 0 {
 		return nil
@@ -111,8 +111,8 @@ func parseAllowlist(raw JSON) []string {
 	return out
 }
 
-// ScopeGameIDs 解析 game 允许面（AUD-036）：null/空=不限（nil）；nil 接收者
-// 亦返回 nil（ListIncidents 允许 nil token 触发 DB 错误路径的既有契约）。
+// ScopeGameIDs parses the game allowlist (AUD-036): null/empty = unrestricted (nil); a nil receiver
+// also returns nil (the existing contract where ListIncidents allows a nil token to trigger the DB error path).
 func (t *ExternalToken) ScopeGameIDs() []string {
 	if t == nil {
 		return nil
@@ -120,8 +120,8 @@ func (t *ExternalToken) ScopeGameIDs() []string {
 	return parseAllowlist(t.GameAllowlist)
 }
 
-// ScopeEnvs 解析 env 允许面（AUD-036）：null/空=不限（nil）；nil 接收者
-// 亦返回 nil（同 ScopeGameIDs）。
+// ScopeEnvs parses the env allowlist (AUD-036): null/empty = unrestricted (nil); a nil
+// receiver also returns nil (same as ScopeGameIDs).
 func (t *ExternalToken) ScopeEnvs() []string {
 	if t == nil {
 		return nil

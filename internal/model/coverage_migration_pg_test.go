@@ -1,9 +1,8 @@
-// 覆盖目标：migration.go 的 postgres 自愈循环分支（AutoMigrate / migrateModels）、
-// tryFixPostgresMissingConstraint 的改名成功路径、tryRenamePostgresDefaultUniqueConstraint
-// 的 RENAME 执行路径、postgresHasConstraint 的成功返回、columnIsInteger 的 postgres
-// 探测成功分支、dropLegacyPageUniqueIndexes 的 postgres DropIndex 失败分支，以及
-// AutoMigrate 主循环内 migrateFunctionOpenAPIColumns / MigrateTermDictionaryDisplay
-// 的错误出口。
+// Coverage targets: postgres self-healing loop branches in migration.go (AutoMigrate / migrateModels),
+// tryFixPostgresMissingConstraint's rename-success path, tryRenamePostgresDefaultUniqueConstraint's
+// RENAME execution path, postgresHasConstraint's successful return, columnIsInteger's postgres
+// probe success branch, dropLegacyPageUniqueIndexes' postgres DropIndex failure branch, and the error
+// exits of migrateFunctionOpenAPIColumns / MigrateTermDictionaryDisplay in the AutoMigrate main loop.
 package model
 
 import (
@@ -19,12 +18,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// scriptPostgresMigrator 包装真实 sqlite migrator：AutoMigrate / DropIndex
-// 可脚本化返回指定结果，其余方法保持原行为。
+// scriptPostgresMigrator wraps a real sqlite migrator: AutoMigrate / DropIndex can be scripted to
+// return specified results; other methods keep their original behavior.
 type scriptPostgresMigrator struct {
 	gorm.Migrator
-	// autoMigrateScript 非 nil 时启用脚本：每次调用弹出一项；
-	// 项为非 nil error 时返回之，脚本耗尽或项为 nil 时返回假成功。
+	// The script is active when autoMigrateScript is non-nil: each call pops one item;
+	// a non-nil error is returned, and a false success when the script runs out or the item is nil.
 	autoMigrateScript []error
 	dropIndexErr      error
 }
@@ -57,8 +56,8 @@ func (d *scriptPostgresDialector) Name() string { return "postgres" }
 
 func (d *scriptPostgresDialector) Migrator(db *gorm.DB) gorm.Migrator { return d.mig }
 
-// asScriptedPostgres 把 sqlite db 的方言名换成 postgres 并接管 AutoMigrate /
-// DropIndex，用于驱动自愈重试循环的各分支。
+// asScriptedPostgres renames the sqlite db's dialect to postgres and takes over AutoMigrate / DropIndex,
+// driving the branches of the self-healing retry loop.
 func asScriptedPostgres(t *testing.T, db *gorm.DB, script []error, dropIndexErr error) *gorm.DB {
 	t.Helper()
 	mig := &scriptPostgresMigrator{
@@ -74,8 +73,8 @@ func pgConstraintMissingErr() error {
 	return fmt.Errorf(`ERROR: constraint "uni_functions_function_id" of relation "functions" does not exist`)
 }
 
-// swapConnPool 把 gorm 连接池替换为 sqlmock 的 *sql.DB，使原生 SQL
-// （pg_constraint 探测等）打到 mock 上。
+// swapConnPool replaces gorm's connection pool with sqlmock's *sql.DB so raw SQL (the pg_constraint
+// probe, etc.) hits the mock.
 func swapConnPool(db *gorm.DB, sqlDB *sql.DB) {
 	db.ConnPool = sqlDB
 	if db.Statement != nil {
@@ -83,14 +82,14 @@ func swapConnPool(db *gorm.DB, sqlDB *sql.DB) {
 	}
 }
 
-// migrateModels：第一次失败命中 uni_ 约束缺失（可自愈）→ continue，
-// 第二次成功 → return nil。
+// migrateModels: first failure hits missing uni_ constraint (self-healable) -> continue,
+// second succeeds -> return nil.
 func TestMigrateModelsScriptedPostgresLoopRecovers(t *testing.T) {
 	db := asScriptedPostgres(t, newMigrationTestDB(t), []error{pgConstraintMissingErr()}, nil)
 	require.NoError(t, migrateModels(db, MetaModels()))
 }
 
-// migrateModels：不可自愈错误直接返回。
+// migrateModels: an unfixable error returns directly.
 func TestMigrateModelsScriptedPostgresLoopUnfixable(t *testing.T) {
 	db := asScriptedPostgres(t, newMigrationTestDB(t), []error{errors.New("disk exploded")}, nil)
 	err := migrateModels(db, MetaModels())
@@ -98,7 +97,7 @@ func TestMigrateModelsScriptedPostgresLoopUnfixable(t *testing.T) {
 	assert.EqualError(t, err, "disk exploded")
 }
 
-// migrateModels：连续 5 次可自愈失败耗尽预算，返回 lastErr。
+// migrateModels: 5 consecutive self-healable failures exhaust the budget, returning lastErr.
 func TestMigrateModelsScriptedPostgresLoopExhausted(t *testing.T) {
 	script := make([]error, 5)
 	for i := range script {
@@ -110,13 +109,13 @@ func TestMigrateModelsScriptedPostgresLoopExhausted(t *testing.T) {
 	assert.Contains(t, err.Error(), "uni_functions_function_id")
 }
 
-// AutoMigrate：postgres 主循环第一次可自愈失败 → continue，第二次成功走完全链。
+// AutoMigrate: first self-healable failure in the postgres main loop -> continue, second success walks full chain.
 func TestAutoMigrateScriptedPostgresLoopRecovers(t *testing.T) {
 	db := asScriptedPostgres(t, newMigrationTestDB(t), []error{pgConstraintMissingErr()}, nil)
 	require.NoError(t, AutoMigrate(db))
 }
 
-// AutoMigrate：postgres 主循环遇不可自愈错误立即返回。
+// AutoMigrate: the postgres main loop returns immediately on an unfixable error.
 func TestAutoMigrateScriptedPostgresLoopUnfixable(t *testing.T) {
 	db := asScriptedPostgres(t, newMigrationTestDB(t), []error{errors.New("fatal")}, nil)
 	err := AutoMigrate(db)
@@ -124,7 +123,7 @@ func TestAutoMigrateScriptedPostgresLoopUnfixable(t *testing.T) {
 	assert.EqualError(t, err, "fatal")
 }
 
-// AutoMigrate：postgres 主循环 5 次可自愈失败耗尽预算后返回 lastErr。
+// AutoMigrate: the postgres main loop returns lastErr after 5 self-healable failures exhaust the budget.
 func TestAutoMigrateScriptedPostgresLoopExhausted(t *testing.T) {
 	script := make([]error, 5)
 	for i := range script {
@@ -136,11 +135,11 @@ func TestAutoMigrateScriptedPostgresLoopExhausted(t *testing.T) {
 	assert.Contains(t, err.Error(), "uni_functions_function_id")
 }
 
-// 设计债回归（AutoMigrate 兜底重试不可达已删除）：循环耗尽必然
-// lastErr 非 nil，直接返回 lastErr，不得再执行循环外的第 6 次
-// autoMigrateAllModels 兜底重试。脚本预置 6 项可自愈错误：前 5 项
-// 供循环耗尽，第 6 项是哨兵——若兜底重试仍存在会被消费，断言其
-// 必须残留。
+// Design-debt regression (unreachable AutoMigrate fallback retry removed): loop exhaustion always leaves lastErr
+// non-nil; return it directly without a 6th autoMigrateAllModels fallback retry outside the loop. The script
+// presets 6 self-healable errors: the first 5 feed the loop exhaustion, the 6th is a sentinel — if the fallback
+// retry still existed it would be consumed; the assertion verifies it
+// must remain.
 func TestAutoMigrateScriptedPostgresLoopExhaustedSkipsFallbackRetry(t *testing.T) {
 	script := make([]error, 6)
 	for i := range script {
@@ -157,8 +156,8 @@ func TestAutoMigrateScriptedPostgresLoopExhaustedSkipsFallbackRetry(t *testing.T
 		"循环耗尽后必须直接返回 lastErr，禁止第 6 次 AutoMigrate 兜底重试")
 }
 
-// AutoMigrate：enum 列类型置换失败（UNIQUE 列不可 DROP）在进入 postgres
-// 主循环之前就返回。
+// AutoMigrate: an enum column-type swap failure (a UNIQUE column can't be DROPPED) returns before entering the
+// postgres main loop.
 func TestAutoMigrateEnumSwapFailurePropagatesEarly(t *testing.T) {
 	db := newMigrationTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY, status TEXT UNIQUE)`).Error)
@@ -167,8 +166,8 @@ func TestAutoMigrateEnumSwapFailurePropagatesEarly(t *testing.T) {
 	assert.Contains(t, err.Error(), "drop legacy column messages.status")
 }
 
-// AutoMigrate：postgres 主循环成功后 migrateFunctionOpenAPIColumns 报错
-// （生成列不可回填）。
+// AutoMigrate: after the postgres main loop succeeds, migrateFunctionOpenAPIColumns errors
+// (generated columns cannot be backfilled).
 func TestAutoMigrateScriptedPostgresOpenAPIColumnsError(t *testing.T) {
 	db := asScriptedPostgres(t, newMigrationTestDB(t), []error{}, nil)
 	require.NoError(t, db.Exec(`
@@ -182,8 +181,8 @@ func TestAutoMigrateScriptedPostgresOpenAPIColumnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "backfill open_api_spec")
 }
 
-// AutoMigrate：postgres 主循环成功后 MigrateTermDictionaryDisplay 报错
-// （旧列存在但缺少 id 列导致扫描失败）。
+// AutoMigrate: after the postgres main loop succeeds, MigrateTermDictionaryDisplay errors
+// (an old column exists but the missing id column causes a scan failure).
 func TestAutoMigrateScriptedPostgresTermDictionaryError(t *testing.T) {
 	db := asScriptedPostgres(t, newMigrationTestDB(t), []error{}, nil)
 	require.NoError(t, db.Exec(`CREATE TABLE term_dictionary (display_zh TEXT, display_en TEXT)`).Error)
@@ -192,7 +191,7 @@ func TestAutoMigrateScriptedPostgresTermDictionaryError(t *testing.T) {
 	assert.Contains(t, err.Error(), "scan legacy term_dictionary rows")
 }
 
-// dropLegacyPageUniqueIndexes：postgres 分支 DropIndex 失败被包装返回。
+// dropLegacyPageUniqueIndexes: postgres DropIndex failure is wrapped and returned.
 func TestDropLegacyPageUniqueIndexesScriptedDropIndexError(t *testing.T) {
 	db := newMigrationTestDB(t)
 	require.NoError(t, db.AutoMigrate(&PageSpec{}))
@@ -205,8 +204,8 @@ func TestDropLegacyPageUniqueIndexesScriptedDropIndexError(t *testing.T) {
 	assert.Contains(t, err.Error(), "drop legacy page index uni_page_specs_page_key")
 }
 
-// tryRenamePostgresDefaultUniqueConstraint：legacy <table>_<col>_key 存在且
-// 期望的 uni_<table>_<col> 不存在 → 执行 RENAME 并返回 true。
+// tryRenamePostgresDefaultUniqueConstraint: legacy <table>_<col>_key exists and expected
+// uni_<table>_<col> doesn't -> perform RENAME and return true.
 func TestTryRenamePostgresLegacyKeySuccess(t *testing.T) {
 	db := newMigrationTestDB(t)
 	db.Dialector = &fakePostgresDialectorV9{Dialector: db.Dialector}
@@ -227,7 +226,7 @@ func TestTryRenamePostgresLegacyKeySuccess(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// tryFixPostgresMissingConstraint：改名路径成功 → 直接返回 true。
+// tryFixPostgresMissingConstraint: rename path succeeds -> return true directly.
 func TestTryFixPostgresMissingConstraintRenameSucceeds(t *testing.T) {
 	db := newMigrationTestDB(t)
 	db.Dialector = &fakePostgresDialectorV9{Dialector: db.Dialector}
@@ -248,7 +247,7 @@ func TestTryFixPostgresMissingConstraintRenameSucceeds(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// postgresHasConstraint：查询成功且存在 / 不存在两种返回。
+// postgresHasConstraint: query succeeds with both exists / not-exists outcomes.
 func TestPostgresHasConstraintQuerySucceeds(t *testing.T) {
 	sqlDB, mock, err := sqlmock.New()
 	require.NoError(t, err)
@@ -265,7 +264,7 @@ func TestPostgresHasConstraintQuerySucceeds(t *testing.T) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// columnIsInteger：postgres 探测成功——integer 家族返回 true，其余 false。
+// columnIsInteger: postgres probe succeeds — integer family returns true, others false.
 func TestColumnIsIntegerPostgresProbeSucceeds(t *testing.T) {
 	db := newMigrationTestDB(t)
 	db.Dialector = &fakePostgresDialectorV9{Dialector: db.Dialector}

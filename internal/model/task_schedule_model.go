@@ -11,24 +11,24 @@ import (
 	"gorm.io/gorm"
 )
 
-// ScheduleScopeResolver 按 (gameID, env) 解析 per-game 数据库的 ctx 覆盖
-// （与 tasks.ScopeResolver 同型：消费方定义窄接口，由 svc/cmd 侧把
-// router 适配注入，model 不 import internal/db/router）。AUD-087：task_runs
-// 是 game 模型（model.GameModels）——multiGame 模式下 live 在 schedule
-// 所属作用域的 game 库，meta 库没有该表，终态回查必须按作用域路由。
+// ScheduleScopeResolver resolves the per-game DB ctx override by (gameID, env)
+// (same shape as tasks.ScopeResolver: consumer defines narrow interface, svc/cmd side injects the
+// router adapter; model does not import internal/db/router). AUD-087: task_runs
+// is a game model (model.GameModels) — in multiGame mode it lives in the game DB of the schedule's
+// scope; the meta DB has no such table, so terminal-status lookups must route by scope.
 type ScheduleScopeResolver interface {
-	// ScopeContext 返回携带该作用域 per-game DB 覆盖的 ctx（dbctx 约定）。
-	// 解析失败必须以 error 透传：终态回查的「查库失败」要与「记录不存在 /
-	// 未终态」可区分——静默回退 meta 连接会复活 AUD-087 缺陷（multiGame 下
-	// 恒判「无记录」，失败计数永不推进/清零）。
+	// ScopeContext returns the ctx with that scope's per-game DB override (dbctx convention).
+	// Resolution failure must propagate as an error: terminal-lookup "DB query failed" must be separable from
+	// "record missing / not terminal" — silently falling back to meta would revive the AUD-087 flaw (under
+	// multiGame it always judges "no record", and the failure count never advances/resets).
 	ScopeContext(ctx context.Context, gameID, env string) (context.Context, error)
 }
 
-// TaskScheduleModel 提供 cron 调度定义的 CRUD 与到期扫描。
+// TaskScheduleModel provides CRUD and due scanning for cron schedule definitions.
 type TaskScheduleModel struct {
 	db *gorm.DB
-	// scopes 按 schedule 作用域解析 game 库（multiGame 由 svc 注入；
-	// nil = 单库模式，task_runs 与调度定义同库，无需路由）。
+	// scopes resolves the game DB by schedule scope (multiGame injected by svc;
+	// nil = single-DB mode, task_runs shares the schedule definition's DB, no routing needed).
 	scopes ScheduleScopeResolver
 }
 
@@ -36,15 +36,15 @@ func NewTaskScheduleModel(db *gorm.DB) *TaskScheduleModel {
 	return &TaskScheduleModel{db: db}
 }
 
-// SetScopeResolver 注入作用域解析（multiGame 模式在 svc 布线 Router 适配）。
-// nil 清除 = 单库模式行为。
+// SetScopeResolver injects scope resolution (multiGame mode wires the Router adapter in svc).
+// nil clears it = single-DB mode behavior.
 func (m *TaskScheduleModel) SetScopeResolver(r ScheduleScopeResolver) {
 	m.scopes = r
 }
 
-// runStatusDB 解析终态回查的目标连接：有作用域（gameID 非空）且已注入
-// 解析器时路由 game 库，否则回退模型自身连接。单库模式（无解析器）两者
-// 本是同一库，行为不变。
+// runStatusDB resolves the target connection for terminal lookup: with a scope (gameID non-empty) and an
+// injected resolver it routes to the game DB, otherwise it falls back to the model's own connection. Single-DB mode
+// (no resolver) has both as the same DB, so behavior is unchanged.
 func (m *TaskScheduleModel) runStatusDB(ctx context.Context, gameID, env string) (*gorm.DB, error) {
 	if m.scopes == nil || gameID == "" {
 		return m.db, nil
@@ -56,7 +56,7 @@ func (m *TaskScheduleModel) runStatusDB(ctx context.Context, gameID, env string)
 	return dbctx.Resolve(scoped, m.db), nil
 }
 
-// ValidateScheduleInput 校验并归一化创建/更新输入。
+// ValidateScheduleInput validates and normalizes create/update input.
 func ValidateScheduleInput(name, cronExpr, gameID, env, functionID string) error {
 	if strings.TrimSpace(name) == "" {
 		return errors.New("名称不能为空")
@@ -83,16 +83,16 @@ type CreateScheduleInput struct {
 	Metadata   JSON
 	MaxFailed  int
 	Actor      string
-	// Kind 触发形态（ScheduleKindFunction/ScheduleKindIncidentReport）；
-	// 空 = function（默认派发链）。
+	// Kind is the trigger shape (ScheduleKindFunction/ScheduleKindIncidentReport);
+	// empty = function (default dispatch chain).
 	Kind string
-	// FirstNext 首次触发时间（AUD-088）。Create 恒产出 active 行，而 ListDue
-	// 只扫 next_triggered_at IS NOT NULL——首触时间为 NULL 的 active 行是
-	// 永不触发的死行。该值由调用方按 cron 预计算（model 不 import scheduler，
-	// 防环，先例：SeedIncidentReportSchedules 的 nextAfter 回调），并与行同
-	// 一次 INSERT 落库：拆成 insert+update 会在 update 失败时留下死行且接口
-	// 仍报成功。nil = 旧形态（行落库后首触时间为 NULL，由调用方自行回填；
-	// 存量死行用 RepairMissingNextTrigger 盘点收敛）。
+	// FirstNext is the first trigger time (AUD-088). Create always produces an active row, but ListDue
+	// only scans next_triggered_at IS NOT NULL — an active row with NULL first-trigger time is a
+	// dead row that never fires. The caller precomputes by cron (model does not import scheduler,
+	// to avoid cycles; precedent: SeedIncidentReportSchedules' nextAfter callback) and persists it in the
+	// same INSERT as the row: insert+update would leave a dead row if the update failed while
+	// still reporting success. nil = legacy shape (first-trigger time NULL after row insertion; caller backfills;
+	// existing dead rows reconciled by RepairMissingNextTrigger).
 	FirstNext *time.Time
 }
 
@@ -116,7 +116,7 @@ func (m *TaskScheduleModel) Create(ctx context.Context, in CreateScheduleInput) 
 		Kind:          kind,
 		MaxFailedRuns: in.MaxFailed,
 		Actor:         in.Actor,
-		// AUD-088：首触时间与行同一次 INSERT 落库，create 不再依赖后续 update。
+		// AUD-088: the first trigger time lands in the same INSERT as the row; create no longer depends on a later update.
 		NextTriggeredAt: in.FirstNext,
 	}
 	if s.MaxFailedRuns <= 0 {
@@ -167,12 +167,12 @@ func (m *TaskScheduleModel) List(ctx context.Context, opts ListSchedulesOptions)
 	return out, total, err
 }
 
-// UpdateSchedule 更新字段（调度器与 API 共用）。
+// UpdateSchedule updates fields (shared by scheduler and API).
 func (m *TaskScheduleModel) UpdateSchedule(ctx context.Context, id uint, updates map[string]interface{}) error {
 	return m.db.WithContext(ctx).Model(&TaskSchedule{}).Where("id = ?", id).Updates(updates).Error
 }
 
-// SetStatus 切换状态；从 dead_letter 恢复时清零失败计数并重算下次触发。
+// SetStatus switches status; recovering from dead_letter clears the failure count and recomputes next trigger.
 func (m *TaskScheduleModel) SetStatus(ctx context.Context, id uint, status string) error {
 	updates := map[string]interface{}{"status": status}
 	if status == ScheduleStatusActive {
@@ -181,16 +181,16 @@ func (m *TaskScheduleModel) SetStatus(ctx context.Context, id uint, status strin
 	return m.UpdateSchedule(ctx, id, updates)
 }
 
-// Delete 软删除。
+// Delete soft-deletes.
 func (m *TaskScheduleModel) Delete(ctx context.Context, id uint) error {
 	return m.db.WithContext(ctx).Delete(&TaskSchedule{}, id).Error
 }
 
-// ListDue 返回到期的 active 计划（调度循环扫描条件）。next_triggered_at
-// IS NOT NULL 是扫描条件的一部分：active 且首触时间为 NULL 的行扫不出来
-// （AUD-088）。该形态自创建起即被 Create 的 FirstNext 阻断；存量死行由
-// RepairMissingNextTrigger 盘点收敛——这里不得放宽成 IS NULL 也触发，否则
-// 一次性收敛会把积压死行集中派发。
+// ListDue returns due active schedules (scheduler loop scan condition). next_triggered_at
+// IS NOT NULL is part of the scan condition: active rows with NULL first-trigger time can't be found
+// (AUD-088). Create's FirstNext blocks this shape from creation; existing dead rows are converged by
+// RepairMissingNextTrigger — do not relax to IS NULL here, or a one-shot convergence would
+// dispatch the backlog of dead rows all at once.
 func (m *TaskScheduleModel) ListDue(ctx context.Context, now time.Time, limit int) ([]TaskSchedule, error) {
 	var out []TaskSchedule
 	q := m.db.WithContext(ctx).
@@ -202,23 +202,23 @@ func (m *TaskScheduleModel) ListDue(ctx context.Context, now time.Time, limit in
 	return out, err
 }
 
-// RepairMissingNextTriggerResult 是存量死行（active 且 next_triggered_at 为
-// NULL——ListDue 扫不出来，永不触发）的盘点结果。
+// RepairMissingNextTriggerResult is the reconciliation result for existing dead rows (active with
+// next_triggered_at NULL — ListDue can't find them, they never fire).
 type RepairMissingNextTriggerResult struct {
-	// Repaired 已回填首次触发时间的行。
+	// Repaired: rows whose first trigger time was backfilled.
 	Repaired []TaskSchedule
-	// Unrepairable 无法回填的行（cron 非法或回调放弃），保持原样待人工处置。
+	// Unrepairable: rows that cannot be backfilled (invalid cron or callback gave up), left as-is for manual handling.
 	Unrepairable []TaskSchedule
 }
 
-// RepairMissingNextTrigger 盘点并收敛存量死行：active 且 next_triggered_at
-// 为 NULL 的行 ListDue 永远扫不出（AUD-088）。逐行经 nextAfter 按 cron 重算
-// 首触时间后回填；回填 UPDATE 带 status=active AND next_triggered_at IS NULL
-// 再校验（窗口内被并发暂停/回填的行 RowsAffected=0，按竞争丢弃不算 repaired）。
-// paused（暂停态清空首触时间是设计行为）与 dead_letter（恢复走 SetStatus 重算）
-// 不在扫描范围。nextAfter 由调用方注入（svc 侧经 scheduler.ParseCron 实现——
-// model 不 import scheduler，防环，先例 SeedIncidentReportSchedules）。
-// 幂等：收敛完成后再次调用两个清单均为空（除仍非法的 cron 行）。
+// RepairMissingNextTrigger reconciles and converges existing dead rows: active rows with next_triggered_at
+// NULL are never found by ListDue (AUD-088). Per row, nextAfter recomputes the first trigger time by cron
+// before backfilling; the backfill UPDATE carries status=active AND next_triggered_at IS NULL
+// and revalidates (rows concurrently paused/backfilled in the window get RowsAffected=0, dropped as races, not repaired).
+// paused (clearing first trigger time when paused is by design) and dead_letter (recovery goes through
+// SetStatus recompute) are out of scan scope. nextAfter is injected by the caller (svc side implements via
+// scheduler.ParseCron — model does not import scheduler, avoiding cycles; precedent SeedIncidentReportSchedules).
+// Idempotent: after convergence, a second call yields both lists empty (except cron rows still invalid).
 func (m *TaskScheduleModel) RepairMissingNextTrigger(ctx context.Context, nextAfter func(cronExpr string) (time.Time, bool)) (*RepairMissingNextTriggerResult, error) {
 	var dead []TaskSchedule
 	if err := m.db.WithContext(ctx).
@@ -246,7 +246,7 @@ func (m *TaskScheduleModel) RepairMissingNextTrigger(ctx context.Context, nextAf
 			return res, tx.Error
 		}
 		if tx.RowsAffected == 0 {
-			continue // 竞争：并发已暂停或已被他实例回填
+			continue // Race: concurrently paused or already backfilled by another instance
 		}
 		row.NextTriggeredAt = &next
 		res.Repaired = append(res.Repaired, row)
@@ -254,7 +254,7 @@ func (m *TaskScheduleModel) RepairMissingNextTrigger(ctx context.Context, nextAf
 	return res, nil
 }
 
-// HasRunLog 判断触发槽是否已记录。
+// HasRunLog reports whether a trigger slot has been recorded.
 func (m *TaskScheduleModel) HasRunLog(ctx context.Context, scheduleID uint, slot time.Time) (bool, error) {
 	var count int64
 	err := m.db.WithContext(ctx).Model(&TaskScheduleRunLog{}).
@@ -263,7 +263,7 @@ func (m *TaskScheduleModel) HasRunLog(ctx context.Context, scheduleID uint, slot
 	return count > 0, err
 }
 
-// CreateRunLog 写触发记录。schedule_id+slot 唯一索引冲突时返回 false。
+// CreateRunLog writes a trigger record. Returns false on schedule_id+slot unique-index conflict.
 func (m *TaskScheduleModel) CreateRunLog(ctx context.Context, log *TaskScheduleRunLog) (bool, error) {
 	err := m.db.WithContext(ctx).Create(log).Error
 	if err != nil {
@@ -275,8 +275,8 @@ func (m *TaskScheduleModel) CreateRunLog(ctx context.Context, log *TaskScheduleR
 	return true, nil
 }
 
-// GetRunLog 取指定槽位的触发记录。返回 (nil, nil) 表示不存在。
-// ARCH-023 领取租约判定需要读既有领取的 CreatedAt 与 Status。
+// GetRunLog gets the trigger record for a slot. Returns (nil, nil) when absent.
+// The ARCH-023 lease-claim decision needs the existing claim's CreatedAt and Status.
 func (m *TaskScheduleModel) GetRunLog(ctx context.Context, scheduleID uint, slot time.Time) (*TaskScheduleRunLog, error) {
 	var log TaskScheduleRunLog
 	err := m.db.WithContext(ctx).
@@ -291,13 +291,13 @@ func (m *TaskScheduleModel) GetRunLog(ctx context.Context, scheduleID uint, slot
 	return &log, nil
 }
 
-// UpdateRunLog 回填领取槽位后的派发结果（ARCH-023 先领取再派发：领取行
-// 先占住唯一索引，派发完成后把 status/task_run_id/message 落为终值）。
+// UpdateRunLog fills in the dispatch result after a claim (ARCH-023 claim-then-dispatch: the claim row
+// first occupies the unique index; after dispatch completes, status/task_run_id/message are written as terminal).
 //
-// WHERE 带 status=claimed 再校验（R30-05）：领取→回填窗口内另一实例可能
-// 已完成派发并回写 dispatched（或本槽已终态），若只按 schedule_id+slot 更新
-// 会把真实终值覆写成 indeterminate。仅当行仍为 claimed 时才回填，否则 no-op
-// 保留已落终值。
+// The WHERE revalidates status=claimed (R30-05): in the claim->backfill window another instance may have
+// finished dispatch and written dispatched (or the slot is already terminal); updating by only schedule_id+slot
+// would overwrite the real terminal value with indeterminate. Backfill only while still claimed; otherwise no-op
+// keeping the written terminal value.
 func (m *TaskScheduleModel) UpdateRunLog(ctx context.Context, scheduleID uint, slot time.Time, taskRunID, status, message string) error {
 	return m.db.WithContext(ctx).Model(&TaskScheduleRunLog{}).
 		Where("schedule_id = ? AND slot = ? AND status = ?", scheduleID, slot, RunLogClaimed).
@@ -308,12 +308,12 @@ func (m *TaskScheduleModel) UpdateRunLog(ctx context.Context, scheduleID uint, s
 		}).Error
 }
 
-// ListStaleClaimsAfter 返回 created_at < before、status=claimed 且
-// id > cursor 的领取记录（ARCH-023 R30-04 跨槽崩溃恢复）。领取者崩溃后
-// 遗留的旧槽位不在当前触发槽，triggerSchedule 的 resolveStaleClaim 只读
-// 当前槽，无法看到——由调度循环的统一扫描按租约窗口列出，再解析为
-// indeterminate。cursor 分页锚点用主键 id 而非 created_at：created_at 非
-// 唯一，同时间戳多行 + 「>= cursor」会反复取同页；按 id ASC 保证全量收敛。
+// ListStaleClaimsAfter returns claims with created_at < before, status=claimed and
+// id > cursor (ARCH-023 R30-04 cross-slot crash recovery). After a claimant crashes, the stale slot isn't the
+// current trigger slot; triggerSchedule's resolveStaleClaim reads only the
+// current slot and cannot see it — the scheduler loop's unified scan lists by lease window, then resolves it to
+// indeterminate. The cursor pagination anchor is the primary key id, not created_at: created_at isn't
+// unique, and multiple rows with the same timestamp + ">= cursor" refetch the same page; id ASC ensures convergence.
 func (m *TaskScheduleModel) ListStaleClaimsAfter(ctx context.Context, before time.Time, cursor uint, limit int) ([]TaskScheduleRunLog, error) {
 	var out []TaskScheduleRunLog
 	q := m.db.WithContext(ctx).
@@ -339,11 +339,11 @@ func isDuplicateKeyError(err error) bool {
 		strings.Contains(msg, "duplicate key")
 }
 
-// LastRunStatus 返回 TaskRun 终态；未终态或不存在返回 ""。AUD-087：查询按
-// schedule 所属 (gameID, env) 路由——task_runs 在 game 库（model.GameModels），
-// multiGame 模式下 meta 库没有该表，按自身（meta）连接查会恒判「不存在」。
-// 三种结果可区分：记录不存在与未终态均返回 ("", nil)（计数保持不动的中性
-// 语义），作用域解析失败与查库错误返回 error，调用方不得吞掉。
+// LastRunStatus returns the TaskRun terminal status; returns "" when not terminal or missing. AUD-087: query routes by
+// the schedule's (gameID, env) — task_runs is in the game DB (model.GameModels), the meta DB has no
+// such table under multiGame; querying via the model's own (meta) connection always reports "missing".
+// Three outcomes are distinguishable: missing record and not-terminal both return ("", nil) (neutral
+// count-unchanged semantics); scope-resolution failure and DB query errors return error; callers must not swallow it.
 func (m *TaskScheduleModel) LastRunStatus(ctx context.Context, gameID, env, taskRunID string) (string, error) {
 	if taskRunID == "" {
 		return "", nil
@@ -368,7 +368,7 @@ func (m *TaskScheduleModel) LastRunStatus(ctx context.Context, gameID, env, task
 	}
 }
 
-// ListRunLogs 分页列出触发历史。
+// ListRunLogs lists trigger history with pagination.
 func (m *TaskScheduleModel) ListRunLogs(ctx context.Context, scheduleID uint, page, pageSize int) ([]TaskScheduleRunLog, int64, error) {
 	q := m.db.WithContext(ctx).Model(&TaskScheduleRunLog{}).Where("schedule_id = ?", scheduleID)
 	var total int64

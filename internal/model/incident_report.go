@@ -9,24 +9,24 @@ import (
 	"gorm.io/gorm"
 )
 
-// IncidentReport 周期报表快照（docs/design/incident-reports.md §2.4）：报告
-// 生成器 server-local 执行后落库的完整 payload，PushStatus 记录按类别的
-// 分发结果。meta DB 存储（报表跨 game 聚合，与 incidents 同库）。
+// IncidentReport is a periodic report snapshot (docs/design/incident-reports.md §2.4): the complete payload
+// persisted after the server-local report generator runs; PushStatus records per-category
+// distribution results. Stored in the meta DB (reports aggregate across games, same DB as incidents).
 type IncidentReport struct {
 	gorm.Model
-	// PeriodType+PeriodStart 联合唯一：同档同期只留一行，重复触发生成即覆盖语义
-	// 由调度幂等（run-log slot）保证，这里兜底防并发双写。
+	// PeriodType+PeriodStart jointly unique: only one row per tier and period; the overwrite semantics on repeated generation
+	// are guaranteed by scheduler idempotency (run-log slot), with this constraint as a backstop against concurrent double writes.
 	PeriodType  string `gorm:"size:16;uniqueIndex:uidx_incident_reports_period,priority:1"` // week|month|quarter|year
 	PeriodStart string `gorm:"size:16;uniqueIndex:uidx_incident_reports_period,priority:2"` // 2026-W41 | 2026-10 | 2026-Q4 | 2026
 	ReportKind  string `gorm:"size:16"`                                                     // summary|responsibility|leaderboard|trend
-	Payload     JSON   `gorm:"type:json"`                                                   // 完整报表 payload（§5 指标+对比+矩阵）
+	Payload     JSON   `gorm:"type:json"`                                                   // complete report payload (§5 metrics + comparison + matrix)
 	GeneratedAt time.Time
 	PushStatus  JSON `gorm:"type:json"` // [{slug,leader,channel,pushedAt,eventId,ok,error}]
 }
 
 func (IncidentReport) TableName() string { return "incident_reports" }
 
-// 报表档位与形态常量（与 web 端 PeriodType 口径一致）。
+// Report tier and kind constants (consistent with web-side PeriodType semantics).
 const (
 	ReportPeriodWeek    = "week"
 	ReportPeriodMonth   = "month"
@@ -39,19 +39,19 @@ const (
 	ReportKindTrend          = "trend"
 )
 
-// ExternalToken 对外 REST API 调用令牌（§9）：sha256 哈希存库、明文只在
-// 创建响应返回一次；scope 限可见面（categories 为空 = 全量），GET 过滤与
-// webhook 事件推送共用同一收窄口径。GameAllowlist/EnvAllowlist 是 AUD-036
-// 加的 game/env 允许面：null/空数组 = 不限（与 categories 空=全量同口径）；
-// 非空时签发（写）与查询（读）都强制落在允许面内。
+// ExternalToken is a token for external REST API calls (§9): the sha256 hash is stored, and the plaintext is
+// returned only once in the creation response; scope limits the visible surface (empty categories = all), with GET filtering and
+// webhook event pushes sharing the same narrowing semantics. GameAllowlist/EnvAllowlist are the game/env allowlists added by AUD-036:
+// null/empty array = unrestricted (same semantics as empty categories = all);
+// when non-empty, both issuance (write) and queries (read) are forced within the allowlist.
 type ExternalToken struct {
 	gorm.Model
-	Name string `gorm:"size:64;not null;uniqueIndex"` // 调用方标识（审计/限流维度）
-	// TokenHash sha256(token) 十六进制（64 字符定长），uniqueIndex 支持按哈希反查校验。
+	Name string `gorm:"size:64;not null;uniqueIndex"` // caller identifier (audit/rate-limit dimension)
+	// TokenHash is sha256(token) in hex (fixed 64 chars); uniqueIndex supports hash lookup verification.
 	TokenHash     string `gorm:"size:64;not null;uniqueIndex"`
-	Scope         JSON   `gorm:"type:json"` // {categories:[slug...]}；null=全量
-	GameAllowlist JSON   `gorm:"type:json"` // ["game-a","game-b"]；null/空=全量
-	EnvAllowlist  JSON   `gorm:"type:json"` // ["prod","staging"]；null/空=全量
+	Scope         JSON   `gorm:"type:json"` // {categories:[slug...]}; null=all
+	GameAllowlist JSON   `gorm:"type:json"` // ["game-a","game-b"]; null/empty=all
+	EnvAllowlist  JSON   `gorm:"type:json"` // ["prod","staging"]; null/empty=all
 	Enabled       bool   `gorm:"default:true"`
 	LastUsedAt    *time.Time
 	CreatedBy     string `gorm:"size:64"`
@@ -59,20 +59,20 @@ type ExternalToken struct {
 
 func (ExternalToken) TableName() string { return "external_tokens" }
 
-// 播种的报表调度（docs/design/incident-reports.md §6）：周报每周一 09:00、
-// 月报每月 1 日 09:00；GameID/Env="*" 表示跨作用域；FunctionID 固定
-// "incident-report"（Kind=incident_report 时调度器不进函数派发链）。
+// Seeded report schedules (docs/design/incident-reports.md §6): weekly report every Monday 09:00,
+// monthly report on the 1st of each month at 09:00; GameID/Env="*" means cross-scope; FunctionID is fixed to
+// "incident-report" (when Kind=incident_report the scheduler does not enter the function dispatch chain).
 const (
 	ScheduleNameIncidentWeek  = "incident-report-week"
 	ScheduleNameIncidentMonth = "incident-report-month"
 	FunctionIDIncidentReport  = "incident-report"
 )
 
-// SeedIncidentReportSchedules 幂等播种周期报表调度（按 name 存在即跳过），
-// 创建后经 nextAfter 回调立即算出 next_triggered_at（ListDue 扫描条件，
-// 否则永不触发）。返回新播种条数。HasTable 守卫内建（multiGame 模式 meta
-// 库无 task_schedules 表时静默跳过）。nextAfter 由调用方注入（svc 侧经
-// scheduler.ParseCron 实现——model 不 import scheduler，防环）。
+// SeedIncidentReportSchedules idempotently seeds periodic report schedules (skip when a name already exists),
+// computes next_triggered_at immediately after creation via the nextAfter callback (a ListDue scan condition,
+// otherwise the schedule never fires). Returns the number of newly seeded rows. HasTable guard is built in (in multiGame mode the meta
+// DB has no task_schedules table, so skip silently). nextAfter is injected by the caller (svc side via
+// scheduler.ParseCron - model does not import scheduler, to avoid an import cycle).
 func SeedIncidentReportSchedules(ctx context.Context, m *TaskScheduleModel, nextAfter func(cronExpr string) (time.Time, bool)) (int, error) {
 	if m == nil || m.db == nil || !m.db.Migrator().HasTable(&TaskSchedule{}) {
 		return 0, nil
