@@ -2933,3 +2933,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit fc5b74c91（i18n: translate audit cache policy protocol batch 43）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+318/-318 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test 21 个目录 -count=1 EXIT=0（48 pkg 全绿）。另收口批 42 两个迟到 agent 的最终压缩稿：commit 9e7b67f78（i18n: reflow batch 42 comments to original line counts，12 文件 +67/-96 纯注释重排）。
 - [ ] I18N-DRAIN 批次 44 [P1] 接力：全仓权威复扫后按密度取 Top40。
+- [x] I18N-DRAIN 批次 44 [P1] 全仓剩余收尾（54 文件 / 128 条注释：audit/core/telemetry/transport/cache/extensions/middleware/policy/repo/adapters/logx/validation/agentscope/configsync/metrics/otelrec/job-result-tracking/cli/dbenum/devcert/ipgeo/runtime/helper/mocks/protocol 尾量）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 7d6cb4786（i18n: translate remaining batch 44）
+  - 完成：54 文件 comment-only 验证 OK（code+strings identical，+130/-129 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test 25 棵目录树 -count=1 EXIT=0（35 pkg 全绿）。全仓权威复扫：3276 文件扫描，CJK 注释文件 0、span 0 —— Go 注释 i18n drain 全量归零。
+- [ ] I18N-DRAIN 收尾 [P1] 接力：扩展 check_no_cjk_comments.py 到 .go + mutation 自测 + 席位 KB 沉淀 + fleetd queue done。
