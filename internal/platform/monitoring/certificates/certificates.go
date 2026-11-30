@@ -56,9 +56,11 @@ func (CertificateAlert) TableName() string {
 // Store handles certificate monitoring
 type Store struct {
 	db *gorm.DB
-	// fetchCert 为证书获取注入点（默认 fetchCertificateInfo 的真实 TLS 拨号）。
-	// 测试可替换以确定性构造分支：真实 TLS 验证会先拒绝已过期证书，导致
-	// 「验证时有效、检查时已过期」分支无法用真实拨号稳定触发。
+	// fetchCert is the certificate-fetch injection point (defaults to the real
+	// TLS dial in fetchCertificateInfo). Tests can replace it to construct
+	// branches deterministically: real TLS verification rejects expired
+	// certificates first, making the "valid at verification, expired at check"
+	// branch impossible to trigger reliably with a real dial.
 	fetchCert func(domain string, port int) (*x509.Certificate, error)
 }
 
@@ -66,7 +68,8 @@ func NewStore(db *gorm.DB) *Store {
 	return &Store{db: db}
 }
 
-// fetchCertificate 经注入点取证书；未注入（生产与 zero-value Store）回退真实拨号。
+// fetchCertificate fetches a certificate via the injection point; when none
+// is injected (production and zero-value Store), it falls back to a real dial.
 func (s *Store) fetchCertificate(domain string, port int) (*x509.Certificate, error) {
 	if s.fetchCert != nil {
 		return s.fetchCert(domain, port)
@@ -193,11 +196,14 @@ func (s *Store) fetchCertificateInfo(domain string, port int) (*x509.Certificate
 	defer func() { _ = conn.Close() }()
 
 	certs := conn.ConnectionState().PeerCertificates
-	// 不可达论证（C 类）：tls.DialWithDialer 握手成功即保证 PeerCertificates
-	// 非空——Go 标准库 TLS 客户端不支持任何匿名套件（aNULL），服务器不出示
-	// 证书则握手必然失败并进入上方 err 分支；TLS 1.3 PSK 会话恢复场景下
-	// Go 也会从缓存的 session 恢复 peerCertificates 而非置空。该 len==0
-	// 分支为对标准库行为之外的防御性兜底，无法构造真实拨号触发，保留。
+	// Unreachability argument (class C): a successful tls.DialWithDialer
+	// handshake guarantees PeerCertificates is non-empty — the Go standard
+	// library TLS client supports no anonymous suites (aNULL), and if the
+	// server presents no certificate the handshake necessarily fails into the
+	// err branch above; in the TLS 1.3 PSK session-resumption case Go also
+	// restores peerCertificates from the cached session rather than leaving
+	// it empty. This len==0 branch is a defensive fallback beyond standard
+	// library behavior, cannot be triggered by a real dial, and is kept.
 	if len(certs) == 0 {
 		return nil, fmt.Errorf("no certificates found for %s", domain)
 	}

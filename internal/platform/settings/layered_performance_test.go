@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestPerformanceSettings_DefaultsAndL3 性能参数快照：默认全 0（不启用），
-// L3 覆盖后值与来源同步更新（OPEN-ISSUES #53）。
+// TestPerformanceSettings_DefaultsAndL3 performance-settings snapshot: all
+// defaults are 0 (disabled); after an L3 override, both value and source update
+// in sync (OPEN-ISSUES #53).
 func TestPerformanceSettings_DefaultsAndL3(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -27,7 +28,7 @@ func TestPerformanceSettings_DefaultsAndL3(t *testing.T) {
 	}
 	set(KeyPerfMaxCpuPct, `85`)
 	set(KeyPerfCacheSize, `268435456`)
-	set(KeyPerfMaxThreadCount, `"16"`) // 字符串数值容错
+	set(KeyPerfMaxThreadCount, `"16"`) // tolerate string-encoded numbers
 	l.Reload(context.Background(), store)
 
 	snap = l.PerformanceSettings()
@@ -38,9 +39,11 @@ func TestPerformanceSettings_DefaultsAndL3(t *testing.T) {
 	assert.Equal(t, "default", snap.Sources["maxDiskPct"], "未覆盖键仍标 default")
 }
 
-// TestPerformanceSettings_IntSafeOverflow 整型收窄边界：配置值超出 int32
-// 可表示范围时回退默认 0（不静默截断——32 位平台上 int(v) 会绕回，CodeQL
-// go/incorrect-integer-conversion 修复的行为锚定）；int32 边界内原值保留。
+// TestPerformanceSettings_IntSafeOverflow integer narrowing boundary: when a
+// configured value is outside the int32 range, fall back to the default 0 (no
+// silent truncation — on 32-bit platforms int(v) wraps around; this anchors
+// the behavior fixed by CodeQL go/incorrect-integer-conversion); values within
+// the int32 range are preserved.
 func TestPerformanceSettings_IntSafeOverflow(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -49,9 +52,9 @@ func TestPerformanceSettings_IntSafeOverflow(t *testing.T) {
 	set := func(key string, raw string) {
 		require.NoError(t, store.Set(context.Background(), key, json.RawMessage(raw), "tester"))
 	}
-	set(KeyPerfMaxCpuPct, `8589934592`)      // 2^33：int64 内、int32 外 → 回退 0
-	set(KeyPerfMaxMemoryPct, `-2147483649`)  // 负向越界（int32 下边界外 1）→ 回退 0
-	set(KeyPerfMaxThreadCount, `2147483647`) // int32 上边界 → 原值保留
+	set(KeyPerfMaxCpuPct, `8589934592`)      // 2^33: inside int64, outside int32 → fall back to 0
+	set(KeyPerfMaxMemoryPct, `-2147483649`)  // negative overflow (1 below the int32 lower bound) → fall back to 0
+	set(KeyPerfMaxThreadCount, `2147483647`) // int32 upper bound → value preserved
 	l.Reload(context.Background(), store)
 
 	snap := l.PerformanceSettings()

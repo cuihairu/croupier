@@ -18,10 +18,10 @@ import (
 
 // Entry is one node in the config directory tree.
 type Entry struct {
-	Name    string    `json:"name"` // 相对当前目录的名称
-	Path    string    `json:"path"` // 完整路径（适配器内定位用）
-	Dir     bool      `json:"dir"`  // 目录 or 文件
-	Size    int64     `json:"size"` // 文件字节数（目录为 0）
+	Name    string    `json:"name"` // name relative to the current directory
+	Path    string    `json:"path"` // full path (for adapter-internal location)
+	Dir     bool      `json:"dir"`  // directory or file
+	Size    int64     `json:"size"` // file size in bytes (0 for directories)
 	ModTime time.Time `json:"modTime,omitempty"`
 }
 
@@ -36,7 +36,7 @@ type Source interface {
 }
 
 // WritableSource supports emergency edit: the write goes back to the
-// project's own config center (平台不另存一份).
+// project's own config center (the platform does not keep a separate copy).
 type WritableSource interface {
 	Source
 	Write(ctx context.Context, path string, content []byte, message string) error
@@ -148,12 +148,12 @@ func MaskSecrets(configJSON string) string {
 			cfg[key] = "******"
 		}
 	}
-	// DSN 内嵌密码（mysql user:pass@tcp(...)）整体脱敏
+	// Redact passwords embedded in a DSN (mysql user:pass@tcp(...))
 	if v, ok := cfg["dsn"].(string); ok && v != "" {
 		cfg["dsn"] = maskDSN(v)
 	}
-	// cfg 是 json.Unmarshal 的产物（仅含 JSON 基础类型），再 Marshal 恒成功，
-	// err 回退分支为死代码已删。
+	// cfg comes from json.Unmarshal (only JSON primitive types), so re-marshaling
+	// always succeeds; the err fallback branch was dead code and was removed.
 	data, _ := json.Marshal(cfg)
 	return string(data)
 }

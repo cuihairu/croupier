@@ -12,7 +12,8 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/registry"
 )
 
-// setupSDKFloorDB 迁出带 sdk_version_highwatermarks 的 sqlite 内存库。
+// setupSDKFloorDB builds an in-memory sqlite database with
+// sdk_version_highwatermarks migrated.
 func setupSDKFloorDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
@@ -24,32 +25,33 @@ func setupSDKFloorDB(t *testing.T) *gorm.DB {
 func TestSDKVersionFloor_MemoryMode(t *testing.T) {
 	s := registry.NewStore()
 
-	// 无观测记录：空 floor（门槛不生效）
+	// No observations: empty floor (gate not in effect)
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "prod", "go"))
 
-	// 抬升 + 读回（per (game_id, env, language) 隔离）
+	// Raise + read back (isolated per (game_id, env, language))
 	s.ObserveSDKVersion("demo", "prod", "go", "0.3.1")
 	assert.Equal(t, "0.3.1", s.GetSDKVersionFloor("demo", "prod", "go"))
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "staging", "go"))
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "prod", "python"))
 
-	// 低版本不降级、同版本幂等
+	// Lower versions do not lower the floor; same version is idempotent
 	s.ObserveSDKVersion("demo", "prod", "go", "0.2.9")
 	assert.Equal(t, "0.3.1", s.GetSDKVersionFloor("demo", "prod", "go"))
 	s.ObserveSDKVersion("demo", "prod", "go", "0.3.1")
 	assert.Equal(t, "0.3.1", s.GetSDKVersionFloor("demo", "prod", "go"))
 
-	// 更高版本继续抬升
+	// Higher versions keep raising it
 	s.ObserveSDKVersion("demo", "prod", "go", "0.4.0")
 	assert.Equal(t, "0.4.0", s.GetSDKVersionFloor("demo", "prod", "go"))
 
-	// 不可解析版本（unknown/空/垃圾）不抬升不落记
+	// Unparseable versions (unknown/empty/garbage) neither raise the floor nor
+	// get recorded
 	s.ObserveSDKVersion("demo", "prod", "python", "unknown")
 	s.ObserveSDKVersion("demo", "prod", "python", "")
 	s.ObserveSDKVersion("demo", "prod", "python", "v1.2")
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "prod", "python"))
 
-	// 空 language 是无效观测
+	// Empty language is an invalid observation
 	s.ObserveSDKVersion("demo", "prod", "", "1.0.0")
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "prod", ""))
 }
@@ -63,17 +65,17 @@ func TestSDKVersionFloor_DBMode(t *testing.T) {
 	s.ObserveSDKVersion("demo", "prod", "cpp", "0.3.0")
 	assert.Equal(t, "0.3.0", s.GetSDKVersionFloor("demo", "prod", "cpp"))
 
-	// 低版本不覆盖，高版本抬升
+	// Lower versions do not overwrite; higher versions raise
 	s.ObserveSDKVersion("demo", "prod", "cpp", "0.1.4")
 	assert.Equal(t, "0.3.0", s.GetSDKVersionFloor("demo", "prod", "cpp"))
 	s.ObserveSDKVersion("demo", "prod", "cpp", "1.0.0")
 	assert.Equal(t, "1.0.0", s.GetSDKVersionFloor("demo", "prod", "cpp"))
 
-	// 不可解析版本不落行
+	// Unparseable versions do not insert a row
 	s.ObserveSDKVersion("demo", "prod", "csharp", "unknown")
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "prod", "csharp"))
 
-	// 行数：仅 cpp 一行
+	// Row count: only the cpp row
 	var count int64
 	require.NoError(t, db.Table("sdk_version_highwatermarks").Count(&count).Error)
 	assert.Equal(t, int64(1), count)

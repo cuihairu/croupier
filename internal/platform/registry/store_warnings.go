@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// DeleteRegistrationWarning 删除单条注册警告（key 为去重主键）。
+// DeleteRegistrationWarning deletes a single registration warning (key is the dedup primary key).
 func (s *Store) DeleteRegistrationWarning(key string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -20,8 +20,8 @@ func (s *Store) DeleteRegistrationWarning(key string) bool {
 	return true
 }
 
-// DeleteAllRegistrationWarnings 清空注册警告（「全部清除」UI）。
-// 返回清除条数。
+// DeleteAllRegistrationWarnings clears all registration warnings ("Clear All" UI).
+// Returns the number of entries removed.
 func (s *Store) DeleteAllRegistrationWarnings() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -30,7 +30,7 @@ func (s *Store) DeleteAllRegistrationWarnings() int {
 	return n
 }
 
-// MarkRegistrationWarningRead 标记单条警告已读。
+// MarkRegistrationWarningRead marks a single warning as read.
 func (s *Store) MarkRegistrationWarningRead(key string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -42,7 +42,7 @@ func (s *Store) MarkRegistrationWarningRead(key string) bool {
 	return true
 }
 
-// MarkAllRegistrationWarningsRead 全部标记已读，返回条数。
+// MarkAllRegistrationWarningsRead marks all warnings as read and returns the count.
 func (s *Store) MarkAllRegistrationWarningsRead() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -56,7 +56,8 @@ func (s *Store) MarkAllRegistrationWarningsRead() int {
 	return n
 }
 
-// 设计债清理：原签名声明 error 但纯内存实现恒返 nil，已删除 error 返回值。
+// Design-debt cleanup: the old signature declared error, but the in-memory
+// implementation always returned nil; the error return value was removed.
 func (s *Store) UpsertRegistrationWarning(ctx context.Context, item FunctionRegistrationWarning) {
 	if item.Message == "" {
 		return
@@ -139,9 +140,10 @@ func (s *Store) ListRegistrationWarnings(filter RegistrationWarningFilter) []Fun
 	return out
 }
 
-// RemoveRegistrationWarnings 删除匹配的注册警告（修复闭环：如 provider
-// scope 修正后再次注册一致时，清除历史 mismatch 警告——业务层警告的
-// 生命周期跟随注册行为，不借运维告警状态机）。
+// RemoveRegistrationWarnings deletes matching registration warnings (fix
+// loop: when a provider scope is corrected and a subsequent registration
+// agrees, historical mismatch warnings are cleared — business-layer warning
+// lifecycle follows registration behavior, not the ops alert state machine).
 func (s *Store) RemoveRegistrationWarnings(filter RegistrationWarningFilter) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

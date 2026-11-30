@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// fakeProvider 可编程替身（记录回源次数，供缓存断言）。
+// fakeProvider is a programmable test double (records origin-hit counts for
+// cache assertions).
 type fakeProvider struct {
 	name   string
 	status ServerStatus
@@ -61,7 +62,8 @@ func TestGate_UnknownFailsOpen(t *testing.T) {
 	if v.Suppressed || !v.SourceUnknown {
 		t.Fatalf("verdict = %+v, want fail-open with source_unknown", v)
 	}
-	// 错误不缓存：第二次查询仍回源，仍 fail-open
+	// Errors are not cached: the second query still hits the origin and still
+	// fails open.
 	if v2 := g.Evaluate(context.Background(), ServerRef{AgentID: "agent-1"}); !v2.SourceUnknown {
 		t.Fatalf("second verdict = %+v, want fail-open", v2)
 	}
@@ -133,17 +135,17 @@ func TestCache_TTLExpiry(t *testing.T) {
 	if got, ok := c.Get(ref); !ok || got.Source != "fake" {
 		t.Fatalf("hit = %v %+v", ok, got)
 	}
-	// TTL 内命中
+	// Hit within TTL
 	now += 59
 	if _, ok := c.Get(ref); !ok {
 		t.Fatal("should still hit within TTL")
 	}
-	// 过期失效
+	// Expired after TTL
 	now += 2
 	if _, ok := c.Get(ref); ok {
 		t.Fatal("should expire after TTL")
 	}
-	// 不同 ref 不串扰
+	// A different ref does not cross-talk
 	c.Set(ServerRef{Host: "h1"}, ServerStatus{Healthy: false})
 	if got, ok := c.Get(ref); ok || got.Source == "fake" {
 		t.Fatalf("cross ref hit = %v %+v", ok, got)
@@ -172,7 +174,7 @@ func TestRegistry(t *testing.T) {
 	if len(names) < 2 {
 		t.Fatalf("names = %v", names)
 	}
-	// 覆盖注册（测试注入替身）
+	// Overwrite registration (test-injected double)
 	RegisterFactory("test-fake", func(Options) Provider { return &fakeProvider{name: "test-fake"} })
 	defer RegisterFactory("test-fake", nil)
 	if p := Lookup("test-fake")(Options{}); p == nil || p.Name() != "test-fake" {
@@ -196,7 +198,7 @@ func TestNoopProvider(t *testing.T) {
 	if err != nil || len(servers) != 0 {
 		t.Fatalf("list = %v err=%v", servers, err)
 	}
-	// no-op 语义：gate 恒通过
+	// no-op semantics: the gate always passes
 	g := NewGate(p, NewCache(0), nil)
 	if v := g.Evaluate(context.Background(), ServerRef{AgentID: "a1"}); v.Suppressed || v.SourceUnknown {
 		t.Fatalf("noop verdict = %+v, want plain pass", v)

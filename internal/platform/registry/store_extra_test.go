@@ -114,9 +114,9 @@ func TestUpsertAgentClassifiesFunctionSnapshotDiff(t *testing.T) {
 
 type recordingContractService struct {
 	scopes         []seenScope
-	removals       []seenScope     // RemoveFunctionContract 调用（即时移除路径——摘除宽限后应为空）
-	pendingMarks   []seenScope     // MarkContractRemovalPending 调用（摘除宽限路径）
-	finalizeGraces []time.Duration // FinalizeExpiredContractRemovals 调用（清扫转发）
+	removals       []seenScope     // RemoveFunctionContract calls (immediate removal path — must stay empty under removal grace)
+	pendingMarks   []seenScope     // MarkContractRemovalPending calls (removal-grace path)
+	finalizeGraces []time.Duration // FinalizeExpiredContractRemovals calls (sweep forwarding)
 	finalizeResult int
 	finalizeErr    error
 }
@@ -175,8 +175,9 @@ func (r *recordingContractService) record(ctx context.Context) {
 	r.scopes = append(r.scopes, seen)
 }
 
-// 注册面 Removed 分支走摘除宽限：只打 pending 标记，不再触发即时移除
-// （RemoveFunctionContract 仅剩 API 手动删除入口）。
+// The registration-surface Removed branch takes the removal-grace path: only a
+// pending mark is recorded, no immediate removal is triggered
+// (RemoveFunctionContract remains reachable only via manual API deletion).
 func TestUpsertAgentMarksRemovalPendingInsteadOfImmediateRemoval(t *testing.T) {
 	store := NewStore()
 	recorder := &recordingContractService{}
@@ -201,8 +202,10 @@ func TestUpsertAgentMarksRemovalPendingInsteadOfImmediateRemoval(t *testing.T) {
 	assert.Empty(t, recorder.removals, "注册面不得再走即时移除路径")
 }
 
-// SweepExpiredContractRemovals：未接线契约服务时 no-op；接线后转发清扫
-// 并回传结果，宽限取包级默认（10min，显式断言防无意变更）。
+// SweepExpiredContractRemovals: no-op when no contract service is wired; once
+// wired, it forwards the sweep and returns the result, with the grace period
+// taken from the package default (10min; asserted explicitly to catch
+// unintentional changes).
 func TestStoreSweepExpiredContractRemovals(t *testing.T) {
 	store := NewStore()
 	finalized, err := store.SweepExpiredContractRemovals(context.Background())

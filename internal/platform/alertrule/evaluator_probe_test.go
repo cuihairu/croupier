@@ -32,15 +32,16 @@ func TestExtractMetricProbe(t *testing.T) {
 	require.True(t, ok)
 	assert.InDelta(t, 3, v, 0.01)
 
-	// 目标不匹配 → 缺失。
+	// Target mismatch → metric missing.
 	_, ok = ExtractMetric("probe.missing.successRate", r)
 	assert.False(t, ok)
 
-	// checked=0（本窗口无样本）视为指标缺失，不把「没测」当「全成功」。
+	// checked=0 (no samples in this window) counts as a missing metric: never
+	// treat "not probed" as "all succeeded".
 	r2 := probeReport(&opsv1.ProbeStats{Target: "redis:6379", Checked: 0, SuccessRate: 1})
 	_, ok = ExtractMetric("probe.redis:6379.successRate", r2)
 	assert.False(t, ok)
-	// failed/checked 仍可读（0 是有效观测值）。
+	// failed/checked remain readable (0 is a valid observation).
 	v, ok = ExtractMetric("probe.redis:6379.checked", r2)
 	require.True(t, ok)
 	assert.InDelta(t, 0, v, 0.01)
@@ -83,10 +84,10 @@ func TestExtractMetricFromNameProbe(t *testing.T) {
 		assert.NoError(t, err, ok)
 	}
 	for _, bad := range []string{
-		"probe..successRate", // 空目标
-		"probe.t.bogus",      // 非法字段
-		"probe.nodot",        // 无字段段
-		"probe.",             // 空尾
+		"probe..successRate", // empty target
+		"probe.t.bogus",      // invalid field
+		"probe.nodot",        // no field segment
+		"probe.",             // empty trailing segment
 	} {
 		_, err := ExtractMetricFromName(bad)
 		assert.Error(t, err, bad)
@@ -101,7 +102,7 @@ func TestEvaluator_ProbeRuleFire(t *testing.T) {
 		Threshold: 0.99, Level: model.AlertRuleLevelWarning, Enabled: true,
 	}))
 
-	// 成功率 0.97 < 0.99 → 触发。
+	// Success rate 0.97 < 0.99 → alert fires.
 	e.EvaluateAgent(context.Background(), "agent-1",
 		probeReport(&opsv1.ProbeStats{Target: "redis:6379", Checked: 100, Failed: 3, SuccessRate: 0.97}))
 	var count int64
@@ -113,19 +114,19 @@ func TestEvaluator_ProbeRuleFire(t *testing.T) {
 	assert.Equal(t, "metric.probe.redis:6379.successRate", alert.Type)
 	assert.Equal(t, "firing", alert.Status)
 
-	// 冷却期内再命中 → 不重复触发。
+	// Hit again within the cooldown window → no duplicate alert.
 	e.EvaluateAgent(context.Background(), "agent-1",
 		probeReport(&opsv1.ProbeStats{Target: "redis:6379", Checked: 100, Failed: 5, SuccessRate: 0.95}))
 	require.NoError(t, db.Model(&model.Alert{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	// 目标不匹配 → 指标缺失，不触发。
+	// Target mismatch → metric missing, no alert.
 	e.EvaluateAgent(context.Background(), "agent-1",
 		probeReport(&opsv1.ProbeStats{Target: "other", Checked: 100, Failed: 99, SuccessRate: 0.01}))
 	require.NoError(t, db.Model(&model.Alert{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	// checked=0 → 指标缺失，不触发。
+	// checked=0 → metric missing, no alert.
 	e.EvaluateAgent(context.Background(), "agent-1",
 		probeReport(&opsv1.ProbeStats{Target: "redis:6379", Checked: 0, SuccessRate: 1}))
 	require.NoError(t, db.Model(&model.Alert{}).Count(&count).Error)

@@ -9,28 +9,29 @@ func TestCompare(t *testing.T) {
 		want           Verdict
 		wantHigherThan string // Higher(current, high) expectation when set
 	}{
-		// 高于/等于高水位：放行
+		// At or above the high watermark: allow
 		{"equal", "0.1.4", "0.1.4", VerdictAllow, ""},
 		{"same major minor equal diff patch", "0.1.5", "0.1.4", VerdictAllow, "yes"},
 		{"higher minor", "0.2.0", "0.1.9", VerdictAllow, "yes"},
 		{"higher major", "1.0.0", "0.9.9", VerdictAllow, "yes"},
 		{"two segment equal", "0.1", "0.1.0", VerdictAllow, ""},
 
-		// 低于但差距小于门槛（同 major，minor 差 1）：放行 + 警告
+		// Below but within the tolerated gap (same major, 1 minor behind):
+		// allow with warning
 		{"behind one minor", "0.1.4", "0.2.0", VerdictAllowWithWarning, "no"},
 		{"behind one minor patch lower", "0.2.1", "0.3.9", VerdictAllowWithWarning, "no"},
 
-		// 低 2 个 minor：拒绝
+		// 2 minors behind: reject
 		{"behind two minors", "0.1.4", "0.3.0", VerdictReject, "no"},
 		{"behind two minors same patch", "0.1.0", "0.3.0", VerdictReject, "no"},
 		{"behind many minors", "0.1.0", "0.9.0", VerdictReject, "no"},
 
-		// 低 1 个 major：拒绝（即使 minor 只差 0）
+		// 1 major behind: reject (even with a 0 minor gap)
 		{"behind one major", "0.9.9", "1.0.0", VerdictReject, "no"},
 		{"behind one major same minor", "0.3.0", "1.3.0", VerdictReject, "no"},
 		{"behind two majors", "0.1.0", "2.0.0", VerdictReject, "no"},
 
-		// 解析失败：一律放行，不当高水位
+		// Parse failures: always allow, never treated as the high watermark
 		{"current unknown", "unknown", "0.3.0", VerdictAllow, "no"},
 		{"current empty", "", "0.3.0", VerdictAllow, "no"},
 		{"high unknown", "0.1.0", "unknown", VerdictAllow, "no"},
@@ -39,11 +40,11 @@ func TestCompare(t *testing.T) {
 		{"current garbage", "v0.1.0", "0.3.0", VerdictAllow, "no"},
 		{"current negative", "-1.2", "0.3.0", VerdictAllow, "no"},
 
-		// pre-release/build 后缀按数字前缀参与
+		// pre-release/build suffixes are evaluated by their numeric prefix
 		{"prerelease current", "0.3.0-rc1", "0.3.0", VerdictAllow, ""},
 		{"prerelease high", "0.1.0", "0.3.0-rc1", VerdictReject, "no"},
 
-		// 一段式版本
+		// single-segment versions
 		{"single segment equal", "1", "1.0", VerdictAllow, ""},
 		{"single segment behind", "0", "1.0", VerdictReject, "no"},
 	}

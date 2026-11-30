@@ -1,11 +1,14 @@
-// heraldd 本地冒烟（herald 简档 §7 验收门「本地起 heraldd 冒烟，CI 不依赖
-// 外网」）：起真 heraldd 后设 CROUPIER_HERALD_SMOKE_ADDR=<addr> 运行，验证
-// HeraldOutlet 对真 herald 的品类注册/受理/dedup 折叠全链。未设环境变量
-// 一律跳过（CI 与常规单测不依赖 herald 进程）。
+// heraldd local smoke (herald profile §7 acceptance gate: "run heraldd smoke
+// locally, CI does not depend on external networks"): start a real heraldd,
+// then run with CROUPIER_HERALD_SMOKE_ADDR=<addr> set. Verifies the full
+// HeraldOutlet chain against a real herald: category registration, acceptance,
+// and dedup folding. Skipped whenever the env var is unset (CI and regular
+// unit tests do not depend on a herald process).
 //
-// 本地复跑（herald 侧配置见 /tmp/herald-smoke.yaml 口径：log provider +
-// groups 播种 + delivery.category_urgency 播种（缺省 normal 走 Inbox 面，
-// 过不了 log 通道的 IM 强度）+ dedup.enabled（缺省关=闸门直通不折叠））：
+// Local re-run (herald-side configuration per /tmp/herald-smoke.yaml: log
+// provider + groups seeding + delivery.category_urgency seeding (the default
+// normal goes to the Inbox surface, not enough IM intensity to pass the log
+// channel) + dedup.enabled (off by default = gate pass-through, no folding)):
 //
 //	cd ~/workspaces/herald && go build -o /tmp/heraldd ./cmd/heraldd
 //	heraldd serve --config /tmp/herald-smoke.yaml &
@@ -29,7 +32,8 @@ func TestHeralddSmoke(t *testing.T) {
 	}
 	const token = "smoke-trigger-token"
 
-	// 品类注册（一次性，走 herald 侧口径——冒烟里用 config face 直注）。
+	// Category registration (one-shot, herald-side recipe — the smoke injects
+	// directly via the config face).
 	admin := heraldsdk.New(addr, "croupier", token)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -46,7 +50,8 @@ func TestHeralddSmoke(t *testing.T) {
 		t.Fatalf("Deliver: %v", err)
 	}
 
-	// 同 EventID+DedupKey 重发：dedup 折叠（herald 侧幂等，受理成功不重投）。
+	// Re-dispatch with the same EventID+DedupKey: dedup folds it (herald-side
+	// idempotency; accepted deliveries are not re-sent).
 	out, err := admin.Dispatch(ctx, heraldsdk.DispatchRequest{
 		Category:  categoryForKind(ev.Kind),
 		Urgency:   urgencyForSeverity(ev.Severity),

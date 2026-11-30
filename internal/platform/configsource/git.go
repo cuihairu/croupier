@@ -19,7 +19,8 @@ import (
 )
 
 // gitSource browses a Git repository as a directory tree. Read-only:
-// 改 Git 必须走项目组的 MR 流程，平台不提供应急写。
+// changing Git content must go through the project team's MR process; the
+// platform offers no emergency write path.
 //
 // Config: {"repoUrl", "branch", "subPath", "username", "password"}.
 type gitSource struct {
@@ -30,7 +31,7 @@ type gitSource struct {
 	password string
 
 	mu      sync.Mutex
-	cached  billy.Filesystem // 浅克隆的内存工作区
+	cached  billy.Filesystem // in-memory worktree of the shallow clone
 	cachedE error
 	expires time.Time
 }
@@ -51,16 +52,18 @@ func newGitSource(cfg map[string]interface{}) (Source, error) {
 
 func (s *gitSource) Type() string { return "git" }
 
-// canonicalGitURL 校验仓库地址并返回由解析结果重组的规范 URL——
-// clone 只使用解析产出（scheme/host/path 分量重建），原始输入不直接
-// 进入 clone 选项（污点截断，兼防 file/ssh 等 scheme 与 userinfo 凭据）。
+// canonicalGitURL validates the repository URL and returns a canonical URL
+// reassembled from the parsed result — clone only uses the parse output
+// (rebuilt from the scheme/host/path components); the raw input never enters
+// the clone options directly (taint truncation, which also guards against
+// schemes such as file/ssh and credentials in userinfo).
 func canonicalGitURL(repoURL string) (string, error) {
 	u, err := url.Parse(repoURL)
 	if err != nil {
 		return "", fmt.Errorf("invalid repoUrl: %w", err)
 	}
 	switch u.Scheme {
-	case "https", "http", "file": // file 供内网本地/挂载仓库使用
+	case "https", "http", "file": // file for intranet local/mounted repos
 	default:
 		return "", fmt.Errorf("repoUrl scheme must be http(s) or file, got %q", u.Scheme)
 	}
@@ -70,7 +73,7 @@ func canonicalGitURL(repoURL string) (string, error) {
 	if u.Scheme != "file" && u.Host == "" {
 		return "", fmt.Errorf("repoUrl host required")
 	}
-	// 重组（丢弃 query/fragment 等其余分量）
+	// Reassemble (dropping query/fragment and other components)
 	return u.Scheme + "://" + u.Host + u.Path, nil
 }
 
@@ -103,7 +106,7 @@ func (s *gitSource) worktree(ctx context.Context) (billy.Filesystem, error) {
 	_, cerr := git.CloneContext(ctx, memory.NewStorage(), wt, opts)
 	if cerr != nil {
 		s.cached, s.cachedE = nil, fmt.Errorf("git clone failed: %w", cerr)
-		s.expires = time.Now().Add(10 * time.Second) // 失败短 TTL，避免连续重试打爆远端
+		s.expires = time.Now().Add(10 * time.Second) // short TTL on failure, avoid hammering the remote with retries
 		return nil, s.cachedE
 	}
 	s.cached, s.cachedE = wt, nil

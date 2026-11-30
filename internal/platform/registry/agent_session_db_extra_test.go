@@ -62,8 +62,9 @@ func TestToDomainSession_InvalidProvidersJSON(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestAgentSessionModel_LastKnownIdentity 钉 §10.5 持久「最后已知指纹」
-// 锚点：会话过期软删后行仍在（Unscoped 读），锚点必须比会话 TTL 活得久。
+// TestAgentSessionModel_LastKnownIdentity pins the §10.5 persistent "last
+// known fingerprint" anchor: the row survives after the session expires into a
+// soft delete (Unscoped read), so the anchor must outlive the session TTL.
 func TestAgentSessionModel_LastKnownIdentity(t *testing.T) {
 	db := setupTestDB(t)
 	model := NewAgentSessionModel(db)
@@ -86,7 +87,8 @@ func TestAgentSessionModel_LastKnownIdentity(t *testing.T) {
 	assert.Equal(t, "1.2.3", version)
 	assert.Equal(t, "abc123", sha)
 
-	// 会话过期软删后仍可读（锚点跨 TTL 存活）。
+	// Still readable after the session expires into a soft delete (the anchor
+	// survives across the TTL).
 	require.NoError(t, model.Upsert(ctx, &AgentSession{
 		AgentID:  "agent-fp",
 		GameID:   "game-1",
@@ -105,12 +107,12 @@ func TestAgentSessionModel_LastKnownIdentity(t *testing.T) {
 	assert.True(t, ok, "软删行的锚点仍须可读")
 	assert.Equal(t, "abc123", sha)
 
-	// 无该 agent：ok=false 且不报错。
+	// No such agent: ok=false and no error.
 	_, _, ok, err = model.LastKnownIdentity(ctx, "ghost")
 	require.NoError(t, err)
 	assert.False(t, ok)
 
-	// 空 agentID：直接 ok=false。
+	// Empty agentID: ok=false directly.
 	_, _, ok, err = model.LastKnownIdentity(ctx, "   ")
 	require.NoError(t, err)
 	assert.False(t, ok)
@@ -140,8 +142,9 @@ func TestAgentSessionModel_LastKnownScope(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// TestAgentSessionModel_LastKnownIdentity_NoFingerprintLabel 指纹标签缺位时
-// 版本仍返回、指纹为空（锚点缺位，不伪造值）。
+// TestAgentSessionModel_LastKnownIdentity_NoFingerprintLabel: when the
+// fingerprint label is absent the version is still returned and the
+// fingerprint is empty (anchor missing, no fabricated value).
 func TestAgentSessionModel_LastKnownIdentity_NoFingerprintLabel(t *testing.T) {
 	db := setupTestDB(t)
 	model := NewAgentSessionModel(db)
@@ -162,7 +165,7 @@ func TestAgentSessionModel_LastKnownIdentity_NoFingerprintLabel(t *testing.T) {
 	assert.Empty(t, sha)
 }
 
-// TestSessionLabelValue 非法/空标签 JSON 视为无该标签，不报错。
+// TestSessionLabelValue: invalid/empty label JSON is treated as label absent, no error.
 func TestSessionLabelValue(t *testing.T) {
 	assert.Empty(t, sessionLabelValue("", labels.AgentBinarySHA256))
 	assert.Empty(t, sessionLabelValue("not-json", labels.AgentBinarySHA256))

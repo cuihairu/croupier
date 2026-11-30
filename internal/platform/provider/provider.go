@@ -1,16 +1,18 @@
-// Package provider 第三方平台集成的历史抽象（#66 P0 归档态）。
+// Package provider is the legacy abstraction for third-party platform integrations (#66 P0 archived state).
 //
-// 本包的 Registry 已删除（与 extension runtime bindings 构成双注册中心，
-// 裁决见 docs/design/provider-plugin-design.md §5.3）：runtime 真值在
-// extension bindings，driver 层（internal/drivers）是接口的新家。
+// This package's Registry has been removed (it formed a dual registry center with
+// extension runtime bindings; see the decision in docs/design/provider-plugin-design.md §5.3):
+// the runtime source of truth is the extension bindings, and the driver layer
+// (internal/drivers) is the new home of the interface.
 //
-// 保留物与去向：
-//   - Provider 接口保留为 **driver 契约蓝本**——Call(ctx, method, []byte)
-//     ([]byte, error) 的 JSON 透传语义正是 drivers.Driver.Call 的原型；
-//     internal/extensions/official/externalplatform、internal/drivers/openapi
-//     两个实现随 P1 迁移（mapping §2.3），迁完本包删除。
-//   - ProviderNotFoundError / MethodNotSupportedError / ProviderDisabledError
-//     三个错误类型语义由 drivers 层沿用（drivers.NotFoundError 等）。
+// Retained artifacts and their destinations:
+//   - The Provider interface is kept as a **blueprint for the driver contract** — its
+//     Call(ctx, method, []byte) ([]byte, error) JSON pass-through semantics are the
+//     prototype for drivers.Driver.Call; the two implementations
+//     internal/extensions/official/externalplatform and internal/drivers/openapi
+//     will migrate with P1 (mapping §2.3), after which this package will be deleted.
+//   - The three error types ProviderNotFoundError / MethodNotSupportedError /
+//     ProviderDisabledError keep their semantics in the drivers layer (drivers.NotFoundError etc.).
 package provider
 
 import (
@@ -20,8 +22,8 @@ import (
 
 // Provider defines the interface that all third-party platform integrations must implement.
 //
-// Deprecated: 契约蓝本（#66 P0）。新代码使用 internal/drivers.Driver；
-// 本接口仅为 P1 迁移前的 quicksdk/openapi 实现保留。
+// Deprecated: contract blueprint (#66 P0). New code should use internal/drivers.Driver;
+// this interface is retained only for the quicksdk/openapi implementations until the P1 migration.
 //
 // A Provider represents a third-party service (like QuickSDK, ThinkingData, etc.)
 // that can be called through the Croupier platform.

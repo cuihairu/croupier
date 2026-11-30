@@ -1,10 +1,13 @@
 package functioninvoke
 
-// GAME-009 批准协议 D5 取消确认的生产调用面：把 gameops.ConfirmCancellation
-// 需要的游戏侧确认函数派发接到平台 Dispatcher（与 D4 收敛循环同一传输面）。
-// 本层只负责把游戏响应原文带回；凭据状态迁移全部由 ConfirmCancellation
-// 承担——派发失败不落任何凭据状态（cancel_failed 只能由游戏信封声明，
-// R2：平台不发明取消结果）。
+// GAME-009 production invocation surface for approval protocol D5 cancel
+// confirmation: wires the game-side confirmation function dispatch needed by
+// gameops.ConfirmCancellation to the platform Dispatcher (the same transport
+// surface as the D4 convergence loop). This layer only carries the game
+// response payload back verbatim; all credential state transitions are owned
+// by ConfirmCancellation — a dispatch failure records no credential state at
+// all (cancel_failed can only be declared by the game envelope; R2: the
+// platform never invents a cancellation result).
 
 import (
 	"context"
@@ -18,13 +21,15 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// DispatcherCancelInvoker 经平台 Dispatcher 派发取消确认函数。
+// DispatcherCancelInvoker dispatches the cancel confirmation function through
+// the platform Dispatcher.
 type DispatcherCancelInvoker struct {
 	dispatcher *dispatch.Dispatcher
 }
 
-// NewDispatcherCancelInvoker 装配生产 invoker；dispatcher 未装配时
-// InvokeCancel 返回 ErrCancelChannelUnavailable（确认通道不可用 ≠ 取消成功）。
+// NewDispatcherCancelInvoker assembles the production invoker; when no
+// dispatcher is wired, InvokeCancel returns ErrCancelChannelUnavailable
+// (unavailable confirmation channel ≠ successful cancellation).
 func NewDispatcherCancelInvoker(svcCtx *svc.ServiceContext) *DispatcherCancelInvoker {
 	if svcCtx == nil {
 		return &DispatcherCancelInvoker{}

@@ -6,9 +6,11 @@ import (
 	"time"
 )
 
-// legacyTokenBucket 是换库前的 channel 令牌桶原样副本，仅作对拍基线（能力矩阵
-// #2 Batch B 验收项：新旧放行序列对拍）。生产实现已换 x/time/rate
-// （tokenbucket.go），此副本禁止回迁生产代码。
+// legacyTokenBucket is a verbatim copy of the channel-based token bucket that
+// preceded the library switch, kept only as a parity baseline (capability
+// matrix #2 Batch B acceptance item: parity of the new vs. old admission
+// sequence). Production now uses x/time/rate (tokenbucket.go); this copy must
+// never be moved back into production code.
 type legacyTokenBucket struct {
 	tokens     chan struct{}
 	refillRate time.Duration
@@ -56,16 +58,20 @@ func (tb *legacyTokenBucket) tryAcquire() bool {
 	}
 }
 
-// TestTokenBucketParity 相同 (rpm,burst) 下新旧放行序列语义一致：
-// 即时突发 burst 个 → 突发耗尽后一个 refill 间隔内不放行 → 间隔过后恢复 ≥1 个。
-// 断言只取慢机安全的方向——时间流逝只会让「更多令牌可用」，不会让已耗尽的桶
-// 提前回满；拒绝方向的余量为 refill 间隔 1s 与探测窗 50ms 之差（950ms 调度量级）。
+// TestTokenBucketParity checks that at the same (rpm,burst) the new and old
+// implementations agree semantically: an immediate burst of burst tokens → no
+// admission for one refill interval after the burst is drained → at least one
+// token restored once the interval has passed. Assertions only take the
+// slow-machine-safe direction — elapsed time can only make "more tokens
+// available", never refill a drained bucket early; the margin on the refusal
+// side is the refill interval 1s minus the 50ms probe window (a 950ms
+// scheduling-scale cushion).
 func TestTokenBucketParity(t *testing.T) {
 	legacy := newLegacyTokenBucket(60, 3)
 	tb := NewTokenBucket(60, 3)
 	ctx := context.Background()
 
-	// 即时突发：burst=3 个全部放行（两实现一致）。
+	// Immediate burst: all burst=3 tokens admitted (identical in both).
 	for i := 0; i < 3; i++ {
 		if err := tb.Wait(ctx); err != nil {
 			t.Fatalf("new bucket burst wait %d: %v", i, err)
@@ -75,7 +81,8 @@ func TestTokenBucketParity(t *testing.T) {
 		}
 	}
 
-	// 突发耗尽后 50ms 探测窗内两实现都不许回满（refill 间隔 1s）。
+	// Within the 50ms probe window after the burst is drained, neither
+	// implementation may refill (refill interval is 1s).
 	ctx50, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
 	if err := tb.Wait(ctx50); err == nil {
@@ -85,7 +92,7 @@ func TestTokenBucketParity(t *testing.T) {
 		t.Fatal("legacy bucket should not refill within 50ms at 60rpm")
 	}
 
-	// 一个 refill 间隔过后（≥1.15s）两实现都恢复 ≥1 个令牌。
+	// After one refill interval (>=1.15s), both implementations restore >=1 token.
 	time.Sleep(1150 * time.Millisecond)
 	if !tb.Allow() {
 		t.Fatal("new bucket should have a token after 1.15s at 60rpm")

@@ -77,11 +77,13 @@ func (s *SQLStore) Get(id string) (*Approval, error) {
 
 // Approve updates an approval state to approved.
 //
-// ARCH-001 D1：pending → 终态用单条条件 UPDATE 原子转换（`WHERE id=? AND
-// state='pending'`），RowsAffected==0 说明记录已不在 pending（已批准/已拒绝，
-// 或重复点击）——此时原样返回当前记录 + ErrAlreadyReviewed，调用方据此
-// 返回 409 approval_already_reviewed，且不再触发续跑/审计/通知副作用。
-// 该写法在 sqlite/mysql/postgres 上均可移植，无需 SELECT ... FOR UPDATE。
+// ARCH-001 D1: the pending → terminal-state transition is an atomic single
+// conditional UPDATE (`WHERE id=? AND state='pending'`); RowsAffected==0 means
+// the record is no longer pending (already approved/rejected, or a duplicate
+// click) — in that case return the current record as-is + ErrAlreadyReviewed,
+// and the caller returns 409 approval_already_reviewed without triggering any
+// continuation/audit/notification side effects. This form is portable across
+// sqlite/mysql/postgres and needs no SELECT ... FOR UPDATE.
 func (s *SQLStore) Approve(id, operator string) (*Approval, error) {
 	now := time.Now()
 	res := s.db.Model(&ApprovalModel{}).
@@ -107,7 +109,7 @@ func (s *SQLStore) Approve(id, operator string) (*Approval, error) {
 
 // Reject updates an approval state to rejected with reason.
 //
-// ARCH-001 D1：同 Approve，单条条件 UPDATE + RowsAffected 检查。
+// ARCH-001 D1: same as Approve, a single conditional UPDATE + RowsAffected check.
 func (s *SQLStore) Reject(id, reason, operator string) (*Approval, error) {
 	now := time.Now()
 	res := s.db.Model(&ApprovalModel{}).
@@ -132,8 +134,9 @@ func (s *SQLStore) Reject(id, reason, operator string) (*Approval, error) {
 	return model.ToApproval(), nil
 }
 
-// alreadyReviewedOrNotFound 区分「记录存在但已处理」与「记录不存在」。
-// 前者返回 ErrAlreadyReviewed 携带当前记录（D1 语义），后者返回 not found。
+// alreadyReviewedOrNotFound distinguishes "record exists but already reviewed"
+// from "record does not exist". The former returns ErrAlreadyReviewed carrying
+// the current record (D1 semantics); the latter returns not found.
 func (s *SQLStore) alreadyReviewedOrNotFound(id string) error {
 	model, err := s.getByID(id)
 	if err != nil {
@@ -145,7 +148,7 @@ func (s *SQLStore) alreadyReviewedOrNotFound(id string) error {
 	return wrapAlreadyReviewed(model.ToApproval())
 }
 
-// getByID 读取单条审批记录；不存在时返回 gorm.ErrRecordNotFound。
+// getByID reads a single approval record; returns gorm.ErrRecordNotFound when absent.
 func (s *SQLStore) getByID(id string) (*ApprovalModel, error) {
 	var model ApprovalModel
 	if err := s.db.Where("id = ?", id).First(&model).Error; err != nil {

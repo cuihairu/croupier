@@ -1,16 +1,21 @@
 // Package sdkversion implements the sliding SDK version floor evaluated at
 // function registration time.
 //
-// 每个注册请求会带上 provider（SDK 进程）自报的 sdk_language / sdk_version。
-// 平台按 (game_id, env, sdk_language) 记录见过的最高 SDK 版本（高水位），
-// 注册时低于高水位的 SDK 按差距分档：
+// Every registration request carries the sdk_language / sdk_version reported
+// by the provider (the SDK process). The platform records the highest SDK
+// version seen (the high watermark) per (game_id, env, sdk_language); at
+// registration time, SDKs below the watermark are tiered by the gap:
 //
-//   - 高于等于高水位：放行（注册成功后由调用方抬升高水位）
-//   - 低于高水位但差距小于门槛（同 major 且 minor 差 <2）：放行 + 警告
-//   - 低 2 个及以上 minor，或低 1 个及以上 major：拒绝该 SDK 的函数注册
+//   - at or above the watermark: allowed (the caller raises the watermark
+//     after a successful registration)
+//   - below the watermark but within the tolerated gap (same major and minor
+//     difference <2): allowed with a warning
+//   - 2 or more minors behind, or 1 or more majors behind: that SDK's function
+//     registration is rejected
 //
-// 版本解析失败（"unknown"、空、非数字段）一律放行：门槛只在两端都是
-// 可解析的语义化版本时生效，保守不改变现状。
+// Version parse failures ("unknown", empty, non-numeric segments) always pass:
+// the floor only takes effect when both ends are parseable semantic versions,
+// conservatively leaving current behavior unchanged.
 package sdkversion
 
 import (

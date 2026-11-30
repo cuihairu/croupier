@@ -1,10 +1,13 @@
 package registry
 
-// 覆盖率巡检补测（store_metadata.go 97.3%，4 块）：provider 元数据增量
-// 判定的「集合等长但内容不同」翼、stale service 收集的 prev 重复去重、
-// 内存聚合的 env 过滤翼、选项分组的实例数降序比较翼。
-// 同包测试（操作未导出字段 agents 与未导出类型 metaKeyValueCount）；
-// 不 import internal/model（包边界既有铁律）。
+// Coverage audit follow-up tests (store_metadata.go 97.3%, 4 blocks): the
+// "equal set size but different content" branch of provider metadata delta
+// detection, the prev duplicate dedup in stale service collection, the env
+// filter branch of the in-memory aggregate, and the instance-count
+// descending comparison branch of option grouping.
+// Same-package tests (operate on the unexported agents field and the
+// unexported metaKeyValueCount type); do not import internal/model (existing
+// package boundary rule).
 
 import (
 	"testing"
@@ -13,8 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 集合等长时仍需逐 ID 对比：ID 不同（!ok 翼）或同 ID 键数不同（len 翼）
-// 都必须判为「有变化」，否则重复注册会漏写 DB。
+// Even when sets are equal in size, compare per ID: differing IDs (the !ok
+// branch) or a different key count for the same ID (the len branch) must both
+// be treated as "changed", otherwise repeated registration would miss the DB
+// write.
 func TestProviderMetadataDelta_EqualSizeContentDrift(t *testing.T) {
 	prev := []ProviderSession{
 		{ProviderID: "svc-a", Metadata: map[string]string{"k1": "v1"}},
@@ -33,11 +38,11 @@ func TestProviderMetadataDelta_EqualSizeContentDrift(t *testing.T) {
 	assert.False(t, providerMetadataDelta(same, same), "完全一致应判无增量（跳过写放大）")
 }
 
-// prev 中重复出现的消失 service 只收集一次（seen 去重翼）。
+// A vanished service that appears repeatedly in prev is collected only once (the seen dedup branch).
 func TestStaleServiceIDs_DedupsPrevDuplicates(t *testing.T) {
 	prev := []ProviderSession{
 		{ProviderID: "svc-a"},
-		{ProviderID: "svc-a"}, // 重复注册形态：同一 service 出现两次
+		{ProviderID: "svc-a"}, // duplicate-registration shape: the same service appears twice
 		{ProviderID: "svc-b"},
 	}
 	cur := []ProviderSession{{ProviderID: "svc-b"}}
@@ -47,7 +52,7 @@ func TestStaleServiceIDs_DedupsPrevDuplicates(t *testing.T) {
 	assert.Equal(t, "svc-a", gone[0])
 }
 
-// DB-less 内存聚合的 env 过滤翼：跨 env 快照不得混入当前 scope 聚合。
+// Env filter branch of the DB-less in-memory aggregate: snapshots from another env must not leak into the current scope's aggregate.
 func TestProviderMetaOptions_MemoryAggregateEnvFilter(t *testing.T) {
 	store := &Store{agents: map[string]*AgentSession{
 		"agent-dev": {AgentID: "agent-dev", GameID: "game-a", Env: "dev",
@@ -64,7 +69,7 @@ func TestProviderMetaOptions_MemoryAggregateEnvFilter(t *testing.T) {
 	assert.Equal(t, 1, items[0].Values[0].Count)
 }
 
-// 选项分组：键内值按实例数降序（3>2>1），同数按值字典序。
+// Option grouping: values within a key are sorted by instance count descending (3>2>1); ties are ordered by value lexicographically.
 func TestGroupMetaOptions_SortsValuesByCountDesc(t *testing.T) {
 	rows := []metaKeyValueCount{
 		{key: "region", value: "rare", count: 1},

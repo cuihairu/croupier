@@ -1,5 +1,6 @@
-// 覆盖目标：agentlocal 包 ListByService 双层索引、RemoveProvider/Prune 的
-// onUpdate 回调分支、cloneStringMap、Register 跳过 nil 描述符等路径。
+// Coverage: agentlocal package paths including the ListByService two-level
+// index, onUpdate callback branches in RemoveProvider/Prune, cloneStringMap,
+// and Register skipping nil descriptors.
 package agentlocal
 
 import (
@@ -36,7 +37,7 @@ func TestLocalStore_ListByService(t *testing.T) {
 		t.Fatal("expected svc-b to host f1")
 	}
 
-	// 快照与内部数据隔离：外部修改不影响 store。
+	// Snapshot is isolated from internal data: external mutations do not affect the store.
 	out["f1"]["svc-a"][0].Addr = "mutated"
 	again := store.ListByService()
 	if again["f1"]["svc-a"][0].Addr == "mutated" {
@@ -52,7 +53,7 @@ func TestLocalStore_RemoveProvider_TriggersOnUpdate(t *testing.T) {
 	store.Register("p1", "svc", "127.0.0.1:1", "v1", []*sdkv1.ProviderFunctionDescriptor{
 		{Id: "f1", Version: "1.0.0"},
 	}, nil)
-	// 消费 register 回调，避免与 remove 回调混淆。
+	// Consume the register callback so it cannot be confused with the remove callback.
 	select {
 	case <-called:
 	case <-time.After(time.Second):
@@ -70,7 +71,7 @@ func TestLocalStore_RemoveProvider_TriggersOnUpdate(t *testing.T) {
 		t.Fatalf("expected empty store after RemoveProvider, got %+v", list)
 	}
 
-	// 版本索引也一并清理。
+	// The version index is cleaned up as well.
 	if versions := store.FunctionVersions(); len(versions) != 0 {
 		t.Fatalf("expected empty versions after RemoveProvider, got %+v", versions)
 	}
@@ -90,7 +91,7 @@ func TestLocalStore_Prune_TriggersOnUpdateWhenRemoved(t *testing.T) {
 		t.Fatal("register should trigger OnUpdate")
 	}
 
-	// 无过期实例：Prune 返回 0 且不触发回调。
+	// No expired instances: Prune returns 0 without triggering the callback.
 	if removed := store.Prune(time.Hour); removed != 0 {
 		t.Fatalf("expected 0 removed, got %d", removed)
 	}
@@ -100,7 +101,7 @@ func TestLocalStore_Prune_TriggersOnUpdateWhenRemoved(t *testing.T) {
 	default:
 	}
 
-	// 负 maxAge：全部实例判定过期。
+	// Negative maxAge: every instance is considered expired.
 	if removed := store.Prune(-time.Second); removed != 1 {
 		t.Fatalf("expected 1 removed, got %d", removed)
 	}
@@ -130,7 +131,7 @@ func TestLocalStore_Register_SkipsNilAndEmptyDescriptors(t *testing.T) {
 		t.Fatalf("expected only f1, got %d functions", len(list))
 	}
 
-	// 默认 service 分组。
+	// Default service grouping.
 	store.Register("p2", "", "127.0.0.1:2", "v1", []*sdkv1.ProviderFunctionDescriptor{
 		{Id: "f9"},
 	}, nil)

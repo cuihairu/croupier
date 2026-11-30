@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestInternalOutletMapsEnvelope 信封→StationNotice 全套字段映射（§5.1
-// 通知强化：level/type/source/ref/scope + 分级映射）。
+// TestInternalOutletMapsEnvelope full envelope→StationNotice field mapping
+// (§5.1 notification hardening: level/type/source/ref/scope + tiered mapping).
 func TestInternalOutletMapsEnvelope(t *testing.T) {
 	sink := &recordingSink{}
 	o := NewInternalOutlet(sink, DefaultStationRecipient)
@@ -60,8 +60,8 @@ func TestInternalOutletMapsEnvelope(t *testing.T) {
 	}
 }
 
-// TestInternalOutletAgentEventSource agent 事件 Source=AgentID（supervisor
-// 熔断经此落库，溯源到具体 agent）。
+// TestInternalOutletAgentEventSource agent events carry Source=AgentID (the
+// supervisor breaker lands here, traceable back to the concrete agent).
 func TestInternalOutletAgentEventSource(t *testing.T) {
 	sink := &recordingSink{}
 	o := NewInternalOutlet(sink, DefaultStationRecipient)
@@ -92,8 +92,9 @@ func TestInternalOutletAgentEventSource(t *testing.T) {
 	}
 }
 
-// TestInternalOutletSinkFailureRetryable 落库失败按可重试分类（DB 抖动
-// 重试有意义；管理器据此重试）。
+// TestInternalOutletSinkFailureRetryable persistence failures are classified
+// as retryable (retrying makes sense when the DB blips; the manager retries
+// on this basis).
 func TestInternalOutletSinkFailureRetryable(t *testing.T) {
 	o := NewInternalOutlet(&failingSink{err: errors.New("database is locked")}, DefaultStationRecipient)
 	outcome, err := o.Deliver(context.Background(), sampleEvent())
@@ -108,14 +109,14 @@ func TestInternalOutletSinkFailureRetryable(t *testing.T) {
 	}
 }
 
-// TestStationRecipientParsing Target 前缀解析闭集。
+// TestStationRecipientParsing closed set of Target prefix parsing.
 func TestStationRecipientParsing(t *testing.T) {
 	cases := map[string]string{
 		"":                   DefaultStationRecipient,
 		"user:alice":         "alice",
 		"category-leader:qa": "qa",
-		"group:gm-ops":       DefaultStationRecipient, // 非直投前缀 → 默认组
-		"user:":              DefaultStationRecipient, // 空前缀 → 默认组
+		"group:gm-ops":       DefaultStationRecipient, // non-direct prefix → default group
+		"user:":              DefaultStationRecipient, // empty prefix → default group
 	}
 	for target, want := range cases {
 		if got := stationRecipient(target, DefaultStationRecipient); got != want {
@@ -124,7 +125,8 @@ func TestStationRecipientParsing(t *testing.T) {
 	}
 }
 
-// TestNoopOutletSilentSuccess noop 回执成功（链终止于静默，零外发）。
+// TestNoopOutletSilentSuccess noop reports success (chain terminates silently,
+// no outbound delivery).
 func TestNoopOutletSilentSuccess(t *testing.T) {
 	o := NewNoopOutlet()
 	if o.Name() != OutletNoop {

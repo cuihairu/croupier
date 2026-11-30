@@ -12,15 +12,20 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/registry/sdkversion"
 )
 
-// SDK 滑动版本门槛的高水位存取（判定逻辑见 sdkversion 包）。
-// DB 模式：高水位落 game 库 sdk_version_highwatermarks 表（经 scopeContext
-// 解析 per-game 连接，对齐契约物化路径）。表模型在 internal/model
-// （migration/0028），但 registry 不能 import model（agent_session_model
-// 反向依赖本包，writeToDB 同款 import cycle），故此处用匿名 struct +
-// Table() 直达表——列集与 model.SDKVersionHighwatermark 保持一致。
-// 无 DB（内存 registry）退化为进程内 map：重启丢失，见文档「已知边界」。
+// High watermark storage for the SDK sliding version floor (decision logic
+// lives in the sdkversion package).
+// DB mode: the high watermark lands in the game database's
+// sdk_version_highwatermarks table (the per-game connection is resolved via
+// scopeContext, aligned with the contract materialization path). The table
+// model lives in internal/model (migration/0028), but registry must not
+// import model (agent_session_model depends back on this package — same
+// import cycle as writeToDB), so an anonymous struct + Table() reaches the
+// table directly — the column set stays in sync with
+// model.SDKVersionHighwatermark.
+// Without a DB (in-memory registry) this degrades to an in-process map:
+// lost on restart, see the "known boundaries" doc section.
 
-// sdkVersionHwmRow mirrors model.SDKVersionHighwatermark（列集变更需两侧同步）.
+// sdkVersionHwmRow mirrors model.SDKVersionHighwatermark (column set changes must be synced on both sides).
 type sdkVersionHwmRow struct {
 	ID          uint64 `gorm:"primaryKey"`
 	GameID      string `gorm:"size:64;uniqueIndex:idx_sdk_hwm_game_env_lang"`
@@ -65,8 +70,10 @@ func (s *Store) GetSDKVersionFloor(gameID, env, language string) string {
 }
 
 // ObserveSDKVersion raises the recorded high watermark when version parses
-// strictly higher than the stored one. 不可解析的自报版本（"unknown"）不
-// 参与抬升；写失败降级为警告——门槛状态缺失只影响下次判定，不阻断注册。
+// strictly higher than the stored one. Unparseable self-reported versions
+// ("unknown") do not participate in raising; write failures degrade to a
+// warning — a missing floor state only affects the next decision and does
+// not block registration.
 func (s *Store) ObserveSDKVersion(gameID, env, language, version string) {
 	if s == nil {
 		return

@@ -1,5 +1,7 @@
-// 覆盖目标：VerifyChecksum 读侧校验原语——用真实 file 对象存储重读对象并
-// 重算 sha256，与记录校验值比对；不一致/缺字段/读失败各分支。
+// Coverage targets: the VerifyChecksum read-side verification primitive —
+// re-reads the object through a real file object store, recomputes sha256, and
+// compares against the recorded checksum; covers the mismatch / missing-field /
+// read-failure branches.
 package backupexec
 
 import (
@@ -27,7 +29,7 @@ func checksumOf(data []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// TestVerifyChecksum_Matched 重读对象 → 重算 sha256 与记录校验值一致。
+// TestVerifyChecksum_Matched re-reads the object → recomputed sha256 matches the recorded checksum.
 func TestVerifyChecksum_Matched(t *testing.T) {
 	ctx := context.Background()
 	st := newVerifyFileStore(t)
@@ -45,7 +47,7 @@ func TestVerifyChecksum_Matched(t *testing.T) {
 	assert.True(t, matched)
 }
 
-// TestVerifyChecksum_Mismatch 重读对象后重算值 ≠ 记录校验值 → (false, nil)。
+// TestVerifyChecksum_Mismatch recomputed value after re-read ≠ recorded checksum → (false, nil).
 func TestVerifyChecksum_Mismatch(t *testing.T) {
 	ctx := context.Background()
 	st := newVerifyFileStore(t)
@@ -57,13 +59,13 @@ func TestVerifyChecksum_Mismatch(t *testing.T) {
 	matched, err := VerifyChecksum(ctx, st, &model.Backup{
 		BackupID: "verify-2",
 		Location: key,
-		Checksum: "deadbeef", // 与真实值不符
+		Checksum: "deadbeef", // does not match the real value
 	})
 	require.NoError(t, err)
 	assert.False(t, matched)
 }
 
-// TestVerifyChecksum_FieldErrors 缺 Location/缺 Checksum/缺 store → 错误。
+// TestVerifyChecksum_FieldErrors missing Location / missing Checksum / missing store → error.
 func TestVerifyChecksum_FieldErrors(t *testing.T) {
 	ctx := context.Background()
 	st := newVerifyFileStore(t)
@@ -85,7 +87,7 @@ func TestVerifyChecksum_FieldErrors(t *testing.T) {
 	assert.Contains(t, err.Error(), "no recorded checksum")
 }
 
-// TestVerifyChecksum_ReadError 对象存储读失败 → 错误（包装）。
+// TestVerifyChecksum_ReadError object store read failure → error (wrapped).
 func TestVerifyChecksum_ReadError(t *testing.T) {
 	ctx := context.Background()
 	f := newFakeObjStore(nil)
@@ -100,7 +102,7 @@ func TestVerifyChecksum_ReadError(t *testing.T) {
 	assert.Contains(t, err.Error(), "read backup object")
 }
 
-// TestVerifyChecksum_MissingObject 对象不存在（file 驱动 not-exist）→ 错误。
+// TestVerifyChecksum_MissingObject object does not exist (file driver not-exist) → error.
 func TestVerifyChecksum_MissingObject(t *testing.T) {
 	ctx := context.Background()
 	st := newVerifyFileStore(t)

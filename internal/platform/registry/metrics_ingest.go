@@ -42,11 +42,11 @@ func (s *MetricsStore) Add(agentID string, report *opsv1.MetricsReport) {
 	// Persist to database asynchronously
 	go s.persistToDB(agentID, report)
 
-	// 上报回调（异步，评估失败不影响存储）。
+	// Report callback (async; evaluation failure must not affect storage).
 	if onReport != nil {
 		go func() {
 			defer func() {
-				_ = recover() // 回调异常绝不拖垮上报链路
+				_ = recover() // a panicking callback must never take down the reporting chain
 			}()
 			evalCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
@@ -54,7 +54,8 @@ func (s *MetricsStore) Add(agentID string, report *opsv1.MetricsReport) {
 		}()
 	}
 
-	// 新监管事件回调（异步逐事件，回调失败不影响存储与上报链路）。
+	// New supervisor event callbacks (async, one per event; callback failure
+	// must not affect storage or the reporting chain).
 	for _, ev := range newSupEvents {
 		if onSupEvent == nil {
 			break
@@ -81,16 +82,19 @@ func (s *MetricsStore) persistToDB(agentID string, report *opsv1.MetricsReport) 
 	memoryJSON, _ := json.Marshal(report.GetMemory())
 	disksJSON, _ := json.Marshal(report.GetDisks())
 
-	// 探测统计只有配探针面的 agent 才有；空切片不落列（NULL 而非 "[]"），
-	// 读侧按列非空重建。
+	// Probe stats only exist for agents with the probe panel configured; an
+	// empty slice leaves the column unset (NULL rather than "[]"), and the
+	// read side reconstructs from column non-nullness.
 	var probeJSON dbtype.JSON
 	if probes := report.GetProbeStats(); len(probes) > 0 {
 		if raw, err := json.Marshal(probes); err == nil {
 			probeJSON = dbtype.JSON(raw)
 		}
 	}
-	// OPS-010 三面（网络速率/进程/端口）同规则：有数据才落列，老版本
-	// agent 或关闭采集时保持 NULL，读侧按列非空重建。
+	// OPS-010 three panels (network rates/processes/ports) follow the same
+	// rule: the column is set only when data exists, staying NULL for older
+	// agents or when collection is disabled; the read side reconstructs from
+	// column non-nullness.
 	var networksJSON, processesJSON, portsJSON dbtype.JSON
 	if nets := report.GetNetworks(); len(nets) > 0 {
 		if raw, err := json.Marshal(nets); err == nil {
@@ -124,8 +128,8 @@ func (s *MetricsStore) persistToDB(agentID string, report *opsv1.MetricsReport) 
 }
 
 // ingestSupervisorEventsLocked merges piggybacked supervisor events into the
-// per-agent ring and returns the newly ingested events (重传去重后) for the
-// post-ingest callback. Caller must hold s.mu.
+// per-agent ring and returns the newly ingested events (after retransmission
+// dedup) for the post-ingest callback. Caller must hold s.mu.
 func (s *MetricsStore) ingestSupervisorEventsLocked(agentID string, evs []*opsv1.SupervisorEvent) []*opsv1.SupervisorEvent {
 	if len(evs) == 0 {
 		return nil
@@ -142,8 +146,9 @@ func (s *MetricsStore) ingestSupervisorEventsLocked(agentID string, evs []*opsv1
 		if ev == nil {
 			continue
 		}
-		// 重传去重：seq 与 ts 都不比已入库基线新才丢弃；seq 回退但 ts 更新
-		// 说明 agent 重启后游标归零，按新事件重新入库。
+		// Retransmission dedup: discard only when both seq and ts fail to be
+		// newer than the stored baseline; a seq that rolls back while ts is
+		// newer means the agent restarted with its cursor zeroed, so re-ingest.
 		if ev.Seq <= lastSeq && ev.TsUnix <= lastTs {
 			continue
 		}

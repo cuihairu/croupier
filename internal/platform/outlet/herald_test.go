@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// heraldDispatchRecorder 模拟 herald dispatch face（§13.3 wire）。
+// heraldDispatchRecorder mocks the herald dispatch face (§13.3 wire).
 type heraldDispatchRecorder struct {
 	gotAuth  string
 	gotPath  string
@@ -80,7 +80,7 @@ func TestHeraldOutletDeliverMapsEnvelope(t *testing.T) {
 	}
 }
 
-// ev.Target 覆盖默认受众（报表分片按类别 leader 定向，incident-reports §6）。
+// ev.Target overrides the default audience (report shards target the category leader, incident-reports §6).
 func TestHeraldOutletDeliverHonorsTarget(t *testing.T) {
 	rec := &heraldDispatchRecorder{}
 	o := newHeraldTestOutlet(t, rec)
@@ -97,7 +97,7 @@ func TestHeraldOutletDeliverHonorsTarget(t *testing.T) {
 }
 
 func TestCategoryForKindClosedPrefixMap(t *testing.T) {
-	// probe.* → availability；其余闭集 kind → agent-alerts。
+	// probe.* → availability; other closed-set kinds → agent-alerts.
 	probes := []string{KindProbeUnavailable, KindProbeRecovered}
 	for _, k := range probes {
 		if got := categoryForKind(k); got != HeraldCategoryAvailability {
@@ -110,7 +110,7 @@ func TestCategoryForKindClosedPrefixMap(t *testing.T) {
 			t.Fatalf("categoryForKind(%s) = %s, want agent-alerts", k, got)
 		}
 	}
-	// 未知 kind 兜底 agent-alerts，不静默造新品类。
+	// Unknown kinds fall back to agent-alerts; no new category is silently invented.
 	if got := categoryForKind("unknown.kind"); got != HeraldCategoryAgentAlerts {
 		t.Fatalf("unknown kind category = %s, want agent-alerts fallback", got)
 	}
@@ -121,8 +121,8 @@ func TestUrgencyForSeverityClosedMap(t *testing.T) {
 		SeverityCritical: "critical",
 		SeverityWarning:  "urgent",
 		SeverityInfo:     "normal",
-		"":               "normal", // 空档兜底 normal
-		"weird":          "normal", // 闭集外兜底 normal
+		"":               "normal", // empty slot falls back to normal
+		"weird":          "normal", // outside the closed set falls back to normal
 	}
 	for sev, want := range cases {
 		if got := urgencyForSeverity(sev); got != want {
@@ -154,7 +154,7 @@ func TestHeraldOutletClassifiesRefusalAsPermanent(t *testing.T) {
 }
 
 func TestHeraldOutletClassifiesTransportAsRetryable(t *testing.T) {
-	// 关闭的服务器 → 网络层错误 → 可重试（非 Permanent）。
+	// Closed server → network-layer error → retryable (not Permanent).
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	srv.Close()
 	o := NewHeraldOutlet(srv.URL, "croupier", "tok-1", "group:gm-ops")
@@ -172,7 +172,7 @@ func TestHeraldOutletClassifiesTransportAsRetryable(t *testing.T) {
 }
 
 func TestNewHeraldOutletDefaultsAndOverrides(t *testing.T) {
-	// app/target 留空取内置默认。
+	// Empty app/target picks up the built-in defaults.
 	o := NewHeraldOutlet("http://herald:8080", "", "tok", "")
 	if o.Name() != "herald" {
 		t.Fatalf("Name = %s", o.Name())
@@ -180,11 +180,11 @@ func TestNewHeraldOutletDefaultsAndOverrides(t *testing.T) {
 	if o.client == nil {
 		t.Fatal("client must be built")
 	}
-	// 默认值经常量锁定，防静默漂移。
+	// Pin the defaults via constants to prevent silent drift.
 	if HeraldDefaultApp != "croupier" || HeraldDefaultTokenEnv != "HERALD_TRIGGER_TOKEN" || HeraldDefaultTarget != "group:gm-ops" {
 		t.Fatalf("defaults drifted: app=%s tokenEnv=%s target=%s", HeraldDefaultApp, HeraldDefaultTokenEnv, HeraldDefaultTarget)
 	}
-	// 显式命名空间覆盖默认（herald 侧可播种多命名空间）。
+	// An explicit namespace overrides the default (herald can seed multiple namespaces).
 	o2 := NewHeraldOutlet("http://herald:8080", "ns-x", "tok", "group:ops")
 	if o2.client == nil || o2.target != "group:ops" {
 		t.Fatalf("override lost: target=%s", o2.target)

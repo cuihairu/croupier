@@ -1,6 +1,7 @@
-// 覆盖目标：WaitWithTimeout 的 Allow 错误（closed limiter）、cleanup 的空窗口
-// 回收、Distributed AllowN 的本地错误/store 回退/Reset 错误、TokenBucket
-// 最小 burst 与满桶 default 分支。
+// Coverage targets: Allow errors from WaitWithTimeout (closed limiter), empty-
+// window reclamation in cleanup, local errors / store fallback / Reset errors
+// in Distributed AllowN, and the TokenBucket minimal burst plus the full-bucket
+// default branch.
 package ratelimit
 
 import (
@@ -25,7 +26,8 @@ func TestV8SlidingWindow_CleanupRemovesEmptyWindow(t *testing.T) {
 	sw := NewSlidingWindowLimiter(5, 20*time.Millisecond)
 	defer func() { _ = sw.Close() }()
 
-	// n=0 不追加时间戳，制造空窗口；cleanupInterval=40ms，等待回收。
+	// n=0 appends no timestamp, creating an empty window; cleanupInterval=40ms,
+	// wait for reclamation.
 	if _, err := sw.AllowN(context.Background(), "empty-key", 0); err != nil {
 		t.Fatalf("AllowN(n=0): %v", err)
 	}
@@ -43,7 +45,7 @@ func TestV8SlidingWindow_CleanupRemovesEmptyWindow(t *testing.T) {
 	t.Fatal("empty window was not cleaned up")
 }
 
-// v8ClosedLimiter 实现 AdvancedLimiter，所有调用返回 ErrLimiterClosed。
+// v8ClosedLimiter implements AdvancedLimiter; every call returns ErrLimiterClosed.
 type v8ClosedLimiter struct{}
 
 func (v8ClosedLimiter) Allow(ctx context.Context, key string) (*RateLimitResult, error) {
@@ -94,7 +96,7 @@ func TestV8Distributed_Reset_StoreError(t *testing.T) {
 
 func TestV8Distributed_AllowN_DistributedDenySetsRetryAfter(t *testing.T) {
 	store := newMemStore()
-	store.inc["k"] = 10 // 分布式计数已超限
+	store.inc["k"] = 10 // distributed count already over the limit
 	d := NewDistributedRateLimiter(store, 5, time.Minute)
 
 	res, err := d.AllowN(context.Background(), "k", 1)
@@ -117,7 +119,8 @@ func TestV8SlidingWindow_CleanupRemovesExpiredWindow(t *testing.T) {
 		t.Fatalf("Allow: %v", err)
 	}
 
-	// 等待时间戳过期（>20ms）后由 cleanup（40ms 间隔）按 allOld 分支回收。
+	// Wait for the timestamp to expire (>20ms), then cleanup (40ms interval)
+	// reclaims it via the allOld branch.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		sw.mu.RLock()
@@ -133,19 +136,21 @@ func TestV8SlidingWindow_CleanupRemovesExpiredWindow(t *testing.T) {
 
 func TestV8TokenBucket_MinimalBurst(t *testing.T) {
 	tb := NewTokenBucket(30, 0)
-	// burst 归一化：0 → max(rpm/60,1)=1（与旧 channel 桶容量语义一致）。
+	// burst normalization: 0 → max(rpm/60,1)=1 (same semantics as the old
+	// channel bucket capacity).
 	if tb.lim.Burst() != 1 {
 		t.Fatalf("expected minimal burst capacity 1, got %d", tb.lim.Burst())
 	}
-	// 桶初始有一个令牌，可立即取到。
+	// The bucket starts with one token, so it can be taken immediately.
 	if err := tb.Wait(context.Background()); err != nil {
 		t.Fatalf("Wait: %v", err)
 	}
 }
 
 func TestV8TokenBucket_LimitAndBurstMapping(t *testing.T) {
-	// 旧实现靠 refill goroutine 的 default 丢弃分支封顶桶容量；x/time/rate 以
-	// burst 参数硬封顶、按 limit 连续记账，映射为 rpm/60 每秒速率。
+	// The old implementation capped bucket capacity via the refill goroutine's
+	// default drop branch; x/time/rate caps hard with the burst parameter and
+	// accounts continuously by limit, mapping to rpm/60 requests per second.
 	tb := NewTokenBucket(60000, 5)
 	if got := tb.lim.Limit(); got != 1000 {
 		t.Fatalf("expected limit 1000/s (60000rpm), got %v", got)

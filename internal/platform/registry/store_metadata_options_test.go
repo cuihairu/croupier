@@ -1,9 +1,11 @@
 package registry_test
 
-// #11 回归：provider 元数据 EAV 持久化 + 去重键值聚合。
-// 此前元数据纯内存态（重启即失）；本组用例覆盖：注册投影落库、重启后
-// （新 Store 挂同一 DB）聚合可查、消失 service 行清理、值覆盖更新、
-// scope 隔离、DB-less 在线会话聚合退化路径。
+// #11 regression: provider metadata EAV persistence + deduplicated key/value
+// aggregation. Metadata used to be memory-only (lost on restart); these tests
+// cover: persisting the registration projection, querying aggregation after a
+// restart (new Store on the same DB), cleanup of gone service rows, value
+// overwrite updates, scope isolation, and the DB-less live-session aggregation
+// fallback path.
 
 import (
 	"testing"
@@ -50,7 +52,7 @@ func TestProviderMetadataRefreshPersistsAcrossRestart(t *testing.T) {
 		},
 	}))
 
-	// 模拟 server 重启：同一 DB 挂新 Store，内存会话为空。
+	// Simulate a server restart: new Store on the same DB, in-memory sessions empty.
 	restarted := registry.NewStoreWithDB(db)
 	items := restarted.ProviderMetaOptions("game-a", "dev")
 	require.NotEmpty(t, items, "options must survive restart via EAV table")
@@ -58,7 +60,7 @@ func TestProviderMetadataRefreshPersistsAcrossRestart(t *testing.T) {
 	serverID := metaOptionValues(items, "serverId")
 	require.Len(t, serverID, 1)
 	assert.Equal(t, "s-1", serverID[0].Value)
-	// 两个实例报同一 serverId → distinct service_id 计数为 2。
+	// Two instances report the same serverId → distinct service_id count is 2.
 	assert.Equal(t, 2, serverID[0].Count)
 
 	region := metaOptionValues(items, "region")
@@ -81,7 +83,7 @@ func TestProviderMetadataRefreshUpdatesValuesAndCleansGoneServices(t *testing.T)
 		},
 	}))
 
-	// 二次注册：svc-1 值变化、svc-gone 消失、svc-new 出现。
+	// Second registration: svc-1 changes value, svc-gone disappears, svc-new appears.
 	require.NoError(t, store.UpsertAgent(&registry.AgentSession{
 		AgentID: "agent-1",
 		GameID:  "game-a",
@@ -98,7 +100,7 @@ func TestProviderMetadataRefreshUpdatesValuesAndCleansGoneServices(t *testing.T)
 	assert.Equal(t, "new-1", serverID[0].Value)
 	assert.Equal(t, "old-1", serverID[1].Value)
 
-	// svc-gone 的行必须被清掉：无任何键下残留 gone 值。
+	// svc-gone rows must be cleaned up: no lingering "gone" value under any key.
 	for _, item := range items {
 		for _, v := range item.Values {
 			assert.NotEqual(t, "gone", v.Value, "removed service row must be deleted")
@@ -130,7 +132,7 @@ func TestProviderMetadataOptionsScopeIsolation(t *testing.T) {
 	bItems := store.ProviderMetaOptions("game-b", "prod")
 	assert.Equal(t, "s-b", metaOptionValues(bItems, "serverId")[0].Value)
 
-	// 无 scope → 全量聚合（跨 scope 汇总）。
+	// No scope → full aggregation (summed across scopes).
 	all := store.ProviderMetaOptions("", "")
 	assert.Len(t, metaOptionValues(all, "serverId"), 2)
 }
@@ -149,7 +151,7 @@ func TestProviderMetadataDBLessFallsBackToLiveSessions(t *testing.T) {
 	require.Len(t, serverID, 1)
 	assert.Equal(t, "s-a", serverID[0].Value)
 
-	// 另一 scope 不可泄漏。
+	// The other scope must not leak.
 	assert.Empty(t, metaOptionValues(store.ProviderMetaOptions("game-b", "dev"), "serverId"))
 }
 

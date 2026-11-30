@@ -14,8 +14,9 @@ import (
 
 type Store interface {
 	Put(ctx context.Context, key string, r ReadSeeker, size int64, contentType string) error
-	// Get 返回对象内容读取流（调用方负责 Close）。对象不存在时返回驱动特定
-	// 的 not-found 错误（file → os.ErrNotExist；s3/oss/cos → SDK 错误）。
+	// Get returns a reader over the object contents (the caller owns Close).
+	// A missing object surfaces a driver-specific not-found error
+	// (file → os.ErrNotExist; s3/oss/cos → SDK error).
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	SignedURL(ctx context.Context, key string, method string, expiry time.Duration) (string, error)
 	Delete(ctx context.Context, key string) error
@@ -24,7 +25,7 @@ type Store interface {
 	RenamePrefix(ctx context.Context, oldPrefix, newPrefix string) error
 }
 
-// ObjectInfo 表示对象元数据
+// ObjectInfo represents object metadata
 type ObjectInfo struct {
 	Key          string
 	Size         int64
@@ -33,7 +34,7 @@ type ObjectInfo struct {
 	StorageClass string
 }
 
-// ListResult 是 List 操作的返回结果
+// ListResult is the return value of the List operation
 type ListResult struct {
 	Objects     []ObjectInfo
 	Prefixes    []string
@@ -57,7 +58,7 @@ type Config struct {
 	ForcePathStyle bool
 	BaseDir        string
 	SignedURLTTL   time.Duration
-	PublicURL      string // 公共访问 URL 前缀,如 https://cdn.example.com 或 https://example.com/uploads
+	PublicURL      string // public access URL prefix, e.g. https://cdn.example.com or https://example.com/uploads
 }
 
 func FromEnv() Config {
@@ -134,9 +135,10 @@ func sanitizeKey(key string) string {
 	return strings.TrimPrefix(cleaned, "/")
 }
 
-// sanitizeDeleteKeyFn 是 Delete 入口 key 净化的可注入缝隙（生产实现为
-// sanitizeKey）。filepath.Clean 恒去除尾部斜杠，COS/OSS Delete 的文件夹
-// 递归分支在公开 API 下不可达，测试以恒等函数触达。
+// sanitizeDeleteKeyFn is the injectable seam for key sanitization at the Delete
+// entry point (production implementation is sanitizeKey). filepath.Clean always
+// strips trailing slashes, so the folder-recursive branch of COS/OSS Delete is
+// unreachable under the public API; tests reach it via the identity function.
 var sanitizeDeleteKeyFn = sanitizeKey
 
 // buildS3URL constructs a gocloud s3 URL with query params.

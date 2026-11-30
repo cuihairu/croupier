@@ -12,7 +12,7 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/registry"
 )
 
-// setupFnFloorDB 迁出带 function_version_floors 的 sqlite 内存库。
+// setupFnFloorDB migrates an in-memory sqlite DB carrying function_version_floors.
 func setupFnFloorDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open("file:"+t.Name()+"?mode=memory&cache=private"), &gorm.Config{})
@@ -24,11 +24,11 @@ func setupFnFloorDB(t *testing.T) *gorm.DB {
 func TestFunctionVersionFloor_MemoryMode(t *testing.T) {
 	s := registry.NewStore()
 
-	// 无配置：空 floor
+	// No config: empty floor
 	assert.Empty(t, s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 	assert.Empty(t, s.GetFunctionVersionFloors("demo", "dev"))
 
-	// 设置 + 读回；per (game_id, env, function_id) 隔离
+	// Set + read back; isolated per (game_id, env, function_id)
 	require.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "0.3.0", "admin"))
 	require.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.list", "0.2.0", "admin"))
 	require.NoError(t, s.SetFunctionVersionFloor("demo", "prod", "player.ban", "9.9.9", "admin"))
@@ -38,11 +38,11 @@ func TestFunctionVersionFloor_MemoryMode(t *testing.T) {
 	assert.Equal(t, map[string]string{"player.ban": "0.3.0", "player.list": "0.2.0"}, floors)
 	assert.Equal(t, "9.9.9", s.GetFunctionVersionFloor("demo", "prod", "player.ban"), "env 隔离")
 
-	// 更新
+	// Update
 	require.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "0.4.0", "admin"))
 	assert.Equal(t, "0.4.0", s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 
-	// 清空
+	// Delete
 	require.NoError(t, s.DeleteFunctionVersionFloor("demo", "dev", "player.ban"))
 	assert.Empty(t, s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 	assert.Equal(t, map[string]string{"player.list": "0.2.0"}, s.GetFunctionVersionFloors("demo", "dev"))
@@ -62,7 +62,7 @@ func TestFunctionVersionFloor_DBMode(t *testing.T) {
 		s.GetFunctionVersionFloors("demo", "dev"))
 	assert.Equal(t, "9.9.9", s.GetFunctionVersionFloor("demo", "prod", "player.ban"))
 
-	// 更新同行（唯一键幂等，不插重）
+	// Update the same row (unique-key idempotent, no duplicate insert)
 	require.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "0.4.1", "ops"))
 	assert.Equal(t, "0.4.1", s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 	var count int64
@@ -71,7 +71,7 @@ func TestFunctionVersionFloor_DBMode(t *testing.T) {
 		Count(&count).Error)
 	assert.Equal(t, int64(1), count, "更新不得产生重复行")
 
-	// 清空（物理删除）
+	// Delete (physical delete)
 	require.NoError(t, s.DeleteFunctionVersionFloor("demo", "dev", "player.ban"))
 	assert.Empty(t, s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 	require.NoError(t, db.Model(&model.FunctionVersionFloor{}).
@@ -83,11 +83,12 @@ func TestFunctionVersionFloor_DBMode(t *testing.T) {
 func TestFunctionVersionFloor_Validation(t *testing.T) {
 	s := registry.NewStore()
 
-	// 不可解析版本拒绝入库（门槛两端可解析才生效，死配置无意义）
+	// Unparseable versions are rejected at ingestion (the floor only takes
+	// effect when both ends can parse it; a dead config is meaningless)
 	assert.Error(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "unknown", "admin"))
 	assert.Error(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "", "admin"))
 	assert.Error(t, s.SetFunctionVersionFloor("demo", "dev", "", "0.3.0", "admin"))
-	// 合法变体：1-3 段数字、预发布前缀
+	// Valid variants: 1-3 numeric segments, prerelease suffix
 	assert.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "1.2", "admin"))
 	assert.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "0.3.0-rc1", "admin"))
 	assert.Equal(t, "0.3.0-rc1", s.GetFunctionVersionFloor("demo", "dev", "player.ban"))

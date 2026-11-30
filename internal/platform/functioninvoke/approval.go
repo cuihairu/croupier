@@ -55,8 +55,9 @@ func AuditFunctionInvoke(ctx context.Context, svcCtx *svc.ServiceContext, functi
 		audit.WithIPAddress("", ""), // Could extract from request context if needed
 	)
 	if err != nil {
-		// 副作用已执行（函数调用完成）：不能返回 5xx 暗示「业务未执行」
-		// 或引导盲重试。呈现缺口（WARN + rate-limited 告警），operator 可见。
+		// The side effect already ran (function call completed): never return 5xx
+		// implying "business not executed" or inviting blind retries. Surface
+		// the gap (WARN + rate-limited alert) so operators can see it.
 		svcCtx.AuditService.ReportWriteGap(ctx, audit.EventFunctionInvoke, err)
 	}
 }
@@ -72,8 +73,10 @@ func CreateFunctionApproval(ctx context.Context, svcCtx *svc.ServiceContext, req
 	// Generate approval ID
 	approvalID := fmt.Sprintf("func_%s_%d", functionID, time.Now().UnixNano())
 
-	// AUD-038：把治理策略键（如 two_person）烙进审批记录 Metadata，审批处理时
-	// 运行时强制两人规则（不同授权主体）；旧记录无此键由全局自批开关照常治理。
+	// AUD-038: stamp the governance policy key (e.g. two_person) into the
+	// approval record's Metadata so approval processing enforces the two-person
+	// rule at runtime (different authorizers); legacy records without this key
+	// continue under the global self-approval switch.
 	metadata := CloneMetadata(req.Metadata)
 	if functionPolicy != nil {
 		if workflow := strings.TrimSpace(functionPolicy.ApprovalWorkflow); workflow != "" {
@@ -93,7 +96,8 @@ func CreateFunctionApproval(ctx context.Context, svcCtx *svc.ServiceContext, req
 		Env:        strings.TrimSpace(req.Env),
 		Actor:      username,
 		Mode:       strings.TrimSpace(req.Mode),
-		// 空路由默认 lb（ValidateInvokeRoute 同一语义），审批存储需可读路由。
+		// An empty route defaults to lb (same semantics as ValidateInvokeRoute);
+		// approval storage needs a readable route.
 		Route: func() string {
 			route := strings.TrimSpace(req.Route)
 			if route == "" {
@@ -115,8 +119,10 @@ func CreateFunctionApproval(ctx context.Context, svcCtx *svc.ServiceContext, req
 		return "", fmt.Errorf("failed to create approval: %w", err)
 	}
 
-	// 通知有审批权限的管理员（站内信/钉钉/webhook，未配置渠道静默跳过）。
-	// 申请人同步接收提交通知，与完成事件（approval.approved/rejected）对齐。
+	// Notify admins holding approval permission (in-app/DingTalk/webhook;
+	// unconfigured channels are silently skipped).
+	// The requester also receives the submission notification, aligned with the
+	// completion events (approval.approved/rejected).
 	if svcCtx.NotifyService != nil {
 		recipients, rErr := ApprovalNotifyRecipients(ctx, svcCtx)
 		if rErr != nil {
@@ -143,7 +149,8 @@ func CreateFunctionApproval(ctx context.Context, svcCtx *svc.ServiceContext, req
 	return approvalID, nil
 }
 
-// ApprovalNotifyRecipients 列出审批通知接收人（admin 角色用户名）。
+// ApprovalNotifyRecipients lists approval notification recipients (usernames of
+// admins with the admin role).
 func ApprovalNotifyRecipients(ctx context.Context, svcCtx *svc.ServiceContext) ([]string, error) {
 	if svcCtx.AdminModel == nil {
 		return nil, nil
@@ -162,7 +169,7 @@ func ApprovalNotifyRecipients(ctx context.Context, svcCtx *svc.ServiceContext) (
 	return out, nil
 }
 
-// DedupeStrings 去除空串与重复接收人。
+// DedupeStrings drops empty and duplicate recipients.
 func DedupeStrings(in []string) []string {
 	seen := make(map[string]struct{}, len(in))
 	out := make([]string, 0, len(in))
@@ -204,7 +211,8 @@ func AuditApprovalCreated(ctx context.Context, svcCtx *svc.ServiceContext, funct
 		audit.WithOutcome("success", ""),
 	)
 	if err != nil {
-		// 副作用已执行（审批请求已创建）：呈现缺口而非静默/5xx。
+		// The side effect already ran (approval request created): surface the
+		// gap instead of staying silent or returning 5xx.
 		svcCtx.AuditService.ReportWriteGap(ctx, audit.EventApprovalCreated, err)
 	}
 }

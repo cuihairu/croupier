@@ -20,7 +20,7 @@ func pruneTestSession(agentID string, lastSeen time.Time) *AgentSession {
 	}
 }
 
-// 陈旧条目（LastSeen 早于 notAfter）删除成功。
+// A stale entry (LastSeen earlier than notAfter) is removed successfully.
 func TestRemoveAgentIfStale_StaleRemoved(t *testing.T) {
 	store := NewStore()
 	require.NoError(t, store.UpsertAgent(pruneTestSession("agent-x", time.Now().Add(-10*time.Minute))))
@@ -34,14 +34,16 @@ func TestRemoveAgentIfStale_StaleRemoved(t *testing.T) {
 	assert.False(t, exists, "断连清理后条目必须立即消失（不再僵尸到 ExpireAt）")
 }
 
-// 新鲜条目（notAfter 之后有注册/心跳刷新 LastSeen）不得删除——断连清理
-// 与瞬间重连注册的竞态防护。
+// A fresh entry (LastSeen refreshed by a registration/heartbeat after notAfter)
+// must not be removed — guards against a race between disconnect cleanup and an
+// instant reconnect registration.
 func TestRemoveAgentIfStale_FreshKept(t *testing.T) {
 	store := NewStore()
 	fresh := time.Now()
 	require.NoError(t, store.UpsertAgent(pruneTestSession("agent-x", fresh)))
 
-	// 断连时刻早于新注册的 LastSeen：注册发生在断连清理开始之后。
+	// The disconnect time is earlier than the new registration's LastSeen:
+	// the registration happened after disconnect cleanup started.
 	removed := store.RemoveAgentIfStale("agent-x", fresh.Add(-time.Second))
 
 	assert.False(t, removed)
@@ -51,14 +53,14 @@ func TestRemoveAgentIfStale_FreshKept(t *testing.T) {
 	assert.True(t, exists, "断连瞬间重连注册的新会话不得被旧连接清理误删")
 }
 
-// 不存在的条目/空 agentID 返回 false，不 panic。
+// A missing entry / empty agentID returns false, no panic.
 func TestRemoveAgentIfStale_MissingNoop(t *testing.T) {
 	store := NewStore()
 	assert.False(t, store.RemoveAgentIfStale("agent-missing", time.Now().Add(-time.Hour)))
 	assert.False(t, store.RemoveAgentIfStale("", time.Now()))
 }
 
-// keep 过滤：归属表活跃集合之外的快照行不灌回。
+// keep filter: snapshot rows outside the owning table's active set are not re-hydrated.
 func TestLoadFromDBFiltered_KeepFiltersZombieRows(t *testing.T) {
 	db := setupTestDB(t)
 	model := NewAgentSessionModel(db)
@@ -80,7 +82,7 @@ func TestLoadFromDBFiltered_KeepFiltersZombieRows(t *testing.T) {
 	assert.Nil(t, agents["agent-dead"], "归属表无行的残留快照行不得复活")
 }
 
-// keep == nil 等价既有 LoadFromDB 全量恢复（单实例语义不变）。
+// keep == nil is equivalent to the existing full LoadFromDB restore (single-instance semantics unchanged).
 func TestLoadFromDBFiltered_NilKeepsAll(t *testing.T) {
 	db := setupTestDB(t)
 	model := NewAgentSessionModel(db)

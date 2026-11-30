@@ -14,7 +14,7 @@ import (
 	_ "gocloud.dev/blob/memblob"
 )
 
-// newMemS3Store 构造基于 memblob 内存桶的 s3Store，用于离线测试 S3 驱动逻辑。
+// newMemS3Store builds an s3Store backed by a memblob in-memory bucket for offline testing of S3 driver logic.
 func newMemS3Store(t *testing.T) *s3Store {
 	t.Helper()
 	bk, err := blob.OpenBucket(context.Background(), "mem://")
@@ -88,9 +88,11 @@ func TestS3Store_DeleteSingleObject(t *testing.T) {
 	assert.Empty(t, res.Objects)
 }
 
-// TestS3Store_DeleteFolderKeySanitized 文档化当前行为：sanitizeKey 会去掉尾部斜杠，
-// Delete("dir/") 实际删除的是对象 "dir"（非前缀递归删除）。
-// 尾斜杠键走前缀递归删除（历史上被 sanitizeKey 吃掉尾斜杠后报 NotFound，已修复）。
+// TestS3Store_DeleteFolderKeySanitized documents the current behavior:
+// sanitizeKey strips the trailing slash, so Delete("dir/") actually deletes
+// the object "dir" (not a recursive prefix deletion).
+// Trailing-slash keys go through recursive prefix deletion (historically
+// sanitizeKey ate the trailing slash and yielded NotFound; fixed).
 func TestS3Store_DeleteFolderKeySanitized(t *testing.T) {
 	ctx := context.Background()
 	s := newMemS3Store(t)
@@ -139,7 +141,7 @@ func TestS3Store_ListMarkerAndLimit(t *testing.T) {
 func TestS3Store_RenamePrefix(t *testing.T) {
 	ctx := context.Background()
 	s := newMemS3Store(t)
-	// 直接写入裸对象（不经 Put 的目录标记逻辑），验证重命名搬运本身
+	// Write raw objects directly (bypassing Put's directory-marker logic) to test the rename move itself
 	for _, k := range []string{"old/1.txt", "old/2.txt"} {
 		w, err := s.bk.NewWriter(ctx, k, nil)
 		require.NoError(t, err)
@@ -170,7 +172,7 @@ func TestOpenS3_DefaultTTLAndFastFailure(t *testing.T) {
 	st, err := OpenS3(context.Background(), Config{
 		Bucket:   "bkt",
 		Region:   "us-east-1",
-		Endpoint: "http://127.0.0.1:1", // 不可达端点，触发快速失败
+		Endpoint: "http://127.0.0.1:1", // unreachable endpoint to trigger fast failure
 	})
 	require.NoError(t, err)
 	s, ok := st.(*s3Store)
@@ -205,7 +207,7 @@ func TestS3Store_PutReaderError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// failingReadSeeker 实现总是失败的 ReadSeeker，用于覆盖读取错误分支。
+// failingReadSeeker is a ReadSeeker that always fails, used to cover the read-error branch.
 type failingReadSeeker struct {
 	err error
 }
@@ -213,7 +215,7 @@ type failingReadSeeker struct {
 func (f *failingReadSeeker) Read([]byte) (int, error)       { return 0, f.err }
 func (f *failingReadSeeker) Seek(int64, int) (int64, error) { return 0, nil }
 
-// TestS3Store_Get_RoundTrip 验证 Get 读路径（memblob 内存桶）返回 Put 写入的原始内容。
+// TestS3Store_Get_RoundTrip verifies the Get read path (memblob in-memory bucket) returns exactly what Put wrote.
 func TestS3Store_Get_RoundTrip(t *testing.T) {
 	ctx := context.Background()
 	s := newMemS3Store(t)
@@ -229,7 +231,7 @@ func TestS3Store_Get_RoundTrip(t *testing.T) {
 	assert.Equal(t, payload, got)
 }
 
-// TestS3Store_Get_NotFound 验证不存在的对象返回错误。
+// TestS3Store_Get_NotFound verifies that Get returns an error for a nonexistent object.
 func TestS3Store_Get_NotFound(t *testing.T) {
 	s := newMemS3Store(t)
 	_, err := s.Get(context.Background(), "missing.sql")

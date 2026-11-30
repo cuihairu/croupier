@@ -79,7 +79,7 @@ func TestNormalizeAvatarKey_RejectsBadInput(t *testing.T) {
 	}
 }
 
-// 路径穿越不能把 key 归一到约定目录之外。
+// Path traversal must not normalize a key outside the agreed prefix.
 func TestNormalizeAvatarKey_PathTraversalStaysInsidePrefix(t *testing.T) {
 	t.Parallel()
 	got, err := NormalizeAvatarKey("avatars/../../secret.txt")
@@ -103,7 +103,8 @@ func TestResolveAvatarURL_EmptyKeyYieldsEmpty(t *testing.T) {
 	}
 }
 
-// 未接对象存储时退化为 file 驱动的相对路径形态，调用方无需感知 store 是否可用。
+// Without an object store, fall back to the file-driver relative path form so
+// callers need not know whether a store is available.
 func TestResolveAvatarURL_NilStoreFallsBackToRelativePath(t *testing.T) {
 	t.Parallel()
 	got, err := ResolveAvatarURL(context.Background(), nil, "avatars/a.png")
@@ -115,7 +116,8 @@ func TestResolveAvatarURL_NilStoreFallsBackToRelativePath(t *testing.T) {
 	}
 }
 
-// 有 store 时走签名：每次读取都现签，头像不会因为签名过期而失效。
+// With a store, use signing: each read gets a fresh signature so avatars never
+// expire.
 func TestResolveAvatarURL_SignsOnEveryRead(t *testing.T) {
 	t.Parallel()
 	store := &countingStore{}
@@ -166,7 +168,7 @@ func TestLocalBaseDir_ReturnsAbsolutePath(t *testing.T) {
 	}
 }
 
-// countingStore 记录 SignedURL 调用次数的最小 Store 实现。
+// countingStore is a minimal Store implementation that counts SignedURL calls.
 type countingStore struct {
 	calls int
 	err   error
@@ -190,8 +192,9 @@ func (s *countingStore) List(context.Context, string, string, string, int) (List
 func (s *countingStore) CreatePrefix(context.Context, string) error         { return nil }
 func (s *countingStore) RenamePrefix(context.Context, string, string) error { return nil }
 
-// 存量库里存的是绝对 URL（归一化是本次修复之后才引入的）。这类值必须原样返回——
-// 把它拼成 /uploads/https://… 会把「可能过期」变成「必然 404」。
+// Legacy rows hold absolute URLs (normalization was introduced after this fix).
+// Such values must pass through unchanged — prefixing them with
+// /uploads/https://… turns "might expire" into "guaranteed 404".
 func TestResolveAvatarURL_PassesThroughAbsoluteURL(t *testing.T) {
 	t.Parallel()
 	const legacy = "https://cdn.example.com/avatars/old.png?X-Amz-Signature=abc"
@@ -208,7 +211,7 @@ func TestResolveAvatarURL_PassesThroughAbsoluteURL(t *testing.T) {
 	}
 }
 
-// 存量 file 驱动的相对路径已是可访问形态，不应重复加前缀。
+// Legacy file-driver relative paths are already accessible; do not prefix them twice.
 func TestResolveAvatarURL_PassesThroughExistingRelativePath(t *testing.T) {
 	t.Parallel()
 	store := &countingStore{}
@@ -224,7 +227,8 @@ func TestResolveAvatarURL_PassesThroughExistingRelativePath(t *testing.T) {
 	}
 }
 
-// 只暴露 avatars 子树：静态路由挂载点是 /uploads/avatars/，不是整个 uploads。
+// Expose only the avatars subtree: the static route is mounted at
+// /uploads/avatars/, not at the whole uploads tree.
 func TestAvatarPublicPrefix_IsAvatarsSubtreeOnly(t *testing.T) {
 	t.Parallel()
 	if AvatarPublicPrefix != "/uploads/avatars/" {

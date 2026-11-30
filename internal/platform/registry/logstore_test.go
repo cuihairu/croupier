@@ -38,7 +38,8 @@ func TestLogStore_IngestAndSearch(t *testing.T) {
 	rows, err := s.Search(context.Background(), LogSearchQuery{AgentID: "agent-1", Limit: 10})
 	require.NoError(t, err)
 	assert.Len(t, rows, 3)
-	// 同一 ReceivedAt 下按 seq desc；断言整体集合而非依赖插入次序。
+	// Same ReceivedAt orders by seq desc; assert the overall set instead of
+	// relying on insertion order.
 	byKey := map[string]string{}
 	for _, r := range rows {
 		byKey[r.File+"#"+itoa(r.Seq)] = r.Level
@@ -99,18 +100,21 @@ func TestLogStore_Prune(t *testing.T) {
 	assert.Equal(t, int64(1), deleted)
 }
 
-// #659：Ingest 写库失败不得推进 lastSeq，否则该批日志被重传当作重复丢弃、
-// persisted 虚报——单进程内该批日志永久丢失。失败后重传同 seq 必须能重写。
+// #659: an Ingest write failure must not advance lastSeq, otherwise the
+// retransmitted batch is dropped as a duplicate and persisted is overstated —
+// the batch is permanently lost within a single process. Retransmitting the
+// same seq after a failure must be writable again.
 func TestLogStore_IngestCreateFailureDoesNotAdvanceLastSeq(t *testing.T) {
 	db := newLogStoreDB(t)
 	s := NewLogStore()
 	s.SetDB(db)
 
-	// 先正常写入一条，让 lastSeq 有基线。
+	// Write one entry normally first so lastSeq has a baseline.
 	assert.Equal(t, 1, s.Ingest("a", []*opsv1.LogEntry{{File: "f", Seq: 1, Message: "one"}}))
 
-	// 断开 DB 模拟写库失败（db 置 nil 则 Ingest 早退；改用触发约束错误）。
-	// 这里直接关闭底层连接使 Create 失败。
+	// Break the DB to simulate a write failure (setting db to nil would make
+	// Ingest exit early; instead, trigger an actual error).
+	// Close the underlying connection directly so Create fails.
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
@@ -118,9 +122,12 @@ func TestLogStore_IngestCreateFailureDoesNotAdvanceLastSeq(t *testing.T) {
 	persisted := s.Ingest("a", []*opsv1.LogEntry{{File: "f", Seq: 2, Message: "two"}})
 	assert.Equal(t, 0, persisted)
 
-	// 重新打开同一文件数据库（关闭连接会破坏文件句柄，此处用新内存库重演：
-	// 关键是失败后 lastSeq 不推进，重传 seq=2 仍 > lastSeq=1 得以重写）。
-	// 重新连上（sqlite 内存库随连接关闭丢失，故用新库验证 lastSeq 语义）。
+	// Reopen the same file database (closing the connection invalidates the
+	// file handle, so replay the scenario on a fresh in-memory DB here: the
+	// key point is that lastSeq does not advance after the failure, so the
+	// retransmitted seq=2 is still > lastSeq=1 and can be written again).
+	// Reconnect (the sqlite in-memory DB is lost with its connection, so a
+	// fresh DB verifies the lastSeq semantics).
 	db2 := newLogStoreDB(t)
 	s.SetDB(db2)
 	persisted = s.Ingest("a", []*opsv1.LogEntry{{File: "f", Seq: 2, Message: "two"}})
