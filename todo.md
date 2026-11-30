@@ -2843,4 +2843,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 18（扫尾）[P1] agents/+cmd 最后 3 文件翻译（telemetry_wiring_test.go、telemetry_wiring_trim_test.go、synthetics-agent/main.go，10 条注释内联完成）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 582936b64（i18n: translate agents/cmd sweep batch）
   - 完成：comment-only 验证 OK、gofmt 0、go build EXIT=0、go test ./cmd/sidecar-agent/... ./cmd/synthetics-agent/... -count=1 EXIT=0。**agents/+cmd 已清零（252 文件 0 CJK 注释）**。
-- [ ] I18N-DRAIN 批次 19 [P1] 接力：internal/svc（~97 文件），按 CJK 注释密度取 Top40，同批纪律不变。
+- [x] I18N-DRAIN 批次 19 [P1] internal/svc 第 19 批 Top40 文件翻译（约 230 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit d46947f7b（i18n: translate internal/svc batch 19）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/svc/... -count=1 EXIT=0。internal/svc 尚余 ~57 文件待后续批次。
+- [ ] I18N-DRAIN 批次 20 [P1] 接力：internal/svc 剩余 57 文件 + 全仓 1012 文件 / 15379 条 CJK 注释（正确 API `cjk_comment_spans` 全仓扫描，错误 API `comment_spans` 第三元素是类型不是文本会假阴性，务必 mutation 自测），按密度取 Top40，同批纪律不变。
