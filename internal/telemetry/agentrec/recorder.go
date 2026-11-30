@@ -1,18 +1,18 @@
 //go:build !no_otel
 
-// Package agentrec 实现 core/otelrec.Recorder 的真实 OTel 装配（agent 观测面，
-// OBS-AGENT-001）。仅被 cmd/* agent 入口 import（agents/* 生产代码不得 import
-// internal/，core/README.md 契约）；agent 侧只依赖 core/otelrec 接口与 noop
-// 缺省。本包按 telemetry 开关构造 SDK meter provider（OTLP 周期导出）并实现
-// Recorder 打点；no_otel 裁剪构建见 recorder_trim.go（fail-closed）。
+// Package agentrec implements the real OTel assembly of core/otelrec.Recorder
+// (agent observability, OBS-AGENT-001). Only cmd/* agent entrypoints import it
+// (agents/* must not import internal/, core/README.md contract); the agent side
+// needs only core/otelrec and noop. It builds the OTLP meter provider per switch;
+// the no_otel trimmed build is recorder_trim.go (fail-closed).
 //
-// 指标面（与 server 同 semconv 风格）：
-//   - agent.lifecycle     counter，phase=start|stop（启停）
-//   - agent.connected     counter，state=1|0（连接状态事件）
-//   - agent.events_total  counter，event=<名>（事件/吞吐计数）
-//   - agent.observe_value histogram，event=<名>（观测值，如探测延迟）
+// Metrics (same semconv style as the server):
+//   - agent.lifecycle     counter, phase=start|stop (lifecycle)
+//   - agent.connected     counter, state=1|0 (connection state events)
+//   - agent.events_total  counter, event=<name> (event/throughput counts)
+//   - agent.observe_value histogram, event=<name> (observed values, e.g. probe latency)
 //
-// 错误率由调用方以 events_total{event="errors"} 表达（errors/events 可除）。
+// Error rate is expressed by callers via events_total{event="errors"} (errors/events ratio).
 package agentrec
 
 import (
@@ -33,7 +33,7 @@ import (
 	"github.com/cuihairu/croupier/core/otelrec"
 )
 
-// instrumentNames 供测试/面板引用（命名稳定契约）。
+// instrumentNames is a stable naming contract for tests/dashboards.
 const (
 	instrumentLifecycle = "agent.lifecycle"
 	instrumentConnected = "agent.connected"
@@ -46,11 +46,11 @@ const (
 	exportInterval = 30 * time.Second
 )
 
-// Recorder 是 otelrec.Recorder 的 OTel SDK 实现。mp==nil 时为零开销 noop
-// （Enabled=false 或未配置采集端），方法与 Shutdown 均直通不 panic。
+// Recorder is the OTel SDK implementation of otelrec.Recorder; mp==nil is a
+// zero-overhead noop (Enabled=false or no collector), methods and Shutdown pass.
 type Recorder struct {
 	mp   *sdkmetric.MeterProvider
-	base []attribute.KeyValue // Start 携带的 agent 标识，合并进后续打点
+	base []attribute.KeyValue // Agent identity carried by Start, merged into subsequent metrics
 
 	mu        sync.Mutex
 	lifecycle metric.Int64Counter
@@ -60,10 +60,10 @@ type Recorder struct {
 	logger    *slog.Logger
 }
 
-// Build 按开关装配：Enabled=false → 零开销 noop；Enabled=true 且 endpoint
-// 空 → 告警 + noop（不擅自向默认远端导出，与 server 同语义）；Enabled=true
-// → 真实 OTLP recorder。no_otel 构建下 Enabled=true 返回错误（fail-closed，
-// 不静默无导出）。
+// Build assembles per the switch: Enabled=false -> zero-overhead noop;
+// Enabled=true with empty endpoint -> warn + noop (no default remote export,
+// as on server); Enabled=true -> real OTLP recorder. Under no_otel, Enabled=true
+// errors (fail-closed, never a silent absence of export).
 func Build(ctx context.Context, cfg otelrec.TelemetryConfig, logger *slog.Logger) (*Recorder, error) {
 	if logger == nil {
 		logger = slog.Default()
@@ -79,7 +79,7 @@ func Build(ctx context.Context, cfg otelrec.TelemetryConfig, logger *slog.Logger
 	return newOTLP(ctx, cfg, logger)
 }
 
-// newOTLP 构造真实 OTLP 周期导出 recorder。
+// newOTLP builds the real OTLP periodic-export recorder.
 func newOTLP(ctx context.Context, cfg otelrec.TelemetryConfig, logger *slog.Logger) (*Recorder, error) {
 	opts := []otlpmetrichttp.Option{}
 	if strings.Contains(cfg.OTLPEndpoint, "://") {
@@ -97,9 +97,9 @@ func newOTLP(ctx context.Context, cfg otelrec.TelemetryConfig, logger *slog.Logg
 	return newWithReader(ctx, cfg, sdkmetric.NewPeriodicReader(exp, sdkmetric.WithInterval(exportInterval)), logger)
 }
 
-// newWithReader 以注入 reader 构造 recorder（测试经 ManualReader 断言，
-// 生产经 OTLP PeriodicReader）。不校验 reader 是否已带 resource——构造处
-// 统一挂 resource。
+// newWithReader builds a recorder with an injected reader (tests assert via
+// ManualReader, production OTLP PeriodicReader). It does not check whether the
+// reader carries a resource -- one is attached uniformly at construction.
 func newWithReader(ctx context.Context, cfg otelrec.TelemetryConfig, reader sdkmetric.Reader, logger *slog.Logger) (*Recorder, error) {
 	serviceName := cfg.ServiceName
 	if strings.TrimSpace(serviceName) == "" {
@@ -136,7 +136,7 @@ func newWithReader(ctx context.Context, cfg otelrec.TelemetryConfig, reader sdkm
 	return &Recorder{mp: mp, logger: logger, lifecycle: lifecycle, connected: connected, events: events, observes: observes}, nil
 }
 
-// Shutdown 停止周期导出（幂等；noop 直通）。
+// Shutdown stops periodic export (idempotent; noop passes through).
 func (r *Recorder) Shutdown(ctx context.Context) error {
 	if r.mp == nil {
 		return nil
@@ -181,7 +181,7 @@ func (r *Recorder) Disconnected(ctx context.Context, err error) {
 		attrs = append(attrs, attribute.String("error", err.Error()))
 	}
 	r.connected.Add(ctx, 1, metric.WithAttributes(attrs...))
-	// 断连同时计一次错误（错误率分子），调用方亦可显式 Count("errors")。
+	// A disconnect also counts as one error (error-rate numerator); callers may also Count("errors").
 	r.events.Add(ctx, 1, metric.WithAttributes(r.withBase("event", "errors")...))
 }
 
@@ -199,7 +199,7 @@ func (r *Recorder) Observe(ctx context.Context, event string, value float64, att
 	r.observes.Record(ctx, value, metric.WithAttributes(r.withAttrs(event, attrs)...))
 }
 
-// withBase 追加单个 attr 到 Start 基座。
+// withBase appends a single attr to the Start base.
 func (r *Recorder) withBase(key, val string) []attribute.KeyValue {
 	r.mu.Lock()
 	base := make([]attribute.KeyValue, len(r.base))
@@ -208,7 +208,7 @@ func (r *Recorder) withBase(key, val string) []attribute.KeyValue {
 	return append(base, attribute.String(key, val))
 }
 
-// withAttrs 合并 Start 基座 + event 维度 + 调用方 attrs。
+// withAttrs merges the Start base + event dimension + caller attrs.
 func (r *Recorder) withAttrs(event string, attrs map[string]string) []attribute.KeyValue {
 	out := r.withBase("event", event)
 	return append(out, toAttributes(attrs)...)
@@ -222,8 +222,8 @@ func toAttributes(m map[string]string) []attribute.KeyValue {
 	return out
 }
 
-// trimEndpoint 与 server telemetry.trimOTLPEndpoint 同口径（带 scheme 的
-// endpoint 按 path 归一，缺省拼 defaultPath）。
+// trimEndpoint follows the same rules as server telemetry.trimOTLPEndpoint
+// (normalize the path for endpoints with a scheme, append defaultPath otherwise).
 func trimEndpoint(endpoint, defaultPath string) string {
 	e := strings.TrimRight(endpoint, "/")
 	if !strings.Contains(e, "/v1/") {

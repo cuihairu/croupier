@@ -17,9 +17,9 @@ import (
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 )
 
-// --- provider.go 缝隙注入：不可达错误分支 ---
+// --- provider.go seam injection: unreachable error branches ---
 
-// NewGameMetrics 用全局 meter 创建固定合法指标名，不存在失败输入。
+// NewGameMetrics uses fixed valid instrument names with a global meter; there is no failing input.
 func TestNewProvider_GameMetricsErrorSeam(t *testing.T) {
 	orig := providerMetrics
 	providerMetrics = func(meter metric.Meter) (*GameMetrics, error) {
@@ -34,9 +34,9 @@ func TestNewProvider_GameMetricsErrorSeam(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected game metrics failure")
 }
 
-// --- setMetricField 类型不匹配 panic ---
+// --- setMetricField type-mismatch panic ---
 
-// 值类型未实现字段接口时必须 panic 并给出可定位的报错。
+// A value not implementing the field interface must panic with a locatable error.
 func TestSetMetricFieldValueNotImplementingPanics(t *testing.T) {
 	defer func() {
 		r := recover()
@@ -49,18 +49,18 @@ func TestSetMetricFieldValueNotImplementingPanics(t *testing.T) {
 	setMetricField(&GameMetrics{}, "SessionCounter", "not-a-counter")
 }
 
-// --- Health 的 nil-Bridge 兜底 ---
+// --- Health nil-Bridge fallback ---
 
-// 直接构造（不经 NewGameTelemetryService）的零值 Provider 无 Bridge，
-// Health 必须返回 nil 而不是 panic。
+// A zero-value Provider constructed directly (not via
+// NewGameTelemetryService) has no Bridge; Health must return nil, not panic.
 func TestGameTelemetryServiceHealthNilBridge(t *testing.T) {
 	svc := &GameTelemetryService{provider: &Provider{}}
 	require.NoError(t, svc.Health(context.Background()))
 }
 
-// --- ExportPrometheus 的 Collect 错误分支 ---
+// --- ExportPrometheus Collect error branch ---
 
-// (*MetricsRegistry).Collect 恒返回 nil error，错误分支只能注入触达。
+// (*MetricsRegistry).Collect always returns nil error; inject to reach the error branch.
 func TestExportPrometheusCollectErrorSeam(t *testing.T) {
 	orig := registryCollect
 	registryCollect = func(r *MetricsRegistry, ctx context.Context) ([]Metric, error) {
@@ -74,7 +74,7 @@ func TestExportPrometheusCollectErrorSeam(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected collect failure")
 }
 
-// --- JSONSpanExporter 输出通道满时丢弃 ---
+// --- JSONSpanExporter drops when output channel is full ---
 
 func TestJSONSpanExporterChannelFullDrops(t *testing.T) {
 	out := make(chan []byte, 1)
@@ -91,10 +91,10 @@ func TestJSONSpanExporterChannelFullDrops(t *testing.T) {
 	assert.Len(t, out, 1, "buffer of 1 must keep first span and drop the rest without blocking")
 }
 
-// --- EndUserSession 非正常结束（crash）走 Error 状态分支 ---
+// --- EndUserSession abnormal end (crash) takes the Error status branch ---
 
-// cause=crash 必须：事件落 stream（cause_end=crash）、不 panic、
-// 状态分支走 codes.Error 路径（SpanFromContext 为 noop span 时同样可达）。
+// cause=crash must: land the event in the stream (cause_end=crash), not panic,
+// and take the codes.Error path (reachable with a noop SpanFromContext span).
 func TestGameTracerEndUserSessionCrashCause(t *testing.T) {
 	bridge, _, client := newMiniRedisBridge(t, 100, time.Hour)
 	meter := metricnoop.NewMeterProvider().Meter("test")
@@ -126,11 +126,11 @@ func TestGameTracerEndUserSessionCrashCause(t *testing.T) {
 	assert.Equal(t, "u-crash", payload["user_id"])
 }
 
-// --- batchProcessor 停止排空分支 ---
+// --- batchProcessor stop-drain branch ---
 
-// Shutdown 排空期间仍在 batchChannel 中的事件必须被捞起并入批，
-// 而不是丢失。外层 select 在 (事件就绪, stopCh 就绪) 同时满足时随机
-// 选择，重复多轮使停止分支被选中，断言每一轮事件都恰好落 stream。
+// Events still in batchChannel during Shutdown drain must be batched, not
+// lost. The outer select picks randomly when both (event ready, stopCh ready)
+// are ready; repeat rounds hit the stop branch and assert each event lands.
 func TestBatchProcessorStopDrainPicksUpBufferedEvent(t *testing.T) {
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})

@@ -7,21 +7,21 @@ import (
 	"log/slog"
 )
 
-// otelAssemblyTrimmed 标记当前二进制是否裁掉了 OTel SDK/exporter 装配。
-// no_otel 构建恒为 true：不包含 OTel SDK tracer/meter provider、OTLP
-// exporter 与周期导出任务的任何装配代码（todo.md:31 可禁用构建）。
+// otelAssemblyTrimmed indicates whether the current binary has the OTel SDK/exporter assembly trimmed.
+// Always true for no_otel builds: contains no assembly code for OTel SDK tracer/meter provider, OTLP
+// exporter, or periodic export tasks (todo.md:31, disableable build).
 //
-// 轻量 API/trace-context 保留范围（裁剪构建仍保留）：
-//   - go.opentelemetry.io/otel API（noop tracer/meter，业务指标调用点照常
-//     编译且记录到 noop，无导出）；
-//   - W3C TraceContext/Baggage 传播器与 metadata 注入/提取
-//     （InjectContext/ExtractContext/TraceIDFromContext），跨进程 trace 串联不受影响；
-//   - otelhttp HTTP 中间件（API 级埋点，无 SDK 时退化为透传）；
-//   - Analytics 桥接（Redis 事件链路，与 OTel SDK 无关，自守门）。
+// Retained lightweight API/trace-context surface (still present in trimmed builds):
+//   - go.opentelemetry.io/otel API (noop tracer/meter, business metric call sites still compile and
+//     record to noop, with no export);
+//   - W3C TraceContext/Baggage propagator and metadata injection/extraction
+//     (InjectContext/ExtractContext/TraceIDFromContext), cross-process trace correlation unaffected;
+//   - otelhttp HTTP middleware (API-level instrumentation, degrades to pass-through without SDK);
+//   - Analytics bridge (Redis event pipeline, independent of the OTel SDK, self-gated).
 const otelAssemblyTrimmed = true
 
-// assembleSDK 在裁剪构建中不可达：NewProvider 对 enabled 配置先一步
-// fail-closed 报错。保留同签名桩，使未打 tag 的调用面无需 SDK 类型即可编译。
+// assembleSDK is unreachable in trimmed builds: NewProvider fails closed first for enabled config.
+// Keep a stub with the same signature so the untagged call surface compiles without SDK types.
 func assembleSDK(ctx context.Context, config TelemetryConfig, logger *slog.Logger) (shutdowner, shutdowner, error) {
 	return nil, nil, nil
 }

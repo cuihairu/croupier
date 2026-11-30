@@ -5,22 +5,22 @@ import (
 	"time"
 )
 
-// ExecutionLogConfig 执行留痕（R1）：payload 级请求/响应落库 execution_logs。
+// ExecutionLogConfig controls execution traces (R1): payload-level requests/responses are stored in execution_logs.
 type ExecutionLogConfig struct {
-	// Enabled 默认开启；显式置 false 后同步执行不写留痕。
+	// Enabled defaults to true; when explicitly false, synchronous execution writes no trace.
 	Enabled *bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	// MaxPayloadBytes 单条请求/响应载荷上限，超出截断（默认 64KB）。
+	// MaxPayloadBytes is the per-request/response payload limit; larger payloads are truncated (default 64KB).
 	MaxPayloadBytes int `json:"maxPayloadBytes,omitempty" yaml:"maxPayloadBytes,omitempty"`
-	// RetentionDays 保留天数，未配置默认 7；显式置 0=永久保留（R3 清理循环消费）。
+	// RetentionDays is the retention period in days; unset defaults to 7, explicitly 0 means keep forever (consumed by the R3 cleanup loop).
 	RetentionDays *int `json:"retentionDays,omitempty" yaml:"retentionDays,omitempty"`
 }
 
-// IsEnabled 未配置时默认开启。
+// IsEnabled defaults to true when unset.
 func (c ExecutionLogConfig) IsEnabled() bool {
 	return c.Enabled == nil || *c.Enabled
 }
 
-// EffectiveRetentionDays 未配置时默认 7 天；0=永久。
+// EffectiveRetentionDays defaults to 7 days when unset; 0 means forever.
 func (c ExecutionLogConfig) EffectiveRetentionDays() int {
 	if c.RetentionDays == nil {
 		return 7
@@ -28,16 +28,16 @@ func (c ExecutionLogConfig) EffectiveRetentionDays() int {
 	return *c.RetentionDays
 }
 
-// TaskLogConfig 异步任务留痕（task_runs/task_events）保留策略。
+// TaskLogConfig defines the retention policy for async task traces (task_runs/task_events).
 type TaskLogConfig struct {
-	// RetentionDays 保留天数，未配置默认 7；显式置 0=永久保留。
+	// RetentionDays is the retention period in days; unset defaults to 7, explicitly 0 means keep forever.
 	RetentionDays *int `json:"retentionDays,omitempty" yaml:"retentionDays,omitempty"`
-	// ReaperTimeout 无事件任务转 timed_out 的看门狗预算（duration 字符串，
-	// 如 "5m"）。未配置/非法/≤0 默认 5m。ARCH-018 D3 看门狗收割器。
+	// ReaperTimeout is the watchdog budget for marking event-less tasks as timed_out (duration string,
+	// e.g. "5m"). Unset/invalid/<=0 defaults to 5m. ARCH-018 D3 watchdog reaper.
 	ReaperTimeout string `json:"reaperTimeout,omitempty" yaml:"reaperTimeout,omitempty"`
 }
 
-// EffectiveRetentionDays 未配置时默认 7 天；0=永久。
+// EffectiveRetentionDays defaults to 7 days when unset; 0 means forever.
 func (c TaskLogConfig) EffectiveRetentionDays() int {
 	if c.RetentionDays == nil {
 		return 7
@@ -45,7 +45,7 @@ func (c TaskLogConfig) EffectiveRetentionDays() int {
 	return *c.RetentionDays
 }
 
-// EffectiveReaperTimeout 未配置或解析失败时默认 5 分钟。
+// EffectiveReaperTimeout defaults to 5 minutes when unset or unparsable.
 func (c TaskLogConfig) EffectiveReaperTimeout() time.Duration {
 	if strings.TrimSpace(c.ReaperTimeout) == "" {
 		return 5 * time.Minute
@@ -57,9 +57,9 @@ func (c TaskLogConfig) EffectiveReaperTimeout() time.Duration {
 	return d
 }
 
-// ApprovalConfig 审批流行为配置。
+// ApprovalConfig configures approval flow behavior.
 type ApprovalConfig struct {
-	// AllowSelfApprove 放开「申请人不能审批自己的申请」两人规则。
-	// 默认 false；仅建议单管理员部署显式打开。
+	// AllowSelfApprove relaxes the two-person rule that the requester cannot approve their own request.
+	// Defaults to false; only enable explicitly for single-admin deployments.
 	AllowSelfApprove bool `json:"allowSelfApprove,omitempty" yaml:"allowSelfApprove,omitempty"`
 }

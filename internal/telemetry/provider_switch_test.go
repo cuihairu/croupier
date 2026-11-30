@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// requireFullAssembly 在 no_otel 裁剪构建中跳过依赖 OTel SDK/exporter
-// 装配的用例（这些用例在默认构建照常运行；skip 数如实计入结果）。
+// requireFullAssembly skips tests that depend on OTel SDK/exporter assembly
+// in no_otel trimmed builds (they run normally in default builds; skips are counted honestly).
 func requireFullAssembly(t *testing.T) {
 	t.Helper()
 	if otelAssemblyTrimmed {
@@ -18,12 +18,12 @@ func requireFullAssembly(t *testing.T) {
 	}
 }
 
-// --- 总开关门控（todo.md:31，与 go-plugin 同策略） ---
+// --- Master switch gating (todo.md:31, same policy as go-plugin) ---
 
-// 总关闭必须压过子开关：Enabled=false 时 enable_tracing/enable_metrics
-// 即使全开，也不得创建 TracerProvider/MeterProvider（无 exporter、无周期
-// 导出任务），业务面（GameMetrics noop / Bridge 自守门 / GameTracer）保持
-// 可用。此用例在默认与 no_otel 裁剪构建下都必须成立。
+// Master off must override sub-switches: with Enabled=false, enable_tracing/enable_metrics
+// must not create a TracerProvider/MeterProvider even when fully enabled (no exporter, no periodic
+// export task); the business layer (GameMetrics noop / Bridge self-gate / GameTracer) stays
+// available. This must hold in both default and no_otel trimmed builds.
 func TestNewProvider_MasterOffBeatsSubSwitches(t *testing.T) {
 	cfg := TelemetryConfig{
 		Enabled:       false,
@@ -42,8 +42,8 @@ func TestNewProvider_MasterOffBeatsSubSwitches(t *testing.T) {
 	require.NoError(t, p.Shutdown(context.Background()))
 }
 
-// MergeEnv 层面：子开关环境变量不得重新点亮总开关（总关闭不得被子开关
-// 重新开启，todo.md:31）。
+// At the MergeEnv level: sub-switch env vars must not re-enable the master (master off cannot be
+// turned back on by sub-switches, todo.md:31).
 func TestMergeEnv_SubSwitchesCannotLightMaster(t *testing.T) {
 	_ = os.Setenv("OTEL_ENABLE_TRACING", "true")
 	_ = os.Setenv("OTEL_ENABLE_METRICS", "1")
@@ -62,8 +62,8 @@ func TestMergeEnv_SubSwitchesCannotLightMaster(t *testing.T) {
 	assert.True(t, result.Analytics.Enabled)
 }
 
-// LoadConfigFromEnv 层面：只有 OTEL_ENABLED/CROUPIER_TELEMETRY_ENABLED 能
-// 点亮总开关；且未配置采集端时 CollectorURL 保持为空（不填默认远端）。
+// At the LoadConfigFromEnv level: only OTEL_ENABLED/CROUPIER_TELEMETRY_ENABLED can
+// enable the master switch; CollectorURL stays empty when no collector is configured (no default remote).
 func TestLoadConfigFromEnv_SubSwitchesCannotLightMaster(t *testing.T) {
 	for _, key := range []string{
 		"OTEL_ENABLED", "CROUPIER_TELEMETRY_ENABLED",

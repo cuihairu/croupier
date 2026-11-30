@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// TestTelemetryConfig_Defaults 测试默认配置
+// TestTelemetryConfig_Defaults tests the default config
 func TestTelemetryConfig_Defaults(t *testing.T) {
 	config := TelemetryConfig{
 		ServiceName:    "test-service",
@@ -29,9 +29,9 @@ func TestTelemetryConfig_Defaults(t *testing.T) {
 	}
 }
 
-// TestLoadConfigFromEnv 测试从环境变量加载配置
+// TestLoadConfigFromEnv tests loading config from environment variables
 func TestLoadConfigFromEnv(t *testing.T) {
-	// 设置环境变量
+	// Set environment variables
 	_ = os.Setenv("OTEL_SERVICE_NAME", "test-from-env")
 	_ = os.Setenv("OTEL_SERVICE_VERSION", "2.0.0")
 	_ = os.Setenv("OTEL_ENVIRONMENT", "production")
@@ -59,9 +59,9 @@ func TestLoadConfigFromEnv(t *testing.T) {
 	}
 }
 
-// TestLoadConfigFromEnv_Defaults 测试默认值
+// TestLoadConfigFromEnv_Defaults tests default values
 func TestLoadConfigFromEnv_Defaults(t *testing.T) {
-	// 确保环境变量未设置
+	// Ensure environment variables are unset
 	_ = os.Unsetenv("OTEL_SERVICE_NAME")
 	_ = os.Unsetenv("OTEL_SERVICE_VERSION")
 	_ = os.Unsetenv("OTEL_ENVIRONMENT")
@@ -79,7 +79,7 @@ func TestLoadConfigFromEnv_Defaults(t *testing.T) {
 	}
 }
 
-// TestGetEnvOrDefault 测试环境变量获取
+// TestGetEnvOrDefault tests env var lookup
 func TestGetEnvOrDefault(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -120,7 +120,7 @@ func TestGetEnvOrDefault(t *testing.T) {
 	}
 }
 
-// TestParseFloatOrDefault 测试浮点数解析
+// TestParseFloatOrDefault tests float parsing
 func TestParseFloatOrDefault(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -129,8 +129,8 @@ func TestParseFloatOrDefault(t *testing.T) {
 	}{
 		{"1.0", "1.0", 1.0},
 		{"0.1", "0.1", 0.1},
-		{"无效值", "invalid", 1.0}, // 默认值
-		{"空字符串", "", 1.0},       // 默认值
+		{"无效值", "invalid", 1.0}, // default value
+		{"空字符串", "", 1.0},       // default value
 	}
 
 	for _, tt := range tests {
@@ -144,7 +144,7 @@ func TestParseFloatOrDefault(t *testing.T) {
 	}
 }
 
-// TestParseIntOrDefault 测试整数解析
+// TestParseIntOrDefault tests int parsing
 func TestParseIntOrDefault(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -154,7 +154,7 @@ func TestParseIntOrDefault(t *testing.T) {
 		{"0", "0", 0},
 		{"100", "100", 100},
 		{"168", "168", 168},
-		{"无效值", "invalid", 0}, // 默认值
+		{"无效值", "invalid", 0}, // default value
 	}
 
 	for _, tt := range tests {
@@ -168,7 +168,7 @@ func TestParseIntOrDefault(t *testing.T) {
 	}
 }
 
-// TestParseDurationOrDefault 测试时间间隔解析
+// TestParseDurationOrDefault tests duration parsing
 func TestParseDurationOrDefault(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -178,7 +178,7 @@ func TestParseDurationOrDefault(t *testing.T) {
 		{"30秒", "30s", 30 * time.Second},
 		{"60秒", "60s", 60 * time.Second},
 		{"5分钟", "5m", 5 * time.Minute},
-		{"无效值", "invalid", 30 * time.Second}, // 默认值
+		{"无效值", "invalid", 30 * time.Second}, // default value
 	}
 
 	for _, tt := range tests {
@@ -192,11 +192,11 @@ func TestParseDurationOrDefault(t *testing.T) {
 	}
 }
 
-// TestAnalyticsBridgeConfig_Defaults 测试 Analytics 桥接配置默认值
+// TestAnalyticsBridgeConfig_Defaults tests analytics bridge config defaults
 func TestAnalyticsBridgeConfig_Defaults(t *testing.T) {
 	config := LoadConfigFromEnv()
 
-	// Analytics 配置应该有默认值
+	// Analytics config should have default values
 	if config.Analytics.RedisAddr != "localhost:6379" {
 		t.Errorf("Expected default RedisAddr 'localhost:6379', got %s", config.Analytics.RedisAddr)
 	}
@@ -214,7 +214,7 @@ func TestAnalyticsBridgeConfig_Defaults(t *testing.T) {
 	}
 }
 
-// TestTelemetryConfig_BooleanParsing 测试布尔值解析
+// TestTelemetryConfig_BooleanParsing tests boolean parsing
 func TestTelemetryConfig_BooleanParsing(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -267,7 +267,7 @@ func TestTelemetryConfig_BooleanParsing(t *testing.T) {
 	}
 }
 
-// TestTelemetryConfig_AnalyticsDefaults 测试 Analytics 默认配置
+// TestTelemetryConfig_AnalyticsDefaults tests analytics default config
 func TestTelemetryConfig_AnalyticsDefaults(t *testing.T) {
 	_ = os.Unsetenv("ANALYTICS_REDIS_ADDR")
 	_ = os.Unsetenv("ANALYTICS_REDIS_PASSWORD")
@@ -286,11 +286,11 @@ func TestTelemetryConfig_AnalyticsDefaults(t *testing.T) {
 	}
 }
 
-// TestNewProvider_InvalidConfig 测试无效配置
+// TestNewProvider_InvalidConfig tests invalid config
 func TestNewProvider_InvalidConfig(t *testing.T) {
 	logger := slog.Default()
 
-	// 测试空服务名称
+	// Test empty service name
 	config := TelemetryConfig{
 		ServiceName:    "",
 		ServiceVersion: "1.0.0",
@@ -306,7 +306,7 @@ func TestNewProvider_InvalidConfig(t *testing.T) {
 		t.Errorf("NewProvider with empty ServiceName should succeed when tracing/metrics disabled, got error: %v", err)
 	}
 	if provider != nil {
-		// 应该能创建 provider，只是没有 tracing 和 metrics
+		// Should be able to create provider, just without tracing and metrics
 		if provider.TracerProvider != nil {
 			t.Error("TracerProvider should be nil when EnableTracing is false")
 		}
@@ -316,7 +316,7 @@ func TestNewProvider_InvalidConfig(t *testing.T) {
 	}
 }
 
-// TestProvider_Shutdown 测试关闭 Provider
+// TestProvider_Shutdown tests provider shutdown
 func TestProvider_Shutdown(t *testing.T) {
 	logger := slog.Default()
 	config := TelemetryConfig{
@@ -325,7 +325,7 @@ func TestProvider_Shutdown(t *testing.T) {
 		Environment:    "test",
 		CollectorURL:   "localhost:4318",
 		GameID:         "test-game",
-		EnableTracing:  false, // 禁用以避免实际连接
+		EnableTracing:  false, // disabled to avoid real connections
 		EnableMetrics:  false,
 	}
 
@@ -334,21 +334,21 @@ func TestProvider_Shutdown(t *testing.T) {
 		t.Fatalf("NewProvider failed: %v", err)
 	}
 
-	// 关闭应该成功
+	// Shutdown should succeed
 	ctx := context.Background()
 	err = provider.Shutdown(ctx)
 	if err != nil {
 		t.Errorf("Shutdown failed: %v", err)
 	}
 
-	// 多次关闭应该是幂等的
+	// Multiple shutdowns should be idempotent
 	err = provider.Shutdown(ctx)
 	if err != nil {
 		t.Errorf("Second Shutdown failed: %v", err)
 	}
 }
 
-// TestProvider_GameMetrics 测试游戏指标
+// TestProvider_GameMetrics tests game metrics
 func TestProvider_GameMetrics(t *testing.T) {
 	logger := slog.Default()
 	config := TelemetryConfig{
@@ -380,7 +380,7 @@ func TestProvider_GameMetrics(t *testing.T) {
 	}
 }
 
-// BenchmarkLoadConfigFromEnv 性能基准测试
+// BenchmarkLoadConfigFromEnv is a performance benchmark
 func BenchmarkLoadConfigFromEnv(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -388,7 +388,7 @@ func BenchmarkLoadConfigFromEnv(b *testing.B) {
 	}
 }
 
-// BenchmarkParseFloatOrDefault 性能基准测试
+// BenchmarkParseFloatOrDefault is a performance benchmark
 func BenchmarkParseFloatOrDefault(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

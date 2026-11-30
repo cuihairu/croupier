@@ -21,9 +21,9 @@ func NewConverter() *Converter {
 	}
 }
 
-// 可注入缝隙：下列分支在真实输入下不可达，仅能通过测试注入触达——
-// kin-openapi v0.144 的 PathItem.Operations() 永不返回 nil 指针；
-// operationToMetadata 恒返回 nil error；metadataToOperation 恒返回非 nil。
+// Injectable seams: unreachable with real input (kin-openapi v0.144's
+// PathItem.Operations() never returns nil; operationToMetadata always returns
+// nil error; metadataToOperation always non-nil); reached only via injection.
 var (
 	pathItemOperations = (*openapi3.PathItem).Operations
 	convertOperation   = (*Converter).operationToMetadata
@@ -331,9 +331,9 @@ func (c *Converter) extractExtension(extensions map[string]interface{}, key stri
 }
 
 // DeriveFunctionID derives a deterministic function ID from an operation:
-// operationId when present, otherwise the path segments joined with "."
-// （/api/players/{id} → api.players.{id}）。上传管线（api/openapi T4）用
-// 同一映射生成 unbound 契约，保证运行时后续注册同名函数时自动绑定（D3）。
+// operationId when present, otherwise path segments joined with "." (e.g.
+// /api/players/{id} -> api.players.{id}). The upload pipeline (api/openapi T4)
+// uses it for unbound contracts so same-named runtime registrations auto-bind (D3).
 func DeriveFunctionID(op *openapi3.Operation, path string) string {
 	if op != nil && op.OperationID != "" {
 		return op.OperationID

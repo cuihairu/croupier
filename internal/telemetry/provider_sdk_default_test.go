@@ -15,10 +15,10 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 )
 
-// --- provider_sdk_default.go 缝隙注入：不可达错误分支（仅默认构建） ---
+// --- provider_sdk_default.go seam injection: unreachable error branches (default build only) ---
 
-// resource.New 仅 WithAttributes 时不存在失败输入，错误分支只能注入触达；
-// 同一失败顺带覆盖 NewGameTelemetryService 的 provider 包装错误。
+// resource.New has no failing input with WithAttributes alone, so the error branch must
+// be injected; the same failure also covers NewGameTelemetryService's provider wrapping.
 func TestNewProvider_ResourceErrorSeam(t *testing.T) {
 	orig := resourceNew
 	resourceNew = func(ctx context.Context, opts ...resource.Option) (*resource.Resource, error) {
@@ -37,8 +37,8 @@ func TestNewProvider_ResourceErrorSeam(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to create telemetry provider")
 }
 
-// otlptracehttp.New 在本包的选项组合下不可失败（不组合
-// WithTLSClientConfig），initTracing 的错误分支只能注入触达。
+// otlptracehttp.New cannot fail with this package's option combination (no
+// WithTLSClientConfig), so initTracing's error branch must be injected.
 func TestNewProvider_TraceExporterErrorSeam(t *testing.T) {
 	orig := newTraceExpor
 	newTraceExpor = func(ctx context.Context, opts ...otlptracehttp.Option) (*otlptrace.Exporter, error) {
@@ -53,7 +53,7 @@ func TestNewProvider_TraceExporterErrorSeam(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected trace exporter failure")
 }
 
-// otlpmetrichttp.New 同理不可失败，initMetrics 错误分支只能注入触达。
+// otlpmetrichttp.New likewise cannot fail; initMetrics error branch must be injected.
 func TestNewProvider_MetricExporterErrorSeam(t *testing.T) {
 	orig := newMetricExpor
 	newMetricExpor = func(ctx context.Context, opts ...otlpmetrichttp.Option) (*otlpmetrichttp.Exporter, error) {
@@ -68,10 +68,10 @@ func TestNewProvider_MetricExporterErrorSeam(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected metric exporter failure")
 }
 
-// --- 总开关/子开关装配行为（默认构建，hook 计数证明） ---
+// --- master/sub switch assembly behavior (default build, proven by hook counts) ---
 
-// exporterCallCount 用注入缝统计 exporter 构造次数，包装真实构造器保证
-// 计数用例走的是生产同一条装配路径。
+// exporterCallCount uses injection seams to count exporter constructions, wrapping the
+// real constructors so the counting tests follow the same production assembly path.
 type exporterCallCount struct {
 	traceCalls  int
 	metricCalls int
@@ -94,8 +94,8 @@ func newExporterCallCount(t *testing.T) *exporterCallCount {
 	return c
 }
 
-// 总开时子开关各自生效：tracing 单开→仅 trace exporter；metrics 单开→仅
-// metric exporter；双开→两者；全关→零 exporter 构造。
+// With master on, sub switches act independently: tracing only -> trace exporter
+// only; metrics only -> metric exporter; both -> both; all off -> zero exporters.
 func TestNewProvider_MasterOnSubSwitchesIndependent(t *testing.T) {
 	requireFullAssembly(t)
 	base := TelemetryConfig{ServiceName: "svc", CollectorURL: "http://" + newOTLPStub(t)}
@@ -124,8 +124,8 @@ func TestNewProvider_MasterOnSubSwitchesIndependent(t *testing.T) {
 	assert.Equal(t, 1, c.metricCalls, "metrics sub-switch on must construct exactly one metric exporter")
 }
 
-// 未配置采集端不擅自向默认远端导出（todo.md:31）：总开 + 子开关全开 +
-// CollectorURL 空 → 不构造任何 exporter、不建周期导出任务，轻量面照常。
+// No collector configured must not export to any default remote (todo.md:31):
+// master on + all sub switches on + empty CollectorURL -> no exporter or periodic export task; lightweight path unchanged.
 func TestNewProvider_MasterOnNoCollectorNeverExports(t *testing.T) {
 	requireFullAssembly(t)
 	c := newExporterCallCount(t)
@@ -141,7 +141,7 @@ func TestNewProvider_MasterOnNoCollectorNeverExports(t *testing.T) {
 	require.NoError(t, p.Shutdown(context.Background()))
 }
 
-// 默认集成行为（todo.md:31）：默认构建（无 no_otel tag）恒含完整装配。
+// Default integration behavior (todo.md:31): default build (no no_otel tag) always includes full assembly.
 func TestDefaultBuildIncludesFullOTelAssembly(t *testing.T) {
 	requireFullAssembly(t)
 	assert.False(t, otelAssemblyTrimmed, "default build must include the OTel SDK/exporter assembly")

@@ -138,7 +138,7 @@ func newOTLPStub(t *testing.T) string {
 }
 
 func TestNewProvider_TracingAndMetricsEnabled_FullURL(t *testing.T) {
-	requireFullAssembly(t) // 默认集成行为：默认构建含完整 SDK/exporter 装配
+	requireFullAssembly(t) // Default integration behavior: full SDK/exporter in default build.
 	cfg := TelemetryConfig{
 		ServiceName:    "svc",
 		ServiceVersion: "1.0.0",
@@ -182,9 +182,9 @@ func TestNewProvider_HostPortForm_WithTLS(t *testing.T) {
 	require.NoError(t, p.Shutdown(context.Background()))
 }
 
-// UseTLS=true + EnableMetrics=true：initMetrics 的 secure 分支（不加
-// WithInsecure，otlpmetrichttp 默认即 HTTPS）。exporter 创建不发起连接，
-// 指向无 collector 的端口也成功；shutdown 无 pending 指标即成功。
+// UseTLS=true + EnableMetrics=true: initMetrics secure branch (no WithInsecure;
+// otlpmetrichttp defaults to HTTPS). Exporter creation connects nothing, so a
+// port without a collector succeeds; shutdown succeeds with no pending metrics.
 func TestNewProvider_MetricsWithTLS_SecureExporter(t *testing.T) {
 	requireFullAssembly(t)
 	cfg := TelemetryConfig{
@@ -211,7 +211,7 @@ func TestNewProvider_NormalizesEmptyConfig(t *testing.T) {
 	assert.Equal(t, "croupier-server", p.config.ServiceName)
 	assert.Equal(t, "1.0.0", p.config.ServiceVersion)
 	assert.Equal(t, "development", p.config.Environment)
-	// todo.md:31：未配置采集端不再回填默认远端，留空=不导出。
+	// todo.md:31: unset collector is no longer defaulted to a remote; empty means no export.
 	assert.Equal(t, "", p.config.CollectorURL)
 	assert.Equal(t, "default", p.config.GameID)
 	assert.InDelta(t, 1.0, p.config.SamplingRatio, 0.0001)
@@ -306,8 +306,8 @@ func (m *flakyMeter) Float64Histogram(name string, opts ...metric.Float64Histogr
 }
 
 func TestNewGameMetrics_InstrumentCreationErrors(t *testing.T) {
-	// 规格表驱动：任一 instrument 创建失败必须立即返回错误且不产生半初始化
-	// 的 GameMetrics（此前只创建 10 个、其余为 nil 接口，玩法事件一调即 panic）。
+	// Table-driven spec: any instrument failure must return an error immediately
+	// without half-initialized GameMetrics (previously 10 left nil => panic).
 	const totalInstruments = 46
 	for failAfter := 0; failAfter < totalInstruments; failAfter++ {
 		m, err := NewGameMetrics(&flakyMeter{failAfter: failAfter})
@@ -315,7 +315,7 @@ func TestNewGameMetrics_InstrumentCreationErrors(t *testing.T) {
 		require.ErrorContains(t, err, "instrument creation failed")
 		require.Nil(t, m)
 	}
-	// 全部成功：46 个字段全部非 nil
+	// All succeed: all 46 fields are non-nil.
 	m, err := NewGameMetrics(metricnoop.NewMeterProvider().Meter("test"))
 	require.NoError(t, err)
 	require.NotNil(t, m)
@@ -403,9 +403,9 @@ func TestAnalyticsBridge_BatchFlushToRedis(t *testing.T) {
 	_, hasTrace := props["trace_id"]
 	assert.False(t, hasTrace)
 
-	// Retention TTL must be applied via Expire. flush 内 XAdd 与 Expire
-	// 是两步：消息可见时 Expire 可能尚未落键，这里轮询有界等待（CI 上
-	// 曾因竞态窗口拿到 -1ns 闪断）。
+	// Retention TTL must be applied via Expire: XAdd/Expire are two steps, so
+	// the TTL may not be set when the message is visible. Poll with a bounded
+	// wait (CI once saw a -1ns race-window flake).
 	deadline := time.Now().Add(3 * time.Second)
 	var ttl time.Duration
 	for {
@@ -430,8 +430,8 @@ func TestAnalyticsBridge_BatchFlushToRedis(t *testing.T) {
 }
 
 func TestAnalyticsBridge_Shutdown(t *testing.T) {
-	// 手工构造无后台协程：预关闭退出信号模拟 processor 已退出，
-	// 验证 Shutdown 会 flush 批次并关闭 Redis。
+	// Manually construct without a background goroutine: pre-close the exit
+	// signal (processor done); verify Shutdown flushes the batch and closes Redis.
 	mr := miniredis.RunT(t)
 	processorExited := make(chan struct{})
 	close(processorExited)

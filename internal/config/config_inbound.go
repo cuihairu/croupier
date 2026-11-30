@@ -1,25 +1,25 @@
 package config
 
-// AlertInboundConfig 告警入站 webhook 配置（plugin-mechanism 设计 §5.3/M3）。
-// 来源闭集起步 alertmanager / generic；每来源独立密钥与映射。
+// AlertInboundConfig configures inbound alert webhooks (plugin-mechanism design §5.3/M3).
+// Sources start as a closed set: alertmanager / generic; each source has its own secret and mapping.
 type AlertInboundConfig struct {
-	// Sources 来源配置表（key=来源名，闭集 alertmanager/generic）。
+	// Sources maps source name (closed set alertmanager/generic) to its config.
 	Sources map[string]AlertInboundSourceConfig `json:"sources,omitempty" yaml:"sources,omitempty"`
 }
 
-// AlertInboundSourceConfig 单个入站来源配置。
+// AlertInboundSourceConfig configures a single inbound source.
 type AlertInboundSourceConfig struct {
-	// SecretEnv 持 HMAC 共享密钥的环境变量名（凭证走环境变量引用，
-	// 不落配置文件；空=该来源未启用）。
+	// SecretEnv names the env var holding the HMAC shared secret (credentials are
+	// referenced via env vars, never stored in config files; empty = source disabled).
 	SecretEnv string `json:"secretEnv,omitempty" yaml:"secretEnv,omitempty"`
-	// LabelMapping alertmanager 来源的 labels 键→信封字段名映射
-	//（配置驱动，不写死供应商字段名；generic 来源直接用 §5.2 信封，
-	// 不需要此映射）。
+	// LabelMapping maps alertmanager label keys -> envelope field names
+	// (config-driven, not hardcoded vendor field names; generic sources use the
+	// §5.2 envelope directly and do not need this mapping).
 	LabelMapping map[string]string `json:"labelMapping,omitempty" yaml:"labelMapping,omitempty"`
 }
 
-// ExternalAPIConfig 对外 REST API 配置（incident-reports §9）。
+// ExternalAPIConfig configures the external REST API (incident-reports §9).
 type ExternalAPIConfig struct {
-	// RateLimitPerMinute 按令牌名分桶的滑动窗口限流上限；<=0 取默认 30。
+	// RateLimitPerMinute is the sliding-window limit bucketed by token name; <=0 uses the default 30.
 	RateLimitPerMinute int `json:"rateLimitPerMinute,omitempty" yaml:"rateLimitPerMinute,omitempty"`
 }

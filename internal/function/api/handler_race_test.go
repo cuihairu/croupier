@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// UpdateFunction 在 service.Get 成功之后、service.Update 的 Exists 检查之前，
-// 若函数被并发请求删除，service.Update 返回 ErrNotFound，
-// handler 的 response.Error(c, err) 分支对非 errorx 错误以 500 兜底返回。
-// 该分支仅能通过 Get 与 Exists 之间的 TOCTOU 窗口触达，故用高频并发删除验证。
+// UpdateFunction: a concurrent delete between service.Get and service.Update's
+// Exists check makes Update return ErrNotFound; response.Error(c, err) then
+// falls back to 500 for non-errorx errors. That branch is only reachable via the
+// Get/Exists TOCTOU window, so high-frequency concurrent deletes trigger it.
 func TestHandler_UpdateFunction_DeletedBetweenGetAndUpdate(t *testing.T) {
 	router, service := setupTestRouter()
 
@@ -48,10 +48,10 @@ func TestHandler_UpdateFunction_DeletedBetweenGetAndUpdate(t *testing.T) {
 		router.ServeHTTP(w, req)
 		switch w.Code {
 		case http.StatusInternalServerError:
-			// Get 成功但 Update 时函数已被删除 → service.Update 返回 ErrNotFound → 500
+			// Get succeeded but the function was deleted before Update -> service.Update returns ErrNotFound -> 500
 			hitInternalError = true
 		case http.StatusOK, http.StatusNotFound:
-			// 200 = 全程成功；404 = Get 阶段函数已不存在；均为竞争中间态，继续重试
+			// 200 = fully successful; 404 = gone at Get; both are race states, retry
 		default:
 			t.Fatalf("unexpected status %d: %s", w.Code, w.Body.String())
 		}

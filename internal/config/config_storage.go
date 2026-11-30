@@ -117,15 +117,15 @@ type ProfileConfig struct {
 }
 
 type CacheConfig struct {
-	Enabled  bool   `json:"enabled,omitempty" yaml:"enabled,omitempty"`   // 是否启用缓存
-	Type     string `json:"type,omitempty" yaml:"type,omitempty"`         // 缓存类型: redis, local
-	Addr     string `json:"addr,omitempty" yaml:"addr,omitempty"`         // Redis 地址 (host:port)
-	Password string `json:"password,omitempty" yaml:"password,omitempty"` // Redis 密码
-	DB       int    `json:"db,omitempty" yaml:"db,omitempty"`             // Redis 数据库编号
-	PoolSize int    `json:"poolSize,omitempty" yaml:"poolSize,omitempty"` // Redis 连接池大小
-	TTL      string `json:"ttl,omitempty" yaml:"ttl,omitempty"`           // 默认过期时间 (例如: "5m", "1h")
-	MaxItems int    `json:"maxItems,omitempty" yaml:"maxItems,omitempty"` // 本地缓存最大条目数
-	EvictTTL string `json:"evictTTL,omitempty" yaml:"evictTTL,omitempty"` // 本地缓存清理间隔
+	Enabled  bool   `json:"enabled,omitempty" yaml:"enabled,omitempty"`   // Whether caching is enabled
+	Type     string `json:"type,omitempty" yaml:"type,omitempty"`         // Cache type: redis, local
+	Addr     string `json:"addr,omitempty" yaml:"addr,omitempty"`         // Redis address (host:port)
+	Password string `json:"password,omitempty" yaml:"password,omitempty"` // Redis password
+	DB       int    `json:"db,omitempty" yaml:"db,omitempty"`             // Redis database number
+	PoolSize int    `json:"poolSize,omitempty" yaml:"poolSize,omitempty"` // Redis connection pool size
+	TTL      string `json:"ttl,omitempty" yaml:"ttl,omitempty"`           // Default expiration (e.g. "5m", "1h")
+	MaxItems int    `json:"maxItems,omitempty" yaml:"maxItems,omitempty"` // Max entries for the local cache
+	EvictTTL string `json:"evictTTL,omitempty" yaml:"evictTTL,omitempty"` // Local cache eviction interval
 }
 
 func (c *CacheConfig) UnmarshalYAML(value *yaml.Node) error {
@@ -179,10 +179,10 @@ func (c *CacheConfig) UnmarshalYAML(value *yaml.Node) error {
 	return nil
 }
 
-// SSEConfig 配置 Server-Sent Events (SSE) 推送
+// SSEConfig configures Server-Sent Events (SSE) push
 type SSEConfig struct {
-	UpdateInterval    int `json:"updateInterval,omitempty" yaml:"updateInterval,omitempty"`       // 消息更新间隔（秒），默认 60
-	KeepAliveInterval int `json:"keepAliveInterval,omitempty" yaml:"keepAliveInterval,omitempty"` // Keep-alive 间隔（秒），默认 30
+	UpdateInterval    int `json:"updateInterval,omitempty" yaml:"updateInterval,omitempty"`       // Message update interval (seconds), default 60
+	KeepAliveInterval int `json:"keepAliveInterval,omitempty" yaml:"keepAliveInterval,omitempty"` // Keep-alive interval (seconds), default 30
 }
 
 // GetUpdateInterval returns the configured update interval in seconds,

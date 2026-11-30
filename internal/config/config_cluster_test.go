@@ -57,9 +57,9 @@ func TestUnmarshalClusterConfig_DisabledByDefault(t *testing.T) {
 	}
 }
 
-// 审核发现 709：互联 TLS 曾需显式 enabled=true 才启用——证书齐备但未配
-// enabled 的存量部署会静默降级为明文互联。修复后证书面齐备默认启用
-// （ARCH-003 设计语义），显式 enabled:false 才可关。
+// Review finding 709: interconnect TLS required explicit enabled=true, so
+// deployments with complete certs but no enabled silently fell back to plaintext;
+// now complete certs enable it by default (ARCH-003).
 func TestUnmarshalClusterConfig_TLSEnabledByDefaultWhenCertsPresent(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte(`
@@ -95,8 +95,8 @@ cluster:
 	}
 }
 
-// CR-FIX-03（P0-3）fail-closed：集群启用但互联证书面缺失/跳过校验时拒绝启动
-// 并明示原因，除非显式 allowPlaintextInterconnect=true（仅受信隔离内网）。
+// CR-FIX-03 (P0-3) fail-closed: refuse startup with a clear reason when the
+// cluster is enabled but interconnect certs are missing/skipped, unless allowPlaintextInterconnect=true is set.
 func TestValidateInterconnectTLS_ClusterDisabledOK(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte("server:\n  port: 18780\n"), &cfg); err != nil {
@@ -116,7 +116,7 @@ func TestValidateInterconnectTLS_MissingCertsFailsClosed(t *testing.T) {
 	if err == nil {
 		t.Fatal("cluster enabled + no cert surface must fail closed")
 	}
-	// 明示原因：含证书面提示。
+	// The error must state the reason, including a cert-surface hint.
 	if !contains(err.Error(), "certificate surface") {
 		t.Fatalf("must state certificate-surface reason, got: %v", err)
 	}
@@ -155,8 +155,8 @@ func TestValidateInterconnectTLS_InsecureSkipFailsClosed(t *testing.T) {
 	}
 }
 
-// 显式 interconnectTls.enabled=false 是「不走 mTLS」的 opt-out，但按
-// CR-FIX-03 仍需 allowPlaintextInterconnect 二次确认；诊断须指出真实原因。
+// Explicit interconnectTls.enabled=false opts out of mTLS, but CR-FIX-03
+// still requires allowPlaintextInterconnect as a second confirmation.
 func TestValidateInterconnectTLS_ExplicitDisabledDiagnostic(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte(`
@@ -179,7 +179,7 @@ cluster:
 	}
 }
 
-// 证书齐备、仅跳过校验时，诊断必须指向 skip 开关而不是误报缺证书。
+// With complete certs and skipped verification, the diagnostic must name the skip switch.
 func TestValidateInterconnectTLS_SkipWithCompleteCertsDiagnostic(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte(`
@@ -205,8 +205,8 @@ cluster:
 	}
 }
 
-// AUD-040：control.requireAuth 的配置级 fail-closed（与 ValidateInterconnectTLS
-// 同型）——requireAuth=true 且 mTLS 面不完整时必须在启动前报可定位原因。
+// AUD-040: config-level fail-closed for control.requireAuth (same pattern as
+// ValidateInterconnectTLS): requireAuth=true with an incomplete mTLS surface must fail before startup.
 func TestValidateControlRequireAuth_MissingCertsFailsClosed(t *testing.T) {
 	var cfg Config
 	if err := yaml.Unmarshal([]byte("control:\n  requireAuth: true\n"), &cfg); err != nil {

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- Register 参数校验 ----
+// ---- Register parameter validation ----
 
 func TestStore_Register_NilMetadataV10(t *testing.T) {
 	store := NewStore()
@@ -25,19 +25,19 @@ func TestStore_Register_EmptyIDV10(t *testing.T) {
 	assert.Contains(t, err.Error(), "function ID is required")
 }
 
-// ---- RegisterBatch：单项失败时带 ID 包装错误 ----
+// ---- RegisterBatch: wraps error with ID on single-item failure ----
 func TestStore_RegisterBatch_WrappedErrorV10(t *testing.T) {
 	store := NewStore()
 	err := store.RegisterBatch(context.Background(), []*functionv1.FunctionMetadata{
 		{Id: "ok.func"},
-		{}, // Id 为空 → Register 报 "function ID is required"
+		{}, // empty Id -> Register reports "function ID is required"
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "register  failed")
 	assert.Contains(t, err.Error(), "function ID is required")
 }
 
-// ---- Filter：nil filter / 各索引未命中提前返回空 ----
+// ---- Filter: nil filter / each index miss returns empty early ----
 
 func TestStore_Filter_NilFilterV10(t *testing.T) {
 	ctx := context.Background()
@@ -97,9 +97,9 @@ func TestStore_Filter_ModeMissV10(t *testing.T) {
 	assert.Empty(t, result)
 }
 
-// ---- cloneMetadata 失败（nil 注入）：List/ListBy*/Filter 跳过坏条目 ----
-// cloneMetadata 仅在入参为 nil 时报错；索引指向的 map 值经白盒注入为 nil，
-// 触发各读取路径的 "clone 失败 → continue/skip" 防御分支。
+// ---- cloneMetadata failure (nil injection): List/ListBy*/Filter skip bad entries ----
+// cloneMetadata only errors on nil input; the map value pointed to by an index is
+// injected as nil via white box, triggering the "clone failure -> continue/skip" defensive branch.
 
 func injectNilEntryV10(store *Store, id string) {
 	store.mu.Lock()
@@ -127,8 +127,8 @@ func TestStore_List_CloneErrorSkipsNilEntryV10(t *testing.T) {
 	store := NewStore()
 	injectNilEntryV10(store, "ghost.nil")
 
-	// List 的 clone 失败分支在 slog.Warn 中直接解引用 metadata.Id，
-	// nil 条目会 panic（防御分支自身缺陷）；此处验证该行为并防止静默返回坏数据。
+	// List's clone failure branch dereferences metadata.Id directly in slog.Warn;
+	// a nil entry panics (defensive branch flaw); verify this and prevent silent bad data.
 	defer func() {
 		if r := recover(); r == nil {
 			t.Error("expected panic: List defensive branch dereferences nil metadata.Id")

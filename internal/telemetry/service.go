@@ -13,14 +13,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// GameTelemetryService 游戏遥测服务
-// 提供高级API集成到Croupier Server/Agent架构中
+// GameTelemetryService is the game telemetry service.
+// It provides a high-level API integrated into the Croupier Server/Agent architecture.
 type GameTelemetryService struct {
 	provider *Provider
 	logger   *slog.Logger
 }
 
-// NewGameTelemetryService 创建游戏遥测服务
+// NewGameTelemetryService creates a game telemetry service.
 func NewGameTelemetryService(config TelemetryConfig, logger *slog.Logger) (*GameTelemetryService, error) {
 	ctx := context.Background()
 
@@ -67,9 +67,9 @@ func (s *GameTelemetryService) TraceID(ctx context.Context) string {
 	return TraceIDFromContext(ctx)
 }
 
-// === Croupier Function调用追踪 ===
+// === Croupier function call tracing ===
 
-// TrackFunctionCall 追踪Croupier Function调用
+// TrackFunctionCall traces a Croupier function call.
 func (s *GameTelemetryService) TrackFunctionCall(ctx context.Context, req FunctionCallRequest) (context.Context, trace.Span) {
 	tracer := s.provider.GameTracer.tracer
 
@@ -85,7 +85,7 @@ func (s *GameTelemetryService) TrackFunctionCall(ctx context.Context, req Functi
 		),
 	)
 
-	// 发送Analytics事件
+	// Send analytics event.
 	if s.provider.Bridge != nil {
 		s.provider.Bridge.SendEvent(ctx, "function.call", span, []attribute.KeyValue{
 			attribute.String("function.id", req.FunctionID),
@@ -101,7 +101,7 @@ func (s *GameTelemetryService) TrackFunctionCall(ctx context.Context, req Functi
 	return ctx, span
 }
 
-// CompleteFunctionCall 完成Function调用追踪
+// CompleteFunctionCall completes function call tracing.
 func (s *GameTelemetryService) CompleteFunctionCall(ctx context.Context, result FunctionCallResult) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -121,7 +121,7 @@ func (s *GameTelemetryService) CompleteFunctionCall(ctx context.Context, result 
 			)
 		}
 
-		// 发送Analytics事件
+		// Send analytics event.
 		if s.provider.Bridge != nil {
 			eventType := "function.call.success"
 			if !result.Success {
@@ -148,9 +148,9 @@ func (s *GameTelemetryService) CompleteFunctionCall(ctx context.Context, result 
 	}
 }
 
-// BridgeFunctionCall 将平台函数调用归流到分析管道（analytics bridge）。
-// eventType 如 function.call / function.call.success / function.call.error；
-// 有活跃 span 时自动携带 trace 关联，无 span 也可安全调用。
+// BridgeFunctionCall streams a platform function call into the analytics
+// bridge (eventType e.g. function.call / function.call.success / .error);
+// trace correlation is added when a span is active, safe without one.
 func (s *GameTelemetryService) BridgeFunctionCall(ctx context.Context, eventType string, attrs ...attribute.KeyValue) {
 	if s == nil || s.provider == nil || s.provider.Bridge == nil {
 		return
@@ -158,9 +158,9 @@ func (s *GameTelemetryService) BridgeFunctionCall(ctx context.Context, eventType
 	s.provider.Bridge.SendEvent(ctx, eventType, trace.SpanFromContext(ctx), attrs)
 }
 
-// === 权限验证追踪 ===
+// === permission check tracing ===
 
-// TrackPermissionCheck 追踪权限检查
+// TrackPermissionCheck traces a permission check.
 func (s *GameTelemetryService) TrackPermissionCheck(ctx context.Context, req PermissionCheckRequest) (context.Context, trace.Span) {
 	tracer := s.provider.GameTracer.tracer
 
@@ -176,7 +176,7 @@ func (s *GameTelemetryService) TrackPermissionCheck(ctx context.Context, req Per
 	return ctx, span
 }
 
-// CompletePermissionCheck 完成权限检查追踪
+// CompletePermissionCheck completes permission check tracing.
 func (s *GameTelemetryService) CompletePermissionCheck(ctx context.Context, result PermissionCheckResult) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -192,7 +192,7 @@ func (s *GameTelemetryService) CompletePermissionCheck(ctx context.Context, resu
 			span.SetName("permission.check.denied")
 		}
 
-		// 发送Analytics事件
+		// Send analytics event.
 		if s.provider.Bridge != nil {
 			eventType := "permission.check.granted"
 			if !result.Granted {
@@ -210,43 +210,43 @@ func (s *GameTelemetryService) CompletePermissionCheck(ctx context.Context, resu
 	}
 }
 
-// === HTTP中间件集成 ===
+// === HTTP middleware integration ===
 
-// HTTPMiddleware 返回标准HTTP中间件用于HTTP请求追踪
+// HTTPMiddleware returns standard HTTP middleware for request tracing.
 func (s *GameTelemetryService) HTTPMiddleware(handler http.Handler) http.Handler {
 	return otelhttp.NewHandler(handler, "croupier-http")
 }
 
-// === 游戏事件代理方法 ===
+// === Game event proxy methods ===
 
-// StartUserSession 代理到GameTracer
+// StartUserSession proxies to GameTracer.
 func (s *GameTelemetryService) StartUserSession(ctx context.Context, req SessionStartRequest) (context.Context, trace.Span) {
 	return s.provider.GameTracer.StartUserSession(ctx, req)
 }
 
-// EndUserSession 代理到GameTracer
+// EndUserSession proxies to GameTracer.
 func (s *GameTelemetryService) EndUserSession(ctx context.Context, req SessionEndRequest) {
 	s.provider.GameTracer.EndUserSession(ctx, req)
 }
 
-// StartLevelPlaythrough 代理到GameTracer
+// StartLevelPlaythrough proxies to GameTracer.
 func (s *GameTelemetryService) StartLevelPlaythrough(ctx context.Context, req LevelStartRequest) (context.Context, trace.Span) {
 	return s.provider.GameTracer.StartLevelPlaythrough(ctx, req)
 }
 
-// CompleteLevelPlaythrough 代理到GameTracer
+// CompleteLevelPlaythrough proxies to GameTracer.
 func (s *GameTelemetryService) CompleteLevelPlaythrough(ctx context.Context, result LevelCompleteRequest) {
 	s.provider.GameTracer.CompleteLevelPlaythrough(ctx, result)
 }
 
-// TrackEconomyTransaction 代理到GameTracer
+// TrackEconomyTransaction proxies to GameTracer.
 func (s *GameTelemetryService) TrackEconomyTransaction(ctx context.Context, transaction EconomyTransaction) {
 	s.provider.GameTracer.TrackEconomyTransaction(ctx, transaction)
 }
 
-// === 健康检查 ===
+// === Health checks ===
 
-// Health 健康检查
+// Health checks the telemetry service.
 func (s *GameTelemetryService) Health(ctx context.Context) error {
 	if s.provider.Bridge != nil {
 		return s.provider.Bridge.Health(ctx)
@@ -254,16 +254,16 @@ func (s *GameTelemetryService) Health(ctx context.Context) error {
 	return nil
 }
 
-// === 生命周期管理 ===
+// === Lifecycle management ===
 
-// Shutdown 优雅关闭
+// Shutdown gracefully shuts down the service.
 func (s *GameTelemetryService) Shutdown(ctx context.Context) error {
 	return s.provider.Shutdown(ctx)
 }
 
-// === 请求/响应结构体 ===
+// === Request/response structs ===
 
-// FunctionCallRequest Function调用请求
+// FunctionCallRequest is a function call request.
 type FunctionCallRequest struct {
 	FunctionID  string
 	Version     string
@@ -275,7 +275,7 @@ type FunctionCallRequest struct {
 	Parameters  map[string]interface{}
 }
 
-// FunctionCallResult Function调用结果
+// FunctionCallResult is a function call result.
 type FunctionCallResult struct {
 	Success      bool
 	DurationMs   int64
@@ -284,7 +284,7 @@ type FunctionCallResult struct {
 	ErrorCode    string
 }
 
-// PermissionCheckRequest 权限检查请求
+// PermissionCheckRequest is a permission check request.
 type PermissionCheckRequest struct {
 	UserID   string
 	Resource string
@@ -292,7 +292,7 @@ type PermissionCheckRequest struct {
 	Scope    string
 }
 
-// PermissionCheckResult 权限检查结果
+// PermissionCheckResult is a permission check result.
 type PermissionCheckResult struct {
 	Granted    bool
 	Reason     string

@@ -12,31 +12,31 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// AnalyticsBridge 将OpenTelemetry事件桥接到现有Analytics系统
+// AnalyticsBridge bridges OpenTelemetry events into the existing Analytics system
 type AnalyticsBridge struct {
 	redisClient *redis.Client
 	logger      *slog.Logger
 	gameID      string
 	enabled     bool
 
-	// MQ配置
+	// MQ config
 	topicPrefix    string
 	retentionHours int
 	batchSize      int
 	flushInterval  time.Duration
 
-	// 批量发送缓冲区
+	// Batch send buffer
 	eventBatch   []AnalyticsEvent
 	batchChannel chan AnalyticsEvent
 
-	// stopCh 结束 batchProcessor；此前该 goroutine 无退出机制（泄漏），
-	// 且 Shutdown 在调用方 goroutine 直接 flushBatch，与 processor 并发
-	// 读写 eventBatch（-race 必报）。
+	// stopCh stops batchProcessor; previously this goroutine had no exit
+	// path (leak), and Shutdown called flushBatch on the caller goroutine,
+	// concurrently reading/writing eventBatch with the processor (-race reports).
 	stopCh          chan struct{}
 	processorExited chan struct{}
 }
 
-// AnalyticsEvent 标准化的游戏分析事件
+// AnalyticsEvent is a normalized game analytics event
 type AnalyticsEvent struct {
 	EventType  string                 `json:"eventType"`
 	GameID     string                 `json:"gameId"`
@@ -59,9 +59,9 @@ const analyticsEventsStream = "analytics:events"
 // RFC3339 which both worker.parseEventTime (aggregation) and
 // worker.normalizeTimestamp (detail insert) accept.
 func workerPayloadFromEvent(e AnalyticsEvent) map[string]interface{} {
-	// Timestamp 是 UnixMilli（SendEvent 里 time.Now().UnixMilli()），
-	// 必须按毫秒还原——按秒解析会把事件抛到 5 万年后，worker 端
-	// ClickHouse event_time 解析失败全部进死信（T12 生产实测）
+	// Timestamp is UnixMilli (time.Now().UnixMilli() in SendEvent); restore
+	// it as milliseconds -- parsing as seconds puts events 50k years ahead,
+	// so worker-side ClickHouse event_time parsing fails into dead letters (T12 prod).
 	ts := time.UnixMilli(e.Timestamp).UTC().Format(time.RFC3339)
 	payload := map[string]interface{}{
 		"event":      e.EventType,
@@ -116,7 +116,7 @@ func normalizeCountry(region string) string {
 	return ""
 }
 
-// AnalyticsBridgeConfig Analytics桥接配置
+// AnalyticsBridgeConfig configures the Analytics bridge
 type AnalyticsBridgeConfig struct {
 	Enabled        bool          `yaml:"enabled"`
 	RedisAddr      string        `yaml:"redis_addr"`
@@ -128,13 +128,13 @@ type AnalyticsBridgeConfig struct {
 	FlushInterval  time.Duration `yaml:"flush_interval"`
 }
 
-// NewAnalyticsBridge 创建Analytics桥接器
+// NewAnalyticsBridge creates an Analytics bridge
 func NewAnalyticsBridge(config AnalyticsBridgeConfig, gameID string, logger *slog.Logger) *AnalyticsBridge {
 	if !config.Enabled {
 		return &AnalyticsBridge{enabled: false}
 	}
 
-	// 创建Redis客户端
+	// Create the Redis client
 	rdb := redis.NewClient(&redis.Options{
 		Addr:     config.RedisAddr,
 		Password: config.RedisPassword,
@@ -145,9 +145,9 @@ func NewAnalyticsBridge(config AnalyticsBridgeConfig, gameID string, logger *slo
 		logger = slog.Default()
 	}
 
-	// 防御性默认值：YAML 配置路径（MergeEnv 只在 env 存在时覆盖）可能
-	// 带零值 FlushInterval/BatchSize——NewTicker(0) 会 panic 打崩 server
-	// （生产实测：deploy 栈开 bridge 后 server 重启循环）。
+	// Defensive defaults: the YAML config path (MergeEnv only overrides when the env
+	// var exists) can carry zero FlushInterval/BatchSize -- NewTicker(0) panics and
+	// crashes the server (prod: deploy stack restart loop after enabling the bridge).
 	if config.FlushInterval <= 0 {
 		config.FlushInterval = 30 * time.Second
 	}
@@ -169,7 +169,7 @@ func NewAnalyticsBridge(config AnalyticsBridgeConfig, gameID string, logger *slo
 		processorExited: make(chan struct{}),
 	}
 
-	// 启动批量处理协程
+	// Start the batch processor goroutine
 	go func() {
 		defer close(bridge.processorExited)
 		bridge.batchProcessor()
@@ -178,7 +178,7 @@ func NewAnalyticsBridge(config AnalyticsBridgeConfig, gameID string, logger *slo
 	return bridge
 }
 
-// 启动批量事件处理器
+// batchProcessor processes events in batches
 func (b *AnalyticsBridge) batchProcessor() {
 	if !b.enabled {
 		return
@@ -201,7 +201,7 @@ func (b *AnalyticsBridge) batchProcessor() {
 			}
 
 		case <-b.stopCh:
-			// 退出前清空缓冲与批次，事件不丢
+			// Drain the buffer and batch before exit so no events are lost
 			for {
 				select {
 				case event := <-b.batchChannel:
@@ -215,7 +215,7 @@ func (b *AnalyticsBridge) batchProcessor() {
 	}
 }
 
-// 刷新批量事件到Redis
+// flushBatch flushes the batch of events to Redis
 func (b *AnalyticsBridge) flushBatch() {
 	if len(b.eventBatch) == 0 {
 		return
@@ -251,7 +251,7 @@ func (b *AnalyticsBridge) flushBatch() {
 		pipe.Expire(ctx, analyticsEventsStream, time.Duration(b.retentionHours)*time.Hour)
 	}
 
-	// 执行批量操作
+	// Execute the batch operation
 	if _, err := pipe.Exec(ctx); err != nil {
 		b.logger.Error("Failed to send analytics events to Redis",
 			"error", err, "batch_size", len(b.eventBatch))
@@ -260,17 +260,17 @@ func (b *AnalyticsBridge) flushBatch() {
 			"stream", analyticsEventsStream, "batch_size", len(b.eventBatch))
 	}
 
-	// 清空批次
+	// Clear the batch
 	b.eventBatch = b.eventBatch[:0]
 }
 
-// SendEvent 发送分析事件
+// SendEvent sends an analytics event
 func (b *AnalyticsBridge) SendEvent(ctx context.Context, eventType string, span trace.Span, attrs []attribute.KeyValue) {
 	if !b.enabled {
 		return
 	}
 
-	// 构建标准化事件
+	// Build the normalized event
 	event := AnalyticsEvent{
 		EventType:  eventType,
 		GameID:     b.gameID,
@@ -278,7 +278,7 @@ func (b *AnalyticsBridge) SendEvent(ctx context.Context, eventType string, span 
 		Attributes: make(map[string]interface{}),
 	}
 
-	// 提取span上下文
+	// Extract the span context
 	if span != nil {
 		spanCtx := span.SpanContext()
 		if spanCtx.HasTraceID() {
@@ -289,7 +289,7 @@ func (b *AnalyticsBridge) SendEvent(ctx context.Context, eventType string, span 
 		}
 	}
 
-	// 转换属性
+	// Convert attributes
 	for _, attr := range attrs {
 		key := string(attr.Key)
 		value := attr.Value.AsInterface()
@@ -308,7 +308,7 @@ func (b *AnalyticsBridge) SendEvent(ctx context.Context, eventType string, span 
 		}
 	}
 
-	// 异步发送事件
+	// Send the event asynchronously
 	select {
 	case b.batchChannel <- event:
 	default:
@@ -317,7 +317,7 @@ func (b *AnalyticsBridge) SendEvent(ctx context.Context, eventType string, span 
 	}
 }
 
-// SendSessionEvent 发送会话相关事件
+// SendSessionEvent sends session-related events
 func (b *AnalyticsBridge) SendSessionEvent(ctx context.Context, eventType string, span trace.Span, userID, sessionID, platform, region string, extra map[string]interface{}) {
 	attrs := []attribute.KeyValue{
 		GameUserIDKey.String(userID),
@@ -326,7 +326,7 @@ func (b *AnalyticsBridge) SendSessionEvent(ctx context.Context, eventType string
 		GameRegionKey.String(region),
 	}
 
-	// 添加额外属性
+	// Add extra attributes
 	for k, v := range extra {
 		switch value := v.(type) {
 		case string:
@@ -345,7 +345,7 @@ func (b *AnalyticsBridge) SendSessionEvent(ctx context.Context, eventType string
 	b.SendEvent(ctx, eventType, span, attrs)
 }
 
-// SendProgressionEvent 发送进度相关事件
+// SendProgressionEvent sends progression-related events
 func (b *AnalyticsBridge) SendProgressionEvent(ctx context.Context, eventType string, span trace.Span, userID, sessionID, levelID string, extra map[string]interface{}) {
 	attrs := []attribute.KeyValue{
 		GameUserIDKey.String(userID),
@@ -371,7 +371,7 @@ func (b *AnalyticsBridge) SendProgressionEvent(ctx context.Context, eventType st
 	b.SendEvent(ctx, eventType, span, attrs)
 }
 
-// SendEconomyEvent 发送经济相关事件
+// SendEconomyEvent sends economy-related events
 func (b *AnalyticsBridge) SendEconomyEvent(ctx context.Context, eventType string, span trace.Span, userID, currency string, amount float64, extra map[string]interface{}) {
 	attrs := []attribute.KeyValue{
 		GameUserIDKey.String(userID),
@@ -397,14 +397,14 @@ func (b *AnalyticsBridge) SendEconomyEvent(ctx context.Context, eventType string
 	b.SendEvent(ctx, eventType, span, attrs)
 }
 
-// Shutdown 优雅关闭：停止批量协程（其退出路径负责最终 flush），再关 Redis。
-// 此前直接在调用方 goroutine flush，与处理器并发读写 eventBatch（数据竞争）。
+// Shutdown gracefully stops the batch goroutine (its exit path flushes) then closes
+// Redis. Previously it flushed on the caller goroutine, racing on eventBatch.
 func (b *AnalyticsBridge) Shutdown(ctx context.Context) error {
 	if !b.enabled {
 		return nil
 	}
-	// 手工构造（测试）可能没有配套协程；nil channel 的 select 永远阻塞，
-	// 这里对未初始化字段做幂等保护。
+	// Hand-built instances (tests) may have no goroutine; select on a nil
+	// channel blocks forever, so guard uninitialized fields idempotently.
 	if b.stopCh != nil {
 		select {
 		case <-b.stopCh:
@@ -415,7 +415,7 @@ func (b *AnalyticsBridge) Shutdown(ctx context.Context) error {
 	if b.processorExited != nil {
 		<-b.processorExited
 	}
-	// processor 退出路径已 flush；手工构造（无协程）场景在此兜底。
+	// The processor exit path already flushed; this is a fallback for hand-built instances (no goroutine).
 	b.flushBatch()
 
 	if b.redisClient != nil {
@@ -424,7 +424,7 @@ func (b *AnalyticsBridge) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-// Health 健康检查
+// Health checks the bridge's health
 func (b *AnalyticsBridge) Health(ctx context.Context) error {
 	if !b.enabled {
 		return nil

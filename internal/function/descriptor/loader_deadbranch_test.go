@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// loader.go:60 的 `if desc.ID == ""` 是防御分支：probe 已要求 "id" 为非空字符串，
-// 且 encoding/json 对重复 key 一律「后者生效」，两次 Unmarshal 输入相同字节，
-// desc.ID 不可能为空。本测试以重复 key 文档化该语义（last-wins），
-// 证明防御分支经由 encoding/json 语义不可触发。
+// The `if desc.ID == ""` at loader.go:60 is a defensive branch: probe requires
+// "id" to be a non-empty string, and encoding/json uses last-wins for duplicate
+// keys, so identical bytes always yield a non-empty desc.ID. This test
+// documents that semantics and proves the branch is unreachable.
 func TestLoadAll_DuplicateIDKeyLastWins(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dup.json")
@@ -29,8 +29,8 @@ func TestLoadAll_DuplicateIDKeyLastWins(t *testing.T) {
 	}
 }
 
-// 同一文件再次确认：大小写不同的 key（"ID"）不会进入 probe 的精确 "id" 匹配，
-// 而是提前在 probe 阶段被跳过，也不会到达 desc.ID == "" 分支。
+// A case-different key ("ID") does not match probe's exact "id", so it is
+// skipped in the probe stage and never reaches the desc.ID == "" branch.
 func TestLoadAll_CaseInsensitiveKeySkippedByProbe(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "upper.json")

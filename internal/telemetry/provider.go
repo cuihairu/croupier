@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-// TelemetryConfig OpenTelemetry配置
+// TelemetryConfig is the OpenTelemetry config
 type TelemetryConfig struct {
 	Enabled        bool    `yaml:"enabled"`
 	ServiceName    string  `yaml:"service_name"`
@@ -25,22 +25,22 @@ type TelemetryConfig struct {
 	EnableMetrics  bool    `yaml:"enable_metrics"`
 	SamplingRatio  float64 `yaml:"sampling_ratio"`
 
-	// TLS配置
-	UseTLS  bool   `yaml:"use_tls"` // 是否使用TLS连接到Collector
-	Headers string `yaml:"headers"` // 自定义HTTP头（如Authorization）
+	// TLS config
+	UseTLS  bool   `yaml:"use_tls"` // whether to use TLS to connect to the Collector
+	Headers string `yaml:"headers"` // custom HTTP headers (e.g. Authorization)
 
-	// Analytics桥接配置
+	// Analytics bridge config
 	Analytics AnalyticsBridgeConfig `yaml:"analytics"`
 }
 
-// shutdowner 是 Provider 持有 OTel SDK tracer/meter provider 的最小表面
-// （两者都暴露 Shutdown(context.Context) error）。字段保持接口类型，
-// no_otel 裁剪构建无需引入 SDK 类型即可编译本文件。
+// shutdowner is the minimal surface of the OTel SDK tracer/meter provider held by Provider
+// (both expose Shutdown(context.Context) error). Fields stay as interface types so the
+// no_otel trimmed build can compile this file without importing SDK types.
 type shutdowner interface {
 	Shutdown(context.Context) error
 }
 
-// Provider OpenTelemetry提供者
+// Provider is the OpenTelemetry provider
 type Provider struct {
 	TracerProvider shutdowner
 	MeterProvider  shutdowner
@@ -50,28 +50,28 @@ type Provider struct {
 	config         TelemetryConfig
 }
 
-// 可注入缝隙：NewGameMetrics（全局 noop meter 创建固定合法指标名，不存在
-// 失败输入）的错误分支仅能通过测试注入触达。OTel SDK 侧的注入缝
-// （resource.New / OTLP exporter 构造）随装配移至 provider_sdk_default.go。
+// Injectable seam: the error branch of NewGameMetrics (the global noop meter creates a fixed valid
+// metric name, so there is no failing input) can only be reached via test injection. The OTel SDK-side
+// injection seams (resource.New / OTLP exporter construction) moved to provider_sdk_default.go with assembly.
 var providerMetrics = NewGameMetrics
 
-// NewProvider 创建OpenTelemetry提供者
+// NewProvider creates an OpenTelemetry provider
 func NewProvider(ctx context.Context, config TelemetryConfig, logger *slog.Logger) (*Provider, error) {
 	normalizeConfig(&config)
 
 	provider := &Provider{config: config}
 
-	// 总开关门控（todo.md:31，与 go-plugin 同策略）：Enabled=false 时
-	// tracing/metrics 子开关一律失效——不创建 exporter、不建周期导出任务、
-	// 不注册全局 SDK provider；仅保留轻量 API 面（W3C TraceContext 传播、
-	// noop tracer/meter、Analytics 桥接自守门）。子开关不得越过总开关。
+	// Master switch gating (todo.md:31, same policy as go-plugin): when Enabled=false, the tracing/metrics
+	// sub-switches are all disabled -- no exporter, no periodic export task, no global SDK provider
+	// registration; only the lightweight API surface remains (W3C TraceContext propagation,
+	// noop tracer/meter, self-gated Analytics bridge). Sub-switches must not override the master switch.
 	if !config.Enabled {
 		return provider.assembleLightweight(logger)
 	}
 
-	// 可禁用构建 fail-closed（no_otel build tag）：二进制不含 OTel
-	// SDK/exporter 装配时，配置启用即显式报错，而非静默降级成无导出运行
-	// （配置说开了、产物做不到，属于操作员必须看到错误）。
+	// Disablable build is fail-closed (no_otel build tag): when the binary lacks OTel
+	// SDK/exporter assembly, config-enabled explicitly errors instead of silently degrading to export-less
+	// runs (config says on but the artifact cannot do it -- an error the operator must see).
 	if otelAssemblyTrimmed {
 		return nil, fmt.Errorf("telemetry enabled but this binary was built without OTel support (no_otel build tag); disable telemetry or rebuild without the tag")
 	}
@@ -86,17 +86,17 @@ func NewProvider(ctx context.Context, config TelemetryConfig, logger *slog.Logge
 	return provider.assembleLightweight(logger)
 }
 
-// assembleLightweight 补齐常驻的轻量 API 面：传播器、业务指标（全局 meter，
-// 总关/裁剪构建下为 noop）、Analytics 桥接（自守门）与游戏追踪器。
+// assembleLightweight fills in the always-present lightweight API surface: propagator, business
+// metrics (global meter, noop under master-off/trimmed build), Analytics bridge (self-gated), and game tracer.
 func (p *Provider) assembleLightweight(logger *slog.Logger) (*Provider, error) {
-	// 设置文本映射传播器（trace-context 保留范围：裁剪构建/总关时仍在，
-	// 供跨进程 trace 串联）。
+	// Set up the text map propagator (trace-context is retained: still present in trimmed builds and with
+	// the master switch off, for cross-process trace correlation).
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{},
 		propagation.Baggage{},
 	))
 
-	// 初始化游戏指标（全局 meter 在总关/裁剪构建下为 noop 实现）
+	// Initialize game metrics (the global meter is a noop implementation under master-off/trimmed build)
 	meter := otel.Meter("croupier.game")
 	gameMetrics, err := providerMetrics(meter)
 	if err != nil {
@@ -104,20 +104,20 @@ func (p *Provider) assembleLightweight(logger *slog.Logger) (*Provider, error) {
 	}
 	p.GameMetrics = gameMetrics
 
-	// 初始化Analytics桥接器
+	// Initialize the Analytics bridge
 	p.Bridge = NewAnalyticsBridge(p.config.Analytics, p.config.GameID, logger)
 
-	// 初始化游戏追踪器
+	// Initialize the game tracer
 	p.GameTracer = NewGameTracer(otel.Tracer("croupier.game"), p.GameMetrics, p.Bridge)
 
 	return p, nil
 }
 
-// Shutdown 优雅关闭
+// Shutdown gracefully shuts down
 func (p *Provider) Shutdown(ctx context.Context) error {
 	var err error
 
-	// 关闭Analytics桥接器
+	// Shut down the Analytics bridge
 	if p.Bridge != nil {
 		if shutdownErr := p.Bridge.Shutdown(ctx); shutdownErr != nil {
 			err = fmt.Errorf("failed to shutdown Analytics bridge: %w", shutdownErr)
@@ -147,9 +147,9 @@ func (p *Provider) Shutdown(ctx context.Context) error {
 	return err
 }
 
-// LoadConfigFromEnv 从环境变量加载配置
-// 总开关只认 OTEL_ENABLED / CROUPIER_TELEMETRY_ENABLED；tracing/metrics/
-// analytics 子开关不得重新点亮总开关（todo.md:31）。
+// LoadConfigFromEnv loads config from environment variables.
+// The master switch only honors OTEL_ENABLED / CROUPIER_TELEMETRY_ENABLED; the tracing/metrics/
+// analytics sub-switches must not turn the master switch back on (todo.md:31).
 func LoadConfigFromEnv() TelemetryConfig {
 	enabled := envBool("OTEL_ENABLED", false) || envBool("CROUPIER_TELEMETRY_ENABLED", false)
 	tracing := envBool("OTEL_ENABLE_TRACING", false)
@@ -160,8 +160,8 @@ func LoadConfigFromEnv() TelemetryConfig {
 		ServiceName:    getEnvOrDefault("OTEL_SERVICE_NAME", "croupier-server"),
 		ServiceVersion: getEnvOrDefault("OTEL_SERVICE_VERSION", "1.0.0"),
 		Environment:    getEnvOrDefault("OTEL_ENVIRONMENT", "development"),
-		// 未配置采集端时不填默认远端（todo.md:31）：留空=装配期跳过
-		// exporter/周期导出任务，绝不擅自导出到默认地址。
+		// No default remote when no collector is configured (todo.md:31): leave empty = skip the
+		// exporter/periodic export task during assembly, never export to a default address on our own.
 		CollectorURL:  os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		GameID:        getEnvOrDefault("GAME_ID", "default"),
 		EnableTracing: tracing,
@@ -173,7 +173,7 @@ func LoadConfigFromEnv() TelemetryConfig {
 			RedisPassword:  getEnvOrDefault("ANALYTICS_REDIS_PASSWORD", ""),
 			RedisDB:        parseIntOrDefault(getEnvOrDefault("ANALYTICS_REDIS_DB", "0")),
 			TopicPrefix:    getEnvOrDefault("ANALYTICS_TOPIC_PREFIX", "game:events"),
-			RetentionHours: parseIntOrDefault(getEnvOrDefault("ANALYTICS_RETENTION_HOURS", "168")), // 7天
+			RetentionHours: parseIntOrDefault(getEnvOrDefault("ANALYTICS_RETENTION_HOURS", "168")), // 7 days
 			BatchSize:      parseIntOrDefault(getEnvOrDefault("ANALYTICS_BATCH_SIZE", "100")),
 			FlushInterval:  parseDurationOrDefault(getEnvOrDefault("ANALYTICS_FLUSH_INTERVAL", "30s")),
 		},
@@ -208,8 +208,8 @@ func normalizeConfig(config *TelemetryConfig) {
 	if strings.TrimSpace(config.Environment) == "" {
 		config.Environment = "development"
 	}
-	// CollectorURL 不再回填默认远端（todo.md:31）：未配置采集端=留空，
-	// 装配期跳过该信号的 exporter/周期导出任务。
+	// CollectorURL no longer backfills a default remote (todo.md:31): no configured collector = leave empty,
+	// skip that signal's exporter/periodic export task during assembly.
 	if strings.TrimSpace(config.GameID) == "" {
 		config.GameID = "default"
 	}
@@ -231,10 +231,10 @@ func parseFloatOrDefault(s string) float64 {
 			return f
 		}
 	}
-	return 1.0 // 默认100%采样
+	return 1.0 // default 100% sampling
 }
 
-// parseIntOrDefault 整数解析，失败返回默认值
+// parseIntOrDefault parses an integer, returning the default on failure
 func parseIntOrDefault(s string) int {
 	if i, err := strconv.Atoi(s); err == nil && i >= 0 {
 		return i
@@ -242,10 +242,10 @@ func parseIntOrDefault(s string) int {
 	return 0
 }
 
-// parseDurationOrDefault 时间间隔解析，失败返回默认值
+// parseDurationOrDefault parses a duration, returning the default on failure
 func parseDurationOrDefault(s string) time.Duration {
 	if d, err := time.ParseDuration(s); err == nil {
 		return d
 	}
-	return 30 * time.Second // 默认30秒
+	return 30 * time.Second // default 30 seconds
 }

@@ -4,25 +4,25 @@ import (
 	"time"
 )
 
-// BackupConfig 数据面备份（OPS-008）域配置。
+// BackupConfig is the domain config for data-plane backup (OPS-008).
 type BackupConfig struct {
-	// Schedule 定期备份调度。enabled 缺省 false=不装配（仅显式 true 才
-	// 启动后台循环，枚举注册启用的数据源触发备份）。
+	// Schedule is the periodic backup schedule. enabled defaults to false = not assembled (only explicit true
+	// starts the background loop, enumerating registered enabled data sources to trigger backups).
 	Schedule BackupScheduleConfig `json:"schedule,omitempty" yaml:"schedule,omitempty"`
 }
 
-// BackupScheduleConfig 定期备份调度开关与节奏。
+// BackupScheduleConfig is the periodic backup schedule switch and cadence.
 type BackupScheduleConfig struct {
-	// Enabled 缺省 false：不启动定期备份后台循环（必须显式 true）。
+	// Enabled defaults to false: does not start the periodic backup background loop (must be explicit true).
 	Enabled bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	// Interval 调度周期（如 "6h"）；空/非法/非正 → 缺省 6h。
+	// Interval is the schedule period (e.g. "6h"); empty/invalid/non-positive -> default 6h.
 	Interval string `json:"interval,omitempty" yaml:"interval,omitempty"`
 }
 
-// DefaultBackupScheduleInterval 是定期备份调度的缺省周期。
+// DefaultBackupScheduleInterval is the default period for the periodic backup schedule.
 const DefaultBackupScheduleInterval = 6 * time.Hour
 
-// EffectiveInterval 返回调度周期，空/非法/非正用缺省 6h。
+// EffectiveInterval returns the schedule period, using the default 6h if empty/invalid/non-positive.
 func (c BackupScheduleConfig) EffectiveInterval() time.Duration {
 	if c.Interval == "" {
 		return DefaultBackupScheduleInterval

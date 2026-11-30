@@ -10,14 +10,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// GameTracer 游戏事件追踪器
+// GameTracer tracks game events
 type GameTracer struct {
 	tracer  trace.Tracer
 	metrics *GameMetrics
 	bridge  *AnalyticsBridge
 }
 
-// NewGameTracer 创建游戏追踪器
+// NewGameTracer creates a game tracer
 func NewGameTracer(tracer trace.Tracer, metrics *GameMetrics, bridge *AnalyticsBridge) *GameTracer {
 	return &GameTracer{
 		tracer:  tracer,
@@ -26,9 +26,9 @@ func NewGameTracer(tracer trace.Tracer, metrics *GameMetrics, bridge *AnalyticsB
 	}
 }
 
-// === 会话管理 ===
+// === Session management ===
 
-// SessionStartRequest 会话开始请求
+// SessionStartRequest is a session start request
 type SessionStartRequest struct {
 	UserID     string
 	SessionID  string
@@ -42,9 +42,9 @@ type SessionStartRequest struct {
 	DeviceID   string
 }
 
-// StartUserSession 开始用户会话（顶级 Trace）
+// StartUserSession starts a user session (top-level trace)
 func (t *GameTracer) StartUserSession(ctx context.Context, req SessionStartRequest) (context.Context, trace.Span) {
-	// 创建新的 Trace（每个游戏会话一个 Trace）
+	// Create a new trace (one trace per game session)
 	ctx, span := t.tracer.Start(ctx, EventSessionStart,
 		trace.WithSpanKind(trace.SpanKindConsumer),
 		trace.WithAttributes(
@@ -59,20 +59,20 @@ func (t *GameTracer) StartUserSession(ctx context.Context, req SessionStartReque
 		),
 	)
 
-	// 记录会话开始指标
+	// Record session start metrics
 	t.metrics.SessionCounter.Add(ctx, 1, metric.WithAttributes(
 		GamePlatformKey.String(req.Platform),
 		GameRegionKey.String(req.Region),
 		GameTypeKey.String(req.GameType),
 	))
 
-	// 记录用户登录指标
+	// Record user login metrics
 	t.metrics.UserLoginCounter.Add(ctx, 1, metric.WithAttributes(
 		GamePlatformKey.String(req.Platform),
 		GameRegionKey.String(req.Region),
 	))
 
-	// 发送Analytics事件
+	// Send an Analytics event
 	if t.bridge != nil {
 		t.bridge.SendSessionEvent(ctx, EventSessionStart, span, req.UserID, req.SessionID, req.Platform, req.Region, map[string]interface{}{
 			"game_type":   req.GameType,
@@ -87,7 +87,7 @@ func (t *GameTracer) StartUserSession(ctx context.Context, req SessionStartReque
 	return ctx, span
 }
 
-// SessionEndRequest 会话结束请求
+// SessionEndRequest is a session end request
 type SessionEndRequest struct {
 	UserID     string
 	SessionID  string
@@ -95,7 +95,7 @@ type SessionEndRequest struct {
 	CauseOfEnd string // normal/crash/disconnect/quit
 }
 
-// EndUserSession 结束用户会话
+// EndUserSession ends a user session
 func (t *GameTracer) EndUserSession(ctx context.Context, req SessionEndRequest) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -105,12 +105,12 @@ func (t *GameTracer) EndUserSession(ctx context.Context, req SessionEndRequest) 
 			SessionCauseEndKey.String(req.CauseOfEnd),
 		)
 
-		// 记录会话时长分布
+		// Record the session duration distribution
 		t.metrics.SessionDuration.Record(ctx, float64(req.DurationMs), metric.WithAttributes(
 			SessionCauseEndKey.String(req.CauseOfEnd),
 		))
 
-		// 发送Analytics事件
+		// Send an Analytics event
 		if t.bridge != nil {
 			t.bridge.SendSessionEvent(ctx, EventSessionEnd, span, req.UserID, req.SessionID, "", "", map[string]interface{}{
 				"duration_ms": req.DurationMs,
@@ -128,9 +128,9 @@ func (t *GameTracer) EndUserSession(ctx context.Context, req SessionEndRequest) 
 	}
 }
 
-// === 关卡游玩链路 ===
+// === Level playthrough trace ===
 
-// LevelStartRequest 关卡开始请求
+// LevelStartRequest is a level start request
 type LevelStartRequest struct {
 	UserID       string
 	SessionID    string
@@ -143,7 +143,7 @@ type LevelStartRequest struct {
 	IsBossWave   bool
 }
 
-// StartLevelPlaythrough 开始关卡游玩链路
+// StartLevelPlaythrough starts a level playthrough trace
 func (t *GameTracer) StartLevelPlaythrough(ctx context.Context, req LevelStartRequest) (context.Context, trace.Span) {
 	ctx, span := t.tracer.Start(ctx, EventProgressionStart,
 		trace.WithAttributes(
@@ -166,7 +166,7 @@ func (t *GameTracer) StartLevelPlaythrough(ctx context.Context, req LevelStartRe
 	return ctx, span
 }
 
-// LevelCompleteRequest 关卡完成请求
+// LevelCompleteRequest is a level complete request
 type LevelCompleteRequest struct {
 	LevelID         string
 	DurationMs      int64
@@ -177,7 +177,7 @@ type LevelCompleteRequest struct {
 	Difficulty      string
 }
 
-// CompleteLevelPlaythrough 完成关卡游玩
+// CompleteLevelPlaythrough completes a level playthrough
 func (t *GameTracer) CompleteLevelPlaythrough(ctx context.Context, result LevelCompleteRequest) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -191,18 +191,18 @@ func (t *GameTracer) CompleteLevelPlaythrough(ctx context.Context, result LevelC
 			attribute.Bool("progression.success", true),
 		)
 
-		// 记录关卡完成指标
+		// Record level completion metrics
 		t.metrics.LevelCompleteCounter.Add(ctx, 1, metric.WithAttributes(
 			ProgressionLevelIDKey.String(result.LevelID),
 			ProgressionDifficultyKey.String(result.Difficulty),
 		))
 
-		// 记录重试次数分布
+		// Record the retry count distribution
 		t.metrics.LevelRetries.Record(ctx, float64(result.Retries), metric.WithAttributes(
 			ProgressionLevelIDKey.String(result.LevelID),
 		))
 
-		// 发送Analytics事件
+		// Send an Analytics event
 		if t.bridge != nil {
 			t.bridge.SendProgressionEvent(ctx, EventProgressionComplete, span, "", "", result.LevelID, map[string]interface{}{
 				"duration_ms":      result.DurationMs,
@@ -219,7 +219,7 @@ func (t *GameTracer) CompleteLevelPlaythrough(ctx context.Context, result LevelC
 	}
 }
 
-// LevelFailRequest 关卡失败请求
+// LevelFailRequest is a level fail request
 type LevelFailRequest struct {
 	LevelID         string
 	DurationMs      int64
@@ -229,7 +229,7 @@ type LevelFailRequest struct {
 	Difficulty      string
 }
 
-// FailLevelPlaythrough 关卡失败
+// FailLevelPlaythrough marks a level playthrough as failed
 func (t *GameTracer) FailLevelPlaythrough(ctx context.Context, result LevelFailRequest) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -253,9 +253,9 @@ func (t *GameTracer) FailLevelPlaythrough(ctx context.Context, result LevelFailR
 	}
 }
 
-// === 对战系统链路 ===
+// === Match system trace ===
 
-// MatchStartRequest 对战开始请求
+// MatchStartRequest is a match start request
 type MatchStartRequest struct {
 	UserID        string
 	SessionID     string
@@ -270,7 +270,7 @@ type MatchStartRequest struct {
 	DeckArchetype string
 }
 
-// StartMatch 开始对战
+// StartMatch starts a match
 func (t *GameTracer) StartMatch(ctx context.Context, req MatchStartRequest) (context.Context, trace.Span) {
 	ctx, span := t.tracer.Start(ctx, EventMatchStart,
 		trace.WithAttributes(
@@ -287,7 +287,7 @@ func (t *GameTracer) StartMatch(ctx context.Context, req MatchStartRequest) (con
 		),
 	)
 
-	// 记录匹配等待时间
+	// Record matchmaking wait time
 	t.metrics.QueueTime.Record(ctx, float64(req.QueueTimeMs), metric.WithAttributes(
 		MatchQueueTypeKey.String(req.QueueType),
 		MatchModeKey.String(req.GameMode),
@@ -300,7 +300,7 @@ func (t *GameTracer) StartMatch(ctx context.Context, req MatchStartRequest) (con
 	return ctx, span
 }
 
-// MatchEndRequest 对战结束请求
+// MatchEndRequest is a match end request
 type MatchEndRequest struct {
 	MatchID       string
 	MatchResult   string // win/lose/draw/abandon
@@ -316,7 +316,7 @@ type MatchEndRequest struct {
 	DeckArchetype string
 }
 
-// EndMatch 结束对战
+// EndMatch ends a match
 func (t *GameTracer) EndMatch(ctx context.Context, result MatchEndRequest) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -334,7 +334,7 @@ func (t *GameTracer) EndMatch(ctx context.Context, result MatchEndRequest) {
 			CardArchetypeKey.String(result.DeckArchetype),
 		)
 
-		// 记录对局时长
+		// Record match duration
 		t.metrics.MatchDuration.Record(ctx, float64(result.DurationMs), metric.WithAttributes(
 			MatchModeKey.String(result.GameMode),
 			MatchResultKey.String(result.MatchResult),
@@ -355,9 +355,9 @@ func (t *GameTracer) EndMatch(ctx context.Context, result MatchEndRequest) {
 	}
 }
 
-// === 经济系统 ===
+// === Economy system ===
 
-// EconomyTransaction 经济交易
+// EconomyTransaction is an economy transaction
 type EconomyTransaction struct {
 	UserID       string
 	Currency     string
@@ -370,7 +370,7 @@ type EconomyTransaction struct {
 	BalanceAfter float64
 }
 
-// TrackEconomyTransaction 追踪经济交易
+// TrackEconomyTransaction tracks an economy transaction
 func (t *GameTracer) TrackEconomyTransaction(ctx context.Context, transaction EconomyTransaction) {
 	var eventName string
 	var attributes []attribute.KeyValue
@@ -407,7 +407,7 @@ func (t *GameTracer) TrackEconomyTransaction(ctx context.Context, transaction Ec
 	ctx, span := t.tracer.Start(ctx, eventName, trace.WithAttributes(attributes...))
 	span.End()
 
-	// 发送Analytics事件
+	// Send an Analytics event
 	if t.bridge != nil {
 		t.bridge.SendEconomyEvent(ctx, eventName, span, transaction.UserID, transaction.Currency, transaction.Amount, map[string]interface{}{
 			"currency_kind": transaction.CurrencyKind,
@@ -419,9 +419,9 @@ func (t *GameTracer) TrackEconomyTransaction(ctx context.Context, transaction Ec
 	}
 }
 
-// === 变现系统 ===
+// === Monetization system ===
 
-// PurchaseFlow 付费流程
+// PurchaseFlow is a purchase flow
 type PurchaseFlow struct {
 	UserID          string
 	OrderID         string
@@ -431,7 +431,7 @@ type PurchaseFlow struct {
 	PaymentProvider string
 }
 
-// StartPurchase 开始付费流程
+// StartPurchase starts a purchase flow
 func (t *GameTracer) StartPurchase(ctx context.Context, purchase PurchaseFlow) (context.Context, trace.Span) {
 	ctx, span := t.tracer.Start(ctx, EventMonetizationPurchaseAttempt,
 		trace.WithAttributes(
@@ -447,7 +447,7 @@ func (t *GameTracer) StartPurchase(ctx context.Context, purchase PurchaseFlow) (
 	return ctx, span
 }
 
-// PurchaseResult 付费结果
+// PurchaseResult is a purchase result
 type PurchaseResult struct {
 	OrderID    string
 	SKUID      string
@@ -458,7 +458,7 @@ type PurchaseResult struct {
 	Country    string
 }
 
-// CompletePurchase 完成付费
+// CompletePurchase completes a purchase
 func (t *GameTracer) CompletePurchase(ctx context.Context, result PurchaseResult) {
 	span := trace.SpanFromContext(ctx)
 	if span != nil {
@@ -470,7 +470,7 @@ func (t *GameTracer) CompletePurchase(ctx context.Context, result PurchaseResult
 				attribute.String("monetization.country", result.Country),
 			)
 
-			// 记录收入
+			// Record revenue
 			t.metrics.RevenueTotal.Add(ctx, result.PriceUSD, metric.WithAttributes(
 				MonetizationSKUKey.String(result.SKUID),
 				attribute.String("country", result.Country),
@@ -487,9 +487,9 @@ func (t *GameTracer) CompletePurchase(ctx context.Context, result PurchaseResult
 	}
 }
 
-// === 广告系统 ===
+// === Ad system ===
 
-// AdImpressionRequest 广告曝光请求
+// AdImpressionRequest is an ad impression request
 type AdImpressionRequest struct {
 	UserID        string
 	AdNetwork     string
@@ -500,7 +500,7 @@ type AdImpressionRequest struct {
 	RevenueUSD    float64
 }
 
-// TrackAdImpression 追踪广告曝光
+// TrackAdImpression tracks an ad impression
 func (t *GameTracer) TrackAdImpression(ctx context.Context, req AdImpressionRequest) {
 	ctx, span := t.tracer.Start(ctx, EventAdImpression,
 		trace.WithAttributes(
@@ -515,7 +515,7 @@ func (t *GameTracer) TrackAdImpression(ctx context.Context, req AdImpressionRequ
 	)
 	defer span.End()
 
-	// 记录广告指标
+	// Record ad metrics
 	t.metrics.AdImpressions.Add(ctx, 1, metric.WithAttributes(
 		AdNetworkKey.String(req.AdNetwork),
 		AdPlacementKey.String(req.PlacementID),
@@ -530,9 +530,9 @@ func (t *GameTracer) TrackAdImpression(ctx context.Context, req AdImpressionRequ
 	}
 }
 
-// === 性能监控 ===
+// === Performance monitoring ===
 
-// PerformanceMetrics 性能指标
+// PerformanceMetrics holds performance metrics
 type PerformanceMetrics struct {
 	UserID     string
 	FPS        float64
@@ -543,23 +543,23 @@ type PerformanceMetrics struct {
 	PacketLoss float64
 }
 
-// RecordPerformance 记录性能指标
+// RecordPerformance records performance metrics
 func (t *GameTracer) RecordPerformance(ctx context.Context, perf PerformanceMetrics) {
-	// 记录客户端帧率
+	// Record client FPS
 	if perf.FPS > 0 {
 		t.metrics.ClientFPS.Record(ctx, perf.FPS, metric.WithAttributes(
 			GameUserIDKey.String(perf.UserID),
 		))
 	}
 
-	// 记录内存使用
+	// Record memory usage
 	if perf.MemoryMB > 0 {
 		t.metrics.MemoryUsage.Record(ctx, perf.MemoryMB, metric.WithAttributes(
 			GameUserIDKey.String(perf.UserID),
 		))
 	}
 
-	// 记录网络延迟
+	// Record network latency
 	if perf.RTTMs > 0 {
 		t.metrics.NetworkLatency.Record(ctx, perf.RTTMs, metric.WithAttributes(
 			GameUserIDKey.String(perf.UserID),
@@ -567,9 +567,9 @@ func (t *GameTracer) RecordPerformance(ctx context.Context, perf PerformanceMetr
 	}
 }
 
-// === 错误追踪 ===
+// === Error tracking ===
 
-// CrashEvent 崩溃事件
+// CrashEvent is a crash event
 type CrashEvent struct {
 	UserID     string
 	SessionID  string
@@ -579,7 +579,7 @@ type CrashEvent struct {
 	DeviceID   string
 }
 
-// TrackCrash 追踪崩溃
+// TrackCrash tracks a crash
 func (t *GameTracer) TrackCrash(ctx context.Context, crash CrashEvent) {
 	ctx, span := t.tracer.Start(ctx, EventErrorCrash,
 		trace.WithAttributes(
@@ -600,9 +600,9 @@ func (t *GameTracer) TrackCrash(ctx context.Context, crash CrashEvent) {
 	))
 }
 
-// === 塔防游戏特有事件 ===
+// === Tower defense specific events ===
 
-// TowerBuildRequest 塔建造请求
+// TowerBuildRequest is a tower build request
 type TowerBuildRequest struct {
 	UserID    string
 	LevelID   string
@@ -614,7 +614,7 @@ type TowerBuildRequest struct {
 	WaveIndex int
 }
 
-// TrackTowerBuild 追踪塔建造
+// TrackTowerBuild tracks a tower build
 func (t *GameTracer) TrackTowerBuild(ctx context.Context, req TowerBuildRequest) {
 	ctx, span := t.tracer.Start(ctx, EventTDTowerBuild,
 		trace.WithAttributes(
@@ -636,7 +636,7 @@ func (t *GameTracer) TrackTowerBuild(ctx context.Context, req TowerBuildRequest)
 	))
 }
 
-// TowerUpgradeRequest 塔升级请求
+// TowerUpgradeRequest is a tower upgrade request
 type TowerUpgradeRequest struct {
 	UserID    string
 	LevelID   string
@@ -648,7 +648,7 @@ type TowerUpgradeRequest struct {
 	WaveIndex int
 }
 
-// TrackTowerUpgrade 追踪塔升级
+// TrackTowerUpgrade tracks a tower upgrade
 func (t *GameTracer) TrackTowerUpgrade(ctx context.Context, req TowerUpgradeRequest) {
 	ctx, span := t.tracer.Start(ctx, EventTDTowerUpgrade,
 		trace.WithAttributes(
@@ -670,9 +670,9 @@ func (t *GameTracer) TrackTowerUpgrade(ctx context.Context, req TowerUpgradeRequ
 	))
 }
 
-// === 抽卡系统 ===
+// === Gacha system ===
 
-// GachaPullRequest 抽卡请求
+// GachaPullRequest is a gacha pull request
 type GachaPullRequest struct {
 	UserID      string
 	PoolID      string
@@ -682,7 +682,7 @@ type GachaPullRequest struct {
 	ItemIDs     []string
 }
 
-// TrackGachaPull 追踪抽卡
+// TrackGachaPull tracks a gacha pull
 func (t *GameTracer) TrackGachaPull(ctx context.Context, req GachaPullRequest) {
 	ctx, span := t.tracer.Start(ctx, EventGachaPull,
 		trace.WithAttributes(

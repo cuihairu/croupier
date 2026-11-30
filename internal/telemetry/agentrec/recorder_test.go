@@ -19,13 +19,13 @@ import (
 	"github.com/cuihairu/croupier/core/otelrec"
 )
 
-// --- 开关语义（默认构建） ---
+// --- switch semantics (default build) ---
 
 func TestBuild_DisabledIsNoop(t *testing.T) {
 	rec, err := Build(context.Background(), otelrec.TelemetryConfig{Enabled: false}, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	assert.Nil(t, rec.mp, "disabled must not construct SDK")
-	// 全部方法不 panic（零开销直通契约）。
+	// All methods must not panic (zero-overhead pass-through contract).
 	rec.Start(context.Background(), map[string]string{"agent": "a"})
 	rec.Stop(context.Background(), errors.New("x"))
 	rec.Connected(context.Background())
@@ -40,9 +40,9 @@ func TestBuild_EnabledNoEndpointWarnsAndNoop(t *testing.T) {
 	assert.Nil(t, rec.mp, "enabled without endpoint must not export to default remote")
 }
 
-// --- 内存 exporter 断言（ManualReader） ---
+// --- in-memory exporter assertions (ManualReader) ---
 
-// emitAll 打满四类观测点。
+// emitAll emits all four kinds of observations.
 func emitAll(rec *Recorder) {
 	ctx := context.Background()
 	rec.Start(ctx, map[string]string{"agent": "cap-a", "role": "capture"})
@@ -54,7 +54,7 @@ func emitAll(rec *Recorder) {
 	rec.Stop(ctx, nil)
 }
 
-// collectMetrics 用 ManualReader 拉取并返回 ResourceMetrics。
+// collectMetrics collects and returns ResourceMetrics via ManualReader.
 func collectMetrics(t *testing.T, reader *sdkmetric.ManualReader) metricdata.ResourceMetrics {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
@@ -62,7 +62,7 @@ func collectMetrics(t *testing.T, reader *sdkmetric.ManualReader) metricdata.Res
 	return rm
 }
 
-// findByName 按指标名在 ScopeMetrics 中查找。
+// findByName looks up a metric by name in ScopeMetrics.
 func findByName(rm metricdata.ResourceMetrics, name string) (metricdata.Metrics, bool) {
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
@@ -74,7 +74,7 @@ func findByName(rm metricdata.ResourceMetrics, name string) (metricdata.Metrics,
 	return metricdata.Metrics{}, false
 }
 
-// attrKey 把 DataPoint 的 Attributes 编码为可断言的规范串（key 排序去维度序）。
+// attrKey encodes DataPoint Attributes into a canonical assertable string (keys sorted to remove dimension order).
 func attrKey(set attribute.Set) string {
 	kvs := set.ToSlice()
 	sort.Slice(kvs, func(i, j int) bool { return kvs[i].Key < kvs[j].Key })
@@ -100,7 +100,7 @@ func TestRecorder_EmitAndCollect(t *testing.T) {
 	emitAll(rec)
 	rm := collectMetrics(t, reader)
 
-	// agent.lifecycle：phase=start 与 phase=stop 各一次。
+	// agent.lifecycle: phase=start and phase=stop once each.
 	lc, ok := findByName(rm, instrumentLifecycle)
 	require.True(t, ok, "lifecycle metric missing")
 	lcSum, isSum := lc.Data.(metricdata.Sum[int64])
@@ -114,7 +114,7 @@ func TestRecorder_EmitAndCollect(t *testing.T) {
 	assert.EqualValues(t, 1, got[`agent=cap-a,phase=start,role=capture`])
 	assert.EqualValues(t, 1, got[`agent=cap-a,phase=stop,role=capture`])
 
-	// agent.connected：state=1 与 state=0（断连）各一次。
+	// agent.connected: state=1 and state=0 (disconnected) once each.
 	cn, ok := findByName(rm, instrumentConnected)
 	require.True(t, ok, "connected metric missing")
 	cnSum := cn.Data.(metricdata.Sum[int64])
@@ -125,7 +125,7 @@ func TestRecorder_EmitAndCollect(t *testing.T) {
 	assert.EqualValues(t, 1, connGot[`agent=cap-a,role=capture,state=1`])
 	assert.EqualValues(t, 1, connGot[`agent=cap-a,error=conn reset,role=capture,state=0`])
 
-	// agent.events_total：events{op=insert}=5、errors=1（Disconnected 亦计 errors）。
+	// agent.events_total: events{op=insert}=5, errors=1 (Disconnected also counts as errors).
 	ev, ok := findByName(rm, instrumentEvents)
 	require.True(t, ok, "events metric missing")
 	evSum := ev.Data.(metricdata.Sum[int64])
@@ -136,7 +136,7 @@ func TestRecorder_EmitAndCollect(t *testing.T) {
 	assert.EqualValues(t, 5, evGot[`agent=cap-a,event=events,op=insert,role=capture`])
 	assert.EqualValues(t, 1, evGot[`agent=cap-a,event=errors,kind=reconnect,role=capture`])
 
-	// agent.observe_value：histogram 记录 12.5。
+	// agent.observe_value: histogram records 12.5.
 	ob, ok := findByName(rm, instrumentObserve)
 	require.True(t, ok, "observe metric missing")
 	obHist := ob.Data.(metricdata.Histogram[float64])

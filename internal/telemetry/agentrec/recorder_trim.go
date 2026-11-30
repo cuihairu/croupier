@@ -10,12 +10,12 @@ import (
 	"github.com/cuihairu/croupier/core/otelrec"
 )
 
-// Recorder no_otel 裁剪构建下的占位（otelrec.Recorder 满足面，无 SDK）。
-// Enabled=false 时零开销；Enabled=true 时 Build fail-closed 报错（不静默
-// 无导出，与 server 的 provider_sdk_trim.go 同语义）。
+// Recorder placeholder for the no_otel trimmed build (satisfies otelrec.Recorder, no SDK).
+// Zero overhead when Enabled=false; Build fails closed when Enabled=true (no silent missing
+// export, same semantics as the server's provider_sdk_trim.go).
 type Recorder struct{}
 
-// Build 在裁剪构建下：Enabled=true → fail-closed；否则返回 noop recorder。
+// Build in a trimmed build: Enabled=true -> fail-closed; otherwise return a noop recorder.
 func Build(ctx context.Context, cfg otelrec.TelemetryConfig, logger *slog.Logger) (*Recorder, error) {
 	_ = ctx
 	if logger == nil {
@@ -27,7 +27,7 @@ func Build(ctx context.Context, cfg otelrec.TelemetryConfig, logger *slog.Logger
 	return &Recorder{}, nil
 }
 
-// Shutdown 裁剪构建下无导出，直通。
+// Shutdown in a trimmed build has no export, pass-through.
 func (r *Recorder) Shutdown(context.Context) error { return nil }
 
 func (r *Recorder) Start(context.Context, map[string]string)                    {}

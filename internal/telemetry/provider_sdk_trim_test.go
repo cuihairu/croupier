@@ -11,10 +11,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// --- no_otel 裁剪构建（todo.md:31 可禁用构建） ---
+// --- no_otel trimmed build (todo.md:31 build can be disabled) ---
 
-// 裁剪构建 + 配置启用 → fail-closed 显式报错（与 no_go_plugin 插件门禁
-// 同策略），报错须指明 no_otel build tag，让操作员能定位重建方式。
+// Trimmed build + config enabled -> fail-closed explicit error (same policy as
+// the no_go_plugin gate); it names the no_otel build tag so operators can rebuild.
 func TestTrimBuildEnabledConfigFailsClosed(t *testing.T) {
 	cfg := TelemetryConfig{
 		Enabled:       true,
@@ -33,8 +33,8 @@ func TestTrimBuildEnabledConfigFailsClosed(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to create telemetry provider")
 }
 
-// 裁剪构建 + 关闭配置 → 正常启动轻量面：无 provider/无导出，业务指标
-// 调用点（noop meter）与 trace-context 传播照常可用。
+// Trimmed build + config disabled -> lightweight surface starts normally: no
+// provider/export, but metric call sites (noop meter) and trace-context still work.
 func TestTrimBuildDisabledConfigKeepsLightweightSurface(t *testing.T) {
 	assert.True(t, otelAssemblyTrimmed, "no_otel build must report trimmed assembly")
 
@@ -50,8 +50,8 @@ func TestTrimBuildDisabledConfigKeepsLightweightSurface(t *testing.T) {
 	require.NoError(t, p.Shutdown(context.Background()))
 }
 
-// 轻量 API/trace-context 保留范围：裁剪构建下注入/提取传播头仍能还原
-// 远端 span 上下文（跨进程 trace 串联不依赖 SDK 装配）。
+// Lightweight API/trace-context retention: trimmed builds still inject/extract
+// the remote span context (cross-process trace chaining does not depend on SDK).
 func TestTrimBuildRetainsTraceContextPropagation(t *testing.T) {
 	cfg := TelemetryConfig{Enabled: false}
 	_, err := NewProvider(context.Background(), cfg, nil)

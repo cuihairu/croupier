@@ -27,49 +27,49 @@ type Config struct {
 	Telemetry     TelemetryConfig          `json:"telemetry" yaml:"telemetry"`
 	Profiles      map[string]ProfileConfig `json:"profiles" yaml:"profiles"`
 	SSE           SSEConfig                `json:"sse" yaml:"sse"`
-	// Pages 页面发布分级（T10/D5）：composite 保存是否跳过人工提案审核。
+	// Pages publish grading (T10/D5): whether composite saves skip human proposal review.
 	Pages PagesConfig `json:"pages" yaml:"pages"`
-	// OpenAPI 上传管线护栏（M6）：大文档提示阈值（warn 级，不阻断）。
+	// OpenAPI upload pipeline guardrails (M6): large-document hint threshold (warn level, non-blocking).
 	OpenAPI OpenAPIConfig `json:"openapi,omitempty" yaml:"openapi,omitempty"`
 	// FeatureFlags switches optional product domains on/off at the control
 	// plane (API routes + dashboard menus). Unset flags default to enabled;
 	// only explicit `false` disables a domain. Data-plane components (agent,
 	// analytics worker, ingest) are not governed by these flags.
 	FeatureFlags FeatureFlagsConfig `json:"featureFlags,omitempty" yaml:"featureFlags,omitempty"`
-	// Herald 告警出口（Outlet 第一内置实现，plugin-mechanism 设计 §5/M2）：
-	// 告警经 herald 投递（courier 式，渠道/收件人 herald 侧配置）。
-	// Enabled 缺省 false——关=纯 croupier 告警页，行为与现状一致。
+	// Herald alert outlet (first built-in Outlet, plugin-mechanism design §5/M2):
+	// alerts delivered via herald (courier-style, channels/recipients configured
+	// there). Enabled defaults to false = plain croupier alert page, unchanged.
 	Herald HeraldConfig `json:"herald,omitempty" yaml:"herald,omitempty"`
-	// AlertInbound 告警入站 webhook（plugin-mechanism 设计 §5.3/M3）：
-	// 第三方告警系统推入 croupier 落现有告警存储。每来源一个 secretEnv
-	//（环境变量引用密钥，同 herald tokenEnv 口径）；alertmanager 来源的
-	// labels→信封字段映射（配置驱动，不写死供应商字段名）。
+	// AlertInbound inbound-alert webhook (plugin-mechanism design §5.3/M3):
+	// third-party alerts land in croupier's alert store. Per-source secretEnv
+	// (env-var ref, like herald tokenEnv); alertmanager label -> envelope
+	// field mapping is config-driven, not vendor-hardcoded.
 	AlertInbound AlertInboundConfig `json:"alertInbound,omitempty" yaml:"alertInbound,omitempty"`
-	// ExternalAPI 对外 REST API（incident-reports §9）：调用令牌鉴权 + 按
-	// 令牌名限流。rateLimitPerMinute 缺省 30。
+	// ExternalAPI external REST API (incident-reports §9): call-token auth
+	// plus per-token-name rate limiting. rateLimitPerMinute defaults to 30.
 	ExternalAPI ExternalAPIConfig `json:"externalAPI,omitempty" yaml:"externalAPI,omitempty"`
-	// ServerStatus 服务器维护状态 Provider（server-status-provider §3.2）：
-	// agent 探活异常的维护窗口 gate。enabled 缺省 false=gate 整体旁路；
-	// provider 缺省 noop（零配置=零行为变化+零外发）。
+	// ServerStatus server maintenance-status provider (server-status-provider §3.2):
+	// gate for abnormal agent health. Enabled defaults to false = gate bypassed;
+	// provider defaults to noop (zero config = no behavior change, no outbound).
 	ServerStatus ServerStatusConfig `json:"serverStatus,omitempty" yaml:"serverStatus,omitempty"`
-	// Vault 密码箱（vault-provider 设计 §3）：渠道/支付商户密钥、上游服务
-	// 与数据库凭据等敏感配置的统一存取面。enabled 缺省 false=现状行为
-	//（凭据仍走各接入点的环境变量引用）；提供商切换=只改 provider 键。
+	// Vault secret vault (vault-provider design §3): unified access to channel and
+	// payment secrets, upstream and DB credentials. Enabled=false keeps current
+	// behavior; switching providers only changes the provider key.
 	Vault VaultConfig `json:"vault,omitempty" yaml:"vault,omitempty"`
-	// Probe server 本机探针（agent-health-recovery-review §4.2/§4.3，R3
-	// server 侧内核装配）：周期探测只有 server 视角才是运维真值的目标
-	//（server 自身依赖、只有 server 能访问的第三方平台 API），窗口事件走
-	// 与 agent 上行同一条 Alert 生命周期（视角=server）。空段=不装配（现状）。
+	// Probe server-local probe (agent-health-recovery-review §4.2/§4.3, R3
+	// server-side assembly): periodic probing of server-only ops-truth targets
+	// shares the agent uplink Alert lifecycle for window events.
+	// Empty section = not assembled.
 	Probe ServerProbeConfig `json:"probe,omitempty" yaml:"probe,omitempty"`
-	// Provision 云资源供给引擎（OPS-001）：terraform-exec 驱动 tofu/
-	// terraform，provider 模板内嵌。enabled 缺省 false=不装配（现状，
-	// /ops/provision 端点如实报未配置）。
+	// Provision cloud-resource engine (OPS-001): terraform-exec drives
+	// tofu/terraform with embedded provider templates. Enabled defaults to
+	// false = not assembled (/ops/provision reports not configured).
 	Provision ProvisionConfig `json:"provision,omitempty" yaml:"provision,omitempty"`
-	// Backup 数据面备份（OPS-008）域配置。schedule.enabled 缺省 false=
-	// 不装配（仅显式 true 才启动定期备份后台循环）；interval 缺省 6h。
+	// Backup data-plane backup (OPS-008) config: schedule.enabled defaults to
+	// false (not assembled; periodic loop only on explicit true), interval 6h.
 	Backup BackupConfig `json:"backup,omitempty" yaml:"backup,omitempty"`
-	// Powerops 远程电源管理（OPS 电源管理）：enabled 缺省 false=不装配，
-	// /ops/power 端点如实报 503 powerops_not_configured。
+	// Powerops remote power management (OPS power management): enabled
+	// defaults to false = not assembled; /ops/power reports 503 powerops_not_configured.
 	Powerops PoweropsConfig `json:"powerops,omitempty" yaml:"powerops,omitempty"`
 	// Server metadata for registration
 	Region string            `json:"region,omitempty" yaml:"region,omitempty"`
@@ -77,22 +77,22 @@ type Config struct {
 	Labels map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
 }
 
-// 发布分级取值（T10/D5）。
+// Publish grading values (T10/D5).
 const (
-	// PublishReviewAuto 保存即发布（composite 保存链保存成功后自动落
-	// published_page_specs，跳过人工提案接受；error 级诊断仍拒绝发布）。
+	// PublishReviewAuto publish on save: writes published_page_specs automatically
+	// after a successful composite save, skipping human proposal acceptance.
 	PublishReviewAuto = "auto"
-	// PublishReviewRequired 提案 → 人工审核 → 发布（现状链路）。
+	// PublishReviewRequired proposal -> human review -> publish (current chain).
 	PublishReviewRequired = "required"
 )
 
 // Feature flag names. Keep in sync with web/src/access.ts.
 const (
-	FlagDev        = "dev"        // 研发域（缺陷追踪/任务安排）
-	FlagSupport    = "support"    // 客服域（工单/FAQ/反馈）
-	FlagAnalytics  = "analytics"  // 数据分析域
-	FlagOps        = "ops"        // 运维中心域
-	FlagExtensions = "extensions" // 扩展中心域
+	FlagDev        = "dev"        // dev domain (defect tracking / task scheduling)
+	FlagSupport    = "support"    // support domain (tickets / FAQ / feedback)
+	FlagAnalytics  = "analytics"  // analytics domain
+	FlagOps        = "ops"        // ops-center domain
+	FlagExtensions = "extensions" // extensions-center domain
 )
 
 func (c *Config) UnmarshalYAML(value *yaml.Node) error {
@@ -149,7 +149,7 @@ func isZeroServerConfig(cfg ServerConfig) bool {
 }
 
 func isZeroControlConfig(cfg ControlConfig) bool {
-	// ControlConfig 含 slice（AllowedGameEnvs），不能整体 == 比较：逐字段判零。
+	// ControlConfig has slices (AllowedGameEnvs), so check zero field-by-field.
 	return cfg.Transport == "" && cfg.Addr == "" && cfg.IPCAddr == "" &&
 		cfg.Cert == "" && cfg.Key == "" && cfg.CA == "" && !cfg.RequireAuth &&
 		len(cfg.AllowedGameEnvs) == 0

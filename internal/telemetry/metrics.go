@@ -7,24 +7,24 @@ import (
 	"reflect"
 )
 
-// 游戏业务 Semantic Conventions（基于 events.yaml 和 metrics.yaml）
+// Game business Semantic Conventions (based on events.yaml and metrics.yaml)
 const (
-	// 基础游戏属性
+	// Basic game attributes
 	GameIDKey        = attribute.Key("game.id")
 	GameUserIDKey    = attribute.Key("game.user_id") // pseudonymous
 	GameSessionIDKey = attribute.Key("game.session_id")
 	GamePlatformKey  = attribute.Key("game.platform") // ios/android/windows...
 	GameRegionKey    = attribute.Key("game.region")
-	GameTypeKey      = attribute.Key("game.type")       // 对应 game_types.yaml
-	GameGenreKey     = attribute.Key("game.genre_code") // 对应 taxonomy.yaml
+	GameTypeKey      = attribute.Key("game.type")       // maps to game_types.yaml
+	GameGenreKey     = attribute.Key("game.genre_code") // maps to taxonomy.yaml
 	GameVersionKey   = attribute.Key("game.app_version")
 
-	// 会话相关
+	// Session attributes
 	SessionEntryPointKey = attribute.Key("session.entry_point")
 	SessionCauseEndKey   = attribute.Key("session.cause_end") // normal/crash/disconnect/quit
 	SessionDurationKey   = attribute.Key("session.duration_ms")
 
-	// 关卡/进度相关
+	// Level/progression attributes
 	ProgressionLevelIDKey    = attribute.Key("progression.level_id")
 	ProgressionChapterIDKey  = attribute.Key("progression.chapter_id")
 	ProgressionWaveKey       = attribute.Key("progression.wave_index")
@@ -32,7 +32,7 @@ const (
 	ProgressionStarsKey      = attribute.Key("progression.stars")
 	ProgressionRetriesKey    = attribute.Key("progression.retries")
 
-	// 对战相关
+	// Match attributes
 	MatchIDKey        = attribute.Key("match.id")
 	MatchModeKey      = attribute.Key("match.mode")       // pve/pvp/ranked...
 	MatchResultKey    = attribute.Key("match.result")     // win/lose/draw/abandon
@@ -40,27 +40,27 @@ const (
 	MatchMapIDKey     = attribute.Key("match.map_id")
 	MatchDurationKey  = attribute.Key("match.duration_ms")
 
-	// 经济系统
+	// Economy system
 	EconomyCurrencyKey     = attribute.Key("economy.currency")
 	EconomyCurrencyKindKey = attribute.Key("economy.currency_kind") // soft/hard/real
 	EconomyAmountKey       = attribute.Key("economy.amount")
 	EconomySourceKey       = attribute.Key("economy.source") // kill_enemy/wave_bonus/quest/ad_reward
 	EconomySinkKey         = attribute.Key("economy.sink")   // tower_build/tower_upgrade/ability
 
-	// 变现相关
+	// Monetization attributes
 	MonetizationOrderIDKey  = attribute.Key("monetization.order_id")
 	MonetizationSKUKey      = attribute.Key("monetization.sku_id")
 	MonetizationPriceKey    = attribute.Key("monetization.price_usd")
 	MonetizationProviderKey = attribute.Key("monetization.provider")
 
-	// 广告系统
+	// Ad system
 	AdNetworkKey   = attribute.Key("ad.network")
 	AdPlacementKey = attribute.Key("ad.placement_id")
 	AdFormatKey    = attribute.Key("ad.format") // rewarded/interstitial/banner
 	AdRevenueKey   = attribute.Key("ad.revenue_usd")
 	AdEcpmKey      = attribute.Key("ad.ecpm_usd")
 
-	// 性能相关
+	// Performance attributes
 	PerformanceFPSKey    = attribute.Key("performance.fps")
 	PerformanceMemoryKey = attribute.Key("performance.memory_mb")
 	PerformanceCPUKey    = attribute.Key("performance.cpu_load")
@@ -68,12 +68,12 @@ const (
 	NetworkJitterKey     = attribute.Key("network.jitter_ms")
 	NetworkPacketLossKey = attribute.Key("network.packet_loss")
 
-	// 错误相关
+	// Error attributes
 	ErrorStackHashKey = attribute.Key("error.stack_hash")
 	ErrorSceneKey     = attribute.Key("error.scene")
 	ErrorSignalKey    = attribute.Key("error.signal_code")
 
-	// 塔防 (TD) 特有属性
+	// Tower defense (TD) specific attributes
 	TDTowerIDKey    = attribute.Key("td.tower_id")
 	TDTowerTypeKey  = attribute.Key("td.tower_type")
 	TDTowerPosXKey  = attribute.Key("td.pos_x")
@@ -81,19 +81,19 @@ const (
 	TDTowerCostKey  = attribute.Key("td.cost")
 	TDTowerLevelKey = attribute.Key("td.tower_level")
 
-	// 卡牌游戏
+	// Card games
 	CardDeckIDKey    = attribute.Key("card.deck_id")
 	CardArchetypeKey = attribute.Key("card.deck_archetype")
 	CardIDKey        = attribute.Key("card.id")
 
-	// 抽卡系统
+	// Gacha system
 	GachaPoolIDKey      = attribute.Key("gacha.pool_id")
 	GachaPullsKey       = attribute.Key("gacha.pulls")
 	GachaRarityKey      = attribute.Key("gacha.rarity")
 	GachaPityCounterKey = attribute.Key("gacha.pity_counter")
 )
 
-// 事件类型常量（基于 events.yaml）
+// Event type constants (based on events.yaml)
 const (
 	EventSessionStart                = "session.start"
 	EventSessionEnd                  = "session.end"
@@ -119,85 +119,85 @@ const (
 	EventTDTowerUpgrade              = "td.tower.upgrade"
 )
 
-// GameMetrics 游戏业务指标集合（基于 metrics.yaml）
+// GameMetrics is the game business metric collection (based on metrics.yaml)
 type GameMetrics struct {
-	// === 用户活跃指标 ===
-	DAU metric.Int64ObservableGauge // 日活跃用户数
-	WAU metric.Int64ObservableGauge // 周活跃用户数
-	MAU metric.Int64ObservableGauge // 月活跃用户数
+	// === User activity metrics ===
+	DAU metric.Int64ObservableGauge // Daily active users
+	WAU metric.Int64ObservableGauge // Weekly active users
+	MAU metric.Int64ObservableGauge // Monthly active users
 
-	UserLoginCounter    metric.Int64Counter // 登录次数
-	UserRegisterCounter metric.Int64Counter // 注册次数
+	UserLoginCounter    metric.Int64Counter // Login count
+	UserRegisterCounter metric.Int64Counter // Registration count
 
-	// === 留存指标 ===
-	RetentionD1  metric.Float64ObservableGauge // 次日留存率
-	RetentionD7  metric.Float64ObservableGauge // 7日留存率
-	RetentionD30 metric.Float64ObservableGauge // 30日留存率
+	// === Retention metrics ===
+	RetentionD1  metric.Float64ObservableGauge // Day-1 retention rate
+	RetentionD7  metric.Float64ObservableGauge // 7-day retention rate
+	RetentionD30 metric.Float64ObservableGauge // 30-day retention rate
 
-	// === 会话指标 ===
-	SessionDuration metric.Float64Histogram // 会话时长分布
-	SessionCounter  metric.Int64Counter     // 会话计数
+	// === Session metrics ===
+	SessionDuration metric.Float64Histogram // Session duration distribution
+	SessionCounter  metric.Int64Counter     // Session count
 
-	// === 变现指标 ===
-	RevenueTotal metric.Float64Counter         // 总收入
-	ARPU         metric.Float64ObservableGauge // 每用户平均收入
-	ARPPU        metric.Float64ObservableGauge // 每付费用户收入
-	PaymentRate  metric.Float64ObservableGauge // 付费率
+	// === Monetization metrics ===
+	RevenueTotal metric.Float64Counter         // Total revenue
+	ARPU         metric.Float64ObservableGauge // Average revenue per user
+	ARPPU        metric.Float64ObservableGauge // Average revenue per paying user
+	PaymentRate  metric.Float64ObservableGauge // Paying user rate
 
-	// 广告收入
-	AdRevenue     metric.Float64Counter         // 广告收入
-	AdImpressions metric.Int64Counter           // 广告曝光
-	AdARPU        metric.Float64ObservableGauge // 广告ARPU
+	// Ad revenue
+	AdRevenue     metric.Float64Counter         // Ad revenue
+	AdImpressions metric.Int64Counter           // Ad impressions
+	AdARPU        metric.Float64ObservableGauge // Ad ARPU
 
-	// === 游戏玩法指标 ===
-	// 关卡/进度
-	LevelStartCounter    metric.Int64Counter           // 关卡开始
-	LevelCompleteCounter metric.Int64Counter           // 关卡完成
-	LevelFailCounter     metric.Int64Counter           // 关卡失败
-	LevelCompletionRate  metric.Float64ObservableGauge // 关卡完成率
-	LevelRetries         metric.Float64Histogram       // 重试次数分布
+	// === Gameplay metrics ===
+	// Level/progression
+	LevelStartCounter    metric.Int64Counter           // Level starts
+	LevelCompleteCounter metric.Int64Counter           // Level completions
+	LevelFailCounter     metric.Int64Counter           // Level failures
+	LevelCompletionRate  metric.Float64ObservableGauge // Level completion rate
+	LevelRetries         metric.Float64Histogram       // Retry count distribution
 
-	// 对战系统
-	MatchStartCounter metric.Int64Counter           // 对局开始
-	MatchEndCounter   metric.Int64Counter           // 对局结束
-	WinRate           metric.Float64ObservableGauge // 胜率
-	MatchDuration     metric.Float64Histogram       // 对局时长
-	QueueTime         metric.Float64Histogram       // 匹配等待时间
+	// Match system
+	MatchStartCounter metric.Int64Counter           // Matches started
+	MatchEndCounter   metric.Int64Counter           // Matches ended
+	WinRate           metric.Float64ObservableGauge // Win rate
+	MatchDuration     metric.Float64Histogram       // Match duration
+	QueueTime         metric.Float64Histogram       // Matchmaking wait time
 
-	// 经济系统
-	CurrencyEarn   metric.Float64Counter         // 货币获得
-	CurrencySpend  metric.Float64Counter         // 货币消费
-	EconomyBalance metric.Float64ObservableGauge // 产消比
+	// Economy system
+	CurrencyEarn   metric.Float64Counter         // Currency earned
+	CurrencySpend  metric.Float64Counter         // Currency spent
+	EconomyBalance metric.Float64ObservableGauge // Earn/spend ratio
 
-	// === 技术指标 ===
-	ClientFPS      metric.Float64Histogram // 客户端帧率
-	NetworkLatency metric.Float64Histogram // 网络延迟
-	MemoryUsage    metric.Float64Histogram // 内存使用
+	// === Technical metrics ===
+	ClientFPS      metric.Float64Histogram // Client FPS
+	NetworkLatency metric.Float64Histogram // Network latency
+	MemoryUsage    metric.Float64Histogram // Memory usage
 
-	// 稳定性指标
-	CrashCounter       metric.Int64Counter           // 崩溃计数
-	ANRCounter         metric.Int64Counter           // ANR计数
-	CrashRate          metric.Float64ObservableGauge // 崩溃率
-	CrashFreeUsersRate metric.Float64ObservableGauge // 无崩溃用户率
+	// Stability metrics
+	CrashCounter       metric.Int64Counter           // Crash count
+	ANRCounter         metric.Int64Counter           // ANR count
+	CrashRate          metric.Float64ObservableGauge // Crash rate
+	CrashFreeUsersRate metric.Float64ObservableGauge // Crash-free user rate
 
-	// === 游戏类型特有指标 ===
-	// 塔防 (TD)
-	TDTowerBuildCounter   metric.Int64Counter           // 塔建造次数
-	TDTowerUpgradeCounter metric.Int64Counter           // 塔升级次数
-	TDTowerUsageRate      metric.Float64ObservableGauge // 塔型使用率
-	TDUpgradeRate         metric.Float64ObservableGauge // 塔升级率
+	// === Game-type specific metrics ===
+	// Tower defense (TD)
+	TDTowerBuildCounter   metric.Int64Counter           // Towers built
+	TDTowerUpgradeCounter metric.Int64Counter           // Towers upgraded
+	TDTowerUsageRate      metric.Float64ObservableGauge // Tower type usage rate
+	TDUpgradeRate         metric.Float64ObservableGauge // Tower upgrade rate
 
-	// 卡牌游戏
-	CardUsageRate      metric.Float64ObservableGauge // 卡牌使用率
-	CardWinRate        metric.Float64ObservableGauge // 卡牌胜率
-	DeckArchetypeShare metric.Float64ObservableGauge // 卡组类型分布
+	// Card games
+	CardUsageRate      metric.Float64ObservableGauge // Card usage rate
+	CardWinRate        metric.Float64ObservableGauge // Card win rate
+	DeckArchetypeShare metric.Float64ObservableGauge // Deck archetype distribution
 
-	// 抽卡系统
-	GachaPullCounter metric.Int64Counter           // 抽卡次数
-	GachaPityCounter metric.Float64ObservableGauge // 保底计数
+	// Gacha system
+	GachaPullCounter metric.Int64Counter           // Gacha pulls
+	GachaPityCounter metric.Float64ObservableGauge // Pity count
 }
 
-// NewGameMetrics 创建游戏指标实例
+// NewGameMetrics creates a game metrics instance
 func NewGameMetrics(meter metric.Meter) (*GameMetrics, error) {
 	m := &GameMetrics{}
 
@@ -270,8 +270,8 @@ func NewGameMetrics(meter metric.Meter) (*GameMetrics, error) {
 		{"MemoryUsage", "game.tech.memory_usage", "Memory usage distribution", "MB", []float64{128, 256, 512, 1024, 2048, 4096}},
 	}
 
-	// 统一错误处理：任一指标创建失败即返回，杜绝部分字段为 nil 接口导致
-	// 运行期方法调用 panic（此前只初始化了 10 个指标）。
+	// Unified error handling: return on any metric creation failure to avoid nil
+	// interface fields causing runtime method-call panics (only 10 metrics were initialized before).
 	for _, spec := range intGauges {
 		g, err := meter.Int64ObservableGauge(spec.name,
 			metric.WithDescription(spec.desc),
@@ -321,22 +321,22 @@ func NewGameMetrics(meter metric.Meter) (*GameMetrics, error) {
 	return m, nil
 }
 
-// setMetricField 按字段名写入指标值。NewGameMetrics 用规格表批量创建，
-// 字段反射赋值保持与结构体声明一一对应，避免手写 46 段重复赋值。
+// setMetricField writes a metric value by field name. NewGameMetrics creates metrics in bulk
+// from spec tables; reflection assignment stays one-to-one with the struct declaration, avoiding 46 repeated assignments.
 func setMetricField[T any](m *GameMetrics, name string, value T) {
 	rv := reflect.ValueOf(m).Elem()
 	f := rv.FieldByName(name)
 	if !f.IsValid() || !f.CanSet() {
-		// panic-ok: 规格表与结构体声明漂移属开发期错误，快速失败
-		//（CR-FIX-22 豁免清单）。
+		// panic-ok: spec table drifting from struct declarations is a development error; fail fast
+		// (CR-FIX-22 exemption list).
 		panic(fmt.Sprintf("telemetry: unknown GameMetrics field %q", name))
 	}
 	vt := reflect.ValueOf(value)
-	// GameMetrics 全部字段均为 metric 接口类型，而 reflect 语义上接口目标类型的
-	// AssignableTo 与 Implements 恒等价，"不可直接赋值但实现接口"的组合不存在
-	// （原 Convert 分支为死代码），收敛为单一可赋值性检查：规格表与结构体声明
-	// 漂移属开发期错误，直接 panic。panic-ok: init 期规格表不变量
-	//（CR-FIX-22 豁免清单）。
+	// All GameMetrics fields are metric interfaces; in reflect semantics, for an interface
+	// target AssignableTo and Implements are equivalent, so "implements but not assignable"
+	// cannot occur (the old Convert branch was dead code). Collapse to a single assignability
+	// check: a spec/struct drift is a development error and panics. panic-ok: init-time spec
+	// table invariant (CR-FIX-22 exemption list).
 	if !vt.Type().AssignableTo(f.Type()) {
 		panic(fmt.Sprintf("telemetry: value for field %s does not implement %s", name, f.Type()))
 	}

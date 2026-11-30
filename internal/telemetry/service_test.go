@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestNewGameTelemetryService 测试创建服务
+// TestNewGameTelemetryService tests service creation
 func TestNewGameTelemetryService(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -38,11 +38,11 @@ func TestNewGameTelemetryService(t *testing.T) {
 		t.Error("logger should not be nil")
 	}
 
-	// 清理
+	// Clean up
 	_ = service.Shutdown(context.Background())
 }
 
-// TestGameTelemetryService_Shutdown 测试关闭服务
+// TestGameTelemetryService_Shutdown tests service shutdown
 func TestGameTelemetryService_Shutdown(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -66,14 +66,14 @@ func TestGameTelemetryService_Shutdown(t *testing.T) {
 		t.Errorf("Shutdown() error = %v", err)
 	}
 
-	// 多次关闭应该是幂等的
+	// Multiple shutdown calls should be idempotent
 	err = service.Shutdown(ctx)
 	if err != nil {
 		t.Errorf("Second Shutdown() error = %v", err)
 	}
 }
 
-// TestGameTelemetryService_Health 测试健康检查
+// TestGameTelemetryService_Health tests health checks
 func TestGameTelemetryService_Health(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -94,13 +94,13 @@ func TestGameTelemetryService_Health(t *testing.T) {
 
 	ctx := context.Background()
 	err = service.Health(ctx)
-	// Analytics bridge 被禁用，所以不应该返回错误
+	// The Analytics bridge is disabled, so no error should be returned
 	if err != nil {
 		t.Errorf("Health() should not return error when analytics is disabled, got %v", err)
 	}
 }
 
-// TestGameTelemetryService_TrackFunctionCall 测试函数调用追踪
+// TestGameTelemetryService_TrackFunctionCall tests function call tracing
 func TestGameTelemetryService_TrackFunctionCall(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -130,7 +130,7 @@ func TestGameTelemetryService_TrackFunctionCall(t *testing.T) {
 		AgentID:     "agent001",
 	}
 
-	// 即使 tracing 禁用，也应该能调用而不 panic
+	// It should be callable without panic even when tracing is disabled
 	newCtx, span := service.TrackFunctionCall(ctx, req)
 	if newCtx == nil {
 		t.Error("TrackFunctionCall() should return non-nil context")
@@ -140,7 +140,7 @@ func TestGameTelemetryService_TrackFunctionCall(t *testing.T) {
 	}
 }
 
-// TestGameTelemetryService_CompleteFunctionCall 测试完成函数调用追踪
+// TestGameTelemetryService_CompleteFunctionCall tests completion of function call tracing
 func TestGameTelemetryService_CompleteFunctionCall(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -161,16 +161,16 @@ func TestGameTelemetryService_CompleteFunctionCall(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 测试成功情况
+	// Test the success case
 	result := FunctionCallResult{
 		Success:    true,
 		DurationMs: 100,
 		ResultType: "json",
 	}
-	// 不应该 panic
+	// Should not panic
 	service.CompleteFunctionCall(ctx, result)
 
-	// 测试失败情况
+	// Test the failure case
 	result = FunctionCallResult{
 		Success:      false,
 		DurationMs:   50,
@@ -178,11 +178,11 @@ func TestGameTelemetryService_CompleteFunctionCall(t *testing.T) {
 		ErrorMessage: "something went wrong",
 		ErrorCode:    "ERR_001",
 	}
-	// 不应该 panic
+	// Should not panic
 	service.CompleteFunctionCall(ctx, result)
 }
 
-// TestGameTelemetryService_TrackPermissionCheck 测试权限检查追踪
+// TestGameTelemetryService_TrackPermissionCheck tests permission check tracing
 func TestGameTelemetryService_TrackPermissionCheck(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -209,7 +209,7 @@ func TestGameTelemetryService_TrackPermissionCheck(t *testing.T) {
 		Scope:    "global",
 	}
 
-	// 不应该 panic
+	// Should not panic
 	newCtx, span := service.TrackPermissionCheck(ctx, req)
 	if newCtx == nil {
 		t.Error("TrackPermissionCheck() should return non-nil context")
@@ -219,7 +219,7 @@ func TestGameTelemetryService_TrackPermissionCheck(t *testing.T) {
 	}
 }
 
-// TestGameTelemetryService_CompletePermissionCheck 测试完成权限检查追踪
+// TestGameTelemetryService_CompletePermissionCheck tests completion of permission check tracing
 func TestGameTelemetryService_CompletePermissionCheck(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -240,26 +240,26 @@ func TestGameTelemetryService_CompletePermissionCheck(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 测试授权情况
+	// Test the granted case
 	result := PermissionCheckResult{
 		Granted:    true,
 		Reason:     "user has permission",
 		DurationMs: 10,
 	}
-	// 不应该 panic
+	// Should not panic
 	service.CompletePermissionCheck(ctx, result)
 
-	// 测试拒绝情况
+	// Test the denied case
 	result = PermissionCheckResult{
 		Granted:    false,
 		Reason:     "user lacks permission",
 		DurationMs: 5,
 	}
-	// 不应该 panic
+	// Should not panic
 	service.CompletePermissionCheck(ctx, result)
 }
 
-// TestGameTelemetryService_ProxyMethods 测试代理方法
+// TestGameTelemetryService_ProxyMethods tests proxy methods
 func TestGameTelemetryService_ProxyMethods(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -269,7 +269,7 @@ func TestGameTelemetryService_ProxyMethods(t *testing.T) {
 		CollectorURL:   "localhost:4318",
 		GameID:         "test-game",
 		EnableTracing:  false,
-		EnableMetrics:  false, // 禁用以避免 nil pointer (metrics 未完全初始化)
+		EnableMetrics:  false, // Disabled to avoid a nil pointer (metrics is not fully initialized)
 	}
 
 	service, err := NewGameTelemetryService(config, logger)
@@ -280,7 +280,7 @@ func TestGameTelemetryService_ProxyMethods(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 测试 StartUserSession - 不应该 panic
+	// Test StartUserSession - should not panic
 	sessionReq := SessionStartRequest{
 		UserID:     "user123",
 		SessionID:  "session456",
@@ -298,7 +298,7 @@ func TestGameTelemetryService_ProxyMethods(t *testing.T) {
 		span.End()
 	}
 
-	// 测试 EndUserSession - 不应该 panic
+	// Test EndUserSession - should not panic
 	sessionEndReq := SessionEndRequest{
 		UserID:     "user123",
 		SessionID:  "session456",
@@ -308,7 +308,7 @@ func TestGameTelemetryService_ProxyMethods(t *testing.T) {
 	service.EndUserSession(ctx, sessionEndReq)
 }
 
-// TestGameTelemetryService_ProxyMethodsWithMetrics 测试需要 metrics 的代理方法
+// TestGameTelemetryService_ProxyMethodsWithMetrics tests proxy methods that need metrics
 func TestGameTelemetryService_ProxyMethodsWithMetrics(t *testing.T) {
 	t.Skip("Skipping: GameMetrics 未完全初始化 LevelStartCounter 等字段，会导致 nil pointer")
 
@@ -331,7 +331,7 @@ func TestGameTelemetryService_ProxyMethodsWithMetrics(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 测试 StartLevelPlaythrough
+	// Test StartLevelPlaythrough
 	levelReq := LevelStartRequest{
 		UserID:       "user123",
 		SessionID:    "session456",
@@ -350,7 +350,7 @@ func TestGameTelemetryService_ProxyMethodsWithMetrics(t *testing.T) {
 		span.End()
 	}
 
-	// 测试 CompleteLevelPlaythrough
+	// Test CompleteLevelPlaythrough
 	levelCompleteReq := LevelCompleteRequest{
 		LevelID:         "level01",
 		DurationMs:      30000,
@@ -363,7 +363,7 @@ func TestGameTelemetryService_ProxyMethodsWithMetrics(t *testing.T) {
 	service.CompleteLevelPlaythrough(ctx, levelCompleteReq)
 }
 
-// TestHTTPMiddleware 测试 HTTP 中间件
+// TestHTTPMiddleware tests the HTTP middleware
 func TestHTTPMiddleware(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	config := TelemetryConfig{
@@ -382,20 +382,20 @@ func TestHTTPMiddleware(t *testing.T) {
 	}
 	defer func() { _ = service.Shutdown(context.Background()) }()
 
-	// 创建一个简单的 handler
+	// Create a simple handler
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("OK"))
 	})
 
-	// 包装中间件
+	// Wrap the middleware
 	middleware := service.HTTPMiddleware(handler)
 	if middleware == nil {
 		t.Fatal("HTTPMiddleware() should return non-nil handler")
 	}
 }
 
-// TestFunctionCallRequest 测试请求结构体
+// TestFunctionCallRequest tests the request struct
 func TestFunctionCallRequest(t *testing.T) {
 	req := FunctionCallRequest{
 		FunctionID:  "test-function",
@@ -416,7 +416,7 @@ func TestFunctionCallRequest(t *testing.T) {
 	}
 }
 
-// TestFunctionCallResult 测试结果结构体
+// TestFunctionCallResult tests the result struct
 func TestFunctionCallResult(t *testing.T) {
 	result := FunctionCallResult{
 		Success:      true,
@@ -434,7 +434,7 @@ func TestFunctionCallResult(t *testing.T) {
 	}
 }
 
-// TestPermissionCheckRequest 测试权限检查请求
+// TestPermissionCheckRequest tests the permission check request
 func TestPermissionCheckRequest(t *testing.T) {
 	req := PermissionCheckRequest{
 		UserID:   "user123",
@@ -448,7 +448,7 @@ func TestPermissionCheckRequest(t *testing.T) {
 	}
 }
 
-// TestPermissionCheckResult 测试权限检查结果
+// TestPermissionCheckResult tests the permission check result
 func TestPermissionCheckResult(t *testing.T) {
 	result := PermissionCheckResult{
 		Granted:    true,

@@ -21,7 +21,7 @@ func TestConverterImportFromSpecNilPathItemV9(t *testing.T) {
 	spec.Paths.Set("/valid", &openapi3.PathItem{
 		Post: &openapi3.Operation{OperationID: "valid.op"},
 	})
-	// nil PathItem 必须被跳过而不是 panic。
+	// nil PathItem must be skipped, not panic.
 	spec.Paths.Set("/nil-entry", nil)
 
 	metadatas, err := converter.ImportFromSpec(spec, nil)
@@ -126,7 +126,7 @@ func TestConverterExtractExtensionTypesV9(t *testing.T) {
 func TestSchemaMapperOpenAPIToJSONSchemaMarshalErrorV9(t *testing.T) {
 	mapper := NewSchemaMapper()
 
-	// Extensions 携带不可序列化值 → MarshalJSON 失败。
+	// Extensions carrying an unserializable value -> MarshalJSON fails.
 	schema := &openapi3.Schema{
 		Extensions: map[string]interface{}{"x-bad": make(chan int)},
 	}
@@ -184,12 +184,12 @@ func TestSchemaMapperValidateJSONSchemaRootNotObjectV9(t *testing.T) {
 	err = mapper.ValidateJSONSchema(`["a"]`)
 	require.Error(t, err)
 
-	// 缺少 type/$ref/allOf/anyOf/oneOf。
+	// Missing type/$ref/allOf/anyOf/oneOf.
 	err = mapper.ValidateJSONSchema(`{"title":"x"}`)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "must have type")
 
-	// 复合关键字通过校验。
+	// A composite keyword passes validation.
 	assert.NoError(t, mapper.ValidateJSONSchema(`{"allOf":[{"type":"object"}]}`))
 }
 
@@ -224,7 +224,7 @@ func TestSchemaMapperGetSchemaTypeEdgesV9(t *testing.T) {
 		{`{"allOf":[{"type":"string"}]}`, "allOf"},
 		{`{"anyOf":[{"type":"string"}]}`, "anyOf"},
 		{`{"oneOf":[{"type":"string"}]}`, "oneOf"},
-		{`{"type": 42}`, "allOf-does-not-match"}, // type 非字符串 → 落入复合检查
+		{`{"type": 42}`, "allOf-does-not-match"}, // type not a string -> falls to composite check
 	}
 	for _, tc := range cases[:3] {
 		got, err := mapper.GetSchemaType(tc.schema)
@@ -232,7 +232,7 @@ func TestSchemaMapperGetSchemaTypeEdgesV9(t *testing.T) {
 		assert.Equal(t, tc.want, got)
 	}
 
-	// type 是数字而非字符串：GetSchemaType 返回错误。
+	// type is a number, not a string: GetSchemaType returns an error.
 	_, err = mapper.GetSchemaType(`{"type": 42}`)
 	require.Error(t, err)
 }

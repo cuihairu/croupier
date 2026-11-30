@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// exporterFunc 把函数适配为 SpanExporter，供用例内联定义交付行为。
+// exporterFunc adapts a function to SpanExporter so tests can define delivery behavior inline.
 type exporterFunc func(ctx context.Context, spans []*Span) error
 
 func (f exporterFunc) ExportSpans(ctx context.Context, spans []*Span) error {
@@ -94,9 +94,9 @@ func TestSpan_SetAttribute(t *testing.T) {
 
 func TestTracerProvider_EndSpan_WithExporter(t *testing.T) {
 	provider := NewTracerProvider()
-	// EndSpan 对每个 exporter 起 fire-and-forget goroutine（无同步缝），
-	// 必须等交付信号而非裸断言——否则 goroutine 是否被调度纯看运气，
-	// 全量并行负载下会偶发漏执行（覆盖率 99.9% 抖动的根源）。
+	// EndSpan starts a fire-and-forget goroutine per exporter (no sync seam),
+	// so wait for a delivery signal instead of a bare assertion - otherwise whether the goroutine runs is pure luck,
+	// and delivery can be missed under full parallel load (the source of 99.9% coverage jitter).
 	delivered := make(chan []*Span, 1)
 	exporter := exporterFunc(func(ctx context.Context, spans []*Span) error {
 		select {
@@ -123,8 +123,8 @@ func TestTracerProvider_EndSpan_WithExporter(t *testing.T) {
 	}
 }
 
-// C-031: EndSpan 不得产生无界 goroutine fan-out——高 span 速率下并发
-// exporter 数被 exportCap 有界，且 exporter 错误被记日志而非静默丢弃。
+// C-031: EndSpan must not produce unbounded goroutine fan-out - at high span rates, concurrent
+// exporter count is bounded by exportCap, and exporter errors are logged rather than silently dropped.
 func TestTracerProvider_EndSpan_BoundedFanout(t *testing.T) {
 	provider := NewTracerProvider()
 	provider.exportCap = 2
@@ -146,7 +146,7 @@ func TestTracerProvider_EndSpan_BoundedFanout(t *testing.T) {
 	})
 	provider.RegisterExporter(exporter)
 
-	// 并发 goroutine 各自 EndSpan 同一 exporter，验证在途 exporter 数不超 exportCap。
+	// Concurrent goroutines each EndSpan the same exporter; verify in-flight exporters never exceed exportCap.
 	for i := 0; i < 20; i++ {
 		wg.Add(1)
 		go func() {
@@ -161,7 +161,7 @@ func TestTracerProvider_EndSpan_BoundedFanout(t *testing.T) {
 	assert.LessOrEqual(t, int(atomic.LoadInt32(&peak)), 2, "并发 exporter goroutine 数必须被 exportCap 有界")
 }
 
-// C-031: exporter 错误应被记录而非静默丢弃（slog 输出，不 panic）。
+// C-031: exporter errors should be logged rather than silently dropped (slog output, no panic).
 func TestTracerProvider_EndSpan_ExporterErrorLogged(t *testing.T) {
 	provider := NewTracerProvider()
 	provider.exportCap = 2

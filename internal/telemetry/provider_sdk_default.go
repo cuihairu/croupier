@@ -18,24 +18,24 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.24.0"
 )
 
-// otelAssemblyTrimmed 标记当前二进制是否裁掉了 OTel SDK/exporter 装配
-// （no_otel build tag）。默认构建（!no_otel，todo.md:31 默认集成）恒为
-// false：完整装配可用。
+// otelAssemblyTrimmed reports whether this binary trimmed OTel SDK/exporter assembly
+// (no_otel build tag). Default builds (!no_otel, enabled by default per todo.md:31) always set this to
+// false, so full assembly is available.
 const otelAssemblyTrimmed = false
 
-// 可注入缝隙：OTel SDK 的 resource.New（仅 WithAttributes 时不存在失败
-// 输入）、OTLP HTTP exporter 构造（本包从不组合 WithTLSClientConfig，
-// errInsecureEndpointWithTLS 不可触达）的错误分支仅能通过测试注入触达。
+// Injectable seams: the error branches of OTel SDK resource.New (no failing input
+// when only WithAttributes is used) and OTLP HTTP exporter construction (this package never
+// combines WithTLSClientConfig, making errInsecureEndpointWithTLS unreachable) can only be triggered via test injection.
 var (
 	resourceNew    = resource.New
 	newTraceExpor  = otlptracehttp.New
 	newMetricExpor = otlpmetrichttp.New
 )
 
-// assembleSDK 装配 OTel SDK tracer/meter provider 并注册到全局。仅在
-// 总开关开启且非裁剪构建时被调用；子开关开启但未配置采集端时跳过该
-// 信号的 exporter/周期导出任务（未配置采集端不擅自向默认远端导出，
-// todo.md:31），并告警让操作员知道该信号实际不导出。
+// assembleSDK assembles the OTel SDK tracer/meter providers and registers them globally. It is called only
+// when the master switch is on and the build is not trimmed; if a sub-switch is on but no collector is configured,
+// that signal's exporter and periodic export task are skipped (do not export to a default remote when no collector is configured,
+// todo.md:31), and warn the operator that the signal is not actually exported.
 func assembleSDK(ctx context.Context, config TelemetryConfig, logger *slog.Logger) (shutdowner, shutdowner, error) {
 	res, err := newSDKResource(ctx, config)
 	if err != nil {
@@ -83,7 +83,7 @@ func warnCollectorMissing(logger *slog.Logger, signal string) {
 	slog.Warn(msg, "signal", signal)
 }
 
-// newSDKResource 创建资源标识
+// newSDKResource creates the resource identity
 func newSDKResource(ctx context.Context, config TelemetryConfig) (*resource.Resource, error) {
 	return resourceNew(ctx,
 		resource.WithAttributes(
@@ -95,9 +95,9 @@ func newSDKResource(ctx context.Context, config TelemetryConfig) (*resource.Reso
 	)
 }
 
-// initTracing 初始化链路追踪
+// initTracing initializes tracing
 func initTracing(ctx context.Context, res *resource.Resource, config TelemetryConfig) (*trace.TracerProvider, error) {
-	// 构建OTLP HTTP导出器选项
+	// Build OTLP HTTP exporter options
 	opts := []otlptracehttp.Option{}
 	if strings.Contains(config.CollectorURL, "://") {
 		opts = append(opts, otlptracehttp.WithEndpointURL(trimOTLPEndpoint(config.CollectorURL, "/v1/traces")))
@@ -108,12 +108,12 @@ func initTracing(ctx context.Context, res *resource.Resource, config TelemetryCo
 		)
 	}
 
-	// 根据配置决定是否使用TLS
+	// Decide whether to use TLS based on the config
 	if config.UseTLS {
-		// 生产环境使用HTTPS（默认不带WithInsecure就是HTTPS）
-		// 不需要添加额外选项，因为otlptracehttp默认就是secure的
+		// Production uses HTTPS (HTTPS is the default without WithInsecure)
+		// No extra options are needed because otlptracehttp is secure by default
 	} else {
-		// 开发环境使用HTTP
+		// Development uses HTTP
 		opts = append(opts, otlptracehttp.WithInsecure())
 	}
 
@@ -122,7 +122,7 @@ func initTracing(ctx context.Context, res *resource.Resource, config TelemetryCo
 		return nil, err
 	}
 
-	// 创建TracerProvider
+	// Create the TracerProvider
 	tp := trace.NewTracerProvider(
 		trace.WithResource(res),
 		trace.WithBatcher(traceExporter,
@@ -135,9 +135,9 @@ func initTracing(ctx context.Context, res *resource.Resource, config TelemetryCo
 	return tp, nil
 }
 
-// initMetrics 初始化指标收集
+// initMetrics initializes metric collection
 func initMetrics(ctx context.Context, res *resource.Resource, config TelemetryConfig) (*metric.MeterProvider, error) {
-	// 构建OTLP HTTP导出器选项
+	// Build OTLP HTTP exporter options
 	opts := []otlpmetrichttp.Option{}
 	if strings.Contains(config.CollectorURL, "://") {
 		opts = append(opts, otlpmetrichttp.WithEndpointURL(trimOTLPEndpoint(config.CollectorURL, "/v1/metrics")))
@@ -148,11 +148,11 @@ func initMetrics(ctx context.Context, res *resource.Resource, config TelemetryCo
 		)
 	}
 
-	// 根据配置决定是否使用TLS
+	// Decide whether to use TLS based on the config
 	if config.UseTLS {
-		// 生产环境使用HTTPS（默认就是secure的）
+		// Production uses HTTPS (secure by default)
 	} else {
-		// 开发环境使用HTTP
+		// Development uses HTTP
 		opts = append(opts, otlpmetrichttp.WithInsecure())
 	}
 
@@ -161,12 +161,12 @@ func initMetrics(ctx context.Context, res *resource.Resource, config TelemetryCo
 		return nil, err
 	}
 
-	// 创建MeterProvider
+	// Create the MeterProvider
 	mp := metric.NewMeterProvider(
 		metric.WithResource(res),
 		metric.WithReader(metric.NewPeriodicReader(
 			metricExporter,
-			metric.WithInterval(time.Second*30), // 30秒推送一次指标
+			metric.WithInterval(time.Second*30), // Push metrics every 30 seconds
 		)),
 	)
 

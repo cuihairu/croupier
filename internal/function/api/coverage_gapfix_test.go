@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// faultStore 在真实 registry.Store 之上注入可配置的 Filter/Register 故障，
-// 用于覆盖 registry.Store 恒返回 nil error / handler 已前置拦截而不可达的错误分支。
+// faultStore wraps a real registry.Store with configurable Filter/Register failures,
+// to cover error branches unreachable when registry.Store always returns nil error or the handler intercepts first.
 type faultStore struct {
 	*registry.Store
 	filterErr   error
@@ -53,8 +53,8 @@ func newGapfixRouter(service *Service) *gin.Engine {
 	return router
 }
 
-// Service.List 的错误分支：store.Filter 故障时错误以 "filter functions:"
-// 前缀包装返回。
+// Error branch of Service.List: when store.Filter fails, the error is wrapped with the "filter functions:"
+// prefix.
 func TestGapfixService_List_FilterError(t *testing.T) {
 	service := newFaultService(errors.New("store filter boom"), nil)
 
@@ -65,9 +65,9 @@ func TestGapfixService_List_FilterError(t *testing.T) {
 	assert.Contains(t, err.Error(), "store filter boom")
 }
 
-// ListFunctions handler 的错误分支：service.List 失败按非 errorx 错误
-// 以 500 internal_error 兜底；AUD-047 opaque——底层错误文本只进日志，
-// body 为稳定文案 + 追踪号。
+// Error branch of the ListFunctions handler: a service.List failure is treated as a non-errorx error
+// and falls back to 500 internal_error; AUD-047 opaque - underlying error text goes only to logs,
+// while the body uses stable text plus a trace ID.
 func TestGapfixHandler_ListFunctions_ServiceError(t *testing.T) {
 	router := newGapfixRouter(newFaultService(errors.New("store filter boom"), nil))
 
@@ -83,8 +83,8 @@ func TestGapfixHandler_ListFunctions_ServiceError(t *testing.T) {
 	assert.NotContains(t, w.Body.String(), "store filter boom")
 }
 
-// RegisterFunction handler 的错误分支：service.Register 失败映射为
-// 409 conflict，message 透传底层错误文本。
+// Error branch of the RegisterFunction handler: a service.Register failure maps to
+// 409 conflict, with the underlying error text passed through in message.
 func TestGapfixHandler_RegisterFunction_ServiceError(t *testing.T) {
 	router := newGapfixRouter(newFaultService(nil, errors.New("store register boom")))
 

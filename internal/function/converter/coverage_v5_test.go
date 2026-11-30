@@ -7,10 +7,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- ToOpenAPIOperation: Schema.UnmarshalJSON 失败分支 ----
+// ---- ToOpenAPIOperation: Schema.UnmarshalJSON failure branch ----
 
-// InputSchema 为合法 JSON 但不是合法 OpenAPI Schema（type 非字符串/数组）
-// → openapi3.Schema.UnmarshalJSON 报错。
+// InputSchema is valid JSON but not a valid OpenAPI Schema (type is not a string/array)
+// -> openapi3.Schema.UnmarshalJSON returns an error.
 func TestToOpenAPIOperation_InputSchemaInvalidSchemaV5(t *testing.T) {
 	t.Parallel()
 	_, err := ToOpenAPIOperation(ProviderFunctionDescriptorDesc{
@@ -21,7 +21,7 @@ func TestToOpenAPIOperation_InputSchemaInvalidSchemaV5(t *testing.T) {
 	require.Error(t, err)
 }
 
-// ---- OutputSchema 同上 ----
+// ---- OutputSchema, same as above ----
 func TestToOpenAPIOperation_OutputSchemaInvalidSchemaV5(t *testing.T) {
 	t.Parallel()
 	_, err := ToOpenAPIOperation(ProviderFunctionDescriptorDesc{
@@ -31,7 +31,7 @@ func TestToOpenAPIOperation_OutputSchemaInvalidSchemaV5(t *testing.T) {
 	require.Error(t, err)
 }
 
-// ---- Risk 扩展：Resource 为空时 Extensions 尚未初始化的 make 分支 ----
+// ---- Risk extension: make branch when Extensions is not yet initialized because Resource is empty ----
 func TestToOpenAPIOperation_RiskWithoutResourceV5(t *testing.T) {
 	t.Parallel()
 	op, err := ToOpenAPIOperation(ProviderFunctionDescriptorDesc{
@@ -44,7 +44,7 @@ func TestToOpenAPIOperation_RiskWithoutResourceV5(t *testing.T) {
 	assert.NotContains(t, op.Extensions, "x-resource")
 }
 
-// ---- Operation 扩展：Resource/Risk 均为空时的 make 分支 ----
+// ---- Operation extension: make branch when both Resource and Risk are empty ----
 func TestToOpenAPIOperation_OperationOnlyV5(t *testing.T) {
 	t.Parallel()
 	op, err := ToOpenAPIOperation(ProviderFunctionDescriptorDesc{
