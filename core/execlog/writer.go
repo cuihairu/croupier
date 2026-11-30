@@ -12,8 +12,7 @@ import (
 )
 
 // FileWriter is local rotating-file audit writing (source of truth, not lost offline).
-// Appends JSON-lines and Syncs after each record lands -- the audit-first gate treats
-// this as "persisted".
+// Appends JSON-lines and Syncs after each record lands -- the audit-first gate's "persisted" basis.
 type FileWriter struct {
 	mu sync.Mutex
 	w  *lumberjack.Logger
@@ -53,10 +52,9 @@ func OpenFileWriter(dir, filename string, opts WriterOptions) (*FileWriter, erro
 }
 
 // Append appends a record and persists it. lumberjack writes unbuffered directly to
-// os.File (write(2) straight to the kernel page cache), so returning nil means "not lost
-// on process crash" -- the audit-first gate lets it through on this basis; power-loss-level
-// fsync is beyond lumberjack's capability and is a known boundary. Returning an error means
-// "not persisted", and the gate refuses to let it through.
+// os.File (write(2) to the kernel page cache), so returning nil means "not lost on process
+// crash" -- the audit-first gate allows it; power-loss fsync is beyond lumberjack, a known
+// boundary. An error means "not persisted", and the gate refuses to let it through.
 func (w *FileWriter) Append(rec *Record) error {
 	if w == nil || w.w == nil {
 		return fmt.Errorf("execlog: writer is closed")

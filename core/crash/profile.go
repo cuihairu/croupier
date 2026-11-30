@@ -1,13 +1,11 @@
 // Package crash holds shared pieces for lightweight crash capture (agent-core K4; tiering
-// basis in docs/research/crash-capture-survey-2026-10.md: light = spawn-injected native
-// language switches by default, medium = optional OS-level core_pattern fallback,
-// heavy = Crashpad rejected, no project).
+// basis in docs/research/crash-capture-survey-2026-10.md: light = spawn-injected native language
+// switches by default, medium = optional OS-level core_pattern fallback, heavy = Crashpad rejected).
 //
-// Scope: this package only provides (1) snapshot profile -> spawn injection mapping
-// (env/args) and (2) the agent-managed dump output directory (listing/retention/quota).
-// Wiring with supervisor's ManagedProcesses (snapshotProfile field, download panel)
-// lands with #67 S3; the light tier requires an explicit profile with no language
-// auto-detection -- a misdetection would mean ineffective injection or a polluted environment.
+// Scope: (1) snapshot profile -> spawn injection mapping (env/args); (2) agent-managed dump
+// directory (listing/retention/quota). Wiring with supervisor's ManagedProcesses (snapshotProfile
+// field, download panel) lands with #67 S3; light tier requires an explicit profile, no auto-detect
+// -- misdetection means ineffective injection or pollution.
 package crash
 
 import "fmt"
@@ -31,7 +29,7 @@ type Injection struct {
 
 // Inject returns the spawn injection for the given tier. dumpDir is the agent-managed
 // snapshot output directory (JVM HeapDumpPath / Node report directory semantics).
-// none returns an empty injection; an unknown tier returns an error (refuse rather than guess the language).
+// none returns an empty injection; unknown tiers error out (refuse rather than guess the language).
 func Inject(profile Profile, dumpDir string) (Injection, error) {
 	switch profile {
 	case ProfileNone, "":

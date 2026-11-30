@@ -1,13 +1,11 @@
 package logx
 
-// Additional tests for logging.go / handler_count.go / handler_color.go: stderr
-// routing via two env vars (captured with a pipe), closed-set warn/error level
-// filtering, log dir creation failure fallback, std log bridging (writerFunc
-// closure writes to file), colored handler attribute rendering, and the four
-// level counters in countHandler.
+// Extra tests for logging.go / handler_count.go / handler_color.go: stderr routing via
+// two env vars (pipe capture), closed-set warn/error level filtering, log dir creation
+// failure fallback, std log bridging (writerFunc closure to file), colored handler
+// attribute rendering, and the four-level counter increments in countHandler.
 //
-// No honest skips: each case sets up the global logger state itself, with no
-// inter-case dependency.
+// No honest skips: each case sets up the global logger state itself, with no inter-case dependency.
 
 import (
 	"bytes"

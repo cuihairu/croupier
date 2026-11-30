@@ -1,8 +1,7 @@
 // Package metrics is a gopsutil v4 system metrics collector (matrix-picked library,
-// taken over from sidecar-agent's ops_metrics.go, agent-core K3). It runs
-// standalone: core agents like capture/devops without a function channel can
-// still collect and report; supervised process snapshots are injected via Sampler
-// (sidecar's OpsServer implements it); without injection, pure system metrics are collected.
+// taken over from sidecar-agent's ops_metrics.go, agent-core K3). Runs standalone: core
+// agents like capture/devops without a function channel can still collect and report;
+// supervised snapshots are injected via Sampler (sidecar's OpsServer), else pure system metrics.
 package metrics
 
 import (
@@ -15,17 +14,17 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Sampler provides supervised process snapshots and event deltas, folded into each
-// metrics report (supervisor events carry an incremental cursor; server dedups by seq into an in-memory ring).
+// Sampler provides supervised process snapshots and event deltas, folded into each report
+// (supervisor events carry an incremental cursor; server dedups by seq into an in-memory ring).
 type Sampler interface {
 	SampleSupervisedProcesses() []*opsv1.SupervisedProcessSnapshot
 	SupervisorEventsSince(lastSeq int64) []*opsv1.SupervisorEvent
 }
 
 // ProbeStatsSampler provides probe stats deltas (review §13.1 normal-state aggregate face):
-// per reporting window, drained and reset once per target, folded into the same MetricsReport.
-// Defined separately from Sampler: agents without supervised processes (e.g. capture) must
-// still be able to report probe stats alone, and the supervisor provider should not be forced into probe duties.
+// drained and reset once per reporting window into the same MetricsReport. Defined separately from
+// Sampler: agents without supervised processes (e.g. capture) must be able to report probe stats
+// alone, and the supervisor provider should not be forced into probe duties.
 type ProbeStatsSampler interface {
 	DrainProbeStats() []*opsv1.ProbeStats
 }
@@ -38,9 +37,8 @@ type Collector struct {
 	sampler Sampler
 	// probeSampler provides probe stats (normal-state aggregate face, §13.1); assigned during assembly.
 	probeSampler ProbeStatsSampler
-	// sampler event delta cursor and lock: Collect is called by a single goroutine
-	// in the reporting loop, but immediate reporting may trigger a concurrent call, so
-	// cursor read/write is guarded by a lock.
+	// sampler event delta cursor and lock: Collect runs on a single goroutine in the
+	// reporting loop, but immediate reporting may call it concurrently, so cursor read/write is locked.
 	supEventSeq   int64
 	supEventSeqMu sync.Mutex
 	// netPrevMu/netPrev holds the previous scan's network interface cumulative counters,

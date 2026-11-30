@@ -47,9 +47,8 @@ end
 return 0
 `)
 
-// releaseScript releases atomically: deletes the record and directory entry only if the
-// record still belongs to this instance (a read-then-delete two-step version would
-// wrongly delete new ownership if another instance Claims between the check and delete).
+// releaseScript releases atomically: deletes the record and directory entry only if the record
+// still belongs to this instance (a read-then-delete would wrongly delete new ownership if another instance Claims in between).
 var releaseScript = redis.NewScript(`
 local v = redis.call('HGET', KEYS[1], 'instanceID')
 if v == ARGV[1] then

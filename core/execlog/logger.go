@@ -8,9 +8,7 @@ import (
 )
 
 // Uploader reports audit records to the server for audit storage (grouped by
-// scope into game DB, following the audit-chain integrity mechanism). The
-// implementation handles retries and resumable uploads; the local file is the
-// source of truth.
+// scope into game DB, following audit-chain integrity); the local file is the source of truth.
 type Uploader interface {
 	UploadExecLog(ctx context.Context, rec *Record) error
 }
@@ -23,10 +21,8 @@ func (f UploaderFunc) UploadExecLog(ctx context.Context, rec *Record) error {
 	return f(ctx, rec)
 }
 
-// Logger is the dual-write facade: the local file is the source of truth
-// (failures propagate), upload is best-effort (failures only increment a counter
-// and invoke a callback, never blocking execution). Observation polls use
-// Record directly; command execution goes through Gate.
+// Logger is the dual-write facade: local file is truth (failures propagate), upload is
+// best-effort (failures count + callback, never block); polls use Record, commands use Gate.
 type Logger struct {
 	w              *FileWriter
 	uploader       Uploader
@@ -63,9 +59,8 @@ func New(w *FileWriter, opts ...Option) *Logger {
 	return l
 }
 
-// Record appends an execution record (used by both observation polls and
-// command execution results). Local persistence failures propagate the error
-// (source of truth not lost); upload failures only increment a counter.
+// Record appends an execution record (observation polls and command results); local persistence
+// failures propagate the error (source of truth not lost), upload failures only increment a counter.
 func (l *Logger) Record(rec *Record) error {
 	if l == nil || l.w == nil {
 		return fmt.Errorf("execlog: logger is closed")

@@ -1,9 +1,8 @@
 package supervisable
 
 // Additional tests for supervisable.go: Main's Option assembly and heartbeat beat branch,
-// watchSignals' repeated-signal forced exit and graceful-timeout forced exit (exit captured
-// by an injected stub, no real process exit), beatLoop's beat-failure arms (first and periodic
-// beats) and the interval<=0 default tier.
+// watchSignals' repeated-signal and graceful-timeout forced exits (exit captured by an injected
+// stub, no real process exit), beatLoop's beat-failure arms (first and periodic) and the interval<=0 tier.
 //
 // No honest skips: exit itself is an injectable seam, so all forced-exit arms are reachable.
 

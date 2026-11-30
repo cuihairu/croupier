@@ -175,8 +175,7 @@ func TestOverlappingPulls_OlderCompletesFirst(t *testing.T) {
 
 // TestOverlappingPulls_LateResponseCannotOverwrite: the newer request starts later but fetch
 // returns immediately; the older starts earlier but fetch is slow. Without serialization the
-// older late response overwrites the newer config; with serialization the newer round waits
-// for the old one, so the newer config wins.
+// older late response overwrites the newer config; when serialized the newer round wins.
 func TestOverlappingPulls_LateResponseCannotOverwrite(t *testing.T) {
 	old := newGatedFetch("alpha", "stale") // started earlier, slow response
 	newerImmediate := &Versioned[string]{Version: "zulu", Payload: "fresh"}
@@ -277,9 +276,8 @@ func TestOverlappingPulls_ApplyFailureAndRetry(t *testing.T) {
 	require.True(t, await(t, newerPull))
 	assert.Equal(t, "zulu", p.LastVersion(), "failed apply did not corrupt newer pull")
 
-	// After the fix, retry the failed alpha/bad (the third fetch would reuse
-	// newerFetch's already-closed gate and return zulu/good, so use a fresh gate
-	// to ensure the retry gets alpha/bad).
+	// After the fix, retry the failed alpha/bad (a third fetch would reuse newerFetch's
+	// closed gate and return zulu/good; use a fresh gate so the retry gets alpha/bad).
 	retryFetch := newGatedFetch("alpha", "bad")
 	retryFetch.release()
 	var retryCalls int

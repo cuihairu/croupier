@@ -466,10 +466,9 @@ func mustString(t *testing.T, v any) string {
 	return s
 }
 
-// TestOpenAPIDoc_Contracts covers the key contracts the platform relies on:
-// operationId (function name), the REST shape needed for capability inference,
-// pagination params, x-execution / x-risk governance fields, and the boundary
-// that the doc "describes only the API contract and contains no UI info".
+// TestOpenAPIDoc_Contracts covers key platform contracts: operationId (function name),
+// the REST shape for capability inference, pagination params, x-execution / x-risk
+// governance fields, and the boundary that only API contract is described (no UI info).
 func TestOpenAPIDoc_Contracts(t *testing.T) {
 	doc := newPlayersAPI().openAPIDoc()
 

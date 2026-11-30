@@ -1,12 +1,10 @@
 package devcert
 
 // devcert.go coverage tests (interconnect surface): EnsureInterconnectCert's
-// file-exists short-circuit arm, all loadCA error arms (CA cert missing /
-// private key missing / non-PEM / cert DER corrupt / key DER invalid) and their
-// propagation through the interconnect entry, the randomSerial entropy failure
-// arm, the rsa.GenerateKey entropy failure arm (GODEBUG=cryptocustomrand=1 +
-// counted entropy source), the CreateCertificate error arm caused by a CA cert
-// / signing key mismatch, and the crt write-failure arm.
+// file-exists short-circuit, all loadCA error arms (CA cert/key missing / non-PEM /
+// DER corrupt/invalid) and their propagation, randomSerial entropy failure,
+// rsa.GenerateKey entropy failure (GODEBUG=cryptocustomrand=1 + counted source),
+// CreateCertificate error from CA cert/key mismatch, and the crt write-failure arm.
 //
 // No honest skips: the GenerateKey and CreateCertificate error arms reuse this
 // package's existing GODEBUG entropy injection and CA mismatch injection
@@ -72,18 +70,16 @@ func TestEnsureInterconnectCertSerialEntropyFailure(t *testing.T) {
 	caCrt, caKey, err := EnsureDevCA(caDir)
 	require.NoError(t, err)
 
-	// No GODEBUG: GenerateKey succeeds with system entropy, but randomSerial
-	// directly reads the failing reader -> the serial-number arm errors first
+	// No GODEBUG: GenerateKey succeeds with system entropy, but randomSerial directly
+	// reads the failing reader -> the serial-number arm errors first
 	swapRandReader(t, failingRandReader{})
 	_, _, err = EnsureInterconnectCert(t.TempDir(), caCrt, caKey, "i", nil)
 	require.Error(t, err, "randomSerial must fail when entropy reader fails")
 }
 
-// limitedRandReader: the first remain reads return all-zero data, afterwards
-// it fails: zero data lets randomSerial get a valid zero serial number
-// ([0, max) always accepts, returned in a single read), while the
-// GODEBUG-passed rsa.GenerateKey gets all-zero prime candidates and keeps
-// reading, exhausting and then erroring.
+// limitedRandReader: the first remain reads return zeros then fail; zeros let
+// randomSerial get a valid zero serial ([0, max) accepts in one read), while
+// GODEBUG-passed rsa.GenerateKey gets zero prime candidates and fails on exhaustion.
 type limitedRandReader struct{ remain int }
 
 func (r *limitedRandReader) Read(p []byte) (int, error) {
@@ -109,8 +105,7 @@ func TestEnsureInterconnectCertKeygenEntropyFailure(t *testing.T) {
 }
 
 func TestEnsureInterconnectCertCreateCertificateMismatch(t *testing.T) {
-	// ca.crt self-signed by keyA, ca.key is keyB: parsing is valid on both
-	// sides but issuance does not match
+	// ca.crt self-signed by keyA, ca.key is keyB: parsing is valid but issuance does not match
 	caCrt, caKey := writeMismatchedCAV9(t, t.TempDir())
 	_, _, err := EnsureInterconnectCert(t.TempDir(), caCrt, caKey, "i", nil)
 	require.Error(t, err, "mismatched CA cert/key must fail certificate creation")
@@ -133,8 +128,7 @@ func TestEnsureInterconnectCertKeyWriteFailure(t *testing.T) {
 	caCrt, caKey, err := EnsureDevCA(caDir)
 	require.NoError(t, err)
 
-	// key path occupied by a directory: crt write succeeds then key write fails
-	// (OpenFile on directory -> EISDIR)
+	// key path occupied by a directory: crt write succeeds then key write fails (OpenFile dir -> EISDIR)
 	dir := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "interconnect.key"), 0o755))
 	_, _, err = EnsureInterconnectCert(dir, caCrt, caKey, "i", nil)
