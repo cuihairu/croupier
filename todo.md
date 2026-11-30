@@ -2901,3 +2901,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 73265d24e（i18n: translate server healthprobe ops batch 35）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/server/... ./core/healthprobe/... ./internal/ops/... -count=1 EXIT=0（全绿）。**internal/server、core/healthprobe 真清零**。internal/ops 余 12 文件。
 - [ ] I18N-DRAIN 批次 36 [P1] 接力：internal/ops 扫尾 12 + internal/drivers（24 文件）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 36 [P1] ops 扫尾 12 + drivers 24 + function Top4，共 40 文件 / 453 条注释。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4f642ba12（i18n: translate ops drivers function batch 36）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/ops/... ./internal/drivers/... ./internal/function/... -count=1 EXIT=0（全绿）。**internal/drivers 真清零**；internal/ops 余 0、function 余 20。
+- [ ] I18N-DRAIN 批次 37 [P1] 接力：function（余 20）扫尾 + telemetry（24 文件）按密度凑批 Top40。
