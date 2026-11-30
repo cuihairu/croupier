@@ -603,13 +603,13 @@ func TestFunctionModel_BatchCopyFunctions_Empty(t *testing.T) {
 	assert.Len(t, newIDs, 0)
 }
 
-// 设计债回归（BatchCopyFunctions 恒返 nil error 已删除）：部分 id 失败时
-// 进 failedIDs 记录、其余继续复制——失败项在前也不断批次，且不再有
-// error 返回值可检查。
+// Design-debt regression (BatchCopyFunctions always returning nil error has been removed): when some ids fail,
+// they are recorded in failedIDs and the rest keep being copied -- a failure at the front does not break the batch,
+// and there is no longer an error return value to inspect.
 
-// 设计债回归（BatchCopyFunctions 恒返 nil error 已删除）：部分 id 失败时
-// 进 failedIDs 记录、其余继续复制——失败项在前也不断批次，且不再有
-// error 返回值可检查。
+// Design-debt regression (BatchCopyFunctions always returning nil error has been removed): when some ids fail,
+// they are recorded in failedIDs and the rest keep being copied -- a failure at the front does not break the batch,
+// and there is no longer an error return value to inspect.
 func TestFunctionModel_BatchCopyFunctions_PartialFailure(t *testing.T) {
 	db := setupTestDB(t)
 	model := NewFunctionModel(db)
@@ -619,14 +619,14 @@ func TestFunctionModel_BatchCopyFunctions_PartialFailure(t *testing.T) {
 		FunctionID: "batchpart1", GameID: "game1", Name: "BatchPart1", Resource: "test", Status: 1,
 	}))
 
-	// 失败项（不存在的 id）放在最前，证明后续项仍被继续复制。
+	// Put the failing item (nonexistent id) first, proving later items are still copied.
 	count, failed, copied := model.BatchCopyFunctions(ctx, []string{"missing-id", "batchpart1"})
 	assert.Equal(t, 1, count, "仅一条成功复制")
 	assert.Equal(t, []string{"missing-id"}, failed, "失败 id 进 failedIDs")
 	require.Len(t, copied, 1)
 	assert.Contains(t, copied[0], "batchpart1_copy_", "成功项产生 _copy_ 新 id")
 
-	// 复制产物确实落库、可按新 id 查回。
+	// Copies are actually persisted and can be looked up by the new id.
 	got, err := model.FindByFunctionID(ctx, copied[0])
 	require.NoError(t, err)
 	assert.Equal(t, copied[0], got.FunctionID)

@@ -1,6 +1,6 @@
-// 覆盖目标：migrateOneEnumColumn 的 RENAME shadow column 失败分支
-// （migration_enum.go:176）与 tableHasColumn 的 PRAGMA 行扫描失败 continue 分支
-// （migration_legacy_cleanup.go:67）。
+// Coverage target: the RENAME shadow-column failure branch of migrateOneEnumColumn
+// (migration_enum.go:176) and the PRAGMA row-scan failure continue branch of
+// tableHasColumn (migration_legacy_cleanup.go:67).
 package model
 
 import (
@@ -16,9 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// failRenameConnPool 委托全部查询给真实 sqlite 连接，仅拦截
-// RENAME COLUMN 语句并注入失败——驱动 migrateOneEnumColumn 的
-// "drop 旧列成功、rename shadow 失败" 分支。
+// failRenameConnPool delegates all queries to the real sqlite connection,
+// intercepting only RENAME COLUMN and injecting a failure to drive
+// migrateOneEnumColumn's "drop old column ok, rename shadow failed" branch.
 type failRenameConnPool struct {
 	*sql.DB
 }
@@ -47,15 +47,15 @@ func TestMigrateEnumColumnsRenameShadowFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "rename shadow column messages.status")
 
-	// DROP COLUMN 已成功执行，说明失败确实发生在 rename 这一步。
+	// DROP COLUMN executed successfully, confirming the failure occurred at the rename step.
 	var cols []string
 	require.NoError(t, db.Raw(`SELECT name FROM pragma_table_info('messages')`).Scan(&cols).Error)
 	assert.NotContains(t, cols, "status")
 	assert.Contains(t, cols, "status_enum_migrate")
 }
 
-// tableHasColumn：sqlite PRAGMA 行内 name 列为 NULL 时 Scan 失败 → continue
-// → 返回 false。
+// tableHasColumn: when the name column in a sqlite PRAGMA row is NULL, Scan fails → continue
+// → returns false.
 func TestTableHasColumnPragmaScanErrorSkipsRow(t *testing.T) {
 	db := newMigrationTestDB(t)
 	sqlDB, mock, err := sqlmock.New()

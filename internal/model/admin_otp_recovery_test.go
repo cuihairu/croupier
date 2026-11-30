@@ -31,8 +31,8 @@ func TestAdminOTPRecoveryCodeTableName(t *testing.T) {
 	assert.Equal(t, "admin_otp_recovery_codes", AdminOTPRecoveryCode{}.TableName())
 }
 
-// TestOTPRecoveryReplaceReplacesAll 重发新码集时旧集必须整体消失——
-// 用户以为作废的码不能再继续生效。
+// TestOTPRecoveryReplaceReplacesAll when reissuing a new code set, the old set must disappear entirely --
+// codes the user believes revoked must not remain valid.
 func TestOTPRecoveryReplaceReplacesAll(t *testing.T) {
 	_, m := setupOTPRecoveryDB(t)
 	ctx := context.Background()
@@ -49,7 +49,7 @@ func TestOTPRecoveryReplaceReplacesAll(t *testing.T) {
 	assert.Equal(t, "h4", codes[0].CodeHash)
 }
 
-// TestOTPRecoveryReplaceEmptyClears 空码集 = 清空（如禁用 MFA 前的过渡态）。
+// TestOTPRecoveryReplaceEmptyClears an empty code set means clear all (e.g. a transitional state before disabling MFA).
 func TestOTPRecoveryReplaceEmptyClears(t *testing.T) {
 	_, m := setupOTPRecoveryDB(t)
 	ctx := context.Background()
@@ -61,7 +61,7 @@ func TestOTPRecoveryReplaceEmptyClears(t *testing.T) {
 	assert.EqualValues(t, 0, n)
 }
 
-// TestOTPRecoveryConsumeSingleUse 每码只能消费一次：重放与未知哈希均为 false。
+// TestOTPRecoveryConsumeSingleUse each code can only be consumed once: replay and unknown hashes both return false.
 func TestOTPRecoveryConsumeSingleUse(t *testing.T) {
 	_, m := setupOTPRecoveryDB(t)
 	ctx := context.Background()
@@ -86,7 +86,7 @@ func TestOTPRecoveryConsumeSingleUse(t *testing.T) {
 	assert.Equal(t, "hB", codes[0].CodeHash)
 }
 
-// TestOTPRecoveryIsUsable UsedAt 为 nil 即可用，消费后不可用。
+// TestOTPRecoveryIsUsable usable when UsedAt is nil, not usable after consumption.
 func TestOTPRecoveryIsUsable(t *testing.T) {
 	code := &AdminOTPRecoveryCode{}
 	assert.True(t, code.IsUsable())
@@ -95,7 +95,7 @@ func TestOTPRecoveryIsUsable(t *testing.T) {
 	assert.False(t, code.IsUsable())
 }
 
-// TestOTPRecoveryDeleteAll 禁用 MFA 时全部清除且为硬删除（Unscoped）。
+// TestOTPRecoveryDeleteAll clears everything when disabling MFA, using hard delete (Unscoped).
 func TestOTPRecoveryDeleteAll(t *testing.T) {
 	db, m := setupOTPRecoveryDB(t)
 	ctx := context.Background()
@@ -116,7 +116,7 @@ func TestOTPRecoveryDeleteAll(t *testing.T) {
 	assert.EqualValues(t, 0, total, "DeleteAll 必须连已用行一并硬删")
 }
 
-// TestOTPRecoveryGuards 零值/nil 模型守卫：全部返回错误而非 panic。
+// TestOTPRecoveryGuards zero-value/nil model guards: all return errors rather than panicking.
 func TestOTPRecoveryGuards(t *testing.T) {
 	ctx := context.Background()
 
@@ -141,8 +141,8 @@ func TestOTPRecoveryGuards(t *testing.T) {
 	assert.Error(t, emptyModel.DeleteAll(ctx, 1))
 }
 
-// TestOTPRecoveryReplaceErrorBranches 覆盖 Replace 事务内的错误分支：
-// Delete 失败（line 52）与 Create 失败（事务回滚）。
+// TestOTPRecoveryReplaceErrorBranches covers error branches inside the Replace transaction:
+// Delete failure (line 52) and Create failure (transaction rollback).
 func TestOTPRecoveryReplaceErrorBranches(t *testing.T) {
 	ctx := context.Background()
 
@@ -179,7 +179,7 @@ func TestOTPRecoveryReplaceErrorBranches(t *testing.T) {
 	})
 }
 
-// TestOTPRecoveryConsumeErrorBranch 覆盖 Consume 的 Update 错误分支（line 93）。
+// TestOTPRecoveryConsumeErrorBranch covers the Update error branch of Consume (line 93).
 func TestOTPRecoveryConsumeErrorBranch(t *testing.T) {
 	ctx := context.Background()
 

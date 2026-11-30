@@ -1,7 +1,7 @@
 package model
 
-// #23/#33：过滤下拉服务端聚合（TaskRun.OperatorOptions / ExecutionLog.OperatorOptions）
-// 与 /tasks actor 过滤下推的 model 层用例。
+// #23/#33: filter-dropdown server-side aggregation (TaskRun.OperatorOptions / ExecutionLog.OperatorOptions)
+// and model-layer test cases for /tasks actor filter pushdown.
 
 import (
 	"context"
@@ -20,9 +20,9 @@ func TestTaskRunModel_OperatorOptionsAndActorFilter(t *testing.T) {
 		{TaskID: "t-1", FunctionID: "fn.a", GameID: "demo", Env: "prod", Status: "succeeded", Actor: "alice"},
 		{TaskID: "t-2", FunctionID: "fn.a", GameID: "demo", Env: "prod", Status: "succeeded", Actor: "alice"},
 		{TaskID: "t-3", FunctionID: "fn.b", GameID: "demo", Env: "prod", Status: "failed", Actor: "bob"},
-		// 空 actor（系统触发）：不是可过滤选项，聚合必须排除
+		// Empty actor (system-triggered): not a filterable option, must be excluded from aggregation
 		{TaskID: "t-4", FunctionID: "fn.b", GameID: "demo", Env: "prod", Status: "succeeded"},
-		// scope 外：不进聚合
+		// Out of scope: not included in aggregation
 		{TaskID: "t-5", FunctionID: "fn.a", GameID: "other", Env: "prod", Status: "succeeded", Actor: "carol"},
 	}
 	for _, item := range seed {
@@ -32,19 +32,19 @@ func TestTaskRunModel_OperatorOptionsAndActorFilter(t *testing.T) {
 	rows, err := rm.OperatorOptions(ctx, ListTasksOptions{GameID: "demo", Env: "prod"})
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
-	// 条数降序：alice(2) 在前
+	// Count descending: alice(2) first
 	assert.Equal(t, "alice", rows[0].Name)
 	assert.Equal(t, int64(2), rows[0].Count)
 	assert.Equal(t, "bob", rows[1].Name)
 	assert.Equal(t, int64(1), rows[1].Count)
 
-	// 同过滤维度联动：按函数过滤后聚合只剩 alice
+	// Same-dimension linkage: after filtering by function, aggregation leaves only alice
 	rows, err = rm.OperatorOptions(ctx, ListTasksOptions{GameID: "demo", Env: "prod", FunctionID: "fn.a"})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "alice", rows[0].Name)
 
-	// List 的 Actor 过滤真实下推（此前 /tasks 的 actor 参数被服务端丢弃）
+	// List's Actor filter is truly pushed down (previously the /tasks actor param was dropped by the server)
 	items, total, err := rm.List(ctx, ListTasksOptions{GameID: "demo", Env: "prod", Actor: "alice"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), total)
@@ -63,7 +63,7 @@ func TestExecutionLogModel_OperatorOptions(t *testing.T) {
 		{GameID: "demo", Env: "prod", Source: "invoke", FunctionID: "fn.a", Actor: "alice", Status: "ok"},
 		{GameID: "demo", Env: "prod", Source: "invoke", FunctionID: "fn.b", Actor: "alice", Status: "ok"},
 		{GameID: "demo", Env: "prod", Source: "invoke", FunctionID: "fn.b", Actor: "bob", Status: "error"},
-		// 空 actor：排除；scope 外：排除
+		// Empty actor: excluded; out of scope: excluded
 		{GameID: "demo", Env: "prod", Source: "invoke", FunctionID: "fn.c", Status: "ok"},
 		{GameID: "elsewhere", Env: "prod", Source: "invoke", FunctionID: "fn.a", Actor: "carol", Status: "ok"},
 	}
@@ -78,7 +78,7 @@ func TestExecutionLogModel_OperatorOptions(t *testing.T) {
 	assert.Equal(t, int64(2), rows[0].Count)
 	assert.Equal(t, "bob", rows[1].Name)
 
-	// 维度联动：按状态过滤后只剩 bob（该维度下 alice 无 error 留痕）
+	// Dimension linkage: after filtering by status, only bob remains (under this dimension alice has no error trace)
 	rows, err = m.OperatorOptions(ctx, ExecutionLogListOptions{GameID: "demo", Env: "prod", Status: "error"})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)

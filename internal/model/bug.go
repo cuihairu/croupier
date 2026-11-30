@@ -59,8 +59,8 @@ type Bug struct {
 	CreatedBy string     `gorm:"size:64"`
 	DueAt     *time.Time `gorm:"index"`
 
-	// Incident-report category (incident-reports 批 1): 职能域类别 + 子类。
-	// 0040 加列（HasColumn+AddColumn）；存量行 category_id=0 → 报表层归入未分类。
+	// Incident-report category (incident-reports batch 1): functional-domain category + subcategory.
+	// 0040 adds the column (HasColumn+AddColumn); existing rows with category_id=0 are grouped as uncategorized in reports.
 	CategoryID  uint   `gorm:"index"`
 	Subcategory string `gorm:"size:64"`
 }
@@ -312,8 +312,8 @@ type BugBrief struct {
 	Priority string `json:"priority"`
 }
 
-// 关联校验失败哨兵：model 层保持 plain error，由 API service 层翻译为 4xx
-// （model 包不依赖 errorx 的既有边界）。
+// Association-validation sentinels: the model layer keeps plain errors, translated to 4xx by the API service layer
+// (the model package does not depend on errorx).
 var (
 	ErrBugLinkInvalidID     = errors.New("bug id 和工单 id 均不能为空")
 	ErrBugLinkBugMissing    = errors.New("bug 不存在")
@@ -335,7 +335,7 @@ func (m *BugModel) LinkBugTicket(ctx context.Context, bugID, ticketID uint, crea
 		return ErrBugLinkTicketMissing
 	}
 	link := BugTicketLink{BugID: bugID, TicketID: ticketID, CreatedBy: createdBy}
-	// 先查后建：唯一索引兜底并发重复，已存在直接成功（幂等语义）
+	// Check before create: the unique index guards against concurrent duplicates; an existing row is a direct success (idempotent semantics)
 	var existing BugTicketLink
 	err := m.db.WithContext(ctx).
 		Where("bug_id = ? AND ticket_id = ?", bugID, ticketID).
@@ -359,7 +359,7 @@ func (m *BugModel) UnlinkBugTicket(ctx context.Context, bugID, ticketID uint) er
 
 // ListTicketsByBug returns the ticket summaries linked to a bug.
 func (m *BugModel) ListTicketsByBug(ctx context.Context, bugID uint) ([]TicketBrief, error) {
-	// status 在库里是整型枚举，经类型化字段扫描后再转可读字符串
+	// status is an integer enum in the database; scan into a typed field before converting to a readable string
 	var rows []struct {
 		ID       uint
 		Title    string
@@ -405,7 +405,7 @@ func (m *BugModel) ListBugsByTicket(ctx context.Context, ticketID uint) ([]BugBr
 	if err != nil {
 		return nil, err
 	}
-	// 空结果返回 [] 而非 null（前端表格与跳转列表依赖数组形态）
+	// Return [] rather than null for empty results (the frontend table and jump list rely on the array shape)
 	items := make([]BugBrief, 0, len(rows))
 	items = append(items, rows...)
 	return items, nil

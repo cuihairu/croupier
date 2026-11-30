@@ -1,7 +1,7 @@
-// 覆盖率巡检第十九轮（wt-api）：admin_model.go FindEmailsByDomain
-// 整函数 0% 收口（#51c 注册别名归一查重新增）——LIKE 域后缀聚合主链，
-// 并锁定 Unscoped 语义：软删行邮箱仍参与查重（防删号后原邮箱被重复
-// 注册的别名占用判定漏报）。
+// Coverage sweep round 19 (wt-api): admin_model.go FindEmailsByDomain
+// whole-function 0% closure (#51c added normalized duplicate lookup for registration aliases): the LIKE domain-suffix aggregation main path,
+// and locks down Unscoped semantics: soft-deleted rows still participate in duplicate checks (to avoid missing
+// alias-occupancy decisions when a deleted account's email is reused for a new registration).
 package model
 
 import (
@@ -18,10 +18,10 @@ import (
 )
 
 func TestAdminModel_FindEmailsByDomain(t *testing.T) {
-	// 用例断言某域的邮箱全集；共享 cache=shared 库会被其他用例留下的
-	// @example.com 行污染（setupTestDB 不清表）。用每用例隔离内存库，保证
-	// 断言只看到本用例数据（-shuffle=on 下 CI 实证 elements differ，
-	// 2026-11-12）。
+	// This test asserts the full set of emails for a domain; a shared cache=shared DB gets polluted by
+	// @example.com rows left by other tests (setupTestDB does not clear tables). Use a per-test isolated in-memory DB so
+	// assertions see only this test's data (CI observed "elements differ" with -shuffle=on on
+	// 2026-11-12).
 	db, err := gorm.Open(sqlite.Open(fmt.Sprintf(
 		"file:findemails_%s_%d.db?mode=memory&cache=shared", t.Name(), time.Now().UnixNano())),
 		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})

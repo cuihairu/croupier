@@ -4,19 +4,19 @@ import "time"
 
 // SDKVersionHighwatermark records the highest SDK version ever observed per
 // (game_id, env, sdk_language) — the sliding version floor evaluated at
-// function registration time. 注册链见到更高版本的 SDK 后抬升高水位；
-// 后续注册低于高水位 2 个 minor 或 1 个 major 的 SDK 会被拒绝函数注册
-// （internal/platform/registry/sdkversion）。
+// function registration time. The registration chain raises the high watermark when it sees a higher SDK version;
+// later registrations with an SDK 2 minor or 1 major below the high watermark are rejected for function registration
+// (internal/platform/registry/sdkversion).
 //
-// 硬删模型（无 DeletedAt）：高水位是单调观测值不是业务实体，软删残留行
-// 会占住物理唯一索引导致同 key 重建失败（0024 同族教训）。
+// Hard-delete model (no DeletedAt): a high watermark is a monotonic observation, not a business entity; leftover soft-deleted rows
+// would occupy the physical unique index and cause same-key recreation to fail (lesson from the 0024 family).
 type SDKVersionHighwatermark struct {
 	ID          uint64 `gorm:"primaryKey"`
 	GameID      string `gorm:"size:64;uniqueIndex:idx_sdk_hwm_game_env_lang"`
 	Env         string `gorm:"size:64;uniqueIndex:idx_sdk_hwm_game_env_lang"`
 	SdkLanguage string `gorm:"size:32;uniqueIndex:idx_sdk_hwm_game_env_lang"`
-	// SdkVersion 是见过的最高可解析版本（semver 数字前缀）。不可解析的
-	// 自报版本（"unknown"）不参与抬升。
+	// SdkVersion is the highest parseable version observed (semver numeric prefix). An unparseable
+	// self-reported version ("unknown") does not participate in raising it.
 	SdkVersion string `gorm:"size:32"`
 	UpdatedAt  time.Time
 }

@@ -47,9 +47,9 @@ func AutoMigrate(db *gorm.DB) error {
 				return err
 			}
 		}
-		// 循环每轮要么 return 要么置 lastErr 后 continue，循环耗尽必然
-		// lastErr 非 nil，此处直接返回——不存在「耗尽后 lastErr 为 nil
-		// 再走一轮兜底重试」的路径（旧兜底代码不可达，已删除）。
+		// Each iteration either returns or sets lastErr then continues, so exhaustion leaves
+		// lastErr non-nil; return directly -- no "exhausted with nil lastErr then fallback
+		// retry" path exists (old unreachable fallback code removed).
 		if lastErr != nil {
 			return lastErr
 		}
@@ -242,8 +242,8 @@ func migrateModels(db *gorm.DB, models []interface{}) error {
 				return err
 			}
 		}
-		// 循环耗尽必然 lastErr 非 nil（每轮 continue 前必赋值）——
-		// 直接返回，不再有兜底重试（同 AutoMigrate 主入口同款设计债清理）。
+		// Loop exhaustion necessarily leaves lastErr non-nil (set before every continue) --
+		// return directly, no fallback retry (same design-debt cleanup as AutoMigrate main entry).
 		return lastErr
 	}
 	return db.AutoMigrate(models...)
@@ -391,8 +391,8 @@ func renameLegacyTables(db *gorm.DB) error {
 		{oldName: "admin_role_records", newName: "admin_roles"},
 		{oldName: "role_perm_records", newName: "role_permissions"},
 	} {
-		// 上表五条字面量重命名条目的 old/new 名称静态互异，
-		// entry.oldName == entry.newName 恒假，该自检 continue 分支为死代码已删。
+		// The old/new names of the five literal rename entries above are statically distinct,
+		// so entry.oldName == entry.newName is always false; that dead self-check continue branch was removed.
 		if migrator.HasTable(entry.oldName) && !migrator.HasTable(entry.newName) {
 			if err := migrator.RenameTable(entry.oldName, entry.newName); err != nil {
 				return fmt.Errorf("rename table %s -> %s: %w", entry.oldName, entry.newName, err)

@@ -26,7 +26,7 @@ type PageSpec struct {
 	TitleJSON     string         `gorm:"type:text" json:"-"`
 	CategoryKey   string         `gorm:"size:64;index" json:"categoryKey"`
 	CategoryOrder int            `gorm:"default:0" json:"categoryOrder"`
-	// MenuID 关联 menu_items.id（同 game 库）；nil 表示未挂到任何菜单。
+	// MenuID references menu_items.id (same game database); nil means not attached to any menu.
 	MenuID              *uint  `gorm:"index" json:"menuId,omitempty"`
 	Order               int    `gorm:"default:0" json:"order"`
 	Icon                string `gorm:"size:64" json:"icon,omitempty"`
@@ -54,8 +54,8 @@ func (p *PageSpec) GetTitle() map[string]string {
 }
 
 // SetTitle sets the title from LocalizedText.
-// map[string]string 的 json.Marshal 恒成功、无出错路径；error 返回值仅为
-// 保持既有调用方签名兼容而保留，恒返回 nil。
+// json.Marshal of map[string]string always succeeds and has no error path; the error return
+// exists only to preserve the existing caller signature and always returns nil.
 func (p *PageSpec) SetTitle(title map[string]string) error {
 	b, _ := json.Marshal(title)
 	p.TitleJSON = string(b)
@@ -197,10 +197,10 @@ func (m *PageSpecModel) UpdateMenuID(ctx context.Context, gameID, env, pageKey s
 		Update("menu_id", menuID).Error
 }
 
-// UpdatePublishedPointer 只推进发布指针列（status/published_active/
-// published_version/updated_at），不触碰 spec_json、draft_revision 或标题：
-// 系统愈合的独立修订发布后，页面列表/版本视图仍须与当前发布快照一致，
-// 而人工未发布草稿必须原样保留。
+// UpdatePublishedPointer only advances the publication pointer columns (status/published_active/
+// published_version/updated_at), leaving spec_json, draft_revision, and title untouched:
+// after a self-healing independent revision publish, page list/version views must still match
+// the current published snapshot, while manual unpublished drafts must be preserved as-is.
 func (m *PageSpecModel) UpdatePublishedPointer(ctx context.Context, gameID, env, pageKey string, publishedVersion int, at time.Time) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&PageSpec{}).

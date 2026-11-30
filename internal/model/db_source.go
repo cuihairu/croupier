@@ -21,9 +21,9 @@ type DBSource struct {
 	DSN    string `gorm:"size:512"`
 	GameID string `gorm:"size:64;index:idx_db_source_scope,priority:1"`
 	Env    string `gorm:"size:64;index:idx_db_source_scope,priority:2"`
-	// OwnerAgentID 归属 agent（R4 编号迁移 0045）：DB 源的周期探测下放给归属
-	// agent 执行（M3 下放必须能把 DB 源指到具体 agent）。空 = 未归属——
-	// server 侧诊断端点兜底现状，不因未归属而停止监控。
+	// OwnerAgentID is the owning agent (R4 numbered migration 0045): periodic probing of a DB source is
+	// delegated to the owning agent (M3 delegation must point a DB source at a specific agent). Empty = unassigned --
+	// the server-side diagnostic endpoint falls back to the current behavior; monitoring continues regardless.
 	OwnerAgentID string `gorm:"size:64"`
 	Enabled      bool   `gorm:"default:true"`
 	Sort         int    `gorm:"default:0"`
@@ -120,9 +120,9 @@ func (m *DBSourceModel) List(ctx context.Context) ([]DBSource, error) {
 	return items, err
 }
 
-// ListByOwner returns the enabled sources assigned to one agent (R4: 周期
-// 探测按归属下发给该 agent 执行)。按 id 升序稳定排序——派生目标集与内容
-// hash 都依赖稳定顺序。
+// ListByOwner returns the enabled sources assigned to one agent (R4: periodic
+// probing is dispatched to that agent by ownership). Stable ascending id order --
+// both the derived target set and the content hash depend on a stable order.
 func (m *DBSourceModel) ListByOwner(ctx context.Context, ownerAgentID string) ([]DBSource, error) {
 	var items []DBSource
 	err := m.db.WithContext(ctx).
@@ -143,8 +143,8 @@ func (m *DBSourceModel) ListByOwnerAndScope(ctx context.Context, ownerAgentID, g
 }
 
 // FindByScope returns the first enabled source registered for one explicit
-// game environment (OPS-008 备份目标解析：一个游戏环境对应一个注册数据源，
-// 取首个启用的；无则返回 gorm.ErrRecordNotFound)。
+// game environment (OPS-008 backup target resolution: one game environment maps to one registered data source,
+// the first enabled one is used; if none, gorm.ErrRecordNotFound is returned).
 func (m *DBSourceModel) FindByScope(ctx context.Context, gameID, env string) (*DBSource, error) {
 	var src DBSource
 	err := m.db.WithContext(ctx).

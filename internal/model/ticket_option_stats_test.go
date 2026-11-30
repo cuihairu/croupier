@@ -1,12 +1,12 @@
 package model
 
-// #21 服务端下拉聚合的模型层补测（覆盖率巡检：ticket_model.go 79.2% 为
-// internal/ 全树最低文件，缺口集中在 ListCategories/ListAssignees/
-// listOptionStats——落地时只有前端消费测试）。
+// #21 Model-layer coverage tests for server-side dropdown aggregation (coverage audit: ticket_model.go 79.2% is
+// the lowest file in the internal/ tree, with gaps in ListCategories/ListAssignees/
+// listOptionStats - only frontend consumption tests existed).
 //
-// 口径：distinct 非空值 + COUNT 降？不——listOptionStats 按 name ASC 排序、
-// 空串排除、(game_id, env) 可选过滤。测试用唯一命名前缀 + 独立 scope，
-// 与同包共享内存库（cache=shared）里其他用例的数据互不干扰。
+// Semantics: distinct non-empty values + COUNT descending? No - listOptionStats sorts by name ASC,
+// excludes empty strings, and supports optional (game_id, env) filtering. Tests use unique name prefixes and dedicated scopes,
+// so they do not interfere with other cases sharing the in-memory database (cache=shared) in this package.
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func createOptionTicket(t *testing.T, m *TicketModel, category, assignee, gameID
 	}))
 }
 
-// distinct 非空聚合 + 计数 + name ASC 排序；空串既不计入也不成行。
+// Distinct non-empty aggregation + count + name ASC sorting; empty strings are neither counted nor emitted.
 func TestTicketModel_ListOptionStats_AggregatesDistinctSorted(t *testing.T) {
 	db := setupTicketTestDB(t)
 	m := NewTicketModel(db)
@@ -44,7 +44,7 @@ func TestTicketModel_ListOptionStats_AggregatesDistinctSorted(t *testing.T) {
 	createOptionTicket(t, m, "cova-alpha", "cova-op-a", "covgame", "covenv")
 	createOptionTicket(t, m, "cova-alpha", "cova-op-a", "covgame", "covenv")
 	createOptionTicket(t, m, "cova-beta", "cova-op-b", "covgame", "covenv")
-	createOptionTicket(t, m, "", "cova-op-a", "covgame", "covenv") // 空 category 不得成行
+	createOptionTicket(t, m, "", "cova-op-a", "covgame", "covenv") // empty category must not produce a row
 
 	cats, err := m.ListCategories(ctx, "covgame", "covenv")
 	require.NoError(t, err)
@@ -59,8 +59,8 @@ func TestTicketModel_ListOptionStats_AggregatesDistinctSorted(t *testing.T) {
 	assert.Equal(t, TicketOptionStat{Name: "cova-op-b", Count: 1}, assignees[1])
 }
 
-// (game_id, env) 过滤分支：双带/单带/不带三种口径各自成立。
-// 用独立 scope（covgame2 族）——同包测试共享内存库，避免跨用例数据串台。
+// (game_id, env) filter branches: both values, game only, and neither each work as expected.
+// Use dedicated scopes (the covgame2 family) - tests in this package share an in-memory database; avoid cross-case data bleed.
 func TestTicketModel_ListOptionStats_ScopeFiltering(t *testing.T) {
 	db := setupTicketTestDB(t)
 	m := NewTicketModel(db)
@@ -88,7 +88,7 @@ func TestTicketModel_ListOptionStats_ScopeFiltering(t *testing.T) {
 	assert.Equal(t, 1, names["cova-scope-c"], "无 scope 时全量聚合")
 }
 
-// 表不存在（迁移未跑）：返回错误而非 panic。
+// Missing table (migration not run): return an error rather than panic.
 func TestTicketModel_ListOptionStats_TableMissingErrors(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/ticket-bare.db"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),

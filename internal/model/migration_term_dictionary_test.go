@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// setupLegacyTermDB 建一张带旧双列（display_zh/display_en）的 term_dictionary，
-// 模拟未迁移的存量库。
+// setupLegacyTermDB creates a term_dictionary with the legacy two columns (display_zh/display_en),
+// simulating an unmigrated existing database.
 func setupLegacyTermDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -40,13 +40,13 @@ func setupLegacyTermDB(t *testing.T) *gorm.DB {
 func TestMigrateTermDictionaryDisplay_BackfillAndDrop(t *testing.T) {
 	db := setupLegacyTermDB(t)
 
-	// AutoMigrate 补出 display 列（模型已无旧字段，旧列保留待清理）。
+	// AutoMigrate adds the display column (the model no longer has the old fields; old columns remain for cleanup).
 	require.NoError(t, migrateModels(db, []interface{}{&TermDictionary{}}))
 	require.True(t, db.Migrator().HasTable("term_dictionary"))
 
 	require.NoError(t, MigrateTermDictionaryDisplay(db))
 
-	// 数据按 BCP47 回填。
+	// Data is backfilled by BCP47.
 	items, err := NewTermDictionaryModel(db).List(t.Context(), "")
 	require.NoError(t, err)
 	byAlias := map[string]TermDictionary{}
@@ -56,13 +56,13 @@ func TestMigrateTermDictionaryDisplay_BackfillAndDrop(t *testing.T) {
 	assert.Equal(t, map[string]string{"zh-CN": "玩家", "en-US": "Player"}, byAlias["player"].Display)
 	assert.Equal(t, map[string]string{"zh-CN": "公会"}, byAlias["guild"].Display)
 	assert.Equal(t, map[string]string{"en-US": "Add"}, byAlias["add"].Display)
-	// 双空 → 空 display（保留行，仅无显示文本）。
+	// Both empty -> empty display (row is kept, just no display text).
 	assert.Empty(t, byAlias["query"].Display)
 
-	// 旧列删除：MySQL/PG 生效；glebarez/sqlite 的 DropColumn 是静默 no-op，
-	// 残留列无害（模型不再映射），这里仅容忍不强制断言。
+	// Old column drop: effective on MySQL/PG; glebarez/sqlite DropColumn is a silent no-op,
+	// leftover columns are harmless (no longer mapped by the model), so this is only tolerated and not asserted.
 
-	// 幂等：再次执行无副作用。
+	// Idempotent: running again has no side effects.
 	require.NoError(t, MigrateTermDictionaryDisplay(db))
 }
 
@@ -75,7 +75,7 @@ func TestMigrateTermDictionaryDisplay_NoLegacyColumns(t *testing.T) {
 		Display: map[string]string{"zh-CN": "玩家"},
 	}).Error)
 
-	// 无旧列：直接成功且不动数据。
+	// No legacy columns: succeeds directly and leaves data untouched.
 	require.NoError(t, MigrateTermDictionaryDisplay(db))
 	items, err := NewTermDictionaryModel(db).List(t.Context(), "")
 	require.NoError(t, err)
@@ -94,9 +94,9 @@ func TestNormalizeTermDisplay(t *testing.T) {
 	assert.Nil(t, NormalizeTermDisplay(map[string]string{}))
 	assert.Nil(t, NormalizeTermDisplay(map[string]string{"zh-CN": "  "}))
 
-	// "bad" 是合法的单段 BCP47 主语言标签，保留；仅空 key/空值被丢弃。
-	// 注意 "zh" 与 "zh-CN " 归一后同键——map 迭代顺序随机、后者覆盖前者
-	// 不确定，因此同键冲突单独验证，主断言不包含重复键。
+	// "bad" is a valid single-part BCP47 primary language tag, kept; only empty key/value are dropped.
+	// Note "zh" and "zh-CN " normalize to the same key - map iteration order is random and which one
+	// wins is nondeterministic, so same-key conflicts are verified separately and the main assertion has no duplicate keys.
 	got := NormalizeTermDisplay(map[string]string{
 		"zh":    "玩家",
 		"en":    "Player",
@@ -139,7 +139,7 @@ func TestTermDictionaryUpsert_DisplayRoundTrip(t *testing.T) {
 	require.NoError(t, migrateModels(db, []interface{}{&TermDictionary{}}))
 	m := NewTermDictionaryModel(db)
 
-	// Create：宽松 key 归一后入库。
+	// Create: loose keys are normalized before storage.
 	require.NoError(t, m.Upsert(t.Context(), &TermDictionary{
 		Domain: "resource", TermKey: "player", Alias: "player",
 		Display: map[string]string{"zh": "玩家", "en": "Player"},
@@ -149,7 +149,7 @@ func TestTermDictionaryUpsert_DisplayRoundTrip(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, map[string]string{"zh-CN": "玩家", "en-US": "Player"}, items[0].Display)
 
-	// Update：覆盖写入。
+	// Update: overwrite write.
 	require.NoError(t, m.Upsert(t.Context(), &TermDictionary{
 		Domain: "resource", TermKey: "player", Alias: "player",
 		Display: map[string]string{"ja-JP": "プレイヤー"},
@@ -159,7 +159,7 @@ func TestTermDictionaryUpsert_DisplayRoundTrip(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, map[string]string{"ja-JP": "プレイヤー"}, items[0].Display)
 
-	// 清空 display。
+	// Clear display.
 	require.NoError(t, m.Upsert(t.Context(), &TermDictionary{
 		Domain: "resource", TermKey: "player", Alias: "player",
 	}))

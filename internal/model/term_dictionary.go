@@ -10,10 +10,10 @@ import (
 
 // TermDictionary stores normalized game terminology entries used for aliasing and display hints.
 //
-// Display 是本地化显示文本的权威存储（JSON 列，key 必须是 BCP47 locale
-// 如 "zh-CN"/"en-US"，对齐 spec.LocalizedText 契约）。旧双列
-// display_zh/display_en 仅在迁移期存在：MigrateTermDictionaryDisplay 会
-// 把旧值回填进 Display 并删除旧列，之后一切读写都走 Display。
+// Display is the authoritative store for localized display text (JSON column, keys must be BCP47 locales
+// such as "zh-CN"/"en-US", aligned with the spec.LocalizedText contract). The legacy two columns
+// display_zh/display_en exist only during migration: MigrateTermDictionaryDisplay backfills old values
+// into Display and drops the old columns; afterwards all reads and writes go through Display.
 type TermDictionary struct {
 	ID        uint              `gorm:"primaryKey"`
 	Domain    string            `gorm:"size:32;not null;index:idx_term_domain_key,priority:1;uniqueIndex:uidx_term_domain_alias,priority:1"`
@@ -30,9 +30,9 @@ func (TermDictionary) TableName() string {
 	return "term_dictionary"
 }
 
-// NormalizeTermDisplay 规整本地化显示文本：
-//   - key 归一为 BCP47 标准形式（zh/zh_cn → zh-CN，en → en-US）
-//   - 丢弃空值与非法 key，输出稳定有序
+// NormalizeTermDisplay normalizes localized display text:
+//   - keys normalized to canonical BCP47 form (zh/zh_cn -> zh-CN, en -> en-US)
+//   - empty values and invalid keys are dropped; output is stable and ordered
 func NormalizeTermDisplay(in map[string]string) map[string]string {
 	if len(in) == 0 {
 		return nil
@@ -52,8 +52,8 @@ func NormalizeTermDisplay(in map[string]string) map[string]string {
 	return out
 }
 
-// marshalTermDisplay 序列化为 JSON 列值；nil/空 map 返回 nil。
-// map[string]string 的 json.Marshal 恒成功，原 error 返回值无任何出错路径，签名已收紧。
+// marshalTermDisplay serializes into a JSON column value; nil/empty map returns nil.
+// json.Marshal on map[string]string always succeeds, the original error return had no failure path, so the signature was tightened.
 func marshalTermDisplay(m map[string]string) any {
 	if len(m) == 0 {
 		return nil
@@ -62,7 +62,7 @@ func marshalTermDisplay(m map[string]string) any {
 	return string(b)
 }
 
-// UnmarshalTermDisplayText 解析 JSON 列文本为 map；空串/解析失败返回 nil。
+// UnmarshalTermDisplayText parses JSON column text into a map; empty string/parse failure returns nil.
 func UnmarshalTermDisplayText(s string) map[string]string {
 	if s == "" {
 		return nil
@@ -74,8 +74,8 @@ func UnmarshalTermDisplayText(s string) map[string]string {
 	return m
 }
 
-// NormalizeLocaleKey 把宽松的 locale 写法归一为 BCP47；
-// 无法识别时返回空串（调用方应丢弃该 key）。
+// NormalizeLocaleKey normalizes loose locale spellings to BCP47;
+// returns an empty string when unrecognized (caller should drop that key).
 func NormalizeLocaleKey(k string) string {
 	k = strings.TrimSpace(strings.ReplaceAll(k, "_", "-"))
 	if k == "" {
@@ -97,7 +97,7 @@ func NormalizeLocaleKey(k string) string {
 	case "en":
 		return "en-US"
 	default:
-		// 其余语言：language-REGION 形式规范大小写。
+		// Other languages: canonical case for the language-REGION form.
 		lang := strings.ToLower(parts[0])
 		if len(parts) > 1 {
 			return lang + "-" + strings.ToUpper(parts[len(parts)-1])

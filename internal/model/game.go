@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Game 游戏结构体
+// Game is the game struct
 type Game struct {
 	gorm.Model
 	// GameID is the stable business identifier used for cross-game routing
@@ -22,14 +22,14 @@ type Game struct {
 	Status      string `gorm:"size:32;default:'dev';index" json:"status"` // dev, test, running, online, offline, maintenance
 	GameType    string `gorm:"size:64;index" json:"gameType"`
 	GenreCode   string `gorm:"size:64;index" json:"genreCode"`
-	Config      string `gorm:"type:text" json:"config"` // 游戏配置 JSON
+	Config      string `gorm:"type:text" json:"config"` // game config JSON
 	Color       string `gorm:"size:32" json:"color"`
 	// Envs is kept for backward-compatible UI metadata. The authoritative
 	// per-env routing data (including database_name) lives in GameEnvBinding.
 	Envs JSON `gorm:"type:json" json:"envs"`
 }
 
-// TableName 实现 GORM 的表名接口
+// TableName implements the GORM table name interface
 func (Game) TableName() string {
 	return "games"
 }
@@ -71,14 +71,14 @@ func deriveGameIDFromName(name string) string {
 	return result
 }
 
-// GameEnv 游戏环境项
+// GameEnv is a game environment item
 type GameEnv struct {
 	Env         string `json:"env"`
 	Description string `json:"description,omitempty"`
 	Color       string `json:"color,omitempty"`
 }
 
-// GetEnvs 获取游戏环境列表
+// GetEnvs returns the game environment list
 func (g *Game) GetEnvs() ([]GameEnv, error) {
 	var envs []GameEnv
 	if len(g.Envs) == 0 {
@@ -88,16 +88,16 @@ func (g *Game) GetEnvs() ([]GameEnv, error) {
 	return envs, err
 }
 
-// SetEnvs 设置游戏环境列表。
-// []GameEnv 为纯 string 字段结构体，json.Marshal 恒成功、无出错路径；
-// error 返回值仅为保持既有调用方（api/svc/cmd 五处）签名兼容而保留，恒返回 nil。
+// SetEnvs sets the game environment list.
+// []GameEnv is a struct with only string fields, so json.Marshal always succeeds and has no error path;
+// the error return is kept only for signature compatibility with existing callers (five sites in api/svc/cmd) and is always nil.
 func (g *Game) SetEnvs(envs []GameEnv) error {
 	data, _ := json.Marshal(envs)
 	g.Envs = data
 	return nil
 }
 
-// GetConfig 获取游戏配置
+// GetConfig returns the game config
 func (g *Game) GetConfig(dest interface{}) error {
 	if g.Config == "" {
 		return nil
@@ -105,7 +105,7 @@ func (g *Game) GetConfig(dest interface{}) error {
 	return json.Unmarshal([]byte(g.Config), dest)
 }
 
-// SetConfig 设置游戏配置
+// SetConfig sets the game config
 func (g *Game) SetConfig(config interface{}) error {
 	data, err := json.Marshal(config)
 	if err != nil {

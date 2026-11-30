@@ -12,10 +12,10 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// 软删除 + 物理唯一索引回归（0026 同族）：roles.name 与 admins.username 的
-// 唯一索引是物理索引，删除路径改硬删（Unscoped）后，同名重建必须成功且不
-// 留残留行。软删行占着索引位会让重建 INSERT 直接 duplicate-key 500
-//（T-M9 菜单 E2E 实证：删除角色后重建报 UNIQUE constraint failed: roles.name）。
+// Soft-delete + physical unique index regression (0026 family): the unique indexes on roles.name and admins.username
+// are physical; after the delete path switched to hard delete (Unscoped), recreating the same name must succeed and leave no
+// residual rows. A soft-deleted row holding the index slot makes the recreate INSERT fail with duplicate-key 500
+//(T-M9 menu E2E evidence: recreating a deleted role reported UNIQUE constraint failed: roles.name).
 
 var roleAdminHardDeleteSeq int
 
@@ -31,7 +31,7 @@ func setupRoleAdminHardDeleteDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// TestRoleDeleteThenRecreateSameName 角色删除后同名重建必须不撞唯一索引。
+// TestRoleDeleteThenRecreateSameName recreating a role with the same name after deletion must not hit the unique index.
 func TestRoleDeleteThenRecreateSameName(t *testing.T) {
 	db := setupRoleAdminHardDeleteDB(t)
 	m := NewRoleModel(db)
@@ -49,7 +49,7 @@ func TestRoleDeleteThenRecreateSameName(t *testing.T) {
 	assert.Equal(t, int64(1), rawCount, "soft-deleted residue must not linger")
 }
 
-// TestAdminDeleteThenRecreateSameUsername 用户删除后同名重建必须不撞唯一索引。
+// TestAdminDeleteThenRecreateSameUsername recreating an admin with the same username after deletion must not hit the unique index.
 func TestAdminDeleteThenRecreateSameUsername(t *testing.T) {
 	db := setupRoleAdminHardDeleteDB(t)
 	m := NewAdminModel(db)

@@ -132,7 +132,7 @@ func TestAlertModel_List(t *testing.T) {
 }
 
 func TestAlertModel_ListScopeFilter(t *testing.T) {
-	// 独立文件库：setupAlertTestDB 用 cache=shared，数据跨用例泄漏。
+	// Dedicated file DB: setupAlertTestDB uses cache=shared, so data leaks across cases.
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "alert_scope_test.db")), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
@@ -141,24 +141,24 @@ func TestAlertModel_ListScopeFilter(t *testing.T) {
 	model := NewAlertModel(db)
 	ctx := context.Background()
 
-	// 4862：scope 过滤——非空 scope 命中当前 scope 告警 + 平台级（空 game_id/env）告警；
-	// 空 scope 不过滤（全局视野）。
+	// 4862: scope filtering - a non-empty scope matches alerts in the current scope plus platform-level (empty game_id/env) alerts;
+	// an empty scope does not filter (global view).
 	alerts := []*Alert{
 		{AlertID: "scope-a-1", Type: "system", Level: "error", Message: "game A", Source: "test", Status: "active", GameID: "game_a", Env: "prod"},
 		{AlertID: "scope-b-1", Type: "system", Level: "error", Message: "game B", Source: "test", Status: "active", GameID: "game_b", Env: "prod"},
-		{AlertID: "scope-p1", Type: "system", Level: "info", Message: "platform", Source: "test", Status: "active"}, // 平台级
+		{AlertID: "scope-p1", Type: "system", Level: "info", Message: "platform", Source: "test", Status: "active"}, // platform-level
 	}
 	for _, a := range alerts {
 		require.NoError(t, model.Create(ctx, a))
 	}
 
-	// 无 scope（空）= 全局视野：命中全部
+	// No scope (empty) = global view: matches everything
 	items, total, err := model.List(ctx, ListAlertsOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), total)
 	assert.Len(t, items, 3)
 
-	// scope=game_a/prod：命中 game_a 告警 + 平台级告警，不含 game_b
+	// scope=game_a/prod: matches game_a alerts plus platform-level alerts, not game_b
 	items, total, err = model.List(ctx, ListAlertsOptions{ScopeGameID: "game_a", ScopeEnv: "prod"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), total)
@@ -166,19 +166,19 @@ func TestAlertModel_ListScopeFilter(t *testing.T) {
 		assert.NotEqual(t, "scope-b-1", a.AlertID, "scope 过滤不应泄漏其他 game 告警")
 	}
 
-	// scope=game_c/stage：仅命中平台级告警
+	// scope=game_c/stage: matches platform-level alerts only
 	items, total, err = model.List(ctx, ListAlertsOptions{ScopeGameID: "game_c", ScopeEnv: "stage"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), total)
 	assert.Equal(t, "scope-p1", items[0].AlertID)
 
-	// scope 仅 gameID（env 空）：不过滤，全局视野（与 GameScopeFromContext 语义一致，
-	// 实际调用方总是同时设置 game_id/env）
+	// scope with gameID only (env empty): no filtering, global view (same semantics as GameScopeFromContext,
+	// actual callers always set game_id/env together)
 	items, total, err = model.List(ctx, ListAlertsOptions{ScopeGameID: "game_a"})
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), total)
 
-	// scope 与 ExcludeSources 正交：排除 source=test 后仅平台级（source=test 的 game_a 被排除）
+	// scope is orthogonal to ExcludeSources: excluding source=test leaves only platform-level alerts (game_a with source=test is excluded)
 	items, total, err = model.List(ctx, ListAlertsOptions{
 		ScopeGameID:    "game_a",
 		ScopeEnv:       "prod",

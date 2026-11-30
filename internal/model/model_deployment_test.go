@@ -11,7 +11,7 @@ import (
 
 // Split from model_test.go; test bodies moved verbatim.
 
-// TestDeploymentModelCRUD 覆盖 OPS-004 部署包/发版单模型 CRUD 与表名。
+// TestDeploymentModelCRUD covers OPS-004 deploy package/deployment model CRUD and table names.
 func TestDeploymentModelCRUD(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(modelTestDBName()), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -36,9 +36,9 @@ func TestDeploymentModelCRUD(t *testing.T) {
 	require.Equal(t, "deployments", Deployment{}.TableName())
 }
 
-// CompareAndSwapState：draft→deploying 原子 CAS。并发/二次调用第二次必须失败。
+// CompareAndSwapState: draft->deploying atomic CAS. On concurrent/second calls, the second must fail.
 
-// CompareAndSwapState：draft→deploying 原子 CAS。并发/二次调用第二次必须失败。
+// CompareAndSwapState: draft->deploying atomic CAS. On concurrent/second calls, the second must fail.
 func TestDeploymentModelCompareAndSwapState(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(modelTestDBName()), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -53,15 +53,15 @@ func TestDeploymentModelCompareAndSwapState(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.Equal(t, DeploymentStateDeploying, row.State)
-	// CAS 成功后 updated_at 必须持久化（此前仅 Update("state", to) 不动时间戳）。
+	// After a successful CAS, updated_at must persist (previously Update("state", to) left the timestamp untouched).
 	require.False(t, row.UpdatedAt.IsZero(), "CAS 必须写 updated_at")
 	require.True(t, row.UpdatedAt.After(dep.CreatedAt), "CAS updated_at 应晚于创建时间")
-	// 回读确认落库。
+	// Read back to confirm persistence.
 	persisted, err := m.FindByID(context.Background(), "dep-cas")
 	require.NoError(t, err)
 	require.Equal(t, row.UpdatedAt.Unix(), persisted.UpdatedAt.Unix(), "updated_at 必须随 CAS 持久化")
 
-	// 第二次（状态已 deploying）必须 CAS 失败。
+	// The second call (state already deploying) must fail the CAS.
 	ok2, _, err := m.CompareAndSwapState(context.Background(), "dep-cas", DeploymentStateDraft, DeploymentStateDeploying)
 	require.NoError(t, err)
 	require.False(t, ok2)

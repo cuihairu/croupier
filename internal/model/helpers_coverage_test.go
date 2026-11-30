@@ -7,13 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 覆盖散落的 0% 辅助函数（ValidateBugLinks/MaskedDSN/ValidateDBSource/
-// NormalizeChannel/RandomSeedHex/BucketHit/WritableConfigSourceType 等）。
+// Cover scattered 0% helper functions (ValidateBugLinks/MaskedDSN/ValidateDBSource/
+// NormalizeChannel/RandomSeedHex/BucketHit/WritableConfigSourceType, etc.).
 
 func TestValidateDBSource(t *testing.T) {
-	// 合法
+	// valid
 	require.NoError(t, ValidateDBSource(&DBSource{Name: "x", Driver: "postgres", Kind: "self", DSN: "postgres://user@host/db", GameID: "demo", Env: "prod"}))
-	// 缺字段
+	// missing fields
 	assert.Error(t, ValidateDBSource(&DBSource{}))
 	assert.Error(t, ValidateDBSource(&DBSource{Name: "x", Driver: "bogus", Kind: "self", DSN: "user@host", GameID: "g", Env: "e"}))
 	assert.Error(t, ValidateDBSource(&DBSource{Name: "x", Driver: "postgres", Kind: "bogus", DSN: "user@host", GameID: "g", Env: "e"}))
@@ -24,7 +24,7 @@ func TestMaskedDSN(t *testing.T) {
 	masked := dsn.MaskedDSN()
 	assert.NotContains(t, masked, "secret", "密码必须被掩码")
 
-	// 无 @ 符号的 DSN → 全掩码
+	// DSN without @ -> fully masked
 	dsn2 := &DBSource{DSN: "host=/var/run/postgresql db=app"}
 	assert.NotEmpty(t, dsn2.MaskedDSN())
 }
@@ -35,8 +35,8 @@ func TestNormalizeChannel(t *testing.T) {
 	assert.Equal(t, "official", NormalizeChannel(" Official "))
 }
 
-// 设计债回归：RandomSeedHex 的 crypto/rand.Read 回退分支在 Go≥1.24
-// 不可达已删除——返回值必须恒为 16 位 hex（8 字节），且两次调用不同。
+// Design-debt regression: RandomSeedHex's crypto/rand.Read fallback branch is
+// unreachable in Go>=1.24 and was removed - the result must always be 16 hex chars (8 bytes), and two calls must differ.
 func TestRandomSeedHex(t *testing.T) {
 	s1 := RandomSeedHex()
 	s2 := RandomSeedHex()
@@ -49,11 +49,11 @@ func TestRandomSeedHex(t *testing.T) {
 func TestBucketHit(t *testing.T) {
 	rel := &GameRelease{GraySeed: "seed", GrayPercent: 100}
 	rel0 := &GameRelease{GraySeed: "seed", GrayPercent: 0}
-	// 100% 必中
+	// 100% always hits
 	assert.True(t, rel.BucketHit("any-device"))
-	// 0% 必不中
+	// 0% never hits
 	assert.False(t, rel0.BucketHit("any-device"))
-	// 同 seed+device 确定性
+	// deterministic for the same seed+device
 	rel50 := &GameRelease{GraySeed: "seed", GrayPercent: 50}
 	r1 := rel50.BucketHit("dev-1")
 	r2 := rel50.BucketHit("dev-1")

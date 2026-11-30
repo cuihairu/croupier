@@ -1,12 +1,12 @@
 package model
 
-// 覆盖率巡检 R50 翻案：bug_error_paths_test.go 头注释第 2/3 条曾把
-// ListTicketsByBug :374 / ListBugsByTicket :401 的 Scan 错误分支登记为
-// 「sqlite 无法模拟连接/列级错误」的防御性不可达——但同文件自己的
-// LinkBugTicket 用例（缺 bug_ticket_links 表触达 First 非 NotFound 错误）
-// 已证明 DDL 级故障同样走 error 分支：两方法的 JOIN 均引用
-// bug_ticket_links，缺表时 Scan 直接报 no such table。本文件以同一
-// newBugErrTestDB 形态收口这两翼（脏数据/迁移半途的库正会呈现这种形态）。
+// Coverage sweep R50 reversal: items 2/3 of the header comment in bug_error_paths_test.go had
+// registered the Scan error branches of ListTicketsByBug :374 / ListBugsByTicket :401 as
+// defensively unreachable ("sqlite cannot simulate connection/column-level errors") -- but that
+// file's own LinkBugTicket case (missing bug_ticket_links table reaching a non-NotFound First error)
+// proved DDL-level failures also take the error branch: both methods' JOINs reference
+// bug_ticket_links, so with the table missing Scan reports no such table. This file closes out
+// both wings using the same newBugErrTestDB shape (exactly what dirty or half-migrated databases look like).
 import (
 	"context"
 	"testing"
@@ -17,7 +17,7 @@ import (
 )
 
 func TestBugModel_ListTicketsByBug_ScanError(t *testing.T) {
-	db := newBugErrTestDB(t) // Bug+Ticket 建表，bug_ticket_links 缺失
+	db := newBugErrTestDB(t) // Bug+Ticket tables created, bug_ticket_links missing
 	ctx := context.Background()
 	m := NewBugModel(db)
 
@@ -31,7 +31,7 @@ func TestBugModel_ListTicketsByBug_ScanError(t *testing.T) {
 }
 
 func TestBugModel_ListBugsByTicket_ScanError(t *testing.T) {
-	db := newBugErrTestDB(t) // Bug+Ticket 建表，bug_ticket_links 缺失
+	db := newBugErrTestDB(t) // Bug+Ticket tables created, bug_ticket_links missing
 	ctx := context.Background()
 	m := NewBugModel(db)
 

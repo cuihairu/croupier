@@ -10,26 +10,26 @@ import (
 	"gorm.io/gorm"
 )
 
-// CicdIntegration 是一条外部 CI/CD 系统接入记录（OPEN-ISSUES #58：可插拔
-// provider 抽象）。Kind 决定对接协议（jenkins/gitlab-ci/github-actions/generic，
-// 枚举见 internal/cicd 包），连接凭据存 Token 列——API 读取侧掩码（tokenSet/
-// tokenMasked 口径同 notification.*），不回显明文。Provider 专属参数
-// （job 名、project id、workflow 文件、状态值映射等）放 Extra。
+// CicdIntegration is a record of an external CI/CD system integration (OPEN-ISSUES #58: pluggable
+// provider abstraction). Kind selects the integration protocol (jenkins/gitlab-ci/github-actions/generic,
+// enum in internal/cicd); the connection credential lives in Token - API read-side masking (tokenSet/
+// tokenMasked follows the notification.* convention) never echoes plaintext. Provider-specific settings
+// (job name, project id, workflow file, status value mapping, etc.) are stored in Extra.
 type CicdIntegration struct {
 	gorm.Model
 	GameID string `gorm:"size:64;index:idx_cicd_int_scope,priority:1"`
 	Env    string `gorm:"size:64;index:idx_cicd_int_scope,priority:2"`
 
-	// provider 类型（internal/cicd.Kinds 闭集）
+	// Provider type (closed set from internal/cicd.Kinds)
 	Kind string `gorm:"size:32;index"`
 	Name string `gorm:"size:128;uniqueIndex:uniq_cicd_int_name,priority:3"`
 
-	// 服务端点（base URL，如 https://ci.example.com）
+	// Service endpoint (base URL, e.g. https://ci.example.com)
 	Endpoint string `gorm:"size:512"`
-	// 接入凭据（API token / PAT / 自定义 header 值）。读侧掩码，不回显。
+	// Access credential (API token / PAT / custom header value). Masked on read, never echoed.
 	Token string `gorm:"size:512"`
-	// provider 专属配置（jenkins: job/crumbDisabled；gitlab-ci: project；
-	// github-actions: repo/workflow/branch；generic: triggerUrl/statusUrl/header*）
+	// Provider-specific settings (jenkins: job/crumbDisabled; gitlab-ci: project;
+	// github-actions: repo/workflow/branch; generic: triggerUrl/statusUrl/header*)
 	Extra datatypes.JSONMap `gorm:"type:json"`
 
 	Enabled   bool   `gorm:"default:true"`
@@ -38,13 +38,13 @@ type CicdIntegration struct {
 
 func (CicdIntegration) TableName() string { return "cicd_integrations" }
 
-// 合法的 provider 类型闭集（与 internal/cicd 注册表对齐；model 层独立持有
-// 以保持 model 不 import 内部业务包的分层方向）。
+// Closed set of valid provider types (aligned with the internal/cicd registry; held independently in
+// the model layer to preserve the layering direction where model does not import internal business packages).
 var cicdKinds = map[string]struct{}{
 	"jenkins": {}, "gitlab-ci": {}, "github-actions": {}, "generic": {},
 }
 
-// ValidateCicdIntegration 校验必填与形态。错误文案面向管理端表单透出。
+// ValidateCicdIntegration validates required fields and shape. Error messages surface in the admin form.
 func ValidateCicdIntegration(in *CicdIntegration) error {
 	in.Name = strings.TrimSpace(in.Name)
 	in.Endpoint = strings.TrimSpace(in.Endpoint)
@@ -90,7 +90,7 @@ func (m *CicdIntegrationModel) GetByID(ctx context.Context, id uint) (*CicdInteg
 	return &row, nil
 }
 
-// List 按可选 scope 过滤（空 game/env 不限），name 升序稳定输出。
+// List filters by optional scope (empty game/env means no restriction), stable output sorted by name ASC.
 func (m *CicdIntegrationModel) List(ctx context.Context, gameID, env string) ([]CicdIntegration, error) {
 	q := dbctx.Resolve(ctx, m.db).WithContext(ctx).Model(&CicdIntegration{})
 	if gameID = strings.TrimSpace(gameID); gameID != "" {
@@ -106,7 +106,7 @@ func (m *CicdIntegrationModel) List(ctx context.Context, gameID, env string) ([]
 	return rows, nil
 }
 
-// Update 覆写非零字段（Token 空串表示「保留原凭据」，由 service 层保证）。
+// Update overwrites non-zero fields (empty Token means "keep existing credential", guaranteed by service layer).
 func (m *CicdIntegrationModel) Update(ctx context.Context, in *CicdIntegration) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).Save(in).Error
 }
@@ -115,7 +115,7 @@ func (m *CicdIntegrationModel) Delete(ctx context.Context, id uint) error {
 	return dbctx.Resolve(ctx, m.db).WithContext(ctx).Delete(&CicdIntegration{}, id).Error
 }
 
-// CountByKind 返回各 provider 类型的接入数（设置页概览用）。
+// CountByKind returns the integration count per provider type (for the settings overview).
 func (m *CicdIntegrationModel) CountByKind(ctx context.Context) (map[string]int64, error) {
 	type row struct {
 		Kind  string
@@ -133,7 +133,7 @@ func (m *CicdIntegrationModel) CountByKind(ctx context.Context) (map[string]int6
 	return out, nil
 }
 
-// MaskToken 与 notification secret 同口径：非空凭据只回显尾 4 位。
+// MaskToken follows the notification secret convention: only the last 4 characters of a non-empty credential are echoed.
 func MaskToken(token string) string {
 	token = strings.TrimSpace(token)
 	if token == "" {

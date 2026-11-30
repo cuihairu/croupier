@@ -41,7 +41,7 @@ func TestFunctionContractRemovalPendingLifecycle(t *testing.T) {
 	seedRemovalContract(t, db, "mail.send")
 	seedRemovalContract(t, db, "mail.recv")
 
-	// 打标：仅目标函数受影响；重复打标刷新时间戳且幂等成功。
+	// Mark: only the target function is affected; re-marking refreshes the timestamp and succeeds idempotently.
 	marked, err := m.MarkRemovalPending(ctx, "demo-game", "development", "mail.send")
 	require.NoError(t, err)
 	assert.True(t, marked)
@@ -64,19 +64,19 @@ func TestFunctionContractRemovalPendingLifecycle(t *testing.T) {
 	require.NotNil(t, secondAt)
 	assert.True(t, secondAt.After(*firstAt), "重复摘除应刷新 pending 时间戳")
 
-	// 不存在的函数打标：无行受影响。
+	// Marking a nonexistent function: no rows affected.
 	marked, err = m.MarkRemovalPending(ctx, "demo-game", "development", "ghost")
 	require.NoError(t, err)
 	assert.False(t, marked)
 
-	// 清除：只清 pending 行，无 pending 时是 no-op。
+	// Clear: only pending rows are cleared; a no-op when nothing is pending.
 	require.NoError(t, m.ClearRemovalPending(ctx, "demo-game", "development", "mail.send"))
 	row, err := m.FindByScopeAndFunctionID(ctx, "demo-game", "development", "mail.send")
 	require.NoError(t, err)
 	assert.Nil(t, row.RemovalPendingAt, "清除后 pending 标记应为 NULL")
 	require.NoError(t, m.ClearRemovalPending(ctx, "demo-game", "development", "mail.send"))
 
-	// 候选列表：只含 pending 行；limit 截断最旧优先。
+	// Candidate list: pending rows only; limit truncates oldest-first.
 	marked, err = m.MarkRemovalPending(ctx, "demo-game", "development", "mail.send")
 	require.NoError(t, err)
 	assert.True(t, marked)
@@ -88,7 +88,7 @@ func TestFunctionContractRemovalPendingLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, none, "未到期的不应出现在候选列表")
 
-	// 批量上限（R7）：limit=0（不限量）全量返回，limit 按最旧优先截断。
+	// Batch limit (R7): limit=0 (unlimited) returns everything, otherwise truncate oldest-first.
 	seedRemovalContract(t, db, "mail.forward")
 	require.NoError(t, db.Model(&model.FunctionContract{}).
 		Where("function_id = ?", "mail.forward").
@@ -98,7 +98,7 @@ func TestFunctionContractRemovalPendingLifecycle(t *testing.T) {
 	require.Len(t, limited, 1)
 	assert.Equal(t, "mail.forward", limited[0].FunctionID, "先到期的先出队")
 
-	// 条件删除：原子认领只命中 pending 行，清除后删除落空。
+	// Conditional delete: atomic claim only hits pending rows; after clearing, deletion finds nothing.
 	deleted, err := m.DeleteIfRemovalPending(ctx, "demo-game", "development", "mail.recv")
 	require.NoError(t, err)
 	assert.False(t, deleted, "非 pending 行不应被条件删除命中")
@@ -110,10 +110,10 @@ func TestFunctionContractRemovalPendingLifecycle(t *testing.T) {
 	assert.False(t, deleted, "已删除行不可被二次认领")
 }
 
-// R4：打标/清标必须走 UpdateColumn（不触碰 updated_at）——computeDigest
-// 整行 json.Marshal 含 updated_at，gorm Update 的自动触碰会让宽限内首轮
-// 提案重建误判「契约已变化」，把 accepted 提案打回 pending（digest 幽灵
-// churn）。pending 标记本身 json:"-"，不进 digest 序列。
+// R4: marking/clearing must use UpdateColumn (without touching updated_at) - computeDigest
+// json.Marshals the whole row including updated_at, and gorm Update's automatic touch would make the first
+// proposal rebuild within the grace period misjudge "contract changed", pushing an accepted proposal back to pending (phantom digest
+// churn). The pending marker itself is json:"-" and is not part of the digest serialization.
 func TestFunctionContractRemovalPendingDoesNotTouchUpdatedAtOrDigest(t *testing.T) {
 	db := openContractRemovalTestDB(t)
 	ctx := context.Background()

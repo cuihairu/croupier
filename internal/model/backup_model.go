@@ -19,8 +19,8 @@ func NewBackupModel(db *gorm.DB) *BackupModel {
 	return &BackupModel{db: db}
 }
 
-// ListBackupsOptions controls list filtering. GameID/Env 非空时按 OPS-008
-// 归属列过滤（游戏域控制台只看本 scope 的备份；平台级清单不带 scope 全量）。
+// ListBackupsOptions controls list filtering. When GameID/Env are set, filter by ownership columns per OPS-008
+// (game-scope console sees only backups in its own scope; platform-level lists pass no scope and see everything).
 type ListBackupsOptions struct {
 	PaginationOptions
 	Type   string
@@ -81,9 +81,9 @@ func (m *BackupModel) DeleteByBackupID(ctx context.Context, backupID string) err
 	return m.db.WithContext(ctx).Where("backup_id = ?", trimmed).Delete(&Backup{}).Error
 }
 
-// FindActiveByIdempotencyKey 按幂等键取活跃备份（AUD-053）：pending/
-// succeeded 算活跃（重试复用）；failed 不算（失败后同键重试应创建新备份）。
-// 同键活跃行最多一条（幂等键唯一索引 + Create 侧冲突回落保证）。
+// FindActiveByIdempotencyKey fetches the active backup by idempotency key (AUD-053): pending/
+// succeeded count as active (retries reuse it); failed does not (a retry after failure should create a new backup).
+// At most one active row per key (guaranteed by the unique idempotency key index plus conflict fallback on Create).
 func (m *BackupModel) FindActiveByIdempotencyKey(ctx context.Context, key string) (*Backup, error) {
 	trimmed := strings.TrimSpace(key)
 	if trimmed == "" {
@@ -99,17 +99,17 @@ func (m *BackupModel) FindActiveByIdempotencyKey(ctx context.Context, key string
 	return &backup, nil
 }
 
-// ReleaseIdempotencyKey 把同键 failed 行的幂等键让位（AUD-053）：失败后
-// 同键重试要建新行，唯一索引不得挡路——先释放旧行的键再插入。只动 failed
-// 行；并发双释放无害（第二次是 no-op）。
+// ReleaseIdempotencyKey frees the idempotency key of failed rows with the same key (AUD-053): after a failure,
+// a retry with the same key must create a new row, so the unique index must not block it - release the old row's key before inserting.
+// Only failed rows are touched; concurrent double releases are harmless (the second one is a no-op).
 func (m *BackupModel) ReleaseIdempotencyKey(ctx context.Context, key string) error {
 	return m.db.WithContext(ctx).Model(&Backup{}).
 		Where("idempotency_key = ? AND status = ?", strings.TrimSpace(key), "failed").
 		Update("idempotency_key", nil).Error
 }
 
-// FindRecentDuplicateByNameType 找时间窗内同名同类型的活跃备份（AUD-053
-// 无客户端幂等键时的双击兜底：连续两次提交同名 full 备份只创建一次）。
+// FindRecentDuplicateByNameType finds an active backup with the same name and type within the time window (AUD-053
+// double-click fallback when the client has no idempotency key: two consecutive submissions of the same full backup create only one).
 func (m *BackupModel) FindRecentDuplicateByNameType(ctx context.Context, name, backupType string, window time.Duration) (*Backup, error) {
 	trimmed := strings.TrimSpace(name)
 	if trimmed == "" {

@@ -10,11 +10,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// AUD-019：ProvisionRunModel.Update 按业务键 run_id 更新既有记录。
+// AUD-019: ProvisionRunModel.Update updates existing records by the business key run_id.
 //
-// 传入行由 provision.Run 重新映射而来（见 svc.runToModel）——该运行体无数值
-// 主键字段，映射后 ID 恒为零；此前 Update 直接 Save(ID=0)，退化为再 INSERT
-// 并触发 run_id 唯一键冲突。此用例复刻生产形态：Create 后再用 ID=0 行写回。
+// The incoming row is remapped from provision.Run (see svc.runToModel): it has no numeric primary-key
+// field, so ID is always zero after mapping; previously Update called Save(ID=0), degrading into another
+// INSERT and triggering a run_id unique-key conflict. This case reproduces that production shape with an ID=0 write-back.
 func TestProvisionRunModel_UpdateByBusinessKey(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -29,7 +29,7 @@ func TestProvisionRunModel_UpdateByBusinessKey(t *testing.T) {
 	require.NoError(t, m.Create(ctx, created))
 	require.NotZero(t, created.ID)
 
-	// ticket 审批关联：重映射行（ID=0）写回 approval id。
+	// ticket approval association: remapped row (ID=0) writes back the approval id.
 	link := &ProvisionRun{
 		RunID: "prov-upd", Provider: "hetzner", Region: "eu-central", GameID: "demo", Env: "prod",
 		Policy: "ticket", Count: 2, State: "pending", ApprovalID: "ap-1", RequestedBy: "ops-lead",
@@ -45,7 +45,7 @@ func TestProvisionRunModel_UpdateByBusinessKey(t *testing.T) {
 	require.NoError(t, db.Model(&ProvisionRun{}).Where("run_id = ?", "prov-upd").Count(&count).Error)
 	require.EqualValues(t, 1, count, "Create→Update→Get 必须只保留一行")
 
-	// apply 后各状态持久化：状态、outputs、agent_ids、错误信息全字段回写。
+	// post-apply state persistence: status, outputs, agent_ids, error message written back in full.
 	got.State = "adopted"
 	got.OutputsJSON = []byte(`{"ip":"10.0.0.1"}`)
 	got.AgentIDsJSON = []byte(`["a-1"]`)
@@ -60,7 +60,7 @@ func TestProvisionRunModel_UpdateByBusinessKey(t *testing.T) {
 	require.NoError(t, db.Model(&ProvisionRun{}).Count(&count).Error)
 	require.EqualValues(t, 1, count)
 
-	// 不存在的 run：报 ErrRecordNotFound，且不得隐式插入新行。
+	// nonexistent run: reports ErrRecordNotFound and must not implicitly insert a new row.
 	err = m.Update(ctx, &ProvisionRun{RunID: "prov-none", State: "pending"})
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 	require.NoError(t, db.Model(&ProvisionRun{}).Count(&count).Error)

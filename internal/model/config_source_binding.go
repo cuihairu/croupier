@@ -14,11 +14,11 @@ import (
 // does not define the project's config workflow, it adapts to it.
 // See docs/research/config-workflows-analysis.md.
 const (
-	ConfigSourceTypeGit      = "git"      // Git 仓库（只读）
-	ConfigSourceTypeRedis    = "redis"    // Redis 配置总线（skynet 惯例，可写）
-	ConfigSourceTypeNacos    = "nacos"    // Nacos 配置中心（可写）
-	ConfigSourceTypeDB       = "db"       // 数据库直管（只读快照）
-	ConfigSourceTypeCroupier = "croupier" // Croupier ConfigVersion（可写=新版本）
+	ConfigSourceTypeGit      = "git"      // Git repository (read-only)
+	ConfigSourceTypeRedis    = "redis"    // Redis config bus (skynet convention, writable)
+	ConfigSourceTypeNacos    = "nacos"    // Nacos config center (writable)
+	ConfigSourceTypeDB       = "db"       // direct database management (read-only snapshot)
+	ConfigSourceTypeCroupier = "croupier" // Croupier ConfigVersion (writable = new version)
 )
 
 // ValidConfigSourceTypes is the closed set of source types.
@@ -28,7 +28,7 @@ var ValidConfigSourceTypes = map[string]struct{}{
 }
 
 // WritableConfigSourceTypes reports whether a source type supports emergency
-// edit (写回配置中心本身；Git 永远只读——改 Git 就该走项目组的 MR 流程).
+// edit (write back to the config center itself; Git is always read-only -- changing Git should go through the project team's MR process).
 func WritableConfigSourceType(t string) bool {
 	switch t {
 	case ConfigSourceTypeRedis, ConfigSourceTypeNacos, ConfigSourceTypeCroupier:
@@ -40,7 +40,7 @@ func WritableConfigSourceType(t string) bool {
 
 // ConfigSourceBinding binds one (game_id, env) to an external config center
 // for online browsing. Config is a JSON object carrying connection params
-// (credentials included; API 响应必须脱敏).
+// (credentials included; API responses must be masked).
 type ConfigSourceBinding struct {
 	gorm.Model
 	GameID string `gorm:"size:64;index:idx_cfg_src_game_env,priority:1;not null" json:"gameId"`

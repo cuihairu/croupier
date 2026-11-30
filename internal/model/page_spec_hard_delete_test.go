@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// 软删除 + 物理唯一索引回归：删除路径改硬删（Unscoped）后，同 key 重建
-// 必须成功且不留残留行。软删行占着唯一索引位会让重建 INSERT 直接
-// duplicate-key 500（线上 DELETE /versioning/pages/:key 后重建实证过）。
+// Soft delete + physical unique index regression: after the delete path changed to hard delete (Unscoped),
+// recreating the same key must succeed with no residual rows. A soft-deleted row occupying the unique index
+// makes the recreate INSERT fail with duplicate-key 500 (observed in production after DELETE /versioning/pages/:key then recreate).
 
 var hardDeleteSeq int
 
@@ -30,8 +30,8 @@ func setupHardDeleteDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// TestPageSpecDeleteThenRecreateSameKey 草稿页：Delete 后同 (game,env,pageKey)
-// 重建 Upsert 必须成功，库内不留软删残留。
+// TestPageSpecDeleteThenRecreateSameKey draft page: after Delete, recreating with the same (game,env,pageKey)
+// via Upsert must succeed with no soft-deleted residue in the DB.
 func TestPageSpecDeleteThenRecreateSameKey(t *testing.T) {
 	db := setupHardDeleteDB(t)
 	m := NewPageSpecModel(db)
@@ -49,10 +49,10 @@ func TestPageSpecDeleteThenRecreateSameKey(t *testing.T) {
 	assert.Equal(t, int64(1), rawCount, "soft-deleted residue must not linger")
 }
 
-// TestPublishedPageSpecDeleteThenRepublishSameVersion 发布页：
-// DeleteByScopeAndPageKey 后同 (game,env,pageKey,version) 重新 Create 必须
-// 成功——发布链的 unique 索引含 version。PublishedPageSpec 无 DeletedAt
-// （删除天然是硬删），本用例锁死该边界，防止未来加软删字段引入占位回归。
+// TestPublishedPageSpecDeleteThenRepublishSameVersion published page:
+// after DeleteByScopeAndPageKey, re-Create with the same (game,env,pageKey,version) must
+// succeed - the publish chain's unique index includes version. PublishedPageSpec has no DeletedAt
+// (delete is naturally a hard delete); this case locks that boundary down to prevent a future soft-delete field from introducing placeholder regressions.
 func TestPublishedPageSpecDeleteThenRepublishSameVersion(t *testing.T) {
 	db := setupHardDeleteDB(t)
 	m := NewPublishedPageSpecModel(db)
@@ -76,8 +76,8 @@ func TestPublishedPageSpecDeleteThenRepublishSameVersion(t *testing.T) {
 	assert.Equal(t, int64(1), rawCount, "soft-deleted residue must not linger")
 }
 
-// TestPageProposalDeleteThenRecreate 提案：两种删除入口（按 proposalKey /
-// 按 pageKey）之后同 key 重建 UpsertProposal 必须成功且不留残留。
+// TestPageProposalDeleteThenRecreate proposal: after either delete entry point (by proposalKey /
+// by pageKey), recreating the same key via UpsertProposal must succeed with no residue.
 func TestPageProposalDeleteThenRecreate(t *testing.T) {
 	db := setupHardDeleteDB(t)
 	m := NewPageProposalModel(db)
@@ -100,7 +100,7 @@ func TestPageProposalDeleteThenRecreate(t *testing.T) {
 	require.NoError(t, db.Unscoped().Model(&PageProposal{}).Where("proposal_key = ?", "composite--p1").Count(&rawCount).Error)
 	assert.Equal(t, int64(1), rawCount, "soft-deleted residue must not linger")
 
-	// 按 pageKey 清理入口同样不留残留、可重建。
+	// The pageKey cleanup entry point also leaves no residue and allows recreation.
 	require.NoError(t, m.DeleteByScopeAndPageKey(ctx, "demo", "dev", "p1"))
 	again := &PageProposal{
 		GameID: "demo", Env: "dev", ProposalKey: "composite--p1",

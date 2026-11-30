@@ -7,7 +7,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// 常用错误定义
+// Common error definitions
 var (
 	ErrNotFound            = gorm.ErrRecordNotFound
 	ErrDuplicateKey        = errors.New("duplicate key error")
@@ -17,14 +17,14 @@ var (
 	ErrInsufficientBalance = errors.New("insufficient balance")
 )
 
-// 状态常量
+// Status constants
 const (
 	StatusDisabled  = 0
 	StatusEnabled   = 1
 	StatusSuspended = 2
 )
 
-// 游戏状态常量
+// Game status constants
 const (
 	GameStatusDev         = "dev"
 	GameStatusTest        = "test"
@@ -34,20 +34,20 @@ const (
 	GameStatusMaintenance = "maintenance"
 )
 
-// 玩家状态常量
+// Player status constants
 const (
 	PlayerStatusBanned    = 0
 	PlayerStatusActive    = 1
 	PlayerStatusSuspended = 2
 )
 
-// 通用分页选项
+// General pagination options
 type PaginationOptions struct {
 	Page     int
 	PageSize int
 }
 
-// 标准化分页参数
+// Normalize pagination parameters
 func (opts *PaginationOptions) Normalize() {
 	opts.normalizeWithLimit(maxPageSize)
 }
@@ -71,7 +71,7 @@ func (opts *PaginationOptions) normalizeWithLimit(limit int) {
 // NewAggregationPagination instead, so their large windows are not truncated.
 const maxPageSize = 100
 
-// 计算偏移量
+// Compute offset
 func (opts *PaginationOptions) Offset() int {
 	return (opts.Page - 1) * opts.PageSize
 }
@@ -98,23 +98,23 @@ func NewAggregationPagination(page, pageSize int) PaginationOptions {
 // guard only; window-wide aggregation still pages until the total is covered.
 const maxAggregationPageSize = 5000
 
-// 通用更新时间跟踪
+// General update timestamp tracking
 type TimestampMixin struct {
 	CreatedAt time.Time `gorm:"autoCreateTime"`
 	UpdatedAt time.Time `gorm:"autoUpdateTime"`
 }
 
-// NowUTC 获取当前 UTC 时间
+// NowUTC returns the current UTC time
 func NowUTC() time.Time {
 	return time.Now().UTC()
 }
 
-// IsValidStatus 检查状态值是否有效
+// IsValidStatus checks whether a status value is valid
 func IsValidStatus(status int) bool {
 	return status >= 0 && status <= 2
 }
 
-// IsValidGameStatus 检查游戏状态值是否有效
+// IsValidGameStatus checks whether a game status value is valid
 func IsValidGameStatus(status string) bool {
 	validStatuses := map[string]bool{
 		GameStatusDev:         true,

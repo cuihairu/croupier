@@ -6,28 +6,28 @@ import (
 	"gorm.io/gorm"
 )
 
-// Announcement 是后台公告：面向全体或指定角色的运营通知。
-// 内容为 Markdown；popup=true 时对未确认用户在登录后弹窗展示，
-// 直至显式 dismiss（announcement_reads 记录确认状态）。
+// Announcement is an admin announcement: an operational notice for all users or specified roles.
+// Content is Markdown; popup=true shows a popup after login to users who have not confirmed,
+// until explicitly dismissed (announcement_reads records the confirmation state).
 type Announcement struct {
 	gorm.Model
 	Title     string `gorm:"size:255;not null"`
 	ContentMd string `gorm:"type:text;not null"`
-	// Audience: all | role（role 需与 RoleName 匹配）
+	// Audience: all | role (role must match RoleName)
 	Audience string `gorm:"size:32;not null;default:all"`
 	Role     string `gorm:"size:128"`
 	Popup    bool   `gorm:"default:false"`
 	Active   bool   `gorm:"default:true;index"`
-	// 发布窗口（可选；零值=不限制）
+	// Publication window (optional; zero value means no restriction)
 	StartAt *time.Time
 	EndAt   *time.Time
-	// CreatedBy 为发布管理员用户名（审计展示用）。
+	// CreatedBy is the publishing admin username (for audit display).
 	CreatedBy string `gorm:"size:128"`
 }
 
 func (Announcement) TableName() string { return "announcements" }
 
-// AnnouncementRead 记录用户对公告的确认（dismiss 后不再弹窗）。
+// AnnouncementRead records a user's confirmation of an announcement (no popup after dismiss).
 type AnnouncementRead struct {
 	gorm.Model
 	AnnouncementID uint      `gorm:"not null;uniqueIndex:uidx_announcement_read,priority:1"`
@@ -37,12 +37,12 @@ type AnnouncementRead struct {
 
 func (AnnouncementRead) TableName() string { return "announcement_reads" }
 
-// AnnouncementGame 公告↔游戏多对多绑定（#45）：一条公告可绑定多个游戏
-// （GameID 存游戏标识，与 X-Game-ID 同口径），未绑定任何游戏 = 全服可见。
+// AnnouncementGame is a many-to-many announcement<->game binding (#45): one announcement can bind to multiple games
+// (GameID stores the game identifier, same semantics as X-Game-ID); bound to no game means visible to all servers.
 type AnnouncementGame struct {
 	gorm.Model
 	AnnouncementID uint `gorm:"not null;uniqueIndex:uidx_announcement_game,priority:1"`
-	// GameID 为游戏标识（games.name / X-Game-ID 同口径）
+	// GameID is the game identifier (same semantics as games.name / X-Game-ID)
 	GameID string `gorm:"size:64;not null;uniqueIndex:uidx_announcement_game,priority:2"`
 }
 

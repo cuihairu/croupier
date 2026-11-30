@@ -19,8 +19,8 @@ type ConfigVersion struct {
 	Format  string `gorm:"size:16"`
 	GameID  string `gorm:"size:64"`
 	Env     string `gorm:"size:64"`
-	// Namespace 分层（config-hot-reload-design.md §3.2）：
-	// gameplay(数值) | runtime(开关) | activity(活动) | iap | ops
+	// Namespace tiers (config-hot-reload-design.md §3.2):
+	// gameplay(numbers) | runtime(toggles) | activity(events) | iap | ops
 	Namespace string `gorm:"size:32;index"`
 	Message   string `gorm:"size:255"`
 	CreatedBy string `gorm:"size:64"`
@@ -28,9 +28,9 @@ type ConfigVersion struct {
 
 func (ConfigVersion) TableName() string { return "config_versions" }
 
-// ErrConfigVersionConflict 乐观锁冲突：BaseVersion 与最新版本不一致，或对
-// 不存在的版本链指定了基线。调用方用 errors.Is 判定并映射 409；错误文本
-// 保持原措辞（既有人工排查口径不变）。
+// ErrConfigVersionConflict optimistic-lock conflict: BaseVersion mismatches the latest version, or a
+// baseline was specified for a nonexistent version chain. Callers check via errors.Is and map to 409; the
+// error text keeps its original wording (existing manual troubleshooting conventions unchanged).
 var ErrConfigVersionConflict = errors.New("config has been updated by another user")
 
 // Config namespaces (closed set; frontend grouping and watch filters depend
@@ -209,7 +209,7 @@ func (m *ConfigVersionModel) CreateWithMeta(ctx context.Context, payload ConfigV
 
 // ListLatest fetches the latest version per key with optional filters.
 func (m *ConfigVersionModel) ListLatest(ctx context.Context, opts ConfigListOptions) ([]ConfigVersion, error) {
-	// 先应用过滤条件到子查询
+	// apply filter conditions to the subquery first
 	sub := dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Model(&ConfigVersion{}).
 		Select("key, game_id, env, MAX(version) AS version")
@@ -229,7 +229,7 @@ func (m *ConfigVersionModel) ListLatest(ctx context.Context, opts ConfigListOpti
 
 	sub = sub.Group("key, game_id, env")
 
-	// 查询完整记录
+	// query full records
 	var records []ConfigVersion
 	query := dbctx.Resolve(ctx, m.db).WithContext(ctx).
 		Table("config_versions").

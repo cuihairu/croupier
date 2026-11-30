@@ -29,12 +29,12 @@ func TestUpsertCohort(t *testing.T) {
 		WindowEnd:   time.Now(),
 	}
 
-	// 测试创建
+	// Test create
 	err := model.UpsertCohort(ctx, cohort)
 	assert.NoError(t, err)
 	assert.NotZero(t, cohort.ID)
 
-	// 测试更新
+	// Test update
 	cohort.Users = 95
 	err = model.UpsertCohort(ctx, cohort)
 	assert.NoError(t, err)
@@ -45,10 +45,10 @@ func TestListCohorts(t *testing.T) {
 	model := NewRetentionModel(db)
 	ctx := context.Background()
 
-	// 清理之前测试的数据
+	// Clean up data from previous tests
 	db.Exec("DELETE FROM retention_cohorts")
 
-	// 创建测试数据
+	// Create test data
 	now := time.Now()
 
 	cohorts := []*RetentionCohort{
@@ -83,32 +83,32 @@ func TestListCohorts(t *testing.T) {
 		assert.NoError(t, err)
 	}
 
-	// 测试查询所有
+	// Test querying all
 	all, err := model.ListCohorts(ctx, "", "", "")
 	assert.NoError(t, err)
 	assert.Len(t, all, 3)
 
-	// 测试按 game_id 过滤
+	// Test filtering by game_id
 	byGame, err := model.ListCohorts(ctx, "game1", "", "")
 	assert.NoError(t, err)
 	assert.Len(t, byGame, 2)
 
-	// 测试按 env 过滤
+	// Test filtering by env
 	byEnv, err := model.ListCohorts(ctx, "", "dev", "")
 	assert.NoError(t, err)
 	assert.Len(t, byEnv, 2)
 
-	// 测试按 cohort 过滤
+	// Test filtering by cohort
 	byCohort, err := model.ListCohorts(ctx, "", "", "day1")
 	assert.NoError(t, err)
 	assert.Len(t, byCohort, 2)
 
-	// 测试组合过滤
+	// Test combined filtering
 	combined, err := model.ListCohorts(ctx, "game1", "dev", "day1")
 	assert.NoError(t, err)
 	assert.Len(t, combined, 1)
 
-	// 测试空结果
+	// Test empty result
 	empty, err := model.ListCohorts(ctx, "nonexistent", "", "")
 	assert.NoError(t, err)
 	assert.Len(t, empty, 0)

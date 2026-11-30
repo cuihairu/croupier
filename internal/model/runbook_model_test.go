@@ -20,7 +20,7 @@ func newRunbookDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// TestRunbookModel_CRUD 建/查/列/删 + scope 隔离。
+// TestRunbookModel_CRUD create/find/list/delete + scope isolation.
 func TestRunbookModel_CRUD(t *testing.T) {
 	db := newRunbookDB(t)
 	m := NewRunbookModel(db)
@@ -33,26 +33,26 @@ func TestRunbookModel_CRUD(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "rollout", got.Name)
 
-	// 跨 scope 查不到
+	// Not found across scopes
 	_, err = m.Find(ctx, "g2", "prod", "rb-1")
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, gorm.ErrRecordNotFound))
 
-	// 列表按 scope 过滤
+	// List filters by scope
 	_ = m.Create(ctx, &Runbook{RunbookID: "rb-2", Name: "b", GameID: "g1", Env: "staging", StepsJSON: `[]`})
 	items, err := m.List(ctx, "g1", "prod", 10)
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, "rb-1", items[0].RunbookID)
 
-	// 删除 + 不存在报错
+	// Delete + error on missing record
 	require.NoError(t, m.Delete(ctx, "g1", "prod", "rb-1"))
 	_, err = m.Find(ctx, "g1", "prod", "rb-1")
 	require.Error(t, err)
 	require.Error(t, m.Delete(ctx, "g1", "prod", "rb-1"))
 }
 
-// TestRunbookRunModel_Lifecycle 运行记录创建/查/列/终态回写。
+// TestRunbookRunModel_Lifecycle run record create/find/list/terminal state writeback.
 func TestRunbookRunModel_Lifecycle(t *testing.T) {
 	db := newRunbookDB(t)
 	m := NewRunbookRunModel(db)
@@ -65,7 +65,7 @@ func TestRunbookRunModel_Lifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, RunbookRunStatusRunning, got.Status)
 
-	// 终态回写：status/currentStep/stepsResult/error/finishedAt
+	// Terminal state writeback: status/currentStep/stepsResult/error/finishedAt
 	require.NoError(t, m.UpdateStatus(ctx, run.ID, RunbookRunStatusSucceeded, 3, `[{"status":"success"}]`, ""))
 	got, err = m.Find(ctx, "g1", "prod", "run-1")
 	require.NoError(t, err)
@@ -74,12 +74,12 @@ func TestRunbookRunModel_Lifecycle(t *testing.T) {
 	assert.Equal(t, `[{"status":"success"}]`, got.StepsResultJSON)
 	require.NotNil(t, got.FinishedAt)
 
-	// 按 runbook 列出
+	// List by runbook
 	runs, err := m.ListByRunbook(ctx, "g1", "prod", "rb-1", 10)
 	require.NoError(t, err)
 	require.Len(t, runs, 1)
 
-	// scope 隔离
+	// Scope isolation
 	_, err = m.Find(ctx, "g2", "prod", "run-1")
 	require.Error(t, err)
 }

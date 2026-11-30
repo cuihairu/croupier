@@ -11,11 +11,11 @@ import (
 // AdminOTPRecoveryCode is a one-time recovery code issued together with TOTP
 // enrollment.
 //
-// 设计要点：
-//   - 只存哈希不存明文：绑定流程把明文展示一次，用户丢失验证器后可用任一码登录；
-//   - 每码一行而非一行存 JSON 数组：恢复码天然是「一次性」的，需要逐条标记
-//     used_at 才能防止复用，也便于统计剩余数量；
-//   - 禁用两步验证时随 admins.otp_secret 一并清空。
+// Design points:
+//   - Store only hashes, never plaintext: enrollment shows the plaintext once, and any code can be used to log in if the user loses their authenticator;
+//   - One row per code rather than a JSON array in one row: recovery codes are inherently one-time, so each must be
+//     marked used_at individually to prevent reuse and to make the remaining count easy to track;
+//   - Cleared along with admins.otp_secret when two-factor authentication is disabled.
 type AdminOTPRecoveryCode struct {
 	ID        uint           `gorm:"primarykey"`
 	AdminID   uint           `gorm:"not null;index"`
@@ -78,8 +78,8 @@ func (m *AdminOTPRecoveryCodeModel) ListUsable(ctx context.Context, adminID uint
 // Consume marks the matching unused code as spent and reports whether one was
 // actually consumed.
 //
-// 单条 UPDATE ... WHERE used_at IS NULL 既是「找到」也是「标记」，天然防并发
-// 复用：两个并发请求只有一个能让受影响行数为 1。
+// A single UPDATE ... WHERE used_at IS NULL both finds and marks the code, preventing concurrent
+// reuse by design: of two concurrent requests, only one can affect a single row.
 func (m *AdminOTPRecoveryCodeModel) Consume(ctx context.Context, adminID uint, hash string) (bool, error) {
 	if m == nil || m.db == nil {
 		return false, errors.New("recovery code model 未初始化")

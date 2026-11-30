@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// BatchOpStatus 批操作状态（OPS-006）。
+// BatchOpStatus batch operation statuses (OPS-006).
 const (
 	BatchOpStatusDraft     = "draft"
 	BatchOpStatusDryRun    = "dry_run"
@@ -18,7 +18,7 @@ const (
 	BatchOpStatusFailed    = "failed"
 )
 
-// BatchOpKind 批操作类型。
+// BatchOpKind batch operation types.
 const (
 	BatchOpKindConfig = "config"
 	BatchOpKindExec   = "exec"
@@ -34,12 +34,12 @@ type BatchOp struct {
 	GameID  string `gorm:"size:64;index:idx_batch_op_scope;not null"`
 	Env     string `gorm:"size:64;index:idx_batch_op_scope;not null"`
 	Kind    string `gorm:"size:16;not null"`
-	// LabelsJSON 圈选标签（AND 精确匹配）。
+	// LabelsJSON selection tags (AND exact match).
 	LabelsJSON string `gorm:"type:text"`
-	// AgentsJSON 显式 agent id 列表（与标签同时给时取交集）。
+	// AgentsJSON explicit agent id list (intersected with tags when both are provided).
 	AgentsJSON string `gorm:"type:text"`
-	// PayloadJSON 配置下发（path/content base64/mode/force/sha256）或命令
-	//（command/args/timeoutSeconds）。Dry-run 结果不落敏感明文，仅摘要。
+	// PayloadJSON config push (path/content base64/mode/force/sha256) or command
+	// (command/args/timeoutSeconds). Dry-run results store no sensitive plaintext, only summaries.
 	PayloadJSON string `gorm:"type:text;not null"`
 	DryRun      bool
 	Status      string `gorm:"size:16;index;not null"`
@@ -101,8 +101,8 @@ func (m *BatchOpModel) UpdateStatus(ctx context.Context, id uint, status string,
 	return tx.Updates(map[string]any{"status": status, "updated_at": time.Now().UTC()}).Error
 }
 
-// CompareAndSwapStatus 仅当当前 status == from 时原子更新为 to（含回读行）。
-// 返回 (成功, 当前行)；ok=false 表示并发已把状态改走（#664 状态闸）。
+// CompareAndSwapStatus atomically updates status to to only when the current status == from (includes read-back row).
+// Returns (success, current row); ok=false means a concurrent update already changed the status (#664 status gate).
 func (m *BatchOpModel) CompareAndSwapStatus(ctx context.Context, id uint, from, to string) (bool, *BatchOp, error) {
 	res := m.db.WithContext(ctx).Model(&BatchOp{}).Where("id=? AND status=?", id, from).
 		Updates(map[string]any{"status": to, "updated_at": time.Now().UTC()})
