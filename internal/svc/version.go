@@ -1,11 +1,11 @@
 package svc
 
-// 版本信息（由 build 脚本通过 ldflags 注入，或使用默认值）
+// Version info (injected by the build script via ldflags, or falls back to defaults)
 var (
-	// ServerVersion 是服务器版本号
+	// ServerVersion is the server version
 	ServerVersion = "dev"
-	// GitCommit 是 Git 提交哈希
+	// GitCommit is the Git commit hash
 	ServerGitCommit = "unknown"
-	// BuildTime 是构建时间
+	// BuildTime is the build time
 	ServerBuildTime = ""
 )

@@ -1,6 +1,6 @@
-// ARCH-017：ServiceContext.Close 冲刷留痕 + 释放连接池的语义验证。
-// Close 须：停止/冲刷异步执行留痕写入器、取消 retention、关闭缓存、
-// 关闭元库连接池；幂等可重复调用。
+// ARCH-017: semantic verification of ServiceContext.Close flushing traces and releasing pools.
+// Close must: stop/flush the async trace writer, cancel retention, close the cache,
+// and close the meta DB connection pool; idempotent and safe to call repeatedly.
 package svc
 
 import (
@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// countingCache 是 CacheStore 的计数替身，验证 Close 恰被调用一次。
+// countingCache is a counting double for CacheStore, verifying Close is called exactly once.
 type countingCache struct{ closed int }
 
 func (c *countingCache) Get(ctx context.Context, key string) ([]byte, error) { return nil, nil }
@@ -40,7 +40,7 @@ func TestServiceContextCloseReleasesPools(t *testing.T) {
 	require.NoError(t, err)
 	require.Error(t, sqlDB.Ping(), "元库连接池应已关闭")
 
-	// 幂等：二次 Close 不 panic、缓存不重复关。
+	// Idempotent: a second Close does not panic and does not close the cache again.
 	require.NotPanics(t, func() { ctx.Close() })
 	require.Equal(t, 1, cache.closed)
 }

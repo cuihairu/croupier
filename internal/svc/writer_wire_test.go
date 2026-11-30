@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// R1 回归守卫：NewServiceContext 必须把 writer/model 注入 ServiceContext。
-// 曾经漏赋值导致线上留痕永远为空（audit 有调用而 execution_logs 恒空）。
+// R1 regression guard: NewServiceContext must wire writer/model into ServiceContext.
+// A missed assignment once left production traces permanently empty (audit had calls while execution_logs stayed empty).
 func TestExecutionLogWriterWired(t *testing.T) {
 	ctx := NewServiceContext(newSvcConfig(t, false))
 	require.NotNil(t, ctx)
@@ -16,7 +16,7 @@ func TestExecutionLogWriterWired(t *testing.T) {
 	assert.NotNil(t, ctx.ExecutionLogWriter, "writer must be wired into ServiceContext")
 	assert.NotNil(t, ctx.ExecutionLogModel, "execution log model must be wired")
 
-	// multiGame：router 注入且 writer 持有非 nil 路由
+	// multiGame: router is injected and the writer holds a non-nil route
 	mg := NewServiceContext(newSvcConfig(t, true))
 	require.NotNil(t, mg)
 	assert.NotNil(t, mg.ExecutionLogWriter)

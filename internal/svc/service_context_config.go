@@ -37,9 +37,9 @@ func isProductionSignal(value string) bool {
 }
 
 func resolveBootstrapAuthDir(c config.Config) string {
-	// 空值兜底已删（原 if baseDir == ""）：resolveBootstrapBaseDir 的
-	// 三个出口全部非空（BaseDir/UsersConfig 目录/DefaultBootstrapDataDir），
-	// baseDir 恒有值。
+	// The empty-value fallback was removed (the original `if baseDir == ""`): all three exits of
+	// resolveBootstrapBaseDir are non-empty (BaseDir/UsersConfig dir/DefaultBootstrapDataDir),
+	// so baseDir always has a value.
 	return resolveBootstrapBaseDir(c)
 }
 

@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// TestMigrateRunbookTables 0062 建 runbooks + runbook_runs，重复执行幂等。
+// TestMigrateRunbookTables: migration 0062 creates runbooks + runbook_runs, and repeated execution is idempotent.
 func TestMigrateRunbookTables(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -21,7 +21,7 @@ func TestMigrateRunbookTables(t *testing.T) {
 	require.NoError(t, migrateRunbookTables(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.Runbook{}))
 	assert.True(t, db.Migrator().HasTable(&model.RunbookRun{}))
-	// 幂等：二次执行不报错、不重建
+	// Idempotent: second run must not error or rebuild
 	require.NoError(t, migrateRunbookTables(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.Runbook{}))
 	assert.True(t, db.Migrator().HasTable(&model.RunbookRun{}))

@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// listGameEnvScopes 枚举 game_envs 绑定的全部 (gameID, env)，供留痕
-// 保留期清理逐 game 库执行。
+// listGameEnvScopes enumerates all (gameID, env) bindings in game_envs so trace
+// retention cleanup can run per game database.
 func listGameEnvScopes(db *gorm.DB) func(ctx context.Context) ([]executionlog.GameScopeRef, error) {
 	return func(ctx context.Context) ([]executionlog.GameScopeRef, error) {
 		var bindings []model.GameEnvBinding

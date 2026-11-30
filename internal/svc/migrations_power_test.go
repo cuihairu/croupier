@@ -11,20 +11,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// TestMigratePowerRequestTables 0064 建 power_requests + power_request_targets，
-// 重复执行幂等。
+// TestMigratePowerRequestTables: migration 0064 creates power_requests + power_request_targets,
+// and repeated execution is idempotent.
 func TestMigratePowerRequestTables(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
-	// :memory: 单连接，防连接池多句柄各见各的库（test 基建坑）。
+	// Single connection for :memory: so pool handles cannot each see their own DB (test infra pitfall).
 	sqlDB.SetMaxOpenConns(1)
 	ctx := context.Background()
 	require.NoError(t, migratePowerRequestTables(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.PowerRequest{}))
 	assert.True(t, db.Migrator().HasTable(&model.PowerRequestTarget{}))
-	// 幂等：二次执行不报错、不重建
+	// Idempotent: second run must not error or rebuild
 	require.NoError(t, migratePowerRequestTables(ctx, sqlDB))
 	assert.True(t, db.Migrator().HasTable(&model.PowerRequest{}))
 	assert.True(t, db.Migrator().HasTable(&model.PowerRequestTarget{}))

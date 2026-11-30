@@ -263,10 +263,11 @@ func cloneOpsState(st OpsState) OpsState {
 		return st
 	}
 	var cp OpsState
-	// 错误分支已删（原 if err != nil 回退原值）：输入 data 是同函数内
-	// json.Marshal 刚成功的产物，OpsState 及其嵌套字段全部为静态类型
-	//（string/time.Time/[]struct/map[string]time.Time，无 interface{}/
-	// json.RawMessage），合法 JSON 对同类型结构反序列化恒成功。
+	// The error branch was removed (the original `if err != nil` fell back to the original value):
+	// the input data is the product of a json.Marshal that just succeeded in the same function,
+	// and OpsState and its nested fields are all static types (string/time.Time/[]struct/
+	// map[string]time.Time, no interface{}/json.RawMessage); unmarshaling valid JSON into a
+	// struct of the same type always succeeds.
 	_ = json.Unmarshal(data, &cp)
 	return cp
 }

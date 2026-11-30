@@ -22,13 +22,13 @@ type termDictionarySeedItem struct {
 	Display map[string]string `json:"display"`
 	Order   int               `json:"order"`
 
-	// 旧文件字段：displayZh/displayEn。仅为防止旧种子文件升级时把
-	// 已入库的翻译清空而保留读取；canonical 写法是 display。
+	// Legacy file fields: displayZh/displayEn. Kept readable only so upgrading an old seed file
+	// does not wipe translations already stored; the canonical form is display.
 	DisplayZh string `json:"displayZh"`
 	DisplayEn string `json:"displayEn"`
 }
 
-// termDisplay 解析种子的本地化文本：display 优先，旧双字段兜底，key 统一 BCP47。
+// termDisplay resolves the seed's localized text: display takes precedence, the legacy field pair is the fallback, keys are normalized to BCP47.
 func (it termDictionarySeedItem) termDisplay() map[string]string {
 	if len(it.Display) > 0 {
 		return model.NormalizeTermDisplay(it.Display)

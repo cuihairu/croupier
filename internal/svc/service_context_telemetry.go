@@ -13,9 +13,9 @@ import (
 )
 
 func NewTelemetryService(c config.Config, secrets vault.Resolver, serviceName string, logger *slog.Logger) (*telemetry.GameTelemetryService, error) {
-	// analytics redis 密码支持 vault:// 引用（todo 4251）；解析失败按
-	// 「未配置」降级（fail-closed，不把引用串当真凭据发往 redis）。secrets
-	// 允许 nil（直通，兼容测试面）。
+	// The analytics redis password supports vault:// references (todo 4251); on resolve failure it
+	// degrades to "unset" (fail-closed: never send the reference string to redis as real
+	// credentials). secrets may be nil (pass-through, for compatibility with the test surface).
 	analyticsPassword := c.Telemetry.Analytics.RedisPassword
 	if secrets != nil {
 		if pw, rerr := secrets(context.Background(), analyticsPassword); rerr != nil {

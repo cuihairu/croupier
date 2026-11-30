@@ -327,7 +327,7 @@ func TestGetAdminByUsernameCached(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "cacheduser", cachedAdmin2.Username)
 
-	// Test with empty username（设计债修复：空名返回 error 而非 (nil, nil)）
+	// Test with empty username (design-debt fix: an empty name returns an error instead of (nil, nil))
 	cachedAdmin3, err := ctx.GetAdminByUsernameCached(bg, "")
 	require.Error(t, err)
 	assert.Nil(t, cachedAdmin3)
@@ -1442,13 +1442,13 @@ func TestIsDevelopmentConfig(t *testing.T) {
 		{"env prod", "", "prod", "prod", false},
 		{"mode prod", "", "", "prod", false},
 		{"mode production", "", "", "production", false},
-		// AUD-008：裸 server.mode 生产信号（无任何生产环境变量）此前被误判为
-		// 开发态。现在这三个值都必须判为「非开发」。
+		// AUD-008: a bare server.mode production signal (with no production env vars at all) was
+		// previously misjudged as development. These three values must now all classify as "non-dev".
 		{"server.mode prod alone", "prod", "", "", false},
 		{"server.mode production alone", "production", "", "", false},
 		{"server.mode release alone", "release", "", "", false},
-		// AUD-008：生产信号单调——遗留 dev server.mode 不能降级显式生产的
-		// CROUPIER_MODE。
+		// AUD-008: monotonic production signals -- a legacy dev server.mode must not downgrade an
+		// explicit production CROUPIER_MODE.
 		{"production CROUPIER_MODE wins over dev server.mode", "dev", "", "production", false},
 	}
 

@@ -1,7 +1,8 @@
 package svc
 
-// MySQL/MSSQL 不允许 DELETE/UPDATE 的子查询直接引用目标表（MySQL Error 1093）。
-// 回归：0061 去重必须经派生表绕开该限制，在方言语义下同样完成去重。
+// MySQL/MSSQL do not allow a DELETE/UPDATE subquery to reference the target table directly
+// (MySQL Error 1093). Regression: the 0061 dedup must go through a derived table to bypass this
+// limit and still complete the dedup under dialect-specific semantics.
 
 import (
 	"testing"
@@ -18,7 +19,8 @@ func TestAgentMetricsHourlyDedupSelfReferenceSafe(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/m61self.db"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&reg.AgentMetricsHourly{}))
-	// 复刻存量形态（0051 建表尚无唯一索引）：去掉唯一索引，才能插入重复行。
+	// Replicates the existing shape (0051 created the table without the unique index): dropping the
+	// unique index is required to insert duplicate rows.
 	if db.Migrator().HasIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour") {
 		require.NoError(t, db.Migrator().DropIndex(&reg.AgentMetricsHourly{}, "uidx_agent_hour"))
 	}

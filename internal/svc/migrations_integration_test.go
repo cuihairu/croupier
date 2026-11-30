@@ -102,8 +102,8 @@ func runMigrationMatrixCase(t *testing.T, dialect, adminDSN string) {
 				t.Logf("cleanup drop database: %v", err)
 			}
 		case "sqlserver":
-			// 先踢掉目标库上的残留连接（SINGLE_USER + ROLLBACK IMMEDIATE），
-			// 再删库；两步分开执行，中间不留批次语义歧义。
+			// First kick lingering connections off the target database (SINGLE_USER + ROLLBACK IMMEDIATE),
+			// then drop it; the two steps run separately, leaving no batch-semantics ambiguity between them.
 			_ = admin.Exec(fmt.Sprintf("IF DB_ID('%s') IS NOT NULL ALTER DATABASE [%s] SET SINGLE_USER WITH ROLLBACK IMMEDIATE", dbName, dbName)).Error
 			if err := admin.Exec(fmt.Sprintf("DROP DATABASE IF EXISTS [%s]", dbName)).Error; err != nil {
 				t.Logf("cleanup drop database: %v", err)

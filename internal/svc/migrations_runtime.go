@@ -10,9 +10,9 @@ import (
 )
 
 // taskSchedulesMigration creates the cron scheduling tables (0014):
-// task_schedules + task_schedule_run_logs. 表随 6aba002b6 加入
-// MetaModels，但已过 baseline 的部署库不会再跑 AutoMigrate——没有这条
-// 迁移时 GET /api/v1/schedules 因表缺失 500。
+// task_schedules + task_schedule_run_logs. The tables joined MetaModels in 6aba002b6, but
+// deployed databases past the baseline no longer run AutoMigrate -- without this migration
+// GET /api/v1/schedules fails with 500 due to the missing table.
 func taskSchedulesMigration() *goose.Migration {
 	return goose.NewGoMigration(14,
 		&goose.GoFunc{RunDB: func(ctx context.Context, sqlDB *sql.DB) error {

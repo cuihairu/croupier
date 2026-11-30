@@ -61,8 +61,8 @@ func TestCacheLayer_EmptyInputsReturnNil(t *testing.T) {
 	ctx := context.Background()
 	svcCtx := setupTestServiceContext(t)
 
-	// 设计债修复：GetAdminByUsernameCached 空 username 返回 error
-	// （旧契约静默返回 (nil, nil) 已废除）。
+	// Design-debt fix: GetAdminByUsernameCached returns an error for an empty username
+	// (the old contract of silently returning (nil, nil) is abolished).
 	admin, err := svcCtx.GetAdminByUsernameCached(ctx, "   ")
 	assert.Error(t, err)
 	assert.Nil(t, admin)
