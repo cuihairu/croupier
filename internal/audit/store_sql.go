@@ -21,9 +21,9 @@ func (s *SQLAuditStore) Create(record *AuditRecord) error {
 
 	if err := s.db.Create(model).Error; err != nil {
 		if isChainSequenceConflict(err) {
-			// 本实例 memCache 视角的链尾已过期（对端实例已写入更高
-			// sequence）。失效缓存，让调用方的重试经 GetLatestRecord
-			// 重查 DB 拿真实链尾重算——否则重试永远用同一旧值。
+			// The chain tail in this instance's memCache is stale (the peer instance wrote a higher
+			// sequence). Invalidate the cache so the caller's retry re-queries the DB via GetLatestRecord
+			// and recomputes from the real chain tail; otherwise retries always reuse the same stale value.
 			s.memCache.mu.Lock()
 			s.memCache.latest = nil
 			s.memCache.mu.Unlock()
@@ -115,7 +115,7 @@ func (s *SQLAuditStore) List(filter AuditFilter, page AuditPage) ([]*AuditRecord
 		query = query.Where("outcome = ?", filter.Outcome)
 	}
 
-	// 时间参数归一 UTC：落库恒为 UTC，sqlite 序列化后逐字节比较（见 GetStats 注）。
+	// Normalize time parameters to UTC: stored values are always UTC and sqlite compares timestamps byte by byte after serialization (see the note in GetStats).
 	if filter.StartTime != nil {
 		query = query.Where("timestamp >= ?", filter.StartTime.UTC())
 	}
@@ -262,9 +262,9 @@ func (s *SQLAuditStore) GetChainRange(startSeq, endSeq int64) ([]*AuditRecord, e
 
 // GetStats gets audit statistics
 func (s *SQLAuditStore) GetStats(startTime, endTime time.Time) (*AuditStats, error) {
-	// 审计行落库恒为 UTC（NewAuditRecord 用 time.Now().UTC()），sqlite 把
-	// time.Time 序列化成带偏移的字符串逐字节比较，参数必须同样归一到 UTC，
-	// 否则非 UTC 时区的服务器上时间窗统计全错（postgres 走真实时间类型，不受影响）。
+	// Audit rows are always stored in UTC (NewAuditRecord uses time.Now().UTC()); sqlite serializes
+	// time.Time to offset-bearing strings and compares byte by byte, so parameters must also be normalized
+	// to UTC, else time-window stats are wrong on non-UTC servers (postgres uses real time types and is unaffected).
 	startTime = startTime.UTC()
 	endTime = endTime.UTC()
 	stats := &AuditStats{
@@ -393,8 +393,8 @@ func (s *SQLAuditStore) Export(filter AuditFilter, format string) ([]byte, error
 	case "jsonl":
 		var buf strings.Builder
 		for _, r := range records {
-			// records 全部经 DB 反序列化而来，Details 等动态字段均为合法 JSON
-			// 产物（无 NaN/func 值），Marshal 恒成功，err 分支为死代码，已删除。
+			// All records come from DB deserialization; dynamic fields like Details are valid JSON
+			// products (no NaN/func values), so Marshal always succeeds; the err branch was dead code and was removed.
 			data, _ := json.Marshal(r)
 			buf.WriteString(string(data) + "\n")
 		}
@@ -407,8 +407,8 @@ func (s *SQLAuditStore) Export(filter AuditFilter, format string) ([]byte, error
 }
 
 func exportCSV(records []*AuditRecord) ([]byte, error) {
-	// csv.Writer 的错误仅透传底层 writer 错误，而 strings.Builder.Write 恒返回
-	// nil，故 Write/Flush 的 err 分支均为死代码，已删除。
+	// csv.Writer errors only propagate the underlying writer error, and strings.Builder.Write always returns
+	// nil, so the err branches of Write/Flush were dead code and were removed.
 	var buf strings.Builder
 	writer := csv.NewWriter(&buf)
 

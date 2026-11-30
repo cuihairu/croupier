@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestManifestProviderBlockFieldSet 锁死 provider 块字段闭集（#66 P0 验收）：
-// 恰好 type/operations/permissions 三键；本块是声明面，与 binding 实例面
-// 非同构（设计 §3.2）——任何扩键须先过声明面 ↔ 实例面同步评审后在此放行，
-// 防止两侧漂移。
+// TestManifestProviderBlockFieldSet locks the provider block field closed set (#66 P0 acceptance):
+// exactly the three keys type/operations/permissions; this block is declarative and not isomorphic
+// to the binding instance surface (design section 3.2) - any key addition must first pass a joint declarative/instance
+// surface review before being allowed here, to prevent drift between the two sides.
 func TestManifestProviderBlockFieldSet(t *testing.T) {
 	got := append([]string(nil), providerBlockFields...)
 	sort.Strings(got)

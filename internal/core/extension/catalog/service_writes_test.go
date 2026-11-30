@@ -1,9 +1,9 @@
 package catalog
 
-// 写路径与版本路径服务层覆盖（覆盖率巡检）：ListByExtensionIDs / Create /
+// Service-layer coverage for write and version paths (coverage sweep): ListByExtensionIDs / Create /
 // UpdateFields / Remove / PublishRelease / ReleaseByVersion / RemoveReleases
-// 七个方法此前整段 0%（38.2%）。每个方法三形态：nil 接收者 / 缺仓储守卫 /
-// 真实库主链，另加仓储层错误透传（缺表、唯一键冲突、ErrRecordNotFound）。
+// were entirely at 0% before (38.2%). Three shapes per method: nil receiver / missing repo guard /
+// real DB main path, plus repo error propagation (missing table, unique key conflict, ErrRecordNotFound).
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// cwSeed 造一条目录行。
+// cwSeed creates one catalog row.
 func cwSeed(t *testing.T, db *gorm.DB, id string) {
 	t.Helper()
 	require.NoError(t, db.Create(&model.ExtensionCatalog{
@@ -25,8 +25,8 @@ func cwSeed(t *testing.T, db *gorm.DB, id string) {
 	}).Error)
 }
 
-// cwNoRepos 返回三个「仓储缺失」形态的 Service：全空 / 只有 catalog / 只有
-// release。守卫分支按方法依赖的仓储分别校验。
+// cwNoRepos returns three Services with missing repos: all empty / catalog only / release only.
+// Guard branches are checked separately according to the repo each method depends on.
 func cwNoRepos() (empty, onlyCatalog, onlyRelease *Service) {
 	empty = &Service{}
 	onlyCatalog = NewService(extensiongorm.NewCatalogRepo(nil), nil)
@@ -34,8 +34,8 @@ func cwNoRepos() (empty, onlyCatalog, onlyRelease *Service) {
 	return
 }
 
-// TestCatalogService_NilReceiver 七方法对 nil 接收者的守卫语义：读路径回空
-// 形态、写路径回 gorm.ErrInvalidDB（方法内先判 s == nil 再判仓储）。
+// TestCatalogService_NilReceiver checks the nil-receiver guard semantics for all seven methods:
+// read paths return an empty shape, write paths return gorm.ErrInvalidDB (each method checks s == nil before repos).
 func TestCatalogService_NilReceiver(t *testing.T) {
 	var s *Service
 	ctx := context.Background()
@@ -52,9 +52,9 @@ func TestCatalogService_NilReceiver(t *testing.T) {
 	require.ErrorIs(t, s.RemoveReleases(ctx, "e1"), gorm.ErrInvalidDB)
 }
 
-// TestCatalogService_NilRepoGuards 仓储缺失时的守卫：依赖 catalog 仓储的写
-// 方法回 ErrInvalidDB，依赖 release 仓储的方法同样回 ErrInvalidDB，而
-// ListByExtensionIDs 按读路径约定回 nil,nil。
+// TestCatalogService_NilRepoGuards covers guards when repos are missing: write methods depending on the
+// catalog repo return ErrInvalidDB, methods depending on the release repo likewise return ErrInvalidDB,
+// while ListByExtensionIDs follows the read-path contract and returns nil,nil.
 func TestCatalogService_NilRepoGuards(t *testing.T) {
 	ctx := context.Background()
 	empty, onlyCatalog, onlyRelease := cwNoRepos()
@@ -75,7 +75,7 @@ func TestCatalogService_NilRepoGuards(t *testing.T) {
 	}
 }
 
-// TestCatalogService_ListByExtensionIDs 批量读主链：命中、缺席、空入参。
+// TestCatalogService_ListByExtensionIDs batch read main path: hits, misses, empty input.
 func TestCatalogService_ListByExtensionIDs(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -95,7 +95,7 @@ func TestCatalogService_ListByExtensionIDs(t *testing.T) {
 	require.Error(t, err, "仓储错误应透传")
 }
 
-// TestCatalogService_Create 主链 + 唯一键冲突 + 缺表。
+// TestCatalogService_Create main path + unique key conflict + missing table.
 func TestCatalogService_Create(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -121,7 +121,7 @@ func TestCatalogService_Create(t *testing.T) {
 	}))
 }
 
-// TestCatalogService_UpdateFields 主链 + 行不存在 + 缺表。
+// TestCatalogService_UpdateFields main path + row not found + missing table.
 func TestCatalogService_UpdateFields(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -143,7 +143,7 @@ func TestCatalogService_UpdateFields(t *testing.T) {
 	require.Error(t, svc.UpdateFields(ctx, "u1", map[string]any{"status": "active"}))
 }
 
-// TestCatalogService_Remove 主链（物理删除后 id 可再登记）+ 行不存在 + 缺表。
+// TestCatalogService_Remove main path (id can be registered again after hard delete) + row not found + missing table.
 func TestCatalogService_Remove(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -153,7 +153,7 @@ func TestCatalogService_Remove(t *testing.T) {
 	_, _, err := svc.Get(ctx, "r1")
 	require.ErrorIs(t, err, gorm.ErrRecordNotFound)
 
-	// 物理删除才释放 extension_id 唯一索引（软删行会继续占用）
+	// Only a hard delete frees the extension_id unique index (soft-deleted rows still occupy it)
 	cwSeed(t, db, "r1")
 	got, _, err := svc.Get(ctx, "r1")
 	require.NoError(t, err)
@@ -165,7 +165,7 @@ func TestCatalogService_Remove(t *testing.T) {
 	require.Error(t, svc.Remove(ctx, "r1"))
 }
 
-// TestCatalogService_PublishRelease 主链 + 缺表。
+// TestCatalogService_PublishRelease main path + missing table.
 func TestCatalogService_PublishRelease(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -189,7 +189,7 @@ func TestCatalogService_PublishRelease(t *testing.T) {
 	}))
 }
 
-// TestCatalogService_ReleaseByVersion 命中 / 版本不存在 / 缺表。
+// TestCatalogService_ReleaseByVersion hit / version not found / missing table.
 func TestCatalogService_ReleaseByVersion(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -213,8 +213,8 @@ func TestCatalogService_ReleaseByVersion(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestCatalogService_RemoveReleases 级联清版本：只清目标扩展、清空后再登记
-// 同版本号不冲突、缺表报错。
+// TestCatalogService_RemoveReleases cascades version cleanup: only the target extension is cleared,
+// re-registering the same version after clearing causes no conflict, and a missing table returns an error.
 func TestCatalogService_RemoveReleases(t *testing.T) {
 	svc, db := newCatalogService(t)
 	ctx := context.Background()
@@ -239,7 +239,7 @@ func TestCatalogService_RemoveReleases(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, other, 1, "他扩展版本不应被牵连")
 
-	// 清空后可重新发布同版本号（物理删除不留占位）
+	// The same version can be published again after clearing (hard delete leaves no placeholder)
 	require.NoError(t, svc.PublishRelease(ctx, &model.ExtensionRelease{
 		ExtensionID: "x1", Version: "1.0.0", ReleaseChannel: "stable",
 		ManifestJSON: model.JSON(`{}`),

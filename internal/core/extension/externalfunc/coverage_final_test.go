@@ -2,10 +2,10 @@ package externalfunc
 
 import "testing"
 
-// 覆盖 ParseProviderBinding 的 type/operations 兜底分支：非法字符 key 经
-// SanitizeKey 归一为空后回落默认值。
+// Cover ParseProviderBinding's type/operations fallback branches: an invalid-key
+// sanitizes to empty via SanitizeKey and falls back to defaults.
 func TestParseProviderBindingSanitizeFallbacksV2(t *testing.T) {
-	// type 全为非法字符 → SanitizeKey 归一为空 → 回落 openapi。
+	// All-invalid type -> SanitizeKey yields empty -> falls back to openapi.
 	got, ok := ParseProviderBinding("p1", map[string]any{"type": "!!!"})
 	if !ok {
 		t.Fatal("expected binding to parse")
@@ -14,7 +14,7 @@ func TestParseProviderBindingSanitizeFallbacksV2(t *testing.T) {
 		t.Fatalf("type = %q, want openapi fallback", got.Type)
 	}
 
-	// operations 全部 sanitize 为空 → 回落 invoke。
+	// All operations sanitize to empty -> fallback to invoke.
 	got, ok = ParseProviderBinding("p2", map[string]any{"operations": []any{"!!!", "@@@"}})
 	if !ok {
 		t.Fatal("expected binding to parse")
@@ -24,8 +24,8 @@ func TestParseProviderBindingSanitizeFallbacksV2(t *testing.T) {
 	}
 }
 
-// 覆盖 addProviderOperations 的 provider 为空分支：function 绑定的 provider
-// 段sanitize 后为空时直接丢弃。
+// Cover addProviderOperations' empty-provider branch: a function binding's
+// provider segment is discarded when it sanitizes to empty.
 func TestDiscoverProviderOperationsSanitizedEmptyProviderV2(t *testing.T) {
 	out := DiscoverProviderOperations([]Binding{
 		{BindingType: "function", BindingKey: "external.!!!.method"},
@@ -35,7 +35,7 @@ func TestDiscoverProviderOperationsSanitizedEmptyProviderV2(t *testing.T) {
 	}
 }
 
-// 覆盖 addProviderOperations 中 operation sanitize 为空的 continue 分支。
+// Cover the continue branch in addProviderOperations for sanitized-empty operations.
 func TestDiscoverProviderOperationsSanitizedEmptyOperationV2(t *testing.T) {
 	out := DiscoverProviderOperations([]Binding{
 		{BindingType: "function", BindingKey: "external.provider.!!!"},
@@ -49,7 +49,7 @@ func TestDiscoverProviderOperationsSanitizedEmptyOperationV2(t *testing.T) {
 	}
 }
 
-// 覆盖 CapabilityOperationFromFunctionID 中 operation sanitize 为空的分支。
+// Cover the sanitized-empty operation branch in CapabilityOperationFromFunctionID.
 func TestCapabilityOperationFromFunctionIDSanitizedEmptyMethodV2(t *testing.T) {
 	capability, operation, ok := CapabilityOperationFromFunctionID("external.provider.!!!")
 	if ok {

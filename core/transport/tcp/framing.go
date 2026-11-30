@@ -1,6 +1,6 @@
-// Package tcp Croupier TCP 传输（length-prefix framing + 请求响应，原样上收
-// 自 internal/transport/tcp；agents 系经本包接入注册通道，agents/* 不 import
-// internal/ 的依赖方向由此成立）。
+// Package tcp is the Croupier TCP transport (length-prefix framing + request/response, moved
+// verbatim from internal/transport/tcp; agents join the registration channel via this package,
+// which establishes the dependency direction where agents/* do not import internal/).
 package tcp
 
 import (
@@ -16,7 +16,7 @@ const (
 	MaxFrameBytes = 32 << 20
 )
 
-// 包内私有别名（客户端沿用原名）。
+// Package-private aliases (the client keeps using the original names).
 var (
 	writeFrame = WriteFrame
 	readFrame  = ReadFrame

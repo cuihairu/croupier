@@ -1,6 +1,6 @@
-// 覆盖目标：Manager 的 Start/Stop/loop 生命周期、SetInterval/SetNow、
-// tick 的 ListDue 错误分支，以及 cron dayMatches 的日/周组合分支与
-// Next 的五年扫描不命中返回零值分支。
+// Coverage targets: Manager's Start/Stop/loop lifecycle, SetInterval/SetNow,
+// the tick ListDue error branch, cron dayMatches day/week combinations, and
+// Next's five-year scan with no match returning zero.
 package scheduler
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// errListStore 让 ListDue 返回基础设施错误，其余行为沿用 fakeStore。
+// errListStore makes ListDue return an infrastructure error; other behavior inherits fakeStore.
 type errListStore struct {
 	*fakeStore
 	err error
@@ -38,7 +38,7 @@ func TestManager_SetIntervalAndSetNow(t *testing.T) {
 
 func TestManager_StopBeforeStartIsNoop(t *testing.T) {
 	m := NewManager(newFakeStore(), &fakeDispatcher{})
-	// 未启动直接 Stop：立即返回，不 panic、不阻塞。
+	// Stop before Start: returns immediately, no panic, no block.
 	done := make(chan struct{})
 	go func() {
 		m.Stop()
@@ -49,7 +49,7 @@ func TestManager_StopBeforeStartIsNoop(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Stop before Start blocked")
 	}
-	// Stop 后仍可正常 Start（stoppedCh 尚未关闭语义由首次 Start 决定）。
+	// Stop still allows Start (stoppedCh's not-closed semantics are decided by the first Start).
 	m.Start()
 	m.Stop()
 }
@@ -75,7 +75,7 @@ func TestManager_StartStopLifecycle(t *testing.T) {
 	m.SetNow(func() time.Time { return now })
 
 	m.Start()
-	// 重复 Start 幂等：不会拉起第二个 loop（Stop 一次即可退出）。
+	// Repeated Start is idempotent: no second loop (one Stop exits it).
 	m.Start()
 
 	select {
@@ -87,7 +87,7 @@ func TestManager_StartStopLifecycle(t *testing.T) {
 	}
 
 	m.Stop()
-	// Stop 返回后 loop goroutine 已退出；给一个短暂窗口确认不再派发。
+	// After Stop returns the loop goroutine has exited; a brief window confirms no more dispatch.
 	base := atomic.LoadInt32(&calls)
 	time.Sleep(20 * time.Millisecond)
 	assert.Equal(t, base, atomic.LoadInt32(&calls), "no dispatch should happen after Stop")
@@ -95,14 +95,14 @@ func TestManager_StartStopLifecycle(t *testing.T) {
 
 func TestManager_TickListDueError(t *testing.T) {
 	m := NewManager(&errListStore{fakeStore: newFakeStore(), err: errors.New("db down")}, &fakeDispatcher{})
-	// ListDue 失败：记日志并安全返回，不 panic。
+	// ListDue failure: logs and returns safely, no panic.
 	assert.NotPanics(t, func() {
 		m.tick(time.Date(2026, 9, 1, 10, 30, 0, 0, time.UTC))
 	})
 }
 
 func TestDayMatches_BranchMatrix(t *testing.T) {
-	// 2026-08-26 是周三（weekday=3），26 日。
+	// 2026-08-26 is Wednesday (weekday=3), the 26th.
 	wednesday := time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC)
 	thursday := time.Date(2026, 8, 27, 0, 0, 0, 0, time.UTC)
 
@@ -114,8 +114,8 @@ func TestDayMatches_BranchMatrix(t *testing.T) {
 	}{
 		{"0 0 * * *", wednesday, true, "both stars hit"},
 		{"0 0 * * 3", wednesday, true, "day star, dow hit"},
-		// dayStar 已修复为 (1<<32)-2（bit1..31）："日 * 周 3" 按
-		// 标准 cron 语义仅周三命中，周四不命中。
+		// dayStar is fixed to (1<<32)-2 (bits 1..31): "day * dow 3" matches
+		// Wednesdays only under standard cron semantics, not Thursdays.
 		{"0 0 * * 3", thursday, false, "day star, dow miss (fixed: wed only)"},
 		{"0 0 26 * *", wednesday, true, "dow star, day hit"},
 		{"0 0 26 * *", thursday, false, "dow star, day miss"},
@@ -132,7 +132,7 @@ func TestDayMatches_BranchMatrix(t *testing.T) {
 }
 
 func TestCronNext_NoMatchWithinFiveYearsReturnsZero(t *testing.T) {
-	// 2 月 30 日不存在：五年扫描窗口内无命中，返回零值。
+	// February 30 never exists: no match in the five-year scan window, returns zero.
 	spec, err := ParseCron("0 0 30 2 *")
 	require.NoError(t, err)
 	next := spec.Next(time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))

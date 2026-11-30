@@ -240,9 +240,9 @@ func TestIsReapableStatus(t *testing.T) {
 	assert.False(t, IsReapableStatus(""))
 }
 
-// TestStore_ReapAgentNonTerminal（ARCH-014 D3）：断连收割只收敛该 agent 的
-// 活动（非终态、非 unknown）任务到 unknown；终态与 unknown 行、以及其它
-// agent 的行不动。
+// TestStore_ReapAgentNonTerminal (ARCH-014 D3): disconnect reaping only converges this agent's
+// active (non-terminal, non-unknown) tasks to unknown; terminal and unknown rows, and other
+// agents' rows, are left untouched.
 func TestStore_ReapAgentNonTerminal(t *testing.T) {
 	store := setupTaskStore(t)
 	ctx := context.Background()
@@ -274,7 +274,7 @@ func TestStore_ReapAgentNonTerminal(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, got.Status, "task %s", id)
 	}
-	// a-running 收割后置了 finished_at（未知终态语义）。
+	// After a-running is reaped, finished_at is set (unknown terminal state semantics).
 	got, err := store.GetRun(ctx, "a-running")
 	require.NoError(t, err)
 	assert.NotNil(t, got.FinishedAt)

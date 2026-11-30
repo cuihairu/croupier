@@ -61,8 +61,8 @@ type MuxConn struct {
 	pendingMu sync.Mutex
 	pending   map[uint32]chan muxResponse
 	nextReqID atomic.Uint32
-	// negotiation locks the per-connection frame version (AUD-101): the
-	// first supported inbound frame wins, all outbound frames carry it.
+	// negotiation locks the per-connection frame version (AUD-101): the first
+	// supported inbound frame wins and all outbound frames carry it.
 	negotiation *protocol.Negotiation
 
 	closeOnce sync.Once
@@ -149,8 +149,8 @@ func (c *MuxConn) dispatchInbound(ctx context.Context, msgID uint32, reqID uint3
 	select {
 	case c.bizInbox <- task:
 	default:
-		// 统一编码（AUD-002）：busy 响应经 RPCFailureBody 生成——有失败通道的
-		// RPC 携带 `Success:false`，无通道类型返回 nil（诚实边界见 rpc_error.go）。
+		// Unified encoding (AUD-002): RPCFailureBody builds the busy response - RPCs
+		// with a failure channel carry `Success:false`, others return nil (see rpc_error.go).
 		respBody := RPCFailureBody(msgID, "inbound queue full, retry on another instance")
 		if err := c.writeFrame(reqID, protocol.GetResponseMsgID(msgID), respBody); err != nil {
 			return err
@@ -221,14 +221,14 @@ func (c *MuxConn) Run(ctx context.Context) error {
 			return err
 		}
 		if !c.negotiation.Accepts(version) {
-			// Reject the request with an explicit error frame and keep the
-			// session alive: a peer running an unsupported wire version must
-			// not silently kill the whole connection (N-1 compatibility).
+			// Reject with an explicit error frame and keep the session alive: a
+			// peer on an unsupported wire version must not silently kill the
+			// whole connection (N-1 compatibility).
 			if protocol.IsRequest(msgID) {
-				// 统一编码（AUD-002）：版本拒绝文档经标准编码器生成，沿用
-				// InvokeResponse 载体（SDK 读取 payload 并报告范围）。
-				// 拒绝帧以对端提供的版本回写（AUD-101）：对端只认自己的
-				// 版本，以本端默认版本回写会被旧对端静默丢弃。
+				// Unified encoding (AUD-002): the rejection document is standard-
+				// encoded in the InvokeResponse carrier (SDK reads payload and range).
+				// The frame carries the peer's version (AUD-101): peers only accept
+				// their own, so our default would be dropped by older peers.
 				respBody := InvokeVersionRejectedBody(int(version), protocol.SupportedVersions())
 				if err := c.writeFrameVersion(reqID, protocol.GetResponseMsgID(msgID), respBody, version); err != nil {
 					return err
@@ -238,9 +238,9 @@ func (c *MuxConn) Run(ctx context.Context) error {
 			continue
 		}
 
-		// AUD-101：首条受支持帧锁定本连接的协商版本；此后偏离已锁版本的
-		// 帧一律按不支持处理（粘滞）——会话中途换版本会破坏 reqID 配对
-		// 与"响应必须用请求的版本"语义。
+		// AUD-101: the first supported frame locks the negotiated version; any
+		// later deviation is treated as unsupported (sticky) - mid-session version
+		// switching breaks reqID pairing and "response uses the request's version".
 		if _, err := c.negotiation.Offer(version); err != nil {
 			if protocol.IsRequest(msgID) {
 				respBody := InvokeVersionRejectedBody(int(version), protocol.SupportedVersions())
@@ -385,8 +385,8 @@ func (c *MuxConn) handleInboundRequest(ctx context.Context, msgID uint32, reqID 
 			return err
 		}
 		slog.Error("rpc handler error", "msg_id", protocol.MsgIDString(msgID), "error", err)
-		// 统一编码（AUD-002）：错误文本经标准编码器，响应携带该 RPC 的
-		// 失败通道（无通道类型返回 nil，诚实边界见 rpc_error.go）。
+		// Unified encoding (AUD-002): the error text is standard-encoded and the
+		// response uses the RPC's failure channel (others return nil; see rpc_error.go).
 		respBody = RPCFailureBody(msgID, err.Error())
 	}
 

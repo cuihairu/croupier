@@ -1,13 +1,13 @@
 package runtime
 
-// service.go provider 路径补测：Reconcile 的 providerBlock 错误透传臂、
-// providerBlock 的 release 加载/manifest 解码/块解析三个错误臂、
-// providerBindingFromInstallation 的 ConfigJSON 非法/provider 名缺失/
-// 缺省 type/providerConfig 归空臂，以及 stringValue、bindingStatus、
-// mustJSONValue 的纯函数分支。
+// Extra coverage for the service.go provider path: Reconcile's providerBlock error propagation arm,
+// providerBlock's three error arms (release load / manifest decode / block parse),
+// providerBindingFromInstallation's invalid ConfigJSON / missing provider name /
+// default type / empty providerConfig arms, plus the pure-function branches of
+// stringValue, bindingStatus and mustJSONValue.
 //
-// 说明：325 的缺省 type 臂仅当 manifest 无 provider 块时可达——
-// ParseProviderBlock 对存在的 provider 块自身会把缺省 type 填为 openapi。
+// Note: the default type arm at 325 is reachable only when the manifest has no provider block:
+// ParseProviderBlock itself fills in openapi as the default type for an existing provider block.
 
 import (
 	"context"
@@ -24,9 +24,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// newProviderFixtureDB 建立 external-platform 安装 + 指定 manifest/release
-// 版本的 fixture，返回 (service, installation, db)。releaseVersion 为空时
-// 不创建 release 行。
+// newProviderFixtureDB creates an external-platform installation + a fixture with the given
+// manifest/release version, returning (service, installation, db). When releaseVersion is
+// empty, no release row is created.
 func newProviderFixtureDB(t *testing.T, releaseVersion, manifestJSON string) (*Service, *model.ExtensionInstallation, *gorm.DB) {
 	t.Helper()
 	db := setupTestDB(t)
@@ -52,15 +52,15 @@ func newProviderFixtureDB(t *testing.T, releaseVersion, manifestJSON string) (*S
 	return s, installation, db
 }
 
-// providerBlock：release 加载失败透传（297）+ Reconcile 透传（58）。
+// providerBlock: release load failure propagation (297) + Reconcile propagation (58).
 func TestProviderBlock_LoadReleaseError(t *testing.T) {
-	s, installation, _ := newProviderFixtureDB(t, "9.9.9", "") // 无对应 release 行
+	s, installation, _ := newProviderFixtureDB(t, "9.9.9", "") // No matching release row
 	_, err := s.Reconcile(context.Background(), installation.ID)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "load extension release")
 }
 
-// providerBlock：manifest 非法 JSON（302）。
+// providerBlock: invalid manifest JSON (302).
 func TestProviderBlock_BadManifestJSON(t *testing.T) {
 	s, installation, _ := newProviderFixtureDB(t, "2.0.0", "not-json")
 	_, err := s.Reconcile(context.Background(), installation.ID)
@@ -68,7 +68,7 @@ func TestProviderBlock_BadManifestJSON(t *testing.T) {
 	assert.Contains(t, err.Error(), "decode extension release")
 }
 
-// providerBlock：provider 块形态非法（307）。
+// providerBlock: malformed provider block (307).
 func TestProviderBlock_BadProviderBlock(t *testing.T) {
 	s, installation, _ := newProviderFixtureDB(t, "2.0.0", `{"provider":"not-an-object"}`)
 	_, err := s.Reconcile(context.Background(), installation.ID)
@@ -76,8 +76,8 @@ func TestProviderBlock_BadProviderBlock(t *testing.T) {
 	assert.Contains(t, err.Error(), "parse provider block")
 }
 
-// Reconcile：manifest 无 provider 块 → 空 block → 缺省 type openapi（325），
-// provider 绑定与内置绑定并存，事件落库。
+// Reconcile: manifest without a provider block -> empty block -> default type openapi (325),
+// provider bindings coexist with built-in bindings, and events are persisted.
 func TestReconcile_ProviderBindingDefaultType(t *testing.T) {
 	db := setupTestDB(t)
 	installation := &model.ExtensionInstallation{
@@ -100,7 +100,7 @@ func TestReconcile_ProviderBindingDefaultType(t *testing.T) {
 	)
 	result, err := s.Reconcile(context.Background(), installation.ID)
 	require.NoError(t, err)
-	// 内置默认 1 条 + provider 1 条
+	// Built-in default 1 + provider 1
 	assert.Equal(t, 2, result.Applied)
 
 	var bindings []model.ExtensionRuntimeBinding
@@ -120,7 +120,7 @@ func TestReconcile_ProviderBindingDefaultType(t *testing.T) {
 	assert.Equal(t, true, spec["enabled"])
 }
 
-// providerBindingFromInstallation：ConfigJSON 非法 → nil（316）。
+// providerBindingFromInstallation: invalid ConfigJSON -> nil (316).
 func TestProviderBindingFromInstallation_BadConfigJSON(t *testing.T) {
 	item := &model.ExtensionInstallation{
 		ExtensionID: "acme.external-platform",
@@ -129,7 +129,7 @@ func TestProviderBindingFromInstallation_BadConfigJSON(t *testing.T) {
 	assert.Nil(t, providerBindingFromInstallation(item, extmanifest.ProviderBlock{Type: "webhook"}))
 }
 
-// providerBindingFromInstallation：provider 名缺失/清洗为空 → nil（321）。
+// providerBindingFromInstallation: missing provider name / cleaned to empty -> nil (321).
 func TestProviderBindingFromInstallation_MissingProvider(t *testing.T) {
 	item := &model.ExtensionInstallation{ExtensionID: "acme.external-platform"}
 	assert.Nil(t, providerBindingFromInstallation(item, extmanifest.ProviderBlock{}))
@@ -138,10 +138,10 @@ func TestProviderBindingFromInstallation_MissingProvider(t *testing.T) {
 	assert.Nil(t, providerBindingFromInstallation(item, extmanifest.ProviderBlock{}))
 }
 
-// providerBindingFromInstallation：config 与 secret_refs 均缺 → providerConfig
-// 归 nil，SpecJSON 中 config 为 null（343）；secret_refs 覆盖进 providerConfig。
+// providerBindingFromInstallation: both config and secret_refs missing -> providerConfig
+// is nil and config is null in SpecJSON (343); secret_refs are merged into providerConfig.
 func TestProviderBindingFromInstallation_EmptyProviderConfig(t *testing.T) {
-	// 无 config / 无 secret_refs → providerConfig nil
+	// No config / no secret_refs -> providerConfig nil
 	item := &model.ExtensionInstallation{
 		ExtensionID: "acme.external-platform",
 		ConfigJSON:  model.JSON(`{"provider":"stripe"}`),
@@ -154,7 +154,7 @@ func TestProviderBindingFromInstallation_EmptyProviderConfig(t *testing.T) {
 	assert.Equal(t, []any{"charge"}, spec["operations"])
 	assert.Equal(t, "disabled", binding[0].Status, "Enabled=false → disabled")
 
-	// secret_refs 存在 → providerConfig 非空（与 config 合并，secret 优先）
+	// secret_refs present -> providerConfig is non-empty (merged with config, secret takes precedence)
 	item.SecretRefsJSON = model.JSON(`{"secret_key":"ref:vault"}`)
 	binding = providerBindingFromInstallation(item, extmanifest.ProviderBlock{})
 	require.Len(t, binding, 1)
@@ -162,7 +162,7 @@ func TestProviderBindingFromInstallation_EmptyProviderConfig(t *testing.T) {
 	require.Contains(t, spec["config"], "secret_key")
 }
 
-// stringValue：nil config / 键缺失 / 非字符串值三臂（364/368/373）。
+// stringValue: three arms for nil config / missing key / non-string value (364/368/373).
 func TestStringValue_Arms(t *testing.T) {
 	assert.Empty(t, stringValue(nil, "provider"))
 	assert.Empty(t, stringValue(map[string]any{}, "provider"))
@@ -171,13 +171,13 @@ func TestStringValue_Arms(t *testing.T) {
 	assert.Equal(t, "stripe", stringValue(map[string]any{"provider": "  stripe  "}, "provider"))
 }
 
-// bindingStatus：disabled 分支（380）与 active 分支。
+// bindingStatus: disabled branch (380) and active branch.
 func TestBindingStatus_Arms(t *testing.T) {
 	assert.Equal(t, "active", bindingStatus(true))
 	assert.Equal(t, "disabled", bindingStatus(false))
 }
 
-// mustJSONValue：marshal 失败（NaN 不可序列化）→ 空 JSON（386）。
+// mustJSONValue: marshal failure (NaN cannot be serialized) -> empty JSON (386).
 func TestMustJSONValue_MarshalError(t *testing.T) {
 	out := mustJSONValue(map[string]any{"v": math.NaN()})
 	assert.Len(t, strings.TrimSpace(string(out)), 0)

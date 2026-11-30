@@ -1,13 +1,13 @@
-// AUD-087：终态回查按 schedule 所属 (gameID, env) 路由，查库失败不得静默吞掉。
+// AUD-087: lookups route by the schedule's (gameID, env); query errors are not swallowed.
 //
-// 缺陷形态：triggerSchedule 的回查不带作用域、由模型按 meta 连接执行
-// （task_runs 是 game 模型，multiGame 下 meta 库无该表）→ 恒判「不存在」：
-// 失败计数永不推进（dead_letter 阈值失效）、成功也永不清零；且回查 error
-// 被丢弃，「查库失败」与「无记录」不可区分。
+// Bug shape: triggerSchedule's lookup had no scope and the model ran it on the
+// meta connection (task_runs is a game model, absent in multiGame), so it always
+// reported "not found": counts never advanced or reset, and lookup errors were
+// dropped ("query failed" vs "no record" indistinguishable).
 //
-// 修复形态：回查携带 schedule 的 (GameID, Env)；error 分支记 warn、计数保持
-// 原值（不猜），继续派发不阻塞调度循环。各 scope 的成功/失败只影响本
-// schedule 的计数。
+// Fixed shape: lookups carry (GameID, Env); errors log a warning and keep the
+// count (no guessing), dispatch continues, and each scope's success/failure only
+// affects its own schedule's counts.
 package scheduler
 
 import (
@@ -30,8 +30,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// 回查必须携带到期 schedule 自身的 (GameID, Env)：两个作用域不同的计划同轮
-// 到期，各自的回查参数一一对应（不串、不缺）。
+// Lookups must carry the due schedule's own (GameID, Env): two schedules in
+// different scopes due in one tick each match their own scope (no mixing).
 func TestManager_AUD087_LookupRoutesByScheduleScope(t *testing.T) {
 	now := time.Date(2026, 11, 27, 10, 30, 0, 0, time.UTC)
 	store := newFakeStore()
@@ -56,8 +56,8 @@ func TestManager_AUD087_LookupRoutesByScheduleScope(t *testing.T) {
 	assert.Equal(t, runLookup{gameID: "beta", env: "stage", taskRunID: "run-2"}, store.runLookups[1])
 }
 
-// captureSlog 把默认 slog 换成缓冲 handler（测试期），断言调度器的错误面
-// 上抛形态；t.Cleanup 恢复原 logger。
+// captureSlog swaps the default slog for a buffered handler during the test so the
+// scheduler's error surfacing can be asserted; t.Cleanup restores the old logger.
 func captureSlog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -67,8 +67,8 @@ func captureSlog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// 回查查库失败：与「记录不存在」「未终态」（同为中性、计数不动、不告警）
-// 可区分——记 warn、计数保持原值、继续派发不阻塞循环。
+// Lookup query failures differ from "not found" and "non-terminal" (both neutral):
+// log a warning, keep the count, and continue dispatch without blocking the loop.
 func TestManager_AUD087_LookupErrorSurfacedAndNeutral(t *testing.T) {
 	now := time.Date(2026, 11, 27, 10, 30, 0, 0, time.UTC)
 
@@ -76,8 +76,8 @@ func TestManager_AUD087_LookupErrorSurfacedAndNeutral(t *testing.T) {
 		logs := captureSlog(t)
 		store := newFakeStore()
 		store.failRunLookup = errors.New("no such table: task_runs")
-		// 计数 1、阈值 2：查库失败若被计为失败会直接推进到 2 并影响下一轮
-		// dead_letter；若被静默吞掉则无告警记录。两者都必须不发生。
+		// Count 1, threshold 2: counting a query failure pushes it to 2 and affects
+		// the next dead_letter; swallowing it logs nothing. Neither must happen.
 		store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "run-x", 1, 2, Slot(now))}
 
 		var dispatches int32
@@ -101,7 +101,7 @@ func TestManager_AUD087_LookupErrorSurfacedAndNeutral(t *testing.T) {
 	t.Run("record not found is neutral and silent", func(t *testing.T) {
 		logs := captureSlog(t)
 		store := newFakeStore()
-		// run-unknown 不在 fakeStore 已知清单 → ("", nil)：记录不存在。
+		// run-unknown is not in fakeStore's known list -> ("", nil): record not found.
 		store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "run-unknown", 1, 5, Slot(now))}
 
 		var dispatches int32
@@ -123,7 +123,7 @@ func TestManager_AUD087_LookupErrorSurfacedAndNeutral(t *testing.T) {
 	t.Run("non-terminal last run is neutral too", func(t *testing.T) {
 		logs := captureSlog(t)
 		store := newFakeStore()
-		// run-pending → ("", nil)：未终态。
+		// run-pending -> ("", nil): non-terminal.
 		store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "run-pending", 1, 5, Slot(now))}
 		NewManager(store, &fakeDispatcher{}).tick(now)
 
@@ -135,8 +135,8 @@ func TestManager_AUD087_LookupErrorSurfacedAndNeutral(t *testing.T) {
 	})
 }
 
-// aud087ScopeResolver 把 (gameID, env) 映射到各自 game 库（与 Router.Resolve
-// 同型：dbctx.WithDB 注入覆盖）。
+// aud087ScopeResolver maps (gameID, env) to its own game DB (same shape as
+// Router.Resolve: override injected via dbctx.WithDB).
 type aud087ScopeResolver struct {
 	dbs map[string]*gorm.DB // key: gameID + "/" + env
 }
@@ -149,10 +149,10 @@ func (r aud087ScopeResolver) ScopeContext(ctx context.Context, gameID, env strin
 	return dbctx.WithDB(ctx, db), nil
 }
 
-// multiGame 端到端：meta 库（调度定义，无 task_runs 表）+ 两个 game 库
-// （task_runs）。同 task_id 在两个 game 库终态相反——各 schedule 只读自己
-// 作用域的行：alpha 的 failed 推进计数、beta 的 succeeded 清零，互不影响。
-// 缺陷形态（按 meta 连接查）下两者都会失效（meta 无 task_runs 表）。
+// multiGame end-to-end: a meta DB (schedule definitions, no task_runs table)
+// plus two game DBs (task_runs). The same task_id has opposite terminal states
+// in the two game DBs: each schedule reads its own scope's row (alpha's failed
+// advances the count, beta's succeeded resets it). The bug (meta lookup) breaks both.
 func TestManager_AUD087_MultiGameRealStoreScopesIsolated(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Minute)
 	newDB := func(name string) *gorm.DB {
@@ -173,7 +173,7 @@ func TestManager_AUD087_MultiGameRealStoreScopesIsolated(t *testing.T) {
 	gameB := newDB("aud087_sched_game_b")
 	require.NoError(t, gameA.AutoMigrate(&model.TaskRun{}))
 	require.NoError(t, gameB.AutoMigrate(&model.TaskRun{}))
-	// multiGame 形态守卫：meta 库没有 task_runs 表（缺陷按 meta 查即报错）。
+	// multiGame shape guard: the meta DB has no task_runs table (buggy meta lookup errors).
 	require.False(t, meta.Migrator().HasTable(&model.TaskRun{}))
 
 	store := model.NewTaskScheduleModel(meta)
@@ -198,7 +198,7 @@ func TestManager_AUD087_MultiGameRealStoreScopesIsolated(t *testing.T) {
 	schedA := seed("alpha-schedule", "alpha")
 	schedB := seed("beta-schedule", "beta")
 
-	// 同 task_id、相反终态：作用域隔离必须各自读到自己的行。
+	// Same task_id, opposite terminal states: scope isolation must read each row.
 	require.NoError(t, gameA.Create(&model.TaskRun{TaskID: "run-shared", FunctionID: "fn-1", Status: "failed"}).Error)
 	require.NoError(t, gameB.Create(&model.TaskRun{TaskID: "run-shared", FunctionID: "fn-1", Status: "succeeded"}).Error)
 

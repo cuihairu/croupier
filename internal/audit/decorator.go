@@ -4,23 +4,23 @@ import (
 	"context"
 )
 
-// 敏感写路径的统一留痕三态（AUD-049）。
+// Unified three states for sensitive write-path audit trail (AUD-049).
 const (
 	StateSuccess = "success"
 	StateFailure = "failure"
 	StateDenied  = "denied"
 )
 
-// LogWrite 是敏感写路径的统一审计出口：成功/失败/denied 三态共用同一事件
-// 类型与字段形态，差异只在 outcome。
+// LogWrite is the unified audit entry point for sensitive write paths: success/failure/denied
+// share the same event type and field shape, differing only in outcome.
 //
-// 调用方契约（与 ARCH-008 D4 一致）：业务动作已经（或将要）发生，审计写
-// 失败不得把业务结果改成 5xx；因此本函数吞掉 Log 的返回错误并转
-// ReportWriteGap 记缺口。
+// Caller contract (consistent with ARCH-008 D4): the business action has already (or will) happen,
+// and an audit write failure must not turn the business result into 5xx; so this function swallows
+// Log's returned error and reports the gap via ReportWriteGap.
 //
-// actor 由调用方从请求上下文解析后传入（audit 包不得 import 业务侧的
-// actor 解析器，否则与 logic/utils → svc → audit 成环）；解析不到时留空，
-// 记录仍带事件类型/outcome/details，可凭 eventType + details 回查。
+// actor is resolved by the caller from the request context and passed in (the audit package must not
+// import the business-side actor resolver, which would cycle logic/utils -> svc -> audit); leave it
+// empty when unresolved, the record still carries event type/outcome/details and can be looked up by eventType + details.
 func LogWrite(s *AuditService, ctx context.Context, event AuditEventType, state, actor, resourceType, resourceID string, details map[string]interface{}) {
 	if s == nil || ctx == nil {
 		return

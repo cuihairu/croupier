@@ -17,10 +17,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// 双车道派发测试：业务车道饱和时（fail-fast busy），控制车道（心跳等）
-// 仍然可达——会话存活不受业务过载影响。
+// Dual-lane dispatch test: when the business lane is saturated (fail-fast busy), the control lane
+// (heartbeats etc.) remains reachable - session liveness is unaffected by business overload.
 
-// muxTestPeer 驱动 MuxConn 的对端：直接读写帧（net.Pipe 同步语义）。
+// muxTestPeer drives the peer side of MuxConn: reads and writes frames directly (net.Pipe synchronous semantics).
 type muxTestPeer struct {
 	conn net.Conn
 	t    *testing.T
@@ -58,7 +58,7 @@ func TestMuxConn_DualLane_BusinessSaturation(t *testing.T) {
 	defer func() { _ = c1.Close() }()
 	defer func() { _ = c2.Close() }()
 
-	// 业务 handler 慢（阻塞直到释放）；控制 handler 计数即时返回。
+	// The business handler is slow (blocks until released); the control handler counts and returns immediately.
 	var ctrlHandled atomic.Int64
 	release := make(chan struct{})
 	handler := transportcore.HandlerFunc(func(ctx context.Context, msgID uint32, reqID uint32, body []byte) ([]byte, error) {
@@ -66,7 +66,7 @@ func TestMuxConn_DualLane_BusinessSaturation(t *testing.T) {
 			ctrlHandled.Add(1)
 			return body, nil
 		}
-		<-release // 业务请求挂起
+		<-release // business request suspended
 		return body, nil
 	})
 
@@ -77,12 +77,12 @@ func TestMuxConn_DualLane_BusinessSaturation(t *testing.T) {
 
 	peer := &muxTestPeer{conn: c2, t: t}
 
-	// 打满业务车道：1 worker 挂起 + 1 队列占位 = 2 个在途；第 3 个必饱和。
+	// Saturate the business lane: 1 worker suspended + 1 queue slot occupied = 2 in flight; the 3rd must saturate.
 	peer.sendRequest(protocol.MsgInvokeRequest, 1, []byte(`{}`))
-	time.Sleep(50 * time.Millisecond)                            // 等 worker 取走第 1 个
-	peer.sendRequest(protocol.MsgInvokeRequest, 2, []byte(`{}`)) // 占队列
+	time.Sleep(50 * time.Millisecond)                            // wait for the worker to pick up the 1st
+	peer.sendRequest(protocol.MsgInvokeRequest, 2, []byte(`{}`)) // occupies the queue slot
 
-	// 第 3 个业务请求：期望立即收到 busy 错误帧（fail-fast）。
+	// The 3rd business request: expect an immediate busy error frame (fail-fast).
 	peer.sendRequest(protocol.MsgInvokeRequest, 3, []byte(`{}`))
 	done := make(chan struct{})
 	var busyMsgID, busyReqID uint32
@@ -106,11 +106,11 @@ func TestMuxConn_DualLane_BusinessSaturation(t *testing.T) {
 		t.Fatalf("busy frame body = %q, want queue-full error", busyBody)
 	}
 
-	// 业务车道已饱和的情况下：心跳（控制车道）仍然被处理。
+	// With the business lane saturated: the heartbeat (control lane) is still processed.
 	peer.sendRequest(protocol.MsgHeartbeatRequest, 4, []byte(`{}`))
 	hbMsgID, hbReqID, _ := peer.readFrame()
-	// 注意：挂起的业务响应尚未写（handler 阻塞），此处读到的心跳响应证明
-	// 控制请求没有排在业务之后。
+	// Note: the suspended business response has not been written (handler blocked), so the heartbeat response read
+	// here proves the control request was not queued behind business traffic.
 	if hbReqID != 4 || hbMsgID != protocol.MsgHeartbeatResponse {
 		t.Fatalf("heartbeat frame = (%#x, %d), want HeartbeatResponse/4", hbMsgID, hbReqID)
 	}
@@ -118,7 +118,7 @@ func TestMuxConn_DualLane_BusinessSaturation(t *testing.T) {
 		t.Fatalf("control handled = %d, want 1", ctrlHandled.Load())
 	}
 
-	// 释放业务 handler，收尾（drain 挂起响应，避免 pipe 泄漏干扰）。
+	// Release the business handler and clean up (drain suspended responses to avoid pipe leaks interfering).
 	close(release)
 	deadline := time.Now().Add(2 * time.Second)
 	for i := 0; i < 2; i++ {
@@ -180,8 +180,8 @@ func TestMuxConn_DualLane_ControlNeverRejected(t *testing.T) {
 	defer func() { _ = c1.Close() }()
 	defer func() { _ = c2.Close() }()
 
-	// 控制车道打满（ControlQLen=1 + 1 worker 占用）后，再投控制请求：
-	// 读循环应阻塞等待（自然背压）而非回 reject；释放后全部完成。
+	// After the control lane is full (ControlQLen=1 + 1 worker occupied), submit another control request:
+	// the read loop should block and wait (natural backpressure) rather than reject; after release all complete.
 	release := make(chan struct{})
 	var handled atomic.Int64
 	handler := transportcore.HandlerFunc(func(ctx context.Context, msgID uint32, reqID uint32, body []byte) ([]byte, error) {
@@ -196,15 +196,15 @@ func TestMuxConn_DualLane_ControlNeverRejected(t *testing.T) {
 
 	peer := &muxTestPeer{conn: c2, t: t}
 
-	// worker 占用 + 队列占满。
+	// Worker occupied + queue full.
 	peer.sendRequest(protocol.MsgHeartbeatRequest, 1, nil)
 	time.Sleep(50 * time.Millisecond)
 	peer.sendRequest(protocol.MsgHeartbeatRequest, 2, nil)
-	// 第 3 个控制请求：读循环阻塞（不 reject、不断连）。
+	// The 3rd control request: the read loop blocks (no reject, no disconnect).
 	peer.sendRequest(protocol.MsgHeartbeatRequest, 3, nil)
 	time.Sleep(100 * time.Millisecond)
 
-	// 释放：三个心跳全部应答（1 从 worker、1 从队列、1 从阻塞读循环）。
+	// Release: all three heartbeats are answered (1 from the worker, 1 from the queue, 1 from the blocked read loop).
 	close(release)
 	for i := 0; i < 3; i++ {
 		if _, reqID, _ := func() (uint32, uint32, []byte) {
@@ -242,7 +242,7 @@ func TestMuxConn_DualLane_ConcurrentWritesSafe(t *testing.T) {
 		peer.sendRequest(protocol.MsgInvokeRequest, uint32(i), []byte(`{}`))
 	}
 
-	// 全部收到响应且 reqID 无损（写锁保证帧不交错）。
+	// All responses received with no lost reqIDs (the write lock prevents frame interleaving).
 	got := make(map[uint32]bool, total)
 	for i := 0; i < total; i++ {
 		_, reqID, _ := peer.readFrame()

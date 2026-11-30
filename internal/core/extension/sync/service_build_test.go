@@ -68,7 +68,7 @@ func TestBuildAgentPayload_FiltersAndBindings(t *testing.T) {
 		{BindingType: "binding_type", BindingKey: "bk-1", TargetRef: "ref-1", SpecJSON: []byte(`{"x":1}`), Status: "active"},
 	}))
 
-	// 状态为 uninstalled 的应被过滤
+	// Entries with status uninstalled should be filtered out
 	uninstalled := &model.ExtensionInstallation{
 		InstallationKey: "k-uninstalled",
 		ExtensionID:     "ext-b",
@@ -78,7 +78,7 @@ func TestBuildAgentPayload_FiltersAndBindings(t *testing.T) {
 	}
 	require.NoError(t, svc.installationRepo.Create(ctx, uninstalled))
 
-	// desiredState 为 uninstalled 的也应被过滤
+	// Entries with desiredState uninstalled should also be filtered out
 	desiredUninstall := &model.ExtensionInstallation{
 		InstallationKey: "k-desired",
 		ExtensionID:     "ext-c",
@@ -89,7 +89,7 @@ func TestBuildAgentPayload_FiltersAndBindings(t *testing.T) {
 	}
 	require.NoError(t, svc.installationRepo.Create(ctx, desiredUninstall))
 
-	// 目标 agent 不匹配的应被过滤
+	// Entries targeting a different agent should be filtered out
 	otherAgent := &model.ExtensionInstallation{
 		InstallationKey: "k-other",
 		ExtensionID:     "ext-d",
@@ -99,7 +99,7 @@ func TestBuildAgentPayload_FiltersAndBindings(t *testing.T) {
 	}
 	require.NoError(t, svc.installationRepo.Create(ctx, otherAgent))
 
-	// group 目标匹配所有 agent
+	// A group target matches all agents
 	groupItem := &model.ExtensionInstallation{
 		InstallationKey: "k-group",
 		ExtensionID:     "ext-e",

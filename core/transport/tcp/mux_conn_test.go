@@ -75,9 +75,9 @@ func TestIsProtocolError(t *testing.T) {
 	}
 }
 
-// errors.As 替换自写 errorAs（能力矩阵批次 F）：识别面从「直接 *ProtocolError
-// 断言」扩展到整条 %w 解包链——链式包裹识别是新增覆盖，非协议错误与直接
-// 实例的原断言由 TestIsProtocolError 承载。
+// errors.As replaces the hand-written errorAs (capability matrix batch F): the recognition surface expands from
+// "direct *ProtocolError assertion" to the whole %w unwrap chain - recognizing chained wrapping is new coverage;
+// the original assertions for non-protocol errors and direct instances are covered by TestIsProtocolError.
 func TestIsProtocolError_UnwrapsChain(t *testing.T) {
 	pe := &ProtocolError{Err: fmt.Errorf("test")}
 	wrapped := fmt.Errorf("mux: %w", pe)
@@ -238,7 +238,7 @@ func TestMuxConn_Send_NilContext(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- mc.Send(nil, protocol.MsgTaskEvent, []byte("test")) //nolint:staticcheck // 刻意 nil context：验证不依赖 ctx 的健壮性
+		done <- mc.Send(nil, protocol.MsgTaskEvent, []byte("test")) //nolint:staticcheck // intentionally nil context: verify robustness without relying on ctx
 	}()
 
 	select {
@@ -297,7 +297,7 @@ func TestMuxConn_Call_NilContext(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		_, _, _ = mc.Call(nil, protocol.MsgInvokeRequest, []byte("test")) //nolint:staticcheck // 刻意 nil context：验证不依赖 ctx 的健壮性
+		_, _, _ = mc.Call(nil, protocol.MsgInvokeRequest, []byte("test")) //nolint:staticcheck // intentionally nil context: verify robustness without relying on ctx
 		close(done)
 	}()
 
@@ -346,7 +346,7 @@ func TestMuxConn_Run_NilContext(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- mc.Run(nil) //nolint:staticcheck // 刻意 nil context：验证不依赖 ctx 的健壮性
+		done <- mc.Run(nil) //nolint:staticcheck // intentionally nil context: verify robustness without relying on ctx
 	}()
 
 	// Close the connection to unblock Run

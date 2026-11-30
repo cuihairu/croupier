@@ -15,23 +15,23 @@ import (
 	"gorm.io/gorm"
 )
 
-// fakeStore 是 ScheduleStore 的内存替身（带锁：ARCH-023 并发领取测试需要
-// 多 goroutine 同时调用 CreateRunLog）。
+// fakeStore is an in-memory ScheduleStore stand-in (with a lock: ARCH-023 concurrent claim tests need
+// multiple goroutines calling CreateRunLog at once).
 type fakeStore struct {
 	mu        sync.Mutex
 	schedules []model.TaskSchedule
 	runLogs   map[string]model.TaskScheduleRunLog // key: scheduleID|slot
 	updates   map[uint][]map[string]interface{}
-	nextID    uint // gorm 主键自增替身（游标分页依赖 id）
-	// runLookups 记录 LastRunStatus 收到的查询参数（AUD-087：断言回查按
-	// schedule 所属 (gameID, env) 路由）。
+	nextID    uint // gorm auto-increment primary key stand-in (cursor pagination relies on id)
+	// runLookups records the arguments LastRunStatus received (AUD-087: assert re-check routes by
+	// the schedule's (gameID, env)).
 	runLookups []runLookup
-	// failRunLookup 非 nil 时 LastRunStatus 返回该错误（AUD-087 查库失败
-	// 分支的注入点）。
+	// failRunLookup, when non-nil, is the error LastRunStatus returns (injection point for the AUD-087
+	// query-failure branch).
 	failRunLookup error
 }
 
-// runLookup 是一次终态回查的路由参数。
+// runLookup holds the routing arguments of one terminal re-check.
 type runLookup struct {
 	gameID    string
 	env       string
@@ -87,7 +87,7 @@ func (f *fakeStore) CreateRunLog(ctx context.Context, log *model.TaskScheduleRun
 	if _, ok := f.runLogs[key]; ok {
 		return false, nil
 	}
-	// gorm 在 Create 时自动填充 CreatedAt；租约判定读它，替身须同语义。
+	// gorm fills CreatedAt on Create; lease checks read it, so the stand-in must match.
 	if log.CreatedAt.IsZero() {
 		log.CreatedAt = time.Now()
 	}
@@ -121,8 +121,8 @@ func (f *fakeStore) UpdateRunLog(ctx context.Context, scheduleID uint, slot time
 	return nil
 }
 
-// seedRunLog 直接把一条 run-log 写入替身（模拟崩溃遗留的 claimed 行），
-// 并分配主键 id（gorm 自增替身）——游标分页依赖 id，直插必须带 id。
+// seedRunLog writes a run-log straight into the stand-in (simulating a claimed row left by a crash)
+// and assigns a primary key id (gorm auto-increment stand-in) - cursor pagination relies on id, so direct inserts need one.
 func (f *fakeStore) seedRunLog(l model.TaskScheduleRunLog) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -143,7 +143,7 @@ func (f *fakeStore) ListStaleClaimsAfter(ctx context.Context, before time.Time, 
 			out = append(out, l)
 		}
 	}
-	// 与 SQL 一致：按 id 升序（游标分页依赖）。
+	// Matches SQL: ascending id (cursor pagination relies on it).
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
@@ -171,7 +171,7 @@ func (f *fakeStore) LastRunStatus(ctx context.Context, gameID, env, taskRunID st
 	return "", nil
 }
 
-// fakeDispatcher 记录派发请求。
+// fakeDispatcher records dispatch requests.
 type fakeDispatcher struct {
 	calls []string
 	err   error
@@ -210,16 +210,16 @@ func TestManager_TriggerHappyPath(t *testing.T) {
 	m.tick(now)
 
 	require.Len(t, d.calls, 1)
-	// 下次触发时间推进到明天 10:30。
+	// Next trigger time advances to tomorrow 10:30.
 	updates := store.updates[1]
 	require.NotEmpty(t, updates)
 	last := updates[len(updates)-1]
 	next, ok := last["next_triggered_at"].(time.Time)
 	require.True(t, ok)
 	assert.Equal(t, now.Add(24*time.Hour), next)
-	// 成功清零失败计数。
+	// Success resets the failure count.
 	assert.Equal(t, 0, last["consecutive_failures"])
-	// 触发记录已写。
+	// The trigger record has been written.
 	logged, _ := store.HasRunLog(context.Background(), 1, Slot(now))
 	assert.True(t, logged)
 }
@@ -233,7 +233,7 @@ func TestManager_IdempotentSlot(t *testing.T) {
 
 	_, _ = store.CreateRunLog(context.Background(), &model.TaskScheduleRunLog{ScheduleID: 1, Slot: Slot(now)})
 	m.tick(now)
-	// 同槽已记录：不派发，只推进时间。
+	// Slot already recorded: no dispatch, only advance the time.
 	assert.Empty(t, d.calls)
 }
 
@@ -242,7 +242,7 @@ func TestManager_FailureCountingAndDeadLetter(t *testing.T) {
 
 	t.Run("failure increments", func(t *testing.T) {
 		store := newFakeStore()
-		// 上次执行失败（LastRunID=run-failed），已失败 1 次，上限 3。
+		// Last run failed (LastRunID=run-failed), 1 failure so far, limit 3.
 		store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "run-failed", 1, 3, Slot(now))}
 		d := &fakeDispatcher{}
 		NewManager(store, d).tick(now)
@@ -257,7 +257,7 @@ func TestManager_FailureCountingAndDeadLetter(t *testing.T) {
 		store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "run-failed", 2, 3, Slot(now))}
 		d := &fakeDispatcher{}
 		NewManager(store, d).tick(now)
-		// 达上限：不再派发，直接 dead_letter。
+		// Limit reached: stop dispatch, dead_letter directly.
 		assert.Empty(t, d.calls)
 		assert.Equal(t, model.ScheduleStatusDeadLetter, store.schedules[0].Status)
 	})
@@ -281,12 +281,12 @@ func TestManager_DispatchErrorStillAdvances(t *testing.T) {
 	NewManager(store, d).tick(now)
 
 	require.Len(t, d.calls, 1)
-	// 派发失败也推进下次时间（下个周期再试，不阻塞调度循环）。
+	// A dispatch failure also advances the next time (retry next cycle, don't block the scheduling loop).
 	updates := store.updates[1]
 	require.NotEmpty(t, updates)
 	_, has := updates[len(updates)-1]["next_triggered_at"]
 	assert.True(t, has)
-	// run log 记为 failed。
+	// The run log is marked failed.
 	for _, l := range store.runLogs {
 		assert.Equal(t, "failed", l.Status)
 	}
@@ -310,17 +310,17 @@ func TestManager_MetadataCarriesScope(t *testing.T) {
 	assert.Equal(t, "1", captured.Metadata["scheduleId"])
 }
 
-// gormModelID 构造带 ID 的 gorm.Model（测试便利）。
+// gormModelID builds a gorm.Model with an ID (test convenience).
 func gormModelID(id uint) gorm.Model { return gorm.Model{ID: id} }
 
-// dispatcherFunc 适配函数签名。
+// dispatcherFunc adapts a function to the dispatcher signature.
 type dispatcherFunc func(ctx context.Context, req *sdkv1.InvokeRequest) (*sdkv1.StartTaskResponse, error)
 
 func (f dispatcherFunc) StartTask(ctx context.Context, req *sdkv1.InvokeRequest) (*sdkv1.StartTaskResponse, error) {
 	return f(ctx, req)
 }
 
-// localRunnerStub 记录 server-local 调用（Kind=incident_report 路由测试）。
+// localRunnerStub records server-local calls (Kind=incident_report routing test).
 type localRunnerStub struct {
 	calls []uint // schedule IDs
 	err   error
@@ -349,11 +349,11 @@ func TestManager_LocalRunnerRoutesByKind(t *testing.T) {
 
 	m.tick(now)
 
-	// Kind=incident_report：local 执行，不经 Dispatcher 派发链。
+	// Kind=incident_report: executed locally, bypassing the Dispatcher chain.
 	require.Len(t, lr.calls, 1)
 	assert.Equal(t, uint(1), lr.calls[0])
 	assert.Empty(t, d.calls)
-	// run-log dispatched（无 TaskRunID），失败清零、下次时间推进。
+	// run-log dispatched (no TaskRunID), failure reset and next time advanced.
 	logged, _ := store.HasRunLog(context.Background(), 1, Slot(now))
 	assert.True(t, logged)
 	for _, l := range store.runLogs {
@@ -378,7 +378,7 @@ func TestManager_LocalRunnerFailureCounts(t *testing.T) {
 
 	m.tick(now)
 
-	// 失败：run-log failed + 连续失败 +1，不进 dead_letter（上限 5）。
+	// Failure: run-log failed + consecutive_failures +1, no dead_letter (limit 5).
 	for _, l := range store.runLogs {
 		assert.Equal(t, "failed", l.Status)
 		assert.Contains(t, l.Message, "aggregate failed")
@@ -395,7 +395,7 @@ func TestManager_LocalKindFallsBackToDispatchWithoutRunner(t *testing.T) {
 	d := &fakeDispatcher{}
 	NewManager(store, d).tick(now)
 
-	// 未注入 LocalRunner：落既有派发链（调度定义不丢触发）。
+	// No LocalRunner injected: falls back to the existing dispatch chain (the schedule still triggers).
 	require.Len(t, d.calls, 1)
 	assert.Equal(t, model.FunctionIDIncidentReport, d.calls[0])
 }

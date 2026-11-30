@@ -14,11 +14,11 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// hostileErrText 覆盖三类会破坏手写 JSON 的字符：双引号、反斜杠、换行。
+// hostileErrText covers three characters that break hand-written JSON: double quote, backslash, newline.
 const hostileErrText = `he"llo\world` + "\n" + "second line"
 
-// TestEncodeErrorPayload_EscapesHostileText 验证错误文档经标准编码器生成：
-// 引号/反斜杠/换行不再破坏 JSON，客户端 json.Unmarshal 能还原原文。
+// TestEncodeErrorPayload_EscapesHostileText verifies the error document is produced by the standard encoder:
+// quotes/backslashes/newlines no longer break JSON, and the client's json.Unmarshal recovers the original text.
 func TestEncodeErrorPayload_EscapesHostileText(t *testing.T) {
 	raw := EncodeErrorPayload(hostileErrText)
 	if string(raw) == `{"error":"`+hostileErrText+`"}` {
@@ -33,8 +33,8 @@ func TestEncodeErrorPayload_EscapesHostileText(t *testing.T) {
 	}
 }
 
-// TestEncodeVersionRejectedPayload 固定版本拒绝文档的字节形态（既有
-// internal/transport/tcp/server_test.go 逐字节断言，此处锁定同一编码口径）。
+// TestEncodeVersionRejectedPayload pins the byte form of the version-rejected payload (existing
+// internal/transport/tcp/server_test.go asserts byte-for-byte; this locks the same encoding).
 func TestEncodeVersionRejectedPayload(t *testing.T) {
 	want := `{"error":"unsupported protocol version: 2","supportedVersions":[1]}`
 	if got := string(EncodeVersionRejectedPayload(2, []int{1})); got != want {
@@ -42,8 +42,8 @@ func TestEncodeVersionRejectedPayload(t *testing.T) {
 	}
 }
 
-// TestInvokeErrorBody_PayloadIsClientReadable 是 Invoke 的客户端可观测结果：
-// 响应体解出 InvokeResponse，其 Payload 是合法 JSON 且错误原文可还原。
+// TestInvokeErrorBody_PayloadIsClientReadable is the client-observable result of Invoke:
+// the body decodes to InvokeResponse, its Payload is valid JSON, and the original error text is recoverable.
 func TestInvokeErrorBody_PayloadIsClientReadable(t *testing.T) {
 	body := RPCFailureBody(protocol.MsgInvokeRequest, hostileErrText)
 	if len(body) == 0 {
@@ -62,13 +62,13 @@ func TestInvokeErrorBody_PayloadIsClientReadable(t *testing.T) {
 	}
 }
 
-// TestRPCFailureBody_OpsRPCReportsFailure 是「非 Invoke RPC 不得以空 body
-// 伪装零值成功」的逐类型验证：客户端解出类型后能靠自身失败通道识别错误。
+// TestRPCFailureBody_OpsRPCReportsFailure verifies per-type that "non-Invoke RPCs must not masquerade as zero-value
+// success with an empty body": after decoding the type, the client identifies the error via its own failure channel.
 func TestRPCFailureBody_OpsRPCReportsFailure(t *testing.T) {
 	cases := []struct {
 		name  string
 		msgID uint32
-		// decode 返回该类型解析出的失败通道是否如实呈现错误。
+		// decode returns whether that type's parsed failure channel faithfully reports the error.
 		decode func([]byte) (failed bool, detail string, ok bool)
 	}{
 		{
@@ -180,16 +180,16 @@ func TestRPCFailureBody_OpsRPCReportsFailure(t *testing.T) {
 	}
 }
 
-// TestRPCFailureBody_NoChannelTypeReturnsEmpty 锁定诚实边界：无失败通道的
-// wire 类型返回 nil（空 body），不伪造字节。
+// TestRPCFailureBody_NoChannelTypeReturnsEmpty locks the honest boundary: a wire type with no
+// failure channel returns nil (empty body) and does not fabricate bytes.
 func TestRPCFailureBody_NoChannelTypeReturnsEmpty(t *testing.T) {
 	if body := RPCFailureBody(protocol.MsgHeartbeatRequest, "boom"); body != nil {
 		t.Fatalf("no-channel type must not fabricate a failure body, got %q", body)
 	}
 }
 
-// TestMuxConnHandlerError_OpsResponseClientObservable 走真实帧路径：handler
-// 报错时客户端读到的响应帧携带失败通道与原文错误，而不是零值成功。
+// TestMuxConnHandlerError_OpsResponseClientObservable goes through the real frame path: when the handler
+// errors, the response frame the client reads carries the failure channel and original error, not zero-value success.
 func TestMuxConnHandlerError_OpsResponseClientObservable(t *testing.T) {
 	c1, c2 := net.Pipe()
 	defer func() { _ = c1.Close() }()

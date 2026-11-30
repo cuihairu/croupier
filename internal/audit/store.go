@@ -12,16 +12,16 @@ import (
 	"gorm.io/gorm"
 )
 
-// ErrChainSequenceConflict 标记 hash 链 sequence 分配与库内已有行冲突
-// （chain_sequence 唯一约束拒绝）。多实例部署下 sequence 由各实例
-// read-modify-write 分配（memCache 视角），并发窗口内会撞号；调用方
-// （AuditService.Log）据此重查真实链尾重算后重试。
+// ErrChainSequenceConflict marks a hash chain sequence conflict with an
+// existing row (rejected by the chain_sequence unique constraint). In
+// multi-instance deployments each instance allocates sequence via its own
+// read-modify-write (memCache view) so concurrent windows collide; AuditService.Log re-queries the real tail and retries.
 var ErrChainSequenceConflict = errors.New("audit chain sequence conflict")
 
-// isChainSequenceConflict 跨方言识别 chain_sequence 唯一约束冲突：
-// postgres 报约束名（idx_audit_records_chain_sequence），sqlite 报
-// "UNIQUE constraint failed: audit_records.chain_sequence"。其他唯一
-// 约束（audit_id）误判无害——重算链后重试仍失败则原样返回。
+// isChainSequenceConflict detects chain_sequence unique-constraint conflicts
+// across dialects: postgres reports the constraint name
+// (idx_audit_records_chain_sequence), sqlite reports "UNIQUE constraint
+// failed: audit_records.chain_sequence". Misjudging other constraints (audit_id) is harmless; a still-failing retry returns as-is.
 func isChainSequenceConflict(err error) bool {
 	if err == nil {
 		return false
@@ -147,11 +147,11 @@ func FromRecord(r *AuditRecord) (*AuditModel, error) {
 		CreatedAt:      time.Now(),
 	}
 
-	// ActorInfo/ResourceInfo/AuditContext 均为纯 string/bool/[]string/
-	// map[string]string 字段，Marshal 恒成功，err 分支为死代码，已删除
-	//（Details/Changes 含 interface{}，仍保留 err 检查并已有 NaN 注入用例）。
-	// ChainVersion 0（未设置）按版本 1（旧算法）落库，与 calculateHash 的
-	// 0→legacy 分派一致。
+	// ActorInfo/ResourceInfo/AuditContext are pure string/bool/[]string/
+	// map[string]string fields, so Marshal always succeeds; the err branch was
+	// dead code and has been removed (Details/Changes contain interface{}, so
+	// their err checks remain and NaN injection cases exist). ChainVersion 0
+	// (unset) is persisted as version 1 (legacy algorithm), matching calculateHash's 0->legacy dispatch.
 	chainVersion := r.ChainInfo.ChainVersion
 	if chainVersion == 0 {
 		chainVersion = ChainVersionLegacy

@@ -1,8 +1,8 @@
 package tcp
 
-// Send 非事件拒绝、handleInboundRequest 处理器错误回包、ServerTLSConfig
-// 坏证书分支：这些错误路径此前未被任何用例触达。复用既有 net.Pipe
-// fixture 形态（同包 client_test / mux_conn_coverage_test）。
+// Send's non-event rejection, handleInboundRequest's handler-error response, and
+// ServerTLSConfig's bad-certificate branch: none of these error paths were covered
+// before. Reuses the existing net.Pipe fixture shape (client_test / mux_conn_coverage_test).
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 )
 
 func TestClientSend_RejectsNonEvent(t *testing.T) {
-	// Send 在触达 conn 之前就拒绝非事件帧，conn 可以为 nil。
+	// Send rejects non-event frames before touching conn, so conn may be nil.
 	c := &Client{config: &Config{}, closing: make(chan struct{})}
 	defer close(c.closing)
 	err := c.Send(context.Background(), protocol.MsgInvokeRequest, []byte(`{}`))
@@ -31,7 +31,7 @@ func TestClientSend_RejectsNonEvent(t *testing.T) {
 func TestMuxConnHandleInboundHandlerError_NonInvoke(t *testing.T) {
 	c1, c2 := net.Pipe()
 	defer func() { _ = c2.Close() }()
-	// 非 protocol error：走日志 + 空响应体分支（MsgInvokeRequest 之外）。
+	// Non-protocol error: log + empty-response branch (outside MsgInvokeRequest).
 	mc := NewMuxConn(c1, nil, transportcore.HandlerFunc(func(_ context.Context, msgID uint32, _ uint32, _ []byte) ([]byte, error) {
 		return nil, errors.New("boom")
 	}))

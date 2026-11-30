@@ -22,7 +22,7 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// roundTripManualServer 自包含帧应答服务（core 侧不依赖 internal Server 实现）。
+// roundTripManualServer is a self-contained frame responder (the core side does not depend on the internal Server implementation).
 func roundTripManualServer(t *testing.T, handle func([]byte) []byte) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -70,10 +70,10 @@ func TestClientCallRoundTripCore(t *testing.T) {
 	}
 }
 
-// ==== 以下随上收自 internal/transport/tcp（client/framing 行为用例原样随迁）====
+// ==== Below moved verbatim from internal/transport/tcp (client/framing behavior cases migrated as-is) ====
 
-// v9DeadlineErrConn 所有 Set*Deadline 均失败，用于触发 Client.Call 的
-// deadline 设置错误分支。
+// v9DeadlineErrConn fails every Set*Deadline call, used to trigger Client.Call's
+// deadline setting error branch.
 type v9DeadlineErrConn struct{ net.Conn }
 
 func (v9DeadlineErrConn) SetDeadline(time.Time) error      { return errors.New("deadline boom") }
@@ -114,8 +114,8 @@ func TestClientCall_ReadDeadlineErrorV9(t *testing.T) {
 	}
 }
 
-// TestClientCall_ReadFrameErrorV9 覆盖 client.go:111-113：对端读走请求后
-// 立即断开，readFrame 失败。
+// TestClientCall_ReadFrameErrorV9 covers client.go:111-113: the peer reads the request then
+// immediately disconnects and readFrame fails.
 func TestClientCall_ReadFrameErrorV9(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -143,12 +143,12 @@ func TestClientCall_ReadFrameErrorV9(t *testing.T) {
 	}
 }
 
-// TestReadFrame_TruncatedPayloadV9 覆盖 framing.go:46-48：header 声明的
-// 长度超过实际数据。
+// TestReadFrame_TruncatedPayloadV9 covers framing.go:46-48: the header declares a
+// length larger than the actual data.
 func TestReadFrame_TruncatedPayloadV9(t *testing.T) {
 	header := make([]byte, FrameHeaderBytes)
 	binary.BigEndian.PutUint32(header, 8)
-	data := append(header, []byte("ab")...) // 只有 2 字节，声明 8 字节
+	data := append(header, []byte("ab")...) // Only 2 bytes, but declares 8
 	_, err := readFrame(io.Reader(bytesReader(data)))
 	if err == nil {
 		t.Fatal("expected unexpected EOF for truncated payload")

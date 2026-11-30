@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// dueScheduleWithActor 是带创建者（ARCH-024 自动化主体）的到期调度。
+// dueScheduleWithActor is a due schedule with a creator (ARCH-024 automation principal).
 func dueScheduleWithActor(id uint, actor string, now time.Time) model.TaskSchedule {
 	s := dueSchedule(id, "30 10 * * *", "", 0, 5, Slot(now))
 	s.Actor = actor
@@ -32,7 +32,7 @@ func TestManager_GovernAllowDispatches(t *testing.T) {
 
 	m.tick(now)
 
-	// 治理通过：以调度创建者身份重新授权后正常派发。
+	// Governance allows: re-authorizing as the schedule creator then dispatching normally.
 	require.Len(t, d.calls, 1)
 	assert.Equal(t, "boss", sawActor)
 	for _, l := range store.runLogs {
@@ -53,12 +53,12 @@ func TestManager_GovernApprovalRequiredSkipsDispatch(t *testing.T) {
 
 	m.tick(now)
 
-	// 政策要求审批：不派发、run-log 记 approval_required。
+	// Policy requires approval: no dispatch, run-log records approval_required.
 	assert.Empty(t, d.calls)
 	for _, l := range store.runLogs {
 		assert.Equal(t, "approval_required", l.Status)
 	}
-	// 推进下次触发时间（不重试同槽）。
+	// Advance the next trigger time (do not retry the same slot).
 	updates := store.updates[1]
 	require.NotEmpty(t, updates)
 	_, has := updates[len(updates)-1]["next_triggered_at"]
@@ -77,7 +77,7 @@ func TestManager_GovernDeniedSkipsDispatch(t *testing.T) {
 
 	m.tick(now)
 
-	// 治理拒绝（禁用/撤权/权限不足）：不派发、run-log 记 failed + 原因。
+	// Governance denies (disabled/revoked/insufficient permission): no dispatch, run-log records failed + reason.
 	assert.Empty(t, d.calls)
 	for _, l := range store.runLogs {
 		assert.Equal(t, "failed", l.Status)
@@ -89,8 +89,8 @@ func TestManager_GovernDeniedSkipsDispatch(t *testing.T) {
 	assert.True(t, has)
 }
 
-// 治理钩子不适用于 Kind=incident_report 进程内生成器：该路径不经函数
-// 派发链，函数级治理（禁用/分配/政策）不适用，钩子不得触达。
+// The governance hook does not apply to the in-process generator with Kind=incident_report: that path bypasses the
+// function dispatch chain, so function-level governance (disable/assign/policy) does not apply and the hook must not be reached.
 func TestManager_GovernNotAppliedToLocalRunner(t *testing.T) {
 	now := time.Date(2026, 10, 7, 9, 0, 0, 0, time.UTC)
 	store := newFakeStore()
@@ -99,7 +99,7 @@ func TestManager_GovernNotAppliedToLocalRunner(t *testing.T) {
 	lr := &localRunnerStub{}
 	m := NewManager(store, d)
 	m.SetLocalRunner(lr)
-	// 钩子若被调用即拒绝——本地生成器路径不得触达治理。
+	// If the hook is called, fail it - the local generator path must not reach governance.
 	m.SetGovernHook(func(_ context.Context, _ *model.TaskSchedule) (GovernDecision, error) {
 		return GovernDenied, errors.New("must not be called")
 	})

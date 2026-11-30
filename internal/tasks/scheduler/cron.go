@@ -8,11 +8,11 @@ import (
 	process "github.com/cuihairu/croupier/core/process"
 )
 
-// CronSpec 是解析后的五字段 cron 表达式。
+// CronSpec is a parsed five-field cron expression.
 type CronSpec = process.CronSpec
 
-// ParseCron 解析五字段 cron 表达式（分 时 日 月 周）。
-// 支持 *、数字、区间 a-b、步进 */n 与 a-b/n、逗号列表。
+// ParseCron parses a five-field cron expression (minute hour day month weekday).
+// Supports *, numbers, ranges a-b, steps */n and a-b/n, and comma lists.
 func ParseCron(expr string) (*CronSpec, error) {
 	spec, err := process.ParseCron(expr)
 	if err != nil {
@@ -34,5 +34,5 @@ func translateCronError(expr string, err error) error {
 	return fmt.Errorf("cron 表达式非法: %s", replacer.Replace(err.Error()))
 }
 
-// Slot 把触发时间对齐到分钟（幂等窗口键）。
+// Slot aligns the trigger time to the minute (idempotency window key).
 func Slot(t time.Time) time.Time { return process.Slot(t) }

@@ -9,31 +9,31 @@ import (
 	"gorm.io/gorm"
 )
 
-// 双实例链 sequence 冲突回归（2026-09-11 线上暴露）：两个 store 共享同一
-// DB、各自独立 memCache（= 两台 server 实例）。实例 B 的 memCache 停留在
-// 旧链尾（A 持续写入而 B 无感知），B 按 +1 分配的 sequence 撞 A 已写行——
-// 修复前唯一约束冲突被 AuditService 之外的上层吞掉，owner 侧审计静默丢失。
+// Dual-instance chain sequence conflict regression (surfaced in production on 2026-09-11): two stores share the same
+// DB with independent memCaches (= two server instances). Instance B's memCache stays at the old chain tail
+// (A keeps writing while B is unaware), so B's sequence assigned as +1 collides with a row A already wrote -
+// before the fix, the unique-constraint conflict was swallowed by a layer above AuditService and owner-side audit was silently lost.
 func TestAuditService_LogChainSequenceConflictAcrossInstances(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&AuditModel{}))
 
-	// 实例 A 先建链（seq 1）。
+	// Instance A creates the chain first (seq 1).
 	storeA, err := NewSQLAuditStore(db)
 	require.NoError(t, err)
 	svcA := NewAuditService(storeA, nil)
 	require.NoError(t, logPlain(t, svcA, "evt-a1"))
 
-	// 实例 B 启动（加载当时链尾 seq=1），随后 A 独自推进两轮（seq 2、3），
-	// B 的 memCache 仍停在 1。
+	// Instance B starts (loads the then-current chain tail seq=1), then A advances twice on its own (seq 2, 3),
+	// while B's memCache remains at 1.
 	storeB, err := NewSQLAuditStore(db)
 	require.NoError(t, err)
 	svcB := NewAuditService(storeB, nil)
 	require.NoError(t, logPlain(t, svcA, "evt-a2"))
 	require.NoError(t, logPlain(t, svcA, "evt-a3"))
 
-	// B 写入：按过期 memCache 分配 seq=2 → 撞唯一约束 → 刷缓存重查真实
-	// 链尾（seq=3）重算 → seq=4 落库成功。
+	// B writes: assigns seq=2 from the stale memCache -> hits the unique constraint -> refreshes the cache and re-queries
+	// the real chain tail (seq=3) -> recomputes and stores seq=4 successfully.
 	recB, err := svcB.Log(context.Background(), EventLogin,
 		WithActorID("server-b", "user", "server-b"),
 		WithDetails(map[string]interface{}{"forwarded": true}),
@@ -41,7 +41,7 @@ func TestAuditService_LogChainSequenceConflictAcrossInstances(t *testing.T) {
 	require.NoError(t, err, "conflict must be retried with the real chain tail")
 	require.EqualValues(t, 4, recB.ChainInfo.Sequence)
 
-	// 全链校验：sequence 连续且 prev_hash 逐条衔接（多实例写不产生分叉）。
+	// Full-chain check: sequence is dense and prev_hash links row by row (multi-instance writes do not fork).
 	var count int64
 	require.NoError(t, db.Model(&AuditModel{}).Count(&count).Error)
 	require.EqualValues(t, 4, count)
@@ -58,7 +58,7 @@ func TestAuditService_LogChainSequenceConflictAcrossInstances(t *testing.T) {
 	}
 }
 
-// 重试耗尽仍冲突时返回原始存储错误（调用方可感知，不再静默）。
+// When retries are exhausted and the conflict persists, return the original store error (visible to the caller, no longer silent).
 func TestAuditService_LogChainConflictRetryExhausted(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -73,8 +73,8 @@ func TestAuditService_LogChainConflictRetryExhausted(t *testing.T) {
 	require.ErrorIs(t, err, ErrChainSequenceConflict)
 }
 
-// chainStuckStore 把每次 Create 都报成链冲突（模拟对端持续抢占，
-// 重试 3 次仍耗尽的极端并发）。嵌入满足 AuditStore 其余方法。
+// chainStuckStore reports every Create as a chain conflict (simulating a peer continuously winning the race,
+// i.e. extreme concurrency where 3 retries are still exhausted). Embedding satisfies the rest of AuditStore.
 type chainStuckStore struct {
 	*SQLAuditStore
 }

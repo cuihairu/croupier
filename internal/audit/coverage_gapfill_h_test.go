@@ -12,13 +12,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// isChainSequenceConflict(nil) → false（err==nil 早退分支）。
+// isChainSequenceConflict(nil) -> false (err==nil early-return branch).
 func TestIsChainSequenceConflict_NilV9H(t *testing.T) {
 	assert.False(t, isChainSequenceConflict(nil))
 }
 
-// SQLAuditStore.Create：非链冲突的 DB 错误（RAISE 触发器、消息不含
-// chain_sequence 关键字）原样返回，不走 ErrChainSequenceConflict 包装。
+// SQLAuditStore.Create: a non-chain-conflict DB error (RAISE trigger, message not containing the
+// chain_sequence keyword) is returned as-is, not wrapped in ErrChainSequenceConflict.
 func TestSQLAuditStore_CreateGenericDBErrorV9H(t *testing.T) {
 	db, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -44,9 +44,9 @@ func TestSQLAuditStore_CreateGenericDBErrorV9H(t *testing.T) {
 	assert.NotContains(t, err.Error(), ErrChainSequenceConflict.Error())
 }
 
-// retryRebuildFailStore：Create 永远报链冲突（触发 Log 重试），但
-// GetLatestRecord 从第二次起报错——重试路径上 buildChainInfo 失败 →
-// "failed to rebuild chain info"。
+// retryRebuildFailStore: Create always reports a chain conflict (triggering Log retry), but GetLatestRecord
+// errors starting from the second call -- on the retry path buildChainInfo fails ->
+// "failed to rebuild chain info".
 type retryRebuildFailStore struct {
 	*SQLAuditStore
 	latestCalls int

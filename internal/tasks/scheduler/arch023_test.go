@@ -14,12 +14,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ── ARCH-023：定时触发先领取再派发 ────────────────────────────────────
-// 旧顺序（HasRunLog 判重 → StartTask → 补写 CreateRunLog 且忽略冲突）在双
-// Manager 下双方都通过判重、双双派发、仅 1 条唯一记录。修复后领取
-// （CreateRunLog 唯一索引）在派发之前，唯一冲突即跳过派发。
+// ── ARCH-023: claim before dispatch for scheduled triggers ────────────────────────────────────
+// The old order (HasRunLog dedup -> StartTask -> backfill CreateRunLog ignoring conflicts) let both
+// Managers pass dedup and dispatch, leaving only 1 unique record. The fix claims (via the CreateRunLog
+// unique index) before dispatch, and a unique conflict skips dispatch.
 
-// 领取必须发生在派发之前：dispatcher 在 StartTask 内回查 run-log 已存在。
+// The claim must happen before dispatch: the dispatcher rechecks inside StartTask that the run-log exists.
 func TestManager_ClaimsSlotBeforeDispatch(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	store := newFakeStore()
@@ -36,14 +36,14 @@ func TestManager_ClaimsSlotBeforeDispatch(t *testing.T) {
 
 	assert.Equal(t, int32(1), atomic.LoadInt32(&claimVisible),
 		"ARCH-023: run-log 必须在派发前领取（claim），而非派发后补写")
-	// 回填终值：dispatched + TaskRunID。
+	// Backfill the final values: dispatched + TaskRunID.
 	for _, l := range store.runLogs {
 		assert.Equal(t, "dispatched", l.Status)
 		assert.Equal(t, "run-ok", l.TaskRunID)
 	}
 }
 
-// 派发失败也回填终值：领取后 StartTask 失败 → status=failed（不留 claimed）。
+// A failed dispatch also finalizes the claim: StartTask fails after claim -> status=failed (no lingering claimed).
 func TestManager_DispatchFailureFinalizesClaim(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	store := newFakeStore()
@@ -57,7 +57,7 @@ func TestManager_DispatchFailureFinalizesClaim(t *testing.T) {
 	}
 }
 
-// 双实例并发触发同一触发槽：恰好一次派发，其余全部因领取冲突被跳过。
+// Two instances concurrently trigger the same slot: exactly one dispatch, all others skipped due to claim conflict.
 func TestManager_ConcurrentTriggerExactlyOneDispatch(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	store := newFakeStore()
@@ -89,7 +89,7 @@ func TestManager_ConcurrentTriggerExactlyOneDispatch(t *testing.T) {
 
 	assert.Equal(t, int32(1), atomic.LoadInt32(&dispatches),
 		"ARCH-023: 并发触发同一槽位必须恰好派发一次（领取令牌唯一索引兜底）")
-	// 唯一一条领取记录被回填为 dispatched（不是残留 claimed）。
+	// The single claim record is backfilled to dispatched (not left as claimed).
 	logged, err := store.HasRunLog(context.Background(), 1, Slot(now))
 	require.NoError(t, err)
 	assert.True(t, logged)
@@ -98,17 +98,17 @@ func TestManager_ConcurrentTriggerExactlyOneDispatch(t *testing.T) {
 	}
 }
 
-// ── ARCH-023 崩溃恢复：领取租约 ────────────────────────────────────────
+// ── ARCH-023 crash recovery: claim lease ────────────────────────────────────────
 
-// 领取后/派发前中断：领取者崩溃，槽位残留 claimed。租约过期后被下一实例
-// 解析为 indeterminate（不重派发——无法区分是否已派发，副作用去重归
-// GAME-010），调度推进、审计链不再永久停在 claimed。
+// Interrupted after claim / before dispatch: the claimer crashed and the slot remains claimed. After the
+// lease expires the next instance resolves it to indeterminate (no redispatch: whether dispatch happened
+// cannot be distinguished, so side-effect dedup is deferred to GAME-010); the schedule advances and the audit chain no longer stops at claimed forever.
 func TestManager_CrashAfterClaimBeforeDispatch_RecoversWithoutRedispatch(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
 	store := newFakeStore()
 	store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "", 0, 5, Slot(now))}
-	// 模拟崩溃领取者：claimed 且已过租约（CreatedAt = now - 2×lease）。
+	// Simulate a crashed claimer: claimed and past the lease (CreatedAt = now - 2 x lease).
 	store.seedRunLog(model.TaskScheduleRunLog{
 		ScheduleID: 1, Slot: Slot(now), Status: model.RunLogClaimed,
 		CreatedAt: now.Add(-2 * lease),
@@ -131,13 +131,13 @@ func TestManager_CrashAfterClaimBeforeDispatch_RecoversWithoutRedispatch(t *test
 		"租约过期的 claimed 必须解析为 indeterminate（派发结果未知，不得臆断失败）")
 	assert.Contains(t, rec.Message, "lease expired")
 	assert.Empty(t, rec.TaskRunID, "恢复不得臆造 TaskRunID（回写未落，结果未知）")
-	// 调度推进：next_triggered_at 被更新（下一槽照常触发）。
+	// Schedule advances: next_triggered_at is updated (the next slot triggers as usual).
 	assert.NotEmpty(t, store.updates[1], "崩溃恢复必须推进调度，不能卡死")
 }
 
-// 派发后/回写前中断：任务可能已派发（真正运行中）但回写未落，库面同样
-// 残留 claimed。恢复动作与上一类一致：终态 indeterminate + 推进 +
-// 绝不二次派发（R30-04：两类中断无法区分，indeterminate 是唯一诚实终态）。
+// Interrupted after dispatch / before writeback: the task may have been dispatched (actually running) but
+// the writeback never landed, so the DB also shows claimed. Recovery matches the previous case: final
+// state indeterminate + advance + never dispatch twice (R30-04: the two interruptions cannot be distinguished, and indeterminate is the only honest final state).
 func TestManager_CrashAfterDispatchBeforeWriteback_MarksIndeterminateNoRedispatch(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
@@ -164,8 +164,8 @@ func TestManager_CrashAfterDispatchBeforeWriteback_MarksIndeterminateNoRedispatc
 	assert.Empty(t, rec.TaskRunID, "回写未落，恢复不得臆造 TaskRunID")
 }
 
-// 活跃领取不误判：他实例刚领取（租约内）正在派发，观察者不得把其标记为
-// failed——否则活领取被误杀、审计链被污染。
+// Do not misjudge an active claim: another instance just claimed (within the lease) and is dispatching,
+// so an observer must not mark it failed, or a live claim gets killed and the audit chain gets polluted.
 func TestManager_ActiveClaimWithinLease_NotEvicted(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
@@ -190,16 +190,16 @@ func TestManager_ActiveClaimWithinLease_NotEvicted(t *testing.T) {
 	assert.Equal(t, "claimed", rec.Status, "租约内的活跃领取不得被观察者改写")
 }
 
-// R30-04 跨槽恢复缺口：领取者崩溃后遗留的旧槽位不在当前触发槽（triggerSchedule
-// 的 resolveStaleClaim 只读 Slot(now)），此前从未被扫描——run-log 永久停在
-// claimed。修复后 tick 的统一扫描（reapStaleClaims）按租约窗口列出全部陈旧
-// 领取并解析为 indeterminate；当前槽照常派发一次，旧槽绝不重派发。
+// R30-04 cross-slot recovery gap: a stale slot left by a crashed claimer is not the current trigger slot
+// (triggerSchedule's resolveStaleClaim only reads Slot(now)) and was never scanned before, so run-log stayed
+// at claimed forever. The fix makes tick's unified scan (reapStaleClaims) list all stale claims by lease
+// window and resolve them to indeterminate; the current slot dispatches once as usual, and stale slots never redispatch.
 func TestManager_CrossSlotStaleClaim_ReapedIndeterminate(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
 	store := newFakeStore()
 	store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "", 0, 5, Slot(now))}
-	// 旧槽位（08:30 ≠ 当前槽 10:30）的崩溃领取者遗留：claimed 且过租约。
+	// Left by a crashed claimer at the old slot (08:30 != current slot 10:30): claimed and past the lease.
 	oldSlot := Slot(now.Add(-2 * time.Hour))
 	require.NotEqual(t, Slot(now), oldSlot, "旧槽必须与当前触发槽不同，才模拟跨槽缺口")
 	store.seedRunLog(model.TaskScheduleRunLog{
@@ -216,28 +216,28 @@ func TestManager_CrossSlotStaleClaim_ReapedIndeterminate(t *testing.T) {
 	m.SetClaimLease(lease)
 	m.tick(now)
 
-	// 当前槽照常恰好派发一次。
+	// The current slot dispatches exactly once as usual.
 	assert.Equal(t, int32(1), atomic.LoadInt32(&dispatches),
 		"当前槽必须照常派发（旧槽遗留不阻塞新触发）")
-	// 旧槽遗留被跨槽扫描解析为 indeterminate，且不重派发（dispatches 仍为 1）。
+	// The stale slot is resolved to indeterminate by the cross-slot scan, with no redispatch (dispatches still 1).
 	oldRec := store.runLogs[fmt.Sprintf("1|%s", oldSlot.Format(time.RFC3339))]
 	assert.Equal(t, model.RunLogIndeterminate, oldRec.Status,
 		"跨槽陈旧领取必须解析为 indeterminate，run-log 不得永久停在 claimed")
 	assert.Empty(t, oldRec.TaskRunID, "旧槽恢复不得臆造 TaskRunID")
-	// 当前槽回填 dispatched。
+	// The current slot is backfilled to dispatched.
 	curRec := store.runLogs[fmt.Sprintf("1|%s", Slot(now).Format(time.RFC3339))]
 	assert.Equal(t, model.RunLogDispatched, curRec.Status)
 	assert.Equal(t, "run-now", curRec.TaskRunID)
 }
 
-// 跨槽扫描独立于到期循环：计划尚未到期（next_triggered_at 在未来）时，
-// reapStaleClaims 仍按租约窗口列出并解析其陈旧领取——不得因 ListDue 为空
-// 而漏扫（R30-04 缺口本质是「只有到期路径才看得到 claimed」）。
+// The cross-slot scan is independent of the due loop: even when the schedule is not yet due
+// (next_triggered_at in the future), reapStaleClaims still lists and resolves stale claims by lease
+// window; an empty ListDue must not skip the scan (the R30-04 gap was that only the due path could see claimed).
 func TestManager_ReapStaleClaims_NotDueSchedule(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
 	store := newFakeStore()
-	// 计划 11:30 才到期（now=10:30 时不触发）。
+	// The schedule is due at 11:30 (no trigger at now=10:30).
 	store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "", 0, 5, now.Add(time.Hour))}
 	oldSlot := Slot(now.Add(-2 * time.Hour))
 	store.seedRunLog(model.TaskScheduleRunLog{
@@ -260,8 +260,8 @@ func TestManager_ReapStaleClaims_NotDueSchedule(t *testing.T) {
 		"未到期计划的陈旧领取同样被跨槽扫描解析")
 }
 
-// 已终态记录不解析：回写完成但推进崩溃的槽位（dispatched + next_triggered_at
-// 未推进），下一实例只推进、不改写终值、不重派发。
+// Terminal records are not resolved: a slot whose writeback completed but whose advancement crashed
+// (dispatched + next_triggered_at not advanced) is only advanced by the next instance, without rewriting the terminal value or redispatching.
 func TestManager_TerminalRunLog_NotRewritten(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
@@ -287,14 +287,14 @@ func TestManager_TerminalRunLog_NotRewritten(t *testing.T) {
 	assert.Equal(t, "run-done", rec.TaskRunID)
 }
 
-// R30-04 积压收敛：claim 速率高于清理速率时，旧实现每轮只清前 100 条且
-// 每条单条 UPDATE，无分页游标 → 积压长期滞留。修复后 reapStaleClaims 按
-// created_at 游标分页循环，>100 条陈旧 claim 单轮全部收敛为 indeterminate。
+// R30-04 backlog convergence: when claims arrive faster than cleanup, the old implementation cleared only
+// the first 100 per round with one UPDATE per row and no pagination cursor, so the backlog lingered. The fix
+// makes reapStaleClaims page by created_at cursor, converging >100 stale claims to indeterminate in one round.
 func TestManager_ReapStaleClaims_DrainsOver100(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	lease := 60 * time.Second
 	store := newFakeStore()
-	// 无到期计划：纯跨槽扫描路径。
+	// No due schedules: pure cross-slot scan path.
 	store.schedules = nil
 
 	const n = 150

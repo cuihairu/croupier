@@ -1,15 +1,15 @@
 package tcp
 
-// client / framing / mux_conn / tls_server 补测：Send 的 nil ctx 与已取消
-// ctx 臂、Send 全路径（lock/未关闭 default/写 deadline 双分支/延迟清
-// deadline/writeFrame）、SetWriteDeadline 失败臂、已关闭 closing 臂、
-// IsClosed 存活臂、CreateClientTLSConfig 与 NormalizeAddr 包装、VerifyConnection
-// 装配（client 与 server 两侧）、WriteFrame/ReadFrame 超限臂、readLoop 的
-// 读超时 continue 臂、未支持版本响应写失败臂、事件无 handler continue 臂、
-// 事件 handler 无错 continue 臂、请求无 handler 协议错误臂、handleInboundRequest
-// 协议错误透传臂。
+// Additional tests for client / framing / mux_conn / tls_server: Send's nil ctx and cancelled
+// ctx arms, the full Send path (lock / not-closed default / write deadline both branches / deferred
+// deadline/writeFrame), the SetWriteDeadline failure arm, the closed closing arm, the IsClosed live
+// arm, CreateClientTLSConfig and NormalizeAddr wrappers, VerifyConnection wiring (both client and
+// server sides), WriteFrame/ReadFrame oversize arms, readLoop's read-timeout continue arm, the
+// unsupported-version response write-failure arm, the event-no-handler continue arm, the
+// event-handler-no-error continue arm, the request-no-handler protocol error arm, and the
+// handleInboundRequest protocol-error passthrough arm.
 //
-// 诚实跳过：无——全部可经 net.Pipe / 连接包装 / 直构注入。
+// Honest skips: none - all reachable via net.Pipe / connection wrapping / direct construction injection.
 
 import (
 	"bytes"
@@ -27,8 +27,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// pipeClient 构造一个存活 client（net.Pipe + 对端排空 goroutine），供 Send
-// 全路径使用；cleanup 关闭双端并等待排空退出。
+// pipeClient builds a live client (net.Pipe + a draining peer goroutine) for the full
+// Send path; cleanup closes both ends and waits for draining to exit.
 func pipeClient(t *testing.T) (*Client, func()) {
 	t.Helper()
 	c1, c2 := net.Pipe()
@@ -45,13 +45,13 @@ func pipeClient(t *testing.T) (*Client, func()) {
 	}
 }
 
-// deadlineFailConn 使 SetWriteDeadline 恒错（触发 Send 的写 deadline 失败臂）。
+// deadlineFailConn makes SetWriteDeadline always fail (triggering Send's write deadline failure arm).
 type deadlineFailConn struct{ net.Conn }
 
 func (deadlineFailConn) SetWriteDeadline(time.Time) error { return errors.New("deadline boom") }
 
-// timeoutReadConn 首次 Read 返回超时、其后返回 EOF：readLoop 的
-// isTimeout → continue 臂命中后以 EOF 终止。
+// timeoutReadConn returns a timeout on the first Read and EOF afterwards: readLoop's
+// isTimeout -> continue arm is hit and it then terminates on EOF.
 type timeoutReadConn struct {
 	net.Conn
 	reads int
@@ -71,7 +71,7 @@ func (timeoutErr) Error() string { return "read timeout" }
 func (timeoutErr) Timeout() bool { return true }
 
 func TestClientSendNilAndCancelledCtx(t *testing.T) {
-	// nil ctx → Background，且非事件 msgID 在触网前被拒
+	// nil ctx -> Background, and a non-event msgID is rejected before touching the network
 	require.ErrorContains(t,
 		(&Client{}).Send(nil, protocol.MsgInvokeRequest, nil), "not an event")
 
@@ -96,18 +96,18 @@ func TestClientSendFullPath(t *testing.T) {
 	defer cleanup()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	// ctx 带 deadline → 150-152（SetWriteDeadline 成功）
+	// ctx has a deadline -> 150-152 (SetWriteDeadline succeeds)
 	require.NoError(t, client.Send(ctx, protocol.MsgTaskEvent, []byte(`{}`)))
 
 	client2, cleanup2 := pipeClient(t)
 	defer cleanup2()
 	client2.config = &Config{SendTimeout: time.Second}
-	// ctx 无 deadline + SendTimeout>0 → 154-156
+	// ctx has no deadline + SendTimeout>0 -> 154-156
 	require.NoError(t, client2.Send(context.Background(), protocol.MsgTaskEvent, []byte(`{}`)))
 }
 
 func TestClientSendDeadlineSetError(t *testing.T) {
-	// ctx 带 deadline，SetWriteDeadline 失败 → 151-153
+	// ctx has a deadline, SetWriteDeadline fails -> 151-153
 	c1, _ := net.Pipe()
 	client := &Client{config: &Config{}, conn: deadlineFailConn{c1}, closing: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -115,7 +115,7 @@ func TestClientSendDeadlineSetError(t *testing.T) {
 	require.ErrorContains(t,
 		client.Send(ctx, protocol.MsgTaskEvent, []byte(`{}`)), "set write deadline")
 
-	// SendTimeout 分支，SetWriteDeadline 失败 → 155-157
+	// SendTimeout branch, SetWriteDeadline fails -> 155-157
 	c2, _ := net.Pipe()
 	client2 := &Client{config: &Config{SendTimeout: time.Second}, conn: deadlineFailConn{c2}, closing: make(chan struct{})}
 	require.ErrorContains(t,
@@ -154,7 +154,7 @@ func TestServerTLSConfigVerifyConnection(t *testing.T) {
 	require.NotNil(t, cfg.VerifyConnection)
 }
 
-// runMuxAndTerminate 启动 Run 并等待其返回（限时），返回其结果。
+// runMuxAndTerminate starts Run and waits for it to return (with a timeout), returning the result.
 func runMuxAndTerminate(t *testing.T, mc *MuxConn) error {
 	t.Helper()
 	errCh := make(chan error, 1)
@@ -172,7 +172,7 @@ func TestMuxConnRun_ReadTimeoutContinues(t *testing.T) {
 	c1, _ := net.Pipe()
 	mc := NewMuxConn(&timeoutReadConn{Conn: c1}, &Config{}, nil)
 	defer func() { _ = mc.Close() }()
-	// 首次读超时 → continue（220），二次读 EOF → 返回错误
+	// first read times out -> continue (220), second read EOF -> return error
 	require.Error(t, runMuxAndTerminate(t, mc))
 }
 
@@ -241,7 +241,7 @@ func TestMuxConnRun_UnsupportedVersionWriteFails(t *testing.T) {
 	errCh := make(chan error, 1)
 	go func() { errCh <- mc.Run(context.Background()) }()
 
-	// 手工构造未支持版本（99）请求帧：响应写回失败 → 238 返回错误
+	// hand-build an unsupported-version (99) request frame: response write-back fails -> 238 returns error
 	body := []byte(`{}`)
 	payload := make([]byte, protocol.HeaderSize+len(body))
 	payload[0] = 99

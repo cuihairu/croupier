@@ -59,7 +59,7 @@ func TestService_Install_Success(t *testing.T) {
 	assert.JSONEq(t, `{"secret":"ref"}`, string(item.SecretRefsJSON))
 	assert.Equal(t, "admin", item.InstalledBy)
 
-	// 安装事件被记录
+	// The install event is recorded.
 	var events []model.ExtensionEvent
 	require.NoError(t, db.Where("installation_id = ?", item.ID).Find(&events).Error)
 	require.Len(t, events, 1)
@@ -67,8 +67,8 @@ func TestService_Install_Success(t *testing.T) {
 }
 
 func TestService_Install_NilConfig(t *testing.T) {
-	// 注意：nil 的 map 传入 marshalJSON(v any) 时 v != nil（带类型的 nil map），
-	// 因此序列化结果为 "null" 而非 "{}"（见 bug 报告）。
+	// Note: when a nil map is passed to marshalJSON(v any), v != nil (typed nil map),
+	// so the serialization result is "null" rather than "{}" (see bug report).
 	svc, _ := newInstallService(t)
 
 	item, err := svc.Install(context.Background(), InstallRequest{ExtensionID: "ext-2"})
@@ -208,7 +208,7 @@ func TestService_Upgrade(t *testing.T) {
 	got, err := svc.Get(ctx, item.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "2.0.0", got.ReleaseVersion)
-	// 安装默认禁用态：升级保留期望态（#46 边界修复），不得翻成 enabled
+	// Install is disabled by default: upgrade preserves the desired state (#46 edge fix) and must not flip to enabled
 	assert.Equal(t, "disabled", got.Status)
 	assert.Equal(t, "disabled", got.DesiredState)
 	assert.False(t, got.Enabled)
@@ -219,8 +219,8 @@ func TestService_Upgrade(t *testing.T) {
 	assert.Equal(t, `2.0.0`, string(events[0].PayloadJSON))
 }
 
-// TestService_Upgrade_PreservesEnabledState 已启用实例升级后保持启用；
-// 禁用实例升级后保持禁用（status/enabled/desired_state 三态一致）。
+// TestService_Upgrade_PreservesEnabledState: an enabled instance stays enabled after upgrade;
+// a disabled instance stays disabled (status/enabled/desired_state all consistent).
 func TestService_Upgrade_PreservesEnabledState(t *testing.T) {
 	svc, _ := newInstallService(t)
 	ctx := context.Background()
@@ -237,7 +237,7 @@ func TestService_Upgrade_PreservesEnabledState(t *testing.T) {
 	assert.Equal(t, "enabled", got.DesiredState)
 }
 
-// TestService_Upgrade_RejectsUninstalled 已卸载实例拒绝升级（重装才是路径）。
+// TestService_Upgrade_RejectsUninstalled: an uninstalled instance rejects upgrade (reinstall is the path).
 func TestService_Upgrade_RejectsUninstalled(t *testing.T) {
 	svc, _ := newInstallService(t)
 	ctx := context.Background()
@@ -263,7 +263,7 @@ func TestService_Uninstall(t *testing.T) {
 	item, err := svc.Install(ctx, InstallRequest{ExtensionID: "ext-1"})
 	require.NoError(t, err)
 	require.NoError(t, svc.Enable(ctx, item.ID, "op"))
-	// 附加绑定，卸载时应清空
+	// Additional bindings, which must be cleared on uninstall
 	require.NoError(t, svc.bindingRepo.ReplaceForInstallation(ctx, item.ID, []model.ExtensionRuntimeBinding{
 		{BindingType: "t", BindingKey: "k", Status: "active"},
 	}))

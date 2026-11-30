@@ -4,45 +4,45 @@ import (
 	"fmt"
 )
 
-// 本文档锁定 release manifest 的 `provider` 块契约（#66 Provider 插件批二
-// P0 契约定稿，详见 docs/design/provider-plugin-design.md §3.2）。
+// This document locks the `provider` block contract of the release manifest (#66 Provider plugin batch 2
+// P0 contract finalization, see docs/design/provider-plugin-design.md section 3.2).
 //
-// 三层模型：provider 块描述 extension 对外提供的 provider 能力；安装时从
-// manifest 派生默认 binding。**本块是声明面，与 binding 实例面非同构**：
-// runtime binding 的 spec_json 字段集为 provider/type/operations/enabled/config；
-// 派生时 permissions 不透传（留在 manifest 上作权限映射，binding 侧无该键），
-// provider/enabled/config 由 installation 侧提供——两侧字段集变更仍须同步评审，
-// 防漂移。operations 经 external.<provider>.<method> 进入调用面
-// （externalfunc.BuildFunctionID 现状）。
+// Three-layer model: the provider block describes the provider capabilities an extension offers; at install time
+// a default binding is derived from the manifest. **This block is declarative, not isomorphic to the binding
+// instance surface**: the runtime binding spec_json field set is provider/type/operations/enabled/config;
+// permissions are not passed through during derivation (they stay on the manifest for permission mapping, with no
+// such key on the binding side), while provider/enabled/config are supplied by the installation side - field set
+// changes on either side still require joint review to prevent drift. operations reaches the invocation surface via
+// external.<provider>.<method> (current externalfunc.BuildFunctionID behavior).
 
-// DefaultProviderType 是 provider.type 缺省值（与 ParseProviderBinding 现状一致）。
+// DefaultProviderType is the default value of provider.type (matching current ParseProviderBinding behavior).
 const DefaultProviderType = "openapi"
 
-// providerTypeClosure 是 driver 类型闭集起步（webhook 为 P2 预留）。
+// providerTypeClosure is the starting closed set of driver types (webhook is reserved for P2).
 var providerTypeClosure = map[string]bool{
 	"openapi": true,
 	"webhook": true,
 }
 
-// providerPermissionTiers 是 permissions 允许的三层键（统一模式权限面
-// <domain>.read/operate/admin；块内键缺省继承，不声明即继承）。
+// providerPermissionTiers are the three-tier keys allowed for permissions (the unified mode permission surface
+// <domain>.read/operate/admin; keys inside a block default to inheritance - not declaring them inherits).
 var providerPermissionTiers = []string{"read", "operate", "admin"}
 
-// ProviderBlock 是 manifest provider 块的定稿字段集——**恰好三键**：
-// type / operations / permissions。出现任何其他键即违反契约（ParseProviderBlock
-// 报错），守卫测试 TestManifestProviderBlockFieldSet 锁死该闭集。
+// ProviderBlock is the finalized field set of the manifest provider block - **exactly three keys**:
+// type / operations / permissions. Any other key violates the contract (ParseProviderBlock
+// errors out); the guard test TestManifestProviderBlockFieldSet locks down this closed set.
 type ProviderBlock struct {
-	Type        string            // driver 类型，闭集 openapi|webhook；缺省 openapi
-	Operations  []string          // 方法闭集（非空字符串数组）
-	Permissions map[string]string // 可选权限覆盖；键⊆{read,operate,admin}
+	Type        string            // driver type, closed set openapi|webhook; defaults to openapi
+	Operations  []string          // method closed set (non-empty string array)
+	Permissions map[string]string // optional permission override; keys subset of {read,operate,admin}
 }
 
-// providerBlockFields 是 ProviderBlock 的字段闭集（守卫测试据此锁定）。
+// providerBlockFields is the closed field set of ProviderBlock (locked down by the guard test).
 var providerBlockFields = []string{"type", "operations", "permissions"}
 
-// ParseProviderBlock 从 manifest 对象提取并校验 provider 块。
-// 无 provider 块 → (ProviderBlock{}, nil)（非 provider 扩展常态）。
-// 未知键 / 类型越出闭集 / operations 形态错 / permissions 层级越界 → 错误。
+// ParseProviderBlock extracts and validates the provider block from a manifest object.
+// No provider block -> (ProviderBlock{}, nil) (normal for non-provider extensions).
+// Unknown key / type outside the closed set / malformed operations / out-of-range permission tier -> error.
 func ParseProviderBlock(m map[string]any) (ProviderBlock, error) {
 	raw, present := m["provider"]
 	if !present || raw == nil {

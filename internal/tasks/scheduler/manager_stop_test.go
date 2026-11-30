@@ -1,6 +1,6 @@
-// ARCH-017：Manager.Stop 幂等性——优雅停机在关池前显式 StopScheduler，
-// 同时保留 runServer 的 defer 兜底，二次调用必须安全（不得 close 已关闭的
-// stopCh 或阻塞在 stoppedCh）。
+// ARCH-017: Manager.Stop idempotency - graceful shutdown calls StopScheduler
+// explicitly before closing the pool and keeps runServer's defer fallback, so
+// repeated calls are safe (no close of a closed stopCh, no blocked stoppedCh).
 package scheduler
 
 import (
@@ -17,7 +17,7 @@ func TestManagerStopIdempotent(t *testing.T) {
 	m.Start()
 	m.Stop()
 
-	// 二次 Stop：不得 panic（close of closed channel），且必须在有界时间返回。
+	// Second Stop: no panic (close of closed channel), returns in bounded time.
 	done := make(chan struct{})
 	go func() { m.Stop(); close(done) }()
 	select {
@@ -26,7 +26,7 @@ func TestManagerStopIdempotent(t *testing.T) {
 		t.Fatal("second Stop hung on stoppedCh")
 	}
 
-	// Start 后已 Stop 的 manager 不得被 Start 重启（保持停止态）。
+	// A manager already stopped cannot be restarted by Start (stays stopped).
 	m.Start()
 	done2 := make(chan struct{})
 	go func() { m.Stop(); close(done2) }()
@@ -39,7 +39,7 @@ func TestManagerStopIdempotent(t *testing.T) {
 
 func TestManagerStopBeforeStart(t *testing.T) {
 	m := NewManager(newFakeStore(), &fakeDispatcher{})
-	m.Stop() // 未 Start：no-op，不 panic 不阻塞
+	m.Stop() // before Start: no-op, no panic, no block
 	m.Stop()
 	require.False(t, m.started)
 }
@@ -80,11 +80,11 @@ type blockingStore struct {
 }
 
 func (b *blockingStore) ListDue(ctx context.Context, _ time.Time, _ int) ([]model.TaskSchedule, error) {
-	// 非阻塞且幂等：Stop 取消 lifecycle ctx 后循环可能再跑一轮 tick（ticker 在
-	// stopCh 关闭后仍可能先被选中），第二次调用会重复 close(entered) 而 panic
-	// 「close of closed channel」——负载高时更易复现（全量门禁下偶发）。
+	// Non-blocking and idempotent: after Stop cancels the lifecycle ctx the loop
+	// may run one more tick (the ticker wins over stopCh); a second call would
+	// close(entered) twice and panic with "close of closed channel" (seen under load).
 	select {
-	case <-b.entered: // 已关闭（首轮调用已发信号）
+	case <-b.entered: // closed (first call signaled)
 	default:
 		close(b.entered)
 	}
@@ -111,11 +111,11 @@ func (b *blockingStore) LastRunStatus(context.Context, string, string, string) (
 	return "", nil
 }
 
-// ---- ARCH-017 / R30-07 补齐：不配合 lifecycle ctx 的卡死（硬界兜底）----
+// ---- ARCH-017 / R30-07 addition: stuck calls ignoring lifecycle ctx (hard bound) ----
 
-// tickBlock 阻塞在 ch 上的 tick 钩子：模拟「调度 tick 卡死在既不观察
-// lifecycle ctx、也无截止的调用里」——lifecycle ctx 取消救不了它，Stop 的
-// 硬上限必须兜底。
+// tickBlock is a tick hook blocked on ch: simulates a tick stuck in a call that
+// neither observes the lifecycle ctx nor has a deadline - ctx cancellation
+// cannot save it, so Stop's hard bound must cover it.
 func tickBlock(ch <-chan struct{}) func() {
 	return func() { <-ch }
 }
@@ -125,7 +125,7 @@ func TestManagerStopBoundedWhenTickStuck(t *testing.T) {
 	block := make(chan struct{})
 	m.SetTickHook(tickBlock(block))
 	m.SetStopTimeout(200 * time.Millisecond)
-	m.SetInterval(time.Millisecond) // 首 tick 立即触发并卡死
+	m.SetInterval(time.Millisecond) // first tick fires immediately and blocks
 	m.Start()
 
 	done := make(chan struct{})
@@ -136,7 +136,7 @@ func TestManagerStopBoundedWhenTickStuck(t *testing.T) {
 		t.Fatal("Stop hung on a stuck tick (unbounded wait)")
 	}
 
-	// 循环此刻仍卡在钩子上；释放后必须自行退出（无泄漏）。
+	// The loop is still stuck in the hook; it must exit once unblocked (no leak).
 	close(block)
 	select {
 	case <-m.stoppedCh:
@@ -153,11 +153,11 @@ func TestManagerStopSecondCallerBoundedWhenTickStuck(t *testing.T) {
 	m.SetInterval(time.Millisecond)
 	m.Start()
 
-	// 模拟 runServer：优雅停机同步 Stop + defer 兜底二次 Stop，二者都须有界。
+	// Mimic runServer: graceful Stop plus the deferred second Stop, both bounded.
 	done := make(chan struct{})
 	go func() {
-		m.Stop() // 优雅停机同步调用（超时返回，停机继续推进）
-		m.Stop() // defer 兜底（不得二次无限等待）
+		m.Stop() // graceful synchronous Stop (returns on timeout, shutdown continues)
+		m.Stop() // defer fallback (must not wait unbounded a second time)
 		close(done)
 	}()
 	select {
@@ -174,11 +174,11 @@ func TestManagerStopSecondCallerBoundedWhenTickStuck(t *testing.T) {
 }
 
 func TestManagerStopUnblocksBeforeTimeoutWhenTickHealthy(t *testing.T) {
-	// 正常路径：tick 不被阻塞，Stop 应在停止上限内、且远早于上限返回
-	// （验证有界等待不把健康循环拖满 stopTimeout）。
+	// Normal path: with ticks not blocked, Stop returns within the stop bound and
+	// well before it (bounded wait must not drag a healthy loop to stopTimeout).
 	m := NewManager(newFakeStore(), &fakeDispatcher{})
 	m.SetStopTimeout(5 * time.Second)
-	m.SetInterval(time.Hour) // 无 tick 干扰：循环在 select 上等 stopCh
+	m.SetInterval(time.Hour) // no tick interference: loop waits on stopCh in select
 	m.Start()
 
 	start := time.Now()

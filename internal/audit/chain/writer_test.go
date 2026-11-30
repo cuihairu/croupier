@@ -9,28 +9,28 @@ import (
 	"time"
 )
 
-// TestNewWriter 测试 Writer 创建
+// TestNewWriter tests Writer creation
 func TestNewWriter(t *testing.T) {
-	// 创建临时文件路径
+	// Create a temporary file path
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
 
-	// 创建 Writer
+	// Create Writer
 	w, err := NewWriter(logPath)
 	if err != nil {
 		t.Fatalf("NewWriter failed: %v", err)
 	}
 	defer func() { _ = w.Close() }()
 
-	// 验证文件已创建
+	// Verify the file was created
 	if _, err := os.Stat(logPath); os.IsNotExist(err) {
 		t.Error("Log file was not created")
 	}
 }
 
-// TestNewWriter_CreateDirectory 测试自动创建目录
+// TestNewWriter_CreateDirectory tests automatic directory creation
 func TestNewWriter_CreateDirectory(t *testing.T) {
-	// 创建深层嵌套路径
+	// Create a deeply nested path
 	tmpDir := t.TempDir()
 	deepPath := filepath.Join(tmpDir, "level1", "level2", "level3", "audit.log")
 
@@ -40,13 +40,13 @@ func TestNewWriter_CreateDirectory(t *testing.T) {
 	}
 	defer func() { _ = w.Close() }()
 
-	// 验证文件存在
+	// Verify the file exists
 	if _, err := os.Stat(deepPath); os.IsNotExist(err) {
 		t.Error("Log file was not created in nested directory")
 	}
 }
 
-// TestWriter_Log 测试日志记录
+// TestWriter_Log tests event logging
 func TestWriter_Log(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -57,7 +57,7 @@ func TestWriter_Log(t *testing.T) {
 	}
 	defer func() { _ = w.Close() }()
 
-	// 记录事件
+	// Log an event
 	err = w.Log("login", "user1", "system", map[string]string{
 		"ip":       "192.168.1.1",
 		"success":  "true",
@@ -67,19 +67,19 @@ func TestWriter_Log(t *testing.T) {
 		t.Fatalf("Log failed: %v", err)
 	}
 
-	// 读取日志文件验证内容
+	// Read the log file to verify content
 	content, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatalf("Failed to read log file: %v", err)
 	}
 
-	// 验证 JSON 格式
+	// Verify JSON format
 	var event Event
 	if err := json.Unmarshal(content, &event); err != nil {
 		t.Fatalf("Failed to parse event JSON: %v", err)
 	}
 
-	// 验证事件内容
+	// Verify event content
 	if event.Kind != "login" {
 		t.Errorf("Expected kind 'login', got '%s'", event.Kind)
 	}
@@ -93,7 +93,7 @@ func TestWriter_Log(t *testing.T) {
 		t.Errorf("Expected meta IP '192.168.1.1', got '%s'", event.Meta["ip"])
 	}
 
-	// 验证必填字段
+	// Verify required fields
 	if event.Hash == "" {
 		t.Error("Hash should not be empty")
 	}
@@ -105,7 +105,7 @@ func TestWriter_Log(t *testing.T) {
 	}
 }
 
-// TestWriter_LogChainIntegrity 测试链完整性
+// TestWriter_LogChainIntegrity tests chain integrity
 func TestWriter_LogChainIntegrity(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -129,20 +129,20 @@ func TestWriter_LogChainIntegrity(t *testing.T) {
 
 	var previousHash string
 
-	// 记录多个事件并验证链式关系
+	// Log multiple events and verify the chain relationship
 	for i, ev := range events {
 		err := w.Log(ev.kind, ev.actor, ev.target, ev.meta)
 		if err != nil {
 			t.Fatalf("Log %d failed: %v", i, err)
 		}
 
-		// 读取最后写入的事件
+		// Read the last written event
 		content, _ := os.ReadFile(logPath)
 		lines := strings.Split(strings.TrimSpace(string(content)), "\n")
 		var event Event
 		_ = json.Unmarshal([]byte(lines[len(lines)-1]), &event)
 
-		// 验证前一个哈希匹配（除第一个事件外）
+		// Verify the previous hash matches (except for the first event)
 		if i > 0 {
 			if event.Prev != previousHash {
 				t.Errorf("Event %d: prev hash mismatch. Expected '%s', got '%s'",
@@ -151,14 +151,14 @@ func TestWriter_LogChainIntegrity(t *testing.T) {
 		}
 		previousHash = event.Hash
 
-		// 验证哈希非空
+		// Verify the hash is not empty
 		if event.Hash == "" {
 			t.Errorf("Event %d: hash is empty", i)
 		}
 	}
 }
 
-// TestWriter_ConcurrentLogs 测试并发日志记录
+// TestWriter_ConcurrentLogs tests concurrent event logging
 func TestWriter_ConcurrentLogs(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -169,7 +169,7 @@ func TestWriter_ConcurrentLogs(t *testing.T) {
 	}
 	defer func() { _ = w.Close() }()
 
-	// 并发写入
+	// Write concurrently
 	done := make(chan bool)
 	for i := 0; i < 10; i++ {
 		go func(idx int) {
@@ -181,12 +181,12 @@ func TestWriter_ConcurrentLogs(t *testing.T) {
 		}(i)
 	}
 
-	// 等待所有 goroutine 完成
+	// Wait for all goroutines to finish
 	for i := 0; i < 10; i++ {
 		<-done
 	}
 
-	// 验证文件内容
+	// Verify file content
 	content, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatalf("Failed to read log file: %v", err)
@@ -198,7 +198,7 @@ func TestWriter_ConcurrentLogs(t *testing.T) {
 	}
 }
 
-// TestWriter_LogTimestamp 测试时间戳
+// TestWriter_LogTimestamp tests timestamps
 func TestWriter_LogTimestamp(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -216,12 +216,12 @@ func TestWriter_LogTimestamp(t *testing.T) {
 	}
 	after := time.Now().UTC()
 
-	// 读取事件
+	// Read the event
 	content, _ := os.ReadFile(logPath)
 	var event Event
 	_ = json.Unmarshal(content, &event)
 
-	// 验证时间戳在合理范围内
+	// Verify the timestamp is within a reasonable range
 	if event.Time.Before(before) {
 		t.Error("Event time is before log was called")
 	}
@@ -229,13 +229,13 @@ func TestWriter_LogTimestamp(t *testing.T) {
 		t.Error("Event time is after log was called")
 	}
 
-	// 验证 UTC 时区
+	// Verify the UTC timezone
 	if _, offset := event.Time.Zone(); offset != 0 {
 		t.Error("Event time should be in UTC")
 	}
 }
 
-// TestWriter_EmptyMeta 测试空元数据
+// TestWriter_EmptyMeta tests empty metadata
 func TestWriter_EmptyMeta(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -246,13 +246,13 @@ func TestWriter_EmptyMeta(t *testing.T) {
 	}
 	defer func() { _ = w.Close() }()
 
-	// 使用 nil 元数据
+	// Use nil metadata
 	err = w.Log("test", "actor", "target", nil)
 	if err != nil {
 		t.Fatalf("Log with nil meta failed: %v", err)
 	}
 
-	// 使用空元数据
+	// Use empty metadata
 	err = w.Log("test", "actor", "target", map[string]string{})
 	if err != nil {
 		t.Fatalf("Log with empty meta failed: %v", err)
@@ -267,13 +267,13 @@ func TestWriter_EmptyMeta(t *testing.T) {
 			t.Errorf("Failed to parse event %d: %v", i, err)
 		}
 
-		// Meta 可能为 nil 或空 map，都是有效的
-		// JSON 解析会将空对象解析为空 map，而不是 nil
-		_ = event.Meta // 只要能解析就 OK
+		// Meta may be nil or an empty map, both are valid
+		// JSON parsing turns an empty object into an empty map, not nil
+		_ = event.Meta // OK as long as parsing succeeds
 	}
 }
 
-// TestWriter_Close 测试关闭 Writer
+// TestWriter_Close tests closing the Writer
 func TestWriter_Close(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -283,19 +283,19 @@ func TestWriter_Close(t *testing.T) {
 		t.Fatalf("NewWriter failed: %v", err)
 	}
 
-	// 写入一些数据
+	// Write some data
 	err = w.Log("test", "actor", "target", nil)
 	if err != nil {
 		t.Fatalf("Log failed: %v", err)
 	}
 
-	// 关闭 Writer
+	// Close the Writer
 	err = w.Close()
 	if err != nil {
 		t.Fatalf("Close failed: %v", err)
 	}
 
-	// 验证文件已刷新
+	// Verify the file was flushed
 	content, err := os.ReadFile(logPath)
 	if err != nil {
 		t.Fatalf("Failed to read log file after close: %v", err)
@@ -306,7 +306,7 @@ func TestWriter_Close(t *testing.T) {
 	}
 }
 
-// TestWriter_HashUniqueness 测试哈希唯一性
+// TestWriter_HashUniqueness tests hash uniqueness
 func TestWriter_HashUniqueness(t *testing.T) {
 	tmpDir := t.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -319,33 +319,33 @@ func TestWriter_HashUniqueness(t *testing.T) {
 
 	hashes := make(map[string]bool)
 
-	// 记录 100 个相同的事件
+	// Log 100 identical events
 	for i := 0; i < 100; i++ {
 		err := w.Log("action", "user", "target", nil)
 		if err != nil {
 			t.Fatalf("Log %d failed: %v", i, err)
 		}
 
-		// 读取最后一个事件的哈希
+		// Read the hash of the last event
 		content, _ := os.ReadFile(logPath)
 		lines := strings.Split(strings.TrimSpace(string(content)), "\n")
 		var event Event
 		_ = json.Unmarshal([]byte(lines[len(lines)-1]), &event)
 
-		// 验证哈希唯一性（因为 prev hash 不同）
+		// Verify hash uniqueness (because the prev hash differs)
 		if hashes[event.Hash] {
 			t.Errorf("Duplicate hash found: %s", event.Hash)
 		}
 		hashes[event.Hash] = true
 	}
 
-	// 验证所有哈希都不同
+	// Verify all hashes are different
 	if len(hashes) != 100 {
 		t.Errorf("Expected 100 unique hashes, got %d", len(hashes))
 	}
 }
 
-// BenchmarkWriter_LogSingleThreaded 单线程基准测试
+// BenchmarkWriter_LogSingleThreaded benchmarks single-threaded logging
 func BenchmarkWriter_LogSingleThreaded(b *testing.B) {
 	tmpDir := b.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")
@@ -359,7 +359,7 @@ func BenchmarkWriter_LogSingleThreaded(b *testing.B) {
 	}
 }
 
-// BenchmarkWriter_LogConcurrent 并发基准测试
+// BenchmarkWriter_LogConcurrent benchmarks concurrent logging
 func BenchmarkWriter_LogConcurrent(b *testing.B) {
 	tmpDir := b.TempDir()
 	logPath := filepath.Join(tmpDir, "audit.log")

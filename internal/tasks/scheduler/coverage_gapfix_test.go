@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 区间端点非法（非数字 / 缺失）→ parsePart 的"非法区间"分支。
+// Invalid range endpoints (non-numeric / missing) -> parsePart's "invalid range" branch.
 func TestParseCronInvalidRangeEndpoints(t *testing.T) {
 	for _, expr := range []string{
-		"x-5 * * * *", // 下界非数字
-		"5-x * * * *", // 上界非数字
-		"1- * * * *",  // 上界缺失
-		"-5 * * * *",  // 下界缺失
+		"x-5 * * * *", // lower bound non-numeric
+		"5-x * * * *", // upper bound non-numeric
+		"1- * * * *",  // upper bound missing
+		"-5 * * * *",  // lower bound missing
 	} {
 		_, err := ParseCron(expr)
 		require.Error(t, err, expr)
@@ -25,11 +25,11 @@ func TestParseCronInvalidRangeEndpoints(t *testing.T) {
 	}
 }
 
-// MaxFailedRuns <= 0 时回退默认值 5：失败计数 4 仍应派发而非进 dead_letter。
+// When MaxFailedRuns <= 0 it falls back to default 5: failure count 4 should still dispatch, not enter dead_letter.
 func TestManager_TriggerDefaultsMaxFailedRuns(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	store := newFakeStore()
-	// 上次失败（failures 3+1=4），MaxFailedRuns=0 → 默认上限 5，4 < 5 继续派发。
+	// Last run failed (failures 3+1=4), MaxFailedRuns=0 -> default limit 5, 4 < 5 keeps dispatching.
 	store.schedules = []model.TaskSchedule{dueSchedule(1, "30 10 * * *", "run-failed", 3, 0, Slot(now))}
 	d := &fakeDispatcher{}
 	NewManager(store, d).tick(now)
@@ -40,7 +40,7 @@ func TestManager_TriggerDefaultsMaxFailedRuns(t *testing.T) {
 	assert.Equal(t, 4, updates[len(updates)-1]["consecutive_failures"])
 }
 
-// 携带 Metadata 的计划：触发时解包进派发请求并补充 scope 字段。
+// A schedule carrying Metadata: on trigger it is unpacked into the dispatch request with scope fields added.
 func TestManager_TriggerUnpacksMetadata(t *testing.T) {
 	now := time.Date(2026, 8, 26, 10, 30, 0, 0, time.UTC)
 	store := newFakeStore()

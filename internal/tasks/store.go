@@ -88,10 +88,10 @@ func (s *Store) UpdateRunIfStatusNotIn(ctx context.Context, taskID string, block
 	return s.runs.UpdateByTaskIDIfStatusNotIn(ctx, taskID, blockedStatuses, updates)
 }
 
-// RecordTaskEvent 在单一事务内完成带 guard 的状态更新与事件追加（R30-03 /
-// ARCH-015）：task_runs 与 task_events 持久一致，事件写失败整体回滚，不产生
-// 「状态已终态但事件缺失」的部分写入。updated=false 表示终态 guard 拦截，
-// 事件未追加（调用方按已收敛处理）。
+// RecordTaskEvent performs a guarded status update and event append in one
+// transaction (R30-03 / ARCH-015): task_runs and task_events stay consistent,
+// and event write failure rolls everything back, avoiding partial writes
+// where status is terminal but the event is missing. updated=false means the terminal guard blocked it (caller treats it as converged).
 func (s *Store) RecordTaskEvent(ctx context.Context, taskID string, blockedStatuses []string, updates map[string]interface{}, eventType EventType, progress int32, message string, payload []byte) (bool, error) {
 	return s.runs.RecordTaskEventTransactional(ctx, taskID, blockedStatuses, updates, &model.TaskEvent{
 		Type:     string(eventType),
@@ -135,8 +135,8 @@ func (s *Store) ReapAgentNonTerminal(ctx context.Context, agentID, status, messa
 	})
 }
 
-// ReapStale 收割超过预算仍无事件的非终态任务到目标状态（ARCH-018 D3
-// 看门狗：updated_at 早于 now-budget 的活动行 → timed_out）。Rows already
+// ReapStale reaps non-terminal tasks with no events past the budget to the target status (ARCH-018 D3
+// watchdog: active rows with updated_at earlier than now-budget -> timed_out). Rows already
 // terminal, unknown, or fresh are left untouched. In multi-game mode it
 // sweeps every OPEN scope (existing fan-out) plus a bounded set of dormant
 // registered scopes (AUD-015) — a game database never opened by a user still

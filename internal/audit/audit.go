@@ -64,7 +64,7 @@ const (
 	EventPasswordChange AuditEventType = "auth.password_change"
 	EventMFAEnabled     AuditEventType = "auth.mfa_enabled"
 	EventMFADisabled    AuditEventType = "auth.mfa_disabled"
-	// AUD-052 刷新令牌轮换：兑换成功与重放检测（重放即整族吊销）。
+	// AUD-052 refresh token rotation: successful exchange and reuse detection (reuse revokes the whole family).
 	EventTokenRefresh      AuditEventType = "auth.token_refresh"
 	EventTokenRefreshReuse AuditEventType = "auth.token_refresh_reuse"
 
@@ -81,8 +81,8 @@ const (
 	EventApprovalRejected  AuditEventType = "approval.rejected"
 	EventApprovalCancelled AuditEventType = "approval.cancelled"
 	EventApprovalExpired   AuditEventType = "approval.expired"
-	// EventApprovalStepUpFailed 记高危审批 step-up TOTP 校验未通过/未提供/未绑定；
-	// 只记结果档位与账号，绝不记 otp 值本身（对齐字段脱敏要求）。
+	// EventApprovalStepUpFailed records high-risk approval step-up TOTP verification failure/absent/not bound;
+	// only the result tier and account are recorded, never the otp value itself (aligns with field masking requirements).
 	EventApprovalStepUpFailed AuditEventType = "approval.stepup_failed"
 
 	// Workflow events
@@ -99,7 +99,7 @@ const (
 	EventFunctionRegister   AuditEventType = "function.register"
 	EventFunctionUnregister AuditEventType = "function.unregister"
 	EventFunctionUpdate     AuditEventType = "function.update"
-	// EventFunctionContractUpdated 契约更新（含 schema 兼容性 diff 摘要，F13）
+	// EventFunctionContractUpdated contract update (includes schema compatibility diff summary, F13)
 	EventFunctionContractUpdated AuditEventType = "function.contract_updated"
 
 	// Dashboard page events
@@ -120,7 +120,7 @@ const (
 	EventOpenAPISourceUpdate        AuditEventType = "openapi_source.update"
 	EventOpenAPISourceBindingCreate AuditEventType = "openapi_source.binding_create"
 	EventOpenAPISourceBindingDelete AuditEventType = "openapi_source.binding_delete"
-	// EventOpenAPISourceBindingAuto 运行时注册命中 unbound 契约自动置 bound（D3/T6）
+	// EventOpenAPISourceBindingAuto runtime registration hitting an unbound contract auto-sets it to bound (D3/T6)
 	EventOpenAPISourceBindingAuto AuditEventType = "openapi_source.binding_auto"
 
 	// Configuration events
@@ -151,7 +151,7 @@ const (
 	EventJobStart    AuditEventType = "job.start"
 	EventJobCancel   AuditEventType = "job.cancel"
 
-	// Provision events (OPS-002 缩容与排水：销毁/护栏动作留痕)
+	// Provision events (OPS-002 scale-down and drain: destroy/guard action trail)
 	EventProvisionDestroy        AuditEventType = "provision.destroy"
 	EventProvisionDestroyRequest AuditEventType = "provision.destroy_request"
 	EventProvisionProtect        AuditEventType = "provision.protect"
@@ -162,7 +162,7 @@ const (
 	EventBatchOpDryRun  AuditEventType = "batch_op.dry_run"
 	EventBatchOpExecute AuditEventType = "batch_op.execute"
 
-	// Remote power management events (OPS 电源管理: request/reject/config 留痕)
+	// Remote power management events (OPS power management: request/reject/config trail)
 	EventPowerRequest      AuditEventType = "power.request"
 	EventPowerReject       AuditEventType = "power.reject"
 	EventPowerConfigUpdate AuditEventType = "power.config_update"
@@ -179,7 +179,7 @@ const (
 	EventDevopsSessionOpen  AuditEventType = "devops.session_open"
 	EventDevopsSessionClose AuditEventType = "devops.session_close"
 
-	// Incident & ticket lifecycle events (AUD-049：敏感写路径统一审计)
+	// Incident & ticket lifecycle events (AUD-049: unified audit for sensitive write paths)
 	EventIncidentCreate     AuditEventType = "incident.create"
 	EventIncidentUpdate     AuditEventType = "incident.update"
 	EventIncidentTransition AuditEventType = "incident.transition"
@@ -197,7 +197,7 @@ const (
 	EventStorageDelete    AuditEventType = "storage.delete"
 	EventStorageDirectory AuditEventType = "storage.directory_change"
 
-	// CI/CD webhook ingestion events (AUD-049：成功回写与 denied 路径双留痕)
+	// CI/CD webhook ingestion events (AUD-049: both successful write-back and denied paths are recorded)
 	EventCicdWebhookIngest AuditEventType = "cicd.webhook_ingest"
 	EventCicdWebhookDenied AuditEventType = "cicd.webhook_denied"
 
@@ -419,7 +419,7 @@ func (s *AuditService) WriteFailurePolicy() WriteFailurePolicy {
 }
 
 // SetNotifier sets the audit notifier
-// Store 暴露底层存储（链校验等管理场景使用）。
+// Store exposes the underlying store (used by management scenarios such as chain validation).
 func (s *AuditService) Store() AuditStore {
 	if s == nil {
 		return nil
@@ -461,7 +461,7 @@ func (s *AuditService) Log(ctx context.Context, eventType AuditEventType, opts .
 	}
 	// Resolve the IP region once at write time (needs the IP2Location LITE
 	// BIN database; empty when absent). Stored in Details so queries and the
-	// UI show 属地 without re-resolving on every read.
+	// UI show the region without re-resolving on every read.
 	if ip := strings.TrimSpace(record.Actor.IPAddress); ip != "" && record.Details != nil {
 		if _, exists := record.Details["ipRegion"]; !exists {
 			if region := ipgeo.Region(ip); region != "" {
@@ -491,10 +491,10 @@ func (s *AuditService) Log(ctx context.Context, eventType AuditEventType, opts .
 		return nil, fmt.Errorf("failed to build chain info: %w", err)
 	}
 
-	// Store the record。多实例部署下链 sequence 由各实例独立分配，并发
-	// 窗口内会撞唯一约束（ErrChainSequenceConflict）——重查 DB 真实链尾
-	// 重算 sequence/prev/hash 后重试。唯一约束兜底 + 重试保证只有与链尾
-	// 正确衔接的行能落库，链完整性不因多实例并发分叉。
+	// Store the record. In multi-instance deployments each instance assigns
+	// the chain sequence independently, so concurrent windows hit the unique
+	// constraint (ErrChainSequenceConflict); re-query the real DB tail, recompute
+	// sequence/prev/hash and retry, so only correctly linked rows land and the chain never forks.
 	const maxChainRetries = 3
 	for attempt := 0; ; attempt++ {
 		err := s.store.Create(record)

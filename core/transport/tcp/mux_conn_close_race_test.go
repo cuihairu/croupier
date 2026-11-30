@@ -10,9 +10,9 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// blockingWriteConn 在整个请求帧写完（MuxConn writeFrame 的收尾
-// SetWriteDeadline(zero) 触发）后阻塞，直到对端已应答且 MuxConn 观测到
-// 连接关闭——强制制造「响应已入队 + closed 已就绪」同时出现的 select 竞态窗口。
+// blockingWriteConn blocks after the whole request frame has been written (triggered by
+// MuxConn writeFrame's final SetWriteDeadline(zero)) until the peer has responded and MuxConn
+// has observed the connection close, forcing a select race window where both "response queued" and "closed ready" are true.
 type blockingWriteConn struct {
 	net.Conn
 	afterWrite func()
@@ -28,7 +28,7 @@ func (c *blockingWriteConn) SetWriteDeadline(t time.Time) error {
 	return err
 }
 
-// callRespondThenClose 跑一轮「对端写完响应立刻关闭连接」的 Call，返回错误说明。
+// callRespondThenClose runs one Call where the peer writes the response and immediately closes the connection, returning an error description.
 func callRespondThenClose(t *testing.T) string {
 	t.Helper()
 	raw1, raw2 := net.Pipe()
@@ -77,7 +77,7 @@ func callRespondThenClose(t *testing.T) string {
 	if string(body) != "ok" {
 		return "wrong body: " + string(body)
 	}
-	// Run 应因对端关闭而退出（经 Close 清理）。
+	// Run should exit due to the peer close (cleaned up via Close).
 	select {
 	case <-runDone:
 	case <-time.After(2 * time.Second):
@@ -86,10 +86,10 @@ func callRespondThenClose(t *testing.T) string {
 	return ""
 }
 
-// TestMuxConn_Call_PrefersDeliveredResponseOverClosed 锁定 Call 的响应优先语义：
-// 对端写完响应立刻关闭连接时，Run 先 fulfill 响应、随后因 EOF 触发 Close；
-// 若 Call 的 select 在两者同时就绪时偏向 closed，已成功送达的响应会被误报为
-// connection closed（e2e-agent-probe 的 register 用例曾按 ~15% 概率复现）。
+// TestMuxConn_Call_PrefersDeliveredResponseOverClosed locks in Call's response-first semantics:
+// when the peer writes the response and immediately closes, Run fulfills the response first and then triggers Close on EOF;
+// if Call's select favored closed when both were ready, a delivered response would be misreported as connection closed
+// (~15% in the e2e-agent-probe register case).
 func TestMuxConn_Call_PrefersDeliveredResponseOverClosed(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		if msg := callRespondThenClose(t); msg != "" {
@@ -98,17 +98,17 @@ func TestMuxConn_Call_PrefersDeliveredResponseOverClosed(t *testing.T) {
 	}
 }
 
-// silentWriteConn 吞掉所有写入并恒成功——模拟「连接已关但 writeFrame 仍返回
-// 成功」的窗口（真实连接在该窗口写入会失败并提前返回）。
+// silentWriteConn swallows all writes and always succeeds, simulating the window where the connection
+// is closed but writeFrame still returns success (a real connection would fail the write and return early).
 type silentWriteConn struct {
 	net.Conn
 }
 
 func (c *silentWriteConn) Write(b []byte) (int, error) { return len(b), nil }
 
-// TestMuxConn_Call_ClosedBeforeMountEmptyQueue 覆盖终 select 的 closed+空队列
-// 分支：Close 经 callPrecheckDone 接缝完成于 closed 预检与 pending 挂载之间，
-// failPending 因而看不到本请求的通道，终 select 只剩 closed 就绪。
+// TestMuxConn_Call_ClosedBeforeMountEmptyQueue covers the final select's closed + empty queue
+// branch: Close completes via the callPrecheckDone seam between the closed precheck and pending mount,
+// so failPending never sees this request's channel and only closed is ready at the final select.
 func TestMuxConn_Call_ClosedBeforeMountEmptyQueue(t *testing.T) {
 	raw, peer := net.Pipe()
 	defer func() { _ = peer.Close() }()
