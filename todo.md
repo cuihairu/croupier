@@ -2849,4 +2849,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
 - [x] I18N-DRAIN 批次 20 [P1] internal/svc 第 20 批 Top40 文件翻译（约 1000 条中文注释→英文；错误文案/断言消息/fixture 字符串逐字保留）。
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit cfea088b4（i18n: translate internal/svc batch 20）
   - 完成：40 文件 comment-only 验证 OK、CJK 注释复扫 0（`cjk_comment_spans`）、gofmt 0、go build EXIT=0、go test ./internal/svc/... -count=1 EXIT=0。internal/svc 尚余 17 文件（53 条）。
-- [ ] I18N-DRAIN 批次 21 [P1] internal/svc 扫尾批 17 文件（53 条注释）；全仓余 972 文件 / 14274 条（正确 API `cjk_comment_spans`；错误 API `comment_spans` 第三元素是类型不是文本会假阴性，务必 mutation 自测）。
+- [x] I18N-DRAIN 批次 21 [P1] internal/svc 扫尾批 17 文件（53 条注释）翻译。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 825f2b8ff（i18n: translate internal/svc sweep batch）
+  - 完成：17 文件 comment-only 验证 OK、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/svc/... -count=1 EXIT=0。**internal/svc 已清零（132 文件 0 CJK 注释）**。
+- [ ] I18N-DRAIN 批次 22 [P1] 接力：internal/model（121 文件），按 CJK 注释密度取 Top40，同批纪律不变。全仓余 955 文件 / 14221 条（`cjk_comment_spans` 正确 API）。
