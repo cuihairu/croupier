@@ -12,8 +12,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// brokenStore 返回一个 List 必然失败的 store（表被删除），
-// 用于覆盖 L3 加载/Reload 失败分支。
+// brokenStore returns a store whose List always fails (the table is dropped),
+// used to cover the L3 load/Reload failure branches.
 func brokenStore(t *testing.T) *model.PlatformSettingModel {
 	t.Helper()
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/broken.db"), &gorm.Config{})
@@ -27,8 +27,9 @@ func TestKeyClassificationHelpers(t *testing.T) {
 	assert.True(t, IsSecretKey(KeyNotifySMTPPassword))
 	assert.True(t, IsSecretKey(KeyNotifyDingtalkSecret))
 	assert.True(t, IsSecretKey(KeyNotifyWebhookSecret))
-	// BUG-017：飞书签名密钥曾漏在 secretKeys 之外——快照掩码正常，但 PutKey
-	// 的「掩码回存保护」不生效，回存 "****+尾4" 会把真值覆盖成掩码。
+	// BUG-017: the Feishu signature secret was once missing from secretKeys — snapshot
+	// masking worked, but PutKey's "masked write-back protection" did not, and writing
+	// back "****+last4" would overwrite the real value with the mask.
 	assert.True(t, IsSecretKey(KeyNotifyFeishuSecret))
 	assert.False(t, IsSecretKey(KeyNotifySMTPHost))
 	assert.True(t, IsIntKey(KeyNotifySMTPPort))
@@ -52,7 +53,7 @@ func TestInitLayered_NilConfigAndStoreLoadFailure(t *testing.T) {
 	assert.False(t, ok)
 	assert.Equal(t, "default", src)
 
-	// L3 加载失败：停留在 L2，不标记 l3Loaded。
+	// L3 load failure: stays at L2, l3Loaded not marked.
 	resetForTest()
 	l = InitLayered(context.Background(), &ConfigInput{SiteName: "l2-name"}, brokenStore(t))
 	v, src, ok := l.GetString(context.Background(), KeySiteName)
@@ -60,13 +61,13 @@ func TestInitLayered_NilConfigAndStoreLoadFailure(t *testing.T) {
 	assert.Equal(t, "l2-name", v)
 	assert.Equal(t, "config", src)
 
-	// Reload 失败同样保持 L2 且不 panic。
+	// Reload failure likewise stays at L2 and does not panic.
 	l.Reload(context.Background(), brokenStore(t))
 	v, src, _ = l.GetString(context.Background(), KeySiteName)
 	assert.Equal(t, "l2-name", v)
 	assert.Equal(t, "config", src)
 
-	// nil store / nil receiver 的 Reload 是 no-op。
+	// Reload with a nil store / nil receiver is a no-op.
 	l.Reload(context.Background(), nil)
 	var nilLayered *Layered
 	nilLayered.Reload(context.Background(), newStore(t))
@@ -76,12 +77,12 @@ func TestGetString_FallbackBranches(t *testing.T) {
 	resetForTest()
 	l := InitLayered(context.Background(), &ConfigInput{SiteName: "l2-name"}, newStore(t))
 
-	// 非法 key → source 标注 invalid。
+	// Invalid key → source marked invalid.
 	_, src, ok := l.GetString(context.Background(), "database.dsn")
 	assert.False(t, ok)
 	assert.Equal(t, "invalid", src)
 
-	// L3 存了非字符串 JSON（数字）：解析失败回落 L2。
+	// L3 holds non-string JSON (a number): parse failure falls back to L2.
 	l.l3 = map[string]json.RawMessage{KeySiteName: json.RawMessage(`123`)}
 	l.l3Loaded = true
 	v, src, ok := l.GetString(context.Background(), KeySiteName)
@@ -94,7 +95,7 @@ func TestGetBool_FallbackBranches(t *testing.T) {
 	resetForTest()
 	l := InitLayered(context.Background(), &ConfigInput{}, newStore(t))
 
-	// L3 存了非 bool JSON（字符串）：回落默认值。
+	// L3 holds non-bool JSON (a string): falls back to the default.
 	l.l3 = map[string]json.RawMessage{KeyFeatureDev: json.RawMessage(`"yes"`)}
 	l.l3Loaded = true
 	assert.False(t, l.GetBool(KeyFeatureDev, false))
@@ -146,12 +147,12 @@ func TestLayered_GetInt(t *testing.T) {
 	l.Reload(context.Background(), store)
 	assert.Equal(t, 587, l.GetInt(KeyNotifySMTPPort, 25))
 
-	// 容错：数值被存成字符串。
+	// Tolerance: a number stored as a string.
 	require.NoError(t, store.Set(context.Background(), KeyNotifySMTPPort, json.RawMessage(`"465"`), "admin"))
 	l.Reload(context.Background(), store)
 	assert.Equal(t, 465, l.GetInt(KeyNotifySMTPPort, 25))
 
-	// 非数字字符串与非法 key 都回落默认值。
+	// A non-numeric string and an invalid key both fall back to the default.
 	require.NoError(t, store.Set(context.Background(), KeyNotifySMTPPort, json.RawMessage(`"smtp"`), "admin"))
 	l.Reload(context.Background(), store)
 	assert.Equal(t, 25, l.GetInt(KeyNotifySMTPPort, 25))
@@ -171,9 +172,9 @@ func TestLayered_NotificationSnapshot(t *testing.T) {
 	set(KeyNotifySMTPPort, `587`)
 	set(KeyNotifySMTPUser, `"croupier"`)
 	set(KeyNotifySMTPFrom, `"croupier@example.com"`)
-	set(KeyNotifySMTPPassword, `"super-secret-9999"`) // >4 尾 4 位回显
+	set(KeyNotifySMTPPassword, `"super-secret-9999"`) // longer than 4: last 4 shown
 	set(KeyNotifyDingtalkURL, `"https://oapi.dingtalk.me"`)
-	set(KeyNotifyDingtalkSecret, `"abc"`) // <=4 全掩码
+	set(KeyNotifyDingtalkSecret, `"abc"`) // 4 or fewer: fully masked
 	set(KeyNotifyWebhookURL, `"https://hook.example.me"`)
 	l.Reload(context.Background(), store)
 
@@ -189,12 +190,12 @@ func TestLayered_NotificationSnapshot(t *testing.T) {
 	assert.Equal(t, "****", snap.DingtalkSecretMasked)
 	assert.False(t, snap.WebhookSecretSet)
 	assert.Empty(t, snap.WebhookSecretMasked)
-	assert.True(t, snap.InAppEnabled) // 未设置默认开
-	// 注意：Sources 目前仅记录三个密钥 key 的 provenance，普通字段不记录。
+	assert.True(t, snap.InAppEnabled) // on by default when unset
+	// Note: Sources currently only records provenance for the three secret keys; ordinary fields are not recorded.
 	assert.NotContains(t, snap.Sources, KeyNotifySMTPHost)
 	assert.Equal(t, "database", snap.Sources[KeyNotifySMTPPassword])
 
-	// 清除覆盖后回默认（邮件关、InApp 开）。
+	// After clearing the overrides, back to defaults (email off, InApp on).
 	require.NoError(t, store.Clear(context.Background(), KeyNotifyEmailEnabled))
 	require.NoError(t, store.Clear(context.Background(), KeyNotifySMTPPassword))
 	l.Reload(context.Background(), store)
@@ -212,9 +213,9 @@ func TestLayered_NotifySMTP_Unmasked(t *testing.T) {
 	l.Reload(context.Background(), store)
 
 	smtp := l.NotifySMTP()
-	assert.True(t, smtp.Enabled == false) // 未设置 EmailEnabled 默认关
+	assert.True(t, smtp.Enabled == false) // EmailEnabled unset defaults to off
 	assert.Equal(t, "smtp.example.com", smtp.Host)
-	assert.Equal(t, "raw-pass", smtp.Password) // 内部读取不脱敏
+	assert.Equal(t, "raw-pass", smtp.Password) // internal reads are not masked
 }
 
 func TestLayered_NotifyChannels(t *testing.T) {
@@ -227,7 +228,7 @@ func TestLayered_NotifyChannels(t *testing.T) {
 
 	ch := l.NotifyChannels()
 	assert.Equal(t, "https://ding", ch.DingtalkURL)
-	assert.Equal(t, "wh-secret", ch.WebhookSecret) // 未脱敏
+	assert.Equal(t, "wh-secret", ch.WebhookSecret) // unmasked
 	assert.True(t, ch.InAppEnabled)
 	assert.False(t, ch.EmailEnabled)
 }
@@ -239,7 +240,7 @@ func TestLayered_FeatureSnapshot(t *testing.T) {
 		FeatureFlags: map[string]bool{"analytics": false},
 	}, store)
 
-	// L3 软关 dev；L2 物理裁剪 analytics。
+	// L3 soft-disables dev; L2 physically trims analytics.
 	require.NoError(t, store.Set(context.Background(), KeyFeatureDev, json.RawMessage(`false`), "admin"))
 	l.Reload(context.Background(), store)
 
@@ -256,7 +257,7 @@ func TestLayered_FeatureSnapshot(t *testing.T) {
 	assert.True(t, analytics.TrimmedByConfig)
 	assert.False(t, analytics.Overridden)
 
-	// L2 裁剪 + L3 试图开启：仍为关、但标记 Overridden。
+	// L2 trim + L3 trying to enable: still off, but marked Overridden.
 	require.NoError(t, store.Set(context.Background(), KeyFeatureAnalytics, json.RawMessage(`true`), "admin"))
 	l.Reload(context.Background(), store)
 	analytics = l.FeatureSnapshot().Domains["analytics"]
@@ -264,7 +265,7 @@ func TestLayered_FeatureSnapshot(t *testing.T) {
 	assert.True(t, analytics.TrimmedByConfig)
 	assert.True(t, analytics.Overridden)
 
-	// 未触碰的域 fail-open。
+	// Untouched domains fail open.
 	ops := snap.Domains["ops"]
 	assert.True(t, ops.Enabled)
 	assert.False(t, ops.Overridden)
@@ -289,8 +290,8 @@ func TestSiteSnapshot_AllFieldsAndFooterLinks(t *testing.T) {
 	set(KeySiteUserAgreement, `"使用本平台即表示同意以下条款…"`)
 	set(KeySitePrivacyPolicy, `"我们仅收集运维必需的数据…"`)
 	set(KeyFooterCopyright, `"© 2026"`)
-	// GetString 只反序列化字符串，footer.links 需双重编码为 JSON 字符串
-	// 才能走到 SiteSnapshot 的解析分支（见下方 bug 固化测试）。
+	// GetString only deserializes strings, so footer.links must be double-encoded as a
+	// JSON string to reach SiteSnapshot's parsing branch (see the bug pinning test below).
 	set(KeyFooterLinks, `"[{\"key\":\"gh\",\"title\":\"GitHub\",\"url\":\"https://github.com\"}]"`)
 	l.Reload(context.Background(), store)
 
@@ -315,27 +316,28 @@ func TestSiteSnapshot_AllFieldsAndFooterLinks(t *testing.T) {
 	assert.Equal(t, "gh", snap.FooterLinks[0].Key)
 	assert.Equal(t, "database", snap.Sources[KeyFooterLinks])
 
-	// footer.links 为空数组 → 保留内置默认链接。
+	// footer.links as an empty array → keep the built-in default links.
 	set(KeyFooterLinks, `"[]"`)
 	l.Reload(context.Background(), store)
 	snap = l.SiteSnapshot()
 	assert.NotEmpty(t, snap.FooterLinks, "empty array should keep built-in default")
 
-	// footer.links 内容非法 JSON → 同样保留默认。
+	// footer.links holding invalid JSON → likewise keep the default.
 	set(KeyFooterLinks, `"[not-an-array"`)
 	l.Reload(context.Background(), store)
 	snap = l.SiteSnapshot()
 	assert.NotEmpty(t, snap.FooterLinks)
 	assert.NotContains(t, snap.Sources, KeyFooterLinks)
 
-	// 未设置的 key 不产生 provenance 条目。
+	// Unset keys produce no provenance entry.
 	assert.NotContains(t, snap.Sources, KeyFooterICP)
 }
 
-// TestSiteSnapshot_FooterLinks_ArrayFormDoesNotRoundTrip 固化当前行为：
-// 写侧（sitesettings validateValue）接受单重编码 JSON 数组，但读侧
-// GetString 只解字符串，导致文档形态的 footer.links L3 覆盖永远不生效
-// （写入/读取不对称，疑似产品 bug，见任务报告）。
+// TestSiteSnapshot_FooterLinks_ArrayFormDoesNotRoundTrip pins the current behavior:
+// the write side (sitesettings validateValue) accepts a singly encoded JSON array,
+// but the read side GetString only decodes strings, so a documented-shape footer.links
+// L3 override never takes effect (write/read asymmetry, suspected product bug, see
+// the task report).
 func TestSiteSnapshot_FooterLinks_ArrayFormDoesNotRoundTrip(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

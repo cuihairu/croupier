@@ -19,15 +19,16 @@ import (
 	"gorm.io/gorm"
 )
 
-// contractRemovalGracePeriod 是摘除宽限默认时长：注册面函数消失后契约先标
-// pending，宽限期内重注册自动清除，超期才由 SweepExpiredContractRemovals
-// 真删。包级变量沿用 backgroundLoopInterval 的测试注入惯例（无配置先例，
-// 不加配置项）。
+// contractRemovalGracePeriod is the default removal grace period: when a function disappears from the
+// registration surface, its contract is first marked pending and automatically cleared if it is
+// re-registered within the grace period; only after expiry does SweepExpiredContractRemovals delete it.
+// It is a package-level variable following the backgroundLoopInterval test-injection convention (no config
+// precedent exists, so no config item is added).
 var contractRemovalGracePeriod = 10 * time.Minute
 
-// SweepExpiredContractRemovals 清扫摘除宽限到期的 pending 契约（后台循环
-// 每 backgroundLoopInterval 调一次）。未接线 contractService（内存注册面）
-// 时为 no-op。
+// SweepExpiredContractRemovals sweeps pending contracts whose removal grace period has expired (called
+// once per backgroundLoopInterval by the background loop). It is a no-op when contractService is not wired
+// (in-memory registration surface).
 func (s *Store) SweepExpiredContractRemovals(ctx context.Context) (int, error) {
 	if s == nil || s.contractService == nil {
 		return 0, nil
@@ -35,11 +36,12 @@ func (s *Store) SweepExpiredContractRemovals(ctx context.Context) (int, error) {
 	return s.contractService.FinalizeExpiredContractRemovals(ctx, contractRemovalGracePeriod)
 }
 
-// carryProviderSessionHistory 在注册合并（内存态）时保留 provider 的进程内
-// 历史观测（#27②）：FirstSeenUnix 取两侧更早的非零观测（新观测缺省补
-// now）；VersionHWM 走高不回退，不可解析版本永不入选（对齐 sdkversion 高
-// 水位语义，全不可解析时保持空、展示层回退 Version）。prev 为 nil 表示
-// 全新会话（首次注册）。next 会被原地修改后整体替换会话的 Providers。
+// carryProviderSessionHistory preserves a provider's in-process historical observations during registration
+// merge (in-memory state) (#27②): FirstSeenUnix takes the earlier non-zero observation from either side (a new
+// observation defaults to now); VersionHWM only moves up, and unparseable versions never win (aligned with
+// sdkversion high-water semantics; if none are parseable it stays empty and the display layer falls back to
+// Version). prev == nil means a brand-new session (first registration). next is modified in place and then
+// replaces the session's Providers as a whole.
 func carryProviderSessionHistory(prev, next []ProviderSession) {
 	prevByID := make(map[string]ProviderSession, len(prev))
 	for _, p := range prev {
@@ -60,8 +62,9 @@ func carryProviderSessionHistory(prev, next []ProviderSession) {
 	}
 }
 
-// providerVersionHWM 合并两次观测的版本高水位：候选为两侧 HWM 与当次
-// Version，取可解析者中最高；无一个可解析时返回空（展示层回退 Version）。
+// providerVersionHWM merges the version high-water mark of two observations: candidates are both sides' HWM
+// and current Version; the highest parseable one wins, or an empty string if none are parseable (the display
+// layer falls back to Version).
 func providerVersionHWM(prev, cur ProviderSession) string {
 	best := ""
 	for _, cand := range []string{prev.VersionHWM, prev.Version, cur.VersionHWM, cur.Version} {
@@ -75,11 +78,12 @@ func providerVersionHWM(prev, cur ProviderSession) string {
 	return best
 }
 
-// regenTemplatesAfterRegistration 在注册写入（事务或直写）成功后单次收口
-// 组件模板重建（T2）。快照无 Added/Changed/Removed 时不触发——心跳/重连
-// 风暴下函数集未变即不空转（对齐原 digest 门控语义）。失败仅告警（写
-// registrationWarnings，Code=template_regen_failed，UI 可见），不影响
-// 已提交的注册结果（手动 regenerate 仍是兜底）。
+// regenTemplatesAfterRegistration performs a single component template rebuild (T2) after a successful
+// registration write (transaction or direct write). It does not fire when the snapshot has no
+// Added/Changed/Removed — no wasted work when the function set is unchanged under heartbeat/reconnect storms
+// (aligned with the original digest gate semantics). Failures only warn (written to registrationWarnings with
+// Code=template_regen_failed, visible in the UI) and do not affect the committed registration result (manual
+// regenerate remains the fallback).
 func (s *Store) regenTemplatesAfterRegistration(ctx context.Context, session *AgentSession, diff functionSnapshotDiff) {
 	if s.contractService == nil || session == nil {
 		return
@@ -103,8 +107,9 @@ func (s *Store) regenTemplatesAfterRegistration(ctx context.Context, session *Ag
 	}
 }
 
-// registrationRebuildPlan 注册事务内收集的衍生重建计划（提交后执行）。
-// 快照无变化（心跳/重连）时集合为空，提交后重建自然跳过。
+// registrationRebuildPlan is the derivative rebuild plan collected inside a registration transaction
+// (executed after commit). The set is empty when the snapshot is unchanged (heartbeat/reconnect), so the
+// post-commit rebuild is naturally skipped.
 type registrationRebuildPlan struct {
 	Resources           []string
 	StandaloneFunctions []string
@@ -134,9 +139,9 @@ func (s *Store) materializeScopedTransaction(
 	return plan, nil
 }
 
-// materializeAgent 物化注册的权威状态（契约 + 资源能力聚合），并收集
-// 页面提案的衍生重建计划。提案重建不在本事务内执行——见
-// rebuildProposalsAfterRegistration。
+// materializeAgent materializes the authoritative state of a registration (contracts + resource capability
+// aggregation) and collects the derivative rebuild plan for page proposals. Proposal rebuilds are not executed
+// inside this transaction — see rebuildProposalsAfterRegistration.
 func (s *Store) materializeAgent(ctx context.Context, session *AgentSession, sessionDiff functionSnapshotDiff) (*registrationRebuildPlan, error) {
 	if s.contractService == nil || session == nil || session.Functions == nil {
 		return nil, nil
@@ -157,11 +162,12 @@ func (s *Store) materializeAgent(ctx context.Context, session *AgentSession, ses
 			}
 			continue
 		}
-		// 摘除宽限：函数从本次注册中消失时只打 pending 标记，不立即真删
-		// ——重启窗口/门槛误配/闪断的瞬态摘除不再制造 removed+created
-		// 版本噪音与页面 stale 抖动；宽限期（默认 10min）后由
-		// SweepExpiredContractRemovals 真删并补 removed 历史。资源能力
-		// 聚合此刻无需重建（契约行仍存活，聚合内容不变）。
+		// Removal grace: when a function disappears from this registration, only mark it pending instead of
+		// deleting it immediately — transient removals (restart window / threshold misconfiguration / brief
+		// disconnect) no longer produce removed+created version noise and stale page churn; after the grace
+		// period (10min by default) SweepExpiredContractRemovals actually deletes it and backfills removed
+		// history. Resource capability aggregation needs no rebuild at this point (contract rows are still
+		// alive and the aggregate content is unchanged).
 		if err := s.contractService.MarkContractRemovalPending(ctx, session.GameID, session.Env, functionID); err != nil {
 			rebuildErrors = append(rebuildErrors, fmt.Errorf("mark function contract removal pending %s: %w", functionID, err))
 			continue
@@ -182,10 +188,10 @@ func (s *Store) materializeAgent(ctx context.Context, session *AgentSession, ses
 	}, nil
 }
 
-// rebuildProposalsAfterRegistration 在注册写入（事务或直写）成功后重建
-// 页面提案（衍生数据，可由已提交契约全量重算）。失败仅告警
-// （Code=proposal_rebuild_failed，UI 可见），不影响已提交的注册结果——
-// 手动 POST /pages/proposals/rebuild 仍是兜底。
+// rebuildProposalsAfterRegistration rebuilds page proposals (derivative data, fully recomputable from
+// committed contracts) after a successful registration write (transaction or direct write). Failures only
+// warn (Code=proposal_rebuild_failed, visible in the UI) and do not affect the committed registration result —
+// manual POST /pages/proposals/rebuild remains the fallback.
 func (s *Store) rebuildProposalsAfterRegistration(ctx context.Context, session *AgentSession, plan *registrationRebuildPlan) {
 	if s.contractService == nil || session == nil || plan == nil {
 		return

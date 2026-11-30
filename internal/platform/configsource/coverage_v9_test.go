@@ -26,7 +26,7 @@ func writeNacosItemsV9(w http.ResponseWriter, items []nacosConfigItem) error {
 	return json.NewEncoder(w).Encode(map[string]interface{}{"pageItems": items})
 }
 
-// ---- source.go：New 的 db 分支 + maskDSN 回退 ----
+// ---- source.go: New's db branch + maskDSN fallback ----
 
 func TestNewSourceDBBranchV9(t *testing.T) {
 	src, err := New(testBinding("db", `{"dsn":"user:pass@tcp(127.0.0.1:3306)/db","tables":["activity"]}`))
@@ -42,7 +42,7 @@ func TestMaskDSNFallbackV9(t *testing.T) {
 	assert.Contains(t, out, "useronly@host")
 }
 
-// ---- redis.go：构造校验、Type、错误分支、scan 边界 ----
+// ---- redis.go: constructor validation, Type, error branches, scan edges ----
 
 func TestRedisSourceConstructAndTypeV9(t *testing.T) {
 	_, err := newRedisSource(map[string]interface{}{})
@@ -65,25 +65,25 @@ func TestRedisSourceErrorPathsV9(t *testing.T) {
 	require.NoError(t, err)
 	ws := src.(WritableSource)
 
-	// 非法路径
+	// Invalid paths
 	_, err = src.List(ctx, "a/../b")
 	assert.Error(t, err)
 	_, err = src.Read(ctx, "a/../b")
 	assert.Error(t, err)
 	assert.ErrorContains(t, ws.Write(ctx, "a/../b", []byte("x"), ""), "invalid path segment")
 
-	// key 不存在 / 空 path
+	// Missing key / empty path
 	_, err = src.Read(ctx, "missing/key")
 	assert.ErrorContains(t, err, "key not found")
 	_, err = src.Read(ctx, "")
 	assert.ErrorContains(t, err, "path required")
 
-	// 空 path / 超大内容
+	// Empty path / oversized content
 	assert.ErrorContains(t, ws.Write(ctx, "", []byte("x"), ""), "path required")
 	big := make([]byte, 8<<20+1)
 	assert.ErrorContains(t, ws.Write(ctx, "too/big", big, ""), "too large")
 
-	// 连接失败：scan / get / set
+	// Connection failure: scan / get / set
 	dead := &redisSource{client: deadRedisV9(), sep: "/"}
 	_, err = dead.List(ctx, "")
 	assert.ErrorContains(t, err, "redis scan")
@@ -96,7 +96,7 @@ func TestRedisSourceErrorPathsV9(t *testing.T) {
 func TestRedisSourceListSkipEdgeKeysV9(t *testing.T) {
 	mr := miniredis.RunT(t)
 	ctx := context.Background()
-	// key 恰好等于 base（rest == ""）
+	// Key exactly equals base (rest == "")
 	_ = mr.Set("cfg:", "x")
 	_ = mr.Set("cfg:gameplay/item", "1")
 
@@ -111,7 +111,7 @@ func TestRedisSourceListSkipEdgeKeysV9(t *testing.T) {
 	assert.True(t, names["gameplay"], "root = %+v", root)
 	assert.False(t, names[""], "bare base key must be skipped")
 
-	// 无 prefix：TrimPrefix(key, "") == key → 全部跳过
+	// No prefix: TrimPrefix(key, "") == key → everything is skipped
 	src2, err := New(testBinding("redis", fmt.Sprintf(`{"addr":"%s"}`, mr.Addr())))
 	require.NoError(t, err)
 	root2, err := src2.List(ctx, "")
@@ -119,7 +119,7 @@ func TestRedisSourceListSkipEdgeKeysV9(t *testing.T) {
 	assert.Empty(t, root2)
 }
 
-// ---- git.go：URL 解析错误、branch/auth 克隆选项、克隆失败、List/Read 错误、memfs 边界 ----
+// ---- git.go: URL parse errors, branch/auth clone options, clone failures, List/Read errors, memfs edges ----
 
 func TestCanonicalGitURLParseErrorV9(t *testing.T) {
 	_, err := canonicalGitURL("://bad")
@@ -163,7 +163,7 @@ func TestGitSourceListReadErrorsV9(t *testing.T) {
 	_, err = src.Read(ctx, "")
 	assert.ErrorContains(t, err, "path required")
 
-	// worktree 返回缓存错误
+	// Worktree returns a cached error
 	gs := src.(*gitSource)
 	gs.cached, gs.cachedE = nil, errors.New("wt boom")
 	gs.expires = time.Now().Add(time.Minute)
@@ -174,7 +174,7 @@ func TestGitSourceListReadErrorsV9(t *testing.T) {
 func TestGitSourceMemfsEdgeCasesV9(t *testing.T) {
 	ctx := context.Background()
 
-	// 根目录含 .git 目录 → 跳过
+	// Root containing a .git directory → skipped
 	fs := memfs.New()
 	require.NoError(t, fs.MkdirAll(".git", 0o755))
 	f, err := fs.Create("a.txt")
@@ -188,7 +188,7 @@ func TestGitSourceMemfsEdgeCasesV9(t *testing.T) {
 	require.Len(t, entries, 1)
 	assert.Equal(t, "a.txt", entries[0].Name)
 
-	// 超过 8MiB 的文件
+	// File larger than 8MiB
 	fs2 := memfs.New()
 	f2, err := fs2.Create("big.bin")
 	require.NoError(t, err)
@@ -200,7 +200,7 @@ func TestGitSourceMemfsEdgeCasesV9(t *testing.T) {
 	assert.ErrorContains(t, err, "file too large")
 }
 
-// ---- nacos.go：错误分支全集 ----
+// ---- nacos.go: complete error-branch set ----
 
 func TestNacosSourceValidationV9(t *testing.T) {
 	_, err := newNacosSource(map[string]interface{}{})
@@ -219,14 +219,14 @@ func TestNacosSourceLoginStatusErrorV9(t *testing.T) {
 func TestNacosSourceRequestBuildErrorsV9(t *testing.T) {
 	ctx := context.Background()
 
-	// accessToken：NewRequest 失败（URL 含控制字符）
+	// accessToken: NewRequest failure (URL contains a control character)
 	s := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {})
 	s.endpoint = "http://127.0.0.1:1\x7f"
 	s.username, s.password = "u", "p"
 	_, err := s.accessToken(ctx)
 	assert.Error(t, err)
 
-	// listAll / Read / Write：NewRequest 失败
+	// listAll / Read / Write: NewRequest failure
 	s2 := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {})
 	s2.endpoint = "http://127.0.0.1:1\x7f"
 	_, err = s2.listAll(ctx)
@@ -240,35 +240,35 @@ func TestNacosSourceRequestBuildErrorsV9(t *testing.T) {
 func TestNacosWithAuthAndListErrorsV9(t *testing.T) {
 	ctx := context.Background()
 
-	// withAuth：登录失败传播
+	// withAuth: login failure propagates
 	s := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {})
 	s.endpoint = "http://127.0.0.1:1"
 	s.username, s.password = "u", "p"
 	err := s.withAuth(ctx, nil)
 	assert.ErrorContains(t, err, "nacos login")
 
-	// listAll：withAuth 失败
+	// listAll: withAuth failure
 	_, err = s.listAll(ctx)
 	assert.ErrorContains(t, err, "nacos login")
 
-	// listAll：Do 失败（不可达）
+	// listAll: Do failure (unreachable)
 	s2 := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {})
 	s2.endpoint = "http://127.0.0.1:1"
 	_, err = s2.listAll(ctx)
 	assert.ErrorContains(t, err, "nacos list")
 
-	// List：错误传播 + 非法路径
+	// List: error propagation + invalid path
 	_, err = s2.List(ctx, "")
 	assert.ErrorContains(t, err, "nacos list")
 	_, err = s2.List(ctx, "a/../b")
 	assert.Error(t, err)
 
-	// listAll：非 200
+	// listAll: non-200
 	s3 := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) })
 	_, err = s3.listAll(ctx)
 	assert.ErrorContains(t, err, "nacos list failed: status 500")
 
-	// listAll：坏 JSON
+	// listAll: bad JSON
 	s4 := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("not-json")) })
 	_, err = s4.listAll(ctx)
 	assert.ErrorContains(t, err, "bad response")
@@ -299,7 +299,7 @@ func TestNacosListEntryEdgesV9(t *testing.T) {
 	root, err := srv.List(ctx, "")
 	require.NoError(t, err)
 	require.Len(t, root, 3)
-	// 目录在前，同组内按名称排序
+	// Directories first, sorted by name within each group
 	assert.Equal(t, "gameplay", root[0].Name)
 	assert.True(t, root[0].Dir)
 	assert.Equal(t, "other", root[1].Name)
@@ -311,18 +311,18 @@ func TestNacosListEntryEdgesV9(t *testing.T) {
 func TestNacosReadWriteTransportErrorsV9(t *testing.T) {
 	ctx := context.Background()
 
-	// Read：withAuth 失败
+	// Read: withAuth failure
 	s := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {})
 	s.endpoint = "http://127.0.0.1:1"
 	s.username, s.password = "u", "p"
 	_, err := s.Read(ctx, "a/b")
 	assert.ErrorContains(t, err, "nacos login")
 
-	// Write：withAuth 失败
+	// Write: withAuth failure
 	err = s.Write(ctx, "a/b", []byte("x"), "")
 	assert.ErrorContains(t, err, "nacos login")
 
-	// Read / Write：Do 失败（不可达，无凭据）
+	// Read / Write: Do failure (unreachable, no credentials)
 	s2 := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {})
 	s2.endpoint = "http://127.0.0.1:1"
 	_, err = s2.Read(ctx, "a/b")
@@ -330,7 +330,7 @@ func TestNacosReadWriteTransportErrorsV9(t *testing.T) {
 	err = s2.Write(ctx, "a/b", []byte("x"), "")
 	assert.ErrorContains(t, err, "nacos publish")
 
-	// Write：500 与 false 应答
+	// Write: 500 and a false reply
 	s3 := newNacosFake(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/nacos/v1/cs/configs" && r.Method == http.MethodPost {
 			_ = r.ParseForm()
@@ -349,7 +349,7 @@ func TestNacosReadWriteTransportErrorsV9(t *testing.T) {
 	assert.ErrorContains(t, s3.Write(ctx, "a/b", []byte("false-reply"), ""), "nacos publish failed")
 }
 
-// ---- db.go：conn 失败与 resolveTable 失败 ----
+// ---- db.go: conn failures and resolveTable failures ----
 
 func TestDBSourceConnAndResolveErrorsV9(t *testing.T) {
 	ctx := context.Background()
@@ -365,7 +365,7 @@ func TestDBSourceConnAndResolveErrorsV9(t *testing.T) {
 	assert.ErrorContains(t, err, "list tables")
 }
 
-// ---- croupier.go：空 ns / 去重 / 排序 / 模型错误 / splitKey / 超大写入 ----
+// ---- croupier.go: empty ns / dedup / sorting / model errors / splitKey / oversized writes ----
 
 func newBrokenCroupierFixtureV9(t *testing.T) *model.ConfigVersionModel {
 	t.Helper()
@@ -387,13 +387,13 @@ func TestCroupierSourceEmptyNSDedupSortV9(t *testing.T) {
 	t.Cleanup(func() { croupierVersionModel = prev })
 
 	ctx := context.Background()
-	// 直接落库绕过 normalize：空 namespace → 默认 runtime
+	// Insert directly to bypass normalize: empty namespace → defaults to runtime
 	rec := &model.ConfigVersion{Key: "k1", Version: 1, Value: "v1",
 		GameID: "demo", Env: "prod", Namespace: ""}
 	if err := m.DB().Create(rec).Error; err != nil {
 		t.Fatal(err)
 	}
-	// 同 namespace 两条 key：根列表去重 + 子目录排序比较器
+	// Two keys in the same namespace: root-list dedup + subdirectory sort comparator
 	for i, key := range []string{"a_item", "b_item"} {
 		if _, err := m.CreateWithMeta(ctx, model.ConfigVersionPayload{
 			Key: key, Content: fmt.Sprintf("v-%d", i), Format: "json",
@@ -441,7 +441,7 @@ func TestCroupierSourceModelErrorsV9(t *testing.T) {
 	_, err = src.Read(ctx, "runtime/k")
 	assert.ErrorContains(t, err, "config not found")
 
-	// splitKey 错误：无斜杠 / 非法路径
+	// splitKey errors: no slash / invalid path
 	_, _, err = cs.splitKey("noslash")
 	assert.ErrorContains(t, err, "<namespace>/<key>")
 	_, _, err = cs.splitKey("a/../b")
@@ -449,7 +449,7 @@ func TestCroupierSourceModelErrorsV9(t *testing.T) {
 	_, err = src.Read(ctx, "a/../b")
 	assert.Error(t, err)
 
-	// Write：splitKey 错误 + CreateWithMeta 错误
+	// Write: splitKey error + CreateWithMeta error
 	assert.Error(t, src.(WritableSource).Write(ctx, "noslash", []byte("x"), "m"))
 	assert.Error(t, src.(WritableSource).Write(ctx, "a/../b", []byte("x"), "m"))
 	assert.Error(t, src.(WritableSource).Write(ctx, "runtime/k", []byte("x"), "m"))

@@ -1,21 +1,23 @@
-// Package alertrule 实现主机指标阈值告警规则引擎。
+// Package alertrule implements a threshold-based alert rule engine for host metrics.
 //
-// 评估挂在 Agent 指标上报路径（MetricsStore.Evaluator 钩子）：
-// 每次上报提取规则声明的指标路径当前值 → 比较 → 连续命中达 forCount
-// 且不在冷却期 → 写 Alert（alerts 表）+ notify 分发（站内信/钉钉/webhook）。
+// Evaluation hooks into the Agent metrics reporting path (MetricsStore.Evaluator):
+// on each report, extract the current value of the metric path declared by the
+// rule, compare it, and once consecutive hits reach forCount outside the
+// cooldown, write an Alert (alerts table) and dispatch via notify (in-app
+// message/DingTalk/webhook).
 //
-// 指标路径：
+// Metric paths:
 //
-//	cpu.usagePercent          CPU 使用率（0-100）
-//	memory.usagePercent       内存使用率（0-100）
-//	memory.usedBytes          内存已用字节
-//	disk.<mount>.usedPercent  指定挂载点磁盘使用率
-//	disk.<mount>.usedBytes    指定挂载点磁盘已用字节
-//	custom.<key>              Agent 自定义指标
-//	probe.<target>.successRate    探测成功率（0-1，checked=0 视为缺失）
-//	probe.<target>.failed         本上报窗口失败次数
-//	probe.<target>.checked        本上报窗口检查次数
-//	probe.<target>.latencyP95Ms   时延 P95（5 桶直方图近似，桶边界即取值）
+//	cpu.usagePercent          CPU usage percent (0-100)
+//	memory.usagePercent       memory usage percent (0-100)
+//	memory.usedBytes          used memory in bytes
+//	disk.<mount>.usedPercent  disk usage percent for the given mount point
+//	disk.<mount>.usedBytes    used disk bytes for the given mount point
+//	custom.<key>              Agent custom metric
+//	probe.<target>.successRate    probe success rate (0-1; checked=0 counts as missing)
+//	probe.<target>.failed         failures in this reporting window
+//	probe.<target>.checked        checks in this reporting window
+//	probe.<target>.latencyP95Ms   P95 latency (approximated by a 5-bucket histogram; the bucket boundary is the value)
 package alertrule
 
 import (
@@ -26,26 +28,26 @@ import (
 	"strings"
 	"time"
 
-	// 别名规避同包测试 helper（func report）的标识符冲突。
+	// Alias avoids an identifier clash with the same-package test helper (func report).
 	corereport "github.com/cuihairu/croupier/core/report"
 	"github.com/cuihairu/croupier/internal/model"
 	notify "github.com/cuihairu/croupier/internal/service/notify"
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// Evaluator 评估规则并触发告警。
+// Evaluator evaluates rules and fires alerts.
 type Evaluator struct {
 	rules  *model.AlertRuleModel
 	alerts *model.AlertModel
 	notify *notify.Service
 }
 
-// New creates an evaluator. alerts/notify 可为 nil（仅记日志）。
+// New creates an evaluator. alerts/notify may be nil (log only).
 func New(rules *model.AlertRuleModel, alerts *model.AlertModel, notifySvc *notify.Service) *Evaluator {
 	return &Evaluator{rules: rules, alerts: alerts, notify: notifySvc}
 }
 
-// EvaluateAgent 对一次 agent 上报评估全部启用规则。
+// EvaluateAgent evaluates all enabled rules against one agent report.
 func (e *Evaluator) EvaluateAgent(ctx context.Context, agentID string, report *opsv1.MetricsReport) {
 	if e == nil || e.rules == nil || agentID == "" || report == nil {
 		return
@@ -61,13 +63,13 @@ func (e *Evaluator) EvaluateAgent(ctx context.Context, agentID string, report *o
 }
 
 func (e *Evaluator) evaluateRule(ctx context.Context, rule *model.AlertRule, agentID string, report *opsv1.MetricsReport) {
-	// agent 过滤。
+	// Filter by agent.
 	if rule.AgentFilter != "" && rule.AgentFilter != agentID {
 		return
 	}
 	value, ok := ExtractMetric(rule.Metric, report)
 	if !ok {
-		return // 指标缺失（如该挂载点不存在）：视为未命中
+		return // Missing metric (e.g. mount point absent): treat as no hit
 	}
 	hit := Compare(value, rule.Operator, rule.Threshold)
 
@@ -77,11 +79,11 @@ func (e *Evaluator) evaluateRule(ctx context.Context, rule *model.AlertRule, age
 	}
 	if hit {
 		rule.HitCount++
-		// 连续命中计数必须跨上报持久（评估是无状态遍历）。
+		// Consecutive hit counts must persist across reports (evaluation is a stateless walk).
 		_ = e.rules.Update(ctx, rule.ID, map[string]interface{}{"hit_count": rule.HitCount})
 	} else {
 		if rule.HitCount > 0 {
-			// 未命中即重置计数。
+			// Reset the count as soon as a miss occurs.
 			e.resetHits(ctx, rule)
 		}
 		return
@@ -90,7 +92,7 @@ func (e *Evaluator) evaluateRule(ctx context.Context, rule *model.AlertRule, age
 		return
 	}
 
-	// 冷却判定。
+	// Cooldown check.
 	cooldown := time.Duration(rule.CooldownSeconds) * time.Second
 	if cooldown <= 0 {
 		cooldown = 5 * time.Minute
@@ -128,7 +130,7 @@ func (e *Evaluator) fire(ctx context.Context, rule *model.AlertRule, agentID str
 			"operator": rule.Operator, "threshold": rule.Threshold, "value": value,
 		},
 		CreatedBy: "alertrule",
-		// 4862：告警归属继承规则 scope（空 = 平台级，全局可见）。
+		// 4862: alerts inherit the rule's scope (empty = platform-level, globally visible).
 		GameID: rule.GameID,
 		Env:    rule.Env,
 	}
@@ -151,8 +153,8 @@ func (e *Evaluator) fire(ctx context.Context, rule *model.AlertRule, agentID str
 	slog.Warn("alertrule: fired", "rule", rule.Name, "agent", agentID, "value", value)
 }
 
-// ExtractMetricFromName 校验指标路径形态（不需要 report）。
-// 合法形态：cpu.usagePercent / memory.usagePercent / memory.usedBytes /
+// ExtractMetricFromName validates the shape of a metric path (no report needed).
+// Valid forms: cpu.usagePercent / memory.usagePercent / memory.usedBytes /
 // disk.<mount>.<usedPercent|usedBytes> / custom.<key> /
 // probe.<target>.<successRate|failed|checked|latencyP95Ms>
 func ExtractMetricFromName(path string) (string, error) {
@@ -182,8 +184,9 @@ func ExtractMetricFromName(path string) (string, error) {
 		if !ok || target == "" {
 			return "", fmt.Errorf("非法探测指标 %q（期望 probe.<目标>.successRate|failed|checked|latencyP95Ms）", path)
 		}
-		// 字段名校验用显式闭集（不能借 probeStatValue：successRate 对
-		// checked=0 返回缺失，与「字段未知」混淆）。
+		// Use an explicit closed set for field-name validation (probeStatValue cannot
+		// serve here: successRate returns missing when checked=0, confusing it with
+		// an unknown field).
 		if !slices.Contains(probeStatFields, field) {
 			return "", fmt.Errorf("非法探测指标字段 %q（仅支持 successRate/failed/checked/latencyP95Ms）", field)
 		}
@@ -193,7 +196,7 @@ func ExtractMetricFromName(path string) (string, error) {
 	}
 }
 
-// ExtractMetric 从上报中提取指标路径的当前值。
+// ExtractMetric extracts the current value of a metric path from a report.
 func ExtractMetric(path string, report *opsv1.MetricsReport) (float64, bool) {
 	path = strings.TrimSpace(path)
 	switch {
@@ -248,8 +251,8 @@ func ExtractMetric(path string, report *opsv1.MetricsReport) (float64, bool) {
 	}
 }
 
-// splitProbePath 解析 "<target>.<field>"（target 可含 : 与 .，LastIndex 切分
-// 同 splitDiskPath 口径）。
+// splitProbePath parses "<target>.<field>" (target may contain : and .; split
+// with LastIndex the same way as splitDiskPath).
 func splitProbePath(rest string) (field, target string, ok bool) {
 	idx := strings.LastIndex(rest, ".")
 	if idx <= 0 || idx == len(rest)-1 {
@@ -258,13 +261,15 @@ func splitProbePath(rest string) (field, target string, ok bool) {
 	return rest[idx+1:], rest[:idx], true
 }
 
-// probeStatFields 探测指标字段闭集（名称校验与 probeStatValue 取值共用口径，
-// 两处变更需同步）。
+// probeStatFields is the closed set of probe metric fields (shared by name
+// validation and probeStatValue; changes must be kept in sync).
 var probeStatFields = []string{"successRate", "failed", "checked", "latencyP95Ms"}
 
-// probeStatValue 提取探测统计字段值。checked=0（本窗口无样本）视为指标缺失
-// （评估跳过）——不把「没测」当「全成功」。st 为 nil 时仅做字段名识别
-// （successRate 例外：nil 与 checked=0 同判缺失，名称校验请用 probeStatFields）。
+// probeStatValue extracts a probe statistics field. checked=0 (no samples in
+// this window) counts as a missing metric (evaluation skips it) — "not measured"
+// is not "all successful". With st nil, only field-name recognition is performed
+// (exception: successRate treats nil like checked=0 as missing; use
+// probeStatFields for name validation).
 func probeStatValue(st *opsv1.ProbeStats, field string) (float64, bool) {
 	switch field {
 	case "successRate":
@@ -292,11 +297,13 @@ func probeStatValue(st *opsv1.ProbeStats, field string) (float64, bool) {
 	}
 }
 
-// latencyP95Ms 从 5 桶直方图估 P95（桶粒度近似）：桶为「落入该区间的样本数」
-// （非累计，边界 [50,200,1000,5000]ms + 溢出桶，口径同
-// core/report.LatencyBucketBoundaries）。返回累计占比首次达 95% 的桶边界；
-// 样本全在溢出桶（>5s）返回 5000（下界，>5s 真值无法从桶里还原）。无样本
-// ok=false。
+// latencyP95Ms estimates P95 from a 5-bucket histogram (bucket-granularity
+// approximation): buckets hold the sample count in each interval (not cumulative;
+// boundaries [50,200,1000,5000]ms plus an overflow bucket, matching
+// core/report.LatencyBucketBoundaries). Returns the bucket boundary where the
+// cumulative share first reaches 95%; if all samples fall in the overflow bucket
+// (>5s), returns 5000 (a lower bound — the true >5s value cannot be recovered
+// from the buckets). With no samples, ok=false.
 func latencyP95Ms(buckets []int64) (float64, bool) {
 	var total int64
 	for _, b := range buckets {
@@ -319,7 +326,7 @@ func latencyP95Ms(buckets []int64) (float64, bool) {
 	return 0, false
 }
 
-// splitDiskPath 解析 "<mount>.<field>"（mount 可含 / 与 -）。
+// splitDiskPath parses "<mount>.<field>" (mount may contain / and -).
 func splitDiskPath(rest string) (field, mount string, ok bool) {
 	idx := strings.LastIndex(rest, ".")
 	if idx <= 0 || idx == len(rest)-1 {
@@ -328,7 +335,7 @@ func splitDiskPath(rest string) (field, mount string, ok bool) {
 	return rest[idx+1:], rest[:idx], true
 }
 
-// Compare 比较 value 与 threshold。
+// Compare compares value with threshold.
 func Compare(value float64, operator string, threshold float64) bool {
 	switch operator {
 	case "gt":

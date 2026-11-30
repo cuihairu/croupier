@@ -12,37 +12,37 @@ import (
 
 const defaultSweepInterval = time.Hour
 
-// RetentionConfig 保留期配置（R3）：0=永久保留，未配置由调用方给默认 7。
+// RetentionConfig holds retention-period settings (R3): 0 = keep forever; when unset, the caller applies a default of 7.
 type RetentionConfig struct {
 	ExecutionLogDays int
 	TaskLogDays      int
 	Interval         time.Duration
-	// ResolveDays 可选的动态保留期来源（L3 log.retentionDays 覆盖，OPEN-ISSUES
-	// #54）：每轮 Sweep 前调用一次，返回 (executionLogDays, taskLogDays)；
-	// 返回值 >0 时覆盖静态字段，<=0 时沿用静态字段。nil 时仅用静态配置。
+	// ResolveDays is an optional dynamic retention source (L3 log.retentionDays override, OPEN-ISSUES
+	// #54): called once before each Sweep, returning (executionLogDays, taskLogDays); a return value
+	// >0 overrides the static fields, <=0 keeps them. When nil, only the static config applies.
 	ResolveDays func() (execDays, taskDays int)
-	// Router 为 multiGame 模式的 per-game 库路由；nil 时仅清理 meta 库
-	// （单库模式）。多游戏模式下 execution_logs/task_runs 分散在各 game 库，
-	// 需逐库清理。
+	// Router is the per-game database router for multiGame mode; when nil, only the meta database is
+	// swept (single-database mode). In multiGame mode execution_logs/task_runs are spread across the
+	// per-game databases and must be swept database by database.
 	Router     DBRouter
 	GameScopes func(ctx context.Context) ([]GameScopeRef, error)
 }
 
-// GameScopeRef 一个 (gameID, env) 物理库引用。
+// GameScopeRef is a reference to one (gameID, env) physical database.
 type GameScopeRef struct {
 	GameID string
 	Env    string
 }
 
-// Retention 定期清理 payload 级留痕数据。
+// Retention periodically sweeps payload-level trace data.
 //
-// 明确边界：audit_records（哈希链审计）不参与清理——删链记录会破坏审计
-// 链完整性，且审计元数据体量小、合规上通常要求更长期保存。
+// Explicit boundary: audit_records (hash-chain audit) are never swept — deleting chain records would
+// break audit-chain integrity, and audit metadata is small and usually must be retained longer for compliance.
 type Retention struct {
 	db  *gorm.DB
 	cfg RetentionConfig
-	// wg 守 Run 起的清理循环；Wait 供装配方 Close 收尾（cancel 后等待在飞
-	// sweep 结束，杜绝 teardown 与懒开库的竞态）。
+	// wg tracks the sweep loop started by Run; Wait lets the wiring layer's Close finish cleanly (after
+	// cancel it waits for in-flight sweeps to end, eliminating a teardown vs lazy-open race).
 	wg sync.WaitGroup
 }
 
@@ -53,14 +53,14 @@ func NewRetention(db *gorm.DB, cfg RetentionConfig) *Retention {
 	return &Retention{db: db, cfg: cfg}
 }
 
-// Run 周期性清理，直到 ctx 取消。goroutine 经 Wait 等待退出。
+// Run sweeps periodically until ctx is cancelled. Wait blocks on the goroutine's exit.
 func (r *Retention) Run(ctx context.Context) {
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
 		ticker := time.NewTicker(r.cfg.Interval)
 		defer ticker.Stop()
-		// 启动即先清一次积压
+		// Sweep once at startup to clear the backlog
 		r.sweepLogged(ctx)
 		for {
 			select {
@@ -73,7 +73,7 @@ func (r *Retention) Run(ctx context.Context) {
 	}()
 }
 
-// Wait 阻塞至 Run 的清理 goroutine 退出；未 Run 过立即返回。
+// Wait blocks until Run's sweep goroutine exits; returns immediately if Run was never called.
 func (r *Retention) Wait() {
 	if r == nil {
 		return
@@ -81,7 +81,7 @@ func (r *Retention) Wait() {
 	r.wg.Wait()
 }
 
-// effectiveDays 每轮清理前的保留期合成：ResolveDays（L3 覆盖）>0 时压过静态配置。
+// effectiveDays composes the retention periods before each sweep: ResolveDays (L3 override) >0 takes precedence over the static config.
 func (r *Retention) effectiveDays() (execDays, taskDays int) {
 	execDays, taskDays = r.cfg.ExecutionLogDays, r.cfg.TaskLogDays
 	if r.cfg.ResolveDays == nil {
@@ -97,7 +97,7 @@ func (r *Retention) effectiveDays() (execDays, taskDays int) {
 	return execDays, taskDays
 }
 
-// Sweep 执行单轮清理，返回摘要。
+// Sweep runs a single sweep round and returns a summary.
 func (r *Retention) Sweep(ctx context.Context) RetentionSummary {
 	var summary RetentionSummary
 	now := time.Now().UTC()
@@ -111,8 +111,8 @@ func (r *Retention) Sweep(ctx context.Context) RetentionSummary {
 		summary.ExecutionLogsDeleted = deleted
 		summary.ExecutionLogCutoff = cutoff
 	}
-	// AUD-057：meta 缺表不再短路 multiGame——任务留痕在各 game 物理库，
-	// Router 已装配时仍要进入逐库清理（库内缺表由逐库守卫处理）。
+	// AUD-057: a missing meta table no longer short-circuits multiGame — task traces live in the per-game
+	// physical databases, so when Router is wired the per-database sweep still runs (missing tables are handled by the per-database guard).
 	if taskDays > 0 && (r.taskLogTablesPresent() || r.cfg.Router != nil) {
 		cutoff := now.AddDate(0, 0, -taskDays)
 		runDeleted, eventDeleted, err := r.sweepTaskLogs(ctx, cutoff, &summary)
@@ -126,19 +126,20 @@ func (r *Retention) Sweep(ctx context.Context) RetentionSummary {
 	return summary
 }
 
-// taskLogTablesPresent 周期清理的缺表守卫：task_runs/task_events 是 game 域
-// 模型，裁剪部署或测试的 meta 库可能没建——单库模式下缺表即无数据可清，
-// 周期 Sweep 直接跳过（避免每轮刷 no such table 告警噪声）。multiGame 模式
-// （Router 已装配）不以此为准：任务留痕在各 game 物理库（AUD-057），meta
-// 缺表不代表 game 库缺表，逐库守卫在 sweepTaskLogs 内。手动 PurgeBefore 不
-// 经此守卫，缺表仍如实报错（契约见 TestRetentionPurgeBefore_ErrorWings）。
+// taskLogTablesPresent is the missing-table guard for periodic sweeps: task_runs/task_events are game-domain
+// models, and the meta database of trimmed deployments or tests may not have them — in single-database mode a
+// missing table means there is no data to sweep and periodic Sweep skips directly (avoiding no-such-table warning
+// noise every round). multiGame mode (Router wired) does not use this gate: task traces live in per-game physical
+// databases (AUD-057), a missing meta table does not imply missing game tables, and the per-database guard inside
+// sweepTaskLogs handles that. Manual PurgeBefore bypasses this guard and still reports missing tables verbatim
+// (contract in TestRetentionPurgeBefore_ErrorWings).
 func (r *Retention) taskLogTablesPresent() bool {
 	return r.db.Migrator().HasTable("task_runs") && r.db.Migrator().HasTable("task_events")
 }
 
-// PurgeBefore 手动清理（OPEN-ISSUES #54）：按任意 cutoff 清理留痕表，
-// scope 取 "execution"（仅 execution_logs）/"task"（task_runs+task_events）/
-// "all"。multiGame 逐 game 库 fanout 与 Sweep 同路径；audit_records 不参与。
+// PurgeBefore sweeps trace tables manually (OPEN-ISSUES #54) to any cutoff; scope is "execution"
+// (execution_logs only) / "task" (task_runs + task_events) / "all". The multiGame per-game fanout shares
+// the Sweep path; audit_records are never swept.
 func (r *Retention) PurgeBefore(ctx context.Context, cutoff time.Time, scope string) (RetentionSummary, error) {
 	var summary RetentionSummary
 	if scope == "execution" || scope == "all" {
@@ -162,9 +163,10 @@ func (r *Retention) PurgeBefore(ctx context.Context, cutoff time.Time, scope str
 	return summary, nil
 }
 
-// sweepExecutionLogs 清理 execution_logs：单库清 meta；multiGame 清全部
-// game 库（逐 scope），meta 兜底（含历史误写残留）。解析/删除失败的 scope
-// 记入 summary.FailedScopes（汇报失败范围），不中断其余库。
+// sweepExecutionLogs sweeps execution_logs: single-database mode sweeps the meta database; multiGame sweeps
+// every game database (scope by scope) with the meta database as fallback (including historical stray rows).
+// Scopes that fail to resolve or delete are recorded in summary.FailedScopes (reporting the failed scopes)
+// without interrupting the remaining databases.
 func (r *Retention) sweepExecutionLogs(ctx context.Context, cutoff time.Time, summary *RetentionSummary) (int64, error) {
 	logModel := model.NewExecutionLogModel(r.db)
 	var total int64
@@ -198,16 +200,17 @@ func (r *Retention) sweepExecutionLogs(ctx context.Context, cutoff time.Time, su
 	return total, nil
 }
 
-// sweepTaskLogs 清理 task_runs/task_events。AUD-057 勘误：二者是 game 域
-// 模型，multiGame 模式下任务留痕落在各 game 物理库（meta/croupier_meta 不
-// 建这两表）——单库清 meta；multiGame 逐 scope 清对应 game 库，meta 仅兜底
-// 历史残留（multiGame 下 meta 缺表跳过，不算失败）。逐库双表皆缺即无数据
-// 可清（裁剪库容忍跳过）；解析/删除失败的 scope 记入 summary.FailedScopes。
+// sweepTaskLogs sweeps task_runs/task_events. AUD-057 erratum: both are game-domain models, so in
+// multiGame mode task traces land in each game's physical database (meta/croupier_meta does not create
+// these tables) — single-database mode sweeps meta; multiGame sweeps the matching game database per scope,
+// with meta only as a fallback for historical residue (a missing meta table in multiGame is skipped, not a
+// failure). A game database missing both tables has nothing to sweep (trimmed databases tolerate the skip);
+// scopes that fail to resolve or delete are recorded in summary.FailedScopes.
 func (r *Retention) sweepTaskLogs(ctx context.Context, cutoff time.Time, summary *RetentionSummary) (int64, int64, error) {
 	var runDeleted, eventDeleted int64
 	if r.taskLogTablesPresent() || r.cfg.Router == nil {
-		// meta 段：单库模式直接清（缺表由驱动如实报错，PurgeBefore 缺表
-		// 契约）；multiGame 模式下 meta 兜底历史残留。
+		// meta segment: in single-database mode sweep it directly (missing tables surface as driver errors, the
+		// PurgeBefore missing-table contract); in multiGame mode meta is a fallback for historical residue.
 		rd, err := model.NewTaskRunModel(r.db).DeleteBefore(ctx, cutoff, 1000)
 		if err != nil {
 			return 0, 0, err
@@ -233,8 +236,8 @@ func (r *Retention) sweepTaskLogs(ctx context.Context, cutoff time.Time, summary
 			summary.FailedScopes = append(summary.FailedScopes, scopeRefKey(scope))
 			continue
 		}
-		// 裁剪 game 库双表皆缺 = 无数据可清，静默跳过（部分缺表仍尝试，
-		// 让可清的表清掉、缺失的表报失败范围）
+		// A trimmed game database missing both tables = nothing to sweep, skip silently (still attempt when
+		// only one table is missing, so sweepable tables get swept and missing tables are reported as failed scopes)
 		migrator := gdb.Migrator()
 		if !migrator.HasTable("task_runs") && !migrator.HasTable("task_events") {
 			continue
@@ -269,8 +272,8 @@ type RetentionSummary struct {
 	TaskEventsDeleted    int64
 	ExecutionLogCutoff   time.Time
 	TaskLogCutoff        time.Time
-	// FailedScopes multiGame fanout 中解析或清理失败的 (gameId, env) 范围
-	//（"gameId/env"）；成功范围由删除计数与 cutoff 表达。nil=无失败。
+	// FailedScopes lists the (gameId, env) scopes that failed to resolve or sweep during the multiGame fanout
+	// ("gameId/env"); successful scopes are expressed by delete counts and cutoffs. nil = no failures.
 	FailedScopes []string
 }
 
@@ -288,7 +291,7 @@ func (r *Retention) sweepLogged(ctx context.Context) {
 		slog.InfoContext(ctx, "retention sweep completed", args...)
 	}
 	if len(summary.FailedScopes) > 0 {
-		// 全部失败时删除计数为 0，失败范围仍要汇报（AUD-057）
+		// With everything failing, delete counts are 0, but the failed scopes still must be reported (AUD-057)
 		slog.WarnContext(ctx, "retention sweep had failed scopes",
 			"failedScopes", summary.FailedScopes)
 	}

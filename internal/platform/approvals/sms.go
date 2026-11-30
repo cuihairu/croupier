@@ -9,75 +9,90 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// 短信通道（SMS）接入点
+// SMS channel integration point
 // ---------------------------------------------------------------------------
 //
-// 背景：本仓库此前把「用户有手机号」当作「登录短信通知已开启」展示给用户，
-// 但仓内**没有任何短信服务商实现**（`ChannelSMS` 只是一个没人使用的枚举常量，
-// 没有 sender、没有配置项、没有 UI 入口）。界面因此显示了一个永远为真的
-// 「已开启」，属于禁止的假状态（docs/BUGS.md BUG-016）。
+// Background: this repository previously showed "user has a phone number" as
+// "login SMS notification is enabled", but the repo had **no SMS provider
+// implementation** (`ChannelSMS` is just an unused enum constant, with no
+// sender, no configuration, and no UI entry). The UI therefore showed an
+// "enabled" state that was always true — a forbidden fake state
+// (docs/BUGS.md BUG-016).
 //
-// 本文件把接入点固定下来：
+// This file pins the integration point down:
 //
-//   - `SMSProvider` 是唯一需要实现的接口（3 个方法）；
-//   - `ErrSMSNotConfigured` 是「未接入」的稳定错误，供上层判定状态；
-//   - 默认实例 `unconfiguredSMSProvider` 恒返回该错误，因此未接入时任何发送
-//     尝试都会明确失败，而不会静默成功（静默成功正是「假已开启」的根源）。
+//   - `SMSProvider` is the only interface that needs implementing (3 methods);
+//   - `ErrSMSNotConfigured` is the stable "not integrated" error the upper
+//     layers use to decide status;
+//   - the default instance `unconfiguredSMSProvider` always returns that
+//     error, so any send attempt fails explicitly while unintegrated instead
+//     of silently succeeding (silent success is exactly the root of the
+//     "fake enabled" state).
 //
-// 接入步骤（任选一家 HTTP API 即可，无需引入 SDK）：
-//  1. 实现 SMSProvider.Send：调用服务商 HTTP 接口投递；
-//  2. 在 internal/service/notify 的装配处（见 NotifyChannelsResolved）读取
-//     notification.sms* 配置并 RegisterSMSProvider；
-//  3. 前端 /api/v1/me/notification-channels 会自动把 sms.available 置为 true。
+// Integration steps (any HTTP API vendor works; no SDK needed):
+//  1. Implement SMSProvider.Send: call the vendor's HTTP endpoint to deliver;
+//  2. At the internal/service/notify wiring point (see
+//     NotifyChannelsResolved), read the notification.sms* configuration and
+//     call RegisterSMSProvider;
+//  3. The frontend /api/v1/me/notification-channels will automatically set
+//     sms.available to true.
 //
-// 已内置的真实可发送实现见同包的 EmailSender / DingTalkSender /
-// FeishuSender / WecomSender / WebhookSender——SMS 接入应与它们同构。
+// Real sendable implementations shipped in this package: EmailSender /
+// DingTalkSender / FeishuSender / WecomSender / WebhookSender — SMS
+// integration should mirror them.
 
-// ErrSMSNotConfigured 表示短信通道未接入服务商。
+// ErrSMSNotConfigured reports that the SMS channel has no provider wired in.
 var ErrSMSNotConfigured = errors.New("sms: notification provider is not configured")
 
-// SMSProvider 是短信通道的接入接口。
+// SMSProvider is the SMS channel integration interface.
 //
-// 与 NotificationSender 的区别：短信需要**模板**与**签名**（各服务商强制要求，
-// 不能把 body 原样当消息体），且发送结果需要区分「未接入」与「发送失败」。
+// Unlike NotificationSender: SMS requires a **template** and a **signature**
+// (mandated by every vendor; the body cannot be sent verbatim as the
+// message), and the send result must distinguish "not integrated" from
+// "send failed".
 type SMSProvider interface {
-	// Send 投递一条短信。recipient 是手机号（E.164 或服务商要求的本地格式，
-	// 具体归一由实现负责）。未接入时必须返回 ErrSMSNotConfigured。
+	// Send delivers one SMS. recipient is a phone number (E.164 or the
+	// vendor-required local format; normalization is the implementation's
+	// responsibility). Must return ErrSMSNotConfigured when unintegrated.
 	Send(ctx context.Context, recipient, template string, params map[string]string) error
 
-	// Configured 报告该实现是否已具备可发送的凭据。
+	// Configured reports whether this implementation has sendable credentials.
 	Configured() bool
 
-	// Describe 返回接入信息（服务商名/模板 ID 等），仅用于展示与审计。
+	// Describe returns integration info (vendor name/template ID etc.), for
+	// display and audit only.
 	Describe() SMSProviderInfo
 }
 
-// SMSProviderInfo 描述已接入的短信服务商。
+// SMSProviderInfo describes the integrated SMS vendor.
 type SMSProviderInfo struct {
 	Provider  string `json:"provider"`
 	Signature string `json:"signature,omitempty"`
 	Template  string `json:"template,omitempty"`
 }
 
-// SMSRegistry 持有当前生效的短信服务商。
+// SMSRegistry holds the currently active SMS provider.
 //
-// 并发安全：设置页保存短信配置后需要热替换 provider，而发送路径可能同时在跑。
+// Concurrency-safe: saving SMS settings in the settings page must hot-swap
+// the provider while send paths may be running concurrently.
 type SMSRegistry struct {
 	mu       sync.RWMutex
 	provider SMSProvider
 }
 
-// NewSMSRegistry 建一个未接入的注册表。
+// NewSMSRegistry builds an unintegrated registry.
 func NewSMSRegistry() *SMSRegistry { return &SMSRegistry{} }
 
-// RegisterSMSProvider 装入（或替换）服务商；传 nil 表示回落为「未接入」。
+// RegisterSMSProvider installs (or replaces) the provider; nil falls back to
+// "not integrated".
 func (r *SMSRegistry) RegisterSMSProvider(p SMSProvider) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.provider = p
 }
 
-// Provider 返回当前服务商，未接入时返回 unconfiguredSMSProvider。
+// Provider returns the current provider, or unconfiguredSMSProvider when
+// unintegrated.
 func (r *SMSRegistry) Provider() SMSProvider {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -87,17 +102,18 @@ func (r *SMSRegistry) Provider() SMSProvider {
 	return r.provider
 }
 
-// Status 报告短信通道当前是否真正可用。
+// Status reports whether the SMS channel is actually usable right now.
 type SMSStatus struct {
 	Available bool             `json:"available"`
 	Reason    string           `json:"reason"`
 	Info      *SMSProviderInfo `json:"info,omitempty"`
 }
 
-// Status 返回可直接下发给前端的真实状态。
+// Status returns the real status, directly deliverable to the frontend.
 //
-// available 只在「已注册 provider 且 provider 自称凭据齐备」时为 true——
-// 既不依据「用户填了手机号」这类无关信号，也不写死。
+// available is true only when a provider is registered AND the provider
+// itself claims complete credentials — it neither relies on irrelevant
+// signals like "the user filled in a phone number" nor is hardcoded.
 func (r *SMSRegistry) Status() SMSStatus {
 	p := r.Provider()
 	if !p.Configured() {
@@ -110,7 +126,7 @@ func (r *SMSRegistry) Status() SMSStatus {
 	return SMSStatus{Available: true, Info: &info}
 }
 
-// Send 经当前服务商投递。
+// Send delivers through the current provider.
 func (r *SMSRegistry) Send(ctx context.Context, recipient, template string, params map[string]string) error {
 	rec := strings.TrimSpace(recipient)
 	if rec == "" {
@@ -119,7 +135,8 @@ func (r *SMSRegistry) Send(ctx context.Context, recipient, template string, para
 	return r.Provider().Send(ctx, rec, template, params)
 }
 
-// unconfiguredSMSProvider 是默认实现：恒为「未接入」。
+// unconfiguredSMSProvider is the default implementation: always "not
+// integrated".
 type unconfiguredSMSProvider struct{}
 
 func (unconfiguredSMSProvider) Send(context.Context, string, string, map[string]string) error {
@@ -132,9 +149,11 @@ func (unconfiguredSMSProvider) Describe() SMSProviderInfo {
 
 var _ SMSProvider = unconfiguredSMSProvider{}
 
-// httpSMSProvider 是接入点的参考实现骨架：把「凭据齐备」与「实际发送」两处
-// 留空 TODO，便于接入方按服务商文档补齐。生产不会构造它（NewSMSRegistry
-// 默认返回未接入实现），保留它是为了让接入点有可直接对照的形状。
+// httpSMSProvider is a reference skeleton for the integration point: TODOs
+// are left in "credentials complete" and "actual send" so integrators can
+// fill them in against their vendor's docs. Production never constructs it
+// (NewSMSRegistry defaults to the unintegrated implementation); it exists so
+// the integration point has a concrete shape to copy.
 type httpSMSProvider struct {
 	provider  string
 	signature string
@@ -158,9 +177,11 @@ func (p *httpSMSProvider) Send(_ context.Context, recipient, template string, pa
 	if template == "" {
 		template = p.template
 	}
-	// TODO(接入点): 按所选服务商的 HTTP 协议组装请求并投递
-	// （阿里云 dysmsapi / 腾讯云 sms / Twilio 均为 HTTPS + JSON 或表单）。
-	// 务必在此处理服务商返回的逐条状态码，不要只看 HTTP 200。
+	// TODO(integration point): assemble and deliver the request per the
+	// chosen vendor's HTTP protocol (Alibaba Cloud dysmsapi / Tencent Cloud
+	// sms / Twilio all use HTTPS + JSON or form data). Handle per-record
+	// status codes returned by the vendor here; do not rely on HTTP 200
+	// alone.
 	return fmt.Errorf("sms: %s sender not implemented yet (recipient=%s template=%s params=%v)",
 		p.provider, recipient, template, params)
 }

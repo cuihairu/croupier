@@ -15,9 +15,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ---- C3 转发泛化（async/cancel/broadcast 三分支）基件 ----
+// ---- C3 forwarding generalization (async/cancel/broadcast branches) fixtures ----
 
-// stubTaskRunWriter 记录 caller 侧 task_runs 写入（断言 caller/owner 职责切分）。
+// stubTaskRunWriter records caller-side task_runs writes (asserts the
+// caller/owner responsibility split).
 type stubTaskRunWriter struct {
 	runs   []string
 	failed []string
@@ -38,7 +39,7 @@ func (w *stubTaskRunWriter) MarkRunFailed(ctx context.Context, taskID, errMsg st
 	return nil
 }
 
-// stubTaskAgentLookup 固定返回 agentID，记录查询次数。
+// stubTaskAgentLookup returns a fixed agentID and records lookup counts.
 type stubTaskAgentLookup struct {
 	agentID string
 	calls   int
@@ -51,11 +52,12 @@ func (l *stubTaskAgentLookup) AgentForTask(ctx context.Context, taskID string) (
 
 // ---- async（StartTask）----
 
-// 本地无该 agent session（无 resolver）→ 经转发完成；caller 职责保持：
-// task_runs 行写入、服务端 task ID 随帧（metadata.taskId）、成功后
-// registerTask 落在 caller 实例。
+// No local session for the agent (no resolver) → completed via forwarding;
+// caller duties are preserved: task_runs row write, server task ID travels
+// with the frame (metadata.taskId), and registerTask lands on the caller
+// instance after success.
 func TestStartTask_RemoteForwardOnLocalMiss(t *testing.T) {
-	d := newFailoverDispatcher(t, "agent-1") // registry 有候选，本地连接 miss
+	d := newFailoverDispatcher(t, "agent-1") // registry has a candidate; local connection miss
 	writer := &stubTaskRunWriter{}
 	d.SetTaskRunWriter(writer)
 	fwd := &stubRemoteForwarder{response: mustMarshal(t, &sdkv1.StartTaskResponse{TaskId: "resp-task"})}
@@ -71,22 +73,23 @@ func TestStartTask_RemoteForwardOnLocalMiss(t *testing.T) {
 	if fwd.last == nil || fwd.last.MsgID != protocol.MsgStartTaskRequest {
 		t.Fatalf("forward call = %+v, want MsgStartTaskRequest", fwd.last)
 	}
-	// caller 生成的服务端 task ID 必须随帧（owner 重建 InvokeRequest 沿用，
-	// 否则 agent 事件与 task_runs 行失配）。
+	// The caller-generated server task ID must travel with the frame (the owner
+	// reuses it when rebuilding the InvokeRequest; otherwise agent events and
+	// task_runs rows mismatch).
 	if fwd.last.Metadata["taskId"] == "" {
 		t.Fatalf("forward metadata missing taskId: %+v", fwd.last.Metadata)
 	}
 	if len(writer.runs) != 1 || writer.runs[0] == "" {
 		t.Fatalf("task run rows = %v, want exactly one non-empty caller-generated id", writer.runs)
 	}
-	// registerTask 是 caller 职责：转发成功后本地路由可查。
+	// registerTask is a caller duty: after a successful forward the local routing resolves.
 	if got, ok := d.TaskAgentID("resp-task"); !ok || got != "agent-1" {
 		t.Fatalf("TaskAgentID(resp-task) = %q, %v; want agent-1", got, ok)
 	}
 }
 
-// owner 侧定向投递：不写 task_runs、不 registerTask（均为 caller 职责），
-// 透传 metadata.taskId 给 agent。
+// Owner-side targeted delivery: no task_runs write, no registerTask (both
+// are caller duties); passes metadata.taskId through to the agent.
 func TestStartTaskOnAgent_NoRunRowNoRouting(t *testing.T) {
 	d := NewDispatcher(nil)
 	caller := &fakeSessionCaller{respBody: mustMarshal(t, &sdkv1.StartTaskResponse{TaskId: "srv-task"})}
@@ -116,8 +119,9 @@ func TestStartTaskOnAgent_NoRunRowNoRouting(t *testing.T) {
 	}
 }
 
-// selectiveForwarder 对指定 agent 的转发失败（模拟僵尸候选：归属表行已
-// 释放 → mesh no live owner），其余成功。
+// selectiveForwarder fails forwarding for specified agents (simulating
+// zombie candidates: the ownership-table row was already released → mesh no
+// live owner) and succeeds for the rest.
 type selectiveForwarder struct {
 	failFor  map[string]bool
 	response []byte
@@ -132,13 +136,16 @@ func (s *selectiveForwarder) Forward(_ context.Context, call *RemoteCall) ([]byt
 	return s.response, nil
 }
 
-// 线上场景回归（2026-09-11 双实例 async 验证暴露）：agent 断连后 registry
-// 条目仍在 ExpireAt 窗口内（僵尸本地候选），归属表行已释放 → 转发 no
-// live owner。StartTaskRequest 必须 failover 换远端候选重投（对齐
-// InvokeRequest 语义），且失败尝试的 task_runs 行标 failed（否则永远
-// dispatching）——修复前该场景一次选中僵尸即 500。
+// Production-scenario regression (surfaced by the 2026-09-11 two-instance
+// async verification): after an agent disconnects, its registry entry is
+// still inside the ExpireAt window (a zombie local candidate) while the
+// ownership-table row is already released → forwarding gets no live owner.
+// StartTaskRequest must fail over to a remote candidate and retry (aligned
+// with InvokeRequest semantics), and the failed attempt's task_runs row must
+// be marked failed (otherwise it stays dispatching forever) — before the fix
+// a single zombie pick produced a 500.
 func TestStartTask_FailoverOnZombieLocalCandidate(t *testing.T) {
-	d := newFailoverDispatcher(t, "agent-1") // 本地僵尸候选：registry 未过期、本地无连接
+	d := newFailoverDispatcher(t, "agent-1") // local zombie candidate: registry not expired, no local connection
 	writer := &stubTaskRunWriter{}
 	d.SetTaskRunWriter(writer)
 	fwd := &selectiveForwarder{
@@ -146,7 +153,8 @@ func TestStartTask_FailoverOnZombieLocalCandidate(t *testing.T) {
 		response: mustMarshal(t, &sdkv1.StartTaskResponse{TaskId: "resp-task"}),
 	}
 	d.SetRemoteForwarder(fwd)
-	// 远端目录供应活跃候选 agent-2（exclude 僵尸后本地为空时触发）。
+	// the remote directory supplies the live candidate agent-2 (triggered when
+	// the local set is empty after excluding the zombie).
 	d.SetRemoteAgentSource(&stubRemoteAgentSource{sessions: []*reg.AgentSession{
 		remoteSession("agent-2", "", "", "test-func"),
 	}})
@@ -161,21 +169,22 @@ func TestStartTask_FailoverOnZombieLocalCandidate(t *testing.T) {
 	if len(fwd.calls) != 2 || fwd.calls[0] != "agent-1" || fwd.calls[1] != "agent-2" {
 		t.Fatalf("forward calls = %v, want [agent-1 agent-2]", fwd.calls)
 	}
-	// 每轮尝试一行 task_runs；失败轮（僵尸）必须标 failed。
+	// one task_runs row per attempt; the failed (zombie) round must be marked failed.
 	if len(writer.runs) != 2 {
 		t.Fatalf("task run rows = %v, want 2 attempts", writer.runs)
 	}
 	if len(writer.failed) != 1 || writer.failed[0] != writer.runs[0] {
 		t.Fatalf("failed rows = %v (runs=%v), want first attempt only", writer.failed, writer.runs)
 	}
-	// registerTask 落在成功轮的 agent 上。
+	// registerTask lands on the agent of the successful round.
 	if got, ok := d.TaskAgentID("resp-task"); !ok || got != "agent-2" {
 		t.Fatalf("TaskAgentID(resp-task) = %q, %v; want agent-2", got, ok)
 	}
 }
 
-// 全部候选（本地僵尸 + 远端）都不可达 → failover 耗尽映射 503
-// service_unavailable（与 InvokeRequest 语义一致），不再落 500。
+// All candidates unreachable (local zombie + remote) → exhausted failover
+// maps to 503 service_unavailable (consistent with InvokeRequest semantics),
+// no longer a 500.
 func TestStartTask_FailoverExhaustedMapsTo503(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-1")
 	d.SetTaskRunWriter(&stubTaskRunWriter{})
@@ -200,10 +209,11 @@ func TestStartTask_FailoverExhaustedMapsTo503(t *testing.T) {
 
 // ---- cancel（CancelTask）----
 
-// 内存 map 与本地 taskStore 都 miss（跨实例取消落到非发起实例）→
-// TaskAgentLookup 从共享 task_runs 解析 agent，再经转发投递取消。
+// Both the in-memory map and the local taskStore miss (a cross-instance
+// cancel lands on a non-originating instance) → TaskAgentLookup resolves the
+// agent from shared task_runs, then delivers the cancel via forwarding.
 func TestCancelTask_TaskAgentLookupFallback(t *testing.T) {
-	d := NewDispatcher(nil) // taskStore 为空 memory store、routing 空
+	d := NewDispatcher(nil) // taskStore is an empty memory store, routing empty
 	lookup := &stubTaskAgentLookup{agentID: "agent-remote"}
 	d.SetTaskAgentLookup(lookup)
 	fwd := &stubRemoteForwarder{response: []byte{}}
@@ -223,7 +233,8 @@ func TestCancelTask_TaskAgentLookupFallback(t *testing.T) {
 	}
 }
 
-// lookup 未装配（单实例）且本地 miss → 维持 "task not tracked" 语义。
+// lookup not wired (single instance) and local miss → keep the "task not
+// tracked" semantics.
 func TestCancelTask_NoLookupStillNotTracked(t *testing.T) {
 	d := NewDispatcher(nil)
 	err := d.CancelTask(context.Background(), "task-ghost")
@@ -248,8 +259,9 @@ func broadcastDispatcher(t *testing.T, fwdErr error) (*Dispatcher, *stubRemoteFo
 	return d, fwd
 }
 
-// broadcast 语义是投给所有活跃 agent：远端持有的一半必须并入候选集
-// （本地有候选也查远端，与 pick 的「本地空才查」不同）。
+// broadcast semantics deliver to all live agents: the remote half must be
+// merged into the candidate set (the remote is consulted even when local
+// candidates exist, unlike pick's "query remote only when local is empty").
 func TestInvokeBroadcast_LocalUnionRemote(t *testing.T) {
 	d, fwd := broadcastDispatcher(t, nil)
 
@@ -268,15 +280,16 @@ func TestInvokeBroadcast_LocalUnionRemote(t *testing.T) {
 	}
 }
 
-// 远端目录把本地 agent 也回灌（agent 迁移窗口的竞态）→ 按 AgentID 去重、
-// 本地优先，不重复投递。
+// The remote directory also echoes the local agent back (a race in the agent
+// migration window) → dedupe by AgentID with local priority; no duplicate
+// delivery.
 func TestInvokeBroadcast_RemoteEchoDedup(t *testing.T) {
 	d := newFailoverDispatcher(t, "agent-local")
 	d.SetSessionResolver(&fakeSessionResolver{callers: map[string]transport.SessionCaller{
 		"agent-local": &fakeSessionCaller{respBody: []byte{}},
 	}})
 	d.SetRemoteAgentSource(&stubRemoteAgentSource{sessions: []*reg.AgentSession{
-		remoteSession("agent-local", "", "", "test-func"), // 与本地同 ID
+		remoteSession("agent-local", "", "", "test-func"), // same ID as local
 		remoteSession("agent-remote", "", "", "test-func"),
 	}})
 	fwd := &stubRemoteForwarder{response: []byte{}}
@@ -294,8 +307,9 @@ func TestInvokeBroadcast_RemoteEchoDedup(t *testing.T) {
 	}
 }
 
-// 远端转发失败与其他 agent 失败同语义：落 Failures[]，整单不报错
-// （HTTP 200 半失败语义保持）。
+// Remote forwarding failure shares semantics with other agent failures: it
+// lands in Failures[] and the call as a whole does not error (HTTP 200
+// partial-failure semantics preserved).
 func TestInvokeBroadcast_RemoteFailureLandsInFailures(t *testing.T) {
 	d, _ := broadcastDispatcher(t, errors.New("owner down"))
 

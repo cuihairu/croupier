@@ -1,20 +1,22 @@
 package vault
 
-// 密码箱补测：构造缺省值（路径/口令环境变量/TTL/时钟）、Build 走注册表闭包
-// 与 local.Name、Unlock 的 KDF 失败臂（N=0 存储）、loadOrCreate 的损坏
-// JSON/不支持格式/目录占位/父目录不可建、Read 的解密失败与非法路径、persist
-// 的 rename 失败臂，以及 env 源的缺省前缀/Lock/非法路径。
+// Additional vault tests: construction defaults (path / passphrase env / TTL / clock), Build going through
+// registry closures and local.Name, the KDF failure arm of Unlock (N=0 in storage), loadOrCreate with corrupt
+// JSON / unsupported format / path occupied by a directory / un-creatable parent directory, Read with decryption
+// failure and illegal paths, the rename failure arm of persist, plus the env source's default prefix / Lock /
+// illegal path.
 //
-// 诚实跳过：
-//   - rand.Read 失败臂（local.go 129-131/136-138/308-309/323-324 与
-//     nonce 生成）：crypto/rand 熵源不可注入，失败不可复现。
-//   - newAEAD 的 NewGCM 失败臂（363-364）：aes 块大小恒 16，GCM 构造恒成功。
-//   - Unlock/Read/Write/Delete 内 newAEAD 错误臂（125-126/207-208/233-234/
-//     280-281）：会话密钥恒为 scryptKeyLen=32 字节，aes.NewCipher 恒成功。
-//   - persist 的 json.Marshal 错误臂（329-330）：localFile 字段全可序列化。
-//   - persist 的 bufio Writer.Write / Flush / Close 错误臂（338-340/342-344/
-//     346-347）：tmp 为普通文件且载荷小于缓冲，写错误只在底层 I/O 失败时
-//     出现，常规文件语义下不可复现（OpenFile 失败已由 persist_error_test 覆盖）。
+// Honestly skipped:
+//   - rand.Read failure arms (local.go 129-131/136-138/308-309/323-324 and nonce
+//     generation): the crypto/rand entropy source is not injectable, so failure cannot be reproduced.
+//   - newAEAD's NewGCM failure arm (363-364): the aes block size is always 16, GCM construction always succeeds.
+//   - newAEAD error arms inside Unlock/Read/Write/Delete (125-126/207-208/233-234/
+//     280-281): the session key is always scryptKeyLen=32 bytes, so aes.NewCipher always succeeds.
+//   - persist's json.Marshal error arm (329-330): all localFile fields are serializable.
+//   - persist's bufio Writer.Write / Flush / Close error arms (338-340/342-344/
+//     346-347): tmp is a regular file and the payload is smaller than the buffer, so write errors only
+//     occur on underlying I/O failure and cannot be reproduced under regular file semantics (OpenFile
+//     failure is already covered by persist_error_test).
 
 import (
 	"context"
@@ -28,7 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Build 走注册表闭包：local/env 两键实际构造（registry.go 44-45）。
+// Build goes through registry closures: the local/env keys are actually constructed (registry.go 44-45).
 func TestBuild_LocalAndEnvClosures(t *testing.T) {
 	t.Setenv("VAULT_BUILD_PASS", "build-pass")
 	dir := t.TempDir()
@@ -38,8 +40,8 @@ func TestBuild_LocalAndEnvClosures(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// NewLocalProvider：空路径/空口令环境变量/零 TTL/nil 时钟全部落到缺省值
-// （79-80/83-84/86-88/90-92），且 Name 上报 local（106）。
+// NewLocalProvider: empty path / empty passphrase env / zero TTL / nil clock all fall back to defaults
+// (79-80/83-84/86-88/90-92), and Name reports local (106).
 func TestNewLocalProvider_DefaultsAndName(t *testing.T) {
 	t.Chdir(t.TempDir())
 	p, err := NewLocalProvider(SourceOptions{})
@@ -51,7 +53,7 @@ func TestNewLocalProvider_DefaultsAndName(t *testing.T) {
 	assert.Equal(t, ProviderLocal, p.Name())
 }
 
-// NewLocalProvider：父目录不可建（被普通文件占位）→ 构造失败（95-96）。
+// NewLocalProvider: parent directory cannot be created (occupied by a regular file) → construction fails (95-96).
 func TestNewLocalProvider_MkdirFail(t *testing.T) {
 	dir := t.TempDir()
 	blocker := filepath.Join(dir, "blocker")
@@ -61,7 +63,7 @@ func TestNewLocalProvider_MkdirFail(t *testing.T) {
 	assert.Contains(t, err.Error(), "vault store dir")
 }
 
-// Unlock：KDF 参数不合法（N=0 但格式校验通过）→ scrypt 报错（121-122）。
+// Unlock: invalid KDF parameters (N=0 but format validation passes) → scrypt errors (121-122).
 func TestUnlock_KDFError(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "v.json")
@@ -80,7 +82,7 @@ func TestUnlock_KDFError(t *testing.T) {
 	assert.Contains(t, err.Error(), "vault kdf")
 }
 
-// Unlock：存储文件为损坏 JSON → loadOrCreate 报错（296-297）。
+// Unlock: storage file is corrupt JSON → loadOrCreate errors (296-297).
 func TestUnlock_CorruptStoreJSON(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "v.json")
@@ -91,7 +93,7 @@ func TestUnlock_CorruptStoreJSON(t *testing.T) {
 	require.ErrorContains(t, p.Unlock(context.Background()), "vault store")
 }
 
-// Unlock：存储格式不受支持（版本号不符）→ loadOrCreate 报错（299-300）。
+// Unlock: unsupported storage format (version mismatch) → loadOrCreate errors (299-300).
 func TestUnlock_UnsupportedFormat(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "v.json")
@@ -102,7 +104,7 @@ func TestUnlock_UnsupportedFormat(t *testing.T) {
 	require.ErrorContains(t, p.Unlock(context.Background()), "unsupported format")
 }
 
-// Unlock：存储路径被目录占位 → 读取非 ENOENT 错误（304-305）。
+// Unlock: storage path occupied by a directory → a non-ENOENT read error (304-305).
 func TestUnlock_StorePathIsDir(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "v.json")
@@ -113,7 +115,7 @@ func TestUnlock_StorePathIsDir(t *testing.T) {
 	require.Error(t, p.Unlock(context.Background()))
 }
 
-// Unlock：首次落盘失败（persist 的 OpenFile 错误）→ 建库中止（141-143）。
+// Unlock: first persist fails (persist's OpenFile error) → vault creation aborts (141-143).
 func TestUnlock_CreatePersistFail(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "v.json")
@@ -128,7 +130,7 @@ func TestUnlock_CreatePersistFail(t *testing.T) {
 	assert.Contains(t, err.Error(), "vault store write")
 }
 
-// Read：条目密文被篡改 → 解密失败（211-212）。
+// Read: entry ciphertext tampered → decryption fails (211-212).
 func TestRead_DecryptFailure(t *testing.T) {
 	t.Setenv("VAULT_TEST_PASS", "pass")
 	p := localTestProvider(t, filepath.Join(t.TempDir(), "v.json"), 0, nil)
@@ -146,7 +148,7 @@ func TestRead_DecryptFailure(t *testing.T) {
 	assert.Contains(t, err.Error(), "vault entry")
 }
 
-// Read / Delete：非法路径在校验层拒绝（193-194/265-266）。
+// Read / Delete: illegal paths are rejected at the validation layer (193-194/265-266).
 func TestReadDelete_InvalidPath(t *testing.T) {
 	t.Setenv("VAULT_TEST_PASS", "pass")
 	p := localTestProvider(t, filepath.Join(t.TempDir(), "v.json"), 0, nil)
@@ -158,7 +160,7 @@ func TestReadDelete_InvalidPath(t *testing.T) {
 	}
 }
 
-// persist：目标路径被目录占位 → rename 失败（349-351），Write 回滚内存态。
+// persist: target path occupied by a directory → rename fails (349-351), and Write rolls back in-memory state.
 func TestWrite_RenameFailRollsBack(t *testing.T) {
 	t.Setenv("VAULT_TEST_PASS", "pass")
 	dir := t.TempDir()
@@ -167,7 +169,7 @@ func TestWrite_RenameFailRollsBack(t *testing.T) {
 	unlockOK(t, p)
 	require.NoError(t, p.Write(context.Background(), "a", "1"))
 
-	// 原存储文件换成同名目录：rename 到目录 → EISDIR。
+	// Replace the original storage file with a directory of the same name: renaming onto a directory → EISDIR.
 	require.NoError(t, os.Remove(path))
 	require.NoError(t, os.Mkdir(path, 0o700))
 
@@ -183,14 +185,14 @@ func TestWrite_RenameFailRollsBack(t *testing.T) {
 	assert.False(t, hasB, "新条目回滚")
 }
 
-// newAEAD：密钥长度非法 → aes.NewCipher 报错（359-360）。
+// newAEAD: illegal key length → aes.NewCipher errors (359-360).
 func TestNewAEAD_BadKeyLen(t *testing.T) {
 	_, err := newAEAD([]byte("short"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "vault cipher")
 }
 
-// Env 源：缺省前缀、Lock 空操作、非法路径（26-27/40/52-53）。
+// Env source: default prefix, Lock no-op, illegal path (26-27/40/52-53).
 func TestEnvProvider_DefaultsLockInvalidPath(t *testing.T) {
 	p := NewEnvProvider(SourceOptions{})
 	assert.Equal(t, DefaultEnvPrefix, p.prefix)
@@ -202,7 +204,7 @@ func TestEnvProvider_DefaultsLockInvalidPath(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidPath)
 }
 
-// Locked：滑动 TTL 到期后为真（158），未解锁前为真（155-158 前半）。
+// Locked: true after the sliding TTL expires (158), and true before being unlocked (first half of 155-158).
 func TestLocked_ExpiryAndBeforeUnlock(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	clock := now
@@ -216,7 +218,7 @@ func TestLocked_ExpiryAndBeforeUnlock(t *testing.T) {
 	require.True(t, p.Locked(), "TTL 过期后重新锁定")
 }
 
-// List：锁定会话报 ErrLocked（247-252 前半）。
+// List: a locked session reports ErrLocked (first half of 247-252).
 func TestList_Locked(t *testing.T) {
 	t.Setenv("VAULT_TEST_PASS", "pass")
 	p := localTestProvider(t, filepath.Join(t.TempDir(), "v.json"), 0, nil)
@@ -226,7 +228,7 @@ func TestList_Locked(t *testing.T) {
 	require.ErrorIs(t, err, ErrLocked)
 }
 
-// Env List：前缀过滤含空值变量也列出（74-79 分支）。
+// Env List: prefix filtering also lists variables with empty values (the 74-79 branch).
 func TestEnvProvider_ListFiltersPrefix(t *testing.T) {
 	t.Setenv("CROUPIER_VAULT_ENV_AAA", "1")
 	t.Setenv("CROUPIER_VAULT_ENV_BBB", "")
@@ -239,7 +241,7 @@ func TestEnvProvider_ListFiltersPrefix(t *testing.T) {
 	assert.Equal(t, "bbb", metas[1].Path)
 }
 
-// Read：环境变量未设置（含空串）→ ErrNotFound（54-57 分支）。
+// Read: environment variable not set (including the empty string) → ErrNotFound (the 54-57 branch).
 func TestEnvProvider_ReadEmptyValueNotFound(t *testing.T) {
 	t.Setenv("CROUPIER_VAULT_ENV_EMPTY", "")
 	p := NewEnvProvider(SourceOptions{})
@@ -247,7 +249,7 @@ func TestEnvProvider_ReadEmptyValueNotFound(t *testing.T) {
 	require.ErrorIs(t, err, ErrNotFound)
 }
 
-// Delete：env 只读源报 ErrReadOnly（64）。
+// Delete: the env read-only source reports ErrReadOnly (64).
 func TestEnvProvider_DeleteReadOnly(t *testing.T) {
 	p := NewEnvProvider(SourceOptions{})
 	require.ErrorIs(t, p.Delete(context.Background(), "x/y"), ErrReadOnly)

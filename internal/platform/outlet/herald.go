@@ -1,9 +1,12 @@
-// herald 出口：Outlet 接口的第一内置实现。croupier 是「事件语义在自
-// 己词汇里的整合方」，经 herald apps-sdk/go 的 trigger Client 投递
-// （不自研 REST 封装）；courier 式接法——croupier 不配渠道不配收件人，
-// Audiences 恒为配置的默认受众 ref（herald 侧解析，见 herald 对接简档
-// §3/§4）。herald Error（拒绝：凭据/契约，重试无意义）与 Transport 错
-// 误（网络层，可重试）分别分类。
+// herald outlet: the first built-in implementation of the Outlet interface.
+// croupier acts as the integrator that keeps event semantics in its own
+// vocabulary, delivering through the herald apps-sdk/go trigger Client (no
+// in-house REST wrapper); the courier-style wiring — croupier configures no
+// channels and no recipients, Audiences is always the configured default
+// audience ref (resolved on the herald side, see the herald integration
+// profile §3/§4). herald Errors (rejections: credentials/contract, retrying
+// is pointless) and Transport errors (network layer, retryable) are
+// classified separately.
 package outlet
 
 import (
@@ -13,28 +16,33 @@ import (
 	heraldsdk "github.com/cuihairu/herald/apps-sdk/go"
 )
 
-// herald 品类（herald 简档 §2 品类表；herald 侧须先注册品类，courier
-// 式播种走 herald 配置文件，不在 croupier 侧）。
+// Herald categories (herald profile §2 category table; categories must be
+// registered on the herald side, with courier-style seeding through the
+// herald config file, not on the croupier side).
 const (
-	HeraldCategoryAgentAlerts  = "agent-alerts" // capture/devops/supervisor 告警
-	HeraldCategoryAvailability = "availability" // healthprobe 窗口
+	HeraldCategoryAgentAlerts  = "agent-alerts" // capture/devops/supervisor alerts
+	HeraldCategoryAvailability = "availability" // healthprobe windows
 )
 
-// HeraldDefaultTarget 是 v1 固定默认受众 ref（简档 §3：v1 不逐事件指定
-// 受众，由品类默认路由——herald dispatch face 要求至少一个受众 ref，故
-// 配置必填；herald 侧解析 ref 到群组/值班表）。
+// HeraldDefaultTarget is the fixed v1 default audience ref (profile §3: v1
+// does not name audiences per event; category-based default routing applies
+// — the herald dispatch face requires at least one audience ref, so this
+// config is mandatory; herald resolves the ref to a group/on-call roster).
 const HeraldDefaultTarget = "group:gm-ops"
 
-// 可选配置字段的内置默认值（configs/server.yaml `herald:` 段留空时生效；
-// tokenEnv 默认指 HERALD_TRIGGER_TOKEN——凭证走环境变量引用，不落配置文件）。
+// Built-in defaults for optional config fields (applied when the
+// configs/server.yaml `herald:` section is left empty; tokenEnv defaults to
+// HERALD_TRIGGER_TOKEN — the credential comes from an environment variable
+// reference, never written into the config file).
 const (
 	HeraldDefaultApp      = "croupier"
 	HeraldDefaultTokenEnv = "HERALD_TRIGGER_TOKEN"
 )
 
-// categoryForKind 把 kind 闭集映射到 herald 品类（简档 §2 品类表，
-// 前缀映射；未知 kind 兜底 agent-alerts——closed set 之外是调用方 bug，
-// 不静默造新品类）。
+// categoryForKind maps the closed kind set onto herald categories (profile
+// §2 category table, prefix mapping; unknown kinds fall back to
+// agent-alerts — anything outside the closed set is a caller bug, not a
+// reason to silently mint a new category).
 func categoryForKind(kind string) string {
 	if strings.HasPrefix(kind, "probe.") {
 		return HeraldCategoryAvailability
@@ -42,8 +50,9 @@ func categoryForKind(kind string) string {
 	return HeraldCategoryAgentAlerts
 }
 
-// urgencyForSeverity 把 croupier 三档严重度映射为 herald 紧急度（herald
-// 事件适配面同款映射：critical→critical，warning→urgent，info→normal）。
+// urgencyForSeverity maps croupier's three severity tiers onto herald
+// urgency (the same mapping as the herald event adaptation face:
+// critical→critical, warning→urgent, info→normal).
 func urgencyForSeverity(severity string) string {
 	switch severity {
 	case SeverityCritical:
@@ -55,15 +64,17 @@ func urgencyForSeverity(severity string) string {
 	}
 }
 
-// HeraldOutlet 经 herald apps-sdk Dispatch（trigger face）投递信封。
+// HeraldOutlet delivers envelopes via the herald apps-sdk Dispatch (trigger
+// face).
 type HeraldOutlet struct {
 	client *heraldsdk.Client
 	target string
 }
 
-// NewHeraldOutlet builds the outlet for one herald namespace。app/target
-// 传空取内置默认；baseURL 与 token 由调用方判空（enabled 部署缺一即不
-// 注册出口，svc 布线负责）。
+// NewHeraldOutlet builds the outlet for one herald namespace. Empty
+// app/target take the built-in defaults; baseURL and token are
+// empty-checked by the caller (an enabled deployment missing either must not
+// register the outlet; the svc wiring owns that).
 func NewHeraldOutlet(baseURL, app, token, target string) *HeraldOutlet {
 	if app == "" {
 		app = HeraldDefaultApp
@@ -80,12 +91,14 @@ func NewHeraldOutlet(baseURL, app, token, target string) *HeraldOutlet {
 // Name implements Outlet.
 func (h *HeraldOutlet) Name() string { return "herald" }
 
-// Deliver maps the envelope onto one dispatch call. 拒绝类错误（herald
-// Error）包 Permanent——重试无意义；Transport 错误原样返回由管理器重试。
-// ev.Target 非空时覆盖默认受众（如 category-leader:<slug>——报表分片
-// 按类别 leader 定向，incident-reports §6）。正文尾随 gate 标注
-// （source_unknown 等——herald DispatchRequest 无自由 metadata 位，
-// 尾注是标注到达值班人的最小面）。
+// Deliver maps the envelope onto one dispatch call. Rejection-class errors
+// (herald Errors) are wrapped as Permanent — retrying is pointless;
+// Transport errors are returned as-is for the manager to retry. When
+// ev.Target is non-empty it overrides the default audience (e.g.
+// category-leader:<slug> — report shards target the category leader,
+// incident-reports §6). The body is followed by gate annotations (e.g.
+// source_unknown — the herald DispatchRequest has no free metadata slot, so
+// the trailing note is the minimal face for annotating whoever is paged).
 func (h *HeraldOutlet) Deliver(ctx context.Context, ev AlertEvent) (DeliveryOutcome, error) {
 	category := categoryForKind(ev.Kind)
 	audience := h.target

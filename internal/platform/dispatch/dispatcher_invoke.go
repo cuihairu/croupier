@@ -35,9 +35,10 @@ func (d *Dispatcher) InvokeRequest(ctx context.Context, req *sdkv1.InvokeRequest
 	if req == nil || req.GetFunctionId() == "" {
 		return nil, fmt.Errorf("function id is required")
 	}
-	// 调用方声明的同步调用预算（metadata["timeoutMs"]，毫秒）：
-	// 生效范围 [1s, invokeTimeout]，越界 clamp。Go context 的 deadline 取
-	// min 语义——这里收紧后，内层 callAgent 的 invokeTimeout 只作上限。
+	// Caller-declared synchronous-call budget (metadata["timeoutMs"],
+	// milliseconds): effective range [1s, invokeTimeout], clamped when out of
+	// bounds. Go contexts take the min of deadlines — tightening here means
+	// the inner callAgent's invokeTimeout only acts as an upper bound.
 	if budget := requestTimeoutBudget(req.GetMetadata()); budget > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, budget)
@@ -50,15 +51,17 @@ func (d *Dispatcher) InvokeRequest(ctx context.Context, req *sdkv1.InvokeRequest
 	)
 	defer span.End()
 
-	// 原始 metadata：每次重试克隆后注入，避免上一轮的 agent_id/trace
-	// 泄漏到下一候选（转发链路按原始面重建）。
+	// Original metadata: cloned and injected on each retry so the previous
+	// attempt's agent_id/trace does not leak into the next candidate (the
+	// forwarding path is rebuilt from the original surface).
 	origMeta := map[string]string{}
 	for k, v := range req.GetMetadata() {
 		origMeta[k] = v
 	}
-	// targeted/hash 路由语义上指定了唯一目标，失败换候选会破坏粘性——
-	// 只有默认 lb 路径才有 failover。键名与写方一致（API 层注入
-	// targetServiceId/hashKey；pickAgentWithRouting 读同一对键）。
+	// targeted/hash routing semantically pins a single target; switching
+	// candidates on failure would break stickiness — failover exists only on
+	// the default lb path. Key names match the writer (the API layer injects
+	// targetServiceId/hashKey; pickAgentWithRouting reads the same pair).
 	routePinned := strings.TrimSpace(origMeta["targetServiceId"]) != "" ||
 		strings.TrimSpace(origMeta["hashKey"]) != ""
 
@@ -72,11 +75,14 @@ func (d *Dispatcher) InvokeRequest(ctx context.Context, req *sdkv1.InvokeRequest
 		agent, err := d.pickAgentWithRouting(ctx, req.GetFunctionId(), origMeta, tried)
 		if err != nil {
 			if lastErr != nil {
-				// failover 耗尽本质是「无可用 agent」的可重试状态，应映射
-				// 503 service_unavailable（与首轮 noLiveAgentError 一致），
-				// 而非普通 error 落 500。cause 链保留 errAgentUnreachable
-				// 可换候选的语义；message 同时带 lastErr 保住排障信息
-				// （session not found / 转发失败原因）。
+				// Exhausted failover is fundamentally the retryable
+				// "no available agent" state and should map to 503
+				// service_unavailable (consistent with the first attempt's
+				// noLiveAgentError) rather than a plain error landing as 500.
+				// The cause chain keeps errAgentUnreachable so the
+				// "candidates may be swapped" semantics survive; the message
+				// carries lastErr to preserve troubleshooting context
+				// (session not found / forwarding failure reason).
 				return nil, apperrors.Newf(apperrors.ErrCodeServiceUnavailable, "invoke",
 					fmt.Errorf("%w: failover exhausted", lastErr),
 					"failover exhausted: %v (last error: %v)", err, lastErr)
@@ -98,7 +104,8 @@ func (d *Dispatcher) InvokeRequest(ctx context.Context, req *sdkv1.InvokeRequest
 			span.SetStatus(codes.Error, err.Error())
 			return nil, err
 		}
-		// 该 agent 不可达（本地无连接且转发失败/无路由）→ 换下一候选。
+		// This agent is unreachable (no local connection and forwarding
+		// failed / no route) → try the next candidate.
 	}
 	span.RecordError(lastErr)
 	span.SetStatus(codes.Error, lastErr.Error())
@@ -112,9 +119,10 @@ func (d *Dispatcher) invokeOnPickedAgent(ctx context.Context, span trace.Span, a
 		defer d.healthTracker.DecrementConnections(agent.AgentID)
 	}
 
-	// 原地重置再注入：保持 req.Metadata 的 map 身份不变——调用方
-	// （console/审计）在调用后仍读同一 map 拿 agent_id，换新实例会
-	// 让它们读到空值。
+	// Reset in place and re-inject: keep the map identity of req.Metadata
+	// unchanged — callers (console/audit) still read the same map after the
+	// call to get agent_id; replacing it with a new instance would leave
+	// them reading empty values.
 	if req.Metadata == nil {
 		req.Metadata = map[string]string{}
 	}
@@ -126,8 +134,9 @@ func (d *Dispatcher) invokeOnPickedAgent(ctx context.Context, span trace.Span, a
 		meta[k] = v
 	}
 	meta["agentId"] = agent.AgentID
-	// telemetry.InjectContext 对非 nil 入参（上方已保证 meta 非 nil）原地
-	// 注入并原样返回，恒不返回 nil，nil 回退分支为死代码已删。
+	// telemetry.InjectContext injects in place and returns the same map for
+	// non-nil input (meta is guaranteed non-nil above); it never returns nil,
+	// so the nil-fallback branch was dead code and has been removed.
 	req.Metadata = telemetry.InjectContext(ctx, meta)
 
 	reqBytes, err := proto.Marshal(req)
@@ -169,9 +178,11 @@ func (d *Dispatcher) callAgent(ctx context.Context, agentID string, msgID uint32
 
 	callCtx := ctx
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-		// 无调用方/契约声明预算时才套全局默认——已声明预算（ctx deadline，
-		// 由 requestTimeoutBudget clamp 到 [1s,60s]）是权威值，不被默认值
-		// 收紧（声明 30s 契约不应被 15s 默认截断）。
+		// Apply the global default only when no caller/contract declared a
+		// budget — a declared budget (the ctx deadline, clamped by
+		// requestTimeoutBudget to [1s,60s]) is authoritative and must not be
+		// tightened by the default (a declared 30s contract should not be cut
+		// off by a 15s default).
 		var cancel context.CancelFunc
 		callCtx, cancel = context.WithTimeout(ctx, d.invokeTimeout)
 		defer cancel()
@@ -181,10 +192,12 @@ func (d *Dispatcher) callAgent(ctx context.Context, agentID string, msgID uint32
 	return respBody, err
 }
 
-// requestTimeoutBudget 解析 metadata["timeoutMs"]（调用方声明的一次同步
-// 调用预算，毫秒）。有效范围 [1s, 60s]：小于 1s 提到 1s（防误传 0/负值瞬断），
-// 大于 60s 截到 60s（同步通道上限，更长操作应走异步任务）。垃圾值/缺失
-// 返回 0（= 不收紧，沿用 invokeTimeout 全局默认）。
+// requestTimeoutBudget parses metadata["timeoutMs"] (the caller-declared
+// budget for one synchronous call, milliseconds). Valid range [1s, 60s]:
+// values below 1s are raised to 1s (guards against 0/negative values
+// instantly expiring), above 60s are capped at 60s (the synchronous channel
+// limit; longer work should use async tasks). Garbage/missing values return
+// 0 (= no tightening; fall back to the invokeTimeout global default).
 func requestTimeoutBudget(meta map[string]string) time.Duration {
 	raw := strings.TrimSpace(meta["timeoutMs"])
 	if raw == "" {
@@ -203,10 +216,13 @@ func requestTimeoutBudget(meta map[string]string) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-// callAgentRouted 在本地调用之上叠加 HA 转发：本地无该 agent 的 session
-// 时，经 remoteForwarder 转发到持有连接的实例（一跳限制在 mesh 侧保证，
-// owner 侧 InvokeRequestOnAgent 不走本方法避免环路）。invoke 与 start_task
-// 共用（按 msgID 区分，req 里携带 function/payload/metadata 全量语义）。
+// callAgentRouted layers HA forwarding on top of the local call: when this
+// instance has no session for the agent locally, the request is forwarded
+// via remoteForwarder to the instance holding the connection (the one-hop
+// limit is enforced on the mesh side; the owner-side InvokeRequestOnAgent
+// does not go through this method, avoiding loops). Shared by invoke and
+// start_task (distinguished by msgID; req carries the full
+// function/payload/metadata semantics).
 func (d *Dispatcher) callAgentRouted(ctx context.Context, agentID string, msgID uint32, req *sdkv1.InvokeRequest, reqBytes []byte) ([]byte, error) {
 	respBytes, err := d.callAgent(ctx, agentID, msgID, reqBytes)
 	if err == nil || !errors.Is(err, errAgentUnreachable) {
@@ -222,9 +238,11 @@ func (d *Dispatcher) callAgentRouted(ctx context.Context, agentID string, msgID 
 	for k, v := range req.GetMetadata() {
 		fwdMeta[k] = v
 	}
-	// 转发链路自己重建路由/追踪上下文，本地注入的标记不带过去。
-	// taskId 保留在 metadata 里随帧到 owner——caller 已创建 task_runs 行，
-	// owner 侧 StartTaskOnAgent 重建 InvokeRequest 时沿用同一 ID。
+	// The forwarding path rebuilds its routing/tracing context; locally
+	// injected markers are not carried over. taskId stays in metadata and
+	// travels in the frame to the owner — the caller has already created the
+	// task_runs row, and the owner-side StartTaskOnAgent reuses the same ID
+	// when rebuilding the InvokeRequest.
 	delete(fwdMeta, "agentId")
 	respBytes, ferr := fwd.Forward(ctx, &RemoteCall{
 		MsgID:          msgID,
@@ -240,11 +258,13 @@ func (d *Dispatcher) callAgentRouted(ctx context.Context, agentID string, msgID 
 	return respBytes, nil
 }
 
-// InvokeRequestOnAgent 定向调用指定 Agent（集群转发 owner 路径使用）。
+// InvokeRequestOnAgent calls a specific agent directly (used by the cluster
+// forwarding owner path).
 //
-// 与 InvokeRequest 的差异：跳过 agent 选择（转发请求已指定目标——
-// 发起方按共享目录解析的 owner 就是我们），直接走本地连接。
-// 返回原始响应字节（转发协议原样回传）。
+// Unlike InvokeRequest: it skips agent selection (the forwarded request
+// already names its target — the owner resolved by the originator from the
+// shared directory is us) and goes straight to the local connection. Returns
+// the raw response bytes (relayed verbatim by the forwarding protocol).
 func (d *Dispatcher) InvokeRequestOnAgent(ctx context.Context, agentID string, req *sdkv1.InvokeRequest) ([]byte, error) {
 	if req == nil || strings.TrimSpace(agentID) == "" {
 		return nil, fmt.Errorf("agent id is required")

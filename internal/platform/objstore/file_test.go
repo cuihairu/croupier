@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// TestOpenFile 测试打开文件存储
+// TestOpenFile tests opening the file store
 func TestOpenFile(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -65,7 +65,7 @@ func TestOpenFile(t *testing.T) {
 	}
 }
 
-// TestFileStore_Put 测试文件上传
+// TestFileStore_Put tests file uploads
 func TestFileStore_Put(t *testing.T) {
 	tmpDir := t.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -76,40 +76,40 @@ func TestFileStore_Put(t *testing.T) {
 	ctx := context.Background()
 	data := strings.NewReader("test content")
 
-	// 测试基本上传
+	// Test basic upload
 	err = store.Put(ctx, "test/file.txt", data, 12, "text/plain")
 	if err != nil {
 		t.Errorf("Put() error = %v", err)
 	}
 
-	// 验证文件存在
+	// Verify the file exists
 	path := filepath.Join(tmpDir, "test", "file.txt")
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		t.Error("File should exist after Put()")
 	}
 
-	// 测试路径清理（带前导斜杠）
+	// Test path cleaning (with a leading slash)
 	data2 := strings.NewReader("test content 2")
 	err = store.Put(ctx, "/leading/slash/file.txt", data2, 15, "text/plain")
 	if err != nil {
 		t.Errorf("Put() with leading slash error = %v", err)
 	}
 
-	// 测试路径清理（包含 ..）
+	// Test path cleaning (containing ..)
 	data3 := strings.NewReader("test content 3")
 	err = store.Put(ctx, "path/../cleaned/file.txt", data3, 15, "text/plain")
 	if err != nil {
 		t.Errorf("Put() with .. error = %v", err)
 	}
 
-	// 验证路径被正确清理（path/../ 被词法解析，落点为 cleaned/file.txt）
+	// Verify the path is cleaned correctly (path/../ is resolved lexically to cleaned/file.txt)
 	path3 := filepath.Join(tmpDir, "cleaned", "file.txt")
 	if _, err := os.Stat(path3); os.IsNotExist(err) {
 		t.Error("File should exist with cleaned path")
 	}
 }
 
-// TestFileStore_SignedURL 测试签名 URL 生成
+// TestFileStore_SignedURL tests signed URL generation
 func TestFileStore_SignedURL(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -189,7 +189,7 @@ func TestFileStore_SignedURL(t *testing.T) {
 	}
 }
 
-// TestFileStore_Delete 测试删除文件和目录
+// TestFileStore_Delete tests deleting files and directories
 func TestFileStore_Delete(t *testing.T) {
 	tmpDir := t.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -199,7 +199,7 @@ func TestFileStore_Delete(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 创建测试文件
+	// Create test files
 	data := strings.NewReader("test content")
 	err = store.Put(ctx, "test/file1.txt", data, 12, "")
 	if err != nil {
@@ -212,38 +212,38 @@ func TestFileStore_Delete(t *testing.T) {
 		t.Fatalf("Put() error = %v", err)
 	}
 
-	// 测试删除单个文件
+	// Test deleting a single file
 	err = store.Delete(ctx, "test/file1.txt")
 	if err != nil {
 		t.Errorf("Delete() file error = %v", err)
 	}
 
-	// 验证文件已删除
+	// Verify the file is deleted
 	path := filepath.Join(tmpDir, "test", "file1.txt")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("File should be deleted")
 	}
 
-	// 测试删除剩余的单个文件
+	// Test deleting the remaining single file
 	err = store.Delete(ctx, "test/file2.txt")
 	if err != nil {
 		t.Errorf("Delete() remaining file error = %v", err)
 	}
 
-	// 验证文件已删除
+	// Verify the file is deleted
 	path2 := filepath.Join(tmpDir, "test", "file2.txt")
 	if _, err := os.Stat(path2); !os.IsNotExist(err) {
 		t.Error("File should be deleted")
 	}
 
-	// 测试删除不存在的文件（应该是安全的）
+	// Test deleting a nonexistent file (should be safe)
 	err = store.Delete(ctx, "nonexistent/file.txt")
 	if err != nil && !os.IsNotExist(err) {
 		t.Errorf("Delete() nonexistent file should not error, got %v", err)
 	}
 }
 
-// TestFileStore_List 测试列出文件
+// TestFileStore_List tests listing files
 func TestFileStore_List(t *testing.T) {
 	tmpDir := t.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -253,7 +253,7 @@ func TestFileStore_List(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 创建测试文件
+	// Create test files
 	files := []string{"test/file1.txt", "test/file2.txt", "test/subdir/file3.txt", "other/file4.txt"}
 	for _, file := range files {
 		data := strings.NewReader("content")
@@ -262,7 +262,7 @@ func TestFileStore_List(t *testing.T) {
 		}
 	}
 
-	// 测试基本列出
+	// Test basic listing
 	result, err := store.List(ctx, "test/", "", "", 0)
 	if err != nil {
 		t.Errorf("List() error = %v", err)
@@ -271,7 +271,7 @@ func TestFileStore_List(t *testing.T) {
 		t.Errorf("List() should return at least 3 objects, got %d", len(result.Objects))
 	}
 
-	// 测试带前缀过滤
+	// Test prefix filtering
 	result, err = store.List(ctx, "test/subdir/", "", "", 0)
 	if err != nil {
 		t.Errorf("List() with prefix error = %v", err)
@@ -280,7 +280,7 @@ func TestFileStore_List(t *testing.T) {
 		t.Error("List() with prefix should return at least 1 object")
 	}
 
-	// 测试限制
+	// Test the limit
 	result, err = store.List(ctx, "test/", "", "", 2)
 	if err != nil {
 		t.Errorf("List() with limit error = %v", err)
@@ -292,12 +292,12 @@ func TestFileStore_List(t *testing.T) {
 		t.Error("List() with limit should set IsTruncated=true")
 	}
 
-	// 测试带分隔符
+	// Test with a delimiter
 	result, err = store.List(ctx, "test/", "", "/", 0)
 	if err != nil {
 		t.Errorf("List() with delimiter error = %v", err)
 	}
-	// 应该包含 subdir 作为前缀
+	// subdir should be included as a prefix
 	hasSubdir := false
 	for _, prefix := range result.Prefixes {
 		if strings.Contains(prefix, "subdir") {
@@ -333,7 +333,7 @@ func TestFileStore_List_NormalizesTraversalPrefixAndMarker(t *testing.T) {
 	}
 }
 
-// TestFileStore_CreatePrefix 测试创建前缀目录
+// TestFileStore_CreatePrefix tests creating a prefix directory
 func TestFileStore_CreatePrefix(t *testing.T) {
 	tmpDir := t.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -343,44 +343,44 @@ func TestFileStore_CreatePrefix(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 测试创建带斜杠的前缀
+	// Test creating a prefix with a trailing slash
 	err = store.CreatePrefix(ctx, "test/prefix/")
 	if err != nil {
 		t.Errorf("CreatePrefix() with slash error = %v", err)
 	}
 
-	// 验证目录存在
+	// Verify the directory exists
 	path := filepath.Join(tmpDir, "test", "prefix")
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		t.Error("Directory should exist after CreatePrefix()")
 	}
 
-	// 测试创建不带斜杠的前缀（应该自动添加）
+	// Test creating a prefix without a slash (one should be added automatically)
 	err = store.CreatePrefix(ctx, "another/prefix")
 	if err != nil {
 		t.Errorf("CreatePrefix() without slash error = %v", err)
 	}
 
-	// 验证目录存在
+	// Verify the directory exists
 	path2 := filepath.Join(tmpDir, "another", "prefix")
 	if _, err := os.Stat(path2); os.IsNotExist(err) {
 		t.Error("Directory should exist after CreatePrefix() without slash")
 	}
 
-	// 测试路径清理
+	// Test path cleaning
 	err = store.CreatePrefix(ctx, "/cleaned/path/")
 	if err != nil {
 		t.Errorf("CreatePrefix() with leading slash error = %v", err)
 	}
 
-	// 验证路径被正确清理
+	// Verify the path is cleaned correctly
 	path3 := filepath.Join(tmpDir, "cleaned", "path")
 	if _, err := os.Stat(path3); os.IsNotExist(err) {
 		t.Error("Directory should exist with cleaned path")
 	}
 }
 
-// TestFileStore_RenamePrefix 测试重命名前缀目录
+// TestFileStore_RenamePrefix tests renaming a prefix directory
 func TestFileStore_RenamePrefix(t *testing.T) {
 	tmpDir := t.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -390,7 +390,7 @@ func TestFileStore_RenamePrefix(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 创建测试文件
+	// Create test files
 	files := []string{"old/file1.txt", "old/file2.txt"}
 	for _, file := range files {
 		data := strings.NewReader("content")
@@ -399,44 +399,44 @@ func TestFileStore_RenamePrefix(t *testing.T) {
 		}
 	}
 
-	// 测试重命名目录
+	// Test renaming the directory
 	err = store.RenamePrefix(ctx, "old/", "new/")
 	if err != nil {
 		t.Errorf("RenamePrefix() error = %v", err)
 	}
 
-	// 验证旧目录不存在
+	// Verify the old directory no longer exists
 	oldPath := filepath.Join(tmpDir, "old")
 	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
 		t.Error("Old directory should not exist after rename")
 	}
 
-	// 验证新目录存在
+	// Verify the new directory exists
 	newPath := filepath.Join(tmpDir, "new")
 	if _, err := os.Stat(newPath); os.IsNotExist(err) {
 		t.Error("New directory should exist after rename")
 	}
 
-	// 验证文件已移动
+	// Verify the files were moved
 	newFile1 := filepath.Join(tmpDir, "new", "file1.txt")
 	if _, err := os.Stat(newFile1); os.IsNotExist(err) {
 		t.Error("File should exist in new directory")
 	}
 
-	// 测试不带斜杠的前缀（应该自动添加）
+	// Test a prefix without a slash (should be added automatically)
 	err = store.RenamePrefix(ctx, "new", "renamed")
 	if err != nil {
 		t.Errorf("RenamePrefix() without slash error = %v", err)
 	}
 
-	// 验证重命名成功
+	// Verify the rename succeeded
 	renamedPath := filepath.Join(tmpDir, "renamed")
 	if _, err := os.Stat(renamedPath); os.IsNotExist(err) {
 		t.Error("Directory should exist after rename without slash")
 	}
 }
 
-// TestFileStore_Integration 测试完整的文件操作流程
+// TestFileStore_Integration tests the full file operation flow
 func TestFileStore_Integration(t *testing.T) {
 	tmpDir := t.TempDir()
 	store, err := OpenFile(context.Background(), Config{
@@ -450,20 +450,20 @@ func TestFileStore_Integration(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 1. 创建前缀
+	// 1. Create the prefix
 	err = store.CreatePrefix(ctx, "uploads/")
 	if err != nil {
 		t.Fatalf("CreatePrefix() error = %v", err)
 	}
 
-	// 2. 上传文件
+	// 2. Upload a file
 	data := strings.NewReader("Hello, World!")
 	err = store.Put(ctx, "uploads/test.txt", data, 13, "text/plain")
 	if err != nil {
 		t.Fatalf("Put() error = %v", err)
 	}
 
-	// 3. 获取签名 URL
+	// 3. Get a signed URL
 	url, err := store.SignedURL(ctx, "uploads/test.txt", "GET", 0)
 	if err != nil {
 		t.Fatalf("SignedURL() error = %v", err)
@@ -472,7 +472,7 @@ func TestFileStore_Integration(t *testing.T) {
 		t.Errorf("SignedURL() = %q, should contain '/uploads/uploads/test.txt'", url)
 	}
 
-	// 4. 列出文件
+	// 4. List files
 	result, err := store.List(ctx, "uploads/", "", "", 0)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
@@ -481,13 +481,13 @@ func TestFileStore_Integration(t *testing.T) {
 		t.Errorf("List() should return 1 object, got %d", len(result.Objects))
 	}
 
-	// 5. 删除文件
+	// 5. Delete the file
 	err = store.Delete(ctx, "uploads/test.txt")
 	if err != nil {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
-	// 6. 验证文件已删除
+	// 6. Verify the file is deleted
 	result, err = store.List(ctx, "uploads/", "", "", 0)
 	if err != nil {
 		t.Fatalf("List() after delete error = %v", err)
@@ -497,7 +497,7 @@ func TestFileStore_Integration(t *testing.T) {
 	}
 }
 
-// BenchmarkFileStore_Put 性能基准测试
+// BenchmarkFileStore_Put benchmarks Put
 func BenchmarkFileStore_Put(b *testing.B) {
 	tmpDir := b.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -515,7 +515,7 @@ func BenchmarkFileStore_Put(b *testing.B) {
 	}
 }
 
-// BenchmarkFileStore_List 性能基准测试
+// BenchmarkFileStore_List benchmarks List
 func BenchmarkFileStore_List(b *testing.B) {
 	tmpDir := b.TempDir()
 	store, err := OpenFile(context.Background(), Config{Driver: "file", BaseDir: tmpDir})
@@ -524,7 +524,7 @@ func BenchmarkFileStore_List(b *testing.B) {
 	}
 
 	ctx := context.Background()
-	// 创建一些测试文件
+	// Create some test files
 	for i := 0; i < 100; i++ {
 		data := strings.NewReader("content")
 		_ = store.Put(ctx, "test/file.txt", data, 7, "")

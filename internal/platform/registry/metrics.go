@@ -31,45 +31,44 @@ type AgentMetricsHistory struct {
 
 	DisksJSON dbtype.JSON
 
-	// ProbeJSON 探测统计快照（probe_stats，评审简档 §13.1 统计面；
-	// 迁移 0044 加列）。空 = 该份上报无探测统计（如 capture/devops agent）。
+	// ProbeJSON is a probe statistics snapshot (probe_stats, review profile section 13.1 statistics surface;
+	// column added by migration 0044). Empty = no probe statistics in that report (e.g. capture/devops agent).
 	ProbeJSON dbtype.JSON
 
-	// NetworksJSON 网络收发速率快照（network_rate，OPS-010；迁移 0051 加列）。
-	// 空 = 该份上报无网络指标或未生成（老版本 agent / 关闭采集）。
+	// NetworksJSON is a network send/receive rate snapshot (network_rate, OPS-010; column added by
+	// migration 0051). Empty = no network metrics in that report, or none produced (old agent version / collection off).
 	NetworksJSON dbtype.JSON
 
-	// ProcessesJSON 进程清单快照（processes，OPS-010；迁移 0051 加列）。
-	// 空 = 无进程面数据（关闭采集、不可枚举）。
+	// ProcessesJSON is a process list snapshot (processes, OPS-010; column added by migration 0051).
+	// Empty = no process-surface data (collection off, not enumerable).
 	ProcessesJSON dbtype.JSON
 
-	// PortsJSON 监听端口清单快照（ports，OPS-010；迁移 0051 加列）。
-	// 空 = 无端口面数据。
+	// PortsJSON is a listening port list snapshot (ports, OPS-010; column added by migration 0051).
+	// Empty = no port-surface data.
 	PortsJSON dbtype.JSON
 }
 
-// AgentMetricsHourly is the 90-day hourly rollup row for an agent
-// (OPS-010 服务端聚合：原始 7 天 + 聚合 90 天）。One row per (agent, hour)
+// AgentMetricsHourly is the 90-day hourly rollup row for an agent (OPS-010 server-side aggregation: raw 7 days + 90-day aggregate). One row per (agent, hour)
 // carries the window-averaged resource metrics; the raw agent_metrics_history
 // rows are pruned at 7 days while this table survives to 90.
 type AgentMetricsHourly struct {
 	ID        uint      `gorm:"primaryKey"`
 	AgentID   string    `gorm:"size:64;uniqueIndex:uidx_agent_hour,not null"`
 	HourStart time.Time `gorm:"uniqueIndex:uidx_agent_hour,not null"`
-	// CPUUsageAvg 窗口平均 CPU 使用率（0-100）。
+	// CPUUsageAvg is the window-average CPU usage (0-100).
 	CPUUsageAvg float64
-	// MemUsageAvg 窗口平均内存使用率（0-100）。
+	// MemUsageAvg is the window-average memory usage (0-100).
 	MemUsageAvg float64
-	// DisksJSON 各挂载点平均使用率（[ {mount_point, usage_percent} ]）。
+	// DisksJSON is per-mount-point average usage ([ {mount_point, usage_percent} ]).
 	DisksJSON dbtype.JSON
-	// NetRatesJSON 各接口平均收发速率（[ {interface, bytes_sent_rate,
-	// bytes_recv_rate} ]）。
+	// NetRatesJSON is per-interface average send/receive rate ([ {interface, bytes_sent_rate,
+	// bytes_recv_rate} ]).
 	NetRatesJSON dbtype.JSON
-	// ProcessCountAvg 窗口平均进程数（top-N 面）。
+	// ProcessCountAvg is the window-average process count (top-N surface).
 	ProcessCountAvg float64
-	// PortCountAvg 窗口平均监听端口数。
+	// PortCountAvg is the window-average listening port count.
 	PortCountAvg float64
-	// SampleCount 折入本小时的原始上报条数。
+	// SampleCount is the number of raw reports folded into this hour.
 	SampleCount int
 }
 
@@ -81,10 +80,10 @@ func (AgentMetricsHourly) TableName() string {
 	return "agent_metrics_hourly"
 }
 
-// MetricsRetention 原始指标保留时长（OPS-010：原始 7 天）。
+// MetricsRetention is the raw metrics retention period (OPS-010: raw 7 days).
 const MetricsRetention = 7 * 24 * time.Hour
 
-// MetricsHourlyRetention 小时聚合保留时长（OPS-010：聚合 90 天）。
+// MetricsHourlyRetention is the hourly aggregate retention period (OPS-010: aggregate 90 days).
 const MetricsHourlyRetention = 90 * 24 * time.Hour
 
 // MetricsStoreConfig configures the metrics store behavior.
@@ -113,8 +112,8 @@ func DefaultMetricsStoreConfig() MetricsStoreConfig {
 	}
 }
 
-// supervisorEventRingSize 每个 agent 的 supervisor 事件内存环上限（与 agent
-// 侧 supervisorEventLog 环深一致）。
+// supervisorEventRingSize is the per-agent in-memory ring limit for supervisor events (consistent with
+// the agent-side supervisorEventLog ring depth).
 const supervisorEventRingSize = 500
 
 // MetricsStore stores metrics with memory + database hybrid approach.
@@ -125,16 +124,16 @@ type MetricsStore struct {
 	entries []MetricsEntry
 	byAgent map[string][]int
 	head    int
-	// onReport 是上报后回调（告警规则评估等）。异步执行且有 recover
-	// 防护，评估异常不影响存储链路。
+	// onReport is a post-report callback (alert rule evaluation, etc). Runs asynchronously with recover
+	// protection, so evaluation errors do not affect the storage path.
 	onReport func(ctx context.Context, agentID string, report *opsv1.MetricsReport)
-	// onSupervisorEvent 是新监管事件入库后回调（herald 告警出口等，仅
-	// 去重后的新事件触发）。异步执行且有 recover 防护，回调异常不影响
-	// 存储链路。
+	// onSupervisorEvent is a post-ingest callback for newly persisted supervisor events (herald alert
+	// fan-out, etc; only fired for deduped new events). Runs asynchronously with recover protection, so
+	// callback errors do not affect the storage path.
 	onSupervisorEvent func(ctx context.Context, agentID string, ev *opsv1.SupervisorEvent)
-	// supervisor 事件环（agent 经 metrics 上报捎带，server 内存缓存）。
-	// lastSeq/lastTs 用于去重：seq 不新且 ts 不新视为重传丢弃；seq 回退但
-	// ts 更新说明 agent 重启后游标归零，按新事件重新入库。
+	// supervisor event ring (carried by the agent's metrics report, server memory cache).
+	// lastSeq/lastTs are used for dedup: an old seq and an old ts are treated as a discarded retransmission;
+	// an old seq with a newer ts means the agent's cursor reset after restart, and the event is re-ingested
 	supEvents  map[string][]*opsv1.SupervisorEvent
 	supLastSeq map[string]int64
 	supLastTs  map[string]int64
@@ -148,7 +147,7 @@ func (s *MetricsStore) SetOnReport(fn func(ctx context.Context, agentID string, 
 }
 
 // SetOnSupervisorEvent sets the post-ingest callback fired for each NEW
-// supervisor event (重传去重后；herald 告警出口消费).
+// SetOnSupervisorEvent sets the post-ingest callback fired for each NEW supervisor event (after retransmission dedup; consumed by the herald alert fan-out).
 func (s *MetricsStore) SetOnSupervisorEvent(fn func(ctx context.Context, agentID string, ev *opsv1.SupervisorEvent)) {
 	s.mu.Lock()
 	s.onSupervisorEvent = fn

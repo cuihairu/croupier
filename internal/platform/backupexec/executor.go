@@ -1,18 +1,20 @@
-// Package backupexec 实现真实数据库备份执行器。
+// Package backupexec implements a real database backup executor.
 //
-// 支持的引擎与工具（需在 Server 容器/主机内可用）：
+// Supported engines and tools (must be available in the Server container/host):
 //   - mysql:    mysqldump
 //   - postgres: pg_dump
-//   - sqlite:   VACUUM INTO 一致性快照（AUD-009：WAL 下已提交事务可能在
-//     <db>-wal，直接复制主文件会丢行）
+//   - sqlite:   VACUUM INTO consistent snapshot (AUD-009: committed transactions
+//     may still be in <db>-wal under WAL; copying the main file directly loses rows)
 //
-// 流程：创建 Backup(pending) → 子进程导出到临时文件 → sha256 校验 →
-// 上传对象存储（storage.* 配置驱动，file driver 即本地目录）→ 更新
-// Backup(succeeded, location/size/checksum) → 审计事件。
-// 失败置 failed 并保留错误信息，绝不留悬挂 pending。
+// Flow: create Backup(pending) → child process dumps to a temp file → sha256
+// check → upload to object storage (driven by storage.* config; the file driver
+// is a local directory) → update Backup(succeeded, location/size/checksum) →
+// audit event. Failures set failed and retain the error message; no pending row
+// is ever left dangling.
 //
-// 安全说明：命令参数不含 shell 拼接（exec.Command 直接传参）；
-// 密码通过环境变量（MYSQL_PWD/PGPASSWORD）传递，不出现在命令行。
+// Security: command arguments are passed directly to exec.Command with no shell
+// concatenation; passwords go through environment variables (MYSQL_PWD/PGPASSWORD)
+// and never appear on the command line.
 package backupexec
 
 import (
@@ -30,20 +32,21 @@ import (
 
 	"github.com/cuihairu/croupier/internal/model"
 	"github.com/cuihairu/croupier/internal/platform/objstore"
-	_ "github.com/glebarez/go-sqlite" // registers database/sql driver "sqlite"（CGO-free；与 glebarez/sqlite 同源，勿与 modernc.org/sqlite 混用会 double-register）
+	_ "github.com/glebarez/go-sqlite" // registers database/sql driver "sqlite" (CGO-free; same source as glebarez/sqlite — do not mix with modernc.org/sqlite or registration will double-register)
 )
 
-// Executor 执行一次数据库备份。
+// Executor performs one database backup.
 type Executor struct {
 	driver  string // mysql | postgres | sqlite
 	dsn     string
 	backups *model.BackupModel
 	store   objstore.Store
-	prefix  string // 对象存储 key 前缀，如 backups/
-	// execCommand 可注入（测试替身）。nil 时用真实 exec.Command。
+	prefix  string // object storage key prefix, e.g. backups/
+	// execCommand is injectable (test double). When nil, the real exec.Command is used.
 	execCommand func(ctx context.Context, name string, args ...string) ([]byte, error)
-	// openFile 可注入（测试替身）。nil 时用 os.Open；仅覆盖 RunBackup
-	// 打开 dump 产物的入口（dump 内部的 CreateTemp/Stat 不经过此口）。
+	// openFile is injectable (test double). When nil, os.Open is used; it only
+	// covers RunBackup's opening of the dump artifact (CreateTemp/Stat inside
+	// dump do not go through this hook).
 	openFile func(name string) (*os.File, error)
 }
 
@@ -65,9 +68,11 @@ func SupportedDriver(driver string) bool {
 	}
 }
 
-// VerifyChecksum 重新读取备份对象（objstore.Get 读路径）并重算 sha256，
-// 与记录中的 Checksum 比对，返回是否一致。这是备份校验（OPS-008 校验）
-// 的读侧原语：读取失败返回错误；校验不一致返回 (false, nil)。
+// VerifyChecksum rereads the backup object (via the objstore.Get read path),
+// recomputes sha256, and compares it with the recorded Checksum, reporting
+// whether they match. It is the read-side primitive for backup verification
+// (OPS-008 verification): a read failure returns an error; a mismatch returns
+// (false, nil).
 func VerifyChecksum(ctx context.Context, store objstore.Store, backup *model.Backup) (bool, error) {
 	if store == nil {
 		return false, fmt.Errorf("object store required for verification")
@@ -93,7 +98,7 @@ func VerifyChecksum(ctx context.Context, store objstore.Store, backup *model.Bac
 	return hex.EncodeToString(h.Sum(nil)) == backup.Checksum, nil
 }
 
-// RunBackup 立即执行一次备份并落库。
+// RunBackup runs one backup immediately and persists the result.
 func (e *Executor) RunBackup(ctx context.Context, backupID, name, backupType string) error {
 	if e == nil || e.backups == nil {
 		return fmt.Errorf("backup executor not initialized")
@@ -115,10 +120,11 @@ func (e *Executor) RunBackup(ctx context.Context, backupID, name, backupType str
 	}
 	defer func() { _ = os.Remove(dumpPath) }()
 
-	// 上传对象存储。
+	// Upload to object storage.
 	key := e.objectKey(backupID, backupType)
-	// openFile 注入口见 Executor 字段说明；正常路径下 dump 刚 Stat 成功，
-	// os.Open 同一临时文件无现实失败方式，错误路径仅经注入触达。
+	// See the Executor field comments for the openFile injection point. On the
+	// normal path dump has just Stat'ed the temp file, so os.Open on that same
+	// file has no realistic failure mode; error paths are reachable only via injection.
 	open := e.openFile
 	if open == nil {
 		open = os.Open
@@ -176,7 +182,7 @@ func (e *Executor) finish(ctx context.Context, b *model.Backup, status, location
 	return nil
 }
 
-// dump 导出数据库到临时文件，返回（路径, 大小, sha256, 错误）。
+// dump exports the database to a temp file and returns (path, size, sha256, error).
 func (e *Executor) dump(ctx context.Context, backupID string) (string, int64, string, error) {
 	tmp, err := os.CreateTemp("", "croupier-backup-"+backupID+"-*.sql")
 	if err != nil {
@@ -235,7 +241,7 @@ func (e *Executor) dumpPostgres(ctx context.Context, out string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.Create(out) // #nosec G304 -- 输出路径为函数内生成的临时文件
+	f, err := os.Create(out) // #nosec G304 -- output path is a temp file generated inside this function
 	if err != nil {
 		return err
 	}
@@ -251,7 +257,7 @@ func (e *Executor) dumpPostgres(ctx context.Context, out string) error {
 	run := e.execCommand
 	if run == nil {
 		run = func(ctx context.Context, name string, a ...string) ([]byte, error) {
-			c := exec.CommandContext(ctx, name, a...) // #nosec G204 -- 固定参数列表，无 shell
+			c := exec.CommandContext(ctx, name, a...) // #nosec G204 -- fixed argument list, no shell
 			c.Env = env
 			c.Stdout = f
 			c.Stderr = os.Stderr
@@ -263,14 +269,18 @@ func (e *Executor) dumpPostgres(ctx context.Context, out string) error {
 }
 
 func (e *Executor) dumpSQLite(ctx context.Context, out string) error {
-	// AUD-009：WAL 模式下已提交事务可能仍留在 <db>-wal 未 checkpoint 到主文件，
-	// 直接复制主文件会静默丢行（审计实证：源库 1 行、成功备份 0 行）。改用
-	// SQLite 自带的 VACUUM INTO（3.27+）生成一致性紧凑快照：在源库开一个只读
-	// 事务，重放全部已提交 WAL 帧后写出自包含单文件副本；不阻塞并发写者，
-	// 产物可直接作为库打开恢复（checksum 不能替代恢复核对）。
+	// AUD-009: under WAL mode, committed transactions may still sit in <db>-wal
+	// without being checkpointed into the main file; copying the main file directly
+	// silently loses rows (audit evidence: 1 row in the source, 0 rows in a "successful"
+	// backup). Use SQLite's built-in VACUUM INTO (3.27+) to produce a consistent compact
+	// snapshot: it opens a read-only transaction on the source, replays all committed
+	// WAL frames, and writes a self-contained single-file copy. It does not block
+	// concurrent writers, and the artifact can be opened directly for restore (a
+	// checksum cannot replace restore verification).
 	//
-	// VACUUM INTO 要求目标路径不存在：dump() 预创建的临时文件须先移除。
-	// 源库缺失/不可读必须失败——不能「备份出一个空库」冒充成功。
+	// VACUUM INTO requires the target path not to exist: the temp file pre-created
+	// by dump() must be removed first. A missing/unreadable source must fail — we
+	// must not "back up an empty database" and call it a success.
 	src := sqliteFilePath(e.dsn)
 	info, err := os.Stat(src)
 	if err != nil {
@@ -287,16 +297,19 @@ func (e *Executor) dumpSQLite(ctx context.Context, out string) error {
 		return fmt.Errorf("open source sqlite: %w", err)
 	}
 	defer func() { _ = db.Close() }()
-	// VACUUM INTO 不接受绑定参数，目标路径须作为 SQL 字面量（单引号转义）。
+	// VACUUM INTO does not accept bound parameters, so the target path must be an
+	// SQL literal (with single quotes escaped).
 	if _, err := db.ExecContext(ctx, "VACUUM INTO "+sqliteStringLiteral(out)); err != nil {
 		return fmt.Errorf("vacuum into: %w", err)
 	}
 	return nil
 }
 
-// sqliteFilePath 从 sqlite DSN 提取文件系统路径。DSN 可为 file: 前缀 URI、
-// sqlite:/// 形态或裸路径；剥离查询参数/片段（:memory: 等无文件形态原样返回，
-// 由调用方 os.Stat 判为不存在，备份失败而非产出空库）。
+// sqliteFilePath extracts the filesystem path from a sqlite DSN. The DSN may be
+// a file: URI, sqlite:/// form, or a bare path; query parameters/fragments are
+// stripped (fileless forms such as :memory: are returned unchanged, so the
+// caller's os.Stat sees no file and the backup fails instead of producing an
+// empty database).
 func sqliteFilePath(dsn string) string {
 	p := strings.TrimSpace(dsn)
 	if strings.HasPrefix(p, "sqlite:///") {
@@ -311,7 +324,7 @@ func sqliteFilePath(dsn string) string {
 	return p
 }
 
-// sqliteStringLiteral 把字符串转成 SQLite 单引号字面量（” 转义单引号）。
+// sqliteStringLiteral converts a string into a SQLite single-quoted literal (" escapes a single quote).
 func sqliteStringLiteral(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
@@ -320,7 +333,7 @@ func (e *Executor) run(ctx context.Context, name string, env []string, args ...s
 	run := e.execCommand
 	if run == nil {
 		run = func(ctx context.Context, name string, a ...string) ([]byte, error) {
-			c := exec.CommandContext(ctx, name, a...) // #nosec G204 -- 固定参数列表，无 shell
+			c := exec.CommandContext(ctx, name, a...) // #nosec G204 -- fixed argument list, no shell
 			c.Env = env
 			c.Stderr = os.Stderr
 			return nil, c.Run()
@@ -344,7 +357,7 @@ func (e *Executor) objectKey(backupID, backupType string) string {
 }
 
 func fileSHA256(path string) (string, error) {
-	f, err := os.Open(path) // #nosec G304 -- 函数内生成的临时文件
+	f, err := os.Open(path) // #nosec G304 -- temp file generated inside this function
 	if err != nil {
 		return "", err
 	}

@@ -1,10 +1,12 @@
-// Package executionlog 提供执行留痕（R1）的异步写入器：payload 级
-// 请求/响应落库 execution_logs，供事后审查。
+// Package executionlog provides an asynchronous writer for execution traces (R1):
+// payload-level request/response rows are persisted to execution_logs for later
+// review.
 //
-// 写入约束（fail-open）：
-//   - 调用方 Log() 永不阻塞：队列满即丢弃并计数（丢弃只告警，不影响执行主路径）
-//   - 后台 goroutine 批量落库；Stop 时冲刷队列
-//   - 写库失败仅记日志，不重试不阻塞
+// Write guarantees (fail-open):
+//   - The caller's Log() never blocks: when the queue is full the entry is
+//     dropped and counted (drops only raise a warning; the execution path is unaffected)
+//   - A background goroutine persists batches; Stop flushes the queue
+//   - Write failures are logged only, with no retry and no blocking
 package executionlog
 
 import (
@@ -25,10 +27,11 @@ import (
 const (
 	SourceInvoke    = "invoke"
 	SourcePage      = "page"
-	SourceExternal  = "external"   // 对外 REST API（external_tokens 令牌鉴权面）
-	SourceAgentExec = "agent_exec" // Agent 远程命令执行（ops exec，§10.7 审计前置）
-	// SourceProcessUpdate 是受管程序二进制更新审计（§10.4 指纹硬要求：持久
-	// 查询主入口，入参/结果全文含新旧指纹与回滚留痕）。
+	SourceExternal  = "external"   // public REST API (external_tokens token auth surface)
+	SourceAgentExec = "agent_exec" // Agent remote command execution (ops exec, §10.7 audit prerequisite)
+	// SourceProcessUpdate audits managed binary updates (§10.4 fingerprint hard
+	// requirement: the primary durable query entry; input/result carry the full
+	// old/new fingerprints and rollback traces).
 	SourceProcessUpdate = "process_update"
 
 	StatusOK   = "ok"
@@ -40,7 +43,7 @@ const (
 	defaultFlushInterval   = 2 * time.Second
 )
 
-// Entry 单次执行的留痕载荷。
+// Entry is the trace payload of one execution.
 type Entry struct {
 	GameID     string
 	Env        string
@@ -53,7 +56,8 @@ type Entry struct {
 	Status     string
 	DurationMs int64
 	TraceID    string
-	// Request/Response 为任意 JSON 值；写入前统一脱敏并按上限截断。
+	// Request/Response hold arbitrary JSON values; both are masked and truncated
+	// to the configured limit before writing.
 	Request  interface{}
 	Response interface{}
 }
@@ -64,18 +68,19 @@ type Config struct {
 	QueueSize       int
 	BatchSize       int
 	FlushInterval   time.Duration
-	// Router 为 multiGame 模式的 per-game 库路由（按 entry 的 game+env
-	// 解析物理库）；nil 时所有留痕写入 meta 库（单库模式）。
+	// Router is the per-game DB router for multiGame mode (resolves the physical
+	// DB from the entry's game+env); when nil all traces go to the meta DB
+	// (single-DB mode).
 	Router DBRouter
 }
 
-// DBRouter 按 (gameID, env) 解析物理库的最小接口（生产实现为
-// *router.Router，测试可注入内存替身）。
+// DBRouter is the minimal interface resolving the physical DB by (gameID, env)
+// (production impl is *router.Router; tests inject an in-memory stand-in).
 type DBRouter interface {
 	Resolve(ctx context.Context, gameID, env string) (context.Context, *gorm.DB, error)
 }
 
-// Writer 异步批量写 execution_logs。
+// Writer asynchronously persists execution_logs in batches.
 type Writer struct {
 	model     *model.ExecutionLogModel
 	router    DBRouter
@@ -113,7 +118,8 @@ func NewWriter(db *gorm.DB, cfg Config) *Writer {
 	}
 }
 
-// Log 非阻塞投递；队列满丢弃并计数。enabled=false 时由调用方短路。
+// Log delivers an entry without blocking; a full queue drops and counts it.
+// Callers short-circuit when enabled=false.
 func (w *Writer) Log(entry Entry) {
 	if w == nil {
 		return
@@ -125,7 +131,7 @@ func (w *Writer) Log(entry Entry) {
 	}
 }
 
-// Dropped 返回累计丢弃条数（监控/自检用）。
+// Dropped returns the cumulative number of dropped entries (for monitoring/self-checks).
 func (w *Writer) Dropped() int64 {
 	if w == nil {
 		return 0
@@ -133,7 +139,7 @@ func (w *Writer) Dropped() int64 {
 	return w.dropped.Load()
 }
 
-// Run 消费队列直到 Stop。
+// Run consumes the queue until Stop.
 func (w *Writer) Run(ctx context.Context) {
 	w.wg.Add(1)
 	go func() {
@@ -143,8 +149,8 @@ func (w *Writer) Run(ctx context.Context) {
 			if len(batch) == 0 {
 				return
 			}
-			// multiGame：按 (game, env) 分组写入各自物理库；单库模式 router
-			// 为 nil，整批走 meta 库。
+			// multiGame: group by (game, env) and write each group to its own physical
+			// DB; in single-DB mode router is nil and the whole batch goes to the meta DB.
 			if w.router == nil {
 				if err := w.model.CreateBatch(ctx, batch); err != nil {
 					slog.WarnContext(ctx, "execution log batch write failed", "count", len(batch), "error", err)
@@ -189,7 +195,7 @@ func (w *Writer) Run(ctx context.Context) {
 			case <-ticker.C:
 				flush()
 			case <-w.stopCh:
-				// 冲刷剩余
+				// Flush the remainder
 				for {
 					select {
 					case entry := <-w.ch:
@@ -207,7 +213,7 @@ func (w *Writer) Run(ctx context.Context) {
 	}()
 }
 
-// Stop 停止消费并冲刷队列；可安全重复调用。
+// Stop stops consumption and flushes the queue; safe to call repeatedly.
 func (w *Writer) Stop() {
 	w.stopOnce.Do(func() {
 		close(w.stopCh)
@@ -235,12 +241,14 @@ func (w *Writer) toModel(entry Entry) model.ExecutionLog {
 	}
 }
 
-// marshalPayload 是留痕载荷序列化的可注入缝隙（生产实现为 json.Marshal）。
-// normalizeJSON 已把任意输入降级为纯 JSON 值，其 marshal 失败分支仅能
-// 通过测试注入触达。
+// marshalPayload is the injectable seam for trace payload serialization
+// (production impl is json.Marshal). normalizeJSON has already downgraded any
+// input to plain JSON values, so its marshal-failure branch is reachable only
+// through test injection.
 var marshalPayload = json.Marshal
 
-// encodePayload 脱敏后序列化；超出上限截断为 JSON 字符串摘要（保留截断标记）。
+// encodePayload masks and then serializes; values over the limit are truncated
+// to a JSON string summary (keeping the truncation marker).
 func encodePayload(value interface{}, maxBytes int) model.JSON {
 	if value == nil {
 		return model.JSON("null")
@@ -267,8 +275,9 @@ func exceedsBytes(value interface{}, maxBytes int) bool {
 	return len(raw) > maxBytes
 }
 
-// normalizeJSON 把任意值经 JSON 往返转成 map/slice 标量形态，保证
-// maskMap 的递归脱敏能命中嵌套字段；不可序列化值降级为其字符串形式。
+// normalizeJSON round-trips any value through JSON into map/slice scalar form so
+// maskMap's recursive masking reaches nested fields; unserializable values are
+// downgraded to their string form.
 func normalizeJSON(value interface{}) interface{} {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -281,16 +290,17 @@ func normalizeJSON(value interface{}) interface{} {
 	return out
 }
 
-// ctxSkipKey 标记内层实现调用不再单独留痕（页面绑定执行的内部 invoke
-// 由 page 源记录承担）。
+// ctxSkipKey marks inner implementation calls so they are not traced again (the
+// internal invoke of a page-bound execution is covered by the page source record).
 type ctxSkipKey struct{}
 
-// WithSkipContext 标记该 ctx 中的 invoke 为上层动作的实现细节，跳过留痕。
+// WithSkipContext marks invokes under this ctx as implementation details of an
+// upper-level action, skipping tracing.
 func WithSkipContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, ctxSkipKey{}, true)
 }
 
-// Skipped 返回 ctx 是否携带跳过标记。
+// Skipped reports whether ctx carries the skip marker.
 func Skipped(ctx context.Context) bool {
 	if ctx == nil {
 		return false

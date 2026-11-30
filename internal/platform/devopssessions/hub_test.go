@@ -12,8 +12,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// devopsHubCaller 会话 wire 假服务端：echo 会话 ID；输入对 "sess-busy" 回
-// busy（背压哨兵路径）；close/resize 恒 ok；open 按 openOK/openErr 开关。
+// devopsHubCaller is a fake session wire server: it echoes the session ID; input to
+// "sess-busy" replies busy (the backpressure sentinel path); close/resize always ok;
+// open is toggled by openOK/openErr.
 type devopsHubCaller struct {
 	calls   []uint32
 	openOK  bool
@@ -63,7 +64,7 @@ func mustMarshal(msg proto.Message) []byte {
 	return body
 }
 
-// devopsHubResolver 会话解析假实现（caller 可随测试热换）。
+// devopsHubResolver is a fake session resolver (the caller can be hot-swapped per test).
 type devopsHubResolver struct {
 	caller transport.SessionCaller
 }
@@ -75,7 +76,7 @@ func (r *devopsHubResolver) ResolveAgentConn(string) (transport.SessionCaller, b
 	return r.caller, true
 }
 
-// openSession 走真实 Open 链建一条会话（operator=alice，target h:22）。
+// openSession opens one session through the real Open chain (operator=alice, target h:22).
 func openSession(t *testing.T, hub *Hub, resolver SessionResolver, agentID string) *Session {
 	t.Helper()
 	sess, err := hub.Open(context.Background(), resolver, agentID, &opsv1.DevopsSessionOpenRequest{
@@ -106,12 +107,13 @@ func TestHubOpenRegistersAndLists(t *testing.T) {
 	require.Equal(t, sess.SessionID, got.SessionID)
 	require.Len(t, hub.List(), 1)
 
-	// wire 请求确实携带 server 鉴权身份与会话 ID（agent 审计链真值来源）。
+	// The wire request really carries the server-authenticated identity and session ID
+	// (the source of truth for the agent audit chain).
 	require.Contains(t, caller.calls, uint32(protocol.MsgDevopsSessionOpenRequest))
 }
 
 func TestHubOpenRefusals(t *testing.T) {
-	// agent 拒绝（白名单外等）→ 错误透传，不登记会话。
+	// Agent rejection (e.g. outside the allowlist) → error passed through, no session registered.
 	caller := &devopsHubCaller{openOK: false, openErr: "host not in allowlist"}
 	hub := NewHub(nil)
 	resolver := &devopsHubResolver{caller: caller}
@@ -121,18 +123,18 @@ func TestHubOpenRefusals(t *testing.T) {
 	require.ErrorContains(t, err, "host not in allowlist")
 	require.Empty(t, hub.List())
 
-	// 无活跃连接 → 解析失败。
+	// No active connection → resolution fails.
 	resolver.caller = nil
 	_, err = hub.Open(context.Background(), resolver, "a1", &opsv1.DevopsSessionOpenRequest{
 		Protocol: "ssh", Host: "h", Port: 22,
 	}, "alice", "demo", "prod")
 	require.ErrorContains(t, err, "no active connection")
 
-	// resolver 缺位（装配不完整）。
+	// Missing resolver (incomplete wiring).
 	_, err = hub.Open(context.Background(), nil, "a1", &opsv1.DevopsSessionOpenRequest{}, "alice", "", "")
 	require.ErrorContains(t, err, "resolver unavailable")
 
-	// nil hub 安全。
+	// A nil hub is safe.
 	var noHub *Hub
 	_, err = noHub.Open(context.Background(), resolver, "a1", &opsv1.DevopsSessionOpenRequest{}, "", "", "")
 	require.Error(t, err)
@@ -143,7 +145,7 @@ func TestHubRouteEventFanoutAndEnd(t *testing.T) {
 	resolver := &devopsHubResolver{caller: &devopsHubCaller{openOK: true}}
 	sess := openSession(t, hub, resolver, "a1")
 
-	// 第二消费者先订阅 → 回放含已有事件。
+	// Second consumer subscribes first → replay includes existing events.
 	sub1, ok := hub.AttachConsumer(sess.SessionID)
 	require.True(t, ok)
 	hub.RouteEvent("a1", &opsv1.DevopsSessionEvent{SessionId: sess.SessionID, Kind: "output", Data: []byte("hi")})
@@ -156,7 +158,7 @@ func TestHubRouteEventFanoutAndEnd(t *testing.T) {
 		t.Fatal("event never delivered")
 	}
 
-	// 跨 agent 事件不路由（会话属主校验在路由侧兜底）。
+	// Cross-agent events are not routed (session ownership validation backs this up on the routing side).
 	hub.RouteEvent("other-agent", &opsv1.DevopsSessionEvent{SessionId: sess.SessionID, Kind: "output", Data: []byte("x")})
 	select {
 	case ev := <-sub1.C:
@@ -164,13 +166,13 @@ func TestHubRouteEventFanoutAndEnd(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 
-	// sub2 晚订阅：回放含 output。
+	// sub2 subscribes late: replay includes the output.
 	sub2, ok := hub.AttachConsumer(sess.SessionID)
 	require.True(t, ok)
 	require.Len(t, sub2.Replay, 1)
 	require.Equal(t, "hi", string(sub2.Replay[0].GetData()))
 
-	// end 事件：两个消费者收到 → 通道关闭 → 会话摘除。
+	// end event: both consumers receive it → channel closes → session removed.
 	hub.RouteEvent("a1", &opsv1.DevopsSessionEvent{SessionId: sess.SessionID, Kind: "end", Outcome: "closed"})
 	_, ok = hub.Get(sess.SessionID)
 	require.False(t, ok, "ended session must be removed")
@@ -188,7 +190,7 @@ func TestHubRouteEventFanoutAndEnd(t *testing.T) {
 			t.Fatal("end event never delivered")
 		}
 	}
-	// 收束后再订阅 → 拒绝。
+	// Subscribing after termination → rejected.
 	_, ok = hub.AttachConsumer(sess.SessionID)
 	require.False(t, ok)
 }
@@ -198,8 +200,9 @@ func TestHubReplayCapAndSlowConsumerEviction(t *testing.T) {
 	resolver := &devopsHubResolver{caller: &devopsHubCaller{openOK: true}}
 	sess := openSession(t, hub, resolver, "a1")
 
-	// 慢消费者：不读通道；快消费者由后台 goroutine 持续排空。灌超过队列
-	// 深度的事件 → 慢者摘除（溢出），会话本身不受影响，快者全程无损。
+	// Slow consumer: never reads its channel; the fast consumer is drained continuously by
+	// a background goroutine. Pushing more events than the queue depth → the slow one is
+	// evicted (overflow), the session itself is unaffected, and the fast one loses nothing.
 	slow, ok := hub.AttachConsumer(sess.SessionID)
 	require.True(t, ok)
 	fast, ok := hub.AttachConsumer(sess.SessionID)
@@ -212,7 +215,8 @@ func TestHubReplayCapAndSlowConsumerEviction(t *testing.T) {
 		})
 	}
 
-	// 慢消费者被摘除（channel 已关；先排空残留缓冲，再读到零值+false）。
+	// The slow consumer was evicted (channel closed; drain the leftover buffer first,
+	// then read the zero value plus false).
 	require.Equal(t, EvictOverflow, slow.EvictReason())
 	for {
 		_, alive := <-slow.C
@@ -220,9 +224,11 @@ func TestHubReplayCapAndSlowConsumerEviction(t *testing.T) {
 			break
 		}
 	}
-	// 快消费者事件数落在 [队列深度, total]：非阻塞扇出不阻塞路由循环；
-	// 若排空不及时同样可能被摘除（背压语义对称），此时残留缓冲仍 ≥ 队列
-	// 深度可读。行为断言只锚定「不阻塞、有界、可恢复」，不锚定调度时序。
+	// The fast consumer's event count falls in [queue depth, total]: non-blocking fanout
+	// does not block the routing loop; if draining falls behind it too may be evicted
+	// (the backpressure semantics are symmetric), in which case the leftover buffer still
+	// holds at least the queue depth of readable events. The behavioral assertions anchor
+	// only "non-blocking, bounded, recoverable", not scheduling timing.
 	fastGot := 0
 	for {
 		_, alive := <-fast.C
@@ -236,7 +242,8 @@ func TestHubReplayCapAndSlowConsumerEviction(t *testing.T) {
 	_, ok = hub.Get(sess.SessionID)
 	require.True(t, ok, "session must survive slow consumer eviction")
 
-	// 回放环有界：新订阅者的回放 ≤ replayCap 且最新事件在末尾。
+	// The replay ring is bounded: a new subscriber's replay is at most replayCap, with the
+	// newest event at the end.
 	sub, ok := hub.AttachConsumer(sess.SessionID)
 	require.True(t, ok)
 	require.LessOrEqual(t, len(sub.Replay), replayCap)
@@ -249,21 +256,21 @@ func TestHubInputResizeClose(t *testing.T) {
 	resolver := &devopsHubResolver{caller: caller}
 	sess := openSession(t, hub, resolver, "a1")
 
-	// 正常输入。
+	// Normal input.
 	require.NoError(t, hub.Input(context.Background(), resolver, sess.SessionID, []byte("ls\n")))
-	// 背压（agent 回 busy）→ 哨兵错误。
+	// Backpressure (agent replies busy) → sentinel error.
 	err := hub.Input(context.Background(), resolver, sess.SessionID, []byte("TRIGGER_BUSY"))
 	require.ErrorIs(t, err, ErrSessionBusy)
-	// 未知会话 → 404 语义哨兵。
+	// Unknown session → 404-semantics sentinel.
 	err = hub.Input(context.Background(), resolver, "nope", []byte("x"))
 	require.ErrorIs(t, err, ErrSessionNotFound)
-	// 无活跃连接。
+	// No active connection.
 	err = hub.Input(context.Background(), &devopsHubResolver{}, sess.SessionID, []byte("x"))
 	require.ErrorContains(t, err, "no active connection")
 
 	require.NoError(t, hub.Resize(context.Background(), resolver, sess.SessionID, 120, 40))
 
-	// close：wire close + 本地收束（消费者关）。
+	// close: wire close + local termination (consumers closed).
 	sub, ok := hub.AttachConsumer(sess.SessionID)
 	require.True(t, ok)
 	require.NoError(t, hub.Close(context.Background(), resolver, sess.SessionID, "panel close"))
@@ -296,7 +303,7 @@ func TestHubCloseAgentSessions(t *testing.T) {
 
 	hub.CloseAgentSessions("agent-a", "agent disconnected")
 
-	// A 的会话全收束（消费者收到合成 end），B 不受影响。
+	// All of A's sessions terminate (consumers receive the synthetic end); B is unaffected.
 	_, ok = hub.Get(sessA.SessionID)
 	require.False(t, ok)
 	_, ok = hub.Get(sessA2.SessionID)
@@ -318,7 +325,7 @@ func TestHubCloseAgentSessions(t *testing.T) {
 	require.False(t, alive)
 	require.Equal(t, EvictEnded, subA.EvictReason())
 
-	// B 存活且可继续收事件。
+	// B remains alive and can keep receiving events.
 	hub.RouteEvent("agent-b", &opsv1.DevopsSessionEvent{SessionId: sessB.SessionID, Kind: "output", Data: []byte("z")})
 	select {
 	case ev := <-subB.C:
@@ -335,14 +342,14 @@ func TestHubDetachConsumer(t *testing.T) {
 	sub, ok := hub.AttachConsumer(sess.SessionID)
 	require.True(t, ok)
 	hub.DetachConsumer(sess.SessionID, sub)
-	// 退订后不再收事件。
+	// After detaching, no more events are received.
 	hub.RouteEvent("a1", &opsv1.DevopsSessionEvent{SessionId: sess.SessionID, Kind: "output", Data: []byte("q")})
 	select {
 	case ev := <-sub.C:
 		t.Fatalf("detached consumer got event: %v", ev)
 	case <-time.After(50 * time.Millisecond):
 	}
-	// 幂等：重复退订/nil 不炸。
+	// Idempotent: repeated detach / nil does not blow up.
 	hub.DetachConsumer(sess.SessionID, sub)
 	hub.DetachConsumer(sess.SessionID, nil)
 }

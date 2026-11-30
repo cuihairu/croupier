@@ -11,7 +11,7 @@ import (
 	"github.com/cuihairu/croupier/pkg/protocol"
 )
 
-// TestNewDispatcher 测试创建新 Dispatcher
+// TestNewDispatcher tests creating a new Dispatcher
 func TestNewDispatcher(t *testing.T) {
 	store := reg.NewStore()
 	d := NewDispatcher(store)
@@ -27,7 +27,7 @@ func TestNewDispatcher(t *testing.T) {
 	}
 }
 
-// TestNewDispatcherWithNilStore 测试使用 nil store 创建 Dispatcher
+// TestNewDispatcherWithNilStore tests creating a Dispatcher with a nil store
 func TestNewDispatcherWithNilStore(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -39,11 +39,11 @@ func TestNewDispatcherWithNilStore(t *testing.T) {
 	}
 }
 
-// TestDispatcher_SetTLSConfig 测试设置 TLS 配置
+// TestDispatcher_SetTLSConfig tests setting the TLS config
 func TestDispatcher_SetTLSConfig(t *testing.T) {
 	d := NewDispatcher(nil)
 
-	// 测试设置为 nil
+	// Test setting it to nil
 	d.SetTLSConfig(nil)
 
 	if d.tlsCfg != nil {
@@ -51,7 +51,7 @@ func TestDispatcher_SetTLSConfig(t *testing.T) {
 	}
 }
 
-// TestDispatcher_Store 测试获取 store
+// TestDispatcher_Store tests retrieving the store
 func TestDispatcher_Store(t *testing.T) {
 	store := reg.NewStore()
 	d := NewDispatcher(store)
@@ -62,7 +62,7 @@ func TestDispatcher_Store(t *testing.T) {
 	}
 }
 
-// TestDispatcher_InvokeRequest_NilRequest 测试 nil 请求
+// TestDispatcher_InvokeRequest_NilRequest tests a nil request
 func TestDispatcher_InvokeRequest_NilRequest(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -74,7 +74,7 @@ func TestDispatcher_InvokeRequest_NilRequest(t *testing.T) {
 	}
 }
 
-// TestDispatcher_InvokeRequest_EmptyFunctionID 测试空 FunctionID
+// TestDispatcher_InvokeRequest_EmptyFunctionID tests an empty FunctionID
 func TestDispatcher_InvokeRequest_EmptyFunctionID(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -87,7 +87,7 @@ func TestDispatcher_InvokeRequest_EmptyFunctionID(t *testing.T) {
 	}
 }
 
-// TestDispatcher_InvokeRequest_NoAgent 测试没有可用代理
+// TestDispatcher_InvokeRequest_NoAgent tests when no agent is available
 func TestDispatcher_InvokeRequest_NoAgent(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -100,17 +100,17 @@ func TestDispatcher_InvokeRequest_NoAgent(t *testing.T) {
 	}
 }
 
-// TestDispatcher_InvokeRequest_InvalidRequestProto 测试无效的 protobuf 编码
+// TestDispatcher_InvokeRequest_InvalidRequestProto tests invalid protobuf encoding
 func TestDispatcher_InvokeRequest_InvalidMarshal(t *testing.T) {
-	// 这是一个集成测试，需要设置一个模拟代理
-	// 由于 TCP session 涉及实际的网络连接，我们测试 pickAgent 的错误路径
+	// This is an integration test that requires a mock agent
+	// Since a TCP session involves real network connections, we test the pickAgent error path instead
 	d := NewDispatcher(nil)
 
-	// 添加一个过期的代理
+	// Add an expired agent
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "test-agent",
 		Addr:     "127.0.0.1:9999",
-		ExpireAt: time.Now().Add(-time.Hour), // 已过期
+		ExpireAt: time.Now().Add(-time.Hour), // expired
 		Functions: map[string]reg.FunctionMeta{
 			"test-function": {Enabled: true},
 		},
@@ -125,7 +125,7 @@ func TestDispatcher_InvokeRequest_InvalidMarshal(t *testing.T) {
 	}
 }
 
-// TestDispatcher_StartTask_NilRequest 测试 nil StartTaskRequest
+// TestDispatcher_StartTask_NilRequest tests a nil StartTaskRequest
 func TestDispatcher_StartTask_NilRequest(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -137,7 +137,7 @@ func TestDispatcher_StartTask_NilRequest(t *testing.T) {
 	}
 }
 
-// TestDispatcher_StartTask_EmptyFunctionID 测试空 FunctionID
+// TestDispatcher_StartTask_EmptyFunctionID tests an empty FunctionID
 func TestDispatcher_StartTask_EmptyFunctionID(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -150,7 +150,7 @@ func TestDispatcher_StartTask_EmptyFunctionID(t *testing.T) {
 	}
 }
 
-// TestDispatcher_StartTask_NoAgent 测试没有可用代理
+// TestDispatcher_StartTask_NoAgent tests when no agent is available
 func TestDispatcher_StartTask_NoAgent(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -163,7 +163,7 @@ func TestDispatcher_StartTask_NoAgent(t *testing.T) {
 	}
 }
 
-// TestDispatcher_CancelTask_NotTracked 测试取消未跟踪的任务
+// TestDispatcher_CancelTask_NotTracked tests cancelling a task that is not tracked
 func TestDispatcher_CancelTask_NotTracked(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -175,7 +175,7 @@ func TestDispatcher_CancelTask_NotTracked(t *testing.T) {
 	}
 }
 
-// TestDispatcher_StreamTask 测试流式任务
+// TestDispatcher_StreamTask tests streaming a task
 func TestDispatcher_StreamTask(t *testing.T) {
 	t.Skipf("TaskEventQuery not configured in this test environment")
 
@@ -195,7 +195,7 @@ func TestDispatcher_StreamTask(t *testing.T) {
 	}
 }
 
-// TestDispatcher_StreamTaskRealtime 测试实时流式任务
+// TestDispatcher_StreamTaskRealtime tests realtime task streaming
 func TestDispatcher_StreamTaskRealtime(t *testing.T) {
 	t.Skipf("TaskEventQuery not configured in this test environment")
 	d := NewDispatcher(nil)
@@ -213,11 +213,11 @@ func TestDispatcher_StreamTaskRealtime(t *testing.T) {
 	}
 }
 
-// TestDispatcher_ListFunctionAgents 测试列出功能代理
+// TestDispatcher_ListFunctionAgents tests listing agents for a function
 func TestDispatcher_ListFunctionAgents(t *testing.T) {
 	d := NewDispatcher(nil)
 
-	// 添加一些代理
+	// Add some agents
 	now := time.Now().Add(time.Hour)
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-1",
@@ -236,7 +236,7 @@ func TestDispatcher_ListFunctionAgents(t *testing.T) {
 			"func-1": {Enabled: true},
 		},
 	})
-	// 添加过期代理
+	// Add an expired agent
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-3",
 		Addr:     "127.0.0.1:9003",
@@ -245,7 +245,7 @@ func TestDispatcher_ListFunctionAgents(t *testing.T) {
 			"func-1": {Enabled: true},
 		},
 	})
-	// 添加禁用功能的代理
+	// Add an agent with the function disabled
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-4",
 		Addr:     "127.0.0.1:9004",
@@ -261,7 +261,7 @@ func TestDispatcher_ListFunctionAgents(t *testing.T) {
 		t.Errorf("ListFunctionAgents should return 2 agents, got %d", len(agents))
 	}
 
-	// 检查去重和排序
+	// Check deduplication and ordering
 	agentMap := make(map[string]bool)
 	for _, id := range agents {
 		agentMap[id] = true
@@ -271,7 +271,7 @@ func TestDispatcher_ListFunctionAgents(t *testing.T) {
 	}
 }
 
-// TestDispatcher_ListFunctionAgents_Empty 测试空列表
+// TestDispatcher_ListFunctionAgents_Empty tests an empty list
 func TestDispatcher_ListFunctionAgents_Empty(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -282,12 +282,12 @@ func TestDispatcher_ListFunctionAgents_Empty(t *testing.T) {
 	}
 }
 
-// TestDispatcher_ListFunctionAgents_IgnoresNilAgents 测试忽略 nil 代理
+// TestDispatcher_ListFunctionAgents_IgnoresNilAgents tests that nil agents are ignored
 func TestDispatcher_ListFunctionAgents_IgnoresNilAgents(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
 
-	// 添加有效代理
+	// Add a valid agent
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-1",
 		Addr:     "127.0.0.1:9001",
@@ -304,7 +304,7 @@ func TestDispatcher_ListFunctionAgents_IgnoresNilAgents(t *testing.T) {
 	}
 }
 
-// TestAgentHasService 测试代理服务检查
+// TestAgentHasService tests the agent service check
 func TestAgentHasService(t *testing.T) {
 	agent := &reg.AgentSession{
 		Providers: []reg.ProviderSession{
@@ -387,12 +387,12 @@ func TestAgentHasService(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgent 测试选择代理
+// TestDispatcher_pickAgent tests agent selection
 func TestDispatcher_pickAgent(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
 
-	// 添加多个代理
+	// Add multiple agents
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-3",
 		Addr:     "127.0.0.1:9003",
@@ -424,13 +424,13 @@ func TestDispatcher_pickAgent(t *testing.T) {
 		t.Fatalf("pickAgent() error = %v", err)
 	}
 
-	// 应该选择 AgentID 最小的（agent-1）
+	// The smallest AgentID should be picked (agent-1)
 	if agent.AgentID != "agent-1" {
 		t.Errorf("pickAgent() selected %s, want agent-1", agent.AgentID)
 	}
 }
 
-// TestDispatcher_pickAgent_NoAgent 测试没有可用代理
+// TestDispatcher_pickAgent_NoAgent tests when no agent is available
 func TestDispatcher_pickAgent_NoAgent(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -441,11 +441,11 @@ func TestDispatcher_pickAgent_NoAgent(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgent_ExpiresExpiredAgents 测试忽略过期代理
+// TestDispatcher_pickAgent_ExpiresExpiredAgents tests that expired agents are ignored
 func TestDispatcher_pickAgent_ExpiresExpiredAgents(t *testing.T) {
 	d := NewDispatcher(nil)
 
-	// 添加过期代理
+	// Add an expired agent
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-1",
 		Addr:     "127.0.0.1:9001",
@@ -462,7 +462,7 @@ func TestDispatcher_pickAgent_ExpiresExpiredAgents(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgent_IgnoresDisabledFunctions 测试忽略禁用功能
+// TestDispatcher_pickAgent_IgnoresDisabledFunctions tests that disabled functions are ignored
 func TestDispatcher_pickAgent_IgnoresDisabledFunctions(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -604,7 +604,7 @@ func TestDispatcher_InvokeBroadcast_RequiresFunctionID(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgent_AllowsEmptyRPCAddr 测试 session 路由下不再要求 RPC 地址
+// TestDispatcher_pickAgent_AllowsEmptyRPCAddr tests that an RPC address is no longer required under session routing
 func TestDispatcher_pickAgent_AllowsEmptyRPCAddr(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -627,7 +627,7 @@ func TestDispatcher_pickAgent_AllowsEmptyRPCAddr(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgentWithRouting_TargetServiceID 测试目标服务 ID 路由
+// TestDispatcher_pickAgentWithRouting_TargetServiceID tests routing by target service ID
 func TestDispatcher_pickAgentWithRouting_TargetServiceID(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -673,7 +673,7 @@ func TestDispatcher_pickAgentWithRouting_TargetServiceID(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgentWithRouting_TargetServiceIDNotFound 测试目标服务未找到
+// TestDispatcher_pickAgentWithRouting_TargetServiceIDNotFound tests when the target service is not found
 func TestDispatcher_pickAgentWithRouting_TargetServiceIDNotFound(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -695,7 +695,7 @@ func TestDispatcher_pickAgentWithRouting_TargetServiceIDNotFound(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgentWithRouting_HashKey 测试哈希键路由
+// TestDispatcher_pickAgentWithRouting_HashKey tests hash key routing
 func TestDispatcher_pickAgentWithRouting_HashKey(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -721,16 +721,16 @@ func TestDispatcher_pickAgentWithRouting_HashKey(t *testing.T) {
 	agent1, _ := d.pickAgentWithRouting(context.Background(), "test-func", metadata)
 	agent2, _ := d.pickAgentWithRouting(context.Background(), "test-func", metadata)
 
-	// 相同的哈希键应该选择相同的代理
+	// The same hash key should pick the same agent
 	if agent1.AgentID != agent2.AgentID {
 		t.Error("Same hash key should select same agent")
 	}
 
-	// 不同的哈希键可能选择不同的代理（不强制，因为哈希碰撞）
+	// Different hash keys may pick different agents (not enforced, due to hash collisions)
 	_ = agent1
 }
 
-// TestDispatcher_pickAgentWithRouting_EmptyHashKey 测试空哈希键
+// TestDispatcher_pickAgentWithRouting_EmptyHashKey tests an empty hash key
 func TestDispatcher_pickAgentWithRouting_EmptyHashKey(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -744,7 +744,7 @@ func TestDispatcher_pickAgentWithRouting_EmptyHashKey(t *testing.T) {
 		},
 	})
 
-	metadata := map[string]string{"hashKey": "  "} // 只有空格
+	metadata := map[string]string{"hashKey": "  "} // whitespace only
 	agent, err := d.pickAgentWithRouting(context.Background(), "test-func", metadata)
 
 	if err != nil {
@@ -756,7 +756,7 @@ func TestDispatcher_pickAgentWithRouting_EmptyHashKey(t *testing.T) {
 	}
 }
 
-// TestDispatcher_pickAgentWithRouting_NilMetadata 测试 nil 元数据
+// TestDispatcher_pickAgentWithRouting_NilMetadata tests nil metadata
 func TestDispatcher_pickAgentWithRouting_NilMetadata(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -809,7 +809,7 @@ func TestDispatcher_pickAgentWithRouting_RejectsPartialScope(t *testing.T) {
 	}
 }
 
-// TestDispatcher_TaskAgentID_NotFound 测试未找到任务地址
+// TestDispatcher_TaskAgentID_NotFound tests when the task address is not found
 func TestDispatcher_TaskAgentID_NotFound(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -820,7 +820,7 @@ func TestDispatcher_TaskAgentID_NotFound(t *testing.T) {
 	}
 }
 
-// TestDispatcher_taskAgentID_LoadsFromStore 测试从存储加载
+// TestDispatcher_taskAgentID_LoadsFromStore tests loading from the store
 func TestDispatcher_taskAgentID_LoadsFromStore(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 	d := NewDispatcherWithTaskStore(nil, store, nil)
@@ -828,10 +828,10 @@ func TestDispatcher_taskAgentID_LoadsFromStore(t *testing.T) {
 	taskID := "test-task"
 	agentID := "agent-1"
 
-	// 直接设置到存储中
+	// Set it directly in the store
 	_ = store.Set(taskID, agentID)
 
-	// 通过 taskAgentID 获取
+	// Retrieve it via taskAgentID
 	retrievedAgentID, err := d.taskAgentID(context.Background(), taskID)
 
 	if err != nil {
@@ -842,37 +842,37 @@ func TestDispatcher_taskAgentID_LoadsFromStore(t *testing.T) {
 		t.Errorf("taskAgentID() = %q, want %q", retrievedAgentID, agentID)
 	}
 
-	// 现在应该在内存缓存中
+	// It should now be in the in-memory cache
 	cachedAgentID, ok := d.TaskAgentID(taskID)
 	if !ok || cachedAgentID != agentID {
 		t.Errorf("TaskAgentID() after load = (%q, %v), want (%q, true)", cachedAgentID, ok, agentID)
 	}
 }
 
-// TestDispatcher_UnregisterTask 测试注销任务
+// TestDispatcher_UnregisterTask tests unregistering a task
 func TestDispatcher_UnregisterTask(t *testing.T) {
 	d := NewDispatcher(nil)
 
-	// 注册任务
+	// Register a task
 	d.RegisterTask("test-task", "agent-1")
 
-	// 验证已注册
+	// Verify it is registered
 	agentID, ok := d.TaskAgentID("test-task")
 	if !ok || agentID != "agent-1" {
 		t.Fatal("Task should be registered")
 	}
 
-	// 注销任务
+	// Unregister the task
 	d.UnregisterTask("test-task")
 
-	// 验证已注销
+	// Verify it is unregistered
 	_, ok = d.TaskAgentID("test-task")
 	if ok {
 		t.Error("Task should be unregistered")
 	}
 }
 
-// TestDispatcher_unregisterTask 测试内部注销任务方法
+// TestDispatcher_unregisterTask tests the internal unregister method
 func TestDispatcher_unregisterTask_WithStore(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 	d := NewDispatcherWithTaskStore(nil, store, nil)
@@ -880,10 +880,10 @@ func TestDispatcher_unregisterTask_WithStore(t *testing.T) {
 	taskID := "test-task"
 	agentID := "agent-test"
 
-	// 注册任务
+	// Register a task
 	d.registerTask(taskID, agentID)
 
-	// 验证在存储中
+	// Verify it is in the store
 	routing, err := store.Get(taskID)
 	if err != nil {
 		t.Fatal("Task should be in store")
@@ -892,48 +892,48 @@ func TestDispatcher_unregisterTask_WithStore(t *testing.T) {
 		t.Error("Store should have correct agentID")
 	}
 
-	// 注销任务
+	// Unregister the task
 	d.unregisterTask(taskID)
 
-	// 验证从存储中删除
+	// Verify it is removed from the store
 	_, err = store.Get(taskID)
 	if err == nil {
 		t.Error("Task should be removed from store")
 	}
 }
 
-// TestDispatcher_loadTaskRouting_StoreError 测试存储错误处理
+// TestDispatcher_loadTaskRouting_StoreError tests store error handling
 func TestDispatcher_loadTaskRouting_StoreError(t *testing.T) {
-	// 创建一个会返回错误的存储
+	// Create a store that always returns errors
 	errorStore := &errorTaskRoutingStore{}
 	d := NewDispatcherWithTaskStore(nil, errorStore, nil)
 
-	// loadTaskRouting 应该处理错误并继续
+	// loadTaskRouting should handle the error and continue
 	d.loadTaskRouting()
 
-	// 应该有空的内存缓存
+	// The in-memory cache should be empty
 	if _, ok := d.TaskAgentID("any-task"); ok {
 		t.Error("Task routing should be empty after store error")
 	}
 }
 
-// TestDispatcher_registerTask_StoreError 测试注册时存储错误
+// TestDispatcher_registerTask_StoreError tests a store error during registration
 func TestDispatcher_registerTask_StoreError(t *testing.T) {
-	// 创建一个会返回错误的存储
+	// Create a store that always returns errors
 	errorStore := &errorTaskRoutingStore{}
 	d := NewDispatcherWithTaskStore(nil, errorStore, nil)
 
-	// 注册任务 - 应该成功，即使存储失败
+	// Register a task - it should succeed even if the store fails
 	d.registerTask("test-task", "agent-1")
 
-	// 应该在内存缓存中
+	// It should be in the in-memory cache
 	agentID, ok := d.TaskAgentID("test-task")
 	if !ok || agentID != "agent-1" {
 		t.Error("Task should be in memory cache even if store fails")
 	}
 }
 
-// TestDispatcher_Close 测试关闭 Dispatcher
+// TestDispatcher_Close tests closing the Dispatcher
 func TestDispatcher_Close(t *testing.T) {
 	d := NewDispatcher(nil)
 
@@ -942,19 +942,19 @@ func TestDispatcher_Close(t *testing.T) {
 		t.Errorf("Close() error = %v", err)
 	}
 
-	// 再次关闭应该是安全的
+	// Closing again should be safe
 	err = d.Close()
 	if err != nil {
 		t.Errorf("Second Close() error = %v", err)
 	}
 }
 
-// TestDispatcher_CloseWithClients 测试关闭带有客户端的 Dispatcher
+// TestDispatcher_CloseWithClients tests closing a Dispatcher that has clients
 func TestDispatcher_CloseWithClients(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 	d := NewDispatcherWithTaskStore(nil, store, nil)
 
-	// 添加任务来使用 dispatcher
+	// Add tasks that use the dispatcher
 	d.RegisterTask("test-task", "agent-1")
 
 	err := d.Close()
@@ -962,88 +962,88 @@ func TestDispatcher_CloseWithClients(t *testing.T) {
 		t.Errorf("Close() error = %v", err)
 	}
 
-	// 再次关闭应该是安全的
+	// Closing again should be safe
 	err = d.Close()
 	if err != nil {
 		t.Errorf("Second Close() error = %v", err)
 	}
 }
 
-// TestDispatcher_CleanupOldTasks 测试清理旧任务
+// TestDispatcher_CleanupOldTasks tests cleaning up old tasks
 func TestDispatcher_CleanupOldTasks(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 	d := NewDispatcherWithTaskStore(nil, store, nil)
 
-	// 添加一些任务
+	// Add some tasks
 	d.RegisterTask("old-task", "agent-1")
 	time.Sleep(10 * time.Millisecond)
 	d.RegisterTask("new-task", "agent-2")
 
-	// 清理旧任务
+	// Clean up old tasks
 	err := d.CleanupOldTasks(1 * time.Millisecond)
 	if err != nil {
 		t.Fatalf("CleanupOldTasks() error = %v", err)
 	}
 
-	// 验证旧任务被删除
+	// Verify old tasks were deleted
 	_, ok := d.TaskAgentID("old-task")
 	if ok {
 		t.Error("Old task should be removed")
 	}
 
-	// 验证新任务保留
+	// Verify new tasks were kept
 	agentID, ok := d.TaskAgentID("new-task")
 	if !ok || agentID != "agent-2" {
 		t.Error("New task should still exist")
 	}
 }
 
-// TestDispatcher_Invoke 测试简单的 Invoke 方法
+// TestDispatcher_Invoke tests the simple Invoke method
 func TestDispatcher_Invoke(t *testing.T) {
 	d := NewDispatcher(nil)
 
 	ctx := context.Background()
 
-	// 测试空 function ID
+	// Test an empty function ID
 	_, err := d.Invoke(ctx, "", []byte("test"))
 	if err == nil {
 		t.Error("Invoke() with empty function id should return error")
 	}
 
-	// 测试没有可用代理
+	// Test when no agent is available
 	_, err = d.Invoke(ctx, "test-func", []byte("test"))
 	if err == nil {
 		t.Error("Invoke() should return error when no agent available")
 	}
 }
 
-// TestDispatcher_StartTask 测试简单的 StartTask 方法
+// TestDispatcher_StartTask tests the simple StartTask method
 func TestDispatcher_StartTask(t *testing.T) {
 	d := NewDispatcher(nil)
 
 	ctx := context.Background()
 
-	// 测试空 function ID
+	// Test an empty function ID
 	_, err := d.StartTask(ctx, "", []byte("test"))
 	if err == nil {
 		t.Error("StartTask() with empty function id should return error")
 	}
 
-	// 测试没有可用代理
+	// Test when no agent is available
 	_, err = d.StartTask(ctx, "test-func", []byte("test"))
 	if err == nil {
 		t.Error("StartTask() should return error when no agent available")
 	}
 }
 
-// TestProtoMarshalError 测试 protobuf 编码错误
+// TestProtoMarshalError tests protobuf encoding errors
 func TestProtoMarshalError(t *testing.T) {
-	// 测试 InvokeRequest 的 marshal 错误处理
-	// 由于 proto.Marshal 对于正常的消息不会失败，我们测试 nil 情况
+	// Test marshal error handling for InvokeRequest
+	// Since proto.Marshal does not fail for normal messages, we test the nil case
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
 
-	// 添加一个代理，但会导致后续错误
+	// Add an agent, which will cause a later error
 	_ = d.store.UpsertAgent(&reg.AgentSession{
 		AgentID:  "agent-1",
 		Addr:     "compat-address-not-used",
@@ -1068,7 +1068,7 @@ func TestProtoMarshalError(t *testing.T) {
 
 // Helper types for testing
 
-// errorTaskRoutingStore 是一个总是返回错误的存储实现
+// errorTaskRoutingStore is a store implementation that always returns errors
 type errorTaskRoutingStore struct {
 }
 
@@ -1096,16 +1096,16 @@ func (s *errorTaskRoutingStore) Close() error {
 	return nil
 }
 
-// TestMessageTypes 测试消息类型常量
+// TestMessageTypes tests message type constants
 func TestMessageTypes(t *testing.T) {
-	// 测试消息类型值是否在合理范围内
-	// 注意：protocol 包中的消息类型是 uint32，不是 uint8
+	// Test that message type values are in a reasonable range
+	// Note: message types in the protocol package are uint32, not uint8
 	_ = protocol.MsgInvokeRequest
 	_ = protocol.MsgStartTaskRequest
 	_ = protocol.MsgCancelTaskRequest
 }
 
-// TestDispatcher_InvokeRequest_WithMetadata 测试带元数据的请求
+// TestDispatcher_InvokeRequest_WithMetadata tests requests with metadata
 func TestDispatcher_InvokeRequest_WithMetadata(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -1135,7 +1135,7 @@ func TestDispatcher_InvokeRequest_WithMetadata(t *testing.T) {
 	}
 }
 
-// TestDispatcher_StartTaskRequest_WithMetadata 测试带元数据的任务启动
+// TestDispatcher_StartTaskRequest_WithMetadata tests starting a task with metadata
 func TestDispatcher_StartTaskRequest_WithMetadata(t *testing.T) {
 	d := NewDispatcher(nil)
 	now := time.Now().Add(time.Hour)
@@ -1161,46 +1161,46 @@ func TestDispatcher_StartTaskRequest_WithMetadata(t *testing.T) {
 	}
 }
 
-// TestDispatcher_CancelTask_AfterRegister 测试注册后取消任务
+// TestDispatcher_CancelTask_AfterRegister tests cancelling a task after registration
 func TestDispatcher_CancelTask_AfterRegister(t *testing.T) {
 	d := NewDispatcher(nil)
 
-	// 注册任务
+	// Register a task
 	d.RegisterTask("test-task", "agent-without-session")
 
 	ctx := context.Background()
 	err := d.CancelTask(ctx, "test-task")
 
-	// 应该返回错误，因为没有活动 Agent session
+	// It should return an error because there is no active Agent session
 	if err == nil {
 		t.Error("CancelTask() should return error without an active agent session")
 	}
 
-	// 任务应该仍然被注册（因为取消失败，所以不会注销）
+	// The task should still be registered (cancellation failed, so it is not unregistered)
 	_, ok := d.TaskAgentID("test-task")
 	if !ok {
 		t.Error("Task should still be registered when cancel fails")
 	}
 }
 
-// TestDispatcher_CancelTask_UnregistersAfterSuccess 测试成功取消后注销任务
+// TestDispatcher_CancelTask_UnregistersAfterSuccess tests that a task is unregistered after a successful cancel
 func TestDispatcher_CancelTask_UnregistersAfterSuccess(t *testing.T) {
 	d := NewDispatcher(nil)
 
-	// 注册任务到有效地址（但没有实际服务）
-	// 由于我们无法模拟成功的 TCP session 调用，我们直接测试 UnregisterTask
+	// Register a task to a valid address (but with no actual service)
+	// Since we cannot mock a successful TCP session call, we test UnregisterTask directly
 	d.RegisterTask("test-task", "127.0.0.1:9001")
 
-	// 验证已注册
+	// Verify it is registered
 	_, ok := d.TaskAgentID("test-task")
 	if !ok {
 		t.Fatal("Task should be registered")
 	}
 
-	// 使用 UnregisterTask 直接注销
+	// Unregister it directly with UnregisterTask
 	d.UnregisterTask("test-task")
 
-	// 验证已注销
+	// Verify it is unregistered
 	_, ok = d.TaskAgentID("test-task")
 	if ok {
 		t.Error("Task should be unregistered")

@@ -22,9 +22,11 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// ── ARCH-024：统一执行准入 Govern ─────────────────────────────────────
-// 禁用/分配/主体/政策审批/输入契约对 human 与 automation 主体同一条链；
-// 自动化主体以创建者身份逐次重载当前授权——撤权后不继续裸派发。
+// ── ARCH-024: unified execution admission Govern ───────────────────────────────
+// Disabled/assignment/subject/policy approval/input contract checks run through
+// the same chain for human and automation subjects. Automation subjects reload
+// the creator's current authorization on every trigger — revoked access must not
+// leave a raw dispatch path open.
 
 func setupGovernDB(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -60,8 +62,9 @@ func TestGovernPolicyBeforeInputContract(t *testing.T) {
 func setupGovernSvc(t *testing.T) (*svc.ServiceContext, *gorm.DB) {
 	t.Helper()
 	db := setupGovernDB(t)
-	// 配置路径不存在 → 使用硬编码默认档（medium: operator/无审批；
-	// high: single_admin/需审批），与 configs/default-policies.yaml 一致。
+	// Missing config path → use the hardcoded default profiles
+	// (medium: operator/no approval; high: single_admin/approval required),
+	// consistent with configs/default-policies.yaml.
 	pm, err := policy.NewManager(db, filepath.Join(t.TempDir(), "no-policy-config.yaml"))
 	require.NoError(t, err)
 	return &svc.ServiceContext{
@@ -77,11 +80,12 @@ func setupGovernSvc(t *testing.T) (*svc.ServiceContext, *gorm.DB) {
 	}, db
 }
 
-// seedGovernAdmin 建 admin+role 绑定（role Category 任填），并把 role 绑定
-// function:invoke 权限——EnforceFunctionPolicy 的 Casbin 分支要求该权限
-// （RequireAnyPermission "function:invoke"），缺它 operator 也会 403。
-// 同时建 test-game 行 + admin_game_scopes 绑定：自动化主体走
-// RequireGameEnvScope（创建者须仍有 game/env 访问），非 admin 角色也通过。
+// seedGovernAdmin creates an admin+role binding (role Category is arbitrary) and
+// grants the role the function:invoke permission — the Casbin branch of
+// EnforceFunctionPolicy requires it (RequireAnyPermission "function:invoke"),
+// so even an operator gets 403 without it. It also seeds a test-game row plus an
+// admin_game_scopes binding: automation subjects go through RequireGameEnvScope
+// (the creator must still have game/env access), so non-admin roles pass too.
 func seedGovernAdmin(t *testing.T, db *gorm.DB, username, roleName string) {
 	t.Helper()
 	perm := &model.Permission{ID: "function:invoke", Name: "调用函数", Resource: "function", Action: "invoke", Category: "govern-test"}
@@ -97,7 +101,7 @@ func seedGovernAdmin(t *testing.T, db *gorm.DB, username, roleName string) {
 	require.NoError(t, db.Create(&model.AdminGameScope{AdminID: admin.ID, GameID: game.ID}).Error)
 }
 
-// humanCtx 模拟鉴权中间件注入 username。
+// humanCtx simulates the auth middleware injecting username.
 func humanCtx(username string) context.Context {
 	return context.WithValue(context.Background(), "username", username)
 }
@@ -111,15 +115,16 @@ func governReq() *Request {
 	}
 }
 
-// R30-01：显式函数 ACL 必须在 Govern 生效。alice(operator) 全局有
-// function:invoke（seedGovernAdmin 注入），但 player.cleanup 的显式权限
-// 规则仅允许 auditor 调用——Govern 此前只跑 EnforceFunctionPolicy（默认
-// medium 政策无角色限制、Casbin function:invoke 通过），从不调用
-// CheckInvokePermission，operator 被放行。修复后 403 拒绝（零派发）。
+// R30-01: explicit function ACLs must take effect in Govern. Alice (operator)
+// has function:invoke globally (seeded by seedGovernAdmin), but the explicit
+// permission rule for player.cleanup only allows auditor — Govern previously ran
+// only EnforceFunctionPolicy (default medium policy has no role restriction and
+// Casbin function:invoke passes) and never called CheckInvokePermission, so the
+// operator was allowed. Now it is denied with 403 (zero dispatch).
 func TestGovern_ExplicitFunctionAclDenied(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
-	// 显式函数权限规则：仅 auditor 可 invoke player.cleanup（operator 被拒）。
+	// Explicit function permission rule: only auditor may invoke player.cleanup (operator denied).
 	require.NoError(t, db.Create(&model.FunctionPermission{
 		FunctionID: "player.cleanup",
 		GameID:     "test-game",
@@ -129,8 +134,9 @@ func TestGovern_ExplicitFunctionAclDenied(t *testing.T) {
 		Roles:      model.JSON([]byte(`["auditor"]`)),
 	}).Error)
 
-	// human 与 automation 都必须被 ACL 拒绝（R30-01：两者此前均被放行且
-	// 无需审批——政策默认 medium 无角色限制）。
+	// Both human and automation must be denied by the ACL (R30-01: both were
+	// previously allowed without approval — the default medium policy has no
+	// role restriction).
 	for _, sub := range []Subject{
 		{Kind: SubjectHuman},
 		{Kind: SubjectAutomation, ActorUsername: "alice"},
@@ -148,8 +154,9 @@ func TestGovern_ExplicitFunctionAclDenied(t *testing.T) {
 	}
 }
 
-// 正向对照：显式 ACL 规则包含 operator → 通过，不被新增检查过度拒绝。
-// operator 同时满足 medium 默认政策 AllowedRoles（=operator）。
+// Positive control: an explicit ACL rule including operator passes — the new
+// check must not over-reject. The operator also satisfies the default medium
+// policy AllowedRoles (=operator).
 func TestGovern_ExplicitFunctionAclAllowed(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
@@ -169,7 +176,7 @@ func TestGovern_ExplicitFunctionAclAllowed(t *testing.T) {
 	assert.False(t, res.ApprovalRequired)
 }
 
-// 禁用拦截：automation 与 human 同链拒绝（409 function_disabled）。
+// Disabled interception: automation is denied through the same chain as human (409 function_disabled).
 func TestGovern_DisabledFunctionDenied(t *testing.T) {
 	for _, sub := range []Subject{
 		{Kind: SubjectHuman},
@@ -193,7 +200,7 @@ func TestGovern_DisabledFunctionDenied(t *testing.T) {
 	}
 }
 
-// 分配闸门：scope 有分配记录时未分配函数 403 function_not_assigned。
+// Assignment gate: with assignments present for the scope, an unassigned function yields 403 function_not_assigned.
 func TestGovern_UnassignedFunctionDenied(t *testing.T) {
 	svcCtx, _ := setupGovernSvc(t)
 	path := filepath.Join(t.TempDir(), "assignments.json")
@@ -208,7 +215,7 @@ func TestGovern_UnassignedFunctionDenied(t *testing.T) {
 	assert.Equal(t, "function_not_assigned", codeErr.ErrorCode())
 }
 
-// 自动化主体缺 actor 直接拒绝（调度行不带创建者属于定义不完整）。
+// Reject automation subjects without an actor (a schedule row with no creator is an incomplete definition).
 func TestGovern_AutomationWithoutActorRejected(t *testing.T) {
 	svcCtx, _ := setupGovernSvc(t)
 	_, err := Govern(context.Background(), svcCtx, governReq(), Subject{Kind: SubjectAutomation})
@@ -216,13 +223,14 @@ func TestGovern_AutomationWithoutActorRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "actor")
 }
 
-// 自动化主体逐次重载当前授权：ctx 只带调度上下文（无 username），
-// Govern 以 ActorUsername 派生治理 ctx 并加载该主体当前 admin/roles。
+// Automation subjects reload their current authorization every time: ctx only
+// carries scheduling context (no username), so Govern derives a governance ctx
+// from ActorUsername and loads that subject's current admin/roles.
 func TestGovern_AutomationActorLoadsCurrentRoles(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
 
-	// ctx.Background() 模拟调度循环：无鉴权中间件，只有调度元数据。
+	// ctx.Background() simulates the scheduling loop: no auth middleware, only scheduling metadata.
 	res, err := Govern(context.Background(), svcCtx, governReq(), Subject{
 		Kind: SubjectAutomation, ActorUsername: "alice",
 	})
@@ -233,12 +241,13 @@ func TestGovern_AutomationActorLoadsCurrentRoles(t *testing.T) {
 	assert.False(t, res.ApprovalRequired)
 }
 
-// 撤权后不继续裸派发：actor 被删除（或从未存在）时每次触发重新加载失败，
-// 拒绝派发而不是沿用创建时的 actor 字符串。
+// Revoked actors cannot keep dispatching: when the actor is deleted (or never
+// existed), each trigger fails to reload and is denied instead of reusing the
+// actor string recorded at creation time.
 func TestGovern_AutomationRevokedActorDenied(t *testing.T) {
 	svcCtx, _ := setupGovernSvc(t)
-	// ghost 无 admin 行：Govern 必须以错误拒绝（fail-closed），绝不返回
-	// ApprovalRequired=false 的通过结果让调用方裸派发。
+	// ghost has no admin row: Govern must fail closed and never return a pass
+	// with ApprovalRequired=false that would let the caller dispatch raw.
 	_, err := Govern(context.Background(), svcCtx, governReq(), Subject{
 		Kind: SubjectAutomation, ActorUsername: "ghost",
 	})
@@ -246,8 +255,9 @@ func TestGovern_AutomationRevokedActorDenied(t *testing.T) {
 	assert.Contains(t, err.Error(), "管理员")
 }
 
-// 政策审批：高危函数（契约 risk=high → 默认 high 政策 RequireApproval）+
-// admin 主体（HasAdminRole 旁路 AllowedRoles）→ 创建审批、不派发。
+// Policy approval: a high-risk function (contract risk=high → default high
+// policy RequireApproval) with an admin subject (HasAdminRole bypasses
+// AllowedRoles) creates an approval and does not dispatch.
 func TestGovern_PolicyApprovalRequired(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "boss", "admin")
@@ -261,14 +271,14 @@ func TestGovern_PolicyApprovalRequired(t *testing.T) {
 	assert.True(t, res.ApprovalRequired)
 	assert.NotEmpty(t, res.ApprovalID)
 	assert.Equal(t, "single_admin", res.ApprovalWorkflow)
-	// 审批记录已落库（创建者即主体）。
+	// The approval record is persisted (the creator is the subject).
 	stored, err := svcCtx.ApprovalsStore.Get(res.ApprovalID)
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, "boss", stored.Actor)
 }
 
-// 输入契约：descriptor 要求 playerId，payload 缺失在派发前 400。
+// Input contract: the descriptor requires playerId; a missing field is rejected with 400 before dispatch.
 func TestGovern_InputContractValidation(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
@@ -294,12 +304,14 @@ func TestGovern_InputContractValidation(t *testing.T) {
 	assert.Contains(t, err.Error(), "playerId")
 }
 
-// 审核发现：Govern 门序错位——ValidateInvokeInput 原先在主体/政策之前调用，
-// 使无权且载荷非法的调用方由 403（权限）变为 400（输入契约）。修复后政策审批
-// 先于输入契约（与 Invoke 既有顺序一致），无权者仍 403，不泄露契约细节。
+// Review finding: Govern's gate order was wrong — ValidateInvokeInput used to
+// run before subject/policy checks, turning a 403 (permission) into 400 (input
+// contract) for unauthorized callers with invalid payloads. Approval policy now
+// runs before the input contract (matching the existing Invoke order), so
+// unauthorized callers still get 403 and contract details are not leaked.
 func TestGovern_PolicyPrecedesInputContract(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
-	// viewer 角色无 function:invoke 权限 → EnforceFunctionPolicy 403。
+	// The viewer role lacks function:invoke → EnforceFunctionPolicy returns 403.
 	seedGovernAdmin(t, db, "bob", "viewer")
 	require.NoError(t, db.Exec("DELETE FROM role_permissions WHERE role_id IN (SELECT id FROM roles WHERE name = ?)", "viewer").Error)
 	require.NoError(t, db.Create(&model.FunctionDescriptor{
@@ -320,12 +332,13 @@ func TestGovern_PolicyPrecedesInputContract(t *testing.T) {
 	require.Error(t, err)
 	var codeErr *errorx.CodeError
 	require.ErrorAs(t, err, &codeErr)
-	// 无权必须 403（权限），而非 400（输入契约）——政策先于契约。
+	// Unauthorized must be 403 (permission), not 400 (input contract) — policy precedes contract.
 	assert.Equal(t, 403, codeErr.Code)
 }
 
-// Human 主体全链通过：角色 operator 满足默认 medium 政策（allowedRoles=
-// [operator]，无审批），返回主体与政策供派发/审计使用。
+// Human subject passes every gate: the operator role satisfies the default
+// medium policy (allowedRoles=[operator], no approval), and the subject and
+// policy are returned for dispatch/audit.
 func TestGovern_HumanPassesAllGates(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
@@ -339,10 +352,10 @@ func TestGovern_HumanPassesAllGates(t *testing.T) {
 	assert.False(t, res.FunctionPolicy.RequireApproval)
 }
 
-// ── ARCH-024：定义期准入 GovernInvocability（调度 Create） ────────────
+// ── ARCH-024: definition-time admission GovernInvocability (schedule Create) ────
 
-// 定义期禁用拦截：Create 对已禁用函数拒绝调度（409 function_disabled），
-// 与触发期同一禁用门。
+// Definition-time disabled check: Create rejects scheduling a disabled function
+// (409 function_disabled), using the same gate as invocation time.
 func TestGovernInvocability_DisabledFunctionDenied(t *testing.T) {
 	svcCtx, _ := setupGovernSvc(t)
 	require.NoError(t, svcCtx.FunctionModel.Create(context.Background(), &model.Function{
@@ -357,8 +370,9 @@ func TestGovernInvocability_DisabledFunctionDenied(t *testing.T) {
 	assert.Equal(t, "function_disabled", codeErr.ErrorCode())
 }
 
-// 定义期分配闸门：scope 有分配记录时未分配函数不可调度（403
-// function_not_assigned），调度入口不能成为白名单旁路。
+// Definition-time assignment gate: with assignments present for the scope, an
+// unassigned function cannot be scheduled (403 function_not_assigned) — the
+// scheduling entry point must not bypass the allowlist.
 func TestGovernInvocability_UnassignedFunctionDenied(t *testing.T) {
 	svcCtx, _ := setupGovernSvc(t)
 	path := filepath.Join(t.TempDir(), "assignments.json")
@@ -373,8 +387,8 @@ func TestGovernInvocability_UnassignedFunctionDenied(t *testing.T) {
 	assert.Equal(t, "function_not_assigned", codeErr.ErrorCode())
 }
 
-// 定义期输入契约：payload 缺 required 参数在 Create 即拒绝（不等到触发期
-// 才发现不可执行）。
+// Definition-time input contract: a payload missing required parameters is
+// rejected at Create (not discovered as non-executable only at invocation time).
 func TestGovernInvocability_InputContractValidation(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	require.NoError(t, db.Create(&model.FunctionDescriptor{
@@ -399,10 +413,11 @@ func TestGovernInvocability_InputContractValidation(t *testing.T) {
 	assert.Contains(t, err.Error(), "playerId")
 }
 
-// 定义期不加载主体/不跑政策/不建审批：无 username 上下文也通过（不需要
-// AdminModel），且审批 Store 保持为空——审批是执行期动作，Create 不制造
-// 审批噪音。高危函数（risk=high 需审批）在定义期同样放行，审批拦截留给
-// 每次触发。
+// Definition time loads no subject, runs no policy, and creates no approval: a
+// context with no username passes (AdminModel is not needed) and the approvals
+// store stays empty — approvals happen at execution time, and Create must not
+// generate approval noise. High-risk functions (risk=high requiring approval)
+// also pass at definition time; approval is enforced per trigger.
 func TestGovernInvocability_NoSubjectNoApproval(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	require.NoError(t, db.Create(&model.FunctionContract{
@@ -410,7 +425,7 @@ func TestGovernInvocability_NoSubjectNoApproval(t *testing.T) {
 		Version: "1.0.0", Enabled: true, Risk: dbenum.RiskHigh,
 	}).Error)
 
-	// context.Background()：无 username，主体加载本会失败——定义期链不触达。
+	// context.Background() has no username, which would fail subject loading — the definition-time chain never reaches it.
 	res, err := GovernInvocability(context.Background(), svcCtx, governReq())
 	require.NoError(t, err)
 	assert.False(t, res.ApprovalRequired)
@@ -420,12 +435,13 @@ func TestGovernInvocability_NoSubjectNoApproval(t *testing.T) {
 	assert.Zero(t, total, "定义期不得创建审批记录")
 }
 
-// ── ARCH-025：策略查询/初始化故障禁止静默放行 ────────────────────────
-// 策略存储故障（GetPolicy SQL 错误）必须 fail-closed 拒绝，绝不返回 nil,nil
-// 绕过审批/审计；且不产生审批记录。
+// ── ARCH-025: policy lookup/init failures must not silently pass ────────────────
+// A policy store failure (GetPolicy SQL error) must fail closed — never return
+// nil, nil to bypass approval/audit — and must not create an approval record.
 
-// 全链验证：function_policies 表被删（模拟存储故障）→ Govern 以错误拒绝，
-// 不派发、不建审批。此前 EnforceFunctionPolicy 在此路径返回 nil,nil 放行。
+// End-to-end check: drop the function_policies table (simulating a store
+// failure) → Govern denies with an error, no dispatch and no approval. Previously
+// EnforceFunctionPolicy returned nil, nil on this path and let the call through.
 func TestGovern_PolicyLookupErrorDenies(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
@@ -440,7 +456,7 @@ func TestGovern_PolicyLookupErrorDenies(t *testing.T) {
 	assert.Zero(t, total, "策略故障不得静默创建审批/放行")
 }
 
-// 单元级：EnforceFunctionPolicy 在 GetPolicy 故障时返回错误而非 nil,nil。
+// Unit level: EnforceFunctionPolicy returns an error rather than nil, nil when GetPolicy fails.
 func TestEnforceFunctionPolicy_GetPolicyErrorDenies(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	require.NoError(t, db.Migrator().DropTable(&model.FunctionPolicy{}))
@@ -451,9 +467,10 @@ func TestEnforceFunctionPolicy_GetPolicyErrorDenies(t *testing.T) {
 	assert.Contains(t, err.Error(), "查询函数策略失败")
 }
 
-// R30-02 全链验证：function_contracts 表被删（模拟契约风险来源故障）→
-// Govern 以错误拒绝、不建审批。此前 resolvePolicyRisk 忽略该读取错误并
-// 回落 medium，high 契约的审批被静默取消——修复后 fail-closed。
+// R30-02 end-to-end check: drop the function_contracts table (simulating a
+// contract-risk source failure) → Govern denies with an error and creates no
+// approval. Previously resolvePolicyRisk ignored the read error and fell back to
+// medium, silently canceling approval for high contracts; now it fails closed.
 func TestGovern_ContractRiskReadErrorDenies(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
@@ -468,11 +485,12 @@ func TestGovern_ContractRiskReadErrorDenies(t *testing.T) {
 	assert.Zero(t, total, "契约风险来源故障不得静默建审批/放行")
 }
 
-// ── ARCH-027：输入契约读取失败的明确拒绝语义 ─────────────────────────
-// 契约查询失败必须与「旧函数确无 schema」区分：查询失败 fail-closed 拒绝
-// （不得作为跳过验证依据），确无 descriptor 才跳过。
+// ── ARCH-027: explicit denial semantics for input contract read failures ───────
+// A contract lookup failure must be distinguished from "old function genuinely
+// has no schema": lookup failures fail closed (never a reason to skip
+// validation); only a genuine absence of a descriptor permits skipping.
 
-// 全链：function_descriptors 表被删（存储故障）→ Govern 拒绝、不建审批。
+// End-to-end: drop the function_descriptors table (store failure) → Govern denies and creates no approval.
 func TestGovern_InputSchemaReadErrorDenies(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	seedGovernAdmin(t, db, "alice", "operator")
@@ -487,7 +505,7 @@ func TestGovern_InputSchemaReadErrorDenies(t *testing.T) {
 	assert.Zero(t, total, "契约读取故障不得静默放行/建审批")
 }
 
-// 单元级：ValidateInvokeInput 在 ListDescriptors 故障时返回错误而非 nil。
+// Unit level: ValidateInvokeInput returns an error rather than nil when ListDescriptors fails.
 func TestValidateInvokeInput_SchemaReadErrorDenies(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	require.NoError(t, db.Migrator().DropTable(&model.FunctionDescriptor{}))
@@ -497,9 +515,10 @@ func TestValidateInvokeInput_SchemaReadErrorDenies(t *testing.T) {
 	assert.Contains(t, err.Error(), "读取函数输入契约失败")
 }
 
-// 版本漂移：多个 descriptor 版本时校验取最新（ListDescriptors 按 version
-// DESC，descs[0]=最新）。v1 无 required、v2 要求 playerId——校验 v2 才会报错，
-// 证明没有回退到旧版本契约。
+// Version drift: with multiple descriptor versions, validation uses the latest
+// (ListDescriptors orders by version DESC, descs[0] is newest). v1 has no
+// required fields while v2 requires playerId — only validation against v2 errors,
+// proving there is no fallback to an older contract.
 func TestValidateInvokeInput_UsesLatestDescriptorVersion(t *testing.T) {
 	svcCtx, db := setupGovernSvc(t)
 	require.NoError(t, db.Create(&model.FunctionDescriptor{
@@ -517,20 +536,21 @@ func TestValidateInvokeInput_UsesLatestDescriptorVersion(t *testing.T) {
 		},
 	}).Error)
 
-	// 按最新契约（v2）校验：缺 playerId 应报错；若误用 v1 则无错。
+	// Validate against the latest contract (v2): missing playerId must error; using v1 by mistake would not.
 	err := ValidateInvokeInput(context.Background(), svcCtx, governReq(), []byte(`{}`))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "playerId")
 }
 
-// ── ARCH-025：OpenAPI 风险来源故障不得静默降档 ─────────────────────────
-// resolvePolicyRisk 对 RegistryStore.GetOpenAPI 的错误分型：未命中
-// （ErrOpenAPINotFound，= 未声明风险）合法回落 medium；clone 序列化失败
-// （来源故障）向上传播 fail-closed，不得把声明 high 当未声明回落 medium。
+// ── ARCH-025: OpenAPI risk source failures must not silently downgrade ──────────
+// resolvePolicyRisk classifies errors from RegistryStore.GetOpenAPI: a miss
+// (ErrOpenAPINotFound, i.e. undeclared risk) legitimately falls back to medium;
+// a clone serialization failure (source failure) propagates and fails closed —
+// a declared high must not be treated as undeclared and downgraded to medium.
 
 func TestResolvePolicyRisk_OpenAPINotFoundFallsBack(t *testing.T) {
 	svcCtx, _ := setupGovernSvc(t)
-	// 未注册 function ID → GetOpenAPI 返回 ErrOpenAPINotFound。
+	// Unregistered function ID → GetOpenAPI returns ErrOpenAPINotFound.
 	risk, err := ResolvePolicyRisk(context.Background(), svcCtx, "never.registered", "g", "prod")
 	require.NoError(t, err, "未命中是合法未声明，不得当故障")
 	assert.Equal(t, policy.RiskMedium, risk)

@@ -18,11 +18,12 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
-// 本地加密存储缺省值（目录/文件权限 0600/0700；口令只能经环境变量注入）。
+// Defaults for the local encrypted store (dir/file permissions 0600/0700; the
+// passphrase can only be injected via an environment variable).
 const (
 	DefaultLocalPath     = "data/vault.json"
 	DefaultPassphraseEnv = "CROUPIER_VAULT_PASSPHRASE"
-	DefaultSessionTTL    = 900 * time.Second // 15 分钟滑动窗口
+	DefaultSessionTTL    = 900 * time.Second // 15-minute sliding window
 	defaultScryptN       = 32768
 	defaultScryptR       = 8
 	defaultScryptP       = 1
@@ -31,10 +32,12 @@ const (
 	checkPlaintext       = "croupier-vault-check"
 )
 
-// LocalProvider 本地加密文件密码箱（缺省实现，todo 4250）：scrypt 主口令
-// 派生密钥 + AES-256-GCM 逐条加密，存储为单文件 JSON（0600）。会话滑动
-// TTL——每次成功读写续期，空闲超时自动锁定（Read/Write 返回 ErrLocked，
-// 调用方重新 Unlock）。写路径全量重写 + tmp+rename 原子落盘。
+// LocalProvider is the local encrypted-file vault (default implementation,
+// todo 4250): scrypt master-passphrase-derived key + AES-256-GCM per-entry
+// encryption, stored as a single JSON file (0600). Sliding session TTL —
+// every successful read/write renews it; idle timeout locks automatically
+// (Read/Write return ErrLocked; the caller must Unlock again). The write path
+// does a full rewrite + tmp+rename atomic persist.
 type LocalProvider struct {
 	path          string
 	passphraseEnv string
@@ -43,13 +46,14 @@ type LocalProvider struct {
 	logger        *slog.Logger
 
 	mu    sync.Mutex
-	key   []byte     // 会话密钥（Lock 清零）
-	until time.Time  // 会话到期时刻（滑动）
-	file  *localFile // 内存态（解锁时载入）
+	key   []byte     // session key (zeroed on Lock)
+	until time.Time  // session expiry instant (sliding)
+	file  *localFile // in-memory state (loaded on unlock)
 }
 
-// localFile 存储文件形态（v1）：KDF 参数 + 校验块 + 条目密文。明文凭据
-// 与口令不出现于任何字段。
+// localFile is the store file shape (v1): KDF params + check block + entry
+// ciphertexts. Plaintext credentials and the passphrase never appear in any
+// field.
 type localFile struct {
 	Version   int                  `json:"version"`
 	KDF       localKDF             `json:"kdf"`
@@ -66,13 +70,13 @@ type localKDF struct {
 	P    int    `json:"p"`
 }
 
-// localBlob 单块密文（nonce + ciphertext，GCM 无独立 tag 字段）。
+// localBlob is a single ciphertext blob (nonce + ciphertext; GCM has no separate tag field).
 type localBlob struct {
 	Nonce []byte `json:"nonce"`
 	Data  []byte `json:"data"`
 }
 
-// NewLocalProvider 构造本地密码箱（不落盘；首次 Unlock 时建/载存储）。
+// NewLocalProvider constructs the local vault (nothing written to disk; the store is created/loaded on first Unlock).
 func NewLocalProvider(opts SourceOptions) (*LocalProvider, error) {
 	path := opts.Path
 	if path == "" {
@@ -105,9 +109,11 @@ func NewLocalProvider(opts SourceOptions) (*LocalProvider, error) {
 
 func (p *LocalProvider) Name() string { return ProviderLocal }
 
-// Unlock 从主口令环境变量取口令：口令缺失 → ErrPassphraseMissing；存储
-// 不存在则初始化（随机盐 + 校验块）；口令经 scrypt 派生后解校验块验证，
-// 失败 → ErrPassphraseMismatch（消息不含口令）。成功=建立滑动 TTL 会话。
+// Unlock takes the passphrase from the master passphrase env var: missing
+// passphrase → ErrPassphraseMissing; a missing store is initialized (random
+// salt + check block); the passphrase is verified by deriving it via scrypt
+// and opening the check block, failure → ErrPassphraseMismatch (the message
+// contains no passphrase). Success = a sliding-TTL session is established.
 func (p *LocalProvider) Unlock(context.Context) error {
 	pass := os.Getenv(p.passphraseEnv)
 	if pass == "" {
@@ -130,7 +136,8 @@ func (p *LocalProvider) Unlock(context.Context) error {
 		return err
 	}
 	if created {
-		// 新存储：用派生密钥封校验块并落盘（后续 Unlock 以解校验块验口令）。
+		// new store: seal the check block with the derived key and persist (later
+		// Unlocks verify the passphrase by opening the check block).
 		nonce := make([]byte, aead.NonceSize())
 		if _, err := rand.Read(nonce); err != nil {
 			clear(key)
@@ -151,7 +158,7 @@ func (p *LocalProvider) Unlock(context.Context) error {
 	return nil
 }
 
-// Locked 报告会话是否锁定（未解锁或滑动 TTL 已过）。
+// Locked reports whether the session is locked (not unlocked or the sliding TTL has passed).
 func (p *LocalProvider) Locked() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -162,7 +169,7 @@ func (p *LocalProvider) locked() bool {
 	return p.key == nil || !p.now().Before(p.until)
 }
 
-// Lock 立即锁定并清零会话密钥。
+// Lock locks immediately and zeroes the session key.
 func (p *LocalProvider) Lock() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -178,7 +185,7 @@ func (p *LocalProvider) lockNow() {
 	p.file = nil
 }
 
-// session 取会话密钥（锁定=ErrLocked）；命中即滑动续期。
+// session returns the session key (locked = ErrLocked); a hit slides the renewal forward.
 func (p *LocalProvider) session() ([]byte, *localFile, error) {
 	if p.locked() {
 		return nil, nil, ErrLocked
@@ -187,7 +194,7 @@ func (p *LocalProvider) session() ([]byte, *localFile, error) {
 	return p.key, p.file, nil
 }
 
-// Read 解密取回凭据明文。
+// Read decrypts and returns the credential plaintext.
 func (p *LocalProvider) Read(_ context.Context, path string) (string, error) {
 	if err := ValidatePath(path); err != nil {
 		return "", err
@@ -213,7 +220,7 @@ func (p *LocalProvider) Read(_ context.Context, path string) (string, error) {
 	return string(plain), nil
 }
 
-// Write 加密写入/覆盖凭据并原子落盘。
+// Write encrypts and writes/overwrites the credential and persists atomically.
 func (p *LocalProvider) Write(_ context.Context, path, value string) error {
 	if err := ValidatePath(path); err != nil {
 		return err
@@ -237,13 +244,13 @@ func (p *LocalProvider) Write(_ context.Context, path, value string) error {
 		Data:  aead.Seal(nil, nonce, []byte(value), []byte(path)),
 	}
 	if err := p.persist(file, aead); err != nil {
-		delete(file.Entries, path) // 落盘失败回滚内存态，保持与存储一致
+		delete(file.Entries, path) // persist failed: roll back in-memory state to stay consistent with the store
 		return err
 	}
 	return nil
 }
 
-// List 列凭据路径与更新时间（不含明文）。
+// List lists credential paths and update times (no plaintext).
 func (p *LocalProvider) List(_ context.Context) ([]EntryMeta, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -259,7 +266,7 @@ func (p *LocalProvider) List(_ context.Context) ([]EntryMeta, error) {
 	return metas, nil
 }
 
-// Delete 删除凭据并原子落盘。
+// Delete deletes the credential and persists atomically.
 func (p *LocalProvider) Delete(_ context.Context, path string) error {
 	if err := ValidatePath(path); err != nil {
 		return err
@@ -280,14 +287,15 @@ func (p *LocalProvider) Delete(_ context.Context, path string) error {
 		return aeadErr
 	}
 	if err := p.persist(file, aead); err != nil {
-		file.Entries[path] = removed // 落盘失败回滚内存态
+		file.Entries[path] = removed // persist failed: roll back in-memory state
 		return err
 	}
 	return nil
 }
 
-// loadOrCreate 载入存储；文件不存在则初始化（随机盐 + 空条目，不落盘——
-// 校验块由 Unlock 派生密钥后封印并首次落盘）。
+// loadOrCreate loads the store; if the file does not exist it initializes
+// (random salt + empty entries, not persisted — the check block is sealed by
+// Unlock with the derived key and persisted for the first time).
 func (p *LocalProvider) loadOrCreate() (*localFile, bool, error) {
 	raw, err := os.ReadFile(p.path)
 	if err == nil {
@@ -315,8 +323,10 @@ func (p *LocalProvider) loadOrCreate() (*localFile, bool, error) {
 	return file, true, nil
 }
 
-// persist 校验块重封 + 全量重写（tmp+rename 原子替换，0600）。校验块以
-// 当前会话密钥重封——换口令重开存储后旧校验块自然失效。
+// persist reseals the check block + full rewrite (tmp+rename atomic replace,
+// 0600). The check block is resealed with the current session key — after
+// reopening the store with a different passphrase the old check block
+// naturally fails.
 func (p *LocalProvider) persist(file *localFile, aead cipher.AEAD) error {
 	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
@@ -352,7 +362,7 @@ func (p *LocalProvider) persist(file *localFile, aead cipher.AEAD) error {
 	return nil
 }
 
-// newAEAD AES-256-GCM（key 必须恰 32 字节，scryptKeyLen 保证）。
+// newAEAD AES-256-GCM (key must be exactly 32 bytes, guaranteed by scryptKeyLen).
 func newAEAD(key []byte) (cipher.AEAD, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -365,7 +375,7 @@ func newAEAD(key []byte) (cipher.AEAD, error) {
 	return aead, nil
 }
 
-// clear 清零密钥字节（best effort；防 swap/残留是尽力而为语义）。
+// clear zeroes key bytes (best effort; swap/residue protection is best-effort semantics).
 func clear(b []byte) {
 	for i := range b {
 		b[i] = 0

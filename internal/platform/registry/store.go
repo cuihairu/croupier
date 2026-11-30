@@ -35,7 +35,8 @@ type FunctionMeta struct {
 	ApprovalPolicyKey string
 	Risk              string
 	Permission        string
-	// DurableIdempotency（GAME-009 D3）：游戏侧确认函数；全空 = 未声明。
+	// DurableIdempotency (GAME-009 D3): game-side confirmation functions;
+	// all empty = undeclared.
 	DurableQuery  string
 	DurableCancel string
 	DurableUndo   string
@@ -48,26 +49,31 @@ type ProviderSession struct {
 	Env         string
 	Addr        string
 	Version     string
-	SDKLanguage string // SDK 语言（go, java, python, cpp, csharp, custom）
-	SDKVersion  string // SDK 版本
-	SDKName     string // SDK 显示名（如 croupier-js-sdk），用户可自定义
-	// Metadata 是 provider 自报的用户实例元数据（serverId 等多 KV，保留键已
-	// 在 agent 侧剥离）。仅观测展示/搜索用，永不参与路由。
+	SDKLanguage string // SDK language (go, java, python, cpp, csharp, custom)
+	SDKVersion  string // SDK version
+	SDKName     string // SDK display name (e.g. croupier-js-sdk), user-defined
+	// Metadata is provider-reported user instance metadata (serverId and
+	// other key/values; reserved keys are stripped on the agent side). Used
+	// only for observability display/search, never for routing.
 	Metadata map[string]string
-	// FirstSeenUnix 是该 provider 在本进程内首次被观测到的时间（#27② 导入
-	// 时间）。零值时展示层回退 LastSeenUnix。内存态：随会话过期/断连消失，
-	// 重启即重置——只保证「本进程窗口内」语义。
+	// FirstSeenUnix is when this provider was first observed in this process
+	// (#27② import time). Zero value falls back to LastSeenUnix in the
+	// display layer. In-memory state: disappears with session expiry/
+	// disconnect and resets on restart — only the "current process window"
+	// semantics are guaranteed.
 	FirstSeenUnix int64
-	// VersionHWM 是本进程内观测到的最高已注册版本（#27② 最新版本，走高
-	// 不回退）。空值时展示层回退 Version。内存态边界同 FirstSeenUnix。
+	// VersionHWM is the highest registered version observed in this process
+	// (#27② latest version; moves up, never rolls back). Empty falls back to
+	// Version in the display layer. In-memory boundary same as FirstSeenUnix.
 	VersionHWM   string
 	LastSeenUnix int64
 	FunctionIDs  []string
 	OpenAPIDoc   json.RawMessage
 }
 
-// ProviderSessionSnapshot 是在线 Provider 的只读快照（含所属 agent/scope），
-// 供 SDK 版本分布等观测 API 消费（F：sdk-stats）。
+// ProviderSessionSnapshot is a read-only snapshot of an online provider
+// session (including the owning agent/scope), consumed by observability APIs
+// such as the SDK version distribution (F: sdk-stats).
 type ProviderSessionSnapshot struct {
 	ProviderID  string            `json:"providerId"`
 	AgentID     string            `json:"agentId"`
@@ -79,15 +85,17 @@ type ProviderSessionSnapshot struct {
 	SDKVersion  string            `json:"sdkVersion"`
 	SDKName     string            `json:"sdkName"`
 	Metadata    map[string]string `json:"metadata,omitempty"`
-	// #27②：导入时间（零值展示层回退 LastSeenUnix）与版本高水位（空回退
-	// Version）。内存态，边界见 ProviderSession 注释。
+	// #27②: import time (zero value falls back to LastSeenUnix in the
+	// display layer) and the version high-water mark (empty falls back to
+	// Version). In-memory state; boundary documented on ProviderSession.
 	FirstSeenUnix int64    `json:"firstSeenUnix"`
 	VersionHWM    string   `json:"versionHwm,omitempty"`
 	LastSeenUnix  int64    `json:"lastSeenUnix"`
 	FunctionIDs   []string `json:"functionIds"`
 }
 
-// ProviderSessionSnapshots 返回全部在线 Provider 会话的快照（深拷贝）。
+// ProviderSessionSnapshots returns snapshots (deep copies) of all online
+// provider sessions.
 func (s *Store) ProviderSessionSnapshots() []ProviderSessionSnapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -141,10 +149,11 @@ type AgentSession struct {
 	Functions map[string]FunctionMeta
 	Providers []ProviderSession
 	ExpireAt  time.Time
-	LastSeen  time.Time // 最后活跃时间
-	// Draining 为 true 时调度器不再给该 agent 路由新请求（agentCanInvoke
-	// 拦截）；由 opsNodeDrain/opsNodeUndrain 经 SetAgentDraining 设置。
-	// UpsertAgent 在会话刷新时原样保留（不因注册/心跳清空）。
+	LastSeen  time.Time // last activity time
+	// When Draining is true the dispatcher stops routing new requests to this
+	// agent (agentCanInvoke blocks); set by opsNodeDrain/opsNodeUndrain via
+	// SetAgentDraining. UpsertAgent keeps it as-is across session refreshes
+	// (not cleared by registration/heartbeat).
 	Draining bool
 }
 
@@ -168,12 +177,14 @@ type Store struct {
 	// DB-less registries; DB-backed stores read/write the table directly).
 	sdkHwmMu sync.Mutex
 	sdkHwm   map[string]string
-	// fnFloorMu guards fnFloor (in-memory 函数级最低函数版本门槛，DB-less
-	// registry 的退化存储；DB-backed 直接读写 function_version_floors 表)。
+	// fnFloorMu guards fnFloor (in-memory function-level minimum version
+	// floor; the degraded storage for the DB-less registry; DB-backed stores
+	// read/write the function_version_floors table directly).
 	fnFloorMu sync.Mutex
 	fnFloor   map[string]string
-	// metaOptionsMu guards metaOptions（实例元数据去重键值聚合的进程内缓存，
-	// #11/#2：每次注册刷新，短 TTL 兜底；详见 store_metadata.go）。
+	// metaOptionsMu guards metaOptions (in-process cache of the deduplicated
+	// key/value aggregation of instance metadata; #11/#2: refreshed on every
+	// registration, short TTL as a fallback; see store_metadata.go).
 	metaOptionsMu sync.Mutex
 	metaOptions   map[string]cachedMetaOptions
 	// Optional database for dual-write persistence
@@ -190,16 +201,21 @@ type Store struct {
 type contractMaterializer interface {
 	RebuildContractFromFunctionMeta(ctx context.Context, gameID, env, source string, meta spec.FunctionContractInput) error
 	RemoveFunctionContract(ctx context.Context, gameID, env, functionID string) (resourceKey string, err error)
-	// MarkContractRemovalPending 注册链函数消失走摘除宽限（不立即真删）：
-	// 宽限期内重注册自动清除，过期由 FinalizeExpiredContractRemovals 真删。
+	// MarkContractRemovalPending routes functions that vanish from the
+	// registration stream into a removal grace period (not deleted right
+	// away): re-registration within the window clears the pending removal,
+	// expiry is truly deleted by FinalizeExpiredContractRemovals.
 	MarkContractRemovalPending(ctx context.Context, gameID, env, functionID string) error
 	FinalizeExpiredContractRemovals(ctx context.Context, grace time.Duration) (int, error)
 	RebuildResourceCapability(ctx context.Context, gameID, env, resourceKey string) error
 	RebuildProposalsForResource(ctx context.Context, gameID, env, resourceKey string) error
 	RebuildProposalForFunction(ctx context.Context, gameID, env, functionID string) error
-	// RegenerateContractTemplates 在注册写入提交后重建 scope 的内置组件
-	// 模板（T2 收口）。模板表经全局连接写，注册事务进行中调用会在文件型
-	// sqlite 下与事务写锁互等待自死锁——只允许在事务/写入成功之后调用。
+	// RegenerateContractTemplates rebuilds the scope's built-in component
+	// templates after the registration write commits (T2 closure). The
+	// template table is written through the global connection; calling this
+	// inside an in-flight registration transaction self-deadlocks on file-
+	// backed sqlite via mutual waiting on the transaction write lock — it
+	// must only be called after the transaction/write succeeds.
 	RegenerateContractTemplates(ctx context.Context, gameID, env string) error
 }
 
@@ -215,36 +231,50 @@ type FunctionRegistrationWarning struct {
 	Count      int
 	FirstSeen  time.Time
 	LastSeen   time.Time
-	Read       bool // F：已读状态（删除/已读 UI）
+	Read       bool // F: read state (delete/mark-read UI)
 }
 
-// 注册提交后衍生数据重建失败的告警 Code（与函数注册告警同一通道/同一
-// 生命周期——内存存储，重启即失；重建成功不自动清除，人工删除兜底）。
+// Warning codes for failed rebuilds of derived data after a registration
+// commit (same channel and lifecycle as function registration warnings —
+// in-memory storage, lost on restart; a successful rebuild does not clear
+// them automatically, manual deletion is the fallback).
 const (
-	// WarningCodeProposalRebuildFailed 注册写入提交后页面提案重建失败。
-	// 提案为衍生数据可由已提交契约全量重算，失败不回滚注册
-	// （POST /pages/proposals/rebuild 是手动兜底）。
+	// WarningCodeProposalRebuildFailed: page proposal rebuild failed after
+	// the registration write committed. Proposals are derived data that can
+	// be fully recomputed from committed contracts; failure does not roll
+	// back the registration (POST /pages/proposals/rebuild is the manual
+	// fallback).
 	WarningCodeProposalRebuildFailed = "proposal_rebuild_failed"
-	// WarningCodeTemplateRegenFailed 注册写入提交后内置组件模板重建失败。
-	// 手动 POST /component-templates/regenerate 是兜底。
+	// WarningCodeTemplateRegenFailed: built-in component template rebuild
+	// failed after the registration write committed. Manual POST
+	// /component-templates/regenerate is the fallback.
 	WarningCodeTemplateRegenFailed = "template_regen_failed"
-	// WarningCodeSDKVersionBehind provider 自报 SDK 版本低于 (game_id, env,
-	// sdk_language) 高水位但在容忍窗内（同 major 且 minor 差 <2）：函数注册
-	// 放行但提示升级。追赶后不自动清除（多语言 provider 共用 agent+code
-	// 维度，无法按语言精确清理），人工删除兜底。
+	// WarningCodeSDKVersionBehind: the provider-reported SDK version is
+	// below the (game_id, env, sdk_language) high-water mark but within the
+	// tolerance window (same major and minor difference <2): registration is
+	// allowed with an upgrade hint. Not cleared automatically after the
+	// version catches up (multi-language providers share the agent+code
+	// dimension, so per-language cleanup is impossible); manual deletion is
+	// the fallback.
 	WarningCodeSDKVersionBehind = "sdk_version_behind"
-	// WarningCodeSDKVersionFloorRejected provider 自报 SDK 版本落后高水位
-	// 超出容忍窗（低 2 个及以上 minor，或 1 个及以上 major）：该 provider
-	// 的函数注册被拒（函数不进会话/不物化契约），连接保持。
+	// WarningCodeSDKVersionFloorRejected: the provider-reported SDK version
+	// lags the high-water mark beyond the tolerance window (2 or more minor
+	// versions, or 1 or more major versions behind): that provider's
+	// functions are rejected from registration (not added to the session,
+	// not materialized as contracts), but the connection stays.
 	WarningCodeSDKVersionFloorRejected = "sdk_version_floor_rejected"
-	// WarningCodeSDKVersionBelowMinimum provider 自报 SDK 版本低于配置的
-	// 最低版本（registry.sdkVersionMinimums）：该 provider 独占声明的
-	// 函数不注册（只产生告警），连接保持。配置门槛是绝对下限，优先于
-	// 滑动高水位判定。
+	// WarningCodeSDKVersionBelowMinimum: the provider-reported SDK version
+	// is below the configured minimum (registry.sdkVersionMinimums):
+	// functions exclusively declared by that provider are not registered
+	// (only a warning is produced), the connection stays. The configured
+	// floor is an absolute lower bound that takes precedence over the
+	// sliding high-water check.
 	WarningCodeSDKVersionBelowMinimum = "sdk_version_below_minimum"
-	// WarningCodeFunctionVersionBelowMinimum 函数描述符自报版本低于函数级
-	// 配置的最低版本（function_version_floors 表，UI 按函数设置）：旧版
-	// 函数声明不随本次注册物化（只产生告警）——防契约回退。
+	// WarningCodeFunctionVersionBelowMinimum: a function descriptor reports
+	// a version below the function-level configured minimum
+	// (function_version_floors table, set per function in the UI): the old
+	// function declaration is not materialized by this registration (only a
+	// warning) — prevents contract regression.
 	WarningCodeFunctionVersionBelowMinimum = "function_version_below_minimum"
 )
 
@@ -411,8 +441,10 @@ func (s *Store) UpsertAgent(a *AgentSession) error {
 				}
 			}
 			reverseDiff := classifyFunctionSnapshot(a.Functions, previousForRestore.Functions)
-			// 补偿只需恢复权威状态（契约+能力）：提案不在注册事务内，
-			// meta 提交失败时提交后重建尚未发生，无需补偿。
+			// Compensation only needs to restore the authoritative state
+			// (contracts + capabilities): proposals are outside the
+			// registration transaction and post-commit rebuilds have not run
+			// yet when the meta commit fails, so no compensation is needed.
 			if _, compensationErr := s.materializeScopedTransaction(scopeCtx, previousForRestore, materialize, reverseDiff); compensationErr != nil {
 				s.markRegistrationOperation(operation.OperationID, "compensation_required", compensationErr)
 				return fmt.Errorf("write agent session to database: %w; registration compensation failed: %w", metaErr, compensationErr)
@@ -437,9 +469,11 @@ func (s *Store) UpsertAgent(a *AgentSession) error {
 	}
 
 	// Always write to memory (primary store)
-	// #11：注册成功后把 provider 元数据投影进 DB（best-effort，失败不回滚
-	// 注册）。previousSession 是本次注册前的内存会话，用于清掉本次消失的
-	// service 行。无 DB 时为空操作（在线会话聚合退化路径仍可用）。
+	// #11: after a successful registration, project provider metadata into
+	// the DB (best-effort; failure does not roll back the registration).
+	// previousSession is the in-memory session from before this registration,
+	// used to clear service rows that vanished this round. No-op without a
+	// DB (the online-session aggregation degraded path still works).
 	s.refreshProviderMetadata(previousSession, a)
 
 	s.mu.Lock()
@@ -472,8 +506,10 @@ func (s *Store) UpsertAgent(a *AgentSession) error {
 	}
 	cur.ExpireAt = a.ExpireAt
 	cur.LastSeen = a.LastSeen
-	// 会话刷新（注册/心跳）不得静默清除 drain：draining 是 ops 侧显式状态，
-	// 只经 SetAgentDraining 清除。注册方不携带该意图，故取并保留。
+	// Session refreshes (registration/heartbeat) must not silently clear
+	// draining: draining is an explicit ops-side state, only cleared via
+	// SetAgentDraining. Registrants do not carry that intent, so OR-merge
+	// and preserve.
 	cur.Draining = cur.Draining || a.Draining
 	return nil
 }

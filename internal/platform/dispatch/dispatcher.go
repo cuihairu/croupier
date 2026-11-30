@@ -68,8 +68,9 @@ type TaskEventQuery interface {
 type TaskRunWriter interface {
 	CreateRun(ctx context.Context, taskID, functionID, agentID, gameID, env, status string, inputPayload []byte) error
 	CreateRunWithMeta(ctx context.Context, taskID, functionID, agentID, gameID, env, status, actor, addr, traceID string, inputPayload []byte) error
-	// MarkRunFailed 把 failover 失败尝试的行标记为 failed：该轮投递未到
-	// agent，不会有事件回流推进状态，不标记会永远停在 dispatching。
+	// MarkRunFailed marks the row of a failed failover attempt as failed: that
+	// delivery never reached the agent, so no events come back to advance the
+	// state; without marking it the row would stay in dispatching forever.
 	MarkRunFailed(ctx context.Context, taskID, errMsg string) error
 }
 
@@ -92,18 +93,22 @@ type Dispatcher struct {
 	// TCP session routing
 	sessionResolver AgentSessionResolver
 
-	// remoteForwarder 把本地无连接的 agent 调用转发到持有其 session 的
-	// 实例（HA 多实例 owner 转发）；单实例为 nil，本地 miss 即报错。
+	// remoteForwarder forwards calls for agents without a local session to the
+	// instance holding their session (HA multi-instance owner forwarding); nil
+	// in single-instance mode, where a local miss is an error.
 	remoteForwarder RemoteForwarder
 
-	// remoteAgentSource 提供归属表视角的远端候选 agent（对端实例持有）。
-	// 候选集扩展用：本地候选为空时同步查询，选中后经 remoteForwarder
-	// 转发执行。单实例为 nil，路由行为与本地 registry 完全一致。
+	// remoteAgentSource supplies remote candidate agents from the ownership
+	// table's perspective (held by peer instances). Used to widen the candidate
+	// set: queried synchronously when local candidates are empty, and the chosen
+	// one is executed through remoteForwarder. nil in single-instance mode,
+	// where routing matches the local registry exactly.
 	remoteAgentSource RemoteAgentSource
 
-	// taskAgentLookup 从共享 task_runs 兜底解析 task → agent。task
-	// routing 是 per-instance 内存 map，取消请求落到非发起实例时内存
-	// miss，由此查共享库（task_runs 行由发起实例 dispatch 时写入）。
+	// taskAgentLookup resolves task → agent from shared task_runs as a fallback.
+	// task routing is a per-instance in-memory map, so a cancel request landing
+	// on a non-originating instance misses in memory; this looks up the shared DB
+	// (the task_runs row is written by the originating instance at dispatch time).
 	taskAgentLookup TaskAgentLookup
 
 	// HA features
@@ -112,9 +117,11 @@ type Dispatcher struct {
 	haEnabled     bool
 }
 
-// RemoteCall 描述一次经转发执行的 agent 调用。MsgID 是 agent 侧消息类型
-// （invoke/start_task/cancel_task），kind 映射由 mesh 层据此翻译——dispatch
-// 层不依赖 cluster 包。返回字节是 agent 响应原样（proto 编码）。
+// RemoteCall describes an agent call executed via forwarding. MsgID is the
+// agent-side message type (invoke/start_task/cancel_task); the mesh layer
+// translates the kind mapping from it — the dispatch layer does not depend on
+// the cluster package. The returned bytes are the agent response verbatim
+// (proto-encoded).
 type RemoteCall struct {
 	MsgID          uint32
 	AgentID        string
@@ -122,7 +129,7 @@ type RemoteCall struct {
 	Payload        []byte
 	Metadata       map[string]string
 	IdempotencyKey string
-	// TaskID 仅 cancel_task 使用（目标任务的 ID）。
+	// TaskID is used only by cancel_task (the target task's ID).
 	TaskID string
 }
 
@@ -133,31 +140,37 @@ type RemoteForwarder interface {
 	Forward(ctx context.Context, call *RemoteCall) ([]byte, error)
 }
 
-// RemoteAgentSource 供应归属表视角的远端候选 agent：归属表 TTL 内活跃、
-// 由对端实例持有（不含本实例自有 agent）的会话快照，scope 匹配已滤。
-// 契约边界：函数注册/enabled 的判断由 dispatcher 统一做（与本地候选
-// 同一 agentCanInvoke），source 只负责「哪些远端 agent 活着」。
-// 实现方（cmd/server ownerAgentSource）读共享归属表 + agent_sessions
-// 快照表；出错时 dispatcher 降级回 noLiveAgent 语义，不放大故障。
+// RemoteAgentSource supplies remote candidate agents from the ownership table's
+// perspective: a snapshot of sessions active within the ownership TTL and held
+// by peer instances (excluding this instance's own agents), already filtered by
+// scope match. Contract boundary: function registration/enabled decisions are
+// made uniformly by the dispatcher (the same agentCanInvoke used for local
+// candidates); the source only answers "which remote agents are alive".
+// Implementations (cmd/server ownerAgentSource) read the shared ownership table
+// plus the agent_sessions snapshot table; on error the dispatcher degrades to
+// noLiveAgent semantics instead of amplifying the failure.
 type RemoteAgentSource interface {
 	RemoteAgentSessions(ctx context.Context, gameID, env string, scoped bool) ([]*reg.AgentSession, error)
 }
 
-// TaskAgentLookup 从共享 task_runs 行解析任务所在 agent（跨实例取消兜底）。
-// task routing（内存 map + 本地 taskStore）都是 per-instance 的；取消请求
-// 落到非发起实例时两者都 miss，唯一可靠来源是共享库的 task_runs 行
-// （发起实例 dispatch 时写入 AgentID）。返回错误或不存在的任务由调用方
-// 报 "task not tracked"。
+// TaskAgentLookup resolves the agent running a task from shared task_runs rows
+// (the fallback for cross-instance cancellation). task routing (in-memory map +
+// local taskStore) is per-instance; when a cancel request lands on a
+// non-originating instance both miss, and the only reliable source is the
+// shared DB's task_runs row (AgentID written by the originating instance at
+// dispatch). On error or an unknown task, callers report "task not tracked".
 type TaskAgentLookup interface {
 	AgentForTask(ctx context.Context, taskID string) (string, error)
 }
 
-// remoteSourceBudget 限制候选集远端查询的同步开销：归属表 + 快照表两次
-// 共享库查询，超预算即放弃（回落 no live agent），避免热路径被 DB 拖垮。
+// remoteSourceBudget bounds the synchronous cost of remote candidate lookup:
+// two shared-DB queries (ownership table + snapshot table). Over budget it gives
+// up (falling back to no live agent) so the hot path is not dragged down by the DB.
 const remoteSourceBudget = time.Second
 
-// errAgentUnreachable 标记「该 agent 当前不可达」（本地无 session 且
-// 转发失败/无路由）——可换下一候选重试的错误类。
+// errAgentUnreachable marks the agent as currently unreachable (no local session
+// and forwarding failed/no route) — the error class that allows trying the next
+// candidate.
 var errAgentUnreachable = errors.New("agent unreachable")
 
 func NewDispatcher(store *reg.Store) *Dispatcher {

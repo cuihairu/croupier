@@ -16,14 +16,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ---- 熔断器状态机：锁内二次校验（recheck）守卫 ----
+// ---- Circuit breaker state machine: in-lock recheck guards ----
 
-// runTransitionUnderContendedLock 复现「读状态与拿到锁之间状态被并发改掉」
-// 的窗口：持锁后起 N 个 goroutine 调用 transition（每个都会先原子读到
-// pin 的状态、随后阻塞在 state.mu 上），settle 后原子改写状态再放锁。
-// 放锁后 goroutine 逐个拿到锁，recheck 读到 flip 后的状态 ≠ pin → 提前
-// return（覆盖 recheck-fail 分支）。flip 的值与守卫体的写入值刻意错开，
-// 断言最终状态 == flip 即可证明守卫体没有执行。
+// runTransitionUnderContendedLock reproduces the window where state changes concurrently
+// between reading it and acquiring the lock: it holds the lock, starts N goroutines that call
+// transition (each first atomically reads the pinned state, then blocks on state.mu), waits for them
+// to settle, atomically overwrites the state, and then unlocks. After unlocking, the goroutines
+// acquire the lock one by one and recheck reads the flipped state ≠ pin → early return (covering
+// the recheck-fail branch). The flip value is deliberately different from the value the guarded body
+// would write, so asserting the final state == flip proves the guarded body never ran.
 func runTransitionUnderContendedLock(t *testing.T, pin, flip CircuitBreakerState, prepare func(s *AgentHealthState), transition func(s *AgentHealthState)) CircuitBreakerState {
 	t.Helper()
 
@@ -42,10 +43,10 @@ func runTransitionUnderContendedLock(t *testing.T, pin, flip CircuitBreakerState
 			transition(state)
 		}()
 	}
-	// settle：等待 goroutine 完成入口的原子读并阻塞在锁上（裕量远大于
-	// goroutine 启动延迟，非精确时序依赖）。
+	// Settle: wait for the goroutines to finish their entry atomic read and block on the lock
+	// (margin far larger than goroutine startup latency, not a precise timing dependency).
 	time.Sleep(50 * time.Millisecond)
-	// 改写动作 happens-before Unlock，recheck 必然读到 flip。
+	// The overwrite happens-before Unlock, so recheck is guaranteed to read flip.
 	state.circuitState.Store(int32(flip))
 	state.mu.Unlock()
 
@@ -53,8 +54,8 @@ func runTransitionUnderContendedLock(t *testing.T, pin, flip CircuitBreakerState
 	return state.CircuitState()
 }
 
-// TestAgentHealthTransitionOnSuccessRecheckGuards 覆盖 transitionOnSuccess
-// 两处锁内 recheck-fail 分支（HalfOpen→Closed 与 Open→HalfOpen）。
+// TestAgentHealthTransitionOnSuccessRecheckGuards covers the two in-lock recheck-fail branches in
+// transitionOnSuccess (HalfOpen→Closed and Open→HalfOpen).
 func TestAgentHealthTransitionOnSuccessRecheckGuards(t *testing.T) {
 	t.Run("half-open stale read returns without closing", func(t *testing.T) {
 		final := runTransitionUnderContendedLock(t,
@@ -62,34 +63,34 @@ func TestAgentHealthTransitionOnSuccessRecheckGuards(t *testing.T) {
 			nil,
 			func(s *AgentHealthState) { s.transitionOnSuccess() },
 		)
-		// 守卫体若执行会把状态写成 Closed；保持 Open 证明走的是 recheck-return。
+		// If the guarded body ran it would write Closed; staying Open proves the recheck-return path.
 		assert.Equal(t, CircuitOpen, final)
 	})
 
 	t.Run("open stale read returns without half-opening", func(t *testing.T) {
 		final := runTransitionUnderContendedLock(t,
 			CircuitOpen, CircuitClosed,
-			// openedAt 置为 1 小时前：time.Since >= CircuitOpenTimeout 成立，
-			// 才会进入加锁路径，recheck 才可达。
+			// openedAt set to an hour ago: time.Since >= CircuitOpenTimeout holds, which is required to
+			// enter the locked path and reach the recheck.
 			func(s *AgentHealthState) { s.circuitOpenedAt.Store(time.Now().Add(-time.Hour).UnixNano()) },
 			func(s *AgentHealthState) { s.transitionOnSuccess() },
 		)
-		// 守卫体若执行会把状态写成 HalfOpen；保持 Closed 证明走的是 recheck-return。
+		// If the guarded body ran it would write HalfOpen; staying Closed proves the recheck-return path.
 		assert.Equal(t, CircuitClosed, final)
 	})
 }
 
-// TestAgentHealthTransitionOnFailureRecheckGuards 覆盖 transitionOnFailure
-// 两处锁内 recheck-fail 分支（Closed→Open 与 HalfOpen→Open）。
+// TestAgentHealthTransitionOnFailureRecheckGuards covers the two in-lock recheck-fail branches in
+// transitionOnFailure (Closed→Open and HalfOpen→Open).
 func TestAgentHealthTransitionOnFailureRecheckGuards(t *testing.T) {
 	t.Run("closed stale read returns without opening", func(t *testing.T) {
 		final := runTransitionUnderContendedLock(t,
 			CircuitClosed, CircuitHalfOpen,
-			// 连续失败数达到阈值：否则根本不会进入加锁路径。
+			// Consecutive failure count reaches the threshold, otherwise the locked path is never entered.
 			func(s *AgentHealthState) { atomic.StoreInt32(&s.consecutiveFailures, s.config.FailureThreshold) },
 			func(s *AgentHealthState) { s.transitionOnFailure() },
 		)
-		// 守卫体若执行会把状态写成 Open；保持 HalfOpen 证明走的是 recheck-return。
+		// If the guarded body ran it would write Open; staying HalfOpen proves the recheck-return path.
 		assert.Equal(t, CircuitHalfOpen, final)
 	})
 
@@ -99,16 +100,16 @@ func TestAgentHealthTransitionOnFailureRecheckGuards(t *testing.T) {
 			nil,
 			func(s *AgentHealthState) { s.transitionOnFailure() },
 		)
-		// 守卫体若执行会把状态写成 Open；保持 Closed 证明走的是 recheck-return。
+		// If the guarded body ran it would write Open; staying Closed proves the recheck-return path.
 		assert.Equal(t, CircuitClosed, final)
 	})
 }
 
-// ---- StartTaskRequest：failover 轮次耗尽 ----
+// ---- StartTaskRequest: failover rounds exhausted ----
 
-// TestDispatcherStartTaskRequestFailoverLoopExhausted：3 个候选、本地无
-// session、转发全部失败 → 3 轮尝试耗尽后走循环尾（返回 lastErr，而非
-// 下一轮 pick 失败的 failover-exhausted 503 包装）。
+// TestDispatcherStartTaskRequestFailoverLoopExhausted: 3 candidates, no local session, and all
+// forwards fail → after 3 rounds of attempts the loop tail is reached (returning lastErr, rather than the
+// failover-exhausted 503 wrapping from the next round's pick failure).
 func TestDispatcherStartTaskRequestFailoverLoopExhausted(t *testing.T) {
 	d := NewDispatcher(nil)
 	registerTestAgent(t, d, "agent-1")
@@ -122,15 +123,15 @@ func TestDispatcherStartTaskRequestFailoverLoopExhausted(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, errAgentUnreachable)
 	assert.Len(t, fwd.calls, 3)
-	// 返回的是最后一轮的原始错误，而不是 failover exhausted 包装。
+	// The raw error from the last round is returned, not the failover exhausted wrapper.
 	assert.NotContains(t, err.Error(), "failover exhausted")
 	assert.Contains(t, err.Error(), "no route")
 }
 
-// ---- ListFunctionAgents：空/nil AgentID 条目跳过 ----
+// ---- ListFunctionAgents: skip empty/nil AgentID entries ----
 
-// TestDispatcherListFunctionAgentsSkipsMalformedEntries：registry 里混入
-// 空 AgentID 与 nil 条目（防御式守卫）时不得 panic、不得产出空 ID。
+// TestDispatcherListFunctionAgentsSkipsMalformedEntries: with empty AgentID and nil entries mixed
+// into the registry (defensive guards), it must not panic and must not produce an empty ID.
 func TestDispatcherListFunctionAgentsSkipsMalformedEntries(t *testing.T) {
 	d := NewDispatcher(nil)
 	registerTestAgent(t, d, "agent-live")
@@ -152,11 +153,11 @@ func TestDispatcherListFunctionAgentsSkipsMalformedEntries(t *testing.T) {
 	assert.Equal(t, "agent-live", ids[0])
 }
 
-// ---- callAgentRoutedCancel：转发失败 ----
+// ---- callAgentRoutedCancel: forward failure ----
 
-// TestDispatcherCancelTaskForwardErrorSurfacesUnreachable：本地无 session、
-// 转发 owner 也失败 → 取消错误带 forward 上下文与 errAgentUnreachable，
-// 且本地 task routing 不被清理（清理只发生在取消成功后）。
+// TestDispatcherCancelTaskForwardErrorSurfacesUnreachable: no local session and forwarding to the
+// owner also fails → the cancel error carries forward context and errAgentUnreachable, and local task
+// routing is not cleared (cleanup only happens after a successful cancel).
 func TestDispatcherCancelTaskForwardErrorSurfacesUnreachable(t *testing.T) {
 	d := NewDispatcher(nil)
 	d.RegisterTask("task-fwd-err", "agent-1")
@@ -175,7 +176,7 @@ func TestDispatcherCancelTaskForwardErrorSurfacesUnreachable(t *testing.T) {
 	assert.Equal(t, "agent-1", agentID)
 }
 
-// ---- StartTaskOnAgent / CancelTaskOnAgent：定向投递路径 ----
+// ---- StartTaskOnAgent / CancelTaskOnAgent: targeted delivery paths ----
 
 func TestDispatcherStartTaskOnAgentValidationAndMarshal(t *testing.T) {
 	t.Run("nil request", func(t *testing.T) {
@@ -217,7 +218,7 @@ func TestDispatcherStartTaskOnAgentHAHealthTracking(t *testing.T) {
 		d := NewDispatcherWithHA(nil, nil, nil, true, StrategyMinID, nil)
 		defer func() { _ = d.Close() }()
 		d.GetHealthTracker().RegisterAgent("agent-direct", "")
-		// 无 session resolver：callAgent 必失败。
+		// No session resolver: callAgent must fail.
 		_, err := d.StartTaskOnAgent(context.Background(), "agent-direct", &sdkv1.InvokeRequest{FunctionId: "test-func"})
 		require.Error(t, err)
 
@@ -274,7 +275,7 @@ func TestDispatcherCancelTaskOnAgentPaths(t *testing.T) {
 
 	t.Run("call error surfaces", func(t *testing.T) {
 		d := NewDispatcher(nil)
-		// 无 session resolver：callAgent 必失败。
+		// No session resolver: callAgent must fail.
 		_, err := d.CancelTaskOnAgent(context.Background(), "agent-1", "task-1")
 		require.Error(t, err)
 	})
@@ -295,8 +296,8 @@ func TestDispatcherCancelTaskOnAgentPaths(t *testing.T) {
 
 // ---- TaskRunWriterAdapter.MarkRunFailed ----
 
-// TestTaskRunWriterAdapterMarkRunFailed：nil 模型短路 + 真库路径把行标记
-// failed（status/error_message/finished_at 三列）。
+// TestTaskRunWriterAdapterMarkRunFailed: nil-model short circuit plus the real-database path mark the
+// row failed (the three columns status/error_message/finished_at).
 func TestTaskRunWriterAdapterMarkRunFailed(t *testing.T) {
 	t.Parallel()
 

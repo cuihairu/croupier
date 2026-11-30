@@ -13,7 +13,7 @@ import (
 type s3Store struct {
 	bk        *blob.Bucket
 	ttl       time.Duration
-	publicURL string // 公共访问 URL 前缀
+	publicURL string // public access URL prefix
 }
 
 func OpenS3(ctx context.Context, c Config) (Store, error) {
@@ -36,15 +36,15 @@ func OpenS3(ctx context.Context, c Config) (Store, error) {
 func (s *s3Store) Put(ctx context.Context, key string, r ReadSeeker, _ int64, contentType string) error {
 	key = sanitizeKey(key)
 
-	// 如果key包含路径，确保所有父目录都被创建（用于在List中正确显示）
+	// if the key contains a path, make sure all parent directories are created (so they show up correctly in List)
 	if strings.Contains(key, "/") {
 		dir := key[:strings.LastIndex(key, "/")]
 		if dir != "" {
-			// 为每个目录级别创建标记对象
+			// create a marker object for each directory level
 			parts := strings.Split(dir, "/")
 			for i := range parts {
 				prefix := strings.Join(parts[:i+1], "/") + "/"
-				// 尝试创建目录标记，忽略错误（可能已存在）
+				// try to create the directory marker, ignoring errors (it may already exist)
 				w, err := s.bk.NewWriter(ctx, prefix, &blob.WriterOptions{})
 				if err == nil {
 					_ = w.Close()
@@ -64,8 +64,9 @@ func (s *s3Store) Put(ctx context.Context, key string, r ReadSeeker, _ int64, co
 	return w.Close()
 }
 
-// Get 返回对象内容读取流（gocloud Reader，含 ContentType/Size 元数据能力）。
-// 对象不存在时返回 gcerrors.NotFound 类错误。
+// Get returns a reader for the object content (gocloud Reader, with
+// ContentType/Size metadata capabilities). Returns a gcerrors.NotFound-class
+// error when the object does not exist.
 func (s *s3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return s.bk.NewReader(ctx, sanitizeKey(key), nil)
 }
@@ -73,12 +74,12 @@ func (s *s3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 func (s *s3Store) SignedURL(ctx context.Context, key string, method string, expiry time.Duration) (string, error) {
 	key = sanitizeKey(key)
 
-	// 如果配置了 PublicURL,返回公共访问 URL (不签名)
+	// if PublicURL is configured, return the public access URL (unsigned)
 	if s.publicURL != "" {
 		return strings.TrimRight(s.publicURL, "/") + "/" + key, nil
 	}
 
-	// 否则返回签名 URL
+	// otherwise return a signed URL
 	if expiry <= 0 {
 		expiry = s.ttl
 	}
@@ -86,20 +87,22 @@ func (s *s3Store) SignedURL(ctx context.Context, key string, method string, expi
 }
 
 func (s *s3Store) Delete(ctx context.Context, key string) error {
-	// sanitizeKey 会剥掉尾斜杠（Clean 语义）：目录键的尾斜杠必须先记录，
-	// 否则前缀递归删除分支永远不可达（历史 bug：Delete("dir/") 实际删 "dir"）。
+	// sanitizeKey strips the trailing slash (Clean semantics): a directory
+	// key's trailing slash must be recorded first, otherwise the recursive
+	// prefix-delete branch is unreachable (historic bug: Delete("dir/")
+	// actually deleted "dir").
 	isDir := strings.HasSuffix(strings.TrimSpace(key), "/")
 	key = sanitizeKey(key)
 
-	// 如果是文件夹（以 / 结尾），需要递归删除所有对象
+	// if it is a folder (ending with /), recursively delete all objects
 	if isDir {
 		prefix := key + "/"
-		// 列出所有以该前缀开头的对象
+		// list all objects starting with the prefix
 		iter := s.bk.List(&blob.ListOptions{
 			Prefix: prefix,
 		})
 
-		// 删除所有对象
+		// delete all objects
 		for {
 			obj, err := iter.Next(ctx)
 			if err == io.EOF {
@@ -109,7 +112,7 @@ func (s *s3Store) Delete(ctx context.Context, key string) error {
 				return err
 			}
 
-			// 跳过文件夹标记本身
+			// skip the folder marker itself
 			if obj.Key == prefix {
 				continue
 			}
@@ -119,11 +122,11 @@ func (s *s3Store) Delete(ctx context.Context, key string) error {
 			}
 		}
 
-		// 删除文件夹标记本身
+		// delete the folder marker itself
 		return s.bk.Delete(ctx, prefix)
 	}
 
-	// 删除单个文件
+	// delete a single file
 	return s.bk.Delete(ctx, key)
 }
 
@@ -133,13 +136,13 @@ func (s *s3Store) List(ctx context.Context, prefix, marker, delimiter string, li
 		Prefixes: make([]string, 0),
 	}
 
-	// 构建 List 选项
+	// build List options
 	opts := &blob.ListOptions{
 		Prefix:    prefix,
 		Delimiter: delimiter,
 	}
 
-	// 使用 gocloud 的 List 方法
+	// use gocloud's List method
 	iter := s.bk.List(opts)
 
 	count := 0
@@ -152,12 +155,12 @@ func (s *s3Store) List(ctx context.Context, prefix, marker, delimiter string, li
 			return ListResult{}, err
 		}
 
-		// 跳过标记之前的对象（用于分页）
+		// skip objects at or before the marker (for pagination)
 		if marker != "" && obj.Key <= marker {
 			continue
 		}
 
-		// 检查是否达到限制
+		// check whether the limit is reached
 		if limit > 0 && count >= limit {
 			result.IsTruncated = true
 			if len(result.Objects) > 0 {
@@ -166,17 +169,17 @@ func (s *s3Store) List(ctx context.Context, prefix, marker, delimiter string, li
 			break
 		}
 
-		// 如果是前缀（目录），添加到前缀列表
+		// if it is a prefix (directory), add it to the prefix list
 		if obj.IsDir {
 			result.Prefixes = append(result.Prefixes, obj.Key)
 		} else {
-			// 添加对象信息
-			// 注意：gocloud blob.ListObject 没有 ETag 字段，我们使用 MD5 或留空
+			// add object info
+			// note: gocloud blob.ListObject has no ETag field; we use MD5 or leave it empty
 			result.Objects = append(result.Objects, ObjectInfo{
 				Key:          obj.Key,
 				Size:         obj.Size,
 				LastModified: obj.ModTime,
-				ETag:         "", // gocloud 不直接提供 ETag
+				ETag:         "", // gocloud does not provide ETag directly
 			})
 			count++
 		}
@@ -190,7 +193,7 @@ func (s *s3Store) CreatePrefix(ctx context.Context, prefix string) error {
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
-	// S3 通过创建一个以 / 结尾的空对象来表示目录
+	// S3 represents a directory by creating an empty object ending with /
 	w, err := s.bk.NewWriter(ctx, prefix, &blob.WriterOptions{})
 	if err != nil {
 		return err
@@ -209,24 +212,24 @@ func (s *s3Store) RenamePrefix(ctx context.Context, oldPrefix, newPrefix string)
 		newPrefix += "/"
 	}
 
-	// 列出所有需要重命名的对象
+	// list all objects that need renaming
 	result, err := s.List(ctx, oldPrefix, "", "", 0)
 	if err != nil {
 		return fmt.Errorf("failed to list objects: %w", err)
 	}
 
-	// 复制所有对象到新前缀
+	// copy all objects to the new prefix
 	for _, obj := range result.Objects {
 		oldKey := obj.Key
 		newKey := strings.Replace(oldKey, oldPrefix, newPrefix, 1)
 
-		// 读取旧对象
+		// read the old object
 		r, err := s.bk.NewReader(ctx, oldKey, nil)
 		if err != nil {
 			return fmt.Errorf("failed to read object %s: %w", oldKey, err)
 		}
 
-		// 写入新对象
+		// write the new object
 		w, err := s.bk.NewWriter(ctx, newKey, &blob.WriterOptions{
 			ContentType: r.ContentType(),
 		})
@@ -246,7 +249,7 @@ func (s *s3Store) RenamePrefix(ctx context.Context, oldPrefix, newPrefix string)
 			return fmt.Errorf("failed to write object %s: %w", newKey, err)
 		}
 
-		// 删除旧对象
+		// delete the old object
 		if err := s.Delete(ctx, oldKey); err != nil {
 			return fmt.Errorf("failed to delete old object %s: %w", oldKey, err)
 		}

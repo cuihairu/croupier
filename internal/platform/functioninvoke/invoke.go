@@ -19,10 +19,12 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-// Invoke 是函数调用的唯一执行链（原 internal/api/function functionInvoke
-// 逐行平移，语义不变）：scope 以 ctx 中间件解析值为准 → 路由语义前置校验 →
-// 禁用拦截 → 分配闸门 → 遥测 → 策略审批/审计 → 输入契约校验 → 派发 →
-// 审计与执行留痕。
+// Invoke is the single execution chain for function invocation (moved
+// line-by-line from internal/api/function functionInvoke, semantics
+// unchanged): scope follows the middleware-resolved value in ctx →
+// routing-semantics pre-validation → disable interception → allocation gate →
+// telemetry → policy approval/audit → input contract validation → dispatch →
+// audit and execution trail.
 func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Response, error) {
 	scope, err := svc.CurrentScope(ctx)
 	if err != nil {
@@ -32,9 +34,10 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 	// ignored so they can never redirect an invocation to another agent scope.
 	req.GameID = scope.GameID
 	req.Env = scope.Env
-	// 路由语义前置校验（400 级）：targeted 缺 targetServiceId / hash 缺
-	// hashKey / broadcast 配 async 属客户端错误，应在 policy 与 dispatch
-	// 之前拦截，而不是静默回落 lb 或静默走 async。
+	// Routing-semantics pre-validation (400-level): targeted without
+	// targetServiceId / hash without hashKey / broadcast combined with async are
+	// client errors and must be intercepted before policy and dispatch rather
+	// than silently falling back to lb or silently going async.
 	if err := ValidateInvokeRoute(req); err != nil {
 		return nil, err
 	}
@@ -48,8 +51,9 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 			attribute.String("game.id", strings.TrimSpace(req.GameID)),
 			attribute.String("game.env", strings.TrimSpace(req.Env)),
 		)
-		// 归流桥：函数调用是分析管道的核心业务事件（T12 断点④——
-		// 此前 bridge 建好但发送端从未接线，事件从未进过 ClickHouse）
+		// Reflow bridge: function invocation is the core business event of the
+		// analytics pipeline (T12 gap #4 — the bridge existed but the sender was
+		// never wired up, so events never reached ClickHouse)
 		svcCtx.Telemetry.BridgeFunctionCall(nextCtx, "function.call",
 			attribute.String("function.id", req.ID),
 			attribute.String("function.mode", strings.TrimSpace(req.Mode)),
@@ -74,8 +78,9 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 		ctx = nextCtx
 	}
 
-	// 执行准入（ARCH-024 统一治理）：禁用/分配/主体/政策审批/输入契约/
-	// 审批判定收敛到 Govern，与 /tasks Start、调度触发共用同一条链。
+	// Execution admission (ARCH-024 unified governance): disable/allocation/
+	// subject/policy approval/input contract/audit verdict converge into
+	// Govern, sharing one chain with /tasks Start and schedule triggers.
 	governed, err := Govern(ctx, svcCtx, req, Subject{Kind: SubjectHuman})
 	if err != nil {
 		spanErr = err
@@ -96,9 +101,12 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 	roleNames := governed.RoleNames
 	functionPolicy := governed.FunctionPolicy
 
-	// D1/D2/D3：durable 幂等能力声明的函数在派发前登记业务操作凭据。登记
-	// 失败 fail-closed（能力/指纹/存储故障不得让副作用裸奔）；重放命中同一
-	// 凭据继续派发（游戏侧去重由接入方按能力声明负责）。
+	// D1/D2/D3: functions declaring the durable idempotency capability register
+	// a business operation credential before dispatch. Registration failure is
+	// fail-closed (capability/fingerprint/storage faults must not leave side
+	// effects unguarded); a replay hitting the same credential continues
+	// dispatch (game-side dedup is the integrator's responsibility per its
+	// capability declaration).
 	var actor string
 	if admin != nil {
 		actor = admin.Username
@@ -109,7 +117,8 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 		return nil, err
 	}
 	if operation != nil {
-		// operationId 在平台生成时回写请求，供 Response/审计同一口径读取。
+		// operationId is written back into the request when generated on the
+		// platform side, so Response/audit read it from the same source.
 		req.OperationID = operation.operationID
 	}
 
@@ -129,8 +138,10 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 	if req.Mode == "async" {
 		metadata["async"] = "true"
 	}
-	// 同步调用预算（毫秒）→ 约定键 timeout_ms：契约声明是上限，调用方
-	// 显式值不得突破契约（声明即契约）；两者皆无则不注入（各层全局默认）。
+	// Synchronous invocation budget (ms) → conventional key timeout_ms: the
+	// contract declaration is the upper bound; an explicit caller value must
+	// not exceed the contract (declaration is the contract); if neither
+	// exists, nothing is injected (each layer keeps its global default).
 	if req.Mode != "async" {
 		if effective := EffectiveTimeoutMs(ctx, svcCtx, req); effective > 0 {
 			metadata["timeoutMs"] = strconv.Itoa(effective)
@@ -151,12 +162,13 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 	if hashKey := strings.TrimSpace(req.HashKey); hashKey != "" {
 		metadata["hashKey"] = hashKey
 	}
-	// D1：operationId 随 metadata 下发到游戏侧，游戏方据此持久去重（D3）。
+	// D1: operationId is delivered to the game side via metadata; the game uses
+	// it for persistent dedup (D3).
 	if operation != nil {
 		metadata["operationId"] = operation.operationID
 	}
 
-	// 记录操作者
+	// Record the operator
 	if admin != nil {
 		metadata["actor"] = admin.Username
 	}
@@ -201,9 +213,11 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 		}
 	}
 
-	// D3/D4：派发返回后按信封/未知收敛凭据，并把凭据面透出到 Response。
-	// 收敛写库失败不改写调用结果语义（副作用由凭据行与 D4 扫描兜底），
-	// 但凭据面按 unknown 透出——绝不谎称终态。
+	// D3/D4: after dispatch returns, finalize the credential as envelope/unknown
+	// and surface the credential view on the Response. A failed finalize write
+	// does not rewrite the invocation result semantics (side effects are backed
+	// by the credential row and the D4 scan), but the credential view is
+	// surfaced as unknown — never claim a terminal state.
 	var errOperationID, errOutcome string
 	if operation != nil {
 		outcome, finalizeErr := finalizeDurableOperation(ctx, operation, result, invokeErr)
@@ -211,7 +225,8 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 			outcome = model.BizOpOutcomeUnknown
 		}
 		if invokeErr != nil {
-			// 错误响应必须随行凭据面：客户端凭 operationId 重放（R3）或查询收敛（D4）。
+			// Error responses must carry the credential view: clients replay via
+			// operationId (R3) or query for convergence (D4).
 			errOperationID, errOutcome = operation.operationID, outcome
 		} else if result != nil {
 			result.OperationID = operation.operationID
@@ -225,8 +240,10 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 		AuditFunctionInvoke(ctx, svcCtx, req.ID, admin, roleNames, functionPolicy, invokeErr, invokeDurationMs)
 	}
 
-	// 执行留痕（R1）：payload 级请求/响应异步落库（与 require_audit 解耦）；
-	// 页面绑定执行的内部 invoke 由 page 源记录承担，此处跳过避免双写
+	// Execution trail (R1): payload-level request/response persisted
+	// asynchronously (decoupled from require_audit); internal invokes bound to
+	// page execution are covered by the page-source record and skipped here to
+	// avoid double writes
 	if svcCtx.ExecutionLogWriter != nil && !executionlog.Skipped(ctx) {
 		invokeDurationMs := time.Since(startedAt).Milliseconds()
 		var actor string
@@ -271,9 +288,11 @@ func Invoke(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) (*Res
 	return result, nil
 }
 
-// ValidateInvokeInput 在 dispatch 前按函数 descriptor 的 inputSchema 校验
-// payload。无 descriptor 或 schema 不可编译时透传；可编译契约则执行完整的
-// JSON Schema 校验，避免 HTTP API 与 logic 入口各自解释同一份契约。
+// ValidateInvokeInput validates the payload against the function descriptor's
+// inputSchema before dispatch. It passes through when there is no descriptor
+// or the schema does not compile; a compilable contract runs full JSON Schema
+// validation so the HTTP API and the logic entry do not interpret the same
+// contract differently.
 func ValidateInvokeInput(ctx context.Context, svcCtx *svc.ServiceContext, req *Request, payload []byte) error {
 	if svcCtx == nil || svcCtx.FunctionModel == nil {
 		return nil
@@ -284,16 +303,18 @@ func ValidateInvokeInput(ctx context.Context, svcCtx *svc.ServiceContext, req *R
 	}
 	descs, err := svcCtx.FunctionModel.ListDescriptors(ctx, functionID)
 	if err != nil {
-		// ARCH-027：契约读取故障不得当作「无 schema」跳过验证。只有旧函数
-		// 确无 descriptor（err==nil 且零行）才跳过；查询失败 fail-closed
-		// 拒绝（存储故障语义上是 500，而非把坏请求放进执行器）。
+		// ARCH-027: a contract read failure must not be treated as "no schema"
+		// and skip validation. Only legacy functions that truly have no descriptor
+		// (err==nil with zero rows) may skip; a query failure is rejected
+		// fail-closed (a storage failure is semantically a 500, not a reason to
+		// feed a bad request to the executor).
 		return fmt.Errorf("读取函数输入契约失败（fail-closed）: %w", err)
 	}
 	if len(descs) == 0 {
-		// 旧函数确无 schema：无契约可验，维持放行。
+		// Legacy function truly has no schema: nothing to validate, keep allowing it.
 		return nil
 	}
-	return functioncontract.ValidateInput(descs[0].Input, payload) // ListDescriptors 按版本倒序，取最新契约
+	return functioncontract.ValidateInput(descs[0].Input, payload) // ListDescriptors is ordered by version descending; take the latest contract
 }
 
 // ValidateInvokeRoute enforces routing semantics before policy and dispatch.
@@ -348,10 +369,13 @@ func IsApprovedContinuation(metadata map[string]string) bool {
 	return strings.EqualFold(strings.TrimSpace(metadata["approvalBypass"]), "approved")
 }
 
-// IsPageSnapshotGoverned 报告调用是否由页面快照治理（页面级门禁已前置执行，
-// 函数级 policy 审批闸须跳过以免二次审批）。两种治理来源：
-//   - "validated"：已发布页面快照（审批续跑回读快照版本校验新鲜度）；
-//   - "draft"：草稿预览执行（页面无快照，审批续跑按契约版本校验新鲜度）。
+// IsPageSnapshotGoverned reports whether the invocation is governed by a page
+// snapshot (page-level gates already ran; the function-level policy approval
+// gate must be skipped to avoid a second approval). Two governance sources:
+//   - "validated": published page snapshot (approval continuation re-reads the
+//     snapshot version to check freshness);
+//   - "draft": draft preview execution (page has no snapshot; approval
+//     continuation checks freshness by contract version).
 func IsPageSnapshotGoverned(metadata map[string]string) bool {
 	if metadata == nil {
 		return false
@@ -360,15 +384,17 @@ func IsPageSnapshotGoverned(metadata map[string]string) bool {
 	return strings.EqualFold(governance, "validated") || strings.EqualFold(governance, "draft")
 }
 
-// EffectiveTimeoutMs 计算同步调用的注入预算：
+// EffectiveTimeoutMs computes the injected budget for a synchronous call:
 //
-//	explicit = req.TimeoutMs（调用方显式声明）
-//	declared = 契约 FunctionContract.TimeoutMs（函数契约声明）
+//	explicit = req.TimeoutMs (explicit caller declaration)
+//	declared = contract FunctionContract.TimeoutMs (function contract declaration)
 //
-// 语义（声明即契约）：显式值不得突破契约上限 → effective = min(explicit,
-// declared)（两者皆有）；只有契约 → declared；只有显式 → explicit；
-// 都无 → 0（不注入，各层沿用全局默认）。契约读取失败按未声明处理
-// （查询问题不应阻断调用——超时预算是优化项不是准入项）。
+// Semantics (declaration is the contract): an explicit value must not exceed
+// the contract upper bound → effective = min(explicit, declared) (both
+// present); contract only → declared; explicit only → explicit; neither → 0
+// (nothing injected; each layer keeps its global default). A contract read
+// failure is treated as undeclared (a query problem must not block the call —
+// the timeout budget is an optimization, not an admission requirement).
 func EffectiveTimeoutMs(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) int {
 	explicit := req.TimeoutMs
 	if explicit < 0 {
@@ -385,8 +411,8 @@ func EffectiveTimeoutMs(ctx context.Context, svcCtx *svc.ServiceContext, req *Re
 	}
 }
 
-// DeclaredTimeoutMs 读取函数契约声明的同步预算（毫秒）；无契约/无声明/
-// 读取失败 → 0。
+// DeclaredTimeoutMs reads the synchronous budget (ms) declared by the
+// function contract; no contract / no declaration / read failure → 0.
 func DeclaredTimeoutMs(ctx context.Context, svcCtx *svc.ServiceContext, req *Request) int {
 	if svcCtx == nil || svcCtx.DB == nil {
 		return 0
@@ -404,7 +430,8 @@ func DeclaredTimeoutMs(ctx context.Context, svcCtx *svc.ServiceContext, req *Req
 	return int(contract.TimeoutMs)
 }
 
-// InvokePayload 取调用载荷：payload 优先、params 次之、空对象兜底。
+// InvokePayload picks the invocation payload: payload first, then params,
+// empty object as the fallback.
 func InvokePayload(req *Request) []byte {
 	if req == nil {
 		return []byte("null")

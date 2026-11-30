@@ -99,11 +99,11 @@ func TestDispatcher_CleanupOldTasksClearsMemoryCache(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_BasicOperations 测试内存存储的基本操作
+// TestMemoryTaskRoutingStore_BasicOperations tests the basic operations of the in-memory store
 func TestMemoryTaskRoutingStore_BasicOperations(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
-	// 测试 Set 和 Get
+	// Test Set and Get
 	err := store.Set("task-1", "agent-1")
 	if err != nil {
 		t.Fatalf("Set() error = %v", err)
@@ -122,7 +122,7 @@ func TestMemoryTaskRoutingStore_BasicOperations(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_GetNotFound 测试获取不存在的任务
+// TestMemoryTaskRoutingStore_GetNotFound tests getting a nonexistent task
 func TestMemoryTaskRoutingStore_GetNotFound(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -132,7 +132,7 @@ func TestMemoryTaskRoutingStore_GetNotFound(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_UpdatePreservesCreatedAt 测试更新保留创建时间
+// TestMemoryTaskRoutingStore_UpdatePreservesCreatedAt tests that updates preserve the creation time
 func TestMemoryTaskRoutingStore_UpdatePreservesCreatedAt(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -156,7 +156,7 @@ func TestMemoryTaskRoutingStore_UpdatePreservesCreatedAt(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_Delete 测试删除任务路由
+// TestMemoryTaskRoutingStore_Delete tests deleting a task routing
 func TestMemoryTaskRoutingStore_Delete(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -177,7 +177,7 @@ func TestMemoryTaskRoutingStore_Delete(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_List 测试列出所有任务路由
+// TestMemoryTaskRoutingStore_List tests listing all task routings
 func TestMemoryTaskRoutingStore_List(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -195,7 +195,7 @@ func TestMemoryTaskRoutingStore_List(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_ListEmpty 测试列出空存储
+// TestMemoryTaskRoutingStore_ListEmpty tests listing an empty store
 func TestMemoryTaskRoutingStore_ListEmpty(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -209,7 +209,7 @@ func TestMemoryTaskRoutingStore_ListEmpty(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_Cleanup 测试清理过期任务
+// TestMemoryTaskRoutingStore_Cleanup tests cleaning up expired tasks
 func TestMemoryTaskRoutingStore_Cleanup(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -223,20 +223,20 @@ func TestMemoryTaskRoutingStore_Cleanup(t *testing.T) {
 		t.Fatalf("Cleanup() error = %v", err)
 	}
 
-	// old-task 应该被清理
+	// old-task should have been cleaned up
 	_, err = store.Get("old-task")
 	if err == nil {
 		t.Error("old-task should be cleaned up")
 	}
 
-	// new-task 应该仍然存在
+	// new-task should still exist
 	_, err = store.Get("new-task")
 	if err != nil {
 		t.Error("new-task should still exist")
 	}
 }
 
-// TestMemoryTaskRoutingStore_CleanupAll 测试清理所有任务
+// TestMemoryTaskRoutingStore_CleanupAll tests cleaning up all tasks
 func TestMemoryTaskRoutingStore_CleanupAll(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -252,7 +252,7 @@ func TestMemoryTaskRoutingStore_CleanupAll(t *testing.T) {
 	}
 }
 
-// TestMemoryTaskRoutingStore_Close 测试关闭存储
+// TestMemoryTaskRoutingStore_Close tests closing the store
 func TestMemoryTaskRoutingStore_Close(t *testing.T) {
 	store := NewMemoryTaskRoutingStore()
 
@@ -261,14 +261,14 @@ func TestMemoryTaskRoutingStore_Close(t *testing.T) {
 		t.Errorf("Close() error = %v", err)
 	}
 
-	// 多次关闭应该是安全的
+	// Closing multiple times should be safe
 	err = store.Close()
 	if err != nil {
 		t.Errorf("Second Close() error = %v", err)
 	}
 }
 
-// TestFileTaskRoutingStore_EmptyDirectory 测试空目录
+// TestFileTaskRoutingStore_EmptyDirectory tests an empty directory
 func TestFileTaskRoutingStore_EmptyDirectory(t *testing.T) {
 	dataDir := t.TempDir()
 
@@ -277,7 +277,7 @@ func TestFileTaskRoutingStore_EmptyDirectory(t *testing.T) {
 		t.Fatalf("NewFileTaskRoutingStore() error = %v", err)
 	}
 
-	// 空目录应该创建空存储
+	// An empty directory should create an empty store
 	list, err := store.List()
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
@@ -288,7 +288,7 @@ func TestFileTaskRoutingStore_EmptyDirectory(t *testing.T) {
 	}
 }
 
-// TestFileTaskRoutingStore_GetNotFound 测试文件存储获取不存在的任务
+// TestFileTaskRoutingStore_GetNotFound tests the file store getting a nonexistent task
 func TestFileTaskRoutingStore_GetNotFound(t *testing.T) {
 	dataDir := t.TempDir()
 
@@ -303,7 +303,7 @@ func TestFileTaskRoutingStore_GetNotFound(t *testing.T) {
 	}
 }
 
-// TestFileTaskRoutingStore_Delete 测试文件存储删除
+// TestFileTaskRoutingStore_Delete tests file store deletion
 func TestFileTaskRoutingStore_Delete(t *testing.T) {
 	dataDir := t.TempDir()
 
@@ -318,18 +318,18 @@ func TestFileTaskRoutingStore_Delete(t *testing.T) {
 		t.Fatalf("Delete() error = %v", err)
 	}
 
-	// 验证文件被删除
+	// Verify the file was deleted
 	filePath := filepath.Join(dataDir, "task_routing.json")
 	if _, err := os.Stat(filePath); err == nil {
-		// 文件可能存在但是空的（空 map）
+		// The file may still exist but be empty (empty map)
 		data, _ := os.ReadFile(filePath)
-		if len(data) > 10 { // 至少有 "{}"
+		if len(data) > 10 { // at least "{}"
 			t.Error("Task routing file should be empty or deleted")
 		}
 	}
 }
 
-// TestFileTaskRoutingStore_CleanupNoOldEntries 测试清理时没有旧条目
+// TestFileTaskRoutingStore_CleanupNoOldEntries tests cleanup when there are no old entries
 func TestFileTaskRoutingStore_CleanupNoOldEntries(t *testing.T) {
 	dataDir := t.TempDir()
 
@@ -340,7 +340,7 @@ func TestFileTaskRoutingStore_CleanupNoOldEntries(t *testing.T) {
 
 	_ = store.Set("task-1", "agent-1")
 
-	// 清理一个非常短的 TTL，应该删除所有条目
+	// Cleanup with a very short TTL should delete all entries
 	time.Sleep(10 * time.Millisecond)
 	err = store.Cleanup(1 * time.Millisecond)
 	if err != nil {
@@ -353,7 +353,7 @@ func TestFileTaskRoutingStore_CleanupNoOldEntries(t *testing.T) {
 	}
 }
 
-// TestFileTaskRoutingStore_Close 测试关闭文件存储
+// TestFileTaskRoutingStore_Close tests closing the file store
 func TestFileTaskRoutingStore_Close(t *testing.T) {
 	dataDir := t.TempDir()
 
@@ -368,7 +368,7 @@ func TestFileTaskRoutingStore_Close(t *testing.T) {
 	}
 }
 
-// TestPickAgentByHash 测试哈希选择代理
+// TestPickAgentByHash tests agent selection by hash
 func TestPickAgentByHash(t *testing.T) {
 	agents := []*reg.AgentSession{
 		{AgentID: "agent-1", Addr: "127.0.0.1:9001"},
@@ -376,7 +376,7 @@ func TestPickAgentByHash(t *testing.T) {
 		{AgentID: "agent-3", Addr: "127.0.0.1:9003"},
 	}
 
-	// 相同的 key 应该选择相同的 agent
+	// The same key should select the same agent
 	agent1 := pickAgentByHash(agents, "user-123")
 	agent2 := pickAgentByHash(agents, "user-123")
 	agent3 := pickAgentByHash(agents, "user-456")
@@ -385,12 +385,12 @@ func TestPickAgentByHash(t *testing.T) {
 		t.Error("Same key should select same agent")
 	}
 
-	// 不同的 key 可能选择不同的 agent
-	// 注意：哈希碰撞是可能的，所以这里不强制要求不同
+	// Different keys may select different agents
+	// Note: hash collisions are possible, so different agents are not enforced here
 	_ = agent3
 }
 
-// TestPickAgentByHash_EmptyCandidates 测试空候选列表
+// TestPickAgentByHash_EmptyCandidates tests an empty candidate list
 func TestPickAgentByHash_EmptyCandidates(t *testing.T) {
 	var agents []*reg.AgentSession
 
@@ -400,7 +400,7 @@ func TestPickAgentByHash_EmptyCandidates(t *testing.T) {
 	}
 }
 
-// TestPickAgentByHash_SingleCandidate 测试单个候选
+// TestPickAgentByHash_SingleCandidate tests a single candidate
 func TestPickAgentByHash_SingleCandidate(t *testing.T) {
 	agents := []*reg.AgentSession{
 		{AgentID: "agent-1", Addr: "127.0.0.1:9001"},
@@ -415,7 +415,7 @@ func TestPickAgentByHash_SingleCandidate(t *testing.T) {
 	}
 }
 
-// TestPickAgentByHash_EmptyKey 测试空 key
+// TestPickAgentByHash_EmptyKey tests an empty key
 func TestPickAgentByHash_EmptyKey(t *testing.T) {
 	agents := []*reg.AgentSession{
 		{AgentID: "agent-1", Addr: "127.0.0.1:9001"},
@@ -426,13 +426,13 @@ func TestPickAgentByHash_EmptyKey(t *testing.T) {
 	if agent == nil {
 		t.Fatal("Should return first agent for empty key")
 	}
-	// 空 key 应该返回第一个
+	// An empty key should return the first agent
 	if agent.AgentID != "agent-1" {
 		t.Errorf("AgentID = %q, want 'agent-1'", agent.AgentID)
 	}
 }
 
-// TestIsTerminalEvent 测试判断事件是否为终止事件
+// TestIsTerminalEvent tests whether an event is a terminal event
 func TestIsTerminalEvent(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -464,7 +464,7 @@ func TestIsTerminalEvent(t *testing.T) {
 	}
 }
 
-// BenchmarkMemoryTaskRoutingStore_Set 性能基准测试
+// BenchmarkMemoryTaskRoutingStore_Set performance benchmark
 func BenchmarkMemoryTaskRoutingStore_Set(b *testing.B) {
 	store := NewMemoryTaskRoutingStore()
 	b.ResetTimer()
@@ -473,7 +473,7 @@ func BenchmarkMemoryTaskRoutingStore_Set(b *testing.B) {
 	}
 }
 
-// BenchmarkMemoryTaskRoutingStore_Get 性能基准测试
+// BenchmarkMemoryTaskRoutingStore_Get performance benchmark
 func BenchmarkMemoryTaskRoutingStore_Get(b *testing.B) {
 	store := NewMemoryTaskRoutingStore()
 	_ = store.Set("task-id", "agent-1")
@@ -483,7 +483,7 @@ func BenchmarkMemoryTaskRoutingStore_Get(b *testing.B) {
 	}
 }
 
-// BenchmarkPickAgentByHash 性能基准测试
+// BenchmarkPickAgentByHash performance benchmark
 func BenchmarkPickAgentByHash(b *testing.B) {
 	agents := make([]*reg.AgentSession, 100)
 	for i := 0; i < 100; i++ {

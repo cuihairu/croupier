@@ -1,13 +1,15 @@
-// Package devopssessions devops 会话中继的 server 侧运营面（AGENT-002）：
-// 面板经 server 代理向 devops agent 下行 open/input/resize/close（复用
-// AgentSessionResolver 的既有会话解析），agent 上行的 DevopsSessionEvent
-// 按 sessionID 扇出给面板消费者（SSE）。有界消费者队列 + 溢出摘除 +
-// 回放环（背压语义见 relay wire 契约：面板跟不上时摘流不断会话）。
+// Package devopssessions implements the server-side operational plane for devops session relay (AGENT-002):
+// the panel proxies open/input/resize/close down to the devops agent through the server (reusing
+// AgentSessionResolver's existing session resolution), and agent-originated DevopsSessionEvent
+// messages are fanned out by sessionID to panel consumers (SSE). Bounded consumer queues, eviction
+// on overflow, and a replay ring apply (for backpressure semantics, see the relay wire contract:
+// when the panel cannot keep up, its stream is dropped but the session is not).
 //
-// 真值边界：授权与「谁」在 REST 层完成（operator 是 server 鉴权后的身份）；
-// 白名单/审计前置/数据面背压在 agent 侧 Hub/Broker（不另立真值）；本包只
-// 持有「server 在代理哪些会话」这一路由态。控制面丢失（agent 断连）=
-// 该 agent 的全部代理会话收束（与 agent 侧 OnConnClosed 对称）。
+// Truth boundary: authorization and "who" are handled in the REST layer (operator is the identity
+// authenticated by the server); allowlisting, audit pre-checks, and data-plane backpressure live in
+// the agent-side Hub/Broker (no separate source of truth); this package holds only the routing state
+// for which sessions the server is proxying. Losing the control plane (agent disconnect) means all
+// proxied sessions of that agent are closed (symmetric with agent-side OnConnClosed).
 package devopssessions
 
 import (
@@ -25,37 +27,38 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// SessionResolver 会话解析（dispatch.AgentSessionResolver 的结构子集；
-// ops 代理调用同源）。
+// SessionResolver resolves sessions (a structural subset of dispatch.AgentSessionResolver;
+// ops proxy calls use the same source).
 type SessionResolver interface {
 	ResolveAgentConn(agentID string) (transport.SessionCaller, bool)
 }
 
-// wireCallTimeout 单次下行会话请求预算（SSH 建链可能慢于 RPC 常规预算，
-// 与控制面 RecvTimeout 30s 对齐留量）。
+// wireCallTimeout is the budget for a single downlink session request (SSH setup may be slower than
+// the usual RPC budget, so leave headroom aligned with the control-plane RecvTimeout of 30s).
 const wireCallTimeout = 15 * time.Second
 
-// replayCap 回放环容量：SSE 重连接收最近 N 条事件（输出分片经 agent 侧
-// CastChunk 截断，单条内存有界；256 条 ≈ 一屏回滚量级）。
+// replayCap is the replay ring capacity: SSE reconnects receive the most recent N events (output
+// chunks are truncated by agent-side CastChunk, so each entry is memory-bounded; 256 ≈ one screenful).
 const replayCap = 256
 
-// consumerCap 单消费者队列深度。满载即摘除该消费者（会话与存档不受影响，
-// 面板可重连拿回放）——路由循环绝不阻塞在慢消费者上。
+// consumerCap is the per-consumer queue depth. A full queue evicts that consumer (sessions and
+// archives are unaffected; the panel can reconnect for replay) — the routing loop never blocks on a
+// slow consumer.
 const consumerCap = 256
 
-// 消费者摘除原因（消费者通道关闭后可读，SSE 据此收尾）。
+// Consumer eviction reasons (readable after the consumer channel is closed; SSE uses them to wrap up).
 const (
-	// EvictOverflow 消费者队列满载（面板跟不上输出速率）。
+	// EvictOverflow: the consumer queue is full (the panel cannot keep up with output).
 	EvictOverflow = "overflow"
-	// EvictEnded 会话收束（主动关 / agent 上报 end / agent 断连兜底）。
+	// EvictEnded: the session closed (explicit close / agent-reported end / agent disconnect fallback).
 	EvictEnded = "session_ended"
 )
 
-// ErrSessionBusy 输入背压哨兵：agent 侧输入队列满载超时（busyReason 的
-// server 侧镜像，REST 映射 429）。
+// ErrSessionBusy is the input-backpressure sentinel: the agent-side input queue timed out while full
+// (server-side mirror of busyReason, mapped to 429 by REST).
 var ErrSessionBusy = fmt.Errorf("session busy")
 
-// Session server 正在代理的一条 devops 会话的路由态（只读快照字段）。
+// Session is the routing state for one devops session currently proxied by the server (read-only snapshot fields).
 type Session struct {
 	SessionID string
 	AgentID   string
@@ -69,15 +72,15 @@ type Session struct {
 	CreatedAt time.Time
 }
 
-// Subscription 面板消费者句柄（SSE 流）。C 关闭即流终止，读 EvictReason
-// 区分收尾语义。
+// Subscription is a panel consumer handle (SSE stream). Closing C terminates the stream; read
+// EvictReason to distinguish how it ended.
 type Subscription struct {
-	// C 事件通道（接收视图；关闭即流终止）。
+	// C is the event channel (receive-only; closing it terminates the stream).
 	C <-chan *opsv1.DevopsSessionEvent
-	// Replay 订阅时刻的回放快照（最近 replayCap 条，旧→新）。
+	// Replay is the replay snapshot at subscription time (most recent replayCap entries, oldest first).
 	Replay []*opsv1.DevopsSessionEvent
 
-	// ch 发送侧句柄（仅本包扇出/收束用）。
+	// ch is the send-side handle (used only by this package for fan-out and teardown).
 	ch         chan *opsv1.DevopsSessionEvent
 	id         uint64
 	session    *trackedSession
@@ -85,7 +88,7 @@ type Subscription struct {
 	evictState string
 }
 
-// EvictReason 返回摘除原因；流仍活着时为空串。
+// EvictReason returns the eviction reason; empty while the stream is still alive.
 func (s *Subscription) EvictReason() string {
 	s.evictMu.Lock()
 	defer s.evictMu.Unlock()
@@ -98,7 +101,7 @@ func (s *Subscription) evict(reason string) {
 	s.evictMu.Unlock()
 }
 
-// trackedSession 一条代理会话的路由态 + 消费者集 + 回放环。
+// trackedSession is the routing state for one proxied session plus its consumer set and replay ring.
 type trackedSession struct {
 	meta Session
 
@@ -109,8 +112,8 @@ type trackedSession struct {
 	ended     bool
 }
 
-// Hub server 侧会话中继运营面。nil 安全：REST 层对 nil hub 如实报
-// 「未装配」。
+// Hub is the server-side session relay operational plane. Nil-safe: the REST layer reports
+// "not wired up" for a nil hub.
 type Hub struct {
 	log *slog.Logger
 
@@ -119,7 +122,7 @@ type Hub struct {
 	subSeq   uint64
 }
 
-// NewHub 装配中继运营面。
+// NewHub creates the relay operational plane.
 func NewHub(log *slog.Logger) *Hub {
 	if log == nil {
 		log = slog.Default()
@@ -127,9 +130,9 @@ func NewHub(log *slog.Logger) *Hub {
 	return &Hub{log: log, sessions: make(map[string]*trackedSession)}
 }
 
-// Open 经 agent 建立会话并登记路由态。会话 ID 由 server 生成（路由真值在
-// server），wire 请求携带 operator（server 鉴权后的身份，agent 审计链落此
-// 字段，不另信客户端自报）。
+// Open establishes a session through the agent and registers routing state. The session ID is
+// generated by the server (routing truth lives on the server); the wire request carries operator (the
+// server-authenticated identity, recorded in the agent audit chain; client-supplied identity is not trusted).
 func (h *Hub) Open(ctx context.Context, resolver SessionResolver, agentID string, req *opsv1.DevopsSessionOpenRequest, operator, gameID, env string) (*Session, error) {
 	if h == nil {
 		return nil, fmt.Errorf("devops session relay not configured")
@@ -176,7 +179,7 @@ func (h *Hub) Open(ctx context.Context, resolver SessionResolver, agentID string
 	return &ts.meta, nil
 }
 
-// List 当前全部代理会话快照（旧→新按创建时间）。
+// List returns a snapshot of all current proxied sessions (oldest to newest by creation time).
 func (h *Hub) List() []*Session {
 	if h == nil {
 		return nil
@@ -188,7 +191,7 @@ func (h *Hub) List() []*Session {
 		out = append(out, &meta)
 	}
 	h.mu.Unlock()
-	// 会话量小（面板并发开会话个位数）；排序保稳定展示。
+	// There are few sessions (single-digit concurrent panel sessions); sorting keeps display stable.
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && out[j].CreatedAt.Before(out[j-1].CreatedAt); j-- {
 			out[j], out[j-1] = out[j-1], out[j]
@@ -197,7 +200,7 @@ func (h *Hub) List() []*Session {
 	return out
 }
 
-// Get 单条代理会话快照。
+// Get returns a snapshot of one proxied session.
 func (h *Hub) Get(sessionID string) (*Session, bool) {
 	if h == nil {
 		return nil, false
@@ -212,7 +215,7 @@ func (h *Hub) Get(sessionID string) (*Session, bool) {
 	return &meta, true
 }
 
-// AttachConsumer 订阅会话事件流（回放快照 + 实时通道）。会话不存在回 false。
+// AttachConsumer subscribes to a session's event stream (replay snapshot + live channel); returns false if the session does not exist.
 func (h *Hub) AttachConsumer(sessionID string) (*Subscription, bool) {
 	if h == nil {
 		return nil, false
@@ -242,7 +245,7 @@ func (h *Hub) AttachConsumer(sessionID string) (*Subscription, bool) {
 	return sub, true
 }
 
-// DetachConsumer 主动退订（SSE 断开清理）。
+// DetachConsumer unsubscribes explicitly (SSE disconnect cleanup).
 func (h *Hub) DetachConsumer(sessionID string, sub *Subscription) {
 	if h == nil || sub == nil {
 		return
@@ -258,7 +261,7 @@ func (h *Hub) DetachConsumer(sessionID string, sub *Subscription) {
 	ts.mu.Unlock()
 }
 
-// Input 下行键盘数据。背压（agent 侧输入队列满载）归一 ErrSessionBusy。
+// Input sends keyboard data downlink. Backpressure (agent-side input queue full) is normalized to ErrSessionBusy.
 func (h *Hub) Input(ctx context.Context, resolver SessionResolver, sessionID string, data []byte) error {
 	resp := &opsv1.DevopsSessionInputResponse{}
 	err := h.callSession(ctx, resolver, sessionID, protocol.MsgDevopsSessionInputRequest,
@@ -275,27 +278,29 @@ func (h *Hub) Input(ctx context.Context, resolver SessionResolver, sessionID str
 	return nil
 }
 
-// Resize 下行窗口调整。
+// Resize sends a window resize downlink.
 func (h *Hub) Resize(ctx context.Context, resolver SessionResolver, sessionID string, cols, rows int32) error {
 	resp := &opsv1.DevopsSessionResizeResponse{}
 	return h.callSession(ctx, resolver, sessionID, protocol.MsgDevopsSessionResizeRequest,
 		&opsv1.DevopsSessionResizeRequest{SessionId: sessionID, Cols: cols, Rows: rows}, resp)
 }
 
-// Close 主动断开：下行 close + 本地路由态收束（消费者收到 end 事件）。
+// Close actively disconnects: downlink close plus local routing teardown (consumers receive an end event).
 func (h *Hub) Close(ctx context.Context, resolver SessionResolver, sessionID, reason string) error {
 	resp := &opsv1.DevopsSessionCloseResponse{}
 	err := h.callSession(ctx, resolver, sessionID, protocol.MsgDevopsSessionCloseRequest,
 		&opsv1.DevopsSessionCloseRequest{SessionId: sessionID, Reason: reason}, resp)
-	// wire 失败（含 agent 已不可达）仍收束本地态：会话真值在 agent 侧，
-	// 控制不可达时代理会话没有续命意义（与控制面丢失=会话面关闭一致）。
+	// Even if the wire call fails (including an unreachable agent), local state is torn down: the session's
+	// source of truth is on the agent, and a proxied session is meaningless once control is unreachable
+	// (consistent with "control plane lost = session plane closed").
 	h.endSession(sessionID, "closed")
 	return err
 }
 
-// RouteEvent agent 上行事件路由（ControlService 派发入口）：按 (agent,
-// sessionID) 命中代理会话，追加回放环 + 非阻塞扇出；end 事件收束会话。
-// 未知会话（清理竞态/重连旧帧）静默丢弃——事件面不是审计真值。
+// RouteEvent routes agent-originated events (ControlService dispatch entry point): matches a proxied
+// session by (agent, sessionID), appends to the replay ring and non-blocking fans out; end events
+// close the session. Unknown sessions (cleanup races / stale frames on reconnect) are silently dropped —
+// the event plane is not an audit source of truth.
 func (h *Hub) RouteEvent(agentID string, ev *opsv1.DevopsSessionEvent) {
 	if h == nil || ev == nil {
 		return
@@ -329,8 +334,8 @@ func (h *Hub) RouteEvent(agentID string, ev *opsv1.DevopsSessionEvent) {
 		select {
 		case sub.ch <- ev:
 		default:
-			// 慢消费者：摘除不断会话（背压语义——面板跟不上时丢的是面板
-			// 流，不是会话数据；agent 侧存档仍是完整真值）。
+			// Slow consumer: evict without ending the session (backpressure semantics — what gets dropped
+			// is the panel's stream, not session data; the agent-side archive remains the full source of truth).
 			h.detachAndClose(ts, sub, EvictOverflow)
 			h.log.Warn("devops session consumer evicted (overflow)",
 				"sessionId", ev.GetSessionId(), "consumer", sub.id)
@@ -344,9 +349,9 @@ func (h *Hub) RouteEvent(agentID string, ev *opsv1.DevopsSessionEvent) {
 	}
 }
 
-// CloseAgentSessions agent 断连兜底收束（TCPListener 断连清理入口）：该
-// agent 的全部代理会话合成 end 事件扇出（与 agent 侧 OnConnClosed 对称，
-// 控制面丢失 = 会话面关闭）。
+// CloseAgentSessions tears down all proxied sessions of a disconnected agent (TCPListener disconnect
+// cleanup entry point): synthesizes an end event and fans it out for every proxied session of that
+// agent (symmetric with agent-side OnConnClosed; control plane lost = session plane closed).
 func (h *Hub) CloseAgentSessions(agentID, reason string) {
 	if h == nil {
 		return
@@ -369,7 +374,7 @@ func (h *Hub) CloseAgentSessions(agentID, reason string) {
 	}
 }
 
-// endSession 会话收束（Close 入口）：合成 end 事件扇出 + 摘表。
+// endSession closes a session (Close entry point): synthesizes an end event, fans it out, and removes the table entry.
 func (h *Hub) endSession(sessionID, outcome string) {
 	h.mu.Lock()
 	ts, ok := h.sessions[sessionID]
@@ -382,8 +387,8 @@ func (h *Hub) endSession(sessionID, outcome string) {
 	}
 }
 
-// endTracked 合成 end 事件：先扇出给消费者（保序——end 前的输出已入队），
-// 再收束全部消费者。
+// endTracked synthesizes an end event: first fan out to consumers (preserving order — output before end is
+// already queued), then close all consumers.
 func (h *Hub) endTracked(ts *trackedSession, outcome, reason string) {
 	ts.mu.Lock()
 	if ts.ended {
@@ -416,7 +421,7 @@ func (h *Hub) endTracked(ts *trackedSession, outcome, reason string) {
 	h.closeAll(ts, EvictEnded)
 }
 
-// closeAll 收束会话的全部消费者（通道关闭，EvictReason=session_ended）。
+// closeAll closes all consumers of a session (channels closed, EvictReason=session_ended).
 func (h *Hub) closeAll(ts *trackedSession, reason string) {
 	ts.mu.Lock()
 	consumers := make([]*Subscription, 0, len(ts.consumers))
@@ -431,7 +436,7 @@ func (h *Hub) closeAll(ts *trackedSession, reason string) {
 	}
 }
 
-// detachAndClose 摘除单个消费者并关闭其通道。
+// detachAndClose evicts one consumer and closes its channel.
 func (h *Hub) detachAndClose(ts *trackedSession, sub *Subscription, reason string) {
 	ts.mu.Lock()
 	if cur, ok := ts.consumers[sub.id]; ok && cur == sub {
@@ -442,8 +447,8 @@ func (h *Hub) detachAndClose(ts *trackedSession, sub *Subscription, reason strin
 	close(sub.ch)
 }
 
-// callSession 命中会话属主的下行请求（input/resize/close）：agentID 从
-// 路由态取，REST 层已按会话属主做过 scope 校验。
+// callSession sends a downlink request (input/resize/close) to the session owner: agentID comes from
+// routing state; REST has already validated scope against the session owner.
 func (h *Hub) callSession(ctx context.Context, resolver SessionResolver, sessionID string, msgID uint32, req, resp proto.Message) error {
 	if h == nil {
 		return fmt.Errorf("devops session relay not configured")
@@ -464,10 +469,10 @@ func (h *Hub) callSession(ctx context.Context, resolver SessionResolver, session
 	return callWire(ctx, caller, msgID, req, resp)
 }
 
-// ErrSessionNotFound 未知会话（REST 映射 404）。
+// ErrSessionNotFound is an unknown session (mapped to 404 by REST).
 var ErrSessionNotFound = fmt.Errorf("session not found")
 
-// callWire 单次下行 wire 调用（超时预算内等响应帧；解帧失败即协议错）。
+// callWire performs a single downlink wire call (waits for a response frame within the timeout budget; frame decoding failure is a protocol error).
 func callWire(ctx context.Context, caller transport.SessionCaller, msgID uint32, req, resp proto.Message) error {
 	ctx, cancel := context.WithTimeout(ctx, wireCallTimeout)
 	defer cancel()
@@ -485,7 +490,7 @@ func callWire(ctx context.Context, caller transport.SessionCaller, msgID uint32,
 	return nil
 }
 
-// newSessionID 服务端生成的会话 ID（dops- + 16 hex 随机）。
+// newSessionID generates a server-side session ID (dops- + 16 random hex chars).
 func newSessionID() (string, error) {
 	buf := make([]byte, 8)
 	if _, err := rand.Read(buf); err != nil {

@@ -13,18 +13,22 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// Provider 自报元数据的 EAV 持久化（OPEN-ISSUES #11）：此前元数据纯内存态
-// （agent agentlocal + server registry 快照，重启即失）。每次注册成功后把
-// 该 agent 的 provider 元数据整体刷新进 game 库 provider_metadata 表
-// （(game_id, env, service_id, meta_key) 唯一，meta_value 覆盖为最近上报
-// 值），并失效同 scope 的下拉选项缓存。
+// EAV persistence of provider self-reported metadata (OPEN-ISSUES #11):
+// previously metadata was purely in-memory (agent agentlocal + server
+// registry snapshot, lost on restart). After each successful registration
+// the agent's provider metadata is fully refreshed into the game DB
+// provider_metadata table ((game_id, env, service_id, meta_key) unique;
+// meta_value overwritten with the most recently reported value), and the
+// same-scope dropdown option cache is invalidated.
 //
-// 表模型在 internal/model（migration/0034），但 registry 不能 import model
-// （agent_session_model 反向依赖本包，writeToDB 同款 import cycle），故此处
-// 用匿名 struct + Table() 直达表——列集与 model.ProviderMetadata 保持一致。
-// 无 DB（内存 registry）退化为在线会话聚合：重启丢失，见文档「已知边界」。
+// The table model lives in internal/model (migration/0034), but registry must
+// not import model (agent_session_model depends on this package in reverse;
+// the same import cycle as writeToDB), so an anonymous struct + Table() reaches
+// the table directly — the column set mirrors model.ProviderMetadata. Without
+// a DB (in-memory registry) this degrades to live session aggregation: lost on
+// restart, see the docs' "Known boundaries".
 
-// providerMetadataRow mirrors model.ProviderMetadata（列集变更需两侧同步）.
+// providerMetadataRow mirrors model.ProviderMetadata (column-set changes must be synced on both sides).
 type providerMetadataRow struct {
 	ID        uint64 `gorm:"primaryKey"`
 	GameID    string `gorm:"size:64;uniqueIndex:idx_provider_meta_eav"`
@@ -37,21 +41,23 @@ type providerMetadataRow struct {
 
 func (providerMetadataRow) TableName() string { return "provider_metadata" }
 
-// ProviderMetaValueOption 是某元数据键下的一个候选值及使用它的实例数.
+// ProviderMetaValueOption is one candidate value under a metadata key and the number of instances using it.
 type ProviderMetaValueOption struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
 }
 
-// ProviderMetaKeyOption 是一个元数据键及其去重值集合（count 降序），
-// 供 sdk-distribution 等页面的过滤下拉直接渲染（#2）.
+// ProviderMetaKeyOption is a metadata key with its deduplicated value set
+// (count descending), rendered directly by filter dropdowns on pages like
+// sdk-distribution (#2).
 type ProviderMetaKeyOption struct {
 	Key    string                    `json:"key"`
 	Values []ProviderMetaValueOption `json:"values"`
 }
 
-// metaOptionsCacheTTL bounds staleness of the aggregated options. 注册成功
-// 即失效，TTL 只是兜底（对齐 resourcecatalog 分类聚合的 30s 先例）。
+// metaOptionsCacheTTL bounds staleness of the aggregated options. Invalidated
+// on every successful registration; the TTL is only a backstop (aligned with
+// the 30s precedent of resourcecatalog category aggregation).
 const metaOptionsCacheTTL = 30 * time.Second
 
 type cachedMetaOptions struct {
@@ -59,9 +65,10 @@ type cachedMetaOptions struct {
 	expireAt time.Time
 }
 
-// providerMetadataDelta 判断本次注册相对上次是否改变了 provider 元数据
-// 集合（新增/删除 provider、键集或任一值变化）。注册在 TCP 重连时高频
-// 发生，无变化的重复注册直接跳过 DB 写。
+// providerMetadataDelta reports whether this registration changed the provider
+// metadata set relative to the previous one (providers added/removed, key-set
+// or any value change). Registration happens frequently on TCP reconnect;
+// unchanged repeated registrations skip the DB write entirely.
 func providerMetadataDelta(prev, cur []ProviderSession) bool {
 	curSet := make(map[string]map[string]string, len(cur))
 	for i := range cur {
@@ -88,15 +95,17 @@ func providerMetadataDelta(prev, cur []ProviderSession) bool {
 	return false
 }
 
-// refreshProviderMetadata 把一次注册的 provider 元数据投影进 DB（best-
-// effort）：upsert 当前行 + 删除该 agent 上次注册过但本次消失的 service 行，
-// 并失效受影响 scope 的选项缓存。失败只告警——元数据是观测数据，不能
-// 让它阻断注册主链。
+// refreshProviderMetadata projects a registration's provider metadata into
+// the DB (best-effort): upsert the current rows + delete rows for services
+// the agent registered last time but that vanished this time, and invalidate
+// the affected scopes' option caches. Failures only warn — metadata is
+// observational data and must not block the main registration chain.
 func (s *Store) refreshProviderMetadata(previousSession, current *AgentSession) {
 	if s.db == nil || current == nil || current.Providers == nil {
 		return
 	}
-	// 每次注册刷新（#11 定案）：无变化的重复注册跳过写放大。
+	// refresh on every registration (#11 decision): unchanged repeated
+	// registrations skip the write amplification.
 	if previousSession != nil && !providerMetadataDelta(previousSession.Providers, current.Providers) {
 		return
 	}
@@ -104,7 +113,8 @@ func (s *Store) refreshProviderMetadata(previousSession, current *AgentSession) 
 	db := dbctx.Resolve(s.rebuildContext(current.GameID, current.Env), s.db)
 	now := time.Now()
 
-	// 该 agent 上次注册、本次消失的 service：清掉其旧行（同 scope）。
+	// services the agent registered last time but vanished now: clear their
+	// old rows (same scope).
 	if previousSession != nil && previousSession.GameID == current.GameID && previousSession.Env == current.Env {
 		gone := staleServiceIDs(previousSession.Providers, current.Providers)
 		if len(gone) > 0 {
@@ -146,11 +156,11 @@ func (s *Store) refreshProviderMetadata(previousSession, current *AgentSession) 
 		}
 	}
 
-	// 每次注册刷新选项缓存（#11 定案）。
+	// refresh the option cache on every registration (#11 decision).
 	s.invalidateMetaOptions(current.GameID, current.Env)
 }
 
-// staleServiceIDs 返回 prev 有而 cur 没有的 provider 标识.
+// staleServiceIDs returns provider identifiers present in prev but missing from cur.
 func staleServiceIDs(prev, cur []ProviderSession) []string {
 	curSet := make(map[string]struct{}, len(cur))
 	for i := range cur {
@@ -171,8 +181,9 @@ func staleServiceIDs(prev, cur []ProviderSession) []string {
 	return gone
 }
 
-// deleteProviderMetadataForServices 清除一组 agent 会话的全部元数据行
-// （agent 会话过期清理路径用；跨多 scope 时逐 scope 删）。DB-less 无操作。
+// deleteProviderMetadataForServices clears all metadata rows of a group of
+// agent sessions (used by the agent-session expiry cleanup path; deleted scope
+// by scope when crossing multiple scopes). No-op without a DB.
 func (s *Store) deleteProviderMetadataForServices(sess *AgentSession) {
 	if s == nil || s.db == nil || sess == nil || len(sess.Providers) == 0 {
 		return
@@ -200,10 +211,13 @@ func (s *Store) invalidateMetaOptions(gameID, env string) {
 	s.metaOptionsMu.Unlock()
 }
 
-// ProviderMetaOptions 返回 (gameID, env) scope 下实例元数据的去重键值
-// 聚合（选项来自实例实际元数据，#2 下拉直接消费）。scope 为空表示全量。
-// DB 模式从 provider_metadata 表聚合（重启不丢）；DB-less 退化为在线会话
-// 内存聚合。带 30s TTL 进程内缓存，注册成功即失效。
+// ProviderMetaOptions returns the deduplicated key-value aggregation of
+// instance metadata under a (gameID, env) scope (options come from actual
+// instance metadata, consumed directly by the #2 dropdown). An empty scope
+// means everything. DB mode aggregates from the provider_metadata table
+// (survives restarts); DB-less degrades to in-memory aggregation over live
+// sessions. Cached in-process with a 30s TTL, invalidated on successful
+// registration.
 func (s *Store) ProviderMetaOptions(gameID, env string) []ProviderMetaKeyOption {
 	if s == nil {
 		return nil
@@ -234,8 +248,8 @@ func (s *Store) ProviderMetaOptions(gameID, env string) []ProviderMetaKeyOption 
 	return items
 }
 
-// aggregateMetaOptionsFromDB 从 EAV 表做 distinct 聚合（键内按实例数降序、
-// 同数按值字典序）。
+// aggregateMetaOptionsFromDB does a distinct aggregation over the EAV table
+// (within a key, descending by instance count; ties by value lexically).
 func (s *Store) aggregateMetaOptionsFromDB(gameID, env string) []ProviderMetaKeyOption {
 	db := dbctx.Resolve(s.rebuildContext(gameID, env), s.db)
 	var rows []struct {
@@ -262,7 +276,7 @@ func (s *Store) aggregateMetaOptionsFromDB(gameID, env string) []ProviderMetaKey
 	return groupMetaOptions(rows2kvp(rows))
 }
 
-// metaKeyValueCount 是聚合查询的行形态（Go 侧按 key 归组前的展平）.
+// metaKeyValueCount is the row shape of the aggregation query (flattened before grouping by key on the Go side).
 type metaKeyValueCount struct {
 	key   string
 	value string
@@ -281,7 +295,7 @@ func rows2kvp(rows []struct {
 	return out
 }
 
-// aggregateMetaOptionsFromMemory 从在线会话快照聚合（DB-less 退化路径）.
+// aggregateMetaOptionsFromMemory aggregates from live session snapshots (DB-less degraded path).
 func (s *Store) aggregateMetaOptionsFromMemory(gameID, env string) []ProviderMetaKeyOption {
 	type svcSet map[string]struct{}
 	byKV := map[string]map[string]svcSet{}
@@ -311,8 +325,10 @@ func (s *Store) aggregateMetaOptionsFromMemory(gameID, env string) []ProviderMet
 	return groupMetaOptions(out)
 }
 
-// groupMetaOptions 把 (key, value, count) 展平行归组成选项列表：键按
-// 字典序，键内值按实例数降序（同数按值字典序）——下拉里最常见值排前。
+// groupMetaOptions groups flattened (key, value, count) rows into the option
+// list: keys lexically, values within a key descending by instance count
+// (ties by value lexically) — the most common values come first in the
+// dropdown.
 func groupMetaOptions(rows []metaKeyValueCount) []ProviderMetaKeyOption {
 	byKey := map[string][]ProviderMetaValueOption{}
 	for _, r := range rows {

@@ -28,9 +28,9 @@ type EmailSender struct {
 	smtpPassword string
 	fromAddress  string
 
-	// 传输细节（OPEN-ISSUES #55）：encryption 取 ""|none|ssl|starttls，
-	// 空串 = 自动（465 隐式 TLS，否则 STARTTLS-if-advertised）；
-	// authType 取 plain|login（默认 plain）；insecureSkipVerify 供自签证书。
+	// Transport details (OPEN-ISSUES #55): encryption takes ""|none|ssl|starttls; the empty string
+	// means auto (implicit TLS on 465, otherwise STARTTLS if advertised); authType takes plain|login
+	// (default plain); insecureSkipVerify is for self-signed certificates.
 	smtpEncryption     string
 	smtpAuthType       string
 	insecureSkipVerify bool
@@ -60,8 +60,8 @@ func NewEmailSender(host string, port int, user, password, from string) *EmailSe
 	}
 }
 
-// WithTransport 设置传输细节（加密方式/认证方式/跳过 TLS 证书校验），
-// 返回自身便于链式构造（OPEN-ISSUES #55）。
+// WithTransport sets transport details (encryption mode / auth mode / TLS certificate verification skip)
+// and returns the receiver for chainable construction (OPEN-ISSUES #55).
 func (e *EmailSender) WithTransport(encryption, authType string, insecureSkipVerify bool) *EmailSender {
 	e.smtpEncryption = encryption
 	e.smtpAuthType = authType
@@ -79,9 +79,9 @@ func (e *EmailSender) Send(ctx context.Context, recipient string, event Notifica
 	if e.smtpHost == "" {
 		return nil
 	}
-	// 使用解析后的规范地址作为收件人：validate 返回的是
-	// mail.ParseAddress 产出的新字符串，原始请求输入不再直接
-	// 进入 SMTP 命令（注入防线 + 污点截断）。
+	// Use the resolved canonical address as the recipient: validate returns a new string produced by
+	// mail.ParseAddress, so the raw request input never reaches SMTP commands directly
+	// (injection defense + taint truncation).
 	canonical, err := validateEmailAddress(recipient)
 	if err != nil {
 		return err
@@ -178,8 +178,8 @@ func (e *EmailSender) defaultSendMail(ctx context.Context, msg *emailMessage) er
 	if err := client.Mail(e.fromAddress); err != nil {
 		return fmt.Errorf("smtp MAIL FROM: %w", err)
 	}
-	// 邮件注入防线：RCPT 前校验收件人不含 CR/LF 等控制字符，
-	// 防止恶意收件人字符串操纵 SMTP 命令序列。
+	// Email injection defense: verify before RCPT that the recipient contains no CR/LF or other control
+	// characters, preventing a malicious recipient string from manipulating the SMTP command sequence.
 	rcpt, err := validateEmailAddress(msg.To)
 	if err != nil {
 		return err
@@ -192,14 +192,18 @@ func (e *EmailSender) defaultSendMail(ctx context.Context, msg *emailMessage) er
 	if err != nil {
 		return fmt.Errorf("smtp DATA: %w", err)
 	}
-	// 抑制理由：该查询的 taint 配置（EmailInjectionCustomizations.qll）只有 source/sink、
-	// 不定义任何 sanitizer，因此收件人经 validateEmailAddress（mail.ParseAddress 拒绝 CR/LF，
-	// 断 SMTP 头注入）、主题/正文经 sanitizeEmailText 与 htmlEscape 的处理都"看不见"。
-	// 实际风险已在上游消除：To 由 ParseAddress 白名单解析，Subject/Body 为 RFC5322 编码后的
-	// 静态渲染（buildEmailMessage 用 \r\n 定界且动态段已净化），攻击者无法注入头部或命令。
-	// 这是 GitHub 扫描器的建模盲区而非代码缺陷（业界同规则普遍采用带理由抑制，如
-	// infiniflow/ragflow 的 smtp.go），故按 CodeQL 指令抑制本行结果。
-	// 注意：codeql 指令必须紧贴被抑制语句的上一行才生效，理由写在指令上方。
+	// Suppression rationale: this query's taint configuration (EmailInjectionCustomizations.qll) defines
+	// only source/sink and no sanitizer, so it cannot see the recipient going through validateEmailAddress
+	// (mail.ParseAddress rejects CR/LF, cutting off SMTP header injection) or Subject/Body going through
+	// sanitizeEmailText and htmlEscape.
+	// The real risk is eliminated upstream: To is parsed through the ParseAddress allowlist, and
+	// Subject/Body are statically rendered after RFC5322 encoding (buildEmailMessage delimits with \r\n and
+	// sanitizes dynamic segments), so an attacker cannot inject headers or commands.
+	// This is a modeling blind spot of the GitHub scanner, not a code defect (the industry commonly
+	// suppresses this rule with a rationale, e.g. infiniflow/ragflow's smtp.go), so this line's result is
+	// suppressed with a CodeQL directive.
+	// Note: the codeql directive must sit immediately above the suppressed statement to take effect;
+	// the rationale goes above the directive.
 	// codeql[go/email-injection]
 	if _, err := writer.Write(buildEmailMessage(msg)); err != nil {
 		return fmt.Errorf("smtp write body: %w", err)
@@ -305,51 +309,53 @@ func buildEmailBody(event NotificationEvent) string {
 }
 
 func htmlEscape(s string) string {
-	// stdlib html.EscapeString 把双引号转成 &#34;，与历史输出 &quot; 等价；
-	// 这里归一回 &quot; 保持邮件 HTML 输出不变，同时保留 stdlib 调用本身
-	// （code scanning 识别 html.EscapeString 为 email-injection sanitizer）。
+	// stdlib html.EscapeString converts double quotes to &#34;, equivalent to the historical &quot; output;
+	// normalize back to &quot; to keep the email HTML output unchanged while keeping the stdlib call itself
+	// (code scanning recognizes html.EscapeString as an email-injection sanitizer).
 	return strings.ReplaceAll(html.EscapeString(s), "&#34;", "&quot;")
 }
 
-// parseEmailAddress 是 net/mail.ParseAddress 的包级接缝：生产恒为真实实现，
-// 测试注入「解析成功但携带控制字符」的返回值以驱动下方纵深防御分支（当前
-// net/mail 实现下该分支不可达，见分支处注释）。
+// parseEmailAddress is a package-level seam over net/mail.ParseAddress: production always uses the real
+// implementation; tests inject a return value that "parses successfully but carries control characters" to
+// drive the defense-in-depth branch below (unreachable under the current net/mail implementation, see the
+// comment at the branch).
 var parseEmailAddress = mail.ParseAddress
 
-// validateEmailAddress 阻止 SMTP 命令注入：返回 mail.ParseAddress 解析
-// 出的规范地址（拒绝 Display Name 形态与控制字符），调用方必须使用该
-// 返回值而非原始输入。
+// validateEmailAddress blocks SMTP command injection: it returns the canonical address parsed by
+// mail.ParseAddress (rejecting Display Name forms and control characters); callers must use this
+// return value instead of the raw input.
 func validateEmailAddress(addr string) (string, error) {
 	if addr == "" {
 		return "", fmt.Errorf("email recipient is required")
 	}
-	// net/mail.ParseAddress 拒绝含 CR/LF 等控制字符的地址，阻断 SMTP
-	// 命令注入；其解析输出是独立的规范字符串。
+	// net/mail.ParseAddress rejects addresses containing CR/LF and other control characters, blocking
+	// SMTP command injection; its parse output is an independent canonical string.
 	parsed, err := parseEmailAddress(addr)
 	if err != nil {
 		return "", fmt.Errorf("invalid email recipient: %w", err)
 	}
-	// 只接受裸地址，不允许 "Display Name <addr>" 形态——
-	// 显示名可能含注入载荷（如 Name <real@x>\r\nRCPT TO:<evil>）。
+	// Accept only bare addresses; "Display Name <addr>" forms are not allowed —
+	// a display name may carry an injection payload (e.g. Name <real@x>\r\nRCPT TO:<evil>).
 	if parsed.Address != addr {
 		return "", fmt.Errorf("invalid email recipient: display name not allowed")
 	}
-	// 纵深防御冗余防线：在当前 net/mail 实现下 ParseAddress 拒绝 CR/LF
-	// （上一分支返回 err），quoted-local-part 形态（"a b"@x.com 等）的输出
-	// 会剥掉引号导致 parsed.Address != addr 被上方分支拦截，裸地址无法携带
-	// 空格/tab/;/,——生产路径恒不可达，仅当 parseEmailAddress 接缝被注入
-	// 「解析成功但保留控制字符」的返回值时可驱动。保留原因：安全防线不应
-	// 依赖单一解析器行为，若未来 Go 的 mail 包输出形态变化（如保留引号），
-	// 此处仍是最后兜底，删除会把安全性押在标准库实现细节上。
+	// Defense-in-depth redundant check: under the current net/mail implementation ParseAddress rejects
+	// CR/LF (the branch above returns err), quoted-local-part forms ("a b"@x.com etc.) have their quotes
+	// stripped in the output so parsed.Address != addr is caught by the branch above, and bare addresses
+	// cannot carry spaces/tabs/;/, — the production path can never reach here; it is only drivable when the
+	// parseEmailAddress seam is injected with a return value that "parses successfully but keeps control
+	// characters". Kept because a security check should not depend on a single parser's behavior: if Go's
+	// mail package output ever changes (e.g. quotes preserved), this remains the last line of defense;
+	// deleting it would stake security on stdlib implementation details.
 	if strings.ContainsAny(addr, "\r\n \t;,") {
 		return "", fmt.Errorf("invalid email recipient: control characters rejected")
 	}
 	return parsed.Address, nil
 }
 
-// loginAuth 实现 AUTH LOGIN 机制（net/smtp 仅内置 PLAIN/CRAM-MD5；部分
-// 服务商——如强制 AUTH LOGIN 的 Exchange/旧版邮服——不支持 PLAIN）。
-// 协议时序：服务器依次下发 "Username:"/"Password:" 提示，客户端回明文。
+// loginAuth implements the AUTH LOGIN mechanism (net/smtp only ships PLAIN/CRAM-MD5; some providers —
+// such as Exchange or legacy mail servers that mandate AUTH LOGIN — do not support PLAIN).
+// Protocol sequence: the server sends "Username:"/"Password:" prompts in turn and the client replies in plaintext.
 type loginAuth struct {
 	username string
 	password string

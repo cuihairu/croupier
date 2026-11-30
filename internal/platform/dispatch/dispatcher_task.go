@@ -41,14 +41,17 @@ func (d *Dispatcher) StartTaskRequest(ctx context.Context, req *sdkv1.InvokeRequ
 	)
 	defer span.End()
 
-	// 原始 metadata：每轮重试克隆重注入（与 InvokeRequest 同款），避免
-	// 上一轮的 agentId/taskId/trace 泄漏到下一候选（转发链路按原始面重建）。
+	// Original metadata: cloned and re-injected on every retry (same as
+	// InvokeRequest) so the previous attempt's agentId/taskId/trace does not
+	// leak into the next candidate (the forwarding path is rebuilt from the
+	// original surface).
 	origMeta := map[string]string{}
 	for k, v := range req.GetMetadata() {
 		origMeta[k] = v
 	}
-	// targeted/hash 路由语义上指定了唯一目标，失败换候选会破坏粘性——
-	// 只有默认 lb 路径才有 failover。键名与 API 层写方一致。
+	// targeted/hash routing semantically pins a single target; switching
+	// candidates on failure would break stickiness — failover exists only on
+	// the default lb path. Key names match the API-layer writer.
 	routePinned := strings.TrimSpace(origMeta["targetServiceId"]) != "" ||
 		strings.TrimSpace(origMeta["hashKey"]) != ""
 
@@ -66,9 +69,10 @@ func (d *Dispatcher) StartTaskRequest(ctx context.Context, req *sdkv1.InvokeRequ
 		agent, err := d.pickAgentWithRouting(ctx, req.GetFunctionId(), origMeta, tried)
 		if err != nil {
 			if lastErr != nil {
-				// failover 耗尽 = 无可用 agent 的可重试状态 → 503
-				// （与 InvokeRequest 语义一致）；cause 链保留
-				// errAgentUnreachable 可换候选语义。
+				// Exhausted failover = the retryable "no available agent"
+				// state → 503 (consistent with InvokeRequest semantics); the
+				// cause chain keeps the errAgentUnreachable
+				// "candidate may be swapped" semantics.
 				return nil, apperrors.Newf(apperrors.ErrCodeServiceUnavailable, "start_task",
 					fmt.Errorf("%w: failover exhausted", lastErr),
 					"failover exhausted: %v (last error: %v)", err, lastErr)
@@ -107,9 +111,11 @@ func (d *Dispatcher) StartTaskRequest(ctx context.Context, req *sdkv1.InvokeRequ
 			span.SetStatus(codes.Error, err.Error())
 			return nil, err
 		}
-		// 该 agent 不可达（本地无连接且转发失败/无归属）→ 换下一候选。
-		// 失败尝试的 task_runs 行标 failed：投递未到 agent，不会有事件
-		// 回流推进状态（best-effort，标记失败不放大故障）。
+		// This agent is unreachable (no local connection and forwarding
+		// failed / no owner) → try the next candidate. A failed attempt's
+		// task_runs row is marked failed: the task never reached the agent so
+		// no event stream will advance its state (best-effort; marking
+		// failed does not amplify the fault).
 		if writer != nil && taskID != "" {
 			_ = writer.MarkRunFailed(ctx, taskID, err.Error())
 		}
@@ -124,9 +130,10 @@ func (d *Dispatcher) StartTaskRequest(ctx context.Context, req *sdkv1.InvokeRequ
 // attempt (empty when the run row could not be created), so the caller can
 // mark the failed attempt's row.
 func (d *Dispatcher) startTaskOnPickedAgent(ctx context.Context, span trace.Span, agent *reg.AgentSession, req *sdkv1.InvokeRequest, origMeta map[string]string, writer TaskRunWriter) (*sdkv1.StartTaskResponse, string, error) {
-	// 原地重置再注入：保持 req.Metadata 的 map 身份不变——调用方
-	// （console/审计）在调用后仍读同一 map 拿 agent_id/task_id，换新实例
-	// 会让它们读到空值。
+	// Reset in place and re-inject: keep the map identity of req.Metadata
+	// unchanged — callers (console/audit) still read the same map after the
+	// call to get agent_id/task_id; replacing it with a new instance would
+	// leave them reading empty values.
 	if req.Metadata == nil {
 		req.Metadata = map[string]string{}
 	}
@@ -142,8 +149,9 @@ func (d *Dispatcher) startTaskOnPickedAgent(ctx context.Context, span trace.Span
 
 	// Generate a server-side task ID so events flowing back from the agent
 	// can be matched to a task_runs row. This closes the feedback loop.
-	// 每轮尝试独立 ID：失败轮的行由调用方标 failed，成功轮的 ID 随帧
-	// 到 owner 沿用（caller/owner 共用同一 ID，事件才能匹配）。
+	// Each attempt gets its own ID: the caller marks a failed attempt's row
+	// failed, and a successful attempt's ID travels in the frame to the owner
+	// and is reused there (caller/owner share the same ID so events match).
 	taskID := ""
 	if writer != nil {
 		taskID = generateTaskID()
@@ -154,10 +162,13 @@ func (d *Dispatcher) startTaskOnPickedAgent(ctx context.Context, span trace.Span
 		actor := origMeta["actor"]
 		addr := agent.Addr
 		traceID := telemetry.TraceIDFromMetadata(origMeta)
-		// ARCH-026：task_runs 主记录必须持久化成功才可派发。写失败返回可
-		// 定位错误并不得发送 StartTask——否则 agent 侧执行照跑而账本缺失，
-		// 事件回流找不到主记录、任务无法取消（不可追踪的孤儿）。DB 故障与
-		// agent 无关，错误非 errAgentUnreachable，调用方不会 failover 重试。
+		// ARCH-026: the task_runs master record must persist successfully
+		// before dispatch. On write failure, return a locatable error and do
+		// NOT send StartTask — otherwise the agent side executes while the
+		// ledger entry is missing, the event stream cannot find the master
+		// record, and the task cannot be cancelled (an untraceable orphan).
+		// A DB failure is unrelated to the agent; the error is not
+		// errAgentUnreachable, so the caller will not failover-retry.
 		if err := writer.CreateRunWithMeta(ctx, taskID, req.GetFunctionId(), agent.AgentID, gameID, env, "dispatching", actor, addr, traceID, req.GetPayload()); err != nil {
 			err = fmt.Errorf("persist task_runs row for task %s before dispatch: %w", taskID, err)
 			span.RecordError(err)
@@ -362,10 +373,12 @@ func (d *Dispatcher) TaskAgentID(taskID string) (string, bool) {
 	return agentID, ok
 }
 
-// callAgentRoutedCancel 对 CancelTask 叠加 HA 转发：目标 agent 的 session
-// 在对端实例时经 remoteForwarder 转发（kind=cancel_task，TaskID 随帧）。
-// owner 侧只投递取消给 agent；路由清理（unregisterTask）留在 caller——
-// task routing 是 caller 实例的内存态。
+// callAgentRoutedCancel layers HA forwarding onto CancelTask: when the
+// target agent's session lives on a peer instance, the cancel is forwarded
+// via remoteForwarder (kind=cancel_task, TaskID travels in the frame). The
+// owner side only delivers the cancellation to the agent; routing cleanup
+// (unregisterTask) stays with the caller — task routing is the caller
+// instance's in-memory state.
 func (d *Dispatcher) callAgentRoutedCancel(ctx context.Context, agentID, taskID string, reqBytes []byte) ([]byte, error) {
 	respBytes, err := d.callAgent(ctx, agentID, protocol.MsgCancelTaskRequest, reqBytes)
 	if err == nil || !errors.Is(err, errAgentUnreachable) {
@@ -388,11 +401,14 @@ func (d *Dispatcher) callAgentRoutedCancel(ctx context.Context, agentID, taskID 
 	return respBytes, nil
 }
 
-// StartTaskOnAgent 定向把异步任务投递给指定 Agent（集群转发 owner 路径
-// 使用）。与 StartTaskRequest 的差异：跳过 agent 选择，也**不**写
-// task_runs、**不** registerTask——run 行与服务端 task ID 都由 caller 在
-// dispatch 前创建（ID 在 metadata.taskId 里随帧带到，owner 原样透传给
-// agent），owner 只负责本地投递。返回原始响应字节（转发协议原样回传）。
+// StartTaskOnAgent delivers an async task to a specific agent directly
+// (used by the cluster forwarding owner path). Unlike StartTaskRequest: it
+// skips agent selection and does **not** write task_runs or **not**
+// registerTask — the run row and the server-side task ID are both created by
+// the caller before dispatch (the ID arrives in metadata.taskId and the
+// owner relays it verbatim to the agent); the owner only performs local
+// delivery. Returns the raw response bytes (relayed verbatim by the
+// forwarding protocol).
 func (d *Dispatcher) StartTaskOnAgent(ctx context.Context, agentID string, req *sdkv1.InvokeRequest) ([]byte, error) {
 	if req == nil || strings.TrimSpace(agentID) == "" {
 		return nil, fmt.Errorf("agent id is required")
@@ -400,7 +416,8 @@ func (d *Dispatcher) StartTaskOnAgent(ctx context.Context, agentID string, req *
 	if req.Metadata == nil {
 		req.Metadata = map[string]string{}
 	}
-	// 与本地 StartTaskRequest 对齐：定向投递也注入 agentId 标记。
+	// Aligned with local StartTaskRequest: direct delivery also injects the
+	// agentId marker.
 	req.Metadata["agentId"] = agentID
 	reqBytes, err := proto.Marshal(req)
 	if err != nil {
@@ -423,9 +440,11 @@ func (d *Dispatcher) StartTaskOnAgent(ctx context.Context, agentID string, req *
 	return respBytes, nil
 }
 
-// CancelTaskOnAgent 定向取消指定 Agent 上的任务（集群转发 owner 路径）。
-// 与 CancelTask 的差异：**不**查/不删本地 task routing——routing 在 caller
-// 实例的内存态里，取消成功后由 caller unregisterTask；owner 只投递。
+// CancelTaskOnAgent cancels a task on a specific agent directly (cluster
+// forwarding owner path). Unlike CancelTask: it does **not** look up or
+// delete local task routing — routing lives in the caller instance's
+// in-memory state and the caller runs unregisterTask after a successful
+// cancel; the owner only delivers.
 func (d *Dispatcher) CancelTaskOnAgent(ctx context.Context, agentID, taskID string) ([]byte, error) {
 	if strings.TrimSpace(agentID) == "" || strings.TrimSpace(taskID) == "" {
 		return nil, fmt.Errorf("agent id and task id are required")

@@ -11,26 +11,33 @@ import (
 	"time"
 )
 
-// restSource REST 形态状态源的共享引擎（atlas / http 两个适配器的公共实现，
-// 批 S4 抽取）：GET {baseURL}{statusPath}（{id} 占位符=路径参数替换，否则
-// 拼 query 参数定位）→ JSON 数组/单对象 → Fields 映射为统一契约。传输/解析
-// 失败一律按 ErrProviderUnavailable/ErrNoMapping 错误闭集返回，gate 按
-// fail-open 处理（照报标注，绝不静默）。两个适配器的差异只在缺省选项与
-// 单对象接受口径，见各自构造函数。
+// restSource is the shared engine for REST-shaped status sources (the common
+// implementation of the atlas / http adapters, extracted in batch S4):
+// GET {baseURL}{statusPath} ({id} placeholder = path parameter substitution,
+// otherwise a query parameter identifies the target) → JSON array/single
+// object → Fields maps onto the unified contract. Transport/parse failures
+// are always returned through the closed error set ErrProviderUnavailable/
+// ErrNoMapping; the gate handles them fail-open (report and annotate, never
+// silently). The adapters differ only in default options and single-object
+// acceptance; see their constructors.
 type restSource struct {
 	baseURL string
 	token   string
 	client  *http.Client
 	opts    AtlasOptions
-	// source ServerStatus.Source 标签 + 错误文案主语（注册表键）。
+	// source is the ServerStatus.Source label and the error-message subject
+	// (registry key).
 	source string
-	// acceptUnmatchedSingle 单对象响应不含匹配键字段时整体接受（http 源
-	// 「URL 即标识」口径——单服务器状态端点无需回显自身 id）；atlas 关闭
-	// （discovery 响应必须携带 id，匹配不上=无映射）。
+	// acceptUnmatchedSingle accepts a single-object response wholesale when
+	// it lacks the match-key field (the http source's "URL is the identity"
+	// stance — a single-server status endpoint need not echo its own id);
+	// atlas disables this (discovery responses must carry the id; no match =
+	// no mapping).
 	acceptUnmatchedSingle bool
 }
 
-// newRestSource 构造共享引擎（opts.Atlas 由调用方先解析好缺省值）。
+// newRestSource builds the shared engine (opts.Atlas defaults are resolved
+// by the caller first).
 func newRestSource(opts Options, a AtlasOptions, source string) *restSource {
 	timeout := opts.Timeout
 	if timeout <= 0 {
@@ -45,8 +52,9 @@ func newRestSource(opts Options, a AtlasOptions, source string) *restSource {
 	}
 }
 
-// getServerStatus 查询目标服务器状态：GET 拼好的 URL，取匹配行映射为
-// ServerStatus。任何传输/解析/映射失败都按错误返回（未知 → gate fail-open）。
+// getServerStatus queries the target server status: GET the assembled URL
+// and map the matching row to ServerStatus. Any transport/parse/mapping
+// failure is returned as an error (unknown → gate fail-open).
 func (s *restSource) getServerStatus(ctx context.Context, ref ServerRef) (ServerStatus, error) {
 	if s.baseURL == "" {
 		return ServerStatus{}, fmt.Errorf("%w: %s baseURL not configured", ErrProviderUnavailable, s.source)
@@ -62,7 +70,8 @@ func (s *restSource) getServerStatus(ctx context.Context, ref ServerRef) (Server
 	return s.mapResponse(body, key, match)
 }
 
-// listServers 拉状态源已知服务器清单（无匹配过滤；失败返回错误不吞）。
+// listServers pulls the status source's known server list (no match
+// filtering; failures return errors, never swallowed).
 func (s *restSource) listServers(ctx context.Context) ([]ServerSummary, error) {
 	if s.baseURL == "" {
 		return nil, fmt.Errorf("%w: %s baseURL not configured", ErrProviderUnavailable, s.source)
@@ -74,8 +83,9 @@ func (s *restSource) listServers(ctx context.Context) ([]ServerSummary, error) {
 	return s.mapList(body)
 }
 
-// fetch 发 GET（Bearer token 头可选），非 200 与读失败都归一为
-// ErrProviderUnavailable；响应体限 1MB（状态 JSON 不该大）。
+// fetch issues a GET (optional Bearer token header); non-200 and read
+// failures normalize to ErrProviderUnavailable; the response body is capped
+// at 1MB (status JSON should not be large).
 func (s *restSource) fetch(ctx context.Context, u string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -99,10 +109,12 @@ func (s *restSource) fetch(ctx context.Context, u string) ([]byte, error) {
 	return body, nil
 }
 
-// queryURL 拼状态查询 URL：StatusPath 含 {id} 占位符=路径参数替换（atlas
-// 真实口径 /v1/discovery/servers/{id}，无需 admin 鉴权；路径段用
-// PathEscape——QueryEscape 的空格变 +，路径里是字面加号不是空格）；否则
-// 拼 query 参数 ?{matchKey}={match}（baseUrl 已带固定 query 时用 & 续接）。
+// queryURL assembles the status query URL: a {id} placeholder in
+// StatusPath means path-parameter substitution (the atlas-native shape
+// /v1/discovery/servers/{id}, no admin auth needed; path segments use
+// PathEscape — QueryEscape turns spaces into +, but a literal + in a path is
+// not a space); otherwise a query parameter ?{matchKey}={match} is appended
+// (joined with & when baseUrl already carries a fixed query).
 func (s *restSource) queryURL(statusPath, key, match string) string {
 	if strings.Contains(statusPath, "{id}") {
 		return s.baseURL + strings.ReplaceAll(statusPath, "{id}", url.PathEscape(match))
@@ -114,9 +126,10 @@ func (s *restSource) queryURL(statusPath, key, match string) string {
 	return s.baseURL + statusPath + sep + key + "=" + url.QueryEscape(match)
 }
 
-// listPath 列表查询路径：StatusPath 的 {id} 占位符截断掉
-// （/v1/discovery/servers/{id} → /v1/discovery/servers；尾部斜杠一并去掉，
-// 否则对 atlas ServeMux 是 301 重定向绕路）。
+// listPath is the list-query path: the {id} placeholder in StatusPath is
+// truncated (/v1/discovery/servers/{id} → /v1/discovery/servers; trailing
+// slashes removed too, otherwise the atlas ServeMux answers with a 301
+// redirect detour).
 func listPath(statusPath string) string {
 	if i := strings.Index(statusPath, "{"); i >= 0 {
 		if trimmed := strings.TrimRight(statusPath[:i], "/"); trimmed != "" {
@@ -126,8 +139,8 @@ func listPath(statusPath string) string {
 	return statusPath
 }
 
-// matchValue 按 MatchKey 从 ref 取定位值（agentId/host/ip 三选一；
-// MatchKey 空=agentId）。
+// matchValue picks the locating value from ref per MatchKey (one of
+// agentId/host/ip; empty MatchKey = agentId).
 func (s *restSource) matchValue(ref ServerRef) (string, string, bool) {
 	switch s.opts.MatchKey {
 	case "host":
@@ -139,10 +152,12 @@ func (s *restSource) matchValue(ref ServerRef) (string, string, bool) {
 	}
 }
 
-// mapResponse 解析单服务器响应：接受数组（取定位字段匹配的首条）或单对象。
-// 匹配字段随 MatchKey 走（agentId/host/ip 各自的 JSON 键名可映射）。
-// acceptUnmatchedSingle 时（http 源），单对象不含匹配键字段=URL 即标识，
-// 整体接受；携带但值不符仍是无映射。
+// mapResponse parses a single-server response: accepts an array (first row
+// whose locating field matches) or a single object. The match field follows
+// MatchKey (agentId/host/ip each map to their own JSON key names). With
+// acceptUnmatchedSingle (http source), a single object lacking the match-key
+// field means "URL is the identity" and is accepted wholesale; if the field
+// is present but the value differs, it is still no mapping.
 func (s *restSource) mapResponse(body []byte, matchKey, match string) (ServerStatus, error) {
 	trimmed := strings.TrimSpace(string(body))
 	var rows []map[string]interface{}
@@ -173,8 +188,9 @@ func (s *restSource) mapResponse(body []byte, matchKey, match string) (ServerSta
 	return ServerStatus{}, fmt.Errorf("%w: no %s=%s row", ErrNoMapping, matchField, match)
 }
 
-// mapList 解析服务器清单：数组或 {servers|items} 包裹（单服务器状态对象
-// 无清单语义，解出空清单不报错）。
+// mapList parses a server list: an array or a {servers|items} wrapper (a
+// single-server status object carries no list semantics; an empty parsed
+// list is not an error).
 func (s *restSource) mapList(body []byte) ([]ServerSummary, error) {
 	trimmed := strings.TrimSpace(string(body))
 	var rows []map[string]interface{}
@@ -207,11 +223,14 @@ func (s *restSource) mapList(body []byte) ([]ServerSummary, error) {
 	return out, nil
 }
 
-// toStatus 把状态行映射为统一契约；window 三个字段全空则不给 Window。
-// inMaintenance 吃两种形态：bool（通用口径）或字符串状态枚举按
-// InMaintenanceStatus 判等（atlas status 字段口径："maintenance"=在维护；
-// "draining"/"suspect"/"offline" 不抑制——维护是运维显式声明，告警噪音
-// 只有维护窗一种；http 简易源缺省 "true" 字面布尔串）。
+// toStatus maps a status row onto the unified contract; the Window is
+// omitted when all three window fields are empty. inMaintenance accepts two
+// shapes: bool (the generic stance) or a string status enum compared against
+// InMaintenanceStatus (atlas status field semantics: "maintenance" = under
+// maintenance; "draining"/"suspect"/"offline" do not suppress — maintenance
+// is an explicit ops declaration and the maintenance window is the only
+// alert-noise suppressor; the simple http source defaults to the literal
+// boolean string "true").
 func (s *restSource) toStatus(row map[string]interface{}) ServerStatus {
 	st := ServerStatus{
 		Healthy:       boolOf(row[s.field("healthy")]),
@@ -234,8 +253,9 @@ func (s *restSource) toStatus(row map[string]interface{}) ServerStatus {
 	return st
 }
 
-// inMaintenance 判定：映射字段是 bool 直取；字符串按 InMaintenanceStatus
-// 判等；其他形态按零值（不在维护）。
+// inMaintenance decides: a bool mapped field is taken directly; a string is
+// compared against InMaintenanceStatus; other shapes default to the zero
+// value (not in maintenance).
 func (s *restSource) inMaintenance(row map[string]interface{}) bool {
 	v, ok := row[s.field("inMaintenance")]
 	if !ok {
@@ -250,7 +270,8 @@ func (s *restSource) inMaintenance(row map[string]interface{}) bool {
 	return false
 }
 
-// field 取契约字段名→状态源 JSON 键的映射（未配置用契约默认名）。
+// field resolves the contract field name → status source JSON key mapping
+// (unconfigured fields use the contract default name).
 func (s *restSource) field(contract string) string {
 	if v, ok := s.opts.Fields[contract]; ok && v != "" {
 		return v
@@ -258,7 +279,8 @@ func (s *restSource) field(contract string) string {
 	return contract
 }
 
-// atOr 空值回落默认（配置部分覆盖口径）。
+// atOr falls back to the default on empty values (partial config override
+// semantics).
 func atOr(v, def string) string {
 	if v != "" {
 		return v

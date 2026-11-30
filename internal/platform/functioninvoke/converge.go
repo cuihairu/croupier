@@ -1,16 +1,22 @@
 package functioninvoke
 
-// GAME-009 批准协议 D4 自动收敛循环（GAME-010 slice 3）：扫描凭据表里的
-// unknown / retryable_failed 行，分别走查询收敛与同 ID 同快照自动重试。
+// GAME-009 approved protocol D4 automatic convergence loop (GAME-010 slice 3):
+// scan unknown / retryable_failed rows in the credential table and run query
+// convergence or same-ID same-snapshot automatic retry respectively.
 //
-// 派发口径（有意不走 Govern）：收敛是平台内部对「已授权且已执行过一次」意图
-// 的续跑——retryable_failed 意味着游戏侧已执行并自报可重试失败，重放的是同一
-// operationId + 同一参数快照（指纹钉死），审批意图在首次派发时已兑现；重跑
-// 完整治理链会在策略变更时反复新建审批单（审批队列污染）或在操作员撤权后
-// 把 unknown 凭据永久滞留。收敛只信任凭据行里已登记的事实（函数、快照、
-// operationId），能力声明（x-durable-idempotency.query）本身就是接入方
-// 授权平台调用的契约面。边界：凭据 Actor 撤权不影响收敛（意图已登记），
-// 审计面由执行留痕（ExecutionLog）承担。
+// Dispatch policy (deliberately bypasses Govern): convergence is an internal
+// platform continuation of an intent that was already authorized and executed
+// once — retryable_failed means the game side executed and self-reported a
+// retryable failure, and the replay uses the same operationId plus the same
+// parameter snapshot (fingerprint pinned); the approval intent was fulfilled at
+// first dispatch. Rerunning the full governance chain would create duplicate
+// approvals on policy changes (polluting the approval queue) or strand unknown
+// credentials forever after operator revocation. Convergence trusts only the
+// facts already registered in the credential row (function, snapshot,
+// operationId); the capability declaration (x-durable-idempotency.query) is
+// itself the integrator's contract authorizing platform calls. Boundary:
+// revoking the credential Actor does not affect convergence (the intent is
+// already registered), and auditing is handled by execution traces (ExecutionLog).
 
 import (
 	"context"
@@ -26,14 +32,15 @@ import (
 	"github.com/cuihairu/croupier/internal/svc"
 )
 
-// 收敛节拍与上限（GAME-009 D4）：查询 60s 一轮 ×10、重试退避 1s→60s 封顶 ×8。
+// Convergence cadence and limits (GAME-009 D4): query every 60s ×10, retry with
+// backoff from 1s up to 60s ×8.
 const (
 	convergeScanInterval = 60 * time.Second
 	convergeBatchSize    = 50
 	retryBackoffCap      = 60 * time.Second
 )
 
-// OperationConverger 驱动 D4 自动收敛的后台循环。
+// OperationConverger drives the D4 automatic convergence background loop.
 type OperationConverger struct {
 	svcCtx *svc.ServiceContext
 	store  *gameops.CredentialStore
@@ -51,8 +58,8 @@ func NewOperationConverger(svcCtx *svc.ServiceContext, logger *slog.Logger) *Ope
 	}
 }
 
-// Start 阻塞运行收敛循环（调用方 go converger.Start(ctx)）。DB 未装配时
-// 不启动（单测/裁剪构建）。
+// Start runs the convergence loop synchronously (callers use go converger.Start(ctx)).
+// It does not start when DB is not wired up (unit tests / trimmed builds).
 func (c *OperationConverger) Start(ctx context.Context) {
 	if c.svcCtx == nil || c.svcCtx.DB == nil {
 		return
@@ -83,8 +90,8 @@ func (c *OperationConverger) tick(ctx context.Context) {
 	}
 }
 
-// scopedContext 把凭据归属 scope 注入 ctx（multiGame 分库路由 + 派发路由
-// 校验都以 ctx scope 为准）。
+// scopedContext injects the credential's owning scope into ctx (both multiGame
+// DB routing and dispatch route validation rely on the ctx scope).
 func scopedContext(ctx context.Context, cred model.BusinessOperationCredential) context.Context {
 	return svc.WithGameScope(ctx, svc.GameScope{GameID: cred.GameID, Env: cred.Env})
 }
@@ -98,12 +105,15 @@ func (c *OperationConverger) convergeOne(ctx context.Context, cred model.Busines
 	}
 }
 
-// convergeUnknown 走 x-durable-idempotency.query 声明的读结果函数查询收敛：
-// 每轮一次查询 + 一次计量；查询拿到权威信封即迁移凭据；查询耗尽（10 次）
-// 落告警（alerts 表，平台级）交人工处理——绝不发明终态。
+// convergeUnknown performs query convergence via the read-result function
+// declared by x-durable-idempotency.query: one query plus one counter bump per
+// round; an authoritative envelope migrates the credential; exhausted queries
+// (10 attempts) raise an alert (alerts table, platform-level) for manual handling
+// — a terminal outcome is never invented.
 func (c *OperationConverger) convergeUnknown(ctx context.Context, cred model.BusinessOperationCredential) {
 	if strings.TrimSpace(cred.QueryHint) == "" {
-		// 未声明查询函数：unknown 只能人工收敛（D3 契约），不计量、不重试。
+		// No declared query function: unknown can only be resolved manually (D3
+		// contract) — no counter bump, no retry.
 		return
 	}
 	payload, _ := json.Marshal(map[string]string{"operationId": cred.OperationID})
@@ -126,8 +136,9 @@ func (c *OperationConverger) convergeUnknown(ctx context.Context, cred model.Bus
 	}
 }
 
-// bumpQueryAndCheck 计量一次查询；达到上限落告警（不发明终态，凭据保持
-// unknown 等人工）。
+// bumpQueryAndCheck records one query attempt; on reaching the limit it raises
+// an alert (no invented terminal outcome — the credential stays unknown for
+// manual handling).
 func (c *OperationConverger) bumpQueryAndCheck(ctx context.Context, cred model.BusinessOperationCredential, reason string) {
 	n, err := c.store.BumpQueryAttempts(ctx, cred.GameID, cred.Env, cred.OperationID)
 	if err != nil {
@@ -140,13 +151,16 @@ func (c *OperationConverger) bumpQueryAndCheck(ctx context.Context, cred model.B
 	}
 }
 
-// convergeRetryable 走同 operationId 同参数快照自动重试（退避 1s→60s 封顶，
-// ≤8 次）。重放复用凭据登记的幂等语义：同 ID 同指纹命中同一行，游戏侧按
-// operationId 去重（R1/R3）。退避未到点的行本轮跳过（updated_at 是上次
-// 动作时间戳）。
+// convergeRetryable automatically retries with the same operationId and the same
+// parameter snapshot (backoff 1s→60s capped, ≤8 attempts). Replay reuses the
+// idempotency semantics registered in the credential: same ID and same fingerprint
+// hit the same row, and the game side deduplicates by operationId (R1/R3). Rows
+// whose backoff has not elapsed are skipped this round (updated_at is the
+// timestamp of the last action).
 func (c *OperationConverger) convergeRetryable(ctx context.Context, cred model.BusinessOperationCredential) {
 	if len(cred.RequestPayload) == 0 {
-		// 无快照（0070 前登记）：自动重试无从重放，交人工，不计量。
+		// No snapshot (registered before 0070): nothing to replay, so hand off to
+		// manual handling without bumping the counter.
 		return
 	}
 	backoff := retryBackoff(cred.RetryAttempts)
@@ -164,7 +178,7 @@ func (c *OperationConverger) convergeRetryable(ctx context.Context, cred model.B
 			c.log.Info("operation converged via retry", "operationId", cred.OperationID, "outcome", updated.Outcome)
 		}
 	}
-	// 无论收敛结果如何，本次尝试都已消耗，计量。
+	// Regardless of the convergence outcome, this attempt is consumed — bump the counter.
 	n, err := c.store.BumpRetryAttempts(ctx, cred.GameID, cred.Env, cred.OperationID)
 	if err != nil {
 		c.log.Warn("operation retry bump failed", "operationId", cred.OperationID, "error", err)
@@ -175,7 +189,8 @@ func (c *OperationConverger) convergeRetryable(ctx context.Context, cred model.B
 	}
 }
 
-// retryBackoff 1s→2s→4s…封顶 60s（D4：1s→60s 退避，按已重试次数翻倍）。
+// retryBackoff goes 1s→2s→4s… capped at 60s (D4: 1s→60s backoff, doubling per
+// retry attempt).
 func retryBackoff(attempts int) time.Duration {
 	if attempts < 0 {
 		attempts = 0
@@ -190,9 +205,12 @@ func retryBackoff(attempts int) time.Duration {
 	return d
 }
 
-// dispatchInternal 平台内部收敛派发（直连 Dispatcher，不经 Govern，见文件头
-// 口径说明）。返回游戏侧信封由调用方单次落库（ApplyEnvelope 终态保护在
-// store 内）；传输失败/响应非信封时凭据落 unknown（R2：绝不发明终态）。
+// dispatchInternal is the platform-internal convergence dispatch (direct to
+// Dispatcher, bypassing Govern — see the file header for the rationale). The
+// returned game-side envelope is persisted once by the caller (ApplyEnvelope's
+// terminal-state protection lives in the store); on transport failure or a
+// non-envelope response the credential goes to unknown (R2: never invent a
+// terminal outcome).
 func (c *OperationConverger) dispatchInternal(ctx context.Context, functionID string, payload []byte, cred model.BusinessOperationCredential) (*gameops.GameOperationResult, error) {
 	metadata := map[string]string{
 		"async":       "false",
@@ -204,7 +222,8 @@ func (c *OperationConverger) dispatchInternal(ctx context.Context, functionID st
 	}
 	resp, err := c.svcCtx.Dispatcher.InvokeRequest(ctx, utils.BuildInvokeRequest(strings.TrimSpace(functionID), payload, metadata))
 	if err != nil {
-		// 传输失败 → 凭据落 unknown（R2：绝不落 failed），等待查询收敛。
+		// Transport failure → credential goes to unknown (R2: never failed),
+		// awaiting query convergence.
 		if _, markErr := c.store.MarkUnknownOnTransportFailure(ctx, cred.GameID, cred.Env, cred.OperationID, cred.FunctionID, cred.RequestFingerprint, cred.RequestPayload, cred.Actor); markErr != nil {
 			c.log.Warn("operation converge mark-unknown failed", "operationId", cred.OperationID, "error", markErr)
 		}
@@ -215,7 +234,8 @@ func (c *OperationConverger) dispatchInternal(ctx context.Context, functionID st
 	}
 	envelope, parseErr := gameops.ParseEnvelope(cred.OperationID, cred.RequestFingerprint, resp.GetPayload())
 	if parseErr != nil {
-		// 有响应但不是合法信封：按未知收敛（平台不发明终态）。
+		// A response that is not a valid envelope: treat as unknown convergence
+		// (the platform never invents a terminal outcome).
 		if _, markErr := c.store.MarkUnknownOnTransportFailure(ctx, cred.GameID, cred.Env, cred.OperationID, cred.FunctionID, cred.RequestFingerprint, cred.RequestPayload, cred.Actor); markErr != nil {
 			c.log.Warn("operation converge mark-unknown failed", "operationId", cred.OperationID, "error", markErr)
 		}
@@ -224,8 +244,9 @@ func (c *OperationConverger) dispatchInternal(ctx context.Context, functionID st
 	return envelope, nil
 }
 
-// raiseExhaustedAlert 查询/重试耗尽告警（alerts 表，platform 级——凭据
-// scope 随 Details 携带）。告警失败只记日志，不影响凭据状态。
+// raiseExhaustedAlert raises a query/retry exhaustion alert (alerts table,
+// platform-level — the credential scope travels in Details). An alert failure
+// is logged only and does not affect the credential state.
 func (c *OperationConverger) raiseExhaustedAlert(ctx context.Context, cred model.BusinessOperationCredential, kind string, attempts int) {
 	if c.svcCtx.AlertModel == nil {
 		return

@@ -7,7 +7,7 @@ import (
 	opsv1 "github.com/cuihairu/croupier/pkg/pb/croupier/ops/v1"
 )
 
-// TestNewMetricsStore 测试创建 MetricsStore
+// TestNewMetricsStore tests creating a MetricsStore
 func TestNewMetricsStore(t *testing.T) {
 	store := NewMetricsStore()
 	if store == nil {
@@ -27,19 +27,19 @@ func TestNewMetricsStore(t *testing.T) {
 	}
 }
 
-// TestMetricsStore_Add_GetLatest 测试添加和获取最新指标
+// TestMetricsStore_Add_GetLatest tests adding and getting the latest metrics
 func TestMetricsStore_Add_GetLatest(t *testing.T) {
 	store := NewMetricsStore()
 
-	// 创建测试报告
+	// create a test report
 	report := &opsv1.MetricsReport{
 		Cpu: &opsv1.CpuMetrics{UsagePercent: 50.0},
 	}
 
-	// 添加报告
+	// add the report
 	store.Add("agent1", report)
 
-	// 获取最新报告
+	// get the latest report
 	entry, ok := store.GetLatest("agent1")
 	if !ok {
 		t.Fatal("GetLatest() should return true for existing agent")
@@ -51,84 +51,84 @@ func TestMetricsStore_Add_GetLatest(t *testing.T) {
 		t.Errorf("AgentID = %s, want 'agent1'", entry.AgentID)
 	}
 
-	// 测试不存在的 agent
+	// test a non-existent agent
 	_, ok = store.GetLatest("nonexistent")
 	if ok {
 		t.Error("GetLatest() should return false for non-existent agent")
 	}
 }
 
-// TestMetricsStore_Add_EmptyValues 测试空值处理
+// TestMetricsStore_Add_EmptyValues tests empty-value handling
 func TestMetricsStore_Add(t *testing.T) {
 	store := NewMetricsStore()
 	report := &opsv1.MetricsReport{}
 
-	// 空 agentID 应该被忽略
+	// empty agentID should be ignored
 	store.Add("", report)
 	if len(store.ListAgents()) != 0 {
 		t.Error("Add with empty agentID should not add entry")
 	}
 
-	// nil report 应该被忽略
+	// nil report should be ignored
 	store.Add("agent1", nil)
 	if len(store.ListAgents()) != 0 {
 		t.Error("Add with nil report should not add entry")
 	}
 
-	// 都为空
+	// both empty
 	store.Add("", nil)
 	if len(store.ListAgents()) != 0 {
 		t.Error("Add with both empty should not add entry")
 	}
 
-	// 测试空 agentID 获取
+	// test getting with an empty agentID
 	_, ok := store.GetLatest("")
 	if ok {
 		t.Error("GetLatest with empty agentID should return false")
 	}
 }
 
-// TestMetricsStore_GetAgentMetrics 测试获取 agent 的所有指标
+// TestMetricsStore_GetAgentMetrics tests getting all metrics of an agent
 func TestMetricsStore_GetAgentMetrics(t *testing.T) {
 	store := NewMetricsStore()
 
-	// 添加多个报告
+	// add multiple reports
 	report1 := &opsv1.MetricsReport{Cpu: &opsv1.CpuMetrics{UsagePercent: 10.0}}
 	report2 := &opsv1.MetricsReport{Cpu: &opsv1.CpuMetrics{UsagePercent: 20.0}}
 	report3 := &opsv1.MetricsReport{Cpu: &opsv1.CpuMetrics{UsagePercent: 30.0}}
 
 	store.Add("agent1", report1)
-	time.Sleep(5 * time.Millisecond) // 确保时间不同
+	time.Sleep(5 * time.Millisecond) // ensure timestamps differ
 	store.Add("agent1", report2)
 	time.Sleep(5 * time.Millisecond)
 	store.Add("agent1", report3)
 
-	// 获取所有指标
+	// get all metrics
 	metrics := store.GetAgentMetrics("agent1", 0)
 	if len(metrics) != 3 {
 		t.Errorf("GetAgentMetrics() = %d entries, want 3", len(metrics))
 	}
 
-	// 测试 limit
+	// test limit
 	metrics = store.GetAgentMetrics("agent1", 2)
 	if len(metrics) != 2 {
 		t.Errorf("GetAgentMetrics(limit=2) = %d entries, want 2", len(metrics))
 	}
 
-	// 测试空 agentID
+	// test empty agentID
 	metrics = store.GetAgentMetrics("", 0)
 	if metrics != nil {
 		t.Error("GetAgentMetrics with empty agentID should return nil")
 	}
 
-	// 测试不存在的 agent
+	// test a non-existent agent
 	metrics = store.GetAgentMetrics("nonexistent", 0)
 	if metrics != nil {
 		t.Error("GetAgentMetrics for non-existent agent should return nil")
 	}
 }
 
-// TestMetricsStore_GetAllMetrics 测试获取所有指标
+// TestMetricsStore_GetAllMetrics tests getting all metrics
 func TestMetricsStore_GetAllMetrics(t *testing.T) {
 	store := NewMetricsStore()
 
@@ -138,26 +138,26 @@ func TestMetricsStore_GetAllMetrics(t *testing.T) {
 	store.Add("agent1", report1)
 	store.Add("agent2", report2)
 
-	// 获取所有指标 - limit=0 表示无限制
-	metrics := store.GetAllMetrics(time.Time{}, 100) // 使用大的 limit 而不是 0
+	// get all metrics - limit=0 means unlimited
+	metrics := store.GetAllMetrics(time.Time{}, 100) // use a large limit instead of 0
 	if len(metrics) < 2 {
 		t.Errorf("GetAllMetrics() = %d entries, want at least 2", len(metrics))
 	}
 
-	// 测试 limit
+	// test limit
 	metrics = store.GetAllMetrics(time.Time{}, 1)
 	if len(metrics) != 1 {
 		t.Errorf("GetAllMetrics(limit=1) = %d entries, want 1", len(metrics))
 	}
 
-	// 测试 since 过滤
+	// test since filtering
 	since := time.Now().Add(-time.Hour)
 	metrics = store.GetAllMetrics(since, 100)
 	if len(metrics) < 2 {
 		t.Errorf("GetAllMetrics(since=1hour ago) = %d entries, want at least 2", len(metrics))
 	}
 
-	// 测试未来的 since（应该返回空）
+	// test a future since (should return empty)
 	since = time.Now().Add(time.Hour)
 	metrics = store.GetAllMetrics(since, 100)
 	if len(metrics) != 0 {
@@ -165,17 +165,17 @@ func TestMetricsStore_GetAllMetrics(t *testing.T) {
 	}
 }
 
-// TestMetricsStore_ListAgents 测试列出所有 agent
+// TestMetricsStore_ListAgents tests listing all agents
 func TestMetricsStore_ListAgents(t *testing.T) {
 	store := NewMetricsStore()
 
-	// 空 store
+	// empty store
 	agents := store.ListAgents()
 	if len(agents) != 0 {
 		t.Errorf("ListAgents() of empty store = %d, want 0", len(agents))
 	}
 
-	// 添加 agent
+	// add agents
 	store.Add("agent1", &opsv1.MetricsReport{})
 	store.Add("agent2", &opsv1.MetricsReport{})
 	store.Add("agent3", &opsv1.MetricsReport{})
@@ -185,7 +185,7 @@ func TestMetricsStore_ListAgents(t *testing.T) {
 		t.Errorf("ListAgents() = %d agents, want 3", len(agents))
 	}
 
-	// 验证包含所有 agent ID
+	// verify all agent IDs are contained
 	agentMap := make(map[string]bool)
 	for _, agent := range agents {
 		agentMap[agent] = true
@@ -195,96 +195,96 @@ func TestMetricsStore_ListAgents(t *testing.T) {
 	}
 }
 
-// TestMetricsStore_Clear 测试清除 agent 指标
+// TestMetricsStore_Clear tests clearing agent metrics
 func TestMetricsStore_Clear(t *testing.T) {
 	store := NewMetricsStore()
 
-	// 添加指标
+	// add metrics
 	store.Add("agent1", &opsv1.MetricsReport{})
 	store.Add("agent1", &opsv1.MetricsReport{})
 	store.Add("agent2", &opsv1.MetricsReport{})
 
-	// 清除 agent1
+	// clear agent1
 	store.Clear("agent1")
 
-	// 验证 agent1 已清除
+	// verify agent1 is cleared
 	_, ok := store.GetLatest("agent1")
 	if ok {
 		t.Error("agent1 should be cleared")
 	}
 
-	// 验证 agent2 仍然存在
+	// verify agent2 still exists
 	_, ok = store.GetLatest("agent2")
 	if !ok {
 		t.Error("agent2 should still exist")
 	}
 
-	// 验证列表中不再包含 agent1
+	// verify the list no longer contains agent1
 	agents := store.ListAgents()
 	if len(agents) != 1 || agents[0] != "agent2" {
 		t.Errorf("ListAgents() after Clear = %v, want [agent2]", agents)
 	}
 
-	// 测试清除空 agentID（应该是 no-op）
+	// test clearing an empty agentID (should be a no-op)
 	store.Clear("")
-	// 验证 agent2 仍然存在
+	// verify agent2 still exists
 	_, ok = store.GetLatest("agent2")
 	if !ok {
 		t.Error("Clear with empty agentID should be no-op")
 	}
 
-	// 测试清除不存在的 agent
+	// test clearing a non-existent agent
 	store.Clear("nonexistent")
-	// 验证 agent2 仍然存在
+	// verify agent2 still exists
 	_, ok = store.GetLatest("agent2")
 	if !ok {
 		t.Error("Clear non-existent agent should be safe")
 	}
 }
 
-// TestMetricsStore_Prune 测试修剪旧指标
+// TestMetricsStore_Prune tests pruning old metrics
 func TestMetricsStore_Prune(t *testing.T) {
 	store := NewMetricsStore()
 
-	// 添加一些指标
+	// add some metrics
 	for i := 0; i < 5; i++ {
 		report := &opsv1.MetricsReport{Cpu: &opsv1.CpuMetrics{UsagePercent: float64(i)}}
 		store.Add("agent1", report)
 	}
 
-	// 等待一小段时间
+	// wait a short while
 	time.Sleep(10 * time.Millisecond)
 
-	// 再添加一个指标
+	// add one more metric
 	report := &opsv1.MetricsReport{Cpu: &opsv1.CpuMetrics{UsagePercent: 99.0}}
 	store.Add("agent2", report)
 
-	// 修剪 1ms 之前的所有指标
+	// prune everything older than 1ms
 	store.Prune(1 * time.Millisecond)
 
-	// agent1 的所有指标应该被清除（都在 10ms 前）
+	// all of agent1's metrics should be pruned (all older than 10ms)
 	_, ok := store.GetLatest("agent1")
 	if ok {
 		t.Error("agent1 metrics should be pruned")
 	}
 
-	// agent2 应该仍然存在（刚刚添加）
+	// agent2 should still exist (just added)
 	_, ok = store.GetLatest("agent2")
 	if !ok {
 		t.Error("agent2 metrics should still exist after prune")
 	}
 
-	// 测试无效参数
+	// test invalid parameters
 	store.Prune(0)
 	store.Prune(-1)
-	// 验证 agent2 仍然存在
+	// verify agent2 still exists
 	_, ok = store.GetLatest("agent2")
 	if !ok {
 		t.Error("Prune with invalid duration should be safe")
 	}
 }
 
-// TestNewSystemInfoCache 测试创建 SystemInfoCache
+// TestNewSystemInfoCache tests creating SystemInfoCache
 func TestNewSystemInfoCache(t *testing.T) {
 	cache := NewSystemInfoCache()
 	if cache == nil {
@@ -295,7 +295,7 @@ func TestNewSystemInfoCache(t *testing.T) {
 	}
 }
 
-// TestSystemInfoCache_Set_Get 测试设置和获取系统信息
+// TestSystemInfoCache_Set_Get tests setting and getting system info
 func TestSystemInfoCache_Set_Get(t *testing.T) {
 	cache := NewSystemInfoCache()
 
@@ -307,10 +307,10 @@ func TestSystemInfoCache_Set_Get(t *testing.T) {
 		AgentVersion: "1.0.0",
 	}
 
-	// 设置信息
+	// set the info
 	cache.Set("agent1", info)
 
-	// 获取信息
+	// get the info
 	retrieved, ok := cache.Get("agent1")
 	if !ok {
 		t.Fatal("Get() should return true for existing agent")
@@ -322,14 +322,14 @@ func TestSystemInfoCache_Set_Get(t *testing.T) {
 		t.Errorf("Hostname = %s, want 'test-host'", retrieved.Hostname)
 	}
 
-	// 测试空 agentID
+	// test empty agentID
 	cache.Set("", info)
 	_, ok = cache.Get("")
 	if ok {
 		t.Error("Get/Set with empty agentID should not work")
 	}
 
-	// 测试 nil info
+	// test nil info
 	cache.Set("agent2", nil)
 	_, ok = cache.Get("agent2")
 	if ok {
@@ -337,17 +337,17 @@ func TestSystemInfoCache_Set_Get(t *testing.T) {
 	}
 }
 
-// TestSystemInfoCache_List 测试列出所有系统信息
+// TestSystemInfoCache_List tests listing all system info
 func TestSystemInfoCache_List(t *testing.T) {
 	cache := NewSystemInfoCache()
 
-	// 空 cache
+	// empty cache
 	infos := cache.List()
 	if len(infos) != 0 {
 		t.Errorf("List() of empty cache = %d, want 0", len(infos))
 	}
 
-	// 添加多个 agent
+	// add multiple agents
 	info1 := &opsv1.SystemInfo{Hostname: "host1"}
 	info2 := &opsv1.SystemInfo{Hostname: "host2"}
 	info3 := &opsv1.SystemInfo{Hostname: "host3"}
@@ -361,7 +361,7 @@ func TestSystemInfoCache_List(t *testing.T) {
 		t.Errorf("List() = %d infos, want 3", len(infos))
 	}
 
-	// 验证包含所有 agent
+	// verify all agents are contained
 	if _, ok := infos["agent1"]; !ok {
 		t.Error("List() should contain agent1")
 	}
@@ -373,23 +373,23 @@ func TestSystemInfoCache_List(t *testing.T) {
 	}
 }
 
-// TestSystemInfoCache_Remove 测试移除系统信息
+// TestSystemInfoCache_Remove tests removing system info
 func TestSystemInfoCache_Remove(t *testing.T) {
 	cache := NewSystemInfoCache()
 
 	info := &opsv1.SystemInfo{Hostname: "test"}
 	cache.Set("agent1", info)
 
-	// 移除
+	// remove
 	cache.Remove("agent1")
 
-	// 验证已移除
+	// verify removed
 	_, ok := cache.Get("agent1")
 	if ok {
 		t.Error("agent1 should be removed")
 	}
 
-	// 测试移除空 agentID
+	// test removing with an empty agentID
 	cache.Set("agent2", info)
 	cache.Remove("")
 	_, ok = cache.Get("agent2")
@@ -397,45 +397,45 @@ func TestSystemInfoCache_Remove(t *testing.T) {
 		t.Error("Remove with empty agentID should be no-op")
 	}
 
-	// 测试移除不存在的 agent
+	// test removing a non-existent agent
 	cache.Remove("nonexistent")
-	// 验证 agent2 仍然存在
+	// verify agent2 still exists
 	_, ok = cache.Get("agent2")
 	if !ok {
 		t.Error("Remove non-existent agent should be safe")
 	}
 }
 
-// TestSystemInfoCache_Prune 测试修剪系统信息缓存
+// TestSystemInfoCache_Prune tests pruning the system info cache
 func TestSystemInfoCache_Prune(t *testing.T) {
 	cache := NewSystemInfoCache()
 
-	// 添加一些信息
+	// add some info
 	info1 := &opsv1.SystemInfo{Hostname: "host1"}
 	cache.Set("agent1", info1)
 
-	// 等待一小段时间
+	// wait a short while
 	time.Sleep(10 * time.Millisecond)
 
 	info2 := &opsv1.SystemInfo{Hostname: "host2"}
 	cache.Set("agent2", info2)
 
-	// 修剪 1ms 之前的所有条目
+	// prune all entries older than 1ms
 	cache.Prune(1 * time.Millisecond)
 
-	// agent1 应该被清除
+	// agent1 should be pruned
 	_, ok := cache.Get("agent1")
 	if ok {
 		t.Error("agent1 should be pruned")
 	}
 
-	// agent2 应该仍然存在
+	// agent2 should still exist
 	_, ok = cache.Get("agent2")
 	if !ok {
 		t.Error("agent2 should still exist after prune")
 	}
 
-	// 测试无效参数
+	// test invalid parameters
 	cache.Prune(0)
 	cache.Prune(-1)
 	_, ok = cache.Get("agent2")

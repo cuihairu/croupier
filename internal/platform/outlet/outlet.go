@@ -1,8 +1,11 @@
-// Package outlet 实现告警出口抽象（plugin-mechanism 设计 §5.1）：事件源
-// 只产统一信封（AlertEvent），出口管理器按注册链投递——站内出口（internal）
-// 链首恒投递、零外发、不受降级影响；外部出口按序尝试，Retryable 失败滑
-// 下一个，链尾失败计数+日志（禁静默丢弃）。herald = 默认外部出口选项
-// （herald.go）；noop = 外部默认 no-op 注册项（零配置=零外发红线）。
+// Package outlet implements the alert outlet abstraction (plugin-mechanism design §5.1):
+// event sources only emit a unified envelope (AlertEvent), and the outlet manager
+// delivers it along the registration chain. The internal outlet is always first in
+// the chain, emits nothing externally, and is unaffected by degradation; external
+// outlets are tried in order, with Retryable failures sliding to the next one and a
+// failure at the end of the chain counted and logged (silent drops are forbidden).
+// herald = the default external outlet option (herald.go); noop = the default
+// no-op external registration (zero config = zero outbound, a hard constraint).
 package outlet
 
 import (
@@ -15,54 +18,60 @@ import (
 	"time"
 )
 
-// 告警事件 kind 闭集（plugin-mechanism §5.2；新增 kind 随对应 agent 简档走）。
+// Alert event kind closed set (plugin-mechanism §5.2; new kinds follow the
+// corresponding agent profile).
 const (
-	// KindCaptureRuleHit capture 规则命中（capture-agent 简档 §4.4）。
+	// KindCaptureRuleHit capture rule hit (capture-agent profile §4.4).
 	KindCaptureRuleHit = "capture.rule_hit"
-	// KindDevopsBuildFailed devops 构建失败（devops-agent 规则）。
+	// KindDevopsBuildFailed devops build failure (devops-agent rule).
 	KindDevopsBuildFailed = "devops.build_failed"
-	// KindSupervisorBreaker supervisor 熔断触发（agent supervisor S2）。
+	// KindSupervisorBreaker supervisor breaker tripped (agent supervisor S2).
 	KindSupervisorBreaker = "supervisor.breaker_tripped"
-	// KindProbeUnavailable healthprobe 故障窗口开始。
+	// KindProbeUnavailable healthprobe failure window starts.
 	KindProbeUnavailable = "probe.unavailable"
-	// KindProbeRecovered healthprobe 故障窗口恢复。
+	// KindProbeRecovered healthprobe failure window recovers.
 	KindProbeRecovered = "probe.recovered"
-	// KindAlertInbound 告警入口转出口链路（M3 inbound webhook）。
+	// KindAlertInbound alert inbound forwarded to the outlet chain (M3 inbound webhook).
 	KindAlertInbound = "alert.inbound"
-	// KindIncidentReport 周期报表推送（incident-reports §6 分发链）。
+	// KindIncidentReport periodic incident report push (incident-reports §6 distribution chain).
 	KindIncidentReport = "incident-report"
 )
 
-// 告警严重度闭集（三档；出口自行映射紧急度）。
+// Alert severity closed set (three levels; each outlet maps urgency on its own).
 const (
 	SeverityCritical = "critical"
 	SeverityWarning  = "warning"
 	SeverityInfo     = "info"
 )
 
-// 出口注册表键（§5.1 注册表；Name() 返回值即配置选择键）。
+// Outlet registry keys (§5.1 registry; the Name() return value is the config selector key).
 const (
-	// OutletInternal 站内出口：链首内建项，默认必有、不可删、零外发。
+	// OutletInternal internal (station) outlet: built-in head of the chain, always
+	// present, cannot be removed, zero outbound.
 	OutletInternal = "internal"
-	// OutletNoop 外部默认 no-op：无外部出口配置时的静默真实注册项。
+	// OutletNoop external default no-op: the silent-but-real registration used when
+	// no external outlet is configured.
 	OutletNoop = "noop"
 )
 
-// 投递重试参数：有限重试防出口拖垮告警链；间隔固定短退避即可（出口
-// 不可达是部署级事件，指数退避收益有限）。
+// Delivery retry parameters: bounded retries keep a broken outlet from dragging
+// down the alert chain; a fixed short backoff is enough (an unreachable outlet is
+// a deployment-level event, so exponential backoff adds little).
 const (
 	dispatchAttempts   = 3
 	dispatchRetryDelay = 2 * time.Second
 	dispatchTimeout    = 15 * time.Second
 )
 
-// DefaultStationRecipient 站内出口默认接收组（事件无 Target 时的兜底
-// 受众；无归属类别的通知归此组，不落空——incident-reports §6）。
+// DefaultStationRecipient is the default recipient group for the station outlet
+// (the fallback audience when an event carries no Target; notifications without a
+// category land in this group so nothing is lost — incident-reports §6).
 const DefaultStationRecipient = "group:gm-ops"
 
-// Scope 是可空的 scope 三元组（出口按 scope 分流受众时启用；v1 事件源
-// 至少带 agentId）。CategorySlug 供报表分片携带类别上下文（站内通知的
-// scope 落 messages.Scope，读时按类别受众过滤——incident-reports §6）。
+// Scope is the nullable scope triple (used when outlets route audiences by scope;
+// v1 event sources always carry at least agentId). CategorySlug lets report shards
+// carry category context (the station notice scope lands in messages.Scope and is
+// filtered by category audience on read — incident-reports §6).
 type Scope struct {
 	GameID       string
 	Env          string
@@ -70,60 +79,66 @@ type Scope struct {
 	CategorySlug string
 }
 
-// 信封标注键（AlertEvent.Metadata；维护状态 gate 注入，server-status
-// provider 设计 §5）。
+// Envelope annotation keys (AlertEvent.Metadata; injected by the maintenance-state
+// gate, server-status provider design §5).
 const (
-	// MetaSourceUnknown 状态源不可达/映射不到（fail-open 照报的取证标注）。
+	// MetaSourceUnknown status source unreachable/unmappable (forensic annotation
+	// when reporting anyway under fail-open).
 	MetaSourceUnknown = "source_unknown"
-	// MetaMaintenanceSuppressed 事件被维护状态 gate 抑制（整链静默；
-	// 抑制事件不落出口，故此键只出现在日志与 gate 计数里）。
+	// MetaMaintenanceSuppressed event suppressed by the maintenance-state gate
+	// (the whole chain stays silent; suppressed events never reach an outlet, so
+	// this key only appears in logs and gate counters).
 	MetaMaintenanceSuppressed = "maintenance_suppressed"
 )
 
-// ErrSuppressedByMaintenance 事件被维护状态 gate 抑制（DispatchExternal
-// 的收尾回执；调用方按「未投递+可解释原因」处理）。
+// ErrSuppressedByMaintenance is returned when an event is suppressed by the
+// maintenance-state gate (the closing outcome of DispatchExternal; callers should
+// treat it as "not delivered, with an explainable reason").
 var ErrSuppressedByMaintenance = errors.New("suppressed by maintenance gate")
 
-// AlertEvent 是出口间共享的统一告警事件信封（plugin-mechanism §5.2）。
+// AlertEvent is the unified alert event envelope shared between outlets
+// (plugin-mechanism §5.2).
 type AlertEvent struct {
-	Kind             string // kind 闭集
-	Severity         string // severity 闭集
-	EventID          string // croupier 自有事件主键（进幂等）
-	DedupKey         string // 出口侧去重键（同键同态折叠，状态翻转重发）
-	Title            string // 摘要文本（v1 直投，不用模板）
+	Kind             string // kind closed set
+	Severity         string // severity closed set
+	EventID          string // croupier's own event primary key (feeds idempotency)
+	DedupKey         string // outlet-side dedup key (same key + same state folds; resend on state flip)
+	Title            string // summary text (v1 passes it through directly, no templates)
 	Body             string
-	OccurredAtUnixMs int64             // 事件时间
-	Scope            Scope             // 可空三元组
-	Target           string            // 受众 ref（如 category-leader:<slug> / user:<id>）；空=出口默认受众
-	Metadata         map[string]string // 信封扩展位（gate 标注；出口自行渲染）
+	OccurredAtUnixMs int64             // event time
+	Scope            Scope             // nullable triple
+	Target           string            // audience ref (e.g. category-leader:<slug> / user:<id>); empty = outlet default audience
+	Metadata         map[string]string // envelope extension slot (gate annotations; outlets render them as they see fit)
 }
 
-// DeliveryOutcome 出口回执：降级链判定与失败计数的依据（§5.1）。
+// DeliveryOutcome is the outlet receipt: the basis for degradation-chain decisions
+// and failure counting (§5.1).
 type DeliveryOutcome struct {
-	Delivered bool   // 是否送达（回执语义由实现定义）
-	Channel   string // 实际投递渠道（herald 品类 / noop / internal）
-	Retryable bool   // 失败是否可重试（Permanent 短路分类沿用 M2）
+	Delivered bool   // whether delivery succeeded (receipt semantics defined by the implementation)
+	Channel   string // actual delivery channel (herald kind / noop / internal)
+	Retryable bool   // whether the failure is retryable (Permanent short-circuit classification carried over from M2)
 }
 
-// Outlet 是出口接口位（供应商可插拔：新增出口 = 新增一个实现 + 配置
-// 一行，事件词汇与告警管线零改动）。Deliver 返回回执+错误：错误非 nil
-// 即投递失败（重试由管理器负责）；实现必须非阻塞友好（内部队列或快速
-// 返回）。
+// Outlet is the outlet interface slot (providers are pluggable: adding an outlet
+// means one new implementation plus one config line, with zero changes to the event
+// vocabulary or the alert pipeline). Deliver returns a receipt and an error: a
+// non-nil error means delivery failed (the manager handles retries); implementations
+// must be non-blocking-friendly (internal queue or a quick return).
 type Outlet interface {
-	// Name 是注册表键（"internal" / "noop" / "herald" / "webhook"）。
+	// Name is the registry key ("internal" / "noop" / "herald" / "webhook").
 	Name() string
 	Deliver(ctx context.Context, ev AlertEvent) (DeliveryOutcome, error)
 }
 
-// permanentError 标记不可重试错误（拒绝类：凭据/契约/4xx 语义——重试
-// 无意义，管理器立即放弃）。
+// permanentError marks a non-retryable error (rejection class: credentials/contract/
+// 4xx semantics — retrying is pointless, the manager gives up immediately).
 type permanentError struct{ err error }
 
 func (e *permanentError) Error() string { return e.err.Error() }
 
 func (e *permanentError) Unwrap() error { return e.err }
 
-// Permanent 把 err 标记为不可重试；nil 原样返回。
+// Permanent marks err as non-retryable; nil passes through unchanged.
 func Permanent(err error) error {
 	if err == nil {
 		return nil
@@ -136,31 +151,34 @@ func isPermanent(err error) bool {
 	return errors.As(err, &p)
 }
 
-// GateFunc 是维护状态 gate 钩子（server-status provider 设计 §5）：出口
-// 链入口的投递前裁决。suppress=true → 整链静默（含站内，落库不变）；
-// meta 非空 → 合入 AlertEvent.Metadata（source_unknown 等，fail-open 照报
-// 时的取证标注）。outlet 包不依赖 serverstatus——策略由 svc 装配层注入。
+// GateFunc is the maintenance-state gate hook (server-status provider design §5):
+// a pre-delivery ruling at the entry of the outlet chain. suppress=true → the whole
+// chain stays silent (including the station outlet; persisted records unchanged);
+// non-empty meta → merged into AlertEvent.Metadata (source_unknown etc., the
+// forensic annotation when reporting anyway under fail-open). The outlet package
+// does not depend on serverstatus — policy is injected by the svc wiring layer.
 type GateFunc func(ctx context.Context, ev AlertEvent) (suppress bool, meta map[string]string)
 
-// Manager 按注册链投递信封：站内出口（internal）恒投递且不受降级影响；
-// 外部出口按序尝试，Retryable 失败滑下一个，成功即停，Permanent 拒绝
-// 终止链。链尾仍失败的计数+日志由 deliverOne 逐出口负责（§5.4 禁静默
-// 丢弃）。
+// Manager delivers envelopes along the registration chain: the internal outlet is
+// always delivered to and unaffected by degradation; external outlets are tried in
+// order, with Retryable failures sliding to the next, success stopping the chain,
+// and Permanent rejections terminating it. Counting and logging failures at the end
+// of the chain is handled per-outlet by deliverOne (§5.4: silent drops forbidden).
 type Manager struct {
-	mu       chan struct{} // 序列化 outlets 切片变更（Register 与快照读）
+	mu       chan struct{} // serializes outlets slice changes (Register and snapshot reads)
 	outlets  []Outlet
-	failures atomic.Int64             // 投递失败累计（面板/日志观测用）
-	gate     atomic.Pointer[GateFunc] // 维护状态 gate 钩子（未挂=直通）
+	failures atomic.Int64             // cumulative delivery failures (for dashboard/log observation)
+	gate     atomic.Pointer[GateFunc] // maintenance-state gate hook (unset = pass-through)
 	sleep    func(time.Duration)
 }
 
-// NewManager creates an empty manager. 出口经 Register 注册后生效。
+// NewManager creates an empty manager. Outlets take effect once registered via Register.
 func NewManager() *Manager {
 	return &Manager{mu: make(chan struct{}, 1), sleep: time.Sleep}
 }
 
-// Register adds one outlet；nil 忽略。链序 = 注册序（配置侧保证 internal
-// 链首、外部按主→备顺序注册）。
+// Register adds one outlet; nil is ignored. Chain order = registration order
+// (the config layer guarantees internal is first and externals are registered primary→backup).
 func (m *Manager) Register(o Outlet) {
 	if o == nil {
 		return
@@ -170,7 +188,7 @@ func (m *Manager) Register(o Outlet) {
 	<-m.mu
 }
 
-// Names returns registered outlet names（诊断用，快照序）。
+// Names returns the registered outlet names (diagnostics; snapshot order).
 func (m *Manager) Names() []string {
 	m.mu <- struct{}{}
 	defer func() { <-m.mu }()
@@ -184,7 +202,7 @@ func (m *Manager) Names() []string {
 // Failures returns the cumulative delivery failure count.
 func (m *Manager) Failures() int64 { return m.failures.Load() }
 
-// SetGate 挂维护状态 gate 钩子（启动期装配一次；nil 卸载=直通）。
+// SetGate installs the maintenance-state gate hook (wired once at startup; nil unmounts = pass-through).
 func (m *Manager) SetGate(fn GateFunc) {
 	if fn == nil {
 		m.gate.Store(nil)
@@ -193,9 +211,11 @@ func (m *Manager) SetGate(fn GateFunc) {
 	m.gate.Store(&fn)
 }
 
-// applyGate 投递前评估 gate（设计 §1.2）：只对带服务器定位（Scope.AgentID
-// 非空）的事件生效——无法定位服务器的事件不过 gate 照常投递（宁多报不
-// 漏报）。meta 合入事件时写时复制，不改调用方信封。
+// applyGate evaluates the gate before delivery (design §1.2): it only applies to
+// events that carry server location (non-empty Scope.AgentID) — events that cannot
+// locate a server skip the gate and are delivered as usual (prefer over-reporting
+// to missing reports). Merging meta into the event is copy-on-write and does not
+// mutate the caller's envelope.
 func (m *Manager) applyGate(ctx context.Context, ev AlertEvent) (AlertEvent, bool) {
 	p := m.gate.Load()
 	if p == nil || *p == nil || ev.Scope.AgentID == "" {
@@ -206,8 +226,9 @@ func (m *Manager) applyGate(ctx context.Context, ev AlertEvent) (AlertEvent, boo
 		return ev, suppress
 	}
 	out := ev
-	// 容量只取 len(ev.Metadata)：避免 len+len 相加溢出的告警面，额外
-	// meta 项由 map 自增长补足（meta 通常仅数项，重排代价可忽略）。
+	// Capacity only uses len(ev.Metadata) to avoid the len+len overflow warning
+	// surface; extra meta entries are absorbed by the map's natural growth
+	// (meta is usually a handful of items, so the rehash cost is negligible).
 	out.Metadata = make(map[string]string, len(ev.Metadata))
 	for k, v := range ev.Metadata {
 		out.Metadata[k] = v
@@ -218,10 +239,12 @@ func (m *Manager) applyGate(ctx context.Context, ev AlertEvent) (AlertEvent, boo
 	return out, suppress
 }
 
-// Dispatch 异步投递一条信封：整链一个 goroutine（站内恒投递 + 外部链式
-// 降级），panic recover 兜底——出口不可用绝不阻塞告警链，失败只计数与
-// 记日志。goroutine 内先过维护状态 gate（抑制=整链静默含站内，落库不变；
-// gate 已有计数+日志留痕）。
+// Dispatch delivers one envelope asynchronously: a single goroutine runs the whole
+// chain (station always delivered + external chain degradation) with a panic recover
+// as the last line of defense — an unavailable outlet must never block the alert
+// chain; failures are only counted and logged. Inside the goroutine the maintenance
+// gate runs first (suppressed = the whole chain stays silent including the station,
+// persisted records unchanged; the gate already leaves counters and logs behind).
 func (m *Manager) Dispatch(ev AlertEvent) {
 	m.mu <- struct{}{}
 	snapshot := make([]Outlet, len(m.outlets))
@@ -237,13 +260,16 @@ func (m *Manager) Dispatch(ev AlertEvent) {
 	}()
 }
 
-// DispatchExternal 同步只投外部链（incident-reports §6 分发用）：站内
-// 通知由调用方经 MessageSink 直写（报表分片的收件人是 leader 账号，出口
-// 链无法感知类别→leader 映射），此路径跳过站内出口——外部链语义同
-// deliverChain：成功即停，Retryable 失败滑下一个，Permanent 终止。返回
-// 实际收尾出口的回执（报表 PushStatus 落库依据）。带服务器定位的事件先
-// 过维护状态 gate：抑制返回 ErrSuppressedByMaintenance（v1 报表事件无
-// agentId 不过 gate，本分支为 agent 定位类外部事件预留）。
+// DispatchExternal synchronously delivers to the external chain only (used by
+// incident-reports §6 distribution): station notifications are written directly by
+// the caller via MessageSink (report shard recipients are leader accounts, and the
+// outlet chain cannot know the category→leader mapping), so this path skips the
+// station outlet. External chain semantics match deliverChain: stop on success,
+// slide to the next outlet on Retryable failure, terminate on Permanent. Returns the
+// receipt of the outlet that actually finalized delivery (the basis for persisting
+// the report PushStatus). Events with server location pass through the maintenance
+// gate first: suppression returns ErrSuppressedByMaintenance (v1 report events have
+// no agentId and skip the gate; this branch is reserved for agent-located external events).
 func (m *Manager) DispatchExternal(ctx context.Context, ev AlertEvent) (DeliveryOutcome, error) {
 	m.mu <- struct{}{}
 	snapshot := make([]Outlet, len(m.outlets))
@@ -268,15 +294,16 @@ func (m *Manager) DispatchExternal(ctx context.Context, ev AlertEvent) (Delivery
 		if err != nil && isPermanent(err) {
 			return outcome, err
 		}
-		// 无错未送达（出口自报未达）或 Retryable 失败：滑下一个。
+		// No error but not delivered (outlet self-reported as undelivered) or Retryable failure: slide to the next outlet.
 	}
-	// 链耗尽：返回最后一个外部出口的收尾回执（PushStatus 落库依据）。
+	// Chain exhausted: return the closing receipt of the last external outlet (basis for persisting PushStatus).
 	return lastOutcome, lastErr
 }
 
-// deliverChain 链式降级（§5.1）：站内出口先投（默认必有、零外发、不受
-// 降级影响）；外部出口按序尝试——成功即停，Retryable 失败滑下一个，
-// Permanent 拒绝终止链（重试无意义）。
+// deliverChain degrades down the chain (§5.1): the station outlet is delivered first
+// (always present, zero outbound, unaffected by degradation); external outlets are
+// tried in order — stop on success, slide to the next on Retryable failure, and a
+// Permanent rejection terminates the chain (retrying is pointless).
 func (m *Manager) deliverChain(outlets []Outlet, ev AlertEvent) {
 	defer func() { _ = recover() }()
 	for _, o := range outlets {
@@ -298,7 +325,8 @@ func (m *Manager) deliverChain(outlets []Outlet, ev AlertEvent) {
 	}
 }
 
-// deliverOne 单出口投递：有限重试 + Permanent 短路；最终失败计数+日志。
+// deliverOne delivers to a single outlet: bounded retries + Permanent short circuit;
+// ultimate failure is counted and logged.
 func (m *Manager) deliverOne(o Outlet, ev AlertEvent) (DeliveryOutcome, error) {
 	defer func() { _ = recover() }()
 	var lastErr error
@@ -324,35 +352,37 @@ func (m *Manager) deliverOne(o Outlet, ev AlertEvent) (DeliveryOutcome, error) {
 	return lastOutcome, lastErr
 }
 
-// StationNotice 是站内通知的落库载荷（messages 行语义；outlet 包不依赖
-// model，经 MessageSink 由 svc 布线注入持久化实现）。
+// StationNotice is the persistence payload for a station notification (messages row
+// semantics; the outlet package does not depend on model — persistence is injected
+// via MessageSink by the svc wiring).
 type StationNotice struct {
-	To      string // 接收者（user:<id> 去前缀 / 组 ref）
-	Type    string // 通知类型：alert|report|system
+	To      string // recipient (user:<id> with prefix stripped / group ref)
+	Type    string // notification type: alert|report|system
 	Title   string
 	Content string
-	Level   string         // info|warn|critical（按事件 severity 映射）
-	Source  string         // 产生方（agentId / incident_report / system）
-	RefType string         // 关联类型：alert|report|event
-	RefID   string         // 关联对象 ID（EventID）
-	Scope   map[string]any // 可见范围上下文（gameId/env/agentId 非空项）
+	Level   string         // info|warn|critical (mapped from event severity)
+	Source  string         // producer (agentId / incident_report / system)
+	RefType string         // association type: alert|report|event
+	RefID   string         // associated object ID (EventID)
+	Scope   map[string]any // visibility context (non-empty gameId/env/agentId entries)
 }
 
-// MessageSink 是站内出口的消息落库面（svc 布线注入，outlet 包零持久化
-// 依赖）。
+// MessageSink is the message persistence surface for the station outlet (injected
+// by svc wiring; the outlet package has zero persistence dependencies).
 type MessageSink interface {
 	Create(ctx context.Context, n StationNotice) error
 }
 
-// InternalOutlet 站内出口（§5.1 链首内建项）：信封→StationNotice→
-// messages 表，带 level/type/source/ref/scope 全套字段；零外发。
+// InternalOutlet is the station outlet (§5.1 built-in head of the chain): envelope
+// → StationNotice → messages table, with the full set of level/type/source/ref/scope
+// fields; zero outbound.
 type InternalOutlet struct {
 	sink             MessageSink
 	defaultRecipient string
 }
 
-// NewInternalOutlet builds the station outlet. defaultRecipient 传空取
-// DefaultStationRecipient。
+// NewInternalOutlet builds the station outlet. An empty defaultRecipient falls back
+// to DefaultStationRecipient.
 func NewInternalOutlet(sink MessageSink, defaultRecipient string) *InternalOutlet {
 	if defaultRecipient == "" {
 		defaultRecipient = DefaultStationRecipient
@@ -363,8 +393,9 @@ func NewInternalOutlet(sink MessageSink, defaultRecipient string) *InternalOutle
 // Name implements Outlet.
 func (o *InternalOutlet) Name() string { return OutletInternal }
 
-// Deliver maps the envelope onto one station notice. 落库错误按可重试
-// 分类（DB 抖动重试有意义）。正文尾随 gate 标注（source_unknown 等）。
+// Deliver maps the envelope onto one station notice. Persistence errors are
+// classified as retryable (retrying a transient DB hiccup is meaningful). Gate
+// annotations (source_unknown etc.) trail the body.
 func (o *InternalOutlet) Deliver(ctx context.Context, ev AlertEvent) (DeliveryOutcome, error) {
 	n := StationNotice{
 		To:      stationRecipient(ev.Target, o.defaultRecipient),
@@ -383,8 +414,9 @@ func (o *InternalOutlet) Deliver(ctx context.Context, ev AlertEvent) (DeliveryOu
 	return DeliveryOutcome{Delivered: true, Channel: OutletInternal}, nil
 }
 
-// stationRecipient 解析 Target：user:<id> / category-leader:<slug> 去前缀
-// 直投账号；其余（含空）落默认接收组。
+// stationRecipient resolves Target: user:<id> / category-leader:<slug> strip the
+// prefix and deliver straight to the account; anything else (including empty) falls
+// to the default recipient group.
 func stationRecipient(target, def string) string {
 	for _, prefix := range []string{"user:", "category-leader:"} {
 		if len(target) > len(prefix) && target[:len(prefix)] == prefix {
@@ -394,7 +426,7 @@ func stationRecipient(target, def string) string {
 	return def
 }
 
-// noticeTypeForKind kind→通知类型（闭集映射；未知 kind 兜底 system）。
+// noticeTypeForKind maps kind → notification type (closed-set mapping; unknown kinds fall back to system).
 func noticeTypeForKind(kind string) string {
 	switch kind {
 	case KindIncidentReport:
@@ -407,7 +439,7 @@ func noticeTypeForKind(kind string) string {
 	}
 }
 
-// noticeRefTypeForKind kind→关联类型。
+// noticeRefTypeForKind maps kind → association type.
 func noticeRefTypeForKind(kind string) string {
 	switch kind {
 	case KindIncidentReport:
@@ -419,7 +451,7 @@ func noticeRefTypeForKind(kind string) string {
 	}
 }
 
-// noticeLevelForSeverity 事件 severity→通知 level（§5.1 分级映射）。
+// noticeLevelForSeverity maps event severity → notification level (§5.1 leveling map).
 func noticeLevelForSeverity(severity string) string {
 	switch severity {
 	case SeverityCritical:
@@ -431,8 +463,8 @@ func noticeLevelForSeverity(severity string) string {
 	}
 }
 
-// noticeSource 通知产生方：agent 事件带 AgentID；报表推送固定
-// incident_report；其余 system。
+// noticeSource is the notification producer: agent events carry AgentID; report
+// pushes are always incident_report; the rest are system.
 func noticeSource(ev AlertEvent) string {
 	if ev.Scope.AgentID != "" {
 		return ev.Scope.AgentID
@@ -443,9 +475,11 @@ func noticeSource(ev AlertEvent) string {
 	return "system"
 }
 
-// metadataSuffix 把信封标注渲染成正文尾注（魗典序，确定性输出）：
-// fail-open 照报时告知接收方状态源不可达（source_unknown）——标注到达人
-// 的最小面（站内正文尾 + herald 正文尾），不动 messages schema。
+// metadataSuffix renders envelope annotations into a trailing note on the body
+// (lexicographic order, deterministic output): when reporting anyway under fail-open
+// it tells the recipient the status source is unreachable (source_unknown) — the
+// minimal surface for the annotation to reach a human (station body tail + herald
+// body tail), without touching the messages schema.
 func metadataSuffix(meta map[string]string) string {
 	if len(meta) == 0 {
 		return ""
@@ -458,7 +492,7 @@ func metadataSuffix(meta map[string]string) string {
 	return " [" + strings.Join(keys, " ") + "]"
 }
 
-// scopeMap 信封 scope→可见范围 map（非空项才进）。
+// scopeMap maps envelope scope → visibility map (only non-empty entries are included).
 func scopeMap(ev AlertEvent) map[string]any {
 	out := make(map[string]any, 4)
 	if ev.Scope.GameID != "" {
@@ -476,8 +510,9 @@ func scopeMap(ev AlertEvent) map[string]any {
 	return out
 }
 
-// NoopOutlet 外部默认出口（§5.1 第一原则）：无外部出口配置时的真实注册
-// 项——零配置=零外发，回执成功（链终止于静默）。
+// NoopOutlet is the default external outlet (§5.1 first principle): a real
+// registration used when no external outlet is configured — zero config = zero
+// outbound, with a success receipt (the chain ends in silence).
 type NoopOutlet struct{}
 
 // NewNoopOutlet builds the no-op outlet.

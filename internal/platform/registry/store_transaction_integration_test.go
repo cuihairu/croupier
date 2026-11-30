@@ -18,8 +18,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// 契约物化失败（权威状态写入失败）必须回滚整个注册：会话不可见、投影
-// 全部还原。
+// Contract materialization failure (authoritative state write failure) must
+// roll back the entire registration: the session is invisible and all
+// projections are restored.
 func TestUpsertAgentRollsBackPersistentStateWhenMaterializationFails(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -64,8 +65,10 @@ func TestUpsertAgentRollsBackPersistentStateWhenMaterializationFails(t *testing.
 	store.Mu().RUnlock()
 }
 
-// 提案重建已移出注册事务：提交后失败降级为 proposal_rebuild_failed 告警，
-// 注册结果（契约+能力+会话）不受影响；手动 proposals rebuild 是兜底。
+// Proposal rebuild has moved out of the registration transaction: a
+// post-commit failure degrades to a proposal_rebuild_failed warning and does
+// not affect the registration result (contract + capabilities + session);
+// a manual proposals rebuild is the backstop.
 func TestUpsertAgentSurvivesProposalRebuildFailureAfterCommit(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -96,14 +99,15 @@ func TestUpsertAgentSurvivesProposalRebuildFailureAfterCommit(t *testing.T) {
 		},
 	}))
 
-	// 契约（权威状态）已提交可见。
+	// the contract (authoritative state) is committed and visible.
 	_, err = model.NewFunctionContractModel(db).FindByScopeAndFunctionID(context.Background(), "demo-game", "development", "mail.send")
 	require.NoError(t, err)
 	store.Mu().RLock()
 	require.NotNil(t, store.AgentsUnsafe()["agent-prop"])
 	store.Mu().RUnlock()
 
-	// 提案（衍生数据）缺失，但失败已暴露为 UI 可见告警。
+	// the proposal (derived data) is missing, but the failure is exposed as a
+	// UI-visible warning.
 	_, err = model.NewPageProposalModel(db).FindByScopeAndKey(context.Background(), "demo-game", "development", "operation:mail.send")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 	warnings := store.ListRegistrationWarnings(registry.RegistrationWarningFilter{Code: registry.WarningCodeProposalRebuildFailed})
@@ -111,7 +115,8 @@ func TestUpsertAgentSurvivesProposalRebuildFailureAfterCommit(t *testing.T) {
 	assert.Contains(t, warnings[0].Message, "function mail.send")
 	assert.Equal(t, "agent-prop", warnings[0].AgentID)
 
-	// 兜底：手动重建提案（standalone 走 RebuildProposalForFunction）后提案可用。
+	// backstop: after manually rebuilding the proposal (standalone uses
+	// RebuildProposalForFunction) the proposal is available.
 	store.SetContractService(contractsvc.NewContractService(db))
 	require.NoError(t, contractsvc.NewContractService(db).RebuildProposalForFunction(context.Background(), "demo-game", "development", "mail.send"))
 	_, err = model.NewPageProposalModel(db).FindByScopeAndKey(context.Background(), "demo-game", "development", "operation:mail.send")
@@ -199,8 +204,9 @@ func TestUpsertAgentCompensatesGameProjectionWhenMetaSessionWriteFails(t *testin
 	err := store.UpsertAgent(session)
 	require.Error(t, err)
 
-	// 补偿走摘除宽限：反向 diff 对刚写入的契约打 pending 标记（不真删），
-	// 契约与提案宽限期内保留，由清扫器最终收口。
+	// Compensation uses removal grace: the reverse diff marks the just-written
+	// contract pending (without actually deleting it); the contract and proposal
+	// are retained during the grace window and eventually finalized by the sweeper.
 	compensated, err := model.NewFunctionContractModel(gameDB).
 		FindByScopeAndFunctionID(context.Background(), "demo-game", "development", "mail.send")
 	require.NoError(t, err)
@@ -215,7 +221,8 @@ func TestUpsertAgentCompensatesGameProjectionWhenMetaSessionWriteFails(t *testin
 	store.Mu().RLock()
 	assert.Nil(t, store.AgentsUnsafe()["agent-cross-db"])
 	store.Mu().RUnlock()
-	// meta 提交失败时提交后重建尚未发生（未执行≠失败），不应产生告警。
+	// when the meta commit fails, post-commit rebuild has not happened yet
+	// (not executed ≠ failed), so no warning should be produced.
 	assert.Empty(t, store.ListRegistrationWarnings(registry.RegistrationWarningFilter{Code: registry.WarningCodeProposalRebuildFailed}))
 
 	// Retrying the exact snapshot after the meta store recovers creates one
@@ -288,8 +295,9 @@ func TestLoadFromDBRecoversPendingCrossDatabaseRegistration(t *testing.T) {
 	})
 	require.NoError(t, restarted.LoadFromDB(context.Background(), registry.NewAgentSessionModel(metaDB)))
 
-	// pending 操作回放走摘除宽限：预置契约被打 pending 标记保留（不真删），
-	// 提案同样保留，由清扫器最终收口。
+	// Pending operation replay uses removal grace: the pre-existing contract is
+	// kept with a pending mark (not actually deleted); the proposal is likewise
+	// retained and eventually finalized by the sweeper.
 	compensated, err := model.NewFunctionContractModel(gameDB).
 		FindByScopeAndFunctionID(context.Background(), "demo-game", "development", "mail.send")
 	require.NoError(t, err)
@@ -321,10 +329,13 @@ func openRegistrationTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// Removed 无幸存者：注册面函数消失走摘除宽限——契约行保留并标记
-// removal_pending_at（目录即时 0 实例、调用 503），宽限内重注册自动
-// 清除 pending；宽限过期由清扫（FinalizeExpiredContractRemovals）真删
-// 契约并级联清理 standalone 提案。
+// Removed with no survivor: a function disappearing from the registration
+// surface goes through removal grace — the contract row is retained and
+// marked removal_pending_at (catalog immediately shows 0 instances, calls
+// return 503); re-registration within the grace window clears pending
+// automatically; when the grace expires the sweeper
+// (FinalizeExpiredContractRemovals) actually deletes the contract and
+// cascades cleanup of the standalone proposal.
 func TestUpsertAgentRemovalGraceLifecycle(t *testing.T) {
 	db := openRegistrationTestDB(t)
 	store := registry.NewStoreWithDB(db)
@@ -351,9 +362,10 @@ func TestUpsertAgentRemovalGraceLifecycle(t *testing.T) {
 	_, err := model.NewPageProposalModel(db).FindByScopeAndKey(ctx, "demo-game", "development", "operation:mail.send")
 	require.NoError(t, err, "standalone 提案应在首次注册后存在")
 
-	// 同一 agent 重注册为空函数集：函数 Removed 且无幸存者。必须用新
-	// 对象——内存 registry 存的是 session 指针，原地清空 Functions 会让
-	// previous 快照同步变空、diff 捕捉不到 Removed。
+	// Re-registering the same agent with an empty function set: the function is
+	// Removed with no survivor. A new object must be used — the in-memory
+	// registry stores a session pointer, so clearing Functions in place would
+	// also empty the previous snapshot and the diff would miss the Removed.
 	markEmpty := func() {
 		emptySession := *session
 		emptySession.Functions = map[string]registry.FunctionMeta{}
@@ -367,9 +379,11 @@ func TestUpsertAgentRemovalGraceLifecycle(t *testing.T) {
 	_, err = model.NewPageProposalModel(db).FindByScopeAndKey(ctx, "demo-game", "development", "operation:mail.send")
 	assert.NoError(t, err, "宽限期内 standalone 提案保留")
 
-	// 宽限期内重注册：pending 自动清除。必须传新对象——内存 registry 存
-	// 的是 session 指针，原对象回传时 previous 快照与本次注册同源，
-	// diff 捕捉不到 Added、清除路径不会触发。
+	// Re-registration within the grace window: pending is cleared
+	// automatically. A new object must be passed — the in-memory registry
+	// stores a session pointer, so passing the original object makes the
+	// previous snapshot share the same source as this registration, the diff
+	// misses the Added, and the clearing path does not trigger.
 	recovered := *session
 	recovered.Functions = map[string]registry.FunctionMeta{
 		"mail.send": session.Functions["mail.send"],
@@ -379,8 +393,9 @@ func TestUpsertAgentRemovalGraceLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, contract.RemovalPendingAt, "宽限内重注册应清除 pending")
 
-	// 再次消失后宽限过期，清扫真删契约并级联清理 standalone 提案，
-	// 且留 removed 版本历史。
+	// after disappearing again and the grace expiring, the sweeper actually
+	// deletes the contract and cascades cleanup of the standalone proposal,
+	// retaining the removed version history.
 	markEmpty()
 	finalized, err := contractSvc.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
@@ -401,8 +416,9 @@ type transactionalFailingMaterializer struct {
 	service *contractsvc.ContractService
 }
 
-// contractFailingMaterializer 在契约物化（权威状态）上注入失败：用于验证
-// 事务内失败仍回滚整个注册。
+// contractFailingMaterializer injects a failure into contract materialization
+// (authoritative state): used to verify that an in-transaction failure still
+// rolls back the entire registration.
 type contractFailingMaterializer struct {
 	service *contractsvc.ContractService
 }
@@ -466,8 +482,10 @@ func (m *transactionalFailingMaterializer) RebuildResourceCapability(ctx context
 	return m.service.RebuildResourceCapability(ctx, gameID, env, resourceKey)
 }
 
-// 提案注入直接失败（不执行真实重建）：移出事务后，靠事务回滚抹掉提案
-// 的旧语义不再成立，需模拟「提案确实没写进去」的 DB 故障形态。
+// Proposal injection fails directly (without running a real rebuild): after
+// moving out of the transaction the old semantics of erasing the proposal via
+// transaction rollback no longer hold, so we simulate the DB failure shape of
+// "the proposal really was not written".
 func (m *transactionalFailingMaterializer) RebuildProposalsForResource(ctx context.Context, gameID, env, resourceKey string) error {
 	return errors.New("injected proposal failure")
 }
