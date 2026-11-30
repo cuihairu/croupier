@@ -2785,3 +2785,8 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 完成：本仓 CJK-in-comments 基准 1700 个 .go 文件（pkg/pb/vendor/testdata 除外）；lexer 增加 Go span 支持（`scripts/ci/cjk_comment_lexer.py`，9 例变异自测过，`4bb6ab2c4`）+ `verify_comment_only.py` 支持 .go。批内 40 文件：comment-only 验证 OK（mask 后 code+strings token 流逐字节相同）、余量 CJK 注释 0、gofmt 0、`go build ./...` EXIT=0、`go vet ./internal/platform/...` EXIT=0、`go test ./internal/platform/... -count=1` EXIT=0（23 pkg ok）。
   - 完成证据：commit `dbcf9c567`（40 文件 +2316/-1825）、`4bb6ab2c4`（工具）；测试日志 23 pkg ok 全绿。
 - [ ] I18N-DRAIN 批次 2 [P1] 接力：internal/platform 剩余 ~200 文件，按 CJK 注释密度取 Top40，同批纪律（40 文件/批、每批一 commit+push、comment-only 验证 + 测试绿才推、字符串不翻）。
+- [x] I18N-DRAIN 批次 2 [P1] internal/platform 次密 Top40 文件翻译（883 条中文注释→英文；字符串/断言消息/标识符/指令逐字保留）。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit `9307eb106`（i18n: translate internal/platform batch 2）
+  - 完成：40 文件 comment-only 验证 OK、CJK 注释余量 0、gofmt 0、`go build ./...` EXIT=0、`go test ./internal/platform/... -count=1` EXIT=0（23 pkg ok）。
+  - 完成证据：commit `9307eb106`（40 文件 +1230/-889）。
+- [ ] I18N-DRAIN 批次 3 [P1] 接力：internal/platform 剩余 ~160 文件，按 CJK 注释密度取 Top40，同批纪律不变。
