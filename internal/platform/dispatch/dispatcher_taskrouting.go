@@ -42,10 +42,13 @@ func (d *Dispatcher) taskAgentID(ctx context.Context, taskID string) (string, er
 				return routing.AgentID, nil
 			}
 		}
-		// 跨实例兜底：task routing 与本地 taskStore 都是 per-instance 的，
-		// 取消请求落到非发起实例时在此 miss——task_runs 落共享库，从行内
-		// AgentID 解析（发起实例 dispatch 时写入）。不回填内存 map：归属
-		// 可能随任务终态失效，每次现查共享库更稳。
+		// Cross-instance fallback: both task routing and the local taskStore
+		// are per-instance, so a cancel request landing on a non-originating
+		// instance misses here — task_runs lives in the shared DB, and the
+		// AgentID is resolved from that row (written by the originating
+		// instance at dispatch time). Do not backfill the in-memory map:
+		// ownership can become stale once the task reaches a terminal state,
+		// so querying the shared DB every time is more robust.
 		d.mu.RLock()
 		lookup := d.taskAgentLookup
 		d.mu.RUnlock()

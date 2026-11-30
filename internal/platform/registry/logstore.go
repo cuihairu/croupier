@@ -107,9 +107,12 @@ func (s *LogStore) Ingest(agentID string, entries []*opsv1.LogEntry) int {
 	persisted := 0
 	if len(rows) > 0 {
 		if err := s.db.Create(&rows).Error; err != nil {
-			// 写库失败：不得推进 lastSeq，否则该批日志被重传当作重复丢弃、
-			// persisted 虚报——单进程内该批日志永久丢失（#659）。仅日志记录；
-			// 调用方（agent push）会重传，届时 seq 仍 > lastSeq 得以重写。
+			// On a persist failure, lastSeq must not be advanced; otherwise the
+			// batch would be retransmitted by the caller, discarded as a
+			// duplicate, and reported as persisted — permanently lost within
+			// the single process (#659). Log only; the caller (agent push)
+			// retransmits and the seq is still > lastSeq so the batch is
+			// rewritten.
 			slog.Warn("logstore: create failed; not advancing lastSeq", "agent", agentID, "rows", len(rows), "err", err)
 			return 0
 		}

@@ -1,5 +1,6 @@
-// 覆盖目标：s3Store.Delete 的单对象/前缀递归删除/不存在错误分支，
-// 以及 SignedURL 的 TTL 边界（复用 memblob 离线桶）。
+// Coverage targets: s3Store.Delete's single-object / prefix recursive
+// delete / not-found error branches, plus SignedURL's TTL bounds
+// (reusing the offline memblob bucket).
 package objstore
 
 import (
@@ -18,7 +19,7 @@ func TestS3Store_Delete_SingleAndMissing(t *testing.T) {
 	require.NoError(t, s.Put(ctx, "f.txt", strings.NewReader("x"), 1, "text/plain"))
 	require.NoError(t, s.Delete(ctx, "f.txt"))
 
-	// 不存在的 key：gocloud 返回 NotFound（gcerrors IsNotFound）
+	// Nonexistent key: gocloud returns NotFound (gcerrors IsNotFound)
 	err := s.Delete(ctx, "missing.txt")
 	require.Error(t, err, "missing key delete must fail")
 }
@@ -30,7 +31,8 @@ func TestS3Store_Delete_PrefixRecursive(t *testing.T) {
 	require.NoError(t, s.Put(ctx, "dir/a.txt", strings.NewReader("a"), 1, ""))
 	require.NoError(t, s.Put(ctx, "dir/b.txt", strings.NewReader("b"), 1, ""))
 
-	// 尾斜杠键前缀递归删除（sanitizeKey 前保留目录语义）
+	// Trailing-slash key deletes recursively by prefix (directory
+	// semantics preserved before sanitizeKey)
 	require.NoError(t, s.Delete(ctx, "dir/"))
 
 	res, err := s.List(ctx, "", "", "", 0)

@@ -28,10 +28,14 @@ func TestTokenBucket_WaitFailFastWhenDeadlineEarly(t *testing.T) {
 		t.Fatalf("Expected to acquire first token, got error: %v", err)
 	}
 
-	// x/time/rate 语义（与旧 channel 桶的差异点）：ctx 截止早于下一枚令牌时刻
-	// 时 Wait 不空等、快速失败（旧实现干等 10ms 后返回 DeadlineExceeded）。
-	// 断言不碰墙上时延（慢机不安全）：若实现退化为「阻塞到截止」必然以
-	// context.DeadlineExceeded 收场，故以错误类型区分两种语义。
+	// x/time/rate semantics (difference from the old channel-based bucket):
+	// when the ctx deadline falls before the next token becomes available,
+	// Wait does not idle-wait but fails fast (the old implementation blocked
+	// 10ms and then returned DeadlineExceeded). The assertion avoids wall-clock
+	// latency (unsafe on slow machines): if the implementation degraded to
+	// "block until deadline" it would necessarily end with
+	// context.DeadlineExceeded, so the error type distinguishes the two
+	// semantics.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 

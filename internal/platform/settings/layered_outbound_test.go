@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestOutboundSnapshot sec.* 四键 L3 读写（OPEN-ISSUES #56）：默认全关
-// （清单空串 + 不拦截），覆盖后 OutboundSnapshot 与来源标注同步透出。
+// TestOutboundSnapshot covers L3 read/write of the four sec.* keys
+// (OPEN-ISSUES #56): all disabled by default (empty allowlists + no blocking),
+// and after an override OutboundSnapshot reflects the values along with
+// their source annotations.
 func TestOutboundSnapshot(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -30,7 +32,7 @@ func TestOutboundSnapshot(t *testing.T) {
 	set(KeySecAllowIPs, `"10.0.0.0/8,127.0.0.1"`)
 	set(KeySecDomainFilter, `"example.com, foo.io"`)
 	set(KeySecSSRFProtection, `true`)
-	// net.* 出站调用策略三键（OPEN-ISSUES #57）
+	// Three net.* outbound call policy keys (OPEN-ISSUES #57)
 	set(KeyNetRequestTimeoutMs, `8000`)
 	set(KeyNetMaxRetries, `3`)
 	set(KeyNetRetryBackoffMs, `200`)

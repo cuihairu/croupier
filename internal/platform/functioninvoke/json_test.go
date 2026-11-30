@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 随实现从 internal/api/function 迁入：非 JSON 字节走 JSON 字符串编码，
-// 编码器故障时返回 nil 而不是半截输出。
+// Moved here along with the implementation from internal/api/function: bytes
+// that are not valid JSON are encoded as a JSON string, and on encoder
+// failure nil is returned instead of partial output.
 func TestRawJSONFromBytes_MarshalStringFailure(t *testing.T) {
 	orig := marshalRawString
 	marshalRawString = func(v any) ([]byte, error) {
@@ -76,7 +77,8 @@ func TestMetadataPredicates(t *testing.T) {
 	assert.True(t, IsApprovedContinuation(map[string]string{"approvalBypass": " Approved "}))
 	assert.False(t, IsPageSnapshotGoverned(nil))
 	assert.True(t, IsPageSnapshotGoverned(map[string]string{"pageSnapshotGovernance": "validated"}))
-	// draft = 草稿预览执行（页面无快照，审批续跑按契约版本校验新鲜度）
+	// draft = draft preview execution (page has no snapshot; approval
+	// continuation validates freshness against the contract version)
 	assert.True(t, IsPageSnapshotGoverned(map[string]string{"pageSnapshotGovernance": "draft"}))
 	assert.True(t, IsPageSnapshotGoverned(map[string]string{"pageSnapshotGovernance": " DRAFT "}))
 	assert.False(t, IsPageSnapshotGoverned(map[string]string{"pageSnapshotGovernance": "published"}))

@@ -5,11 +5,12 @@ import (
 	"time"
 )
 
-// TestOutsideWindowRobustAcrossDay 用一天内每个分钟作为 now 验证
-// 「未来窗口」构造必然 outside（模拟任意 CI 运行时刻）。
+// TestOutsideWindowRobustAcrossDay uses every minute of a day as now to verify
+// that a "future window" construction necessarily lands outside (simulating an
+// arbitrary CI run time).
 func TestOutsideWindowRobustAcrossDay(t *testing.T) {
 	svc := NewDelegationService(&configurableDelegationStore{}, nil, nil)
-	base := time.Date(2026, 8, 27, 0, 0, 30, 0, time.UTC) // 秒取 30 覆盖半分
+	base := time.Date(2026, 8, 27, 0, 0, 30, 0, time.UTC) // use 30 seconds to cover the half-minute
 	for m := 0; m < 1440; m++ {
 		now := base.Add(time.Duration(m) * time.Minute)
 		got := svc.checkTimeRestriction(map[string]interface{}{

@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestEmailPolicySnapshot 注册邮箱策略键 L3 读写（OPEN-ISSUES #51c）：
-// 默认空串 + 关；AuthSnapshot.Email 同步透出。
+// TestEmailPolicySnapshot covers L3 read/write of the registration email
+// policy keys (OPEN-ISSUES #51c): the defaults are an empty string plus
+// off, and AuthSnapshot.Email exposes them in sync.
 func TestEmailPolicySnapshot(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -36,8 +37,9 @@ func TestEmailPolicySnapshot(t *testing.T) {
 	assert.True(t, auth.Email.AliasRestriction)
 }
 
-// TestEmailPolicySnapshot_VerificationRequired 注册邮箱验证开关 L3 读写
-// （#51c 第二批）：默认关；bool 键 L3 播种须存裸 JSON；AuthSnapshot 透出。
+// TestEmailPolicySnapshot_VerificationRequired covers L3 read/write of the
+// registration email verification switch (second #51c batch): default off;
+// seeding a bool key at L3 must store bare JSON; AuthSnapshot exposes it.
 func TestEmailPolicySnapshot_VerificationRequired(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

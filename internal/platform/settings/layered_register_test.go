@@ -9,7 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAuthProviderConfig_Register 自助注册键：默认关；L3 覆盖开 + 默认角色。
+// TestAuthProviderConfig_Register self-registration keys: off by default;
+// L3 override turns it on and sets default roles.
 func TestAuthProviderConfig_Register(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

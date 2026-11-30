@@ -71,7 +71,7 @@ func TestCroupierSource_ListReadWrite(t *testing.T) {
 		t.Errorf("read = %q", val)
 	}
 
-	// 应急写 = 新版本（版本单调递增）
+	// Emergency write = new version (versions increase monotonically)
 	ws := src.(WritableSource)
 	if err := ws.Write(ctx, "runtime/switch.yaml", []byte("on: false"), "应急关闭"); err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestCroupierSource_ListReadWrite(t *testing.T) {
 		t.Errorf("versions = %+v", versions)
 	}
 
-	// namespace 过滤
+	// namespace filter
 	filtered, err := New(testBinding("croupier", `{"namespaces":["runtime"]}`))
 	if err != nil {
 		t.Fatal(err)

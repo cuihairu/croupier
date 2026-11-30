@@ -54,7 +54,7 @@ func TestExtractMetric(t *testing.T) {
 	require.True(t, ok)
 	assert.InDelta(t, 42, v, 0.01)
 
-	// 缺失指标。
+	// Missing metrics.
 	_, ok = ExtractMetric("disk./missing.usedPercent", r)
 	assert.False(t, ok)
 	_, ok = ExtractMetric("custom.nope", r)
@@ -94,18 +94,18 @@ func TestEvaluator_FiresAndCooldown(t *testing.T) {
 	}
 	require.NoError(t, model.NewAlertRuleModel(db).Create(context.Background(), rule))
 
-	// 第一次命中（ForCount=1）→ 立即触发。
+	// First hit (ForCount=1) -> fires immediately.
 	e.EvaluateAgent(context.Background(), "agent-1", report(95, 0, 0))
 	var count int64
 	require.NoError(t, db.Model(&model.Alert{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	// 冷却期内再命中 → 不重复触发。
+	// Hit again during cooldown -> no duplicate firing.
 	e.EvaluateAgent(context.Background(), "agent-1", report(96, 0, 0))
 	require.NoError(t, db.Model(&model.Alert{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	// 未命中 → 计数清零（数据库回写）。
+	// Miss -> count cleared (persisted to the database).
 	e.EvaluateAgent(context.Background(), "agent-1", report(50, 0, 0))
 	var updated model.AlertRule
 	require.NoError(t, db.First(&updated, rule.ID).Error)
@@ -154,7 +154,7 @@ func TestEvaluator_AgentFilterAndDisabled(t *testing.T) {
 }
 
 func TestEvaluator_NilSafety(t *testing.T) {
-	// 全 nil / 空上报不 panic。
+	// All-nil / empty reports must not panic.
 	var e *Evaluator
 	assert.NotPanics(t, func() { e.EvaluateAgent(context.Background(), "a", report(1, 0, 0)) })
 	e2 := New(nil, nil, nil)

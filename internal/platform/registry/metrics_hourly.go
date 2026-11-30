@@ -12,7 +12,7 @@ import (
 )
 
 // RollupHourly aggregates the previous completed hour's raw rows into
-// agent_metrics_hourly (OPS-010 聚合 90 天）。Idempotent per (agent, hour):
+// agent_metrics_hourly (OPS-010 90-day aggregate). Idempotent per (agent, hour):
 // re-rolling the same hour overwrites the row. Raw rows older than
 // MetricsRetention are left to Prune.
 func (s *MetricsStore) RollupHourly(ctx context.Context) {
@@ -63,9 +63,10 @@ func (s *MetricsStore) RollupHourly(ctx context.Context) {
 		if err != nil {
 			// No row yet — create.
 			if e := db.WithContext(ctx).Create(&agg).Error; e != nil {
-				// 竞态：他协程/实例已插入同一 (agent_id, hour_start)，唯一
-				// 约束拒绝本次 Create。重读胜者行并更新，保证不重复且不丢
-				// 聚合。
+				// Race: another goroutine/instance already inserted the same
+				// (agent_id, hour_start) and the unique constraint rejected this
+				// Create. Re-read the winning row and update it, so no duplicate
+				// row appears and no aggregate is lost.
 				var winner AgentMetricsHourly
 				if rerr := db.WithContext(ctx).
 					Where("agent_id = ? AND hour_start = ?", agentID, hourStart).

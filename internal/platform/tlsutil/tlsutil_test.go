@@ -1,6 +1,7 @@
-// 覆盖目标：internal/platform/tlsutil 仅含 ClientTLSConfig 结构体定义，
-// 无任何可执行语句（go tool cover 报告 [no statements]）。此处补充
-// 结构体字段构造/零值用例，锁定契约防止字段被意外删改。
+// Coverage goal: internal/platform/tlsutil contains only the ClientTLSConfig
+// struct definition and no executable statements (go tool cover reports
+// [no statements]). Add struct-field construction and zero-value cases here
+// to pin the contract against accidental field removal or edits.
 package tlsutil
 
 import "testing"

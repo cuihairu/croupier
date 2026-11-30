@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAuthProviderConfig_LocalAndGitHub local 开关默认启用、L3 显式关闭生效；
-// GitHub 五键经 L3 覆盖组装进 AuthProvidersConfig。
+// TestAuthProviderConfig_LocalAndGitHub local switch defaults to enabled,
+// explicit L3 disable takes effect; the five GitHub keys are assembled
+// into AuthProvidersConfig via L3 override.
 func TestAuthProviderConfig_LocalAndGitHub(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -43,8 +44,9 @@ func TestAuthProviderConfig_LocalAndGitHub(t *testing.T) {
 	assert.Equal(t, "https://gm.example.com/oauth/done", cfg.GitHub.LoginSuccessURL)
 }
 
-// TestAuthSnapshot_LocalAndGitHub 快照读视图：local 默认启用（未覆盖）/覆盖后
-// 带来源；github 块字段齐全且 secret 脱敏。
+// TestAuthSnapshot_LocalAndGitHub snapshot read view: local defaults to
+// enabled (unoverridden) / overridden brings a source; the github block
+// has complete fields and a masked secret.
 func TestAuthSnapshot_LocalAndGitHub(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

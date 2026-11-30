@@ -9,9 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestNotifySMTP_TransportKeys SMTP 传输细节键 L3 读写（OPEN-ISSUES #55）：
-// 默认空串/false（自动加密 + PLAIN + 校验证书），覆盖后 NotifySMTP 与
-// NotificationSnapshot 同步透出。
+// TestNotifySMTP_TransportKeys exercises L3 read/write of the SMTP transport
+// detail keys (OPEN-ISSUES #55): defaults are empty strings/false (auto
+// encryption + PLAIN + certificate verification); after overriding,
+// NotifySMTP and NotificationSnapshot expose the values in sync.
 func TestNotifySMTP_TransportKeys(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

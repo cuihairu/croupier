@@ -1,8 +1,11 @@
 package registry
 
-// #11 回归（过期会话清理路径）：cleanupExpiredSessions 是包私有方法，
-// 且本用例需要直接建 provider_metadata 表（外部测试包建表走 model，包内
-// 不能 import model——用包内匿名 row struct 建表，列集即镜像本体）。
+// Regression for #11 (expired-session cleanup path): cleanupExpiredSessions
+// is a package-private method, and this case needs to create the
+// provider_metadata table directly (an external test package would create
+// tables via model, but in-package code cannot import model — so the table is
+// built from an in-package anonymous row struct whose column set mirrors the
+// model).
 
 import (
 	"testing"

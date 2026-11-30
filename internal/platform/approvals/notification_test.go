@@ -205,7 +205,7 @@ func TestNewWebhookSender(t *testing.T) {
 }
 
 func TestWebhookSender_Send(t *testing.T) {
-	// 空配置 no-op（未配置即安全跳过）。
+	// Empty config is a no-op (an unconfigured sender is skipped safely).
 	s := NewWebhookSender("", "secret", "audience")
 	if err := s.Send(context.Background(), "user1", NotificationEvent{Title: "Test"}); err != nil {
 		t.Errorf("unexpected error for unconfigured sender: %v", err)

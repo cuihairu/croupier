@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// maxRequests=0：Allow 恒拒绝且空窗口的 RetryAfter 精确为 0，命中
-// WaitWithTimeout 的 waitTime<=0 → 10ms 兜底，最终因 deadline 超限返回
-// ErrRateLimitExceeded。
+// maxRequests=0: Allow always rejects, and an empty window has RetryAfter
+// exactly 0, hitting WaitWithTimeout's waitTime<=0 -> 10ms fallback, finally
+// returning ErrRateLimitExceeded due to deadline exceeded.
 func TestSlidingWindowWaitWithTimeoutNonPositiveRetryAfter(t *testing.T) {
 	sw := NewSlidingWindowLimiter(0, 200*time.Millisecond)
 	defer func() { _ = sw.Close() }()

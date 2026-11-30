@@ -1,5 +1,5 @@
-// 覆盖目标：sweepExecutionLogs 的 meta 库删除失败、sweepTaskLogs 的
-// task_runs 删除失败分支。
+// Coverage targets: sweepExecutionLogs' meta-DB delete failure and
+// sweepTaskLogs' task_runs delete failure branches.
 package executionlog
 
 import (
@@ -31,7 +31,8 @@ func TestV8RetentionSweep_ExecutionLogDeleteError(t *testing.T) {
 }
 
 func TestV8RetentionSweep_TaskRunDeleteError(t *testing.T) {
-	// 只迁移 task_events：task_runs 清理失败 → 返回 0/0 与错误。
+	// Only task_events migrated: task_runs cleanup failure -> returns 0/0
+	// with an error.
 	bare, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, bare.AutoMigrate(&model.TaskEvent{}))

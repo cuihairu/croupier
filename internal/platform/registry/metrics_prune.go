@@ -64,7 +64,7 @@ func (s *MetricsStore) StartCleanupRoutine(ctx context.Context, interval time.Du
 }
 
 // PruneHourly removes hourly aggregate rows older than the given duration
-// (OPS-010 聚合 90 天）。
+// (OPS-010 90-day aggregate).
 func (s *MetricsStore) PruneHourly(olderThan time.Duration) {
 	db := s.db.Load()
 	if olderThan <= 0 || db == nil {

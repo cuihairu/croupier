@@ -140,8 +140,9 @@ func (w *TaskRunWriterAdapter) CreateRunWithMeta(ctx context.Context, taskID, fu
 	return w.runs.Create(ctx, run)
 }
 
-// MarkRunFailed marks a task_runs row as failed（failover 的失败尝试轮：
-// 投递未到 agent，不会有事件回流推进状态，不标记会永远停在 dispatching）。
+// MarkRunFailed marks a task_runs row as failed (failover failed-attempt
+// rounds: delivery never reached the agent, so no events flow back to advance
+// the state; without this marker the run would stay in dispatching forever).
 func (w *TaskRunWriterAdapter) MarkRunFailed(ctx context.Context, taskID, errMsg string) error {
 	if w.runs == nil {
 		return nil

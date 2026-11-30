@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestAuthProviderConfig_WeChatAndGenericOAuth 微信/自定义 OAuth 键经 L3 覆盖
-// 组装进 AuthProvidersConfig（#51 第三批）。
+// TestAuthProviderConfig_WeChatAndGenericOAuth verifies that WeChat / custom
+// OAuth keys are assembled into AuthProvidersConfig via L3 overrides
+// (#51, third batch).
 func TestAuthProviderConfig_WeChatAndGenericOAuth(t *testing.T) {
 	resetForTest()
 	store := newStore(t)
@@ -57,8 +58,9 @@ func TestAuthProviderConfig_WeChatAndGenericOAuth(t *testing.T) {
 	assert.Equal(t, "preferred_username", cfg.GenericOAuth.UsernameField)
 }
 
-// TestAuthSnapshot_WeChatAndGenericOAuth 快照读视图：wechat/genericoauth 块
-// 字段齐全、secret 脱敏只回尾 4 位。
+// TestAuthSnapshot_WeChatAndGenericOAuth checks the snapshot read view: the
+// wechat/genericoauth blocks have complete fields, and secrets are masked
+// with only the last 4 digits returned.
 func TestAuthSnapshot_WeChatAndGenericOAuth(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

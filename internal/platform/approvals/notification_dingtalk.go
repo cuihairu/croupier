@@ -28,7 +28,7 @@ type DingTalkSender struct {
 
 // NewDingTalkSender creates a new DingTalk sender. webhookURL is the group
 // robot webhook (https://oapi.dingtalk.com/robot/send?access_token=…);
-// secret is the optional 加签 key (SEC…).
+// secret is the optional signing key (SEC…).
 func NewDingTalkSender(webhookURL, secret string) *DingTalkSender {
 	return &DingTalkSender{webhookURL: webhookURL, secret: secret}
 }
@@ -46,7 +46,8 @@ func (d *DingTalkSender) Send(ctx context.Context, recipient string, event Notif
 			"text":  fmt.Sprintf("### %s\n\n%s", event.Title, event.Message),
 		},
 	}
-	// payload 为字面量构造的纯 string 嵌套 map，Marshal 恒成功，err 分支为死代码已删。
+	// payload is a nested map of literals holding only strings, so Marshal
+	// always succeeds; the dead err branch was removed.
 	body, _ := json.Marshal(payload)
 	postJSON := d.postJSON
 	if postJSON == nil {

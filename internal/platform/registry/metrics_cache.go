@@ -55,8 +55,9 @@ func (c *SystemInfoCache) Get(agentID string) (*opsv1.SystemInfo, bool) {
 		return nil, false
 	}
 
-	// Return a copy to avoid mutation. proto.Clone 逐字段拷贝——手写列清单会随
-	// proto 加字段静默漂移（agent_binary_sha256 落地时即踩中），Clone 根治。
+	// Return a copy to avoid mutation. proto.Clone copies every field — a
+	// hand-written field list would silently drift as proto fields are added
+	// (hit when agent_binary_sha256 landed); Clone fixes this for good.
 	if cloned, ok := proto.Clone(entry.Info).(*opsv1.SystemInfo); ok && cloned != nil {
 		return cloned, true
 	}

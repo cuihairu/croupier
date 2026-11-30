@@ -18,7 +18,7 @@ func TestLayered_FeatureEnabled_Composition(t *testing.T) {
 		l := InitLayered(context.Background(), &ConfigInput{
 			FeatureFlags: map[string]bool{"analytics": false},
 		}, newStore(t))
-		// L3 试图开启（不允许）：合成仍为 false。
+		// L3 attempts to enable (not allowed): composed value remains false.
 		l.l3 = map[string]json.RawMessage{KeyFeatureAnalytics: json.RawMessage(`true`)}
 		l.l3Loaded = true
 		assert.False(t, l.FeatureEnabled("analytics"))
@@ -67,7 +67,7 @@ func TestLayered_GetBool(t *testing.T) {
 	l := InitLayered(context.Background(), &ConfigInput{}, newStore(t))
 	assert.True(t, l.GetBool(KeyFeatureExtensions, true))
 	assert.False(t, l.GetBool(KeyFeatureExtensions, false))
-	// 非法 key 返回默认值。
+	// Invalid key returns the default value.
 	assert.True(t, l.GetBool("site.name", true))
 }
 
@@ -99,7 +99,7 @@ func TestIsValidKey_WhitelistExpansion(t *testing.T) {
 	} {
 		assert.True(t, IsValidKey(key), key)
 	}
-	// bootstrap 类禁止入白名单。
+	// bootstrap-class keys must not enter the whitelist.
 	for _, key := range []string{"database.dataSource", "auth.jwtSecret", "server.port"} {
 		assert.False(t, IsValidKey(key), key)
 	}

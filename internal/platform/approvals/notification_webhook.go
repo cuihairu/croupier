@@ -77,13 +77,15 @@ func defaultPostJSON(ctx context.Context, u string, payload []byte) error {
 }
 
 func defaultPostJSONWithHeaders(ctx context.Context, u string, payload []byte, headers map[string]string) error {
-	// 出站安全守卫（OPEN-ISSUES #56）：sec.* 四键全关时零开销直通
+	// Outbound security guard (OPEN-ISSUES #56): zero-overhead pass-through
+	// when all four sec.* keys are disabled
 	guard := secguard.Resolve(settings.Current())
 	if err := secguard.CheckURL(ctx, guard, u); err != nil {
 		return err
 	}
-	// 出站调用策略（OPEN-ISSUES #57）：net.requestTimeoutMs 覆盖整体预算
-	// （重试共享预算防风暴），net.maxRetries/Backoff 控制重试
+	// Outbound call policy (OPEN-ISSUES #57): net.requestTimeoutMs sets the
+	// overall budget (shared by retries to prevent storms), while
+	// net.maxRetries/Backoff controls retries
 	reqCtx, cancel := context.WithTimeout(ctx, guard.TimeoutOrDefault(10*time.Second))
 	defer cancel()
 	hdrs := map[string]string{"Content-Type": "application/json"}

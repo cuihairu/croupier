@@ -61,9 +61,10 @@ func TestQueryAgainstMockProm(t *testing.T) {
 		t.Fatalf("结果形状错误: %+v", res)
 	}
 
-	// 非 200：通过 URL 注入路径——用子路径服务模拟（覆盖 status 分支）
+	// Non-200: simulate by injecting a path via the URL — a subpath server
+	// exercises the status branch
 	s2 := NewLBStatsService(srv.URL)
-	s2.promURL = srv.URL // 同实例，用错误查询触发白名单拒绝已覆盖；bad-status 用另一个 server
+	s2.promURL = srv.URL // same instance; whitelist rejection via a bad query is already covered above; bad-status uses a different server
 	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
 		_, _ = w.Write([]byte(`{"status":"error"}`))
@@ -83,7 +84,7 @@ func TestQueryAgainstMockProm(t *testing.T) {
 		t.Fatal("非法 JSON 应报错")
 	}
 
-	// 不可达
+	// Unreachable
 	s5 := NewLBStatsService("http://127.0.0.1:1")
 	if _, err := s5.Query(context.Background(), "haproxy_up"); err == nil {
 		t.Fatal("不可达应报错")

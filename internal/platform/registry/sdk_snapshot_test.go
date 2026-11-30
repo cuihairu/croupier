@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// F：sdk-stats——ProviderSessionSnapshots 深拷贝在线 provider 会话。
+// F: sdk-stats — ProviderSessionSnapshots deep-copies live provider sessions.
 func TestStore_ProviderSessionSnapshots(t *testing.T) {
 	store := NewStore()
 	sess := &AgentSession{
@@ -33,7 +33,8 @@ func TestStore_ProviderSessionSnapshots(t *testing.T) {
 	if err := store.UpsertAgent(sess); err != nil {
 		t.Fatalf("UpsertAgent: %v", err)
 	}
-	// Providers 走 agentv1.AgentProcess 转换的路径不存在时，直接补一条快照所需的构造
+	// If the path where Providers are converted via agentv1.AgentProcess does
+	// not exist, construct one directly for the snapshot.
 	if len(sess.Providers) == 0 {
 		t.Fatal("expected providers to be stored")
 	}
@@ -58,7 +59,7 @@ func TestStore_ProviderSessionSnapshots(t *testing.T) {
 		t.Fatalf("unexpected second snapshot: %+v", second)
 	}
 
-	// JSON 序列化（wire 形态）冒烟
+	// JSON serialization (wire form) smoke test
 	blob, err := json.Marshal(snapshots)
 	if err != nil {
 		t.Fatalf("marshal snapshots: %v", err)
@@ -68,7 +69,8 @@ func TestStore_ProviderSessionSnapshots(t *testing.T) {
 	}
 }
 
-// UpsertAgent 接受 agentv1.ProviderProcess 时快照仍可读（字段转换冒烟）。
+// Snapshots remain readable when UpsertAgent accepts agentv1.ProviderProcess
+// (field-conversion smoke test).
 func TestStore_ProviderSessionSnapshots_Empty(t *testing.T) {
 	store := NewStore()
 	if snapshots := store.ProviderSessionSnapshots(); len(snapshots) != 0 {

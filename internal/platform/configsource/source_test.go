@@ -73,7 +73,7 @@ func TestRedisSource_ListReadWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 根目录: gameplay/, runtime/（hero 在 gameplay 之下，不在根）
+	// Root: gameplay/, runtime/ (hero is under gameplay, not at the root)
 	wantDirs := map[string]bool{}
 	for _, e := range root {
 		if e.Dir {
@@ -88,7 +88,7 @@ func TestRedisSource_ListReadWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// gameplay/ 下：目录 hero/ + 文件 item
+	// Under gameplay/: directory hero/ + file item
 	if len(sub) != 2 || !sub[0].Dir || sub[0].Name != "hero" || sub[1].Name != "item" || sub[1].Dir {
 		t.Errorf("gameplay children = %+v", sub)
 	}
@@ -101,7 +101,7 @@ func TestRedisSource_ListReadWrite(t *testing.T) {
 		t.Errorf("read = %q", val)
 	}
 
-	// 应急写回
+	// Emergency write-back
 	ws := src.(WritableSource)
 	if err := ws.Write(ctx, "runtime/switch", []byte("off"), "test"); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestRedisSource_ListReadWrite(t *testing.T) {
 		t.Errorf("after write read = %q", val)
 	}
 
-	// prefix 外的 key 不可见
+	// Keys outside the prefix are invisible
 	if _, err := src.Read(ctx, "../other/key"); err == nil {
 		t.Errorf("traversal should be rejected")
 	}

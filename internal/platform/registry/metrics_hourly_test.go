@@ -229,8 +229,10 @@ func TestMetricsStore_SetDBConcurrentNoRace(t *testing.T) {
 // same (agent, hour) must collapse to exactly one row (the unique index
 // rejects duplicates; the loser retries onto the winner). Run under -race.
 func TestMetricsStore_RollupHourly_ConcurrentNoDuplicateRows(t *testing.T) {
-	// 并发协程各自持连接：sqlite `:memory:` 每连接独立库，会看不到表。
-	// 用临时文件共享同一物理库（GLEBAREZ SQLITE 也走 file 语义）。
+	// Concurrent goroutines each hold their own connection: with sqlite
+	// `:memory:` every connection gets a separate database and would not see
+	// the tables. Use a temp file to share one physical database (the
+	// glebarez/sqlite driver also follows file semantics).
 	db, err := gorm.Open(gsqlite.Open(t.TempDir()+"/rollup-race.db"), &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db: %v", err)

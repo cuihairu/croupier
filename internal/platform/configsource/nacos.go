@@ -15,7 +15,8 @@ import (
 // nacosSource browses a Nacos config center via its OpenAPI. Nacos rejects
 // '/' in dataId, so directory paths are encoded with a reserved "croupier:"
 // prefix and ':' separators. Existing flat dataIds are displayed unchanged.
-// 可写：应急编辑 = publish 回 Nacos（游戏服长轮询消费方式不变）。
+// Writable: emergency edits publish back to Nacos (game servers keep
+// consuming via long polling, unchanged).
 //
 // Config: {"endpoint", "namespaceId", "group", "username", "password"}.
 type nacosSource struct {
@@ -64,7 +65,7 @@ func nacosDataIDToPath(dataID string) string {
 	return strings.ReplaceAll(strings.TrimPrefix(dataID, nacosPathPrefix), ":", "/")
 }
 
-// accessToken logs in when credentials are configured (Nacos 开启鉴权时)。
+// accessToken logs in when credentials are configured (Nacos authentication enabled).
 func (s *nacosSource) accessToken(ctx context.Context) (string, error) {
 	if s.username == "" {
 		return "", nil
@@ -120,7 +121,7 @@ type nacosConfigItem struct {
 
 func (s *nacosSource) listAll(ctx context.Context) ([]nacosConfigItem, error) {
 	items := []nacosConfigItem{}
-	for page := 1; page <= 50; page++ { // 页数上限保护
+	for page := 1; page <= 50; page++ { // cap the number of pages
 		q := url.Values{
 			"search":   {"blur"},
 			"dataId":   {""},

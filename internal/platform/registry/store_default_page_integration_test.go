@@ -190,14 +190,17 @@ func TestUpsertAgentFinalizesExpiredRemovalsAbsentFromSnapshot(t *testing.T) {
 		Functions: map[string]registry.FunctionMeta{},
 	}))
 
-	// 摘除宽限：快照消失只打 pending 标记，契约与衍生行宽限期内保留。
+	// Removal grace period: when the snapshot disappears, only a pending
+	// marker is set; the contract and derived rows are retained during the
+	// grace period.
 	contract, err := contractModel.FindByScopeAndFunctionID(ctx, "demo-game", "development", "player.list")
 	require.NoError(t, err)
 	assert.NotNil(t, contract.RemovalPendingAt)
 	_, err = proposalModel.FindByScopeAndKey(ctx, "demo-game", "development", "resource:player")
 	assert.NoError(t, err, "宽限期内资源提案保留")
 
-	// 宽限过期清扫：真删契约并级联清理资源维度的全部衍生状态。
+	// Grace-period expiry cleanup: actually delete the contract and
+	// cascade-clean all derived state for the resource dimension.
 	finalized, err := contractSvc.FinalizeExpiredContractRemovals(ctx, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, finalized)

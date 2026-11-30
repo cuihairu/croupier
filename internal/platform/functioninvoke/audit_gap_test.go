@@ -57,7 +57,8 @@ func TestAuditFunctionInvoke_WriteGapSurfaced(t *testing.T) {
 	notifier := &gapNotifier{}
 	svcCtx.AuditService.SetNotifier(notifier)
 
-	// 副作用已执行（invokeErr 非空代表函数已运行），审计写失败必须呈现缺口。
+	// The side effect has already executed (non-nil invokeErr means the
+	// function ran); an audit write failure must surface the gap.
 	AuditFunctionInvoke(context.Background(), svcCtx, "player.grant",
 		&model.Admin{Username: "alice"}, []string{"operator"},
 		&policy.Policy{DefaultRiskLevel: "high", RequireAudit: true, Source: "default"}, errors.New("boom"), 12)
@@ -70,7 +71,8 @@ func TestAuditApprovalCreated_WriteGapSurfaced(t *testing.T) {
 	notifier := &gapNotifier{}
 	svcCtx.AuditService.SetNotifier(notifier)
 
-	// 审批请求已创建（副作用完成），审计写失败呈现缺口而非 5xx/静默。
+	// The approval request has been created (side effect complete); an audit
+	// write failure must surface the gap rather than a 5xx or silence.
 	AuditApprovalCreated(context.Background(), svcCtx, "player.grant",
 		&model.Admin{Username: "alice"}, []string{"operator"}, "appr-1",
 		&policy.Policy{DefaultRiskLevel: "high", ApprovalWorkflow: "single_admin"})

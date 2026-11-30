@@ -124,7 +124,8 @@ func encodeMetadataJSON(metadata map[string]string) []byte {
 	if len(metadata) == 0 {
 		return nil
 	}
-	// map[string]string 的 json.Marshal 恒成功，err 回退分支为死代码已删。
+	// json.Marshal on map[string]string never fails; the err fallback branch
+	// was dead code and has been removed.
 	raw, _ := json.Marshal(metadata)
 	return raw
 }

@@ -9,8 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestLogsSettings_DefaultAndL3 日志维护快照（OPEN-ISSUES #54）：
-// 默认 0（跟随配置文件），L3 覆盖后值与来源同步更新。
+// TestLogsSettings_DefaultAndL3 covers the log maintenance snapshot
+// (OPEN-ISSUES #54): default 0 (follow the config file), and after an L3
+// override both the value and its source are updated in sync.
 func TestLogsSettings_DefaultAndL3(t *testing.T) {
 	resetForTest()
 	store := newStore(t)

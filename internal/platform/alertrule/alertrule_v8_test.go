@@ -1,5 +1,6 @@
-// 覆盖目标：evaluateRule 的指标缺失分支、fire 的 alert 落库失败与 notify 分发、
-// ExtractMetric 的非法磁盘路径。
+// Coverage targets: evaluateRule's missing-metric branch, fire's alert
+// persistence failure and notify dispatch, and ExtractMetric's invalid
+// disk path.
 package alertrule
 
 import (
@@ -30,7 +31,8 @@ func TestV8EvaluateRule_MetricMissing(t *testing.T) {
 		Threshold: 10, ForCount: 1, Enabled: true,
 	})
 
-	// 上报中无任何磁盘 → 指标缺失，视为未命中（计数不增加、不产生告警）。
+	// No disk in the report -> metric missing, treated as not matched (count
+	// not incremented, no alert produced).
 	e.EvaluateAgent(context.Background(), "a1", report(95, 0, 0))
 	assert.EqualValues(t, 0, alertCount(t, db))
 }
@@ -49,7 +51,8 @@ func TestV8Fire_AlertCreateError(t *testing.T) {
 		}
 	}))
 
-	// alert 落库失败仅告警日志，规则状态仍推进（不 panic）。
+	// Alert persistence failure only logs a warning; rule state still
+	// advances (no panic).
 	e.EvaluateAgent(context.Background(), "a1", report(95, 0, 0))
 }
 

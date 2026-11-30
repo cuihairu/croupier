@@ -88,12 +88,12 @@ func TestGitSource_ListRead(t *testing.T) {
 		t.Errorf("read = %q", val)
 	}
 
-	// git 永远只读
+	// git is always read-only
 	if IsWritable(src) {
 		t.Errorf("git source must not be writable")
 	}
 
-	// 路径穿越拒绝
+	// Path traversal is rejected
 	if _, err := src.Read(ctx, "../../etc/passwd"); err == nil {
 		t.Errorf("traversal must be rejected")
 	}

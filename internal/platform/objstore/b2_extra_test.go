@@ -13,8 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFileStoreValidateAndCleanPathAbsError 在被删除的工作目录中构造
-// filepath.Abs 失败，覆盖 validateAndCleanPath 的两个 Abs 错误分支。
+// TestFileStoreValidateAndCleanPathAbsError makes filepath.Abs fail by
+// running from a deleted working directory, covering both Abs error branches
+// of validateAndCleanPath.
 func TestFileStoreValidateAndCleanPathAbsError(t *testing.T) {
 	orig, err := os.Getwd()
 	require.NoError(t, err)
@@ -34,8 +35,8 @@ func TestFileStoreValidateAndCleanPathAbsError(t *testing.T) {
 	require.NoError(t, os.Chdir(orig))
 }
 
-// fakeS3Server 是离线的 S3 端点，用于驱动 s3Store.RenamePrefix 的
-// 读中途失败与删除失败分支。
+// fakeS3Server is an offline S3 endpoint used to drive the mid-read failure
+// and delete-failure branches of s3Store.RenamePrefix.
 type fakeS3Server struct {
 	srv       *httptest.Server
 	truncGet  atomic.Bool

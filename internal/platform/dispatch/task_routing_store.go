@@ -147,8 +147,9 @@ func (s *FileTaskRoutingStore) load() error {
 }
 
 func (s *FileTaskRoutingStore) save() error {
-	// map[string]*TaskRouting 为纯 string/time 字段结构体，MarshalIndent
-	// 恒成功，err 分支为死代码已删。
+	// map[string]*TaskRouting is a struct with only string/time fields, so
+	// MarshalIndent always succeeds; the err branch was dead code and has
+	// been removed.
 	data, _ := json.MarshalIndent(s.routings, "", "  ")
 
 	tmpfile := s.filepath + ".tmp"
