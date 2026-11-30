@@ -2921,3 +2921,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit cba769b92（i18n: translate cdc cicd hotreload examples batch 40）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+820/-814 行数不对称系中文块英译换行微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./pkg/cdc/... ./internal/cicd/... ./internal/hotreload/... ./examples/cmd/... -count=1 EXIT=0（14 pkg 全绿）。**examples/cmd 真清零**；pkg/cdc、cicd、hotreload 有余量（下一批复扫为准）。
 - [ ] I18N-DRAIN 批次 41 [P1] 接力：internal/analytics（9）+ internal/config（9）+ core/register（8）+ internal/transport（8）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 41 [P1] analytics 9 + config 9 + register 8 + transport 8 + cache/devcert/powerops/cli/report/openapi-provider 补 6，共 40 文件 / 999 条注释。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 5d9c4da53（i18n: translate analytics config register transport batch 41）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical，+1006/-1006 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/analytics/... ./internal/config/... ./core/register/... ./internal/transport/... ./internal/cache/... ./internal/devcert/... ./internal/powerops/... ./examples/openapi-provider/... ./core/report/... ./internal/cli/common/... -count=1 EXIT=0（12 pkg 全绿）。清理了 4 个并行 agent 在批 40 已提交文件上的迟到改动（checkout 还原），最终仅 40 个批 41 文件入 commit。**analytics/config/register/transport 真清零**（下一批复扫为准）。
+- [ ] I18N-DRAIN 批次 42 [P1] 接力：全仓权威复扫后按密度取 Top40。
