@@ -2905,3 +2905,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4f642ba12（i18n: translate ops drivers function batch 36）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/ops/... ./internal/drivers/... ./internal/function/... -count=1 EXIT=0（全绿）。**internal/drivers 真清零**；internal/ops 余 0、function 余 20。
 - [ ] I18N-DRAIN 批次 37 [P1] 接力：function（余 20）扫尾 + telemetry（24 文件）按密度凑批 Top40。
+- [x] I18N-DRAIN 批次 37 [P1] function + telemetry + config 按密度 Top40，共 40 文件 / 849 条注释。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 5e82ccd04（i18n: translate function telemetry config batch 37）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/function/... ./internal/telemetry/... ./internal/config/... -count=1 EXIT=0（全绿）。**internal/config 真清零**；function、telemetry 各余少量（下一批复扫为准）。
+- [ ] I18N-DRAIN 批次 38 [P1] 接力：function + telemetry 扫尾 + internal/handler（22 文件）+ pkg/cdc（16 文件）按密度凑批 Top40。
