@@ -2929,3 +2929,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 0aa3b3607（i18n: translate crash backoff execlog cluster batch 42）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical，+751/-722 不对称系中文块英译换行微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./core/... ./internal/cluster/... ./internal/runtime/... ./examples/approvals-storage/... ./tools/protoc-gen-croupier/... ./scripts/... -count=1 EXIT=0（24 pkg 全绿）。
 - [ ] I18N-DRAIN 批次 43 [P1] 接力：全仓权威复扫后按密度取 Top40。
+- [x] I18N-DRAIN 批次 43 [P1] 全仓余量按密度 Top40（audit/cache/core/extensions/middleware/policy/repo/telemetry/protocol/adapters/cli/cluster/runtime + core 各包 + scripts/tools/examples 尾量），40 文件 / 307 条注释。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit fc5b74c91（i18n: translate audit cache policy protocol batch 43）
+  - 完成：40 文件 comment-only 验证 OK（code+strings identical，+318/-318 对称）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test 21 个目录 -count=1 EXIT=0（48 pkg 全绿）。另收口批 42 两个迟到 agent 的最终压缩稿：commit 9e7b67f78（i18n: reflow batch 42 comments to original line counts，12 文件 +67/-96 纯注释重排）。
+- [ ] I18N-DRAIN 批次 44 [P1] 接力：全仓权威复扫后按密度取 Top40。
