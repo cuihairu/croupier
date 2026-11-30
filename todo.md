@@ -2893,3 +2893,7 @@ internal/api/ops 终态：97.0%（-race -covermode=atomic 全量 515s 绿）。�
   - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 44169aaec（i18n: translate server and healthprobe batch 33）
   - 完成：40 文件 comment-only 验证 OK（code+strings identical；本批 8 文件行数不对称 +1382/-1235，系高密度中文块英译后行数微增，token 流不变）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/server/... ./core/healthprobe/... -count=1 EXIT=0（3 pkg ok）。
 - [ ] I18N-DRAIN 批次 34 [P1] 接力：internal/security 扫尾（43 文件）按密度取 Top40。
+- [x] I18N-DRAIN 批次 34 [P1] internal/security 全扫尾 43 文件（555 条注释）翻译。
+  - 状态/条件：已完成。2026-11-30 LOCAL VERIFIED。commit 4d4ad44e5（i18n: translate security batch 34）
+  - 完成：43 文件 comment-only 验证 OK（code+strings identical）、CJK 注释复扫 0、gofmt 0、go build EXIT=0、go test ./internal/security/... -count=1 EXIT=0（8 pkg ok）。**internal/security 真清零（0 CJK 注释）**。
+- [ ] I18N-DRAIN 批次 35 [P1] 接力：internal/server + core/healthprobe 扫尾（批 33 后各余少量）+ internal/ops（27 文件）按密度凑批 Top40。
