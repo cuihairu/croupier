@@ -1,9 +1,9 @@
-// 覆盖目标（组 J）：
-//   - agent_session_db.go LoadActiveSessionsByAgentIDs：空 ID 列表、命中/过期/脏行过滤、查询失败
-//   - agent_session_db.go toDBSession：Providers 非空时的 JSON 序列化分支
-//   - store.go UpsertAgent：db 已配置 + scope ctx 已注入但无 contract service 的直写分支及其失败路径
-//   - store.go UpsertRegistrationWarning：已有条目缺失 AgentID/FunctionID 时的补全合并
-//   - store.go UpsertOpenAPI/cloneOpenAPIOperation：克隆序列化失败与扩展字段反序列化失败
+// Coverage targets (group J):
+//   - agent_session_db.go LoadActiveSessionsByAgentIDs: empty ID list, hit/expired/corrupt-row filtering, query failure
+//   - agent_session_db.go toDBSession: JSON serialization branch when Providers is non-empty
+//   - store.go UpsertAgent: direct-write branch when db is configured + scope ctx injected but there is no contract service, and its failure paths
+//   - store.go UpsertRegistrationWarning: backfill merge when an existing entry is missing AgentID/FunctionID
+//   - store.go UpsertOpenAPI/cloneOpenAPIOperation: clone serialization failure and extension-field deserialization failure
 package registry
 
 import (
@@ -23,7 +23,7 @@ func TestAgentSessionModel_LoadActiveSessionsByAgentIDsV10(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
-	// 空 ID 列表：不触发查询，直接返回 nil
+	// Empty ID list: no query is issued, nil is returned directly.
 	sessions, err := m.LoadActiveSessionsByAgentIDs(ctx, nil)
 	require.NoError(t, err)
 	assert.Nil(t, sessions)
@@ -31,7 +31,7 @@ func TestAgentSessionModel_LoadActiveSessionsByAgentIDsV10(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, sessions)
 
-	// 命中行携带 Providers；过期行与脏 JSON 行都必须被过滤
+	// The hit row carries Providers; the expired row and the corrupt JSON row must both be filtered out.
 	require.NoError(t, m.Upsert(ctx, &AgentSession{
 		AgentID:   "byid-hit",
 		GameID:    "g",
@@ -61,7 +61,7 @@ func TestAgentSessionModel_LoadActiveSessionsByAgentIDsV10(t *testing.T) {
 	require.Len(t, sessions[0].Providers, 1)
 	assert.Equal(t, "p-hit", sessions[0].Providers[0].ProviderID)
 
-	// 查询失败分支
+	// Query failure branch.
 	require.NoError(t, db.Migrator().DropTable(&AgentSessionDB{}))
 	_, err = m.LoadActiveSessionsByAgentIDs(ctx, []string{"byid-hit"})
 	require.Error(t, err)
@@ -73,8 +73,9 @@ func TestUpsertAgentScopeDBWithoutContractServiceV10(t *testing.T) {
 	s.SetScopeContextResolver(func(gameID, env string) context.Context {
 		return dbctx.WithDB(context.Background(), db)
 	})
-	// 无 contract service：scope ctx 已注入时既不走单库事务，也不走跨库补偿，
-	// 直接物化（no-op）后把会话写进 meta 库。
+	// With no contract service and the scope ctx injected, neither the
+	// single-database transaction nor cross-database compensation applies:
+	// materialization is a no-op and the session is written straight to the meta DB.
 	now := time.Now()
 	require.NoError(t, s.UpsertAgent(&AgentSession{
 		AgentID:   "a-scope-db",
@@ -92,7 +93,7 @@ func TestUpsertAgentScopeDBWithoutContractServiceV10(t *testing.T) {
 	require.NotNil(t, s.agents["a-scope-db"])
 	s.mu.RUnlock()
 
-	// 会话表缺失 → writeToDB 失败，注册整体报错且内存不可见
+	// Missing session table -> writeToDB fails, registration as a whole errors out and the session is not visible in memory.
 	require.NoError(t, db.Migrator().DropTable(&AgentSessionDB{}))
 	err := s.UpsertAgent(&AgentSession{
 		AgentID:   "a-scope-db-2",
@@ -113,14 +114,14 @@ func TestUpsertRegistrationWarningMergesMissingFieldsV10(t *testing.T) {
 	s := NewStore()
 	ctx := context.Background()
 
-	// 首次入库：AgentID/FunctionID/Version 均缺失
+	// First insert: AgentID/FunctionID/Version are all missing.
 	s.UpsertRegistrationWarning(ctx, FunctionRegistrationWarning{Key: "merge-key",
 		GameID:  "g",
 		Env:     "e",
 		Code:    "schema_mismatch",
 		Message: "boom",
 	})
-	// 同 key 再来一条补齐这些字段 → 合并进已有条目并累加计数
+	// A second entry with the same key fills in these fields -> merged into the existing entry with the count incremented.
 	s.UpsertRegistrationWarning(ctx, FunctionRegistrationWarning{Key: "merge-key",
 		GameID:     "g",
 		Env:        "e",
@@ -144,14 +145,14 @@ func TestUpsertRegistrationWarningMergesMissingFieldsV10(t *testing.T) {
 func TestUpsertOpenAPICloneMarshalFailureV10(t *testing.T) {
 	s := NewStore()
 
-	// 扩展字段携带不可 JSON 序列化的值 → Operation.MarshalJSON 失败
+	// An extension field carries a value that cannot be JSON-serialized -> Operation.MarshalJSON fails.
 	op := openapi3.NewOperation()
 	op.Extensions = map[string]interface{}{"x-bad": make(chan int)}
 	err := s.UpsertOpenAPI("fn-chan", op)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "clone operation failed")
 
-	// 同一错误在 cloneOpenAPIOperation 内部的返回分支
+	// The same error via the return branch inside cloneOpenAPIOperation.
 	_, err = cloneOpenAPIOperation(&openapi3.Operation{
 		Extensions: map[string]interface{}{"x-bad": make(chan int)},
 	})
@@ -159,25 +160,28 @@ func TestUpsertOpenAPICloneMarshalFailureV10(t *testing.T) {
 }
 
 func TestCloneOpenAPIOperationUnmarshalFailureV10(t *testing.T) {
-	// 扩展字段 key 与内建字段重名且类型不符（tags=数字）：序列化成功，
-	// 但反序列化回 Operation 时 []string 字段收不下 number → 失败。
+	// An extension key collides with a built-in field of a different type
+	// (tags = number): serialization succeeds, but deserializing back into
+	// Operation fails because the []string field cannot hold a number.
 	_, err := cloneOpenAPIOperation(&openapi3.Operation{
 		Extensions: map[string]interface{}{"tags": 42},
 	})
 	require.Error(t, err)
 }
 
-// ARCH-025：GetOpenAPI 必须区分未命中与 clone 来源故障。未命中返回
-// ErrOpenAPINotFound，clone 序列化失败返回普通错误（治理链据此 fail-closed）。
+// ARCH-025: GetOpenAPI must distinguish a miss from a clone-source failure. A
+// miss returns ErrOpenAPINotFound; a clone serialization failure returns a
+// plain error (the governance chain uses this to fail closed).
 func TestGetOpenAPI_DistinguishesNotFoundAndCloneFailure(t *testing.T) {
 	s := NewStore()
 
-	// 未命中：sentinel 可判别。
+	// Miss: identifiable via the sentinel.
 	_, err := s.GetOpenAPI("missing")
 	require.ErrorIs(t, err, ErrOpenAPINotFound)
 
-	// 内部注入一个反序列化失败的 operation（tags=数字与 []string 冲突）：
-	// cloneOpenAPIOperation 返回普通错误，不得被误判为未命中。
+	// Inject an operation that fails deserialization internally (tags = number
+	// conflicts with []string): cloneOpenAPIOperation returns a plain error and
+	// must not be misjudged as a miss.
 	op := &openapi3.Operation{Extensions: map[string]interface{}{"tags": 42}}
 	s.mu.Lock()
 	s.openapiOperations["bad"] = op

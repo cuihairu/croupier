@@ -1,7 +1,10 @@
-// Package lbstats 提供 LB 监控的只读代理：转发受限的 PromQL 查询到
-// 配置的 Prometheus（ops.prometheusUrl / CROUPIER_LB_PROMETHEUS_URL）。
-// 白名单限定 LB 监控指标前缀（docs/operations/load-balancing.md「LB 监控」），
-// 平台 RBAC 鉴权在上层 handler；未配置 Prometheus 时功能整体隐藏。
+// Package lbstats provides a read-only proxy for LB monitoring: it forwards
+// a restricted set of PromQL queries to the configured Prometheus
+// (ops.prometheusUrl / CROUPIER_LB_PROMETHEUS_URL).
+// The allowlist limits queries to LB monitoring metric prefixes
+// (docs/operations/load-balancing.md, "LB monitoring" section); platform
+// RBAC authorization happens in the upper handler; the whole feature is
+// hidden when no Prometheus is configured.
 package lbstats
 
 import (
@@ -16,12 +19,13 @@ import (
 	"time"
 )
 
-// 允许代理查询的指标前缀（LB 监控域，防任意 PromQL/SSRF 滥用）。
+// Metric prefixes allowed for proxied queries (LB monitoring domain, guards
+// against arbitrary PromQL/SSRF abuse).
 var allowedMetricPrefixes = []string{
 	"haproxy_",
 }
 
-// Service 代理受限的 PromQL 即时查询。
+// LBStatsService proxies restricted PromQL instant queries.
 type LBStatsService struct {
 	promURL string
 	client  *http.Client
@@ -34,10 +38,11 @@ func NewLBStatsService(promURL string) *LBStatsService {
 	}
 }
 
-// Enabled 报告 LB 监控是否配置（未配置时前端隐藏 /ops/lb）。
+// Enabled reports whether LB monitoring is configured (the frontend hides
+// /ops/lb when it is not).
 func (s *LBStatsService) Enabled() bool { return s != nil && s.promURL != "" }
 
-// QueryResult 是 Prometheus /api/v1/query 的最小化响应形状。
+// QueryResult is the minimal response shape of Prometheus /api/v1/query.
 type QueryResult struct {
 	Status string `json:"status"`
 	Data   struct {
@@ -49,7 +54,8 @@ type QueryResult struct {
 	} `json:"data"`
 }
 
-// Query 执行白名单内的即时查询，返回裁剪后的结果。
+// Query executes an instant query within the allowlist and returns the
+// trimmed result.
 func (s *LBStatsService) Query(ctx context.Context, query string) (*QueryResult, error) {
 	if s == nil || s.promURL == "" {
 		return nil, fmt.Errorf("prometheus url not configured")
@@ -83,14 +89,16 @@ func (s *LBStatsService) Query(ctx context.Context, query string) (*QueryResult,
 	return &out, nil
 }
 
-// metricNameRe 提取 PromQL 中的裸指标名（跳过聚合/函数关键字、标签、数值）。
-// stringLiteralRe 剥离字符串字面量（标签值），rangeRe 剥离范围时长（如 [5m]）——
-// 它们的内部 token 不是标识符。
+// metricNameRe extracts bare metric names from PromQL (skipping
+// aggregation/function keywords, labels, numbers).
+// stringLiteralRe strips string literals (label values), rangeRe strips range
+// durations (e.g. [5m]) — their inner tokens are not identifiers.
 var stringLiteralRe = regexp.MustCompile(`"[^"]*"`)
 var rangeRe = regexp.MustCompile(`\[[0-9]+[smhdwy]`)
 var metricNameRe = regexp.MustCompile(`[a-zA-Z_:][a-zA-Z0-9_:]*`)
 
-// promQLFuncs 是允许出现的聚合/函数关键字（白名单语义不构成指标）。
+// promQLFuncs is the set of allowed aggregation/function keywords (allowlist
+// semantics, not metrics).
 var promQLFuncs = map[string]struct{}{
 	"sum": {}, "min": {}, "max": {}, "avg": {}, "count": {}, "count_values": {},
 	"bottomk": {}, "topk": {}, "quantile": {}, "stddev": {}, "stdvar": {},
@@ -99,19 +107,23 @@ var promQLFuncs = map[string]struct{}{
 	"group_right": {}, "offset": {}, "bool": {}, "and": {}, "or": {}, "unless": {},
 }
 
-// allowedLabelKeys 是白名单指标的已知标签键（by/on 分组与选择器中
-// 合法出现）——封闭集：haproxy exporter 标签 + Prometheus 注入标签。
+// allowedLabelKeys are the known label keys of allowlisted metrics (legal in
+// by/on grouping and inside selectors) — a closed set: haproxy exporter
+// labels + Prometheus-injected labels.
 var allowedLabelKeys = map[string]struct{}{
 	"proxy": {}, "server": {}, "backend": {}, "state": {}, "type": {},
 	"instance": {}, "job": {}, "name": {}, "addr": {}, "iid": {},
 }
 
-// allowedQuery 白名单校验：查询体内出现的每个标识符必须属于
-// 白名单指标前缀 / 聚合函数关键字 / 已知标签键 三者之一——支持
-// `sum by (backend) (haproxy_backend_current_sessions)` 等表达式；
-// 含任一其它标识符（go_goroutines、up 等内部指标）即拒绝。
+// allowedQuery validates against the allowlist: every identifier appearing
+// in the query body must belong to one of allowlisted metric prefixes /
+// aggregation function keywords / known label keys — expressions like
+// `sum by (backend) (haproxy_backend_current_sessions)` are supported;
+// any other identifier (go_goroutines, up and other internal metrics) is
+// rejected.
 func allowedQuery(q string) bool {
-	// 剥离字符串字面量（标签值）与范围时长（[5m] 的 5m），它们不是标识符
+	// strip string literals (label values) and range durations (the 5m in
+	// [5m]); they are not identifiers
 	q = stringLiteralRe.ReplaceAllString(q, "")
 	q = rangeRe.ReplaceAllString(q, "[")
 	found := false

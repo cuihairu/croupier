@@ -35,24 +35,35 @@ func PolicyRiskFromContract(risk string) policy.RiskLevel {
 	}
 }
 
-// resolvePolicyRisk 解析函数治理风险，优先级：
-//  1. 内存 openapiOperations 的 x-risk（converter 写入的键是 x-risk，此前误读
-//     x-risk-level 永不命中）——本次启动内的显式声明，含 safe。
-//  2. 契约行的非 safe risk——契约行是 OpenAPI 上传（x-risk）与注册物化的汇聚点，
-//     重启后仍可解析；但 risk 列零值即 safe，无法区分「声明 safe」与「未声明」，
-//     故契约行的 safe 不采信，未声明函数保守维持 medium（治理只会收紧不会放松）。
-//  3. 皆无 → medium（历史默认）。
+// resolvePolicyRisk resolves a function's governance risk, in priority order:
+//  1. x-risk from the in-memory openapiOperations (converter writes the key
+//     x-risk; an earlier bug read x-risk-level, which never matched) — the
+//     explicit declaration within this process run, including safe.
+//  2. Non-safe risk from the contract row — contract rows are the confluence
+//     of OpenAPI upload (x-risk) and registration materialization, so they
+//     survive restarts; but the risk column's zero value means safe, which
+//     cannot distinguish "declared safe" from "not declared", so a contract
+//     row's safe is not trusted and undeclared functions conservatively stay
+//     medium (governance can only tighten, never loosen).
+//  3. Neither → medium (historical default).
 //
-// 服务端治理覆盖入口是 PolicyManager 的 per-function DB override（SetOverride），
-// GetPolicy 优先命中 override，本函数只影响无 override 时的默认档位选择。
+// The server-side governance override entry point is PolicyManager's
+// per-function DB override (SetOverride); GetPolicy hits the override first,
+// and this function only influences the default tier chosen when no override
+// exists.
 //
-// R30-02（ARCH-025）：风险来源故障不得静默降档。契约风险读取错误若被忽略，
-// high 契约会退回 medium 并取消审批（绕过审批/审计）。本函数区分「未声明风险」
-// 与「来源故障」：契约行不存在（ErrRecordNotFound）= 未声明，合法回落 medium；
-// 其他查询错误 = 来源故障，向上传播，由治理链 fail-closed 拒绝（与 GetPolicy
-// 查询错误的 fail-closed 同构）。RegistryStore 为内存查找，GetOpenAPI 的
-// 错误有两类：未命中（registry.ErrOpenAPINotFound，= 未声明，合法回落
-// medium）与 clone 序列化失败（来源故障，向上传播 fail-closed）。
+// R30-02 (ARCH-025): risk-source failures must not silently downgrade. If
+// contract risk read errors were ignored, a high contract would fall back to
+// medium and skip approval (bypassing approval/audit). This function
+// distinguishes "risk not declared" from "source failure": a missing contract
+// row (ErrRecordNotFound) = not declared, and falling back to medium is
+// legitimate; any other query error = source failure, propagated upward for
+// the governance chain to reject fail-closed (isomorphic to GetPolicy's
+// fail-closed handling of query errors). RegistryStore is an in-memory
+// lookup, and GetOpenAPI errors come in two kinds: not found
+// (registry.ErrOpenAPINotFound, = not declared, legitimate fallback to
+// medium) and clone serialization failure (source failure, propagated upward
+// fail-closed).
 func resolvePolicyRisk(ctx context.Context, svcCtx *svc.ServiceContext, functionID, gameID, env string) (policy.RiskLevel, error) {
 	if svcCtx.RegistryStore != nil {
 		if op, err := svcCtx.RegistryStore.GetOpenAPI(functionID); err == nil && op != nil {
@@ -84,9 +95,12 @@ func resolvePolicyRisk(ctx context.Context, svcCtx *svc.ServiceContext, function
 }
 
 // ResolvePolicyRisk exposes resolvePolicyRisk to the approve path
-// (internal/api/approval step-up gate, OPEN-ISSUES #75): 高危审批门槛必须与
-// 调用路径共用同一风险判定口径，禁止各包私抄解析逻辑。来源故障时向上传播，
-// 调用侧按 fail-closed 处理（step-up 门槛视作高危要求二次验证）。
+// (internal/api/approval step-up gate, OPEN-ISSUES #75): the high-risk
+// approval gate must share one risk determination with the invoke path;
+// private copies of the resolution logic in other packages are forbidden.
+// Source failures propagate upward and callers treat them as fail-closed
+// (the step-up gate treats them as high risk requiring second-factor
+// verification).
 func ResolvePolicyRisk(ctx context.Context, svcCtx *svc.ServiceContext, functionID, gameID, env string) (policy.RiskLevel, error) {
 	return resolvePolicyRisk(ctx, svcCtx, functionID, gameID, env)
 }
@@ -97,16 +111,19 @@ func ResolvePolicyRisk(ctx context.Context, svcCtx *svc.ServiceContext, function
 func EnforceFunctionPolicy(ctx context.Context, svcCtx *svc.ServiceContext, functionID, gameID, env string, userRoles []string) (*policy.Policy, error) {
 	riskLevel, err := resolvePolicyRisk(ctx, svcCtx, functionID, gameID, env)
 	if err != nil {
-		// R30-02（ARCH-025）：风险来源故障不得静默降档绕过审批——与 GetPolicy
-		// 查询错误的 fail-closed 同构，向上传播由治理链判定为拒绝。
+		// R30-02 (ARCH-025): risk-source failures must not silently downgrade to
+		// bypass approval — isomorphic to GetPolicy's fail-closed handling of
+		// query errors; propagate upward for the governance chain to reject.
 		return nil, err
 	}
 
 	// Get effective policy (for approval/audit settings)
 	functionPolicy, err := svcCtx.PolicyManager.GetPolicy(ctx, functionID, riskLevel)
 	if err != nil {
-		// Fail-closed（ARCH-025）：策略存储/查询故障不得静默放行高风险调用，
-		// 否则绕过审批与审计。向上传播，由治理链判定为拒绝（不返回 nil,nil）。
+		// Fail-closed (ARCH-025): policy store/query failures must not silently
+		// allow high-risk calls, which would bypass approval and audit.
+		// Propagate upward for the governance chain to reject (never return
+		// nil, nil).
 		return nil, fmt.Errorf("查询函数策略失败（fail-closed）: %w", err)
 	}
 

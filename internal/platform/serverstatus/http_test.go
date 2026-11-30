@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// 注册表：http 工厂已内置注册，产物 Name 即注册表键。
+// Registry: the http factory is built in; its product's Name is the registry key.
 func TestHTTPProvider_Registered(t *testing.T) {
 	factory := Lookup(ProviderHTTP)
 	if factory == nil {
@@ -21,9 +21,10 @@ func TestHTTPProvider_Registered(t *testing.T) {
 	}
 }
 
-// 缺省口径：StatusPath 空=baseUrl 即端点（query 参数定位），Fields 空=
-// 契约键名直读，bool inMaintenance 直取——「任意能返回状态 JSON 的简单
-// 服务」零映射配置可用。
+// Zero-config semantics: StatusPath empty = baseUrl is the endpoint (located
+// via query parameters); Fields empty = read contract key names directly, bool
+// inMaintenance taken as-is — a "simple service that can return a status JSON"
+// works with zero mapping configuration.
 func TestHTTPProvider_ZeroConfigContractKeys(t *testing.T) {
 	var gotAuth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,8 +50,10 @@ func TestHTTPProvider_ZeroConfigContractKeys(t *testing.T) {
 	}
 }
 
-// 单对象响应不含匹配键字段 → 整体接受（URL 即标识：单服务器状态端点无需
-// 回显自身 id）；携带但值不符 → 无映射。数组响应无此豁免。
+// A single-object response without the match key field is accepted wholesale
+// (URL is the identity: a single-server status endpoint need not echo its own
+// id); carrying it with a non-matching value → no mapping. Array responses get
+// no such exemption.
 func TestHTTPProvider_SingleObjectMatching(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"frozen": true}`))
@@ -75,7 +78,7 @@ func TestHTTPProvider_SingleObjectMatching(t *testing.T) {
 	}
 }
 
-// 数组响应按匹配字段过滤取首条（同 atlas 口径）。
+// Array responses are filtered by the match field and the first entry is taken (same semantics as atlas).
 func TestHTTPProvider_ArrayFilteredByMatch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[{"agentId":"other","inMaintenance":true},{"agentId":"agent-7","inMaintenance":false}]`))
@@ -88,15 +91,16 @@ func TestHTTPProvider_ArrayFilteredByMatch(t *testing.T) {
 	}
 }
 
-// 字符串布尔缺省 "true"：简易源常见字面布尔串；枚举型服务配置
-// inMaintenanceStatus 切口径。
+// String booleans default to matching "true": literal boolean strings are
+// common in simple sources; enum-style services switch semantics via the
+// inMaintenanceStatus config.
 func TestHTTPProvider_StringStatusForms(t *testing.T) {
 	mk := func(body string) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(body))
 		}))
 	}
-	// 缺省 "true" 串判等
+	// default "true" string equality
 	srv := mk(`{"inMaintenance":"true"}`)
 	defer srv.Close()
 	p := NewHTTPProvider(Options{BaseURL: srv.URL})
@@ -104,14 +108,14 @@ func TestHTTPProvider_StringStatusForms(t *testing.T) {
 	if err != nil || !st.InMaintenance {
 		t.Fatalf(`literal "true": st = %+v err = %v`, st, err)
 	}
-	// 非 "true" 串不在维护
+	// a string other than "true" means not in maintenance
 	srv2 := mk(`{"inMaintenance":"draining"}`)
 	defer srv2.Close()
 	p2 := NewHTTPProvider(Options{BaseURL: srv2.URL})
 	if st, err := p2.GetServerStatus(context.Background(), ServerRef{AgentID: "a"}); err != nil || st.InMaintenance {
 		t.Fatalf("non-matching enum: st = %+v err = %v", st, err)
 	}
-	// 枚举口径可配
+	// enum semantics are configurable
 	srv3 := mk(`{"inMaintenance":"draining"}`)
 	defer srv3.Close()
 	p3 := NewHTTPProvider(Options{
@@ -123,7 +127,7 @@ func TestHTTPProvider_StringStatusForms(t *testing.T) {
 	}
 }
 
-// 子路径与字段映射：statusPath 拼在 baseUrl 后，window 三字段映射照单全收。
+// Subpath and field mapping: statusPath is appended to baseUrl, and all three window field mappings are accepted as given.
 func TestHTTPProvider_StatusPathAndWindow(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/status" {
@@ -156,7 +160,7 @@ func TestHTTPProvider_StatusPathAndWindow(t *testing.T) {
 	}
 }
 
-// statusPath 含 {id} 占位符=路径参数口径（与 atlas 同引擎）。
+// statusPath containing an {id} placeholder = path-parameter semantics (same engine as atlas).
 func TestHTTPProvider_PathPlaceholder(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/servers/agent-7" {
@@ -176,7 +180,7 @@ func TestHTTPProvider_PathPlaceholder(t *testing.T) {
 	}
 }
 
-// baseUrl 已带固定 query 时用 & 续接定位参数（简易源常见形态）。
+// When baseUrl already carries a fixed query, locator parameters continue with & (common shape for simple sources).
 func TestHTTPProvider_BaseURLWithQuery(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("slot") != "1" || r.URL.Query().Get("agentId") != "agent-7" {
@@ -192,8 +196,9 @@ func TestHTTPProvider_BaseURLWithQuery(t *testing.T) {
 	}
 }
 
-// 降级口径（与 atlas 同）：baseURL 未配置 / HTTP 500 / 超时 / 坏 JSON →
-// ErrProviderUnavailable；ref 无定位键 → ErrNoMapping。
+// Fail-open semantics (same as atlas): unconfigured baseURL / HTTP 500 /
+// timeout / bad JSON → ErrProviderUnavailable; ref without locator keys →
+// ErrNoMapping.
 func TestHTTPProvider_FailsOpen(t *testing.T) {
 	p := NewHTTPProvider(Options{})
 	if _, err := p.GetServerStatus(context.Background(), ServerRef{AgentID: "a"}); !errors.Is(err, ErrProviderUnavailable) {
@@ -230,8 +235,9 @@ func TestHTTPProvider_FailsOpen(t *testing.T) {
 	}
 }
 
-// ListServers：数组与 {servers|items} 包裹均可；单服务器状态对象解出空
-// 清单不报错（接口允许空清单）。
+// ListServers: both an array and a {servers|items}-wrapped payload work; a
+// single-server status object decoding to an empty list is not an error (the
+// interface allows an empty list).
 func TestHTTPProvider_ListServers(t *testing.T) {
 	array := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[{"agentId":"a1","host":"h1","healthy":true,"inMaintenance":false}]`))
@@ -264,8 +270,9 @@ func TestHTTPProvider_ListServers(t *testing.T) {
 	}
 }
 
-// gate 全链（http 源 stub）：三分支判定与 atlas 同口径。分支各用独立
-// agentId，避开同 ref 的 TTL 缓存（缓存内命中不回源）。
+// Gate full chain (http source stub): the three-branch verdicts follow the same
+// semantics as atlas. Each branch uses its own agentId to avoid the same-ref
+// TTL cache (cache hits never re-query the source).
 func TestGate_WithHTTPStub(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("agentId") {

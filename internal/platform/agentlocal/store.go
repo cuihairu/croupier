@@ -11,10 +11,12 @@ import (
 	sdkv1 "github.com/cuihairu/croupier/pkg/pb/croupier/sdk/v1"
 )
 
-// ReservedMetadataKeys 是平台自用元数据键——由 agent 从 ProviderConnectRequest
-// 固定字段合成（参考 Nacos 内置 metadata）。用户自定义元数据（ProviderConnectRequest
-// metadata 字段，serverId 等多 KV）不允许占用这些键：合并时丢弃并告警，
-// 防止覆盖平台语义。
+// ReservedMetadataKeys are platform-reserved metadata keys, synthesized by the
+// agent from ProviderConnectRequest fixed fields (modeled on Nacos built-in
+// metadata). User-defined metadata (the ProviderConnectRequest metadata field,
+// multiple KVs such as serverId) must not occupy these keys: they are dropped
+// with a warning on merge, preventing platform semantics from being
+// overwritten.
 var ReservedMetadataKeys = map[string]struct{}{
 	"sdkLanguage":      {},
 	"sdkVersion":       {},
@@ -22,14 +24,16 @@ var ReservedMetadataKeys = map[string]struct{}{
 	"protocol_version": {},
 	"gameId":           {},
 	"env":              {},
-	// authToken 是 ProviderConnect 握手鉴权键（CR-FIX-11）：由 agent
-	// 在鉴权时读取，绝不入会话元数据（防泄漏到 SDK 分发页），用户
-	// 声明同名键一律丢弃。
+	// authToken is the ProviderConnect handshake auth key (CR-FIX-11): read by
+	// the agent during authentication and never stored in session metadata
+	// (to prevent leaking to the SDK distribution page). User-declared keys
+	// with this name are always dropped.
 	"authToken": {},
 }
 
-// UserMetadata 返回 metadata 中非平台保留键的子集（即用户自定义实例元数据）。
-// 空键忽略；结果为空时返回 nil，避免向上游上报空 map。
+// UserMetadata returns the subset of metadata excluding platform-reserved keys
+// (i.e. user-defined instance metadata). Empty keys are ignored; the result is
+// nil when empty, to avoid reporting an empty map upstream.
 func UserMetadata(metadata map[string]string) map[string]string {
 	if len(metadata) == 0 {
 		return nil
@@ -54,7 +58,7 @@ type Instance struct {
 	ProviderID string
 	Addr       string
 	Version    string
-	Metadata   map[string]string // 元数据（sdk_language, sdk_version 等，参考 Nacos）
+	Metadata   map[string]string // metadata (sdk_language, sdk_version, etc.; Nacos style)
 	LastSeen   time.Time
 }
 
@@ -91,7 +95,8 @@ type FunctionMeta struct {
 	ApprovalPolicyKey string
 	Risk              string // x-risk extension
 	Permission        string // x-permission extension
-	// DurableIdempotency（GAME-009 D3）：游戏侧确认函数；全空 = 未声明。
+	// DurableIdempotency (GAME-009 D3): game-side confirmation functions;
+	// all empty = not declared.
 	DurableQuery  string
 	DurableCancel string
 	DurableUndo   string
@@ -102,15 +107,16 @@ type FunctionMeta struct {
 
 type LocalStore struct {
 	mu sync.RWMutex
-	// function_id -> service_id -> instances (双层索引，参考 Nacos)
+	// function_id -> service_id -> instances (double index, Nacos style)
 	data map[string]map[string][]Instance
 	// function_id -> service_id -> function version
 	funcVersions map[string]map[string]string
 	// function_id -> FunctionMeta (stores the latest metadata for each function)
 	funcMeta map[string]*FunctionMeta
-	// function_id -> 最后写入 funcMeta 的 providerID。展示层字段的空值
-	// 合并只对「不同 provider 的注册」生效：同一 provider 重新注册仍
-	// 全量生效（可自行清空自己的展示字段）。
+	// function_id -> providerID that last wrote funcMeta. Empty-value merging
+	// of display fields applies only to registrations from a different
+	// provider: re-registration by the same provider still takes full effect
+	// (it may clear its own display fields).
 	metaOwner map[string]string
 	// task_id -> task result
 	taskResults map[string]*TaskResult
@@ -157,14 +163,14 @@ func (s *LocalStore) Register(providerID, serviceID, addr, version string, funcs
 		return
 	}
 	if serviceID == "" {
-		serviceID = "__default__" // 默认服务ID，类似 Nacos 的 DEFAULT_GROUP
+		serviceID = "__default__" // default service ID, analogous to Nacos DEFAULT_GROUP
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	slog.Debug("[agentlocal] Register called", "provider_id", providerID, "service_id", serviceID, "function_count", len(funcs))
 	now := time.Now()
 	s.removeProviderLocked(providerID)
-	// 复制 metadata 避免外部修改影响内部状态
+	// Copy metadata so external mutation cannot affect internal state
 	metaCopy := make(map[string]string, len(metadata))
 	for k, v := range metadata {
 		metaCopy[k] = v
@@ -175,7 +181,7 @@ func (s *LocalStore) Register(providerID, serviceID, addr, version string, funcs
 			continue
 		}
 		fid := fn.GetId()
-		// 双层索引：function_id -> service_id -> instances
+		// Double index: function_id -> service_id -> instances
 		if s.data[fid] == nil {
 			s.data[fid] = map[string][]Instance{}
 		}
@@ -209,12 +215,15 @@ func (s *LocalStore) Register(providerID, serviceID, addr, version string, funcs
 			DurableCancel:     fn.GetDurableCancel(),
 			DurableUndo:       fn.GetDurableUndo(),
 		}
-		// 展示层字段空值不覆盖（防互抹加固）：多语言 SDK 共享注册同一
-		// function_id 空间时，无展示元数据的注册者不得抹掉其他 provider
-		// 已有的 tags/summary/description/operationId（2026-09-11 线上
-		// node demo 循环重注册把 go/cpp 的 tags 全部抹成 null 的根因）。
-		// 其余字段（schema/审批/风险等契约字段）仍最后注册者胜——空
-		// schema 是合法注册形态，不能拿旧值顶替。
+		// Display fields are not overwritten by empty values (anti-clobber
+		// hardening): when multi-language SDKs register into the same
+		// function_id space, a registrant without display metadata must not
+		// wipe another provider's existing tags/summary/description/operationId
+		// (root cause of the 2026-09-11 production incident where the node
+		// demo's re-registration loop nulled out go/cpp tags). Other fields
+		// (contract fields such as schema/approval/risk) still follow
+		// last-writer-wins — an empty schema is a valid registration and must
+		// not be replaced by the previous value.
 		if prev, ok := s.funcMeta[fid]; ok && s.metaOwner[fid] != providerID {
 			if len(meta.Tags) == 0 {
 				meta.Tags = prev.Tags
@@ -291,10 +300,13 @@ func (s *LocalStore) removeProviderLocked(providerID string) {
 			delete(s.funcVersions, fid)
 		}
 	}
-	// 注意：metaOwner 不在此清理。Register 复用本函数摘旧实例，若清掉
-	// 署名会把「同一 provider 重注册（最后者胜）」误变成跨 provider 合并；
-	// provider 真正下线后残留的署名让后续无展示元数据的注册者继承展示
-	// 字段（其余仍在线的 provider 继续提供该函数，展示连续性优先）。
+	// Note: metaOwner is not cleaned here. Register reuses this function to
+	// detach old instances; clearing the ownership marker would wrongly turn
+	// "same provider re-registration (last writer wins)" into cross-provider
+	// merging. A stale marker left after a provider truly goes offline lets
+	// later registrants without display metadata inherit the display fields
+	// (other still-online providers keep serving the function; display
+	// continuity takes priority).
 }
 
 // RemoveProvider explicitly removes all functions registered by providerID.

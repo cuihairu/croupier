@@ -10,9 +10,10 @@ import (
 	"time"
 )
 
-// 默认口径=atlas 真实 API（2026-10-11 对齐）：GET /v1/discovery/servers/{id}
-// 路径参数定位（discovery 无需鉴权），单对象响应，status 字符串枚举
-// （"maintenance"=在维护），id 字段定位行。
+// Default form = the real atlas API (aligned 2026-10-11): GET
+// /v1/discovery/servers/{id} locates via the path parameter (discovery needs
+// no auth), single-object response, status is a string enum
+// ("maintenance" = in maintenance), the id field locates the row.
 func TestAtlas_DiscoveryObjectResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/discovery/servers/agent-7" {
@@ -39,8 +40,9 @@ func TestAtlas_DiscoveryObjectResponse(t *testing.T) {
 	}
 }
 
-// query 参数口径兜底（StatusPath 无 {id} 占位符）：数组响应 + bool
-// inMaintenance + window 三字段（供应商侧若给出窗口字段照单全收）。
+// Query-parameter form fallback (StatusPath without a {id} placeholder):
+// array response + bool inMaintenance + the three window fields (any window
+// fields the vendor provides are taken as-is).
 func TestAtlas_QueryParamArrayResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/servers" || r.URL.Query().Get("agentId") != "agent-7" {
@@ -55,7 +57,7 @@ func TestAtlas_QueryParamArrayResponse(t *testing.T) {
 		BaseURL: srv.URL,
 		Atlas: AtlasOptions{
 			StatusPath: "/api/servers",
-			Fields:     map[string]string{"inMaintenance": "inMaintenance"}, // 布尔键行显式映射（默认走 status 枚举）
+			Fields:     map[string]string{"inMaintenance": "inMaintenance"}, // explicit mapping for the bool-keyed row (the default goes through the status enum)
 		},
 	})
 	st, err := p.GetServerStatus(context.Background(), ServerRef{AgentID: "agent-7"})
@@ -70,7 +72,8 @@ func TestAtlas_QueryParamArrayResponse(t *testing.T) {
 	}
 }
 
-// 在维护的另一种口径：映射字段是 bool（非枚举）直取。
+// Another in-maintenance form: the mapped field is a bool (not an enum),
+// read directly.
 func TestAtlas_FieldMappingBool(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id":"agent-7","frozen":true}`))
@@ -91,8 +94,8 @@ func TestAtlas_FieldMappingBool(t *testing.T) {
 	}
 }
 
-// 配置只映射部分键：默认映射（agentId→id / inMaintenance→status）保留，
-// 只覆盖写到的键。
+// Config maps only some keys: the default mapping (agentId→id /
+// inMaintenance→status) is preserved, only the written keys are overridden.
 func TestAtlas_PartialFieldMappingMergesDefaults(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[{"id":"agent-7","status":"online"}]`))
@@ -102,7 +105,7 @@ func TestAtlas_PartialFieldMappingMergesDefaults(t *testing.T) {
 	p := NewAtlasProvider(Options{
 		BaseURL: srv.URL,
 		Atlas: AtlasOptions{
-			StatusPath: "/api/servers", // query 参数口径
+			StatusPath: "/api/servers", // query-parameter form
 			Fields:     map[string]string{"healthy": "players_ok"},
 		},
 	})
@@ -124,8 +127,8 @@ func TestAtlas_ObjectResponse(t *testing.T) {
 	}
 }
 
-// draining/suspect/offline 不是维护（维护=运维显式声明，告警噪音只有
-// 维护窗一种）。
+// draining/suspect/offline are not maintenance (maintenance is an explicit
+// ops declaration; alert noise has only the maintenance-window kind).
 func TestAtlas_NonMaintenanceStatusesPass(t *testing.T) {
 	for _, status := range []string{"online", "draining", "suspect", "offline", "starting"} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +144,7 @@ func TestAtlas_NonMaintenanceStatusesPass(t *testing.T) {
 	}
 }
 
-// InMaintenanceStatus 可配：换枚举口径不改代码。
+// InMaintenanceStatus is configurable: switch the enum form without code changes.
 func TestAtlas_InMaintenanceStatusConfigurable(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"id":"a","status":"draining"}`))
@@ -167,14 +170,14 @@ func TestAtlas_NoMappingFailsOpen(t *testing.T) {
 	if !errors.Is(err, ErrNoMapping) {
 		t.Fatalf("err = %v, want ErrNoMapping", err)
 	}
-	// 无定位键的 ref 同样映射不到
+	// a ref with no match key also fails to map
 	if _, err := p.GetServerStatus(context.Background(), ServerRef{}); !errors.Is(err, ErrNoMapping) {
 		t.Fatalf("empty ref err = %v", err)
 	}
 }
 
 func TestAtlas_UnavailableFailsOpen(t *testing.T) {
-	// baseURL 未配置
+	// baseURL unconfigured
 	p := NewAtlasProvider(Options{})
 	if _, err := p.GetServerStatus(context.Background(), ServerRef{AgentID: "a"}); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("unconfigured err = %v", err)
@@ -188,7 +191,7 @@ func TestAtlas_UnavailableFailsOpen(t *testing.T) {
 	if _, err := p2.GetServerStatus(context.Background(), ServerRef{AgentID: "a"}); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("http500 err = %v", err)
 	}
-	// 超时
+	// timeout
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(200 * time.Millisecond)
 		_, _ = w.Write([]byte(`[]`))
@@ -198,7 +201,7 @@ func TestAtlas_UnavailableFailsOpen(t *testing.T) {
 	if _, err := p3.GetServerStatus(context.Background(), ServerRef{AgentID: "a"}); !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("timeout err = %v", err)
 	}
-	// 坏 JSON
+	// bad JSON
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`not-json`))
 	}))
@@ -209,7 +212,8 @@ func TestAtlas_UnavailableFailsOpen(t *testing.T) {
 	}
 }
 
-// ListServers 吃 atlas 真实包装 {"servers":[...]}（status 枚举判定同款）。
+// ListServers consumes the real atlas wrapper {"servers":[...]} (same status
+// enum evaluation as above).
 func TestAtlas_ListServers(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/discovery/servers" {
@@ -229,7 +233,7 @@ func TestAtlas_ListServers(t *testing.T) {
 	}
 }
 
-// MatchKey=host + query 口径：定位参数名随 MatchKey 走。
+// MatchKey=host + query form: the match parameter name follows MatchKey.
 func TestAtlas_MatchKeyVariants(t *testing.T) {
 	var gotKey, gotVal string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -255,7 +259,8 @@ func TestAtlas_MatchKeyVariants(t *testing.T) {
 	}
 }
 
-// {id} 占位符替换对 host 定位同样生效（值经 QueryEscape）。
+// {id} placeholder substitution also applies to host matching (the value is
+// QueryEscaped).
 func TestAtlas_PathPlaceholderWithHostMatch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/discovery/servers/h 9" {
@@ -276,8 +281,8 @@ func TestAtlas_PathPlaceholderWithHostMatch(t *testing.T) {
 }
 
 func TestGate_WithAtlasStub(t *testing.T) {
-	// S1 验收路径全链：atlas httptest stub → gate 三分支（真实口径：
-	// 路径参数定位 + status 枚举）。
+	// Full S1 acceptance path chain: atlas httptest stub → gate's three
+	// branches (real form: path-parameter matching + status enum).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := strings.TrimPrefix(r.URL.Path, "/v1/discovery/servers/")
 		switch id {
@@ -302,7 +307,7 @@ func TestGate_WithAtlasStub(t *testing.T) {
 	if v := g.Evaluate(ctx, ServerRef{AgentID: "ghost"}); v.Suppressed || !v.SourceUnknown {
 		t.Fatalf("ghost verdict = %+v", v)
 	}
-	// 无定位不过 gate
+	// no locator → no gate verdict
 	if v := g.Evaluate(ctx, ServerRef{}); v != (Verdict{}) {
 		t.Fatalf("no-ref verdict = %+v", v)
 	}

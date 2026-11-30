@@ -1,10 +1,12 @@
 package executionlog
 
-// AUD-057：task_runs/task_events 是 game 域模型，multiGame 模式下任务留痕
-// 落在各 game 物理库——后台 Sweep 与手动 PurgeBefore 必须逐 scope 清理实际
-// 持有数据的库，并把失败 scope 汇报进 RetentionSummary.FailedScopes。
-// 修复前基线：taskLogTablesPresent()/sweepTaskLogs 只看 meta 库，game 库的
-// 历史任务留痕永不清理（meta 缺表时周期清理还会整体短路）。
+// AUD-057: task_runs/task_events are game-scoped models; under multiGame mode
+// task log records land in each game's physical database. The background Sweep
+// and manual PurgeBefore must clean every scope's actual data-holding database
+// and report failed scopes into RetentionSummary.FailedScopes.
+// Pre-fix baseline: taskLogTablesPresent()/sweepTaskLogs only looked at the
+// meta database, so historical task logs in game databases were never cleaned
+// (periodic sweeps also short-circuited entirely when meta lacked the tables).
 
 import (
 	"context"
@@ -20,7 +22,8 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// mapRouter 多物理库路由替身：按 "gameID/env" 返回对应库；badGame 解析失败。
+// mapRouter is a multi-database router stand-in: it returns the database for
+// "gameID/env"; badGame fails to resolve.
 type mapRouter struct {
 	badGame string
 	dbs     map[string]*gorm.DB
@@ -34,7 +37,7 @@ func (m *mapRouter) Resolve(ctx context.Context, gameID, env string) (context.Co
 	if db == nil {
 		return ctx, nil, gorm.ErrInvalidDB
 	}
-	// 生产 router.Router 通过 ctx 注入 per-game 库（调用方只消费 ctx）
+	// the production router.Router injects the per-game DB via ctx (callers only consume ctx)
 	return dbctx.WithDB(ctx, db), db, nil
 }
 
@@ -57,15 +60,16 @@ func countTaskLogs(t *testing.T, db *gorm.DB) (runs, events int64) {
 	return runs, events
 }
 
-// 后台 Sweep：meta（历史残留兜底）+ 两个 game 物理库——历史任务与事件被清、
-// 新记录保留、失败 scope 汇报。
+// Background Sweep: meta (fallback for legacy leftovers) plus two game physical
+// databases — historical tasks and events are removed, new records kept, and
+// the failed scope is reported.
 func TestRetentionSweepTaskLogsMultiGamePhysicalDBs(t *testing.T) {
 	meta := newTestDB(t)
 	seedTaskLogFixture(t, meta, "t-meta-old", 30)
 
 	g1 := newTestDB(t)
 	seedTaskLogFixture(t, g1, "t-g1-old", 30)
-	seedTaskLogFixture(t, g1, "t-g1-new", 0) // 新记录保留
+	seedTaskLogFixture(t, g1, "t-g1-new", 0) // new record is kept
 
 	g2 := newTestDB(t)
 	seedTaskLogFixture(t, g2, "t-g2-old", 30)
@@ -81,18 +85,18 @@ func TestRetentionSweepTaskLogsMultiGamePhysicalDBs(t *testing.T) {
 			return []GameScopeRef{
 				{GameID: "g1", Env: "prod"},
 				{GameID: "g2", Env: "prod"},
-				{GameID: "gbad", Env: "prod"}, // resolve 失败 → 失败范围
+				{GameID: "gbad", Env: "prod"}, // resolve failure → failed scope
 			}, nil
 		},
 	})
 	summary := r.Sweep(context.Background())
 
-	// meta 1 + g1 1 + g2 1（gbad 解析失败跳过并汇报）
+	// meta 1 + g1 1 + g2 1 (gbad skipped on resolve failure, reported)
 	assert.Equal(t, int64(3), summary.TaskRunsDeleted)
 	assert.Equal(t, int64(3), summary.TaskEventsDeleted)
 	assert.Equal(t, []string{"gbad/prod"}, summary.FailedScopes)
 
-	// g1 只剩新记录；g2 与 meta 清空
+	// g1 keeps only the new record; g2 and meta are cleared
 	runs, events := countTaskLogs(t, g1)
 	assert.Equal(t, int64(1), runs)
 	assert.Equal(t, int64(1), events)
@@ -104,13 +108,14 @@ func TestRetentionSweepTaskLogsMultiGamePhysicalDBs(t *testing.T) {
 	assert.Equal(t, int64(0), events)
 }
 
-// 手动 PurgeBefore：multiGame 的 meta（croupier_meta 形态）不建任务表——
-// 缺表不再让清理整体短路，逐 game 库清理；半迁移库（只有 task_runs）的
-// event 清理失败记入失败范围，run 仍清掉。
+// Manual PurgeBefore: multiGame meta (the croupier_meta shape) does not create
+// the task tables — a missing table no longer short-circuits the whole cleanup;
+// each game DB is cleaned. In a half-migrated DB (task_runs only), the event
+// cleanup failure is recorded as a failed scope while runs are still removed.
 func TestRetentionPurgeBeforeTaskScopesMultiGameMetaWithoutTaskTables(t *testing.T) {
 	bare, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, bare.AutoMigrate(&model.ExecutionLog{})) // meta 无任务表
+	require.NoError(t, bare.AutoMigrate(&model.ExecutionLog{})) // meta has no task tables
 
 	g1 := newTestDB(t)
 	seedTaskLogFixture(t, g1, "t-g1-old", 30)
@@ -119,7 +124,7 @@ func TestRetentionPurgeBeforeTaskScopesMultiGameMetaWithoutTaskTables(t *testing
 	g2 := newTestDB(t)
 	seedTaskLogFixture(t, g2, "t-g2-old", 30)
 
-	// g3 半迁移库：只有 task_runs——run 可删，event 报错 → 失败范围
+	// g3 is a half-migrated DB: task_runs only — runs deletable, event errors → failed scope
 	g3, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, g3.AutoMigrate(&model.TaskRun{}))
@@ -144,30 +149,31 @@ func TestRetentionPurgeBeforeTaskScopesMultiGameMetaWithoutTaskTables(t *testing
 	summary, err := r.PurgeBefore(context.Background(), time.Now().UTC().Add(-24*time.Hour), "task")
 	require.NoError(t, err)
 
-	// runs：g1 1 + g2 1 + g3 1；events：g1 1 + g2 1（g3 缺表 → 失败范围）
+	// runs: g1 1 + g2 1 + g3 1; events: g1 1 + g2 1 (g3 missing table → failed scope)
 	assert.Equal(t, int64(3), summary.TaskRunsDeleted)
 	assert.Equal(t, int64(2), summary.TaskEventsDeleted)
 	assert.Equal(t, []string{"g3/prod"}, summary.FailedScopes)
 
-	// g1 只剩新记录；g2 清空；g3 runs 清空
+	// g1 keeps only the new record; g2 cleared; g3 runs cleared
 	runs, events := countTaskLogs(t, g1)
 	assert.Equal(t, int64(1), runs)
 	assert.Equal(t, int64(1), events)
 	runs, events = countTaskLogs(t, g2)
 	assert.Equal(t, int64(0), runs)
 	assert.Equal(t, int64(0), events)
-	// g3 半迁移库只有 task_runs，只查 runs
+	// g3 half-migrated DB has task_runs only, so only runs are counted
 	var g3Runs int64
 	require.NoError(t, g3.Model(&model.TaskRun{}).Count(&g3Runs).Error)
 	assert.Equal(t, int64(0), g3Runs)
 }
 
-// 周期 Sweep 不因 meta 缺任务表而短路（修复前门卫只看 meta，game 库历史
-// 任务留痕永不清理）。
+// Periodic Sweep does not short-circuit when meta lacks the task tables (before
+// the fix the gatekeeper only looked at meta, so historical task logs in game
+// databases were never cleaned).
 func TestRetentionSweepTaskLogsMetaWithoutTaskTablesStillFansOut(t *testing.T) {
 	bare, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, bare.AutoMigrate(&model.ExecutionLog{})) // meta 无任务表
+	require.NoError(t, bare.AutoMigrate(&model.ExecutionLog{})) // meta has no task tables
 
 	g1 := newTestDB(t)
 	seedTaskLogFixture(t, g1, "t-g1-old", 30)
@@ -190,8 +196,9 @@ func TestRetentionSweepTaskLogsMetaWithoutTaskTablesStillFansOut(t *testing.T) {
 	assert.Equal(t, int64(0), events)
 }
 
-// AUD-058：后台 Sweep 保留超龄未结束任务及其事件（可继续查询）；任务到达
-// 终态后（终态时间未超龄）仍不清理。
+// AUD-058: the background Sweep keeps over-age unfinished tasks and their
+// events (still queryable); even after a task reaches a terminal state
+// (terminal time not over-age) it is still not cleaned.
 func TestRetentionSweepKeepsUnfinishedTasksAndEvents(t *testing.T) {
 	db := newTestDB(t)
 	at := time.Now().UTC().AddDate(0, 0, -30)
@@ -208,7 +215,8 @@ func TestRetentionSweepKeepsUnfinishedTasksAndEvents(t *testing.T) {
 	assert.Equal(t, int64(0), summary.TaskRunsDeleted)
 	assert.Equal(t, int64(0), summary.TaskEventsDeleted)
 
-	// 状态并发变化：任务到达终态（finished_at=now，未超龄）→ 下轮仍保留
+	// concurrent status change: task reaches terminal state (finished_at=now, not
+	// over-age) → still kept in the next round
 	require.NoError(t, db.Model(&model.TaskRun{}).Where("task_id = ?", "t-running-old").
 		Update("finished_at", time.Now().UTC()).Error)
 	summary = r.Sweep(context.Background())

@@ -1,5 +1,6 @@
-// 覆盖目标：注册警告生命周期 API、PreviousFunctionSchema、writeToDB/
-// scoped 事务错误路径、marshal 失败分支、metrics 回调与边界、OpenAPI 边缘分支。
+// Coverage targets: registration warning lifecycle APIs, PreviousFunctionSchema,
+// writeToDB/scoped transaction error paths, marshal failure branches, metrics
+// callbacks and limits, OpenAPI edge branches.
 package registry
 
 import (
@@ -41,11 +42,11 @@ func TestRegistrationWarningLifecycleV9(t *testing.T) {
 	assert.False(t, s.MarkRegistrationWarningRead("missing"))
 	assert.True(t, s.MarkRegistrationWarningRead("k2"))
 
-	// nil 存量条目：读取/标记必须安全跳过。
+	// nil stored entries: reads/marks must skip them safely.
 	s.registrationWarnings["nil-item"] = nil
 	assert.False(t, s.MarkRegistrationWarningRead("nil-item"))
 
-	// 只有 k3 未读；nil 条目被跳过。
+	// Only k3 is unread; nil entries are skipped.
 	assert.Equal(t, 1, s.MarkAllRegistrationWarningsRead())
 	assert.Equal(t, 0, s.MarkAllRegistrationWarningsRead())
 
@@ -55,7 +56,7 @@ func TestRegistrationWarningLifecycleV9(t *testing.T) {
 		assert.True(t, w.Read)
 	}
 
-	// 清空全部（nil 条目计入 map 长度）。
+	// Clear everything (nil entries count toward the map length).
 	assert.Equal(t, 3, s.DeleteAllRegistrationWarnings())
 	assert.Empty(t, s.ListRegistrationWarnings(RegistrationWarningFilter{}))
 }
@@ -139,7 +140,7 @@ func TestUpsertAgentPersistsViaDBV9(t *testing.T) {
 	assert.Contains(t, row.Functions, `"fn"`)
 	assert.Contains(t, row.Providers, `"p"`)
 
-	// 二次注册：cur 无 labels 时补建 map；Providers 快照整体替换。
+	// Second registration: rebuild the map when cur has no labels; the Providers snapshot is replaced wholesale.
 	require.NoError(t, s.UpsertAgent(&AgentSession{AgentID: "a-db2", GameID: "g"}))
 	require.NoError(t, s.UpsertAgent(&AgentSession{
 		AgentID:   "a-db2",
@@ -212,8 +213,9 @@ func TestMaterializeScopedTransactionWithoutDBV9(t *testing.T) {
 
 var errV9Compensation = errors.New("v9 remove contract failure")
 
-// removeFailingContractServiceV9 只在 RemoveFunctionContract 上失败：
-// 正向物化成功、meta 写失败后的逆向补偿失败 → compensation_required。
+// removeFailingContractServiceV9 fails only on RemoveFunctionContract:
+// forward materialization succeeds, but the reverse compensation after a meta
+// write failure also fails -> compensation_required.
 type removeFailingContractServiceV9 struct{}
 
 func (removeFailingContractServiceV9) RebuildContractFromFunctionMeta(context.Context, string, string, string, spec.FunctionContractInput) error {
@@ -224,8 +226,9 @@ func (removeFailingContractServiceV9) RemoveFunctionContract(context.Context, st
 	return "", errV9Compensation
 }
 
-// 摘除宽限：注册链 Removed 分支改调 MarkContractRemovalPending——失败
-// 语义随之迁移（断言的 rebuildErrors 来源不变）。
+// Graceful removal: the Removed branch of the registration chain now calls
+// MarkContractRemovalPending — failure semantics migrate accordingly (the
+// source of the asserted rebuildErrors is unchanged).
 func (removeFailingContractServiceV9) MarkContractRemovalPending(context.Context, string, string, string) error {
 	return errV9Compensation
 }
@@ -260,7 +263,7 @@ func TestUpsertAgentScopedTransactionFailurePathsV9(t *testing.T) {
 		}
 	}
 
-	// newScopedStoreV9 返回 store 与 meta 库句柄（操作记录落在 meta 库）。
+	// newScopedStoreV9 returns the store and the meta DB handle (operation records land in the meta DB).
 	newScopedStoreV9 := func(t *testing.T) (*Store, *gorm.DB) {
 		t.Helper()
 		metaDB := setupTestDB(t)
@@ -392,7 +395,7 @@ func TestRegistrationWarningMapGuardsV9(t *testing.T) {
 	s.UpsertRegistrationWarning(ctx, FunctionRegistrationWarning{Key: "w2", GameID: "g2", Env: "e2", AgentID: "a2", FunctionID: "f2", Code: "c2", Message: "m"})
 	s.registrationWarnings["nil-item"] = nil
 
-	// 每个过滤器字段的不匹配分支 + nil 条目跳过。
+	// The mismatch branch for each filter field + nil entry skipping.
 	for _, filter := range []RegistrationWarningFilter{
 		{GameID: "nope"},
 		{Env: "nope"},
@@ -413,7 +416,7 @@ func TestRegistrationWarningMapGuardsV9(t *testing.T) {
 	assert.Equal(t, 0, s.RemoveRegistrationWarnings(RegistrationWarningFilter{AgentID: "nope"}))
 	assert.Equal(t, 0, s.RemoveRegistrationWarnings(RegistrationWarningFilter{FunctionID: "nope"}))
 	assert.Equal(t, 1, s.RemoveRegistrationWarnings(RegistrationWarningFilter{Code: "c1"}))
-	// 只剩 w2（nil 条目不参与删除）。
+	// Only w2 remains (nil entries do not take part in deletion).
 	assert.Equal(t, 1, s.RemoveRegistrationWarnings(RegistrationWarningFilter{}))
 }
 
@@ -430,7 +433,7 @@ func TestMetricsStoreOnReportCallbackV9(t *testing.T) {
 		t.Fatal("onReport callback not invoked")
 	}
 
-	// 回调 panic 被 recover，存储链路不受影响。
+	// A callback panic is recovered; the storage chain is unaffected.
 	s.SetOnReport(func(context.Context, string, *opsv1.MetricsReport) { panic("boom") })
 	s.Add("a-panic", &opsv1.MetricsReport{})
 	assert.Len(t, s.ListAgents(), 2)
@@ -493,7 +496,7 @@ func TestStoreOpenAPIEdgeCasesV9(t *testing.T) {
 	_, err = s.GetOpenAPIProvider("ghost")
 	require.Error(t, err)
 
-	// map 中的 nil 操作：列表与 spec 构建都必须跳过。
+	// nil operations in the map: both listing and spec building must skip them.
 	s.mu.Lock()
 	s.openapiOperations["nil-op"] = nil
 	s.mu.Unlock()
@@ -554,7 +557,7 @@ func TestMarkRegistrationOperationUpdateFailureV9(t *testing.T) {
 	})
 }
 
-// proposalsFailingServiceV9 只在 RebuildProposalsForResource 上失败。
+// proposalsFailingServiceV9 fails only on RebuildProposalsForResource.
 type proposalsFailingServiceV9 struct{}
 
 func (proposalsFailingServiceV9) RebuildContractFromFunctionMeta(context.Context, string, string, string, spec.FunctionContractInput) error {
@@ -591,7 +594,7 @@ func (proposalsFailingServiceV9) RegenerateContractTemplates(context.Context, st
 
 func TestUpsertAgentRemovedSurvivorRebuildFailsV9(t *testing.T) {
 	s := NewStore()
-	// 两个 agent 同时持有 fn.x；a1 随后下线 fn.x，幸存者重建路径必须触发。
+	// Two agents hold fn.x at the same time; a1 then takes fn.x offline, and the survivor rebuild path must be triggered.
 	require.NoError(t, s.UpsertAgent(&AgentSession{
 		AgentID:   "a1",
 		GameID:    "g",
@@ -616,7 +619,8 @@ func TestUpsertAgentRemovedSurvivorRebuildFailsV9(t *testing.T) {
 	assert.Contains(t, err.Error(), "agent registration contract rebuild failed")
 }
 
-// 提案重建已移出注册事务：提交后失败降级为告警（不回滚注册）。
+// Proposal rebuilds have moved out of the registration transaction: a
+// post-commit failure is downgraded to a warning (registration is not rolled back).
 func TestUpsertAgentProposalRebuildFailureV9(t *testing.T) {
 	s := NewStore()
 	s.SetContractService(proposalsFailingServiceV9{})

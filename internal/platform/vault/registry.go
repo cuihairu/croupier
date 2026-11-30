@@ -6,35 +6,38 @@ import (
 	"time"
 )
 
-// Provider 键闭集（注册表键；与配置 vault.provider 对应）。
+// Closed set of provider keys (registry keys; maps to config vault.provider).
 const (
-	// ProviderLocal 本地加密文件存储（AES-256-GCM + scrypt KDF）。
+	// ProviderLocal local encrypted file storage (AES-256-GCM + scrypt KDF).
 	ProviderLocal = "local"
-	// ProviderEnv 环境变量源（只读；路径映射到带前缀的环境变量名）。
+	// ProviderEnv environment variable source (read-only; paths map to prefixed environment variable names).
 	ProviderEnv = "env"
 )
 
-// SourceOptions 提供商构造参数（各实现按需取用）。与配置段
-// vault.providers.<key> 一一对应，svc 装配层从 config 映射而来。
+// SourceOptions carries provider construction parameters (each implementation
+// takes what it needs). It maps one-to-one to the config section
+// vault.providers.<key>, wired from config in the svc assembly layer.
 type SourceOptions struct {
-	// Path local：加密存储文件路径（空取实现默认）。
+	// Path local: encrypted storage file path (empty = implementation default).
 	Path string
-	// PassphraseEnv local：持主口令的环境变量名（空取实现默认；
-	// 口令本身不落配置文件——herald tokenEnv 同款口径）。
+	// PassphraseEnv local: name of the environment variable holding the master
+	// passphrase (empty = implementation default; the passphrase itself never
+	// lands in the config file — same approach as herald tokenEnv).
 	PassphraseEnv string
-	// Prefix env：环境变量名前缀（空取实现默认）。
+	// Prefix env: environment variable name prefix (empty = implementation default).
 	Prefix string
-	// SessionTTL 解锁会话空闲超时（local；<=0 取实现默认）。
+	// SessionTTL idle timeout for the unlocked session (local; <=0 = implementation default).
 	SessionTTL time.Duration
-	// Now 时钟（单测注入；nil 取 time.Now）。
+	// Now is the clock (injected in unit tests; nil = time.Now).
 	Now func() time.Time
 }
 
-// Factory 提供商工厂（编译期注册，配置选择实现）。
+// Factory builds a provider (registered at compile time; config selects the implementation).
 type Factory func(opts SourceOptions) (Provider, error)
 
-// 编译期工厂注册表（serverstatus/outlet 同构）：新增提供商=注册一项，
-// 业务代码零改动，切换=换配置注册项。
+// Compile-time factory registry (same shape as serverstatus/outlet): adding a
+// provider = registering one entry with zero business-code changes; switching
+// = changing the configured registry entry.
 var (
 	registryMu sync.RWMutex
 	registry   = map[string]Factory{}
@@ -45,21 +48,21 @@ func init() {
 	RegisterFactory(ProviderEnv, func(opts SourceOptions) (Provider, error) { return NewEnvProvider(opts), nil })
 }
 
-// RegisterFactory 注册提供商工厂（同名覆盖，测试可注入替身）。
+// RegisterFactory registers a provider factory (same-name overwrite; tests can inject fakes).
 func RegisterFactory(name string, factory Factory) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
 	registry[name] = factory
 }
 
-// Lookup 按键取工厂；未注册键返回 nil。
+// Lookup returns the factory for a key; nil when the key is not registered.
 func Lookup(name string) Factory {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
 	return registry[name]
 }
 
-// Build 按注册表键构造提供商；未注册键报错（点名已知键）。
+// Build constructs a provider by registry key; unregistered keys error out (naming the known keys).
 func Build(name string, opts SourceOptions) (Provider, error) {
 	factory := Lookup(name)
 	if factory == nil {
@@ -68,7 +71,7 @@ func Build(name string, opts SourceOptions) (Provider, error) {
 	return factory(opts)
 }
 
-// Names 返回已注册键（诊断/文档用，顺序不保证）。
+// Names returns the registered keys (for diagnostics/docs; order not guaranteed).
 func Names() []string {
 	registryMu.RLock()
 	defer registryMu.RUnlock()

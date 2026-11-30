@@ -36,7 +36,7 @@ func TestParseMySQLDSN(t *testing.T) {
 }
 
 func TestParsePostgresDSN(t *testing.T) {
-	// URL 形态。
+	// URL form.
 	host, port, user, pass, db, err := parsePostgresDSN("postgres://u:pw@pg.internal:5433/croupier_meta?sslmode=disable")
 	require.NoError(t, err)
 	assert.Equal(t, "pg.internal", host)
@@ -45,7 +45,7 @@ func TestParsePostgresDSN(t *testing.T) {
 	assert.Equal(t, "pw", pass)
 	assert.Equal(t, "croupier_meta", db)
 
-	// key=value 形态。
+	// key=value form.
 	host, port, user, _, db, err = parsePostgresDSN("host=localhost user=postgres password=x dbname=croupier port=5433")
 	require.NoError(t, err)
 	assert.Equal(t, "localhost", host)
@@ -53,14 +53,15 @@ func TestParsePostgresDSN(t *testing.T) {
 	assert.Equal(t, "postgres", user)
 	assert.Equal(t, "croupier", db)
 
-	// 缺关键字段。
+	// Missing required fields.
 	_, _, _, _, _, err = parsePostgresDSN("host=localhost")
 	assert.Error(t, err)
 }
 
-// writeSQLiteDB 在 path 建一个真实 SQLite 库（含 demo 表），返回行数。
-// VACUUM INTO 只能作用于合法数据库文件（旧测试用纯文本冒充 sqlite 文件，
-// 修复后该前提必须是真的库）。
+// writeSQLiteDB creates a real SQLite database (with a demo table) at path and
+// returns the row count. VACUUM INTO only works on a valid database file (older
+// tests faked the sqlite file with plain text; after the fix this precondition
+// must be a real database).
 func writeSQLiteDB(t *testing.T, path string) int {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -77,7 +78,8 @@ func writeSQLiteDB(t *testing.T, path string) int {
 	return n
 }
 
-// countSQLiteRows 打开库并数 demo 表行数（恢复核对：快照必须可当库读回）。
+// countSQLiteRows opens the database and counts demo-table rows (restore
+// verification: the snapshot must be readable back as a database).
 func countSQLiteRows(t *testing.T, path string) int {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -88,7 +90,8 @@ func countSQLiteRows(t *testing.T, path string) int {
 	return n
 }
 
-// newTestExecutorWithSQLite 建一个真实 SQLite 源库并返回 executor + 源路径。
+// newTestExecutorWithSQLite creates a real SQLite source database and returns
+// the executor + source path.
 func newTestExecutorWithSQLite(t *testing.T, dsn string) (*Executor, string) {
 	t.Helper()
 	src := filepath.Join(t.TempDir(), "src.db")
@@ -96,9 +99,11 @@ func newTestExecutorWithSQLite(t *testing.T, dsn string) (*Executor, string) {
 	return New("sqlite", src, nil, nil, "backups"), src
 }
 
-// TestDumpSQLite_ConcurrentWriterDuringDump：dump 期间并发写入不得破坏快照
-// 一致性（VACUUM INTO 以只读事务取一致性快照，WAL 写者不阻塞）。断言快照
-// 至少包含 dump 开始前已提交的行，且是可读回的合法库。
+// TestDumpSQLite_ConcurrentWriterDuringDump: concurrent writes during the dump
+// must not break snapshot consistency (VACUUM INTO takes a consistent snapshot
+// in a read transaction, and WAL writers do not block it). Asserts the snapshot
+// contains at least the rows committed before the dump started, and that it is
+// a readable, valid database.
 func TestDumpSQLite_ConcurrentWriterDuringDump(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "wal.db")
@@ -126,8 +131,9 @@ func TestDumpSQLite_ConcurrentWriterDuringDump(t *testing.T) {
 		resCh <- dumpRes{path: p, err: derr}
 	}()
 
-	// dump 进行中并发写入（WAL 写者与 VACUUM INTO 读事务并行；锁竞争
-	// SQLITE_BUSY 属正常，计入日志不强求全部成功）。
+	// Concurrent writes while the dump is in flight (a WAL writer runs in
+	// parallel with the VACUUM INTO read transaction; lock contention yielding
+	// SQLITE_BUSY is expected — logged, full success not required).
 	for i := 0; i < 20; i++ {
 		if _, werr := writer.Exec("INSERT INTO demo (name) VALUES (?)", fmt.Sprintf("conc-%d", i)); werr != nil {
 			t.Logf("concurrent insert %d: %v", i, werr)
@@ -144,7 +150,8 @@ func TestDumpSQLite_Snapshot(t *testing.T) {
 	e, src := newTestExecutorWithSQLite(t, "")
 	defer func() { _ = os.Remove(src) }()
 
-	// dump 直测：快照是自包含库，可当库打开并读回全部行。
+	// Direct dump test: the snapshot is a self-contained database that can be
+	// opened and read back in full.
 	path, size, checksum, err := e.dump(context.Background(), "bk-test")
 	require.NoError(t, err)
 	defer func() { _ = os.Remove(path) }()
@@ -153,10 +160,13 @@ func TestDumpSQLite_Snapshot(t *testing.T) {
 	assert.Equal(t, 3, countSQLiteRows(t, path))
 }
 
-// TestDumpSQLite_WalCommittedRowsIncluded 是 AUD-009 回归：WAL 模式下已提交
-// 事务可能尚未 checkpoint 回主文件，直接复制主文件会静默丢行（审计实证：源库
-// 1 行、备份 0 行）。快照必须包含这些行。写连接全程保持打开，确保 -wal 帧不
-// 被 checkpoint 回主文件（真实服务器长驻连接的形态）。
+// TestDumpSQLite_WalCommittedRowsIncluded is an AUD-009 regression: in WAL mode
+// a committed transaction may not have been checkpointed into the main file
+// yet, so copying the main file directly silently drops rows (audit evidence:
+// source had 1 row, backup had 0). The snapshot must include those rows. The
+// write connection stays open throughout, keeping the -wal frames from being
+// checkpointed back into the main file (the shape of a long-lived connection on
+// a real server).
 func TestDumpSQLite_WalCommittedRowsIncluded(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "wal.db")
@@ -172,7 +182,8 @@ func TestDumpSQLite_WalCommittedRowsIncluded(t *testing.T) {
 		_, err = writer.Exec("INSERT INTO demo (name) VALUES (?)", fmt.Sprintf("row-%d", i))
 		require.NoError(t, err)
 	}
-	// 前提取证：未 checkpoint 的帧确实留在 -wal（主文件不含这些行）。
+	// Precondition evidence: the uncheckpointed frames really do live in -wal
+	// (the main file does not contain these rows).
 	walInfo, err := os.Stat(src + "-wal")
 	require.NoError(t, err, "WAL file should exist")
 	require.Greater(t, walInfo.Size(), int64(0), "uncheckpointed frames should live in the WAL")
@@ -192,13 +203,14 @@ func TestDumpUnsupportedDriver(t *testing.T) {
 }
 
 func TestMySQLCommandArgs_NoShellInjection(t *testing.T) {
-	// 通过注入 execCommand 验证：密码只走环境变量，参数不经 shell。
+	// Verified by injecting execCommand: the password only travels via
+	// environment variables, and the arguments never pass through a shell.
 	e := New("mysql", "u:secret@tcp(h:3306)/db", nil, nil, "")
 	var gotName string
 	var gotArgs []string
 	e.execCommand = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		gotName, gotArgs = name, args
-		// 触发 --result-file 写出。
+		// Trigger the --result-file write-out.
 		for _, a := range args {
 			if v, ok := stringsCutPrefix(a, "--result-file="); ok {
 				_ = os.WriteFile(v, []byte("dump"), 0o600)
@@ -210,7 +222,7 @@ func TestMySQLCommandArgs_NoShellInjection(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "mysqldump", gotName)
 	joined := fmt.Sprint(gotArgs)
-	assert.NotContains(t, joined, "secret") // 密码不得出现在命令行参数
+	assert.NotContains(t, joined, "secret") // the password must not appear in the command-line args
 }
 
 func stringsCutPrefix(s, p string) (string, bool) {

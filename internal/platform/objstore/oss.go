@@ -12,7 +12,7 @@ import (
 type ossStore struct {
 	bk        *oss.Bucket
 	ttl       time.Duration
-	publicURL string // 公共访问 URL 前缀
+	publicURL string // public access URL prefix
 }
 
 func OpenOSS(_ context.Context, c Config) (Store, error) {
@@ -38,15 +38,16 @@ func OpenOSS(_ context.Context, c Config) (Store, error) {
 func (s *ossStore) Put(_ context.Context, key string, r ReadSeeker, _ int64, contentType string) error {
 	key = sanitizeKey(key)
 
-	// 如果key包含路径，确保所有父目录都被创建（用于在List中正确显示）
+	// If the key contains a path, make sure all parent directories are created
+	// (so they display correctly in List)
 	if strings.Contains(key, "/") {
 		dir := key[:strings.LastIndex(key, "/")]
 		if dir != "" {
-			// 为每个目录级别创建标记对象
+			// create a marker object for each directory level
 			parts := strings.Split(dir, "/")
 			for i := range parts {
 				prefix := strings.Join(parts[:i+1], "/") + "/"
-				// 尝试创建目录标记（如果已存在会忽略错误）
+				// try to create the directory marker (error ignored if it already exists)
 				_ = s.bk.PutObject(prefix, strings.NewReader(""))
 			}
 		}
@@ -59,7 +60,7 @@ func (s *ossStore) Put(_ context.Context, key string, r ReadSeeker, _ int64, con
 	return s.bk.PutObject(key, r, opts...)
 }
 
-// Get 返回对象内容读取流（OSS SDK GetObject 直通）。对象不存在时返回 SDK 错误。
+// Get returns a reader over the object content (pass-through to the OSS SDK GetObject). Returns the SDK error when the object does not exist.
 func (s *ossStore) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	return s.bk.GetObject(sanitizeKey(key))
 }
@@ -67,12 +68,12 @@ func (s *ossStore) Get(_ context.Context, key string) (io.ReadCloser, error) {
 func (s *ossStore) SignedURL(_ context.Context, key string, method string, expiry time.Duration) (string, error) {
 	key = sanitizeKey(key)
 
-	// 如果配置了 PublicURL,返回公共访问 URL (不签名)
+	// If PublicURL is configured, return the public access URL (unsigned)
 	if s.publicURL != "" {
 		return strings.TrimRight(s.publicURL, "/") + "/" + key, nil
 	}
 
-	// 否则返回签名 URL
+	// otherwise return a signed URL
 	if expiry <= 0 {
 		expiry = s.ttl
 	}
@@ -94,17 +95,17 @@ func (s *ossStore) SignedURL(_ context.Context, key string, method string, expir
 func (s *ossStore) Delete(_ context.Context, key string) error {
 	key = sanitizeDeleteKeyFn(key)
 
-	// 如果是文件夹（以 / 结尾），需要递归删除所有对象
+	// For a folder (suffix "/"), all objects under it must be deleted
 	if strings.HasSuffix(key, "/") {
-		// 列出所有以该前缀开头的对象
+		// list all objects with this prefix
 		lor, err := s.bk.ListObjects(oss.Prefix(key), oss.MaxKeys(1000))
 		if err != nil {
 			return err
 		}
 
-		// 删除所有对象
+		// delete all objects
 		for _, obj := range lor.Objects {
-			// 跳过文件夹标记本身
+			// skip the folder marker itself
 			if obj.Key == key {
 				continue
 			}
@@ -115,7 +116,7 @@ func (s *ossStore) Delete(_ context.Context, key string) error {
 		}
 	}
 
-	// 删除文件夹标记本身或单个文件
+	// delete the folder marker itself, or the single file
 	return s.bk.DeleteObject(key)
 }
 
@@ -125,7 +126,7 @@ func (s *ossStore) List(_ context.Context, prefix, marker, delimiter string, lim
 		Prefixes: make([]string, 0),
 	}
 
-	// 构建 List 选项
+	// build the List options
 	opts := []oss.Option{
 		oss.Prefix(prefix),
 		oss.Marker(marker),
@@ -135,16 +136,16 @@ func (s *ossStore) List(_ context.Context, prefix, marker, delimiter string, lim
 		opts = append(opts, oss.Delimiter(delimiter))
 	}
 
-	// 调用 OSS ListObjects
+	// call OSS ListObjects
 	lor, err := s.bk.ListObjects(opts...)
 	if err != nil {
 		return ListResult{}, err
 	}
 
-	// 处理前缀（目录）
+	// handle prefixes (directories)
 	result.Prefixes = append(result.Prefixes, lor.CommonPrefixes...)
 
-	// 处理对象
+	// handle objects
 	for _, obj := range lor.Objects {
 		result.Objects = append(result.Objects, ObjectInfo{
 			Key:          obj.Key,
@@ -154,7 +155,7 @@ func (s *ossStore) List(_ context.Context, prefix, marker, delimiter string, lim
 		})
 	}
 
-	// 设置分页信息
+	// set pagination info
 	result.IsTruncated = lor.IsTruncated
 	result.NextMarker = lor.NextMarker
 
@@ -166,7 +167,7 @@ func (s *ossStore) CreatePrefix(_ context.Context, prefix string) error {
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
-	// OSS 通过创建一个以 / 结尾的空对象来表示目录
+	// OSS represents a directory by creating an empty object whose key ends with /
 	return s.bk.PutObject(prefix, strings.NewReader(""))
 }
 
@@ -181,24 +182,24 @@ func (s *ossStore) RenamePrefix(_ context.Context, oldPrefix, newPrefix string) 
 		newPrefix += "/"
 	}
 
-	// 列出所有需要重命名的对象
+	// list all objects that need renaming
 	result, err := s.List(context.Background(), oldPrefix, "", "", 0)
 	if err != nil {
 		return fmt.Errorf("failed to list objects: %w", err)
 	}
 
-	// 复制所有对象到新前缀
+	// copy all objects to the new prefix
 	for _, obj := range result.Objects {
 		oldKey := obj.Key
 		newKey := strings.Replace(oldKey, oldPrefix, newPrefix, 1)
 
-		// 使用 OSS 的 CopyObject 方法
+		// use the OSS CopyObject method
 		_, err := s.bk.CopyObject(oldKey, newKey)
 		if err != nil {
 			return fmt.Errorf("failed to copy object %s to %s: %w", oldKey, newKey, err)
 		}
 
-		// 删除旧对象
+		// delete the old object
 		if err := s.Delete(context.Background(), oldKey); err != nil {
 			return fmt.Errorf("failed to delete old object %s: %w", oldKey, err)
 		}

@@ -4,28 +4,36 @@ import (
 	"context"
 )
 
-// AtlasOptions atlas 适配器专属选项（atlas 仓已在本机对齐，2026-10-11；
-// 路径模板 + 响应字段映射可配，映射不到的字段按零值处理）。批 S4 起同时
-// 作为 REST 状态源的通用映射选项载体——http 源共用同一组字段（svc 装配层
-// 对两种源统一映射 config→Options.Atlas）。
+// AtlasOptions holds atlas-adapter-specific options (the atlas repo was
+// aligned locally on 2026-10-11; path template + response field mapping are
+// configurable, unmapped fields fall back to zero values). Since batch S4 it
+// also serves as the generic mapping-option carrier for REST status sources —
+// the http source shares the same fields (the svc assembly layer maps
+// config→Options.Atlas uniformly for both source kinds).
 type AtlasOptions struct {
-	// StatusPath 状态查询路径模板。含 {id} 占位符=路径参数替换（atlas
-	// 真实口径 /v1/discovery/servers/{id}，无需鉴权）；否则拼 query
-	// 参数 ?{matchKey}={match}（通用可配口径）。
+	// StatusPath is the status query path template. A {id} placeholder means
+	// path-parameter substitution (the real atlas endpoint is
+	// /v1/discovery/servers/{id}, no auth required); otherwise query
+	// parameters ?{matchKey}={match} are appended (the generic configurable
+	// form).
 	StatusPath string
-	// MatchKey 定位参数名（契约键，默认 "agentId"；按 matchBy 可换 host/ip）。
+	// MatchKey is the match parameter name (contract key, default "agentId";
+	// switchable to host/ip via matchBy).
 	MatchKey string
-	// Fields 响应字段映射（配置驱动，不写死供应商字段名——alertInbound
-	// LabelMapping 同款先例）。键=契约字段名（healthy / inMaintenance /
-	// windowStart / windowEnd / windowNote），值=状态源响应 JSON 键。
+	// Fields is the response field mapping (config-driven, no hardcoded
+	// vendor field names — same precedent as alertInbound LabelMapping).
+	// Key = contract field name (healthy / inMaintenance / windowStart /
+	// windowEnd / windowNote), value = status-source response JSON key.
 	Fields map[string]string
-	// InMaintenanceStatus 状态枚举值口径：映射到的 inMaintenance 字段不是
-	// bool 时（atlas status 字段是字符串枚举）按此值判等。默认 "maintenance"。
+	// InMaintenanceStatus is the status-enum convention: when the mapped
+	// inMaintenance field is not a bool (the atlas status field is a string
+	// enum), equality against this value decides. Default "maintenance".
 	InMaintenanceStatus string
 }
 
-// DefaultAtlasOptions 返回 atlas 默认适配选项（对齐 atlas 真实 API：
-// /v1/discovery/servers/{id} 返回单对象，status 字段字符串枚举，id 定位）。
+// DefaultAtlasOptions returns the default atlas adapter options (aligned with
+// the real atlas API: /v1/discovery/servers/{id} returns a single object with
+// a string-enum status field, located by id).
 func DefaultAtlasOptions() AtlasOptions {
 	return AtlasOptions{
 		StatusPath:          "/v1/discovery/servers/{id}",
@@ -38,18 +46,22 @@ func DefaultAtlasOptions() AtlasOptions {
 	}
 }
 
-// AtlasProvider atlas REST 适配器（用户自有服务器状态/维护窗口管理）。
-// 映射引擎与通用 http 源共用 restSource（批 S4 抽取），差异只在缺省选项：
-// 真实 atlas 口径 /v1/discovery/servers/{id} 路径参数 + status 字符串枚举
-// 判等 + agentId→id 字段映射。
+// AtlasProvider is the atlas REST adapter (user-owned server status /
+// maintenance-window management). Its mapping engine is shared with the
+// generic http source via restSource (extracted in batch S4); the only
+// differences are the defaults: the real atlas form of path parameters on
+// /v1/discovery/servers/{id} + status string-enum equality + agentId→id
+// field mapping.
 type AtlasProvider struct {
 	rest *restSource
 }
 
-// NewAtlasProvider 创建 atlas 适配器。baseURL 为空=未配置（查询恒返回
-// ErrProviderUnavailable，gate 按 fail-open 照报标注）。配置侧字段映射是
-// 部分覆盖（只写要改的键），故在此与默认映射合并——否则只配 inMaintenance
-// 就丢 agentId→id 默认，匹配必错。
+// NewAtlasProvider creates the atlas adapter. Empty baseURL = unconfigured
+// (queries always return ErrProviderUnavailable; the gate reports as-is,
+// fail-open). The configured field mapping is a partial override (only the
+// keys to change are written), so it is merged with the default mapping here —
+// otherwise configuring only inMaintenance would drop the agentId→id default
+// and matching would always fail.
 func NewAtlasProvider(opts Options) *AtlasProvider {
 	def := DefaultAtlasOptions()
 	fields := make(map[string]string, len(def.Fields))
@@ -69,16 +81,18 @@ func NewAtlasProvider(opts Options) *AtlasProvider {
 	return &AtlasProvider{rest: newRestSource(opts, a, ProviderAtlas)}
 }
 
-// Name 注册表键。
+// Name returns the registry key.
 func (p *AtlasProvider) Name() string { return ProviderAtlas }
 
-// GetServerStatus 查询 atlas 维护状态（引擎共享口径：GET {baseURL}
-// {statusPath}?{matchKey}={match}，错误=状态未知，gate fail-open 照报）。
+// GetServerStatus queries the atlas maintenance status (shared engine rule:
+// GET {baseURL} {statusPath}?{matchKey}={match}; error = status unknown, the
+// gate reports fail-open as usual).
 func (p *AtlasProvider) GetServerStatus(ctx context.Context, ref ServerRef) (ServerStatus, error) {
 	return p.rest.getServerStatus(ctx, ref)
 }
 
-// ListServers 拉状态源已知服务器清单（无匹配过滤；失败返回错误不吞）。
+// ListServers fetches the list of servers known to the status source (no
+// match filtering; failures return an error and are not swallowed).
 func (p *AtlasProvider) ListServers(ctx context.Context) ([]ServerSummary, error) {
 	return p.rest.listServers(ctx)
 }

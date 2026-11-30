@@ -1,6 +1,8 @@
-// 覆盖目标：RunBackup 成功/失败落库链路（finish）、dumpPostgres 参数装配与真实子进程
-// 路径（伪造 PATH 脚本）、run 未注入替身分支、DSN 解析边界（orDefault/hiddenPassword/
-// URL 解析失败/key=value 容错）、fileSHA256/dumpSQLite 错误分支。
+// Coverage targets: the RunBackup success/failure persistence chain (finish),
+// dumpPostgres argument assembly and the real subprocess path (fake PATH
+// scripts), the run branch without an injected double, DSN parsing edges
+// (orDefault/hiddenPassword/URL parse failures/key=value tolerance), and the
+// fileSHA256/dumpSQLite error branches.
 package backupexec
 
 import (
@@ -23,9 +25,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// ---- 测试替身 ----
+// ---- Test doubles ----
 
-// fakeObjStore 实现 objstore.Store 全接口，可注入 Put 错误。
+// fakeObjStore implements the full objstore.Store interface with an injectable
+// Put error.
 type fakeObjStore struct {
 	mu       sync.Mutex
 	putErr   error
@@ -84,7 +87,7 @@ func createBackupRow(t *testing.T, m *model.BackupModel, backupID string) {
 	}))
 }
 
-// ---- RunBackup 全链路 ----
+// ---- RunBackup full chain ----
 
 func TestRunBackup_SQLiteSuccess(t *testing.T) {
 	m, db := newBackupTestModel(t)
@@ -98,7 +101,8 @@ func TestRunBackup_SQLiteSuccess(t *testing.T) {
 	e := New("sqlite", src, m, store, "backups/")
 	require.NoError(t, e.RunBackup(context.Background(), "bk-ok", "daily", "full"))
 
-	// 对象存储收到 sqlite 后缀 key，大小非零且与记录一致。
+	// The object store receives the sqlite-suffixed key; the size is non-zero
+	// and matches the record.
 	require.Len(t, store.putKeys, 1)
 	assert.Regexp(t, `^backups/\d{8}/full-bk-ok\.sqlite$`, store.putKeys[0])
 	require.Len(t, store.putSizes, 1)
@@ -223,7 +227,8 @@ func TestDumpMySQL_BadDSN(t *testing.T) {
 	assert.Contains(t, err.Error(), "unsupported mysql DSN form")
 }
 
-// prepareToolScript 在临时目录生成可执行 stub 脚本，返回目录路径。
+// prepareToolScript writes an executable stub script into a temp directory and
+// returns the directory path.
 func prepareToolScript(t *testing.T, name, body string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -253,7 +258,8 @@ func TestRunBackup_MySQLRealExecScript(t *testing.T) {
 }
 
 func TestDump_MissingBinary(t *testing.T) {
-	// PATH 指向空目录：exec 找不到二进制 → run 报错。
+	// PATH points at an empty directory: exec cannot find the binary → run
+	// errors.
 	t.Setenv("PATH", t.TempDir())
 	e := New("mysql", "u:pw@tcp(127.0.0.1:3306)/db", nil, nil, "")
 	_, _, _, err := e.dump(context.Background(), "bk-no-binary")
@@ -261,7 +267,7 @@ func TestDump_MissingBinary(t *testing.T) {
 	assert.Contains(t, err.Error(), "mysqldump")
 }
 
-// ---- dumpSQLite / fileSHA256 错误分支 ----
+// ---- dumpSQLite / fileSHA256 error branches ----
 
 func TestDumpSQLite_SourceMissing(t *testing.T) {
 	e := New("sqlite", filepath.Join(t.TempDir(), "missing.db"), nil, nil, "")
@@ -280,7 +286,7 @@ func TestFileSHA256(t *testing.T) {
 	require.Error(t, err)
 }
 
-// ---- DSN 工具函数 ----
+// ---- DSN helper functions ----
 
 func TestOrDefault(t *testing.T) {
 	assert.Equal(t, "3306", orDefault("", "3306"))
@@ -291,11 +297,11 @@ func TestOrDefault(t *testing.T) {
 func TestHiddenPassword(t *testing.T) {
 	u, err := url.Parse("postgres://h/db")
 	require.NoError(t, err)
-	assert.Empty(t, hiddenPassword(u)) // 无 userinfo
+	assert.Empty(t, hiddenPassword(u)) // no userinfo
 
 	u, err = url.Parse("postgres://u@h/db")
 	require.NoError(t, err)
-	assert.Empty(t, hiddenPassword(u)) // 有用户无密码
+	assert.Empty(t, hiddenPassword(u)) // user present, no password
 
 	u, err = url.Parse("postgres://u:pw@h/db")
 	require.NoError(t, err)
@@ -303,11 +309,12 @@ func TestHiddenPassword(t *testing.T) {
 }
 
 func TestParsePostgresDSN_EdgeCases(t *testing.T) {
-	// URL 解析失败（非法转义）。
+	// URL parse failure (invalid escape).
 	_, _, _, _, _, err := parsePostgresDSN("postgres://h/%zz")
 	require.Error(t, err)
 
-	// key=value：无 "=" 的 token 被跳过；端口缺省补 5432。
+	// key=value: tokens without "=" are skipped; a missing port defaults to
+	// 5432.
 	host, port, user, pass, db, err := parsePostgresDSN("host=h junk-token user=u password=p dbname=d")
 	require.NoError(t, err)
 	assert.Equal(t, "h", host)
@@ -318,7 +325,7 @@ func TestParsePostgresDSN_EdgeCases(t *testing.T) {
 }
 
 func TestParseMySQLDSN_EdgeCases(t *testing.T) {
-	// URL 形态缺省端口补 3306；无密码。
+	// URL form: a missing port defaults to 3306; no password.
 	host, port, user, pass, db, err := parseMySQLDSN("mysql://u@host/dbname")
 	require.NoError(t, err)
 	assert.Equal(t, "host", host)
@@ -327,8 +334,10 @@ func TestParseMySQLDSN_EdgeCases(t *testing.T) {
 	assert.Empty(t, pass)
 	assert.Equal(t, "dbname", db)
 
-	// go-sql-driver 形态缺省端口 + 查询参数剥离（IPv6 无端口形态见交付报告：
-	// parseMySQLDSN 用 LastIndex(":") 切分会误切 [::1]，此处不覆盖该疑似 bug）。
+	// go-sql-driver form: default port + query parameter stripping (for the
+	// port-less IPv6 form see the delivery report: parseMySQLDSN splits on
+	// LastIndex(":"), which would mis-split [::1]; that suspected bug is not
+	// covered here).
 	host, port, user, pass, db, err = parseMySQLDSN("u:p@tcp(db.internal)/db?charset=utf8")
 	require.NoError(t, err)
 	assert.Equal(t, "db.internal", host)
@@ -337,7 +346,7 @@ func TestParseMySQLDSN_EdgeCases(t *testing.T) {
 	assert.Equal(t, "p", pass)
 	assert.Equal(t, "db", db)
 
-	// tcp( 后缺少 ')'。
+	// Missing ')' after tcp(.
 	_, _, _, _, _, err = parseMySQLDSN("u@tcp(host/db")
 	require.Error(t, err)
 }

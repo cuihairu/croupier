@@ -1,10 +1,13 @@
 package registry_test
 
-// 覆盖目标（组 E）：store_fnfloor.go / store_sdkfloor.go 的 DB 路径与错误
-// 分支——批量/单查失败降级、写入前置查询失败、抬升 UPDATE 与首行 CREATE
-// 失败只告警、nil receiver 守卫。本包禁止 import internal/model 的约束只针对
-// 包内文件（import cycle），外部测试包 registry_test 不受影响（既有测试同款）。
-// 错误注入用 gorm 回调（Before 阶段按表名注错），确定性、无时序依赖。
+// Coverage targets (group E): DB paths and error branches in
+// store_fnfloor.go / store_sdkfloor.go — fallback on batch/single-query
+// failure, pre-write query failure, raise UPDATE and first-row CREATE failures
+// that only warn, and nil receiver guards. The ban on importing internal/model
+// applies only to files inside the package (import cycle); the external test
+// package registry_test is unaffected (as in existing tests). Errors are
+// injected with gorm callbacks (Before phase, by table name), which is
+// deterministic and has no timing dependency.
 
 import (
 	"errors"
@@ -18,8 +21,9 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/registry"
 )
 
-// covEMatchTable 在回调触发点解析语句目标表：Query 链中 Statement.Table 可能
-// 尚未解析（gorm 在 Execute 前把 Dest 回填为 Model，需要手动 Parse）。
+// covEMatchTable resolves the statement's target table at the callback fire
+// point: on the Query chain Statement.Table may not be resolved yet (gorm
+// fills Dest back in as Model before Execute, so a manual Parse is needed).
 func covEMatchTable(tx *gorm.DB, table string) bool {
 	if tx.Statement == nil {
 		return false
@@ -30,8 +34,9 @@ func covEMatchTable(tx *gorm.DB, table string) bool {
 	return tx.Statement.Table == table
 }
 
-// covEInjectQueryFail 只让指定表的 SELECT 失败（Query/Row 链），写放行——
-// 用于「读失败降级」与「写路径前置查询失败」两类分支。
+// covEInjectQueryFail fails only SELECTs on the given table (Query/Row
+// chains), letting writes through — used for the "fallback on read failure"
+// and "pre-write query failure" branches.
 func covEInjectQueryFail(db *gorm.DB, table string) (remove func()) {
 	name := "test.cov_e.failquery." + table
 	fail := func(tx *gorm.DB) {
@@ -47,8 +52,9 @@ func covEInjectQueryFail(db *gorm.DB, table string) (remove func()) {
 	}
 }
 
-// covEInjectWriteFail 只让指定表的写（Create/Update 回调链）失败。
-// 高水位的抬升是 Update("sdk_version")、首行落库是 Create，均走这两条链。
+// covEInjectWriteFail fails only writes (Create/Update callback chains) on
+// the given table. Raising the high watermark is an Update("sdk_version") and
+// persisting the first row is a Create, so both go through these chains.
 func covEInjectWriteFail(db *gorm.DB, table string) (remove func()) {
 	name := "test.cov_e.failwrite." + table
 	fail := func(tx *gorm.DB) {
@@ -64,21 +70,24 @@ func covEInjectWriteFail(db *gorm.DB, table string) (remove func()) {
 	}
 }
 
-// nil receiver 守卫：零值 Store 指针（裁剪构造）下各门槛读写入口短路——
-// 读返回空值、观测 no-op、设置返回显式错误。
+// nil receiver guards: with a zero-value Store pointer (trimmed construction),
+// the floor read/write entry points short-circuit — reads return empty values,
+// observation is a no-op, and setting returns an explicit error.
 func TestCoverageE_NilStoreGuards(t *testing.T) {
 	var s *registry.Store
 	assert.Empty(t, s.GetFunctionVersionFloors("demo", "dev"))
 	assert.Empty(t, s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 	assert.NoError(t, s.DeleteFunctionVersionFloor("demo", "dev", "player.ban"))
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "dev", "go"))
-	s.ObserveSDKVersion("demo", "dev", "go", "1.0.0") // 不得 panic
+	s.ObserveSDKVersion("demo", "dev", "go", "1.0.0") // must not panic
 	assert.Error(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "1.0.0", "admin"))
 }
 
-// function_version_floors 的 DB 错误分支：批量查失败降级空表（门槛缺失只
-// 放宽判定不阻断注册）、单查失败返回空串、写入路径前置 First 的非 NotFound
-// 错误原样上抛（调用方可区分「查不到」与「查坏了」）。
+// DB error branches for function_version_floors: a failed batch query falls
+// back to an empty table (a missing floor only relaxes the verdict, it does
+// not block registration), a failed single query returns an empty string, and
+// a non-NotFound error from the pre-write First is propagated verbatim (so
+// callers can tell "not found" from "query broken").
 func TestCoverageE_FnFloorDBErrorBranches(t *testing.T) {
 	db := setupFnFloorDB(t)
 	s := registry.NewStoreWithDB(db)
@@ -91,19 +100,21 @@ func TestCoverageE_FnFloorDBErrorBranches(t *testing.T) {
 	assert.Contains(t, err.Error(), "injected query failure")
 	remove()
 
-	// 注错解除后行为恢复（证明注错没有破坏库本身）。
+	// Behavior recovers after the injected error is removed (proving the injection did not damage the DB).
 	require.NoError(t, s.SetFunctionVersionFloor("demo", "dev", "player.ban", "1.0.0", "admin"))
 	assert.Equal(t, "1.0.0", s.GetFunctionVersionFloor("demo", "dev", "player.ban"))
 }
 
-// sdk_version_highwatermarks 的 DB 错误分支：查询失败返回 ""；既有行抬升
-// UPDATE 失败与首行 CREATE 失败都只告警不落半态（门槛状态缺失只影响下次
-// 判定，不阻断注册）；观测前置查询失败（非 NotFound）放弃本次观测。
+// DB error branches for sdk_version_highwatermarks: a failed query returns "";
+// a failed raise UPDATE on an existing row and a failed first-row CREATE both
+// only warn and leave no partial state (a missing floor state only affects the
+// next verdict, it does not block registration); a pre-observation query
+// failure (non-NotFound) abandons this observation.
 func TestCoverageE_SDKFloorDBErrorBranches(t *testing.T) {
 	db := setupSDKFloorDB(t)
 	s := registry.NewStoreWithDB(db)
 
-	// 查询失败：读返回空、观测放弃（不落行）。
+	// Query failure: reads return empty and observation is abandoned (no rows written).
 	removeQ := covEInjectQueryFail(db, "sdk_version_highwatermarks")
 	assert.Empty(t, s.GetSDKVersionFloor("demo", "dev", "go"))
 	s.ObserveSDKVersion("demo", "dev", "go", "1.0.0")
@@ -112,7 +123,7 @@ func TestCoverageE_SDKFloorDBErrorBranches(t *testing.T) {
 	require.NoError(t, db.Table("sdk_version_highwatermarks").Count(&count).Error)
 	assert.Zero(t, count, "前置查询失败的观测不得落行")
 
-	// 既有行抬升失败：UPDATE 注错，行保持旧值（不落半态）。
+	// Raise failure on an existing row: UPDATE is injected with an error and the row keeps its old value (no partial state).
 	require.NoError(t, db.Create(&model.SDKVersionHighwatermark{
 		GameID: "demo", Env: "dev", SdkLanguage: "go", SdkVersion: "0.3.0",
 	}).Error)
@@ -123,7 +134,7 @@ func TestCoverageE_SDKFloorDBErrorBranches(t *testing.T) {
 	require.NoError(t, db.Raw(`SELECT sdk_version FROM sdk_version_highwatermarks WHERE sdk_language = 'go'`).Scan(&stored).Error)
 	assert.Equal(t, "0.3.0", stored, "抬升失败不写半态")
 
-	// 无行首观测 CREATE 失败：只告警。
+	// First observation with no row: CREATE failure only warns.
 	removeW2 := covEInjectWriteFail(db, "sdk_version_highwatermarks")
 	s.ObserveSDKVersion("demo", "dev", "python", "1.0.0")
 	removeW2()

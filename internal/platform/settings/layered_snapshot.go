@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 )
 
-// ObsSnapshot 是观测集成 URL 的解析结果（含来源诊断）。
+// ObsSnapshot is the resolution result for observability integration URLs (with source diagnostics).
 type ObsSnapshot struct {
 	AlertmanagerURL   string            `json:"alertmanagerUrl"`
 	GrafanaExploreURL string            `json:"grafanaExploreUrl"`
@@ -32,8 +32,8 @@ func (l *Layered) ObsSnapshot() ObsSnapshot {
 	return snap
 }
 
-// NotificationSnapshot 是通知渠道配置的读取视图。
-// 密钥字段已脱敏（secretMasked），仅用于回显"已配置"状态。
+// NotificationSnapshot is the read view of notification channel settings.
+// Secret fields are masked (secretMasked) and only reflect the "configured" state.
 type NotificationSnapshot struct {
 	EmailEnabled           bool              `json:"emailEnabled"`
 	SMTPHost               string            `json:"smtpHost"`
@@ -74,7 +74,7 @@ func (l *Layered) NotificationSnapshot() NotificationSnapshot {
 		InAppEnabled: l.GetBool(KeyNotifyInAppEnabled, true),
 		Sources:      map[string]string{},
 	}
-	// #55 SMTP 传输细节回显（encryption/authType 空串 = 未覆盖走自动/默认）
+	// #55 echo SMTP transport details (empty encryption/authType = not overridden, auto/default applies)
 	snap.SMTPEncryption = stringOrEmpty(l.GetString(context.Background(), KeyNotifySMTPEncryption))
 	snap.SMTPAuthType = stringOrEmpty(l.GetString(context.Background(), KeyNotifySMTPAuthType))
 	snap.SMTPInsecureSkipVerify = l.GetBool(KeyNotifySMTPInsecureSkipVerify, false)
@@ -96,7 +96,7 @@ func (l *Layered) NotificationSnapshot() NotificationSnapshot {
 	return snap
 }
 
-// NotifySMTPConfig 供通知服务构建 EmailSender 的原始配置（未脱敏）。
+// NotifySMTPConfig is the raw configuration for the notification service to build an EmailSender (unmasked).
 type NotifySMTPConfig struct {
 	Enabled  bool
 	Host     string
@@ -104,11 +104,11 @@ type NotifySMTPConfig struct {
 	User     string
 	Password string
 	From     string
-	// Encryption 传输加密：""|none|ssl|starttls（空串 = 自动，见键注释）
+	// Encryption transport encryption: ""|none|ssl|starttls (empty = auto, see the key comment)
 	Encryption string
-	// AuthType 认证方式：plain|login（默认 plain）
+	// AuthType authentication mode: plain|login (default plain)
 	AuthType string
-	// InsecureSkipVerify 跳过 TLS 证书校验（自签证书场景，默认 false）
+	// InsecureSkipVerify skips TLS certificate verification (self-signed certificate scenarios, default false)
 	InsecureSkipVerify bool
 }
 
@@ -127,7 +127,7 @@ func (l *Layered) NotifySMTP() NotifySMTPConfig {
 	}
 }
 
-// NotifyChannelsResolved 是外部渠道的解析结果（未脱敏，内部使用）。
+// NotifyChannelsResolved is the resolved result for external channels (unmasked, internal use).
 type NotifyChannelsResolved struct {
 	DingtalkURL    string
 	DingtalkSecret string
@@ -155,18 +155,18 @@ func (l *Layered) NotifyChannels() NotifyChannelsResolved {
 	}
 }
 
-// FeatureDomainState 是单个功能域的开关诊断信息。
+// FeatureDomainState is the flag diagnostic info for a single feature domain.
 type FeatureDomainState struct {
-	// Enabled 是合成值（L2 ∧ L3）。
+	// Enabled is the composite value (L2 ∧ L3).
 	Enabled bool `json:"enabled"`
-	// TrimmedByConfig 表示部署配置（L2）物理裁剪了该域：路由未注册，
-	// L3 覆盖无法开启。
+	// TrimmedByConfig means the deployment config (L2) physically trimmed this
+	// domain: the route is not registered, so an L3 override cannot enable it.
 	TrimmedByConfig bool `json:"trimmedByConfig"`
-	// Overridden 表示存在 L3 数据库覆盖。
+	// Overridden means an L3 database override exists.
 	Overridden bool `json:"overridden"`
 }
 
-// FeatureSnapshot 是五域开关的管理视图（GET /api/v1/site/features）。
+// FeatureSnapshot is the admin view of the five-domain flags (GET /api/v1/site/features).
 type FeatureSnapshot struct {
 	Domains map[string]FeatureDomainState `json:"domains"`
 }
@@ -299,11 +299,12 @@ func (l *Layered) SiteSnapshot() SiteSnapshot {
 	return snap
 }
 
-// OutboundSnapshot 是出站安全与限制（sec.*，OPEN-ISSUES #56）与出站调用
-// 策略（net.*，OPEN-ISSUES #57）的读视图：清单为空串 = 不限；
-// ssrfProtection false = 不拦截；超时/重试 0 = 沿用调用方缺省。语义实现
-// 在 internal/security/secguard（CheckURL 静态校验 + 拨号 Control 钩子 +
-// DoWithRetry/Probe）。
+// OutboundSnapshot is the read view of outbound security and restrictions
+// (sec.*, OPEN-ISSUES #56) and outbound call policies (net.*, OPEN-ISSUES #57):
+// an empty list string means unrestricted; ssrfProtection false means no
+// blocking; timeout/retry 0 means use the caller's defaults. Semantics live in
+// internal/security/secguard (CheckURL static validation + dial Control hook +
+// DoWithRetry/Probe).
 type OutboundSnapshot struct {
 	AllowPorts       string            `json:"allowPorts"`
 	AllowIPs         string            `json:"allowIPs"`
@@ -344,8 +345,9 @@ func (l *Layered) OutboundSnapshot() OutboundSnapshot {
 	return snap
 }
 
-// PerformanceSettingsSnapshot 是性能参数（perf.*）的读视图：阈值/上限为
-// 0 表示「不启用该限制」，来源逐键标注（default/config/yaml/database）。
+// PerformanceSettingsSnapshot is the read view of performance settings
+// (perf.*): a threshold/limit of 0 means "that limit is disabled"; sources are
+// annotated per key (default/config/yaml/database).
 type PerformanceSettingsSnapshot struct {
 	MaxCpuPct      int               `json:"maxCpuPct"`
 	MaxMemoryPct   int               `json:"maxMemoryPct"`
@@ -373,10 +375,10 @@ func (l *Layered) PerformanceSettings() PerformanceSettingsSnapshot {
 	return snap
 }
 
-// LogsSettingsSnapshot 日志维护 L3 快照（OPEN-ISSUES #54）。
+// LogsSettingsSnapshot is the L3 snapshot of log maintenance (OPEN-ISSUES #54).
 type LogsSettingsSnapshot struct {
-	// RetentionDays log.retentionDays 覆盖值；0 = 跟随配置文件
-	// （executionLog.retentionDays / taskLog.retentionDays 各自生效，缺省 7）。
+	// RetentionDays is the log.retentionDays override; 0 = follow the config file
+	// (executionLog.retentionDays / taskLog.retentionDays apply separately, default 7).
 	RetentionDays int
 	Sources       map[string]string
 }

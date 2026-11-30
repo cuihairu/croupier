@@ -11,13 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// regenCountingService 是模板收口语义的观测 fake：契约物化全部 no-op，
-// 仅统计 RegenerateContractTemplates 调用次数。
+// regenCountingService is an observation fake for template convergence
+// semantics: contract materialization is all no-op; it only counts
+// RegenerateContractTemplates calls.
 type regenCountingService struct {
 	regenCalls int
 	regenErr   error
 	regenScope seenScope
-	// 提案重建观测（卡点 1：移出事务后仍按计划逐资源/逐函数触发）。
+	// Proposal rebuild observation (checkpoint 1: after moving out of the
+	// transaction, still triggered per resource/per function as planned).
 	resourceProposalCalls []string
 	functionProposalCalls []string
 	proposalErr           error
@@ -73,8 +75,10 @@ func regenTestSession(functions map[string]FunctionMeta) *AgentSession {
 	}
 }
 
-// T2 收口（注册边界）：带函数快照的注册在写入成功后单次触发模板重建；
-// 函数集未变的重注册（心跳/重连风暴）不重复触发。
+// T2 convergence (registration boundary): a registration carrying a function
+// snapshot triggers template regeneration exactly once after a successful
+// write; a re-registration with an unchanged function set (heartbeat/reconnect
+// storm) must not trigger it again.
 func TestUpsertAgentRegensTemplatesOncePerSnapshotChange(t *testing.T) {
 	store := NewStore()
 	counter := &regenCountingService{}
@@ -90,24 +94,24 @@ func TestUpsertAgentRegensTemplatesOncePerSnapshotChange(t *testing.T) {
 	assert.Equal(t, "demo-game", counter.regenScope.gameID)
 	assert.Equal(t, "development", counter.regenScope.env)
 
-	// 函数集与元数据完全一致的重注册：不重复触发。
+	// Re-registration with a fully identical function set and metadata: no repeat trigger.
 	require.NoError(t, store.UpsertAgent(regenTestSession(map[string]FunctionMeta{
 		"player.query": {Enabled: true, Version: "1", Resource: "player", Capability: "collection_query", Execution: "sync"},
 	})))
 	assert.Equal(t, 1, counter.regenCalls, "快照未变的重注册不应触发收口")
 
-	// 元数据变化（版本升级）：再次触发。
+	// Metadata change (version bump): triggers again.
 	require.NoError(t, store.UpsertAgent(regenTestSession(map[string]FunctionMeta{
 		"player.query": {Enabled: true, Version: "2", Resource: "player", Capability: "collection_query", Execution: "sync"},
 	})))
 	assert.Equal(t, 2, counter.regenCalls, "快照变化的重注册应再次触发收口")
 
-	// 函数移除：触发。
+	// Function removal: triggers.
 	require.NoError(t, store.UpsertAgent(regenTestSession(map[string]FunctionMeta{})))
 	assert.Equal(t, 3, counter.regenCalls, "函数移除应触发收口")
 }
 
-// 心跳兼容注册（Functions == nil，不带快照）：不触发收口。
+// Heartbeat-compat registration (Functions == nil, no snapshot): does not trigger convergence.
 func TestUpsertAgentSkipsRegenWithoutFunctionSnapshot(t *testing.T) {
 	store := NewStore()
 	counter := &regenCountingService{}
@@ -119,8 +123,10 @@ func TestUpsertAgentSkipsRegenWithoutFunctionSnapshot(t *testing.T) {
 	assert.Zero(t, counter.regenCalls, "无函数快照的注册不应触发模板收口")
 }
 
-// T2 容错：收口失败不阻断注册结果（已提交的会话照常可见，手动
-// regenerate 仍是兜底），且失败写入 registrationWarnings（UI 可见）。
+// T2 fault tolerance: a convergence failure must not block the registration
+// result (the committed session stays visible as usual; manual regenerate
+// remains the fallback), and the failure is recorded in registrationWarnings
+// (visible in the UI).
 func TestUpsertAgentSurvivesRegenFailure(t *testing.T) {
 	store := NewStore()
 	counter := &regenCountingService{regenErr: errors.New("regen boom")}
@@ -138,7 +144,7 @@ func TestUpsertAgentSurvivesRegenFailure(t *testing.T) {
 	assert.Equal(t, "agent-regen", warnings[0].AgentID)
 	assert.Equal(t, 1, warnings[0].Count)
 
-	// 快照变化的重注册再次失败：同一告警按 message 去重、Count 递增。
+	// A re-registration with a changed snapshot failing again: the same warning is deduplicated by message and its Count increments.
 	require.NoError(t, store.UpsertAgent(regenTestSession(map[string]FunctionMeta{
 		"player.query": {Enabled: true, Version: "2", Resource: "player", Capability: "collection_query", Execution: "sync"},
 	})))
@@ -148,9 +154,12 @@ func TestUpsertAgentSurvivesRegenFailure(t *testing.T) {
 	assert.Equal(t, 2, warnings[0].Count, "重复失败应递增 Count 而非新增条目")
 }
 
-// 卡点 1（提案移出注册事务）：提交后按计划逐资源/逐函数触发提案重建；
-// 同内容重注册与原事务内行为一致地全量幂等重算（提案无 diff 门控，
-// 心跳风暴成本由幂等 upsert 承接）；失败只告警不回滚。
+// Checkpoint 1 (proposals moved out of the registration transaction): after
+// commit, proposal rebuilds are triggered per resource/per function as
+// planned; a same-content re-registration re-runs the full idempotent
+// recomputation exactly as the original in-transaction behavior did (proposals
+// have no diff gating; heartbeat-storm cost is absorbed by idempotent upsert);
+// failures only warn and never roll back.
 func TestUpsertAgentRebuildsProposalsAfterCommit(t *testing.T) {
 	store := NewStore()
 	counter := &regenCountingService{}
@@ -172,13 +181,16 @@ func TestUpsertAgentRebuildsProposalsAfterCommit(t *testing.T) {
 	assert.Equal(t, []string{"mail"}, counter.resourceProposalCalls, "资源维度提案重建应在提交后触发")
 	assert.Equal(t, []string{"mail.send"}, counter.functionProposalCalls, "standalone 提案重建应在提交后触发")
 
-	// 同内容重注册（心跳风暴）：提案重建无 diff 门控——materializeAgent
-	// 全量收集，与原事务内行为一致地幂等重算（调用递增、结果幂等）。
+	// Same-content re-registration (heartbeat storm): proposal rebuilds have no
+	// diff gating — materializeAgent collects everything and recomputes
+	// idempotently as in the original in-transaction behavior (call count
+	// increases, result stays idempotent).
 	require.NoError(t, store.UpsertAgent(session("1")))
 	assert.Len(t, counter.resourceProposalCalls, 2)
 	assert.Len(t, counter.functionProposalCalls, 2)
 
-	// 提案重建失败：注册仍成功，失败降级为 proposal_rebuild_failed 告警。
+	// Proposal rebuild failure: registration still succeeds; the failure is
+	// downgraded to a proposal_rebuild_failed warning.
 	counter.proposalErr = errors.New("proposal db down")
 	require.NoError(t, store.UpsertAgent(session("2")))
 	require.NotNil(t, store.AgentsUnsafe()["agent-proposal"])
@@ -187,9 +199,11 @@ func TestUpsertAgentRebuildsProposalsAfterCommit(t *testing.T) {
 	assert.Contains(t, warnings[0].Message+warnings[1].Message, "resource mail")
 	assert.Contains(t, warnings[0].Message+warnings[1].Message, "function mail.send")
 
-	// Removed：函数下线后 RemoveFunctionContract 返回的 resourceKey 进入
-	// 计划，资源维度提案重建（清理路径）在提交后仍被触发；standalone
-	// 函数已随事务内契约级联清理，不再进入计划。
+	// Removed: after a function goes offline, the resourceKey returned by
+	// RemoveFunctionContract enters the plan, and resource-dimension proposal
+	// rebuilds (the cleanup path) are still triggered after commit; standalone
+	// functions were already cascade-cleaned with their contracts inside the
+	// transaction, so they no longer enter the plan.
 	counter.proposalErr = nil
 	require.NoError(t, store.UpsertAgent(&AgentSession{
 		AgentID: "agent-proposal", GameID: "demo-game", Env: "development",

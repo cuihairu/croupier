@@ -1,9 +1,12 @@
 package gameops
 
-// GAME-009 批准协议 D5 取消确认边界：平台绝不自行把凭据标 canceled，
-// 必须调用契约 x-durable-idempotency.cancel 声明的游戏侧确认函数，由游戏
-// 返回权威信封（canceled / cancel_failed）才可迁移状态。cancel_failed
-// 保留原 result（不抹除已发放结果）；撤销/补偿永远是新审批 + 新 operationId。
+// GAME-009 approval protocol D5 cancellation-confirmation boundary: the platform
+// never marks a credential canceled on its own; it must call the game-side
+// confirmation function declared by the contract's x-durable-idempotency.cancel,
+// and the state may only transition after the game returns the authoritative
+// envelope (canceled / cancel_failed). cancel_failed keeps the original result
+// (the already-granted result is not erased); undo/compensation is always a new
+// approval + a new operationId.
 
 import (
 	"context"
@@ -15,28 +18,37 @@ import (
 	"github.com/cuihairu/croupier/internal/model"
 )
 
-// CancelInvoker 是取消确认函数的调用面（平台内部派发的最小接口，便于
-// 单测替换；生产由 functioninvoke 包注入 dispatcher 调用）。
+// CancelInvoker is the invocation surface for the cancel confirmation function
+// (a minimal interface dispatched internally by the platform, easy to swap in
+// unit tests; in production the functioninvoke package injects a dispatcher
+// call).
 type CancelInvoker interface {
 	InvokeCancel(ctx context.Context, functionID string, payload []byte, gameID, env, actor string) (json.RawMessage, error)
 }
 
-// ErrCancelNotSupported 表示凭据未声明 cancelHint：平台没有游戏侧确认能力，
-// 不得报告 canceled。ErrCancelNotApplicable 表示凭据已带权威终态（succeeded/
-// failed/canceled/cancel_failed）：契约状态机规定终态只能被游戏查询结果修正，
-// 撤销既有结果走补偿/撤销（新审批 + 新 operationId），不再进入取消确认流。
+// ErrCancelNotSupported means the credential declares no cancelHint: the platform
+// has no game-side confirmation capability and must not report canceled.
+// ErrCancelNotApplicable means the credential already carries an authoritative
+// terminal outcome (succeeded/failed/canceled/cancel_failed): the contract state
+// machine says a terminal outcome can only be corrected by the game's query
+// result, and undoing an existing result goes through compensation/undo (new
+// approval + new operationId), never back into the cancel-confirmation flow.
 var (
 	ErrCancelNotSupported       = errors.New("credential has no cancel confirmation function (x-durable-idempotency.cancel)")
 	ErrCancelNotApplicable      = errors.New("credential already has a terminal outcome; undo/compensation requires a new operationId")
 	ErrCancelChannelUnavailable = errors.New("cancel confirmation channel unavailable")
 )
 
-// ConfirmCancellation 调游戏侧 cancelHint 函数并迁移凭据：
-//   - 信封 canceled → 凭据 canceled（D5 唯一允许报 canceled 的路径）；
-//   - 信封 cancel_failed → 凭据 cancel_failed，原 result 保留；
-//   - 其他 outcome / 非法信封 / 派发失败 → 凭据维持原状态并返回错误，
-//     绝不发明取消成功，也不把「派发失败」谎报 cancel_failed（原始结果
-//     仍在凭据里，调用方可以再次确认）。
+// ConfirmCancellation calls the game-side cancelHint function and transitions
+// the credential:
+//   - envelope canceled → credential canceled (the only D5 path allowed to
+//     report canceled);
+//   - envelope cancel_failed → credential cancel_failed, original result kept;
+//   - any other outcome / invalid envelope / dispatch failure → the credential
+//     keeps its previous state and an error is returned; never invent a
+//     successful cancel, and never misreport "dispatch failed" as cancel_failed
+//     (the original result is still on the credential, so the caller can
+//     confirm again).
 func ConfirmCancellation(ctx context.Context, store *CredentialStore, invoker CancelInvoker, gameID, env, operationID, actor string) (*CredentialReconcile, error) {
 	if store == nil || invoker == nil {
 		return nil, ErrCancelChannelUnavailable
@@ -50,7 +62,8 @@ func ConfirmCancellation(ctx context.Context, store *CredentialStore, invoker Ca
 	}
 	switch cred.Outcome {
 	case model.BizOpOutcomeSucceeded, model.BizOpOutcomeFailed, model.BizOpOutcomeCanceled, model.BizOpOutcomeCancelFailed:
-		// 终态不可改写（契约 §5）：不派发取消确认，提示走补偿/撤销。
+		// Terminal outcomes are immutable (contract §5): do not dispatch the
+		// cancel confirmation; point the caller to compensation/undo.
 		return nil, ErrCancelNotApplicable
 	}
 	payload, err := json.Marshal(map[string]string{
@@ -83,7 +96,8 @@ func ConfirmCancellation(ctx context.Context, store *CredentialStore, invoker Ca
 	}, nil
 }
 
-// CredentialReconcile 是取消确认/查询凭据的对外视图（API DTO 同构源）。
+// CredentialReconcile is the external view for cancel confirmation / credential
+// queries (same shape as the API DTO).
 type CredentialReconcile struct {
 	OperationID string          `json:"operationId"`
 	Outcome     string          `json:"outcome"`
@@ -91,7 +105,8 @@ type CredentialReconcile struct {
 	Result      json.RawMessage `json:"result,omitempty"`
 }
 
-// QueryCredential 供 API 查询凭据收敛结果（D4 客户端凭 operationId 查）。
+// QueryCredential lets the API query the credential's reconciled outcome (D4
+// clients query by operationId).
 func QueryCredential(ctx context.Context, store *CredentialStore, gameID, env, operationID string) (*CredentialReconcile, error) {
 	cred, err := store.Get(ctx, gameID, env, operationID)
 	if err != nil {

@@ -10,12 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fakePGWireServer 起一个进程内最小化 PostgreSQL wire 协议服务端（仅
-// 127.0.0.1 回环，无外部进程依赖）：完成 startup 握手（AuthenticationOk +
-// ReadyForQuery），对简单协议查询（'Q'，gorm 自动 ping 的 "-- ping" 即此
-// 路径）回 CommandComplete/ReadyForQuery。真实 SQL（扩展协议 Parse/Bind）
-// 直接断开连接——NewPGStore 的 openDB 只需握手+ping 成功即可走到
-// NewSQLStore 分支，AutoMigrate 随后失败是预期（桩不会说 SQL）。
+// fakePGWireServer starts a minimal in-process PostgreSQL wire protocol
+// server (127.0.0.1 loopback only, no external process dependency): it
+// completes the startup handshake (AuthenticationOk + ReadyForQuery) and
+// answers simple-protocol queries ('Q' — gorm's automatic ping "-- ping"
+// takes this path) with CommandComplete/ReadyForQuery. Real SQL (extended
+// protocol Parse/Bind) simply disconnects — NewPGStore's openDB only needs
+// handshake+ping to succeed to reach the NewSQLStore branch; AutoMigrate
+// failing afterwards is expected (the stub speaks no SQL).
 func fakePGWireServer(t *testing.T) string {
 	t.Helper()
 
@@ -42,13 +44,15 @@ func serveFakePGConn(conn net.Conn) {
 
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 
-	// 首帧无类型前缀：int32 长度 + 载荷。可能是 SSLRequest 或 StartupMessage。
+	// First frame has no type prefix: int32 length + payload. Could be
+	// SSLRequest or StartupMessage.
 	startup, err := readPGUntypedFrame(conn)
 	if err != nil {
 		return
 	}
 	if len(startup) >= 4 && binary.BigEndian.Uint32(startup[:4]) == 80877103 {
-		// SSLRequest → 拒绝升级（'N'），继续读真正的 StartupMessage。
+		// SSLRequest → refuse the upgrade ('N'), keep reading the real
+		// StartupMessage.
 		if _, err := conn.Write([]byte{'N'}); err != nil {
 			return
 		}
@@ -58,18 +62,19 @@ func serveFakePGConn(conn net.Conn) {
 		}
 	}
 
-	// AuthenticationOk。
+	// AuthenticationOk.
 	writePGMessage(conn, 'R', func(b []byte) []byte {
 		return append(b, 0, 0, 0, 0)
 	})
-	// ParameterStatus（pgx 容忍缺失，补齐更接近真实服务端）。
+	// ParameterStatus (pgx tolerates its absence; filling it in is closer to
+	// a real server).
 	writePGParameterStatus(conn, "server_version", "16.2")
 	writePGParameterStatus(conn, "client_encoding", "UTF8")
-	// BackendKeyData。
+	// BackendKeyData.
 	writePGMessage(conn, 'K', func(b []byte) []byte {
 		return append(b, 0, 0, 0, 1, 0, 0, 0, 1)
 	})
-	// ReadyForQuery(idle)。
+	// ReadyForQuery(idle).
 	writePGMessage(conn, 'Z', func(b []byte) []byte {
 		return append(b, 'I')
 	})
@@ -80,21 +85,25 @@ func serveFakePGConn(conn net.Conn) {
 			return
 		}
 		switch msgType {
-		case 'Q': // 简单协议查询（含 gorm ping 的 "-- ping"）。
-			// CommandComplete：tag 为空串，wire 体必须含结尾 NUL（解码端
-			// 校验 IndexByte(src,0) == len(src)-1，缺 NUL 会判 bad connection）。
+		case 'Q': // simple-protocol query (includes gorm ping's "-- ping").
+			// CommandComplete: the tag is an empty string; the wire body must
+			// contain the trailing NUL (the decoder checks
+			// IndexByte(src,0) == len(src)-1; a missing NUL is judged a bad
+			// connection).
 			writePGMessage(conn, 'C', func(b []byte) []byte { return append(b, 0) })
 			writePGMessage(conn, 'Z', func(b []byte) []byte { return append(b, 'I') })
-		case 'X': // Terminate。
+		case 'X': // Terminate.
 			return
 		default:
-			// 扩展协议（Parse/Bind/...）说明调用方要跑真 SQL——断开让上层快速失败。
+			// Extended protocol (Parse/Bind/...) means the caller wants to run
+			// real SQL — disconnect so the caller fails fast.
 			return
 		}
 	}
 }
 
-// readPGUntypedFrame 读取 StartupMessage/SSLRequest 这类无类型字节帧。
+// readPGUntypedFrame reads typeless byte frames such as
+// StartupMessage/SSLRequest.
 func readPGUntypedFrame(conn net.Conn) ([]byte, error) {
 	var lenBuf [4]byte
 	if _, err := readFull(conn, lenBuf[:]); err != nil {
@@ -111,7 +120,8 @@ func readPGUntypedFrame(conn net.Conn) ([]byte, error) {
 	return body, nil
 }
 
-// readPGTypedFrame 读取常规前端消息（1 字节类型 + int32 长度 + 载荷）。
+// readPGTypedFrame reads regular frontend messages (1-byte type + int32
+// length + payload).
 func readPGTypedFrame(conn net.Conn) (byte, []byte, error) {
 	var head [5]byte
 	if _, err := readFull(conn, head[:]); err != nil {
@@ -148,7 +158,8 @@ func (fakePGError) Error() string { return "fake pg protocol error" }
 
 var errFakePGProtocol = fakePGError{}
 
-// writePGMessage 写后端消息：类型字节 + int32 长度（含自身）+ 载荷。
+// writePGMessage writes a backend message: type byte + int32 length
+// (including itself) + payload.
 func writePGMessage(conn net.Conn, msgType byte, build func([]byte) []byte) {
 	body := build(nil)
 	payload := make([]byte, 0, 5+len(body))
@@ -169,9 +180,10 @@ func writePGParameterStatus(conn net.Conn, key, value string) {
 	})
 }
 
-// TestNewPGStore_ReachesStoreConstruction：DSN 握手 + gorm 自动 ping 成功
-// 后走到 NewSQLStore 构造分支并返回 Store（真实 PostgreSQL 的迁移不在
-// 桩上验证——桩只回应握手与简单协议 ping）。
+// TestNewPGStore_ReachesStoreConstruction: after the DSN handshake + gorm
+// automatic ping succeed, the NewSQLStore construction branch is reached and
+// a Store is returned (real PostgreSQL migrations are not verified against
+// the stub — the stub only answers the handshake and simple-protocol ping).
 func TestNewPGStore_ReachesStoreConstruction(t *testing.T) {
 	dsn := fakePGWireServer(t)
 

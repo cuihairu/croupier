@@ -1,9 +1,10 @@
 package registry
 
-// #11 元数据 EAV 非导出守卫/错误路径补测（覆盖率巡检）。同包测试但不
-// import internal/model（registry 包 import 边界：model 反向依赖本包，
-// 同包 _test.go import model 同样环）。清理路径同款先例见
-// store_metadata_cleanup_test.go。
+// #11 extra coverage for metadata EAV unexported guards/error paths
+// (coverage sweep). Same-package tests but without importing internal/model
+// (registry package import boundary: model depends back on this package, and a
+// same-package _test.go importing model is also a cycle). Precedent for the
+// same cleanup path: store_metadata_cleanup_test.go.
 
 import (
 	"testing"
@@ -13,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// 只建 agent_sessions、不建 provider_metadata 的降级库。
+// Degraded DB: agent_sessions only, provider_metadata not created.
 func newEdgePartialDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta-edge.db"), &gorm.Config{})
@@ -22,8 +23,8 @@ func newEdgePartialDB(t *testing.T) *gorm.DB {
 	return db
 }
 
-// 完整库：agent_sessions + provider_metadata（同包匿名行类型建表，
-// 不经 internal/model——import 边界）。
+// Full DB: agent_sessions + provider_metadata (tables created via same-package
+// anonymous row types, not through internal/model — import boundary).
 func newMetadataTestDBInternal(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(t.TempDir()+"/meta-internal.db"), &gorm.Config{})
@@ -32,28 +33,29 @@ func newMetadataTestDBInternal(t *testing.T) *gorm.DB {
 	return db
 }
 
-// invalidateMetaOptions 在零值 Store（map 未初始化）上必须安全返回。
+// invalidateMetaOptions must return safely on a zero-value Store (map not initialized).
 func TestInvalidateMetaOptionsNilMapGuard(t *testing.T) {
 	s := &Store{}
-	s.invalidateMetaOptions("game-a", "dev") // 不 panic 即通过
+	s.invalidateMetaOptions("game-a", "dev") // passing = no panic
 }
 
-// deleteProviderMetadataForServices 的三级守卫：nil 接收者 / nil 会话 /
-// 无 providers——均应直接返回。
+// The three guard tiers of deleteProviderMetadataForServices: nil receiver /
+// nil session / no providers — all should return directly.
 func TestDeleteProviderMetadataForServicesGuards(t *testing.T) {
 	var nilStore *Store
-	nilStore.deleteProviderMetadataForServices(nil) // nil 接收者
+	nilStore.deleteProviderMetadataForServices(nil) // nil receiver
 
 	s := &Store{}
-	s.deleteProviderMetadataForServices(nil) // nil 会话
+	s.deleteProviderMetadataForServices(nil) // nil session
 
-	s.deleteProviderMetadataForServices(&AgentSession{ // 有会话无 providers
+	s.deleteProviderMetadataForServices(&AgentSession{ // session without providers
 		AgentID: "agent-1", GameID: "game-a", Env: "dev",
 	})
 }
 
-// 会话过期清理在 provider_metadata 表缺失时：删除失败只告警，随后仍失效
-// 选项缓存，不 panic、不影响清理主流程。
+// Session expiry cleanup with the provider_metadata table missing: the delete
+// failure only warns and the options cache is still invalidated afterwards —
+// no panic, no impact on the main cleanup flow.
 func TestDeleteProviderMetadataForServicesMissingTableWarnsNotPanics(t *testing.T) {
 	store := NewStoreWithDB(newEdgePartialDB(t))
 	store.deleteProviderMetadataForServices(&AgentSession{
@@ -66,9 +68,10 @@ func TestDeleteProviderMetadataForServicesMissingTableWarnsNotPanics(t *testing.
 	})
 }
 
-// 跨 scope 重注册（agent 换 game）：same-scope 的旧行清理被跳过（false
-// 分支），新 scope 正常投影——跨 scope 移动不在旧 scope 清行属现行为
-// （会话过期清理按当前 scope 删）。
+// Cross-scope re-registration (agent moves to another game): the same-scope
+// old-row cleanup is skipped (false branch) while the new scope projects
+// normally — not clearing old-scope rows on a cross-scope move is the current
+// behavior (session expiry cleanup deletes by the current scope).
 func TestRefreshProviderMetadataCrossScopeReRegisters(t *testing.T) {
 	db := newMetadataTestDBInternal(t)
 	store := NewStoreWithDB(db)
@@ -82,7 +85,8 @@ func TestRefreshProviderMetadataCrossScopeReRegisters(t *testing.T) {
 		},
 	}))
 
-	// 同 agent 改注册到 game-b：值也变化保证 delta 为真（触发刷新）。
+	// Same agent re-registers under game-b: the value changes too, guaranteeing a
+	// real delta (triggers the refresh).
 	require.NoError(t, store.UpsertAgent(&AgentSession{
 		AgentID: "agent-1",
 		GameID:  "game-b",
@@ -104,7 +108,7 @@ func TestRefreshProviderMetadataCrossScopeReRegisters(t *testing.T) {
 	require.True(t, found, "new-scope projection missing, got %v", newScope)
 }
 
-// 空/空白元数据键不投影（rows 为空时跳过 Create）。
+// Empty/blank metadata keys are not projected (Create skipped when rows are empty).
 func TestRefreshProviderMetadataSkipsBlankKeys(t *testing.T) {
 	db := newMetadataTestDBInternal(t)
 	store := NewStoreWithDB(db)
@@ -126,8 +130,10 @@ func TestRefreshProviderMetadataSkipsBlankKeys(t *testing.T) {
 	}
 }
 
-// 同 scope 重注册且表中途被删（模拟存量库被外部动过）：消失 service 的
-// 旧行删除与本次投影 upsert 双双失败均只告警，注册主链不受影响。
+// Same-scope re-registration with the table dropped midway (simulating a
+// legacy DB touched externally): both the old-row deletion for the vanished
+// service and this projection upsert fail with only warnings; the main
+// registration path is unaffected.
 func TestRefreshProviderMetadataTableDroppedMidwayWarnsNotPanics(t *testing.T) {
 	db := newMetadataTestDBInternal(t)
 	store := NewStoreWithDB(db)
@@ -142,7 +148,8 @@ func TestRefreshProviderMetadataTableDroppedMidwayWarnsNotPanics(t *testing.T) {
 		},
 	}))
 
-	// 中途删表后重注册（svc-2 消失 → 旧行清理分支；表缺失 → 删/upsert 均失败）。
+	// Re-register after dropping the table midway (svc-2 gone → old-row cleanup
+	// branch; table missing → both delete/upsert fail).
 	require.NoError(t, db.Migrator().DropTable("provider_metadata"))
 	require.NoError(t, store.UpsertAgent(&AgentSession{
 		AgentID: "agent-1",

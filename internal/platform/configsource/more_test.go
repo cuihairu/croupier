@@ -18,7 +18,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// ---- db.go：sqlmock 预置 s.db（绕过真实 MySQL），语义与生产一致 ----
+// ---- db.go: sqlmock presets s.db (bypassing a real MySQL), semantics match production ----
 
 func newMockDBSource(t *testing.T) (*dbSource, sqlmock.Sqlmock) {
 	t.Helper()
@@ -47,7 +47,7 @@ func TestDBSourceNewValidation(t *testing.T) {
 	dbSrc := src.(*dbSource)
 	assert.Equal(t, "db", dbSrc.Type())
 	assert.True(t, dbSrc.tableAllowed("users")) // TrimSpace
-	assert.False(t, dbSrc.tableAllowed("hero")) // 白名单外
+	assert.False(t, dbSrc.tableAllowed("hero")) // outside the allowlist
 	assert.True(t, dbSrc.tableAllowed("activity"))
 }
 
@@ -70,7 +70,7 @@ func TestDBSourceConnCachedAndError(t *testing.T) {
 	require.NoError(t, err)
 
 	s := &dbSource{db: gdb}
-	got, err := s.conn() // 缓存命中分支
+	got, err := s.conn() // cache-hit branch
 	require.NoError(t, err)
 	assert.Same(t, gdb, got)
 
@@ -93,7 +93,7 @@ func TestDBSourceList(t *testing.T) {
 
 	sub, err := s.List(ctx, "sub")
 	require.NoError(t, err)
-	assert.Nil(t, sub) // 表平铺在根，无子目录
+	assert.Nil(t, sub) // tables are flat at the root, no subdirectories
 
 	_, err = s.List(ctx, "a/../b")
 	assert.Error(t, err)
@@ -119,7 +119,7 @@ func TestDBSourceResolveAndRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "id,name,extra\n1,Alice,b1\n2,,z\n", string(out))
 
-	// 表名不存在（resolveTable 再查一次 SHOW TABLES）
+	// table name does not exist (resolveTable queries SHOW TABLES again)
 	mock.ExpectQuery(regexp.QuoteMeta("SHOW TABLES")).
 		WillReturnRows(sqlmock.NewRows([]string{"Tables_in_db"}).AddRow("other"))
 	_, err = s.Read(ctx, "missing.csv")
@@ -140,7 +140,7 @@ func TestDBSourceResolveAndRead(t *testing.T) {
 	assert.ErrorContains(t, err, "read table")
 }
 
-// ---- nacos.go 补充：登录/鉴权/Read/Write 错误分支 ----
+// ---- nacos.go additions: login/auth/Read/Write error branches ----
 
 func newNacosFake(t *testing.T, handler http.HandlerFunc) *nacosSource {
 	t.Helper()
@@ -165,13 +165,13 @@ func TestNacosSourceAccessTokenFlow(t *testing.T) {
 
 	tok, err := s.accessToken(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, "", tok) // 无凭据
+	assert.Equal(t, "", tok) // no credentials
 
 	s.username, s.password = "u", "p"
 	tok, err = s.accessToken(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "tok-1", tok)
-	tok, err = s.accessToken(context.Background()) // 缓存命中
+	tok, err = s.accessToken(context.Background()) // cache hit
 	require.NoError(t, err)
 	assert.Equal(t, "tok-1", tok)
 	assert.Equal(t, 1, logins)
@@ -367,7 +367,7 @@ func TestNacosSourceWriteErrorsAndSuccess(t *testing.T) {
 	assert.ErrorContains(t, s.Write(ctx, "a/../x", []byte("x"), ""), "path")
 }
 
-// ---- git.go 补充：worktree 缓存/错误缓存、subPath、joinSub ----
+// ---- git.go additions: worktree cache/error caching, subPath, joinSub ----
 
 func TestGitSourceWorktreeErrorCached(t *testing.T) {
 	_, err := New(testBinding("git", `{}`))
@@ -380,7 +380,7 @@ func TestGitSourceWorktreeErrorCached(t *testing.T) {
 	_, err = src.List(context.Background(), "")
 	assert.ErrorContains(t, err, "scheme")
 
-	// 第二次调用走缓存错误分支（短 TTL）
+	// second call takes the cached-error branch (short TTL)
 	_, err = src.(*gitSource).worktree(context.Background())
 	assert.Error(t, err)
 }
@@ -393,11 +393,11 @@ func TestGitSourceWorktreeCacheHit(t *testing.T) {
 
 	wt1, err := gs.worktree(context.Background())
 	require.NoError(t, err)
-	wt2, err := gs.worktree(context.Background()) // TTL 内命中缓存
+	wt2, err := gs.worktree(context.Background()) // cache hit within TTL
 	require.NoError(t, err)
 	assert.True(t, wt1 == wt2, "cache hit must return the same fs")
 
-	// subPath 前缀：List("") 列出 subPath 下的文件
+	// subPath prefix: List("") lists files under subPath
 	subSrc, err := New(testBinding("git",
 		fmt.Sprintf(`{"repoUrl":"file://%s","subPath":"gameplay"}`, dir)))
 	require.NoError(t, err)
@@ -405,7 +405,7 @@ func TestGitSourceWorktreeCacheHit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, sub, 2) // item.json / hero.json // item.json / hero.json
 
-	// Read 打不开的路径
+	// a path Read cannot open
 	_, err = src.Read(context.Background(), "nope.json")
 	assert.ErrorContains(t, err, "open")
 }
@@ -426,14 +426,14 @@ func TestCroupierSourceSetModelAndType(t *testing.T) {
 	assert.Equal(t, "croupier", src.Type())
 }
 
-// ---- croupier.go 错误分支 ----
+// ---- croupier.go error branches ----
 
 func TestCroupierSourceErrorPaths(t *testing.T) {
 	m := newCroupierFixture(t)
 	SetCroupierVersionModel(m)
 	t.Cleanup(func() { SetCroupierVersionModel(nil) })
 
-	// 未初始化的版本模型 → 拒绝创建
+	// uninitialized version model → reject creation
 	prev := croupierVersionModel
 	croupierVersionModel = nil
 	_, err := New(testBinding("croupier", `{}`))
@@ -441,13 +441,13 @@ func TestCroupierSourceErrorPaths(t *testing.T) {
 	croupierVersionModel = prev
 	_ = prev
 
-	// namespace 白名单
+	// namespace allowlist
 	src, err := New(testBinding("croupier", `{"namespaces":["gameplay"]}`))
 	require.NoError(t, err)
 	cs := src.(*croupierSource)
 	ctx := context.Background()
 
-	// 禁止的 namespace：List / splitKey → 错误
+	// forbidden namespace: List / splitKey → error
 	_, err = cs.List(ctx, "runtime")
 	assert.ErrorContains(t, err, "not allowed")
 	_, _, err = src.(*croupierSource).splitKey("runtime/k.yaml")
@@ -455,11 +455,11 @@ func TestCroupierSourceErrorPaths(t *testing.T) {
 	_, err = src.Read(ctx, "runtime/k.yaml")
 	assert.Error(t, err)
 
-	// 非法路径
+	// invalid path
 	_, err = src.List(ctx, "a/../b")
 	assert.Error(t, err)
 
-	// 根目录空 ns 过滤 + ListLatest 正常
+	// root listing applies the empty-ns filter + ListLatest works
 	if _, err := m.CreateWithMeta(ctx, model.ConfigVersionPayload{
 		Key: "item", Content: "{}", Format: "json", GameID: "demo", Env: "prod", Namespace: "gameplay",
 	}, "t"); err != nil {
@@ -480,7 +480,7 @@ func TestSourceFactoryBranches(t *testing.T) {
 	_, err = New(testBinding("unknown-type", `{}`))
 	assert.ErrorContains(t, err, "unsupported")
 
-	// 未初始化的 croupier 模型 → newCroupierSource 错误
+	// uninitialized croupier model → newCroupierSource error
 	prev := croupierVersionModel
 	croupierVersionModel = nil
 	_, err = New(testBinding("croupier", `{}`))
@@ -490,10 +490,10 @@ func TestSourceFactoryBranches(t *testing.T) {
 
 func TestConfigIntVariants(t *testing.T) {
 	assert.Equal(t, 0, configInt(map[string]interface{}{}, "db", 0))
-	assert.Equal(t, 3, configInt(map[string]interface{}{"db": "3"}, "db", 1)) // string 可解析
+	assert.Equal(t, 3, configInt(map[string]interface{}{"db": "3"}, "db", 1)) // string parses
 	assert.Equal(t, 5, configInt(map[string]interface{}{"db": 5.0}, "db", 0))
 	assert.Equal(t, 7, configInt(map[string]interface{}{"db": 7}, "db", 0))
-	assert.Equal(t, -1, configInt(map[string]interface{}{"db": -1}, "db", 7)) // 负数原样返回
+	assert.Equal(t, -1, configInt(map[string]interface{}{"db": -1}, "db", 7)) // negatives returned as-is
 }
 
 func TestMaskDSNBranch(t *testing.T) {
@@ -501,8 +501,9 @@ func TestMaskDSNBranch(t *testing.T) {
 	assert.Contains(t, MaskSecrets(`{"dsn":"tcp://user:secret@x/db"}`), "******")
 }
 
-// openGormConn 接缝注入成功返回，驱动 conn 的握手成功路径（真实 MySQL
-// 协议握手需服务器，单测环境不可得；失败路径由坏 DSN 用例覆盖）。
+// Seam-inject openGormConn to return success, driving conn's handshake
+// success path (a real MySQL protocol handshake needs a server, unavailable
+// in unit tests; the failure path is covered by the bad-DSN case).
 func TestDBSourceConnOpenSuccessViaSeam(t *testing.T) {
 	orig := openGormConn
 	openGormConn = func(dialector gorm.Dialector, opts ...gorm.Option) (*gorm.DB, error) {
@@ -516,7 +517,7 @@ func TestDBSourceConnOpenSuccessViaSeam(t *testing.T) {
 	require.NotNil(t, db)
 	assert.False(t, s.openAt.IsZero(), "openAt must be recorded")
 
-	// 二次调用命中缓存，返回同一实例。
+	// A second call hits the cache and returns the same instance.
 	again, err := s.conn()
 	require.NoError(t, err)
 	assert.Same(t, db, again)

@@ -4,31 +4,42 @@ import (
 	"context"
 )
 
-// HTTPProvider 通用 HTTP 状态源（批 S4 注册的第二实现）：GET 一个返回状态
-// JSON 的 URL——baseUrl 即端点（statusPath 可选子路径），响应按 Fields 映射
-// 为统一契约（缺省=契约键名直读），目标是任意能返回状态 JSON 的简单服务
-// 都能接。映射引擎与 atlas 共用 restSource，传输/解析失败同口径：错误=状态
-// 未知，gate fail-open 照报标注，绝不静默。
+// HTTPProvider is the generic HTTP status source (the second implementation
+// registered in batch S4): GET a URL that returns status JSON — baseUrl is
+// the endpoint (statusPath is an optional sub-path), and the response is
+// mapped to the unified contract via Fields (default = read the contract key
+// names directly); the goal is that any simple service able to return status
+// JSON can be integrated. The mapping engine is shared with atlas via
+// restSource; transport/parse failures follow the same rule: error = status
+// unknown, the gate reports fail-open with annotation, never silently.
 type HTTPProvider struct {
 	rest *restSource
 }
 
-// httpDefaultInMaintenanceStatus http 源 inMaintenance 字符串枚举缺省口径：
-// 简易源最常见的非 bool 形态是字面 "true"/"false" 串；bool 形态无视该配置
-// 直取（引擎通用口径）。枚举型服务请显式配置 inMaintenanceStatus。
+// httpDefaultInMaintenanceStatus is the default form for the http source's
+// inMaintenance string enum: the most common non-bool shape of simple sources
+// is a literal "true"/"false" string; the bool shape ignores this config and
+// reads directly (the engine's generic rule). Enum-style services should
+// configure inMaintenanceStatus explicitly.
 const httpDefaultInMaintenanceStatus = "true"
 
-// NewHTTPProvider 创建通用 HTTP 状态源。与 atlas 缺省选项的差异：
-//   - StatusPath 缺省空：baseUrl 即端点，query 参数定位（atlas 缺省
-//     /v1/discovery/servers/{id} 路径参数）；
-//   - Fields 缺省空：契约键名直读（healthy / inMaintenance / windowStart /
-//     windowEnd / windowNote；atlas 缺省 agentId→id / inMaintenance→status）；
-//   - InMaintenanceStatus 缺省 "true"（见上）；
-//   - 单对象响应不含匹配键字段时整体接受（URL 即标识——单服务器状态端点
-//     无需回显自身 id；携带但值不符才算无映射）。
+// NewHTTPProvider creates the generic HTTP status source. Differences from
+// the atlas defaults:
+//   - StatusPath defaults to empty: baseUrl is the endpoint, query-parameter
+//     matching (atlas defaults to /v1/discovery/servers/{id} path parameters);
+//   - Fields defaults to empty: contract key names read directly (healthy /
+//     inMaintenance / windowStart / windowEnd / windowNote; atlas defaults to
+//     agentId→id / inMaintenance→status);
+//   - InMaintenanceStatus defaults to "true" (see above);
+//   - a single-object response without the match-key field is accepted
+//     wholesale (the URL is the identity — a single-server status endpoint
+//     need not echo its own id; only a present-but-mismatched value counts as
+//     unmapped).
 //
-// baseURL 为空=未配置（查询恒 ErrProviderUnavailable，gate 按 fail-open
-// 照报标注；svc 装配层对非 noop 源缺 baseUrl 时直接旁路不挂 gate）。
+// Empty baseURL = unconfigured (queries always return
+// ErrProviderUnavailable, the gate reports fail-open as usual; the svc
+// assembly layer bypasses the gate entirely when a non-noop source lacks a
+// baseUrl).
 func NewHTTPProvider(opts Options) *HTTPProvider {
 	a := opts.Atlas
 	a.MatchKey = atOr(a.MatchKey, DefaultAtlasOptions().MatchKey)
@@ -38,16 +49,18 @@ func NewHTTPProvider(opts Options) *HTTPProvider {
 	return &HTTPProvider{rest: rs}
 }
 
-// Name 注册表键。
+// Name returns the registry key.
 func (p *HTTPProvider) Name() string { return ProviderHTTP }
 
-// GetServerStatus 查询状态（引擎共享口径：错误=状态未知，gate fail-open）。
+// GetServerStatus queries the status (shared engine rule: error = status
+// unknown, gate fail-open).
 func (p *HTTPProvider) GetServerStatus(ctx context.Context, ref ServerRef) (ServerStatus, error) {
 	return p.rest.getServerStatus(ctx, ref)
 }
 
-// ListServers 拉状态源已知服务器清单（数组或 {servers|items} 包裹均可；
-// 单服务器状态对象无清单语义，解出空清单不报错）。
+// ListServers fetches the list of servers known to the status source (an
+// array or a {servers|items} wrapper both work; a single-server status object
+// carries no list semantics and decodes to an empty list without error).
 func (p *HTTPProvider) ListServers(ctx context.Context) ([]ServerSummary, error) {
 	return p.rest.listServers(ctx)
 }

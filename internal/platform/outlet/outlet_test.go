@@ -45,7 +45,7 @@ func TestManagerRegisterAndNames(t *testing.T) {
 		return DeliveryOutcome{Delivered: true, Channel: "webhook"}, nil
 	}}
 	m.Register(a)
-	m.Register(nil) // nil 忽略
+	m.Register(nil) // nil is ignored
 	m.Register(b)
 
 	if got := m.Names(); len(got) != 2 || got[0] != "herald" || got[1] != "webhook" {
@@ -53,10 +53,11 @@ func TestManagerRegisterAndNames(t *testing.T) {
 	}
 }
 
-// 链式降级：首出口成功即停，后续出口不再尝试（§5.1 主出口成功=链终止）。
+// Chain fallback: stop on first successful outlet; later outlets are not tried
+// (§5.1 primary success = chain terminates).
 func TestManagerChainStopsOnFirstSuccess(t *testing.T) {
 	m := NewManager()
-	m.sleep = func(time.Duration) {} // 测试不真睡
+	m.sleep = func(time.Duration) {} // do not actually sleep in tests
 	a := &stubOutlet{name: "herald", fn: func(context.Context, AlertEvent) (DeliveryOutcome, error) {
 		return DeliveryOutcome{Delivered: true, Channel: "herald"}, nil
 	}}
@@ -83,10 +84,11 @@ func TestManagerChainStopsOnFirstSuccess(t *testing.T) {
 	}
 }
 
-// 链式降级：首出口 Retryable 失败滑下一个（§5.1 主出口失败滑下一个）。
+// Chain fallback: a Retryable failure in the first outlet slides to the next
+// (§5.1 primary failure slides to the next outlet).
 func TestManagerChainSlidesOnRetryableFailure(t *testing.T) {
 	m := NewManager()
-	m.sleep = func(time.Duration) {} // 测试不真睡
+	m.sleep = func(time.Duration) {} // do not actually sleep in tests
 	a := &stubOutlet{name: "herald", fn: func(context.Context, AlertEvent) (DeliveryOutcome, error) {
 		return DeliveryOutcome{Delivered: false, Channel: "herald", Retryable: true},
 			errors.New("dial tcp: connection refused")
@@ -114,7 +116,8 @@ func TestManagerChainSlidesOnRetryableFailure(t *testing.T) {
 	}
 }
 
-// 链式降级：Permanent 拒绝不滑（重试无意义，链终止——§5.1 仅 Retryable 滑下一个）。
+// Chain fallback: a Permanent rejection does not slide (retrying is pointless;
+// the chain terminates — §5.1: only Retryable slides to the next outlet).
 func TestManagerChainStopsOnPermanent(t *testing.T) {
 	m := NewManager()
 	m.sleep = func(time.Duration) { t.Error("permanent error must not retry") }
@@ -145,10 +148,12 @@ func TestManagerChainStopsOnPermanent(t *testing.T) {
 	}
 }
 
-// 站内出口不受降级影响：外部全败仍恒投递（§5.1 任何配置下站内通知都可达）。
+// The internal outlet is unaffected by fallback: it always delivers even when
+// all external outlets fail (§5.1 station notifications are reachable under any
+// configuration).
 func TestManagerInternalDeliveredDespiteExternalFailure(t *testing.T) {
 	m := NewManager()
-	m.sleep = func(time.Duration) {} // 测试不真睡
+	m.sleep = func(time.Duration) {} // do not actually sleep in tests
 	sink := &recordingSink{}
 	m.Register(NewInternalOutlet(sink, DefaultStationRecipient))
 	a := &stubOutlet{name: "herald", fn: func(context.Context, AlertEvent) (DeliveryOutcome, error) {
@@ -171,7 +176,8 @@ func TestManagerInternalDeliveredDespiteExternalFailure(t *testing.T) {
 	if notices[0].To != DefaultStationRecipient {
 		t.Fatalf("notice.To = %q, want default recipient", notices[0].To)
 	}
-	// Dispatch 异步：外部出口的失败计数与站内投递并发，此处须等待计数落定。
+	// Dispatch is async: the external outlet's failure count is concurrent
+	// with internal delivery, so wait for the count to settle here.
 	deadline = time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && m.Failures() != 1 {
 		time.Sleep(5 * time.Millisecond)
@@ -181,8 +187,9 @@ func TestManagerInternalDeliveredDespiteExternalFailure(t *testing.T) {
 	}
 }
 
-// recordingSink 记录 StationNotice（测试专用）。Dispatch 异步投递，
-// Create 与读取必须互斥（-race 下直读切片即 DATA RACE）。
+// recordingSink records StationNotices (test-only). Dispatch delivers
+// asynchronously, so Create and reads must be mutually exclusive (reading the
+// slice directly is a DATA RACE under -race).
 type recordingSink struct {
 	mu      sync.Mutex
 	notices []StationNotice
@@ -195,7 +202,8 @@ func (r *recordingSink) Create(_ context.Context, n StationNotice) error {
 	return nil
 }
 
-// snapshot 返回已落 notices 的副本（跨 goroutine 读的唯一安全面）。
+// snapshot returns a copy of the notices recorded so far (the only safe way
+// to read across goroutines).
 func (r *recordingSink) snapshot() []StationNotice {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -215,7 +223,7 @@ func TestManagerRetriesTransportThenSucceeds(t *testing.T) {
 	o.fn = func(context.Context, AlertEvent) (DeliveryOutcome, error) {
 		if o.calls.Load() < 3 {
 			return DeliveryOutcome{Delivered: false, Channel: "herald", Retryable: true},
-				errors.New("dial tcp: connection refused") // transport 类：可重试
+				errors.New("dial tcp: connection refused") // transport-class: retryable
 		}
 		return DeliveryOutcome{Delivered: true, Channel: "herald"}, nil
 	}
@@ -289,7 +297,7 @@ func TestManagerRecoversFromOutletPanic(t *testing.T) {
 	}}
 	m.Register(o)
 
-	m.Dispatch(sampleEvent()) // panic 被 recover，不传染
+	m.Dispatch(sampleEvent()) // the panic is recovered and does not spread
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && o.calls.Load() < 1 {
 		time.Sleep(5 * time.Millisecond)
@@ -320,7 +328,7 @@ func TestPermanentWrapping(t *testing.T) {
 
 func TestDispatchWithoutOutlets(t *testing.T) {
 	m := NewManager()
-	m.Dispatch(sampleEvent()) // 无出口：空扇出不 panic
+	m.Dispatch(sampleEvent()) // no outlets: an empty fan-out does not panic
 	if m.Failures() != 0 {
 		t.Fatalf("Failures() = %d, want 0", m.Failures())
 	}
@@ -340,7 +348,7 @@ func TestManagerDispatchExternalSkipsInternal(t *testing.T) {
 	if err != nil || !outcome.Delivered || outcome.Channel != "capture" {
 		t.Fatalf("outcome = %+v err = %v, want capture delivered", outcome, err)
 	}
-	// 站内出口被跳过：无落库。
+	// The internal outlet is skipped: nothing persisted.
 	if len(sink.notices) != 0 {
 		t.Fatalf("internal outlet must be skipped by DispatchExternal, got %d notices", len(sink.notices))
 	}
@@ -358,7 +366,7 @@ func TestManagerDispatchExternalChainExhaustionReturnsLast(t *testing.T) {
 	m.Register(second)
 
 	outcome, err := m.DispatchExternal(context.Background(), sampleEvent())
-	// 链耗尽：返回最后一个外部出口的收尾回执。
+	// Chain exhausted: return the last external outlet's closing outcome.
 	if err == nil || outcome.Channel != "b" {
 		t.Fatalf("outcome = %+v err = %v, want last outlet b with error", outcome, err)
 	}

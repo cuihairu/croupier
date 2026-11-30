@@ -1,7 +1,10 @@
-// Package gameops 承载高风险业务操作的平台半边（GAME-009 批准协议 D1–D5，
-// GAME-010 交付范围）：operationId 复合标识、参数指纹、GameOperationResult
-// 信封解析与 business_operation_credentials 凭据读写。游戏侧持久去重由接入方
-// 按 durableIdempotency 能力声明自证，本包不模拟、不替代。
+// Package gameops hosts the platform half of high-risk business operations
+// (GAME-009 approval protocol D1–D5, GAME-010 delivery scope): the operationId
+// composite identifier, parameter fingerprints, GameOperationResult envelope
+// parsing, and business_operation_credentials credential read/write. Durable
+// game-side deduplication is self-attested by the integrating party per the
+// durableIdempotency capability declaration; this package neither simulates
+// nor replaces it.
 package gameops
 
 import (
@@ -15,14 +18,16 @@ import (
 	"github.com/google/uuid"
 )
 
-// MaxOperationIDLength 与字符集按 D1：≤128 ASCII，[a-z0-9:-]。
+// MaxOperationIDLength and the character set follow D1: ≤128 ASCII, [a-z0-9:-].
 const MaxOperationIDLength = 128
 
 var operationIDPattern = regexp.MustCompile(`^[a-z0-9:-]+$`)
 
-// GenerateOperationID 生成 D1 复合标识 `<gameId>:<env>:<domain>:<intentUUID>`：
-// intentUUID 为 UUIDv7（时间有序、索引友好）。生成即隐式校验各段合法——
-// 非法段（空、含大写/非法字符）直接报错，不产出不可追溯的标识。
+// GenerateOperationID generates the D1 composite identifier
+// `<gameId>:<env>:<domain>:<intentUUID>`: the intentUUID is a UUIDv7
+// (time-ordered, index-friendly). Generation implicitly validates each segment
+// — an invalid segment (empty, uppercase or illegal characters) errors out
+// directly, never producing an untraceable identifier.
 func GenerateOperationID(gameID, env, domain string) (string, error) {
 	intent, err := uuid.NewV7()
 	if err != nil {
@@ -35,8 +40,8 @@ func GenerateOperationID(gameID, env, domain string) (string, error) {
 	return id, nil
 }
 
-// ValidateOperationID 校验 D1 形态：4 段冒号分隔、≤128、字符集
-// [a-z0-9:-]、末段为合法 UUIDv7。
+// ValidateOperationID checks the D1 shape: 4 colon-separated segments, ≤128,
+// character set [a-z0-9:-], and a valid UUIDv7 in the last segment.
 func ValidateOperationID(operationID string) error {
 	parts := strings.Split(operationID, ":")
 	if len(parts) != 4 {
@@ -63,8 +68,9 @@ func ValidateOperationID(operationID string) error {
 	return nil
 }
 
-// ParseOperationID 拆出 (domain, intentUUID)。scope 段不回传——调用方的
-// scope 以 ctx 中间件解析值为准，不信任标识自带段（与 Invoke 同一原则）。
+// ParseOperationID splits out (domain, intentUUID). Scope segments are not
+// returned — the caller's scope comes from ctx middleware resolution and does
+// not trust the segments embedded in the identifier (same principle as Invoke).
 func ParseOperationID(operationID string) (domain string, intentUUID string, err error) {
 	if err := ValidateOperationID(operationID); err != nil {
 		return "", "", err
@@ -73,9 +79,11 @@ func ParseOperationID(operationID string) (domain string, intentUUID string, err
 	return parts[2], parts[3], nil
 }
 
-// FingerprintParams 计算「契约函数 + 参数规范化 JSON」的 SHA-256 指纹。
-// 规范化 = encoding/json 序列化 Go map（键字典序）——同参数必同指纹，
-// 键序差异不产生漂移；数组序保留（语义上有序）。
+// FingerprintParams computes the SHA-256 fingerprint of "contract function +
+// canonical parameter JSON". Canonicalization = encoding/json serialization of
+// a Go map (keys in lexicographic order) — the same parameters always yield the
+// same fingerprint, with no drift from key ordering; array order is preserved
+// (semantically ordered).
 func FingerprintParams(functionID string, params json.RawMessage) string {
 	hasher := sha256.New()
 	_, _ = hasher.Write([]byte(functionID))
@@ -84,8 +92,10 @@ func FingerprintParams(functionID string, params json.RawMessage) string {
 	return hex.EncodeToString(hasher.Sum(nil))
 }
 
-// canonicalJSON 把原始参数折叠为「反序列化到 map/slice 再序列化」的规范形态；
-// 非法 JSON 原样参与哈希（调用方在指纹之前已做契约校验，非法输入进不了本表）。
+// canonicalJSON folds raw parameters into the canonical "unmarshal into
+// map/slice then marshal" form; invalid JSON is hashed as-is (the caller has
+// already performed contract validation before fingerprinting, so invalid
+// input never reaches this function).
 func canonicalJSON(params json.RawMessage) []byte {
 	if len(params) == 0 {
 		return []byte("null")

@@ -1,19 +1,24 @@
 package approvals
 
-// validate_email_gap_test.go 补齐 validateEmailAddress 的 Display Name
-// 拒绝分支（notification.go:828-830）：mail.ParseAddress 能成功解析
-// "Name <addr>" 形态，但规范地址与原始输入不一致时必须拒绝——显示名
-// 可能携带 SMTP 命令注入载荷。
+// validate_email_gap_test.go covers the Display Name rejection branch of
+// validateEmailAddress (notification.go:828-830): mail.ParseAddress can parse a
+// "Name <addr>" form successfully, but when the canonical address differs from
+// the raw input it must be rejected — the display name may carry an SMTP
+// command injection payload.
 //
-// 本包其余未满分支的可达性论证（详见交付报告）：
-//   - model.go:113-115 encodeMetadataJSON Marshal 失败：入参
-//     map[string]string 恒可 JSON 序列化，死分支
-//   - notification.go:617/862/912 三个 Send 的 Marshal 失败：payload
-//     顶层与嵌套值全部为 string，恒可序列化，死分支
-//   - workflow_store.go:140-142 History Marshal 失败：
-//     []WorkflowHistoryEntry 仅含 time/string 字段，恒可序列化，死分支
-//   - workflow_store.go:261-263 Permissions Marshal 失败：
-//     []DelegationPermission 为 string 枚举切片，恒可序列化，死分支
+// Reachability argument for the remaining unsatisfied branches in this package
+// (see the delivery report for details):
+//   - model.go:113-115 encodeMetadataJSON Marshal failure: the input is a
+//     map[string]string, always JSON-serializable, dead branch
+//   - notification.go:617/862/912 Marshal failures in the three Send calls:
+//     the payload's top level and nested values are all strings, always
+//     serializable, dead branch
+//   - workflow_store.go:140-142 History Marshal failure:
+//     []WorkflowHistoryEntry holds only time/string fields, always
+//     serializable, dead branch
+//   - workflow_store.go:261-263 Permissions Marshal failure:
+//     []DelegationPermission is a slice of string enums, always serializable,
+//     dead branch
 
 import (
 	"net/mail"
@@ -25,7 +30,7 @@ import (
 
 func TestValidateEmailAddressRejectsDisplayName_I(t *testing.T) {
 	cases := []string{
-		// 显示名形态：ParseAddress 成功但规范地址 != 原始输入。
+		// Display-name form: ParseAddress succeeds but the canonical address != the raw input.
 		`Display Name <ops@example.com>`,
 		`<ops@example.com>`,
 	}
@@ -36,15 +41,17 @@ func TestValidateEmailAddressRejectsDisplayName_I(t *testing.T) {
 		assert.Empty(t, got)
 	}
 
-	// 裸地址仍被接受且原样返回（回归保护）。
+	// A bare address is still accepted and returned as-is (regression guard).
 	got, err := validateEmailAddress("ops@example.com")
 	require.NoError(t, err)
 	assert.Equal(t, "ops@example.com", got)
 }
 
-// parseEmailAddress 接缝注入「解析成功但保留控制字符」的返回值，驱动
-// validateEmailAddress 的纵深防御最后防线分支（当前 net/mail 实现下该
-// 分支不可达——见 notification.go parseEmailAddress 接缝处注释）。
+// The parseEmailAddress seam injects a "parsed successfully but control
+// characters preserved" return value, driving validateEmailAddress's
+// defense-in-depth last-resort branch (that branch is unreachable under the
+// current net/mail implementation — see the comment at the parseEmailAddress
+// seam in notification.go).
 func TestValidateEmailAddressDefenseInDepthViaSeam(t *testing.T) {
 	orig := parseEmailAddress
 	parseEmailAddress = func(addr string) (*mail.Address, error) {

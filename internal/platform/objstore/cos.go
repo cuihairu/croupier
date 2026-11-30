@@ -16,7 +16,7 @@ type cosStore struct {
 	ttl       time.Duration
 	sid       string
 	sk        string
-	publicURL string // 公共访问 URL 前缀
+	publicURL string // public access URL prefix
 }
 
 func OpenCOS(_ context.Context, c Config) (Store, error) {
@@ -59,15 +59,16 @@ func OpenCOS(_ context.Context, c Config) (Store, error) {
 func (s *cosStore) Put(ctx context.Context, key string, r ReadSeeker, _ int64, contentType string) error {
 	key = sanitizeKey(key)
 
-	// 如果key包含路径，确保所有父目录都被创建（用于在List中正确显示）
+	// If the key contains a path, make sure every parent directory is created
+	// so it shows up correctly in List.
 	if strings.Contains(key, "/") {
 		dir := key[:strings.LastIndex(key, "/")]
 		if dir != "" {
-			// 为每个目录级别创建标记对象
+			// Create a marker object for each directory level.
 			parts := strings.Split(dir, "/")
 			for i := range parts {
 				prefix := strings.Join(parts[:i+1], "/") + "/"
-				// 尝试创建目录标记（如果已存在会忽略错误）
+				// Try to create the directory marker (errors are ignored when it already exists).
 				_, _ = s.cli.Object.Put(ctx, prefix, strings.NewReader(""), nil)
 			}
 		}
@@ -81,11 +82,12 @@ func (s *cosStore) Put(ctx context.Context, key string, r ReadSeeker, _ int64, c
 	return err
 }
 
-// Get 返回对象内容读取流（COS SDK Object.Get → resp.Body）。对象不存在时返回 SDK 错误。
+// Get returns a reader over the object content (COS SDK Object.Get -> resp.Body).
+// Returns the SDK error when the object does not exist.
 func (s *cosStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	resp, err := s.cli.Object.Get(ctx, sanitizeKey(key), nil)
 	if err != nil {
-		// 失败路径也要关闭 body，避免连接泄漏
+		// Close the body on the failure path too, to avoid leaking connections.
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()
 		}
@@ -97,12 +99,12 @@ func (s *cosStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 func (s *cosStore) SignedURL(ctx context.Context, key string, method string, expiry time.Duration) (string, error) {
 	key = sanitizeKey(key)
 
-	// 如果配置了 PublicURL,返回公共访问 URL (不签名)
+	// When PublicURL is configured, return the public access URL (unsigned).
 	if s.publicURL != "" {
 		return strings.TrimRight(s.publicURL, "/") + "/" + key, nil
 	}
 
-	// 否则返回签名 URL
+	// Otherwise return a signed URL.
 	if expiry <= 0 {
 		expiry = s.ttl
 	}
@@ -128,9 +130,9 @@ func (s *cosStore) SignedURL(ctx context.Context, key string, method string, exp
 func (s *cosStore) Delete(ctx context.Context, key string) error {
 	key = sanitizeDeleteKeyFn(key)
 
-	// 如果是文件夹（以 / 结尾），需要递归删除所有对象
+	// For a folder (key ends with /), all objects under it must be removed.
 	if strings.HasSuffix(key, "/") {
-		// 列出所有以该前缀开头的对象
+		// List all objects that start with this prefix.
 		resp, _, err := s.cli.Bucket.Get(ctx, &cos.BucketGetOptions{
 			Prefix:  key,
 			MaxKeys: 1000,
@@ -139,9 +141,9 @@ func (s *cosStore) Delete(ctx context.Context, key string) error {
 			return err
 		}
 
-		// 删除所有对象
+		// Delete every listed object.
 		for _, obj := range resp.Contents {
-			// 跳过文件夹标记本身
+			// Skip the folder marker itself.
 			if obj.Key == key {
 				continue
 			}
@@ -152,7 +154,7 @@ func (s *cosStore) Delete(ctx context.Context, key string) error {
 		}
 	}
 
-	// 删除文件夹标记本身或单个文件
+	// Delete the folder marker itself, or the single file.
 	_, err := s.cli.Object.Delete(ctx, key)
 	return err
 }
@@ -163,7 +165,7 @@ func (s *cosStore) List(ctx context.Context, prefix, marker, delimiter string, l
 		Prefixes: make([]string, 0),
 	}
 
-	// 构建 List 选项
+	// Build the List options.
 	opts := &cos.BucketGetOptions{
 		Prefix:    prefix,
 		Marker:    marker,
@@ -171,32 +173,32 @@ func (s *cosStore) List(ctx context.Context, prefix, marker, delimiter string, l
 		Delimiter: delimiter,
 	}
 
-	// 调用 COS GetBucket
+	// Call COS GetBucket.
 	resp, _, err := s.cli.Bucket.Get(ctx, opts)
 	if err != nil {
 		return ListResult{}, err
 	}
 
-	// 处理前缀（目录）
+	// Handle prefixes (directories).
 	result.Prefixes = append(result.Prefixes, resp.CommonPrefixes...)
 
-	// 处理对象
+	// Handle objects.
 	for _, obj := range resp.Contents {
-		// 解析时间
+		// Parse the timestamp.
 		modTime, err := time.Parse(time.RFC3339, obj.LastModified)
 		if err != nil {
-			continue // 跳过时间解析失败的对象
+			continue // skip objects whose timestamp fails to parse
 		}
 
 		result.Objects = append(result.Objects, ObjectInfo{
 			Key:          obj.Key,
-			Size:         int64(obj.Size), // COS 返回的大小是 int64
+			Size:         int64(obj.Size), // the size COS returns is already int64
 			LastModified: modTime,
-			ETag:         strings.Trim(obj.ETag, "\""), // COS ETag 包含引号，需要去除
+			ETag:         strings.Trim(obj.ETag, "\""), // the COS ETag is quoted and needs trimming
 		})
 	}
 
-	// 设置分页信息
+	// Set pagination info.
 	result.IsTruncated = resp.IsTruncated
 	result.NextMarker = resp.NextMarker
 
@@ -208,7 +210,7 @@ func (s *cosStore) CreatePrefix(ctx context.Context, prefix string) error {
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
-	// COS 通过创建一个以 / 结尾的空对象来表示目录
+	// COS represents a directory as an empty object whose key ends with /.
 	_, err := s.cli.Object.Put(ctx, prefix, strings.NewReader(""), nil)
 	return err
 }
@@ -224,26 +226,26 @@ func (s *cosStore) RenamePrefix(_ context.Context, oldPrefix, newPrefix string) 
 		newPrefix += "/"
 	}
 
-	// 列出所有需要重命名的对象
+	// List all objects that need renaming.
 	result, err := s.List(context.Background(), oldPrefix, "", "", 0)
 	if err != nil {
 		return fmt.Errorf("failed to list objects: %w", err)
 	}
 
-	// 复制所有对象到新前缀
+	// Copy all objects to the new prefix.
 	ctx := context.Background()
 	for _, obj := range result.Objects {
 		oldKey := obj.Key
 		newKey := strings.Replace(oldKey, oldPrefix, newPrefix, 1)
 
-		// 使用 COS 的 Copy 方法
-		// sourceURL 格式: <bucket-name>.cos.<region>.myqcloud.com/<object-key>
+		// Use the COS Copy method.
+		// sourceURL format: <bucket-name>.cos.<region>.myqcloud.com/<object-key>
 		_, _, err := s.cli.Object.Copy(ctx, oldKey, newKey, nil)
 		if err != nil {
 			return fmt.Errorf("failed to copy object %s to %s: %w", oldKey, newKey, err)
 		}
 
-		// 删除旧对象
+		// Delete the old object.
 		if err := s.Delete(ctx, oldKey); err != nil {
 			return fmt.Errorf("failed to delete old object %s: %w", oldKey, err)
 		}

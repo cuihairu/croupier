@@ -28,14 +28,15 @@ func seedRetentionFixtures(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Create(&logs).Error)
 
 	runs := []model.TaskRun{
-		// AUD-058：终态任务需带 finished_at（清理以终态时间为边界）
+		// AUD-058: terminal tasks need finished_at (cleanup is bounded by terminal time)
 		{Model: gorm.Model{CreatedAt: old, UpdatedAt: old}, TaskID: "t-old", FunctionID: "job.old", GameID: "g1", Env: "prod", Status: "success", FinishedAt: &old},
 		{Model: gorm.Model{CreatedAt: recent, UpdatedAt: recent}, TaskID: "t-new", FunctionID: "job.new", GameID: "g1", Env: "prod", Status: "success", FinishedAt: &recent},
 	}
 	require.NoError(t, db.Create(&runs).Error)
 
 	events := []model.TaskEvent{
-		// TaskEvent 自带外层 CreatedAt（遮蔽 gorm.Model 的），必须直接赋值
+		// TaskEvent carries its own outer CreatedAt field (shadowing gorm.Model's),
+		// so it must be assigned directly
 		{TaskID: "t-old", Seq: 1, Type: "progress", CreatedAt: old},
 		{TaskID: "t-new", Seq: 1, Type: "progress", CreatedAt: recent},
 	}
@@ -64,7 +65,7 @@ func TestRetentionSweepDeletesOnlyExpired(t *testing.T) {
 	assert.Equal(t, int64(1), runCount)
 	assert.Equal(t, int64(1), eventCount)
 
-	// 剩下的是新记录
+	// The surviving record is the new one
 	var kept model.ExecutionLog
 	require.NoError(t, db.First(&kept).Error)
 	assert.Equal(t, "f.new", kept.FunctionID)
@@ -74,7 +75,7 @@ func TestRetentionZeroDaysKeepsEverything(t *testing.T) {
 	db := newTestDB(t)
 	seedRetentionFixtures(t, db)
 
-	// 0=永久保留
+	// 0 = retain forever
 	r := NewRetention(db, RetentionConfig{ExecutionLogDays: 0, TaskLogDays: 0})
 	summary := r.Sweep(context.Background())
 
@@ -90,12 +91,12 @@ func TestRetentionZeroDaysKeepsEverything(t *testing.T) {
 }
 
 func TestConfigRetentionDefaults(t *testing.T) {
-	// 未配置 → 默认 7 天
+	// Unset → defaults to 7 days
 	var unset config.ExecutionLogConfig
 	assert.Equal(t, 7, unset.EffectiveRetentionDays())
 	assert.True(t, unset.IsEnabled())
 
-	// 显式 0 → 永久
+	// Explicit 0 → retain forever
 	zero := 0
 	explicit := config.ExecutionLogConfig{RetentionDays: &zero}
 	assert.Equal(t, 0, explicit.EffectiveRetentionDays())
@@ -105,8 +106,9 @@ func TestConfigRetentionDefaults(t *testing.T) {
 	assert.Equal(t, 7, set.EffectiveRetentionDays())
 }
 
-// sweepRouter 内存替身：badGame 解析失败（continue 分支），noTable 返回
-// 缺表的库（DeleteBefore 失败 → 告警 continue 分支），其余返回指定库。
+// sweepRouter is an in-memory test double: badGame fails to resolve (the continue
+// branch), noTable returns a DB missing the tables (DeleteBefore fails → the
+// warn-and-continue branch), and everything else returns the given DB.
 type sweepRouter struct {
 	badGame string
 	noTable string
@@ -124,17 +126,18 @@ func (s *sweepRouter) Resolve(ctx context.Context, gameID, env string) (context.
 		}
 		return dbctx.WithDB(ctx, bare), bare, nil
 	default:
-		// 生产 router.Router 通过 ctx 注入 per-game 库（调用方只消费 ctx）
+		// The production router.Router injects the per-game DB via ctx
+		// (callers only consume ctx)
 		return dbctx.WithDB(ctx, s.db), s.db, nil
 	}
 }
 
 func TestRetentionSweepMultiGameScopes(t *testing.T) {
 	db := newTestDB(t)
-	seedRetentionFixtures(t, db) // meta 库一条过期记录
+	seedRetentionFixtures(t, db) // one expired record in the meta DB
 
-	// 独立 game 物理库：自带一条过期记录（multiGame 下 execution_logs
-	// 分散在各 game 库，需逐 scope 清理）
+	// Separate physical game DB: carries one expired record of its own (under
+	// multiGame, execution_logs are spread across game DBs and must be swept per scope)
 	gameDB := newTestDB(t)
 	require.NoError(t, gameDB.Create(&model.ExecutionLog{
 		GameID: "g1", Env: "prod", Source: SourceInvoke,
@@ -147,14 +150,14 @@ func TestRetentionSweepMultiGameScopes(t *testing.T) {
 		Router:           &sweepRouter{badGame: "gbad", db: gameDB},
 		GameScopes: func(ctx context.Context) ([]GameScopeRef, error) {
 			return []GameScopeRef{
-				{GameID: "g1", Env: "prod"},   // 正常清理 game 库
-				{GameID: "gbad", Env: "prod"}, // resolve 失败 → continue
+				{GameID: "g1", Env: "prod"},   // sweeps the game DB normally
+				{GameID: "gbad", Env: "prod"}, // resolve fails → continue
 			}, nil
 		},
 	})
 	summary := r.Sweep(context.Background())
 
-	// meta 库 1 条 + g1 game 库 1 条（badGame 跳过）
+	// 1 from the meta DB + 1 from the g1 game DB (badGame skipped)
 	assert.Equal(t, int64(2), summary.ExecutionLogsDeleted)
 	var gameCount int64
 	require.NoError(t, gameDB.Model(&model.ExecutionLog{}).Count(&gameCount).Error)
@@ -165,7 +168,8 @@ func TestRetentionSweepGameScopesError(t *testing.T) {
 	db := newTestDB(t)
 	seedRetentionFixtures(t, db)
 
-	// GameScopes 本身失败：返回 meta 已删的计数与错误（不 panic、不重复清理）
+	// GameScopes itself fails: return the meta-DB deleted count and the error
+	// (no panic, no double cleanup)
 	r := NewRetention(db, RetentionConfig{
 		ExecutionLogDays: 7,
 		Router:           &sweepRouter{db: db},
@@ -181,7 +185,8 @@ func TestRetentionSweepScopeDeleteFailureContinues(t *testing.T) {
 	db := newTestDB(t)
 	seedRetentionFixtures(t, db)
 
-	// noTable scope 删除失败：告警 continue，不影响 meta 计数与其余 scope
+	// noTable scope delete fails: warn and continue; does not affect the meta count
+	// or the remaining scopes
 	r := NewRetention(db, RetentionConfig{
 		ExecutionLogDays: 7,
 		Router:           &sweepRouter{noTable: "gbad", db: db},
@@ -194,7 +199,8 @@ func TestRetentionSweepScopeDeleteFailureContinues(t *testing.T) {
 }
 
 func TestRetentionSweepTaskEventFailure(t *testing.T) {
-	// 只迁移 task_runs：task_events 清理失败 → 返回已删 run 数与错误
+	// Only task_runs is migrated: task_events cleanup fails → returns the
+	// deleted run count and the error
 	bare, err := gorm.Open(gsqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, bare.AutoMigrate(&model.TaskRun{}))
@@ -217,7 +223,8 @@ func TestRetentionRunPeriodicUntilCancel(t *testing.T) {
 		Interval:         10 * time.Millisecond,
 	})
 	r.Run(ctx)
-	// 启动即清一次积压（覆盖 Run + sweepLogged 的删除>0 日志分支）
+	// The backlog is swept once at startup (covers the Run + sweepLogged
+	// deletion>0 logging branch)
 	assert.Eventually(t, func() bool {
 		var logCount, runCount, eventCount int64
 		db.Model(&model.ExecutionLog{}).Count(&logCount)
@@ -232,17 +239,19 @@ func TestRetentionSweepLoggedNoDeletions(t *testing.T) {
 	db := newTestDB(t)
 	seedRetentionFixtures(t, db)
 	r := NewRetention(db, RetentionConfig{ExecutionLogDays: 0, TaskLogDays: 0})
-	// 0=永久保留 → 删除总数 0，走 sweepLogged 的静默分支
+	// 0 = retain forever → zero deletions, taking sweepLogged's silent branch
 	assert.NotPanics(t, func() { r.sweepLogged(context.Background()) })
 }
 
-// TestRetentionResolveDaysOverride L3 log.retentionDays 动态覆盖（#54）：
-// ResolveDays 返回值 >0 压过静态配置，<=0 沿用静态配置。
+// TestRetentionResolveDaysOverride covers the L3 dynamic override of
+// log.retentionDays (#54): a ResolveDays return value >0 overrides the static
+// config; <=0 falls back to the static config.
 func TestRetentionResolveDaysOverride(t *testing.T) {
 	db := newTestDB(t)
 	seedRetentionFixtures(t, db)
 
-	// 静态 0（永久），动态覆盖 7 天 → 30 天前的记录被清
+	// Static 0 (forever) with a dynamic override of 7 days → the 30-day-old
+	// records are swept
 	r := NewRetention(db, RetentionConfig{
 		ExecutionLogDays: 0,
 		TaskLogDays:      0,
@@ -252,7 +261,8 @@ func TestRetentionResolveDaysOverride(t *testing.T) {
 	assert.Equal(t, int64(1), summary.ExecutionLogsDeleted)
 	assert.Equal(t, int64(1), summary.TaskRunsDeleted)
 
-	// 动态返回 0 → 沿用静态（永久），不再删
+	// Dynamic returns 0 → fall back to the static config (forever), nothing
+	// more is deleted
 	r2 := NewRetention(db, RetentionConfig{
 		ExecutionLogDays: 0,
 		TaskLogDays:      0,
@@ -262,7 +272,8 @@ func TestRetentionResolveDaysOverride(t *testing.T) {
 	assert.Equal(t, int64(0), summary2.ExecutionLogsDeleted+summary2.TaskRunsDeleted+summary2.TaskEventsDeleted)
 }
 
-// TestRetentionPurgeBefore 手动清理（#54）：scope 决定清理面，cutoff 任意。
+// TestRetentionPurgeBefore covers manual purge (#54): the scope decides the
+// sweep surface, the cutoff is arbitrary.
 func TestRetentionPurgeBefore(t *testing.T) {
 	db := newTestDB(t)
 	seedRetentionFixtures(t, db)
@@ -270,20 +281,20 @@ func TestRetentionPurgeBefore(t *testing.T) {
 	cutoff := time.Now().UTC().Add(-24 * time.Hour)
 	r := NewRetention(db, RetentionConfig{})
 
-	// scope=execution 只清 execution_logs（1 条 30 天前的）
+	// scope=execution only purges execution_logs (1 record 30 days old)
 	s1, err := r.PurgeBefore(context.Background(), cutoff, "execution")
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), s1.ExecutionLogsDeleted)
 	assert.Equal(t, int64(0), s1.TaskRunsDeleted+s1.TaskEventsDeleted)
 
-	// scope=task 清 task_runs + task_events
+	// scope=task purges task_runs + task_events
 	s2, err := r.PurgeBefore(context.Background(), cutoff, "task")
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), s2.TaskRunsDeleted)
 	assert.Equal(t, int64(1), s2.TaskEventsDeleted)
 	assert.Equal(t, int64(0), s2.ExecutionLogsDeleted)
 
-	// 清后各表仅剩 1 条新记录
+	// After purging, each table retains only its 1 new record
 	var logCount, runCount, eventCount int64
 	require.NoError(t, db.Model(&model.ExecutionLog{}).Count(&logCount).Error)
 	require.NoError(t, db.Model(&model.TaskRun{}).Count(&runCount).Error)

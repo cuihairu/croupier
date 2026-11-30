@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-// 密码箱批红线进用例：密钥不进仓库、不落盘（密文文件不含明文）；解锁
-// 口令与明文凭据不落日志、不出现在错误消息。
+// Vault batch red-lines enforced by the test cases: secrets never enter the
+// repo or hit disk (the ciphertext file contains no plaintext); the unlock
+// passphrase and plaintext credentials never land in logs or error messages.
 
 func localTestProvider(t *testing.T, path string, ttl time.Duration, now func() time.Time) *LocalProvider {
 	t.Helper()
@@ -54,7 +55,8 @@ func TestLocalUnlockCreatesStore(t *testing.T) {
 }
 
 func TestLocalUnlockMissingPassphrase(t *testing.T) {
-	// 不 Setenv：口令环境变量缺位必须显式报错（不静默降级）。
+	// No Setenv: the passphrase env var must be an explicit error when
+	// missing (no silent degradation).
 	p := localTestProvider(t, filepath.Join(t.TempDir(), "vault.json"), 0, nil)
 	if err := p.Unlock(context.Background()); !errors.Is(err, ErrPassphraseMissing) {
 		t.Fatalf("Unlock err = %v, want ErrPassphraseMissing", err)
@@ -74,7 +76,7 @@ func TestLocalUnlockWrongPassphrase(t *testing.T) {
 	if !errors.Is(err, ErrPassphraseMismatch) {
 		t.Fatalf("Unlock err = %v, want ErrPassphraseMismatch", err)
 	}
-	// 红线：错误消息不得回显口令。
+	// Red line: error messages must not echo the passphrase.
 	if strings.Contains(err.Error(), "WRONG-pass-guess") {
 		t.Fatalf("error message leaks passphrase: %q", err.Error())
 	}
@@ -102,7 +104,7 @@ func TestLocalRoundtripAndNoPlaintextOnDisk(t *testing.T) {
 	if bytes.Contains(raw, []byte(secret)) {
 		t.Fatal("store file contains plaintext secret")
 	}
-	// 覆盖写生效。
+	// Overwrite takes effect.
 	if err := p.Write(context.Background(), "channels/payment", "rotated"); err != nil {
 		t.Fatalf("rewrite: %v", err)
 	}
@@ -122,7 +124,8 @@ func TestLocalPersistenceAcrossInstances(t *testing.T) {
 	}
 	p1.Lock()
 
-	// 新实例（模拟进程重启）：同一存储 + 同一口令即可解。
+	// New instance (simulating a process restart): the same storage plus the
+	// same passphrase unlocks it.
 	p2 := localTestProvider(t, path, 0, nil)
 	unlockOK(t, p2)
 	got, err := p2.Read(context.Background(), "db/dsn")
@@ -145,23 +148,25 @@ func TestLocalSessionTTLSlidingWindow(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	// 空闲 45s：窗口内可读，且滑动续期。
+	// Idle for 45s: readable within the window, with sliding renewal.
 	clock = now.Add(45 * time.Second)
 	if _, err := p.Read(context.Background(), "smtp/password"); err != nil {
 		t.Fatalf("read within window: %v", err)
 	}
-	// 续期后距上次操作 45s（距解锁 90s）仍可读。
+	// After renewal, 45s since the last operation (90s since unlock) is still
+	// readable.
 	clock = now.Add(90 * time.Second)
 	if _, err := p.Read(context.Background(), "smtp/password"); err != nil {
 		t.Fatalf("sliding window should extend session: %v", err)
 	}
-	// 空闲超时：锁定，读报 ErrLocked（不静默返回旧值）。
+	// Idle timeout: the session locks and reads report ErrLocked (no silent
+	// stale value).
 	clock = now.Add(90*time.Second + 61*time.Second)
 	if _, err := p.Read(context.Background(), "smtp/password"); !errors.Is(err, ErrLocked) {
 		t.Fatalf("expired session err = %v, want ErrLocked", err)
 	}
-	// 重新解锁恢复。
-	t.Setenv("VAULT_TEST_PASS", "ttl-pass") // 同一进程 env 未变；显式重申意图
+	// Re-unlock restores the session.
+	t.Setenv("VAULT_TEST_PASS", "ttl-pass") // env is unchanged in this process; restate the intent explicitly
 	if err := p.Unlock(context.Background()); err != nil {
 		t.Fatalf("re-Unlock: %v", err)
 	}
@@ -253,7 +258,7 @@ func TestEnvProviderMapping(t *testing.T) {
 		t.Fatalf("Delete err = %v, want ErrReadOnly", err)
 	}
 
-	t.Setenv("TEST_OTHER_UNRELATED", "no") // 无前缀变量不得出现在 List
+	t.Setenv("TEST_OTHER_UNRELATED", "no") // non-prefixed variables must not appear in List
 	metas, err := p.List(context.Background())
 	if err != nil || len(metas) != 2 {
 		t.Fatalf("List = %+v, %v; want 2 entries", metas, err)
@@ -261,7 +266,7 @@ func TestEnvProviderMapping(t *testing.T) {
 	if metas[0].Path != "channels_payment" || metas[1].Path != "smtp_password" {
 		t.Fatalf("List paths = %+v", metas)
 	}
-	// 恒解锁。
+	// Always unlocked.
 	if p.Locked() {
 		t.Fatal("env provider reports Locked")
 	}
@@ -280,7 +285,8 @@ func TestRegistryBuildAndUnknown(t *testing.T) {
 		!strings.Contains(err.Error(), "no-such-provider") {
 		t.Fatalf("Build unknown err = %v, want named error", err)
 	}
-	// 未注册键报错时点名已知键（诊断不瞎猜）。
+	// Error messages for unknown keys must name known keys (diagnostics, not
+	// guessing).
 	if _, err := Build("no-such-provider", SourceOptions{}); err != nil {
 		for _, known := range Names() {
 			if !strings.Contains(err.Error(), known) {
@@ -288,7 +294,7 @@ func TestRegistryBuildAndUnknown(t *testing.T) {
 			}
 		}
 	}
-	// 同名覆盖（测试注入替身通道）。
+	// Same-name override (test stub injection channel).
 	RegisterFactory("test-dup", func(SourceOptions) (Provider, error) {
 		return NewEnvProvider(SourceOptions{Prefix: "DUP_"}), nil
 	})
@@ -298,9 +304,10 @@ func TestRegistryBuildAndUnknown(t *testing.T) {
 	}
 }
 
-// ---- 值内引用解析（todo 4251：vault:// 统一凭据引用形态）----
+// ---- In-value reference resolution (todo 4251: vault:// unified credential reference form) ----
 
-// stubProvider 最小 Provider 桩：只支持 Read 命中固定表，其余报错。
+// stubProvider is a minimal Provider stub: only Read against the fixed table
+// hits; everything else errors.
 type stubProvider struct{ entries map[string]string }
 
 func (s *stubProvider) Name() string                 { return "stub" }
@@ -330,7 +337,8 @@ func TestIsVaultRef(t *testing.T) {
 	}
 }
 
-// 内联值直通（存量部署零行为变化）：provider 为 nil 也不得改动内联值。
+// Inline values pass through unchanged (zero behavior change for existing
+// deployments): even with a nil provider, inline values must not be altered.
 func TestResolveInlinePassthrough(t *testing.T) {
 	got, err := Resolve(context.Background(), nil, "plain-secret")
 	if err != nil || got != "plain-secret" {
@@ -342,14 +350,15 @@ func TestResolveInlinePassthrough(t *testing.T) {
 	}
 }
 
-// 引用展开：ref 经 Provider.Read 展开为明文（仅内存传递）。
+// Reference expansion: a ref is expanded to plaintext by Provider.Read
+// (in-memory only).
 func TestResolveRefReadsProvider(t *testing.T) {
 	p := &stubProvider{entries: map[string]string{"smtp/password": "s3cret"}}
 	got, err := Resolve(context.Background(), p, VaultRefPrefix+"smtp/password")
 	if err != nil || got != "s3cret" {
 		t.Fatalf("Resolve(ref) = %q, %v; want s3cret", got, err)
 	}
-	// Resolver 适配层同语义。
+	// The Resolver adapter shares the same semantics.
 	r := NewResolver(p)
 	got, err = r(context.Background(), VaultRefPrefix+"smtp/password")
 	if err != nil || got != "s3cret" {
@@ -357,19 +366,22 @@ func TestResolveRefReadsProvider(t *testing.T) {
 	}
 }
 
-// nil provider + 引用 = fail-closed：显式报错，绝不把引用串当真凭据外发。
+// nil provider + reference = fail-closed: fail explicitly and never emit the
+// reference string as if it were real credentials.
 func TestResolveRefNilProviderFailsClosed(t *testing.T) {
 	_, err := Resolve(context.Background(), nil, VaultRefPrefix+"smtp/password")
 	if err == nil {
 		t.Fatal("Resolve(ref, nil provider) must error")
 	}
-	// 红线：错误消息只含引用路径，不含明文（此处无明文可泄，验证消息形态）。
+	// Red line: the error message contains only the reference path, never
+	// plaintext (there is no plaintext to leak here; verify the message shape).
 	if !strings.Contains(err.Error(), "smtp/password") || !strings.Contains(err.Error(), "no vault provider") {
 		t.Fatalf("error message = %q, want path + fail-closed hint", err.Error())
 	}
 }
 
-// 引用无条目 / 会话锁定：透传 Provider 错误闭集，不吞不裹明文。
+// Reference with no entry / locked session: the Provider's closed error set is
+// passed through, with no swallowing or wrapping of plaintext.
 func TestResolveRefProviderErrors(t *testing.T) {
 	p := &stubProvider{entries: map[string]string{}}
 	if _, err := Resolve(context.Background(), p, VaultRefPrefix+"nope"); !errors.Is(err, ErrNotFound) {

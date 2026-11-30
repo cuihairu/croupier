@@ -16,15 +16,16 @@ import (
 	cos "github.com/tencentyun/cos-go-sdk-v5"
 )
 
-// fakeCOSServer 是一个极简的 COS HTTP 假服务器，覆盖 cosStore 用到的接口。
+// fakeCOSServer is a minimal fake COS HTTP server covering the endpoints
+// used by cosStore.
 type fakeCOSServer struct {
 	t       *testing.T
 	mu      sync.Mutex
 	objects map[string]string // key -> contentType
-	bodies  map[string][]byte // key -> content（GET 读路径用）
+	bodies  map[string][]byte // key -> content (used by the GET read path)
 	failOps map[string]bool   // "PUT"|"DELETE"|"LIST"|"COPY"|"GET"
 	srv     *httptest.Server
-	copied  [][2]string // copy (src,dst) 记录
+	copied  [][2]string // records of copy (src,dst)
 }
 
 func newFakeCOSServer(t *testing.T) *fakeCOSServer {
@@ -53,7 +54,7 @@ func (f *fakeCOSServer) handle(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	key := f.key(r)
 
-	// bucket 级 List（GET 根路径，无具体对象 key）
+	// bucket-level List (GET on the root path, no concrete object key)
 	if r.Method == http.MethodGet && (key == "" || strings.HasSuffix(key, "/")) && !strings.Contains(r.URL.Path, ".") {
 		if f.failOps["LIST"] {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -136,7 +137,7 @@ func (f *fakeCOSServer) writeList(w http.ResponseWriter, prefix string) {
 	for _, k := range keys {
 		lastMod := "2024-01-01T00:00:00Z"
 		if k == "badtime.txt" {
-			lastMod = "not-a-timestamp" // 触发时间解析失败分支
+			lastMod = "not-a-timestamp" // triggers the time-parse failure branch
 		}
 		fmt.Fprintf(&b, "<Contents><Key>%s</Key><LastModified>%s</LastModified><ETag>&quot;etag-%s&quot;</ETag><Size>4</Size></Contents>", k, lastMod, k)
 	}
@@ -157,7 +158,7 @@ func newCOSStore(t *testing.T) (Store, *fakeCOSServer) {
 		Bucket:    "test-bucket",
 	})
 	require.NoError(t, err)
-	// 假服务器不返回 CRC 校验头，关闭 SDK 的 CRC64 校验
+	// The fake server returns no CRC headers, so disable the SDK's CRC64 check
 	cs, ok := st.(*cosStore)
 	require.True(t, ok)
 	cs.cli.Conf.EnableCRC = false
@@ -242,8 +243,9 @@ func TestCOSStore_SignedURL_PublicURLAndDefaultTTL(t *testing.T) {
 	assert.Equal(t, "https://cdn.example.com/k.txt", u)
 }
 
-// TestCOSStore_Delete 文档化当前行为：sanitizeKey 去掉尾部斜杠后，
-// Delete("dir/") 退化为删除单个对象 "dir"，不会递归删除前缀。
+// TestCOSStore_Delete documents current behavior: after sanitizeKey strips
+// the trailing slash, Delete("dir/") degenerates into deleting the single
+// object "dir" and does not recursively delete the prefix.
 func TestCOSStore_Delete(t *testing.T) {
 	st, f := newCOSStore(t)
 	ctx := context.Background()
@@ -288,7 +290,7 @@ func TestCOSStore_List(t *testing.T) {
 	assert.False(t, res.IsTruncated)
 	assert.Contains(t, res.Prefixes, "dir/sub/")
 
-	// badtime.txt 的时间解析失败被跳过
+	// badtime.txt's time-parse failure is skipped
 	resAll, err := st.List(ctx, "", "", "", 0)
 	require.NoError(t, err)
 	for _, o := range resAll.Objects {
@@ -315,9 +317,11 @@ func TestCOSStore_CreatePrefixAndError(t *testing.T) {
 	require.Error(t, st.CreatePrefix(ctx, "folder2"))
 }
 
-// TestCOSStore_RenamePrefix 注意：产品代码将 Object.Copy(ctx, name, sourceURL) 的
-// 目标与源参数传反了（oldKey 作为 name、newKey 作为 source），语义上是从 new 拷回 old。
-// 本测试仅验证 copy+delete 流程可走通，参数顺序问题作为 bug 单独上报。
+// TestCOSStore_RenamePrefix note: the product code passes the target and
+// source arguments of Object.Copy(ctx, name, sourceURL) swapped (oldKey as
+// name, newKey as source), which semantically copies from new back to old.
+// This test only verifies the copy+delete flow works end to end; the
+// argument-order issue is filed separately as a bug.
 func TestCOSStore_RenamePrefix(t *testing.T) {
 	st, f := newCOSStore(t)
 	ctx := context.Background()
@@ -362,10 +366,11 @@ func TestCOSStore_RenamePrefixErrors(t *testing.T) {
 	})
 }
 
-// 确保 cosStore 实现了 Store 接口
+// Ensure cosStore implements the Store interface
 var _ Store = (*cosStore)(nil)
 
-// TestCOSStore_Get_RoundTrip 验证 Get 读路径返回 Put 写入的原始内容。
+// TestCOSStore_Get_RoundTrip verifies the Get read path returns the original
+// content written by Put.
 func TestCOSStore_Get_RoundTrip(t *testing.T) {
 	st, _ := newCOSStore(t)
 	ctx := context.Background()
@@ -381,14 +386,15 @@ func TestCOSStore_Get_RoundTrip(t *testing.T) {
 	assert.Equal(t, payload, got)
 }
 
-// TestCOSStore_Get_NotFound 验证不存在的对象返回错误（SDK 侧 404）。
+// TestCOSStore_Get_NotFound verifies a missing object returns an error (404
+// from the SDK side).
 func TestCOSStore_Get_NotFound(t *testing.T) {
 	st, _ := newCOSStore(t)
 	_, err := st.Get(context.Background(), "missing.sql")
 	require.Error(t, err)
 }
 
-// TestCOSStore_Get_FailOps 验证 Get 失败分支（服务端 500）。
+// TestCOSStore_Get_FailOps verifies the Get failure branch (server-side 500).
 func TestCOSStore_Get_FailOps(t *testing.T) {
 	st, f := newCOSStore(t)
 	f.failOps["GET"] = true
@@ -396,5 +402,5 @@ func TestCOSStore_Get_FailOps(t *testing.T) {
 	require.Error(t, err)
 }
 
-// 防止未使用导入（cos 仅在类型断言上下文使用）
+// Prevent an unused import (cos is only used in type-assertion context)
 var _ = cos.AuthorizationTransport{}

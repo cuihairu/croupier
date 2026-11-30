@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// TestFromEnv 测试从环境变量加载配置
+// TestFromEnv covers loading config from environment variables
 func TestFromEnv(t *testing.T) {
-	// 保存原始环境变量
+	// Save the original environment variables
 	originalEnv := map[string]string{
 		"STORAGE_DRIVER":           os.Getenv("STORAGE_DRIVER"),
 		"STORAGE_BUCKET":           os.Getenv("STORAGE_BUCKET"),
@@ -23,7 +23,7 @@ func TestFromEnv(t *testing.T) {
 		"STORAGE_SIGNED_URL_TTL":   os.Getenv("STORAGE_SIGNED_URL_TTL"),
 	}
 
-	// 测试后恢复环境变量
+	// Restore the environment variables after the test
 	defer func() {
 		for k, v := range originalEnv {
 			if v == "" {
@@ -34,7 +34,7 @@ func TestFromEnv(t *testing.T) {
 		}
 	}()
 
-	// 设置测试环境变量
+	// Set the test environment variables
 	_ = os.Setenv("STORAGE_DRIVER", "s3")
 	_ = os.Setenv("STORAGE_BUCKET", "test-bucket")
 	_ = os.Setenv("STORAGE_REGION", "us-west-2")
@@ -76,9 +76,9 @@ func TestFromEnv(t *testing.T) {
 	}
 }
 
-// TestFromEnv_Empty 测试空环境变量
+// TestFromEnv_Empty covers empty environment variables
 func TestFromEnv_Empty(t *testing.T) {
-	// 清除所有相关环境变量
+	// Clear all relevant environment variables
 	envVars := []string{
 		"STORAGE_DRIVER", "STORAGE_BUCKET", "STORAGE_REGION",
 		"STORAGE_ENDPOINT", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY",
@@ -109,7 +109,7 @@ func TestFromEnv_Empty(t *testing.T) {
 	}
 }
 
-// TestFromEnv_ForcePathStyleVariations 测试 ForcePathStyle 的各种值
+// TestFromEnv_ForcePathStyleVariations covers the various values of ForcePathStyle
 func TestFromEnv_ForcePathStyleVariations(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -140,7 +140,7 @@ func TestFromEnv_ForcePathStyleVariations(t *testing.T) {
 	}
 }
 
-// TestFromEnv_SignedURLTTL 测试解析 TTL
+// TestFromEnv_SignedURLTTL covers TTL parsing
 func TestFromEnv_SignedURLTTL(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -166,7 +166,7 @@ func TestFromEnv_SignedURLTTL(t *testing.T) {
 	}
 }
 
-// TestValidate 测试配置验证
+// TestValidate covers config validation
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -252,7 +252,7 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// TestSanitizeKey 测试键名清理
+// TestSanitizeKey covers key sanitization
 func TestSanitizeKey(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -267,7 +267,7 @@ func TestSanitizeKey(t *testing.T) {
 		{"混合情况", "///path/./../to//./file", "to/file"},
 		{"只有点和双点", "./..", ""},
 		{"空字符串", "", ""},
-		{"复杂清理", "a/b/../../c/./d/../e", "c/e"}, // sanitizeKey 按词法解析 ..（回到上级）
+		{"复杂清理", "a/b/../../c/./d/../e", "c/e"}, // sanitizeKey resolves .. lexically (up one level)
 		{"带斜杠的空段", "a///b//c", "a/b/c"},
 	}
 
@@ -281,19 +281,19 @@ func TestSanitizeKey(t *testing.T) {
 	}
 }
 
-// TestBuildS3URL 测试构建 S3 URL
+// TestBuildS3URL covers building the S3 URL
 func TestBuildS3URL(t *testing.T) {
 	tests := []struct {
 		name     string
 		cfg      Config
-		expected string // 只检查关键部分
+		expected string // only the key part is checked
 	}{
 		{
 			name: "基本 S3 URL",
 			cfg: Config{
 				Bucket: "my-bucket",
 			},
-			expected: "s3://my-bucket", // 无查询参数时不带 ?
+			expected: "s3://my-bucket", // no ? when there are no query parameters
 		},
 		{
 			name: "带 region",
@@ -309,7 +309,7 @@ func TestBuildS3URL(t *testing.T) {
 				Bucket:   "my-bucket",
 				Endpoint: "https://s3.amazonaws.com",
 			},
-			expected: "endpoint=https%3A%2F%2Fs3.amazonaws.com", // URL 编码
+			expected: "endpoint=https%3A%2F%2Fs3.amazonaws.com", // URL-encoded
 		},
 		{
 			name: "强制路径样式",
@@ -341,7 +341,7 @@ func TestBuildS3URL(t *testing.T) {
 	}
 }
 
-// TestConfigDefaults 测试配置默认值
+// TestConfigDefaults covers config defaults
 func TestConfigDefaults(t *testing.T) {
 	cfg := Config{}
 
@@ -353,7 +353,7 @@ func TestConfigDefaults(t *testing.T) {
 	}
 }
 
-// MockStore 用于测试 Store 接口
+// MockStore is used to test the Store interface
 type MockStore struct {
 	PutCalled        bool
 	LastKey          string
@@ -387,12 +387,12 @@ func (m *MockStore) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-// TestMockStore 测试模拟存储
+// TestMockStore covers the mock store
 func TestMockStore(t *testing.T) {
 	ctx := context.Background()
 	store := &MockStore{}
 
-	// 测试 Put
+	// Test Put
 	data := strings.NewReader("test data")
 	err := store.Put(ctx, "test/key.txt", data, 9, "text/plain")
 	if err != nil {
@@ -406,7 +406,7 @@ func TestMockStore(t *testing.T) {
 		t.Errorf("LastKey = %q, want 'test/key.txt'", store.LastKey)
 	}
 
-	// 测试 SignedURL
+	// Test SignedURL
 	url, err := store.SignedURL(ctx, "test/key.txt", "GET", time.Hour)
 	if err != nil {
 		t.Fatalf("SignedURL() error = %v", err)
@@ -419,7 +419,7 @@ func TestMockStore(t *testing.T) {
 		t.Errorf("SignedURL() = %q, want 'https://example.com/signed-url'", url)
 	}
 
-	// 测试 Delete
+	// Test Delete
 	err = store.Delete(ctx, "test/key.txt")
 	if err != nil {
 		t.Fatalf("Delete() error = %v", err)
@@ -433,7 +433,7 @@ func TestMockStore(t *testing.T) {
 	}
 }
 
-// BenchmarkSanitizeKey 性能基准测试
+// BenchmarkSanitizeKey measures sanitization performance
 func BenchmarkSanitizeKey(b *testing.B) {
 	key := "path/./to/../file//with/slashes"
 	b.ResetTimer()
@@ -442,7 +442,7 @@ func BenchmarkSanitizeKey(b *testing.B) {
 	}
 }
 
-// BenchmarkBuildS3URL 性能基准测试
+// BenchmarkBuildS3URL measures S3 URL building performance
 func BenchmarkBuildS3URL(b *testing.B) {
 	cfg := Config{
 		Bucket:         "test-bucket",

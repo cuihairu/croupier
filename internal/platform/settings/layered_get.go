@@ -35,7 +35,7 @@ func (l *Layered) GetString(ctx context.Context, key string) (string, string, bo
 }
 
 // GetBool resolves a boolean setting through the layers.
-// 未找到时返回 def（fail-open 由调用方决定）。
+// Returns def when not found (fail-open is the caller's decision).
 func (l *Layered) GetBool(key string, def bool) bool {
 	if !IsValidKey(key) {
 		return def
@@ -66,8 +66,9 @@ func (l *Layered) GetBool(key string, def bool) bool {
 }
 
 // getBoolWithSource resolves a boolean setting through the layers and reports
-// which layer provided it（database/config）and whether any did。bool 原始值
-// 经 GetString 读不出（string unmarshal 失败），探测覆盖必须走本方法。
+// which layer provided it (database/config) and whether any did. A raw bool
+// cannot be read back through GetString (string unmarshal fails), so probe
+// coverage must go through this method.
 func (l *Layered) getBoolWithSource(key string, def bool) (bool, string, bool) {
 	if !IsValidKey(key) || l == nil {
 		return def, "default", false
@@ -109,7 +110,7 @@ func (l *Layered) GetInt(key string, def int) int {
 		if err := json.Unmarshal(raw, &v); err == nil {
 			return v, true
 		}
-		// 容错：数值被存成字符串。
+		// Tolerate numbers stored as strings.
 		var s string
 		if err := json.Unmarshal(raw, &s); err == nil {
 			if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
@@ -131,12 +132,15 @@ func (l *Layered) GetInt(key string, def int) int {
 	return def
 }
 
-// FeatureEnabled 合成五域开关：L2（部署级物理裁剪）∧ L3（运营级软开关）。
+// FeatureEnabled composes a five-domain feature switch: L2 (deployment-level
+// physical trimming) AND L3 (operations-level soft switch).
 //
-//   - L2 显式 false → 恒 false（L3 无法开启被部署裁剪的域）
-//   - L2 未设置（默认启用）→ 跟随 L3；L3 也未设置 → true（fail-open）
+//   - L2 explicitly false → always false (L3 cannot enable a domain trimmed
+//     away at deployment)
+//   - L2 unset (enabled by default) → follow L3; L3 also unset → true
+//     (fail-open)
 //
-// name 取 config.Flag* 常量值。
+// name takes a config.Flag* constant value.
 func (l *Layered) FeatureEnabled(name string) bool {
 	l2 := true
 	if l != nil {
@@ -155,21 +159,25 @@ func (l *Layered) FeatureEnabled(name string) bool {
 	return l.GetBool(featureKey(name), true)
 }
 
-// stringOrEmpty 丢弃 GetString 的 found 标志，便于快照组装。
+// stringOrEmpty discards GetString's found flag for convenient snapshot
+// assembly.
 //
-//nolint:revive // 参数名 _ 保持调用点可读
+//nolint:revive // the _ parameter keeps call sites readable
 func stringOrEmpty(v string, _ string, _ bool) string { return v }
 
-// ---- 凭据值内引用展开（todo 4251）----
+// ---- In-value credential reference expansion (todo 4251) ----
 //
-// secretKeys 类键的取值支持 vault:// 路径引用（vault-provider 设计 §5）：
-// L1 yaml 与 L3 DB 共用同一条规则。展开函数由 svc 装配期注入（nil = 未接
-// 密码箱，全部值原样直通——存量内联部署零行为变化）。
+// secretKeys-class keys support vault:// path references (vault-provider
+// design §5); L1 yaml and L3 DB share the same rule. The expansion function is
+// injected at svc assembly time (nil = vault not wired, every value passes
+// through unchanged — zero behavior change for existing inline deployments).
 
-// intSafe 将 int64 配置值收窄到 int：超出 int32 可表示范围时回退默认值。
-// 32 位平台（GOARCH=386/arm）上 int 为 32 位，直接 int(v) 会静默截断
-// （CodeQL go/incorrect-integer-conversion）；统一按 int32 边界收口，
-// 跨平台行为一致，配置值合理域远小于该边界。
+// intSafe narrows an int64 config value to int: it falls back to the default
+// when the value exceeds the int32 representable range. On 32-bit platforms
+// (GOARCH=386/arm) int is 32 bits and a plain int(v) would truncate silently
+// (CodeQL go/incorrect-integer-conversion); clamping uniformly at the int32
+// boundary keeps behavior consistent across platforms, and sane config values
+// sit far below that boundary.
 func intSafe(v, def int64) int {
 	if v < math.MinInt32 || v > math.MaxInt32 {
 		return int(def)
@@ -177,9 +185,11 @@ func intSafe(v, def int64) int {
 	return int(v)
 }
 
-// getIntWithSource 带来源读整型（database/config/default），层逻辑同 GetInt
-// （含数值被存成字符串的容错）。GetString 只解字符串、GetInt 不带来源，
-// perf.* 快照两者都要，故单独成 helper（同 getBoolWithSource 先例）。
+// getIntWithSource reads an integer together with its source
+// (database/config/default); the layer logic matches GetInt (including the
+// number-stored-as-string fallback). GetString only decodes strings and GetInt
+// carries no source, while the perf.* snapshot needs both, so this lives in
+// its own helper (same precedent as getBoolWithSource).
 func (l *Layered) getIntWithSource(key string, def int64) (int64, string) {
 	if !IsValidKey(key) || l == nil {
 		return def, "default"

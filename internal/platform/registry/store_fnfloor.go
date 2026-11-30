@@ -13,16 +13,20 @@ import (
 	"github.com/cuihairu/croupier/internal/platform/registry/sdkversion"
 )
 
-// 函数级最低函数版本门槛存取（判定见 control_handler.evaluateSDKVersionFloor，
-// 比的是函数描述符自身的 version，与 SDK 版本无关）。
-// DB 模式：落 game 库 function_version_floors 表（经 scopeContext 解析 per-game
-// 连接，对齐高水位/契约物化路径）。表模型在 internal/model（migration/0030），
-// 但 registry 不能 import model（agent_session_model 反向依赖本包，import
-// cycle），故此处用匿名 struct + Table() 直达表——列集与
-// model.FunctionVersionFloor 保持一致。无 DB（内存 registry）退化为进程内
-// map：重启丢失，见文档「已知边界」。
+// Storage for function-level minimum version floors (verdict logic in
+// control_handler.evaluateSDKVersionFloor, which compares the function
+// descriptor's own version and is unrelated to the SDK version).
+// DB mode: rows land in the game DB function_version_floors table (per-game
+// connection resolved via scopeContext, aligned with the high-water-mark /
+// contract materialization paths). The table model lives in internal/model
+// (migration/0030), but registry cannot import model (agent_session_model
+// depends back on this package: import cycle), so an anonymous struct +
+// Table() reaches the table directly here — the column set must stay in sync
+// with model.FunctionVersionFloor. Without a DB (in-memory registry) it
+// degrades to an in-process map: lost on restart, see the docs "known
+// boundaries".
 
-// functionVersionFloorRow mirrors model.FunctionVersionFloor（列集变更需两侧同步）.
+// functionVersionFloorRow mirrors model.FunctionVersionFloor (column set changes must be synced on both sides).
 type functionVersionFloorRow struct {
 	ID         uint64 `gorm:"primaryKey"`
 	GameID     string `gorm:"size:64;uniqueIndex:idx_fn_floor_game_env_fn"`
@@ -40,9 +44,11 @@ func fnFloorKey(gameID, env, functionID string) string {
 	return gameID + "\x00" + env + "\x00" + functionID
 }
 
-// GetFunctionVersionFloors 返回 (game_id, env) 下全部函数级最低版本
-// （function_id → min_version）。注册评估每请求调用一次（批量取，避免
-// 逐函数查询）；出错降级为空表（门槛缺失只放宽判定，不阻断注册）。
+// GetFunctionVersionFloors returns all function-level minimum versions under
+// (game_id, env) (function_id → min_version). Registration evaluation calls it
+// once per request (batched, avoiding per-function queries); on error it
+// degrades to an empty map (a missing floor only relaxes the verdict and does
+// not block registration).
 func (s *Store) GetFunctionVersionFloors(gameID, env string) map[string]string {
 	out := map[string]string{}
 	if s == nil {
@@ -73,8 +79,9 @@ func (s *Store) GetFunctionVersionFloors(gameID, env string) map[string]string {
 	return out
 }
 
-// GetFunctionVersionFloor 返回单函数的最低版本（无配置返回 ""）。设置
-// API 回显用；注册评估走批量 GetFunctionVersionFloors。
+// GetFunctionVersionFloor returns the minimum version for a single function
+// ("" when not configured). Used by the settings API echo; registration
+// evaluation goes through the batched GetFunctionVersionFloors.
 func (s *Store) GetFunctionVersionFloor(gameID, env, functionID string) string {
 	if s == nil || strings.TrimSpace(functionID) == "" {
 		return ""
@@ -97,9 +104,10 @@ func (s *Store) GetFunctionVersionFloor(gameID, env, functionID string) string {
 	return s.fnFloor[fnFloorKey(gameID, env, functionID)]
 }
 
-// SetFunctionVersionFloor 设置/更新函数级最低版本。minVersion 必须可解析
-// （sdkversion.Parseable），否则返回错误——门槛两端可解析才生效，不可
-// 解析值入库是死配置。
+// SetFunctionVersionFloor sets/updates a function-level minimum version.
+// minVersion must be parseable (sdkversion.Parseable), otherwise an error is
+// returned — a floor only takes effect when both ends can parse it; storing an
+// unparseable value is dead configuration.
 func (s *Store) SetFunctionVersionFloor(gameID, env, functionID, minVersion, updatedBy string) error {
 	if s == nil {
 		return errors.New("registry store is nil")
@@ -137,8 +145,9 @@ func (s *Store) SetFunctionVersionFloor(gameID, env, functionID, minVersion, upd
 	return nil
 }
 
-// DeleteFunctionVersionFloor 清空函数级最低版本（物理删行：硬删模型，
-// 软删残留会占住物理唯一索引——0024 同族教训）。
+// DeleteFunctionVersionFloor clears a function-level minimum version (physical
+// row delete: the model is hard-delete, soft-deleted leftovers would occupy the
+// physical unique index — lesson from the 0024 family).
 func (s *Store) DeleteFunctionVersionFloor(gameID, env, functionID string) error {
 	if s == nil || strings.TrimSpace(functionID) == "" {
 		return nil

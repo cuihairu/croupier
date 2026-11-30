@@ -13,9 +13,10 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// SetAgentDraining 设置/清除 agent 的 draining 路由门（ops 侧显式状态）。
-// 返回 agent 是否在册（未找到时无操作并返回 false，调用方据此决定是否
-// 回 404，与 opsNodeDrain 的 ResolveAgentConn 存在性检查互补）。
+// SetAgentDraining sets or clears an agent's draining routing gate (an
+// explicit state set from ops). Returns whether the agent is registered
+// (no-op and false if not found; the caller decides whether to return 404,
+// complementing the ResolveAgentConn existence check in opsNodeDrain).
 func (s *Store) SetAgentDraining(agentID string, draining bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -49,16 +50,19 @@ func cloneAgentSession(session *AgentSession) *AgentSession {
 		return nil
 	}
 	var clone AgentSession
-	// encoded 是 json.Marshal 的产物，对同一结构再 Unmarshal 恒成功，
-	// err 分支为死代码已删（Marshal 的 err 路径因 ProviderSession.OpenAPIDoc
-	// 为 json.RawMessage 可失败，可达需保留）。
+	// encoded comes from json.Marshal, so unmarshaling it back into the same
+	// struct always succeeds; the err branch was removed as dead code (the
+	// Marshal err path can still fail because ProviderSession.OpenAPIDoc is a
+	// json.RawMessage, so it is retained).
 	_ = json.Unmarshal(encoded, &clone)
 	return &clone
 }
 
-// PreviousFunctionSchema 返回该 agent 当前会话中函数的上一次注册
-// input/output schema（同 scope），用于注册时 schema 兼容性 diff。
-// 会话不存在 / scope 不一致 / 函数不在会话中均返回 ok=false（视为首次注册）。
+// PreviousFunctionSchema returns the previously registered input/output schema
+// for a function in the agent's current session (same scope), used for schema
+// compatibility diffs at registration time. It returns ok=false when the
+// session does not exist, the scope differs, or the function is absent from the
+// session (treated as a first registration).
 func (s *Store) PreviousFunctionSchema(agentID, gameID, env, functionID string) (inputSchema, outputSchema string, ok bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -186,9 +190,11 @@ type AgentSessionLoader interface {
 	LoadActiveSessions(ctx context.Context) ([]*AgentSession, error)
 }
 
-// RemoveAgentIfStale 删除 agent 的注册会话（断连/对账清理）。notAfter
-// 之后的新注册或心跳（两者都刷新 LastSeen）会中止删除——断连清理与
-// 瞬间重连注册的竞态里不能删掉新会话。返回是否实际删除。
+// RemoveAgentIfStale deletes an agent's registered session (disconnect or
+// reconciliation cleanup). A new registration or heartbeat after notAfter
+// (both refresh LastSeen) aborts the delete — a disconnect cleanup must not
+// remove a session from an instantaneous reconnect race. Returns whether a
+// session was actually deleted.
 func (s *Store) RemoveAgentIfStale(agentID string, notAfter time.Time) bool {
 	if agentID == "" {
 		return false
@@ -205,10 +211,13 @@ func (s *Store) RemoveAgentIfStale(agentID string, notAfter time.Time) bool {
 	}
 	delete(s.agents, agentID)
 	s.mu.Unlock()
-	// 注意：断连摘除不删 provider 元数据行（#11）——HA 下 agent 断 A 连 B
-	// 时，B 的注册可能先于 A 的断连清理落行，此处再删会误删存活实例的
-	// 元数据。行随会话过期清理（ExpireAt 过期的 agent 必然全量重注册，
-	// 重注册先行刷新行，无竞态窗口），滞后有界。
+	// Note: disconnect removal does not delete provider metadata rows (#11) —
+	// under HA, when an agent drops connection A and connects to B, B's
+	// registration may land before A's disconnect cleanup; deleting here would
+	// wrongly remove metadata for a live instance. Rows are cleaned up with
+	// session expiry (an agent whose ExpireAt has passed must fully
+	// re-register, and re-registration refreshes the rows first, so there is
+	// no race window); lag is bounded.
 	return true
 }
 
@@ -217,8 +226,9 @@ func (s *Store) LoadFromDB(ctx context.Context, loader AgentSessionLoader) error
 	return s.LoadFromDBFiltered(ctx, loader, nil)
 }
 
-// LoadFromDBFiltered 按 keep 过滤灌回快照行；keep == nil 等价全量恢复
-// （单实例/归属目录不可用时的语义）。
+// LoadFromDBFiltered restores snapshot rows filtered by keep; keep == nil is
+// equivalent to a full restore (the semantics when the single instance / owner
+// directory is unavailable).
 func (s *Store) LoadFromDBFiltered(ctx context.Context, loader AgentSessionLoader, keep func(*AgentSession) bool) error {
 	if s.db == nil {
 		return fmt.Errorf("database not enabled")
@@ -319,11 +329,11 @@ func decodeRegistrationSession(raw string) (*AgentSession, error) {
 	return &session, nil
 }
 
-// StartCleanupRoutine 启动后台清理过期 Session 的 goroutine
-// 定期从内存中删除过期的 AgentSession，保持内存数据有效
+// StartCleanupRoutine starts a background goroutine that periodically removes
+// expired AgentSessions from memory, keeping in-memory data valid.
 func (s *Store) StartCleanupRoutine(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
-		interval = 1 * time.Minute // 默认每分钟清理一次
+		interval = 1 * time.Minute // clean up once a minute by default
 	}
 
 	go func() {
@@ -344,14 +354,15 @@ func (s *Store) StartCleanupRoutine(ctx context.Context, interval time.Duration)
 	slog.Info("Started registry cleanup routine", "interval", interval)
 }
 
-// cleanupExpiredSessions 清理过期的 AgentSession
+// cleanupExpiredSessions removes expired AgentSessions
 func (s *Store) cleanupExpiredSessions() {
 	s.mu.Lock()
 
 	now := time.Now()
 	expiredCount := 0
-	// 过期会话的 provider 元数据行随会话清理（#11）：锁外做 DB 删除，
-	// 避免在注册锁内做慢 I/O。
+	// Provider metadata rows of expired sessions are cleaned up with the
+	// session (#11): do the DB deletion outside the lock to avoid slow I/O
+	// while holding the registration lock.
 	expiredSessions := make([]*AgentSession, 0)
 
 	for agentID, sess := range s.agents {
@@ -359,7 +370,7 @@ func (s *Store) cleanupExpiredSessions() {
 			continue
 		}
 
-		// 检查是否过期
+		// Check whether the session has expired
 		if sess.ExpireAt.Before(now) {
 			delete(s.agents, agentID)
 			expiredCount++

@@ -15,7 +15,7 @@ type fileStore struct {
 	base         string
 	publicPrefix string
 	ttl          time.Duration
-	publicURL    string // 公共访问 URL 前缀
+	publicURL    string // public URL prefix
 }
 
 func OpenFile(_ context.Context, c Config) (Store, error) {
@@ -41,13 +41,13 @@ func (s *fileStore) Put(_ context.Context, key string, r ReadSeeker, _ int64, _ 
 	key = sanitizeKey(key)
 	rawPath := filepath.Join(s.base, filepath.FromSlash(key))
 
-	// 确保路径在 base 目录内，防止路径遍历攻击
+	// Keep the path inside the base directory to prevent path traversal attacks
 	safePath, err := s.validateAndCleanPath(rawPath)
 	if err != nil {
 		return err
 	}
 
-	// 确保父目录存在
+	// Ensure the parent directory exists
 	if err := os.MkdirAll(filepath.Dir(safePath), 0o755); err != nil {
 		return err
 	}
@@ -63,11 +63,13 @@ func (s *fileStore) Put(_ context.Context, key string, r ReadSeeker, _ int64, _ 
 	return nil
 }
 
-// Get 打开对象文件返回读取流。对象不存在时返回包装 os.ErrNotExist 的错误。
+// Get opens the object file and returns a read stream. If the object does not
+// exist, it returns an error wrapping os.ErrNotExist.
 func (s *fileStore) Get(_ context.Context, key string) (io.ReadCloser, error) {
 	key = sanitizeKey(key)
 	rawPath := filepath.Join(s.base, filepath.FromSlash(key))
-	// 确保路径在 base 目录内，防止路径遍历攻击（与 Put/Delete 同一道闸）
+	// Keep the path inside the base directory to prevent path traversal attacks
+	// (the same gate as Put/Delete)
 	safePath, err := s.validateAndCleanPath(rawPath)
 	if err != nil {
 		return nil, err
@@ -81,25 +83,26 @@ func (s *fileStore) SignedURL(_ context.Context, key string, method string, _ ti
 	}
 	key = sanitizeKey(key)
 
-	// 如果配置了 PublicURL,使用 PublicURL
+	// If PublicURL is configured, use it
 	if s.publicURL != "" {
 		return strings.TrimRight(s.publicURL, "/") + "/" + key, nil
 	}
 
-	// 否则返回相对路径,由 HTTP 服务器的 /uploads/ 路径提供
+	// Otherwise return a relative path served by the HTTP server's /uploads/ route
 	u := url.URL{Path: s.publicPrefix + key}
 	return u.String(), nil
 }
 
 func (s *fileStore) Delete(_ context.Context, key string) error {
-	// sanitizeKey 会剥掉尾斜杠：目录键的语义必须先记录（见 s3Store.Delete）。
+	// sanitizeKey strips trailing slashes, so the directory-key semantics must be
+	// captured before sanitizing (see s3Store.Delete).
 	isDir := strings.HasSuffix(strings.TrimSpace(key), "/")
 	key = sanitizeKey(key)
 
-	// 如果是文件夹（尾斜杠键），递归删除
+	// Directory key (trailing slash): delete recursively
 	if isDir {
 		rawPath := filepath.Join(s.base, filepath.FromSlash(key))
-		// 确保路径在 base 目录内，防止路径遍历攻击
+		// Keep the path inside the base directory to prevent path traversal attacks
 		safePath, err := s.validateAndCleanPath(rawPath)
 		if err != nil {
 			return err
@@ -107,9 +110,9 @@ func (s *fileStore) Delete(_ context.Context, key string) error {
 		return os.RemoveAll(safePath)
 	}
 
-	// 否则删除单个文件
+	// Otherwise delete a single file
 	rawPath := filepath.Join(s.base, filepath.FromSlash(key))
-	// 确保路径在 base 目录内，防止路径遍历攻击
+	// Keep the path inside the base directory to prevent path traversal attacks
 	safePath, err := s.validateAndCleanPath(rawPath)
 	if err != nil {
 		return err
@@ -132,18 +135,18 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 		return ListResult{}, err
 	}
 
-	// 遍历目录
+	// Walk the directory
 	err = filepath.Walk(searchPath, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
 
-		// 跳过根目录本身
+		// Skip the root directory itself
 		if path == searchPath {
 			return nil
 		}
 
-		// 跳过标记之前的文件（用于分页）
+		// Skip files before the marker (used for pagination)
 		if marker != "" {
 			relPath, _ := filepath.Rel(s.base, path)
 			if relPath <= marker {
@@ -151,7 +154,7 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 			}
 		}
 
-		// 检查是否达到限制
+		// Check whether the limit has been reached
 		if limit > 0 && len(result.Objects) >= limit {
 			result.IsTruncated = true
 			if len(result.Objects) > 0 {
@@ -161,31 +164,31 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 			return fmt.Errorf("limit reached")
 		}
 
-		// 如果是目录且使用了分隔符，添加到前缀列表
+		// With a delimiter in use, a directory becomes a prefix entry
 		if info.IsDir() && delimiter != "" {
 			relPath, _ := filepath.Rel(s.base, path)
 			result.Prefixes = append(result.Prefixes, filepath.ToSlash(relPath)+delimiter)
 			return filepath.SkipDir
 		}
 
-		// 跳过目录
+		// Skip directories
 		if info.IsDir() {
 			return nil
 		}
 
-		// 获取相对路径作为键
+		// Use the relative path as the key
 		relPath, err := filepath.Rel(s.base, path)
 		if err != nil {
 			return err
 		}
 		key := filepath.ToSlash(relPath)
 
-		// 添加文件信息
+		// Append the file info
 		result.Objects = append(result.Objects, ObjectInfo{
 			Key:          key,
 			Size:         info.Size(),
 			LastModified: info.ModTime(),
-			ETag:         info.ModTime().String(), // 文件系统没有 ETag，使用修改时间
+			ETag:         info.ModTime().String(), // no ETag on a filesystem, use the modification time
 		})
 
 		return nil
@@ -200,12 +203,12 @@ func (s *fileStore) List(_ context.Context, prefix, marker, delimiter string, li
 
 func (s *fileStore) CreatePrefix(_ context.Context, prefix string) error {
 	prefix = sanitizeKey(prefix)
-	// 确保以 / 结尾
+	// Ensure it ends with /
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
 	rawPath := filepath.Join(s.base, filepath.FromSlash(prefix))
-	// 确保路径在 base 目录内，防止路径遍历攻击
+	// Keep the path inside the base directory to prevent path traversal attacks
 	safePath, err := s.validateAndCleanPath(rawPath)
 	if err != nil {
 		return err
@@ -227,7 +230,7 @@ func (s *fileStore) RenamePrefix(_ context.Context, oldPrefix, newPrefix string)
 	oldRawPath := filepath.Join(s.base, filepath.FromSlash(oldPrefix))
 	newRawPath := filepath.Join(s.base, filepath.FromSlash(newPrefix))
 
-	// 确保路径在 base 目录内，防止路径遍历攻击
+	// Keep the path inside the base directory to prevent path traversal attacks
 	oldSafePath, err := s.validateAndCleanPath(oldRawPath)
 	if err != nil {
 		return err
