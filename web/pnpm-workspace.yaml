@@ -140,17 +140,25 @@ overrides:
   # hono query parser 差异与 SSG 路径穿越（patched 4.13.5）、svgo removeScripts 绕过（patched 2.8.4）
   multer: '>=2.4.0 <3.0.0' # 2026-09-30 抬至 2.4.0（DoS patched 2.4.0）
   hono: '>=4.13.16 <5.0.0' # 2026-10-23 抬（Dependabot <4.13.11 修复线；peer 解析同步）；2026-12-01 抬至 4.13.16（Dependabot #500-#504 五条：csrf/mount/css/RegExpRouter/validator，GHSA-46wx/-4m76/-3gg2/-h7mg/-4h7h，patched 4.13.16）
-  '@hono/node-server@>=1.19.11 <1.19.18': '>=1.19.18 <2.0.0' # 2026-12-01 抬（Dependabot #499 GHSA-jpvv-r467-5p4w 反斜杠路径分隔符绕过，patched 1.19.18；范围键只碰 1.x 线，@utoo/pack 将来要 2.x 时不被拦）
+  '@hono/node-server@>=1.19.11 <2.0.0': '>=2.1.11 <3.0.0' # 2026-12-01 抬（Dependabot #491 GHSA-rmxm-3fg6-px4f serveStatic 二次解码 patched 2.1.3 + #499 GHSA-jpvv-r467-5p4w patched 1.19.18；跨 major 强推，@utoo/pack 声明的 ^1.19.11 不满足，依据见下方 2026-12-01 复核）
+  '@hono/node-ws@<1.3.2': '>=1.3.2 <2.0.0' # 2026-12-01 抬（peer 跟随 node-server 2.x：1.3.2 声明 ^2.1.6）
+  # 2026-12-01 预防批次（pnpm audit 当日新增、尚未成为 Dependabot alert；全部同 major 内抬到 patched 版，避免下周 Dependabot 再红）：
+  cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <8.0.0' # critical GHSA-ghv9-86vm-4v8m Windows batch 注入，patched 7.1.0；仅 eslint/execa/foreground-child 链引入
+  body-parser@>=2.0.0 <2.4.0: '>=2.4.0 <3.0.0' # high GHSA-27r3-jxmh-p828 压缩请求尾随字节 DoS，patched 2.4.0；express 5.x（umi dev/mock server）引入
+  probe-image-size@<7.3.1: '>=7.3.1 <8.0.0' # high GHSA-gjj5-9665-rwrc SVG 解析二次时间 DoS，patched 7.3.1；less/less-loader 引入
+  pbkdf2@<3.1.7: '>=3.1.7 <4.0.0' # moderate GHSA-477h-4r7f-fvrx 长密码重复 hash DoS，patched 3.1.7；crypto-browserify 浏览器 polyfill 引入
+  zod@>=4.0.0 <4.6.6: '>=4.6.6 <5.0.0' # high GHSA-mrhx-c7xc-m3w5 超大集合校验内存耗尽，patched 4.6.6；eslint-plugin-react-hooks 链引入
   svgo: '>=2.8.4 <3.0.0'
   svgo@>=1.0.0 <2.8.3: '>=2.8.3 <3.0.0'
   # 保留不修复（2026-08-02 评估）：
   # - react-router/react-router-dom 6.x → 已于 2026-08-19 修复：官方发布 6.30.6 安全回移，见上方 overrides
-  # - @hono/node-server 2.x：@hono/node-ws@1.3.1 peer 约束 ^1.19.11，强制升级会破坏 utoopack dev server（medium，仅构建时依赖）
-  #   （2026-11-07 复核：Dependabot #491 GHSA-rmxm-3fg6-px4f patched 2.1.3，node-ws peer 仍 ^1.19.11，维持不修复）
-  #   （2026-12-01 复核：@hono/node-ws 1.3.2 已改 peer ^2.1.6，但 @utoo/pack 最新 1.6.10 仍依赖 ^1.19.11——2.x 的阻碍从 node-ws 换成 @utoo/pack 本身；
-  #    #491 为 serveStatic 二次解码，@utoo/pack 的 max dev 静态服务正是用 serveStatic 提供 public/（仅本机开发服务，不在构建产物/部署面），适用但暴露面仅本机 dev；
-  #    #499 已在 1.x 线内抬 1.19.18 闭合；v2 公开 API 未变（官方 2.0.0 release notes），但跨 major 强推超出 @utoo/pack 声明范围 ^1.19.11 且 CI 无 dev server 用例可验，
-  #    维持不修复，待 @utoo/pack 自身声明 2.x 再抬）
+  # - @hono/node-server 2.x → 已于 2026-12-01 修复（代决）：2026-08-02 评估因 @hono/node-ws@1.3.1 peer ^1.19.11 保留不修复，2026-11-07 复核维持；
+  #   2026-12-01 复核：node-ws 1.3.2 已改 peer ^2.1.6，v2 公开 API 未变（官方 2.0.0 release notes），唯一阻碍是 @umijs/bundler-utoopack 钉的 @utoo/pack 1.5.2
+  #   仍声明 ^1.19.11（最新 1.6.10 同）。@utoo/pack 只有 esm/commands/dev.js 用到 node-server（serve + serveStatic + node-ws HMR），build.js 不用；
+  #   本机实弹 max dev 2.1.11：启动 28s、/ 与 public/ 静态 200、chunk 200、/turbopack-hmr 101、max build 124 文件与 CI 持平。
+  #   #491（serveStatic 二次解码，patched 2.1.3）随 2.x 闭合。回滚 = 删掉两条 @hono/node-* override 后 pnpm install --lockfile-only
+  # - glob 10.5.0 GHSA-3g3m-2fjr-6pw4（moderate，AbortSignal 取消绕过，patched 13.0.7）→ 2026-12-01 评估保留不修复：同时满足它与 #531 的只有 >=14.0.6，
+  #   但实例归 jest 30（^10.x）与 rimraf@5（^10.2.5）所有，跨 4 个 major，jest 运行面不接受；等 jest/rimraf 自身升 glob 线再抬
   # - deepmerge（2026-11-07 评估，Dependabot #482/#483/#487，GHSA-gcqx-w48m-w2h4 prototype poisoning）：
   #   上游无补丁版本（npm latest 4.3.1 即 last_affected，5.x 未发布），Dependabot security_update_not_possible，等待上游修复
   # 保留不修复（2026-08-15 评估）：
