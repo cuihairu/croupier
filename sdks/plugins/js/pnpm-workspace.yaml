@@ -3,6 +3,11 @@ allowBuilds:
   # the SDK uses it as a plain library, so no build script is needed.
   protobufjs: false
 
+overrides:
+  # 2026-12-01 抬（Dependabot #534 critical，GHSA-ghv9-86vm-4v8m Windows batch 注入，patched 7.1.0；
+  # 仅 eslint/execa 链引入，6.x 线消费者不在受影响范围 >=7.0.0 内）
+  cross-spawn@>=7.0.0 <7.1.0: ">=7.1.0 <8.0.0"
+
 # 2026-11-07 Dependabot #483（GHSA-gcqx-w48m-w2h4 deepmerge prototype poisoning，low）：
 # 上游无补丁版本（npm latest 4.3.1 即 last_affected，5.x 未发布），无可钳目标，
 # 不设 override，等待上游修复；完整处置见 web/pnpm-workspace.yaml 同日备注

@@ -21,6 +21,9 @@ overrides:
   # 2026-11-07 抬（Dependabot #496，GHSA-g3hv-75wg-m249 globparts amplification，
   # patched 11.0.1；3.1.5 实例在受影响范围 >=7.0.0 之外，不钳）
   minimatch@>=7.0.0 <11.0.1: ">=11.0.1"
+  # 2026-12-01 抬（Dependabot #533 critical，GHSA-ghv9-86vm-4v8m Windows batch 注入，patched 7.1.0；
+  # 仅 eslint/execa 链引入，6.x 线消费者不在受影响范围 >=7.0.0 内）
+  cross-spawn@>=7.0.0 <7.1.0: ">=7.1.0 <8.0.0"
   # 2026-09-30 安全补丁：semver 6.x ReDoS（patched 6.3.1）。裸键 `semver:` 会把
   # make-dir@4（jest 链）所需的 semver ^7 也钳进 6.x——`semver/functions/gte`
   # 是 v7 专有子路径，require 直接 Cannot find module（2388c30 引入、CI-JS-SDK
