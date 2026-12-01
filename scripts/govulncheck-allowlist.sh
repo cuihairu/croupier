@@ -11,7 +11,6 @@ set -euo pipefail
 
 # ---- 豁免清单（格式：GOID|处置说明） ----
 ALLOWLIST=(
-  "GO-2026-6452|excelize GetRows panic（CVE-2026-59162）；已 replace 到上游 master f0b1c24ee69c（含修复 #2331/#2366），vulndb 尚无 fixed 版本可登记；上游发版后撤 replace 与本条目"
 )
 
 govulncheck_bin="${GOVULNCHECK_BIN:-$HOME/go/bin/govulncheck}"
