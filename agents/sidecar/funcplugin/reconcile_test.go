@@ -76,7 +76,18 @@ func keys(m map[string]Registered) []string {
 
 func writeList(t *testing.T, file, list string) {
 	t.Helper()
-	if err := os.WriteFile(file, []byte(list), 0o600); err != nil {
+	// Atomic replace: os.WriteFile truncates in place, so a ListFunctions
+	// re-read landing in the truncation window sees a zero-byte file — which
+	// is a fully valid empty declaration and legally empties the registration
+	// set (-race nightly suite 2026-12-03: "registered ids []" while the
+	// 20ms rewrite loop raced the plugin's per-call re-read). Write-then-
+	// rename keeps every read whole; an intentionally empty list is still
+	// expressible by passing "" here.
+	tmp := file + ".tmp"
+	if err := os.WriteFile(tmp, []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, file); err != nil {
 		t.Fatal(err)
 	}
 }
