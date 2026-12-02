@@ -236,7 +236,15 @@ func (c *Collector) collectProcesses(ctx context.Context) ([]*opsv1.ProcessMetri
 		snaps = snaps[:maxProcesses]
 	}
 
-	scan := scanListeners(pidNames)
+	// A cancelled walk also skips the listener scan: it is the one remaining
+	// /proc read in this call and the only one without ctx awareness. On hosts
+	// with huge process tables it costs seconds and would defeat the
+	// prompt-stop contract above; the ports face comes back empty (a missing
+	// face, not a partial one), mirroring the process face.
+	var scan listenerScan
+	if ctx.Err() == nil {
+		scan = scanListeners(pidNames)
+	}
 
 	out := make([]*opsv1.ProcessMetrics, 0, len(snaps))
 	for _, s := range snaps {

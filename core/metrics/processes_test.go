@@ -188,6 +188,17 @@ func stubPids(t *testing.T, pids []int32) {
 	t.Cleanup(func() { listPids = orig })
 }
 
+// stubNoSockets silences the listener scan (the one /proc read in
+// collectProcesses without ctx awareness) for one test, so timing budgets
+// measure only the walk-cancellation protocol rather than the host's real
+// socket tables.
+func stubNoSockets(t *testing.T) {
+	t.Helper()
+	orig := fetchConnections
+	fetchConnections = func(string) ([]net.ConnectionStat, error) { return nil, nil }
+	t.Cleanup(func() { fetchConnections = orig })
+}
+
 // syntheticPids fabricates n pids in a range that does not exist on test
 // hosts: per-pid reads fail fast (ENOENT) but still cost a real /proc
 // attempt, which is what makes an uncanceled walk of this list measurable.
@@ -206,6 +217,7 @@ func syntheticPids(n int) []int32 {
 // workers, closer — must have exited by the time the call returns.
 func TestCollectProcessesCancelledStopsTheWalk(t *testing.T) {
 	stubPids(t, syntheticPids(300000))
+	stubNoSockets(t)
 	c := NewCollector("agent")
 
 	base := runtime.NumGoroutine()
@@ -230,6 +242,7 @@ func TestCollectProcessesCancelledStopsTheWalk(t *testing.T) {
 // instead of walking all remaining pids to completion in the background.
 func TestCollectProcessesCancelMidWalkStopsPromptly(t *testing.T) {
 	stubPids(t, syntheticPids(300000))
+	stubNoSockets(t)
 	c := NewCollector("agent")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
@@ -238,6 +251,33 @@ func TestCollectProcessesCancelMidWalkStopsPromptly(t *testing.T) {
 	procs, _ := c.collectProcesses(ctx)
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
 		t.Fatalf("mid-walk cancel not honored: %v (procs=%d)", elapsed, len(procs))
+	}
+}
+
+// TestCollectProcessesCancelledSkipsListenerScan pins the second half of
+// the cancellation contract: once the ctx is dead the collect returns before
+// the (uncancellable) socket-table scan — the listener seam must not be
+// touched at all.
+func TestCollectProcessesCancelledSkipsListenerScan(t *testing.T) {
+	stubPids(t, syntheticPids(1000))
+	c := NewCollector("agent")
+
+	scanCalls := 0
+	orig := fetchConnections
+	fetchConnections = func(string) ([]net.ConnectionStat, error) {
+		scanCalls++
+		return nil, nil
+	}
+	t.Cleanup(func() { fetchConnections = orig })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	procs, ports := c.collectProcesses(ctx)
+	if scanCalls != 0 {
+		t.Fatalf("cancelled collect still scanned listeners %d time(s)", scanCalls)
+	}
+	if len(procs) != 0 || len(ports) != 0 {
+		t.Fatalf("cancelled collect returned rows: procs=%d ports=%d", len(procs), len(ports))
 	}
 }
 
