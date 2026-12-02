@@ -629,6 +629,12 @@ func TestHandler_GetPolicy_AllRiskLevels(t *testing.T) {
 
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
+	// The shared-cache in-memory DB only has function_policies if some other
+	// test migrated it first; with -shuffle this test can run first, so it
+	// migrates its own schema like every sibling test (nightly deep suite
+	// 2026-12-02: "no such table: function_policies" under shuffled order).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
+	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/default-policies.yaml"
