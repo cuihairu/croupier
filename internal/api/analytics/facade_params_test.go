@@ -138,23 +138,23 @@ func TestFacadeQueryInvocationsMapsTimeRangeToLookbackHours(t *testing.T) {
 	// Different windows map to different lookback spans.
 	_, err := f.Query(ctx, &AnalyticsQuery{Domain: DomainInvocations, Filter: map[string]string{"gameId": "demo"}, TimeRange: FacadeTimeRange{StartDate: "2026-11-01", EndDate: "2026-11-08"}})
 	require.NoError(t, err)
-	assert.Equal(t, 24*7, inv.hours)
+	assert.Equal(t, 24*7, inv.lastHours())
 
 	_, err = f.Query(ctx, &AnalyticsQuery{Domain: DomainInvocations, Filter: map[string]string{"gameId": "demo"}, TimeRange: FacadeTimeRange{StartDate: "2026-11-01", EndDate: "2026-11-02"}})
 	require.NoError(t, err)
-	assert.Equal(t, 24, inv.hours)
+	assert.Equal(t, 24, inv.lastHours())
 
 	// No timeRange: Hours stays 0 so the summary keeps its default window.
-	inv.hours = 0
+	inv.setHours(0)
 	_, err = f.Query(ctx, &AnalyticsQuery{Domain: DomainInvocations, Filter: map[string]string{"gameId": "demo"}})
 	require.NoError(t, err)
-	assert.Equal(t, 0, inv.hours)
+	assert.Equal(t, 0, inv.lastHours())
 
 	// A window beyond the domain's 30-day cap clamps to the cap instead of
 	// letting the summary silently snap back to its default 24h.
 	_, err = f.Query(ctx, &AnalyticsQuery{Domain: DomainInvocations, Filter: map[string]string{"gameId": "demo"}, TimeRange: FacadeTimeRange{StartDate: "2026-01-01", EndDate: "2026-12-31"}})
 	require.NoError(t, err)
-	assert.Equal(t, 24*30, inv.hours)
+	assert.Equal(t, 24*30, inv.lastHours())
 }
 
 func TestFacadeQueryInvocationsLookbackValidation(t *testing.T) {

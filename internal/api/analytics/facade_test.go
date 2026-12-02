@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cuihairu/croupier/internal/config"
@@ -52,11 +53,30 @@ func (stubRealtime) Realtime(context.Context, *RealtimeRequest) (*RealtimeRespon
 	return &RealtimeResponse{RealtimeMetrics: RealtimeMetrics{OnlineUsers: 5}}, nil
 }
 
-type stubInvocations struct{ hours int }
+type stubInvocations struct {
+	mu    sync.Mutex
+	hours int
+}
 
 func (s *stubInvocations) InvocationsSummary(_ context.Context, req *InvocationsSummaryRequest) (*InvocationsSummaryResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.hours = req.Hours
 	return &InvocationsSummaryResponse{Total: 3, SuccessRate: 1}, nil
+}
+
+// lastHours reads the recorded lookback window race-free.
+func (s *stubInvocations) lastHours() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hours
+}
+
+// setHours seeds the recorded lookback window race-free.
+func (s *stubInvocations) setHours(h int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hours = h
 }
 
 type stubLevels struct{}
