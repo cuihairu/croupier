@@ -44,7 +44,9 @@ def normalize(src: str, path: str) -> str:
 
 def main() -> int:
     files = [p for p in tracked_changed() if p.rsplit(".", 1)[-1].lower() in
-             {"cpp", "cc", "cxx", "h", "hh", "hpp", "hxx", "inl", "ipp", "lua", "py", "go"}]
+             {"cpp", "cc", "cxx", "h", "hh", "hpp", "hxx", "inl", "ipp", "lua",
+              "py", "go", "ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts",
+              "dart", "java", "cs"}]
     if not files:
         print("verify: no changed source files")
         return 0
