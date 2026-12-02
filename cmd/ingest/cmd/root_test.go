@@ -78,8 +78,10 @@ type fakeQueue struct {
 	payments         []map[string]any
 
 	// DATA-047: backlog sampling goes through BacklogReporter (readings split by consumer group progress).
+	// Guarded by backlogMu: the monitor goroutine reads these while the test body mutates them.
 	backlog      mq.QueueBacklog
 	backlogErr   error
+	backlogMu    sync.Mutex
 	backlogCalls int64
 }
 
@@ -108,8 +110,13 @@ func (f *fakeQueue) PublishPayment(pay map[string]any) error {
 func (f *fakeQueue) Close() error { return nil }
 
 // Backlog returns the injected split readings (DATA-047); backlogErr simulates a query failure.
+// backlog and backlogErr are guarded by backlogMu: monitorQueueBacklog samples them from a
+// background goroutine while the test body mutates them mid-flight (proven by -race in the
+// nightly deep suite, 2026-12-02).
 func (f *fakeQueue) Backlog(ctx context.Context) (mq.QueueBacklog, error) {
 	atomic.AddInt64(&f.backlogCalls, 1)
+	f.backlogMu.Lock()
+	defer f.backlogMu.Unlock()
 	if f.backlogErr != nil {
 		return mq.QueueBacklog{}, f.backlogErr
 	}
@@ -905,8 +912,11 @@ func TestMonitorQueueBacklog(t *testing.T) {
 		return atomic.LoadInt64(&s.eventsRetained) == 50 && atomic.LoadInt64(&s.paymentsRetained) == 7
 	}, 2*time.Second, 5*time.Millisecond)
 
-	// On query error, keep the previous readings
+	// On query error, keep the previous readings (backlogErr is written under
+	// backlogMu so the sampling goroutine never sees an unsynchronized write).
+	fq.backlogMu.Lock()
 	fq.backlogErr = errors.New("x")
+	fq.backlogMu.Unlock()
 	before := atomic.LoadInt64(&s.eventsPending)
 	require.Eventually(t, func() bool { return atomic.LoadInt64(&fq.backlogCalls) >= 3 }, 2*time.Second, 5*time.Millisecond)
 	assert.Equal(t, before, atomic.LoadInt64(&s.eventsPending))
