@@ -53,8 +53,9 @@ public class CroupierClientImpl implements CroupierClient {
     private final AtomicBoolean connected = new AtomicBoolean(false);
     private final AtomicBoolean serving = new AtomicBoolean(false);
     private final AtomicBoolean reconnecting = new AtomicBoolean(false);
-    // drain 状态：收到 ProviderDrainRequest 后置位——拒绝新 Invoke，
-    // 在途调用清零后复用 recoverConnection 恢复会话（对齐 C# 参考实现）。
+    // Drain state: set when a ProviderDrainRequest is received -- rejects new Invoke
+    // calls and reuses recoverConnection to restore the session once in-flight calls
+    // reach zero (aligned with the C# reference implementation).
     private final AtomicBoolean draining = new AtomicBoolean(false);
     private final java.util.concurrent.atomic.AtomicLong inflightCalls =
         new java.util.concurrent.atomic.AtomicLong(0);
@@ -65,15 +66,17 @@ public class CroupierClientImpl implements CroupierClient {
     private Thread heartbeatThread;
     private final Invoker invoker;
 
-    // AUD-071 生命周期互斥：connect 的 transport 发布与 stop/close 的清理
-    // 在同一把锁内串行——此前 stop 只清理"已发布"的连接，握手在途时停机，
-    // 迟到的建连结果会把已停机客户端复活（transport 重挂、connected 置真、
-    // 心跳/manifest 后台动作照常启动）。
+    // AUD-071 lifecycle mutual exclusion: transport publishing during connect and cleanup
+    // during stop/close are serialized within the same lock -- previously stop only cleaned
+    // up "already published" connections, so stopping while a handshake was in flight allowed
+    // a late connect result to revive a stopped client (transport re-attached, connected set
+    // true, heartbeat/manifest background actions started as normal).
     private final ReentrantLock lifecycleLock = new ReentrantLock();
-    // 停机代际：stop()/close() 递增。建连/重连握手开工前捕获代际，
-    // 发布点发现代际变化即拒绝迟到结果并释放 transport。
+    // Shutdown generation: incremented by stop()/close(). Handshakes capture the
+    // generation before starting; the publish point rejects late results and releases
+    // the transport if the generation has changed.
     private final AtomicLong lifecycleEpoch = new AtomicLong();
-    // 单飞握手：并发 connect 共用同一次有效握手，不做重复拨号。
+    // Single-flight handshake: concurrent connects share one effective handshake; no duplicate dials.
     private final AtomicReference<CompletableFuture<Void>> inFlightConnect = new AtomicReference<>();
 
     public CroupierClientImpl(ClientConfig config) {
@@ -86,9 +89,10 @@ public class CroupierClientImpl implements CroupierClient {
             String[] parts = address.replace("tcp://", "").split(":");
             String host = parts[0];
             int port = parts.length > 1 ? Integer.parseInt(parts[1]) : 19091;
-            // AUD-107：显式安全模式（insecure=false）走 PEM TLS factory +
-            // 端点名校验；首连与重连共用同一工厂分支，每次拨号重读证书。
-            // 开发模式（insecure=true，默认）保持明文构造不变。
+            // AUD-107: explicit secure mode (insecure=false) uses the PEM TLS factory +
+            // endpoint name validation; the first connect and reconnects share the same
+            // factory branch, re-reading certificates on every dial. Dev mode
+            // (insecure=true, default) keeps plaintext construction unchanged.
             if (config.isInsecure()) {
                 return new TCPTransport(host, port, timeout);
             }
@@ -143,9 +147,10 @@ public class CroupierClientImpl implements CroupierClient {
             return CompletableFuture.completedFuture(null);
         }
 
-        // AUD-071 单飞（single-flight）：并发 connect 共用同一次有效握手；
-        // 握手在途时 stop/close 使该 future 异常完结，迟到结果在
-        // publishConnection 的代际检查处被拒绝，不再复活客户端。
+        // AUD-071 single-flight: concurrent connects share one effective handshake;
+        // stop/close while a handshake is in flight completes that future exceptionally,
+        // and late results are rejected at publishConnection's generation check, so the
+        // client is no longer revived.
         while (true) {
             CompletableFuture<Void> existing = inFlightConnect.get();
             if (existing == null) {
@@ -154,17 +159,17 @@ public class CroupierClientImpl implements CroupierClient {
                     startConnectAttempt(attempt);
                     return attempt;
                 }
-                continue; // 丢坑失败：重读并加入胜者的握手
+                continue; // failed to claim the slot: re-read and join the winner's handshake
             }
             if (!existing.isDone()) {
                 return existing;
             }
-            // 已完结（失败/被拒）的占位 future 不得再交给新调用方
+            // A completed (failed/rejected) placeholder future must not be handed to new callers
             inFlightConnect.compareAndSet(existing, null);
         }
     }
 
-    /** 执行一次建连握手，结果写入 attempt；成败后让出单飞坑位。 */
+    /** Runs one connect handshake, writing the result into attempt; yields the single-flight slot on success or failure. */
     private void startConnectAttempt(CompletableFuture<Void> attempt) {
         final long capturedEpoch = lifecycleEpoch.get();
         CompletableFuture.runAsync(() -> {
@@ -190,16 +195,18 @@ public class CroupierClientImpl implements CroupierClient {
                 }
 
                 if (!publishConnection(nextTransport, response.sessionId, capturedEpoch)) {
-                    // stop/close 与握手并发：候选 transport 已在发布点关闭，
-                    // 不发布、不置 connected、不启动心跳/manifest 后台动作。
+                    // stop/close raced with the handshake: the candidate transport was closed
+                    // at the publish point -- do not publish, do not set connected, do not
+                    // start heartbeat/manifest background actions.
                     nextTransport = null;
                     throw new CroupierException("Client stopped during connect");
                 }
                 nextTransport = null; // ownership transferred to this client
                 logger.info("Successfully connected");
 
-                // F/审查发现 #2：控制面 manifest 上传 fire-and-forget——
-                // 控制面慢/不可达不得阻塞注册主路径（方法内部已 fail-open）
+                // F/review finding #2: control-plane manifest upload is fire-and-forget --
+                // a slow/unreachable control plane must not block the registration main
+                // path (the method is fail-open internally)
                 Thread capabilitiesThread = new Thread(this::maybeRegisterCapabilities);
                 capabilitiesThread.setDaemon(true);
                 capabilitiesThread.start();
@@ -211,19 +218,21 @@ public class CroupierClientImpl implements CroupierClient {
                 logger.error("Connection failed", e);
                 attempt.completeExceptionally(wrapAsyncFailure("Connection failed", e));
             } finally {
-                // 占位 future 已反映本次尝试结果，让出单飞坑位供后续 connect 使用
+                // The placeholder future now reflects this attempt's outcome; yield the single-flight slot for subsequent connects
                 inFlightConnect.compareAndSet(attempt, null);
             }
         });
     }
 
     /**
-     * AUD-071：transport/connected/心跳的唯一发布点。持锁校验代际并发布，
-     * stop/close 持同一把锁递增代际并清理——"回包已到、transport 未发布"
-     * 的窗口不再存在。
+     * AUD-071: the single publish point for transport/connected/heartbeat. Validates the
+     * generation and publishes while holding the lock; stop/close increments the generation
+     * under the same lock and cleans up -- the "response arrived but transport not yet
+     * published" window no longer exists.
      *
-     * @return true 表示连接已归属 client；false 表示代际已失效，
-     *         候选 transport 已关闭、生命周期状态未被改动
+     * @return true means the connection now belongs to the client; false means the
+     *         generation has been invalidated, the candidate transport was closed, and
+     *         lifecycle state was left untouched
      */
     private boolean publishConnection(TransportClient candidate, String newSessionId, long capturedEpoch) {
         lifecycleLock.lock();
@@ -235,8 +244,9 @@ public class CroupierClientImpl implements CroupierClient {
             TransportClient old = transport;
             transport = candidate;
             sessionId = newSessionId;
-            // 首连也必须挂入站 listener（Agent→Provider 调用）——此前仅
-            // 重连路径挂载，首连客户端对所有 agent 主动调用无响应。
+            // The first connect must also attach the inbound listener (Agent->Provider
+            // calls) -- previously only the reconnect path attached it, so a first-connect
+            // client never responded to any agent-initiated call.
             attachInboundListener(candidate);
             connected.set(true);
             if (old != null) {
@@ -297,8 +307,9 @@ public class CroupierClientImpl implements CroupierClient {
 
     @Override
     public void stop() {
-        // AUD-071：代际递增 + 状态清理 + 在途握手取消全部在锁内完成。
-        // 握手回包晚于 stop 时，publishConnection 会看到代际已变并释放候选 transport。
+        // AUD-071: generation increment + state cleanup + in-flight handshake cancellation
+        // all happen under the lock. When a handshake response arrives after stop,
+        // publishConnection sees the changed generation and releases the candidate transport.
         lifecycleLock.lock();
         try {
             lifecycleEpoch.incrementAndGet();
@@ -307,8 +318,9 @@ public class CroupierClientImpl implements CroupierClient {
             sessionId = "";
             CompletableFuture<Void> pending = inFlightConnect.getAndSet(null);
             if (pending != null) {
-                // 中止在途握手：等待方立即得到异常；拨号线程稍后回包时，
-                // publishConnection 的代际检查会拒绝并释放迟到 transport。
+                // Abort the in-flight handshake: waiters fail immediately; when the dial thread's
+                // response arrives later, publishConnection's generation check rejects and releases
+                // the late transport.
                 pending.completeExceptionally(new CompletionException(
                     new CroupierException("Client stopped during connect")));
             }
@@ -414,8 +426,9 @@ public class CroupierClientImpl implements CroupierClient {
     }
 
     /**
-     * F：向控制面（control_addr）上传能力清单。
-     * 独立短连接 + best-effort：任何失败仅告警，不影响已完成的注册连接。
+     * F: upload the capability manifest to the control plane (control_addr).
+     * Independent short-lived connection + best-effort: any failure only logs a warning
+     * and does not affect the already-established registration connection.
      */
     private void maybeRegisterCapabilities() {
         String controlAddr = config.getControlAddr();
@@ -460,8 +473,9 @@ public class CroupierClientImpl implements CroupierClient {
         List<SdkWireMessages.ProviderFunctionDescriptor> functions = descriptors.values().stream()
             .map(this::toWireDescriptor)
             .collect(Collectors.toList());
-        // 握手鉴权（CR-FIX-11）：authToken 是平台保留键，agent 校验后丢弃，
-        // 绝不入会话元数据。未配置 token 时不携带该键。
+        // Handshake authentication (CR-FIX-11): authToken is a platform-reserved key; the
+        // agent validates and drops it, and it never enters session metadata. When no token
+        // is configured, the key is omitted.
         Map<String, String> metadata = Map.of();
         String authToken = config.getAuthToken();
         if (authToken != null && !authToken.isBlank()) {
@@ -598,9 +612,10 @@ public class CroupierClientImpl implements CroupierClient {
                     logger.info("Reconnection attempt {}...", attempt);
                     try {
                         reconnectOnce();
-                        // AUD-071：重连 transport 已在 reconnectOnce 的锁内发布，
-                        // 但 stop/close 可能紧随其后——持锁复核代际，避免
-                        // "已停机客户端被恢复线程重新置 connected / 重启心跳"。
+                        // AUD-071: the reconnected transport was already published under the lock in
+                        // reconnectOnce, but stop/close may immediately follow -- re-verify the
+                        // generation under the lock to avoid "a stopped client being set connected /
+                        // having its heartbeat restarted by the recovery thread".
                         lifecycleLock.lock();
                         try {
                             if (lifecycleEpoch.get() != recoveryEpoch) {
@@ -650,8 +665,8 @@ public class CroupierClientImpl implements CroupierClient {
             throw new CroupierException("No functions registered");
         }
 
-        // AUD-071：与 connect 相同的代际守卫——stop/close 与重连握手并发时，
-        // 迟到的重连结果不得复活客户端。
+        // AUD-071: the same generation guard as connect -- when stop/close races with a
+        // reconnect handshake, a late reconnect result must not revive the client.
         final long capturedEpoch = lifecycleEpoch.get();
         TransportClient nextTransport = transportFactory.apply(
             config.getAgentAddr(),
@@ -689,7 +704,7 @@ public class CroupierClientImpl implements CroupierClient {
         }
     }
 
-    /** 把 transport 的入站请求路由到本地 handler（Agent -> Provider 调用）。 */
+    /** Routes the transport's inbound requests to local handlers (Agent -> Provider calls). */
     private void attachInboundListener(TransportClient client) {
         if (client instanceof io.github.cuihairu.croupier.sdk.transport.TCPTransport tcp) {
             tcp.setInboundListener((msgId, requestId, body) -> handleLocalRequest(msgId, requestId, body));
@@ -704,8 +719,9 @@ public class CroupierClientImpl implements CroupierClient {
             case Protocol.MSG_STREAM_TASK_REQUEST -> handleStreamTaskRequest(body);
             case Protocol.MSG_CANCEL_TASK_REQUEST -> handleCancelTaskRequest(body);
             case Protocol.MSG_PROVIDER_FILE_PUSH_REQ -> handleFilePushRequest(body);
-            // agent keepalive 探针：回空 ProviderHeartbeatResponse（pong），
-            // 与 Go/C++ SDK 对齐——不响应会被 agent 判死会话并摘除。
+            // agent keepalive probe: reply with an empty ProviderHeartbeatResponse (pong),
+            // aligned with the Go/C++ SDKs -- not responding would cause the agent to
+            // declare the session dead and remove it.
             case Protocol.MSG_PROVIDER_HEARTBEAT_REQUEST -> new byte[0];
             default -> throw new CroupierException(
                 "Unsupported local request type: " + Protocol.msgIdString(msgType) + " (0x"
@@ -714,9 +730,11 @@ public class CroupierClientImpl implements CroupierClient {
     }
 
     /**
-     * 处理 Agent 的优雅下线请求：置位 drain 状态（拒绝新 Invoke）、异步等待
-     * 在途调用清零后复用 recoverConnection 恢复会话；协议规定立即回空
-     * ProviderDrainResponse 确认。幂等：重复 drain 只回确认。
+     * Handles the Agent's graceful shutdown request: sets the drain state (rejects new
+     * Invokes), then asynchronously waits for in-flight calls to reach zero and reuses
+     * recoverConnection to restore the session; the protocol requires an immediate reply
+     * with an empty ProviderDrainResponse to acknowledge. Idempotent: repeated drains only
+     * get an acknowledgement.
      */
     private byte[] handleDrainRequest(byte[] body) {
         if (draining.compareAndSet(false, true)) {
@@ -738,7 +756,7 @@ public class CroupierClientImpl implements CroupierClient {
 
     private void drainAndRecover() {
         try {
-            // 等待在途调用完成（最多 30 秒，超时后仅记录并继续）。
+            // Wait for in-flight calls to finish (up to 30 seconds; on timeout just log and continue).
             long deadline = System.currentTimeMillis() + 30_000L;
             while (inflightCalls.get() > 0 && System.currentTimeMillis() < deadline) {
                 Thread.sleep(100);
@@ -763,7 +781,7 @@ public class CroupierClientImpl implements CroupierClient {
     }
 
     private byte[] handleInvokeRequest(byte[] body) throws Exception {
-        // drain 期间拒绝新调用，等待 Agent 停止投递。
+        // During drain, reject new calls and wait for the Agent to stop delivering them.
         if (draining.get()) {
             return SdkWireMessages.encodeInvokeResponse(
                 new SdkWireMessages.InvokeResponse(
@@ -781,8 +799,9 @@ public class CroupierClientImpl implements CroupierClient {
         SdkWireMessages.InvokeRequest request = SdkWireMessages.decodeInvokeRequest(body);
         String payload = new String(request.payload, StandardCharsets.UTF_8);
 
-        // Provider 侧入站校验（可选）：按函数声明的 input schema 校验 payload，
-        // 失败回错误响应，handler 不被调用（服务端仍是权威校验方）。
+        // Provider-side inbound validation (optional): validate the payload against the
+        // function's declared input schema; on failure respond with an error and the handler
+        // is not invoked (the server remains the authoritative validator).
         if (config.isValidateInputPayloads()) {
             String validationError = validateInboundPayload(request.functionId, payload);
             if (validationError != null) {
@@ -800,10 +819,11 @@ public class CroupierClientImpl implements CroupierClient {
     }
 
     /**
-     * F：文件下发接收（hotpatch P1 传输层）。
-     * 安全链全部强制：总开关 → 大小上限 → 仅 basename（拒穿越）→
-     * sha256 → 原子落盘暂存目录。**不自动应用**——应用由后续
-     * hotpatch runner 单独编排。任何失败回 error 响应。
+     * F: file delivery receiver (hotpatch P1 transport layer).
+     * The whole security chain is enforced: master switch -> size cap -> bare
+     * basename only (rejects traversal) -> sha256 -> atomic write into the staging
+     * directory. **Does not auto-apply** -- application is orchestrated separately by
+     * a later hotpatch runner. Any failure returns an error response.
      */
     private byte[] handleFilePushRequest(byte[] body) throws java.security.NoSuchAlgorithmException {
         SdkWireMessages.FilePushRequest request = SdkWireMessages.decodeFilePushRequest(body);
@@ -847,7 +867,7 @@ public class CroupierClientImpl implements CroupierClient {
                 new SdkWireMessages.FilePushResponse(transferId, false, "", "checksum mismatch"));
         }
 
-        // 原子落盘暂存目录（tmp + rename）
+        // Atomic write into the staging directory (tmp + rename)
         try {
             java.nio.file.Path staging = java.nio.file.Paths.get(
                 config.getFileStagingDir() == null || config.getFileStagingDir().isBlank()
@@ -881,9 +901,11 @@ public class CroupierClientImpl implements CroupierClient {
     }
 
     /**
-     * Provider 侧入站校验（F：与 Go/Python/JS/C# 语义对齐）：按函数声明的
-     * input schema 校验 payload。开关关闭/未注册/schema 缺失时跳过（服务端
-     * 仍是权威校验方）；失败返回错误消息，通过则返回 null。
+     * Provider-side inbound validation (F: semantics aligned with Go/Python/JS/C#):
+     * validates the payload against the function's declared input schema. Skipped when
+     * the switch is off / the function is not registered / the schema is missing (the
+     * server remains the authoritative validator); returns an error message on failure
+     * and null on success.
      */
     private String validateInboundPayload(String functionId, String payload) {
         if (!config.isValidateInputPayloads()) {
@@ -907,7 +929,7 @@ public class CroupierClientImpl implements CroupierClient {
             throw new CroupierException("Function not found: " + functionId);
         }
 
-        // F：入站校验（同 invoke）——失败抛错，任务不启动
+        // F: inbound validation (same as invoke) -- on failure throw; the task is not started
         if (config.isValidateInputPayloads()) {
             String validationError = validateInboundPayload(
                 functionId, new String(request.payload, StandardCharsets.UTF_8));

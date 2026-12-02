@@ -31,9 +31,10 @@ function errMessage(err: unknown): string {
 /**
  * Read exactly n bytes from socket.
  *
- * 挂起的读必须可被连接关闭/错误唤醒（reject），否则 close() 后读协程
- * 永久悬挂；resolve/reject 路径都要清掉挂着的 readable/error/close/end
- * 监听，防止每帧泄漏 2+ 个 listener（MaxListenersExceededWarning）。
+ * A pending read must be wakeable (rejected) by connection close/error, otherwise
+ * the read coroutine hangs forever after close(); both the resolve and reject paths
+ * must remove the attached readable/error/close/end listeners to avoid leaking 2+
+ * listeners per frame (MaxListenersExceededWarning).
  */
 function readExact(socket: Socket, n: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -122,9 +123,10 @@ export interface TCPTransportConfig {
   address?: string;
   timeoutMs?: number;
   connectTimeoutMs?: number; // Connection timeout (separate from request timeout)
-  // 入站处理并发（固定 worker 池，防读循环头部阻塞——一个慢 handler
-  // 卡住整条连接的所有请求）。0/未设 = os.cpus().length；队列容量
-  // = workers * 4，满时立即回 busy 错误响应（Agent failover 接管）。
+  // Inbound processing concurrency (fixed worker pool, preventing read-loop head-of-line
+  // blocking -- one slow handler stalling every request on the connection).
+  // 0/unset = os.cpus().length; queue capacity = workers * 4, and when full a busy
+  // error response is returned immediately (the Agent's failover takes over).
   inboundWorkers?: number;
   tlsEnabled?: boolean;
   tlsCertFile?: string;
@@ -164,10 +166,12 @@ export class TCPTransport {
   private requestId = 0;
   private writeLock = Promise.resolve();
 
-  // 连接代次（AUD-060）：nextEpoch 是分配器（connect 取号、close 前移），
-  // epoch 是当前生效连接的代次。在途拨号、读循环、pending、入站队列都绑定
-  // 自己的代次——close 或重连后旧代次的尾巴（迟到会话/读循环/队列残留）
-  // 只影响所属连接，不再污染新连接。
+  // Connection epoch (AUD-060): nextEpoch is the allocator (connect takes a number,
+  // close advances it) and epoch is the epoch of the currently active connection.
+  // In-flight dials, read loops, pending calls, and the inbound queue are all bound
+  // to their own epoch -- after close or reconnect, leftovers from an old epoch
+  // (late sessions/read loops/queue residue) only affect their own connection and
+  // no longer pollute the new one.
   private epoch = 0;
   private nextEpoch = 0;
 
@@ -178,12 +182,12 @@ export class TCPTransport {
 
   // inbound request handler
   private handler: RequestHandler | null = null;
-  // 入站 worker 池：读循环只投递，handler 由固定并发消费。
+  // Inbound worker pool: the read loop only enqueues; handlers are consumed at fixed concurrency.
   private inboundQueue: Array<{ msgId: number; reqId: number; body: Buffer }> =
     [];
   private inboundWorkersRunning = 0;
   private inboundWorkerLimit = 0;
-  // 控制车道：心跳/注册/drain 独立队列 + 单并发（双车道，对齐 Go MuxConn）
+  // Control lane: heartbeat/registration/drain get a dedicated queue + single concurrency (dual lane, aligned with Go MuxConn)
   private controlQueue: Array<{ msgId: number; reqId: number; body: Buffer }> =
     [];
   private controlWorkerRunning = false;
@@ -224,8 +228,8 @@ export class TCPTransport {
     const [host, portStr] = addr.split(":");
     const port = parseInt(portStr, 10);
 
-    // 本次拨号自成一代：并发/先后拨号各自取号，close 或更新拨号会使
-    // 旧代次过期（AUD-060）。
+    // This dial gets its own epoch: concurrent/sequential dials each take a number,
+    // and close or a newer dial expires the old epoch (AUD-060).
     const gen = ++this.nextEpoch;
 
     // Create a promise that resolves when connection is established
@@ -244,13 +248,14 @@ export class TCPTransport {
     };
     const onConnect = () => {
       cleanup();
-      // istanbul ignore next -- connect 事件触发时闭包 socket 必已赋值
+      // istanbul ignore next -- by the time the connect event fires, the closure's socket is always assigned
       if (!socket) {
         return;
       }
-      // TLS 模式等的是 secureConnect（握手完成后才允许会话建立）。
-      // 兜底核验：rejectUnauthorized=false 放行时 authorized 可为 false，
-      // 显式跳过校验才允许建立会话（AUD-074）。
+      // TLS mode waits for secureConnect (the session may only be established after
+      // the handshake completes). Belt-and-braces check: when rejectUnauthorized=false
+      // lets a socket through, authorized can still be false; the session may only be
+      // established when verification is explicitly skipped (AUD-074).
       if (socket instanceof TLSSocket && !this.tlsInsecureSkipVerify) {
         if (!socket.authorized) {
           socket.destroy();
@@ -263,9 +268,10 @@ export class TCPTransport {
         }
       }
       if (gen !== this.nextEpoch) {
-        // 代次过期：拨号在途期间发生过 close() 或更新拨号——迟到的会话
-        // 直接废弃，不建立、不接管当前连接（AUD-060）。挂起的 connect()
-        // 立即报错，不等拨号超时。
+        // Stale epoch: close() or a newer dial happened while this dial was in flight --
+        // discard the late session outright; do not establish it or take over the current
+        // connection (AUD-060). The pending connect() fails immediately instead of waiting
+        // for the dial timeout.
         socket.destroy();
         rejectConnect?.(new Error("connection closed"));
         return;
@@ -280,7 +286,7 @@ export class TCPTransport {
     const onError = (err: Error) => {
       cleanup();
       socket?.destroy();
-      // TLS 握手/证书校验失败必须有明确错误（AUD-074）：阻断会话建立。
+      // TLS handshake/certificate validation failures must produce an explicit error (AUD-074): block session establishment.
       const reason = this.tlsEnabled
         ? `TLS handshake failed: ${err.message}`
         : err.message;
@@ -290,8 +296,9 @@ export class TCPTransport {
     };
     let resolveConnect: (() => void) | null = null;
     let rejectConnect: ((reason?: Error) => void) | null = null;
-    // 拨号超时先建：同步拨号失败（如证书文件读不到）也能清掉计时器，
-    // 不给事件循环留 5s 悬挂 handle。
+    // Create the dial timeout promise first: even a synchronous dial failure (e.g. an
+    // unreadable certificate file) then clears the timer, leaving no dangling 5s handle
+    // in the event loop.
     const timeoutPromise = new Promise<void>((_, reject) => {
       timeout = setTimeout(() => {
         cleanup();
@@ -318,7 +325,7 @@ export class TCPTransport {
         );
         return;
       }
-      // TLS：等 secureConnect（握手完成）；明文：等 connect。
+      // TLS: wait for secureConnect (handshake complete); plaintext: wait for connect.
       socket.once(this.tlsEnabled ? "secureConnect" : "connect", onConnect);
       socket.once("error", onError);
       socket.setTimeout(this.timeoutMs);
@@ -328,19 +335,21 @@ export class TCPTransport {
   }
 
   /**
-   * 按配置拨号（AUD-074）：tlsEnabled=true 走真 TLS 拨号（此前 TLS 选项
-   * 只被存下、拨号恒普通 TCP），否则普通 TCP。
-   * 语义对齐 Go SDK transport（sdks/go/pkg/croupier/transport/config.go
-   * createTLSConfig）：CA / 客户端证书+私钥从文件读入；serverName 显式
-   * 优先，缺省时非 IP 主机名默认 SNI=host，IP 直连不发 SNI；证书校验
-   * 失败在握手阶段报错，阻断会话建立。
+   * Dial per configuration (AUD-074): with tlsEnabled=true perform a real TLS dial
+   * (previously the TLS options were only stored and the dial was always plain TCP),
+   * otherwise plain TCP.
+   * Semantics aligned with the Go SDK transport (sdks/go/pkg/croupier/transport/config.go
+   * createTLSConfig): CA / client certificate + private key are read from files; an
+   * explicit serverName takes priority; by default, for non-IP hostnames SNI=host and
+   * for IP addresses no SNI is sent; certificate validation failure errors out during
+   * the handshake, blocking session establishment.
    */
   private dialSocket(host: string, port: number): Socket {
     if (!this.tlsEnabled) {
       return createConnection({ host, port, family: 4 } as TcpSocketConnectOpts);
     }
 
-    // family 走 net.connect 透传（tls.ConnectionOptions 类型未列，运行时支持）。
+    // family is passed through net.connect (not listed in tls.ConnectionOptions types, but supported at runtime).
     const opts: ConnectionOptions & { family?: number } = {
       host,
       port,
@@ -375,9 +384,10 @@ export class TCPTransport {
 
   /** Close the connection and release resources */
   close(): void {
-    // 前移代次必须无条件执行：即使"未连接"，也可能有在途拨号——旧代码
-    // 在 !connected 时提前返回，close 后迟到会话照样建立（AUD-060）。
-    // 幂等：重复 close 只是无害空转。
+    // Advancing the epoch must happen unconditionally: even when "not connected" there
+    // can be an in-flight dial -- the old code returned early when !connected, so after
+    // close a late session was still established (AUD-060).
+    // Idempotent: repeated close is just a harmless no-op.
     this.nextEpoch += 1;
     this.epoch = 0;
     this.running = false;
@@ -385,8 +395,9 @@ export class TCPTransport {
 
     if (this.socket) {
       try {
-        // destroy 可能异步触发 error 事件；读循环的 error 监听已随读退出
-        // 清理，挂一个空监听避免 uncaught exception。
+        // destroy may fire the error event asynchronously; the read loop's error listener
+        // was already removed when the read loop exited, so attach an empty listener to
+        // avoid an uncaught exception.
         this.socket.once("error", () => {});
         this.socket.destroy();
       } catch {
@@ -395,7 +406,8 @@ export class TCPTransport {
       this.socket = null;
     }
 
-    // 入站/控制队列只属于已死连接：清空，旧连接的消息不跨代处理（AUD-060）。
+    // The inbound/control queues belong only to the dead connection: clear them so messages
+    // from the old connection are never processed across epochs (AUD-060).
     this.inboundQueue.length = 0;
     this.controlQueue.length = 0;
 
@@ -425,7 +437,7 @@ export class TCPTransport {
     this.requestId = (this.requestId + 1) & 0xffffffff;
     const reqId = this.requestId;
 
-    // istanbul ignore next -- 占位 resolve 恒被 donePromise executor 覆盖
+    // istanbul ignore next -- the placeholder resolve is always overwritten by the donePromise executor
     const placeholderResolve: () => void = () => {};
     const pending: PendingCall = {
       resolve: placeholderResolve,
@@ -441,7 +453,7 @@ export class TCPTransport {
     try {
       const message = newMessage(msgType, reqId, data);
       await this.writeLock;
-      // 写前核验：close/重连后旧代次调用不再向新连接写帧（AUD-060）。
+      // Pre-write check: after close/reconnect, calls from an old epoch no longer write frames to the new connection (AUD-060).
       if (!this.connected || this.socket !== sock || sock.destroyed) {
         throw new Error("connection closed");
       }
@@ -487,18 +499,23 @@ export class TCPTransport {
 
   /** Start background reader loop */
   private startReader(): void {
-    // 读循环绑定自己的连接代次与插座（AUD-060）：只读捕获的 sock，退出
-    // 条件含代次核验——close 后重连时旧读循环即使还挂在本代读上，也不会
-    // 接管新连接的 socket 或误清新连接的 pending（多读者竞争 socket.read
-    // 会把帧解析彻底打乱）。读循环直接阻塞在 readFrame 上（单读者），空闲
-    // 连接不产生任何并发读——此前 readFrameWithTimeout 用 1s 空转超时退出
-    // 等待，但挂起的 readFrame→readExact 不可取消，空闲每秒多挂一个并发
-    // 读；数据帧到达时多个 readMore 竞争 socket.read(n)，一个读走 4 字节
-    // 长度前缀、其余把 payload 前 4 字节当长度前缀，帧解析彻底错乱（探针/
-    // 心跳响应丢失、agent keepalive 判死会话的根因）。
+    // The read loop binds its own connection epoch and socket (AUD-060): it reads only
+    // from the captured sock, and its exit condition includes an epoch check -- after
+    // close and reconnect, an old read loop still blocked on this epoch's read will not
+    // take over the new connection's socket or wrongly clear the new connection's pending
+    // calls (multiple readers racing on socket.read scramble frame parsing completely).
+    // The read loop blocks directly on readFrame (single reader), so an idle connection
+    // produces no concurrent reads -- previously readFrameWithTimeout exited the wait on
+    // a 1s idle timeout, but a pending readFrame->readExact is not cancellable, so each
+    // idle second added another concurrent read; when a data frame arrived, multiple
+    // readMore calls raced on socket.read(n): one consumed the 4-byte length prefix while
+    // the rest treated the first 4 bytes of the payload as the length prefix, scrambling
+    // frame parsing completely (the root cause of lost probe/heartbeat responses and the
+    // agent declaring the session dead via keepalive).
     const gen = this.epoch;
-    // startReader 仅由 onConnect 在 this.socket 赋值后调用（既有测试经
-    // 内部句柄直呼亦同代次在位），此处非空断言成立。
+    // startReader is only called by onConnect after this.socket is assigned (existing tests
+    // that call it directly via the internal handle also run within the same epoch), so the
+    // non-null assertion holds here.
     const sock = this.socket as Socket;
     const readLoop = async () => {
       try {
@@ -522,12 +539,14 @@ export class TCPTransport {
           }
         }
       } catch {
-        // 读失败（对端关闭/网络错误/超限帧）：退出读循环，交给 finally 善后。
+        // Read failure (peer closed/network error/oversized frame): exit the read loop and let finally clean up.
       } finally {
-        // 非主动 close 的退出（对端断开/读异常）：本代连接已不可用。置断开
-        // 并唤醒所有挂起调用，让上层心跳失败触发重连——否则 pending
-        // 只能等各自的请求超时才发现连接已死。代次已前移（close/重连接管）
-        // 时不善后：pending 与状态归当前代次所有（AUD-060）。
+        // Exit not caused by an explicit close (peer disconnect/read error): this epoch's
+        // connection is no longer usable. Mark disconnected and wake all pending calls so
+        // that an upper-layer heartbeat failure triggers a reconnect -- otherwise pending
+        // calls only discover the dead connection when their individual requests time out.
+        // Skip the cleanup when the epoch has already advanced (close/reconnect took over):
+        // pending calls and state belong to the current epoch (AUD-060).
         if (this.epoch === gen && this.running) {
           this.connected = false;
           this.running = false;
@@ -543,10 +562,11 @@ export class TCPTransport {
     readLoop().catch(() => {});
   }
 
-  /** 读循环只投递：双车道派发（对齐 Go MuxConn）。
+  /** The read loop only enqueues: dual-lane dispatch (aligned with Go MuxConn).
 
-   * - 控制消息（心跳/注册/drain）→ 独立车道，永不拒绝
-   * - 业务消息 → 固定并发消费 handler，队列满立即回 busy（failover）
+   * - Control messages (heartbeat/registration/drain) -> dedicated lane, never rejected
+   * - Business messages -> handler consumed at fixed concurrency; when the queue is full,
+   *   a busy response is returned immediately (failover)
    */
   private dispatchInbound(msgId: number, reqId: number, body: Buffer): void {
     if (isControlRequest(msgId)) {
@@ -559,7 +579,7 @@ export class TCPTransport {
     }
     const capacity = this.inboundWorkerLimit * 4;
     if (this.inboundQueue.length >= capacity) {
-      // 队列满：立即回空/错误响应，Agent 侧 failover 接管。
+      // Queue full: return an empty/error response immediately; the Agent-side failover takes over.
       this.sendResponse(getResponseMsgId(msgId), reqId, Buffer.alloc(0));
       return;
     }

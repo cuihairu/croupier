@@ -1,8 +1,8 @@
 /**
- * Console/Page - 运行控制台页面渲染器
+ * Console/Page - runtime console page renderer
  *
- * 使用 PageRenderer 渲染已发布 PageSpec 页面。
- * 路由：/console/:categoryKey/:pageKey
+ * Uses PageRenderer to render published PageSpec pages.
+ * Route: /console/:categoryKey/:pageKey
  */
 
 import { FormattedMessage, useParams, history, useIntl } from '@umijs/max';
@@ -42,8 +42,8 @@ export default function ConsolePage() {
   const [error, setError] = useState<string>('');
   const [errorCode, setErrorCode] = useState<string>('');
   const [syncOpen, setSyncOpen] = useState(false);
-  // canonical 路径以菜单树为唯一仲裁：URL 段是挂载菜单 key，
-  // 不再读发布 PageSpec 的 category.key（菜单管理驱动后的规范源）。
+  // The canonical path takes the menu tree as the sole arbiter: the URL segment is the mounted menu key,
+  // no longer read from the published PageSpec's category.key (the canonical source after menu management took over).
   const canonicalPath = resolveConsolePageCanonicalPath(menu, pageKey);
   const currentPath = categoryKey
     ? buildConsolePagePath(categoryKey, pageKey)
@@ -52,7 +52,7 @@ export default function ConsolePage() {
 
   useEffect(() => {
     let mounted = true;
-    // 菜单树用于 canonical 仲裁；失败不阻断页面渲染（放弃重定向即可）
+    // The menu tree serves canonical arbitration; failure does not block page rendering (just skip the redirect)
     getConsoleMenu()
       .then((data) => {
         if (mounted) setMenu(data);
@@ -73,8 +73,8 @@ export default function ConsolePage() {
       setLoading(true);
       setError('');
       setErrorCode('');
-      // 立即清空旧页面：同路由参数切换时组件不重挂载——旧 page 残留
-      // 会让 canonical 重定向指向「上一个页面」，把任何新页面弹回去。
+      // Clear the old page immediately: when route params change the component does not remount —
+      // a stale page would make the canonical redirect point at "the previous page", bouncing back any new page.
       setPage(null);
 
       try {
@@ -83,7 +83,7 @@ export default function ConsolePage() {
         setPage(data);
       } catch (err: unknown) {
         if (!mounted) return;
-        // AUD-030：展示文案不直出原始异常消息——优先取后端统一错误体 message。
+        // AUD-030: display copy does not surface the raw exception message — prefer the unified backend error body's message.
         setError(
           extractErrorMessage(
             err,
@@ -91,8 +91,8 @@ export default function ConsolePage() {
           ),
         );
 
-        // 错误码检测按原始异常判定（状态码/关键字），与展示文案解耦——此处
-        // 保留原始字符串仅作逻辑判定，非「直出」展示（AUD-030 边界）。
+        // Error-code detection is judged on the raw exception (status code/keywords), decoupled from
+        // display copy — the raw string is kept here only for logic decisions, not "surfaced" as display (AUD-030 boundary).
         const raw = err instanceof Error ? err.message : String(err);
         if (raw.includes('404') || raw.includes('not found')) {
           setErrorCode('not_found');
@@ -114,15 +114,16 @@ export default function ConsolePage() {
 
   useEffect(() => {
     if (!shouldRedirect) return;
-    // canonical 只依赖菜单树与 pageKey（与页面数据无关）：pageKey 切换后
-    // 新 canonical 立即可用，不存在「旧 page 把新页面弹回」的窗口。
+    // canonical depends only on the menu tree and pageKey (independent of page data): after pageKey
+    // switches, the new canonical is available immediately — there is no window where "the old page
+    // bounces the new one back".
     history.replace(canonicalPath);
   }, [canonicalPath, shouldRedirect]);
 
-  // scope 切换后重新加载发布页面：旧 scope 的数据与菜单必须立即失效。
+  // Reload the published page after a scope switch: the old scope's data and menu must be invalidated immediately.
   useEffect(() => {
-    // 仅当 scope 实际变化（game/env 任一改变）时才整页刷新；
-    // 等值 emit（登录流程会 setScope 两次）不得触发 reload 循环。
+    // Full page refresh only when the scope actually changed (game/env either one changes);
+    // equal-value emits (the login flow calls setScope twice) must not trigger a reload loop.
     let last = JSON.stringify(getScope());
     const unsubscribe = subscribeScope((next) => {
       const serialized = JSON.stringify(next);
@@ -133,25 +134,26 @@ export default function ConsolePage() {
     return unsubscribe;
   }, []);
 
-  // 面包屑分类 key：URL 段即挂载菜单 key（菜单管理驱动）
+  // Breadcrumb category key: the URL segment is the mounted menu key (menu-management driven)
   const breadcrumbCategoryKey = categoryKey;
-  // 页面标题：按当前语言解析发布 PageSpec 的 LocalizedText；
-  // 页面未就绪时用人性化 pageKey 兜底（raw key 作标题可读性差）
+  // Page title: resolve the published PageSpec's LocalizedText by current locale;
+  // when the page is not ready, fall back to a humanized pageKey (a raw key reads poorly as a title)
   const pageTitle = resolveLocalizedText(page?.title, intl.locale, humanizeFieldKey(pageKey));
-  // 面包屑分类标题：菜单树下发的 LocalizedText 优先，人性化菜单 key 仅作
-  // 菜单树未就绪 / key 未挂载时的兜底（面包屑露原始 key 属观感缺陷）
+  // Breadcrumb category title: the LocalizedText delivered by the menu tree wins; the humanized menu
+  // key is only a fallback when the menu tree is not ready / the key is not mounted (exposing a raw
+  // key in the breadcrumb is a cosmetic defect)
   const breadcrumbCategoryTitle = resolveMenuItemTitle(
     menu,
     breadcrumbCategoryKey,
     intl.locale,
     humanizeFieldKey(breadcrumbCategoryKey),
   );
-  // 页副标题：本地化 description；缺省不渲染（raw pageKey 不进展示面）
+  // Page subtitle: localized description; not rendered when absent (a raw pageKey never enters the display surface)
   const pageSubtitle = page?.description
     ? resolveLocalizedText(page.description, intl.locale, '') || undefined
     : undefined;
 
-  // 404 状态
+  // 404 state
   if (!loading && errorCode === 'not_found') {
     return (
       <PageContainer
@@ -183,7 +185,7 @@ export default function ConsolePage() {
     );
   }
 
-  // 403 状态
+  // 403 state
   if (!loading && errorCode === 'forbidden') {
     return (
       <PageContainer
@@ -212,7 +214,7 @@ export default function ConsolePage() {
     );
   }
 
-  // 加载中状态
+  // Loading state
   if (loading) {
     return (
       <PageContainer
@@ -234,7 +236,7 @@ export default function ConsolePage() {
     );
   }
 
-  // 错误状态
+  // Error state
   if (error) {
     return (
       <PageContainer
@@ -284,7 +286,7 @@ export default function ConsolePage() {
     );
   }
 
-  // 渲染页面
+  // Render the page
   const bindingFreshness = page?.bindingFreshness || [];
 
   return (
@@ -343,8 +345,8 @@ export default function ConsolePage() {
                 <Button
                   size="small"
                   onClick={() =>
-                    // inbox=1：只让 ProposalInbox 定位该项（切 Tab + 行高亮），
-                    // 不自动打开编辑器——与「前往处理」区分开。
+                    // inbox=1: only let ProposalInbox locate the item (switch tab + row highlight),
+                    // do not auto-open the editor — distinct from "Resolve".
                     history.push(`/functions/pages?focus=${encodeURIComponent(pageKey)}&inbox=1`)
                   }
                 >

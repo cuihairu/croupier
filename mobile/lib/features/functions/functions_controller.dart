@@ -1,6 +1,6 @@
-/// 函数目录 + 调用控制器（设计稿 §2.5）：
-/// descriptors 目录加载 / 搜索过滤 / invoke（同步结果或异步任务）/
-/// 任务轮询（5s，页面可见时）/ 取消。
+/// Function catalog + invocation controller (design doc §2.5):
+/// descriptors catalog loading / search filtering / invoke (synchronous result
+/// or async task) / task polling (5s while page is visible) / cancellation.
 library;
 
 import 'dart:async';
@@ -32,16 +32,16 @@ class FunctionsState {
   final String? error;
   final String query;
 
-  /// 正在提交调用（按钮禁用）。
+  /// Whether an invocation is being submitted (button disabled).
   final bool submitting;
 
-  /// 调用错误（snackbar 用）。
+  /// Invocation error (for the snackbar).
   final String? invokeError;
 
-  /// 同步调用结果 / 审批提交通知。
+  /// Synchronous invocation result / approval submission notice.
   final InvokeResult? invokeResult;
 
-  /// 异步任务当前状态（非空时任务跟进页活跃）。
+  /// Current async task status (task follow-up page is active when non-null).
   final TaskStatus? task;
 
   final String lastFunctionId;
@@ -100,21 +100,26 @@ final functionsControllerProvider =
 class FunctionsController extends Notifier<FunctionsState> {
   Timer? _poll;
 
-  /// 目录请求代际（AUD-063）：新 refresh / 作用域切换使在途旧请求失效。
-  /// 迟到的旧响应（含错误）按代际丢弃，不写 state——目录、错误、loading
-  /// 均不被旧作用域请求污染；旧请求在途也不阻塞新请求。
+  /// Catalog request generation (AUD-063): a new refresh / scope switch invalidates
+  /// in-flight old requests. Late old responses (including errors) are dropped by
+  /// generation and never written to state -- the catalog, error, and loading are
+  /// never polluted by old-scope requests; an in-flight old request also does not
+  /// block a new request.
   int _loadGen = 0;
 
-  /// 任务轮询代次（AUD-067）：新任务 / 清结果 / 作用域切换都会换代；
-  /// 在途轮询响应落地前核对代次，旧任务的终态不得覆盖当前任务或停掉
-  /// 新任务的定时器。同一代次同时只保留一次在途轮询。
+  /// Task polling generation (AUD-067): a new task / cleared result / scope switch
+  /// all bump the generation; in-flight polling responses are checked against the
+  /// generation before landing, so a stale task's terminal state must not overwrite
+  /// the current task or stop the new task's timer. Within one generation, only one
+  /// in-flight poll is kept at a time.
   int _taskGen = 0;
   int _pollInFlightGen = -1;
 
   @override
   FunctionsState build() {
-    // scope 切换联动：descriptors 是 scoped 端点，切后清空旧目录并重查；
-    // 任务与轮询属旧作用域，一并失效（AUD-067）。
+    // Scope-switch linkage: descriptors is a scoped endpoint, so after a switch clear
+    // the old catalog and re-query; tasks and polling belong to the old scope and are
+    // invalidated along with it (AUD-067).
     ref.listen(scopeControllerProvider, (prev, next) {
       if (prev?.selected != next.selected && next.selected != null) {
         refresh(clearCatalog: true);
@@ -143,10 +148,12 @@ class FunctionsController extends Notifier<FunctionsState> {
     );
   }
 
-  /// 拉取函数目录。并发语义（AUD-063）：每次调用开启新一代请求，取代
-  /// 在途旧请求（不等待、不阻塞）；被取代请求的响应/错误迟到时按代际
-  /// 丢弃。[clearCatalog] 在新查询发出前清空旧目录（作用域切换用，
-  /// 避免旧作用域数据滞留）；手动刷新保留旧列表直到新数据到达。
+  /// Fetches the function catalog. Concurrency semantics (AUD-063): each call opens a
+  /// new generation of requests, superseding in-flight old requests (no waiting, no
+  /// blocking); responses/errors from superseded requests are dropped by generation
+  /// when they arrive late. [clearCatalog] clears the old catalog before the new query
+  /// is sent (used for scope switching, so old-scope data does not linger); manual
+  /// refresh keeps the old list until the new data arrives.
   Future<void> refresh({bool clearCatalog = false}) async {
     final gen = ++_loadGen;
     state = state.copyWith(
@@ -175,7 +182,8 @@ class FunctionsController extends Notifier<FunctionsState> {
 
   void setQuery(String query) => state = state.copyWith(query: query);
 
-  /// 调用函数。[payload] 由表单组装。返回结果经 state 暴露给页面。
+  /// Invokes a function. [payload] is assembled by the form. The result is exposed to
+  /// the page via state.
   Future<void> invoke({
     required String functionId,
     required Map<String, Object?> payload,
@@ -207,8 +215,9 @@ class FunctionsController extends Notifier<FunctionsState> {
       );
       state = state.copyWith(submitting: false, invokeResult: result);
       if (result.isTask) {
-        // 异步任务：换代使旧任务的在途轮询失效（AUD-067），立即拉一次
-        // 并启动 5s 轮询（页面可见时；见 page）。
+        // Async task: bumping the generation invalidates the old task's in-flight polls
+        // (AUD-067); poll once immediately and start the 5s polling (while the page is
+        // visible; see page).
         _taskGen++;
         state = state.copyWith(
           task: TaskStatus(id: result.taskId, status: 'running'),
@@ -223,7 +232,8 @@ class FunctionsController extends Notifier<FunctionsState> {
     }
   }
 
-  /// 页面可见性回调：resumed 启动轮询 / 不可见停止（后台零请求）。
+  /// Page visibility callback: resumed starts polling / inactive stops it
+  /// (zero requests while in background).
   void onVisibility(bool visible) {
     if (visible) {
       if (state.taskRunning) _startPolling();
@@ -245,8 +255,9 @@ class FunctionsController extends Notifier<FunctionsState> {
       _poll = null;
       return;
     }
-    // 同一代次仅保留一次在途轮询（AUD-067）：上一 tick 未返回时本 tick
-    // 跳过；代次已换代（新任务/清除）的旧在途轮询不阻塞新轮询。
+    // Keep only one in-flight poll per generation (AUD-067): this tick skips while the
+    // previous tick has not returned; an old in-flight poll whose generation has been
+    // superseded (new task/clear) does not block the new poll.
     final gen = _taskGen;
     if (_pollInFlightGen == gen) return;
     _pollInFlightGen = gen;
@@ -255,8 +266,8 @@ class FunctionsController extends Notifier<FunctionsState> {
       if (gen != _taskGen) return;
       if (service == null) return;
       final task = await service.taskDetail(current.id);
-      // 迟到响应（任务已切换/清除/作用域已切）按代次丢弃：不覆盖当前
-      // 任务，也不停掉新任务的定时器。
+      // Late responses (task switched/cleared/scope switched) are dropped by generation:
+      // they must not overwrite the current task nor stop the new task's timer.
       if (gen != _taskGen) return;
       state = state.copyWith(task: task);
       if (task.isDone) {
@@ -264,15 +275,17 @@ class FunctionsController extends Notifier<FunctionsState> {
         _poll = null;
       }
     } on ApiError {
-      // 单次轮询失败不中断：下一 tick 重试（终态由用户手动刷新兜底）。
+      // A single poll failure does not abort: retry on the next tick (the terminal state
+      // is covered by manual user refresh).
     } on StateError {
-      // 同上。
+      // Same as above.
     } finally {
       if (_pollInFlightGen == gen) _pollInFlightGen = -1;
     }
   }
 
-  /// 清任务并使在途轮询响应失效（作用域切换 / 清结果共用，AUD-067）。
+  /// Clears the task and invalidates in-flight polling responses (shared by scope
+  /// switch / clear result, AUD-067).
   void invalidateTask() {
     _taskGen++;
     _poll?.cancel();
@@ -280,7 +293,7 @@ class FunctionsController extends Notifier<FunctionsState> {
     state = state.copyWith(clearTask: true);
   }
 
-  /// 取消异步任务（终态由后续轮询/刷新确认）。
+  /// Cancels the async task (the terminal state is confirmed by a later poll/refresh).
   Future<void> cancelTask() async {
     final task = state.task;
     if (task == null) return;
@@ -294,10 +307,10 @@ class FunctionsController extends Notifier<FunctionsState> {
     await _pollTaskOnce();
   }
 
-  /// 手动刷新任务状态（轮询失败后的兜底）。
+  /// Manually refreshes the task status (fallback after polling failures).
   Future<void> refreshTask() => _pollTaskOnce();
 
-  /// 清空调用结果 / 任务（返回目录或再次调用前）。
+  /// Clears the invocation result / task (before returning to the catalog or invoking again).
   void clearResult() {
     invalidateTask();
     state = state.copyWith(clearInvokeResult: true);

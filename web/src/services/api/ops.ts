@@ -22,7 +22,7 @@ export type OpsAgent = {
   lastSeen?: string;
   qpsLimit?: number;
   qps1m?: number;
-  // 集群模式下该 agent 连接的持有实例（连接不在处理请求的实例上时标注）
+  // In cluster mode, the owning instance that holds this agent's connection (annotated when the connection is not on the instance handling the request)
   ownerInstance?: string;
 };
 
@@ -38,8 +38,8 @@ export type SyntheticsResult = {
   errorClass: string;
   error: string;
   createdAt: number;
-  // 执行时目标类别快照（目标分类设计 §4.4）：game | third_party；
-  // 旧版 agent 上报无该位 → 空串（页面上按「未分类」呈现，不猜类别）。
+  // Snapshot of the target category at execution time (target classification design §4.4): game | third_party;
+  // older agent reports lack this field → empty string (rendered as "uncategorized" on the page, without guessing the category).
   targetCategory?: string;
 };
 
@@ -264,7 +264,7 @@ export type OpsNode = {
     inodeTotal?: number;
     inodeUsed?: number;
   }>;
-  // Supervisor 监管聚合灯（数据源同 cpu/memory：metrics 上报捎带的托管进程快照）
+  // Supervisor supervision aggregate light (same data source as cpu/memory: the managed-process snapshot piggybacked on the metrics report)
   supervisor?: OpsSupervisorSummary;
 };
 export type OpsAlert = {
@@ -283,7 +283,7 @@ export type OpsAlert = {
   handledRemark?: string;
   handledAt?: string;
 };
-// 工作流状态（风险事件扩展）：独立于 annotations.status（入站 lifecycle）。
+// Workflow status (risk-event extension): independent of annotations.status (inbound lifecycle).
 export type AlertHandleAction = 'acknowledge' | 'ignore' | 'escalate';
 export type OpsAlertHandleResult = {
   alertId: string;
@@ -561,7 +561,7 @@ export async function updateAgentMeta(agentId: string, data: { region?: string; 
   });
 }
 
-// Registry API 已在 services/api/registry.ts 提供，避免重复导出导致冲突
+// The Registry API is already provided in services/api/registry.ts; avoid duplicate exports that would cause conflicts
 
 // Source: /api/v1/certificates certificate inventory payload.
 export type Certificate = {
@@ -632,7 +632,7 @@ function normalizeCertificate(raw: RawCertificate): Certificate {
 }
 
 export async function listCertificates(params?: { page?: number; size?: number; status?: string }) {
-  // 契约：GET /api/v1/certificates -> { items, total, page, size }
+  // Contract: GET /api/v1/certificates -> { items, total, page, size }
   const r = await request<{
     items?: RawCertificate[];
     total?: number;
@@ -697,8 +697,8 @@ export async function fetchOpsAlerts() {
   return { alerts: (response?.alerts || []).map(normalizeOpsAlert) };
 }
 
-// 风险事件工作流流转（确认/忽略/升级 + 备注）；处理人取认证上下文，
-// handled_at 以服务端库钟为准。
+// Risk-event workflow transitions (acknowledge/ignore/escalate + remark); the handler is taken from the auth context,
+// and handled_at follows the server-side database clock.
 export async function handleOpsAlert(id: string, action: AlertHandleAction, remark?: string) {
   return request<OpsAlertHandleResult>(`/api/v1/ops/alerts/${encodeURIComponent(id)}/handle`, {
     method: 'POST',
@@ -800,7 +800,7 @@ export type ProvisionRunSummary = {
   createdAt: string;
 };
 
-/** 供给运行列表（OPS-001 端点）：大屏「今日扩缩容次数」据此按 createdAt 计数。 */
+/** Provision-run list (OPS-001 endpoint): the dashboard's "provision actions today" counts by createdAt from this data. */
 export async function listOpsProvisionRuns(limit = 100): Promise<ProvisionRunSummary[]> {
   const response = await request<{ runs?: ProvisionRunSummary[] }>(
     `/api/v1/ops/provision?limit=${limit}`,
@@ -860,8 +860,8 @@ export type MetricsHistoryEntry = {
     availableBytes: number;
     usagePercent: number;
   }>;
-  // OPS-010 三面：网络收发速率、进程清单、监听端口清单。
-  // 小时聚合面（window=hourly）仅 networks（速率均值）与 cpu/memory/disks 投影。
+  // OPS-010 three facets: network send/receive rates, process inventory, and listening-port inventory.
+  // In the hourly aggregation view (window=hourly) only networks (rate averages) and the cpu/memory/disks projections are provided.
   networks?: Array<{
     interface: string;
     bytesSent: number;
@@ -939,7 +939,7 @@ export async function searchAgentLogs(
   return response?.items || [];
 }
 
-// ---- 告警规则（阈值评估，/alerts/rules） ----
+// ---- Alert rules (threshold evaluation, /alerts/rules) ----
 
 export type AlertRuleItem = {
   id: number;
@@ -995,7 +995,7 @@ export async function deleteAlertRule(id: number): Promise<{ ok: boolean }> {
   return request(`/api/v1/alerts/rules/${id}`, { method: 'DELETE' });
 }
 
-// ---- 集群拓扑（/ops/cluster） ----
+// ---- Cluster topology (/ops/cluster) ----
 
 export type ClusterInstanceItem = {
   instanceId: string;
@@ -1025,7 +1025,7 @@ export async function fetchClusterInfo(): Promise<ClusterInfo> {
   return request('/api/v1/ops/cluster');
 }
 
-// 节点主机定时任务（agent 读取 crontab + /etc/cron.d）。
+// Node-host cron jobs (the agent reads crontab + /etc/cron.d).
 export interface NodeCronJob {
   schedule: string;
   command: string;
@@ -1042,18 +1042,18 @@ export async function fetchNodeCronJobs(nodeId: string): Promise<NodeCronJob[]> 
   return res.items ?? [];
 }
 
-// Supervisor 监管视图 + 事件流 + 手工动作（Source: croupier/internal/api/ops/dto.go
+// Supervisor supervision view + event stream + manual actions (Source: croupier/internal/api/ops/dto.go
 // OpsSupervisorSummary / OpsSupervisedProcess / OpsAgentSupervisorResponse /
-// supervisor events；事件为 server 端 ring buffer 快照，非流式）
+// supervisor events; events are server-side ring buffer snapshots, not streamed)
 
-/** 聚合状态灯：ok=全部 RUNNING 且无超限标记；warn=有非 RUNNING 或超限；error=有 FAILED/BROKEN */
+/** Aggregate status light: ok = all RUNNING with no over-limit flags; warn = any non-RUNNING or over-limit; error = any FAILED/BROKEN */
 export type OpsSupervisorSummary = {
   status: 'ok' | 'warn' | 'error';
   total: number;
   running: number;
 };
 
-/** 被监管进程快照（agent 每 metrics 周期采样上报） */
+/** Supervised-process snapshot (sampled and reported by the agent each metrics cycle) */
 export type SupervisedProcess = {
   name: string;
   pid: number;
@@ -1063,22 +1063,22 @@ export type SupervisedProcess = {
   rssBytes: number;
   cpuPercent: number;
   flags: string[];
-  /** S3 崩溃快照档（none/go/node/python/jvm，空=未知） */
+  /** S3 crash-snapshot profile (none/go/node/python/jvm; empty = unknown) */
   snapshotProfile: string;
-  /** 最近一次 supervisor 事件时间（unix 秒，0=无） */
+  /** Time of the most recent supervisor event (unix seconds; 0 = none) */
   lastEventUnix: number;
-  /** 仅 BACKOFF 态非零：退避倒计时目标（unix 秒） */
+  /** Non-zero only in BACKOFF state: the backoff countdown target (unix seconds) */
   nextRestartAtUnix: number;
-  /** 受管对象类别（program/probe-adapter，§10.1；空=旧版 agent 未上报） */
+  /** Managed-object kind (program/probe-adapter, §10.1; empty = not reported by older agents) */
   kind: string;
-  /** kind=probe-adapter 时的适配器标识（§10.1，其余为空） */
+  /** Adapter identifier when kind=probe-adapter (§10.1; empty otherwise) */
   adapterId: string;
-  /** 调度状态（§10.6）：下一次定时触发时间（unix 秒）与动作，无调度条目为零值 */
+  /** Schedule status (§10.6): next scheduled trigger time (unix seconds) and action; zero values when there is no schedule entry */
   nextScheduleAtUnix: number;
   nextScheduleAction: string;
-  /** 运行实例二进制 sha256（§10.4，spawn 时算一次；空=未运行或未计算） */
+  /** sha256 of the running instance binary (§10.4; computed once at spawn; empty = not running or not computed) */
   fingerprint: string;
-  /** 调度暂停态（§10.2 暂停对象=调度）：cron 冻结，进程运行态不动 */
+  /** Schedule paused state (§10.2, pause target = schedule): cron is frozen, the running process state is left untouched */
   scheduleSuspended: boolean;
 };
 
@@ -1140,7 +1140,7 @@ function normalizeSupervisorSummary(raw: RawOpsAgentSupervisor['summary']): OpsS
   };
 }
 
-/** 读取 agent 的 supervisor 快照（server 端 MetricsStore 最新一报，零隧道请求）。 */
+/** Reads the agent's supervisor snapshot (the latest report in the server-side MetricsStore; no tunnel request). */
 export async function fetchAgentSupervisor(agentId: string): Promise<OpsAgentSupervisorResponse> {
   const raw = await request<RawOpsAgentSupervisor>(
     `/api/v1/ops/agents/${encodeURIComponent(agentId)}/supervisor`,
@@ -1156,13 +1156,13 @@ export async function fetchAgentSupervisor(agentId: string): Promise<OpsAgentSup
 
 export type OpsAgentSupervisorResponse = {
   agentId: string;
-  /** server 收到最新 metrics 上报的时间；面板据此判断数据新鲜度 */
+  /** Time the server received the latest metrics report; the panel uses this to judge data freshness */
   timestamp: string;
   processes: SupervisedProcess[];
   summary: OpsSupervisorSummary;
 };
 
-/** supervisor 事件闭集：detect_down | auto_restart | restart_failed |
+/** Closed set of supervisor events: detect_down | auto_restart | restart_failed |
  *  breaker_tripped | resource_over_limit | manual_start | manual_stop |
  *  snapshot_hint */
 export const SUPERVISOR_EVENT_TYPES = [
@@ -1174,19 +1174,19 @@ export const SUPERVISOR_EVENT_TYPES = [
   'manual_start',
   'manual_stop',
   'snapshot_hint',
-  // §10.6 调度状态：定时动作与手动操作分型
+  // §10.6 schedule status: distinguishing scheduled actions from manual operations
   'schedule_fire',
-  // §10.2 暂停与恢复（暂停对象=调度）
+  // §10.2 pause and resume (pause target = schedule)
   'schedule_paused',
   'schedule_resumed',
-  // §10.4 更新状态：message 带指纹
+  // §10.4 update status: message carries the fingerprint
   'update_applied',
   'update_rolled_back',
 ] as const;
 
 export type SupervisorEventType = (typeof SUPERVISOR_EVENT_TYPES)[number];
 
-/** supervisor 事件（server 端 ring buffer；零值字段可能被 omitempty 省略） */
+/** Supervisor event (server-side ring buffer; zero-value fields may be omitted by omitempty) */
 export type SupervisorEvent = {
   seq: number;
   tsUnix: number;
@@ -1202,7 +1202,7 @@ export type SupervisorEvent = {
   lastError: string;
   oomSuspect: boolean;
   lastRssBytes: number;
-  /** S3：detect_down 附带崩溃快照目录与产物文件名（best-effort） */
+  /** S3: detect_down carries the crash-snapshot directory and artifact file names (best-effort) */
   snapshotDir: string;
   snapshotFiles: string[];
 };
@@ -1222,7 +1222,7 @@ function asString(v: JSONValue | undefined): string {
   return typeof v === 'string' ? v : '';
 }
 
-/** 事件原始形态 → 显式零值（server omitempty 缺字段时兜底 0/''/false） */
+/** Raw event shape → explicit zero values (fall back to 0/''/false when server omitempty drops a field) */
 export function normalizeSupervisorEvent(raw: RawSupervisorEvent): SupervisorEvent {
   return {
     seq: asNumber(raw.seq),
@@ -1246,7 +1246,7 @@ export function normalizeSupervisorEvent(raw: RawSupervisorEvent): SupervisorEve
   };
 }
 
-/** 读取 agent 的 supervisor 事件 ring（seq 降序返回，limit 供服务端截断）。 */
+/** Reads the agent's supervisor event ring (returns in descending seq order; limit is for server-side truncation). */
 export async function fetchAgentSupervisorEvents(
   agentId: string,
   sinceSeq = 0,
@@ -1262,7 +1262,7 @@ export async function fetchAgentSupervisorEvents(
   };
 }
 
-/** 手工拉起进程（server → agent 隧道下发 start），返回新 pid（失败/未知为 0）。 */
+/** Manually starts a process (server → agent tunnel sends start), returning the new pid (0 on failure/unknown). */
 export async function startAgentProcess(agentId: string, name: string): Promise<number> {
   const raw = await request<{ pid?: number }>(
     `/api/v1/ops/agents/${encodeURIComponent(agentId)}/processes/${encodeURIComponent(name)}/start`,
@@ -1271,7 +1271,7 @@ export async function startAgentProcess(agentId: string, name: string): Promise<
   return typeof raw?.pid === 'number' && Number.isFinite(raw.pid) ? raw.pid : 0;
 }
 
-/** 手工停止进程（server → agent 隧道下发 stop）。 */
+/** Manually stops a process (server → agent tunnel sends stop). */
 export async function stopAgentProcess(agentId: string, name: string): Promise<void> {
   await request<void>(
     `/api/v1/ops/agents/${encodeURIComponent(agentId)}/processes/${encodeURIComponent(name)}/stop`,
@@ -1279,7 +1279,7 @@ export async function stopAgentProcess(agentId: string, name: string): Promise<v
   );
 }
 
-/** 手工重启进程（server → agent 隧道下发 restart）。 */
+/** Manually restarts a process (server → agent tunnel sends restart). */
 export async function restartAgentProcess(agentId: string, name: string): Promise<void> {
   await request<void>(
     `/api/v1/ops/agents/${encodeURIComponent(agentId)}/processes/${encodeURIComponent(name)}/restart`,
@@ -1287,8 +1287,8 @@ export async function restartAgentProcess(agentId: string, name: string): Promis
   );
 }
 
-/** 暂停进程调度（§10.2 暂停对象=调度）：冻结声明的 cron 触发，进程运行态不动；
- * 跨 agent 重启保留，恢复后下一匹配槽照常触发（crond 语义，暂停期不补跑）。 */
+/** Pauses process scheduling (§10.2, pause target = schedule): freezes the declared cron triggers, leaving the running process state untouched;
+ * it persists across agent restarts, and after resuming the next matching slot fires as usual (crond semantics; no catch-up runs during the pause). */
 export async function pauseAgentProcessSchedule(agentId: string, name: string): Promise<void> {
   await request<void>(
     `/api/v1/ops/agents/${encodeURIComponent(agentId)}/processes/${encodeURIComponent(name)}/schedule/pause`,
@@ -1296,7 +1296,7 @@ export async function pauseAgentProcessSchedule(agentId: string, name: string): 
   );
 }
 
-/** 恢复进程调度（§10.2，与 pause 同处理器、suspend 由路由固定）。 */
+/** Resumes process scheduling (§10.2; same handler as pause, with suspend fixed by the route). */
 export async function resumeAgentProcessSchedule(agentId: string, name: string): Promise<void> {
   await request<void>(
     `/api/v1/ops/agents/${encodeURIComponent(agentId)}/processes/${encodeURIComponent(name)}/schedule/resume`,
@@ -1304,9 +1304,9 @@ export async function resumeAgentProcessSchedule(agentId: string, name: string):
   );
 }
 
-/** agent 系统信息（§10.5 指纹锚点数据面）：server 侧四级降级链
- * （SystemInfoCache → 隧道 live RPC → registry 标签 → DB 最后已知锚点），
- * agent 失联且会话过期后仍能读到最后一次注册自报的指纹。 */
+/** Agent system info (§10.5 fingerprint anchor data plane): a four-level fallback chain on the server side
+ * (SystemInfoCache → tunnel live RPC → registry labels → last known DB anchor),
+ * so the fingerprint self-reported at last registration can still be read after the agent goes offline and its session expires. */
 export type AgentSystemInfo = {
   hostname: string;
   os: string;
@@ -1317,12 +1317,12 @@ export type AgentSystemInfo = {
   totalMemory: number;
   bootTime: string;
   agentVersion: string;
-  /** 运行中的 agent 二进制内容 sha256；空=未上报或二进制不可读 */
+  /** sha256 of the running agent binary contents; empty = not reported or the binary is unreadable */
   agentBinarySha256: string;
 };
 
-/** 读取 agent 系统信息。返回 null 表示四级数据面都没命中（agent 未知），
- * 调用方按空态渲染而不是抛错——失联 agent 的排查面本就要能优雅空。 */
+/** Reads agent system info. Returning null means none of the four data-plane levels hit (agent unknown);
+ * callers render an empty state instead of throwing — the troubleshooting view for an offline agent should degrade gracefully. */
 export async function fetchAgentSystemInfo(agentId: string): Promise<AgentSystemInfo | null> {
   let raw: { systemInfo?: Record<string, unknown> } | null;
   try {
@@ -1351,9 +1351,10 @@ export async function fetchAgentSystemInfo(agentId: string): Promise<AgentSystem
   };
 }
 
-/** 更新进程二进制（§10.4）：stagedPath 是 agent 主机上已暂存的文件，
- * expectedSha256 是内容哈希（64 位小写 hex，fail-closed）。服务端先停后换、
- * 自动启动、失败回滚旧版，返回旧→新指纹（无旧版时 oldFingerprint 为空）。 */
+/** Updates the process binary (§10.4): stagedPath is a file already staged on the agent host,
+ * expectedSha256 is the content hash (64-char lowercase hex, fail-closed). The server stops first, swaps the
+ * binary, auto-starts, and rolls back to the old version on failure, returning the old → new fingerprint
+ * (oldFingerprint is empty when there was no previous version). */
 export async function updateAgentProcess(
   agentId: string,
   name: string,
@@ -1385,21 +1386,21 @@ export async function updateAgentProcess(
   };
 }
 
-/** supervisor ndjson 日志下载直链（浏览器直接 attachment 下载，不走 blob）。 */
+/** Direct download link for the supervisor ndjson log (the browser downloads it directly as an attachment, not via blob). */
 export function getAgentSupervisorLogUrl(agentId: string) {
   return buildDownloadUrl(`/api/v1/ops/agents/${encodeURIComponent(agentId)}/supervisor/logs`);
 }
 
-/** 服务端聚合选项行（#23/#33/#34 族：操作者/函数/Agent 过滤下拉） */
+/** Server-side aggregated option rows (#23/#33/#34 family: operator/function/Agent filter dropdowns) */
 export type ServerSelectOptionRow = {
   value: string;
   label?: string;
   count?: number;
 };
 
-/** 任务操作者聚合选项（#23：GET /api/v1/tasks/operator-options）。
- *  供 /ops/jobs 操作者下拉消费，选项为当前 scope 下 distinct actor 全集，
- *  不随列表过滤塌缩。 */
+/** Task operator aggregation options (#23: GET /api/v1/tasks/operator-options).
+ *  Consumed by the /ops/jobs operator dropdown; the options are the full set of distinct actors
+ *  under the current scope and do not collapse with list filters. */
 export async function listOpsTaskOperatorOptions(): Promise<ServerSelectOptionRow[]> {
   const res = await request<{ items?: ServerSelectOptionRow[] }>('/api/v1/tasks/operator-options');
   return res.items ?? [];

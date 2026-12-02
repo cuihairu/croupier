@@ -35,7 +35,7 @@ import { listGamesMeta, type Game as GameMeta } from '@/services/api/games';
 import { listGameEnvs } from '@/services/api/envs';
 import { buildRoleOptions, roleOptionFilter } from './roleOptions';
 
-/** 用户编辑表单值（新增独有 username/password/密码策略字段，编辑时不渲染） */
+/** User edit form values (username/password/password-policy fields exist only for create and are not rendered when editing) */
 type UserFormValues = {
   username?: string;
   nickname?: string;
@@ -44,19 +44,19 @@ type UserFormValues = {
   password?: string;
   active?: boolean;
   roles?: string[];
-  /** 创建后首次登录必须修改密码（OPEN-ISSUES #20，新增独有） */
+  /** Must change password at first login after creation (OPEN-ISSUES #20, create-only) */
   mustChangePassword?: boolean;
-  /** 密码有效天数，0 = 长期有效（OPEN-ISSUES #20，新增独有） */
+  /** Password validity in days; 0 = never expires (OPEN-ISSUES #20, create-only) */
   passwordExpiresDays?: number;
 };
 
-/** 密码有效期候选天数（OPEN-ISSUES #20） */
+/** Candidate day counts for password validity (OPEN-ISSUES #20) */
 const PASSWORD_EXPIRES_DAY_OPTIONS = [0, 30, 60, 90, 180, 365];
 
-/** 设置密码表单值 */
+/** Set-password form values */
 type PwdFormValues = { password: string };
 
-/** 游戏分配表单值（提交读取 selectedGid/envSel 受控状态，表单值不参与提交） */
+/** Game-assignment form values (submission reads the selectedGid/envSel controlled state; form values do not participate in submission) */
 type ScopeFormValues = { gameId?: number; envs?: string[] };
 
 export default function UsersV2() {
@@ -164,7 +164,7 @@ export default function UsersV2() {
           }),
         );
       } else {
-        // username/password 为新增独有必填项，required 规则保证运行时存在
+        // username/password are required fields that exist only for create; the required rules guarantee they exist at runtime
         const resp = await createAdmin({
           username: v.username ?? '',
           nickname: v.nickname,
@@ -172,7 +172,7 @@ export default function UsersV2() {
           phone: v.phone,
           password: v.password ?? '',
           roles: v.roles ?? [],
-          // 密码策略为新增独有字段（OPEN-ISSUES #20）
+          // Password policy is a create-only field (OPEN-ISSUES #20)
           mustChangePassword: Boolean(v.mustChangePassword),
           passwordExpiresDays: v.passwordExpiresDays ?? 0,
         });
@@ -189,7 +189,7 @@ export default function UsersV2() {
       refresh();
       return true;
     } catch {
-      // 原实现 catch{} 静默（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation swallowed errors with catch{} (the global interceptor already toasts); the modal stays open on failure
       return false;
     }
   };
@@ -205,7 +205,7 @@ export default function UsersV2() {
       );
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error toast (the global interceptor already toasts); the modal stays open on failure
       return false;
     }
   };
@@ -235,7 +235,7 @@ export default function UsersV2() {
       );
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error toast (the global interceptor already toasts); the modal stays open on failure
       return false;
     }
   };
@@ -251,8 +251,9 @@ export default function UsersV2() {
       );
       refresh();
     } catch (err) {
-      // AUD-029：删除失败不得弹「已删除」。原实现 await 无 try/catch，异常冒泡后被
-      // Popconfirm 的 onConfirm Promise 吞掉——失败时既不刷新也不提示，用户无反馈。
+      // AUD-029: a delete failure must not show "deleted". The original implementation awaited without try/catch,
+      // and the exception was swallowed by Popconfirm's onConfirm Promise — on failure it neither refreshed nor
+      // notified the user, giving no feedback.
       getMessage()?.error(
         extractErrorMessage(
           err,
@@ -265,8 +266,8 @@ export default function UsersV2() {
     }
   };
 
-  // 禁用/解封：status 由后端显式落库；禁用同时吊销已签发 token
-  // （Admin Update → BumpTokenVersion），解封后可重新登录（BUG-028）。
+  // Disable/re-enable: status is persisted explicitly by the backend; disabling also revokes issued tokens
+  // (Admin Update → BumpTokenVersion), so the account can log in again after being re-enabled (BUG-028).
   const toggleStatus = async (rec: AdminRecord) => {
     await updateAdmin(rec.id, {
       status: rec.status === ADMIN_STATUS_ACTIVE ? ADMIN_STATUS_DISABLED : ADMIN_STATUS_ACTIVE,
@@ -417,9 +418,9 @@ export default function UsersV2() {
           <Button
             size="small"
             onClick={() => {
-              // AUD-033：window.open 汇入守卫——同源相对路径经 safeRelativeHref 校验
-              // （username 已 encodeURIComponent，前缀为编译期常量 /admin/**）；非法形态
-              // （协议相对 //、反斜杠）不开窗。
+              // AUD-033: window.open goes through the guard — same-origin relative paths are validated by safeRelativeHref
+              // (username is already encodeURIComponent'd and the prefix is the compile-time constant /admin/**);
+              // malformed forms (protocol-relative //, backslashes) do not open the window.
               const href = safeRelativeHref(
                 `/admin/operation-logs?actor=${encodeURIComponent(rec.username)}`,
               );
@@ -434,7 +435,7 @@ export default function UsersV2() {
           <Button
             size="small"
             onClick={() => {
-              // AUD-033：同上，登录日志为同源相对路径。
+              // AUD-033: same as above; the login log is a same-origin relative path.
               const href = safeRelativeHref(
                 `/admin/login-logs?actor=${encodeURIComponent(rec.username)}`,
               );
@@ -456,8 +457,9 @@ export default function UsersV2() {
     defaultMessage: '确定',
   });
 
-  // OPEN-ISSUES #20：新增表单角色挪到第二项（用户名之后）、编辑表单保持末尾。
-  // 同一元素按 editing 条件渲染到两个位置之一，避免重复定义整段 Select。
+  // OPEN-ISSUES #20: on the create form the roles field moves to the second slot (after username), while the
+  // edit form keeps it at the end. The same element renders into one of two places depending on editing,
+  // avoiding re-defining the whole Select block.
   const rolesField = (
     <Form.Item
       label={intl.formatMessage({
@@ -472,7 +474,7 @@ export default function UsersV2() {
         options={roleOptions}
         filterOption={roleOptionFilter}
         optionRender={(option) => {
-          // OPEN-ISSUES #19：下拉行附简短中文说明（描述副行），tag 仍为角色名
+          // OPEN-ISSUES #19: dropdown rows carry a short description line (a description sub-line); the tag still shows the role name
           const o = option.data as { label?: string; description?: string };
           return (
             <div style={{ lineHeight: 1.4 }}>
@@ -537,8 +539,8 @@ export default function UsersV2() {
         />
       </Card>
 
-      {/* destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-          重新挂载（原 useEffect setFieldsValue/resetFields 预填随之移除） */}
+      {/* destroyOnHidden unmounts the form each time the modal closes; reopening remounts it with the
+          latest initialValues (the original useEffect setFieldsValue/resetFields prefill is removed along with it) */}
       <ModalForm<UserFormValues>
         title={
           editing
@@ -590,7 +592,7 @@ export default function UsersV2() {
             <Input />
           </Form.Item>
         )}
-        {/* 新增：角色为第二项；编辑：角色仍在末尾（见文末 rolesField） */}
+        {/* Create: roles is the second slot; edit: roles stays at the end (see rolesField near the end) */}
         {!editing && rolesField}
         <Form.Item
           label={intl.formatMessage({
@@ -639,8 +641,9 @@ export default function UsersV2() {
             <Input.Password />
           </Form.Item>
         )}
-        {/* 密码策略（新增独有，OPEN-ISSUES #20）：编辑用户不暴露——改密走
-            「设置密码」、有效期调整暂无入口，避免编辑误清策略标记 */}
+        {/* Password policy (create-only, OPEN-ISSUES #20): not exposed when editing a user — password changes
+            go through "Set password" and there is no entry yet for adjusting validity, avoiding accidentally
+            clearing policy flags during edit */}
         {!editing && (
           <Form.Item
             label={intl.formatMessage({
@@ -736,8 +739,8 @@ export default function UsersV2() {
         </Form.Item>
       </ModalForm>
 
-      {/* 游戏分配弹窗：gameId/envs 的展示由 selectedGid/envSel 受控状态驱动
-          （提交读取 state 而非表单值），Form.Item 子树原样保留只换外壳 */}
+      {/* Game-assignment modal: the gameId/envs display is driven by the selectedGid/envSel controlled state
+          (submission reads state, not form values); the Form.Item subtree is kept as-is with only the shell replaced */}
       <ModalForm<ScopeFormValues>
         title={intl.formatMessage(
           {

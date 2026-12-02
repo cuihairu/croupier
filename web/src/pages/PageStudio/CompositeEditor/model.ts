@@ -1,4 +1,4 @@
-/** 组合页编辑器 V3：页面组件树模型（编辑视图）与纯函数树操作。 */
+/** Composite page editor V3: the page component tree model (edit view) and pure tree operations. */
 
 export type ComponentType =
   | 'fnTable'
@@ -11,7 +11,7 @@ export type ComponentType =
   | 'tabs'
   | 'text';
 
-/** 事件动作：目标一律是节点 id（openModal→modal 节点；runBinding/refreshNode→fn* 节点）。 */
+/** Event actions: targets are always node ids (openModal -> a modal node; runBinding/refreshNode -> fn* nodes). */
 export type ActionSpec =
   | { kind: 'openModal'; target: string }
   | { kind: 'runBinding'; target: string }
@@ -21,21 +21,22 @@ export type PageNode = {
   id: string;
   type: ComponentType;
   props: Record<string, unknown>;
-  /** 仅 container/tabs/modal 有 children（V1：container 一层、modal 只装
-   * fnForm、tabs 只装 container=页签）。 */
+  /** Only container/tabs/modal have children (V1: container is one level,
+   * modal only holds a fnForm, tabs only hold containers=pages). */
   children?: PageNode[];
 };
 
 let counter = 0;
-/** 稳定且可读的节点 id（测试友好；不依赖 nanoid 依赖）。 */
+/** Stable and readable node ids (test-friendly; no nanoid dependency). */
 export function nodeId(prefix = 'n'): string {
   counter += 1;
   return `${prefix}-${Date.now().toString(36)}${counter.toString(36)}`;
 }
 
-/** 构造 tabs 容器节点（V2）：自带 2 个空页签（children=container，每页
- * title=页签标签）。点击/拖入两入口共用——scaffoldProps 只产 props，
- * 页签子树在节点构造层补齐。 */
+/** Construct a tabs container node (V2): comes with 2 empty pages
+ * (children=container, each page's title=tab label). The click and drag-in
+ * entries share this — scaffoldProps only produces props; the page subtree
+ * is filled in at the node-construction layer. */
 export function scaffoldTabsNode(): PageNode {
   const page = (title: string): PageNode => ({
     id: nodeId('container'),
@@ -73,7 +74,7 @@ export function findParent(nodes: PageNode[], id: string): PageNode[] | undefine
   return undefined;
 }
 
-/** 插入到指定父节点 children 末尾（parentId 为空则插入根级）。 */
+/** Insert at the end of the specified parent's children (root level when parentId is empty). */
 export function insertNode(nodes: PageNode[], node: PageNode, parentId?: string): PageNode[] {
   if (!parentId) return [...nodes, node];
   const walk = (list: PageNode[]): PageNode[] =>
@@ -85,7 +86,7 @@ export function insertNode(nodes: PageNode[], node: PageNode, parentId?: string)
   return walk(nodes);
 }
 
-/** 插入到同级指定节点之后（全树搜索）。 */
+/** Insert after the specified sibling node (whole-tree search). */
 export function insertAfter(nodes: PageNode[], node: PageNode, afterId: string): PageNode[] {
   const walk = (list: PageNode[]): PageNode[] => {
     const idx = list.findIndex((n) => n.id === afterId);
@@ -99,10 +100,12 @@ export function insertAfter(nodes: PageNode[], node: PageNode, afterId: string):
   return walk(nodes);
 }
 
-/** 删除节点（含子树），并清理树内指向被删节点的悬空绑定：
- * 事件动作（onClick/onSuccess 等 ActionSpec 值）target 失效 → 移除该动作；
- * 动作链 chain 中失效步骤剔除；表格 rowActions 的 targetSection 失效 → 移除该行操作。
- * 返回 [新树, 是否删除]；no-op 保持原引用。 */
+/** Delete a node (with its subtree) and prune dangling bindings in the tree
+ * that point at the deleted node: an event action's (onClick/onSuccess etc.
+ * ActionSpec values) target becoming invalid -> remove that action; invalid
+ * steps in the action chain are dropped; a table rowActions targetSection
+ * becoming invalid -> remove that row action. Returns [new tree, whether it
+ * deleted anything]; a no-op keeps the original reference. */
 export function removeNode(nodes: PageNode[], id: string): [PageNode[], boolean] {
   if (!findNode(nodes, id)) return [nodes, false];
   const walk = (list: PageNode[]): PageNode[] =>
@@ -112,7 +115,7 @@ export function removeNode(nodes: PageNode[], id: string): [PageNode[], boolean]
   return [pruneDanglingBindings(walk(nodes)), true];
 }
 
-/** 清理树内悬空动作绑定（目标 id 不在树中）。 */
+/** Prune dangling action bindings in the tree (target id no longer in the tree). */
 export function pruneDanglingBindings(nodes: PageNode[]): PageNode[] {
   const alive = new Set<string>();
   const collect = (list: PageNode[]) => {
@@ -126,7 +129,7 @@ export function pruneDanglingBindings(nodes: PageNode[]): PageNode[] {
   const cleanAction = (v: unknown): unknown => {
     if (!v || typeof v !== 'object') return v;
     const a = v as { kind?: unknown; target?: unknown; chain?: unknown };
-    // 仅识别动作结构（kind 为已知动作类型；与 actions.ts ActionKind 保持一致）
+    // Only recognize action shapes (kind is a known action type; aligned with actions.ts ActionKind)
     if (
       typeof a.kind !== 'string' ||
       !['openModal', 'closeModal', 'runBinding', 'refreshNode', 'navigate', 'showMessage'].includes(
@@ -134,9 +137,9 @@ export function pruneDanglingBindings(nodes: PageNode[]): PageNode[] {
       )
     )
       return v;
-    // 目标悬空 → 整个动作作废
+    // Target dangling -> the whole action is void
     if (typeof a.target === 'string' && a.target && !alive.has(a.target)) return undefined;
-    // 动作链剔除悬空步骤
+    // Action chain: drop dangling steps
     if (Array.isArray(a.chain)) {
       const chain = (a.chain as Array<{ target?: unknown }>).filter(
         (s) => typeof s?.target !== 'string' || !s.target || alive.has(s.target),
@@ -154,7 +157,7 @@ export function pruneDanglingBindings(nodes: PageNode[]): PageNode[] {
     const next: Record<string, unknown> = { ...props };
     for (const [k, v] of Object.entries(props)) {
       if (k === 'rowActions' && Array.isArray(v)) {
-        // 行操作：targetSection 指向弹窗，悬空则移除该操作项
+        // Row actions: targetSection points at a dialog; when dangling, drop that action item
         const kept = (v as Array<{ targetSection?: string }>).filter(
           (a) => !a?.targetSection || alive.has(a.targetSection),
         );
@@ -179,7 +182,7 @@ export function pruneDanglingBindings(nodes: PageNode[]): PageNode[] {
   return nodes.map(cleanNode);
 }
 
-/** 复制节点（含子树），插入到原节点之后，新 id 统一重生成。 */
+/** Duplicate a node (with its subtree), inserted after the original node; new ids are uniformly regenerated. */
 export function duplicateNode(nodes: PageNode[], id: string): PageNode[] {
   const walk = (list: PageNode[]): PageNode[] => {
     const idx = list.findIndex((n) => n.id === id);
@@ -194,11 +197,14 @@ export function duplicateNode(nodes: PageNode[], id: string): PageNode[] {
   return walk(nodes);
 }
 
-/** 复制子树：深拷贝后统一重生成 id，并重映射**子树内部**引用——
- * on* 事件动作主动作/链步骤的 target、refreshOnNode、inputAssignments.sourceNodeId、
- * rowActions.targetSection 指向副本节点；指向子树外部的引用保持原样
- * （idMap 未命中即保留原值）。声明 sectionKey 不继承（调用方 assignVarNames
- * 重新命名）；对变量的引用（表达式/裸引用）也保持指向原变量。 */
+/** Clone a subtree: deep-copy, then uniformly regenerate ids and remap
+ * references **inside the subtree** — on* event action main/step targets,
+ * refreshOnNode, inputAssignments.sourceNodeId, and
+ * rowActions.targetSection point at copy nodes; references pointing outside
+ * the subtree are kept as-is (an idMap miss keeps the original value). The
+ * declared sectionKey is not inherited (the caller's assignVarNames
+ * renames it); references to variables (expressions/bare references) also
+ * keep pointing at the original variables. */
 function cloneWithNewIds(n: PageNode): PageNode {
   const copy = structuredCloneCompat(n);
   const idMap = new Map<string, string>();
@@ -207,10 +213,10 @@ function cloneWithNewIds(n: PageNode): PageNode {
     node.children?.forEach(preassign);
   };
   preassign(copy);
-  /** id 引用重映射：子树内 → 副本 id；子树外 → 原样保留。 */
+  /** id-reference remapping: inside the subtree -> copy ids; outside the subtree -> keep as-is. */
   const remapId = (v: unknown): unknown => (typeof v === 'string' ? (idMap.get(v) ?? v) : v);
   const remap = (node: PageNode) => {
-    // 剥离声明 key（副本不继承，与原节点冲突；调用方重新命名）
+    // Strip the declared key (copies don't inherit it; it would conflict with the original; the caller renames it)
     const { sectionKey: _dropped, ...rest } = node.props as Record<string, unknown>;
     void _dropped;
     node.props = rest as PageNode['props'];
@@ -219,7 +225,7 @@ function cloneWithNewIds(n: PageNode): PageNode {
     for (const key of Object.keys(props)) {
       const val = props[key];
       if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
-      // on* 事件动作：主动作 target + 链步骤 target
+      // on* event actions: main action target + chain step targets
       if (key.startsWith('on')) {
         const act = val as { target?: unknown; chain?: Array<{ target?: unknown }> };
         if (typeof act.target === 'string') act.target = remapId(act.target);
@@ -228,7 +234,7 @@ function cloneWithNewIds(n: PageNode): PageNode {
         }
       }
     }
-    // 数组形态引用（refreshOnNode / inputAssignments / rowActions）
+    // Array-form references (refreshOnNode / inputAssignments / rowActions)
     if (Array.isArray(props.refreshOnNode)) {
       props.refreshOnNode = (props.refreshOnNode as unknown[]).map(remapId);
     }
@@ -248,7 +254,7 @@ function cloneWithNewIds(n: PageNode): PageNode {
   remap(copy);
   return copy;
 }
-/** 定位 prev→next 之间新插入的子树根（复制/外部插入场景；先序首个新节点）。 */
+/** Locate the root of the subtree newly inserted between prev and next (duplicate/external-insert scenarios; the first new node in preorder). */
 export function findInsertedSubtree(prev: PageNode[], next: PageNode[]): PageNode | undefined {
   const ids = new Set<string>();
   const collect = (l: PageNode[]) =>
@@ -272,7 +278,7 @@ export function findInsertedSubtree(prev: PageNode[], next: PageNode[]): PageNod
   return found;
 }
 
-/** 按 id 替换子树（引用相等即整树返回）。 */
+/** Replace a subtree by id (reference-equal means the whole tree is returned). */
 export function replaceSubtree(nodes: PageNode[], next: PageNode): PageNode[] {
   const walk = (l: PageNode[]): PageNode[] =>
     l.map((n) => (n.id === next.id ? next : n.children ? { ...n, children: walk(n.children) } : n));
@@ -280,7 +286,7 @@ export function replaceSubtree(nodes: PageNode[], next: PageNode): PageNode[] {
   return out === nodes ? [...out] : out;
 }
 
-/** 同级移动（drag 重排）。 */
+/** Move among siblings (drag reordering). */
 export function moveNode(nodes: PageNode[], id: string, toIndex: number): PageNode[] {
   const walk = (list: PageNode[]): PageNode[] => {
     const idx = list.findIndex((n) => n.id === id);
@@ -296,8 +302,10 @@ export function moveNode(nodes: PageNode[], id: string, toIndex: number): PageNo
   return walk(nodes);
 }
 
-/** 更新节点 props（浅合并）。无实际变更时返回原引用——setTree 以引用相等
- * 短路 no-op，避免空 patch 污染撤销栈（历史快照被挤出）。 */
+/** Update node props (shallow merge). When nothing actually changed, return
+ * the original reference — setTree short-circuits no-ops on reference
+ * equality, avoiding empty patches polluting the undo stack (history
+ * snapshots getting crowded out). */
 export function updateProps(
   nodes: PageNode[],
   id: string,
@@ -337,7 +345,7 @@ export function countNodes(nodes: PageNode[]): number {
   return nodes.reduce((acc, n) => acc + 1 + (n.children ? countNodes(n.children) : 0), 0);
 }
 
-/** 供 duplicateNode 使用的结构拷贝（避免直接依赖 structuredClone 的兼容性假设）。 */
+/** Structural copy used by duplicateNode (avoids directly relying on structuredClone's compatibility assumptions). */
 function structuredCloneCompat<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }

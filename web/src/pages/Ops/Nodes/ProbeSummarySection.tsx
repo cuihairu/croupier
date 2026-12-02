@@ -9,8 +9,8 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-// 目标类别筛选闭集（目标分类设计 §4.4）：''=全部；未分类行（旧版 agent）
-// 只在「全部」可见，不计入任一类别。
+// Closed set of target-category filters (target classification design §4.4): '' = all;
+// unclassified rows (older agents) are only visible under "all" and are not counted into any category.
 const TARGET_CATEGORY_ALL = '';
 const TARGET_CATEGORY_GAME = 'game';
 const TARGET_CATEGORY_THIRD_PARTY = 'third_party';
@@ -20,17 +20,21 @@ const TARGET_CATEGORY_OPTIONS = [
   TARGET_CATEGORY_THIRD_PARTY,
 ];
 
-// 探针在线汇总卡（agent-health-recovery-review §13.2）：
-// 一行 = 目标 × 执行位置，呈现窗口开合（两态事实）+ 窗口聚合计数 + 最近
-// 失败原因 + 数据新鲜度；**不出单一合成分**——权重无真实数据支撑。
-// 在线趋势列在 SDK metric 入口接入前显式灰态（未接入即一等状态）。
-// 协议目标另带类型/适配器/失败阶段标注（§5.5.3 四态）：不可达（dial 失败）
-// 与协议失败（handshake/status 半途失败）在探活列即可区分，无需读原因文本。
-// 类别筛选走服务端聚合（scope+类别过滤在服务端，非前端筛）。
+// Probe online summary card (agent-health-recovery-review §13.2):
+// one row = target × execution location, showing window open/closed state (a two-state fact)
+// + window aggregate counts + most recent failure reason + data freshness;
+// **no single composite score** — the weights have no real-data backing.
+// The online-trend column stays explicitly greyed out until the SDK metric entry point is integrated
+// (not integrated is a first-class state).
+// Protocol targets additionally carry type/adapter/failure-phase annotations (§5.5.3 four states):
+// unreachable (dial failure) and protocol failure (handshake/status failing midway) can be
+// distinguished in the liveness column alone, without reading the reason text.
+// Category filtering goes through server-side aggregation (scope + category filtering happens on the server, not a frontend filter).
 export default function ProbeSummarySection() {
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建（Ops/Status 同款陷阱）；经 ref 转发后 load 依赖稳定。
+  // Under test mocks, useIntl returns a new reference on every render; putting it directly into the
+  // useCallback deps would rebuild the request effect endlessly (the same Ops/Status pitfall);
+  // forwarding it through a ref keeps the load deps stable.
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -68,11 +72,12 @@ export default function ProbeSummarySection() {
     load();
   }, [load]);
 
-  // 类别切换即重查（服务端聚合；切类别后必须重拉，否则显示的是旧类别的行）。
+  // Switching the category re-queries immediately (server-side aggregation; after switching, the data must be
+  // re-fetched, otherwise rows from the old category remain displayed).
   const handleCategoryChange = useCallback(
     (value: string) => {
-      // ref 先行同步：load 读 categoryRef.current，setCategory 的重渲染在
-      // 事件回调返回前不会跑——先改 ref 才能让本轮查询带上新类别。
+      // Sync the ref first: load reads categoryRef.current, and the re-render triggered by setCategory
+      // does not run before the event callback returns — updating the ref first is what lets this query carry the new category.
       categoryRef.current = value;
       setCategory(value);
       load();
@@ -80,11 +85,11 @@ export default function ProbeSummarySection() {
     [load],
   );
 
-  // scope（X-Game-ID/X-Env）由全局拦截器注入服务端过滤：切游戏/环境后必须重拉，
-  // 否则面板显示的是上一个 scope 的行。
+  // The scope (X-Game-ID/X-Env) is injected by the global interceptor for server-side filtering:
+  // after switching game/environment the data must be re-fetched, otherwise the panel shows rows from the previous scope.
   useScopeReload(load);
 
-  // 异常行前置：先看有问题的，再看正常的；组内按执行位置+目标稳定排序。
+  // Problem rows first: look at the unhealthy ones before the healthy ones; within groups, sorted stably by execution location + target.
   const sorted = useMemo(
     () =>
       [...rows].sort((a, b) => {
@@ -98,8 +103,9 @@ export default function ProbeSummarySection() {
 
   const unavailableCount = useMemo(() => rows.filter((r) => !r.available).length, [rows]);
 
-  // 类别标签（目标分类 §4.4）：game=游戏 / third_party=第三方服务；空类别 =
-  // 旧版 agent 未携带类别位——按未分类呈现（受权诊断，不计入任一类别统计）。
+  // Category label (target classification §4.4): game = the game itself / third_party = third-party service;
+  // an empty category = an older agent did not carry the category bit — rendered as unclassified
+  // (authorized diagnosis, not counted into any category's statistics).
   const categoryLabel = useCallback((v?: string): string => {
     switch (v) {
       case TARGET_CATEGORY_GAME:
@@ -120,13 +126,13 @@ export default function ProbeSummarySection() {
     }
   }, []);
 
-  // 探活标签（§5.5.3 协议四态标注面）：
-  //   可用×protocol  = 已验证（协议 Check 成功过，状态 4）；
-  //   可用×非 protocol×protocolExpected = 可达≠可用（L1 探到、协议层未接入，
-  //     状态 2；副标签「未接入协议探测」灰态）；
-  //   不可用×protocol 按失败阶段区分 不可达（dial，未进协议交互）与
-  //     协议失败（handshake/status 半途失败）；
-  //   无阶段标记 = 该目标未定义阶段或旧版 agent 未上报，退回内核两态文案。
+  // Liveness label (§5.5.3 protocol four-state annotation surface):
+  //   available × protocol   = verified (a protocol Check has succeeded, state 4);
+  //   available × non-protocol × protocolExpected = reachable ≠ available (L1 probe succeeded, the
+  //     protocol layer is not integrated, state 2; secondary label "protocol probing not integrated", greyed out);
+  //   unavailable × protocol distinguishes unreachable (dial, never entered protocol interaction) from
+  //     protocol failure (handshake/status failing midway) by the failure phase;
+  //   no phase marker = the phase is undefined for this target or the older agent did not report it, falling back to the kernel two-state copy.
   const statusLabel = useCallback((available: boolean, r: ProbeSummaryRow): string => {
     if (available) {
       if (r.probeType === 'protocol') {
@@ -170,7 +176,7 @@ export default function ProbeSummarySection() {
     });
   }, []);
 
-  // 探活标签色：不可用红；已验证绿；可达≠可用橙（警示不是故障）；其余可用绿。
+  // Liveness label colors: unavailable red; verified green; reachable ≠ available orange (a warning, not a fault); other available states green.
   const statusColor = useCallback((available: boolean, r: ProbeSummaryRow): string => {
     if (!available) return 'red';
     if (r.probeType === 'protocol') return 'green';
@@ -220,7 +226,7 @@ export default function ProbeSummarySection() {
         v ? (
           <Tag color={v === TARGET_CATEGORY_GAME ? 'blue' : 'purple'}>{categoryLabel(v)}</Tag>
         ) : (
-          // 未分类：旧版 agent 上报无类别位。缺失就显示缺失，不猜类别。
+          // Unclassified: the older agent report has no category bit. Show the absence as an absence; do not guess the category.
           <Tooltip
             title={intl.formatMessage({
               id: 'pages.opsNodes.probe.categoryMissing',
@@ -254,7 +260,7 @@ export default function ProbeSummarySection() {
             {r.protocol ? `:${r.protocol}` : ''}
           </Tag>
         ) : (
-          // 旧版 agent 未上报类型（wire 新增字段）：缺失就显示缺失，不猜类型。
+          // The older agent did not report the type (a new wire field): show the absence as an absence; do not guess the type.
           <Tooltip
             title={intl.formatMessage({
               id: 'pages.opsNodes.probe.probeTypeMissing',
@@ -321,7 +327,7 @@ export default function ProbeSummarySection() {
         r.checked > 0 ? (
           `${(rate * 100).toFixed(1)}%`
         ) : (
-          // checked=0 = 没测过，不是「全成功」——缺失就显示缺失。
+          // checked=0 = never probed, not "all succeeded" — show the absence as an absence.
           <Tooltip
             title={intl.formatMessage({
               id: 'pages.opsNodes.probe.noSamples',

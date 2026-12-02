@@ -1,11 +1,11 @@
 import { localizedText } from '@/utils/localizedText';
 /**
- * OperationPageRenderer - 操作页面渲染器
+ * OperationPageRenderer - Operation page renderer
  *
- * 渲染独立操作页面，包括：
- * - 表单输入
- * - 确认对话框
- * - 结果展示
+ * Renders a standalone operation page, including:
+ * - Form input
+ * - Confirmation dialog
+ * - Result display
  *
  * @module components/PageRenderer/OperationPageRenderer
  */
@@ -44,19 +44,19 @@ import type {
 // ---------------------------------------------------------------------------
 
 export interface OperationPageRendererProps {
-  /** 操作页面规格 */
+  /** Operation page spec */
   spec: OperationPageSpec;
-  /** 页面绑定 */
+  /** Page bindings */
   bindings: PageFunctionBinding[];
-  /** 执行绑定函数 */
+  /** Execute a bound function */
   onExecute: PageExecuteFn;
-  /** 预览模式只展示页面结构，禁止触发真实函数执行 */
+  /** Preview mode only shows the page structure; real function execution is forbidden */
   preview?: boolean;
-  /** 查询审批状态 */
+  /** Query approval status */
   onQueryApprovalStatus?: (approvalId: string) => Promise<ApprovalStatusResult>;
-  /** 查询异步任务状态，供任务结果面板直接查询进度（无任务中心路由，操作页内闭环） */
+  /** Query async task status so the task result panel can query progress directly (no task-center routing; closed loop inside the operation page) */
   onQueryTaskStatus?: (taskId: string) => Promise<TaskStatusResult>;
-  /** 页面标题 */
+  /** Page title */
   title?: string;
 }
 
@@ -71,31 +71,38 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
 }) => {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让
-  // 回调链每渲染重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock, useIntl returns a new reference on every render;
+  // putting it directly into useCallback dependencies would rebuild the
+  // callback chain on every render. Forwarding through a ref keeps callback
+  // dependencies stable while still reading the latest instance at execution
+  // time.
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PageExecutionResult | null>(null);
   const [approvalStatus, setApprovalStatus] = useState<ApprovalStatusResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // T8：稳定错误码（executor_unbound 等）驱动结构化空态分支
+  // T8: stable error codes (executor_unbound etc.) drive structured
+  // empty-state branches
   const [errorCode, setErrorCode] = useState<string>('');
-  // D4：超时/网络中断=结果未知（请求可能已在服务端执行），不按「已失败」呈现
+  // D4: timeout/network interruption means an unknown outcome (the request
+  // may already have executed server-side); do not present it as "failed"
   const [errorUnknown, setErrorUnknown] = useState(false);
-  // 权限不足等结构化原因（服务端 details 收敛，不落字段明细）
+  // Structured reasons such as insufficient permissions (collapsed
+  // server-side details, no per-field detail)
   const [errorReason, setErrorReason] = useState<string | undefined>(undefined);
-  // D4：任务结果面板可直接查询执行状态（无任务中心路由，操作页内闭环）
+  // D4: the task result panel can query execution status directly (no
+  // task-center routing; closed loop inside the operation page)
   const [taskStatus, setTaskStatus] = useState<TaskStatusResult | null>(null);
   const [taskStatusLoading, setTaskStatusLoading] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [pendingValues, setPendingValues] = useState<FormValues | null>(null);
 
-  // 查找主绑定
+  // Find the main binding
   const mainBinding = bindings.find((b) => b.usage === 'action');
   const requiresConfirm = Boolean(spec.confirm || mainBinding?.execution.requireConfirm);
 
-  // 处理表单提交
+  // Handle form submission
   const handleSubmit = useCallback(
     async (values: FormValues) => {
       if (!mainBinding) {
@@ -117,14 +124,14 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
         return;
       }
 
-      // 如果需要确认
+      // If confirmation is required
       if (requiresConfirm) {
         setPendingValues(values);
         setConfirmVisible(true);
         return;
       }
 
-      // 直接执行
+      // Execute directly
       setLoading(true);
       setError(null);
       setErrorCode('');
@@ -153,7 +160,9 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
             }),
           );
         } else if (response.replayed) {
-          // D4：幂等重放——结果取自服务端已落地记录，明确告知未重复执行
+          // D4: idempotent replay — the result comes from the server-side
+          // persisted record; explicitly tell the user nothing was
+          // re-executed
           message.success(
             intlRef.current.formatMessage({
               id: 'component.pageRenderer.operationPage.message.replayed',
@@ -190,7 +199,8 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
         setError(msg);
         setErrorCode(extractApiErrorCode(err));
         setErrorReason(describeExecFailure(err).reason);
-        // D4：超时/网络中断=结果未知，toast 用 warning 措辞而非「操作失败」
+        // D4: timeout/network interruption means an unknown outcome; the
+        // toast uses warning wording instead of "operation failed"
         const unknown = isResultUnknownError(err);
         setErrorUnknown(unknown);
 
@@ -227,7 +237,7 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
     [message, mainBinding, requiresConfirm, spec.resultView, onExecute, preview],
   );
 
-  // 处理确认后执行
+  // Handle execute-after-confirm
   const handleConfirm = useCallback(async () => {
     if (!mainBinding || !pendingValues) {
       return;
@@ -273,7 +283,8 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
           }),
         );
       } else if (response.replayed) {
-        // D4：幂等重放——确认路径与直接执行同口径，替换成功文案
+        // D4: idempotent replay — the confirm path mirrors direct execution
+        // and swaps in the replay success copy
         message.success(
           intlRef.current.formatMessage({
             id: 'component.pageRenderer.operationPage.message.replayed',
@@ -299,7 +310,8 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
       setError(msg);
       setErrorCode(extractApiErrorCode(err));
       setErrorReason(describeExecFailure(err).reason);
-      // D4：超时/网络中断=结果未知，toast 用 warning 措辞而非「操作失败」
+      // D4: timeout/network interruption means an unknown outcome; the
+      // toast uses warning wording instead of "operation failed"
       const unknown = isResultUnknownError(err);
       setErrorUnknown(unknown);
       // Re-open confirm dialog on failure so user can retry
@@ -324,7 +336,7 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
     }
   }, [message, mainBinding, pendingValues, onExecute, preview]);
 
-  // 重置
+  // Reset
   const handleReset = useCallback(() => {
     setResult(null);
     setApprovalStatus(null);
@@ -354,7 +366,8 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
     }
   }, [message, onQueryApprovalStatus, result?.approvalId]);
 
-  // D4：任务结果面板「查询执行状态」——无任务中心路由，操作页内闭环查进度
+  // D4: the task result panel's "query execution status" — no task-center
+  // routing; progress is queried in a closed loop inside the operation page
   const refreshTaskStatus = useCallback(async () => {
     const taskId = result?.taskId || result?.requestId;
     if (!taskId || !onQueryTaskStatus) {
@@ -409,22 +422,26 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
     return null;
   };
 
-  // 多阶段反馈（D1 状态反馈）：与结果卡同源派生，追加在结果卡顶部供扫读。
-  // 审批状态未查询时按进行中呈现；续跑类别仅在审批通过后有意义。
+  // Multi-stage feedback (D1 status feedback): derived from the same source
+  // as the result card and prepended at its top for quick scanning. Before
+  // the approval status is queried it is presented as in-flight; the
+  // continuation kind only matters after approval passes.
   const stageInput = {
     loading,
-    // D4：结果未知（超时/网络中断）不是「已失败」，阶段条不落 submit error
+    // D4: an unknown outcome (timeout/network interruption) is not "failed";
+    // the stage bar does not fall into submit error
     hasError: !!error && !errorUnknown,
     resultKind: result?.kind ?? null,
     approvalStatus: approvalStatus?.status ?? null,
     continuationKind: approvalStatus?.continuation ? (approvalStatus.resultKind ?? null) : null,
-    // D4：任务路径查询到终态后阶段条随任务状态收口（completed 完成/failed·cancelled error）
+    // D4: once the task path reaches a terminal state the stage bar closes
+    // out with the task status (completed -> done; failed/cancelled -> error)
     taskStatus: taskStatus?.status ?? null,
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 880 }}>
-      {/* 表单 */}
+      {/* Form */}
       <Card
         title={
           title ||
@@ -449,7 +466,7 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
         )}
       </Card>
 
-      {/* 确认对话框 */}
+      {/* Confirmation dialog */}
       {requiresConfirm && (
         <Modal
           title={localizedText(
@@ -489,14 +506,15 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
           )}
           {pendingValues && (
             <div style={{ marginTop: 12 }}>
-              {/* D2：确认内容按字段标题/枚举文案/单位/语义强调渲染，不显示原始字段 key */}
+              {/* D2: confirm content renders field titles/enum copy/units/
+                  semantic emphasis, not the raw field keys */}
               {renderConfirmEntries(describeConfirmEntries(spec.form, pendingValues))}
             </div>
           )}
         </Modal>
       )}
 
-      {/* 结果展示 */}
+      {/* Result display */}
       {(result || error) && (
         <Card
           title={intl.formatMessage({
@@ -506,12 +524,15 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
         >
           <OperationStageBar input={stageInput} />
           {error ? (
-            // T8：unbound 阻断渲染结构化空态 + 去绑定入口（无伪数据兜底）
+            // T8: an unbound block renders the structured empty state plus an
+            // unbind entry (no fake-data fallback)
             errorCode === EXECUTOR_UNBOUND_CODE ? (
               <ExecutorUnboundAlert functionId={mainBinding?.functionId} />
             ) : errorUnknown ? (
-              // D4：超时/网络中断——请求可能已在服务端执行，结果未知；
-              // 不按「已失败」提示盲目重复提交，只能经幂等键安全重试。
+              // D4: timeout/network interruption — the request may already
+              // have executed server-side and the outcome is unknown; do not
+              // prompt blind re-submission as "failed"; only retry safely via
+              // the idempotency key.
               <Result
                 status="warning"
                 title={intl.formatMessage({
@@ -638,7 +659,9 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
               extra={
                 <Space orientation="vertical">
                   <Typography.Text code>{result.taskId || result.requestId}</Typography.Text>
-                  {/* D4：查询到任务状态后在面板内展示（无任务中心路由，操作页内闭环） */}
+                  {/* D4: once the task status is queried, show it inside the
+                      panel (no task-center routing; closed loop inside the
+                      operation page) */}
                   {taskStatus && (
                     <Space orientation="vertical" size={4}>
                       <Tag
@@ -655,7 +678,8 @@ const OperationPageRenderer: React.FC<OperationPageRendererProps> = ({
                               ? 'exception'
                               : taskStatus.status === 'completed'
                                 ? 'success'
-                                : // D3：unknown 软终态（结果未知）不是进行中，进度条静态展示
+                                : // D3: the unknown soft-terminal state (outcome unknown) is not
+                                  // in-flight; render the progress bar statically
                                   taskStatus.status === 'unknown'
                                   ? 'normal'
                                   : 'active'

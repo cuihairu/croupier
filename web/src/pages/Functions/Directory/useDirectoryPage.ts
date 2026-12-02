@@ -26,7 +26,7 @@ import { DIRECTORY_PAGE_SCHEMA } from './schema';
 import { buildDirectoryColumns } from './columns';
 import type { DetailRow, SummaryRow } from './types';
 
-// 契约：GET /api/v1/functions/descriptors -> { functions: [...] }；兼容裸数组。
+// Contract: GET /api/v1/functions/descriptors -> { functions: [...] }; a bare array is also tolerated.
 type DescriptorListResponse =
   | FunctionDescriptor[]
   | { functions?: FunctionDescriptor[] }
@@ -57,8 +57,8 @@ function toSummaryRow(
     summary: item.summary || descriptor?.summary,
     resource: item.resource || descriptor?.resource,
     operation: item.operation || descriptor?.operation,
-    // item.tags 经过 normalize 后恒为数组（可能是空数组），需按长度判断才能
-    // 让 descriptor 的 tags 兜底生效。
+    // item.tags is always an array after normalization (possibly empty), so it must be judged by length
+    // for the descriptor's tags fallback to take effect.
     tags: item.tags?.length ? item.tags : descriptor?.tags || [],
     minVersion: floors?.[item.id] || undefined,
     assignmentScope: scopeIndex
@@ -83,8 +83,8 @@ async function fetchSummary(): Promise<SummaryRow[]> {
     if (descriptor.id) descMap.set(descriptor.id, descriptor);
   });
 
-  // floors / 开放范围白名单 拉取失败分别降级（门槛列未配置、开放范围列
-  // 显示未知态），不阻塞列表主数据。
+  // floors / open-scope whitelist fetch failures degrade independently (the floor column shows
+  // unconfigured, the open-scope column shows unknown), without blocking the list's primary data.
   const [res, floors, assignmentsRes] = await Promise.all([
     getFunctionSummary(),
     listFunctionVersionFloors().catch(() => ({})),
@@ -98,8 +98,8 @@ export default function useDirectoryPage() {
   const { message } = App.useApp();
   const intl = useIntl();
   const [rows, setRows] = useState<SummaryRow[]>([]);
-  // #26：函数历史版本索引（门槛下拉选项），失败降级为空表（下拉显示
-  // 「暂无历史版本」，不影响列表主数据）。
+  // #26: function version history index (floor dropdown options); on failure it degrades to an empty
+  // map (the dropdown shows "no version history", without affecting the list's primary data).
   const [versionIndex, setVersionIndex] = useState<Record<string, string[]>>({});
   const [floorSubmitting, setFloorSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -108,8 +108,9 @@ export default function useDirectoryPage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchSubmitting, setBatchSubmitting] = useState(false);
-  // #4：函数按 (game, env) 隔离注册，列表必须跟随顶栏 GameSelector 的 scope
-  // 变化重拉——此前只在挂载时拉一次，切游戏后展示的仍是旧 scope 的数据。
+  // #4: functions are registered isolated per (game, env), so the list must be re-fetched when the
+  // scope changes via the top-bar GameSelector — previously it was fetched only on mount, so after
+  // switching games it still showed the old scope's data.
   const [scope, setScope] = useState<Scope>(() => getScope());
 
   useEffect(() => {
@@ -123,7 +124,7 @@ export default function useDirectoryPage() {
 
   const reload = useCallback(async () => {
     setLoading(true);
-    // 版本索引随整页重拉（scope 切换后选项必须跟随新 scope 的历史）
+    // The version index is re-fetched with the whole page (after a scope switch the options must follow the new scope's history)
     listFunctionVersionHistory()
       .then(setVersionIndex)
       .catch(() => setVersionIndex({}));
@@ -143,28 +144,31 @@ export default function useDirectoryPage() {
     }
   }, [intl, message]);
 
-  // scopeKey 变化（用户切换游戏/环境）时整表重拉；scope 未就绪时跳过，
-  // 由 markScopeReady 的 emit 触发首拉（请求层 waitForResolvedScope 亦会兜底）。
+  // Re-fetch the whole table when scopeKey changes (the user switches game/environment); skip while
+  // the scope is not ready — markScopeReady's emit triggers the first fetch (the request layer's
+  // waitForResolvedScope is also a backstop).
   const scopeKey = `${scope.gameId || ''}:${scope.env || ''}`;
   useEffect(() => {
     if (!isScopeReady()) return;
     reload();
   }, [reload, scopeKey]);
 
-  // reloadFloors 只重拉门槛 map 并 patch 现有行（不清空勾选）——批量
-  // 设置/清除后的局部刷新；失败保持现状，不打断操作反馈。
+  // reloadFloors only re-fetches the floor map and patches existing rows (without clearing the
+  // selection) — a partial refresh after batch set/clear; on failure keep the current state so
+  // operation feedback is not interrupted.
   const reloadFloors = useCallback(async () => {
     try {
       const floors = await listFunctionVersionFloors();
       setRows((prev) => prev.map((r) => ({ ...r, minVersion: floors[r.id] || undefined })));
     } catch {
-      // 列仍显示旧值，等待下次整页 reload
+      // The column keeps showing the old value, waiting for the next full-page reload
     }
   }, []);
 
-  // applyBatchFloor 统一值语义：minVersion 空串 = 批量清除（后端对齐
-  // 单函数 DELETE）。部分失败（failed 非空）以 warning 列出明细；请求级
-  // 失败 error 且保留勾选便于重试。成功后刷新门槛列并清空勾选。
+  // applyBatchFloor unified value semantics: an empty minVersion string = batch clear (the backend
+  // aligns with the single-function DELETE). Partial failures (failed non-empty) list details in a
+  // warning; request-level failures show an error and keep the selection for retry. On success the
+  // floor column is refreshed and the selection cleared.
   const applyBatchFloor = useCallback(
     async (minVersion: string) => {
       if (selectedRowKeys.length === 0) return;
@@ -211,8 +215,9 @@ export default function useDirectoryPage() {
         setSelectedRowKeys([]);
         setBatchModalOpen(false);
       } catch (err) {
-        // AUD-030：不直出原始异常消息——优先取后端统一错误体 message，无则回落
-        // 通用请求失败文案（原始 err.message 只作最后回退，避免泄漏后端细节）。
+        // AUD-030: do not surface the raw exception message — prefer the unified backend error body's
+        // message, falling back to the generic request-failure copy (the raw err.message is only a last
+        // resort, to avoid leaking backend details).
         message.error(
           extractErrorMessage(
             err,
@@ -226,8 +231,9 @@ export default function useDirectoryPage() {
     [intl, message, reloadFloors, selectedRowKeys],
   );
 
-  // #26：行内修改版本门槛——下拉选值走 PUT，清空走 DELETE；成功后局部
-  // 刷新门槛列（不清空勾选、不整页重拉），失败报错保持原值。
+  // #26: inline version-floor edit — picking a value goes through PUT, clearing goes through DELETE;
+  // on success the floor column is refreshed locally (without clearing the selection or re-fetching the
+  // whole page); on failure report the error and keep the original value.
   const changeSingleFloor = useCallback(
     async (functionId: string, minVersion: string | undefined) => {
       const previous = rows.find((r) => r.id === functionId)?.minVersion;
@@ -248,15 +254,16 @@ export default function useDirectoryPage() {
           }),
         );
       } catch (err) {
-        // AUD-030：不直出原始异常消息——优先取后端统一错误体 message，无则回落
-        // 通用请求失败文案（原始 err.message 只作最后回退，避免泄漏后端细节）。
+        // AUD-030: do not surface the raw exception message — prefer the unified backend error body's
+        // message, falling back to the generic request-failure copy (the raw err.message is only a last
+        // resort, to avoid leaking backend details).
         message.error(
           extractErrorMessage(
             err,
             intl.formatMessage({ id: 'app.request.error.default', defaultMessage: '请求失败' }),
           ),
         );
-        // 失败回滚单元格显示值
+        // Roll back the cell's displayed value on failure
         setRows((prev) =>
           prev.map((r) => (r.id === functionId ? { ...r, minVersion: previous } : r)),
         );

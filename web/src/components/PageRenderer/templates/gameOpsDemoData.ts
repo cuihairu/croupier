@@ -1,22 +1,29 @@
 /**
- * gameOpsDemoData - 游戏运营业务模板共享示例数据（内存，demo 专用）
+ * gameOpsDemoData - Shared demo data for the game ops business templates
+ * (in-memory, demo only)
  *
- * 面向五个默认游戏业务模板（玩家工作台/邮件与补偿/封禁管理/订单核查/活动配置）
- * 的相互关联示例数据：玩家/区服/角色、邮件任务、补偿任务、封禁记录、订单、
- * 活动配置与操作记录相互引用，数据量足够验证分页/筛选/批量选择。
+ * Interrelated sample data for the five default game business templates
+ * (player workbench / mail & compensation / ban management / order audit /
+ * activity config): players/servers/characters, mail tasks, compensation
+ * tasks, ban records, orders, activity configs and operation records
+ * reference each other, with enough volume to exercise pagination, filtering
+ * and batch selection.
  *
- * 边界（与 todo E1 口径一致）：
- * - 数据是模板预览/联调用示例，不写真实 scope、不冒充真实游戏数据；
- * - 覆盖空结果筛选、长昵称、多种状态、时区标注（ISO UTC 存储 + 列标题标注）、
- *   数量/金额带单位字段等边界；
- * - 接入真实环境时 demo 执行器整体替换为 executePageBinding，本文件不参与。
+ * Boundaries (aligned with todo E1):
+ * - The data is a sample for template preview/integration; it never writes a
+ *   real scope and never poses as real game data;
+ * - Covers edge cases such as empty-result filtering, long nicknames,
+ *   multiple statuses, timezone annotation (ISO UTC storage + column header
+ *   annotation), and quantity/amount fields carrying units;
+ * - When wiring up a real environment the demo executor is replaced
+ *   wholesale by executePageBinding and this file takes no part.
  *
  * @module components/PageRenderer/templates/gameOpsDemoData
  */
 
 import type { JSONValue } from '@/types/dashboard';
 
-/** 独立演示游戏环境（仅浏览器内存 demo；不映射真实租户 scope） */
+/** Standalone demo game environment (browser in-memory demo only; does not map to a real tenant scope) */
 export interface GameOpsDemoEnvironment {
   gameId: string;
   environment: string;
@@ -26,7 +33,7 @@ export interface GameOpsDemoEnvironment {
   persistence: 'memory-only';
 }
 
-/** 统一演示 scope 与账号；seed 永远只服务该独立 demo 环境 */
+/** Unified demo scope and account; the seed always serves only this standalone demo environment */
 export const gameOpsDemoEnvironment: GameOpsDemoEnvironment = {
   gameId: 'croupier-demo',
   environment: 'local-demo',
@@ -36,7 +43,7 @@ export const gameOpsDemoEnvironment: GameOpsDemoEnvironment = {
   persistence: 'memory-only',
 };
 
-/** 区服 */
+/** Game server (region) */
 export interface GameOpsServer {
   [key: string]: JSONValue;
   id: string;
@@ -44,7 +51,7 @@ export interface GameOpsServer {
   status: 'healthy' | 'busy' | 'maintenance';
 }
 
-/** 玩家（含角色与区服归属） */
+/** Player (with character and server membership) */
 export interface GameOpsPlayer {
   [key: string]: JSONValue;
   id: string;
@@ -54,34 +61,34 @@ export interface GameOpsPlayer {
   level: number;
   vip: number;
   status: 'active' | 'banned';
-  /** 金币余额（单位：金） */
+  /** Gold balance (unit: gold) */
   balanceGold: number;
   lastLoginAt: string;
   createdAt: string;
 }
 
-/** 邮件/补偿运营任务（两类共用一张任务列表，type 区分） */
+/** Mail/compensation ops task (both kinds share one task list, distinguished by type) */
 export interface GameOpsTask {
   [key: string]: JSONValue;
   id: string;
   type: 'mail' | 'compensation';
   title: string;
-  /** 邮件正文或补偿原因 */
+  /** Mail body or compensation reason */
   detail: string;
   receiverRange: 'all' | 'server' | 'players';
-  /** 区服级任务的真实区服引用 */
+  /** Real server reference for server-level tasks */
   targetServerId: string | null;
-  /** 玩家级任务的真实玩家引用（单目标兼容，保留） */
+  /** Real player reference for player-level tasks (single-target compat, kept) */
   targetPlayerId: string | null;
-  /** 玩家级任务的真实玩家引用快照（D2 批量补偿多人目标；空数组表示非玩家级） */
+  /** Snapshot of real player references for player-level tasks (D2 batch compensation with multiple targets; an empty array means not player-level) */
   targetPlayerIds: string[];
-  /** 充值补偿指向的真实订单号 */
+  /** Real order number a top-up compensation points to */
   targetOrderNo: string | null;
-  /** 目标人数快照 */
+  /** Snapshot of the target player count */
   targetCount: number;
-  /** 补偿每人数量（单位随 currency；邮件任务为 null） */
+  /** Compensation amount per target (unit follows currency; null for mail tasks) */
   perAmount: number | null;
-  /** 补偿总量 = perAmount * targetCount（邮件任务为 null） */
+  /** Total compensation = perAmount * targetCount (null for mail tasks) */
   totalAmount: number | null;
   currency: string | null;
   status:
@@ -100,7 +107,7 @@ export interface GameOpsTask {
   createdAt: string;
 }
 
-/** 封禁记录 */
+/** Ban record */
 export interface GameOpsBanRecord {
   [key: string]: JSONValue;
   id: string;
@@ -117,20 +124,20 @@ export interface GameOpsBanRecord {
   approver: string;
 }
 
-/** 订单（支付凭据与游戏发货凭据分列） */
+/** Order (payment credential and game delivery credential kept in separate columns) */
 export interface GameOpsOrder {
   [key: string]: JSONValue;
   orderNo: string;
   playerId: string;
   nickname: string;
-  /** 支付金额（单位随 currency） */
+  /** Payment amount (unit follows currency) */
   amount: number;
   currency: 'CNY' | 'USD';
   channel: 'official' | 'ios' | 'android' | 'wechat' | 'alipay';
   status: 'paid' | 'credited' | 'failed' | 'refunded';
-  /** 游戏侧发货状态 */
+  /** Game-side delivery status */
   gameCredit: 'credited' | 'pending' | 'missing' | 'not_needed';
-  /** 对账结论 */
+  /** Reconciliation conclusion */
   reconciliation: 'match' | 'missing_credit' | 'missing_order';
   payTransactionId: string;
   gameCreditRef: string | null;
@@ -138,7 +145,7 @@ export interface GameOpsOrder {
   creditedAt: string | null;
 }
 
-/** 活动配置版本 */
+/** Activity config version */
 export interface GameOpsActivityVersion {
   [key: string]: JSONValue;
   version: number;
@@ -147,13 +154,13 @@ export interface GameOpsActivityVersion {
   operator: string;
 }
 
-/** 活动配置 */
+/** Activity config */
 export interface GameOpsActivity {
   [key: string]: JSONValue;
   id: string;
   name: string;
   type: 'login_gift' | 'rank_reward' | 'shop_discount' | 'holiday_event';
-  /** 活动时区（显式声明，不从字段名猜测） */
+  /** Activity timezone (explicitly declared, never guessed from field names) */
   timezone: 'Asia/Shanghai' | 'UTC' | 'America/Los_Angeles';
   startAt: string;
   endAt: string;
@@ -162,7 +169,7 @@ export interface GameOpsActivity {
   versions: GameOpsActivityVersion[];
 }
 
-/** 操作记录（operationId/approvalId 贯穿） */
+/** Operation record (operationId/approvalId run through it) */
 export interface GameOpsOpRecord {
   [key: string]: JSONValue;
   id: string;
@@ -175,7 +182,7 @@ export interface GameOpsOpRecord {
   approvalId: string | null;
 }
 
-/** 共享示例数据仓库（可变；各模板 demo 执行器在此之上做业务闭环） */
+/** Shared sample data store (mutable; each template's demo executor builds its business loop on top) */
 export interface GameOpsDemoStore {
   servers: GameOpsServer[];
   players: GameOpsPlayer[];
@@ -184,9 +191,9 @@ export interface GameOpsDemoStore {
   orders: GameOpsOrder[];
   activities: GameOpsActivity[];
   opRecords: GameOpsOpRecord[];
-  /** 恢复到初始 seed，供模板页重置入口调用 */
+  /** Restore to the initial seed; called by the template page's reset entry */
   reset: () => void;
-  /** 追加一条操作记录并返回 operationId */
+  /** Append one operation record and return the operationId */
   pushOpRecord(entry: {
     operator: string;
     action: string;
@@ -196,10 +203,10 @@ export interface GameOpsDemoStore {
   }): string;
 }
 
-/** 长昵称边界用例（>40 字符，验证列宽/截断/详情不溢出） */
+/** Long-nickname boundary case (>40 chars, verifies column width/truncation/no detail overflow) */
 const LONG_NICKNAME = '风起云涌一区无敌战神丶樱花漫天飞舞的超级无敌可爱小龙女本尊在此';
 
-/** 构造相互关联的示例数据（每次调用全新实例，测试间互不污染） */
+/** Build the interrelated sample data (a fresh instance per call, tests do not pollute each other) */
 export function createGameOpsDemoStore(): GameOpsDemoStore {
   const now = Date.now();
   const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
@@ -210,7 +217,8 @@ export function createGameOpsDemoStore(): GameOpsDemoStore {
     { id: 's3', name: '联通一区', status: 'maintenance' },
   ];
 
-  // 26 名玩家：足够多页；#7 封禁态；#13 长昵称边界
+  // 26 players: enough for multiple pages; #7 is banned; #13 is the
+  // long-nickname boundary case
   const players: GameOpsPlayer[] = Array.from({ length: 26 }, (_, index) => {
     const seq = index + 1;
     return {
@@ -314,7 +322,7 @@ export function createGameOpsDemoStore(): GameOpsDemoStore {
     },
   ];
 
-  // 12 条封禁：三种状态齐备，玩家引用真实存在
+  // 12 bans: all three statuses present, player references actually exist
   const banReasons: GameOpsBanRecord['reason'][] = ['cheating', 'fraud', 'abuse', 'risk'];
   const bans: GameOpsBanRecord[] = Array.from({ length: 12 }, (_, index) => {
     const seq = index + 1;
@@ -336,7 +344,8 @@ export function createGameOpsDemoStore(): GameOpsDemoStore {
     };
   });
 
-  // 30 笔订单：对账三类 + 发货四态齐备；#8 缺发货（可演示补发）
+  // 30 orders: all three reconciliation kinds + four delivery states present;
+  // #8 misses delivery (demonstrates re-delivery)
   const channels: GameOpsOrder['channel'][] = ['official', 'ios', 'android', 'wechat', 'alipay'];
   const orders: GameOpsOrder[] = Array.from({ length: 30 }, (_, index) => {
     const seq = index + 1;
@@ -447,7 +456,8 @@ export function createGameOpsDemoStore(): GameOpsDemoStore {
     activities,
     opRecords,
     reset() {
-      // 原地替换整组关联 seed，共享 store 的调用方无需重新绑定。
+      // Replace the whole interrelated seed in place; callers sharing the
+      // store need no re-binding.
       const fresh = createGameOpsDemoStore();
       store.servers = fresh.servers;
       store.players = fresh.players;
@@ -477,14 +487,14 @@ export function createGameOpsDemoStore(): GameOpsDemoStore {
   return store;
 }
 
-/** 从未知来源读取对象记录（demo 执行器防御） */
+/** Read an object record from an unknown source (demo executor defense) */
 export function asRecord(value: JSONValue | undefined): Record<string, JSONValue> {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, JSONValue>)
     : {};
 }
 
-/** 自增 requestId 工厂（对齐 PageExecutionResult 契约） */
+/** Auto-incrementing requestId factory (aligned with the PageExecutionResult contract) */
 export function createRequestIdFactory(): () => string {
   let seq = 0;
   return () => `gameops-demo-${++seq}`;

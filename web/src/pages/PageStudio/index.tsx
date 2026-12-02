@@ -58,7 +58,7 @@ import { extractErrorMessage } from '@/utils/errors';
 import { collectFormValidationIssues } from '@/utils/formValidation';
 import ErrorDetailList from '@/components/ErrorDetailList';
 
-/** 状态过滤选项（#30 服务端条件下拉）：文案渲染期经 intl 解析。 */
+/** Status filter options (#30 server-side condition dropdown): copy is resolved via intl at render time. */
 const buildStatusOptions = (
   formatMessage: (descriptor: { id: string; defaultMessage: string }) => string,
 ): { value: PageDraftStatus; label: string }[] => [
@@ -79,15 +79,16 @@ const buildStatusOptions = (
 export default function PageStudio() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 反复触发；回调内文案统一走 intlRef（渲染期同步写回）。
+  // Under test mocks, useIntl returns a new reference on every render; putting it directly into the
+  // useCallback deps would retrigger the request effect repeatedly; copy inside callbacks uniformly goes
+  // through intlRef (written back synchronously at render time).
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [drafts, setDrafts] = useState<PageSpecDraftSummary[]>([]);
   const [loading, setLoading] = useState(false);
-  // #13 资源过滤：选项由服务端聚合（/pages/resources），过滤条件下推服务端
+  // #13 resource filter: options are aggregated server-side (/pages/resources), and the filter condition is pushed down to the server
   const [resourceFilter, setResourceFilter] = useState<string | undefined>(undefined);
-  // #30 搜索/状态/分页：过滤与分页全部下推服务端，前端不拉全量自算
+  // #30 search/status/pagination: filtering and pagination are all pushed down to the server; the frontend does not fetch everything and compute locally
   const [keywordFilter, setKeywordFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<PageDraftStatus | undefined>(undefined);
   const [page, setPage] = useState(1);
@@ -115,7 +116,7 @@ export default function PageStudio() {
   const [versionsVisible, setVersionsVisible] = useState(false);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [versionItems, setVersionItems] = useState<PageVersionItem[]>([]);
-  // 版本历史服务端分页（版本随编辑/重发布无上限增长）
+  // Server-side pagination for version history (versions grow unboundedly with edits/republishes)
   const [versionPage, setVersionPage] = useState(1);
   const [versionPageSize, setVersionPageSize] = useState(5);
   const [versionTotal, setVersionTotal] = useState(0);
@@ -146,7 +147,7 @@ export default function PageStudio() {
     }
   }, [message, resourceFilter, statusFilter, keywordFilter, page, pageSize]);
 
-  // #38 族：页面草稿按全局 scope（X-Game-ID/X-Env）过滤，切游戏重拉列表
+  // #38 family: page drafts are filtered by the global scope (X-Game-ID/X-Env); re-fetch the list when switching games
   useScopeReload(loadDrafts);
 
   useEffect(() => {
@@ -195,7 +196,7 @@ export default function PageStudio() {
     [loadDrafts, message],
   );
 
-  // F：一键发布全部（ready/basic 提案走真实 accept-and-publish 链路）
+  // F: publish all in one click (ready/basic proposals go through the real accept-and-publish chain)
   const [bulkLoading, setBulkLoading] = useState<'publish' | 'unpublish' | null>(null);
   const handleBulkPublish = useCallback(async () => {
     setBulkLoading('publish');
@@ -236,7 +237,7 @@ export default function PageStudio() {
     } finally {
       setBulkLoading(null);
     }
-    // message 为 App.useApp() 稳定实例，列入依赖零额外重建
+    // message is a stable App.useApp() instance; listing it in the deps costs zero extra rebuilds
   }, [loadDrafts, message]);
 
   const handleBulkUnpublish = useCallback(async () => {
@@ -291,7 +292,7 @@ export default function PageStudio() {
     [loadDrafts, message],
   );
 
-  // 挂载菜单（menu_items 驱动控制台导航）：打开弹窗时拉当前 scope 菜单树
+  // Menu mounting (menu_items drives the console navigation): fetch the current scope's menu tree when opening the modal
   const [mountTarget, setMountTarget] = useState<PageSpecDraftSummary | null>(null);
   const [mountMenus, setMountMenus] = useState<MenuItem[]>([]);
   const [mountSaving, setMountSaving] = useState(false);
@@ -351,14 +352,14 @@ export default function PageStudio() {
   const handleEdit = useCallback(
     (pageKey: string, pageType?: string) => {
       if (pageType === 'composite') {
-        // 复合页走 V3 组件化编辑器（回读 spec 反编译为树）
+        // Composite pages go through the V3 component-based editor (reads the spec back and decompiles it into a tree)
         history.push(`/functions/pages/composite-editor?pageKey=${encodeURIComponent(pageKey)}`);
         return;
       }
       loadDraftDetail(pageKey);
       setSelectedPageKey(pageKey);
       setEditorVisible(true);
-      // 编辑器 footer 的挂载菜单选择需要当前 scope 菜单树
+      // The editor footer's mount-menu selector needs the current scope's menu tree
       listMenus()
         .then(setMountMenus)
         .catch(() => {
@@ -378,16 +379,17 @@ export default function PageStudio() {
     const key = currentFocusPageKey();
     if (key) {
       setFocusPageKey(key);
-      // inbox=1 表示来自「打开 Proposal Inbox」入口：只定位 Inbox 队列项
-      // （focusPageKey 驱动切 Tab + 行高亮），不自动打开编辑器。
+      // inbox=1 means the visit came from the "Open Proposal Inbox" entry: only locate the inbox
+      // queue item (focusPageKey drives the tab switch + row highlight), do not auto-open the editor.
       if (new URLSearchParams(window.location.search).get('inbox') !== '1') {
         handleEdit(key);
       }
     }
   }, [handleEdit]);
 
-  // mount=1（ProposalInbox「挂载菜单」入口跳转）：drafts 就绪后对 focus 页面
-  // 自动打开挂载弹窗；找不到页面（未 accept）则静默——弹窗本就无页可挂
+  // mount=1 (navigated from the ProposalInbox "mount menu" entry): once drafts are ready, auto-open
+  // the mount modal for the focused page; if the page is not found (not accepted), stay silent —
+  // there is nothing to mount anyway
   useEffect(() => {
     if (!currentMountFlag() || loading || !focusPageKey) {
       return;
@@ -400,23 +402,24 @@ export default function PageStudio() {
     handleMountMenu(record);
   }, [drafts, loading, focusPageKey, handleMountMenu]);
 
-  // 编辑器只改页面内容部分；draft 元数据（status/revision/bindingFreshness
-  // 等）保留当前 state 的值。
+  // The editor only changes the page-content part; draft metadata (status/revision/bindingFreshness
+  // etc.) keeps the current state values.
   const updateSelectedDraftSpec = useCallback((value: PageSpec) => {
     setSelectedDraft((prev) => {
       if (!prev) return null;
-      // spread union 后 TS 无法证明变体互斥字段，此处断言是安全的：
-      // value 是编辑器基于当前 draft 产出的同变体 PageSpec。
+      // After spreading a union, TS cannot prove the mutually exclusive variant fields; the assertion
+      // here is safe: value is a PageSpec of the same variant produced by the editor from the current draft.
       return { ...prev, ...value } as PageSpecDraft;
     });
   }, []);
 
   const handleRegenerate = useCallback(
     async (pageKey: string, draftRevision: number) => {
-      // #31：revision 快照来自加载时刻，accept-and-publish / 批量重发布 /
-      // 其他运营保存都会在服务端 bump revision——409 是常态而非异常。
-      // regenerate 的内容来源是 Proposal（非本地输入），409 details.current
-      // 知情确认后重试一次，既保留乐观锁保护语义又不堵死用户。
+      // #31: the revision snapshot comes from load time; accept-and-publish / bulk republish /
+      // other operator saves all bump the revision server-side — a 409 is the norm, not an anomaly.
+      // regenerate's content source is the Proposal (not local input); after an informed confirmation
+      // of 409 details.current, retry once — this keeps the optimistic-lock protection semantics without
+      // dead-ending the user.
       await runRegenerate(pageKey, draftRevision, {
         regenerate: regeneratePageDraft,
         confirm: (title, content, onOk) => {
@@ -478,15 +481,16 @@ export default function PageStudio() {
   const handleSave = useCallback(
     async (options?: { publishAfterSave?: boolean; menuId?: number | null }) => {
       if (!selectedDraft) return;
-      // SUI-021：保存/发布前校验表单呈现配置；selectedDraft 本身即当前 PageSpec
-      // （PageSpecDraft = PageSpec & 草稿元信息），无需再解析 JSON。非法配置不发请求。
+      // SUI-021: validate the form presentation config before save/publish; selectedDraft itself is
+      // the current PageSpec (PageSpecDraft = PageSpec & draft metadata), no need to re-parse JSON.
+      // No request is sent for an invalid config.
       const issues = collectFormValidationIssues(selectedDraft);
       if (issues.length > 0) {
         message.error(issues.map((issue) => `${issue.field}: ${issue.message}`).join('\n'));
         return;
       }
       const publishAfterSave = options?.publishAfterSave ?? false;
-      // 编辑器 footer 的挂载改动：undefined=未改动不提交；null=解除；数字=挂载
+      // Mount changes from the editor footer: undefined = unchanged, not submitted; null = unmount; a number = mount
       const mountMenuId = options?.menuId;
       setSaving(true);
       try {
@@ -495,8 +499,9 @@ export default function PageStudio() {
           draftRevision: selectedDraftRevision,
         });
         setSelectedDraftRevision(result.draftRevision);
-        // 挂载在保存成功路径执行：写 draft menu_id（发布后进控制台导航），
-        // 失败不回滚保存/发布，提示可稍后在工作台「挂载菜单」重新操作
+        // Mounting runs on the save-success path: writes the draft menu_id (enters the console
+        // navigation after publish); a failure does not roll back the save/publish — instead hint
+        // that "mount menu" can be re-run later in the studio
         let mountFailed = false;
         if (mountMenuId !== undefined) {
           try {
@@ -539,7 +544,7 @@ export default function PageStudio() {
               );
             }
           } catch (publishError) {
-            // 草稿已保存，仅发布失败：保留编辑器打开让用户决定重试或稍后发布
+            // Draft saved, only publishing failed: keep the editor open so the user can retry or publish later
             const reason = extractErrorMessage(
               publishError,
               intlRef.current.formatMessage({
@@ -675,8 +680,8 @@ export default function PageStudio() {
     [loadDrafts, message, modal, selectedDraft, selectedDraftRevision, handleRegenerate],
   );
 
-  // 同步 Selector 已落草稿：重载草稿让 EditorModal 的 spec 与
-  // bindingFreshness 立即反映同步结果（与 handleRegenerate 同构）。
+  // Selector sync has landed in the draft: reload the draft so EditorModal's spec and bindingFreshness
+  // immediately reflect the sync result (structurally mirrors handleRegenerate).
   const handleSyncSelectorsApplied = useCallback(
     async (revision: number) => {
       if (selectedPageKey) {
@@ -962,9 +967,10 @@ export default function PageStudio() {
     >
       <PageWorkflowGuide />
 
-      {/* 一键发布/下架：作用于当前 scope 全部页面。发布走「重算契约提案 →
-          ready/basic 批量 accept-and-publish」真实链路，契约变更随重算一并消化；
-          下架复用单页真实下线链路（控制台菜单随之清空）。 */}
+      {/* Bulk publish/unpublish: applies to all pages in the current scope. Publishing goes through the real
+          chain of "recompute contract proposals → batch accept-and-publish for ready/basic proposals",
+          digesting contract changes along with the recompute; unpublishing reuses the single-page real
+          offline chain (the console menu is cleared accordingly). */}
       <Space style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <Button
           type="primary"
@@ -1043,7 +1049,7 @@ export default function PageStudio() {
                 loading={loading}
                 rowKey="pageKey"
                 search={false}
-                // #30 分页由服务端执行：total 来自接口，翻页/换页大小重拉
+                // #30 pagination runs server-side: total comes from the API; page changes/size changes re-fetch
                 pagination={{
                   current: page,
                   pageSize,

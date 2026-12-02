@@ -9,70 +9,70 @@ const { REACT_APP_ENV = 'dev' } = process.env;
 
 export default defineConfig({
   /**
-   * @name 开启 hash 模式
-   * @description 让 build 之后的产物包含 hash 后缀。通常用于增量发布和避免浏览器加载缓存。
+   * @name Enable hash mode
+   * @description Make the build output carry a hash suffix. Usually used for incremental releases and to avoid browser caching.
    * @doc https://umijs.org/docs/api/config#hash
    */
   hash: true,
 
   /**
-   * @name 兼容性设置
-   * @description 设置 ie11 不一定完美兼容，需要检查自己使用的所有依赖
+   * @name Compatibility settings
+   * @description IE11 support is not guaranteed to be perfect; check every dependency you use
    * @doc https://umijs.org/docs/api/config#targets
    */
   // targets: {
   //   ie: 11,
   // },
   /**
-   * @name 路由的配置，不在路由中引入的文件不会编译
-   * @description 只支持 path，component，routes，redirect，wrappers，title 的配置
+   * @name Route config; files not imported in the routes are not compiled
+   * @description Only supports configuring path, component, routes, redirect, wrappers, title
    * @doc https://umijs.org/docs/guides/routes
    */
   // umi routes: https://umijs.org/docs/routing
   routes,
   /**
-   * @name 主题的配置
-   * @description 虽然叫主题，但是其实只是 less 的变量设置
-   * @doc antd的主题设置 https://ant.design/docs/react/customize-theme-cn
-   * @doc umi 的theme 配置 https://umijs.org/docs/api/config#theme
+   * @name Theme configuration
+   * @description It is called a theme, but it is really just less variable settings
+   * @doc antd theme customization https://ant.design/docs/react/customize-theme-cn
+   * @doc umi theme config https://umijs.org/docs/api/config#theme
    */
   theme: {
-    // antd v6 默认启用 cssVar，无需额外配置
-    // 如需自定义主题色，通过 defaultSettings.ts 的 token 配置
+    // antd v6 enables cssVar by default; no extra configuration needed
+    // To customize theme colors, use the token config in defaultSettings.ts
   },
   /**
-   * @name moment 的国际化配置
-   * @description 如果对国际化没有要求，打开之后能减少js的包大小
+   * @name moment internationalization config
+   * @description If you have no i18n requirements, enabling this reduces the js bundle size
    * @doc https://umijs.org/docs/api/config#ignoremomentlocale
    */
   ignoreMomentLocale: true,
   /**
-   * @name 代理配置
-   * @description 可以让你的本地服务器代理到你的服务器上，这样你就可以访问服务器的数据了
-   * @see 要注意以下 代理只能在本地开发时使用，build 之后就无法使用了。
-   * @doc 代理介绍 https://umijs.org/docs/guides/proxy
-   * @doc 代理配置 https://umijs.org/docs/api/config#proxy
+   * @name Proxy configuration
+   * @description Lets your local server proxy to your remote server so you can access its data
+   * @see Note that the proxy only works in local development and is unavailable after build.
+   * @doc Proxy introduction https://umijs.org/docs/guides/proxy
+   * @doc Proxy config https://umijs.org/docs/api/config#proxy
    */
   proxy: proxy[REACT_APP_ENV as keyof typeof proxy],
   /**
-   * @name 快速热更新配置
-   * @description 一个不错的热更新组件，更新时可以保留 state
+   * @name Fast refresh config
+   * @description A nice hot-reload component that keeps state across updates
    */
   fastRefresh: true,
-  //============== 以下都是max的插件配置 ===============
+  //============== max plugin configuration below ===============
   /**
-   * @name 数据流插件
+   * @name Data flow plugin
    * @@doc https://umijs.org/docs/max/data-flow
    */
   model: {},
   /**
-   * 一个全局的初始数据流，可以用它在插件之间共享数据
-   * @description 可以用来存放一些全局的数据，比如用户信息，或者一些全局的状态，全局初始状态在整个 Umi 项目的最开始创建。
+   * A global initial data flow, usable to share data between plugins
+   * @description Can hold global data such as user info or other global state; the global initial state is created at the very start of the whole Umi project.
    * @doc https://umijs.org/docs/max/data-flow#%E5%85%A8%E5%B1%80%E5%88%9D%E5%A7%8B%E7%8A%B6%E6%80%81
    */
   initialState: {},
   /**
-   * @name layout 插件
+   * @name layout plugin
    * @doc https://umijs.org/docs/max/layout-menu
    */
   title: 'Croupier',
@@ -83,8 +83,8 @@ export default defineConfig({
   // Use product logo as favicon
   favicons: ['/logo.png'],
   /**
-   * @name moment2dayjs 插件
-   * @description 将项目中的 moment 替换为 dayjs
+   * @name moment2dayjs plugin
+   * @description Replaces moment with dayjs in the project
    * @doc https://umijs.org/docs/max/moment2dayjs
    */
   moment2dayjs: {
@@ -92,7 +92,7 @@ export default defineConfig({
     plugins: ['duration'],
   },
   /**
-   * @name 国际化插件
+   * @name Internationalization plugin
    * @doc https://umijs.org/docs/max/i18n
    */
   locale: {
@@ -103,56 +103,56 @@ export default defineConfig({
     baseNavigator: true,
   },
   /**
-   * @name antd 插件
-   * @description 内置了 babel import 插件
+   * @name antd plugin
+   * @description Ships the babel import plugin built in
    * @doc https://umijs.org/docs/max/antd#antd
    */
   antd: {
     theme: {
       token: {
-        // 全局统一圆角基线：控件 8px。容器级（卡片/弹窗等）用
-        // borderRadiusLG=12，避免与控件同值显扁；global.less 不再
-        // 逐组件覆盖圆角，样式只从这里出。
+        // Global unified corner-radius baseline: controls 8px. Container level (cards/modals
+        // etc.) uses borderRadiusLG=12 to avoid looking flat when equal to the control value;
+        // global.less no longer overrides radii per component - styling flows only from here.
         borderRadius: 8,
         borderRadiusLG: 12,
-        // 构建期兜底主色：拂晓蓝（默认主题套）。主题套/明暗的完整
-        // token 在运行时由 app.tsx antd 导出 + <ThemeSync> 接管，
-        // 这里不再钉品牌色板。
+        // Build-time fallback primary: Dawn Blue (default theme preset). The full
+        // preset/light-dark tokens are taken over at runtime by the app.tsx antd export + <ThemeSync>;
+        // the brand palette is no longer pinned here.
         colorPrimary: '#1677ff',
       },
     },
   },
   /**
-   * @name 网络请求配置
-   * @description 它基于 axios 和 ahooks 的 useRequest 提供了一套统一的网络请求和错误处理方案。
+   * @name Network request configuration
+   * @description Built on axios and ahooks' useRequest, providing a unified network request and error handling solution.
    * @doc https://umijs.org/docs/max/request
    */
   request: {},
   /**
-   * @name 权限插件
-   * @description 基于 initialState 的权限插件，必须先打开 initialState
+   * @name Access (permission) plugin
+   * @description Permission plugin based on initialState; initialState must be enabled first
    * @doc https://umijs.org/docs/max/access
    */
   access: {},
   /**
-   * @name <head> 中额外的 script
-   * @description 配置 <head> 中额外的 script
+   * @name Extra scripts in <head>
+   * @description Configure extra scripts in <head>
    */
   headScripts: [
-    // 解决首次加载时白屏的问题
+    // Fixes the white screen on first load
     { src: '/scripts/loading.js', async: true },
   ],
-  //================ pro 插件配置 =================
+  //================ pro plugin configuration =================
   presets: ['umi-presets-pro'],
   /**
-   * @name openAPI 插件的配置
-   * @description 基于 openapi 的规范生成serve 和mock，能减少很多样板代码
+   * @name openAPI plugin configuration
+   * @description Generates service and mock from the openapi spec, cutting a lot of boilerplate
    * @doc https://pro.ant.design/zh-cn/docs/openapi/
    */
   openAPI: [
     {
       requestLibPath: "import { request } from '@umijs/max'",
-      // 或者使用在线的版本
+      // or use the online version
       // schemaPath: "https://gw.alipayobjects.com/os/antfincdn/M%24jrzTTYJN/oneapi.json"
       schemaPath: join(__dirname, 'oneapi.json'),
       mock: false,

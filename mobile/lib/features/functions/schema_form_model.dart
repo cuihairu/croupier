@@ -1,48 +1,51 @@
-/// JSON Schema → Flutter 控件映射模型（设计稿 §2.6）。
+/// JSON Schema -> Flutter widget mapping model (design doc §2.6).
 ///
-/// 收敛原则：**简单参数表单化，复杂结构只读化**。顶层任一参数为复杂形态
-/// （嵌套 object / object 数组）时该参数只读展示，不进入表单编辑区。
+/// Converging principle: **simple parameters become form fields, complex structures
+/// become read-only**. When any top-level parameter is a complex shape (nested
+/// object / array of objects), that parameter is displayed read-only and does not
+/// enter the form editing area.
 ///
-/// 本文件只做纯逻辑（分类 / 默认值 / 值归一 / 校验），不依赖 Flutter，
-/// 便于单测覆盖映射矩阵；控件渲染在 `schema_form.dart`。
+/// This file contains only pure logic (classification / defaults / value coercion /
+/// validation) and does not depend on Flutter, making it easy to cover the mapping
+/// matrix with unit tests; widget rendering lives in `schema_form.dart`.
 library;
 
 import '../../core/function/function_spec.dart';
 
-/// 单参数的控件形态（§2.6 映射表）。
+/// Widget shape of a single parameter (§2.6 mapping table).
 enum FieldKind {
-  /// string 无 enum → TextFormField
+  /// string without enum -> TextFormField
   text,
 
-  /// string + enum（≤4）→ SegmentedButton
+  /// string + enum (<=4) -> SegmentedButton
   enumSegmented,
 
-  /// string + enum（>4）→ DropdownButtonFormField
+  /// string + enum (>4) -> DropdownButtonFormField
   enumDropdown,
 
-  /// number → 数字 TextFormField
+  /// number -> numeric TextFormField
   number,
 
-  /// integer → 数字 TextFormField + 取整校验
+  /// integer -> numeric TextFormField + integral-value validation
   integer,
 
-  /// boolean → SwitchListTile
+  /// boolean -> SwitchListTile
   boolean,
 
-  /// array of string/number → 自绘 TagInput
+  /// array of string/number -> custom TagInput
   scalarArray,
 
-  /// object 且全部属性为简单类型 → ExpansionTile 内递归一层简单控件
+  /// object with all simple properties -> ExpansionTile recursing one level of simple widgets
   simpleObject,
 
-  /// array of object / 嵌套 object / 无类型 → 只读 JSON 视图
+  /// array of object / nested object / untyped -> read-only JSON view
   readOnlyJson,
 
-  /// 无 schema / schema 无 properties → 原始 JSON 编辑器兜底
+  /// no schema / schema without properties -> raw JSON editor fallback
   rawJson,
 }
 
-/// 顶层参数的分类结果（含渲染所需元数据）。
+/// Classification result for a top-level parameter (with the metadata needed for rendering).
 class SchemaField {
   const SchemaField({
     required this.name,
@@ -56,7 +59,7 @@ class SchemaField {
   final Map<String, Object?> propertySchema;
   final bool required;
 
-  /// schema 声明的默认值（无则 null）。
+  /// Default value declared by the schema (null when absent).
   Object? get defaultValue => propertySchema['default'];
 
   String get title {
@@ -77,7 +80,7 @@ class SchemaField {
     return raw.map((e) => e?.toString() ?? '').toList(growable: false);
   }
 
-  /// simpleObject 的子属性（简单类型，递归一层）。
+  /// Sub-properties of a simpleObject (simple types, one level of recursion).
   Map<String, Object?> get properties {
     final raw = propertySchema['properties'];
     if (raw is Map) return Map<String, Object?>.from(raw);
@@ -85,7 +88,7 @@ class SchemaField {
   }
 }
 
-/// 一次描述符的顶层表单规格。
+/// Top-level form spec for one descriptor.
 class SchemaFormSpec {
   const SchemaFormSpec({
     required this.fields,
@@ -93,13 +96,13 @@ class SchemaFormSpec {
     this.rawEditor = false,
   });
 
-  /// 表单化字段（按 schema properties 顺序）。
+  /// Form fields (in schema properties order).
   final List<SchemaField> fields;
 
-  /// 只读参数（原始 JSON 展示，提交时取原默认值，不参与编辑）。
+  /// Read-only parameters (shown as raw JSON; the original default is submitted, not editable).
   final List<SchemaField> readOnly;
 
-  /// 无可用 properties（或无 schema）→ 顶层退化为原始 JSON 编辑器。
+  /// No usable properties (or no schema) -> the top level degrades to a raw JSON editor.
   final bool rawEditor;
 
   bool get isEmpty => fields.isEmpty && readOnly.isEmpty && !rawEditor;
@@ -140,7 +143,7 @@ class SchemaFormSpec {
     return SchemaFormSpec(fields: fields, readOnly: readOnly);
   }
 
-  /// 单属性分类（§2.6 映射表）。可单测独立覆盖。
+  /// Classifies a single property (§2.6 mapping table). Independently coverable by unit tests.
   static FieldKind classify(Map<String, Object?> prop) {
     final type = _typeOf(prop);
     switch (type) {
@@ -176,13 +179,13 @@ class SchemaFormSpec {
         }
         return FieldKind.readOnlyJson;
       default:
-        // 无 type（anyOf/oneOf/缺声明）→ 只读兜底，不猜控件。
+        // No type (anyOf/oneOf/declaration missing) -> read-only fallback; do not guess a widget.
         return FieldKind.readOnlyJson;
     }
   }
 
-  /// object 的全部属性是否都是简单类型（string/number/integer/boolean
-  /// 含 enum）；出现嵌套 object/array 即判复杂。
+  /// Whether every property of an object is a simple type (string/number/integer/boolean
+  /// including enum); any nested object/array makes it complex.
   static bool _allSimple(Map nested) {
     for (final value in nested.values) {
       if (value is! Map) return false;
@@ -197,8 +200,9 @@ class SchemaFormSpec {
     return true;
   }
 
-  /// 表单初值：schema 默认值优先；boolean 缺省 false，标量数组缺省 []，
-  /// 简单 object 缺省 {}（对齐 web buildSchemaDefaults）。
+  /// Initial form values: schema defaults take priority; boolean defaults to false,
+  /// scalar arrays default to [], simple objects default to {} (aligned with web
+  /// buildSchemaDefaults).
   Map<String, Object?> defaults() {
     final values = <String, Object?>{};
     for (final f in fields) {
@@ -237,8 +241,9 @@ String? _typeOf(Map<String, Object?> prop) {
   return null;
 }
 
-/// 字符串输入 → 目标类型的归一（对齐 web normalizeConfigBySchema）。
-/// 解析失败返回 [sentinelError] 之外的原字符串，交由校验层拦截。
+/// Coerces string input into the target type (aligned with web normalizeConfigBySchema).
+/// When parsing fails, returns the original string other than [sentinelError] and lets the
+/// validation layer intercept it.
 Object? coerceScalar(FieldKind kind, String raw) {
   final text = raw.trim();
   switch (kind) {
@@ -251,8 +256,8 @@ Object? coerceScalar(FieldKind kind, String raw) {
   }
 }
 
-/// 必填 + 数值边界 + 字符串长度/正则校验（§2.6 validator 映射）。
-/// 返回 null = 通过；非 null = 错误文案。
+/// Required + numeric bounds + string length/pattern validation (§2.6 validator mapping).
+/// Returns null = passes; non-null = error message text.
 String? validateField(SchemaField field, Object? value) {
   if (field.required) {
     if (value == null) return '必填';
@@ -273,7 +278,7 @@ String? validateField(SchemaField field, Object? value) {
       try {
         if (!RegExp(pattern).hasMatch(value)) return '格式不匹配';
       } on FormatException {
-        // 坏正则降级忽略，不阻塞表单。
+        // Degrade gracefully on a bad regex: ignore it, do not block the form.
       }
     }
   }

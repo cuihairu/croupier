@@ -66,47 +66,55 @@ const { Text } = Typography;
 registerBuiltinComponents();
 
 /**
- * 组合页编辑器 V3（组件化）：左=组件面板/大纲 Tabs，中=画布（组件树），
- * 右=属性面板（rjsf schema 驱动），顶栏=pageKey/预览切换/保存。
- * 页面状态是 PageNode 组件树；保存时编译为 CompositePageSpec（P4）。
+ * Composite page editor V3 (componentized): left = component panel/outline
+ * Tabs, center = canvas (component tree), right = props panel (rjsf
+ * schema-driven), top bar = pageKey/preview toggle/save.
+ * Page state is a PageNode component tree; on save it compiles into a
+ * CompositePageSpec (P4).
  */
 export default function CompositeEditorPage() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，进 useCallback/effect 依赖会让回读
-  // effect 反复触发；回调内文案统一走 intlRef（渲染期同步写回）。
+  // useIntl returns a new reference on every render under the test mock;
+  // putting it into useCallback/effect dependencies would re-trigger the
+  // load-back effect repeatedly; text inside callbacks uniformly goes through
+  // intlRef (synchronously written back during render).
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
-  /** Shift 多选集合（批量删除）。 */
+  /** Shift multi-select set (for batch deletion). */
   const [multiIds, setMultiIds] = useState<Set<string>>(new Set());
   const [saveModalState, setSaveModalState] = useState<null | {
     fnIds: string[];
     selectedNodes: PageNode[];
-    /** 参数化候选（U6）：白名单 prop 扫描结果。 */
+    /** Param candidates (U6): whitelist prop scan results. */
     paramCandidates: ParamCandidate[];
   }>(null);
-  /** 拖入带参数模板的快速配置（U6）。 */
-  // 带参模板待插入（模板 + 拖拽落点：参数确认后按落点插入，不丢失 drop 位置）
+  /** Quick configuration for dragging in a parameterized template (U6). */
+  // Parameterized template pending insertion (template + drag drop position:
+  // inserted at the drop position after params are confirmed, without losing
+  // the drop position)
   const [insertTpl, setInsertTpl] = useState<{ tpl: ComponentTemplateDTO; overId: string } | null>(
     null,
   );
-  /** U7：模板实例化检出的跨模板边界悬空引用（重连 Modal 数据源）。 */
+  /** U7: dangling references across template boundaries detected during template instantiation (the data source for the reconnect Modal). */
   const [danglingRefs, setDanglingRefs] = useState<DanglingTemplateRef[]>([]);
   const [pageKey, setPageKey] = useState('');
   const [keyTouched, setKeyTouched] = useState(false);
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [leftTab, setLeftTab] = useState('components');
-  /** 弹窗内嵌编辑（面包屑）：当前进入的 modal 节点 id。 */
+  /** In-modal editing (breadcrumb): the id of the currently entered modal node. */
   const [editingModalId, setEditingModalId] = useState<string | null>(null);
-  /** 空画布起步模式：false=模板引导（默认），true=空白白板（根落区拖入）。 */
+  /** Empty-canvas start mode: false = template guide (default), true = blank whiteboard (drop into the root drop zone). */
   const [startBlank, setStartBlank] = useState(false);
-  /** 页面级模板快照（U11）：实例化登记 key+digest，保存随 sections 提交；
-   * 打开旧页面时与模板库当前 digest 比对，不一致提示有新版本（不自动同步）。 */
+  /** Page-level template snapshot (U11): records key+digest on
+   * instantiation, submitted together with sections on save; compared
+   * against the template library's current digest when opening an old page,
+   * and a mismatch warns of a new version (no automatic sync). */
   const [tplUsage, setTplUsage] = useState<ComponentTemplateUsage[]>([]);
-  /** 与快照 digest 不一致的模板显示名（打开页面时比对得出）。 */
+  /** Display names of templates whose digest differs from the snapshot (determined by comparison when opening the page). */
   const [staleTplNames, setStaleTplNames] = useState<string[]>([]);
   const recordTemplateUse = useCallback((tpl: ComponentTemplateDTO) => {
     if (!tpl.key) return;
@@ -116,8 +124,9 @@ export default function CompositeEditorPage() {
         : [...prev, { key: tpl.key, digest: tpl.digest ?? '' }],
     );
   }, []);
-  /** 比对页面快照与模板库当前 digest（门禁见 computeStaleTemplateNames）；
-   * 拉取失败静默——提醒是增值信息，不阻断编辑。 */
+  /** Compares the page snapshot against the template library's current digest
+   * (gate logic in computeStaleTemplateNames); fetch failures are silent — the
+   * reminder is value-added information and must not block editing. */
   const checkTemplateFreshness = useCallback(async (usage: ComponentTemplateUsage[]) => {
     if (usage.length === 0) return;
     try {
@@ -127,10 +136,10 @@ export default function CompositeEditorPage() {
       const items = Array.isArray(resp) ? resp : (resp?.items ?? []);
       setStaleTplNames(computeStaleTemplateNames(usage, items));
     } catch {
-      // 提醒是增值信息，不阻断编辑
+      // The reminder is value-added information and must not block editing
     }
   }, []);
-  // 树历史（撤销/重做 50 步 + 统一树写入入口 setTree），选择清理由 setter 注入
+  // Tree history (undo/redo 50 steps + the unified tree write entry setTree); selection clearing is injected via setters
   const { tree, setTree, treeRef, undo, redo, past, future } = useEditorHistory({
     setSelectedId,
     setMultiIds,
@@ -139,7 +148,7 @@ export default function CompositeEditorPage() {
   const [searchParams] = useSearchParams();
   const loadKey = searchParams.get('pageKey');
 
-  // 模板库「新建组合组件」入口（?createComponent=1）：一次性引导组合→保存为组件的路径
+  // Template library "create composite component" entry (?createComponent=1): one-time guidance for the compose -> save-as-component path
   React.useEffect(() => {
     if (searchParams.get('createComponent') !== '1') return;
     message.info(
@@ -149,7 +158,7 @@ export default function CompositeEditorPage() {
           '拖入组件自由组合 → 框选节点（Shift+点击）→ 顶栏「保存为组件」即存为可复用模板',
       }),
     );
-    // 引导一次即收口：清掉 query 防止刷新/返回重复弹出
+    // Fire once and close out: clear the query to avoid repeating the prompt on refresh/back navigation
     const rest = new URLSearchParams(searchParams);
     rest.delete('createComponent');
     const qs = rest.toString();
@@ -160,10 +169,10 @@ export default function CompositeEditorPage() {
   const fnById = useRef(new Map<string, FunctionDescriptor>());
   const [allFns, setAllFns] = useState<FunctionDescriptor[]>([]);
   const canvasRef = useRef<HTMLDivElement>(null);
-  // T9 编辑器内绑定抽屉：属性面板 unbound「去绑定」打开；null = 关闭
+  // T9 in-editor binding drawer: opened by the props panel's unbound "bind" action; null = closed
   const [bindingFn, setBindingFn] = useState<FunctionDescriptor | null>(null);
 
-  // 全量函数（属性面板换绑下拉）；scope 切换自动重拉
+  // Full function list (for the props panel rebinding dropdown); reloaded automatically on scope switch
   const [fnReload, setFnReload] = useState(0);
   React.useEffect(() => {
     listDescriptors()
@@ -175,7 +184,7 @@ export default function CompositeEditorPage() {
   }, [fnReload]);
   React.useEffect(() => subscribeScope(() => setFnReload((k) => k + 1)), []);
 
-  // 回读编辑：?pageKey= 已有复合页 → 反编译为树（改完保存=同 proposalKey upsert）
+  // Load-back editing: ?pageKey= with an existing composite page -> decompile into a tree (save after edits = upsert under the same proposalKey)
   React.useEffect(() => {
     if (!loadKey || tree.length > 0) return;
     let cancelled = false;
@@ -222,7 +231,7 @@ export default function CompositeEditorPage() {
             : undefined;
         },
         async () => {
-          // draft/已发布页（无提案时）：GET /versioning/pages/:pageKey
+          // draft/published page (when no proposal exists): GET /versioning/pages/:pageKey
           const resp = (await request(`/api/v1/versioning/pages/${encodeURIComponent(loadKey)}`, {
             skipErrorHandler: true,
           })) as Record<string, unknown>;
@@ -242,14 +251,16 @@ export default function CompositeEditorPage() {
           const loaded = await fetchSpec();
           const sections = loaded?.sections;
           if (!sections?.length) continue;
-          // 竞态防护：请求期间用户已开始编辑（树上已有节点/已取消）→ 放弃回读覆盖
+          // Race protection: the user already started editing during the
+          // request (tree has nodes / cancelled) -> abandon the load-back
+          // overwrite
           if (cancelled || treeRef.current.length > 0) return;
           const [nodes, warnings] = decompileToTree(sections);
-          // 函数契约登记（fnById 供画布/属性面板）
+          // Function contract registration (fnById for the canvas/props panel)
           setTree(nodes);
           setPageKey(loadKey);
           setKeyTouched(true);
-          // U11：恢复模板快照并比对模板库当前 digest（不一致提示新版本）
+          // U11: restore the template snapshot and compare against the template library's current digest (a mismatch warns of a new version)
           const usage = loaded?.componentTemplates ?? [];
           setTplUsage(usage);
           if (!cancelled) void checkTemplateFreshness(usage);
@@ -274,7 +285,7 @@ export default function CompositeEditorPage() {
           );
           return;
         } catch {
-          // 尝试下一个数据源
+          // Try the next data source
         }
       }
       if (!cancelled)
@@ -304,11 +315,11 @@ export default function CompositeEditorPage() {
     () => (editingModalId ? (tree.find((n) => n.id === editingModalId) ?? null) : null),
     [tree, editingModalId],
   );
-  /** 当前画布渲染的节点列表：弹窗级=其 children；页面级=全树。 */
+  /** The node list currently rendered by the canvas: modal level = its children; page level = the full tree. */
   const canvasNodes = editingModal ? (editingModal.children ?? []) : tree;
 
-  /** 函数 → 组件节点（scaffold 按契约实例化，amis 式拖入即骨架）。 */
-  /** 子节点放入容器（modal children）；V5：落树即分配语义变量名。 */
+  /** Function -> component node (scaffold instantiates by contract, drag-in yields a skeleton amis-style). */
+  /** Put child nodes into the container (modal children); V5: a semantic variable name is assigned when it lands in the tree. */
   const addChild = useCallback(
     (parentId: string, node: PageNode) => {
       setTree((prev) => {
@@ -350,8 +361,8 @@ export default function CompositeEditorPage() {
     [registerFn, editingModalId, addChild, message, setTree],
   );
 
-  /** 基础组件 → 节点（V5：同样分配变量名——可作动作目标、进补全列表）。
-   * tabs 自带 2 个空页签（scaffoldProps 只产 props，页签子树在节点构造层补齐）。 */
+  /** Basic component -> node (V5: a variable name is likewise assigned — usable as an action target and in the completion list).
+   * tabs come with 2 empty tabs built in (scaffoldProps only produces props; the tab subtrees are completed at the node construction layer). */
   const addBasic = useCallback(
     (type: 'button' | 'modal' | 'container' | 'tabs' | 'text') => {
       const node: PageNode =
@@ -376,7 +387,7 @@ export default function CompositeEditorPage() {
     [editingModalId, message, setTree],
   );
 
-  // pageKey 自动推导（函数 id 资源段）
+  // pageKey auto-derivation (the function id resource segment)
   const derivedKey = useMemo(
     () =>
       tree
@@ -417,8 +428,10 @@ export default function CompositeEditorPage() {
       );
       return;
     }
-    // SUI-021：编译产物里携带的表单（当前编辑器只产出 form.jsonSchema，
-    // fields/groups 由服务端默认派生）同样过一遍保存前校验，配置扩展后无需再改调用点。
+    // SUI-021: forms carried in the compile output (the current editor only
+    // emits form.jsonSchema; fields/groups are derived server-side by
+    // default) also go through pre-save validation, so extending the config
+    // requires no changes to this call site.
     const formIssues = collectFormValidationIssues({ type: 'composite', composite: { sections } });
     if (formIssues.length > 0) {
       message.error(formIssues.map((issue) => `${issue.field}: ${issue.message}`).join('\n'));
@@ -431,12 +444,14 @@ export default function CompositeEditorPage() {
         data: {
           pageKey: key,
           sections,
-          // U11 模板快照：随保存并入（回读比对「所用模板有新版本」的依据）
+          // U11 template snapshot: merged in on save (the basis for the "templates in use have a new version" comparison on load-back)
           ...(tplUsage.length > 0 ? { componentTemplates: tplUsage } : {}),
         },
       })) as { proposalKey?: unknown; published?: boolean; publishError?: unknown };
-      // 发布分级（T10）三态提示：auto 策略下服务端可能已直接发布（published）
-      // 或自动发布被拒（publishError，提案保留可人工重试）；默认态仍是进收件箱。
+      // Publish tiering (T10) three-state feedback: under the auto policy the
+      // server may have published directly (published) or the auto-publish
+      // was rejected (publishError, the proposal is retained for a manual
+      // retry); the default state is still entering the inbox.
       const fmt = intlRef.current.formatMessage;
       const proposalKeyText = String(resp?.proposalKey ?? '');
       const warningsPrefix = warnings.length
@@ -521,7 +536,7 @@ export default function CompositeEditorPage() {
   const patchProps = useCallback(
     (patch: Record<string, unknown>) => {
       if (!selectedId) return;
-      // 换绑函数：重新 scaffold（列/字段/联动跟随新函数）
+      // Rebound function: re-scaffold (columns/fields/interactions follow the new function)
       if (typeof patch.functionId === 'string') {
         const node = findNode(tree, selectedId);
         if (node && patch.functionId !== node.props.functionId) {
@@ -540,20 +555,22 @@ export default function CompositeEditorPage() {
     [selectedId, setTree, tree],
   );
 
-  /** T9 绑定抽屉保存成功：重拉契约（同名绑定原地翻转 bound → 属性面板
-   * unbound 提示与组件面板 Tag 消失）；不同名（bound 契约落在运行时函数
-   * 名下，unbound 行仍在）→ 引导把组件切换到已绑定函数（换绑 scaffold）。 */
+  /** T9 binding drawer save success: re-fetch contracts (a same-name binding
+   * flips bound in place -> the props panel's unbound hint and the component
+   * panel Tag disappear); a different name (the bound contract lands under a
+   * runtime function, the unbound row remains) -> guide switching the
+   * component to the bound function (rebind scaffold). */
   const handleBindingSaved = useCallback(
     async (boundFunctionId: string) => {
-      // 先同步拉一次填充 fnById：确认切换时 scaffoldProps 拿得到新函数
+      // Fetch once synchronously first to fill fnById: scaffoldProps gets the new function when the switch is confirmed
       try {
         const fns = await listDescriptors();
         setAllFns(fns);
         for (const f of fns) fnById.current.set(f.id, f);
       } catch {
-        /* 刷新失败不阻断切换引导（fnReload 链稍后重试） */
+        /* A refresh failure does not block the switch guidance (the fnReload chain retries later) */
       }
-      setFnReload((k) => k + 1); // 触发既有刷新链（回读 effect 有 tree>0 守卫）
+      setFnReload((k) => k + 1); // Trigger the existing refresh chain (the load-back effect has a tree>0 guard)
       // Read selectedId from ref (not closure) to avoid stale value when user
       // switches canvas selection between drawer open and confirm click.
       const currentSelectedId = selectedIdRef.current;
@@ -592,7 +609,7 @@ export default function CompositeEditorPage() {
     [bindingFn, patchProps, setFnReload, modal, intl],
   );
 
-  // ---- 拖拽（T2.2/T2.3）：面板→画布插入 / 画布内重排 / modal 收纳 ----
+  // ---- Drag & drop (T2.2/T2.3): panel->canvas insertion / in-canvas reorder / modal tucking ----
   const editingModalRef = useRef<string | null>(null);
   editingModalRef.current = editingModalId;
   const {
@@ -615,8 +632,10 @@ export default function CompositeEditorPage() {
     onDanglingRefs: setDanglingRefs,
   });
 
-  /** V5 变量改名：同步重写树内全部表达式/裸引用（§3.2）。
-   * 冲突/非法由 PropsPanel 先校验；此处 renameVariable 二次防御。 */
+  /** V5 variable rename: synchronously rewrites all expressions/bare
+   * references in the tree (§3.2).
+   * Conflicts/invalid names are validated by PropsPanel first; renameVariable
+   * here is a second line of defense. */
   const renameVarOfSelected = useCallback(
     (newName: string) => {
       if (!selectedId) return;
@@ -636,10 +655,12 @@ export default function CompositeEditorPage() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  /** 复制节点：副本不继承变量名（clone 已剥离），落树时重新语义命名，
-   * 避免画布出现同名徽标与后续改名冲突。 */
-  /** 复制节点：副本不继承变量名（clone 已剥离），仅对副本子树重新语义命名——
-   * 不触碰原节点及其引用。 */
+  /** Duplicate node: the copy does not inherit variable names (clone strips
+   * them); semantic renaming re-derives them when the copy lands in the tree,
+   * avoiding same-name badges on the canvas and later rename conflicts. */
+  /** Duplicate node: the copy does not inherit variable names (clone strips
+   * them); only the copy's subtree is re-named semantically — the original
+   * node and its references are untouched. */
   const duplicateNode = useCallback(
     (id: string) => {
       setTree((prev) => {
@@ -661,7 +682,7 @@ export default function CompositeEditorPage() {
     [setTree],
   );
 
-  /** 当前画布列表内上移/下移（右键菜单）。 */
+  /** Move up/down within the current canvas list (context menu). */
   const moveWithin = useCallback(
     (list: PageNode[], id: string, dir: -1 | 1) => {
       const idx = list.findIndex((n) => n.id === id);
@@ -671,7 +692,7 @@ export default function CompositeEditorPage() {
     [setTree],
   );
 
-  /** 按钮动作内联创建弹窗：建 modal（装入 fn 表单）→ 绑定当前按钮 onClick。 */
+  /** Inline-create a modal for a button action: build a modal (holding the fn form) -> bind the current button's onClick. */
   const createModalForButton = useCallback(
     (fn: FunctionDescriptor) => {
       if (!selectedId) return;
@@ -707,9 +728,11 @@ export default function CompositeEditorPage() {
     [selectedId, registerFn, message, setTree],
   );
 
-  /** 多选节点保存为组件模板（V4：用户自定义组件）。
-   * 支持命名/描述/分类；任意层级节点（含嵌套在弹窗/容器内的子树）均可保存。
-   * ids 可显式传入（右键单节点保存/面板入口），默认取当前多选集合。 */
+  /** Save multi-selected nodes as a component template (V4: user-defined components).
+   * Supports naming/description/category; nodes at any level (including
+   * subtrees nested inside modals/containers) can be saved.
+   * ids may be passed explicitly (right-click single-node save/panel entry);
+   * defaults to the current multi-select set. */
   const saveSelectionAsComponent = useCallback(
     async (ids?: Set<string>) => {
       const selection = ids ?? multiIds;
@@ -722,7 +745,7 @@ export default function CompositeEditorPage() {
         );
         return;
       }
-      // 任意层级：优先按子树查找（嵌套节点），找不到再回落根级
+      // Any level: look up by subtree first (nested nodes), fall back to root level if not found
       const selectedNodes = Array.from(selection)
         .map((id) => findNode(tree, id))
         .filter((n): n is PageNode => n !== null);
@@ -754,7 +777,7 @@ export default function CompositeEditorPage() {
     [multiIds, tree, message],
   );
 
-  /** 右键「保存为组件」：多选集合含本节点→保存整个集合；否则保存单节点子树。 */
+  /** Right-click "save as component": if the multi-select set contains this node, save the whole set; otherwise save the single-node subtree. */
   const saveNodeAsComponent = useCallback(
     (id: string) => {
       const ids = multiIds.size > 1 && multiIds.has(id) ? multiIds : new Set([id]);
@@ -763,7 +786,7 @@ export default function CompositeEditorPage() {
     [multiIds, saveSelectionAsComponent],
   );
 
-  /** 组件库面板「从画布选中创建」：无选中先教学提示，有选中直接弹保存弹窗。 */
+  /** Component library panel "create from canvas selection": with no selection, show a teaching hint first; with a selection, open the save modal directly. */
   const handleCreateFromCanvas = useCallback(() => {
     if (multiIds.size === 0) {
       message.info(
@@ -781,14 +804,14 @@ export default function CompositeEditorPage() {
     (id: string) => {
       setTree((prev) => removeNode(prev, id)[0]);
       setSelectedId((cur) => (cur === id ? null : cur));
-      // 多选集合同步摘除（防悬空 id 残留）
+      // Remove it from the multi-select set in sync (to prevent dangling id leftovers)
       setMultiIds((prev) => {
         if (!prev.has(id)) return prev;
         const next = new Set(prev);
         next.delete(id);
         return next;
       });
-      // 正在弹窗内部编辑时删掉该弹窗 → 退出弹窗编辑态
+      // Deleting the modal currently being edited internally -> exit in-modal editing state
       setEditingModalId((cur) => (cur === id ? null : cur));
     },
     [setTree],
@@ -867,7 +890,7 @@ export default function CompositeEditorPage() {
                 />
               }
             >
-              {/* 原生 disabled button 不派发鼠标事件，外包 span 承接 hover（antd 官方模式） */}
+              {/* A native disabled button does not dispatch mouse events; wrap it in a span to carry the hover (the official antd pattern) */}
               <span>
                 <Button icon={<AppstoreOutlined />} disabled>
                   <FormattedMessage
@@ -890,7 +913,7 @@ export default function CompositeEditorPage() {
                 });
                 setMultiIds(new Set());
                 setSelectedId(null);
-                // 批量删除包含正在编辑的弹窗 → 退出弹窗编辑态（防悬空 editingModalId）
+                // Batch deletion includes the modal being edited -> exit in-modal editing state (preventing a dangling editingModalId)
                 setEditingModalId((cur) => (cur && multiIds.has(cur) ? null : cur));
               }}
             >
@@ -974,7 +997,7 @@ export default function CompositeEditorPage() {
         }}
       >
         <Row gutter={12} wrap={false}>
-          {/* 左：组件面板 / 大纲 */}
+          {/* Left: component panel / outline */}
           {!preview && (
             <Col flex="300px" style={{ minWidth: 260 }}>
               <Card size="small" styles={{ body: { padding: 8 } }}>
@@ -993,14 +1016,16 @@ export default function CompositeEditorPage() {
                           availableFnIds={new Set(allFns.map((f) => f.id))}
                           onCreateFromCanvas={handleCreateFromCanvas}
                           onInsert={(nodes, tpl, dangling) => {
-                            // 带参数模板（U6）：空 nodes = 待参数配置，弹窗确认后插入
-                            // （点击插入无拖拽落点 → 按根级追加处理）
+                            // Parameterized template (U6): empty nodes = pending
+                            // param config, inserted after the modal is confirmed
+                            // (click-insert has no drag drop position -> handled as a root-level append)
                             if (tpl.params?.length && nodes.length === 0) {
                               setInsertTpl({ tpl, overId: 'canvas-root' });
                               return;
                             }
                             recordTemplateUse(tpl);
-                            // 语义命名（instantiateTemplate 剥离 sectionKey，须重新分配变量名）
+                            // Semantic naming (instantiateTemplate strips the
+                            // sectionKey; variable names must be reassigned)
                             setTree((prev) => [
                               ...prev,
                               ...assignVarNames(nodes, collectVarNames(prev)),
@@ -1010,7 +1035,7 @@ export default function CompositeEditorPage() {
                               if (fn) registerFn(fn);
                             }
                             if (nodes.length > 0) setSelectedId(nodes[0].id);
-                            // U7：悬空引用提示（重连 Modal）
+                            // U7: dangling reference hint (reconnect Modal)
                             if (dangling?.length) setDanglingRefs(dangling);
                           }}
                         />
@@ -1050,7 +1075,7 @@ export default function CompositeEditorPage() {
             </Col>
           )}
 
-          {/* 中：预览=发布形态（真实渲染器 + 模拟执行适配器）；编辑=画布 */}
+          {/* Center: preview = published form (real renderer + mocked execute adapter); edit = canvas */}
           <Col flex="auto" style={{ minWidth: 420 }}>
             {preview ? (
               <PreviewPane
@@ -1109,7 +1134,7 @@ export default function CompositeEditorPage() {
                 {canvasNodes.length === 0 && !editingModal && !startBlank ? (
                   <TemplateQuickStart
                     onPick={(nodes, tpl, dangling) => {
-                      // 语义命名（instantiateTemplate 剥离 sectionKey，须重新分配变量名）
+                      // Semantic naming (instantiateTemplate strips the sectionKey; variable names must be reassigned)
                       setTree((prev) => [...prev, ...assignVarNames(nodes, collectVarNames(prev))]);
                       recordTemplateUse(tpl);
                       for (const fid of tpl.requiredFunctions ?? []) {
@@ -1117,7 +1142,7 @@ export default function CompositeEditorPage() {
                         if (fnDesc) registerFn(fnDesc);
                       }
                       setSelectedId(nodes[0]?.id ?? null);
-                      // U7：悬空引用提示（重连 Modal）
+                      // U7: dangling reference hint (reconnect Modal)
                       if (dangling?.length) setDanglingRefs(dangling);
                       message.success(
                         intlRef.current.formatMessage(
@@ -1194,8 +1219,10 @@ export default function CompositeEditorPage() {
                               }}
                             >
                               {n.type === 'modal' ? (
-                                // 纯事件冒泡护栏：内部内容自含交互元素，本层
-                                // 不是交互面，按 no-op 包装豁免两条 a11y 告警
+                                // Pure event-bubbling guard: the inner content
+                                // carries its own interactive elements; this
+                                // layer is not an interaction surface, so it is
+                                // wrapped as a no-op to waive two a11y warnings
                                 // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                                 <div onClick={(e) => e.stopPropagation()}>
                                   <ModalPlaceholder
@@ -1204,7 +1231,7 @@ export default function CompositeEditorPage() {
                                     fnById={fnById.current}
                                     onSelect={(e) => {
                                       setSelectedId(n.id);
-                                      // Shift+点击=多选切换；普通点击=单选（清空多选）
+                                      // Shift+click = toggle multi-select; plain click = single select (clears multi-select)
                                       if (e?.shiftKey) {
                                         setMultiIds((prev) => {
                                           const next = new Set(prev);
@@ -1231,7 +1258,7 @@ export default function CompositeEditorPage() {
                                   depth={0}
                                   onSelect={(e) => {
                                     setSelectedId(n.id);
-                                    // Shift+点击=多选切换；普通点击=单选（清空多选）
+                                    // Shift+click = toggle multi-select; plain click = single select (clears multi-select)
                                     if (e?.shiftKey) {
                                       setMultiIds((prev) => {
                                         const next = new Set(prev);
@@ -1288,7 +1315,7 @@ export default function CompositeEditorPage() {
             )}
           </Col>
 
-          {/* 右：属性面板（rjsf schema 驱动） */}
+          {/* Right: props panel (rjsf schema-driven) */}
           {!preview && (
             <Col flex="360px" style={{ minWidth: 320 }}>
               <PropsPanel
@@ -1380,7 +1407,8 @@ export default function CompositeEditorPage() {
   );
 }
 
-/** U7：重连候选 = 画布全部节点（含容器/弹窗内），标题兜底组件类型。 */
+/** U7: reconnect candidates = all canvas nodes (including inside
+ * containers/modals), titles fall back to the component type. */
 function flattenForCandidates(
   nodes: PageNode[],
 ): Array<{ id: string; title: string; type: string }> {

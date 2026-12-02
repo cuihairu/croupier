@@ -56,8 +56,8 @@ const useStyles = createStyles(({ token }) => {
       flexDirection: 'column',
       height: '100vh',
       overflow: 'auto',
-      // 主题套 × 明暗全由 global.less 的 CSS 变量驱动（data-preset/data-theme），
-      // 登录页不钉任何品牌色；变量缺失时回退 antd 默认观感
+      // Theme presets × light/dark are all driven by the CSS variables in global.less (data-preset/data-theme);
+      // the login page pins no brand color; missing variables fall back to the antd default look
       background:
         'linear-gradient(180deg, var(--app-shell-bg, #f3f5f7) 0%, var(--app-panel-bg, #ffffff) 100%)',
     },
@@ -92,10 +92,10 @@ const LoginMessage: React.FC<{
   );
 };
 
-/** 强制改密弹窗表单值（OPEN-ISSUES #20） */
+/** Force-password-change modal form values (OPEN-ISSUES #20) */
 type ForceChangePwdValues = { newPassword: string; confirm: string };
 
-/** 自助注册弹窗表单值（OPEN-ISSUES #51b） */
+/** Self-registration modal form values (OPEN-ISSUES #51b) */
 type RegisterFormValues = {
   username: string;
   password: string;
@@ -105,28 +105,29 @@ type RegisterFormValues = {
 };
 
 const Login: React.FC = () => {
-  // siteCfg 在下方 useModel 声明后取用
+  // siteCfg is consumed after the useModel declaration below
   // Only account/password login is supported
   const { initialState, setInitialState } = useModel('@@initialState');
   const siteCfg = initialState?.siteConfig;
   const [forgotOpen, setForgotOpen] = useState(false);
-  // 强制改密（OPEN-ISSUES #20）：登录响应 mustChangePassword=true 时弹窗。
-  // oldPassword 复用刚验证通过的登录密码（改密接口要求携带旧密码）。
+  // Forced password change (OPEN-ISSUES #20): shows a modal when the login response has mustChangePassword=true.
+  // oldPassword reuses the just-verified login password (the change-password API requires the old password).
   const [forceChangeOpen, setForceChangeOpen] = useState(false);
   const [forceChangeOldPwd, setForceChangeOldPwd] = useState('');
   const [forceChangeForm] = Form.useForm<ForceChangePwdValues>();
-  // MFA 二次验证：401+mfa_required 后置 true，展示动态验证码输入（凭据由
-  // 表单 values 持续携带，重试时一并提供）
+  // MFA second-factor verification: set true after 401 + mfa_required to show the TOTP code input
+  // (credentials stay carried by the form values and are re-sent on retry)
   const [mfaRequired, setMfaRequired] = useState(false);
-  // 已启用登录方式（LDAP 级联提示 / OIDC SSO 入口）；拉取失败静默回落本地登录
+  // Enabled login methods (LDAP cascading hint / OIDC SSO entry); a fetch failure silently falls back to local login
   const [providers, setProviders] = useState<LoginProviders | null>(null);
-  // 系统信息协议弹窗（OPEN-ISSUES #49）：'user' | 'privacy' | null
+  // Site-info agreement modal (OPEN-ISSUES #49): 'user' | 'privacy' | null
   const [agreementView, setAgreementView] = useState<null | 'user' | 'privacy'>(null);
-  // 自助注册（OPEN-ISSUES #51b）：providers.register=true 时展示入口；
-  // 仅账密表单可见时注册才有意义（注册的是本地账密账号）
+  // Self-registration (OPEN-ISSUES #51b): the entry appears when providers.register=true;
+  // registering only makes sense while the credential form is visible (it registers a local credential account)
   const [registerOpen, setRegisterOpen] = useState(false);
-  // #51c 第二批：403 email_not_verified → 展示重发验证邮件块；用户名在
-  // 登录提交被拦时一并捕获，邮箱由用户补填——后端防枚举，不匹配静默成功
+  // #51c batch 2: 403 email_not_verified → show the resend-verification block; the username is
+  // captured when the login submit is rejected, and the email is filled in by the user — the backend
+  // is enumeration-safe and silently succeeds on a mismatch
   const [emailNotVerified, setEmailNotVerified] = useState(false);
   const [resendUsername, setResendUsername] = useState('');
   const [resendTo, setResendTo] = useState('');
@@ -140,8 +141,9 @@ const Login: React.FC = () => {
   }, []);
   const { styles } = useStyles();
   const intl = useIntl();
-  // 账密表单可见性（OPEN-ISSUES #51）：local 关但 LDAP 开时仍要显示
-  //（LDAP 用户走同一表单级联认证）；拉取失败默认显示（fail-open 同现状）
+  // Credential-form visibility (OPEN-ISSUES #51): it must still show when local is off but LDAP is on
+  // (LDAP users go through the same form for cascading authentication); show it by default when the fetch fails
+  // (fail-open, as the current behavior)
   const passwordFormVisible = providers ? providers.local || providers.ldap : true;
 
   const fetchUserInfo = async () => {
@@ -164,7 +166,7 @@ const Login: React.FC = () => {
     totpCode?: string;
   }) => {
     try {
-      // RESTful: 创建会话
+      // RESTful: create a session
       const res = await createSession({
         username: values.username,
         password: values.password,
@@ -172,17 +174,18 @@ const Login: React.FC = () => {
       });
       localStorage.setItem('token', res.token);
       if (res.mustChangePassword) {
-        // 被标记「登录后必须修改密码」或密码已过有效期（OPEN-ISSUES #20）：
-        // 不进入应用，强制先改密。token 仍保留——改密接口需要鉴权；改密成功后
-        // 后端吊销该 token（BumpTokenVersion），前端清除并引导用新密码重登。
+        // Flagged "must change password after login" or the password has expired (OPEN-ISSUES #20):
+        // do not enter the app — force a password change first. The token is kept — the change-password
+        // API needs auth; after a successful change the backend revokes the token (BumpTokenVersion),
+        // and the frontend clears it and prompts for a re-login with the new password.
         setForceChangeOldPwd(values.password);
         setForceChangeOpen(true);
         return;
       }
       if (res.mfaSetupRequired) {
-        // 账号安全策略强制 TOTP（security.mfaRequired）：token 有效（绑定
-        // 接口需要鉴权），鉴权中间件已把其余 API 拦为 403 mfa_required，
-        // 直接引导到个人安全页绑定，与 mustChangePassword 同构。
+        // The account security policy enforces TOTP (security.mfaRequired): the token is valid (the binding
+        // endpoint needs auth) and the auth middleware has already gated all other APIs behind 403
+        // mfa_required — guide straight to the personal security page for binding; the structure mirrors mustChangePassword.
         getMessage()?.warning(
           intl.formatMessage({
             id: 'pages.login.mfaSetupRequired',
@@ -194,7 +197,7 @@ const Login: React.FC = () => {
         return;
       }
       try {
-        // Restore last-selected scope from server, or fall back to first authorized game
+        // Restore the last-selected scope from the server, or fall back to the first authorized game
         let gameId = res.lastGameId;
         let env = res.lastEnv;
         if (!gameId) {
@@ -219,14 +222,14 @@ const Login: React.FC = () => {
       history.push(urlParams.get('redirect') || '/');
       return;
     } catch (error) {
-      // #51c 第二批：403 + email_not_verified → 展示重发验证邮件块。
+      // #51c batch 2: 403 + email_not_verified → show the resend-verification block.
       if (isEmailNotVerifiedError(error)) {
         setResendUsername(values.username);
         setEmailNotVerified(true);
         return;
       }
-      // MFA 已启用账号：401 + error=mfa_required → 展示动态验证码输入，
-      // 凭据由表单 values 保留，重试时一并提供 totpCode。
+      // MFA-enabled accounts: 401 + error=mfa_required → show the TOTP code input;
+      // credentials stay carried in the form values and totpCode is re-sent along on retry.
       if (isMfaRequiredError(error)) {
         setMfaRequired(true);
         getMessage()?.info(
@@ -245,8 +248,9 @@ const Login: React.FC = () => {
     }
   };
 
-  // 强制改密提交（OPEN-ISSUES #20）：旧密码复用刚登录成功的密码；成功后后端
-  // 吊销当前 token，清除本地凭据并提示用新密码重新登录（不进入应用）。
+  // Force-password-change submission (OPEN-ISSUES #20): the old password reuses the just-successful login password;
+  // on success the backend revokes the current token, local credentials are cleared, and the user is told to
+  // re-login with the new password (no entry into the app).
   const submitForceChange = async () => {
     const values = await forceChangeForm.validateFields().catch(() => null);
     if (!values) return;
@@ -274,15 +278,15 @@ const Login: React.FC = () => {
     }
   };
 
-  // 放弃本次登录：清除刚签发的 token，回到登录表单（不给绕过改密的入口）
+  // Abandon this login: clear the just-issued token and return to the login form (no way to bypass the password change)
   const cancelForceChange = () => {
     localStorage.removeItem('token');
     setForceChangeOpen(false);
     forceChangeForm.resetFields();
   };
 
-  // 自助注册提交（OPEN-ISSUES #51b）：成功不自动登录（MFA/强制改密门控
-  // 在登录链上照常生效），提示后回登录表单。
+  // Self-registration submission (OPEN-ISSUES #51b): success does not auto-login (MFA/forced-password-change
+  // gating stays in effect on the login chain); after the prompt, return to the login form.
   const submitRegister = async () => {
     const values = await registerForm.validateFields().catch(() => null);
     if (!values) return;
@@ -564,8 +568,8 @@ const Login: React.FC = () => {
                   fieldProps={{
                     size: 'large',
                     prefix: <SafetyCertificateOutlined />,
-                    // 兼容 10 位备用恢复码（后端 verifySecondFactor 二选一），
-                    // 6 位动态码与 10 位恢复码都能通过此输入框提交
+                    // Accommodate 10-character backup recovery codes (the backend verifySecondFactor accepts either);
+                    // both the 6-digit TOTP code and the 10-character recovery code can be submitted through this input
                     maxLength: 12,
                     autoComplete: 'one-time-code',
                   }}
@@ -635,8 +639,8 @@ const Login: React.FC = () => {
             </div>
           )}
         </LoginForm>
-        {/* 系统信息消费面（OPEN-ISSUES #49）：首页内容欢迎区 + 文档/协议入口，
-            均按配置存在才渲染，未配置零占位 */}
+        {/* Site-info consumption surface (OPEN-ISSUES #49): home-content welcome area + docs/agreement entries,
+            each rendered only when present in the config; nothing is rendered when not configured */}
         {(siteCfg?.homeContent ||
           siteCfg?.docsUrl ||
           siteCfg?.userAgreement ||
@@ -693,8 +697,8 @@ const Login: React.FC = () => {
             {agreementView === 'user' ? siteCfg?.userAgreement : siteCfg?.privacyPolicy}
           </div>
         </Modal>
-        {/* 自助注册（OPEN-ISSUES #51b）：开关默认关闭，providers.register 才有入口；
-            成功不自动登录，提示后走正常登录 */}
+        {/* Self-registration (OPEN-ISSUES #51b): the toggle defaults to off; an entry appears only when providers.register;
+            success does not auto-login — after the prompt, proceed through normal login */}
         <Modal
           title={intl.formatMessage({
             id: 'pages.login.register.title',
@@ -847,8 +851,8 @@ const Login: React.FC = () => {
             </p>
           </div>
         </Modal>
-        {/* 强制改密（OPEN-ISSUES #20）：账号被标记或密码过期时登录不进入应用，
-            必须改密（或放弃本次登录清除 token） */}
+        {/* Forced password change (OPEN-ISSUES #20): when the account is flagged or the password is expired,
+            login does not enter the app — the password must be changed (or this login abandoned, clearing the token) */}
         <Modal
           title={intl.formatMessage({
             id: 'pages.login.mustChange.title',

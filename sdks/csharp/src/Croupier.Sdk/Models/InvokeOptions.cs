@@ -15,119 +15,119 @@
 namespace Croupier.Sdk.Models;
 
 /// <summary>
-/// 函数调用选项
+/// Function invocation options
 /// </summary>
 public class InvokeOptions
 {
     /// <summary>
-    /// 游戏 ID
+    /// Game ID
     /// </summary>
     public string? GameId { get; set; }
 
     /// <summary>
-    /// 环境
+    /// Environment
     /// </summary>
     public string? Env { get; set; }
 
     /// <summary>
-    /// 超时时间（秒）
+    /// Timeout (seconds)
     /// </summary>
     public int TimeoutSeconds { get; set; } = 30;
 
     /// <summary>
-    /// 幂等性键（用于防止重复执行）
+    /// Idempotency key (used to prevent duplicate execution)
     /// </summary>
     public string? IdempotencyKey { get; set; }
 
     /// <summary>
-    /// 请求 ID（用于追踪）
+    /// Request ID (used for tracing)
     /// </summary>
     public string? RequestId { get; set; }
 
     /// <summary>
-    /// 用户 ID（用于审计）
+    /// User ID (used for auditing)
     /// </summary>
     public string? UserId { get; set; }
 
     /// <summary>
-    /// 自定义元数据
+    /// Custom metadata
     /// </summary>
     public Dictionary<string, string>? Metadata { get; set; }
 
     /// <summary>
-    /// 本次调用的重试配置（覆盖 InvokerConfig.Retry）。
+    /// Retry configuration for this invocation (overrides InvokerConfig.Retry).
     /// </summary>
     public RetryConfig? Retry { get; set; }
 }
 
 /// <summary>
-/// 函数调用上下文
+/// Function invocation context
 /// </summary>
 public class FunctionContext
 {
     /// <summary>
-    /// 函数 ID
+    /// Function ID
     /// </summary>
     public required string FunctionId { get; init; }
 
     /// <summary>
-    /// 调用 ID
+    /// Call ID
     /// </summary>
     public required string CallId { get; init; }
 
     /// <summary>
-    /// 游戏 ID
+    /// Game ID
     /// </summary>
     public required string GameId { get; init; }
 
     /// <summary>
-    /// 环境
+    /// Environment
     /// </summary>
     public required string Env { get; init; }
 
     /// <summary>
-    /// 用户 ID
+    /// User ID
     /// </summary>
     public string? UserId { get; init; }
 
     /// <summary>
-    /// 请求时间戳
+    /// Request timestamp
     /// </summary>
     public long Timestamp { get; init; }
 
     /// <summary>
-    /// 幂等性键
+    /// Idempotency key
     /// </summary>
     public string? IdempotencyKey { get; init; }
 
     /// <summary>
-    /// 调用方服务 ID
+    /// Caller service ID
     /// </summary>
     public string? CallerServiceId { get; init; }
 }
 
 /// <summary>
-/// 函数调用结果
+/// Function invocation result
 /// </summary>
 public class InvokeResult
 {
     /// <summary>
-    /// 是否成功
+    /// Whether successful
     /// </summary>
     public required bool Success { get; init; }
 
     /// <summary>
-    /// 响应数据
+    /// Response data
     /// </summary>
     public string? Data { get; init; }
 
     /// <summary>
-    /// 错误信息
+    /// Error information
     /// </summary>
     public string? Error { get; init; }
 
     /// <summary>
-    /// 错误码
+    /// Error code
     /// </summary>
     public string? ErrorCode { get; init; }
 
@@ -153,18 +153,18 @@ public class InvokeResult
     public bool ApprovalRequired => ApprovalId is not null;
 
     /// <summary>
-    /// 执行时长（毫秒）
+    /// Duration of the call (milliseconds)
     /// </summary>
     public long DurationMs { get; init; }
 
     /// <summary>
-    /// 创建成功结果
+    /// Create a success result
     /// </summary>
     public static InvokeResult Succeeded(string data, long durationMs = 0) =>
         new() { Success = true, Data = data, DurationMs = durationMs };
 
     /// <summary>
-    /// 创建失败结果
+    /// Create a failure result
     /// </summary>
     public static InvokeResult Failed(string error, string? errorCode = null, long durationMs = 0) =>
         new() { Success = false, Error = error, ErrorCode = errorCode, DurationMs = durationMs };

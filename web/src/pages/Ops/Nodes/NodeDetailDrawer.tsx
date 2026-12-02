@@ -42,8 +42,9 @@ function levelColor(level: string): string {
   }
 }
 
-/** 节点详情抽屉：基本信息 + 当前系统指标 + 历史指标趋势（时间窗切换）。
- * 指标历史拉取小闭环内聚在抽屉内；下线/恢复/重启动作经回调上抛给页面。 */
+/** Node detail drawer: basic info + current system metrics + historical metric trends (time-window switch).
+ * The metrics-history fetch loop is encapsulated inside the drawer; drain/undrain/restart actions are
+ * raised to the page via callbacks. */
 export default function NodeDetailDrawer({
   node,
   onClose,
@@ -61,8 +62,9 @@ export default function NodeDetailDrawer({
   const [metricsHistory, setMetricsHistory] = useState<MetricsHistoryEntry[]>([]);
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [metricsMinutes, setMetricsMinutes] = useState(5);
-  // §10.5 agent 自身二进制指纹锚点：server 侧四级降级链（缓存→live RPC→
-  // 注册标签→DB 最后已知），失联且会话过期后仍可读到最后一次注册自报值。
+  // §10.5 agent's own binary fingerprint anchor: the server-side four-level degradation chain
+  // (cache -> live RPC -> registration label -> last known DB value), so the last self-reported
+  // registration value stays readable even after disconnection and session expiry.
   const [systemInfo, setSystemInfo] = useState<AgentSystemInfo | null>(null);
   const [agentLogs, setAgentLogs] = useState<AgentLogEntry[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
@@ -75,7 +77,8 @@ export default function NodeDetailDrawer({
       try {
         const entries = await getAgentMetricsHistory(agentId, {
           since: since || new Date(Date.now() - metricsMinutes * 60 * 1000).toISOString(),
-          // 默认取数上限随时间窗放大（短窗 50，长窗 200），避免长窗被 50 条截断。
+          // The default fetch limit scales with the time window (short window 50, long window 200)
+          // to keep long windows from being truncated at 50 entries.
           limit: limit || (metricsMinutes === 5 ? 50 : metricsMinutes === 60 ? 120 : 200),
         });
         setMetricsHistory(entries || []);
@@ -98,7 +101,7 @@ export default function NodeDetailDrawer({
     }
   }, [node?.agentId, loadMetricsHistory]);
 
-  // OPS-005：应用日志（tail 上报后检索）。按最新 100 条渲染。
+  // OPS-005: application logs (retrieved after tail reporting). Render the latest 100 entries.
   useEffect(() => {
     if (!node?.agentId) {
       setAgentLogs([]);
@@ -122,8 +125,9 @@ export default function NodeDetailDrawer({
     };
   }, [node?.agentId]);
 
-  // 拉取 agent 系统信息（含 §10.5 二进制指纹）。失败按空态渲染——排查面
-  // 不该因为一个读不到的字段整体报错；agent 切走时清空避免串号显示。
+  // Fetch the agent system info (including the §10.5 binary fingerprint). On failure render an
+  // empty state — the troubleshooting panel should not fail wholesale over one unreadable field;
+  // clear it when the agent switches away to avoid cross-node display.
   useEffect(() => {
     let cancelled = false;
     setSystemInfo(null);
@@ -154,7 +158,7 @@ export default function NodeDetailDrawer({
     >
       {node && (
         <Space orientation="vertical" size={24} style={{ width: '100%' }}>
-          {/* 基本信息 */}
+          {/* Basic info */}
           <Descriptions
             title={intl.formatMessage({
               id: 'pages.opsNodes.detail.basic.title',
@@ -313,7 +317,8 @@ export default function NodeDetailDrawer({
               })}
             >
               {systemInfo?.agentBinarySha256 ? (
-                // 截断展示但保留全文可读：失联排查要复制全串比对 execlog
+                // Truncated display but the full value stays copyable: disconnection troubleshooting
+                // needs the full string to compare against execlog
                 <Typography.Text
                   copyable={{ text: systemInfo.agentBinarySha256 }}
                   style={{ fontFamily: 'monospace', fontSize: 12 }}
@@ -335,7 +340,7 @@ export default function NodeDetailDrawer({
 
           <Divider />
 
-          {/* 系统指标 */}
+          {/* System metrics */}
           <div>
             <Text strong style={{ fontSize: 16, marginBottom: 16, display: 'block' }}>
               <FormattedMessage
@@ -385,7 +390,7 @@ export default function NodeDetailDrawer({
                   </Card>
                 )}
 
-                {/* 内存 */}
+                {/* Memory */}
                 {node.memory && (
                   <Card
                     title={intl.formatMessage({
@@ -446,7 +451,7 @@ export default function NodeDetailDrawer({
                   </Card>
                 )}
 
-                {/* 磁盘 */}
+                {/* Disk */}
                 {node.disks && node.disks.length > 0 && (
                   <Card
                     title={intl.formatMessage({
@@ -532,7 +537,7 @@ export default function NodeDetailDrawer({
 
           <Divider />
 
-          {/* 应用日志（OPS-005）：agent tail 上报落库后检索，最新在前 */}
+          {/* Application logs (OPS-005): retrieved from agent tail reporting persisted to the DB, newest first */}
           <div>
             <Text strong style={{ fontSize: 16, display: 'block', marginBottom: 12 }}>
               <FormattedMessage id="pages.opsNodes.detail.logs.title" defaultMessage="应用日志" />
@@ -600,7 +605,7 @@ export default function NodeDetailDrawer({
             )}
           </div>
 
-          {/* 历史指标趋势图 */}
+          {/* Historical metric trend charts */}
           <div>
             <div
               style={{
@@ -665,9 +670,10 @@ export default function NodeDetailDrawer({
                     key={range.value}
                     size="small"
                     type={metricsMinutes === range.value ? 'primary' : 'default'}
-                    // 只改窗口状态：metricsMinutes 驱动 loadMetricsHistory 重建，
-                    // useEffect 自动以新窗口的 since/limit 重载（避免双请求，
-                    // 且旧写法手动 load 的 limit 会被 effect 重放覆盖回默认）。
+                    // Only update the window state: metricsMinutes drives the loadMetricsHistory
+                    // rebuild, and the useEffect auto-reloads with the new window's since/limit
+                    // (avoiding a double request, since the old manual load's limit would be
+                    // overwritten back to the default by the effect replay).
                     onClick={() => setMetricsMinutes(range.value)}
                   >
                     {range.label}
@@ -681,7 +687,7 @@ export default function NodeDetailDrawer({
               </div>
             ) : metricsHistory.length > 0 ? (
               <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-                {/* CPU 趋势图 */}
+                {/* CPU trend chart */}
                 <Card
                   title={intl.formatMessage({
                     id: 'pages.opsNodes.detail.trend.cpu',
@@ -707,7 +713,7 @@ export default function NodeDetailDrawer({
                   />
                 </Card>
 
-                {/* 内存趋势图 */}
+                {/* Memory trend chart */}
                 <Card
                   title={intl.formatMessage({
                     id: 'pages.opsNodes.detail.trend.memory',
@@ -733,7 +739,7 @@ export default function NodeDetailDrawer({
                   />
                 </Card>
 
-                {/* 磁盘趋势图 */}
+                {/* Disk trend chart */}
                 {metricsHistory[0]?.disks && metricsHistory[0].disks.length > 0 && (
                   <Card
                     title={intl.formatMessage({
@@ -767,7 +773,7 @@ export default function NodeDetailDrawer({
                   </Card>
                 )}
 
-                {/* 网络收发速率趋势（OPS-010）：各接口 TX/RX 字节每秒 */}
+                {/* Network TX/RX rate trend (OPS-010): per-interface TX/RX bytes per second */}
                 {metricsHistory.some((e) => (e.networks || []).length > 0) && (
                   <Card
                     title={intl.formatMessage({
@@ -798,7 +804,7 @@ export default function NodeDetailDrawer({
                   </Card>
                 )}
 
-                {/* 进程清单（OPS-010）：最新一报的 top-N 进程（名称/pid/内存/监听端口） */}
+                {/* Process list (OPS-010): top-N processes from the latest report (name/pid/memory/listening ports) */}
                 {metricsHistory[0]?.processes && metricsHistory[0].processes.length > 0 && (
                   <Card
                     title={intl.formatMessage({
@@ -871,7 +877,7 @@ export default function NodeDetailDrawer({
                   </Card>
                 )}
 
-                {/* 端口列表（OPS-010）：最新一报的全节点监听端口 */}
+                {/* Port list (OPS-010): all-node listening ports from the latest report */}
                 {metricsHistory[0]?.ports && metricsHistory[0].ports.length > 0 && (
                   <Card
                     title={intl.formatMessage({
@@ -942,7 +948,7 @@ export default function NodeDetailDrawer({
 
           <Divider />
 
-          {/* 操作 */}
+          {/* Actions */}
           <Space>
             <Button onClick={() => onDrain(node.agentId)} danger>
               <FormattedMessage id="pages.opsNodes.detail.action.drain" defaultMessage="下线节点" />

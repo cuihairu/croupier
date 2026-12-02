@@ -1,32 +1,32 @@
 /**
- * 呈现字段的 JSON Pointer 路径寻址（SUI-019）。
+ * JSON Pointer path addressing for presentation fields (SUI-019).
  *
- * FormPresentationSpec 的字段标识（`FormFieldSpec.key` 与 `FormGroupSpec.fields`）
- * 有两种形态，渲染侧一律经本模块解析，禁止再各自按顶层属性名取值：
+ * Field identifiers in FormPresentationSpec (`FormFieldSpec.key` and `FormGroupSpec.fields`)
+ * come in two shapes; the render side always resolves through this module - picking values by top-level property name directly is forbidden:
  *
- * 1. **兼容旧顶层 key**：不含前导 `/` 的裸 key，即 schema 根 `properties` 下的
- *    属性名（Go 生成器 `buildFormFields` 与历史前端 `derivePresentationSpec`
- *    只产出这一形态，行为不变）。点号分隔的嵌套路径不是指针——按裸 key 原样
- *    当作字面属性名处理，不与 `/a/b` 混用。
- * 2. **JSON Pointer（RFC 6901）**：`/address/city`、`/tags/-/name`。数组项用
- *    `-`（首项语义：指向 `items` 的子属性）；`~1` 转义 `/`、`~0` 转义 `~`，
- *    因此键名含点或斜杠也能唯一定位。
+ * 1. **Legacy bare top-level key**: a bare key without a leading `/`, i.e. a property name under the schema
+ *    root `properties` (the Go generator `buildFormFields` and the historical frontend `derivePresentationSpec`
+ *    only produce this shape, unchanged). Dot-separated nested paths are not pointers - treat them as literal
+ *    property names by the bare key, never mixed with `/a/b`.
+ * 2. **JSON Pointer (RFC 6901)**: `/address/city`, `/tags/-/name`. Array items use
+ *    `-` (first-item semantics: points at a child of `items`); `~1` escapes `/`, `~0` escapes `~`,
+ *    so keys containing dots or slashes still resolve uniquely.
  *
- * 解析失败（路径任一段不在 schema 中）不静默降级为空 schema：调用方拿到
- * `container === null` + `reason`，据此产出诊断（见 `unknownFieldPaths`）。
+ * Resolution failure (any path segment missing from the schema) never silently degrades to an empty schema: the caller gets
+ * `container === null` + `reason` and produces diagnostics from it (see `unknownFieldPaths`).
  */
 
 import { primarySchemaType } from './schemaDialect';
 
-/** schema / uiSchema 节点：键值均可变的对象。 */
+/** schema / uiSchema node: an object with arbitrary keys and values. */
 export type SchemaNode = Record<string, unknown>;
 
-/** 指针形态判定：前导 `/`。 */
+/** Pointer-shape check: leading `/`. */
 export function isPointerFieldKey(key: string): boolean {
   return key.startsWith('/');
 }
 
-/** 把字段标识拆成 token 序列（裸 key = 单个 token）。 */
+/** Split a field identifier into a token sequence (bare key = single token). */
 export function fieldPathTokens(key: string): string[] {
   if (!isPointerFieldKey(key)) return [key];
   return key
@@ -35,7 +35,7 @@ export function fieldPathTokens(key: string): string[] {
     .map((token) => token.replace(/~1/g, '/').replace(/~0/g, '~'));
 }
 
-/** token 序列还原成指针形态（裸 key 原样返回）。 */
+/** Rebuild pointer form from a token sequence (bare key returned as-is). */
 export function joinFieldPath(key: string, tokens: string[]): string {
   if (!isPointerFieldKey(key)) return key;
   return `/${tokens.map((token) => token.replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
@@ -57,7 +57,7 @@ function isArraySchema(node: unknown): boolean {
   return primarySchemaType({ type: object['type'] as string | string[] | undefined }) === 'array';
 }
 
-/** 非末段 token 的下一节点：数组 schema 取 `items`，对象取对应属性。 */
+/** Next node for a non-final token: array schema takes `items`, object takes the matching property. */
 function childNode(node: unknown, token: string): unknown | undefined {
   const object = asObject(node);
   if (!object) return undefined;
@@ -68,29 +68,37 @@ function childNode(node: unknown, token: string): unknown | undefined {
 }
 
 export interface FieldSchemaTarget {
-  /** 原始字段标识 */
+  /** Original field identifier */
   key: string;
-  /** 解析路径的 token 序列 */
+  /** Token sequence of the resolved path */
   tokens: string[];
-  /** uiSchema 侧同路径的段序列：穿过数组的段归为 `-`（rjsf 数组项 ui 约定） */
+  /** Segment sequence of the same path on the uiSchema side: segments crossing arrays become `-` (rjsf array-item ui convention) */
   uiTokens: string[];
-  /** 持有该字段 schema 的 `properties` 容器；未知路径为 null */
+  /** The `properties` container holding this field's schema; null for unknown paths */
   container: SchemaNode | null;
-  /** 容器的宿主 schema 节点（`properties` 与 `required` 都在其上）；未知路径为 null */
+  /** Host schema node of the container (`properties` and `required` both live on it); null for unknown paths */
   parent: SchemaNode | null;
-  /** 字段在容器中的属性名；未知路径为 null */
+  /** Property name of the field in the container; null for unknown paths */
   property: string | null;
-  /** 字段自身 schema；未知路径为 null */
+  /** The field's own schema; null for unknown paths */
   schema: SchemaNode | null;
-  /** 未知路径原因（诊断用；解析成功时无） */
+  /** Reason the path is unknown (for diagnostics; absent on success) */
   reason?: string;
 }
 
-/** 在 schema 中定位字段：裸 key 与指针两条路径同返回形态。 */
+/** Locate a field in the schema: bare key and pointer shapes share the same return shape. */
 export function resolveFieldSchema(root: unknown, key: string): FieldSchemaTarget {
   const tokens = fieldPathTokens(key);
-  // 未知路径的 uiTokens 用裸 token 兜底：调用方拿到 container === null 时不再走 ui 注入
-  const missing = { key, tokens, uiTokens: tokens, container: null, parent: null, property: null, schema: null };
+  // uiTokens for unknown paths fall back to bare tokens: once the caller gets container === null it no longer injects ui
+  const missing = {
+    key,
+    tokens,
+    uiTokens: tokens,
+    container: null,
+    parent: null,
+    property: null,
+    schema: null,
+  };
   if (tokens.length === 0 || tokens[0] === '') return { ...missing, reason: '路径为空' };
 
   let current: unknown = asObject(root) ?? {};
@@ -124,7 +132,7 @@ export function resolveFieldSchema(root: unknown, key: string): FieldSchemaTarge
   };
 }
 
-/** 按 uiTokens 取（不存在即逐层创建）uiSchema 分支，返回最深层节点。 */
+/** Fetch the uiSchema branch by uiTokens (creating levels that do not exist) and return the deepest node. */
 export function uiSchemaNodeAt(uiSchema: SchemaNode, tokens: string[]): SchemaNode {
   let current: SchemaNode = uiSchema;
   for (const token of tokens) {
@@ -140,15 +148,13 @@ export function uiSchemaNodeAt(uiSchema: SchemaNode, tokens: string[]): SchemaNo
   return current;
 }
 
-/** 从 required 列表中摘除/追加字段名（required 属于 parent 宿主 schema）。 */
-export function toggleRequiredAt(
-  target: FieldSchemaTarget,
-  key: string,
-  add: boolean,
-): boolean {
+/** Remove/append a field name in the required list (required belongs to the parent host schema). */
+export function toggleRequiredAt(target: FieldSchemaTarget, key: string, add: boolean): boolean {
   const parent = target.parent;
   if (!parent) return false;
-  const required: string[] = Array.isArray(parent['required']) ? [...(parent['required'] as string[])] : [];
+  const required: string[] = Array.isArray(parent['required'])
+    ? [...(parent['required'] as string[])]
+    : [];
   const index = required.indexOf(key);
   let changed = false;
   if (add && index < 0) {
@@ -163,12 +169,12 @@ export function toggleRequiredAt(
   return changed;
 }
 
-/** 数组项形态（含 `-` 或数组下标 token）：路径穿过数组，值裁剪不适用。 */
+/** Array-item form (containing `-` or an array-index token): the path crosses an array, value pruning does not apply. */
 export function crossesArray(tokens: string[]): boolean {
   return tokens.some((token) => token === '-' || /^\d+$/.test(token));
 }
 
-/** 按字段标识从表单值中取值：裸 key 直接取，指针逐段取（数组按整数下标）。 */
+/** Read a value from form values by field identifier: bare key read directly, pointer read segment by segment (arrays by integer index). */
 export function valueAtFieldPath(
   values: Record<string, unknown> | undefined,
   key: string,
@@ -190,8 +196,8 @@ export function valueAtFieldPath(
   return current;
 }
 
-/** 按字段标识从值中剔除该键（不可变）。路径穿过数组时原样返回——item 级
- *  呈现提示不能裁掉整个数组（SUI-019 边界：数组项按数组整体提交/裁剪）。 */
+/** Delete this key from the values by field identifier (immutable). Returned as-is when the path
+ *  crosses an array - an item-level presentation hint must not prune the whole array (SUI-019 boundary: array items submit/prune as a whole array). */
 export function deleteAtPath(
   values: Record<string, unknown>,
   key: string,
@@ -218,7 +224,7 @@ export function deleteAtPath(
   if (!current || !Object.prototype.hasOwnProperty.call(current, tokens[tokens.length - 1])) {
     return values;
   }
-  // 自最深层逐层回卷，保证未触及的兄弟分支共享引用
+  // Rebuild level by level from the deepest, so untouched sibling branches keep sharing references
   let rebuilt: Record<string, unknown> = { ...current };
   delete rebuilt[tokens[tokens.length - 1]];
   for (let i = chain.length - 1; i >= 0; i -= 1) {
@@ -228,7 +234,7 @@ export function deleteAtPath(
   return rebuilt;
 }
 
-/** 按字段标识写入值（不可变）。路径穿过数组时原样返回。 */
+/** Write a value by field identifier (immutable). Returned as-is when the path crosses an array. */
 export function setAtPath(
   values: Record<string, unknown>,
   key: string,
@@ -253,7 +259,7 @@ export function setAtPath(
   return rebuilt;
 }
 
-/** 诊断：呈现配置里定位不到的字段标识（spec.fields 与 groups.fields 全量核对）。 */
+/** Diagnostics: field identifiers that cannot be located in the presentation config (full cross-check of spec.fields and groups.fields). */
 export function unknownFieldPaths(
   fields: Array<{ key: string }>,
   groupFields: string[],

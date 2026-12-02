@@ -14,19 +14,23 @@ import { findIn, payloadOf, type JSONRecord, type StepLike } from './previewShar
 
 const { Text } = Typography;
 
-/** 平铺到可自动执行的节点集（含 container/tabs 页内子节点；modal 子树
- * 除外——弹窗表单由触发执行）。autoRun/refreshOn 预览联动按此遍历，
- * 与发布端「页内区块照常跑数据」对齐）。 */
+/** Flatten into the auto-executable node set (including in-page children of
+ * container/tabs; modal subtrees excluded — modal forms execute on
+ * trigger). autoRun/refreshOn preview interactions traverse this set,
+ * aligned with the published side's "in-page sections keep running data". */
 function flattenInline(nodes: PageNode[]): PageNode[] {
   return nodes.flatMap((n) => (n.type === 'modal' ? [] : [n, ...flattenInline(n.children ?? [])]));
 }
 
 /**
- * 预览运行时（= 发布后行为的编辑器内等价物）：
- * autoRun 自动执行；button.onClick 动作（打开弹窗/执行/刷新）；
- * fnForm 提交（行内或弹窗）成功后触发 onSuccessRefresh；表格渲染真实数据。
- * 数据流对齐发布端 CompositeRenderer：函数输出归一为 {data} 页面状态、
- * 表单当前值写入 values、inputAssignments 显式映射求值、失败保持弹窗打开。
+ * Preview runtime (the in-editor equivalent of published behavior):
+ * autoRun auto-executes; button.onClick actions (open dialog/execute/refresh);
+ * a successful fnForm submission (inline or in-dialog) fires onSuccessRefresh;
+ * tables render real data.
+ * The data flow aligns with the published CompositeRenderer: function output
+ * normalizes into {data} page state, form current values are written into
+ * values, inputAssignments explicit mappings are evaluated, and failures keep
+ * the dialog open.
  */
 export default function PreviewRuntime({
   tree,
@@ -49,23 +53,29 @@ export default function PreviewRuntime({
   }, []);
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const [dialogId, setDialogId] = useState<string | null>(null);
-  // V5：弹窗表单预填初值（行操作/带参动作求值结果，按表单节点 id 键控）
+  // V5: dialog form prefill initial values (evaluated results of row
+  // actions/parameterized actions, keyed by form node id)
   const [dialogInputs, setDialogInputs] = useState<Record<string, JSONRecord>>({});
-  // 模拟数据模式（默认开）：按函数 outputSchema 合成假数据，不调用真实函数——
-  // 预览是编辑器内安全环境，默认不得对 agent 发起真实调用（scope 不匹配时会
-  // 得到 no live agent 之类的真实路由错误）；切到「真实数据」才走发布运行时。
+  // Mock data mode (default on): fake data is synthesized from the function's
+  // outputSchema without calling real functions —
+  // preview is a safe in-editor environment and must not make real agent calls
+  // by default (a scope mismatch would surface real routing errors like
+  // "no live agent"); switching to "real data" uses the published runtime.
   const [mock, setMock] = useState(true);
   const mockRef = useRef(mock);
   mockRef.current = mock;
-  // 模拟数据空态已警示的节点（每节点一次，避免 autoRun 反复弹提示）
+  // Nodes already warned about empty mock state (once per node, so autoRun
+  // does not re-prompt repeatedly)
   const mockWarnedRef = useRef(new Set<string>());
-  // refreshOnNode 级联的同名字段合并输入（与发布运行时 sectionInputs 同语义）。
+  // Same-name field merged inputs of refreshOnNode cascades (same semantics as
+  // the published runtime's sectionInputs).
   const cascadeInputsRef = useRef<Record<string, JSONRecord>>({});
   const runningRef = useRef<Record<string, boolean>>({});
   runningRef.current = running;
 
-  // staticForm 值：StaticFormLive 内防抖后并入 results（与发布运行时的
-  // 值缓冲一致），驱动 refreshOnNode 联动。
+  // staticForm values: StaticFormLive debounces and merges them into results
+  // (consistent with the published runtime's
+  // value buffer), driving refreshOnNode interactions.
   const handleStaticChange = useCallback(
     (nodeId: string, values: JSONRecord) => {
       setResults((r) => ({ ...r, [nodeId]: { data: values } }));
@@ -79,7 +89,8 @@ export default function PreviewRuntime({
   const fnRef = useRef(fnById);
   fnRef.current = fnById;
 
-  // V5：表达式求值空间——sectionKey → 该节点运行时状态（与发布运行时同构）
+  // V5: expression evaluation space — sectionKey -> that node's runtime state
+  // (isomorphic to the published runtime)
   const stateByVar = useMemo(() => {
     const state: Record<string, unknown> = {};
     const walk = (list: PageNode[]) => {
@@ -94,13 +105,17 @@ export default function PreviewRuntime({
   }, [tree, results]);
   const stateByVarRef = useRef(stateByVar);
   stateByVarRef.current = stateByVar;
-  // 运行时状态快照 ref（事件帧内求值/执行读取，避免 setState 异步导致同帧读旧值）
+  // Runtime state snapshot ref (read within the event frame for evaluation/
+  // execution, avoiding stale values from setState async within the same frame)
   const resultsRef = useRef(results);
 
-  /** 打开弹窗（modal 节点 id）并预填其函数表单初值。
-   * inputs 无条件覆盖（替换语义，与发布端 openDialog 一致）——
-   * 无参动作打开同一弹窗时不得残留上一次的预填；
-   * 且必须无条件打开（toggle 语义会让「弹窗开着时再触发动作」误关闭弹窗）。 */
+  /** Open the dialog (modal node id) and prefill its function form's initial values.
+   * inputs overwrite unconditionally (replacement semantics, consistent with
+   * the published openDialog) —
+   * opening the same dialog via a parameterless action must not retain the
+   * previous prefill;
+   * it must also open unconditionally (toggle semantics would wrongly close
+   * the dialog when "an action fires while the dialog is open"). */
   const openDialogPrefill = useCallback((modalId: string, inputs: JSONRecord) => {
     const modalNode = findIn(treeRef.current, modalId);
     const form = modalNode?.children?.find((c) => c.type === 'fnForm');
@@ -110,10 +125,13 @@ export default function PreviewRuntime({
     setDialogId(modalId);
   }, []);
 
-  /** 显式参数映射求值（对齐发布端服务端 inputAssignment 语义）：
-   * page_state → 页面状态 var[key] 按字段路径取值（编译产物 /a/b JSON Pointer
-   * 的前端等价物）；literal → 原值（单表达式 {{var.path}} 在预览内就地求值，
-   * 与编译端「表达式字面量编译为 page_state」规则呼应）。 */
+  /** Explicit param mapping evaluation (aligned with the published server-side
+   * inputAssignment semantics):
+   * page_state -> page state var[key] read by field path (the frontend
+   * equivalent of the compiled /a/b JSON Pointer); literal -> the raw value
+   * (single expressions {{var.path}} are evaluated in place within preview,
+   * echoing the compile-side rule "expression literals compile into
+   * page_state"). */
   const evalInputAssignments = useCallback((node: PageNode): JSONRecord => {
     const raw = Array.isArray(node.props.inputAssignments)
       ? (node.props.inputAssignments as Array<Record<string, unknown>>)
@@ -153,18 +171,22 @@ export default function PreviewRuntime({
       if (!fid) return false;
       setRunning((r) => ({ ...r, [node.id]: true }));
       try {
-        // 输入合并（对齐发布端 runSection 的 {...sectionInputs, ...overrides}）：
-        // refreshOn 级联同名字段 < inputAssignments 显式映射 < 动作显式参数。
+        // Input merge (aligned with the published runSection's
+        // {...sectionInputs, ...overrides}):
+        // refreshOn cascade same-name fields < inputAssignments explicit
+        // mappings < action explicit params.
         const merged: JSONRecord = {
           ...(cascadeInputsRef.current[node.id] ?? {}),
           ...evalInputAssignments(node),
           ...params,
         };
         if (mockRef.current) {
-          // 模拟模式：按 outputSchema 合成假数据（跳过真实调用与错误提示）
+          // Mock mode: synthesize fake data from the outputSchema (skipping
+          // real calls and error prompts)
           const mockResp = generateMockResponse(fnRef.current.get(fid), fid);
-          // 无 schema/顶层结构不支持 → 模拟数据为空（发布端真实调用同样为空，
-          // 不伪造数据造成预览/发布分叉）——每节点提示一次即可
+          // Missing schema/unsupported top-level structure -> empty mock data
+          // (a real published-side call would also be empty; faking data would
+          // fork preview/publish) — one prompt per node is enough
           if (!mockResp && !mockWarnedRef.current.has(node.id)) {
             mockWarnedRef.current.add(node.id);
             const nodeTitle = String(node.props.title ?? fid);
@@ -195,9 +217,11 @@ export default function PreviewRuntime({
             return { ...r, [node.id]: next };
           });
         } else {
-          // 真实响应归一为 {data: payload}：FunctionInvokeResponse.result 才是
-          // 函数输出——与发布端 {{var.data.x}} / 级联 .data 的读取形态同构
-          // （直接存原始响应会让两者恒 undefined）。
+          // Real responses normalize into {data: payload}: only
+          // FunctionInvokeResponse.result is the function output — isomorphic
+          // to how the published side reads {{var.data.x}} / cascade .data
+          // (storing the raw response directly would leave both forever
+          // undefined).
           const resp = (await invokeFunction(fid, merged as JSONValue)) as JSONRecord;
           if (typeof resp?.error === 'string' && resp.error) return false;
           setResults((r) => {
@@ -216,8 +240,10 @@ export default function PreviewRuntime({
             return { ...r, [node.id]: next };
           });
         }
-        // fnForm 成功 → 刷新下游（失败路径不触发）。两条来源（编译产物已去重，
-        // 预览侧再防御性去重）：props.onSuccess（规范路径）+ 遗留 props.onSuccessRefresh。
+        // fnForm success -> refresh downstream (failure paths do not fire).
+        // Two sources (already deduped in compile output, defensively deduped
+        // again in preview): props.onSuccess (canonical path) + legacy
+        // props.onSuccessRefresh.
         if (node.type === 'fnForm') {
           const fired = new Set<string>();
           const fireRefresh = (raw: unknown) => {
@@ -246,7 +272,8 @@ export default function PreviewRuntime({
             ),
           ),
         );
-        // 真实调用失败（无 agent 在线/契约缺失）→ 引导开启模拟数据
+        // Real call failure (no agent online / missing contract) -> guide
+        // enabling mock data
         if (!mockRef.current) {
           message.warning(
             intl.formatMessage({
@@ -266,10 +293,13 @@ export default function PreviewRuntime({
   const runRef = useRef(runNode);
   runRef.current = runNode;
 
-  /** 单步动作执行（主动作与链步骤共用）：按 kind 分派——
-   * openModal/closeModal/navigate/showMessage 立即生效；
-   * runBinding/refreshNode 执行目标函数组件（参数表达式求值）。
-   * 链步骤不再只找节点执行——否则 openModal/navigate 等无目标步骤静默丢弃。 */
+  /** Single-step action execution (shared by primary actions and chain steps):
+   * dispatched by kind —
+   * openModal/closeModal/navigate/showMessage take effect immediately;
+   * runBinding/refreshNode execute the target function component (param
+   * expressions evaluated).
+   * Chain steps no longer just find a node to execute — otherwise
+   * target-less steps like openModal/navigate would be silently dropped. */
   const runStep = useCallback(
     (step: StepLike, ctx?: JSONRecord) => {
       const kind = String(step.kind ?? 'refreshNode');
@@ -286,12 +316,12 @@ export default function PreviewRuntime({
             );
             return;
           }
-          // V5：params 表达式求值 → 弹窗表单预填
+          // V5: params expression evaluation -> dialog form prefill
           openDialogPrefill(target, resolveStepParams(step.params, stateByVarRef.current, ctx));
           return;
         }
         case 'closeModal':
-          // 无目标=关当前打开的弹窗；有目标=仅当前打开的是它才关
+          // No target = close the currently open dialog; with a target = close only if it is the one currently open
           setDialogId((cur) => (cur && (!target || cur === target) ? null : cur));
           return;
         case 'navigate': {
@@ -303,7 +333,7 @@ export default function PreviewRuntime({
           message.info(String(step.params?.message ?? ''));
           return;
         default: {
-          // runBinding / refreshNode → 执行目标函数组件（V5：参数表达式求值）
+          // runBinding / refreshNode -> execute the target function component (V5: param expressions evaluated)
           const node = findIn(treeRef.current, target);
           if (!node) {
             message.warning(
@@ -329,15 +359,17 @@ export default function PreviewRuntime({
       const act = parseAction(raw) as (ActionSpec & StepLike) | null;
       if (!act) return;
       runStep(act, ctx);
-      // 动作链：后续步骤按 kind 分派（同上下文求值，对齐发布端 runChain）
+      // Action chain: subsequent steps dispatched by kind (same-context evaluation, aligned with the published runChain)
       const chain = (raw as { chain?: ActionStep[] | undefined })?.chain ?? [];
       for (const step of chain) runStep(step, ctx);
     },
     [runStep],
   );
 
-  /** 行操作点击（V5）：行字段映射（row.x / {{row.x}} / 裸字段）→ 预填弹窗，
-   * 再执行行操作链（对齐发布端 openDialog 后 runChain，行数据作求值上下文）。 */
+  /** Row action click (V5): row field mapping (row.x / {{row.x}} / bare field)
+   * -> prefill the dialog, then run the row action chain (aligned with the
+   * published openDialog followed by runChain, with row data as the evaluation
+   * context). */
   const handleRowAction = useCallback(
     (raw: unknown, row: JSONRecord) => {
       const ra = raw as {
@@ -361,7 +393,8 @@ export default function PreviewRuntime({
       const inputs: JSONRecord = {};
       for (const [param, src] of Object.entries(ra.params ?? {})) {
         let field = String(src);
-        // 兼容编辑器三种形态：row.x（编译产物）/ {{row.x}}（表达式输入原文）/ 裸字段名
+        // Support the editor's three forms: row.x (compiled output) /
+        // {{row.x}} (expression input as typed) / bare field name
         if (field.startsWith('{{row.') && field.endsWith('}}')) field = field.slice(6, -2);
         else if (field.startsWith('row.')) field = field.slice(4);
         inputs[param] = row[field];
@@ -371,7 +404,8 @@ export default function PreviewRuntime({
         for (const step of ra.chain ?? []) runStepRef.current(step, row);
       };
       if (ra.danger) {
-        // ra.label 为 spec 数据回显；缺失时的兜底「操作」是 UI 兜底文案（intl）
+        // ra.label is spec data echoed back; when missing, the fallback action
+        // label is UI fallback text (intl)
         const label = String(
           ra.label ??
             intl.formatMessage({
@@ -396,8 +430,9 @@ export default function PreviewRuntime({
     [message, modal, intl, openDialogPrefill],
   );
 
-  /** 选中行变化（V5）：同步写入 results/变量快照（同帧事件求值可见）→
-   * 触发 onRowSelected 事件动作（选中行作为 row 上下文）。 */
+  /** Selection change (V5): synchronously written into results/the variable
+   * snapshot (visible to same-frame event evaluation) ->
+   * fires the onRowSelected event action (the selected row as row context). */
   const handleSelection = useCallback(
     (node: PageNode, rows: JSONRecord[]) => {
       const cur = (resultsRef.current[node.id] ?? {}) as Record<string, unknown>;
@@ -414,8 +449,10 @@ export default function PreviewRuntime({
     [handleAction, bumpCascade],
   );
 
-  /** 表单当前值写入页面状态 results[id].values（{{var.values.x}} 求值来源）——
-   * 对齐发布端 valuesMergeRef 防抖合并（预览规模小，直写即可）。 */
+  /** Form current values written into page state results[id].values (the
+   * {{var.values.x}} evaluation source) —
+   * aligned with the published valuesMergeRef debounced merge (preview scale
+   * is small, so a direct write suffices). */
   const handleFormValues = useCallback(
     (formNodeId: string, values: JSONRecord) => {
       setResults((r) => {
@@ -427,7 +464,7 @@ export default function PreviewRuntime({
     [bumpCascade],
   );
 
-  // autoRun（进入预览时一次）
+  // autoRun (once when entering preview)
   useEffect(() => {
     for (const n of flattenInline(tree)) {
       if (n.props.autoRun === true) void runNode(n);
@@ -435,7 +472,8 @@ export default function PreviewRuntime({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** 模拟/真实模式切换：同步刷新 ref（同帧生效）→ 清空状态 → 重跑 autoRun 区块。 */
+  /** Mock/real mode switch: refresh the ref synchronously (effective in the
+   * same frame) -> clear state -> re-run autoRun sections. */
   const applyMockMode = useCallback(
     (v: boolean) => {
       mockRef.current = v;
@@ -450,9 +488,12 @@ export default function PreviewRuntime({
     [bumpCascade],
   );
 
-  // refreshOnNode 级联：上游（含 staticForm 值）产出即重跑下游 + 同名字段
-  // 合并进输入——语义对齐发布运行时 CompositeRenderer。
-  //（节点集平铺到 container/tabs 页内——发布端同级 sections 均参与联动。）
+  // refreshOnNode cascade: when upstream (including staticForm values)
+  // produces output, rerun downstream + merge same-name fields
+  // into the inputs — semantics aligned with the published runtime
+  // CompositeRenderer.
+  //(the node set flattens into container/tabs pages — published-side
+  // sibling sections all participate in interactions.)
   useEffect(() => {
     resultsRef.current = results;
   }, [results]);
@@ -493,7 +534,7 @@ export default function PreviewRuntime({
 
   return (
     <>
-      {/* 预览工具条：模式常驻可见——模拟=安全探索（无副作用），真实=发布行为 */}
+      {/* Preview toolbar: the mode stays visible — mock = safe exploration (no side effects), real = published behavior */}
       <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
         <Tag color="orange" style={{ marginRight: 0 }}>
           <FormattedMessage id="pages.pageStudio.editor.preview.modeTag" defaultMessage="预览" />
@@ -617,13 +658,15 @@ export default function PreviewRuntime({
                   initialValues={dialogInputs[form.id]}
                   onValuesChange={(values) => handleFormValues(form.id, values)}
                   onSubmit={async (params) => {
-                    // 失败：保持弹窗打开（可改参数重试），无成功提示——
-                    // 对齐发布端「runSection 异常时不关弹窗」的行为。
+                    // On failure: keep the dialog open (params can be adjusted and retried), with no
+                    // success toast — aligned with the published behavior of
+                    // "not closing the dialog when runSection throws".
                     const ok = await runNode(form, params);
                     if (!ok) return;
                     setDialogId(null);
-                    // openModal.props.title 为 spec 数据回显；缺失时兜底「操作」
-                    // 复用组件默认标题键（component.modal.defaultTitle，画布预览同语义）
+                    // openModal.props.title is spec data echoed back; when missing, the
+                    // fallback action label reuses the component's default title
+                    // key (component.modal.defaultTitle, same semantics as canvas preview)
                     const doneTitle = String(
                       openModal.props.title ??
                         intl.formatMessage({
@@ -658,5 +701,5 @@ export default function PreviewRuntime({
   );
 }
 
-// 常量表单实时态供模板预览等外部消费（历史导出路径不变，测试零改动）
+// Constant-form live state consumed externally by template preview, etc. (the historical export path is unchanged, so tests need zero changes)
 export { StaticFormLive } from './PreviewNode';

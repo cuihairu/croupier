@@ -14,9 +14,9 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text, Paragraph } = Typography;
 
-// LB 监控核心指标（PromQL 现成，docs/operations/load-balancing.md「LB 监控」）
+// Core LB monitoring metrics (ready-made PromQL, docs/operations/load-balancing.md "LB monitoring")
 const QUERIES = {
-  // haproxy 内置 metrics（:8404）的维度标签是 proxy（非 backend）
+  // The dimension label of haproxy's built-in metrics (:8404) is proxy (not backend)
   backendSessions: 'sum by (proxy) (haproxy_backend_current_sessions)',
   serverStatus: 'haproxy_server_status',
   errors: 'sum by (proxy) (rate(haproxy_backend_errors_total[5m]))',
@@ -29,31 +29,32 @@ function toSeries(
   labelKey: string,
 ): SeriesPoint[] {
   return rows.map((r) => ({
-    // Prometheus 即时查询返回的评估时间戳（秒）——不能用「当前时刻」伪造，
-    // 否则整批点共用一个 x 值
+    // Evaluation timestamp (seconds) returned by the Prometheus instant query — must not be
+    // faked with "now", or the whole batch of points shares a single x value
     ts: (r.value?.[0] ?? Math.floor(Date.now() / 1000)) * 1000,
     time: new Date((r.value?.[0] ?? Math.floor(Date.now() / 1000)) * 1000).toLocaleTimeString(),
     value: Number(r.value[1]) || 0,
-    // fallback 链覆盖 exporter 标签变体；都缺失时才归为 unknown
+    // The fallback chain covers exporter label variants; only classify as unknown when all are missing
     backend:
       r.metric[labelKey] || r.metric.proxy || r.metric.backend || r.metric.instance || 'unknown',
   }));
 }
 
-// 会话趋势缓冲窗口：即时查询每次只回一个采样，直接渲染只有单个 x 值
-//（多个 backend 的点竖排 = 一根竖线）。按 backend 追加历史采样并保留
-// 最近 10 分钟，才能形成真正的时间趋势线。
+// Session trend buffer window: an instant query returns only one sample each time, so rendering
+// directly yields a single x value (points of multiple backends stacked vertically = one vertical
+// line). Historical samples are appended per backend and kept for the last 10 minutes to form a
+// real time-trend line.
 const HISTORY_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * 归属率（0-100，供 Progress 使用）。
+ * Ownership ratio (0-100, for use with Progress).
  *
- * 语义：归属表里的 agent 数 / LB 后端数，上限截到 100%。
- * - 无 agent（nodes 为空）时为 0，而不是 NaN（0/0）；
- * - 无 backend 时分母取 1，避免除零；
- * - 有 agent 但无 backend 时仍受截断保护，落在 0-100 而非 Infinity/NaN。
+ * Semantics: agents in the ownership table / LB backends, clamped to 100%.
+ * - With no agents (nodes empty) it is 0, not NaN (0/0);
+ * - With no backends the denominator is 1 to avoid division by zero;
+ * - With agents but no backends the clamp still applies, landing in 0-100 instead of Infinity/NaN.
  *
- * 单独导出以便单测直接锁定边界（docs/BUGS.md BUG-003）。
+ * Exported separately so unit tests can pin the boundaries directly (docs/BUGS.md BUG-003).
  */
 export function ownershipRatioPercent(nodes: OpsNode[], backends: string[]): number {
   if (nodes.length === 0) return 0;
@@ -66,7 +67,7 @@ function appendHistory(history: SeriesPoint[], samples: SeriesPoint[]): SeriesPo
   const seen = new Map<string, SeriesPoint>();
   for (const p of [...history, ...samples]) {
     if (p.ts < cutoff) continue;
-    // 同一 backend 同一时刻的采样去重（轮询重叠时保留最新值）
+    // Deduplicate samples of the same backend at the same instant (keep the newest on polling overlap)
     seen.set(`${p.backend}|${p.ts}`, p);
   }
   return Array.from(seen.values()).sort(
@@ -77,15 +78,17 @@ function appendHistory(history: SeriesPoint[], samples: SeriesPoint[]): SeriesPo
 export default function LBMonitor() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under test mocks useIntl returns a new reference on every render; putting it directly into
+  // useCallback deps would rebuild the request effect endlessly. Forwarding through a ref keeps
+  // the callback deps stable while still reading the latest instance at execution time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(true);
   const [lbStats, setLbStats] = useState<ClusterLbStatsInfo | null>(null);
-  // 未配置 Prometheus 时置位：轮询完全停止（后台零请求），只留空态说明。
-  // 轮询/可见性回调读 ref 而非闭包 state——effect 只在 mount 注册一次，
-  // 闭包 state 恒为初始 false，disabled 后回调仍会触发探测（既有缺陷）
+  // Set when Prometheus is not configured: polling stops entirely (zero background requests),
+  // leaving only the empty-state note. The polling/visibility callbacks read the ref rather than
+  // closure state — the effect registers only once on mount, closure state would forever be the
+  // initial false, and after disabling the callbacks would still fire probes (a past defect)
   const [disabled, setDisabled] = useState(false);
   const disabledRef = useRef(false);
   const [nodes, setNodes] = useState<OpsNode[]>([]);
@@ -99,8 +102,8 @@ export default function LBMonitor() {
       const info = await fetchClusterInfo();
       setLbStats(info.lbStats ?? null);
       if (!info.lbStats?.enabled) {
-        // 未配置 Prometheus：不再发起 LB 查询；轮询循环见 disabledRef 标记
-        // 停止（只保留这一次开关探测）
+        // Prometheus not configured: no further LB queries; the polling loop stops per the
+        // disabledRef flag (keeping only this single toggle probe)
         setLoading(false);
         setDisabled(true);
         disabledRef.current = true;
@@ -113,8 +116,8 @@ export default function LBMonitor() {
       setSessionsData((prev) =>
         appendHistory(prev, toSeries(sessions.data?.result || [], 'proxy')),
       );
-      // haproxy_server_status 是 per-state 指标族（server×UP/DOWN/MAINT/
-      // DRAIN/NOLB 各一行）——只看 state="UP" 行的值：1=健康，其余=不健康
+      // haproxy_server_status is a per-state metric family (one row per server x UP/DOWN/MAINT/
+      // DRAIN/NOLB) — only the state="UP" row's value matters: 1 = healthy, anything else = unhealthy
       const down = (status.data?.result || [])
         .filter((r) => r.metric.state === 'UP' && Number(r.value[1]) !== 1)
         .map((r) => (r.metric.server || r.metric.instance || 'unknown').replace(/^.*\//, ''));
@@ -139,15 +142,15 @@ export default function LBMonitor() {
       const r = await listOpsNodes();
       setNodes(r.nodes || []);
     } catch {
-      /* nodes 单独失败不打断 LB 图表 */
+      /* A nodes-only failure does not interrupt the LB charts */
     }
   }, []);
 
   useEffect(() => {
-    // 首次进入立即拉取；归属数（nodes）不随 LB 状态变化，只拉一次
+    // Fetch immediately on first entry; the ownership count (nodes) does not change with LB status, fetch only once
     void load();
     void loadNodes();
-    // LB 状态弱实时：30s 轮询足够；页签不可见时跳过该轮（后台零请求）
+    // LB status is weakly real-time: 30s polling suffices; skip the round when the tab is hidden (zero background requests)
     const t = setInterval(() => {
       if (!disabledRef.current && !document.hidden) {
         void load();
@@ -173,7 +176,7 @@ export default function LBMonitor() {
     [sessionsData],
   );
 
-  // 统计卡片只看最新一轮快照，不把缓冲里的历史采样重复累计
+  // The stat cards look only at the latest snapshot round, not double-counting buffered historical samples
   const latestSnapshot = useMemo(() => {
     if (!sessionsData.length) return [] as SeriesPoint[];
     const maxTs = Math.max(...sessionsData.map((p) => p.ts));
@@ -317,15 +320,16 @@ export default function LBMonitor() {
               })}
             </Text>
             <div style={{ marginTop: 12, textAlign: 'center' }}>
-              {/* 归属率用 Progress(dashboard) 呈现，不再用 @ant-design/charts 的 Gauge。
-                  原因（docs/BUGS.md BUG-003，已在本机复现）：@ant-design/plots 2.6.8 的
-                  gauge adaptor 会把 `data: percent` 改写成 `data: { value: percent }`
-                  （实测 adaptor 输出恒为 {"value":0.5}），而 @antv/g2 5.4.8 的 Gauge mark
-                  只接受 number 或 {target,total,percent,name,thresholds}
-                  （见 @antv/g2 GaugeData 类型与 getGaugeData/dataTransform 的解构）。
-                  `{value}` 不在其列，于是 target/total/percent 全部解构为 undefined，
-                  通道 y 退化为 undefined/NaN——百分数被静默丢弃，指针不动、读数空白。
-                  两者都不需要 canvas 依赖，故直接换成 antd Progress。 */}
+              {/* The ownership ratio is rendered with Progress(dashboard) instead of @ant-design/charts' Gauge.
+                  Reason (docs/BUGS.md BUG-003, reproduced locally): @ant-design/plots 2.6.8's gauge
+                  adaptor rewrites `data: percent` into `data: { value: percent }`
+                  (measured adaptor output is always {"value":0.5}), while @antv/g2 5.4.8's Gauge mark
+                  only accepts number or {target,total,percent,name,thresholds}
+                  (see the @antv/g2 GaugeData type and the destructuring in getGaugeData/dataTransform).
+                  `{value}` is not among them, so target/total/percent are all destructured to undefined,
+                  and the y channel degenerates to undefined/NaN — the percentage is silently dropped,
+                  the needle never moves, and the reading is blank.
+                  Neither option needs the canvas dependency, so we switch directly to antd Progress. */}
               <Progress
                 type="dashboard"
                 percent={ownershipRatioPercent(nodes, backends)}

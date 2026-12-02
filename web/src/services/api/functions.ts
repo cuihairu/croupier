@@ -30,14 +30,14 @@ export type FunctionDescriptor = {
   operations?: JSONValue;
   inputSchema?: JSONValue; // JSON Schema for request body (from proto)
   outputSchema?: JSONValue; // JSON Schema for response body (from proto)
-  /** F13：契约诊断（含 schema_breaking_change 告警），来自 FunctionContract */
+  /** F13: contract diagnostics (including schema_breaking_change warnings), from FunctionContract */
   diagnostics?: FunctionContractDiagnostic[];
-  /** 契约执行状态（D2/T3）：bound=运行时已注册可执行；unbound=上传物料
-   * 尚未绑定运行时（设计可用，执行前需绑定 Provider/注册函数） */
+  /** Contract execution state (D2/T3): bound = registered and executable at runtime; unbound = uploaded artifact
+   * not yet bound to a runtime (usable in design; a Provider must be bound / the function registered before execution) */
   executionState?: 'bound' | 'unbound';
 };
 
-/** 契约诊断条目（对齐 spec.Diagnostic wire 契约） */
+/** Contract diagnostic entry (aligned with the spec.Diagnostic wire contract) */
 export type FunctionContractDiagnostic = {
   code: string;
   severity?: string;
@@ -62,8 +62,8 @@ type RawFunctionDescriptor = Omit<FunctionDescriptor, 'displayName' | 'summary' 
 };
 
 // Source: croupier/internal/api/function/dto.go FunctionPermission
-// （后端 DTO 无 gameId/env——规则级 scope 断链，见
-// docs/architecture/game-environment-scope.md §12.7；补通 API 前禁止在前端自造这两个字段）
+// (the backend DTO has no gameId/env - rule-level scope is broken there, see
+// docs/architecture/game-environment-scope.md §12.7; the frontend must not invent these two fields until the API catches up)
 export type FunctionPermission = {
   resource: string;
   actions: string[];
@@ -84,7 +84,7 @@ export type FunctionRegistrationWarning = {
   count: number;
   firstSeen: string;
   lastSeen: string;
-  read?: boolean; // F：已读状态
+  read?: boolean; // F: read state
 };
 
 // Frontend call options mapped onto backend FunctionInvokeRequest.
@@ -138,7 +138,7 @@ function normalizeFunctionRegistrationWarning(
   };
 }
 
-// 统一本地化归一（BCP47 契约），与 functions-enhanced 共用同一实现
+// Unified localization normalization (BCP47 contract), shares one implementation with functions-enhanced
 const normalizeLocalizedText = normalizeLocalizedTextUnified;
 
 // Exported for testing
@@ -158,9 +158,9 @@ export function normalizeFunctionDescriptor(raw: RawFunctionDescriptor): Functio
 }
 
 /**
- * 将详情接口的基础函数信息与嵌套 descriptor 投影为页面统一使用的描述符。
- * 详情接口返回 { name, description, descriptor: { input, output, schema } }，
- * 而列表/注册接口通常直接返回 input/output；两者必须在 API 层归一化。
+ * Projects the detail endpoint's base function info plus the nested descriptor into the descriptor
+ * shape pages use uniformly. The detail endpoint returns { name, description, descriptor: { input, output, schema } },
+ * while the list/register endpoints usually return input/output directly; both must be normalized at the API layer.
  */
 export function normalizeFunctionDetail(raw: RawFunctionDescriptor): FunctionDescriptor {
   const normalized = normalizeFunctionDescriptor(raw);
@@ -189,7 +189,7 @@ export type FunctionInvokeResponse = {
 };
 
 export async function listDescriptors() {
-  // 契约：GET /api/v1/functions/descriptors -> { functions: [...] }
+  // Contract: GET /api/v1/functions/descriptors -> { functions: [...] }
   const response = await request<{ functions?: RawFunctionDescriptor[] } | RawFunctionDescriptor[]>(
     '/api/v1/functions/descriptors',
   );
@@ -362,11 +362,11 @@ export function subscribeTaskEvents(
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const intervalMs = 1500;
-  // E8：单次轮询错误曾永久终止订阅——网关瞬断 / server 滚动重启的几秒
-  // 窗口会把进行中任务的进度流静默打死，任务实际还在跑。改为连续失败
-  // maxConsecutiveFailures 次内重试（间隔不变），成功即复位计数；每次
-  // 失败仍回调 onError（消费方把它当日志行渲染，瞬断可见），超限才停止
-  // ——终局失败与「暂时不可达」在上层日志里可分辨（次数）。
+  // E8: a single polling error used to kill the subscription permanently - a few seconds of gateway blip / server rolling
+  // restart would silently kill the progress stream of the running task, which is actually still going. It now retries within
+  // maxConsecutiveFailures consecutive failures (interval unchanged) and resets the counter on success; each
+  // failure still calls onError (consumers render it as a log line, so blips are visible), and only stops on exceeding the limit
+  // - terminal failure and "temporarily unreachable" are distinguishable in the upper-layer logs (by count).
   const maxConsecutiveFailures = 5;
   let consecutiveFailures = 0;
 
@@ -465,7 +465,7 @@ export async function getFunctionDetail(functionId: string) {
   return normalizeFunctionDetail(response);
 }
 
-// Source: croupier/internal/logic/function/contract_versions_logic.go（B2 契约变更历史）
+// Source: croupier/internal/logic/function/contract_versions_logic.go (B2 contract change history)
 export type ContractVersionDiffFinding = {
   severity: string;
   source: string;
@@ -574,8 +574,8 @@ export async function diffContractVersions(
   };
 }
 
-// 函数级最低函数版本门槛（PUT 需 functions:manage）：函数以低于配置值
-// 的版本注册时，旧版声明不随注册物化（防契约回退）。
+// Per-function minimum-version floor (PUT needs functions:manage): when a function registers with a version
+// below the configured floor, the old version's declarations are not materialized with the registration (prevents contract rollback).
 export type FunctionVersionFloor = {
   functionId: string;
   minVersion: string;
@@ -614,8 +614,8 @@ export async function deleteFunctionVersionFloor(functionId: string): Promise<vo
   });
 }
 
-// 批量面（写需 functions:manage）：函数目录「最低SDK版本」列数据源 +
-// 目录页勾选批量设置/清除。清除 = minVersion 传空串（对齐单函数 DELETE）。
+// Batch surface (writes need functions:manage): data source for the function directory's "minimum SDK version" column
+// plus bulk set/clear of directory-page selections. Clear = pass an empty minVersion string (aligned with the single-function DELETE).
 export async function listFunctionVersionFloors(): Promise<Record<string, string>> {
   const response = await request<{ floors?: Record<string, string> }>(
     '/api/v1/functions/version-floors',
@@ -645,9 +645,9 @@ export async function batchSetFunctionVersionFloor(
   };
 }
 
-// #26：函数历史版本索引（服务端从契约版本流聚合，30s 内存缓存）。
-// 版本门槛编辑只允许选历史出现过的版本——返回 functionId → 版本列表
-//（semver 降序，新版本在前），无历史的函数不在 map 中。
+// #26: function historical version index (aggregated server-side from the contract version stream, 30s in-memory cache).
+// Version floor editing only allows picking versions that appeared historically - returns functionId -> version list
+// (semver descending, newest first); functions with no history are absent from the map.
 export async function listFunctionVersionHistory(): Promise<Record<string, string[]>> {
   const response = await request<{
     items?: Array<{ functionId?: string; versions?: string[] }>;
@@ -710,8 +710,8 @@ export async function updateFunction(
 }
 
 /**
- * 获取函数的 OpenAPI 3.0.3 规范
- * @param functionId 函数 ID
+ * Fetch the function's OpenAPI 3.0.3 spec
+ * @param functionId function ID
  * @returns OpenAPI Operation Object
  */
 export async function getFunctionOpenAPI(functionId: string) {
@@ -725,7 +725,7 @@ export async function deleteAllFunctionWarnings(): Promise<{ deleted: number }> 
   return request<{ deleted: number }>('/api/v1/functions/warnings', { method: 'DELETE' });
 }
 
-/** 注册警告过滤下拉聚合选项行（#34） */
+/** Registration warning filter dropdown aggregation option row (#34) */
 export type FunctionWarningFilterOption = {
   value: string;
   label?: string;
@@ -737,8 +737,8 @@ export type FunctionWarningFilterOptions = {
   agents: FunctionWarningFilterOption[];
 };
 
-/** 注册警告过滤下拉聚合（#34：GET /api/v1/functions/warnings/filter-options）。
- *  一次取全函数 ID / Agent 两个维度的 distinct 选项，均带警告条数。 */
+/** Registration warning filter dropdown aggregation (#34: GET /api/v1/functions/warnings/filter-options).
+ *  Fetches distinct options for both the function ID and Agent dimensions in one call, each with its warning count. */
 export async function listFunctionWarningFilterOptions(): Promise<FunctionWarningFilterOptions> {
   return request<FunctionWarningFilterOptions>('/api/v1/functions/warnings/filter-options');
 }

@@ -27,7 +27,7 @@ using Microsoft.Extensions.Logging;
 namespace Croupier.Sdk;
 
 /// <summary>
-/// Croupier 客户端 - 用于连接 Agent 并注册/调用函数
+/// Croupier client - used to connect to an Agent and register/invoke functions
 /// </summary>
 public partial class CroupierClient : IDisposable
 {
@@ -51,36 +51,37 @@ public partial class CroupierClient : IDisposable
     private CancellationTokenSource? _drainCts;
 
     /// <summary>
-    /// 客户端配置
+    /// Client configuration
     /// </summary>
     public ClientConfig Config => _config;
 
     /// <summary>
-    /// 是否已连接
+    /// Whether connected
     /// </summary>
     public bool IsConnected => _isConnected && _transport != null;
 
     /// <summary>
-    /// 是否处于 drain 状态（收到 Agent 的 ProviderDrainRequest 后为 true，
-    /// 在途调用结束或重连完成后恢复 false）。
+    /// Whether in draining state (true after receiving a ProviderDrainRequest
+    /// from the Agent, reset to false once in-flight calls finish or a
+    /// reconnect completes).
     /// </summary>
     public bool IsDraining => _draining;
 
     /// <summary>
-    /// 当前正在处理的入站调用数量。
+    /// Number of inbound calls currently being processed.
     /// </summary>
     public int ActiveInboundCalls => Volatile.Read(ref _activeInboundCalls);
 
     /// <summary>
-    /// 获取当前会话 ID
+    /// Get the current session ID
     /// </summary>
     public string SessionId => _sessionId;
 
     /// <summary>
-    /// 创建 Croupier 客户端实例
+    /// Create a Croupier client instance
     /// </summary>
-    /// <param name="config">客户端配置</param>
-    /// <param name="logger">日志记录器（可选）</param>
+    /// <param name="config">Client configuration</param>
+    /// <param name="logger">Logger (optional)</param>
     public CroupierClient(ClientConfig? config = null, ICroupierLogger? logger = null)
         : this(
             config,
@@ -106,9 +107,9 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 创建带 ILogger 的 Croupier 客户端实例
+    /// Create a Croupier client instance with an ILogger
     /// </summary>
-    /// <param name="config">客户端配置</param>
+    /// <param name="config">Client configuration</param>
     /// <param name="logger">Microsoft ILogger</param>
     public CroupierClient(ClientConfig config, ILogger logger)
         : this(
@@ -119,9 +120,9 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 连接到 Agent
+    /// Connect to the Agent
     /// </summary>
-    /// <exception cref="InvalidOperationException">连接失败时抛出</exception>
+    /// <exception cref="InvalidOperationException">Thrown when connection fails</exception>
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -161,7 +162,7 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 断开连接
+    /// Disconnect
     /// </summary>
     public void Disconnect()
     {
@@ -205,11 +206,11 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 注册函数处理器
+    /// Register a function handler
     /// </summary>
-    /// <param name="descriptor">函数描述符</param>
-    /// <param name="handler">函数处理器</param>
-    /// <exception cref="ArgumentException">描述符无效时抛出</exception>
+    /// <param name="descriptor">Function descriptor</param>
+    /// <param name="handler">Function handler</param>
+    /// <exception cref="ArgumentException">Thrown when the descriptor is invalid</exception>
     public void RegisterFunction(FunctionDescriptor descriptor, IFunctionHandler handler)
     {
         ThrowIfDisposed();
@@ -231,30 +232,30 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 注册函数处理器（委托版本）
+    /// Register a function handler (delegate version)
     /// </summary>
-    /// <param name="descriptor">函数描述符</param>
-    /// <param name="handler">函数处理器委托</param>
+    /// <param name="descriptor">Function descriptor</param>
+    /// <param name="handler">Function handler delegate</param>
     public void RegisterFunction(FunctionDescriptor descriptor, FunctionHandlerDelegate handler)
     {
         RegisterFunction(descriptor, new DelegateFunctionHandler(handler));
     }
 
     /// <summary>
-    /// 注册函数处理器（同步委托版本）
+    /// Register a function handler (synchronous delegate version)
     /// </summary>
-    /// <param name="descriptor">函数描述符</param>
-    /// <param name="handler">同步函数处理器委托</param>
+    /// <param name="descriptor">Function descriptor</param>
+    /// <param name="handler">Synchronous function handler delegate</param>
     public void RegisterFunction(FunctionDescriptor descriptor, SyncFunctionHandlerDelegate handler)
     {
         RegisterFunction(descriptor, new SyncDelegateFunctionHandler(handler));
     }
 
     /// <summary>
-    /// 取消注册函数
+    /// Unregister a function
     /// </summary>
-    /// <param name="functionId">函数 ID</param>
-    /// <returns>是否成功取消注册</returns>
+    /// <param name="functionId">Function ID</param>
+    /// <returns>Whether unregistration succeeded</returns>
     public bool UnregisterFunction(string functionId)
     {
         ThrowIfDisposed();
@@ -270,9 +271,9 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 启动服务（开始接收函数调用）
+    /// Start serving (begin receiving function calls)
     /// </summary>
-    /// <param name="cancellationToken">取消令牌</param>
+    /// <param name="cancellationToken">Cancellation token</param>
     public async Task ServeAsync(CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
@@ -289,13 +290,13 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 调用远程函数
+    /// Invoke a remote function
     /// </summary>
-    /// <param name="functionId">函数 ID</param>
-    /// <param name="payload">请求负载（JSON）</param>
-    /// <param name="options">调用选项</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>响应负载（JSON）</returns>
+    /// <param name="functionId">Function ID</param>
+    /// <param name="payload">Request payload (JSON)</param>
+    /// <param name="options">Invocation options</param>
+    /// <param name="cancellationToken">Cancellation token</param>
+    /// <returns>Response payload (JSON)</returns>
     public async Task<string> InvokeAsync(
         string functionId,
         string payload,
@@ -390,7 +391,7 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 停止服务
+    /// Stop the service
     /// </summary>
     public void Stop()
     {
@@ -399,7 +400,7 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 处理函数调用
+    /// Process a function call
     /// </summary>
     private async Task<string> ProcessFunctionCallAsync(FunctionCallTask task)
     {
@@ -441,9 +442,11 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// Provider 侧入站校验（F：与 Go/Python/JS 语义对齐）：按函数声明的
-    /// input schema 校验 payload。开关关闭/未注册/schema 缺失或非法时
-    /// 跳过（服务端仍是权威校验方）；失败返回错误消息。
+    /// Provider-side inbound validation (F: semantics aligned with Go/Python/JS):
+    /// validates the payload against the function's declared input schema.
+    /// Skipped when the switch is off / the function is not registered / the
+    /// schema is missing or invalid (the server remains the authoritative
+    /// validator); returns an error message on failure.
     /// </summary>
     private string? ValidateInboundPayload(string functionId, string payload)
     {
@@ -468,14 +471,14 @@ public partial class CroupierClient : IDisposable
         }
         catch (System.Text.Json.JsonException exception)
         {
-            // schema 非法视为契约缺陷，跳过校验（与 Go/Python 同策略）
+            // An invalid schema is treated as a contract defect; skip validation (same policy as Go/Python)
             if (string.IsNullOrWhiteSpace(payload)) return null;
             return $"payload must be valid JSON: {exception.Message}";
         }
     }
 
     /// <summary>
-    /// 处理来自Agent的入站请求（InvokeRequest）
+    /// Handle an inbound request from the Agent (InvokeRequest)
     /// </summary>
     private async Task<byte[]> HandleInboundRequestAsync(int msgId, int reqId, byte[] body)
     {
@@ -488,7 +491,7 @@ public partial class CroupierClient : IDisposable
         {
             if (_draining)
             {
-                // drain 期间拒绝新调用，等待 Agent 停止投递。
+                // During drain, reject new calls and wait for the Agent to stop delivering them.
                 return new InvokeResponse
                 {
                     Payload = Google.Protobuf.ByteString.CopyFromUtf8("{\"error\":\"provider is draining\"}")
@@ -498,8 +501,9 @@ public partial class CroupierClient : IDisposable
             var request = InvokeRequest.Parser.ParseFrom(body);
             var payload = request.Payload.ToStringUtf8();
 
-            // Provider 侧入站校验（可选）：按函数声明的 input schema 校验
-            // payload，失败回错误响应，handler 不被调用。
+            // Provider-side inbound validation (optional): validate the payload against
+            // the function's declared input schema; on failure respond with an error and
+            // the handler is not invoked.
             if (_config.ValidateInputPayloads)
             {
                 var validationError = ValidateInboundPayload(request.FunctionId, payload);
@@ -560,12 +564,13 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 处理 Agent 下发的 ProviderDrainRequest：立即确认进入 drain 状态，
-    /// 拒绝新调用并等待在途调用结束后按配置重连。
+    /// Handle a ProviderDrainRequest delivered by the Agent: acknowledge and
+    /// enter the drain state immediately, reject new calls, and reconnect per
+    /// configuration once in-flight calls finish.
     /// </summary>
     private byte[] HandleDrainRequest(byte[] body)
     {
-        // 幂等：重复的 drain 请求只回确认。
+        // Idempotent: repeated drain requests only get an acknowledgement.
         var alreadyDraining = _draining;
         if (!alreadyDraining)
         {
@@ -586,7 +591,7 @@ public partial class CroupierClient : IDisposable
             _ = Task.Run(() => DrainAndRecoverAsync(_drainCts.Token));
         }
 
-        // 协议规定：provider 立即回 ProviderDrainResponse（空消息）确认。
+        // Per the protocol: the provider replies immediately with a ProviderDrainResponse (empty message) to acknowledge.
         return new ProviderDrainResponse().ToByteArray();
     }
 
@@ -594,7 +599,7 @@ public partial class CroupierClient : IDisposable
     {
         try
         {
-            // 等待在途调用完成（最多 30 秒，超时后仅记录并继续）。
+            // Wait for in-flight calls to finish (up to 30 seconds; on timeout just log and continue).
             var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             while (ActiveInboundCalls > 0 && DateTime.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
             {
@@ -614,7 +619,7 @@ public partial class CroupierClient : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // 客户端停止时中止 drain 恢复。
+            // Abort drain recovery when the client stops.
         }
         catch (Exception ex)
         {
@@ -629,7 +634,7 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 处理函数调用循环
+    /// Process the function call loop
     /// </summary>
     private async Task ProcessCallsAsync(CancellationToken cancellationToken)
     {
@@ -643,7 +648,7 @@ public partial class CroupierClient : IDisposable
         {
             if (gate != null)
             {
-                // 串行/限流模式：等待空位后再派发（handler 互不并发）。
+                // Serial / throttled mode: wait for a slot before dispatching (handlers do not run concurrently).
                 await gate.WaitAsync(cancellationToken);
                 _ = Task.Run(async () =>
                 {
@@ -674,9 +679,11 @@ public partial class CroupierClient : IDisposable
 
     private async Task ConnectAndRegisterAsync(CancellationToken cancellationToken)
     {
-        // AUD-014：请求安全模式（Insecure=false，注册时向 Agent 声明 tls）时
-        // C# TCP transport 未实现 TLS——显式拒绝连接而非静默降级明文（矩阵
-        // 已同步标注）。Insecure=true（默认）保持明文直连不变。
+        // AUD-014: when requesting secure mode (Insecure=false, declaring tls at
+        // registration), the C# TCP transport does not implement TLS -- refuse the
+        // connection explicitly instead of silently downgrading to plaintext (the
+        // conformance matrix has been updated to match). Insecure=true (default)
+        // keeps plaintext direct connect unchanged.
         if (!_config.Insecure)
         {
             throw new NotSupportedException(
@@ -710,8 +717,9 @@ public partial class CroupierClient : IDisposable
             // Register inbound request handler for InvokeRequest from Agent
             transport.SetInboundRequestHandler(HandleInboundRequestAsync);
 
-            // 审查发现 #2：manifest 上传 fire-and-forget——控制面慢/不可达
-            // 不得拖慢注册主路径（方法内部已 fail-open）。
+            // Review finding #2: manifest upload is fire-and-forget -- a slow/unreachable
+            // control plane must not slow down the registration main path (the method
+            // itself is fail-open internally).
             _ = RegisterCapabilitiesAsync(cancellationToken);
         }
         catch
@@ -733,8 +741,9 @@ public partial class CroupierClient : IDisposable
             ProtocolVersion = "v1"
         };
 
-        // 握手鉴权（CR-FIX-11）：authToken 是平台保留键，agent 校验后丢弃，
-        // 绝不入会话元数据。未配置 token 时不携带该键。
+        // Handshake authentication (CR-FIX-11): authToken is a platform-reserved key;
+        // the agent validates and drops it, and it never enters session metadata.
+        // When no token is configured, the key is omitted.
         var authToken = _config.AuthToken?.Trim();
         if (!string.IsNullOrEmpty(authToken))
         {
@@ -777,8 +786,9 @@ public partial class CroupierClient : IDisposable
             return;
         }
 
-        // AUD-014：控制面 transport 与主连接同一安全策略——secure 模式未
-        // 实现 TLS，显式拒绝（重连路径不经 ConnectAsync，须在此复检）。
+        // AUD-014: the control-plane transport follows the same security policy as the
+        // main connection -- TLS is not implemented in secure mode, so refuse explicitly
+        // (the reconnect path does not go through ConnectAsync and must be re-checked here).
         if (!_config.Insecure)
         {
             throw new NotSupportedException(
@@ -794,8 +804,9 @@ public partial class CroupierClient : IDisposable
 
         try
         {
-            // 审查发现 #2：连接也在 fail-open 范围内（原实现在 try 外，
-            // 死控制面会中止整个 provider connect）
+            // Review finding #2: the connect is also within the fail-open scope (the
+            // original implementation did it outside try, so a dead control plane
+            // aborted the whole provider connect)
             transport.Connect();
             await transport.CallAsync(
                 Protocol.MsgRegisterCapabilitiesReq,
@@ -1001,7 +1012,7 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 释放资源
+    /// Release resources
     /// </summary>
     public void Dispose()
     {
@@ -1018,7 +1029,7 @@ public partial class CroupierClient : IDisposable
     }
 
     /// <summary>
-    /// 函数调用任务
+    /// Function call task
     /// </summary>
     private class FunctionCallTask
     {

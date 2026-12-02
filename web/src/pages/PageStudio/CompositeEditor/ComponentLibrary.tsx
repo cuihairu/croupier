@@ -10,7 +10,7 @@ import type { LocalizedText } from '@/types/dashboard';
 
 const { Text, Title } = Typography;
 
-/** 组件模板 DTO（后端 /api/v1/component-templates）。 */
+/** Component template DTO (backend /api/v1/component-templates). */
 export interface ComponentTemplateDTO {
   key: string;
   name: LocalizedText;
@@ -18,20 +18,21 @@ export interface ComponentTemplateDTO {
   category?: string;
   icon?: string;
   requiredFunctions?: string[];
-  /** 参数定义（U6）：实例化时按值替换对应节点白名单 prop。 */
+  /** Parameter definitions (U6): at instantiation, replace the whitelisted prop of the matching node by value. */
   params?: ComponentTemplateParam[];
   tree: PageNode[];
   builtin: boolean;
-  /** 模板内容指纹（U11 更新提醒）：页面快照与之比对得出「有新版本」。
-   * 旧后端/未迁移行可能缺失。 */
+  /** Template content digest (U11 update reminder): comparing the page
+   * snapshot against it yields "new version available". Old backends or
+   * non-migrated rows may lack it. */
   digest?: string;
-  /** 最近一次内容更新时间（U11）。 */
+  /** Last content update time (U11). */
   updatedAt?: string;
-  /** 契约已变化，builtin 模板需「从契约重新生成」刷新。 */
+  /** The contract has changed; the builtin template needs a "regenerate from contract" refresh. */
   stale?: boolean;
 }
 
-/** 模板参数定义（与后端 TemplateParam 对齐）。 */
+/** Template parameter definition (aligned with the backend TemplateParam). */
 export interface ComponentTemplateParam {
   key: string;
   label?: LocalizedText;
@@ -40,7 +41,7 @@ export interface ComponentTemplateParam {
   default?: unknown;
 }
 
-/** 拉取组件模板列表。 */
+/** Fetch the component template list. */
 async function fetchTemplates(): Promise<ComponentTemplateDTO[]> {
   const resp = (await request('/api/v1/component-templates', {
     skipErrorHandler: true,
@@ -49,28 +50,32 @@ async function fetchTemplates(): Promise<ComponentTemplateDTO[]> {
   return items;
 }
 
-/** U7：实例化后仍指向模板外的悬空引用（重映射保留旧 id 的分支）。 */
+/** U7: dangling references that still point outside the template after instantiation (the branch where remapping keeps the old id). */
 export interface DanglingTemplateRef {
-  /** 携带悬空引用的新节点 id */
+  /** New node id carrying the dangling reference */
   nodeId: string;
-  /** 节点标题（提示定位；兜底组件类型名） */
+  /** Node title (for locating in hints; falls back to the component type name) */
   nodeTitle: string;
-  /** 引用所在 prop（onClick / refreshOnNode / inputAssignments / rowActions） */
+  /** Prop the reference lives in (onClick / refreshOnNode / inputAssignments / rowActions) */
   prop: string;
-  /** 引用种类：动作目标 / 联动依赖 / 参数映射来源 / 行操作弹窗目标 */
+  /** Reference kind: action target / linkage dependency / parameter mapping source / row-action dialog target */
   kind: 'action' | 'refresh' | 'assignment' | 'rowAction';
-  /** 悬空的原始引用值（模板外节点 id，实例化后保留） */
+  /** Raw dangling reference value (a node id outside the template, kept after instantiation) */
   ref: string;
-  /** 落点描述（主动作 / 链第 N 步 / 第 N 个映射 / 第 N 个行操作） */
+  /** Location description (main action / chain step N / mapping N / row action N) */
   detail?: string;
 }
 
 /**
- * 实例化组件模板：复制子树 + 重分配 id + 重映射内部引用 + 应用参数值（U6）。
- * 引用形态：onClick/onSuccess/onRowClick 的 target=节点 id；rowActions.targetSection=节点 id。
- * 两遍克隆：先预分配全部新 id（引用重映射与前出现顺序无关），再复制重映射；
- * 嵌套对象拷贝后重映射（不污染模板缓存）。参数按 nodeId→新 id 替换白名单
- * prop（title/span/autoRun），未提供的参数回退 default。
+ * Instantiate a component template: copy the subtree + reallocate ids +
+ * remap internal references + apply parameter values (U6).
+ * Reference shapes: target=node id in onClick/onSuccess/onRowClick;
+ * rowActions.targetSection=node id.
+ * Two-pass clone: first pre-assign all new ids (so reference remapping is
+ * independent of the order references appear in), then copy and remap;
+ * nested objects are copied before remapping (the template cache stays
+ * unpolluted). Params replace whitelisted props (title/span/autoRun) keyed
+ * by nodeId -> new id; params not provided fall back to default.
  */
 export function instantiateTemplate(
   tpl: ComponentTemplateDTO,
@@ -80,10 +85,13 @@ export function instantiateTemplate(
 }
 
 /**
- * 实例化（含悬空引用检出，U7）：模板内部引用经 idMap 重映射；指向模板外
- * 节点的引用（保存模板时画布上的其他区块）无法重映射，保留旧 id 并登记
- * 进 dangling 清单——编辑器据此提示「联动已断开」并提供快捷重连，
- * 不再静默丢失（此前仅保存时编译警告兜底）。
+ * Instantiate (with dangling-reference detection, U7): references inside
+ * the template are remapped through idMap; references pointing at nodes
+ * outside the template (other blocks on the canvas when the template was
+ * saved) cannot be remapped, so the old id is kept and recorded in the
+ * dangling list — the editor uses it to surface "linkage disconnected"
+ * and offer a quick reconnect, instead of silently losing it (previously
+ * only a compile-time warning at save time caught this).
  */
 export function instantiateTemplateDetailed(
   tpl: ComponentTemplateDTO,
@@ -98,7 +106,7 @@ export function instantiateTemplateDetailed(
   };
   preassign(tpl.tree ?? []);
 
-  // 参数值按新节点 id 应用（nodeId→paramValues/prop 覆盖，缺省回退 default）
+  // Parameter values apply by new node id (nodeId -> paramValues/prop override; missing falls back to default)
   const applyParams = (node: PageNode, props: Record<string, unknown>) => {
     for (const param of tpl.params ?? []) {
       if (param.nodeId !== node.id) continue;
@@ -130,7 +138,7 @@ export function instantiateTemplateDetailed(
 
   const clone = (node: PageNode): PageNode => {
     const props = { ...node.props } as Record<string, unknown>;
-    // 区块 key 不随模板复制（实例各自分配，避免多实例冲突；U5）
+    // Section keys are not copied with the template (each instance allocates its own, avoiding multi-instance clashes; U5)
     delete props.sectionKey;
     applyParams(node, props);
     for (const key of Object.keys(props)) {
@@ -157,7 +165,7 @@ export function instantiateTemplateDetailed(
         }
         props[key] = copied;
       }
-      // refreshOnNode：模板内部节点 id 引用 → 重映射为新树节点 id
+      // refreshOnNode: node-id references inside the template -> remap to new-tree node ids
       if (key === 'refreshOnNode' && Array.isArray(props[key])) {
         props[key] = (props[key] as string[]).map((nid) => {
           const mapped = idMap.get(nid);
@@ -166,7 +174,7 @@ export function instantiateTemplateDetailed(
           return nid;
         });
       }
-      // inputAssignments：sourceNodeId 同理重映射
+      // inputAssignments: sourceNodeId is remapped the same way
       if (key === 'inputAssignments' && Array.isArray(props[key])) {
         props[key] = (props[key] as Array<{ sourceNodeId?: string } & Record<string, unknown>>).map(
           (m, i) => {
@@ -206,19 +214,21 @@ export function instantiateTemplateDetailed(
   return { nodes: (tpl.tree ?? []).map(clone), dangling };
 }
 
-/** 一条重连修复（U7）：把携带悬空引用节点里的旧引用值替换为目标节点 id。 */
+/** One reconnect fix (U7): replace the old reference value inside the node carrying the dangling reference with the target node id. */
 export interface TemplateRefFix {
   nodeId: string;
   kind: DanglingTemplateRef['kind'];
   prop: string;
-  /** 旧引用值（按值匹配替换；未命中的引用不动） */
+  /** Old reference value (matched and replaced by value; unmatched references are left alone) */
   ref: string;
-  /** 重连目标节点 id */
+  /** Reconnect target node id */
   target: string;
 }
 
-/** 把悬空引用重接到画布节点：按 nodeId 定位节点、按 prop/kind 找引用位、
- * 按旧值（ref）匹配替换。纯函数（不修改入参）；无命中返回原数组。 */
+/** Re-attach dangling references to canvas nodes: locate the node by
+ * nodeId, find the reference slot by prop/kind, match and replace by old
+ * value (ref). Pure function (does not mutate its input); returns the
+ * original array when nothing matches. */
 export function reconnectTemplateRefs(nodes: PageNode[], fixes: TemplateRefFix[]): PageNode[] {
   if (fixes.length === 0) return nodes;
   const applyFix = (value: unknown, fix: TemplateRefFix): unknown => {
@@ -265,20 +275,20 @@ export function reconnectTemplateRefs(nodes: PageNode[], fixes: TemplateRefFix[]
   return walk(nodes);
 }
 
-/** 组件库面板：浏览/搜索/点击拖入组件模板。 */
+/** Component library panel: browse/search/click-or-drag component templates in. */
 export default function ComponentLibrary({
   availableFnIds,
   onInsert,
   onCreateFromCanvas,
 }: {
-  /** 当前 scope 可用的函数 id 集合（检查组件依赖）。 */
+  /** Set of function ids available in the current scope (for checking component dependencies). */
   availableFnIds: Set<string>;
   onInsert: (
     nodes: PageNode[],
     template: ComponentTemplateDTO,
     dangling?: DanglingTemplateRef[],
   ) => void;
-  /** 「从画布选中创建」入口（发现性 V1）：编辑器接线保存流程。 */
+  /** "Create from canvas selection" entry (discoverability V1): the editor wires up the save flow. */
   onCreateFromCanvas?: () => void;
 }) {
   const intl = useIntl();
@@ -298,7 +308,7 @@ export default function ComponentLibrary({
     const q = search.trim().toLowerCase();
     if (!q) return templates;
     return templates.filter((t) => {
-      // 搜索匹配与展示同源：走 localizedText 统一回退
+      // Search matching shares the same source as display: go through localizedText's unified fallback
       const name = localizedText(t.name, 'zh-CN', t.key);
       return (
         name.toLowerCase().includes(q) ||
@@ -310,7 +320,7 @@ export default function ComponentLibrary({
 
   const grouped = useMemo(() => {
     const byCat = new Map<string, ComponentTemplateDTO[]>();
-    // 分类缺失时的展示兜底：内置/自定义（与 templates.tag.builtin 同语义的分组名）
+    // Display fallback when the category is missing: builtin/custom (group names with the same semantics as templates.tag.builtin)
     const builtinCat = intl.formatMessage({
       id: 'pages.pageStudio.editor.library.category.builtin',
       defaultMessage: '内置',
@@ -498,8 +508,9 @@ function TemplateDraggable({
   ) => void;
   children: React.ReactNode;
 }) {
-  // id 必须稳定（同 PanelDraggable 注释）：isDragging 重渲染时 id 变化
-  // 会导致 onDragEnd 拿不到 data，拖入静默失败。
+  // The id must be stable (see the PanelDraggable comment): if the id
+  // changes during an isDragging re-render, onDragEnd cannot get the data
+  // and the drag-in silently fails.
   const idRef = useRef(`panel:tpl:${tpl.key}`);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: idRef.current,
@@ -513,7 +524,7 @@ function TemplateDraggable({
       {...listeners}
       onClick={() => {
         if (!ok) return;
-        // 带参数模板（U6）：抛给父级弹参数表单（onInsert([], tpl)），确认后实例化
+        // Parameterized template (U6): throw it up to the parent to open the parameter form (onInsert([], tpl)); instantiate after confirmation
         if (tpl.params?.length) {
           onInsert([], tpl);
           return;

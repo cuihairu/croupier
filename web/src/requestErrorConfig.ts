@@ -62,7 +62,7 @@ function notiError(title: string, details: Array<{ field: string; message: strin
     items,
   );
   defer(() => {
-    // duration 0 = 不自动关闭，用户需逐条阅读结构化明细
+    // duration 0 = do not auto-close; the user needs to read the structured details one by one
     api.error({ message: title, description: list, duration: 0 });
   });
   return true;
@@ -80,7 +80,7 @@ function resolveRestMessage(payload: RestErrorPayload | undefined, status?: numb
     .trim()
     .toLowerCase();
   const rawMessage = String(payload?.message || '').trim();
-  // key 为后端稳定错误码（枚举契约），value 为展示文案
+  // key is the backend stable error code (enum contract), value is the display copy
   const codeMessages: Record<string, string> = {
     unauthorized: intl.formatMessage({
       id: 'app.request.error.unauthorized',
@@ -103,8 +103,8 @@ function resolveRestMessage(payload: RestErrorPayload | undefined, status?: numb
       id: 'app.request.error.notFound',
       defaultMessage: '资源不存在',
     }),
-    // 后端稳定码为 service_unavailable（HTTP 503），无 agent 可达/转发
-    // 耗尽都归此类——保持键与后端码一致，否则 503 永远落到 default 文案
+    // backend stable code is service_unavailable (HTTP 503); no reachable agent / forwarding
+    // exhaustion all fall here - keep the key aligned with the backend code, otherwise 503 always lands on the default copy
     service_unavailable: intl.formatMessage({
       id: 'app.request.error.unavailable',
       defaultMessage: '服务不可用',
@@ -165,9 +165,9 @@ function resolveRestMessage(payload: RestErrorPayload | undefined, status?: numb
   return getIntl().formatMessage({ id: 'app.request.error.default', defaultMessage: '请求失败' });
 }
 
-/** 会话/scope 级错误：清无效 scope 让 GameSelector 重新选择、清失效 token
- * 跳登录。这类错误即使请求带 skipErrorHandler 也必须走全局处理——其余错误
- * 才保留给调用方局部反馈（执行器在页内呈现，不走全局 toast/跳转）。 */
+/** Session/scope level errors: clear the invalid scope so GameSelector re-selects, clear the stale token
+ * and jump to login. Such errors must go through global handling even when the request carries skipErrorHandler -
+ * only remaining errors are left for caller-side local feedback (the executor renders in-page, no global toast/redirect). */
 function handleSessionOrScopeError(error: unknown): boolean {
   const reqError = error as RequestError;
   const rawUrl: string | undefined = reqError?.response?.config?.url || reqError?.request?.url;
@@ -178,9 +178,9 @@ function handleSessionOrScopeError(error: unknown): boolean {
     .trim()
     .toLowerCase();
 
-  // 认证入口接口（登录/注册/邮箱验证）自带 skipErrorHandler，由对应页面自管
-  // 错误展示（如 401+mfa_required 展示动态验证码），不得被全局清 token 跳转
-  // 劫持——跳过会话/scope 处理，完整交给调用方 catch。
+  // Auth entry endpoints (login / register / email verification) carry skipErrorHandler themselves, and each page
+  // manages its own error display (e.g. 401+mfa_required shows the one-time code); they must not be hijacked by the
+  // global clear-token redirect - skip session/scope handling and hand everything to the caller's catch.
   if (
     url &&
     (url.includes(`${API_V1_PREFIX}/auth/login`) ||
@@ -191,7 +191,7 @@ function handleSessionOrScopeError(error: unknown): boolean {
     return false;
   }
 
-  // Scope 相关的 403：清除无效 scope，让 GameSelector 重新选择
+  // Scope-related 403: clear the invalid scope so GameSelector re-selects
   if (
     status === 403 &&
     (errorCode === 'scope_not_authorized' ||
@@ -208,7 +208,7 @@ function handleSessionOrScopeError(error: unknown): boolean {
     return true;
   }
 
-  // token 失效：跳转登录
+  // token expired: redirect to login
   if (status === 401 && url) {
     try {
       localStorage.removeItem('token');
@@ -218,7 +218,7 @@ function handleSessionOrScopeError(error: unknown): boolean {
       url.includes(`${API_V1_PREFIX}/users/current`) ||
       url.includes(`${API_V1_PREFIX}/messages`)
     ) {
-      // 预期内 401（boot/login 的 profile + messages）静默跳转
+      // expected 401 (boot/login profile + messages): redirect silently
       history.push('/user/login');
     } else {
       msgWarn(resolveRestMessage(payload, status));
@@ -239,9 +239,9 @@ function handleSessionOrScopeError(error: unknown): boolean {
 }
 
 /**
- * @name 错误处理
- * pro 自带的错误处理， 可以在这里做自己的改动
- * @doc https://umijs.org/docs/max/request#配置
+ * @name Error handling
+ * pro's built-in error handling; make your own changes here
+ * @doc https://umijs.org/docs/max/request#%E9%85%8D%E7%BD%AE
  */
 interface ErrorHandlerOptions {
   skipErrorHandler?: boolean;
@@ -265,13 +265,13 @@ interface RequestError extends Error {
 }
 
 export const errorConfig: RequestConfig = {
-  // 错误处理： umi@3 的错误处理方案。
+  // Error handling: umi@3's error handling scheme.
   errorConfig: {
-    // 错误接收及处理
+    // Error reception and handling
     errorHandler: (error: Error, opts: ErrorHandlerOptions) => {
       if (opts?.skipErrorHandler) {
-        // 会话/scope 级错误仍须走全局处理（清 scope 重选、清 token 跳登录），
-        // 其余错误保留给调用方局部反馈；处理后再上抛原错误供页内 catch 呈现。
+        // Session/scope level errors must still go through global handling (clear scope for re-selection, clear token to login),
+        // remaining errors are left for caller-side local feedback; after handling, re-throw the original error for in-page catch to render.
         handleSessionOrScopeError(error);
         throw error;
       }
@@ -286,13 +286,13 @@ export const errorConfig: RequestConfig = {
       const message = resolveRestMessage(payload, status);
 
       if (status === 403) {
-        // Scope 相关的 403 不应跳转到 /403 页面，而是清除无效 scope 让 GameSelector 重新选择
+        // Scope-related 403 should not jump to the /403 page; clear the invalid scope so GameSelector re-selects
         if (
           errorCode === 'scope_not_authorized' ||
           errorCode === 'invalid_game_scope' ||
           errorCode === 'scope_required'
         ) {
-          // 同时清除内存和持久化的 scope
+          // Clear both in-memory and persisted scope
           setScope({ gameId: undefined, env: undefined }, { persist: true, emit: true });
           msgWarn(
             getIntl().formatMessage({
@@ -313,14 +313,14 @@ export const errorConfig: RequestConfig = {
           url.includes(`${API_V1_PREFIX}/users/current`) ||
           url.includes(`${API_V1_PREFIX}/messages`)
         ) {
-          // 清除无效 token，静默跳转（不显示警告消息）
+          // clear the invalid token and redirect silently (no warning message)
           try {
             localStorage.removeItem('token');
           } catch {}
           history.push('/user/login');
           return;
         }
-        // token 失效：跳转登录
+        // token expired: redirect to login
         try {
           localStorage.removeItem('token');
         } catch {}
@@ -341,13 +341,13 @@ export const errorConfig: RequestConfig = {
         } else if (errorCode === 'forbidden') {
           if (history.location?.pathname !== '/403') history.push('/403');
         }
-        // 结构化校验明细（details）用常驻 notification 展示，方便用户逐条定位
+        // structured validation details are shown in a persistent notification so users can locate each item
         const details = extractErrorDetails(reqError);
         if (details.length > 0 && notiError(message, details)) return;
         msgError(message);
         return;
       }
-      // 兼容极少数遗留 success/errorCode/errorMessage 格式，后续可移除
+      // tolerate the very few legacy success/errorCode/errorMessage formats; can be removed later
       const legacyInfo = reqError?.info;
       if (error.name === 'BizError' && legacyInfo) {
         const legacyMessage = String(
@@ -365,13 +365,13 @@ export const errorConfig: RequestConfig = {
         return;
       }
       if (reqError?.response) {
-        // Axios 的错误
-        // 请求成功发出且服务器也响应了状态码，但状态代码超出了 2xx 的范围
+        // Axios error
+        // the request was sent and the server responded with a status code, but the code is outside the 2xx range
         msgError(resolveRestMessage(undefined, reqError.response.status));
       } else if (reqError?.request) {
-        // 请求已经成功发起，但没有收到响应
-        // `error.request` 在浏览器中是 XMLHttpRequest 的实例，
-        // 而在node.js中是 http.ClientRequest 的实例
+        // the request was sent, but no response was received
+        // `error.request` is an XMLHttpRequest instance in the browser,
+        // and an http.ClientRequest instance in node.js
         msgError(
           getIntl().formatMessage({
             id: 'app.request.error.noResponse',
@@ -379,7 +379,7 @@ export const errorConfig: RequestConfig = {
           }),
         );
       } else {
-        // 发送请求时出了点问题
+        // something went wrong while sending the request
         msgError(
           getIntl().formatMessage({
             id: 'app.request.error.exception',
@@ -390,7 +390,7 @@ export const errorConfig: RequestConfig = {
     },
   },
 
-  // 请求拦截器
+  // request interceptors
   requestInterceptors: [
     async (config: RequestOptions) => {
       const nextUrl = typeof config.url === 'string' ? normalizeApiUrl(config.url) : config.url;

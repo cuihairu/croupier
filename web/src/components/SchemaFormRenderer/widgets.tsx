@@ -1,17 +1,17 @@
 /**
- * F3：Select 系自定义 RJSF widgets（TreeSelect/Cascader/Rate）。
+ * F3: custom RJSF widgets for the Select family (TreeSelect/Cascader/Rate).
  *
- * 数据约定：树/级联选项经 FormFieldSpec.widgetProps（x-widget-props）透传——
- * TreeSelect 读 options.treeData，Cascader 读 options.cascaderOptions，
- * 避免 antd `options` 与 rjsf options prop 撞名。值语义：
- * TreeSelect 单选 string / 多选 string[]（multiple 或 schema.type=array）；
- * Cascader 值取最后一级 string；Rate 为 number。
+ * Data convention: tree/cascader options are passed through FormFieldSpec.widgetProps (x-widget-props) —
+ * TreeSelect reads options.treeData and Cascader reads options.cascaderOptions,
+ * avoiding a name collision between antd `options` and the rjsf options prop. Value semantics:
+ * TreeSelect is string for single select / string[] for multiple (multiple or schema.type=array);
+ * Cascader takes the last-level string as its value; Rate is a number.
  *
- * SUI-022：date / date-time / time widget 覆盖（DateWidget/DateTimeWidget/
- * TimeWidget）——antd 主题内置 DateWidget 把 date-time 序列化成 UTC `Z`
- * 串（丢弃本地显式偏移）、清空透传 null（滞留 formData 且撞 AJV
- * type:string）；core 的 TimeWidget（antd 主题无 time widget）`${value}:00`
- * 拼接对 Dayjs 产出非法串。覆盖实现见下方三个导出与 @/utils/datetime。
+ * SUI-022: date / date-time / time widget overrides (DateWidget/DateTimeWidget/
+ * TimeWidget) — the antd theme's built-in DateWidget serializes date-time into a UTC `Z`
+ * string (dropping the explicit local offset) and passes null through on clear (which lingers in formData and
+ * collides with AJV type:string); core's TimeWidget (the antd theme has no time widget) concatenates `${value}:00`,
+ * which produces an invalid string for Dayjs. The override implementations are the three exports below plus @/utils/datetime.
  */
 
 import { useState } from 'react';
@@ -51,7 +51,7 @@ function toValueArray(value: unknown): string[] {
 
 function isMultiple(props: GenericObjectType, schema: RJSFSchema): boolean {
   if (typeof props.multiple === 'boolean') return props.multiple;
-  // SUI-009：type 数组（可空/联合）以主类型判定，`["array","null"]` 仍是多值。
+  // SUI-009: for type arrays (nullable/union), decide by the primary type; `["array","null"]` is still multi-value.
   return primarySchemaType(schema) === 'array';
 }
 
@@ -91,7 +91,7 @@ function antdCascaderOptions(
   });
 }
 
-/** TreeSelect：树形下拉；单选 string / 多选 string[]。支持远程选项源（F9）。 */
+/** TreeSelect: tree-shaped dropdown; single select is string / multiple is string[]. Supports remote option sources (F9). */
 export function TreeSelectWidget(widgetProps: WidgetProps) {
   const remote = ((widgetProps.options ?? {}) as GenericObjectType).remoteOptions as
     RemoteOptionsSpec | undefined;
@@ -153,7 +153,7 @@ function RemoteTreeSelectBody({
   const { options: remoteOptions, loading } = useRemoteOptions(remote, search);
   const props = (options ?? {}) as GenericObjectType;
   const multiple = isMultiple(props, schema);
-  // 远程选项降级为平铺树（label/value 无层级语义）
+  // Remote options degrade to a flat tree (label/value has no hierarchy semantics)
   const treeData = remoteOptions.map((option) => ({ title: option.label, value: option.value }));
   return (
     <AntdTreeSelect
@@ -180,7 +180,7 @@ function RemoteTreeSelectBody({
   );
 }
 
-/** Cascader：级联选择；值取最后一级 string。 */
+/** Cascader: cascading selection; the value is the last-level string. */
 export function CascaderWidget({
   disabled,
   id,
@@ -211,7 +211,7 @@ export function CascaderWidget({
   );
 }
 
-/** Rate：星级评分，number 值。 */
+/** Rate: star rating with a number value. */
 export function RateWidget({
   disabled,
   id,
@@ -241,22 +241,22 @@ export function RateWidget({
 }
 
 // ---------------------------------------------------------------------------
-// SUI-022：date / date-time / time widget 覆盖
+// SUI-022: date / date-time / time widget overrides
 //
-// registry key 与 rjsf getWidget 的 widgetMap 一致（DateWidget /
-// DateTimeWidget / TimeWidget），一次注册同时覆盖两条路径：schema.format
-// 缺省路径（format: date / date-time / time → 同名 registry key）与
-// x-widget 路径（widgetToRjsf：DatePicker→'date'、TimePicker→'time'）。
+// The registry keys match rjsf getWidget's widgetMap (DateWidget /
+// DateTimeWidget / TimeWidget); a single registration covers both paths at once: the
+// schema.format default path (format: date / date-time / time → the same-named registry key) and
+// the x-widget path (widgetToRjsf: DatePicker→'date', TimePicker→'time').
 //
-// 数据约定：date 提交 `YYYY-MM-DD`（本地日历日，无时间无偏移）；
-// date-time 提交带显式本地偏移的 RFC3339（`YYYY-MM-DDTHH:mm:ssZ` token，
-// 如 `2026-01-31T08:00:00+08:00`——不再像内置实现那样平移到 UTC `Z`）；
-// time 提交 `HH:mm:ss`（不再像 core TimeWidget 那样拼 `:00`）。
-// 清空一律产出 undefined（rjsf v6 只认 undefined 移除键，null 会滞留）。
-// 显示种子经 @/utils/datetime 的归一：naive 串按本地墙钟、带偏移串按瞬时。
+// Data convention: date submits `YYYY-MM-DD` (a local calendar day, no time, no offset);
+// date-time submits RFC3339 with an explicit local offset (`YYYY-MM-DDTHH:mm:ssZ` token,
+// e.g. `2026-01-31T08:00:00+08:00` — no longer shifted to UTC `Z` as the built-in implementation does);
+// time submits `HH:mm:ss` (no longer concatenating `:00` like core's TimeWidget).
+// Clearing always produces undefined (rjsf v6 only accepts undefined for key removal; null lingers).
+// Display seeds are normalized via @/utils/datetime: naive strings follow the local wall clock, offset strings follow the instant.
 // ---------------------------------------------------------------------------
 
-/** 日期/时刻 picker 共用本体：showTime 决定序列化契约（SUI-022）。 */
+/** Shared body for the date/datetime pickers: showTime decides the serialization contract (SUI-022). */
 type DayPickerWidgetProps = WidgetProps & { showTime?: boolean };
 
 function DayPickerBody({
@@ -273,7 +273,9 @@ function DayPickerBody({
 }: DayPickerWidgetProps) {
   const { readonlyAsDisabled = true } = registry.formContext ?? {};
   const handleChange = (next: Dayjs | null) =>
-    onChange(next ? (showTime ? serializeDateTimeValue(next) : serializeDateValue(next)) : undefined);
+    onChange(
+      next ? (showTime ? serializeDateTimeValue(next) : serializeDateValue(next)) : undefined,
+    );
   return (
     <DatePicker
       disabled={disabled || (readonlyAsDisabled && readonly)}
@@ -292,18 +294,19 @@ function DayPickerBody({
   );
 }
 
-/** DateWidget 覆盖：format:date / x-widget DatePicker → 本地 `YYYY-MM-DD`；清空 → undefined（键移除）。 */
+/** DateWidget override: format:date / x-widget DatePicker → local `YYYY-MM-DD`; clearing → undefined (key removal). */
 export function DateWidget(props: WidgetProps) {
   return <DayPickerBody {...props} />;
 }
 
-/** DateTimeWidget 覆盖：format:date-time → 带显式本地偏移的 RFC3339；清空 → undefined。 */
+/** DateTimeWidget override: format:date-time → RFC3339 with an explicit local offset; clearing → undefined. */
 export function DateTimeWidget(props: WidgetProps) {
   return <DayPickerBody {...props} showTime />;
 }
 
-/** TimeWidget 覆盖：antd 主题无 time widget（回退 core 的 `${value}:00` 拼接对
- *  Dayjs 产出非法串）——antd TimePicker 实现：`HH:mm:ss`，清空 → undefined。 */
+/** TimeWidget override: the antd theme has no time widget (falling back to core's `${value}:00`
+ *  concatenation, which produces an invalid string for Dayjs) — the antd TimePicker implementation:
+ *  `HH:mm:ss`, clearing → undefined. */
 export function TimeWidget({
   disabled,
   id,
@@ -332,21 +335,21 @@ export function TimeWidget({
   );
 }
 
-/** SchemaFormRenderer 注册的自定义 widget 集。 */
+/** The set of custom widgets registered by SchemaFormRenderer. */
 export const customWidgets = {
   treeSelect: TreeSelectWidget,
   cascader: CascaderWidget,
   rate: RateWidget,
-  // 覆盖主题内置 select：有 remoteOptions 走远程模式，否则委托内置实现
+  // Override the theme's built-in select: use remote mode when remoteOptions exist, otherwise delegate to the built-in implementation
   select: RemoteSelectWidget,
-  // SUI-022：date/date-time/time 覆盖（registry key 与 rjsf widgetMap 一致，
-  // format 缺省路径与 x-widget 路径同一次注册全收）
+  // SUI-022: date/date-time/time overrides (registry keys match the rjsf widgetMap,
+  // a single registration covers both the format default path and the x-widget path)
   DateWidget,
   DateTimeWidget,
   TimeWidget,
 } as const;
 
-/** 远程选项下拉（F9）：有 remoteOptions 时调函数拉选项；否则委托 antd 内置 select。 */
+/** Remote-options dropdown (F9): when remoteOptions exist, call the function to fetch options; otherwise delegate to the antd built-in select. */
 export function RemoteSelectWidget(widgetProps: WidgetProps) {
   const remote = ((widgetProps.options ?? {}) as GenericObjectType).remoteOptions as
     RemoteOptionsSpec | undefined;

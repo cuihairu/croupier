@@ -1,11 +1,11 @@
 /**
- * TaskPageRenderer - 任务页面渲染器
+ * TaskPageRenderer - Task page renderer
  *
- * 渲染异步任务页面，包括：
- * - 表单输入
- * - 任务进度展示
- * - 事件时间线
- * - 结果展示
+ * Renders an async task page, including:
+ * - Form input
+ * - Task progress display
+ * - Event timeline
+ * - Result display
  *
  * @module components/PageRenderer/TaskPageRenderer
  */
@@ -46,29 +46,30 @@ const { Text } = Typography;
 // ---------------------------------------------------------------------------
 
 export interface TaskPageRendererProps {
-  /** 任务页面规格 */
+  /** Task page spec */
   spec: TaskPageSpec;
-  /** 页面绑定 */
+  /** Page bindings */
   bindings: PageFunctionBinding[];
-  /** 执行绑定函数 */
+  /** Execute a bound function */
   onExecute: PageExecuteFn;
-  /** 预览模式只展示页面结构，禁止触发真实函数执行 */
+  /** Preview mode only shows the page structure; real function execution is forbidden */
   preview?: boolean;
-  /** 查询任务状态 */
+  /** Query task status */
   onQueryStatus?: (taskId: string) => Promise<TaskStatusResult>;
-  /** 取消任务 */
+  /** Cancel a task */
   onCancelTask?: (taskId: string) => Promise<void>;
-  /** 查询审批状态 */
+  /** Query approval status */
   onQueryApprovalStatus?: (approvalId: string) => Promise<ApprovalStatusResult>;
-  /** 页面标题 */
+  /** Page title */
   title?: string;
 }
 
 // ---------------------------------------------------------------------------
-// 状态颜色
+// Status colors
 // ---------------------------------------------------------------------------
 
-/** 任务状态 → antd Tag 颜色；供任务页与操作页任务结果面板共享。 */
+/** Task status -> antd Tag color; shared by the task page and the operation
+ * page's task result panel. */
 export function getStatusColor(status: string): string {
   switch (status) {
     case 'completed':
@@ -79,7 +80,8 @@ export function getStatusColor(status: string): string {
       return 'processing';
     case 'cancelled':
       return 'warning';
-    // ARCH-014 D3：结果未确立——非成功非失败的中性态。
+    // ARCH-014 D3: outcome not established — a neutral state, neither success
+    // nor failure.
     case 'unknown':
       return 'warning';
     default:
@@ -87,7 +89,8 @@ export function getStatusColor(status: string): string {
   }
 }
 
-/** 任务状态 → 状态图标；供任务页与操作页任务结果面板共享。 */
+/** Task status -> status icon; shared by the task page and the operation
+ * page's task result panel. */
 export function getStatusIcon(status: string): React.ReactNode {
   switch (status) {
     case 'completed':
@@ -98,7 +101,8 @@ export function getStatusIcon(status: string): React.ReactNode {
       return <SyncOutlined spin />;
     case 'cancelled':
       return <StopOutlined />;
-    // ARCH-014 D3：结果未知用问号图标，区别于运行中的时钟。
+    // ARCH-014 D3: an unknown outcome uses a question-mark icon, distinct
+    // from the running clock.
     case 'unknown':
       return <QuestionCircleOutlined />;
     default:
@@ -288,7 +292,7 @@ function patchValue(
 }
 
 // ---------------------------------------------------------------------------
-// TaskPageRenderer 组件
+// TaskPageRenderer component
 // ---------------------------------------------------------------------------
 
 const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
@@ -303,8 +307,11 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
 }) => {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让
-  // 轮询/提交回调链每渲染重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock, useIntl returns a new reference on every render;
+  // putting it directly into useCallback dependencies would rebuild the
+  // polling/submit callback chain on every render. Forwarding through a ref
+  // keeps callback dependencies stable while still reading the latest
+  // instance at execution time.
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -319,7 +326,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     taskStatusRef.current = taskStatus;
   }, [taskStatus]);
 
-  // 查找主绑定
+  // Find the main binding
   const mainBinding = bindings.find((b) => b.usage === 'task');
   const statusBinding = spec.taskView.statusBindingId
     ? bindings.find((binding) => binding.id === spec.taskView.statusBindingId)
@@ -337,7 +344,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
   const statusStatePath = spec.taskView.statusStatePath || '';
   const canQueryTaskStatus = Boolean(statusBinding || onQueryStatus);
 
-  // 轮询任务状态
+  // Poll task status
   const pollTaskStatus = useCallback(
     async (taskId: string) => {
       if (statusBinding) {
@@ -424,7 +431,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
         taskStatusRef.current = next;
         setTaskStatus(next);
 
-        // 如果任务完成或失败，停止轮询
+        // Stop polling once the task completes, fails, or is cancelled
         if (
           status.status === 'completed' ||
           status.status === 'failed' ||
@@ -452,7 +459,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     ],
   );
 
-  // 开始轮询
+  // Start polling
   const startPolling = useCallback(
     (taskId: string) => {
       if (!canQueryTaskStatus) {
@@ -469,20 +476,22 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
       // concurrent polls when API responses are slow (>2s)
       const schedulePoll = () => {
         pollingRef.current = setTimeout(async () => {
-          // 终态/停止逻辑会把 pollingRef.current 置 null，命中即不再续期
+          // Terminal/stop logic sets pollingRef.current to null; when that
+          // hits, no further cycle is scheduled
           if (pollingRef.current === null) return;
           await pollTaskStatus(taskId);
           if (pollingRef.current !== null) schedulePoll();
         }, 2000) as unknown as ReturnType<typeof setInterval>;
       };
-      // 先挂上首个周期，再立即查询一次；终态时 pollTaskStatus 会清掉待触发的定时器
+      // Schedule the first cycle, then query once immediately; on a terminal
+      // state pollTaskStatus clears the pending timer
       schedulePoll();
       void pollTaskStatus(taskId);
     },
     [message, canQueryTaskStatus, pollTaskStatus],
   );
 
-  // 停止轮询
+  // Stop polling
   const stopPolling = useCallback(() => {
     setPolling(false);
     if (pollingRef.current) {
@@ -491,14 +500,14 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     }
   }, []);
 
-  // 组件卸载时停止轮询
+  // Stop polling on component unmount
   useEffect(() => {
     return () => {
       stopPolling();
     };
   }, [stopPolling]);
 
-  // 处理表单提交
+  // Handle form submission
   const handleSubmit = useCallback(
     async (values: FormValues) => {
       if (!mainBinding) {
@@ -587,8 +596,11 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
           }),
         );
         const reason = describeExecFailure(error).reason;
-        // 模板统一为「{detail}{reason}」：reason 作为已带分隔前缀的后缀传入，
-        // defaultMessage 与 locale 模板渲染一致（避免 locale 无括号无分隔的拼接串）。
+        // The template is uniformly `{detail}{reason}`: reason is passed in
+        // as a suffix that already carries the separator prefix, so the
+        // defaultMessage renders consistently with the locale template
+        // (avoiding a locale concatenation without parentheses or
+        // separators).
         const reasonSuffix = reason ? ` ${reason}` : '';
         message.error(
           intlRef.current.formatMessage(
@@ -606,7 +618,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     [message, mainBinding, onExecute, preview, startPolling, taskIdStateKey],
   );
 
-  // 取消任务
+  // Cancel the task
   const handleCancel = useCallback(async () => {
     if (!taskStatus?.taskId) {
       return;
@@ -720,7 +732,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     }
   }, [message, approvalId, onQueryApprovalStatus, startPolling]);
 
-  // 渲染任务进度
+  // Render task progress
   const renderTaskProgress = () => {
     if (!taskStatus) {
       return null;
@@ -735,7 +747,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
         style={{ marginTop: 16 }}
       >
         <Space orientation="vertical" style={{ width: '100%' }}>
-          {/* 状态标签 */}
+          {/* Status tag */}
           <Space>
             <Text strong>
               <FormattedMessage
@@ -748,7 +760,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
             </Tag>
           </Space>
 
-          {/* 进度条 */}
+          {/* Progress bar */}
           {spec.taskView.showProgress && taskStatus.progress !== undefined && (
             <Progress
               percent={taskStatus.progress}
@@ -762,7 +774,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
             />
           )}
 
-          {/* 消息 */}
+          {/* Message */}
           {taskStatus.message && <Alert title={taskStatus.message} type="info" />}
 
           {approvalId ? (
@@ -793,10 +805,10 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
             />
           ) : null}
 
-          {/* 错误信息 */}
+          {/* Error info */}
           {taskStatus.error && <Alert title={taskStatus.error} type="error" />}
 
-          {/* 操作按钮 */}
+          {/* Action buttons */}
           <Space>
             {spec.taskView.cancelable &&
               taskStatus.status === 'running' &&
@@ -854,7 +866,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     );
   };
 
-  // 渲染事件时间线
+  // Render the event timeline
   const renderTimeline = () => {
     if (!taskStatus?.events || taskStatus.events.length === 0) {
       return null;
@@ -887,7 +899,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
     );
   };
 
-  // 渲染结果
+  // Render the result
   const renderResult = () => {
     if (!taskStatus?.result) {
       return null;
@@ -915,7 +927,7 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
 
   return (
     <div>
-      {/* 表单 */}
+      {/* Form */}
       <Card
         title={
           title ||
@@ -932,9 +944,12 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
         />
       </Card>
 
-      {/* D1：多阶段状态反馈阶段条。任务页的失败/取消发生在执行阶段（提交已
-       * 成功），故走 executeError 终态而非提交 error；completed 落成执行完成
-       * （resultKind sync），running/pending 保持执行中；与任务状态卡同源。 */}
+      {/* D1: multi-stage status feedback stage bar. The task page's
+       * failure/cancel happens in the execute stage (submit already
+       * succeeded), so it uses the executeError terminal state rather than a
+       * submit error; completed lands as execution-complete (resultKind
+       * sync); running/pending stays in-flight; same source as the task
+       * status card. */}
       <OperationStageBar
         input={{
           loading,
@@ -947,13 +962,13 @@ const TaskPageRenderer: React.FC<TaskPageRendererProps> = ({
         }}
       />
 
-      {/* 任务进度 */}
+      {/* Task progress */}
       {renderTaskProgress()}
 
-      {/* 事件时间线 */}
+      {/* Event timeline */}
       {spec.taskView.showTimeline && spec.taskView.showEvents && renderTimeline()}
 
-      {/* 任务结果 */}
+      {/* Task result */}
       {taskStatus?.status === 'completed' && renderResult()}
     </div>
   );

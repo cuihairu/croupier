@@ -6,22 +6,26 @@ import type { SpecSectionLike } from './types';
 import { SECTION_KEY_RE } from './types';
 import { normalizePaginationProp, normalizeSelectionProp } from './normalize';
 
-// 纯函数模块无法 useIntl：经 getIntl 求值诊断文案（先例 services/api/bugs.ts）；
-// 回读节点的 title/label 兜底（'常量表单'/'操作'）是编辑树数据，不属于 UI 文案
+// Pure function modules cannot use useIntl: diagnostic text is evaluated via
+// getIntl (precedent services/api/bugs.ts);
+// load-back node title/label fallbacks (the static-form default title and the
+// generic action label literals in code) are edit-tree data,
+// not UI text
 const intl = getIntl();
 // ---------------------------------------------------------------------------
-// 回读编辑：CompositeSection → PageNode 树（编译的逆变换）
+// Load-back editing: CompositeSection -> PageNode tree (the inverse of compilation)
 // ---------------------------------------------------------------------------
 
 /**
- * 反编译：sections → 编辑树。
- * - dialog sections → 各自一个 modal（含 fnForm 子节点）
- * - tab sections（V2）→ 按 group 聚合 tabs 容器（sectionKey 回写组名保
- *   round-trip）、按 tab 标签聚合页 container、区块节点入页 children
- * - inline sections → fnTable/fnFields/fnForm
- * - rowActions/toolbarActions.targetSection（dialog key）→ 映射回 modal 节点 id
- * - onSuccessRefresh（inline key）→ 映射回对应节点 id
- * 返回 [树, 警告]（不可映射的引用降级为警告并丢弃）。
+ * Decompile: sections -> edit tree.
+ * - dialog sections -> each one modal (with an fnForm child node)
+ * - tab sections (V2) -> aggregated into a tabs container by group (sectionKey
+ *   rewritten to the group name for round-trip), page containers aggregated by
+ *   tab label, and section nodes placed into the page children
+ * - inline sections -> fnTable/fnFields/fnForm
+ * - rowActions/toolbarActions.targetSection (dialog key) -> mapped back to modal node ids
+ * - onSuccessRefresh (inline key) -> mapped back to the corresponding node id
+ * Returns [tree, warnings] (unmappable references degrade to warnings and are dropped).
  */
 export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], string[]] {
   const warnings: string[] = [];
@@ -32,18 +36,20 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
   const tabLabelOf = (sec: SpecSectionLike, fallback: string): string =>
     localizedText(sec.tab as Record<string, string> | string | undefined, 'zh-CN', fallback);
 
-  // 第一遍：创建节点并登记映射
+  // First pass: create nodes and register mappings
   const nodes: PageNode[] = [];
   const groupToModal = new Map<string, PageNode>();
   const dialogGroupToModalId = new Map<string, string>();
-  // V2：tab 聚合（group → tabs 节点；组内按 tab 标签 → 页 container）
+  // V2: tab aggregation (group -> tabs node; within a group, tab label -> page container)
   const groupToTabs = new Map<string, PageNode>();
   const toolbarButtons: { tableId: string; actions: Array<Record<string, unknown>> }[] = [];
-  // 参数映射反查延后（page_state key → 上游节点 id 需完整 keyToNodeId）
+  // Param mapping reverse lookup is deferred (page_state key -> upstream node
+  // id requires the complete keyToNodeId)
   const pendingAssignments: { raw: SpecSectionLike['inputAssignments']; ownerKey: string }[] = [];
 
-  /** tab 区块归位：组无 tabs 则建（sectionKey 回写组名），页无则建
-   * （props.title=页签标签），节点入页 children。 */
+  /** Tab section placement: create the tabs node when the group lacks one
+   * (sectionKey rewritten to the group name), create the page when absent
+   * (props.title = tab label), and put the node into the page children. */
   const placeIntoTab = (node: PageNode, group: string, tabLabel: string): void => {
     if (!groupToTabs.has(group)) {
       const tabsNode: PageNode = {
@@ -68,8 +74,9 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     page.children = [...(page.children ?? []), node];
   };
 
-  /** #94 card 区块归位：组无卡片容器则建（publishAs='card'、
-   * sectionKey=group 回写组名、title=cardTitle），节点入 children。 */
+  /** #94 card section placement: create the card container when the group
+   * lacks one (publishAs='card', sectionKey=group rewriting the group name,
+   * title=cardTitle), and put the node into children. */
   const cardTitleOf = (sec: SpecSectionLike, fallback: string): string =>
     localizedText(sec.cardTitle as Record<string, string> | string | undefined, 'zh-CN', fallback);
   const groupToCard = new Map<string, PageNode>();
@@ -93,9 +100,11 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     cardNode.children = [...(cardNode.children ?? []), node];
   };
 
-  /** U10 回读：spec 叶子条件 → 编辑态 prop {expr,op,value}（key+path 还原
-   * 为表达式字面值，同参数映射 V5 多段路径模式）。嵌套组合条件编辑器不
-   * 产出——降级为警告丢弃（不静默）。 */
+  /** U10 load-back: spec leaf condition -> editor-state prop {expr,op,value}
+   * (key+path restored as an expression literal, same as the V5 multi-segment
+   * path pattern for param mapping). Nested composite conditions are not
+   * produced by the editor — degraded to a warning and dropped (never
+   * silently). */
   const conditionPropOf = (sec: SpecSectionLike): Record<string, unknown> | undefined => {
     const c = sec.visibleWhen;
     if (!c) return undefined;
@@ -123,7 +132,7 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
   };
 
   for (const sec of sections) {
-    // 常量表单（static）：还原为 staticForm 节点（schema 从 form.jsonSchema）
+    // Static form: restore into a staticForm node (schema from form.jsonSchema)
     if (sec.static === true) {
       const key = String(sec.key ?? '');
       const schema = (sec.form as { jsonSchema?: Record<string, unknown> } | undefined)?.jsonSchema;
@@ -135,9 +144,9 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
           span: Number(sec.span ?? 12) || 12,
           staticSchema: JSON.stringify(schema ?? { type: 'object', properties: {} }, null, 2),
           refreshOn: sec.refreshOn ?? [],
-          // U10 条件显示回读（inline/tab staticForm）
+          // U10 conditional display load-back (inline/tab staticForm)
           ...(conditionPropOf(sec) ? { visibleWhen: conditionPropOf(sec) } : {}),
-          // 固化区块 key（round-trip 稳定，U5）
+          // Freeze the section key (round-trip stable, U5)
           sectionKey: key,
         },
       };
@@ -169,15 +178,15 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
       span: Number(sec.span ?? 24) || 24,
       autoRun: sec.autoRun === true,
       onSuccessRefresh: undefined,
-      // U10 条件显示回读（仅 inline/tab 语义；dialog 区块 spec 不带该字段）
+      // U10 conditional display load-back (inline/tab semantics only; the dialog section spec does not carry this field)
       ...(conditionPropOf(sec) ? { visibleWhen: conditionPropOf(sec) } : {}),
-      // U9 级联失败策略回读（宽松形态：非白名单值不还原）
+      // U9 cascade failure policy load-back (lenient form: non-whitelisted values are not restored)
       ...(sec.cascadePolicy === 'clear' ||
       sec.cascadePolicy === 'keep' ||
       sec.cascadePolicy === 'pause'
         ? { cascadePolicy: sec.cascadePolicy }
         : {}),
-      // 固化区块 key（round-trip 稳定，U5）
+      // Freeze the section key (round-trip stable, U5)
       sectionKey: key,
     };
     if (view === 'fnTable') {
@@ -185,18 +194,20 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
         ? sec.columns.map(String).filter(Boolean)
         : (sec.table?.columns ?? []).map((c) => String(c.key ?? '')).filter(Boolean);
       fnProps.rowActions = sec.table?.rowActions ?? [];
-      if (sec.toolbar) fnProps.toolbar = sec.toolbar; // 第二遍还原为按钮节点后移除
-      // 服务端分页（D3）：与编译侧同一归一口径还原；关闭态不还原（编辑器缺省即关闭）。
+      if (sec.toolbar) fnProps.toolbar = sec.toolbar; // restored to button nodes in the second pass, then removed
+      // Server-side pagination (D3): restored with the same canonical basis as the compile side; not restored when disabled (the editor default is disabled).
       const pagination = normalizePaginationProp(sec.table?.pagination);
       if (pagination) fnProps.pagination = pagination;
-      // 行选择（D2 批量目标核对）：与编译侧同一归一口径还原；未启用不还原
-      // （编辑器缺省即单选 radio，避免往 props 塞未启用对象）。
+      // Row selection (D2 batch target verification): restored with the same
+      // canonical basis as the compile side; not restored when not enabled
+      // (the editor default is a single-select radio, avoiding stuffing an
+      // unenabled object into props).
       const selection = normalizeSelectionProp(sec.table?.selection);
       if (selection) fnProps.selection = selection;
     }
     if (view === 'fnForm') fnProps.display = 'inline';
     if (Array.isArray(sec.inputAssignments) && sec.inputAssignments.length > 0) {
-      // 第二遍统一反查 key → 上游节点 id（keyToNodeId 此时才完整）
+      // Reverse lookup key -> upstream node id uniformly in the second pass (keyToNodeId is complete only then)
       pendingAssignments.push({ raw: sec.inputAssignments, ownerKey: key });
     }
 
@@ -207,7 +218,7 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
         const modal: PageNode = {
           id: nodeId('modal'),
           type: 'modal',
-          // 回写 group 名为 modal sectionKey：再编译 group 稳定（round-trip）
+          // Write the group name back as the modal sectionKey: group stays stable on recompile (round-trip)
           props: {
             title: titleOf(sec, fid),
             width: 'medium',
@@ -224,12 +235,12 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
       keyToNodeId.set(key, form.id);
       dialogKeyToModalId.set(key, groupToModal.get(group)!.id);
     } else if (sec.display === 'tab') {
-      // V2：页签区块 → tabs 容器（组）→ 页 container（标签）→ 区块节点
+      // V2: tab section -> tabs container (group) -> page container (label) -> section node
       const node: PageNode = { id: nodeId(view), type: view, props: fnProps };
       placeIntoTab(node, String(sec.group ?? ''), tabLabelOf(sec, key));
       keyToNodeId.set(key, node.id);
     } else if (sec.display === 'card') {
-      // #94：卡片区块 → 卡片容器（publishAs='card'）→ 区块节点
+      // #94: card section -> card container (publishAs='card') -> section node
       const node: PageNode = { id: nodeId(view), type: view, props: fnProps };
       placeIntoCard(node, String(sec.group ?? key), sec);
       keyToNodeId.set(key, node.id);
@@ -240,16 +251,19 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     }
   }
 
-  // 事件绑定暂存（第二遍按 key 映射到节点 props）
+  // Event bindings staged (mapped to node props by key in the second pass)
   const pendingEvents = new Map<string, NonNullable<SpecSectionLike['events']>>();
   for (const sec of sections) {
     if (sec.events?.length) pendingEvents.set(String(sec.key ?? sec.functionId ?? ''), sec.events);
   }
 
-  // 第二遍前置：refreshOn 还原（spec key → 上游节点 id → props.refreshOnNode）。
-  // 缺失会导致回读→再编译丢失级联联动（round-trip 无损硬要求）。
-  // 有节点的依赖 → refreshOnNode（节点 id 引用）；无节点的陈旧依赖 →
-  // 保留在 refreshOn 字面量（不静默丢弃）。
+  // Pre-second-pass: refreshOn restoration (spec key -> upstream node id ->
+  // props.refreshOnNode).
+  // Missing restoration would lose cascade interactions on load-back ->
+  // recompile (a hard requirement of lossless round-trip).
+  // Dependencies with nodes -> refreshOnNode (node id references); stale
+  // dependencies without nodes -> kept in the refreshOn literals (never
+  // silently dropped).
   for (const sec of sections) {
     const deps = (sec.refreshOn ?? []).map(String).filter(Boolean);
     if (!deps.length) continue;
@@ -281,9 +295,11 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     }
   }
 
-  // 第二遍前置：参数映射反查（page_state key → 上游节点 id；round-trip 不丢）。
-  // V5：多段路径（/data/total、/values/kw、/selectedRow/uid）→ 表达式字面值
-  // {{key.路径}}；单段扁平路径维持结构化（来源区块 + 字段）。
+  // Pre-second-pass: param mapping reverse lookup (page_state key -> upstream
+  // node id; not lost on round-trip).
+  // V5: multi-segment paths (/data/total, /values/kw, /selectedRow/uid) ->
+  // expression literals {{key.path}}; single-segment flat paths stay
+  // structured (source section + field).
   for (const pending of pendingAssignments) {
     const owner = findInNodes(nodes, keyToNodeId.get(pending.ownerKey) ?? '');
     if (!owner) continue;
@@ -321,7 +337,7 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
         sourceNodeId: upstreamId || sourceKey,
         field: pointer.replace(/^\//, '') || undefined,
         value: m.value,
-        // U8 缺省兜底：wire transform default → 编辑态 defaultValue（round-trip）
+        // U8 default fallback: wire transform default -> editor-state defaultValue (round-trip)
         defaultValue:
           (m.transform as { type?: string; params?: { value?: unknown } } | undefined)?.type ===
           'default'
@@ -331,10 +347,13 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     });
   }
 
-  // 第二遍：重建引用（events/rowActions/toolbar/onSuccessRefresh）。
-  // 事件还原直接按 owner 赋值、rowActions/toolbar 递归遍历整树——
-  // dialog 区块的节点在 modal.children 内，只扫根级会让弹窗表单的事件
-  // 绑定静默丢失（fnForm 是 modal 唯一合法子节点，即所有弹窗表单事件必丢）。
+  // Second pass: rebuild references (events/rowActions/toolbar/onSuccessRefresh).
+  // Event restoration assigns directly to the owner; rowActions/toolbar
+  // recurse over the whole tree —
+  // dialog section nodes live inside modal.children, so scanning only the root
+  // level would silently lose modal form event
+  // bindings (fnForm is the modal's only legal child, i.e. every modal form
+  // event would be lost).
   const evProp: Record<string, string> = {
     rowClick: 'onRowClick',
     rowSelected: 'onRowSelected',
@@ -342,7 +361,7 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     success: 'onSuccess',
     error: 'onError',
   };
-  // 事件还原：spec.event 名 → 编辑器事件 prop 名；target=section key → 节点 id
+  // Event restoration: spec.event name -> editor event prop name; target = section key -> node id
   for (const [secKey, evs] of pendingEvents) {
     const owner = findInNodes(nodes, keyToNodeId.get(secKey) ?? '');
     if (!owner) continue;
@@ -370,12 +389,13 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
       };
     }
   }
-  // label 提取：后端把 rowActions/toolbar 的 label 包装为 LocalizedText
-  // （{"zh-CN": ...}），回读必须提取字符串——原样透传会让再编译
-  // String(label) 变 "[object Object]"（数据毁坏）。
+  // Label extraction: the backend wraps rowActions/toolbar labels in
+  // LocalizedText ({"zh-CN": ...}), so load-back must extract the string —
+  // passing it through as-is would make recompilation's String(label) produce
+  // "[object Object]" (data corruption).
   const labelOf = (raw: unknown, fallback: string): string =>
     localizedText(raw as Record<string, string> | string | undefined, 'zh-CN', fallback);
-  // rowActions/toolbar 还原（递归：含 dialog 内的 fnTable）
+  // rowActions/toolbar restoration (recursive: includes fnTables inside dialogs)
   const restoreTableNode = (node: PageNode): void => {
     if (node.type === 'fnTable') {
       const ras = (node.props.rowActions as Array<Record<string, unknown>>) ?? [];
@@ -395,7 +415,7 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
             );
             return null;
           }
-          // V5 round-trip：编译产物 row.字段 → 编辑器表达式 {{row.字段}}
+          // V5 round-trip: compiled row.field -> editor expression {{row.field}}
           const params: Record<string, unknown> = {};
           for (const [k, v] of Object.entries(
             (ra.params as Record<string, unknown> | undefined) ?? {},
@@ -419,12 +439,12 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
     for (const child of node.children ?? []) restoreTableNode(child);
   };
   for (const node of nodes) restoreTableNode(node);
-  // onSuccessRefresh（遗留字段）：按 keyToNodeId（dialog 表单或 inline 节点）
+  // onSuccessRefresh (legacy field): by keyToNodeId (dialog form or inline node)
   for (const sec of sections) {
     const key = String(sec.key ?? sec.functionId ?? sec.bindingId ?? '');
     const target = sec.onSuccessRefresh?.[0];
     if (!target) continue;
-    // 找到 key 对应的 fnForm/inline 节点
+    // Find the fnForm/inline node corresponding to the key
     const srcId = keyToNodeId.get(key);
     const tgtId = keyToNodeId.get(target);
     if (srcId && tgtId) {
@@ -442,9 +462,12 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
       );
     }
   }
-  // 顶部按钮还原为独立 button 节点（插到对应表格之后——round-trip 等价）。
-  // V2：表格可能在 container/tabs 页内，须插回其所在 children 列表（此前
-  // 只扫根级，容器内表格的按钮会漂移到页面末尾）。
+  // Restore top buttons as standalone button nodes (inserted after the
+  // corresponding table — round-trip equivalent).
+  // V2: the table may live inside a container/tabs page, so it must be
+  // reinserted into its containing children list (previously only the root
+  // level was scanned, and buttons of tables inside containers drifted to
+  // the end of the page).
   const owningList = (id: string): PageNode[] => {
     const walk = (list: PageNode[]): PageNode[] | undefined => {
       for (const n of list) {
@@ -497,8 +520,8 @@ export function decompileToTree(sections: SpecSectionLike[]): [PageNode[], strin
           span: 6,
           ...(modalId
             ? {
-                // 规范形态：targetSection 隐式 openModal；params=预填初值；
-                // chain 全为后续步骤
+                // Canonical form: targetSection implicitly openModal; params = prefill initial values;
+                // chain holds all subsequent steps
                 onClick: {
                   kind: 'openModal',
                   target: modalId,

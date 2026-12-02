@@ -1,15 +1,15 @@
-/** 编译器共享类型与常量（编译/反编译两侧公用）。 */
+/** Shared compiler types and constants (used by both compile and decompile). */
 import type { PaginationSpec } from '@/types/dashboard';
 
-/** 编译产物：与后端 CompositeSectionRequest 对齐（POST /versioning/pages/composite）。 */
+/** Compile output: aligned with the backend CompositeSectionRequest (POST /versioning/pages/composite). */
 export type CompiledSection = {
-  /** 区块唯一 key（同函数多实例：fid、fid-2、fid-3…）；引用一律用 key。 */
+  /** Unique section key (multiple instances of the same function: fid, fid-2, fid-3…); references always use the key. */
   key: string;
-  /** 分组名：dialog 区块按 group 聚合渲染弹窗；tab 区块按 group 聚合渲染 Tabs。 */
+  /** Group name: dialog sections are aggregated by group into one dialog; tab sections into one Tabs. */
   group?: string;
-  /** 页签标签（display='tab'）：同 group 内按标签聚合到 Tabs 对应页。 */
+  /** Tab label (display='tab'): sections in the same group aggregate to the corresponding Tabs page by label. */
   tab?: string;
-  /** 通用事件绑定（发布触发点）。 */
+  /** Generic event bindings (publish-time trigger points). */
   events?: Array<{
     event: string;
     action: { kind: string; target: string; params?: Record<string, string> };
@@ -21,42 +21,42 @@ export type CompiledSection = {
   span: number;
   autoRun: boolean;
   refreshOn?: string[];
-  /** 常量表单（staticForm）：不绑定函数，form.jsonSchema 由编辑器定义。 */
+  /** Static form (staticForm): no function binding; form.jsonSchema is defined by the editor. */
   static?: boolean;
   form?: { jsonSchema: Record<string, unknown> };
-  /** 显式参数映射（sourceNodeId 编译期解析为 section key）。 */
+  /** Explicit parameter mappings (sourceNodeId resolves to a section key at compile time). */
   inputAssignments?: Array<{
     target: string;
     kind: 'page_state' | 'literal';
     key?: string;
     path?: string;
     value?: unknown;
-    /** 缺省兜底（U8）：page_state 源值缺失/null 时使用的字面量。 */
+    /** Default fallback (U8): literal used when the page_state source value is missing/null. */
     transform?: { type: 'default'; params?: { value?: unknown } };
   }>;
   display?: 'inline' | 'dialog' | 'tab' | 'card';
-  /** 卡片分组标题（display='card'）：同 group 区块渲染进同一卡片。 */
+  /** Card group title (display='card'): sections in the same group render into the same card. */
   cardTitle?: string;
-  /** 区块级条件显示（U10）：按页面状态求值，false 时不渲染（执行不变）。
-   * 编辑态 props.visibleWhen {expr,op,value} 编译期拆 key/path。 */
+  /** Section-level conditional visibility (U10): evaluated against page state; not rendered when false (execution unchanged).
+   * Editor-state props.visibleWhen {expr,op,value} is split into key/path at compile time. */
   visibleWhen?: CompiledCondition;
-  /** refreshOn 级联失败策略（U9）：clear/keep/pause（空=pause 缺省）。 */
+  /** refreshOn cascade failure policy (U9): clear/keep/pause (empty = pause default). */
   cascadePolicy?: 'clear' | 'keep' | 'pause';
   rowActions?: CompiledAction[];
   toolbarActions?: CompiledAction[];
   onSuccessRefresh?: string[];
-  /** 用户显式覆盖的展示列（view=table）：数组=选择与顺序；[]=隐藏全部；null=契约默认。 */
+  /** User-overridden display columns (view=table): array = selection and order; [] = hide all; null = contract default. */
   columns?: string[] | null;
-  /** 服务端分页（view=table，D3）：启用后发布态表格按 page/pageSize/offset
-   * 分页取数；缺省=关闭（组合页不推导，与资源页 listView.pagination 同契约）。 */
+  /** Server-side pagination (view=table, D3): when enabled the published table fetches with
+   * page/pageSize/offset; default = off (composite pages do not infer it, same contract as resource page listView.pagination). */
   pagination?: PaginationSpec;
-  /** 行选择（view=table，D2 批量目标核对）：multiple=true 启用 checkbox
-   * 多选 + 选择栏（跨页保留/计数/目标清单/清空/筛选变更核对）；缺省=
-   * 既有单选 radio。identityKey 为行身份列（多选必须，缺省回退表身份列）。 */
+  /** Row selection (view=table, D2 bulk-target verification): multiple=true enables checkbox
+   * multi-select + selection bar (cross-page retention/count/target list/clear/filter-change verification); default =
+   * existing single-select radio. identityKey is the row identity column (required for multi-select; falls back to the table identity column). */
   selection?: { multiple?: boolean; identityKey?: string };
 };
 
-/** 编译产物的条件形态（wire ConditionSpec 叶子）：key=来源区块 key。 */
+/** Conditional shape of the compile output (wire ConditionSpec leaf): key = source section key. */
 export type CompiledCondition = {
   kind: 'equals' | 'notEquals' | 'exists';
   key: string;
@@ -75,7 +75,7 @@ export type CompiledAction = {
 export interface CompileResult {
   sections: CompiledSection[];
   warnings: string[];
-  /** 无法无损映射为 PageSpec 的画布节点；保存必须在发请求前阻断。 */
+  /** Canvas nodes that cannot be losslessly mapped to a PageSpec; saving must abort before the request is sent. */
   blockers: string[];
 }
 
@@ -86,16 +86,16 @@ export const VIEW_MAP: Record<string, 'table' | 'fields' | 'form'> = {
   staticForm: 'form',
 };
 
-/** 区块 key 合法字符（与后端 pageKey/section key 规则一致：字母数字开头，可含 . _ -）。 */
+/** Legal section key characters (same rule as backend pageKey/section key: starts alphanumeric, may contain . _ -). */
 export const SECTION_KEY_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
-/** spec section 的宽松形态（回读自提案/发布 PageSpec）。 */
+/** Lenient shape of a spec section (read back from proposal/published PageSpec). */
 export interface SpecSectionLike {
   key?: string;
   group?: string;
-  /** 页签标签（display=tab；LocalizedText 或遗留 string）。 */
+  /** Tab label (display=tab; LocalizedText or legacy string). */
   tab?: unknown;
-  /** 卡片分组标题（display=card；LocalizedText 或遗留 string）。 */
+  /** Card group title (display=card; LocalizedText or legacy string). */
   cardTitle?: unknown;
   events?: Array<{
     event: string;
@@ -107,39 +107,39 @@ export interface SpecSectionLike {
   view?: string;
   title?: unknown;
   span?: number;
-  /** 常量表单（staticForm）：无绑定，schema 由编辑器定义。 */
+  /** Static form (staticForm): no binding; schema is defined by the editor. */
   static?: boolean;
   form?: { jsonSchema?: Record<string, unknown> };
-  /** 显式参数映射。 */
+  /** Explicit parameter mappings. */
   inputAssignments?: Array<{
     target: string;
     kind: 'page_state' | 'literal';
     key?: string;
     path?: string;
     value?: unknown;
-    /** 缺省兜底（U8）：page_state 源值缺失/null 时使用的字面量。 */
+    /** Default fallback (U8): literal used when the page_state source value is missing/null. */
     transform?: { type: 'default'; params?: { value?: unknown } };
   }>;
   autoRun?: boolean;
   refreshOn?: string[];
   display?: string;
-  /** 区块级条件显示（宽松形态：kind/key/path/value；嵌套组合条件编辑器
-   * 不产出，decompile 遇到时丢弃并警告）。 */
+  /** Section-level conditional visibility (lenient shape: kind/key/path/value; the nested composite
+   * condition editor never produces it; decompile drops it with a warning when encountered). */
   visibleWhen?: { kind?: string; key?: string; path?: string; value?: unknown };
-  /** refreshOn 级联失败策略（U9）：clear/keep/pause（宽松形态）。 */
+  /** refreshOn cascade failure policy (U9): clear/keep/pause (lenient shape). */
   cascadePolicy?: string;
   onSuccessRefresh?: string[];
   columns?: string[] | null;
-  /** 行选择（view=table，D2）：请求体形态（区块级），decompile 优先读
-   * table.selection（发布态形态）。 */
+  /** Row selection (view=table, D2): request-body shape (section level); decompile prefers
+   * table.selection (published shape). */
   selection?: { multiple?: boolean; identityKey?: string };
   table?: {
     columns?: Array<{ key?: string }>;
     rowActions?: Array<Record<string, unknown>>;
-    /** 服务端分页（D3）：宽松形态，decompile 按白名单字段还原。 */
+    /** Server-side pagination (D3): lenient shape; decompile restores whitelist fields. */
     pagination?: { enabled?: boolean; defaultSize?: number; pageSizes?: number[] };
-    /** 行选择（D2）：发布态形态（CompositeSection.table.selection），
-     * decompile 按白名单字段还原到节点 props。 */
+    /** Row selection (D2): published shape (CompositeSection.table.selection);
+     * decompile restores whitelist fields back to node props. */
     selection?: { multiple?: boolean; identityKey?: string };
   };
   toolbar?: { actions?: Array<Record<string, unknown>> };

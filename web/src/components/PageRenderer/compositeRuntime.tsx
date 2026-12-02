@@ -21,41 +21,41 @@ import type {
 } from '@/types/dashboard';
 
 /**
- * 表单区块提交出口结果：ok=true 仅表示业务执行成功（同步结果），调用方据此
- * 关弹窗；replayed=true 表示本次返回是幂等重放（服务端已落地结果回读，非新
- * 下发）——结果语义仍是成功，但反馈文案需说明未重复执行。
+ * Form section submission outcome: ok=true only means the business execution succeeded (sync result), and the caller
+ * closes the dialog on that basis; replayed=true means this return is an idempotent replay (read back from a
+ * server-persisted result, not newly dispatched) - the result is still a success, but the feedback copy must state it was not re-executed.
  */
 export type SubmitFormOutcome = { ok: true; replayed: boolean } | { ok: false };
 
 /**
- * B1 运行时核心（状态/级联/动作链唯一实现）：组合页发布渲染器（CompositeRenderer）
- * 与编辑器预览（PreviewRuntime）共用同一状态机——结果账本、修订号级联、
- * 失败策略、动作链、危险确认、表单提交出口、服务端分页。三个执行面
- * （模拟预览 / 草稿真实预览 / 发布快照执行）只差异注入的 execute 适配器
- * 与少量投影选项，交互行为不再各自维护一份。
+ * B1 runtime core (the single implementation of state/cascading/action chains): the published composite page
+ * renderer (CompositeRenderer) and the editor preview (PreviewRuntime) share one state machine - result ledger,
+ * revision-number cascading, failure policy, action chains, danger confirmation, form submission outlet, server-side pagination.
+ * The three execution surfaces (mock preview / real draft preview / published snapshot execution)
+ * differ only in the injected execute adapter and a few projection options; interactive behavior is no longer maintained separately in each.
  *
- * 区块契约是结构最小集（RuntimeSection）：发布端 CompositeSection 直接满足；
- * 编辑器预览把画布树节点投影成同形态区块（key=节点 id、refreshOn=refreshOnNode）。
+ * The section contract is a structural minimal set (RuntimeSection): the published-side CompositeSection satisfies it directly;
+ * the editor preview projects canvas tree nodes into sections of the same shape (key = node id, refreshOn = refreshOnNode).
  */
 
-/** 动作链步骤（发布事件绑定与编辑器动作规格的公共形态）。 */
+/** Action chain step (the common shape of published event bindings and editor action specs). */
 export interface RuntimeStep {
   kind: string;
   target: string;
   params?: Record<string, string>;
 }
 
-/** 事件绑定公共形态。 */
+/** Common shape of event bindings. */
 export interface RuntimeEventBinding {
   event: string;
   action: RuntimeStep;
   chain?: RuntimeStep[];
 }
 
-/** 运行时区块最小契约（结构兼容 CompositeSection）。 */
+/** Minimal runtime section contract (structurally compatible with CompositeSection). */
 export interface RuntimeSection {
   key: string;
-  /** 执行键（发布端=绑定 id）。 */
+  /** Execution key (binding id on the published side). */
   bindingId?: string;
   title?: LocalizedText | string;
   view?: string;
@@ -71,7 +71,7 @@ export interface RuntimeSection {
   static?: boolean;
 }
 
-/** 运行时状态条目：函数结果 / 辅助写入（选中、表单值）/ 失败标记的联合。 */
+/** Runtime state entry: union of function result / auxiliary writes (selection, form values) / failure marker. */
 export type RuntimeResult =
   | PageExecutionResult
   | {
@@ -83,14 +83,14 @@ export type RuntimeResult =
   | { error: string; errorCode?: string }
   | null;
 
-/** 危险动作确认框内容：提交参数条目 + 待执行的动作链步骤。 */
+/** Danger action confirmation content: submission parameter entries + action chain steps to execute. */
 export interface ConfirmContentModel {
   entries?: ConfirmEntry[];
   steps?: Array<{ kind: string; target: string }>;
 }
 
-/** 区块是否属于指定弹窗（target 可为弹窗分组名或区块 key）——与渲染端的
- * 弹窗成员判定同口径，用于把危险确认基线归属到实际提交的区块。 */
+/** Whether the section belongs to the given dialog (target can be a dialog group name or a section key) -
+ * same criterion as the renderer's dialog membership check, used to attribute the danger confirmation baseline to the section actually submitted. */
 export function sectionInDialog(
   sec: { key: string; group?: string; bindingId?: string },
   target: string,
@@ -102,12 +102,12 @@ export function sectionInDialog(
   );
 }
 
-/** 确认条目语义序：identity 置前（D5 身份强调），其余按原序稳定排后。 */
+/** Semantic ordering of confirmation entries: identity first (D5 identity emphasis); the rest stay stable in original order behind it. */
 function confirmEntryRank(role: ConfirmEntry['role']): number {
   return role === 'identity' ? 0 : 1;
 }
 
-/** 确认条目值渲染（D5 语义强调）：identity 加粗、expiry 红字、声明 unit 的单位后缀。 */
+/** Confirmation entry value rendering (D5 semantic emphasis): identity bold, expiry in red, unit suffix when unit is declared. */
 function renderConfirmEntryValue(entry: ConfirmEntry): ReactNode {
   const unit = entry.unit ? localizedText(entry.unit, 'zh-CN', '') : '';
   const text = unit ? `${entry.value} ${unit}` : entry.value;
@@ -121,10 +121,10 @@ function renderConfirmEntryValue(entry: ConfirmEntry): ReactNode {
   }
 }
 
-/** 确认框内容：参数条目按字段标题渲染（Descriptions），链步骤逐行列目标。 */
-/** 确认条目 Descriptions：按语义序（identity 置前）渲染参数条目。空条目返回
- * null。与 renderConfirmContent 共用——独立操作页确认框（OperationPageRenderer）
- * 也走同一渲染，保证「确认内容按字段标题/枚举文案/单位/语义强调」两侧一致。 */
+/** Confirmation content: parameter entries rendered by field title (Descriptions), chain steps list targets line by line. */
+/** Confirmation entry Descriptions: renders parameter entries in semantic order (identity first). Empty entries return
+ * null. Shared with renderConfirmContent - the standalone operation page confirmation dialog
+ * (OperationPageRenderer) also uses the same rendering, keeping "confirmation content by field title/enum copy/unit/semantic emphasis" consistent on both sides. */
 export function renderConfirmEntries(entries: ConfirmEntry[]): ReactNode {
   if (!entries.length) return null;
   const ordered = entries
@@ -164,20 +164,20 @@ export function renderConfirmContent(model: ConfirmContentModel): ReactNode {
   );
 }
 
-/** D3 组合页表格排序状态（服务端分页启用时的受控排序）。field 为列 key，
- * order 为 asc/desc（渲染端 UI 的 ascend/descend 在入口处归一）。 */
+/** D3 composite page table sort state (controlled sorting when server-side pagination is enabled). field is the column key,
+ * order is asc/desc (the renderer UI's ascend/descend is normalized at the entry point). */
 export interface TableSortState {
   field: string;
   order: 'asc' | 'desc';
 }
 
-/** D3 组合页表格分页状态（仅 enabled 服务端分页的表格区块持有）。
- * page 为 1-based 页码；inputFingerprint 是上次请求的非分页入参指纹（= 上游
- * 筛选/查询条件）——入参变化回首页，入参不变（操作成功后刷新、手动重跑）保持
- * 当前页码与每页条数；total 由执行器提供，缺省时按「本页满则可能有下一页」
- * 估算上界（无总数边界），避免把缺 total 误判为只剩当前页。排序状态随分页
- * 状态保存：排序变化回首页，但排序不属于筛选指纹（排序只改变结果集顺序，
- * 不改变成员，已选行仍有效），也不写入 sectionInputs（不触发选择核对提示）。 */
+/** D3 composite page table pagination state (held only by table sections with enabled server-side pagination).
+ * page is a 1-based page number; inputFingerprint is the non-pagination input fingerprint of the last request (= upstream
+ * filter/query conditions) - changed inputs reset to page 1, unchanged inputs (refresh after a successful operation, manual rerun) keep
+ * the current page and page size; total comes from the executor; when absent, an upper bound is estimated by
+ * "a full page means there may be a next page" (no total boundary), avoiding misreading a missing total as "only the current page". Sort state is saved along with
+ * pagination state: a sort change resets to page 1, but sorting is not part of the filter fingerprint (sorting only reorders the result set,
+ * it does not change membership, so selected rows stay valid), and it is not written into sectionInputs (no selection verification prompt). */
 export interface TablePageState {
   page: number;
   pageSize: number;
@@ -186,7 +186,7 @@ export interface TablePageState {
   sort?: TableSortState;
 }
 
-/** Table pagination 配置（服务端分页受控形态 + 客户端分页缺省形态）。 */
+/** Table pagination props (controlled server-side pagination shape + default client-side pagination shape). */
 export interface TablePaginationProps {
   current?: number;
   pageSize?: number;
@@ -202,12 +202,12 @@ const TABLE_DEFAULT_SIZE = 20;
 const TABLE_MAX_SIZE = 200;
 const TABLE_DEFAULT_PAGE_SIZES: number[] = [10, 20, 50];
 
-/** 每页条数钳制到 [1, TABLE_MAX_SIZE]：spec 里配过大条数也不下发超大请求。 */
+/** Clamps page size to [1, TABLE_MAX_SIZE]: even an oversized spec value never sends an oversized request. */
 function clampPageSize(size: number): number {
   return Math.min(Math.max(1, Math.floor(size)), TABLE_MAX_SIZE);
 }
 
-/** 读取表格分页配置（PaginationSpec 缺省值：defaultSize 20、pageSizes 10/20/50）。 */
+/** Reads table pagination config (PaginationSpec defaults: defaultSize 20, pageSizes 10/20/50). */
 export function tablePaginationOf(sec: RuntimeSection): PaginationSpec {
   const cfg = sec.table?.pagination;
   const pageSizes = (cfg?.pageSizes ?? TABLE_DEFAULT_PAGE_SIZES).map(clampPageSize);
@@ -218,23 +218,23 @@ export function tablePaginationOf(sec: RuntimeSection): PaginationSpec {
   };
 }
 
-/** 数据适配层：分页语义 → 请求参数。offset 由 (page-1)*pageSize 派生并与
- * page/pageSize 一并下发——不把偏移量当页码传，也不把页码当偏移量传。 */
+/** Data adapter layer: pagination semantics -> request params. offset is derived from (page-1)*pageSize and sent
+ * together with page/pageSize - never pass the offset as a page number, nor the page number as an offset. */
 export function paginationRequestParams(page: number, pageSize: number): Record<string, number> {
   const p = Math.max(1, Math.floor(page));
   const size = clampPageSize(pageSize);
   return { page: p, pageSize: size, offset: (p - 1) * size };
 }
 
-/** 数据适配层：排序语义 → 请求参数（D3）。sortBy 为列 key、sortOrder 取
- * asc/desc（与分页参数同口径：平台透传附加输入键，绑定函数按需消费）。
- * 无排序状态时不下发任何键。 */
+/** Data adapter layer: sorting semantics -> request params (D3). sortBy is the column key, sortOrder is
+ * asc/desc (same criterion as the pagination params: the platform passes extra input keys through, and the bound function consumes them as needed).
+ * When there is no sort state, no keys are sent. */
 export function sortRequestParams(sort: TableSortState | undefined): Record<string, string> {
   if (!sort || !sort.field) return {};
   return { sortBy: sort.field, sortOrder: sort.order === 'desc' ? 'desc' : 'asc' };
 }
 
-/** 无总数边界：结果缺 total 时按「本页满则可能有下一页」估上界；不满页即收口。 */
+/** No total boundary: when the result lacks total, an upper bound is estimated by "a full page means there may be a next page"; a non-full page closes the range. */
 export function estimateTotal(page: number, pageSize: number, itemCount: number, total: unknown) {
   if (typeof total === 'number' && Number.isFinite(total) && total >= 0) {
     return Math.floor(total);
@@ -243,64 +243,64 @@ export function estimateTotal(page: number, pageSize: number, itemCount: number,
   return Math.max(0, page - 1) * pageSize + itemCount + (full ? 1 : 0);
 }
 
-/** U9：失败结果判定——run 的 catch 写入的 {error} 标记，或执行结果
- * 自带顶层 error 字段的防御形态（kind/data 之外不含 error 的正常结果、
- * null 占位、undefined 均不算失败）。 */
+/** U9: failure result detection - the {error} marker written by run's catch, or the defensive shape of an
+ * execution result that carries a top-level error field itself (a normal result without an error field besides
+ * kind/data, a null placeholder, and undefined all do not count as failures). */
 export function isFailedResult(r: unknown): boolean {
   return !!r && typeof r === 'object' && !!(r as { error?: unknown }).error;
 }
 
 export interface CompositeRuntimeOptions<T extends RuntimeSection> {
   sections: T[];
-  /** 执行适配器（B1 的注入点）：模拟预览 / 草稿真实预览 / 发布快照执行
-   * 各自实现；失败须抛错（run 据此写失败标记并走失败策略）。 */
+  /** Execution adapter (B1's injection point): mock preview / real draft preview / published snapshot execution
+   * each implement it; failures must throw (run writes the failure marker and applies the failure policy on that basis). */
   execute: (sec: T, inputs: Record<string, unknown>) => Promise<PageExecutionResult | null>;
-  /** 纯预览模式（发布端 preview 入参既有语义）：不执行，run 直接返回 null。 */
+  /** Pure preview mode (the existing semantics of the published-side preview input): no execution; run returns null directly. */
   preview?: boolean;
-  /** 常量表单/表单提交值并入页面状态（显式参数映射的数据来源）。
-   * V5 mode='merge'：按区块键浅合并（selectedRow/data 分支共存），默认 replace。 */
+  /** Static form / form submission values merged into page state (the data source for explicit parameter mapping).
+   * V5 mode='merge': shallow-merges by section key (selectedRow/data branches coexist); default is replace. */
   onPageStateMerge?: (
     key: string,
     values: Record<string, unknown>,
     mode?: 'replace' | 'merge',
   ) => void;
-  /** 动作目标 → 区块解析（缺省按 key|group|bindingId 命中）。 */
+  /** Action target -> section resolution (by default matched via key|group|bindingId). */
   resolveSection?: (target: string) => T | undefined;
-  /** 区块的显式参数映射求值（编辑器预览：inputAssignments 就地求值）。 */
+  /** Explicit parameter mapping evaluation for a section (editor preview: inputAssignments evaluated in place). */
   inputsForSection?: (sec: T) => Record<string, unknown>;
-  /** 动作参数表达式求值空间（编辑器预览：sectionKey → 节点状态）；缺省 results。 */
+  /** Evaluation space for action parameter expressions (editor preview: sectionKey -> node state); defaults to results. */
   paramsSpace?: () => Record<string, unknown>;
-  /** 自动执行判定（缺省 autoRun 且非弹窗区块）。 */
+  /** Auto-run predicate (defaults to autoRun and not a dialog section). */
   shouldAutoRun?: (sec: T) => boolean;
-  /** 表单当前值写入防抖毫秒（缺省 300；预览传 0 立即写入）。 */
+  /** Debounce milliseconds for writing current form values (default 300; preview passes 0 to write immediately). */
   valuesFlushMs?: number;
-  /** 常量表单值写入防抖毫秒（缺省 400；预览传 0 立即写入）。 */
+  /** Debounce milliseconds for writing static form values (default 400; preview passes 0 to write immediately). */
   staticFlushMs?: number;
-  /** 重跑时保留表格选中状态（编辑器预览语义：模拟数据重跑不打断选中）。 */
+  /** Keep table selection on rerun (editor preview semantics: rerunning mock data does not interrupt the selection). */
   preserveSelection?: boolean;
 }
 
-/** 运行时句柄：字段名与原 CompositeRenderer 内部局部量一一对应，渲染器
- * 迁移即重命名，行为不变。 */
+/** Runtime handle: field names map one-to-one to the local variables inside the original CompositeRenderer;
+ * migrating the renderer is just renaming, with unchanged behavior. */
 export interface CompositeRuntime<T extends RuntimeSection> {
   results: Record<string, RuntimeResult>;
   resultsRef: MutableRefObject<Record<string, RuntimeResult>>;
   running: Record<string, boolean>;
   sectionInputs: Record<string, Record<string, unknown>>;
   revisions: Record<string, number>;
-  /** 执行反馈账本（D4）：失败定位 + 审批/任务待处理。 */
+  /** Execution feedback ledger (D4): failure location + approval/task pending. */
   execFailures: Record<string, ExecFailure | null>;
   execPending: Record<string, { outcome: ExecOutcome; id?: string } | undefined>;
   tablePages: Record<string, TablePageState>;
   dialogKey: string | null;
-  /** 打开/关闭弹窗（key=null 关闭）；关闭同时失效危险确认基线。 */
+  /** Open/close the dialog (key=null closes); closing also invalidates the danger confirmation baseline. */
   setDialogKey: (key: string | null) => void;
-  /** 执行区块（inputs = 区块输入 + overrides 合并），失败上抛。 */
+  /** Execute a section (inputs = section inputs merged with overrides); failures propagate up. */
   run: (sec: T, overrides?: Record<string, unknown>) => Promise<PageExecutionResult | null>;
   runRef: MutableRefObject<
     (sec: T, overrides?: Record<string, unknown>) => Promise<PageExecutionResult | null>
   >;
-  /** 动作目标解析（key|group|bindingId / 自定义 resolver）。 */
+  /** Action target resolution (key|group|bindingId / custom resolver). */
   resolveTarget: (target: string) => T | undefined;
   resolveParams: (
     params: Record<string, string> | undefined,
@@ -328,28 +328,28 @@ export interface CompositeRuntime<T extends RuntimeSection> {
     label?: string;
     steps?: ConfirmContentModel['steps'];
     afterOpen?: () => void;
-    /** D2 跨目标总量：危险确认打开时源表格区块的已选目标数（>1 时确认框对
-     * x-field-per-target 字段追加总量条目；弹窗内改动后重新确认沿用同一计数）。 */
+    /** D2 cross-target total: the number of selected targets in the source table section when the danger confirmation
+     * opens (when >1 the confirmation dialog appends a total entry for x-field-per-target fields; re-confirmation after in-dialog edits reuses the same count). */
     targetCount?: number;
   }) => void;
   runChain: (chain: RuntimeStep[] | undefined, ctx?: Record<string, unknown>) => Promise<void>;
   fireEvent: (sec: T, eventName: string, ctx?: Record<string, unknown>) => void;
   setSelectionState: (key: string, rows: Record<string, unknown>[]) => void;
-  /** 表单当前值缓冲写入（防抖后进 results[key].values）。 */
+  /** Buffered write of current form values (into results[key].values after the debounce). */
   mergeFormValues: (key: string, values: Record<string, unknown>) => void;
-  /** 常量表单值缓冲写入（防抖后进 results[key] + 页面状态）。 */
+  /** Buffered write of static form values (into results[key] + page state after the debounce). */
   mergeStaticValues: (key: string, values: Record<string, unknown>) => void;
-  /** 行字段映射：params 目标参数名 → 本行字段名（row.x / {{row.x}} / 裸字段）。 */
+  /** Row field mapping: params target parameter name -> this row's field name (row.x / {{row.x}} / bare field). */
   mapRowParams: (
     mapping: Record<string, string> | undefined,
     row: Record<string, unknown>,
   ) => Record<string, unknown>;
   clearExecFeedbackOf: (key: string) => void;
-  /** 表单提交统一出口（D4）：返回 true 仅表示同步业务成功（调用方关弹窗）。 */
+  /** Unified submit-form exit (D4): returning true only means synchronous business success (the caller closes the dialog). */
   submitForm: (sec: T, values: FormValues) => Promise<SubmitFormOutcome>;
 }
 
-/** B1 运行时核心（见模块注释）：唯一的状态/级联/动作链实现。 */
+/** B1 runtime core (see the module comment): the single implementation of state/cascading/action chains. */
 export function useCompositeRuntime<T extends RuntimeSection>(
   options: CompositeRuntimeOptions<T>,
 ): CompositeRuntime<T> {
@@ -371,53 +371,53 @@ export function useCompositeRuntime<T extends RuntimeSection>(
   const [results, setResults] = useState<Record<string, RuntimeResult>>({});
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const [sectionInputs, setSectionInputs] = useState<Record<string, Record<string, unknown>>>({});
-  // B2：结果修订号——每个区块每次产出新结果（成功或失败）+1。仅由 run/常量
-  // 表单写入，选区等辅助写入不进修订号。级联由修订号驱动：上游同态新数据
-  // 也改变修订号，下游随之重跑（旧 key 集合信号看不到「成功→成功·新数据」）。
+  // B2: result revision numbers - each section increments by 1 for every new result it produces (success or failure).
+  // Written only by run / static form writes; auxiliary writes such as selection do not touch revision numbers.
+  // Cascading is driven by revision numbers: new upstream data in the same state also changes the revision, so downstream reruns follow (the old key-set signal cannot see "success -> success with new data").
   const [revisions, setRevisions] = useState<Record<string, number>>({});
-  // B2：请求序号（ref，同步占用）——并发同区块重跑时仅最新一次可落账（旧
-  // 响应拒收）。与结果修订号分离：修订号在结果真正落地时才前进，信号因此
-  // 只反映已落账的结果，不会被在飞请求预先污染。
+  // B2: request sequence (ref, claimed synchronously) - when the same section reruns concurrently, only the latest
+  // attempt may be committed to the ledger (stale responses are rejected). Kept separate from result revision
+  // numbers: a revision advances only when a result actually lands, so the signal reflects only committed results and is never pre-polluted by in-flight requests.
   const execSeqRef = useRef<Record<string, number>>({});
-  // B2：级联联动账本——每区块已消费的上游修订号 + 上次失败态（同态连续失败
-  // 不重复提示）。首次看到的上游结果照常联动（refreshOn 语义保持）。
+  // B2: cascade linkage ledger - per section, the upstream revision already consumed + the last failure state
+  // (consecutive failures in the same state do not re-notify). An upstream result seen for the first time links as usual (refreshOn semantics preserved).
   const cascadeSeenRef = useRef<Record<string, { rev: number; failed: boolean }>>({});
-  // D3：表格服务端分页状态（ref 为请求真值——run 在同一事件帧内读取，
-  // state 版仅驱动 Table 的 current/total 展示）
+  // D3: table server-side pagination state (the ref is the source of truth for requests - run reads it
+  // within the same event frame; the state copy only drives the Table's current/total display)
   const tablePagesRef = useRef<Record<string, TablePageState>>({});
   const [tablePages, setTablePages] = useState<Record<string, TablePageState>>({});
   const [dialogKey, setDialogKeyState] = useState<string | null>(null);
-  // D2：危险动作打开弹窗时确认的参数基线（target=弹窗目标，confirmed=已确认
-  // 参数）。用户在弹窗内改动参数后，实际提交内容已超出原确认范围——执行前按
-  // 最终值重新确认。基线随弹窗关闭/切换失效，非危险打开不得沿用旧基线。
+  // D2: the parameter baseline confirmed when a danger action opens the dialog (target = dialog target,
+  // confirmed = confirmed params). After the user edits params inside the dialog, what is actually submitted
+  // exceeds the original confirmation scope - re-confirm against the final values before executing. The baseline expires when the dialog closes or switches; non-danger opens must not reuse an old baseline.
   const [dangerConfirm, setDangerConfirm] = useState<{
     target: string;
     confirmed: Record<string, unknown>;
-    /** D2 跨目标总量：危险确认打开时源表格区块的已选目标数（>1 时确认框对
-     * x-field-per-target 字段追加总量条目；弹窗内改动后重新确认沿用同一计数）。 */
+    /** D2 cross-target total: the number of selected targets in the source table section when the danger confirmation
+     * opens (when >1 the confirmation dialog appends a total entry for x-field-per-target fields; re-confirmation after in-dialog edits reuses the same count). */
     targetCount?: number;
   } | null>(null);
   const setDialogKey = useCallback((key: string | null) => {
     setDialogKeyState(key);
     if (key === null) setDangerConfirm(null);
   }, []);
-  // D4：执行反馈按区块留存——失败（稳定错误码 + 字段级定位）与待处理结果
-  // （审批 / 任务）。approval/task 一律不触发 success 事件与刷新级联：任务
-  // 提交与业务执行成功是两件事，不能共用一条提示语义。
+  // D4: execution feedback kept per section - failures (stable error code + field-level location) and pending
+  // results (approval / task). approval/task never trigger the success event or refresh cascades: task
+  // submission and business execution success are two different things and must not share one message semantic.
   const [execFailures, setExecFailures] = useState<Record<string, ExecFailure | null>>({});
   const [execPending, setExecPending] = useState<
     Record<string, { outcome: ExecOutcome; id?: string } | undefined>
   >({});
-  // 运行时状态快照 ref（事件帧内求值/执行读取，避免 setState 异步导致同帧读旧值）
+  // Runtime state snapshot ref (read during evaluation/execution within an event frame, avoiding stale same-frame reads from async setState)
   const resultsRef = useRef(results);
-  // 常量表单（static）值缓冲：防抖后并入 results 驱动 refreshOn 联动。
-  // data+values 双形态：data 供 refreshOn 联动上游合并（既有读取），
-  // values 对齐表达式语言（{{sf.values.x}} / 区块级 visibleWhen 的寻址段）。
+  // Static form value buffer: merged into results after the debounce to drive refreshOn linkage.
+  // Dual data+values shape: data serves the upstream merge for refreshOn linkage (the existing read),
+  // values aligns with the expression language ({{sf.values.x}} / the addressing segment of section-level visibleWhen).
   const staticMergeRef = useRef<
     Record<string, { data: Record<string, unknown>; values: Record<string, unknown> }>
   >({});
   const staticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // V5 fnForm 当前值缓冲：防抖写入 results[key].values（求值用，不触发 refreshOn）
+  // V5 fnForm current-value buffer: written to results[key].values after the debounce (for evaluation, does not trigger refreshOn)
   const valuesMergeRef = useRef<Record<string, Record<string, unknown>>>({});
   const valuesTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleValuesFlush = useCallback(() => {
@@ -438,9 +438,9 @@ export function useCompositeRuntime<T extends RuntimeSection>(
       valuesFlushMs > 0 ? valuesFlushMs : 0,
     );
   }, [valuesFlushMs]);
-  /** V5 表格选中行状态写入（selectedRow/selectedRows；不触发 refreshOn 自动重跑）。
-   * 同步刷新 resultsRef——同一事件帧内的动作链求值（runChain）立即可见；
-   * 并以 merge 模式并入页面状态（服务端 inputAssignment /selectedRow/* 求值）。 */
+  /** V5 table selected-row state write (selectedRow/selectedRows; does not trigger refreshOn auto-rerun).
+   * Refreshes resultsRef synchronously - action chain evaluation within the same event frame (runChain)
+   * sees it immediately; also merged into page state in merge mode (server-side inputAssignment /selectedRow/* evaluation). */
   const setSelectionState = useCallback(
     (key: string, rows: Record<string, unknown>[]) => {
       const cur = (resultsRef.current[key] ?? {}) as Record<string, unknown>;
@@ -457,8 +457,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
       () => {
         staticTimerRef.current = null;
         setResults((prev) => ({ ...prev, ...staticMergeRef.current }));
-        // 常量表单产出视为一次新结果：修订号 +1 驱动 refreshOn 联动
-        //（「常量表单值变化 → 下游表格重跑」在预览与发布页同一语义）。
+        // Static form output counts as a new result: revision +1 drives refreshOn linkage
+        // ("static form value change -> downstream table rerun" has the same semantics in preview and published pages).
         setRevisions((prev) => {
           let next = prev;
           for (const key of Object.keys(staticMergeRef.current)) {
@@ -467,7 +467,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
           return next;
         });
         for (const [key, v] of Object.entries(staticMergeRef.current)) {
-          // 双形态快照：扁平值兼容遗留 /字段 路径 + values 包装供 {{var.values.x}}
+          // Dual-shape snapshot: flat values for legacy /field paths + values wrapper for {{var.values.x}}
           onPageStateMerge?.(key, { ...v.data, values: v.data });
         }
       },
@@ -490,8 +490,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
   const run = useCallback(
     async (sec: T, overrides?: Record<string, unknown>) => {
       if (preview) return null;
-      // SUI-026：JSON 根区块的提交值是数组/标量（无对象壳）——overrides 为
-      // 数组时原样作入参（对象展开会把数组打成 {0:…,1:…}，破坏 SUI-017 语义）。
+      // SUI-026: the submitted value of a JSON root section is an array/scalar (no object shell) - when
+      // overrides is an array, pass it through as the inputs as-is (object spread would flatten the array into {0:…,1:…}, breaking the SUI-017 semantics).
       const baseInputs = Array.isArray(overrides)
         ? (overrides as unknown as Record<string, unknown>)
         : {
@@ -499,10 +499,10 @@ export function useCompositeRuntime<T extends RuntimeSection>(
             ...(inputsForSection ? inputsForSection(sec) : {}),
             ...(overrides || {}),
           };
-      // D3：表格区块入参 = 上游筛选/查询条件 + 派生分页参数（page/pageSize/
-      // offset）+ 排序参数（sortBy/sortOrder，仅服务端分页时）。指纹只覆盖
-      // 非分页入参——筛选变化回首页，入参不变（操作成功后刷新、手动重跑）
-      // 保持当前页码与每页条数；排序不属于筛选指纹（只改变结果集顺序）。
+      // D3: table section inputs = upstream filter/query conditions + derived pagination params (page/pageSize/
+      // offset) + sort params (sortBy/sortOrder, server-side pagination only). The fingerprint covers only
+      // non-pagination inputs - changed filters reset to page 1, unchanged inputs (refresh after a successful
+      // operation, manual rerun) keep the current page and page size; sorting is not part of the filter fingerprint (it only reorders the result set).
       let merged = baseInputs;
       const pagination = tablePaginationOf(sec);
       if (sec.view === 'table' && pagination.enabled) {
@@ -525,19 +525,19 @@ export function useCompositeRuntime<T extends RuntimeSection>(
         };
       }
       setRunning((prev) => ({ ...prev, [sec.key]: true }));
-      // B2：请求序号发请求前同步占用——并发同区块重跑时仅序号匹配的那次可
-      // 落账（旧响应拒收）。修订号留给落账时 +1（成功/失败都算一次新结果，
-      // 下游 cascadePolicy 语义保持），因此级联信号只反映已落账的结果。
+      // B2: the request sequence is claimed synchronously before sending - when the same section reruns
+      // concurrently, only the attempt matching the current sequence may be committed to the ledger (stale
+      // responses are rejected). The revision is left to +1 at commit time (success/failure each count as one new result, keeping downstream cascadePolicy semantics), so the cascade signal reflects only committed results.
       const execSeq = (execSeqRef.current[sec.key] ?? 0) + 1;
       execSeqRef.current[sec.key] = execSeq;
       const isCurrent = () => execSeqRef.current[sec.key] === execSeq;
       try {
         const result = await execute(sec, merged);
-        if (!isCurrent()) return null; // 旧响应拒收
+        if (!isCurrent()) return null; // stale response rejected
         setRevisions((prev) => ({ ...prev, [sec.key]: (prev[sec.key] ?? 0) + 1 }));
         setResults((prev) => {
           let next: RuntimeResult = result || null;
-          // 编辑器预览语义：模拟数据重跑不打断表格选中
+          // Editor preview semantics: rerunning mock data does not interrupt table selection
           if (preserveSelection) {
             const prevEntry = (prev[sec.key] ?? {}) as Record<string, unknown>;
             if (prevEntry.selectedRow || prevEntry.selectedRows) {
@@ -550,14 +550,14 @@ export function useCompositeRuntime<T extends RuntimeSection>(
           }
           return { ...prev, [sec.key]: next };
         });
-        // V5：函数输出并入页面状态 data（{{var.data.x}} 服务端求值来源）
+        // V5: function output merged into page state data (the server evaluation source for {{var.data.x}})
         onPageStateMerge?.(
           sec.key,
           { data: (result as { data?: unknown })?.data ?? null },
           'merge',
         );
-        // D3：服务端分页落账后刷新分页展示——执行器给 total 则原样使用，
-        // 缺 total 按「本页满则可能有下一页」估上界（不满页即收口）。
+        // D3: refresh the pagination display after a server-side page commits - if the executor provides
+        // total, use it as-is; when total is absent, estimate the upper bound by "a full page means there may be a next page" (a non-full page closes the range).
         if (sec.view === 'table' && tablePaginationOf(sec).enabled) {
           const data = ((result || {}) as { data?: Record<string, unknown> }).data ?? {};
           const items = Array.isArray(data.items) ? data.items : [];
@@ -573,9 +573,9 @@ export function useCompositeRuntime<T extends RuntimeSection>(
             setTablePages(tablePagesRef.current);
           }
         }
-        // 操作类区块成功后刷新目标（发邮件成功 → 刷新玩家表格）。
-        // D4：审批待处理 / 任务已提交≠业务执行成功——此时业务侧尚未变更，
-        // 刷新只会拉回旧数据，故按结果类别门控。
+        // After an operation-type section succeeds, refresh its targets (email sent -> refresh the player table).
+        // D4: approval pending / task submitted != business execution success - the business side has not changed
+        // yet, so a refresh would only pull back stale data; gate on the result category for this reason.
         if (
           (sec.view === 'form' || sec.view === 'actions') &&
           sec.onSuccessRefresh?.length &&
@@ -588,15 +588,15 @@ export function useCompositeRuntime<T extends RuntimeSection>(
         }
         return result;
       } catch (e) {
-        // U9：失败也写入 results（error 标记）——下游 cascadePolicy 据此判定
-        // 级联行为；错误继续上抛（弹窗提交路径靠 catch 保持弹窗开启并 toast）。
-        // T8：附稳定错误码（executor_unbound → 区块内渲染绑定引导空态）
-        if (!isCurrent()) throw e; // 旧失败不覆盖新结果
+        // U9: failures are also written into results (the error marker) - downstream cascadePolicy decides the
+        // cascade behavior on that basis; the error continues to propagate (the dialog path relies on catch to keep it open and toast).
+        // T8: attach a stable error code (executor_unbound -> render a binding onboarding empty state inside the section)
+        if (!isCurrent()) throw e; // a stale failure does not overwrite the new result
         setRevisions((prev) => ({ ...prev, [sec.key]: (prev[sec.key] ?? 0) + 1 }));
         setResults((prev) => ({
           ...prev,
           [sec.key]: {
-            // AUD-030：不直出原始异常消息——优先取后端统一错误体 message。
+            // AUD-030: do not surface the raw exception message directly - prefer the message of the backend's unified error body.
             error: extractErrorMessage(
               e,
               intl.formatMessage({ id: 'app.request.error.default', defaultMessage: '请求失败' }),
@@ -615,7 +615,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
   const runRef = useRef(run);
   runRef.current = run;
 
-  // autoRun：加载即执行（inline 区块）
+  // autoRun: execute on load (inline sections)
   useEffect(() => {
     for (const sec of sections) {
       const auto = shouldAutoRun ? shouldAutoRun(sec) : !!sec.autoRun && sec.display !== 'dialog';
@@ -624,14 +624,14 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // refreshOn 联动：上游产出新结果时自动重跑本区块（跨函数联动）。
+  // refreshOn linkage: rerun this section automatically when upstream produces a new result (cross-function linkage).
   useEffect(() => {
     resultsRef.current = results;
   }, [results]);
 
-  /** U9 refreshOn 级联失败策略：上游依赖最新结果为失败时本区块的行为——
-   * pause（默认）= 本次不重跑、数据保持并提示；keep = 不重跑、静默保留
-   * 上次结果；clear = 不重跑、清空本区块数据（明确失效）。 */
+  /** U9 refreshOn cascade failure policy: this section's behavior when the latest result of an upstream
+   * dependency failed - pause (default) = skip this rerun, keep data and notify; keep = no rerun, silently keep
+   * the last result; clear = no rerun, clear this section's data (explicit invalidation). */
   const applyCascadePolicy = useCallback(
     (sec: T, failedDep: string) => {
       const policy = sec.cascadePolicy ?? 'pause';
@@ -650,21 +650,21 @@ export function useCompositeRuntime<T extends RuntimeSection>(
           ),
         );
       }
-      // keep：静默保留上次结果
+      // keep: silently keep the last result
     },
     [message, intl],
   );
 
-  // B2：级联信号 = 各区块「修订号:成败标记」。修订号是每次产出新结果的单调
-  // 计数（成功/失败都算），因此「连续两次成功但数据不同」也会改变信号——旧
-  // 信号只看 key 集合 + o/e 翻转，同态新值触不到下游。
+  // B2: the cascade signal = each section's "revision:success/failure marker". The revision is a monotonic
+  // counter incremented for every new result (success/failure both count), so "two consecutive successes with
+  // different data" also changes the signal - the old signal only looked at the key set + o/e flips, and same-state new values never reached downstream.
   const cascadeSignal = Object.keys(results)
     .sort()
     .map((k) => `${k}:${revisions[k] ?? 0}:${isFailedResult(results[k]) ? 'e' : 'o'}`)
     .join(',');
 
-  // B2：依赖循环判定——refreshOn 图回溯到自身即拒绝联动（A→B→A）。仅标记
-  // 处于循环中的区块，其余级联照常。
+  // B2: dependency cycle detection - if the refreshOn graph traces back to the section itself, reject the linkage (A→B→A).
+  // Only sections inside a cycle are marked; all other cascades run as usual.
   const cyclicSections = useMemo(() => {
     const graph = new Map<string, string[]>();
     for (const sec of sections) graph.set(sec.key, sec.refreshOn || []);
@@ -697,21 +697,21 @@ export function useCompositeRuntime<T extends RuntimeSection>(
       const depRev = sec.refreshOn
         .filter((dep) => dep in results)
         .reduce((max, dep) => Math.max(max, revisions[dep] ?? 0), 0);
-      if (depRev === 0) continue; // 上游尚无结果
-      // 在跑时不消费修订号：等 running 翻转后重入本 effect，用最新上游数据重跑
+      if (depRev === 0) continue; // upstream has no result yet
+      // Do not consume the revision while running: re-enter this effect after running flips, rerunning with the latest upstream data
       if (running[sec.key]) continue;
-      if (seen[sec.key]?.rev >= depRev) continue; // 该修订号已联动过
+      if (seen[sec.key]?.rev >= depRev) continue; // this revision already triggered the linkage
       const failedDep = sec.refreshOn.find((dep) => isFailedResult(results[dep]));
       const prevFailed = seen[sec.key]?.failed ?? false;
       seen[sec.key] = { rev: depRev, failed: !!failedDep };
-      if (cyclicSections.has(sec.key)) continue; // 循环依赖：拒绝联动
+      if (cyclicSections.has(sec.key)) continue; // cyclic dependency: linkage rejected
       if (failedDep) {
-        // U9：失败态首次出现才提示（同态连续失败不重复打扰）
+        // U9: notify only when the failure state first appears (consecutive failures in the same state do not re-disturb)
         if (!prevFailed) applyCascadePolicy(sec, failedDep);
         continue;
       }
-      // 发起前把上游最新输出同步并入 inputsRef（state 版 sectionInputs 要到
-      // 下一渲染才可见，直接读会拿到旧入参——「同态新数据」验收的关键）。
+      // Before dispatching, synchronously merge the upstream's latest output into inputsRef (the state copy
+      // of sectionInputs is not visible until the next render, so reading it directly yields old inputs - the key to the "same-state new data" acceptance).
       const merged: Record<string, unknown> = { ...(inputsRef.current[sec.key] || {}) };
       for (const dep of sec.refreshOn) {
         const depData = (results[dep] as { data?: Record<string, unknown> } | null | undefined)
@@ -725,7 +725,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cascadeSignal, running]);
 
-  // 上游输出同名字段合并进下游输入（按实际差异返回，避免无谓重渲染）
+  // Merge same-named upstream output fields into downstream inputs (return only on actual differences to avoid needless re-renders)
   useEffect(() => {
     setSectionInputs((prev) => {
       const next = { ...prev };
@@ -748,8 +748,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cascadeSignal]);
 
-  /** D3 翻页/改每页条数：先同步写入分页状态（run 同帧读取），
-   * 再按新 page/pageSize 重跑区块——筛选与列设置不变，仅分页参数变化。 */
+  /** D3 page change / page size change: synchronously write the pagination state first (read by run in the
+   * same frame), then rerun the section with the new page/pageSize - filters and column settings stay unchanged; only pagination params change. */
   const handleTablePageChange = useCallback((sec: T, page: number, size: number) => {
     const cur = tablePagesRef.current[sec.key];
     if (!cur) return;
@@ -759,9 +759,9 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     runRef.current(sec).catch(() => undefined);
   }, []);
 
-  /** D3 表头排序（仅服务端分页启用时受控）：排序只改变结果集顺序，
-   * 因此回首页但不属于筛选指纹；排序状态不进 sectionInputs，已选行不因
-   * 排序被判过期（与分页参数同口径）。字段未变或已取消排序时不重复重跑。 */
+  /** D3 header sorting (controlled only when server-side pagination is enabled): sorting only reorders the
+   * result set, so it resets to page 1 but is not part of the filter fingerprint; the sort state does not
+   * enter sectionInputs, so selected rows are not deemed stale because of sorting (same criterion as the pagination params). Do not rerun again when the field is unchanged or sorting is cancelled. */
   const handleTableSortChange = useCallback(
     (sec: T, field: string | undefined, order: 'asc' | 'desc' | undefined) => {
       const cur = tablePagesRef.current[sec.key];
@@ -780,8 +780,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [],
   );
 
-  /** 表格分页 UI：enabled 时服务端分页（current/pageSize 受控、total 已落账），
-   * 否则保持客户端分页（不分页请求，避免全量拉取被误判为只有一页）。 */
+  /** Table pagination UI: when enabled, server-side pagination (controlled current/pageSize, total from the ledger);
+   * otherwise client-side pagination stays in place (no paging request, avoiding a full fetch being misread as a single page). */
   const tablePaginationProps = useCallback(
     (sec: T): TablePaginationProps => {
       const cfg = tablePaginationOf(sec);
@@ -808,8 +808,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [handleTablePageChange, intl, tablePages],
   );
 
-  /** D3 当前表格排序（渲染端列受控 sortOrder 的数据来源；非服务端分页
-   * 区块无分页状态，返回 undefined，排序由 antd 本地完成）。 */
+  /** D3 current table sort (the data source for the renderer's controlled column sortOrder; non-server-pagination
+   * sections have no pagination state, return undefined, and sorting is done locally by antd). */
   const tableSortStateOf = useCallback(
     (sec: T): TableSortState | undefined => {
       return tablePages[sec.key]?.sort;
@@ -817,15 +817,15 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [tablePages],
   );
 
-  /** 危险操作确认（D2）：确认框内展示即将提交/执行的完整内容——参数按字段
-   * 标题与枚举文案渲染（不显示原始字段 key），链步骤逐行列目标；确认后执行。 */
+  /** Danger operation confirmation (D2): the dialog shows the complete content about to be submitted/executed -
+   * parameters rendered by field title and enum copy (raw field keys are not shown), chain steps list targets line by line; executes after confirmation. */
   const confirmDanger = useCallback(
     (opts: {
       label: string;
       entries?: ConfirmEntry[];
       steps?: ConfirmContentModel['steps'];
       onOk: () => void;
-      /** 弹窗内二次确认（D2）需要取消回调：取消时让提交路径知晓未确认。 */
+      /** The in-dialog second confirmation (D2) needs an onCancel callback: on cancel, let the submission path know it was not confirmed. */
       onCancel?: () => void;
     }) => {
       modal.confirm({
@@ -846,7 +846,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [modal, intl],
   );
 
-  /** 动作参数表达式求值（预览可注入自定义求值空间）。 */
+  /** Action parameter expression evaluation (preview can inject a custom evaluation space). */
   const resolveParams = useCallback(
     (params: Record<string, string> | undefined, ctx?: Record<string, unknown>) =>
       resolveStepParams(params, paramsSpace ? paramsSpace() : resultsRef.current, ctx) as Record<
@@ -856,8 +856,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [paramsSpace],
   );
 
-  /** 目标（区块 key / 弹窗分组名）的表单展示规格：确认框据此按字段标题、
-   * 枚举文案渲染待提交的参数。 */
+  /** Form presentation spec of the target (section key / dialog group name): the confirmation dialog uses it
+   * to render the parameters about to be submitted by field title and enum copy. */
   const formSpecOfTarget = useCallback(
     (target: string): FormPresentationSpec | undefined => {
       const hits = sectionsRef.current.filter(
@@ -868,9 +868,9 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [sectionsRef],
   );
 
-  /** 打开弹窗：目标可以是区块 key 或弹窗分组名（Group）。
-   * 危险操作先确认（确认内容 = 预填参数 + 将执行的动作链步骤），确认后开弹窗并
-   * 执行动作链；非危险直接开弹窗并执行动作链。 */
+  /** Open a dialog: the target can be a section key or a dialog group name (Group).
+   * Danger operations confirm first (confirmation content = prefilled params + the action chain steps to
+   * execute); after confirmation the dialog opens and the action chain executes; non-danger opens the dialog and executes the chain directly. */
   const openDialog = useCallback(
     (opts: {
       target: string;
@@ -879,14 +879,14 @@ export function useCompositeRuntime<T extends RuntimeSection>(
       label?: string;
       steps?: ConfirmContentModel['steps'];
       afterOpen?: () => void;
-      /** D2 跨目标总量：源表格区块的已选目标数（批量确认据此对
-       * x-field-per-target 字段追加总量条目）。 */
+      /** D2 cross-target total: the number of selected targets in the source table section (batch confirmation
+       * appends a total entry for x-field-per-target fields on this basis). */
       targetCount?: number;
     }) => {
       setSectionInputs((prev) => ({ ...prev, [opts.target]: opts.params }));
       const open = () => {
         setDialogKey(opts.target);
-        // 危险确认基线只归属本次弹窗打开；非危险打开必须清空旧基线。
+        // The danger confirmation baseline belongs only to this dialog open; non-danger opens must clear the old baseline.
         setDangerConfirm(
           opts.danger && opts.label
             ? { target: opts.target, confirmed: opts.params, targetCount: opts.targetCount }
@@ -920,7 +920,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [resolveSection],
   );
 
-  /** 动作链执行：run/refresh（params 来源解析）/openModal/closeModal/navigate/showMessage。 */
+  /** Action chain execution: run/refresh (param source resolution)/openModal/closeModal/navigate/showMessage. */
   const runChain = useCallback(
     async (chain: RuntimeStep[] | undefined, ctx?: Record<string, unknown>): Promise<void> => {
       for (const step of chain ?? []) {
@@ -929,8 +929,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
           continue;
         }
         if (step.kind === 'navigate') {
-          // C-018：navigate 走 scheme 白名单 + noopener——非法 scheme
-          // （javascript:/data: 等）不开窗，新窗口不反向控制 opener。
+          // C-018: navigate goes through a scheme whitelist + noopener - illegal schemes
+          // (javascript:/data: etc.) never open a window, and the new window cannot reverse-control the opener.
           const safeUrl = safeExternalHref(step.params?.url);
           if (safeUrl) window.open(safeUrl, '_blank', 'noopener');
           continue;
@@ -940,8 +940,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
           continue;
         }
         if (step.kind === 'openModal' && step.target) {
-          // 链内打开弹窗（如「关闭当前 → 打开下一个」多步向导）：params 按表达式
-          // 求值为弹窗预填初值——缺失此分支会让 openModal 链步骤发布后静默丢弃。
+          // Open a dialog from within a chain (e.g. a multi-step wizard "close current -> open next"):
+          // params are evaluated by expression as the dialog's prefilled initial values - without this branch, openModal chain steps would be silently dropped after publish.
           openDialog({
             target: step.target,
             params: resolveParams(step.params, ctx),
@@ -951,8 +951,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
         if (step.kind === 'runBinding' || step.kind === 'refreshNode') {
           const target = resolveTarget(step.target);
           if (!target) continue;
-          // B2：链步骤顺序执行且失败中止——执行类步骤失败即终止整条链，不再
-          // 吞错继续跑后续步骤（避免「操作失败却跳转成功页」这类假成功）。
+          // B2: chain steps execute in order and abort on failure - a failing execution step terminates the
+          // whole chain instead of swallowing the error and running later steps (avoiding fake successes like "the operation failed but it navigated to the success page").
           try {
             await runRef.current(target, resolveParams(step.params, ctx));
           } catch {
@@ -964,7 +964,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [message, openDialog, resolveParams, resolveTarget, setDialogKey],
   );
 
-  /** 区块事件执行：events 里找事件名 → 主动作 + 链。 */
+  /** Section event execution: find the event name in events -> primary action + chain. */
   const fireEvent = useCallback(
     (sec: T, eventName: string, ctx?: Record<string, unknown>) => {
       const binding = (sec.events ?? []).find((e) => e.event === eventName);
@@ -974,26 +974,26 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [runChain],
   );
 
-  /** 清空区块执行反馈（改输入或关弹窗时旧反馈失效）。 */
+  /** Clear the section's execution feedback (old feedback becomes invalid when inputs change or the dialog closes). */
   const clearExecFeedbackOf = useCallback((key: string) => {
     setExecFailures((prev) => (prev[key] ? { ...prev, [key]: null } : prev));
     setExecPending((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
   }, []);
 
-  /** D4：表单区块提交统一出口。ok=true 仅表示业务执行成功（同步结果），
-   * 调用方据此关弹窗；审批待处理 / 任务已提交 / 执行失败均保持弹窗开启，
-   * 把待处理入口与字段级错误留在用户面前。
+  /** D4: unified submission outlet for form sections. ok=true only means the business execution succeeded (sync
+   * result), and the caller closes the dialog on that basis; approval pending / task submitted / execution
+   * failure all keep the dialog open, leaving the pending entry and field-level errors in front of the user.
    *
-   * D2：危险动作打开的弹窗，用户在弹窗内改动参数后，实际提交内容已超出原
-   * 确认范围——执行前按最终值重新确认（未改动则沿用原确认，不重复打扰）。
-   * 重新确认期间返回 false：不落页面状态、不执行，弹窗保留。 */
+   * D2: for a dialog opened by a danger action, once the user edits params inside the dialog, what is actually
+   * submitted exceeds the original confirmation scope - re-confirm against the final values before executing
+   * (if unchanged, the original confirmation stands; do not re-disturb). During re-confirmation it returns false: nothing is written to page state, nothing executes, and the dialog stays. */
   const submitForm = useCallback(
     async (sec: T, values: FormValues): Promise<SubmitFormOutcome> => {
       const plain = values as Record<string, unknown>;
       const execute = async (): Promise<SubmitFormOutcome> => {
         clearExecFeedbackOf(sec.key);
-        // 无表单区块（降级执行按钮）不落页面状态：与既有提交路径行为对齐。
-        // SUI-026：JSON 根区块的整值是数组/标量，不能对象展开——原样落 values。
+        // Sections without a form (degraded execute button) do not write page state: aligned with the existing submission path behavior.
+        // SUI-026: the whole value of a JSON root section is an array/scalar and must not be object-spread - it lands in values as-is.
         if (sec.form) {
           if (Array.isArray(plain)) {
             onPageStateMerge?.(sec.key, { values: plain });
@@ -1003,8 +1003,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
         }
         try {
           const r = await runRef.current(sec, plain);
-          // 无结果（preview / 旧响应拒收）与结果体自带 error 标记都不算成功：
-          // 后者若不门控，执行器返回错误体（未抛异常）会误触发 success 级联。
+          // No result (preview / stale response rejected) and a result body carrying its own error marker are
+          // both not a success: without gating the latter, an error body returned by the executor (without throwing) would wrongly trigger the success cascade.
           if (!r || isErrorExecResult(r)) return { ok: false };
           const outcome = describeExecOutcome(r);
           if (outcome === 'approval') {
@@ -1032,14 +1032,14 @@ export function useCompositeRuntime<T extends RuntimeSection>(
           return { ok: true, replayed: r.replayed === true };
         } catch (e) {
           setExecFailures((prev) => ({ ...prev, [sec.key]: describeExecFailure(e) }));
-          // 上抛：弹窗提交路径沿用既有失败 toast 分支（含 T8 unbound 指引文案）
+          // Re-throw: the dialog submission path keeps its existing failure toast branch (including the T8 unbound guidance copy)
           throw e;
         }
       };
       const dc = dangerConfirm;
       if (dc && sectionInDialog(sec, dc.target) && confirmPayloadChanged(dc.confirmed, plain)) {
-        // 调用方 await 本返回值的最终结论：确认后执行成功才会关弹窗；
-        // 取消则保持弹窗与已改参数（不执行）。失败向上抛，沿用既有 toast 分支。
+        // The caller awaits the final conclusion of this return: only an execution success after confirmation
+        // closes the dialog; cancelling keeps the dialog and the edited params (nothing executes). Failures propagate up and reuse the existing toast branch.
         return new Promise<SubmitFormOutcome>((resolve, reject) => {
           confirmDanger({
             label: localizedText(sec.title, 'zh-CN', sec.key),
@@ -1056,7 +1056,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [message, intl, onPageStateMerge, fireEvent, clearExecFeedbackOf, dangerConfirm, confirmDanger],
   );
 
-  /** V5：表单当前值缓冲写入（防抖后进 results[key].values，{{var.values.x}}）。 */
+  /** V5: buffered write of current form values (into results[key].values after the debounce, for {{var.values.x}}). */
   const mergeFormValues = useCallback(
     (key: string, values: Record<string, unknown>) => {
       valuesMergeRef.current[key] = values;
@@ -1065,7 +1065,7 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [scheduleValuesFlush],
   );
 
-  /** 常量表单值缓冲写入（防抖后进 results[key]，驱动 refreshOn 联动）。 */
+  /** Buffered write of static form values (into results[key] after the debounce, driving refreshOn linkage). */
   const mergeStaticValues = useCallback(
     (key: string, values: Record<string, unknown>) => {
       staticMergeRef.current[key] = { data: values, values };
@@ -1074,8 +1074,8 @@ export function useCompositeRuntime<T extends RuntimeSection>(
     [scheduleStaticFlush],
   );
 
-  /** 行字段映射：params 目标参数名 → 本行字段名。
-   * V5 兼容两种形态：纯字段名（V3 编辑器产出）与 `row.字段`（{{row.x}} 编译产物）。 */
+  /** Row field mapping: params target parameter name -> this row's field name.
+   * V5 accepts both shapes: bare field names (V3 editor output) and `row.field` (compiled from {{row.x}}). */
   const mapRowParams = useCallback(
     (mapping: Record<string, string> | undefined, row: Record<string, unknown>) => {
       const out: Record<string, unknown> = {};

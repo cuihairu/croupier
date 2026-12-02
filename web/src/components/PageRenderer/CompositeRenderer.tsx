@@ -37,13 +37,17 @@ import type {
   ColumnSpec,
 } from '@/types/dashboard';
 
-// 分页数据适配层已归位到共享运行时模块（B1 ④：状态/联动/动作链唯一实现）；
-// 保留此处的再导出以维持既有导入路径。
+// The pagination data adapter has moved to the shared runtime module
+// (B1 4: the single implementation for state/interaction/action chains);
+// the re-export here is kept to preserve existing import paths.
 export { paginationRequestParams, estimateTotal } from './compositeRuntime';
 
-/** D3 列排序比较函数（分页未启用时的客户端排序）：number 列按数值，
- * 其余按字符串码点序（ISO 日期串的字典序即时间序）；缺失值排末尾。
- * 服务端分页启用时列用 sorter=true（仅表头 UI），排序状态下推请求。 */
+/** D3 column sort comparator (client-side sorting when pagination is
+ * disabled): number columns compare numerically, everything else by string
+ * code point order (lexicographic order of ISO date strings equals time
+ * order); missing values sort last. When server-side pagination is enabled,
+ * columns use sorter=true (header UI only) and sort state is pushed down to
+ * the request. */
 function columnSorter(
   c: ColumnSpec,
 ): (a: Record<string, unknown>, b: Record<string, unknown>) => number {
@@ -65,9 +69,10 @@ function columnSorter(
   };
 }
 
-/** D5 列单元格语义渲染：enum→Tag 标签、render copy→可复制、datetime→带
- * 浏览器时区标签格式化、unit 后缀（number 列）。无匹配返回 undefined（走
- * 表格默认文本渲染）；空值统一 '- '。 */
+/** D5 column cell semantic rendering: enum -> Tag label, render copy ->
+ * copyable, datetime -> formatted with a browser-timezone tag, unit suffix
+ * (number columns). Returns undefined when nothing matches (falls through to
+ * the table's default text rendering); empty values are uniformly '- '. */
 function compositeColumnRender(
   c: ColumnSpec,
 ): ((_: unknown, row: Record<string, unknown>) => React.ReactNode) | undefined {
@@ -106,19 +111,24 @@ function compositeColumnRender(
   };
 }
 
-/** 组合页渲染器：区块栅格布局；autoRun 加载即执行；refreshOn 联动
- * 自动重跑；dialog 形态区块由行操作/工具栏按钮触发弹窗打开（行字段
- * 映射进表单参数）；操作成功后按 onSuccessRefresh 刷新目标区块。
+/** Composite page renderer: sections laid out on a grid; autoRun executes on
+ * load; refreshOn interactions re-run automatically; dialog-shaped sections
+ * open as modals triggered by row actions/toolbar buttons (row fields map
+ * into form params); on success, target sections refresh per onSuccessRefresh.
  *
- * 状态机/级联/动作链不在本文件实现——统一走 useCompositeRuntime，与编辑器
- * 预览共用同一份运行时（B1：三个执行面只差异注入的 execute 适配器）。 */
+ * The state machine/cascading/action chain is not implemented in this file —
+ * everything goes through useCompositeRuntime, sharing the same runtime with
+ * the editor preview (B1: the three execution surfaces differ only in the
+ * injected execute adapter). */
 export const CompositeRenderer: React.FC<{
   sections: CompositeSection[];
   bindings: PageFunctionBinding[];
   onExecute: PageExecuteFn;
   preview: boolean;
-  /** 常量表单/表单提交值并入 page_state（显式参数映射的数据来源）。
-   * V5 mode='merge'：按区块键浅合并（selectedRow/data 分支共存），默认 replace。 */
+  /** Static-form/form-submitted values merged into page_state (the data
+   * source for explicit param mapping).
+   * V5 mode='merge': shallow merge by section key (selectedRow/data branches
+   * coexist); defaults to replace. */
   onPageStateMerge?: (
     key: string,
     values: Record<string, unknown>,
@@ -153,17 +163,19 @@ export const CompositeRenderer: React.FC<{
     sections,
     preview,
     onPageStateMerge,
-    // 执行适配器（B1 注入点）：发布页 = 已发布快照绑定执行。
+    // Execute adapter (B1 injection point): published page = executes published snapshot bindings.
     execute: (sec, inputs) => onExecute(sec.bindingId, { form: inputs as never }),
   });
 
-  /** D4：区块执行反馈条——失败给稳定错误码 + 字段级定位，待处理给审批 /
-   * 任务入口。字段名按表单展示层 label 渲染（与 D2 确认框同源），不显示
-   * 原始 key。 */
+  /** D4: section execution feedback bar — failures get a stable error code +
+   * field-level locating, pending states get approval/task entries. Field
+   * names render as form display-layer labels (same source as the D2 confirm
+   * dialog); raw keys are not shown. */
   const renderExecFeedback = (sec: CompositeSection): React.ReactNode => {
     const failure = execFailures[sec.key];
     const pending = execPending[sec.key];
-    // D4：已注入控件的字段错误不再重复列在反馈条里，只留表单外的未知字段
+    // D4: field errors already injected into controls are not listed again in
+    // the feedback bar; only unknown fields outside the form remain
     const residualFieldErrors = failure
       ? failure.fieldErrors.filter(
           (fe) => !fe.field || !formFieldErrors(sec.form, failure)[fe.field],
@@ -176,13 +188,13 @@ export const CompositeRenderer: React.FC<{
       );
     return (
       <>
-        {/* D1：多阶段状态反馈阶段条，与下方 Alert/Result 同源派生。复合编排
-         * 不查询审批状态（无续跑查询通道），审批中按 process 呈现；失败终态
-         * 停在提交阶段 error，与操作页一致。 */}
+        {/* D1: multi-stage status feedback stage bar, derived from the same source as the Alert/Result below. Composite
+         * orchestration does not query approval status (no continuation query channel); approval-pending renders as
+         * process; failure terminal state stops at submit-stage error, consistent with the operation page. */}
         <OperationStageBar
           input={{
             loading: running[sec.key] || false,
-            // D4：结果未知（超时/网络中断）不是「已失败」，阶段条不落 submit error
+            // D4: unknown outcome (timeout/network interruption) is not "failed"; the stage bar does not land on submit error
             hasError: !!failure && failure.outcome !== 'unknown',
             resultKind: pending ? (pending.outcome === 'approval' ? 'approval' : 'task') : null,
             approvalStatus: null,
@@ -191,8 +203,10 @@ export const CompositeRenderer: React.FC<{
         />
         {failure ? (
           failure.outcome === 'unknown' ? (
-            // D4：超时/网络中断——请求可能已在服务端执行，结果未知；不得按
-            // 「已失败」提示盲目重复提交，只能经幂等键安全重试或查询执行状态。
+            // D4: timeout/network interruption — the request may already have
+            // executed on the server, outcome unknown; do not prompt "failed"
+            // and blindly resubmit. Only retry safely via idempotency keys or
+            // query the execution status.
             <Alert
               type="warning"
               showIcon
@@ -315,10 +329,10 @@ export const CompositeRenderer: React.FC<{
     (s) => s.display !== 'dialog' && s.display !== 'tab' && s.display !== 'card',
   );
   const tabbed = sections.filter((s) => s.display === 'tab');
-  // #94 卡片分组：display='card' 区块按 group 聚合渲染进同一 Card（整行）
+  // #94 card grouping: display='card' sections aggregate by group into the same Card (full row)
   const carded = sections.filter((s) => s.display === 'card');
   const dialogs = sections.filter((s) => s.display === 'dialog');
-  /** dialogKey 命中的弹窗分组（target 可为 group 名或区块 key）。 */
+  /** Dialog groups hit by dialogKey (target can be a group name or a section key). */
   const groupOf = (sec: CompositeSection): string => sec.group ?? sec.key ?? sec.bindingId;
   const activeDialogs = dialogKey
     ? dialogs.filter(
@@ -326,9 +340,11 @@ export const CompositeRenderer: React.FC<{
       )
     : [];
 
-  /** 表格区块的工具栏按钮：编辑器把按钮编译到 table section 的 toolbar
-   * （compiler compileButton），渲染端必须在表格卡片头部消费——否则按钮
-   * 发布后消失。行为与 view=toolbar 独立区块分支一致。 */
+  /** Toolbar buttons of table sections: the editor compiles buttons into the
+   * table section's toolbar (compiler compileButton), and the renderer must
+   * consume them at the head of the table card — otherwise the buttons vanish
+   * after publishing. Behavior is consistent with the standalone
+   * view=toolbar section branch. */
   const toolbarButtonsOf = (sec: CompositeSection): React.ReactNode =>
     (sec.toolbar?.actions || []).map((act, i) => (
       <Button
@@ -344,12 +360,13 @@ export const CompositeRenderer: React.FC<{
               label: localizedText(act.label, 'zh-CN'),
               steps: act.chain,
               afterOpen: () => runChain(act.chain),
-              // D2 跨目标总量：本表格区块已选目标数（多选时确认框对
-              // x-field-per-target 字段追加总量条目）。
+              // D2 cross-target total: the selected target count of this table
+              // section (for multi-select, the confirm dialog appends a total
+              // entry for x-field-per-target fields).
               targetCount: selRows[sec.key]?.length,
             });
           } else if (act.danger) {
-            // D2：无目标弹窗的危险操作（纯动作链）同样先确认，确认内容列链步骤
+            // D2: dangerous operations without targets (pure action chains) are also confirmed first; the confirm content lists the chain steps
             confirmDanger({
               label: localizedText(act.label, 'zh-CN'),
               steps: act.chain,
@@ -364,19 +381,23 @@ export const CompositeRenderer: React.FC<{
       </Button>
     ));
 
-  /** D2 批量目标核对：行选择配置（multiple=true 才启用 checkbox 多选与
-   * 选择栏；缺省保持既有单选 radio 语义）。 */
+  /** D2 batch target verification: row selection config (multiple=true
+   * enables checkbox multi-select and the selection bar; absent keeps the
+   * existing radio single-select semantics). */
   const tableSelectionOf = (sec: CompositeSection) =>
     sec.table?.selection?.multiple ? sec.table.selection : undefined;
 
-  /** D2 行标识口径：selection.identityKey → 表格身份列，与目标清单、选择
-   * 计数取同一口径（多选缺身份列时 batchSelection.rowIdentity 按
-   * id/key/数据串兜底，跨页保留可能错位——编辑器提示配置身份列）。 */
+  /** D2 row identity basis: selection.identityKey -> the table identity
+   * column, the same basis as the target list and selection counts (for
+   * multi-select without an identity column, batchSelection.rowIdentity falls
+   * back to id/key/data string; cross-page retention can misalign — the editor
+   * prompts to configure an identity column). */
   const rowIdKeyOf = (sec: CompositeSection) =>
     sec.table?.selection?.identityKey || sec.table?.identityKey;
 
-  /** D2 目标清单列：身份列置前，随后按展示列序最多补两列（缺失时人性化
-   * key 而非原始字段名——与资源页目标清单同一口径）。 */
+  /** D2 target list columns: the identity column goes first, then at most two
+   * more columns in display order (missing titles use a humanized key rather
+   * than the raw field name — same basis as the resource page target list). */
   const targetListColumnsOf = (sec: CompositeSection, idKey: string | undefined) => {
     const cols = (sec.table?.columns ?? []).slice();
     cols.sort((a, b) => {
@@ -392,18 +413,22 @@ export const CompositeRenderer: React.FC<{
     }));
   };
 
-  // D2：选择状态按区块 key 记账（跨页保留的选中行对象 + 键 + 筛选变更警示
-  // + 目标清单弹窗归属）。选择行写入运行时（selectedRow/selectedRows），
-  // 供 inputAssignments 服务端求值与 rowSelected 事件消费。
+  // D2: selection state is tracked per section key (cross-page retained row
+  // objects + keys + filter-change warning + target list modal ownership).
+  // Selected rows are written into the runtime (selectedRow/selectedRows) for
+  // inputAssignments server-side evaluation and rowSelected event consumption.
   const [selRows, setSelRows] = useState<Record<string, FormValues[]>>({});
   const [selKeys, setSelKeys] = useState<Record<string, React.Key[]>>({});
   const [selStale, setSelStale] = useState<Record<string, boolean>>({});
   const [targetListKey, setTargetListKey] = useState<string | null>(null);
   const selFingerprintRef = useRef<Record<string, string | null>>({});
 
-  // D2：筛选变化后旧选择的核对提示。指纹取执行入参（sectionInputs 含上游
-  // 映射后的查询条件，分页参数在 run 内并入不入账——翻页不算筛选变更）；
-  // 每次入参变化重新判定，选择变更（selRows）时同条件重算回 false。
+  // D2: stale-selection check after filter changes. The fingerprint comes from
+  // execution inputs (sectionInputs contains upstream-mapped query conditions;
+  // pagination params are merged inside run without being recorded — paging is
+  // not a filter change). Re-evaluated on every input change; when the
+  // selection changes (selRows), the same conditions recompute it back to
+  // false.
   useEffect(() => {
     const next: Record<string, boolean> = {};
     for (const sec of sections) {
@@ -430,8 +455,9 @@ export const CompositeRenderer: React.FC<{
     setSelectionState(sec.key, []);
   };
 
-  /** 表格区块渲染（D2 批量目标核对：选择栏 + 目标清单 + 多选/单选差异；
-   * 单选 radio 路径保持既有 rowSelected 事件语义）。 */
+  /** Table section rendering (D2 batch target verification: selection bar +
+   * target list + multi/single-select differences; the single-select radio
+   * path keeps the existing rowSelected event semantics). */
   const renderTable = (sec: CompositeSection): React.ReactNode => {
     const sel = tableSelectionOf(sec);
     const idKey = rowIdKeyOf(sec);
@@ -517,8 +543,9 @@ export const CompositeRenderer: React.FC<{
                   onChange: (nextKeys, nextRows) => {
                     setSelRows((prev) => ({ ...prev, [sec.key]: nextRows as FormValues[] }));
                     setSelKeys((prev) => ({ ...prev, [sec.key]: nextKeys }));
-                    // V5：选中行写入运行时状态（selectedRow/selectedRows
-                    // 数据来源，{{var.selectedRows.x}} 服务端求值）。
+                    // V5: selected rows are written into runtime state (the
+                    // data source of selectedRow/selectedRows, with
+                    // {{var.selectedRows.x}} evaluated server-side).
                     setSelectionState(sec.key, nextRows as Record<string, unknown>[]);
                     if (nextRows[0] && (sec.events ?? []).some((e) => e.event === 'rowSelected')) {
                       fireEvent(sec, 'rowSelected', nextRows[0] as Record<string, unknown>);
@@ -528,8 +555,9 @@ export const CompositeRenderer: React.FC<{
               : {
                   type: 'radio',
                   onChange: (_keys, nextRows) => {
-                    // V5：选中行写入运行时状态（{{var.selectedRow.x}} 数据来源），
-                    // 仅在绑定 rowSelected 事件时同步触发事件。
+                    // V5: selected rows are written into runtime state (the
+                    // data source of {{var.selectedRow.x}}); the event fires
+                    // only when a rowSelected event is bound.
                     setSelectionState(sec.key, nextRows as Record<string, unknown>[]);
                     if (nextRows[0] && (sec.events ?? []).some((e) => e.event === 'rowSelected')) {
                       fireEvent(sec, 'rowSelected', nextRows[0] as Record<string, unknown>);
@@ -541,16 +569,17 @@ export const CompositeRenderer: React.FC<{
             ...(sec.table?.columns || []).map((c) => {
               const serverPage = sec.table?.pagination?.enabled === true;
               const sortState = tableSortStateOf(sec);
-              // 受控 sortOrder 仅在有值时下键：antd 以 `'sortOrder' in column`
-              // 判定受控排序，显式 undefined 会让内部排序状态失效（点击
-              // 表头不排序）。
+              // Controlled sortOrder is only keyed when it has a value: antd
+              // decides controlled sorting via `'sortOrder' in column`; an
+              // explicit undefined breaks the internal sort state (clicking
+              // the header no longer sorts).
               const sortOrder: 'ascend' | 'descend' | undefined =
                 c.sortable && serverPage && sortState?.field === c.key
                   ? sortState.order === 'desc'
                     ? 'descend'
                     : 'ascend'
                   : undefined;
-              // D5：单位/枚举标签/复制/时区标注的列语义渲染
+              // D5: column semantic rendering for units/enum tags/copy/timezone labels
               const cellRender = compositeColumnRender(c);
               const unitText = c.unit ? localizedText(c.unit, 'zh-CN', '') : '';
               return {
@@ -558,9 +587,11 @@ export const CompositeRenderer: React.FC<{
                 dataIndex: c.key,
                 ellipsis: true,
                 ...(cellRender ? { render: cellRender } : {}),
-                // D3：可排序列给表头排序 UI。分页未启用时 antd 本地排序
-                //（compare 函数）；启用时 sorter=true（仅 UI），排序状态
-                // 经受控 sortOrder 下推请求（sortBy/sortOrder）。
+                // D3: sortable columns get header sort UI. When pagination is
+                // disabled, antd sorts locally (compare function); when
+                // enabled, sorter=true (UI only) and the sort state is pushed
+                // down to the request via controlled sortOrder
+                // (sortBy/sortOrder).
                 ...(c.sortable
                   ? {
                       sorter: serverPage ? true : columnSorter(c),
@@ -596,7 +627,7 @@ export const CompositeRenderer: React.FC<{
                                   afterOpen: () => runChain(ra.chain, row),
                                 });
                               } else if (ra.danger) {
-                                // D2：行级危险操作无目标弹窗时先确认（ctx 为当前行）
+                                // D2: row-level dangerous operations confirm first when there is no target dialog (ctx is the current row)
                                 confirmDanger({
                                   label: localizedText(ra.label, 'zh-CN'),
                                   steps: ra.chain,
@@ -618,9 +649,12 @@ export const CompositeRenderer: React.FC<{
           ]}
           dataSource={data}
           onChange={(_pagination, _filters, sorter) => {
-            // D3：排序变化走受控状态（服务端分页时下推 sortBy/sortOrder 并
-            // 回首页重跑；客户端排序由 antd 本地完成，运行时按分页状态
-            // 兜底 no-op）。翻页不经过此分支（pagination.onChange 已接手）。
+            // D3: sort changes go through controlled state (with server-side
+            // pagination, sortBy/sortOrder are pushed down and the page resets
+            // to the first page for a re-run; client-side sorting is done by
+            // antd locally, and the runtime falls back to a no-op based on the
+            // pagination state). Page changes do not pass through this branch
+            // (pagination.onChange already handles them).
             const s = (Array.isArray(sorter) ? sorter[0] : sorter) as
               | {
                   order?: 'ascend' | 'descend' | null;
@@ -673,8 +707,10 @@ export const CompositeRenderer: React.FC<{
     <Card
       size="small"
       title={localizedText(sec.title, 'zh-CN', sec.key)}
-      // D4：表单区块提交期间不进整卡骨架——骨架会卸载表单，失败后已填值
-      // 随之丢失；在途状态由表单 disabled 表达。非表单区块保留骨架。
+      // D4: form sections do not enter the full-card skeleton while
+      // submitting — the skeleton unmounts the form and filled values would be
+      // lost on failure; the in-flight state is expressed by the form's
+      // disabled. Non-form sections keep the skeleton.
       loading={(running[sec.key] || false) && !sectionHasForm(sec)}
       extra={
         sec.view === 'table' && (sec.toolbar?.actions?.length ?? 0) > 0 ? (
@@ -699,8 +735,8 @@ export const CompositeRenderer: React.FC<{
         ) : null
       }
     >
-      {/* T8：unbound 阻断（409 executor_unbound）渲染区块级空态 + 去绑定
-          入口；表格/字段区块保持空数据，无伪数据兜底 */}
+      {/* T8: unbound blocking (409 executor_unbound) renders a section-level empty state + a
+          binding entry point; table/field sections stay empty-data with no fake-data fallback */}
       {isExecutorUnboundResult(results[sec.key]) ? (
         <ExecutorUnboundAlert
           functionId={sec.bindingId ? bindingById[sec.bindingId]?.functionId : undefined}
@@ -739,7 +775,7 @@ export const CompositeRenderer: React.FC<{
                     afterOpen: () => runChain(act.chain),
                   });
                 } else if (act.danger) {
-                  // D2：纯链危险操作先确认（与表格工具栏分支同构）
+                  // D2: pure-chain dangerous operations confirm first (isomorphic with the table toolbar branch)
                   confirmDanger({
                     label: localizedText(act.label, 'zh-CN'),
                     steps: act.chain,
@@ -755,8 +791,8 @@ export const CompositeRenderer: React.FC<{
           ))}
         </Space>
       ) : sec.static && sectionHasForm(sec) ? (
-        // 常量表单：不执行绑定，值并入页面状态驱动 refreshOn 联动
-        //（防抖合并，避免文本输入逐键触发下游重跑）
+        // Static form: no bound execution; values merge into page state to drive
+        // refreshOn interactions (debounced merge to avoid per-keystroke downstream reruns)
         <SchemaFormRenderer
           spec={sec.form!}
           initialValues={(sectionInputs[sec.key] || {}) as FormValues}
@@ -774,13 +810,14 @@ export const CompositeRenderer: React.FC<{
             disabled={running[sec.key] || false}
             externalErrors={formFieldErrors(sec.form, execFailures[sec.key])}
             onValuesChange={(_, values) => {
-              // V5：fnForm 当前值防抖写入 results[key].values（{{var.values.x}}）
+              // V5: fnForm current values are debounced into results[key].values ({{var.values.x}})
               mergeFormValues(sec.key, values as Record<string, unknown>);
-              // D4：输入变化后旧失败反馈失效
+              // D4: old failure feedback becomes stale after input changes
               clearExecFeedbackOf(sec.key);
             }}
             onFinish={(values) => {
-              // 失败已在运行时落失败反馈，此处仅防未捕获 rejection
+              // Failures are already recorded into failure feedback by the
+              // runtime; this only guards against uncaught rejections
               submitFormSection(sec, values).catch(() => undefined);
             }}
           />
@@ -792,7 +829,7 @@ export const CompositeRenderer: React.FC<{
             type="primary"
             loading={running[sec.key] || false}
             onClick={() => {
-              // 失败已在运行时落失败反馈，此处仅防未捕获 rejection
+              // Failures are already recorded into failure feedback by the runtime; this only guards against uncaught rejections
               submitFormSection(sec, (sectionInputs[sec.key] || {}) as FormValues).catch(
                 () => undefined,
               );
@@ -808,8 +845,9 @@ export const CompositeRenderer: React.FC<{
   const resultFor = (sec: CompositeSection): Record<string, unknown> | undefined =>
     (results[sec.key] as { data?: Record<string, unknown> } | null | undefined)?.data;
 
-  /** 页签聚合（V2）：同 group → 一个 Tabs（整行）；组内按 tab 标签 → 页，
-   * 页内区块整行堆叠（编辑器页签页的发布形态）。 */
+  /** Tab aggregation (V2): same group -> one Tabs (full row); within a group,
+   * sections stack by tab label -> page; in-page sections stack full-row (the
+   * published form of the editor's tab page). */
   const tabGroups: Array<{
     group: string;
     pages: Array<{ label: string; sections: CompositeSection[] }>;
@@ -835,13 +873,16 @@ export const CompositeRenderer: React.FC<{
     page.sections.push(sec);
   }
 
-  /** U10 区块级条件显示：visibleWhen 按页面状态（results）求值，false
-   * 的 inline/tab 区块不渲染（执行不变——autoRun/refreshOn 照常跑）。
-   * dialog 区块不参与条件显隐（弹窗由动作显式触发）。 */
+  /** U10 section-level conditional display: visibleWhen evaluates against the
+   * page state (results); false inline/tab sections are not rendered
+   * (execution unchanged — autoRun/refreshOn still run). Dialog sections do
+   * not participate in conditional show/hide (dialogs are triggered explicitly
+   * by actions). */
   const isVisible = (sec: CompositeSection): boolean => sectionVisible(sec.visibleWhen, results);
 
-  /** #94 卡片分组聚合：同 group 的 card 区块 → 一个 Card（整行），
-   * 组内区块垂直堆叠（标题缺省回退组名）。 */
+  /** #94 card group aggregation: card sections in the same group -> one Card
+   * (full row), sections stack vertically within the group (a missing title
+   * falls back to the group name). */
   const cardGroups: Array<{ group: string; title: string; sections: CompositeSection[] }> = [];
   for (const sec of carded) {
     const group = sec.group ?? sec.key ?? sec.bindingId;
@@ -896,7 +937,7 @@ export const CompositeRenderer: React.FC<{
         ))}
       </Row>
 
-      {/* 弹窗形态区块：按分组聚合渲染（一个弹窗多区块：表单提交 + 展示组件） */}
+      {/* Dialog-shaped sections: aggregated by group (one dialog, multiple sections: form submission + display components) */}
       {dialogKey && activeDialogs.length > 0 && (
         <Modal
           title={localizedText(activeDialogs[0].title, 'zh-CN', dialogKey)}
@@ -920,18 +961,20 @@ export const CompositeRenderer: React.FC<{
                   fieldErrors={formFieldErrors(sec.form, execFailures[sec.key])}
                   onValuesChange={(values) => {
                     mergeFormValues(sec.key, values);
-                    // D4：输入变化后旧失败反馈失效（弹窗保留待处理提示直至提交）
+                    // D4: old failure feedback becomes stale after input changes (the dialog keeps pending hints until submit)
                     clearExecFeedbackOf(sec.key);
                   }}
                   onSubmit={async (values) => {
                     try {
-                      // D4：审批 / 任务提交 ≠ 业务执行成功——弹窗保持开启，
-                      // 待处理反馈（含审批入口）与字段级错误都留在弹窗内。
+                      // D4: approval/task submission != business execution
+                      // success — the dialog stays open; pending feedback
+                      // (including the approval entry) and field-level errors
+                      // all remain inside the dialog.
                       const outcome = await submitFormSection(sec, values as FormValues);
                       if (!outcome.ok) return;
                       setDialogKey(null);
                       const title = localizedText(sec.title, 'zh-CN', sec.key);
-                      // D4 幂等重放：结果取自服务端已落地记录，明确告知未重复执行。
+                      // D4 idempotent replay: the result comes from the server's already-persisted record; explicitly state it was not re-executed.
                       message.success(
                         intl.formatMessage(
                           outcome.replayed
@@ -947,9 +990,11 @@ export const CompositeRenderer: React.FC<{
                         ),
                       );
                     } catch (e) {
-                      // 失败保持弹窗开启（保留已填参数）；App 实例 toast 给出
-                      // 明确错误反馈（全局拦截器只对 request 层错误兜底）；
-                      // T8：unbound 阻断 toast 换绑定指引文案
+                      // On failure keep the dialog open (preserving filled
+                      // params); the App instance toast gives explicit error
+                      // feedback (the global interceptor only falls back for
+                      // request-layer errors);
+                      // T8: unbound blocking swaps the toast for binding guidance text
                       const errMsg = e instanceof Error ? e.message : '';
                       message.error(
                         executeErrorToastText(
@@ -982,8 +1027,9 @@ export const CompositeRenderer: React.FC<{
                   rowKey={(_, i) => String(i)}
                   pagination={false}
                   columns={(sec.table?.columns ?? []).map((c) => {
-                    // D5：弹窗内表格列保留语义单元格渲染（unit/枚举标签/时区），
-                    // 但不加表头排序 UI（D3 边界：弹窗表格不分页不排序）。
+                    // D5: table columns inside dialogs keep semantic cell
+                    // rendering (unit/enum tags/timezone), but no header sort
+                    // UI (D3 boundary: dialog tables neither paginate nor sort).
                     const cellRender = compositeColumnRender(c);
                     const unitText = c.unit ? localizedText(c.unit, 'zh-CN', '') : '';
                     return {
@@ -1009,17 +1055,18 @@ export const CompositeRenderer: React.FC<{
   );
 };
 
-/** 弹窗表单：复用 SchemaFormRenderer（与 Operation/Task 页同一 RJSF 运行时），
- * 保证 enum/日期/校验等控件行为与独立操作页一致。 */
+/** Dialog form: reuses SchemaFormRenderer (the same RJSF runtime as the
+ * Operation/Task pages) to keep enum/date/validation control behavior
+ * consistent with standalone operation pages. */
 const DialogForm: React.FC<{
   section: CompositeSection;
   running: boolean;
   initialParams: Record<string, unknown>;
-  /** D4：执行反馈条（失败定位 + 审批/任务待处理），由调用方按区块状态渲染。 */
+  /** D4: execution feedback bar (failure locating + approval/task pending), rendered by the caller based on section state. */
   feedback?: React.ReactNode;
-  /** D4：字段级错误按字段名注入控件下方（只留表单外字段在反馈条）。 */
+  /** D4: field-level errors injected under the controls by field name (only fields outside the form remain in the feedback bar). */
   fieldErrors?: Record<string, string[]>;
-  /** V5：当前值变化（防抖写入 values 运行时状态由调用方处理）。 */
+  /** V5: current value change (the caller handles debouncing into the values runtime state). */
   onValuesChange?: (values: Record<string, unknown>) => void;
   onSubmit: (values: Record<string, unknown>) => Promise<void>;
 }> = ({ section, running, initialParams, feedback, fieldErrors, onValuesChange, onSubmit }) => {
@@ -1056,10 +1103,12 @@ const DialogForm: React.FC<{
   );
 };
 
-/** 区块是否带有可渲染的表单 schema（无字段时降级为执行按钮）。
- * SUI-026：声明非对象根类型（数组/标量/null）的 schema 由 SchemaFormRenderer
- * 的 JSON 编辑形态表达（同一绑定与校验），不再降级为裸执行按钮；对象根无
- * properties 仍降级（空表单无意义）。 */
+/** Whether the section has a renderable form schema (degrades to an execute
+ * button when there are no fields).
+ * SUI-026: schemas declaring a non-object root type (array/scalar/null) are
+ * expressed via SchemaFormRenderer's JSON editing mode (same binding and
+ * validation) and no longer degrade to a bare execute button; object roots
+ * without properties still degrade (an empty form is meaningless). */
 function sectionHasForm(sec: CompositeSection): boolean {
   const schema = sec.form?.jsonSchema;
   if (!schema || typeof schema !== 'object' || Array.isArray(schema)) return false;
@@ -1069,9 +1118,11 @@ function sectionHasForm(sec: CompositeSection): boolean {
   return !!properties && typeof properties === 'object' && Object.keys(properties).length > 0;
 }
 
-/** D4：把服务端字段级错误映射成表单可注入的 externalErrors——只映射 schema
- * 顶层存在且带文案的字段；其余字段留在反馈条汇总（不回退服务端返回的未知
- * 字段错误）。键为 schema 顶层属性名，与 SchemaFormRenderer 的注入口径一致。 */
+/** D4: maps server-side field-level errors into externalErrors injectable by
+ * the form — only maps fields that exist at the schema top level and carry a
+ * message; the rest stay summarized in the feedback bar (does not fall back to
+ * unknown field errors returned by the server). Keys are schema top-level
+ * property names, consistent with SchemaFormRenderer's injection basis. */
 function formFieldErrors(
   form: CompositeSection['form'],
   failure: ExecFailure | null | undefined,
@@ -1088,7 +1139,7 @@ function formFieldErrors(
   return mapped;
 }
 
-/** T8：区块失败标记是否为 executor_unbound（unbound 阻断 → 绑定引导空态）。 */
+/** T8: whether the section failure marker is executor_unbound (unbound blocking -> binding-guidance empty state). */
 function isExecutorUnboundResult(r: unknown): boolean {
   return (
     !!r &&

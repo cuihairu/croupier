@@ -61,11 +61,11 @@ import JsonRootEditor, { isJsonRootSpec } from './JsonRootEditor';
 export interface SchemaFormRendererHandle {
   submit: () => void;
   validate: () => boolean;
-  /** 实时表单值（含隐藏字段）——仅用于状态镜像/回显，禁止直接作提交取值 */
+  /** Live form values (including hidden fields) - for state mirroring/display only; must never be used directly as the submission value */
   getValues: () => FormValues;
-  /** SUI-014 统一提交取值：与原生提交（onFinish）共用同一投影规则
-   *  （projectSubmitValues，隐藏键按当前值剔除）。调试页、资源创建/编辑、
-   *  行操作等命令式提交一律取此接口，禁止用 getValues 拼提交 payload。 */
+  /** SUI-014 unified submission value: shares the same projection rule as native submission (onFinish)
+   *  (projectSubmitValues, hidden keys stripped by current values). Debug pages, resource create/edit,
+   *  row actions and other imperative submissions must all use this interface; assembling the payload with getValues is forbidden. */
   getSubmitValues: () => FormValues;
 }
 
@@ -77,12 +77,12 @@ export interface SchemaFormRendererProps {
   readonly?: boolean;
   disabled?: boolean;
   hideSubmit?: boolean;
-  /** RJSF 容器元素标签：默认 'form'。嵌入 ProForm（ModalForm/DrawerForm）
-   * 时传 'div' 避免嵌套 <form>，仍由同一 RJSF 引擎收集/校验动态参数。 */
+  /** RJSF container element tag: defaults to 'form'. When embedding into ProForm (ModalForm/DrawerForm)
+   * pass 'div' to avoid nested <form> elements; the same RJSF engine still collects/validates the dynamic params. */
   containerTagName?: 'form' | 'div';
-  /** D4：外部字段级错误（服务端参数校验的 details），按字段名注入到控件下方
-   * （RJSF extraErrors），与本地校验并存、不替代本地校验。键为 schema 顶层
-   * 属性名（嵌套属性请按 RJSF ErrorSchema 嵌套传入）。省略或空对象时不注入。 */
+  /** D4: external field-level errors (details of server-side parameter validation), injected below the
+   * control by field name (RJSF extraErrors); coexists with local validation and does not replace it. Keys are
+   * top-level schema property names (nest nested properties per the RJSF ErrorSchema). Omitted or empty object means no injection. */
   externalErrors?: Record<string, string[]>;
 }
 
@@ -113,9 +113,9 @@ function normalizeJsonValue(value: unknown): JSONValue {
 
 function normalizeFormValues(value: unknown): FormValues {
   if (!isObject(value)) return {};
-  // SUI-022：undefined 值键直接剔除，不折成 null。rjsf v6 清空 leaf 后键以
-  // undefined 滞留在 state.formData（AJV 校验时被 JSON 序列化剥掉，但这里的
-  // 投影若折成 null，null 会复活进提交 payload 并撞服务端 type 校验）。
+  // SUI-022: keys with undefined values are dropped outright, not folded to null. In rjsf v6 a cleared
+  // leaf lingers as an undefined key in state.formData (AJV strips it during JSON serialization for
+  // validation, but folding it to null here would resurrect it into the submission payload and hit the server-side type validation).
   return Object.fromEntries(
     Object.entries(value)
       .filter(([, item]) => item !== undefined)
@@ -123,14 +123,14 @@ function normalizeFormValues(value: unknown): FormValues {
   );
 }
 
-/** 按字段标识取字段 schema：裸顶层 key（旧契约）与 JSON Pointer 同归 resolveFieldSchema。 */
+/** Resolve a field schema by field identifier: bare top-level keys (legacy contract) and JSON Pointers both funnel into resolveFieldSchema. */
 function getFieldSchema(schema: JSONSchema, key: string): JSONSchema {
   return (resolveFieldSchema(schema, key).schema ?? {}) as JSONSchema;
 }
 
-/** SUI-023：按枚举值关联可见标签——enumOptions 声明顺序与 schema.enum 无关，
- *  以 String(value) 归一做键匹配；匹配不上的枚举值回退原始值字符串（不伪造标签）。
- *  无 schema.enum 时按声明顺序兜底（旧契约，等价旧行为）。 */
+/** SUI-023: associate visible labels by enum value - the declaration order of enumOptions is unrelated to schema.enum;
+ *  keys are matched via normalized String(value); enum values without a match fall back to the raw value string (no fabricated labels).
+ *  Without schema.enum, fall back to declaration order (legacy contract, equivalent to the old behavior). */
 function getEnumNames(
   field: FormFieldSpec | undefined,
   schemaEnum?: unknown[],
@@ -151,10 +151,10 @@ function getEnumNames(
   return schemaEnum.map((value) => labelByValue.get(String(value)) ?? String(value));
 }
 
-/** schema 级 x-enum-options → 与 schema.enum 对齐的本地化标签数组（缺项回退原始值）。
- *  SUI-023：按枚举值关联标签——数值/布尔（含 false）值与字符串同权，String 归一
- *  做键；hints 排列顺序与 enum 无关。rjsf optionsList 按 enum 下标取 enumNames，
- *  输出表必须与值域同序同长。 */
+/** Schema-level x-enum-options -> a localized label array aligned with schema.enum (missing entries fall back to the raw value).
+ *  SUI-023: labels are associated by enum value - numeric/boolean (including false) values have the same standing
+ *  as strings, normalized via String as keys; hints order is unrelated to enum. rjsf optionsList takes enumNames by
+ *  enum index, so the output array must be the same length and order as the value domain. */
 function asEnumNamesFromSchemaHints(child: Record<string, unknown>): string[] | undefined {
   const values = Array.isArray(child.enum) ? child.enum : [];
   if (!values.length) return undefined;
@@ -181,8 +181,8 @@ function shouldUseTextarea(schema: JSONSchema): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// AJV 校验错误本地化（F6）：跟随平台 locale，title 用派生后 schema 的
-// 人工标题（x-label > schema.title > humanize，见 F5）。
+// AJV validation error localization (F6): follows the platform locale; titles use the human
+// title of the derived schema (x-label > schema.title > humanize, see F5).
 // ---------------------------------------------------------------------------
 
 const ERROR_TEMPLATES: Record<string, { zh: string; en: string }> = {
@@ -211,7 +211,7 @@ function resolveFieldTitle(error: RJSFValidationError, schema: RJSFSchema): stri
       ? [...rawPath.split('.').filter(Boolean), String(error.params?.missingProperty ?? '')]
       : rawPath.split('.').filter(Boolean);
   const leafKey = segments[segments.length - 1] ?? '';
-  // 沿 property 路径下钻，取路径上最后一个人工 title
+  // Drill down along the property path and take the last human title found on the path
   let title = '';
   let node: RJSFSchema = schema;
   for (const segment of segments) {
@@ -225,12 +225,12 @@ function resolveFieldTitle(error: RJSFValidationError, schema: RJSFSchema): stri
   return title || leafKey || '该字段';
 }
 
-/** 平台当前 locale；统一走 @/utils/uiLocale（SUI-024，renderer 内外同一入口）。 */
+/** The platform's current locale; always goes through @/utils/uiLocale (SUI-024, one entry point inside and outside the renderer). */
 function currentLocale(): string {
   return currentUiLocale();
 }
 
-/** 读取 Form 实时值：优先 rjsf class 内部 state（规避延迟 onChange 回调竞态），回退镜像。 */
+/** Reads the Form's live values: prefer the rjsf class's internal state (avoids the delayed onChange callback race), fall back to the mirror. */
 function getLiveFormValues(
   form: CoreForm<FormValues, RJSFSchema, Record<string, never>> | null,
   fallback: FormValues,
@@ -239,7 +239,7 @@ function getLiveFormValues(
   return (state !== undefined ? normalizeFormValues(state) : fallback) as FormValues;
 }
 
-/** AJV 错误 → 平台语言消息；未收录关键字保留原始 message。 */
+/** AJV errors -> platform-language messages; keywords not covered keep the original message. */
 export function localizeFormErrors(
   errors: RJSFValidationError[],
   schema: RJSFSchema,
@@ -250,7 +250,7 @@ export function localizeFormErrors(
     const template = ERROR_TEMPLATES[error.name ?? ''];
     if (!template) return error;
     let text = isZh ? template.zh : template.en;
-    // minLength:1（必填字符串=非空的派生约束）报「不能为空」而非「至少 1 个字符」
+    // minLength:1 (a derived constraint for required string = non-empty) reports "cannot be empty" instead of "must be at least 1 character"
     if (error.name === 'minLength' && error.params?.limit === 1) {
       text = isZh ? '「{title}」不能为空' : '"{title}" cannot be empty';
     }
@@ -283,9 +283,9 @@ function widgetToRjsf(widget?: FormWidget, schema?: JSONSchema): string | undefi
     case 'Switch':
       return 'checkbox';
     case 'DatePicker':
-      // format:date-time 解析到 date-time 覆盖控件（DateTimeWidget，带显式
-      // 偏移序列化）；format:date 解析 date。类型缺省派生（SUI-025）把两种
-      // format 都派生成 DatePicker hint，靠这里按 schema format 分派。
+      // format:date-time resolves to the date-time override widget (DateTimeWidget, with explicit
+      // offset serialization); format:date resolves to date. Type-default derivation (SUI-025) derives
+      // both formats into a DatePicker hint, and dispatch by schema format happens here.
       return schema?.format === 'date-time' ? 'date-time' : 'date';
     case 'TimePicker':
       return 'time';
@@ -306,7 +306,7 @@ function widgetToRjsf(widget?: FormWidget, schema?: JSONSchema): string | undefi
     case 'FileUpload':
       return 'upload';
     case 'KeyValue':
-      // object 类型走 ObjectField（忽略 ui:widget），KeyValue 以 ui:field 接入
+      // object types go through ObjectField (ui:widget ignored); KeyValue hooks in via ui:field
       return undefined;
     case 'MultiSelect':
     case 'Input':
@@ -328,7 +328,7 @@ function applyFieldPresentation(
 ): boolean {
   const target = resolveFieldSchema(jsonSchema, field.key);
   const fieldSchema = getFieldSchema(rootSchema, field.key);
-  // SUI-019：指针标识的 ui 元数据注入嵌套分支（数组项走 '-'），裸 key 行为不变
+  // SUI-019: ui metadata for pointer-identified fields is injected into the nested branch (array items via '-'); bare key behavior unchanged
   const nextUi = uiSchemaNodeAt(uiSchema as Record<string, unknown>, target.uiTokens);
   const widget = widgetToRjsf(field.widget, fieldSchema);
 
@@ -353,9 +353,9 @@ function applyFieldPresentation(
       ...(target.container[target.property] as Record<string, unknown>),
       enumNames: names,
     };
-    // rjsf v5 的 optionsList 只从 ui:options.enumNames 取下拉标签；只写 schema 级
-    // enumNames 时下拉会露原始枚举值（GUX-017 实测发现）。schema 级保留给
-    // CompositeEditor 等自行消费 schema 的面板读取。
+    // rjsf v5's optionsList only reads dropdown labels from ui:options.enumNames; writing only the
+    // schema-level enumNames makes the dropdown show raw enum values (found in GUX-017 testing).
+    // The schema level is kept for panels that consume the schema themselves, like CompositeEditor.
     nextUi['ui:options'] = {
       ...(nextUi['ui:options'] || {}),
       enumNames: names,
@@ -367,13 +367,13 @@ function applyFieldPresentation(
   if (widget) nextUi['ui:widget'] = widget;
   if (field.widget === 'KeyValue') nextUi['ui:field'] = 'keyValue';
   if (field.widget === 'MultiSelect') {
-    // F3：多选 = 内置 select + multiple；enum 由 schema enum/enumNames 提供
+    // F3: multi-select = built-in select + multiple; enum comes from schema enum/enumNames
     nextUi['ui:widget'] = 'select';
     nextUi['ui:options'] = { ...(nextUi['ui:options'] || {}), multiple: true };
   }
   if (field.remoteOptions) {
-    // F9：远程选项源随 ui:options 进入 widget（Select/TreeSelect 消费，
-    // widget 名仍由 x-widget 决定，不在此强制）
+    // F9: the remote option source reaches the widget via ui:options (consumed by
+    // Select/TreeSelect; the widget name is still decided by x-widget, not forced here)
     nextUi['ui:options'] = {
       ...(nextUi['ui:options'] || {}),
       remoteOptions: field.remoteOptions,
@@ -385,13 +385,13 @@ function applyFieldPresentation(
   return field.visible !== false;
 }
 
-// FormFieldSpec.required / validationRules 生效（3.1 修复）：编辑器可发布
-// 这些字段（versioning manual-merge），此前渲染器静默丢弃 = 配置假成功。
-// min/max 按字段类型映射到 ajv 关键字（array→Items、number/integer→imum、
-// 其余→Length）；pattern 直接进 schema.pattern；custom 无法表达为 JSON
-// Schema，显式告警而非静默吞掉。required:false 可撤销 schema 原有必填。
-// 指针标识（SUI-019）下 required/校验规则落在字段所属宿主 schema 上，
-// 与 resolveFieldSchema 同解析路径（裸 key 行为不变）。
+// FormFieldSpec.required / validationRules take effect (3.1 fix): the editor can publish
+// these fields (versioning manual-merge); previously the renderer silently dropped them = false configuration success.
+// min/max map to ajv keywords by field type (array->Items, number/integer->imum,
+// the rest->Length); pattern goes straight into schema.pattern; custom cannot be expressed as JSON
+// Schema, so warn explicitly instead of silently swallowing. required:false can revoke an existing schema required.
+// With pointer identifiers (SUI-019), required/validation rules land on the host schema owning the field,
+// following the same resolution path as resolveFieldSchema (bare key behavior unchanged).
 function mergeFieldValidity(schema: RJSFSchema, field: FormFieldSpec): void {
   const target = resolveFieldSchema(schema, field.key);
   const child = target.schema;
@@ -423,7 +423,7 @@ function mergeFieldValidity(schema: RJSFSchema, field: FormFieldSpec): void {
         case 'min':
         case 'max': {
           if (typeof rule.value !== 'number') break;
-          // SUI-009：type 数组（可空/联合）以主类型判定控件语义。
+          // SUI-009: type arrays (nullable/union) use the primary type to decide widget semantics.
           const childType = primarySchemaType(child);
           const isArray = childType === 'array';
           const isNumber = childType === 'number' || childType === 'integer';
@@ -459,9 +459,9 @@ function mergeFieldValidity(schema: RJSFSchema, field: FormFieldSpec): void {
   }
 }
 
-/** spec.fields[].defaultValue 种入表单初值（仅补未提供值的字段；
- *  显式传入的 initialValues 优先，空串/null 视为已提供的值不覆盖）。
- *  指针标识（SUI-019）按路径定位/写入，穿过数组的路径不写（数组整体提交）。 */
+/** Seeds spec.fields[].defaultValue into the initial form values (only fills fields with no value;
+ *  explicitly passed initialValues take precedence; empty string/null count as provided values and are not overwritten).
+ *  Pointer identifiers (SUI-019) locate/write by path; paths crossing an array are not written (arrays submit as a whole). */
 export function applySpecDefaults(spec: FormPresentationSpec, values: FormValues): FormValues {
   const fields = spec.fields ?? [];
   if (!fields.some((field) => field.defaultValue !== undefined)) return values;
@@ -485,25 +485,25 @@ function cloneSchema(schema: JSONSchema): RJSFSchema {
   return JSON.parse(JSON.stringify(schema || {})) as RJSFSchema;
 }
 
-/** 统一可见性谓词（SUI-014）：`visible === false` 或 visibleWhen 不满足即隐藏。
- *  渲染（deriveRuntimeSchema）与提交投影（projectSubmitValues）共用同一判定，
- *  保证「看到的」与「提交的」对同一份值恒等，两侧永不漂移。 */
+/** Unified visibility predicate (SUI-014): hidden when `visible === false` or visibleWhen is not satisfied.
+ *  Rendering (deriveRuntimeSchema) and submission projection (projectSubmitValues) share the same predicate,
+ *  keeping "what is seen" and "what is submitted" identical for the same values; the two sides never drift. */
 function isFieldHidden(field: FormFieldSpec, values: FormValues): boolean {
   return field.visible === false || !matchesCondition(field.visibleWhen, values);
 }
 
-/** 当前值下的隐藏字段 key 列表（与 deriveRuntimeSchema 的 hiddenKeys 同源）。 */
+/** Hidden field key list under the current values (same source as deriveRuntimeSchema's hiddenKeys). */
 export function computeHiddenKeys(spec: FormPresentationSpec, values: FormValues): string[] {
   return (spec.fields ?? [])
     .filter((field) => isFieldHidden(field, values))
     .map((field) => field.key);
 }
 
-/** SUI-014 唯一提交投影规则：按当前值计算隐藏键并从 payload 剔除，其余键
- *  原样保留（隐藏字段值继续留在表单态，可见性切回时恢复）。原生提交
- *  （onSubmit）与命令式 getSubmitValues() 共用，提交 payload 只经此生成。
- *  指针标识（SUI-019）按路径剔除（deleteAtPath），穿越数组的路径不裁——
- *  数组按整体提交/裁剪。裸 key 行为不变。 */
+/** SUI-014, the single submission projection rule: compute hidden keys from current values and strip them from the payload; all other keys
+ *  are kept as-is (hidden field values stay in form state and come back when visibility returns). Native submission
+ *  (onSubmit) and imperative getSubmitValues() share it; submission payloads are produced only through this.
+ *  Pointer identifiers (SUI-019) are stripped by path (deleteAtPath); paths crossing an array are not trimmed -
+ *  arrays are submitted/trimmed as a whole. Bare key behavior unchanged. */
 export function projectSubmitValues(values: FormValues, spec: FormPresentationSpec): FormValues {
   const hidden = new Set(computeHiddenKeys(spec, values));
   if (hidden.size === 0) return values;
@@ -525,11 +525,11 @@ export function projectSubmitValues(values: FormValues, spec: FormPresentationSp
   return next;
 }
 
-/** 必填字符串补 minLength:1（递归：嵌套对象与数组 items 同样生效）。
- *  SUI-009：可空字符串（type:["string","null"]）主类型仍是 string，
- *  必填非空规则照常（null 是显式值，不豁免非空必填）。
- *  只沿 schema 关键字下钻（properties/items/definitions 等），不误入
- *  `default`/`examples` 里形似 schema 的数据对象。 */
+/** Required strings get minLength:1 added (recursive: nested objects and array items included).
+ *  SUI-009: a nullable string (type:["string","null"]) still has the primary type string, and the
+ *  required-non-empty rule applies as usual (null is an explicit value and does not waive the non-empty requirement).
+ *  Drills down only along schema keywords (properties/items/definitions etc.), never straying into
+ *  data objects inside `default`/`examples` that merely look like schema. */
 function enforceRequiredStringMinLength(node: Record<string, unknown>): void {
   const properties = node['properties'];
   const required = node['required'];
@@ -584,13 +584,13 @@ export function deriveRuntimeSchema(
   schema: RJSFSchema;
   uiSchema: UiSchema;
   formContext: Record<string, unknown>;
-  /** F8：当前因 visibleWhen 隐藏的字段 key（值保留在表单中，提交时剔除） */
+  /** F8: field keys currently hidden by visibleWhen (values stay in the form and are stripped at submission) */
   hiddenKeys: string[];
 } {
   const schema = cloneSchema(spec.jsonSchema);
   const uiSchema: UiSchema = {
     'ui:submitButtonOptions': {
-      // 纯函数无法 useIntl：getIntl 调用点求值（测试 mock 返回 defaultMessage）
+      // Pure functions cannot useIntl: getIntl is evaluated at the call site (test mocks return defaultMessage)
       submitText: localizedText(
         spec.submitButton?.text,
         currentLocale(),
@@ -603,7 +603,7 @@ export function deriveRuntimeSchema(
     },
   };
 
-  // 从 spec.layout 推导 formContext 布局配置
+  // Derive the formContext layout config from spec.layout
   const formContext: Record<string, unknown> = {};
   switch (spec.layout) {
     case 'horizontal':
@@ -622,11 +622,11 @@ export function deriveRuntimeSchema(
       break;
     case 'vertical':
     default:
-      // vertical 是默认布局，不需要额外配置
+      // vertical is the default layout and needs no extra config
       break;
   }
 
-  // F7：分组与字段宽度元数据注入 formContext，供 GroupedObjectFieldTemplate 消费
+  // F7: group and field-width metadata injected into formContext for GroupedObjectFieldTemplate to consume
   if (spec.groups?.length) {
     formContext.__groups = spec.groups;
     formContext.__fieldGroups = Object.fromEntries(
@@ -645,15 +645,15 @@ export function deriveRuntimeSchema(
   const rootSchema = spec.jsonSchema || {};
   const hiddenFields = new Set<string>();
   for (const field of spec.fields || []) {
-    // 呈现副作用对所有字段生效（隐藏字段仍需 ui 元数据），可见性判定与
-    // computeHiddenKeys/projectSubmitValues 走同一谓词（SUI-014）
+    // Presentation side effects apply to all fields (hidden fields still need ui metadata); visibility
+    // uses the same predicate as computeHiddenKeys/projectSubmitValues (SUI-014)
     applyFieldPresentation(schema, uiSchema, field, rootSchema);
     if (isFieldHidden(field, values)) hiddenFields.add(field.key);
   }
 
-  // F8：条件隐藏改为 ui:widget hidden——不再从 schema.properties 删除，
-  // 切换联动时保留用户已填数据；仅从 required 摘除以豁免校验。指针标识
-  // （SUI-019）ui 注入嵌套分支、required 摘除落在宿主 schema 上。
+  // F8: conditional hiding is done via ui:widget hidden - fields are no longer deleted from
+  // schema.properties, so data the user already entered survives linkage toggles; only removal from
+  // required exempts validation. Pointer identifiers (SUI-019) inject ui into the nested branch and remove required on the host schema.
   if (hiddenFields.size > 0) {
     const unresolved: string[] = [];
     for (const key of hiddenFields) {
@@ -662,13 +662,13 @@ export function deriveRuntimeSchema(
         unresolved.push(key);
         continue;
       }
-      // rjsf SchemaField 从 uiSchema 的 uiOptions 读 hidden，schema 保持纯净
+      // rjsf SchemaField reads hidden from uiSchema's uiOptions, keeping the schema pristine
       const nextUi = uiSchemaNodeAt(uiSchema as Record<string, unknown>, target.uiTokens);
       nextUi['ui:widget'] = 'hidden';
       toggleRequiredAt(target, target.property, false);
     }
-    // schema 里没有的隐藏键沿用旧行为：只从根 required 摘除（键名可能来自
-    // versioning 合并的历史配置），不注入 ui 分支。
+    // Hidden keys absent from the schema keep the old behavior: removed only from the root required
+    // (key names may come from historical versioning-merged configs); no ui branch is injected.
     if (unresolved.length && Array.isArray(schema.required)) {
       const drop = new Set(unresolved);
       const filtered = schema.required.filter((key) => !drop.has(key));
@@ -676,15 +676,15 @@ export function deriveRuntimeSchema(
     }
   }
 
-  // 必填字符串 = 非空：AJV required 只查键存在，"" 是合法值直接出网——游戏侧
-  // 才报错（BUG-038 关联观察：demo inventory.grant 的 templateId 空串提交，
-  // 修复前表现为 15s 超时）。required 且 type:string 且未显式声明 minLength
-  // 的字段补 minLength:1；显式声明（含 validationRules 映射产物）不覆盖。
-  // SUI-019：递归覆盖嵌套对象（指针字段 required 并入宿主 required 后同样生效）。
+  // Required string = non-empty: AJV required only checks key presence; "" is a legal value that slips
+  // through and only errors on the game side (BUG-038 related observation: an empty-string templateId
+  // submission in the demo inventory.grant manifested as a 15s timeout before the fix). Fields that are required, type:string,
+  // and without an explicit minLength get minLength:1; explicit declarations (including validationRules mapping output) are not overwritten.
+  // SUI-019: recursion covers nested objects (pointer-field required merged into the host required takes effect the same way).
   enforceRequiredStringMinLength(schema as Record<string, unknown>);
 
-  // label 兜底链（F5）：x-label hint（fields）> schema.title > key 人性化，
-  // 覆盖 spec.fields 之外的字段，避免英文 key 裸奔。
+  // Label fallback chain (F5): x-label hint (fields) > schema.title > humanized key,
+  // covering fields outside spec.fields so bare English keys never leak through.
   const props = schema.properties as Record<string, RJSFSchema> | undefined;
   if (props) {
     for (const [key, child] of Object.entries(props)) {
@@ -694,10 +694,10 @@ export function deriveRuntimeSchema(
     }
   }
 
-  // 枚举标签兜底（GUX-017 实测发现）：spec 未提供 fields 时（资源模板
-  // createForm 直接给 jsonSchema），rjsf v5 optionsList 只认 ui:options.enumNames，
-  // schema 级 enumNames / x-enum-options 不会被消费，下拉露原始枚举值。
-  // 标签来源 x-enum-options（平台 hints 契约）> schema.enumNames > 原始值。
+  // Enum label fallback (found in GUX-017 testing): when spec provides no fields (a resource
+  // template createForm supplying jsonSchema directly), rjsf v5 optionsList only honors ui:options.enumNames;
+  // schema-level enumNames / x-enum-options are not consumed and the dropdown shows raw enum values.
+  // Label source precedence: x-enum-options (platform hints contract) > schema.enumNames > raw value.
   if (props) {
     for (const [key, child] of Object.entries(props)) {
       if (!child || typeof child !== 'object' || !Array.isArray(child.enum)) continue;
@@ -720,8 +720,8 @@ export function deriveRuntimeSchema(
     }
   }
 
-  // ui:order 跳过隐藏字段，但隐藏字段仍保留在 schema 中（保值）。
-  // SUI-019 边界：ui:order 只接受根属性名（rjsf 契约），指针标识不参与排序。
+  // ui:order skips hidden fields, but hidden fields remain in the schema (value preservation).
+  // SUI-019 boundary: ui:order only accepts root property names (rjsf contract); pointer identifiers do not participate in ordering.
   const order = spec.fields
     ?.map((field) => field.key)
     .filter((key) => Boolean(key) && !hiddenFields.has(key) && !isPointerFieldKey(key));
@@ -729,8 +729,8 @@ export function deriveRuntimeSchema(
     uiSchema['ui:order'] = [...order, '*'];
   }
 
-  // 诊断（SUI-019）：呈现配置里定位不到的字段不静默丢弃，console.warn 报出原因；
-  // 升级为保存/发布期阻断校验见 SUI-021。
+  // Diagnostics (SUI-019): fields unresolvable in the presentation config are not silently dropped; console.warn reports the reason;
+  // upgrading this to a save/publish-time blocking validation is tracked in SUI-021.
   const unknown = unknownFieldPaths(
     (spec.fields ?? []).map((field) => ({ key: field.key })),
     spec.groups?.flatMap((group) => group.fields) ?? [],
@@ -745,20 +745,20 @@ export function deriveRuntimeSchema(
 }
 
 /**
- * SUI-025：spec 未携带 fields（无配置 = 标准纵向表单）时按 jsonSchema 兜底
- * 合成字段（含类型缺省控件），渲染、初值种子与提交投影共用同一有效 spec——
- * 调试页与发布页对同一 schema 的无配置形态表现一致。layout/groups 仅在 spec
- * 未声明时回填（发布 spec 的 layout 恒有值；派生 groups 只在 hints 存在时
- * 产出，届时 fields 已存在，不会走到兜底）。
+ * SUI-025: when spec carries no fields (no config = standard vertical form), synthesize fields
+ * from jsonSchema as a fallback (including type-default widgets); rendering, initial-value seeding,
+ * and submission projection all share the same effective spec - the debug page and the published page
+ * behave identically for the unconfigured shape of the same schema. layout/groups are backfilled only
+ * when spec does not declare them (a published spec's layout always has a value; derived groups are produced only when hints exist, by which time fields already exist so the fallback is never hit).
  *
- * SUI-035：渲染端解析链落地——defaultVariant → 基础呈现 → 派生纵向。发布的
- * `defaultVariant` 经 resolveVariantPresentation 合并（SUI-031 overlay 语义，
- * 与编辑器预览/运行时切换同一合并规则）；key 解析不到已声明变体（陈旧缓存）
- * 原样回落基础；无变体配置的旧页面合并为恒等。
+ * SUI-035: the renderer-side resolution chain lands here - defaultVariant -> base presentation -> derived vertical.
+ * The published `defaultVariant` is merged via resolveVariantPresentation (SUI-031 overlay semantics,
+ * the same merge rules as editor preview/runtime switching); a key that fails to resolve to a declared
+ * variant (stale cache) falls back to the base as-is; old pages without variant config merge to identity.
  *
- * SUI-036：链首的显式选择在本组件内落地——切换器维护会话内 `explicitKey`，
- * 非空时压过 `defaultVariant` 进入同一解析；schema 恒不变，表单态按 schema
- * 路径寻址，切换保留输入与错误状态、提交 payload 恒等。
+ * SUI-036: the explicit selection at the head of the chain is realized inside this component - the
+ * switcher maintains a session-scoped `explicitKey`; when non-empty it overrides `defaultVariant` into
+ * the same resolution; the schema never changes, form state is addressed by schema path, switching preserves input and error states, and the submission payload stays identical.
  */
 function effectivePresentationSpec(
   spec: FormPresentationSpec,
@@ -777,10 +777,10 @@ function effectivePresentationSpec(
 }
 
 /**
- * SUI-042：按所选分支构造有效呈现 spec。schema 换成分支合并产物后，fields
- * 走与 SUI-025 相同的兜底判定：spec 未配置 fields（或 fields 是对原 schema
- * 的派生产物）时按合并 schema 重新派生，分支专属字段获得类型缺省控件与标签
- * 兜底；显式配置的 fields 原样保留（配置面如何呈现分支字段由作者决定，不猜）。
+ * SUI-042: build the effective presentation spec for the selected branch. After the schema is swapped
+ * for the branch-merge product, fields follow the same fallback decision as SUI-025: when spec has no
+ * configured fields (or fields are derived from the original schema), re-derive from the merged schema
+ * so branch-specific fields get type-default widgets and label fallbacks; explicitly configured fields are kept as-is (how branch fields present in the config face is the author's call, never guessed).
  */
 function branchMergedSpec(
   resolvedSpec: FormPresentationSpec,
@@ -804,7 +804,7 @@ function branchMergedSpec(
     };
   };
   if (!base.fields?.length) return deriveOn(mergedJsonSchema) ?? base;
-  // fields 与「对原 schema 的派生结果」逐字节一致 → 视为 SUI-025 派生产物
+  // fields byte-identical to the "derivation of the original schema" -> treat as an SUI-025 derived product
   const originalDerived = deriveDefaultPresentationSpec(resolvedSpec.jsonSchema as JSONSchema);
   if (
     originalDerived.fields?.length &&
@@ -815,12 +815,12 @@ function branchMergedSpec(
   return base;
 }
 
-/** SUI-027：同页多实例字段 ID 隔离。rjsf 以 `{idPrefix}_{路径}` 生成控件
- * id/label htmlFor/aria 关联，默认前缀 `root`——同页挂载两个同 schema 表单
- * 时两实例产出相同 id，label 与错误说明跨实例串扰。这里维护存活前缀集合：
- * 首个实例保留默认 `root`（既有用例与页面选择器 `#root_*` 不变），并发实例
- * 依次领取 `root-2`/`root-3`…；实例卸载即归还，串行重渲染各自回到 `root`。
- * 前缀在实例生命周期内稳定（useRef 首渲染领取），重渲染不换号。 */
+/** SUI-027: field ID isolation for multiple instances on one page. rjsf builds widget id/label htmlFor/aria
+ * associations as `{idPrefix}_{path}` with the default prefix `root`, so when two forms with the same schema
+ * mount on one page both instances produce identical ids and labels and error descriptions crosstalk across
+ * instances. This keeps a set of live prefixes: the first instance holds the default `root` (existing use cases
+ * and page selectors `#root_*` unchanged), concurrent instances claim `root-2`/`root-3`... in turn; an unmounted
+ * instance returns its prefix and serialized re-renders return to `root`; the prefix stays put for the instance's lifetime (claimed on first render via useRef), re-renders do not renumber. */
 const liveIdPrefixes = new Set<string>();
 
 function nextIdPrefix(): string {
@@ -850,8 +850,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     ref,
   ) => {
     const formRef = useRef<RJSFFormRef | null>(null);
-    // SUI-027：实例级字段 ID 前缀（首个实例保持默认 `root`，并发实例领
-    // `root-2`/`root-3`…；卸载归还、重渲染稳定，见上方 allocator 注释）。
+    // SUI-027: instance-level field ID prefix (the first instance keeps the default `root`, concurrent
+    // instances claim `root-2`/`root-3`...; returned on unmount, stable across re-renders, see the allocator comment above).
     const idPrefixRef = useRef<string | null>(null);
     if (idPrefixRef.current === null) idPrefixRef.current = nextIdPrefix();
     const idPrefix = idPrefixRef.current;
@@ -861,8 +861,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
         liveIdPrefixes.delete(allocated);
       };
     }, [idPrefix]);
-    // SUI-026：声明非对象根类型（数组/标量/null）的 schema 走 JSON 编辑形态，
-    // 与对象表单同一 handle 契约、同一校验器、同一绑定执行链。
+    // SUI-026: schemas declaring a non-object root type (array/scalar/null) render as the JSON edit shape,
+    // with the same handle contract, validator, and binding execution chain as object forms.
     const jsonRoot = useMemo(() => isJsonRootSpec(spec.jsonSchema), [spec]);
     const jsonRootRef = useRef<SchemaFormRendererHandle | null>(null);
     const initialValuesJson = useMemo(
@@ -870,10 +870,10 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
       [initialValues],
     );
 
-    // SUI-024：reload=false 的语言切换经 languagechange 事件广播（umi
-    // plugin-locale setLocale 非刷新路径发系统事件）；订阅后派生 schema/uiSchema
-    // 随 locale 重算（文案换语言），formData 镜像不动（镜像即实时值），已填写
-    // 数据不重置。刷新式切换（默认）整页重载，本机制不参与。
+    // SUI-024: language switching with reload=false is broadcast via the languagechange event (umi
+    // plugin-locale setLocale emits the system event on the non-refresh path); after subscribing, the derived
+    // schema/uiSchema are recomputed with the locale (copy changes language), the formData mirror stays put
+    // (the mirror is the live value), and already-entered data is not reset. Refresh-style switching (the default) reloads the whole page; this mechanism is not involved.
     const [localeTick, setLocaleTick] = useState(0);
     useEffect(() => {
       const bump = (): void => setLocaleTick((tick) => tick + 1);
@@ -881,8 +881,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
       return () => window.removeEventListener('languagechange', bump);
     }, []);
 
-    // SUI-036：命名风格的会话内显式选择。初值空 = 跟随发布 defaultVariant；
-    // schema 恒取基础，切风格只换 uiSchema 派生，输入与错误态不重置。
+    // SUI-036: session-scoped explicit selection of a named style. An empty initial value = follow the published defaultVariant;
+    // the schema always stays the base, switching style only swaps the uiSchema derivation, and input/error states are not reset.
     const variantOptions = useMemo(
       () =>
         (spec.variants || [])
@@ -890,12 +890,12 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
           .map((variant) => ({
             value: variant.key,
             label: localizedText(variant.title, currentLocale(), variant.key),
-            // title 固定为 key（antd6 默认用 label 文本做 title）——切换项
-            // 的稳定标识，测试与无障碍提示与界面语言无关
+            // title fixed to the key (antd6 uses the label text as title by default) - a stable
+            // identifier for the switch item; tests and accessibility hints stay language-independent
             title: variant.key,
           })),
-      // localeTick 入参：语言切换后重算风格名
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- 刻意的失效触发器
+      // localeTick input: recompute style names after a language switch
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberate invalidation trigger
       [spec.variants, localeTick],
     );
     const [explicitVariant, setExplicitVariant] = useState<string | undefined>(undefined);
@@ -904,25 +904,25 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
       [spec.variants],
     );
     useEffect(() => {
-      // 换页面/换函数：显式选择复位回发布默认（陈旧 key 虽能安全回落，但
-      // 切换器上会显示不存在的选项）
+      // Page/function change: reset the explicit selection to the published default (a stale key can fall
+      // back safely, but the switcher would show an option that no longer exists)
       setExplicitVariant(undefined);
     }, [variantKeySet]);
-    // 解析链首的显式选择压过发布默认；SUI-035 的同源解析继续处理回退。
+    // The explicit selection at the head of the chain overrides the published default; SUI-035's same-source resolution continues to handle fallback.
     const resolvedSpec = useMemo(
       () => effectivePresentationSpec(spec, explicitVariant),
-      // localeTick 不参与解析（风格名才随语言变），spec/显式 key 变才重解析
+      // localeTick does not participate in resolution (only style names change with language); re-resolve only when spec or the explicit key changes
       [spec, explicitVariant],
     );
-    // SUI-042：discriminator 分支层——可解析多态根按所选分支合并 schema 渲染，
-    // 不可解析组合不猜语义、交回 JSON 降级（诊断说明原因）。非多态根返回
-    // null，既有流程零变化。
+    // SUI-042: the discriminator branch layer - a resolvable polymorphic root merges the schema per the
+    // selected branch for rendering; an unresolvable combination is not guessed and hands back to JSON
+    // degradation (diagnostics explain why). A non-polymorphic root returns null with zero change to existing flows.
     const branchResolution = useMemo(
       () => resolveDiscriminatorBranches(resolvedSpec.jsonSchema),
       [resolvedSpec],
     );
-    // SUI-042：不可解析分支也走 JSON 编辑器；imperative handle 与提交路径
-    // 需与渲染形态同源，不能只看非对象根判定。
+    // SUI-042: unresolvable branches also go through the JSON editor; the imperative handle and submission
+    // path must share the same source as the rendered shape, and cannot rely only on the non-object-root check.
     const branchDegraded = branchResolution?.status === 'unresolved';
     const jsonEditor = jsonRoot || branchDegraded;
     const [explicitBranch, setExplicitBranch] = useState<string | undefined>(undefined);
@@ -934,7 +934,7 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
       [branchResolution],
     );
     useEffect(() => {
-      // 换页面/换函数（分支集变化）：显式分支复位到首个声明分支
+      // Page/function change (branch set changed): reset the explicit branch to the first declared branch
       setExplicitBranch(undefined);
     }, [branchKeys]);
     const selectedBranch = useMemo(() => {
@@ -956,8 +956,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     }, [branchResolution, resolvedSpec, selectedBranch]);
     const seededInitial = useMemo(() => {
       const values = applySpecDefaults(branchSpec, normalizeFormValues(initialValues || {}));
-      // discriminator 是合并 schema 的必填属性：显式初值/默认配置之外的分支值
-      // 由选择器补齐，保证首屏提交 payload 自带所选分支标识。
+      // The discriminator is a required property of the merged schema: branch values beyond the explicit
+      // initial values/default config are filled in by the selector, ensuring the first-screen submission payload carries the selected branch identifier.
       if (branchResolution?.status === 'resolved' && selectedBranch) {
         const key = branchResolution.propertyName;
         if (values[key] === undefined || values[key] !== selectedBranch.value) {
@@ -971,15 +971,15 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     const lastInitJsonRef = useRef<string | null>(null);
 
     useEffect(() => {
-      // 外部重置初值（JSON 变化）才同步；自身 onChange 回声由 JSON 相等跳过
+      // Sync only when initial values are reset externally (JSON changed); the component's own onChange echo is skipped by JSON equality
       if (lastInitJsonRef.current === initialValuesJson) return;
       lastInitJsonRef.current = initialValuesJson;
       currentValuesRef.current = seededInitial;
       setFormValues(currentValuesRef.current);
     }, [initialValuesJson, seededInitial]);
 
-    // SUI-042：切换分支——按目标分支构造合并 spec，裁剪表单值（只保留所选
-    // 分支允许的键，预置 discriminator 值），再补默认值。共享键已填值保留。
+    // SUI-042: branch switch - build the merged spec for the target branch, prune form values (keeping only
+    // keys allowed by the selected branch, with the discriminator value pre-seeded), then fill defaults. Already-entered shared keys are preserved.
     const handleBranchChange = useCallback(
       (key: string) => {
         setExplicitBranch(key);
@@ -1009,10 +1009,10 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
         };
       }
       return derived;
-      // localeTick 入参：语言切换 tick 触发派生重算（currentLocale() 在纯函数内读取）
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- localeTick 是刻意的失效触发器
+      // localeTick input: a language-switch tick triggers derivation recompute (currentLocale() is read inside the pure function)
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- localeTick is a deliberate invalidation trigger
     }, [formValues, hideSubmit, readonly, branchSpec, localeTick]);
-    // handler 引用稳定（见下方 rjsf 注释），spec 经 ref 读取当前值
+    // handler references stay stable (see the rjsf comment below); spec is read via ref for the current value
     const specRef = useRef(resolvedSpec);
     specRef.current = branchSpec;
 
@@ -1045,9 +1045,9 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
       [jsonEditor],
     );
 
-    // rjsf Form 在任意 props 变化时会把内部 state 重置回 props.formData；
-    // 因此所有 handler 必须引用稳定，保证 props 仅在内容真正变化时才不等，
-    // 否则镜像滞后（React 19 延迟回调）会把 Form state 回滚到旧值。
+    // The rjsf Form resets its internal state back to props.formData on any props change;
+    // therefore all handlers must be reference-stable so props differ only when content truly changes;
+    // otherwise mirror lag (React 19 delayed callbacks) would roll the Form state back to old values.
     const handleChangeEvent = useCallback(
       (event: IChangeEvent<FormValues>) => {
         const next = normalizeFormValues(event.formData);
@@ -1059,9 +1059,9 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     );
     const handleSubmitEvent = useCallback(
       async (event: IChangeEvent<FormValues>) => {
-        // SUI-014：提交 payload 经唯一投影 projectSubmitValues 生成（隐藏键按
-        // 当前值剔除）；隐藏字段值保留在表单态（currentValuesRef 不动），可见性
-        // 切回时恢复。与命令式 getSubmitValues() 完全同一取值逻辑。
+        // SUI-014: the submission payload is produced via the single projection projectSubmitValues (hidden
+        // keys stripped by current values); hidden field values stay in form state (currentValuesRef
+        // untouched) and return when visibility flips back. Exactly the same value logic as imperative getSubmitValues().
         const next = projectSubmitValues(normalizeFormValues(event.formData), specRef.current);
         await onFinish?.(next);
       },
@@ -1073,20 +1073,20 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
       [schema],
     );
     const widgets = useMemo(() => ({ ...customWidgets, ...uploadWidgets }), []);
-    // 2.2：spec 内容变化时复位错误边界（换函数/换页面不残留上一次的崩溃态）
+    // 2.2: reset the error boundary when spec content changes (switching function/page leaves no stale crash state)
     const boundaryKey = useMemo(() => {
       try {
-        // 崩溃边界以基础 spec 为键（SUI-036）：风格切换只变解析产物，键不
-        // 变 → 不重挂载，rjsf 内部错误态保留；换页面/换函数（基础 spec 变）
-        // 仍复位。
+        // The crash boundary keys on the base spec (SUI-036): a style switch only changes the resolution
+        // product, the key stays the same -> no remount, and rjsf internal error state is preserved; a
+        // page/function change (base spec changed) still resets it.
         return JSON.stringify(spec);
       } catch {
         return `spec-${Date.now()}`;
       }
     }, [spec]);
 
-    // D4：外部字段错误按 RJSF ErrorSchema 注入——字段自身的错误键是 __errors，
-    // 但 @rjsf/utils 的 ErrorSchema 类型只声明了嵌套结构，运行时约定需断言收敛
+    // D4: external field errors injected per RJSF ErrorSchema - a field's own error key is __errors,
+    // but @rjsf/utils' ErrorSchema type only declares the nested structure, so the runtime convention needs an asserted narrowing
     const extraErrors = useMemo<ErrorSchema | undefined>(() => {
       if (!externalErrors) return undefined;
       const schema: Record<string, { __errors: string[] }> = {};
@@ -1098,8 +1098,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     }, [externalErrors]);
 
     if (jsonRoot) {
-      // SUI-026：JSON 根形态不经 rjsf（对象表单引擎表达不了非对象根），由
-      // JsonRootEditor 提供同契约编辑入口。
+      // SUI-026: the JSON root shape bypasses rjsf (the object form engine cannot express a non-object
+      // root); JsonRootEditor provides the same-contract editing entry.
       return (
         <JsonRootEditor
           ref={jsonRootRef}
@@ -1115,8 +1115,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     }
 
     if (branchDegraded) {
-      // SUI-042：discriminator 已声明但分支无法明确解析——结构化表单不猜
-      // 语义，降级为完整请求 JSON 编辑（同一执行与校验链），诊断给出原因。
+      // SUI-042: the discriminator is declared but branches cannot be resolved unambiguously - the
+      // structured form does not guess semantics, degrading to full request JSON editing (the same execution and validation chain), with diagnostics giving the reason.
       const degradeReason = getIntl().formatMessage(
         {
           id: 'component.schemaFormRenderer.branch.degraded',
@@ -1146,8 +1146,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
     return (
       <SchemaFormErrorBoundary key={boundaryKey}>
         {showBranchSelector && selectedBranch && (
-          // SUI-042：分支切换器——选中分支决定合并后的 schema（结构化渲染
-          // 与校验都只面向所选分支）；切换经 handleBranchChange 裁剪表单值。
+          // SUI-042: branch switcher - the selected branch decides the merged schema (both structured
+          // rendering and validation face only the selected branch); switching prunes form values via handleBranchChange.
           <Select
             size="small"
             data-testid="branch-select"
@@ -1165,8 +1165,8 @@ const SchemaFormRenderer = forwardRef<SchemaFormRendererHandle, SchemaFormRender
           />
         )}
         {variantOptions.length > 1 && (
-          // SUI-036：风格切换器（发布默认 + 会话内显式选择，同一解析链）。
-          // 切换只重派 uiSchema，表单实例不重挂载——输入与错误态保留。
+          // SUI-036: style switcher (published default + session-scoped explicit selection, same resolution chain).
+          // Switching only re-derives uiSchema; the form instance does not remount - input and error states are preserved.
           <Segmented
             size="small"
             data-testid="variant-switch"

@@ -10,12 +10,14 @@ import { rowFieldsOf } from './types';
 import { FALLBACK_ROW_FIELDS } from './mockData';
 import { itemsOf, payloadOf, type JSONRecord } from './previewShared';
 
-/** 预览渲染子组件：节点级渲染（表格/字段卡/表单/弹窗内容）与常量表单实时态。
- * 引擎（状态/执行/动作分派）在 ./PreviewRuntime，此处仅消费回调渲染。 */
+/** Preview rendering subcomponent: node-level rendering (tables/field
+ * cards/forms/dialog content) and the live static-form state. The engine
+ * (state/execution/action dispatch) lives in ./PreviewRuntime; this file
+ * only consumes callbacks to render. */
 
 const { Text } = Typography;
 
-/** 行内节点渲染（预览态，无编辑装饰）。 */
+/** Inline node rendering (preview state, no edit decorations). */
 export default function PreviewNode({
   node,
   fn,
@@ -34,26 +36,26 @@ export default function PreviewNode({
   fn: FunctionDescriptor | undefined;
   data: unknown;
   running: boolean;
-  /** refreshOn 级联合并输入（行内表单初值，对齐发布端 sectionInputs）。 */
+  /** refreshOn cascade-merged inputs (inline form initial values, aligned with the published side's sectionInputs). */
   cascadeInputs?: JSONRecord;
   onAction: (raw: unknown, ctx?: JSONRecord) => void;
-  /** V5：行操作点击（行字段映射 → 弹窗预填），由父级处理目标与求值。 */
+  /** V5: row-action click (row field mapping -> dialog prefill); the parent handles targeting and evaluation. */
   onRowAction?: (raw: unknown, row: JSONRecord) => void;
   onSubmit: (params: JSONRecord) => void;
-  /** 表单当前值 → 页面状态（{{var.values.x}} 求值来源）。 */
+  /** Current form values -> page state (evaluation source for {{var.values.x}}). */
   onFormValues?: (nodeId: string, values: JSONRecord) => void;
-  /** staticForm 值变化（防抖后）→ 预览页面状态。 */
+  /** staticForm value changes (after debounce) -> preview page state. */
   onStaticChange?: (nodeId: string, values: JSONRecord) => void;
-  /** V5：表格选中行变化 → 预览页面状态（selectedRow/selectedRows）+ 选中事件。 */
+  /** V5: table selection changes -> preview page state (selectedRow/selectedRows) + selection event. */
   onSelectionChange?: (node: PageNode, rows: JSONRecord[]) => void;
-  /** 容器子节点渲染回调（由主组件注入执行上下文）。 */
+  /** Container child render callback (the main component injects the execution context). */
   renderChild?: (child: PageNode) => React.ReactNode;
 }) {
   const payload = useMemo(() => payloadOf(data), [data]);
   const items = useMemo(() => itemsOf(payload), [payload]);
   const intl = useIntl();
   const title = String(node.props.title ?? node.type);
-  // V5：列 = 声明列/schema 字段 + 行操作列（发布行为的预览等价物）
+  // V5: columns = declared columns/schema fields + row-action column (preview equivalent of the published behavior)
   const rowActionDrafts = useMemo(
     () =>
       Array.isArray(node.props.rowActions)
@@ -62,9 +64,12 @@ export default function PreviewNode({
     [node.props.rowActions],
   );
   const previewColumns = useMemo(() => {
-    // BUG-033：声明列 → schema 行字段（首个数组-对象字段的元素属性）→
-    // 兜底列（未注册函数）。此前回退取顶层属性，列表形态取到 items/total
-    // （items 列裸渲染对象数组崩）；未注册时零列空表。
+    // BUG-033: declared columns -> schema row fields (element properties of
+    // the first array-object field) -> fallback columns (unregistered
+    // function). The previous fallback took top-level properties, so the
+    // list shape picked up items/total (an items column bare-rendering an
+    // object array crashed); unregistered meant zero columns and an empty
+    // table.
     const base = (
       Array.isArray(node.props.columns) && node.props.columns.length
         ? (node.props.columns as string[])
@@ -77,7 +82,7 @@ export default function PreviewNode({
         title: c,
         dataIndex: c,
         ellipsis: true,
-        // 对象/数组值裸渲染会崩（Objects are not valid as a React child）
+        // Bare-rendering object/array values crashes (Objects are not valid as a React child)
         render: (v: unknown): React.ReactNode =>
           v !== null && typeof v === 'object' ? JSON.stringify(v) : (v as React.ReactNode),
       }));
@@ -100,7 +105,7 @@ export default function PreviewNode({
                 danger={ra.danger === true}
                 onClick={() => onRowAction?.(ra, row)}
               >
-                {/* ra.label 为 spec 数据回显；缺失兜底「操作」与 PreviewRuntime 同键 */}
+                {/* ra.label is spec data echoed back; the fallback for a missing label shares the same key with PreviewRuntime */}
                 {String(
                   ra.label ??
                     intl.formatMessage({
@@ -148,8 +153,10 @@ export default function PreviewNode({
     );
   }
 
-  // 页签容器（V2）：非受控 Tabs（预览态切换不回写树）；页内 container 子节点
-  // 经 renderChild 递归渲染（与发布端「tab 组 → Tabs → 页内区块堆叠」同构）。
+  // Tab container (V2): uncontrolled Tabs (preview-time switching does not
+  // write back to the tree); container children inside a page are rendered
+  // recursively via renderChild (isomorphic to the published side's
+  // "tab group -> Tabs -> blocks stacked inside the page").
   if (node.type === 'tabs') {
     const pages = (node.children ?? []).filter((c) => c.type === 'container');
     if (pages.length === 0) return null;
@@ -191,7 +198,7 @@ export default function PreviewNode({
     );
   }
 
-  // fnFields 点击事件（对齐发布端 fireEvent(sec,'click')）：整卡可点击
+  // fnFields click event (aligned with the published side's fireEvent(sec,'click')): the whole card is clickable
   const fieldsEl = (
     <Descriptions size="small" column={2} bordered>
       {Object.entries(payload)
@@ -199,8 +206,9 @@ export default function PreviewNode({
         .slice(0, 10)
         .map(([k, v]) => (
           <Descriptions.Item key={k} label={k}>
-            {/* v == null 前置：typeof null === 'object' 会被 stringify 渲染成
-                字符串「null」，空值占位符「-」永远不可达 */}
+            {/* v == null checked first: typeof null === 'object' would be
+                stringified into the string "null" and the empty-value
+                placeholder "-" would never be reached */}
             {v == null ? '-' : typeof v === 'object' ? JSON.stringify(v) : String(v)}
           </Descriptions.Item>
         ))}
@@ -228,7 +236,7 @@ export default function PreviewNode({
           size="small"
           rowKey={(_, i) => String(i)}
           pagination={{ pageSize: 10, showSizeChanger: false }}
-          // 行点击事件（对齐发布端 onRow → rowClick）：row 作为求值上下文
+          // Row click event (aligned with the published side's onRow -> rowClick): row serves as the evaluation context
           onRow={
             node.props.onRowClick
               ? (record) => ({
@@ -239,7 +247,7 @@ export default function PreviewNode({
           rowSelection={{
             type: 'radio',
             onChange: (_keys, rows) => {
-              // V5：选中行写状态（同步）+ 触发 onRowSelected 事件动作
+              // V5: write selected rows into state (synchronously) + fire the onRowSelected event action
               onSelectionChange?.(node, rows as JSONRecord[]);
             },
           }}
@@ -255,8 +263,9 @@ export default function PreviewNode({
           fieldsEl
         )
       ) : node.type === 'fnForm' ? (
-        // 行内表单：级联输入作初值（对齐发布端 initialValues=sectionInputs），
-        // 提交走 runNode（内部合并 cascade < assignments < params）
+        // Inline form: cascade inputs serve as initial values (aligned with
+        // the published side's initialValues=sectionInputs); submission goes
+        // through runNode (which merges cascade < assignments < params)
         <ModalForm
           fn={fn}
           running={running}
@@ -292,8 +301,9 @@ export default function PreviewNode({
   );
 }
 
-/** 表单（弹窗/行内共用）：复用 SchemaFormRenderer（与发布渲染器同一 RJSF
- * 运行时），控件与校验行为和 Invoke/操作页一致。 */
+/** Form (shared by dialog and inline): reuses SchemaFormRenderer (the same
+ * RJSF runtime as the published renderer), so controls and validation
+ * behavior match the Invoke/operation pages. */
 export function ModalForm({
   fn,
   running,
@@ -303,9 +313,9 @@ export function ModalForm({
 }: {
   fn: FunctionDescriptor | undefined;
   running: boolean;
-  /** V5：弹窗预填初值（行操作/带参 openModal 的求值结果）/ 行内级联输入。 */
+  /** V5: dialog prefill initial values (evaluated results of row actions/parameterized openModal) / inline cascade inputs. */
   initialValues?: JSONRecord;
-  /** 当前值变化（{{var.values.x}} 求值来源），由父级写入页面状态。 */
+  /** Current value changes (evaluation source for {{var.values.x}}); the parent writes them into page state. */
   onValuesChange?: (values: JSONRecord) => void;
   onSubmit: (params: JSONRecord) => void | Promise<void>;
   inline?: boolean;
@@ -337,8 +347,10 @@ export function ModalForm({
   );
 }
 
-/** 常量表单预览态：与发布渲染同一 rjsf 运行时（真实控件可交互），
- * 值防抖并入预览页面状态（驱动预览内 refreshOn/动作链消费）。 */
+/** Static form preview state: the same rjsf runtime as the published
+ * renderer (real interactive controls), with values debounced into the
+ * preview page state (driving refreshOn/action chains consumed inside the
+ * preview). */
 export function StaticFormLive({
   node,
   initialValues,
@@ -373,7 +385,7 @@ export function StaticFormLive({
   if (!spec) {
     return (
       <Text type="warning">
-        {/* 与画布 staticForm 预览同义（字段定义 JSON 无效），复用同一键 */}
+        {/* Same meaning as the canvas staticForm preview (invalid field-definition JSON); reuses the same key */}
         <FormattedMessage
           id="pages.pageStudio.editor.component.staticForm.preview.invalid"
           defaultMessage="字段定义 JSON 无效"

@@ -16,23 +16,28 @@ import {
   normalizeSelectionProp,
 } from './normalize';
 
-// 纯函数模块无法 useIntl：经 getIntl 求值诊断文案（SelectLang 切语言整页刷新后
-// 重新求值，先例 services/api/bugs.ts）；区块/动作的 title、label 兜底是编译
-// 产物 payload 数据，不属于 UI 文案，保持字面量
+// Pure function modules cannot use useIntl: diagnostic text is evaluated via
+// getIntl (re-evaluated after SelectLang switches languages with a full page
+// refresh; precedent services/api/bugs.ts); section/action title and label
+// fallbacks are compiled payload data, not UI text, and stay as literals
 const intl = getIntl();
 /**
- * 编辑树 → 平铺 CompositeSection 列表。
- * 编译规则（V1）：
- * - fnTable/fnFields/fnForm → section（display=dialog 时不占栅格语义，仅弹窗）
- * - modal 容器 → 其唯一 fnForm 编译为 display=dialog 的 section
- * - 根级 button.onClick=openModal → 挂到前一个 fnTable 的 toolbarActions；
- *   页面无表格时警告忽略（V1 独立按钮依赖表格顶部）
- * - fnForm.onSuccessRefresh 动作 target → 目标节点 functionId
- * - text/container 不产生 section（container 子节点平铺；text 忽略并警告）
- * V2 追加：
- * - tabs 容器 → 页（container）内区块平铺为 display='tab' + group（同组
- *   渲染进同一 Tabs；优先 tabs.props.sectionKey，否则 tabs-<id尾6> 去重）
- *   + tab（页 title=页签标签）；页内 button 仍编译到最近表格 toolbar
+ * Edit tree -> flat list of CompositeSections.
+ * Compilation rules (V1):
+ * - fnTable/fnFields/fnForm -> section (with display=dialog no grid semantics; modal only)
+ * - modal container -> its single fnForm compiles into a section with display=dialog
+ * - root-level button.onClick=openModal -> attached to the previous fnTable's
+ *   toolbarActions; when the page has no table, warn and ignore (V1 standalone
+ *   buttons depend on a table top)
+ * - fnForm.onSuccessRefresh action target -> target node's functionId
+ * - text/container produce no section (container children flatten; text is
+ *   ignored with a warning)
+ * V2 additions:
+ * - tabs container -> sections inside pages (container) flatten into
+ *   display='tab' + group (same group renders into the same Tabs; prefer
+ *   tabs.props.sectionKey, otherwise tabs-<last 6 of id> deduped)
+ *   + tab (page title = tab label); in-page buttons still compile to the
+ *   nearest table toolbar
  */
 
 export function compileTree(tree: PageNode[]): CompileResult {
@@ -40,11 +45,13 @@ export function compileTree(tree: PageNode[]): CompileResult {
   const warnings: string[] = [];
   const blockers: string[] = [];
 
-  // 区块 key 分配（实例命名空间，U5）：
-  // 1) 节点声明的 sectionKey（合法且不重复）优先固化——回读/重命名/再实例化
-  //    后 key 稳定，不随树顺序漂移；
-  // 2) 未声明者同函数多实例依次 fid、fid-2、fid-3……（编辑器允许同一函数
-  //    拖多个组件，发布侧按 key 唯一区分）。
+  // Section key allocation (per-instance namespace, U5):
+  // 1) A node's declared sectionKey (valid and unique) is frozen first — the
+  //    key stays stable across load-back/rename/re-instantiation and does not
+  //    drift with tree order;
+  // 2) Undeclared instances of the same function get fid, fid-2, fid-3... in
+  //    order (the editor allows dragging multiple components for the same
+  //    function; the published side distinguishes them uniquely by key).
   const nodeSectionKey = new Map<string, string>();
   const usedKeys = new Set<string>();
   const allocKey = (fid: string): string => {
@@ -57,7 +64,8 @@ export function compileTree(tree: PageNode[]): CompileResult {
   const isSectionNode = (n: PageNode): boolean =>
     (!!VIEW_MAP[n.type] && typeof n.props.functionId === 'string' && !!n.props.functionId) ||
     n.type === 'staticForm';
-  // 第一遍：登记声明 key（重复/非法 → 忽略并警告，回退自动分配）
+  // First pass: register declared keys (duplicate/invalid -> ignore with a
+  // warning and fall back to automatic allocation)
   const collectDeclared = (nodes: PageNode[]) => {
     for (const n of nodes) {
       if (n.type === 'modal') {
@@ -87,7 +95,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
     }
   };
   collectDeclared(tree);
-  // 第二遍：未声明者按函数 id 自动分配
+  // Second pass: auto-allocate keys by function id for undeclared nodes
   const assignKeys = (nodes: PageNode[]) => {
     for (const n of nodes) {
       if (n.type === 'modal') {
@@ -125,12 +133,15 @@ export function compileTree(tree: PageNode[]): CompileResult {
     locate(tree);
     return trail.length ? trail.join(' / ') : `${node.type}:${node.id}`;
   };
-  // V5 表达式变量空间：全部区块 key（表达式 {{var.path}} 的变量必须命中区块）
+  // V5 expression variable space: all section keys (variables of {{var.path}}
+  // expressions must hit a section)
   const sectionKeySet = new Set(nodeSectionKey.values());
 
-  // 弹窗分组：modal 容器 → group 名，动作目标统一指向 group。
-  // 稳定性：优先用 modal 声明的 sectionKey（拖入时自动命名且随树持久），
-  // 避免 group 随节点 id 每次回读/再编译漂移（发布 diff 稳定性）。
+  // Modal grouping: modal container -> group name; action targets uniformly
+  // point at the group.
+  // Stability: prefer the modal's declared sectionKey (auto-named at drag-in
+  // and persisted with the tree), so the group does not drift with the node id
+  // on every load-back/recompile (published diff stability).
   const modalGroup = new Map<string, string>();
   const usedGroups = new Set<string>();
   for (const m of tree.filter((n) => n.type === 'modal')) {
@@ -143,8 +154,9 @@ export function compileTree(tree: PageNode[]): CompileResult {
     modalGroup.set(m.id, group);
   }
 
-  // 页签分组（V2）：tabs 容器 → group 名。同 modal 机制——优先声明
-  // sectionKey（round-trip 回写，稳定），否则 tabs-<id尾6> 去重兜底。
+  // Tab grouping (V2): tabs container -> group name. Same mechanism as modal —
+  // prefer the declared sectionKey (round-trip rewrite, stable), otherwise
+  // fall back to deduped tabs-<last 6 of id>.
   const tabsGroup = new Map<string, string>();
   for (const t of tree.filter((n) => n.type === 'tabs')) {
     const declared = typeof t.props.sectionKey === 'string' ? t.props.sectionKey.trim() : '';
@@ -156,9 +168,10 @@ export function compileTree(tree: PageNode[]): CompileResult {
     tabsGroup.set(t.id, group);
   }
 
-  // 卡片分组（container 卡片形态，#94）：publishAs='card' 的容器 → group
-  // 名（与 modal/tabs 共享命名空间，card- 前缀兜底区分）。递归收集——
-  // 容器可嵌套（分组/页签页内的卡片容器同样生效）。
+  // Card grouping (container card form, #94): a container with
+  // publishAs='card' -> group name (shares the namespace with modal/tabs; the
+  // card- prefix disambiguates as fallback). Collected recursively —
+  // containers can nest (card containers inside groups/tab pages apply too).
   const cardGroup = new Map<string, string>();
   const collectCardGroups = (nodes: PageNode[]): void => {
     for (const c of nodes) {
@@ -182,15 +195,17 @@ export function compileTree(tree: PageNode[]): CompileResult {
     }
   }
 
-  /** 节点 → 引用目标（modal=group 名；其余=区块 key）。 */
+  /** Node -> reference target (modal = group name; others = section key). */
   const sectionKeyOf = (n: PageNode): string | undefined => {
     if (n.type === 'modal') return modalGroup.get(n.id);
     return nodeSectionKey.get(n.id);
   };
 
-  /** U10 区块级条件显示编译：编辑态 prop visibleWhen {expr,op,value} →
-   * wire 叶子条件 {kind,key,path,value}。表达式拆变量/路径（V5 §6 同款
-   * 解析）；未知变量/行上下文 → 警告并忽略（不产出半残条件）。 */
+  /** U10 section-level conditional display compilation: editor-state prop
+   * visibleWhen {expr,op,value} -> wire leaf condition {kind,key,path,value}.
+   * The expression is parsed into variable/path (same parsing as V5 §6);
+   * unknown variables/row context -> warn and ignore (never emit a half-baked
+   * condition). */
   const compileVisibleWhen = (node: PageNode): CompiledCondition | undefined => {
     const raw = node.props.visibleWhen as
       { expr?: unknown; op?: unknown; value?: unknown } | undefined;
@@ -220,7 +235,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
     return cond;
   };
 
-  /** 动作链编译：节点 id 引用 → section key/group 引用；params 透传。 */
+  /** Action-chain compilation: node id references -> section key/group references; params pass through. */
   const compileChainRef = (
     raw: unknown,
   ):
@@ -242,7 +257,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
           out.push({ kind, target, ...(params && Object.keys(params).length ? { params } : {}) });
         }
       } else {
-        // 无目标动作（navigate/showMessage/closeModal）
+        // Target-less actions (navigate/showMessage/closeModal)
         out.push({
           kind,
           target: '',
@@ -279,12 +294,13 @@ export function compileTree(tree: PageNode[]): CompileResult {
         continue;
       }
       if (node.type === 'container') {
-        // 卡片容器（#94）：子区块平铺为 display='card' + group + cardTitle
-        // （同 group 渲染进同一卡片；flat=现状平铺）。
+        // Card container (#94): child sections flatten into display='card' +
+        // group + cardTitle (same group renders into the same card; flat =
+        // the current flattening behavior).
         const cg = cardGroup.get(node.id);
         if (cg) {
           for (const kid of node.children ?? []) {
-            if (kid.type === 'text') continue; // 文本不进 spec（同弹窗/页签）
+            if (kid.type === 'text') continue; // Text does not enter the spec (same as modal/tabs)
             if (kid.type === 'staticForm')
               emitStaticSection(kid, 'card', cg, undefined, cardTitleOf(node));
             else if (kid.type === 'button') compileButton(kid);
@@ -323,7 +339,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
           continue;
         }
         for (const kid of kids) {
-          if (kid.type === 'text') continue; // 文本暂不进弹窗 spec
+          if (kid.type === 'text') continue; // Text does not enter the modal spec for now
           if (kid.type === 'button') {
             blockers.push(
               intl.formatMessage(
@@ -342,8 +358,9 @@ export function compileTree(tree: PageNode[]): CompileResult {
         continue;
       }
       if (node.type === 'tabs') {
-        // 页签容器（V2）：children=container（每页 title=页签标签）；页内
-        // 区块平铺为 display='tab' + group（同组渲染进同一 Tabs）+ tab（页签）。
+        // Tab container (V2): children = container (each page's title = tab
+        // label); in-page sections flatten into display='tab' + group (same
+        // group renders into the same Tabs) + tab (the tab).
         const group = tabsGroup.get(node.id) ?? '';
         const pages = (node.children ?? []).filter((p) => p.type === 'container');
         const emitted = pages.some((p) => (p.children ?? []).some((k) => k.type !== 'text'));
@@ -365,7 +382,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
               ? page.props.title
               : `页签 ${pi + 1}`;
           for (const kid of page.children ?? []) {
-            if (kid.type === 'text') continue; // 文本暂不进页签 spec（同弹窗）
+            if (kid.type === 'text') continue; // Text does not enter the tab spec for now (same as modal)
             if (kid.type === 'staticForm') emitStaticSection(kid, 'tab', group, tabLabel);
             else if (kid.type === 'button') compileButton(kid);
             else emitFnSection(kid, 'tab', group, tabLabel);
@@ -407,15 +424,17 @@ export function compileTree(tree: PageNode[]): CompileResult {
     }
   };
 
-  /** 卡片容器标题（#94）：props.title 即卡片标题；缺省回退组名（渲染端兜底）。 */
+  /** Card container title (#94): props.title is the card title; a missing title falls back to the group name (renderer fallback). */
   const cardTitleOf = (node: PageNode): string | undefined => {
     const t = typeof node.props.title === 'string' ? node.props.title.trim() : '';
     return t || undefined;
   };
 
-  /** 常量表单（staticForm）：无契约/绑定，schema 由编辑器设计期定义。
-   * V2：可落在页签页内（display='tab' + group/tab 标注聚合位置）；
-   * #94：可落在卡片容器内（display='card' + group/cardTitle）。 */
+  /** Static form (staticForm): no contract/binding; the schema is defined by
+   * the editor at design time.
+   * V2: can land inside a tab page (display='tab' + group/tab marking the
+   * aggregation position);
+   * #94: can land inside a card container (display='card' + group/cardTitle). */
   const emitStaticSection = (
     node: PageNode,
     display: 'inline' | 'tab' | 'card' = 'inline',
@@ -459,12 +478,12 @@ export function compileTree(tree: PageNode[]): CompileResult {
         ? { display, ...(group ? { group } : {}), ...(cardTitle ? { cardTitle } : {}) }
         : {}),
     };
-    // refreshOn 透传（字面 section key；回读时写入 props.refreshOn）
+    // refreshOn pass-through (literal section keys; written into props.refreshOn on load-back)
     const staticRefreshOn = Array.isArray(node.props.refreshOn)
       ? (node.props.refreshOn as unknown[]).map(String).filter(Boolean)
       : [];
     if (staticRefreshOn.length) section.refreshOn = staticRefreshOn;
-    // U10 条件显示（inline/tab；static 不会是 dialog）
+    // U10 conditional display (inline/tab; static is never dialog)
     const cond = compileVisibleWhen(node);
     if (cond) section.visibleWhen = cond;
     sections.push(section as unknown as (typeof sections)[number]);
@@ -499,16 +518,19 @@ export function compileTree(tree: PageNode[]): CompileResult {
       span: Number(node.props.span ?? 24) || 24,
       autoRun: node.props.autoRun === true,
       display,
-      // 页签标签（display=tab）：渲染端同 group 内按此聚合到 Tabs 对应页
+      // Tab label (display=tab): the renderer aggregates into the matching Tabs page within the same group by this
       ...(display === 'tab' && tab ? { tab } : {}),
-      // 卡片标题（display=card）：渲染端同 group 渲染进同一 Card
+      // Card title (display=card): the renderer renders into the same Card within the same group
       ...(display === 'card' && cardTitle ? { cardTitle } : {}),
     };
-    // 成功后刷新：events.success 为唯一规范路径（渲染端 runChain 支持
-    // refreshNode/runBinding/navigate/showMessage/closeModal，非刷新动作
-    // 由事件链编译，不再被忽略）。section.onSuccessRefresh 仅承载遗留
-    // prop 中未被 success 事件覆盖的刷新目标——同一目标双写会导致发布端
-    // 一次提交触发两次重跑，且回读→再编译数组膨胀（无去重累积）。
+    // Refresh on success: events.success is the single canonical path (the
+    // renderer's runChain supports refreshNode/runBinding/navigate/showMessage/
+    // closeModal; non-refresh actions compile into the event chain and are no
+    // longer ignored). section.onSuccessRefresh only carries refresh targets
+    // from the legacy prop not covered by the success event — double-writing
+    // the same target would make the published side re-run twice per
+    // submission, and load-back -> recompile would grow the array without
+    // dedup.
     const refreshTargetsOf = (raw: unknown): string[] => {
       const a = parseAction(raw);
       if (!a) return [];
@@ -532,8 +554,9 @@ export function compileTree(tree: PageNode[]): CompileResult {
     if (legacyTargets.length > 0) {
       section.onSuccessRefresh = [...new Set(legacyTargets)];
     }
-    // refreshOn：refreshOnNode=模板内部节点 id 引用（实例化时重映射），
-    // 解析为本区块的 section key；refreshOn=字面 section key（高级）。
+    // refreshOn: refreshOnNode = template-internal node id reference
+    // (remapped at instantiation), resolved to this section's section key;
+    // refreshOn = literal section key (advanced).
     const refreshOnKeys: string[] = [];
     for (const nid of (Array.isArray(node.props.refreshOnNode)
       ? (node.props.refreshOnNode as unknown[])
@@ -549,31 +572,36 @@ export function compileTree(tree: PageNode[]): CompileResult {
     }
     if (refreshOnKeys.length > 0) section.refreshOn = refreshOnKeys;
 
-    // 展示列覆盖：undefined=契约默认；[] 与非空数组都显式透传，
-    // 避免服务端保存时重新按契约推导而覆盖用户选择。
+    // Display column override: undefined = contract default; both [] and
+    // non-empty arrays pass through explicitly, so the server does not
+    // re-derive from the contract on save and overwrite the user's choice.
     if (node.type === 'fnTable') {
       if (node.props.columns === undefined) section.columns = null;
       else if (Array.isArray(node.props.columns)) {
         const columns = [...new Set((node.props.columns as unknown[]).map(String))];
         if (columns.every((key) => SECTION_KEY_RE.test(key))) section.columns = columns;
       }
-      // 服务端分页（D3）：仅显式启用才透传，组合页不推导分页；
-      // 关闭/缺失时不下发，发布态保持客户端分页（既有行为不变）。
+      // Server-side pagination (D3): only passed through when explicitly
+      // enabled; the composite page does not derive pagination. When disabled/
+      // missing it is not sent, keeping client-side pagination in the
+      // published state (existing behavior unchanged).
       const pagination = normalizePaginationProp(node.props.pagination);
       if (pagination) section.pagination = pagination;
-      // 行选择（D2 批量目标核对）：仅显式 multiple=true 才透传，组合页不
-      // 推导行选择；关闭/缺失时不下发，发布态保持既有单选 radio。
+      // Row selection (D2 batch target verification): only passed through when
+      // multiple=true is explicit; the composite page does not derive row
+      // selection. When disabled/missing it is not sent, keeping the existing
+      // single-select radio in the published state.
       const selection = normalizeSelectionProp(node.props.selection);
       if (selection) section.selection = selection;
     }
 
-    // U10 区块级条件显示：dialog 区块不参与（弹窗由动作显式触发）
+    // U10 section-level conditional display: dialog sections do not participate (dialogs are triggered explicitly by actions)
     if (display !== 'dialog') {
       const cond = compileVisibleWhen(node);
       if (cond) section.visibleWhen = cond;
     }
 
-    // U9 refreshOn 级联失败策略：编辑态 prop 直接透传（空=缺省 pause）
+    // U9 refreshOn cascade failure policy: the editor-state prop passes through directly (empty = default pause)
     if (
       node.props.cascadePolicy === 'clear' ||
       node.props.cascadePolicy === 'keep' ||
@@ -582,7 +610,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
       section.cascadePolicy = node.props.cascadePolicy;
     }
 
-    // 显式参数映射：sourceNodeId → section key（与 refreshOnNode 同机制）
+    // Explicit param mapping: sourceNodeId -> section key (same mechanism as refreshOnNode)
     const rawMappings = Array.isArray(node.props.inputAssignments)
       ? (node.props.inputAssignments as Array<Record<string, unknown>>)
       : [];
@@ -599,7 +627,8 @@ export function compileTree(tree: PageNode[]): CompileResult {
           transform?: { type: 'default'; params?: { value?: unknown } };
         } | null => {
           if (m.kind !== 'literal' && m.kind !== 'page_state') {
-            // 未知映射类型：静默归 page_state 会在发布后求值失败，显式警告并跳过
+            // Unknown mapping kind: silently coercing to page_state would fail
+            // evaluation after publishing; warn explicitly and skip
             warnings.push(
               intl.formatMessage(
                 {
@@ -622,7 +651,8 @@ export function compileTree(tree: PageNode[]): CompileResult {
           if (kind === 'page_state') {
             const key = nodeSectionKey.get(String(m.sourceNodeId ?? ''));
             if (!key) {
-              // 来源节点已删/失效：静默 null 会让映射悄悄丢失，显式警告
+              // Source node deleted/invalid: silently returning null would
+              // lose the mapping quietly; warn explicitly
               warnings.push(
                 intl.formatMessage(
                   {
@@ -642,8 +672,10 @@ export function compileTree(tree: PageNode[]): CompileResult {
                 typeof m.field === 'string' && m.field
                   ? `/${m.field.replace(/^\//, '')}`
                   : undefined,
-              // U8 缺省兜底：上游字段缺失/null 时使用的字面量。
-              // 编辑器输入是字符串——数字/布尔保持 JSON 类型（"0"→0），其余原样。
+              // U8 default fallback: the literal used when the upstream field
+              // is missing/null.
+              // The editor input is a string — numbers/booleans keep their JSON
+              // types ("0" -> 0), the rest are kept as-is.
               ...(m.defaultValue !== undefined && m.defaultValue !== null
                 ? {
                     transform: {
@@ -654,7 +686,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
                 : {}),
             };
           }
-          // V5：字面值为单表达式 {{var.path}} → 编译为 page_state（§6 编译规则）
+          // V5: literal value is a single expression {{var.path}} -> compiled as page_state (§6 compilation rules)
           if (typeof m.value === 'string' && isSingleExpression(m.value)) {
             const parsed = parseExpression(m.value, sectionKeySet);
             if (parsed.ok && parsed.ref.variable !== ROW_VARIABLE) {
@@ -688,8 +720,8 @@ export function compileTree(tree: PageNode[]): CompileResult {
       .filter((m): m is NonNullable<typeof m> => m !== null);
     if (inputAssignments.length > 0) section.inputAssignments = inputAssignments;
 
-    // 通用事件编译：→ section.events（发布触发点）
-    // 事件名映射：onRowClick→rowClick；onRowSelected→rowSelected；onClick→click；onSuccess/onError→success/error
+    // Generic event compilation: -> section.events (published trigger points)
+    // Event name mapping: onRowClick->rowClick; onRowSelected->rowSelected; onClick->click; onSuccess/onError->success/error
     const eventNameMap: Record<string, string> = {
       onRowClick: 'rowClick',
       onRowSelected: 'rowSelected',
@@ -718,7 +750,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
         },
       ];
     }
-    // 行操作（表格属性面板直接编辑，目标弹窗→函数 id）
+    // Row actions (edited directly in the table props panel; target dialog -> function id)
     if (node.type === 'fnTable' && Array.isArray(node.props.rowActions)) {
       const ras: CompiledAction[] = [];
       for (const raw of node.props.rowActions as Array<Record<string, unknown>>) {
@@ -803,7 +835,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
       );
       return;
     }
-    // 挂到最近一个表格 section 的 toolbarActions
+    // Attach to the nearest table section's toolbarActions
     const lastTable = [...sections].reverse().find((s) => s.view === 'table');
     if (!lastTable) {
       warnings.push(
@@ -833,7 +865,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
       act?.params && Object.keys(act.params).length
         ? (act.params as Record<string, string>)
         : undefined;
-    // 主动作分类发布：无目标动作（navigate/showMessage/closeModal）/ 执行刷新链 / 弹窗
+    // Primary action classified publish: target-less actions (navigate/showMessage/closeModal) / execute-refresh chain / modal
     if (
       act &&
       (act.kind === 'navigate' || act.kind === 'showMessage' || act.kind === 'closeModal')
@@ -911,7 +943,7 @@ export function compileTree(tree: PageNode[]): CompileResult {
       label: String(node.props.title ?? '操作'),
       targetSection: targetKey,
     };
-    // openModal 主动作的 params（弹窗预填初值）——wire 支持此字段，此前被丢弃
+    // openModal primary-action params (dialog prefill initial values) — the wire supports this field; it was previously dropped
     if (actParams) ta.params = actParams;
     if (node.props.btnStyle === 'danger') ta.danger = true;
     if (extraChain) ta.chain = extraChain;
@@ -933,8 +965,9 @@ function findNode(nodes: PageNode[], id: string): PageNode | undefined {
   return undefined;
 }
 
-/** U8 缺省值解析：编辑器输入是字符串——纯数字/布尔/null 保持 JSON 类型，
- * 其余（含表达式样文本）按原字符串保存。 */
+/** U8 default value parsing: the editor input is a string — pure
+ * numbers/booleans/null keep their JSON types; everything else (including
+ * expression-like text) is saved as the original string. */
 function parseDefaultValue(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw;
   const t = raw.trim();

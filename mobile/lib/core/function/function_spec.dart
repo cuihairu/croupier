@@ -1,16 +1,18 @@
-/// 函数描述符契约模型（设计稿 §2.5 / §3.1）。
+/// Function descriptor contract model (design doc §2.5 / §3.1).
 ///
-/// 唯一数据源：`GET /api/v1/functions/descriptors` → `{functions:[FunctionSpec]}`。
-/// 一次拉取即覆盖列表展示（名称/摘要/标签）、动态表单（inputSchema）、
-/// 与风险治理标记（risk / approval.required），不必再逐个函数查详情。
+/// Single source of truth: `GET /api/v1/functions/descriptors` -> `{functions:[FunctionSpec]}`.
+/// One fetch covers list display (name/summary/tags), dynamic forms (inputSchema),
+/// and risk governance markers (risk / approval.required), with no need to query
+/// each function's detail separately.
 ///
-/// wire 出参：internal/dashboard/spec/types.go `spec.FunctionSpec`
-/// （risk 为 safe/warning/high/danger；approval 为 {required, policyKey}；
-/// execution 为 sync/task；executionState 为 bound/unbound）。
+/// wire output: internal/dashboard/spec/types.go `spec.FunctionSpec`
+/// (risk is safe/warning/high/danger; approval is {required, policyKey};
+/// execution is sync/task; executionState is bound/unbound).
 library;
 
-/// 本地化文本归一（对齐 web `normalizeLocalizedText` / `localizedText`）：
-/// key 恒为 BCP47（`zh-CN` / `en-US`），禁止自造短 key；缺失取 fallback。
+/// Localized text normalization (aligned with web `normalizeLocalizedText` / `localizedText`):
+/// the key is always BCP47 (`zh-CN` / `en-US`); homemade short keys are forbidden; the
+/// fallback is used when missing.
 String localizedText(Map<String, Object?> value, String fallback) {
   final zh = value['zh-CN'];
   if (zh is String && zh.isNotEmpty) return zh;
@@ -19,7 +21,8 @@ String localizedText(Map<String, Object?> value, String fallback) {
   return fallback;
 }
 
-/// 本地化文本归一（裸字符串形态兜底：契约外遗留 / 程序化 payload）。
+/// Localized text normalization (bare-string shape fallback: legacy out-of-contract data /
+/// programmatic payloads).
 String localizedTextFrom(Object? raw, String fallback) {
   if (raw is String && raw.isNotEmpty) return raw;
   if (raw is Map) {
@@ -55,16 +58,18 @@ class FunctionSpec {
   final bool enabled;
   final bool deprecated;
 
-  /// bound = 运行时已注册可执行；unbound = 纯物料（执行边界 409 executor_unbound）。
+  /// bound = registered and executable at runtime; unbound = pure catalog material
+  /// (execution boundary returns 409 executor_unbound).
   final String executionState;
 
-  /// sync 或 task（task 走异步任务生命周期，见 §2.5）。
+  /// sync or task (task goes through the async task lifecycle, see §2.5).
   final String execution;
   final String capability;
   final String resource;
   final String operation;
 
-  /// safe / warning / high / danger；空 = 契约未声明（按低风险展示）。
+  /// safe / warning / high / danger; empty = not declared in the contract
+  /// (displayed as low risk).
   final String risk;
   final bool approvalRequired;
   final String approvalPolicyKey;
@@ -73,11 +78,12 @@ class FunctionSpec {
   final Map<String, Object?> summary;
   final Map<String, Object?> description;
 
-  /// 请求 JSON Schema（inline JSON，非 base64——后端 JSONSchema.MarshalJSON）。
+  /// Request JSON Schema (inline JSON, not base64 -- backend JSONSchema.MarshalJSON).
   final Map<String, Object?>? inputSchema;
   final Map<String, Object?>? outputSchema;
 
-  /// 展示名：summary 缺失时退 id（对齐 web normalizeFunctionDetail）。
+  /// Display name: falls back to the id when summary is missing (aligned with web
+  /// normalizeFunctionDetail).
   String get displayName {
     final name = localizedText(summary, '');
     if (name.isNotEmpty) return name;
@@ -86,24 +92,25 @@ class FunctionSpec {
     return id;
   }
 
-  /// 列表副行：中文摘要缺失时用 description。
+  /// List secondary line: uses description when the summary is missing.
   String get displayDescription =>
       localizedText(description, localizedText(summary, ''));
 
-  /// 高危标记（§2.6 审批标签同款口径）。
+  /// High-risk marker (same criterion as the §2.6 approval badge).
   bool get isHighRisk => risk == 'high' || risk == 'danger';
 
-  /// 契约声明的 inputSchema 是否可表单化（有 properties 才渲染控件）。
+  /// Whether the contract-declared inputSchema can become a form (widgets are rendered
+  /// only when properties exist).
   bool get hasFormSchema {
     final props = inputSchema?['properties'];
     return props is Map && props.isNotEmpty;
   }
 
-  /// execution=task 的函数默认走异步任务模式。
+  /// Functions with execution=task default to async task mode.
   bool get defaultsToTask => execution == 'task';
 
-  /// 可执行性：契约 enabled 且运行时已绑定（executionState 空按 bound 处理，
-  /// 与 web NormalizeExecutionState 一致）。
+  /// Executability: enabled in the contract and bound at runtime (an empty
+  /// executionState is treated as bound, consistent with web NormalizeExecutionState).
   bool get executable => enabled && executionState != 'unbound';
 
   static FunctionSpec? fromJson(Map<String, Object?> json) {
@@ -112,7 +119,7 @@ class FunctionSpec {
     return FunctionSpec(
       id: id,
       version: json['version'] is String ? json['version'] as String : '',
-      // enabled 默认 true：字段缺失按 Web 契约（未显式禁用即可用）处理。
+      // enabled defaults to true: a missing field follows the Web contract (usable unless explicitly disabled).
       enabled: json['enabled'] is bool ? json['enabled'] as bool : true,
       deprecated: json['deprecated'] == true,
       executionState: json['executionState'] is String
@@ -138,8 +145,8 @@ class FunctionSpec {
     );
   }
 
-  /// approval.required 嵌套对象；顶层 approvalRequired 布尔为向前兼容
-  /// （早期描述符以扁平字段投影）。
+  /// The approval.required nested object; the top-level approvalRequired boolean is a
+  /// forward-compatibility path (early descriptors were projected with flat fields).
   static bool _approvalRequired(Object? raw) {
     if (raw is Map) {
       final required = raw['required'];
@@ -161,8 +168,8 @@ class FunctionSpec {
     return raw.whereType<String>().toList(growable: false);
   }
 
-  /// LocalizedText（BCP47 map）；裸字符串退化为 `{'zh-CN': text}`，
-  /// 保证展示层只有一条取值链。
+  /// LocalizedText (BCP47 map); a bare string degrades to `{'zh-CN': text}`,
+  /// guaranteeing the display layer has only a single lookup chain.
   static Map<String, Object?> _localizedMap(Object? raw) {
     if (raw is Map) return Map<String, Object?>.from(raw);
     if (raw is String && raw.isNotEmpty) return {'zh-CN': raw};

@@ -1,10 +1,10 @@
 /**
- * Dashboard Resource/Page 模型强类型定义
+ * Strongly-typed definitions for the Dashboard Resource/Page model
  *
- * 本文件是 Dashboard 模型的唯一 TypeScript 类型入口。
- * 所有 API DTO、页面组件、服务层必须引用此处的类型，禁止自行定义重复结构。
+ * This file is the single TypeScript type entry point for the Dashboard model.
+ * All API DTOs, page components, and the service layer must reference the types here; defining duplicate structures is not allowed.
  *
- * 与 Go spec 包 (internal/dashboard/spec/types.go) 的 JSON 字段名保持一致。
+ * JSON field names stay in sync with the Go spec package (internal/dashboard/spec/types.go).
  *
  * @module types/dashboard
  */
@@ -13,12 +13,12 @@
 // Primitive type aliases
 // ---------------------------------------------------------------------------
 
-/** 多语言文本，locale code -> display text */
+/** Multilingual text: locale code -> display text */
 /**
- * 本地化文本契约（与后端 spec.LocalizedText 一致）：
- * key 为 BCP47 locale（"zh-CN" / "en-US"），后端唯一下发形态。
- * 服务层 normalize 后不允许出现自造短 key（zh/en/zh_cn）；
- * 字符串裸值只允许存在于 raw DTO，出口必须归一为本类型。
+ * Localized text contract (matching the backend spec.LocalizedText):
+ * keys are BCP47 locales ("zh-CN" / "en-US"), the single shape the backend emits.
+ * After service-layer normalization, self-invented short keys (zh/en/zh_cn) must not appear;
+ * bare string values are only allowed in raw DTOs and must be normalized into this type.
  */
 export type LocalizedText = {
   'zh-CN'?: string;
@@ -26,7 +26,7 @@ export type LocalizedText = {
   [locale: string]: string | undefined;
 };
 
-/** 按当前 locale 提取本地化文本；缺省回退 系统默认语言 → 任一非空值。 */
+/** Extract localized text for the current locale; when absent, fall back to the system default language, then to any non-empty value. */
 export function pickLocalizedText(
   value: LocalizedText | string | undefined | null,
   locale: string,
@@ -43,37 +43,37 @@ export function pickLocalizedText(
   return '';
 }
 
-/** JSON 基础值，避免核心 DTO 使用非约束动态类型 */
+/** JSON primitive values, keeping core DTOs off unconstrained dynamic types */
 export type JSONValue =
   null | boolean | number | string | JSONValue[] | { [key: string]: JSONValue };
 
-/** JSON Schema 对象 (draft-07 / 2020-12) */
+/** JSON Schema object (draft-07 / 2020-12) */
 export type JSONSchema = { [key: string]: JSONValue };
 
 /** RFC 6901 JSON Pointer */
 export type JsonPointer = string;
 
-/** JSON 标量类型 */
+/** JSON scalar types */
 export type JsonScalarType = 'string' | 'number' | 'integer' | 'boolean';
 
 // ---------------------------------------------------------------------------
 // Enums
 // ---------------------------------------------------------------------------
 
-/** 风险等级 */
+/** Risk level */
 export type RiskLevel = 'safe' | 'warning' | 'high' | 'danger';
 
-/** 函数在资源生命周期中的能力语义 */
+/** Capability semantics of a function in the resource lifecycle */
 export type CapabilityKind =
   'collection_query' | 'item_query' | 'create' | 'update' | 'delete' | 'action' | 'task' | 'report';
 
-/** 函数执行方式 */
+/** Function execution mode */
 export type FunctionExecution = 'sync' | 'task';
 
-/** 页面类型 */
+/** Page type */
 export type PageType = 'resource' | 'operation' | 'task' | 'report' | 'composite';
 
-/** 页面 binding 在运行期的用途 */
+/** Purpose of a page binding at runtime */
 export type PageBindingUsage =
   | 'query'
   | 'detail'
@@ -86,13 +86,13 @@ export type PageBindingUsage =
   | 'task_retry'
   | 'report';
 
-/** 页面 binding 执行模式 */
+/** Page binding execution mode */
 export type PageExecutionMode = 'sync' | 'task';
 
-/** 页面执行返回类型 */
+/** Page execution result kind */
 export type PageExecutionKind = 'sync' | 'task' | 'approval';
 
-/** 页面 binding 执行上下文；服务端根据 typed selector 构造函数 payload。 */
+/** Page binding execution context; the server builds the function payload from the typed selectors. */
 export interface BindingExecutionContext {
   form?: JSONValue;
   row?: JSONValue;
@@ -101,16 +101,16 @@ export interface BindingExecutionContext {
   pageState?: Record<string, JSONValue>;
 }
 
-/** 页面执行函数签名 - 所有渲染器统一使用 */
+/** Page execution function signature - used uniformly by all renderers */
 export type PageExecuteFn = (
   bindingId: string,
   context: BindingExecutionContext,
 ) => Promise<PageExecutionResult>;
 
-/** 任务状态查询结果 */
+/** Task status query result */
 export interface TaskStatusResult {
   taskId: string;
-  // ARCH-014 D3：unknown = agent 会话丢失后结果未确立（软终态，非失败）。
+  // ARCH-014 D3: unknown = result not established after the agent session is lost (soft terminal state, not a failure).
   status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled' | 'unknown';
   progress?: number;
   message?: string;
@@ -119,7 +119,7 @@ export interface TaskStatusResult {
   events?: TaskEvent[];
 }
 
-/** 审批状态查询结果 */
+/** Approval status query result */
 export interface ApprovalStatusResult {
   approvalId: string;
   status: 'pending' | 'approved' | 'rejected' | 'expired';
@@ -133,7 +133,7 @@ export interface ApprovalStatusResult {
   updatedAt?: string;
 }
 
-/** 任务事件 */
+/** Task event */
 export interface TaskEvent {
   timestamp: string;
   type: 'info' | 'warning' | 'error' | 'progress';
@@ -141,16 +141,16 @@ export interface TaskEvent {
   data?: JSONValue;
 }
 
-/** 表单值类型 - 所有表单统一使用 */
+/** Form value type - used uniformly by all forms */
 export type FormValues = Record<string, JSONValue>;
 
-/** 诊断严重级别 */
+/** Diagnostic severity level */
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
 
-/** 语义来源优先级：platform_review > sdk_explicit > openapi_rest */
+/** Semantic source precedence: platform_review > sdk_explicit > openapi_rest */
 export type SemanticSource = 'openapi_rest' | 'sdk_explicit' | 'platform_review';
 
-/** 已发布 binding 与最新函数契约的匹配状态 */
+/** Match state between a published binding and the latest function contract */
 export type BindingFreshnessStatus =
   | 'fresh'
   | 'contract_missing'
@@ -165,7 +165,7 @@ export type BindingFreshnessStatus =
 // Diagnostic
 // ---------------------------------------------------------------------------
 
-/** 结构化校验/就绪诊断消息 */
+/** Structured validation/readiness diagnostic message */
 export interface Diagnostic {
   code: string;
   severity: DiagnosticSeverity;
@@ -174,7 +174,7 @@ export interface Diagnostic {
   field?: string;
 }
 
-/** 已发布 binding 的函数契约变化诊断 */
+/** Diagnostic for function contract changes against a published binding */
 export interface BindingFreshnessDiagnostic {
   bindingId: string;
   functionId?: string;
@@ -183,17 +183,17 @@ export interface BindingFreshnessDiagnostic {
 }
 
 // ---------------------------------------------------------------------------
-// Selector 一键同步（sync-selectors）
+// Selector one-click sync (sync-selectors)
 // ---------------------------------------------------------------------------
 
-/** 同步报告条目动作：kept 保留 / renamed 重映射 / removed 摘除 / added 补齐 */
+/** Sync report entry action: kept = retained / renamed = remapped / removed = dropped / added = filled in */
 export type SelectorSyncAction =
   'kept' | 'renamed' | 'removed' | 'added' | 'type_changed' | 'shape_updated' | 'manual_required';
 
-/** 重映射置信度：high = prev schema 精确命中；low = 启发式 */
+/** Remap confidence: high = exact match on the prev schema; low = heuristic */
 export type SelectorSyncConfidence = 'high' | 'low';
 
-/** 输入 assignment 的同步决策 */
+/** Sync decision for an input assignment */
 export interface SelectorSyncInputEntry {
   target: string;
   action: SelectorSyncAction;
@@ -203,7 +203,7 @@ export interface SelectorSyncInputEntry {
   reason: string;
 }
 
-/** 输出 assignment 的同步决策 */
+/** Sync decision for an output assignment */
 export interface SelectorSyncOutputEntry {
   stateKey: string;
   source: string;
@@ -215,7 +215,7 @@ export interface SelectorSyncOutputEntry {
   reason: string;
 }
 
-/** 单个 binding 的 selector 同步报告 */
+/** Selector sync report for a single binding */
 export interface BindingSelectorSyncReport {
   bindingId: string;
   functionId?: string;
@@ -226,13 +226,13 @@ export interface BindingSelectorSyncReport {
   manual?: Diagnostic[];
 }
 
-/** 函数审批策略，独立于 sync/task 执行模式 */
+/** Function approval policy, independent of the sync/task execution mode */
 export interface ApprovalPolicy {
   required: boolean;
   policyKey?: string;
 }
 
-/** 函数契约快照引用 */
+/** Function contract snapshot reference */
 export interface FunctionRef {
   functionId: string;
   contractVersion?: string;
@@ -244,7 +244,7 @@ export interface FunctionRef {
 // FunctionSpec
 // ---------------------------------------------------------------------------
 
-/** 归一化后的单个函数能力规格 */
+/** Normalized capability spec for a single function */
 export interface FunctionSpec {
   id: string;
   version: string;
@@ -264,12 +264,12 @@ export interface FunctionSpec {
   execution?: FunctionExecution;
   approval: ApprovalPolicy;
 
-  // 治理
+  // Governance
   risk?: RiskLevel;
   permission?: string;
   tags?: string[];
 
-  // 归一化诊断
+  // Normalization diagnostics
   diagnostics?: Diagnostic[];
 }
 
@@ -277,13 +277,13 @@ export interface FunctionSpec {
 // ResourceSpec
 // ---------------------------------------------------------------------------
 
-/** 资源分类规格 */
+/** Resource category spec */
 export interface ResourceCategorySpec {
   key: string;
   labels: LocalizedText;
 }
 
-/** 稳定业务资源或能力域规格 */
+/** Stable business resource or capability-domain spec */
 export interface ResourceSpec {
   key: string;
   labels: LocalizedText;
@@ -299,7 +299,7 @@ export interface ResourceSpec {
 // OperationSpec
 // ---------------------------------------------------------------------------
 
-/** 函数在资源/页面中的操作语义 */
+/** Operation semantics of a function within a resource/page */
 export interface OperationSpec {
   functionId: string;
   resourceKey?: string;
@@ -317,13 +317,13 @@ export interface OperationSpec {
 // PageSpec
 // ---------------------------------------------------------------------------
 
-/** 页面分类规格（T-M8：分类名称由 menu_items.labels 提供，仅保留定位键） */
+/** Page category spec (T-M8: category names come from menu_items.labels; only the positioning key is kept) */
 export interface PageCategorySpec {
   key: string;
   order?: number;
 }
 
-/** 页面函数绑定 */
+/** Page function binding */
 export interface PageFunctionBinding {
   id: string;
   functionId: string;
@@ -332,35 +332,35 @@ export interface PageFunctionBinding {
   execution: PageBindingExecution;
 }
 
-/** 页面 binding selector 集合 */
+/** Page binding selector set */
 export interface BindingSelectors {
   input: SelectorAST;
   output?: OutputAssignment[];
 }
 
-/** 选择器 AST */
+/** Selector AST */
 export interface SelectorAST {
-  // Go 端 nil slice 序列化为 null（如无参数的 list binding），消费方必须按可空处理
+  // A nil slice on the Go side serializes to null (e.g. a list binding with no params); consumers must treat it as nullable
   assignments: InputAssignment[] | null;
 }
 
-/** 输入选择器赋值 */
+/** Input selector assignment */
 export interface InputAssignment {
   target: JsonPointer;
   source: ValueSource;
 }
 
-/** 输出选择器赋值 */
+/** Output selector assignment */
 export interface OutputAssignment {
   stateKey: string;
   source: JsonPointer;
   shape: OutputResultShape;
 }
 
-/** 输出结果形态 */
+/** Output result shape */
 export type OutputResultShape = 'scalar' | 'object' | 'collection' | 'task' | 'dataset';
 
-/** 值来源 */
+/** Value source */
 export interface ValueSource {
   kind: ValueSourceKind;
   path?: JsonPointer;
@@ -369,26 +369,26 @@ export interface ValueSource {
   transform?: TransformSpec;
 }
 
-/** 值来源类型 */
+/** Value source kind */
 export type ValueSourceKind = 'form' | 'row' | 'selection' | 'detail' | 'page_state' | 'literal';
 
-/** 选择器转换 */
+/** Selector transform */
 export interface TransformSpec {
-  /** 受控转换白名单：pick=从选择行提取字段 / rename=整对象字段改名（U8）/
-   * default=值缺失或 null 时兜底（U8）。 */
+  /** Controlled transform whitelist: pick = extract fields from the selected row / rename = rename fields of the whole object (U8)/
+   * default = fall back when the value is missing or null (U8). */
   type: 'pick' | 'rename' | 'default';
-  /** rename：源字段名→目标字段名映射表（输出仅含映射字段，受控白名单）；
-   * default：{ value: 兜底字面量 }。 */
+  /** rename: mapping table of source field name -> target field name (output contains only mapped fields; controlled whitelist);
+   * default: { value: fallback literal }. */
   params?: Record<string, JSONValue>;
 }
 
-/** 页面 binding 执行策略 */
+/** Page binding execution policy */
 export interface PageBindingExecution {
   mode: PageExecutionMode;
   requireConfirm?: boolean;
 }
 
-/** 四类页面共享的编排字段。 */
+/** Orchestration fields shared by the four page types. */
 interface PageSpecBase {
   pageKey: string;
   resourceKey?: string;
@@ -399,24 +399,24 @@ interface PageSpecBase {
   icon?: string;
   navigation?: NavigationSpec;
   bindings: PageFunctionBinding[];
-  /** 页面级组件模板快照（U11 更新提醒）：实例化时登记 key + 当时模板
-   * digest，编辑器打开页面时与模板库当前值比对，不一致提示「所用模板
-   * 有新版本」。仅提示，不自动同步（复制语义）；不参与发布校验。 */
+  /** Page-level component template snapshot (U11 update notice): the key + the template
+   * digest at instantiation time are recorded; when the editor opens the page it compares
+   * against the template library's current value and shows "the template in use has a newer version" on mismatch. Notice only, no auto sync (copy semantics); not part of publish validation. */
   componentTemplates?: ComponentTemplateUsage[];
 }
 
-/** 页面使用的组件模板来源标记（key + 实例化时的模板内容 digest）。 */
+/** Marker for the component template a page uses (key + the template content digest at instantiation time). */
 export interface ComponentTemplateUsage {
   key: string;
   digest: string;
 }
 
-/** 组合页：区块布局，每区块绑一个函数，区块间 page_state 联动。 */
+/** Composite page: section layout, one function bound per section, sections linked via page_state. */
 export interface CompositePageSpec {
   sections: CompositeSection[];
 }
 
-/** 组合页区块：绑定 + 视图形态 + 联动声明。 */
+/** Composite page section: binding + view shape + linkage declaration. */
 export interface CompositeSection {
   key: string;
   bindingId: string;
@@ -425,22 +425,22 @@ export interface CompositeSection {
   span?: number;
   autoRun?: boolean;
   refreshOn?: string[];
-  /** inline（默认，栅格内）| dialog（弹窗，按钮/行操作触发）| tab（页签，
-   * 同 group 区块按 tab 标签聚合渲染进 Tabs 对应页）。 */
+  /** inline (default, inside the grid) | dialog (modal, triggered by button/row action) | tab (tab page,
+   * sections in the same group are aggregated by tab label into the corresponding Tabs page). */
   display?: 'inline' | 'dialog' | 'tab' | 'card';
-  /** 弹窗分组：同 group 的 dialog 区块渲染进同一弹窗；动作目标指向 group。
-   * display=tab 时为页签组名（同组渲染进同一 Tabs）；display=card 时为
-   * 卡片组名（同组渲染进同一 Card）。 */
+  /** Dialog grouping: dialog sections with the same group render into the same dialog; action targets point at the group.
+   * With display=tab it is the tab group name (the same group renders into one Tabs); with display=card it is the
+   * card group name (the same group renders into one Card). */
   group?: string;
-  /** 页签标签（display=tab）：同 group 内按标签聚合到 Tabs 对应页。 */
+  /** Tab label (display=tab): sections in the same group are aggregated by label into the corresponding Tabs page. */
   tab?: LocalizedText;
-  /** 卡片分组标题（display=card）：同 group 区块渲染进同一卡片时的组
-   * 标题；缺省回退组名。 */
+  /** Card group title (display=card): the group title used when sections of the same
+   * group render into one card; falls back to the group name when absent. */
   cardTitle?: LocalizedText;
-  /** 常量表单：不绑定函数，值仅并入页面状态供 refreshOn/动作链消费。 */
+  /** Static form: not bound to a function; its values only merge into page state for refreshOn/action-chain consumption. */
   static?: boolean;
-  /** 显式参数映射（P0）：target=/参数路径，覆盖同名自动映射。
-   * kind=page_state（key=上游区块 key，path=/字段）或 literal（value）。 */
+  /** Explicit parameter mapping (P0): target = /param path, overriding same-name auto mapping.
+   * kind = page_state (key = upstream section key, path = /field) or literal (value). */
   inputAssignments?: Array<{
     target: string;
     kind: 'page_state' | 'literal';
@@ -448,29 +448,29 @@ export interface CompositeSection {
     path?: string;
     value?: unknown;
   }>;
-  /** 通用事件绑定（发布触发点）：rowClick/rowSelected/success/error/click。 */
+  /** General event bindings (publish trigger points): rowClick/rowSelected/success/error/click. */
   events?: CompositeEventBinding[];
-  /** 区块级条件显示（U10）：按页面状态（ConditionSpec.key=来源区块 key）
-   * 求值，false 时不渲染该区块（执行不变——autoRun/refreshOn 照常）。
-   * 仅 inline/tab 区块参与；dialog 区块忽略。 */
+  /** Section-level conditional visibility (U10): evaluated against page state
+   * (ConditionSpec.key = source section key); when false the section is not rendered
+   * (execution unchanged - autoRun/refreshOn still run). Only inline/tab sections participate; dialog sections ignore it. */
   visibleWhen?: ConditionSpec;
-  /** refreshOn 级联失败策略（U9）：任一上游依赖最新结果为失败时本区块的
-   * 行为——clear=清空本区块数据 / keep=保留上次结果（静默）/ pause=本次
-   * 不重跑、数据保持并提示。缺省 pause。 */
+  /** refreshOn cascade failure policy (U9): this section's behavior when the latest result of any
+   * upstream dependency failed - clear = clear this section's data / keep = keep the last result
+   * (silently) / pause = skip this rerun, keep data and notify. Default is pause. */
   cascadePolicy?: 'clear' | 'keep' | 'pause';
-  /** 操作成功后自动重跑的区块 key 列表。 */
+  /** List of section keys to re-run automatically after the operation succeeds. */
   onSuccessRefresh?: string[];
   table?: {
     columns: ColumnSpec[];
-    /** 服务端分页（与资源页 PaginationSpec 同构）：enabled 时渲染器按
-     * page/pageSize 请求并派生 offset，缺省按客户端分页（不分页请求）。 */
+    /** Server-side pagination (isomorphic with the resource page PaginationSpec): when enabled the renderer
+     * requests by page/pageSize and derives offset; by default client-side pagination applies (no paging request). */
     pagination?: PaginationSpec;
     rowSchema?: Record<string, unknown>;
     identityKey?: string;
-    /** 行选择（D2 批量目标核对）：缺省单选 radio（rowSelected 事件语义
-     * 不变）；multiple=true 启用 checkbox 多选 + 选择栏（跨页保留选择/
-     * 计数/目标清单/清空/筛选变更核对），行身份按 selection.identityKey →
-     * identityKey 顺序取（多选必须配稳定身份列，否则跨页按键错位）。 */
+    /** Row selection (D2 batch target verification): single-select radio by default (rowSelected
+     * event semantics unchanged); multiple=true enables checkbox multi-select plus a selection bar
+     * (keeps selection/count/target list/clear across pages, and verifies on filter changes); row identity is taken
+     * in selection.identityKey -> identityKey order (multi-select requires a stable identity column, otherwise keys misalign across pages). */
     selection?: { multiple?: boolean; identityKey?: string };
     rowActions?: CompositeRowAction[];
   };
@@ -479,25 +479,25 @@ export interface CompositeSection {
   toolbar?: CompositeToolbarSpec;
 }
 
-/** 事件绑定：事件名 → 动作步骤（含链与参数来源）。 */
+/** Event binding: event name -> action step (including chain and parameter sources). */
 export interface CompositeEventBinding {
   event: string;
   action: { kind: string; target: string; params?: Record<string, string> };
   chain?: Array<{ kind: string; target: string; params?: Record<string, string> }>;
 }
 
-/** 表格行操作：打开弹窗表单（行字段映射进参数）。 */
+/** Table row action: opens a modal form (row fields are mapped into parameters). */
 export interface CompositeRowAction {
   label: LocalizedText;
   targetSection?: string;
-  /** 目标表单参数名 → 本行字段名。 */
+  /** Target form parameter name -> this row's field name. */
   params?: Record<string, string>;
   danger?: boolean;
-  /** 动作链：主动作后按序执行（runBinding/refreshNode）。 */
+  /** Action chain: executed in order after the primary action (runBinding/refreshNode). */
   chain?: Array<{ kind: 'runBinding' | 'refreshNode'; target: string }>;
 }
 
-/** 工具栏按钮组。 */
+/** Toolbar button group. */
 export interface CompositeToolbarSpec {
   actions: Array<{
     label: LocalizedText;
@@ -508,7 +508,7 @@ export interface CompositeToolbarSpec {
   }>;
 }
 
-/** 完整页面编排规格。页面类型与页面主体必须一一对应。 */
+/** Complete page orchestration spec. Page type and page body must correspond one-to-one. */
 export type PageSpec =
   | (PageSpecBase & {
       type: 'resource';
@@ -548,7 +548,7 @@ export type PageSpec =
       composite: CompositePageSpec;
     });
 
-/** 页面导航规格 */
+/** Page navigation spec */
 export interface NavigationSpec {
   title: LocalizedText;
   breadcrumb?: BreadcrumbItem[];
@@ -556,13 +556,13 @@ export interface NavigationSpec {
   backPath?: string;
 }
 
-/** 面包屑项 */
+/** Breadcrumb item */
 export interface BreadcrumbItem {
   title: LocalizedText;
   path?: string;
 }
 
-/** 资源页面规格 */
+/** Resource page spec */
 export interface ResourcePageSpec {
   listView?: ListViewSpec;
   detailView?: DetailViewSpec;
@@ -572,7 +572,7 @@ export interface ResourcePageSpec {
   deleteAction?: ConfirmActionSpec;
 }
 
-/** 列表视图规格 */
+/** List view spec */
 export interface ListViewSpec {
   identityKey?: string;
   rowSchema?: JSONSchema;
@@ -585,7 +585,7 @@ export interface ListViewSpec {
   toolbarActions?: ActionSpec[];
 }
 
-/** 列规格 */
+/** Column spec */
 export interface ColumnSpec {
   key: string;
   title: LocalizedText;
@@ -598,36 +598,36 @@ export interface ColumnSpec {
   enum?: EnumOption[];
   format?: string;
   render?: 'tag' | 'link' | 'copy' | 'status';
-  /** 列单位后缀（x-field-unit hint，D5），如 金币/个 */
+  /** Column unit suffix (x-field-unit hint, D5), e.g. gold/piece */
   unit?: LocalizedText;
 }
 
-/** 枚举选项 */
+/** Enum option */
 export interface EnumOption {
   value: string;
   label: LocalizedText;
   color?: string;
 }
 
-/** 远程选项源（F9）：指向同作用域已注册的 collection_query 函数 */
+/** Remote option source (F9): points at a collection_query function registered in the same scope */
 export interface RemoteOptionsSpec {
-  /** 数据源函数 ID，如 "player.list"；调用走既有 RBAC */
+  /** Data source function ID, e.g. "player.list"; the call goes through existing RBAC */
   functionId: string;
-  // 结果标签取值路径，支持 * 通配数组段，如 "/items/*/name"
+  // Path to the result label value; supports * as a wildcard array segment, e.g. "/items/*/name"
   labelPath?: string;
-  // 结果取值路径，如 "/items/*/id"
+  // Path to the result value, e.g. "/items/*/id"
   valuePath?: string;
-  /** 搜索关键词参数名；设置后下拉搜索会以该参数重新调用 */
+  /** Search keyword parameter name; once set, dropdown search re-invokes with this parameter */
   searchParam?: string;
 }
 
-/** 排序规格 */
+/** Sort spec */
 export interface SortSpec {
   field: string;
   order: 'asc' | 'desc';
 }
 
-/** 筛选规格 */
+/** Filter spec */
 export interface FilterSpec {
   key: string;
   title: LocalizedText;
@@ -635,21 +635,21 @@ export interface FilterSpec {
   options?: EnumOption[];
 }
 
-/** 分页规格 */
+/** Pagination spec */
 export interface PaginationSpec {
   enabled: boolean;
   defaultSize?: number;
   pageSizes?: number[];
 }
 
-/** 详情视图规格 */
+/** Detail view spec */
 export interface DetailViewSpec {
   fields: DetailFieldSpec[];
   actions?: ActionSpec[];
   layout?: 'vertical' | 'horizontal' | 'grid';
 }
 
-/** 详情字段规格 */
+/** Detail field spec */
 export interface DetailFieldSpec {
   key: string;
   title: LocalizedText;
@@ -659,7 +659,7 @@ export interface DetailFieldSpec {
   visible?: boolean;
 }
 
-/** 操作规格 */
+/** Action spec */
 export interface ActionSpec {
   key: string;
   title: LocalizedText;
@@ -671,11 +671,11 @@ export interface ActionSpec {
   bindingId?: string;
   permission?: string;
   risk?: RiskLevel;
-  /** 带表单的行操作：identity 由行注入，其余字段弹出 SchemaFormRenderer 收集 */
+  /** Row action with a form: identity is injected from the row; the remaining fields are collected by a SchemaFormRenderer popup */
   form?: FormPresentationSpec;
 }
 
-/** 确认操作规格 */
+/** Confirmation action spec */
 export interface ConfirmActionSpec {
   title: LocalizedText;
   description?: LocalizedText;
@@ -686,21 +686,21 @@ export interface ConfirmActionSpec {
   risk?: RiskLevel;
 }
 
-/** 操作页面规格 */
+/** Operation page spec */
 export interface OperationPageSpec {
   form: FormPresentationSpec;
   confirm?: ConfirmActionSpec;
   resultView?: ResultViewSpec;
 }
 
-/** 任务页面规格 */
+/** Task page spec */
 export interface TaskPageSpec {
   form: FormPresentationSpec;
   taskView: TaskViewSpec;
   resultView?: ResultViewSpec;
 }
 
-/** 任务视图规格 */
+/** Task view spec */
 export interface TaskViewSpec {
   taskIdStateKey: string;
   statusBindingId: string;
@@ -716,7 +716,7 @@ export interface TaskViewSpec {
   retryable: boolean;
 }
 
-/** 报表页面规格 */
+/** Report page spec */
 export interface ReportPageSpec {
   queryForm: FormPresentationSpec;
   dataset: DatasetSpec;
@@ -725,20 +725,20 @@ export interface ReportPageSpec {
   exportable?: boolean;
 }
 
-/** 数据集规格 */
+/** Dataset spec */
 export interface DatasetSpec {
   dimensions: DimensionSpec[];
   metrics: MetricSpec[];
 }
 
-/** 维度规格 */
+/** Dimension spec */
 export interface DimensionSpec {
   key: string;
   title: LocalizedText;
   dataType: 'string' | 'number' | 'date';
 }
 
-/** 指标规格 */
+/** Metric spec */
 export interface MetricSpec {
   key: string;
   title: LocalizedText;
@@ -747,7 +747,7 @@ export interface MetricSpec {
   format?: 'number' | 'percent' | 'currency';
 }
 
-/** 图表规格 */
+/** Chart spec */
 export interface ChartSpec {
   type: 'line' | 'bar' | 'pie' | 'area' | 'scatter';
   title: LocalizedText;
@@ -757,14 +757,14 @@ export interface ChartSpec {
   groupField?: string;
 }
 
-/** 结果视图规格 */
+/** Result view spec */
 export interface ResultViewSpec {
   fields?: ResultFieldSpec[];
   successMessage?: LocalizedText;
   errorMessage?: LocalizedText;
 }
 
-/** 结果字段规格 */
+/** Result field spec */
 export interface ResultFieldSpec {
   key: string;
   title: LocalizedText;
@@ -772,7 +772,7 @@ export interface ResultFieldSpec {
   render?: string;
 }
 
-/** 表单展示规格 */
+/** Form presentation spec */
 export interface FormPresentationSpec {
   jsonSchema: JSONSchema;
   layout?: FormLayout;
@@ -780,16 +780,16 @@ export interface FormPresentationSpec {
   fields?: FormFieldSpec[];
   submitButton?: FormButtonSpec;
   cancelButton?: FormButtonSpec;
-  /** 命名展示变体（SUI-031）：数组顺序即管理列表顺序；additive 可选字段 */
+  /** Named presentation variants (SUI-031): array order is the management list order; additive optional fields */
   variants?: FormVariantSpec[];
-  /** 生效默认变体 key；未声明 = 基础呈现（原表单）生效 */
+  /** Default variant key in effect; undeclared = the base presentation (original form) applies */
   defaultVariant?: string;
 }
 
-/** 表单布局 */
+/** Form layout */
 export type FormLayout = 'vertical' | 'horizontal' | 'inline' | 'grid';
 
-/** 表单分组规格 */
+/** Form group spec */
 export interface FormGroupSpec {
   key: string;
   title?: LocalizedText;
@@ -798,18 +798,18 @@ export interface FormGroupSpec {
   collapsed?: boolean;
 }
 
-/** 表单字段规格 */
+/** Form field spec */
 export interface FormFieldSpec {
   key: string;
   widget?: FormWidget;
   label?: LocalizedText;
   placeholder?: LocalizedText;
   description?: LocalizedText;
-  /** 显式字段语义（x-field-role，D5）：identity|status|reason|expiry|amount|quantity */
+  /** Explicit field semantics (x-field-role, D5): identity|status|reason|expiry|amount|quantity */
   role?: 'identity' | 'status' | 'reason' | 'expiry' | 'amount' | 'quantity';
-  /** 显示单位后缀（x-field-unit，D5），如 金币/个 */
+  /** Display unit suffix (x-field-unit, D5), e.g. gold/piece */
   unit?: LocalizedText;
-  /** 数量/金额按每个选中目标逐项计（x-field-per-target，D2）：批量确认在目标数 >1 时另示总量 */
+  /** Quantity/amount counted per selected target individually (x-field-per-target, D2): batch confirmation shows the total separately when target count > 1 */
   perTarget?: boolean;
   width?: number;
   order?: number;
@@ -819,14 +819,14 @@ export interface FormFieldSpec {
   required?: boolean;
   defaultValue?: JSONValue;
   enumOptions?: EnumOption[];
-  /** 远程选项源（x-options-source 推导）；与 enumOptions 互斥，优先 remoteOptions */
+  /** Remote option source (derived from x-options-source); mutually exclusive with enumOptions, remoteOptions takes precedence */
   remoteOptions?: RemoteOptionsSpec;
   widgetProps?: Record<string, JSONValue>;
   validationRules?: ValidationRule[];
 }
 
-/** 字段显示条件（key=区块级条件来源区块标识：非空时按页面状态
- * results[key] 寻址求值；空=表单内相对路径——字段级原语义） */
+/** Field visibility condition (key = identifier of the source section for a section-level condition:
+ * when non-empty, evaluated by addressing page state results[key]; empty = relative path within the form - the original field-level semantics) */
 export type ConditionSpec =
   | { kind: 'equals'; path: JsonPointer; key?: string; value: JSONValue }
   | { kind: 'notEquals'; path: JsonPointer; key?: string; value: JSONValue }
@@ -834,7 +834,7 @@ export type ConditionSpec =
   | { kind: 'all'; conditions: ConditionSpec[] }
   | { kind: 'any'; conditions: ConditionSpec[] };
 
-/** 表单组件类型 */
+/** Form widget type */
 export type FormWidget =
   | 'Input'
   | 'TextArea'
@@ -863,14 +863,14 @@ export type FormWidget =
   | 'Array'
   | 'Object';
 
-/** 验证规则 */
+/** Validation rule */
 export interface ValidationRule {
   type: 'required' | 'min' | 'max' | 'pattern' | 'custom';
   value?: JSONValue;
   message: LocalizedText;
 }
 
-/** 表单按钮规格 */
+/** Form button spec */
 export interface FormButtonSpec {
   text: LocalizedText;
   type?: 'primary' | 'default' | 'danger' | 'link';
@@ -878,46 +878,46 @@ export interface FormButtonSpec {
   loading?: boolean;
 }
 
-/** 命名展示变体（SUI-031）：同一表单的多个命名呈现形态，共用 schema、
- * Binding 与调用治理，只承载 SUI-045 纯展示覆盖；调用相关项（required/
- * defaultValue/visible/visibleWhen/disabled/validationRules）与 jsonSchema
- * 不在类型面上——任何变体不得改动调用契约 */
+/** Named presentation variants (SUI-031): multiple named presentation shapes of the same form,
+ * sharing schema, Binding, and invocation governance; they only carry SUI-045 pure presentation
+ * overrides. Invocation-related items (required/
+ * defaultValue/visible/visibleWhen/disabled/validationRules) and jsonSchema are not on the type surface - no variant may alter the invocation contract */
 export interface FormVariantSpec {
-  /** 变体 key：本表单内唯一（无保留 key；"standard"/"compact" 均为普通用户自选 key） */
+  /** Variant key: unique within this form (no reserved keys; "standard"/"compact" are ordinary user-chosen keys) */
   key: string;
-  /** 操作者可见名称（风格列表/切换 UI） */
+  /** Operator-visible name (style list / switch UI) */
   title?: LocalizedText;
-  /** 页面级布局覆盖；未声明继承基础 */
+  /** Page-level layout override; inherited from the base when undeclared */
   layout?: FormLayout;
-  /** 分组覆盖；未声明继承基础（整体替换，不按组合并） */
+  /** Group override; inherited from the base when undeclared (replaced wholesale, not merged per group) */
   groups?: FormGroupSpec[];
-  /** 逐字段纯展示覆盖（键同 SUI-019；与基础同 key 条目按属性合并） */
+  /** Per-field pure presentation overrides (keys same as SUI-019; entries with the same key as the base are merged by attribute) */
   fields?: FormVariantFieldSpec[];
-  /** 提交按钮覆盖；未声明继承基础 */
+  /** Submit button override; inherited from the base when undeclared */
   submitButton?: FormButtonSpec;
-  /** 取消按钮覆盖；未声明继承基础 */
+  /** Cancel button override; inherited from the base when undeclared */
   cancelButton?: FormButtonSpec;
 }
 
-/** 变体逐字段纯展示子集：发布校验拒绝调用相关键（form_variant_illegal_override） */
+/** Variant per-field pure presentation subset: publish validation rejects invocation-related keys (form_variant_illegal_override) */
 export interface FormVariantFieldSpec {
-  /** 同 FormFieldSpec.key：裸顶层属性名或 JSON Pointer（RFC 6901） */
+  /** Same as FormFieldSpec.key: bare top-level property name or JSON Pointer (RFC 6901) */
   key: string;
   widget?: FormWidget;
   label?: LocalizedText;
   placeholder?: LocalizedText;
   description?: LocalizedText;
-  /** 显式字段语义（D5）：identity|status|reason|expiry|amount|quantity */
+  /** Explicit field semantics (D5): identity|status|reason|expiry|amount|quantity */
   role?: 'identity' | 'status' | 'reason' | 'expiry' | 'amount' | 'quantity';
-  /** 显示单位后缀（D5） */
+  /** Display unit suffix (D5) */
   unit?: LocalizedText;
-  /** 数量/金额按每个选中目标逐项计（D2） */
+  /** Quantity/amount counted per selected target individually (D2) */
   perTarget?: boolean;
-  /** 12 栏协议值 1-12（SUI-028） */
+  /** 12-column protocol value 1-12 (SUI-028) */
   width?: number;
   order?: number;
   enumOptions?: EnumOption[];
-  /** 远程选项源；与 enumOptions 互斥，优先 remoteOptions */
+  /** Remote option source; mutually exclusive with enumOptions, remoteOptions takes precedence */
   remoteOptions?: RemoteOptionsSpec;
   widgetProps?: Record<string, JSONValue>;
 }
@@ -926,7 +926,7 @@ export interface FormVariantFieldSpec {
 // PublishedPageSpec
 // ---------------------------------------------------------------------------
 
-/** 已发布的不可变页面快照 */
+/** Published immutable page snapshot */
 export type PublishedPageSpec = PageSpec & {
   gameId?: string;
   env?: string;
@@ -943,7 +943,7 @@ export type PublishedPageSpec = PageSpec & {
   bindingFreshness?: BindingFreshnessDiagnostic[];
 };
 
-/** 已发布页面 binding 的函数契约快照 */
+/** Function contract snapshot of a published page binding */
 export interface BindingContractSnapshot {
   bindingId: string;
   functionId: string;
@@ -957,7 +957,7 @@ export interface BindingContractSnapshot {
   rendererSchemaVersion: string;
 }
 
-/** Page renderer 只消费该执行返回结构，不直接消费函数原始响应 */
+/** The page renderer only consumes this execution result structure, not the raw function response */
 export interface PageExecutionResult {
   kind: PageExecutionKind;
   requestId: string;
@@ -967,8 +967,8 @@ export interface PageExecutionResult {
   approvalId?: string;
   diagnostics?: Diagnostic[];
   /**
-   * 幂等重放标记（客户端填充，服务端结果体无此字段）：本次返回取自服务端已
-   * 落地的执行记录而非新下发，由控制台服务在剥离响应包时置位。
+   * Idempotent replay marker (filled in by the client; the server result body has no such field):
+   * this return was read back from an execution record already persisted on the server rather than a new dispatch; the console service sets it when unwrapping the response envelope.
    */
   replayed?: boolean;
 }
@@ -977,18 +977,18 @@ export interface PageExecutionResult {
 // ConsoleMenuSpec
 // ---------------------------------------------------------------------------
 
-/** 运行控制台菜单项 */
+/** Runtime console menu item */
 export interface ConsoleMenuItem {
   key: string;
   path: string;
   title: LocalizedText;
-  locale: boolean; // 动态菜单项固定为 false
+  locale: boolean; // dynamic menu items are always false
   icon?: string;
   order?: number;
   children?: ConsoleMenuItem[];
 }
 
-/** 运行控制台菜单规格 */
+/** Runtime console menu spec */
 export interface ConsoleMenuSpec {
   items: ConsoleMenuItem[];
 }
@@ -997,29 +997,29 @@ export interface ConsoleMenuSpec {
 // Page proposal quality
 // ---------------------------------------------------------------------------
 
-/** 默认页面 Proposal 质量 */
+/** Generated page proposal quality */
 export type GeneratedPageQuality = 'ready' | 'basic' | 'needs_review';
 
 // ---------------------------------------------------------------------------
 // Page draft
 // ---------------------------------------------------------------------------
 
-/** 页面草稿状态 */
+/** Page draft status */
 export type PageDraftStatus = 'draft' | 'published' | 'archived';
 
-/** 页面草稿摘要（列表用） */
+/** Page draft summary (for lists) */
 export interface PageSpecDraftSummary {
   gameId?: string;
   env?: string;
   pageKey: string;
   type: PageType;
-  /** 页面涉及的全部资源（#30）：resourceKey ∪ binding 函数契约资源，
-   *  服务端读取时计算并去重升序；多资源页在此展开。 */
+  /** All resources involved in the page (#30): resourceKey union the binding function contract
+   *  resources; computed by the server on read, deduplicated and sorted ascending; multi-resource pages are expanded here. */
   resources?: string[];
   resourceKey?: string;
   title: LocalizedText;
   category: PageCategorySpec;
-  /** 挂载的菜单（menu_items.id）；null/缺省 = 未挂载（不进控制台导航）。 */
+  /** Attached menu (menu_items.id); null/absent = not attached (excluded from console navigation). */
   menuId?: number | null;
   status: PageDraftStatus;
   draftRevision: number;
@@ -1028,13 +1028,13 @@ export interface PageSpecDraftSummary {
   updatedBy?: string;
 }
 
-/** 页面草稿详情 */
+/** Page draft detail */
 export type PageSpecDraft = PageSpec & {
   gameId?: string;
   env?: string;
   status: PageDraftStatus;
   draftRevision: number;
-  /** 挂载的菜单（menu_items.id）；null/缺省 = 未挂载（不进控制台导航）。 */
+  /** Attached menu (menu_items.id); null/absent = not attached (excluded from console navigation). */
   menuId?: number | null;
   publishedVersion?: number;
   diagnostics?: Diagnostic[];
@@ -1043,7 +1043,7 @@ export type PageSpecDraft = PageSpec & {
   updatedBy?: string;
 };
 
-/** 页面版本记录 */
+/** Page version record */
 export interface PageVersionItem {
   version: number;
   status: string;
@@ -1058,7 +1058,7 @@ export interface PageVersionItem {
 // Resource catalog
 // ---------------------------------------------------------------------------
 
-/** 资源目录项 */
+/** Resource catalog item */
 export interface ResourceCatalogItem {
   resourceKey: string;
   labels: LocalizedText;
@@ -1071,13 +1071,13 @@ export interface ResourceCatalogItem {
   affectedPages?: AffectedPageInfo[];
 }
 
-/** 资源分类聚合项（GET /resource-catalog/categories，服务端 distinct+计数） */
+/** Resource category aggregate item (GET /resource-catalog/categories, server-side distinct + count) */
 export interface ResourceCategoryOption {
   categoryKey: string;
   count: number;
 }
 
-/** 函数信息 */
+/** Function info */
 export interface FunctionInfo {
   id: number;
   functionId: string;
@@ -1089,7 +1089,7 @@ export interface FunctionInfo {
   source: string;
 }
 
-/** 语义信息 */
+/** Semantics info */
 export interface SemanticsInfo {
   version: number;
   hasIdentity: boolean;
@@ -1122,14 +1122,14 @@ export interface SemanticsInfo {
   unresolvedConflicts: number;
 }
 
-/** 资源动作语义：只描述能力上下文，不描述按钮 UI */
+/** Resource action semantics: describes capability context only, not button UI */
 export interface ActionSemanticInfo {
   functionId: string;
   subject: 'resource_item' | 'resource_selection' | 'none';
   identityInput?: string;
 }
 
-/** 任务语义：只描述任务生命周期能力，不描述页面 UI */
+/** Task semantics: describes task lifecycle capability only, not page UI */
 export interface TaskSemanticInfo {
   start: FunctionRef;
   taskId: TaskIdSemanticInfo;
@@ -1168,7 +1168,7 @@ export interface TaskCommandSemanticInfo {
   taskIdInput: JsonPointer;
 }
 
-/** 报表语义：只描述数据集语义，不描述图表 UI */
+/** Report semantics: describes dataset semantics only, not chart UI */
 export interface ReportSemanticInfo {
   query: FunctionRef;
   datasetPath: JsonPointer;
@@ -1176,7 +1176,7 @@ export interface ReportSemanticInfo {
   metrics: JsonPointer[];
 }
 
-/** 诊断信息 */
+/** Diagnostic info */
 export interface DiagnosticInfo {
   code: string;
   severity: DiagnosticSeverity;
@@ -1185,7 +1185,7 @@ export interface DiagnosticInfo {
   field?: string;
 }
 
-/** 管理端补充资源语义请求；只描述能力语义，不描述页面 UI */
+/** Admin request to supplement resource semantics; describes capability semantics only, not page UI */
 export interface UpdateResourceSemanticsRequest {
   identityField?: string;
   identityFieldType?: 'string' | 'number' | 'integer' | 'boolean';
@@ -1207,7 +1207,7 @@ export interface UpdateResourceSemanticsRequest {
   changeReason?: string;
 }
 
-/** 单字段语义冲突 */
+/** Single-field semantics conflict */
 export interface SemanticConflictInfo {
   field: string;
   values: Partial<Record<SemanticSource, string>>;
@@ -1216,7 +1216,7 @@ export interface SemanticConflictInfo {
   resolvedBy?: string;
 }
 
-/** 单字段语义来源 */
+/** Single-field semantics provenance */
 export interface SemanticProvenanceInfo {
   field: string;
   source: SemanticSource;
@@ -1227,19 +1227,19 @@ export interface SemanticProvenanceInfo {
   updatedBy: string;
 }
 
-/** 资源语义冲突和来源响应 */
+/** Resource semantics conflict and provenance response */
 export interface ResourceSemanticConflicts {
   conflicts: SemanticConflictInfo[];
   provenance: SemanticProvenanceInfo[];
 }
 
-/** 语义冲突解决请求 */
+/** Semantics conflict resolution request */
 export interface ResolveSemanticConflictRequest {
   chosenSource: SemanticSource;
   reason?: string;
 }
 
-/** 资源语义版本记录 */
+/** Resource semantics version record */
 export interface ResourceSemanticVersionInfo {
   version: number;
   sourceDigest?: string;
@@ -1248,16 +1248,16 @@ export interface ResourceSemanticVersionInfo {
   createdBy?: string;
 }
 
-/** 资源语义版本响应 */
+/** Resource semantics versions response */
 export interface ResourceSemanticVersions {
   items: ResourceSemanticVersionInfo[];
   total: number;
 }
 
-/** 受影响页面类型 */
+/** Affected page kind */
 export type AffectedPageKind = 'draft' | 'published' | 'proposal';
 
-/** 资源变更影响到的页面/提案摘要 */
+/** Summary of pages/proposals affected by a resource change */
 export interface AffectedPageInfo {
   pageKey: string;
   pageType?: PageType | string;
@@ -1278,13 +1278,13 @@ export interface AffectedPageInfo {
 // Page proposal
 // ---------------------------------------------------------------------------
 
-/** 提案状态 */
+/** Proposal status */
 export type ProposalStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
 
-/** 提案质量 */
+/** Proposal quality */
 export type ProposalQuality = GeneratedPageQuality;
 
-/** 页面提案 */
+/** Page proposal */
 export interface PageProposal {
   id: number;
   gameId?: string;
@@ -1303,13 +1303,13 @@ export interface PageProposal {
   pageSpec: PageSpec;
   diagnostics?: DiagnosticInfo[];
   status: ProposalStatus;
-  /** 目标页面已物化（草稿或已发布）：发布入口应切换为 Page Studio 编辑流 */
+  /** The target page has been materialized (draft or published): the publish entry should switch to the Page Studio editing flow */
   pageExists?: boolean;
   updatedAt: string;
   updatedBy?: string;
 }
 
-/** 不可物化的默认页面问题，不携带 PageSpec */
+/** Default page issue that cannot be materialized; carries no PageSpec */
 export interface BlockedProposalIssue {
   id: number;
   gameId?: string;
@@ -1324,7 +1324,7 @@ export interface BlockedProposalIssue {
   updatedBy?: string;
 }
 
-/** stale Draft/Published 页面摘要 */
+/** Stale Draft/Published page summary */
 export interface ContractChangeInfo {
   pageKey: string;
   pageType: PageType;
@@ -1340,7 +1340,7 @@ export interface ContractChangeInfo {
   updatedBy?: string;
 }
 
-/** Page Studio 三队列入口 */
+/** Page Studio three-queue inbox */
 export interface ProposalInbox {
   publishable: PageProposal[];
   needsReview: PageProposal[];
@@ -1358,11 +1358,11 @@ export interface ProposalInbox {
 // Versioning
 // ---------------------------------------------------------------------------
 
-/** 变更类型 */
+/** Change type */
 export type ChangeType =
   'function_update' | 'semantic_update' | 'proposal_update' | 'draft_update' | 'publish';
 
-/** 变更项 */
+/** Change item */
 export interface ChangeItem {
   type: ChangeType;
   timestamp: string;
@@ -1372,7 +1372,7 @@ export interface ChangeItem {
   actor?: string;
 }
 
-/** 当前状态 */
+/** Current state */
 export interface CurrentState {
   functionVersion?: string;
   semanticVersion?: number;
@@ -1381,7 +1381,7 @@ export interface CurrentState {
   publishedVersion?: number;
 }
 
-/** 变更链 */
+/** Change chain */
 export interface ChangeChain {
   pageKey: string;
   resourceKey: string;
@@ -1389,19 +1389,19 @@ export interface ChangeChain {
   current: CurrentState;
 }
 
-/** 合并策略 */
+/** Merge strategy */
 export type MergeStrategy = 'auto' | 'accept' | 'reject' | 'manual';
 
-/** 冲突解决 */
+/** Conflict resolution */
 export interface ConflictResolution {
   path: string;
   acceptNew: boolean;
   value?: JSONValue;
 }
 
-/** 合并请求 */
+/** Merge request */
 export interface MergeRequest {
-  /** 非 dry-run 写操作必须携带当前草稿 revision。 */
+  /** Non-dry-run write operations must carry the current draft revision. */
   expectedDraftRevision?: number;
   strategy: MergeStrategy;
   dryRun?: boolean;
@@ -1409,7 +1409,7 @@ export interface MergeRequest {
   reason?: string;
 }
 
-/** 合并响应 */
+/** Merge response */
 export interface MergeResponse {
   merged: number;
   conflicts: number;
@@ -1419,7 +1419,7 @@ export interface MergeResponse {
   conflictItems?: MergeConflictInfo[];
 }
 
-/** 自动合并展示字段 */
+/** Auto-merged display field */
 export interface MergeItemInfo {
   field: string;
   baseValue?: JSONValue;
@@ -1429,7 +1429,7 @@ export interface MergeItemInfo {
   reason: string;
 }
 
-/** 需要人工确认的合并冲突 */
+/** Merge conflict requiring manual confirmation */
 export interface MergeConflictInfo {
   field: string;
   baseValue?: JSONValue;

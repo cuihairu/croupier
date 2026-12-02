@@ -14,11 +14,12 @@ using Microsoft.Extensions.Logging;
 namespace Croupier.Sdk;
 
 /// <summary>
-/// L3 调用方：通过 Server HTTP API 调用函数和管理任务。
+/// L3 caller: invokes functions and manages tasks through the Server HTTP API.
 /// </summary>
 /// <remarks>
-/// Provider 使用 <see cref="CroupierClient"/> 连接 Agent 本地 SDK gateway；调用方不复用
-/// Provider session 或 <see cref="ClientConfig"/>，以避免绕过 Server 的鉴权、审计和 scope 校验。
+/// Providers use <see cref="CroupierClient"/> to connect to the Agent's local SDK gateway;
+/// callers do not reuse the provider session or <see cref="ClientConfig"/>, to avoid
+/// bypassing the Server's authentication, auditing, and scope validation.
 /// </remarks>
 public sealed class CroupierInvoker : IDisposable
 {
@@ -30,17 +31,17 @@ public sealed class CroupierInvoker : IDisposable
     private readonly Dictionary<string, JsonElement> _schemas = new();
     private bool _isDisposed;
 
-    /// <summary>调用目标的 Server REST API 基地址。</summary>
+    /// <summary>Base address of the Server REST API used as the invocation target.</summary>
     public string ServerBaseUrl => _config.ServerBaseUrl;
 
-    /// <summary>默认游戏作用域。</summary>
+    /// <summary>Default game scope.</summary>
     public string? GameId => _config.GameId;
 
-    /// <summary>默认环境作用域。</summary>
+    /// <summary>Default environment scope.</summary>
     public string? Env => _config.Env;
 
     /// <summary>
-    /// 创建独立调用方。
+    /// Creates a standalone invoker.
     /// </summary>
     public CroupierInvoker(InvokerConfig config, ICroupierLogger? logger = null)
         : this(config, new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, true, logger)
@@ -48,7 +49,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 创建带 Microsoft ILogger 的独立调用方。
+    /// Creates a standalone invoker with a Microsoft ILogger.
     /// </summary>
     public CroupierInvoker(InvokerConfig config, ILogger logger)
         : this(config, new CroupierLogger(logger))
@@ -65,7 +66,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 同步调用函数并返回函数结果的 JSON 文本。
+    /// Invokes a function synchronously and returns the JSON text of the function result.
     /// </summary>
     public async Task<InvokeResult> InvokeAsync(
         string functionId,
@@ -110,7 +111,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 批量调用函数。每个请求保留独立的幂等键。
+    /// Invokes functions in batch. Each request keeps its own idempotency key.
     /// </summary>
     public async Task<List<InvokeResult>> BatchInvokeAsync(
         List<BatchInvokeRequest> requests,
@@ -133,7 +134,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 启动异步任务并返回 Server 分配的任务 ID。
+    /// Starts an async task and returns the task ID assigned by the Server.
     /// </summary>
     public async Task<string> StartTaskAsync(
         string functionId,
@@ -175,7 +176,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 取消任务。Server 接受后才返回 <c>true</c>。
+    /// Cancels a task. Returns <c>true</c> only after the Server accepts it.
     /// </summary>
     public async Task<bool> CancelTaskAsync(string taskId, CancellationToken cancellationToken = default)
     {
@@ -195,7 +196,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 获取任务当前状态。
+    /// Gets the current status of a task.
     /// </summary>
     public async Task<TaskStatus> GetTaskStatusAsync(string taskId, CancellationToken cancellationToken = default)
     {
@@ -212,7 +213,8 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 轮询 Server 任务事件，直到 Server 返回完成状态或取消令牌被触发。
+    /// Polls Server task events until the Server reports a terminal state or the
+    /// cancellation token is triggered.
     /// </summary>
     public async IAsyncEnumerable<TaskEvent> StreamTaskAsync(
         string taskId,
@@ -261,8 +263,8 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 为指定函数配置本地 JSON Schema（Draft-07 子集）校验；
-    /// 校验在 invoke/startTask 网络请求前执行。
+    /// Configures local JSON Schema (Draft-07 subset) validation for the given function;
+    /// validation runs before the invoke/startTask network request.
     /// </summary>
     public void SetSchema(string functionId, string schemaJson)
     {
@@ -276,7 +278,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 移除指定函数的本地 schema 校验。
+    /// Removes the local schema validation for the given function.
     /// </summary>
     public void ClearSchema(string functionId)
     {
@@ -285,7 +287,7 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 释放 HTTP 客户端（仅释放由本实例创建的客户端）。
+    /// Disposes the HTTP client (only disposes clients created by this instance).
     /// </summary>
     public void Dispose()
     {
@@ -442,8 +444,9 @@ public sealed class CroupierInvoker : IDisposable
     }
 
     /// <summary>
-    /// 执行一次请求并在失败时可按 RetryConfig 自动重试。
-    /// 返回 (状态码, 响应体)；不可重试或达到上限时抛出。
+    /// Executes a request once and retries automatically on failure per RetryConfig.
+    /// Returns (status code, response body); throws when not retryable or when the
+    /// attempt limit is reached.
     /// </summary>
     private async Task<(int StatusCode, string Content)> SendWithRetryAsync(
         Func<HttpRequestMessage> requestFactory,
@@ -647,43 +650,43 @@ public sealed class CroupierInvoker : IDisposable
     }
 }
 
-/// <summary>批量调用请求。</summary>
+/// <summary>Batch invocation request.</summary>
 public sealed class BatchInvokeRequest
 {
-    /// <summary>函数 ID。</summary>
+    /// <summary>Function ID.</summary>
     public required string FunctionId { get; init; }
 
-    /// <summary>JSON 请求负载。</summary>
+    /// <summary>JSON request payload.</summary>
     public required string Payload { get; init; }
 
-    /// <summary>可选幂等键。</summary>
+    /// <summary>Optional idempotency key.</summary>
     public string? IdempotencyKey { get; init; }
 }
 
-/// <summary>任务当前状态。</summary>
+/// <summary>Current status of a task.</summary>
 public sealed class TaskStatus
 {
-    /// <summary>任务 ID。</summary>
+    /// <summary>Task ID.</summary>
     public required string TaskId { get; init; }
 
-    /// <summary>任务状态。</summary>
+    /// <summary>Task status.</summary>
     public required string Status { get; init; }
 
-    /// <summary>进度。</summary>
+    /// <summary>Progress.</summary>
     public double Progress { get; init; }
 
-    /// <summary>状态消息。</summary>
+    /// <summary>Status message.</summary>
     public string? Message { get; init; }
 
-    /// <summary>错误信息。</summary>
+    /// <summary>Error information.</summary>
     public string? Error { get; init; }
 
-    /// <summary>结果 JSON。</summary>
+    /// <summary>Result JSON.</summary>
     public string? Result { get; init; }
 
-    /// <summary>开始时间。</summary>
+    /// <summary>Start time.</summary>
     public DateTime? StartTime { get; init; }
 
-    /// <summary>结束时间。</summary>
+    /// <summary>End time.</summary>
     public DateTime? EndTime { get; init; }
 }

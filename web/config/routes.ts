@@ -1,13 +1,13 @@
 /**
- * @name umi 的路由配置
- * @description 只支持 path,component,routes,redirect,wrappers,name,icon 的配置
- * @param path  path 只支持两种占位符配置，第一种是动态参数 :id 的形式，第二种是 * 通配符，通配符只能出现路由字符串的最后。
- * @param component 配置 location 和 path 匹配后用于渲染的 React 组件路径。可以是绝对路径，也可以是相对路径，如果是相对路径，会从 src/pages 开始找起。
- * @param routes 配置子路由，通常在需要为多个路径增加 layout 组件时使用。
- * @param redirect 配置路由跳转
- * @param wrappers 配置路由组件的包装组件，通过包装组件可以为当前的路由组件组合进更多的功能。 比如，可以用于路由级别的权限校验
- * @param name 配置路由的标题，默认读取国际化文件 menu.ts 中 menu.xxxx 的值，如配置 name 为 login，则读取 menu.ts 中 menu.login 的取值作为标题
- * @param icon 配置路由的图标，取值参考 https://ant.design/components/icon-cn， 注意去除风格后缀和大小写，如想要配置图标为 <StepBackwardOutlined /> 则取值应为 stepBackward 或 StepBackward，如想要配置图标为 <UserOutlined /> 则取值应为 user 或者 User
+ * @name umi route configuration
+ * @description Only the path, component, routes, redirect, wrappers, name, and icon options are supported
+ * @param path  path supports only two kinds of placeholders: the dynamic-parameter form `:id`, and the `*` wildcard, which may only appear at the very end of the route string.
+ * @param component The path of the React component rendered when the location matches the configured path. It can be an absolute path or a relative path; relative paths are resolved starting from src/pages.
+ * @param routes Configures child routes, typically used when multiple paths need a layout component.
+ * @param redirect Configures route redirection
+ * @param wrappers Configures wrapper components for the route component; wrappers let you compose additional functionality into the current route component. For example, they can be used for route-level permission checks
+ * @param name Configures the route title. By default it reads the menu.xxxx value from the i18n file menu.ts; for example, if name is set to login, the menu.login value in menu.ts is used as the title
+ * @param icon Configures the route icon. Values follow https://ant.design/components/icon-cn; strip the style suffix and letter case. To use the icon <StepBackwardOutlined /> the value should be stepBackward or StepBackward; to use <UserOutlined /> the value should be user or User
  * @doc https://umijs.org/docs/guides/routes
  */
 const functionManagementRoutes = [
@@ -36,13 +36,13 @@ const functionManagementRoutes = [
     icon: 'cloudUpload',
   },
   {
-    // 旧「资源/操作」页已并入资源目录（ResourceCatalog），保留重定向兼容书签与旧链接。
+    // The legacy "resources/actions" page has been merged into the resource catalog (ResourceCatalog); the redirect is kept for bookmarks and old links.
     path: '/functions/resources',
     redirect: '/functions/resource-catalog',
   },
   {
-    // 静态段优先级高于 /functions/:id（react-router ranked matching），
-    // 不会被函数详情动态路由拦截。
+    // The static segment ranks higher than /functions/:id (react-router ranked matching),
+    // so it is not intercepted by the function-detail dynamic route.
     path: '/functions/component-templates',
     name: 'ComponentTemplates',
     access: 'canPageRead',
@@ -57,7 +57,7 @@ const functionManagementRoutes = [
     icon: 'layout',
   },
   {
-    // 菜单管理：看板导航菜单（menu_items）独立维护，替代 PageSpec.category 分类。
+    // Menu management: the console navigation menu (menu_items) is maintained independently, replacing the PageSpec.category classification.
     path: '/functions/menus',
     name: 'MenuManagement',
     access: 'canMenuRead',
@@ -86,7 +86,7 @@ const functionManagementRoutes = [
     icon: 'cluster',
   },
   {
-    // SDK 版本分布：在线 provider 实例按 SDK 语言/版本聚合（F：sdk-stats）
+    // SDK version distribution: online provider instances aggregated by SDK language/version (F: sdk-stats)
     path: '/functions/sdk-distribution',
     name: 'SdkDistribution',
     access: 'canFunctionsRead',
@@ -94,8 +94,8 @@ const functionManagementRoutes = [
     icon: 'cluster',
   },
   {
-    // 执行留痕（管理员审计视角）：全量执行记录按用户/函数/时间过滤。
-    // 属函数域观测（谁调了什么函数），故挂函数与页面菜单而非运维。
+    // Execution audit trail (admin audit view): full execution records filterable by user/function/time.
+    // It belongs to function-domain observability (who called which function), so it lives under the functions-and-pages menu rather than Ops.
     path: '/functions/execution-logs',
     name: 'ExecutionLogs',
     access: 'canAuditRead',
@@ -132,8 +132,8 @@ const functionManagementRoutes = [
 ];
 
 export default [
-  // ==================== 审批中心 ====================
-  // 高频待办入口：函数调用/页面发布的双人规则审批（与静态配置分离）。
+  // ==================== Approval center ====================
+  // High-frequency to-do entry: two-person-rule approvals for function invocation and page publishing (separate from static configuration).
   {
     path: '/approvals',
     name: 'Approvals',
@@ -142,10 +142,11 @@ export default [
     component: './Approvals',
   },
 
-  // ==================== 平台配置 ====================
-  // #9 菜单扁平化：原「系统管理 → 基础配置 → 子页」三级里基础配置是唯一
-  // 可见分组（extensions 隐藏），单子菜单不上卷一层——子页直接挂在系统
-  // 管理下；旧 /system/foundation/* 路径保留重定向兼容书签。
+  // ==================== Platform configuration ====================
+  // #9 Menu flattening: in the former "System management → Foundation config → subpage" three-level
+  // hierarchy, foundation config was the only visible group (extensions hidden), and a group with a
+  // single submenu does not roll up a level — so subpages hang directly under system management;
+  // the legacy /system/foundation/* paths keep redirects for bookmarks.
   {
     path: '/system',
     name: 'SystemConfig',
@@ -157,8 +158,8 @@ export default [
         redirect: '/system/environments',
       },
       {
-        // 游戏本体管理独立页面：新增/编辑是页面而非弹窗；权限 games:write
-        // 与环境管理（games:manage）分离。环境页只管环境。
+        // Standalone game management page: create/edit are pages rather than modals; the games:write
+        // permission is separate from environment management (games:manage). The environments page only manages environments.
         path: '/system/games',
         name: 'GamesManage',
         access: 'canGamesRead',
@@ -181,8 +182,8 @@ export default [
         component: './GamesEnvs',
       },
       {
-        // 术语字典是 Console 展示文案的生成期数据源（非运维健康类配置），
-        // 归属系统管理。
+        // The terms dictionary is the generation-time data source for Console display copy (not an ops health config),
+        // so it belongs to system management.
         path: '/system/terms',
         name: 'Terms',
         access: 'canSystemConfigRead',
@@ -195,8 +196,8 @@ export default [
         component: './System/SiteSettings',
       },
       {
-        // 采样/埋点白名单是配置（agent 端按其过滤 analytics 事件），
-        // 不是运维观测页：归位系统配置。
+        // The sampling/tracking whitelist is configuration (agents filter analytics events by it),
+        // not an ops observability page: it belongs under system configuration.
         path: '/system/analytics-filters',
         name: 'AnalyticsFilters',
         access: 'canSystemConfigRead',
@@ -231,7 +232,7 @@ export default [
         path: '/system/extensions',
         name: 'Extensions',
         access: 'canExtensionsRead',
-        // 半成品：菜单入口先隐藏（直达 URL 仍可用），功能完善后再开放
+        // Work in progress: the menu entry is hidden for now (direct URL still works); it will be opened once the feature is complete
         hideInMenu: true,
         routes: [
           {
@@ -389,7 +390,7 @@ export default [
       },
     ],
   },
-  // Dev (研发协作: 缺陷追踪/任务安排)
+  // Dev (R&D collaboration: bug tracking / task scheduling)
   {
     path: '/dev',
     name: 'Dev',
@@ -416,31 +417,31 @@ export default [
         component: './Dev/Releases',
       },
       {
-        // 外部 CI/CD 接入（可插拔 provider）+ 打包记录（#58）
+        // External CI/CD integration (pluggable providers) + packaging records (#58)
         path: '/dev/cicd',
         name: 'Cicd',
         access: 'canDevRead',
         component: './Dev/Cicd',
       },
       {
-        // Excel 在线编辑器：游戏业务数值表（道具/活动/数值）的策划创作
-        // 入口，编译为 ConfigVersion。
+        // Online Excel editor: authoring entry for game business value sheets (items/activities/numbers),
+        // compiled into ConfigVersion.
         path: '/dev/excel-config',
         name: 'ExcelConfig',
         access: 'canDevRead',
         component: './System/ExcelConfig',
       },
       {
-        // 游戏业务配置（ConfigVersion 版本化）管理：schema/diff/版本历史，
-        // 与 Excel 编辑器构成 创作→版本 链路。
+        // Game business configuration (ConfigVersion versioned) management: schema/diff/version history,
+        // forming an authoring → versioning pipeline together with the Excel editor.
         path: '/dev/configs',
         name: 'Configs',
         access: 'canDevRead',
         component: './Operations/Configs',
       },
       {
-        // 在线配置浏览器：只读浏览各配置中心（git/redis/nacos/db/croupier）
-        // + 可写源应急编辑。平台不参与各项目配置流程。
+        // Online config browser: read-only browsing of each config center (git/redis/nacos/db/croupier)
+        // plus emergency editing of writable sources. The platform does not participate in each project's config workflow.
         path: '/dev/config-explorer',
         name: 'ConfigExplorer',
         access: 'canDevRead',
@@ -460,7 +461,7 @@ export default [
       },
     ],
   },
-  // Ops (运维)
+  // Ops (operations)
   {
     path: '/ops',
     name: 'Ops',
@@ -511,15 +512,15 @@ export default [
         component: './Ops/Agents/synthetics',
       },
       {
-        // LB 监控（管道用开源：haproxy exporter → prometheus → 平台原生渲染；
-        // docs/operations/load-balancing.md「LB 监控」）
+        // LB monitoring (the pipeline uses open source: haproxy exporter → prometheus → platform-native rendering;
+        // docs/operations/load-balancing.md "LB monitoring")
         path: '/ops/lb',
         name: 'LBMonitor',
         access: 'canOpsRead',
         component: './Ops/LBMonitor',
       },
       {
-        // Server 多实例成员拓扑（在线/离线/agent 分布）
+        // Server multi-instance member topology (online/offline/agent distribution)
         path: '/ops/cluster',
         name: 'Cluster',
         access: 'canOpsRead',
@@ -528,8 +529,8 @@ export default [
       { path: '/ops/jobs', name: 'Jobs', access: 'canOpsRead', component: './Ops/Jobs' },
 
       {
-        // capture-agent 闸规则面板下发（config_versions capture.gates，
-        // capture-agent 经上行通道拉取热生效；简档 §6/§8.5）
+        // capture-agent gate-rule panel delivery (config_versions capture.gates;
+        // capture-agent pulls it via the upstream channel for hot effect; profile §6/§8.5)
         path: '/ops/capture',
         name: 'Capture',
         access: 'canOpsRead',
@@ -537,28 +538,28 @@ export default [
       },
 
       {
-        // cron 定时调度管理（/api/v1/schedules）
+        // Cron scheduled job management (/api/v1/schedules)
         path: '/ops/schedules',
         name: 'Schedules',
         access: 'canOpsManage',
         component: './Ops/Schedules',
       },
       {
-        // 事故登记（docs/design/incident-reports.md §8）
+        // Incident registration (docs/design/incident-reports.md §8)
         path: '/ops/incidents',
         name: 'Incidents',
         access: 'canOpsRead',
         component: './Ops/Incidents',
       },
       {
-        // 事故报表（周/月/季/年 + 三列对比 + 趋势/排行榜/责任人报告）
+        // Incident reports (week/month/quarter/year + three-column comparison + trend/leaderboard/owner reports)
         path: '/ops/incident-reports',
         name: 'IncidentReports',
         access: 'canOpsRead',
         component: './Ops/IncidentReports',
       },
       {
-        // 事故类别设置（职能域六类 + 未分类，leader/子类白名单/可见范围）
+        // Incident category settings (six functional-domain categories + uncategorized; leader/subcategory whitelist/visibility scope)
         path: '/ops/incident-categories',
         name: 'IncidentCategories',
         access: 'canOpsManage',
@@ -589,14 +590,14 @@ export default [
         component: './Ops/Notifications',
       },
       {
-        // 旧路径重定向：采样配置已归位系统配置（/system/analytics-filters）
+        // Legacy path redirect: sampling configuration has moved to system configuration (/system/analytics-filters)
         path: '/ops/analytics-filters',
         redirect: '/system/analytics-filters',
       },
     ],
   },
-  // 风控（CDC 平台化批阶段四；docs/design/risk-control-panel-design.md §6）
-  // 一级分类随首个真实页面落地，不建占位页（routes-resolution 先例）。
+  // Risk control (CDC platformization batch phase 4; docs/design/risk-control-panel-design.md §6)
+  // Top-level categories land with the first real page; no placeholder pages are created (routes-resolution precedent).
   {
     path: '/risk',
     name: 'Risk',
@@ -605,16 +606,16 @@ export default [
     routes: [
       { path: '/risk', redirect: '/risk/strategies' },
       {
-        // 风控策略页：闸规则版本历史（config_versions capture.gates）+
-        // desired/applied 生效对账 + 回滚（历史版本内容再发一版）
+        // Risk strategy page: gate-rule version history (config_versions capture.gates) +
+        // desired/applied effect reconciliation + rollback (re-publish a historical version's content as a new version)
         path: '/risk/strategies',
         name: 'RiskStrategies',
         access: 'canOpsRead',
         component: './Risk/Strategies',
       },
       {
-        // 告警中心：自 /ops 迁入风控分类（risk-control-panel-design.md §6 之 5），
-        // 数据面不动；旧路径 /ops/alerts 留隐藏重定向兼容书签
+        // Alert center: moved from /ops into the risk-control category (risk-control-panel-design.md §6, item 5);
+        // the data plane is unchanged; the legacy /ops/alerts path keeps a hidden redirect for bookmarks
         path: '/risk/alerts',
         name: 'Alerts',
         access: 'canOpsRead',
@@ -632,7 +633,7 @@ export default [
         component: './User/Login',
       },
       {
-        // 邮箱验证结果页（#51c 第二批）：验证邮件链接指向这里
+        // Email verification result page (#51c batch 2): verification email links point here
         name: 'verifyEmail',
         path: '/user/verify-email',
         component: './User/VerifyEmail',
@@ -708,7 +709,7 @@ export default [
     hideInMenu: true,
   },
   {
-    // 告警中心旧路径（迁入风控分类）兼容书签
+    // Legacy alert-center path (moved into the risk-control category); kept for bookmarks
     path: '/ops/alerts',
     redirect: '/risk/alerts',
     hideInMenu: true,
@@ -745,7 +746,7 @@ export default [
         component: './Support/FAQ',
       },
       {
-        // 缺陷追踪已迁移至「研发」域（/dev/bugs）；旧路径保留重定向
+        // Bug tracking has moved to the "Dev" domain (/dev/bugs); the legacy path keeps a redirect
         path: '/support/bugs',
         redirect: '/dev/bugs',
         hideInMenu: true,
@@ -768,9 +769,9 @@ export default [
         redirect: '/admin/permissions',
       },
       {
-        // #8 账号中心不再拆「个人中心/消息通知」两项：个人中心页内已有
-        // 消息 tab（收件）；发布/广播是独立管理动作（/admin/announcements，
-        // admin-only），与收件通知不是一回事（BUG-021/026 已分离）。
+        // #8 The account center no longer splits into "Profile / Notifications": the profile page
+        // already has a messages tab (inbox); publishing/broadcasting is a separate admin action
+        // (/admin/announcements, admin-only), which is not the same thing as inbox notifications (BUG-021/026 separated).
         path: '/admin/account/center',
         name: 'UserAccount',
         icon: 'user',
@@ -785,7 +786,7 @@ export default [
         redirect: '/admin/account/center?tab=security',
       },
       {
-        // 旧「消息通知」菜单项：页内 tab 语义等价，仅保留路径重定向。
+        // Legacy "Notifications" menu item: semantically equivalent to the in-page tab; only the path redirect is kept.
         path: '/admin/account/messages',
         redirect: '/admin/account/center?tab=notifications',
       },
@@ -823,13 +824,14 @@ export default [
         access: 'canAuditRead',
         component: './Admin/LoginLogs',
       },
-      // 系统公告 / 广播（admin-only）。
+      // System announcements / broadcasting (admin-only).
       //
-      // 广播入口此前挂在**个人中心**的消息通知页顶部（NotificationsTab 的 primary
-      // 按钮 + BroadcastModal），而个人中心是所有用户都有的页面——既越权又语义
-      // 错位（docs/BUGS.md BUG-021）。后端 /api/v1/admin/announcements 一直存在
-      // 却没有前端入口，等于公告功能不可用；本页是它的落地面。
-      // 权限用 canAdmin，与后端 admin 路由组的鉴权口径一致。
+      // The broadcast entry used to sit at the top of the **profile** page's notifications tab
+      // (NotificationsTab's primary button + BroadcastModal), but the profile page is available to
+      // every user — both over-privileged and semantically misplaced (docs/BUGS.md BUG-021). The backend
+      // /api/v1/admin/announcements has always existed without a frontend entry, leaving the announcement
+      // feature unusable; this page is its proper landing surface.
+      // The permission uses canAdmin, consistent with the backend admin route group's auth policy.
       {
         path: '/admin/announcements',
         name: 'Announcements',

@@ -1,12 +1,12 @@
 /**
- * ResourcePageRenderer - 资源页面渲染器
+ * ResourcePageRenderer - Resource page renderer
  *
- * 根据 ResourcePageSpec 渲染完整的资源 CRUD 页面，包括：
- * - ProTable 列表视图
- * - ProDescriptions 详情视图
- * - ModalForm + SchemaFormRenderer 创建/编辑表单
- * - DrawerForm + SchemaFormRenderer 行操作表单
- * - Popconfirm 删除确认
+ * Renders a complete resource CRUD page from a ResourcePageSpec, including:
+ * - ProTable list view
+ * - ProDescriptions detail view
+ * - ModalForm + SchemaFormRenderer create/edit forms
+ * - DrawerForm + SchemaFormRenderer row-action forms
+ * - Popconfirm delete confirmation
  *
  * @module components/PageRenderer/ResourcePageRenderer
  */
@@ -80,7 +80,7 @@ type TableRequestParams = FormValues & {
   pageSize?: number;
 };
 
-/** ProTable 原生请求参数 → 绑定执行参数：页码与 offset 在适配层统一派生。 */
+/** ProTable native request params -> binding execution params: page number and offset are derived uniformly in the adapter layer. */
 function normalizeTableRequestParams(params: TableRequestParams): TableRequestParams {
   const { current, pageSize, ...rest } = params;
   if (typeof pageSize !== 'number' || pageSize <= 0) return params;
@@ -93,38 +93,41 @@ function normalizeTableRequestParams(params: TableRequestParams): TableRequestPa
 // ---------------------------------------------------------------------------
 
 export interface ResourcePageRendererProps {
-  /** 资源页面规格 */
+  /** Resource page spec */
   spec: ResourcePageSpec;
-  /** 页面绑定 */
+  /** Page bindings */
   bindings: PageFunctionBinding[];
-  /** 执行绑定函数 */
+  /** Execute a bound function */
   onExecute: PageExecuteFn;
-  /** 预览模式只展示页面结构，禁止触发真实函数执行 */
+  /** Preview mode only shows the page structure; real function execution is forbidden */
   preview?: boolean;
-  /** 页面标题 */
+  /** Page title */
   title?: string;
 }
 
 // ---------------------------------------------------------------------------
-// 列规格转换
+// Column spec conversion
 // ---------------------------------------------------------------------------
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** Minimal structure received by module-level text helpers from intl (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   locale?: string;
   formatMessage: (descriptor: { id: string; defaultMessage: string }) => string;
 };
 
 /**
- * 界面 locale 归一：umi 只部署 zh-CN / en-US 两套文案，其余 locale 按默认
- * zh 兜底（与 resourceFieldSemantic 语义层同规则，GUX-007/009/010）。
+ * UI locale normalization: umi only deploys zh-CN / en-US text sets; other
+ * locales fall back to the default zh (same rule as the resourceFieldSemantic
+ * semantic layer, GUX-007/009/010).
  */
 function uiLocale(intl: IntlFormatter): 'zh-CN' | 'en-US' {
   return intl.locale === 'en-US' ? 'en-US' : 'zh-CN';
 }
 
-/** GUX-013 回执字段白名单：只提取已知可追溯标识，未知键与布尔值一律忽略
- *（不猜字段、不发明部分成功状态）；值只接受非空串与有限数字。 */
+/** GUX-013 receipt field whitelist: only known traceable identifiers are
+ * extracted; unknown keys and booleans are always ignored (no field guessing,
+ * no inventing partial-success states); values accept only non-empty strings
+ * and finite numbers. */
 const MUTATION_RECEIPT_KEYS: ReadonlyArray<{
   key: string;
   messageId: string;
@@ -173,7 +176,7 @@ const MUTATION_RECEIPT_KEYS: ReadonlyArray<{
   },
 ];
 
-/** 从写操作结果 data 对象提取回执条目（白名单命中才展示）。 */
+/** Extract receipt entries from a mutation result's data object (only whitelist hits are shown). */
 function extractMutationReceipt(result: unknown, intl: IntlFormatter | null) {
   if (!intl) return [];
   const data = (result as { data?: unknown } | null | undefined)?.data;
@@ -202,9 +205,9 @@ function extractMutationReceipt(result: unknown, intl: IntlFormatter | null) {
 }
 
 function columnSpecToProColumn(col: ColumnSpec, intl: IntlFormatter): ProColumns<FormValues> {
-  // 界面 locale 归一（GUX-007/010）：列头、单位与枚举文案跟随当前语言。
+  // UI locale normalization (GUX-007/010): column headers, units, and enum text follow the current language.
   const locale = uiLocale(intl);
-  // D5 单位后缀（x-field-unit）：列头追加
+  // D5 unit suffix (x-field-unit): appended to the column header
   const unitText = col.unit ? localizedText(col.unit, locale, '') : '';
   const column: ProColumns<FormValues> = {
     title: localizedText(col.title, locale, col.key) + (unitText ? ` (${unitText})` : ''),
@@ -213,22 +216,25 @@ function columnSpecToProColumn(col: ColumnSpec, intl: IntlFormatter): ProColumns
     width: col.width,
     fixed: col.fixed,
     sorter: col.sortable,
-    // GUX-009 数字/时间对齐：由 dataType 机械派生（同 D3 可排序的派生口径，
-    // 不做业务语义猜测），数字与时间右对齐便于纵向扫读。
+    // GUX-009 number/time alignment: mechanically derived from dataType (same
+    // derivation basis as D3 sortable, no business semantics guessing); numbers
+    // and times are right-aligned for easier vertical scanning.
     align:
       col.dataType === 'number' || col.dataType === 'datetime' || col.dataType === 'date'
         ? 'right'
         : undefined,
-    // pro-components 3.x 的查询表单以 `search === false` 排除字段（`hideInSearch`
-    // 在该版本未接入），非 filterable 列不进原生查询、仅作表格列。
+    // pro-components 3.x query forms exclude fields with `search === false`
+    // (`hideInSearch` is not wired in that version); non-filterable columns do
+    // not enter the native query and are only table columns.
     search: col.filterable ? undefined : false,
     hideInTable: col.visible === false,
   };
 
-  // 查询表单形态仍由 valueType/valueEnum 驱动（enum 筛选下拉等），文案跟随
-  // locale；单元格渲染统一走共享语义层（GUX-010：列表与详情同口径——未知枚举
-  // 显式标注、无效时间显式标注、boolean 是/否、copy 可复制、number+unit 单位），
-  // 无匹配语义时回退字符串。
+  // Query form shape is still driven by valueType/valueEnum (enum filter
+  // dropdowns, etc.), text follows locale; cell rendering goes through the
+  // shared semantic layer uniformly (GUX-010: same basis for list and detail —
+  // unknown enums flagged, invalid times flagged, boolean yes/no, copyable,
+  // number+unit), falling back to string when no semantic matches.
   switch (col.dataType) {
     case 'boolean':
       column.valueType = 'switch';
@@ -265,7 +271,7 @@ function columnSpecToProColumn(col: ColumnSpec, intl: IntlFormatter): ProColumns
 }
 
 // ---------------------------------------------------------------------------
-// ResourcePageRenderer 组件
+// ResourcePageRenderer component
 // ---------------------------------------------------------------------------
 
 const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
@@ -277,17 +283,19 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
 }) => {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让
-  // ProTable 请求链无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // useIntl returns a new reference on every render under the test mock;
+  // putting it directly into useCallback dependencies makes the ProTable
+  // request chain rebuild infinitely. Forwarding through a ref keeps callback
+  // dependencies stable while still reading the latest instance on execution.
   const intlRef = useRef(intl);
   intlRef.current = intl;
-  // 界面 locale（GUX-009/010）：资源页列头/操作/确认/详情文案跟随当前语言
+  // UI locale (GUX-009/010): resource page column headers/actions/confirmations/details follow the current language
   const locale = uiLocale(intl);
   const actionRef = useRef<ActionType>(null);
   const createFormRef = useRef<SchemaFormRendererHandle | null>(null);
   const updateFormRef = useRef<SchemaFormRendererHandle | null>(null);
   const [createModalVisible, setCreateModalVisible] = useState(false);
-  // 带表单的行操作（如封禁/充值）：identity 由行注入，其余字段弹表单
+  // Row actions with forms (e.g. ban/recharge): identity is injected from the row, remaining fields pop a form
   const [actionFormState, setActionFormState] = useState<{
     action: ActionSpec;
     record?: FormValues;
@@ -302,34 +310,39 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
   const [mutationFeedback, setMutationFeedback] = useState<ResourceMutationFeedbackState | null>(
     null,
   );
-  // GUX-013 执行回执：最近一次写操作的真实返回标识（白名单提取）
+  // GUX-013 execution receipt: real return identifiers from the latest write operation (whitelist extraction)
   const [mutationReceipt, setMutationReceipt] = useState<ResourceMutationReceiptEntry[]>([]);
-  // 业务错误文本（data.error）：失败面板常驻展示，不只靠 toast（GUX-017）
+  // Business error text (data.error): shown persistently in the failure panel, not only via toast (GUX-017)
   const [mutationErrorText, setMutationErrorText] = useState<string>('');
   const mutationRunRef = useRef(0);
   const [detailLoading, setDetailLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
-  // T8：稳定错误码伴生（executor_unbound → 结构化空态替代通用错误 Alert）
+  // T8: stable error code companion (executor_unbound -> structured empty state instead of a generic error Alert)
   const [listErrorCode, setListErrorCode] = useState<string>('');
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailErrorCode, setDetailErrorCode] = useState<string>('');
-  // D2：跨页保留的选择需要与筛选条件一起核对。页内行数、选择状态与筛选指纹
-  // 在请求回调里读取，用 ref 避免把渲染期状态塞进 useCallback 依赖
+  // D2: selections preserved across pages must be re-checked together with the
+  // filter conditions. In-page row count, selection state, and filter
+  // fingerprint are read in the request callback; refs avoid stuffing
+  // render-time state into useCallback dependencies.
   const [selectionStale, setSelectionStale] = useState(false);
   const [targetListVisible, setTargetListVisible] = useState(false);
   const selectedRowsRef = useRef<FormValues[]>([]);
   const pageRowsRef = useRef<FormValues[]>([]);
-  // null = 尚未完成过查询；空串是合法指纹（无筛选条件）
+  // null = no query has completed yet; empty string is a valid fingerprint (no filter conditions)
   const filterFingerprintRef = useRef<string | null>(null);
   const trackSelectedRows = useCallback((rows: FormValues[]) => {
     selectedRowsRef.current = rows;
     setSelectedRows(rows);
   }, []);
 
-  // 写操作统一反馈：开始时重置为进行中，成功/失败后保留结果直到下一次操作
-  // 或用户关闭。并发写操作只允许最后一次的运行态覆盖结果。
-  // 业务错误随 200 透传（统一错误契约的 data.error）时按失败抛出：
-  // 调用方的 catch 保持「不关弹窗 + 失败 toast」语义，不伪装成成功（GUX-017）。
+  // Unified feedback for write operations: reset to "running" at start; keep
+  // the result after success/failure until the next operation or user close.
+  // With concurrent writes, only the last run may overwrite the result.
+  // When a business error is passed through with a 200 (the unified error
+  // contract's data.error), throw it as a failure: the caller's catch keeps
+  // the "keep dialog open + failure toast" semantics, never faking success
+  // (GUX-017).
   const runMutation = useCallback(async <T,>(operation: () => Promise<T>): Promise<T> => {
     const runId = mutationRunRef.current + 1;
     mutationRunRef.current = runId;
@@ -358,7 +371,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     }
   }, []);
 
-  // 查找绑定
+  // Find bindings
   const listBinding = bindings.find((b) => b.usage === 'query');
   const detailBinding = bindings.find((b) => b.usage === 'detail');
   const createBinding = bindings.find((b) => b.id === 'create');
@@ -378,8 +391,10 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     'id';
   const paginationEnabled = Boolean(spec.listView?.pagination?.enabled);
 
-  // D2：确认框目标条目。标识取自选择状态本身，与提交给 onExecute 的 selection
-  // 同源；超出部分只报数，完整清单走选择栏的清单入口
+  // D2: confirm-dialog target entries. Identities come from the selection
+  // state itself, the same source as the selection submitted to onExecute;
+  // the overflow is reported as a count only, with the full list accessible
+  // via the selection bar's list entry.
   const targetEntries = useCallback(
     (rows: FormValues[]): ConfirmEntry[] => {
       const intl = intlRef.current;
@@ -420,7 +435,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [rowIdentityKey],
   );
 
-  // D2：确认框内容——提示语 + 目标条目（Descriptions）。无目标时退回纯文案
+  // D2: confirm-dialog content — prompt text + target entries (Descriptions). Falls back to plain text when there are no targets.
   const confirmContentWithTargets = useCallback(
     (confirmText: string, rows: FormValues[]): React.ReactNode => {
       const entries = targetEntries(rows);
@@ -441,7 +456,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [targetEntries],
   );
 
-  // 处理列表数据请求
+  // Handle list data request
   const handleRequest = useCallback(
     async (params: TableRequestParams) => {
       const intl = intlRef.current;
@@ -498,9 +513,12 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
           return { data: [], total: 0 };
         }
         setListError(null);
-        // D2：筛选条件变了但跨页选择还在时提示核对。分页入参不计入指纹，翻页
-        // 不算变更；保留的键无法区分「仍在其它页」与「已被新筛选排除」，
-        // 因此每次查询都重新判定，而不是只置位不清位
+        // D2: when the filters changed but cross-page selections remain, prompt
+        // for re-checking. Pagination params are excluded from the fingerprint,
+        // so paging alone is not a change; retained keys cannot distinguish
+        // "still on another page" from "excluded by the new filters", so the
+        // check is re-evaluated on every query rather than set once and never
+        // cleared.
         const nextFingerprint = selectionFilterFingerprint(requestParams);
         setSelectionStale(
           isStaleSelection(
@@ -517,8 +535,9 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
           total: total ?? rows.length,
         };
       } catch (err) {
-        // T8：unbound 阻断（409 executor_unbound）等结构化错误保留稳定码，
-        // 空数据即空态——不用伪数据兜底
+        // T8: structured errors such as unbound blocking (409 executor_unbound)
+        // keep a stable code; empty data means empty state — no fake-data
+        // fallback
         setListErrorCode(extractApiErrorCode(err));
         setListError(
           intl.formatMessage({
@@ -538,7 +557,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [listBinding, message, onExecute, paginationEnabled, preview],
   );
 
-  // 处理创建
+  // Handle create
   const handleCreate = useCallback(
     async (values: FormValues) => {
       const intl = intlRef.current;
@@ -588,7 +607,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [createBinding, message, onExecute, preview, runMutation, trackSelectedRows],
   );
 
-  // 处理编辑
+  // Handle edit
   const handleEdit = useCallback(
     async (values: FormValues) => {
       const intl = intlRef.current;
@@ -639,7 +658,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [currentRecord, message, onExecute, preview, runMutation, trackSelectedRows, updateBinding],
   );
 
-  // 提交带表单的行操作：form 值 + 行 identity 一起交给 selector 组装
+  // Submit a row action with a form: form values + row identity are passed together to the selector for assembly
   const submitActionForm = useCallback(
     async (values: FormValues) => {
       const intl = intlRef.current;
@@ -664,10 +683,13 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         );
         return false;
       }
-      // D2 批量确认（单次确认，避免双重确认框）：表单声明 quantity/per-target
-      // 语义字段时先核算「总量 = 每人数量 × 目标数」，非安全整数/溢出按
-      // summarizeQuantityTotal 拒绝；随后把总量条目与动作级确认文案/目标清单
-      // 合并进同一个确认框，让确认内容覆盖实际提交范围，用户只确认一次。
+      // D2 batch confirmation (single confirmation, avoiding double confirm
+      // dialogs): when the form declares quantity/per-target semantic fields,
+      // first compute "total = per-quantity x target count"; non-safe integers
+      // or overflow are rejected by summarizeQuantityTotal. The total entry is
+      // then merged, together with the action-level confirmation text and
+      // target list, into the same confirm dialog so the confirmed content
+      // covers the actual submission scope and the user confirms only once.
       const quantityField = action.form?.fields?.find(
         (field) => field.role === 'quantity' || field.perTarget === true,
       );
@@ -804,7 +826,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     if (!createFormRef.current?.validate()) return false;
     setFormSubmitting(true);
     try {
-      // SUI-014：命令式提交统一走 getSubmitValues（与原生提交同一投影）
+      // SUI-014: imperative submission goes through getSubmitValues uniformly (the same projection as native submission)
       return await handleCreate(createFormRef.current.getSubmitValues());
     } finally {
       setFormSubmitting(false);
@@ -821,7 +843,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     }
   }, [handleEdit]);
 
-  // 处理删除
+  // Handle delete
   const handleDelete = useCallback(
     async (record: FormValues) => {
       const intl = intlRef.current;
@@ -868,7 +890,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [deleteBinding, message, onExecute, preview, runMutation, trackSelectedRows],
   );
 
-  // 处理行操作
+  // Handle row action
   const handleRowAction = useCallback(
     async (action: ActionSpec, record: FormValues) => {
       const intl = intlRef.current;
@@ -891,7 +913,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         );
         return;
       }
-      // 带表单的操作：先弹 SchemaFormRenderer，提交时合并 row identity
+      // Actions with a form: pop the SchemaFormRenderer first, merge the row identity on submit
       if (action.form) {
         setActionFormState({ action, record });
         return;
@@ -1126,16 +1148,18 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     [detailBinding, onExecute, preview],
   );
 
-  // 构建表格列
+  // Build table columns
   const columns: ProColumns<FormValues>[] =
     spec.listView?.columns.map((col) => columnSpecToProColumn(col, intl)) || [];
 
-  // 添加操作列（固定右侧：窄屏横向滚动时操作始终可见，与平台其他 ProTable 一致）
+  // Add the actions column (fixed right: actions stay visible during horizontal scrolling on narrow screens, consistent with other platform ProTables)
   if (spec.detailView || rowActions.length > 0 || deleteBinding) {
-    // GUX-009 动作层次：查看 + 行动作 + 删除超过 4 个入口时，行内只保留
-    // 查看 + 前两个行动作，其余收进「更多」下拉——每行重复的整排按钮挤占
-    // 数据列；折叠后删除从 Popconfirm 换为 menu 触发的 modal 确认（同一套
-    // deleteAction 文案，确认语义不降级）。
+    // GUX-009 action hierarchy: when view + row actions + delete exceed 4
+    // entries, only view + the first two row actions stay inline and the rest
+    // collapse into a "more" dropdown — a full row of repeated buttons crowds
+    // out data columns. After collapsing, delete switches from Popconfirm to a
+    // menu-triggered modal confirmation (same deleteAction text, confirmation
+    // semantics not downgraded).
     const actionEntryCount =
       (spec.detailView ? 1 : 0) + rowActions.length + (deleteBinding && spec.deleteAction ? 1 : 0);
     const collapseActions = actionEntryCount > 4;
@@ -1308,8 +1332,10 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     });
   }
 
-  // D2：跨页保留的选择里，只有这些对象出现在当前页——两者不等时算子无法
-  // 只靠当前页核对目标，选择栏与确认框都要给出总数
+  // D2: of the selections preserved across pages, only these objects appear on
+  // the current page — when the two counts differ, the operator cannot verify
+  // targets from the current page alone, so both the selection bar and the
+  // confirm dialog must show the total.
   const pageRowIdentities = new Set(
     pageRowsRef.current.map((row) => rowIdentity(row, rowIdentityKey)),
   );
@@ -1317,8 +1343,9 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
     pageRowIdentities.has(rowIdentity(row, rowIdentityKey)),
   ).length;
 
-  // D2：目标清单列——标识列提到最前，再带最多三列辅助字段；标题走展示层文案，
-  // 缺失时人性化 key 而不是直接暴露原始字段名
+  // D2: target list columns — the identity column moves first, followed by at
+  // most three auxiliary columns; titles use display-layer text, falling back
+  // to a humanized key instead of exposing the raw field name.
   const specColumns = (spec.listView?.columns || []).slice();
   specColumns.sort((a, b) => {
     if (a.key === rowIdentityKey) return -1;
@@ -1335,7 +1362,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {listError ? (
-        // T8：unbound 阻断渲染结构化空态 + 去绑定入口（空数据即空态，无伪数据兜底）
+        // T8: unbound blocking renders a structured empty state + a binding entry point (empty data means empty state, no fake-data fallback)
         listErrorCode === EXECUTOR_UNBOUND_CODE ? (
           <ExecutorUnboundAlert functionId={listBinding?.functionId} />
         ) : (
@@ -1356,7 +1383,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
           errorText={mutationFeedback === 'error' ? mutationErrorText : ''}
         />
       ) : null}
-      {/* 列表视图 */}
+      {/* List view */}
       <ProTable<FormValues, TableRequestParams>
         headerTitle={
           title ||
@@ -1371,15 +1398,15 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         }
         actionRef={actionRef}
         rowKey={(record) => {
-          // 与选择状态、确认框目标同口径；identity 缺失时兜底数据本身
+          // Same basis as the selection state and confirm-dialog targets; falls back to the data itself when identity is missing
           return rowIdentity(record, rowIdentityKey);
         }}
         columns={columns}
         request={handleRequest}
         search={{
           labelWidth: 'auto',
-          // D5 模板默认呈现：常用查询条件前置、高级条件默认折叠。
-          // 折叠时保留首个搜索字段（由 columns 顺序决定「常用在前」）。
+          // D5 template defaults: common query conditions come first, advanced conditions are collapsed by default.
+          // When collapsed, the first search field is kept (the column order decides "common first").
           defaultCollapsed: true,
         }}
         options={{
@@ -1439,8 +1466,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
                       { count: selectedRowKeys.length },
                     )}
                   </span>
-                  {/* 跨页保留的选择里只有这些在当前页可见：两者不等说明算子
-                      无法只靠当前页核对目标，必须走清单 */}
+                  {/* Of the selections preserved across pages, only these are visible on the current page: when the two counts differ, the operator cannot verify targets from the current page alone and must use the list. */}
                   {visibleSelectedCount !== selectedRows.length ? (
                     <span data-testid="selection-visible">
                       {intl.formatMessage(
@@ -1506,8 +1532,10 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
                       type={action.type === 'primary' ? 'primary' : 'default'}
                       disabled={preview}
                       onClick={() => {
-                        // D2 跨目标总量：带 quantity 表单的批量操作先弹表单，
-                        // 提交时确认总量并携带 selection 与表单值执行。
+                        // D2 cross-target total: batch operations with a
+                        // quantity form pop the form first; on submit the total
+                        // is confirmed and the operation runs with the
+                        // selection and form values.
                         if (action.form) {
                           setActionFormState({ action, selection: selectedRows });
                           return;
@@ -1547,7 +1575,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         }
       />
 
-      {/* D2：目标清单——跨页选择核对入口，列与主表同源且标识列在前 */}
+      {/* D2: target list — the cross-page selection verification entry; columns share the same source as the main table with the identity column first */}
       <Modal
         title={intl.formatMessage(
           {
@@ -1573,7 +1601,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         />
       </Modal>
 
-      {/* 创建表单 */}
+      {/* Create form */}
       {spec.createForm && (
         <ModalForm
           title={intl.formatMessage({
@@ -1595,7 +1623,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         </ModalForm>
       )}
 
-      {/* 带表单的行操作（封禁/充值等）：identity 行注入 + 用户填写附加字段 */}
+      {/* Row actions with a form (ban/recharge, etc.): identity injected from the row + user-filled extra fields */}
       {actionFormState?.action.form && (
         <ActionFormModal
           title={localizedText(
@@ -1613,7 +1641,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         />
       )}
 
-      {/* 编辑表单 */}
+      {/* Edit form */}
       {spec.updateForm && (
         <ModalForm
           title={intl.formatMessage({
@@ -1636,7 +1664,7 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
         </ModalForm>
       )}
 
-      {/* 详情抽屉 */}
+      {/* Detail drawer */}
       {spec.detailView && currentRecord && (
         <Drawer
           title={intl.formatMessage({
@@ -1651,8 +1679,10 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
           size={640}
         >
           <Skeleton active loading={detailLoading}>
-            {/* GUX-010 详情身份锚：按声明的 identityKey 展示行标识（契约驱动，
-                不按字段名猜测），复用该列的语义渲染（copy/tag 等）与 locale。 */}
+            {/* GUX-010 detail identity anchor: show the row identity by the
+                declared identityKey (contract-driven, no field-name guessing),
+                reusing that column's semantic rendering (copy/tag, etc.) and
+                locale. */}
             {(() => {
               const identityValue = (detailRecord || currentRecord)[rowIdentityKey];
               if (identityValue === undefined || identityValue === null || identityValue === '') {
@@ -1711,8 +1741,9 @@ const ResourcePageRenderer: React.FC<ResourcePageRendererProps> = ({
 
 export default ResourcePageRenderer;
 
-// ActionFormModal 是"带表单的行操作"弹窗：SchemaFormRenderer 收集附加
-// 字段（identity 已剥离，由行数据注入）。
+// ActionFormModal is the modal for "row actions with a form":
+// SchemaFormRenderer collects the extra fields (identity is stripped and
+// injected from the row data).
 const ActionFormModal: React.FC<{
   title: string;
   formSpec: NonNullable<ActionSpec['form']>;
@@ -1730,7 +1761,7 @@ const ActionFormModal: React.FC<{
       }}
       onFinish={async () => {
         if (formRef.current && !formRef.current.validate()) return false;
-        // SUI-014：行操作表单与原生提交共用同一投影取值
+        // SUI-014: the row-action form shares the same projected value retrieval as native submission
         return onSubmit(formRef.current?.getSubmitValues() ?? {});
       }}
       submitter={{ submitButtonProps: { loading: submitting } }}

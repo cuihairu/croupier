@@ -1,4 +1,4 @@
-/** 函数调用工作台：编排状态和调用，展示逻辑由子组件承担。 */
+/** Function invoke workbench: orchestrates state and invocation; display logic is carried by child components. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components';
 import { Alert, App, Button, Card, Col, Row, Select, Space, Tabs, Tag, Typography } from 'antd';
@@ -42,8 +42,8 @@ const HISTORY_KEY = 'croupier.function-invoke.history.v1';
 const EMPTY_FORM_STATE: FormSchemaState = { status: 'idle' };
 const APPROVAL_POLL_INTERVAL_MS = 10000;
 
-/** 审批中状态（A4）：invoke 返回 approvalRequired 时进入轮询直到终态。
- *  终态携带服务端续跑事实（continuation/resultKind/taskId/result）。 */
+/** Approval-in-progress state (A4): when invoke returns approvalRequired, poll until a terminal state is reached.
+ *  The terminal state carries the server-side auto-continuation facts (continuation/resultKind/taskId/result). */
 type PendingApproval = {
   approvalId: string;
   functionId: string;
@@ -95,9 +95,10 @@ function loadHistory(): RequestHistoryItem[] {
 export default function FunctionInvokePage() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让
-  // refresh/execute 每渲染重建，进而触发依赖它们的 useEffect（列表加载、
-  // 快捷键）无限重跑；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under test mocks, useIntl returns a new reference on every render; putting it directly into the
+  // useCallback deps would rebuild refresh/execute every render, which then retrigger the useEffects
+  // that depend on them (list loading, keyboard shortcuts) in an endless loop; forwarding through a ref
+  // keeps the callback deps stable, while execution still reads the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const locale = getLocale();
@@ -130,7 +131,7 @@ export default function FunctionInvokePage() {
   const [scopeKey, setScopeKey] = useState('');
   const selected = useMemo(() => descriptors.find((item) => item.id === fid), [descriptors, fid]);
 
-  // 订阅 scope 变化，scope 变更时重新加载函数列表
+  // Subscribe to scope changes; reload the function list when the scope changes
   useEffect(() => {
     const off = subscribeScope((scope) => {
       setScopeKey(`${scope.gameId || ''}:${scope.env || ''}`);
@@ -139,7 +140,7 @@ export default function FunctionInvokePage() {
   }, []);
 
   const refresh = useCallback(async () => {
-    // 等待 scope 就绪后再加载
+    // Wait until the scope is ready before loading
     if (!isScopeReady()) return;
     setLoading(true);
     try {
@@ -180,10 +181,11 @@ export default function FunctionInvokePage() {
             }),
           },
     );
-    // SUI-018 默认值层：表单/JSON 初值只含 schema 声明的 default（含嵌套
-    // 声明默认）；示例、枚举首项与类型占位不自动进初值——可选字段未填写
-    // 即保持缺省（提交时缺席），完整模板经「填入示例」显式填入（fillExamples）。
-    // SUI-017：根数组/标量的种子跟随根类型（[]、false、0、声明 null 原样）。
+    // SUI-018 default-value layer: form/JSON initial values contain only schema-declared defaults
+    // (including nested declared defaults); examples, the first enum item, and type placeholders do not
+    // enter the initial values automatically — an unfilled optional field stays absent (omitted at
+    // submit time), and the full template is filled explicitly via "Fill examples" (fillExamples).
+    // SUI-017: the seed for root arrays/scalars follows the root type ([], false, 0, declared null as-is).
     const defaults = deriveFormDefaults(schema);
     setFormValues(
       defaults && typeof defaults === 'object' && !Array.isArray(defaults)
@@ -192,8 +194,8 @@ export default function FunctionInvokePage() {
     );
     setRawJson(JSON.stringify(defaults, null, 2));
     if (primarySchemaType(schema as { type?: string | string[] }) !== 'object') {
-      // 根非对象（数组/标量）时结构化表单表达不了该值，切回 JSON 编辑；
-      // 表单模式的提交取值也只认对象根（见 execute）。
+      // When the root is not an object (array/scalar), the structured form cannot represent that value, so
+      // switch back to JSON editing; form-mode submission also only accepts an object root (see execute).
       setInputMode('json');
     }
     setResponse(undefined);
@@ -206,7 +208,7 @@ export default function FunctionInvokePage() {
     try {
       localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems.slice(0, 50)));
     } catch {
-      /* 存储失败不阻断调用 */
+      /* storage failure does not block invocation */
     }
   }, [historyItems]);
 
@@ -232,8 +234,9 @@ export default function FunctionInvokePage() {
     }
     let payload: JSONValue;
     try {
-      // SUI-017：结构化表单只能表达对象根；根数组/标量的 payload 一律取
-      // JSON 编辑器原文，保证 []/false/0/null 经编辑→取值→提交往返类型不变。
+      // SUI-017: the structured form can only express an object root; payloads with root arrays/scalars
+      // always come from the raw JSON editor text, keeping the round-trip type of []/false/0/null unchanged
+      // through edit → collect → submit.
       const formEditable =
         formState.status === 'ready' &&
         primarySchemaType(formState.spec.jsonSchema as { type?: string | string[] }) === 'object';
@@ -254,7 +257,7 @@ export default function FunctionInvokePage() {
           }),
         );
     } catch (err) {
-      // AUD-030：不直出原始异常消息——优先取后端统一错误体 message。
+      // AUD-030: do not surface the raw exception message — prefer the unified backend error body's message.
       const detail = extractErrorMessage(
         err,
         intlRef.current.formatMessage({
@@ -290,7 +293,7 @@ export default function FunctionInvokePage() {
     try {
       const result = await invokeFunction(selected.id, payload, options);
       setTraceId(result?.traceId || '');
-      // 审批流：不写成功历史、不展示结果面板，进入轮询等待审批结论
+      // Approval flow: do not write a success history entry or show the result panel; enter polling while awaiting the approval verdict
       if (result.approvalRequired && result.approvalId) {
         setPendingApproval({
           approvalId: result.approvalId,
@@ -388,7 +391,7 @@ export default function FunctionInvokePage() {
     return () => window.removeEventListener('keydown', handler);
   }, [execute]);
 
-  // 审批轮询：pending 时立即查询一次并按间隔轮询，到达终态停止
+  // Approval polling: query once immediately while pending, then poll at the interval, stopping at a terminal state
   useEffect(() => {
     if (!pendingApproval || pendingApproval.status !== 'pending') return;
     return startApprovalPolling(
@@ -408,9 +411,10 @@ export default function FunctionInvokePage() {
             : prev,
         );
         if (update.status !== 'approved') return;
-        // 服务端 approve 时已按原 payload 自动续跑（continueApprovedFunction）：
-        // 直接消费续跑结果，而非诱导用户「重新调用」——重放在无幂等键通道下
-        // 是第二次真实副作用（此前轮询丢弃 continuation/result 造成重复执行风险）。
+        // On approve the server already auto-continued with the original payload (continueApprovedFunction):
+        // consume the continuation result directly rather than luring the user into "invoking again" —
+        // replaying without an idempotency-key channel is a second real side effect (earlier polling that
+        // dropped continuation/result created a double-execution risk).
         if (update.resultKind === 'task' && update.taskId) {
           setActiveTaskId(update.taskId);
         } else if (update.continuation && update.result !== undefined) {
@@ -423,8 +427,8 @@ export default function FunctionInvokePage() {
     );
   }, [pendingApproval]);
 
-  // SUI-018：「填入示例」把模板层（default > example > enum 首项 > 类型占位）
-  // 显式应用到表单与 JSON 编辑器——示例与占位只有用户点按钮才进请求初值。
+  // SUI-018: "Fill examples" explicitly applies the template layer (default > example > first enum item > type placeholder)
+  // to the form and JSON editor — examples and placeholders enter the request's initial values only when the user clicks the button.
   const fillExamples = () => {
     if (!selected) return;
     const schema = resolveSchema(selected);
@@ -458,8 +462,9 @@ export default function FunctionInvokePage() {
     setPendingApproval(null);
     setDuration(item.duration);
   };
-  // approved 且服务端未自动续跑（无 continuation、无 task/结果）才允许人工
-  // 重放；已续跑的场景结果面板/任务面板即为出口，禁止诱导二次副作用。
+  // Manual replay is allowed only when approved and the server did not auto-continue (no continuation,
+  // no task/result); in already-continued scenarios the result panel/task panel is the exit — luring a
+  // second side effect is forbidden.
   const approvedWithoutContinuation =
     pendingApproval?.status === 'approved' &&
     !pendingApproval.continuation &&
@@ -500,9 +505,9 @@ export default function FunctionInvokePage() {
                 <Select
                   showSearch
                   loading={loading}
-                  // fid 在 URL 但不在当前作用域列表（如列表加载失败或跨作用域
-                  // 直达链接）时仍显示原 id——不能回退成 placeholder 让函数
-                  // 从界面上「消失」。
+                  // When fid is in the URL but not in the current scope's list (e.g. the list failed to load,
+                  // or a cross-scope direct link), still show the original id — do not fall back to a
+                  // placeholder and let the function "disappear" from the UI.
                   value={selected?.id || fid || undefined}
                   placeholder={intl.formatMessage({
                     id: 'pages.functionsInvoke.select.placeholder',
@@ -586,8 +591,8 @@ export default function FunctionInvokePage() {
               onFillExamples={fillExamples}
               onRawJsonChange={(json) => {
                 setRawJson(json);
-                // JSON → 表单回写：合法对象时同步表单初值，切回表单模式所见一致；
-                // 输入未完成的 JSON 时保留旧表单值
+                // JSON → form write-back: when the input is a valid object, sync the form's initial values
+                // so switching back to form mode shows the same thing; keep the old form values while the JSON is incomplete
                 if (formState.status === 'ready') {
                   try {
                     const parsed: unknown = JSON.parse(json);
@@ -595,7 +600,7 @@ export default function FunctionInvokePage() {
                       setFormValues(parsed as FormValues);
                     }
                   } catch {
-                    /* 半成品 JSON 忽略 */
+                    /* ignore incomplete JSON */
                   }
                 }
               }}

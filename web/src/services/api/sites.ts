@@ -50,7 +50,7 @@ export async function clearSiteSetting(key: string): Promise<void> {
   });
 }
 
-// ---- 发送测试邮件（#55 补欠 / #51c） ----
+// ---- Send test email (#55 debt repayment / #51c) ----
 
 // Admin: send a test email via current SMTP config (real send).
 export async function sendTestEmail(to: string): Promise<void> {
@@ -61,16 +61,16 @@ export async function sendTestEmail(to: string): Promise<void> {
   });
 }
 
-// ---- 功能开关（features.*，L3 运行时软开关） ----
+// ---- Feature toggles (features.*, L3 runtime soft switches) ----
 
 export type FeatureDomain = 'dev' | 'support' | 'analytics' | 'ops' | 'extensions';
 
 export type FeatureDomainState = {
-  /** 合成值（L2 ∧ L3） */
+  /** Composed value (L2 ∧ L3) */
   enabled: boolean;
-  /** 部署配置（L2）物理裁剪：路由未注册，L3 无法开启 */
+  /** Physically trimmed by deploy config (L2): the route is not registered, so L3 cannot enable it */
   trimmedByConfig: boolean;
-  /** 存在 L3 数据库覆盖 */
+  /** An L3 database override exists */
   overridden: boolean;
 };
 
@@ -83,7 +83,7 @@ export async function fetchFeatureSettings(): Promise<FeatureSnapshot> {
   return request<FeatureSnapshot>('/api/v1/site/features', { skipErrorHandler: true });
 }
 
-// ---- 观测集成（obs.*） ----
+// ---- Observability integrations (obs.*) ----
 
 export type ObservabilitySettings = {
   alertmanagerUrl: string;
@@ -99,7 +99,7 @@ export async function fetchObservabilitySettings(): Promise<ObservabilitySetting
   });
 }
 
-// ---- 通知渠道（notification.*，审批/告警事件分发） ----
+// ---- Notification channels (notification.*, dispatch of approval/alert events) ----
 
 export type NotificationSettings = {
   emailEnabled: boolean;
@@ -109,11 +109,11 @@ export type NotificationSettings = {
   smtpFrom: string;
   smtpPasswordSet: boolean;
   smtpPasswordMasked?: string;
-  /** #55：""|none|ssl|starttls（空串 = 自动） */
+  /** #55: ""|none|ssl|starttls (empty string = auto) */
   smtpEncryption: string;
-  /** #55：plain|login（空串 = plain） */
+  /** #55: plain|login (empty string = plain) */
   smtpAuthType: string;
-  /** #55：跳过 TLS 证书校验（自签证书场景） */
+  /** #55: skip TLS certificate verification (self-signed certificate scenarios) */
   smtpInsecureSkipVerify: boolean;
   dingtalkUrl: string;
   dingtalkSecretSet: boolean;
@@ -135,7 +135,7 @@ export async function fetchNotificationSettings(): Promise<NotificationSettings>
   });
 }
 
-// ---- 账号安全策略（security.*，默认全关；唯一例外 approvalStepUpOtp 默认开） ----
+// ---- Account security policy (security.*, all off by default; the only exception is approvalStepUpOtp, on by default) ----
 
 // Source: internal/platform/settings/layered.go SecurityPolicySnapshot
 export type SecuritySettings = {
@@ -154,7 +154,7 @@ export async function fetchSecuritySettings(): Promise<SecuritySettings> {
   });
 }
 
-// ---- 出站安全与限制（sec.*，默认全关 = 不限/不拦截） ----
+// ---- Outbound security and restrictions (sec.*, all off by default = unrestricted / not blocked) ----
 
 // Source: internal/platform/settings/layered.go OutboundSnapshot
 export type OutboundSettings = {
@@ -172,7 +172,7 @@ export async function fetchOutboundSettings(): Promise<OutboundSettings> {
   });
 }
 
-// ---- 登录方式（auth.*，外部身份源 LDAP/OIDC，Harbor 模式热配置） ----
+// ---- Login methods (auth.*, external identity sources LDAP/OIDC; hot-configured in Harbor mode) ----
 
 // Source: internal/platform/settings/layered.go AuthSnapshot
 export type AuthProviderSnapshot = {
@@ -192,35 +192,35 @@ export type LocalAuthSnapshot = {
 export type AuthSnapshot = {
   local: LocalAuthSnapshot;
   github: AuthProviderSnapshot;
-  /** #51 第三批：微信扫码 + 自定义 OAuth2 */
+  /** #51 batch 3: WeChat QR-code login + custom OAuth2 */
   wechat: AuthProviderSnapshot;
   genericoauth: AuthProviderSnapshot;
   ldap: AuthProviderSnapshot;
   oidc: AuthProviderSnapshot;
   register: AuthProviderSnapshot;
-  /** #51c 注册邮箱策略 */
+  /** #51c registration email policy */
   email: EmailPolicySnapshot;
 };
 
 // Source: internal/platform/settings/layered.go EmailPolicySnapshot
 export type EmailPolicySnapshot = {
-  /** 注册邮箱域后缀白名单（逗号分隔；空 = 不限） */
+  /** Registration email domain-suffix whitelist (comma-separated; empty = unrestricted) */
   domainWhitelist: string;
-  /** 拒绝 + 别名，local 去点归一查重 */
+  /** Reject + aliases; the local part is de-dotted and normalized for dedup checks */
   aliasRestriction: boolean;
-  /** #51c 第二批：注册后须邮箱验证才能登录 */
+  /** #51c batch 2: email verification is required before login after registration */
   verificationRequired: boolean;
   sources: Record<string, string>;
 };
 
-// Admin: 登录方式生效配置（凭据脱敏回显）。
+// Admin: effective login-method configuration (credentials masked in responses).
 export async function fetchAuthSnapshot(): Promise<AuthSnapshot> {
   return request<AuthSnapshot>('/api/v1/site/auth', { skipErrorHandler: true });
 }
 
 export type AuthConnectionTest = { ok: boolean; message: string };
 
-// Admin: LDAP/OIDC 连通性测试（需先保存 enabled=true）。
+// Admin: LDAP/OIDC connectivity test (requires saving enabled=true first).
 export async function testAuthConnection(kind: 'ldap' | 'oidc'): Promise<AuthConnectionTest> {
   return request<AuthConnectionTest>('/api/v1/site/auth/test', {
     method: 'POST',
@@ -228,7 +228,7 @@ export async function testAuthConnection(kind: 'ldap' | 'oidc'): Promise<AuthCon
   });
 }
 
-// ---- 登录页：已启用登录方式 ----
+// ---- Login page: enabled login methods ----
 
 // Source: internal/api/auth/handler.go Providers
 export type LoginProviders = {
@@ -241,11 +241,11 @@ export type LoginProviders = {
   register: boolean;
 };
 
-// ---- 外部服务清单（L2 配置文件只读；herald / alertInbound / serverStatus）----
+// ---- External services inventory (read-only from the L2 config file; herald / alertInbound / serverStatus)----
 
-// 单条外部服务。configured=配置文件有该段；active=启用态且必填项全齐；
-// missing=缺项名（契约键或环境变量名，可操作提示）；secretEnv/secretSet 只
-// 报「用哪个环境变量 + 是否已设值」，后端永不回显值。
+// One external service entry. configured = the config file has this section; active = enabled and all
+// required items present; missing = names of missing items (contract keys or env var names, actionable hint);
+// secretEnv/secretSet only report "which env var to use + whether it is set"; the backend never echoes the value.
 export type ExternalServiceEntry = {
   name: string;
   kind: 'outbound' | 'inbound';
@@ -259,20 +259,21 @@ export type ExternalServiceEntry = {
 
 export type ExternalServicesSnapshot = {
   services: ExternalServiceEntry[];
-  /** 真值层：固定 "file"（L2 配置文件；L3 数据库覆盖不适用） */
+  /** Source of truth: always "file" (L2 config file; L3 database overrides do not apply) */
   source: string;
 };
 
-// Admin: 外部服务启用态只读清单（页面侧配置编辑属配置整理单，待批准）。
+// Admin: read-only inventory of external-service enablement (page-side config editing is a separate config-cleanup item, pending approval).
 export async function fetchExternalServices(): Promise<ExternalServicesSnapshot> {
   return request<ExternalServicesSnapshot>('/api/v1/site/external-services', {
     skipErrorHandler: true,
   });
 }
 
-// Public: 登录页据此渲染 SSO 入口 / LDAP 提示。响应形态不对（如路由缺失时
-// 静态兜底回 index.html 的 HTML 字符串）视为拉取失败抛错——登录页 catch 后
-// fail-open 显示账密表单，避免把字符串误读成 providers 而「停用账密登录」。
+// Public: the login page renders SSO entries / LDAP hints from this. A malformed response (e.g. the
+// static fallback returning the index.html HTML string when the route is missing) is treated as a fetch
+// failure and throws — the login page catches it and fail-opens the credential form, avoiding misreading
+// the string as providers and thereby "disabling credential login".
 export async function fetchLoginProviders(): Promise<LoginProviders> {
   const data = await request<LoginProviders>('/api/v1/auth/providers', {
     skipErrorHandler: true,
