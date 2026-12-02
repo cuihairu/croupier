@@ -74,10 +74,11 @@ func TestCollectBasic(t *testing.T) {
 func TestStartReportingImmediateAndPeriodic(t *testing.T) {
 	c := NewCollector("agent-mc")
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 
 	reports := make(chan *opsv1.MetricsReport, 8)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		c.StartReporting(ctx, 50*time.Millisecond, func(r *opsv1.MetricsReport) {
 			reports <- r
 		})
@@ -96,6 +97,18 @@ func TestStartReportingImmediateAndPeriodic(t *testing.T) {
 		require.NotNil(t, r)
 	case <-time.After(10 * time.Second):
 		t.Fatal("no periodic report received")
+	}
+
+	// Stop and wait for the loop to actually exit: cancel alone returns while
+	// the goroutine may still be inside Collect reading the listPids seam —
+	// a later test's stubPids swap then races that read (-race proven in the
+	// nightly deep suite, 2026-12-03, attributed to the NEXT test writing
+	// listPids). Waiting here orders the seam restore after the last read.
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("reporting loop did not stop")
 	}
 }
 
