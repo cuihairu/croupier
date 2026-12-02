@@ -108,10 +108,18 @@ func TestScheduledStartMaterializesAndRuns(t *testing.T) {
 	require.NoError(t, s.Start())
 	defer s.Stop()
 
+	// Wait on the recorded contract, not the intermediate: desired running is
+	// persisted AFTER the process reaches RUNNING (doStartProcess order), so a
+	// poll landing between the two reads saw RUNNING with no record yet - the
+	// CI-only flake. Waiting on the final state closes that window.
 	require.Eventually(t, func() bool {
-		snaps := s.SampleSupervisedProcesses()
-		return len(snaps) == 1 && snaps[0].GetState() == opsv1.ProcessState_PROCESS_STATE_RUNNING
-	}, 3*time.Second, 20*time.Millisecond, "scheduled start should materialize and run the process")
+		running, ok := s.desired.Running("demo-app")
+		return ok && running
+	}, 3*time.Second, 20*time.Millisecond, "scheduled start should materialize, run and record the process")
+
+	snaps := s.SampleSupervisedProcesses()
+	require.Len(t, snaps, 1)
+	assert.Equal(t, opsv1.ProcessState_PROCESS_STATE_RUNNING, snaps[0].GetState())
 
 	running, ok := s.desired.Running("demo-app")
 	assert.True(t, ok)
