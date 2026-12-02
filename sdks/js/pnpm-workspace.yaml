@@ -19,8 +19,10 @@ overrides:
   # （Dependabot #471-#474 四条，GHSA-333x/-w74x/-xhq7/-wjr9，patched 3.1.9）
   fast-uri: ">=3.1.9 <4.0.0"
   # 2026-11-07 抬（Dependabot #496，GHSA-g3hv-75wg-m249 globparts amplification，
-  # patched 11.0.1；3.1.5 实例在受影响范围 >=7.0.0 之外，不钳）
-  minimatch@>=7.0.0 <11.0.1: ">=11.0.1"
+  # patched 11.0.1；3.1.5 实例在受影响范围 >=7.0.0 之外，不钳）；
+  # 2026-12-03 抬至 11.0.7（Dependabot #540，GHSA-cf2h-pxjq-68xw 11.0.0
+  # mergeRows 回归致长通配二次方编译，patched 11.0.7）
+  minimatch@>=7.0.0 <11.0.1: ">=11.0.7 <12.0.0"
   # 2026-12-01 抬（Dependabot #533 critical，GHSA-ghv9-86vm-4v8m Windows batch 注入，patched 7.1.0；
   # 仅 eslint/execa 链引入，6.x 线消费者不在受影响范围 >=7.0.0 内）
   cross-spawn@>=7.0.0 <7.1.0: ">=7.1.0 <8.0.0"
