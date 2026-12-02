@@ -296,7 +296,6 @@ func (l *TCPLocalListener) Close() error {
 	l.closed = true
 	close(l.closing)
 	closeErr := l.listener.Close()
-	l.wg.Wait()
 	// serveStarted must be read under closeMu (Serve writes it under the lock);
 	// but waiting on serveDone must happen outside the lock — otherwise the
 	// final Serve loop cannot get closeMu to read closed and exit, while Close
@@ -305,9 +304,22 @@ func (l *TCPLocalListener) Close() error {
 	// and Close just waits for it to return.
 	serveStarted := l.serveStarted
 	l.closeMu.Unlock()
+	// The serveDone wait must precede wg.Wait: Serve's wg.Add(1) runs outside
+	// closeMu (after Accept returns a connection already queued in the
+	// backlog), so a Wait concurrent with that Add violates the sync.WaitGroup
+	// contract when the counter is still zero (-race proven: App.Stop racing
+	// the serve goroutine's Accept loop, nightly deep suite 2026-12-02).
+	// serveDone is closed after the Accept loop's last possible Add, so
+	// waiting on it first orders every Add before wg.Wait. A Serve started
+	// after Close's closed=true write sees the flag under closeMu and exits
+	// before its first Add, so no Add can land after this wait begins. The
+	// trade-off: a second concurrent Close now returns before the drain
+	// finishes instead of blocking behind the first Close's wg.Wait — the
+	// single-caller Stop path is unaffected.
 	if serveStarted {
 		<-l.serveDone
 	}
+	l.wg.Wait()
 	return closeErr
 }
 
