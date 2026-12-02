@@ -367,8 +367,10 @@ func TestListOverrides(t *testing.T) {
 }
 
 func TestGetPolicy_DBError(t *testing.T) {
-	// Use a closed DB to simulate error
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	// Use a closed DB to simulate error. Private :memory: (no shared cache):
+	// closing the pool must not tear down the package-wide shared schema, and
+	// the error path must not depend on which test runs first under -shuffle.
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 
 	// Get underlying SQL DB and close it

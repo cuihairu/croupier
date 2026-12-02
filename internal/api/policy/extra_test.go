@@ -63,6 +63,11 @@ func TestHandler_DeletePolicy_EmptyFunctionID(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
 
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
+	require.NoError(t, err)
+
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/default-policies.yaml"
 	yamlContent := []byte(`low:
@@ -130,6 +135,11 @@ func TestHandler_ReloadConfig_ErrorPath(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
 
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
+	require.NoError(t, err)
+
 	// Create a temporary file and then delete it to trigger error
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/default-policies.yaml"
@@ -164,6 +174,11 @@ func TestHandler_SetPolicy_InvalidJSON(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
 
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
+	require.NoError(t, err)
+
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/default-policies.yaml"
 	yamlContent := []byte(`low:
@@ -192,6 +207,11 @@ func TestHandler_GetPolicy_ErrorPath(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
 	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
@@ -387,6 +407,11 @@ func TestHandler_GetDefaultPolicies_AllLevels(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
 	require.NoError(t, err)
 
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
+	require.NoError(t, err)
+
 	tmpDir := t.TempDir()
 	tmpFile := tmpDir + "/default-policies.yaml"
 	yamlContent := []byte(`low:
@@ -432,6 +457,11 @@ func TestHandler_GetPolicy_WithRiskLevel(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
 	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
@@ -512,6 +542,11 @@ func TestHandler_ReloadConfig_ContextCancellation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+
+	// Shared-cache in-memory DB: migrate own schema so the test does not
+	// depend on which test runs first under -shuffle (see 560681bd7).
+	err = db.AutoMigrate(&model.FunctionPolicy{})
 	require.NoError(t, err)
 
 	tmpDir := t.TempDir()
