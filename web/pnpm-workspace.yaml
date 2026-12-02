@@ -123,7 +123,7 @@ overrides:
   compression: '>=1.8.2 <2.0.0' # GHSA-vc2v-76pw-4v95 high，patched 1.8.2；umi bundler 链引入
   proxy-addr: '>=2.0.8 <3.0.0' # GHSA-jqcg-44mw-7w3h critical，patched 2.0.8；express 5.2.1 ^2.0.7 引入
   source-map-js: '>=1.2.2 <2.0.0' # GHSA-68fv-2mgg-jv7q high，patched 1.2.2；postcss/tailwind 链引入
-  ws@<8.21.0: '>=8.21.0'
+  ws@>=8.0.0 <8.23.0: '>=8.23.0 <9.0.0' # 2026-12-03 抬（pnpm audit high GHSA-37g9-w4hg-h9qr 无界自动 pong 内存耗尽 DoS，patched 8.23.0；原 <8.21.0 选择器并入本行）
   # 2026-08-02 安全补丁：修复 Dependabot 报告的可修复漏洞
   dompurify@<=3.4.11: '>=3.4.12'
   # 2026-09-04 安全补丁：fast-uri SSRF/host confusion（patched 4.1.3）、
@@ -147,6 +147,7 @@ overrides:
   body-parser@>=2.0.0 <2.4.0: '>=2.4.0 <3.0.0' # high GHSA-27r3-jxmh-p828 压缩请求尾随字节 DoS，patched 2.4.0；express 5.x（umi dev/mock server）引入
   probe-image-size@<7.3.1: '>=7.3.1 <8.0.0' # high GHSA-gjj5-9665-rwrc SVG 解析二次时间 DoS，patched 7.3.1；less/less-loader 引入
   pbkdf2@<3.1.7: '>=3.1.7 <4.0.0' # moderate GHSA-477h-4r7f-fvrx 长密码重复 hash DoS，patched 3.1.7；crypto-browserify 浏览器 polyfill 引入
+  terser: '>=5.51.3 <6.0.0' # 2026-12-03 抬（Dependabot #544，GHSA-6jpm-p5cq-9q44 moderate 输入 sourcemap sourcesContent 泄漏，patched 5.51.3；webpack/minimizer 链引入，锁内 5.49.2）
   zod@>=4.0.0 <4.6.6: '>=4.6.6 <5.0.0' # high GHSA-mrhx-c7xc-m3w5 超大集合校验内存耗尽，patched 4.6.6；eslint-plugin-react-hooks 链引入
   svgo: '>=2.8.4 <3.0.0'
   svgo@>=1.0.0 <2.8.3: '>=2.8.3 <3.0.0'

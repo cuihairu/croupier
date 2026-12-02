@@ -94,7 +94,7 @@ overrides:
   compression: '>=1.8.2 <2.0.0'
   proxy-addr: '>=2.0.8 <3.0.0'
   source-map-js: '>=1.2.2 <2.0.0'
-  ws@<8.21.0: '>=8.21.0'
+  ws@>=8.0.0 <8.23.0: '>=8.23.0 <9.0.0'
   dompurify@<=3.4.11: '>=3.4.12'
   fast-uri: '>=4.2.3 <5.0.0'
   postcss-selector-parser@<6.1.5: '>=6.1.5 <7.0.0'
@@ -111,6 +111,7 @@ overrides:
   body-parser@>=2.0.0 <2.4.0: '>=2.4.0 <3.0.0'
   probe-image-size@<7.3.1: '>=7.3.1 <8.0.0'
   pbkdf2@<3.1.7: '>=3.1.7 <4.0.0'
+  terser: '>=5.51.3 <6.0.0'
   zod@>=4.0.0 <4.6.6: '>=4.6.6 <5.0.0'
   svgo: '>=2.8.4 <3.0.0'
   svgo@>=1.0.0 <2.8.3: '>=2.8.3 <3.0.0'
@@ -272,7 +273,7 @@ importers:
         version: 4.7.4(eslint@10.8.1(jiti@2.7.0))(jest@30.4.2(@types/node@26.2.0)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.2.0)(typescript@6.0.3)))(postcss-less@3.1.4)(postcss-scss@2.1.1)(stylelint@14.8.2)(typescript@6.0.3)
       '@umijs/max':
         specifier: ^4.7.3
-        version: 4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(esbuild@0.28.2)(jest@30.4.2(@types/node@26.2.0)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.2.0)(typescript@6.0.3)))(jiti@2.7.0)(postcss-less@3.1.4)(postcss-scss@2.1.1)(prettier@3.9.6)(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
+        version: 4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(esbuild@0.28.2)(jest@30.4.2(@types/node@26.2.0)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.2.0)(typescript@6.0.3)))(jiti@2.7.0)(postcss-less@3.1.4)(postcss-scss@2.1.1)(prettier@3.9.6)(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
       baseline-browser-mapping:
         specifier: ^2.9.11
         version: 2.11.13
@@ -335,7 +336,7 @@ importers:
         version: 6.0.3
       umi-presets-pro:
         specifier: ^2.0.3
-        version: 2.0.3(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.6.0(date-fns@2.30.0)(moment@2.31.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(chokidar@3.6.0)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
+        version: 2.0.3(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.6.0(date-fns@2.30.0)(moment@2.31.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(chokidar@3.6.0)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
 
 packages:
 
@@ -10240,8 +10241,8 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  terser@5.49.2:
-    resolution: {integrity: sha512-rGbJiKeQ4WDe3EXlDAIaQcwftVfv2Q8o1awFNfvXolJYKkb1AuZY1RTOmqx4LJXZENbWZA7eIsYGHuEzHsi1nQ==}
+  terser@5.51.4:
+    resolution: {integrity: sha512-VPi1CkDvCWLGUVIToctNBG+NdHbSXwOPjHJnQ3pdB0XknaldnI76wSkAFOGxV2ZdkzOP5d6gpQ5c58XvDghRvw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -10677,7 +10678,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.16.0
+      terser: '>=5.51.3 <6.0.0'
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -10830,8 +10831,8 @@ packages:
     resolution: {integrity: sha512-+QU2zd6OTD8XWIJCbffaiQeH9U73qIqafo1x6V1snCWYGJf6cVE0cDR4D8xRzcEnfI21IFrUPzPGtcPf8AC+Rw==}
     engines: {node: ^14.17.0 || ^16.13.0 || >=18.0.0}
 
-  ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -13245,7 +13246,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.23)
       hono: 4.13.23
-      ws: 8.21.3
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -15332,19 +15333,19 @@ snapshots:
       - webpack-hot-middleware
       - webpack-plugin-serve
 
-  '@umijs/bundler-vite@4.7.3(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(postcss@8.5.31)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)':
+  '@umijs/bundler-vite@4.7.3(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(postcss@8.5.31)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)':
     dependencies:
       '@svgr/core': 6.5.1
       '@umijs/bundler-utils': 4.7.3
       '@umijs/bundler-webpack': 4.7.3(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
       '@umijs/utils': 4.7.3
-      '@vitejs/plugin-react': 4.0.0(vite@8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(yaml@2.9.0))
+      '@vitejs/plugin-react': 4.0.0(vite@8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))
       core-js: 3.34.0
       less: 4.1.3
       postcss-preset-env: 7.5.0(postcss@8.5.31)
       rollup-plugin-visualizer: 5.9.0
       systemjs: 6.15.1
-      vite: 8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(yaml@2.9.0)
+      vite: 8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0)
     transitivePeerDependencies:
       - '@types/node'
       - '@types/webpack'
@@ -15584,14 +15585,14 @@ snapshots:
       - supports-color
       - typescript
 
-  '@umijs/max@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(esbuild@0.28.2)(jest@30.4.2(@types/node@26.2.0)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.2.0)(typescript@6.0.3)))(jiti@2.7.0)(postcss-less@3.1.4)(postcss-scss@2.1.1)(prettier@3.9.6)(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)':
+  '@umijs/max@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(esbuild@0.28.2)(jest@30.4.2(@types/node@26.2.0)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.2.0)(typescript@6.0.3)))(jiti@2.7.0)(postcss-less@3.1.4)(postcss-scss@2.1.1)(prettier@3.9.6)(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)':
     dependencies:
       '@umijs/lint': 4.7.3(eslint@10.8.1(jiti@2.7.0))(jest@30.4.2(@types/node@26.2.0)(babel-plugin-macros@3.1.0)(ts-node@10.9.2(@types/node@26.2.0)(typescript@6.0.3)))(postcss-less@3.1.4)(postcss-scss@2.1.1)(stylelint@14.8.2)(typescript@6.0.3)
       '@umijs/plugins': 4.7.3(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@4.24.16(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
       antd: 4.24.16(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       eslint: 10.8.1(jiti@2.7.0)
       stylelint: 14.8.2
-      umi: 4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
+      umi: 4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
     transitivePeerDependencies:
       - '@babel/core'
       - '@rspack/core'
@@ -15818,7 +15819,7 @@ snapshots:
       - supports-color
       - webpack
 
-  '@umijs/preset-umi@4.7.3(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)':
+  '@umijs/preset-umi@4.7.3(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)':
     dependencies:
       '@iconify/utils': 2.1.1
       '@stagewise/toolbar': 0.6.2
@@ -15829,7 +15830,7 @@ snapshots:
       '@umijs/bundler-mako': 0.11.10(postcss@8.5.31)(sass@1.54.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
       '@umijs/bundler-utils': 4.7.3
       '@umijs/bundler-utoopack': 4.7.3(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
-      '@umijs/bundler-vite': 4.7.3(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(postcss@8.5.31)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
+      '@umijs/bundler-vite': 4.7.3(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(postcss@8.5.31)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
       '@umijs/bundler-webpack': 4.7.3(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
       '@umijs/core': 4.7.3
       '@umijs/did-you-know': 1.0.4
@@ -15930,13 +15931,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@umijs/request-record@1.1.4(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))':
+  '@umijs/request-record@1.1.4(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))':
     dependencies:
       chokidar: 3.6.0
       express: 5.2.1
       lodash: 4.18.1
       prettier: 2.8.8
-      umi: 4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
+      umi: 4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -16128,7 +16129,7 @@ snapshots:
       semver: 7.8.5
       send: 1.2.1
       styled-jsx: 5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8)
-      ws: 8.21.3
+      ws: 8.23.1
     optionalDependencies:
       '@utoo/pack-darwin-arm64': 1.5.2
       '@utoo/pack-darwin-x64': 1.5.2
@@ -16142,13 +16143,13 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@vitejs/plugin-react@4.0.0(vite@8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(yaml@2.9.0))':
+  '@vitejs/plugin-react@4.0.0(vite@8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0))':
     dependencies:
       '@babel/core': 8.0.1
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@8.0.1)
       '@babel/plugin-transform-react-jsx-source': 7.29.7(@babel/core@8.0.1)
       react-refresh: 0.14.0
-      vite: 8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(yaml@2.9.0)
+      vite: 8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0)
 
   '@webassemblyjs/ast@1.14.1':
     dependencies:
@@ -19141,7 +19142,7 @@ snapshots:
       he: 1.2.0
       param-case: 3.0.4
       relateurl: 0.2.7
-      terser: 5.49.2
+      terser: 5.51.4
 
   html-react-parser@5.2.17(@types/react@19.2.18)(react@19.2.8):
     dependencies:
@@ -20063,7 +20064,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 14.2.0
-      ws: 8.21.3
+      ws: 8.23.1
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -20646,7 +20647,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
       schema-utils: 4.3.3
-      terser: 5.49.2
+      terser: 5.51.4
       webpack: 5.109.2(esbuild@0.28.2)(postcss@8.5.26)
     optionalDependencies:
       esbuild: 0.28.2
@@ -23592,7 +23593,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  terser@5.49.2:
+  terser@5.51.4:
     dependencies:
       '@jridgewell/source-map': 0.3.11
       acorn: 8.18.0
@@ -23832,12 +23833,12 @@ snapshots:
   uglify-js@3.19.3:
     optional: true
 
-  umi-presets-pro@2.0.3(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.6.0(date-fns@2.30.0)(moment@2.31.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(chokidar@3.6.0)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26)):
+  umi-presets-pro@2.0.3(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.6.0(date-fns@2.30.0)(moment@2.31.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(chokidar@3.6.0)(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26)):
     dependencies:
       '@alita/plugins': 3.5.5(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.6.0(date-fns@2.30.0)(moment@2.31.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@umijs/max-plugin-openapi': 2.0.3(chokidar@3.6.0)(typescript@6.0.3)
       '@umijs/plugins': 4.7.3(@babel/core@8.0.1)(@types/react-dom@19.2.4(@types/react@19.2.18))(@types/react@19.2.18)(antd@6.6.0(date-fns@2.30.0)(moment@2.31.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(dva@2.5.0-beta.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(rc-field-form@1.38.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
-      '@umijs/request-record': 1.1.4(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))
+      '@umijs/request-record': 1.1.4(umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0))
       swagger-ui-dist: 4.19.1
     transitivePeerDependencies:
       - '@babel/core'
@@ -23862,13 +23863,13 @@ snapshots:
       isomorphic-fetch: 2.2.1
       qs: 6.17.1
 
-  umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0):
+  umi@4.7.3(@babel/core@8.0.1)(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(prettier@3.9.6)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0):
     dependencies:
       '@babel/runtime': 7.29.7
       '@umijs/bundler-utils': 4.7.3
       '@umijs/bundler-webpack': 4.7.3(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))
       '@umijs/core': 4.7.3
-      '@umijs/preset-umi': 4.7.3(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.49.2)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
+      '@umijs/preset-umi': 4.7.3(@types/node@26.2.0)(@types/react@19.2.18)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.54.0)(styled-jsx@5.1.7(@babel/core@8.0.1)(babel-plugin-macros@3.1.0)(react@19.2.8))(terser@5.51.4)(tsx@4.23.12)(type-fest@4.41.0)(typescript@6.0.3)(webpack@5.109.2(esbuild@0.28.2)(postcss@8.5.26))(yaml@2.9.0)
       '@umijs/renderer-react': 4.7.3(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@umijs/server': 4.7.3
       '@umijs/test': 4.7.3(@babel/core@8.0.1)
@@ -24089,7 +24090,7 @@ snapshots:
       unist-util-stringify-position: 2.0.3
       vfile-message: 2.0.4
 
-  vite@8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.49.2)(tsx@4.23.12)(yaml@2.9.0):
+  vite@8.3.4(@types/node@26.2.0)(esbuild@0.28.2)(jiti@2.7.0)(less@4.1.3)(sass@1.54.0)(terser@5.51.4)(tsx@4.23.12)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -24103,7 +24104,7 @@ snapshots:
       jiti: 2.7.0
       less: 4.1.3
       sass: 1.54.0
-      terser: 5.49.2
+      terser: 5.51.4
       tsx: 4.23.12
       yaml: 2.9.0
 
@@ -24282,7 +24283,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 4.1.0
 
-  ws@8.21.3: {}
+  ws@8.23.1: {}
 
   xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz: {}
 
