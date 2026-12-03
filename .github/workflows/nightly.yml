@@ -1019,10 +1019,29 @@ jobs:
       # 不动，继续对应上一次完整产物；重跑沿用同一候选 tag 补齐未完成构建。
       - name: Create/Update candidate nightly tag
         timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          # Ref creation goes through the REST API, not git push: the tag's
+          # commit range now carries workflow-file commits (ci-mobile.yml),
+          # and GITHUB_TOKEN may not push commits that add or update
+          # workflow files — every future nightly head inherits that range,
+          # so git push would reject the tag permanently (proven by nightly
+          # run 47018466747). An API ref upsert points at the already-pushed
+          # SHA and transfers no file content.
+          upsert_tag() {
+            local tag="$1" sha="$2" ref="tags/$1"
+            if gh api "repos/${GITHUB_REPOSITORY}/git/refs/$ref" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/$ref" -f sha="$sha" -F force=true >/dev/null
+            else
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
+            fi
+          }
           TAG="${{ needs.resolve-commit.outputs.candidate_tag }}"
-          git tag -f "$TAG" "${{ needs.resolve-commit.outputs.sha }}"
-          git push -f origin "$TAG"
+          SHA="${{ needs.resolve-commit.outputs.sha }}"
+          git tag -f "$TAG" "$SHA"
+          upsert_tag "$TAG" "$SHA"
 
       - name: Create/Update candidate Release (draft)
         timeout-minutes: 10
@@ -1068,6 +1087,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # Same REST ref upsert as the candidate tag step: git push of a tag
+          # whose range carries workflow-file commits is rejected under
+          # GITHUB_TOKEN (ci-mobile.yml), so the rolling tag must also move
+          # through the API (proven by nightly run 47018466747).
+          upsert_tag() {
+            local tag="$1" sha="$2" ref="tags/$1"
+            if gh api "repos/${GITHUB_REPOSITORY}/git/refs/$ref" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/$ref" -f sha="$sha" -F force=true >/dev/null
+            else
+              gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
+            fi
+          }
           CANDIDATE="${{ needs.resolve-commit.outputs.candidate_tag }}"
           ROLLING="${{ needs.resolve-commit.outputs.tag }}"
           SHA="${{ needs.resolve-commit.outputs.sha }}"
@@ -1092,7 +1123,7 @@ jobs:
             if [ "$PREV_EXISTS" = "1" ] && [ -n "$PREV_SHA" ]; then
               gh release edit "$PREV_TAG" --tag "$ROLLING" --draft=false --prerelease >/dev/null 2>&1 || true
               git tag -f "$ROLLING" "$PREV_SHA" >/dev/null 2>&1 || true
-              git push -f origin "$ROLLING" >/dev/null 2>&1 || true
+              upsert_tag "$ROLLING" "$PREV_SHA" >/dev/null 2>&1 || true
             fi
             exit 1
           }
@@ -1100,7 +1131,7 @@ jobs:
           gh release edit "$CANDIDATE" --tag "$ROLLING" --target "$SHA" \
             --title "Nightly $ROLLING" --draft=false --prerelease
           git tag -f "$ROLLING" "$SHA"
-          git push -f origin "$ROLLING"
+          upsert_tag "$ROLLING" "$SHA"
           trap - ERR
           if [ "$PREV_EXISTS" = "1" ]; then
             gh release delete "$PREV_TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
