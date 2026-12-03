@@ -38,6 +38,30 @@ expect_rejection() {
   rm -f -- "${fixture_path}"
 }
 
+expect_acceptance() {
+  local name="$1"
+  local fixture_path="$2"
+  local content="$3"
+
+  printf '%s\n' "${content}" > "${fixture_path}"
+  created_fixtures+=("${fixture_path}")
+  if ! bash "scripts/dashboard_vnext_guard.sh"; then
+    echo "Dashboard vNext guard rejected allowed ${name}" >&2
+    exit 1
+  fi
+  rm -f -- "${fixture_path}"
+}
+
+# any-type scan: type positions are forbidden; the English word "any" in
+# comments or identifiers is not (i18n batch 45 translated comments to English
+# and the bare-word scan false-positived on prose like "any non-empty value").
+# Fixtures live under a scanned path (web/src/components/PageRenderer).
+expect_rejection "any type annotation" "web/src/components/PageRenderer/dashboard_vnext_guard_any_fixture.tsx" $'const v: any = null;\nexport default v;'
+expect_rejection "any type assertion" "web/src/components/PageRenderer/dashboard_vnext_guard_any_fixture.tsx" $'const w = {} as any;\nexport default w;'
+expect_rejection "any generic argument" "web/src/components/PageRenderer/dashboard_vnext_guard_any_fixture.tsx" $'const z: Record<string, any> = {};\nexport default z;'
+expect_rejection "any array type" "web/src/components/PageRenderer/dashboard_vnext_guard_any_fixture.tsx" $'const a: any[] = [];\nexport default a;'
+expect_acceptance "English word any in comments" "web/src/components/PageRenderer/dashboard_vnext_guard_any_fixture.tsx" $'// fall back to any non-empty value\n/* nodes at any level (including any deeper level) */\nconst prose = "bouncing back any new page";\nexport default prose;'
+
 expect_rejection "Formily runtime import" "web/src/dashboard-vnext-guard-fixture.ts" "import '@formily/core';"
 expect_rejection "form-render runtime import" "web/src/dashboard-vnext-guard-fixture.ts" "import 'form-render';"
 expect_rejection "legacy Function Form reference" "web/src/dashboard-vnext-guard-fixture.ts" "const legacy = 'FunctionFormManager';"
