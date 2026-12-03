@@ -92,8 +92,7 @@ class ScopeController extends Notifier<ScopeState> {
       // 选择保持一致（AUD-062）。
       if (selected != null &&
           session != null &&
-          (selected.gameId != session.gameId ||
-              selected.env != session.env)) {
+          (selected.gameId != session.gameId || selected.env != session.env)) {
         await ref
             .read(sessionStoreProvider)
             .save(session.copyWith(gameId: selected.gameId, env: selected.env));
@@ -145,7 +144,8 @@ class ScopeController extends Notifier<ScopeState> {
       return;
     }
     final current = await ref.read(sessionStoreProvider).load();
-    final sameSession = current != null &&
+    final sameSession =
+        current != null &&
         current.serverUrl == session!.serverUrl &&
         current.token == session.token;
     if (gen != _selectGen || !sameSession) return;

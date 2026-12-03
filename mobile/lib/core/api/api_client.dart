@@ -71,10 +71,9 @@ class ApiClient {
             final requestAuth =
                 e.requestOptions.headers['Authorization'] as String?;
             final current = await sessionStore.load();
-            final currentAuth =
-                (current != null && current.token.isNotEmpty)
-                    ? 'Bearer ${current.token}'
-                    : null;
+            final currentAuth = (current != null && current.token.isNotEmpty)
+                ? 'Bearer ${current.token}'
+                : null;
             if (currentAuth == null || currentAuth == requestAuth) {
               await sessionStore.clear();
               onUnauthorized?.call();

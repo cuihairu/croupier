@@ -103,18 +103,20 @@ void main() {
       if (options.uri.path == '/api/v1/profile/scope') {
         return jsonResponse(200, {'ok': true});
       }
-      scopeSeen.add('${options.headers['X-Game-ID']}/${options.headers['X-Env']}');
+      scopeSeen.add(
+        '${options.headers['X-Game-ID']}/${options.headers['X-Env']}',
+      );
       return options.headers['X-Game-ID'] == 'demo'
           ? jsonResponse(200, {
-            'functions': [
-              {'id': 'demo.only'},
-            ],
-          })
+              'functions': [
+                {'id': 'demo.only'},
+              ],
+            })
           : jsonResponse(200, {
-            'functions': [
-              {'id': 'beta.only'},
-            ],
-          });
+              'functions': [
+                {'id': 'beta.only'},
+              ],
+            });
     };
     final notifier = container.read(functionsControllerProvider.notifier);
     await notifier.refresh();
@@ -136,11 +138,7 @@ void main() {
     expect(state.specs.single.id, 'beta.only', reason: '新目录来自新作用域');
     expect(state.loading, isFalse);
     expect(state.error, isNull);
-    expect(
-      scopeSeen,
-      ['demo/prod', 'beta/prod'],
-      reason: '重查请求头使用切换后的作用域',
-    );
+    expect(scopeSeen, ['demo/prod', 'beta/prod'], reason: '重查请求头使用切换后的作用域');
   });
 
   test('refresh：A→B 后旧请求迟到成功不回灌旧目录（AUD-063）', () async {
@@ -201,8 +199,7 @@ void main() {
       if (options.headers['X-Game-ID'] == 'demo') {
         oldSeen = true;
         return oldAck.future.then(
-          (_) =>
-              jsonResponse(500, {'error': 'internal', 'message': '旧请求失败'}),
+          (_) => jsonResponse(500, {'error': 'internal', 'message': '旧请求失败'}),
         );
       }
       return jsonResponse(200, {
@@ -414,8 +411,7 @@ void main() {
         detailCalls++;
         seen = true;
         return ack.future.then(
-          (_) =>
-              jsonResponse(200, {'id': 'task-x', 'status': 'running'}),
+          (_) => jsonResponse(200, {'id': 'task-x', 'status': 'running'}),
         );
       }
       return jsonResponse(200, {'ok': true});
@@ -506,7 +502,10 @@ void main() {
 
     oldAck.complete(); // 旧任务终态此刻迟到
     await inv;
-    expect(container.read(functionsControllerProvider).task, isNull,
-        reason: '旧任务终态不回灌');
+    expect(
+      container.read(functionsControllerProvider).task,
+      isNull,
+      reason: '旧任务终态不回灌',
+    );
   });
 }

@@ -237,8 +237,11 @@ void main() {
     await oldSwitch;
 
     final state = container.read(scopeControllerProvider);
-    expect(state.selected, const ScopeSelection(gameId: 'beta', env: 'prod'),
-        reason: '最终 selected 为最新切换');
+    expect(
+      state.selected,
+      const ScopeSelection(gameId: 'beta', env: 'prod'),
+      reason: '最终 selected 为最新切换',
+    );
     final session = await store.load();
     expect(session?.gameId, 'beta', reason: '最终会话 scope 为最新切换');
     expect(session?.env, 'prod');
@@ -289,12 +292,14 @@ void main() {
 
     final oldSwitch = notifier.select('demo', 'prod'); // 在途（门控）
     // 切换服务器：新会话（新地址 + 新 token + 各自 scope）落存储
-    await store.save(const SessionData(
-      token: 'jwt2',
-      gameId: 'other-game',
-      env: 'prod',
-      serverUrl: 'http://other.test',
-    ));
+    await store.save(
+      const SessionData(
+        token: 'jwt2',
+        gameId: 'other-game',
+        env: 'prod',
+        serverUrl: 'http://other.test',
+      ),
+    );
     oldAck.complete();
     await oldSwitch;
 

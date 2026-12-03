@@ -385,10 +385,11 @@ void main() {
     await container
         .read(scopeControllerProvider.notifier)
         .select('beta', 'prod');
-    for (var i = 0;
-        i < 200 &&
-            container.read(approvalsControllerProvider).descs.isEmpty;
-        i++) {
+    for (
+      var i = 0;
+      i < 200 && container.read(approvalsControllerProvider).descs.isEmpty;
+      i++
+    ) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
     var descs = container.read(approvalsControllerProvider).descs;
