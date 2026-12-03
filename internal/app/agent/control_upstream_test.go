@@ -377,7 +377,7 @@ func TestUpstreamClientGameEnvDefaults(t *testing.T) {
 func TestOpsServerWrapperDelegation(t *testing.T) {
 	// note: ExecTimeout=0 makes WithTimeout(ctx,0) expire immediately, killing the command instantly.
 	// ExecuteCommand relies on the caller running Validate() normalization first; set explicitly here.
-	ops := NewOpsServer(&OpsConfig{
+	ops := newTestOpsServer(t, &OpsConfig{
 		Enabled:      true,
 		AllowExec:    true,
 		AllowRestart: true,

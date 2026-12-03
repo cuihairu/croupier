@@ -16,7 +16,7 @@ import (
 
 func newSupervisorTestServer(t *testing.T, cfg ManagedProcessConfig) *OpsServer {
 	t.Helper()
-	return NewOpsServer(&OpsConfig{
+	return newTestOpsServer(t, &OpsConfig{
 		Enabled:          true,
 		AllowRestart:     true,
 		ManagedProcesses: map[string]ManagedProcessConfig{"sleeper": cfg},

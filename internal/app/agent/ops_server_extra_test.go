@@ -14,7 +14,7 @@ import (
 )
 
 func TestOpsServer_GetSystemInfoAndReport(t *testing.T) {
-	s := NewOpsServer(DefaultOpsConfig(), "agent-1", "1.2.3", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "agent-1", "1.2.3", nil)
 
 	info, err := s.GetSystemInfo(context.Background(), &emptypb.Empty{})
 	require.NoError(t, err)
@@ -28,7 +28,7 @@ func TestOpsServer_GetSystemInfoAndReport(t *testing.T) {
 }
 
 func TestOpsServer_ListProcessesEmpty(t *testing.T) {
-	s := NewOpsServer(DefaultOpsConfig(), "a", "v", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "a", "v", nil)
 
 	resp, err := s.ListProcesses(context.Background(), &emptypb.Empty{})
 	require.NoError(t, err)
@@ -36,7 +36,7 @@ func TestOpsServer_ListProcessesEmpty(t *testing.T) {
 }
 
 func TestOpsServer_RestartDisabled(t *testing.T) {
-	s := NewOpsServer(&OpsConfig{Enabled: false, AllowRestart: true}, "a", "v", nil)
+	s := newTestOpsServer(t, &OpsConfig{Enabled: false, AllowRestart: true}, "a", "v", nil)
 	_, err := s.RestartProcess(context.Background(), &opsv1.RestartProcessRequest{ProcessName: "x"})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not enabled")
@@ -50,7 +50,7 @@ func TestOpsServer_StopProcessLifecycle(t *testing.T) {
 		Command: "sleep",
 		Args:    []string{"0"}, // Exits immediately, making the monitor's FAILED state transition easy to observe
 	}
-	s := NewOpsServer(cfg, "a", "v", nil)
+	s := newTestOpsServer(t, cfg, "a", "v", nil)
 	ctx := context.Background()
 
 	t.Run("stop unknown process", func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestOpsServer_StartProcessErrors(t *testing.T) {
 		cfg := DefaultOpsConfig()
 		cfg.Enabled = true
 		cfg.AllowRestart = true
-		s := NewOpsServer(cfg, "a", "v", nil)
+		s := newTestOpsServer(t, cfg, "a", "v", nil)
 		_, err := s.StartProcess(ctx, &opsv1.StartProcessRequest{ProcessName: "nope"})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not configured")
@@ -120,7 +120,7 @@ func TestOpsServer_StartProcessErrors(t *testing.T) {
 		cfg.Enabled = true
 		cfg.AllowRestart = true
 		cfg.ManagedProcesses["bad"] = ManagedProcessConfig{Command: "/nonexistent/binary-xyz"}
-		s := NewOpsServer(cfg, "a", "v", nil)
+		s := newTestOpsServer(t, cfg, "a", "v", nil)
 		_, err := s.StartProcess(ctx, &opsv1.StartProcessRequest{ProcessName: "bad"})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to start process")
@@ -130,7 +130,7 @@ func TestOpsServer_StartProcessErrors(t *testing.T) {
 		cfg := DefaultOpsConfig()
 		cfg.Enabled = true
 		cfg.AllowRestart = true
-		s := NewOpsServer(cfg, "a", "v", nil)
+		s := newTestOpsServer(t, cfg, "a", "v", nil)
 		_, err := s.RestartProcess(ctx, &opsv1.RestartProcessRequest{ProcessName: "ghost"})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not found")
@@ -148,7 +148,7 @@ func TestOpsServer_ExecuteCommand(t *testing.T) {
 		if mutate != nil {
 			mutate(cfg)
 		}
-		return NewOpsServer(cfg, "a", "v", nil)
+		return newTestOpsServer(t, cfg, "a", "v", nil)
 	}
 	ctx := context.Background()
 
@@ -287,7 +287,7 @@ func TestOpsServer_StartStopManagedProcesses(t *testing.T) {
 		Command:     "/nonexistent/broken-xyz",
 		AutoRestart: true,
 	}
-	s := NewOpsServer(cfg, "a", "v", nil)
+	s := newTestOpsServer(t, cfg, "a", "v", nil)
 
 	require.NoError(t, s.Start())
 
@@ -312,7 +312,7 @@ func TestOpsServer_MonitorProcessFailedAndRestart(t *testing.T) {
 		AutoRestart:  true,
 		RestartDelay: 10 * time.Millisecond,
 	}
-	s := NewOpsServer(cfg, "a", "v", nil)
+	s := newTestOpsServer(t, cfg, "a", "v", nil)
 	ctx := context.Background()
 
 	startResp, err := s.StartProcess(ctx, &opsv1.StartProcessRequest{ProcessName: "crashy"})
@@ -338,13 +338,13 @@ func TestOpsServer_MonitorProcessFailedAndRestart(t *testing.T) {
 }
 
 func TestOpsServer_StartDisabled(t *testing.T) {
-	s := NewOpsServer(DefaultOpsConfig(), "a", "v", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "a", "v", nil)
 	require.NoError(t, s.Start())
 	require.NoError(t, s.Close())
 }
 
 func TestOpsServer_JSONMethods(t *testing.T) {
-	s := NewOpsServer(DefaultOpsConfig(), "a", "v", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "a", "v", nil)
 	ctx := context.Background()
 
 	t.Run("list services json parse error", func(t *testing.T) {
@@ -385,7 +385,7 @@ func TestOpsServer_JSONMethods(t *testing.T) {
 }
 
 func TestOpsServer_SystemServiceMethods(t *testing.T) {
-	s := NewOpsServer(DefaultOpsConfig(), "a", "v", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "a", "v", nil)
 	ctx := context.Background()
 
 	if resp, err := s.ListServices(ctx, &ListServicesRequest{}); err == nil {
@@ -470,7 +470,7 @@ func TestOpsServer_ListCronJobsErrorBranchsViaSeam(t *testing.T) {
 	}
 	t.Cleanup(func() { listCronJobs = orig })
 
-	s := NewOpsServer(DefaultOpsConfig(), "agent-1", "1.2.3", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "agent-1", "1.2.3", nil)
 
 	_, err := s.ListCronJobsJSON(context.Background())
 	require.Error(t, err)

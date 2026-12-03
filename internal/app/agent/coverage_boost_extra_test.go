@@ -426,14 +426,14 @@ providers:
 // ---------------------------------------------------------------------------
 
 func TestNewOpsServer_NilConfigUsesDefaults(t *testing.T) {
-	s := NewOpsServer(nil, "a", "v", nil)
+	s := newTestOpsServer(t, nil, "a", "v", nil)
 	require.NotNil(t, s)
 	assert.NotNil(t, s.config)
 	assert.False(t, s.config.Enabled)
 }
 
 func TestOpsServerDisabledGuards(t *testing.T) {
-	s := NewOpsServer(nil, "a", "v", nil)
+	s := newTestOpsServer(t, nil, "a", "v", nil)
 	ctx := context.Background()
 
 	_, err := s.StopProcess(ctx, &opsv1.StopProcessRequest{ProcessName: "x"})
@@ -446,7 +446,7 @@ func TestOpsServerRestartProcess_StartFailure(t *testing.T) {
 	cfg := DefaultOpsConfig()
 	cfg.Enabled = true
 	cfg.AllowRestart = true
-	s := NewOpsServer(cfg, "a", "v", nil)
+	s := newTestOpsServer(t, cfg, "a", "v", nil)
 
 	// Register a running process, then sabotage its command so the restart's
 	// start attempt fails.
@@ -484,7 +484,7 @@ func TestOpsServerStartProcess_ConfigEdges(t *testing.T) {
 		WorkingDir: dir,
 		Env:        map[string]string{"TEST_VAR": "1"},
 	}
-	s := NewOpsServer(cfg, "a", "v", nil)
+	s := newTestOpsServer(t, cfg, "a", "v", nil)
 	// NOTE: s.Close()/s.Stop() crash due to a lock-mismatch bug in production
 	// code (Lock paired with RUnlock); clean up the process manually instead.
 	defer func() {
@@ -509,7 +509,7 @@ func TestOpsServerStartProcess_ConfigEdges(t *testing.T) {
 }
 
 func TestOpsServerMonitorProcess_NilCmd(t *testing.T) {
-	s := NewOpsServer(nil, "a", "v", nil)
+	s := newTestOpsServer(t, nil, "a", "v", nil)
 	s.monitorProcess(&managedProcess{name: "empty"}) // returns without panic
 }
 
@@ -520,7 +520,7 @@ func TestOpsServerExecuteCommand_Variants(t *testing.T) {
 	// Allowlist first (§10.7): explicitly declare the commands under test (including the case name for a nonexistent binary).
 	cfg.ExecAllowedCommands = []string{"definitely-not-a-command-xyz", "pwd", "true"}
 	cfg.ExecTimeout = 10 * time.Second
-	s := NewOpsServer(cfg, "a", "v", nil)
+	s := newTestOpsServer(t, cfg, "a", "v", nil)
 	ctx := context.Background()
 
 	// Missing binary yields -1 (not an ExitError).
@@ -550,7 +550,7 @@ func TestOpsServerExecuteCommand_Variants(t *testing.T) {
 }
 
 func TestOpsServerJSON_InvalidRequests(t *testing.T) {
-	s := NewOpsServer(nil, "a", "v", nil)
+	s := newTestOpsServer(t, nil, "a", "v", nil)
 	ctx := context.Background()
 
 	_, err := s.ListServicesJSON(ctx, []byte("{invalid"))
@@ -561,7 +561,7 @@ func TestOpsServerJSON_InvalidRequests(t *testing.T) {
 }
 
 func TestOpsServerServiceMethods_EnvironmentDependent(t *testing.T) {
-	s := NewOpsServer(nil, "a", "v", nil)
+	s := newTestOpsServer(t, nil, "a", "v", nil)
 	ctx := context.Background()
 
 	// Whether systemd exists is environment-specific; both outcomes are fine,

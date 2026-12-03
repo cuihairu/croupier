@@ -1,10 +1,30 @@
 package agent
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+// newTestOpsServer wraps NewOpsServer for tests: it pins an empty
+// SupervisorLog.Dir to a per-test TempDir. The desired-state store, the
+// supervisor event log and the schedule-pause store all derive their paths
+// from that dir, and the default is the package-relative logs/supervisor —
+// shared by every test in the working directory and across -count iterations
+// (nightly flaky probe 2026-12-03: TestOpsServerStart_SkipsNonAutoRestartV9
+// failed under -count=3 because iteration 1's StopProcess("sleeper") recorded
+// desired=false and iteration 2's boot gate obeyed the poisoned record).
+func newTestOpsServer(t *testing.T, config *OpsConfig, agentID, version string, _ interface{}) *OpsServer {
+	t.Helper()
+	if config == nil {
+		config = DefaultOpsConfig()
+	}
+	if strings.TrimSpace(config.SupervisorLog.Dir) == "" {
+		config.SupervisorLog.Dir = t.TempDir()
+	}
+	return NewOpsServer(config, agentID, version, nil)
+}
 
 func TestTruncateString(t *testing.T) {
 	tests := []struct {

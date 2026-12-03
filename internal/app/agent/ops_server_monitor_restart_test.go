@@ -23,7 +23,7 @@ func TestOpsServerMonitorProcess_RestartDelayOutsideLock(t *testing.T) {
 	if os.Getenv("CROUPIER_V9_SKIP_SLOW") != "" {
 		t.Skip("slow test skipped by env")
 	}
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled:      true,
 		AllowRestart: true,
 		ManagedProcesses: map[string]ManagedProcessConfig{

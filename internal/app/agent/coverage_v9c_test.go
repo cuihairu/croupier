@@ -24,7 +24,7 @@ import (
 // --- ops_server.go: ExecuteCommand allowlist ---
 
 func TestOpsServerExecuteCommand_AllowedListV9(t *testing.T) {
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled:             true,
 		AllowExec:           true,
 		ExecTimeout:         5 * time.Second,
@@ -46,7 +46,7 @@ func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 	if os.Getenv("CROUPIER_V9_SKIP_SLOW") != "" {
 		t.Skip("slow test skipped by env")
 	}
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled:      true,
 		AllowRestart: true,
 		ManagedProcesses: map[string]ManagedProcessConfig{
@@ -83,7 +83,7 @@ func TestOpsServerMonitorProcess_DefaultRestartDelayV9(t *testing.T) {
 // --- ops_server.go: Start skips non-auto-restart processes / Stop stops running processes ---
 
 func TestOpsServerStart_SkipsNonAutoRestartV9(t *testing.T) {
-	s := NewOpsServer(&OpsConfig{
+	s := newTestOpsServer(t, &OpsConfig{
 		Enabled:      true,
 		AllowRestart: true,
 		ManagedProcesses: map[string]ManagedProcessConfig{
@@ -137,7 +137,7 @@ func TestOpsServerListServicesJSON_WithRunnerV9(t *testing.T) {
 		return nil, errors.New("systemctl unavailable")
 	}
 
-	s := NewOpsServer(DefaultOpsConfig(), "a", "v", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "a", "v", nil)
 	out, err := s.ListServicesJSON(context.Background(), []byte(`{"limit":5}`))
 	require.NoError(t, err)
 	assert.Contains(t, string(out), "foo.service")
@@ -151,7 +151,7 @@ func TestOpsServerServiceStatusErrors_WithRunnerV9(t *testing.T) {
 		return nil, errors.New("systemctl unavailable")
 	}
 
-	s := NewOpsServer(DefaultOpsConfig(), "a", "v", nil)
+	s := newTestOpsServer(t, DefaultOpsConfig(), "a", "v", nil)
 
 	_, err := s.GetServiceStatusJSON(context.Background(), []byte(`{"name":"foo.service"}`))
 	require.Error(t, err)
