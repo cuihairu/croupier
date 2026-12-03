@@ -39,6 +39,13 @@ jobs:
           channel: stable
           flutter-version: 3.35.1
           cache: true
+      # 2026-12-03: ubuntu-latest 默认 Java 漂到 Temurin 25，Gradle 8.12/
+      # AGP 8.9.1 不认（失败信息就是裸版本串 25.0.5.1），钉在 AGP 8.x
+      # 的测试基线 LTS 21。
+      - uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21"
       # AUD-006：锁文件必须与 CI 工具链（Flutter 3.35.1 / Dart 3.9）一致。
       # --enforce-lockfile 在 pubspec.lock 与 pubspec.yaml/当前 SDK 不一致时
       # 直接失败（不再静默重解析改写），把本地新版 Flutter 重解析出的
@@ -107,6 +114,11 @@ jobs:
           channel: stable
           flutter-version: 3.35.1
           cache: true
+      # Same Java 21 pin as the flutter job (2026-12-03 Temurin 25 drift).
+      - uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21"
       - run: flutter pub get --enforce-lockfile
       # AUD-085: production artifacts are signed with the managed keystore
       # from repository secrets; dispatching a non-rehearsal build without
