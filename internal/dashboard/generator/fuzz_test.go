@@ -3,9 +3,7 @@ package generator
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/cuihairu/croupier/internal/dashboard/spec"
 )
@@ -31,18 +29,35 @@ func FuzzRequiredProperties(f *testing.F) {
 			}
 			return
 		}
+		// Provenance is checked in the decoded world: requiredProperties returns
+		// Unmarshal'd strings, so an escaped schema literal ("00\b000") yields a
+		// key with a real control byte that has no matching sequence in the raw
+		// bytes (fuzz counterexample 882f625656e2bcf3). decoding every string
+		// token applies encoding/json's escape and UTF-8 coercion identically,
+		// which also subsumes the former U+FFFD exemption (testdata
+		// 189a00228b478025): coerced replacement runes appear on both sides.
+		decoded := decodedJSONStrings(schema)
 		for k := range out {
-			// encoding/json's standard coercion for invalid UTF-8 bytes: they surface
-			// as U+FFFD in the decoded value with no matching sequence in the
-			// raw bytes, so keys containing the replacement rune are exempt from
-			// the presence check (testdata counterexample 189a00228b478025
-			// pins this behavior).
-			if strings.ContainsRune(k, utf8.RuneError) {
-				continue
-			}
-			if !bytes.Contains(schema, []byte(k)) {
-				t.Fatalf("returned key %q does not occur in schema bytes", k)
+			if !decoded[k] {
+				t.Fatalf("returned key %q does not occur among decoded schema strings", k)
 			}
 		}
 	})
+}
+
+// decodedJSONStrings collects every string token of a valid JSON document
+// after encoding/json's escape and invalid-UTF-8 coercion. Err is treated as
+// end-of-stream: callers gate on json.Valid first.
+func decodedJSONStrings(schema []byte) map[string]bool {
+	out := map[string]bool{}
+	dec := json.NewDecoder(bytes.NewReader(schema))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return out
+		}
+		if s, ok := tok.(string); ok {
+			out[s] = true
+		}
+	}
 }

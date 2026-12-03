@@ -346,6 +346,15 @@ func TestRequiredPropertiesInvalidSchemaV9(t *testing.T) {
 	assert.True(t, requirements["uid"])
 	assert.True(t, requirements["name"])
 	assert.Len(t, requirements, 2)
+	// JSON escapes decode to bytes that never occur in the raw schema text
+	// (nightly fuzz counterexample 882f625656e2bcf3): the escaped backspace
+	// in the input surfaces as a real 0x08 in the returned key. The function
+	// passes values through verbatim-decoded; the oracle side lives in
+	// FuzzRequiredProperties.
+	escaped := requiredProperties(spec.JSONSchema(`{"required":["00\b000","AB"]}`))
+	assert.True(t, escaped["00\b000"], "escaped backspace decodes to a control byte key")
+	assert.True(t, escaped["AB"], "\\u escape decodes to its code point")
+	assert.Len(t, escaped, 2)
 }
 
 func TestSortedRequiredSortsV9(t *testing.T) {
