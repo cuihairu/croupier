@@ -5,12 +5,12 @@ import { useIntl } from '@umijs/max';
 import { changeMyPassword } from '@/services/api/me';
 import type { PasswordValues } from './shared';
 
-/** 修改密码弹窗（表单/提交/重置自包含；open 受控）。 */
+/** The change-password modal (form/submit/reset self-contained; open is controlled). */
 export default function PasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { message } = App.useApp();
   const intl = useIntl();
-  // defaultMessage 与 zh-CN locale 同值：缺 key 时兜底可读文案（与其余页面
-  // formatMessage 写法一致），测试环境 intl mock 同样依赖 defaultMessage。
+  // defaultMessage matches the zh-CN locale value: a readable fallback when a key is missing (the same pattern
+  // as formatMessage on the other pages); the test-environment intl mock depends on defaultMessage too.
   const formatMessage = useCallback(
     (id: string, defaultMessage: string) => intl.formatMessage({ id, defaultMessage }),
     [intl],
@@ -28,7 +28,7 @@ export default function PasswordModal({ open, onClose }: { open: boolean; onClos
       submitter={{
         searchConfig: { submitText: formatMessage('profile.password.modal.submit', '确认修改') },
       }}
-      // destroyOnHidden 下每次打开都是全新表单实例，等价于原实现打开即 resetFields
+      // under destroyOnHidden every open creates a fresh form instance, equivalent to the original resetFields on open
       onFinish={async (values) => {
         try {
           await changeMyPassword({
@@ -38,7 +38,7 @@ export default function PasswordModal({ open, onClose }: { open: boolean; onClos
           message.success(formatMessage('profile.password.success', '密码更新成功'));
           return true;
         } catch {
-          // 原实现本地 toast 后 rethrow；此处按 ModalForm 语义失败保持弹窗开启
+          // The original implementation toasted locally then rethrew; here a failure keeps the modal open per ModalForm semantics
           message.error(formatMessage('profile.password.error', '更新密码失败'));
           return false;
         }

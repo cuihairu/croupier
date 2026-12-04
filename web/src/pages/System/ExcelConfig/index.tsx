@@ -25,13 +25,13 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-// 单元格值：数字/布尔/字符串（与后端 coerceCell 语义一致）
+// Cell values: number/boolean/string (same semantics as the backend coerceCell)
 type CellValue = string | number | boolean;
 type SheetRows = CellValue[][];
 
 type Sheet = {
   name: string;
-  // 首行字段名、可选第二行 #type 类型行
+  // First row holds field names, an optional second row holds the #type row
   rows: SheetRows;
 };
 
@@ -81,7 +81,7 @@ export default function ExcelConfigPage() {
     const rows = current.rows.map((r) => [...r]);
     while (rows.length <= row) rows.push(new Array(col + 1).fill(''));
     while (rows[row].length <= col) rows[row].push('');
-    // 数字自动转 number，与后端未标注类型的 coerce 一致
+    // Numbers convert to number automatically, matching the backend coerce for untyped cells
     let typed: CellValue = value;
     if (/^-?\d+$/.test(value)) typed = Number(value);
     else if (/^-?\d+\.\d+$/.test(value)) typed = Number(value);
@@ -102,7 +102,7 @@ export default function ExcelConfigPage() {
     setActive(next.length - 1);
   };
 
-  // 导入 .xlsx：前端 SheetJS 解析为表格草稿（服务端也有同款编译端点）
+  // Import .xlsx: the frontend parses it into a table draft with SheetJS (the server has a matching compile endpoint)
   const onImportXlsx = async (file: File) => {
     try {
       const buf = await file.arrayBuffer();
@@ -158,7 +158,7 @@ export default function ExcelConfigPage() {
     XLSX.writeFile(wb, `${configKey || 'excel-config'}.xlsx`);
   };
 
-  // 保存：构造与后端编译器同构的快照（cellData 稀疏格式）
+  // Save: build a snapshot isomorphic to the backend compiler (cellData sparse format)
   const buildSnapshot = () => ({
     sheets: Object.fromEntries(
       sheets.map((sheet) => {
