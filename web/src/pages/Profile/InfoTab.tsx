@@ -13,8 +13,8 @@ import type { FormInstance } from 'antd';
 import { formatDateTime } from '@/utils/format';
 import type { ProfileData } from './shared';
 
-/** 基本资料 Tab：查看态 Descriptions / 编辑态表单（表单实例由主页持有——hero
- * 编辑按钮与取消回填共用）。 */
+/** The basic-profile tab: Descriptions in view mode / the form in edit mode (the form instance is held by the host page --
+ * the hero edit button and cancel refill share it). */
 export default function InfoTab({
   profile,
   editing,
@@ -38,14 +38,14 @@ export default function InfoTab({
   const formatMessage = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
   const notSet = formatMessage('profile.info.notSet');
 
-  // 资料到位后回填表单。
+  // Refills the form once the profile data lands.
   //
-  // 刻意放在这里而不是数据层：<Form> 只在 InfoTab 挂载后才存在，而 InfoTab 位于
-  // Tabs 的「资料」面板内、antd 惰性渲染。若由数据层（在任何标签下都会跑）调用
-  // setFieldsValue，用户停在其它标签时实例未连接，antd 每次都会告警
-  // "not connected to any Form element"（docs/BUGS.md BUG-008）。
+  // Deliberately placed here rather than in the data layer: <Form> exists only after InfoTab mounts, and InfoTab lives inside
+  // the Tabs "profile" panel with antd lazy rendering. If the data layer (which runs under every tab) called
+  // setFieldsValue, the instance would be unconnected while the user stays on another tab and antd would warn every time
+  // (the antd warning that a useForm instance is not connected to a Form element; docs/BUGS.md BUG-008).
   //
-  // 依赖只取三个字段：编辑期间用户输入的值不应被后台刷新覆盖。
+  // The deps take only three fields: values the user typed during editing must not be overwritten by a background refresh.
   const { displayName, email, phone } = profile || {};
   useEffect(() => {
     form.setFieldsValue({
@@ -130,11 +130,11 @@ export default function InfoTab({
             </Descriptions>
           ) : null}
           {/*
-            表单始终挂载、非编辑态仅隐藏：`form` 实例由父级 useForm 创建并被
-            复用（进入编辑前 setFieldsValue 回填、保存时 submit）。若只在编辑态
-            渲染 <Form>，未编辑时实例处于「未连接」状态，antd 每次渲染都会告警
-            "Instance created by `useForm` is not connected to any Form element"。
-            用 hidden 保留挂载（display:none 下不参与布局），视觉与之前一致。
+            The form stays mounted and is merely hidden outside edit mode: the `form` instance is created by the parent's useForm
+            and reused (setFieldsValue refill before entering edit, submit on save). If <Form> rendered only in edit mode,
+            the instance would sit "unconnected" while not editing and antd would warn on every render:
+            (the antd warning that a useForm instance is not connected to a Form element).
+            hidden keeps it mounted (display:none keeps it out of layout), visually identical to before.
           */}
           <div hidden={!editing}>
             <Form form={form} layout="vertical" onFinish={onSubmit}>

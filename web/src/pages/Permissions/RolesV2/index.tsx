@@ -14,10 +14,10 @@ import {
   type RoleRecord,
 } from '@/services/api/permissions';
 
-/** 角色编辑表单值（upsert 按 id 定位，id 不参与提交） */
+/** The role edit form values (upsert locates by id; id never submits) */
 type RoleFormValues = { name: string; description?: string };
 
-/** 权限编辑表单值 */
+/** The permission edit form values */
 type PermsFormValues = { permissions?: string[] };
 
 export default function RolesV2() {
@@ -88,7 +88,7 @@ export default function RolesV2() {
       refresh();
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error display (the global interceptor toasts); on failure the modal stays open
       return false;
     }
   };
@@ -105,7 +105,7 @@ export default function RolesV2() {
       refresh();
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error display (the global interceptor toasts); on failure the modal stays open
       return false;
     }
   };
@@ -121,8 +121,8 @@ export default function RolesV2() {
       );
       refresh();
     } catch (err) {
-      // AUD-029：删除失败不得弹「已删除」。原实现 await 无 try/catch，异常冒泡后被
-      // Popconfirm 的 onConfirm Promise 吞掉——失败时既不刷新也不提示，用户无反馈。
+      // AUD-029: a failed delete must never toast "deleted". The original awaited without try/catch, so the exception bubbled up and was
+      // swallowed by Popconfirm's onConfirm Promise -- on failure neither a refresh nor a notice happened; the user got no feedback.
       getMessage()?.error(
         extractErrorMessage(
           err,
@@ -237,8 +237,8 @@ export default function RolesV2() {
         />
       </Card>
 
-      {/* destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-          重新挂载（原 useEffect setFieldsValue/resetFields 预填随之移除） */}
+      {/* destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts with the newest initialValues
+          (the original useEffect setFieldsValue/resetFields prefill went away with it) */}
       <ModalForm<RoleFormValues>
         title={
           editing
