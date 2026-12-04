@@ -8,8 +8,8 @@ import { cascadePolicySchema, commonFnSchema, spanSchema, visibleWhenSchema } fr
 
 const { Text } = Typography;
 
-// 展示 name/icon/propSchema 标题经 getIntl 解析（模块级求值，先例 services/api/bugs.ts）；
-// scaffold 标题为落库 payload（按函数契约生成的默认标题），保持不动。
+// Display titles for name/icon/propSchema resolve through getIntl (module-level evaluation; precedent services/api/bugs.ts);
+// scaffold titles are persisted payloads (default titles generated from the function contract) and stay untouched.
 const intl = getIntl();
 
 export const fnTable: ComponentDef = {
@@ -51,8 +51,8 @@ export const fnTable: ComponentDef = {
             },
           }
         : {}),
-      // 服务端分页（D3）：启用后发布态表格按 page/pageSize/offset 分页取数，
-      // 与资源页 listView.pagination 同一契约（渲染端 clamp 与缺省值一致）。
+      // Server-side pagination (D3): when enabled the published table fetches page by page via page/pageSize/offset,
+      // the same contract as the resource page's listView.pagination (the renderer's clamp and defaults match).
       pagination: {
         type: 'object',
         title: intl.formatMessage({
@@ -99,10 +99,10 @@ export const fnTable: ComponentDef = {
         }),
         format: 'rowActions',
       },
-      // 行选择（D2 批量目标核对）：multiple=true 时发布态表格启用 checkbox
-      // 多选 + 选择栏（跨页保留/计数/目标清单/清空/筛选变更核对）。行身份
-      // 列须是输出 schema 的稳定唯一字段——多选下跨页保留选择需要稳定键
-      // （缺省时渲染端按表格身份列 → 行下标兜底，跨页按键可能错位）。
+      // Row selection (the D2 batch-target check): with multiple=true the published table enables checkbox
+      // multi-select + a selection bar (cross-page retention / counts / target list / clear / filter-change check). The row identity
+      // column must be a stable unique field of the output schema -- cross-page selection retention in multi-select needs stable keys
+      // (when absent the renderer falls back from the table's identity column to the row index; keys can misalign across pages).
       selection: {
         type: 'object',
         title: intl.formatMessage({

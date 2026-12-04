@@ -8,22 +8,22 @@ const { Text } = Typography;
 const { TextArea } = Input;
 
 /**
- * 常量字段编辑器（实例属性面板用）：显示名/变量名/选项编辑。
- * 导入入口在组件库（ConstantImportModal）——实例不重复导入。
+ * The constant-fields editor (used by the instance property panel): display name / variable name / options editing.
+ * The import entry lives in the component library (ConstantImportModal) -- instances do not re-import.
  */
 export default function ConstantFieldsEditor({
   value,
   onChange,
 }: {
-  /** JSON Schema 字符串（staticSchema）。 */
+  /** The JSON Schema string (staticSchema). */
   value?: string;
   onChange: (v: string) => void;
 }) {
   const fields: ConstantField[] = useMemo(() => schemaToFields(value), [value]);
   const intl = useIntl();
   const [advanced, setAdvanced] = useState(false);
-  // 变量名编辑草稿（按已提交 key 键控）：输入不逐键提交，失焦时校验（非空/查重）
-  // 后提交——逐键 trim+提交会让重复/空 key 在 schema 往返中塌缩成回跳。
+  // Variable-name edit drafts (keyed by the committed key): input does not commit per keystroke; on blur it validates (non-empty/dedup)
+  // then commits -- per-keystroke trim + commit would collapse duplicate/empty keys into rebounding during schema round-trips.
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
 
   const commit = (next: ConstantField[]) => onChange(fieldsToSchemaJson(next));
@@ -45,7 +45,7 @@ export default function ConstantFieldsEditor({
     commit([...fields, { key, title: key, options: [{ value: '选项1' }] }]);
   };
 
-  /** 变量名失焦提交：trim 后非空且不与其他行重复才落 schema，否则回退。 */
+  /** Variable-name blur commit: lands in the schema only if trim leaves it non-empty and unique across rows; otherwise it reverts. */
   const commitRename = (index: number) => {
     const f = fields[index];
     const draft = keyDrafts[f.key];
@@ -95,11 +95,11 @@ export default function ConstantFieldsEditor({
 
       {fields.map((f, i) => {
         const draft = keyDrafts[f.key];
-        // 草稿即时校验（提示不阻断输入；失焦提交时拒绝非法值）
+        // Draft live validation (the hint does not block typing; illegal values are rejected at blur commit)
         const draftInvalid =
           draft !== undefined &&
           (draft.trim() === '' || fields.some((o, oi) => oi !== i && o.key === draft.trim()));
-        // f.key 为已提交变量名（数据）；未提交时的「（未设置）」是 UI 兜底文案
+        // f.key is the committed variable name (data); the "(not set)" shown before committing is UI fallback copy
         const refName =
           f.key ||
           intl.formatMessage({
@@ -113,11 +113,11 @@ export default function ConstantFieldsEditor({
           >
             <Space size={6} style={{ width: '100%' }} wrap>
               {/*
-               * antd 6 废弃 Input.addonBefore（运行时 console 刷 deprecated），
-               * 改用未被废弃的 Input.prefix 承载字段标签。选择 prefix 而非官方
-               * 推荐的 Space.Compact，原因同 ActionEditor：Compact 每次渲染都
-               * 为子项重建上下文对象，编辑器批量渲染时会把下游 Input 全部拖进
-               * 重渲染（docs/BUGS.md BUG-009）。
+               * antd 6 deprecates Input.addonBefore (the runtime console spams deprecated),
+               * so the field label moves to the non-deprecated Input.prefix. prefix over the official
+               * recommendation Space.Compact, same reason as ActionEditor: Compact rebuilds a context object
+               * for the children on every render, which in the editor's batch rendering drags every downstream Input
+               * into re-rendering (docs/BUGS.md BUG-009).
                */}
               <Input
                 size="small"
