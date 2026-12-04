@@ -26,7 +26,7 @@ import {
 import { listOpsAgentsByType } from '@/services/api/ops';
 import DevopsTerminal, { type DevopsTerminalStatus } from './DevopsTerminal';
 
-/** 开会话表单：protocol 本批只交付 ssh，RDP/VNC 明确未交付（不放假选项）。 */
+/** New-session form: this batch ships only the ssh protocol; RDP/VNC are explicitly not delivered (no fake options). */
 type OpenFormValues = {
   agentId: string;
   host: string;
@@ -35,7 +35,7 @@ type OpenFormValues = {
   rows: number;
 };
 
-/** 状态配置：配色静态，文案走 i18n（AUD-034）。 */
+/** Status config: colors are static, copy goes through i18n (AUD-034). */
 const STATUS_CONFIG: Record<
   DevopsTerminalStatus,
   { id: string; defaultMessage: string; color: string }
@@ -69,10 +69,11 @@ const STATUS_CONFIG: Record<
 
 type AgentOption = { label: string; value: string; disabled: boolean };
 
-/** devops 会话面板（AGENT-003）：真会话列表 + SSH 终端。
- * 断开抽屉只 detach 本地视图；关闭会话是显式动作，服务端留痕
- * devops.session_close。历史 asciicast 存档在 agent 侧，服务端暂无取回面
- * （接入时会补最近一屏回放环）。 */
+/** The devops sessions panel (AGENT-003): a real-session list + an SSH terminal.
+ * The disconnect drawer only detaches the local view; closing a session is an explicit
+ * action recorded server-side as devops.session_close. Historical asciicast archives live
+ * on the agent side; the server has no retrieval surface yet (a last-screen replay ring
+ * will be added when that lands). */
 export default function DevopsSessionsPanel() {
   const { modal, message } = App.useApp();
   const intl = useIntl();
@@ -84,13 +85,13 @@ export default function DevopsSessionsPanel() {
   const [active, setActive] = useState<DevopsSessionActive | null>(null);
   const [status, setStatus] = useState<DevopsTerminalStatus>('connecting');
   const [terminalOutcome, setTerminalOutcome] = useState<string | undefined>(undefined);
-  // AUD-035：关闭请求按会话 ID 粒度防抖——closingId 非空表示该会话的关闭
-  // 请求在途（模态确认 onOk 置位，finally 清空），其行内/抽屉关闭按钮呈 loading，
-  // 其余关闭入口禁用（确认框为模态，同一时刻至多一个关闭在途）。
+  // AUD-035: close requests debounce at session-ID granularity -- a non-empty closingId means that session's close
+  // request is in flight (set by the modal confirm onOk, cleared in finally); its inline/drawer close buttons show loading,
+  // and the other close entries are disabled (the confirm is modal, so at most one close is in flight at a time).
   const [closingId, setClosingId] = useState<string | null>(null);
   const [form] = Form.useForm<OpenFormValues>();
   const [agentOptions, setAgentOptions] = useState<AgentOption[]>([]);
-  // 作用域切换时旧请求可能晚于新请求返回：只允许最新一次结果落状态。
+  // when the scope switches, an older request may return after the newer one: only the latest result may land in state.
   const sessionsRequestId = useRef(0);
   const agentRequestId = useRef(0);
 
@@ -102,7 +103,7 @@ export default function DevopsSessionsPanel() {
       if (currentRequestId !== sessionsRequestId.current) return;
       setSessions(sessions);
     } catch {
-      /* 全局请求错误配置已呈现 */
+      /* global request error config has already surfaced this */
     } finally {
       if (currentRequestId === sessionsRequestId.current) setLoading(false);
     }
@@ -115,8 +116,8 @@ export default function DevopsSessionsPanel() {
       if (currentRequestId !== agentRequestId.current) return;
       setAgentOptions(
         nodes.map((node) => {
-          // OpsNode 无 healthy 字段：以 status 判在线（active/online 同口径，
-          // 见本页实例列表「在线」汇总）。
+          // OpsNode has no healthy field: online is judged from status (active/online share one standard,
+          // see this page's instance list "online" summary).
           const online = node.status === 'active' || node.status === 'online';
           return {
             label: online
@@ -134,7 +135,7 @@ export default function DevopsSessionsPanel() {
         }),
       );
     } catch {
-      /* 列表拉取失败时保留空选项，打开表单仍可手填 agentId */
+      /* keep an empty option when the list fetch fails, so the opened form still allows a manual agentId */
     }
   }, [intl]);
 
@@ -153,7 +154,7 @@ export default function DevopsSessionsPanel() {
     try {
       values = await form.validateFields();
     } catch {
-      return; // 校验失败：antd 已在表单项下标注，不再走请求
+      return; // validation failed: antd already annotated the form items, so skip the request
     }
     setSubmitting(true);
     try {
@@ -178,7 +179,7 @@ export default function DevopsSessionsPanel() {
       setTerminalOutcome(undefined);
       void load();
     } catch (err) {
-      // AUD-030 残留：不直出原始异常消息，优先取后端统一错误体 message。
+      // AUD-030 leftover: do not surface the raw exception message; prefer the backend's unified error-body message.
       message.error(
         extractErrorMessage(err, fmt('pages.opsAgents.sessions.openFailed', '会话打开失败')),
       );
@@ -207,7 +208,7 @@ export default function DevopsSessionsPanel() {
           if (active?.sessionId === sessionId) setActive(null);
           await load();
         } catch {
-          /* 全局请求错误配置已呈现 */
+          /* global request error config has already surfaced this */
         } finally {
           setClosingId(null);
         }
