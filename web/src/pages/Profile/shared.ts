@@ -1,15 +1,15 @@
 import type { JSONValue } from '@/types/dashboard';
 
-/** Profile 页共享常量与纯工具（Tab 键、审计元数据提取、申请模板类型）。 */
+/** Profile-page shared constants and pure utilities (tab keys, audit metadata extraction, request-template types). */
 
 /**
- * 归一头像 URL：空串 / 空白串 → undefined。
+ * Normalizes an avatar URL: empty string / whitespace-only -> undefined.
  *
- * 后端在未设置头像时返回 `avatar: ""`。React 会把它原样渲染成 `<img src="">`，
- * 而浏览器把空 src 解释为「重新请求当前页面的 URL」——既是一次无意义的请求，
- * 也会触发 React 告警。归一为 undefined 后由 `<Avatar icon={...}>` 占位。
+ * When no avatar is set the backend returns `avatar: ""`. React renders it verbatim as `<img src="">`, and the
+ * browser interprets an empty src as "re-request the current page's URL" -- both a pointless request and a React
+ * warning trigger. After normalizing to undefined, `<Avatar icon={...}>` takes the placeholder.
  *
- * 个人中心 hero 与头像弹窗共用此函数（docs/BUGS.md BUG-007）。
+ * The profile hero and the avatar modal share this function (docs/BUGS.md BUG-007).
  */
 export function normalizeAvatarSrc(value: string | null | undefined): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -18,12 +18,12 @@ export function normalizeAvatarSrc(value: string | null | undefined): string | u
 }
 
 /**
- * 把 ProfileData 的松散字段收敛成字符串。
+ * Converges ProfileData's loose fields into a string.
  *
- * ProfileData 带开放索引签名（后端可能新增字段），字段类型是
- * `string | number | boolean | string[] | undefined`。头像占位、展示名等只需要
- * 文本，直接传给 string 入参会触发类型错误；这里统一做一次窄化，非字符串一律
- * 视为「未设置」——避免把 `false` 变成字符串 "false" 之类的假值显示。
+ * ProfileData carries an open index signature (the backend may add fields), and field types are
+ * `string | number | boolean | string[] | undefined`. The avatar placeholder, display name, etc. need text only;
+ * passing values straight into a string argument triggers a type error. A single narrowing happens here: a
+ * non-string is always treated as "unset" -- avoiding fake displays like turning `false` into the string "false".
  */
 export function profileText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
@@ -137,25 +137,25 @@ export interface PasswordValues {
 }
 
 /**
- * 通知通道的真实状态（后端 GET /api/v1/profile/notification-channels）。
+ * The real status of notification channels (backend GET /api/v1/profile/notification-channels).
  *
- * 存在意义是消灭假状态：`available` 只能来自后端对「是否真的接入了可发送的
- * 服务商」的判断，前端不得用「用户填了手机号」这类无关信号推断
- * （docs/BUGS.md BUG-016）。
+ * Its reason to exist is killing fake states: `available` can come only from the backend's judgment on "whether a
+ * send-capable provider is really wired up"; the frontend must not infer it from unrelated signals like "the user
+ * filled in a phone number" (docs/BUGS.md BUG-016).
  */
 export type NotificationChannelState = {
   /** in_app / email / sms */
   key: string;
-  /** 该通道是否已接入可发送的实现且配置齐备 */
+  /** Whether the channel is wired to a send-capable implementation with configuration complete */
   available: boolean;
-  /** 用户是否希望接收该通道通知（与 available 相互独立） */
+  /** Whether the user wants notifications on this channel (independent of available) */
   userEnabled: boolean;
-  /** !available 时的原因标识（稳定短语） */
+  /** The reason identifier when !available (a stable phrase) */
   reason?: string;
-  /** 该通道是否需要用户填手机号/邮箱 */
+  /** Whether the channel needs the user to fill a phone number/email */
   requiresTarget?: boolean;
-  /** 用户是否已填写 */
+  /** Whether the user has filled it in */
   hasTarget?: boolean;
-  /** 已接入时的服务商信息（仅 sms） */
+  /** Provider info when wired up (sms only) */
   info?: { provider?: string; signature?: string; template?: string };
 };

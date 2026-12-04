@@ -20,7 +20,7 @@ export interface Ticket {
   priority?: string;
   assignee?: string;
   tags: string[];
-  // CSAT 满意度（1-5，0=未评；仅 resolved/closed 后可提交，重开清零）
+  // CSAT satisfaction (1-5, 0 = unrated; submittable only after resolved/closed, reset to zero on reopen)
   rating?: number;
   ratedBy?: string;
   createdAt: string;
@@ -296,8 +296,8 @@ export interface TicketFilterOptions {
   assignees: TicketFilterOption[];
 }
 
-// #21：分类/处理人过滤选项由服务端聚合提供（distinct 全集 + 计数），
-// 页面禁止从当前（已过滤）列表客户端推导——选一项后选项会塌缩。
+// #21: category/assignee filter options come from server-side aggregation (the full distinct set + counts);
+// the page must not derive them client-side from the current (already-filtered) list -- the options collapse after picking one.
 export async function listTicketFilterOptions(): Promise<TicketFilterOptions> {
   const resp = await request<Record<string, JSONValue>>(`${TICKETS_BASE}/filter-options`);
   const toOptions = (value: JSONValue | undefined): TicketFilterOption[] => {
@@ -330,10 +330,10 @@ export async function updateTicket(id: number, data: TicketPayload) {
 }
 
 // ---------------------------------------------------------------------------
-// Tickets ↔ Bugs 关联（#25 多对多）
+// Tickets <-> Bugs links (#25 many-to-many)
 // ---------------------------------------------------------------------------
 
-/** 工单侧展示的关联 bug 摘要（来源：internal/model/bug.go BugBrief）。 */
+/** The linked-bug summary shown on the ticket side (source: internal/model/bug.go BugBrief). */
 export interface TicketLinkedBug {
   id: number;
   title: string;
@@ -459,8 +459,8 @@ export interface FAQCategoryOption {
   count: number;
 }
 
-// #22：分类过滤选项由服务端聚合接口提供（GET /api/v1/faqs/categories，
-// distinct + count），页面禁止从当前（已过滤）列表客户端推导。
+// #22: category filter options come from the server-side aggregate endpoint (GET /api/v1/faqs/categories,
+// distinct + count); the page must not derive them client-side from the current (already-filtered) list.
 export async function listFAQCategories(): Promise<FAQCategoryOption[]> {
   const resp = await request<Record<string, JSONValue>>(`${FAQ_BASE}/categories`);
   const items = Array.isArray(resp?.items) ? resp.items : [];
@@ -510,7 +510,7 @@ export async function createFeedback(data: FeedbackPayload) {
   return normalizeFeedback(resp);
 }
 
-// 反馈一键转化工单（服务端携带玩家上下文；幂等：重复调用返回原工单）
+// One-click feedback-to-ticket conversion (the server carries player context; idempotent: repeat calls return the original ticket)
 export async function convertFeedbackToTicket(
   id: number,
   payload?: { title?: string; category?: string; priority?: string; note?: string },
@@ -521,7 +521,7 @@ export async function convertFeedbackToTicket(
   });
 }
 
-// 工单升级为缺陷（bug-tracking P2：携带玩家上下文，source=ticket）
+// Ticket escalated to bug (bug-tracking P2: carries player context, source=ticket)
 export async function convertTicketToBug(
   id: number,
   payload?: { severity?: string; platform?: string; steps?: string; fixVersion?: string },
@@ -532,7 +532,7 @@ export async function convertTicketToBug(
   });
 }
 
-// 工单满意度评价（CSAT；服务端仅接受已解决/已关闭工单）
+// Ticket satisfaction rating (CSAT; the server accepts only resolved/closed tickets)
 export async function rateTicket(id: number, rating: number): Promise<void> {
   await request(`/api/v1/tickets/${encodeURIComponent(id)}/rate`, {
     method: 'POST',
