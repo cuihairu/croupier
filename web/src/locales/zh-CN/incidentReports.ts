@@ -1,13 +1,13 @@
-// 事故报表三页（/ops/incidents、/ops/incident-reports、/ops/incident-categories）
-// 共用一个 i18n 模块：id 前缀按页面区分，聚合进 zh-CN.ts。
+// The three incident-report pages (/ops/incidents, /ops/incident-reports, /ops/incident-categories)
+// share one i18n module: id prefixes distinguish pages, aggregated into zh-CN.ts.
 const incidentReports = {
-  // 通用：三列对比语义（docs/design/incident-reports.md §5.4）
+  // Shared: the three-column comparison semantics (docs/design/incident-reports.md §5.4)
   'pages.incidentReports.compare.prev': '环比',
   'pages.incidentReports.compare.yoy': '同比',
   'pages.incidentReports.compare.noData': '无数据',
   'pages.incidentReports.compare.missing': '对照期无数据（不与 0 比较）',
 
-  // 报表页
+  // The report page
   'pages.incidentReports.period.week': '周',
   'pages.incidentReports.period.month': '月',
   'pages.incidentReports.period.quarter': '季',
@@ -48,7 +48,7 @@ const incidentReports = {
   'pages.incidentReports.resp.byCategory': '按类别',
   'pages.incidentReports.resp.recurrences': '复发',
 
-  // 存量报表（调度生成 + 重推，§6 分发链）
+  // Legacy reports (schedule-generated + re-pushed, the §6 distribution chain)
   'pages.incidentReports.history.title': '存量报表',
   'pages.incidentReports.history.all': '全部档位',
   'pages.incidentReports.history.period': '期',
@@ -63,7 +63,7 @@ const incidentReports = {
   'pages.incidentReports.history.repushFailed': '重推失败',
   'pages.incidentReports.history.empty': '暂无生成记录',
 
-  // 事故登记页
+  // The incident registration page
   'pages.incidents.col.title': '标题',
   'pages.incidents.col.category': '类别',
   'pages.incidents.col.severity': '严重度',
@@ -113,7 +113,7 @@ const incidentReports = {
   'pages.incidents.form.incidentKey': '幂等键',
   'pages.incidents.form.incidentKeyExtra': '同键重复提交返回首建结果',
 
-  // 类别设置页
+  // The category settings page
   'pages.incidentCategories.col.id': 'ID',
   'pages.incidentCategories.col.name': '名称',
   'pages.incidentCategories.col.sort': '排序',

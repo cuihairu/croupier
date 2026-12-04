@@ -377,7 +377,7 @@ export default {
   'pages.account.messages.mark.all.read': '全部标记已读',
   'pages.account.messages.marked.read': '已标记为已读',
 
-  // Login page（i18n 迁移追加：SSO/LDAP/忘记密码弹窗文案；原键一律不动）
+  // Login page (appended during the i18n migration: SSO/LDAP/forgot-password dialog copy; original keys never move)
   'pages.login.forgotPassword.adminHint':
     '如果你是管理员：在「权限 → 用户」中选择用户，点击「设置密码」即可重置。',
   'pages.login.forgotPassword.contactAdmin': '请联系管理员为你的账号重置密码。',
@@ -388,7 +388,7 @@ export default {
 
   // Placeholder page
   'pages.placeholder.description': '功能开发中，敬请期待。',
-  // 通知通道真实状态（后端判定「是否真的接入」，不再由「填了手机号」推断）
+  // The notification channel's real status (the backend decides "whether it is actually connected", no longer inferred from "a phone number was filled in")
   'profile.channel.email': '邮件通知',
   'profile.channel.inApp': '站内消息',
   'profile.channel.section': '通知通道',
@@ -404,7 +404,7 @@ export default {
   'profile.channel.reason.smtpMissing': '未配置 SMTP 服务器',
   'profile.channel.sms': '短信通知',
   'profile.channel.reason.notConnected': '未接入该通知通道',
-  // 权限树（角色 → 资源 → 操作）：绿=已授权、灰=未授权
+  // The permission tree (role -> resource -> action): green = granted, gray = not granted
   'profile.permissions.tree.denied': '未授权',
   'profile.permissions.tree.fullAccess': '持有全部权限',
   'profile.permissions.tree.fullAccess.hint':
@@ -415,7 +415,7 @@ export default {
   'profile.permissions.tree.summary': '已授权 {granted}/{total} 项操作',
   'profile.permissions.tree.title': '权限树（角色 → 资源 → 操作）',
   'profile.permissions.tree.toggleAll': '展开/收起全部',
-  // 游戏卡片上的权限区：空列表必须给解释，不得留白（BUG-018）
+  // The permission area on game cards: an empty list must show an explanation, never blank (BUG-018)
   'profile.games.permissions.full': '全部权限',
   'profile.games.permissions.none': '无显式权限',
   'profile.games.permissions.none.hint':
@@ -423,7 +423,7 @@ export default {
   'profile.games.permissions.scope.hint':
     '权限按角色授予，不按游戏单独切分；此处显示的是该账号在所有游戏上的通用权限。',
   'profile.games.permissions.wildcard': '全部',
-  // 系统公告 / 广播（管理后台，admin-only）
+  // System announcements / broadcasts (admin console, admin-only)
   'pages.announcements.action.delete': '删除',
   'pages.announcements.action.edit': '编辑',
   'pages.announcements.audience.all': '全体用户',
@@ -471,13 +471,13 @@ export default {
     '面向全体用户或指定角色的公告。公告通过用户侧 /announcements/active 下发，弹窗型公告在用户登录后提示确认。',
   'pages.announcements.title': '系统公告 / 广播',
   'pages.announcements.update.success': '公告已更新',
-  // 消息通知 Tab ②：通知渠道偏好
+  // Messages tab 2: notification channel preferences
   'profile.channel.cardTitle': '通知渠道偏好',
   'profile.channel.readonly.hint': '当前为平台级设置，暂不支持按个人修改',
   'pages.profile.notifications.action.markRead': '标为已读',
   'pages.announcements.delete.cancel': '取消',
   'pages.announcements.delete.ok': '确认',
-  // OPEN-ISSUES #51b：自助注册（默认关闭；登录页入口 + 弹窗表单）
+  // OPEN-ISSUES #51b: self-registration (off by default; login-page entry + dialog form)
   'pages.login.register.entry': '注册账号',
   'pages.login.register.title': '注册账号',
   'pages.login.register.submit': '注册',
