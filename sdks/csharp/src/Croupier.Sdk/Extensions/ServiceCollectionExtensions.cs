@@ -21,16 +21,16 @@ using Microsoft.Extensions.Options;
 namespace Croupier.Sdk.Extensions;
 
 /// <summary>
-/// 服务集合扩展
+/// Service-collection extensions
 /// </summary>
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// 添加 Croupier SDK 到服务集合
+    /// Adds the Croupier SDK to the service collection
     /// </summary>
-    /// <param name="services">服务集合</param>
-    /// <param name="configAction">配置操作</param>
-    /// <returns>服务集合（链式调用）</returns>
+    /// <param name="services">The service collection</param>
+    /// <param name="configAction">The configuration action</param>
+    /// <returns>The service collection (for chaining)</returns>
     /// <exception cref="ArgumentNullException">Thrown when services is null</exception>
     public static IServiceCollection AddCroupier(
         this IServiceCollection services,
@@ -47,18 +47,18 @@ public static class ServiceCollectionExtensions
             configAction?.Invoke(options);
         });
 
-        // 注册核心服务
+        // register the core services
         services.AddSingleton<CroupierClient>();
 
         return services;
     }
 
     /// <summary>
-    /// 添加 Croupier SDK 到服务集合（使用配置节）
+    /// Adds the Croupier SDK to the service collection (from a configuration section)
     /// </summary>
-    /// <param name="services">服务集合</param>
-    /// <param name="section">配置节</param>
-    /// <returns>服务集合（链式调用）</returns>
+    /// <param name="services">The service collection</param>
+    /// <param name="section">The configuration section</param>
+    /// <returns>The service collection (for chaining)</returns>
     public static IServiceCollection AddCroupier(
         this IServiceCollection services,
         IConfigurationSection section)
@@ -70,11 +70,11 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// 添加带配置提供者的 Croupier SDK
+    /// Adds the Croupier SDK with a configuration provider
     /// </summary>
-    /// <param name="services">服务集合</param>
-    /// <param name="configProvider">配置提供者</param>
-    /// <returns>服务集合（链式调用）</returns>
+    /// <param name="services">The service collection</param>
+    /// <param name="configProvider">The configuration provider</param>
+    /// <returns>The service collection (for chaining)</returns>
     /// <exception cref="ArgumentNullException">Thrown when services or configProvider is null</exception>
     public static IServiceCollection AddCroupier(
         this IServiceCollection services,
@@ -97,12 +97,12 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// 注册 L3 调用方。调用方使用独立的 <see cref="InvokerConfig"/> 连接 Server HTTP API，
-    /// 不复用 Provider 的 <see cref="ClientConfig"/> 或 Agent gateway。
+    /// Registers an L3 invoker. Invokers use a separate <see cref="InvokerConfig"/> to reach the Server HTTP API,
+    /// and do not reuse the Provider's <see cref="ClientConfig"/> or the Agent gateway.
     /// </summary>
-    /// <param name="services">服务集合。</param>
-    /// <param name="configAction">调用方配置操作。</param>
-    /// <returns>服务集合（链式调用）。</returns>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configAction">The invoker configuration action.</param>
+    /// <returns>The service collection (for chaining).</returns>
     /// <exception cref="ArgumentNullException">Thrown when services is null.</exception>
     public static IServiceCollection AddCroupierInvoker(
         this IServiceCollection services,

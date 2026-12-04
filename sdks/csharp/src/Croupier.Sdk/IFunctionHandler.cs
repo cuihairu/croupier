@@ -17,61 +17,61 @@ using Croupier.Sdk.Models;
 namespace Croupier.Sdk;
 
 /// <summary>
-/// 函数处理器委托
+/// The function-handler delegate
 /// </summary>
-/// <param name="context">函数调用上下文</param>
-/// <param name="payload">请求负载（JSON 字符串）</param>
-/// <returns>响应负载（JSON 字符串）</returns>
+/// <param name="context">The function-invocation context</param>
+/// <param name="payload">The request payload (a JSON string)</param>
+/// <returns>The response payload (a JSON string)</returns>
 public delegate Task<string> FunctionHandlerDelegate(
     FunctionContext context,
     string payload);
 
 /// <summary>
-/// 同步函数处理器委托
+/// The synchronous function-handler delegate
 /// </summary>
-/// <param name="context">函数调用上下文</param>
-/// <param name="payload">请求负载（JSON 字符串）</param>
-/// <returns>响应负载（JSON 字符串）</returns>
+/// <param name="context">The function-invocation context</param>
+/// <param name="payload">The request payload (a JSON string)</param>
+/// <returns>The response payload (a JSON string)</returns>
 public delegate string SyncFunctionHandlerDelegate(
     FunctionContext context,
     string payload);
 
 /// <summary>
-/// 函数处理器接口
+/// The function-handler interface
 /// </summary>
 public interface IFunctionHandler
 {
     /// <summary>
-    /// 处理函数调用
+    /// Handles a function invocation
     /// </summary>
-    /// <param name="context">函数调用上下文</param>
-    /// <param name="payload">请求负载（JSON 字符串）</param>
-    /// <returns>响应负载（JSON 字符串）</returns>
+    /// <param name="context">The function-invocation context</param>
+    /// <param name="payload">The request payload (a JSON string)</param>
+    /// <returns>The response payload (a JSON string)</returns>
     Task<string> HandleAsync(FunctionContext context, string payload);
 }
 
 /// <summary>
-/// 函数处理器基类
+/// The function-handler base class
 /// </summary>
 public abstract class FunctionHandlerBase : IFunctionHandler
 {
     /// <summary>
-    /// 异步处理函数调用
+    /// Handles a function invocation asynchronously
     /// </summary>
     public abstract Task<string> HandleAsync(FunctionContext context, string payload);
 
     /// <summary>
-    /// 同步处理函数调用（默认实现）
+    /// Handles a function invocation synchronously (the default implementation)
     /// </summary>
     public virtual string Handle(FunctionContext context, string payload)
     {
-        // 默认同步调用异步方法并等待
+        // call the async method synchronously and await it by default
         return HandleAsync(context, payload).GetAwaiter().GetResult();
     }
 }
 
 /// <summary>
-/// 委托函数处理器适配器
+/// The delegate function-handler adapter
 /// </summary>
 public class DelegateFunctionHandler : IFunctionHandler
 {
@@ -89,7 +89,7 @@ public class DelegateFunctionHandler : IFunctionHandler
 }
 
 /// <summary>
-/// 同步委托函数处理器适配器
+/// The synchronous delegate function-handler adapter
 /// </summary>
 public class SyncDelegateFunctionHandler : IFunctionHandler
 {
