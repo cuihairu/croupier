@@ -1,17 +1,9 @@
-/**
- * T-M9 菜单系统端到端验证（real-dashboard）
- *
- * 验收路径（todo.md T-M9）：
- * - 菜单 CRUD 完整流程（管理页 UI：新建 / 加子菜单 / 编辑 / 删除）
- * - 页面挂载菜单：已发布页显式挂到菜单（PUT /pages/:pageKey/menu）后
- *   控制台导航与登录侧边栏可见（menu_items 驱动，发布不自动进菜单）
- * - 权限过滤与继承：带 permission 的菜单对无权限用户隐藏，限制沿子树级联
- *
- * 前置（beforeAll，API）：低权限角色/用户（仅 console:read——保住 /console 侧边栏
- * 可见性，但不含机密菜单的自定义 permission）+ game 授权、
- * operation:mail.send 幂等发布、mail 菜单 + 页面挂载、
- * 机密父子菜单（父带自定义 permission，子无 permission——验证级联继承）。
- */
+/** T-M9 end-to-end verification of the menu system (real-dashboard)
+ * Acceptance path (todo.md T-M9):
+ * - the full menu CRUD flow (management-page UI: create / add a child menu / edit / delete)
+ * - mounting a page onto a menu: a published page is explicitly attached to a menu (PUT /pages/:pageKey/menu), after which it is visible in the console navigation and the login sidebar (menu_items driven; publishing does not automatically enter the menu)
+ * - permission filtering and inheritance: a menu carrying a permission is hidden from a user lacking it, and the restriction cascades down the subtree
+ * Prerequisites (beforeAll, API): a low-privilege role/user (console:read only - keeps the /console sidebar visible, but without the secret menu's custom permission) + the game authorization, the idempotent publication of operation:mail.send, the mail menu + page attachment, and the secret parent/child menus (the parent carries a custom permission, the child carries none - verifying cascading inheritance). */
 
 import { test, expect } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
@@ -34,8 +26,8 @@ const VIEWER_USERNAME = 'e2e_menu_viewer';
 const VIEWER_PASSWORD = 'Croupier#E2E1';
 const VIEWER_ROLE = 'e2e-menu-viewer';
 const SECRET_PERMISSION = 'e2e:menu:secret';
-// 挂载验证用 mail.send（fixture 默认 SDK 函数集自带，提案必然存在；
-// operation.spec 的 @sdk-operation-menu 已验证其分类 key=mail）
+// The attachment verification uses mail.send (shipped with the fixture's default SDK function set, so the proposal must already exist;
+// operation.spec's @sdk-operation-menu has verified its category key=mail)
 const MOUNT_MENU_KEY = 'mail';
 const MOUNT_MENU_TITLE = 'E2E邮件管理';
 const SECRET_MENU_KEY = 'e2e-menu-secret';
@@ -105,7 +97,7 @@ async function createMenu(
       isVisible: true,
     },
   });
-  // 已存在（上次中断残留）时复用：beforeAll 的清理通常已删，这里防御
+  // Reuse one when it already exists (a leftover from an interrupted run): beforeAll's cleanup usually deletes it, so this is defensive
   expect([200, 201, 409]).toContain(response.status());
   if (response.status() !== 409) {
     return (await response.json()) as MenuItemDTO;
@@ -117,7 +109,7 @@ async function createMenu(
   return found as MenuItemDTO;
 }
 
-/** 删除本 spec 创建的全部菜单（顶级删除级联子树）。 */
+/** Delete every menu this spec created (a top-level delete cascades the subtree). */
 async function cleanupMenus(request: APIRequestContext, api: ApiContext): Promise<void> {
   for (const top of await listMenus(request, api)) {
     if (top.menuKey.startsWith('e2e-menu-') || top.menuKey === MOUNT_MENU_KEY) {
@@ -127,7 +119,7 @@ async function cleanupMenus(request: APIRequestContext, api: ApiContext): Promis
 }
 
 async function cleanupViewer(request: APIRequestContext, api: ApiContext): Promise<void> {
-  // 先删用户再删角色：角色仍被用户引用时删除会被拒
+  // Delete the user before the role: deleting a role still referenced by a user is refused
   const adminsResponse = await request.get(`${api.baseURL}/api/v1/admin`, { headers: api.headers });
   if (adminsResponse.status() === 200) {
     const admins = (await adminsResponse.json()) as AdminsResponse;
@@ -148,7 +140,7 @@ async function cleanupViewer(request: APIRequestContext, api: ApiContext): Promi
   }
 }
 
-/** 幂等发布 mail.send 操作页（operation.spec 同款模式）。 */
+/** Idempotently publish the mail.send operation page (the same pattern as operation.spec). */
 async function ensureMailPagePublished(request: APIRequestContext, api: ApiContext): Promise<void> {
   const pageURL = `${api.baseURL}/api/v1/console/pages/${MAIL_PAGE_KEY}`;
   const current = await request.get(pageURL, { headers: api.headers });
@@ -165,15 +157,15 @@ async function ensureMailPagePublished(request: APIRequestContext, api: ApiConte
   expect(published.status()).toBe(200);
 }
 
-/** 展开侧边栏「运行控制台」子树并确认挂载菜单可见。 */
+/** Expand the sidebar "operations console" subtree and confirm the attached menu is visible. */
 async function expandConsoleSubtree(page: Page): Promise<void> {
-  // 两个坑：
-  // 1. 路由命中 /console/* 时 antd 默认展开「运行控制台」，无条件点击会把它
-  //    收起（inline 菜单收起动画后子树 display:none）——按 aria-expanded
-  //    守卫仅在收起时点击；
-  // 2. ProLayout 的 submenu-title 内层（.ant-pro-base-menu-inline-item-title）
-  //    会拦截外层 div 的 pointer events，直接点 title div 常报 intercepts——
-  //    统一点文字本体。
+  // Two pitfalls:
+  // 1. When the route matches /console/*, antd expands "operations console" by default, so an unconditional click would
+  // collapse it (after the inline-menu collapse animation the subtree is display:none) - guard with aria-expanded and click
+  // only when it is collapsed;
+  // 2. The inner element of a ProLayout submenu title (.ant-pro-base-menu-inline-item-title)
+  // intercepts the outer div's pointer events, so clicking the title div directly often reports "intercepts" -
+  // click the text body instead, consistently.
   const consoleTitle = page.locator('.ant-menu-submenu-title', { hasText: '运行控制台' }).first();
   if ((await consoleTitle.getAttribute('aria-expanded')) !== 'true') {
     await consoleTitle.getByText('运行控制台').click();
@@ -189,13 +181,13 @@ test.describe('菜单系统端到端', () => {
   test.beforeAll(async ({ request }) => {
     api = await adminAuth(request);
 
-    // 幂等清理上次残留（中断跑 / 重跑），再重建全部前置数据
+    // Idempotently clean up a leftover run (an interrupted run / a rerun), then rebuild all the prerequisite data
     await cleanupMenus(request, api);
     await cleanupViewer(request, api);
 
-    // 低权限角色 + 用户 + fixture scope 的 game 授权。
-    // console:read 让 /console 侧边栏对该用户可见（access.canConsoleRead），
-    // 但不含 SECRET_PERMISSION，机密菜单的过滤语义不受影响。
+    // The low-privilege role + user + the game authorization of the fixture scope.
+    // console:read makes the /console sidebar visible to that user (access.canConsoleRead),
+    // but does not include SECRET_PERMISSION, so the secret menu's filtering semantics are unaffected.
     const roleResponse = await request.post(`${api.baseURL}/api/v1/roles`, {
       headers: api.headers,
       data: {
@@ -229,7 +221,7 @@ test.describe('菜单系统端到端', () => {
     });
     expect(gamesResponse.status()).toBe(200);
 
-    // 发布页 + mail 菜单 + 显式挂载（menu_items 驱动导航）
+    // Publish the page + the mail menu + the explicit attachment (menu_items drives navigation)
     await ensureMailPagePublished(request, api);
     await createMenu(request, api, {
       menuKey: MOUNT_MENU_KEY,
@@ -265,22 +257,22 @@ test.describe('菜单系统端到端', () => {
     await page.goto('/functions/menus');
     await waitForPageReady(page);
 
-    // 新建顶级菜单（menuKey 用字段 id 定位：placeholder「如 resource（…）」
-    // 与 permission 字段的「如 resource:read（…）」前缀相同，会撞 strict mode）
+    // Create a top-level menu (locate menuKey by the field id: its placeholder "e.g. resource (...)"
+    // shares its prefix with the permission field's "e.g. resource:read (...)", which would trip strict mode)
     await page.getByRole('button', { name: '新建菜单' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await dialog.locator('#menuKey').fill('e2e-menu-crud');
     await dialog.locator('input[placeholder="请输入菜单名称"]').fill('E2E菜单');
-    // ModalForm 默认提交按钮是「确 定」（单测 __tests__/index.test.tsx:126 同款定位）
+    // the ModalForm's default submit button is the space-padded CJK confirm label (same locator as the unit test __tests__/index.test.tsx:126)
     await dialog.getByRole('button', { name: /确\s*定/ }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('E2E菜单', { exact: true })).toBeVisible();
     await expect(page.getByText('e2e-menu-crud')).toBeVisible();
 
-    // 加子菜单（数据变化时受控全展开，子项直接可见）。
-    // 树节点按 menuKey Tag 精确匹配：'e2e-menu-crud' 是 'e2e-menu-crud-child'
-    // 的前缀，hasText 模糊匹配会命中两个节点触发 strict mode violation。
+    // Add a child menu (the tree is fully expanded in controlled mode, so the child is directly visible).
+    // Match a tree node exactly by its menuKey Tag: 'e2e-menu-crud' is a
+    // prefix of 'e2e-menu-crud-child', so a fuzzy hasText match would hit both nodes and trigger a strict-mode violation.
     const nodeByKey = (key: string) =>
       page
         .locator('.ant-tree-node-content-wrapper')
@@ -295,7 +287,7 @@ test.describe('菜单系统端到端', () => {
     await expect(page.getByText('E2E子菜单', { exact: true })).toBeVisible();
     await expect(page.getByText('e2e-menu-crud-child')).toBeVisible();
 
-    // 编辑改名
+    // Edit: rename it
     await nodeByKey('e2e-menu-crud-child')
       .getByRole('button', { name: /编\s*辑/ })
       .click();
@@ -306,15 +298,15 @@ test.describe('菜单系统端到端', () => {
     await expect(editDialog).toBeHidden();
     await expect(page.getByText('E2E子菜单改', { exact: true })).toBeVisible();
 
-    // 删除子菜单（Popconfirm 渲染在 ant-popover 容器，antd5 无 ant-popconfirm
-    // 类；限定其内避免误点页面上其他「确定」按钮）
+    // Delete the child menu (Popconfirm renders inside an ant-popover container; antd5 has no ant-popconfirm
+    // class; scope the query to it so it does not mis-click another "confirm" button on the page)
     await nodeByKey('e2e-menu-crud-child')
       .getByRole('button', { name: /删\s*除/ })
       .click();
     await page.locator('.ant-popover .ant-btn-primary').click();
     await expect(page.getByText('e2e-menu-crud-child')).toHaveCount(0);
 
-    // 删除顶级菜单
+    // Delete the top-level menu
     await nodeByKey('e2e-menu-crud')
       .getByRole('button', { name: /删\s*除/ })
       .click();
@@ -325,7 +317,7 @@ test.describe('菜单系统端到端', () => {
   test('@menu- 页面挂载菜单后控制台导航与侧边栏可见', async ({ page, request }) => {
     await login(page);
 
-    // API 预检：ConsoleMenuSpec 按菜单树 + 挂载页面组装（mail 菜单组）
+    // API pre-check: the ConsoleMenuSpec is assembled by the menu tree + the attached pages (the mail menu group)
     const menuResponse = await request.get('/api/v1/console/menu', { headers: api.headers });
     expect(menuResponse.status()).toBe(200);
     const consoleMenu = (await menuResponse.json()) as {
@@ -337,15 +329,15 @@ test.describe('菜单系统端到端', () => {
     expect(mailCategory).toBeDefined();
     expect((mailCategory?.children || []).some((item) => item.key === MAIL_PAGE_KEY)).toBe(true);
 
-    // UI：登录后侧边栏由 ConsoleMenuSpec（menu_items 驱动）渲染，mail 菜单可见
+    // UI: the post-login sidebar is rendered by the ConsoleMenuSpec (menu_items driven), with the mail menu visible
     await page.goto('/console/home');
     await waitForPageReady(page);
     await expandConsoleSubtree(page);
 
-    // 展开菜单：显式挂载的发布页（beforeAll PUT /pages/:pageKey/menu）为子项。
-    // 同 expandConsoleSubtree：点文字本体，避开 ProLayout 内层拦截。
-    // antd inline 菜单子项收起时 DOM 保留（hidden），若 submenu 原本已展开，
-    // 无条件点击会把它收起——按 aria-expanded 守卫仅在收起时点击。
+    // Expand the menu: the explicitly attached published page (the beforeAll PUT /pages/:pageKey/menu) is the child item.
+    // Same as expandConsoleSubtree: click the text body, avoiding the ProLayout inner interception.
+    // An antd inline menu keeps its children in the DOM (hidden) when collapsed, so if the submenu was already expanded,
+    // an unconditional click would collapse it - guard with aria-expanded and click only when collapsed.
     const mailTitle = page
       .locator('.ant-menu-submenu-title', { hasText: MOUNT_MENU_TITLE })
       .first();
@@ -357,8 +349,8 @@ test.describe('菜单系统端到端', () => {
 
   test('@menu- 页面工作台 UI 挂载菜单', async ({ page, request }) => {
     await login(page);
-    // 页面工作台：mail 页行内「挂载菜单」显式按钮（ApartmentOutlined）→
-    // TreeSelect 选 mail 菜单 → 确定。「高级页面管理」面板默认展开（草稿表直接可见）。
+    // Page workbench: the mail page's in-row "attach to menu" button (ApartmentOutlined) ->
+    // pick the mail menu in the TreeSelect -> confirm. The "advanced page management" panel is expanded by default (the draft table is directly visible).
     await page.goto('/functions/pages');
     await waitForPageReady(page);
     const mailRow = page.locator('tbody tr', { hasText: MAIL_PAGE_KEY }).first();
@@ -367,16 +359,16 @@ test.describe('菜单系统端到端', () => {
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    // TreeSelect：点开下拉选「E2E邮件管理」（beforeAll 创建的 mail 菜单）
+    // TreeSelect: open the dropdown and pick "E2E mail management" (the mail menu created in beforeAll)
     await dialog.locator('.ant-select').click();
     await page
       .locator('.ant-select-tree-node-content-wrapper', { hasText: MOUNT_MENU_TITLE })
       .click();
-    // antd zh 两字按钮插空格（「确 定」）
+    // antd inserts a space into a two-CJK-character zh button label (the confirm label)
     await dialog.getByRole('button', { name: /确\s*定/ }).click();
     await expect(page.getByText('挂载已更新，控制台导航即时生效')).toBeVisible();
 
-    // API 复核：console/menu 出现挂载项（menu_items 驱动）
+    // API re-check: the attached item appears in console/menu (menu_items driven)
     const menuResponse = await request.get('/api/v1/console/menu', { headers: api.headers });
     expect(menuResponse.status()).toBe(200);
     const consoleMenu = (await menuResponse.json()) as {
@@ -387,7 +379,7 @@ test.describe('菜单系统端到端', () => {
     );
     expect((mailCategory?.children || []).some((item) => item.key === MAIL_PAGE_KEY)).toBe(true);
 
-    // UI 复核：控制台侧边栏出现挂载页面链接（mail 菜单组也要展开）
+    // UI re-check: the console sidebar shows the attached-page link (the mail menu group must be expanded too)
     await page.goto('/console/home');
     await waitForPageReady(page);
     await expandConsoleSubtree(page);
@@ -398,12 +390,12 @@ test.describe('菜单系统端到端', () => {
       await mountGroupTitle.getByText(MOUNT_MENU_TITLE).click();
     }
     await expect(page.locator(`a[href="${MAIL_PAGE_PATH}"]`)).toBeVisible();
-    // 挂载不在此处解除：afterAll 删菜单级联解除；显式解除会让 mail 组变空组，
-    // 破坏后续「权限过滤」用例的 expandConsoleSubtree 前置断言
+    // Do not detach the attachment here: afterAll's menu deletion cascades the detach; an explicit detach would leave the mail group empty,
+    // breaking the later "permission filtering" case's expandConsoleSubtree prerequisite assertion
   });
 
   test('@menu- 菜单权限过滤与继承', async ({ page, request }) => {
-    // API 正例：admin（admin:all）的 accessible 树含机密父子（继承=子随父可见）
+    // API positive: admin (admin:all)'s accessible tree contains the secret parent/child (inheritance = the child is visible as long as the parent is)
     const accessibleResponse = await request.get(`${api.baseURL}/api/v1/menus/accessible`, {
       headers: api.headers,
     });
@@ -412,9 +404,9 @@ test.describe('菜单系统端到端', () => {
     expect(accessible.some((item) => item.menuKey === SECRET_MENU_KEY)).toBe(true);
     expect(accessible.some((item) => item.menuKey === SECRET_CHILD_KEY)).toBe(true);
 
-    // UI 负例：低权限用户只见无 permission 的菜单，机密父子均隐藏。
-    // 先展开「运行控制台」并确认 profile 菜单可见（证明子树已渲染），
-    // 此时对机密菜单的 count=0 断言才有验证力。
+    // UI negative: a low-privilege user sees only the menus without a permission; the secret parent/child are both hidden.
+    // First expand "operations console" and confirm the profile menu is visible (proving the subtree has rendered),
+    // so that the count=0 assertion against the secret menu actually has verifying power.
     await login(page, VIEWER_USERNAME, VIEWER_PASSWORD);
     await page.goto('/console/home');
     await waitForPageReady(page);

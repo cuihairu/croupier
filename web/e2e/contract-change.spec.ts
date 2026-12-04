@@ -1,6 +1,4 @@
-/**
- * 场景 8: 契约变化 - Stale 页面处理
- */
+/** Scenario 8: contract change - Stale page handling */
 
 import { test, expect } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
@@ -43,7 +41,7 @@ const defaultMailSend = {
   enabled: true,
 };
 
-// 契约变化链路使用独立的 ops.restart 函数，避免污染 mail.send 的跨 spec 状态。
+// The contract-change chain uses a dedicated ops.restart function, avoiding pollution of mail.send's cross-spec state.
 const defaultOpsRestart = {
   id: 'ops.restart',
   version: '1.0.0',
@@ -73,8 +71,8 @@ async function authenticatedHeaders(request: APIRequestContext): Promise<Record<
 async function ensureOpsPublished(request: APIRequestContext, headers: Record<string, string>) {
   const state = readRealFixtureState();
 
-  // 注册默认函数集（mail.send 保持原样 + 本链路专用的 ops.restart），并等待
-  // un-annotated ops.restart 降级为 standalone Operation Proposal。
+  // Register the default function set (mail.send untouched + the chain-specific ops.restart), and wait for the
+  // un-annotated ops.restart to degrade into a standalone Operation Proposal.
   await replaceSDKFunctions(request, [defaultMailSend, defaultOpsRestart]);
   await expect
     .poll(
@@ -178,7 +176,7 @@ test.describe('契约变化', () => {
     await waitForPageReady(page);
 
     const staleAlert = page.getByText('页面绑定的函数契约已变化，执行已被阻断').first();
-    // 当前 fixture 初始合同必须是 fresh；stale 场景由命名变更测试显式触发。
+    // The current fixture's initial contract must be fresh; the stale scenario is triggered explicitly by the rename test.
     await expect(staleAlert).toHaveCount(0);
     await waitForTable(page);
     await expectTableHasRows(page);
@@ -199,17 +197,17 @@ test.describe('契约变化', () => {
 
 test.describe('真实契约变化链路', () => {
   test.afterEach(async ({ request }) => {
-    // 恢复 fixture 默认函数集后，通过产品治理路径把 ops.restart 页面带回
-    // fresh：draft 同步到最新 proposal（manual merge 接受全部冲突），若已发布
-    // 快照 stale 则重发布。保证后续测试/spec 在干净状态上运行。
+    // After restoring the fixture's default function set, bring the ops.restart page back to
+    // fresh through the product governance path: sync the draft to the latest proposal (the manual merge accepts every conflict), and if the
+    // published snapshot is stale, republish. This guarantees later tests/specs run on a clean state.
     const state = readRealFixtureState();
     const headers = await authenticatedHeaders(request);
     await restoreFixtureFunctions(request);
 
-    // 等待默认 proposal 重建完成：必须同时满足「含默认 title」且「无任何测试引入的
-    // 污染标记」。只判 title 会在 schema-only 变化（title 未变）时瞬间通过，导致
-    // diff 为空、脏 selectors 残留到下一轮；只判标记缺失则在 summary-only 变化时
-    // 同样瞬间通过。两个方向必须同时成立才证明合约已重新生成。
+    // Wait for the default proposal rebuild to finish: it must hold both "contains the default title" and "carries no test-introduced
+    // pollution marker". Judging on title alone passes instantly on a schema-only change (the title did not move), leaving
+    // an empty diff and dirty selectors leaking into the next round; judging on marker absence alone passes instantly on a
+    // summary-only change. Both directions must hold at once to prove the contract has really been regenerated.
     await expect
       .poll(
         async () => {
@@ -224,8 +222,8 @@ test.describe('真实契约变化链路', () => {
           }>;
           const ops = proposals.find((item) => item.proposalKey === 'operation:ops.restart');
           if (!ops) return false;
-          // SUI-011 起 proposal DTO 携带 contract 迁移诊断（F12 破坏性变更警告
-          // 会提及被删的旧字段名），不能当污染标记；重建判定只看 title/pageSpec。
+          // Since SUI-011 the proposal DTO carries contract migration diagnostics (the F12 breaking-change warning
+          // mentions the removed old field names), so they cannot serve as a pollution marker; the rebuild verdict looks only at title/pageSpec.
           const spec = JSON.stringify([ops.title, ops.pageSpec]);
           return (
             spec.includes('Restart game server') &&
@@ -237,7 +235,7 @@ test.describe('真实契约变化链路', () => {
       )
       .toBe(true);
 
-    // 同步 draft 到最新 proposal：先 auto-merge 展示类差异，再 manual-merge 冲突项。
+    // Sync the draft to the latest proposal: first auto-merge the display diffs, then manual-merge the conflicts.
     let diff = await fetchOpsDiff(request, headers);
     if ((diff.autoMergeItems ?? []).length > 0) {
       const draft = await fetchOpsDraft(request, headers);
@@ -274,7 +272,7 @@ test.describe('真实契约变化链路', () => {
       expect(merge.status()).toBe(200);
     }
 
-    // 已发布快照若仍 stale 或 draft 有变更，重发布恢复 fresh。
+    // If the published snapshot is still stale or the draft changed, republish to restore fresh.
     const consolePage = await fetchOpsConsolePage(request, headers);
     const needsRepublish =
       (consolePage.page?.bindingFreshness ?? []).length > 0 ||
@@ -311,7 +309,7 @@ test.describe('真实契约变化链路', () => {
     expect(frozenDigest).toMatch(/^[a-f0-9]{64}$/);
     expect(before.page?.bindingFreshness ?? []).toEqual([]);
 
-    // 真实 Agent 重注册：input schema 新增 required 字段。
+    // A real Agent re-registration: the input schema gains a required field.
     await replaceSDKFunctions(request, [
       defaultMailSend,
       {
@@ -321,7 +319,7 @@ test.describe('真实契约变化链路', () => {
       },
     ]);
 
-    // Server 检测到 schema 变化并产出 input_schema_stale 诊断。
+    // The server detects the schema change and emits the input_schema_stale diagnostic.
     let stale: FreshnessEntry | undefined;
     await expect
       .poll(
@@ -341,9 +339,9 @@ test.describe('真实契约变化链路', () => {
       diagnostic: { code: 'binding_input_schema_stale' },
     });
 
-    // 重注册生成新 proposal（含新字段），但不得覆盖 PublishedPageSpec 冻结快照。
-    // M2 起提案重建是注册提交后的衍生重建（异步）：stale 诊断可见与 proposal
-    // 再生完成之间存在窗口，CI 慢机上裸拉会拿到旧 proposal——poll 等待。
+    // The re-registration produces a new proposal (with the new field), but must not overwrite the PublishedPageSpec frozen snapshot.
+    // Since M2 proposal rebuild is a derived rebuild after the registration commit (async): a window exists between the stale diagnostic becoming visible and the
+    // proposal regeneration completing, and a bare fetch on a slow CI box would pick up the old proposal - so poll.
     const state = readRealFixtureState();
     await expect
       .poll(
@@ -365,7 +363,7 @@ test.describe('真实契约变化链路', () => {
     const after = await fetchOpsConsolePage(request, headers);
     expect(after.page?.bindingContracts?.[0]?.inputSchemaDigest).toBe(frozenDigest);
 
-    // 恢复默认 schema 后页面回到 fresh。
+    // After restoring the default schema the page returns to fresh.
     await restoreFixtureFunctions(request);
     await expect
       .poll(
@@ -387,7 +385,7 @@ test.describe('真实契约变化链路', () => {
     const before = await fetchOpsConsolePage(request, headers);
     expect(before.page?.bindingFreshness ?? []).toEqual([]);
 
-    // 真实 Agent 重注册：risk 提升为 high。
+    // A real Agent re-registration: risk raised to high.
     await replaceSDKFunctions(request, [defaultMailSend, { ...defaultOpsRestart, risk: 'high' }]);
 
     await expect
@@ -413,10 +411,10 @@ test.describe('真实契约变化链路', () => {
       diagnostic: { code: 'binding_governance_stale' },
     });
 
-    // 治理快照不静默升级：发布快照仍保留旧 risk。
+    // The governance snapshot does not silently upgrade: the published snapshot still carries the old risk.
     expect(stalePage.page?.bindingContracts?.[0]?.risk ?? '').not.toBe('high');
 
-    // 恢复默认 risk 后页面回到 fresh。
+    // After restoring the default risk the page returns to fresh.
     await restoreFixtureFunctions(request);
     await expect
       .poll(
@@ -452,7 +450,7 @@ test.describe('真实契约变化链路', () => {
       )
       .toBe(true);
 
-    // Agent 调用计数在执行尝试前后都必须保持不变。
+    // The Agent call count must stay unchanged across the execution attempt.
     const clear = await request.delete(`${state.fixtureBaseURL}/__fixture__/sdk/calls`);
     expect(clear.status()).toBe(200);
 
@@ -463,7 +461,7 @@ test.describe('真实契约变化链路', () => {
         data: { context: { form: { player_id: 'p-001', title: 'stale', priority: 1 } } },
       },
     );
-    // 明确 stale 拒绝（409 + 结构化错误），不是泛化 500，也不是静默执行最新合同。
+    // An explicit stale rejection (409 + a structured error), not a generic 500 and not a silent execution of the latest contract.
     expect(executeResponse.status()).toBe(409);
     const errorBody = (await executeResponse.json()) as {
       error?: string;
@@ -476,13 +474,13 @@ test.describe('真实契约变化链路', () => {
     });
     expect(errorBody.details?.statuses).toContain('input_schema_stale');
 
-    // Agent 从未被调用。
+    // The Agent was never called.
     const callsResponse = await request.get(`${state.fixtureBaseURL}/__fixture__/sdk/calls`);
     expect(callsResponse.status()).toBe(200);
     const calls = (await callsResponse.json()) as { calls?: unknown[] };
     expect(calls.calls ?? []).toEqual([]);
 
-    // Inbox 提供契约变更处理入口。
+    // The inbox offers a contract-change handling entry.
     const inboxResponse = await request.get(`${state.serverBaseURL}/api/v1/proposals/inbox`, {
       headers,
     });
@@ -507,7 +505,7 @@ test.describe('真实契约变化链路', () => {
       ),
     ).toBe(true);
 
-    // 恢复默认 schema 后页面回到 fresh。
+    // After restoring the default schema the page returns to fresh.
     await restoreFixtureFunctions(request);
     await expect
       .poll(
@@ -530,13 +528,13 @@ test.describe('真实契约变化链路', () => {
     const revisionBefore = draftBefore.draftRevision ?? 0;
     expect(revisionBefore).toBeGreaterThan(0);
 
-    // 真实 Agent 重注册：仅改 summary（展示层输入），schema/risk/permission 不变。
+    // A real Agent re-registration: only the summary changes (a display-layer input); schema/risk/permission untouched.
     await replaceSDKFunctions(request, [
       defaultMailSend,
       { ...defaultOpsRestart, summary: 'Restart a premium game server' },
     ]);
 
-    // 等待新 proposal 反映新文案。
+    // Wait for the new proposal to reflect the new copy.
     await expect
       .poll(
         async () => {
@@ -552,7 +550,7 @@ test.describe('真实契约变化链路', () => {
       )
       .toContain('premium');
 
-    // diff 显示展示字段进入自动合并集，且没有执行类冲突。
+    // The diff shows the display fields landing in the auto-merge set, with no execution-side conflicts.
     const diff = await fetchOpsDiff(request, headers);
     expect(diff.conflictItems ?? []).toEqual([]);
     expect(diff.autoMergeItems ?? []).toEqual(
@@ -566,7 +564,7 @@ test.describe('真实契约变化链路', () => {
       ]),
     );
 
-    // Page Studio 调用的 auto 合并 API：安全字段落地，无冲突。
+    // The auto-merge API that Page Studio calls: the safe fields land, no conflicts.
     const mergeResponse = await request.post(
       `${state.serverBaseURL}/api/v1/versioning/pages/operation--ops.restart/merge`,
       { headers, data: { expectedDraftRevision: revisionBefore, strategy: 'auto' } },
@@ -584,12 +582,12 @@ test.describe('真实契约变化链路', () => {
     expect(mergeBody.conflicts).toBe(0);
     expect(mergeBody.draftRevision).toBe(revisionBefore + 1);
 
-    // 展示字段更新，执行字段（bindings/selectors）未被改写。
+    // The display fields update; the execution fields (bindings/selectors) are not rewritten.
     const draftAfter = await fetchOpsDraft(request, headers);
     expect(JSON.stringify(draftAfter.title ?? {})).toContain('premium');
     expect(JSON.stringify(draftAfter.bindings ?? [])).toBe(bindingsBefore);
 
-    // 合同 digest 未变：已发布执行快照边界不受影响。
+    // The contract digest is unchanged: the published execution-snapshot boundary is unaffected.
     const consolePage = await fetchOpsConsolePage(request, headers);
     expect(consolePage.page?.bindingFreshness ?? []).toEqual([]);
   });
@@ -621,7 +619,7 @@ test.describe('真实契约变化链路', () => {
       )
       .toBe(true);
 
-    // identity/binding 执行字段变化出现在人工冲突列表。
+    // identity/binding execution-field changes appear in the manual conflict list.
     const diff = await fetchOpsDiff(request, headers);
     const conflictFields = (diff.conflictItems ?? []).map((item) => item.field);
     expect(conflictFields.length).toBeGreaterThan(0);
@@ -629,7 +627,7 @@ test.describe('真实契约变化链路', () => {
       true,
     );
 
-    // auto 合并只能落安全字段，冲突必须人工决策。
+    // An auto-merge may only land safe fields; conflicts must be decided manually.
     const autoMerge = await request.post(
       `${state.serverBaseURL}/api/v1/versioning/pages/operation--ops.restart/merge`,
       { headers, data: { expectedDraftRevision: revisionBefore, strategy: 'auto' } },
@@ -643,7 +641,7 @@ test.describe('真实契约变化链路', () => {
     expect(autoBody.conflicts).toBeGreaterThanOrEqual(1);
     const manualRevision = Math.max(autoBody.draftRevision ?? 0, revisionBefore);
 
-    // 未解决冲突前发布被拒绝（selector/合同校验失败），而非静默发布。
+    // Publishing before the conflicts are resolved is rejected (selector/contract validation fails) rather than publishing silently.
     const publishRejected = await request.post(
       `${state.serverBaseURL}/api/v1/pages/operation--ops.restart/publish`,
       { headers, data: { draftRevision: manualRevision } },
@@ -663,7 +661,7 @@ test.describe('真实契约变化链路', () => {
     expect([409, 422]).toContain(publishRejected.status());
     expect(publishRejected.status()).not.toBe(200);
 
-    // 人工决策：逐冲突接受最新合同。
+    // Manual decision: accept the latest contract conflict by conflict.
     const manualMerge = await request.post(
       `${state.serverBaseURL}/api/v1/versioning/pages/operation--ops.restart/merge`,
       {
@@ -688,11 +686,11 @@ test.describe('真实契约变化链路', () => {
     expect(manualBody.conflicts).toBe(0);
     expect(manualBody.draftRevision).toBe(manualRevision + 1);
 
-    // 决策后的草稿吸收新 schema。
+    // The draft after the decision absorbs the new schema.
     const draftAfter = await fetchOpsDraft(request, headers);
     expect(JSON.stringify(draftAfter.operation ?? {})).toContain('priority');
 
-    // 恢复默认 schema。
+    // Restore the default schema.
     await restoreFixtureFunctions(request);
   });
 
@@ -706,7 +704,7 @@ test.describe('真实契约变化链路', () => {
     expect(versionBefore).toBeGreaterThan(0);
     expect(staleBefore.page?.bindingFreshness ?? []).toEqual([]);
 
-    // 合同变化进入 stale。
+    // The contract change enters stale.
     await replaceSDKFunctions(request, [
       defaultMailSend,
       {
@@ -725,14 +723,14 @@ test.describe('真实契约变化链路', () => {
       )
       .toBe(true);
 
-    // 旧 stale 快照执行被拒绝。
+    // Executing the old stale snapshot is rejected.
     const staleExecute = await request.post(
       `${state.serverBaseURL}/api/v1/console/pages/operation--ops.restart/bindings/ops.restart.main/execute`,
       { headers, data: { context: { form: { player_id: 'p-001', title: 'stale' } } } },
     );
     expect(staleExecute.status()).toBe(409);
 
-    // 自动合并 + 人工决策吸收新合同。
+    // Auto-merge + manual decisions absorb the new contract.
     let draft = await fetchOpsDraft(request, headers);
     const revisionBefore = draft.draftRevision ?? 0;
     const diff = await fetchOpsDiff(request, headers);
@@ -770,7 +768,7 @@ test.describe('真实契约变化链路', () => {
     };
     expect(manualBody.conflicts).toBe(0);
 
-    // 显式重发布新版本。
+    // Explicitly republish a new version.
     const publish = await request.post(
       `${state.serverBaseURL}/api/v1/pages/operation--ops.restart/publish`,
       { headers, data: { draftRevision: manualBody.draftRevision } },
@@ -779,12 +777,12 @@ test.describe('真实契约变化链路', () => {
     const publishBody = (await publish.json()) as { publishedVersion?: number };
     expect(publishBody.publishedVersion ?? 0).toBeGreaterThan(versionBefore);
 
-    // 新快照生效：页面 fresh。
+    // The new snapshot takes effect: the page is fresh.
     const republished = await fetchOpsConsolePage(request, headers);
     expect(republished.page?.bindingFreshness ?? []).toEqual([]);
     expect(republished.page?.version).toBe(publishBody.publishedVersion);
 
-    // 用新 schema 完成一次真实执行。
+    // Complete one real execution with the new schema.
     const clear = await request.delete(`${state.fixtureBaseURL}/__fixture__/sdk/calls`);
     expect(clear.status()).toBe(200);
     const execute = await request.post(
@@ -807,7 +805,7 @@ test.describe('真实契约变化链路', () => {
       priority: 2,
     });
 
-    // 执行 audit 已使用新 proposal/page 版本。
+    // The execution audit already used the new proposal/page version.
     const auditResponse = await request.get(
       `${state.fixtureBaseURL}/__fixture__/audit/page-execute`,
     );
@@ -828,9 +826,9 @@ test.describe('真实契约变化链路', () => {
     expect(audit.details.publish_version).toBe(publishBody.publishedVersion);
     expect(Number(audit.details.base_proposal_version)).toBeGreaterThan(0);
 
-    // 恢复默认 schema。本测试结束时 published 快照与修改后合约一致（freshness
-    // 为 0），任何「等 fresh」的轮询都会瞬间通过——确定性清理（等待合约再生、
-    // merge、republish）统一由 afterEach 的组合谓词完成。
+    // Restore the default schema. When this test ends, the published snapshot and the mutated contract agree (freshness
+    // is 0), so any "wait for fresh" poll would pass instantly - deterministic cleanup (waiting for contract regeneration,
+    // merging, republishing) is done uniformly by the afterEach combined predicate.
     await restoreFixtureFunctions(request);
   });
 });
