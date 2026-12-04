@@ -89,13 +89,13 @@ export default function OpsRateLimitsPage() {
     try {
       const res = await listRateLimits();
       setRules(res.rules || []);
-      // 从函数描述符加载函数ID列表（用于下拉选择）
+      // load the function ID list from function descriptors (for the dropdown)
       try {
         const s = await listOpsFunctions();
         const funcs = (s.functions || []).map((f) => f.id).filter(Boolean);
         setFunctions(funcs);
       } catch {}
-      // 载入 agent 列表
+      // load the agent list
       try {
         const s2 = await listOpsNodes();
         setAgents(
@@ -106,8 +106,8 @@ export default function OpsRateLimitsPage() {
         );
       } catch {}
     } catch {
-      // 顶层拉取失败须收敛为提示：静默 rejection 会让调用方（effect）收到
-      // 未处理 Promise 拒绝，且用户只见空表无从判断
+      // a top-level fetch failure must converge to a message: a silent rejection leaves the caller (the effect) with an
+      // unhandled Promise rejection, and the user sees only an empty form with no way to tell why
       message.error(
         intl.formatMessage({
           id: 'pages.opsRateLimits.error.loadFailed',
@@ -163,12 +163,12 @@ export default function OpsRateLimitsPage() {
             size="small"
             onClick={() => {
               setOpen(true);
-              // 先清空：form 实例的 store 在弹窗 destroyOnHidden 卸载后仍然
-              // 存活，上次新建/编辑残留的 match 键会被并入本次提交载荷
+              // clear first: the form instance's store survives the modal's destroyOnHidden unmount,
+              // and match keys left over from the last create/edit would be merged into this submit's payload
               form.resetFields();
-              // 表单字段是平铺的 matchGameId/matchEnv/...，而规则里的 match 是
-              // 嵌套对象：回填时映射标准四键，其余键还原为 labels JSON 文本，
-              // 否则提交侧按空输入重建 match，静默清空全部匹配条件。
+              // the form fields are flat matchGameId/matchEnv/... while the rule's match is a
+              // nested object: on fill-back map the standard four keys and restore the remaining keys as labels JSON text,
+              // otherwise the submit side rebuilds match from empty inputs, silently wiping all match conditions.
               const { match, ...rest } = r;
               const standard: Record<string, string> = {};
               const labels: Record<string, string> = {};
@@ -226,8 +226,8 @@ export default function OpsRateLimitsPage() {
   ];
 
   const onSubmit = async () => {
-    // 校验拒绝须收敛：Modal onOk 的 Promise 拒绝无人接盘会成为未处理
-    // rejection（浏览器控制台噪音、测试环境直接判失败）
+    // validation rejections must converge: an unhandled Promise rejection from Modal onOk
+    // (console noise in the browser, and an outright failure in test environments)
     const v = await form.validateFields().catch(() => null);
     if (!v) return;
     const match: Record<string, string> = {};
@@ -313,8 +313,8 @@ export default function OpsRateLimitsPage() {
             type="primary"
             onClick={() => {
               setOpen(true);
-              // 先清空：上次编辑的 key 与 match 字段残留在 form 实例中，
-              // 会对错误函数/agent 建立限速规则
+              // clear first: the previous edit's key and match fields lingering in the form instance
+              // would create a rate-limit rule for the wrong function/agent
               form.resetFields();
               form.setFieldsValue({ scope: 'function', limitQps: 10, percent: 100 });
             }}
@@ -426,9 +426,10 @@ export default function OpsRateLimitsPage() {
               </Form.Item>
             </Space>
           </Form.Item>
-          {/* matchLabels 落地编辑入口：编辑回填把 match 中标准四键之外的键
-              还原为 JSON 文本写进该字段，提交侧再合并回 match——缺此字段时
-              两端皆为死代码（回填不可见、合并恒空） */}
+          {/* the editing entry where matchLabels lands: fill-back restores the keys outside
+                 the standard four in match as JSON text into this field, and the submit side merges
+                 them back into match -- without this field both ends are dead code (fill-back
+                 invisible, merge always empty) */}
           <Form.Item
             name="matchLabels"
             label={intl.formatMessage({

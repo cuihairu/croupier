@@ -18,8 +18,8 @@ import { localizedText } from '@/utils/localizedText';
 
 const { Text } = Typography;
 
-/** 动作编辑器（Appsmith onClick 式）：动作类型下拉 + 目标节点下拉。
- * allowedKinds 限定可选动作（如 onSuccess 只允许刷新）。 */
+/** The action editor (Appsmith onClick style): an action-type dropdown + a target-node dropdown.
+ * allowedKinds restricts the selectable actions (e.g. onSuccess only allows refresh). */
 export default function ActionEditor({
   value,
   nodes,
@@ -33,22 +33,22 @@ export default function ActionEditor({
   nodes: PageNode[];
   allowedKinds?: ActionKind[];
   allFns?: FunctionDescriptor[];
-  /** V5：表达式补全上下文所需的函数契约映射。 */
+  /** V5: the function-contract mapping needed for the expression-completion context. */
   fnById?: Map<string, FunctionDescriptor>;
-  /** 内联创建弹窗（无可用弹窗时一步完成：建弹窗+装表单+绑定本按钮）。 */
+  /** Inline-create modal (one step when no usable modal exists: create modal + attach form + bind this button). */
   onCreateModal?: (fn: FunctionDescriptor) => void;
   onChange: (v: ActionSpec | null) => void;
 }) {
   const intl = useIntl();
   const [newFnId, setNewFnId] = useState<string | undefined>();
-  // 链步骤参数名手输草稿（`${步骤序号}:${参数名}` 键控）：失焦校验（非空/防撞）
-  // 后保位改名——逐键提交改名会让 React key 变化丢焦点，且撞名时静默覆盖丢数据。
+  // chain-step parameter-name manual-input drafts (keyed by `${stepIndex}:${paramName}`): on blur, validate (non-empty / collision-free)
+  // then rename in place -- committing the rename per keystroke changes the React key and drops focus, and a name collision would silently overwrite and lose data.
   const [paramDrafts, setParamDrafts] = useState<Record<string, string>>({});
   const action = parseAction(value);
   const kinds = allowedKinds ?? (Object.keys(ACTIONS) as ActionKind[]);
 
-  // 原始 kind（parseAction 会把「需目标但目标为空」判 null——那是运行期保护；
-  // 编辑期刚选 openModal 还没建弹窗时 target 为空，必须保留 kind 才能渲染引导框）
+  // the raw kind (parseAction classifies "needs target but target empty" as null -- that is a runtime guard;
+  // during editing, right after picking openModal the modal does not exist yet so target is empty; kind must be kept to render the guide box)
   const rawValue = value as { kind?: unknown } | null | undefined;
   const rawKind =
     rawValue &&
@@ -62,7 +62,7 @@ export default function ActionEditor({
   const targets = effKind ? ACTIONS[effKind].targetFilter(nodes) : [];
   const needModal = effKind === 'openModal' && targets.length === 0;
 
-  // V5：表达式补全上下文（页面变量 + 各变量路径树）
+  // V5: the expression-completion context (page variables + each variable's path tree)
   const exprVariables = useMemo(() => buildExprVariables(nodes), [nodes]);
   const nodeByVar = useMemo(() => {
     const map = new Map<string, PageNode>();
@@ -92,8 +92,8 @@ export default function ActionEditor({
         })}
         value={effKind}
         onChange={(kind) => {
-          // allowClear 清除时 rc-select 会先派发 onChange(undefined)：与 onClear
-          // 同语义置 null（否则 ACTIONS[undefined] 取 needsTarget 即崩）
+          // on allowClear, rc-select first dispatches onChange(undefined): set null with the same semantics as onClear
+          // (otherwise ACTIONS[undefined] reads needsTarget and crashes)
           if (!kind) {
             onChange(null);
             return;
@@ -104,8 +104,8 @@ export default function ActionEditor({
             return;
           }
           const candidates = def.targetFilter(nodes);
-          // 无候选也保留 kind（target 留空）——openModal 时由引导框接手创建弹窗，
-          // 而非把动作清成 null 导致引导框永不出现
+          // keep the kind even with no candidates (leave target empty) -- for openModal the guide box takes over and creates the modal,
+          // instead of clearing the action to null so the guide box never appears
           onChange({ kind, target: candidates.length ? candidates[0].id : '' });
         }}
         options={kinds.map((k) => ({ value: k, label: ACTIONS[k].label }))}
@@ -115,14 +115,16 @@ export default function ActionEditor({
       {effKind &&
         (ACTIONS[effKind].paramFields ?? []).map((pf) => (
           /*
-           * antd 6 废弃 Input.addonBefore（运行时 console 刷 deprecated）。
+           * antd 6 deprecates Input.addonBefore (the runtime console spams deprecated).
            *
-           * 这里用 Input 的 prefix 而非官方推荐的 Space.Compact：本组件在行操作
-           * 编辑器里会被大批量渲染，而 antd 的 Compact 每次渲染都为每个子项新建
-           * 上下文对象（CompactItem 的 useMemo 依赖是每渲染新建的 others），
-           * 导致下游 Input 全部重渲染——实测把本处包上 Space.Compact 后
-           * previewActions 用例从 <1s 涨到 8~13s 并大面积超时
-           * （docs/BUGS.md BUG-009）。prefix 同样能承载参数标签，且不引入额外组件。
+           * Here Input's prefix is used instead of the officially recommended Space.Compact:
+           * this component is rendered in bulk inside the row-action editor, and antd's Compact
+           * builds a new context object per child on every render (CompactItem's useMemo deps
+           * are freshly created others per render), forcing every downstream Input to
+           * re-render -- measured: wrapping this spot in Space.Compact grew the previewActions
+           * case from <1s to 8~13s with widespread timeouts
+           * (docs/BUGS.md BUG-009). prefix carries the parameter label just as well, without
+           * the extra component.
            */
           <Input
             key={pf.key}
@@ -342,7 +344,7 @@ export default function ActionEditor({
                       const commitRename = () => {
                         if (draft === undefined) return;
                         const to = draft.trim();
-                        // 非空、防撞才保位改名
+                        // rename in place only when non-empty and collision-free
                         if (to && to !== pk && params[to] === undefined && action) {
                           onChange({
                             ...action,
