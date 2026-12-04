@@ -47,17 +47,17 @@ export default function SupportFAQPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<FAQItem | null>(null);
   const access: AccessState = useAccess?.() || {};
-  // #22：写操作后递增 epoch 触发分类选项重拉（计数随数据变化）
+  // #22: after a write operation, bump the epoch to re-fetch category options (counts follow the data)
   const [optionEpoch, setOptionEpoch] = useState(0);
 
-  // 数据变更后同时刷新表格与分类选项计数
+  // After data changes, refresh both the table and the category-option counts
   const reloadTable = () => {
     actionRef.current?.reload();
     setOptionEpoch((e) => e + 1);
   };
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-  // 重新挂载，新增/编辑切换不会残留上一次的预填值
+  // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts from the latest initialValues,
+  // so switching between create/edit never keeps the previous prefill values
   const openAdd = () => {
     setEditing(null);
     setOpen(true);
@@ -76,7 +76,7 @@ export default function SupportFAQPage() {
       reloadTable();
       return true;
     } catch {
-      // 原实现无本地弹错（全局拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error popup (the global interceptor already toasts); on failure the modal stays open
       return false;
     }
   };
@@ -181,14 +181,14 @@ export default function SupportFAQPage() {
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
-                // 原实现筛选变化即回第 1 页，保持该语义；params 变化与
-                // setPageInfo 的双触发由 ProTable 内部 debounce + abort 合并
+                // The original implementation went back to page 1 on filter changes; keep that semantics; the double trigger of
+                // params change and setPageInfo is merged by ProTable's internal debounce + abort
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
               style={{ width: 200 }}
             />
-            {/* #22：分类选项由服务端聚合接口提供（distinct+count），
-                不再自由文本输入，也不从当前列表客户端推导 */}
+            {/* #22: category options come from the server-side aggregate endpoint (distinct+count);
+                no longer free-text input, and not derived client-side from the current list */}
             <ServerOptionsSelect
               placeholder={intl.formatMessage({
                 id: 'pages.supportFaq.search.category',
@@ -197,7 +197,7 @@ export default function SupportFAQPage() {
               value={category}
               onChange={(v) => {
                 setCategory(v ?? '');
-                // 筛选变化回第 1 页；双触发由 ProTable debounce + abort 合并
+                // Filter changes go back to page 1; the double trigger is merged by ProTable debounce + abort
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
               allowClear
@@ -243,8 +243,8 @@ export default function SupportFAQPage() {
             <Button
               type="primary"
               onClick={() => {
-                // 回第 1 页并重查：已在第 1 页时 setPageInfo 不触发请求，
-                // 由 reload 兜底；非第 1 页时双触发经 debounce + abort 合并
+                // Back to page 1 and re-query: when already on page 1, setPageInfo does not trigger a request,
+                // so reload covers it; from another page, the double trigger merges through debounce + abort
                 actionRef.current?.setPageInfo?.({ current: 1 });
                 actionRef.current?.reload();
               }}

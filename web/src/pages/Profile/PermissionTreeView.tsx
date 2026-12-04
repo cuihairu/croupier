@@ -6,30 +6,30 @@ import { buildPermissionTree, type PermissionCatalogEntry, type RoleGrant } from
 
 const { Text } = Typography;
 
-/** 绿=有权限、灰=无权限，附勾/叉，避免只靠颜色区分（色觉障碍用户）。 */
+/** Green = has permission, gray = none, with a check/cross so distinction never relies on color alone (color-vision-deficient users). */
 export const GRANTED_COLOR = '#52c41a';
 export const DENIED_COLOR = '#bfbfbf';
 
 /**
- * 权限树：角色 → 资源 → 操作。
+ * Permission tree: role -> resource -> operation.
  *
- * 修复前这里是一个单层 `SimpleList`，把「已授权」和「未授权」混在一起、
- * 也没有任何两态区分（BUG-020）。现在：
- *   - 三层可展开收起，角色层默认展开、资源层默认展开；
- *   - 每个操作叶子带绿/灰配色 + 勾/叉图标，灰项仍可展开看到「你没有它」；
- *   - 资源与操作的候选集来自**权限目录**（而不是已授权 id），否则未授权项
- *     根本没有数据来源，页面看上去就像「全部都有权限」。
+ * Before the fix this was a single-level `SimpleList` mixing "authorized" and "unauthorized" entries with
+ * no two-state distinction at all (BUG-020). Now:
+ *   - three expandable levels, the role level expanded by default and the resource level expanded by default;
+ *   - every operation leaf carries a green/gray palette + check/cross icon, and a gray item can still be expanded to see "you do not have it";
+ *   - the candidate set for resources and operations comes from the **permission catalog** (not the authorized ids); otherwise
+ *     unauthorized entries would have no data source at all and the page would look like "everything is permitted".
  */
 export default function PermissionTreeView({
   roles,
   catalog,
   fullAccess,
 }: {
-  /** 逐角色的授权明细（后端 /profile/permissions 的 rolePermissions） */
+  /** Per-role authorization details (the backend /profile/permissions rolePermissions) */
   roles: RoleGrant[];
-  /** 全量权限目录（GET /api/v1/permissions） */
+  /** Full permission catalog (GET /api/v1/permissions) */
   catalog: PermissionCatalogEntry[];
-  /** 账号持通配权限：树整体按「全绿」呈现并给出说明 */
+  /** Account holds wildcard permission: the tree renders as "all green" with an explanation */
   fullAccess: boolean;
 }) {
   const intl = useIntl();
@@ -41,7 +41,7 @@ export default function PermissionTreeView({
       buildPermissionTree(roles || [], catalog || [], (id) =>
         formatMessage('profile.permissions.tree.rawId', id),
       ),
-    // formatMessage 每次渲染是新函数；用 catalog/roles 的内容做依赖即可
+    // formatMessage is a new function on every render; keying dependencies on catalog/roles content is enough
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [roles, catalog],
   );
@@ -63,15 +63,15 @@ export default function PermissionTreeView({
     [tree],
   );
 
-  // 可展开的节点：角色层 + 资源层（操作叶子不展开）。
-  // useState 必须放在 treeData 之后：惰性初始化要读 branchKeys，hook 顺序在
-  // 各次渲染间保持一致，因此合法。
+  // Expandable nodes: role level + resource level (operation leaves do not expand).
+  // useState must come after treeData: lazy initialization reads branchKeys, and keeping the hook order
+  // consistent across renders makes that legal.
   const branchKeys = useMemo(
     () => treeData.flatMap((r) => [r.key, ...r.children.map((c) => c.key)]),
     [treeData],
   );
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>(() => branchKeys);
-  // 权限或角色变化后，新出现的分支要自动展开
+  // After permissions or roles change, newly appearing branches expand automatically
   const [seenBranchKeys, setSeenBranchKeys] = useState<string[]>(() => branchKeys.map(String));
   if (branchKeys.map(String).join('|') !== seenBranchKeys.join('|')) {
     setSeenBranchKeys(branchKeys.map(String));
@@ -110,7 +110,7 @@ export default function PermissionTreeView({
           <Button
             size="small"
             onClick={() => {
-              // 全展开 ⇄ 只留角色层 ⇄ 全展开（三态循环）
+              // full expand <-> roles-only <-> full expand (three-state cycle)
               const roleOnly = treeData.map((r) => r.key);
               const allOpen = branchKeys.every((k) => expandedKeys.includes(k));
               const roleOnlyNow =
