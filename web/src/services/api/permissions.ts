@@ -38,7 +38,7 @@ export type RoleRecord = {
   updatedAt: string;
 };
 
-// === 权限管理 API ===
+// === permission management API ===
 
 export async function listPermissions(params?: {
   page?: number;
@@ -59,13 +59,13 @@ export async function getPermission(id: string) {
   });
 }
 
-// === 管理员管理 API ===
+// === admin management API ===
 
 // Source: croupier/internal/api/admin/dto.go Admin
-/** 管理员账号状态（对齐后端 model.StatusEnabled / model.StatusDisabled） */
+/** Admin account status (aligned with the backend's model.StatusEnabled / model.StatusDisabled) */
 export const ADMIN_STATUS_DISABLED = 0;
 export const ADMIN_STATUS_ACTIVE = 1;
-/** 后端 Update 契约哨兵：-1 = 不修改状态（Go int 零值与 DISABLED 撞值，只能显式表达） */
+/** The backend Update contract sentinel: -1 = do not change the status (the Go int zero value collides with DISABLED, so it must be expressed explicitly) */
 export const ADMIN_STATUS_UNCHANGED = -1;
 
 export type AdminRecord = {
@@ -76,11 +76,11 @@ export type AdminRecord = {
   phone?: string;
   roles: string[];
   status: number;
-  /** 引导账号（admins.json 等自举配置声明）：不可删除，可禁用（BUG-028） */
+  /** Bootstrap accounts (declared by bootstrap configs like admins.json): cannot be deleted, can be disabled (BUG-028) */
   bootstrap?: boolean;
-  /** 下次登录是否必须先修改密码（OPEN-ISSUES #20） */
+  /** Whether the next login must change the password first (OPEN-ISSUES #20) */
   mustChangePassword?: boolean;
-  /** 密码有效期截止时间（RFC3339；空/缺省 = 长期有效，OPEN-ISSUES #20） */
+  /** Password expiry deadline (RFC3339; empty/default = valid indefinitely, OPEN-ISSUES #20) */
   passwordExpiresAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -115,9 +115,9 @@ export async function createAdmin(body: {
   email?: string;
   phone?: string;
   roles: string[];
-  /** 创建后首次登录是否必须修改密码（OPEN-ISSUES #20） */
+  /** Whether the first login after creation must change the password (OPEN-ISSUES #20) */
   mustChangePassword?: boolean;
-  /** 密码有效天数；0/缺省 = 长期有效（OPEN-ISSUES #20） */
+  /** Password validity days; 0/default = valid indefinitely (OPEN-ISSUES #20) */
   passwordExpiresDays?: number;
 }) {
   return request<AdminRecord>('/api/v1/admin', {
@@ -161,7 +161,7 @@ export async function resetAdminPassword(id: number, newPassword: string) {
   });
 }
 
-// === 角色管理 API ===
+// === role management API ===
 
 export async function listRoles(params?: {
   page?: number;
@@ -223,7 +223,7 @@ export async function updateRolePermissions(id: number, permissions: string[]) {
   });
 }
 
-// === 权限检查 API ===
+// === permission check API ===
 
 export async function getUserPermissions(params?: { gameId?: string; env?: string }) {
   return request<UserPermissionsResponse>('/api/v1/profile/permissions', {
@@ -260,7 +260,7 @@ export async function batchCheckPermissions(
   );
 }
 
-// === 管理员游戏权限 API ===
+// === admin game-permission API ===
 
 export async function getAdminGames(adminId: number) {
   return request<{ games: AdminGame[] }>(`/api/v1/admin/${adminId}/games`, {
