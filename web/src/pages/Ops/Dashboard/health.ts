@@ -1,16 +1,18 @@
 /**
- * OPS-011 运维大屏 —— 健康判定纯逻辑。
+ * OPS-011 ops dashboard -- health-classification pure logic.
  *
- * 纯函数，无 React 依赖，便于单测（含「20 节点模拟」验收：1 离线 2 过载
- * 着色正确）。阈值三档可配（默认 60/85，网络级可配登记为边界：当前取默认
- * 常量，接入网络级配置见 docs/operations/ops-dashboard.md 已知边界）。
+ * Pure functions with no React dependency, easy to unit-test (including the "20-node
+ * simulation" acceptance: 1 offline + 2 overloaded colored correctly). The three-tier
+ * thresholds are configurable (defaults 60/85; network-level configurability is logged
+ * as a boundary: defaults are used for now, see docs/operations/ops-dashboard.md known
+ * boundaries for the network-level config hookup).
  */
 import type { OpsNode } from '@/services/api/ops';
 
-/** 健康档位：normal 正常 / pressure 压力 / overload 过载 / offline 离线 / unknown 无数据。 */
+/** Health tiers: normal / pressure / overload / offline / unknown (no data). */
 export type HealthTier = 'normal' | 'pressure' | 'overload' | 'offline' | 'unknown';
 
-/** 三色阈值（CPU/内存各一套，任一越过即升档）。 */
+/** Three-color thresholds (one set each for CPU/memory; crossing either upgrades the tier). */
 export type HealthThresholds = {
   pressureCpu: number;
   pressureMem: number;
@@ -25,20 +27,21 @@ export const DEFAULT_HEALTH_THRESHOLDS: HealthThresholds = {
   overloadMem: 85,
 };
 
-/** 离线/陈旧的节点（灰态置底）。 */
+/** Offline/stale nodes (gray, pinned to the bottom). */
 export function isOfflineNode(node: OpsNode): boolean {
   const s = (node.status || '').toLowerCase();
   return s === 'offline' || s === 'stale';
 }
 
-/** 无指标样本（cpu/mem 缺失）→ 未知，不误判（与 OPS-007 闲置判定同口径）。 */
+/** No metric samples (cpu/mem missing) -> unknown, no misjudgment (same standard as the OPS-007 idle classification). */
 export function hasMetrics(node: OpsNode): boolean {
   return node.cpu?.usagePercent != null && node.memory?.usagePercent != null;
 }
 
 /**
- * 从 CPU/内存使用率判定原始健康档（不含防抖）。overload 优先，其次 pressure。
- * probeFail 为真直接判过载（探针失败即过载信号，见交付与验收）。
+ * Classifies the raw health tier from CPU/memory usage (no debouncing). overload wins,
+ * then pressure. A true probeFail classifies as overloaded directly (a failed probe is
+ * an overload signal, see delivery and acceptance).
  */
 export function tierFromMetrics(
   cpu?: number,
@@ -53,7 +56,7 @@ export function tierFromMetrics(
   return 'normal';
 }
 
-/** 节点原始健康档（不防抖）：离线优先，其次指标。 */
+/** The node's raw health tier (undebounced): offline first, then metrics. */
 export function tierOfNode(
   node: OpsNode,
   probeFail = false,
@@ -64,13 +67,14 @@ export function tierOfNode(
 }
 
 /**
- * 防抖：越界档位（pressure/overload）需连续 required 个周期才变色；
- * normal/offline/unknown 立即恢复并清零连续计数。
+ * Debouncing: an out-of-band tier (pressure/overload) needs `required` consecutive
+ * periods to change color; normal/offline/unknown recover immediately and reset
+ * the consecutive count.
  *
- * @param target 本轮原始档位
- * @param displayed 当前显示档位（上次调用返回值）
- * @param streak 连续越界周期数
- * @returns 新显示档位与连续计数
+ * @param target this round's raw tier
+ * @param displayed the currently displayed tier (the previous call's return value)
+ * @param streak the number of consecutive out-of-band periods
+ * @returns the new displayed tier and consecutive count
  */
 export function debounceTier(
   target: HealthTier,
@@ -91,7 +95,7 @@ export function debounceTier(
   return { tier: displayed, streak: next };
 }
 
-/** 排序：离线置底；其余按档位（过载→压力→正常→未知）再按主机名。 */
+/** Sorting: offline at the bottom; the rest by tier (overloaded -> pressure -> normal -> unknown), then by hostname. */
 export function sortNodesForWall(nodes: OpsNode[], tierOf: (n: OpsNode) => HealthTier): OpsNode[] {
   const rank: Record<HealthTier, number> = {
     overload: 0,
@@ -110,11 +114,11 @@ export function sortNodesForWall(nodes: OpsNode[], tierOf: (n: OpsNode) => Healt
   });
 }
 
-/** 聚合带数据。 */
+/** Aggregate band data. */
 export type FleetSummary = {
   totalNodes: number;
   onlineCount: number;
-  onlineRate: number; // 0-100 百分比
+  onlineRate: number; // 0-100 percent
   offlineCount: number;
   pressureCount: number;
   overloadCount: number;
@@ -124,7 +128,7 @@ export type FleetSummary = {
   todayProvisionCount: number;
 };
 
-/** 计算聚合带（在线率/平均负载只计有指标且在线节点）。 */
+/** Computes the aggregate band (online rate / average load count only nodes with metrics that are online). */
 export function buildFleetSummary(
   nodes: OpsNode[],
   tierOf: (n: OpsNode) => HealthTier,
@@ -165,13 +169,13 @@ export function buildFleetSummary(
   };
 }
 
-/** 数据是否过期（最后成功刷新距今 > staleMs）。 */
+/** Whether the data is stale (last successful refresh older than staleMs). */
 export function isStale(lastUpdated: number | null, now: number, staleMs = 30_000): boolean {
   if (lastUpdated == null) return true;
   return now - lastUpdated > staleMs;
 }
 
-/** 今日（本地时区）创建计数。 */
+/** Today's (local timezone) creation count. */
 export function countCreatedToday(createdAt?: string, now = new Date()): boolean {
   if (!createdAt) return false;
   const d = new Date(createdAt);

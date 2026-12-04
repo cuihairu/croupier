@@ -1,21 +1,24 @@
 /**
- * OPS-011 运维大屏（舰队健康总览）。
+ * OPS-011 ops dashboard (fleet health overview).
  *
- * 数据源：OPS-010 节点资源指标（listOpsNodes 实时 cpu/mem）+ 告警事件流
- * （fetchOpsAlerts）+ 供给运行（listOpsProvisionRuns，今日扩缩容计数）+
- * synthetics 探针结果（listSyntheticsResults，探针失败→过载信号）。
+ * Data sources: OPS-010 node resource metrics (listOpsNodes, live cpu/mem) + the alert
+ * event stream (fetchOpsAlerts) + provision runs (listOpsProvisionRuns, today's
+ * scale-up/down counts) + synthetics probe results (listSyntheticsResults,
+ * a failed probe -> overload signal).
  *
- * 交互/行为：
- * - 5s 轮询（≤5s 延迟），best-effort（单源失败不整体挂）；
- * - 三色健康态：normal(<60) 绿 / pressure(60-85) 橙 / overload(>85 或探针失败) 红，
- *   离线灰态置底；防抖：连续 3 个周期越界才变色；
- * - 断流 30s → 顶部「数据过期」横幅（不展示无依据的旧值）；
- * - 聚合带：全网节点数/在线率/平均负载/今日扩缩容/活动告警；
- * - 点击节点卡下钻：资源历史（hourly 曲线）+ 进程/端口摘要。
+ * Interactions/behavior:
+ * - 5s polling (<=5s latency), best-effort (one source failing does not take down the whole page);
+ * - three-color health: normal(<60) green / pressure(60-85) orange / overload(>85 or failed probe) red,
+ *   offline gray pinned to the bottom; debouncing: the color changes only after 3 consecutive out-of-band periods;
+ * - stream stalled 30s -> a top "data stale" banner (unjustified old values are not shown);
+ * - aggregate band: total nodes / online rate / average load / today's scaling / active alerts;
+ * - clicking a node card drills down: resource history (hourly curves) + process/port summary.
  *
- * 已知边界（docs/operations/ops-dashboard.md）：账号负载视图依赖调度编排的
- * 账号分布数据（OPS-002 边界：无账号分布数据源），本页以「待接入」占位，
- * 不伪造数据；三色阈值当前取默认常量（网络级可配待接入）。
+ * Known boundaries (docs/operations/ops-dashboard.md): the account-load view depends on
+ * account-distribution data from the scheduling orchestration (OPS-002 boundary: no account
+ * distribution data source); this page shows a "pending integration" placeholder and does not
+ * fabricate data; the three-color thresholds use default constants for now (network-level
+ * configurability pending).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -102,7 +105,7 @@ export default function OpsDashboardPage() {
   const [, forceRender] = useState(0);
   const probeFailRef = useRef<Set<string>>(new Set());
 
-  // 深链 ?agentId=：预选下钻。
+  // deep link ?agentId=: preselect the drill-down.
   const deepLinkAgent = useMemo(
     () => new URLSearchParams(location.search).get('agentId'),
     [location.search],
@@ -123,7 +126,7 @@ export default function OpsDashboardPage() {
       ]);
       const nextNodes = nodeRes.status === 'fulfilled' ? nodeRes.value.nodes || [] : null;
       if (nextNodes) {
-        // 探针失败信号（best-effort：每 distinct scope 拉最近结果，失败静默）。
+        // failed-probe signal (best-effort: fetch the latest result per distinct scope, silently on failure).
         const scopes = new Set<string>();
         for (const n of nextNodes) if (n.gameId && n.env) scopes.add(`${n.gameId}|${n.env}`);
         const failed = new Set<string>();
@@ -148,9 +151,9 @@ export default function OpsDashboardPage() {
         }
         probeFailRef.current = failed;
 
-        // 防抖推进 + 触发重渲。
-        // 节点下线/销毁后其防抖状态不得永久驻留（agentId 复用会沿用旧
-        // tier/streak）；每轮按当前节点集合裁剪，避免 map 无界增长。
+        // advance the debounce + trigger a rerender.
+        // a node going offline/destroyed must not leave its debounce state behind forever (a reused agentId would inherit the old
+        // tier/streak); prune against the current node set each round to keep the map bounded.
         const aliveIds = new Set(nextNodes.map((n) => n.id));
         for (const id of Object.keys(tiersRef.current)) {
           if (!aliveIds.has(id)) delete tiersRef.current[id];
@@ -172,7 +175,7 @@ export default function OpsDashboardPage() {
         );
       }
     } catch {
-      // best-effort：单轮失败保留上一轮数据（过期由 isStale 兜底）。
+      // best-effort: a failed round keeps the previous round's data (staleness is backstopped by isStale).
     } finally {
       setLoading(false);
       forceRender((x) => x + 1);
@@ -185,7 +188,7 @@ export default function OpsDashboardPage() {
     return () => clearInterval(timer);
   }, [poll]);
 
-  // 深链下钻。
+  // deep-link drill-down.
   useEffect(() => {
     if (deepLinkAgent && !detail) {
       const target = nodes.find((n) => n.id === deepLinkAgent || n.hostname === deepLinkAgent);
@@ -221,7 +224,7 @@ export default function OpsDashboardPage() {
   );
   const sorted = useMemo(
     () => sortNodesForWall(nodes, (n) => currentTier(n)),
-    // currentTier 依赖 tiersRef（ref，重渲经 forceRender）；nodes 变化即重排。
+    // currentTier depends on tiersRef (a ref; rerenders go through forceRender); nodes changing re-sorts immediately.
     [nodes, forceRender],
   );
   const summary = useMemo(
@@ -250,7 +253,7 @@ export default function OpsDashboardPage() {
         />
       )}
 
-      {/* 聚合带 */}
+      {/* aggregate band */}
       <Card variant="borderless" style={{ marginBottom: 16 }}>
         <Row gutter={[16, 16]}>
           <Col xs={12} sm={8} md={4}>
@@ -294,7 +297,7 @@ export default function OpsDashboardPage() {
         </Space>
       </Card>
 
-      {/* 告警滚动条（实时事件流） */}
+      {/* alert ticker (live event stream) */}
       <Card
         variant="borderless"
         style={{ marginBottom: 16 }}
@@ -351,7 +354,7 @@ export default function OpsDashboardPage() {
         )}
       </Card>
 
-      {/* 节点卡片墙 */}
+      {/* node card wall */}
       <Card variant="borderless" title="节点健康" loading={loading && nodes.length === 0}>
         <div
           style={{
@@ -412,7 +415,7 @@ export default function OpsDashboardPage() {
         </div>
       </Card>
 
-      {/* 账号负载（OPS-002 边界：无账号分布数据源，待接入） */}
+      {/* account load (OPS-002 boundary: no account distribution data source, pending integration) */}
       <Card variant="borderless" title="账号负载视图" style={{ marginTop: 16 }}>
         <Alert
           type="info"
@@ -421,7 +424,7 @@ export default function OpsDashboardPage() {
         />
       </Card>
 
-      {/* 节点下钻 */}
+      {/* node drill-down */}
       <Modal
         open={!!detail}
         title={`${detail?.hostname || detail?.id || ''} 详情`}
