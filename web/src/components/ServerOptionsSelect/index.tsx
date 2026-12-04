@@ -3,27 +3,27 @@ import { Select, type SelectProps } from 'antd';
 import { useScopeReload } from '@/hooks/useScopeReload';
 
 /**
- * 「可搜索下拉 + 服务端聚合选项」的统一封装（#21/#22/#23/#26/#33/#34 族）。
+ * The unified wrapper for "searchable dropdown + server-side aggregated options" (the #21/#22/#23/#26/#33/#34 family).
  *
- * 背景：这类过滤器的选项必须由**服务端聚合接口**提供（distinct 全集），
- * 不能从当前过滤后的列表推导——#14 实证：选一项后选项塌缩成一项。且选项
- * 数据同样是 scoped 的：顶栏切游戏/环境后必须重拉（#38 审计族）。这两件事
- * 每个页面手写一遍必然漂移，收敛到这里：
- * - 挂载拉一次；全局 scope 变化自动重拉（useScopeReload 内置）；
- * - 取数失败静默保留上次选项（选项接口是辅助面，不打断表单）；
- * - 带 count 的选项渲染为 `label (count)`（与服务端聚合接口的资源数语义一致）；
- * - `epoch` 变化强制重拉（如「编辑语义保存后分类计数变了」这类写后刷新）。
+ * Background: these filters' options must come from the **server-side aggregate endpoint** (the full distinct set);
+ * they cannot be derived from the current filtered list -- proven by #14: after picking one option the options collapse
+ * to one. The option data is also scoped: switching game/environment in the top bar must refetch (the #38 audit
+ * family). Hand-writing both in every page would inevitably drift, so they converge here:
+ * - fetch once on mount; global scope changes refetch automatically (built into useScopeReload);
+ * - a fetch failure silently keeps the previous options (the option endpoint is auxiliary; it never interrupts the form);
+ * - options with a count render as `label (count)` (consistent with the aggregate endpoint's resource-count semantics);
+ * - an `epoch` change forces a refetch (post-write refreshes such as "category counts changed after a semantic save").
  */
 
 export type ServerSelectOptionInput = string | { value: string; label?: string; count?: number };
 
 export interface ServerOptionsSelectProps extends Omit<SelectProps, 'options' | 'loading'> {
-  /** 服务端聚合数据源：返回 distinct 选项全集（string 或 {value,label?,count?}）。
-   *  引用不稳定无妨——内部经 ref 转发，不会造成重复请求。 */
+  /** The server-side aggregate data source: returns the full distinct option set (string or {value,label?,count?}).
+   *  An unstable reference is fine -- it is forwarded through a ref internally, so no duplicate requests. */
   fetchOptions: () => Promise<readonly ServerSelectOptionInput[] | null | undefined>;
-  /** 变更即强制重拉（写操作后的计数刷新等）；默认不重拉。 */
+  /** A change forces a refetch (post-write count refreshes and the like); no refetch by default. */
   epoch?: unknown;
-  /** 选项加载完成回调：页面需要选项数据做别的事（如概览统计）时使用。 */
+  /** The options-loaded callback: for pages that need the option data for other purposes (such as overview stats). */
   onOptionsLoaded?: (options: { value: string; label: string; count?: number }[]) => void;
 }
 
@@ -46,8 +46,8 @@ export default function ServerOptionsSelect({
 }: ServerOptionsSelectProps) {
   const [options, setOptions] = useState<ServerSelectOption[]>([]);
   const [loading, setLoading] = useState(false);
-  // fetchOptions 每次渲染都是新闭包是常态（内联箭头函数），经 ref 转发，
-  // 保持 load 稳定引用，避免 effect 依赖抖动造成请求风暴。
+  // fetchOptions being a fresh closure on every render is the norm (inline arrow functions); forwarding through a ref
+  // keeps load's reference stable, keeping effect-dep churn from causing a request storm.
   const fetcherRef = useRef(fetchOptions);
   fetcherRef.current = fetchOptions;
   const loadedRef = useRef(onOptionsLoaded);
@@ -61,7 +61,7 @@ export default function ServerOptionsSelect({
       setOptions(normalized);
       loadedRef.current?.(normalized);
     } catch {
-      // 选项聚合失败保留上次选项；不弹错（过滤器可用性优先）
+      // On option-aggregation failure keep the previous options; no error toast (filter availability comes first)
     } finally {
       setLoading(false);
     }
@@ -71,7 +71,7 @@ export default function ServerOptionsSelect({
     void load();
   }, [load, epoch]);
 
-  // 顶栏切游戏/环境 → 选项全集随 scope 重拉
+  // Top-bar game/environment switch -> the full option set refetches with the scope
   useScopeReload(load);
 
   return (
