@@ -1,6 +1,6 @@
-/// 服务器地址设置向导（首次启动引导，设计稿插单 2026-09-30）：
-/// 未配置过服务器地址（无会话存储块）时进入；输入域名/URL →
-/// 格式校验 + 连通探测（GET /api/v1/public/site）→ 保存后进登录页。
+/// The server address setup wizard (first-launch guidance, design insertion ticket 2026-09-30):
+/// entered when no server address is configured (no session storage block); type a domain/URL ->
+/// format validation + a connectivity probe (GET /api/v1/public/site) -> after saving, on to the login page.
 library;
 
 import 'package:flutter/material.dart';
@@ -43,8 +43,8 @@ class _ServerSetupPageState extends ConsumerState<ServerSetupPage> {
     });
     try {
       await probeServer(ref.read(apiClientFactoryProvider)(url));
-      // 地址落盘（块形态 token=''）→ invalidate 后 App 根按「已配置未登录」
-      // 分支切登录页并预填本地址。
+      // The address is persisted (block shape token='') -> after invalidate the app root takes the
+      // "configured but not logged in" branch into the login page and prefills this address.
       await ref.read(sessionStoreProvider).saveServerUrl(url);
       ref.invalidate(sessionFutureProvider);
     } on ApiError catch (e) {

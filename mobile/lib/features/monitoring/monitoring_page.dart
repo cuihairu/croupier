@@ -1,5 +1,5 @@
-/// 监控大盘页（设计稿 §2.2）：性能快照三块卡片（运行时/宿主机/过载描红）
-/// + 全部只读。LB 统计（PromQL 代理）与设备/告警/审计入口按切片交付占位。
+/// The monitoring dashboard page (design §2.2): three performance snapshot cards (runtime/host/overload red marks)
+/// + all read-only. LB stats (the PromQL proxy) and the devices/alerts/audit entries land as placeholders per slice.
 library;
 
 import 'package:flutter/material.dart';
@@ -139,7 +139,7 @@ class _HostCard extends StatelessWidget {
   }
 }
 
-/// 过载行描红 +「过载」徽标（overload.*=true，设计稿 §2.2）。
+/// Red-marks overloaded rows + an "overloaded" badge (overload.*=true, design §2.2).
 Widget _metric(String label, String value, {bool overloaded = false}) {
   final valueStyle = overloaded
       ? const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)
@@ -171,8 +171,8 @@ Widget _metric(String label, String value, {bool overloaded = false}) {
   );
 }
 
-/// 二级页面入口：设备（已交付）/ 告警/审计随 M2 各切片交付启用；
-/// LB 统计为 PromQL 代理（依赖服务端 Prometheus），不接入移动端。
+/// Second-level page entries: devices (delivered); alerts/audit enable as their M2 slices ship;
+/// LB stats stay a PromQL proxy (depends on the server-side Prometheus) and do not enter the mobile client.
 class _EntriesCard extends StatelessWidget {
   const _EntriesCard();
 
