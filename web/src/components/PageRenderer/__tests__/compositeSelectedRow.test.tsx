@@ -1,4 +1,4 @@
-/** V5 T5.3 验收：选中行 → 动作参数取值（CompositeRenderer 组件级联动）。 */
+/** V5 T5.3 acceptance: a selected row -> the action's param values (the CompositeRenderer component-level linkage). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -7,8 +7,8 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// the heavy-DOM suite hits the default 5s per-case budget under coverage instrumentation load
+// (isolated runs stay green); relaxed the same way as the Ops/Jobs heavy suites
 jest.setTimeout(20000);
 
 const sections: CompositeSection[] = [
@@ -70,18 +70,18 @@ describe('CompositeRenderer 选中行联动（V5）', () => {
     });
     renderComposite(onExecute);
 
-    // autoRun：表格加载即执行
+    // autoRun: executes as soon as the table loads
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-table', expect.objectContaining({})),
     );
     await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument());
 
-    // 选中第一行（radio）
+    // select the first row (radio)
     const radios = document.querySelectorAll('input[type="radio"]');
     expect(radios.length).toBeGreaterThan(0);
     fireEvent.click(radios[0]);
 
-    // rowSelected → runBinding mailForm，nickname 取自 selectedRow
+    // rowSelected -> runBinding mailForm, with nickname taken from selectedRow
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith(
         'b-form',

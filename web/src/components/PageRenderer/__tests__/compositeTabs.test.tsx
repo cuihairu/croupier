@@ -1,6 +1,8 @@
-/** 发布渲染端 V2：display='tab' 区块按 group 聚合进 Tabs、组内按 tab
- * 标签聚合页、页内区块整行堆叠；tab 区块 autoRun 照常执行（不因分组
- * 被排除）。inline 与 tabbed 共存互不干扰。 */
+/** The publish render side V2: display='tab' blocks aggregate into
+ * Tabs by group, pages aggregate by the tab label within a group,
+ * and blocks inside a page stack full-row; a tab block's autoRun
+ * still executes (not excluded for being grouped). inline and
+ * tabbed coexist without interfering with each other. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -54,7 +56,7 @@ const sections: CompositeSection[] = [
     form: {
       jsonSchema: {
         type: 'object',
-        // schema 内 title 是纯字符串（JSON Schema 语义，非 LocalizedText）
+        // the title inside the schema is a plain string (JSON Schema semantics, not LocalizedText)
         properties: { reason: { type: 'string', title: '原因' } },
       },
     },
@@ -80,11 +82,11 @@ describe('CompositeRenderer V2：页签分组聚合', () => {
       data: { items: [{ uid: 'u1', nickname: 'bob' }], total: 1 },
     });
     renderComposite(onExecute);
-    // tabTable/tabFields 同标签「列表页」→ 聚进同一页；tabNoLabel 无 tab →
-    // 组内第 2 个新建页，兜底「页签 2」
+    // tabTable/tabFields share the label "list page" -> aggregated into the same page; tabNoLabel has no tab ->
+    // the group's second new page, falling back to "tab 2"
     expect(screen.getByRole('tab', { name: '列表页' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /页签\s*2/ })).toBeInTheDocument();
-    // inline 区块仍在 Tabs 之外渲染
+    // the inline block still renders outside the Tabs
     expect(screen.getByText('页首概览')).toBeInTheDocument();
   });
 
@@ -106,7 +108,7 @@ describe('CompositeRenderer V2：页签分组聚合', () => {
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-tab-table', expect.objectContaining({})),
     );
-    // inline 区块 autoRun=false 不执行
+    // the inline block with autoRun=false does not execute
     expect(onExecute).not.toHaveBeenCalledWith('b-inline', expect.objectContaining({}));
   });
 

@@ -15,7 +15,7 @@ jest.mock('@/services/api/support', () => ({
   deleteTicket: jest.fn(),
   addTicketComment: jest.fn(),
   transitionTicket: jest.fn(),
-  // #25 关联缺陷：详情页新引入的关联读写
+  // #25 the related defect: the detail page's newly introduced related read/write
   listTicketBugs: jest.fn().mockResolvedValue([]),
   linkTicketBug: jest.fn().mockResolvedValue(undefined),
   unlinkTicketBug: jest.fn().mockResolvedValue(undefined),
@@ -23,8 +23,8 @@ jest.mock('@/services/api/support', () => ({
 
 jest.mock('@/services/api/storage', () => ({ uploadAsset: jest.fn() }));
 
-// Risk/Strategies 直渲染：service 全 resolve（App.useApp 的 message 不被
-// 触达），锁「真实页面」而非占位。
+// Risk/Strategies render directly: the service fully resolves (App.useApp's message is not
+// reached); locks the real page rather than a placeholder.
 jest.mock('@/services/api/opsCapture', () => ({
   getCaptureGates: jest.fn().mockResolvedValue({ key: 'capture.gates', version: 0, content: '' }),
   listCaptureGatesVersions: jest.fn().mockResolvedValue([]),
@@ -34,16 +34,16 @@ jest.mock('@/services/api/ops', () => ({
   listOpsNodes: jest.fn().mockResolvedValue({ nodes: [] }),
 }));
 
-// 整页渲染用例在 coverage instrumentation 负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// the full-page render case hits the default 5s per-case budget under coverage instrumentation load
+// (isolated runs stay green); relaxed the same way as the Ops/Jobs heavy suites
 jest.setTimeout(20000);
 
 jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
   useParams: () => ({ id: 'ticket-1' }),
   useModel: () => ({ initialState: { currentUser: { name: 'tester' } } }),
-  // 与 tests/setupTests.jsx 的全局 mock 同契约：返回 defaultMessage，
-  // 并做 {placeholder} 插值（真实 intl 行为），供「工单详情 #{id}」等 ICU 模板串断言
+  // same contract as tests/setupTests.jsx's global mock: returns defaultMessage,
+  // and does {placeholder} interpolation (real intl behavior), for asserting ICU template strings like "ticket detail #{id}"
   useIntl: () => ({
     formatMessage: ({ defaultMessage }, values) =>
       Object.entries(values || {}).reduce(

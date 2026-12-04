@@ -1,8 +1,10 @@
-/** U10 区块级条件显示渲染覆盖。
+/** The U10 block-level conditional display render coverage.
  *
- * 覆盖路径：visibleWhen 不满足时区块不渲染但 autoRun 执行照常、
- * staticForm 值（values 寻址段）驱动条件翻转区块出现/消失、
- * tab 区块条件过滤（页签页内）。 */
+ * Covered paths: when visibleWhen is unsatisfied the block does
+ * not render but autoRun still executes; staticForm values (the
+ * values addressing segment) drive the condition flipping a
+ * block in/out; tab block conditional filtering (inside a
+ * tabbed page). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -49,7 +51,7 @@ describe('CompositeRenderer U10：区块级条件显示', () => {
       expect(onExecute).toHaveBeenCalledWith('b-vip', expect.objectContaining({})),
     );
     await sleep(100);
-    // 来源区块无值（undefined ≠ 'advanced'）→ 不渲染
+    // the source block has no value (undefined is not 'advanced') -> does not render
     expect(screen.queryByText('VIP 视图')).not.toBeInTheDocument();
   });
 
@@ -88,7 +90,7 @@ describe('CompositeRenderer U10：区块级条件显示', () => {
 
     const modeInput = (await screen.findByLabelText('模式')) as HTMLInputElement;
     fireEvent.change(modeInput, { target: { value: 'advanced' } });
-    // static 值 400ms 防抖写入 results → 条件翻转
+    // the static value writes into results after the 400ms debounce -> the condition flips
     await waitFor(() => expect(screen.getByText('VIP 视图')).toBeInTheDocument(), {
       timeout: 1500,
     });
@@ -118,7 +120,7 @@ describe('CompositeRenderer U10：区块级条件显示', () => {
     ];
     const onExecute = jest.fn().mockResolvedValue({ data: { selected: { uid: 'u1' } } });
     renderComposite(sections, onExecute);
-    // 上游 autoRun 结果写入 results → 下游条件求值命中
+    // the upstream autoRun result writes into results -> the downstream condition evaluation hits
     await waitFor(() => expect(screen.getByText('详情面板')).toBeInTheDocument(), {
       timeout: 2000,
     });
@@ -155,8 +157,8 @@ describe('CompositeRenderer U10：区块级条件显示', () => {
     renderComposite(sections, onExecute);
     expect(await screen.findByText('展示页')).toBeInTheDocument();
     expect(screen.getByText('隐藏页')).toBeInTheDocument();
-    // 条件不满足的区块不在文档中（其页签容器仍在）
+    // the unsatisfied block is absent from the document (its tab container remains)
     expect(screen.queryByText('隐藏区块')).not.toBeInTheDocument();
-    expect(screen.queryByText('展示区块')).not.toBeInTheDocument(); // 非激活页不渲染属 Tabs 惰性
+    expect(screen.queryByText('展示区块')).not.toBeInTheDocument(); // a non-active page not rendering is Tabs' laziness
   });
 });

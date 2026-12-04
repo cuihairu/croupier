@@ -1,13 +1,18 @@
 /**
- * i18n 语言切换回归
+ * The i18n language-switch regression
  *
- * 2026-09 i18n 迁移后页面文案来自 locales 词典：默认（zh-CN）渲染中文，
- * en-US 渲染英文。本用例锁定 umi locale 选择链（localStorage umi_locale >
- * navigator.language）与词典装载不回退失效——防止后续批次迁移把已迁移
- * 页面的 en 译文或 zh 默认渲染弄丢。
+ * After the 2026-09 i18n migration the page copy comes from the
+ * locales dictionaries: the default (zh-CN) renders Chinese,
+ * en-US renders English. This case locks the umi locale selection
+ * chain (localStorage umi_locale > navigator.language) and the
+ * dictionary load not regressing into failure -- preventing later
+ * migration batches from losing an already-migrated page's en
+ * translations or zh default rendering.
  *
- * 其余 spec 在 playwright.config 两个 project 显式 pin zh-CN 下断言中文
- * （devices['Desktop Chrome'] 自带 en-US 会经 baseNavigator 盖过默认值）。
+ * The other specs assert Chinese under the two playwright.config
+ * projects explicitly pinning zh-CN (devices['Desktop Chrome']
+ * ships en-US which would override the default through
+ * baseNavigator).
  */
 
 import { test, expect } from '@playwright/test';
@@ -19,14 +24,14 @@ test.describe('locale 切换', () => {
   });
 
   test('en-US 下资源详情弹窗渲染英文词典文案', async ({ page }) => {
-    // umi locale 优先级：localStorage umi_locale > navigator.language；
-    // init script 在应用脚本引导前写入，页面启动即选中 en-US
+    // umi locale priority: localStorage umi_locale > navigator.language;
+    // the init script writes before the app scripts bootstrap; the page starts with en-US selected
     await page.addInitScript(() => localStorage.setItem('umi_locale', 'en-US'));
 
     await page.goto('/functions/resource-catalog');
     await waitForPageReady(page);
 
-    // title 属性来自未迁移的列表页（中文），icon 兜底定位不受语言影响
+    // the title attribute comes from the not-yet-migrated list page (Chinese); the icon fallback locator is language-independent
     const detailBtn = page
       .locator('button[title="查看详情"], .ant-table-tbody button:has(.anticon-eye)')
       .first();
@@ -34,7 +39,7 @@ test.describe('locale 切换', () => {
     await detailBtn.click();
 
     await expectModalVisible(page);
-    // pages.resourceCatalog.detail.title 的 en-US 词典值
+    // pages.resourceCatalog.detail.title's en-US dictionary value
     await expect(
       page.getByRole('dialog').getByText('Resource Details', { exact: true }),
     ).toBeVisible();
@@ -51,7 +56,7 @@ test.describe('locale 切换', () => {
     await detailBtn.click();
 
     await expectModalVisible(page);
-    // pages.resourceCatalog.detail.title 的 zh-CN 词典值（非 defaultMessage 回退）
+    // pages.resourceCatalog.detail.title's zh-CN dictionary value (not the defaultMessage fallback)
     await expect(page.getByRole('dialog').getByText('资源详情', { exact: true })).toBeVisible();
   });
 });

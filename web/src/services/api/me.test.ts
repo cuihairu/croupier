@@ -54,7 +54,7 @@ describe('services/api/me getMyProfile', () => {
     mockedRequest.mockResolvedValue({
       username: 'legacy',
       nickname: '旧昵称',
-      // displayName 缺失 → 回退 nickname；active 非 boolean → undefined；roles 非数组 → []
+      // displayName missing -> falls back to nickname; active not a boolean -> undefined; roles not an array -> []
       active: 'yes',
       roles: 'admin',
     });
@@ -133,10 +133,10 @@ describe('services/api/me getMyGames', () => {
           permissions: ['players:read'],
         },
         {
-          // gameId 缺失 → 回退 name；envs 缺失 → 从 envMeta 提取（滤掉空值与 undefined 元素）
+          // gameId missing -> falls back to name; envs missing -> extracted from envMeta (filtering out empty values and undefined elements)
           name: 'legacy',
           envMeta: [{ env: 'prod' }, { env: undefined }, undefined],
-          // permissions 非数组 → []
+          // permissions not an array -> []
           permissions: 'not-an-array',
         },
       ],
@@ -201,7 +201,7 @@ describe('services/api/me getMyPermissions', () => {
   it('normalizes malformed permission rows', async () => {
     mockedRequest.mockResolvedValue({
       permissions: [
-        // resource 缺失 → ''；actions 非数组 → []
+        // resource missing -> ''; actions not an array -> []
         { actions: 'not-an-array' },
       ],
     });
@@ -217,7 +217,7 @@ describe('services/api/me getMyPermissions', () => {
   it('omits params entirely when no scope query is given', async () => {
     mockedRequest.mockResolvedValue({});
 
-    // 响应缺字段时不得凭空注入 permissionIDs / rolePermissions
+    // a response missing fields must not inject permissionIDs / rolePermissions out of thin air
     await expect(getMyPermissions()).resolves.toEqual({ permissions: [] });
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/profile/permissions', {
       params: undefined,
@@ -230,8 +230,8 @@ describe('services/api/me getMyPermissions', () => {
     await expect(getMyPermissions()).resolves.toEqual({ permissions: [] });
   });
 
-  // BUG-020：角色名不是权限 id。归一化层再兜一层，任何把角色名塞进
-  // permissionIDs 的后端实现都不会漏到权限树上。
+  // BUG-020: a role name is not a permission id. The normalization layer adds one more guard, so a backend
+  // implementation stuffing role names into permissionIDs never leaks onto the permission tree.
   it('drops role names leaked into permissionIDs', async () => {
     mockedRequest.mockResolvedValue({
       roles: ['viewer'],

@@ -1,9 +1,11 @@
 /**
- * 真实 OpenAPI /players source 导入与绑定 helper。
+ * The real OpenAPI /players source import and binding helper.
  *
- * 供 openapi-source.spec.ts（完整链路断言）与 openapi-crud.spec.ts
- * （消费侧就绪前置）复用。ensurePlayersSourceBound 幂等：scope 中已存在
- * 全部绑定的 players source 时直接复用，不重复导入。
+ * Reused by openapi-source.spec.ts (full-chain assertions) and
+ * openapi-crud.spec.ts (the consumer-side readiness precondition).
+ * ensurePlayersSourceBound is idempotent: when the scope already
+ * holds the players source with all bindings it reuses it
+ * directly instead of importing again.
  */
 
 import type { APIRequestContext } from '@playwright/test';
@@ -64,9 +66,10 @@ export const playersOperations: OpenAPIPlayersOperation[] = [
 ];
 
 /**
- * provider 文档中的批量动作（camelCase operationId）。运行时注册的
- * functionId 恒小写（control_handler 折叠），绑定与断言侧统一经
- * boundFunctionId 归一。
+ * The batch action in the provider document (a camelCase
+ * operationId). The runtime-registered functionId is always
+ * lowercase (control_handler folding); the binding and assertion
+ * sides normalize uniformly through boundFunctionId.
  */
 export const playersBatchRechargeOperation: OpenAPIPlayersOperation = {
   operationId: 'player.batchRecharge',
@@ -76,13 +79,13 @@ export const playersBatchRechargeOperation: OpenAPIPlayersOperation = {
   capability: 'action',
 };
 
-/** provider 文档的全部 operation（CRUD/kick + batchRecharge 批量动作）。 */
+/** All operations of the provider document (CRUD/kick + the batchRecharge batch action). */
 export const playersAllOperations: OpenAPIPlayersOperation[] = [
   ...playersOperations,
   playersBatchRechargeOperation,
 ];
 
-/** 绑定/断言使用的运行时 functionId（恒小写折叠）。 */
+/** The runtime functionId used for binding/assertions (always lowercase-folded). */
 export function boundFunctionId(operation: OpenAPIPlayersOperation): string {
   return `players.${operation.operationId.toLowerCase()}`;
 }
@@ -216,8 +219,9 @@ export async function ensurePlayersResourcePublished(
 }
 
 /**
- * 删除当前 scope 内所有 players-provider source 的 provider binding，使
- * resource:players 派生对象回收。用于让“从零导入”场景可重复执行。
+ * Deletes every players-provider source's provider binding inside
+ * the current scope so the resource:players derived objects get
+ * reclaimed. Makes the "import from zero" scenario repeatable.
  */
 export async function cleanupPlayersSourceBindings(
   request: APIRequestContext,
@@ -245,7 +249,7 @@ export async function cleanupPlayersSourceBindings(
       expect([200, 204]).toContain(deleteResponse.status());
     }
   }
-  // 等待派生 proposal 回收完成。
+  // wait for the derived proposal's reclamation to finish.
   await expect
     .poll(
       async () => {

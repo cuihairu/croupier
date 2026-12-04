@@ -1,5 +1,5 @@
 /**
- * 场景 6: 异步任务 - TaskPage 完整功能
+ * Scenario 6: async task - the TaskPage's full functionality
  */
 
 import { test, expect } from '@playwright/test';
@@ -14,7 +14,7 @@ test.describe('异步任务', () => {
     await navigateToConsole(page, 'reward', 'task--reward.batchGrant');
     await waitForPageReady(page);
 
-    // 验证表单渲染
+    // verify the form rendering
     await expectFormVisible(page);
   });
 
@@ -22,7 +22,7 @@ test.describe('异步任务', () => {
     await navigateToConsole(page, 'reward', 'task--reward.batchGrant');
     await waitForPageReady(page);
 
-    // 任务参数来自发布 PageSpec 的 schema，字段缺失必须使测试失败。
+    // the task params come from the published PageSpec's schema; a missing field must fail the test.
     const playerIdsInput = page.getByLabel(/玩家ID|playerIds/i).first();
     await expect(playerIdsInput).toBeVisible();
     await playerIdsInput.fill('1001,1002,1003');
@@ -31,7 +31,7 @@ test.describe('异步任务', () => {
     await expect(rewardIdInput).toBeVisible();
     await rewardIdInput.fill('100');
 
-    // 提交任务
+    // submit the task
     const submitBtn = page.getByRole('button', { name: /提\s*交|开始|执\s*行/ }).first();
     await expect(submitBtn).toBeVisible();
     const executeResponse = page.waitForResponse(
@@ -43,8 +43,8 @@ test.describe('异步任务', () => {
     const execute = await executeResponse;
     expect(execute.status()).toBe(200);
     await expect(page.getByText('任务已提交', { exact: true }).first()).toBeVisible();
-    // taskId 只进 pageState（状态轮询/下游绑定消费），不上屏：契约在
-    // execute 响应载荷断言（副标题不再渲染 raw pageKey）
+    // taskId only goes into pageState (consumed by status polling / downstream bindings), never on screen: the contract is
+    // asserted on the execute response payload (the subtitle no longer renders the raw pageKey)
     const executeBody = (await execute.json()) as {
       result?: { kind?: string; taskId?: string };
     };

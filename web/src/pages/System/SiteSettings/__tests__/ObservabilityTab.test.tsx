@@ -1,16 +1,25 @@
 /**
- * 观测配置子 Tab 单测（覆盖率巡检：0% → 行覆盖 100%）。
+ * The observability-config sub-Tab unit test (coverage patrol:
+ * 0% -> 100% line coverage).
  *
- * 锁定契约：三个观测平台入口（Alertmanager/Grafana Explore/Jaeger）的读
- * （回填 + 来源三态徽标 database→数据库覆盖 / config→环境变量 / 缺省→未配置）、
- * 写（trim 落库、空值=清除覆盖走 clearSiteSetting、恢复按钮置空即存）、
- * 失败路径（加载/保存兜底文案、失败不重拉）与 Card loading 骨架收尾。
+ * Locked contract: the read of the three observability platform
+ * entries (Alertmanager/Grafana Explore/Jaeger) (the backfill +
+ * the source's three-state badge database->database override /
+ * config->environment variable / default->not configured), the
+ * write (trim persisted, an empty value = clearing the override
+ * through clearSiteSetting, the restore button storing on
+ * blanking), the failure paths (the load/save fallback copy, a
+ * failure not re-fetching) and the Card loading skeleton's
+ * finish.
  *
- * mock 口径沿用同目录 index.test.tsx / NotificationTab.test.tsx。
+ * The mock conventions follow the same directory's index.test.tsx
+ * and NotificationTab.test.tsx.
  *
- * 边界（诚实）：saveField 的 `if (!meta) return;` 守卫经 UI 不可达——按钮
- * onClick 闭包只传 FIELDS 自有键，不造假用例；help 渲染为字段定义恒有项，
- * 无 help 缺省分支可补。
+ * Boundary (honest): saveField's `if (!meta) return;` guard is
+ * unreachable via the UI -- the button's onClick closure only
+ * passes FIELDS' own keys, no fabricated cases; help renders from
+ * the field definitions which always have items, so there is no
+ * help-default branch left to cover.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -78,7 +87,7 @@ function renderTab() {
   );
 }
 
-/** 定位控件所在 Form.Item 内的按钮（三行各有「保存」，禁止全局 [0]） */
+/** The buttons inside the Form.Item holding the control (all three rows have a save; a global [0] is forbidden). */
 function buttonIn(control: HTMLElement, name: string): HTMLElement {
   const item = control.closest('.ant-form-item');
   expect(item).not.toBeNull();
@@ -98,14 +107,14 @@ describe('ObservabilityTab 加载', () => {
 
     expect(await screen.findByDisplayValue('http://alertmanager:9093')).toBeInTheDocument();
     expect(screen.getByDisplayValue('http://grafana:3000/explore')).toBeInTheDocument();
-    // jaegerUrl 为空串：表单不回填（输入保持空）
+    // jaegerUrl is an empty string: the form does not backfill (the input stays empty)
     expect(screen.getByPlaceholderText('http://jaeger:16686')).toHaveValue('');
 
     expect(screen.getByText('数据库覆盖')).toBeInTheDocument();
     expect(screen.getByText('环境变量')).toBeInTheDocument();
     expect(screen.getByText('未配置')).toBeInTheDocument();
 
-    // 恢复按钮仅在 database 来源行（alertmanager）
+    // the restore button only on the database-source row (alertmanager)
     const am = screen
       .getByDisplayValue('http://alertmanager:9093')
       .closest('.ant-form-item') as HTMLElement;
@@ -115,12 +124,12 @@ describe('ObservabilityTab 加载', () => {
       .closest('.ant-form-item') as HTMLElement;
     expect(within(gr).queryByRole('button', { name: '恢复' })).not.toBeInTheDocument();
 
-    // help 经 intl 渲染（字段定义恒有项）
+    // help renders through intl (the field definition always has items)
     expect(screen.getByText('链路追踪查询入口')).toBeInTheDocument();
   });
 
   it('加载失败：错误提示走 extractErrorMessage 兜底，表单空、徽标全落「未配置」', async () => {
-    mFetch.mockRejectedValue(undefined); // 非 Error 对象：锁定 fallback 分支
+    mFetch.mockRejectedValue(undefined); // not an Error object: locks the fallback branch
     renderTab();
 
     expect(await screen.findByText('加载观测配置失败')).toBeInTheDocument();
@@ -164,7 +173,7 @@ describe('ObservabilityTab 保存（saveField）', () => {
     fireEvent.click(buttonIn(input, '保存'));
 
     expect(await screen.findByText('obs url invalid')).toBeInTheDocument();
-    // finally 分支：savingKey 复位，按钮退出 loading
+    // the finally branch: savingKey resets and the button leaves loading
     await waitFor(() => expect(buttonIn(input, '保存')).not.toHaveClass('ant-btn-loading'));
     expect(mFetch).toHaveBeenCalledTimes(1);
   });
