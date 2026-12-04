@@ -17,9 +17,10 @@ import ConstantFieldsEditor from './ConstantFieldsEditor';
 const { Text } = Typography;
 
 /**
- * 导入常量向导（组件库入口）：上传 Excel/JSON → 预览/微调 → 保存为
- * 常量模板（staticForm 子树）。保存后组件库出现该模板，组合页拖选即用；
- * 常量配置更新时删除旧模板重新导入（或后续做在线更新）。
+ * The import-constants wizard (the component-library entry): upload Excel/JSON -> preview/fine-tune -> save as a
+ * constant template (a staticForm subtree). After saving, the template appears in the component library and is ready to
+ * drag-select in the composite page; when the constant config changes, delete the old template and re-import (or move to
+ * online updates later).
  */
 export default function ConstantImportModal({
   open,
@@ -28,7 +29,7 @@ export default function ConstantImportModal({
 }: {
   open: boolean;
   onCancel: () => void;
-  /** 保存成功回调（携带模板名，用于提示/刷新列表）。 */
+  /** The save-success callback (carries the template name, for the toast/list refresh). */
   onSaved: (name: string) => void;
 }) {
   const [fields, setFields] = useState<ConstantField[]>([]);
@@ -74,7 +75,7 @@ export default function ConstantImportModal({
               intl.formatMessage(
                 {
                   id: 'pages.pageStudio.editor.constantImport.jsonFormatHint',
-                  // 字面 JSON 示例经 ICU value 传入（defaultMessage 直嵌花括号会破坏 ICU 解析）
+                  // Literal JSON examples go in via an ICU value (embedding braces directly in defaultMessage breaks ICU parsing)
                   defaultMessage: 'JSON 需为 {example}',
                 },
                 {
@@ -114,8 +115,8 @@ export default function ConstantImportModal({
     }
     setSaving(true);
     try {
-      // 一种常量一个组件：每个常量保存为独立的单下拉 staticForm 模板，
-      // 组件库按常量名展示，组合页里自由拖选数量与位置
+      // One component per constant: each constant is saved as a standalone single-dropdown staticForm template,
+      // shown in the component library by constant name; the composite page drag-selects as many as it needs, wherever it wants
       const batch = Date.now().toString(36);
       let created = 0;
       for (const [i, f] of fields.entries()) {
@@ -231,7 +232,7 @@ export default function ConstantImportModal({
           {intl.formatMessage(
             {
               id: 'pages.pageStudio.editor.constantImport.formatHint',
-              // 字面 JSON 示例经 ICU value 传入（defaultMessage 直嵌花括号会破坏 ICU 解析）
+              // Literal JSON examples go in via an ICU value (embedding braces directly in defaultMessage breaks ICU parsing)
               defaultMessage:
                 'Excel 长表：名称|值|标签（同名称多行聚合）；宽表：名称|选项…；JSON：{example}',
             },

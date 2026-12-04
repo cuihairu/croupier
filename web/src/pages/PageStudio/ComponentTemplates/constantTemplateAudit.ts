@@ -1,11 +1,11 @@
 import type { PageNode } from '../CompositeEditor/model';
 import { staticFormNodeFromFields, type ConstantField } from '../CompositeEditor/constants';
 
-/** 组件模板审计/示例数据工具（组件模板页专用）。 */
+/** The component-template audit / sample-data tool (used only by the component-template page). */
 
 /**
- * 统计单个 staticForm 节点 staticSchema 声明的常量字段数。
- * 非 staticForm 节点或 schema 解析失败返回 0。
+ * Counts the constant fields declared in a single staticForm node's staticSchema.
+ * Returns 0 for non-staticForm nodes or on schema parse failure.
  */
 export function countStaticFormFields(node: PageNode): number {
   if (node?.type !== 'staticForm') return 0;
@@ -19,7 +19,7 @@ export function countStaticFormFields(node: PageNode): number {
   }
 }
 
-/** 树中任一 staticForm 节点的最大常量字段数（无 staticForm 返回 0）。 */
+/** The maximum constant-field count over every staticForm node in the tree (0 when there is no staticForm). */
 export function maxConstantsInTree(tree: unknown[]): number {
   if (!Array.isArray(tree)) return 0;
   let max = 0;
@@ -42,14 +42,14 @@ export interface LegacyMergedTemplateLike {
 }
 
 /**
- * 旧版合并常量模板：一个 staticForm 节点塞了多个常量字段
- * （新规范是「一种常量一个独立模板」，每个模板恰好 1 个字段）。
+ * The legacy merged constant template: one staticForm node stuffed with multiple constant fields
+ * (the new convention is "one constant, one standalone template", each template holding exactly 1 field).
  */
 export function findLegacyMergedTemplates<T extends LegacyMergedTemplateLike>(templates: T[]): T[] {
   return templates.filter((t) => maxConstantsInTree(t.tree) > 1);
 }
 
-/** 示例常量模板创建 payload（与 ConstantImportModal 的 POST 形状一致）。 */
+/** The sample constant-template create payload (the same shape as ConstantImportModal's POST). */
 export interface ConstantTemplatePayload {
   key: string;
   name: { 'zh-CN': string; 'en-US': string };
@@ -89,8 +89,8 @@ const DEMO_CONSTANTS: Array<{ suffix: string; title: string; titleEn: string; op
   ];
 
 /**
- * 示例常量模板（演示假数据）：一种常量一个独立单下拉 staticForm 模板。
- * key 固定为 consts--demo-*（重复生成前可按 key 去重，保证幂等）。
+ * Sample constant templates (demo fake data): one standalone single-dropdown staticForm template per constant.
+ * The keys are fixed as consts--demo-* (dedupe by key before regenerating to keep it idempotent).
  */
 export function demoConstantTemplatePayloads(): ConstantTemplatePayload[] {
   return DEMO_CONSTANTS.map(({ suffix, title, titleEn, options }) => {
