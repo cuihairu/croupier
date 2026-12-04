@@ -1,6 +1,9 @@
 /**
- * 游戏管理独立页面：games:write 门控（按钮级）、列表渲染（图标/标识/显示名/环境数）、
- * 删除门禁（有环境禁删 + 无环境确认删除）、新增/编辑跳页。
+ * The standalone game-management page: games:write gating
+ * (button level), list rendering (icon/identifier/display
+ * name/env count), delete gating (with envs deletion
+ * forbidden + without envs confirm-to-delete), and
+ * create/edit page jumps.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -75,7 +78,7 @@ describe('GamesManage 游戏管理页', () => {
 
     expect(await screen.findByText('alpha')).toBeInTheDocument();
     expect(screen.getByText('阿尔法')).toBeInTheDocument();
-    // beta 无显示名 → 兜底显示标识
+    // beta has no display name -> falls back to showing the identifier
     expect(screen.getAllByText('beta').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getAllByTestId('game-icon').length).toBe(2);
@@ -113,12 +116,12 @@ describe('GamesManage 游戏管理页', () => {
     expect(screen.getByTestId('game-delete-2')).toBeEnabled();
 
     fireEvent.click(screen.getByTestId('game-delete-2'));
-    // modal.confirm 确认按钮出现在 portal 中，行内删除按钮不参与匹配
+    // the modal.confirm confirm button appears in the portal; the in-row delete button does not join the match
     const okButton = await screen.findByRole('button', { name: /^(OK|确\s*定)$/ });
     fireEvent.click(okButton);
 
     await waitFor(() => expect(mockDeleteGame).toHaveBeenCalledWith(2));
-    // 删除成功后重拉列表
+    // the list re-fetches after a successful delete
     await waitFor(() => expect(mockListGamesMeta).toHaveBeenCalledTimes(2));
   });
 });

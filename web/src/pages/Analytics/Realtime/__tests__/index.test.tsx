@@ -1,8 +1,12 @@
 /**
- * 实时大屏网格结构（2026-09 卡片统一网格改造）：auto-fit CSS Grid 取代
- * 固定 span 的 Row/Col；主次指标三分组（实时活跃/规模与存量/收入转化）；
- * 全部 12 张指标卡渲染。hook 整体 mock（SSE 不进 jsdom），交互逻辑由
- * useRealtimeStream.test.tsx 与 Toolbar.test.tsx 覆盖。
+ * The realtime dashboard grid structure (the 2026-09
+ * unified card-grid rework): an auto-fit CSS Grid replaces
+ * the fixed-span Row/Col; the primary and secondary
+ * metrics form three groups (realtime active / scale and
+ * stock / revenue conversion); all 12 metric cards render.
+ * The hook is mocked wholesale (SSE does not enter jsdom);
+ * the interaction logic is covered by
+ * useRealtimeStream.test.tsx and Toolbar.test.tsx.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -40,18 +44,18 @@ describe('实时大屏网格结构', () => {
 
   it('12 张指标卡全部渲染（分组归位）', () => {
     render(<AnalyticsRealtimePage />);
-    // 实时活跃组
+    // the realtime-active group
     expect(screen.getByText('实时在线')).toBeInTheDocument();
     expect(screen.getByText('1分钟活跃')).toBeInTheDocument();
     expect(screen.getByText('5分钟活跃')).toBeInTheDocument();
     expect(screen.getByText('15分钟活跃')).toBeInTheDocument();
-    // 规模与存量组
+    // the scale-and-stock group
     expect(screen.getByText('今日峰值在线')).toBeInTheDocument();
     expect(screen.getByText('历史峰值在线')).toBeInTheDocument();
     expect(screen.getByText('今日DAU')).toBeInTheDocument();
     expect(screen.getByText('今日新增')).toBeInTheDocument();
     expect(screen.getByText('注册用户总数')).toBeInTheDocument();
-    // 收入转化组
+    // the revenue-conversion group
     expect(screen.getByText('5分钟订单额(元)')).toBeInTheDocument();
     expect(screen.getByText('支付成功率')).toBeInTheDocument();
     expect(screen.getByText('今日充值(元)')).toBeInTheDocument();

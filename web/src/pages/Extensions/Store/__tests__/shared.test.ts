@@ -1,15 +1,24 @@
 /**
- * Store shared 纯逻辑单测（覆盖率巡检：buildSchemaDefaults /
- * normalizeConfigBySchema 矩阵收口，Extensions 簇收尾件）。
+ * The Store shared pure-logic unit test (the coverage
+ * patrol: the buildSchemaDefaults /
+ * normalizeConfigBySchema matrix closure, the Extensions
+ * cluster's closing piece).
  *
- * buildSchemaDefaults：schema 缺省/非对象、properties 缺省/非对象 → {}；
- * 仅拾取显式携带 default 键的属性（hasOwnProperty 口径，非真值判定——
- * default: false/0 也要拾取）；null 属性条目安全跳过。
- * normalizeConfigBySchema：无 schema/无 properties 时 rawConfig 原样透传
- * （rawConfig 缺省 → {}）；number/integer 数字串转换（NaN 串保留原文、
- * integer 截断）；boolean 'true'/'1'/'false'/'0'（含大小写与空白）、
- * 其他串不动；array/object JSON 串解析（坏 JSON 保留原文交后端校验）；
- * null 值跳过；未知类型不动。
+ * buildSchemaDefaults: schema missing/non-object,
+ * properties missing/non-object -> {}; only properties
+ * explicitly carrying a default key are picked up (the
+ * hasOwnProperty criterion, not truthiness -- default:
+ * false/0 must be picked up too); null property entries
+ * are safely skipped.
+ * normalizeConfigBySchema: with no schema/no properties
+ * the rawConfig passes through as-is (a missing rawConfig
+ * -> {}); number/integer numeric-string conversion (a NaN
+ * string keeps the original text, integer truncates);
+ * boolean 'true'/'1'/'false'/'0' (case and whitespace
+ * included), other strings untouched; array/object
+ * JSON-string parsing (bad JSON keeps the original text
+ * for the backend to validate); null values skipped;
+ * unknown types untouched.
  */
 import { buildSchemaDefaults, normalizeConfigBySchema } from '../shared';
 
@@ -56,7 +65,7 @@ describe('normalizeConfigBySchema', () => {
     expect(normalizeConfigBySchema(raw, undefined)).toBe(raw);
     expect(normalizeConfigBySchema(raw, {})).toBe(raw);
     expect(normalizeConfigBySchema(undefined as never, undefined)).toEqual({});
-    // schema/properties 非对象（真值但形态错）→ 同样原样透传
+    // schema/properties non-object (truthy but wrongly shaped) -> passed through as-is the same
     expect(normalizeConfigBySchema(raw, 'x' as never)).toBe(raw);
     expect(normalizeConfigBySchema(raw, { properties: 'x' as never })).toBe(raw);
   });
@@ -67,7 +76,7 @@ describe('normalizeConfigBySchema', () => {
 
   it('rawConfig 缺省但 schema 有效 → {} 起点（防御翼）', () => {
     expect(normalizeConfigBySchema(undefined as never, schema)).toEqual({});
-    // 31/33 两行的 rawConfig||{} 兜底：缺省 rawConfig 配坏形态 schema
+    // the rawConfig||{} fallback of the two lines 31/33: a missing rawConfig paired with a bad-shaped schema
     expect(normalizeConfigBySchema(undefined as never, { properties: 'x' as never })).toEqual({});
   });
 
@@ -98,7 +107,7 @@ describe('normalizeConfigBySchema', () => {
     expect(normalizeConfigBySchema({ enabled: 'yes' }, schema)).toEqual({
       enabled: 'yes',
     });
-    // false/0 两臂（含空白）
+    // the false/0 two arms (whitespace included)
     expect(normalizeConfigBySchema({ enabled: 'false' }, schema)).toEqual({
       enabled: false,
     });

@@ -1,11 +1,18 @@
 /**
- * Extensions/DomainEntry 页面回归（OPEN-ISSUES #46 批次 4）
+ * The Extensions/DomainEntry page regression (OPEN-ISSUES
+ * #46 batch 4).
  *
- * 批次 1 修复后（canonical 端点 installations/:id/pages + 移除 .catch 静默），
- * 本批补页面级真实渲染用例，替换「入口区块恒 Empty」的历史现状：
- * ① 有安装实例 → 拉页面绑定 → 入口卡渲染 title/route；
- * ② 无安装实例 → Empty 文案且不调 pages 端点；
- * ③ 拉取失败 → message.error 提示（批次 1 前被静默吞掉），页面不崩。
+ * After the batch-1 fix (the canonical endpoint
+ * installations/:id/pages + removing the .catch silence),
+ * this batch adds page-level real-rendering cases,
+ * replacing the old status quo where the entry section
+ * always showed Empty:
+ * 1) with an installed instance -> fetch the page bindings
+ *    -> the entry cards render title/route;
+ * 2) no installed instance -> the Empty copy and no pages
+ *    endpoint call;
+ * 3) fetch failure -> a message.error toast (silently
+ *    swallowed before batch 1), the page does not crash.
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -47,7 +54,7 @@ import DomainEntryPage from '../index';
 const mInstalls = jest.mocked(listExtensionInstallations);
 const mPages = jest.mocked(listExtensionPages);
 
-/** 包真实 antd App，Probe 先于页面渲染，把 message.error 换成 spy 供页面解构 */
+/** Wraps the real antd App; Probe renders before the page, swapping message.error for a spy for the page to destructure */
 function renderPage() {
   const messageError = jest.fn();
   const Probe: React.FC = () => {
@@ -99,10 +106,10 @@ describe('Extensions/DomainEntry 页面（#46 批次 4）', () => {
     mInstalls.mockRejectedValue(new Error('boom'));
     const { messageError } = renderPage();
 
-    // 首屏 useEffect 已失败一次；点「刷新」再触发以捕获 spy
+    // the first-screen useEffect already failed once; click "refresh" to trigger again and catch the spy
     fireEvent.click(await screen.findByRole('button', { name: '刷新' }));
     await waitFor(() => expect(messageError).toHaveBeenCalled());
-    // 页面结构仍在：三个动作按钮
+    // the page structure is still there: the three action buttons
     expect(screen.getByRole('button', { name: '前往扩展商店' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '前往安装管理' })).toBeInTheDocument();
   });

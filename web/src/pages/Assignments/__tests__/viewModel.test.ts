@@ -1,10 +1,15 @@
 /**
- * Assignments viewModel 纯函数表驱动单测（覆盖率巡检：0% → 全覆盖）。
+ * The Assignments viewModel pure-function table-driven
+ * unit test (the coverage patrol: 0% -> fully covered).
  *
- * buildAssignmentOptions / buildGroupedAssignments / buildAssignmentStats
- * 无副作用无 DOM 依赖；表驱动覆盖归一分支（非数组入参、version/resource
- * 缺省、displayName 三级回落）与分组/统计语义。页面间接跑（ListTab）此前
- * 从未触达本模块。
+ * buildAssignmentOptions / buildGroupedAssignments /
+ * buildAssignmentStats have no side effects and no DOM
+ * dependencies; the table-driven cases cover the
+ * normalization branches (a non-array argument,
+ * version/resource missing, the displayName three-tier
+ * fallback) and the grouping/stats semantics. Running the
+ * page indirectly (ListTab) never reached this module
+ * before.
  */
 import type { FunctionDescriptor } from '@/services/api';
 import {
@@ -90,7 +95,7 @@ describe('buildGroupedAssignments', () => {
       ],
       ['a.ban', 'mail.send'],
     );
-    // 组序 = 首次出现序（Object.entries 插入序）
+    // group order = first-appearance order (Object.entries insertion order)
     expect(groups).toMatchObject([
       {
         resource: 'player',
@@ -102,7 +107,7 @@ describe('buildGroupedAssignments', () => {
       },
       { resource: 'mail', items: [{ id: 'mail.send', status: 'active' }], activeCount: 1 },
     ]);
-    // 组内 item 全字段：name=displayName，version 缺省落空串
+    // every item field within a group: name=displayName, a missing version falls to the empty string
     expect(groups[0].items[0]).toEqual({
       id: 'a.ban',
       name: 'a.ban',
@@ -160,7 +165,7 @@ describe('directoryDisabled（函数目录总开关禁用标注）', () => {
     expect(options[0].directoryDisabled).toBe(true);
     expect(options[1].directoryDisabled).toBeUndefined();
 
-    // 未传集合（拉取失败降级）→ 全部可勾选
+    // no collections passed (the fetch-failure degradation) -> everything selectable
     const [fallback] = buildAssignmentOptions([desc({ id: 'a.ban' })]);
     expect(fallback.directoryDisabled).toBeUndefined();
   });

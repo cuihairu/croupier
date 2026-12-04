@@ -1,6 +1,9 @@
 /**
- * CronJobsDrawer 覆盖收口（web 覆盖率巡检：加载 effect / titleWithAgent
- * 分支 / enabled 两翼此前零触达）。Drawer 内容挂在 portal，用 document 级查询。
+ * The CronJobsDrawer coverage closure (the web coverage
+ * patrol: the load effect / the titleWithAgent branch /
+ * the enabled two wings were previously untouched). The
+ * Drawer content mounts in a portal; use document-level
+ * queries.
  */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -35,9 +38,9 @@ describe('CronJobsDrawer', () => {
     render(<CronJobsDrawer node={NODE} onClose={() => {}} />);
 
     expect(mockFetch).toHaveBeenCalledWith('agent-1');
-    // titleWithAgent 分支
+    // the titleWithAgent branch
     expect(await screen.findByText('主机定时任务 · agent-1')).toBeInTheDocument();
-    // 行渲染 + enabled render 两翼
+    // row rendering + the enabled render two wings
     expect(await screen.findByText('/usr/bin/backup.sh')).toBeInTheDocument();
     expect(screen.getByText('启用')).toBeInTheDocument();
     expect(screen.getByText('停用')).toBeInTheDocument();
@@ -54,7 +57,7 @@ describe('CronJobsDrawer', () => {
     const { baseElement } = render(<CronJobsDrawer node={null} onClose={() => {}} />);
 
     expect(mockFetch).not.toHaveBeenCalled();
-    // antd Drawer open=false 且从未打开过：portal 内无表格内容
+    // antd Drawer open=false and never opened: no table content inside the portal
     expect(screen.queryByText('/usr/bin/backup.sh')).not.toBeInTheDocument();
     expect(baseElement.textContent).not.toContain('*/5 * * * *');
   });

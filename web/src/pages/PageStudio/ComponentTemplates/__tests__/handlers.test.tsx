@@ -1,9 +1,12 @@
 /**
- * ComponentTemplates 页操作链路（在 unbound 标注用例之外）：
- * 手动重建（成功计数回显 / 失败提示）、自定义模板删除（成功 / 失败）、
- * 旧版合并模板检测与一键清理（单条失败不阻断）、
- * 生成示例常量（新建 POST / 已存在幂等 info / 失败提示）、
- * 搜索过滤按名称/key/分类。
+ * The ComponentTemplates page action chains (beyond the
+ * unbound annotation cases): manual rebuild (the success
+ * count echoed back / the failure toast), custom template
+ * deletion (success / failure), legacy merged-template
+ * detection and the one-click cleanup (a single failure
+ * does not block), generated example constants (create
+ * POST / already-exists idempotent info / the failure
+ * toast), and search filtering by name/key/category.
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -33,7 +36,7 @@ function staticFormNode(schemaJson: string) {
   };
 }
 
-/** 旧版合并模板：一个 staticForm 塞两个常量 */
+/** A legacy merged template: one staticForm stuffed with two constants */
 const legacyTree = [
   staticFormNode(
     fieldsToSchemaJson([
@@ -51,7 +54,7 @@ const tpl = (key: string, overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** request mock：按 url + method 分发 */
+/** The request mock: dispatches by url + method */
 function stubRequest(handler: (url: string, init: { method?: string }) => unknown) {
   mockedRequest
     .mockReset()
@@ -86,7 +89,7 @@ describe('手动重建', () => {
       if (url.includes('/api/v1/component-templates')) return { items: [tpl('t-1')] };
       return {};
     });
-    // renderPage 内 stubRequest 已被再次覆盖前先点按钮
+    // click the button before the stubRequest inside renderPage is overridden again
     fireEvent.click(screen.getByRole('button', { name: /手动重建（兜底）/ }));
 
     await waitFor(() =>

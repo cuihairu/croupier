@@ -1,10 +1,18 @@
 /**
- * 在线调试弹窗单测（SUI-018 调试页验收）：
- * - 初始请求参数 = 默认值层（只含 schema 声明 default；示例与可选占位不入初值，
- *   可选未填写即保持缺省）；
- * - 「填入示例」显式应用模板层（default > example > enum 首项 > 类型占位），
- *   覆盖当前参数——示例只有用户点按钮才出现；
- * - schema 拉取失败或无 schema：保留空模板、按钮禁用，不阻断手写调试。
+ * The online-debug dialog unit test (the SUI-018
+ * debug-page acceptance):
+ * - the initial request params = the defaults tier (only
+ *   the schema-declared defaults; examples and optional
+ *   placeholders stay out of the initial values, and an
+ *   unfilled optional keeps its default);
+ * - the fill-in-example button applies the template tier
+ *   explicitly (default > example > the first enum entry >
+ *   the type placeholder), overwriting the current params
+ *   -- the example appears only when the user clicks the
+ *   button;
+ * - a schema fetch failure or no schema: the empty
+ *   template is kept and the button disabled, without
+ *   blocking manual debugging.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -41,7 +49,7 @@ jest.mock('@/services/api', () => ({
   invokeFunction: jest.fn(),
 }));
 
-// JSON 编辑器桩：受控 textarea，暴露当前请求参数文本
+// the JSON editor stub: a controlled textarea exposing the current request-params text
 jest.mock('@/components/JsonCodeEditor', () => {
   const ReactActual = jest.requireActual<typeof import('react')>('react');
   return {
@@ -57,8 +65,8 @@ jest.mock('@/components/JsonCodeEditor', () => {
 
 const mockedGetFunctionDetail = getFunctionDetail as jest.Mock;
 
-/** 调试弹窗请求参数编辑器当前文本（JSON 原文）。jest-dom 的 toHaveValue
- *  正则形态对 textarea 不适用，统一走 value + toMatch 断言。 */
+/** The debug dialog's request-params editor current text (the raw JSON). jest-dom's toHaveValue
+ *  regex form does not apply to textarea; go through value + toMatch uniformly. */
 const payloadValue = (): string => screen.getByTestId('debug-json').value;
 
 const instance = {
@@ -100,7 +108,7 @@ describe('在线调试弹窗：请求参数初值规则', () => {
     renderModal();
 
     await waitFor(() => expect(payloadValue()).toMatch(/"declared": "D"/));
-    // 示例（example）与类型占位不入默认值层
+    // the example and the type placeholder stay out of the defaults tier
     expect(payloadValue()).not.toMatch(/EX/);
     expect(payloadValue()).not.toMatch(/optNum/);
     expect(payloadValue()).not.toMatch(/flag/);

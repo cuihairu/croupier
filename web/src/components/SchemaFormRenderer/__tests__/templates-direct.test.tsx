@@ -1,7 +1,11 @@
-/** GroupedObjectFieldTemplate 直渲（不经 SchemaFormRenderer 集成链）：
- * 覆盖 spanFor/defaultSpan/isTextarea/fieldSchemaType 的分支矩阵，以及
- * 「antd 默认模板缺失 → null」兜底（集成链下 Templates.ObjectFieldTemplate
- * 恒存在，通过 mock getter 临时置空触发非空/空两侧）。 */
+/** GroupedObjectFieldTemplate rendered directly (not through
+ * the SchemaFormRenderer integration chain): covers the
+ * spanFor/defaultSpan/isTextarea/fieldSchemaType branch
+ * matrix, plus the antd-default-template-missing -> null
+ * fallback (under the integration chain
+ * Templates.ObjectFieldTemplate always exists; a mocked
+ * getter temporarily nulls it to trigger the non-null and
+ * null sides). */
 import React from 'react';
 import { render } from '@testing-library/react';
 import { GroupedObjectFieldTemplate } from '../templates';
@@ -12,8 +16,8 @@ import type {
   RJSFSchema,
 } from '@rjsf/utils';
 
-// @rjsf/antd 桩：Templates.ObjectFieldTemplate 可被测试临时置空
-//（覆盖 GroupedObjectFieldTemplate 内 Default 缺失 → return null 的兜底分支）
+// the @rjsf/antd stub: Templates.ObjectFieldTemplate can be temporarily nulled by tests
+// (covering GroupedObjectFieldTemplate's Default-missing -> return null fallback branch)
 jest.mock('@rjsf/antd', () => {
   const actual = jest.requireActual('@rjsf/antd');
   const templates = { ...actual.Templates };
@@ -42,7 +46,7 @@ interface ProbeContentProps {
   uiSchema?: Record<string, unknown>;
 }
 
-/** 探针字段组件：把 schema/uiSchema 挂在 props 上供模板读取。 */
+/** The probe field component: hangs schema/uiSchema on its props for the template to read. */
 const ProbeField = ({ name }: ProbeContentProps) => (
   <input data-testid={`probe-${name}`} readOnly />
 );
