@@ -1,19 +1,8 @@
-/**
- * antd 6 废弃属性守卫（docs/BUGS.md BUG-005）。
- *
- * 背景：仓库从 antd 5 迁到 antd 6（web/package.json `antd@^6.4.3`，实测安装 6.6.0）。
- * antd 6 对一批旧属性只打 `Warning: [antd: X] \`p\` is deprecated` 而**不破坏行为**，
- * 因此 TypeScript 不会报错、页面看起来也正常，废弃用法可以长期潜伏。实测本地栈
- * （scripts/console-audit.mjs，dev 模式）每次进页面都会在 console 刷警告——其中
- * `Drawer.height` 来自全局布局的 GameSelector，等于每翻一页都刷一次。
- *
- * 本用例把 antd 6 的运行时废弃清单固化成一条回归约束：任何人在 JSX 里重新写回
- * `Alert message=` / `Drawer width=` 这类属性，用例立即失败并指出文件行号。
- *
- * 清单来源不是手抄文档，而是**运行时警告表本身**：扫描
- * `node_modules/antd/es` 下各组件 `.js` 里的 `devUseWarning('<Component>')` 及其后紧跟的
- * `['old', 'new']` 废弃对照表。antd 升级后清单会自动跟随，避免这张表自身腐烂。
- */
+/** the antd 6 deprecated-attribute guard (docs/BUGS.md BUG-005).
+ * Background: the repo migrated from antd 5 to antd 6 (web/package.json `antd@^6.4.3`, a real install of 6.6.0). antd 6 only prints `Warning: [antd: X] \`p\` is deprecated` for a batch of old attributes without breaking behavior,
+ * so TypeScript reports no error, the page looks fine, and the deprecated usage can stay dormant for a long time. On a real local stack every page entry (scripts/console-audit.mjs, dev mode) floods the console with warnings — among them `Drawer.height` from the global layout's GameSelector, so every page flip re-fires it.
+ * This case freezes the antd 6 runtime deprecation list into one regression constraint: if anyone writes back `Alert message=` / `Drawer width=` attributes in JSX, the case fails immediately and names the file and line.
+ * The list source is not a hand-copied document but the runtime warning table itself: scanning `node_modules/antd/es` components' `.js` files for `devUseWarning('<Component>')` and the immediately-following `['old', 'new']` deprecation table. As antd is upgraded the list follows automatically, keeping this table from rotting. */
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -21,12 +10,7 @@ const WEB_ROOT = path.resolve(__dirname, '..');
 const ANTD_ES = path.join(WEB_ROOT, 'node_modules', 'antd', 'es');
 const SRC_ROOT = path.join(WEB_ROOT, 'src');
 
-/**
- * 收集扫描过程中被跳过的目录（与 codemod / 审计脚本保持一致）。
- * `.umi`（dev 生成）与 `.umi-production`（`max build` 生成，MOCK e2e 静态验证
- * 会留下）都是 Umi 生成产物，不属于 src 源码——漏排 `.umi-production` 时，
- * 产物内 Umi 自身的 `overlayClassName` 会被误报为源码违规。
- */
+/** collect the directories skipped during the scan (kept consistent with the codemod / audit scripts). `.umi` (dev-generated) and `.umi-production` (`max build`-generated, which a MOCK e2e static validation leaves) are both Umi generated artifacts, not src source — omitting `.umi-production` would mis-report the Umi artifact's own `overlayClassName` as a source violation. */
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
@@ -42,28 +26,15 @@ interface Deprecation {
   replacement: string;
 }
 
-/**
- * 从 antd 源码抽取运行时废弃对照表。
- *
- * antd 有三种写法，三种都要认：
- *
- * 1) 对照表 + forEach（多数组件）：
- *      const warning = devUseWarning('Alert');
- *      [['closeText', 'closable.closeIcon'], ['message', 'title']].forEach(...)
- * 2) 直接调用（Spin 等）：
- *      const warning = devUseWarning('Spin');
- *      warning.deprecated(!tip, 'tip', 'description');
- * 3) 对象字面量映射（Select 等）：
- *      const warning = devUseWarning('Select');
- *      const deprecatedProps = { dropdownRender: 'popupRender', bordered: 'variant' };
- *
- * 只收「属性名」级别的废弃：若 deprecatedName 形如 `size="default"`
- * （值级建议，渲染行为正常），不属于 JSX 属性，不纳入守卫。
- */
+/** extract the runtime deprecation table from antd's source. antd has three spellings, all three must be recognized:
+ * 1) table + forEach (most components): const warning = devUseWarning('Alert'); [['closeText', 'closable.closeIcon'], ['message', 'title']].forEach(...)
+ * 2) direct call (Spin etc.): const warning = devUseWarning('Spin'); warning.deprecated(!tip, 'tip', 'description');
+ * 3) object-literal mapping (Select etc.): const warning = devUseWarning('Select'); const deprecatedProps = { dropdownRender: 'popupRender', bordered: 'variant' };
+ * only collect "property name" level deprecations: if deprecatedName looks like `size="default"` (a value-level suggestion, normal rendering), it is not a JSX attribute and is not included in the guard. */
 function collectRuntimeDeprecations(): Deprecation[] {
   const found: Deprecation[] = [];
   const add = (component: string, deprecated: string, replacement: string) => {
-    // 过滤值级建议（形如 size="default" / classNames.tip and styles.tip）
+    // filter out value-level suggestions (forms like size="default" / classNames.tip and styles.tip)
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(deprecated)) return;
     found.push({ component, deprecated, replacement });
   };
@@ -81,23 +52,23 @@ function collectRuntimeDeprecations(): Deprecation[] {
       let m: RegExpExecArray | null;
       while ((m = re.exec(src)) !== null) {
         const component = m[1];
-        // 废弃声明紧跟在 devUseWarning 调用之后的同一段代码里
+        // the deprecation declaration follows in the same code segment right after the devUseWarning call
         const tail = src.slice(m.index, m.index + 900);
-        // 形式 1：['old', 'new'] 对照表
+        // form 1: the ['old', 'new'] table
         const pairRe = /\[\s*'([A-Za-z][A-Za-z0-9]*)'\s*,\s*'([^']+)'\s*\]/g;
         let p: RegExpExecArray | null;
         while ((p = pairRe.exec(tail)) !== null) {
           add(component, p[1], p[2]);
         }
-        // 形式 2：warning.deprecated(<cond>, 'old', 'new')
+        // form 2: warning.deprecated(<cond>, 'old', 'new')
         const callRe = /\.deprecated\(\s*[^,()]+,\s*'([^']+)'\s*,\s*'([^']+)'\s*\)/g;
         let c: RegExpExecArray | null;
         while ((c = callRe.exec(tail)) !== null) {
           add(component, c[1], c[2]);
         }
-        // 形式 3：{ old: 'new', ... } 映射。
-        // 先整体截出对象字面量，再在体内逐条解析——直接用单条正则会因
-        // lastIndex 跳过逗号后的其余条目。
+        // form 3: the { old: 'new', ... } mapping.
+        // cut out the whole object literal first, then parse entries within it — a single regex would jump past the remaining entries after
+        // dedup (the same component's table may be declared in multiple files)
         const objRe = /\{([^{}]*)\}/g;
         let ob: RegExpExecArray | null;
         while ((ob = objRe.exec(tail)) !== null) {
@@ -112,7 +83,7 @@ function collectRuntimeDeprecations(): Deprecation[] {
   };
   walk(ANTD_ES);
 
-  // 去重（同一组件的对照表可能在多个文件里重复声明）
+  // list all .tsx source files under src (skipping tests and artifact directories).
   const seen = new Set<string>();
   return found.filter((d) => {
     const key = `${d.component}.${d.deprecated}`;
@@ -122,7 +93,8 @@ function collectRuntimeDeprecations(): Deprecation[] {
   });
 }
 
-/** 列出 src 下所有 .tsx 源文件（跳过测试与产物目录）。 */
+/** return the JSX start-tag text starting from `<Name`.
+ * it must skip `{}` expressions and `>` inside string literals, otherwise `<Alert title={a > b} />` would be misread as a tag end mid-expression. */
 function collectSourceFiles(): string[] {
   const out: string[] = [];
   const walk = (dir: string): void => {
@@ -139,12 +111,7 @@ function collectSourceFiles(): string[] {
   return out;
 }
 
-/**
- * 返回从 `<Name` 开始的 JSX 开始标签文本。
- *
- * 需要跳过 `{}` 表达式与字符串字面量里的 `>`，否则
- * `<Alert title={a > b} />` 会在表达式中间被误判为标签结束。
- */
+/** look only at the antd component's own direct tags; `Foo.Bar` takes the last segment */
 function readOpeningTag(src: string, start: number): string {
   let depth = 0;
   let i = start;
@@ -191,13 +158,13 @@ function findViolations(deprecations: Deprecation[]): Violation[] {
     const tagRe = /<([A-Z][A-Za-z0-9_.]*)/g;
     let m: RegExpExecArray | null;
     while ((m = tagRe.exec(src)) !== null) {
-      // 只看 antd 组件自身的直接标签；`Foo.Bar` 取最后一段
+      // a JSX attribute position: not preceded by an identifier character / `.`, followed immediately by `=`
       const base = m[1].split('.').pop() as string;
       const props = byComponent.get(base);
       if (!props) continue;
       const tag = readOpeningTag(src, m.index);
       for (const prop of props) {
-        // JSX 属性位置：前面不能是标识符字符 / `.`，后面紧跟 `=`
+        // a failed extraction makes the guard below a false "always passes", so it must be locked explicitly.
         const re = new RegExp(`(?<![A-Za-z0-9_$.])${prop}\\s*=`);
         if (re.test(tag)) {
           violations.push({
@@ -220,9 +187,9 @@ describe('antd 6 废弃属性守卫', () => {
   const deprecations = collectRuntimeDeprecations();
 
   it('能从安装的 antd 中解析出运行时废弃对照表（清单本身没失效）', () => {
-    // 抽取失败会让下面的守卫变成"永远通过"的假阴性，必须显式锁住。
+    // sample-check a few of the tables actually migrated this round
     expect(deprecations.length).toBeGreaterThan(50);
-    // 抽样校验几个本次实际迁移过的对照项
+    // Spin uses the direct-call form warning.deprecated(...); the extractor must recognize
     const keys = new Set(deprecations.map((d) => `${d.component}.${d.deprecated}`));
     expect(keys).toContain('Alert.message');
     expect(keys).toContain('Drawer.width');
@@ -231,7 +198,7 @@ describe('antd 6 废弃属性守卫', () => {
     expect(keys).toContain('Statistic.valueStyle');
     expect(keys).toContain('Card.bordered');
     expect(keys).toContain('Divider.type');
-    // Spin 用的是 warning.deprecated(...) 直接调用形式，抽取器必须也认
+    // these too.
     expect(keys).toContain('Spin.tip');
     expect(keys).toContain('Select.dropdownRender');
   });
@@ -253,7 +220,7 @@ describe('antd 6 废弃属性守卫', () => {
   });
 
   it('被替换掉的写法确实不在源码里（防守卫自身被注释/字符串绕过）', () => {
-    // 这些是本次迁移里最容易被"改回去"的几个，按字面量再确认一次。
+    // these are the items most likely to be "changed back" in this migration; confirm once more by literal.
     const files = collectSourceFiles();
     const offenders: string[] = [];
     for (const file of files) {
@@ -266,26 +233,11 @@ describe('antd 6 废弃属性守卫', () => {
     expect(offenders).toEqual([]);
   });
 
-  /**
-   * BUG-009：行操作编辑器与常量字段编辑器属批量渲染热路径，不得改回
-   * `Space.Compact` 承载标签前缀。
-   *
-   * antd 官方对 `addonBefore` 的迁移建议是 `Space.Compact`。但本仓库这两个
-   * 编辑器会在表格/预览里被大批量实例化，而 `Space.Compact` 会为**每个子项**新建
-   * 一次上下文对象（`CompactItem` 的 `useMemo` 依赖是每次渲染新建的 `others`），
-   * 上下文值每渲染必变，下游 `Input` 全部被拖进重渲染。实测把两处前缀包上
-   * `Space.Compact` 后，jest 全量从 ~145s 涨到 ~207s，且
-   * `previewActions.test.tsx` 大面积触发 5s 超时（不同用例轮流失败）。
-   *
-   * 因此这两处改用未被废弃的 `Input.prefix`——同样能承载标签，且不引入额外组件。
-   * 这里做源码级锁定，防止后续"照官方文档改回去"。
-   */
+  /** BUG-009: the row-action editor and constant-field editor are batch-render hot paths and must not change back to `Space.Compact` carrying the label prefix.
+   * antd's official migration advice for `addonBefore` is `Space.Compact`. But these two editors in this repo are instantiated in bulk inside tables/previews, and `Space.Compact` builds a new context object **for every child** (`CompactItem`'s useMemo dependency is a freshly-new `others` each render), the context value changes every render, dragging every downstream `Input` into re-render. After wrapping the two prefixes in `Space.Compact`, jest's full suite went from ~145s to ~207s, and `previewActions.test.tsx` broadly hit the 5s timeout (different cases failing in turn).
+   * So these two places switch to the un-deprecated `Input.prefix` — it also carries the label without introducing an extra component. Here we lock it at the source level to prevent a later "revert per the official docs". */
   it('热路径编辑器的标签前缀用 Input.prefix，未被 Space.Compact 包裹', () => {
-    /**
-     * 截取「承载标签的那个元素」所在的源码片段，再断言片段内部不含
-     * `Space.Compact`。比整文件匹配精确：文件里包裹 Select 的 `Space.Compact`
-     * 是既有写法，与本条无关，不能一并禁掉。
-     */
+    /** cut out the source segment of the element that carries the label, then assert the segment does not contain `Space.Compact`. More precise than whole-file matching: the file's `Space.Compact` wrapping the Select is a pre-existing spelling unrelated to this item and must not be banned together. */
     const sliceBetween = (src: string, from: string, to: string): string | null => {
       const a = src.indexOf(from);
       if (a < 0) return null;
@@ -294,10 +246,7 @@ describe('antd 6 废弃属性守卫', () => {
       return src.slice(a, b);
     };
 
-    /**
-     * 去掉注释后再判断——这两个文件里正好有一段解释「为何不用 Space.Compact」
-     * 的注释，直接做子串匹配会被注释本身命中。
-     */
+    /** judge after removing comments — these two files happen to have a comment explaining "why not Space.Compact", and a raw substring match would hit the comment itself. */
     const stripComments = (s: string): string =>
       s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
@@ -309,7 +258,7 @@ describe('antd 6 废弃属性守卫', () => {
     );
     const actionBlock = sliceBetween(action, '.map((pf) => (', '\n        ))}');
     expect(actionBlock).not.toBeNull();
-    // paramFields 的输入框由 prefix 承载标签，且不是 Space.Compact 的子节点
+    // the paramFields' input carries its label via prefix and is not a child of Space.Compact
     expect(actionBlock).toMatch(/<Input\b/);
     expect(actionBlock).toMatch(/prefix=\{<span/);
     expect(actionBlock).not.toContain('<Space.Compact');
@@ -320,11 +269,11 @@ describe('antd 6 废弃属性守卫', () => {
         'utf8',
       ),
     );
-    // 两个常量字段输入框分别以 titleAddon / varNameAddon 作为 prefix
+    // the two constant-field inputs use titleAddon / varNameAddon as prefix respectively
     for (const addon of ['titleAddon', 'varNameAddon']) {
       const idx = constant.indexOf(addon);
       expect(idx).toBeGreaterThan(0);
-      // 往前回溯到该 <Input 的开头，确认 prefix 就在这个元素里
+      // trace back to the opening of that <Input and confirm the prefix is in this element
       const head = constant.lastIndexOf('<Input', idx);
       const frag = constant.slice(head, idx);
       expect(frag).toMatch(/prefix=\{/);
@@ -332,14 +281,10 @@ describe('antd 6 废弃属性守卫', () => {
     }
   });
 
-  /**
-   * 一部分废弃项不是 JSX 属性，而是 `items={[...]}` 对象字面量里的字段
-   * （如 `Steps` 的 `items[].description`）。上面的 JSX 属性扫描看不到它们，
-   * 这里单独覆盖。
-   */
+  /** some deprecations are not JSX attributes but fields inside an `items={[...]}` object literal (such as `Steps`' items[].description). The JSX attribute scan above does not see them, */
   it('items 数组字面量里没有 antd 6 废弃的字段名', () => {
-    // `description` 在 antd 里是 Alert/Descriptions/Timeline 等的合法属性，
-    // 只有 Steps 的 items 数组里被改名；因此只对 <Steps …> 的 items 块断言。
+    // so this case covers them separately.
+    // `description` is a legal attribute in antd on Alert/Descriptions/Timeline etc.;
     const stepsBlocks: { file: string; block: string }[] = [];
     for (const file of collectSourceFiles()) {
       const src = fs.readFileSync(file, 'utf8');
@@ -349,7 +294,7 @@ describe('antd 6 废弃属性守卫', () => {
         const tag = readOpeningTag(src, m.index);
         const open = tag.indexOf('items={[');
         if (open < 0) continue;
-        // 从 items={[ 扫到配对的 ]}（Steps 的 items 通常在同一标签内闭合）
+        // only Steps' items array was renamed; so assert only the items block of <Steps …>.
         const rest = src.slice(m.index + open + 'items={['.length);
         const close = rest.indexOf(']}');
         if (close < 0) continue;
@@ -365,14 +310,14 @@ describe('antd 6 废弃属性守卫', () => {
     expect(offenders).toEqual([]);
   });
 
-  // BUG-015（docs/BUGS.md）：antd 6 整体废弃了 List 组件（v7 移除）。
-  // 这是**组件级**废弃——运行时告警是 `warning(false, 'deprecated', ...)`，不挂在
-  // 任何属性上，上面的属性级抽取器天然扫不到，必须单独守卫。
-  // 现有用法已全部迁到内部替身 `src/components/SimpleList`（视觉契约对齐），
-  // 这里禁止任何形式的回潮。
+  // BUG-015 (docs/BUGS.md): antd 6 deprecates the whole List component (removed in v7).
+  // This is a **component-level** deprecation — the runtime warning is `warning(false, 'deprecated', ...)` and hangs on
+  // no attribute at all, so the attribute-level extractor above naturally cannot see it and a separate guard is required.
+  // all existing usages have already migrated to the internal stand-in `src/components/SimpleList` (visual contract aligned),
+  // here banning any form of regression.
   it('src 下不存在被整体废弃的 antd List 组件（组件级废弃，属性级守卫扫不到）', () => {
-    // 前置：确认安装的 antd 仍处于「List 已废弃」状态。若某天升级后 antd
-    // 移除/取消了该废弃，这条前置会失败并提示重新审视本用例。
+    // prerequisite: confirm the installed antd is still in the "List deprecated" state. If some day antd is upgraded
+    // and the deprecation is removed/cancelled, this prerequisite will fail and prompt re-examining this case.
     const listEntry = fs.readFileSync(path.join(ANTD_ES, 'list', 'index.js'), 'utf8');
     expect(listEntry).toMatch(/List` component is deprecated/);
 
@@ -380,10 +325,10 @@ describe('antd 6 废弃属性守卫', () => {
     for (const file of collectSourceFiles()) {
       const src = fs.readFileSync(file, 'utf8');
       const rel = path.relative(WEB_ROOT, file);
-      // JSX 标签：<List、<List.Item、<List.Item.Meta、<List<T>（泛型）。
-      // 负向断言保证 <ListTab / <ListViewSpec 这类同前缀组件不误伤。
+      // JSX tags: <List, <List.Item, <List.Item.Meta, <List<T> (generic).
+      // the negative assertion guarantees same-prefix components <ListTab / <ListViewSpec are not mis-hit.
       if (/<List(?=[\s.<>])/.test(src)) offenders.push(`${rel}: <List JSX`);
-      // 从 antd 解构导入 List 本体。
+      // destructure List itself from antd.
       if (/import\s*{[^}]*\bList\b[^}]*}\s*from\s*'antd'/.test(src)) {
         offenders.push(`${rel}: import { List } from 'antd'`);
       }

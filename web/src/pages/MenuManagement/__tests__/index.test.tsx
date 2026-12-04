@@ -20,8 +20,8 @@ jest.mock('@/services/api/pages', () => ({
 
 jest.mock('@umijs/max', () => ({
   useAccess: jest.fn(),
-  // 与 tests/setupTests.jsx 同语义：返回 defaultMessage + {placeholder} 插值；
-  // 额外提供 locale（localizedText 渲染需要，真实 intl 均携带）
+  // same semantics as tests/setupTests.jsx: returns defaultMessage + {placeholder} interpolation;
+  // extra provides locale (needed by localizedText rendering, a real intl always carries it)
   useIntl: () => ({
     locale: 'zh-CN',
     formatMessage: ({ defaultMessage }, values) =>
@@ -30,7 +30,7 @@ jest.mock('@umijs/max', () => ({
         defaultMessage,
       ),
   }),
-  // 编辑页面跳转用（工厂内联创建，避免 TDZ）
+  // used for the edit-page jump (created inline in the factory, to avoid TDZ)
   history: { push: jest.fn() },
 }));
 
@@ -86,25 +86,24 @@ const renderPage = () =>
     </App>,
   );
 
-// 全量套件并行/串行组合跑时机器负载高，20s 曾连续超时（单独跑 2.5s/用例），
-// 与 CI 慢机同型，放宽到与其他重页面套件一致的 30s
+// the full-suite parallel/serial combination runs the machine hot; 20s timed out twice consecutively when run alone (2.5s/case),
+// same kind of slow machine as CI, relaxed to 30s, matching the other heavy page suites
 jest.setTimeout(30000);
 
-// MenuForm.tsx L149 labels validator 分支登记（v8 coverage 两翼归零）：
-// 逐条实证——(1) `value ?? {}` 的 undefined 侧由「空提交必填校验」用例执行
-// （错误消息仅出自该 validator，探针验证过）；object 侧由填写/回填用例执行；
-// (2) `(v ?? '')` 的 string 侧由全部提交路径执行，nullish 侧 UI 不可达
-// （LocalizedTextEditor typing 恒产 string，见其 L80 `[locale]: text`）。
-// 两翼均被真实用例触达却归零，属 v8 对 `??` 的块级归因工件（nullish 检查边
-// 不产生独立 coverage 块），非真实缺口。
+// MenuForm.tsx L149 labels validator branch registry (the two v8 coverage wings zeroed):
+// per-case evidence — (1) the undefined side of `value ?? {}` is executed by the empty-submit-required case
+// (the error message comes only from that validator, the probe verified it); the object side is executed by the fill/backfill cases;
+// (2) the string side of `(v ?? '')` is executed by every submit path, the nullish side is UI-unreachable
+// (the LocalizedTextEditor typing always produces a string, see its L80 `[locale]: text`).
+// both wings are really reached by real cases yet zeroed — a v8 block-level attribution artifact of `??` (the nullish check
+// produces no separate coverage block), not a real gap.
 //
-// index.tsx L104 `values.parentId ?? 0` 右侧登记为构造性不可达：create 链
-// MenuForm initialValues `presetParentId ?? 0`（L103）恒有值，edit 链
-// `editing.parentId ?? 0`（L94）已归一，TreeSelect allowClear={false} 不可
-// 清空——到达提交载荷构造时 values.parentId 恒为 number，右侧仅是纵深防御。
+// index.tsx L104 `values.parentId ?? 0` right wing registered as constructively unreachable: the create chain
+// MenuForm initialValues `presetParentId ?? 0` (L103) always has a value, the edit chain
+// `editing.parentId ?? 0` (L94) is already normalized, TreeSelect allowClear={false} cannot be cleared —
+// so by the time the submit payload is constructed values.parentId is always a number, the right wing is just depth defense.
 
-/** jsdom 未实现 DragEvent：RTL 会退回 Event，clientY/clientX 会丢失，
- *  rc-tree 的「顶级上半区」判断需要真实坐标——补一个最小实现。 */
+/** jsdom does not implement DragEvent: RTL falls back to Event, clientY/clientX are lost, and rc-tree's "top half of a top-level node" decision needs real coordinates — adding a minimal implementation. */
 class TestDragEvent extends Event {
   dataTransfer: DataTransfer | null = null;
   clientX = 0;
@@ -144,13 +143,13 @@ describe('MenuManagement page', () => {
   it('加载并渲染菜单树（含层级、权限标记、隐藏标记）', async () => {
     renderPage();
     expect(mockedListMenus).toHaveBeenCalled();
-    // AUD-032：挂载页映射按命名常量拉取（与服务端上限对齐），不再裸魔法数
+    // AUD-032: the mounted-page mapping fetches by the named constant (aligned with the server cap), no bare magic numbers
     expect(mockedListPageDrafts).toHaveBeenCalledWith({ pageSize: 200 });
     expect(await screen.findByText('资源管理')).toBeInTheDocument();
     expect(screen.getByText('玩家管理')).toBeInTheDocument();
     expect(screen.getByText('resource:read')).toBeInTheDocument();
     expect(screen.getByText('隐藏')).toBeInTheDocument();
-    // menuKey Tag（exact 匹配避免命中 permission Tag "resource:read"）
+    // the menuKey Tag (exact match, to avoid hitting the permission Tag "resource:read")
     expect(screen.getByText('resource')).toBeInTheDocument();
   });
 
@@ -178,13 +177,13 @@ describe('MenuManagement page', () => {
     const modal = await screen.findByRole('dialog');
     expect(within(modal).getByLabelText(/菜单标识/)).toBeInTheDocument();
 
-    // 直接触发提交：menuKey/labels 校验失败，弹窗不关
+    // trigger submit directly: menuKey/labels validation fails, the dialog does not close
     fireEvent.click(within(modal).getByRole('button', { name: /确\s*定/ }));
     await waitFor(() => {
       expect(mockedCreateMenu).not.toHaveBeenCalled();
     });
 
-    // 填 menuKey + labels 后提交成功
+    // after filling menuKey + labels, submit succeeds
     const keyInput = within(modal).getByLabelText(/菜单标识/);
     fireEvent.change(keyInput, { target: { value: 'analytics' } });
     const nameInput = within(modal).getByPlaceholderText('请输入菜单名称');
@@ -211,7 +210,7 @@ describe('MenuManagement page', () => {
     renderPage();
     await screen.findByText('资源管理');
 
-    // 树节点上的编辑按钮（第一个）
+    // the edit button on a tree node (the first one)
     const editButtons = await screen.findAllByRole('button', { name: /编\s*辑/ });
     fireEvent.click(editButtons[0]);
 
@@ -227,8 +226,8 @@ describe('MenuManagement page', () => {
         1,
         expect.objectContaining({
           menuKey: 'resource2',
-          // 顶级菜单 parentId=null：MenuForm initialValues `editing.parentId ?? 0`
-          // 已归一为 0，载荷必须落 0 而非 null（防归一链回归）
+          // a top-level menu parentId=null: MenuForm initialValues `editing.parentId ?? 0`
+          // is already normalized to 0, the payload must land 0, not null (guarding against a normalization-chain regression)
           parentId: 0,
           permission: 'resource:read',
         }),
@@ -244,7 +243,7 @@ describe('MenuManagement page', () => {
     const deleteButtons = await screen.findAllByRole('button', { name: /删\s*除/ });
     fireEvent.click(deleteButtons[0]);
 
-    // Popconfirm 确认
+    // Popconfirm confirm
     const popover = document.querySelector('.ant-popover');
     expect(popover).not.toBeNull();
     const okButton = within(popover as HTMLElement).getByRole('button', { name: /确\s*定|OK/ });
@@ -267,7 +266,7 @@ describe('MenuManagement page', () => {
     expect(await screen.findByText('暂无菜单，点击「新建菜单」创建第一个菜单')).toBeInTheDocument();
   });
 
-  /** jsdom 未实现 DragEvent/DataTransfer：构造 rc-tree 拖拽链路所需的最小存根。 */
+  /** jsdom does not implement DragEvent/DataTransfer: build the minimal stub the rc-tree drag chain needs. */
   const makeDataTransfer = (): DataTransfer =>
     ({
       dropEffect: 'move',
@@ -279,19 +278,17 @@ describe('MenuManagement page', () => {
       getData: jest.fn(() => ''),
       clearData: jest.fn(),
       setDragImage: jest.fn(),
-      // jsdom 无完整 DataTransferItemList/FileList 实现，仅满足被测链路用到的成员
+      // jsdom has no full DataTransferItemList/FileList implementation; only satisfying the members the tested chain uses
     }) as unknown as DataTransfer;
 
-  /** 按可见标题定位其所属树节点行（.ant-tree-treenode）。 */
+  /** locate the tree-node row (.ant-tree-treenode) that owns a visible title */
   const rowOf = (label: string): HTMLElement => {
     const row = screen.getByText(label).closest('.ant-tree-treenode');
     expect(row).not.toBeNull();
     return row as HTMLElement;
   };
 
-  /** 模拟 antd Tree 拖拽三段事件：dragStart(拖动行) → dragEnter/drop(目标行)。
-   *  jsdom 下 rect/坐标全 0，rc-tree 将 drop 归一为「放入目标内部」
-   *  （dropToGap=false → position='inside'），恰好对应跨父级移动语义。 */
+  /** simulate the three antd Tree drag events: dragStart (the dragged row) → dragEnter/drop (the target row). Under jsdom rect/coords are all 0, so rc-tree normalizes the drop to "drop inside the target" (dropToGap=false → position='inside'), exactly matching a cross-parent move semantics. */
   const dragNodeOnto = (dragLabel: string, dropLabel: string) => {
     const dataTransfer = makeDataTransfer();
     fireEvent.dragStart(rowOf(dragLabel), { dataTransfer });
@@ -305,7 +302,7 @@ describe('MenuManagement page', () => {
     renderPage();
     await screen.findByText('资源管理');
 
-    // 机密(3) 拖入 资源管理(1) 内部：跨父移动 → updateMenu(parentId=1) + updateMenuSort(1-based 序)
+    // secret(3) dragged into resource-management(1): a cross-parent move → updateMenu(parentId=1) + updateMenuSort (1-based order)
     dragNodeOnto('机密', '资源管理');
 
     await waitFor(() => {
@@ -315,7 +312,7 @@ describe('MenuManagement page', () => {
       expect(mockedUpdateMenuSort).toHaveBeenCalledWith(3, 2);
     });
     expect(await screen.findByText('菜单排序已更新')).toBeInTheDocument();
-    // finally 仍刷新列表
+    // the finally still refreshes the list
     await waitFor(() => {
       expect(mockedListMenus).toHaveBeenCalledTimes(2);
     });
@@ -340,12 +337,12 @@ describe('MenuManagement page', () => {
     renderPage();
     await screen.findByText('资源管理');
 
-    // 第一个「加子菜单」按钮属于 资源管理(id=1) 节点
+    // the first "add child menu" button belongs to the resource-management(id=1) node
     const addChildButtons = await screen.findAllByRole('button', { name: /加子菜单/ });
     fireEvent.click(addChildButtons[0]);
 
     const modal = await screen.findByRole('dialog');
-    // 弹窗为新建态（非编辑），父菜单 TreeSelect 预填「资源管理 (resource)」
+    // the dialog is in create state (not edit), the parent-menu TreeSelect prefills "resource management (resource)"
     expect(within(modal).getByText('新建菜单')).toBeInTheDocument();
     expect(await within(modal).findByText('资源管理 (resource)')).toBeInTheDocument();
 
@@ -353,7 +350,7 @@ describe('MenuManagement page', () => {
     fireEvent.change(within(modal).getByPlaceholderText('请输入菜单名称'), {
       target: { value: '子菜单' },
     });
-    // 清空排序输入：form 值变 undefined → 提交载荷以 ?? 0 兜底
+    // clear the sort input: the form value becomes undefined → the submit payload falls back via ?? 0
     fireEvent.change(within(modal).getByRole('spinbutton'), { target: { value: '' } });
     fireEvent.click(within(modal).getByRole('button', { name: /确\s*定/ }));
 
@@ -380,7 +377,7 @@ describe('MenuManagement page', () => {
     await waitFor(() => {
       expect(mockedCreateMenu).toHaveBeenCalledTimes(1);
     });
-    // onSubmit 返回 false：弹窗保持开启（字段可修正），且不触发 load
+    // onSubmit returns false: the dialog stays open (fields correctable), and load is not triggered
     expect(within(screen.getByRole('dialog')).getByLabelText(/菜单标识/)).toBeInTheDocument();
     expect(mockedListMenus).toHaveBeenCalledTimes(1);
   });
@@ -392,8 +389,8 @@ describe('MenuManagement page', () => {
     fireEvent.click(screen.getByRole('button', { name: /新建菜单/ }));
     const modal = await screen.findByRole('dialog');
     fireEvent.change(within(modal).getByLabelText(/菜单标识/), { target: { value: 'blank' } });
-    // 名称只填空白字符：LocalizedTextEditor 会存 { 'zh-CN': '   ' }，
-    // validator 以 trim 判空拦截
+    // a name of only whitespace: LocalizedTextEditor stores { 'zh-CN': '   ' },
+    // the validator rejects it by judging emptiness after trim
     fireEvent.change(within(modal).getByPlaceholderText('请输入菜单名称'), {
       target: { value: '   ' },
     });
@@ -412,7 +409,7 @@ describe('MenuManagement page', () => {
     expect(screen.queryByRole('button', { name: /编\s*辑/ })).not.toBeInTheDocument();
   });
 
-  /** 页面草稿摘要（缺省挂到 资源管理(id=1)） */
+  /** the page draft summary (defaults to attaching to resource management, id=1) */
   const draftOf = (overrides: Partial<PageSpecDraftSummary> = {}): PageSpecDraftSummary => ({
     pageKey: 'players',
     type: 'resource',
@@ -455,7 +452,7 @@ describe('MenuManagement page', () => {
     renderPage();
     await screen.findByText('资源管理');
 
-    // clientY=-1 使 rc-tree 命中「首个顶级节点上半区」→ dropPosition=-1（gap/顶级）
+    // clientY=-1 makes rc-tree hit the "top half of the first top-level node" → dropPosition=-1 (gap/top-level)
     const dataTransfer = makeDataTransfer();
     const evt = { dataTransfer, clientY: -1 };
     fireEvent.dragStart(rowOf('玩家管理'), evt);

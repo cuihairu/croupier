@@ -1,11 +1,4 @@
-/**
- * SupervisorDrawer 覆盖收口（Supervisor S1/S2）：拉取/渲染、状态徽标、
- * 资源格式化、flags 两翼、失败空态、未打开不拉取；S2 增量：进程操作列
- * （重启 Popconfirm 确认 → 服务调用 + 快照复拉）、事件日志 tab（拉取/
- * 渲染/疑似 OOM/事件类型过滤）、下载日志链接、node 空不拉事件。
- * Drawer 内容挂在 portal，用 document 级查询（见 web jest 测试坑记录）；
- * 组件走 App.useApp().message，用例以真实 <App> 包裹（Cluster 页测试先例）。
- */
+/** SupervisorDrawer coverage close-out (Supervisor S1/S2): fetch/render, status badges, resource formatting, both flags wings, failure empty state, no fetch when unopened; S2 increment: the process-action column (restart Popconfirm confirm → service call + snapshot refetch), the event-log tab (fetch/render/suspected-OOM/event-type filtering), the download-log link, and no event fetch when the node is empty. The Drawer content hangs on a portal, so use document-level queries (see the web jest test pitfalls record); the component goes through App.useApp().message, and the cases wrap a real <App> (the Cluster-page tests are the precedent). */
 import React from 'react';
 import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { App } from 'antd';
@@ -56,7 +49,7 @@ const NODE: NodeRow = {
   agentId: 'agent-1',
 } as unknown as NodeRow;
 
-/** 快照新字段缺省值（无调度、无指纹、program 类别） */
+/** snapshot new-field defaults (no schedule, no fingerprint, program category) */
 const PROCESS_DEFAULTS: Pick<
   SupervisedProcess,
   | 'lastEventUnix'
@@ -104,10 +97,10 @@ const STOPPED: SupervisedProcess = {
   ...PROCESS_DEFAULTS,
 };
 
-/** 下一触发时间固定为整点槽，便于断言 zh-CN 本地化串 */
+/** the next-trigger time is fixed to the top of an hour slot, for asserting the zh-CN localized string */
 const NEXT_FIRE_UNIX = 1760000400;
 
-/** §10.4 合法内容哈希（64 位小写 hex），与服务端 fail-closed 校验同形 */
+/** the §10.4 legal content hash (64 lowercase hex), the same shape as the server's fail-closed validation */
 const VALID_SHA256 = 'a'.repeat(64);
 
 const EVENT_BASE: SupervisorEvent = {
@@ -204,7 +197,7 @@ function renderDrawer(node: NodeRow | null = NODE) {
   );
 }
 
-/** 打开事件日志 tab 并等待事件行渲染（Tabs 懒挂载，切换后才拉取） */
+/** open the event-log tab and wait for the event rows to render (Tabs lazy-mount, fetch only after switching) */
 async function openEventsTab() {
   mockFetchEvents.mockResolvedValue(eventsResp());
   fireEvent.click(await screen.findByText('事件日志'));
@@ -224,9 +217,9 @@ describe('SupervisorDrawer', () => {
     expect(await screen.findByText('进程监管 · agent-1')).toBeInTheDocument();
     expect(await screen.findByText('gameserver')).toBeInTheDocument();
     expect(screen.getByText('worker')).toBeInTheDocument();
-    // 最后上报时间戳展示
+    // the last-reported timestamp display
     expect(screen.getByText('最后上报：2026-10-09 10:00:00')).toBeInTheDocument();
-    // 资源格式化：2GiB → "2.0 GB"；3661s → "1h 1m"；CPU 12.34 → "12.3%"
+    // resource formatting: 2GiB → "2.0 GB"; 3661s → "1h 1m"; CPU 12.34 → "12.3%"
     expect(screen.getByText('2.0 GB')).toBeInTheDocument();
     expect(screen.getByText('1h 1m')).toBeInTheDocument();
     expect(screen.getByText('12.3%')).toBeInTheDocument();
@@ -246,9 +239,9 @@ describe('SupervisorDrawer', () => {
 
     expect(await screen.findByText('oom_suspect')).toBeInTheDocument();
     expect(screen.getByText('breaker_tripped')).toBeInTheDocument();
-    // 无 flags 的行渲染 "-"（worker 与 clean 两行）
+    // a row without flags renders "-" (both the worker and clean rows)
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(2);
-    // stopped 行 pid 0 → '-'
+    // a stopped row's pid 0 → '-'
     expect(screen.getByText('failed')).toBeInTheDocument();
   });
 
@@ -261,7 +254,7 @@ describe('SupervisorDrawer', () => {
         '该 agent 未上报托管进程（未配置 ops.managedProcesses 或 ops 未启用）',
       ),
     ).toBeInTheDocument();
-    // 失败时最后上报落「暂无上报」
+    // on failure the last report shows "no report"
     expect(screen.getByText('最后上报：暂无上报')).toBeInTheDocument();
   });
 
@@ -289,7 +282,7 @@ describe('SupervisorDrawer', () => {
       renderDrawer();
 
       expect(await screen.findByText('gameserver')).toBeInTheDocument();
-      // 操作列六按钮（两行进程 → 各两枚 启动/停止/重启/暂停/恢复/更新）
+      // six buttons in the actions column (two-row processes → two each of start/stop/restart/pause/resume/update)
       expect(screen.getByText('操作')).toBeInTheDocument();
       expect(screen.getAllByText('启动').length).toBe(2);
       expect(screen.getAllByText('停止').length).toBe(2);
@@ -297,7 +290,7 @@ describe('SupervisorDrawer', () => {
       expect(screen.getAllByText('恢复').length).toBe(2);
       expect(screen.getAllByText('更新').length).toBe(2);
 
-      // 「重启」同时命中列头（column.restarts），只点按钮那一枚
+      // "restart" also hits the column header (column.restarts), so click only the button one
       const restartBtn = screen
         .getAllByText('重启')
         .map((el) => el.closest('button'))
@@ -312,7 +305,7 @@ describe('SupervisorDrawer', () => {
 
       await waitFor(() => expect(mockRestart).toHaveBeenCalledWith('agent-1', 'gameserver'));
       expect(await screen.findByText('已重启进程 gameserver')).toBeInTheDocument();
-      // 动作成功后复拉 supervisor 快照刷新状态
+      // after an action succeeds, refetch the supervisor snapshot to refresh the state
       await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
       expect(mockFetch).toHaveBeenLastCalledWith('agent-1');
     });
@@ -479,7 +472,7 @@ describe('SupervisorDrawer', () => {
     const STAGED_PATH = '/opt/croupier/agent.new';
     const SHA_PLACEHOLDER = 'e3b0c44298fc1c149afbf4c8996fb924…';
 
-    /** 打开首行进程的更新 Modal，返回 .ant-modal 节点（portal 在 document 级） */
+    /** open the update Modal of the first process, return the .ant-modal node (the portal is at document level) */
     async function openUpdateModal() {
       fireEvent.click(screen.getAllByText('更新')[0]);
       const modal = await waitFor(() => {
@@ -490,13 +483,12 @@ describe('SupervisorDrawer', () => {
       return modal;
     }
 
-    /** Modal footer OK 按钮：antd 对两字中文自动插空格渲染成「更 新」，须用宽松正则匹配 */
+    /** the Modal footer OK button: antd inserts a space when rendering a two-CJK-character button (the space-padded form), so it must match with a loose regex */
     function okButton(modal: HTMLElement) {
       return within(modal).getByRole('button', { name: /更\s*新/ });
     }
 
-    /** jsdom 无布局引擎，getBoundingClientRect 恒 0×0 → jest-dom toBeVisible 不可用；
-     * antd Modal 开合以 .ant-modal-wrap 的 inline display 判定（关=display:none）。 */
+    /** jsdom has no layout engine, getBoundingClientRect is always 0×0 → jest-dom toBeVisible is unusable; antd Modal open/close is judged by the inline display of .ant-modal-wrap (closed = display:none). */
     function modalOpen(): boolean {
       const wrap = document.querySelector('.ant-modal-wrap') as HTMLElement | null;
       return Boolean(wrap) && !(wrap.getAttribute('style') ?? '').includes('display: none');
@@ -525,17 +517,17 @@ describe('SupervisorDrawer', () => {
       const shaInput = screen.getByPlaceholderText(SHA_PLACEHOLDER);
 
       fireEvent.change(pathInput, { target: { value: STAGED_PATH } });
-      // 大写 hex（服务端只收小写）
+      // uppercase hex (the server only accepts lowercase)
       fireEvent.change(shaInput, { target: { value: 'A'.repeat(64) } });
       expect(okButton(modal)).toBeDisabled();
-      // 63 位短串
+      // a 63-char short string
       fireEvent.change(shaInput, { target: { value: 'a'.repeat(63) } });
       expect(okButton(modal)).toBeDisabled();
-      // 合法 sha + 纯空白路径
+      // a legal sha + a pure-whitespace path
       fireEvent.change(shaInput, { target: { value: VALID_SHA256 } });
       fireEvent.change(pathInput, { target: { value: '   ' } });
       expect(okButton(modal)).toBeDisabled();
-      // 路径恢复后解禁
+      // after the path is restored, re-enable
       fireEvent.change(pathInput, { target: { value: STAGED_PATH } });
       await waitFor(() => expect(okButton(modal)).toBeEnabled());
     });
@@ -566,8 +558,8 @@ describe('SupervisorDrawer', () => {
       );
       expect(await screen.findByText('进程 gameserver 二进制已更新')).toBeInTheDocument();
       await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
-      // Modal 关闭（wrap 置 display:none），成功后入参复位。
-      // 复位值不对 DOM 断言：jsdom 下已关闭的 Modal 保留旧子树快照，受控 Input 不回写。
+      // close the Modal (wrap set to display:none), reset the input params on success.
+      // the reset value is not asserted to the DOM: a closed Modal retains a stale subtree snapshot under jsdom, and the controlled Input does not write back.
       expect(modalOpen()).toBe(false);
     });
 
@@ -589,7 +581,7 @@ describe('SupervisorDrawer', () => {
 
       expect(await screen.findByText('sha mismatch')).toBeInTheDocument();
       expect(mockFetch).toHaveBeenCalledTimes(1);
-      // Modal 仍打开，已填入参保留，便于修正后重提
+      // the Modal is still open, the filled params are kept for re-submission after correction
       expect(modalOpen()).toBe(true);
       expect((screen.getByPlaceholderText(STAGED_PATH) as HTMLInputElement).value).toBe(
         STAGED_PATH,
@@ -719,17 +711,17 @@ describe('SupervisorDrawer', () => {
       await openEventsTab();
 
       expect(mockFetchEvents).toHaveBeenCalledWith('agent-1');
-      // 四条事件全部渲染（闭集标签）
+      // all four events render (a closed set of labels)
       expect(screen.getByText('自动拉起')).toBeInTheDocument();
       expect(screen.getByText('熔断触发')).toBeInTheDocument();
       expect(screen.getByText('资源超限')).toBeInTheDocument();
-      // oomSuspect 翼
+      // the oomSuspect wing
       expect(screen.getByText('疑似 OOM')).toBeInTheDocument();
-      // 详情/信号翼与 PID 变化
+      // detail/signal wing and PID change
       expect(screen.getByText('process exited unexpectedly')).toBeInTheDocument();
       expect(screen.getByText(/signal=killed/)).toBeInTheDocument();
       expect(screen.getByText('123 → 0')).toBeInTheDocument();
-      // 时间列按 zh-CN 本地化格式展示（与 utils/format formatDateTime 同族）
+      // the time column displays in the zh-CN localized format (same family as utils/format formatDateTime)
       const expected = new Date(1760000000 * 1000).toLocaleString('zh-CN', {
         year: 'numeric',
         month: '2-digit',
@@ -739,12 +731,12 @@ describe('SupervisorDrawer', () => {
         second: '2-digit',
       });
       expect(screen.getByText(expected)).toBeInTheDocument();
-      // seq 降序：detect_down(12) 行在 auto_restart(11) 行之前
+      // seq descending: the detect_down(12) row before the auto_restart(11) row
       const detectCell = screen.getByText('检测到宕机').closest('td');
       const autoCell = screen.getByText('自动拉起').closest('td');
       expect(detectCell).not.toBeNull();
       expect(autoCell).not.toBeNull();
-      // 4 = DOCUMENT_POSITION_FOLLOWING：auto 行位于 detect 行之后
+      // 4 = DOCUMENT_POSITION_FOLLOWING: the auto row is after the detect row
       expect(
         (detectCell as HTMLElement).compareDocumentPosition(autoCell as HTMLElement) &
           Node.DOCUMENT_POSITION_FOLLOWING,
@@ -757,8 +749,8 @@ describe('SupervisorDrawer', () => {
       await screen.findByText('gameserver');
       await openEventsTab();
 
-      // 事件 pane 内唯一 Select（aria-label=事件），antd6 mouseDown 根 + 可见 option
-      // （rc-select 开/关走 message 宏任务，先留真实时间隙——RateLimits 测试同款）
+      // the only Select in the event pane (aria-label=event), antd6 mouseDown on the root + click the visible option
+      // (rc-select open/close goes through a message microtask, so leave a real time gap — the same as the RateLimits test)
       await new Promise((r) => setTimeout(r, 60));
       const select = document.querySelector('.ant-drawer .ant-select') as HTMLElement;
       expect(select).not.toBeNull();
@@ -770,7 +762,7 @@ describe('SupervisorDrawer', () => {
         expect(visible).not.toBeUndefined();
         return visible;
       });
-      // 选项渲染晚于容器去隐藏，须等 option 落地再点（RateLimits 测试同款）
+      // the remaining type rows are filtered out, the auto_restart row stays
       const option = await waitFor(() => {
         const hit = Array.from(dropdown.querySelectorAll('.ant-select-item-option')).find(
           (o) => o.textContent === '自动拉起',
@@ -780,9 +772,9 @@ describe('SupervisorDrawer', () => {
       });
       fireEvent.click(option);
 
-      // 其余类型行被过滤掉，auto_restart 行仍在。
-      // 断言收口在事件表内：下拉 portal（即使收起后残留在 DOM）也含选项文本，
-      // screen 级 queryByText 会误命中。
+      // the assertion lands within the event table: the dropdown portal (even after collapse it remains in the DOM) also contains option text,
+      // so a screen-level queryByText would mis-hit.
+      // openEventsTab defaults to data, so this case re-verifies the empty-array branch separately
       await waitFor(() => {
         const tables = Array.from(
           document.querySelectorAll('.ant-drawer .ant-table'),
@@ -826,7 +818,7 @@ describe('SupervisorDrawer', () => {
       renderDrawer();
       await screen.findByText('gameserver');
       await openEventsTab();
-      // openEventsTab 默认有数据，这里单独再验空数组分支
+      // none/gap does not render a snapshot marker (plain/unknown rows have no snapshot tag)
       mockFetchEvents.mockResolvedValue(eventsResp({ events: [] }));
       fireEvent.click(screen.getByText('托管进程'));
       fireEvent.click(await screen.findByText('事件日志'));
@@ -849,7 +841,7 @@ describe('SupervisorDrawer', () => {
       renderDrawer();
 
       expect(await screen.findByText('snapshot:jvm')).toBeInTheDocument();
-      // none/空档不渲染快照标记（plain/unknown 行无 snapshot tag）
+      // the detect_down detail wing carries the snapshot directory and artifacts
       expect(screen.queryByText('snapshot:none')).not.toBeInTheDocument();
       expect(screen.queryByText('snapshot:')).not.toBeInTheDocument();
     });
@@ -878,7 +870,7 @@ describe('SupervisorDrawer', () => {
 
       expect(await screen.findByText('快照提示')).toBeInTheDocument();
       expect(screen.getByText('core_pattern not pipe mode')).toBeInTheDocument();
-      // detect_down 详情翼带快照目录与产物
+      // PreviewRuntime action-step dispatch and dialog-form coverage: the runStep switch's each kind (openModal/runBinding missing-target warning, closeModal with/without target, navigate window.open), the row-action danger confirm (label fallback) and missing target, literal inputAssignments evaluation (invoke assertion in real mode), fnForm onSuccess → refreshNode re-run, the container subtree renderChild, the dialog title/execution-success fallback copy and the empty state with no fnForm.
       expect(screen.getByText('snapshot: /snap/game (dump.hprof)')).toBeInTheDocument();
     });
   });

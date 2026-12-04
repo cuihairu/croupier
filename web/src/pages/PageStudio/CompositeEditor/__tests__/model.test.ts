@@ -71,7 +71,7 @@ describe('editor v3 model', () => {
         ...n('button', 'b2'),
         props: {
           title: 'b2',
-          // 动作链部分步骤悬空 → 仅剔除悬空步骤
+          // an action chain's some steps are dangling → only the dangling steps are removed
           onClick: {
             kind: 'runBinding',
             target: 'ff1',
@@ -96,14 +96,14 @@ describe('editor v3 model', () => {
     ];
     const [next, removed] = removeNode(withModal, 'm1');
     expect(removed).toBe(true);
-    // 弹窗及其子树消失
+    // the modal and its subtree disappear
     expect(findNode(next, 'm1')).toBeUndefined();
     expect(findNode(next, 'ff1')).toBeUndefined();
-    // b1 的 onClick 目标悬空 → 动作被清除（徽标恢复「点击绑定动作」）
+    // b1's onClick target is dangling → the action is cleared (the badge returns to "click to bind an action")
     expect(findNode(next, 'b1')?.props.onClick).toBeUndefined();
-    // b2 的 onClick target=ff1 也随子树悬空 → 清除
+    // b2's onClick target=ff1 is also dangling along with the subtree → cleared
     expect(findNode(next, 'b2')?.props.onClick).toBeUndefined();
-    // 行操作 targetSection 悬空项被移除，无目标项保留
+    // a row action's targetSection dangling item is removed, the no-target items are kept
     const ra = findNode(next, 't2')?.props.rowActions as Array<{ label: string }>;
     expect(ra.map((a) => a.label)).toEqual(['详情']);
   });
@@ -141,14 +141,14 @@ describe('editor v3 model', () => {
     expect(next[idx + 1].id).not.toBe('c1');
     const copyKids = next[idx + 1].children?.map((c) => c.id) ?? [];
     expect(copyKids).toHaveLength(2);
-    expect(copyKids).not.toContain('tbl1'); // 子节点 id 也已重生成
-    // 原 id 不受污染
+    expect(copyKids).not.toContain('tbl1'); // the child node's ids have also been regenerated
+    // the original ids are not polluted
     expect(findNode(next, 'tbl1')).toBeDefined();
   });
 
   it('duplicateNode 重映射子树内部 id 引用，外部引用保持原样', () => {
     const withRefs: PageNode[] = [
-      n('fnTable', 'extTbl'), // 子树外部引用目标
+      n('fnTable', 'extTbl'), // an external reference targets the subtree
       {
         ...n('container', 'grp', [
           {
@@ -196,25 +196,25 @@ describe('editor v3 model', () => {
     const detCopy = byType('fnFields');
 
     expect(tblCopy.id).not.toBe('tbl');
-    // 副本不继承声明 key（调用方 assignVarNames 重新命名）
+    // a copy does not inherit the declaration key (the caller's assignVarNames renames it)
     expect(tblCopy.props.sectionKey).toBeUndefined();
-    // refreshOnNode 指向子树内节点 → 重映射到副本 id
+    // refreshOnNode points inside the subtree → remapped to the copy's id
     expect(tblCopy.props.refreshOnNode).toEqual([srcCopy.id]);
-    // rowActions.targetSection 指向子树外弹窗 → 保持原样
+    // rowActions.targetSection points outside the subtree's dialog → kept as-is
     const ra = tblCopy.props.rowActions as Array<{ targetSection: string }>;
     expect(ra[0].targetSection).toBe('mIn');
-    // 主动作 target 外部保持；链步骤 target 内部重映射
+    // the primary action's target is external kept; a chain step's target is internally remapped
     const onClick = goCopy.props.onClick as {
       target: string;
       chain: Array<{ target: string }>;
     };
     expect(onClick.target).toBe('mIn');
     expect(onClick.chain[0].target).toBe(tblCopy.id);
-    // inputAssignments.sourceNodeId：内部重映射、外部保持
+    // inputAssignments.sourceNodeId: internally remapped, externally kept
     const ia = detCopy.props.inputAssignments as Array<{ sourceNodeId: string }>;
     expect(ia[0].sourceNodeId).toBe(tblCopy.id);
     expect(ia[1].sourceNodeId).toBe('extTbl');
-    // 原节点引用不被改写
+    // the original node reference is not rewritten
     expect(findNode(withRefs, 'tbl')?.props.refreshOnNode).toEqual(['src']);
   });
 
@@ -222,7 +222,7 @@ describe('editor v3 model', () => {
     expect(moveNode(tree, 'f1', 0).map((x) => x.id)).toEqual(['f1', 't1', 'c1']);
     const inner = moveNode(tree, 'btn1', 0);
     expect(findNode(inner, 'c1')?.children?.map((c) => c.id)).toEqual(['btn1', 'tbl1']);
-    // 越界 no-op
+    // out-of-bounds no-op
     expect(moveNode(tree, 't1', 99)).toBe(tree);
   });
 
@@ -233,13 +233,13 @@ describe('editor v3 model', () => {
   });
 
   it('updateProps 无实际变更返回原引用（no-op 不污染撤销栈）', () => {
-    // 空 patch
+    // an empty patch
     expect(updateProps(tree, 'tbl1', {})).toBe(tree);
-    // 值与现值相同
+    // the value equals the current value
     expect(updateProps(tree, 'tbl1', { title: 'tbl1' })).toBe(tree);
-    // 深层子节点命中但值不变 → 整树引用不变
+    // a deep child node hit but the value unchanged → the whole-tree reference unchanged
     expect(updateProps(tree, 'btn1', { title: 'btn1' })).toBe(tree);
-    // 目标 id 不存在
+    // the target id does not exist
     expect(updateProps(tree, 'nope', { span: 12 })).toBe(tree);
   });
 
@@ -247,7 +247,7 @@ describe('editor v3 model', () => {
     const next = updateProps(tree, 'btn1', { title: 'btn1-x' });
     expect(next).not.toBe(tree);
     expect(findNode(next, 'btn1')?.props).toEqual({ title: 'btn1-x' });
-    // 命中节点不变时其余层级保持引用（结构共享）
+    // other levels keep their references when the hit node is unchanged (structural sharing)
     expect(next[0]).toBe(tree[0]);
   });
 
@@ -280,13 +280,13 @@ describe('editor v3 model 追加覆盖', () => {
     const prev: PageNode[] = [n('text', 'a'), n('container', 'b', [n('text', 'b1')])];
     expect(findInsertedSubtree(prev, [...prev, n('text', 'new')])?.id).toBe('new');
     expect(findInsertedSubtree(prev, [n('text', 'new'), ...prev])?.id).toBe('new');
-    // 嵌套子树内新增
+    // a new node nested inside a subtree
     const nested: PageNode[] = [
       n('text', 'a'),
       n('container', 'b', [n('text', 'new'), n('text', 'b1')]),
     ];
     expect(findInsertedSubtree(prev, nested)?.id).toBe('new');
-    // 第一个根的子树无新增 → 继续扫后续兄弟
+    // the first root's subtree has no addition → keep scanning subsequent siblings
     const sibling: PageNode[] = [...prev, n('text', 'later')];
     expect(findInsertedSubtree(prev, sibling)?.id).toBe('later');
     expect(findInsertedSubtree(prev, prev)).toBeUndefined();
@@ -297,7 +297,7 @@ describe('editor v3 model 追加覆盖', () => {
     const replacement = n('text', 't1');
     const nextRoot = replaceSubtree(tree, replacement);
     expect(nextRoot[0]).toBe(replacement);
-    // 含 children 的兄弟节点被递归重建（结构等价，引用更新）
+    // a sibling node containing children is recursively rebuilt (structurally equivalent, reference updated)
     expect(nextRoot[1]).toEqual(tree[1]);
     expect(nextRoot[1]).not.toBe(tree[1]);
 
@@ -305,7 +305,7 @@ describe('editor v3 model 追加覆盖', () => {
     expect(findNode(inner, 'btn1')?.props).toEqual({ title: 'btn1' });
     expect(findNode(inner, 'btn1')).not.toBe(findNode(tree, 'btn1'));
 
-    // 目标不存在：无节点被替换，返回内容等价的新数组（map 恒产新引用）
+    // no target exists: no node is replaced, returning an equivalent new array (map always produces a new reference)
     const miss = replaceSubtree(tree, n('text', 'nope'));
     expect(miss).not.toBe(tree);
     expect(miss).toEqual(tree);
@@ -324,14 +324,14 @@ describe('editor v3 model 追加覆盖', () => {
     expect(copy.type).toBe('button');
     expect(copy.id).not.toBe('btn1');
     expect(countNodes(next)).toBe(countNodes(tree) + 1);
-    // 原树不受影响
+    // the original tree is unaffected
     expect(tree[1].children).toHaveLength(2);
   });
 
   it('moveNode 边界：负索引 / 原位 / 内层越界 no-op', () => {
     expect(moveNode(tree, 't1', -1)).toBe(tree);
     expect(moveNode(tree, 't1', 0)).toBe(tree);
-    // 内层目标越界：外层容器仍被重建（walk 递归 map），但内容不变
+    // inner target out of bounds: the outer container is still rebuilt (walk's recursive map), but the content is unchanged
     expect(moveNode(tree, 'tbl1', 9)).toEqual(tree);
   });
 
@@ -359,9 +359,9 @@ describe('editor v3 model 追加覆盖', () => {
     expect(out[0].props.unknownKind).toBe(nodes[0].props.unknownKind);
     expect(out[0].props.emptyTarget).toEqual({ kind: 'openModal', target: '' });
     expect(out[0].props.keepChain).toBe(keepChain);
-    // rowActions 非数组 → 按 props 普通值清洗（kind 非法 → 原样保留）
+    // rowActions is not an array → cleaned as an ordinary props value (an illegal kind → kept as-is)
     expect(out[0].props.rowActionsObj).toBe(rowActionsObj);
-    // 无变更无 children → 原节点引用
+    // no change and no children → the original node reference
     expect(out[1]).toBe(nodes[1]);
   });
 
@@ -397,7 +397,7 @@ describe('editor v3 model 追加覆盖', () => {
       target: 'b',
       chain: undefined,
     });
-    // 行操作：悬空 targetSection 剔除，空 targetSection 保留
+    // row actions: the dangling targetSection is removed, an empty targetSection is kept
     expect(out[1].props.rowActions).toEqual([{ targetSection: 't' }, {}]);
   });
 
@@ -418,23 +418,23 @@ describe('editor v3 model 追加覆盖', () => {
     const next = duplicateNode(src, 'g');
     const copy = next[1];
     const onClick = copy.props.onClick as { target: string; chain: string };
-    // 子树内部自引用 target 重映射；chain 非数组保持原样
+    // a self reference target inside the subtree is remapped; a non-array chain is kept as-is
     expect(onClick.target).toBe(copy.id);
     expect(onClick.chain).toBe('oops');
     expect(copy.props.style).toEqual(style);
     expect(copy.props.tags).toEqual(['a', 'b']);
-    // refreshOnNode 混入非字符串：字符串重映射、非字符串原样
+    // refreshOnNode mixed with non-strings: strings are remapped, non-strings are kept as-is
     expect(copy.props.refreshOnNode).toEqual([copy.id, 7]);
   });
 
   it('insertNode：父节点无 children / 父节点嵌套在容器内', () => {
-    // 命中的父节点原本无 children → 追加为首个子节点
+    // the hit parent node originally has no children → appended as the first child node
     const leafParent = insertNode(tree, n('text', 'x9'), 'f1');
     expect(findNode(leafParent, 'f1')?.children?.map((c) => c.id)).toEqual(['x9']);
-    // 父节点嵌套：先递归进 c1 再命中 tbl1
+    // the parent node is nested: first recurse into c1, then hit tbl1
     const nested = insertNode(tree, n('text', 'x8'), 'tbl1');
     expect(findNode(nested, 'tbl1')?.children?.map((c) => c.id)).toEqual(['x8']);
-    // 兄弟容器结构不变
+    // sibling containers structurally unchanged
     expect(findNode(nested, 'c1')?.children).toHaveLength(2);
   });
 

@@ -1,14 +1,6 @@
-/** ComponentLibrary 补缺口（既有 componentLibrary.test.ts 纯函数 +
- * componentLibraryPanel.test.tsx 入口/缩略图之外）：
- * - 纯函数：内部引用全命中重映射（onClick target/chain 步骤/assignment/
- *   rowActions/嵌套 children preassign）、无 title 悬空兜底类型名、
- *   tree 缺省防御、reconnect default 分支与 prop 未命中/节点未命中/
- *   嵌套 children 树、chain 步骤命中替换与不匹配保留；
- * - UI：分组三态（显式 category/内置/自定义）与同组聚合、builtin/stale
- *   Tag、description 渲染、缺函数提示与点击拦截、带参模板 onInsert([],tpl)、
- *   普通模板点击实例化（含悬空上报 nodeTitle 兜底）、搜索过滤三源
- *   （name/category/key）与无命中、loading 态、fetch 失败与 items 缺省
- *   空态、数组响应形态、isDragging 半透明态。 */
+/** ComponentLibrary gap-filling (beyond the existing componentLibrary.test.ts pure functions + componentLibraryPanel.test.tsx's entry/thumbnails):
+ * - pure functions: an internal-reference full-hit remap (onClick target/chain steps/assignment/ rowActions/nested-children preassign), a no-title floating fallback type name, the tree default defense, the reconnect default branch, the prop miss/node miss/nested-children tree, a chain-step hit-replace and miss-keep;
+ * - UI: the group three states (explicit category/builtin/custom) with same-group aggregation, builtin/stale Tag, description render, the missing-function hint and click interception, a parametrized template onInsert([],tpl), an ordinary template's click instantiation (including a floating onInsert nodeTitle fallback), the search-filter three sources (name/category/key) and no-hit, a loading state, a fetch-failure and items-default empty state, an array response form, and the isDragging translucent state. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -23,7 +15,7 @@ import type { PageNode } from '../model';
 
 jest.setTimeout(20000);
 
-// useDraggable 可控桩：isDragging 由用例切换（覆盖半透明分支），其余真渲染
+// a controllable useDraggable stub: isDragging switched by the case (covering the translucent branch), the rest really rendered
 jest.mock('@dnd-kit/core', () => {
   const actual = jest.requireActual('@dnd-kit/core');
   const state = { isDragging: false };
@@ -56,12 +48,10 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 纯函数补缺口
+// pure-function gap-filling
 // ---------------------------------------------------------------------------
 describe('instantiateTemplateDetailed：内部引用全命中重映射矩阵', () => {
-  /** 模板：button 的 onClick 主动作/链步骤均指向模板内节点；表格的
-   * refreshOnNode/inputAssignments/rowActions 全部内部引用；modal 嵌套
-   * children（preassign 递归 + clone children 重映射）。 */
+  /** template: a button's onClick primary action / chain steps all point to nodes inside the template; a table's refreshOnNode/inputAssignments/rowActions all internal references; modal nested children (preassign recursive + clone the children remap) */
   const innerTpl = (): ComponentTemplateDTO => ({
     key: 'inner-refs',
     name: { 'zh-CN': '内部引用' },
@@ -75,7 +65,7 @@ describe('instantiateTemplateDetailed：内部引用全命中重映射矩阵', (
           onClick: {
             kind: 'openModal',
             target: 'm-in',
-            // 第 1 步无 target（continue 分支）；第 2 步命中重映射
+            // the first step has no target (the continue branch); the second step hits the remap
             chain: [{ kind: 'refreshNode' }, { kind: 'refreshNode', target: 't-in' }],
           },
         },
@@ -86,12 +76,12 @@ describe('instantiateTemplateDetailed：内部引用全命中重映射矩阵', (
         props: {
           functionId: 'f.list',
           refreshOnNode: ['btn-a'],
-          // [0] 无 sourceNodeId 原样展开；[1] 命中重映射
+          // [0] no sourceNodeId expands as-is; [1] hits the remap
           inputAssignments: [
             { param: '/plain' },
             { param: '/self', kind: 'page_state', sourceNodeId: 't-in' },
           ],
-          // [0] targetSection 命中重映射；[1] 无 targetSection 原样保留
+          // [0] targetSection hits the remap; [1] no targetSection is kept as-is
           rowActions: [{ label: 'x', targetSection: 'm-in' }, { label: 'no-target' }],
         },
       },
@@ -106,7 +96,7 @@ describe('instantiateTemplateDetailed：内部引用全命中重映射矩阵', (
 
   it('onClick 主动作与链步骤、refreshOnNode、assignment、rowActions、嵌套 children 全部重映射到新 id', () => {
     const { nodes, dangling } = instantiateTemplateDetailed(innerTpl());
-    expect(dangling).toHaveLength(0); // 全内部引用 → 无悬空
+    expect(dangling).toHaveLength(0); // all internal references → nothing dangling
     const btn = nodes.find((n) => n.id.startsWith('button'))!;
     const table = nodes.find((n) => n.id.startsWith('fnTable'))!;
     const modal = nodes.find((n) => n.id.startsWith('modal'))!;
@@ -114,9 +104,9 @@ describe('instantiateTemplateDetailed：内部引用全命中重映射矩阵', (
       target: string;
       chain: Array<{ kind?: string; target?: string }>;
     };
-    expect(onClick.target).toBe(modal.id); // 主动作命中重映射
-    expect(onClick.chain[0]).toEqual({ kind: 'refreshNode' }); // 无 target 原样
-    expect(onClick.chain[1].target).toBe(table.id); // 链步骤命中重映射
+    expect(onClick.target).toBe(modal.id); // the primary action hits the remap
+    expect(onClick.chain[0]).toEqual({ kind: 'refreshNode' }); // no target is kept as-is
+    expect(onClick.chain[1].target).toBe(table.id); // a chain step hits the remap
     expect(table.props.refreshOnNode).toEqual([btn.id]);
     const assigns = table.props.inputAssignments as Array<{ param: string; sourceNodeId?: string }>;
     expect(assigns[0]).toEqual({ param: '/plain' });
@@ -124,7 +114,7 @@ describe('instantiateTemplateDetailed：内部引用全命中重映射矩阵', (
     const actions = table.props.rowActions as Array<{ label: string; targetSection?: string }>;
     expect(actions[0].targetSection).toBe(modal.id);
     expect(actions[1]).toEqual({ label: 'no-target' });
-    // 嵌套 children：preassign 递归分配 + clone 重映射（modal 表单新 id）
+    // nested children: the preassign recursive allocation + the clone remap (a modal's new id)
     const form = modal.children![0];
     expect(form.id).not.toBe('f-in');
     expect(form.id.startsWith('fnForm')).toBe(true);
@@ -233,7 +223,7 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
   it('fix.prop 不在节点 props：跳过不炸；fix.nodeId 不命中任何节点：原引用返回', () => {
     const src = tree();
     const fixed = reconnectTemplateRefs(src, [
-      // prop 未命中（节点没有 refreshOnNode）
+      // a prop miss (the node has no refreshOnNode)
       {
         nodeId: 'root-btn',
         kind: 'refresh',
@@ -241,7 +231,7 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
         ref: 'a',
         target: 'root-modal',
       },
-      // nodeId 未命中（画布无此节点）
+      // a nodeId miss (the canvas has no such node)
       {
         nodeId: 'ghost-node',
         kind: 'action',
@@ -271,7 +261,7 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
     expect((fixed[0].children![0].props as { refreshOnNode: string[] }).refreshOnNode).toEqual([
       'box',
     ]);
-    // 纯函数：入参未改
+    // the pure functions: the inputs are not modified
     expect((src[0].children![0].props as { refreshOnNode: string[] }).refreshOnNode).toEqual([
       'old-ref',
     ]);
@@ -287,7 +277,7 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
         target: 'root-modal',
       },
     ]);
-    expect(fixed[0].children).toBeUndefined(); // 无 children 字段保持
+    expect(fixed[0].children).toBeUndefined(); // the no-children field is kept
     expect((fixed[0].props.onClick as { target: string }).target).toBe('root-modal');
   });
 
@@ -296,8 +286,8 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
     const fixed = reconnectTemplateRefs(src, [
       { nodeId: 'ghost-node', kind: 'action', prop: 'onClick', ref: 'x', target: 'root-modal' },
     ]);
-    expect(fixed[0]).toBe(src[0]); // 无 children + 无命中 → 原节点引用
-    // 有 children 的节点恒重建外壳（children walk 展开），但 props 引用复用
+    expect(fixed[0]).toBe(src[0]); // no children + no hit → the original node reference
+    // a node with children is always rebuilt into a fresh shell (the children walk expands), but the props reference is reused
     expect(fixed[1].props).toBe(src[1].props);
     expect(fixed[1].children![0]).toBe(src[1].children![0]);
   });
@@ -354,8 +344,8 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
       param: string;
       sourceNodeId?: string;
     }>;
-    expect(assigns[0].sourceNodeId).toBe('mix-tbl'); // 命中替换
-    expect(assigns[1].sourceNodeId).toBe('other-b'); // 未命中保留
+    expect(assigns[0].sourceNodeId).toBe('mix-tbl'); // a hit replaces
+    expect(assigns[1].sourceNodeId).toBe('other-b'); // a miss keeps
     const actions = fixed[0].props.rowActions as Array<{ label: string; targetSection?: string }>;
     expect(actions[0].targetSection).toBe('mix-tbl');
     expect(actions[1].targetSection).toBe('other-b');
@@ -363,9 +353,9 @@ describe('reconnectTemplateRefs：防御与嵌套分支', () => {
 });
 
 // ---------------------------------------------------------------------------
-// UI 补缺口
+// a UI gap-fill
 // ---------------------------------------------------------------------------
-/** 模板矩阵：覆盖分组三态/Tag/desc/缺函数/带参/普通点击。 */
+/** the template matrix: covering the group three states / Tag / desc / missing function / parametrized / ordinary click. */
 const uiTemplates: ComponentTemplateDTO[] = [
   baseTpl('data--one', {
     name: { 'zh-CN': '玩家表' },
@@ -409,7 +399,7 @@ function renderLibrary(availableFnIds: Set<string> = new Set(['player.list'])): 
   return { onInsert };
 }
 
-/** 模板卡片根容器（TemplateDraggable div：style 带 cursor）。 */
+/** the template-card root container (a TemplateDraggable div: style carries cursor). */
 function cardOf(name: string): HTMLElement {
   const label = screen.getByText(name);
   return label.closest('div[style*="cursor"]') as HTMLElement;
@@ -433,7 +423,7 @@ describe('ComponentLibrary 渲染矩阵：分组/Tag/说明/缺函数', () => {
     const heads = [...container.querySelectorAll('h5')].map((h) => h.textContent ?? '');
     const expected = ['内置', '数据', '自定义'].sort((a, b) => a.localeCompare(b));
     expect(heads).toEqual(expected);
-    // 自定义组聚合三个模板（byCat.has else 分支）
+    // a custom group aggregates three templates (the byCat.has else branch)
     const customGroup = heads.indexOf('自定义');
     const groups = [...container.querySelectorAll('h5')].map((h) => h.parentElement!);
     const customCards = groups[customGroup].querySelectorAll('div[style*="cursor"]');
@@ -442,11 +432,11 @@ describe('ComponentLibrary 渲染矩阵：分组/Tag/说明/缺函数', () => {
 
   it('builtin/stale Tag 与 description 渲染；无 desc 模板不渲染说明行', async () => {
     await renderWithList();
-    // builtin Tag（两个内置模板各一枚）
+    // a builtin Tag (one each for the two built-in templates)
     expect((await screen.findAllByText('内置')).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('已过期')).toBeInTheDocument();
     expect(screen.getByText('数据类说明')).toBeInTheDocument();
-    // 缺依赖模板无 description → 无说明文本（desc && false 分支）
+    // a missing-dependency template has no description → no description text (the desc && false branch)
     expect(screen.queryByText(/^缺依赖说明/)).not.toBeInTheDocument();
   });
 
@@ -465,7 +455,7 @@ describe('ComponentLibrary 渲染矩阵：分组/Tag/说明/缺函数', () => {
     renderLibrary();
     await screen.findByText('同组者', undefined, { timeout: 5000 });
     draggableState.isDragging = true;
-    // 用搜索输入触发重渲染（isDragging 读取自 mock state，重渲染后生效）
+    // trigger a re-render with a search input (isDragging is read from the mock state, taking effect after the re-render)
     const input = screen.getByPlaceholderText('搜索组件') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '同' } });
     await waitFor(() => expect(cardOf('同组者').style.opacity).toBe('0.4'));
@@ -482,7 +472,7 @@ describe('ComponentLibrary 点击插入', () => {
             {
               id: 'c-btn',
               type: 'button',
-              // 无 title → 悬空 nodeTitle 兜底类型名
+              // no title → a floating nodeTitle fallback type name
               props: { onClick: { kind: 'openModal', target: 'nowhere' } },
             },
             { id: 'c-tbl', type: 'fnTable', props: { functionId: 'player.list' } },
@@ -500,10 +490,10 @@ describe('ComponentLibrary 点击插入', () => {
       Array<{ nodeId: string; nodeTitle: string }>,
     ];
     expect(nodes).toHaveLength(2);
-    expect(nodes[0].id).not.toBe('c-btn'); // 实例化重分配 id
+    expect(nodes[0].id).not.toBe('c-btn'); // instantiation reallocates ids
     expect(tpl.key).toBe('click--plain');
     expect(dangling).toHaveLength(1);
-    expect(dangling[0].nodeTitle).toBe('button'); // 无 title 兜底
+    expect(dangling[0].nodeTitle).toBe('button'); // no title floating fallback
   });
 
   it('带参数模板点击：onInsert([], tpl) 抛给父级弹参数表单', async () => {
@@ -519,7 +509,7 @@ describe('ComponentLibrary 点击插入', () => {
     ];
     expect(nodes).toEqual([]);
     expect(tpl.key).toBe('param--one');
-    expect(dangling).toBeUndefined(); // 未实例化 → 无悬空
+    expect(dangling).toBeUndefined(); // not instantiated → nothing floating
   });
 });
 
@@ -540,15 +530,15 @@ describe('ComponentLibrary 搜索过滤', () => {
 
   it('category 命中与 key 命中；无命中清空列表', async () => {
     const input = await renderSearchable();
-    // category 命中
+    // a category hit
     fireEvent.change(input, { target: { value: '数据' } });
     await waitFor(() => expect(screen.getByText('玩家表')).toBeInTheDocument());
     expect(screen.queryByText('同组者')).not.toBeInTheDocument();
-    // key 命中（custom--peer）
+    // a key hit (custom--peer)
     fireEvent.change(input, { target: { value: 'custom--peer' } });
     await waitFor(() => expect(screen.getByText('同组者')).toBeInTheDocument());
     expect(screen.queryByText('玩家表')).not.toBeInTheDocument();
-    // 无命中：filtered 空（templates 非空 → 不显示空态 Empty）
+    // no hit: filtered is empty (templates is non-empty → no Empty state shows)
     fireEvent.change(input, { target: { value: '不存在的东西' } });
     await waitFor(() => expect(screen.queryByText('玩家表')).not.toBeInTheDocument());
     expect(screen.queryByText('同组者')).not.toBeInTheDocument();
@@ -596,7 +586,7 @@ describe('ComponentLibrary 拉取形态', () => {
     }));
     const { onInsert } = renderLibrary();
     await screen.findByText('无树模板', undefined, { timeout: 5000 });
-    // tree ?? [] 兜底：缩略图空态渲染不炸
+    // the tree ?? [] fallback: the thumbnail empty state renders without crashing
     fireEvent.click(cardOf('无树模板'));
     expect(onInsert).toHaveBeenCalledTimes(1);
     const [nodes] = onInsert.mock.calls[0] as [PageNode[], ComponentTemplateDTO];

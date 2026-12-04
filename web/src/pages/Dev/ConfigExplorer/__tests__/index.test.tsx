@@ -1,56 +1,15 @@
-/**
- * 配置中心浏览器页单测（覆盖率巡检：Dev/ConfigExplorer/index.tsx 599 行 0% →
- * 收口，ConfigExplorer 簇首发；SourceManageModal 本体另见
- * SourceManageModal.test.tsx，其中本页为桩替身）。
- *
- * 锁定契约：
- * - 挂载链：listGamesMeta → 全局 scope 同步（gameId/env 跟随）→
- *   loadSources(game, env)（缺游戏/环境 → setSources([]) 短路）→ 默认
- *   sourceId 取 items[0] → reloadTree(sourceId, '')；
- * - 工具栏三下拉：游戏（displayName label）、环境（当前游戏 envs 派生）、
- *   数据源（类型图标 + 可写/只读 Tag），currentSource 类型 meta 文案
- *   （Git 仓库 · 只读浏览分支目录）；切游戏/环境重拉源、切源重拉树；
- * - 文件打开矩阵：路径/格式 Tag/humanSize 三段位（B/KB/MB）+ langOf 全
- *   switch 臂（json/yaml/xml/ini/lua/python/yml→yaml/py→python/其余
- *   plaintext）、只读文件无应急按钮 + 编辑器 readOnly、可写文件应急入口；
- * - 目录树懒加载：expand → listConfigTree(sourceId, dir) → 递归挂子节点；
- * - xlsx 预览：base64 → atob → XLSX.read → sheet_to_json → 表格列
- *   「列 N」与单元格值（真实 xlsx 库造 fixture：满表/空 sheet/参差
- *   中洞+短行）；
- * - 应急写回流：编辑文本 → Popconfirm → Modal 通知文案（源名/类型/路径）→
- *   取消关流（不触达服务、编辑值保留可重开）→ 空 reason 拦截警告 →
- *   writeConfigFile(sourceId, path, content, reason) →
- *   「已写回」+ 弹窗关闭 + 重开文件；失败两翼（Error.message / 非 Error
- *   兜底「写回失败」）弹窗保持；
- * - 失败翼：listConfigSources/listConfigTree/readConfigFile 各自静默 catch
- *   文案；空源 → 树区 Empty；canDevManage false → 管理按钮禁用 + 应急
- *   按钮隐藏；管理弹窗挂载/OnChanged 重拉/OnClose 卸载（桩替身）。
- *
- * mock 口径：services/api/configExplorer 四函数 + services/api/games +
- * @/hooks/useScopeReload（useScope 返回可控 scope）+ @umijs/max 本地 mock
- * （defaultMessage 即文案）jest.mock；CodeEditor 桩为受控 textarea（真实
- * Monaco 在 jsdom 不可用）；SourceManageModal 桩替身；xlsx/antd/
- * pro-components 走真实实现。
- *
- * 坑实证（antd6 沿用）：工具栏 Select mouseDown 落 .ant-select 根 + 点可见
- * option content，两次连开留 ≥60ms 时间隙（rc-select 宏任务竞态）；Tree 展开
- * 点 .ant-tree-switcher、选文件点 title 文本；Modal okText 双字中文会插空格
- * （「写 回」），danger 主按钮锚 .ant-modal-footer .ant-btn-dangerous；
- * Popconfirm 确认按钮 name=/确/。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - loadSources `!g || !e` 短路体（L172-175）：唯一调用方挂载 effect
- *   `if (game && env)` 先行判空，双参恒真值（scope 空态在 effect 处即短路，
- *   loadSources 不被调）；
- * - loadDir/openFile/doSave 三处 `!sourceId` 守卫：树/文件/应急按钮仅在
- *   sources 非空（sourceId 已随 items[0].id 落定）时渲染或被调用；doSave
- *   的 `!file` 同理——应急按钮仅在 file 态渲染；
- * - onSelect `Array.isArray(keys) ? keys[0] : keys` 非 array 臂：antd Tree
- *   单选模式 onSelect 恒传 Key[]；
- * - xlsx dataRows `(r || [])` 右翼：sheet_to_json(header:1) 恒产数组；
- * - xlsx `String(c ?? '')` 右翼：稀疏洞被 Array.map 跳过（回调不触达），
- *   sheet_to_json 亦不产显式 null，c 恒有值。
- */
+/** config-center browser page unit test (coverage sweep: Dev/ConfigExplorer/index.tsx 599 lines at 0% → close-out, first of the ConfigExplorer cluster; the SourceManageModal body is in SourceManageModal.test.tsx, where this page is a stub replacement).
+ * Locked contract:
+ * - the mount chain: listGamesMeta → global scope sync (gameId/env following) → loadSources(game, env) (a missing game/environment → setSources([]) short-circuit) → the default sourceId takes items[0] → reloadTree(sourceId, '');
+ * - the toolbar's three dropdowns: game (a displayName label), environment (derived from the current game's envs), data source (a type icon + a writable/read-only Tag); the currentSource type meta text (a Git repository · read-only browse of a branch directory); switching game/environment refetches sources, switching source refetches the tree;
+ * - the file-open matrix: three segments of path/format Tag/humanSize (B/KB/MB) + langOf's full switch arms (json/yaml/xml/ini/lua/python/yml→yaml/py→python/else plaintext); a read-only file has no emergency button + the editor readOnly, a writable file has the emergency entry;
+ * - the directory tree lazy-loads: expand → listConfigTree(sourceId, dir) → recursively attaches child nodes;
+ * - the xlsx preview: base64 → atob → XLSX.read → sheet_to_json → the table's "column N" headers and cell values (a real xlsx library builds the fixture: full sheet/empty sheet/jagged holes + short rows);
+ * - the emergency write-back: edit text → Popconfirm → the Modal notification copy (source name/type/path) → cancel closes the flow (not reaching the service, the edited value stays reopenable) → an empty reason intercepts the warning → writeConfigFile(sourceId, path, content, reason) → "written back" + the dialog closes + the file reopens; two failure wings (Error.message / a non-Error "write-back failed" fallback) → the dialog stays;
+ * - failure wings: listConfigSources/listConfigTree/readConfigFile each silently catch copy; empty sources → the tree area Empty; canDevManage false → the management button disabled + the emergency button hidden; the management dialog's mount/OnChanged refetch/OnClose unmount (a stub replacement).
+ * mock conventions: the four services/api/configExplorer functions + services/api/games + @/hooks/useScopeReload (useScope returns a controllable scope) + @umijs/max locally mocked (defaultMessage is the text) jest.mock; the CodeEditor stub is a controlled textarea (a real Monaco is unusable in jsdom); the SourceManageModal stub replacement; xlsx/antd/pro-components use real implementations.
+ * Measurement pitfalls (antd6 carried over): the toolbar Select mouseDown lands on the .ant-select root + click the visible option content, leave a >=60ms gap on two consecutive opens (an rc-select microtask race); Tree expansion clicks the .ant-tree-switcher, selecting a file clicks the title text; the Modal okText is two-CJK-char zh with a space inserted (the "write back" form), and the danger primary button anchors .ant-modal-footer .ant-btn-dangerous; the Popconfirm confirm button name=/confirm/.
+ * Registered unreachable (defensive branches, no fake cases, no branches deleted): - loadSources' `!g || !e` short-circuit body (L172-175): its sole caller's mount effect `if (game && env)` pre-checks emptiness, so the two args are always truthy (the scope empty state short-circuits at the effect, and loadSources is not called); - the three `!sourceId` guards in loadDir/openFile/doSave: the tree/file/emergency buttons render or are called only when sources are non-empty (sourceId has already settled to items[0].id); doSave's `!file` likewise — the emergency button renders only in the file state; - onSelect's `Array.isArray(keys) ? keys[0] : keys` non-array arm: antd Tree's single-select mode always passes a Key[]; - xlsx dataRows `(r || [])` right wing: sheet_to_json(header:1) always produces an array; - xlsx `String(c ?? '')` right wing: jagged holes are skipped by Array.map (the callback is not reached), and sheet_to_json does not produce an explicit null, so c always has a value. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -74,7 +33,7 @@ jest.mock('@/services/api/games', () => ({
   listGamesMeta: jest.fn(),
 }));
 
-// scope 可控：default demo/prod；各用例改 mockScope 后 render
+// scope controllable: default demo/prod; each case changes mockScope then renders
 const mockScope = { gameId: 'demo', env: 'prod' };
 jest.mock('@/hooks/useScopeReload', () => ({
   useScope: () => ({ scope: mockScope, scopeKey: `${mockScope.gameId}:${mockScope.env}` }),
@@ -203,8 +162,8 @@ const childEntries = [
 ];
 const grandEntries = [{ name: 'deep.json', path: 'conf/sub/deep.json', dir: false, size: 8 }];
 
-// 真实 xlsx 库构造 base64 fixture：满表（列头 h1/h2 + 数据行）、空 sheet、
-// 参差行（第二行缺列 → undefined → '' 兜底臂）
+// a real xlsx library builds a base64 fixture: a full table (column headers h1/h2 + data rows), an empty sheet,
+// a jagged row (the second row missing a column → undefined → '' fallback arm)
 const buildXlsxBase64 = (rows: unknown[][]) => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1');
@@ -215,8 +174,8 @@ const xlsxFixture = buildXlsxBase64([
   ['v1', 'v2'],
 ]);
 const emptyXlsxFixture = buildXlsxBase64([]);
-// 行 2 中洞（sheet_to_json 稀疏 → c undefined → String(c ?? '') 右翼）+
-// 行 3 短行（r[i] undefined → r[i] ?? '' 右翼）
+// a hole in row 2 (sheet_to_json is sparse → c undefined → String(c ?? '') right wing) +
+// a short row 3 (r[i] undefined → r[i] ?? '' right wing)
 const raggedXlsxFixture = buildXlsxBase64([['h1', 'h2', 'h3'], ['v1', null, 'v3'], ['x']]);
 
 const FILE_MAP: Record<string, ConfigExplorerFile> = {
@@ -280,7 +239,7 @@ beforeEach(() => {
     games: [
       { name: 'demo', displayName: 'Demo Game', envs: ['prod', 'dev'] },
       { name: 'solo', displayName: 'Solo Game', envs: ['prod'] },
-      // 覆盖翼：displayName 缺省 → label 回退 name；双缺省 → label/value 双 '' 臂
+      // coverage wing: a displayName default → label falls back to name; double default → the label/value double '' arm
       { name: 'bare', envs: ['prod'] },
       { envs: ['prod'] },
     ],
@@ -301,22 +260,21 @@ function renderPage() {
   );
 }
 
-/** 等挂载链落定：sources 首拉 + 树首拉 */
+/** wait for the mount chain to settle: sources' first fetch + the tree's first fetch */
 async function waitLoad() {
   await waitFor(() => expect(mSources).toHaveBeenCalledWith({ gameId: 'demo', env: 'prod' }));
   await waitFor(() => expect(mTree).toHaveBeenCalledWith(1, ''));
   expect(await screen.findByText('app.json')).toBeInTheDocument();
 }
 
-/** 打开树上的文件（点 title 文本） */
+/** open a tree file (click the title text) */
 async function openTreeFile(name: string) {
   fireEvent.click(screen.getByText(name));
   await waitFor(() => expect(mRead).toHaveBeenCalled());
   await waitFor(() => expect(screen.getByTestId('code-editor')).toBeInTheDocument());
 }
 
-/** 工具栏第 idx 个 Select 选 option（antd6：mouseDown 根 + 点可见 option content；
- * 连续两次开下拉留 ≥60ms 时间隙避 rc-select 宏任务竞态） */
+/** the toolbar's idx-th Select selects an option (antd6: mouseDown on the root + click the visible option content; leave a >=60ms gap on two consecutive dropdown opens to avoid an rc-select microtask race) */
 async function pickToolbarSelect(idx: number, matcher: (t: string) => boolean) {
   await new Promise((r) => setTimeout(r, 60));
   const selects = document.querySelectorAll('.ant-select');
@@ -340,7 +298,7 @@ describe('配置浏览器 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // 三下拉选中态
+    // the three dropdowns' selected states
     const selects = document.querySelectorAll('.ant-select');
     expect((selects[0] as HTMLElement).querySelector('.ant-select-content')?.textContent).toContain(
       'Demo Game',
@@ -352,16 +310,16 @@ describe('配置浏览器 初始渲染', () => {
       'git-main',
     );
 
-    // currentSource meta：Git 仓库 · 只读浏览分支目录
+    // currentSource meta: a Git repository · read-only browse of a branch directory
     expect(screen.getByText('Git 仓库 · 只读浏览分支目录')).toBeInTheDocument();
 
-    // 树根节点：目录 + 文件
+    // the tree root node: directory + file
     expect(screen.getByText('conf')).toBeInTheDocument();
 
-    // 文件区空提示
+    // the file area's empty hint
     expect(screen.getByText('选择左侧文件查看在线配置')).toBeInTheDocument();
 
-    // 工具按钮 + 刷新重拉树
+    // the tool buttons + the refetch reloads the tree
     expect(screen.getByRole('button', { name: /管理数据源/ })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
     await waitFor(() => expect(mTree).toHaveBeenCalledTimes(2));
@@ -373,7 +331,7 @@ describe('配置浏览器 初始渲染', () => {
     mockScope.env = '';
     renderPage();
     await waitFor(() => expect(mGames).toHaveBeenCalledTimes(1));
-    // env 空 → loadSources 短路 setSources([])：源区 Empty、树不渲染
+    // env empty → loadSources short-circuits to setSources([]): the source area Empty, the tree does not render
     await waitFor(() => expect(mSources).not.toHaveBeenCalled());
     expect(screen.getByText('暂无数据源，请先管理数据源添加')).toBeInTheDocument();
     expect(screen.queryByText('conf')).not.toBeInTheDocument();
@@ -394,7 +352,7 @@ describe('配置浏览器 文件打开矩阵', () => {
     await waitLoad();
     await openTreeFile('app.json');
 
-    // 树节点 + 文件头双实例
+    // a tree node + a file-header double instance
     expect(screen.getAllByText('app.json')).toHaveLength(2);
     expect(screen.getByText('json').closest('.ant-tag')).toBeInTheDocument();
     expect(screen.getByText('512 B')).toBeInTheDocument();
@@ -409,7 +367,7 @@ describe('配置浏览器 文件打开矩阵', () => {
     renderPage();
     await waitLoad();
 
-    // 2.0 KB / yml→yaml / 只读
+    // 2.0 KB / yml→yaml / read-only
     await openTreeFile('big.yml');
     expect(screen.getByText('2.0 KB')).toBeInTheDocument();
     expect(screen.getByTestId('code-editor')).toHaveAttribute('data-language', 'yaml');
@@ -421,12 +379,12 @@ describe('配置浏览器 文件打开矩阵', () => {
     expect(screen.getByText('3.0 MB')).toBeInTheDocument();
     expect(screen.getByTestId('code-editor')).toHaveAttribute('data-language', 'python');
 
-    // txt → 默认 plaintext
+    // txt → the default plaintext
     await openTreeFile('plain.txt');
     expect(screen.getByText('100 B')).toBeInTheDocument();
     expect(screen.getByTestId('code-editor')).toHaveAttribute('data-language', 'plaintext');
 
-    // xml / ini / yaml 原值 / python 原值
+    // xml / ini / the original value of yaml / the original value of python
     await openTreeFile('map.xml');
     expect(screen.getByTestId('code-editor')).toHaveAttribute('data-language', 'xml');
     await openTreeFile('cfg.ini');
@@ -451,7 +409,7 @@ describe('配置浏览器 文件打开矩阵', () => {
     expect(screen.getByTestId('code-editor')).toHaveAttribute('data-language', 'lua');
     expect(screen.getByText('10 B')).toBeInTheDocument();
 
-    // 嵌套目录：expand conf/sub → 孙节点可见（updateChildren 递归臂）
+    // nested directories: expand conf/sub → the grandchild node becomes visible (updateChildren' recursive arm)
     const subSwitcher = screen
       .getByText('sub')
       .closest('.ant-tree-treenode')
@@ -473,13 +431,13 @@ describe('配置浏览器 文件打开矩阵', () => {
     expect(screen.getByText('v2')).toBeInTheDocument();
     expect(screen.queryByTestId('code-editor')).not.toBeInTheDocument();
 
-    // 空 sheet：rows [] → (rows[0] || []) 右翼 → 无列头空表
+    // an empty sheet: rows [] → the (rows[0] || []) right wing → a no-header empty table
     fireEvent.click(screen.getByText('empty.xlsx'));
     await waitFor(() => expect(mRead).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText('列 1')).not.toBeInTheDocument());
     expect(screen.queryByText('h1')).not.toBeInTheDocument();
 
-    // 参差行：行 2 中洞渲染 ''、行 3 短行补 ''
+    // a jagged row: the hole in row 2 renders '', the short row 3 fills ''
     fireEvent.click(screen.getByText('ragged.xlsx'));
     await waitFor(() => expect(mRead).toHaveBeenCalledTimes(3));
     expect(await screen.findAllByText('列 3')).not.toHaveLength(0);
@@ -503,7 +461,7 @@ describe('配置浏览器 应急写回', () => {
     ) as HTMLElement;
     fireEvent.click(within(popover).getByRole('button', { name: /确/ }));
 
-    // 写回弹窗：标题 + 通知文案（源名/类型/路径）
+    // the write-back dialog: title + notification copy (source name/type/path)
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('应急写回'),
     );
@@ -511,7 +469,7 @@ describe('配置浏览器 应急写回', () => {
     expect(within(modal).getByText('git-main')).toBeInTheDocument();
     expect(within(modal).getByText('app.json')).toBeInTheDocument();
 
-    // 取消：弹窗关闭、不触达服务；编辑值保留可重开
+    // cancel: the dialog closes, not reaching the service; the edited value stays reopenable
     fireEvent.click(within(modal).getByRole('button', { name: /取/ }));
     await waitFor(() =>
       expect(
@@ -531,13 +489,13 @@ describe('配置浏览器 应急写回', () => {
     );
     modal = document.querySelector('.ant-modal') as HTMLElement;
 
-    // 空 reason：警告拦截，不触达服务
+    // an empty reason: a warning intercepts, not reaching the service
     const ok = modal.querySelector('.ant-modal-footer .ant-btn-dangerous') as HTMLElement;
     fireEvent.click(ok);
     expect(await screen.findByText('应急原因必填（将记入审计）')).toBeInTheDocument();
     expect(mWrite).not.toHaveBeenCalled();
 
-    // 填 reason → 写回成功 + 弹窗关闭 + 文件重开
+    // filled reason → write-back succeeds + the dialog closes + the file reopens
     fireEvent.change(
       screen.getByPlaceholderText('应急原因（必填，如：线上活动奖励配置错误紧急修正）'),
       { target: { value: '  线上紧急修正  ' } },
@@ -556,7 +514,7 @@ describe('配置浏览器 应急写回', () => {
         screen.queryByPlaceholderText('应急原因（必填，如：线上活动奖励配置错误紧急修正）'),
       ).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(mRead).toHaveBeenCalledTimes(2)); // 重开刷新
+    await waitFor(() => expect(mRead).toHaveBeenCalledTimes(2)); // the reopen refreshes
   });
 
   it('失败两翼：Error.message 透传 / 非 Error 兜底「写回失败」，弹窗保持', async () => {
@@ -597,19 +555,19 @@ describe('配置浏览器 应急写回', () => {
 
 describe('配置浏览器 失败翼与切换', () => {
   it('sources/tree/read 三失败静默文案', async () => {
-    // 源失败：sources 留空 → 源区 Empty
+    // source failure: sources stays empty → the source area Empty
     mSources.mockRejectedValueOnce(new Error('src-down'));
     const r1 = renderPage();
     expect(await screen.findByText('加载数据源失败')).toBeInTheDocument();
     r1.unmount();
 
-    // 树失败：挂载 reloadTree 即 reject
+    // tree failure: mounting reloadTree is immediately rejected
     mTree.mockRejectedValueOnce(new Error('tree-down'));
     const r2 = renderPage();
     expect(await screen.findByText('加载目录失败')).toBeInTheDocument();
     r2.unmount();
 
-    // 文件失败
+    // file failure
     mRead.mockRejectedValueOnce(new Error('file-down'));
     renderPage();
     await waitFor(() => expect(mTree).toHaveBeenCalled());
@@ -621,19 +579,19 @@ describe('配置浏览器 失败翼与切换', () => {
     renderPage();
     await waitLoad();
 
-    // 切数据源 → 树按新 sourceId 重拉
+    // switch data source → the tree refetches by the new sourceId
     await pickToolbarSelect(2, (t) => t.includes('redis-bus'));
     await waitFor(() => expect(mTree).toHaveBeenLastCalledWith(2, ''));
 
-    // 切环境 → 源重拉（demo/dev）
+    // switch environment → sources refetch (demo/dev)
     await pickToolbarSelect(1, (t) => t === 'dev');
     await waitFor(() => expect(mSources).toHaveBeenLastCalledWith({ gameId: 'demo', env: 'dev' }));
 
-    // 切游戏 → 源重拉（env 状态保留 dev——页面不重置环境）
+    // switch game → sources refetch (the env state stays dev — the page does not reset the environment)
     await pickToolbarSelect(0, (t) => t.includes('Solo Game'));
     await waitFor(() => expect(mSources).toHaveBeenLastCalledWith({ gameId: 'solo', env: 'dev' }));
 
-    // 空源：solo 洉 prod 拉空
+    // empty source: a solo pulls empty in prod
     mSources.mockResolvedValue({ items: [] });
     await pickToolbarSelect(1, (t) => t === 'prod');
     await waitFor(() =>

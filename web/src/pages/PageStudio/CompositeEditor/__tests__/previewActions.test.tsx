@@ -1,9 +1,4 @@
-/** PreviewRuntime 动作步骤分派与弹窗形态覆盖：
- * runStep switch 各 kind（openModal/runBinding 目标缺失警告、closeModal
- * 带/不带 target、navigate window.open）、行操作 danger confirm（label
- * 兜底）与目标缺失、literal inputAssignments 求值（真实模式 invoke 断言）、
- * fnForm onSuccess → refreshNode 重跑目标、container 子树 renderChild、
- * 弹窗 title/执行成功兜底文案与无 fnForm 空态。 */
+/** no schema: the preview renders a single "confirm execution" button */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -43,7 +38,7 @@ const descriptors: FunctionDescriptor[] = [
       properties: { playerId: { type: 'string', title: '玩家' } },
     },
   },
-  // 无 schema：预览渲染「确认执行」单按钮
+  // confirm-layer footer buttons (antd's default en locale, text not the zh confirm/cancel): locate by class — primary = confirm, non-primary = cancel.
   { id: 'ops.noop' },
   {
     id: 'stat.total',
@@ -53,8 +48,7 @@ const descriptors: FunctionDescriptor[] = [
 
 const fnMap = new Map(descriptors.map((d) => [d.id, d]));
 
-/** confirm 弹层 footer 按钮（antd 默认 en locale，文本非「确定/取消」）：
- * 按 class 定位——primary=确认，非 primary=取消。 */
+/** modal1: a standard dialog containing the mail.send form (with a title). */
 const confirmOkBtn = () =>
   document.querySelector('.ant-modal-confirm-btns .ant-btn-primary') as HTMLButtonElement;
 const confirmCancelBtn = () =>
@@ -70,7 +64,7 @@ function renderPreview(nodes: PageNode[]) {
   );
 }
 
-/** modal1：含 mail.send 表单的标准弹窗（带 title）。 */
+/** open → close with a target (antd's two-CJK-character button auto-inserts a space) */
 const modalWithForm = (title?: string): PageNode => ({
   id: 'modal1',
   type: 'modal',
@@ -132,13 +126,13 @@ describe('runStep 动作步骤分派', () => {
     };
     renderPreview([openBtn, closeTargeted, closeAny, modalWithForm('发邮件弹窗')]);
 
-    // 打开 → 带 target 关闭（antd 两字中文按钮自动插空格）
+    // reopen → close the current one with no target
     fireEvent.click(screen.getByRole('button', { name: /打\s*开/ }));
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '关指定' }));
     await waitFor(() => expect(screen.queryByText('发邮件弹窗')).not.toBeInTheDocument());
 
-    // 再打开 → 无 target 关当前
+    // anchor the full name ("empty jump" does not match)
     fireEvent.click(screen.getByRole('button', { name: /打\s*开/ }));
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '关当前' }));
@@ -161,7 +155,7 @@ describe('runStep 动作步骤分派', () => {
       props: { title: '空跳转', onClick: { kind: 'navigate' } },
     };
     renderPreview([navBtn, navEmpty]);
-    // 锚定全名（「空跳转」不匹配）
+    // the row-action button (the danger fallback text "action" shares text with the action column title, so filter by button role;
     fireEvent.click(screen.getByRole('button', { name: /^跳\s*转$/ }));
     await waitFor(() =>
       expect(openSpy).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener'),
@@ -190,8 +184,8 @@ describe('行操作（danger confirm 与目标缺失）', () => {
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
-    // 行操作按钮（danger 兜底「操作」与操作列标题同文，按 button role 过滤；
-    // antd 两字中文按钮插空格）
+    // antd's two-CJK-character button inserts a space)
+    // no label: both the button and the confirm title fall back to "action" (the two-character button inserts a space)
     const btn =
       typeof label === 'string'
         ? screen.getAllByRole('button', { name: label })[0]
@@ -206,11 +200,11 @@ describe('行操作（danger confirm 与目标缺失）', () => {
       ]),
       modalWithForm('发邮件弹窗'),
     ]);
-    // 无 label：按钮与 confirm 标题均兜底「操作」（两字按钮插空格）
+    // after confirm, open the dialog and prefill by the row fields (mock's first row uid=u-1001)
     await runTableAndClickAction(/操\s*作/);
     await waitFor(() => expect(screen.getAllByText('确认执行「操作」').length).toBeGreaterThan(0));
     fireEvent.click(confirmOkBtn());
-    // 确认后打开弹窗并按行字段预填（mock 首行 uid=u-1001）
+    // cancel: the dialog does not open
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     await waitFor(() => {
       const input = document.querySelector('input[id*="playerId"]') as HTMLInputElement | null;
@@ -227,7 +221,7 @@ describe('行操作（danger confirm 与目标缺失）', () => {
     ]);
     await runTableAndClickAction('封禁');
     await waitFor(() => expect(screen.getAllByText('确认执行「封禁」').length).toBeGreaterThan(0));
-    // 取消：不打开弹窗
+    // switch to real-data mode (Switch off) and wait for the autoRun re-run to finish (stat.total returns 42).
     fireEvent.click(confirmCancelBtn());
     await waitFor(() => expect(screen.queryByText('发邮件弹窗')).not.toBeInTheDocument());
   });
@@ -253,7 +247,7 @@ describe('行操作（danger confirm 与目标缺失）', () => {
 });
 
 describe('inputAssignments 与 onSuccess 级联', () => {
-  /** 切到真实数据模式（Switch off）并等 autoRun 重跑完成（stat.total 返回 42）。 */
+  /** initial no data (autoRun off); after a successful submit the downstream table is refreshed out the mock rows */
   async function switchToReal() {
     fireEvent.click(document.querySelector('.ant-switch')!);
     await waitFor(() =>
@@ -300,7 +294,7 @@ describe('inputAssignments 与 onSuccess 级联', () => {
       props: { functionId: 'ops.noop', onSuccess: { kind: 'refreshNode', target: 'tbl-down' } },
     };
     renderPreview([table, form]);
-    // 初始无数据（autoRun 关）；提交成功后下游表格被刷新出 mock 行
+    // flattenInline contains a container child node → autoRun executes; renderChild renders the table rows
     expect(document.querySelectorAll('input[type="radio"]').length).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: /确认执行/ }));
     await waitFor(() => {
@@ -323,7 +317,7 @@ describe('container 子树与弹窗形态', () => {
       children: [inner],
     };
     renderPreview([box]);
-    // flattenInline 含 container 子节点 → autoRun 执行；renderChild 渲染出表格行
+    // on success the dialog closes
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
@@ -374,7 +368,7 @@ describe('container 子树与弹窗形态', () => {
     await waitFor(() => expect(screen.getByText('弹窗')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /确认执行/ }));
     await waitFor(() => expect(screen.getByText('操作 执行成功')).toBeInTheDocument());
-    // 成功后弹窗关闭
+    // the text child node renders (the renderChild no-functionId branch) + the table autoRun
     await waitFor(() => expect(screen.queryByText('弹窗')).not.toBeInTheDocument());
   });
 
@@ -415,11 +409,11 @@ describe('container 子树与弹窗形态', () => {
       children: [textChild, innerTable, innerForm],
     };
     renderPreview([box]);
-    // text 子节点渲染（renderChild 无 functionId 分支）+ 表格 autoRun
+    // the container's fnForm submit goes through the renderChild-version onSubmit
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
-    // container 内 fnForm 提交走 renderChild 版 onSubmit
+    // sectionKey hit → the variable space varName=srcState; data/total path value
     fireEvent.click(screen.getByRole('button', { name: /确认执行/ }));
     await waitFor(() => expect(screen.getByText('说明文字')).toBeInTheDocument());
   });
@@ -444,20 +438,20 @@ describe('page_state inputAssignments 与防御分支', () => {
       props: {
         functionId: 'ops.noop',
         inputAssignments: [
-          // sectionKey 命中 → 变量空间 varName=srcState；data/total 路径取值
+          // sourceNode has no sectionKey → varName falls back to sourceNodeId
           { param: '/byKey', kind: 'page_state', sourceNodeId: 'tbl-key', field: '/data/total' },
-          // sourceNode 无 sectionKey → varName 回退 sourceNodeId
+          // the path is missing midway → undefined (break)
           { param: '/byId', kind: 'page_state', sourceNodeId: 'tbl-noid', field: '/data/total' },
-          // 路径中途缺失 → undefined（break）
+          // param stripped of slashes is empty → skip
           { param: '/broken', kind: 'page_state', sourceNodeId: 'tbl-key', field: '/data/nope/x' },
-          // param 去斜杠后为空 → 跳过
+          // wait for the two autoRun source tables to finish (results are in place before submitting, readable inside the event frame)
           { param: '/', kind: 'literal', value: 'ignored' },
         ],
       },
     };
     renderPreview([srcTable('tbl-key', 'srcState'), srcTable('tbl-noid'), form]);
     fireEvent.click(document.querySelector('.ant-switch')!);
-    // 等两个 autoRun 源表完成（results 就位后再提交，事件帧内可读）
+    // byId: sourceNode has no sectionKey → varName falls back to sourceNodeId, but the variable space
     await waitFor(() =>
       expect(mockedInvoke.mock.calls.filter((c) => c[0] === 'stat.total').length).toBe(2),
     );
@@ -466,8 +460,8 @@ describe('page_state inputAssignments 与防御分支', () => {
       expect(mockedInvoke.mock.calls.some((c) => c[0] === 'ops.noop')).toBe(true),
     );
     const call = mockedInvoke.mock.calls.find((c) => c[0] === 'ops.noop');
-    // byId：sourceNode 无 sectionKey → varName 回退 sourceNodeId，但变量空间
-    // 只按 sectionKey 建键 → 取值为 undefined（防御回退的真实行为）
+    // keys only by sectionKey → the value is undefined (real behavior of the defensive fallback)
+    // no title → the failure hint falls back to fid
     expect(call?.[1]).toMatchObject({ byKey: 42, byId: undefined, broken: undefined });
     expect(call?.[1]).not.toHaveProperty('ignored');
   });
@@ -487,14 +481,14 @@ describe('page_state inputAssignments 与防御分支', () => {
     const form: PageNode = {
       id: 'form-err',
       type: 'fnForm',
-      props: { functionId: 'ops.noop' }, // 无 title → 失败提示回退 fid
+      props: { functionId: 'ops.noop' }, // switch to real mode and re-run autoRun (with no autoRun node, no request is sent)
     };
     renderPreview([form]);
     fireEvent.click(document.querySelector('.ant-switch')!);
-    // 切真实模式重跑 autoRun（无 autoRun 节点，不发请求）
+    // extractErrorMessage prefers the exception message ('boom'), the failure title fallback logic is on the
     fireEvent.click(screen.getByRole('button', { name: /确认执行/ }));
-    // extractErrorMessage 优先取异常 message（'boom'），失败标题兜底逻辑在
-    // defaultMessage 侧（无 title 节点 → fid）
+    // defaultMessage side (no title node → fid)
+    // wait for a possible async hint to finish rendering
     await waitFor(() => expect(screen.getByText('boom')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText(/可开启顶部「模拟数据」/)).toBeInTheDocument());
   });
@@ -512,7 +506,7 @@ describe('page_state inputAssignments 与防御分支', () => {
     await waitFor(() =>
       expect(mockedInvoke.mock.calls.some((c) => c[0] === 'ops.noop')).toBe(true),
     );
-    // 等可能的异步提示渲染窗口过去
+    // no targetSection: returns directly (no warning, no dialog)
     await waitFor(() => expect(screen.queryByText(/执行成功/)).not.toBeInTheDocument());
     expect(screen.queryByText(/执行失败/)).not.toBeInTheDocument();
   });
@@ -578,11 +572,11 @@ describe('page_state inputAssignments 与防御分支', () => {
     await waitFor(() => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
-    // 无 targetSection：直接返回（无警告、无弹窗）
+    // no params: the dialog still opens, the input is empty
     fireEvent.click(screen.getAllByRole('button', { name: '无目标' })[0]);
     expect(screen.queryByText('动作目标不存在（可能已删除）')).not.toBeInTheDocument();
     expect(screen.queryByText('发邮件弹窗')).not.toBeInTheDocument();
-    // 无 params：弹窗照开，输入为空
+    // no onRowSelected → handleAction(null) returns directly, no exception
     fireEvent.click(screen.getAllByRole('button', { name: '无参数' })[0]);
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     const input = document.querySelector('input[id*="playerId"]') as HTMLInputElement | null;
@@ -601,7 +595,7 @@ describe('page_state inputAssignments 与防御分支', () => {
       expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
     });
     fireEvent.click(document.querySelectorAll('input[type="radio"]')[0]);
-    // 无 onRowSelected → handleAction(null) 直接返回，无异常
+    // upstream completes → the cascade effect skips the dialog node (ops.noop is not invoked)
     expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
   });
 
@@ -621,7 +615,7 @@ describe('page_state inputAssignments 与防御分支', () => {
     await waitFor(() =>
       expect(mockedInvoke.mock.calls.some((c) => c[0] === 'stat.total')).toBe(true),
     );
-    // 上游完成 → 级联 effect 跳过 dialog 节点（不 invoke ops.noop）
+    // no param → after stripping slashes an empty string → skip
     await waitFor(() => expect(mockedInvoke.mock.calls.length).toBeGreaterThanOrEqual(1));
     expect(mockedInvoke.mock.calls.some((c) => c[0] === 'ops.noop')).toBe(false);
   });
@@ -633,11 +627,34 @@ describe('page_state inputAssignments 与防御分支', () => {
       props: {
         functionId: 'ops.noop',
         inputAssignments: [
-          // 无 param → 去斜杠后空串 → 跳过
+          // no sourceNodeId → the variable name is empty → the state space has no key → undefined
           { kind: 'literal', value: 'dropped' },
-          // 无 sourceNodeId → 变量名空 → 状态空间无键 → undefined
+          // no field → the path loop is not entered, take the variable's whole state object
           { param: '/noSrc', kind: 'page_state', field: '/data/total' },
-          // 无 field → 不进路径循环，取变量整状态对象
+          // behavior-analysis page unit test (coverage gap round: Analytics/Behavior entry index.tsx (383 lines) + PathControls.tsx (245 lines) + AdoptionControls.tsx (251 lines) — three files, 879 lines at 0% → close-out; the sibling suite FunnelPresetBar.test.tsx already covers FunnelPresetBar).
+          // Locked contract:
+          // - event exploration: the mount's first fetch {event:'',propKey:'',propVal:''} (range null carries no start/end); after three inputs + RangePicker, "query" carries all params (ISO payload);
+          // export events.csv (header + the three columns time/event/user_id, user_id missing falls back to userId); response {} → empty-table right wing.
+          // - funnel: the default-state "compute" {steps:'',sequential:0} (no sameSession/gapSec keys); tags two-step + the order Switch + the same-session Checkbox + inter-step seconds → the full params payload {steps:'a,b',sequential:1,sameSession:1,gapSec:300}; the table renders `${v}%`;
+          // export funnel.csv (a String hard-cast).
+          // - copy link: URLSearchParams joins steps/sequential/same_session/ gap_sec/start/end in insertion order → clipboard.writeText(origin+pathname+search);
+          // the all-conditions-false empty wing → only '?'.
+          // - deep link: ?steps= (trim/filter Boolean normalization) &sequential=1&same_session=1& gap_sec>0&start/end (dayjs isValid gate) → prefill the four states + a setTimeout auto loadFunnel (opts explicitly passed). **Current-behavior lock**: the auto compute captures range=null via the mount-period closure, so start/end never enter the auto funnel payload — the range prefill only takes effect for the later manual compute/event query (the two assertions below); negative wings: no steps does not auto-compute, a non-'1' sequential is not set, an illegal gap_sec is not set, an illegal date does not set range.
+          // - path analysis: default {per:'session',steps:5,limit:50}; full params (per switch to per-user, include/exclude tags, same-session, inter-step seconds, pathRe/pathNotRe trimmed inputs); InputNumber clearing returns to default (Number(v||5)/Number(v||0)); empty-response right wing; the match-funnel indicator (currentSteps join '>' against the pathRe regex test → yes/no Tag, an illegal regex catch → no indicator, no steps/no pathRe → null);
+          // the actions column: fill the funnel (onUsePath split('>') → setSteps + loadFunnel({steps}) + scrollIntoView('#funnel-anchor')), copy steps (clipboard), export paths.csv (a path/groups empty-value String fallback wing).
+          // - feature adoption: default {features:'',per:'user'} + an inline baseline value (baseline (users): 0); tags + switch to per-session → features join + per:'session' + the baseline row (baseline (sessions): {baseline}); the table `${v}%`; export adoption.csv;
+          // breakdown: by switch to per-platform → breakdown payload {features,per,by} + the dim table render + export adoption_breakdown.csv; {} response right wing (empty table + baseline zeroed).
+          // mock conventions: the five services/api/analytics functions jest.mock (returning normalized forms — the page consumes the service layer's output, not the raw response); @umijs/max a local defaultMessage mock ({per}/{baseline} interpolation); pro-components only swaps the PageContainer stub; utils/export exportToXLSX stubbed (payload assertions); jsdom supplements clipboard.writeText and scrollIntoView.
+          // Current-behavior lock (page quirks, asserted honestly, not changed):
+          // - the event table "user" column dataIndex='user_id', while the normalized layer produces the key userId — in production that column is always empty; the export side (r.user_id || r.userId || '') has both wings falling back.
+          // the fixture's two rows carry user_id / userId respectively: the column shows only the user_id row, and the export double fallback is visible.
+          // Boundaries (honest list, no fake cases, no defensive branches deleted): 1. load/loadFunnel/path-load/adoption-load+loadDim are all try/finally with no catch — a reject produces an unhandled rejection (same family as the sibling pages), so no fake reject scenario; the nullish right wing is covered by a {} resolve.
+          // 2. the conversion/adoption column render's `v != null ? ${v}% : '-'` right wing — the service normalization layer always produces a number (conversionRate||0 / adoptionRate*100), and constructing null violates the return type, so it is registered.
+          // 3. the export side's `(rows || [])`/`(funnel || [])`/`(rowsDim || [])` right wings (useState is always an array); PathControls' `(currentSteps || [])` right wing (the page always passes a steps array) and the `(rows || [])` right wing.
+          // 4. the copy-link/copy-steps try/catch catch wing — writeText is an injected mock that never throws, and URLSearchParams/toString have no failure path, so it is registered. Copy link's `range && range[0]`/`range && range[1]` half-open wings (range non-empty but one side null): RangePicker's onChange only produces "a complete pair or null", and a one-side null is a type-defense shape, UI-unreachable, so it is registered.
+          // 5. the deep-link outer catch (URLSearchParams construction/reading never throws) and inner catch (dayjs parsing never throws, the isValid gate already covers it) are defensive and unreachable, so registered.
+          // 6. `onUsePath && onUsePath(...)` right wing — the page always passes the callback (a defensive guard for component independent use), so it is registered.
+          // 7. the rowKey/export-cell `|| ''` right-wing family (the no-id-row `${event||''}-${time||''}` template, the events export `r.time||''`/`r.event||''`): the EventRow field types are always string and the fixture's three rows are all non-empty strings, so the empty-string right wing is type defense; the rowKey fallback string's existence is locked by rendering a row without an id (the path/dim/breakdown falsy wings are already really covered by the second row's dim ''/groups 0/baseline 0).
           { param: '/noField', kind: 'page_state', sourceNodeId: 'tbl-w' },
         ],
       },
