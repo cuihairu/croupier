@@ -79,8 +79,8 @@ export function projectBindingContext(
   binding: PageFunctionBinding | undefined,
   context: BindingExecutionContext,
 ): BindingExecutionContext {
-  // assignments 可为 null（服务端 nil slice 序列化），按空处理而非抛错——
-  // 否则无输入参数的 binding 执行在浏览器端直接 TypeError、请求都不发不出
+  // assignments may be null (Go nil slice serialization); treat as empty instead of throwing --
+  // otherwise bindings with no input parameters throw a TypeError right in the browser and the request never goes out
   const assignments = binding?.selectors?.input.assignments ?? [];
   if (!assignments.length) return {};
   const projected: BindingExecutionContext = {};
@@ -224,14 +224,14 @@ function isJsonObject(value: JSONValue): value is Record<string, JSONValue> {
   return isJsonRecord(value);
 }
 
-/** V5 运行时状态的顶层键（data 之外），用于区分 {{var.x}} 的遗留 data 形态。 */
+/** Top-level keys of the V5 runtime state (outside data), used to tell the legacy data shape apart from {{var.x}}. */
 export const RUNTIME_STATE_KEYS = new Set(['data', 'selectedRow', 'selectedRows', 'values']);
 
-/** 动作步骤参数解析（V5 §7.2：resolveStepParams = 表达式求值器的薄封装）。
- * - `{{表达式}}`：按受限路径文法求值（变量名最长前缀匹配）；
- * - 遗留裸形态 `区块key.字段` / `row.字段`：按同语义解析——单段路径落在
- *   区块 data 上（V3 行为兼容），`row.`/`ctx.` 取事件上下文；
- * - 其余原样字面量。 */
+/** Action step parameter parsing (V5 §7.2: resolveStepParams = a thin wrapper over the expression evaluator).
+ * - `{{expression}}`: evaluated under the restricted path grammar (longest variable-name prefix match);
+ * - legacy bare forms `blockKey.field` / `row.field`: parsed with the same semantics -- a single-segment path
+ *   lands on the block data (V3 behavior compatibility); `row.`/`ctx.` read the event context;
+ * - everything else stays a literal. */
 export function resolveStepParams(
   params: Record<string, string> | undefined,
   results: Record<string, unknown>,
@@ -248,7 +248,7 @@ export function resolveStepParams(
     if (parsed.ok && parsed.ref.variable !== 'row') {
       const ref = parsed.ref;
       const state = results[ref.variable] as Record<string, unknown> | undefined;
-      // 遗留形态：单段路径且非运行时状态键 → 落在 data 上（V3 兼容）
+      // Legacy form: a single-segment path that is not a runtime state key lands on data (V3 compatible)
       const legacyDataRef =
         ref.path.length === 1 &&
         typeof ref.path[0] === 'string' &&

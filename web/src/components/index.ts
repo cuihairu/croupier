@@ -1,9 +1,9 @@
 /**
- * 这个文件作为组件的目录
- * 目的是统一管理对外输出的组件，方便分类
+ * This file is the component catalog
+ * Its purpose is to manage the outward-facing component exports in one place, for easy grouping
  */
 /**
- * 布局组件
+ * Layout components
  */
 import Footer from './Footer';
 import { Question, SelectLang } from './RightContent';
@@ -17,7 +17,7 @@ import {
 } from './StandardPage';
 
 /**
- * Dashboard PageSpec 组件
+ * Dashboard PageSpec components
  */
 import PageRenderer from './PageRenderer';
 import ResourcePageRenderer from './PageRenderer/ResourcePageRenderer';
@@ -31,7 +31,7 @@ import PlayerManageTemplate, {
 } from './PageRenderer/templates/playerManage';
 
 /**
- * Theme 组件
+ * Theme components
  */
 import { ThemeSync } from './ThemeSync';
 import { ThemeToggle } from './ThemeToggle';
@@ -54,7 +54,7 @@ export {
   TaskPageRenderer,
   ReportPageRenderer,
   SchemaFormRenderer,
-  // CRUD 模板
+  // CRUD templates
   PlayerManageTemplate,
   playerManagePageSpec,
   createPlayerManageDemoExecute,
