@@ -34,7 +34,7 @@ import { formatDateTime } from '@/utils/format';
 import { FormattedMessage, useIntl } from '@umijs/max';
 const { Paragraph, Text } = Typography;
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The minimal structure the module-level copy helpers accept for intl (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (descriptor: { id: string; defaultMessage: string }) => string;
 };
@@ -72,8 +72,8 @@ function getTaskStatusMeta(state: string | undefined, intl: IntlFormatter) {
 export default function OpsTasksPage() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under a test mock useIntl returns a fresh reference each render; putting it straight into useCallback deps would make the request
+  // effect rebuild endlessly; forwarding through a ref keeps callback deps stable while still reading the newest instance at run time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [rows, setRows] = useState<OpsTask[]>([]);
@@ -124,7 +124,7 @@ export default function OpsTasksPage() {
       setLoading(false);
     }
   }, [status, fid, actor, page, pageSize, message]);
-  // #23 族：任务列表按全局 scope 过滤，切游戏重拉
+  // The #23 family: the task list filters by the global scope and refetches on a game switch
   useScopeReload(load);
   useEffect(() => {
     load();
@@ -138,8 +138,8 @@ export default function OpsTasksPage() {
     })();
   }, []);
 
-  // 运行中/成功/失败/函数均为当前页口径（接口按页返回），概览文案已标注；
-  // 全量任务数用分页 total（与表格「共 N 条」同源）。
+  // Running/success/failed/functions all count the current page only (the API returns one page at a time); the overview copy says so;
+  // the full task count uses the pagination total (the same source as the table's "N items in total").
   const summary = useMemo(() => {
     const runningCount = rows.filter((item) => item.state === 'running').length;
     const succeededCount = rows.filter((item) => item.state === 'succeeded').length;
@@ -224,7 +224,7 @@ export default function OpsTasksPage() {
     };
   }, [detail, load]);
 
-  // 取消是不可逆的中止操作：表格与抽屉两处入口统一在此确认
+  // Cancel is an irreversible abort: both entry points (table and drawer) confirm here
   const handleCancelTask = (task: OpsTask) => {
     modal.confirm({
       title: intl.formatMessage({ id: 'pages.opsJobs.cancel.title', defaultMessage: '取消任务' }),
@@ -490,7 +490,7 @@ export default function OpsTasksPage() {
                   onChange={(v) => setFid(v || '')}
                   options={funcs.map((id) => ({ label: id, value: id }))}
                 />
-                {/* #23：操作者选项由服务端聚合（distinct actor 全集），不随列表过滤塌缩 */}
+                {/* #23: actor options are aggregated by the server (the full distinct actor set) and do not collapse with the list filter */}
                 <ServerOptionsSelect
                   placeholder={intl.formatMessage({
                     id: 'pages.opsJobs.filter.actorPlaceholder',

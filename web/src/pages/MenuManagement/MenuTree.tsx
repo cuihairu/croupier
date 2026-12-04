@@ -15,7 +15,7 @@ import { resolveMenuIcon } from '@/utils/menuIcon';
 import { localizedText } from '@/utils/localizedText';
 import { computeDragUpdates, type SortUpdate } from './sortUtils';
 
-/** 挂在菜单节点下的页面摘要（来自 listPageDrafts 的 menuId 关联）。 */
+/** Page drafts attached to a menu node (linked by menuId from listPageDrafts). */
 export interface MenuMountedPage {
   pageKey: string;
   type: PageType;
@@ -47,7 +47,7 @@ function collectKeys(items: MenuItem[]): React.Key[] {
   return out;
 }
 
-/** antd Tree onDrop 的 info 形状（仅用到字段）。 */
+/** The shape of antd Tree's onDrop info (only the fields used here). */
 export interface TreeDropInfo {
   node: { key: React.Key; pos?: string };
   dragNode: { key: React.Key };
@@ -56,8 +56,8 @@ export interface TreeDropInfo {
 }
 
 /**
- * 构造 antd Tree 的 onDrop 处理器：pos 解析 → before/after/inside 归一 →
- * computeDragUpdates → onMove。导出以便单元测试覆盖胶水逻辑。
+ * Builds antd Tree's onDrop handler: parse pos -> normalize to before/after/inside ->
+ * computeDragUpdates -> onMove. Exported so unit tests can cover the glue logic.
  */
 export function buildDropHandler(
   items: MenuItem[],
@@ -84,8 +84,8 @@ const dragHandleStyle: React.CSSProperties = {
   marginRight: 2,
 };
 
-/** MenuTree 渲染层级菜单树：图标+名称+标识+权限/隐藏标记，支持拖拽排序；
- *  每个菜单节点下以只读叶子展示挂载的页面（状态徽标区分 draft/published）。 */
+/** MenuTree renders the hierarchical menu tree: icon + name + identifier + permission/hidden marks, drag sorting supported;
+ *  each menu node shows its attached pages as read-only leaves (status badges distinguish draft/published). */
 export default function MenuTree({
   items,
   pages,
@@ -97,15 +97,15 @@ export default function MenuTree({
 }: MenuTreeProps) {
   const intl = useIntl();
   const fmt = (id: string, defaultMessage: string) => intl.formatMessage({ id, defaultMessage });
-  // {order} 是 ICU 占位符，必须经 values 传参；formatMessage 后再 .replace 会触发
-  // intl 解析错误（MISSING_VALUE 三连报错，见 docs/BUGS.md BUG-004）。
+  // {order} is an ICU placeholder that must take its value via values; calling .replace after formatMessage triggers
+  // intl parse errors (three MISSING_VALUE errors; see docs/BUGS.md BUG-004).
   const fmtOrder = (order: number) =>
     intl.formatMessage(
       { id: 'pages.menuManagement.page.order', defaultMessage: '排序 {order}' },
       { order },
     );
 
-  // defaultExpandAll 不作用于异步后到的 treeData：数据变化时受控全展开
+  // defaultExpandAll does not apply to treeData that arrives asynchronously: when data changes, controlled full expansion
   const allKeys = useMemo(() => collectKeys(items), [items]);
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   useEffect(() => {
@@ -275,7 +275,7 @@ export default function MenuTree({
         canManage
           ? {
               icon: false,
-              // 页面叶子只读展示挂载关系，不可拖拽（排序经页面编辑器「页面排序」）
+              // Page leaves show the attachment read-only and cannot be dragged (sorting goes through the page editor's "page sorting")
               nodeDraggable: (node: DataNode) => !String(node.key ?? '').startsWith('page:'),
             }
           : false
