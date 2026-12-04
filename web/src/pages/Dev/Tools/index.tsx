@@ -46,7 +46,7 @@ import { getScope, type Scope } from '@/stores/scope';
 
 const { Paragraph, Text } = Typography;
 
-/** 工具表单值：scopeMode 为前端作用域选择器专用字段，随表单原样提交（后端忽略） */
+/** Tool form values: scopeMode is a field reserved for the frontend scope selector, submitted as-is with the form (ignored by the backend) */
 type ToolFormValues = {
   name: string;
   url: string;
@@ -59,10 +59,10 @@ type ToolFormValues = {
   enabled?: boolean;
 };
 
-/** 作用域切换联动：经 useFormInstance 取 ModalForm 托管的表单实例，切换时回填/清空 gameId/env。
- * 必须透传 Form.Item 注入的 value/onChange（经 rest 展开 + 先调 rest.onChange
- * 派发 scopeMode 落库）——自定义包装组件若不透传，内层 Select 等于脱管，
- * scopeMode 永远进不了 store（表单始终按 global 提交，scoped 工具无法创建）。 */
+/** Scope-switch linkage: takes the ModalForm-hosted form instance via useFormInstance and backfills/clears gameId/env on switch.
+ * The value/onChange injected by Form.Item must pass through (spread via rest + call rest.onChange first to dispatch the scopeMode
+ * store write) -- a custom wrapper component that does not pass them through leaves the inner Select uncontrolled, and scopeMode
+ * never enters the store (the form always submits as global, so scoped tools cannot be created). */
 function ScopeModeSelect({
   scope,
   ...rest
@@ -103,7 +103,7 @@ function ScopeModeSelect({
   );
 }
 
-/** 作用域为「当前游戏环境」时才展示 gameId/env 输入（读表单当前值联动渲染） */
+/** The gameId/env inputs show only when the scope is "current game environment" (linked rendering off the form's current value) */
 function ScopedEnvFields() {
   const form = Form.useFormInstance<ToolFormValues>();
   return form.getFieldValue('scopeMode') === 'scoped' ? (
@@ -139,8 +139,8 @@ export default function DevToolsPage() {
   const { message } = App.useApp();
   const access = useAccess();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a fresh reference on every render; putting it straight into useCallback deps
+  // rebuilds the request effect infinitely; forwarding through a ref stabilizes the callback deps while still reading the latest instance at call time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const canManage = Boolean(access.canDevManage);
@@ -191,8 +191,8 @@ export default function DevToolsPage() {
       .map((c) => ({ category: c as ToolCategory, items: map.get(c)! }));
   }, [tools]);
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-  // 重新挂载，新增/编辑切换不会残留上一次的预填值
+  // destroyOnHidden unmounts the form each time the modal closes, so on reopen it remounts with the newest initialValues
+  // and create/edit switching never keeps the previous prefill values
   const openCreate = () => {
     setEditing(null);
     setModalOpen(true);
@@ -447,8 +447,8 @@ export default function DevToolsPage() {
             }),
           },
         }}
-        // scopeMode 原挂在 Form.Item initialValue（依赖挂载时 editing 状态求值），
-        // 收敛到这里随新增/编辑一次性确定；gameId/env 由 ScopeModeSelect 联动回填
+        // scopeMode used to hang off Form.Item initialValue (evaluated against the editing state at mount time);
+        // it converged here to be decided once per create/edit; gameId/env are backfilled by the ScopeModeSelect linkage
         initialValues={
           editing
             ? { ...editing, scopeMode: editing.gameId ? 'scoped' : 'global' }
