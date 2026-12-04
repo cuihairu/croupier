@@ -19,7 +19,7 @@ import OutboundSecurityCard from './OutboundSecurityCard';
 
 const { Text } = Typography;
 
-/** security.* 账号安全策略快照（Source: layered.go SecurityPolicySnapshot） */
+/** The security.* account-safety policy snapshot (Source: layered.go SecurityPolicySnapshot) */
 type SecuritySettings = {
   mfaRequired?: boolean;
   passwordMinLength?: number;
@@ -29,9 +29,9 @@ type SecuritySettings = {
   approvalStepUpOtp?: boolean;
 };
 
-// defaultOn 键（当前仅 approvalStepUpOtp）的缺省值是 true：关闭时必须显式
-// 落 L3 false，而不是走「清空覆盖回默认」——否则关不掉（保存语义与其余
-// bool 键相反，OPEN-ISSUES #61）。
+// defaultOn keys (currently only approvalStepUpOtp) default to true: turning one off must explicitly
+// write L3 false rather than going through "clear the override, back to default" -- otherwise it cannot be turned off (the save semantics are the inverse of the other
+// bool keys, OPEN-ISSUES #61).
 type BoolKeyConfig = {
   key: string;
   field:
@@ -122,7 +122,7 @@ const INT_KEYS = [
 export default function SecurityTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用；经 ref 转发保持回调依赖稳定
+  // Under the test mock useIntl returns a fresh reference on every render; forwarding through a ref keeps the callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm();
@@ -160,7 +160,7 @@ export default function SecurityTab() {
     load();
   }, [load]);
 
-  // field = Form.Item 名（表单取值路径），key = settings 键（存储路径），两者分开传
+  // field = the Form.Item name (the form's value path), key = the settings key (the storage path); the two are passed separately
   const saveKey = async (key: string, field: string, defaultOn?: boolean) => {
     const value = form.getFieldValue(field);
     setSavingKey(key);
@@ -171,8 +171,8 @@ export default function SecurityTab() {
           : value === undefined || value === null
             ? ''
             : value;
-      // defaultOn 键（approvalStepUpOtp）：关闭要显式落 false（默认开，
-      // 清除=回到开）；其余键空值/关闭/0 = 清除覆盖回到默认（全关基线）
+      // defaultOn keys (approvalStepUpOtp): turning off writes false explicitly (default on,
+      // clearing = back to on); other keys treat empty/off/0 as clearing the override back to default (the all-off baseline)
       if (normalized === '' || (normalized === false && !defaultOn) || normalized === 0) {
         await clearSiteSetting(key);
       } else {
@@ -280,7 +280,7 @@ export default function SecurityTab() {
           </Space>
         </Form>
       </Card>
-      {/* #56 出站安全与限制（sec.* 四键）：独立卡独立加载 */}
+      {/* #56 outbound security and limits (the four sec.* keys): an independent card with independent loading */}
       <OutboundSecurityCard />
     </Space>
   );

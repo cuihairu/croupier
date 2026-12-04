@@ -24,12 +24,12 @@ export type ProfileGame = {
   envs?: string[];
   permissions?: string[];
   /**
-   * 访问级别：full（持通配 = 全部权限）/ scoped（有显式权限）/ none（无）。
-   * 修复前 permissions 对所有用户所有游戏恒为 []，admin 看不到任何权限
-   * （docs/BUGS.md BUG-018），前端无从区分「全部」与「空」。
+   * Access level: full (holds a wildcard = all permissions) / scoped (explicit permissions) / none.
+   * Before the fix permissions was always [] for every user in every game, so admins saw no permissions
+   * (docs/BUGS.md BUG-018) and the frontend could not tell "all" from "empty".
    */
   accessLevel?: 'full' | 'scoped' | 'none';
-  /** 授权维度，固定 'role'：RBAC 不按游戏切分。 */
+  /** The authorization dimension, fixed 'role': RBAC does not split by game. */
   permissionScope?: string;
 };
 
@@ -139,11 +139,12 @@ export async function getMyGames() {
 }
 
 /**
- * GET /api/v1/profile/permissions 的归一化结果。
+ * The normalized result of GET /api/v1/profile/permissions.
  *
- * 显式声明返回类型：归一化后 role/permissionIds 一定存在（缺失会被补成
- * '' 与 []），但上游 request 的泛型把它们标成可选，不写出来的话调用方
- * （权限树）还得再判一次空。
+ * The return type is declared explicitly: after normalization role/permissionIds always exist
+ * (missing ones are backfilled to '' and []), but the upstream request's generics mark them
+ * optional; without declaring them, callers (the permission tree) would have to re-check for
+ * emptiness.
  */
 export type MyPermissions = {
   permissions: ProfilePermission[];
@@ -177,7 +178,7 @@ export async function getMyPermissions(params?: {
     rolePermissions?: Array<{ role?: string; permissionIds?: string[] }>;
   }>('/api/v1/profile/permissions', { params: query });
 
-  // 先摘出要归一化的三个键，剩下的原样透传（后端新增字段自动到达前端）。
+  // Pick out the three keys to normalize first; the rest pass through as-is (backend-added fields reach the frontend automatically).
   const { permissions: rawPermissions, permissionIDs, rolePermissions, ...rest } = resp || {};
 
   return {
@@ -185,8 +186,8 @@ export async function getMyPermissions(params?: {
     permissions: Array.isArray(rawPermissions)
       ? rawPermissions.map(normalizeProfilePermission)
       : [],
-    // 只在响应真的带这两个字段时才写入，避免给「字段缺失」凭空注入空数组，
-    // 那样会掩盖后端的契约变化。
+    // Write only when the response really carries these two fields, so an empty array is not injected out of thin air for "field missing",
+    // which would mask the backend's contract change.
     ...(Array.isArray(permissionIDs)
       ? { permissionIDs: sanitizePermissionIds(permissionIDs) }
       : {}),
@@ -202,12 +203,12 @@ export async function getMyPermissions(params?: {
 }
 
 /**
- * 丢掉非法项，并剔除被误塞进列表的**角色名**。
+ * Drop illegal entries and strip **role names** mistakenly stuffed into the list.
  *
- * 后端已把两者分开（BUG-019），这里再兜一层：权限 id 必须是
- * `resource:action` 形态或纯通配 `*`；`viewer` / `admin` / `super_admin`
- * 这类角色名不含冒号，会被权限目录查不到，最终在树上变成一条永远查不到的
- * 假权限。
+ * The backend already separates the two (BUG-019); this adds one more net: a permission id must be
+ * in `resource:action` shape or the pure wildcard `*`; role names like `viewer` / `admin` /
+ * `super_admin` contain no colon, would not be found in the permission catalog, and would end up
+ * as a phantom permission on the tree that can never resolve.
  */
 function sanitizePermissionIds(ids: readonly unknown[] | undefined): string[] {
   const seen = new Set<string>();
@@ -215,7 +216,7 @@ function sanitizePermissionIds(ids: readonly unknown[] | undefined): string[] {
   for (const raw of ids || []) {
     if (typeof raw !== 'string') continue;
     const id = raw.trim();
-    // 纯通配 `*` 没有冒号，但它是真权限（configs/permissions.json 里就有）
+    // The pure wildcard `*` has no colon, but it is a real permission (it exists in configs/permissions.json)
     if (id === '' || !(id.includes(':') || id === '*')) continue;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -262,7 +263,7 @@ export async function persistMyScope(gameId: string, env: string): Promise<void>
 }
 
 /**
- * 拉取通知通道的真实状态。
+ * Fetches the real status of notification channels.
  *
  * Source: croupier/internal/api/profile/notification_channels.go
  *        NotificationChannelsResponse
