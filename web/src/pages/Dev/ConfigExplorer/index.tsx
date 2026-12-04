@@ -42,8 +42,8 @@ import SourceManageModal from './SourceManageModal';
 
 const { Text } = Typography;
 
-// 各数据源类型的展示元信息（图标/说明）：key 是后端契约枚举不动，
-// 展示文案经 intl 解析（labelId/labelDefault、descId/descDefault 双字段）
+// display metadata per data-source type (icon/description): the key is a backend contract enum and stays fixed,
+// display copy is resolved via intl (the labelId/labelDefault and descId/descDefault field pairs)
 const SOURCE_TYPE_META: Record<
   ConfigSourceBinding['type'],
   {
@@ -91,7 +91,7 @@ const SOURCE_TYPE_META: Record<
   },
 };
 
-// Monaco 语言映射（文本格式）
+// Monaco language mapping (text formats)
 function langOf(format: string): string {
   switch (format) {
     case 'json':
@@ -110,7 +110,7 @@ function langOf(format: string): string {
   }
 }
 
-// 文件大小展示
+// file-size display
 function humanSize(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
@@ -123,16 +123,16 @@ export default function ConfigExplorer() {
   const { message } = App.useApp();
   const access = useAccess();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // under the test mock, useIntl returns a new reference on every render; putting it straight into useCallback deps would rebuild the
+  // request effect endlessly; forwarding through a ref keeps the callback deps stable while still reading the latest instance at execution
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [games, setGames] = useState<Game[]>([]);
   const [game, setGame] = useState<string>('');
   const [env, setEnv] = useState<string>('');
 
-  // 全局 scope 同步：顶栏切游戏/环境后本页选择跟随并重拉（#38 审计族；
-  // 保留手选能力用于跨环境浏览，但默认与顶栏一致）
+  // global scope sync: after the top bar switches game/env this page's selection follows and refetches (#38 audit family;
+  // manual selection is kept for cross-env browsing, but the default stays aligned with the top bar)
   const { scope: globalScope } = useScope();
   useEffect(() => {
     if (globalScope.gameId) setGame(globalScope.gameId);
@@ -158,7 +158,7 @@ export default function ConfigExplorer() {
 
   const currentSource = useMemo(() => sources.find((s) => s.id === sourceId), [sources, sourceId]);
 
-  // 加载游戏列表
+  // load the game list
   useEffect(() => {
     listGamesMeta().then(({ games: list }) => {
       setGames(list);
@@ -166,7 +166,7 @@ export default function ConfigExplorer() {
     });
   }, []);
 
-  // 加载数据源列表
+  // load the data-source list
   const loadSources = useCallback(
     async (g: string, e: string) => {
       if (!g || !e) {
@@ -193,7 +193,7 @@ export default function ConfigExplorer() {
     if (game && env) void loadSources(game, env);
   }, [game, env, loadSources]);
 
-  // 目录树：懒加载子节点
+  // directory tree: lazily load child nodes
   const loadDir = useCallback(
     async (dir: string): Promise<DataNode[]> => {
       if (!sourceId) return [];
@@ -244,7 +244,7 @@ export default function ConfigExplorer() {
     void reloadTree();
   }, [reloadTree]);
 
-  // 打开文件
+  // open the file
   const openFile = useCallback(
     async (path: string) => {
       if (!sourceId) return;
@@ -290,7 +290,7 @@ export default function ConfigExplorer() {
     [message, sourceId],
   );
 
-  // 应急保存
+  // emergency save
   const doSave = async () => {
     if (!sourceId || !file) return;
     if (!reason.trim()) {
@@ -585,7 +585,7 @@ export default function ConfigExplorer() {
   );
 }
 
-// 递归挂载子节点
+// recursively mount child nodes
 function updateChildren(list: DataNode[], key: string, children: DataNode[]): DataNode[] {
   return list.map((node) => {
     if (String(node.key) === key) {

@@ -44,7 +44,7 @@ function languageColor(language: string): string {
   return LANGUAGE_COLORS[language.toLowerCase()] ?? 'geekblue';
 }
 
-/** 单语言版本分布卡片 */
+/** Per-language version distribution card */
 function LanguageCard({ stats }: { stats: SdkLanguageStats }) {
   const intl = useIntl();
   const maxCount = Math.max(...stats.versions.map((item) => item.count), 1);
@@ -106,8 +106,8 @@ export default function SdkDistributionPage() {
   const [loading, setLoading] = useState(false);
   const [stats, setStats] = useState<SdkStatsResponse | null>(null);
   const [keyword, setKeyword] = useState('');
-  // #2：元数据过滤下拉（选项来自服务端 meta-options 聚合），选中即走
-  // sdk-stats 的 metaKey/metaValue 服务端过滤（子串匹配）。
+  // #2: the metadata filter dropdown (options come from the server-side meta-options aggregation); a selection immediately goes through
+  // the sdk-stats metaKey/metaValue server-side filter (substring match).
   const [metaKey, setMetaKey] = useState<string | undefined>(undefined);
   const [metaValue, setMetaValue] = useState<string | undefined>(undefined);
 
@@ -116,7 +116,7 @@ export default function SdkDistributionPage() {
     try {
       setStats(await fetchSdkStats({ metaKey, metaValue }));
     } catch {
-      // 错误提示交给全局拦截器；保留旧数据
+      // error toasts are left to the global interceptor; keep the old data
     } finally {
       setLoading(false);
     }
@@ -128,8 +128,8 @@ export default function SdkDistributionPage() {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  // #38：SDK 实例与游戏绑定（请求经 X-Game-ID/X-Env 由服务端过滤），
-  // 顶栏切游戏后必须重拉，否则列表停留在旧游戏。
+  // #38: SDK instances are bound to a game (requests are filtered server-side via X-Game-ID/X-Env),
+  // so after the top bar switches games a refetch is required, otherwise the list stays on the old game.
   const { scope } = useScopeReload(refresh);
 
   const filteredInstances = useMemo(() => {
@@ -145,7 +145,7 @@ export default function SdkDistributionPage() {
         item.sdkLanguage,
         item.sdkVersion,
         item.sdkName,
-        // 实例元数据参与搜索：k=v 整对 + 单独的键/值（如直接粘 serverId 值）
+        // instance metadata joins the search: whole k=v pairs plus separate keys/values (e.g. pasting a serverId value directly)
         ...Object.entries(item.metadata ?? {}).flatMap(([key, value]) => [
           `${key}=${value}`,
           key,
@@ -164,8 +164,8 @@ export default function SdkDistributionPage() {
 
   const columns = [
     { title: 'Provider', dataIndex: 'providerId', key: 'providerId', copyable: true },
-    // #3：元数据是排查实例归属的主信息（serverId 等），从倒数第二列提到
-    // 第二列并加宽——挤在行尾窄列里 tag 全靠悬停才能看全。
+    // #3: metadata is the primary information for tracing instance ownership (serverId etc.); it moved from the second-to-last column
+    // to the second column and was widened -- crammed into a narrow trailing column, the tags were only fully visible on hover.
     {
       title: intl.formatMessage({
         id: 'pages.functionsSdk.column.metadata',
@@ -223,9 +223,9 @@ export default function SdkDistributionPage() {
     { title: 'Game', dataIndex: 'gameId', key: 'gameId' },
     { title: 'Env', dataIndex: 'env', key: 'env' },
     {
-      // #44：注册时间（服务端已归一，零值回退最后活跃）。进程窗口语义——
-      // 在线会话是内存态，agent/provider 重启后从零计起，排查「实例活了
-      // 多久 vs 只是无响应」时与最后活跃列对照看。
+      // #44: registration time (normalized server-side; a zero value falls back to last active). Process-window semantics --
+      // online sessions are in-memory state and restart from zero when the agent/provider restarts; when investigating "how long the instance
+      // has been alive vs just unresponsive", read it against the last-active column.
       title: intl.formatMessage({
         id: 'pages.functionsSdk.column.firstSeen',
         defaultMessage: '注册时间',
@@ -340,8 +340,8 @@ export default function SdkDistributionPage() {
           })}
           extra={
             <Space size={8} wrap>
-              {/* #2：下拉选项来自服务端实例元数据聚合（不可从过滤后列表
-                  推导——同 #14 塌缩病灶）；count = 该键的实例数 */}
+              {/* #2: the dropdown options come from the server-side instance-metadata aggregation (they cannot be
+                  derived from the filtered list -- the same collapse defect as #14); count = the instance count for that key */}
               <ServerOptionsSelect
                 allowClear
                 placeholder={intl.formatMessage({
@@ -362,7 +362,7 @@ export default function SdkDistributionPage() {
                   setMetaValue(undefined);
                 }}
               />
-              {/* 值选项跟随所选键（epoch 触发重拉）；未选键时禁用 */}
+              {/* value options follow the selected key (epoch triggers a refetch); disabled until a key is selected */}
               <ServerOptionsSelect
                 allowClear
                 disabled={!metaKey}
