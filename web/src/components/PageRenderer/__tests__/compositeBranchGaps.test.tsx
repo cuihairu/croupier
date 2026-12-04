@@ -1,21 +1,5 @@
-/** CompositeRenderer 分支缺口补齐（v8 branch 覆盖专项）。
- *
- * 覆盖点（对应源码行）：
- * - L74/L102/L115 防抖定时器：fnForm 连续输入重置 values 定时器、static
- *   连续输入只取末次值、卸载时清理未触发的 values 定时器；
- * - L132/L136 空结果形态：onExecute resolve null / 无 data 字段时
- *   result||null 与 data ?? null 兜底（经 onPageStateMerge 断言）；
- * - L301 showMessage 链步骤缺 params / params 缺 message → info('')；
- * - L348 rowAction 无 params 声明 → 空参数打开弹窗（mapping || {} 兜底）；
- * - L363/L595/L624 分组缺省：dialog/tab/card 区块无 group 时以 key 为组名；
- * - L434 unbound 空态：bindingId 不在 bindings（?. 短路）/ bindingId 空串
- *   （三元 false 侧）的 functionId 兜底；
- * - L451-453 选中行 rowSelected 事件（含 page_state merge 复守）；
- * - L457/L520/L746 区块声明缺省：table/toolbar 视图与弹窗 table 缺 spec；
- * - L512/L736 fields 渲染空值（inline null / dialog undefined → '-'）；
- * - L757 弹窗内 actions 区块渲染占位 null。
- *
- * 文末注释列出判定为不可达的防御分支。 */
+/** CompositeRenderer branch-gap closure (v8 branch-coverage special).
+ * Coverage points (by source line): - L74/L102/L115 debounce timers: fnForm consecutive input resets the values timer, static consecutive input keeps only the last value, the un-triggered values timer is cleaned on unmount; - L132/L136 empty-result shapes: onExecute resolve null / no data field -> result||null and data ?? null fallbacks (asserted via onPageStateMerge); - L301 showMessage chain step missing params / params missing message -> info(''); - L348 rowAction with no params declaration -> opens the dialog with empty args (mapping || {} fallback); - L363/L595/L624 group defaults: dialog/tab/card blocks use the key as the group name when there is no group; - L434 unbound empty state: bindingId not in bindings (?. short-circuit) / bindingId empty string (ternary false side) functionId fallback; - L451-453 the selected-row rowSelected event (with page_state merge re-guard); - L457/L520/L746 block declaration defaults: table/toolbar views and dialog table missing spec; - L512/L736 fields rendering empty values (inline null / dialog undefined -> '-'); - L757 the actions block inside a dialog renders a placeholder null. The closing comment lists the defensive branches judged unreachable. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -24,7 +8,7 @@ import type { CompositeSection, PageFunctionBinding } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 全量并行高负载下曾撞默认 5s 超时（隔离跑恒绿）——放宽用例级预算
+// hit the default 5s timeout once under full parallel high load (always green in isolation) - widen the per-case budget
 jest.setTimeout(20000);
 
 type AppApi = ReturnType<typeof App.useApp>;
@@ -34,7 +18,7 @@ interface RenderOptions {
   onPageStateMerge?: jest.Mock;
 }
 
-/** 渲染并捕获 App.useApp 实例（message spy 用） */
+/** render and capture the App.useApp instance (for the message spy) */
 function renderComposite(sections: CompositeSection[], onExecute: jest.Mock, opts?: RenderOptions) {
   const captured: { current?: AppApi } = {};
   const Probe: React.FC = () => {
@@ -58,7 +42,7 @@ function renderComposite(sections: CompositeSection[], onExecute: jest.Mock, opt
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// 409 executor_unbound 同构错误（extractApiErrorCode 从 err.data.error 取码）
+// a 409 executor_unbound same-shape error (extractApiErrorCode takes the code from err.data.error)
 const unboundError = () =>
   Object.assign(new Error('executor unbound'), { data: { error: 'executor_unbound' } });
 
@@ -110,7 +94,7 @@ describe('CompositeRenderer 防抖定时器分支', () => {
     const toInput = (await screen.findByLabelText('收件人')) as HTMLInputElement;
     fireEvent.change(toInput, { target: { value: 'first@test' } });
     fireEvent.change(toInput, { target: { value: 'second@test' } });
-    // 第二次输入重置定时器后 300ms 防抖仅 flush 一次，值为末次输入
+    // after the second input resets the timer, the 300ms debounce flushes only once with the last input value
     await sleep(450);
     fireEvent.click(screen.getByRole('button', { name: '取表单值' }));
     await waitFor(() =>
@@ -175,9 +159,9 @@ describe('CompositeRenderer 防抖定时器分支', () => {
     const toInput = (await screen.findByLabelText('收件人')) as HTMLInputElement;
     fireEvent.change(toInput, { target: { value: 'pending@test' } });
     utils.unmount();
-    // 卸载清理 effect：pending 中的 values 定时器被 clearTimeout 清掉
+    // unmount cleanup effect: the pending values timer is cleared by clearTimeout
     expect(clearSpy).toHaveBeenCalled();
-    await sleep(450); // 卸载后防抖不再触发（无渲染目标、无报错）
+    await sleep(450); // no debounce fires after unmount (no render target, no error)
     clearSpy.mockRestore();
   });
 });
@@ -201,12 +185,12 @@ describe('CompositeRenderer 执行结果空形态', () => {
     const onPageStateMerge = jest.fn();
     renderComposite(sections, onExecute, { onPageStateMerge });
 
-    // 非表单且非 autoRun 的 fields 区块在卡片头渲染「执行」按钮（按区块顺序）
+    // a non-form non-autoRun fields block renders an 'Execute' button in the card header (in block order)
     const runButtons = await screen.findAllByRole('button', { name: /执\s*行/ });
     expect(runButtons).toHaveLength(2);
     fireEvent.click(runButtons[0]);
     fireEvent.click(runButtons[1]);
-    // null → result || null 写入；{} → data ?? null 兜底，两条链均合并 data:null
+    // null -> result || null writes; {} -> data ?? null fallback, both chains merge data:null
     await waitFor(() =>
       expect(onPageStateMerge).toHaveBeenCalledWith('nullSec', { data: null }, 'merge'),
     );
@@ -238,7 +222,7 @@ describe('CompositeRenderer 动作链与参数缺省', () => {
     const { app } = renderComposite(sections, onExecute);
     const infoSpy = jest.spyOn(app.current!.message, 'info');
 
-    // 无表单声明的区块降级为标题按钮，点击执行并派发 success 事件（按声明顺序）
+    // a block with no form declaration degrades to a title button, click executes and dispatches a success event (in declaration order)
     fireEvent.click(screen.getByRole('button', { name: '无参动作' }));
     fireEvent.click(screen.getByRole('button', { name: '空参动作' }));
     await waitFor(() => expect(infoSpy).toHaveBeenCalledTimes(2));
@@ -279,7 +263,7 @@ describe('CompositeRenderer 动作链与参数缺省', () => {
     await screen.findByText('u1');
 
     fireEvent.click(screen.getByRole('button', { name: '编辑备注' }));
-    // 无 params 声明 → 映射结果为空对象，弹窗照常打开且预填为空
+    // no params declaration -> the mapping result is an empty object, the dialog opens as usual prefilled empty
     const noteInput = (await screen.findByLabelText('备注')) as HTMLInputElement;
     expect(noteInput.value).toBe('');
   });
@@ -313,7 +297,7 @@ describe('CompositeRenderer 动作链与参数缺省', () => {
       );
     renderComposite(sections, onExecute);
     await screen.findByText('u1');
-    // 统计区块非 autoRun：执行前未被触发过
+    // a statistics block that is not autoRun: it was never triggered before execution
     expect(onExecute.mock.calls.filter(([id]) => id === 'b-stat')).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: '刷新统计' }));
@@ -382,7 +366,7 @@ describe('CompositeRenderer 分组缺省（group ?? key 兜底）', () => {
     ];
     const onExecute = jest.fn().mockResolvedValue({ data: {} });
     renderComposite(sections, onExecute);
-    // 外层卡片标题 = 组名（key 兜底）；内层卡片标题 = 区块标题
+    // the outer card title = group name (key fallback); the inner card title = block title
     expect(screen.getByText('soloCard')).toBeInTheDocument();
     expect(screen.getByText('卡内区块')).toBeInTheDocument();
   });
@@ -396,7 +380,7 @@ describe('CompositeRenderer 区块声明缺省', () => {
     const onExecute = jest.fn().mockResolvedValue({ data: {} });
     const { container } = renderComposite(sections, onExecute);
     expect(screen.getByText('裸表格')).toBeInTheDocument();
-    // columns 兜底为空 → 表头仅剩 radio 选择列，无任何数据列
+    // columns fallback empty -> the header keeps only the radio selection column, no data columns
     const heads = container.querySelectorAll('.ant-table-thead th');
     expect(heads).toHaveLength(1);
     expect(heads[0].className).toContain('ant-table-selection-column');
@@ -409,7 +393,7 @@ describe('CompositeRenderer 区块声明缺省', () => {
     const onExecute = jest.fn().mockResolvedValue({ data: {} });
     renderComposite(sections, onExecute);
     expect(screen.getByText('空操作区')).toBeInTheDocument();
-    // toolbar 视图不渲染卡片头执行按钮（L420 条件排除）
+    // the toolbar view does not render a card-header execute button (the L420 condition excludes it)
     expect(screen.queryByRole('button', { name: /执\s*行/ })).not.toBeInTheDocument();
   });
 
@@ -435,7 +419,7 @@ describe('CompositeRenderer 区块声明缺省', () => {
     renderComposite(sections, onExecute);
     fireEvent.click(screen.getByRole('button', { name: '打开表格弹窗' }));
     await screen.findByText('弹窗表格', { selector: '.ant-modal-title' });
-    // 弹窗内 columns 兜底为空 → 表头仅一列且无任何数据列标题
+    // the dialog's columns fallback empty -> the header is a single column with no data-column titles
     const heads = document.querySelectorAll('.ant-modal .ant-table-thead th');
     expect(heads).toHaveLength(1);
     expect(heads[0].textContent).toBe('');
@@ -463,7 +447,7 @@ describe('CompositeRenderer 区块声明缺省', () => {
     renderComposite(sections, onExecute);
     fireEvent.click(screen.getByRole('button', { name: '打开动作弹窗' }));
     await screen.findByText('弹窗动作', { selector: '.ant-modal-title' });
-    // actions 视图在弹窗内无渲染分支：既无表单提交也无「确认执行」降级按钮
+    // the actions view has no render branch inside a dialog: neither a form submit nor a 'confirm execute' degraded button
     expect(screen.queryByRole('button', { name: /提\s*交/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /确认执行/ })).not.toBeInTheDocument();
   });
@@ -523,7 +507,7 @@ describe('CompositeRenderer fields 渲染空值', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看详情' }));
     await screen.findByText('弹窗字段', { selector: '.ant-modal-title' });
     await waitFor(() => expect(screen.getByText('alice')).toBeInTheDocument());
-    // undefined 非 object → String(v ?? '-') 兜底
+    // undefined is not an object -> String(v ?? '-') fallback
     expect(screen.getByText('-')).toBeInTheDocument();
   });
 });
@@ -537,7 +521,7 @@ describe('CompositeRenderer unbound 空态 functionId 兜底（L434）', () => {
     renderComposite(sections, onExecute, { bindings: [] });
     fireEvent.click(await screen.findByRole('button', { name: /执\s*行/ }));
     await waitFor(() => expect(screen.getByText('未绑定执行器')).toBeInTheDocument());
-    // bindingById 无该 bindingId → functionId undefined → 不渲染 code 定位片段
+    // bindingById has no such bindingId -> functionId undefined -> no code-location fragment renders
     expect(document.querySelector('code')).toBeNull();
   });
 
@@ -597,7 +581,7 @@ describe('CompositeRenderer 表格选中行事件（L451-453 复守）', () => {
     expect(radios.length).toBeGreaterThan(0);
     fireEvent.click(radios[0]);
 
-    // 选中态 merge 进 page_state（L450）+ rowSelected 事件触发（L451-453）
+    // the selected state merges into page_state (L450) + the rowSelected event fires (L451-453)
     await waitFor(() =>
       expect(onPageStateMerge).toHaveBeenCalledWith(
         'mainTable',
@@ -617,16 +601,16 @@ describe('CompositeRenderer 表格选中行事件（L451-453 复守）', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 判定为不可达的防御分支（放弃覆盖）：
-// - L93 `resultsRef.current[key] ?? {}`：行选中必先有执行结果（数据行来源于
-//   results[key].data.items），选中时左侧恒非空；
-// - L309 `resolveStepParams(...) ?? {}`：resolveStepParams 恒返回对象，右侧死支；
-// - L363/L595/L624 第二级 `sec.key ?? sec.bindingId`：key 为区块必填字段；
-// - L374 `sec.toolbar?.actions || []`（表格卡片头工具栏）：调用点受 L408
-//   `actions.length > 0` 守卫，右侧死支；
-// - L451 `rows[0]` 假值侧：radio 型行选择不可反选，onChange 恒带选中行；
-// - L692 `sectionInputs[dialogKey] || {}`：openDialog 恒先写入同 key 输入；
-// - L159 `finally` 的直落支（v8 block 计数为 0 的 finally 关键字块）：try 体
-//   末语句是 `return result`，只有「正常返回」与「抛异常进 catch」两条出口，
-//   不存在既不 return 也不 throw 的直落 finally 路径。
+// judged as unreachable defensive branches (coverage abandoned):
+// - L93 `resultsRef.current[key] ?? {}`: row selectionmust already have an execution result (data rows come from
+// results[key].data.items), the left side is never empty at selection time;
+// - L309 `resolveStepParams(...) ?? {}`: resolveStepParams always returns an object, the right side is dead code;
+// - L363/L595/L624 second level `sec.key ?? sec.bindingId`: key is a required field on a block;
+// - L374 `sec.toolbar?.actions || []` (table-card header toolbar): the call site is behind the L408
+// `actions.length > 0` guard, the right side is dead code;
+// - L451 `rows[0]` falsy side: radio-type row selection cannot be deselected, onChange always carries the selected row;
+// - L692 `sectionInputs[dialogKey] || {}`: openDialog always writes the same-key input first;
+// - L159 `finally` direct fall-through (a finally keyword block with v8 block count 0): the try body's
+// last statement is `return result`, with only 'normal return' and 'throw into catch' as exits,
+// there is no direct-fallthrough finally path that neither returns nor throws.
 // ---------------------------------------------------------------------------

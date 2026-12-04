@@ -1,62 +1,21 @@
-/**
- * 表格配置（Excel 在线编译）页单测（覆盖率巡检：
- * System/ExcelConfig/index.tsx 444 行 0% → 收口，零测试页排行第六）。
- *
- * 锁定契约：
- * - 草稿生命周期：无草稿 → 默认 Sheet1 [['id','name','value']]；合法
- *   localStorage 草稿载入；非法 JSON / 空数组 → 回退默认；编辑即持久化；
- *   重置草稿按钮重新读取 localStorage；
- * - 单元格编辑：setCell 数字自动转 number（int/float 双正则）、参差行
- *   补列（rows[row].length <= col 的 while 补 ''）、编辑后落 localStorage；
- * - 类型行：第二行首格 # 开头 → 该行渲染 Select（int/string/float/bool），
- *   首列 disabled；切换类型落库；
- * - 行/表操作：+ 行（按表头宽度补空行）、+ sheet（SheetN 命名 + 激活新
- *   表）、CheckableTag 切换激活表；
- * - 导入 .xlsx：XLSX 真实解析（raw: true 数值保持 number）→ 草稿替换 +
- *   「已导入 N 个 sheet」；坏文件（PK 头 + 垃圾）→ SheetJS 抛错 →
- *   extractErrorMessage 透传 Error.message；
- * - 导出 .xlsx：XLSX.writeFile(wb, `${configKey||'excel-config'}.xlsx`)，
- *   key 空串回退默认名；
- * - 保存并发布：Popconfirm → compileExcelSnapshot({snapshot, key,
- *   message: commitMessage || undefined})——snapshot 为稀疏 cellData
- *   （''/null/undefined 单元格跳过）→「已注册版本 vN（S 表 / R 行）」+
- *   最新版本绿 Tag + 版本说明清空；失败两翼（Error.message / 非 Error
- *   「保存失败」）；
- * - 服务端编译上传：importExcelFile(file, {message}) →「服务端编译完成：
- *   vN（R 行）」；失败两翼（Error.message / 非 Error「上传编译失败」）。
- *
- * mock 口径：services/api/excelConfig 两函数 jest.mock；xlsx 半真实
- * （requireActual + writeFile spy，jsdom 无下载）；@umijs/max 本地
- * defaultMessage mock；localStorage 真实（beforeEach clear，防跨用例
- * 草稿泄漏）。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - setCell 的行补齐 `while (rows.length <= row)`：表格仅对既有行渲染
- *   输入，row 恒 < rows.length（+ 行走 addRow 的等宽追加）；
- * - addRow 的 `current.rows[0]?.length || 1` 右臂：草稿载入与 + sheet
- *   都保证首行存在（loadLocalDraft 默认形态、XLSX header:1 至少出参差
- *   行），空 rows 数组不可从 UI 构造；
- * - 单元格 render 的 `(current?.rows || [])` 右臂：dataSource 即
- *   `current?.rows || []`——current 为 undefined 时表体零行，render 回调
- *   不会被调（行对象恒来自 current.rows）；
- * - 导入链 `parsed.length === 0`（「文件没有 sheet」警告分支）：XLSX.write
- *   对零表工作簿直接抛 Workbook is empty（无法构造合法零表 xlsx），
- *   XLSX.read 成功解析的真实文件恒有 ≥1 sheet，坏文件走 catch 臂；
- * - 导入/上传 catch 内「解析失败」「上传编译失败」的 extractErrorMessage
- *   兜底右臂：SheetJS/网络层抛的均为带非空 message 的 Error（左链恒命中），
- *   非对象/空 message 抛出不可从真实依赖构造。
- *
- * 坑实证（antd6 沿用）：Popconfirm 确认锚未隐藏 .ant-popover 内
- * .ant-btn-primary；页内两个 Upload 的 input[type=file] 按 DOM 序
- * [导入, 服务端编译]；类型行 Select 是表格内 .ant-select，mouseDown 根 +
- * 点可见 option content；XLSX 导入测试用 XLSX.write 现场造包（round-trip
- * 不 mock 解析侧）；tests/setupTests.jsx 的 localStorage 是无存储
- * jest.fn() 壳（getItem 恒 undefined），依赖草稿的页面测试须文件内补
- * Map 存储；本 jsdom Blob/File 无 arrayBuffer()，须 FileReader 打底
- * polyfill（页面导入链 file.arrayBuffer → XLSX.read）；scroll 表格 tbody
- * 首行是 aria-hidden 的 ant-table-measure-row，行选择器须带
- * .ant-table-row。
- */
+/** Spreadsheet config (Excel online compile) page unit tests (coverage sweep: System/ExcelConfig/index.tsx 444 lines at 0% -> closed, sixth on the zero-test-page ranking).
+ * Locked contract:
+ * - Draft lifecycle: no draft -> default Sheet1 [['id','name','value']]; a valid localStorage draft loads; invalid JSON / empty array -> fall back to default; editing persists; the reset-draft button re-reads localStorage;
+ * - Cell editing: setCell coerces numbers (int/float dual regex), ragged rows get padded columns (rows[row].length <= col fills ''), editing persists to localStorage;
+ * - Type row: first cell of the second row starting with # -> that row renders a Select (int/string/float/bool), first column disabled; switching type persists;
+ * - Row/sheet ops: + row (pads a blank row to header width), + sheet (SheetN name + activate the new sheet), CheckableTag toggles the active sheet;
+ * - Import .xlsx: real XLSX parsing (raw: true keeps numbers numeric) -> draft replaced + 'imported N sheets' toast; a corrupt file (PK header + garbage) -> SheetJS throws -> extractErrorMessage passes Error.message through;
+ * - Export .xlsx: XLSX.writeFile(wb, `${configKey||'excel-config'}.xlsx`), empty key falls back to the default name;
+ * - Save and publish: Popconfirm -> compileExcelSnapshot({snapshot, key, message: commitMessage || undefined}) - snapshot is sparse cellData (''/null/undefined cells skipped) -> 'registered version vN (S sheets / R rows)' + latest version green Tag + commit message cleared; both failure wings (Error.message / non-Error 'save failed' fallback);
+ * - Server-side compile upload: importExcelFile(file, {message}) -> 'server compile complete: vN (R rows)'; both failure wings (Error.message / non-Error 'upload compile failed').
+ * Mock baseline: services/api/excelConfig two functions jest.mocked; xlsx half-real (requireActual + writeFile spy, no download under jsdom); @umijs/max local defaultMessage mock; real localStorage (beforeEach clear, no cross-case draft bleed).
+ * Registered unreachable (defensive branches, no fake cases, no deleting branches):
+ * - setCell row-padding `while (rows.length <= row)`: the table only renders inputs for existing rows, row is always < rows.length (+ row goes through addRow's equal-width append);
+ * - addRow's `current.rows[0]?.length || 1` right arm: both draft load and + sheet guarantee a first row exists (loadLocalDraft default shape, XLSX header:1 yields at least a ragged row), an empty rows array is not constructible from the UI;
+ * - cell render's `(current?.rows || [])` right arm: dataSource is `current?.rows || []` - when current is undefined the table body has zero rows, the render callback is never invoked (row objects always come from current.rows);
+ * - import chain `parsed.length === 0` ('file has no sheets' warning branch): XLSX.write throws Workbook is empty for a zero-sheet workbook (a valid zero-sheet xlsx cannot be constructed), XLSX.read of a real parsed file always yields >=1 sheet, corrupt files take the catch arm;
+ * - import/upload catch extractErrorMessage fallback right arms ('parse failed' / 'upload compile failed'): SheetJS/network layers throw Errors with non-empty messages (left chain always hits), throwing non-objects / empty messages is not constructible from real deps.
+ * Pitfall evidence (antd6): Popconfirm confirm anchor is not hidden inside .ant-popover .ant-btn-primary; the page's two Upload inputs are in DOM order [import, server compile]; the type-row Select is the in-table .ant-select, mouseDown on root + click the visible option content; XLSX import tests build a package on the fly with XLSX.write (round-trip, no parse-side mock); tests/setupTests.jsx localStorage is a no-storage jest.fn() shell (getItem always undefined), draft-dependent page tests must add an in-file Map store; jsdom Blob/File has no arrayBuffer(), a FileReader base polyfill is needed (page import chain file.arrayBuffer -> XLSX.read); the scroll table tbody's first row is the aria-hidden ant-table-measure-row, row selectors must include .ant-table-row. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -94,17 +53,17 @@ const mWriteFile = XLSX.writeFile as jest.MockedFunction<typeof XLSX.writeFile>;
 
 const DRAFT_KEY = 'excel-config-draft';
 
-// tests/setupTests.jsx 把 localStorage 换成了无存储的 jest.fn() 壳
-// （getItem 恒 undefined），本页契约全部构建在真实 localStorage 草稿
-// 之上——在此补一个文件内 Map 存储（setupFiles 每文件独立跑，不影响他文件）
+// tests/setupTests.jsx replaces localStorage with a no-storage jest.fn() shell
+// (getItem always undefined); this page's contract is built entirely on real localStorage drafts
+// - add an in-file Map storage here (setupFiles run per file, no effect on other files)
 const storage = new Map<string, string>();
 localStorage.getItem = (k: string) => storage.get(k) ?? null;
 localStorage.setItem = (k: string, v: string) => void storage.set(k, String(v));
 localStorage.removeItem = (k: string) => void storage.delete(k);
 localStorage.clear = () => storage.clear();
 
-// 本 jsdom 的 Blob/File 无 arrayBuffer()（页面导入链 file.arrayBuffer →
-// XLSX.read），用 FileReader 打底（仅影响本文件的模块注册表）
+// This jsdom Blob/File has no arrayBuffer() (page import chain file.arrayBuffer ->
+// XLSX.read); base it with FileReader (affects only this file's module registry)
 if (!Blob.prototype.arrayBuffer) {
   Object.defineProperty(Blob.prototype, 'arrayBuffer', {
     value: function arrayBuffer(): Promise<ArrayBuffer> {
@@ -133,13 +92,12 @@ function renderPage() {
   );
 }
 
-/** 表体数据行（第 idx 行）——排除 antd 的 ant-table-measure-row（tbody 首
- * 行 aria-hidden 测量行，scroll 表格必有） */
+/** Table body data rows (row idx) - excluding antd's ant-table-measure-row (tbody first row, the aria-hidden measure row that scroll tables always have) */
 function bodyRow(idx: number) {
   return document.querySelectorAll('.ant-table-tbody tr.ant-table-row')[idx] as HTMLElement;
 }
 
-/** XLSX 现场造包 */
+/** Build an XLSX package on the fly */
 function xlsxFile(sheets: Record<string, unknown[][]>, name = 't.xlsx') {
   const wb = XLSX.utils.book_new();
   for (const [n, rows] of Object.entries(sheets)) {
@@ -149,7 +107,7 @@ function xlsxFile(sheets: Record<string, unknown[][]>, name = 't.xlsx') {
   return new File([out], name);
 }
 
-/** Popconfirm 确认 */
+/** Popconfirm confirm */
 async function confirmPopover() {
   const popover = await waitFor(() => {
     const visible = Array.from(document.querySelectorAll('.ant-popover')).find(
@@ -165,16 +123,16 @@ describe('表格配置 草稿与编辑', () => {
   it('无草稿：默认 Sheet1 + 表头输入 + 列标题（字段/数据 与 列 N）+ 约定文案', async () => {
     renderPage();
     expect(await screen.findByText('Sheet1')).toBeInTheDocument();
-    // 表头三输入
+    // Header three inputs
     expect(within(bodyRow(0)).getByDisplayValue('id')).toBeInTheDocument();
     expect(within(bodyRow(0)).getByDisplayValue('name')).toBeInTheDocument();
     expect(within(bodyRow(0)).getByDisplayValue('value')).toBeInTheDocument();
-    // 列标题：首列「字段 / 数据」、其余「列 2」「列 3」（约定文案会重复
-    // 出现这些词，用 getAllByText）
+    // Column titles: first column 'field / data', the rest 'column 2' / 'column 3' (the convention text repeats;
+    // use getAllByText)
     expect(screen.getAllByText('字段 / 数据').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('列 2').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('列 3').length).toBeGreaterThanOrEqual(1);
-    // 约定文案
+    // convention text
     expect(screen.getByText(/首行=字段名/)).toBeInTheDocument();
   });
 
@@ -188,7 +146,7 @@ describe('表格配置 草稿与编辑', () => {
     expect(within(bodyRow(0)).getByDisplayValue('a')).toBeInTheDocument();
     expect(within(bodyRow(1)).getByDisplayValue('x')).toBeInTheDocument();
 
-    // 编辑参差行第 3 列（渲染 '' 输入，setCell 补列）+ 数字自动转 number
+    // Edit column 3 of a ragged row (renders an '' input, setCell pads columns) + number auto-coercion
     fireEvent.change(within(bodyRow(1)).getAllByDisplayValue('')[1], {
       target: { value: 'zz' },
     });
@@ -203,7 +161,7 @@ describe('表格配置 草稿与编辑', () => {
       expect(saved[0].rows[0][1]).toBe(42);
     });
 
-    // 浮点正则
+    // float regex
     fireEvent.change(within(bodyRow(0)).getByDisplayValue('42'), {
       target: { value: '3.5' },
     });
@@ -214,12 +172,12 @@ describe('表格配置 草稿与编辑', () => {
       expect(saved[0].rows[0][1]).toBe(3.5);
     });
 
-    // 重置草稿按钮：重新读取 localStorage（编辑仍在）
+    // Reset-draft button: re-reads localStorage (edits persist)
     fireEvent.click(screen.getByRole('button', { name: /重置草稿/ }));
     expect(await screen.findByText('Draft')).toBeInTheDocument();
     expect(within(bodyRow(0)).getByDisplayValue('3.5')).toBeInTheDocument();
 
-    // 非法 JSON → 回退默认 Sheet1
+    // invalid JSON -> fall back to default Sheet1
     localStorage.setItem(DRAFT_KEY, '{not-json');
     fireEvent.click(screen.getByRole('button', { name: /重置草稿/ }));
     expect(await screen.findByText('Sheet1')).toBeInTheDocument();
@@ -227,25 +185,25 @@ describe('表格配置 草稿与编辑', () => {
   });
 
   it('类型行：# 开头 → Select 矩阵 + 首列 disabled + 空类型格 placeholder + 切换落库', async () => {
-    // 参差表头（首行 1 宽 < 类型行 2 宽）：表头次格走 row[ci] ?? '' 渲染；
-    // 类型行次格空串 → Select value 右臂 || ''→|| undefined → placeholder
+    // ragged header (first row 1 wide < type row 2 wide): header secondary cell renders via row[ci] ?? '';
+    // type-row secondary cell empty string -> Select value right arm || '' -> || undefined -> placeholder
     localStorage.setItem(DRAFT_KEY, JSON.stringify([{ name: 'T', rows: [['id'], ['#int', '']] }]));
     renderPage();
     expect(await screen.findByText('T')).toBeInTheDocument();
 
-    // 表头两格：'id' + 参差补 ''（?? '' 左臂）
+    // header two cells: 'id' + ragged-padded '' (?? '' left arm)
     expect(within(bodyRow(0)).getByDisplayValue('id')).toBeInTheDocument();
     expect(within(bodyRow(0)).getAllByDisplayValue('')).toHaveLength(1);
 
     const typeRow = bodyRow(1);
     const selects = typeRow.querySelectorAll('.ant-select');
     expect(selects).toHaveLength(2);
-    // 首列 disabled、显示 '#int'；次列空 → value undefined（无选中项）
+    // first column disabled, shows '#int'; secondary column empty -> value undefined (no selection)
     expect(selects[0]).toHaveClass('ant-select-disabled');
     expect(within(typeRow).getByText('#int')).toBeInTheDocument();
     expect(selects[1].querySelector('.ant-select-selection-item')).toBeNull();
 
-    // 切换次列类型为 float
+    // switch the secondary column type to float
     fireEvent.mouseDown(selects[1] as HTMLElement);
     const dropdown = await waitFor(() => {
       const visible = Array.from(document.querySelectorAll('.ant-select-dropdown')).find(
@@ -283,12 +241,12 @@ describe('表格配置 草稿与编辑', () => {
     expect(await screen.findByText('Sheet2')).toBeInTheDocument();
     expect(within(bodyRow(0)).getByDisplayValue('id')).toBeInTheDocument();
 
-    // 切回 Sheet1
+    // switch back to Sheet1
     fireEvent.click(screen.getByText('Sheet1'));
     await waitFor(() => expect(within(bodyRow(0)).getByDisplayValue('id')).toBeInTheDocument());
     expect(within(bodyRow(0)).getByDisplayValue('name')).toBeInTheDocument();
 
-    // 双表存续下编辑 Sheet1：updateRows 的 map 对非激活表走 `: s` 原样臂
+    // with two sheets alive, editing Sheet1: updateRows' map passes non-active sheets through as `: s`
     fireEvent.change(within(bodyRow(0)).getByDisplayValue('id'), {
       target: { value: 'pid' },
     });
@@ -299,7 +257,7 @@ describe('表格配置 草稿与编辑', () => {
       }[];
       expect(saved).toHaveLength(2);
       expect(saved[0].rows[0][0]).toBe('pid');
-      // Sheet2 原样保留
+      // Sheet2 preserved unchanged
       expect(saved[1]).toEqual({ name: 'Sheet2', rows: [['id']] });
     });
   });
@@ -307,7 +265,7 @@ describe('表格配置 草稿与编辑', () => {
 
 describe('表格配置 导入导出', () => {
   it('导入 .xlsx：真实解析 → 草稿替换 + 已导入提示；空 sheet → 警告；坏文件 → 解析失败', async () => {
-    // 同一 input 二次 change 被 rc-upload 吞（value 复位去重），分渲染
+    // a second change on the same input is swallowed by rc-upload (value reset dedupe), split renders
     const first = renderPage();
     expect(await screen.findByText('Sheet1')).toBeInTheDocument();
 
@@ -328,7 +286,7 @@ describe('表格配置 导入导出', () => {
       await screen.findByText('已导入 1 个 sheet（草稿，保存后注册新版本）'),
     ).toBeInTheDocument();
     expect(await screen.findByText('Imp')).toBeInTheDocument();
-    // raw: true → 数字保持 number
+    // raw: true -> numbers stay numeric
     expect(within(bodyRow(1)).getByDisplayValue('2')).toBeInTheDocument();
     await waitFor(() => {
       const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]') as {
@@ -338,8 +296,8 @@ describe('表格配置 导入导出', () => {
     });
     first.unmount();
 
-    // 坏文件（PK 头 + 垃圾 → SheetJS 抛 Unsupported ZIP encryption）
-    // → catch 臂：extractErrorMessage 透传 Error.message
+    // corrupt file (PK header + garbage -> SheetJS throws Unsupported ZIP encryption)
+    // -> catch arm: extractErrorMessage passes Error.message through
     const third = renderPage();
     expect(await screen.findByText('Imp')).toBeInTheDocument();
     const input3 = document.querySelectorAll('input[type="file"]')[0] as HTMLInputElement;
@@ -392,7 +350,7 @@ describe('表格配置 保存与上传', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存并发布/ }));
     await confirmPopover();
     await waitFor(() => expect(mCompile).toHaveBeenCalledTimes(1));
-    // 稀疏 cellData：'' 单元格跳过；数字保持 number
+    // sparse cellData: '' cells skipped; numbers stay numeric
     expect(mCompile).toHaveBeenCalledWith({
       snapshot: {
         sheets: {
@@ -409,7 +367,7 @@ describe('表格配置 保存与上传', () => {
     });
     expect(await screen.findByText('已注册版本 v3（1 表 / 2 行）')).toBeInTheDocument();
     expect(screen.getByText('最新版本 v3（1 表 / 2 行）')).toBeInTheDocument();
-    // 版本说明清空
+    // commit message cleared
     await waitFor(() => expect(screen.getByPlaceholderText('版本说明（可选）')).toHaveValue(''));
   });
 
@@ -429,7 +387,7 @@ describe('表格配置 保存与上传', () => {
   });
 
   it('服务端编译上传：importExcelFile(file, {message}) → 完成提示；失败两翼', async () => {
-    // 同一 input 二次 change 被 rc-upload 吞，分渲染
+    // a second change on the same input is swallowed by rc-upload, split renders
     const first = renderPage();
     expect(await screen.findByText('Sheet1')).toBeInTheDocument();
 
@@ -441,7 +399,7 @@ describe('表格配置 保存与上传', () => {
     expect(screen.getByText('最新版本 v5（1 表 / 3 行）')).toBeInTheDocument();
     first.unmount();
 
-    // 带版本说明
+    // with a commit message
     const second = renderPage();
     expect(await screen.findByText('Sheet1')).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('版本说明（可选）'), {
@@ -453,7 +411,7 @@ describe('表格配置 保存与上传', () => {
     await waitFor(() => expect(mImport).toHaveBeenLastCalledWith(file2, { message: 'srv msg' }));
     second.unmount();
 
-    // 失败两翼：Error.message / 非 Error「上传编译失败」
+    // both failure wings: Error.message / non-Error 'upload compile failed'
     mImport.mockRejectedValueOnce(new Error('srv-x'));
     const third = renderPage();
     expect(await screen.findByText('Sheet1')).toBeInTheDocument();

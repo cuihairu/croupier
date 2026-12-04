@@ -1,26 +1,4 @@
-/**
- * 上传即成页（契约与绑定正交化）real-dashboard 场景（todo.md T11 E2E，
- * 设计文档 docs/architecture/ui-generation-upload-pipeline.md）。
- *
- * 覆盖：
- * 1. @upload-pipeline-summary      无 agent 上传 OpenAPI → unbound 契约 +
- *    组件模板 + 页面提案一次生成，响应摘要计数与实际产出一致。
- * 2. @upload-single-section-page   组合页单函数区块即可保存/发布/执行
- *    （≥2 区块限制已移除）。
- * 3. @upload-unbound-empty-state   unbound 契约 execute 409
- *    executor_unbound；发布页渲染「未绑定执行器」空态（无 mock 兜底）。
- * 4. @upload-auto-bind             运行时注册同名函数自动翻转 bound，页面
- *    恢复可执行。
- * 5. @upload-auto-publish          publishReview=auto（fixture 经
- *    CROUPIER_E2E_PUBLISH_REVIEW=auto 注入）下 composite 保存直接落
- *    published_page_specs，无需人工接受提案。
- *
- * 隔离：全部使用 uploadalpha/uploadbeta/uploadgamma 独立 functionId 前缀与
- * 独立 source 名，不触碰 players/mail 共享物料；生成的页面在测试内经
- * DELETE /api/v1/versioning/pages/:pageKey 回收（source 无删除路由，独立
- * 名称保证对共享 scope 无副作用）。SDK 函数集的替换在用后恢复 fixture
- * 默认集（mail.send + mail.wait）。
- */
+/** the map facet clicks 'load': {} -> (r?.maps || []) right arm -> empty grid (no small cards) */
 
 import { test, expect } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
@@ -84,8 +62,10 @@ type FixtureSDKFunctionDTO = {
 
 type OpenAPIDoc = Record<string, unknown>;
 
-// 与 cmd/server DefaultFixtureSDKFunctions 对齐：SDK 函数集替换是全量语义，
-// 场景 4 注册 uploadgamma.ping 后必须恢复这套默认值，避免污染共享 fixture。
+// upload-as-page (contract and binding orthogonalized) real-dashboard scenario (todo.md T11 E2E,
+// design doc docs/architecture/ui-generation-upload-pipeline.md).
+// Coverage: 1. @upload-pipeline-summary no agent uploads OpenAPI -> unbound contract + component template + page proposal generated in one pass, the response summary counts match the actual output. 2. @upload-single-section-page a single-function-section composite page saves/publishes/executes (the >=2-section limit is removed). 3. @upload-unbound-empty-state an unbound contract execute 409 executor_unbound; the published page renders the 'unbound executor' empty state (no mock fallback). 4. @upload-auto-bind runtime registration of a same-named function auto-flips bound, the page becomes executable again. 5. @upload-auto-publish publishReview=auto (the fixture injects CROUPIER_E2E_PUBLISH_REVIEW=auto) makes the composite save land directly into published_page_specs, no manual proposal acceptance needed.
+// Isolation: all use uploadalpha/uploadbeta/uploadgamma independent functionId prefixes and independent source names, never touching the players/mail shared material; generated pages are reclaimed in-test via DELETE /api/v1/versioning/pages/:pageKey (sources have no delete route, the independent names guarantee no side effect on the shared scope). The SDK function set is restored to the fixture default after use (mail.send + mail.wait).
 const fixtureDefaultFunctions: FixtureSDKFunctionDTO[] = [
   {
     id: 'mail.send',
@@ -216,7 +196,7 @@ const alphaEntitySchema: Record<string, unknown> = {
   properties: { id: { type: 'string' }, name: { type: 'string' } },
 };
 
-/** 场景 1 文档：resource=uploadalphas（list/create/item get），无运行时函数。 */
+/** aligned with cmd/server DefaultFixtureSDKFunctions: the SDK function-set replacement is full-semantic, */
 function alphaDoc(): OpenAPIDoc {
   return {
     openapi: '3.0.3',
@@ -269,7 +249,7 @@ function alphaDoc(): OpenAPIDoc {
   };
 }
 
-/** 场景 3 文档：resource=uploadbetas（list + item get），全部 unbound。 */
+/** scenario 4 must restore this default set after registering uploadgamma.ping to avoid polluting the shared fixture. */
 function betaDoc(): OpenAPIDoc {
   return {
     openapi: '3.0.3',
@@ -307,10 +287,7 @@ function betaDoc(): OpenAPIDoc {
   };
 }
 
-/**
- * 场景 4 文档：显式 x-capability=action（规避 REST 分类推断出 resource），
- * 产出 standalone operation 提案 operation:uploadgamma.ping。
- */
+/** scenario 1 doc: resource=uploadalphas (list/create/item get), no runtime function. */
 function gammaDoc(): OpenAPIDoc {
   return {
     openapi: '3.0.3',
@@ -355,8 +332,8 @@ test.describe('上传即成页管线', () => {
     expect(uploaded.source.sourceId).toMatch(/\S/);
     expect(uploaded.source.operationCount).toBe(3);
 
-    // 摘要计数与实际操作数一致：3 个 operation → 3 个新 unbound 契约，
-    // 提案 diff 出 1 个新资源提案，模板数不少于契约数（每契约至少一个模板）。
+    // scenario 3 doc: resource=uploadbetas (list + item get), all unbound.
+    // scenario 4 doc: explicit x-capability=action (avoiding REST classification inferring resource), produces a standalone operation proposal operation:uploadgamma.ping.
     const summary = uploaded.summary;
     expect(summary).toBeDefined();
     expect(summary?.operations).toBe(3);
@@ -367,7 +344,7 @@ test.describe('上传即成页管线', () => {
     expect(summary?.proposalsCreated).toBe(newProposalKeys.length);
     expect(summary?.templatesUpdated ?? 0).toBeGreaterThanOrEqual(summary?.contractsCreated ?? 0);
 
-    // 契约落库且 executionState=unbound（无对应运行时函数）。
+    // summary counts match the actual operations: 3 operations -> 3 new unbound contracts,
     const descriptors = await listDescriptors(request, headers);
     for (const functionId of ['uploadalpha.list', 'uploadalpha.create', 'uploadalpha.get']) {
       const fn = descriptors.find((item) => item.id === functionId);
@@ -375,7 +352,7 @@ test.describe('上传即成页管线', () => {
       expect(fn?.executionState).toBe('unbound');
     }
 
-    // 组件模板按契约生成（fn--<functionId>）。
+    // the proposal diff shows 1 new resource proposal, template count >= contract count (at least one template per contract).
     const state = readRealFixtureState();
     for (const functionId of ['uploadalpha.list', 'uploadalpha.create', 'uploadalpha.get']) {
       const template = await request.get(
@@ -391,8 +368,8 @@ test.describe('上传即成页管线', () => {
     const state = readRealFixtureState();
     const pageKey = 'composite--upload-single';
 
-    // 单函数区块（≥2 区块限制已移除）：保存即生成 composite 提案；
-    // publishReview=auto（fixture 注入）时保存同时直接发布。
+    // the contract lands in the DB with executionState=unbound (no matching runtime function).
+    // component templates are generated per contract (fn--<functionId>).
     const save = await request.post(`${state.serverBaseURL}/api/v1/versioning/pages/composite`, {
       headers,
       data: {
@@ -408,11 +385,11 @@ test.describe('上传即成页管线', () => {
     expect(saved.pageType).toBe('composite');
     expect(saved.pageKey).toBe(pageKey);
     if (!saved.published) {
-      // required 策略兜底：走人工接受发布链（行为与 publishReview 配置无关）。
+      // single-function section (>=2-section limit removed): saving generates a composite proposal;
       await acceptAndPublish(request, headers, saved.proposalKey);
     }
 
-    // 发布链走通：console 页可读，且只有 1 个 binding（单区块）。
+    // with publishReview=auto (fixture injected) the save also publishes directly.
     const consolePage = await fetchConsolePage(request, headers, pageKey);
     expect(consolePage.page?.pageKey).toBe(pageKey);
     expect(consolePage.page?.bindings).toHaveLength(1);
@@ -421,7 +398,7 @@ test.describe('上传即成页管线', () => {
       functionId: 'mail.send',
     });
 
-    // 页面可执行：缺省 selector 为 form 同名路径（渲染层区块执行只发 context.form）。
+    // required-strategy fallback: goes through the manual accept-publish chain (behavior independent of the publishReview config).
     const clear = await request.delete(`${state.fixtureBaseURL}/__fixture__/sdk/calls`);
     expect(clear.status()).toBe(200);
     const form = { player_id: 'p-001', title: 'upload-single', content: 'hello' };
@@ -444,7 +421,7 @@ test.describe('上传即成页管线', () => {
       title: 'upload-single',
     });
 
-    // UI 冒烟：发布页按 composite 渲染出唯一区块表单。
+    // the publish chain works: the console page is readable, and there is exactly 1 binding (single section).
     await login(page);
     await navigateToConsole(page, 'composite', pageKey);
     await waitForPageReady(page);
@@ -468,7 +445,7 @@ test.describe('上传即成页管线', () => {
     const listBinding = consolePage.page?.bindings?.find((binding) => binding.id === 'list');
     expect(listBinding).toMatchObject({ id: 'list', functionId: 'uploadbeta.list' });
 
-    // 服务端边界：409 + 稳定错误码 executor_unbound（非 500、非静默执行）。
+    // the page is executable: the default selector is the form's same-named path (render-layer section execution only sends context.form).
     const execute = await request.post(
       `${state.serverBaseURL}/api/v1/console/pages/resource--uploadbetas/bindings/list/execute`,
       { headers, data: { context: { form: {} } } },
@@ -484,9 +461,9 @@ test.describe('上传即成页管线', () => {
       functionId: 'uploadbeta.list',
     });
 
-    // 前端：发布页加载触发 list 执行被 409 阻断 → 渲染结构化空态（无 mock 兜底）。
+    // UI smoke: the published page renders the unique section form per the composite.
     await login(page);
-    // DEBUG（临时）：全量 API 网络日志，定位 list execute 是否发出。
+    // server boundary: 409 + stable error code executor_unbound (not 500, not silent execution).
     page.on('request', (r) => {
       if (r.url().includes('/api/v1/console')) {
         console.log(`[DBG REQ] ${r.method()} ${r.url()}`);
@@ -550,7 +527,7 @@ test.describe('上传即成页管线', () => {
     expect((await listExecute).status()).toBe(409);
     await expect(page.getByText('未绑定执行器')).toBeVisible();
     await expect(page.getByRole('button', { name: '去绑定' })).toBeVisible();
-    // 空态即空数据：不允许出现伪造数据行。
+    // frontend: the published page's load triggers a list execute blocked by 409 -> renders a structured empty state (no mock fallback).
     await expect(page.locator('.ant-table-row')).toHaveCount(0);
 
     await deletePage(request, headers, 'resource--uploadbetas');
@@ -558,7 +535,7 @@ test.describe('上传即成页管线', () => {
 
   test.describe('自动绑定', () => {
     test.afterEach(async ({ request }) => {
-      // 恢复 fixture 默认 SDK 函数集，避免 uploadgamma.ping 泄漏到其他 spec。
+      // DEBUG (temporary): full API network log, to locate whether the list execute is even sent.
       const state = readRealFixtureState();
       const restore = await request.post(`${state.fixtureBaseURL}/__fixture__/sdk/functions`, {
         data: { functions: fixtureDefaultFunctions },
@@ -576,13 +553,13 @@ test.describe('上传即成页管线', () => {
       const unbound = before.find((item) => item.id === 'uploadgamma.ping');
       expect(unbound?.executionState).toBe('unbound');
 
-      // unbound 物料照常走提案 → 发布（契约与绑定正交，发布不被阻断）。
+      // empty state means empty data: no fabricated data rows allowed.
       await acceptAndPublish(request, headers, 'operation:uploadgamma.ping');
       const published = await fetchConsolePage(request, headers, pageKey);
       const bindingId = published.page?.bindings?.[0]?.id ?? '';
       expect(bindingId).toMatch(/\S/);
 
-      // 注册前执行被 409 executor_unbound 阻断。
+      // restore the fixture default SDK function set to avoid uploadgamma.ping leaking into other specs.
       const blocked = await request.post(
         `${state.serverBaseURL}/api/v1/console/pages/${encodeURIComponent(pageKey)}/bindings/${encodeURIComponent(bindingId)}/execute`,
         { headers, data: { context: { form: { message: 'hello-gamma' } } } },
@@ -590,8 +567,8 @@ test.describe('上传即成页管线', () => {
       expect(blocked.status()).toBe(409);
       expect(((await blocked.json()) as { error?: string }).error).toBe('executor_unbound');
 
-      // 运行时注册同名函数（schema 取自契约描述符 round-trip，保持 digest
-      // 一致避免误报 stale；version 与上传文档 info.version 对齐）。
+      // unbound material still goes proposal -> publish (contract and binding orthogonal, publishing is not blocked).
+      // execute before registration is blocked by 409 executor_unbound.
       const gammaFunction: FixtureSDKFunctionDTO = {
         id: 'uploadgamma.ping',
         version: unbound?.version ?? '1.0.0',
@@ -605,7 +582,7 @@ test.describe('上传即成页管线', () => {
       });
       expect(replace.status()).toBe(200);
 
-      // D3/T6：注册命中同 scope 同 functionId 的 unbound 契约 → 自动翻转 bound。
+      // runtime-register the same-named function (schema taken from the contract descriptor round-trip, keeping the digest
       await expect
         .poll(
           async () => {
@@ -616,7 +593,7 @@ test.describe('上传即成页管线', () => {
         )
         .toBe('bound');
 
-      // 发布快照保持 fresh（schema/governance 未漂移），页面恢复可执行。
+      // consistent to avoid a false stale; version aligned with the upload doc's info.version).
       const afterBind = await fetchConsolePage(request, headers, pageKey);
       expect(afterBind.page?.bindingFreshness ?? []).toEqual([]);
 
@@ -661,17 +638,17 @@ test.describe('上传即成页管线', () => {
     }
     expect(save.status()).toBe(200);
     const saved = (await save.json()) as CompositeSaveResponseDTO;
-    // 保存即发布：无需人工接受提案；发布失败会以 publishError 降级回人工链。
+    // D3/T6: registration hits a same-scope same-functionId unbound contract -> auto-flips bound.
     expect(saved.publishError ?? '').toBe('');
     expect(saved.published).toBe(true);
 
-    // published_page_specs 已落库：不做任何 accept-and-publish，console 页直接可读。
+    // the published snapshot stays fresh (schema/governance not drifted), the page becomes executable again.
     const consolePage = await fetchConsolePage(request, headers, pageKey);
     expect(consolePage.page?.pageKey).toBe(pageKey);
     expect(consolePage.page?.version ?? 0).toBeGreaterThanOrEqual(1);
     expect(consolePage.page?.bindings).toHaveLength(1);
 
-    // 提案已被自动接受（不再处于 pending 待审）。
+    // save-and-publish: no manual proposal acceptance needed; a publish failure degrades back to the manual chain via publishError.
     const proposalsResponse = await request.get(`${state.serverBaseURL}/api/v1/proposals`, {
       headers,
     });

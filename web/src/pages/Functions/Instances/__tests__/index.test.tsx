@@ -1,46 +1,15 @@
-/**
- * 函数实例管理页单测（覆盖率补缺：Functions/Instances/index.tsx 634 行 0%
- * → 收口——真 0% 榜首页面组件；域内既有两测试只打 InstanceDetailDrawer，
- * 无人 import `../index`，import 面核实后认领）。
- *
- * 锁定契约：
- * - 加载链：serviceId||providerId||'' 归一 + rowKey 构建；概览统计（active=
- *   healthy||running、资源前缀 split('.')[0]||'other'、coveredFunctions/
- *   totalFunctions→percentage、空表 totalFunctions=0→0 翼）；res?.instances
- *   || [] 缺省翼；
- * - 失败三翼（Error.message / 非 Error → 操作失败 / 空 message → 加载失败）
- *   与覆盖统计缺省兜底（coverage null → summary || 系列右翼）；
- * - 竞态守卫：旧请求晚归被丢弃（fetchId 比对），新数据不被覆盖；
- * - 刷新双按钮（页头 extra + 列表区）重入 fetchData；
- * - descriptor 链：summary??description 本地化、无 id 条目跳过、version??
- *   ''、失败不阻断、unmount 后 resolve 走 cancelled 卫兵；
- * - 函数下拉：实例 functionId 去重排序过滤（'' 排除）、filterOption 三翼
- *   （值匹配/摘要匹配/全不匹配）、optionRender（契约版本 span 与摘要行
- *   有无两翼）；
- * - 筛选链：关键词 trim+lowercase 全字段拼接搜索、状态三档、函数下拉单选、
- *   三条件叠加 filterSummary join(' / ')、hasFilters 告警、清空筛选复位、
- *   筛选后空态文案两翼（filtered vs default）；
- * - 行回调四链（详情/日志/调试/抽屉内转调试——详情关闭+调试开启）与三
- *   弹层 onClose 回流；handleDetail 关闭其余弹层防陈旧上下文。
- *
- * mock 口径：services 双函数 jest.mock；columns 以轻量工厂替换（渲染
- * functionId 单元格 + 行详情/行日志/行调试三钮，回调即 buildInstanceColumns
- * 入参）；三弹层组件桩（受 open 控制渲染、暴露 onClose/onOpenLogs/
- * onOpenDebug 触发钮锁接线，内部各有/将有测试）；useScopeReload 置空避免
- * scope store 耦合；antd/pro-components/@umijs/History 真实实现；@umijs/max
- * 工厂自含 makeIntl（useIntl 每渲染新实例——页面 intlRef 专门为此设计）。
- *
- * 边界（诚实，登记结构不可达翼——四组，v8 分支 96.4% 缺口全在此列）：
- * 1. coveredFunctions 的 `count > 0` 谓词假翼——functionsMap 计数恒 ≥1；
- * 2. L141 lastSeen 三元真翼内 `|| instance.lastHeartbeat || instance.lastSeen
- *    || ''` 的第三操作数——外层条件已保证前二者至少一真值；
- * 3. L495 filterOption 的 `if (!q) return true` 空串早退——antd6 只在
- *    searchValue 非空时才调用 filterOption（输入过再清空/change('') 实测
- *    均不触发），UI 路径不可达；
- * 4. L500-506 filterOption 的 `o.value ?? ''` / `o.summary ?? ''` 右翼——
- *    functionOptions 恒产非空 value（filter(Boolean) 已排 ''）与 string
- *    summary，undefined 形态仅防御。
- */
+/** Function-instance management page unit tests (coverage backfill: Functions/Instances/index.tsx 634 lines at 0% -> closed - the top zero-test page component; two existing tests in the domain only exercise InstanceDetailDrawer, nobody imports `../index`, verified by import-surface check and claimed).
+ * Locked contract:
+ * - load chain: serviceId||providerId||'' normalization + rowKey construction; overview stats (active= healthy||running, resource prefix split('.')[0]||'other', coveredFunctions/totalFunctions->percentage, empty table totalFunctions=0->0 arm); res?.instances || [] default arm;
+ * - failure three wings (Error.message / non-Error -> operation failed / empty message -> load failed) plus the coverage-stats default fallback (coverage null -> summary || series right arm);
+ * - race guard: a late old request is discarded (fetchId compare), new data is not overwritten;
+ * - refresh dual buttons (page header extra + list area) re-enter fetchData;
+ * - descriptor chain: summary??description localization, no-id entries skipped, version?? '', failures do not block, post-unmount resolve goes through the cancelled guard;
+ * - function dropdown: instance functionId dedup/sort/filter ('' excluded), filterOption three wings (value match / summary match / no match), optionRender (contract-version span and summary row present/absent two wings);
+ * - filter chain: keyword trim+lowercase concatenated full-field search, three status tiers, function dropdown single-select, three conditions combined filterSummary join(' / '), hasFilters alert, clear-filter reset, post-filter empty-state text two wings (filtered vs default);
+ * - row callback four chains (detail/log/debug/in-drawer switch-to-debug - detail close + debug open) and three popover onClose reflows; handleDetail closes the other popovers to avoid stale context.
+ * Mock baseline: services two functions jest.mocked; columns replaced with a lightweight factory (renders the functionId cell + row-detail/row-log/row-debug three buttons, callbacks are the buildInstanceColumns inputs); three popover components stubbed (open-controlled render, expose onClose/onOpenLogs/onOpenDebug trigger buttons to lock the wiring, each internally has/will have its own tests); useScopeReload nulled to avoid scope-store coupling; antd/pro-components/@umijs/History real implementations; @umijs/max factory self-contained makeIntl (useIntl returns a new instance per render - the page's intlRef exists for exactly this).
+ * Boundaries (honest, registered unreachable arms - four groups, the v8 branch 96.4% gap is all in this class): 1. the coveredFunctions `count > 0` predicate false arm - the functionsMap count is always >=1; 2. L141 lastSeen ternary true arm's third operand `|| instance.lastHeartbeat || instance.lastSeen || ''` - the outer condition already guarantees at least one of the first two is truthy; 3. L495 filterOption's `if (!q) return true` empty-string early exit - antd6 only calls filterOption when searchValue is non-empty (input-then-clear and change('')in practice both do not fire), unreachable from the UI path; 4. L500-506 filterOption's `o.value ?? ''` / `o.summary ?? ''` right arms - functionOptions always produces a non-empty value (filter(Boolean) already excludes '') and a string summary, the undefined shape is defensive only. */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App as AntdApp } from 'antd';
@@ -89,7 +58,7 @@ jest.mock('@/hooks/useScopeReload', () => ({
   useScopeReload: jest.fn(),
 }));
 
-// 轻量列工厂：functionId 单元格 + 三行操作钮（回调即入参，锁页面接线）
+// lightweight column factory: functionId cell + three row-action buttons (callbacks are the inputs, lock the page wiring)
 jest.mock('../columns', () => {
   const R = require('react');
   return {
@@ -132,7 +101,7 @@ jest.mock('../columns', () => {
   };
 });
 
-// 三弹层桩：open 受控渲染 + 关闭/联动钮，锁页面侧接线（内部自有测试）
+// three popover stubs: open-controlled render + close/link buttons, lock the page-side wiring (each has its own tests internally)
 jest.mock('../InstanceDetailDrawer', () => {
   const R = require('react');
   return {
@@ -221,8 +190,8 @@ const inst = (over: Partial<FunctionInstance> & { functionId: string }): Functio
   ...over,
 });
 
-// 主数据四实例：running(healthy)/error(prov-2 归一)/stopped(无心跳)/
-// 空 functionId(→other 前缀 + 下拉排除) + lastSeen 回退
+// four main data instances: running(healthy)/error(prov-2 normalized)/stopped(no heartbeat)/
+// empty functionId(-> other prefix + excluded from dropdown) + lastSeen fallback
 const mainInstances: FunctionInstance[] = [
   inst({
     agentId: 'agent-1',
@@ -247,7 +216,7 @@ const mainInstances: FunctionInstance[] = [
   inst({ agentId: 'agent-4', functionId: '', status: 'running', lastSeen: '2026-09-02T09:00:00Z' }),
 ];
 
-// 主 descriptor 集：有版本有摘要 / 无摘要走 description / 无 id 跳过 / 全裸
+// main descriptor set: with version with summary / no summary falls to description / no id skipped / all bare
 const mainDesc: FunctionDescriptor[] = [
   { id: 'player.kick', version: '1.2.0', summary: { 'zh-CN': '踢出玩家' } },
   { id: 'player.ban', description: { 'zh-CN': '封禁玩家' } },
@@ -275,11 +244,7 @@ function functionSelect(): HTMLElement {
   return all[1];
 }
 
-/**
- * 打开下拉并按 marker 消歧——jsdom 下 antd 关闭动画会停在半途（appear-
- * prepare 不收尾），旧下拉可长期非隐藏，「首个非隐藏」会错拿；用目标下拉
- * 特有的选项文本锁定。
- */
+/** open the dropdown and disambiguate by marker - under jsdom antd's close animation stops halfway (appear-prepare does not finish), the old dropdown can stay non-hidden for a long time, 'first non-hidden' grabs wrong; lock onto the target dropdown's unique option text. */
 async function openSelect(root: HTMLElement, marker: string): Promise<HTMLElement> {
   fireEvent.mouseDown(root);
   let found: HTMLElement | undefined;
@@ -294,14 +259,14 @@ async function openSelect(root: HTMLElement, marker: string): Promise<HTMLElemen
   return found as HTMLElement;
 }
 
-/** 可见选项行（.ant-select-item-option，行级 textContent 含 optionRender 子树） */
+/** visible option rows (.ant-select-item-option, row-level textContent includes the optionRender subtree) */
 function optionRows(dropdown: HTMLElement): HTMLElement[] {
   return Array.from(dropdown.querySelectorAll<HTMLElement>('.ant-select-item-option')).filter(
     (r) => r.closest('.ant-select-item-option') !== null,
   );
 }
 
-/** 点默认渲染选项（label 精确落在 option-content） */
+/** click the default-rendered option (label lands exactly on option-content) */
 function clickOption(dropdown: HTMLElement, label: string): void {
   const hits = within(dropdown).getAllByText(label, {
     selector: '.ant-select-item-option-content',
@@ -310,7 +275,7 @@ function clickOption(dropdown: HTMLElement, label: string): void {
   fireEvent.click(hits[0]);
 }
 
-/** 点自定义 optionRender 选项（按 value 定位行，点其 content） */
+/** click the custom optionRender option (locate the row by value, click its content) */
 function clickOptionRow(dropdown: HTMLElement, value: string): void {
   const row = optionRows(dropdown).find((r) => (r.textContent ?? '').includes(value));
   expect(row).toBeDefined();
@@ -331,16 +296,16 @@ describe('初始加载与概览统计', () => {
   it('四实例主渲染：五项统计 + 离线告警 hint + 行渲染 + 分页总数', async () => {
     renderPage();
 
-    // 统计：实例4 / 在线2(healthy/running×2) / 离线2 / 函数4 / 资源前缀3(player/mail/other)
+    // stats: 4 instances / 2 online(healthy/running x2) / 2 offline / 4 functions / 3 resource prefixes(player/mail/other)
     expect(await screen.findByText('实例 4')).toBeInTheDocument();
     expect(screen.getByText('在线 2')).toBeInTheDocument();
     expect(screen.getByText('离线 2')).toBeInTheDocument();
     expect(screen.getByText('函数 4')).toBeInTheDocument();
     expect(screen.getByText('资源前缀 3')).toBeInTheDocument();
-    // inactive>0 → warning hint 左翼
+    // inactive>0 -> warning hint left arm
     expect(screen.getByText(/当前有 2 个离线实例/)).toBeInTheDocument();
 
-    // 行渲染（空 functionId 渲染空 span）+ 分页 showTotal
+    // row rendering (empty functionId renders an empty span) + pagination showTotal
     expect(screen.getByText('player.kick')).toBeInTheDocument();
     expect(screen.getByText('mail.send')).toBeInTheDocument();
     expect(screen.getByText('共 4 个实例')).toBeInTheDocument();
@@ -355,9 +320,9 @@ describe('初始加载与概览统计', () => {
     expect(screen.getByText('离线 0')).toBeInTheDocument();
     expect(screen.getByText('函数 0')).toBeInTheDocument();
     expect(screen.getByText('资源前缀 0')).toBeInTheDocument();
-    // inactive=0 → info hint 右翼；totalFunctions=0 → percentage 0 翼
+    // inactive=0 -> info hint right arm; totalFunctions=0 -> percentage 0 arm
     expect(screen.getByText(/函数覆盖率 0%，当前没有发现离线实例/)).toBeInTheDocument();
-    // ProTable locale.emptyText 默认翼
+    // ProTable locale.emptyText default arm
     expect(
       screen.getByText('暂时没有实例数据，请先确认注册信息是否已经上报。'),
     ).toBeInTheDocument();
@@ -369,7 +334,7 @@ describe('失败与竞态守卫', () => {
     mInstances.mockRejectedValueOnce(new Error('boom'));
     const { unmount } = renderPage();
     expect(await screen.findByText('boom')).toBeInTheDocument();
-    // 失败路径 coverage 仍 null → summary || 系列右翼（渲染不炸即证）
+    // failure path coverage still null -> summary || series right arm (renders without exploding proves it)
     unmount();
 
     mInstances.mockRejectedValueOnce('plain-string');
@@ -402,7 +367,7 @@ describe('失败与竞态守卫', () => {
     renderPage();
     await waitFor(() => expect(mInstances).toHaveBeenCalledTimes(1));
 
-    // 第二次拉取先归（带 second.fn）；第一次晚归（first.fn）应被丢弃
+    // the second fetch settles first (with second.fn); the first fetch arriving late (first.fn) should be discarded
     fireEvent.click(screen.getByRole('button', { name: /刷新$/ }));
     await waitFor(() => expect(mInstances).toHaveBeenCalledTimes(2));
     await act(async () => {
@@ -435,7 +400,7 @@ describe('失败与竞态守卫', () => {
 
 describe('descriptor 下拉（函数筛选）', () => {
   it('选项去重排序：summary??description 本地化 + 契约版本/摘要有无两翼', async () => {
-    // 追加重复 functionId 实例 → 去重翼
+    // appending a duplicate-functionId instance -> dedup arm
     mInstances.mockResolvedValue({
       instances: [
         ...mainInstances,
@@ -447,12 +412,12 @@ describe('descriptor 下拉（函数筛选）', () => {
 
     const dropdown = await openSelect(functionSelect(), 'player.ban');
     const texts = optionRows(dropdown).map((r) => r.textContent ?? '');
-    // '' 被排除 + 去重 + 排序：mail.send / player.ban / player.kick
+    // '' excluded + dedup + sort: mail.send / player.ban / player.kick
     expect(texts).toHaveLength(3);
     expect(texts[0]).toContain('mail.send');
     expect(texts[1]).toContain('player.ban');
     expect(texts[2]).toContain('player.kick');
-    // player.kick：摘要(踢出玩家) + 契约版本 v1.2.0；mail.send：两者皆无（双右翼）
+    // player.kick: summary(kick a player) + contract version v1.2.0; mail.send: neither (both right arms)
     expect(texts[2]).toContain('v1.2.0');
     expect(texts[2]).toContain('踢出玩家');
     expect(texts[1]).toContain('封禁玩家');
@@ -469,21 +434,21 @@ describe('descriptor 下拉（函数筛选）', () => {
     const dropdown = await openSelect(root, 'player.ban');
     const texts = (): string[] => optionRows(dropdown).map((r) => r.textContent ?? '');
 
-    // 值匹配：kick → player.kick 保留，player.ban 排除
+    // value match: kick -> player.kick kept, player.ban excluded
     fireEvent.change(input, { target: { value: 'kick' } });
     expect(texts()).toHaveLength(1);
     expect(texts()[0]).toContain('player.kick');
 
-    // 摘要匹配：封禁 → player.ban（filterOption 的 summary 臂）
+    // summary match: ban -> player.ban (filterOption's summary arm)
     fireEvent.change(input, { target: { value: '封禁' } });
     expect(texts()).toHaveLength(1);
     expect(texts()[0]).toContain('player.ban');
 
-    // 全不匹配：zzz → 空态
+    // no match: zzz -> empty state
     fireEvent.change(input, { target: { value: 'zzz' } });
     expect(optionRows(dropdown)).toHaveLength(0);
 
-    // 清空输入（!q → return true）→ 三行全回
+    // clear the input (!q -> return true) -> all three rows return
     fireEvent.change(input, { target: { value: '' } });
     expect(optionRows(dropdown)).toHaveLength(3);
   });
@@ -493,7 +458,7 @@ describe('descriptor 下拉（函数筛选）', () => {
     renderPage();
     expect(await screen.findByText('player.kick')).toBeInTheDocument();
 
-    // cancelled：pending 期间卸载，resolve 后不 setState（无崩溃即证卫兵生效）
+    // cancelled: unmount during pending, no setState after resolve (no crash proves the guard works)
     let rDesc!: (v: unknown) => void;
     mDesc.mockImplementationOnce(
       () =>
@@ -519,7 +484,7 @@ describe('筛选链', () => {
     expect(screen.getByText('当前结果 1 个实例')).toBeInTheDocument();
     expect(screen.getByText('player.ban')).toBeInTheDocument();
     expect(screen.queryByText('player.kick')).toBeNull();
-    // hasFilters 告警：搜索段
+    // hasFilters alert: the search segment
     expect(screen.getByText(/已生效条件：搜索 PROV-2/)).toBeInTheDocument();
   });
 
@@ -543,7 +508,7 @@ describe('筛选链', () => {
     renderPage();
     await screen.findByText('player.kick');
 
-    // 关键词 + 状态 + 函数三段
+    // keyword + status + function three segments
     fireEvent.change(screen.getByPlaceholderText(/搜索 agent\/service\/addr\/function/), {
       target: { value: 'agent-1' },
     });
@@ -557,7 +522,7 @@ describe('筛选链', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('当前结果 1 个实例')).toBeInTheDocument();
 
-    // 清空筛选 → 复位（告警消失 + 全量行）
+    // clear filters -> reset (alert gone + all rows)
     fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
     await waitFor(() => expect(rowCount()).toBe(4));
     expect(screen.queryByText(/已生效条件/)).toBeNull();
@@ -584,7 +549,7 @@ describe('筛选链', () => {
     clickOption(dropdown, '错误');
     await waitFor(() => expect(rowCount()).toBe(1));
 
-    // allowClear：清除图标 → onChange(undefined) → setStatusFilter('')
+    // allowClear: clear icon -> onChange(undefined) -> setStatusFilter('')
     fireEvent.mouseEnter(root);
     const clear = root.querySelector('.ant-select-clear') as HTMLElement;
     expect(clear).not.toBeNull();
@@ -628,21 +593,21 @@ describe('行回调与三弹层接线', () => {
     renderPage();
     await screen.findByText('player.kick');
 
-    // 先开日志，再行详情 → 日志被关闭（handleDetail 收起逻辑）
+    // open logs first, then row detail -> logs close (handleDetail's collapse logic)
     fireEvent.click(screen.getAllByRole('button', { name: '行日志' })[0]);
     expect(await screen.findByTestId('logs-stub')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: '行详情' })[0]);
     expect(await screen.findByTestId('detail-stub')).toBeInTheDocument();
     expect(screen.queryByTestId('logs-stub')).toBeNull();
 
-    // 抽屉·转调试：抽屉关 + 调试开，实例上下文保留
+    // drawer switch-to-debug: drawer closes + debug opens, instance context preserved
     fireEvent.click(screen.getByRole('button', { name: '抽屉·转调试' }));
     await waitFor(() => expect(screen.queryByTestId('detail-stub')).toBeNull());
     expect(await screen.findByTestId('debug-stub')).toBeInTheDocument();
     expect(screen.getByText('调试实例:player.kick')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '调试·关闭' }));
 
-    // 抽屉·看日志：抽屉保持开 + 日志开
+    // drawer view logs: drawer stays open + logs open
     fireEvent.click(screen.getAllByRole('button', { name: '行详情' })[0]);
     expect(await screen.findByTestId('detail-stub')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '抽屉·看日志' }));

@@ -1,12 +1,8 @@
-/** D4 执行反馈覆盖（渲染端半程）。
- *
- * 三类执行结果不再共用一条「成功」语义：
- * 1. 审批待处理 / 任务已提交 ≠ 业务执行成功——弹窗保持开启、给审批 / 任务
- *    入口，且不触发 success 事件与 onSuccessRefresh 刷新级联；
- * 2. 参数错误把 details 定位到字段（展示层 label + 服务端文案），权限不足
- *    展示稳定错误码与服务端原因；
- * 3. 失败保留弹窗与已填参数（不静默清掉用户输入）。
- */
+/** D4 execution-feedback coverage (render side, second half of the pipeline).
+ * Three execution-result kinds no longer share one 'success' semantics:
+ * 1. approval pending / task submitted is not a business execution success - the dialog stays open, gives approval/task entry points, and triggers neither the success event nor onSuccessRefresh cascades;
+ * 2. parameter errors localize details onto the field (display-layer label + server text), insufficient permission shows a stable error code with the server reason;
+ * 3. failure keeps the dialog and the filled params (no silent wipe of user input). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -22,12 +18,12 @@ import type { CompositeSection, FormPresentationSpec } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// the re-DOM suite hits the default 5s per-case budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 type AppApi = ReturnType<typeof App.useApp>;
 
-/** umi request 非 2xx 的 ResponseError 形态：结构化体在 .data。 */
+/** umi request's non-2xx ResponseError shape: the structured body is in .data. */
 const apiError = (
   error: string,
   message: string,
@@ -79,7 +75,7 @@ describe('D4 失败反馈构造', () => {
     const abort = new Error('aborted');
     abort.name = 'AbortError';
     expect(describeExecFailure(abort).outcome).toBe('unknown');
-    // 服务端已应答（ResponseError 形态）即使 message 含 timeout 也不属未知
+    // the server has already answered (ResponseError shape) even if the message contains timeout, it is not unknown
     expect(describeExecFailure(apiError('gateway_timeout', '网关超时')).outcome).toBe('failed');
   });
 
@@ -144,7 +140,7 @@ describe('D4 结果分类', () => {
     expect(isErrorExecResult({ error: 'boom' })).toBe(true);
     expect(isErrorExecResult({ data: { error: '内层 error 不算' } })).toBe(false);
     expect(isErrorExecResult(undefined)).toBe(false);
-    // 空结果（preview / 旧响应拒收）无 kind，需由调用方以 !r 门控
+    // empty result (preview / stale rejected response) has no kind and needs the caller to gate with !r
     expect(describeExecOutcome(undefined)).toBe('success');
     expect(describeExecOutcome(null)).toBe('success');
   });
@@ -180,7 +176,7 @@ describe('D4 执行反馈闭环', () => {
       display: 'dialog',
       title: { 'zh-CN': '处罚玩家' },
       form: BAN_FORM,
-      // 业务执行成功后才应刷新目标区块——审批 / 任务态不该触达
+      // the target block should refresh only after a real business execution succeeds - approval/task state must not reach it
       onSuccessRefresh: ['list'],
     },
     {
@@ -207,7 +203,7 @@ describe('D4 执行反馈闭环', () => {
     return { ...utils, app: captured };
   }
 
-  /** 打开弹窗并填玩家 ID（message spy 须在点提交前装好）。 */
+  /** Open the dialog and fill the player ID (the message spy must be installed before clicking submit). */
   async function openBan(onExecute: jest.Mock) {
     const { app } = renderComposite(onExecute);
     fireEvent.click(screen.getByRole('button', { name: /打\s*开\s*处\s*罚/ }));
@@ -218,15 +214,14 @@ describe('D4 执行反馈闭环', () => {
 
   const clickSubmit = () => fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
 
-  /** D1 阶段条断言：标题所在 Steps item 的 ant-steps-item-<status> 状态类。
-   * 弹窗提交按钮文案可能同为「执行」，必须在 .ant-steps 容器内查找。 */
+  /** D1 stage-bar assertion: the ant-steps-item-<status> state class on the Steps item holding the title. The dialog submit button text may also be 'Execute', so look it up inside the .ant-steps container. */
   const expectStage = (title: string, status: string) => {
     const items = Array.from(document.querySelectorAll('.ant-steps-item'));
     const node = items.find((n) => n.textContent?.includes(title)) as HTMLElement | undefined;
     expect(node).toBeDefined();
     expect(node!.className).toContain(`ant-steps-item-${status}`);
   };
-  /** 阶段条内是否出现某标题（弹窗按钮等外部同文案不干扰）。 */
+  /** whether a given title appears in the stage bar (external same-text dialog buttons do not interfere). */
   const stageHasText = (title: string) =>
     !!Array.from(document.querySelectorAll('.ant-steps-item')).find((n) =>
       n.textContent?.includes(title),
@@ -247,11 +242,11 @@ describe('D4 执行反馈闭环', () => {
       ),
     );
     await waitFor(() => expect(infoSpy).toHaveBeenCalledWith('操作已提交审批，等待审批通过后生效'));
-    // 弹窗保持开启 + 待处理反馈条（审批单号）+ 审批中心入口
+    // the dialog stays open + pending feedback bar (approval id) + approval-center entry
     expect(screen.getByText('处罚玩家', { selector: '.ant-modal-title' })).toBeInTheDocument();
     expect(screen.getByText('已提交审批，等待审批通过后生效')).toBeInTheDocument();
     expect(screen.getByText('审批单 ap-101')).toBeInTheDocument();
-    // D1 阶段条：提交完成、审批进行中、执行待审批
+    // D1 stage bar: submit done, approval in progress, execution awaiting approval
     expectStage('提交操作', 'finish');
     expectStage('审批', 'process');
     expectStage('执行', 'wait');
@@ -259,7 +254,7 @@ describe('D4 执行反馈闭环', () => {
     fireEvent.click(screen.getByRole('button', { name: /前\s*往\s*审\s*批\s*中\s*心/ }));
     expect(pushSpy).toHaveBeenCalledWith('/approvals?approvalId=ap-101');
     pushSpy.mockRestore();
-    // 审批未通过 → 业务未变更，刷新级联不应触达目标区块
+    // approval denied -> business unchanged, the refresh cascade must not reach the target block
     expect(onExecute).not.toHaveBeenCalledWith('b-list', expect.anything());
   });
 
@@ -273,7 +268,7 @@ describe('D4 执行反馈闭环', () => {
     clickSubmit();
     await waitFor(() => expect(successSpy).toHaveBeenCalledWith('任务已提交，正在后台执行'));
     expect(screen.getByText('处罚玩家', { selector: '.ant-modal-title' })).toBeInTheDocument();
-    // 提示同时出现在 toast 与弹窗内反馈条（任务提交 ≠ 业务成功，弹窗留着）
+    // the hint appears in both the toast and the in-dialog feedback bar (task submitted is not a business success, the dialog stays)
     const notices = screen.getAllByText('任务已提交，正在后台执行');
     expect(notices.length).toBeGreaterThan(1);
     expect(notices.some((n) => !!n.closest('.ant-alert'))).toBe(true);
@@ -283,7 +278,7 @@ describe('D4 执行反馈闭环', () => {
     expect(pushSpy).toHaveBeenCalledWith('/ops/jobs');
     pushSpy.mockRestore();
     expect(onExecute).not.toHaveBeenCalledWith('b-list', expect.anything());
-    // D1 阶段条：提交完成、执行进行中（无审批阶段）
+    // D1 stage bar: submit done, executing in progress (no approval stage)
     expectStage('提交操作', 'finish');
     expectStage('执行', 'process');
     expect(stageHasText('审批')).toBe(false);
@@ -294,7 +289,7 @@ describe('D4 执行反馈闭环', () => {
       apiError('validation_failed', '请求参数无效', {
         playerId: '玩家 ID 不能为空',
         durationDays: '封禁天数需为正整数',
-        channel: '渠道不可用', // 不在表单 schema 内 → 不进控件，留反馈条汇总
+        channel: '渠道不可用', // outside the form schema -> no control, left for the feedback-bar summary
       }),
     );
     const { app } = await openBan(onExecute);
@@ -303,7 +298,7 @@ describe('D4 执行反馈闭环', () => {
     clickSubmit();
     await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('请求参数无效'));
     expect(screen.getByText('执行失败（validation_failed）')).toBeInTheDocument();
-    // 表单内字段错误由 RJSF extraErrors 注入控件下方，不在反馈条重复列出
+    // in-form field errors are injected below the control by RJSF extraErrors, not duplicated in the feedback bar
     const alert = screen
       .getByText('执行失败（validation_failed）', { selector: '.ant-alert-title' })
       .closest('.ant-alert')!;
@@ -311,13 +306,13 @@ describe('D4 执行反馈闭环', () => {
       expect(screen.getByText(text).closest('.ant-alert')).toBeNull();
       expect(alert).not.toHaveTextContent(text);
     }
-    // 表单外未知字段仍留在反馈条，按 key 人性化展示
+    // unknown out-of-form fields stay in the feedback bar, humanized by key
     expect(alert).toHaveTextContent('channel：渠道不可用');
-    // D1 阶段条：失败终态停在提交阶段 error，不渲染未到达的阶段
+    // D1 stage bar: failure terminal stops at the submit-stage error, unreached stages are not rendered
     expectStage('提交操作', 'error');
     expect(stageHasText('审批')).toBe(false);
     expect(stageHasText('执行')).toBe(false);
-    // 失败保留弹窗与已填参数
+    // failure keeps the dialog and the filled params
     expect(screen.getByText('处罚玩家', { selector: '.ant-modal-title' })).toBeInTheDocument();
     expect((screen.getByLabelText('玩家 ID') as HTMLInputElement).value).toBe('u1001');
   });
@@ -329,14 +324,14 @@ describe('D4 执行反馈闭环', () => {
 
     clickSubmit();
     await waitFor(() => expect(errorSpy).toHaveBeenCalled());
-    // 反馈条为「执行结果未知」warning，不出现「执行失败」error
+    // the feedback bar is an 'execution result unknown' warning, no 'execution failed' error appears
     expect(screen.getByText('执行结果未知', { selector: '.ant-alert-title' })).toBeInTheDocument();
     expect(screen.queryByText(/执行失败/)).toBeNull();
-    // 明示请求可能已在服务端执行（不得盲目重复提交）
+    // explicitly state the request may already have executed server-side (do not blindly resubmit)
     expect(screen.getByText(/可能已在服务端执行/)).toBeInTheDocument();
-    // D1 阶段条：结果未知不落提交阶段 error（无阶段渲染）
+    // D1 stage bar: unknown result does not land a submit-stage error (no stage rendered)
     expect(screen.queryByText('提交操作')).toBeNull();
-    // 失败保留弹窗与已填参数（沿用失败分支）
+    // failure keeps the dialog and the filled params (reusing the failure branch)
     expect(screen.getByText('处罚玩家', { selector: '.ant-modal-title' })).toBeInTheDocument();
   });
 
@@ -350,7 +345,7 @@ describe('D4 执行反馈闭环', () => {
 
     clickSubmit();
     await waitFor(() => expect(screen.getByText('玩家 ID 不能为空')).toBeInTheDocument());
-    // 输入变化清掉旧的失败反馈（D4 反馈与输入状态保持一致）
+    // an input change clears the old failure feedback (D4 feedback stays consistent with input state)
     fireEvent.change(screen.getByLabelText('玩家 ID'), { target: { value: 'u1002' } });
     await waitFor(() => expect(screen.queryByText('玩家 ID 不能为空')).toBeNull());
     expect(screen.queryByText('执行失败（validation_failed）')).toBeNull();
@@ -371,11 +366,11 @@ describe('D4 执行反馈闭环', () => {
         screen.getByText('执行失败（permission_denied）', { selector: '.ant-alert-title' }),
       ).toBeInTheDocument(),
     );
-    // 原因文案同时出现在 toast 与弹窗内反馈条
+    // the reason text appears in both the toast and the in-dialog feedback bar
     const reasons = screen.getAllByText('无权限执行 punish.ban：缺少 ban 权限');
     expect(reasons.length).toBeGreaterThan(1);
     expect(reasons.some((n) => !!n.closest('.ant-alert'))).toBe(true);
-    // details 收敛为可读原因，不暴露原始 key（required 不再作为字段错误）
+    // details converge to a readable reason, no raw key exposure (required no longer counts as a field error)
     expect(screen.getByText('缺少权限：ban:write')).toBeInTheDocument();
     expect(screen.queryByText(/required/)).toBeNull();
     expect(screen.getByText('处罚玩家', { selector: '.ant-modal-title' })).toBeInTheDocument();
@@ -394,7 +389,7 @@ describe('D4 执行反馈闭环', () => {
     await waitFor(() =>
       expect(screen.queryByText('处罚玩家', { selector: '.ant-modal-title' })).toBeNull(),
     );
-    // 业务执行成功 → 目标区块刷新（D4 只门控审批 / 任务态）
+    // business execution success -> the target block refreshes (D4 gates only approval/task state)
     await waitFor(() => expect(onExecute).toHaveBeenCalledWith('b-list', expect.anything()));
   });
 
@@ -414,7 +409,7 @@ describe('D4 执行反馈闭环', () => {
         '处罚玩家 已在先前提交过，本次返回服务端记录的结果（未重复执行）',
       ),
     );
-    // 重放语义仍是业务执行成功：关弹窗 + 刷新目标区块
+    // replay semantics are still a business execution success: close dialog + refresh the target block
     await waitFor(() =>
       expect(screen.queryByText('处罚玩家', { selector: '.ant-modal-title' })).toBeNull(),
     );
@@ -423,9 +418,9 @@ describe('D4 执行反馈闭环', () => {
 });
 
 describe('D4 参数错误定位字段（inline 表单区块）', () => {
-  // 非弹窗的表单区块走另一条渲染分支（CompositeRenderer 的 inline form），
-  // 字段错误注入与弹窗共用 formFieldErrors 口径，两处都要断言。inline 区块
-  // 提交期间不进整卡骨架（骨架卸载表单会丢值，已修），失败后已填值保留。
+  // non-dialog form blocks take another render branch (CompositeRenderer's inline form),
+  // field-error injection shares the formFieldErrors vocabulary with the dialog, both sides must be asserted. inline blocks
+  // do not show a full-card skeleton during submit (unmounting the skeleton would drop values, fixed); after failure the filled values are preserved.
   const sections: CompositeSection[] = [
     {
       key: 'inlineBan',
@@ -474,7 +469,7 @@ describe('D4 参数错误定位字段（inline 表单区块）', () => {
       expect(screen.getByText('执行失败（validation_failed）')).toBeInTheDocument(),
     );
 
-    // 提交 payload 用当前输入，字段错误落在控件下方（RJSF extraErrors）不进反馈条
+    // the submit payload uses the current input, field errors land below the control (RJSF extraErrors) and do not enter the feedback bar
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith(
         'b-ban',
@@ -507,7 +502,7 @@ describe('D4 参数错误定位字段（inline 表单区块）', () => {
       expect(screen.getByText('执行失败（validation_failed）')).toBeInTheDocument(),
     );
 
-    // 失败后表单仍在（不再被骨架卸载重挂），已填值保留
+    // after failure the form is still present (no longer unmounted and remounted by the skeleton), filled values preserved
     expect(screen.getByLabelText('玩家 ID')).toHaveValue('u9');
     fireEvent.change(screen.getByLabelText('封禁天数'), { target: { value: '30' } });
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));

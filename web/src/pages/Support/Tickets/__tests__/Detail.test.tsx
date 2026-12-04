@@ -1,13 +1,9 @@
-/** Support/Tickets/Detail 回归与主路径覆盖。
- *
- * 回归点（本轮修复，必须持续守护）：
- * 1. 空评论（trim 后为空）提交 → getMessage().warning 且不发请求；
- * 2. submittingCmt state 控制「提交评论」按钮 loading，防双击重复提交；
- * 3. 按钮 disabled={!cmt.trim()}：纯空白输入时禁用。
- *
- * 其余主路径：详情渲染与枚举回退、评论附件（图片/文件/坏 JSON）、
- * 流转弹窗、编辑弹窗（ModalForm）、删除确认、指派给我、升级为缺陷、
- * 满意度评价、附件上传与移除。 */
+/** Support/Tickets/Detail regression and main-path coverage.
+ * Regression points (this round's fixes, must stay guarded):
+ * 1. empty comment (empty after trim) submit -> getMessage().warning and no request sent;
+ * 2. the submittingCmt state controls the 'submit comment' button loading, preventing double submits;
+ * 3. button disabled={!cmt.trim()}: disabled on pure-whitespace input.
+ * Other main paths: detail rendering and enum fallbacks, comment attachments (image/file/bad JSON), the transition dialog, the edit dialog (ModalForm), delete confirmation, assign to me, escalate to defect, satisfaction rating, attachment upload and removal. */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -28,17 +24,17 @@ import {
 } from '@/services/api/support';
 import Detail from '../Detail';
 
-// 27 个用例共享重量级 ModalForm/Descriptions 渲染，全量并行负载下曾撞
-// 默认 5s 超时（隔离跑恒绿）——放宽用例级预算，与 Ops/Jobs 等重 suite 同法。
+// 27 cases share heavyweight ModalForm/Descriptions rendering and once hit the
+// default 5s timeout under full parallel load (always green in isolation) - widen the per-case budget, same method as the heavy Ops/Jobs suites.
 jest.setTimeout(20000);
 
 jest.mock('@umijs/max', () => ({
   useParams: jest.fn(),
   history: { push: jest.fn(), back: jest.fn() },
   useModel: jest.fn(),
-  // 与 tests/setupTests.jsx 同语义：返回 defaultMessage；
-  // 额外做 {placeholder} 插值（真实 intl 行为），供「工单详情 #{id}」
-  // 「已升级为缺陷 #{bugId}…」两条 ICU 模板串断言
+  // same semantics as tests/setupTests.jsx: returns defaultMessage;
+  // plus {placeholder} interpolation (real intl behavior), for the 'ticket detail #{id}'
+  // 'escalated to defect #{bugId} ...' two ICU template-string assertions
   useIntl: () => ({
     formatMessage: ({ defaultMessage }, values) =>
       Object.entries(values || {}).reduce(
@@ -145,7 +141,7 @@ describe('Support/Tickets/Detail', () => {
     try {
       renderDetail();
       expect(await screen.findByText('工单详情 #1')).toBeInTheDocument();
-      // 等到「联系方式」字段真实渲染（它就是越界 span 的那个格子）
+      // wait for the 'contact info' field to really render (it is the out-of-bounds span cell)
       expect(screen.getByText('wechat:x')).toBeInTheDocument();
       const all = errSpy.mock.calls.map((c) => c.join(' ')).join('\n');
       expect(all).not.toContain('[antd: Descriptions]');
@@ -240,18 +236,18 @@ describe('Support/Tickets/Detail', () => {
       });
       const { container } = renderDetail();
       await screen.findByText('恶意附件');
-      // javascript:/data: 渲染为纯文本（无 <a>/<img> 链接面）
+      // javascript:/data: render as plain text (no link surface)
       expect(screen.getByText('evil-js').tagName).toBe('SPAN');
       expect(screen.getByText('evil-data').tagName).toBe('SPAN');
       expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
       expect(container.querySelector('a[href^="data:"]')).toBeNull();
       expect(container.querySelector('img[src^="data:"]')).toBeNull();
-      // 合法 http 仍可链接
+      // a legal http still links
       expect(screen.getByText('ok-pdf')).toHaveAttribute(
         'href',
         'https://cdn.example.com/report.pdf',
       );
-      // 无弹窗触发
+      // no dialog triggered
       expect(window.open).not.toHaveBeenCalled();
     });
   });
@@ -264,11 +260,11 @@ describe('Support/Tickets/Detail', () => {
       const btn = submitCmtButton();
       expect(btn).toBeDisabled();
       expect(mockedAddTicketComment).not.toHaveBeenCalled();
-      // disabled 是第一道防线（React 对 disabled 元素不派发合成 click，
-      // DOM 层无法模拟点击）；直接调用挂载的 onClick 验证 submitComment
-      // 的空校验兜底：warning 且不发请求
-      // DOM 元素 fiber 上的 onClick 是 antd 内部 handleClick（disabled 分支
-      // 拦截），向上遍历取业务组件挂载的用户 onClick
+      // disabled is the first line of defense (React does not dispatch synthetic clicks on disabled elements,
+      // the DOM layer cannot simulate the click); call the mounted onClick directly to verify submitComment
+      // 's empty-check fallback: warning and no request
+      // the onClick on the DOM element's fiber is antd's internal handleClick (disabled branch
+      // intercept), walk up to the business component's mounted user onClick
       const fiberKey = Object.keys(btn).find((k) => k.startsWith('__reactFiber$')) as string;
       expect(fiberKey).toBeTruthy();
       type FiberNode = {
@@ -305,7 +301,7 @@ describe('Support/Tickets/Detail', () => {
         }),
       );
       await waitFor(() => expect(cmtTextarea().value).toBe(''));
-      // 提交成功后 load() 重新拉取详情与评论
+      // after a successful submit load() refetches detail and comments
       await waitFor(() => expect(mockedGetTicket).toHaveBeenCalledTimes(2));
     });
 
@@ -322,15 +318,15 @@ describe('Support/Tickets/Detail', () => {
       fireEvent.change(cmtTextarea(), { target: { value: 'slow' } });
       const btn = submitCmtButton();
       fireEvent.click(btn);
-      // loading 期间按钮 accessible name 随 icon 变化，改用 DOM 引用断言
+      // during loading the button's accessible name changes with the icon, switch to a DOM-ref assertion
       await waitFor(() => expect(btn.className).toContain('ant-btn-loading'));
-      // loading 态 antd 拦截 click：提交中再点不产生第二次请求
+      // antd intercepts clicks while loading: a second click during submit produces no second request
       fireEvent.click(btn);
       expect(mockedAddTicketComment).toHaveBeenCalledTimes(1);
       await act(async () => {
         release();
       });
-      // 全程仅一次请求（loading 拦截期间 + 释放后均无重复提交）
+      // exactly one request across the whole run (no double submits during the loading intercept window or after release)
       expect(mockedAddTicketComment).toHaveBeenCalledTimes(1);
     });
 
@@ -446,8 +442,8 @@ describe('Support/Tickets/Detail', () => {
       await screen.findByText('工单详情 #1');
       fireEvent.click(screen.getByRole('button', { name: '编辑工单' }));
       await screen.findByText('编辑工单', { selector: '.ant-modal-title' });
-      // jsdom 下 pro-components ModalForm 的 input value 不回显（环境限制），
-      // 输入交互不可用；此处断言提交链路：initialValues 已注册字段透传 + 刷新
+      // under jsdom pro-components ModalForm input values do not echo (environment limitation),
+      // input interaction is unavailable; assert the submit chain here: initialValues registered-field passthrough + refresh
       fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
       await waitFor(() =>
         expect(mockedUpdateTicket).toHaveBeenCalledWith(
@@ -568,7 +564,7 @@ describe('Support/Tickets/Detail', () => {
 
   describe('错误 toast 兜底（catch 非 Error / 空 message 分支）', () => {
     it('非 Error 拒绝统一回退「操作失败」（升级走专属文案）', async () => {
-      // 六条操作链各自的 catch：e instanceof Error 为 false 的分支
+      // each of the six operation chains' catch: the e instanceof Error false branch
       mockedUploadAsset.mockRejectedValueOnce('cdn down');
       mockedAddTicketComment.mockRejectedValueOnce('api down');
       mockedTransitionTicket.mockRejectedValueOnce('503');
@@ -720,19 +716,19 @@ describe('Support/Tickets/Detail', () => {
     });
 
     it('详情未返回前：「编辑工单」被守卫拦截，「升级为缺陷」steps 兜底 undefined', async () => {
-      // getTicket 永不 resolve：ticket 保持 null（Card extra 操作区仍渲染）
+      // getTicket never resolves: ticket stays null (the Card extra operations area still renders)
       mockedGetTicket.mockImplementation(
         () => new Promise<Awaited<ReturnType<typeof getTicket>>>(() => {}),
       );
       mockedConvertTicketToBug.mockResolvedValueOnce({ bugId: '42' });
       renderDetail();
 
-      // openEdit 守卫：ticket 为 null 时直接 return，编辑弹窗不打开
+      // openEdit guard: ticket null -> direct return, the edit dialog does not open
       fireEvent.click(screen.getByRole('button', { name: '编辑工单' }));
       await act(async () => {});
       expect(screen.queryByText('编辑工单', { selector: '.ant-modal-title' })).toBeNull();
 
-      // 升级为缺陷：ticket?.content 可选链空侧 → steps 传 undefined
+      // escalate-to-defect: ticket?.content optional-chain empty side -> steps receives undefined
       fireEvent.click(screen.getByRole('button', { name: '升级为缺陷' }));
       await waitFor(() =>
         expect(mockedConvertTicketToBug).toHaveBeenCalledWith(1, { steps: undefined }),
@@ -748,8 +744,8 @@ describe('Support/Tickets/Detail', () => {
       fireEvent.click(screen.getByRole('button', { name: /流\s*转/ }));
       await screen.findByPlaceholderText('流转备注（可选）');
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-      // antd Modal 关闭后节点以 display:none 残留（未开 destroyOnClose），
-      // 以可见性判定关闭
+      // after antd Modal closes, nodes remain with display:none (destroyOnClose not set),
+      // judge closure by visibility
       await waitFor(() =>
         expect(screen.getByPlaceholderText('流转备注（可选）')).not.toBeVisible(),
       );
@@ -757,7 +753,7 @@ describe('Support/Tickets/Detail', () => {
     });
   });
 
-  // #25：工单 ↔ 缺陷 多对多关联（工单侧）
+  // #25: ticket <-> defect many-to-many association (ticket side)
   describe('关联缺陷（#25）', () => {
     const linkedBugs = [
       { id: 7, title: '副本加载超时', status: 'triage', severity: 'critical', priority: 'urgent' },
@@ -787,7 +783,7 @@ describe('Support/Tickets/Detail', () => {
       fireEvent.change(input, { target: { value: '7' } });
       fireEvent.click(screen.getByRole('button', { name: '关联缺陷' }));
       await waitFor(() => expect(mockedLinkTicketBug).toHaveBeenCalledWith('1', 7));
-      // 刷新后列表出现新关联项，占位文案消失
+      // after refresh the list shows the new association, the placeholder text disappears
       expect(await screen.findByText('#7 副本加载超时')).toBeInTheDocument();
       expect(screen.queryByText('暂无关联缺陷')).toBeNull();
     });
@@ -797,7 +793,7 @@ describe('Support/Tickets/Detail', () => {
       renderDetail();
       await screen.findByText('#7 副本加载超时');
 
-      // 两行的解除按钮同名，取第一行（#7）；antd 测试 locale 下确认键为 OK
+      // the two rows' unlink buttons share a name, take the first row (#7); under the antd test locale the confirm key is OK
       const rows = screen.getAllByText('解除关联');
       fireEvent.click(rows[0]);
       fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
@@ -818,9 +814,9 @@ describe('Support/Tickets/Detail', () => {
     });
   });
 
-  // #42 回归点：Form.Item 带 name 时子节点必须是单一元素——
-  // `{' '}<Input/>{' '}` 三段式会让 rc-field-form 跳过注入（无 id/value/onChange），
-  // 输入与 store 脱钩、required 永不通过（BUG-028 同族）。真实提交载荷验证绑定。
+  // #42 regression point: a Form.Item with name requires a single child element -
+  // the `{' '}<Input/>{' '}` three-segment form makes rc-field-form skip injection (no id/value/onChange),
+  // the input decouples from the store and required never passes (BUG-028 family). Verify the real submit payload binding.
   describe('编辑工单（#42 回归点：Form.Item 单一子元素绑定）', () => {
     it('提交载荷携带表单输入的编辑值', async () => {
       renderDetail();

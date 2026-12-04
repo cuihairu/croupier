@@ -1,11 +1,5 @@
-/** ReportPageRenderer 覆盖。
- *
- * 覆盖路径：查询（预览拦截/成功/未命中 dataset 映射/Error·非 Error 异常）、
- * 语义与绑定前置校验（dimensions·metrics 缺失、缺绑定、缺 dataset 输出选择器）、
- * 图表渲染（line·bar·area·pie·未知类型兜底、seriesField 有无、标题兜底、
- * 表格 tab 切换）、表格列（维度 valueType 三态、指标 render 四分支）、
- * 导出（本地 CSV 含 object/null 单元格、onExport 成功与异常）、
- * 空状态、清空、exportable 开关、标题透传。 */
+/** ReportPageRenderer coverage.
+ * Coverage paths: query (preview intercept / success / dataset-mapping miss / Error and non-Error exceptions), semantic and binding preconditions (missing dimensions/metrics, missing binding, missing dataset output selector), chart rendering (line/bar/area/pie/unknown-type fallback, with/without seriesField, title fallback, the table-tab switch), table columns (dimension valueType three states, metric render four branches), export (local CSV with object/null cells, onExport success and exception), empty state, clear, the exportable switch, title passthrough. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -15,7 +9,7 @@ import { exportToCSV } from '@/utils/export';
 import ReportPageRenderer from '../ReportPageRenderer';
 import type { PageExecutionResult, PageFunctionBinding, ReportPageSpec } from '@/types/dashboard';
 
-// SchemaFormRenderer 替身：渲染提交按钮直接触发 onFinish
+// SchemaFormRenderer stub: rendering the submit button fires onFinish directly
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
   default: jest.fn(({ onFinish }: { onFinish: (v: Record<string, unknown>) => void }) => (
@@ -25,7 +19,7 @@ jest.mock('@/components/SchemaFormRenderer', () => ({
   )),
 }));
 
-// 图表组件替身：data-testid 标识类型，seriesField 经 data 属性透出
+// chart-component stub: data-testid marks the type, seriesField passes through via a data attribute
 jest.mock('@ant-design/charts', () => {
   const stub = (name: string) =>
     jest.fn((props: Record<string, unknown>) => (
@@ -37,8 +31,8 @@ jest.mock('@ant-design/charts', () => {
   return { Line: stub('line'), Column: stub('column'), Area: stub('area'), Pie: stub('pie') };
 });
 
-// ProTable 替身：渲染各列 render 输出与分页 total 文案，columns 经 mock.calls 捕获；
-// rowKey 按行调用（含一次 index 缺省调用，覆盖其 '0' 兜底分支）
+// ProTable stub: renders each column's render output and the pagination total text; columns captured via mock.calls
+// rowKey invoked per row (including one default-index call, covering its '0' fallback branch)
 jest.mock('@ant-design/pro-components', () => ({
   ProTable: jest.fn(
     ({
@@ -117,8 +111,8 @@ const spec = (overrides: Partial<ReportPageSpec> = {}): ReportPageSpec => ({
   ...overrides,
 });
 
-// 两行数据覆盖指标 render 四分支：currency/percent/普通 toLocaleString/
-// undefined·null 兜底 '-'，以及 CSV 的 object·null 单元格
+// two data rows cover the metric render four branches: currency/percent/plain toLocaleString/
+// undefined/null fallback '-', plus CSV's object/null cells
 const rows = [
   {
     date: '2026-01-01',
@@ -173,7 +167,7 @@ function renderReport(options: RenderOptions = {}) {
 
 const submit = () => fireEvent.click(screen.getByTestId('form-submit'));
 
-// 查询出数据的标准链路
+// the standard chain for querying data successfully
 const queryRows = async (options: RenderOptions = {}) => {
   const rendered = renderReport({ spec: spec({ charts, exportable: true }), ...options });
   rendered.onExecute.mockResolvedValueOnce(ok({ items: rows }));
@@ -244,13 +238,13 @@ describe('语义与绑定前置校验', () => {
 describe('图表与表格', () => {
   it('五类图表渲染：line/bar/area/pie + 未知类型兜底 Line；seriesField 有无', async () => {
     await queryRows();
-    // 有 charts 时默认激活图表 tab
-    expect((Line as unknown as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(2); // line + scatter 兜底
+    // charts tab is active by default when charts exist
+    expect((Line as unknown as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(2); // line + scatter fallback
     expect((Column as unknown as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(1);
     expect((Area as unknown as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(1);
     expect((Pie as unknown as jest.Mock).mock.calls.length).toBeGreaterThanOrEqual(1);
 
-    // 标题兜底：bar 图 title 无 zh-CN → 取 en-US 值（fallback 仅在无任何 locale 时生效）
+    // title fallback: a bar chart's title without zh-CN -> takes the en-US value (the fallback applies only when no locale exists at all)
     expect(screen.getByText('Bar')).toBeInTheDocument();
   });
 
@@ -264,7 +258,7 @@ describe('图表与表格', () => {
 
   it('表格列：维度 valueType 三态 + 指标 render 四分支', async () => {
     await queryRows({ spec: spec({}) });
-    // 无 charts 时默认表格 tab
+    // the table tab is active by default when there are no charts
     const call = (ProTable as unknown as jest.Mock).mock.calls[
       (ProTable as unknown as jest.Mock).mock.calls.length - 1
     ][0] as { columns: Array<{ key?: string; valueType?: string }> };
@@ -273,12 +267,12 @@ describe('图表与表格', () => {
     expect(byKey.channel.valueType).toBe('text');
     expect(byKey.seq.valueType).toBe('digit');
 
-    // 指标渲染：currency / percent / toLocaleString / undefined·null → '-'
+    // metric rendering: currency / percent / toLocaleString / undefined-null -> '-'
     expect(screen.getByText('¥1,234.5')).toBeInTheDocument();
     expect(screen.getByText('12.34%')).toBeInTheDocument();
     expect(screen.getByText('1,000')).toBeInTheDocument();
-    expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(2); // 行2 ratio null + 行2 meta undefined
-    // 分页 total 文案
+    expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(2); // row2 ratio null + row2 meta undefined
+    // pagination total text
     expect(screen.getByText('共 2 条')).toBeInTheDocument();
   });
 
@@ -408,7 +402,7 @@ describe('防御分支补充', () => {
     rendered.onExecute.mockResolvedValueOnce(ok({ items: rows }));
     submit();
     await waitFor(() => expect(screen.getByText('数据展示')).toBeInTheDocument());
-    // 组件状态保留（数据仍在），仅 preview 翻转——预览导出守卫生效
+    // component state preserved (data still present), only preview flips - the preview-export guard works
     rendered.rerender(
       <App>
         <ReportPageRenderer
@@ -431,7 +425,7 @@ describe('图表分发与单元格类型兜底（分支补齐）', () => {
     submit();
     await waitFor(() => expect(screen.getAllByTestId('chart-area').length).toBeGreaterThan(0));
 
-    // area 图未声明 xField/yField/seriesField：chartData 每行兜底 {x:'', y:0, series:''}
+    // an area chart without xField/yField/seriesField: chartData falls back per row to {x:'', y:0, series:''}
     const areaCalls = (Area as unknown as jest.Mock).mock.calls;
     const areaData = (
       areaCalls[areaCalls.length - 1][0] as {
@@ -443,7 +437,7 @@ describe('图表分发与单元格类型兜底（分支补齐）', () => {
       { x: '', y: 0, series: '' },
     ]);
 
-    // 末次 Line 调用 = 未知类型（scatter）兜底：x 取声明的 seq 字段（数字转字符串）
+    // the last Line call = unknown type (scatter) fallback: x takes the declared seq field (number to string)
     const lineCalls = (Line as unknown as jest.Mock).mock.calls;
     const scatterData = (
       lineCalls[lineCalls.length - 1][0] as {
@@ -452,7 +446,7 @@ describe('图表分发与单元格类型兜底（分支补齐）', () => {
     ).data;
     expect(scatterData.map((item) => item.x)).toEqual(['1', '2']);
 
-    // bar / pie 分支组件确实挂载
+    // the bar / pie branch components are really mounted
     expect(screen.getAllByTestId('chart-column').length).toBeGreaterThan(0);
     expect(screen.getAllByTestId('chart-pie').length).toBeGreaterThan(0);
   });
@@ -479,21 +473,21 @@ describe('图表分发与单元格类型兜底（分支补齐）', () => {
     const [, csvRows] = (exportToCSV as jest.Mock).mock.calls[
       (exportToCSV as jest.Mock).mock.calls.length - 1
     ] as [string, Array<Array<string | number | boolean | null>>];
-    // 列序：日期/渠道/序号/充值/占比/次数/附加
-    expect(csvRows[1][6]).toBe(true); // 布尔原样（非 object → 直返）
-    expect(csvRows[2][1]).toBe(''); // 空串非 null/undefined → 原样空串
+    // column order: date/channel/serial/recharge/share/count/extra
+    expect(csvRows[1][6]).toBe(true); // booleans pass through as-is (non-object -> direct return)
+    expect(csvRows[2][1]).toBe(''); // empty string is not null/undefined -> returns the empty string as-is
   });
 });
 
 // ---------------------------------------------------------------------------
-// 判定为不可达的防御分支（放弃覆盖）：
-// - ChartRenderer 空数据分支（L132 假值侧 / L134-142「暂无数据」）：
-//   ChartRenderer 仅在 data.length > 0 的「数据展示」卡片内挂载，prop 与
-//   守卫读同一 state，无同渲染窗口能以空数据进入图表；
-// - handleQuery 的 !mainBinding（L184-192）：无绑定时组件在渲染层早退为
-//   「报表绑定未完成」Result，查询表单（含提交按钮）不挂载；
-// - handleExport 的「仅支持 CSV 导出」（L264-271）与「没有可导出的数据」
-//   （L273-281）：导出 Excel 按钮仅在 onExport 存在时渲染、导出按钮仅在
-//   data.length > 0 的卡片内渲染，两个守卫的输入与按钮挂载同源，
-//   热更 rerender 时按钮随条件一并卸载。
+// judged as unreachable defensive branches (coverage abandoned):
+// - ChartRenderer's empty-data branch (L132 falsy side / L134-142 'no data yet'):
+// ChartRenderer only mounts inside the 'data display' card when data.length > 0, prop and
+// guard read the same state, no render window can enter a chart with empty data;
+// - handleQuery's !mainBinding (L184-192): with no binding the component early-returns at the render layer to the
+// 'report binding incomplete' Result, the query form (including the submit button) does not mount;
+// - handleExport's 'only CSV export is supported' (L264-271) and 'no data available for export'
+// (L273-281): the export-Excel button only renders when onExport exists, the export button only renders
+// inside cards with data.length > 0, both guards' inputs and button mounting share the same source,
+// the buttons unmount together with the conditions on a hot-update rerender.
 // ---------------------------------------------------------------------------

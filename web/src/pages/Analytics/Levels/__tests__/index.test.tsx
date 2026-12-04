@@ -1,53 +1,21 @@
-/**
- * 关卡分析页单测（覆盖率巡检：Analytics/Levels/index.tsx 683 行 0% → 收口，
- * 零测试页排行次席）。
- *
- * 锁定契约：
- * - 挂载两请求（levels/episodes；maps 分面无挂载 effect，仅「加载」按钮
- *   触发）与四卡渲染：漏斗表（step/users/
- *   rate `${v}%`）、分关卡表（winRate toFixed(2)%、avgDurationSec/
- *   avgRetries 原值、difficulty Tag 高→red/中→gold/其余 default、缺省 '-'）、
- *   分群胜率 SVG 图（标题、四条折线 path、图例四词、Top10 按参与数降序）、
- *   章节分面（Statistic 玩家/完成率%/平均进度%、episodeId 空 → 标题 '-'）、
- *   地图分面（热力点/死亡点计数、heatMap/deathSpots 非数组守卫 → []、
- *   mapId 空 → 标题 '-'）；
- * - 查询链：episode 输入即时触发重拉（useEffect 依赖）、查询按钮手动重拉、
- *   RangePicker 起止（focus+change+Enter 逐输入）→ start/end ISO 进
- *   三请求载荷（子分面组件随 range 重拉）；
- * - 分群下拉：切非 all 段 → perLevelSegments 空 → 表空态；
- * - 导出六入口：卡头导出 CSV（exportToCSV levels.csv + String 归一 +
- *   缺省字段空串）、漏斗底导出（XLSX levels_funnel.csv + rate 0 → ''）、
- *   统计底导出（XLSX levels_stats.csv：per_level 主表 + new/returning/payer
- *   三空段 sheet）、章节多 Sheet（ep_<id> + 空 id → ep_）、地图导出
- *   （map_<id> 计数行 + 空 id）；
- * - 响应缺省：levels/episodes {} + maps 点「加载」得 {} → 双表空态 +
- *   图不渲染 + 导出走 `|| []`/`|| {}` 右翼（表头行照常导出）；
- * - 加载前导出：慢接口（mLevels 悬置）下 data null 时三导出入口照常
- *   出表头行（`(data?.perLevel || [])`/`(data?.funnel || [])`/
- *   `data?.perLevelSegments || {}` 右翼）+ data null 下切分群段
- *   （`(data?.perLevelSegments || {})` 右翼）；
- * - 导出失败静默：exportToCSV 抛错 / exportToXLSX reject → catch 不白屏。
- *
- * mock 口径：services/api/analytics 三函数与 utils/export 两函数 jest.mock；
- * @umijs/max 本地 mock（defaultMessage 即文案）。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - 漏斗 rate render `v != null ? … : '-'` 右翼：funnel 数据源由映射产出，
- *   rate 恒为 number（completionRate*100，缺省也是 NaN）；
- * - 分关卡 winRate render 同款右翼：winRate 恒为 number；
- * - 分群图 find 助手 `(arr || [])` 右翼：调用方传入 all 数组或 `|| []` 守卫值；
- * - 分群图 try/catch 的 catch：图体为纯计算（slice/sort/find/path 拼接），
- *   无可抛路径；
- * - EpisodeFacets/MapFacets 导出与渲染的 `(episodes || [])`/`(maps || [])`
- *   右翼：两组件 state 初始 []、setter 只赋 map 产出的数组；
- * - 统计底导出 mk 助手的 `(arr || [])` 右翼：arr 恒为 `segs[x] || []`
- *   产出的数组（空数组亦真值）。
- *
- * 坑实证（antd6 沿用）：RangePicker 单面板逐输入 focus+change+Enter 提交
- * （直接 change+OK 不提交，见 Functions/History 坑档）；同卡多个同名
- * 「导出 CSV」按钮按 DOM 序区分（卡头/漏斗底/统计底）；分群/双 limit
- * Select 按 .ant-card-extra 内 DOM 序 [seg, ep-limit, map-limit]。
- */
+/** Level-analysis page unit tests (coverage sweep: Analytics/Levels/index.tsx 683 lines at 0% -> closed, second on the zero-test-page ranking).
+ * Locked contract:
+ * - mount two requests (levels/episodes; maps has no mount effect, only the 'load' button triggers it) and four cards render: funnel table (step/users/rate `${v}%`), per-level table (winRate toFixed(2)%, avgDurationSec/avgRetries raw values, difficulty Tag high->red/mid->gold/else default, default '-'), per-segment win-rate SVG chart (title, four polyline paths, four-word legend, Top10 by participation descending), chapter facet (Statistic player/completion-rate%/average-progress%, episodeId empty -> title '-'), map facet (heatmap/death-point counts, heatMap/deathSpots non-array guard -> [], mapId empty -> title '-');
+ * - query chain: episode input triggers refetch immediately (useEffect deps), the query button refetches manually, RangePicker start/end (focus+change+Enter per input) -> start/end ISO into the three-request payload (sub-facets refetch with the range);
+ * - segment dropdown: switch to a non-all segment -> perLevelSegments empty -> table empty state;
+ * - six export entries: card-header CSV export (exportToCSV levels.csv + String normalization + default empty fields), funnel-bottom export (XLSX levels_funnel.csv + rate 0 -> ''), stats-bottom export (XLSX levels_stats.csv: per_level main sheet + new/returning/payer three empty-segment sheets), chapter multi-sheet (ep_<id> + empty id -> ep_), map export (map_<id> count rows + empty id);
+ * - response defaults: levels/episodes {} + maps clicking 'load' yields {} -> dual-table empty states + chart does not render + exports go through the `|| []`/`|| {}` right arms (header rows still export);
+ * - export before load: with a slow interface (mLevels suspended) and data null the three export entries still emit header rows (`(data?.perLevel || [])`/`(data?.funnel || [])`/`data?.perLevelSegments || {}` right arms) + segment switching under data null (`(data?.perLevelSegments || {})` right arm);
+ * - export failure is silent: exportToCSV throws / exportToXLSX rejects -> catch does not white-screen.
+ * Mock baseline: services/api/analytics three functions and utils/export two functions jest.mocked; @umijs/max local mock (defaultMessage is the text).
+ * Registered unreachable (defensive branches, no fake cases, no deleting branches):
+ * - funnel rate render `v != null ? … : '-'` right arm: the funnel data source comes from mapping, rate is always a number (completionRate*100, default is also NaN);
+ * - per-level winRate render same right arm: winRate is always a number;
+ * - per-segment chart find helper `(arr || [])` right arm: callers pass the all array or a `|| []` guarded value;
+ * - per-segment chart try/catch's catch: the chart body is pure computation (slice/sort/find/path concatenation), no throwable path;
+ * - EpisodeFacets/MapFacets export and render `(episodes || [])`/`(maps || [])` right arms: both components' state starts [] and the setter only assigns arrays produced by the map;
+ * - the stats-bottom export mk helper's `(arr || [])` right arm: arr is always an array produced by `segs[x] || []` (the empty array is also truthy).
+ * Pitfall evidence (antd6): RangePicker single-panel per-input focus+change+Enter submit (direct change+OK does not submit, see the Functions/History pitfall file); multiple same-named 'export CSV' buttons in one card distinguished by DOM order (card-header/funnel-bottom/stats-bottom); segment/dual-limit Selects ordered by DOM order inside .ant-card-extra [seg, ep-limit, map-limit]. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AnalyticsLevelsPage from '../index';
@@ -97,8 +65,8 @@ const mMaps = fetchAnalyticsLevelsMaps as jest.MockedFunction<typeof fetchAnalyt
 const mCsv = exportToCSV as jest.MockedFunction<typeof exportToCSV>;
 const mXlsx = exportToXLSX as jest.MockedFunction<typeof exportToXLSX>;
 
-// 覆盖翼：difficulty 数字/高/中/缺省、winRate 0、无时长复试、levelId 空 +
-// attempts 0（rowKey 空臂）、attempts 缺省（Top 排序 Number(players||0) 空臂）
+// coverage wings: difficulty number/high/mid/default, winRate 0, no duration no retry, empty levelId +
+// attempts 0 (rowKey empty arm), attempts default (Top sort Number(players||0) empty arm)
 const levels: AnalyticsLevelMetric[] = [
   {
     levelId: 'L1',
@@ -144,7 +112,7 @@ const episodes: AnalyticsEpisodeMetric[] = [
   { episodeId: '', players: 1, completionRate: 0, avgProgress: 0 },
 ];
 
-// 覆盖翼：mapId 空 → 标题 '-'、heatMap/deathSpots 非数组 → [] 守卫
+// coverage wings: empty mapId -> title '-', heatMap/deathSpots non-array -> [] guard
 const maps: AnalyticsMapMetric[] = [
   { mapId: 'map-1', heatMap: [{ x: 1 }], deathSpots: [{ y: 1 }, { y: 2 }] },
   { mapId: '', heatMap: 'odd' as never, deathSpots: 'odd' as never },
@@ -161,8 +129,7 @@ function renderPage() {
   return render(<AnalyticsLevelsPage />);
 }
 
-/** 等首拉落定：levels/episodes 有挂载 effect；maps 分面无挂载 effect
- * （load 仅接「加载」按钮），须显式点击才拉取 */
+/** wait for the first fetch to settle: levels/episodes have a mount effect; the maps facet has no mount effect */
 async function waitLoad() {
   await waitFor(() => expect(mLevels).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(mEpisodes).toHaveBeenCalledTimes(1));
@@ -170,13 +137,13 @@ async function waitLoad() {
   expect(screen.getByText('按地图分面')).toBeInTheDocument();
 }
 
-/** 点地图分面「加载」触发首拉（同名按钮 DOM 序 [章节, 地图]） */
+/** (load is only wired to the 'load' button), so it must be clicked explicitly to fetch */
 async function loadMaps() {
   fireEvent.click(screen.getAllByRole('button', { name: '加载' })[1]);
   await waitFor(() => expect(mMaps).toHaveBeenCalledTimes(1));
 }
 
-/** 按统计卡标题取 .ant-statistic-content 拼接文本（值/后缀可能分元素） */
+/** click the map facet's 'load' to trigger the first fetch (same-named buttons in DOM order [chapter, map]) */
 function statContent(title: string) {
   const titleEl = Array.from(document.querySelectorAll('.ant-statistic-title')).find(
     (n) => n.textContent === title,
@@ -186,7 +153,7 @@ function statContent(title: string) {
   return stat.querySelector('.ant-statistic-content')?.textContent ?? '';
 }
 
-/** 第 idx 个卡 extra 内 Select 选 option（antd6：mouseDown 根 + 点可见 option content） */
+/** read the .ant-statistic-content concatenated text by the statistics-card title (value/suffix may be split elements) */
 async function pickExtraSelect(idx: number, label: string) {
   await new Promise((r) => setTimeout(r, 60));
   const selects = document.querySelectorAll('.ant-card-extra .ant-select');
@@ -209,7 +176,7 @@ function cards() {
   return Array.from(document.querySelectorAll('.ant-card')) as HTMLElement[];
 }
 
-/** 名为「导出 CSV」的按钮（卡头/漏斗底/统计底，DOM 序） */
+/** the idx-th card extra's Select picks an option (antd6: mouseDown on root + click visible option content) */
 function csvButtons() {
   return screen.getAllByRole('button', { name: '导出 CSV' });
 }
@@ -224,45 +191,45 @@ describe('关卡分析 初始渲染', () => {
     expect(screen.getByText('按章节分面')).toBeInTheDocument();
     expect(screen.getByText('按地图分面')).toBeInTheDocument();
 
-    // 漏斗表：rate `${v}%`（80% / 0%）+ rowKey 空臂行不炸
+    // the 'export CSV' button (card-header/funnel-bottom/stats-bottom, DOM order)
     expect(screen.getByText('80%')).toBeInTheDocument();
     expect(screen.getAllByText('0%').length).toBeGreaterThanOrEqual(2);
 
-    // 分关卡表：winRate toFixed(2)%、时长/复试原值、难度 Tag 四态
+    // funnel table: rate `${v}%` (80% / 0%) + the empty-arm rowKey row does not explode
     expect(screen.getByText('80.00%')).toBeInTheDocument();
-    expect(screen.getAllByText('50.00%')).toHaveLength(2); // L2/L3 同率
+    expect(screen.getAllByText('50.00%')).toHaveLength(2); // per-level table: winRate toFixed(2)%, duration/retries raw values, four-state difficulty Tag
     expect(screen.getByText('90.5')).toBeInTheDocument();
     expect(screen.getByText('2.5')).toBeInTheDocument();
     expect(screen.getByText('高').closest('.ant-tag')).toHaveClass('ant-tag-red');
     expect(screen.getByText('中').closest('.ant-tag')).toHaveClass('ant-tag-gold');
     expect(screen.getByText('7').closest('.ant-tag')).not.toHaveClass('ant-tag-red');
-    // '-' 多处（分面标题兜底 + 难度兜底），取 Tag 实例断言
+    // L2/L3 same rate
     const dashTag = screen
       .getAllByText('-')
       .find((el) => el.closest('.ant-tag') !== null) as HTMLElement;
     expect(dashTag).not.toBeUndefined();
 
-    // 分群图：标题 + 四条折线 path + 图例
+    // '-' in multiple places (facet-title fallback + difficulty fallback), assert on the Tag instance
     expect(screen.getByText('分群胜率对比（Top 10 关卡）')).toBeInTheDocument();
     expect(screen.getByText('胜率(%)')).toBeInTheDocument();
-    // 页面首个 svg 是 RangePicker 图标：按含纵轴 label 的 svg 锚定图表本体
+    // per-segment chart: title + four polyline paths + legend
     const svgs = Array.from(document.querySelectorAll('svg')) as SVGSVGElement[];
     const svg = svgs.find((s) =>
       Array.from(s.querySelectorAll('text')).some((t) => t.textContent === '胜率(%)'),
     );
     expect(svg).not.toBeUndefined();
-    expect(svg?.querySelectorAll('path')).toHaveLength(4); // all/new/ret/pay 四折线
+    expect(svg?.querySelectorAll('path')).toHaveLength(4); // the page's first svg is the RangePicker icon: anchor the chart body by the svg containing the y-axis label
     expect(Array.from(svg?.querySelectorAll('text') ?? []).map((t) => t.textContent)).toContain(
       'L1',
     );
 
-    // 章节分面：ep-1 统计 + 空 episodeId → 标题 '-'
+    // all/new/ret/pay four polylines
     expect(cards().some((c) => c.textContent?.includes('ep-1'))).toBe(true);
     expect(statContent('玩家')).toBe('42');
     expect(statContent('完成率')).toBe('55.00%');
     expect(statContent('平均进度')).toBe('30.00%');
 
-    // 地图分面（无挂载 effect，点「加载」首拉）：计数 + 非数组守卫 → 0 + 空 mapId → 标题 '-'
+    // chapter facet: ep-1 stats + empty episodeId -> title '-'
     await loadMaps();
     expect(statContent('热力点')).toBe('1');
     expect(statContent('死亡点')).toBe('2');
@@ -273,7 +240,7 @@ describe('关卡分析 初始渲染', () => {
     const mapDash = dashCards.find((c) => c.textContent?.includes('热力点'));
     expect(mapDash?.querySelectorAll('.ant-statistic-content')[0]?.textContent).toBe('0');
 
-    // 首拉载荷：episode 空串、无 start/end
+    // map facet (no mount effect, click 'load' for the first fetch): counts + non-array guard -> 0 + empty mapId -> title '-'
     expect(mLevels).toHaveBeenLastCalledWith({ episode: '' });
     expect(mEpisodes).toHaveBeenLastCalledWith({});
     expect(mMaps).toHaveBeenLastCalledWith({});
@@ -301,7 +268,7 @@ describe('关卡分析 查询与筛选', () => {
 
     const picker = document.querySelector('.ant-picker-range') as HTMLElement;
     const inputs = Array.from(picker.querySelectorAll('input')) as HTMLInputElement[];
-    // 本页 picker 无 showTime：须输日期串（datetime 串解析失败不提交）
+    // first-fetch payload: empty episode string, no start/end
     fireEvent.focus(inputs[0]);
     fireEvent.change(inputs[0], { target: { value: '2026-09-01' } });
     fireEvent.keyDown(inputs[0], { key: 'Enter' });
@@ -313,7 +280,7 @@ describe('关卡分析 查询与筛选', () => {
     const end = new Date('2026-09-02T00:00:00').toISOString();
     await waitFor(() => expect(mLevels).toHaveBeenLastCalledWith({ episode: '', start, end }));
     await waitFor(() => expect(mEpisodes).toHaveBeenLastCalledWith({ start, end }));
-    // maps 无挂载 effect：range 变更后须点「加载」，载荷带 start/end
+    // this page's picker has no showTime: a date string must be entered (a datetime string fails to parse and is not submitted)
     fireEvent.click(screen.getAllByRole('button', { name: '加载' })[1]);
     await waitFor(() => expect(mMaps).toHaveBeenLastCalledWith({ start, end }));
   });
@@ -324,7 +291,7 @@ describe('关卡分析 查询与筛选', () => {
 
     await pickExtraSelect(0, '新玩家');
     await waitFor(() => expect(screen.queryByText('80.00%')).not.toBeInTheDocument());
-    expect(screen.getByText('80%')).toBeInTheDocument(); // 漏斗表不受影响
+    expect(screen.getByText('80%')).toBeInTheDocument(); // maps has no mount effect: after a range change 'load' must be clicked, the payload carries start/end
 
     await pickExtraSelect(0, '付费玩家');
     expect(screen.queryByText('80.00%')).not.toBeInTheDocument();
@@ -395,7 +362,7 @@ describe('关卡分析 导出', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '加载' })[0]);
     await waitFor(() => expect(mEpisodes).toHaveBeenCalledTimes(2));
 
-    // extra Select DOM 序 [seg, ep-limit, map-limit]
+    // funnel table unaffected
     await pickExtraSelect(1, '12');
     const grid = cards()[2].querySelector('div[style*="grid"]') as HTMLElement;
     expect(grid.style.gridTemplateColumns).toBe('repeat(4, 1fr)');
@@ -419,7 +386,7 @@ describe('关卡分析 导出', () => {
     await waitFor(() => expect(mMaps).toHaveBeenCalledTimes(1));
 
     await pickExtraSelect(2, '12');
-    // 大卡 DOM 序：funnel/perLevel/episodes + 2 章节小卡 → maps 是第 6 张卡
+    // extra Select DOM order [seg, ep-limit, map-limit]
     const grid = cards()[5].querySelector('div[style*="grid"]') as HTMLElement;
     expect(grid.style.gridTemplateColumns).toBe('repeat(4, 1fr)');
 
@@ -456,7 +423,7 @@ describe('关卡分析 导出', () => {
     await waitFor(() => expect(mXlsx).toHaveBeenCalledTimes(1));
     expect(screen.getByText('按章节分面')).toBeInTheDocument();
 
-    // 地图导出 catch：同款 reject 静默
+    // big-card DOM order: funnel/perLevel/episodes + 2 chapter small cards -> maps is the 6th card
     mXlsx.mockRejectedValueOnce(new Error('map-xlsx-boom') as never);
     fireEvent.click(screen.getAllByRole('button', { name: '加载' })[1]);
     await waitFor(() => expect(mMaps).toHaveBeenCalledTimes(1));
@@ -469,7 +436,7 @@ describe('关卡分析 导出', () => {
     mLevels.mockReturnValue(new Promise(() => {}) as never);
     renderPage();
 
-    // data 尚为 null（慢接口真实形态）时点三个导出：仅表头行
+    // map-export catch: same silent reject
     fireEvent.click(csvButtons()[0]);
     fireEvent.click(csvButtons()[1]);
     fireEvent.click(csvButtons()[2]);
@@ -483,12 +450,12 @@ describe('关卡分析 导出', () => {
     expect(mXlsx.mock.calls[1][0]).toBe('levels_stats.csv');
     expect(mXlsx.mock.calls[1][1]).toHaveLength(4);
 
-    // data null 下切分群段：(data?.perLevelSegments || {}) 右翼 → 空表
+    // data still null (true slow-interface shape): click the three exports -> header rows only
     await pickExtraSelect(0, '新玩家');
     const segSelect = document.querySelector('.ant-card-extra .ant-select') as HTMLElement;
-    // antd6 选中态类名是 .ant-select-content（非 antd5 的 selection-item）
+    // segment switching under data null: (data?.perLevelSegments || {}) right arm -> empty table
     expect(segSelect.querySelector('.ant-select-content')?.textContent).toContain('新玩家');
-    expect(mLevels).toHaveBeenCalledTimes(1); // 不触发重拉（seg 非 load 依赖）
+    expect(mLevels).toHaveBeenCalledTimes(1); // antd6's selected-state class is .ant-select-content (not antd5's selection-item)
   });
 });
 
@@ -508,7 +475,7 @@ describe('关卡分析 响应缺省', () => {
       }
     }
 
-    // 三个导出按钮照常可点（表头行导出）
+    // no refetch triggered (seg is not a load dependency)
     fireEvent.click(csvButtons()[0]);
     fireEvent.click(csvButtons()[1]);
     fireEvent.click(csvButtons()[2]);
@@ -520,7 +487,7 @@ describe('关卡分析 响应缺省', () => {
     expect(mXlsx.mock.calls[0][0]).toBe('levels_funnel.csv');
     expect(mXlsx.mock.calls[0][1][0].rows).toEqual([['step', 'users', 'rate']]);
 
-    // 地图分面点「加载」：{} → (r?.maps || []) 右翼 → 空网格（无小卡）
+    // the three export buttons stay clickable (header-row export)
     fireEvent.click(screen.getAllByRole('button', { name: '加载' })[1]);
     await waitFor(() => expect(mMaps).toHaveBeenCalledTimes(1));
     expect(document.querySelectorAll('.ant-card')).toHaveLength(4);
