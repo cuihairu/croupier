@@ -1,6 +1,6 @@
 import { request } from '@umijs/max';
 
-// 玩家类型定义
+// Player type definitions
 export interface Player {
   id: number;
   username: string;
@@ -9,7 +9,7 @@ export interface Player {
   phone: string;
   gameId: string;
   status: number; // 1:active 0:banned 2:suspended
-  balance: number; // 游戏货币
+  balance: number; // game currencies
   level: number;
   vip: number;
   createdAt: string;
@@ -46,7 +46,7 @@ export interface PlayerBalanceRequest {
   reason: string;
 }
 
-// RESTful: 获取玩家列表
+// RESTful: list players
 export async function listPlayers(params: {
   page?: number;
   pageSize?: number;
@@ -62,7 +62,7 @@ export async function listPlayers(params: {
   });
 }
 
-// RESTful: 创建玩家
+// RESTful: create a player
 export async function createPlayer(params: PlayerCreateRequest) {
   return request<Player>('/api/v1/players', {
     method: 'POST',
@@ -70,14 +70,14 @@ export async function createPlayer(params: PlayerCreateRequest) {
   });
 }
 
-// RESTful: 获取玩家详情
+// RESTful: get player details
 export async function getPlayer(id: string) {
   return request<Player>(`/api/v1/players/${id}`, {
     method: 'GET',
   });
 }
 
-// RESTful: 更新玩家信息
+// RESTful: update player info
 export async function updatePlayer(id: string, params: PlayerUpdateRequest) {
   return request<Player>(`/api/v1/players/${id}`, {
     method: 'PUT',
@@ -85,14 +85,14 @@ export async function updatePlayer(id: string, params: PlayerUpdateRequest) {
   });
 }
 
-// RESTful: 删除玩家
+// RESTful: delete a player
 export async function deletePlayer(id: string) {
   return request(`/api/v1/players/${id}`, {
     method: 'DELETE',
   });
 }
 
-// RESTful: 调整玩家余额
+// RESTful: adjust a player's balance
 export async function adjustPlayerBalance(id: string, params: PlayerBalanceRequest) {
   return request<Player>(`/api/v1/players/${id}/balance`, {
     method: 'POST',

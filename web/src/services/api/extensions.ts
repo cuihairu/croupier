@@ -66,7 +66,7 @@ export type ExtensionEventItem = {
   createdAt: number;
 };
 
-// Source: croupier/internal/api/extension/dto.go ExtensionCatalogCreateRequest（#46 批次 3）。
+// Source: croupier/internal/api/extension/dto.go ExtensionCatalogCreateRequest (batch 3 of #46).
 export type ExtensionCatalogCreateRequest = {
   extensionId: string;
   name?: string;
@@ -80,7 +80,7 @@ export type ExtensionCatalogCreateRequest = {
   latestVersion?: string;
 };
 
-// Source: croupier/internal/api/extension/dto.go ExtensionCatalogUpdateRequest（非空覆盖）。
+// Source: croupier/internal/api/extension/dto.go ExtensionCatalogUpdateRequest (non-empty fields overwrite).
 export type ExtensionCatalogUpdateRequest = {
   name?: string;
   displayName?: string;
@@ -328,7 +328,7 @@ export async function listExtensionInstallations(params?: ExtensionInstallationL
   };
 }
 
-// Admin: 登记/上下架/删除/发布版本（#46 批次 3 catalog 写路径，扩展商店管理动作）。
+// Admin: register / list-shelve / delete / publish a version (batch 3 of #46 catalog write paths, extension-store management actions).
 export async function createExtensionCatalog(data: ExtensionCatalogCreateRequest) {
   return request<{ item: ExtensionCatalogItem }>(`${BASE}/catalog`, { method: 'POST', data });
 }
@@ -363,8 +363,8 @@ export type ExtensionPackImportResponse = {
   size: number;
 };
 
-// pack(.tgz) 导入自动登记（#46 批次 6）：multipart 上传，服务端解
-// manifest.json 后登记 catalog + 发布 release + 工件入对象存储。
+// pack (.tgz) import auto-registration (batch 6 of #46): multipart upload; the server unpacks
+// manifest.json, then registers the catalog + publishes the release + puts the artifact into object storage.
 export async function importExtensionPack(file: File): Promise<ExtensionPackImportResponse> {
   const form = new FormData();
   form.append('file', file);
@@ -519,9 +519,9 @@ export async function getAgentSyncPayload(agentId: string) {
   );
 }
 
-// #46 批次 1 契约收口：canonical 端点为 installations/:id/pages（按安装实例），
-// 响应为 { pages: [...] }（Source: dto.go ExtensionPagesResponse）——旧
-// /extensions/:extensionId/pages 兼容路由已删除。
+// Batch 1 of #46 contract convergence: the canonical endpoint is installations/:id/pages (per installation instance),
+// the response is { pages: [...] } (Source: dto.go ExtensionPagesResponse) -- the old
+// /extensions/:extensionId/pages compatibility route has been removed.
 export type ExtensionPageEntry = {
   key: string;
   title: string;
