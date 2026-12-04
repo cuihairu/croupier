@@ -1,10 +1,11 @@
 /*
- * Ops/Nodes 节点详情抽屉组件测试
+ * Ops/Nodes node-detail drawer component tests
  *
- * 覆盖面：基本信息（健康/运维状态映射、TTL/心跳）、系统指标卡
- * （CPU/内存/磁盘与空态）、历史指标趋势（加载成功/失败/空态、loading
- * Spin、时间窗切换的 since/limit 三档）、三个动作回调、node 置空与
- * agentId 切换的重载语义。
+ * Coverage: basic info (health/ops-status mapping, TTL/heartbeat), the system
+ * metric cards (CPU/memory/disk and empty states), historical metric trends
+ * (load success/failure/empty, the loading Spin, the time-window switch's
+ * since/limit three tiers), the three action callbacks, and the reload
+ * semantics of node being emptied and agentId switching.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -33,7 +34,7 @@ jest.mock('@umijs/max', () => ({
     },
   }),
 }));
-// Line 图表依赖 canvas，jsdom 下无渲染实现；用替身透出数据点数供断言。
+// the Line chart depends on canvas, which has no renderer in jsdom; a stand-in exposes the data-point counts for assertions.
 jest.mock('@ant-design/charts', () => ({
   Line: ({ data }: { data?: Array<unknown> }) => (
     <div data-testid="mock-line-chart" data-points={data?.length ?? 0} />
@@ -102,7 +103,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   act(() => {
     getAgentMetricsHistory.mockResolvedValue(HISTORY);
-    // 默认「四级数据面都没命中」，空态渲染；指纹用例各自覆盖。
+    // the default "none of the four data faces hit" empty-state rendering; the fingerprint cases cover their own.
     fetchAgentSystemInfo.mockResolvedValue(null);
     searchAgentLogs.mockResolvedValue([]);
   });
@@ -198,7 +199,7 @@ describe('基本信息', () => {
     await waitFor(() => expect(getAgentMetricsHistory).toHaveBeenCalled());
 
     expect(screen.getAllByText('agent').length).toBeGreaterThan(0);
-    // 空值兜底展示 "-"（ip/addr/gameId/env/lastSeen 各一处）。
+    // empty values fall back to "-" (one each of ip/addr/gameId/env/lastSeen).
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(5);
   });
 
@@ -230,7 +231,7 @@ describe('§10.5 agent 二进制指纹锚点', () => {
 
     await waitFor(() => expect(fetchAgentSystemInfo).toHaveBeenCalledWith('agent-42'));
     await waitFor(() => expect(screen.getByText('v1.4.2')).toBeInTheDocument());
-    // 截断到前 12 位展示，全文走 copyable（失联排查要复制全串比对 execlog）
+    // display truncates to the first 12 chars; the full text goes through copyable (lost-contact triage copies the full string to compare against the execlog)
     expect(screen.getByText(FP.slice(0, 12))).toBeInTheDocument();
   });
 
@@ -251,7 +252,7 @@ describe('§10.5 agent 二进制指纹锚点', () => {
     renderDrawer(makeNode({ version: 'sdk-1.0.0' }));
 
     await waitFor(() => expect(fetchAgentSystemInfo).toHaveBeenCalled());
-    // system-info 无版本时回落节点列表的 version（SDK 版本），不空成 '-'
+    // when system-info has no version, fall back to the node list's version (the SDK version) instead of an empty '-'
     expect(screen.getByText('sdk-1.0.0')).toBeInTheDocument();
     expect(screen.getByText('Agent 二进制指纹')).toBeInTheDocument();
   });
@@ -357,21 +358,21 @@ describe('系统指标', () => {
     await waitFor(() => expect(getAgentMetricsHistory).toHaveBeenCalled());
 
     expect(screen.getByText('CPU')).toBeInTheDocument();
-    // 正文与 Progress 指示器可能同文，断言至少出现一次。
+    // the body text and the Progress indicator may share text; assert at least one occurrence.
     expect(screen.getAllByText('42.46%').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('内存')).toBeInTheDocument();
-    // 正文与 Progress 指示器可能同文，断言至少出现一次。
+    // the body text and the Progress indicator may share text; assert at least one occurrence.
     expect(screen.getAllByText('50.50%').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('磁盘')).toBeInTheDocument();
     expect(screen.getByText('/')).toBeInTheDocument();
     expect(screen.getByText('/data')).toBeInTheDocument();
-    // 正文与 Progress 指示器可能同文，断言至少出现一次。
+    // the body text and the Progress indicator may share text; assert at least one occurrence.
     expect(screen.getAllByText('55.25%').length).toBeGreaterThanOrEqual(1);
-    // 磁盘设备/文件系统空值兜底。
+    // disk device/filesystem empty-value fallbacks.
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(2);
-    // formatBytes 渲染（16GB 总量 / 8GB 已用）。
+    // formatBytes rendering (16GB total / 8GB used).
     expect(screen.getByText('16.0 GB')).toBeInTheDocument();
-    // 已用与可用均为 8 GiB → 同文两处。
+    // used and free are both 8 GiB -> the same text in two places.
     expect(screen.getAllByText('8.00 GB').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -423,7 +424,7 @@ describe('历史指标趋势', () => {
 
     const lines = await screen.findAllByTestId('mock-line-chart');
     expect(lines).toHaveLength(3);
-    // CPU/内存趋势各 2 点（每 entry 一点）；磁盘趋势 flatMap 2×1=2 点。
+    // CPU/memory trends 2 points each (one per entry); the disk trend flatMaps to 2x1=2 points.
     expect(lines[0]).toHaveAttribute('data-points', '2');
     expect(lines[1]).toHaveAttribute('data-points', '2');
     expect(lines[2]).toHaveAttribute('data-points', '2');
@@ -585,7 +586,7 @@ describe('OPS-010 进程/端口/网络面', () => {
     renderDrawer(makeNode());
 
     expect(await screen.findByText('网络收发速率趋势')).toBeInTheDocument();
-    // 全量渲染：CPU/内存/磁盘各 2 点（2 entries × 1 面），网络 2×1×TX/RX=4 点。
+    // full render: CPU/memory/disk 2 points each (2 entries x 1 face), network 2x1xTX/RX=4 points.
     const lines = await screen.findAllByTestId('mock-line-chart');
     expect(lines).toHaveLength(4);
     expect(lines[0]).toHaveAttribute('data-points', '2');
@@ -593,15 +594,15 @@ describe('OPS-010 进程/端口/网络面', () => {
     expect(lines[2]).toHaveAttribute('data-points', '2');
     expect(lines[3]).toHaveAttribute('data-points', '4');
 
-    // 进程清单：名称/内存（formatBytes 4 KiB）/监听端口标签。
+    // the process list: name/memory (formatBytes 4 KiB)/listening-port tags.
     expect(screen.getByText('进程清单')).toBeInTheDocument();
-    // gameserver/8080 各跨两表出现（进程清单 + 端口列表 8080 的 processName/port）。
+    // gameserver/8080 each appear across two tables (the process list + the port list's 8080 processName/port).
     expect(screen.getAllByText('gameserver')).toHaveLength(2);
     expect(screen.getByText('4.00 KB')).toBeInTheDocument();
     expect(screen.getAllByText('8080')).toHaveLength(2);
     expect(screen.getByText('8081')).toBeInTheDocument();
 
-    // 端口列表：端口/协议/进程。
+    // the port list: port/protocol/process.
     expect(screen.getByText('端口列表')).toBeInTheDocument();
     expect(screen.getByText('9090')).toBeInTheDocument();
     expect(screen.getByText('tcp6')).toBeInTheDocument();

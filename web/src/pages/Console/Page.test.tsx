@@ -1,24 +1,36 @@
-/** Console/Page（运行控制台页面渲染器）分支覆盖。
+/** Console/Page (the runtime console page renderer) branch coverage.
  *
- * 覆盖面：
- * - 参数缺失（params 为 undefined / 空）停留加载态、pageKey 变化重新加载
- * - 错误码解析：404（含 '404' 与仅 'not found' 两种命中）、403（'403' 与
- *   非 Error 拒绝值走 String() 命中 'forbidden'）、通用错误
- * - 404/403/错误态的「返回控制台」、错误态「重试」（window.location.reload）
- * - canonical 重定向由菜单树仲裁（URL 菜单段与挂载菜单不一致时跳规范路径）/
- *   页面数据不参与 canonical（spec.category 不再影响跳转）
- * - getPublishedPage 返回 null：不渲染 PageRenderer、面包屑回退
- * - 无 category：面包屑不渲染分类项
- * - 面包屑分类标题取菜单树下发 LocalizedText（humanize 仅兜底）
- * - 副标题渲染本地化 description；缺省不渲染 raw pageKey
- * - 契约失效警示：functionId 有/无两个条目、三个处置按钮（前往处理 /
- *   打开 Inbox / 一键同步 Selector 开关 modal）
- * - onExecute 透传 executePageBinding、其余回调直传
- * - scope 切换整页 reload（等值 emit 不触发）、卸载退订
- * - 卸载后 resolve / reject 的 mounted 守卫
+ * Coverage:
+ * - missing params (params undefined / empty) stays in the loading state; a
+ *   pageKey change reloads
+ * - error-code parsing: 404 (both the '404' and the bare 'not found' hits),
+ *   403 ('403' and non-Error reject values hitting 'forbidden' via String()),
+ *   the generic error
+ * - the "back to console" of the 404/403/error states and the error state's
+ *   "retry" (window.location.reload)
+ * - canonical redirection arbitrated by the menu tree (jumping to the
+ *   canonical path when the URL's menu segment mismatches the mounted menu) /
+ *   page data does not participate in canonical (spec.category no longer
+ *   affects the jump)
+ * - getPublishedPage returning null: PageRenderer not rendered, breadcrumb
+ *   fallback
+ * - no category: the breadcrumb renders no category entry
+ * - the breadcrumb category title takes the menu-tree-delivered LocalizedText
+ *   (humanize is only the fallback)
+ * - the subtitle renders the localized description; by default the raw pageKey
+ *   does not render
+ * - the contract-invalidated warning: the functionId present/absent entries,
+ *   the three disposition buttons (go handle / open Inbox / one-click sync
+ *   Selector toggling the modal)
+ * - onExecute passes through executePageBinding; the other callbacks are
+ *   forwarded directly
+ * - a scope switch reloads the whole page (an equal-value emit does not
+ *   trigger); unmount unsubscribes
+ * - the mounted guard for resolve / reject after unmount
  *
- * canonical 重定向的回归场景（pageKey 切换后旧 page 不得弹回）在
- * page-redirect.test.tsx 单独守护，此处不重复。
+ * The canonical-redirect regression scenario (the old page must not pop back
+ * after a pageKey switch) is guarded separately in page-redirect.test.tsx and
+ * is not repeated here.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { history, useParams } from '@umijs/max';
@@ -130,9 +142,11 @@ function setParams(value: Record<string, string> | undefined): void {
   mockedUseParams.mockReturnValue(value);
 }
 
-/** 菜单树 fixture：player 挂 resource--player（canonical /console/player/resource--player）；
- * 其余 pageKey 不在树中（未挂菜单 → canonical 空串不重定向）。
- * 分类与子项带 LocalizedText：面包屑分类标题应取下发值而非 humanize key。 */
+/** Menu-tree fixture: player mounts resource--player (canonical
+ * /console/player/resource--player); the other pageKeys are not in the tree
+ * (no menu mounted -> canonical empty string, no redirect).
+ * Categories and children carry LocalizedText: the breadcrumb category title
+ * should take the delivered value, not the humanized key. */
 function menuSpec(emptyTitle = false) {
   return {
     items: [
@@ -152,8 +166,9 @@ function menuSpec(emptyTitle = false) {
   };
 }
 
-/** jsdom 的 location.reload 不可改写，调用会经 console.error 输出
- * "Not implemented: navigation"——用 spy 同时静音与计数 */
+/** jsdom's location.reload cannot be overridden; a call emits
+ * "Not implemented: navigation" through console.error -- a spy both mutes it
+ * and counts it */
 function countReloads(spy: jest.SpyInstance): number {
   return spy.mock.calls.filter((call) => String(call[0]).includes('Not implemented: navigation'))
     .length;
@@ -162,7 +177,7 @@ function countReloads(spy: jest.SpyInstance): number {
 describe('Console/Page 页面渲染器', () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    // resetAllMocks 会剥掉模块工厂里 jest.fn(impl) 的实现，统一在此重建
+    // resetAllMocks strips the jest.fn(impl) implementations from the module factories; rebuild them here uniformly
     jest.mocked(getScope).mockReturnValue({ gameId: 'game-a', env: 'dev' });
     mockedRenderer.mockImplementation(() => <div data-testid="page-renderer" />);
     mockedSyncModal.mockImplementation(({ open }: { open: boolean }) => (
@@ -205,10 +220,10 @@ describe('Console/Page 页面渲染器', () => {
     expect(rendererProps.onCancelTask).toBe(cancelTask);
     expect(rendererProps.onQueryApprovalStatus).toBe(queryApprovalStatus);
 
-    // 分类一致：不做 canonical 重定向
+    // categories match: no canonical redirect
     expect(mockedReplace).not.toHaveBeenCalled();
 
-    // onExecute 闭包透传 pageKey + bindingId + context
+    // onExecute's closure passes pageKey + bindingId + context through
     await act(async () => {
       await rendererProps.onExecute('binding-1', { form: { vipLevel: 3 } });
     });
@@ -216,7 +231,7 @@ describe('Console/Page 页面渲染器', () => {
       form: { vipLevel: 3 },
     });
 
-    // 无契约失效时不渲染警示；同步 modal 恒挂载（open=false）
+    // no contract invalidation -> no warning rendered; the sync modal stays mounted (open=false)
     expect(screen.queryByText('页面绑定的函数契约已变化，执行已被阻断')).not.toBeInTheDocument();
     expect(screen.getByTestId('sync-modal')).toHaveAttribute('data-open', 'false');
   });
@@ -262,17 +277,17 @@ describe('Console/Page 页面渲染器', () => {
     expect(screen.getByText('input_schema_stale')).toBeInTheDocument();
     expect(screen.getByText('function_missing')).toBeInTheDocument();
 
-    // 前往处理：focus 定位
+    // go-handle: focus targeting
     fireEvent.click(screen.getByText('前往处理（diff / 合并 / 重新发布）'));
     expect(mockedHistoryPush).toHaveBeenCalledWith('/functions/pages?focus=resource--player');
 
-    // 打开 Inbox：focus + inbox=1（只定位不自动打开编辑器）
+    // open Inbox: focus + inbox=1 (targets only, does not auto-open the editor)
     fireEvent.click(screen.getByText('打开 Proposal Inbox'));
     expect(mockedHistoryPush).toHaveBeenCalledWith(
       '/functions/pages?focus=resource--player&inbox=1',
     );
 
-    // 一键同步 Selector：打开报告 modal，onClose 关闭
+    // one-click sync Selector: opens the report modal; onClose closes it
     fireEvent.click(screen.getByText('一键同步 Selector'));
     expect(screen.getByTestId('sync-modal')).toHaveAttribute('data-open', 'true');
     const lastProps = mockedSyncModal.mock.calls[mockedSyncModal.mock.calls.length - 1][0];
@@ -291,15 +306,15 @@ describe('Console/Page 页面渲染器', () => {
     await waitFor(() =>
       expect(mockedReplace).toHaveBeenCalledWith('/console/player/resource--player'),
     );
-    // 重定向期间的过渡 UI：不渲染页面内容
+    // the transitional UI during a redirect: page content not rendered
     expect(screen.queryByTestId('page-renderer')).not.toBeInTheDocument();
     expect(container.querySelector('.ant-spin')).toBeInTheDocument();
   });
 
   it('页面数据不参与 canonical：spec 分类与路由菜单段不符也不 replace（菜单树唯一仲裁）', async () => {
     setParams({ categoryKey: 'player', pageKey: 'resource--player' });
-    // 旧实现读 page.category.key 会因 spec 分类 'othercat' 与路由不符而
-    // 弹走；菜单树仲裁后 canonical 只看挂载关系，页面数据无关
+    // the old implementation read page.category.key and would bounce off because the spec category 'othercat' mismatched the route;
+    // after menu-tree arbitration canonical only looks at the mount relation; page data is irrelevant
     mockedGetPublishedPage.mockResolvedValue(
       pageSpec({ pageKey: 'other--page', category: { key: 'othercat' } }),
     );
@@ -354,7 +369,7 @@ describe('Console/Page 页面渲染器', () => {
   });
 
   it('非 Error 拒绝值回落通用兜底文案并落入通用错误分支', async () => {
-    // AUD-030：非 Error 拒绝值不再直出 String(err)——回落通用请求失败文案。
+    // AUD-030: non-Error reject values no longer surface String(err) verbatim -- they fall back to the generic request-failure copy.
     setParams({ pageKey: 'resource--player' });
     mockedGetPublishedPage.mockRejectedValue(500);
 
@@ -485,13 +500,13 @@ describe('Console/Page 页面渲染器', () => {
     const listener = mockedSubscribeScope.mock.calls[0][0];
     expect(getScope()).toEqual({ gameId: 'game-a', env: 'dev' });
 
-    // 等值 emit（登录流程 setScope 两次的形态）：不 reload
+    // an equal-value emit (the login flow's setScope-twice form): no reload
     await act(async () => {
       listener({ gameId: 'game-a', env: 'dev' });
     });
     expect(countReloads(errSpy)).toBe(0);
 
-    // scope 实际变化：整页 reload
+    // the scope actually changed: a full-page reload
     await act(async () => {
       listener({ gameId: 'game-b', env: 'dev' });
     });
@@ -540,7 +555,7 @@ describe('Console/Page 页面渲染器', () => {
 
     await waitFor(() => expect(mockedGetConsoleMenu).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId('page-renderer')).toBeInTheDocument());
-    // 菜单缺失 → canonical 空串 → 不重定向；面包屑分类回退 humanize key
+    // menu missing -> canonical empty string -> no redirect; the breadcrumb category falls back to the humanized key
     expect(mockedReplace).not.toHaveBeenCalled();
     expect(screen.getByText('Player')).toBeInTheDocument();
   });

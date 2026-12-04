@@ -1,18 +1,24 @@
 /**
- * SUI-035 验收：渲染端解析命名展示风格的生效默认项。
- * SUI-036 验收：已发布表单的会话内风格切换。
+ * SUI-035 acceptance: the render side resolves the effective default of named
+ * presentation variants.
+ * SUI-036 acceptance: in-session style switching on a published form.
  *
- * 解析链：显式选择（SUI-036 切换器）→ defaultVariant → 基础呈现 →
- * deriveDefaultPresentationSpec 派生纵向（SUI-025）。真实 RJSF + 真实
- * SchemaFormRenderer 断言：
- * - 声明 defaultVariant 的表单按变体覆盖渲染（grid 布局注入 formContext、
- *   逐字段列宽/控件合并生效）且提交 payload 不变（调用恒等）；
- * - defaultVariant 缺失/解析不到（陈旧 key）回落基础呈现原样渲染；
- * - 无变体配置的旧页面（零 variants/defaultVariant）合并恒等，与 SUI-025
- *   兜底链无缝衔接（fields-less 仍派生标准纵向）；
- * - 变体合并不触碰 jsonSchema：required 校验行为在基础/变体下一致；
- * - 切换器只在多风格时出现，切换改可见布局、保留输入与错误态、两种风格
- *   生成相同请求，确认条目不随风格变化。
+ * Resolution chain: explicit selection (the SUI-036 switcher) -> defaultVariant
+ * -> the base presentation -> deriveDefaultPresentationSpec deriving the
+ * vertical layout (SUI-025). Real RJSF + real SchemaFormRenderer asserts:
+ * - a form declaring defaultVariant renders with the variant overrides (the
+ *   grid layout injected into formContext, per-field column widths / controls
+ *   merged in) while the submitted payload is unchanged (call identity);
+ * - a missing/unresolvable defaultVariant (a stale key) falls back to the base
+ *   presentation rendered as-is;
+ * - legacy pages without variant config (zero variants/defaultVariant) merge
+ *   identically, seamlessly joining the SUI-025 fallback chain (fields-less
+ *   still derives the standard vertical);
+ * - variant merging does not touch jsonSchema: required-validation behavior is
+ *   identical under base/variant;
+ * - the switcher appears only with multiple styles; switching changes the
+ *   visible layout, preserves inputs and error states, both styles produce the
+ *   same request, and confirmation entries do not vary by style.
  */
 import React, { createRef } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -29,7 +35,7 @@ const schema = {
   required: ['playerId'],
 } as unknown as FormPresentationSpec['jsonSchema'];
 
-/** 基础纵向 + 紧凑栅格变体（SUI-031 典型一对）。 */
+/** Base vertical + compact grid variant (the SUI-031 typical pair). */
 const withVariants = (defaultVariant?: string): FormPresentationSpec => ({
   jsonSchema: schema,
   layout: 'vertical',
@@ -55,8 +61,8 @@ const withVariants = (defaultVariant?: string): FormPresentationSpec => ({
 const fieldLabel = (text: string): HTMLElement | null =>
   screen.queryByText(text)?.closest('.ant-form-item') ?? null;
 
-/** 点击切换器上 key 对应的风格项（Segmented 的 title 属性恒为变体 key，
- * 与界面语言无关） */
+/** Click the style item on the switcher matching the key (Segmented's title
+ * attribute is always the variant key, independent of the UI language) */
 const clickStyle = (key: string): void => {
   const labelDiv = document.querySelector(`.ant-segmented-item-label[title="${key}"]`);
   expect(labelDiv).not.toBeNull();
@@ -69,15 +75,15 @@ describe('SchemaFormRenderer variant default resolution (SUI-035)', () => {
     const ref = createRef<SchemaFormRendererHandle>();
     render(<SchemaFormRenderer spec={withVariants('compact')} onFinish={onFinish} ref={ref} />);
 
-    // 布局覆盖：grid → GroupedObjectFieldTemplate 走栅格模板（Row/Col）
+    // layout override: grid -> GroupedObjectFieldTemplate takes the grid template (Row/Col)
     expect(document.querySelector('.ant-row')).not.toBeNull();
-    // 逐字段控件覆盖：reason 由 TextArea 变体改 Input（无 textarea 元素）
+    // per-field control override: reason switches from the TextArea variant to Input (no textarea element)
     expect(document.querySelector('textarea')).toBeNull();
-    // 列宽覆盖进 formContext（12 栏协议 width=6 → antd 24 栏 span=12）
+    // column widths override into formContext (the 12-column protocol width=6 -> antd's 24-column span=12)
     const playerCol = fieldLabel('玩家')?.closest('.ant-col');
     expect(playerCol?.className).toContain('ant-col-12');
 
-    // 调用恒等：同输入产出与基础一致的 payload
+    // call identity: the same input produces the payload identical to the base
     const input = document.querySelector('input#root_playerId') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'p-1' } });
     ref.current?.submit();
@@ -90,7 +96,7 @@ describe('SchemaFormRenderer variant default resolution (SUI-035)', () => {
     const ref = createRef<SchemaFormRendererHandle>();
     render(<SchemaFormRenderer spec={withVariants('ghost')} onFinish={onFinish} ref={ref} />);
 
-    // 基础渲染：reason 仍是 TextArea，布局无栅格注入
+    // base render: reason is still a TextArea, the layout has no grid injection
     expect(document.querySelector('textarea')).not.toBeNull();
     fireEvent.change(document.querySelector('textarea') as HTMLTextAreaElement, {
       target: { value: 'spam' },
@@ -104,7 +110,7 @@ describe('SchemaFormRenderer variant default resolution (SUI-035)', () => {
 
   test('未声明 defaultVariant：基础呈现即生效（变体配置存在也不参与）', () => {
     render(<SchemaFormRenderer spec={withVariants()} onFinish={jest.fn()} />);
-    // 基础 reason=TextArea（非变体的 Input）
+    // base reason=TextArea (not the variant's Input)
     expect(document.querySelector('textarea')).not.toBeNull();
   });
 
@@ -115,7 +121,7 @@ describe('SchemaFormRenderer variant default resolution (SUI-035)', () => {
       fields: [{ key: 'playerId', widget: 'Input' }],
     };
     const { rerender } = render(<SchemaFormRenderer spec={legacy} onFinish={jest.fn()} />);
-    // fields-less 老形态：兜底派生仍生效（两字段都可输入）
+    // the fields-less legacy form: the fallback derivation still works (both fields are editable)
     rerender(
       <SchemaFormRenderer spec={{ jsonSchema: schema, layout: 'vertical' }} onFinish={jest.fn()} />,
     );
@@ -124,8 +130,8 @@ describe('SchemaFormRenderer variant default resolution (SUI-035)', () => {
   });
 
   test('defaultVariant 无变体声明即发布层校验错误；渲染端容错为恒等（防御边界）', () => {
-    // SUI-033 发布校验已拦 form_variant_default_unknown；渲染端对漏网
-    // 形态（旧快照缓存）不崩、原样渲染基础
+    // SUI-033 publish validation already blocks form_variant_default_unknown; the render side, for shapes that slip through
+    // (a stale snapshot cache), does not crash and renders the base as-is
     const orphan: FormPresentationSpec = {
       jsonSchema: schema,
       layout: 'vertical',
@@ -141,16 +147,16 @@ describe('SchemaFormRenderer published-form style switch (SUI-036)', () => {
   const value = withVariants('standard');
 
   test('切换器只在多风格表单出现；标准与紧凑可见布局不同', () => {
-    // 单风格不显示切换器
+    // a single style shows no switcher
     const single: FormPresentationSpec = { ...value, variants: [(value.variants || [])[0]] };
     const { unmount } = render(<SchemaFormRenderer spec={single} onFinish={jest.fn()} />);
     expect(screen.queryByTestId('variant-switch')).not.toBeInTheDocument();
     unmount();
-    // 两风格显示切换器，默认选中发布默认项 standard（textarea 可见）
+    // two styles show the switcher, defaulting to the published default standard (the textarea visible)
     render(<SchemaFormRenderer spec={value} onFinish={jest.fn()} />);
     expect(screen.getByTestId('variant-switch')).toBeInTheDocument();
     expect(document.querySelector('textarea')).not.toBeNull();
-    // 切到 compact：布局可见差异——栅格 Row/Col、reason 变 Input（无 textarea）
+    // switching to compact: visible layout differences -- grid Row/Col, reason becomes Input (no textarea)
     clickStyle('compact');
     expect(document.querySelector('.ant-row')).not.toBeNull();
     expect(document.querySelector('textarea')).toBeNull();
@@ -168,13 +174,13 @@ describe('SchemaFormRenderer published-form style switch (SUI-036)', () => {
   test('切换保留错误状态（required 校验提示跨风格不丢）', async () => {
     const ref = createRef<SchemaFormRendererHandle>();
     render(<SchemaFormRenderer spec={value} onFinish={jest.fn()} ref={ref} />);
-    // 空提交触发 required 错误（liveValidate=false，提交才校验）
+    // an empty submit triggers the required error (liveValidate=false; validation only on submit)
     ref.current?.submit();
     await screen.findByText(/请输入|required|必填/i, {
       selector: '.ant-form-item-explain-error *',
     });
     expect(document.querySelector('.ant-form-item-explain-error')).not.toBeNull();
-    // 切风格后错误提示仍在
+    // the error message survives the style switch
     clickStyle('compact');
     expect(document.querySelector('.ant-form-item-explain-error')).not.toBeNull();
   }, 15000);

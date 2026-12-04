@@ -1,17 +1,23 @@
 /**
- * ConstantImportModal（导入常量向导）：
- * JSON 导入（对象映射/数组形态/空结果提示/解析失败 Alert）、
- * Excel 导入（XLSX 真实字节流，长表聚合）、
- * 保存（空字段提示、逐常量 POST component-templates、成功回调与重置、失败 Alert）、
- * 取消（重置 + onCancel）。
+ * ConstantImportModal (the import-constants wizard):
+ * JSON import (object mapping / array form / empty-result notice / parse-
+ * failure Alert),
+ * Excel import (real XLSX byte streams, long-table aggregation),
+ * save (empty-field notice, per-constant POST component-templates, the
+ * success callback and reset, failure Alert),
+ * cancel (reset + onCancel).
  *
- * 补充覆盖（v8 branch/function 缺口）：
- * - Excel 解析失败 catch（PNG 魔数字节确定性触发 XLSX.read 抛错）
- * - JSON 解析抛非 Error 值 → 「JSON 解析失败」兜底（jsonToFields mock 单次抛字符串）
- * - 空名常量：save 时 f.title || f.key 双兜底分支（name 与 tree 标题回退）
- * - 保存 reject 非 Error 值 → 「保存失败」兜底
- * - Modal 右上角 X（onCancel：reset + onCancel 回调）
- * - ConstantFieldsEditor onChange → schemaToFields 回写 fields（计数联动）
+ * Supplementary coverage (v8 branch/function gaps):
+ * - the Excel parse-failure catch (PNG magic bytes deterministically make
+ *   XLSX.read throw)
+ * - JSON parsing throwing a non-Error value -> the "JSON parse failed"
+ *   fallback (the jsonToFields mock throws a string once)
+ * - empty-name constants: save's f.title || f.key dual fallback branches (the
+ *   name and tree-title fallbacks)
+ * - save rejecting a non-Error value -> the "save failed" fallback
+ * - the Modal's top-right X (onCancel: reset + the onCancel callback)
+ * - ConstantFieldsEditor onChange -> schemaToFields writing fields back (the
+ *   count linkage)
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, configure } from '@testing-library/react';
@@ -23,11 +29,11 @@ import { jsonToFields } from '../constants';
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(20000);
 
-// @umijs/max 用 setupTests 的全局 mock（request 即 jest.fn）
+// @umijs/max uses setupTests' global mock (request is a jest.fn)
 const requestMock = request as unknown as jest.Mock;
 
-// jsonToFields 包一层 jest.fn（默认透传真实实现），供「抛非 Error 异常」
-// 用例 mockImplementationOnce 单次替换，其余用例行为不变
+// jsonToFields is wrapped in a jest.fn (passing the real implementation through by default) so the "throw a non-Error" case
+// can mockImplementationOnce once; the other cases keep the same behavior
 jest.mock('../constants', () => {
   const actual = jest.requireActual('../constants');
   return { ...actual, jsonToFields: jest.fn(actual.jsonToFields) };
@@ -36,7 +42,7 @@ jest.mock('../constants', () => {
 jest.mock('../ConstantFieldsEditor', () => ({
   __esModule: true,
   default: (props: { value?: string; onChange?: (v: string) => void }) => {
-    // 模拟编辑器提交：点击按钮回写一份单字段 schema（驱动 onChange → schemaToFields 链路）
+    // simulating the editor's submit: clicking the button writes back a single-field schema (driving the onChange -> schemaToFields chain)
     const singleFieldSchema = JSON.stringify({
       type: 'object',
       properties: { 阵营: { type: 'string', title: '阵营', enum: ['联盟', '部落'] } },
@@ -61,7 +67,7 @@ function renderModal(onSaved = jest.fn()) {
   return { onSaved, onCancel, ...utils };
 }
 
-/** 通过 antd Upload 渲染的 input[type=file] 触发 beforeUpload */
+/** Trigger beforeUpload via the input[type=file] rendered by antd Upload */
 function uploadFile(file: File) {
   const input = document.querySelector('input[type=file]') as HTMLInputElement;
   fireEvent.change(input, { target: { files: [file] } });
@@ -71,7 +77,7 @@ function jsonFile(content: string): File {
   return new File([content], 'consts.json', { type: 'application/json' });
 }
 
-/** 用 XLSX 生成真实 .xlsx 字节流（sheet 名固定 Sheet1） */
+/** Generate a real .xlsx byte stream with XLSX (the sheet name fixed to Sheet1) */
 function xlsxFile(rows: string[][]): File {
   const ws = XLSX.utils.aoa_to_sheet(rows);
   const wb = XLSX.utils.book_new();
@@ -123,7 +129,7 @@ describe('JSON 导入', () => {
 describe('Excel 导入', () => {
   it('长表：同名称多行聚合为一个常量', async () => {
     renderModal();
-    // rowsToFields 不识别表头行，直接放数据行（名称|值|标签）
+    // rowsToFields does not recognize a header row; it takes the data rows directly (name|value|label)
     uploadFile(
       xlsxFile([
         ['阵营', 'alliance', '联盟'],
@@ -180,7 +186,7 @@ describe('保存', () => {
     expect(firstBody.key).toMatch(/^consts--/);
     expect(firstBody.category).toBe('常量');
     expect(Array.isArray(firstBody.tree)).toBe(true);
-    // 成功后重置：回到 0 个组件
+    // reset after success: back to 0 components
     expect(await screen.findByRole('button', { name: /全部保存（0 个组件）/ })).toBeInTheDocument();
   });
 
@@ -206,13 +212,13 @@ describe('取消', () => {
   });
 });
 
-// ==================== 覆盖率缺口补充（v8 branch/function）====================
+// ==================== coverage-gap supplement (v8 branch/function) ====================
 
 describe('Excel 解析失败（beforeUpload catch）', () => {
   it('损坏的 xlsx 字节流 → Alert 展示 XLSX 抛出的错误信息', async () => {
     renderModal();
-    // 垃圾文本会被 sheetjs 降级为 PRN 明文解析而不抛错；
-    // PNG 魔数走 firstbyte 分发，确定性抛 Error('PNG Image File is not a spreadsheet')
+    // garbage text gets downgraded by sheetjs to a PRN plain-text parse instead of throwing;
+    // PNG magic bytes take the firstbyte dispatch and deterministically throw Error('PNG Image File is not a spreadsheet')
     const pngBytes = new File(
       [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
       'broken.xlsx',
@@ -229,7 +235,7 @@ describe('Excel 解析失败（beforeUpload catch）', () => {
 
 describe('JSON 解析抛非 Error 值（防御兜底）', () => {
   it('jsonToFields 抛出原始字符串 → 提示「JSON 解析失败」', async () => {
-    // 单次抛非 Error 值：命中 e instanceof Error 的 false 分支（intl 兜底文案）
+    // throwing a non-Error value once: hits e instanceof Error's false branch (the intl fallback copy)
     (jsonToFields as unknown as jest.Mock).mockImplementationOnce(() => {
       throw '原始字符串异常';
     });
@@ -244,7 +250,7 @@ describe('空名常量兜底（f.title || f.key）', () => {
   it('空字符串常量名：保存的模板 name 与 tree 标题回退空值', async () => {
     const onSaved = jest.fn();
     renderModal(onSaved);
-    // 对象 key 为空串：jsonToFields 仅按 options 过滤，产出 title/key 俱空的字段
+    // an empty-string object key: jsonToFields filters by options only, producing fields with both title and key empty
     uploadFile(jsonFile('{"": ["联盟"]}'));
 
     fireEvent.click(await screen.findByRole('button', { name: /全部保存（1 个组件）/ }));
@@ -256,7 +262,7 @@ describe('空名常量兜底（f.title || f.key）', () => {
       tree: Array<{ props: { title?: string } }>;
     };
     expect(body.key).toMatch(/^consts--/);
-    // f.title || f.key 双分支（zh-CN/en-US）与 staticFormNodeFromFields 标题兜底
+    // f.title || f.key both branches (zh-CN/en-US) + the staticFormNodeFromFields title fallback
     expect(body.name).toEqual({ 'zh-CN': '', 'en-US': '' });
     expect(body.tree[0]?.props.title).toBe('');
   });
@@ -284,7 +290,7 @@ describe('右上角 X 关闭（Modal onCancel）', () => {
     expect(closeIcon).not.toBeNull();
     fireEvent.click(closeIcon as HTMLElement);
     expect(onCancel).toHaveBeenCalledTimes(1);
-    // reset 生效：保存计数归零
+    // the reset took effect: the save count zeroes out
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /全部保存（0 个组件）/ })).toBeInTheDocument(),
     );
@@ -297,7 +303,7 @@ describe('常量预览编辑器回写（ConstantFieldsEditor onChange）', () =>
     uploadFile(jsonFile('[{"name":"甲","options":["a"]},{"name":"乙","options":["b"]}]'));
     expect(await screen.findByRole('button', { name: /全部保存（2 个组件）/ })).toBeInTheDocument();
 
-    // mock 编辑器的回写按钮 → onChange(schema) → setFields(schemaToFields(schema))
+    // the mock editor's write-back button -> onChange(schema) -> setFields(schemaToFields(schema))
     fireEvent.click(screen.getByTestId('cfe-change'));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /全部保存（1 个组件）/ })).toBeInTheDocument(),

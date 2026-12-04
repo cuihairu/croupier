@@ -1,11 +1,15 @@
-/** GameSelector 覆盖：
- * token 守卫（不拉取直接空态）、加载中 spinner、games:changed 事件重载与卸载、
- * 拉取失败清空 scope、响应缺 games 字段；envs/envMeta 两来源 + DEFAULT 表
- * 色点兜底 + 空 env 名过滤；stale scope 回落首个游戏并写 store；受控
- * value/envValue（合法不回调 / 非法回调 fallback、不写内部 state）；UI 换游戏
- * （alias 三级兜底、无 env 目标不持久化、persist 失败吞掉）；UI 换环境
- * （受控跳过内部 state、scope.gameId 缺失不持久化）；header/mobile 变体
- * （抽屉开关、activeAlias/activeEnvLabel 各级兜底）。 */
+/** GameSelector coverage:
+ * the token guard (no fetch -> empty state directly), the loading spinner, the
+ * games:changed event reload and unmount, fetch failure clearing the scope, a
+ * response missing the games field; the envs/envMeta two sources + the DEFAULT
+ * table's color-dot fallback + empty env-name filtering; a stale scope falling
+ * back to the first game and writing the store; controlled value/envValue
+ * (legal: no callback / illegal: callback with fallback, no internal-state
+ * write); switching game via the UI (the alias three-level fallback, no env
+ * target not persisted, persist failure swallowed); switching env via the UI
+ * (controlled mode skips internal state, missing scope.gameId not persisted);
+ * the header/mobile variants (drawer toggle, activeAlias/activeEnvLabel
+ * fallbacks at every level). */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import GameSelector from '.';
@@ -22,7 +26,7 @@ const mockedPersist = jest.mocked(persistMyScope);
 const mockGetItem = localStorage.getItem as jest.MockedFunction<typeof localStorage.getItem>;
 type GamesResp = Awaited<ReturnType<typeof listMyGames>>;
 
-/** 控制登录态：token 存在与否决定 canListGames */
+/** Controls the login state: token presence decides canListGames */
 const setToken = (token: string | null) => {
   mockGetItem.mockReset();
   mockGetItem.mockImplementation((key: string) => (key === 'token' ? token : null));
@@ -31,7 +35,7 @@ const setToken = (token: string | null) => {
 const resetScope = () =>
   setScope({ gameId: undefined, env: undefined }, { persist: false, emit: false });
 
-/** 打开第 index 个 Select 下拉（下拉渲染在 body portal） */
+/** Open the index-th Select dropdown (the dropdown renders in a body portal) */
 const openSelect = (index: number) => {
   fireEvent.mouseDown(screen.getAllByRole('combobox')[index]);
 };
@@ -148,14 +152,14 @@ describe('GameSelector：环境来源与兜底', () => {
       if (nodes.length === 0) throw new Error('env 选项未渲染');
       return nodes as HTMLElement[];
     });
-    // 空 env 名被过滤：4 项输入 → 3 个选项
+    // empty env names are filtered: 4 inputs -> 3 options
     expect(options.length).toBe(3);
 
     const dotOf = (text: string) => {
       const opt = options.find((o) => o.textContent?.includes(text));
       return (opt?.querySelector('span[style]') as HTMLElement).style.backgroundColor;
     };
-    // dev 命中 DEFAULT_ENV_OPTIONS → #1677ff；biz-env 自带色；custom-env 兜底灰
+    // dev hits DEFAULT_ENV_OPTIONS -> #1677ff; biz-env carries its own color; custom-env falls back to gray
     expect(dotOf('DEV')).toBe('rgb(22, 119, 255)');
     expect(dotOf('BIZ-ENV')).toBe('rgb(18, 52, 86)');
     expect(dotOf('CUSTOM-ENV')).toBe('rgb(140, 140, 140)');
@@ -184,7 +188,7 @@ describe('GameSelector：环境来源与兜底', () => {
     });
     const textOf = (label: string) =>
       options.find((o) => o.textContent?.includes(label))?.textContent;
-    // 契约描述直出为选项次级文本；无描述的环境不追加说明
+    // the contract description renders verbatim as the option's secondary text; envs without a description add no note
     expect(textOf('PROD')).toBe('PROD对外正式环境');
     expect(textOf('BIZ-ENV')).toBe('BIZ-ENV');
   });
@@ -196,7 +200,7 @@ describe('GameSelector：环境来源与兜底', () => {
 
     openSelect(1);
     await clickOption('PROD');
-    // 选择即写入 scope（gameId 已由回落 effect 写入）
+    // selecting writes the scope (gameId was already written by the fallback effect)
     await waitFor(() => expect(getScope().env).toBe('prod'));
   });
 
@@ -226,7 +230,7 @@ describe('GameSelector：非受控回落与 scope 写入', () => {
     await waitFor(() => expect(getScope().gameId).toBe('g1'));
     expect(getScope().env).toBe('prod');
     expect(onEnvChange).toHaveBeenCalledWith('prod');
-    // 选中项 label 显示别名
+    // the selected item's label shows the alias
     expect(screen.getByText('A1')).toBeInTheDocument();
   });
 });
@@ -248,13 +252,13 @@ describe('GameSelector：游戏图标（GameIcon）', () => {
       if (nodes.length < 2) throw new Error('游戏选项未渲染');
       return nodes as HTMLElement[];
     });
-    // g1 资料 icon；g2 空 icon → 骰子兜底（同款 /dice-fallback.svg）
+    // g1's profile icon; g2's empty icon -> the dice fallback (the same /dice-fallback.svg)
     const iconOf = (text: string) =>
       options.find((o) => o.textContent?.includes(text))?.querySelector('img');
     expect(iconOf('A1')?.getAttribute('src')).toBe('https://cdn.example.com/g1.png');
     expect(iconOf('A2')?.getAttribute('src')).toBe('/dice-fallback.svg');
 
-    // 选中态（Select 收起后的 value 区 .ant-select-content）沿用同一 option label，icon 一并带出
+    // the selected state (the .ant-select-content value area after the Select collapses) reuses the same option label, icon included
     await clickOption('A1');
     await waitFor(() => {
       const selected = document.querySelector('.ant-select-content-has-value img');
@@ -282,7 +286,7 @@ describe('GameSelector：受控模式', () => {
     expect(onEnvChange).not.toHaveBeenCalled();
     expect(getScope().gameId).toBeUndefined();
 
-    // envValue 换成不存在的环境 → 仅回调 fallback，不写内部 state/scope
+    // switching envValue to a nonexistent env -> only the callback fallback, no internal state/scope write
     rerender(
       <GameSelector
         value="g1"
@@ -318,11 +322,11 @@ describe('GameSelector：受控模式', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('g2'));
     expect(getScope()).toMatchObject({ gameId: 'g2', env: 'stage' });
     expect(mockedPersist).toHaveBeenCalledWith('g2', 'stage');
-    // 受控模式下 activeGame 跟随 value：父组件跟进 onChange 把 value 切到 g2
+    // in controlled mode activeGame follows value: the parent's onChange switches value to g2
     rerender(
       <GameSelector value="g2" envValue="prod" onChange={onChange} onEnvChange={onEnvChange} />,
     );
-    // g2 只有 stage，envValue=prod 不在选项 → 回调 env fallback
+    // g2 only has stage; envValue=prod is not an option -> the callback env fallback
     await waitFor(() => expect(onEnvChange).toHaveBeenCalledWith('stage'));
   });
 
@@ -358,7 +362,7 @@ describe('GameSelector：非受控 UI 切换', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('g2'));
     expect(getScope()).toMatchObject({ gameId: 'g2', env: 'stage' });
     expect(mockedPersist).toHaveBeenCalledWith('g2', 'stage');
-    // 选中后 label 回退 displayName（下拉选项与选中 label 各一处）
+    // after selection the label falls back to displayName (one each in the dropdown options and the selected label)
     expect(screen.getAllByText('G2 显示名').length).toBeGreaterThan(0);
   });
 
@@ -451,7 +455,7 @@ describe('GameSelector：变体渲染', () => {
 
 describe('GameSelector：envMeta 形态兼容与无名游戏', () => {
   it('envMeta 传入 EnvOption 形态（value/color）：env 名取 value、色点直接生效', async () => {
-    // buildEnvOptions 兼容 { value, color } 形态（GameEnvMeta 无 env 字段时回退 value）
+    // buildEnvOptions accepts the { value, color } form (falls back to value when GameEnvMeta has no env field)
     mockedList.mockResolvedValue({
       games: [
         {
@@ -478,7 +482,7 @@ describe('GameSelector：envMeta 形态兼容与无名游戏', () => {
   it('无名游戏选项点击：value 为 undefined 时 !next 守卫直接返回，不写 scope', async () => {
     mockedList.mockResolvedValue({ games: [{} as Game] });
     render(<GameSelector />);
-    // 无名游戏无 env 元数据：仅游戏下拉渲染，环境位降级为「未配置可用环境」
+    // a nameless game has no env metadata: only the game dropdown renders; the env slot degrades to the "no usable envs configured" copy
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBe(1));
     expect(await screen.findByText('未配置可用环境')).toBeInTheDocument();
 
@@ -490,7 +494,7 @@ describe('GameSelector：envMeta 形态兼容与无名游戏', () => {
     });
     fireEvent.click(option);
     await act(async () => {});
-    // 守卫返回：scope 不写入、不持久化、面板不崩
+    // guard return: no scope write, no persist, the panel does not crash
     expect(getScope().gameId).toBeUndefined();
     expect(mockedPersist).not.toHaveBeenCalled();
   });

@@ -1,9 +1,11 @@
-/** ResourcePageEditor 覆盖：导航提示与各面板头部计数 Tag、列表列卡片
- * 编辑（dataType/宽度清空回退/可见/标题）、添加/删除列（含 listView 缺省
- * 从无到有）、操作面板（缺 binding 红标、risk 颜色分支、空组未生成、
- * confirm/type/标题编辑与 toolbar 分组透传）、表单配置（createForm 编辑
- * 透传、updateForm/deleteAction 缺省回退）、readonly 下按钮禁用与
- * 拖拽手柄/删除入口隐藏。 */
+/** ResourcePageEditor coverage: the navigation hint and each panel header's
+ * count Tag, list-column card editing (dataType / width clear-fallback /
+ * visible / title), adding/deleting columns (including listView going from
+ * absent to present on default), the actions panel (missing-binding red mark,
+ * risk color branches, empty groups not generated, confirm/type/title editing
+ * and toolbar grouping pass-through), the form config (createForm edit
+ * pass-through, updateForm/deleteAction default fallbacks), and readonly
+ * disabling buttons and hiding the drag handle / delete entries. */
 import React, { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import ResourcePageEditor from '../ResourcePageEditor';
@@ -27,7 +29,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：条目 + 「重排」按钮（倒序回调），覆盖 onReorder 传播
+// SortableList stand-in: items + a "reorder" button (reverse-order callback), covering onReorder propagation
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -61,7 +63,7 @@ jest.mock('@/components/SortableList', () => {
   };
 });
 
-/** 面板头部（标题与计数 Tag 始终渲染；内容惰性渲染需先展开） */
+/** Panel header (title and count Tag always render; content renders lazily and must be expanded first) */
 const headerOf = (title: string): HTMLElement => {
   const header = Array.from(document.querySelectorAll('.ant-collapse-header')).find((el) =>
     el.textContent?.includes(title),
@@ -82,7 +84,7 @@ const panelOf = (title: string): HTMLElement => {
   return panel as HTMLElement;
 };
 
-/** 打开 Select 下拉并点击匹配文案的选项（限定当前可见下拉） */
+/** Open a Select dropdown and click the option matching the copy (scoped to the currently visible dropdown) */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   let found: HTMLElement | undefined;
@@ -137,7 +139,7 @@ const actionKick: ActionSpec = {
   bindingId: 'player.kick',
   risk: 'danger',
 };
-// 缺 binding/type/risk/confirm 的兜底形态
+// the fallback form missing binding/type/risk/confirm
 const actionWarn: ActionSpec = { key: 'warn', title: { 'zh-CN': '警告' } };
 const actionExport: ActionSpec = {
   key: 'export',
@@ -163,7 +165,7 @@ const resourceSpec = (overrides: Partial<ResourcePageSpec> = {}): ResourcePageSp
   ...overrides,
 });
 
-/** 受控 harness：onChange 同步回灌 state，覆盖连续编辑后的真实 DOM */
+/** Controlled harness: onChange syncs back into state, covering the real DOM after consecutive edits */
 function ResourceHarness({
   initial,
   onChange,
@@ -241,10 +243,10 @@ describe('ResourcePageEditor：面板结构与列表列', () => {
     render(<ResourcePageEditor value={value} onChange={onChange} />);
     openPanel('列表视图');
     const card = cardOf(panelOf('列表视图'), 'name');
-    await screen.findByText('column_3').catch(() => undefined); // 等待面板内容渲染
+    await screen.findByText('column_3').catch(() => undefined); // wait for the panel content to render
     expect(card.querySelector('.anticon-holder')).toBeTruthy();
 
-    // 标题区：[0]=dataType 下拉；正文是标题 LocalizedTextEditor
+    // title area: [0] = the dataType dropdown; the body is the title LocalizedTextEditor
     await pickOption(within(card).getAllByRole('combobox')[0], '日期');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -260,7 +262,7 @@ describe('ResourcePageEditor：面板结构与列表列', () => {
       ...value,
       listView: { ...value.listView, columns: [{ ...colName, width: 200 }, colLevel] },
     });
-    // 清空 → onChange(null) → width || undefined 回退 undefined
+    // clear -> onChange(null) -> width || undefined falls back to undefined
     fireEvent.change(widthInput, { target: { value: '' } });
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -311,12 +313,12 @@ describe('ResourcePageEditor：操作配置', () => {
     expect(await screen.findByText('行操作')).toBeInTheDocument();
     expect(screen.getByText('批量操作')).toBeInTheDocument();
     expect(screen.getByText('工具栏操作')).toBeInTheDocument();
-    // batchActions 为空 → 未生成
+    // batchActions empty -> not generated
     expect(screen.getAllByText('未生成')).toHaveLength(1);
-    // actionWarn：无 binding → 红标；无 risk → 默认色 + 未声明
+    // actionWarn: no binding -> red mark; no risk -> default color + undeclared
     expect(screen.getByText('缺少 binding')).toBeInTheDocument();
     expect(screen.getByText('未声明').closest('.ant-tag')?.className).not.toContain('red');
-    // actionKick risk danger → 红标；actionExport risk high → 橙标；bindingId 蓝标
+    // actionKick risk danger -> red mark; actionExport risk high -> orange mark; bindingId blue mark
     expect(screen.getByText('danger').closest('.ant-tag')?.className).toContain('red');
     expect(screen.getByText('high').closest('.ant-tag')?.className).toContain('orange');
     expect(screen.getByText('player.kick').closest('.ant-tag')?.className).toContain('blue');
@@ -333,7 +335,7 @@ describe('ResourcePageEditor：操作配置', () => {
     })();
     const warnCard = cardOf(document, 'warn');
 
-    // confirm 开关（卡片标题内唯一 Switch）：true → false
+    // the confirm switch (the only Switch inside the card title): true -> false
     fireEvent.click(within(kickCard).getByRole('switch'));
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -343,7 +345,7 @@ describe('ResourcePageEditor：操作配置', () => {
       },
     });
 
-    // type 下拉（卡片标题首个 combobox）：warn 缺省显示「默认」
+    // the type dropdown (the card title's first combobox): warn missing shows the "default" copy
     await pickOption(within(warnCard).getAllByRole('combobox')[0], '主按钮');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -390,9 +392,9 @@ describe('ResourcePageEditor：表单配置', () => {
     render(<ResourcePageEditor value={value} onChange={onChange} />);
     openPanel('表单配置');
     expect(await screen.findByText(/这里只调整展示/)).toBeInTheDocument();
-    expect(screen.getByText('未配置')).toBeInTheDocument(); // updateForm 缺省
-    expect(screen.getByText('已配置')).toBeInTheDocument(); // deleteAction 存在
-    // FPE 布局下拉：表单面板内文档序首个 combobox
+    expect(screen.getByText('未配置')).toBeInTheDocument(); // updateForm missing
+    expect(screen.getByText('已配置')).toBeInTheDocument(); // deleteAction present
+    // the FPE layout dropdown: the form panel's first combobox in document order
     await pickOption(screen.getAllByRole('combobox')[0], '行内');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,

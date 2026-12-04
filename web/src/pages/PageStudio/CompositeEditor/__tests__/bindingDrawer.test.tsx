@@ -1,13 +1,18 @@
-/** T9 编辑器内绑定抽屉覆盖：
- * 1. unboundFunctionIdForOperation 与服务端确定性映射逐字符对齐（锁定防漂移：
- *    internal/function/openapi.DeriveFunctionID + internal/api/openapi.unboundFunctionID）；
- * 2. decideBindOutcome：同名 refresh（契约原地翻转）/ 不同名 swap（切换组件引用）；
- * 3. 抽屉打开：溯源单命中 → 来源/操作预填（含 method/path 标签），函数候选 =
- *    bound 描述符 + 运行时 provider 独有（unbound 物料与重复项排除）；
- * 4. 绑定保存：bindOpenAPISourceProvider 参数（bindingId 缺省 operationId）→
- *    onBound 回调 → onClose；
- * 5. 未选函数保存 → 警告拦截（不发请求）；
- * 6. 溯源失败：warning + 手动选择来源/操作后可保存。 */
+/** T9 in-editor binding drawer coverage:
+ * 1. unboundFunctionIdForOperation aligns character for character with the
+ *    server's deterministic mapping (drift lock:
+ *    internal/function/openapi.DeriveFunctionID +
+ *    internal/api/openapi.unboundFunctionID);
+ * 2. decideBindOutcome: a same-name refresh (the contract flipped in place) /
+ *    a different-name swap (switching the component reference);
+ * 3. opening the drawer: a single provenance hit -> source/operation prefill
+ *    (with method/path tags); function candidates = bound descriptors +
+ *    runtime-provider-only (unbound materials and duplicates excluded);
+ * 4. saving the binding: bindOpenAPISourceProvider args (bindingId defaults to
+ *    operationId) -> the onBound callback -> onClose;
+ * 5. saving with no function selected -> blocked with a warning (no request);
+ * 6. provenance failure: warning + saving possible after manually picking
+ *    source/operation. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -91,10 +96,12 @@ function renderDrawer(props?: { functionId?: string; fns?: FunctionDescriptor[] 
   return { onClose, onBound };
 }
 
-/** 打开第 n 个 Select 并点击选项文本。选项 label 在 dropdown 内渲染两个
- *  元素（空 className + option-content），getAllByText 上溯 .ant-select-item-option
- *  后两者指向同一节点；不做 dropdown 容器限定——连续操作时上一个 dropdown
- *  退出动画未完仍是可见 DOM，容器定位会拿错。 */
+/** Open the n-th Select and click the option text. An option's label renders
+ *  two elements in the dropdown (an empty className + option-content); after
+ *  getAllByText walks up to .ant-select-item-option, both point at the same
+ *  node. No dropdown-container scoping -- during consecutive operations the
+ *  previous dropdown's exit animation leaves it visible in the DOM and
+ *  container targeting picks the wrong one. */
 function pickOption(comboboxIndex: number, optionText: string | RegExp): void {
   fireEvent.mouseDown(screen.getAllByRole('combobox')[comboboxIndex]);
   const option = screen
@@ -105,7 +112,7 @@ function pickOption(comboboxIndex: number, optionText: string | RegExp): void {
   fireEvent.click(option);
 }
 
-/** 断言 dropdown 中存在选项文本（限定 .ant-select-item-option 内）。 */
+/** Assert option text exists in the dropdown (scoped inside .ant-select-item-option). */
 const hasOption = (optionText: string | RegExp) =>
   screen.getAllByText(optionText).some((el) => el.closest('.ant-select-item-option') !== null);
 
@@ -128,7 +135,7 @@ describe('unboundFunctionIdForOperation（服务端映射锁定）', () => {
     expect(unboundFunctionIdForOperation('_list', undefined)).toBe('list');
     expect(unboundFunctionIdForOperation('.list', undefined)).toBe('list');
     expect(unboundFunctionIdForOperation('.-List', undefined)).toBe('list');
-    // 全非法字符 → 空串（服务端跳过建契约）
+    // all-illegal characters -> an empty string (the server skips building the contract)
     expect(unboundFunctionIdForOperation('玩家查询', undefined)).toBe('');
   });
 
@@ -139,7 +146,7 @@ describe('unboundFunctionIdForOperation（服务端映射锁定）', () => {
     expect(unboundFunctionIdForOperation(' ', '/x')).toBe('x');
     expect(unboundFunctionIdForOperation(undefined, undefined)).toBe('unknown.function');
     expect(unboundFunctionIdForOperation(undefined, '')).toBe('unknown.function');
-    // path 仅 "/"：Go Split 得 [""] → join 空串 → 归一空
+    // path is only "/": Go Split yields [""] -> an empty join -> normalized empty
     expect(unboundFunctionIdForOperation(undefined, '/')).toBe('');
   });
 });
@@ -156,12 +163,12 @@ describe('抽屉打开（溯源命中）', () => {
   it('预填来源操作（GET /players 标签）；函数候选排除 unbound 物料、含运行时独有', async () => {
     renderDrawer();
     expect(await screen.findByText('绑定运行时执行器')).toBeInTheDocument();
-    expect(await screen.findByText('listplayers')).toBeInTheDocument(); // 标题 code
-    // 操作预填：来源匹配标注 + method/path 标签
+    expect(await screen.findByText('listplayers')).toBeInTheDocument(); // the title code
+    // operation prefill: the source-match marker + the method/path tags
     await waitFor(() => expect(screen.getByText(/listPlayers（来源匹配）/)).toBeInTheDocument());
     expect(screen.getByText('GET /players')).toBeInTheDocument();
-    // 候选：bound 描述符 + 运行时独有；unbound 物料（listplayers）不在候选中
-    //（标题 code 也有 listplayers，断言限定在 option 节点内）
+    // candidates: bound descriptors + runtime-only; the unbound material (listplayers) is not among them
+    // (the title code also has listplayers; assert scoped inside the option node)
     fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
     expect(hasOption('players.list')).toBe(true);
     expect(hasOption(/runtime\.only/)).toBe(true);
@@ -175,7 +182,7 @@ describe('抽屉打开（溯源命中）', () => {
     mockedListSources.mockResolvedValue({
       items: [summary('src-a', '服务A'), summary('src-b', '服务B')],
     });
-    // src-a 命中（listPlayers → listplayers）；src-b 不命中
+    // src-a hits (listPlayers -> listplayers); src-b does not
     mockedGetSource.mockImplementation((sourceId: string) =>
       Promise.resolve({
         source: {
@@ -186,7 +193,7 @@ describe('抽屉打开（溯源命中）', () => {
     );
     renderDrawer({ functionId: 'listplayers' });
     await waitFor(() => expect(screen.getByText(/listPlayers（来源匹配）/)).toBeInTheDocument());
-    // 改选 src-b → 操作清空，选项展示 otherOp
+    // re-picking src-b -> the operation clears; the option shows otherOp
     pickOption(0, /服务B/);
     fireEvent.mouseDown(screen.getAllByRole('combobox')[1]);
     await waitFor(() => expect(hasOption('otherOp')).toBe(true));
@@ -281,7 +288,7 @@ describe('溯源失败（手动兜底）', () => {
     expect(
       await screen.findByText('未在 OpenAPI Sources 中找到该函数的来源操作'),
     ).toBeInTheDocument();
-    // 手动选来源与操作（未命中无「来源匹配」标注，label 即 operationId）
+    // pick source and operation manually (no hit -> no "source match" marker; the label is the operationId)
     pickOption(0, /玩家服务/);
     pickOption(1, 'listPlayers');
     pickOption(2, 'players.list');
@@ -328,12 +335,12 @@ describe('错误 toast 兜底与绑定状态展示', () => {
   it('来源详情拉取失败 → 该来源按空操作集降级（不中断抽屉）', async () => {
     mockedGetSource.mockRejectedValue(new Error('source detail 500'));
     renderDrawer({ functionId: 'ghost.fn' });
-    // 详情全失败 → 无命中走 warning 兜底路径，抽屉仍可手动选择来源
+    // all detail fetches fail -> no hit takes the warning fallback path; the drawer still allows a manual source pick
     expect(
       await screen.findByText('未在 OpenAPI Sources 中找到该函数的来源操作'),
     ).toBeInTheDocument();
     pickOption(0, /玩家服务/);
-    // src-1 详情失败 → 操作下拉为空（无 listPlayers 选项）
+    // the src-1 detail fails -> the operation dropdown is empty (no listPlayers option)
     fireEvent.mouseDown(screen.getAllByRole('combobox')[1]);
     await waitFor(() => expect(screen.queryByText('先选择来源 Source')).toBeNull());
   });
@@ -349,7 +356,7 @@ describe('溯源请求容错（各响应形态降级兜底）', () => {
   it('listRuntimeSources 失败：运行时候选降级为空（catch 兜底，不中断抽屉）', async () => {
     mockedListRuntime.mockRejectedValue(new Error('runtime down'));
     renderDrawer({ fns: [] });
-    // catch 兜底 items=[] 且 allFns 空 → 无候选提示；抽屉主体仍渲染
+    // the catch fallback items=[] with allFns empty -> the no-candidates notice; the drawer body still renders
     expect(await screen.findByText(/当前 scope 暂无已注册运行时函数/)).toBeInTheDocument();
     expect(screen.getByText('绑定运行时执行器')).toBeInTheDocument();
   });
@@ -363,7 +370,7 @@ describe('溯源请求容错（各响应形态降级兜底）', () => {
   it('listOpenAPISources 响应缺 items 字段：来源表空且不触发「未找到」警示', async () => {
     mockedListSources.mockResolvedValue({});
     renderDrawer();
-    // 溯源结束（Spin 让位表单区）后：sources 空 → warning 分支条件 sources.length>0 不满足
+    // after provenance ends (the Spin yields to the form area): sources empty -> the warning branch's sources.length>0 condition unmet
     await waitFor(() => expect(screen.getByText('选择 OpenAPI Source')).toBeInTheDocument());
     expect(
       screen.queryByText('未在 OpenAPI Sources 中找到该函数的来源操作'),
@@ -377,7 +384,7 @@ describe('溯源请求容错（各响应形态降级兜底）', () => {
       await screen.findByText('未在 OpenAPI Sources 中找到该函数的来源操作'),
     ).toBeInTheDocument();
     pickOption(0, /玩家服务/);
-    // 已选来源 → notFoundContent 让位默认空态；无 listPlayers 选项
+    // a source already selected -> notFoundContent yields to the default empty state; no listPlayers option
     fireEvent.mouseDown(screen.getAllByRole('combobox')[1]);
     await waitFor(() => expect(screen.queryByText('先选择来源 Source')).toBeNull());
     expect(screen.queryByText('listPlayers')).toBeNull();

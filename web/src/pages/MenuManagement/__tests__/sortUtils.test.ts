@@ -3,19 +3,24 @@ import { computeDragUpdates } from '../sortUtils';
 import { buildDropHandler } from '../MenuTree';
 
 /**
- * 分支覆盖登记（v8 coverage，2026-09 轮）——以下防御分支经源码不变量推演为
- * 结构性不可达，补测试无法触达（「只补测试、不改生产逻辑」约束下据实保留）：
- * - L45 isDescendant 的 `!ancestor`：仅在 L61 被调且 ancestorKey=dragKey 已被
- *      L57-59 验证存在于 flat，`flatten().get(...).node` 恒真值；
- * - L70 `!childrenLists.has(null)`：L69 `collect(items, null)` 无条件写入 null 键；
- * - L75 `childrenLists.get(oldParent) ?? []`：oldParent=drag.parent ∈ {null}∪树内
- *      节点 id，collect 对两者都已登记键；
- * - L81 `get(targetParent) ?? []`：targetParent=dropKey（inside）或 drop.parent，
- *      同理必已登记；
- * - L89 `insertAt < 0`：inside 走 targetList.length；before/after 时 targetList
- *      为 drop.parent 的子列表，drop 必在其中（flatten 赋 parent 的一致性），
- *      findIndex ≥ 0；
- * - L94 emit 的 `get(parent) ?? []`：parent ∈ {oldParent, targetParent}，同上。
+ * Branch-coverage registry (v8 coverage, the 2026-09 round) -- the defense
+ * branches below are structurally unreachable by source-invariant reasoning
+ * and cannot be reached by added tests (kept as-is under the "tests only, no
+ * production-logic changes" constraint):
+ * - L45 isDescendant's `!ancestor`: called only at L61 with
+ *   ancestorKey=dragKey, already proven present in flat by L57-59;
+ *   `flatten().get(...).node` is always truthy;
+ * - L70 `!childrenLists.has(null)`: L69's `collect(items, null)` writes the
+ *   null key unconditionally;
+ * - L75 `childrenLists.get(oldParent) ?? []`: oldParent=drag.parent is either
+ *   null or a tree node id; collect has registered keys for both;
+ * - L81 `get(targetParent) ?? []`: targetParent is dropKey (inside) or
+ *   drop.parent; likewise always registered;
+ * - L89 `insertAt < 0`: inside takes targetList.length; for before/after,
+ *   targetList is drop.parent's child list and drop is necessarily in it (the
+ *   consistency of flatten's parent assignment), so findIndex >= 0;
+ * - L94 emit's `get(parent) ?? []`: parent is oldParent or targetParent,
+ *   likewise always registered.
  */
 
 function node(id: number, children: MenuItem[] = [], parentId: number | null = null): MenuItem {
@@ -34,9 +39,9 @@ function withParent(nodes: MenuItem[], parent: number | null): MenuItem[] {
   return nodes.map((n) => ({ ...n, parentId: parent, children: withParent(n.children, n.id) }));
 }
 
-// 结构：
-// 顶级: A(1) B(2)
-// A 下: C(3) D(4)
+// structure:
+// top level: A(1) B(2)
+// under A: C(3) D(4)
 function buildTree(): MenuItem[] {
   return withParent([node(1, [node(3), node(4)]), node(2)], null);
 }
@@ -44,7 +49,7 @@ function buildTree(): MenuItem[] {
 describe('computeDragUpdates', () => {
   it('同级内 before 重排：顺序号整体重写', () => {
     const items = buildTree();
-    // 把 D(4) 拖到 C(3) 之前（同级）
+    // drag D(4) before C(3) (same level)
     const updates = computeDragUpdates(items, { dragKey: 4, dropKey: 3, position: 'before' });
     expect(updates).toEqual([
       { id: 4, parentId: 1, sortOrder: 1 },
@@ -54,7 +59,7 @@ describe('computeDragUpdates', () => {
 
   it('同级内 after 重排', () => {
     const items = buildTree();
-    // 把 C(3) 拖到 D(4) 之后 → D C
+    // drag C(3) after D(4) -> D C
     const updates = computeDragUpdates(items, { dragKey: 3, dropKey: 4, position: 'after' });
     expect(updates).toEqual([
       { id: 4, parentId: 1, sortOrder: 1 },
@@ -64,12 +69,12 @@ describe('computeDragUpdates', () => {
 
   it('inside：拖入节点成为其子级（parentId 变化 + 两级顺序重写）', () => {
     const items = buildTree();
-    // 把顶级 B(2) 拖进 A(1) 内部
+    // drag top-level B(2) inside A(1)
     const updates = computeDragUpdates(items, { dragKey: 2, dropKey: 1, position: 'inside' });
     expect(updates).toEqual([
-      // 原父级（顶级）剩余节点重排
+      // the old parent's (top level) remaining nodes reorder
       { id: 1, parentId: null, sortOrder: 1 },
-      // 目标父级子级重排 + 移入节点排末尾
+      // the target parent's children reorder + the moved node sorts last
       { id: 3, parentId: 1, sortOrder: 1 },
       { id: 4, parentId: 1, sortOrder: 2 },
       { id: 2, parentId: 1, sortOrder: 3 },
@@ -80,7 +85,7 @@ describe('computeDragUpdates', () => {
 
   it('跨父级 before：新旧父级顺序都重写', () => {
     const items = buildTree();
-    // 把 A 下的 C(3) 拖到顶级 B(2) 之前
+    // drag C(3) under A before top-level B(2)
     const updates = computeDragUpdates(items, { dragKey: 3, dropKey: 2, position: 'before' });
     expect(updates).toEqual([
       { id: 4, parentId: 1, sortOrder: 1 },
@@ -105,7 +110,7 @@ describe('computeDragUpdates', () => {
 
   it('不影响未受影响的兄弟分支', () => {
     const items = buildTree();
-    // C(3) 在 D(4) 后 → 同级交换，B(2) 不出现在更新里
+    // C(3) after D(4) -> a same-level swap; B(2) does not appear in the update
     const updates = computeDragUpdates(items, { dragKey: 3, dropKey: 4, position: 'after' });
     expect(updates?.map((u) => u.id)).not.toContain(2);
   });
@@ -117,7 +122,7 @@ describe('buildDropHandler（MenuTree onDrop 胶水）', () => {
     const onMove = jest.fn();
     const handler = buildDropHandler(items, onMove);
 
-    // 节点 D(4) pos '0-0-1'：dropPosition = 1 → relative = 1-1 = 0 → after
+    // node D(4) pos '0-0-1': dropPosition = 1 -> relative = 1-1 = 0 -> after
     handler({
       node: { key: '4', pos: '0-0-1' },
       dragNode: { key: '3' },
@@ -152,7 +157,7 @@ describe('buildDropHandler（MenuTree onDrop 胶水）', () => {
     const onMove = jest.fn();
     const handler = buildDropHandler(items, onMove);
 
-    // 拖到自身子孙（把 A 拖到 C 上）→ 拒绝
+    // dropping onto own descendants (A onto C) -> rejected
     handler({
       node: { key: '3', pos: '0-0-0' },
       dragNode: { key: '1' },
@@ -161,7 +166,7 @@ describe('buildDropHandler（MenuTree onDrop 胶水）', () => {
     });
     expect(onMove).not.toHaveBeenCalled();
 
-    // 拖到自身 → 拒绝
+    // dropping onto itself -> rejected
     handler({
       node: { key: '1', pos: '0-0' },
       dragNode: { key: '1' },
@@ -170,7 +175,7 @@ describe('buildDropHandler（MenuTree onDrop 胶水）', () => {
     });
     expect(onMove).not.toHaveBeenCalled();
 
-    // inside：把 B(2) 拖进 A(1)
+    // inside: drag B(2) into A(1)
     handler({
       node: { key: '1', pos: '0-0' },
       dragNode: { key: '2' },
@@ -186,12 +191,12 @@ describe('buildDropHandler（MenuTree onDrop 胶水）', () => {
 
   it('无变化（放在原位）不触发 onMove', () => {
     const items = buildTree();
-    // 夹具 sortOrder 归位为真实值 1..2（过滤逻辑比较原 sortOrder）
+    // the fixtures' sortOrder reset to the real values 1..2 (the filter logic compares the original sortOrder)
     items[0].children[0].sortOrder = 1;
     items[0].children[1].sortOrder = 2;
     const onMove = jest.fn();
     const handler = buildDropHandler(items, onMove);
-    // C(3) 拖到 D(4) 之前 = 原位
+    // C(3) before D(4) = the original position
     handler({
       node: { key: '4', pos: '0-0-1' },
       dragNode: { key: '3' },
