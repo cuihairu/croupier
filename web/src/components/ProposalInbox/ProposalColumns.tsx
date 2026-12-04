@@ -34,17 +34,17 @@ import {
 
 const { Text } = Typography;
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The module-level copy helper takes a minimal intl structure (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
     values?: Record<string, string | number>,
   ) => string;
-  /** 当前界面语言（BCP47），本地化文案渲染用 */
+  /** The current UI language (BCP47), used for localized copy rendering */
   locale: string;
 };
 
-/** 提案/阻断项列定义：操作回调由页面注入（modal 实例用于接受/拒绝二次确认）。 */
+/** Proposal/blocker column definitions: action callbacks are injected by the page (the modal instance backs the accept/reject confirmation). */
 
 export function buildProposalColumns({
   intl,
@@ -62,12 +62,12 @@ export function buildProposalColumns({
   onViewDetail: (proposalKey: string) => void;
   onPreview: (proposalKey: string) => void;
   onAccept: (proposal: PageProposal) => Promise<void>;
-  /** 打开发布确认弹窗（含挂载菜单选择）——发布按钮不再用 Popconfirm 直发。 */
+  /** Opens the publish confirmation modal (with mount-menu selection) -- the publish button no longer fires directly via Popconfirm. */
   onRequestPublish: (proposal: PageProposal) => void;
   onReview: (proposal: PageProposal) => Promise<void>;
   onReject: (proposalKey: string) => Promise<void>;
-  /** 诊断标签点击直达处理位置（OPEN-ISSUES #29）：资源类→资源目录、
-   *  已有页面→编辑器 focus、其余→提案详情诊断表。 */
+  /** Clicking a diagnostic tag jumps straight to its handling location (OPEN-ISSUES #29): resource items -> the resource catalog,
+   *  existing pages -> editor focus, everything else -> the proposal detail diagnostics table. */
   onJumpToDiagnostics: (proposal: PageProposal) => void;
 }): ColumnsType<PageProposal> {
   return [
@@ -80,8 +80,8 @@ export function buildProposalColumns({
       key: 'proposalKey',
       width: 220,
       render: (_, record) => {
-        // proposalKey 形如 operation--mail.send / resource--mail，pageKey 是其去前缀形态；
-        // 两者一致时只显示一行，避免相邻两行看起来是重复字段。
+        // a proposalKey looks like operation--mail.send / resource--mail, and pageKey is its prefix-stripped form;
+        // when the two match only one line is shown, so adjacent lines do not look like duplicate fields.
         const bareKey = record.proposalKey.replace(/^(operation|resource|task|report)--/, '');
         return (
           <Space orientation="vertical" size={0}>
@@ -186,7 +186,7 @@ export function buildProposalColumns({
       width: 168,
       fixed: 'right',
       render: (_, record) => {
-        // 主操作保留文字按钮；其余收进"更多"下拉，避免操作列被撑到 600px 级别。
+        // the primary action keeps its text button; the rest collapse into the "more" dropdown so the action column is not stretched to 600px scale.
         const moreItems = [];
         if (record.status === 'pending') {
           moreItems.push({
@@ -223,8 +223,8 @@ export function buildProposalColumns({
               }),
           });
         }
-        // 已存在页面（发布过/有草稿）：提供挂载菜单直达入口——控制台导航
-        // 由 menu_items 唯一驱动，未挂载的已发布页面不出现在导航中
+        // existing pages (published or with a draft): a mount-menu entry offers a direct path -- console navigation
+        // is driven solely by menu_items, and an unmapped published page never appears in the navigation
         if (record.pageExists && record.pageKey) {
           moreItems.push({
             key: 'mount-menu',
@@ -290,8 +290,8 @@ export function buildProposalColumns({
                 />
               </Button>
             )}
-            {/* 处理入口前置（OPEN-ISSUES #29）：needs_review 的「处理」此前藏在
-                「更多」下拉里，是该队列的主操作，改为行内直出。 */}
+            {/* The handling entry promoted (OPEN-ISSUES #29): the "handle" action for needs_review used to hide
+                inside the "more" dropdown; it is this queue's primary action, now rendered inline. */}
             {record.status === 'pending' && record.quality === 'needs_review' && (
               <Button
                 type="link"
@@ -325,7 +325,7 @@ export function buildProposalColumns({
   ];
 }
 
-/** 阻断项处理位置：资源目录（带 resourceKey 锚点）。诊断标签与操作按钮共用（#29）。 */
+/** Blocker handling location: the resource catalog (with a resourceKey anchor). Shared by the diagnostic tag and the action button (#29). */
 function blockedRepairPath(record: BlockedProposalIssue): string {
   return record.resourceKey
     ? `/functions/resource-catalog?resourceKey=${encodeURIComponent(record.resourceKey)}`
@@ -379,7 +379,7 @@ export function buildBlockedColumns({
       dataIndex: 'diagnostics',
       key: 'diagnostics',
       width: 140,
-      // 点击诊断标签直达修复位置（资源目录），与操作列同源（#29）
+      // clicking the diagnostic tag jumps straight to the fix location (the resource catalog), same source as the action column (#29)
       render: (diagnostics: DiagnosticInfo[] | undefined, record) =>
         diagnosticSummary(intl, diagnostics, () => navigateTo(blockedRepairPath(record))),
     },

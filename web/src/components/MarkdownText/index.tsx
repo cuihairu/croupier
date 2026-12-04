@@ -2,29 +2,30 @@ import React from 'react';
 import { Typography } from 'antd';
 
 /**
- * MarkdownText —— 受控 Markdown 子集渲染器（零依赖、零 HTML 注入面）。
+ * MarkdownText -- a controlled Markdown-subset renderer (zero deps, zero HTML injection surface).
  *
- * 背景（#50 系统公告核对）：公告 contentMd 承诺 Markdown，但消费端此前只做
- * pre-wrap 纯文本展示，`**加粗**` 等语法原样露出。引入 react-markdown 需把
- * unified/remark 全 ESM 生态逐包加进 jest transformIgnorePatterns（脆），故
- * 自写受控子集：React 元素直出（天然转义），不支持 raw HTML（按纯文本展示，
- * 无 XSS 面）。
+ * Background (the #50 system-announcement review): announcement contentMd promises Markdown,
+ * but consumers previously only did pre-wrap plain-text display, with `**bold**` and similar
+ * syntax leaking verbatim. Pulling in react-markdown would mean adding the whole
+ * unified/remark ESM ecosystem to jest transformIgnorePatterns package by package (brittle),
+ * so a controlled subset is hand-written: React elements rendered directly (naturally
+ * escaped), raw HTML unsupported (shown as plain text, no XSS surface).
  *
- * 支持的语法（块级）：
- * - `# / ## / ###` 标题（弹窗语境缩放为 Title level 4/5 与加粗段）
- * - `- ` 或 `* ` 开头的无序列表（连续行归组）
- * - `1. ` 形式的有序列表（连续行归组，序号按书写值展示）
- * - 空行分段；段内换行保留
- * 支持的行内语法：
- * - `**粗体**`、`*斜体*`（先匹配 ** 防止吞并）、`` `行内代码` ``
- * - `[文案](http(s)://…)` 链接——仅 http/https，其余按纯文本；新窗口 +
+ * Supported syntax (block level):
+ * - `# / ## / ###` headings (in the modal context scaled to Title level 4/5 and a bold paragraph)
+ * - unordered lists starting with `- ` or `* ` (consecutive lines grouped)
+ * - ordered lists of the `1. ` form (consecutive lines grouped, numbers shown as written)
+ * - blank lines split paragraphs; intra-paragraph line breaks preserved
+ * Supported inline syntax:
+ * - `**bold**`, `*italic*` (** matched first to avoid being swallowed), `` `inline code` ``
+ * - `[text](http(s)://...)` links -- http/https only, everything else as plain text; new window +
  *   rel="noopener noreferrer"
- * 不支持（按字面展示）：嵌套结构、代码块、转义序列、raw HTML、表格、图片。
+ * Unsupported (shown literally): nested structures, code blocks, escape sequences, raw HTML, tables, images.
  */
 
 const { Text, Title, Paragraph } = Typography;
 
-/** 行内节点：React key 由渲染层按下标派生（解析结果无状态） */
+/** Inline node: the React key is derived by the render layer from the index (parsing is stateless) */
 export type InlineNode =
   | { kind: 'text'; value: string }
   | { kind: 'bold'; children: InlineNode[] }
@@ -39,7 +40,7 @@ export type Block =
 
 const LINK_PROTOCOL = /^https?:\/\//i;
 
-/** 解析 [label](url)，url 仅接受 http/https（防 javascript: 等注入） */
+/** Parses [label](url); the url accepts only http/https (guards against javascript: and similar injection) */
 function matchLink(
   text: string,
   start: number,
@@ -56,7 +57,7 @@ function matchLink(
   return { label, url, end: closeParen + 1 };
 }
 
-/** 行内解析：粗体/斜体/行内代码/链接；其余字符累积为 text 节点 */
+/** Inline parsing: bold/italic/inline code/links; remaining characters accumulate into text nodes */
 export function parseInline(text: string): InlineNode[] {
   const nodes: InlineNode[] = [];
   let plain = '';
@@ -68,7 +69,7 @@ export function parseInline(text: string): InlineNode[] {
   };
   let i = 0;
   while (i < text.length) {
-    // 行内代码：反引号成对（内部不再解析其他语法）
+    // inline code: backticks pair up (no further syntax parsed inside)
     if (text[i] === '`') {
       const close = text.indexOf('`', i + 1);
       if (close > i + 1) {
@@ -78,7 +79,7 @@ export function parseInline(text: string): InlineNode[] {
         continue;
       }
     }
-    // 链接优先于粗斜体判定（[ 与 * 无冲突，但位置判断需先于通配匹配）
+    // links are decided before bold/italic ([ and * do not conflict, but the position check must precede the wildcard match)
     if (text[i] === '[') {
       const link = matchLink(text, i);
       if (link) {
@@ -117,7 +118,7 @@ const HEADING_RE = /^(#{1,3})\s+(.*)$/;
 const UL_RE = /^[-*]\s+(.*)$/;
 const OL_RE = /^(\d+)[.、]\s+(.*)$/;
 
-/** 块级解析：标题/列表（连续行归组）/空行分段；段内换行保留为独立行 */
+/** Block parsing: headings/lists (consecutive lines grouped)/blank-line paragraph splits; intra-paragraph line breaks are kept as separate lines */
 export function parseBlocks(source: string): Block[] {
   const blocks: Block[] = [];
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
@@ -172,7 +173,7 @@ export function parseBlocks(source: string): Block[] {
       list.items.push(parseInline(ol[2].trim()));
       continue;
     }
-    // 普通文本行：终结未闭合列表，进入段落
+    // a plain text line: closes an unclosed list and starts a paragraph
     flushList();
     paragraph.push(line);
   }
@@ -181,7 +182,7 @@ export function parseBlocks(source: string): Block[] {
   return blocks;
 }
 
-/** 行内节点 → React 元素（key 按位置派生；文本经 React 转义，无注入面） */
+/** Inline node -> React element (key derived from position; text escaped by React, no injection surface) */
 export function renderInline(nodes: InlineNode[]): React.ReactNode[] {
   return nodes.map((node, idx) => {
     switch (node.kind) {
@@ -196,7 +197,7 @@ export function renderInline(nodes: InlineNode[]): React.ReactNode[] {
           </Text>
         );
       case 'link':
-        // 原生 a：antd Text link 形态在不同版本渲染差异大，直接可控
+        // a native anchor: the antd Text link form renders very differently across versions; the native form is directly controllable
         return (
           <a
             key={idx}
@@ -216,11 +217,11 @@ export function renderInline(nodes: InlineNode[]): React.ReactNode[] {
 
 export type MarkdownTextProps = {
   source: string;
-  /** 容器 className（透传给最外层 div） */
+  /** Container className (passed through to the outermost div) */
   className?: string;
 };
 
-/** 渲染入口：块级结构 → Typography 元素；source 为空时不渲染 */
+/** Render entry: block structure -> Typography elements; nothing rendered when source is empty */
 export function MarkdownText({ source, className }: MarkdownTextProps) {
   if (!source || !source.trim()) return null;
   const blocks = parseBlocks(source);
@@ -229,7 +230,7 @@ export function MarkdownText({ source, className }: MarkdownTextProps) {
       {blocks.map((block, idx) => {
         switch (block.kind) {
           case 'heading':
-            // 弹窗语境缩放：# → Title 4，## → Title 5，### → 加粗文本
+            // modal-context scaling: # -> Title 4, ## -> Title 5, ### -> bold text
             if (block.level === 1) {
               return (
                 <Title key={idx} level={4} style={{ marginTop: 0 }}>
