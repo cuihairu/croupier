@@ -1,12 +1,9 @@
-/** 函数调用工作台（Functions/Invoke/index.tsx）编排层单测（纯补测，不修改源文件）。
- *
- * 策略：六个子组件与 approvalPolling 以薄桩/捕获桩替换（子组件各有独立测试），
- * 通过桩上按钮与输入直接驱动回调，逐支路覆盖编排层状态机：
- * - 加载：scope 未就绪早退/就绪加载、listDescriptors 成败、localStorage 历史读取异常
- * - 选择：fid 解析、displayName 三级回退、输入/输出 schema 解析（字符串/对象/数组/数字/缺省）
- * - 调用：targeted/hash 前置校验、表单/JSON 双模式取值与校验失败、审批轮询、异步任务、异常归类
- * - 快捷键 Ctrl/Cmd+Enter、历史恢复 restore、格式化与剪贴板复制
- */
+/** Function invocation workbench (Functions/Invoke/index.tsx) orchestration-layer unit test (purely additive; the source file is untouched).
+ * Strategy: the six child components and approvalPolling are replaced with thin stubs / capture stubs (each child has its own test); callbacks are driven directly through the stub buttons and inputs, covering the orchestration-layer state machine branch by branch:
+ * - Load: early exit before scope is ready / load when ready, listDescriptors success-failure, a localStorage history read exception
+ * - Selection: fid resolution, the three-level displayName fallback, input/output schema parsing (string/object/array/number/absent)
+ * - Invocation: targeted/hash pre-validation, form/JSON dual-mode value retrieval and validation failure, approval polling, async tasks, exception classification
+ * - The Ctrl/Cmd+Enter shortcut, history restore, formatting and clipboard copy */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -17,14 +14,14 @@ import { isScopeReady, subscribeScope } from '@/stores/scope';
 import FunctionInvokePage from '../index';
 import type { RequestHistoryItem } from '../types';
 
-// coverage instrumentation 下渲染更慢：放宽异步查询与用例超时
+// Rendering is slower under coverage instrumentation; relax the async queries and the case timeout
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(20000);
 
 const HISTORY_KEY = 'croupier.function-invoke.history.v1';
 
 // ---------------------------------------------------------------------------
-// 模块 mock
+// Module mocks
 // ---------------------------------------------------------------------------
 
 jest.mock('@umijs/max', () => {
@@ -35,7 +32,7 @@ jest.mock('@umijs/max', () => {
     );
   return {
     __esModule: true,
-    // 与 tests/setupTests.jsx 同语义：返回 defaultMessage 并做 {placeholder} 插值
+    // Same semantics as tests/setupTests.jsx: return defaultMessage and interpolate {placeholder}
     useIntl: () => ({
       formatMessage: (descriptor: { defaultMessage: string }, values?: Record<string, unknown>) =>
         interpolate(descriptor.defaultMessage, values),
@@ -81,7 +78,7 @@ jest.mock('@/stores/scope', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// 子组件薄桩：显示关键 props，并以按钮/输入直接驱动回调
+// Thin child-component stubs: display the key props and drive callbacks via buttons/inputs
 // ---------------------------------------------------------------------------
 
 jest.mock('../ExecutionOptions', () => ({
@@ -125,10 +122,10 @@ jest.mock('../RequestBodyEditor', () => {
     getSubmitValues?: () => Record<string, unknown> | undefined;
     validate?: () => boolean;
   };
-  // 模块级可变句柄：formRef.current 在每次渲染后同步，测试通过 set 后触发一次
-  // 模式切换渲染来刷新（点击/输入均会引发重渲染）
+  // Module-level mutable handles: formRef.current is synced after every render, and tests trigger one mode-switch render after set
+  // (clicks and typing both cause a re-render) to refresh
   let handle: FormHandle | null = null;
-  // 大写命名组件：rules-of-hooks 要求 hooks 只在大写组件/以 use 开头的函数内调用
+  // Upper-case component names: rules-of-hooks requires hooks to be called only inside upper-case components or functions starting with use
   const RequestBodyEditorStub = (props: {
     mode: string;
     rawJson: string;
@@ -320,7 +317,7 @@ jest.mock('../approvalPolling', () => {
 });
 
 // ---------------------------------------------------------------------------
-// mock 句柄与夹具
+// Mock handles and fixtures
 // ---------------------------------------------------------------------------
 
 const mockedInvoke = jest.mocked(invokeFunction);
@@ -400,7 +397,7 @@ const DESCRIPTORS: FunctionDescriptor[] = [
     inputSchema: JSON.stringify({ type: 'boolean', default: false }),
   },
   {
-    // SUI-018：声明 default / example / 可选未填三类字段同场
+    // SUI-018: declare default / example / optional-unfilled field kinds on the same screen
     id: 'fn.defaults',
     inputSchema: JSON.stringify({
       type: 'object',
@@ -424,7 +421,7 @@ const DESCRIPTORS: FunctionDescriptor[] = [
   { id: 'fn.out-num', outputSchema: 7, params: { type: 'object' } },
 ];
 
-/** 后端统一错误体形态（见 API Response Contract）：extractErrorMessage 取 message */
+/** Backend unified error body shape (see the API Response Contract): extractErrorMessage takes message */
 const INVOKE_FAILURE = {
   response: {
     data: {
@@ -447,12 +444,12 @@ const SEEDED_HISTORY_ITEM: RequestHistoryItem = {
 };
 
 // ---------------------------------------------------------------------------
-// 渲染与断言辅助
+// Render and assertion helpers
 // ---------------------------------------------------------------------------
 
 type AppApi = ReturnType<typeof App.useApp>;
 
-/** 包真实 antd App 提供 useApp 上下文，并以 Probe 捕获实例供 message spy */
+/** Wrap the real antd App to provide the useApp context, and use a Probe to capture the instance for the message spy */
 function mountPage(search = '') {
   mockedUseLocation.mockReturnValue(asLocation(search));
   const captured: { current?: AppApi } = {};
@@ -520,7 +517,7 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 加载与函数列表
+// Loading and the function list
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：加载与函数列表', () => {
@@ -542,7 +539,7 @@ describe('函数调用工作台：加载与函数列表', () => {
     await act(async () => {});
     clickRefresh();
     await waitFor(() => expect(spies.error).toHaveBeenCalledWith('db down'));
-    // loading 复位后仍提示选择函数
+    // After loading resets, still prompt for a function selection
     await waitFor(() =>
       expect(screen.getByText('请选择一个已注册函数后再发送请求')).toBeInTheDocument(),
     );
@@ -552,7 +549,7 @@ describe('函数调用工作台：加载与函数列表', () => {
     mountPage();
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(1));
     const listener = mockedSubscribe.mock.calls[0][0];
-    // 空 scope：gameId/env 均缺省回退 ''（scopeKey 变化仍触发重载）
+    // Empty scope: gameId/env both absent fall back to '' (a scopeKey change still triggers a reload)
     act(() => listener({}));
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(2));
     act(() => listener({ gameId: 'g1', env: 'prod' }));
@@ -589,7 +586,7 @@ describe('函数调用工作台：加载与函数列表', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 函数选择与 Schema 解析
+// Function selection and schema parsing
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：函数选择与 Schema 解析', () => {
@@ -688,7 +685,7 @@ describe('函数调用工作台：函数选择与 Schema 解析', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 发送前置校验
+// Pre-send validation
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：发送前置校验', () => {
@@ -732,28 +729,28 @@ describe('函数调用工作台：发送前置校验', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 调用执行
+// Invocation execution
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：调用执行', () => {
-  // SUI-017：根数组/标量的种子与提交往返——结构化表单表达不了根非对象的
-  // 值，表单页签不出现，payload 一律取 JSON 编辑器原文，类型经往返不变。
+  // SUI-017: root array/scalar seed and submit round trip - a structured form cannot express a non-object root,
+  // the form tab does not appear, the payload always takes the JSON editor's raw text, and the type survives the round trip.
   it('根数组：初值为 []，填入示例得骨架，发送仍取 JSON 原文的数组', async () => {
     mockedInvoke.mockResolvedValueOnce({ traceId: 'tr-ra', result: { n: 1 } });
     mountPage('?fid=fn.root-array');
     await waitForFormReady();
-    // SUI-018 默认值层：根数组无声明 default → 初值 []（不含 items 骨架），
-    // 且根非对象时模式被重置回 JSON
+    // SUI-018 default-value layer: a root array with no declared default -> the initial value is [] (without an items skeleton),
+    // and a non-object root resets the mode back to JSON
     await waitFor(() => expect(screen.getByTestId('rbe-rawjson')).toHaveTextContent('[]'));
     expect(screen.getByTestId('rbe-mode')).toHaveTextContent('json');
-    // 「填入示例」显式填入模板层骨架（items 为 string → ['']）
+    // "Fill example" explicitly fills the template-layer skeleton (items as string -> [''])
     fireEvent.click(screen.getByRole('button', { name: 'rbe-fill-examples' }));
     await waitFor(() => expect(screen.getByTestId('rbe-rawjson')).toHaveTextContent('"'));
-    // 用户在 JSON 编辑器写成带一件元素的数组
+    // The user writes a one-element array in the JSON editor
     fireEvent.change(screen.getByTestId('rbe-json-input'), {
       target: { value: '["a"]' },
     });
-    // 模拟手动切到表单页签（表单页签已隐藏，但页面状态可能仍是 form）
+    // Simulate switching to the form tab by hand (the form tab is hidden, but the page state may still be form)
     fireEvent.click(screen.getByRole('button', { name: 'rbe-toggle-mode' }));
     clickSend();
     await waitFor(() => expect(mockedInvoke).toHaveBeenCalledTimes(1));
@@ -770,14 +767,14 @@ describe('函数调用工作台：调用执行', () => {
     expect(mockedInvoke).toHaveBeenLastCalledWith('fn.root-bool', false, { route: 'lb' });
   });
 
-  // SUI-018：默认值层初值只含声明 default；示例与可选未填字段不自动进
-  // 请求，可选未填写即缺席提交 payload。
+  // SUI-018: the default-value layer's initial value holds only declared defaults; examples and optional-unfilled fields do not
+  // enter automatically, and an optional unfilled field is absent from the submitted payload.
   it('默认值层：初值只有声明 default，可选未填缺席提交', async () => {
     mockedInvoke.mockResolvedValueOnce({ traceId: 'tr-d1', result: { ok: 1 } });
     mountPage('?fid=fn.defaults');
     await waitForFormReady();
     await waitFor(() => expect(screen.getByTestId('rbe-rawjson')).toHaveTextContent('D'));
-    // example 与类型占位不入默认值层
+    // Examples and type placeholders do not enter the default-value layer
     expect(screen.getByTestId('rbe-rawjson')).not.toHaveTextContent('EX');
     expect(screen.getByTestId('rbe-rawjson')).not.toHaveTextContent('optNum');
     expect(screen.getByTestId('rbe-rawjson')).not.toHaveTextContent('flag');
@@ -798,7 +795,7 @@ describe('函数调用工作台：调用执行', () => {
     await waitFor(() => expect(screen.getByTestId('rbe-rawjson')).toHaveTextContent('EX'));
     expect(screen.getByTestId('rbe-rawjson')).toHaveTextContent('optNum');
     expect(screen.getByTestId('rbe-formvalues')).toHaveTextContent('EX');
-    // 模板填入后照文本提交（显式文本即显式值）
+    // After the template is filled, submit the text verbatim (explicit text is an explicit value)
     clickSend();
     await waitFor(() => expect(mockedInvoke).toHaveBeenCalledTimes(1));
     expect(mockedInvoke).toHaveBeenLastCalledWith(
@@ -812,7 +809,7 @@ describe('函数调用工作台：调用执行', () => {
     mockedInvoke.mockResolvedValueOnce({ traceId: 'tr-d3', result: { ok: 1 } });
     mountPage('?fid=fn.defaults');
     await waitForFormReady();
-    // 用户在 JSON 编辑器显式给出 false/0（及额外 null 字段），任何层不得改写
+    // The user explicitly gives false/0 (plus an extra null field) in the JSON editor; no layer may rewrite it
     fireEvent.change(screen.getByTestId('rbe-json-input'), {
       target: { value: '{"declared":"D","flag":false,"optNum":0,"note":null}' },
     });
@@ -840,7 +837,7 @@ describe('函数调用工作台：调用执行', () => {
     await waitFor(() => expect(screen.getByTestId('ir-trace')).toHaveTextContent('tr-1'));
     expect(screen.getByTestId('ir-response-raw')).toHaveTextContent('"ok": true');
     expect(spies.success).toHaveBeenCalledWith('调用成功');
-    // 成功条目写入本地历史与 localStorage
+    // A successful entry is written to the local history and localStorage
     toggleHistory();
     await waitFor(() => expect(screen.getByTestId('rh-count')).toHaveTextContent('1'));
     expect(screen.getByTestId('rh-last-status')).toHaveTextContent('success');
@@ -941,7 +938,7 @@ describe('函数调用工作台：调用执行', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 请求体编辑（双模式取值 / JSON→表单回写 / 格式化）
+// Request-body editing (dual-mode value retrieval / JSON -> form writeback / formatting)
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：请求体编辑', () => {
@@ -957,7 +954,7 @@ describe('函数调用工作台：请求体编辑', () => {
     for (const raw of ['null', '[1,2]', '"text"', '{bad']) {
       fireEvent.change(input, { target: { value: raw } });
       await waitFor(() => expect(screen.getByTestId('rbe-rawjson')).toHaveTextContent(raw));
-      // 未同步：表单值保持上一次合法对象
+      // Not synced: the form values keep the previous legal object
       expect(screen.getByTestId('rbe-formvalues')).toHaveTextContent('"step":5');
     }
   });
@@ -1005,14 +1002,14 @@ describe('函数调用工作台：请求体编辑', () => {
     const waitForMode = (mode: string) =>
       waitFor(() => expect(screen.getByTestId('rbe-mode')).toHaveTextContent(mode));
 
-    // 1) formRef.current 为 null：payload 回退投影 formValues，validate 缺失按失败处理
+    // 1) formRef.current is null: the payload falls back to projecting formValues, and a missing validate is treated as a failure
     toggleMode(); // json → form
     await waitForMode('form');
     clickSend();
     await waitFor(() => expect(screen.getByTestId('ir-error')).toHaveTextContent('表单校验失败'));
     expect(mockedInvoke).not.toHaveBeenCalled();
 
-    // 2) getSubmitValues() 返回 undefined：回退投影 formValues（Schema 默认值）
+    // 2) getSubmitValues() returns undefined: fall back to projecting formValues (schema defaults)
     toggleMode(); // form → json
     await waitForMode('json');
     requestBodyMock.__setFormHandle({ getSubmitValues: () => undefined });
@@ -1027,7 +1024,7 @@ describe('函数调用工作台：请求体编辑', () => {
       { route: 'lb' },
     );
 
-    // 3) getSubmitValues() 有值：优先于 formValues
+    // 3) getSubmitValues() has a value: it takes priority over formValues
     toggleMode(); // form → json
     await waitForMode('json');
     requestBodyMock.__setFormHandle({
@@ -1047,7 +1044,7 @@ describe('函数调用工作台：请求体编辑', () => {
     fireEvent.click(screen.getByRole('button', { name: 'rbe-toggle-mode' }));
     await waitFor(() => expect(screen.getByTestId('rbe-mode')).toHaveTextContent('form'));
     requestBodyMock.__setFormHandle({ validate: () => false });
-    // 触发一次重渲染让桩刷新 formRef
+    // Trigger one re-render so the stub refreshes formRef
     toggleHistory();
     clickSend();
     await waitFor(() => expect(screen.getByTestId('ir-error')).toHaveTextContent('表单校验失败'));
@@ -1085,7 +1082,7 @@ describe('函数调用工作台：请求体编辑', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 快捷键
+// Shortcuts
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：快捷键', () => {
@@ -1108,7 +1105,7 @@ describe('函数调用工作台：快捷键', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 审批流（A4）
+// Approval flow (A4)
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：审批流', () => {
@@ -1130,7 +1127,7 @@ describe('函数调用工作台：审批流', () => {
     expect(document.querySelector('.ant-alert-warning')).not.toBeNull();
     const link = screen.getByText('前往审批中心查看').closest('a');
     expect(link).toHaveAttribute('href', '/approvals?approvalId=ap-1');
-    // 不写成功历史
+    // No success history is written
     toggleHistory();
     await waitFor(() => expect(screen.getByTestId('rh-count')).toHaveTextContent('0'));
   });
@@ -1274,7 +1271,7 @@ describe('函数调用工作台：审批流', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 异步任务面板回调
+// Async task panel callbacks
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：任务面板完成回调', () => {
@@ -1298,7 +1295,7 @@ describe('函数调用工作台：任务面板完成回调', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 历史面板与恢复
+// History panel and restore
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：历史面板与恢复', () => {
@@ -1312,18 +1309,18 @@ describe('函数调用工作台：历史面板与恢复', () => {
     expect(screen.getByText('本地草稿')).toBeInTheDocument();
     expect(screen.getByText('服务端记录')).toBeInTheDocument();
 
-    // 未选择函数：服务端面板 functionId 为空
+    // No function selected: the server panel's functionId is empty
     fireEvent.click(screen.getByText('服务端记录'));
     await waitFor(() =>
       expect(screen.getByTestId('server-history')).toHaveTextContent('no-function'),
     );
 
-    // 选中函数后服务端面板携带 fid
+    // After selecting a function the server panel carries the fid
     rerenderPage('?fid=fn.echo');
     await waitForFormReady();
     await waitFor(() => expect(screen.getByTestId('server-history')).toHaveTextContent('fn.echo'));
 
-    // 清空本地历史
+    // Clear the local history
     fireEvent.click(screen.getByText('本地草稿'));
     await waitFor(() => expect(screen.getByTestId('request-history')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'rh-clear' }));
@@ -1357,26 +1354,26 @@ describe('函数调用工作台：历史面板与恢复', () => {
     mockedInvoke.mockRejectedValue(INVOKE_FAILURE);
     mountPage('?fid=fn.echo');
     await waitForFormReady();
-    // targeted + service_id 失败调用
+    // targeted + service_id failed invocation
     fireEvent.click(screen.getByRole('button', { name: 'eo-route-targeted' }));
     fireEvent.click(screen.getByRole('button', { name: 'eo-set-target' }));
     clickSend();
     await waitFor(() => expect(screen.getByTestId('ir-error')).toHaveTextContent('请求参数无效'));
-    // hash + key 失败调用
+    // hash + key failed invocation
     fireEvent.click(screen.getByRole('button', { name: 'eo-route-hash' }));
     fireEvent.click(screen.getByRole('button', { name: 'eo-set-hash' }));
     clickSend();
     await waitFor(() => expect(mockedInvoke).toHaveBeenCalledTimes(2));
 
     toggleHistory();
-    // items[0] = hash 调用
+    // items[0] = the hash invocation
     fireEvent.click(screen.getByRole('button', { name: 'rh-select-first' }));
     await waitFor(() => expect(screen.getByTestId('eo-route')).toHaveTextContent('hash'));
     expect(screen.getByTestId('eo-hash')).toHaveTextContent('player:1');
     expect(screen.getByTestId('ir-error')).toHaveTextContent('请求参数无效');
     expect(screen.getByTestId('ir-duration').textContent).not.toBe('');
 
-    // items[1] = targeted 调用
+    // items[1] = the targeted invocation
     fireEvent.click(screen.getByRole('button', { name: 'rh-select-last' }));
     await waitFor(() => expect(screen.getByTestId('eo-route')).toHaveTextContent('targeted'));
     expect(screen.getByTestId('eo-target')).toHaveTextContent('svc-9');
@@ -1396,7 +1393,7 @@ describe('函数调用工作台：历史面板与恢复', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 结果面板
+// The result panel
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：结果面板复制回调', () => {
@@ -1416,7 +1413,7 @@ describe('函数调用工作台：结果面板复制回调', () => {
 });
 
 // ---------------------------------------------------------------------------
-// restoringRef 守卫与续跑空结果
+// The restoringRef guard and a resume with empty results
 // ---------------------------------------------------------------------------
 
 describe('函数调用工作台：恢复与续跑残余分支', () => {
@@ -1427,8 +1424,8 @@ describe('函数调用工作台：恢复与续跑残余分支', () => {
 
     toggleHistory();
     fireEvent.click(screen.getByRole('button', { name: 'rh-select-first' }));
-    // restore 把 URL 推到 fn.bare；同一同步块内换 selected，effect 在
-    // restoringRef=true 时重跑并早退（否则会用 fn.bare 的 schema 默认值覆盖回填）
+    // restore pushes the URL to fn.bare; inside the same synchronous block selected is swapped, and the effect
+    // re-runs while restoringRef=true, early-exiting (otherwise fn.bare's schema defaults would clobber the backfill)
     rerenderPage('?fid=fn.bare');
 
     await waitFor(() => expect(mockedPush).toHaveBeenCalledWith('/functions/invoke?fid=fn.bare'));

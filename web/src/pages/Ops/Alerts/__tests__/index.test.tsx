@@ -1,50 +1,19 @@
-/**
- * 告警中心页单测（覆盖率巡检：Ops/Alerts/index.tsx 765 行 0% → 收口，
- * Ops/Alerts 簇首发；AlertRulesTab 本体另见 AlertRulesTab.test.tsx）。
- *
- * 锁定契约：
- * - 初始加载三请求（alerts/config/silences）与告警表渲染矩阵（severity
- *   Tag 三色 + 空 severity 空串、firing/silenced 状态 Tag、静默行无
- *   静默1h/1d 按钮、cfg 双 URL 条件按钮、静默列表 ID/创建者/起止拼接）；
- * - 筛选矩阵（severity/service 下拉精确匹配、关键词对 summary+labels
- *   JSON 小写包含、labelKey 命中判空 + labelValue String 精确、labelKey
- *   缺失键全滤空）；
- * - 双刷新按钮（告警卡 load+silences 重拉 / 静默卡仅 silences 重拉）；
- * - 外链三入口（打开 Grafana / 打开 AM 带 /#/alerts / 静默查看拼
- *   `去除尾斜杠 + /#/silences/<encodeURIComponent(id)>` 两形态）；
- * - 行内静默 1h/24h：modal.confirm 文案、matchers 经 toStringRecord
- *   归一（number→串、null→''）、comment 取 summary、成功「已静默」+重拉、
- *   失败三翼（Error.message / 非 Error「操作失败」/ 空 message「静默失败」）；
- * - 解除静默：确认文案 {id} 内插、deleteSilence(id)、成功「已解除」+
- *   重拉、失败两翼；
- * - 详情抽屉：行点击打开、severity/服务实例/摘要/起止/状态/标签/注释
- *   渲染、runbook typeof string 条件按钮、cfg.grafanaExploreUrl 条件按钮、
- *   静默行无三档静默按钮、三档（1h/6h/24h）成功链（load + 关闭可重开）、
- *   失败两翼（Error.message / 空 message「失败」）；
- * - load 失败三翼（Error.message / 非 Error「操作失败」/ 空 message
- *   「加载失败」）、silences/config 静默失败不白屏；
- * - Tabs 切换到规则页（AlertRulesTab 桩替身，本体独立套件）。
- *
- * mock 口径：services/api/ops 五函数 jest.mock；AlertRulesTab 桩替身；
- * @umijs/max 本地 mock（defaultMessage 即文案 + {id} values 内插）；
- * window.open spy。
- *
- * 坑实证（antd6 沿用）：Select mouseDown 落 .ant-select 根、点可见
- * option content，两次连开须留 ≥60ms 真实时间隙（rc-select 开/关都走
- * message 宏任务，立即重开与上一次关闭竞态、第二次 dropdown 打不开）；
- * modal.confirm 确认锚 .ant-modal-confirm-btns .ant-btn-primary、标题
- * 双渲染断言须 selector 收窄；表格行按钮点击会冒泡触发 onRow（抽屉随之
- * 打开，属真实行为，断言不受影响，行锚须限首卡表格）；Drawer 关闭动效
- * jsdom 不收尾，关闭翼以「可重开且重新拉取」锁定；getByText 只对内容做
- * trim 归一、查询串不 trim（' -> ' 单元格须用 '->' 查询）。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - 81/88 `(rows || [])` 右翼：rows 是 useState 数组、setRows 只赋
- *   `r.alerts || []` 产出的数组，永不为 falsy；
- * - 742 `(detail.annotations || {}).runbook_url` 右翼：Runbook 按钮仅在
- *   runbook_url 为 string（即 annotations 已是对象）时渲染，onClick 时
- *   annotations 不可能缺省。
- */
+/** Alert center page unit test (coverage sweep: Ops/Alerts/index.tsx 765 lines at 0% -> closing it; first of the Ops/Alerts cluster; the AlertRulesTab body is in AlertRulesTab.test.tsx).
+ * Contract locked:
+ * - The three initial loads (alerts/config/silences) and the alert-table render matrix (three severity Tag colors + an empty-string empty severity, firing/silenced status Tags, silenced rows have no silence-1h/1d buttons, cfg double-URL conditional buttons, silence list ID/creator/start-end join);
+ * - The filter matrix (severity/service selects match exactly, keyword lowercased substring over summary+labels JSON, labelKey hit emptiness check + String labelValue exact, a missing labelKey filters everything out);
+ * - The two refresh buttons (alert card re-fetches load+silences / the silence card re-fetches silences only);
+ * - The three external-link entries (open Grafana / open AM with /#/alerts / silence view joining `strip trailing slash + /#/silences/<encodeURIComponent(id)>` in two shapes);
+ * - Inline silence 1h/24h: modal.confirm copy, matchers normalized via toStringRecord (number -> string, null -> ''), comment from summary, success "silenced" + re-fetch, three failure wings (Error.message / non-Error "operation failed" / empty message "silence failed");
+ * - Unsilencing: {id} interpolation in the confirm copy, deleteSilence(id), success "unsilenced" + re-fetch, two failure wings;
+ * - The detail drawer: row click opens it, severity/service-instance/summary/start-end/status/labels/annotations render, runbook typeof-string conditional button, cfg.grafanaExploreUrl conditional button, silenced rows have no three-tier silence buttons, the three-tier (1h/6h/24h) success chain (load + close-and-reopen), two failure wings (Error.message / empty message "failed");
+ * - Three load-failure wings (Error.message / non-Error "operation failed" / empty message "load failed"); a silent silences/config failure does not white-screen;
+ * - Switching Tabs to the rules page (AlertRulesTab stub stand-in; its body has an independent suite).
+ * Mock conventions: the five services/api/ops functions are jest.mock'd; AlertRulesTab is a stub stand-in; @umijs/max is mocked locally (defaultMessage is the copy plus {id} interpolation); window.open is spied.
+ * Measured pitfalls (antd6 carry-over): Select mouseDown lands on the .ant-select root and clicks the visible option content; two consecutive opens need at least a real 60ms gap (rc-select runs both open and close as message macro tasks, so reopening immediately races the previous close and the second dropdown never opens); the modal.confirm anchor is .ant-modal-confirm-btns .ant-btn-primary and dual-rendered titles need a narrowed selector; clicking a table row button bubbles into onRow (opening the drawer - real behavior, assertions unaffected; row anchors must be limited to the first card's table); the Drawer close animation never finishes in jsdom, so the closed wing is locked via "can reopen and re-fetches"; getByText only trims the content, not the query string (query the '->' cell with '->').
+ * Registered unreachable (defensive branches; no fake cases, no branch deletion):
+ * - L81/88's `(rows || [])` right wing: rows is a useState array and setRows only assigns the array produced by `r.alerts || []`, never falsy;
+ * - L742's `(detail.annotations || {}).runbook_url` right wing: the Runbook button only renders when runbook_url is a string (i.e. annotations is already an object), so annotations cannot be absent at onClick time. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -68,7 +37,7 @@ jest.mock('../AlertRulesTab', () => ({
   default: () => <div data-testid="rules-tab-stub">rules-stub</div>,
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单；须稳定实例（load 的 useCallback 依赖 intl）
+// mock*-prefixed variables: the babel-jest hoist whitelist; a stable instance is required (load's useCallback depends on intl)
 const mockIntl = {
   formatMessage: (opts: { defaultMessage?: string }, values?: Record<string, string | number>) => {
     let msg = opts.defaultMessage ?? '';
@@ -104,7 +73,7 @@ const mSilenceOps = silenceOpsAlert as jest.MockedFunction<typeof silenceOpsAler
 const mDeleteSilence = deleteSilence as jest.MockedFunction<typeof deleteSilence>;
 const mHandle = handleOpsAlert as jest.MockedFunction<typeof handleOpsAlert>;
 
-// 覆盖翼：critical 红 + number/null label 值（toStringRecord 归一）、runbook 注释
+// Coverage wing: critical red + number/null label values (toStringRecord normalization) + a runbook annotation
 const alert1: OpsAlert = {
   severity: 'critical',
   service: 'game-api',
@@ -116,7 +85,7 @@ const alert1: OpsAlert = {
   labels: { job: 'game', severity: 'critical', num: 7, nilv: null },
   annotations: { runbook_url: 'https://rb.example/run', note: 'see runbook' },
 };
-// 覆盖翼：warning 金、silenced 状态、无 labels/annotations、无 runbook 按钮
+// Coverage wing: warning gold, silenced status, no labels/annotations, no runbook button
 const alert2: OpsAlert = {
   severity: 'warning',
   service: 'agent-gw',
@@ -127,7 +96,7 @@ const alert2: OpsAlert = {
   silenced: true,
   labels: { job: 'gw' },
 };
-// 覆盖翼：info 蓝、空 labels、无 startsAt
+// Coverage wing: info blue, empty labels, no startsAt
 const alert3: OpsAlert = {
   severity: 'info',
   service: 'game-api',
@@ -138,7 +107,7 @@ const alert3: OpsAlert = {
   labels: {},
   annotations: {},
 };
-// 覆盖翼：severity 缺省 → 空串渲染
+// Coverage wing: severity absent -> empty string renders
 const alert4: OpsAlert = {
   service: 'worker',
   instance: 'i-4',
@@ -146,9 +115,9 @@ const alert4: OpsAlert = {
   silenced: false,
 };
 
-// 覆盖翼：service/instance/summary/startsAt/labels/annotations 全缺省
-// （rowKey 三兜底、抽屉 服务/实例 双 '-'、行/抽屉三档 comment 空、
-// toStringRecord 无 labels、关键词 summary 空、svc 筛选 service 空臂）
+// Coverage wing: service/instance/summary/startsAt/labels/annotations all absent
+// (rowKey three-way fallback, the drawer's dual '-' for service/instance, empty three-tier comments for row/drawer,
+// toStringRecord without labels, an empty-summary keyword, the service-empty arm of the svc filter)
 const alert5: OpsAlert = {
   severity: 'warning',
   duration: '9m',
@@ -167,7 +136,7 @@ const silences: OpsSilence[] = [
     startAt: '2026-09-01T00:00:00Z',
     endAt: '2026-09-01T01:00:00Z',
   },
-  // 覆盖翼：startAt/endAt 缺省 → 时间列 ' -> ' 空臂
+  // Coverage wing: startAt/endAt absent -> the time column's ' -> ' empty arm
   { id: 'sil-2', createdBy: 'ops' },
 ];
 
@@ -199,7 +168,7 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定 */
+/** Wait for the first fetch to settle */
 async function waitLoad() {
   expect(await screen.findByText('CPU high')).toBeInTheDocument();
   await waitFor(() => expect(mAlerts).toHaveBeenCalledTimes(1));
@@ -207,9 +176,9 @@ async function waitLoad() {
   await waitFor(() => expect(mConfig).toHaveBeenCalledTimes(1));
 }
 
-/** 告警卡 extra 内第 idx 个 Select 选 option（antd6 mouseDown 根 + 可见 option）。
- * 两次连开之间须留真实时间隙：rc-select 的开/关都走 message 宏任务，
- * 立即重开会与上一次的关闭宏任务竞态（实测第二次 dropdown 打不开） */
+/** Pick an option in the idx-th Select of the alert card's extra (antd6 mouseDown root + visible option).
+ * Two consecutive opens need a real time gap: rc-select runs open and close as message macro tasks,
+ * so reopening immediately races the previous close macro task (measured: the second dropdown never opens) */
 async function pickCardSelect(idx: number, label: string) {
   await new Promise((r) => setTimeout(r, 60));
   const selects = document.querySelectorAll('.ant-card-extra .ant-select');
@@ -226,20 +195,20 @@ async function pickCardSelect(idx: number, label: string) {
   );
 }
 
-/** modal.confirm 确认按钮 */
+/** The modal.confirm confirm button */
 function confirmOk() {
   const ok = document.querySelector('.ant-modal-confirm-btns .ant-btn-primary') as HTMLElement;
   expect(ok).not.toBeNull();
   fireEvent.click(ok);
 }
 
-/** 告警表行（锚首卡内表格——行按钮点击冒泡会顺带打开抽屉，同文本双处出现） */
+/** An alert table row (anchored to the first card's table - a row button click bubbles and opens the drawer too, and the same text appears in two places) */
 function rowOf(text: string) {
   const table = document.querySelector('.ant-card .ant-table') as HTMLElement;
   return within(table).getByText(text).closest('tr') as HTMLElement;
 }
 
-/** 静默列表行（第二卡内表格） */
+/** A silence-list row (the second card's table) */
 function silenceRow(text: string) {
   const cards = document.querySelectorAll('.ant-card');
   return within(cards[1] as HTMLElement)
@@ -251,9 +220,8 @@ function drawerEl() {
   return document.querySelector('.ant-drawer') as HTMLElement;
 }
 
-/** 抽屉内按整行 textContent 精确匹配（值与加粗标签同 div，getByText 单串不可达）。
- * antd Space 会把每个子项再包一层 .ant-space-item，同一内容命中两个元素，
- * 取首个即可 */
+/** Exact match on a drawer row's whole textContent (value and bold label share one div, so a single getByText string is unreachable).
+ * antd Space wraps each child in its own .ant-space-item, so the same content hits two elements; take the first one */
 function drawerLine(text: string) {
   const els = within(drawerEl()).getAllByText((_, el) => el?.textContent === text);
   expect(els.length).toBeGreaterThanOrEqual(1);
@@ -270,29 +238,29 @@ describe('告警中心 初始渲染', () => {
     expect(screen.getByText('告警中心')).toBeInTheDocument();
     expect(screen.getByText('静默列表')).toBeInTheDocument();
 
-    // severity Tag 三色 + 空串兜底（undefined 不渲染 Tag）
+    // severity Tag three colors + the empty-string fallback (undefined renders no Tag)
     expect(screen.getByText('critical').closest('.ant-tag')).toHaveClass('ant-tag-red');
-    // warning 双行（alert2 + alert5），首行断色即可
+    // warning twice (alert2 + alert5); asserting the color on the first row suffices
     expect(screen.getAllByText('warning')[0].closest('.ant-tag')).toHaveClass('ant-tag-gold');
     expect(screen.getByText('info').closest('.ant-tag')).toHaveClass('ant-tag-blue');
 
-    // 状态列：未静默 firing、静默 silenced
+    // Status column: firing un-silenced, silenced
     expect(screen.getAllByText('firing')).toHaveLength(4);
     expect(screen.getAllByText('silenced')).toHaveLength(1);
 
-    // 行内静默按钮仅未静默行
+    // Inline silence buttons only on un-silenced rows
     expect(screen.getAllByText('静默1h')).toHaveLength(4);
     expect(screen.getAllByText('静默1d')).toHaveLength(4);
 
-    // cfg 条件按钮
+    // cfg conditional buttons
     expect(screen.getByRole('button', { name: '打开 Grafana' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '打开 AM' })).toBeInTheDocument();
 
-    // 静默列表
+    // The silence list
     expect(screen.getByText('sil-1')).toBeInTheDocument();
     expect(screen.getByText('admin')).toBeInTheDocument();
     expect(screen.getByText('2026-09-01T00:00:00Z -> 2026-09-01T01:00:00Z')).toBeInTheDocument();
-    // sil-2：起止缺省 → ' -> '（匹配器只对内容做 trim 归一，查询串须用去空格形态）
+    // sil-2: start/end absent -> ' -> ' (the matcher only trims content; the query string must be the de-spaced form)
     expect(screen.getByText('->')).toBeInTheDocument();
   });
 
@@ -305,8 +273,8 @@ describe('告警中心 初始渲染', () => {
     expect(screen.queryByRole('button', { name: '打开 AM' })).not.toBeInTheDocument();
 
     fireEvent.click(within(silenceRow('sil-1')).getByRole('button', { name: '查看' }));
-    // C-007：alertmanagerUrl 缺省时深链为相对 URL（/#/silences/...），
-    // 不满足 http/https 白名单 → 不弹窗（此前会向当前 origin 导航到不存在的哈希路由）。
+    // C-007: when alertmanagerUrl is absent the deep link becomes a relative URL (/#/silences/...),
+    // which fails the http/https allowlist -> no dialog (it used to navigate to a nonexistent hash route on the current origin)
     expect(window.open).not.toHaveBeenCalled();
   });
 });
@@ -325,7 +293,7 @@ describe('告警中心 筛选', () => {
     expect(screen.getByText('disk usage')).toBeInTheDocument();
     expect(screen.queryByText('CPU high')).not.toBeInTheDocument();
 
-    // 清空图标：onChange(undefined) → v || '' 右翼复位
+    // Clear icon: onChange(undefined) -> the v || '' right wing resets
     const sevSelect = document.querySelector('.ant-card-extra .ant-select') as HTMLElement;
     fireEvent.mouseEnter(sevSelect);
     fireEvent.click(sevSelect.querySelector('.ant-select-clear') as HTMLElement);
@@ -341,7 +309,7 @@ describe('告警中心 筛选', () => {
     expect(screen.queryByText('CPU high')).not.toBeInTheDocument();
     expect(screen.queryByText('odd alert')).not.toBeInTheDocument();
 
-    // 清空图标：onChange(undefined) → v || '' 右翼复位
+    // Clear icon: onChange(undefined) -> the v || '' right wing resets
     const selects = document.querySelectorAll('.ant-card-extra .ant-select');
     fireEvent.mouseEnter(selects[1] as HTMLElement);
     fireEvent.click((selects[1] as HTMLElement).querySelector('.ant-select-clear') as HTMLElement);
@@ -370,16 +338,16 @@ describe('告警中心 筛选', () => {
     expect(screen.getByText('CPU high')).toBeInTheDocument();
     expect(screen.queryByText('mem pressure')).not.toBeInTheDocument();
 
-    // number label 值经 String() 与输入串比较
+    // A number label value is compared with the input string after String()
     fireEvent.change(screen.getByPlaceholderText('标签键'), { target: { value: 'num' } });
     fireEvent.change(screen.getByPlaceholderText('标签值(可选)'), { target: { value: '7' } });
     expect(screen.getByText('CPU high')).toBeInTheDocument();
 
-    // labelValue 不匹配 → 全滤空
+    // labelValue mismatch -> everything filtered out
     fireEvent.change(screen.getByPlaceholderText('标签值(可选)'), { target: { value: '9' } });
     expect(screen.queryByText('CPU high')).not.toBeInTheDocument();
 
-    // labelKey 缺失（v == null 翼：无该键或值 null）→ 全滤空
+    // labelKey missing (the v == null wing: no such key or a null value) -> everything filtered out
     fireEvent.change(screen.getByPlaceholderText('标签键'), { target: { value: 'nilv' } });
     fireEvent.change(screen.getByPlaceholderText('标签值(可选)'), { target: { value: '' } });
     expect(screen.queryByText('CPU high')).not.toBeInTheDocument();
@@ -408,7 +376,7 @@ describe('告警中心 工具栏动作', () => {
     await waitFor(() => expect(mSilences).toHaveBeenCalledTimes(2));
     expect(mAlerts).toHaveBeenCalledTimes(1);
 
-    // 告警卡刷新在 {} 响应下同样走 s.silences || [] 右翼
+    // The alert card's refresh also takes the s.silences || [] right wing under a {} response
     fireEvent.click(within(extras[0] as HTMLElement).getByRole('button', { name: '刷新' }));
     await waitFor(() => expect(mSilences).toHaveBeenCalledTimes(3));
   });
@@ -434,7 +402,7 @@ describe('告警中心 静默列表动作', () => {
     expect(window.open).toHaveBeenCalledWith('https://am.example/#/silences/sil-1', '_blank');
     first.unmount();
 
-    // 尾斜杠形态：replace(/\/$/,'') 后拼接
+    // Trailing-slash shape: joined after replace(/\/$/,'')
     mConfig.mockResolvedValue({ alertmanagerUrl: 'https://am.example/' });
     renderPage();
     expect(await screen.findByText('sil-1')).toBeInTheDocument();
@@ -472,7 +440,7 @@ describe('告警中心 静默列表动作', () => {
     confirmOk();
     expect(await screen.findByText('操作失败')).toBeInTheDocument();
 
-    // 空 message：errMsg '' → || 右翼兜底「操作失败」
+    // Empty message: errMsg '' -> the || right-wing fallback "operation failed"
     mDeleteSilence.mockRejectedValueOnce(new Error(''));
     fireEvent.click(within(silenceRow('sil-1')).getByRole('button', { name: '解除' }));
     expect(await screen.findByText('确定解除静默 sil-1?')).toBeInTheDocument();
@@ -516,7 +484,7 @@ describe('告警中心 行内静默', () => {
     confirmOk();
     expect(await screen.findByText('静默失败')).toBeInTheDocument();
 
-    // 非 Error → 「操作失败」（1h 拷贝的三元右臂）
+    // Non-Error -> "operation failed" (the ternary right arm of the 1h copy)
     mSilenceOps.mockRejectedValueOnce('plain' as never);
     fireEvent.click(within(rowOf('CPU high')).getByRole('button', { name: '静默1h' }));
     expect(await screen.findByText('静默 1 小时？')).toBeInTheDocument();
@@ -611,12 +579,12 @@ describe('告警中心 详情抽屉', () => {
     );
     expect(await screen.findByText('已静默')).toBeInTheDocument();
     await waitFor(() => expect(mAlerts).toHaveBeenCalledTimes(2));
-    // setDetail(null) → 内容即刻卸载（detail && 条件渲染）
+    // setDetail(null) -> the content unmounts at once (detail && conditional render)
     await waitFor(() =>
       expect(within(drawerEl()).queryByRole('button', { name: '静默6h' })).not.toBeInTheDocument(),
     );
 
-    // 6h（重开）
+    // 6h (reopen)
     fireEvent.click(rowOf('CPU high'));
     expect(await screen.findByText('告警详情')).toBeInTheDocument();
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默6h' }));
@@ -630,7 +598,7 @@ describe('告警中心 详情抽屉', () => {
       ),
     );
 
-    // 24h（重开）
+    // 24h (reopen)
     fireEvent.click(rowOf('CPU high'));
     expect(await screen.findByText('告警详情')).toBeInTheDocument();
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1d' }));
@@ -675,7 +643,7 @@ describe('告警中心 详情抽屉', () => {
     fireEvent.click(rowOf('CPU high'));
     expect(await screen.findByText('告警详情')).toBeInTheDocument();
 
-    // 1h 空 message → 「失败」
+    // 1h empty message -> "failed"
     mSilenceOps.mockRejectedValueOnce(new Error(''));
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1h' }));
     expect(
@@ -684,7 +652,7 @@ describe('告警中心 详情抽屉', () => {
     confirmOk();
     expect(await screen.findByText('失败')).toBeInTheDocument();
 
-    // 1h 非 Error → 「操作失败」
+    // 1h non-Error -> "operation failed"
     mSilenceOps.mockRejectedValueOnce('plain' as never);
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1h' }));
     expect(
@@ -711,7 +679,7 @@ describe('告警中心 详情抽屉', () => {
     confirmOk();
     expect(await screen.findByText('t24-x')).toBeInTheDocument();
 
-    // 6h 非 Error → 「操作失败」
+    // 6h non-Error -> "operation failed"
     mSilenceOps.mockRejectedValueOnce('plain' as never);
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默6h' }));
     expect(
@@ -720,7 +688,7 @@ describe('告警中心 详情抽屉', () => {
     confirmOk();
     expect(await screen.findByText('操作失败')).toBeInTheDocument();
 
-    // 24h 空 message → 「失败」
+    // 24h empty message -> "failed"
     mSilenceOps.mockRejectedValueOnce(new Error(''));
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1d' }));
     expect(
@@ -728,7 +696,7 @@ describe('告警中心 详情抽屉', () => {
     ).toBeInTheDocument();
     confirmOk();
     expect(await screen.findByText('失败')).toBeInTheDocument();
-    // 24h 非 Error → 「操作失败」
+    // 24h non-Error -> "operation failed"
     mSilenceOps.mockRejectedValueOnce('plain' as never);
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1d' }));
     expect(
@@ -737,7 +705,7 @@ describe('告警中心 详情抽屉', () => {
     confirmOk();
     expect(await screen.findByText('操作失败')).toBeInTheDocument();
 
-    // 全程失败：不重拉、抽屉保持
+    // Failure throughout: no re-fetch, the drawer stays
     expect(mAlerts).toHaveBeenCalledTimes(1);
     expect(within(drawerEl()).getByRole('button', { name: '静默6h' })).toBeInTheDocument();
   });
@@ -746,7 +714,7 @@ describe('告警中心 详情抽屉', () => {
     renderPage();
     await waitLoad();
 
-    // 行内 1h：labels undefined → matchers {}；summary 缺省 → comment ''
+    // Inline 1h: labels undefined -> matchers {}; summary absent -> comment ''
     fireEvent.click(within(rowOf('9m')).getByRole('button', { name: '静默1h' }));
     expect(await screen.findByText('静默 1 小时？')).toBeInTheDocument();
     confirmOk();
@@ -755,12 +723,12 @@ describe('告警中心 详情抽屉', () => {
     );
     expect(await screen.findByText('已静默')).toBeInTheDocument();
 
-    // 抽屉（行点击冒泡已开）：服务/实例双兜底 '-'
+    // The drawer (already open via the row-click bubble): service/instance both fall back to '-'
     expect(drawerLine('服务/实例: - / -')).toBeInTheDocument();
     expect(drawerLine('摘要: -')).toBeInTheDocument();
     expect(drawerLine('开始时间: - 时长: 9m')).toBeInTheDocument();
 
-    // 抽屉 1h：comment '' 臂（1h 拷贝）
+    // Drawer 1h: the comment '' arm (1h copy)
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1h' }));
     expect(
       await screen.findByText('静默 1 小时', { selector: '.ant-modal-confirm-title' }),
@@ -770,7 +738,7 @@ describe('告警中心 详情抽屉', () => {
       expect(mSilenceOps).toHaveBeenLastCalledWith({ matchers: {}, duration: '1h', comment: '' }),
     );
 
-    // 重开 → 抽屉 6h：comment '' 臂（6h 拷贝）
+    // Reopen -> drawer 6h: the comment '' arm (6h copy)
     fireEvent.click(rowOf('9m'));
     expect(await screen.findByText('告警详情')).toBeInTheDocument();
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默6h' }));
@@ -782,7 +750,7 @@ describe('告警中心 详情抽屉', () => {
       expect(mSilenceOps).toHaveBeenLastCalledWith({ matchers: {}, duration: '6h', comment: '' }),
     );
 
-    // 重开 → 抽屉 24h：comment '' 臂（24h 拷贝）
+    // Reopen -> drawer 24h: the comment '' arm (24h copy)
     fireEvent.click(rowOf('9m'));
     expect(await screen.findByText('告警详情')).toBeInTheDocument();
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '静默1d' }));
@@ -794,7 +762,7 @@ describe('告警中心 详情抽屉', () => {
       expect(mSilenceOps).toHaveBeenLastCalledWith({ matchers: {}, duration: '24h', comment: '' }),
     );
 
-    // 关闭（onClose）后可重开 + 行内 1d：comment '' 臂（行 24h 拷贝）
+    // After closing (onClose) it can reopen + inline 1d: the comment '' arm (row 24h copy)
     fireEvent.click(document.querySelector('.ant-drawer-close') as HTMLElement);
     fireEvent.click(within(rowOf('9m')).getByRole('button', { name: '静默1d' }));
     expect(await screen.findByText('静默 24 小时？')).toBeInTheDocument();
@@ -816,10 +784,10 @@ describe('告警中心 详情抽屉', () => {
     expect(
       within(drawerEl()).queryByRole('button', { name: '打开 Runbook' }),
     ).not.toBeInTheDocument();
-    // severity 缺省：Tag 渲染空文案（critical/warning/info 都不在抽屉）
+    // severity absent: the Tag renders empty text (critical/warning/info are all absent from the drawer)
     expect(within(drawerEl()).queryByText('critical')).not.toBeInTheDocument();
 
-    // 静默行：无三档按钮 + 状态 silenced
+    // Silenced row: no three-tier buttons + status silenced
     fireEvent.click(rowOf('mem pressure'));
     await waitFor(() =>
       expect(within(drawerEl()).queryByRole('button', { name: '静默1h' })).not.toBeInTheDocument(),
@@ -860,16 +828,16 @@ describe('告警中心 外链白名单（C-007）', () => {
     renderPage();
     await waitLoad();
 
-    // 工具栏：打开 Grafana / 打开 AM（cfg 键 truthy 故按钮仍渲染，但点击不弹窗）
+    // Toolbar: open Grafana / open AM (the cfg keys are truthy so the buttons still render, but clicking opens no dialog)
     fireEvent.click(screen.getByRole('button', { name: '打开 Grafana' }));
     fireEvent.click(screen.getByRole('button', { name: '打开 AM' }));
     expect(window.open).not.toHaveBeenCalled();
 
-    // 静默行 查看：javascript: 前缀拼接后仍非 http/https → 拒绝
+    // Silence-row view: still not http/https after joining the javascript: prefix -> refused
     fireEvent.click(within(silenceRow('sil-1')).getByRole('button', { name: '查看' }));
     expect(window.open).not.toHaveBeenCalled();
 
-    // 抽屉 runbook / grafana：同样拒绝
+    // Drawer runbook / grafana: likewise refused
     fireEvent.click(rowOf('CPU high'));
     expect(await screen.findByText('告警详情')).toBeInTheDocument();
     fireEvent.click(within(drawerEl()).getByRole('button', { name: '打开 Runbook' }));
@@ -928,7 +896,7 @@ describe('告警中心 失败翼', () => {
       expect((cards[1] as HTMLElement).querySelector('.ant-empty-description')).not.toBeNull(),
     );
 
-    // 双刷新按钮在 silences 持续 reject 下走静默 catch（不白屏不报错）
+    // Both refresh buttons take the silent catch while silences keeps rejecting (no white screen, no error)
     const extras = document.querySelectorAll('.ant-card-extra');
     fireEvent.click(within(extras[0] as HTMLElement).getByRole('button', { name: '刷新' }));
     fireEvent.click(within(extras[1] as HTMLElement).getByRole('button', { name: '刷新' }));
@@ -947,9 +915,9 @@ describe('告警中心 Tabs', () => {
   });
 });
 
-// 风险事件工作流（独立四列）：labels.id 行有「处理」入口；流转经 Dropdown→Modal
+// Risk-event workflow (four independent columns): rows with labels.id get a "handle" entry; the flow goes Dropdown -> Modal
 describe('告警中心 处理流转', () => {
-  // 待处理（无审计三件套）/ 已确认（带 handledBy）/ 已忽略（带 remark）
+  // Pending (no audit triple) / acknowledged (with handledBy) / ignored (with remark)
   const hPending: OpsAlert = {
     severity: 'critical',
     service: 'game-api',
@@ -986,7 +954,7 @@ describe('告警中心 处理流转', () => {
     labels: { id: '14' },
   };
 
-  /** 挂自定义行集（锚自己的 summary，不共用默认 fixture 的 waitLoad） */
+  /** Mount a custom row set (anchored on its own summary, not sharing the default fixture's waitLoad) */
   async function loadRows(rows: OpsAlert[], anchor: string) {
     mAlerts.mockResolvedValue({ alerts: rows });
     renderPage();
@@ -994,8 +962,8 @@ describe('告警中心 处理流转', () => {
     await waitFor(() => expect(mAlerts).toHaveBeenCalledTimes(1));
   }
 
-  /** 打开「处理」Dropdown（hover 触发，菜单在 portal）并点菜单项；
-   * 可见性按根 .ant-dropdown-hidden 滤（menu item 自身无 hidden 类） */
+  /** Open the "handle" Dropdown (hover-triggered, the menu lives in a portal) and click the menu item;
+   * filter by visibility on the root .ant-dropdown-hidden (the menu item itself carries no hidden class) */
   async function pickHandleAction(itemText: string) {
     fireEvent.mouseEnter(screen.getByRole('button', { name: '处理' }));
     const item = await waitFor(() => {
@@ -1011,7 +979,7 @@ describe('告警中心 处理流转', () => {
     fireEvent.click(item);
   }
 
-  /** 流转 Modal（mock FormattedMessage 不内插 values，标题锚不可用——锚容器） */
+  /** The transition Modal (the FormattedMessage mock does not interpolate values, so a title anchor is unavailable - anchor the container) */
   function handleModal() {
     return waitFor(() => {
       const el = document.querySelector('.ant-modal') as HTMLElement;
@@ -1020,14 +988,14 @@ describe('告警中心 处理流转', () => {
     });
   }
 
-  // 列内 Tag 文案走 intl.formatMessage（mock 返回 defaultMessage=裸状态串）；
-  // 工具栏选项走 FormattedMessage（mock 返回 defaultMessage=中文）——两套锚不同
+  // The in-column Tag copy goes through intl.formatMessage (the mock returns defaultMessage = the bare status string);
+  // the toolbar options go through FormattedMessage (the mock returns defaultMessage = the CJK text) - two different anchor families
   it('处理状态列渲染：pending 橙/acknowledged 绿/ignored 素 tag', async () => {
     await loadRows([hPending, hAcked, hIgnored], 'ledger drift');
 
     expect(screen.getByText('pending').closest('.ant-tag')).toHaveClass('ant-tag-orange');
     expect(screen.getByText('acknowledged').closest('.ant-tag')).toHaveClass('ant-tag-green');
-    // ignored=default：antd 渲染无色修饰的素 ant-tag
+    // ignored=default: antd renders a plain, uncolored ant-tag
     const ignored = screen.getByText('ignored').closest('.ant-tag') as HTMLElement;
     expect(ignored.className).not.toMatch(/ant-tag-(orange|green|volcano|red)/);
   });
@@ -1046,8 +1014,8 @@ describe('告警中心 处理流转', () => {
     await waitFor(() =>
       expect(mHandle).toHaveBeenCalledWith('12', 'acknowledge', 'checked ledger'),
     );
-    // 成功 → 弹窗关（antd6 关闭动画后 DOM 以 display:none 驻留，jsdom 无动画 end）
-    // + load() 重拉（审计三件套随行更新）
+    // Success -> the dialog closes (after the antd6 close animation the DOM lingers with display:none; jsdom has no animation end)
+    // + a load() re-fetch (the audit triple updates with the row)
     await waitFor(() =>
       expect(
         (document.querySelector('.ant-modal') as HTMLElement | null)?.getAttribute('style') ?? '',
