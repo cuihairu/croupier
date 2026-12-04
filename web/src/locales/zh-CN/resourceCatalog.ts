@@ -1,8 +1,8 @@
-// pages.resourceCatalog.detail.* — ResourceCatalog 资源详情弹窗
-// pages.resourceCatalog.editSemantics.* — ResourceCatalog 编辑语义弹窗
-// pages.resourceCatalog.list.* — ResourceCatalog 资源能力目录列表页
-// pages.resourceCatalog.resolveConflict.* — ResourceCatalog 解决语义冲突弹窗
-// pages.resourceCatalog.shared.* — ResourceCatalog shared.ts 标签 Map 展示文案
+// pages.resourceCatalog.detail.* -- the ResourceCatalog resource detail modal
+// pages.resourceCatalog.editSemantics.* -- the ResourceCatalog edit-semantics modal
+// pages.resourceCatalog.list.* -- the ResourceCatalog resource capability catalog list page
+// pages.resourceCatalog.resolveConflict.* -- the ResourceCatalog resolve-semantics-conflict modal
+// pages.resourceCatalog.shared.* -- the ResourceCatalog shared.ts label Map display copy
 export default {
   // detail
   'pages.resourceCatalog.detail.alert.description':

@@ -1,18 +1,18 @@
 /**
- * 全局支持的语言列表 — 单一事实来源
+ * The globally supported language list -- the single source of truth
  *
- * 与 src/locales/ 根级 *.ts 文件一一对应（文件名即 BCP47 locale），
- * 供 LocalizedTextEditor 等需要枚举全局语言的组件使用。
- * 后端契约（spec.LocalizedText）支持任意 BCP47 key；本列表是
- * "平台界面已提供翻译"的语言，编辑器下拉默认展示全集，
- * 其他 locale 仍可通过自定义 BCP47 入口添加。
+ * One-to-one with the root-level *.ts files under src/locales/ (the file name is the BCP47 locale),
+ * for components such as LocalizedTextEditor that need to enumerate the global languages.
+ * The backend contract (spec.LocalizedText) accepts arbitrary BCP47 keys; this list is the
+ * languages "the platform UI already provides translations for" -- the editor dropdown shows the full set by default,
+ * and other locales can still be added through the custom BCP47 entry.
  *
- * 新增语言文件（如 ko-KR.ts）时同步在此追加一行。
+ * When adding a language file (e.g. ko-KR.ts), append a line here as well.
  */
 export type SupportedLocale = {
-  /** BCP47 locale，与 src/locales 文件名一致 */
+  /** The BCP47 locale; matches the src/locales file name */
   value: string;
-  /** 语言显示名（用各自语言书写） */
+  /** The language display name (written in its own language) */
   label: string;
 };
 
@@ -27,13 +27,13 @@ export const SUPPORTED_LOCALES: SupportedLocale[] = [
   { value: 'id-ID', label: 'Bahasa Indonesia' },
 ];
 
-/** 必选基线语言（不可移除；后端LocalizedText以zh-CN为主回退） */
+/** The required baseline language (cannot be removed; the backend LocalizedText falls back to zh-CN first) */
 export const REQUIRED_LOCALE = 'zh-CN';
 
 /**
- * 推荐默认语言（与后端发布校验一致，T12 放宽）：发布只要求「任一
- * locale 非空」，zh-CN 为第一推荐展示语言（缺失时编辑器提示补录，
- * 不再阻断发布）；en-US 与其他语言一律可选。
+ * The recommended default language (consistent with the backend publish validation, relaxed in T12): publishing only
+ * requires "at least one non-empty locale"; zh-CN is the first recommended display language (when missing, the editor
+ * prompts to fill it in, no longer blocking the publish); en-US and the other languages are all optional.
  */
 export const REQUIRED_LOCALES: readonly string[] = [REQUIRED_LOCALE];
 
