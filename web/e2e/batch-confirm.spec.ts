@@ -1,5 +1,6 @@
 /**
- * UI-003: 批量确认与默认呈现实页验收（发布态）
+ * UI-003: the batch-confirm and default-presentation
+ * real-page acceptance (the published state)
  */
 
 import { test, expect, type Page } from '@playwright/test';

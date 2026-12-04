@@ -1,7 +1,10 @@
 /**
- * 控制台执行服务幂等接线（D4 安全重试）：请求带 Idempotency-Key 头；
- * 失败重试复用同一 key（命中服务端重放或结果未知），成功清除该意图；
- * 草稿预览执行与已发布执行同口径。
+ * The console execution service idempotency wiring (the
+ * D4 safe retry): requests carry the Idempotency-Key
+ * header; a failed retry reuses the same key (hitting
+ * the server-side replay or the result-unknown path),
+ * success clears the intent; draft preview execution and
+ * published execution follow the same convention.
  */
 import { request } from '@umijs/max';
 import { clearExecuteIdempotencyCache, executeIntentScopeKey } from '@/services/executeIdempotency';
@@ -11,7 +14,7 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockRequest = jest.mocked(request);
 
-/** request(url, config) 的第二个参数即配置体（含 headers/data）。 */
+/** request(url, config)'s second arg is the config body (headers/data included). */
 function configOf(call: unknown): {
   data?: Record<string, unknown>;
   headers?: Record<string, unknown>;

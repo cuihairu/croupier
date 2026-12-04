@@ -11,8 +11,8 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// Authorization 由 requestErrorConfig 的请求拦截器统一注入；顶栏 game/env
-// scope 头同样走全局拦截器——适配层只负责 URL/method/参数形状。
+// Authorization is injected uniformly by the requestErrorConfig request interceptor; the top-bar game/env
+// scope headers likewise go through the global interceptor -- the adapter layer only owns the URL/method/param shape.
 describe('opsCapture service', () => {
   it('getCaptureGates: GET /api/v1/ops/capture/gates', async () => {
     mockedRequest.mockResolvedValueOnce({

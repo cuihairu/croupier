@@ -1,11 +1,15 @@
 /**
- * @fixture-health 真实链路 fixture 健康检查。
+ * The @fixture-health real-chain fixture health check.
  *
- * 验证 real-dashboard fixture 的四个真实组件均可用：
- *   1. Server HTTP /healthz
- *   2. fixture 控制 API 报告 Agent 已连接且 SDK 函数已注册
- *   3. /players provider 返回两条确定性种子记录
- *   4. 管理端 UI 可以用 bootstrap 的 admin 账号登录
+ * Verifies that all four real components of the
+ * real-dashboard fixture are usable:
+ *   1. the server's HTTP /healthz
+ *   2. the fixture control API reports the Agent
+ *      connected and the SDK functions registered
+ *   3. the /players provider returns the two
+ *      deterministic seed records
+ *   4. the admin UI can log in with the bootstrap admin
+ *      account
  */
 
 import { expect, test } from '@playwright/test';

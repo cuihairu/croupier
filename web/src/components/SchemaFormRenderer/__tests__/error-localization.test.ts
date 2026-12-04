@@ -1,5 +1,6 @@
 /**
- * F6 验收测试：AJV 校验错误消息本地化
+ * The F6 acceptance test: AJV validation-error message
+ * localization
  */
 import { localizeFormErrors } from '@/components/SchemaFormRenderer';
 import type { RJSFValidationError } from '@rjsf/utils';

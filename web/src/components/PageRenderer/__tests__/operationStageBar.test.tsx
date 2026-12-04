@@ -1,7 +1,12 @@
-/** OperationStageBar 共享阶段条（D1 状态反馈）：只读派生 + 本地化标题的展示组件。
+/** The OperationStageBar shared stage bar (the D1 status
+ * feedback): a display component of read-only derivation
+ * + localized titles.
  *
- * 覆盖：空输入不渲染、提交在途、提交失败、同步/任务成功、审批路径、
- * 执行阶段错误（任务失败/取消）各形态的阶段标题与 antd Steps item 状态类。
+ * Covered: no render on empty input, submit in flight,
+ * submit failure, sync/task success, the approval path,
+ * and the execution-stage errors (task failure/cancel)
+ * -- the stage titles and antd Steps item status classes
+ * for each shape.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';

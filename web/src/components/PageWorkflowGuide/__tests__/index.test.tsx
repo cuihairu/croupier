@@ -1,12 +1,18 @@
 /**
- * PageWorkflowGuide 单测（GUX-015：说明与文案收敛）。
+ * The PageWorkflowGuide unit test (GUX-015: the guide
+ * and copy consolidation).
  *
- * 锁定契约：引导默认折叠（Steps 与提醒不可见，标题行常驻），点击 header
- * 后展开——四步流程文案与「只有 Proposal 需要处理才补语义」的 warning
- * 按需出现。组件无其他分支；交互只有展开。
+ * Locked contract: the guide is collapsed by default
+ * (the Steps and the reminder invisible, the title row
+ * resident); clicking the header expands it -- the four-
+ * step flow copy and the "add semantics only when a
+ * Proposal needs handling" warning appear on demand. The
+ * component has no other branches; the only interaction
+ * is expanding.
  *
- * mock 口径：@umijs/max useIntl 直出 defaultMessage（与 Directory 同款）；
- * antd Collapse/Steps/Alert 真实实现。
+ * Mock convention: @umijs/max useIntl passes the
+ * defaultMessage straight through (same as Directory);
+ * the antd Collapse/Steps/Alert are real.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import PageWorkflowGuide from '../index';

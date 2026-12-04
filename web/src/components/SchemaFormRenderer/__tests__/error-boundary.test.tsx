@@ -1,6 +1,8 @@
 /**
- * 2.2 回归：rjsf 渲染抛错降级为结构化告警（而非整页白屏），
- * 重试按钮与 spec 变化（key 复位）两条恢复路径。
+ * The 2.2 regression: an rjsf render throw degrades to a
+ * structured alert (instead of a whole-page white
+ * screen), with the retry button and the spec-change
+ * (key reset) as the two recovery paths.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import SchemaFormRenderer from '@/components/SchemaFormRenderer';

@@ -1,12 +1,21 @@
 /**
- * CompareValueView 单测（docs/design/incident-reports.md §5.4 渲染约定）：
- * - 空值 → 主值 '-'；
- * - missing=true → 「无数据」占位（不出箭头、不算假数）；
- * - delta 正/负 → 箭头方向 + 颜色语义（默认升=好，lowerIsBetter 反转）；
- * - delta=null（对照期无样本）→ dash 占位；
- * - pct=null 不渲染百分比；有 pct 渲染绝对值。
+ * The CompareValueView unit test (the docs/design/
+ * incident-reports.md section 5.4 rendering
+ * conventions):
+ * - an empty value -> the main value '-';
+ * - missing=true -> the no-data placeholder (no arrow,
+ *   not counted as fake data);
+ * - a positive/negative delta -> the arrow direction +
+ *   the color semantics (up = good by default,
+ *   lowerIsBetter inverts);
+ * - delta=null (no sample in the comparison period) -> a
+ *   dash placeholder;
+ * - pct=null renders no percentage; with a pct the
+ *   absolute value renders.
  *
- * mock 口径：@umijs/max 的 FormattedMessage 用小词典渲染中文（断言可读文案）。
+ * Mock convention: @umijs/max's FormattedMessage renders
+ * Chinese from a small dictionary (assertions read the
+ * copy).
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';

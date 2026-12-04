@@ -1,9 +1,13 @@
 /**
- * ProposalInbox shared 纯函数与展示 helper：
- * formatDate（空/非法/合法）、diagnosticSummary（无诊断 → 「无」；
- * error/warning/info 分档计数标签；0 计数档不显示；传入 onJump 时标签可点击
- * 直达处理位置（#29）——未传保持纯展示）、
- * matchesQuery（空关键词全命中；proposalKey/pageKey/resourceKey/title 命中）。
+ * The ProposalInbox shared pure functions and display
+ * helpers: formatDate (empty/illegal/legal),
+ * diagnosticSummary (no diagnostics -> "none"; the
+ * error/warning/info tiered count tags; a zero-count
+ * tier does not show; when onJump is passed the tag is
+ * clickable and jumps straight to the handling position
+ * (#29) -- without it, pure display),
+ * matchesQuery (an empty keyword matches everything;
+ * proposalKey/pageKey/resourceKey/title matching).
  */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';

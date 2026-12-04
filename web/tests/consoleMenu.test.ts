@@ -123,11 +123,11 @@ describe('console menu model', () => {
     expect(buildConsolePagePath('player ops', 'player.ban')).toBe(
       '/console/player%20ops/player.ban',
     );
-    // 页面挂在菜单树中 → 规范路径由挂载菜单决定（URL 段不一致时跳转）
+    // the page is mounted in the menu tree -> the canonical path is decided by the mounting menu (a redirect when the URL segment differs)
     expect(resolveConsolePageCanonicalPath(menu, 'player.ban')).toBe(
       '/console/player%20ops/player.ban',
     );
-    // 页面未挂菜单 → 空串（直达 URL 不重定向）
+    // the page has no menu mount -> an empty string (a direct URL does not redirect)
     expect(resolveConsolePageCanonicalPath(menu, 'unmounted.page')).toBe('');
   });
 });

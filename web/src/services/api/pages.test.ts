@@ -30,7 +30,7 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// 最小合法 composite PageSpec（PageSavePayload = PageSpec & { draftRevision }）
+// the minimal legal composite PageSpec (PageSavePayload = PageSpec & { draftRevision })
 const pagePayload: PageSavePayload = {
   pageKey: 'players',
   title: { 'zh-CN': '玩家', 'en-US': 'Players' },
@@ -153,7 +153,7 @@ describe('pages draft/version API adapters', () => {
       expect(mockedRequest).toHaveBeenCalledWith('/api/v1/pages/players/regenerate', {
         method: 'POST',
         data: { draftRevision: 3 },
-        // #31：409 冲突由页面接管（知情确认 + current 重试），跳过全局错误 toast
+        // #31: a 409 conflict is taken over by the page (an informed confirm + a current retry), skipping the global error toast
         skipErrorHandler: true,
       });
     });

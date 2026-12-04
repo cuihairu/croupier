@@ -263,7 +263,7 @@ describe('extension API adapters', () => {
   });
 
   it('响应整体为 undefined 时全部走兜底（可选链短路 / ||[] / ?? 默认）', async () => {
-    // 不设置 Once：沿用 beforeEach 的 mockResolvedValue(undefined)
+    // no mockOnce: keep reusing beforeEach's mockResolvedValue(undefined)
     await expect(api.listExtensionCatalog()).resolves.toEqual({ total: 0, items: [] });
 
     await expect(api.getExtensionCatalogDetail('x')).resolves.toEqual({
@@ -304,7 +304,7 @@ describe('extension API adapters', () => {
     await expect(api.listExtensionPages(3)).resolves.toEqual({ items: [] });
   });
 
-  // #46 批次 1：canonical 契约 = GET installations/:id/pages，响应 { pages: [...] }
+  // #46 batch 1: the canonical contract = GET installations/:id/pages, the response { pages: [...] }
   it('listExtensionPages projects page descriptors', async () => {
     mockedRequest.mockResolvedValueOnce({
       pages: [

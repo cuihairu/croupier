@@ -1,5 +1,6 @@
 /**
- * 场景 5: 高风险动作 - 需要审批的操作
+ * Scenario 5: high-risk actions - operations that need
+ * approval
  */
 
 import { test, expect } from '@playwright/test';

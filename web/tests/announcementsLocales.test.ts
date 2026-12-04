@@ -1,16 +1,27 @@
 /**
- * 公告页 locale 词条覆盖守卫（docs/BUGS.md BUG-023）。
+ * The announcements-page locale-entry coverage guard
+ * (docs/BUGS.md BUG-023).
  *
- * 背景：2c236aa 新增 /admin/announcements 页面时，40 个 pages.announcements.*
- * 词条只有 26 个登记进 locale 目录——剩余 14 个（表单标签、校验提示、行操作、
- * 更新成功提示）zh-CN / en-US 双双缺失，运行时靠 defaultMessage 兜底：
- * 英文界面整页回落中文、console 每次渲染刷
- * "[React Intl] Missing message" 错误；菜单键 menu.AccessControl.Announcements
- * 双语也缺失，每渲染一次侧边栏刷一遍。
+ * Background: when 2c236aa added the /admin/announcements
+ * page, only 26 of the 40 pages.announcements.* entries
+ * were registered into the locale catalogs -- the
+ * remaining 14 (form labels, validation messages, row
+ * actions, the update success toast) were missing from
+ * both zh-CN and en-US, and at runtime the
+ * defaultMessage fallback covered it up: the English UI
+ * fell back to Chinese across the whole page and the
+ * console printed a "[React Intl] Missing message" error
+ * on every render; the menu key
+ * menu.AccessControl.Announcements was missing in both
+ * languages too, and the sidebar printed it once per
+ * render.
  *
- * 本用例扫描页面源码里引用的全部 pages.announcements.* id，断言在
- * zh-CN / en-US 两个目录里都存在；并单独断言菜单键。新增词条时本用例自动
- * 跟进；再出现「代码引用了未登记的 id」即失败。
+ * This case scans all pages.announcements.* ids
+ * referenced in the page source and asserts they exist
+ * in both the zh-CN and en-US catalogs; it also asserts
+ * the menu key separately. New entries are picked up
+ * automatically; a "code references an unregistered id"
+ * recurrence fails the case.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +36,7 @@ const enMenu = fs.readFileSync(path.join(WEB_ROOT, 'src', 'locales', 'en-US', 'm
 
 const source = fs.readFileSync(PAGE_TSX, 'utf8');
 
-// 页面里所有 t('pages.announcements.xxx', '默认文案') 形式的 id 引用
+// every id reference in the page shaped t('pages.announcements.xxx', 'default copy')
 const idMatches = source.match(/['"]pages\.announcements\.[A-Za-z0-9.]+['"]/g) ?? [];
 const ids = Array.from(new Set(idMatches.map((m) => m.slice(1, -1))));
 

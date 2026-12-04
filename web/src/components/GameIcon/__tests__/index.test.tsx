@@ -1,6 +1,9 @@
 /**
- * GameIcon 回归：icon 优先、空值/加载失败兜底骰子、尺寸钳制上限 64、
- * icon 值变化重置失败态（组件复用切游戏不残留兜底）。
+ * The GameIcon regression: icon first, the empty-value/
+ * load-failure dice fallback, the size clamp capped at
+ * 64, and a changed icon value resetting the failure
+ * state (component reuse across games leaves no fallback
+ * behind).
  */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';

@@ -4,7 +4,7 @@ describe('normalizeApiUrl', () => {
   it('returns undefined for nullish inputs; empty string passes through falsy-shortcut', () => {
     expect(normalizeApiUrl(undefined)).toBeUndefined();
     expect(normalizeApiUrl(null)).toBeUndefined();
-    // '' 走 `url ?? undefined` 保底：?? 只兜 null/undefined，空串原样返回
+    // '' goes through the `url ?? undefined` fallback: ?? only catches null/undefined, an empty string is returned as-is
     expect(normalizeApiUrl('')).toBe('');
   });
 
@@ -22,7 +22,7 @@ describe('normalizeApiUrl', () => {
     expect(normalizeApiUrl('https://ops.example.com/api/audit')).toBe(
       'https://ops.example.com/api/v1/audit',
     );
-    // 非 /api 开头的绝对路径保持原样
+    // an absolute path not starting with /api is kept as-is
     expect(normalizeApiUrl('https://cdn.example.com/static/app.js')).toBe(
       'https://cdn.example.com/static/app.js',
     );

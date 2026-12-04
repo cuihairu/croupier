@@ -1,7 +1,12 @@
-/** 操作页多阶段状态反馈派生（D1 状态反馈 Steps）：提交 → 审批 → 执行结果。
+/** The operation page's multi-stage status feedback
+ * derivation (the D1 status-feedback Steps): submit ->
+ * approval -> execution result.
  *
- * 覆盖：在途与失败为短序列终态、审批路径随审批状态推进、审批通过后的续跑类别、
- * 任务路径保持执行中、以及无结果时的空序列。
+ * Covered: in-flight and failure as short-sequence
+ * terminal states, the approval path advancing with the
+ * approval state, the resume category after approval
+ * passes, the task path staying in execution, and the
+ * empty sequence when there is no result.
  */
 import { describeOperationStages, type OperationStageInput } from '../operationStages';
 

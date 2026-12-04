@@ -1,5 +1,7 @@
-/** RightContent 导出的两个轻量组件：SelectLang 包装透传 UmiSelectLang、
- * Question 渲染问号图标并 window.open 跳转文档。 */
+/** RightContent's two exported lightweight components:
+ * the SelectLang wrapper passing through UmiSelectLang,
+ * and Question rendering the question-mark icon and
+ * opening the docs via window.open. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Question, SelectLang } from './index';

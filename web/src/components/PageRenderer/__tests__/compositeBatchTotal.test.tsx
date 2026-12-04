@@ -1,9 +1,15 @@
-/** D2 跨目标总量：x-field-per-target 字段在批量确认（目标数 >1）时追加
- * 「总量 = 每目标值 × 目标数」条目。
+/** D2: the cross-target total: for an x-field-per-target
+ * field, the batch confirm (target count >1) appends the
+ * "total = per-target value times target count" entry.
  *
- * 纯函数：describeConfirmEntries 只对声明 per-target、值为有限数字、目标数
- * >1 的字段乘总量，单位/语义强调复用该字段声明（不做语义猜测）。闭环：表格
- * 区块多选 + 危险工具栏动作打开弹窗，确认框同时列出每目标值与总量。
+ * Pure function: describeConfirmEntries multiplies the
+ * total only for fields declared per-target whose value
+ * is a finite number and whose target count is >1; the
+ * unit and semantic emphasis reuse the field's own
+ * declaration (no semantic guessing). Closed loop: the
+ * table block's multi-select + a dangerous toolbar
+ * action opens the dialog, and the confirm box lists
+ * both the per-target values and the total.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';

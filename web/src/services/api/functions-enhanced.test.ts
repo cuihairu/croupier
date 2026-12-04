@@ -97,7 +97,7 @@ describe('getFunctionInstances', () => {
     });
 
     const { instances } = await getFunctionInstances();
-    // 远端条目的归属标注不得在 normalize 层被剥掉（跨实例聚合的 UI 呈现依据）。
+    // a remote entry's ownership annotation must not be stripped at the normalize layer (the UI basis for cross-instance aggregation).
     expect(instances[0].ownerInstance).toBe('server2');
   });
 
@@ -168,7 +168,7 @@ describe('normalizeLocalizedText', () => {
   });
 
   it('drops non-string values in both canonical and legacy passes', () => {
-    // typeof val === 'string' 三元的 false 侧：number 等非字符串按空处理
+    // the false side of the typeof val === 'string' ternary: numbers and other non-strings are treated as empty
     expect(
       normalizeLocalizedText({ 'zh-CN': 123, 'en-US': 'EN' } as unknown as Record<string, string>),
     ).toEqual({

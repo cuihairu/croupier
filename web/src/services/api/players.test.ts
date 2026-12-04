@@ -12,8 +12,8 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// Authorization 由 requestErrorConfig 的请求拦截器统一注入
-// （含无 token 时的省略），适配层只负责 URL/method/参数形状。
+// Authorization is injected uniformly by the requestErrorConfig request interceptor
+// (including the omission when there is no token); the adapter layer only owns the URL/method/param shape.
 describe('players API adapters', () => {
   beforeEach(() => {
     mockedRequest.mockReset();

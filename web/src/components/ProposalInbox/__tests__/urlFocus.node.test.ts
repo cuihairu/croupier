@@ -1,10 +1,14 @@
 /**
  * @jest-environment node
  *
- * urlFocus SSR 守卫分支：node 环境下 window 未定义，三个读 URL 工具
- * 安全退化为 no-op（读参数返回空串、清参/导航不触碰全局对象）。
- * jsdom 侧行为见 urlFocus.test.ts（此前 jsdom 无法重定义 window，
- * 该守卫分支在浏览器环境测试中不可达）。
+ * The urlFocus SSR-guard branch: with window undefined
+ * in a node environment, the three URL-reading utilities
+ * safely degrade to no-ops (parameter reads return an
+ * empty string; clearing params / navigating does not
+ * touch the global object). For the jsdom-side behavior
+ * see urlFocus.test.ts (jsdom could not redefine window
+ * before, so this guard branch was unreachable in
+ * browser-environment tests).
  */
 import {
   clearProposalKeyParam,

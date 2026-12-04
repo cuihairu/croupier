@@ -45,7 +45,7 @@ describe('menu api', () => {
     expect(mockedRequest).toHaveBeenCalledWith('/api/v1/menus');
     expect(items).toHaveLength(1);
     expect(items[0].labels).toEqual({ 'zh-CN': '资源管理' });
-    // 遗留短 key zh 归一为 zh-CN
+    // the legacy short key zh normalizes to zh-CN
     expect(items[0].children[0].labels).toEqual({ 'zh-CN': '玩家管理' });
     expect(items[0].children[0].parentId).toBe(1);
   });
@@ -148,7 +148,7 @@ describe('menu api 归一兜底分支', () => {
   it('listAccessibleMenus 兼容裸数组响应与空体', async () => {
     mockedRequest.mockResolvedValueOnce([rawMenu]);
     expect(await listAccessibleMenus()).toHaveLength(1);
-    // 空响应体 / items 缺省 → 空数组（不抛错）
+    // an empty response body / items missing -> an empty array (no throw)
     mockedRequest.mockResolvedValueOnce(undefined);
     expect(await listAccessibleMenus()).toEqual([]);
     mockedRequest.mockResolvedValueOnce({ items: [] });
