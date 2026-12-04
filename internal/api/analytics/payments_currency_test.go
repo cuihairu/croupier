@@ -1,10 +1,12 @@
 package analytics
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/cuihairu/croupier/internal/model"
+	"github.com/cuihairu/croupier/internal/svc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -182,5 +184,43 @@ func TestCurrencyStateOfStatsStates(t *testing.T) {
 		default:
 			t.Fatalf("unexpected currency %q", row.Currency)
 		}
+	}
+}
+
+// Handler level: a mixed window's disclosure carries the window-level
+// per-currency aggregate — payer heads are distinct within their currency
+// across the whole window, never summed from day rows.
+func TestPaymentsSummary_MixedWindowCarriesPerCurrencyBreakdown(t *testing.T) {
+	db := setupServiceTestDB(t)
+	ctx := context.Background()
+	pm := model.NewPaymentsModel(db)
+
+	d1 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	d2 := d1.AddDate(0, 0, 1)
+	for _, tx := range []*model.PaymentTransaction{
+		{TransactionID: "m1", GameID: "g", Env: "dev", UserID: "u1", Amount: 10, Currency: "USD", Status: "success", OccurredAt: d1},
+		{TransactionID: "m2", GameID: "g", Env: "dev", UserID: "u1", Amount: 5, Currency: "USD", Status: "success", OccurredAt: d2},
+		{TransactionID: "m3", GameID: "g", Env: "dev", UserID: "u1", Amount: 30, Currency: "EUR", Status: "success", OccurredAt: d2},
+	} {
+		require.NoError(t, pm.CreateTransaction(ctx, tx))
+	}
+
+	for _, groupBy := range []string{"day", "week"} {
+		resp, err := paymentsSummary(ctx, &svc.ServiceContext{PaymentsModel: pm}, &PaymentsSummaryRequest{
+			GameId: "g", Env: "dev",
+			StartDate: "2026-04-30", EndDate: "2026-05-10",
+			GroupBy: groupBy,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, model.CurrencyStateMixed, resp.CurrencyState, groupBy)
+		require.Len(t, resp.RevenueByCurrency, 2, groupBy)
+		by := map[string]CurrencyAmount{}
+		for _, row := range resp.RevenueByCurrency {
+			by[row.Currency] = row
+		}
+		assert.InDelta(t, 15, by["USD"].Revenue, 0.001, groupBy)
+		assert.InDelta(t, 30, by["EUR"].Revenue, 0.001, groupBy)
+		assert.EqualValues(t, 1, by["USD"].Payers, "u1 paying two days is one USD payer")
+		assert.EqualValues(t, 1, by["EUR"].Payers)
 	}
 }
