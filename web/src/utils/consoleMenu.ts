@@ -31,10 +31,10 @@ export function buildConsolePagePath(categoryKey: string, pageKey: string): stri
 }
 
 /**
- * 在 ConsoleMenuSpec 树中递归查找 pageKey 的规范路径。
- * URL 的 categoryKey 段是挂载菜单 key（menu_items 驱动）：页面挂到哪个
- * 菜单，规范路径就是 /console/{menuKey}/{pageKey}。树中未找到（未挂
- * 菜单的直达 URL）返回空串——页面仍按 pageKey 渲染，不做重定向。
+ * Recursively finds the canonical path of pageKey in the ConsoleMenuSpec tree.
+ * The URL's categoryKey segment is the mount-menu key (menu_items driven): whichever menu a page
+ * is mounted under, the canonical path is /console/{menuKey}/{pageKey}. Returns the empty string when
+ * the tree has no match (a direct URL with no menu) -- the page still renders by pageKey, with no redirect.
  */
 export function resolveConsolePageCanonicalPath(
   menu: ConsoleMenuSpec | null | undefined,
@@ -57,10 +57,10 @@ export function resolveConsolePageCanonicalPath(
 }
 
 /**
- * 按 key 深搜菜单树，返回该项的本地化标题；未命中回退 fallback。
- * 发布页面包屑用：URL 段是挂载菜单 key，分类标题以菜单管理下发的
- * LocalizedText 为准（humanize 仅作菜单树未就绪 / key 未挂载时的兜底，
- * 避免面包屑直接露出原始 key）。
+ * Deep-searches the menu tree by key and returns the item's localized title; falls back on a miss.
+ * Used by the publish-page breadcrumb: the URL segment is the mount-menu key, and the category title follows the
+ * LocalizedText delivered by menu management (humanize is only the fallback while the menu tree is not ready /
+ * the key is unmounted, keeping the breadcrumb from exposing the raw key directly).
  */
 export function resolveMenuItemTitle(
   menu: ConsoleMenuSpec | null | undefined,
@@ -80,9 +80,9 @@ export function resolveMenuItemTitle(
   return visit(((menu?.items || []) as unknown as ConsoleMenuItem[]) || []) || fallback;
 }
 
-/** ConsoleMenuSpec 子节点 → 侧边栏菜单项。
- * 子项可能是挂载页面（叶子）或子菜单（菜单树任意层级嵌套）——
- * menu_items 驱动后树深不限，递归展开。 */
+/** ConsoleMenuSpec child nodes -> sidebar menu items.
+ * A child may be a mounted page (leaf) or a submenu (nested at an arbitrary menu-tree depth) --
+ * once menu_items drives the tree its depth is unbounded, so expansion is recursive. */
 const toConsoleChild = (node: ConsoleMenuItem, locale: string): RuntimeMenuItem => ({
   key: node.path,
   path: node.path,
@@ -95,8 +95,8 @@ const toConsoleChild = (node: ConsoleMenuItem, locale: string): RuntimeMenuItem 
 });
 
 /**
- * 运行控制台动态菜单只来自 ConsoleMenuSpec。
- * 这里只合并到静态控制台根菜单，不引入 locale key 或旧 workspace 来源。
+ * The runtime console's dynamic menu comes only from ConsoleMenuSpec.
+ * It merges into the static console root menu only; no locale keys or legacy workspace sources are introduced.
  */
 export function buildMenuFromConsoleSpec(
   defaultMenuData: RuntimeMenuItem[],
@@ -111,7 +111,7 @@ export function buildMenuFromConsoleSpec(
         path: category.path,
         name: resolveLocalizedText(category.title, locale, category.key),
         locale: false,
-        // 分类项此前从不带 icon——后端已回填组内首个非空图标，子项透传自身 icon。
+        // Category items never carried an icon before -- the backend now fills in the group's first non-empty icon, and child items pass through their own icon.
         icon: resolveMenuIcon(category.icon),
         children: (category.children || []).map((child) => toConsoleChild(child, locale)),
       }));

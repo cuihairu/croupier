@@ -1,14 +1,14 @@
 /**
- * Schema 方言归一与能力判定（SUI-009）——前端侧。
+ * Schema dialect normalization and capability checks (SUI-009) -- the frontend side.
  *
- * 与 Go 侧 internal/dashboard/spec/schema_dialect.go 对同一批样例判定一致：
- * 归一契约把 OpenAPI 3.0 `nullable: true` 与 3.1 `type: [T, "null"]` 统一为
- * `type` 数组（"null" 恒在末位），主类型 = 数组首个非 null 元素。表单控件
- * 派生、必填判定与能力分类都从这里取主类型/可空标记，避免 `type === 'string'`
- * 这类严格相等在 `["string","null"]`（或多类型联合）上失效。
+ * Judgments match the Go side (internal/dashboard/spec/schema_dialect.go) on the same sample set:
+ * the normalization contract unifies OpenAPI 3.0 `nullable: true` and 3.1 `type: [T, "null"]` into a
+ * `type` array ("null" always last), with the primary type = the array's first non-null element. Form-control
+ * derivation, required checks, and capability classification all read the primary type/nullable mark from here,
+ * avoiding strict equality like `type === 'string'` failing on `["string","null"]` (or multi-type unions).
  *
- * 能力判定与 Go `ClassifySchemaSupport` 同规则（条件 schema / 元组 /
- * 多类型联合 → degraded），样例集锁定于支持矩阵文档并被两端单测锁定。
+ * Capability checks follow the same rules as Go's `ClassifySchemaSupport` (conditional schema / tuple /
+ * multi-type union -> degraded); the sample set is pinned in the support-matrix doc and locked by unit tests on both ends.
  */
 
 export type SchemaCapability = 'supported' | 'degraded' | 'unsupported';
@@ -25,7 +25,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** 主类型：type 字符串，或 type 数组首个非 null 元素；无 type 时 undefined。 */
+/** The primary type: the type string, or the type array's first non-null element; undefined when there is no type. */
 export function primarySchemaType(schema: SchemaLike | undefined): string | undefined {
   const t = schema?.type;
   if (typeof t === 'string') return t;
@@ -36,7 +36,7 @@ export function primarySchemaType(schema: SchemaLike | undefined): string | unde
   return undefined;
 }
 
-/** 该字段是否接受显式 null（type 数组含 "null"，或遗留 3.0 `nullable: true`）。 */
+/** Whether the field accepts an explicit null (the type array contains "null", or the legacy 3.0 `nullable: true`). */
 export function isNullableSchema(schema: SchemaLike | undefined): boolean {
   if (Array.isArray(schema?.type)) return (schema?.type as string[]).includes('null');
   return schema?.nullable === true;
@@ -57,7 +57,7 @@ function hasTuple(node: Record<string, unknown>): boolean {
   return Array.isArray(node.items);
 }
 
-/** 能力判定：与 Go `ClassifySchemaSupport` 同规则，递归全部子 schema 位置。 */
+/** Capability check: same rules as Go's `ClassifySchemaSupport`, recursing through every subschema position. */
 export function classifySchemaSupport(schema: unknown): SchemaCapability {
   if (!isObject(schema)) return 'supported';
   if (hasConditionalSchema(schema) || hasTuple(schema) || isMultiTypeUnion(schema.type)) {
@@ -69,7 +69,7 @@ export function classifySchemaSupport(schema: unknown): SchemaCapability {
   return 'supported';
 }
 
-/** 返回一个 schema 键下的所有子 schema 节点（与 Go `subschemasOf` 同位置）。 */
+/** Returns every subschema node under one schema key (same positions as Go's `subschemasOf`). */
 function subschemasOf(node: Record<string, unknown>): unknown[] {
   const mapKeys = [
     'properties',
