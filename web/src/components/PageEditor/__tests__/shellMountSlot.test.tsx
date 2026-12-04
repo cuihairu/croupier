@@ -1,8 +1,13 @@
-/** PageEditor shell（页面信息卡片）：挂载菜单插槽渲染在 body 内、
- * 旧「分类 key」编辑入口已移除（menu_items 挂载是导航唯一事实源）；
- * + 插槽归属「页面与菜单信息」卡片而非「页面结构」；
- * + renderBody 分支（缺配置 Empty / 未知类型 / composite 区块渲染）、
- * 页面排序默认值与 onChange(order) 接线、readonly 表单禁用。 */
+/** The PageEditor shell (the page-info card): the
+ * mount-menu slot renders inside body, and the old
+ * "category key" edit entry is removed (the menu_items
+ * mount is the navigation's single source of truth);
+ * + the slot belongs to the "page and menu info" card, not
+ * the "page structure" one;
+ * + the renderBody branches (missing-config Empty / unknown
+ * type / composite block rendering), the page-sort default
+ * and the onChange(order) wiring, and the readonly form
+ * disabled. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import PageEditor from '../index';
@@ -154,7 +159,7 @@ describe('PageEditor shell renderBody 分支', () => {
     expect(screen.getByText('player')).toBeInTheDocument();
     expect(screen.getByText(/玩家 · 视图 table/)).toBeInTheDocument();
     expect(screen.getByText(/联动 mail,task/)).toBeInTheDocument();
-    // 组合页生成器托管提示
+    // the composite-page generator hosted hint
     expect(screen.getByText(/组合页由生成器按资源契约自动维护/)).toBeInTheDocument();
   });
 
@@ -168,7 +173,7 @@ describe('PageEditor shell renderBody 分支', () => {
     } as unknown as PageSpec;
     render(<PageEditor value={value} onChange={() => {}} />);
     expect(screen.getByText(/组合页由生成器按资源契约自动维护/)).toBeInTheDocument();
-    // 区块行格式为「标题 · 视图 x」；空 sections 不出现该行（提示语自身含「视图」字样）
+    // the block row is formatted "title - view x"; with empty sections the row does not appear (the hint copy itself contains the word "view")
     expect(screen.queryByText(/· 视图/)).not.toBeInTheDocument();
   });
 });

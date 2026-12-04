@@ -1,8 +1,13 @@
 /**
- * SortableList 替身按真实组件语义调用 getKey(item) 作 React key，
- * 补齐 Resource/Report 两个页面编辑器列表的 getKey 与 onReorder 覆盖：
- * 1. ResourcePageEditor 列表列：getKey + 列重排 onReorder；
- * 2. ReportPageEditor 指标列表：getKey + 指标重排 onReorder（维度侧既有用例已覆盖）。
+ * The SortableList stand-in calls getKey(item) as the
+ * React key with the real component's semantics,
+ * completing the getKey and onReorder coverage of the
+ * Resource/Report page editors' lists:
+ * 1. the ResourcePageEditor columns list: getKey + the
+ *    column reorder onReorder;
+ * 2. the ReportPageEditor metrics list: getKey + the
+ *    metric reorder onReorder (the dimension side is
+ *    already covered by existing cases).
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -28,7 +33,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：与真实组件一致地用 getKey(item) 作 key，另给「重排」按钮
+// the SortableList stand-in: uses getKey(item) as the key exactly like the real component, plus a "reorder" button
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -126,7 +131,7 @@ describe('SortableList getKey / onReorder 覆盖', () => {
     const onChange = jest.fn();
     render(<ReportPageEditor value={reportValue()} onChange={onChange} />);
 
-    // 数据集面板内两个列表：[0]=维度、[1]=指标
+    // two lists inside the dataset panel: [0] = dimensions, [1] = metrics
     expect((await screen.findAllByTestId('sortable-stub')).length).toBe(2);
     fireEvent.click(screen.getAllByTestId('stub-reorder')[1]);
 

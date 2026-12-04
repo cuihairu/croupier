@@ -1,5 +1,7 @@
-/** ResourcePageEditor 残余分支：updateForm 已配置时的面板头部「更新」Tag
- * 与更新表单编辑器（既有用例只覆盖 updateForm 缺省的「未配置」回退）。 */
+/** The ResourcePageEditor residual branches: the panel
+ * header's "update" Tag when updateForm is configured and
+ * the update-form editor (the existing cases only cover
+ * the "not configured" fallback of a missing updateForm). */
 import React from 'react';
 import { fireEvent, render, screen, within, configure } from '@testing-library/react';
 import ResourcePageEditor from '../ResourcePageEditor';
@@ -62,7 +64,7 @@ const openPanel = (title: string): void => {
   fireEvent.click(header);
 };
 
-/** 打开 Select 下拉并点击匹配文案的选项（限定当前可见下拉） */
+/** Opens the Select dropdown and clicks the option matching the copy (scoped to the currently visible dropdown) */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   let found: HTMLElement | undefined;
@@ -85,7 +87,7 @@ const pickOption = async (combobox: HTMLElement, label: string): Promise<void> =
   fireEvent.click(found);
 };
 
-/** 更新表单编辑区（标题与其后的编辑器容器） */
+/** The update-form editing area (the title and the editor container after it) */
 const updateFormScope = (): HTMLElement => {
   const title = screen.getByText('更新表单');
   const wrap = title.parentElement;

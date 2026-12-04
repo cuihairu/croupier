@@ -1,8 +1,12 @@
-/** ResultViewRenderer 覆盖。
+/** The ResultViewRenderer coverage.
  *
- * 覆盖路径：renderJSONValueSummary 全类型分派（空值/布尔/标量/数组/对象/空对象）、
- * 组件三分支（无数据 Alert / 未声明 fields Alert / 对象 Descriptions）、
- * 非对象数据时 result 单字段直通与结构不匹配告警、title 本地化回退。 */
+ * Covered paths: renderJSONValueSummary's full type
+ * dispatch (empty/boolean/scalar/array/object/empty
+ * object), the component's three branches (no-data Alert
+ * / undeclared fields Alert / object Descriptions), the
+ * single-field pass-through of a non-object result plus
+ * the shape-mismatch warning, and the title localization
+ * fallback. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ResultViewRenderer, { renderJSONValueSummary } from '../ResultViewRenderer';
@@ -36,7 +40,7 @@ describe('renderJSONValueSummary', () => {
   it.each(cases)('$name', ({ value, text }) => {
     const { container } = render(<>{renderJSONValueSummary(value as never)}</>);
     expect(container.textContent).toMatch(typeof text === 'string' ? new RegExp(text) : text);
-    // 截断场景：第 7 个 key 不出现
+    // the truncation case: the 7th key does not appear
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       expect(container.textContent).not.toContain('g');
     }
@@ -113,7 +117,7 @@ describe('ResultViewRenderer', () => {
     expect(screen.getByText('是')).toBeInTheDocument();
     expect(screen.getByText('数量')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
-    // 缺省 title → localizedText 回退 key
+    // a missing title -> localizedText falls back to the key
     expect(screen.getByText('extra')).toBeInTheDocument();
     expect(screen.getByText('x')).toBeInTheDocument();
   });

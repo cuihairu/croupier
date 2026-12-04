@@ -1,12 +1,15 @@
-/** HeaderDropdown：Dropdown 透传包装——overlayClassName 与 createStyles 内置类合并、
- * placement/children/menu 透传、不传 overlayClassName 时仅内置样式。 */
+/** HeaderDropdown: a pass-through Dropdown wrapper --
+ * overlayClassName merges with the createStyles built-in
+ * classes, placement/children/menu pass through, and
+ * without an overlayClassName only the built-in styles
+ * apply. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import HeaderDropdown from './index';
 
 const menuProps = { items: [{ key: 'edit', label: '下拉菜单项' }] };
 
-/** hover 触发器打开弹层，返回弹层根元素（.ant-dropdown）。 */
+/** Opens the popup by hovering the trigger; returns the popup root element (.ant-dropdown). */
 async function openDropdown(triggerText: string): Promise<HTMLElement> {
   fireEvent.mouseEnter(screen.getByText(triggerText));
   const item = await screen.findByText('下拉菜单项', undefined, { timeout: 5000 });
@@ -35,7 +38,7 @@ describe('HeaderDropdown', () => {
     const popup = await openDropdown('触发器乙');
     expect(popup.className).toContain('ant-dropdown');
     expect(popup.className).not.toContain('my-overlay-cls');
-    // antd 将 bottomCenter 归一为 placement-bottom（区别于默认 bottomLeft）
+    // antd normalizes bottomCenter to placement-bottom (distinct from the default bottomLeft)
     expect(popup.classList.contains('ant-dropdown-placement-bottom')).toBe(true);
     expect(popup.classList.contains('ant-dropdown-placement-bottomLeft')).toBe(false);
   });

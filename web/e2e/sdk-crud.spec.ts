@@ -1,5 +1,5 @@
 /**
- * 场景 2: SDK CRUD - 资源页面功能
+ * Scenario 2: SDK CRUD - the resource page feature
  */
 
 import { test, expect } from '@playwright/test';
@@ -218,7 +218,7 @@ test.describe('SDK CRUD', () => {
     await waitForPageReady(page);
     await waitForTable(page);
 
-    // 验证 ProTable 渲染
+    // verifying the ProTable renders
     await expectTableVisible(page);
   });
 
@@ -227,7 +227,7 @@ test.describe('SDK CRUD', () => {
     await waitForPageReady(page);
     await waitForTable(page);
 
-    // SDK CRUD 页面声明了 create binding 时，新建入口必须真实存在。
+    // when the SDK CRUD page declares a create binding, the create entry must really exist.
     const createBtn = page.locator('button:has-text("新建"), button:has-text("创建")').first();
     await expect(createBtn).toBeVisible();
     await createBtn.click();

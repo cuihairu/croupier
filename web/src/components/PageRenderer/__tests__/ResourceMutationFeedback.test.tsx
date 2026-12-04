@@ -1,8 +1,11 @@
-/** ResourceMutationFeedback 写操作反馈（D1 状态反馈切片）。
+/** The ResourceMutationFeedback write-operation feedback
+ * (the D1 status-feedback slice).
  *
- * 覆盖流程进度（Steps 阶段 + Progress 状态）与结果面（Alert/Result）的
- * running / success / error 三形态，验证作为 ResourcePageRenderer 模板面
- * 写操作反馈的复用契约。
+ * Covers the flow progress (Steps stages + Progress
+ * status) and the result face (Alert/Result) across the
+ * running / success / error three forms, verifying the
+ * reuse contract as the write-operation feedback of the
+ * ResourcePageRenderer template face.
  */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -70,8 +73,8 @@ describe('ResourceMutationFeedback', () => {
     expect(screen.getByText(/本次变更未写入/)).toBeInTheDocument();
   });
 
-  // GUX-013 执行回执：渲染器白名单提取的可追溯标识在结果面常驻展示；
-  // 空回执（无真实返回）不渲染回执区
+  // the GUX-013 execution receipt: the traceable identifier extracted by the renderer's whitelist stays visible on the result face;
+  // an empty receipt (no real return) does not render the receipt area
   it('receipt：成功面回执条目渲染 + 空回执不渲染', () => {
     const { container, rerender } = render(
       <App>

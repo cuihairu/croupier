@@ -1,14 +1,22 @@
 /**
- * ConvertToIncidentModal 单测（docs/design/incident-reports.md §4.3 转事故）：
- * - prefill=null → 弹窗不渲染；
- * - 打开即拉启用类别，prefill 标题/严重度进表单，Ref 关联只读回显；
- * - 提交：createIncident 收到表单值 + prefill 的 detectedAt/refType/refId，
- *   成功后回调 onConverted/onClose；
- * - 关联行：refType 缺省时不渲染关联回显。
+ * The ConvertToIncidentModal unit test
+ * (docs/design/incident-reports.md section 4.3, the
+ * convert-to-incident flow):
+ * - prefill=null -> the dialog does not render;
+ * - opening pulls the enabled categories, the prefill
+ *   title/severity enter the form, and the Ref association
+ *   echoes read-only;
+ * - submit: createIncident receives the form values plus
+ *   the prefill's detectedAt/refType/refId; on success the
+ *   onConverted/onClose callbacks fire;
+ * - the association row: with refType missing the
+ *   association echo does not render.
  *
- * mock 口径：incident 服务全 mock；Modal 是 portal——按 document 查询
- * （web jest 坑档：Modal portal 用 document 查询）；antd 默认 locale=en，
- * 确定按钮文案 OK。
+ * Mock conventions: the incident service is mocked
+ * wholesale; the Modal is a portal -- query via document
+ * (the web jest pit file: Modal portal uses document
+ * queries); antd's default locale is en, so the confirm
+ * button copy is OK.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -94,7 +102,7 @@ describe('ConvertToIncidentModal', () => {
     await waitFor(() => expect(mFetch).toHaveBeenCalledWith(true));
     const titleInput = document.querySelector<HTMLInputElement>('.ant-modal input#title');
     expect(titleInput?.value).toBe('HighErrorRate on game-svc');
-    // Ref 关联是只读 Input 回显（disabled，排除 Select 的内部 input）
+    // the Ref association is a read-only Input echo (disabled; exclude the Select's internal input)
     await waitFor(() => {
       const disabled = Array.from(
         document.querySelectorAll<HTMLInputElement>('.ant-modal input.ant-input[disabled]'),
@@ -139,7 +147,7 @@ describe('ConvertToIncidentModal', () => {
       />,
     );
     await waitFor(() => expect(mFetch).toHaveBeenCalled());
-    // 时刻行回显在，Ref 行不在（ant-input 的 disabled 输入只有时刻一个）
+    // the moment row echo is present, the Ref row is not (the only disabled ant-input is the moment one)
     await waitFor(() => {
       const disabled = Array.from(
         document.querySelectorAll<HTMLInputElement>('.ant-modal input.ant-input[disabled]'),
