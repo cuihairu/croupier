@@ -1,6 +1,7 @@
 /**
- * 主题偏好的 React 绑定（useSyncExternalStore 订阅 utils/themeMode 的外部
- * store）。快照是原始字符串（稳定引用），preset/明暗任一变化都会触发重渲染。
+ * The React binding for the theme preference (useSyncExternalStore subscribing to the external
+ * store in utils/themeMode). The snapshot is the raw string (a stable reference); a change to
+ * either the preset or the light/dark choice triggers a re-render.
  */
 import { useSyncExternalStore } from 'react';
 import {
@@ -27,22 +28,22 @@ function getPresetSnapshot(): ThemePreset {
   return readThemePreset();
 }
 
-/** 主题套偏好（'blue' 默认 | 'inkpink'），设置页 Segmented 直接绑定 */
+/** The theme-set preference ('blue' default | 'inkpink'); bound directly by the settings page's Segmented */
 export function useThemePreset(): ThemePreset {
   return useSyncExternalStore(subscribeThemePref, getPresetSnapshot, () => DEFAULT_THEME_PRESET);
 }
 
-/** 用户明暗偏好三档值（'light' | 'dark' | 'system'），设置页 Segmented 直接绑定 */
+/** The user's three-valued light/dark preference ('light' | 'dark' | 'system'); bound directly by the settings page's Segmented */
 export function useThemePref(): ThemePref {
   return useSyncExternalStore(subscribeThemePref, getPrefSnapshot, () => 'system');
 }
 
-/** 当前生效主题（跟随系统档已按 prefers-color-scheme 解析） */
+/** The currently effective theme (the follow-system choice is already resolved per prefers-color-scheme) */
 export function useResolvedTheme(): ResolvedTheme {
   return useSyncExternalStore(subscribeThemePref, getResolvedSnapshot, () => 'light');
 }
 
-/** 主题套 + 生效明暗一次取齐（ThemeSync 等同时消费两维的组件用） */
+/** Theme set + effective light/dark taken in one call (for ThemeSync and other components that consume both dimensions) */
 export function usePresetAndResolvedTheme(): { preset: ThemePreset; resolved: ResolvedTheme } {
   const preset = useThemePreset();
   const resolved = useResolvedTheme();
@@ -50,9 +51,10 @@ export function usePresetAndResolvedTheme(): { preset: ThemePreset; resolved: Re
 }
 
 /**
- * 当前主题套的主色 hex（蓝 #1677ff / 墨粉 #93394d）。供无法走 CSS 变量的
- * 场景使用：SVG 属性（fill/stroke 不认 var()）、图表库序列色、antd Tag
- * 的 color prop 等需要真色值的入口。CSS 场景请用 var(--brand-*)。
+ * The current theme set's primary color hex (blue #1677ff / ink pink #93394d). For scenarios that
+ * cannot go through CSS variables: SVG attributes (fill/stroke do not understand var()), chart
+ * series colors, the antd Tag color prop, and other entries that need a real color value. In CSS
+ * contexts use var(--brand-*).
  */
 export function useThemeAccent(): string {
   const preset = useThemePreset();

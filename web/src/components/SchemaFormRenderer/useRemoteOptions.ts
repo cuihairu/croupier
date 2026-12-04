@@ -1,9 +1,10 @@
 /**
- * F9：远程选项源 hook。
+ * F9: the remote-options-source hook.
  *
- * 按 RemoteOptionsSpec 调用对应 collection_query 函数拉取选项；
- * 会话级缓存（同 functionId+搜索词只拉一次）；失败静默降级为空选项
- * （widget 退化为普通输入）。labelPath/valuePath 支持 `*` 通配数组段。
+ * Per RemoteOptionsSpec it calls the matching collection_query function to pull options;
+ * session-level caching (the same functionId + search term pulls only once); failure silently
+ * degrades to empty options (the widget falls back to a plain input). labelPath/valuePath support
+ * the `*` wildcard array segment.
  */
 
 import { useEffect, useState } from 'react';
@@ -15,17 +16,17 @@ export interface RemoteOption {
   value: string;
 }
 
-/** 会话级缓存：key = functionId + '::' + search；失败结果不缓存 */
+/** Session-level cache: key = functionId + '::' + search; failed results are not cached */
 const cache = new Map<string, RemoteOption[]>();
 const inflight = new Map<string, Promise<RemoteOption[]>>();
 
-/** 清空会话级缓存（测试用；生产会话期内常驻）。 */
+/** Clears the session-level cache (for tests; it lives for the whole session in production). */
 export function clearRemoteOptionsCache(): void {
   cache.clear();
   inflight.clear();
 }
 
-// JSON Pointer 取值，支持 `*` 通配数组段（路径形如 items 数组按名取子字段）。
+// JSON Pointer lookup, supports the `*` wildcard array segment (a path like items takes a child field by name from the array).
 export function selectByPointer(
   data: JSONValue | undefined,
   pointer?: string,
@@ -97,7 +98,7 @@ async function fetchOptions(spec: RemoteOptionsSpec, search: string): Promise<Re
       return options;
     })
     .catch(() => {
-      // 失败降级：不缓存、不抛错（widget 退化为普通输入）
+      // Failure degradation: no caching, no throwing (the widget falls back to a plain input)
       inflight.delete(key);
       return [] as RemoteOption[];
     });
@@ -119,7 +120,7 @@ export function useRemoteOptions(
       setState({ options: [], loading: false });
       return;
     }
-    // 无 searchParam 时不响应搜索词（一次性数据源）
+    // Ignores the search term when there is no searchParam (a one-shot data source)
     const effectiveSearch = spec.searchParam ? search.trim() : '';
     const key = `${spec.functionId}::${effectiveSearch}`;
     const cached = cache.get(key);
