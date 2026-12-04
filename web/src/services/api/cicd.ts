@@ -1,7 +1,7 @@
 import { request } from '@umijs/max';
 import { getScope, scopeReadyPromise } from '@/stores/scope';
 
-// 外部 CI/CD 接入（OPEN-ISSUES #58，可插拔 provider）。
+// External CI/CD integration (OPEN-ISSUES #58, pluggable providers).
 // Source: internal/api/cicd/service.go
 
 export type CicdKind = 'jenkins' | 'gitlab-ci' | 'github-actions' | 'generic';
@@ -13,12 +13,12 @@ export type CicdIntegration = {
   kind: CicdKind;
   name: string;
   endpoint: string;
-  /** 是否已配置凭据（明文不回显） */
+  /** Whether credentials are configured (never echoed in plaintext) */
   tokenSet: boolean;
-  /** 掩码回显：****+尾4 */
+  /** Masked echo: **** + last 4 */
   tokenMasked: string;
-  /** provider 专属键值（jenkins: job/crumbDisabled；gitlab-ci: project/ref；
-   *  github-actions: repo/workflow/ref；generic: pipeline/triggerUrl/statusUrl/headerName/headerValue） */
+  /** Provider-specific key/value pairs (jenkins: job/crumbDisabled; gitlab-ci: project/ref;
+   *  github-actions: repo/workflow/ref; generic: pipeline/triggerUrl/statusUrl/headerName/headerValue) */
   extra: Record<string, string>;
   enabled: boolean;
   createdBy: string;
@@ -27,7 +27,7 @@ export type CicdIntegration = {
 
 export type CicdIntegrationListResp = {
   items: CicdIntegration[];
-  /** 注册表可用类型（后端返回，前端动态表单据此渲染） */
+  /** The registry types available (returned by the backend; the dynamic form renders from this) */
   kinds: string[];
 };
 
@@ -37,7 +37,7 @@ export type CicdIntegrationInput = {
   kind: CicdKind;
   name: string;
   endpoint: string;
-  /** 空串 = 保留原凭据（更新时） */
+  /** Empty string = keep the original credentials (on update) */
   token?: string;
   extra?: Record<string, string>;
   enabled?: boolean;
@@ -73,7 +73,7 @@ const withScope = (params?: Record<string, unknown>): Record<string, unknown> =>
   return { gameId: scope.gameId ?? '', env: scope.env ?? '', ...params };
 };
 
-/** 接入列表 + 注册类型闭集（等待顶栏 scope 校验完成，避免拿旧 scope 查询） */
+/** The integrations list + the closed set of registry types (waits for the top-bar scope check to finish; avoids querying with a stale scope) */
 export async function fetchCicdIntegrations(): Promise<CicdIntegrationListResp> {
   await scopeReadyPromise;
   return request<CicdIntegrationListResp>('/api/v1/cicd/integrations', {

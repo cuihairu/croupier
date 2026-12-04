@@ -15,11 +15,13 @@ const { Text } = Typography;
 type ApplyFormValues = { reason: string };
 
 /**
- * 权限 Tab：权限树（角色 → 资源 → 操作）+ 可申请权限列表 + 申请弹窗。
+ * The permissions tab: the permission tree (role -> resource -> action) + the list of permissions
+ * that can be requested + the request dialog.
  *
- * 原先是单层 `SimpleList` 平铺「已授权」，既没有资源/操作分层，也没有
- * 已授权/未授权的两态区分（docs/BUGS.md BUG-020）。现在树结构由
- * `PermissionTreeView` 渲染，汇总列表保留在下方作为紧凑视图。
+ * It was originally a flat single-layer `SimpleList` of "authorized" items, with neither a
+ * resource/action split nor the authorized/unauthorized two-state distinction (docs/BUGS.md BUG-020).
+ * The tree structure is now rendered by `PermissionTreeView`, with the summary list kept below as a
+ * compact view.
  */
 export default function PermissionsTab({
   groups,
@@ -33,11 +35,11 @@ export default function PermissionsTab({
   groups: { resource: string; actions: string[]; scope?: string }[];
   candidates: PermissionApplyItem[];
   catalogAvailable: boolean;
-  /** 逐角色授权明细；缺失时树退化为「仅已授权」单层结构 */
+  /** Per-role authorization details; when missing, the tree degrades to a flat "authorized only" structure */
   roleGrants?: RoleGrant[];
-  /** 全量权限目录，用于渲染未授权项 */
+  /** The full permission catalog, used to render the unauthorized items */
   catalog?: PermissionCatalogEntry[];
-  /** 账号持通配权限 */
+  /** The account holds wildcard permissions */
   fullAccess?: boolean;
   username?: string;
 }) {
@@ -45,8 +47,8 @@ export default function PermissionsTab({
   const intl = useIntl();
   const navigate = useNavigate();
   const formatMessage = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
-  // 「复制申请文案」按钮在弹窗外定义、只做校验+取值不提交；formRef 指向当前
-  // 挂载的表单实例（destroyOnHidden 下每次打开都是新实例）
+  // The "copy request text" button is defined outside the dialog and only validates + takes values without submitting; formRef points to the
+  // currently mounted form instance (under destroyOnHidden every open creates a new instance)
   const formRef = useRef<FormInstance<ApplyFormValues> | undefined>(undefined);
   const [modalVisible, setModalVisible] = useState(false);
   const [selected, setSelected] = useState<PermissionApplyItem | null>(null);
@@ -88,7 +90,7 @@ export default function PermissionsTab({
       message.success(formatMessage('profile.permissions.apply.submit.success'));
       return true;
     } catch {
-      // 部分环境可能未开放反馈写入，降级为复制文案+人工提交流程
+      // Some environments may not have feedback writing enabled; degrade to copy-text + manual submission flow
       await navigator.clipboard.writeText(content);
       message.warning(formatMessage('profile.permissions.apply.submit.fallback'));
       return false;
