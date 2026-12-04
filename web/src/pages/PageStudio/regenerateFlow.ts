@@ -1,19 +1,19 @@
 /**
- * 「重新生成草稿」冲突恢复流（OPEN-ISSUES #31）。
+ * The "regenerate draft" conflict recovery flow (OPEN-ISSUES #31).
  *
- * regenerate 会按最新 Proposal 覆盖草稿内容（后端 regenerateDraft 走
- * applyPageSpecToModel 重写），draftRevision 乐观锁是**保护性**的：防
- * 「覆盖未见过的他人编辑」。但 revision 快照来自页面加载，服务端链路
- * （accept-and-publish / 批量重发布 / 其他运营保存）随时会 bump revision
- * ——客户端列表必然变陈旧，409 成为常态死胡同。
+ * regenerate overwrites the draft content with the latest Proposal (the backend regenerateDraft rewrites via
+ * applyPageSpecToModel); the draftRevision optimistic lock is **protective**: it guards against overwriting
+ * someone else's edit you have never seen. But the revision snapshot comes from the page load, and the
+ * server-side chain (accept-and-publish / batch republish / other operator saves) can bump the revision
+ * at a moment's notice -- the client's list is inevitably stale, and 409 becomes a routine dead end.
  *
- * 恢复策略：409 details.current 是服务端权威 revision。regenerate 的内容
- * 来源是 Proposal 而非客户端，本地没有任何会被丢弃的未提交输入，所以
- * 「知情确认 + 用 current 重试一次」既保留乐观锁的保护语义（用户明确
- * 同意覆盖），又不把用户堵死在 409。
+ * Recovery policy: the 409 details.current is the server-authoritative revision. regenerate's content comes
+ * from the Proposal, not the client, so the local side holds no uncommitted input that would be discarded;
+ * "informed confirm + retry once with current" keeps the optimistic lock's protective semantics (the user
+ * explicitly agrees to the overwrite) without dead-ending the user on 409.
  */
 
-/** Umi request ResponseError 中本功能消费的形态（收窄用，勿放宽）。 */
+/** The shape of the Umi request ResponseError that this feature consumes (for narrowing; do not widen it). */
 interface RegenerateRequestError {
   response?: {
     status?: number;
@@ -25,9 +25,9 @@ interface RegenerateRequestError {
 }
 
 /**
- * 从 regenerate 409 冲突错误提取服务端当前草稿 revision。
- * 后端契约（internal/api/page/service.go regenerateDraft）：
- * 409 + `{ error: "conflict", details: { expected, current, provided } }`。
+ * Extracts the server's current draft revision from a regenerate 409 conflict error.
+ * Backend contract (internal/api/page/service.go regenerateDraft):
+ * 409 + `{ error: "conflict", details: { expected, current, provided } }`.
  */
 export function extractConflictCurrentRevision(error: unknown): number | null {
   if (!error || typeof error !== 'object') return null;
@@ -40,7 +40,7 @@ export function extractConflictCurrentRevision(error: unknown): number | null {
 
 export interface RegenerateFlowDeps {
   regenerate: (pageKey: string, draftRevision: number) => Promise<unknown>;
-  /** 知情确认弹窗：onOk 内的重试失败已归口 onFailure。 */
+  /** The informed-confirm modal: a failed retry inside onOk is routed to onFailure. */
   confirm: (title: string, content: string, onOk: () => Promise<void>) => void;
   onSuccess: (result: unknown) => void | Promise<void>;
   onFailure: () => void;
@@ -58,7 +58,7 @@ export async function runRegenerate(
     await deps.onSuccess(result);
   } catch (error) {
     const current = extractConflictCurrentRevision(error);
-    // revision 相同还 409 说明冲突另有原因，不自动重试
+    // A 409 with the same revision means the conflict has another cause; do not retry automatically
     if (current === null || current === draftRevision) {
       deps.onFailure();
       return;

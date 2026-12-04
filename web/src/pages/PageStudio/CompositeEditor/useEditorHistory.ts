@@ -8,13 +8,13 @@ import {
 } from 'react';
 import type { PageNode } from './model';
 
-/** 编辑器树历史 hook：撤销/重做（50 步快照）+ 树变更统一入口。
- * - setTree 是 history-aware 的唯一树写入通道（past/future 维护在此），
- *   函数式 action 基于 treeRef 求值，避免 setState updater 内副作用
- *   在 StrictMode 双调用下重复入栈。
- * - 撤销/重做后按存活节点清理选择状态（防悬空选中/多选/弹窗编辑态）——
- *   选择状态的 setter 由调用方注入（选择语义仍属编辑器主页）。
- * - Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z / Ctrl+Y 重做。 */
+/** The editor tree history hook: undo/redo (50-step snapshots) + the single entry point for tree changes.
+ * - setTree is the only history-aware tree write channel (past/future maintained here); the functional
+ *   action is evaluated against treeRef so side effects inside a setState updater do not
+ *   push duplicate entries under StrictMode double invocation.
+ * - After undo/redo the selection state is cleaned against surviving nodes (guards dangling
+ *   selection/multi-select/modal edit state) -- the selection setters are injected by the caller (selection semantics stay with the editor's main page).
+ * - Ctrl/Cmd+Z to undo, Ctrl/Cmd+Shift+Z / Ctrl+Y to redo. */
 export function useEditorHistory({
   setSelectedId,
   setMultiIds,
@@ -25,16 +25,16 @@ export function useEditorHistory({
   setEditingModalId: Dispatch<SetStateAction<string | null>>;
 }) {
   const [tree, setTreeState] = useState<PageNode[]>([]);
-  // 撤销/重做历史（快照栈，最多 50 步）
+  // The undo/redo history (snapshot stack, at most 50 steps)
   const [past, setPast] = useState<PageNode[][]>([]);
   const [future, setFuture] = useState<PageNode[][]>([]);
   const treeRef = useRef(tree);
   treeRef.current = tree;
 
-  /** history-aware setTree：所有树变更统一入口（撤销/重做安全网）。
-   * 函数式 action 基于 treeRef 求值（避免 setState updater 内副作用
-   * 在 StrictMode 双调用下重复入栈）。updater 是惰性求值——引用外部可变
-   * ref 前必须先捕获局部常量，否则 render flush 时读到的已是新树。 */
+  /** history-aware setTree: the single entry point for every tree change (the undo/redo safety net).
+   * The functional action is evaluated against treeRef (so side effects inside a setState updater
+   * do not push duplicates under StrictMode double invocation). The updater is evaluated lazily --
+   * capture external mutable refs into local constants first, or the render flush already reads the new tree. */
   const setTree = useCallback((action: SetStateAction<PageNode[]>) => {
     const next =
       typeof action === 'function'
@@ -48,7 +48,7 @@ export function useEditorHistory({
     treeRef.current = next;
   }, []);
 
-  /** 撤销/重做后按存活节点集清理选择状态（防悬空选中/多选/弹窗编辑态）。 */
+  /** After undo/redo the selection state is cleaned against the surviving node set (guards dangling selection/multi-select/modal edit state). */
   const pruneSelection = useCallback(
     (nodes: PageNode[]) => {
       const alive = new Set<string>();
@@ -91,7 +91,7 @@ export function useEditorHistory({
     pruneSelection(next);
   }, [future, pruneSelection]);
 
-  // 快捷键：Ctrl/Cmd+Z 撤销、Ctrl/Cmd+Shift+Z / Ctrl+Y 重做
+  // Shortcuts: Ctrl/Cmd+Z to undo, Ctrl/Cmd+Shift+Z / Ctrl+Y to redo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
