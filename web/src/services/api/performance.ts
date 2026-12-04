@@ -2,13 +2,13 @@ import { request } from '@umijs/max';
 
 // Source: internal/platform/settings/layered.go PerformanceSettingsSnapshot
 export type PerformanceSettingsSnapshot = {
-  /** 均为 0 = 不启用该限制 */
+  /** All zeros = the limit is not enforced */
   maxCpuPct: number;
   maxMemoryPct: number;
   maxDiskPct: number;
   maxConcurrent: number;
   maxThreadCount: number;
-  /** 字节；0 = 沿用默认 */
+  /** Bytes; 0 = keep the default */
   cacheSize: number;
   sources: Record<string, string>;
 };
@@ -49,13 +49,13 @@ export type PerformanceSnapshot = {
   overload: PerformanceOverload;
 };
 
-// GET /api/v1/ops/performance —— 性能参数生效值 + 运行时快照（OPEN-ISSUES #53）
+// GET /api/v1/ops/performance -- the effective performance parameters + a runtime snapshot (OPEN-ISSUES #53)
 export async function fetchPerformance(): Promise<PerformanceSnapshot> {
   return request<PerformanceSnapshot>('/api/v1/ops/performance', { skipErrorHandler: true });
 }
 
-// PUT /api/v1/ops/performance —— 逐键写 perf.* L3 覆盖，返回更新后快照。
-// 阈值仅注记不拦截请求（诚实边界见端点注释）。
+// PUT /api/v1/ops/performance -- writes perf.* L3 overrides key by key and returns the updated snapshot.
+// Thresholds are annotative only and do not block requests (see the endpoint comment for the honest boundary).
 export async function savePerformance(patch: Record<string, number>): Promise<PerformanceSnapshot> {
   return request<PerformanceSnapshot>('/api/v1/ops/performance', {
     method: 'PUT',

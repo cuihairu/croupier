@@ -1,20 +1,20 @@
 /**
- * API 错误稳定码提取（T8/D2）。
+ * Stable-code extraction for API errors (T8/D2).
  *
- * 响应契约：HTTP 状态表达错误类别（409=冲突），body.error 为前端分支
- * snake_case 稳定码，message 为用户可读文本。umi request 对非 2xx 抛
- * ResponseError（.data 即响应体，部分封装挂在 .response.data），本函数从中
- * 取稳定码供渲染层分支，与 execFeedback.errorBody / utils/errors 同口径回退。
+ * Response contract: the HTTP status expresses the error class (409 = conflict), body.error is the frontend's
+ * branchable snake_case stable code, and message is the user-readable text. umi request throws a ResponseError
+ * for non-2xx (the .data is the response body; some wrappers hang it on .response.data); this function takes the
+ * stable code from there for the render layer to branch on, falling back in the same scope as execFeedback.errorBody / utils/errors.
  */
 
 type ErrorLike = { data?: unknown; response?: { data?: unknown } };
 
-/** 提取稳定错误码（如 executor_unbound / binding_stale）；无结构化 body 时返回 ''。 */
+/** Extracts the stable error code (e.g. executor_unbound / binding_stale); returns '' when the body is not structured. */
 export function extractApiErrorCode(err: unknown): string {
   if (err && typeof err === 'object') {
     const like = err as ErrorLike;
-    // 与 utils/errors 同口径：优先 .response.data（axios 1.x ResponseError
-    // 的真实响应体），再回退 .data（部分 umi 封装）；避免两处取到不同体。
+    // Same scope as utils/errors: prefer .response.data (the real response body of the
+    // axios 1.x ResponseError), then fall back to .data (some umi wrappers); keeps the two from reading different bodies.
     const data = like.response?.data ?? like.data;
     if (data && typeof data === 'object') {
       const code = (data as { error?: unknown }).error;
@@ -24,12 +24,12 @@ export function extractApiErrorCode(err: unknown): string {
   return '';
 }
 
-/** 请求结果是否「未知」（D4 超时/网络中断）：传输层失败且请求可能已在服务端
- * 执行，不得按「已失败」提示盲目重试。umi request 对非 2xx 抛 ResponseError
- * （有 .data/.response，服务端已应答=结果已知——即使文案含 timeout 也不算
- * 未知）；传输层抛 TypeError（"Failed to fetch"）/ AbortError 或带 "timeout"
- * 的错误——这类请求可能已到达服务端，写操作结果未知，只能经幂等键安全重试
- * 或查询执行状态。 */
+/** Whether the request result is "unknown" (D4 timeout/network interruption): the transport failed and the request
+ * may already have executed on the server, so it must not be retried blindly with a "failed" prompt. umi request
+ * throws ResponseError for non-2xx (with .data/.response the server has answered = the result is known -- even copy
+ * containing timeout does not count as unknown); the transport layer throws TypeError ("Failed to fetch") /
+ * AbortError or errors carrying "timeout" -- such requests may already have reached the server, a write's result
+ * is unknown, and the only safe retry is via the idempotency key or querying the execution status. */
 export function isResultUnknownError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const like = err as ErrorLike & { name?: unknown; message?: unknown; response?: unknown };
