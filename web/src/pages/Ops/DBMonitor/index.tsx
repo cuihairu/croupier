@@ -36,8 +36,8 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-/** 数据源表单值：对齐 createDBSource/updateDBSource 的 payload 形状；
- * dsn 掩码存储，编辑回填时留空表示不修改 */
+/** Data-source form values: aligned with the payload shape of createDBSource/updateDBSource;
+ * the dsn is stored masked -- leaving it empty on edit backfill means no change */
 type DBSourceFormValues = {
   name: string;
   driver: string;
@@ -50,7 +50,7 @@ type DBSourceFormValues = {
   connWarnRatio?: number;
 };
 
-/** 编辑回填：DSN 不回填（掩码存储），留空表示不修改 */
+/** Edit backfill: the DSN is not backfilled (masked storage); leaving it empty means no change */
 const toDBSourceFormValues = (src: DBSource): DBSourceFormValues => ({
   name: src.name,
   driver: src.driver,
@@ -67,8 +67,8 @@ export default function DBMonitorPage() {
   const access = useAccess();
   const canManage = Boolean(access.canOpsManage);
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a fresh reference on every render; putting it straight into useCallback deps
+  // rebuilds the request effect infinitely; forwarding through a ref stabilizes the callback deps while still reading the latest instance at call time
   const intlRef = useRef(intl);
   intlRef.current = intl;
 
@@ -149,7 +149,7 @@ export default function DBMonitorPage() {
           }),
         );
       } else {
-        // 新增时 DSN 必填校验已保证非空，`|| ''` 仅满足 payload 的类型收窄
+        // On create the DSN required-field validation already guarantees non-empty; the `|| ''` merely satisfies the payload's type narrowing
         await createDBSource({ ...v, dsn: v.dsn || '' });
         message.success(
           intl.formatMessage({
@@ -161,7 +161,7 @@ export default function DBMonitorPage() {
       load();
       return true;
     } catch (error) {
-      // 原语义：提交失败本地 toast（校验失败由 ModalForm 内置拦截，不走到这里）
+      // Original semantics: local toast on submit failure (validation failures are intercepted inside ModalForm and never reach here)
       message.error(
         extractErrorMessage(
           error,
@@ -481,7 +481,7 @@ export default function DBMonitorPage() {
         onOpenChange={setModalOpen}
         modalProps={{ destroyOnHidden: true }}
         width={520}
-        // 原 footer 自定义按钮文案为「保存」，保持不变
+        // The original footer's custom button copy was "Save"; keep it unchanged
         submitter={{
           searchConfig: {
             submitText: intl.formatMessage({
@@ -491,8 +491,8 @@ export default function DBMonitorPage() {
           },
         }}
         layout="vertical"
-        // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-        // 重新挂载：编辑回填 DSN 留空，新增回到 Form.Item 默认值（self/启用）
+        // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts with the newest initialValues:
+        // edit backfill leaves the DSN empty, create falls back to the Form.Item defaults (self/enabled)
         initialValues={editing ? toDBSourceFormValues(editing) : undefined}
         onFinish={onFinish}
       >

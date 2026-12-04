@@ -14,7 +14,7 @@ import type { LocalizedText } from '@/types/dashboard';
 
 const { Text } = Typography;
 
-/** 编辑目标：常量模板的最小结构面（与页面 TemplateDTO 解耦，避免循环 import）。 */
+/** The edit target: the minimal structural face of a constant template (decoupled from the page's TemplateDTO to avoid a circular import). */
 export interface ConstantTemplateTarget {
   key: string;
   name: LocalizedText | string;
@@ -22,7 +22,7 @@ export interface ConstantTemplateTarget {
   tree: PageNode[];
 }
 
-/** 取模板树里 staticForm 节点的 staticSchema（无则返回空串 → 编辑器空态）。 */
+/** Reads the staticSchema of the staticForm node in the template tree (an empty string when absent -> the editor's empty state). */
 function constantSchemaOf(tpl: ConstantTemplateTarget): string {
   for (const node of tpl.tree ?? []) {
     if (!node || typeof node !== 'object') continue;
@@ -36,13 +36,14 @@ function constantSchemaOf(tpl: ConstantTemplateTarget): string {
 }
 
 /**
- * 单条常量编辑弹窗（OPEN-ISSUES #6）：常量随功能开发单个新增/修改，不必走
- * 批量导入。复用 ConstantFieldsEditor（显示名/变量名/逐行选项增删）。
- * - template=null → 新增：与导入通道同语义，每个常量字段独立 POST 成一个
- *   `consts--*` 组件（一种常量一个组件规范）。
- * - template 给定 → 编辑：读取树内 staticSchema 回填，保存走既有
- *   `PUT /component-templates/:key`（后端会重算 digest 供 U11 提醒）。
- * 批量导入通道（ConstantImportModal）原样保留。
+ * The single-constant edit modal (OPEN-ISSUES #6): constants are added/modified individually during feature
+ * development and need not go through batch import. Reuses ConstantFieldsEditor (display name / variable
+ * name / per-line option add/remove).
+ * - template=null -> create: the same semantics as the import channel; each constant field is POSTed
+ *   independently as one `consts--*` component (one constant, one component spec).
+ * - template given -> edit: read the in-tree staticSchema to backfill; saving goes through the existing
+ *   `PUT /component-templates/:key` (the backend recomputes the digest for the U11 reminder).
+ * The batch import channel (ConstantImportModal) is kept as-is.
  */
 export default function ConstantEditModal({
   open,
@@ -51,10 +52,10 @@ export default function ConstantEditModal({
   onSaved,
 }: {
   open: boolean;
-  /** null = 新增单常量；否则编辑该常量模板。 */
+  /** null = create a single constant; otherwise edit that constant template. */
   template: ConstantTemplateTarget | null;
   onCancel: () => void;
-  /** 保存成功回调（编辑传常量名；新增传创建数量文案）。 */
+  /** The save-success callback (edit passes the constant name; create passes created-count copy). */
   onSaved: (summary: string) => void;
 }) {
   const [fields, setFields] = useState<ConstantField[]>([]);
@@ -62,7 +63,7 @@ export default function ConstantEditModal({
   const [saving, setSaving] = useState(false);
   const intl = useIntl();
 
-  // 打开时按目标初始化：编辑回填 staticSchema；新增给一行空白常量即改即存
+  // Initialize from the target on open: edit backfills the staticSchema; create starts with one blank constant, edit-as-you-go
   useEffect(() => {
     if (!open) return;
     setError('');
@@ -112,8 +113,8 @@ export default function ConstantEditModal({
     setSaving(true);
     try {
       if (template) {
-        // 编辑：整模板保存（单常量场景即改这一个常量；遗留合并模板整组回写，
-        // 「一种常量一个组件」规范由列表页 legacy 告警引导清理）
+        // Edit: save the whole template (in the single-constant case just this one constant changes; legacy merged templates write the whole group back,
+        // and the "one constant per component" cleanup is guided by the list page's legacy warnings)
         const single = fields.length === 1;
         const displayName = single
           ? fields[0].title || fields[0].key
@@ -129,7 +130,7 @@ export default function ConstantEditModal({
         });
         onSaved(displayName);
       } else {
-        // 新增：与导入同语义——一种常量一个独立组件，逐字段 POST
+        // Create: the same semantics as import -- one independent component per constant, POSTed field by field
         const batch = Date.now().toString(36);
         let created = 0;
         for (const [i, f] of fields.entries()) {
