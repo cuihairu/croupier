@@ -1,14 +1,15 @@
 /**
- * SMTP 邮件服务卡（运维 Tab，OPEN-ISSUES #55）。
+ * The SMTP mail service card (the ops tab, OPEN-ISSUES #55).
  *
- * 通知邮件通道的 SMTP 传输配置自 NotificationTab 迁入运维家族并扩充：
- * 加密方式（自动/无/SSL/STARTTLS）、认证方式（PLAIN/AUTH LOGIN）、
- * 跳过 TLS 证书校验（自签证书场景），外加既有服务器/端口/用户名/密码
- * （密码即访问令牌口径）/发件人地址。保存即热生效（notify 服务每次发送
- * 前读 L3 快照）。
+ * The notification mail channel's SMTP transport config moved from NotificationTab into the ops family and expanded:
+ * encryption mode (auto/none/SSL/STARTTLS), auth mode (PLAIN/AUTH LOGIN),
+ * skip TLS certificate verification (the self-signed certificate scenario), plus the existing server/port/username/password
+ * (the password doubles as the access token) / sender address. Saving takes effect hot (the notify service reads the L3
+ * snapshot before every send).
  *
- * 测试邮件入口已在 #51c 批次补欠（POST /site/notification/test-email）。
- * 边界（诚实）：跳过证书校验仅建议自签内网邮服使用，公网邮服开启有中间人风险。
+ * The test-email entry was added in the #51c batch (POST /site/notification/test-email).
+ * Boundary (honest): skipping certificate verification is recommended only for self-signed intranet mail servers; enabling it for
+ * public mail servers carries a man-in-the-middle risk.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -78,7 +79,7 @@ const STRING_FIELDS: { key: string; label: TextMsg; placeholder?: string; secret
 export default function SmtpCard() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，经 ref 转发保持回调依赖稳定
+  // useIntl returns a fresh reference each render under the test mock; forwarding through a ref keeps the callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm();
@@ -87,12 +88,12 @@ export default function SmtpCard() {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [sendingTest, setSendingTest] = useState(false);
 
-  // #51c：发送测试邮件（仅校验该输入框，不整表校验）
+  // #51c: send the test email (validates only this input, not the whole form)
   const sendTest = async () => {
     try {
       await form.validateFields(['testEmailTo']);
     } catch {
-      return; // 校验错误已内联展示
+      return; // Validation errors are already shown inline
     }
     const to = String(form.getFieldValue('testEmailTo') ?? '').trim();
     if (!to) return;
@@ -159,7 +160,7 @@ export default function SmtpCard() {
     try {
       const trimmed = typeof value === 'string' ? value.trim() : value;
       if (trimmed === undefined || trimmed === '' || trimmed === null) {
-        // 空值 = 清除覆盖（回自动/默认语义）。
+        // An empty value clears the override (back to the auto/default semantics).
         await clearSiteSetting(key);
       } else {
         await setSiteSetting(key, trimmed);
@@ -405,7 +406,7 @@ export default function SmtpCard() {
                   '跳过校验仅建议自签证书的内网邮服使用；公网邮服开启将暴露中间人风险。',
               })}
             />
-            {/* #51c：发送测试邮件（真实发信，验证 SMTP 配置链路） */}
+            {/* #51c: send a test email (a real send, exercising the SMTP config chain) */}
             <Form.Item
               label={fmt('pages.systemSiteSettings.smtp.testEmailLabel', '发送测试邮件')}
               tooltip={fmt(

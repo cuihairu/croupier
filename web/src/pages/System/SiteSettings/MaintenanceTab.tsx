@@ -1,11 +1,11 @@
 /**
- * 运维/系统维护子 Tab（OPEN-ISSUES #52）。
+ * The ops / system maintenance sub-tab (OPEN-ISSUES #52).
  *
- * 展示运行版本 / Git 提交 / 构建时间 / 运行开始时间 / 在线时长（快照来自
- * GET /ops/system/runtime，版本字段由构建期 ldflags 注入），并提供「检查
- * 更新」入口。检查更新按最小可行收口：仅拉取版本注记（更新源为可选 L3
- * 配置 system.updateCheckUrl），**不自动执行升级**；文档链接为 #49 划归
- * 本板块的登录后消费入口（site.docsUrl）。
+ * Shows the running version / Git commit / build time / process start time / uptime (the snapshot comes from
+ * GET /ops/system/runtime, version fields injected at build time via ldflags), plus a "check for
+ * updates" entry. The update check lands as a minimal viable scope: it only pulls the version annotation (the update source
+ * is an optional L3 config, system.updateCheckUrl) and **never auto-upgrades**; the docs link is the
+ * post-login consumption entry assigned to this section by #49 (site.docsUrl).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App, Button, Card, Descriptions, Space, Tag, Typography } from 'antd';
@@ -25,7 +25,7 @@ import ExternalServicesCard from './ExternalServicesCard';
 
 const { Text } = Typography;
 
-/** 在线时长人性化：「d 天 h 小时 m 分钟 s 秒」，前导零单位省略，全零/未知回「—」。 */
+/** Humanizes uptime as "d days h hours m minutes s seconds"; leading-zero units are omitted; all-zero/unknown returns "--". */
 export function humanizeUptime(seconds?: number): string {
   if (seconds === undefined || seconds === null || seconds < 0) return '—';
   const d = Math.floor(seconds / 86400);
@@ -47,7 +47,7 @@ function orDash(v?: string): string {
 export default function MaintenanceTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，经 ref 转发保持回调依赖稳定
+  // useIntl returns a fresh reference each render under the test mock; forwarding through a ref keeps the callback deps stable
   const intlRef = useRef(intl);
   intlRef.current = intl;
 
@@ -241,13 +241,13 @@ export default function MaintenanceTab() {
         </Space>
       </Card>
 
-      {/* SMTP 邮件服务（OPEN-ISSUES #55）：通知邮件通道传输配置自通知 Tab 迁入运维 */}
+      {/* The SMTP mail service (OPEN-ISSUES #55): the notification mail channel's transport config moved here from the notification tab */}
       <SmtpCard />
 
-      {/* 第三方服务健康探针（OPEN-ISSUES #57）：webhook 四渠道/更新源/SMTP 手动探活 */}
+      {/* Third-party service health probes (OPEN-ISSUES #57): manual liveness checks for the four webhook channels / update source / SMTP */}
       <ThirdPartyProbeCard />
 
-      {/* 外部服务启用态（server-status-provider 批 S3）：文件侧只读清单 */}
+      {/* External service enablement state (the server-status-provider batch S3): a read-only list from the file side */}
       <ExternalServicesCard />
     </Space>
   );
