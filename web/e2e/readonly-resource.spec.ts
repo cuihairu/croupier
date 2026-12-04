@@ -1,5 +1,6 @@
 /**
- * 场景 3: 只读资源 - collection + identity，无写 capability
+ * Scenario 3: read-only resource - collection + identity, no write
+ * capability
  */
 
 import { test, expect } from '@playwright/test';
@@ -21,7 +22,7 @@ test.describe('只读资源', () => {
     await waitForPageReady(page);
     await waitForTable(page);
 
-    // 验证 ProTable 渲染
+    // verify ProTable renders
     await expectTableVisible(page);
   });
 
@@ -30,10 +31,10 @@ test.describe('只读资源', () => {
     await waitForPageReady(page);
     await waitForTable(page);
 
-    // 只读资源不允许渲染写操作入口。
+    // a read-only resource must not render write-action entries.
     await expect(page.getByRole('button', { name: /新建|创建/ })).toHaveCount(0);
 
-    // 验证表格正常显示
+    // verify the table displays normally
     await expectTableVisible(page);
   });
 
@@ -42,20 +43,20 @@ test.describe('只读资源', () => {
     await waitForPageReady(page);
     await waitForTable(page);
 
-    // 点击查看详情
+    // click view detail
     const detailBtn = page
       .locator('a:has-text("查看"), button:has-text("查看"), a:has-text("详情")')
       .first();
     await expect(detailBtn).toBeVisible();
     await detailBtn.click();
 
-    // 等待 Drawer 出现
+    // wait for the Drawer to appear
     await page.locator('.ant-drawer').waitFor({ state: 'visible', timeout: 10000 });
 
-    // 验证详情内容
+    // verify the detail content
     await expect(page.locator('.ant-drawer').first()).toBeVisible();
 
-    // 关闭 Drawer
+    // close the Drawer
     await page.locator('.ant-drawer-close').first().click();
   });
 
@@ -64,10 +65,10 @@ test.describe('只读资源', () => {
     await waitForPageReady(page);
     await waitForTable(page);
 
-    // 验证表格正常显示
+    // verify the table displays normally
     await expectTableVisible(page);
 
-    // 筛选是只读资源的核心交互，必须实际渲染。
+    // filtering is the core interaction of a read-only resource; it must actually render.
     const filterForm = page.locator('.ant-pro-table .ant-form, .ant-table-filter').first();
     await expect(filterForm).toBeVisible();
   });

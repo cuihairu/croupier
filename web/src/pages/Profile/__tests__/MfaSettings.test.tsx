@@ -1,13 +1,18 @@
 /**
- * MfaSettings 回归（docs/BUGS.md BUG-013）。
+ * The MfaSettings regression (docs/BUGS.md BUG-013).
  *
- * 修复前该组件只把 base32 密钥和 otpauth:// 串当**纯文本**展示，用户必须自行
- * 抄进 App——微软/谷歌 Authenticator 并不提供「粘贴 otpauth 链接」的入口，
- * 实际体验等同于没有绑定功能；且确认成功后**不展示任何恢复码**，用户一旦丢失
- * 验证器就永久锁在门外。
+ * Before the fix the component showed the base32 secret and the
+ * otpauth:// string as plain text only, and users had to copy them
+ * into their app by hand -- Microsoft/Google Authenticator offer no
+ * paste-an-otpauth-link entry, so the experience was effectively no
+ * binding feature at all; and after a successful confirm no recovery
+ * codes were shown, so a user who lost the authenticator was locked
+ * out permanently.
  *
- * 覆盖：扫码二维码（数据 = 后端给的 otpauth 串）、手动录入兜底、恢复码一次性
- * 展示、已启用态的剩余恢复码提示、关闭入口、外部 IdP 只读态。
+ * Covers: the QR code to scan (its data = the backend's otpauth
+ * string), the manual-entry fallback, the one-time recovery-code
+ * display, the enabled state's remaining-recovery-codes notice, the
+ * close entry, and the external-IdP read-only state.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -30,7 +35,7 @@ const mockDisable = disableMfa as jest.MockedFunction<typeof disableMfa>;
 const OTPAUTH =
   'otpauth://totp/Croupier:admin?secret=JBSWY3DPEHPK3PXP&issuer=Croupier&algorithm=SHA1&digits=6&period=30';
 
-/** antd 的 App.useApp() 需要 <App> 祖先，否则 message.* 为空函数。 */
+/** antd's App.useApp() needs an App ancestor element, or message.* becomes a no-op. */
 function renderWithApp() {
   return render(
     <App>
@@ -66,10 +71,10 @@ describe('MfaSettings 绑定流程', () => {
     fireEvent.click(await screen.findByTestId('mfa-enable'));
     await waitFor(() => expect(mockSetup).toHaveBeenCalled());
 
-    // 二维码存在，且承载的就是 otpauth 串
+    // the QR code exists, and what it carries is exactly the otpauth string
     const qr = await screen.findByTestId('mfa-qrcode');
     expect(qr).toBeInTheDocument();
-    // 手动录入密钥仍作为兜底保留
+    // manual secret entry is kept as the fallback
     expect(screen.getByTestId('mfa-secret')).toHaveTextContent('JBSWY3DPEHPK3PXP');
     expect(screen.getByText(OTPAUTH)).toBeInTheDocument();
   });
@@ -99,12 +104,12 @@ describe('MfaSettings 绑定流程', () => {
     fireEvent.click(await screen.findByTestId('mfa-confirm'));
 
     await waitFor(() => expect(mockConfirm).toHaveBeenCalledWith('123456'));
-    // 恢复码逐条展示
+    // the recovery codes display one by one
     for (const c of codes) {
       expect(screen.getByTestId('mfa-recovery-codes')).toHaveTextContent(c);
     }
     expect(screen.getAllByTestId('mfa-recovery-code')).toHaveLength(codes.length);
-    // 关闭后不再展示（不可二次查看）
+    // after closing they are no longer shown (no second viewing)
     fireEvent.click(screen.getByTestId('mfa-recovery-dismiss'));
     await waitFor(() => expect(screen.queryByTestId('mfa-recovery-codes')).toBeNull());
   });
@@ -176,7 +181,7 @@ describe('MfaSettings 已启用态', () => {
   });
 });
 
-// 回车提交：三个输入框的 onPressEnter（R55 funcs 收口）
+// Enter submits: the three inputs' onPressEnter (the R55 funcs closure)
 describe('MfaSettings 回车提交', () => {
   it('确认码输入框按 Enter 等价点确认', async () => {
     mockStatus.mockResolvedValue({ enabled: false, local: true });
@@ -235,13 +240,13 @@ describe('MfaSettings 外部 IdP 账号', () => {
   });
 });
 
-// R55 覆盖批次：错误流（加载/确认/关闭）、alreadyEnabled、空码 warning、
-// 恢复码下载、取消开启——此前 funcs 61.5% 的缺口全部在这些分支上。
+// the R55 coverage batch: the error flows (load/confirm/close), alreadyEnabled, the empty-code warning,
+// recovery-code download, cancel enable -- all of the previous 61.5% funcs gap sits in these branches.
 describe('MfaSettings 错误与分支流', () => {
   it('状态加载失败走错误提示（extractErrorMessage 优先错误 message）', async () => {
     mockStatus.mockRejectedValue(new Error('status boom'));
     renderWithApp();
-    // 失败只提示不崩：组件保持未开启态渲染（不会误入已开启 UI）
+    // failure only notices, no crash: the component keeps rendering in the disabled state (never straying into the enabled UI)
     expect(await screen.findByText('status boom')).toBeInTheDocument();
     expect(screen.getByTestId('mfa-status')).toHaveTextContent('未开启');
     expect(screen.getByTestId('mfa-enable')).toBeInTheDocument();
@@ -264,7 +269,7 @@ describe('MfaSettings 错误与分支流', () => {
     fireEvent.click(await screen.findByTestId('mfa-enable'));
     expect(await screen.findByText('两步验证已处于开启状态')).toBeInTheDocument();
     expect(screen.queryByTestId('mfa-qrcode')).toBeNull();
-    // refresh 后回到已启用态（status 被再取一次），入口消失
+    // after refresh it is back to the enabled state (status re-fetched once more); the entry is gone
     await waitFor(() => expect(mockStatus).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('mfa-enable')).toBeNull();
   });

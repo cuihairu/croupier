@@ -1,13 +1,19 @@
-/** U11 模板更新提醒（登记三入口 + 保存并入 + 打开比对提示）。
+/** U11 template-update reminders (three registration entries +
+ * merging into save + an open-time comparison notice).
  *
- * 1. 快照登记三入口：「从模板开始」onPick / 组件库 onInsert /
- *    拖拽与带参弹窗共用的 applyTemplateInsert（onTemplateUsed）；
- * 2. 保存把快照并入 POST body componentTemplates（同 key 重复插入去重）；
- * 3. 打开旧页面时与当前模板库比对：digest 不一致 → 顶部 Alert（只提示
- *    不自动同步）；一致 / 旧快照无 digest → 不提示。
+ * 1. the snapshot registers at three entries: start-from-template's
+ *    onPick / the component library's onInsert / applyTemplateInsert
+ *    shared by drag-drop and the parameterized dialog (onTemplateUsed);
+ * 2. saving merges the snapshot into the POST body's componentTemplates
+ *    (duplicate inserts under the same key deduplicate);
+ * 3. opening an old page compares it against the current template
+ *    library: a digest mismatch -> a top Alert (notice only, no auto
+ *    sync); a match / an old snapshot without a digest -> no notice.
  *
- * 本文件覆写 tests/setupTests.jsx 的 @umijs/max mock（其余导出同语义），
- * 差异：useSearchParams 读 globalThis.__TEST_PAGE_KEY__（支持 ?pageKey= 回读场景）。 */
+ * This file overwrites tests/setupTests.jsx's @umijs/max mock (the
+ * other exports keep the same semantics); the difference:
+ * useSearchParams reads globalThis.__TEST_PAGE_KEY__ (supporting
+ * ?pageKey= read-back scenarios). */
 import React from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -51,7 +57,7 @@ jest.mock('@umijs/max', () => {
 
 const mockRequest = request as unknown as jest.Mock;
 
-// 全页渲染（DndContext + PageContainer + 模板引导/组件库 fetch），放宽预算
+// full-page render (DndContext + PageContainer + template-guide/library fetches), relaxed budget
 jest.setTimeout(20000);
 const FIND = { timeout: 5000 } as const;
 
@@ -68,7 +74,7 @@ function tpl(partial: { key: string; digest?: string; tree: PageNode[] }): Compo
   } as ComponentTemplateDTO;
 }
 
-/** 组合模板（多区块示例：quick-start 可列出）。 */
+/** A composite template (a multi-block example: quick-start can list it). */
 const comboTpl = tpl({
   key: 'combo--player',
   digest: 'digest-v1',
@@ -87,7 +93,7 @@ const libTpl = tpl({
   ],
 });
 
-/** 按「METHOD url / url」分流（未命中返回 undefined → 编辑器各 fetcher 自行跳过）。 */
+/** Routes by "METHOD url / url" (a miss returns undefined -> the editor's own fetchers skip). */
 function setRoutes(routes: Record<string, unknown>) {
   mockRequest.mockImplementation(async (url: string, opts?: RequestOptions) => {
     const method = (opts?.method ?? 'GET').toUpperCase();
@@ -121,12 +127,12 @@ describe('快照登记三入口 + 保存并入（U11）', () => {
         <CompositeEditorPage />
       </App>,
     );
-    // 引导面板（中栏）与左栏组件库同名（组件库 pane 懒挂载，实际通常仅引导面板一处）
+    // the guide panel (middle column) shares its name with the left column's component library (the library pane mounts lazily; in practice usually only the guide panel is there)
     const cards = await screen.findAllByText('名称-combo--player', undefined, FIND);
     fireEvent.click(cards[0]);
-    // 画布实例化出模板节点（fnTable 卡片头）后再保存
+    // instantiate the template node on the canvas (the fnTable card header) before saving
     await screen.findByText('玩家列表', undefined, FIND);
-    // antd 图标 aria-label（save）拼进 accessible name，用正则尾匹配
+    // the antd icon's aria-label (save) joins the accessible name; match by a tail regex
     fireEvent.click(screen.getByRole('button', { name: /保存为提案$/ }));
     await waitFor(() =>
       expect(lastCompositePost()?.componentTemplates).toEqual([
@@ -145,14 +151,14 @@ describe('快照登记三入口 + 保存并入（U11）', () => {
         <CompositeEditorPage />
       </App>,
     );
-    // 空白起步：引导面板卸载，组件库模板名唯一
+    // blank start: the guide panel unmounts; the library's template name is unique
     fireEvent.click(await screen.findByRole('button', { name: '从空白开始' }, FIND));
-    // rc-tabs 懒挂载：显式点击「组件库」tab 确保面板挂载并拉取
+    // rc-tabs mounts lazily: explicitly click the component library tab to ensure the panel mounts and fetches
     fireEvent.click(screen.getByRole('tab', { name: '组件库' }));
     const card = await screen.findByText('名称-comp--mail', undefined, FIND);
     fireEvent.click(card);
     fireEvent.click(card);
-    // 两次插入 → 画布出现同名表单卡片多处（卡片头/属性面板），存在即视为已插入
+    // two inserts -> same-named form cards appear on the canvas in several places (card header/property panel); existing counts as inserted
     await screen.findAllByText('发邮件表单', undefined, FIND);
     fireEvent.click(screen.getByRole('button', { name: /保存为提案$/ }));
     await waitFor(() =>
@@ -240,7 +246,7 @@ describe('打开页面比对当前模板库（U11 提醒条）', () => {
 
   it('digest 一致 → 不提示', async () => {
     renderLoadedPage([{ key: 'combo--player', digest: 'digest-v1' }]);
-    // 回读完成标志（成功 message）后再断言 Alert 不存在
+    // after the read-back completes (the success message), then assert the Alert does not exist
     await screen.findByText(/已载入页面 stale-page/, undefined, FIND);
     expect(screen.queryByText('所用模板有新版本')).not.toBeInTheDocument();
   });

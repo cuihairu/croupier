@@ -1,7 +1,10 @@
 /**
- * 函数目录批量版本门槛（hook 级，避开整页重型组件）：
- * 勾选 → 统一值批量设置/清除 → 门槛列局部刷新 + 勾选清空。
- * 部分失败 warning 列明细；请求级失败 error 且保留勾选便于重试。
+ * The function catalog's batch version floor (hook level, avoiding the
+ * whole page's heavy components):
+ * check -> unified-value batch set/clear -> the floor column partially
+ * refreshing + checks cleared.
+ * Partial failures list details in a warning; a request-level failure
+ * is an error and keeps the checks for retry.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -30,8 +33,8 @@ jest.mock('@umijs/max', () => {
         defaultMessage,
       ),
   );
-  // 必须返回稳定引用：useDirectoryPage 的拉数 effect 依赖 intl，
-  // 每次渲染新建对象会无限重建（Maximum update depth）。
+  // must return a stable reference: useDirectoryPage's fetch effect depends on intl,
+  // a fresh object per render would rebuild forever (Maximum update depth).
   const intl = { formatMessage };
   return {
     __esModule: true,
@@ -60,7 +63,7 @@ jest.mock('@/services/api/functions', () => ({
   deleteFunctionVersionFloor: jest.fn(),
 }));
 
-// PageSchemaRenderer 依赖图过重，测试目标是批量门槛 hook 行为——按行为最小化复刻。
+// PageSchemaRenderer's dependency graph is too heavy; the test targets the batch-floor hook's behavior -- replicate minimally by behavior.
 jest.mock('@/components/page-schema/PageSchemaRenderer', () => ({
   renderSchemaActions: () => null,
 }));
@@ -133,7 +136,7 @@ describe('函数目录批量版本门槛', () => {
     await waitFor(() => {
       expect(mockBatchSet).toHaveBeenCalledWith(['player.ban', 'mail.send'], '0.3.0');
     });
-    // 成功后 reloadFloors 再拉一次门槛 + 勾选清空
+    // after success, reloadFloors fetches the floors once more + checks cleared
     await waitFor(() => {
       expect(mockListFloors).toHaveBeenCalled();
       expect(screen.getByTestId('sel').textContent).toBe('');
@@ -173,7 +176,7 @@ describe('函数目录批量版本门槛', () => {
 
     expect(await screen.findByText('forbidden')).toBeInTheDocument();
     await waitFor(() => {
-      // 选择保留
+      // the selection is kept
       expect(screen.getByTestId('sel').textContent).toBe('player.ban,mail.send');
     });
   });
@@ -263,7 +266,7 @@ describe('行内修改版本门槛（#26：changeSingleFloor 经列下拉接线�
   it('清空下拉 → DELETE 门槛并提示已清除', async () => {
     await renderHarness();
 
-    // antd 6 Select 清除钮 = <button class="ant-select-clear">（click 触发）
+    // the antd 6 Select clear button = <button class="ant-select-clear"> (a click triggers it)
     const clear = screen.getByTestId('floor-cell').querySelector('button.ant-select-clear');
     expect(clear).not.toBeNull();
     fireEvent.click(clear as Element);
@@ -285,7 +288,7 @@ describe('行内修改版本门槛（#26：changeSingleFloor 经列下拉接线�
     fireEvent.click(screen.getByTitle('≥ v0.3.0'));
 
     expect(await screen.findByText('forbidden')).toBeInTheDocument();
-    // 选中项容器（非下拉里同名 option）回滚为原值
+    // the selected-item container (not the same-named option in the dropdown) rolls back to the original value
     await waitFor(() => {
       const content = screen
         .getByTestId('floor-cell')
@@ -295,9 +298,9 @@ describe('行内修改版本门槛（#26：changeSingleFloor 经列下拉接线�
   });
 
   it('PUT 失败（结构化错误体）→ 展示后端 message 而非原始异常', async () => {
-    // AUD-030：reject 带统一错误体时展示 data.message，原始异常（Error('forbidden')/
-    // '[object Object]'）不得直出。旧实现 err instanceof Error ? err.message : String(err)
-    // 对普通对象回退 String(err)='[object Object]'；extractErrorMessage 优先后端 message。
+    // AUD-030: when the reject carries the unified error body, show data.message; raw exceptions (Error('forbidden')/
+    // '[object Object]') must not go straight out. The old code's err instanceof Error ? err.message : String(err)
+    // fell back to String(err)='[object Object]' for plain objects; extractErrorMessage prefers the backend message.
     await renderHarness();
     mockPutFloor.mockRejectedValue({
       response: { data: { message: '版本门槛无效' } },

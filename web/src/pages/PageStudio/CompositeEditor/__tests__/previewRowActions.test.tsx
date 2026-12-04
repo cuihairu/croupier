@@ -1,5 +1,7 @@
-/** V5 预览动作数据流：行操作 → 弹窗预填、选中事件 → 表达式参数求值。
- * 场景对齐设计 §11 验收（选中行 → 发邮件 → 弹窗预填）的预览等价物。 */
+/** V5 preview action data flow: row actions -> dialog prefill,
+ * selection events -> expression param evaluation. The scenarios align
+ * with the preview-side equivalent of the design §11 acceptance
+ * (selected row -> send email -> dialog prefill). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -9,8 +11,8 @@ import { invokeFunction } from '@/services/api/functions';
 import type { FunctionDescriptor } from '@/services/api/functions';
 import type { PageNode } from '../model';
 
-// 重 DOM 套件（PreviewRuntime 全量渲染）在全量并行负载下撞默认 5s 用例
-// 预算（隔离跑恒绿），与 Ops/Jobs、Tickets/Detail 等重 suite 同法放宽
+// the heavy DOM suite (full PreviewRuntime rendering) under full parallel load hits the default 5s case
+// budget (always green in isolation); relaxed the same way as heavy suites like Ops/Jobs and Tickets/Detail
 jest.setTimeout(20000);
 
 jest.mock('@/services/api/functions', () => ({
@@ -74,7 +76,7 @@ function tree(): PageNode[] {
           params: { playerId: 'row.uid', title: '{{row.nickname}} 的邮件' },
         },
       ],
-      // 选中事件：表达式参数求值（变量空间 = sectionKey → 运行时状态）
+      // selection event: expression param evaluation (the variable space = sectionKey -> runtime state)
       onRowSelected: {
         kind: 'openModal',
         target: 'modal1',
@@ -88,7 +90,7 @@ function tree(): PageNode[] {
     props: { title: '发邮件弹窗', width: 'medium' },
     children: [form],
   };
-  // 无参 openModal 按钮：打开同一弹窗但不得残留任何预填
+  // the no-param openModal button: opens the same dialog but must leave no prefill behind
   const plainButton: PageNode = {
     id: 'btn1',
     type: 'button',
@@ -114,7 +116,7 @@ function renderPreview() {
 const mockedInvoke = invokeFunction as unknown as jest.Mock;
 
 async function executeTableWithMockRows() {
-  // 预览默认即模拟模式（无需切开关）——mock 行 uid 固定 u-1001 起步
+  // the preview defaults to mock mode (no switch needed) -- mock row uids start at the fixed u-1001
   fireEvent.click(screen.getByRole('button', { name: /执\s*行/ }));
   await waitFor(() => {
     expect(document.querySelectorAll('input[type="radio"]').length).toBeGreaterThan(0);
@@ -130,10 +132,10 @@ describe('预览 V5 动作数据流', () => {
     renderPreview();
     await executeTableWithMockRows();
 
-    // 点击第一行的「发邮件」
+    // click the first row's send-email
     fireEvent.click(screen.getAllByText('发邮件')[0]);
 
-    // 弹窗打开且 playerId 预填为第一行 mock uid（u-1001）
+    // the dialog opens and playerId is prefilled with the first row's mock uid (u-1001)
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     await waitFor(() => {
       const input = document.querySelector('input[id*="playerId"]') as HTMLInputElement | null;
@@ -145,12 +147,12 @@ describe('预览 V5 动作数据流', () => {
     renderPreview();
     await executeTableWithMockRows();
 
-    // 行操作预填 playerId=u-1001
+    // the row action prefills playerId=u-1001
     fireEvent.click(screen.getAllByText('发邮件')[0]);
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     await waitFor(() => expect(playerIdValue()).toBe('u-1001'));
 
-    // 关闭弹窗（右上角 X）→ 无参按钮再次打开 → 输入应为空
+    // close the dialog (the top-right X) -> the no-param button opens it again -> the input should be empty
     const closeBtn = document.querySelector('.ant-modal-close') as HTMLButtonElement | null;
     expect(closeBtn).not.toBeNull();
     fireEvent.click(closeBtn!);
@@ -163,7 +165,7 @@ describe('预览 V5 动作数据流', () => {
     renderPreview();
     await executeTableWithMockRows();
 
-    // 选中第一行 → onRowSelected 动作 → 弹窗预填 selectedRow.uid
+    // select the first row -> the onRowSelected action -> the dialog prefills selectedRow.uid
     fireEvent.click(document.querySelectorAll('input[type="radio"]')[0]);
     await waitFor(() => expect(screen.getByText('发邮件弹窗')).toBeInTheDocument());
     await waitFor(() => {

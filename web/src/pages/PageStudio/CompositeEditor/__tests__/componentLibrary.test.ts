@@ -35,7 +35,7 @@ describe('instantiateTemplate（实例化，U5）', () => {
     expect(nodes).toHaveLength(2);
     expect(nodes[0].id).not.toBe('fnTable-orig');
     expect(nodes[1].id).not.toBe('fnForm-orig');
-    // 内部引用重映射到新 id
+    // internal references re-map to the new ids
     expect(nodes[0].props.refreshOnNode).toEqual([nodes[1].id]);
     expect((nodes[0].props.rowActions as Array<{ targetSection: string }>)[0].targetSection).toBe(
       nodes[1].id,
@@ -80,7 +80,7 @@ describe('instantiateTemplate（实例化，U5）', () => {
       { key: 'table.autoRun', nodeId: 'fnTable-orig', prop: 'autoRun', default: true },
       { key: 'form.title', nodeId: 'fnForm-orig', prop: 'title', default: '默认表单' },
     ];
-    // 显式值覆盖；未提供 key（form.title）回退 default；引用重映射不受影响
+    // explicit values override; a missing key (form.title) falls back to default; reference re-mapping is unaffected
     const nodes = instantiateTemplate(template, { 'table.title': 'VIP 列表' });
     expect(nodes[0].props.title).toBe('VIP 列表');
     expect(nodes[0].props.autoRun).toBe(true);
@@ -123,7 +123,7 @@ describe('scanParamCandidates（参数化候选扫描，U6）', () => {
       { id: 'x1', type: 'text' as const, props: { content: 'hi' } },
     ];
     const candidates = scanParamCandidates(nodes);
-    // t1: title+span+autoRun；modal 容器跳过但子节点 f1: title
+    // t1: title+span+autoRun; the modal container is skipped but its child f1: title
     expect(candidates.map((c) => c.key)).toEqual(['t1.title', 't1.span', 't1.autoRun', 'f1.title']);
     expect(candidates[0].current).toBe('列表');
     expect(candidates[2].current).toBe(true);
@@ -131,7 +131,7 @@ describe('scanParamCandidates（参数化候选扫描，U6）', () => {
 });
 
 describe('悬空引用检出与重连（U7）', () => {
-  /** 模板树：表格的各类引用指向「模板外」节点（outside-*，不在 tree 内）。 */
+  /** The template tree: the table's various references point at nodes outside the template (outside-*, not in the tree). */
   const danglingTpl = () =>
     tpl([
       {
@@ -140,9 +140,9 @@ describe('悬空引用检出与重连（U7）', () => {
         props: {
           title: '玩家列表',
           functionId: 'player.list',
-          // 联动依赖指向模板外
+          // the linkage dependency points outside the template
           refreshOnNode: ['outside-filter', 'tbl-orig'],
-          // 参数映射来源指向模板外
+          // the param-mapping source points outside the template
           inputAssignments: [
             {
               param: 'playerId',
@@ -151,9 +151,9 @@ describe('悬空引用检出与重连（U7）', () => {
               field: 'selectedRow/uid',
             },
           ],
-          // 行操作弹窗目标指向模板外
+          // the row action's dialog target points outside the template
           rowActions: [{ label: '发邮件', targetSection: 'outside-modal' }],
-          // 动作主动作 + 链步骤目标指向模板外
+          // the action's main action + chain-step targets point outside the template
           onRowClick: {
             kind: 'runBinding',
             target: 'outside-form',
@@ -181,7 +181,7 @@ describe('悬空引用检出与重连（U7）', () => {
     expect(by('action')).toHaveLength(2);
     expect(by('action')[0]).toMatchObject({ prop: 'onRowClick', ref: 'outside-form' });
     expect(by('action')[1]).toMatchObject({ ref: 'outside-tbl', detail: 'chain 1' });
-    // 实例内引用（tbl-orig 自身）正常重映射，不进悬空清单
+    // in-instance references (tbl-orig itself) re-map normally, not entering the dangling list
     expect(nodes[0].props.refreshOnNode).toEqual(['outside-filter', newId]);
   });
 
@@ -246,9 +246,9 @@ describe('悬空引用检出与重连（U7）', () => {
     );
     const action = node.props.onRowClick as { target: string; chain: Array<{ target: string }> };
     expect(action.target).toBe('canvas-filter');
-    // 链步骤未重连（未在 fixes 里）：保留旧引用
+    // the chain step not re-wired (absent from fixes): the old reference is kept
     expect(action.chain[0].target).toBe('outside-tbl');
-    // 纯函数：入参树未被修改
+    // pure function: the input tree was not modified
     expect(nodes[0].props.refreshOnNode).toEqual(['outside-filter', newId]);
   });
 

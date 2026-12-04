@@ -1,17 +1,20 @@
-/** Permissions/Config 回归与主路径覆盖。
+/** Permissions/Config regression and main-path coverage.
  *
- * 回归点（本轮修复，必须持续守护）：
- * 1. 装饰性空操作搜索按钮已删除，Input onChange 实时过滤（受控 state）；
- * 2. 搜索在「权限域总览 / 权限详情」两个 Tab 共享生效。
+ * Regression points (fixed this round; must stay guarded):
+ * 1. the decorative no-op search button is gone; Input onChange filters
+ *    in real time (controlled state);
+ * 2. search takes effect across both the permission-domain overview and
+ *    permission-detail tabs.
  *
- * 其余主路径：四个 Tab（domains 表格 / details 折叠面板 / matrix 统计卡片 /
- * security 静态策略）渲染与过滤降级（无匹配）。 */
+ * Other main paths: the four tabs (the domains table / the details
+ * collapse panel / the matrix stat cards / the security static
+ * policies) rendering and the filter degradation (no matches). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ConfigPage from '../index';
 
-// 25 个权限域全量渲染 + 权限详情折叠面板，全量并行负载下曾撞默认 5s
-// 超时（隔离跑恒绿）——放宽用例级预算，与 Ops/Jobs 等重 suite 同法。
+// 25 permission domains render in full + the permission-detail collapse panel; under full parallel load this used to hit the default 5s
+// timeout (always green in isolation) -- relaxed to a case-level budget, same as heavy suites like Ops/Jobs.
 jest.setTimeout(20000);
 
 const ALL_DOMAINS = 25;
@@ -43,11 +46,11 @@ describe('Permissions/Config', () => {
     render(<ConfigPage />);
     await waitFor(() => expect(tableRows()).toBe(PAGE_SIZE));
     fireEvent.change(searchInput(), { target: { value: 'system' } });
-    // 匹配 domain/description/permissions 含 system 的权限域（跨域匹配）
+    // matches the domains whose domain/description/permissions contain system (cross-domain matching)
     await waitFor(() => expect(tableRows()).toBeLessThan(PAGE_SIZE));
     expect(screen.getByText('system:*')).toBeInTheDocument();
     expect(screen.queryByText('user:*')).not.toBeInTheDocument();
-    // 清空恢复全量
+    // clearing restores the full set
     fireEvent.change(searchInput(), { target: { value: '' } });
     await waitFor(() => expect(tableRows()).toBe(PAGE_SIZE));
   });
@@ -81,7 +84,7 @@ describe('Permissions/Config', () => {
     fireEvent.click(screen.getByRole('tab', { name: '权限详情' }));
     const headers = document.querySelectorAll('.ant-collapse-header');
     expect(headers.length).toBe(ALL_DOMAINS);
-    // 展开第一个面板：权限 Tag 与权限说明
+    // expand the first panel: the permission Tags and their descriptions
     fireEvent.click(headers[0]);
     await screen.findByText('system:config');
     expect(
@@ -89,7 +92,7 @@ describe('Permissions/Config', () => {
         (_content, element) => element?.textContent?.includes('个具体权限') ?? false,
       ).length,
     ).toBeGreaterThan(0);
-    // 搜索在详情 Tab 共享：过滤后折叠面板只剩匹配域
+    // search is shared on the details tab: after filtering, only matching domains remain in the collapse panel
     fireEvent.change(searchInput(), { target: { value: 'system:restart' } });
     await waitFor(() => expect(document.querySelectorAll('.ant-collapse-header').length).toBe(1));
     fireEvent.change(searchInput(), { target: { value: '' } });
@@ -103,7 +106,7 @@ describe('Permissions/Config', () => {
     await waitFor(() => expect(tableRows()).toBe(PAGE_SIZE));
     fireEvent.click(screen.getByRole('tab', { name: '权限矩阵' }));
     expect(screen.getByText('权限域统计')).toBeInTheDocument();
-    // system 域 6 个权限：前 5 Tag + '+1' 溢出
+    // the system domain's 6 permissions: the first 5 Tags + a '+1' overflow
     expect(screen.getAllByText('system:config').length).toBeGreaterThan(0);
     expect(screen.getAllByText('+1').length).toBeGreaterThan(0);
   });
@@ -128,12 +131,12 @@ describe('Permissions/Config', () => {
       expect(document.querySelectorAll('.ant-collapse-header').length).toBe(ALL_DOMAINS),
     );
 
-    // 两个 Tab 的搜索框共享 searchText state 但是独立的 Input onChange 实例：
-    // [0] 为权限域总览、[1] 为权限详情面板内的输入框
+    // the two tabs' search boxes share the searchText state but are separate Input onChange instances:
+    // [0] is the domain overview's, [1] is the input inside the details panel
     const detailInput = screen.getAllByPlaceholderText('搜索权限域或权限')[1] as HTMLInputElement;
     fireEvent.change(detailInput, { target: { value: 'system:restart' } });
     await waitFor(() => expect(document.querySelectorAll('.ant-collapse-header').length).toBe(1));
-    // 清空恢复全量
+    // clearing restores the full set
     fireEvent.change(detailInput, { target: { value: '' } });
     await waitFor(() =>
       expect(document.querySelectorAll('.ant-collapse-header').length).toBe(ALL_DOMAINS),

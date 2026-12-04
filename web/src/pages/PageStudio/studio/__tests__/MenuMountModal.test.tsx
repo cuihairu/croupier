@@ -1,5 +1,7 @@
-/** MenuMountModal（挂载菜单弹窗）：TreeSelect 回显/改挂/清空解除、
- * 无菜单空态、draft 页面发布提示。控制台导航由 menu_items 唯一驱动。 */
+/** MenuMountModal (the mount-menu dialog): TreeSelect echo/re-mount/
+ * clear to unmount, the no-menus empty state, and the draft-page
+ * publish notice. Console navigation is driven solely by menu_items.
+ */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -8,8 +10,8 @@ import type { MenuItem } from '@/services/api/menu';
 import type { PageSpecDraftSummary } from '@/types/dashboard';
 
 jest.mock('@umijs/max', () => ({
-  // 与 tests/setupTests.jsx 同语义：defaultMessage + {placeholder} 插值；
-  // 额外提供 locale（菜单 labels 本地化渲染需要）
+  // same semantics as tests/setupTests.jsx: defaultMessage + {placeholder} interpolation;
+  // additionally provides locale (the menu labels' localized rendering needs it)
   useIntl: () => ({
     locale: 'zh-CN',
     formatMessage: ({ defaultMessage }, values) =>
@@ -67,15 +69,15 @@ function renderModal(props: Partial<Parameters<typeof MenuMountModal>[0]> = {}) 
 }
 
 async function selectMenu(optionText: string): Promise<void> {
-  // TreeSelect（antd 新版渲染 .ant-select-content + combobox input）：
-  // mouseDown 触发下拉，弹层选项渲染在 body 下
+  // TreeSelect (newer antd renders .ant-select-content + a combobox input):
+  // mouseDown opens the dropdown; the layer's options render under body
   const selector = document.querySelector('.ant-select') as HTMLElement;
   fireEvent.mouseDown(selector);
   const option = await screen.findByText(optionText, {}, { timeout: 3000 });
   fireEvent.click(option);
 }
 
-/** TreeSelect 当前选中值文本（antd5 无 .ant-select-selection-item 类）。 */
+/** The TreeSelect's currently selected value text (antd5 has no .ant-select-selection-item class). */
 function selectedText(): string {
   return document.querySelector('.ant-select-content')?.textContent ?? '';
 }
@@ -84,13 +86,13 @@ describe('MenuMountModal', () => {
   it('回显当前挂载菜单', async () => {
     renderModal({ page: page({ menuId: 1 }) });
     expect(await screen.findByText('挂载菜单：resource--players')).toBeInTheDocument();
-    // TreeSelect 显示选中节点的 labels 本地化标题
+    // TreeSelect shows the selected node's localized labels title
     await waitFor(() => expect(selectedText()).toContain('玩家'));
   });
 
   it('未挂载打开：默认选中第一个菜单，直接确定即挂载', async () => {
     const { onSubmit } = renderModal();
-    // 默认值 = 第一个菜单（进入即有值，不再是空占位）
+    // the default value = the first menu (a value on entry, no longer an empty placeholder)
     await waitFor(() => expect(selectedText()).toContain('玩家'));
     fireEvent.click(screen.getByRole('button', { name: /确\s*定|OK/ }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('resource--players', 1));
@@ -120,8 +122,8 @@ describe('MenuMountModal', () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();
 
-    // 按钮仅 CSS 隐藏（okButtonProps display:none）：jsdom 直接派发点击仍走
-    // onOk 的 empty 分支——直接 onCancel 关闭，不提交
+    // the button is only CSS-hidden (okButtonProps display:none): a jsdom-dispatched click still reaches
+    // onOk's empty branch -- close via onCancel directly, without submitting
     const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
     fireEvent.click(ok);
     expect(onCancel).toHaveBeenCalledTimes(1);
@@ -162,7 +164,7 @@ describe('MenuMountModal', () => {
     renderModal();
     await selectMenu('审计');
     fireEvent.click(screen.getByRole('button', { name: /确\s*定|OK/ }));
-    // 选择成功即可（onSubmit 断言在弹层关闭竞态下不稳，这里只验证可选中深层节点）
+    // selecting successfully is enough (the onSubmit assertion is unstable under the layer-close race; here only a deep node being selectable is verified)
     await waitFor(() => expect(selectedText()).toContain('审计'));
   });
 });

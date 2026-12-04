@@ -1,20 +1,31 @@
 /**
- * PageStudio 工作台主页（index.tsx）操作流真实渲染单测：
- * 此前主页仅经搜索/分页/资源列套件命中约 43%（操作回调 25.8%）——本套件
- * 按真实组件口径驱动行内发布/下架、一键批量、挂载菜单、编辑保存/发布、
- * 重新生成（含 409 知情确认重试）、版本回滚、变更链/对比/合并与 URL 联动。
- * 服务 API 全部 mock（数据面），子组件不打桩（仅 PageEditor/PageRenderer
- * 重组件叶子按 EditorModal.test.tsx 先例替换；MergeConflictModal 等已在
- * serverPushdown 先例中打桩的保持一致）。
+ * The PageStudio workbench main page (index.tsx) action-flow real-render
+ * unit tests: the main page previously reached only about 43% via the
+ * search/pagination/resource-column suites (action callbacks 25.8%) --
+ * this suite drives inline publish/unpublish, one-click batch, mount
+ * menu, edit save/publish, regenerate (including the 409 informed-
+ * confirm retry), version rollback, the change chain/diff/merge, and
+ * URL coupling, by the real component's own conventions. The service
+ * APIs are all mocked (the data face); child components are not stubbed
+ * (only the heavy PageEditor/PageRenderer leaves are replaced per the
+ * EditorModal.test.tsx precedent; MergeConflictModal and the others
+ * stubbed in the serverPushdown precedent stay consistent).
  *
- * 剩余未覆盖分支登记（UI 不可达/桩边界，不写假用例）：
- * - 416-417 mount=1 但 focus 页面不在列表（未 accept）的静默分支；
- * - 425-430 updateSelectedDraftSpec（PageEditor 桩不产生 spec 变更事件）；
- * - 694-698 handleSyncSelectorsApplied（SelectorSyncReportModal 桩内不可达）；
- * - 786-793 / 830-837 / 902-903 / 928-929 各 handler 的「无页面/无效
- *   revision」守卫——入口按钮本身只在选中页面后渲染，UI 无法触达；
- * - 858-894 handleManualMergeSubmit（MergeConflictModal 打桩不可达）；
- * - 1159 EditorModal 内「一键同步 Selector」（需 bindingFreshness 徽标）。
+ * Remaining uncovered branches registered (UI-unreachable / stub
+ * boundaries; no fake cases written):
+ * - 416-417 mount=1 but the focus page is not in the list (not yet
+ *   accepted): the silent branch;
+ * - 425-430 updateSelectedDraftSpec (the PageEditor stub produces no
+ *   spec-change event);
+ * - 694-698 handleSyncSelectorsApplied (unreachable inside the
+ *   SelectorSyncReportModal stub);
+ * - 786-793 / 830-837 / 902-903 / 928-929 each handler's no-page /
+ *   invalid revision guards -- the entry buttons themselves render
+ *   only after a page is selected; the UI cannot reach them;
+ * - 858-894 handleManualMergeSubmit (unreachable with MergeConflictModal
+ *   stubbed);
+ * - 1159 the EditorModal's one-click selector sync (needs the
+ *   bindingFreshness badge).
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -103,10 +114,10 @@ jest.mock('@/components/SelectorSync/SelectorSyncReportModal', () => ({
   __esModule: true,
   default: () => null,
 }));
-// 编辑器/渲染器是重组件叶子且与本页回调契约无关（EditorModal.test.tsx 先例）
+// the editor/renderer are heavy component leaves unrelated to this page's callback contracts (the EditorModal.test.tsx precedent)
 jest.mock('@/components/PageEditor', () => ({
   __esModule: true,
-  // 挂载菜单选择器由 EditorModal 经 mountMenuSlot 插槽注入编辑器 body
+  // the mount menu selector is injected into the editor body by EditorModal via the mountMenuSlot
   default: ({ mountMenuSlot }: { mountMenuSlot?: React.ReactNode }) => (
     <div data-testid="page-editor">{mountMenuSlot}</div>
   ),
@@ -196,9 +207,11 @@ const renderStudio = () =>
     </AntdApp>,
   );
 
-/** 行内操作按钮序：0 编辑 / 1 预览 / 2 发布或取消发布 / 3 挂载 / 4 更多。
- * 页面标识列是唯一 <strong> 渲染（标题列同文案，须用 selector 消歧），
- * 等待行出现（列表异步加载）。 */
+/** The inline action button order: 0 edit / 1 preview / 2 publish or
+ * unpublish / 3 mount / 4 more. The page-identity column is the only
+ * strong-element render (the title column carries the same copy, so
+ * disambiguate by selector); wait for the row to appear (the list
+ * loads asynchronously). */
 const findRowBtn = async (pageKey: string, idx: number): Promise<HTMLElement> => {
   const strong = await screen.findByText(pageKey, { selector: 'strong' });
   const row = strong.closest('tr');
@@ -208,7 +221,7 @@ const findRowBtn = async (pageKey: string, idx: number): Promise<HTMLElement> =>
   return btn as HTMLElement;
 };
 
-/** 更多下拉里的菜单项（弹层挂在 body 下） */
+/** A menu item inside the more dropdown (the layer mounts under body) */
 const openMore = async (pageKey: string, itemText: string): Promise<void> => {
   fireEvent.click(await findRowBtn(pageKey, 4));
   fireEvent.click(await screen.findByText(itemText));
@@ -346,7 +359,7 @@ describe('挂载菜单', () => {
     renderStudio();
     fireEvent.click(await findRowBtn('op.a', 3));
     expect(await screen.findByText('菜单列表加载失败，请检查权限或稍后重试')).toBeInTheDocument();
-    // 弹窗本体照常打开（目标页先于菜单加载设定），无菜单可挂时隐藏确定钮
+    // the dialog itself opens as usual (the target page is set before the menus load); with no menu to mount the OK button hides
     const title = await screen.findByText('挂载菜单：op.a');
     const modalRoot = title.closest('.ant-modal');
     expect(modalRoot).toBeTruthy();
@@ -437,7 +450,7 @@ describe('预览与编辑', () => {
       ),
     );
     fireEvent.click(screen.getByRole('button', { name: /保存并发布/ }));
-    // modal.error 标题在 antd v6 confirm DOM 双渲染，用 findAllByText
+    // the modal.error title double-renders in antd v6's confirm DOM; use findAllByText
     expect((await screen.findAllByText('发布失败（草稿已保存）')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /一键同步 Selector/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /重新生成草稿/ })).toBeInTheDocument();
@@ -478,8 +491,8 @@ describe('重新生成草稿', () => {
     renderStudio();
     await openMore('op.a', '重新生成');
     await confirmDialog();
-    // 知情确认弹窗（title 带 current 插值；antd v6 confirm 标题在
-    // .ant-modal-title 与 .ant-modal-confirm-title 双渲染，用 findAllByText）
+    // the informed-confirm dialog (the title carries the current interpolation; antd v6's confirm title double-renders in
+    // .ant-modal-title and .ant-modal-confirm-title; use findAllByText)
     const titleEls = await screen.findAllByText('草稿版本已过期');
     const dialog = titleEls.map((el) => el.closest('.ant-modal-confirm')).find(Boolean);
     expect(dialog).toBeTruthy();
@@ -759,7 +772,7 @@ describe('失败分支与修复入口', () => {
     expect(screen.getByText('绑定失效', { exact: false })).toBeInTheDocument();
   });
 
-  /** 发布失败（草稿已保存）弹窗的公共前置。 */
+  /** The common precondition for the publish-failed (draft already saved) dialog. */
   const openPublishFailModal = async () => {
     (getPageDraft as jest.Mock).mockResolvedValue(fullDraft());
     (listMenus as jest.Mock).mockResolvedValue([menuItem(1, 'player', '玩家')]);
@@ -875,7 +888,7 @@ describe('工具栏资源过滤与主表页大小', () => {
     renderStudio();
     await findRowBtn('op.a', 0);
     fireEvent.mouseDown(screen.getAllByRole('combobox')[1]);
-    // 带 count 选项渲染为 'player (1)'，按选项元素匹配而非内层文本
+    // rendered with the count option as 'player (1)'; match the option element rather than its inner text
     const option = await waitFor(() => {
       const el = Array.from(
         document.querySelectorAll('.ant-select-dropdown .ant-select-item-option'),
