@@ -1,44 +1,12 @@
-/**
- * 扩展商店页单测（覆盖率巡检：index.tsx 512 行 0% → 行覆盖收口）。
- *
- * 锁定契约：7 列渲染矩阵（displayName 兜底 name、kind/版本空兜底 '-'、状态
- * active 绿 Tag、标签 defaultInstall 金标 + slice(0,3) + 全空 '-' 兜底、已安装
- * 是/否、安装按钮 canManage+installed 双门控与「已安装」文案）、草稿/提交双态
- * 筛选（草稿不触发拉取、查询提交三态 + params 未变 reload 兜底、重置清双态）、
- * 详情弹窗加载链（adapter fallbackItem 兜底 + capabilities/releases Tags）、
- * 安装弹窗链（latestVersion 兜底链 detail→releases[0]→item、manifest.configSchema
- * 双 typeof 提取、setFieldsValue 预填、SchemaFields 默认值回显、releases 空
- * 警告）、handleInstall（成功载荷 + configJson 非法拦截 + 合并覆盖 + 四错误码
- * 分支文案 + 兜底 message）、定位 Alert 的 history.push。
- *
- * mock 口径：services/api/extensions 四个函数 jest.mock；InstallModal/
- * CatalogDetailModal/SchemaFields/shared/adapters/mapper 走真实实现——安装表单
- * Form 实例由页面持有，mock 掉 InstallModal 会使 validateFields 永远空值，
- * 必须真实渲染才能走通提交链。@umijs/max 本地 mock（含 history.push）。
- *
- * 边界（诚实）：
- * 1. openDetail 的 try/finally 无 catch——detail 接口 reject 产生 unhandled
- *    rejection（组件现状缺陷，同 InstallationDetailDrawer 巡检结论），不造假
- *    reject 用例；adapter 的 fallbackItem 兜底翼改用 resolve `{}` 覆盖。
- * 2. handleInstall 的 `if (!installItem) return` 守卫经 UI 不可达（OK 按钮仅在
- *    弹窗打开且 installItem 已设时可见），不造假；latestVersion 兜底链的
- *    `|| ''` 尾翼同样不可达——item.latestVersion 为空时表单预填空串，提交被
- *    releaseVersion 的 required 规则拦截（validateFields 早于 installExtension），
- *    实测「请选择版本」。
- * 3. handlePublish 的 `if (!publishItem) return` 守卫与 manifest 解析 catch
- *    兜底（432-440）经 UI 不可达——提交仅在弹窗开启且 publishItem 已设时可达；
- *    manifestJson 非法形态在 ReleasePublishModal 的表单 validator 已被拦截
- *    （CatalogManageModals 套件四翼锁定），通过 validator 的串 JSON.parse 必
- *    成功，同源双保险，不造假用例。
- * 4. 登记载荷 `values.name?.trim()` 的非空翼经 UI 不可达——
- *    CatalogRegisterValues 类型含 name 字段但登记表单没有 name 输入项，
- *    提交值恒 undefined（后端按 extensionId 派生），不造假用例。
- * 5. 防御性右翼（运行时不可达，不造假）：latestVersion 兜底链 125 行
- *    `detailVM.item?.` 左翼（adapter fallbackItem 保证 detailVM.item 恒非空）
- *    与 `|| ''` 尾翼；表格标签列 542/545 行 `row.tags || []` 右翼（tags 类型
- *    必填，undefined 仅运行时防御）；request 795 行 `kw ?? ''` 右翼（ProTable
- *    恒传 keyword 字符串）。
- */
+/** Extension store page unit test (coverage sweep: index.tsx 512 lines at 0% -> line-coverage close).
+ * Contract locked: the 7-column render matrix (displayName falling back to name, kind/version empty falling back to '-', active status green Tag, tags with the defaultInstall gold mark + slice(0,3) + all-empty '-' fallback, installed yes/no, install button double-gated by canManage+installed with the "installed" copy), the draft/submit dual-state filter (a draft does not trigger a fetch, query-submit three states + the unchanged-params reload fallback, reset clears both states), the detail-dialog load chain (adapter fallbackItem + capabilities/releases Tags), the install-dialog chain (latestVersion fallback chain detail->releases[0]->item, manifest.configSchema double typeof extraction, setFieldsValue prefill, SchemaFields default display, an empty releases warning), handleInstall (success payload + invalid configJson interception + merge override + the four error-code branch copies + the fallback message), and the history.push that locates the Alert.
+ * Mock conventions: the four services/api/extensions functions are jest.mock'd; InstallModal/CatalogDetailModal/SchemaFields/shared/adapters/mapper are real implementations - the install form's Form instance is held by the page, so mocking InstallModal would leave validateFields forever empty; real rendering is required to walk the submit chain. @umijs/max is mocked locally (including history.push).
+ * Boundaries (honest):
+ * 1. openDetail's try/finally has no catch - a rejecting detail API produces an unhandled rejection (an existing component defect, same as the InstallationDetailDrawer sweep finding); no fake reject case; the adapter's fallbackItem wing is covered via a resolved `{}` instead.
+ * 2. handleInstall's `if (!installItem) return` guard is UI-unreachable (the OK button is only visible when the dialog is open and installItem is set); no fake case; the latestVersion fallback chain's `|| ''` tail wing is likewise unreachable - an empty item.latestVersion prefills an empty string and the submit is intercepted by releaseVersion's required rule (validateFields runs before installExtension), measured as "please select a version".
+ * 3. handlePublish's `if (!publishItem) return` guard and the manifest-parse catch fallback (432-440) are UI-unreachable - submission is only reachable when the dialog is open and publishItem is set; an invalid manifestJson shape is already intercepted by ReleasePublishModal's form validator (locked by the four wings of the CatalogManageModals suite), and a string that passes the validator must JSON.parse successfully - the same-source double insurance; no fake case.
+ * 4. The non-empty wing of the registration payload's `values.name?.trim()` is UI-unreachable - CatalogRegisterValues includes a name field but the registration form has no name input, so the submitted value is always undefined (the backend derives it from extensionId); no fake case.
+ * 5. Defensive right wings (runtime-unreachable, not faked): the latestVersion fallback chain's L125 `detailVM.item?.` left wing (the adapter's fallbackItem guarantees detailVM.item is non-empty) and its `|| ''` tail wing; the table tags column's L542/545 `row.tags || []` right wing (tags is a required type, undefined is runtime-only defense); the request's L795 `kw ?? ''` right wing (ProTable always passes a keyword string). */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -60,7 +28,7 @@ jest.mock('@/services/api/extensions', () => ({
   importExtensionPack: jest.fn(),
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单，允许 mock 工厂延迟绑定
+// mock*-prefixed variables: the babel-jest hoist whitelist allows mock factories to bind late
 const mockCanManage = jest.fn(() => true);
 const mockHistoryPush = jest.fn();
 
@@ -136,7 +104,7 @@ const item1: ExtensionCatalogItem = {
   tags: ['ai', 'chat', 'ops', 'extra1', 'extra2'],
 };
 
-// displayName 空 → 兜底 name；installed=true → 「已安装」禁用按钮
+// displayName empty -> falls back to name; installed=true -> the disabled "installed" button
 const item2: ExtensionCatalogItem = {
   id: 'wiki',
   name: 'wiki',
@@ -152,7 +120,7 @@ const item2: ExtensionCatalogItem = {
   tags: [],
 };
 
-// kind/版本空 → '-' 兜底；非 active 状态；无标签无默认 → 标签列 '-'
+// kind/version empty -> '-' fallback; a non-active status; no tags and no default -> the tags column '-'
 const item3: ExtensionCatalogItem = {
   id: 'legacy',
   name: 'legacy',
@@ -168,7 +136,7 @@ const item3: ExtensionCatalogItem = {
   tags: [],
 };
 
-// latestVersion 空 → openInstall 的 latestVersion 兜底链走 releases[0]
+// latestVersion empty -> openInstall's latestVersion fallback chain takes releases[0]
 const item4: ExtensionCatalogItem = {
   ...item1,
   id: 'nopad',
@@ -207,7 +175,7 @@ async function waitFirstLoad() {
   await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
 }
 
-/** 打开某行的安装弹窗并等待预填完成（scopeType 回显即 Promise.all 链已落） */
+/** Open a row's install dialog and wait for the prefill to finish (a reflected scopeType means the Promise.all chain has settled) */
 async function openInstallAndWait(rowTitle: string) {
   const row = screen.getByText(rowTitle).closest('tr') as HTMLElement;
   fireEvent.click(within(row).getByRole('button', { name: '安装' }));
@@ -215,14 +183,14 @@ async function openInstallAndWait(rowTitle: string) {
   expect(await screen.findByDisplayValue('system')).toBeInTheDocument();
 }
 
-/** 点安装弹窗主按钮（footer primary = OK） */
+/** Click the install dialog's primary button (footer primary = OK) */
 function clickInstallOk() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
   expect(ok).not.toBeNull();
   fireEvent.click(ok);
 }
 
-/** 安装接口错误 fixture（mapper 从 response.data.details 读 code/字段） */
+/** Install-API error fixture (the mapper reads code/fields from response.data.details) */
 const errWith = (details: Record<string, unknown>) => ({
   response: { data: { details } },
 });
@@ -258,40 +226,40 @@ describe('扩展商店 列表与筛选', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 扩展列：displayName 直出 / 空 → name 兜底
+    // Extension column: displayName shown directly / empty -> name fallback
     expect(screen.getByText('ChatOps')).toBeInTheDocument();
     expect(screen.getByText('chatops', { selector: 'td span' })).toBeInTheDocument();
     expect(screen.getByText('wiki', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByText('Legacy')).toBeInTheDocument();
 
-    // 类型列（item1 与 item4 同 kind）
+    // Kind column (item1 and item4 share the same kind)
     expect(screen.getAllByText('integration')).toHaveLength(2);
     expect(screen.getByText('ui')).toBeInTheDocument();
 
-    // 标签列：defaultInstall 金标 + slice(0,3)（item1/item4 同 fixture，extra1/extra2 截断）
+    // Tags column: the defaultInstall gold mark + slice(0,3) (item1/item4 share a fixture; extra1/extra2 are truncated)
     expect(screen.getAllByText('默认安装')).toHaveLength(2);
     expect(screen.getAllByText('ai')).toHaveLength(2);
     expect(screen.getAllByText('chat')).toHaveLength(2);
     expect(screen.getAllByText('ops')).toHaveLength(2);
     expect(screen.queryByText('extra1')).not.toBeInTheDocument();
 
-    // 已安装列：是（blue）/否
+    // Installed column: yes (blue) / no
     expect(screen.getByText('是')).toBeInTheDocument();
     expect(screen.getAllByText('否')).toHaveLength(3);
 
-    // 操作列：详情 ×4；安装（未安装 ×3）与「已安装」禁用（row2）
+    // Actions column: detail x4; install (not installed x3) and the disabled "installed" (row2)
     expect(screen.getAllByRole('button', { name: '详情' })).toHaveLength(4);
     const rowChat = screen.getByText('ChatOps').closest('tr') as HTMLElement;
     expect(within(rowChat).getByRole('button', { name: '安装' })).toBeEnabled();
     const rowWiki = screen.getByText('wiki', { selector: 'strong' }).closest('tr') as HTMLElement;
     expect(within(rowWiki).getByRole('button', { name: '已安装' })).toBeDisabled();
 
-    // 空兜底翼在行内：row3 kind '-' + 版本 '-' + 标签 '-'
+    // Row-level empty-fallback wing: row3 kind '-' + version '-' + tags '-'
     const rowLegacy = screen.getByText('Legacy').closest('tr') as HTMLElement;
     expect(within(rowLegacy).getAllByText('-').length).toBeGreaterThanOrEqual(2);
     expect(within(rowLegacy).getByRole('button', { name: '安装' })).toBeEnabled();
 
-    // 首拉载荷：keyword 空串、其余 undefined
+    // First-fetch payload: keyword empty string, the rest undefined
     expect(mList).toHaveBeenCalledWith({
       keyword: '',
       kind: undefined,
@@ -300,7 +268,7 @@ describe('扩展商店 列表与筛选', () => {
       pageSize: 10,
     });
 
-    // 定位 Alert + 页头
+    // Locate the Alert + the page header
     expect(screen.getByText('商店只负责发现与安装扩展物料')).toBeInTheDocument();
     expect(screen.getByText('扩展商店')).toBeInTheDocument();
   });
@@ -318,8 +286,8 @@ describe('扩展商店 列表与筛选', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 草稿输入 + 类型选择：params（提交态）未变 → 不触发第二次拉取
-    // （antd6 可见 option 行无 role：点 .ant-select-item-option-content）
+    // Draft input + kind selection: params (the submitted state) unchanged -> no second fetch
+    // (antd6 visible option rows have no role: click .ant-select-item-option-content)
     fireEvent.change(screen.getByPlaceholderText('关键字'), { target: { value: 'chat' } });
     fireEvent.mouseDown(document.querySelectorAll('.ant-select')[0]);
     fireEvent.click(
@@ -330,7 +298,7 @@ describe('扩展商店 列表与筛选', () => {
     await new Promise((r) => setTimeout(r, 60));
     expect(mList).toHaveBeenCalledTimes(1);
 
-    // 查询：提交草稿 + 回第 1 页
+    // Query: submit the draft + return to page 1
     fireEvent.click(screen.getByRole('button', { name: '查询' }));
     await waitFor(() =>
       expect(mList).toHaveBeenLastCalledWith(
@@ -338,7 +306,7 @@ describe('扩展商店 列表与筛选', () => {
       ),
     );
 
-    // params 未变再点查询：reload 兜底仍触发重查
+    // Query with unchanged params: the reload fallback still triggers a re-query
     const before = mList.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '查询' }));
     await waitFor(() => expect(mList.mock.calls.length).toBeGreaterThan(before));
@@ -369,7 +337,7 @@ describe('扩展商店 详情弹窗（openDetail）', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 正常链
+    // Normal chain
     const rowChat = screen.getByText('ChatOps').closest('tr') as HTMLElement;
     fireEvent.click(within(rowChat).getByRole('button', { name: '详情' }));
     const modal = (await screen.findByText('ChatOps', { selector: '.ant-modal-title' })).closest(
@@ -382,7 +350,7 @@ describe('扩展商店 详情弹窗（openDetail）', () => {
     expect(within(modal).getByText('1.5.0')).toBeInTheDocument();
     expect(within(modal).queryByText('加载中...')).not.toBeInTheDocument();
 
-    // 关闭后重开 row3（无同名文本干扰）并让 detail 返回 `{}`：item 落 fallbackItem
+    // Reopen row3 after closing (no same-text interference) and make detail return `{}`: the item lands in fallbackItem
     fireEvent.click(modal.querySelector('.ant-modal-close') as HTMLElement);
     await waitFor(() => expect(screen.queryByText('描述: ')).not.toBeInTheDocument());
     mDetail.mockResolvedValue({
@@ -407,14 +375,14 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
     await waitFirstLoad();
     await openInstallAndWait('ChatOps');
 
-    // 预填回显：scope/scopeId/targetType/targetId Input + schema 默认值
+    // Prefill display: scope/scopeId/targetType/targetId Inputs + schema defaults
     expect(screen.getByDisplayValue('global')).toBeInTheDocument();
     expect(screen.getByDisplayValue('agent_group')).toBeInTheDocument();
     expect(screen.getByDisplayValue('default')).toBeInTheDocument();
     expect(screen.getByDisplayValue('http://localhost:9')).toBeInTheDocument();
-    // SchemaFields 卡片标题（configSchema 双 typeof 检查通过）
+    // SchemaFields card title (configSchema passes the double typeof check)
     expect(screen.getByText('配置字段（来自 manifest.configSchema）')).toBeInTheDocument();
-    // releaseVersion 经 Select 预填（值在 selection 文本中）
+    // releaseVersion is prefilled via Select (the value is in the selection text)
     expect(document.querySelector('.ant-modal')?.textContent).toContain('1.4.0');
   });
 
@@ -440,7 +408,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
     await waitFor(() =>
       expect(mInstall).toHaveBeenCalledWith(expect.objectContaining({ releaseVersion: '2.0.0' })),
     );
-    // schema 未提取 → 无 SchemaFields 卡片
+    // schema not extracted -> no SchemaFields card
     expect(screen.queryByText('配置字段（来自 manifest.configSchema）')).not.toBeInTheDocument();
   });
 
@@ -463,7 +431,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
       }),
     );
     expect(await screen.findByText('已提交安装：ChatOps')).toBeInTheDocument();
-    // 关闭语义：antd6 Modal 壳残留（无 destroyOnHidden），以 reload 触达为准
+    // Close semantics: the antd6 Modal shell lingers (no destroyOnHidden); reachability via reload is the criterion
     await waitFor(() => expect(mList.mock.calls.length).toBeGreaterThan(1));
   });
 
@@ -531,7 +499,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
     await waitFirstLoad();
     await openInstallAndWait('ChatOps');
 
-    // 1) missing_dependency（dependency 缺省 → unknown 兜底）
+    // 1) missing_dependency (dependency absent -> unknown fallback)
     mInstall.mockRejectedValue(errWith({ code: 'missing_dependency' }));
     clickInstallOk();
     expect(await screen.findByText('缺少依赖扩展：unknown')).toBeInTheDocument();
@@ -589,7 +557,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
     clickInstallOk();
     expect(await screen.findByText('检测到循环依赖：unknown')).toBeInTheDocument();
 
-    // 非 HTTP 错误（无 response.data.details）→ unknown 兜底 message
+    // A non-HTTP error (no response.data.details) -> unknown fallback message
     mInstall.mockRejectedValue(new Error('net'));
     clickInstallOk();
     expect(
@@ -608,7 +576,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
     renderPage();
     await waitFirstLoad();
 
-    // item1.latestVersion='1.4.0'：detail 与 releases 均空 → 落 item.latestVersion
+    // item1.latestVersion='1.4.0': both detail and releases are empty -> falls to item.latestVersion
     await openInstallAndWait('ChatOps');
     clickInstallOk();
     await waitFor(() =>
@@ -618,7 +586,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
   });
 
   it('成功 message 的 displayName 空兜底 name：安装 wiki → 「已提交安装：wiki」', async () => {
-    // 同 fixture 顺带覆盖标签列组合翼：tags 空 + defaultInstall true → 只显金标、无 '-' 兜底
+    // The same fixture also covers the tags-column combination wing: tags empty + defaultInstall true -> only the gold mark, no '-' fallback
     mList.mockResolvedValue({
       total: 1,
       items: [{ ...item2, installed: false, defaultInstall: true }],
@@ -635,7 +603,7 @@ describe('扩展商店 安装弹窗（openInstall / handleInstall）', () => {
     expect(await screen.findByText('wiki', { selector: 'strong' })).toBeInTheDocument();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
 
-    // wiki 与 id 列 secondary 同文：行定位用 strong selector（openInstallAndWait 不适用）
+    // wiki and the id column's secondary text are identical: locate the row with a strong selector (openInstallAndWait does not apply)
     expect(screen.getByText('默认安装')).toBeInTheDocument();
     expect(screen.queryByText('-', { selector: 'td span' })).not.toBeInTheDocument();
     const row = screen.getByText('wiki', { selector: 'strong' }).closest('tr') as HTMLElement;
@@ -673,10 +641,9 @@ describe('扩展商店 权限与跳转', () => {
   });
 });
 
-// ---- OPEN-ISSUES #46 批次 3 写路径 UI 接线：登记 / 上下架 / 发布版本 / 删除 ----
+// ---- OPEN-ISSUES #46 batch 3 write-path UI wiring: register / list-unlist / publish version / delete ----
 
-/** 打开某行「更多」菜单并点指定项（前一个菜单可能残留在 DOM，取最后一个可见菜单里的目标项；
- * 行锚文本可能行内双命中——如 wiki 行 displayName 列与 ID 列各一份，取首个即可（同属一行） */
+/** Open a row's "more" menu and click the given item (a previous menu may linger in the DOM; take the target item in the last visible menu; row anchor text may double-hit within the row - e.g. the wiki row's displayName and ID columns each carry one - take the first, both belong to the same row) */
 async function openMoreAndClick(rowTitle: string, menuItem: string) {
   const row = screen.getAllByText(rowTitle)[0].closest('tr') as HTMLElement;
   fireEvent.click(within(row).getByRole('button', { name: 'more-actions' }));
@@ -692,18 +659,14 @@ async function openMoreAndClick(rowTitle: string, menuItem: string) {
   fireEvent.click(item);
 }
 
-/** 点最近弹窗 footer 的主按钮（「确定」被 antd 双中文字符插空，按选择器点） */
+/** Click the latest dialog footer's primary button (the "OK" text gets antd's double-CJK-character spacing; click by selector) */
 function clickModalOk() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
   expect(ok).not.toBeNull();
   fireEvent.click(ok);
 }
 
-/**
- * 定位删除确认弹窗：antd 6 的 modal.confirm 会把标题同时渲染进
- * .ant-modal-title 与 .ant-modal-confirm-title（全局 findByText 命中双份），
- * 须按 .ant-modal-confirm 容器 + content 内条目名圈定目标弹窗。
- */
+/** Locate the delete confirm dialog: antd 6's modal.confirm renders the title into both .ant-modal-title and .ant-modal-confirm-title (a global findByText hits two copies), so anchor the target dialog by the .ant-modal-confirm container + the entry name inside its content. */
 async function findDeleteConfirm(itemName: string) {
   return await waitFor(() => {
     const confirms = Array.from(document.querySelectorAll('.ant-modal-confirm'));
@@ -713,15 +676,10 @@ async function findDeleteConfirm(itemName: string) {
   });
 }
 
-/** mapper 兜底文案（plain Error → code unknown 的固定 message） */
+/** Mapper fallback copy (a plain Error -> code unknown -> the fixed message) */
 const GENERIC_MSG = 'Please retry or contact an administrator.';
 
-/**
- * toast 断言口径：antd message 节点挂 body、3s 自动消失且不可移除（移除容器
- * 会让后续 toast 渲染进 detached 节点 + 内部 removeChild 抛 NotFoundError，
- * 首版实证）。改为计数式断言——动前取基线，动后等计数增长；离场动画中的
- * notice（className 含 leave）不计。
- */
+/** Toast assertion convention: antd message nodes mount on body, disappear after 3s and cannot be removed (removing the container makes later toasts render into a detached node and the internal removeChild throw NotFoundError - first-version measurement). Switch to counting assertions - take a baseline before the action, wait for the count to grow after; notices mid-leave-animation (className contains leave) are not counted. */
 function toastCount(text: string) {
   return Array.from(document.querySelectorAll('.ant-message-notice')).filter(
     (n) => !n.className.includes('leave') && n.textContent?.includes(text),
@@ -742,7 +700,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     fireEvent.change(screen.getByPlaceholderText('com.example.myextension'), {
       target: { value: '  com.example.new  ' },
     });
-    // 全可选字段填写（两侧带空白验证 trim）；summary 无 placeholder 按 label 锚
+    // Fill every optional field (whitespace on both sides to verify trim); summary has no placeholder, anchor by label
     fireEvent.change(screen.getByPlaceholderText('My Extension'), {
       target: { value: '  My Extension  ' },
     });
@@ -807,7 +765,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     await waitFor(() => expect(mUpdate).toHaveBeenCalledWith('legacy', { status: 'active' }));
     expect(await screen.findByText('已上架：Legacy')).toBeInTheDocument();
 
-    // wiki 行 displayName 空 → 成功提示回退 name（371 行 `displayName || name` 空翼）
+    // wiki row displayName empty -> the success toast falls back to name (the L371 `displayName || name` empty wing)
     await openMoreAndClick('wiki', '下架');
     await waitFor(() => expect(mUpdate).toHaveBeenCalledWith('wiki', { status: 'delisted' }));
     expect(await screen.findByText('已下架：wiki')).toBeInTheDocument();
@@ -820,7 +778,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     await openMoreAndClick('ChatOps', '发布版本');
     expect(await screen.findByText('发布版本: ChatOps')).toBeInTheDocument();
 
-    // 非法 manifest：validator 拦截、不调接口
+    // Invalid manifest: the validator intercepts, the API is not called
     fireEvent.change(screen.getByPlaceholderText('1.2.3'), { target: { value: '1.5.0' } });
     fireEvent.change(screen.getByPlaceholderText('{"capabilities": []}'), {
       target: { value: 'not-json' },
@@ -829,7 +787,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     await waitFor(() => expect(screen.getByText('Manifest JSON 格式不正确')).toBeInTheDocument());
     expect(mPublish).not.toHaveBeenCalled();
 
-    // 合法 manifest：解析为对象进载荷（全可选字段填写 + trim 翼）
+    // Valid manifest: parsed into an object in the payload (all optional fields filled + the trim wing)
     fireEvent.change(screen.getByPlaceholderText('{"capabilities": []}'), {
       target: { value: '{"capabilities":["cap.echo"]}' },
     });
@@ -876,7 +834,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     await waitFor(() => expect(mDelete).toHaveBeenCalledWith('chatops'));
     expect(await screen.findByText('已删除（含历史版本）')).toBeInTheDocument();
 
-    // 活跃安装阻止：409（wiki 行 displayName 空 → 确认标题 name 回退翼）
+    // Active install blocks it: 409 (wiki row displayName empty -> the confirm title's name fallback wing)
     mDelete.mockRejectedValueOnce({ response: { status: 409 } });
     await openMoreAndClick('wiki', '删除');
     const confirm2 = await findDeleteConfirm('wiki');
@@ -919,11 +877,11 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
   });
 
   it('通用错误翼：导入/上下架/删除 非 409 → mapper 兜底文案', async () => {
-    // fake timers 冻结 antd message 的 3s 自动消失：该用例三步共用计数式
-    // toast 断言，负载下事件循环卡顿 >5s 时断言整窗错过 toast（既有
-    // flake，todo.md 登记）。RTL waitFor 检测到 fake timers 会按 interval
-    // 步进推进（wait-for.js advanceTimersByTime），消息渲染链不受影响；
-    // toast 消失计时被冻结后计数单调，断言不再依赖 3s 真实窗口。
+    // fake timers freeze antd message's 3s auto-dismiss: this case's three steps share the counting
+    // toast assertions; under load when the event loop stalls >5s the assertion window misses the toast entirely (an existing
+    // flake, registered in todo.md). RTL waitFor detects fake timers and steps by interval
+    // (wait-for.js advanceTimersByTime), so the message render chain is unaffected;
+    // toast-dismiss timing is frozen and the count is monotonic, so assertions no longer depend on a real 3s window.
     jest.useFakeTimers();
     try {
       await runGenericErrorFlow();
@@ -939,7 +897,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     renderPage();
     await waitFirstLoad();
 
-    // 导入：plain Error（无 response.data）→ unknown 兜底
+    // Import: plain Error (no response.data) -> unknown fallback
     let before = toastCount(GENERIC_MSG);
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, {
@@ -948,13 +906,13 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     await waitFor(() => expect(mImport).toHaveBeenCalled());
     await expectToastGrew(GENERIC_MSG, before);
 
-    // 上下架：catch 走 mapExtensionError（无 409 特判分支）
+    // List/unlist: the catch goes through mapExtensionError (no 409 special-case branch)
     before = toastCount(GENERIC_MSG);
     await openMoreAndClick('ChatOps', '下架');
     await waitFor(() => expect(mUpdate).toHaveBeenCalledWith('chatops', { status: 'delisted' }));
     await expectToastGrew(GENERIC_MSG, before);
 
-    // 删除：确认后的通用失败翼
+    // Delete: the generic failure wing after confirming
     before = toastCount(GENERIC_MSG);
     await openMoreAndClick('ChatOps', '删除');
     const confirm = await findDeleteConfirm('ChatOps');
@@ -998,11 +956,11 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     let before = toastCount(conflict);
     clickModalOk();
 
-    // 409：专用冲突文案，弹窗保持
+    // 409: the dedicated conflict copy, the dialog stays open
     await expectToastGrew(conflict, before);
     expect(screen.getByText('发布版本: ChatOps')).toBeInTheDocument();
 
-    // 表单值保留，再次提交 → 通用兜底翼
+    // The form values are kept, resubmitting -> the generic fallback wing
     before = toastCount(GENERIC_MSG);
     clickModalOk();
     await waitFor(() => expect(mPublish).toHaveBeenCalledTimes(2));
@@ -1036,7 +994,7 @@ describe('扩展商店 管理动作（登记/上下架/发布/删除）', () => 
     await openInstallAndWait('ChatOps');
 
     fireEvent.click(document.querySelector('.ant-modal-close') as HTMLButtonElement);
-    // antd6 关闭后壳留在 DOM（display:none），断言须查可见性而非 null
+    // antd6 leaves the closed shell in the DOM (display:none); assert visibility rather than null
     await waitFor(() => expect(screen.getByText('安装扩展: ChatOps')).not.toBeVisible());
   });
 });

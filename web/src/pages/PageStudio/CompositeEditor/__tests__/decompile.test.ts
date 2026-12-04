@@ -46,19 +46,19 @@ describe('decompileToTree（回读编辑：spec→树）', () => {
     expect(modal).toBeDefined();
     expect(fields).toBeDefined();
     expect(modal!.children![0].type).toBe('fnForm');
-    // 行操作目标指向 modal 节点 id（非 section key）
+    // The row-action target points at a modal node id (not a section key)
     const ras = table!.props.rowActions as Array<{
       targetSection: string;
       params: Record<string, string>;
     }>;
-    expect(ras[0].targetSection).toBe(modal!.id); // group → modal 节点 id
+    expect(ras[0].targetSection).toBe(modal!.id); // group -> modal node id
     expect(ras[0].params).toEqual({ playerId: 'uid' });
-    // 成功刷新指向表格节点 id
+    // A refresh-on-success points at the table node id
     expect(modal!.children![0].props.onSuccessRefresh).toEqual({
       kind: 'refreshNode',
       target: table!.id,
     });
-    // 列还原
+    // Column restoration
     expect(table!.props.columns).toEqual(['uid', 'gold']);
   });
 
@@ -158,12 +158,12 @@ describe('decompileToTree V3.2：events 与顶部按钮还原', () => {
     expect(String(btn.props.title)).toBe('发邮件');
     const onClick = btn.props.onClick as { kind: string; target: string };
     expect(onClick.kind).toBe('openModal');
-    // 再编译：顶部按钮+链 round-trip
+    // Recompile: the top button + the chain round-trip
     const { sections, warnings: w2 } = compileTree(tree);
     expect(w2).toEqual([]);
     const ta = sections.find((x) => x.key === 'player.list')!.toolbarActions![0];
     expect(ta).toMatchObject({ label: '发邮件' });
-    // chain 仅含后续步骤（openModal 由 targetSection 隐式表达）
+    // The chain only carries subsequent steps (openModal is expressed implicitly by targetSection)
     expect(ta.chain).toEqual([{ kind: 'refreshNode', target: 'player.list' }]);
   });
 });
@@ -177,10 +177,10 @@ describe('decompileToTree（区块 key 固化与参数映射反查，U5）', () 
     ];
     const [tree, warnings] = decompileToTree(spec);
     expect(warnings).toEqual([]);
-    // 再编译：三个 key 原样保持（不按树顺序重新分配）
+    // Recompile: the three keys stay as-is (not reassigned by tree order)
     const { sections } = compileTree(tree);
     expect(sections.map((s) => s.key)).toEqual(['player.list', 'player.list-2', 'vip.rank']);
-    // 删除首个实例后重编译：其余 key 不漂移
+    // After deleting the first instance and recompiling: the other keys do not drift
     const [, second, third] = tree;
     const pruned = compileTree([second, third]);
     expect(pruned.sections.map((s) => s.key)).toEqual(['player.list-2', 'vip.rank']);
@@ -209,10 +209,10 @@ describe('decompileToTree（区块 key 固化与参数映射反查，U5）', () 
       field?: string;
       kind: string;
     }>;
-    // page_state 来源反查为真实节点 id（不再是恒等 key）
+    // page_state's source is reverse-looked-up to the real node id (no longer an identity key)
     expect(assignments[0].sourceNodeId).toBe(upstream.id);
     expect(assignments[0].field).toBe('uid');
-    // 再编译：映射保留且 key 解析回 player.list
+    // Recompile: the mapping is kept and the key resolves back to player.list
     const { sections } = compileTree(tree);
     expect(sections.find((s) => s.key === 'mail.send')!.inputAssignments).toEqual([
       { target: '/playerId', kind: 'page_state', key: 'player.list', path: '/uid' },
@@ -298,7 +298,7 @@ describe('decompileToTree V2：display=tab 双层聚合（group→tabs，标签�
     expect(main.children![1].children![0].type).toBe('fnForm');
     const other = tree.find((n) => n.type === 'tabs' && n.props.sectionKey === 'other-tabs')!;
     expect(other.children![0].children![0].type).toBe('fnFields');
-    expect(tree).toHaveLength(2); // 两个组 → 两个 tabs 节点，无根级散块
+    expect(tree).toHaveLength(2); // Two groups -> two tabs nodes, no root-level stray blocks
   });
 
   it('同标签区块聚进同一页、无标签兜底 section key', () => {
@@ -325,7 +325,7 @@ describe('decompileToTree V2：display=tab 双层聚合（group→tabs，标签�
         view: 'form',
         display: 'tab',
         group: 'g1',
-        // 无 tab：兜底用 section key 作页标签
+        // No tab: fall back to using the section key as the page label
       },
     ];
     const [tree, warnings] = decompileToTree(spec);
@@ -356,7 +356,7 @@ describe('decompileToTree V2：display=tab 双层聚合（group→tabs，标签�
     expect(page.props.title).toBe('筛选页');
     expect(page.children![0].type).toBe('staticForm');
     expect(page.children![0].props.sectionKey).toBe('filter-panel');
-    // 再编译：static tab 区块组名/标签稳定
+    // Recompile: the static tab block's group name/labels are stable
     const { sections } = compileTree(tree);
     const sec = sections.find((s) => s.key === 'filter-panel')!;
     expect(sec.display).toBe('tab');
@@ -381,7 +381,7 @@ describe('decompileToTree V2：display=tab 双层聚合（group→tabs，标签�
     expect(warnings).toEqual([]);
     const tabs = tree.find((n) => n.type === 'tabs')!;
     const page = tabs.children![0];
-    // 按钮在页内表格之后（owningList 修复前会漂移到根级末尾）
+    // The button follows the in-page table (before the owningList fix it drifted to the root-level end)
     expect(page.children!.map((c) => c.type)).toEqual(['fnTable', 'button']);
     expect(String(page.children![1].props.title)).toBe('刷新');
   });
@@ -407,7 +407,7 @@ describe('decompileToTree V2：display=tab 双层聚合（group→tabs，标签�
       ],
     };
     const { sections: first } = compileTree([tabs]);
-    // 镜像后端：title/tab 包装 LocalizedText（generator 落库形态）
+    // Mirror backend: title/tab wrap LocalizedText (the generator's persisted shape)
     const stored = first.map((s) => ({
       ...s,
       ...(typeof s.title === 'string' ? { title: { 'zh-CN': s.title } } : {}),
@@ -426,12 +426,8 @@ describe('decompileToTree V2：display=tab 双层聚合（group→tabs，标签�
   });
 });
 
-/** 批次B回归：镜像后端 generator 真实变换（LocalizedText 包装 + 字段落位）
- * 的 round-trip——此前测试镜像只搬字段不包装，掩盖了三处数据毁坏：
- * 1) rowActions.label 回读→再编译变 "[object Object]"；
- * 2) dialog 区块（弹窗内 fnForm）events 回读静默丢失；
- * 3) onSuccess 双写为 events.success + onSuccessRefresh（发布端重复执行、
- *    round-trip 数组膨胀）。 */
+/** Batch B regression: round-trip of the real mirror-backend generator transform (LocalizedText wrapping + field placement) - the earlier test mirror only moved fields without wrapping, masking three data-corruption bugs:
+ * 1) rowActions.label read back then recompiled became "[object Object]"; 2) the dialog block's (fnForm inside a modal) events were silently lost on readback; 3) onSuccess was double-written as events.success + onSuccessRefresh (the publish side ran twice and the round-trip array ballooned). */
 describe('批次B：后端形态 round-trip（LocalizedText/dialog events/onSuccess 单一路径）', () => {
   const table: PageNode = {
     id: 'btbl',
@@ -475,9 +471,7 @@ describe('批次B：后端形态 round-trip（LocalizedText/dialog events/onSucc
     return [table, table2, modal];
   };
 
-  /** 镜像后端变换：title/label 包装 LocalizedText（DefaultLocale=zh-CN）、
-   * 请求顶层 rowActions/toolbarActions 落位 spec 的 table.rowActions /
-   * toolbar.actions（generator 落库形态）。 */
+  /** Mirror backend transform: title/label wrap LocalizedText (DefaultLocale=zh-CN); the request's top-level rowActions/toolbarActions land in spec's table.rowActions / toolbar.actions (the generator's persisted shape). */
   function mirrorBackend(sections: Array<Record<string, unknown>>): SpecSectionLike[] {
     return sections.map((s) => {
       const { rowActions, toolbarActions, ...rest } = s;
@@ -536,7 +530,7 @@ describe('批次B：后端形态 round-trip（LocalizedText/dialog events/onSucc
     const formSec = sections.find((s) => s.key === 'mailSendForm')!;
     expect(formSec.onSuccessRefresh).toBeUndefined();
     expect(formSec.events?.filter((e) => e.event === 'success')).toHaveLength(1);
-    // round-trip ×2 不膨胀
+    // round-trip x2 does not balloon
     let cur = tree;
     for (let i = 0; i < 2; i += 1) {
       const compiled = compileTree(cur);
@@ -551,14 +545,14 @@ describe('批次B：后端形态 round-trip（LocalizedText/dialog events/onSucc
   });
 
   it('遗留 onSuccessRefresh：未被 success 事件覆盖的目标保留、覆盖的去重', () => {
-    // 无 onSuccess（纯遗留）：保留
+    // No onSuccess (legacy only): kept
     const legacyOnly = compileTree(
       buildTree({ onSuccessRefresh: { kind: 'refreshNode', target: 'btbl' } }),
     );
     expect(legacyOnly.sections.find((s) => s.key === 'mailSendForm')!.onSuccessRefresh).toEqual([
       'playerListTable',
     ]);
-    // 与 success 事件同目标：去重（不再双写）
+    // Same target as the success event: deduped (no longer double-written)
     const sameTarget = compileTree(
       buildTree({
         onSuccess: { kind: 'refreshNode', target: 'btbl' },
@@ -568,7 +562,7 @@ describe('批次B：后端形态 round-trip（LocalizedText/dialog events/onSucc
     expect(
       sameTarget.sections.find((s) => s.key === 'mailSendForm')!.onSuccessRefresh,
     ).toBeUndefined();
-    // 不同目标：未覆盖者保留
+    // Different target: the non-overridden one is kept
     const diffTarget = compileTree(
       buildTree({
         onSuccess: { kind: 'refreshNode', target: 'btbl' },
@@ -584,18 +578,18 @@ describe('批次B：后端形态 round-trip（LocalizedText/dialog events/onSucc
 describe('decompileToTree 缺省与降级形态补测', () => {
   it('区块缺少函数绑定：警告并跳过（含 bindingId 回退侧）', () => {
     const spec: SpecSectionLike[] = [
-      // functionId 缺、bindingId 在 → fid 走 bindingId（不跳过）
+      // functionId missing, bindingId present -> fid takes bindingId (not skipped)
       { key: 'by-binding', bindingId: 'b.fn', view: 'form' },
-      // 两者皆缺 → 警告跳过
+      // Both missing -> warn and skip
       { key: 'no-fn', view: 'form', refreshOn: ['by-binding'], events: [] },
     ];
     const [tree, warnings] = decompileToTree(spec);
     expect(warnings.some((w) => w.includes('区块缺少函数绑定'))).toBe(true);
     expect(tree).toHaveLength(1);
-    // bindingId 回退节点正常产出（fnForm）
+    // The bindingId fallback node is produced normally (fnForm)
     expect(tree[0].type).toBe('fnForm');
     expect(String(tree[0].props.functionId)).toBe('b.fn');
-    // 被跳过的 section：refreshOn owner 查不到（continue）、events owner 同样跳过
+    // For a skipped section: the refreshOn owner is not found (continue), and the events owner is similarly skipped
   });
 
   it('裸 section（无 key/无 fid）带 events 与 refreshOn：全部查无 owner 静默跳过', () => {
@@ -614,7 +608,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
   it('key 缺省：函数区块 key 回退 fid；static 区块 key 空串兜底「常量表单」', () => {
     const spec: SpecSectionLike[] = [
       { functionId: 'x.fn', view: 'form' },
-      // static 无 key/无 form/非数字 span：三重兜底
+      // static with no key/no form/non-numeric span: triple fallback
       { static: true, view: 'form', span: 'not-a-number' } as unknown as SpecSectionLike,
     ];
     const [tree, warnings] = decompileToTree(spec);
@@ -656,7 +650,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
         functionId: 'vip.rank',
         view: 'fields',
         display: 'card',
-        // group 缺省 → 回退 key
+        // group absent -> falls back to key
       },
     ];
     const [tree, warnings] = decompileToTree(spec);
@@ -668,7 +662,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
 
   it('同组第二个 dialog 表单：append 进同一 modal（group 缺省回退 key）', () => {
     const spec: SpecSectionLike[] = [
-      // group 为合法 sectionKey 形态 → modal 回写 sectionKey（true 侧）
+      // group in a legal sectionKey shape -> the modal writes back the sectionKey (the true side)
       {
         key: 'mail.send',
         group: 'mailModal',
@@ -676,7 +670,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
         view: 'form',
         display: 'dialog',
       },
-      // 同组第二表单（append 分支）+ group 缺省侧由上一例兜底
+      // A second form in the same group (the append branch) + the group-absent side backstopped by the previous case
       {
         key: 'mail.cc',
         group: 'mailModal',
@@ -753,9 +747,9 @@ describe('decompileToTree 缺省与降级形态补测', () => {
         functionId: 'm.send',
         view: 'form',
         inputAssignments: [
-          // 无 key：不警告（upstreamId 空 → sourceNodeId 空串）
+          // No key: no warning (upstreamId empty -> sourceNodeId empty string)
           { target: '/a', kind: 'page_state', path: '/uid' },
-          // 多段含数字：/data/0/id → {{p.list.data[0].id}}
+          // Multi-segment with digits: /data/0/id -> {{p.list.data[0].id}}
           { target: '/b', kind: 'page_state', key: 'p.list', path: '/data/0/id' },
           // transform default → defaultValue（U8 round-trip）
           {
@@ -802,15 +796,15 @@ describe('decompileToTree 缺省与降级形态补测', () => {
           },
         ],
       },
-      // dialog：group 缺省 → group=key='d.fn'（非法 sectionKey → modal 不回写）
+      // dialog: group absent -> group=key='d.fn' (an illegal sectionKey -> the modal does not write back)
       { key: 'd.fn', functionId: 'd.fn', view: 'form', display: 'dialog' },
     ];
     const [tree, warnings] = decompileToTree(spec);
     expect(warnings).toEqual([]);
     const table = tree.find((n) => n.type === 'fnTable')!;
     const modal = tree.find((n) => n.type === 'modal')!;
-    // 未知事件名被跳过；click 还原：mapTarget 按 key 优先映射（dialog key →
-    // 其 fnForm 节点 id；group 名才映射 modal id）
+    // Unknown event names are skipped; click restoration: mapTarget maps key-first (the dialog key ->
+    // its fnForm node id; only the group name maps to the modal id)
     expect(table.props.onRowClick).toBeUndefined();
     const onClick = table.props.onClick as { kind: string; target: string };
     expect(onClick.kind).toBe('openModal');
@@ -819,7 +813,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
 
   it('onSuccessRefresh 目标缺失：警告丢弃（key 缺省回退 functionId）', () => {
     const spec: SpecSectionLike[] = [
-      // 无 key：key 回退 functionId 仍可定位源
+      // No key: key falls back to functionId and can still locate the source
       { functionId: 'm.send', view: 'form', onSuccessRefresh: ['ghost'] },
     ];
     const [tree, warnings] = decompileToTree(spec);
@@ -829,7 +823,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
 
   it('toolbar 按钮：danger 还原 btnStyle、target 走 dialog key 回退、目标丢失警告丢弃', () => {
     const base = (actions: unknown[]): SpecSectionLike[] => [
-      // 表格无 table 字段 → columns 空数组（同前），toolbar 在顶层
+      // The table has no table field -> columns is an empty array (same as before), toolbar is top-level
       {
         key: 'p.list',
         functionId: 'p.list',
@@ -838,7 +832,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
       } as unknown as SpecSectionLike,
       { key: 'd.fn', group: 'd1', functionId: 'd.fn', view: 'form', display: 'dialog' },
     ];
-    // danger + targetSection 用 dialog key（group map miss → dialogKey 回退命中）
+    // danger + targetSection uses the dialog key (group map miss -> the dialogKey fallback hits)
     const [tree1, w1] = decompileToTree(
       base([{ label: '封禁', danger: true, targetSection: 'd.fn', params: { id: 'x' } }]),
     );
@@ -850,7 +844,7 @@ describe('decompileToTree 缺省与降级形态补测', () => {
     expect(onClick1.target).toBe(tree1.find((n) => n.type === 'modal')!.id);
     expect(onClick1.params).toEqual({ id: 'x' });
 
-    // 目标丢失：警告并丢弃按钮
+    // Target lost: warn and discard the button
     const [tree2, w2] = decompileToTree(base([{ label: '坏', targetSection: 'gone' }]));
     expect(w2.some((w) => w.includes('坏') && w.includes('无法还原'))).toBe(true);
     expect(tree2.find((n) => n.type === 'button')).toBeUndefined();
@@ -901,14 +895,14 @@ describe('decompileToTree 缺省与降级形态补测', () => {
         view: 'fields',
         visibleWhen: { key: 'src', path: '/values/kw', kind: 'exists' },
       },
-      // kind 非法 → 警告丢弃
+      // Illegal kind -> warn and discard
       {
         key: 'v.bad-kind',
         functionId: 'v.bad',
         view: 'fields',
         visibleWhen: { key: 'src', path: '/values/kw', kind: 'weird' },
       },
-      // path 缺省（非字符串）→ 警告丢弃
+      // path absent (not a string) -> warn and discard
       {
         key: 'v.bad-path',
         functionId: 'v.bad2',
@@ -1062,7 +1056,7 @@ describe('decompileToTree 缺省与降级形态补测（二）', () => {
     ];
     const [tree, warnings] = decompileToTree(spec);
     expect(warnings).toHaveLength(1);
-    // 警告 key 参数回退空串（区块「」）
+    // The warning's key parameter falls back to an empty string (the block "")
     expect(warnings[0]).toContain('区块「」');
     const nov = tree.find((n) => String(n.props.sectionKey) === 'v.nov')!;
     expect(nov.props.visibleWhen).toEqual({ expr: '{{src.a}}', op: 'equals', value: '' });
@@ -1081,7 +1075,7 @@ describe('decompileToTree 缺省与降级形态补测（二）', () => {
     const up2 = tree.find((n) => n.type === 'fnTable' && n.props.sectionKey === 'up2.fn')!;
     const dupForms = tree.filter((n) => n.type === 'fnForm');
     expect(dupForms).toHaveLength(2);
-    // 两轮都定位 keyToNodeId['dup']（后写覆盖 → dup2）：第二轮走 existing 合并
+    // Both rounds locate keyToNodeId['dup'] (a later write overwrites -> dup2): the second round goes through existing merge
     const owner = dupForms.find((n) => n.props.refreshOnNode !== undefined)!;
     expect(new Set(owner.props.refreshOnNode as string[])).toEqual(new Set([up.id, up2.id]));
   });
@@ -1092,7 +1086,7 @@ describe('decompileToTree 缺省与降级形态补测（二）', () => {
     ];
     const [tree, warnings] = decompileToTree(spec);
     expect(warnings).toEqual([]);
-    // static props.refreshOn 初始即数组 → existingLiterals 合并去重后保持
+    // static props.refreshOn is already an array -> kept after existingLiterals merge-dedup
     expect(tree[0].props.refreshOn).toEqual(['ghost-lit']);
   });
 
@@ -1106,9 +1100,9 @@ describe('decompileToTree 缺省与降级形态补测（二）', () => {
         functionId: 'm.send',
         view: 'form',
         inputAssignments: [
-          // 多段路径（表达式字面值分支）+ 无 target
+          // Multi-segment path (the expression-literal branch) + no target
           noTarget({ kind: 'page_state', key: 'p.list', path: '/data/0/id' }),
-          // 单段路径 + 无 target
+          // Single-segment path + no target
           noTarget({ kind: 'page_state', key: 'p.list', path: '/uid' }),
         ],
       },
@@ -1163,14 +1157,14 @@ describe('decompileToTree 缺省与降级形态补测（二）', () => {
 
   it('无 key 区块带 events/refreshOn：owner 定位回退 functionId / bindingId', () => {
     const spec: SpecSectionLike[] = [
-      // 无 key 有 fid：pendingEvents 与 refreshOn owner 都按 fid 定位
+      // No key but has fid: both pendingEvents and the refreshOn owner are located by fid
       {
         functionId: 'a.fn',
         view: 'form',
         refreshOn: ['up.fn'],
         events: [{ event: 'success', action: { kind: 'refreshNode', target: 'up.fn' } }],
       },
-      // 无 key 无 fid：fid 回退 bindingId → key=b.fn
+      // No key and no fid: fid falls back to bindingId -> key=b.fn
       { bindingId: 'b.fn', view: 'form', refreshOn: ['up.fn'] },
       { key: 'up.fn', functionId: 'up.fn', view: 'table' },
     ];
@@ -1179,9 +1173,9 @@ describe('decompileToTree 缺省与降级形态补测（二）', () => {
     const forms = tree.filter((n) => n.type === 'fnForm');
     expect(forms).toHaveLength(2);
     const up = tree.find((n) => n.type === 'fnTable')!;
-    // 两个 form 都还原 refreshOnNode（owner key 分别回退 fid/bindingId）
+    // Both forms restore refreshOnNode (owner keys fall back to fid/bindingId respectively)
     expect(forms.every((f) => (f.props.refreshOnNode as string[]).length === 1)).toBe(true);
-    // events owner 也按 fid 命中 → onSuccess 还原（target 映射 up 节点 id）
+    // The events owner also hits by fid -> onSuccess restored (target maps to the up node id)
     const withEvent = forms.find((f) => f.props.onSuccess !== undefined)!;
     expect(withEvent.props.onSuccess).toEqual({ kind: 'refreshNode', target: up.id });
   });

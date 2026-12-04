@@ -1,20 +1,11 @@
-/**
- * 支付分析页（Analytics/Payments）真实渲染单测——本目录此前在全库覆盖率
- * 排名中为最大手写 0% 簇（index 944 + charts 503 + DeltaSection 353 语句）。
- * 本套件按真实渲染口径覆盖：
- * - index.tsx：初始/筛选重载请求参数、汇总与维度表、SVG 图表、成功率列
- *   百分比与「-」兜底、geo 维度切换、RangePicker 范围、汇总/交易导出、
- *   分页、SKU 趋势查询（含缺参早退与静默 catch）与趋势 CSV 导出。
- * - charts.tsx：纯 SVG 图表空数据 null、非法数据 try/catch 兜底、维度 CSV。
- * - DeltaSection.tsx：环比四模式窗口偏移、维度数组选取、delta 计算、
- *   导出环比报告、loading 态。
- * 登记的不可达/未触达边界：
- * - DeltaSection 的 dim 为 'region'/'city' 两个三元分支：dim 仅由卡片内
- *   Select 设置，其 options 只含 channel/platform/country/product，UI 不可达
- *   （组件无外部 dim props，属内部死分支，不做假用例）。
- * - charts 各组件 catch 分支仅以「getter 抛错的畸形数据」触达（类型契约
- *   下正常数据不会抛），正常路径之外无其他入口。
- */
+/** Payments analytics page (Analytics/Payments) real-render unit test - this directory was the largest hand-written 0% cluster in the repo-wide coverage ranking (index 944 + charts 503 + DeltaSection 353 statements).
+ * This suite covers by real-render convention:
+ * - index.tsx: initial/filter-reload request parameters, the summary and dimension tables, SVG charts, the success-rate column percentage and the '-' fallback, geo dimension switching, the RangePicker range, summary/transaction export, pagination, the SKU trend query (including the missing-parameter early exit and the silent catch) and the trend CSV export.
+ * - charts.tsx: the pure-SVG charts' null on empty data, the try/catch fallback on invalid data, and the dimension CSV.
+ * - DeltaSection.tsx: the four comparison modes' window offsets, dimension-array selection, delta computation, the comparison report export, and the loading state.
+ * Registered unreachable/untouched boundaries:
+ * - DeltaSection's dim 'region'/'city' ternary branches: dim is only set by the in-card Select, whose options only contain channel/platform/country/product, so they are UI-unreachable (the component has no external dim prop - an internal dead branch; no fake case).
+ * - The charts components' catch branches are only reachable with "malformed data that makes a getter throw" (normal data under the type contract never throws); beyond the normal path there is no other entry. */
 import React from 'react';
 import dayjs from 'dayjs';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -92,8 +83,8 @@ const mockExportXlsx = exportToXLSX as jest.MockedFunction<typeof exportToXLSX>;
 const fullSummary = (): PaymentSummary => ({
   totals: { revenue: 12345, transactions: 77, users: 33 },
   byChannel: [
-    // 维度表值列 dataIndex 为 snake_case wire 字段（revenue_cents/success_rate），
-    // 与 camel 契约字段并存；app 行携带 snake success_rate=88 触达 `${v}%` 分支
+    // The dimension table's value-column dataIndex uses snake_case wire fields (revenue_cents/success_rate),
+    // coexisting with the camel contract fields; the app row carries snake success_rate=88 to reach the `${v}%` branch
     {
       channel: 'app',
       revenueCents: 500,
@@ -111,7 +102,7 @@ const fullSummary = (): PaymentSummary => ({
       successRate: 60,
       revenue_cents: 300,
     } as unknown as ChannelData,
-    // 重复渠道（选项去重）与空渠道（选项过滤）——只影响筛选选项构建
+    // Duplicate channels (option dedupe) and empty channels (option filtering) - affects only the filter-option construction
     { channel: 'app', revenueCents: 1, success: 1, total: 1, successRate: 100 },
     { channel: '', revenueCents: 0, success: 0, total: 0, successRate: 0 },
   ],
@@ -165,8 +156,8 @@ const txData = (): TransactionsResponse => ({
       time: '2026-09-01T10:00:00Z',
       amountCents: 500,
       reason: 'ok',
-      // 交易表列 dataIndex 为 snake_case wire 字段（order_id/user_id/amount_cents），
-      // 导出与 rowKey 又读 camel 契约字段——真实行需双形态齐备
+      // The transaction table's column dataIndex uses snake_case wire fields (order_id/user_id/amount_cents),
+      // while export and rowKey read the camel contract fields again - a real row needs both shapes
       order_id: 'o1',
       user_id: 'u1',
       amount_cents: 500,
@@ -178,11 +169,11 @@ const txData = (): TransactionsResponse => ({
       amount: 3,
       status: 'FAIL',
       time: 't2',
-      // amountCents/reason 缺省 → 导出走 '' 兜底；rowKey 走 userId|time
+      // amountCents/reason absent -> export takes the '' fallback; rowKey takes the userId|time fallback
       user_id: 'u2',
     } as unknown as Transaction,
   ],
-  total: 25, // > pageSize 20：分页器出现第 2 页
+  total: 25, // > pageSize 20: the paginator shows page 2
 });
 
 const trendData = (): { products: TrendData[] } => ({
@@ -206,13 +197,13 @@ beforeEach(() => {
   mockExportXlsx.mockResolvedValue(undefined);
 });
 
-/** 渲染页面并等待初始加载完成的锚点。 */
+/** The anchor that renders the page and waits for the initial load to finish. */
 const renderPage = async () => {
   render(<AnalyticsPaymentsPage />);
   await screen.findByText('o1');
 };
 
-/** 找到显示指定文本的 antd Select 并点开下拉（排除 AutoComplete 的占位命中）。 */
+/** Find the antd Select showing the given text and open its dropdown (excluding AutoComplete placeholder hits). */
 const openSelectByText = (text: string) => {
   const select = Array.from(document.querySelectorAll('.ant-select')).find(
     (el) => el.textContent === text && !el.querySelector('.ant-select-placeholder'),
@@ -221,8 +212,7 @@ const openSelectByText = (text: string) => {
   fireEvent.mouseDown(select as Element);
 };
 
-/** AutoComplete 输入框：antd v6 占位符渲染为 .ant-select-placeholder（无 input
- * placeholder 属性），按占位文本定位选择器后取其内部 .ant-select-input。 */
+/** The AutoComplete input: antd v6 renders its placeholder as .ant-select-placeholder (no input placeholder attribute); locate the selector by the placeholder text, then take its inner .ant-select-input. */
 const inputByPlaceholder = (text: string): HTMLInputElement => {
   const ph = Array.from(document.querySelectorAll('.ant-select-placeholder')).find(
     (el) => el.textContent === text,
@@ -249,7 +239,7 @@ const clickOption = async (label: string | RegExp) => {
   fireEvent.click(opt as Element);
 };
 
-// —— 页面主流程 ————————————————————————————————————————————
+// --- page main flow --------------------------------------------------------------------
 
 describe('AnalyticsPaymentsPage 主流程', () => {
   it('初始加载：默认参数请求 + 汇总标签/按日/维度表/交易表/SVG 图表渲染', async () => {
@@ -263,25 +253,25 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     expect(screen.getByText('交易数: 77')).toBeInTheDocument();
     expect(screen.getByText('付费用户: 33')).toBeInTheDocument();
 
-    // 按日汇总
+    // Daily summary
     expect(screen.getByText('2026-09-01')).toBeInTheDocument();
-    // 维度表：'88%' 是 snake_case success_rate 命中 `${v}%` 分支（app 行）
+    // Dimension table: '88%' is a snake_case success_rate hit on the `${v}%` branch (the app row)
     const rateCell = screen.getByText('88%');
     expect(rateCell.closest('tr')?.textContent).toContain('app');
     const webRow = document.querySelector('tr[data-row-key="web"]');
     expect(webRow?.textContent).toContain('300');
-    expect(webRow?.querySelectorAll('td')[4]?.textContent).toBe('-'); // 无 success_rate → '-' 兜底
+    expect(webRow?.querySelectorAll('td')[4]?.textContent).toBe('-'); // No success_rate -> the '-' fallback
     expect(document.querySelector('tr[data-row-key="ios"]')).not.toBeNull();
-    // p2 至少出现在商品 SVG 图（表内 product_id 列为 snake_case wire 字段，camel 行渲染空）
+    // p2 appears at least in the product SVG chart (the table's product_id column is a snake_case wire field; the camel row renders empty)
     expect(screen.getAllByText('p2').length).toBeGreaterThanOrEqual(1);
-    // geo 默认 region 维度
+    // geo defaults to the region dimension
     expect(screen.getByText('按地区（省/区域）')).toBeInTheDocument();
     expect(document.querySelector('tr[data-row-key="华东"]')).not.toBeNull();
-    // 交易表
+    // Transaction table
     expect(screen.getByText('SUCCESS')).toBeInTheDocument();
     expect(screen.getByText('FAIL')).toBeInTheDocument();
 
-    // SVG 图表（Top 渠道/平台/geo/商品系列）至少随数据渲染
+    // The SVG charts (top channel/platform/geo/product series) render at least with the data
     for (const title of ['Top 渠道（按收入）', 'Top 平台（按成功率）', 'Top 商品（按收入）']) {
       const chart = screen.getByText(title).closest('div');
       expect(chart?.querySelector('svg')).not.toBeNull();
@@ -299,8 +289,8 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('按渠道')).not.toBeInTheDocument();
     expect(screen.queryByText('o1')).not.toBeInTheDocument();
-    // 空数据下各图表组件返回 null（try 内 !items.length → null）——图表仅在
-    // 有数据时渲染标题，断言标题缺席即可与选择器/日期图标 svg 区分
+    // With empty data each chart component returns null (inside try, !items.length -> null) - charts render their title only
+    // with data, so asserting the title's absence distinguishes them from the selectors/date-icon svgs
     expect(screen.queryByText('Top 渠道（按收入）')).not.toBeInTheDocument();
     expect(screen.queryByText('收入趋势')).not.toBeInTheDocument();
   });
@@ -308,19 +298,19 @@ describe('AnalyticsPaymentsPage 主流程', () => {
   it('五个筛选器输入进入重载请求参数；渠道/国家选项去重、过滤空值并带国家码标签', async () => {
     await renderPage();
 
-    // 渠道 AutoComplete 下拉：重复 'app' 去重、空渠道过滤
+    // The channel AutoComplete dropdown: duplicate 'app' deduped, empty channels filtered
     const channelInput = inputByPlaceholder('渠道');
     fireEvent.mouseDown(channelInput.closest('.ant-select') as Element);
     await waitFor(() => expect(dropdownOptions().length).toBe(2));
     expect(dropdownOptions().map((o) => o.textContent)).toEqual(['app', 'web']);
 
-    // 国家选项 label = `${country} (${countryCode})`
+    // The country option label = `${country} (${countryCode})`
     const countryInput = inputByPlaceholder('国家');
     fireEvent.mouseDown(countryInput.closest('.ant-select') as Element);
     await waitFor(() => expect(dropdownOptions().length).toBe(2));
     expect(dropdownOptions().map((o) => o.textContent)).toEqual(['中国 (CN)', '美国 (US)']);
 
-    // 逐个输入筛选值 → 每次状态变更触发重载
+    // Enter each filter value -> every state change triggers a reload
     fireEvent.change(channelInput, { target: { value: 'app' } });
     fireEvent.change(inputByPlaceholder('平台'), { target: { value: 'ios' } });
     fireEvent.change(countryInput, { target: { value: '中国' } });
@@ -362,7 +352,7 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     fireEvent.click(first);
     fireEvent.click(last);
 
-    // v6 选满两端后有的路径自动应用并收起面板：OK 存在则点，不存在说明已生效
+    // In v6, after selecting both ends some paths apply automatically and collapse the panel: click OK if present, absent means already applied
     const ok = Array.from(document.querySelectorAll('.ant-picker-dropdown button')).find(
       (b) => (b.textContent || '').trim() === 'OK',
     );
@@ -377,7 +367,7 @@ describe('AnalyticsPaymentsPage 主流程', () => {
   it('geo 维度切换：标题/表头联动，导出文件名按维度命名', async () => {
     await renderPage();
 
-    // Select 显示的是选中 option 的 label（'按省/区域'）
+    // The Select shows the selected option's label ('by province/region')
     openSelectByText('按省/区域');
     await clickOption('按国家');
     expect(screen.getByText('按地区（国家）')).toBeInTheDocument();
@@ -432,7 +422,7 @@ describe('AnalyticsPaymentsPage 主流程', () => {
 
   it('导出交易：缺省 amountCents/reason 以空串兜底', async () => {
     await renderPage();
-    // 两个「导出 CSV」：[0] 趋势卡内、[1] 交易表底部
+    // Two "export CSV" buttons: [0] inside the trend card, [1] at the bottom of the transaction table
     fireEvent.click(screen.getAllByRole('button', { name: '导出 CSV' })[1]);
     await waitFor(() => expect(mockExportXlsx).toHaveBeenCalledTimes(1));
 
@@ -452,7 +442,7 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     fireEvent.click(document.querySelector('.ant-pagination-item-2') as Element);
     await waitFor(() => expect(mockSummary).toHaveBeenLastCalledWith({ page: 2, size: 20 }));
 
-    // 页大小选择器：antd 默认英文 locale，选项为 '50 / page'；v6 改页大小会重置回第 1 页
+    // The page-size selector: antd defaults to the English locale, options '50 / page'; in v6 changing the page size resets to page 1
     fireEvent.mouseDown(document.querySelector('.ant-pagination-options .ant-select') as Element);
     await clickOption(/50\s*\/\s*page/);
     await waitFor(() => expect(mockSummary).toHaveBeenLastCalledWith({ page: 1, size: 50 }));
@@ -464,7 +454,7 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     const skuCard = screen.getByText('SKU 转化趋势').closest('.ant-card') as HTMLElement;
     const skuQuery = within(skuCard).getByRole('button', { name: '查询' });
 
-    // 缺 range：即使选了商品也不请求。tags Select 经「输入 → 下拉新建项 → 点击」路径选值
+    // Missing range: even with a product selected no request fires. The tags Select selects a value via "type -> dropdown new item -> click"
     const ph0 = Array.from(document.querySelectorAll('.ant-select-placeholder')).find(
       (el) => el.textContent === 'product_id（支持多选）',
     );
@@ -483,7 +473,7 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     fireEvent.click(skuQuery);
     expect(mockTrend).not.toHaveBeenCalled();
 
-    // 设定 range + 渠道筛选后完整查询
+    // A full query after setting range + channel filters
     fireEvent.change(inputByPlaceholder('渠道'), { target: { value: 'app' } });
     await waitFor(() => expect(mockSummary.mock.lastCall?.[0]?.channel).toBe('app'));
 
@@ -507,11 +497,11 @@ describe('AnalyticsPaymentsPage 主流程', () => {
     if (ok) fireEvent.click(ok);
     await waitFor(() => expect(mockSummary.mock.lastCall?.[0]?.start).toBeTruthy());
 
-    // 粒度切到分钟
+    // Granularity switched to minute
     openSelectByText('小时');
     await clickOption('分钟');
 
-    // 失败静默（catch {}）：请求 reject 不炸页面
+    // Failure is silent (catch {}): a rejecting request does not crash the page
     mockTrend.mockRejectedValueOnce(new Error('boom'));
     fireEvent.click(skuQuery);
     await waitFor(() => expect(mockTrend).toHaveBeenCalledTimes(1));
@@ -523,15 +513,15 @@ describe('AnalyticsPaymentsPage 主流程', () => {
       channel: 'app',
     });
 
-    // 成功路径：趋势图双面板 + 图例
+    // Success path: the trend chart's two panels + legend
     fireEvent.click(skuQuery);
     await waitFor(() => expect(mockTrend).toHaveBeenCalledTimes(2));
     const trendPanel = screen.getByText('收入趋势').closest('div');
     expect(trendPanel?.querySelectorAll('svg path').length).toBe(2);
     expect(screen.getByText('成功率趋势')).toBeInTheDocument();
-    expect(screen.getAllByText('p1').length).toBeGreaterThanOrEqual(2); // token + 图例
+    expect(screen.getAllByText('p1').length).toBeGreaterThanOrEqual(2); // token + legend
 
-    // 导出趋势 CSV：tot=0 → rate 0 兜底；tot>0 → round(succ*10000/tot)/100
+    // Export trend CSV: tot=0 -> the rate-0 fallback; tot>0 -> round(succ*10000/tot)/100
     fireEvent.click(within(skuCard).getByRole('button', { name: '导出 CSV' }));
     await waitFor(() =>
       expect(mockExportCsv).toHaveBeenCalledWith('product_trend.csv', [
@@ -541,10 +531,10 @@ describe('AnalyticsPaymentsPage 主流程', () => {
         ['2026-09-01T00:00:00Z', 'p2', 5, 0, 5, 0],
       ] as unknown as string[][]),
     );
-  }, 90000); // 多段 UI 交互（tags 两次选值 + RangePicker + 两次查询 + 导出）串行等待，单测预算放宽
+  }, 90000); // Multi-segment UI interaction (two tag selections + RangePicker + two queries + export) awaits serially; the test timeout is relaxed
 });
 
-// —— charts 单元边界 ———————————————————————————————————————
+// --- charts unit boundaries ----------------------------------------------------------------
 
 describe('charts（SVG 图表）边界', () => {
   const evil = (): unknown[] => [
@@ -580,7 +570,7 @@ describe('charts（SVG 图表）边界', () => {
         title="t"
       />,
     );
-    expect(c1.querySelector('svg')).not.toBeNull(); // max 兜底 1，NaN 收入仍可渲染
+    expect(c1.querySelector('svg')).not.toBeNull(); // max falls back to 1; NaN revenue still renders
 
     const { container: c2 } = render(
       <div>
@@ -634,7 +624,7 @@ describe('charts（SVG 图表）边界', () => {
     const rows = mockExportCsv.mock.lastCall?.[1] as unknown[][];
     expect(rows[rows.length - 1]).toEqual([]);
 
-    // 导出失败静默（catch {}）
+    // Export failure is silent (catch {})
     mockExportCsv.mockImplementationOnce(() => {
       throw new Error('boom');
     });
@@ -643,7 +633,7 @@ describe('charts（SVG 图表）边界', () => {
   });
 });
 
-// —— DeltaSection（环比分析）—————————————————————————————
+// --- DeltaSection (comparison analysis) -----------------------------------------------
 
 const deltaRange = (): [dayjs.Dayjs, dayjs.Dayjs] => [
   dayjs('2026-01-01T00:00:00'),
@@ -662,7 +652,7 @@ describe('DeltaSection（环比分析）', () => {
 
   it('prev 模式：当期/上期请求参数（条件键省略 + 等长窗口）与四表 delta、导出环比报告', async () => {
     renderDelta();
-    // 当期：只带非空筛选键；上期窗口与当期等长且只带同样键
+    // Current period: only non-empty filter keys; the previous-window period is as long as the current one and carries the same keys
     mockSummary.mockReset();
     mockSummary
       .mockResolvedValueOnce({
@@ -685,7 +675,7 @@ describe('DeltaSection（环比分析）', () => {
       });
 
     fireEvent.click(screen.getByRole('button', { name: '计算' }));
-    await screen.findAllByText('200'); // 涨幅与降幅两表同现
+    await screen.findAllByText('200'); // The increase and decrease tables appear together
 
     expect(mockSummary).toHaveBeenCalledTimes(2);
     const [s1, s0] = mockSummary.mock.calls.map((c) => c[0] as Record<string, string>);
@@ -695,7 +685,7 @@ describe('DeltaSection（环比分析）', () => {
     expect(s0.start).toBe(new Date(new Date(start).getTime() - 2 * 24 * 3600 * 1000).toISOString());
     expect(s0.end).toBe(start);
 
-    // 四表：收入涨幅/降幅 Top5、成功率涨幅/降幅
+    // Four tables: revenue increase/decrease Top5 and success-rate increase/decrease
     expect(screen.getByText('收入涨幅 Top5').closest('div')?.textContent).toContain('200');
     expect(screen.getByText('收入降幅 Top5').closest('div')?.textContent).toContain('200');
     expect(screen.getByText('成功率涨幅 Top5').closest('div')?.textContent).toContain('20');
@@ -746,7 +736,7 @@ describe('DeltaSection（环比分析）', () => {
     mockSummary.mockResolvedValue({
       ...fullSummary(),
       byChannel: [],
-      // 商品维度以 snake_case product_id 为键（DimData 契约外的 wire 字段）
+      // The product dimension keys on snake_case product_id (a wire field outside the DimData contract)
       byProduct: [
         {
           productId: 'p1',
@@ -762,7 +752,7 @@ describe('DeltaSection（环比分析）', () => {
     openSelectByText('渠道');
     await clickOption('平台');
     fireEvent.click(screen.getByRole('button', { name: '计算' }));
-    await screen.findAllByText('ios'); // byPlatform 行进入四表（涨幅/降幅同现）
+    await screen.findAllByText('ios'); // The byPlatform row enters the four tables (increase/decrease together)
 
     openSelectByText('平台');
     await clickOption('国家');
@@ -773,7 +763,7 @@ describe('DeltaSection（环比分析）', () => {
     await clickOption('商品');
     fireEvent.click(screen.getByRole('button', { name: '计算' }));
     await screen.findAllByText('p1');
-    // 商品维度列标题即 'product'（四表列头同现）
+    // The product-dimension column title is 'product' (the four tables' headers appear together)
     expect(screen.getAllByText('product').length).toBeGreaterThanOrEqual(4);
   });
 
@@ -784,8 +774,8 @@ describe('DeltaSection（环比分析）', () => {
     mockSummary.mockImplementation(() => Promise.resolve(fullSummary()));
     mockSummary.mockImplementationOnce(() => new Promise((r) => (resolveCur = r)));
 
-    // loading 期间 antd 注入 aria-label="loading" 图标，accessible name 变为
-    // 'loading 计算'——用正则匹配
+    // During loading antd injects an aria-label="loading" icon, changing the accessible name to
+    // 'loading computation' - match with a regex
     const calcBtn = () => screen.getByRole('button', { name: /计算/ });
     fireEvent.click(calcBtn());
     await waitFor(() => expect(calcBtn().classList.contains('ant-btn-loading')).toBe(true));
