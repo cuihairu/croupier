@@ -39,6 +39,10 @@ compose() {
 # hardcoded defaults.
 REDIS_CONTAINER="${REDIS_CONTAINER:-croupier-redis}"
 CH_CONTAINER="${CH_CONTAINER:-croupier-clickhouse}"
+# DATA-034 economy checks count raw rows per run; the nonce scopes them so
+# reuse-mode reruns (SKIP_COMPOSE_UP=1, no DB drop) stay exact.
+E2E_NONCE="${E2E_NONCE:-$(date +%s)}"
+export E2E_NONCE
 export REDIS_CONTAINER CH_CONTAINER
 
 # Compose teardown only when this run started the stack (AUD-065): in
@@ -423,15 +427,20 @@ xadd('analytics:events', {
     'user_id': 'test-user', 'session_id': 's1',
     'channel': 'direct', 'platform': 'linux', 'country': 'US',
     'event_id': str(uuid.uuid4()),
+    'ts': _now,
     'props': {'item': 'sword', 'amount': 100}
 })
+# Run-scoped ids: reuse mode (SKIP_COMPOSE_UP=1) keeps prior runs' rows, so
+# every per-run sample id embeds a nonce and the checks filter on it.
+NONCE = os.environ.get('E2E_NONCE', '0')
+USER = f'eco-u{NONCE}-1001'
 # DATA-037 session-length samples: one underscore-spelling session_end with a
 # duration prop ending now, one dotted-spelling session.end that started
 # yesterday (cross-day raw shape). Both exercise the JSONHas(props_json,
 # 'duration_ms') predicate family the warehouse/sessions endpoint queries.
 xadd('analytics:events', {
     'game_id': 'e2e-game', 'env': 'dev', 'event': 'session_end',
-    'user_id': 'sess-user', 'session_id': 's-sess-e2e-1',
+    'user_id': f'sess-user-{NONCE}', 'session_id': f's-sess-{NONCE}-1',
     'channel': 'direct', 'platform': 'linux', 'country': 'US',
     'event_id': str(uuid.uuid4()),
     'ts': _now,
@@ -439,12 +448,65 @@ xadd('analytics:events', {
 })
 xadd('analytics:events', {
     'game_id': 'e2e-game', 'env': 'dev', 'event': 'session.end',
-    'user_id': 'sess-user', 'session_id': 's-sess-e2e-2',
+    'user_id': f'sess-user-{NONCE}', 'session_id': f's-sess-{NONCE}-2',
     'channel': 'direct', 'platform': 'linux', 'country': 'US',
     'event_id': str(uuid.uuid4()),
     'ts': _time.strftime('%Y-%m-%dT%H:%M:%SZ', _time.gmtime(_time.time() - 86400)),
     'props': {'duration_ms': 7200000, 'cause_end': 'disconnect'}
 })
+
+# DATA-034 economy ledger samples: the contract's section-7 fixed ledger for
+# user 1001 (gold), plus one replayed txn_id (new event_id), one
+# unregistered-currency row and one client-source row. The read-side dedup /
+# verdict / classification semantics are covered by the Go suite against the
+# fake warehouse conn; here the raw shapes must land queryable in ClickHouse
+# with exactly the endpoint predicate family (event kinds + JSONHas).
+def _eco(offset_s, event, user, props, event_id=None):
+    xadd('analytics:events', {
+        'game_id': 'e2e-game', 'env': 'dev', 'event': event,
+        'user_id': user, 'session_id': 'eco-sess',
+        'channel': 'direct', 'platform': 'linux', 'country': 'US',
+        'event_id': event_id or str(uuid.uuid4()),
+        'ts': _time.strftime('%Y-%m-%dT%H:%M:%SZ', _time.gmtime(_time.time() + offset_s)),
+        'props': props,
+    })
+
+_open = -30 * 3600
+_eco(_open, 'economy.inventory_snapshot', USER,
+     {'currency': 'gold', 'snapshot_id': f'eco-e2e-{NONCE}-open-1001', 'balance': 120})
+_eco(_open + 3600, 'economy.source', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:iap:o-9011', 'amount': 60,
+      'reason': 'iap_purchase', 'source': 'server'})
+_eco(_open + 7200, 'economy.source', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:quest:q-9002', 'amount': 20,
+      'reason': 'quest_reward', 'source': 'server'})
+_eco(_open + 10800, 'economy.transfer', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:mail:m-4410', 'amount': 30,
+      'reason': 'mail_attachment', 'from_user_id': 'system:mail',
+      'to_user_id': USER, 'source': 'server'})
+_eco(_open + 14400, 'economy.sink', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:shop:p-7731', 'amount': 45,
+      'reason': 'shop_buy', 'source': 'server'})
+_eco(_open + 18000, 'economy.source', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:shop:r-7731',
+      'reversal_of': f'eco-e2e-{NONCE}:shop:p-7731', 'amount': 45,
+      'reason': 'shop_refund', 'source': 'server'})
+_eco(-24 * 3600, 'economy.inventory_snapshot', USER,
+     {'currency': 'gold', 'snapshot_id': f'eco-e2e-{NONCE}-close-1001', 'balance': 230})
+# E1 replay: same txn_id, new event_id - lands as its own raw row; the read
+# side dedups per txn_id and discloses the duplicate.
+_eco(-23 * 3600, 'economy.source', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:quest:q-9002', 'amount': 20,
+      'reason': 'quest_reward', 'source': 'server'},
+     event_id=str(uuid.uuid5(uuid.NAMESPACE_DNS, f'eco-e2e-replay-{NONCE}')))
+# E6 unregistered currency: excluded from canonical aggregates at read time.
+_eco(-22 * 3600, 'economy.source', USER,
+     {'currency': 'gems', 'txn_id': f'eco-e2e-{NONCE}:gift:g-1', 'amount': 5,
+      'reason': 'gift', 'source': 'server'})
+# E7 client-source: present in the raw stream, excluded from the ledger view.
+_eco(-21 * 3600, 'economy.source', USER,
+     {'currency': 'gold', 'txn_id': f'eco-e2e-{NONCE}:client:c-1', 'amount': 7,
+      'reason': 'client_report', 'source': 'client'})
 xadd('analytics:payments', {
     'game_id': 'e2e-game', 'env': 'dev', 'user_id': 'test-user',
     'order_id': 'ORD-001', 'amount_cents': 999, 'currency': 'USD',
@@ -604,11 +666,50 @@ fi
 # the predicate family the /warehouse/sessions endpoint uses: both event
 # spellings and a JSONHas duration filter against the real engine.
 SESS_ENDS=$(docker exec "$CH_CONTAINER" clickhouse-client --query \
-  "SELECT count() FROM analytics.events WHERE game_id = 'e2e-game' AND env = 'dev' AND event IN ('session_end', 'session.end') AND session_id != '' AND JSONHas(props_json, 'duration_ms')" 2>/dev/null || echo "0")
+  "SELECT count() FROM analytics.events WHERE game_id = 'e2e-game' AND env = 'dev' AND event IN ('session_end', 'session.end') AND session_id LIKE 's-sess-${E2E_NONCE}-%' AND JSONHas(props_json, 'duration_ms')" 2>/dev/null || echo "0")
 if [ "$SESS_ENDS" -eq 2 ]; then
   ok "session-length samples queryable via endpoint predicates (rows=$SESS_ENDS, both spellings)"
 else
   fail "session-length samples wrong (rows=$SESS_ENDS; expected 2: session_end + session.end with duration_ms)"
+fi
+
+# --- 7d. Economy ledger samples in ClickHouse (DATA-034, game e2e-game) ---
+# The planted fixed-ledger rows must be queryable with exactly the predicate
+# family the economy endpoints scan; dedup/verdict/classification semantics
+# are covered by the Go suite (economy_test.go against the fake conn).
+ECO_ROWS=$(docker exec "$CH_CONTAINER" clickhouse-client --query \
+  "SELECT count() FROM analytics.events WHERE game_id = 'e2e-game' AND env = 'dev' AND user_id = 'eco-u${E2E_NONCE}-1001' AND event IN ('economy.source', 'economy.sink', 'economy.transfer', 'economy.inventory_snapshot') AND JSONHas(props_json, 'currency')" 2>/dev/null || echo "0")
+# 5 flows + 2 snapshots + 1 replayed txn + 1 unregistered + 1 client-source
+if [ "$ECO_ROWS" -eq 10 ]; then
+  ok "economy ledger rows queryable via endpoint predicates (rows=$ECO_ROWS)"
+else
+  fail "economy ledger rows wrong (rows=$ECO_ROWS; expected 10: 5 flows + 2 snaps + 1 replay + 1 unregistered + 1 client)"
+fi
+
+ECO_DUP=$(docker exec "$CH_CONTAINER" clickhouse-client --query \
+  "SELECT count() FROM analytics.events WHERE game_id = 'e2e-game' AND env = 'dev' AND user_id = 'eco-u${E2E_NONCE}-1001' AND JSONHas(props_json, 'txn_id') AND JSONExtractString(props_json, 'txn_id') = 'eco-e2e-${E2E_NONCE}:quest:q-9002'" 2>/dev/null || echo "0")
+# E1: the replayed txn_id is visible raw (2 rows); the read side counts it once.
+if [ "$ECO_DUP" -eq 2 ]; then
+  ok "economy replayed txn visible raw for read-side dedup (rows=$ECO_DUP)"
+else
+  fail "economy replay visibility wrong (rows=$ECO_DUP; expected 2 raw rows for the same txn_id)"
+fi
+
+ECO_SNAPS=$(docker exec "$CH_CONTAINER" clickhouse-client --query \
+  "SELECT count(), sum(JSONExtract(props_json, 'balance', 'UInt64')) FROM analytics.events WHERE game_id = 'e2e-game' AND env = 'dev' AND user_id = 'eco-u${E2E_NONCE}-1001' AND event = 'economy.inventory_snapshot' AND JSONHas(props_json, 'snapshot_id') AND JSONHas(props_json, 'balance') AND JSONExtractString(props_json, 'currency') = 'gold'" 2>/dev/null || echo "0	0")
+BAL=$(echo "$ECO_SNAPS" | awk '{print $2}')
+if [ "$(echo "$ECO_SNAPS" | awk '{print $1}')" -eq 2 ] && [ "$BAL" -eq 350 ]; then
+  ok "economy inventory snapshots queryable (rows=2, balance sum=$BAL = 120+230)"
+else
+  fail "economy inventory snapshots wrong (raw=$ECO_SNAPS; expected 2 rows summing 350)"
+fi
+
+ECO_CLIENT=$(docker exec "$CH_CONTAINER" clickhouse-client --query \
+  "SELECT count() FROM analytics.events WHERE game_id = 'e2e-game' AND env = 'dev' AND user_id = 'eco-u${E2E_NONCE}-1001' AND JSONExtractString(props_json, 'source') = 'client' AND event LIKE 'economy.%'" 2>/dev/null || echo "0")
+if [ "$ECO_CLIENT" -eq 1 ]; then
+  ok "economy client-source row present in raw stream (rows=$ECO_CLIENT)"
+else
+  fail "economy client-source row wrong (rows=$ECO_CLIENT; expected 1)"
 fi
 
 # --- 8. Cleanup ---
