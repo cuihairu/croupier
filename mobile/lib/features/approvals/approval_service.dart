@@ -1,5 +1,5 @@
-/// 审批服务（设计稿 §2.1）：列表 / 详情 / 批准 / 拒绝。
-/// 全部 scoped 端点（X-Game-ID/X-Env 由 ApiClient 拦截器注入）。
+/// The approval service (design §2.1): list / detail / approve / reject.
+/// All endpoints are scoped (X-Game-ID/X-Env are injected by the ApiClient interceptor).
 library;
 
 import '../../core/api/api_client.dart';
@@ -65,7 +65,7 @@ class ApprovalService {
 
   final ApiClient client;
 
-  /// 审批列表。响应形态不合法 fail-fast（防 SPA HTML 兜底当空列表）。
+  /// The approval list. Illegal response shapes fail fast (keeps a SPA HTML fallback from passing as an empty list).
   Future<ApprovalPage> list({
     int page = 1,
     int pageSize = 20,
@@ -91,7 +91,7 @@ class ApprovalService {
     );
   }
 
-  /// 详情（复用列表条模型 + 展示层取 payloadPreview/approver）。
+  /// The detail (reuses the list-entry model; payloadPreview/approver are taken at the display layer).
   Future<ApprovalItem> detail(String id) async {
     final data = await client.get<Map<String, Object?>>('$listPath$id');
     final parsed = ApprovalItem.fromJson(data);
@@ -101,9 +101,9 @@ class ApprovalService {
     return parsed;
   }
 
-  /// 批准。高危审批（治理风险 high/danger）后端强制 step-up（OPEN-ISSUES
-  /// #75）：无码返回 403 `otp_required`，错码 400 `otp_invalid`，未绑定
-  /// TOTP 403 `otp_not_enrolled`——调用方按 [ApiError.code] 分支弹码重试。
+  /// Approve. High-risk approvals (governance risk high/danger) force a backend step-up (OPEN-ISSUES
+  /// #75): no code returns 403 `otp_required`, a wrong code 400 `otp_invalid`, and an unbound
+  /// TOTP 403 `otp_not_enrolled` -- the caller branches on [ApiError.code] to prompt for a code and retry.
   Future<void> approve(String id, {String? otp}) async {
     await client.post<Map<String, Object?>>(
       '$listPath$id/approve',
@@ -111,7 +111,7 @@ class ApprovalService {
     );
   }
 
-  /// 拒绝。reason 必填（UI 前置校验；服务端 400 兜底）。
+  /// Reject. reason is required (validated up front in the UI; the server's 400 is the backstop).
   Future<void> reject(String id, {required String reason}) async {
     await client.post<Map<String, Object?>>(
       '$listPath$id/reject',

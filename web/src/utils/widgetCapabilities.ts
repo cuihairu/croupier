@@ -1,25 +1,25 @@
 /**
- * SUI-020：FormWidget 的共享能力表。
+ * SUI-020: the shared capability table for FormWidget.
  *
- * 事实来源是 SchemaFormRenderer 的 widgetToRjsf 分支、自定义控件注册表
- * （widgets.tsx 的 treeSelect/cascader/rate/select、widgets-upload.tsx 的
- * upload/keyValue）以及 FormPresentationEditor 的 12 个选项。这里描述的是
- * **当前实现**，不是理想设计：DateRange/RichText 仅在枚举中声明，渲染端
- * 没有任何控件，会回退到 schema 类型默认控件；Code/JSON 落到 textarea，
- * 只产出普通字符串，不做代码高亮或 JSON 解析。
+ * The sources of truth are SchemaFormRenderer's widgetToRjsf branches, the custom control registry
+ * (widgets.tsx's treeSelect/cascader/rate/select and widgets-upload.tsx's upload/keyValue), and
+ * FormPresentationEditor's 12 options. What is described here is the **current implementation**, not
+ * an ideal design: DateRange/RichText are declared in the enum only, with no control on the render
+ * side, so they fall back to the schema type's default control; Code/JSON land on textarea and
+ * produce plain strings only -- no code highlighting or JSON parsing.
  */
 import type { FormWidget } from '@/types/dashboard';
 
 export interface WidgetCapability {
-  /** 可接受的 JSON Schema type 字符串（含 format 约束的说明写在 valueShape/fallback）。 */
+  /** The accepted JSON Schema type strings (format-constraint notes live in valueShape/fallback). */
   acceptedTypes: string[];
-  /** 人类可读的提交值形态说明。 */
+  /** A human-readable description of the submitted value shape. */
   valueShape: string;
-  /** 类型不匹配、未实现或复合字段接管时的实际行为。 */
+  /** The actual behavior on type mismatch, unimplemented widgets, or composite-field takeover. */
   fallback: string;
-  /** 渲染端是否真的有对应控件/字段实现（含 rjsf 内置控件）。 */
+  /** Whether the render side really has a matching control/field implementation (including rjsf built-ins). */
   implemented: boolean;
-  /** 最终落到 rjsf 的 widget/field 名；复合字段与未实现项没有对应名。 */
+  /** The widget/field name ultimately handed to rjsf; composite fields and unimplemented entries have none. */
   rjsfName?: string;
 }
 
@@ -31,7 +31,7 @@ const capability = (
   rjsfName?: string,
 ): WidgetCapability => ({ acceptedTypes, valueShape, fallback, implemented, rjsfName });
 
-/** 覆盖 FormWidget 联合的全部 26 个取值——新增枚举值必须同步本表。 */
+/** Covers all 26 values of the FormWidget union -- a new enum value must sync this table. */
 export const WIDGET_CAPABILITIES: Record<FormWidget, WidgetCapability> = {
   Input: capability(
     ['string'],
@@ -215,15 +215,17 @@ export const WIDGET_CAPABILITIES: Record<FormWidget, WidgetCapability> = {
   ),
 };
 
-/** 按 widget 名查能力表；未知/缺省值返回 undefined，调用方自行决定兜底。 */
-export function widgetCapability(widget: FormWidget | string | undefined): WidgetCapability | undefined {
+/** Looks up the capability table by widget name; unknown/default values return undefined -- the caller decides the fallback. */
+export function widgetCapability(
+  widget: FormWidget | string | undefined,
+): WidgetCapability | undefined {
   if (typeof widget !== 'string') return undefined;
   return Object.prototype.hasOwnProperty.call(WIDGET_CAPABILITIES, widget)
     ? WIDGET_CAPABILITIES[widget as FormWidget]
     : undefined;
 }
 
-/** 编辑器选项提示的一行摘要：接受类型 + 输出形态 + 回退行为。 */
+/** A one-line summary for the editor's option hint: accepted types + output shape + fallback behavior. */
 export function widgetCapabilityHint(widget: FormWidget | string | undefined): string | undefined {
   const item = widgetCapability(widget);
   if (!item) return undefined;
