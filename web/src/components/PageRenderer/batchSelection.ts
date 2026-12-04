@@ -1,24 +1,28 @@
 /**
- * batchSelection - 批量目标选择的可核对逻辑（D2）
+ * batchSelection - the auditable logic for batch target selection (D2)
  *
- * 渲染器只负责交互，选择核对的判断集中在这里以便直接验证：
- * - 行标识与表格 rowKey 同口径，确认框展示的目标与提交的目标逐条对应
- * - 筛选指纹剔除分页入参，翻页不算筛选变更
- * - 目标摘要在确认框内展示标识值，超出部分只报数
+ * The renderer handles interaction only; selection validation is centralized here so it can be
+ * tested directly:
+ * - Row identity matches the table's rowKey exactly, so the targets shown in the confirm dialog map
+ *   one-to-one with the submitted targets
+ * - The filter fingerprint strips pagination inputs; paging does not count as a filter change
+ * - The target summary shows identity values inside the confirm dialog; beyond the limit only a
+ *   count is shown
  */
 import type { FormValues } from '@/types/dashboard';
 
-/** 分页/游标类入参：翻页不算筛选变更（跨页保留选择本身是要求的能力）。 */
+/** Pagination/cursor-type inputs: paging does not count as a filter change (keeping selections across pages is itself a required capability). */
 const PAGINATION_PARAM_KEYS = new Set(['current', 'page', 'pageSize', 'size', 'offset', 'total']);
 
-/** 行标识：identity 字段 > id > key，缺失兜底数据本身（多条空串 key 在
- * React diff 下会产生幻影残留行，数据串保证行内唯一）。 */
+/** Row identity: identity field > id > key, falling back to the data itself when missing (multiple
+ * empty-string keys would produce phantom leftover rows under React diff; the data contract guarantees
+ * in-row uniqueness). */
 export function rowIdentity(record: FormValues, identityKey?: string): string {
   const identity = record[identityKey ?? 'id'] ?? record.id ?? record.key;
   return identity === undefined || identity === null ? JSON.stringify(record) : String(identity);
 }
 
-/** 筛选指纹：剔除分页入参与空值后按 key 排序，保证同条件不同页序得到同一指纹。 */
+/** The filter fingerprint: strip pagination inputs and empty values, then sort by key, so the same conditions in different page orders yield the same fingerprint. */
 export function selectionFilterFingerprint(params: Record<string, unknown>): string {
   return Object.entries(params)
     .filter(
@@ -30,10 +34,11 @@ export function selectionFilterFingerprint(params: Record<string, unknown>): str
     .join('&');
 }
 
-/** 筛选变更后仍保留旧选择。保留的跨页键无法区分「仍在其它页」与「已被新筛选
- * 排除」，一律提示算子核对或清除。previousFingerprint 为 null 表示尚未完成过
- * 查询（首查不计）；空串是合法指纹——「无筛选条件」本身也是一种条件，从无条
- * 件切到有条件同样要核对。 */
+/** Old selections are kept after a filter change. A retained cross-page key cannot distinguish "still on
+ * another page" from "excluded by the new filter"; always prompt the operator to verify or clear.
+ * previousFingerprint of null means no query has completed yet (the first query does not count); the empty
+ * string is a legal fingerprint -- "no filter conditions" is itself a condition, and switching from none
+ * to some requires verification just the same. */
 export function isStaleSelection(
   previousFingerprint: string | null,
   nextFingerprint: string,
@@ -49,7 +54,7 @@ export interface TargetSummary {
   omitted: number;
 }
 
-/** 目标摘要：确认框内展示前 limit 个标识值，其余只报数（完整清单见选择栏）。 */
+/** The target summary: the confirm dialog shows the first limit identity values; the rest are counted only (the full list lives in the selection bar). */
 export function summarizeTargets(
   rows: FormValues[],
   identityKey?: string,
@@ -62,17 +67,18 @@ export function summarizeTargets(
   };
 }
 
-/** 批量操作的每人数量 × 目标数 = 总量（D2 跨目标总量）。
- * 每人数量必须是有限非负安全整数且目标数为正整数安全整数，乘积必须是安全
- * 整数，否则返回 undefined——不确定的量不能硬猜成 0，也不能静默给出小数或
- * 失真（非安全整数/乘积溢出）总量（REVIEW-005 同契约）。 */
+/** For batch operations, per-person quantity x target count = total (the D2 cross-target total).
+ * The per-person quantity must be a finite non-negative safe integer, the target count a positive safe
+ * integer, and the product a safe integer; otherwise return undefined -- an uncertain quantity must not
+ * be hard-guessed as 0, nor silently produce a fractional or distorted (non-safe-integer / overflowed
+ * product) total (the REVIEW-005 contract). */
 export function summarizeQuantityTotal(
   perQuantity: number | string | undefined | null,
   targetCount: number,
 ): number | undefined {
   const per = typeof perQuantity === 'string' ? Number(perQuantity) : perQuantity;
-  // 不确定输入不猜 0：空串/全空白串 Number('')=0 会伪装成合法 0，必须拒绝
-  //（REVIEW-002：空/空白金额不得确认并提交，与「不确定输入不猜 0、不执行」注释一致）。
+  // Uncertain input is never guessed as 0: Number('') on an empty/whitespace-only string yields 0 and would masquerade as a legal 0; it must be rejected
+  // (REVIEW-002: empty/whitespace amounts must not be confirmed and submitted, consistent with the "do not guess 0 for uncertain input, do not execute" comment).
   if (typeof perQuantity === 'string' && perQuantity.trim() === '') {
     return undefined;
   }

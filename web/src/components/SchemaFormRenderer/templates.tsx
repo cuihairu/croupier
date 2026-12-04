@@ -1,10 +1,11 @@
 /**
- * F7：FormGroupSpec 分组渲染（自定义根级 ObjectFieldTemplate）。
+ * F7: FormGroupSpec group rendering (a custom root-level ObjectFieldTemplate).
  *
- * 仅根级 object 启用分组（嵌套 object 走 antd 默认模板）；分组渲染为 antd
- * Card（title 取 LocalizedText，collapsible 折叠）；字段栅格宽度优先级：
- * FormFieldSpec.width（x-width / __fieldWidths）> formContext.colSpan > antd 默认。
- * 分组与宽度元数据由 deriveRuntimeSchema 注入 formContext（__groups/__fieldGroups/__fieldWidths）。
+ * Only root-level objects enable grouping (nested objects go through the antd default template); groups
+ * render as an antd Card (title takes LocalizedText, collapsible collapse); the field grid width
+ * priority is: FormFieldSpec.width (x-width / __fieldWidths) > formContext.colSpan > the antd default.
+ * Group and width metadata are injected into formContext by deriveRuntimeSchema
+ * (__groups/__fieldGroups/__fieldWidths).
  */
 
 import { Card, Col, Collapse, Row } from 'antd';
@@ -31,8 +32,8 @@ interface GroupedFormContext {
 
 function fieldSchemaType(element: ObjectFieldTemplatePropertyType): string | undefined {
   const schema = (element.content as { props?: { schema?: RJSFSchema } }).props?.schema;
-  // SUI-009：type 数组（3.1 联合/可空）取首个非 null 主类型，与
-  // primarySchemaType 一致（"null" 归一后恒在末位）。
+  // SUI-009: a type array (3.1 union/nullable) takes the first non-null primary type, consistent
+  // with primarySchemaType ("null" is always last after normalization).
   return primarySchemaType(schema);
 }
 
@@ -50,9 +51,9 @@ function defaultSpan(element: ObjectFieldTemplatePropertyType, count: number): n
   return 12;
 }
 
-/** SUI-028：协议 width 是 12 栏栅格单位，antd Col 用 24 栏。显式 width
- * 乘 2 换算（`width: 6` → `.ant-col-12`），`0`（未设置）与越界值按未设置
- * 处理；formContext.colSpan 已是 antd 栏数，保持原样。 */
+/** SUI-028: the protocol width is in 12-column grid units; the antd Col uses 24 columns. An explicit width
+ * is converted by multiplying by 2 (`width: 6` -> `.ant-col-12`); `0` (unset) and out-of-range values are
+ * treated as unset; formContext.colSpan is already an antd column count and is kept as-is. */
 function spanFor(
   element: ObjectFieldTemplatePropertyType,
   count: number,
@@ -70,9 +71,10 @@ export interface ResponsiveSpan {
   lg?: number;
 }
 
-/** SUI-028：宽屏多列、窄屏独占整行。窄屏（xs < 768px）任何字段独占一行
- * （span=24），中屏（md ≥ 768px）按栅格跨度的一半向上取整（至少 12），
- * 大屏（lg ≥ 992px）用完整跨度；整行跨度（24）三档相同防止放大溢出。 */
+/** SUI-028: wide screens get multiple columns, narrow screens take the full row. On narrow screens
+ * (xs < 768px) every field takes a full row (span=24); on medium screens (md >= 768px) half the grid
+ * span rounded up (at least 12); on large screens (lg >= 992px) the full span; a full-row span (24) is
+ * identical across all three tiers to prevent scaling overflow. */
 export function responsiveSpanFor(span: number): ResponsiveSpan {
   const full = span >= 24;
   return {
@@ -105,7 +107,7 @@ function renderRow(
   );
 }
 
-/** 根级分组模板；非根级/无分组且无宽度覆盖时委托 antd 默认模板。 */
+/** The root-level group template; delegates to the antd default template when non-root / ungrouped and without width overrides. */
 export function GroupedObjectFieldTemplate(props: TemplateProps) {
   const { fieldPathId, registry } = props;
   const ctx = (registry.formContext ?? {}) as GroupedFormContext;
@@ -140,10 +142,10 @@ export function GroupedObjectFieldTemplate(props: TemplateProps) {
         .map((group) => {
           const elements = byGroup.get(group.key) ?? [];
           const body = renderRow(elements, ctx, group.key);
-          // SUI-024：分组标题跟随当前语言（统一回退链见 localizedText）
+          // SUI-024: group titles follow the current language (the unified fallback chain lives in localizedText)
           const title = localizedText(group.title, currentUiLocale(), group.key);
           if (group.collapsible) {
-            // antd v6 Card 无 collapsible，折叠分组用 Collapse
+            // antd v6 Card has no collapsible; use Collapse for collapsible groups
             return (
               <Collapse
                 key={group.key}
@@ -171,7 +173,7 @@ export function GroupedObjectFieldTemplate(props: TemplateProps) {
   );
 }
 
-/** Form templates 注册集。 */
+/** The form-templates registry set. */
 export const customTemplates = {
   ObjectFieldTemplate: GroupedObjectFieldTemplate,
 } as const;
