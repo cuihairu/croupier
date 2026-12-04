@@ -1,13 +1,13 @@
 /**
- * 格式化工具函数
+ * Formatting utility functions
  *
- * 提供对人友好的数据格式化
+ * Provides human-friendly data formatting
  */
 
 import { getIntl } from '@umijs/max';
 
 /**
- * 格式化字节数为人类可读的字符串
+ * Formats a byte count into a human-readable string
  * @example formatBytes(1024) => "1 KB"
  * @example formatBytes(1048576) => "1 MB"
  * @example formatBytes(1073741824) => "1 GB"
@@ -19,14 +19,14 @@ export function formatBytes(bytes: number): string {
   const sizes = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   const value = bytes / Math.pow(k, i);
-  // 根据大小选择合适的小数位数
+  // Pick the right decimal places by size
   if (value >= 100) return Math.round(value) + ' ' + sizes[i];
   if (value >= 10) return value.toFixed(1) + ' ' + sizes[i];
   return value.toFixed(2) + ' ' + sizes[i];
 }
 
 /**
- * 格式化百分比
+ * Formats a percentage
  * @example formatPercent(75.5) => "75.5%"
  * @example formatPercent(100) => "100%"
  */
@@ -37,13 +37,13 @@ export function formatPercent(value: number): string {
 }
 
 /**
- * 格式化持续时间
- * @example formatDuration(30) => "30秒"
- * @example formatDuration(90) => "1分钟"
- * @example formatDuration(3600) => "1小时"
+ * Formats a duration
+ * @example formatDuration(30) => "30s"
+ * @example formatDuration(90) => "1min"
+ * @example formatDuration(3600) => "1h"
  */
 export function formatDuration(seconds: number): string {
-  // 单位词经 getIntl 在调用时求值（SelectLang 切换语言会整页刷新重新求值）
+  // Unit words are evaluated at call time via getIntl (a SelectLang switch refreshes the whole page and re-evaluates)
   if (seconds < 60) {
     return getIntl().formatMessage(
       { id: 'utils.format.duration.second', defaultMessage: `${seconds}秒` },
@@ -72,7 +72,7 @@ export function formatDuration(seconds: number): string {
 }
 
 /**
- * 格式化数字（添加千分位分隔符）
+ * Formats a number (adds thousands separators)
  * @example formatNumber(1234567) => "1,234,567"
  */
 export function formatNumber(value: number): string {
@@ -80,7 +80,7 @@ export function formatNumber(value: number): string {
 }
 
 /**
- * 格式化日期时间
+ * Formats a date-time
  * @example formatDateTime("2024-01-01T12:00:00Z") => "2024-01-01 12:00:00"
  * @example formatDateTime("2024-01-01T12:00:00Z", true) => "2024-01-01 20:00:00 (UTC+08:00)"
  */
@@ -88,8 +88,8 @@ export function formatDateTime(dateStr: string, withTz = false): string {
   if (!dateStr) return '-';
   try {
     const date = new Date(dateStr);
-    // 无效值原样返回（GUX-006）：new Date 不抛错，NaN 时间会在下方漏成
-    // "Invalid Date (UTC±xx)" 拼接；调用方需要显式标注时用语义层渲染。
+    // Invalid values are returned as-is (GUX-006): new Date does not throw, and a NaN time leaks below as
+    // an "Invalid Date (UTC±xx)" concatenation; callers needing an explicit label use the semantic layer's rendering.
     if (Number.isNaN(date.getTime())) return dateStr;
     const formatted = date.toLocaleString('zh-CN', {
       year: 'numeric',
@@ -100,7 +100,7 @@ export function formatDateTime(dateStr: string, withTz = false): string {
       second: '2-digit',
     });
     if (!withTz) return formatted;
-    // D5：显式时区标签（浏览器本地偏移，UTC±HH:MM）——不依赖字段名猜测时区。
+    // D5: explicit timezone label (browser-local offset, UTC±HH:MM) -- no timezone guessing from field names.
     const offsetMin = -date.getTimezoneOffset();
     const sign = offsetMin >= 0 ? '+' : '-';
     const abs = Math.abs(offsetMin);

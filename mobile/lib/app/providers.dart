@@ -1,4 +1,4 @@
-/// 全局 Provider 装配（M1）。
+/// Global provider assembly (M1).
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,25 +7,25 @@ import '../core/api/api_client.dart';
 import '../core/auth/login_service.dart';
 import '../core/storage/session_store.dart';
 
-/// 会话存储：生产用 secure storage；测试 override 为内存实现。
+/// Session storage: production uses secure storage; tests override with an in-memory implementation.
 final sessionStoreProvider = Provider<SessionStore>(
   (ref) => SecureSessionStore(),
 );
 
-/// 冷启动会话探测：null = 未登录（进登录页）。
-/// 登录成功 / 登出 / 401 时 invalidate 重建，App 根据此切页。
+/// Cold-start session probe: null = not logged in (go to the login page).
+/// Invalidated and rebuilt on login success / logout / 401; the App switches pages accordingly.
 final sessionFutureProvider = FutureProvider<SessionData?>(
   (ref) => ref.watch(sessionStoreProvider).load(),
 );
 
-/// 更换服务器地址后的预填值（内存级，进程内有效）：设置页写入，
-/// 登录页初始化读取一次作为默认地址。
+/// Prefill value after changing the server address (in-memory, valid within the process): written by the settings page,
+/// read once by the login page initialization as the default address.
 final pendingServerUrlProvider = StateProvider<String?>((ref) => null);
 
 typedef ApiClientFactory = ApiClient Function(String baseUrl);
 
-/// 按需装配 API 客户端（serverUrl 登录后来自会话；登录前由用户输入）。
-/// 401 时 invalidate 会话探测，App 根自动切回登录页。
+/// Assembles the API client on demand (serverUrl comes from the session after login; before login the user types it).
+/// On 401, invalidates the session probe; the App root switches back to the login page.
 final apiClientFactoryProvider = Provider<ApiClientFactory>((ref) {
   final store = ref.watch(sessionStoreProvider);
   return (baseUrl) => ApiClient.create(
@@ -37,8 +37,8 @@ final apiClientFactoryProvider = Provider<ApiClientFactory>((ref) {
 
 typedef LoginServiceFactory = LoginService Function(String baseUrl);
 
-/// 按 serverUrl 现场装配登录服务——服务器地址登录前由用户输入，
-/// 故用工厂而非常量 provider。
+/// Assembles the login service for the serverUrl on the spot -- the server address is typed by the user before login,
+/// so a factory is used instead of a constant provider.
 final loginServiceFactoryProvider = Provider<LoginServiceFactory>((ref) {
   final store = ref.watch(sessionStoreProvider);
   return (baseUrl) {
