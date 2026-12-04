@@ -1,0 +1,10 @@
+2026-12-04T12:38:21.668+0800 [DEBUG] plugin: starting plugin: path=/usr/bin/python3 args=["/usr/bin/python3", "examples/probe_demo_gm.py"]
+2026-12-04T12:38:21.668+0800 [DEBUG] plugin: plugin started: path=/usr/bin/python3 pid=375960
+2026-12-04T12:38:21.668+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/bin/python3
+2026-12-04T12:38:21.798+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:21.799+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:21 INFO plugin started plugin=probe-demo-gm version=1.0.0 command=/usr/bin/python3
+PASS probe-demo-gm: real demo target http://192.168.5.5:18780 answered: probe-demo-gm login ok verified /api/v1/games status=200 token=235B
+2026-12-04T12:38:21.899+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:22.033+0800 [INFO]  plugin: plugin process exited: plugin=/usr/bin/python3 id=375960
+2026-12-04T12:38:22.033+0800 [DEBUG] plugin: plugin exited

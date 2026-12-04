@@ -44,6 +44,7 @@ describeHost("real hostdriver scenarios (node plugins)", () => {
   let tcpExample: string;
   let icmpExample: string;
   let slpExample: string;
+  let demoGmExample: string;
   let funcExample: string;
 
   beforeAll(() => {
@@ -56,6 +57,7 @@ describeHost("real hostdriver scenarios (node plugins)", () => {
     tcpExample = path.join(sdkDir, "dist", "examples", "probe_tcp.js");
     icmpExample = path.join(sdkDir, "dist", "examples", "probe_icmp.js");
     slpExample = path.join(sdkDir, "dist", "examples", "probe_mc_slp.js");
+    demoGmExample = path.join(sdkDir, "dist", "examples", "probe_demo_gm.js");
     funcExample = path.join(sdkDir, "dist", "examples", "func_echo.js");
     expect(fs.existsSync(probeExample)).toBe(true);
     expect(fs.existsSync(funcExample)).toBe(true);
@@ -105,6 +107,11 @@ describeHost("real hostdriver scenarios (node plugins)", () => {
     it("probe-mc-slp carries the game-protocol payload through the real host", () => {
       const out = drive("probe", "probe-mc-slp", slpExample);
       expect(out).toContain("PASS probe-mc-slp");
+    });
+
+    it("probe-demo-gm carries the credentialed management protocol through the real host", () => {
+      const out = drive("probe", "probe-demo-gm", demoGmExample);
+      expect(out).toContain("PASS probe-demo-gm");
     });
 
     it("probe-version reports the plugin self-description", () => {

@@ -1,0 +1,10 @@
+2026-12-04T12:38:22.853+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/current/bin/node args=["node", "dist/examples/probe_demo_gm.js"]
+2026-12-04T12:38:22.853+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/current/bin/node pid=376021
+2026-12-04T12:38:22.853+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/current/bin/node
+2026-12-04T12:38:23.039+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:23.043+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:23 INFO plugin started plugin=probe-demo-gm version=1.0.0 command=node
+PASS probe-demo-gm: real demo target http://192.168.5.5:18780 answered: probe-demo-gm login ok verified /api/v1/games status=200 token=235B
+2026-12-04T12:38:23.135+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:23.192+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/current/bin/node id=376021
+2026-12-04T12:38:23.192+0800 [DEBUG] plugin: plugin exited

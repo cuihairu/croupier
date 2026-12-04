@@ -1,0 +1,11 @@
+2026-12-04T12:36:32.736+0800 [DEBUG] plugin: starting plugin: path=/tmp/demogmprobe args=["/tmp/demogmprobe"]
+2026-12-04T12:36:32.737+0800 [DEBUG] plugin: plugin started: path=/tmp/demogmprobe pid=373252
+2026-12-04T12:36:32.737+0800 [DEBUG] plugin: waiting for RPC address: plugin=/tmp/demogmprobe
+2026-12-04T12:36:32.743+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:36:32.743+0800 [DEBUG] plugin.demogmprobe: plugin address: address=/tmp/plugin3038922728 network=unix timestamp="2026-12-04T12:36:32.743+0800"
+2026-12-04T12:36:32.744+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:36:32 INFO plugin started plugin=probe-demo-gm version=1.0.0 command=/tmp/demogmprobe
+PASS probe-demo-gm: login ok=true ("probe-demo-gm login ok verified /api/v1/games status=200 token=26B"); wrong-password business failure ("login status=401"); missing ref cause="plugin_credential_missing: target \"demo-gm-missing\" references env \"DEMO_GM_PASSWORD_MISSING\" which is unset or empty"
+2026-12-04T12:36:32.749+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Unavailable desc = error reading from server: EOF"
+2026-12-04T12:36:32.749+0800 [INFO]  plugin: plugin process exited: plugin=/tmp/demogmprobe id=373252
+2026-12-04T12:36:32.749+0800 [DEBUG] plugin: plugin exited

@@ -1,0 +1,11 @@
+2026-12-04T12:38:19.385+0800 [DEBUG] plugin: starting plugin: path=/tmp/demogmprobe args=["/tmp/demogmprobe"]
+2026-12-04T12:38:19.385+0800 [DEBUG] plugin: plugin started: path=/tmp/demogmprobe pid=375918
+2026-12-04T12:38:19.385+0800 [DEBUG] plugin: waiting for RPC address: plugin=/tmp/demogmprobe
+2026-12-04T12:38:19.391+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:19.391+0800 [DEBUG] plugin.demogmprobe: plugin address: address=/tmp/plugin3145428312 network=unix timestamp="2026-12-04T12:38:19.390+0800"
+2026-12-04T12:38:19.392+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:19 INFO plugin started plugin=probe-demo-gm version=1.0.0 command=/tmp/demogmprobe
+PASS probe-demo-gm: real demo target http://192.168.5.5:18780 answered: probe-demo-gm login ok verified /api/v1/games status=200 token=235B
+2026-12-04T12:38:19.465+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Unavailable desc = error reading from server: EOF"
+2026-12-04T12:38:19.466+0800 [INFO]  plugin: plugin process exited: plugin=/tmp/demogmprobe id=375918
+2026-12-04T12:38:19.466+0800 [DEBUG] plugin: plugin exited

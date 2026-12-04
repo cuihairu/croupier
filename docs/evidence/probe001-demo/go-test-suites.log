@@ -1,0 +1,6 @@
+ok  	github.com/cuihairu/croupier/agents/synthetics/pluginhost	5.012s
+ok  	github.com/cuihairu/croupier/agents/synthetics/pluginhost/examples/demogmprobe	0.012s
+?   	github.com/cuihairu/croupier/agents/synthetics/pluginhost/examples/echoprobe	[no test files]
+ok  	github.com/cuihairu/croupier/agents/synthetics/pluginhost/examples/mcslpprobe	0.249s
+?   	github.com/cuihairu/croupier/agents/synthetics/pluginhost/protocol	[no test files]
+ok  	github.com/cuihairu/croupier/sdks/plugins/hostdriver	0.008s

@@ -1,0 +1,131 @@
+PASS test/funcplugin.test.ts
+PASS test/serve.test.ts
+PASS test/probeplugin.test.ts
+PASS test/serve_e2e.test.ts
+2026-12-04T12:38:57.531+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_echo.js"]
+2026-12-04T12:38:57.532+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378204
+2026-12-04T12:38:57.532+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:57.702+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:57.706+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:57 INFO plugin started plugin=probe-echo version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:57.723+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:57.784+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378204
+2026-12-04T12:38:57.784+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:38:57.797+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_echo.js"]
+2026-12-04T12:38:57.797+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378220
+2026-12-04T12:38:57.797+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:57.952+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:57.955+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:57 INFO plugin started plugin=probe-echo version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:57.974+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:58.030+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378220
+2026-12-04T12:38:58.031+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:38:58.043+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_tcp.js"]
+2026-12-04T12:38:58.043+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378236
+2026-12-04T12:38:58.043+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:58.193+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:58.197+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:58 INFO plugin started plugin=probe-tcp version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026/12/04 12:38:58 WARN plugin call failed; degrading plugin=probe-echo error="plugin_timeout: no answer within deadline: rpc error: code = DeadlineExceeded desc = Deadline exceeded"
+2026-12-04T12:38:58.301+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:58.358+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378236
+2026-12-04T12:38:58.358+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:38:58.369+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_mc_slp.js"]
+2026-12-04T12:38:58.370+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378252
+2026-12-04T12:38:58.370+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:58.529+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:58.533+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:58 INFO plugin started plugin=probe-mc-slp version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:59.199+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:59.255+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378252
+2026-12-04T12:38:59.255+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:38:59.266+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_demo_gm.js"]
+2026-12-04T12:38:59.267+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378275
+2026-12-04T12:38:59.267+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:59.430+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:59.434+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:59 INFO plugin started plugin=probe-demo-gm version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:59.464+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:59.521+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378275
+2026-12-04T12:38:59.521+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:38:59.535+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_echo.js"]
+2026-12-04T12:38:59.536+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378298
+2026-12-04T12:38:59.536+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:59.718+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:59.722+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:38:59 INFO plugin started plugin=probe-echo version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:59.741+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:38:59.799+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378298
+2026-12-04T12:38:59.799+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:38:59.810+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_echo.js"]
+2026-12-04T12:38:59.811+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378322
+2026-12-04T12:38:59.811+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:38:59.984+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:38:59.988+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:00 INFO plugin started plugin=probe-echo version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.016+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:00.074+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378322
+2026-12-04T12:39:00.074+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:39:00.086+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/probe_icmp.js"]
+2026-12-04T12:39:00.086+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378360
+2026-12-04T12:39:00.086+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.253+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:39:00.257+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:00 INFO plugin started plugin=probe-icmp version=1.0.0 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.277+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:00.334+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378360
+2026-12-04T12:39:00.334+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:39:00.347+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/func_echo.js"]
+2026-12-04T12:39:00.347+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378383
+2026-12-04T12:39:00.347+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.502+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:39:00.506+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:00 INFO plugin started plugin=pyecho version=1.2.3 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.523+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:00.581+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378383
+2026-12-04T12:39:00.581+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:39:00.592+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/func_echo.js"]
+2026-12-04T12:39:00.592+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378400
+2026-12-04T12:39:00.592+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.758+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:39:00.762+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:00 INFO plugin started plugin=pyecho version=1.2.3 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:00.788+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:00.844+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378400
+2026-12-04T12:39:00.845+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:39:00.854+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/func_echo.js"]
+2026-12-04T12:39:00.855+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378423
+2026-12-04T12:39:00.855+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:01.005+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:39:01.009+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:01 INFO plugin started plugin=pyecho version=1.2.3 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:01.041+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:01.098+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378423
+2026-12-04T12:39:01.098+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:39:01.110+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/func_echo.js"]
+2026-12-04T12:39:01.111+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378439
+2026-12-04T12:39:01.111+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:01.281+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:39:01.285+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:01 INFO plugin started plugin=pyecho version=1.2.3 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026/12/04 12:39:01 WARN plugin call failed; degrading plugin=pyecho error="plugin_timeout: no answer within deadline: rpc error: code = DeadlineExceeded desc = Deadline exceeded"
+2026-12-04T12:39:01.805+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:01.860+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378439
+2026-12-04T12:39:01.860+0800 [DEBUG] plugin: plugin exited
+2026-12-04T12:39:01.873+0800 [DEBUG] plugin: starting plugin: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node args=["/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node", "/home/cui/workspaces/croupier-i18n/sdks/plugins/js/dist/examples/func_echo.js"]
+2026-12-04T12:39:01.873+0800 [DEBUG] plugin: plugin started: path=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node pid=378474
+2026-12-04T12:39:01.873+0800 [DEBUG] plugin: waiting for RPC address: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:02.029+0800 [DEBUG] plugin: using plugin: version=1
+2026-12-04T12:39:02.033+0800 [TRACE] plugin.stdio: waiting for stdio data
+2026/12/04 12:39:02 INFO plugin started plugin=pyecho version=1.2.3 command=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node
+2026-12-04T12:39:02.107+0800 [DEBUG] plugin.stdio: received EOF, stopping recv loop: err="rpc error: code = Canceled desc = grpc: the client connection is closing"
+2026-12-04T12:39:02.165+0800 [INFO]  plugin: plugin process exited: plugin=/usr/local/lib/nodejs/node-v24.21.0-linux-x64/bin/node id=378474
+2026-12-04T12:39:02.165+0800 [DEBUG] plugin: plugin exited
+This binary is a Croupier plugin and must be launched by a Croupier host, not run directly. The host sets CROUPIER_SYNTHETICS_PLUGIN=<token>; here it is unset.
+PASS test/integration_go_host.test.ts (9.159 s)
+PASS test/serve_shutdown.test.ts (18.952 s)
+
+Test Suites: 6 passed, 6 total
+Tests:       67 passed, 67 total
+Snapshots:   0 total
+Time:        19.733 s

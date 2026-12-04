@@ -38,6 +38,13 @@
 //	                   listener stays a plugin business failure; -target
 //	                   host:port drives a REAL game server instead of the
 //	                   in-process mock (PROBE-001 real-target path)
+//	probe-demo-gm      the credentialed management-protocol probe (PROBE-001
+//	                   DEMO track): login credentials ride secretEnv, a good
+//	                   pair passes with no secret in any output, a wrong
+//	                   pair stays a business failure carrying no secret, a
+//	                   missing reference degrades before launch; -target
+//	                   base-url drives the REAL demo stack (credentials
+//	                   from DEMO_GM_USERNAME/DEMO_GM_PASSWORD)
 //	probe-credentials  secretEnv references resolve and ride the Check call
 //	                   across languages; a chatty plugin's echoed secret is
 //	                   scrubbed from the mapped result; a missing reference
@@ -60,6 +67,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"sort"
 	"strconv"
@@ -78,7 +87,7 @@ func main() {
 	args := flag.String("args", "", "comma-separated plugin argv; empty = none")
 	n := flag.Int("n", 300, "funcbench: timed samples per measurement")
 	warmup := flag.Int("warmup", 20, "funcbench: untimed warmup invokes before sampling")
-	target := flag.String("target", "", "probe-mc-slp: host:port of a real game target (default: in-process mock SLP server)")
+	target := flag.String("target", "", "probe-mc-slp: host:port of a real game target; probe-demo-gm: base URL of a real demo stack (default: in-process mocks)")
 	flag.Parse()
 
 	if *scenario == "" || *command == "" {
@@ -568,6 +577,131 @@ func runProbeScenario(scenario, command string, pluginArgs []string, gameTarget 
 			ok.Result.OK, ok.Detail, silent.Result.OK)
 		return nil
 
+	case "probe-demo-gm":
+		// Credentialed management-protocol probe (PROBE-001 DEMO track,
+		// per the 2026-12-04 user direction): a username/password pair
+		// rides secretEnv into the Check call, then the plugin logs in and
+		// verifies an authenticated read-only endpoint — the shape of a
+		// game studio's private management API. Without -target an
+		// in-process mock asserts the exact contract (the mock credential
+		// pair is per-run random, C-016); with -target <base-url> the
+		// scenario drives the REAL demo stack, whose bootstrap credentials
+		// come from DEMO_GM_USERNAME/DEMO_GM_PASSWORD in the driver
+		// environment.
+		secretEnv := []string{"DEMO_GM_USERNAME", "DEMO_GM_PASSWORD"}
+		baseURL := strings.TrimSpace(gameTarget)
+		if baseURL == "" {
+			mockUser := "demo-admin"
+			mockPass, err := resolveProbeSecret()
+			if err != nil {
+				return fmt.Errorf("resolve mock credential: %w", err)
+			}
+			mock := startMockDemoGM(mockUser, mockPass)
+			defer mock.Close()
+			baseURL = mock.URL
+
+			if err := os.Setenv("DEMO_GM_USERNAME", mockUser); err != nil {
+				return fmt.Errorf("set credential env: %w", err)
+			}
+			if err := os.Setenv("DEMO_GM_PASSWORD", mockPass); err != nil {
+				return fmt.Errorf("set credential env: %w", err)
+			}
+			defer func() {
+				_ = os.Unsetenv("DEMO_GM_USERNAME")
+				_ = os.Unsetenv("DEMO_GM_PASSWORD")
+			}()
+
+			// Leg 1: good credentials pass; the password and the token
+			// body must stay out of every mapped output field.
+			ok := ctl.Check(context.Background(), synconfig.Target{
+				Name: "demo-gm", Plugin: "probe-echo", Timeout: 5 * time.Second,
+				PayloadJSON: fmt.Sprintf(`{"url":%q}`, baseURL), SecretEnv: secretEnv,
+			})
+			if ok.Cause != "" {
+				return failf("credentialed check degraded with cause %s", ok.Cause)
+			}
+			if !ok.Result.OK || ok.Result.Status != 200 {
+				return failf("demo-gm check: ok=%v status=%d error=%q", ok.Result.OK, ok.Result.Status, ok.Result.Error)
+			}
+			if !strings.Contains(ok.Detail, "verified /api/v1/games") {
+				return failf("demo-gm detail missing the verify step: %q", ok.Detail)
+			}
+			if strings.Contains(ok.Detail, mockPass) {
+				return failf("detail carried the raw password: %q", ok.Detail)
+			}
+
+			// Leg 2: wrong credentials stay a business failure (empty
+			// cause) carrying neither the wrong nor the accepted secret.
+			wrongPass, err := resolveProbeSecret()
+			for err == nil && wrongPass == mockPass {
+				wrongPass, err = resolveProbeSecret()
+			}
+			if err != nil {
+				return fmt.Errorf("resolve wrong credential: %w", err)
+			}
+			if err := os.Setenv("DEMO_GM_PASSWORD", wrongPass); err != nil {
+				return fmt.Errorf("set credential env: %w", err)
+			}
+			bad := ctl.Check(context.Background(), synconfig.Target{
+				Name: "demo-gm-bad", Plugin: "probe-echo", Timeout: 5 * time.Second,
+				PayloadJSON: fmt.Sprintf(`{"url":%q}`, baseURL), SecretEnv: secretEnv,
+			})
+			_ = os.Setenv("DEMO_GM_PASSWORD", mockPass) // restore for the missing-ref leg's env hygiene
+			if bad.Cause != "" {
+				return failf("wrong credentials must stay a business failure, got cause %s", bad.Cause)
+			}
+			if bad.Result.OK {
+				return failf("wrong credentials must not pass")
+			}
+			if !strings.Contains(bad.Result.Error, "login status=401") {
+				return failf("wrong-credential error missing login status: %q", bad.Result.Error)
+			}
+			for _, out := range []string{bad.Result.Error, bad.Detail, ok.Detail} {
+				if strings.Contains(out, mockPass) || strings.Contains(out, wrongPass) {
+					return failf("output carried a raw secret: %q", out)
+				}
+			}
+
+			// Leg 3: a missing reference degrades before launch.
+			missing := ctl.Check(context.Background(), synconfig.Target{
+				Name: "demo-gm-missing", Plugin: "probe-echo", Timeout: 5 * time.Second,
+				PayloadJSON: fmt.Sprintf(`{"url":%q}`, baseURL),
+				SecretEnv:   []string{"DEMO_GM_USERNAME", "DEMO_GM_PASSWORD_MISSING"},
+			})
+			if !strings.HasPrefix(missing.Cause, pluginhost.CauseCredentialMissing) {
+				return failf("missing reference: cause=%q", missing.Cause)
+			}
+			if missing.Result.OK {
+				return failf("missing credential must not fabricate a result: %+v", missing.Result)
+			}
+			fmt.Printf("PASS probe-demo-gm: login ok=%v (%q); wrong-password business failure (%q); missing ref cause=%q\n",
+				ok.Result.OK, ok.Detail, bad.Result.Error, missing.Cause)
+			return nil
+		}
+		// Real demo stack: the bootstrap credentials must already be in
+		// the driver environment (never a fixed literal in this binary).
+		if os.Getenv("DEMO_GM_USERNAME") == "" || os.Getenv("DEMO_GM_PASSWORD") == "" {
+			return failf("real target %s needs DEMO_GM_USERNAME and DEMO_GM_PASSWORD in the driver environment", baseURL)
+		}
+		ok := ctl.Check(context.Background(), synconfig.Target{
+			Name: "demo-gm", Plugin: "probe-echo", Timeout: 10 * time.Second,
+			PayloadJSON: fmt.Sprintf(`{"url":%q}`, baseURL), SecretEnv: secretEnv,
+		})
+		if ok.Cause != "" {
+			return failf("credentialed check degraded with cause %s", ok.Cause)
+		}
+		if !ok.Result.OK || ok.Result.Status != 200 {
+			return failf("real demo-gm check: ok=%v status=%d error=%q", ok.Result.OK, ok.Result.Status, ok.Result.Error)
+		}
+		if strings.Contains(ok.Detail, os.Getenv("DEMO_GM_PASSWORD")) {
+			return failf("detail carried the raw password: %q", ok.Detail)
+		}
+		if !strings.Contains(ok.Detail, "verified") {
+			return failf("real demo-gm detail missing the verify step: %q", ok.Detail)
+		}
+		fmt.Printf("PASS probe-demo-gm: real demo target %s answered: %s\n", baseURL, ok.Detail)
+		return nil
+
 	case "probe-icmp-capability":
 		out := ctl.Check(context.Background(), synconfig.Target{
 			Name:        "icmp-capability",
@@ -651,6 +785,46 @@ func runProbeScenario(scenario, command string, pluginArgs []string, gameTarget 
 // mcMockStatus is the canned SLP status JSON the in-process mock serves.
 const mcMockStatus = `{"version":{"name":"mcslp-mock-1.0","protocol":769},` +
 	`"players":{"online":3,"max":20},"description":{"text":"hostdriver mock"}}`
+
+// mockDemoGMToken is the token the mock demo-gm server hands out on a good
+// login; the verify endpoint requires exactly this Bearer value. Mock-only
+// fixture (the real stack issues its own JWTs).
+const mockDemoGMToken = "mock-demo-token-0123456789"
+
+// startMockDemoGM serves the authenticated operator-protocol surface the
+// demo-gm probe speaks: POST /api/v1/auth/login accepting exactly one
+// credential pair, and GET /api/v1/games requiring the Bearer token a good
+// login returned (anything else 401/404 like the real stack).
+func startMockDemoGM(user, pass string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/login":
+			var body struct {
+				Username string `json:"username"`
+				Password string `json:"password"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if body.Username == user && body.Password == pass {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"token":"` + mockDemoGMToken + `","user":{"username":"` + user + `","roles":["admin"]}}`))
+				return
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/games":
+			if r.Header.Get("Authorization") == "Bearer "+mockDemoGMToken {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"items":[],"total":0}`))
+				return
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
 
 // startMockSLPServer serves two varint-framed reads (handshake, status
 // request) then one canned status response frame, mirroring the protocol
