@@ -1,12 +1,18 @@
 /**
- * 性能参数子 Tab 单测（OPEN-ISSUES #53）。
+ * The performance-params sub-Tab unit test (OPEN-ISSUES
+ * #53).
  *
- * 锁定契约：六键回填（cacheSize 字节↔MB 换算）、保存提交换算后的字节值、
- * 来源徽标（database→UI / config→配置文件 / default→无）、超限注记
- * （overload.cpu → 红色「超阈值」Tag）、失败翼 message 提示。
+ * Locked contract: the six-key backfill (cacheSize bytes
+ * <-> MB conversion), saving submits the converted byte
+ * values, the source badges (database -> UI / config ->
+ * config file / default -> none), the over-limit note
+ * (overload.cpu -> a red "over threshold" Tag), and the
+ * failure-wing message toast.
  *
- * mock 口径沿用同目录 MaintenanceTab.test.tsx：services 层 jest.mock、
- * @umijs/max 本地 mock；message 经真实 antd App 渲染进 portal。
+ * Mock conventions follow the same directory's
+ * MaintenanceTab.test.tsx: the services layer jest.mocked,
+ * @umijs/max a local mock; message renders into the portal
+ * through the real antd App.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -101,13 +107,13 @@ describe('PerformanceTab（OPEN-ISSUES #53）', () => {
     expect(await screen.findByDisplayValue(80)).toBeInTheDocument();
     expect(screen.getByDisplayValue(500)).toBeInTheDocument();
     expect(screen.getByDisplayValue(256)).toBeInTheDocument(); // MB
-    // 运行时
+    // the runtime
     expect(screen.getByText('14')).toBeInTheDocument();
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText('128.0 MB')).toBeInTheDocument();
     expect(screen.getByText('512.0 MB')).toBeInTheDocument();
     expect(screen.getByText(/7 \/ 12\.3 ms/)).toBeInTheDocument();
-    // 来源徽标：database→UI、config→配置文件、未覆盖键无徽标
+    // source badges: database -> UI, config -> the config file, uncovered keys get no badge
     expect(screen.getByText('UI')).toBeInTheDocument();
     expect(screen.getByText('配置文件')).toBeInTheDocument();
   });
@@ -119,7 +125,7 @@ describe('PerformanceTab（OPEN-ISSUES #53）', () => {
     });
     renderTab();
 
-    // 六键多数默认 0，CPU 输入框是 DOM 首个 0 值输入
+    // most of the six keys default to 0; the CPU input is the DOM's first zero-valued input
     const cpuInput = (await screen.findAllByDisplayValue(0))[0];
     fireEvent.change(cpuInput, { target: { value: '90' } });
     fireEvent.change(screen.getByLabelText(/内存缓存/), { target: { value: '512' } });
@@ -134,7 +140,7 @@ describe('PerformanceTab（OPEN-ISSUES #53）', () => {
         }),
       ),
     );
-    // 保存返回的新快照回填 + 成功提示
+    // the new snapshot returned by saving backfills + the success toast
     expect(await screen.findByDisplayValue(90)).toBeInTheDocument();
     expect(await screen.findByText('性能参数已保存')).toBeInTheDocument();
   });

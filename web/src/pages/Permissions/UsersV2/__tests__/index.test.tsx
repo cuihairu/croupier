@@ -1,12 +1,18 @@
 /*
- * Permissions/UsersV2 用户管理页 BUG-028 回归测试
+ * The Permissions/UsersV2 user-management page BUG-028
+ * regression test.
  *
- * 1. 引导账号（admins.json 声明，bootstrap=true）行不渲染「删除」入口，
- *    并带「引导」标识；普通账号行删除入口保持不变；
- * 2. 「禁用」/「解封」行内动作：分别提交 updateAdmin(id, {status: 0|1})
- *    （禁用即吊销已签发 token，解封后可重新登录）。
+ * 1. The bootstrap account row (declared in admins.json,
+ *    bootstrap=true) renders no "delete" entry and carries the
+ *    "bootstrap" badge; ordinary account rows keep their delete
+ *    entry unchanged;
+ * 2. The "disable" / "unban" row actions submit
+ *    updateAdmin(id, {status: 0|1}) respectively (disabling
+ *    also revokes issued tokens; after unbanning the account
+ *    can log in again).
  *
- * ModalForm 在 jsdom 下较重且本组用例不覆盖弹窗，统一桩化。
+ * ModalForm is heavy under jsdom and this group does not
+ * cover the dialog, so it is stubbed uniformly.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -17,7 +23,7 @@ jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
 jest.mock('@/services/api/permissions', () => ({
-  // 常量随模块一起被工厂 mock：页面 import 的状态常量必须在此保真
+  // constants are mocked along with the module by the factory: the status constants the page imports must stay faithful here
   ADMIN_STATUS_DISABLED: 0,
   ADMIN_STATUS_ACTIVE: 1,
   ADMIN_STATUS_UNCHANGED: -1,
@@ -47,7 +53,7 @@ jest.mock('@umijs/max', () => ({
     },
   }),
 }));
-// 本组用例只覆盖表格行内动作；弹窗外壳桩化（渲染 null）避免 ModalForm 副作用
+// this group covers only in-table row actions; the dialog shell is stubbed (rendering null) to avoid ModalForm side effects
 jest.mock('@ant-design/pro-components', () => ({
   PageContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   ModalForm: () => null,
@@ -100,8 +106,9 @@ const USERS = [
   },
 ];
 
-/** Popconfirm 弹层容器（antd 默认英文 locale：OK / Cancel）；
- *  关闭后弹层可能仍以隐藏态挂在 DOM，不做消失断言，后续以 updateAdmin 调用为准 */
+/** The Popconfirm overlay container (antd's default English locale: OK / Cancel);
+ *  the overlay may stay mounted in a hidden state after closing, so no
+ *  disappearance assertion is made -- the updateAdmin call is the arbiter */
 const clickPopconfirmOk = async (title: string) => {
   await screen.findByText(title);
   const root = Array.from(document.querySelectorAll('.ant-popover')).find((node) =>
@@ -111,7 +118,7 @@ const clickPopconfirmOk = async (title: string) => {
   fireEvent.click(within(root as HTMLElement).getByRole('button', { name: 'OK' }));
 };
 
-/** 定位指定用户名所在表格行 */
+/** Locate the table row containing the given username */
 const findRow = (username: string) => {
   const row = Array.from(document.querySelectorAll('.ant-table-row')).find((r) =>
     r.textContent?.includes(username),

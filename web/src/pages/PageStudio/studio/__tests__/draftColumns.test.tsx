@@ -1,7 +1,11 @@
-/** draftColumns 操作列挂载入口显式化 + shared 的 mount=1 URL 参数工具：
- * 「挂载菜单」是操作列显式图标按钮（不再埋在 ⋯ 下拉）；⋯ 下拉保留
- * 重新生成/版本历史/变更链/变更对比四项；currentMountFlag/clearMountParam
- * 读取与一次性消费语义（消费后 URL 参数移除、重复调用幂等）。 */
+/** The draftColumns action-column mount entry made explicit +
+ * shared's mount=1 URL param tools: the "mount menu" action
+ * is an explicit icon button in the action column (no longer
+ * buried in the "..." dropdown); the "..." dropdown keeps its
+ * four items -- regenerate / version history / change chain /
+ * change diff; the currentMountFlag/clearMountParam read and
+ * one-shot consume semantics (the URL param removed after
+ * consuming; repeated calls idempotent). */
 import React from 'react';
 import { App } from 'antd';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -11,7 +15,7 @@ import type { PageSpecDraftSummary } from '@/types/dashboard';
 
 jest.mock('@umijs/max', () => ({
   __esModule: true,
-  // shared.ts 模块级调用 getIntl（无组件上下文的 label 求值先例）
+  // shared.ts calls getIntl at module level (the precedent for evaluating labels without component context)
   getIntl: () => ({
     locale: 'zh-CN',
     formatMessage: ({ defaultMessage }: { defaultMessage: string }) => defaultMessage,
@@ -64,7 +68,7 @@ function renderActions() {
 describe('draftColumns 挂载菜单入口', () => {
   it('「挂载菜单」为操作列显式按钮：点击直接触发 onMountMenu', async () => {
     const handlers = renderActions();
-    // Tooltip 在 hover 后出现；按钮由 aria-label（图标按钮）定位
+    // the Tooltip appears on hover; the button is located by its aria-label (an icon button)
     const mountBtn = await screen.findByRole('button', { name: /apartment/i });
     fireEvent.click(mountBtn);
     expect(handlers.onMountMenu).toHaveBeenCalledWith(record);
@@ -94,10 +98,10 @@ describe('shared mount=1 URL 参数工具', () => {
 
     clearMountParam();
     expect(currentMountFlag()).toBe(false);
-    // mount 参数已从 URL 移除，focus 保留
+    // the mount param is gone from the URL, focus preserved
     expect(window.location.search).toBe('?focus=players');
 
-    // 无 mount 参数时 clear 幂等（不触发 replaceState）
+    // clear is idempotent with no mount param (no replaceState fired)
     clearMountParam();
     expect(window.location.search).toBe('?focus=players');
   });

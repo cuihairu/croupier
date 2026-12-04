@@ -1,10 +1,16 @@
 /**
- * AvatarModal 本体（R55 覆盖批次）：提交/上传流。
+ * The AvatarModal body (the R55 coverage batch): the submit
+ * / upload flows.
  *
- * 宿主 Profile/index.test.tsx 只测 hero「更换头像」入口开合（其注释注明
- * 「提交/上传流属各组件自有套件域」）。本套件补齐行为面：
- * 回填初始值、URL 合法/空值/非法串提交分支、持久化失败不关窗、
- * 拖拽上传成功自动持久化、上传失败只报错。
+ * The host Profile/index.test.tsx only tests the hero
+ * "change avatar" entry toggling (its comment notes that the
+ * submit/upload flows belong to each component's own suite
+ * domain). This suite fills in the behavior surface:
+ * initial value backfill, the URL legal/empty/illegal-string
+ * submit branches, persistence failure keeping the dialog
+ * open, a successful drag-drop upload persisting
+ * automatically, and an upload failure only reporting the
+ * error.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -19,9 +25,9 @@ jest.mock('@/services/api/storage', () => ({
   buildAvatarObjectKey: jest.fn(() => 'avatars/x.png'),
 }));
 
-// 工厂自包含：页面 formatMessage 全部 id-only（无 defaultMessage 兜底）——
-// 必须用真实 zh-CN 词表查表（同 Profile/index.test.tsx 先例），否则全局
-// mock 只回 defaultMessage 得到 undefined，placeholder/标题全空。
+// the factory is self-contained: the page's formatMessage calls are all id-only (no defaultMessage fallback) --
+// the real zh-CN vocabulary table must be used for lookups (the Profile/index.test.tsx precedent), otherwise the global
+// mock only returns defaultMessage and yields undefined, leaving placeholder/title all empty.
 jest.mock('@umijs/max', () => {
   const pagesLocale = require('@/locales/zh-CN/pages').default as Record<string, string>;
   const fmt = (
@@ -110,7 +116,7 @@ describe('AvatarModal URL 提交流', () => {
   it('空值提交被 required 拦截，不发请求', async () => {
     const { onClose } = renderModal();
     fireEvent.click(await submitButton());
-    // required 与自定义 validator 对空值给出同文案，两个 explain 节点都在
+    // required and the custom validator give the same copy for empty values, and both explain nodes are present
     expect((await screen.findAllByText('请输入头像 URL')).length).toBeGreaterThan(0);
     expect(mockUpdate).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

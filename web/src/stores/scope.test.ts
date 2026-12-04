@@ -9,7 +9,7 @@ import {
   subscribeScope,
 } from './scope';
 
-/** tests/setupTests.jsx 将 localStorage 替换为 jest.fn 聚合 mock */
+/** tests/setupTests.jsx replaces localStorage with an aggregated jest.fn mock */
 type StorageMock = {
   getItem: jest.Mock;
   setItem: jest.Mock;
@@ -18,7 +18,7 @@ type StorageMock = {
 };
 const storage = localStorage as unknown as StorageMock;
 
-/** 模块顶层已按「无 token」路径完成初始化（立即就绪）。 */
+/** The module top level already finished initialization along the no-token path (immediately ready). */
 describe('stores/scope（模块加载时无 token → 立即就绪）', () => {
   afterEach(() => {
     storage.getItem.mockReset();
@@ -93,7 +93,7 @@ describe('stores/scope（模块加载时无 token → 立即就绪）', () => {
     expect(storage.setItem).not.toHaveBeenCalled();
     expect(listener).not.toHaveBeenCalled();
     expect(eventSpy).not.toHaveBeenCalled();
-    // 状态本身仍更新
+    // the state itself still updates
     expect(getScope().env).toBe('silent');
 
     window.removeEventListener('scope:change', eventSpy);
@@ -107,11 +107,11 @@ describe('stores/scope（模块加载时无 token → 立即就绪）', () => {
     expect(getScopeVersion()).toBe(before + 1);
 
     const after = getScopeVersion();
-    // 同值重复 set：代次不变（markScopeReady 的广播也不会误伤在途请求）
+    // repeated set of the same value: the generation stays unchanged (the markScopeReady broadcast will not clobber in-flight requests either)
     setScope({ gameId: 'version-g', env: 'prod' });
     expect(getScopeVersion()).toBe(after);
 
-    // 仅单个字段变化同样自增
+    // a single-field change increments just the same
     setScope({ env: 'stage' });
     expect(getScopeVersion()).toBe(after + 1);
   });

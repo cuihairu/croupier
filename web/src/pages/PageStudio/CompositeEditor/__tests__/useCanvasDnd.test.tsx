@@ -1,9 +1,18 @@
-/** useCanvasDnd（画布拖拽 hook）覆盖：handleDragStart 四态、模板拖入
- * （缺依赖警告/带参弹窗/空模板静默/blocked 三形/modal·container·链式三
- * plan/requiredFunctions 登记/悬空引用上报）、面板 basic 拖入（tabs 脚手架
- * /根级插入/modal-drop 仅 fnForm/编辑中弹窗两态）、容器与页签落点
- * （接受装页·不接受回退兄弟插入·无页回退）、画布内重排（根级跳过/列表外
- * 跳过/modal children 重排）。 */
+/**
+ * The useCanvasDnd (canvas drag hook) coverage:
+ * handleDragStart's four states, template drop-in (the
+ * missing-dependency warning / the dialog with params / the
+ * empty template's silence / the three blocked shapes / the
+ * modal, container and chained plan trio / requiredFunctions
+ * registration / dangling-reference reporting), the palette
+ * basic drop-in (the tabs scaffold / the root-level insert /
+ * modal-drop only into fnForm / the two editing-dialog
+ * states), the container and tab drop targets (accepting the
+ * page mount / falling back to sibling insertion when
+ * rejected / the no-tab fallback), and in-canvas reordering
+ * (root-level skipped / outside the list skipped / modal
+ * children reordering).
+ */
 import React, { type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { App } from 'antd';
@@ -35,7 +44,7 @@ const fnFormNode = (id: string): PageNode => ({
 });
 const textNode = (id: string): PageNode => ({ id, type: 'text', props: { content: id } });
 
-/** tabs 节点（自带 2 页） */
+/** The tabs node (with 2 pages built in) */
 const tabsNode = (id: string, pages = 2): PageNode => ({
   id,
   type: 'tabs',
@@ -89,8 +98,8 @@ function setup(options: SetupOptions = {}) {
   }) as Dispatch<SetStateAction<PageNode[]>>);
   const shell: { message?: MessageInstance } = {};
 
-  // App.useApp() 须在 <App> 内才能拿到真实实例：capture 层包在 App 内，
-  // hook 组件作为其 children 与 capture 共享同一 message 实例
+  // App.useApp() must sit inside <App> to get the real instance: the capture layer is wrapped in App,
+  // and the hook component, as its children, shares the same message instance with capture
   const Capture = ({ children }: { children: React.ReactNode }) => {
     shell.message = App.useApp().message;
     return <>{children}</>;
@@ -400,7 +409,7 @@ describe('handleDragEnd：面板 basic/fn 拖入', () => {
   });
 
   it('落点 tabs 无 children 字段：pages 兜底空走回退兄弟插入', () => {
-    // 手写异常形态（children 缺失）：pages ?? [] 空侧 → 无页回退
+    // the hand-written exception shape (children missing): the pages ?? [] empty side -> the no-tab fallback
     const h = setup({ tree: [{ id: 't1', type: 'tabs', props: {} }] });
     h.dragEnd(basic('button'), 'draggable-1', 't1');
     expect(h.addChild).not.toHaveBeenCalled();

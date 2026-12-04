@@ -1,12 +1,19 @@
 /**
- * 登录页账密表单门控与 SSO 入口（OPEN-ISSUES #51a）
+ * The login page's credential-form gating and SSO entries
+ * (OPEN-ISSUES #51a)
  *
- * ① local=false 且 ldap=false：账密表单隐藏 +「已停用」提示 + GitHub/SSO 按钮渲染；
- * ② local=false 但 ldap=true：表单保留（LDAP 用户共用账密表单级联认证）；
- * ③ providers 拉取失败：fail-open 显示表单（同现状）。
+ * 1) local=false and ldap=false: the credential form hidden
+ *    + the "disabled" notice + the GitHub/SSO buttons
+ *    rendered;
+ * 2) local=false but ldap=true: the form kept (LDAP users
+ *    share the credential form for cascaded authentication);
+ * 3) providers fetch failure: fail-open shows the form (the
+ *    status quo).
  *
- * 全局 setupTests 的 useModel mock 不带 siteConfig，本文件本地覆写
- * @umijs/max（其余导出按全局 mock 同款口径，同 siteInfoFooter.test.tsx）。
+ * The global setupTests useModel mock carries no siteConfig,
+ * so this file overrides @umijs/max locally (the other
+ * exports match the global mock's conventions, same as
+ * siteInfoFooter.test.tsx).
  */
 import { configure, render, screen } from '@testing-library/react';
 import React from 'react';
@@ -75,15 +82,15 @@ describe('Login 账密表单门控（OPEN-ISSUES #51a）', () => {
     });
     renderLogin();
 
-    // 停用提示 + SSO 分隔线 + GitHub 按钮
+    // the disabled notice + the SSO divider + the GitHub button
     expect(await screen.findByText('账号密码登录已停用，请使用其他登录方式')).toBeInTheDocument();
     expect(screen.getByText('其他登录方式')).toBeInTheDocument();
     expect(screen.getByText('GitHub 登录')).toBeInTheDocument();
-    // 账密输入隐藏（autoLogin 记住我复选框同域隐藏）
+    // the credential inputs hidden (the autoLogin remember-me checkbox hidden in the same region)
     expect(screen.queryByPlaceholderText('用户名')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('密码')).not.toBeInTheDocument();
     expect(screen.queryByText('自动登录')).not.toBeInTheDocument();
-    // 停用态不渲染 LDAP 级联提示
+    // the disabled state renders no LDAP cascade notice
     expect(screen.queryByText(/支持域账号/)).not.toBeInTheDocument();
   });
 
@@ -100,7 +107,7 @@ describe('Login 账密表单门控（OPEN-ISSUES #51a）', () => {
     expect(await screen.findByPlaceholderText('用户名')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('密码')).toBeInTheDocument();
     expect(screen.queryByText('账号密码登录已停用，请使用其他登录方式')).not.toBeInTheDocument();
-    // 无任何 SSO 入口（ldap 不走 actions）
+    // no SSO entry at all (ldap does not go through actions)
     expect(screen.queryByText('其他登录方式')).not.toBeInTheDocument();
   });
 

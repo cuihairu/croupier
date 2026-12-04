@@ -1,7 +1,9 @@
 /**
- * 菜单树数据映射（studio/menuTree.tsx）单测：此前 0% 覆盖——
- * toMenuTreeData 是 MenuMountModal 与 EditorModal 共用的纯函数，
- * 负责 MenuItem 树 → TreeSelect treeData（labels 本地化 + menuKey 标识）。
+ * The menu-tree data mapping (studio/menuTree.tsx) unit test:
+ * previously 0% covered -- toMenuTreeData is the pure
+ * function shared by MenuMountModal and EditorModal, turning
+ * the MenuItem tree into TreeSelect treeData (label
+ * localization + the menuKey identifier).
  */
 import type { ReactElement } from 'react';
 import { render } from '@testing-library/react';
@@ -35,14 +37,14 @@ describe('toMenuTreeData（PageStudio 菜单挂载/编辑器共用）', () => {
   });
 
   it('locale 选择与回退：缺当前语言取其他语言，labels 全空回退 menuKey', () => {
-    // 缺 zh-CN → 取 en-US「Ops」
+    // zh-CN missing -> the en-US "Ops" is taken
     const ops = toMenuTreeData(flat, 'zh-CN')[1];
     const opsRendered = render(ops.title as ReactElement);
     expect(opsRendered.getByText('Ops')).toBeInTheDocument();
     opsRendered.unmount();
 
-    // labels 全空 → fallback menuKey（localizedText 第三参）；label 与
-    // menuKey 标识同文，两个节点都是「raw」
+    // labels all empty -> the fallback menuKey (localizedText's third arg); the label and
+    // the menuKey identifier share the same text, so both nodes are "raw"
     const bare = toMenuTreeData([menu({ id: 3, menuKey: 'raw', labels: {} })], 'zh-CN')[0];
     const bareRendered = render(bare.title as ReactElement);
     expect(bareRendered.container.textContent).toBe('rawraw');
@@ -66,7 +68,7 @@ describe('toMenuTreeData（PageStudio 菜单挂载/编辑器共用）', () => {
     expect(root.children?.map((c) => c.key)).toEqual(['users', 'roles']);
     expect(root.children?.every((c) => c.children === undefined)).toBe(true);
 
-    // children 未定义（显式缺省，命中 `?? []` 回退）同空处理
+    // children undefined (explicitly absent, hitting the `?? []` fallback) handled the same as empty
     const noChildren = toMenuTreeData(
       [menu({ id: 4, menuKey: 'leaf', labels: {}, children: undefined })],
       'zh-CN',

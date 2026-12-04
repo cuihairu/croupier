@@ -1,12 +1,8 @@
-/** SUI-020：共享 widget 能力表测试——枚举全覆盖、关键 widget 事实与字段完整性。 */
+/** SUI-020: the shared widget capability table tests -- full enum coverage, key widget facts, and field completeness. */
 import type { FormWidget } from '@/types/dashboard';
-import {
-  WIDGET_CAPABILITIES,
-  widgetCapability,
-  widgetCapabilityHint,
-} from '../widgetCapabilities';
+import { WIDGET_CAPABILITIES, widgetCapability, widgetCapabilityHint } from '../widgetCapabilities';
 
-/** FormWidget 联合的 26 个取值，独立于被测表声明，防止表漏项时测试同步漏掉。 */
+/** The 26 values of the FormWidget union, declared independently of the table under test, so a missing table entry cannot slip past the test too. */
 const ALL_WIDGETS: FormWidget[] = [
   'Input',
   'TextArea',
@@ -36,7 +32,7 @@ const ALL_WIDGETS: FormWidget[] = [
   'Object',
 ];
 
-/** 当前 FormPresentationEditor 提供的 12 个选项（不 import React 组件）。 */
+/** The 12 options the current FormPresentationEditor offers (no React component imported). */
 const EDITOR_OPTIONS: FormWidget[] = [
   'Input',
   'TextArea',
@@ -116,7 +112,7 @@ describe('关键 widget 事实', () => {
       expect(item?.acceptedTypes).toContain('string');
       expect(item?.valueShape).toContain('字符串');
     }
-    // JSON 不解析成对象；object 的根字段由 ObjectField 接管。
+    // JSON does not parse into an object; object's root fields are taken over by ObjectField.
     expect(widgetCapability('JSON')?.valueShape).toContain('不解析');
     expect(widgetCapability('JSON')?.fallback).toContain('ObjectField');
   });
@@ -136,7 +132,7 @@ describe('编辑器选项', () => {
       expect(item).toBeDefined();
       expect(item?.valueShape).not.toBe('');
     }
-    // DateRange 被编辑器暴露，但只是声明、没有渲染实现。
+    // DateRange is exposed by the editor, but is declaration-only with no rendering implementation.
     expect(widgetCapability('DateRange')?.implemented).toBe(false);
   });
 });
