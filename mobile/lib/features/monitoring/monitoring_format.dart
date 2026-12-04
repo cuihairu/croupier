@@ -1,12 +1,12 @@
-/// 监控域数值展示格式化（字节 / 时长 / 百分比）。
+/// Numeric display formatting for the monitoring domain (bytes / durations / percentages).
 library;
 
-/// 字节人性化：B/KB/MB/GB/TB，1024 进制，一位小数（整数位不带 .0）。
+/// Humanized bytes: B/KB/MB/GB/TB, base 1024, one decimal place (whole numbers carry no .0).
 String formatBytes(int bytes) {
   if (bytes < 1024) return '${bytes}B';
   const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
   var value = bytes.toDouble();
-  // unit = 已除次数-1 的单位下标（首除落 KB）。
+  // unit = the unit index at (divisions - 1) (the first division lands on KB).
   var unit = -1;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
@@ -18,7 +18,7 @@ String formatBytes(int bytes) {
   return '$text${units[unit]}';
 }
 
-/// 在线时长人性化：x天x小时 / x小时x分钟 / x分钟 / x秒（两级精度）。
+/// Humanized uptime: x days x hours / x hours x minutes / x minutes / x seconds (two-level precision).
 String formatUptime(int seconds) {
   if (seconds <= 0) return '-';
   final days = seconds ~/ 86400;
@@ -31,15 +31,15 @@ String formatUptime(int seconds) {
   return '$secs秒';
 }
 
-/// 百分比：一位小数（整数不带 .0）。
+/// Percentages: one decimal place (whole numbers carry no .0).
 String formatPercent(double pct) {
   return pct == pct.roundToDouble()
       ? pct.round().toString()
       : pct.toStringAsFixed(1);
 }
 
-/// 相对时间（「3 分钟前」）：解析失败回退原文。
-/// lastSeen 无时区后缀时按本地时区解读（服务端与展示端同机的部署形态）。
+/// Relative time ("3 minutes ago"): on a parse failure it falls back to the raw text.
+/// A lastSeen without a timezone suffix is read in the local timezone (the deployment shape where server and display share one machine).
 String formatRelativeTime(String raw) {
   if (raw.isEmpty) return '-';
   final time = DateTime.tryParse(raw);

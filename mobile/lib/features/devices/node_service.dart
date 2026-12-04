@@ -1,12 +1,12 @@
-/// 设备（Agent）服务（设计稿 §2.3）：GET /ops/nodes（整表）+
-/// GET /ops/nodes/:nodeId（单设备，未命中 404）。全部 scoped。
+/// The device (Agent) service (design doc §2.3): GET /ops/nodes (the whole table) +
+/// GET /ops/nodes/:nodeId (one device, 404 on a miss). Everything is scoped.
 library;
 
 import '../../core/api/api_client.dart';
 import '../monitoring/monitoring_format.dart';
 
-/// 状态徽标四档归并（设计稿 §2.3）：
-/// active/online→在线，drained→排空，stale→异常，offline→离线。
+/// The status badge's four-tier mapping (design doc §2.3):
+/// active/online -> online, drained -> drained, stale -> abnormal, offline -> offline.
 enum DeviceBand { online, drained, degraded, offline, unknown }
 
 class NodeDevice {
@@ -104,7 +104,7 @@ class NodeDevice {
     _ => DeviceBand.unknown,
   };
 
-  /// 版本展示：agent 二进制版本优先，回退 SDK 版本（设计稿 §2.3）。
+  /// Version display: the agent binary version first, falling back to the SDK version (design doc §2.3).
   String get displayVersion => version.isNotEmpty ? version : sdkVersion;
 
   String get lastSeenRelative => formatRelativeTime(lastSeen);
@@ -196,7 +196,7 @@ class NodeService {
 
   final ApiClient client;
 
-  /// 设备整表（无分页，端点整表返回；客户端 label 过滤足够）。
+  /// The whole device table (no pagination; the endpoint returns everything, client-side label filtering suffices).
   Future<List<NodeDevice>> list() async {
     final data = await client.get<Map<String, Object?>>(basePath);
     final raw = data['nodes'];
@@ -212,7 +212,7 @@ class NodeService {
     return nodes;
   }
 
-  /// 单设备详情（未命中 404 → ApiError）。
+  /// One device's details (404 on a miss -> ApiError).
   Future<NodeDevice> detail(String nodeId) async {
     final data = await client.get<Map<String, Object?>>('$basePath/$nodeId');
     final raw = data['node'];
