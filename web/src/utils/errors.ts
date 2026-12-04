@@ -24,7 +24,7 @@ function errorPayloadOf(error: unknown): ErrorPayload | undefined {
   return undefined;
 }
 
-/** 提取后端统一错误体的稳定错误码（error 字段），如 "mfa_required"。 */
+/** Extracts the stable error code (the error field) from the backend's unified error body, e.g. "mfa_required". */
 export function extractErrorCode(error: unknown): string | undefined {
   const payload = errorPayloadOf(error);
   if (!payload) return undefined;
@@ -32,12 +32,12 @@ export function extractErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
-/** 是否为 MFA 二次验证需求错误（登录 401 + error=mfa_required）。 */
+/** Whether this is an MFA second-factor-required error (login 401 + error=mfa_required). */
 export function isMfaRequiredError(error: unknown): boolean {
   return extractErrorCode(error) === 'mfa_required';
 }
 
-// #51c 第二批：403 + error=email_not_verified（注册邮箱未验证被登录拦截）。
+// #51c second batch: 403 + error=email_not_verified (login blocked because the registered email is unverified).
 export function isEmailNotVerifiedError(error: unknown): boolean {
   return extractErrorCode(error) === 'email_not_verified';
 }
@@ -62,8 +62,8 @@ export type ApiErrorDetail = {
 };
 
 /**
- * 提取后端统一错误体中的 details 字段（{ 字段路径: 原因 } 或表单式数组），
- * 用于向用户展示结构化的失败原因（API Response Contract）。
+ * Extracts the details field from the backend's unified error body ({ field path: reason } or a form-style array),
+ * for showing the user structured failure reasons (the API Response Contract).
  */
 export function extractErrorDetails(error: unknown): ApiErrorDetail[] {
   const payload = errorPayloadOf(error);
@@ -90,7 +90,7 @@ export function extractErrorDetails(error: unknown): ApiErrorDetail[] {
 }
 
 /**
- * 把 details 渲染成 `字段: 原因` 多行文本（用于 Modal/notification 的描述区）。
+ * Renders details into a `field: reason` multi-line text (for the description area of a Modal/notification).
  */
 export function formatErrorDetails(error: unknown, separator = '\n'): string {
   return extractErrorDetails(error)
@@ -99,7 +99,7 @@ export function formatErrorDetails(error: unknown, separator = '\n'): string {
 }
 
 /**
- * 判断错误是否为结构化校验失败（details 非空），用于决定是否展示明细 UI。
+ * Decides whether the error is a structured validation failure (details non-empty), used to choose whether to show the detail UI.
  */
 export function hasErrorDetails(error: unknown): boolean {
   return extractErrorDetails(error).length > 0;

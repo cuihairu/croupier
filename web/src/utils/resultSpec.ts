@@ -1,9 +1,9 @@
 /**
- * F10：从 outputSchema 推导结构化结果视图规格。
+ * F10: derives the structured-result-view spec from outputSchema.
  *
- * - 顶层 object + properties → 字段卡片（Descriptions）
- * - 顶层 array + items.properties → 表格列
- * - 其余（标量/无 schema/解析失败）返回 undefined → JSON viewer 兜底
+ * - top-level object + properties -> field cards (Descriptions)
+ * - top-level array + items.properties -> table columns
+ * - the rest (scalar / no schema / parse failure) return undefined -> JSON viewer fallback
  */
 
 import type {
@@ -25,7 +25,7 @@ function isRecord(value: JSONValue | null | undefined): value is Record<string, 
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** schema property 的 title 缺失时人性化 key 兜底（LocalizedText 契约形态） */
+/** Humanizes the key as a fallback when a schema property's title is missing (the LocalizedText contract shape) */
 function fieldTitle(key: string, schema: SchemaNode): LocalizedText {
   const title = schema.title;
   const text = typeof title === 'string' && title ? title : humanizeFieldKey(key);
@@ -45,15 +45,15 @@ function fieldsFromProperties(properties: SchemaNode): ResultFieldSpec[] {
 }
 
 export interface DerivedResultSpec {
-  /** fields：对象字段或表格列 */
+  /** fields: the object fields or table columns */
   spec: ResultViewSpec;
-  /** 数据形态：object → 字段卡片；arrayOfObjects → 表格 */
+  /** The data shape: object -> field cards; arrayOfObjects -> table */
   shape: 'object' | 'arrayOfObjects';
 }
 
 /**
- * 从 outputSchema 推导结构化结果规格；无法结构化时返回 undefined。
- * 纯函数：对同一 schema 返回等价结果（humanize 确定性）。
+ * Derives the structured-result spec from outputSchema; returns undefined when it cannot be structured.
+ * A pure function: equivalent results for the same schema (deterministic humanize).
  */
 export function deriveResultSpec(outputSchema?: JSONSchema | null): DerivedResultSpec | undefined {
   const root = isPlainObject(outputSchema) ? outputSchema : {};
@@ -77,7 +77,7 @@ export function deriveResultSpec(outputSchema?: JSONSchema | null): DerivedResul
   return undefined;
 }
 
-/** 判定实际数据是否为对象数组（配合 arrayOfObjects 列渲染）。 */
+/** Decides whether the actual data is an array of objects (used with the arrayOfObjects column rendering). */
 export function isArrayOfObjects(
   data: JSONValue | null | undefined,
 ): data is Record<string, JSONValue>[] {
