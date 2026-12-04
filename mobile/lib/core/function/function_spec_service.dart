@@ -1,8 +1,8 @@
-/// 描述符索引服务：函数目录 + 动态表单 schema 的唯一拉取面。
+/// The descriptor index service: the single fetch surface for the function catalog + dynamic form schemas.
 ///
-/// 契约：`GET /api/v1/functions/descriptors`（scoped，需 X-Game-ID/X-Env）。
-/// 响应形态兜底三态（对齐 web `getFunctionSummary`）：`{functions:[...]}` /
-/// `{items:[...]}` / 裸数组；其余 fail-fast（防 SPA HTML 兜底当空目录）。
+/// Contract: `GET /api/v1/functions/descriptors` (scoped, requires X-Game-ID/X-Env).
+/// The response-shape fallback has three states (aligned with the web's `getFunctionSummary`): `{functions:[...]}` /
+/// `{items:[...]}` / a bare array; everything else fails fast (keeps a SPA HTML fallback from passing as an empty catalog).
 library;
 
 import '../api/api_client.dart';
@@ -16,16 +16,16 @@ class FunctionSpecService {
   final ApiClient client;
 
   Future<List<FunctionSpec>> list() async {
-    // get<Object?> 而非 get<Map<...>>：裸数组形态在 Map 强转会抛 TypeError
-    // 逃出 loadDescriptors 的 ApiError/StateError 静默网，此处按类型分发。
+    // get<Object?> rather than get<Map<...>>: the bare-array shape throws a TypeError under a Map cast,
+    // escaping loadDescriptors's ApiError/StateError silent net; dispatch by type here instead.
     final data = await client.get<Object?>(listPath);
     if (data is List) return parseList(data);
     if (data is Map) return parseSpecs(Map<String, Object?>.from(data));
     throw StateError('invalid descriptors payload');
   }
 
-  /// 形态解析（对象态）：{functions} / {items} 两键兜底，其余 fail-fast
-  /// （防 SPA HTML 兜底当空目录）。
+  /// Shape parsing (object state): the `{functions}` / `{items}` keys are the fallbacks; everything else fails fast
+  /// (keeps a SPA HTML fallback from passing as an empty catalog).
   static List<FunctionSpec> parseSpecs(Map<String, Object?> data) {
     final functions = data['functions'];
     if (functions is List) return parseList(functions);
@@ -34,7 +34,7 @@ class FunctionSpecService {
     throw StateError('invalid descriptors payload');
   }
 
-  /// 列表态解析：缺 id / 非 map 元素跳过，合法项进索引。
+  /// List-state parsing: elements missing id / non-map elements are skipped; valid entries enter the index.
   static List<FunctionSpec> parseList(List<Object?> raw) {
     final specs = <FunctionSpec>[];
     for (final item in raw) {
