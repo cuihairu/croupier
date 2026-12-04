@@ -25,14 +25,14 @@ import {
 } from '@/services/api/ops';
 import { formatDateTime } from '@/utils/format';
 
-/** 新增域名表单值：与 addCertificate payload 一致 */
+/** Add-domain form values: identical to the addCertificate payload */
 type AddDomainFormValues = { domain: string; port?: number; alertDays?: number };
 
 export default function OpsCertificatesPage() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // useIntl under the test mock returns a new reference on every render; putting it directly into useCallback dependencies makes the request
+  // effect rebuild forever; forwarded through a ref the callback's dependencies stay stable while still reading the latest instance on execution
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -67,9 +67,9 @@ export default function OpsCertificatesPage() {
   );
   useEffect(() => {
     load(1, size, status);
-    // 分页由 Table onChange 直驱：依赖若含 load（其身份随 page 重建），
-    // 任何翻页都会被本 effect 立即拉回第 1 页（分页失效）。此 effect 只
-    // 负责首挂载与筛选/页大小变化的复位重拉。
+    // Pagination is driven directly by Table onChange: if dependencies included load (whose identity rebuilds with page),
+    // every page flip would be immediately pulled back to page 1 by this effect (pagination broken). This effect only
+    // handles first mount and the reset re-fetch on filter/page-size changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, status]);
 
@@ -301,7 +301,7 @@ export default function OpsCertificatesPage() {
               value={status || undefined}
               onChange={(v) => setStatus(v || '')}
               options={[
-                // 与后端 model.CertificateStatus 枚举对齐：active/expiring/expired/unknown
+                // Aligned with the backend's model.CertificateStatus enum: active/expiring/expired/unknown
                 { label: 'active', value: 'active' },
                 { label: 'expiring', value: 'expiring' },
                 { label: 'expired', value: 'expired' },
@@ -375,7 +375,7 @@ export default function OpsCertificatesPage() {
             load(1, size, status);
             return true;
           } catch {
-            // 原语义：添加失败本地 toast，弹窗保持开启
+            // Original semantics: on add failure, toast locally and keep the modal open
             message.error(
               intl.formatMessage({
                 id: 'pages.opsCertificates.add.failed',
@@ -390,12 +390,12 @@ export default function OpsCertificatesPage() {
   );
 }
 
-// 新增域名弹窗：ModalForm + destroyOnHidden，每次打开按 initialValues 重挂载，
-// 端口/告警阈值默认值（443/30）取代原「打开时 setFieldsValue」的异步预填
+// Add-domain modal: ModalForm + destroyOnHidden; each open remounts from initialValues,
+// with port/alert-threshold defaults (443/30) replacing the old async "setFieldsValue on open" prefill
 const AddDomainModal: React.FC<{
   open: boolean;
   onClose: () => void;
-  /** 返回 true 表示提交成功（关闭弹窗），false 保持打开 */
+  /** Returns true meaning submit succeeded (modal closes); false keeps it open */
   onOk: (v: AddDomainFormValues) => Promise<boolean>;
 }> = ({ open, onClose, onOk }) => {
   const intl = useIntl();

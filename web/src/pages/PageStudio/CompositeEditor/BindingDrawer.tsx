@@ -1,13 +1,13 @@
-/** T9 编辑器内绑定抽屉：画布 unbound 组件就地完成 provider 绑定。
+/** T9 the in-editor binding drawer: unbound canvas components complete provider binding in place.
  *
- * 打开时把组件引用的 unbound functionId 溯源回 (sourceId, operationId)
- * （unboundTrace 复刻服务端确定性映射），调用现有 CreateBinding API
- * （kind=provider）保存；函数候选 = bound 描述符 + 运行时 provider 独有
- * 函数（与 CreateBinding 的 registeredFunctionMetaInScope 校验源一致）。
- * 同名绑定走 T6 原地翻转（刷新契约即消标记）；不同名绑定由父组件引导
- * 切换组件函数引用（decideBindOutcome）。
- * OpenAPISources 页的 BindingModal 由此下沉复用，源管理页保留上传入口
- * 与诊断/绑定状态总览。 */
+ * On open, the component-referenced unbound functionId is traced back to (sourceId, operationId)
+ * (unboundTrace replicates the server's deterministic mapping), and the existing CreateBinding API
+ * (kind=provider) is called to save; function candidates = bound descriptors + runtime-provider-only
+ * functions (the same validation source as CreateBinding's registeredFunctionMetaInScope).
+ * Same-name bindings take the T6 in-place flip (refreshing the contract clears the marker); different-name
+ * bindings are guided by the parent to switch the component's function reference (decideBindOutcome).
+ * The OpenAPISources page's BindingModal was sunk here for reuse; the source management page keeps the upload entry
+ * and the diagnostics/binding-status overview. */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, App, Button, Drawer, Input, Select, Space, Spin, Tag, Typography } from 'antd';
 import { useIntl } from '@umijs/max';
@@ -24,17 +24,17 @@ import { unboundFunctionIdForOperation } from './unboundTrace';
 
 const { Text } = Typography;
 
-/** 溯源命中的来源（含全部 operations，供未命中时手动选择）。 */
+/** The source hit by tracing (with all operations, for manual selection on a miss). */
 interface SourceTrace {
   sourceId: string;
   sourceName: string;
   operations: OpenAPISourceOperation[];
-  /** unboundId 命中的 operationId 集合 */
+  /** The operationId set hit by unboundId */
   matchedOperationIds: Set<string>;
 }
 
-/** 绑定结果分类：同名 → bound 契约原地翻转（T6 语义），刷新即可；
- * 不同名 → bound 契约落在运行时函数名下，组件需切换函数引用才可执行。 */
+/** Binding-outcome classes: same name -> flip the bound contract in place (T6 semantics), a refresh suffices;
+ * different name -> the bound contract lands under the runtime function's name, so the component must switch its function reference to execute. */
 export function decideBindOutcome(
   unboundFunctionId: string | undefined,
   boundFunctionId: string,
@@ -42,7 +42,7 @@ export function decideBindOutcome(
   return boundFunctionId === unboundFunctionId ? 'refresh' : 'swap';
 }
 
-/** umi ResponseError 的 body.message → Error.message → fallback。 */
+/** umi ResponseError's body.message -> Error.message -> fallback. */
 function bindErrorMessage(err: unknown, fallback: string): string {
   if (err && typeof err === 'object') {
     const data = (err as { data?: { message?: unknown } }).data;
@@ -61,12 +61,12 @@ export default function BindingDrawer({
   onBound,
 }: {
   open: boolean;
-  /** 画布选中组件引用的 unbound 函数 id（上传物料，执行被阻断） */
+  /** The unbound function id referenced by the selected canvas component (upload material; execution is blocked) */
   functionId?: string;
-  /** 当前 scope 描述符（bound 候选来源；绑定后刷新由父组件负责） */
+  /** The current scope's descriptors (source of bound candidates; refresh after binding is the parent's job) */
   allFns: FunctionDescriptor[];
   onClose: () => void;
-  /** 绑定保存成功：参数为实际绑定的运行时函数 id */
+  /** Binding saved: the parameter is the actually bound runtime function id */
   onBound: (boundFunctionId: string) => void | Promise<void>;
 }) {
   const intl = useIntl();
@@ -80,7 +80,7 @@ export default function BindingDrawer({
   const [providerId, setProviderId] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // 打开即溯源：拉全部 source 详情按 unboundId 匹配；候选运行时函数并行拉取
+  // Trace on open: fetch all source details and match by unboundId; candidate runtime functions are fetched in parallel
   useEffect(() => {
     if (!open || !functionId) return;
     let cancelled = false;
@@ -125,7 +125,7 @@ export default function BindingDrawer({
           };
         });
         setSources(traced);
-        // 单一命中直接预填；多命中取首个（用户可改选）
+        // Single hit prefills directly; multiple hits take the first (the user can change it)
         const hit = traced.find((t) => t.matchedOperationIds.size > 0);
         if (hit) {
           setSourceId(hit.sourceId);
@@ -140,7 +140,7 @@ export default function BindingDrawer({
     };
   }, [open, functionId]);
 
-  // 函数候选：bound 描述符 + 运行时 provider 独有函数（去重，描述符优先）
+  // Function candidates: bound descriptors + runtime-provider-only functions (deduplicated, descriptors first)
   const functionOptions = useMemo(() => {
     const descriptorIds = new Set(allFns.map((f) => f.id));
     const runtimeOptions = runtimeSources.flatMap((provider) =>
