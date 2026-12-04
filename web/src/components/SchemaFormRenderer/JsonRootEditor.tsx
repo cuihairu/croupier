@@ -1,12 +1,13 @@
 /**
- * SUI-026：非对象根请求的 JSON 编辑（生成页面与组合页区块共用）。
+ * SUI-026: JSON editing for non-object-root requests (shared by generated pages and composite page blocks).
  *
- * 结构化控件只能表达对象根；契约 schema 声明根数组/标量/null 时（SUI-011
- * 请求兼容性分级的 degraded 形态），SchemaFormRenderer 经本组件提供 JSON
- * 编辑入口：与对象表单同一份 handle 契约（validate/getSubmitValues/submit）、
- * 同一 AJV 校验器、同一绑定执行链——payload 原样提交（数组/标量不套对象壳，
- * SUI-017 往返语义）。界面同时给出不能渲染结构化表单的具体原因（根类型）
- * 与实际可用入口（本编辑器）。
+ * Structured controls can only express an object root; when the contract schema declares an
+ * array/scalar/null root (the degraded form of the SUI-011 request compatibility grading),
+ * SchemaFormRenderer provides a JSON editing entry through this component: the same handle
+ * contract as the object form (validate/getSubmitValues/submit), the same AJV validator, and the
+ * same binding execution chain — the payload is submitted as is (arrays/scalars are not wrapped
+ * in an object shell; SUI-017 round-trip semantics). The UI also states the concrete reason a
+ * structured form cannot be rendered (root type) and the entry that is actually available (this editor).
  */
 import React, {
   useCallback,
@@ -33,26 +34,26 @@ interface JsonRootEditorProps {
   readonly?: boolean;
   disabled?: boolean;
   hideSubmit?: boolean;
-  /** 覆盖默认的根类型说明文案（SUI-042 分支降级给出更具体的原因）。 */
+  /** Overrides the default root-type explanation copy (SUI-042 branch downgrade gives a more specific reason). */
   reasonOverride?: string;
 }
 
-/** schema 节点本身是否为对象形态（可读 type 等关键字）。 */
+/** Whether the schema node itself is object-shaped (so keywords such as type can be read). */
 function isSchemaNode(
   value: JSONSchema | undefined | null,
 ): value is JSONSchema & Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** SUI-026：声明了非 object 根类型（数组/标量/null）→ JSON 编辑形态。
- * 未声明 type 的 schema 不进本形态（保持对象表单路径与 SUI-025 兜底不变）。 */
+/** SUI-026: a non-object root type is declared (array/scalar/null) → JSON editing form.
+ * Schemas without a declared type do not enter this form (the object form path and the SUI-025 fallback stay unchanged). */
 export function isJsonRootSpec(schema?: JSONSchema | null): boolean {
   if (!isSchemaNode(schema)) return false;
   const root = primarySchemaType(schema as { type?: string | string[] });
   return root !== undefined && root !== 'object';
 }
 
-/** 根类型的展示名（本地化 reason 的 {type} 参数）。 */
+/** Display name of the root type (the {type} parameter of the localized reason). */
 export function jsonRootTypeName(schema: Record<string, unknown>): string {
   const root = primarySchemaType(schema as { type?: string | string[] });
   return root ?? 'unknown';
@@ -77,10 +78,11 @@ const JsonRootEditor = React.forwardRef<SchemaFormRendererHandle, JsonRootEditor
     ref,
   ) => {
     const schema = spec.jsonSchema;
-    // 种子：显式 initialValues 优先；否则 SUI-018 默认值层（含根类型骨架，
-    // SUI-017：根数组 `[]`/items 骨架、标量类型占位）。调用方常用 `|| {}`
-    // 兜底（CompositeRenderer/ResourcePageRenderer 的 sectionInputs 等）——
-    // 对象兜底对非对象根永远不是合法种子，忽略并回退 schema 派生。
+    // Seed: explicit initialValues wins; otherwise the SUI-018 defaults layer (including the root
+    // type skeleton, SUI-017: root array `[]`/items skeleton, scalar type placeholder). Callers
+    // often use `|| {}` as a fallback (CompositeRenderer/ResourcePageRenderer sectionInputs and the
+    // like) — an object fallback is never a legal seed for a non-object root, so it is ignored and
+    // the schema-derived value is used instead.
     const seed = useMemo<JSONValue>(() => {
       if (
         initialValues !== undefined &&
@@ -90,19 +92,19 @@ const JsonRootEditor = React.forwardRef<SchemaFormRendererHandle, JsonRootEditor
         return initialValues as JSONValue;
       }
       return (deriveFormDefaults(schema as never) ?? null) as JSONValue;
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- 种子只随初值/schema 内容变化，见下方 key
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the seed only changes with the initial values / schema content, see the key below
     }, [initialValues, spec]);
     const seedText = useMemo(() => JSON.stringify(seed, null, 2), [seed]);
 
     const [text, setText] = useState<string>(seedText);
     const [parseError, setParseError] = useState<string | null>(null);
     const [schemaErrors, setSchemaErrors] = useState<string[]>([]);
-    // 最后一次成功解析的值（getSubmitValues 的返回源；解析失败时保持旧值）
+    // Last successfully parsed value (the source returned by getSubmitValues; the old value is kept when parsing fails)
     const parsedRef = useRef<JSONValue>(seed);
     const textRef = useRef<string>(seedText);
     textRef.current = text;
 
-    // 外部重置初值（JSON 变化）或换 spec（同 key 语义）才回种；自身编辑回声跳过
+    // Reseed only when the initial values are reset externally (JSON changed) or the spec is swapped (same key semantics); own edit echoes are skipped
     const reseedKey = useMemo(
       () => `${JSON.stringify(seed)}|${JSON.stringify(schema ?? null)}`,
       [seed, schema],
@@ -117,7 +119,7 @@ const JsonRootEditor = React.forwardRef<SchemaFormRendererHandle, JsonRootEditor
       parsedRef.current = seed;
     }, [reseedKey, seedText, seed]);
 
-    /** 解析当前文本；失败返回 null 并落解析错误。 */
+    /** Parses the current text; returns null on failure and records the parse error. */
     const parseCurrent = useCallback((): JSONValue | null => {
       try {
         const parsed = JSON.parse(textRef.current) as JSONValue;
@@ -137,7 +139,7 @@ const JsonRootEditor = React.forwardRef<SchemaFormRendererHandle, JsonRootEditor
       const parsed = parseCurrent();
       if (parsed === null) return false;
       parsedRef.current = parsed;
-      // 与对象表单同一校验器（@rjsf/validator-ajv8，SUI-016 服务端同源策略）
+      // Same validator as the object form (@rjsf/validator-ajv8, SUI-016 same-source-as-server policy)
       const result = validator.validateFormData(parsed, (schema ?? {}) as RJSFSchema);
       if (!result.errors.length) {
         setSchemaErrors([]);
@@ -156,9 +158,10 @@ const JsonRootEditor = React.forwardRef<SchemaFormRendererHandle, JsonRootEditor
     }, [parseCurrent, schema]);
 
     const getSubmitValues = useCallback((): FormValues => {
-      // 有意跨越：FormValues 按对象根声明为 Record；JSON 根的整值即请求
-      // payload（数组/标量），运行时保持 JSONValue 原样，服务端按契约 schema
-      // 校验（SUI-016）。此处仅在 JSON 根形态下发生。
+      // Deliberate crossover: FormValues is declared as Record for object roots; for a JSON root
+      // the whole value is the request payload (array/scalar), JSONValue is kept as is at runtime,
+      // and the server validates against the contract schema (SUI-016). This only happens in the
+      // JSON root form.
       return parsedRef.current as FormValues;
     }, []);
 
@@ -183,7 +186,7 @@ const JsonRootEditor = React.forwardRef<SchemaFormRendererHandle, JsonRootEditor
           setParseError(null);
           onValuesChange?.({}, parsed as FormValues);
         } catch {
-          // 编辑中间态允许非法 JSON：保持旧解析值，不中断输入
+          // Illegal JSON is allowed as an intermediate editing state: keep the old parsed value, do not interrupt input
         }
       },
       [onValuesChange],

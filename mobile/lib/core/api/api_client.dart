@@ -1,8 +1,11 @@
-/// dio 客户端装配（设计稿 §3.3 / §3.4 / §5.1）：
-/// 拦截器链 = token 注入 → scope 头（注入 + 剥除外部同名头防注入）→
-/// 错误归一 ApiError；401（登录端点除外）核对发请求时的会话身份——
-/// 被拒 token 与当前会话一致（真实失效）才清会话并回调回登录页，
-/// 旧请求的迟到 401 只结束原请求（AUD-061）。
+/// dio client assembly (design doc §3.3 / §3.4 / §5.1):
+/// interceptor chain = token injection → scope headers (inject + strip
+/// externally supplied same-name headers to prevent injection) → error
+/// normalization to ApiError; 401 (except the login endpoint) verifies the
+/// session identity at request time — only a rejected token matching the
+/// current session (genuine expiry) clears the session and invokes the
+/// back-to-login callback; a late 401 from an old request only ends that
+/// request (AUD-061).
 library;
 
 import 'package:dio/dio.dart';
@@ -17,11 +20,13 @@ class ApiClient {
 
   final Dio dio;
 
-  /// 登录端点路径：其 401（mfa_required）必须透传给登录流，
-  /// 不得触发清会话回登录（否则双步登录第二跳被拦）。
+  /// Login endpoint path: its 401 (mfa_required) must pass through to the
+  /// login flow and must not trigger session clearing / redirect to login
+  /// (otherwise the second hop of the two-step login would be intercepted).
   static const _loginPath = LoginService.loginPath;
 
-  /// [onUnauthorized] 401 时回调（清会话后由 UI 跳登录页）。
+  /// [onUnauthorized] callback invoked on 401 (after the session is cleared
+  /// the UI navigates to the login page).
   factory ApiClient.create({
     required String baseUrl,
     required SessionStore sessionStore,
@@ -32,8 +37,9 @@ class ApiClient {
         baseUrl: baseUrl,
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 30),
-        // 4xx/5xx 一律抛 DioException，由统一错误面归一；
-        // 登录双步需要读 401 body 里的 mfa_required，同样走异常通道。
+        // 4xx/5xx always throw DioException, normalized by the unified error
+        // layer; the two-step login needs to read mfa_required from the 401
+        // body, which also goes through the exception channel.
         validateStatus: (code) => code != null && code < 400,
       ),
     );
@@ -41,14 +47,16 @@ class ApiClient {
     dio.interceptors.addAll([
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          // 1) token 注入
+          // 1) token injection
           final session = await sessionStore.load();
           if (session != null && session.token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer ${session.token}';
           }
 
-          // 2) scope 头：命中 scoped 前缀且本地 scope 成对才注入；
-          //    先剥除外部传入的同名头（对齐 web 拦截器防注入语义）
+          // 2) scope headers: inject only when the path hits a scoped prefix
+          //    and the local scope is complete (paired); strip externally
+          //    passed same-name headers first (aligned with the web
+          //    interceptor's anti-injection semantics)
           final path = options.uri.path;
           options.headers.remove('X-Game-ID');
           options.headers.remove('X-Env');
@@ -61,10 +69,13 @@ class ApiClient {
           handler.next(options);
         },
         onError: (e, handler) async {
-          // 3) 401 → 清会话回登录（登录端点自身的 401 分支除外）。
-          // 清理前核对发请求时的会话身份（AUD-061）：只有被拒 token 与
-          // 当前存储会话一致（同一会话真实失效）才清会话跳登录；旧
-          // token/匿名旧请求的迟到 401 只结束原请求，不清掉新会话。
+          // 3) 401 → clear the session and go back to login (except the 401
+          // branch of the login endpoint itself). Before clearing, verify the
+          // session identity at request time (AUD-061): only when the rejected
+          // token matches the currently stored session (the same session has
+          // genuinely expired) is the session cleared and the login page shown;
+          // a late 401 from an old token / anonymous old request only ends
+          // that request and does not clear the newer session.
           final status = e.response?.statusCode;
           final isLogin = e.requestOptions.uri.path == _loginPath;
           if (status == 401 && !isLogin) {
@@ -86,7 +97,8 @@ class ApiClient {
     return ApiClient._(dio);
   }
 
-  /// GET 并归一响应/错误。泛型由调用方按端点契约指定。
+  /// GET with response/error normalization. The generic type is specified by
+  /// the caller according to the endpoint contract.
   Future<T> get<T>(
     String path, {
     Map<String, Object?>? query,
@@ -104,7 +116,7 @@ class ApiClient {
     }
   }
 
-  /// POST 并归一响应/错误。
+  /// POST with response/error normalization.
   Future<T> post<T>(String path, {Object? body, Options? options}) async {
     try {
       final res = await dio.post<T>(path, data: body, options: options);
@@ -114,7 +126,7 @@ class ApiClient {
     }
   }
 
-  /// PUT 并归一响应/错误。
+  /// PUT with response/error normalization.
   Future<T> put<T>(String path, {Object? body, Options? options}) async {
     try {
       final res = await dio.put<T>(path, data: body, options: options);

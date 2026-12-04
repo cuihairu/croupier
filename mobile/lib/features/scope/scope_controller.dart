@@ -1,5 +1,6 @@
-/// Scope 控制器（设计稿 §3.3）：lastGameId/lastEnv 预选 → 列表选择 →
-/// PUT /profile/scope 持久化 → 更新本地会话。全局生效（顶栏切换器）。
+/// Scope controller (design doc §3.3): lastGameId/lastEnv pre-selection →
+/// list selection → PUT /profile/scope persistence → local session update.
+/// Takes effect globally (top bar switcher).
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,8 +59,10 @@ final scopeControllerProvider = NotifierProvider<ScopeController, ScopeState>(
 );
 
 class ScopeController extends Notifier<ScopeState> {
-  /// 切换代次（AUD-066）：select 入口换代；PUT 返回后先核对代次再写回
-  /// ——乱序的旧切换不覆盖新切换的最终写入顺序。
+  /// Switch generation counter (AUD-066): the select entry point bumps the
+  /// generation; after the PUT returns, the generation is verified before
+  /// writing back — an out-of-order old switch must not override the final
+  /// write order of a newer switch.
   int _selectGen = 0;
 
   @override
@@ -73,8 +76,10 @@ class ScopeController extends Notifier<ScopeState> {
     );
   }
 
-  /// 拉取游戏列表并确定预选：lastGameId/lastEnv 仍可选 → 用之；
-  /// 否则落第一个可用 (game, env)。幂等（loading 中忽略重复触发）。
+  /// Fetches the game list and determines the pre-selection: if
+  /// lastGameId/lastEnv is still selectable → use it; otherwise fall back to
+  /// the first available (game, env). Idempotent (repeated triggers are
+  /// ignored while loading).
   Future<void> load() async {
     if (state.loading) return;
     state = state.copyWith(loading: true, clearError: true);
@@ -87,16 +92,19 @@ class ScopeController extends Notifier<ScopeState> {
       }
       final games = await _service(serverUrl).fetchGames();
       final selected = _resolveInitial(session, games);
-      // 预选与持久化会话不一致（旧作用域已失效 / 首次落默认）时同步本地
-      // 会话：界面预选、后续请求头（X-Game-ID/X-Env 取自会话）与持久化
-      // 选择保持一致（AUD-062）。
+      // When the pre-selection differs from the persisted session (old scope
+      // no longer valid / first-time default), sync the local session so that
+      // the UI pre-selection, subsequent request headers (X-Game-ID/X-Env are
+      // taken from the session) and the persisted selection stay consistent
+      // (AUD-062).
       if (selected != null &&
           session != null &&
           (selected.gameId != session.gameId || selected.env != session.env)) {
         await ref
             .read(sessionStoreProvider)
             .save(session.copyWith(gameId: selected.gameId, env: selected.env));
-        // 会话里的 scope 变了：让 App 根重查（读会话的 UI 同步刷新）。
+        // The scope in the session changed: have the App root re-query (UI that
+        // reads the session refreshes in sync).
         ref.invalidate(sessionFutureProvider);
       }
       state = state.copyWith(games: games, selected: selected, loading: false);
@@ -122,11 +130,15 @@ class ScopeController extends Notifier<ScopeState> {
     return null;
   }
 
-  /// 切换 scope：先 PUT 服务端持久化（失败不改本地），成功后更新会话与状态。
-  /// 写回前重新校验（AUD-066）：只覆盖发起切换时的同一会话（同
-  /// serverUrl+token）且未被更新的切换取代——登出清空/换服新会话/乱序
-  /// 旧切换的迟到完成都不得用请求前快照覆盖当前会话；写回以 freshly
-  /// loaded 会话为基底，保留切换期间的并发变更。
+  /// Switches the scope: PUT to the server for persistence first (local state
+  /// is untouched on failure); on success the session and state are updated.
+  /// Re-validated before writing back (AUD-066): only the same session that
+  /// initiated the switch (same serverUrl+token) and a switch not superseded
+  /// by a newer one may be written — a logout clearing the session / a new
+  /// session after switching servers / the late completion of an out-of-order
+  /// old switch must never overwrite the current session with the pre-request
+  /// snapshot; the write-back is based on the freshly loaded session so that
+  /// concurrent changes made during the switch are preserved.
   Future<void> select(String gameId, String env) async {
     final gen = ++_selectGen;
     final session = await ref.read(sessionStoreProvider).load();
@@ -152,7 +164,8 @@ class ScopeController extends Notifier<ScopeState> {
     await ref
         .read(sessionStoreProvider)
         .save(current.copyWith(gameId: gameId, env: env));
-    // 会话里的 scope 变了：让 App 根重查（占位壳正文等读会话的 UI 同步刷新）。
+    // The scope in the session changed: have the App root re-query (UI that
+    // reads the session, e.g. the placeholder shell body, refreshes in sync).
     ref.invalidate(sessionFutureProvider);
     state = state.copyWith(
       selected: ScopeSelection(gameId: gameId, env: env),

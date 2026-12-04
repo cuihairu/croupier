@@ -1,7 +1,8 @@
-/// 会话存储（设计稿 §4.2）：secure storage 存
-/// `{token, user, scope(gameId/env), serverUrl}`；登出 / 401 清会话
-/// （**保留已配置的 serverUrl**——地址属配置而非凭据，登录页据此预填）。
-/// 不落密码、TOTP 种子、生物特征数据。
+/// Session storage (design doc §4.2): secure storage holds
+/// `{token, user, scope(gameId/env), serverUrl}`; logout / 401 clears the
+/// session (**the configured serverUrl is kept** — the address is
+/// configuration, not a credential, and the login page pre-fills from it).
+/// Passwords, TOTP seeds and biometric data are never persisted.
 library;
 
 import 'dart:convert';
@@ -23,7 +24,8 @@ class SessionData {
   final String env;
   final String serverUrl;
 
-  /// scope 必须成对才有效——部分 scope 不允许出现（服务端原子拒绝）。
+  /// scope must be paired to be valid — a partial scope is not permitted
+  /// (the server rejects it atomically).
   bool get hasCompleteScope =>
       gameId.trim().isNotEmpty && env.trim().isNotEmpty;
 
@@ -66,18 +68,22 @@ class SessionData {
 abstract class SessionStore {
   Future<void> save(SessionData data);
 
-  /// 有存储块即返回对象（token 可为空——「已配置地址未登录」形态）；
-  /// 从未配置（无存储块）返回 null。
+  /// Returns an object whenever a storage block exists (token may be empty —
+  /// the "address configured but not logged in" shape); returns null when
+  /// never configured (no storage block).
   Future<SessionData?> load();
 
-  /// 清会话（token/user/scope）；已配置的 serverUrl 保留写回。
+  /// Clears the session (token/user/scope); the configured serverUrl is kept
+  /// and written back.
   Future<void> clear();
 
-  /// 无条件读服务器地址：未登录 / 无 token 也可读（首启动引导数据源）。
+  /// Reads the server address unconditionally: readable even when not logged
+  /// in / without a token (the data source for the first-launch wizard).
   Future<String> loadServerUrl() async =>
       (await load())?.serverUrl.trim() ?? '';
 
-  /// 持久化服务器地址（只写地址，不动现有会话）。
+  /// Persists the server address (writes only the address, leaving the
+  /// existing session untouched).
   Future<void> saveServerUrl(String url) async {
     final current = await load();
     await save(
@@ -86,7 +92,7 @@ abstract class SessionStore {
   }
 }
 
-/// 测试与预览用内存实现。
+/// In-memory implementation for tests and previews.
 class InMemorySessionStore extends SessionStore {
   SessionData? _data;
 
@@ -105,8 +111,8 @@ class InMemorySessionStore extends SessionStore {
   }
 }
 
-/// 生产实现：整块 JSON 存单一 secure storage key
-/// （iOS Keychain / Android EncryptedSharedPreferences）。
+/// Production implementation: the whole JSON blob is stored under a single
+/// secure storage key (iOS Keychain / Android EncryptedSharedPreferences).
 class SecureSessionStore extends SessionStore {
   SecureSessionStore({FlutterSecureStorage? storage})
     : _storage =
@@ -131,19 +137,22 @@ class SecureSessionStore extends SessionStore {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, Object?>) {
-        // 有块即返回对象：token 为空的块表示「已配置地址未登录」
-        // （首启动向导 / 登出后保留地址），未登录判定由调用方看 token。
+        // Return an object whenever a block exists: a block whose token is
+        // empty means "address configured but not logged in" (first-launch
+        // wizard / address kept after logout); the caller decides the
+        // not-logged-in state by inspecting the token.
         return SessionData.fromJson(decoded);
       }
     } on FormatException {
-      // 损坏数据按无会话处理，等价登出
+      // Corrupt data is treated as no session, equivalent to logout
     }
     return null;
   }
 
   @override
   Future<void> clear() async {
-    // 会话整清，已配置地址保留（配置与凭据分层）。
+    // The session is cleared entirely while the configured address is kept
+    // (configuration and credentials are layered separately).
     final raw = await _storage.read(key: _key);
     var url = '';
     if (raw != null && raw.isNotEmpty) {
@@ -153,7 +162,7 @@ class SecureSessionStore extends SessionStore {
           url = ((decoded['serverUrl'] as String?) ?? '').trim();
         }
       } on FormatException {
-        // 损坏块直接删除
+        // A corrupt block is deleted outright
       }
     }
     if (url.isEmpty) {

@@ -1,8 +1,8 @@
 /**
- * Console/index - 运行控制台首页
+ * Console/index - operations console home page
  *
- * 从 ConsoleMenuSpec 动态读取已发布页面。
- * 路由：/console/home 或 /console/:categoryKey
+ * Reads published pages dynamically from ConsoleMenuSpec.
+ * Routes: /console/home or /console/:categoryKey
  */
 
 import { FormattedMessage, history, useAccess, useIntl, useParams } from '@umijs/max';
@@ -19,7 +19,7 @@ type ConsoleAccess = {
   canPageRead?: boolean;
 };
 
-// findMenuItem 在菜单树中递归查找指定 key 的节点（菜单可任意层级嵌套）。
+// findMenuItem recursively finds the node with the given key in the menu tree (menus can nest at arbitrary depth).
 const findMenuItem = (items: ConsoleMenuItem[], key: string): ConsoleMenuItem | undefined => {
   for (const item of items) {
     if (item.key === key) return item;
@@ -31,10 +31,11 @@ const findMenuItem = (items: ConsoleMenuItem[], key: string): ConsoleMenuItem | 
   return undefined;
 };
 
-/** 合并空态（GUX-014）：所有可见菜单都无页面时，用一张卡替代逐菜单的
- * 重复「该菜单下暂无页面」占位，并区分「无已发布页面 / 页面未挂载到菜单」。
- * 下一步按角色给出：canPageRead → 页面工作台/菜单管理入口；运营角色 →
- * 联系管理员提示，不给越权跳转。 */
+/** Merged empty state (GUX-014): when all visible menus have no pages, one card replaces the
+ * repeated "no pages under this menu yet" placeholder per menu, and distinguishes
+ * "no published pages / pages not mounted to a menu".
+ * Next steps are role-based: canPageRead → page workbench / menu management entry; operations role →
+ * a contact-admin hint, with no privileged jump. */
 function ConsoleEmptyState({
   pages,
   canManage,
@@ -112,7 +113,8 @@ function ConsoleEmptyState({
 export default function ConsoleIndex() {
   const access = useAccess() as ConsoleAccess;
   const intl = useIntl();
-  // useIntl 的 mock 每渲染返回新实例；effect 内取文案走 ref，避免 intl 进依赖引发重复加载
+  // The useIntl mock returns a new instance on every render; effects read messages through a ref,
+  // keeping intl out of dependencies so it does not trigger repeated loading
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const params = useParams<{ categoryKey?: string }>();
@@ -123,7 +125,7 @@ export default function ConsoleIndex() {
   const [pages, setPages] = useState<PublishedPageSpec[]>([]);
   const [error, setError] = useState('');
 
-  // 加载菜单和页面数据
+  // Load menu and page data
   useEffect(() => {
     let mounted = true;
 
@@ -158,14 +160,14 @@ export default function ConsoleIndex() {
     };
   }, []);
 
-  // 获取页面分类标题
+  // Get the page category title
   const getCategoryTitle = (item: ConsoleMenuItem): string => {
     if (!item.title) return item.key;
     if (typeof item.title === 'string') return item.title;
     return item.title[intl.locale] || localizedText(item.title, intl.locale, item.key);
   };
 
-  // 菜单树递归查找：子菜单（任意层级）的 categoryKey 路由也能命中
+  // Recursive menu tree lookup: a categoryKey route pointing at a sub-menu (at arbitrary depth) also resolves
   const visibleCategories = useMemo(() => {
     const items = menu?.items || [];
     if (!categoryKey) return items;
@@ -179,8 +181,9 @@ export default function ConsoleIndex() {
     pages.forEach((page) => next.set(page.pageKey, page));
     return next;
   }, [pages]);
-  // GUX-014：可见菜单全部无页面时合并为一张空态卡（分类视图命中空菜单同样适用；
-  // categoryKey 未命中时 visibleCategories 为空，走下方「菜单不存在」分支）
+  // GUX-014: when all visible menus have no pages, merge them into a single empty-state card (also applies
+  // when the category view hits an empty menu; when categoryKey does not match, visibleCategories is empty
+  // and the "menu does not exist" branch below is taken)
   const allVisibleEmpty =
     visibleCategories.length > 0 &&
     visibleCategories.every((category) => (category.children?.length || 0) === 0);
@@ -188,8 +191,8 @@ export default function ConsoleIndex() {
   const renderPageCard = (item: ConsoleMenuItem) => {
     const page = pagesByKey.get(item.key);
     const staleCount = page?.bindingFreshness?.length || 0;
-    // 子菜单组：非页面节点（pagesByKey 未命中且带 children）渲染为分组卡，
-    // 点击进入该子菜单的 categoryKey 页
+    // Sub-menu group: a non-page node (not found in pagesByKey and carrying children) renders as a group card;
+    // clicking navigates to the categoryKey page of that sub-menu
     const isMenuGroup = !page && (item.children?.length || 0) > 0;
     return (
       <Card
@@ -259,7 +262,7 @@ export default function ConsoleIndex() {
     );
   };
 
-  // 权限检查
+  // Permission check
   if (!access?.canConsoleRead) {
     return (
       <Card>
@@ -279,7 +282,7 @@ export default function ConsoleIndex() {
     );
   }
 
-  // 加载中
+  // Loading
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '100px 0' }}>
@@ -294,7 +297,7 @@ export default function ConsoleIndex() {
     );
   }
 
-  // 错误状态
+  // Error state
   if (error) {
     return (
       <Card>
@@ -311,7 +314,7 @@ export default function ConsoleIndex() {
     );
   }
 
-  // 页面标题
+  // Page title
   const pageTitle = categoryKey
     ? intl.formatMessage(
         {
@@ -324,11 +327,11 @@ export default function ConsoleIndex() {
 
   return (
     <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-      {/* 运营工作台（GUX-003）：只在首页展示待办/异常/最近处理/常用入口；
-          分类页（categoryKey）保持纯页面导航 */}
+      {/* Operations workbench (GUX-003): only the home page shows to-dos / anomalies / recent handling / quick entries;
+          category pages (categoryKey) stay as pure page navigation */}
       {!categoryKey && <ConsoleWorkbench pages={pages} />}
 
-      {/* 概览信息 */}
+      {/* Overview */}
       <Card>
         <Space orientation="vertical" size={8}>
           <Typography.Title level={4} style={{ margin: 0 }}>
@@ -362,10 +365,10 @@ export default function ConsoleIndex() {
         </Space>
       </Card>
 
-      {/* 分类列表 */}
+      {/* Category list */}
       {menu?.items && menu.items.length > 0 ? (
         allVisibleEmpty ? (
-          // GUX-014：全部可见菜单都无页面 → 一张合并空态卡（区分无发布页/未挂载）
+          // GUX-014: all visible menus have no pages → one merged empty-state card (distinguishes no published pages / not mounted)
           <ConsoleEmptyState pages={pages} canManage={Boolean(access.canPageRead)} />
         ) : (
           <Space orientation="vertical" size={16} style={{ width: '100%' }}>
@@ -375,8 +378,8 @@ export default function ConsoleIndex() {
                 title={
                   <Space wrap size={[8, 8]}>
                     <AppstoreOutlined />
-                    {/* GUX-015：不再并排展示内部 key 代码串；无 title 的菜单按
-                        既有回退逻辑以 key 兜底（getCategoryTitle），只出现一次 */}
+                    {/* GUX-015: no longer shows the internal key code string side by side; menus without a title
+                        fall back to the key per the existing fallback logic (getCategoryTitle), appearing only once */}
                     <span>{getCategoryTitle(category)}</span>
                   </Space>
                 }
@@ -386,8 +389,8 @@ export default function ConsoleIndex() {
                     {category.children.map(renderPageCard)}
                   </Space>
                 ) : (
-                  // 部分菜单有页面时保留逐菜单占位（此时占位是菜单存在性的信息，
-                  // 不构成整屏重复空卡）
+                  // Keep the per-menu placeholder when some menus have pages (here the placeholder conveys that
+                  // the menu exists, and does not amount to a screen full of repeated empty cards)
                   <Typography.Text type="secondary">
                     <FormattedMessage
                       id="pages.console.home.empty.category"
@@ -398,7 +401,7 @@ export default function ConsoleIndex() {
               </Card>
             ))}
             {categoryKey && visibleCategories.length === 0 ? (
-              // GUX-014：链接指向的菜单不存在（区别于「菜单存在但无页面」的合并空态）
+              // GUX-014: the menu the link points to does not exist (distinct from the merged empty state for "menu exists but has no pages")
               <Card data-testid="console-menu-missing">
                 <Empty
                   description={

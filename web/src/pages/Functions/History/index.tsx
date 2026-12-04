@@ -44,7 +44,7 @@ import { FormattedMessage, useIntl } from '@umijs/max';
 const { RangePicker } = DatePicker;
 const { Option } = Select;
 
-// 状态映射：key 是后端状态枚举（行为契约），展示文案经 intl 解析（textId/textDefault）
+// Status mapping: keys are backend status enums (behavior contract); display text is resolved via intl (textId/textDefault)
 const statusConfig: Record<
   string,
   { color: string; icon: React.ReactNode; textId: string; textDefault: string }
@@ -95,10 +95,10 @@ export default () => {
   const [stats, setStats] = useState<FunctionCallStatsResponse | null>(null);
   const [filters, setFilters] = useState<Record<string, JSONValue>>({});
   const actionRef = useRef<ActionType | undefined>(undefined);
-  // 最近一次列表数据里是否有运行中/等待中的调用，供轮询判断是否自动刷新
+  // Whether the most recent list data contains running/pending calls; used by polling to decide whether to auto-refresh
   const hasRunningRef = useRef(false);
 
-  // 加载统计数据
+  // Load statistics
   const fetchStats = useCallback(async () => {
     try {
       const response = await getFunctionCallStats(filters);
@@ -108,12 +108,12 @@ export default () => {
     }
   }, [filters, intl]);
 
-  // 初始/筛选变化加载统计（列表由 ProTable request 驱动）
+  // Load stats on mount and on filter change (the list is driven by the ProTable request)
   useEffect(() => {
     fetchStats();
   }, [fetchStats]);
 
-  // 自动刷新运行中的任务：以最近一次列表数据是否有 running/pending 为准
+  // Auto-refresh running tasks: based on whether the most recent list data contains running/pending
   useEffect(() => {
     const timer = setInterval(() => {
       if (hasRunningRef.current) {
@@ -126,7 +126,7 @@ export default () => {
     };
   }, [fetchStats]);
 
-  // 查看详情
+  // View detail
   const handleViewDetail = async (record: FunctionCallItem) => {
     try {
       const response = await getFunctionCallDetail(String(record.id));
@@ -145,7 +145,7 @@ export default () => {
     }
   };
 
-  // 格式化持续时间
+  // Format duration
   const formatDuration = (ms?: number) => {
     if (!ms) return '-';
     if (ms < 1000) return `${ms}ms`;
@@ -153,7 +153,7 @@ export default () => {
     return `${(ms / 60000).toFixed(2)}m`;
   };
 
-  // 格式化时间
+  // Format time
   const formatTime = (timeStr?: string) => {
     if (!timeStr) return '-';
     const date = new Date(timeStr);
@@ -161,7 +161,7 @@ export default () => {
     return date.toLocaleString('zh-CN', { hour12: false });
   };
 
-  // 状态展示文案：未知状态回退 raw status（与迁移前 `|| record.status` 行为一致）
+  // Status display text: unknown statuses fall back to the raw status (same as the pre-migration `|| record.status` behavior)
   const formatStatusText = (key: string, fallback = '') =>
     statusConfig[key]
       ? intl.formatMessage({
@@ -343,7 +343,7 @@ export default () => {
         </Button>,
       ]}
     >
-      {/* 统计卡片 */}
+      {/* Stat cards */}
       {stats && (
         <Row gutter={16} style={{ marginBottom: 16 }}>
           <Col span={4}>
@@ -434,7 +434,7 @@ export default () => {
           status,
           gameId,
         }) => {
-          // 工具栏筛选与查询表单字段合并，表单显式输入优先
+          // Merge toolbar filters with the query form fields; explicit form input takes precedence
           const merged: Record<string, JSONValue> = { ...currentFilters };
           if (functionId) merged.functionId = functionId;
           if (status) merged.status = status;
@@ -491,8 +491,8 @@ export default () => {
             style={{ width: 120 }}
             onChange={(value) => {
               setFilters({ ...filters, status: value });
-              // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-              // ProTable 内部 debounce + abort 合并，不会出现错序数据
+              // Filter change resets to page 1: the double trigger from the params change and setPageInfo is
+              // merged by ProTable's internal debounce + abort, so out-of-order data never shows up
               actionRef.current?.setPageInfo?.({ current: 1 });
             }}
           >
@@ -534,7 +534,7 @@ export default () => {
         ]}
       />
 
-      {/* 详情抽屉 */}
+      {/* Detail drawer */}
       <Drawer
         title={intl.formatMessage({
           id: 'pages.functionsHistory.detail.title',
@@ -684,7 +684,7 @@ export default () => {
               )}
             </Descriptions>
 
-            {/* 请求数据 */}
+            {/* Request data */}
             {selectedCall.payload && Object.keys(selectedCall.payload).length > 0 && (
               <Card
                 size="small"
@@ -708,7 +708,7 @@ export default () => {
               </Card>
             )}
 
-            {/* 响应数据 */}
+            {/* Response data */}
             {selectedCall.result && Object.keys(selectedCall.result).length > 0 && (
               <Card
                 size="small"

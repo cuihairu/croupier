@@ -46,14 +46,14 @@ import type { LocalizedText } from '@/types/dashboard';
 
 const { Text, Title } = Typography;
 
-/** 规范分类顺序：内置单函数 → 内置查询 → 内置资源 CRUD → 用户组合 → 常量；
- * 未收录分类按字母序排在末尾（自由填写的自定义分类仍可见，不丢弃）。 */
+/** Canonical category order: built-in single function → built-in query → built-in resource CRUD → user composite → constant;
+ * categories not listed sort alphabetically at the end (free-form custom categories stay visible, never dropped). */
 const CATEGORY_ORDER = ['函数组件', '查询组合', '资源管理', '组合组件', '常量'];
 
-/** 组件模板 DTO。 */
+/** Component template DTO. */
 interface TemplateDTO {
   key: string;
-  /** 裸 string 为遗留形态（normalize 前的历史数据），localizedText 内建兼容 */
+  /** A bare string is the legacy form (historical data from before normalize); localizedText handles it via built-in compatibility */
   name: LocalizedText | string;
   description?: LocalizedText | string;
   category?: string;
@@ -63,9 +63,9 @@ interface TemplateDTO {
   tree: PageNode[];
   builtin: boolean;
   createdBy?: string;
-  /** 模板内容指纹（U11 更新提醒）。 */
+  /** Template content digest (U11 update reminder). */
   digest?: string;
-  /** 最近一次内容更新时间（U11）。 */
+  /** Last content update time (U11). */
   updatedAt?: string;
 }
 
@@ -77,7 +77,7 @@ function descOf(t: TemplateDTO): string {
   return localizedText(t.description, 'zh-CN');
 }
 
-/** 树节点摘要（预览用）。 */
+/** Tree node summary (for preview). */
 function treeSummary(tree: unknown[]): string {
   if (!Array.isArray(tree)) return '';
   return tree
@@ -90,19 +90,19 @@ function treeSummary(tree: unknown[]): string {
     .join(' → ');
 }
 
-/** 模板依赖函数中未绑定运行时的（T7/D2）：模板可拖入设计，执行前需绑定。 */
+/** Required template functions not bound to a runtime (T7/D2): the template can be dragged into a design, but must be bound before execution. */
 function unboundRequiredFns(tpl: TemplateDTO, fnById: Map<string, FunctionDescriptor>): string[] {
   return (tpl.requiredFunctions ?? []).filter(
     (fid) => fnById.get(fid)?.executionState === 'unbound',
   );
 }
 
-/** 组件模板管理页面。 */
+/** Component template management page. */
 export default function ComponentTemplatesPage() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 反复触发；回调内文案统一走 intlRef（渲染期同步写回）。
+  // Under the test mock, useIntl returns a new reference on every render; putting it directly into useCallback dependencies
+  // makes the request effect fire repeatedly; message text inside callbacks goes through intlRef (written back synchronously during render).
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [templates, setTemplates] = useState<TemplateDTO[]>([]);
@@ -112,11 +112,11 @@ export default function ComponentTemplatesPage() {
   const [previewTab, setPreviewTab] = useState<'ui' | 'json'>('ui');
   const [regenerating, setRegenerating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  // 单条常量编辑（#6）：target=null 新增、给定模板=编辑
+  // Single-constant editing (#6): target=null means create, a given template means edit
   const [constEditOpen, setConstEditOpen] = useState(false);
   const [constEditTarget, setConstEditTarget] = useState<TemplateDTO | null>(null);
-  // 函数契约（fnForm/fnTable 渲染需要 schema；拉取失败按空集降级——
-  // 组件结构仍可预览，仅表单缺字段提示）。
+  // Function contracts (fnForm/fnTable rendering needs the schema; a failed fetch degrades to an empty set —
+  // the component structure can still be previewed, only the form lacks field hints).
   const [fnById, setFnById] = useState<Map<string, FunctionDescriptor>>(new Map());
   useEffect(() => {
     listDescriptors()
@@ -202,8 +202,8 @@ export default function ComponentTemplatesPage() {
     [load, message],
   );
 
-  // 旧版合并常量模板（一个 staticForm 塞多个常量）检测——规范是
-  // 「一种常量一个独立模板」，旧数据需清理后重新导入。
+  // Detection of legacy merged constant templates (one staticForm stuffed with several constants) — the canonical
+  // rule is "one constant per standalone template"; legacy data must be cleaned up and then re-imported.
   const legacyMerged = useMemo(() => findLegacyMergedTemplates(templates), [templates]);
   const [cleaningLegacy, setCleaningLegacy] = useState(false);
   const handleCleanLegacy = useCallback(async () => {
@@ -218,7 +218,7 @@ export default function ComponentTemplatesPage() {
           });
           removed += 1;
         } catch {
-          // 单条失败不阻断其余清理（如内置模板不可删）
+          // A single failure does not block cleaning up the rest (e.g. built-in templates cannot be deleted)
         }
       }
       message.success(
@@ -236,7 +236,7 @@ export default function ComponentTemplatesPage() {
     }
   }, [legacyMerged, load, message]);
 
-  // 示例常量模板（演示假数据）：固定 consts--demo-* key，已存在自动跳过（幂等）。
+  // Sample constant templates (demo fake data): fixed consts--demo-* keys; existing ones are skipped automatically (idempotent).
   const [seedingDemo, setSeedingDemo] = useState(false);
   const handleSeedDemo = useCallback(async () => {
     setSeedingDemo(true);
@@ -295,7 +295,7 @@ export default function ComponentTemplatesPage() {
   const grouped = useMemo(() => {
     const byCat = new Map<string, TemplateDTO[]>();
     for (const t of filtered) {
-      // 分组展示兜底：模板自带 category 为数据原样展示；缺失时按内置/自定义补默认组名
+      // Grouping fallback: a template's own category is shown as-is from the data; when missing, a default group name is filled in by built-in/custom
       const cat =
         t.category ||
         (t.builtin
@@ -323,8 +323,8 @@ export default function ComponentTemplatesPage() {
   }, [filtered]);
 
   const previewTpl = templates.find((t) => t.key === previewKey);
-  // 实例化一次（重分配 id/重映射引用），previewKey 变化才重建——
-  // PreviewRuntime 的 autoRun 语义依赖挂载时机。
+  // Instantiate once (reassigning ids / remapping references); rebuilt only when previewKey changes —
+  // PreviewRuntime's autoRun semantics depend on mount timing.
   const previewTree = useMemo(
     () => (previewTpl ? instantiateTemplate(previewTpl as unknown as ComponentTemplateDTO) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -498,7 +498,7 @@ export default function ComponentTemplatesPage() {
             </Title>
             <Row gutter={[12, 12]}>
               {items.map((tpl) => {
-                // T7：依赖命中 unbound 契约 → 卡片标注「未绑定」（不置灰）。
+                // T7: when a dependency hits an unbound contract → the card is labeled "unbound" (not grayed out).
                 const unboundFns = unboundRequiredFns(tpl, fnById);
                 return (
                   <Col key={tpl.key} xs={24} sm={12} md={8} lg={6}>

@@ -33,7 +33,7 @@ async function probeDescriptorCount(gameId: string, env: string): Promise<number
   }
 }
 
-/** 空态 scope 引导（T0.1 行为迁移至此）。 */
+/** Empty-state scope guide (T0.1 behavior migrated here). */
 function ScopeGuide({ onReload }: { onReload: () => void }) {
   const intl = useIntl();
   const [scopes, setScopes] = useState<{ gameId: string; env: string; count: number }[]>([]);
@@ -121,7 +121,7 @@ function ScopeGuide({ onReload }: { onReload: () => void }) {
   );
 }
 
-/** 组件面板：基础组件网格（scaffold 实例化）+ 函数契约列表（按资源分组）。 */
+/** Component panel: basic component grid (scaffold instantiation) + function contract list (grouped by resource). */
 export default function ComponentPanel({
   onAddBasic,
   onAddFunction,
@@ -129,8 +129,9 @@ export default function ComponentPanel({
 }: {
   onAddBasic: (type: 'button' | 'modal' | 'container' | 'tabs' | 'text') => void;
   onAddFunction: (e: AddFnEvent) => void;
-  /** 外部刷新信号（T9：编辑器内绑定成功后重拉契约，「未绑定」Tag 消失）。
-   * 首次挂载跳过（mount 已由 reloadKey 初始 effect 拉取一次）。 */
+  /** External refresh signal (T9: re-fetch contracts after a successful in-editor binding,
+   * so the "Unbound" Tag disappears). Skipped on first mount (the initial reloadKey effect
+   * already fetched once on mount). */
   refreshKey?: number;
 }) {
   const intl = useIntl();
@@ -146,7 +147,7 @@ export default function ComponentPanel({
       try {
         setDescriptors(await listDescriptors());
       } catch {
-        /* 全局提示 */
+        /* Global error toast */
       } finally {
         setLoading(false);
       }
@@ -163,8 +164,9 @@ export default function ComponentPanel({
 
   React.useEffect(() => subscribeScope(() => setReloadKey((k) => k + 1)), []);
 
-  // 常量表单不出现在基础组件：其创建入口统一为组件模板页「导入常量」
-  // （存为常量模板后从组件库拖选），避免诱导产生无常量定义的空表单。
+  // Constant forms do not appear under basic components: their creation entry is unified as the component
+  // template page "Import constant" (saved as a constant template, then picked from the component library),
+  // to avoid nudging users into producing empty forms that have no constant definition.
   const basics = useMemo(
     () => allComponents().filter((c) => c.category === 'basic' && c.type !== 'staticForm'),
     [],
@@ -172,7 +174,7 @@ export default function ComponentPanel({
 
   const treeData = useMemo<DataNode[]>(() => {
     const byResource = new Map<string, FunctionDescriptor[]>();
-    // resource 缺失时的展示分组名（「其他」）
+    // Display group name used when resource is missing ("Other")
     const otherCat = intl.formatMessage({
       id: 'pages.pageStudio.editor.panel.categoryOther',
       defaultMessage: '其他',
@@ -205,8 +207,9 @@ export default function ComponentPanel({
                 label={f.operation || f.id.split('.').pop() || f.id}
                 compact
                 suffix={
-                  // T7/D2：unbound 物料标注「未绑定」——设计期可拖入画布，
-                  // 不置灰；执行前需绑定运行时（T8 执行边界兜底）。
+                  // T7/D2: unbound materials are tagged "Unbound". They can be dragged onto the canvas at
+                  // design time and are not greyed out; a runtime must be bound before execution
+                  // (T8 execution boundary fallback).
                   f.executionState === 'unbound' ? (
                     <Tooltip
                       title={intl.formatMessage({
@@ -324,7 +327,7 @@ export default function ComponentPanel({
   );
 }
 
-/** 面板拖拽源：点击=直接加入画布；拖拽=拖到画布指定落点。 */
+/** Panel drag source: click = add to the canvas directly; drag = drop onto a chosen canvas landing point. */
 function PanelDraggable({
   data,
   label,
@@ -336,22 +339,23 @@ function PanelDraggable({
   data: Record<string, unknown>;
   label: string;
   icon?: React.ReactNode;
-  /** 标签后缀（如 unbound「未绑定」Tag，T7）。 */
+  /** Label suffix (such as the unbound "Unbound" Tag, T7). */
   suffix?: React.ReactNode;
   compact?: boolean;
   onClick: () => void;
 }) {
-  // id 必须稳定：isDragging 触发重渲染时若 id 变化（此前 Math.random()），
-  // dnd-kit 的 active 项失效 → onDragEnd 拿不到 data → 拖入画布静默失败（线上实测）。
+  // The id must be stable: if it changed on the re-render triggered by isDragging (previously Math.random()),
+  // dnd-kit's active item became stale -> onDragEnd could not get data -> dragging into the canvas failed
+  // silently (observed in production).
   const idRef = useRef(`panel:${label}:${Math.random().toString(36).slice(2, 7)}`);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: idRef.current,
     data,
   });
   return (
-    // dnd-kit 的 attributes/listeners 自带 role="button"、tabIndex 与键盘
-    // 监听（拖拽把手即键盘入口），jsx-a11y 静态分析看不进展开的 listener
-    // 对象，此处按已可键盘交互豁免两条告警。
+    // dnd-kit's attributes/listeners provide role="button", tabIndex and keyboard listeners
+    // (the drag handle is the keyboard entry point); jsx-a11y static analysis cannot see into
+    // the spread listener object, so the two warnings are waived here as already keyboard-interactive.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       ref={setNodeRef}

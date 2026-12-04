@@ -1,11 +1,11 @@
 /**
- * ReportPageRenderer - 报表页面渲染器
+ * ReportPageRenderer - report page renderer
  *
- * 渲染报表页面，包括：
- * - 查询表单
- * - 图表展示（使用 @ant-design/charts）
- * - 数据表格
- * - 导出功能
+ * Renders a report page, including:
+ * - Query form
+ * - Chart display (uses @ant-design/charts)
+ * - Data table
+ * - Export
  *
  * @module components/PageRenderer/ReportPageRenderer
  */
@@ -57,28 +57,28 @@ function downloadDatasetCsv(
 // ---------------------------------------------------------------------------
 
 export interface ReportPageRendererProps {
-  /** 报表页面规格 */
+  /** Report page spec */
   spec: ReportPageSpec;
-  /** 页面绑定 */
+  /** Page bindings */
   bindings: PageFunctionBinding[];
-  /** 执行绑定函数 */
+  /** Execute the bound function */
   onExecute: PageExecuteFn;
-  /** 预览模式只展示页面结构，禁止触发真实函数执行 */
+  /** Preview mode only shows the page structure; triggering real function execution is forbidden */
   preview?: boolean;
-  /** 导出数据 */
+  /** Export data */
   onExport?: (format: 'csv' | 'excel') => Promise<void>;
-  /** 页面标题 */
+  /** Page title */
   title?: string;
 }
 
 // ---------------------------------------------------------------------------
-// 图表渲染器
+// Chart renderer
 // ---------------------------------------------------------------------------
 
 const ChartRenderer: React.FC<{ chart: ChartSpec; data: FormValues[] }> = ({ chart, data }) => {
   const title = localizedText(chart.title, 'zh-CN', chart.type);
 
-  // 准备图表数据
+  // Prepare chart data
   const chartData = data.map((item) => ({
     x: String(item[chart.xField || ''] || ''),
     y: Number(item[chart.yField || ''] || 0),
@@ -147,7 +147,7 @@ const ChartRenderer: React.FC<{ chart: ChartSpec; data: FormValues[] }> = ({ cha
 };
 
 // ---------------------------------------------------------------------------
-// ReportPageRenderer 组件
+// ReportPageRenderer component
 // ---------------------------------------------------------------------------
 
 const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
@@ -160,8 +160,9 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
 }) => {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让
-  // 查询/导出回调每渲染重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock, useIntl returns a new reference on every render; putting it directly into useCallback
+  // dependencies rebuilds the query/export callbacks on every render; forwarding through a ref keeps the callback
+  // dependencies stable while execution still reads the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -170,7 +171,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
     spec.charts && spec.charts.length > 0 ? 'chart' : 'table',
   );
 
-  // 查找主绑定
+  // Find the main binding
   const mainBinding = bindings.find((b) => b.usage === 'report');
   const dataset = spec.dataset;
   const hasDatasetSemantics = dataset.dimensions.length > 0 && dataset.metrics.length > 0;
@@ -178,7 +179,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
     (assignment) => assignment.stateKey === 'dataset' && assignment.shape === 'dataset',
   );
 
-  // 处理查询
+  // Handle query
   const handleQuery = useCallback(
     async (values: FormValues) => {
       if (!mainBinding) {
@@ -247,7 +248,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
     [message, mainBinding, onExecute, preview],
   );
 
-  // 处理导出
+  // Handle export
   const handleExport = useCallback(
     async (format: 'csv' | 'excel') => {
       if (preview) {
@@ -329,7 +330,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
     [message, data, dataset, onExport, preview],
   );
 
-  // 构建表格列
+  // Build table columns
   const columns: ProColumns[] = dataset.dimensions.map((dim) => ({
     title: localizedText(dim.title, 'zh-CN', dim.key),
     dataIndex: dim.key,
@@ -337,7 +338,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
     valueType: dim.dataType === 'number' ? 'digit' : dim.dataType === 'date' ? 'date' : 'text',
   }));
 
-  // 添加指标列
+  // Add metric columns
   dataset.metrics.forEach((metric) => {
     columns.push({
       title: localizedText(metric.title, 'zh-CN', metric.key),
@@ -396,7 +397,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
 
   return (
     <div>
-      {/* 查询表单 */}
+      {/* Query form */}
       <Card
         title={
           title ||
@@ -419,7 +420,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
         </Button>
       </Card>
 
-      {/* 数据展示 */}
+      {/* Data display */}
       {data.length > 0 && (
         <Card
           title={intl.formatMessage({
@@ -522,7 +523,7 @@ const ReportPageRenderer: React.FC<ReportPageRendererProps> = ({
         </Card>
       )}
 
-      {/* 空状态 */}
+      {/* Empty state */}
       {!loading && data.length === 0 && (
         <Card style={{ marginTop: 16 }}>
           <Empty
