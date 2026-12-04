@@ -1,52 +1,19 @@
-/**
- * 工具箱页单测（覆盖率巡检：Dev/Tools/index.tsx 539 行 0% → 收口，
- * 零测试页排行第三）。
- *
- * 锁定契约：
- * - 初始加载（getScope 透传 gameId/env 进 listTools；scope 空 → undefined
- *   双臂）与分组矩阵：六类分组头（icon + label + 计数 Tag）、未知分类
- *   不在 toolCategoryOrder → 静默过滤不渲染、卡片标题外链（href + 新窗口）、
- *   description 有无两臂、作用域 Tag（scoped 蓝 `gameId/env` / 全局）、
- *   Switch 启停（canManage）、卡片三操作（外链开窗 / 编辑 / 删除）；
- * - 空态（items 缺省 `|| []` 右翼同形态）：Empty 文案 + 工具按钮仍在；
- * - load 失败两翼（Error.message 透传 / 非 Error「加载工具列表失败」）；
- * - 登记主链：标题、name/url 双 required 拦截 + url pattern 翼
- *   （`必须以 http:// 或 https:// 开头`）、默认值载荷（category ci +
- *   scopeMode global）、「工具已登记」+ 重拉 + 关闭；scopeMode 联动——
- *   切「当前游戏环境（demo/prod)」→ scopeMode 落库 + setFieldsValue 回填
- *   gameId/env + ScopedEnvFields 渲染双输入、切回全局清空，最终以 scoped
- *   提交（回归锁定：自定义包装组件必须透传 Form.Item 注入的 value/
- *   onChange——不透传则内层 Select 脱管，scopeMode 永远进不了 store，
- *   表单始终按 global 提交，scoped 工具无法从 UI 创建，本轮修定的真缺陷）；
- * - scope 空：listTools 双 undefined 载荷 + scoped 选项 label「-/-」回退；
- * - 编辑主链：标题 `编辑工具：{name}`、回填（scoped 工具 scopeMode
- *   scoped + gameId/env 输入 + enabled Switch）、updateTool(id, v) 载荷、
- *   「工具已更新」+ 重拉；编辑全局工具（gameId 缺省）scopeMode 回退
- *   'global'、载荷无 gameId/env 键；保存失败两翼（Error.message / 非
- *   Error「保存失败」）弹窗保持；
- * - 启停：Switch → updateTool(id, {enabled}) → 重拉；失败「操作失败」；
- * - 删除：Popconfirm `删除工具「{name}」？` → deleteTool(id) → 「已删除」
- *   + 重拉；失败「删除失败」；
- * - canManage false：无登记按钮、卡片无操作无 Switch。
- *
- * mock 口径：services/api/tools 四函数 + 两张表 jest.mock（真实模块顶层
- * getIntl）；stores/scope 的 getScope 可控；@umijs/max 本地 mock
- * （defaultMessage 即文案 + {name} 内插 + useAccess 可控）；antd/
- * pro-components/extractErrorMessage 走真实实现；window.open spy。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：无——全部可达路径均有用例。
- *
- * 坑实证（antd6 沿用）：卡片 actions 里的图标操作是 span[role=img]
- * （aria-label export/setting），按 aria-label 锚点点击；ModalForm 提交锚
- * .ant-modal-footer .ant-btn-primary（双字中文插空格「保 存」）；作用域
- * Select 是弹窗内第 2 个 .ant-select（第 1 个是分类），mouseDown 根 + 点
- * 可见 option content；作用域 option 文案括号全/半角混排
- * （`当前游戏环境（demo/prod)`），matcher 勿带闭合括号；卡面 description
- * 区恒含作用域 Tag，无描述时 textContent 即 Tag 文案非空串；Form.Item 的
- * 子若是自定义组件，注入的 value/onChange 必须显式透传（rest 展开 + 先调
- * rest.onChange 再做联动）——脱管时 rc-select 内部态照常变化（选中显示
- * 正常），但 store 永不更新，仅提交载荷暴露，肉眼 UI 联动看起来只坏一半。
- */
+/** Tools-box page unit test (coverage sweep: Dev/Tools/index.tsx 539 lines at 0% -> closed; third in the zero-test-page ranking).
+ * Locked contract:
+ * - initial load (getScope passing gameId/env into listTools; scope empty -> undefined both wings) and the group matrix: six kinds of group headers (icon + label + count Tag), unknown categories not in toolCategoryOrder -> silently filtered out (not rendered), the card title's external link (href + new window), description present/absent two wings, the scope Tag (scoped blue `gameId/env` / global), the Switch on/off (canManage), the card's three actions (external-window link / edit / delete);
+ * - empty state (items default `|| []` right wing, same shape): the Empty text + the tool buttons still present;
+ * - load-failure two wings (Error.message passthrough / non-Error "failed to load the tool list");
+ * - register main chain: the title, name/url double required interception + the url pattern wing (`must start with http:// or https://`), the default payload (category ci + scopeMode global), "tool registered" + refetch + close;
+ * - scopeMode linkage — switching to "current game environment (demo/prod)" -> scopeMode lands in the store + setFieldsValue backfills gameId/env + ScopedEnvFields renders both inputs, switching back to global clears them, and finally submits as scoped (a regression lock: a custom wrapper component must pass through the value/onChange injected by Form.Item — if it does not, the inner Select goes uncontrolled, scopeMode can never enter the store, the form always submits as global, and a scoped tool cannot be created from the UI; this round's true defect, fixed);
+ * - scope empty: listTools' two undefined payload + the scoped option's label falls back to "-/-";
+ * - edit main chain: the title `edit tool: {name}`, backfill (a scoped tool's scopeMode scoped + gameId/env inputs + enabled Switch), the updateTool(id, v) payload, "tool updated" + refetch;
+ * - editing a global tool (gameId absent) scopeMode falls back to 'global', the payload has no gameId/env keys; the two save-failure wings (Error.message / non-Error "save failed") keep the dialog;
+ * - on/off: Switch -> updateTool(id, {enabled}) -> refetch; failure "operation failed";
+ * - delete: the Popconfirm `delete tool "{name}"?` -> deleteTool(id) -> "deleted" + refetch; failure "delete failed";
+ * - canManage false: no register button, the card has no actions and no Switch.
+ * Mock conventions: the four services/api/tools functions + two tables jest.mock'd (the real module's top-level getIntl); stores/scope's getScope controllable; @umijs/max locally mocked (defaultMessage is the text + {name} interpolation + controllable useAccess); antd / pro-components / extractErrorMessage use real implementations; window.open spied on.
+ * Register unreachable (defensive branches, no fake cases, no branch deletion): none — all reachable paths have a case.
+ * Measurement pitfalls (antd6 carried over): the card-actions' icon action is span[role=img] (aria-label export/setting), anchor-click by aria-label; the ModalForm submit anchors to .ant-modal-footer .ant-btn-primary (a two-CJK-word label that antd renders with an inserted space); the scope Select is the dialog's second .ant-select (the first is the category), mouseDown on the root + click the visible option content; the scope option label mixes full/half-width parentheses (`current game environment (demo/prod)`), the matcher must not include the closing paren; the card's description area always contains the scope Tag, and with no description the textContent is just the Tag's text, not an empty string; when a Form.Item's child is a custom component, the injected value/onChange must be explicitly passed through (spread rest, then call rest.onChange before the linkage) — when uncontrolled, rc-select's internal state still changes (the selection displays normally), but the store never updates, and only the submit payload exposes it; a purely visual UI linkage looks only half broken. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -72,13 +39,13 @@ jest.mock('@/services/api/tools', () => ({
   toolCategoryOrder: ['ci', 'repo', 'monitor', 'docs', 'artifact', 'other'],
 }));
 
-// scope 可控：default demo/prod；各用例改 mockScope 后 render
+// scope is controllable: default demo/prod; each case changes mockScope then renders
 const mockScope: { gameId?: string; env?: string } = { gameId: 'demo', env: 'prod' };
 jest.mock('@/stores/scope', () => ({
   getScope: () => mockScope,
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单；useAccess 每用例可控 canDevManage
+// mock*-prefixed variables: the babel-jest hoist whitelist; useAccess controllable per case for canDevManage
 const mockIntl = {
   formatMessage: (opts: { defaultMessage?: string }, values?: Record<string, string | number>) => {
     let msg = opts.defaultMessage ?? '';
@@ -115,9 +82,9 @@ const mk = (over: Partial<ToolItem> & Pick<ToolItem, 'id' | 'name' | 'category'>
   ...over,
 });
 
-// 覆盖翼：全局（gameId 缺省 → 全局 Tag）+ description 缺省臂
+// coverage wing: global (gameId default -> the global Tag) + description default wing
 const t1 = mk({ id: 1, name: 'Jenkins', category: 'ci' });
-// 覆盖翼：scoped demo/prod 蓝 Tag + description
+// coverage wing: scoped demo/prod blue Tag + description
 const t2 = mk({
   id: 2,
   name: 'GitLab',
@@ -126,7 +93,7 @@ const t2 = mk({
   gameId: 'demo',
   env: 'prod',
 });
-// 覆盖翼：停用 Switch + 他游戏 scoped
+// coverage wing: off Switch + another game's scoped
 const t3 = mk({
   id: 3,
   name: 'Grafana',
@@ -138,7 +105,7 @@ const t3 = mk({
 const t4 = mk({ id: 4, name: 'Confluence', category: 'docs', gameId: 'demo', env: 'prod' });
 const t5 = mk({ id: 5, name: 'Nexus', category: 'artifact', gameId: 'demo', env: 'prod' });
 const t6 = mk({ id: 6, name: 'Misc', category: 'other', gameId: 'demo', env: 'prod' });
-// 覆盖翼：未知分类不在 toolCategoryOrder → 静默过滤
+// coverage wing: an unknown category not in toolCategoryOrder -> silently filtered out
 const t7 = mk({ id: 7, name: 'Ghost', category: 'weird' as never });
 
 const tools = [t1, t2, t3, t4, t5, t6, t7];
@@ -167,25 +134,25 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定（锚首个工具名） */
+/** wait for the first fetch to settle (anchor the first tool's name) */
 async function waitLoad() {
   expect(await screen.findByText('Jenkins')).toBeInTheDocument();
   await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
 }
 
-/** 工具小卡（锚工具名，最近 .ant-card 祖先） */
+/** the tool card (anchor the tool name, the nearest .ant-card ancestor) */
 function cardOf(name: string) {
   return screen.getByText(name).closest('.ant-card') as HTMLElement;
 }
 
-/** 弹窗 footer 保存按钮 */
+/** the dialog footer's save button */
 function submitForm() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
   expect(ok).not.toBeNull();
   fireEvent.click(ok);
 }
 
-/** 弹窗内第 idx 个 Select 选 option（antd6：mouseDown 根 + 点可见 option content） */
+/** inside the dialog, select the idx-th Select's option (antd6: mouseDown on the root + click the visible option content) */
 async function pickModalSelect(idx: number, matcher: (t: string) => boolean) {
   await new Promise((r) => setTimeout(r, 60));
   const selects = document.querySelectorAll('.ant-modal .ant-select');
@@ -204,7 +171,7 @@ async function pickModalSelect(idx: number, matcher: (t: string) => boolean) {
   fireEvent.click(option);
 }
 
-/** 分组头 Space（label 文本锚定：icon + strong + 计数 Tag 同 Space） */
+/** the group header Space (label text anchored: icon + strong + count Tag in the same Space) */
 function groupHead(label: string) {
   return screen.getByText(label).closest('.ant-space') as HTMLElement;
 }
@@ -216,25 +183,25 @@ describe('工具箱 初始渲染', () => {
 
     expect(mList).toHaveBeenCalledWith({ gameId: 'demo', env: 'prod' });
 
-    // 六类分组头 + 计数 Tag
+    // six kinds of group headers + the count Tag
     for (const label of ['CI/CD', '代码仓库', '监控', '文档', '制品库', '其他']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     expect(within(groupHead('CI/CD')).getByText('1')).toBeInTheDocument();
-    // 未知分类静默过滤
+    // an unknown category is silently filtered
     expect(screen.queryByText('Ghost')).not.toBeInTheDocument();
 
-    // 标题外链（href + 新窗口）
+    // the title's external link (href + new window)
     expect(screen.getByText('Jenkins').closest('a')).toHaveAttribute(
       'href',
       'https://t.example.com',
     );
 
-    // description 有无两臂：description 区恒含作用域 Tag，无描述时仅 Tag 无文案
+    // description present/absent two wings: the description area always contains the scope Tag; with no description there is only the Tag and no text
     expect(screen.getByText('代码托管')).toBeInTheDocument();
     expect(cardOf('Jenkins').querySelector('.ant-card-meta-description')?.textContent).toBe('全局');
 
-    // 作用域 Tag 两臂
+    // the two scope-Tag wings
     expect(within(cardOf('GitLab')).getByText('demo/prod').closest('.ant-tag')).toHaveClass(
       'ant-tag-blue',
     );
@@ -242,15 +209,15 @@ describe('工具箱 初始渲染', () => {
       'ant-tag-blue',
     );
 
-    // Switch 启停态（Grafana 停用）
+    // the Switch on/off state (Grafana off)
     expect(within(cardOf('Grafana')).getByRole('switch')).not.toBeChecked();
     expect(within(cardOf('Jenkins')).getByRole('switch')).toBeChecked();
 
-    // 卡片三操作
+    // the card's three actions
     expect(within(cardOf('Jenkins')).getByText('删除')).toBeInTheDocument();
     expect(within(cardOf('Jenkins')).getByLabelText('setting')).toBeInTheDocument();
 
-    // 工具栏
+    // the toolbar
     expect(screen.getByRole('button', { name: /刷新/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /登记工具/ })).toBeEnabled();
   });
@@ -262,7 +229,7 @@ describe('工具箱 初始渲染', () => {
     await waitFor(() => expect(mList).toHaveBeenCalledWith({ gameId: undefined, env: undefined }));
     expect(await screen.findByText('Jenkins')).toBeInTheDocument();
 
-    // 开弹窗：scopeMode 选项 label 的 gameId/env 双 '-' 回退臂（83-85 行）
+    // opening the dialog: the scopeMode option's gameId/env double '-' fallback wing (lines 83-85)
     fireEvent.click(screen.getByRole('button', { name: /登记工具/ }));
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('登记内部工具'),
@@ -310,7 +277,7 @@ describe('工具箱 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // 标题链接里也有 export 图标：锚 .ant-card-actions 内的操作图标
+    // the title link also contains an export icon: anchor the action icon inside .ant-card-actions
     const exportAction = cardOf('GitLab').querySelector(
       '.ant-card-actions span[aria-label="export"]',
     ) as HTMLElement;
@@ -337,9 +304,9 @@ describe('工具箱 初始渲染', () => {
     expect(await screen.findByText('EvilData')).toBeInTheDocument();
 
     for (const name of ['EvilJs', 'EvilData']) {
-      // 不安全 URL 走 safeExternalHref → ''：标题渲染为无链接文本，无 href
+      // an unsafe URL goes through safeExternalHref -> '': the title renders as a link-less text with no href
       expect(screen.getByText(name).closest('a')).toBeNull();
-      // export 图标点击同样被守卫：window.open 不触发
+      // an export-icon click is likewise guarded: window.open does not fire
       const exportAction = cardOf(name).querySelector(
         '.ant-card-actions span[aria-label="export"]',
       ) as HTMLElement;
@@ -366,14 +333,14 @@ describe('工具箱 登记与编辑', () => {
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('登记内部工具'),
     );
 
-    // 空提交：name + url 双 required
+    // empty submit: name + url both required
     submitForm();
     await waitFor(() =>
       expect(document.querySelector('.ant-form-item-explain-error')).not.toBeNull(),
     );
     expect(mCreate).not.toHaveBeenCalled();
 
-    // url pattern 翼
+    // the url pattern wing
     fireEvent.change(screen.getByPlaceholderText('https://ci.example.com'), {
       target: { value: 'ftp://x' },
     });
@@ -381,7 +348,7 @@ describe('工具箱 登记与编辑', () => {
     expect(await screen.findByText('必须以 http:// 或 https:// 开头')).toBeInTheDocument();
     expect(mCreate).not.toHaveBeenCalled();
 
-    // 填值提交：默认 category ci + scopeMode global（gameId/env 不出现）
+    // filled-value submit: default category ci + scopeMode global (gameId/env do not appear)
     fireEvent.change(screen.getByPlaceholderText('如 Jenkins / GitLab / Grafana'), {
       target: { value: 'New Tool' },
     });
@@ -413,20 +380,20 @@ describe('工具箱 登记与编辑', () => {
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('登记内部工具'),
     );
-    // 初始 global：无 gameId/env 输入
+    // initial global: no gameId/env inputs
     expect(screen.queryByDisplayValue('demo')).not.toBeInTheDocument();
 
-    // 切当前游戏环境（demo/prod）：联动回填 + ScopedEnvFields 渲染
-    // （源文案括号全/半角混排，matcher 取无括号后缀前缀）
+    // switch the current game environment (demo/prod): linkage backfill + ScopedEnvFields renders
+    // (the source text mixes full/half-width parentheses; the matcher takes the parenthesis-free suffix prefix)
     await pickModalSelect(1, (t) => t.includes('当前游戏环境（demo/prod'));
     await waitFor(() => expect(screen.getByDisplayValue('demo')).toBeInTheDocument());
     expect(screen.getByDisplayValue('prod')).toBeInTheDocument();
 
-    // 切回全局：清空 + 双输入卸载
+    // switch back to global: clears + both inputs unmount
     await pickModalSelect(1, (t) => t.includes('全局（所有游戏可见）'));
     await waitFor(() => expect(screen.queryByDisplayValue('demo')).not.toBeInTheDocument());
 
-    // 再切 scoped（最终以 scoped 提交）
+    // switch to scoped again (finally submit as scoped)
     await pickModalSelect(1, (t) => t.includes('当前游戏环境（demo/prod'));
     await waitFor(() => expect(screen.getByDisplayValue('demo')).toBeInTheDocument());
 
@@ -458,8 +425,8 @@ describe('工具箱 登记与编辑', () => {
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('编辑工具：GitLab'),
     );
 
-    // 回填：name/url/description + scoped 双输入 + enabled Switch（卡面
-    // Switch 仍在 DOM，switch 查询须限定弹窗）
+    // backfill: name/url/description + the scoped two inputs + the enabled Switch (on the card face)
+    // the Switch is still in the DOM, so the switch query must be scoped to the dialog
     expect(screen.getByDisplayValue('GitLab')).toBeInTheDocument();
     expect(screen.getByDisplayValue('代码托管')).toBeInTheDocument();
     expect(screen.getByDisplayValue('demo')).toBeInTheDocument();
@@ -468,7 +435,7 @@ describe('工具箱 登记与编辑', () => {
       within(document.querySelector('.ant-modal') as HTMLElement).getByRole('switch'),
     ).toBeChecked();
 
-    // 改名提交
+    // rename + submit
     fireEvent.change(screen.getByDisplayValue('GitLab'), { target: { value: 'GitLab2' } });
     submitForm();
     await waitFor(() => expect(mUpdate).toHaveBeenCalledTimes(1));
@@ -488,8 +455,8 @@ describe('工具箱 登记与编辑', () => {
     expect(await screen.findByText('工具已更新')).toBeInTheDocument();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
 
-    // 编辑全局工具（gameId 缺省）：scopeMode 回退 'global' 臂（439 行），
-    // 载荷无 gameId/env 键
+    // edit a global tool (gameId default): scopeMode falls back to the 'global' arm (line 439),
+    // the payload has no gameId/env keys
     fireEvent.click(within(cardOf('Jenkins')).getByLabelText('setting'));
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('编辑工具：Jenkins'),
@@ -538,12 +505,12 @@ describe('工具箱 启停与删除', () => {
     renderPage();
     await waitLoad();
 
-    // Grafana 停用 → 开
+    // Grafana off -> on
     fireEvent.click(within(cardOf('Grafana')).getByRole('switch'));
     await waitFor(() => expect(mUpdate).toHaveBeenCalledWith(3, { enabled: true }));
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
 
-    // Jenkins 启用 → 停
+    // Jenkins enabled -> off
     fireEvent.click(within(cardOf('Jenkins')).getByRole('switch'));
     await waitFor(() => expect(mUpdate).toHaveBeenLastCalledWith(1, { enabled: false }));
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(3));
@@ -568,7 +535,7 @@ describe('工具箱 启停与删除', () => {
     expect(await screen.findByText('已删除')).toBeInTheDocument();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
 
-    // 非 Error → 「删除失败」兜底臂（Error.message 透传臂已由 del 载荷锁定）
+    // non-Error -> the "delete failed" fallback arm (the Error.message passthrough arm is already locked by the delete payload)
     mDelete.mockRejectedValueOnce('plain' as never);
     fireEvent.click(within(cardOf('GitLab')).getByText('删除'));
     expect(await screen.findByText('删除工具「GitLab」？')).toBeInTheDocument();

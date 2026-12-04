@@ -1,10 +1,5 @@
-/** TaskPageRenderer 覆盖。
- *
- * 覆盖路径：提交流程（缺绑定/预览拦截/approval 分流/selector 取 taskId/
- * 无 taskId 警告/异常兜底）、binding 轮询与 onQueryStatus 轮询（完成态停轮询、
- * 状态未映射报错、事件与结果绑定聚合）、取消（binding 优先/回调兜底/无配置警告/
- * 异常兜底）、审批刷新（task 续接/sync 完成/未通过/异常）、渲染分支
- * （状态五色 Tag/进度态/审批 Alert 色/时间线/结果视图）。 */
+/** TaskPageRenderer coverage.
+ * Covered paths: the submit flow (missing binding / preview interception / approval branching / selector takes taskId / no-taskId warning / exception fallback), binding polling and onQueryStatus polling (stops on a completed state, error on an unmapped status, event+result binding aggregation), cancel (binding priority / callback fallback / no-config warning / exception fallback), approval refresh (task continuation / sync completion / not-passed / exception), and the render branches (five-color Tag / progress state / approval Alert color / timeline / result view). */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -18,7 +13,7 @@ import type {
   TaskStatusResult,
 } from '@/types/dashboard';
 
-// SchemaFormRenderer 替身：渲染提交按钮直接触发 onFinish
+// SchemaFormRenderer stub: rendering the submit button directly triggers onFinish
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
   default: jest.fn(({ onFinish }: { onFinish: (v: Record<string, unknown>) => void }) => (
@@ -37,7 +32,7 @@ const ok = (data?: unknown, extra?: Partial<PageExecutionResult>): PageExecution
   ...extra,
 });
 
-// 构造 binding；output 形如 { taskStatus: 'wrapper' } 表示把 data.<wrapper> 落到该 stateKey
+// construct the binding; an output shaped like { taskStatus: 'wrapper' } means data.<wrapper> lands on that stateKey
 function binding(
   usage: PageFunctionBinding['usage'],
   id: string,
@@ -111,7 +106,7 @@ function renderTask(options: RenderOptions = {}) {
 
 const submit = () => fireEvent.click(screen.getByTestId('form-submit'));
 
-/** D1 阶段条断言：标题所在 Steps item 的 ant-steps-item-<status> 状态类。 */
+/** the D1 phase-bar assertion: the status class ant-steps-item-<status> on the Steps item that holds the title */
 const expectStage = (title: string, status: string) => {
   const node = Array.from(document.querySelectorAll('.ant-steps-item')).find((n) =>
     n.textContent?.includes(title),
@@ -145,7 +140,7 @@ describe('提交流程', () => {
     await waitFor(() => expect(screen.getByText('任务已提交')).toBeInTheDocument());
     await waitFor(() => expect(onQueryStatus).toHaveBeenCalledWith('t-1'));
     expect(screen.getByText('RUNNING')).toBeInTheDocument();
-    // D1 阶段条：提交完成、执行进行中（任务页无审批阶段）
+    // the D1 phase bar: submit complete, execution in progress (the task page has no approval phase)
     expectStage('提交操作', 'finish');
     expectStage('执行', 'process');
   });
@@ -160,7 +155,7 @@ describe('提交流程', () => {
     submit();
     await waitFor(() => expect(screen.getByText('RUNNING')).toBeInTheDocument());
     expectStage('执行', 'process');
-    // 递归 setTimeout 2s 周期自动推进到 completed（终态停轮询），waitFor 放宽超时
+    // a recursive setTimeout 2s-period auto-advances to completed (a terminal state stops polling), waitFor relaxes the timeout
     await waitFor(() => expect(onQueryStatus).toHaveBeenCalledTimes(2), { timeout: 4000 });
     await waitFor(() => expect(screen.getByText('COMPLETED')).toBeInTheDocument(), {
       timeout: 4000,
@@ -176,9 +171,9 @@ describe('提交流程', () => {
     const { onExecute } = renderTask({ onQueryStatus });
     onExecute.mockResolvedValueOnce(ok(undefined, { taskId: 't-1' }));
     submit();
-    // 2s 周期：首次立即查询之外还应自动续期（旧实现只在首次查询后停摆）
+    // the 2s period: besides the immediate first query there should also be automatic continuation (the old implementation stalls after the first query)
     await waitFor(() => expect(onQueryStatus).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    // 终态停轮询：下一轮返回 completed 后不再有新调用
+    // terminal state stops polling: once the next round returns completed there are no new calls
     onQueryStatus.mockResolvedValueOnce({ taskId: 't-1', status: 'completed' });
     await waitFor(() => expect(screen.getByText('COMPLETED')).toBeInTheDocument(), {
       timeout: 4000,
@@ -315,7 +310,7 @@ describe('轮询：statusBinding 路径', () => {
         });
       }
       if (bindingId === 'b-res-key') {
-        // extractTaskResult 的 result 剥壳分支
+        // extractTaskResult's result shell-stripping branch
         return ok({ res: { result: { final: 1 } } });
       }
       return ok({ res: { value: 42 } });
@@ -324,12 +319,12 @@ describe('轮询：statusBinding 路径', () => {
     submit();
     await waitFor(() => expect(screen.getByText('COMPLETED')).toBeInTheDocument());
     expect(screen.getByText('即将完成')).toBeInTheDocument();
-    // 事件时间线（showTimeline && showEvents）；无 message 的事件行被过滤
+    // the event timeline (showTimeline && showEvents); events without a message are filtered out
     expect(screen.getByText('任务事件')).toBeInTheDocument();
     expect(screen.getByText('开始')).toBeInTheDocument();
     expect(screen.getByText('出错了')).toBeInTheDocument();
     expect(screen.getByText('注意')).toBeInTheDocument();
-    // 结果视图（completed + result）
+    // the result view (completed + result)
     expect(screen.getByText('任务结果')).toBeInTheDocument();
   });
 
@@ -351,8 +346,8 @@ describe('轮询：statusBinding 路径', () => {
     );
   });
 
-  // 中间态经「提交→立即轮询」链喂入：刷新按钮在非终态后持续 loading（antd loading
-  // 拦截点击），无法逐次喂入，故每个状态独立用例提交一次。
+  // the intermediate state is fed in via the "submit -> immediate poll" chain: the refresh button keeps loading after a non-terminal state (antd loading), intercepts the click
+  // so each state cannot be fed in one by one; each state gets its own case submitting once.
   it.each([
     ['queued', 'PENDING'],
     ['dispatching', 'PENDING'],
@@ -430,7 +425,7 @@ describe('轮询：statusBinding 路径', () => {
   });
 
   it('状态数据为非 record/非 string 标量（数字）：跳过归一，按 previous/兜底 pending', async () => {
-    // normalizeTaskStatusFromExecution 的尾部兜底：executionData 既非对象也非字符串
+    // normalizeTaskStatusFromExecution's trailing fallback: executionData is neither an object nor a string
     const { onExecute } = renderTask({ bindings: statusBindings });
     onExecute.mockImplementation((bindingId: string) =>
       bindingId === 'b-task' ? ok(undefined, { taskId: 't-num' }) : ok({ wrapper: 42 }),
@@ -487,7 +482,7 @@ describe('轮询：statusBinding 路径', () => {
     });
     submit();
     await waitFor(() => expect(screen.getByText('任务结果')).toBeInTheDocument());
-    // 剥壳后的 {final:1}（而非 {result:{final:1}}）作为结果数据：字段终值=1
+    // the shell-stripped {final:1} (rather than {result:{final:1}}) as the result data: the field's terminal value=1
     expect(screen.getByText('终值')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
   });
@@ -632,7 +627,7 @@ describe('审批刷新', () => {
       taskId: 't-after',
     });
     fireEvent.click(screen.getByRole('button', { name: /刷新审批状态/ }));
-    // 审批通过后立即轮询，带 message 的中间态与轮询结果同批提交 → 断言终态
+    // after approval passes, poll immediately, with the message-carrying intermediate state and the poll result submitted in the same batch -> assert the terminal state
     await waitFor(() => expect(onQueryStatus).toHaveBeenCalledWith('t-after'));
     expect(screen.getByText('RUNNING')).toBeInTheDocument();
   });
@@ -686,7 +681,7 @@ describe('审批刷新', () => {
 
     await waitFor(() => expect(document.querySelector('.ant-alert-success')).toBeInTheDocument());
     expect(screen.getByText(/审批状态：approved/)).toBeInTheDocument();
-    // 未声明 resultKind → 既不续接任务也不置完成，审批单号保留 → 刷新入口仍在
+    // resultKind not declared -> neither continues the task nor sets completion, the approval ticket number is kept -> the refresh entry remains
     expect(screen.getByRole('button', { name: /刷新审批状态/ })).toBeInTheDocument();
   });
 });
@@ -806,24 +801,24 @@ describe('事件与状态数据形态（分支补齐）', () => {
         wrapper: {
           state: 'running',
           events: [
-            // 仅 createdAt 无 timestamp → 时间戳兜底链（L196 右支）
+            // only createdAt, no timestamp -> the timestamp fallback chain (the right branch of L196)
             { createdAt: '2026-01-01T00:00:00Z', message: '失败事件', type: 'failed' },
             { createdAt: '2026-01-01T00:01:00Z', message: '取消请求', type: 'cancel_requested' },
             { createdAt: '2026-01-01T00:02:00Z', message: '取消完成', type: 'cancelled' },
-            // 无任何时间戳字段 → 事件被过滤（L196 两级 || 均落空）
+            // no timestamp field at all -> the event is filtered (both || of L196 fall empty)
             { message: '无时间事件' },
           ],
         },
       });
     });
     submit();
-    // 内联 events 非空 → nextEvents 直接采用（L239 真值侧）
+    // non-empty inline events -> nextEvents adopts them directly (the truthy side of L239)
     await waitFor(() => expect(screen.getByText('失败事件')).toBeInTheDocument());
     expect(screen.getByText('取消请求')).toBeInTheDocument();
     expect(screen.getByText('取消完成')).toBeInTheDocument();
-    // 三种类型分别归一为 error/warning/warning（时间线渲染即证明归一路径执行）
+    // the three types are each normalized to error/warning/warning (the timeline render proves the normalization path executed)
     expect(screen.getByText('任务事件')).toBeInTheDocument();
-    // 无时间戳事件被过滤
+    // timestamp-less events are filtered
     expect(screen.queryByText('无时间事件')).not.toBeInTheDocument();
   });
 
@@ -850,7 +845,7 @@ describe('事件与状态数据形态（分支补齐）', () => {
       bindings: [
         binding('task', 'b-task'),
         binding('task_status', 'b-status', { taskStatus: 'wrapper' }),
-        // usage 故意非 task_events：显式 id 必须压过 usage 缺省匹配
+        // usage is intentionally not task_events: an explicit id must beat the usage default match
         binding('query', 'b-ev-2', { taskEvents: 'evts' }),
       ],
       spec: spec({ eventsBindingId: 'b-ev-2' }),
@@ -896,10 +891,10 @@ describe('事件与状态数据形态（分支补齐）', () => {
       bindingId === 'b-task' ? ok(undefined, { taskId: 't-null' }) : ok({ wrapper: null }),
     );
     submit();
-    // previous = 提交时的 pending 状态 → 展开后仍 PENDING，且保留提交消息
+    // previous = the pending state at submission -> after expansion it is still PENDING, and the submitted message is kept
     await waitFor(() => expect(screen.getByText('PENDING')).toBeInTheDocument());
-    // antd message 通知（命令式 portal，cleanup 不卸载）会与前序用例的
-    // 「任务已提交」notice 叠加，selector 限定到本用例渲染的 Alert 标题
+    // an antd message notification (an imperative portal, cleanup does not unmount) stacks with the
+    // "task submitted" notice from the previous case; the selector is scoped to this case's rendered Alert title
     expect(screen.getByText('任务已提交', { selector: '.ant-alert-title' })).toBeInTheDocument();
   });
 });
@@ -972,7 +967,7 @@ describe('审批单号与进度渲染（分支补齐）', () => {
     submit();
     await waitFor(() => expect(screen.getByText('等待审批')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /刷新审批状态/ }));
-    // 审批单号取 requestId 兜底值
+    // the approval ticket number takes the requestId fallback value
     await waitFor(() => expect(onQueryApprovalStatus).toHaveBeenCalledWith('req-9'));
     await waitFor(() => expect(screen.getByText(/审批状态：pending/)).toBeInTheDocument());
   });
@@ -1013,28 +1008,28 @@ describe('审批单号与进度渲染（分支补齐）', () => {
     submit();
     await waitFor(() => expect(screen.getByText('COMPLETED')).toBeInTheDocument());
     expect(onQueryStatus).toHaveBeenCalledTimes(1);
-    // 轮询已停（polling=false），刷新按钮可点击（name 含 sync 图标 aria-label 前缀，尾匹配）
+    // polling has stopped (polling=false), the refresh button is clickable (name carries a sync-icon aria-label prefix, matched at the tail)
     fireEvent.click(screen.getByRole('button', { name: /刷\s*新$/ }));
     await waitFor(() => expect(onQueryStatus).toHaveBeenCalledTimes(2));
     expect(onQueryStatus).toHaveBeenLastCalledWith('t-r3');
   });
 });
 
-// 剩余未覆盖分支均为渲染层守卫造成的防御性死代码，事件层不可达：
-// - handleCancel 的 !taskStatus?.taskId 与「未配置取消任务绑定」warning：
-//   取消按钮仅在 (cancelBinding || onCancelTask) 且 running 时渲染；
-// - pollTaskStatus 的 !onQueryStatus 兜底：刷新按钮/启动轮询均先经
-//   canQueryTaskStatus（statusBinding || onQueryStatus）过滤；
-// - refreshApproval 的 !approvalId || !onQueryApprovalStatus：按钮渲染已过滤；
-// - selectByJsonPointer 的 null 入参（L132-134）：唯一调用方先经 isJsonRecord 守卫；
-// - normalizeTaskStatusFromExecution 的 previous 假值侧（L253 右支）：轮询启动前
-//   taskStatusRef 恒被同步写入（提交/审批分流/轮询三路径均如此）；
-// - handleCancel 的 taskStatusRef 空值侧（L613 右支）：取消按钮存在即有 taskStatus；
-// - pageStateForTask 的 `|| 'taskId'`（L265 右支）：入口 taskIdStateKey 已在
-//   L323 `spec.taskView.taskIdStateKey || 'taskId'` 归一，调用方恒传真值 key；
-// - pollingRef 的 5 处清理/续排分支（L358-361 / L385-388 / L421-424 /
-//   L465 schedulePoll / L474-477）：pollingRef.current 仅由 schedulePoll 写入，
-//   而首查后的续排判断 `pollingRef.current !== null` 在首查时恒为 false——
-//   轮询实际只发一次（遗留缺陷，非测试缺口），故 timer 清理与续排体不可达。
-// （approved→success（L771 中支）已由「approved 但未带 resultKind」用例覆盖：
-//   resultKind 为可选字段，缺省时既不续接任务也不置完成，审批单号保留。）
+// the remaining uncovered branches are all render-layer guards that produce defensively dead code, unreachable from the event layer:
+// - handleCancel's !taskStatus?.taskId and the "cancel task binding not configured" warning:
+// the cancel button only renders when (cancelBinding || onCancelTask) and running;
+// - pollTaskStatus's !onQueryStatus fallback: the refresh button / starting polling both first go through
+// canQueryTaskStatus (statusBinding || onQueryStatus) to filter;
+// - refreshApproval's !approvalId || !onQueryApprovalStatus: the button render already filters it;
+// - selectByJsonPointer's null argument (L132-134): the sole caller first passes the isJsonRecord guard;
+// - normalizeTaskStatusFromExecution's previous falsy side (the right branch of L253): before polling starts
+// taskStatusRef is always written synchronously (all three paths: submit/approval-branch/polling);
+// - handleCancel's taskStatusRef empty side (the right branch of L613): if the cancel button exists there is a taskStatus;
+// - pageStateForTask's `|| 'taskId'` (the right branch of L265): the entry taskIdStateKey is already normalized at
+// L323 `spec.taskView.taskIdStateKey || 'taskId'`, so the caller always passes a truthy key;
+// - pollingRef's five cleanup/continuation branches (L358-361 / L385-388 / L421-424 /
+// L465 schedulePoll / L474-477): pollingRef.current is only written by schedulePoll,
+// and the reschedule check `pollingRef.current !== null` after the first query is always false at the first query —
+// so polling actually only fires once (a legacy defect, not a test gap), and the timer-cleanup and reschedule bodies are unreachable.
+// (the approved->success (the middle branch of L771) is already covered by the "approved but carries no resultKind" case:
+// resultKind is an optional field; when absent it neither continues the task nor sets completion, and the approval ticket number is kept.)

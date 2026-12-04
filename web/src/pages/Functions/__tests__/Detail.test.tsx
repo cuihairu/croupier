@@ -1,45 +1,18 @@
-/**
- * 函数详情页本体单测（覆盖率补缺：Detail.tsx 463 行 0% → 收口——v8 定向
- * 扫描确证 1-463 全零；resolver 核验既有 8 个测试全打 DetailSections/
- * DetailTabs/useFunctionDetailPage，无人 import `../Detail`，仅
- * config/routes.ts 有路由字符串引用，import 面核验后认领）。
- *
- * 锁定契约（页面本体，子组件各自有测试不在本文件重复）：
- * - not-found 面板（!functionDetail && !loading）：三段文案 + extra=id +
- *   返回按钮 push 目录；
- * - 标签云与头部：name||id 双处回退、enabled Badge 两态、version/
- *   effectiveResource/descriptorResource/descriptorOperation 四 Tag 有无、
- *   description||intl fallback；
- * - 七 tab 接线（FUNCTION_DETAIL_SCHEMA.tabs → tabContent 桩可切换）与
- *   Tabs onChange 的 URL 同步（config 双参带 subTab / 非 config 删
- *   subTab）+ useLocation.search 初值两态与 effect 同步；
- * - 动作四键 runAction：reload→loadDetail 重入（loadingWhen）、copy→
- *   push 新 ID、delete→confirm onOk 链、edit 双态（setEditing↔
- *   form.submit→onFinish handleSave 真链）+ disabledWhen noFunction；
- * - DetailConfigTab 回调接线：onJsonCopySuccess/Error 走 App message
- *   portal、onSubTabChange 同步 activeSubTab+URL、onOpenPageStudio；
- * - 建议动作区：viewCandidates/invokeTest push（invokePath fid 编码）。
- *
- * mock 口径：useFunctionDetailPage 真跑（services 十函数 jest.mock 驱动
- * 状态——form 为真实例、<Form form> 与 onFinish 链保真）；DetailSections/
- * DetailTabs/DetailConfigTab 轻桩（桩内触发 props 回调验证接线）；
- * '@/components' 桩（barrel 链不入测试面，PageStatePanel 桩渲染三段
- * 文案供 not-found 断言）；@umijs/max 自含 makeIntl + 可变
- * mockParams/mockLocation（mock* 前缀过 hoist）；antd 真实 +
- * <App> 包裹（message 经真实 portal DOM 断言，坑 8b 同源）。
- *
- * 边界（诚实，v8 复扫实证 100/90.09/100/100）——8 处分支翼结构性不可达：
- * - L60 `|| 'json'`：activeSubTab useState 初始化即 `|| 'json'`，恒非空串；
- * - L63 `: ''`：buildSearch 总先 search.set('tab') → toString 恒非空；
- * - L114/L152-155 `params.id || ''` ×5：id 缺省走 not-found 早退，正常渲染区恒真；
- * - L198 Badge `'default'`：useFunctionDetailPage normalize 硬编码 enabled:true
- *   （toggle 禁用链成功后 loadDetail 重拉亦回 true，见 handleStatusToggle 用例）；
- * - L294 `|| functionDetail?.id`：name = localizedText(displayName,'zh-CN',id)
- *   恒非空（最坏回退 id 本身）。
- * 另两处 antd v6 行为契约（非缺陷）：modal.confirm portal 在 <App> holder
- * 不继承内层 ConfigProvider zhCN → OK 按钮默认文案 "OK"、class ant-btn-dangerous；
- * 页面 Form component={false} 不注册 Form.Item → 编辑保存 onFinish values 全空。
- */
+/** Function-detail-page body unit test (coverage gap-closing: Detail.tsx 463 lines at 0% -> closed — a v8 targeted scan confirmed 1-463 are all zero; the resolver verified the existing 8 tests all target DetailSections/DetailTabs/useFunctionDetailPage, none import `../Detail`, only config/routes.ts has a route-string reference, claimed after the import surface was checked).
+ * Locked contract (the page body; child components each have their own tests, not duplicated in this file):
+ * - the not-found panel (!functionDetail && !loading): three text pieces + extra=id + a back button pushing the catalog;
+ * - the tag cloud and header: name||id two-place fallback, the enabled Badge two states, four Tags on version / effectiveResource / descriptorResource / descriptorOperation present-or-absent, description||intl fallback;
+ * - the seven-tab wiring (FUNCTION_DETAIL_SCHEMA.tabs -> a switchable tabContent stub) and the Tabs onChange URL sync (config takes two params with subTab / non-config removes subTab) + the two states of the initial useLocation.search value and the effect sync;
+ * - the four action keys runAction: reload -> loadDetail re-entry (loadingWhen), copy -> push the new ID, delete -> confirm onOk chain, edit two-state (setEditing <-> form.submit -> the onFinish handleSave real chain) + disabledWhen noFunction;
+ * - the DetailConfigTab callback wiring: onJsonCopySuccess/Error go through the App message portal, onSubTabChange syncs activeSubTab + the URL, onOpenPageStudio;
+ * - the suggested-action area: viewCandidates/invokeTest push (invokePath's fid encoding).
+ * Mock conventions: useFunctionDetailPage really runs (the ten services functions are jest.mock'd to drive the state — the form is a real instance, the <Form form> and onFinish chain stay faithful); DetailSections/DetailTabs/DetailConfigTab are light stubs (inside the stub, trigger the props callback to verify the wiring); the '@/components' stub (the barrel chain does not enter the test surface, the PageStatePanel stub renders the three text pieces for the not-found assertion); @umijs/max self-contained makeIntl + mutable mockParams/mockLocation (mock* prefix passes the hoist); real antd + <App> wrapping (message asserted through a real portal DOM, same pitfall as 8b).
+ * Boundaries (honest, v8 rescan proves 100/90.09/100/100) — 8 branch wings are structurally unreachable:
+ * - L60 `|| 'json'`: the activeSubTab useState initializes as `|| 'json'`, always a non-empty string;
+ * - L63 `: ''`: buildSearch always sets search.set('tab') first, so toString is always non-empty;
+ * - L114/L152-155 `params.id || ''` x5: an absent id early-returns to not-found, the normal render region is always truthy;
+ * - L198 the Badge `'default'`: useFunctionDetailPage's normalize hardcodes enabled:true (a successful loadDetail refetch after the toggle chain also returns true, see the handleStatusToggle case);
+ * - L294 `|| functionDetail?.id`: name = localizedText(displayName,'zh-CN',id) is always non-empty (worst case it falls back to id itself). */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
@@ -62,7 +35,7 @@ import { history } from '@umijs/max';
 jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
-// 可变 mock 状态：mock* 前缀变量过 babel-jest hoist 白名单
+// mutable mock state: mock*-prefixed variables pass the babel-jest hoist whitelist
 const mockParams = { id: 'fn.main' as string | undefined };
 const mockLocation = { pathname: '/functions/fn.main', search: '' };
 
@@ -113,9 +86,9 @@ jest.mock('@/services/api/functions', () => ({
   listDescriptors: jest.fn(),
 }));
 
-// barrel 链不入测试面：PageStatePanel 桩渲染 not-found 三段文案 + actions。
-// 文案各包一层 span——裸文本节点归属 parent，getByText 精确匹配 parent
-// textContent（全部拼接）必失败（首跑实证）
+// the barrel chain does not enter the test surface: the PageStatePanel stub renders the not-found three text pieces + actions.
+// each text is wrapped in a layer of span — a bare text node belongs to the parent, so getByText matches the parent exactly
+// textContent (everything concatenated) must fail (confirmed on the first run)
 jest.mock('@/components', () => {
   const R = require('react');
   const line = (v: React.ReactNode) =>
@@ -141,7 +114,7 @@ jest.mock('@/components', () => {
   };
 });
 
-// 页面本体测试：子组件轻桩（各自有测试），桩内暴露 props 回调触发按钮
+// the page-body test: light stubs for child components (each has its own tests), the stubs expose the props-callback trigger buttons
 jest.mock('../DetailSections', () => {
   const R = require('react');
   return {
@@ -226,7 +199,7 @@ function renderPage() {
   );
 }
 
-/** 等待主加载链 settle（页面脱离 loading 骨架） */
+/** wait for the main load chain to settle (the page leaves the loading skeleton) */
 async function settle() {
   await waitFor(() => expect(document.querySelector('.ant-btn-loading')).not.toBeInTheDocument());
 }
@@ -264,17 +237,17 @@ describe('Detail not-found 面板', () => {
 
     fireEvent.click(within(panel).getByRole('button', { name: /返回函数列表/ }));
     expect(mPush).toHaveBeenCalledWith('/functions/catalog');
-    // not-found 态动作区不可达（L72 早退），此处只锁面板
+    // the not-found state's action area is unreachable (L72 early return), so here only the panel is locked
   });
 
   it('params.id 缺省：hook 早退 → not-found + invoke 链不入正常区', async () => {
     mockParams.id = undefined;
-    mDetail.mockResolvedValue(undefined as never); // loadDetail 早退不触发
+    mDetail.mockResolvedValue(undefined as never); // loadDetail early-returns and does not trigger
     renderPage();
     expect(await screen.findByTestId('state-panel')).toBeInTheDocument();
     expect(screen.getByText('当前函数不存在')).toBeInTheDocument();
     expect(mDetail).not.toHaveBeenCalled();
-    // L55 invokePath=''（id 缺省）——正常渲染区不可达，经 not-found 锁定
+    // L55 invokePath='' (id default) — unreachable in the normal render region, locked via not-found
     expect(screen.queryByRole('button', { name: /测试调用/ })).not.toBeInTheDocument();
   });
 });
@@ -287,18 +260,18 @@ describe('Detail 正常渲染与标签云', () => {
     renderPage();
     await settle();
 
-    // PageContainer 标题与正文标题（name||id 双处同取 name）
+    // the PageContainer title and the body title (both take name)
     expect((await screen.findAllByText('主函数')).length).toBeGreaterThanOrEqual(2);
-    // 状态与四 Tag
+    // the status and the four Tags
     expect(screen.getByText('已启用')).toBeInTheDocument();
     expect(screen.getByText('v2.1.0')).toBeInTheDocument();
     expect(screen.getByText('player')).toBeInTheDocument();
     expect(screen.getByText('资源 mail')).toBeInTheDocument();
     expect(screen.getByText('操作 send')).toBeInTheDocument();
-    // description 区取 normalize 后的 summary 优先值（useFunctionDetailPage L205-209：summary 回退 description 回退 ''）
+    // the description area takes the normalized summary-priority value (useFunctionDetailPage L205-209: summary falls back to description then '')
     expect(screen.getByText('主函数摘要')).toBeInTheDocument();
     expect(screen.queryByText(/这里用于确认单个函数的能力定义/)).not.toBeInTheDocument();
-    // 七 tab 项齐全 + 子组件桩可切换
+    // the seven tab items all present + the child-component stubs are switchable
     expect(screen.getByRole('tab', { name: '基本信息' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '变更历史' })).toBeInTheDocument();
   });
@@ -316,18 +289,18 @@ describe('Detail 正常渲染与标签云', () => {
     renderPage();
     await settle();
 
-    expect((await screen.findAllByText('fn.other')).length).toBeGreaterThanOrEqual(1); // name 回退 id
+    expect((await screen.findAllByText('fn.other')).length).toBeGreaterThanOrEqual(1); // name falls back to id
     expect(screen.queryByText(/v\d/)).not.toBeInTheDocument();
     expect(screen.queryByText('玩家')).not.toBeInTheDocument();
-    // enabled 翼见 handleStatusToggle 用例（normalize 硬编码 true，false 翼不可达）
+    // the enabled wing is in the handleStatusToggle case (normalize hardcodes true, the false wing is unreachable)
     expect(screen.getByText('已启用')).toBeInTheDocument();
     expect(
       screen.getByText(/这里用于确认单个函数的能力定义、资源\/操作归属和 JSON Schema 契约/),
     ).toBeInTheDocument();
-    // descriptorResource/Operation trim 后为空 → 两 Tag 不渲染
+    // descriptorResource/Operation trim to empty -> the two Tags do not render
     expect(screen.queryByText(/^资源 /)).not.toBeInTheDocument();
     expect(screen.queryByText(/^操作 /)).not.toBeInTheDocument();
-    // effectiveResource 空 → 紫 Tag 缺失（purple Tag 仅 DOM class，锁 absence of 'player' 已证）
+    // effectiveResource empty -> the purple Tag is missing (the purple Tag is DOM-class only, and locking the absence of 'player' already proves it)
   });
 
   it('loading 态：Card 骨架 + reload 按钮 loadingWhen + noFunction 禁用三键', async () => {
@@ -340,11 +313,11 @@ describe('Detail 正常渲染与标签云', () => {
     );
     renderPage();
 
-    // loading=true 且 functionDetail=null → 不进 not-found（L72），正常区渲染
+    // loading=true and functionDetail=null -> does not enter not-found (L72), the normal region renders
     expect(screen.queryByTestId('state-panel')).not.toBeInTheDocument();
     const reload = screen.getByRole('button', { name: /刷新/ });
     expect(reload).toHaveClass('ant-btn-loading'); // loadingWhen: 'loading'
-    // noFunction → copy/delete/edit disabled，reload 不受 disabledWhen 约束
+    // noFunction -> copy/delete/edit disabled, reload is not constrained by disabledWhen
     expect(screen.getByRole('button', { name: /复制/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /删除/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /编辑/ })).toBeDisabled();
@@ -379,19 +352,19 @@ describe('Detail 动作四键（runAction）', () => {
     await waitFor(() => expect(mDisable).toHaveBeenCalledWith('fn.main'));
     expect(mEnable).not.toHaveBeenCalled();
     expect(await screen.findByText('函数已禁用')).toBeInTheDocument();
-    await waitFor(() => expect(mDetail).toHaveBeenCalledTimes(2)); // 成功链 loadDetail
-    expect(screen.getByText('已启用')).toBeInTheDocument(); // 重拉后仍 enabled:true（L212 硬编码）
+    await waitFor(() => expect(mDetail).toHaveBeenCalledTimes(2)); // the success chain of loadDetail
+    expect(screen.getByText('已启用')).toBeInTheDocument(); // after a refetch it is still enabled:true (hardcoded at L212)
   });
 
   it('delete：confirm onOk → 删除 + push 目录', async () => {
     renderPage();
     await settle();
     fireEvent.click(screen.getByRole('button', { name: /删除/ }));
-    // 未确认前不删；confirm 走 antd 真实 portal。OK 按钮直查 DOM 的两个原因：
-    // ① modal portal 在 <App> holder（外层），不继承内层 ConfigProvider 的 zhCN →
-    //    按钮文案是默认 "OK"/"Cancel" 而非「确 定」；② antd v6 okType:'danger' 的
-    //    class 是 ant-btn-dangerous（无 ant-btn-primary）。PageStudio studioActions
-    //    的 .ant-modal-confirm-btns DOM 直查同源
+    // before confirming, no delete; confirm goes through antd's real portal. Two reasons the OK button queries the DOM directly:
+    // 1. the modal portal lives in the <App> holder (outer layer) and does not inherit the inner ConfigProvider's zhCN ->
+    // the button's default text is "OK"/"Cancel" rather than the space-padded CJK confirm label; 2. antd v6 okType:'danger'
+    // class is ant-btn-dangerous (no ant-btn-primary). The .ant-modal-confirm-btns DOM of PageStudio studioActions
+    // is queried the same way.
     const confirmBtn = await waitFor(() => {
       const btn = document.body.querySelector('.ant-modal-confirm-btns .ant-btn-dangerous');
       expect(btn).not.toBeNull();
@@ -409,18 +382,18 @@ describe('Detail 动作四键（runAction）', () => {
     renderPage();
     await settle();
 
-    // 初态：编辑（primary）+ EditOutlined
+    // initial state: edit (primary) + EditOutlined
     const editBtn = screen.getByRole('button', { name: /编辑/ });
     expect(editBtn).toHaveClass('ant-btn-primary');
     fireEvent.click(editBtn);
 
-    // editing：文案切保存 + icon 切 SaveOutlined（L229-241 双翼）
+    // editing: the text switches to save + the icon switches to SaveOutlined (the double wing of L229-241)
     const saveBtn = await screen.findByRole('button', { name: /保存/ });
     expect(mUpdate).not.toHaveBeenCalled();
     fireEvent.click(saveBtn);
 
-    // form.submit → <Form onFinish=handleSave> 真链。页面 Form component={false}
-    // 不注册 Form.Item（编辑字段在子 tab 内），onFinish values 全空 → handleSave tags 兜底 []
+    // form.submit -> <Form onFinish=handleSave> the real chain. The page's Form component={false}
+    // does not register a Form.Item (the edit fields live in the child tab), so onFinish's values are all empty -> the handleSave tags fallback []
     await waitFor(() => expect(mUpdate).toHaveBeenCalledTimes(1));
     expect(mUpdate).toHaveBeenCalledWith('fn.main', {
       name: undefined,
@@ -429,7 +402,7 @@ describe('Detail 动作四键（runAction）', () => {
       tags: [],
     });
     expect(await screen.findByText('保存成功')).toBeInTheDocument();
-    // 成功链 handleSave → setEditing(false) → 按钮回「编辑」
+    // the success chain of handleSave -> setEditing(false) -> the button returns to "edit"
     await waitFor(() => expect(screen.getByRole('button', { name: /编辑/ })).toBeInTheDocument());
   });
 });
@@ -441,7 +414,7 @@ describe('Detail URL 同步与 tab 接线', () => {
     await settle();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('权限');
 
-    // location.search 变化 → effect 重置（L66-70）
+    // a location.search change -> the effect resets (L66-70)
     mockLocation.search = '?tab=config&subTab=schema';
     rerender(
       <App>
@@ -459,10 +432,10 @@ describe('Detail URL 同步与 tab 接线', () => {
     await settle();
     expect(mReplace).not.toHaveBeenCalled();
 
-    // 切到 history（非 config）→ search.delete('subTab') 翼（L61）
+    // switch to history (non config) -> the search.delete('subTab') wing (L61)
     fireEvent.click(screen.getByRole('tab', { name: '调用历史' }));
     expect(mReplace).toHaveBeenCalledWith('/functions/fn.main?tab=history');
-    // 切回 config（带当前 activeSubTab=schema）→ buildSearch 双参（L60）
+    // switch back to config (with the current activeSubTab=schema) -> buildSearch's two params (L60)
     fireEvent.click(screen.getByRole('tab', { name: '函数配置' }));
     expect(mReplace).toHaveBeenCalledWith('/functions/fn.main?tab=config&subTab=schema');
   });
@@ -478,7 +451,7 @@ describe('Detail URL 同步与 tab 接线', () => {
   it('七 tab 内容接线：逐 tab 激活渲染对应子组件桩（antd Tabs 懒渲染）', async () => {
     renderPage();
     await settle();
-    expect(screen.getByTestId('basic-stub')).toBeInTheDocument(); // 默认 basic
+    expect(screen.getByTestId('basic-stub')).toBeInTheDocument(); // the default basic
     for (const [tab, stub] of [
       ['调用历史', 'history-stub'],
       ['统计分析', 'analytics-stub'],
@@ -512,7 +485,7 @@ describe('Detail 子组件回调接线', () => {
     fireEvent.click(within(stub).getByRole('button', { name: 'stub-copy-err' }));
     expect(await screen.findByText('复制失败')).toBeInTheDocument();
 
-    // onSubTabChange('schema') → activeSubTab + replace 双参
+    // onSubTabChange('schema') -> activeSubTab + replace's two params
     fireEvent.click(within(stub).getByRole('button', { name: 'stub-sub' }));
     expect(mReplace).toHaveBeenCalledWith('/functions/fn.main?tab=config&subTab=schema');
 
@@ -523,7 +496,7 @@ describe('Detail 子组件回调接线', () => {
   it('建议动作区：三处 viewCandidates push；invokeTest 带 fid 编码 push', async () => {
     renderPage();
     await settle();
-    // header extra / 建议卡 / info Alert action 三处 viewCandidates（getAllBy 防多命中）
+    // the header extra / the suggestion card / the info Alert action — three places of viewCandidates (getAllBy against multiple hits)
     const viewBtns = screen.getAllByRole('button', { name: /查看资源\/页面候选/ });
     expect(viewBtns).toHaveLength(3);
     viewBtns.forEach((btn) => {
@@ -556,10 +529,10 @@ describe('Detail 契约诊断 Alert', () => {
     expect(screen.getByText('schema_breaking_change')).toBeInTheDocument();
     expect(screen.getByText('inputSchema')).toBeInTheDocument();
     expect(screen.getByText('不兼容')).toBeInTheDocument();
-    // field/message 缺省翼：code 渲染但 Tag/正文不渲染（多 key 汇总）
+    // field/message default wing: the code renders but the Tag/body do not (aggregated across keys)
     expect(screen.getByText('missing_summary')).toBeInTheDocument();
     expect(screen.getByText('no_field_no_message')).toBeInTheDocument();
-    // 常驻 info Alert 同屏
+    // the persistent info Alert on the same screen
     expect(screen.getByText('函数层负责能力定义，Page Studio 负责页面装配')).toBeInTheDocument();
   });
 });

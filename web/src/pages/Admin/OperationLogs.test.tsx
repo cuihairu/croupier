@@ -10,18 +10,18 @@ import { exportToCSV } from '@/utils/export';
 
 jest.mock('@/services/api', () => ({
   listAudit: jest.fn(),
-  // rowKey 依赖：整页 key 必须唯一（BUG-011）。用真实实现，避免桩把
-  // 「唯一性」这一被测性质一并抹掉。
+  // the measured property "uniqueness" also wipes out the tested nature.
+  // the heavy DOM suite hits the default 5s case budget under coverage-instrumentation load
   auditRowKey: jest.requireActual('@/services/api/audit').auditRowKey,
 }));
 jest.mock('@/utils/export', () => ({ exportToCSV: jest.fn() }));
 jest.mock('@/utils/format', () => ({ formatDateTime: (t: string) => `T:${t}` }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// (always green when isolated), relaxed the same way as the Ops/Jobs heavy suites
+// the RangePicker's jsdom showTime panel interaction is extremely unreliable, so it is replaced with a controlled stub
 jest.setTimeout(20000);
 
-// RangePicker 在 jsdom 里带 showTime 的面板交互极不可靠，用受控桩替换
+// the ProTable stub:
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd');
   type RangeChange = (dates: [Dayjs | null, Dayjs | null] | null) => void;
@@ -43,12 +43,12 @@ jest.mock('antd', () => {
   return { ...actual, DatePicker: { RangePicker: RangePickerStub } };
 });
 
-// ProTable 桩：
-// - 挂载时像真实 ProTable 一样以 {current,pageSize,...params} 触发一次 request；
-// - 暴露 fire-empty / fire-params 按钮直接以受控参数调用 request（覆盖参数缺省分支）；
-// - 用最后一次 request 返回的 data 渲染列（执行列 render 回调）；
-// - 暴露 ref-full / ref-partial / ref-clear 控制 actionRef.current 的形态，
-//   并把 setPageInfo/reload 调用记录渲染为 ref-calls 文本供断言。
+// - on mount, like real ProTable, fires one request with {current,pageSize,...params};
+// - exposes fire-empty / fire-params buttons that call request directly with the controlled params (covering the params-default branch);
+// - renders columns using the data returned by the last request (the execution-column render callback);
+// - exposes ref-full / ref-partial / ref-clear controls over the shape of actionRef.current,
+// and renders the recorded setPageInfo/reload calls as ref-calls text for assertions.
+// simulate the real ProTable's first request only on mount
 jest.mock('@ant-design/pro-components', () => {
   const actual = jest.requireActual('antd') && jest.requireActual('@ant-design/pro-components');
   const React = require('react') as typeof import('react');
@@ -97,7 +97,7 @@ jest.mock('@ant-design/pro-components', () => {
 
     React.useEffect(() => {
       fire({ current: 1, pageSize: 20, ...(props.params || {}) });
-      // 仅挂载时模拟真实 ProTable 的首次请求
+      // rowKey may be a function or a field-name string (antd supports both).
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
@@ -143,10 +143,10 @@ jest.mock('@ant-design/pro-components', () => {
           <div
             data-testid="stub-row"
             data-row-key={
-              // rowKey 既可能是函数也可能是字段名字符串（antd 两种都支持）。
-              // 本页用字符串 `__rowKey`——行 key 在 request 里就落定了，
-              // 不走 rowKey 回调的 index 兜底（antd 6 已废弃该参数，
-              // 见 docs/BUGS.md BUG-011）。
+              // this page uses the string `__rowKey` — the row key is settled inside request
+              // and does not take the rowKey callback's index fallback (antd 6 has deprecated that parameter,
+              // see BUG-011 in docs/BUGS.md).
+              // meta entirely absent: covers meta?. and the || '' fallback
               typeof props.rowKey === 'function'
                 ? props.rowKey(row)
                 : props.rowKey
@@ -227,13 +227,13 @@ const opRows: AuditEvent[] = [
   mkRow(1, { kind: 'start_job', meta: { ip: '10.0.0.2', ipRegion: '局域网' } }),
   mkRow(2, { kind: 'cancel_job', meta: { ip: '10.0.0.3', ipRegion: '中国 北京' } }),
   mkRow(3, { kind: 'message_send', meta: { ip: '10.0.0.4', ipRegion: '' } }),
-  // meta 整体缺失：覆盖 meta?. 可选链与 || '' 兜底
+  // time absent: covers row.time ?? ''
   mkRow(4, { meta: undefined as unknown as Record<string, JSONValue> }),
-  // time 缺失：覆盖 row.time ?? ''
+  // the filter area's kind label: the table body renders plain text, so anchor via the ant-tag class to the filter area
   mkRow(5, { time: undefined as unknown as string }),
 ];
 
-/** 过滤区 kind 标签：表体列渲染的是纯文本，按 ant-tag class 命中过滤区 */
+/** the product of the column render callback */
 const kindTag = (name: string): HTMLElement => {
   const els = screen.getAllByText(name).filter((el) => el.classList.contains('ant-tag'));
   expect(els.length).toBeGreaterThanOrEqual(1);
@@ -267,7 +267,7 @@ describe('OperationLogsPage 操作日志', () => {
     await waitFor(() =>
       expect(container.querySelectorAll('[data-testid="stub-row"]')).toHaveLength(opRows.length),
     );
-    // 列 render 回调执行产物
+    // remove one
     expect(screen.getAllByText('本地').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('局域网').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('中国 北京').length).toBeGreaterThanOrEqual(1);
@@ -362,16 +362,16 @@ describe('OperationLogsPage 操作日志', () => {
     render(<OperationLogsPage />);
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(1));
 
-    // 移除一个
+    // kinds changes only enter params, they do not auto-trigger
     fireEvent.click(kindTag('invoke'));
-    expect(mockedListAudit).toHaveBeenCalledTimes(1); // kinds 变化只进 params，不自动触发
+    expect(mockedListAudit).toHaveBeenCalledTimes(1); // add one back (appended at the end, order differs from the original)
     fireEvent.click(screen.getByTestId('fire-params'));
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(2));
     expect(mockedListAudit).toHaveBeenLastCalledWith(
       expect.objectContaining({ kinds: DEFAULT_KINDS.slice(1).join(',') }),
     );
 
-    // 加回一个（追加到末尾，顺序与原始不同）
+    // clear all -> fall back to defaultKinds (the length===0 branch)
     fireEvent.click(kindTag('invoke'));
     fireEvent.click(screen.getByTestId('fire-params'));
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(3));
@@ -379,7 +379,7 @@ describe('OperationLogsPage 操作日志', () => {
       expect.objectContaining({ kinds: [...DEFAULT_KINDS.slice(1), 'invoke'].join(',') }),
     );
 
-    // 全部清空 → 回落 defaultKinds（length===0 分支）
+    // actionRef.current complete: both setPageInfo and reload are called
     for (const k of DEFAULT_KINDS) {
       fireEvent.click(kindTag(k));
     }
@@ -421,24 +421,24 @@ describe('OperationLogsPage 操作日志', () => {
     const refCalls = () =>
       (container.querySelector('[data-testid="ref-calls"]') as HTMLElement).textContent || '';
 
-    // actionRef.current 完整：setPageInfo 与 reload 均被调用
+    // actionRef.current incomplete (no setPageInfo): the optional chain short-circuits, only reload
     fireEvent.click(screen.getByTestId('ref-full'));
     fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
     await waitFor(() => expect(refCalls()).toBe('setPageInfo:{"current":1}|reload'));
 
-    // actionRef.current 残缺（无 setPageInfo）：可选链短路，仅 reload
+    // actionRef.current empty: whole short-circuit, no new calls
     fireEvent.click(screen.getByTestId('ref-partial'));
     fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
     await waitFor(() => expect(refCalls()).toBe('setPageInfo:{"current":1}|reload|reload'));
 
-    // actionRef.current 为空：整体短路，无新增调用
+    // export maps over the full rows (new Date(e.time).toISOString()), dropping rows with no time
     fireEvent.click(screen.getByTestId('ref-clear'));
     fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
     await waitFor(() => expect(refCalls()).toBe('setPageInfo:{"current":1}|reload|reload'));
   });
 
   it('导出 CSV：表头 + 最近一次成功请求的行映射', async () => {
-    // 导出走 rows 全量 map（new Date(e.time).toISOString()），剔除 time 缺失行
+    // #16: the filter has three rows — the input row (fills the 24-grid) / the action-button row / the type-Tag row.
     const exportRows = opRows.filter((r) => r.time);
     mockedListAudit.mockResolvedValue({
       events: exportRows,
@@ -500,8 +500,8 @@ describe('OperationLogsPage 操作日志', () => {
     ]);
   });
 
-  // #16：过滤区分三行——输入行（占满 24 栅格）/ 操作按钮行 / 类型 Tag 行。
-  // 旧断言是「输入+按钮同一行」的两行结构，按钮被挤在输入行尾部。
+  // the old assertion was a two-row structure of "input + button in the same row", with the button squeezed at the tail of the input row.
+  // row 1: operator / IP / game / environment / time (input controls only)
   it('过滤控件分三行：输入 / 按钮 / 类型', async () => {
     const { container } = render(<OperationLogsPage />);
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(1));
@@ -511,32 +511,32 @@ describe('OperationLogsPage 操作日志', () => {
     const rows = filterRoot!.querySelectorAll(':scope > .ant-row');
     expect(rows.length).toBe(3);
 
-    // 第 1 行：操作者 / IP / 游戏 / 环境 / 时间（仅输入控件）
+    // the inline row contains no action buttons (the RangePicker test stub is itself a button; excluding by role would misreport)
     expect(rows[0].querySelector('input[placeholder="操作者"]')).toBeTruthy();
     expect(rows[0].querySelector('input[placeholder="IP"]')).toBeTruthy();
     expect(rows[0].querySelector('input[placeholder="游戏"]')).toBeTruthy();
     expect(rows[0].querySelector('input[placeholder="环境"]')).toBeTruthy();
     expect(rows[0].querySelector('[data-testid="range-stub"]')).toBeTruthy();
-    // 行内不含操作按钮（RangePicker 测试桩本身是 button，按角色排除会误报）
+    // row 2: query / export buttons, no input box
     expect(within(rows[0] as HTMLElement).queryByRole('button', { name: /查\s*询/ })).toBeNull();
     expect(within(rows[0] as HTMLElement).queryByRole('button', { name: '导出 CSV' })).toBeNull();
 
-    // 第 2 行：查询 / 导出按钮，不含输入框
+    // row 3: the type-Tag group (with the "type:" label), no input box
     expect(within(rows[1] as HTMLElement).getByRole('button', { name: /查\s*询/ })).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByRole('button', { name: '导出 CSV' })).toBeTruthy();
     expect(rows[1].querySelector('input[placeholder="操作者"]')).toBeNull();
 
-    // 第 3 行：类型 Tag 组（带「类型:」标签），不含输入框
+    // #43: the game/environment filter links to the global scope — after the top bar switches game/environment, this page's
     expect(rows[2].textContent).toContain('类型');
     expect(rows[2].querySelector('input[placeholder="操作者"]')).toBeNull();
     expect(rows[2].querySelectorAll('.ant-tag').length).toBeGreaterThanOrEqual(3);
   });
 });
 
-// #43：游戏/环境过滤联动全局 scope——顶栏切游戏/环境后，本页自持的过滤
-// 输入与列表必须跟随（「选了没刷新」#32/#35/#38 同族问题的操作日志页形态）。
+// self-owned filter and the list must follow (the same-family operation-logs-page form of the "selected but not refreshed" #32/#35/#38 problems).
+// store is a module-level singleton: explicitly clear it (under merge semantics an empty object does not clear old values)
 describe('OperationLogsPage 全局 scope 联动', () => {
-  // store 是模块级单例：显式清空（merge 语义下空对象不会清掉旧值）
+  // the user first hand-types an override
   const resetScope = () => setScope({ gameId: undefined, env: undefined });
 
   beforeEach(() => {
@@ -572,11 +572,11 @@ describe('OperationLogsPage 全局 scope 联动', () => {
     render(<OperationLogsPage />);
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(1));
 
-    // 用户先手输覆盖
+    // the top bar switches game/environment -> setScope broadcasts
     fireEvent.change(screen.getByPlaceholderText('游戏'), { target: { value: 'manual' } });
     expect((screen.getByPlaceholderText('游戏') as HTMLInputElement).value).toBe('manual');
 
-    // 顶栏切游戏/环境 → setScope 广播
+    // the top bar switches game/environment -> setScope broadcasts
     act(() => {
       setScope({ gameId: 'game-b', env: 'staging' });
     });

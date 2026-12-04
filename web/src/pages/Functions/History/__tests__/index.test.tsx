@@ -1,42 +1,15 @@
-/**
- * 函数调用历史页单测（覆盖率巡检：Functions/History/index.tsx 739 行 0% → 收口）。
- *
- * 锁定契约：
- * - 统计六卡（总调用/成功 /total 后缀/失败/运行中/平均耗时 formatDuration 复用/
- *   成功率 total>0 toFixed(1) 与 total=0 两臂）+ 加载失败静默（console.warn，卡片不渲染）；
- * - 列表渲染矩阵（六状态徽标 + 未知状态回退 pending、gameId/env 兜底、
- *   formatDuration 三段位（ms/s/m）与缺省 '-'、formatTime 合法/非法/缺省、
- *   errorMessage Tooltip 红字与 '-' 兜底、分页共 N 条）；
- * - request 载荷合并（工具栏筛选经 params.filters 与查询表单字段合并，表单显式
- *   输入优先）+ 失败翼（extractErrorMessage → message.error）+ 响应缺省翼
- *   （calls/total || 兜底）；
- * - 工具栏状态下拉（antd6 Select：mouseDown 根 + 可见 option content）与
- *   RangePicker（Enter 提交起止 + 清空图标双臂：设值带 startTime/endTime、
- *   清空剥键重查）；
- * - LightFilter 查询表单（chip → popover 输入 → 确 认 → 提交，functionId/
- *   status/gameId 三字段合并）；
- * - 刷新按钮（reload + fetchStats）；
- * - 详情抽屉（getFunctionCallDetail 成功富化渲染全字段 + response 缺省回落
- *   行数据 + 失败两翼（Error.message 透传 / 非 object 兜底文案）+ 空值形态
- *   （可选字段全 '-'、无错误项、无 payload/result 卡片、未知状态原文兜底））；
- * - 轮询（fake timers）：最近列表含 running/pending → 5s 自动重拉列表与统计，
- *   全终态不重拉。
- *
- * mock 口径：services/api/function-calls 三函数 jest.mock；pro-components/
- * antd/extractErrorMessage 走真实实现；@umijs/max 本地 mock（defaultMessage
- * 即文案，showTotal 的 defaultMessage 已内插 total）。
- *
- * 坑实证（antd6）：RangePicker 单面板，输入须 focus + change + keyDown Enter
- * 逐个提交（直接 change + OK 不提交）；清空图标须先 mouseEnter 才在 DOM 可点。
- * LightFilter 字段是 chip（.ant-pro-core-field-label，与表头同文本，按选择器
- * 区分），点开 popover（.ant-popover 取未隐藏实例）内为统一「请输入」输入框，
- * footer 确认按钮锚 button[data-type="confirm"]。统计卡的值与 % 后缀分属不同
- * 元素（getByText('80.0%') 不匹配），按 .ant-statistic-title 锚卡断内容拼接。
- * loading 态表格即渲染 Empty 壳——空态断言须先锚定请求已发。jsdom 下 Drawer
- * 关闭动效不收尾（壳文本残留），关闭翼以「可再打开且重拉」锁定连续性。
- * useIntl mock 须返回稳定实例——fetchStats 的 useCallback 依赖 intl，每次
- * 渲染新对象会让 mount effect 重复触发统计拉取（刷新/轮询计数断言失真）。
- */
+/** function-call history page unit test (coverage sweep: Functions/History/index.tsx 739 lines at 0% -> closed).
+ * Locked contract:
+ * - the six stat cards (total calls / success /total suffix / failure / running / average duration reusing formatDuration / success-rate total>0 toFixed(1) and the total=0 two arms) + silent load failure (console.warn, cards not rendered);
+ * - the list render matrix (six-state badges + unknown status falling back to pending, gameId/env fallback, formatDuration's three positions (ms/s/m) and the default '-', formatTime valid/invalid/default, errorMessage Tooltip red text and '-' fallback, pagination "total N items");
+ * - the request payload merge (the toolbar filters merge into params.filters with the query-form fields, form-explicit input takes priority) + the failure wing (extractErrorMessage -> message.error) + the response-absent wing (calls/total || fallback);
+ * - the toolbar status dropdown (antd6 Select: mouseDown on the root + visible option content) and the RangePicker (Enter to submit start/end + the clear icon's two arms: set values with startTime/endTime, clearing strips the keys and refetches);
+ * - the LightFilter query form (chip -> popover input -> confirm -> submit, merging the three fields functionId/status/gameId);
+ * - the refresh button (reload + fetchStats);
+ * - the detail drawer (getFunctionCallDetail success-enriched rendering of all fields + response falling back to the row data + the two failure wings (Error.message passthrough / non-object fallback text) + the empty-value shapes (all optional fields '-', no error item, no payload/result card, unknown-status raw-text fallback));
+ * - polling (fake timers): when the recent list contains running/pending -> auto-refetch the list and stats every 5s, and no refetch once all are terminal.
+ * Mock conventions: the three services/api/function-calls functions jest.mock'd; pro-components / antd / extractErrorMessage use real implementations; @umijs/max locally mocked (defaultMessage is the text, showTotal's defaultMessage already interpolates total).
+ * Measurement pitfalls (antd6): the RangePicker single panel, input must be focus + change + keyDown Enter submitted one by one (a bare change + OK does not submit); the clear icon must first mouseEnter before it is DOM-clickable. The LightFilter fields are chips (.ant-pro-core-field-label, same text as the table header, distinguished by the selector), clicking opens the popover (.ant-popover takes the non-hidden instance) whose inner is a unified "please enter" input, the footer's confirm button anchored to button[data-type="confirm"]. the stat cards' value and % suffix belong to different elements (getByText('80.0%') does not match), so anchor the card by .ant-statistic-title and assert the concatenated content. a loading-state table renders the Empty shell — the empty-state assertion must first anchor that the request has been sent. under jsdom the Drawer close animation does not finish (the shell text lingers), so the close wing locks continuity via "reopenable and refetches". the useIntl mock must return a stable instance — fetchStats's useCallback depends on intl, and a new object each render re-triggers the mount effect's stats fetch (distorting the refresh/polling-count assertions). */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -52,9 +25,9 @@ jest.mock('@/services/api/function-calls', () => ({
   getFunctionCallStats: jest.fn(),
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单
-// intl 必须是稳定实例——fetchStats 的 useCallback 依赖 [filters, intl]，
-// 每次渲染新对象会让 mount effect 重复触发统计拉取
+// mock*-prefixed variables: the babel-jest hoist whitelist
+// intl must be a stable instance — fetchStats's useCallback depends on [filters, intl],
+// a new object each render re-triggers the mount effect's stats fetch
 const mockIntl = {
   formatMessage: (opts: { defaultMessage?: string }) => opts.defaultMessage ?? '',
 };
@@ -96,7 +69,7 @@ const call1: FunctionCallItem = {
   retryCount: 2,
   createdAt: '2026-09-01T08:29:59Z',
 };
-// 覆盖翼：running 徽标、gameId ''/env 缺省、500ms、startedAt 缺省、错误红字
+// coverage wing: the running badge, gameId ''/env default, 500ms, startedAt default, red error text
 const call2: FunctionCallItem = {
   id: 'c2',
   taskId: 'task-bbb',
@@ -107,7 +80,7 @@ const call2: FunctionCallItem = {
   errorMessage: 'boom',
   createdAt: '2026-09-01T09:00:00Z',
 };
-// 覆盖翼：未知状态回退 pending、1.50m、非法时间串、errorMessage 缺省
+// coverage wing: unknown status falling back to pending, 1.50m, an invalid time string, errorMessage default
 const call3: FunctionCallItem = {
   id: 'c3',
   taskId: 'task-ccc',
@@ -148,7 +121,7 @@ function renderPage() {
   );
 }
 
-/** 按统计卡标题取 .ant-statistic-content 的拼接文本（值/后缀可能分元素） */
+/** take the concatenated text of .ant-statistic-content by the stat-card title (value/suffix may be separate elements) */
 function statContent(title: string) {
   const titleEl = Array.from(document.querySelectorAll('.ant-statistic-title')).find(
     (n) => n.textContent === title,
@@ -158,13 +131,13 @@ function statContent(title: string) {
   return stat.querySelector('.ant-statistic-content')?.textContent ?? '';
 }
 
-/** 等首拉落定（ProTable 20ms 防抖：先等行文本再锁计数，后续断言锚 last call） */
+/** wait for the first fetch to settle (the ProTable 20ms debounce: first lock the row text then anchor the count to the last call) */
 async function waitFirstLoad() {
   expect(await screen.findByText('task-aaa')).toBeInTheDocument();
   await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
 }
 
-/** 点 LightFilter chip（与表头同文本，按 .ant-pro-core-field-label 锚定）→ popover */
+/** click the LightFilter chip (same text as the table header, anchored by .ant-pro-core-field-label) -> the popover */
 async function openChip(label: string) {
   const chip = Array.from(document.querySelectorAll('.ant-pro-core-field-label')).find((c) =>
     c.textContent?.startsWith(label),
@@ -181,14 +154,14 @@ async function openChip(label: string) {
   return within(popover);
 }
 
-/** LightFilter 字段查询：chip → 输入 → 确 认（提交触发重查） */
+/** the LightFilter field query: chip -> input -> confirm (submit triggers a refetch) */
 async function searchViaChip(label: string, value: string) {
   const popover = await openChip(label);
   fireEvent.change(popover.getByPlaceholderText('请输入'), { target: { value } });
   fireEvent.click(popover.getByRole('button', { name: /确/ }) as HTMLElement);
 }
 
-/** 工具栏状态下拉选 option（antd6：mouseDown 落 .ant-select 根，点可见 option） */
+/** the toolbar status dropdown selects an option (antd6: mouseDown lands on the .ant-select root, click the visible option) */
 async function pickToolbarStatus(label: string) {
   const select = document.querySelector('.ant-pro-table-list-toolbar .ant-select') as HTMLElement;
   expect(select).not.toBeNull();
@@ -205,7 +178,7 @@ async function pickToolbarStatus(label: string) {
   );
 }
 
-/** 行内详情按钮（行尾 fixed-right 操作列：该行最后一个 button） */
+/** the in-row detail button (the fixed-right action column: the row's last button) */
 function detailButtonOf(rowText: string) {
   const row = screen.getByText(rowText).closest('tr') as HTMLElement;
   const btns = row.querySelectorAll('button');
@@ -223,7 +196,7 @@ describe('函数调用历史 统计卡片', () => {
     expect(statContent('成功')).toBe('8/ 10');
     expect(statContent('失败')).toBe('1');
     expect(statContent('运行中')).toBe('1');
-    expect(statContent('平均耗时')).toBe('2.50s'); // avgDurationMs 复用 formatDuration
+    expect(statContent('平均耗时')).toBe('2.50s'); // avgDurationMs reuses formatDuration
     expect(statContent('成功率')).toBe('80.0%');
   });
 
@@ -241,9 +214,9 @@ describe('函数调用历史 统计卡片', () => {
     renderPage();
     await waitFirstLoad();
 
-    expect(statContent('成功率')).toBe('0%'); // total=0 → 数值 0 不走 toFixed
+    expect(statContent('成功率')).toBe('0%'); // total=0 -> the numeric 0 does not go through toFixed
     expect(statContent('成功')).toBe('0/ 0');
-    expect(statContent('平均耗时')).toBe('-'); // formatDuration(0) 兜底
+    expect(statContent('平均耗时')).toBe('-'); // formatDuration(0) fallback
   });
 
   it('统计加载失败：console.warn 静默、卡片不渲染、列表不受影响', async () => {
@@ -264,41 +237,41 @@ describe('函数调用历史 列表渲染矩阵', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 状态徽标：succeeded/running/未知回退 等待中（统计卡与徽标同文案，计数断言）
-    expect(screen.getAllByText('成功')).toHaveLength(2); // 统计卡 + c1 徽标
-    expect(screen.getAllByText('运行中')).toHaveLength(2); // 统计卡 + c2 徽标
-    expect(screen.getByText('等待中')).toBeInTheDocument(); // c3 未知状态回退
+    // status badges: succeeded/running/unknown falls back to waiting (the stat card and the badge share the same text, so count assertions)
+    expect(screen.getAllByText('成功')).toHaveLength(2); // stat card + c1 badge
+    expect(screen.getAllByText('运行中')).toHaveLength(2); // stat card + c2 badge
+    expect(screen.getByText('等待中')).toBeInTheDocument(); // c3 unknown status falls back
 
-    // 任务/函数列
+    // the task/function column
     expect(screen.getByText('task-aaa')).toBeInTheDocument();
     expect(screen.getByText('fn.demo.query')).toBeInTheDocument();
 
-    // 游戏/环境：c1/c3 游戏+Tag；c2 双兜底 '-'
+    // game/environment: c1/c3 game+Tag; c2 double fallback '-'
     expect(screen.getAllByText('demo')).toHaveLength(2);
     expect(screen.getByText('prod')).toBeInTheDocument();
     expect(screen.getByText('dev')).toBeInTheDocument();
 
-    // Agent/执行人
+    // agent/executor
     expect(screen.getByText('agent-1')).toBeInTheDocument();
     expect(screen.getByText('admin')).toBeInTheDocument();
 
-    // 持续时间三段位 + 缺省（2.50s 统计卡与行内双份）
+    // duration's three positions + default (2.50s on the stat card and inline, duplicated)
     expect(screen.getAllByText('2.50s')).toHaveLength(2);
     expect(screen.getByText('500ms')).toBeInTheDocument();
     expect(screen.getByText('1.50m')).toBeInTheDocument();
 
-    // 开始时间：合法格式化（与组件同表达式）/ 非法与缺省 '-'
+    // start time: valid formatting (same expression as the component) / invalid and default '-'
     expect(screen.getAllByText(startedAtText)).toHaveLength(1);
     const dashes = screen.getAllByText('-');
-    expect(dashes.length).toBeGreaterThanOrEqual(4); // c2 gameId/startedAt、c3 startedAt、无错误行
+    expect(dashes.length).toBeGreaterThanOrEqual(4); // c2 gameId/startedAt, c3 startedAt, no-error row
 
-    // 错误列：红字 + 无错误兜底
+    // the error column: red text + the no-error fallback
     expect(screen.getByText('boom')).toBeInTheDocument();
 
-    // 分页总数
+    // the pagination total
     expect(screen.getByText('共 3 条记录')).toBeInTheDocument();
 
-    // 首拉载荷
+    // the first-fetch payload
     expect(mList).toHaveBeenLastCalledWith({ page: 1, pageSize: 20 });
   });
 
@@ -312,7 +285,7 @@ describe('函数调用历史 列表渲染矩阵', () => {
   it('响应缺省翼：calls/total 缺省 → 空表 + 共 0 条', async () => {
     mList.mockResolvedValue({} as never);
     renderPage();
-    // loading 态即有 Empty 壳，须先锚定请求已发且落定后再断言表内空态
+    // a loading state already renders the Empty shell; the in-table empty-state assertion must first anchor that the request was sent and settled
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
     await waitFor(() =>
       expect(document.querySelector('.ant-table .ant-empty-description')).not.toBeNull(),
@@ -381,7 +354,7 @@ describe('函数调用历史 筛选', () => {
       ),
     );
 
-    // 清空：filters 剥除 startTime/endTime 后重查
+    // clear: strips startTime/endTime from filters then refetches
     fireEvent.mouseEnter(picker);
     const clear = picker.querySelector('.ant-picker-clear') as HTMLElement;
     expect(clear).not.toBeNull();
@@ -417,7 +390,7 @@ describe('函数调用历史 详情抽屉', () => {
     await waitFor(() => expect(mDetail).toHaveBeenCalledWith('c1'));
     expect(await screen.findByText('调用详情')).toBeInTheDocument();
 
-    // 描述项（详情富化值优先于行数据）
+    // description items (detail-enriched values take priority over the row data)
     expect(screen.getByText('svc-9')).toBeInTheDocument();
     expect(screen.getByText('det-boom')).toBeInTheDocument();
     const retryCells = screen.getAllByText('3');
@@ -425,15 +398,15 @@ describe('函数调用历史 详情抽屉', () => {
     expect(screen.getAllByText(startedAtText).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('2.50s').length).toBeGreaterThanOrEqual(3);
 
-    // payload/result 卡片（pre 原文断言键值即可）
+    // payload/result cards (pre raw assertion of keys and values is enough)
     expect(screen.getByText('请求数据')).toBeInTheDocument();
     expect(screen.getByText('响应数据')).toBeInTheDocument();
     const pres = Array.from(document.querySelectorAll('.ant-drawer pre'));
     expect(pres.some((p) => p.textContent?.includes('"a": 1'))).toBe(true);
     expect(pres.some((p) => p.textContent?.includes('"ok": true'))).toBe(true);
 
-    // 关闭：onClose 已触达（jsdom 下 antd6 Drawer 关闭动效不收尾、壳文本残留，
-    // 隐藏态断言不可靠——以再打开重拉详情锁定交互连续性）
+    // close: onClose already triggered (under jsdom the antd6 Drawer close animation does not finish and the shell text lingers,
+    // so the hidden-state assertion is unreliable — re-opening and refetching the detail locks the interaction continuity)
     fireEvent.click(document.querySelector('.ant-drawer-close') as HTMLElement);
     fireEvent.click(detailButtonOf('task-bbb'));
     await waitFor(() => expect(mDetail).toHaveBeenLastCalledWith('c2'));
@@ -446,7 +419,7 @@ describe('函数调用历史 详情抽屉', () => {
 
     fireEvent.click(detailButtonOf('task-bbb'));
     await waitFor(() => expect(mDetail).toHaveBeenCalledWith('c2'));
-    // 行数据兜底渲染：c2 的 taskId 与错误信息
+    // the row-data fallback render: c2's taskId and error message
     expect(await screen.findByText('调用详情')).toBeInTheDocument();
     expect(screen.getAllByText('task-bbb').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('boom').length).toBeGreaterThanOrEqual(2);
@@ -482,13 +455,13 @@ describe('函数调用历史 详情抽屉', () => {
     await waitFor(() => expect(mDetail).toHaveBeenCalledWith('c3'));
     expect(await screen.findByText('调用详情')).toBeInTheDocument();
 
-    // 未知状态：Badge 文案回退原文（fallback = raw status）
+    // unknown status: the Badge text falls back to the raw (fallback = raw status)
     expect(screen.getAllByText('weird').length).toBeGreaterThanOrEqual(1);
-    // 兜底 '-' 族（gameId/env/agent/service/actor/actorType/三时间/时长）
+    // the fallback '-' family (gameId/env/agent/service/actor/actorType/the three times/duration)
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(9);
-    // 重试次数缺省 → 0
+    // retry count default -> 0
     expect(screen.getByText('0')).toBeInTheDocument();
-    // 无错误项与数据卡片
+    // no error items and no data card
     expect(screen.queryByText('请求数据')).not.toBeInTheDocument();
     expect(screen.queryByText('响应数据')).not.toBeInTheDocument();
   });
