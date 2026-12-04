@@ -1,15 +1,5 @@
-/** ResourcePageRenderer 覆盖。
- *
- * 覆盖路径：列规格转换（boolean·date·enum·number·text、tag 命中·未命中、copy、
- * visible 隐藏）、列表请求（缺绑定/预览/成功/缺 selector/未命中/非数组/异常/
- * Alert 关闭）、创建·编辑（预览拦截/成功 reload/失败/row 上下文）、行操作
- * （预览/带表单弹窗/confirm 流/requireConfirm/直接执行成败/带表单执行失败）、
- * 删除（预览/成败）、工具栏与批量（预览/直接/confirm/selection 上下文/已选计数）、
- * 详情抽屉（无绑定直显/预览/成功/缺 selector/未命中/非对象/异常/字段过滤·横排）、
- * executor_unbound 结构化空态（列表 Alert + 去绑定入口/详情抽屉）、
- * preview 拦截（弹窗打开后热切换预览提交/预览下 disabled 按钮事件派发）、
- * bindings 热更后弹窗提交的缺绑定护栏（提案应用后绑定集变化）、
- * rowKey 兜底、标题三态、分页开关。 */
+/** ResourcePageRenderer coverage.
+ * Coverage paths: column spec transform (boolean/date/enum/number/text, tag hit-miss, copy, visible hidden), list request (missing binding/preview/success/missing selector/no hit/non-array/exception/Alert close), create-edit (preview block/success reload/failure/row context), row actions (preview/form modal/confirm flow/requireConfirm/direct execute success-fail/form-execute failure), delete (preview/success/fail), toolbar and batch (preview/direct/confirm/selection context/selected count), detail drawer (no binding direct display/preview/success/missing selector/no hit/non-object/exception/field filter - horizontal), executor_unbound structured empty state (list Alert + unbind entry/detail drawer), preview interception (hot preview-switch while the dialog is open/submit preview/disabled button event dispatch under preview), binding hot-update missing-binding guard after dialog submit (the binding set changed after a proposal was applied), rowKey fallback, three title states, pagination toggle. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -19,10 +9,10 @@ import * as SchemaFormModule from '@/components/SchemaFormRenderer';
 import ResourcePageRenderer from '../ResourcePageRenderer';
 import { formatDateTime } from '@/utils/format';
 
-// 日期列断言（'2026/01/01 10:00:00'）依赖本地时区：UTC runner 绿、UTC+8 本机红。
-// 本套件测的是列接线（有值→formatDateTime，null→'-'），格式化实现有自有单测
-// ——mock 成固定值让断言与 runner 时区解耦。process.env.TZ 运行时改无效
-// （V8/ICU 时区进程启动即定），这是唯一可靠解。
+// The date-column assertion ('2026/01/01 10:00:00') depends on the local timezone: UTC runner green, UTC+8 local red.
+// This suite tests column wiring (has value -> formatDateTime, null -> '-'); the formatting implementation has its own unit tests
+// (mocks it to a fixed value to decouple the assertion from the runner timezone). Setting process.env.TZ at runtime is ineffective
+// (the V8/ICU timezone is fixed at process start), the only reliable approach.
 jest.mock('@/utils/format', () => ({
   ...jest.requireActual('@/utils/format'),
   formatDateTime: jest.fn(() => '2026/01/01 10:00:00'),
@@ -36,8 +26,8 @@ import type {
   ResourcePageSpec,
 } from '@/types/dashboard';
 
-// SchemaFormRenderer 替身：forwardRef 暴露 validate/getValues/getSubmitValues
-// （由 formMockState 控制），onValuesChange 场景渲染喂值按钮
+// SchemaFormRenderer stub: forwardRef exposes validate/getValues/getSubmitValues
+// (controlled by formMockState), the onValuesChange scenario feeds values via the render button
 jest.mock('@/components/SchemaFormRenderer', () => {
   const formMockState = { validate: true, values: {} as Record<string, unknown> };
   const Stub = React.forwardRef<unknown, Record<string, unknown>>((props, ref) => {
@@ -70,8 +60,8 @@ jest.mock('@/components/SchemaFormRenderer', () => {
   return { __esModule: true, default: Stub, formMockState };
 });
 
-// ProTable 替身：挂载即请求、渲染行与列 render、toolbar、行选择、alert 计数、
-// 分页 total、actionRef.reload；ProDescriptions 直渲 children
+// ProTable stub: requests on mount, renders rows and column render, toolbar, row selection, alert counts,
+// pagination total, actionRef.reload; ProDescriptions renders children directly
 jest.mock('@ant-design/pro-components', () => {
   const ProTableStub = ({
     request,
@@ -250,7 +240,7 @@ const { formMockState } = SchemaFormModule as unknown as {
   formMockState: { validate: boolean; values: Record<string, unknown> };
 };
 
-// @umijs/max 为 setupTests 全局 mock（history.push 即 jest.fn）
+// @umijs/max is globally mocked by setupTests (history.push becomes jest.fn)
 const historyPush = history.push as unknown as jest.Mock;
 
 type ExecuteMock = jest.Mock<Promise<PageExecutionResult>, [string, unknown]>;
@@ -268,7 +258,7 @@ const binding = (id: string, usage: PageFunctionBinding['usage'], output?: unkno
   return item;
 };
 
-// 列表绑定：items 数组 + total
+// List binding: items array + total
 const listBinding = binding('b-list', 'query', [
   { stateKey: 'items', source: '/data', shape: 'collection' },
   { stateKey: 'total', source: '/total', shape: 'scalar' },
@@ -331,7 +321,7 @@ interface RenderOptions {
   bindings?: PageFunctionBinding[];
   preview?: boolean;
   title?: string;
-  /** render 前注入的实现（ProTable 挂载即请求，mock 必须先于 render 生效） */
+  /** Implementation injected before render (ProTable requests on mount; the mock must take effect before render) */
   executeImpl?: (bindingId: string) => Promise<PageExecutionResult>;
 }
 
@@ -352,14 +342,14 @@ function renderResource(options: RenderOptions = {}) {
   return { onExecute, ...utils };
 }
 
-// 默认执行实现：列表两行、详情远程数据、其余空结果
+// Default execute implementation: two list rows, remote detail data, other empty results
 const defaultImpl = async (bindingId: string): Promise<PageExecutionResult> => {
   if (bindingId === 'b-list') return ok({ data: rows, total: 2 });
   if (bindingId === 'b-detail') return ok({ detail: { id: 'p1', name: 'Alice-remote' } });
   return ok({});
 };
 
-// 列表就绪标准链路（可覆写 data / 全量实现）
+// Standard list-ready chain (overridable data / full implementation)
 const loadList = async (options: RenderOptions = {}, data?: unknown) => {
   const impl =
     options.executeImpl ??
@@ -386,14 +376,14 @@ const clickRowAction = async (name: RegExp) => {
 describe('列规格转换', () => {
   it('boolean/date/enum·tag/copy/number 各形态渲染', async () => {
     await loadList();
-    // boolean：true→Tag 是 / false→Tag 否
+    // boolean: true -> Tag yes / false -> Tag no
     expect(screen.getByText('是')).toBeInTheDocument();
     expect(screen.getByText('否')).toBeInTheDocument();
-    // date：有值→formatDateTime，null→'-'；GUX-010 统一空值：无语义命中的
-    // 空单元格同样归一 '-'（stub 不认 hideInTable，secret 列两行各贡献一个）
+    // date: has value -> formatDateTime, null -> '-'; GUX-010 unified empty value: no semantic hit's
+    // empty cell is also normalized to '-' (the stub doesn't know hideInTable; both rows of the secret column contribute one each)
     expect(screen.getByText('2026/01/01 10:00:00')).toBeInTheDocument();
     expect(screen.getAllByText('-')).toHaveLength(3);
-    // enum + render=tag：命中→Tag 活跃；未命中→GUX-005 显式未知标注（保留原值）
+    // enum + render=tag: hit -> Tag active; miss -> GUX-005 explicit unknown marking (keeps the original value)
     expect(screen.getByText('活跃')).toBeInTheDocument();
     expect(screen.getByText('未知（ghost）')).toBeInTheDocument();
     // copy：Text copyable
@@ -515,7 +505,7 @@ describe('列表请求', () => {
   });
 
   it('items 非数组：Alert 报错', async () => {
-    // source 命中对象（非数组）
+    // source hit an object (non-array)
     await loadList({}, { data: { nested: true }, total: 1 });
     await waitFor(() =>
       expect(screen.getByText(/列表 items selector 的结果不是数组/)).toBeInTheDocument(),
@@ -523,9 +513,9 @@ describe('列表请求', () => {
   });
 
   it('无参数 list binding（assignments 为 null）不抛错，照常发出执行', async () => {
-    // 真实线上形态：服务端 nil slice 序列化为 "assignments":null（上传即成页的
-    // 无参数 list 函数）。投影层必须按空集处理——否则浏览器端直接 TypeError，
-    // 执行请求都不发不出，列表只显示通用错误 Alert（T11 E2E 实测回归）
+    // Real online shape: the server nil slice serializes to "assignments":null (an upload-then-page no-params list function).
+    // The projection layer must treat it as an empty set - otherwise the browser side throws a TypeError directly,
+    // the execute request never even goes out, the list only shows the generic error Alert (T11 E2E measured regression)
     const nullInput = {
       ...listBinding,
       selectors: {
@@ -572,7 +562,7 @@ describe('创建', () => {
       ...options,
     });
     await waitFor(() => expect(screen.getByText('Alice')).toBeInTheDocument());
-    // 新建按钮 disabled 时 React 不派发 onClick，非预览场景才可点击
+    // The new button is disabled -> React does not dispatch onClick, only non-preview scenarios can click
     fireEvent.click(screen.getByRole('button', { name: /新\s*建/ }));
     await waitFor(() => expect(screen.getByTestId('schema-form-stub')).toBeInTheDocument());
     return rendered;
@@ -605,8 +595,8 @@ describe('创建', () => {
     expect(screen.getByText('资源操作未完成')).toBeInTheDocument();
   });
 
-  // GUX-017 验收发现：业务错误随 200 透传（统一错误契约的 data.error）时
-  // 必须按失败呈现，不渲染成功面板，也不出回执
+  // GUX-017 acceptance finding: a business error passed through with a 200 (the unified error contract's data.error) must
+  // render as a failure, not render the success panel, and show no receipt
   it('业务错误 data.error：失败面板 + 无回执', async () => {
     formMockState.validate = true;
     formMockState.values = { name: 'New' };
@@ -622,8 +612,8 @@ describe('创建', () => {
     expect(screen.getByText('no_failed_targets')).toBeInTheDocument();
   });
 
-  // GUX-013 执行回执：白名单提取真实返回标识——未知键与布尔值（success/ok）
-  // 不进入回执，字符串/有限数字命中白名单才展示
+  // GUX-013 execute receipt: whitelist extraction of the real returned identifier - unknown keys and boolean values (success/ok)
+  // do not enter the receipt; only string / finite-number whitelist hits are shown
   it('成功回执按白名单提取字段', async () => {
     formMockState.validate = true;
     formMockState.values = { name: 'New' };
@@ -654,8 +644,8 @@ describe('创建', () => {
     expect(receipt).not.toHaveTextContent('unknownKey');
   });
 
-  // 注：handleCreate 的 preview 拦截在 UI 上不可达——新建按钮 disabled={preview}，
-  // React 对 disabled 按钮不派发 onClick，Modal 无法在预览下打开。
+  // Note: handleCreate's preview interception is unreachable in the UI - the new button has disabled={preview},
+  // React does not dispatch onClick on a disabled button, so the Modal cannot open under preview.
 });
 
 describe('编辑', () => {
@@ -712,13 +702,13 @@ describe('编辑', () => {
     await waitFor(() => expect(screen.getByText('更新失败')).toBeInTheDocument());
   });
 
-  // 注：handleEdit 的 preview 拦截在 UI 上不可达——编辑按钮位于行内，
-  // 预览模式下列表恒为空（handleRequest 先行拦截），按钮无法出现。
+  // Note: handleEdit's preview interception is unreachable in the UI - the edit button is inline in the row,
+  // under preview mode the list is always empty (handleRequest intercepts first), so the button cannot appear.
 });
 
 describe('行操作', () => {
-  // 注：handleRowAction / submitActionForm 的 preview 拦截在 UI 上不可达——
-  // 行操作按钮位于行内，预览模式下列表恒为空。
+  // Note: handleRowAction / submitActionForm's preview interception is unreachable in the UI -
+  // the row-action buttons are inline in the row; under preview mode the list is always empty.
 
   it('直接执行成功：toast + reload', async () => {
     const { onExecute } = await loadList({
@@ -786,9 +776,9 @@ describe('行操作', () => {
     });
     onExecute.mockResolvedValueOnce(ok({}));
     await clickRowAction(/封\s*禁/);
-    // D1：行操作表单用 DrawerForm 壳 + 同一 RJSF SchemaForm 收集动态参数
+    // D1: the row-action form uses a DrawerForm shell + the same RJSF SchemaForm to collect dynamic parameters
     await waitFor(() => expect(screen.getByTestId('drawer-form')).toBeInTheDocument());
-    // ActionFormModal 标题取 action.title（行按钮内文本同词，多处出现）
+    // ActionFormModal title comes from action.title (the in-row button text is the same word, appears in many places)
     expect(screen.getAllByText('封禁').length).toBeGreaterThan(1);
     formMockState.values = { days: 3 };
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
@@ -811,7 +801,7 @@ describe('行操作', () => {
     await clickRowAction(/封\s*禁/);
     await waitFor(() => expect(screen.getByTestId('drawer-form')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    expect(onExecute).toHaveBeenCalledTimes(1); // 仅列表
+    expect(onExecute).toHaveBeenCalledTimes(1); // List only
     formMockState.validate = true;
   });
 });
@@ -835,7 +825,7 @@ describe('删除', () => {
       expect(screen.getAllByRole('button', { name: /删\s*除/ }).length).toBeGreaterThan(0),
     );
     fireEvent.click(screen.getAllByRole('button', { name: /删\s*除/ })[0]);
-    // Popconfirm 文案
+    // Popconfirm copy
     await waitFor(() => expect(screen.getByText('删除玩家')).toBeInTheDocument());
     expect(screen.getByText('删除后不可恢复')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /确认删除/ }));
@@ -858,8 +848,8 @@ describe('删除', () => {
     await waitFor(() => expect(screen.getByText('删除失败')).toBeInTheDocument());
   });
 
-  // 注：handleDelete 的 preview 拦截在 UI 上不可达——删除按钮位于行内，
-  // 预览模式下列表恒为空。
+  // Note: handleDelete's preview interception is unreachable in the UI - the delete button is inline in the row,
+  // under preview mode the list is always empty.
 });
 
 describe('工具栏与批量', () => {
@@ -896,7 +886,7 @@ describe('工具栏与批量', () => {
     await waitFor(() => expect(onExecute).toHaveBeenCalledWith('b-sync', {}));
     expect(screen.getByText('操作成功')).toBeInTheDocument();
 
-    // 勾选两行 → 批量按钮带 selection
+    // Check two rows -> the batch button carries selection
     fireEvent.click(screen.getByTestId('row-check-0'));
     fireEvent.click(screen.getByTestId('row-check-1'));
     await waitFor(() => expect(screen.getByText('已选择 2 项')).toBeInTheDocument());
@@ -920,8 +910,8 @@ describe('工具栏与批量', () => {
     await waitFor(() => expect(screen.getByText('操作失败')).toBeInTheDocument());
   });
 
-  // 注：executeListAction 的 preview 拦截在 UI 上不可达——工具栏/批量按钮均
-  // disabled={preview}，React 对 disabled 按钮不派发 onClick。
+  // Note: executeListAction's preview interception is unreachable in the UI - the toolbar/batch buttons are
+  // disabled={preview}; React does not dispatch onClick on a disabled button.
 
   it('批量 confirm 流', async () => {
     const confirmBatch: ActionSpec = { ...batchAction, confirm: true };
@@ -983,18 +973,18 @@ describe('工具栏与批量', () => {
     fireEvent.click(screen.getByTestId('row-check-1'));
     await waitFor(() => expect(screen.getByText('已选择 2 项')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /批量充值/ }));
-    // 表单弹窗先出现，提交后进入合并确认
+    // The form dialog appears first, then submission enters the merged confirm
     await waitFor(() => expect(screen.getByTestId('drawer-form')).toBeInTheDocument());
     formMockState.values = { coins: 100, reason: '补偿' };
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    // 单次合并确认（审核发现：避免双重确认框）——总量与动作级文案/目标同框。
+    // Single merged confirm (review finding: avoid double confirm dialogs) - the total and the action-level text/target share one frame.
     await waitFor(() => expect(screen.getAllByText('批量充值确认').length).toBeGreaterThan(0));
     expect(screen.getAllByText('将按所选玩家逐个充值').length).toBeGreaterThan(0);
     expect(screen.getAllByText('目标数量').length).toBeGreaterThan(0);
     expect(screen.getAllByText('总量').length).toBeGreaterThan(0);
     expect(screen.getAllByText('200 金币').length).toBeGreaterThan(0);
     expect(screen.queryByText('核对跨目标总量')).not.toBeInTheDocument();
-    // 取消：不调用执行器
+    // Cancel: the executor is not called
     const confirmBox = document.querySelector('.ant-modal-confirm') as HTMLElement;
     fireEvent.click(within(confirmBox).getByRole('button', { name: 'Cancel' }));
     await waitFor(() =>
@@ -1042,7 +1032,7 @@ describe('工具栏与批量', () => {
     await waitFor(() => expect(screen.getByTestId('drawer-form')).toBeInTheDocument());
     formMockState.values = { coins: '100' };
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    // 单次合并确认（审核发现：避免双重确认框）——总量与动作级文案/目标同框。
+    // Single merged confirm (review finding: avoid double confirm dialogs) - the total and the action-level text/target share one frame.
     await waitFor(() => expect(screen.getAllByText('批量充值确认').length).toBeGreaterThan(0));
     expect(screen.getAllByText('将按所选玩家逐个充值').length).toBeGreaterThan(0);
     expect(screen.queryByText('核对跨目标总量')).not.toBeInTheDocument();
@@ -1092,7 +1082,7 @@ describe('工具栏与批量', () => {
     fireEvent.click(screen.getByRole('button', { name: /批量充值/ }));
     await waitFor(() => expect(screen.getByTestId('drawer-form')).toBeInTheDocument());
 
-    // 空串：确认被阻断，不弹确认框、不调用执行器
+    // Empty string: the confirm is blocked, no confirm dialog appears, the executor is not called
     formMockState.values = { coins: '' };
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() =>
@@ -1100,14 +1090,14 @@ describe('工具栏与批量', () => {
     );
     expect(screen.queryByText('核对跨目标总量')).not.toBeInTheDocument();
 
-    // 全空白：同样阻断
+    // All blank: also blocked
     formMockState.values = { coins: '   ' };
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() =>
       expect(onExecute.mock.calls.filter(([id]) => id === 'b-batch')).toHaveLength(0),
     );
 
-    // 合法数字：单次合并确认框出现，OK 后按语义提交
+    // A legal number: a single merged-confirm dialog appears, and OK submits semantically
     formMockState.values = { coins: '10' };
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(screen.getAllByText('核对跨目标总量').length).toBeGreaterThan(0));
@@ -1164,13 +1154,13 @@ describe('详情抽屉', () => {
   it('成功：detail selector 数据覆盖行数据；visible 字段过滤；横排两列', async () => {
     const { onExecute } = await openDetail();
     await waitFor(() => expect(screen.getByText('Alice-remote')).toBeInTheDocument());
-    // 抽屉字段来自远程 detail 而非行数据（行内 Alice 仍在表格，仅核对抽屉）
+    // The drawer's fields come from the remote detail, not the row data (the inline Alice is still in the table; only the drawer is verified)
     const items = screen.getAllByTestId('prodescriptions-item');
-    expect(items.length).toBe(2); // secret visible:false 被过滤
+    expect(items.length).toBe(2); // secret visible:false is filtered out
     expect(items[1].textContent).toContain('Alice-remote');
     expect(screen.queryByText('保密')).not.toBeInTheDocument();
 
-    // Drawer 关闭：动画在 jsdom 挂起致 DOM 残留，以「重新打开走完整请求链」为硬断言
+    // Drawer close: the animation stalls in jsdom leaving DOM residue; the hard assertion is "reopening runs the full request chain again"
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(screen.getAllByRole('button', { name: /查\s*看/ })[0]);
     await waitFor(() =>
@@ -1180,14 +1170,14 @@ describe('详情抽屉', () => {
 
   it('预览模式：不请求详情，直显行数据', async () => {
     renderResource({ spec: detailSpec, bindings: withDetail, preview: true });
-    // 预览下列表为空、无行；onExecute 从未被调用，详情按钮不存在
+    // Under preview the list is empty, no rows; onExecute was never called, the detail button does not exist
     await waitFor(() => expect(screen.getByTestId('rows-loaded')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: /查\s*看/ })).not.toBeInTheDocument();
   });
 
   it('无 detail 绑定：直显行数据', async () => {
     await openDetail({ bindings: [listBinding] });
-    // 表格行 + 抽屉直显各一处
+    // One table row + one direct drawer render each
     expect(screen.getAllByText('Alice').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -1273,7 +1263,7 @@ describe('渲染细节', () => {
     });
     await waitFor(() => expect(screen.getByText('a')).toBeInTheDocument());
     expect(screen.getByText('b')).toBeInTheDocument();
-    // 两行 key 分别为 JSON.stringify 结果，不冲突即渲染成功
+    // The two rows' keys are the JSON.stringify results; non-conflicting means render succeeded
   });
 
   it('标题三态：title prop / 首列标题 / 兜底「资源列表」', () => {
@@ -1320,8 +1310,8 @@ describe('渲染细节', () => {
 });
 
 describe('executor_unbound 结构化空态', () => {
-  // umi request 对 409 抛 ResponseError（.data 即响应体）；本地以带 data 的
-  // Error 模拟同构错误对象（extractApiErrorCode 从 err.data.error 取码）
+  // umi request throws ResponseError on 409 (.data is the response body); locally an Error with data simulates the same
+  // shape of an isomorphic error object (extractApiErrorCode reads the code from err.data.error)
   const unboundErr = () =>
     Object.assign(new Error('executor unbound'), { data: { error: 'executor_unbound' } });
 
@@ -1333,7 +1323,7 @@ describe('executor_unbound 结构化空态', () => {
     });
     await waitFor(() => expect(screen.getByText('未绑定执行器')).toBeInTheDocument());
     expect(screen.getByText('fn-b-list')).toBeInTheDocument();
-    // T8：结构化空态替代通用错误 Alert
+    // T8: structured empty state replaces the generic error Alert
     expect(screen.queryByText(/获取资源列表失败/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /去\s*绑\s*定/ }));
     expect(historyPush).toHaveBeenCalledWith('/functions/openapi-sources');
@@ -1365,7 +1355,7 @@ describe('preview 拦截', () => {
     formMockState.values = {};
   });
 
-  /** 覆写当前渲染（弹窗可见性是组件内 state，跨 rerender 存留） */
+  /** Override the current render (the dialog's visibility is component-internal state, persisted across rerenders) */
   const rerenderAs = (
     rerender: (ui: React.ReactElement) => void,
     props: { spec: ResourcePageSpec; bindings: PageFunctionBinding[]; onExecute: ExecuteMock },
@@ -1449,10 +1439,10 @@ describe('preview 拦截', () => {
     const withDel = [listBinding, binding('b-del', 'action')];
     const { onExecute, rerender } = await loadList({ spec: delSpec, bindings: withDel });
     rerenderAs(rerender, { spec: delSpec, bindings: withDel, onExecute });
-    // 全程同步：气泡挂载在 fireEvent 的 act flush 内完成；任何 await 都会让
-    // 预览 reload 的清空行微任务先跑（行卸载 → 气泡离场，点了个空）
+    // Fully synchronous: the bubble mounts inside fireEvent's act flush; any await would let the
+    // preview-reload clear-rows microtask run first (rows unmount -> the bubble leaves, clicking an empty spot)
     fireEvent.click(screen.getAllByRole('button', { name: /删\s*除/ })[0]);
-    fireEvent.click(screen.getByRole('button', { name: /确\s*认/ })); // 默认 okText
+    fireEvent.click(screen.getByRole('button', { name: /确\s*认/ })); // Default okText
     await waitFor(() => expect(screen.getByText('预览模式不执行删除操作')).toBeInTheDocument());
     expect(onExecute.mock.calls.filter(([id]) => id === 'b-del')).toHaveLength(0);
   });
@@ -1461,17 +1451,17 @@ describe('preview 拦截', () => {
     const withBan = [listBinding, binding('b-ban', 'action')];
     const { onExecute, rerender } = await loadList({ bindings: withBan });
     rerenderAs(rerender, { spec: spec(), bindings: withBan, onExecute });
-    // 预览下 reload 在微任务里才会清空行数据；同步点击仍能触达行按钮，
-    // 此时 handler 已按 preview=true 重建 → 拦截
+    // Under preview, reload clears row data in a microtask; a synchronous click still reaches the row button,
+    // by then the handler has been rebuilt with preview=true -> intercepted
     fireEvent.click(screen.getAllByRole('button', { name: /封\s*禁/ })[0]);
     await waitFor(() => expect(screen.getByText('预览模式不执行资源动作')).toBeInTheDocument());
     expect(onExecute.mock.calls.filter(([id]) => id === 'b-ban')).toHaveLength(0);
   });
 
-  // 注：工具栏/批量按钮的 preview 拦截在事件层不可达——按钮渲染恒带
-  // disabled={preview}，jsdom 对 disabled 按钮连 dispatchEvent 都不派发；
-  // 与 handleDelete/handleRowAction/executeListAction 的 missingBinding
-  // 分支（渲染前 hasBinding 过滤兜底）同属防御性死代码。
+  // Note: the toolbar/batch buttons' preview interception is unreachable at the event layer - buttons always render with
+  // disabled={preview}; jsdom does not even dispatchEvent for a disabled button;
+  // unlike handleDelete/handleRowAction/executeListAction's missingBinding branch (render-time hasBinding filter fallback),
+  // this is defensive dead code.
 });
 
 describe('bindings 热更（提案应用后绑定集变化）', () => {
@@ -1480,7 +1470,7 @@ describe('bindings 热更（提案应用后绑定集变化）', () => {
     formMockState.values = {};
   });
 
-  /** 覆写 bindings（弹窗已打开的可见性 state 不受影响，提交时才发现绑定消失） */
+  /** Override bindings (the dialog's open visibility state is unaffected; only discovery shows the binding gone) */
   const rerenderBindings = (
     rerender: (ui: React.ReactElement) => void,
     props: { spec: ResourcePageSpec; onExecute: ExecuteMock },
@@ -1570,7 +1560,7 @@ describe('带表单行操作执行失败', () => {
     await waitFor(() => expect(screen.getByTestId('drawer-form')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(screen.getByText('操作失败')).toBeInTheDocument());
-    // 失败后弹窗保留（不静默关闭）
+    // The dialog stays open after failure (not silently closed)
     expect(screen.getByTestId('drawer-form')).toBeInTheDocument();
   });
 });
@@ -1585,7 +1575,7 @@ describe('列渲染缺省值与行键（分支补齐）', () => {
         render: 'tag',
         enum: [
           { value: 'active', label: { 'zh-CN': '活跃' }, color: 'green' },
-          // 无 color：opt.color || 'default' 右支
+          // No color: opt.color || 'default' right-hand side
           { value: 'pending', label: { 'zh-CN': '待定' } },
         ],
       },
@@ -1595,10 +1585,10 @@ describe('列渲染缺省值与行键（分支补齐）', () => {
       { spec: spec({ listView: { columns: enumColumns } }) },
       { data: [{ id: 'p1', state: 'pending' }, { name: 'no-state' }], total: 2 },
     );
-    // 无色枚举项 → default 色 Tag「待定」
+    // Colorless enum item -> default-color Tag "Pending"
     expect(screen.getByText('待定')).toBeInTheDocument();
     expect(screen.getByText('p1')).toBeInTheDocument();
-    // 行缺 state（未命中枚举 → ?? '-'）且缺 id（copy → ?? '-'）：两处兜底
+    // Row missing state (misses enum -> ?? '-') and missing id (copy -> ?? '-'): two fallbacks
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -1649,14 +1639,14 @@ describe('操作列与按钮形态（分支补齐）', () => {
       }),
       bindings: [listBinding, binding('b-boost', 'action')],
     });
-    // 操作列 width = 160（detailView 与 rowActions 并存分支）
+    // Action column width = 160 (detailView and rowActions coexisting branch)
     const call = (ProTable as unknown as jest.Mock).mock.calls[
       (ProTable as unknown as jest.Mock).mock.calls.length - 1
     ][0] as { columns: Array<{ key?: string; width?: number }> };
     const actionColumn = call.columns[call.columns.length - 1];
     expect(actionColumn.key).toBe('action');
     expect(actionColumn.width).toBe(160);
-    // 行操作按钮 type=primary → 主按钮样式（每行一枚，逐行断言）
+    // Row-action button type=primary -> primary button style (one per row, asserted per row)
     const boostButtons = screen.getAllByRole('button', { name: /充\s*值/ });
     boostButtons.forEach((btn) => expect(btn.className).toContain('ant-btn-primary'));
   });
@@ -1749,7 +1739,7 @@ describe('弹窗校验失败与取消（分支补齐）', () => {
     const { onExecute } = await openCreate();
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     expect(onExecute.mock.calls.filter(([id]) => id === 'create')).toHaveLength(0);
-    // 弹窗保持开启
+    // Dialog stays open
     expect(screen.getByTestId('schema-form-stub')).toBeInTheDocument();
     formMockState.validate = true;
   });
@@ -1792,10 +1782,10 @@ describe('弹窗校验失败与取消（分支补齐）', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 判定为不可达的防御分支（放弃覆盖）：
-// - submitActionForm 的 !actionFormState（L422）：唯一调用方 ActionFormModal
-//   仅在 actionFormState?.action.form 真值时挂载；
-// - handleDelete / handleRowAction / executeListAction 的 !binding 分支
-//   （L495-503 / L543-551 / L639-656）：触发按钮均由渲染前的 hasBinding
-//   过滤产出，bindings 热更时按钮随列 render 一并卸载，事件层无法触达。
+// Judged as an unreachable defensive branch (coverage abandoned):
+// - submitActionForm's !actionFormState (L422): the only caller ActionFormModal
+// mounts only when actionFormState?.action.form is truthy;
+// - handleDelete / handleRowAction / executeListAction's !binding branch
+// (L495-503 / L543-551 / L639-656): the trigger buttons all come from the render-time hasBinding
+// filter, and buttons are unmounted together with the column render on a binding hot-update, so the event layer cannot reach them.
 // ---------------------------------------------------------------------------

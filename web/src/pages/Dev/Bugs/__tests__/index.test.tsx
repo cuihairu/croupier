@@ -1,31 +1,41 @@
 /**
- * Dev/Bugs 缺陷追踪页回归（1113 行，此前 0 测试 0% 覆盖）。
+ * Dev/Bugs bug tracking page regression (1113 lines, previously 0 tests and 0% coverage).
  *
- * 锁定契约：列表渲染矩阵（链接图标 5 类 + 溢出 +N、status/severity/priority
- * 已知与未知值兜底、source 三态、空值列 '-'）、工具栏六筛选各自触发重拉、
- * 真实 ModalForm 提交载荷（新增 source:'internal' + links 拼装、编辑 updateBug、
- * required 校验拦截、成功/失败文案）、删除 Popconfirm、详情弹窗（tag 矩阵、
- * meta 拼接、外链按钮、关联工单增删跳转、关闭后 Empty）、?bugId= 深链定位、
- * canManage=false 只读形态。
+ * Locked contracts: list rendering matrix (5 link icon kinds + overflow +N,
+ * status/severity/priority known and unknown value fallbacks, three source states,
+ * empty value column '-'), six toolbar filters each triggering a refetch, real
+ * ModalForm submit payload (create with source:'internal' + links assembly, edit
+ * via updateBug, required validation interception, success/failure messages),
+ * delete Popconfirm, detail modal (tag matrix, meta concatenation, external link
+ * buttons, linked ticket add/remove/navigation, Empty after close), ?bugId= deep
+ * link positioning, canManage=false read-only shape.
  *
- * mock 口径：pro-components 真实渲染（同 Ops/Notifications 套件先例）；
- * bugs service 用 requireActual 保留 labels/options/deriveBugLinkTitle，
- * 仅 mock 12 个异步函数。bugs.ts 的 label 经模块级 getIntl 求值（非本文件
- * intl mock），断言避开其产出文本，未知枚举值断言原文兜底。
+ * Mock approach: pro-components rendered for real (same precedent as the
+ * Ops/Notifications suites); the bugs service uses requireActual to keep
+ * labels/options/deriveBugLinkTitle and mocks only the 12 async functions. Labels
+ * in bugs.ts are evaluated through the module-level getIntl (not this file's
+ * intl mock), so assertions avoid its output text and assert the raw fallback
+ * text for unknown enum values.
  *
- * 边界（诚实）：
- * 1. 守卫与防御性分支经 UI 不可达：addDetailTicket 的
- *    `if (!detail || !ticketDraft) return`（按钮 disabled={!ticketDraft}，禁用态
- *    点击不触发 onClick）；removeDetailTicket 的 `if (!detail) return`（按钮仅在
- *    详情开启时存在）；request 包装层参数 `?? ''` 右翼（ProTable 恒传 params 键，
- *    仅防动态键缺省）；链接 `l.title || l.url` 右翼（deriveBugLinkTitle 对解析
- *    失败的 url 也回退原文，title 恒非空）；InputNumber `typeof v === 'number'
- *    ? v : null` 右翼（antd 6 jsdom 下清空输入不回调 onChange(null)）。
- * 2. 详情 Modal 的 `<Empty />` 兜底（index.tsx L1108）：detail=null 关闭后容器
- *    display:none 但 children 保留挂载，Empty 在隐藏态渲染（v8 计入覆盖）；
- *    用例断言可观测的 onCancel 后果（隐藏 → 列表态 → 可再打开）。
- * 3. 行内链接图标（github_issue/github_pr→Github 等 5 翼）走 antd Icon 的
- *    aria-label，无文本节点，断言锚定可见的 '+N' 溢出徽标与链接标题。
+ * Boundaries (honest):
+ * 1. Guards and defensive branches that are unreachable through the UI:
+ *    addDetailTicket's `if (!detail || !ticketDraft) return` (the button is
+ *    disabled={!ticketDraft}, clicks in the disabled state do not fire onClick);
+ *    removeDetailTicket's `if (!detail) return` (the button only exists while the
+ *    detail is open); the request wrapper's `?? ''` right-hand branch for params
+ *    (ProTable always passes the params key, this only guards against a missing
+ *    dynamic key); the link `l.title || l.url` right-hand branch
+ *    (deriveBugLinkTitle also falls back to the raw text for urls that fail to
+ *    parse, so title is never empty); the InputNumber
+ *    `typeof v === 'number' ? v : null` right-hand branch (under antd 6 jsdom,
+ *    clearing the input does not call onChange(null)).
+ * 2. The detail Modal's `<Empty />` fallback (index.tsx L1108): after closing
+ *    with detail=null the container is display:none but children stay mounted, and
+ *    Empty renders in the hidden state (counted toward v8 coverage); the test
+ *    asserts the observable onCancel consequences (hidden → list state → can reopen).
+ * 3. Inline link icons (github_issue/github_pr→Github, 5 branches in total) go
+ *    through antd Icon's aria-label and have no text node, so assertions anchor
+ *    on the visible '+N' overflow badge and the link title.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -67,7 +77,7 @@ jest.mock('@umijs/max', () => ({
     }
     return <>{text}</>;
   },
-  // bugs.ts 模块级 getIntl() 求值 label（requireActual 时仍走本 mock）
+  // bugs.ts evaluates labels through the module-level getIntl() (still routed through this mock under requireActual)
   getIntl: () => ({
     formatMessage: (opts: { defaultMessage?: string }) => opts.defaultMessage ?? '',
     locale: 'zh-CN',
@@ -130,12 +140,12 @@ function renderPage() {
   );
 }
 
-/** 打开行内「详情缺陷」入口 */
+/** Open the inline "bug detail" entry */
 async function openDetail() {
   fireEvent.click(await screen.findByText('详情缺陷'));
 }
 
-/** Popconfirm 弹层（本环境渲染文案为「确定」） */
+/** Popconfirm popover (the confirm button text rendered in this environment is "OK") */
 async function popconfirmOk(title: string) {
   await screen.findByText(title);
   await waitFor(() => {
@@ -150,7 +160,7 @@ async function popconfirmOk(title: string) {
   fireEvent.click(within(root).getByRole('button', { name: '确定' }));
 }
 
-/** 驱动页面第 index 个工具栏 Select（0=status 1=severity 2=priority 3=assignee）选中第 nth 个选项 */
+/** Drive the index-th toolbar Select on the page (0=status 1=severity 2=priority 3=assignee) to pick the nth option */
 async function pickToolbarSelect(index: number, nth = 0) {
   const selects = document.querySelectorAll('.ant-select');
   fireEvent.mouseDown(selects[index] as HTMLElement);
@@ -238,22 +248,22 @@ describe('DevBugs 列表渲染矩阵', () => {
     renderPage();
 
     expect(await screen.findByText('崩溃缺陷')).toBeInTheDocument();
-    // 行 1：链接 icon 链接 ×4（前 3 条内联 + 溢出 +1 徽标）
+    // Row 1: 4 link icon links (first 3 inline + overflow +1 badge)
     expect(screen.getByText('+1')).toBeInTheDocument();
-    // 枚举兜底：未知 status/severity/priority 断言原文（label map fallback 翼）
+    // Enum fallback: unknown status/severity/priority assert the raw text (label map fallback branch)
     expect(screen.getByText('mystery_state')).toBeInTheDocument();
     expect(screen.getByText('cosmic')).toBeInTheDocument();
     expect(screen.getByText('p-nine')).toBeInTheDocument();
-    // 空值列 '-'：行 2 的 severity/priority/assignee/platform/affects/fix 六处
+    // Empty value column '-': six places in row 2 (severity/priority/assignee/platform/affects/fix)
     const row2 = screen.getByText('未知枚举缺陷').closest('tr') as HTMLElement;
     expect(within(row2).getAllByText('-').length).toBeGreaterThanOrEqual(4);
-    // source 三态
+    // Three source states
     expect(screen.getByText('工单')).toBeInTheDocument();
     expect(screen.getByText('玩家')).toBeInTheDocument();
     expect(screen.getByText('内部')).toBeInTheDocument();
-    // platform 大写化
+    // platform uppercased
     expect(screen.getByText('PC')).toBeInTheDocument();
-    // 操作列管理形态：编辑 + 删除
+    // Management shape of the actions column: edit + delete
     const row1 = screen.getByText('崩溃缺陷').closest('tr') as HTMLElement;
     expect(within(row1).getByRole('button', { name: '编辑' })).toBeInTheDocument();
     expect(within(row1).getByRole('button', { name: '删除' })).toBeInTheDocument();
@@ -262,13 +272,13 @@ describe('DevBugs 列表渲染矩阵', () => {
   it('列表加载失败：提示「加载缺陷列表失败」且不崩', async () => {
     mListBugs.mockRejectedValue(new Error('db down'));
     renderPage();
-    // extractErrorMessage 提取 Error.message 透出
+    // extractErrorMessage extracts Error.message and surfaces it
     expect(await screen.findByText('db down')).toBeInTheDocument();
     expect(screen.queryByText('崩溃缺陷')).not.toBeInTheDocument();
   });
 
   it('listAdmins 兜底两翼（items 缺省 → 空数组 / 失败静默），列表照常渲染', async () => {
-    mListAdmins.mockResolvedValue({} as never); // items undefined → `|| []` 右翼
+    mListAdmins.mockResolvedValue({} as never); // items undefined → `|| []` right-hand branch
     mListBugs.mockResolvedValue(listResponse([bug({ id: 3, title: '极简缺陷' })]));
     const first = renderPage();
     expect(await screen.findByText('极简缺陷')).toBeInTheDocument();
@@ -287,18 +297,18 @@ describe('DevBugs 工具栏筛选与刷新', () => {
     await screen.findByRole('table');
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(1));
 
-    // 关键词输入：ProTable params 深比较 + 防抖触发重拉（先等首拉落定，避免防抖合并计数）
+    // Keyword input: ProTable params deep comparison + debounce triggers a refetch (wait for the first fetch to settle first, so debounce does not merge the counts)
     fireEvent.change(screen.getByPlaceholderText('标题/描述关键词'), {
       target: { value: '崩溃' },
     });
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(2));
     expect(mListBugs).toHaveBeenLastCalledWith(expect.objectContaining({ q: '崩溃' }));
 
-    // 回车 = onSearch 只做 setPageInfo 回第 1 页（已在第 1 页，不新增请求）
+    // Enter = onSearch only calls setPageInfo back to page 1 (already on page 1, no new request)
     fireEvent.keyDown(screen.getByPlaceholderText('标题/描述关键词'), { key: 'Enter' });
     expect(mListBugs).toHaveBeenCalledTimes(2);
 
-    // 状态/严重度/优先级/负责人四个下拉各选第一项
+    // Status/severity/priority/assignee: select the first option in each of the four dropdowns
     await pickToolbarSelect(0);
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(3));
     await pickToolbarSelect(1);
@@ -308,18 +318,18 @@ describe('DevBugs 工具栏筛选与刷新', () => {
     await pickToolbarSelect(3);
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(6));
 
-    // 修复版本输入
+    // Fix version input
     fireEvent.change(screen.getByPlaceholderText('修复版本'), { target: { value: '1.4.3' } });
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(7));
     expect(mListBugs).toHaveBeenLastCalledWith(
       expect.objectContaining({ fixVersion: '1.4.3', status: 'triage' }),
     );
 
-    // 刷新按钮
+    // Refresh button
     fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(8));
 
-    // 清空筛选（allowClear）：v 为 undefined → '' 翼，四个下拉各重拉一次
+    // Clear filters (allowClear): the v is undefined → '' branch, each of the four dropdowns refetches once
     for (let i = 0; i < 4; i++) {
       const sel = document.querySelectorAll('.ant-select')[i] as HTMLElement;
       fireEvent.mouseOver(sel);
@@ -337,24 +347,24 @@ describe('DevBugs 提交/编辑缺陷（真实 ModalForm）', () => {
     fireEvent.click(await screen.findByRole('button', { name: /提交缺陷/ }));
     await screen.findByPlaceholderText('一句话描述缺陷');
 
-    // 空提交：title required 拦截
+    // Empty submit: title required validation intercepts
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('请输入标题')).toBeInTheDocument();
     expect(mCreate).not.toHaveBeenCalled();
 
-    // 链接编辑器：空 url 点添加不生效（addLink 守卫）
+    // Link editor: clicking add with an empty url has no effect (addLink guard)
     fireEvent.click(screen.getByRole('button', { name: '添加' }));
     expect(
       screen.getByText('暂无链接；GitHub 链接会自动生成「owner/repo#编号」标题'),
     ).toBeInTheDocument();
 
-    // GitHub issue 链接自动生成标题
+    // GitHub issue link auto-generates the title
     fireEvent.change(screen.getByPlaceholderText('https://github.com/owner/repo/issues/1'), {
       target: { value: 'https://github.com/o/r/issues/42' },
     });
     fireEvent.click(screen.getByRole('button', { name: '添加' }));
     expect(screen.getByText('o/r#42')).toBeInTheDocument();
-    // 输入框清空后再次添加空值仍不生效
+    // After the input is cleared, adding an empty value again still has no effect
     fireEvent.click(screen.getByRole('button', { name: '添加' }));
 
     fireEvent.change(screen.getByPlaceholderText('一句话描述缺陷'), {
@@ -374,7 +384,7 @@ describe('DevBugs 提交/编辑缺陷（真实 ModalForm）', () => {
       ),
     );
     expect(await screen.findByText('缺陷已提交')).toBeInTheDocument();
-    // 成功后 reload
+    // Reload after success
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(2));
   });
 
@@ -383,7 +393,7 @@ describe('DevBugs 提交/编辑缺陷（真实 ModalForm）', () => {
     fireEvent.click(await screen.findByRole('button', { name: /提交缺陷/ }));
     await screen.findByPlaceholderText('一句话描述缺陷');
 
-    // 切换 kind 到 Jira：deriveBugLinkTitle 走 hostname+path 翼
+    // Switch kind to Jira: deriveBugLinkTitle takes the hostname+path branch
     const kindSelect = document.querySelector('.ant-space-compact .ant-select') as HTMLElement;
     fireEvent.mouseDown(kindSelect);
     await waitFor(() => {
@@ -404,7 +414,7 @@ describe('DevBugs 提交/编辑缺陷（真实 ModalForm）', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加' }));
     expect(screen.getByText('jira.example.com/browse/B-7')).toBeInTheDocument();
 
-    // 移除 Tag：pendingLinks 过滤分支 + 空态回显
+    // Remove Tag: pendingLinks filter branch + empty state echo
     fireEvent.click(
       screen
         .getByText('jira.example.com/browse/B-7')
@@ -460,10 +470,10 @@ describe('DevBugs 提交/编辑缺陷（真实 ModalForm）', () => {
     fireEvent.change(screen.getByPlaceholderText('一句话描述缺陷'), { target: { value: 'X' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     expect(await screen.findByText('quota exceeded')).toBeInTheDocument();
-    // 弹窗保持开启：标题输入仍挂载
+    // Modal stays open: the title input is still mounted
     expect(screen.getByPlaceholderText('一句话描述缺陷')).toBeInTheDocument();
 
-    // 编辑失败：无可提取信息（undefined 拒绝）→ 「更新失败」fallback（editing=true 翼）
+    // Edit failure: nothing to extract from (undefined rejection) → "update failed" fallback (editing=true branch)
     mUpdate.mockRejectedValue(undefined);
     fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
     await screen.findByPlaceholderText('一句话描述缺陷');
@@ -481,7 +491,7 @@ describe('DevBugs 提交/编辑缺陷（真实 ModalForm）', () => {
     expect(await screen.findByText('已删除')).toBeInTheDocument();
     await waitFor(() => expect(mListBugs).toHaveBeenCalledTimes(2));
 
-    // 失败翼
+    // Failure branch
     mDelete.mockRejectedValue(new Error('locked'));
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
     await popconfirmOk('删除缺陷「待删缺陷」？');
@@ -521,21 +531,21 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     expect(screen.getByText('影响 2.0.0')).toBeInTheDocument();
     expect(screen.getByText('修复于 2.0.1')).toBeInTheDocument();
     expect(screen.getByText('o/r#9')).toBeInTheDocument();
-    // 未知 priority：label map 兜底断言原文（`|| detail.priority` 右翼；
-    // 列表行与弹窗同文，收窄到 modal 作用域）
+    // Unknown priority: label map fallback asserts the raw text (`|| detail.priority` right-hand
+    // branch; the list row shows the same text, so scope the query to the modal)
     expect(
       within(document.querySelector('.ant-modal') as HTMLElement).getByText('p-weird'),
     ).toBeInTheDocument();
-    // meta 拼接：负责人/创建/更新 三翼 + playerId/serverId/device 三翼（同一文本节点）
+    // meta concatenation: the assignee/created/updated trio + the playerId/serverId/device trio (same text node)
     expect(
       screen.getByText(
         '负责人 alice · 创建 2026-09-01T00:00:00Z · 更新 2026-09-02T00:00:00Z · 玩家 10086 · 区服 s1 · iPhone 15 (iOS 18)',
       ),
     ).toBeInTheDocument();
-    // 关联工单空态
+    // Linked tickets empty state
     expect(await screen.findByText('暂无关联工单')).toBeInTheDocument();
 
-    // 添加关联守卫：ticketDraft 为空时按钮禁用
+    // Add-link guard: the button is disabled while ticketDraft is empty
     expect(screen.getByRole('button', { name: /添加关联/ })).toBeDisabled();
   });
 
@@ -557,14 +567,14 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     await openDetail();
 
     expect(await screen.findByText('#7 无法登录')).toBeInTheDocument();
-    // 已知状态经 intl 文案、未知状态断言原文
+    // Known status goes through intl messages, unknown status asserts the raw text
     expect(screen.getByText('处理中')).toBeInTheDocument();
     expect(screen.getByText('weird_status')).toBeInTheDocument();
-    // 未知 priority Tag 原文兜底（工单 7），工单 8 无 priority 不渲染 Tag
+    // Unknown priority Tag falls back to the raw text (ticket 7); ticket 8 has no priority so no Tag renders
     expect(screen.getByText('hot')).toBeInTheDocument();
-    // gameId 翼 + 无 gameId 翼（工单 8 无 priority/gameId Tag）
+    // gameId branch + no-gameId branch (ticket 8 has no priority/gameId Tag)
     expect(screen.getByText('demo/prod')).toBeInTheDocument();
-    // 跳转
+    // Navigation
     fireEvent.click(screen.getByText('#7 无法登录'));
     expect(history.push).toHaveBeenCalledWith('/support/tickets/7');
   });
@@ -585,10 +595,10 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     await waitFor(() => expect(mLinkTicket).toHaveBeenCalledWith(11, 9));
     expect(await screen.findByText('已关联工单 #9')).toBeInTheDocument();
     await waitFor(() => expect(mListTickets).toHaveBeenCalledTimes(2));
-    // 输入复位（draft 清空 → 按钮回禁用）
+    // Input reset (draft cleared → button disabled again)
     await waitFor(() => expect(screen.getByRole('button', { name: /添加关联/ })).toBeDisabled());
 
-    // 失败翼
+    // Failure branch
     fireEvent.change(ticketInput, { target: { value: '10' } });
     mLinkTicket.mockRejectedValue(new Error('ticket gone'));
     fireEvent.click(screen.getByRole('button', { name: /添加关联/ }));
@@ -607,7 +617,7 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     expect(await screen.findByText('已解除关联')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('#7 无法登录')).not.toBeInTheDocument());
 
-    // 失败翼：重开详情重试
+    // Failure branch: reopen the detail and retry
     mListTickets.mockResolvedValue([{ id: 7, title: '无法登录', status: 'open' }]);
     mUnlinkTicket.mockRejectedValue(new Error('busy'));
     fireEvent.click(screen.getByText('详情缺陷'));
@@ -619,7 +629,7 @@ describe('DevBugs 详情弹窗与关联工单', () => {
 
   it('关联工单加载失败不阻塞详情展示（静默空态，可重开重试）', async () => {
     mListTickets.mockRejectedValue(new Error('tickets svc down'));
-    // 无 device/playerId/serverId 形态：meta 设备三元 `: ''` 右翼
+    // Shape without device/playerId/serverId: the meta device ternary `: ''` right-hand branch
     mListBugs.mockResolvedValue(listResponse([bug({ id: 11, title: '详情缺陷' })]));
     renderPage();
     await openDetail();
@@ -634,11 +644,11 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     await screen.findByText('#11 详情缺陷');
 
     fireEvent.click(document.querySelector('.ant-modal-close') as HTMLElement);
-    // open={Boolean(detail)} → detail=null 即关闭：antd 6 关闭后容器 display:none
+    // open={Boolean(detail)} → detail=null closes it: under antd 6 the container is display:none after close
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-wrap')).toHaveStyle({ display: 'none' }),
     );
-    // 列表态恢复，可再次打开详情（验证 detail 复位而非卡死）
+    // List state restored, detail can be opened again (verifies detail resets rather than sticking)
     await openDetail();
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-wrap')).not.toHaveStyle({ display: 'none' }),
@@ -656,7 +666,7 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     expect(await screen.findByText('#11 详情缺陷')).toBeInTheDocument();
     first.unmount();
 
-    // 非法值翼：非数字 / 负数 / 无 query 均不触发 getBug
+    // Invalid value branch: non-numeric / negative / no query never trigger getBug
     for (const q of [{ bugId: 'abc' }, { bugId: '-3' }, {}]) {
       mockLocationQuery = q;
       mockedUseLocation.mockReturnValue({ query: mockLocationQuery });
@@ -666,7 +676,7 @@ describe('DevBugs 详情弹窗与关联工单', () => {
     }
     expect(mGetBug).toHaveBeenCalledTimes(1);
 
-    // getBug 失败静默
+    // getBug failure is silent
     mGetBug.mockRejectedValue(new Error('gone'));
     mockLocationQuery = { bugId: '99' };
     mockedUseLocation.mockReturnValue({ query: mockLocationQuery });
@@ -691,7 +701,7 @@ describe('DevBugs 只读形态（canManage=false）', () => {
     expect(screen.queryByRole('button', { name: '编辑' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument();
 
-    // 只读形态经行内「详情」按钮打开（覆盖该按钮 onClick）
+    // Read-only shape opens through the inline "detail" button (covers that button's onClick)
     fireEvent.click(await screen.findByRole('button', { name: '详情' }));
     await screen.findByText('#11 详情缺陷');
     expect(await screen.findByText('#7 无法登录')).toBeInTheDocument();

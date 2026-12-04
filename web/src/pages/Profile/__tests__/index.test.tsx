@@ -1,73 +1,20 @@
-/**
- * 个人中心页单测（覆盖率补缺轮：Profile 入口 + 数据层 0% → 收口）。
- *
- * 现状：__tests__ 内六份既有套件全是单组件回归（GamesTab/InfoTab/MfaSettings/
- * NotificationsTab/PermissionTree/SecurityTab），页面入口 index.tsx（452 行）、
- * 数据层 useProfileData.ts（323 行）与 shared.ts 的页面级接线全程 0 覆盖。
- * 本套件经真实页面渲染锁定三文件契约：
- *
- * - 首拉链：loadProfile → hero 渲染矩阵（displayName/Badge/roles/Descriptions
- *   未设置兜底）+ loadExtras 七路 Promise.allSettled 并行（getMyGames/
- *   getMyPermissions({})/listAudit activities{actor,size:8}/listAudit login
- *   {actor,kinds,size:20}/listMessages{status:'all',pageSize:8}/listPermissions
- *   {page:1,pageSize:500}/fetchMyNotificationChannels）+ stats 四卡派生值。
- * - 加载/失败分支：pending 骨架（profile null 翼）、getMyProfile reject →
- *   toast + 停留骨架。
- * - Tab 编排：URL 深链初始 tab（?tab=games 时 InfoTab 不挂载）、切换时
- *   navigate replace 同步 ?tab=、hero 编辑按钮强制回资料页 + scrollIntoView。
- * - 资料编辑链（handleProfileSubmit + InfoTab 共享表单实例）：成功（载荷 +
- *   toast + 退出编辑 + 重拉）、失败（toast + 保持编辑）、校验（displayName
- *   required / phone pattern）、取消回填。
- * - 消息已读链（openMessage/markMessageRead/markAllRead 在数据层）：未读详情
- *   打开即标读 + 状态翻转、已读消息不触发、全部已读按 unread 过滤、徽标/
- *   按钮随 unreadCount 消失。
- * - 权限派生 memo：permissionGroups 同 resource+scope 并集合并、scopeless
- *   组无 Tag、applyPermissionCandidates 目录驱动（key/id 双过滤 + slice 20）、
- *   目录空列表 → 六模板 fallback 兜底但标记仍绿（catalogAvailable 只认请求
- *   成败，现状锁定）、目录请求失败 → 金色受限 Tag、申请弹窗 reason 必填 +
- *   createFeedback 载荷。
- * - loginSessionRows：pickAuditMetaValue 多键提取（ip/client_ip）、成败从
- *   kind 推断（login_fail/login_rate_limited → 失败）、latestLoginIP 首个
- *   有 IP 行进 InfoTab。
- * - loadExtras 失败矩阵：七路全 reject 走 settled 静默（不弹 extras.error），
- *   各 Tab 空态 Alert / stats 归零 / 目录回退；perms 载荷 {} 的 nullish 右翼；
- *   username 空串时 login 查询不发（Promise.resolve 右翼）。
- *
- * mock 口径：me/audit/messages/permissions/auth/support/storage 七个 service
- * 模块 jest.mock；@umijs/max 本地 mock（工厂内 require 真实 zh-CN pages
- * locale——页面 formatMessage 全部 id-only）；pro-components 仅替换
- * PageContainer（ModalForm 保持真实，PermissionsTab 申请弹窗依赖真实表单）；
- * Tabs/子组件/AuditList/SimpleList/UserAvatar/PasswordModal/AvatarModal 全部
- * 真实渲染（弹窗内部提交流属各组件自有套件域，本套件只锁开合接线）。
- *
- * 边界（诚实清单）：
- * 1. loadExtras 外层 catch（'profile.extras.error' toast）结构性不可达——
- *    Promise.allSettled 永不 reject，setStates 亦无抛出路径；七路全 reject
- *    用例实证「无 toast、页面正常落空态」。不造假用例。
- * 2. markAllRead 的 `unread.length === 0` 早退经 UI 不可达——「全部标为已读」
- *    按钮仅在 unreadCount>0 时渲染。同族：openMessage/markMessageRead 的
- *    markMessagesRead reject `.catch(() => undefined)` 静默翼（状态不翻转，
- *    现状行为，不造假 reject 场景）。
- * 3. MfaSettings/PasswordModal/AvatarModal 本体（提交/上传流）属各组件自有
- *    回归套件域（MfaSettings.test / InfoTab.regression 覆盖 normalizeAvatarSrc）；
- *    本套件经 SecurityTab/hero 入口锁开合与 onPersisted/onClose 接线。
- * 4. loginSessionRows 的 key 兜底（hash/time/idx 三级）经 rowKey 不上 DOM，
- *    以行渲染存在性锁定；idx 翼由 time 空串事件连带触达。
- * 5. 契约死翼登记（不造假用例、不删防御分支）：
- *    a. loadExtras 各 settled 取值链的 nullish 右翼（games/perms/messages/
- *       channels 由 service 归一层保证形状，listPermissions/listAudit 契约
- *       声明必填字段——构造 fulfilled-undefined/缺键形态违反返回类型）；
- *    b. Array.isArray(ids/rolePermissions/actions) 的 false 翼——
- *       getMyPermissions 归一化注释明示「缺失会被补」；
- *    c. markMessageRead 的已读早退（标读按钮仅未读行渲染）；
- *    d. detailMessage 更新器的 prev 失配翼（openMessage 先置 detail 再标读；
- *       行内标读时详情 Modal 遮罩挡住列表，两翼各自只剩一条可达路径）；
- *    e. loginRecords||[] / item.meta||{}（useState 恒数组 /
- *       normalizeAuditEvent 的 metadata ?? {} 恒对象）；
- *    f. profileText 的 number 翼（调用点类型均为 string|undefined）；
- *    g. pickAuditMetaValue 的 !meta 守卫（唯一调用方先经 (item.meta||{})
- *       归一后传入）。
- */
+/** Personal-center page unit test (coverage gap round: Profile entry + data layer at 0% -> closing it).
+ * Current state: the six existing suites inside __tests__ are all single-component regressions (GamesTab/InfoTab/MfaSettings/NotificationsTab/PermissionTree/SecurityTab); the page entry index.tsx (452 lines), the data layer useProfileData.ts (323 lines) and shared.ts's page-level wiring are 0% covered end to end. This suite locks the three-file contract via real page rendering.
+ * - First chain: loadProfile -> hero render matrix (displayName/Badge/roles/Descriptions unset fallbacks) + loadExtras' seven parallel Promise.allSettled paths (getMyGames / getMyPermissions({}) / listAudit activities{actor,size:8} / listAudit login{actor,kinds,size:20} / listMessages{status:'all',pageSize:8} / listPermissions{page:1,pageSize:500} / fetchMyNotificationChannels) + four stats-card derived values.
+ * - Load/failure branches: pending skeleton (profile null wing), getMyProfile reject -> toast + stays on skeleton.
+ * - Tab orchestration: URL deep-link initial tab (?tab=games leaves InfoTab unmounted), switch navigates replace to sync ?tab=, hero edit button forces back to the profile page + scrollIntoView.
+ * - Profile edit chain (handleProfileSubmit + InfoTab shared form instance): success (payload + toast + exit editing + re-fetch), failure (toast + keep editing), validation (displayName required / phone pattern), cancel backfill.
+ * - Message read chain (openMessage/markMessageRead/markAllRead in the data layer): unread detail opened marks it read + status flips, read messages do not trigger, mark-all-read filters by unread, badge/buttons disappear with unreadCount.
+ * - Permission derived memo: permissionGroups merges union for same resource+scope, scopeless groups have no Tag, applyPermissionCandidates is catalog-driven (key/id double filter + slice 20), empty catalog list -> six-template fallback but markers stay green (catalogAvailable only judges request outcome, locked as-is), catalog request fails -> gold restricted Tag, apply dialog reason required + createFeedback payload.
+ * - loginSessionRows: pickAuditMetaValue multi-key extraction (ip/client_ip), outcome inferred from kind (login_fail/login_rate_limited -> fail), latestLoginIP takes the first IP-bearing row into InfoTab.
+ * - loadExtras failure matrix: all seven rejects go settled-silent (no extras.error toast), each Tab's empty-state Alert / stats zero / catalog fallback; perms payload {} nullish right wing; empty username skips the login query (Promise.resolve right wing).
+ * Mock conventions: me/audit/messages/permissions/auth/support/storage seven service modules are jest.mock'd; @umijs/max local mock (factory requires the real zh-CN pages locale inside the factory - the page formatMessage is all id-only); pro-components only replaces PageContainer (ModalForm stays real, PermissionsTab's apply dialog depends on the real form); Tabs/child components/AuditList/SimpleList/UserAvatar/PasswordModal/AvatarModal all render really (the dialogs' submit flows belong to each component's own suite domain; this suite only locks open/close wiring).
+ * Boundaries (honest list):
+ * 1. loadExtras' outer catch ('profile.extras.error' toast) is structurally unreachable - Promise.allSettled never rejects and setStates have no throw path; the all-rejects case proves "no toast, page lands empty state normally". No fake cases.
+ * 2. markAllRead's `unread.length === 0` early exit is UI-unreachable - the "mark all as read" button only renders when unreadCount>0. Same family: openMessage/markMessageRead's markMessagesRead reject `.catch(() => undefined)` silent wing (state doesn't flip, current behavior, no fake reject scenario).
+ * 3. MfaSettings/PasswordModal/AvatarModal bodies (submit/upload flows) belong to each component's own regression suite domain (MfaSettings.test / InfoTab.regression cover normalizeAvatarSrc); this suite locks open/close wiring + onPersisted/onClose via the SecurityTab/hero entry.
+ * 4. loginSessionRows' key fallback (hash/time/idx three levels) never reaches the DOM via rowKey, locked via row render existence; the idx wing is incidentally reached via the time-empty-string event.
+ * 5. Contract dead wings registered (no fake cases, no deletion of defensive branches): a. loadExtras' settled value chains' nullish right wing (games/perms/messages/channels shapes are guaranteed by the service normalization layer, listPermissions/listAudit contracts declare required fields - constructing fulfilled-undefined/missing-key shapes violates return types); b. Array.isArray(ids/rolePermissions/actions) false wing - getMyPermissions normalization notes state missing entries are supplemented; c. markMessageRead's read early-exit (mark-read buttons only render for unread rows); d. detailMessage updater's prev mismatch wing (openMessage sets detail first then marks read; the inline mark-read Modal mask blocks the list, each wing keeps one reachable path); e. loginRecords||[] / item.meta||{} (useState stays an array / normalizeAuditEvent's metadata ?? {} stays an object); f. profileText's number wing (all call sites are string|undefined); g. pickAuditMetaValue's !meta guard (the only caller pre-normalizes via (item.meta||{}) before passing). */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -81,7 +28,7 @@ import type { PermissionRecord } from '@/services/api/permissions';
 jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
-// jsdom 未实现 scrollIntoView——hero 编辑按钮的 setTimeout 滚动需要它
+// jsdom does not implement scrollIntoView - the hero edit button's setTimeout scroll needs it
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = jest.fn();
 }
@@ -119,13 +66,13 @@ jest.mock('@/services/api/storage', () => ({
   uploadAsset: jest.fn(),
 }));
 
-// mock* 前缀变量：工厂闭包延迟绑定（工厂体自身不读，无 TDZ）
+// mock*-prefixed variables: factory-closure late binding (the factory body itself doesn't read them, no TDZ)
 const mockNavigate = jest.fn();
 let mockSearch = '';
 
 jest.mock('@umijs/max', () => {
-  // 工厂自包含：locale 查表在工厂体内构造（页面 formatMessage 全部 id-only，
-  // 无 defaultMessage 兜底——必须用真实 zh-CN 词表）
+  // Factory self-contained: the locale lookup table is built inside the factory body (the page formatMessage is all id-only,
+  // no defaultMessage fallback - the real zh-CN word table must be used)
   const pagesLocale = require('@/locales/zh-CN/pages').default as Record<string, string>;
   const fmt = (
     opts: { id: string; defaultMessage?: string },
@@ -150,8 +97,8 @@ jest.mock('@umijs/max', () => {
   };
 });
 
-// PageContainer 换桩即可；ModalForm 保持真实（PermissionsTab 申请弹窗的
-// formRef/校验/destroyOnHidden 行为依赖真实实现）
+// Swap PageContainer to a stub; ModalForm stays real (PermissionsTab's apply dialog depends on the real form)
+// formRef/validation/destroyOnHidden behavior depends on the real implementation
 jest.mock('@ant-design/pro-components', () => ({
   ...jest.requireActual('@ant-design/pro-components'),
   PageContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -186,7 +133,7 @@ const mCatalog = listPermissions as jest.MockedFunction<typeof listPermissions>;
 const mMfaStatus = fetchMfaStatus as jest.MockedFunction<typeof fetchMfaStatus>;
 const mFeedback = createFeedback as jest.MockedFunction<typeof createFeedback>;
 
-// avatar 纯空白：normalizeAvatarSrc → undefined（icon/首字母占位，BUG-007）
+// avatar fully blank: normalizeAvatarSrc -> undefined (icon/initials placeholder, BUG-007)
 const PROFILE: MeProfile = {
   id: 42,
   username: 'alice',
@@ -202,15 +149,15 @@ const PROFILE: MeProfile = {
   lastLoginAt: '2026-09-01T00:00:00Z',
 };
 
-// 三形态：scoped（有 perms 无 accessLevel）/ full（accessLevel 直给）/
-// none（全空 → 「无显式权限」不留白，BUG-018）
+// Three shapes: scoped (has perms, no accessLevel) / full (accessLevel given directly) /
+// none (all empty -> "no explicit permission" left blank, BUG-018)
 const GAMES: ProfileGame[] = [
   { gameId: 'demo', gameName: 'Demo Game', envs: ['prod', 'demo'], permissions: ['players:read'] },
   { gameId: 'ops', gameName: '', envs: [], permissions: ['*'], accessLevel: 'full' },
   { gameId: 'empty', gameName: 'Empty One', envs: [], permissions: [] },
 ];
 
-// 前两条同 resource+scope → permissionGroups 并集合并；第三条无 scope
+// The first two share resource+scope -> permissionGroups merges the union; the third has no scope
 const MY_PERMS: {
   permissions: ProfilePermission[];
   permissionIDs: string[];
@@ -250,7 +197,7 @@ const ACTIVITIES: AuditEvent[] = [
   },
 ];
 
-// ip 键族矩阵（ip / client_ip）+ 成败两翼 + time 空串（key 落 idx 兜底）
+// ip key-family matrix (ip / client_ip) + both outcome wings + empty time string (key falls to the idx fallback)
 const LOGIN_EVENTS: AuditEvent[] = [
   {
     id: 'l1',
@@ -282,8 +229,8 @@ const LOGIN_EVENTS: AuditEvent[] = [
     hash: '',
     prev: '',
   },
-  // kind 空串是服务端真实形态（normalizeAuditEvent 的 action ?? ''）——
-  // 成败推断按「不含 fail/rate_limited 即成功」兜底
+  // An empty kind string is the server's real shape (normalizeAuditEvent's action ?? '') -
+  // outcome inference falls back to "treat as success if it does not contain fail/rate_limited"
   {
     id: 'l4',
     time: '2026-09-03T09:00:00Z',
@@ -339,8 +286,8 @@ const mkPerm = (
   updatedAt: '2026-01-01T00:00:00Z',
 });
 
-// pages:edit 被 key 过滤（owned）、ops:manage 被 id 过滤（permissionIDs）、
-// functions:manage 存活、billing:read name 空串（目录树名回退 id）→ 候选两条
+// pages:edit is filtered by key (owned), ops:manage is filtered by id (permissionIDs),
+// functions:manage survives, billing:read has an empty name (directory tree name falls back to id) -> two candidates
 const CATALOG: PermissionRecord[] = [
   mkPerm('pages:edit', '页面编辑', 'pages', 'edit', 'page'),
   mkPerm('functions:manage', '函数管理', 'functions', 'manage', 'functions'),
@@ -375,21 +322,20 @@ async function waitHero() {
   await waitFor(() => expect(mGames).toHaveBeenCalledTimes(1));
 }
 
-/** stats 卡取值（title → .ant-statistic-content 文本） */
+/** stats card values (title -> .ant-statistic-content text) */
 function statValue(title: string): string {
   const card = screen.getByText(title).closest('.ant-statistic');
   expect(card).not.toBeNull();
   return (card?.querySelector('.ant-statistic-content') as HTMLElement)?.textContent ?? '';
 }
 
-/** InfoTab 卡（查看态「账户信息」/ 编辑态「资料设置」标题所在卡） */
+/** InfoTab card (the card holding the "account info" view / "profile settings" edit title) */
 function infoCard(): HTMLElement {
   const el = screen.queryByText('账户信息') ?? screen.getByText('资料设置');
   return (el as HTMLElement).closest('.ant-card') as HTMLElement;
 }
 
-/** 弹窗关闭态：非 destroyOnClose 的 antd Modal 关闭后壳以 display:none 残留
- * （Round-15 坑档），沿祖先链查 display:none——挂在 wrap 还是 root 均覆盖 */
+/** Dialog closed state: an antd Modal that is not destroyOnClose leaves its shell with display:none after closing (Round-15 pitfall); walk the ancestor chain looking for display:none - covers both the wrap and the root mounts */
 function modalWrapHidden(): boolean {
   const modal = document.querySelector('.ant-modal');
   if (modal === null) return true;
@@ -401,8 +347,7 @@ function modalWrapHidden(): boolean {
   return false;
 }
 
-/** 按卡片头文本找 Card（「权限概览」与 Tab 标签同文本，getByText 双命中，
- * 卡片锚定绕开 tab） */
+/** Find the Card by header text ("permission overview" shares its text with the Tab label, so getByText double-hits; anchor on the card to bypass the tab) */
 function cardByTitle(title: string): HTMLElement {
   const card = Array.from(document.querySelectorAll('.ant-card')).find((c) =>
     c.querySelector('.ant-card-head')?.textContent?.includes(title),
@@ -411,16 +356,14 @@ function cardByTitle(title: string): HTMLElement {
   return card as HTMLElement;
 }
 
-/** 登录记录表（页面内唯一 .ant-table——InfoTab/Descriptions 无表格；
- * 已激活 pane 缓存不卸载，跨 pane 同文本断言一律收窄到本表） */
+/** Login records table (the only .ant-table on the page - InfoTab/Descriptions have no tables; the active pane's cache does not unmount, so cross-pane same-text assertions are always narrowed to this table) */
 function sessionsTable(): HTMLElement {
   const tables = document.querySelectorAll('.ant-table');
   expect(tables.length).toBeGreaterThan(0);
   return tables[tables.length - 1] as HTMLElement;
 }
 
-/** 进入编辑态：渲染页面 → 等 hero → 点 InfoTab 卡 extra 的「编辑资料」按钮
- *（hero 同名按钮在 DOM 前面，within(card) 收窄） */
+/** Enter edit mode: render the page -> wait for hero -> click the InfoTab card extra's "edit profile" button (the hero's same-named button is earlier in the DOM, narrow with within(card)) */
 async function enterEdit() {
   renderPage();
   await waitHero();
@@ -456,7 +399,7 @@ describe('个人中心 首拉链与 hero', () => {
     renderPage();
     await waitHero();
 
-    // 七路并行调用参数
+    // The seven parallel-call arguments
     expect(mProfile).toHaveBeenCalledTimes(1);
     expect(mPerms).toHaveBeenCalledWith({});
     expect(mAudit).toHaveBeenCalledWith({ actor: 'alice', size: 8 });
@@ -465,7 +408,7 @@ describe('个人中心 首拉链与 hero', () => {
     expect(mCatalog).toHaveBeenCalledWith({ page: 1, pageSize: 500 });
     expect(mChannels).toHaveBeenCalledTimes(1);
 
-    // hero：启用徽标 / 角色 Tag / Descriptions 格式化
+    // hero: enabled badge / role Tag / Descriptions formatting
     expect(screen.getByText('启用')).toBeInTheDocument();
     expect(screen.getByText('admin')).toBeInTheDocument();
     expect(screen.getByText('ops')).toBeInTheDocument();
@@ -475,13 +418,13 @@ describe('个人中心 首拉链与 hero', () => {
     expect(screen.getAllByText(formatDateTime('2026-09-01T00:00:00Z')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /更换头像/ })).toBeInTheDocument();
 
-    // stats 四卡派生值（授权游戏=GAMES 3 项）
+    // stats four-card derived values (authorized games = 3 GAMES items)
     expect(statValue('授权游戏')).toBe('3');
     expect(statValue('角色')).toBe('2');
     expect(statValue('权限项')).toBe('3');
     expect(statValue('近期操作')).toBe('2');
 
-    // InfoTab 默认挂载：七行 Descriptions + 最近登录IP 取首个有 IP 行
+    // InfoTab default mount: seven Descriptions rows + most recent login IP taking the first IP-bearing row
     const card = infoCard();
     expect(within(card).getByText('42')).toBeInTheDocument();
     expect(within(card).getAllByText('alice').length).toBeGreaterThan(0);
@@ -499,7 +442,7 @@ describe('个人中心 首拉链与 hero', () => {
     mProfile.mockRejectedValueOnce(new Error('profile down'));
     renderPage();
     expect(await screen.findByText('加载个人信息失败')).toBeInTheDocument();
-    // profile 保持 null：hero 不渲染，骨架仍在
+    // profile stays null: hero does not render, the skeleton is still there
     expect(screen.getByText('正在加载个人信息...')).toBeInTheDocument();
     expect(mGames).not.toHaveBeenCalled();
   });
@@ -515,23 +458,23 @@ describe('个人中心 首拉链与 hero', () => {
       createdAt: '',
       lastLoginAt: '',
       active: undefined,
-      // roles 显式 undefined（spread 会带上 PROFILE 的 roles）：右翼覆盖
+      // roles explicitly undefined (spread would carry PROFILE's roles): right-hand coverage
       roles: undefined,
     });
     const { unmount } = renderPage();
 
-    // Title 回退 username（hero/头像占位/InfoTab 三处）；无布尔 active → 无徽标
+    // Title falls back to username (hero/avatar placeholder/InfoTab three places); no boolean active -> no badge
     expect((await screen.findAllByText('bob')).length).toBeGreaterThan(0);
     expect(screen.queryByText('启用')).not.toBeInTheDocument();
     expect(screen.queryByText('未启用')).not.toBeInTheDocument();
-    // hero 四行未设置（邮箱/手机/加入/最后登录）
+    // hero four unset rows (email/phone/joined/last login)
     expect(screen.getAllByText('未设置').length).toBeGreaterThanOrEqual(4);
-    // InfoTab 行未设置（邮箱/手机/加入/最后登录）
+    // InfoTab rows unset (email/phone/joined/last login)
     const card = infoCard();
     expect(within(card).getAllByText('未设置').length).toBeGreaterThanOrEqual(4);
     unmount();
 
-    // active 显式 false：徽标走 default/未启用 翼
+    // active explicitly false: badge takes the default/disabled wing
     mProfile.mockResolvedValueOnce({
       ...PROFILE,
       username: 'bob',
@@ -560,8 +503,8 @@ describe('个人中心 Tab 编排与 URL 同步', () => {
     expect(screen.getByText('有记录')).toBeInTheDocument();
     expect(screen.getByText('已开启')).toBeInTheDocument();
     expect(screen.getByText('未接入')).toBeInTheDocument();
-    // 通道开关只读呈现 userEnabled（disabled，BUG-016）：接入+开启 → 勾选；
-    // 未接入 → 不勾选
+    // Channel toggle shows userEnabled read-only (disabled, BUG-016): enabled+on -> checked;
+    // not integrated -> unchecked
     expect(screen.getByTestId('channel-switch-email')).toBeDisabled();
     expect(screen.getByTestId('channel-switch-in_app')).toBeDisabled();
     expect(screen.getByTestId('channel-switch-in_app')).toBeChecked();
@@ -576,7 +519,7 @@ describe('个人中心 Tab 编排与 URL 同步', () => {
     expect(await screen.findByText('Demo Game')).toBeInTheDocument();
     expect(screen.queryByText('账户信息')).not.toBeInTheDocument();
 
-    // 三形态权限区（BUG-018 矩阵）+ 环境Tag
+    // Three-shape permission area (BUG-018 matrix) + environment Tag
     expect(screen.getByTestId('game-permissions-demo').getAttribute('data-access')).toBe('scoped');
     expect(screen.getByTestId('game-access-full-ops')).toBeInTheDocument();
     expect(screen.getByTestId('game-access-none-empty')).toBeInTheDocument();
@@ -595,11 +538,11 @@ describe('个人中心 Tab 编排与 URL 同步', () => {
     await waitFor(() => expect(within(sessionsTable()).getByText('1.2.3.4')).toBeInTheDocument());
 
     const table = sessionsTable();
-    // 成败从 kind 推断：auth_login 与 kind 空串（服务端 action ?? '' 形态）
-    // 均成功；login_fail/login_rate_limited 失败
+    // outcome inferred from kind: auth_login and empty kind string (server action ?? '' shape)
+    // both succeed; login_fail/login_rate_limited fail
     expect(within(table).getAllByText('成功')).toHaveLength(2);
     expect(within(table).getAllByText('失败')).toHaveLength(2);
-    // ip 键族：ip / client_ip；region 键族：ipRegion / region；ua 键族：userAgent / ua
+    // ip key family: ip / client_ip; region key family: ipRegion / region; ua key family: userAgent / ua
     expect(within(table).getByText('5.6.7.8')).toBeInTheDocument();
     expect(within(table).getByText('上海')).toBeInTheDocument();
     expect(within(table).getByText('北京')).toBeInTheDocument();
@@ -607,7 +550,7 @@ describe('个人中心 Tab 编排与 URL 同步', () => {
     expect(within(table).getByText('curl/8.0')).toBeInTheDocument();
     expect(within(table).getByText('auth_login')).toBeInTheDocument();
     expect(within(table).getByText('login_rate_limited')).toBeInTheDocument();
-    // time 空串 → formatDateTime('') = '-'
+    // time empty string -> formatDateTime('') = '-'
     expect(within(table).getAllByText('-').length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('tab', { name: /最近操作/ }));
@@ -615,7 +558,7 @@ describe('个人中心 Tab 编排与 URL 同步', () => {
     expect(screen.getByText('function.invoke')).toBeInTheDocument();
     expect(screen.getAllByText(formatDateTime('2026-09-01T10:00:00Z')).length).toBeGreaterThan(0);
 
-    // 刷新按钮 → loadExtras(username) 再拉七路（锚其中两路计数）
+    // Refresh button -> loadExtras(username) again for seven paths (two of them anchored by count)
     fireEvent.click(screen.getAllByRole('button', { name: /重新加载/ })[0]);
     await waitFor(() => expect(mGames).toHaveBeenCalledTimes(2));
     expect(mAudit).toHaveBeenCalledTimes(4);
@@ -626,12 +569,12 @@ describe('个人中心 Tab 编排与 URL 同步', () => {
     renderPage();
     await waitHero();
 
-    // hero 的「编辑资料」在 DOM 前面（InfoTab 未挂载时全页唯一）
+    // hero's "edit profile" is earlier in the DOM (unique on the page when InfoTab is not mounted)
     fireEvent.click(screen.getByRole('button', { name: /编辑资料/ }));
     await waitFor(() =>
       expect(mockNavigate).toHaveBeenCalledWith('/profile?tab=profile', { replace: true }),
     );
-    // 编辑表单挂载且回填 profile 值
+    // Edit form mounted and filled with the profile value
     const input = await screen.findByPlaceholderText('请输入显示名称');
     expect((input as HTMLInputElement).value).toBe('Alice Admin');
     expect(screen.getByText('资料设置')).toBeInTheDocument();
@@ -656,7 +599,7 @@ describe('个人中心 资料编辑链', () => {
       }),
     );
     expect(await screen.findByText('个人信息更新成功')).toBeInTheDocument();
-    // 退出编辑态 + 重拉
+    // Exit edit mode + re-fetch
     await waitFor(() => expect(screen.getByText('账户信息')).toBeInTheDocument());
     await waitFor(() => expect(mProfile).toHaveBeenCalledTimes(2));
   });
@@ -664,18 +607,18 @@ describe('个人中心 资料编辑链', () => {
   it('保存失败翼 + 校验拦截：error toast 保持编辑态；displayName 必填 / phone pattern', async () => {
     await enterEdit();
 
-    // 失败翼
+    // Failure wing
     mUpdate.mockRejectedValueOnce(new Error('update down'));
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     expect(await screen.findByText('更新个人信息失败')).toBeInTheDocument();
     expect(screen.getByText('资料设置')).toBeInTheDocument();
 
-    // 必填拦截
+    // Required-field interception
     fireEvent.change(screen.getByPlaceholderText('请输入显示名称'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     expect(await screen.findByText('显示名称不能为空')).toBeInTheDocument();
 
-    // phone pattern（displayName 已恢复合法值）
+    // phone pattern (displayName has a legal value again)
     fireEvent.change(screen.getByPlaceholderText('请输入显示名称'), {
       target: { value: 'Alice New' },
     });
@@ -694,7 +637,7 @@ describe('个人中心 资料编辑链', () => {
     fireEvent.click(screen.getByRole('button', { name: /取消编辑/ }));
     await waitFor(() => expect(screen.getByText('账户信息')).toBeInTheDocument());
 
-    // 再进编辑：值已被 onCancelEdit 的 setFieldsValue 复位
+    // Re-enter edit: the values were reset by onCancelEdit's setFieldsValue
     fireEvent.click(within(infoCard()).getByRole('button', { name: /编\s*辑/ }));
     await waitFor(() =>
       expect((screen.getByPlaceholderText('请输入显示名称') as HTMLInputElement).value).toBe(
@@ -707,8 +650,8 @@ describe('个人中心 资料编辑链', () => {
     mProfile.mockResolvedValueOnce({ ...PROFILE, displayName: '' });
     mockSearch = '?tab=notifications';
     renderPage();
-    // displayName 空串：hero Title 回退 username（191 行链），nickname 只进
-    // 取消回填与头像占位
+    // displayName empty string: hero Title falls back to username (the L191 chain), nickname only goes to
+    // Cancel-back fill and avatar placeholder
     expect((await screen.findAllByText('alice')).length).toBeGreaterThan(0);
     await waitFor(() => expect(mGames).toHaveBeenCalledTimes(1));
 
@@ -717,7 +660,7 @@ describe('个人中心 资料编辑链', () => {
     fireEvent.click(screen.getByRole('button', { name: /取消编辑/ }));
     await waitFor(() => expect(screen.getByText('账户信息')).toBeInTheDocument());
 
-    // 再进编辑：displayName || nickname 右翼——表单值取 nickname 'Ali'
+    // Re-enter edit: displayName || nickname right-hand - the form value takes nickname 'Ali'
     fireEvent.click(within(infoCard()).getByRole('button', { name: /编\s*辑/ }));
     await waitFor(() =>
       expect((screen.getByPlaceholderText('请输入显示名称') as HTMLInputElement).value).toBe('Ali'),
@@ -746,7 +689,7 @@ describe('个人中心 消息已读链（openMessage / markMessageRead / markAll
 
     fireEvent.click(screen.getByTestId('notifications-mark-all-read'));
     await waitFor(() => expect(mMarkRead).toHaveBeenCalledWith(['m1']));
-    // 徽标与按钮随 unreadCount 归零消失；行翻已读
+    // Badge and buttons disappear as unreadCount reaches zero; the row flips to read
     await waitFor(() =>
       expect(screen.queryByTestId('notifications-unread-count')).not.toBeInTheDocument(),
     );
@@ -764,7 +707,7 @@ describe('个人中心 消息已读链（openMessage / markMessageRead / markAll
     await waitFor(() =>
       expect(screen.getByTestId('notification-m1').getAttribute('data-unread')).toBe('false'),
     );
-    // 未弹详情（stopPropagation 语义）：详情 Modal 从未挂载
+    // No detail dialog opened (stopPropagation semantics): the detail Modal was never mounted
     expect(document.querySelector('.ant-modal')).toBeNull();
   });
 
@@ -772,24 +715,24 @@ describe('个人中心 消息已读链（openMessage / markMessageRead / markAll
     await openNotifications();
     mMarkRead.mockClear();
 
-    // 标题锚定 .ant-modal-title——列表行与详情弹窗同文本（请审批）双命中
+    // Title anchored to .ant-modal-title - the list row and the detail dialog share the same text (please approve) double-hit
     const modalTitle = () => document.querySelector('.ant-modal-title')?.textContent ?? '';
 
-    // 已读消息：开详情不触发标读（弹窗标题取 m2.title）
+    // Read message: opening detail does not trigger mark-read (the dialog title takes m2.title)
     fireEvent.click(screen.getByTestId('notification-m2'));
     await waitFor(() => expect(modalTitle()).toBe('审批提醒'));
     expect(mMarkRead).not.toHaveBeenCalled();
 
-    // 关闭后开未读消息：弹窗内容切换（关闭可复用的可观测后果）
+    // After closing, open an unread message: the dialog content switches (an observable consequence of closing)
     fireEvent.click(document.querySelector('.ant-modal-close') as HTMLElement);
     fireEvent.click(screen.getByTestId('notification-m1'));
     await waitFor(() => expect(modalTitle()).toBe('维护通知'));
     await waitFor(() => expect(mMarkRead).toHaveBeenCalledWith(['m1']));
 
-    // 未读消息：开详情即标读，详情内状态从「未读」翻「已读」
+    // Unread message: opening detail marks it read at once, the detail state flips from "unread" to "read"
     const modal = document.querySelector('.ant-modal') as HTMLElement;
     await waitFor(() => expect(within(modal).getByText('已读')).toBeInTheDocument());
-    // data 审批载荷以 JSON 形态展示
+    // The data approval payload is shown in JSON shape
     expect(modal.querySelector('pre')?.textContent).toContain('approvalId');
     await waitFor(() =>
       expect(screen.getByTestId('notification-m1').getAttribute('data-unread')).toBe('false'),
@@ -808,7 +751,7 @@ describe('个人中心 权限派生与申请链', () => {
   it('权限 Tab：分组并集合并 + scope Tag + 目录驱动的候选双过滤 + 权限树角色', async () => {
     await openPermissions();
 
-    // 概览卡：pages 两条合并为一组（edit/publish/rollback 并集）+ scope Tag
+    // Overview card: pages merged into one group (edit/publish/rollback union) + scope Tag
     const summaryCard = cardByTitle('权限概览');
     expect(within(summaryCard).getAllByText('pages')).toHaveLength(1);
     expect(within(summaryCard).getByText('demo prod')).toBeInTheDocument();
@@ -816,9 +759,9 @@ describe('个人中心 权限派生与申请链', () => {
     expect(within(summaryCard).getByText('publish')).toBeInTheDocument();
     expect(within(summaryCard).getByText('rollback')).toBeInTheDocument();
 
-    // 申请卡：目录可用绿标；候选 = functions:manage（key/id 双过滤后存活）+
-    // billing:read（name 空串，行标题空、resource:action Tag 正常）。
-    // 函数管理 双命中于权限树目录（未拥有灰字）——断言收窄到申请卡
+    // Apply card: directory available green mark; candidates = functions:manage (survives both key/id filters) +
+    // billing:read (empty name, empty row title, resource:action Tag normal)
+    // Functions management double-hits in the permission-tree directory (unowned gray text) - the assertion narrows to the apply card
     expect(screen.getByText('基于系统权限目录')).toBeInTheDocument();
     const applyCard = cardByTitle('可申请权限');
     expect(within(applyCard).getByText('函数管理')).toBeInTheDocument();
@@ -828,9 +771,9 @@ describe('个人中心 权限派生与申请链', () => {
     expect(within(applyCard).queryByText('运维管理')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '申请' })).toHaveLength(2);
 
-    // 权限树：角色名渲染（hero 的 admin Tag 之外的第二处）
+    // Permission tree: role name renders (a second place besides the hero's admin Tag)
     expect(screen.getAllByText('admin').length).toBeGreaterThanOrEqual(2);
-    // fullAccess=false → 无全量徽标
+    // fullAccess=false -> no full badge
     expect(screen.queryByTestId('perm-tree-full-access')).not.toBeInTheDocument();
   });
 
@@ -838,12 +781,12 @@ describe('个人中心 权限派生与申请链', () => {
     mCatalog.mockResolvedValueOnce({ items: [], total: 0, page: 1, pageSize: 500 });
     await openPermissions();
 
-    // 现状行为锁定：catalogAvailable 仅在 listPermissions reject 时翻 false——
-    // 空列表 fulfilled 仍绿标，但候选已按 catalog.length 回退六模板。
-    // 语义若日后收紧（空列表也标受限），本用例同步翻转。
-    // owned 集合 = permissions(resource:action) ∪ permissionIds：夹具拥有
-    // pages:edit/publish/rollback、audit:read、ops:manage，六模板仅
-    // functions:manage 存活
+    // Locked behavior: catalogAvailable only flips false when listPermissions rejects -
+    // an empty list fulfilled still shows green, but the candidates have already fallen back to the six templates.
+    // If the semantics tighten later (empty list also marked restricted), this case flips with it.
+    // owned set = permissions(resource:action) union permissionIds: the fixture owns
+    // pages:edit/publish/rollback, audit:read, ops:manage; the six templates keep only
+    // functions:manage surviving
     expect(screen.getByText('基于系统权限目录')).toBeInTheDocument();
     const applyCard = cardByTitle('可申请权限');
     expect(within(applyCard).getByText('函数管理权限')).toBeInTheDocument();
@@ -856,7 +799,7 @@ describe('个人中心 权限派生与申请链', () => {
   it('申请弹窗：reason 必填拦截 + createFeedback 载荷 + 成功 toast + 关闭', async () => {
     await openPermissions();
 
-    // 两条候选各带一个申请按钮，取首个（functions:manage）
+    // Two candidates each carry an apply button, take the first (functions:manage)
     fireEvent.click(screen.getAllByRole('button', { name: '申请' })[0]);
     await waitFor(() =>
       expect(
@@ -866,7 +809,7 @@ describe('个人中心 权限派生与申请链', () => {
       ).toBe(true),
     );
 
-    // 空理由提交：required 拦截、不触达服务
+    // Empty reason submit: required intercepts, the service is never reached
     fireEvent.click(screen.getByRole('button', { name: '提交申请' }));
     expect(await screen.findByText('请填写申请理由')).toBeInTheDocument();
     expect(mFeedback).not.toHaveBeenCalled();
@@ -887,7 +830,7 @@ describe('个人中心 权限派生与申请链', () => {
       ),
     );
     expect(await screen.findByText('权限申请已提交')).toBeInTheDocument();
-    // destroyOnHidden：弹窗整体卸载
+    // destroyOnHidden: the dialog is fully unmounted
     await waitFor(() =>
       expect(
         screen.queryByPlaceholderText('请说明业务场景、影响范围、预计使用时长等信息'),
@@ -923,7 +866,7 @@ describe('个人中心 loadExtras 失败矩阵与兜底', () => {
   it('七路全 reject：settled 静默（无 extras.error toast）、stats 归零、各 Tab 空态、目录回退', async () => {
     mGames.mockRejectedValueOnce(new Error('games down'));
     mPerms.mockRejectedValueOnce(new Error('perms down'));
-    // listAudit 每轮 loadExtras 发两次（activities + login），两个 Once 都要排
+    // listAudit fires twice per loadExtras round (activities + login), both Once handlers must be queued
     mAudit.mockRejectedValueOnce(new Error('audit down'));
     mAudit.mockRejectedValueOnce(new Error('login audit down'));
     mMessages.mockRejectedValueOnce(new Error('messages down'));
@@ -932,16 +875,16 @@ describe('个人中心 loadExtras 失败矩阵与兜底', () => {
     renderPage();
 
     await waitHero();
-    // allSettled 静默：外层 catch 不触发
+    // allSettled silent: the outer catch does not fire
     await waitFor(() => expect(mChannels).toHaveBeenCalledTimes(1));
     expect(screen.queryByText('加载账号洞察失败')).not.toBeInTheDocument();
 
-    // stats 归零（games/perms 双 reject；activities reject）
+    // stats zeroed (games/perms double reject; activities reject)
     await waitFor(() => expect(statValue('权限项')).toBe('0'));
     expect(statValue('授权游戏')).toBe('0');
     expect(statValue('近期操作')).toBe('0');
 
-    // 各 Tab 空态 + 目录受限回退
+    // Each Tab's empty state + directory restricted fallback
     fireEvent.click(screen.getByRole('tab', { name: /权限概览/ }));
     expect(await screen.findByText('权限目录受限，展示推荐清单')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /登录记录/ }));
@@ -967,7 +910,7 @@ describe('个人中心 loadExtras 失败矩阵与兜底', () => {
     await waitHero();
 
     await waitFor(() => expect(statValue('权限项')).toBe('0'));
-    // username 空串：kinds 查询走 Promise.resolve 右翼，listAudit 只发 activities 一次
+    // username empty string: the kinds query goes through Promise.resolve right-hand, listAudit fires activities only once
     expect(mAudit).toHaveBeenCalledTimes(1);
     expect(mAudit).toHaveBeenCalledWith({ actor: '', size: 8 });
 
@@ -977,7 +920,7 @@ describe('个人中心 loadExtras 失败矩阵与兜底', () => {
         '当前账号还没有可展示的登录审计记录，只有真实登录事件才会出现在这里。',
       ),
     ).toBeInTheDocument();
-    // 目录仍可用（catalog 成功）：绿色标记
+    // Directory still available (catalog succeeded): green mark
     fireEvent.click(screen.getByRole('tab', { name: /权限概览/ }));
     expect(await screen.findByText('基于系统权限目录')).toBeInTheDocument();
   });
@@ -1000,7 +943,7 @@ describe('个人中心 密码/头像弹窗接线', () => {
 
     fireEvent.click(document.querySelector('.ant-modal-close') as HTMLElement);
     await waitFor(() => expect(modalWrapHidden()).toBe(true));
-    // 可重开（关闭接线的可观测后果）
+    // Reopenable (an observable consequence of the close wiring)
     fireEvent.click(screen.getByRole('button', { name: '修改密码' }));
     expect(await screen.findByPlaceholderText('请输入当前密码')).toBeInTheDocument();
     expect(mChangePwd).not.toHaveBeenCalled();

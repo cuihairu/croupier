@@ -1,11 +1,5 @@
-/** CompositeEditorPage（index.tsx 主组件）全量覆盖：
- * 子组件（Canvas/PropsPanel/ComponentLibrary/模板引导/各弹窗等）mock 为
- * 薄桩、以 data-testid 按钮驱动回调；树历史/编译器/模型/变量命名等纯逻辑
- * 保持真实。覆盖面：顶栏（撤销重做/预览切换/批量删除/保存为组件）、
- * pageKey 推导与 keyTouched、保存四路（空 key/少区块/成功±编译警告/失败）、
- * patchProps 换绑四态、变量改名、弹窗内联创建、选择/多选/删除清理、
- * 模板插入（带参弹窗/空树/悬空引用重连）、quick-start、拖拽 overlay 三态、
- * 回读三 fetcher 矩阵与竞态/取消、scope 重拉函数列表。 */
+/** CompositeEditorPage (index.tsx main component) full coverage: child components (Canvas/PropsPanel/ComponentLibrary/template guide/modals etc.) are mocked as thin stubs that drive callbacks via data-testid buttons; pure-logic parts (tree history/compiler/model/variable naming) stay real.
+ * Coverage: top bar (undo-redo/preview toggle/batch delete/save as component), pageKey derivation and keyTouched, the four save paths (empty key / missing blocks / success ± compile warning / failure), the four patchProps rebind states, variable renaming, inline modal creation, select/multi-select/delete cleanup, template insert (param dialog / empty tree / dangling-ref reconnect), quick-start, the three drag-overlay states, the readback three-fetcher matrix with races/cancellation, and scope re-fetch of the function list. */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -20,13 +14,13 @@ import type {
   TemplateRefFix,
 } from '../ComponentLibrary';
 
-// 59 用例全量渲染主组件；coverage instrumentation 负载下个别交互用例
-// 撞 20s 预算（隔离跑恒绿），放宽到 30s
+// 59 cases render the main component fully; under coverage instrumentation load some interactive cases
+// hit the 20s budget (always green in isolation); relaxed to 30s
 jest.setTimeout(30000);
 const FIND = { timeout: 5000 } as const;
 
 // ---------------------------------------------------------------------------
-// 桩组件 prop 形状（类型仅编译期；工厂体内 require('react')）
+// Stub component prop shapes (types only at compile time; factory body requires('react'))
 // ---------------------------------------------------------------------------
 interface SelectEvt {
   shiftKey?: boolean;
@@ -162,13 +156,13 @@ interface DndHookState {
 }
 
 // ---------------------------------------------------------------------------
-// mock 声明
+// Mock declarations
 // ---------------------------------------------------------------------------
 jest.mock('@/services/api/functions', () => ({
   listDescriptors: jest.fn(async () => []),
 }));
 
-// T9 绑定抽屉（真实组件）依赖的 OpenAPI service
+// OpenAPI service the T9 binding drawer (real component) depends on
 jest.mock('@/services/api/openapi', () => ({
   __esModule: true,
   listOpenAPISources: jest.fn(async () => ({ items: [] })),
@@ -619,7 +613,7 @@ jest.mock('../useCanvasDnd', () => {
 });
 
 // ---------------------------------------------------------------------------
-// mock 状态访问与工具
+// Mock state access and helpers
 // ---------------------------------------------------------------------------
 const mockedRequest = request as unknown as jest.Mock;
 const mockedListDescriptors = listDescriptors as unknown as jest.Mock;
@@ -695,7 +689,7 @@ function firstGridContains(id: string): boolean {
   const first = gridWrappers()[0];
   return Boolean(first && first.contains(byId(id)));
 }
-/** 画布节点顺序（每个 grid 包裹层的节点根 testid：cn:x / mp:x）。 */
+/** Canvas node order (node root testid of each grid wrapper layer: cn:x / mp:x). */
 function canvasOrder(): string[] {
   return gridWrappers().map((w) => {
     const root = [...w.querySelectorAll('[data-testid]')].find((el) => {
@@ -708,7 +702,7 @@ function canvasOrder(): string[] {
 function propsJsonOf(id: string): string {
   return byId(`node-props:${id}`).textContent ?? '';
 }
-/** 画布上 modal 占位卡 id 列表（testid 形如 mp:<id>，无二级冒号）。 */
+/** List of modal placeholder-card ids on the canvas (testid shaped like mp:<id>, no second colon). */
 function modalIds(): string[] {
   return [...document.querySelectorAll('[data-testid]')]
     .map((el) => el.getAttribute('data-testid') ?? '')
@@ -719,7 +713,7 @@ async function openLibraryTab(): Promise<void> {
   fireEvent.click(screen.getByRole('tab', { name: '组件库' }), undefined);
   await waitFor(() => expect(byId('lib:insert')).toBeInTheDocument());
 }
-/** 按「METHOD url / url」分流（未命中返回 undefined → 编辑器各 fetcher 跳过）。 */
+/** Dispatch by "METHOD url / url" (no match returns undefined, so the editor fetchers skip). */
 function setRoutes(routes: Record<string, unknown>): void {
   mockedRequest.mockImplementation(
     async (url: string, opts?: { method?: string; data?: Record<string, unknown> }) => {
@@ -782,13 +776,13 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 初始渲染 / 顶栏 / 函数列表拉取
+// Initial render / top bar / function-list fetch
 // ---------------------------------------------------------------------------
 describe('初始渲染与顶栏', () => {
   it('模板库「新建组合组件」入口（?createComponent=1）：进入弹引导提示并清掉 query', async () => {
     umiMock.__umiState.search = '?createComponent=1';
     renderEditor();
-    // 引导文案进 message 通知（区别于顶栏按钮的「保存为组件（N）」）
+    // Guide copy goes into the message notification (distinct from the top-bar button's "save as component (N)")
     await waitFor(() =>
       expect(document.querySelector('.ant-message')?.textContent).toContain('可复用模板'),
     );
@@ -821,7 +815,7 @@ describe('初始渲染与顶栏', () => {
     expect(idle).toBeTruthy();
     expect(screen.getByText('0 个组件')).toBeInTheDocument();
     expect(pageKeyInput().value).toBe('');
-    // 大纲 Tab 可切换（OutlinePanel 桩挂载）
+    // Outline Tab is switchable (OutlinePanel stub mounted)
     fireEvent.click(screen.getByRole('tab', { name: '大纲' }));
     expect(byId('op:count').textContent).toBe('0');
   });
@@ -838,7 +832,7 @@ describe('初始渲染与顶栏', () => {
     await openLibraryTab();
     expect(byId('lib:avail').textContent).toBe('player.list,mail.send');
     expect(mockedListDescriptors).toHaveBeenCalledTimes(1);
-    // scope 变化 → fnReload+1 → 重拉（第二次返回不同集合）
+    // scope changes -> fnReload+1 -> re-fetch (the second call returns a different set)
     mockedListDescriptors.mockResolvedValueOnce([fnMail]);
     act(() => scopeListener.current?.());
     await waitFor(() => expect(mockedListDescriptors).toHaveBeenCalledTimes(2));
@@ -854,7 +848,7 @@ describe('初始渲染与顶栏', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 组件添加与 pageKey 推导
+// Component add and pageKey derivation
 // ---------------------------------------------------------------------------
 describe('组件添加与 pageKey 推导', () => {
   it('tabs 脚手架（自带 2 页签）+ 撤销/重做按钮驱动树历史', async () => {
@@ -877,7 +871,7 @@ describe('组件添加与 pageKey 推导', () => {
     click('cp:basic:container');
     click('cp:basic:text');
     expect(screen.getByText('4 个组件')).toBeInTheDocument();
-    // 函数组件：registerFn 后画布节点能解析 fn（badge=函数 id）
+    // Function component: after registerFn the canvas node resolves the fn (badge = function id)
     click('cp:fn:fnTable');
     expect(screen.getByText('5 个组件')).toBeInTheDocument();
     const badges = [...document.querySelectorAll('[data-testid$=":fn"]')].map(
@@ -890,9 +884,9 @@ describe('组件添加与 pageKey 推导', () => {
     renderEditor();
     click('cp:fn:fnTable');
     waitFor(() => expect(pageKeyInput().value).toBe('player'));
-    click('cp:fn:fnForm'); // 同函数：去重
+    click('cp:fn:fnForm'); // Same function: dedupe
     waitFor(() => expect(pageKeyInput().value).toBe('player'));
-    // 手动改 key → keyTouched，之后树变化不再覆盖
+    // Manual key change -> keyTouched; later tree changes no longer overwrite
     fireEvent.change(pageKeyInput(), { target: { value: 'custom-key' } });
     expect(pageKeyInput().value).toBe('custom-key');
     click('cp:basic:button');
@@ -912,39 +906,39 @@ describe('组件添加与 pageKey 推导', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 弹窗内联编辑约束
+// Inline modal editing constraints
 // ---------------------------------------------------------------------------
 describe('弹窗内联编辑（面包屑 + 只能放函数表单）', () => {
   it('无 title 弹窗兜底文案；基础组件/表格函数拒绝、表单函数允许；返回链接退出', async () => {
     renderEditor();
     await openLibraryTab();
-    // 无 title 弹窗（lib 模板插入，props 不带 title）→ 面包屑兜底「弹窗」
+    // Modal without title (lib template insert, props without title) -> breadcrumb fallback "modal"
     insertViaLib([{ id: 'm-nt', type: 'modal', props: {}, children: [] }], tpl('modal-nt'));
     await waitFor(() => expect(modalIds()).toHaveLength(1));
     const mid = modalIds()[0];
     click(`mp:${mid}:enter`);
-    // 无 title → 兜底「弹窗」+（内部编辑）
+    // No title -> fallback "modal" + (inline editing)
     expect(screen.getByText(/弹窗（内部编辑）/)).toBeInTheDocument();
-    // 基础组件拒绝
+    // Basic component rejected
     click('cp:basic:button');
     await waitFor(() =>
       expect(screen.getByText('弹窗内只能放函数表单（V1）——返回页面级再添加')).toBeInTheDocument(),
     );
-    // 非表单函数拒绝
+    // Non-form function rejected
     click('cp:fn:fnTable');
     await waitFor(() => expect(screen.getByText('弹窗内只能放函数表单（V1）')).toBeInTheDocument());
-    // 表单函数允许（落入 modal children）——内联态画布直接渲染 children
+    // Form function allowed (lands in modal children) - the inline-state canvas renders children directly
     click('cp:fn:fnForm');
     await waitFor(() => expect(screen.getByText('2 个组件')).toBeInTheDocument());
     await waitFor(() => expect(canvasOrder()).toHaveLength(1));
-    // 面包屑「页面」返回
+    // Breadcrumb "page" returns
     fireEvent.click(screen.getByText('页面'));
     await waitFor(() => expect(screen.queryByText(/内部编辑/)).not.toBeInTheDocument());
   });
 });
 
 // ---------------------------------------------------------------------------
-// 保存为提案
+// Save as proposal
 // ---------------------------------------------------------------------------
 describe('保存为提案', () => {
   it('空 pageKey → 警告拦截（不发 POST）；单区块不再拦截（D1）', async () => {
@@ -968,7 +962,7 @@ describe('保存为提案', () => {
     );
     await waitFor(() => expect(screen.getByText('2 个组件')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /保存为提案$/ }));
-    // antd modal.success 同时渲染 .ant-modal-title 与 .ant-modal-confirm-title 两份标题
+    // antd modal.success renders both the .ant-modal-title and .ant-modal-confirm-title title nodes
     expect((await screen.findAllByText('提案已创建')).length).toBeGreaterThan(0);
     expect(
       (await screen.findAllByText(/提案 composite--ok 已进入提案收件箱/)).length,
@@ -1001,7 +995,7 @@ describe('保存为提案', () => {
     expect(
       (await screen.findAllByText(/提案 composite--auto 已自动发布生效/)).length,
     ).toBeGreaterThan(0);
-    // 不出现默认态的「接受并发布后生效」指引
+    // The default-state guidance "takes effect after accept & publish" does not appear
     expect(screen.queryAllByText(/已进入提案收件箱/)).toHaveLength(0);
   });
 
@@ -1051,7 +1045,7 @@ describe('保存为提案', () => {
     fireEvent.click(screen.getByRole('button', { name: /保存为提案$/ }));
     expect((await screen.findAllByText('提案已创建')).length).toBeGreaterThan(0);
     expect(screen.queryByText(/编译警告/)).not.toBeInTheDocument();
-    // 文本匹配会做空白归一（双空格折叠）：用 \s+ 容忍
+    // Text matching normalizes whitespace (double spaces collapse); use \s+ to tolerate it
     expect((await screen.findAllByText(/提案\s+已进入提案收件箱/)).length).toBeGreaterThan(0);
   });
 
@@ -1076,7 +1070,7 @@ describe('保存为提案', () => {
   });
 
   it('POST 失败 → message.error 兜底文案', async () => {
-    // reject 非对象（字符串）→ extractErrorMessage 直接回退默认文案
+    // reject with a non-object (string) -> extractErrorMessage falls straight back to the default message
     setRoutes({
       'POST /api/v1/versioning/pages/composite': () => Promise.reject('network down'),
     });
@@ -1106,7 +1100,7 @@ describe('保存为提案', () => {
       ],
       dto,
     );
-    insertViaLib([], dto); // 同 key 二次插入：不重复登记
+    insertViaLib([], dto); // Second insert of the same key: not registered twice
     await waitFor(() => expect(screen.getByText('2 个组件')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /保存为提案$/ }));
     await waitFor(() =>
@@ -1133,7 +1127,7 @@ describe('保存为提案', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 属性面板回调（patchProps / renameVarOfSelected / createModalForButton）
+// Property-panel callbacks (patchProps / renameVarOfSelected / createModalForButton)
 // ---------------------------------------------------------------------------
 describe('属性面板回调', () => {
   it('patch 普通字段 / 同函数直更 / 换绑已知函数（重 scaffold）/ 换绑未知函数（fn 缺失）', async () => {
@@ -1150,31 +1144,31 @@ describe('属性面板回调', () => {
     await waitFor(() => expect(byId('cn:p1')).toBeInTheDocument());
     click('cn:p1:sel');
     expect(byId('pp:node').textContent).toBe('p1');
-    // 普通字段
+    // Regular field
     click('pp:patch-title');
     await waitFor(() => expect(propsJsonOf('p1')).toContain('已改标题'));
-    // 同函数：走普通合并（不改 scaffold）
+    // Same function: goes through regular merge (scaffold untouched)
     click('pp:patch-fn-same');
     await waitFor(() => expect(propsJsonOf('p1')).toContain('已改标题'));
-    // 换绑已知函数 mail.send：重新 scaffold，标题跟随新函数
+    // Rebind to a known function mail.send: re-scaffold, title follows the new function
     click('pp:patch-fn-known');
     await waitFor(() => expect(propsJsonOf('p1')).toContain('mail.send'));
     expect(propsJsonOf('p1')).not.toContain('已改标题');
-    // 换绑未知函数：fnById 无记录 → scaffoldProps(type, undefined)
+    // Rebind to an unknown function: fnById has no record -> scaffoldProps(type, undefined)
     click('pp:patch-fn-ghost');
     await waitFor(() => expect(propsJsonOf('p1')).toContain('ghost.fn'));
   });
 
   it('选中悬空（树已被清空）时 patch 不生效、不崩溃', async () => {
     renderEditor();
-    // 无选中（初始）→ patchProps 直接返回
+    // No selection (initial) -> patchProps returns directly
     click('pp:patch-title');
     expect(screen.getByText('0 个组件')).toBeInTheDocument();
     await openLibraryTab();
     insertViaLib([{ id: 'g1', type: 'fnForm', props: { functionId: 'mail.send' } }], tpl('gone'));
     await waitFor(() => expect(byId('cn:g1')).toBeInTheDocument());
     click('cn:g1:sel');
-    click('sl:reorder-empty'); // 树清空，selectedId 悬空
+    click('sl:reorder-empty'); // Tree cleared, selectedId dangling
     await waitFor(() => expect(screen.getByText('0 个组件')).toBeInTheDocument());
     expect(byId('pp:node').textContent).toBe('none');
     click('pp:patch-fn-known');
@@ -1184,7 +1178,7 @@ describe('属性面板回调', () => {
 
   it('变量改名：无选中/无 sectionKey/正常改名（含引用重写）/悬空选中', async () => {
     renderEditor();
-    click('pp:rename'); // 无选中（初始）→ renameVarOfSelected 直接返回
+    click('pp:rename'); // No selection (initial) -> renameVarOfSelected returns directly
     await openLibraryTab();
     insertViaLib(
       [
@@ -1196,19 +1190,19 @@ describe('属性面板回调', () => {
     );
     await waitFor(() => expect(byId('cn:r1')).toBeInTheDocument());
     expect(propsJsonOf('r1')).toContain('oldvar');
-    // 选中但无 sectionKey（assignVarNames 会给全部节点分配变量名，先清空再改名）
+    // Selection present but no sectionKey (assignVarNames assigns variable names to all nodes; rename after clearing)
     click('cn:r0:sel');
     click('pp:patch-nokey');
     await waitFor(() => expect(propsJsonOf('r0')).not.toContain('sectionKey'));
-    click('pp:rename'); // oldName='' → 返回原树
+    click('pp:rename'); // oldName='' -> returns the original tree
     expect(propsJsonOf('r0')).not.toContain('sectionKey');
     expect(propsJsonOf('r1')).toContain('oldvar');
     click('cn:r1:sel');
-    click('pp:rename'); // 正常改名（重写引用）
+    click('pp:rename'); // Normal rename (references rewritten)
     await waitFor(() => expect(propsJsonOf('r1')).toContain('renamed'));
-    // {{}} 表达式内的引用同步重写（单花括号文本不属变量引用）
+    // References inside {{}} expressions are rewritten too (single-brace text is not a variable reference)
     await waitFor(() => expect(propsJsonOf('r2')).toContain('{{renamed.data.total}}'));
-    click('sl:reorder-empty'); // 悬空选中
+    click('sl:reorder-empty'); // Dangling selection
     await waitFor(() => expect(byId('pp:node').textContent).toBe('none'));
     click('pp:rename');
     expect(screen.getByText('0 个组件')).toBeInTheDocument();
@@ -1216,7 +1210,7 @@ describe('属性面板回调', () => {
 
   it('按钮内联创建弹窗：无选中跳过；有选中建 modal+fnForm 并绑定 onClick', async () => {
     renderEditor();
-    // 无选中（初始）→ 直接跳过，不建弹窗
+    // No selection (initial) -> skip directly, no modal created
     click('pp:create-modal');
     expect(modalIds()).toHaveLength(0);
     await openLibraryTab();
@@ -1237,7 +1231,7 @@ describe('属性面板回调', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 编辑器内绑定抽屉（T9）：unbound 组件就地绑定 → 不同名 swap 引导
+// In-editor binding drawer (T9): unbound component binds in place -> different-name swap guide
 // ---------------------------------------------------------------------------
 describe('编辑器内绑定抽屉（T9）', () => {
   it('unbound 组件 → 溯源预填 → 保存绑定 → 不同名确认切换 → 组件换绑 scaffold', async () => {
@@ -1276,13 +1270,13 @@ describe('编辑器内绑定抽屉（T9）', () => {
     );
     await waitFor(() => expect(byId('cn:b1')).toBeInTheDocument());
     click('cn:b1:sel');
-    // 等 fnById/allFns 拉取完成（cn:b1:fn 由 fnById 渲染）再开抽屉
+    // Wait for the fnById/allFns fetches to finish (cn:b1:fn is rendered by fnById) before opening the drawer
     await waitFor(() => expect(byId('cn:b1:fn').textContent).toBe('listplayers'));
     click('pp:open-binding');
-    // 真实 BindingDrawer：标题 + 溯源预填（GET /players）
+    // Real BindingDrawer: title + trace prefill (GET /players)
     expect(await screen.findByText('绑定运行时执行器')).toBeInTheDocument();
     await screen.findByText('GET /players');
-    // 选运行时函数（combobox 顺序：来源/操作/函数）
+    // Pick a runtime function (combobox order: source / action / function)
     fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
     const option = screen
       .getAllByText('players.list')
@@ -1299,12 +1293,12 @@ describe('编辑器内绑定抽屉（T9）', () => {
         bindingId: 'listPlayers',
       }),
     );
-    // 不同名（listplayers ≠ players.list）→ swap 确认弹窗（内容含两侧函数名）
+    // Different names (listplayers != players.list) -> swap confirm dialog (content names both functions)
     expect((await screen.findAllByText('切换到已绑定函数？')).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/「players.list」/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/「listplayers」/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: '切换组件函数' }));
-    // 确认后 patchProps({functionId}) → 组件按新函数重建 scaffold
+    // After confirm, patchProps({functionId}) -> the component re-scaffolds against the new function
     await waitFor(() => expect(propsJsonOf('b1')).toContain('players.list'), undefined, FIND);
     await waitFor(() => expect(byId('cn:b1:fn').textContent).toBe('players.list'));
   });
@@ -1317,7 +1311,7 @@ describe('编辑器内绑定抽屉（T9）', () => {
     mockedOpenapi.getOpenAPISource.mockResolvedValue({
       source: { operations: [{ operationId: 'listPlayers', method: 'get', path: '/players' }] },
     });
-    // 运行时候选：runtime provider 提供 players.list（描述符全 unbound 被排除）
+    // Runtime candidates: the runtime provider supplies players.list (all-unbound descriptors excluded)
     mockedOpenapi.listRuntimeSources.mockResolvedValue({
       items: [
         {
@@ -1345,12 +1339,12 @@ describe('编辑器内绑定抽屉（T9）', () => {
     click('pp:open-binding');
     expect(await screen.findByText('绑定运行时执行器')).toBeInTheDocument();
     await screen.findByText('GET /players');
-    // 保存绑定后 handleBindingSaved 内的契约刷新这次失败（catch 静默）
+    // The contract refresh inside handleBindingSaved fails this time (catch stays silent)
     mockedListDescriptors.mockRejectedValueOnce(new Error('refresh down'));
     fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
-    // 运行时候选经异步请求进入下拉：等待 option 渲染。运行时候选 label 带
-    // 「（运行时导入 · agent-1）」后缀，精确文本匹配只会命中 antd v6 的隐藏
-    // ARIA 镜像 listbox（其内容是 option value），故按 title 前缀定位 styled option
+    // Runtime candidates arrive in the dropdown via an async request: wait for the option to render. The runtime-candidate label carries the
+    // "(runtime import - agent-1)" suffix, so exact-text matching only hits the hidden
+    // antd v6 ARIA listbox mirror (its content is the option value), so locate the styled option by its title prefix
     const option = await waitFor(() => {
       const el = [...document.querySelectorAll('.ant-select-item-option')].find((node) =>
         (node.getAttribute('title') ?? '').startsWith('players.list'),
@@ -1368,9 +1362,9 @@ describe('编辑器内绑定抽屉（T9）', () => {
         bindingId: 'listPlayers',
       }),
     );
-    // catch 不阻断切换引导：swap 确认弹窗仍出现
+    // The catch does not block the switch guide: the swap confirm dialog still appears
     expect((await screen.findAllByText('切换到已绑定函数？')).length).toBeGreaterThan(0);
-    // fnReload 链触发重拉：mount(1) + handleBindingSaved 内 reject(2) + effect 重试(3)
+    // The fnReload chain triggers re-fetch: mount(1) + reject inside handleBindingSaved(2) + effect retry(3)
     await waitFor(() => expect(mockedListDescriptors).toHaveBeenCalledTimes(3), undefined, FIND);
   });
 
@@ -1398,8 +1392,8 @@ describe('编辑器内绑定抽屉（T9）', () => {
     await waitFor(() => expect(byId('cn:b1:fn').textContent).toBe('listplayers'));
     click('pp:open-binding');
     await screen.findByText('GET /players');
-    // 同名候选来自 bound 描述符（T6 运行时注册翻转后的状态）；标题 code 也有
-    // listplayers，按 option 节点定位
+    // Same-name candidates come from the bound descriptor (state after T6's runtime-registration flip); the title code also has
+    // listplayers, located by the option node
     fireEvent.mouseDown(screen.getAllByRole('combobox')[2]);
     const option = screen
       .getAllByText('listplayers')
@@ -1416,14 +1410,14 @@ describe('编辑器内绑定抽屉（T9）', () => {
         bindingId: 'listPlayers',
       }),
     );
-    // 同名 → 不弹确认；组件函数引用保持不变
+    // Same name -> no confirm dialog; the component's function reference stays unchanged
     await waitFor(() => expect(screen.queryByText('切换到已绑定函数？')).not.toBeInTheDocument());
     expect(propsJsonOf('b1')).toContain('listplayers');
   });
 });
 
 // ---------------------------------------------------------------------------
-// 选择 / 多选 / 删除 / 批量删除 / 保存为组件
+// Select / multi-select / delete / batch delete / save as component
 // ---------------------------------------------------------------------------
 describe('选择与删除', () => {
   it('三种选择事件（普通/无事件/Shift 切换）；普通点击清空多选', async () => {
@@ -1441,8 +1435,8 @@ describe('选择与删除', () => {
     expect(byId('cn:a1:sel-flag').textContent).toBe('1');
     click('cn:a2:sel-undef');
     expect(byId('pp:node').textContent).toBe('a2');
-    // Shift 切换：加 → 出现「保存为组件（N）」；再 Shift → 移除
-    //（按钮 icon aria-label「appstore」拼在名称前，正则用尾匹配）
+    // Shift toggle: add -> "save as component (N)" appears; Shift again -> remove
+    // (the button icon aria-label "appstore" is prepended to the name, so the regex uses a suffix match)
     click('cn:a1:sel-shift');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /保存为组件（1）$/ })).toBeInTheDocument(),
@@ -1451,12 +1445,12 @@ describe('选择与删除', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /保存为组件（2）$/ })).toBeInTheDocument(),
     );
-    expect(byId('cn:a2:sel-flag').textContent).toBe('1'); // 多选集合内高亮
-    click('cn:a2:sel-shift'); // 再切换 → 移除
+    expect(byId('cn:a2:sel-flag').textContent).toBe('1'); // Highlight within the multi-selection set
+    click('cn:a2:sel-shift'); // Toggle again -> remove
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /保存为组件（1）$/ })).toBeInTheDocument(),
     );
-    // 普通点击 → 清空多选（prev.size>0 分支）
+    // Plain click -> clear the multi-selection (prev.size>0 branch)
     click('cn:a1:sel');
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /保存为组件（\d）$/ })).not.toBeInTheDocument(),
@@ -1481,15 +1475,15 @@ describe('选择与删除', () => {
     );
     await waitFor(() => expect(byId('mp:m1')).toBeInTheDocument());
     click('cn:x1:sel');
-    // 删除未选中节点：选中保持
+    // Delete an unselected node: selection stays
     click('canvas:del:x2');
     await waitFor(() => expect(byId('pp:node').textContent).toBe('x1'));
-    // 删除选中节点：选中清空
+    // Delete the selected node: selection cleared
     click('cn:x1:del');
     await waitFor(() => expect(byId('pp:node').textContent).toBe('none'));
-    // 选中 modal 并进入内联编辑 → 删除 modal：选中与 editingModalId 同时清理
+    // Select a modal and enter inline editing -> delete the modal: selection and editingModalId cleared together
     click('mp:m1:sel');
-    click('mp:m1:sel-undef'); // 无事件对象（e nullish）分支
+    click('mp:m1:sel-undef'); // No event object (e nullish) branch
     click('mp:m1:enter');
     expect(screen.getByText(/编辑中弹窗（内部编辑）/)).toBeInTheDocument();
     click('pp:delete');
@@ -1508,25 +1502,25 @@ describe('选择与删除', () => {
       tpl('dup-span'),
     );
     await waitFor(() => expect(byId('cn:u1')).toBeInTheDocument());
-    // patchSpan：6 → 收敛到 [4,24] 内合法值由画布层处理，props 直接写 12
+    // patchSpan: 6 -> converges to a legal value inside [4,24], the canvas layer handles it, props write 12 directly
     click('cn:u1:span');
     await waitFor(() => expect(propsJsonOf('u1')).toContain('"span":12'));
-    // 复制：新副本落树（findInsertedSubtree + 重新命名）
+    // Copy: the new copy lands in the tree (findInsertedSubtree + renaming)
     click('cn:u1:dup');
     await waitFor(() => expect(screen.getByText('3 个组件')).toBeInTheDocument());
-    // 多选后组件库「从画布选中创建」→ 直接弹保存弹窗（非教学提示）
+    // After multi-select, component library "create from canvas selection" -> opens the save dialog directly (not the teaching hint)
     click('cn:u2:sel-shift');
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /保存为组件（1）$/ })).toBeInTheDocument(),
     );
-    // 顶栏「保存为组件（N）」入口：不带 ids → 取 multiIds
+    // Top bar "save as component (N)" entry: without ids -> takes multiIds
     fireEvent.click(screen.getByRole('button', { name: /保存为组件（1）$/ }));
     await waitFor(() => expect(byId('scm:nodes').textContent).toBe('u2'));
     click('scm:close');
     click('lib:create');
     await waitFor(() => expect(byId('scm:nodes').textContent).toBe('u2'));
     click('scm:close');
-    // 删除多选成员：multiIds 同步摘除（按钮消失）
+    // Delete a multi-select member: multiIds drops it in sync (button disappears)
     click('canvas:del:u2');
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /保存为组件（\d）$/ })).not.toBeInTheDocument(),
@@ -1561,7 +1555,7 @@ describe('选择与删除', () => {
   it('批量删除三分支：未编辑弹窗 / 编辑中但弹窗不在集合 / 编辑中且弹窗在集合', async () => {
     renderEditor();
     await openLibraryTab();
-    // 分支 1：editingModalId=null（cur 为 null）
+    // Branch 1: editingModalId=null (cur is null)
     insertViaLib(
       [
         { id: 'b1', type: 'button', props: { title: '1' } },
@@ -1575,7 +1569,7 @@ describe('选择与删除', () => {
     const batch1 = screen.getByRole('button', { name: /^删除所选（2）/ });
     fireEvent.click(batch1);
     await waitFor(() => expect(screen.getByText('0 个组件')).toBeInTheDocument());
-    // 分支 2：编辑 modal（children 两个）→ 批量删 children（modal 不在集合 → 保持编辑态）
+    // Branch 2: editing a modal (two children) -> batch-delete the children (the modal leaves the set -> stays in edit mode)
     insertViaLib(
       [
         {
@@ -1596,12 +1590,12 @@ describe('选择与删除', () => {
     click('cn:f2a:sel-shift');
     click('cn:f2b:sel-shift');
     fireEvent.click(screen.getByRole('button', { name: /^删除所选（2）/ }));
-    // modal 不在删除集合 → 编辑态保持，children 清空（计数 3→1）
+    // Modal not in the delete set -> edit mode kept, children emptied (count 3->1)
     await waitFor(() => expect(screen.getByText('1 个组件')).toBeInTheDocument());
     expect(screen.getByText(/M2（内部编辑）/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('页面')); // 退回页面级（占位卡重现，children 为空）
+    fireEvent.click(screen.getByText('页面')); // Back out to page level (placeholder card reappears, children empty)
     await waitFor(() => expect(byId('mp:m2:kids').textContent).toBe(''));
-    // 分支 3：多选含 modal 本身 + 进入内联 → 批量删 → 退出内联态
+    // Branch 3: multi-select contains the modal itself + inline -> batch delete -> exit inline mode
     insertViaLib(
       [
         {
@@ -1615,25 +1609,25 @@ describe('选择与删除', () => {
       tpl('batch3'),
     );
     await waitFor(() => expect(byId('mp:m3')).toBeInTheDocument());
-    click('mp:m3:sel-shift'); // 加入多选
-    click('mp:m3:sel-shift'); // 再切换 → 移除（Shift toggle delete 分支）
+    click('mp:m3:sel-shift'); // Add to the multi-selection
+    click('mp:m3:sel-shift'); // Toggle again -> remove (Shift toggle-delete branch)
     click('cn:b3:sel-shift');
-    click('mp:m3:sel'); // 普通点击：multiIds 非空 → 清空多选
+    click('mp:m3:sel'); // Plain click: multiIds non-empty -> clear the multi-selection
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /^删除所选/ })).not.toBeInTheDocument(),
     );
-    click('mp:m3:sel-shift'); // 重新加入，继续批量删除流程
+    click('mp:m3:sel-shift'); // Rejoin, continue the batch-delete flow
     click('cn:b3:sel-shift');
     click('mp:m3:enter');
     fireEvent.click(screen.getByRole('button', { name: /^删除所选（2）/ }));
     await waitFor(() => expect(screen.queryByText(/内部编辑/)).not.toBeInTheDocument());
-    // 分支 2 的 m2 仍在树上：4 个组件删 3（m3+f3+b3）→ 剩 1
+    // Branch 2's m2 is still in the tree: 4 components delete 3 (m3+f3+b3) -> 1 left
     await waitFor(() => expect(screen.getByText('1 个组件')).toBeInTheDocument());
   });
 
   it('保存为组件：单节点/多选集合/嵌套子树函数收集/集合悬空警告/画布创建入口', async () => {
     renderEditor();
-    // 无选中 → 组件库入口提示
+    // No selection -> component library entry hint
     await openLibraryTab();
     click('lib:create');
     await waitFor(() =>
@@ -1653,27 +1647,27 @@ describe('选择与删除', () => {
       tpl('comp-save'),
     );
     await waitFor(() => expect(byId('cn:w2')).toBeInTheDocument());
-    // 单节点右键保存（multiIds 空 → ids={id}）
+    // Single-node right-click save (multiIds empty -> ids={id})
     click('cn:w3:save-comp');
     await waitFor(() => expect(byId('scm:nodes').textContent).toBe('w3'));
     click('scm:close');
-    // 多选（含 modal 子树）后右键保存集合成员 → 保存整个集合；
-    // 函数收集递归 modal children 并按 id 去重
+    // Multi-select (including the modal subtree) then right-click save a set member -> saves the whole set;
+    // function collection recurses into modal children and dedupes by id
     click('mp:w1:sel-shift');
     click('cn:w2:sel-shift');
     click('cn:w2:save-comp');
     await waitFor(() => expect(byId('scm:nodes').textContent).toBe('w1,w2'));
     expect(byId('scm:fnIds').textContent).toBe('mail.send');
     click('scm:close');
-    // 注：「集合悬空 → 选中的组件不存在」分支（index.tsx L594-602）不可达：
-    // findNode 返回 undefined 而 L593 filter 只滤 null，空树时 selectedNodes
-    // 恒非空（元素为 undefined），实际行为是 collectFns 抛 TypeError。
-    // 详见交付说明的不可达清单，故此处不再构造该场景。
+    // Note: the "collection dangling -> selected component missing" branch (index.tsx L594-602) is unreachable:
+    // findNode returns undefined while the L593 filter only strips null, so on an empty tree selectedNodes
+    // is always non-empty (elements are undefined); the real behavior is collectFns throwing a TypeError.
+    // See the unreachable-clauses list in the delivery notes, so this scenario is not constructed here.
   });
 });
 
 // ---------------------------------------------------------------------------
-// 组件库模板插入（onInsert 分支矩阵）
+// Component library template insert (onInsert branch matrix)
 // ---------------------------------------------------------------------------
 describe('组件库模板插入', () => {
   it('普通插入：追加+选中首个+登记快照；requiredFunctions 命中注册、未命中跳过', async () => {
@@ -1689,7 +1683,7 @@ describe('组件库模板插入', () => {
     );
     await waitFor(() => expect(byId('cn:i1')).toBeInTheDocument());
     expect(byId('pp:node').textContent).toBe('i1');
-    // mail.send 命中 allFns → registerFn；ghost.fn 未命中 → 跳过（badge none）
+    // mail.send hits allFns -> registerFn; ghost.fn misses -> skipped (badge none)
     expect(byId('cn:i1:fn').textContent).toBe('mail.send');
     expect(byId('cn:i2:fn').textContent).toBe('none');
   });
@@ -1745,7 +1739,7 @@ describe('组件库模板插入', () => {
       [{ nodeId: 'd1', nodeTitle: '表', prop: 'refreshOnNode', kind: 'refresh', ref: 'outside-1' }],
     );
     await waitFor(() => expect(byId('drm:open').textContent).toBe('1'));
-    // 候选 = 全部节点（含容器/弹窗内）——flattenForCandidates 递归
+    // Candidates = all nodes (including containers/modals inside) - flattenForCandidates recurses
     expect(byId('drm:candidates').textContent).toBe('d1,d1c,d2');
     expect(byId('drm:refs').textContent).toBe('d1');
     danglingConfig.fixes = [
@@ -1754,7 +1748,7 @@ describe('组件库模板插入', () => {
     click('drm:apply');
     await waitFor(() => expect(propsJsonOf('d1')).toContain('d2'));
     await waitFor(() => expect(byId('drm:open').textContent).toBe('0'));
-    // 再次上报 + 空 fixes → 引用保持
+    // Re-report again + empty fixes -> reference kept
     insertViaLib(
       [
         {
@@ -1779,7 +1773,7 @@ describe('组件库模板插入', () => {
     click('drm:apply');
     await waitFor(() => expect(byId('drm:open').textContent).toBe('0'));
     expect(propsJsonOf('d1b')).toContain('outside-2');
-    // 直接关闭
+    // Close directly
     insertViaLib(
       [
         {
@@ -1830,14 +1824,14 @@ describe('组件库模板插入', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 快速起步（TemplateQuickStart）
+// Quick start (TemplateQuickStart)
 // ---------------------------------------------------------------------------
 describe('快速起步', () => {
   it('onPick：追加节点+选中+成功提示；requiredFunctions 命中登记；name 缺 zh-CN 回退 key、name 缺省空串', async () => {
-    mockedListDescriptors.mockResolvedValue([fnMail]); // requiredFunctions 命中 allFns → registerFn
+    mockedListDescriptors.mockResolvedValue([fnMail]); // requiredFunctions hits allFns -> registerFn
     renderEditor();
     await openLibraryTab();
-    // 等 allFns 就位（onPick 闭包读取 allFns）
+    // Wait for allFns to be in place (the onPick closure reads allFns)
     await waitFor(() => expect(byId('lib:avail').textContent).toBe('mail.send'));
     qsConfig.nodes = [
       { id: 'q1', type: 'fnTable', props: { functionId: 'player.list' } },
@@ -1853,19 +1847,19 @@ describe('快速起步', () => {
     expect(byId('drm:open').textContent).toBe('1');
     expect(screen.getByText('已从模板「名称-qs--normal」创建页面骨架')).toBeInTheDocument();
     click('drm:close');
-    // quick-start 仅空画布渲染：清空后重新出现，再验两轮 name 兜底
+    // quick-start only renders an empty canvas: clears and reappears, then verify the name fallback twice
     click('sl:reorder-empty');
     await waitFor(() => expect(byId('qs:pick')).toBeInTheDocument());
     qsConfig.nodes = [{ id: 'q3', type: 'button', props: { title: 'x' } }];
     qsConfig.tpl = tpl('qs--nokey', { name: {} });
-    qsConfig.dangling = null; // onPick 第三参 nullish 分支
+    qsConfig.dangling = null; // onPick third-argument nullish branch
     click('qs:pick');
     await waitFor(() =>
       expect(screen.getByText('已从模板「qs--nokey」创建页面骨架')).toBeInTheDocument(),
     );
     click('sl:reorder-empty');
     await waitFor(() => expect(byId('qs:pick')).toBeInTheDocument());
-    // name 缺省 → 空串
+    // name default -> empty string
     qsConfig.nodes = [{ id: 'q4', type: 'button', props: { title: 'y' } }];
     qsConfig.tpl = {
       key: 'qs--noname',
@@ -1882,7 +1876,7 @@ describe('快速起步', () => {
     qsConfig.tpl = tpl('qs--empty');
     click('qs:pick');
     await waitFor(() => expect(byId('pp:node').textContent).toBe('none'));
-    // 空白起步 → Canvas 显示「查看模板」入口（onShowTemplates 有值）
+    // Blank start -> the canvas shows the "view templates" entry (onShowTemplates has a value)
     click('qs:blank');
     await waitFor(() => expect(byId('canvas:show-templates')).toBeInTheDocument());
     click('canvas:show-templates');
@@ -1891,7 +1885,7 @@ describe('快速起步', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 预览切换
+// Preview toggle
 // ---------------------------------------------------------------------------
 describe('预览模式', () => {
   it('预览互斥渲染：左栏/画布/属性面板隐藏、运行时+计数显示、保存禁用；退出恢复', async () => {
@@ -1902,7 +1896,7 @@ describe('预览模式', () => {
       tpl('p--t'),
     );
     await waitFor(() => expect(byId('cn:pv1')).toBeInTheDocument());
-    // 按钮名含 eye 图标 aria-label 前缀；尾匹配并与「退出预览」区分
+    // The button name carries the eye-icon aria-label prefix; suffix-match and distinguish from "exit preview"
     fireEvent.click(screen.getByRole('button', { name: /[^退]预览$/ }));
     await waitFor(() => expect(byId('pr')).toBeInTheDocument());
     expect(byId('pr:count').textContent).toBe('1');
@@ -1919,7 +1913,7 @@ describe('预览模式', () => {
   it('空弹窗内联态：画布为空但 onShowTemplates 不提供（undefined 分支）', async () => {
     renderEditor();
     await openLibraryTab();
-    // modal 无 children 字段：canvasNodes 走 `?? []` 兜底
+    // The modal has no children field: canvasNodes falls back via `?? []`
     insertViaLib([{ id: 'em1', type: 'modal', props: { title: '空弹窗' } }], tpl('empty-modal'));
     await waitFor(() => expect(byId('mp:em1')).toBeInTheDocument());
     click('mp:em1:enter');
@@ -1930,7 +1924,7 @@ describe('预览模式', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 拖拽上下文（DndContext handlers + DragOverlay）
+// Drag context (DndContext handlers + DragOverlay)
 // ---------------------------------------------------------------------------
 describe('拖拽上下文', () => {
   it('onDragStart/onDragOver/onDragEnd 接线；落点高亮与复位', async () => {
@@ -1940,20 +1934,20 @@ describe('拖拽上下文', () => {
     await waitFor(() => expect(byId('cn:n1')).toBeInTheDocument());
     act(() => dndKitState.handlers.onDragStart?.({ active: { id: 'x' } }));
     expect(dndState.handleDragStart).toHaveBeenCalledTimes(1);
-    // 拖拽中 + over 命中 → 顶部蓝条
+    // Dragging + over hits -> the top blue bar
     act(() => dndState.setDragItem?.({ kind: 'basic', basicType: 'button' }));
     act(() => dndKitState.handlers.onDragOver?.({ over: { id: 'n1' } }));
     await waitFor(() => {
       const wrap = byId('cn:n1').parentElement as HTMLElement;
       expect(wrap.style.borderTop).not.toContain('transparent');
     });
-    // over 为空 → 复位透明
+    // over empty -> reset to transparent
     act(() => dndKitState.handlers.onDragOver?.({ over: null }));
     await waitFor(() => {
       const wrap = byId('cn:n1').parentElement as HTMLElement;
       expect(wrap.style.borderTop).toContain('transparent');
     });
-    // dragEnd：清 over + 分派 hook
+    // dragEnd: clear over + dispatch to the hook
     act(() => dndKitState.handlers.onDragEnd?.({ active: { id: 'x' }, over: null }));
     expect(dndState.handleDragEnd).toHaveBeenCalledTimes(1);
     act(() => dndState.setDragItem?.(null));
@@ -1982,7 +1976,7 @@ describe('拖拽上下文', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 画布重排与容器子节点移动
+// Canvas reorder and container child-node moves
 // ---------------------------------------------------------------------------
 describe('画布重排与子节点移动', () => {
   it('SortableList 页面级重排（reverse）；modal 内重排改 children', async () => {
@@ -1999,7 +1993,7 @@ describe('画布重排与子节点移动', () => {
     expect(firstGridContains('cn:z1')).toBe(true);
     click('sl:reorder');
     await waitFor(() => expect(firstGridContains('cn:z2')).toBe(true));
-    // modal 内重排
+    // Reorder inside a modal
     insertViaLib(
       [
         {
@@ -2018,7 +2012,7 @@ describe('画布重排与子节点移动', () => {
     click('mp:zm:enter');
     await waitFor(() => expect(byId('cn:zc1')).toBeInTheDocument());
     click('sl:reorder');
-    // 内联态画布顺序反转 → 退回页面级读占位卡 children
+    // Inline-state canvas order reversed -> falls back to reading the placeholder card's children
     await waitFor(() => expect(canvasOrder()).toEqual(['cn:zc2', 'cn:zc1']));
     fireEvent.click(screen.getByText('页面'));
     await waitFor(() => expect(byId('mp:zm:kids').textContent).toBe('zc2,zc1'));
@@ -2045,23 +2039,23 @@ describe('画布重排与子节点移动', () => {
     );
     const base = ['cn:v1', 'cn:v2', 'cn:vc'];
     await waitFor(() => expect(canvasOrder()).toEqual(base));
-    // v2 下移（与 vc 交换）
+    // v2 moves down (swaps with vc)
     click('cn:v2:down');
     await waitFor(() => expect(canvasOrder()).toEqual(['cn:v1', 'cn:vc', 'cn:v2']));
-    // v2 上移回到原位
+    // v2 moves up back to its original position
     click('cn:v2:up');
     await waitFor(() => expect(canvasOrder()).toEqual(base));
-    // v1 下移 → [v2, v1, vc]
+    // v1 moves down -> [v2, v1, vc]
     click('cn:v1:down');
     await waitFor(() => expect(canvasOrder()).toEqual(['cn:v2', 'cn:v1', 'cn:vc']));
-    // v1 上移回原位
+    // v1 moves up back to its original position
     click('cn:v1:up');
     await waitFor(() => expect(canvasOrder()).toEqual(base));
-    // 首位再上移：toIndex=-1 越界保护（顺序不变，引用相等不入历史）
+    // First element moves up again: toIndex=-1 out-of-bounds guard (order unchanged, equal reference does not enter history)
     click('cn:v1:up');
     await new Promise((r) => setTimeout(r, 20));
     expect(canvasOrder()).toEqual(base);
-    // 容器子节点：c0 上移（越界）→ 不动；下移 → 交换；再上移 → 换回；ghost id → 不动
+    // Container child node: c0 moves up (out of bounds) -> untouched; moves down -> swaps; moves up again -> swaps back; ghost id -> untouched
     click('cn:vc:cmv-up');
     await new Promise((r) => setTimeout(r, 20));
     expect(byId('cn:vc:kids').textContent).toBe('c0,c1');
@@ -2126,7 +2120,7 @@ describe('画布重排与子节点移动', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 回读编辑（?pageKey= 三 fetcher 矩阵 / 竞态 / 取消 / 模板新鲜度）
+// Readback edit (?pageKey= three-fetcher matrix / races / cancellation / template freshness)
 // ---------------------------------------------------------------------------
 describe('回读编辑', () => {
   const sections = [
@@ -2147,12 +2141,12 @@ describe('回读编辑', () => {
     await screen.findByText(/已载入页面 my-page（2 个区块）/, undefined, FIND);
     expect(pageKeyInput().value).toBe('my-page');
     await waitFor(() => expect(gridWrappers()).toHaveLength(2));
-    // 快照为空 → 不比对模板库（无 component-templates 请求）
+    // Empty snapshot -> no template-library comparison (no component-templates request)
     const tplFetch = mockedRequest.mock.calls.filter(
       ([url]) => typeof url === 'string' && url.includes('/api/v1/component-templates'),
     );
     expect(tplFetch).toHaveLength(0);
-    // keyTouched：回读后 derivedKey 不覆盖
+    // keyTouched: after readback derivedKey does not overwrite
     click('cp:fn:fnTable');
     await waitFor(() => expect(screen.getByText('3 个组件')).toBeInTheDocument());
     expect(pageKeyInput().value).toBe('my-page');
@@ -2168,7 +2162,7 @@ describe('回读编辑', () => {
   });
 
   it('fetcher1/2 抛错 → catch 逐源降级到 fetcher3（pageSpec / spec / 裸 resp 三形态）', async () => {
-    // 形态 a：resp.pageSpec.composite
+    // Shape a: resp.pageSpec.composite
     setRoutes({
       '/api/v1/proposals/composite--my-page': () => Promise.reject(new Error('x')),
       '/api/v1/proposals/my-page': () => Promise.reject(new Error('x')),
@@ -2177,7 +2171,7 @@ describe('回读编辑', () => {
     const { unmount } = renderWithKey();
     await screen.findByText(/已载入页面 my-page（2 个区块）/, undefined, FIND);
     unmount();
-    // 形态 b：resp.spec.composite
+    // Shape b: resp.spec.composite
     setRoutes({
       '/api/v1/proposals/composite--my-page': () => Promise.reject(new Error('x')),
       '/api/v1/proposals/my-page': () => Promise.reject(new Error('x')),
@@ -2232,20 +2226,20 @@ describe('回读编辑', () => {
     );
     renderWithKey();
     await waitFor(() => expect(mockedRequest).toHaveBeenCalled());
-    click('cp:basic:button'); // 用户先编辑
+    click('cp:basic:button'); // The user edits first
     await waitFor(() => expect(screen.getByText('1 个组件')).toBeInTheDocument());
     resolveSpec({ pageSpec: { composite: { sections } } });
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText(/已载入页面/)).not.toBeInTheDocument();
-    expect(screen.getByText('1 个组件')).toBeInTheDocument(); // 未被覆盖
-    // fnReload 触发 effect 重跑 → tree.length>0 早退（不发起新回读）
+    expect(screen.getByText('1 个组件')).toBeInTheDocument(); // Not overwritten
+    // fnReload triggers an effect re-run -> tree.length>0 early-exit (no new readback)
     act(() => scopeListener.current?.());
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.getByText('1 个组件')).toBeInTheDocument();
   });
 
   it('卸载后回读结果到达 → cancelled 分支不落地（成功形态 / 全空形态）', async () => {
-    // 成功形态：L223 cancelled 短路
+    // Success shape: the L223 cancelled short-circuit
     let resolveSpec: (v: unknown) => void = () => undefined;
     mockedRequest.mockImplementation(
       (url: string) =>
@@ -2262,7 +2256,7 @@ describe('回读编辑', () => {
     unmount();
     resolveSpec({ pageSpec: { composite: { sections } } });
     await new Promise((r) => setTimeout(r, 20));
-    // 全空形态：循环走完 L257 !cancelled 为 false
+    // All-empty shape: the loop walks L257 !cancelled to false
     mockedRequest.mockReset();
     mockedRequest.mockRejectedValue(new Error('down'));
     umiMock.__umiState.search = 'pageKey=cancelled-page';
@@ -2273,7 +2267,7 @@ describe('回读编辑', () => {
   });
 
   it('模板新鲜度：digest 不一致 → Alert；一致/无 digest → 不提示；usage 为空不比对', async () => {
-    // usage 非空 + digest 不一致 → Alert 列模板名
+    // usage non-empty + digest mismatch -> Alert lists the template name
     setRoutes({
       '/api/v1/proposals/composite--my-page': {
         pageSpec: {
@@ -2289,7 +2283,7 @@ describe('回读编辑', () => {
     expect(await screen.findByText('所用模板有新版本', undefined, FIND)).toBeInTheDocument();
     expect(await screen.findByText(/组合模板/, undefined, FIND)).toBeInTheDocument();
     unmount();
-    // digest 一致 → 不提示
+    // digest matches -> no prompt
     setRoutes({
       '/api/v1/proposals/composite--my-page': {
         pageSpec: {
@@ -2305,7 +2299,7 @@ describe('回读编辑', () => {
     await screen.findByText(/已载入页面 my-page/, undefined, FIND);
     expect(screen.queryByText('所用模板有新版本')).not.toBeInTheDocument();
     unmount();
-    // 模板库响应为 null → resp?.items 短路 + ?? [] 兜底空列表（不提示）
+    // Template-library response is null -> resp?.items short-circuits + `?? []` empty list (no prompt)
     setRoutes({
       '/api/v1/proposals/composite--my-page': {
         pageSpec: {
@@ -2321,7 +2315,7 @@ describe('回读编辑', () => {
   });
 
   it('模板库比对：数组响应形态同样解析；拉取失败静默', async () => {
-    // 数组形态
+    // Array shape
     setRoutes({
       '/api/v1/proposals/composite--my-page': {
         pageSpec: {
@@ -2337,7 +2331,7 @@ describe('回读编辑', () => {
     expect(await screen.findByText('所用模板有新版本', undefined, FIND)).toBeInTheDocument();
     expect(await screen.findByText(/数组模板/, undefined, FIND)).toBeInTheDocument();
     unmount();
-    // 拉取失败 → 静默（无 Alert、不阻断）
+    // Fetch fails -> silent (no Alert, does not block)
     mockedRequest.mockReset();
     mockedRequest.mockImplementation(async (url: string) => {
       if (typeof url === 'string' && url.includes('/api/v1/proposals/composite--my-page')) {
