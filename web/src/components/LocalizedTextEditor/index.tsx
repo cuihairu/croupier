@@ -1,16 +1,16 @@
 /**
- * LocalizedTextEditor - 多语言文本编辑器（紧凑型）
+ * LocalizedTextEditor - the multilingual text editor (compact)
  *
- * 契约（types/dashboard.ts LocalizedText）：key 为 BCP47 locale，与后端
- * spec.LocalizedText 一致。
+ * The contract (types/dashboard.ts LocalizedText): keys are BCP47 locales, consistent with the
+ * backend's spec.LocalizedText.
  *
- * 语言选项统一来自全局支持列表（src/locales/supported.ts，与界面语言
- * 切换器同源），下拉直接展示全集；已录入文案的语言带 ✓ 标记，当前
- * 界面语言默认选中。全局之外的语言（如 ru-RU）通过 🌐 气泡添加
- * 自定义 BCP47 locale。
+ * Language options come uniformly from the global supported list (src/locales/supported.ts, the
+ * same source as the UI language switcher); the dropdown shows the full set directly; languages
+ * with entered copy carry a check mark, and the current UI language is selected by default.
+ * Languages outside the global set (such as ru-RU) add a custom BCP47 locale through the globe bubble.
  *
- * 布局：单行 [locale 切换][输入框][🌐]，适配 inline 表单；
- * placeholder 为主语言文案，方便翻译对照。
+ * Layout: a single row [locale switch][input][globe icon], fitting inline forms;
+ * the placeholder shows the primary language's copy for translation reference.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -28,18 +28,18 @@ import {
 
 const { Text } = Typography;
 
-// 粗粒度 BCP47 校验：language-REGION / language-SCRIPT-REGION
+// Coarse BCP47 validation: language-REGION / language-SCRIPT-REGION
 const BCP47_PATTERN = /^[a-z]{2,3}(-[A-Za-z]{4})?(-[A-Z]{2}|[0-9]{3})$/i;
 
 export interface LocalizedTextEditorProps {
-  /** 缺省时由 antd Form.Item 注入（受控模式） */
+  /** Injected by antd Form.Item when omitted (controlled mode) */
   value?: LocalizedText;
   onChange?: (value: LocalizedText) => void;
-  /** 输入框占位（默认取主 locale 文案做翻译对照） */
+  /** The input placeholder (defaults to the primary locale's copy for translation reference) */
   placeholder?: string;
   size?: 'small' | 'middle';
   disabled?: boolean;
-  /** 初始编辑的语言（默认跟随当前界面语言） */
+  /** The language edited initially (defaults to following the current UI language) */
   defaultLocale?: string;
   style?: React.CSSProperties;
 }
@@ -70,7 +70,7 @@ export default function LocalizedTextEditor({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [customLocale, setCustomLocale] = useState('');
 
-  // 下拉 = 全局支持语言 ∪ 已录入的自定义语言
+  // The dropdown = global supported languages union the entered custom languages
   const selectableLocales = useMemo(() => {
     const extra = present.filter((k) => !SUPPORTED_LOCALE_LABELS[k]);
     return [...SUPPORTED_LOCALES.map((item) => item.value), ...extra];
@@ -88,8 +88,8 @@ export default function LocalizedTextEditor({
 
   const primaryHint = localizedText(value, REQUIRED_LOCALE, '');
 
-  // 默认语言缺失不阻断发布（发布只要求任一 locale 非空，T12 放宽），
-  // 仅在 🌐 气泡中提示推荐补录；非默认语言缺失不提示
+  // A missing default language does not block publishing (publishing requires just one non-empty locale, relaxed in T12),
+  // the recommendation to fill it in is only hinted in the globe bubble; a missing non-default language is not flagged
   const missingDefault = REQUIRED_LOCALES.filter((locale) => !(value || {})[locale]?.trim());
 
   const customContent = (
