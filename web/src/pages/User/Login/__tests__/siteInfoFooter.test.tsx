@@ -1,12 +1,19 @@
 /**
- * 登录页系统信息消费面（OPEN-ISSUES #49）
+ * The login page's site-info consumption surface
+ * (OPEN-ISSUES #49).
  *
- * ① 配置齐全：首页内容欢迎区 + 文档外链 + 用户协议/隐私政策入口渲染；
- * ② 协议入口点击：弹窗展示全文，关闭后消失；
- * ③ 未配置：零占位（区块与协议弹窗均不渲染）。
+ * 1) full config: the home-content welcome area + the docs
+ *    external link + the user-agreement/privacy-policy
+ *    entries render;
+ * 2) clicking an agreement entry: the dialog shows the
+ *    full text and disappears after closing;
+ * 3) unconfigured: zero placeholders (neither the sections
+ *    nor the agreement dialogs render).
  *
- * 全局 setupTests 的 useModel mock 不带 siteConfig，本文件本地覆写
- * @umijs/max 注入含系统信息键的 initialState（其余导出按全局 mock 同款口径）。
+ * The global setupTests useModel mock carries no
+ * siteConfig, so this file overrides @umijs/max locally
+ * to inject an initialState containing the site-info keys
+ * (the other exports match the global mock's conventions).
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -99,7 +106,7 @@ describe('Login 系统信息消费面（OPEN-ISSUES #49）', () => {
     fireEvent.click(await screen.findByText('用户协议'));
     expect(await screen.findByText('第一条 使用本平台即表示同意本协议')).toBeInTheDocument();
 
-    // 换开隐私政策：同一弹窗复用，内容切换
+    // switching to the privacy policy: the same dialog is reused and the content switches
     fireEvent.click(screen.getByText('隐私政策'));
     expect(await screen.findByText('我们仅收集运维必需的数据')).toBeInTheDocument();
     expect(screen.queryByText('第一条 使用本平台即表示同意本协议')).not.toBeInTheDocument();
@@ -110,8 +117,8 @@ describe('Login 系统信息消费面（OPEN-ISSUES #49）', () => {
 
     fireEvent.click(await screen.findByText('隐私政策'));
     await screen.findByText('我们仅收集运维必需的数据');
-    // antd Modal 渲染在 document.body portal；关闭动效在 jsdom 不走完（DOM
-    // 不卸载），关闭行为由 antd Modal 自身保证，此处锁定 Portal 可达性
+    // antd Modal renders in the document.body portal; the close animation does not finish in jsdom (the DOM
+    // stays mounted); the close behavior is guaranteed by antd Modal itself, so this locks the Portal reachability
     expect(document.querySelector('.ant-modal')).not.toBeNull();
   });
 });

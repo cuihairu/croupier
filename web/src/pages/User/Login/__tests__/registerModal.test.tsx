@@ -1,13 +1,21 @@
 /**
- * 登录页自助注册弹窗（OPEN-ISSUES #51b）
+ * The login page's self-service registration dialog
+ * (OPEN-ISSUES #51b).
  *
- * ① providers.register=true：登录页出现「注册账号」入口；点开弹窗填表提交，
- *    registerAccount 收到表单 payload，成功提示含用户名、弹窗关闭；
- * ② providers.register=false：入口不渲染（默认关闭）；
- * ③ 两次密码不一致：走表单校验，不发起请求。
+ * 1) providers.register=true: the login page shows the
+ *    register-account entry; opening the dialog, filling
+ *    the form and submitting hands the form payload to
+ *    registerAccount, the success toast includes the
+ *    username, and the dialog closes;
+ * 2) providers.register=false: the entry does not render
+ *    (off by default);
+ * 3) mismatched passwords: goes through form validation
+ *    and fires no request.
  *
- * 全局 setupTests 的 useModel mock 不带 siteConfig，本文件本地覆写
- * @umijs/max（其余导出按全局 mock 同款口径，同 passwordDisabled.test.tsx）。
+ * The global setupTests useModel mock carries no
+ * siteConfig, so this file overrides @umijs/max locally
+ * (the other exports match the global mock's conventions,
+ * same as passwordDisabled.test.tsx).
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -89,10 +97,10 @@ describe('Login 自助注册（OPEN-ISSUES #51b）', () => {
     });
     renderLogin();
 
-    // 无 href 的 <a> 没有 link 角色，按文本查入口
+    // an <a> without href has no link role; find the entry by text
     fireEvent.click(await screen.findByText('注册账号'));
 
-    // 弹窗出现（Modal 渲染进 document.body；placeholder 属性须用 findByPlaceholderText）
+    // the dialog appears (Modal renders into document.body; the placeholder attribute needs findByPlaceholderText)
     expect(await screen.findByPlaceholderText('请再次输入新密码')).toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText('username'), {
@@ -116,7 +124,7 @@ describe('Login 自助注册（OPEN-ISSUES #51b）', () => {
       }),
     );
     await waitFor(() => expect(mockSuccess).toHaveBeenCalledWith('账号 newuser 注册成功，请登录'));
-    // 成功后弹窗关闭、表单重置
+    // after success the dialog closes and the form resets
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: '注 册' })).not.toBeInTheDocument(),
     );

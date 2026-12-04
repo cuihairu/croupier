@@ -1,6 +1,8 @@
 /**
- * PasswordModal 覆盖收口（web 覆盖率巡检：onFinish 成功/失败翼 + confirm
- * 校验器此前零触达）。文案取 zh-CN locale 值。
+ * The PasswordModal coverage closure (the web coverage
+ * patrol: the onFinish success/failure wings + the
+ * confirm validator were previously untouched). Copy uses
+ * the zh-CN locale values.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -22,7 +24,7 @@ function renderWithApp(onClose: () => void = () => {}) {
 }
 
 async function fillAndSubmit(values: { current: string; password: string; confirm?: string }) {
-  // ModalForm（destroyOnHidden）的字段挂载在 open 后的异步帧，用 findBy 轮询
+  // ModalForm's (destroyOnHidden) fields mount on the async frame after open; poll with findBy
   fireEvent.change(await screen.findByPlaceholderText('请输入当前密码'), {
     target: { value: values.current },
   });
@@ -55,7 +57,7 @@ describe('PasswordModal', () => {
         password: 'new-pass-1',
       }),
     );
-    // onFinish 返回 true → ModalForm 触发 onOpenChange(false) → onClose
+    // onFinish returning true -> ModalForm fires onOpenChange(false) -> onClose
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(await screen.findByText('密码更新成功')).toBeInTheDocument();
   });
@@ -69,7 +71,7 @@ describe('PasswordModal', () => {
 
     await waitFor(() => expect(mockChange).toHaveBeenCalled());
     expect(await screen.findByText('更新密码失败')).toBeInTheDocument();
-    // 失败按 ModalForm 语义保持开启
+    // failure keeps it open per ModalForm semantics
     await waitFor(() => expect(screen.getByText('修改密码')).toBeInTheDocument());
     expect(onClose).not.toHaveBeenCalled();
   });

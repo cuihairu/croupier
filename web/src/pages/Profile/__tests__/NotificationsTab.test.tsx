@@ -1,11 +1,16 @@
 /**
- * 「消息通知」Tab 重构回归（docs/BUGS.md BUG-021）。
+ * The notifications Tab refactor regression (docs/BUGS.md
+ * BUG-021).
  *
- * 修复前这个 Tab 顶部挂着管理员的 primary 按钮「发送消息」，把广播入口放在了
- * 所有用户都有的个人中心里——既越权又语义错位。现在：
- *   ① 收到的通知列表（未读高亮 + 单条/全部标为已读 + 详情）
- *   ② 通知渠道偏好（状态完全来自后端）
- *   ③ 不再有任何发送/广播入口
+ * Before the fix this Tab carried the admin-only primary
+ * button send-message at its top, putting the broadcast
+ * entry in the personal center every user has -- both
+ * over-privileged and semantically misplaced. Now:
+ *   1) the received-notification list (unread highlight +
+ *      mark-as-read per item / all + details)
+ *   2) the notification channel preferences (state comes
+ *      entirely from the backend)
+ *   3) no more send/broadcast entries
  */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -61,7 +66,7 @@ describe('NotificationsTab ③ 不再有广播入口', () => {
     expect(screen.queryByText('发送消息')).toBeNull();
     expect(screen.queryByText('广播')).toBeNull();
     expect(screen.queryByText(/发送/)).toBeNull();
-    // props 层面也不再接受 isAdminUser / onSendClick
+    // the props level no longer accepts isAdminUser / onSendClick either
     expect(screen.queryByTestId('notifications-send')).toBeNull();
   });
 });
@@ -146,7 +151,7 @@ describe('NotificationsTab ② 通知渠道偏好', () => {
     });
     expect(screen.getByTestId('channel-row-in_app')).toBeInTheDocument();
     expect(screen.getByTestId('channel-row-sms')).toBeInTheDocument();
-    // 短信未接入：不得出现「已开启」
+    // SMS not wired up: the "already on" copy must not appear
     expect(screen.getByTestId('channel-row-sms')).toHaveTextContent('未接入短信服务');
     expect(screen.getByTestId('channel-row-sms')).not.toHaveTextContent('已开启');
   });
@@ -157,7 +162,7 @@ describe('NotificationsTab ② 通知渠道偏好', () => {
         { key: 'sms', available: false, reason: 'sms provider not configured' },
       ],
     });
-    // 断言的是 NotificationChannels 组件的契约，与 SecurityTab 中的一致
+    // what is asserted is the NotificationChannels component's contract, the same one as in SecurityTab
     expect(
       within(screen.getByTestId('channel-list')).getByTestId('channel-row-sms'),
     ).toBeInTheDocument();

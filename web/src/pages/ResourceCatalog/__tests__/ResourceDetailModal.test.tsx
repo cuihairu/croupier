@@ -1,4 +1,4 @@
-/** ResourceDetailModal 覆盖：基本渲染、状态分支、交互回调。 */
+/** ResourceDetailModal coverage: basic rendering, state branches, interaction callbacks. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ResourceDetailModal from '../ResourceDetailModal';
@@ -186,7 +186,7 @@ describe('ResourceDetailModal', () => {
   it('函数列表渲染函数 ID 和能力', () => {
     renderModal();
     expect(screen.getAllByText('player.list').length).toBeGreaterThan(0);
-    // capabilityLabels 映射: collection_query → 列表查询
+    // the capabilityLabels mapping: collection_query -> list query
     expect(screen.getByText('列表查询')).toBeInTheDocument();
   });
 
@@ -352,7 +352,7 @@ describe('ResourceDetailModal', () => {
         total: 1,
       },
     });
-    // 版本表渲染成功，changeReason 可见
+    // the version table renders successfully and changeReason is visible
     expect(screen.getByText('test')).toBeInTheDocument();
   });
 
@@ -372,7 +372,7 @@ describe('ResourceDetailModal', () => {
         },
       }),
     });
-    // 三个「未配置」
+    // the three "not configured" instances
     const unconfigured = screen.getAllByText('未配置');
     expect(unconfigured.length).toBeGreaterThanOrEqual(3);
   });

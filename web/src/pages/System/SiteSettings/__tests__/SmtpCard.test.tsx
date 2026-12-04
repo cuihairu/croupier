@@ -1,13 +1,21 @@
 /**
- * SMTP 邮件服务卡单测（OPEN-ISSUES #55，运维 Tab 内）。
+ * The SMTP mail-service card unit test (OPEN-ISSUES #55,
+ * inside the ops Tab).
  *
- * 锁定契约：emailEnabled 关闭时仅渲染开关（零表单）、开启渲染传输细节
- * （服务器/端口/用户名/密码徽标/发件人/加密 Select/认证 Select/跳过校验
- * Switch）；端口数字直提；加密/认证空值保存走 clearSiteSetting（恢复自动/
- * 默认）；迁移后 NotificationTab 不再有这些字段。
+ * Locked contract: with emailEnabled off only the switch
+ * renders (zero form), with it on the transport details
+ * render (server / port / username / password badge /
+ * sender / encryption Select / auth Select /
+ * skip-verification Switch); the port number is lifted
+ * directly; saving an empty encryption/auth value goes
+ * through clearSiteSetting (restoring automatic/default);
+ * after the migration NotificationTab no longer has these
+ * fields.
  *
- * mock 口径沿用同目录 NotificationTab.test.tsx：services/api/sites 三方法
- * jest.mock、@umijs/max 本地 mock；message 经真实 antd App 渲染进 portal。
+ * Mock conventions follow the same directory's
+ * NotificationTab.test.tsx: the three services/api/sites
+ * methods jest.mocked, @umijs/max a local mock; message
+ * renders into the portal through the real antd App.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -109,10 +117,10 @@ describe('SmtpCard（OPEN-ISSUES #55）', () => {
     expect(screen.getByDisplayValue(465)).toBeInTheDocument();
     expect(screen.getByDisplayValue('noreply@example.com')).toBeInTheDocument();
     expect(screen.getByText('已配置 •••ab12')).toBeInTheDocument();
-    // Select 显示所选标签（ssl → SSL/TLS（隐式））
+    // the Select shows the chosen label (ssl -> SSL/TLS (implicit))
     expect(screen.getAllByText('SSL/TLS（隐式）').length).toBeGreaterThan(0);
     expect(screen.getAllByText('AUTH LOGIN（强制）').length).toBeGreaterThan(0);
-    // 开关：邮件通知 + 跳过校验
+    // switches: email notification + skip verification
     const switches = screen.getAllByRole('switch');
     expect(switches).toHaveLength(2);
     expect(switches[0]).toBeChecked();
@@ -186,7 +194,7 @@ describe('SmtpCard（OPEN-ISSUES #55）', () => {
   });
 });
 
-// ---- 发送测试邮件（OPEN-ISSUES #51c 补欠 #55 边界） ----
+// ---- send test email (OPEN-ISSUES #51c filling the #55 boundary) ----
 
 describe('SmtpCard 测试邮件', () => {
   async function openAndFill(email: string) {

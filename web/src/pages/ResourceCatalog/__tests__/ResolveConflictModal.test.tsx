@@ -1,5 +1,8 @@
-/** ResolveConflictModal：候选值 Tag（displaySemanticValue JSON 解析）、
- * 采用来源下拉只列有值来源、确认/取消回调、conflict 缺省时只出弹窗外壳。 */
+/** ResolveConflictModal: the candidate value Tags (the
+ * displaySemanticValue JSON parsing), the adopt-source
+ * dropdown listing only sources with values, the
+ * confirm/cancel callbacks, and the shell-only dialog
+ * when conflict is missing. */
 import React from 'react';
 import { Form } from 'antd';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -30,7 +33,7 @@ const CONFLICT: SemanticConflictInfo = {
   values: {
     platform_review: '"uid"',
     sdk_explicit: 'player_id',
-    // openapi_rest 故意缺省：候选 Tag 与下拉选项都不应出现
+    // openapi_rest deliberately missing: neither the candidate Tags nor the dropdown options should appear
   },
 };
 
@@ -69,10 +72,10 @@ describe('ResolveConflictModal', () => {
     render(<Harness conflict={CONFLICT} onOk={jest.fn()} onCancel={jest.fn()} />);
     expect(screen.getByText('字段')).toBeInTheDocument();
     expect(screen.getByText('identityField')).toBeInTheDocument();
-    // displaySemanticValue：'"uid"' JSON.parse 后取字符串值
+    // displaySemanticValue: after JSON.parse, '"uid"' takes the string value
     expect(screen.getByText(/平台确认:\s*uid/)).toBeInTheDocument();
     expect(screen.getByText(/SDK 显式:\s*player_id/)).toBeInTheDocument();
-    // 缺省来源不出 Tag
+    // a missing source renders no Tag
     expect(screen.queryByText(/OpenAPI REST/)).not.toBeInTheDocument();
   });
 

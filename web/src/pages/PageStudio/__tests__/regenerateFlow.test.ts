@@ -1,11 +1,18 @@
 /**
- * 「重新生成草稿」冲突恢复流回归（OPEN-ISSUES #31）。
+ * The regenerate-draft conflict recovery flow regression
+ * (OPEN-ISSUES #31).
  *
- * 后端 regenerate 的 draftRevision 乐观锁是保护性的（regenerate 会覆盖
- * 草稿），但 revision 快照来自页面加载，accept-and-publish / 批量重发布 /
- * 其他运营保存都会在服务端 bump revision——409 成为常态死胡同。
- * 恢复契约：409 + details.current → 知情确认 → 用 current 重试一次。
- * （修复前红：无本模块，冲突被 catch 吞成通用「重新生成草稿失败」。）
+ * The backend regenerate's draftRevision optimistic lock is
+ * protective (regenerate overwrites the draft), but the
+ * revision snapshot comes from page load --
+ * accept-and-publish, batched re-publish, and other
+ * operator saves all bump the revision server-side, making
+ * 409 a routine dead end.
+ * The recovery contract: 409 + details.current -> an
+ * informed confirm -> one retry with current.
+ * (Red before the fix: this module did not exist, and the
+ * conflict was swallowed by catch into a generic
+ * regenerate-failed toast.)
  */
 import { extractConflictCurrentRevision, runRegenerate } from '../regenerateFlow';
 import type { RegenerateFlowDeps } from '../regenerateFlow';
@@ -33,7 +40,7 @@ function makeDeps(overrides: Partial<RegenerateFlowDeps> = {}): {
     failures: 0,
     successes: [] as unknown[],
   };
-  // 记录器恒在：overrides.regenerate 只决定「返回什么」，revision 记录不被覆盖
+  // the recorder is always present: overrides.regenerate only decides what to return; the revision recording is not overridden
   const rawRegenerate: RegenerateFlowDeps['regenerate'] =
     overrides.regenerate ??
     (async (_pageKey: string, revision: number) => ({ page: {}, draftRevision: revision + 1 }));
@@ -91,9 +98,9 @@ describe('runRegenerate', () => {
         .mockResolvedValueOnce({ page: {}, draftRevision: 8 }),
     });
     await runRegenerate('p1', 3, deps);
-    // 确认弹窗展示服务端当前版本
+    // the confirm dialog shows the server's current revision
     expect(calls.confirmTitles).toEqual(['草稿版本已过期（第 7 版）']);
-    // 重试用的是服务端 revision 而非本地快照
+    // the retry uses the server's revision rather than the local snapshot
     expect(calls.revisions).toEqual([3, 7]);
     expect(calls.successes).toHaveLength(1);
     expect(calls.failures).toBe(0);
