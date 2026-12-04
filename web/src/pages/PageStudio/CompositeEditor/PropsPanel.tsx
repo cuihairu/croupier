@@ -17,8 +17,8 @@ import { schemaProperties } from './types';
 
 const { Text } = Typography;
 
-/** 属性面板：读选中组件 propSchema → rjsf 渲染（amis panelControls 的形）。
- * Appsmith 式分区：配置 / 动作 两个 Tab；选中按钮自动切到「动作」。 */
+/** Props panel: reads the selected component's propSchema -> rendered via rjsf (the shape of amis panelControls).
+ * Appsmith-style split: the config / actions tabs; selecting a button auto-switches to "actions". */
 export default function PropsPanel({
   node,
   nodes,
@@ -35,19 +35,19 @@ export default function PropsPanel({
   allFns: FunctionDescriptor[];
   fnById: Map<string, FunctionDescriptor>;
   onPatch: (patch: Record<string, unknown>) => void;
-  /** V5：变量改名（同步重写树内引用）；非法/冲突由本组件先校验拦截。 */
+  /** V5: variable rename (references in the tree are rewritten in sync); invalid/conflicting names are intercepted here by validation first. */
   onRenameVariable?: (newName: string) => void;
   onDelete: () => void;
-  /** 无弹窗时按钮动作内联创建（建弹窗+装表单+绑定）。 */
+  /** Inline creation for button actions when there is no modal (create modal + attach form + bind). */
   onCreateModal?: (fn: FunctionDescriptor) => void;
-  /** T9：unbound 函数「去绑定」——打开编辑器内绑定抽屉。 */
+  /** T9: "unbind" for unbound functions -- opens the in-editor binding drawer. */
   onOpenBinding?: (fn: FunctionDescriptor) => void;
 }) {
   const intl = useIntl();
   const def = node ? getComponent(node.type) : undefined;
   const [activeTab, setActiveTab] = useState<string>('config');
 
-  // 选中按钮时自动切到「动作」Tab（用户选按钮通常就是为了配事件）
+  // selecting a button auto-switches to the "actions" tab (users usually pick a button precisely to configure its events)
   useEffect(() => {
     if (node?.type === 'button') setActiveTab('actions');
     else setActiveTab('config');
@@ -233,11 +233,11 @@ export default function PropsPanel({
                     initialValues={node.props as Record<string, never>}
                     hideSubmit
                     onValuesChange={(_, all) => {
-                      // SchemaFormRenderer 契约：(changedValues, allValues) 且第一参
-                      // 恒为 {}（见其 handleChangeEvent）——必须取第二参，否则编辑
-                      // 从不落树。只发与现值不同的键，避免每次击键把整个 props
-                      // 全量写入（换绑分支按 functionId 变化判断，全量回写无碍，
-                      // 但 diff 后语义更精确）。
+                      // the SchemaFormRenderer contract: (changedValues, allValues) and the first argument
+                      // is always {} (see its handleChangeEvent) -- the second argument must be used, otherwise edits
+                      // never land in the tree. Only keys that differ from the current value are emitted, so every keystroke does not write the entire props
+                      // in full (the rebind branch decides by functionId change, so a full write-back would be harmless,
+                      // but the diff gives more precise semantics).
                       const next = all as Record<string, unknown>;
                       const patch: Record<string, unknown> = {};
                       for (const k of plainKeys) {
@@ -329,8 +329,8 @@ export default function PropsPanel({
   );
 }
 
-/** V5 变量名输入框（§3.2）：格式 + 唯一性校验，提交改名时同步重写树内引用。
- * 旧页面回读的遗留 key（如 player.list，非 camelCase）展示琥珀提示，不强制改写。 */
+/** V5 variable-name input (§3.2): format + uniqueness validation; submitting a rename rewrites in-tree references in sync.
+ * Legacy keys read back from old pages (e.g. player.list, non-camelCase) show an amber notice and are not forcibly rewritten. */
 function VarNameInput({
   node,
   nodes,
@@ -367,7 +367,7 @@ function VarNameInput({
     setTouched(false);
     const next = draft.trim();
     if (next === declared || invalid || next === '') return;
-    // 有 onRenameVariable 走引用同步重写；否则退化为直接 patch（不改引用）
+    // with onRenameVariable, references are rewritten in sync; otherwise it degrades to a direct patch (references untouched)
     if (onRename) onRename(next);
     else onPatch({ sectionKey: next });
   };
