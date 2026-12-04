@@ -16,7 +16,7 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// 表格驱动：[名称, 调用, 期望 URL, 期望 options]
+// table-driven: [name, call, expected URL, expected options]
 type Case = {
   name: string;
   call: () => Promise<unknown>;
@@ -111,8 +111,8 @@ const cases: Case[] = [
 describe('site settings & auth provider API adapters', () => {
   beforeEach(() =>
     mockedRequest.mockReset().mockImplementation((url: string) => {
-      // fetchLoginProviders 现校验响应形态：providers URL 须回合法对象，
-      // 其余端点维持 undefined 旧默认。
+      // fetchLoginProviders now validates the response shape: the providers URL must return a legal object,
+      // the other endpoints keep the old undefined default.
       if (url === '/api/v1/auth/providers') {
         return Promise.resolve({
           local: true,
@@ -150,9 +150,9 @@ describe('site settings & auth provider API adapters', () => {
   });
 
   it('fetchLoginProviders throws on non-object payload (SPA fallback HTML)', async () => {
-    // 回归：路由缺失时静态服务器 SPA 兜底回 index.html（200 HTML 字符串），
-    // 曾被误读为 providers 使账密表单「停用」，mock E2E 全灭——必须抛错
-    // 让登录页 fail-open。
+    // regression: with the route missing, the static server's SPA fallback returns index.html (a 200 HTML string),
+    // which was once misread as providers, disabling the credential form and killing the mock E2E wholesale -- it must throw
+    // so the login page fails open.
     mockedRequest.mockResolvedValue('<!doctype html><html>…</html>');
     await expect(fetchLoginProviders()).rejects.toThrow('invalid login providers payload');
   });

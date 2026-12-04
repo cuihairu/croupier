@@ -1,8 +1,10 @@
 /**
- * fieldPath（SUI-019 呈现路径寻址）纯函数矩阵：
- * 裸顶层 key 兼容、JSON Pointer 对象子字段、数组项字段（`-`）、
- * `~0`/`~1` 转义（键名含点或斜杠）、未知路径诊断，以及按路径的
- * 取值/写入/剔除（含穿过数组时不裁剪）。
+ * The fieldPath (SUI-019 presentation-path addressing)
+ * pure-function matrix: the bare top-level key compatibility,
+ * JSON Pointer object sub-fields, array item fields (`-`),
+ * `~0`/`~1` escaping (keys with dots or slashes), unknown-path
+ * diagnostics, and the per-path read/write/remove (including not
+ * truncating when passing through an array).
  */
 import {
   crossesArray,
@@ -82,10 +84,10 @@ describe('schema 定位', () => {
   });
 
   it('键名含点或斜杠：按字面属性名定位', () => {
-    // 点号不需转义；斜杠用 ~1 转义后与指针段分隔符区分
+    // dots need no escaping; a slash escaped as ~1 stays distinct from the pointer's segment separator
     expect(resolveFieldSchema(ROOT, '/a.b').property).toBe('a.b');
     expect(resolveFieldSchema(ROOT, '/x~1y').property).toBe('x/y');
-    // 点号嵌套路径不是指针：按字面属性名查找
+    // a dot-nested path is not a pointer: looked up as a literal property name
     expect(resolveFieldSchema(ROOT, 'address.street').container).toBeNull();
     expect(resolveFieldSchema(ROOT, 'address.street').reason).toMatch(/不在/);
   });
@@ -116,7 +118,7 @@ describe('值寻址与按路径投影', () => {
     expect(next.address?.zip).toBe('310010');
     expect(next.address?.street).toBe('ninth');
     expect(next.city).toBe('hz');
-    // 顶层 key 与嵌套写入同路径语义
+    // top-level keys share the same path semantics as nested writes
     expect(setAtPath(values, 'city', 'hz2').city).toBe('hz2');
   });
 
@@ -147,7 +149,7 @@ describe('uiSchema 注入与 required 摘除', () => {
     expect(uiSchema).toEqual({
       tags: { '-': { label: { 'ui:options': { readOnly: true } } } },
     });
-    // 数组项之外按属性名注入
+    // beyond array items, injected by property name
     const nested = resolveFieldSchema(ROOT, '/address/street');
     expect(nested.uiTokens).toEqual(['address', 'street']);
     uiSchemaNodeAt(uiSchema, nested.uiTokens)['ui:widget'] = 'hidden';
@@ -180,7 +182,7 @@ describe('uiSchema 注入与 required 摘除', () => {
     expect(toggleRequiredAt(top, 'flag', true)).toBe(true);
     expect(root.required).toEqual(['flag']);
 
-    // 未知路径不改动 schema
+    // an unknown path leaves the schema untouched
     const ghost = resolveFieldSchema(root, '/address/ghost');
     expect(toggleRequiredAt(ghost, 'ghost', false)).toBe(false);
   });

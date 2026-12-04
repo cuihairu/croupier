@@ -1,7 +1,9 @@
 /**
- * formValidation（SUI-021 保存/发布前校验）矩阵：
- * 与 internal/dashboard/spec/form_validation.go 对齐的字段/分组/控件/宽度规则、
- * 未知字段（含 JSON Pointer 与 ~0/~1 转义），以及 PageSpec 全量遍历。
+ * The formValidation (SUI-021 pre-save/publish validation)
+ * matrix: the field/group/control/width rules aligned with
+ * internal/dashboard/spec/form_validation.go, unknown fields
+ * (including JSON Pointer and ~0/~1 escaping), and the full
+ * PageSpec traversal.
  */
 import { collectFormValidationIssues, validateFormPresentation } from '../formValidation';
 import type { FormPresentationSpec, JSONSchema } from '@/types/dashboard';
@@ -330,7 +332,7 @@ describe('collectFormValidationIssues', () => {
 });
 
 // ---------------------------------------------------------------------------
-// SUI-033：命名展示变体校验（与 Go validateFormPresentation 的变体规则对齐）
+// SUI-033: named presentation-variant validation (aligned with Go validateFormPresentation's variant rules)
 // ---------------------------------------------------------------------------
 
 describe('form display variants (SUI-033)', () => {
@@ -349,7 +351,10 @@ describe('form display variants (SUI-033)', () => {
   const formWithVariants = (overrides?: Record<string, unknown>) => ({
     jsonSchema: SCHEMA,
     layout: 'vertical',
-    fields: [{ key: 'name', widget: 'Input' }, { key: 'count', widget: 'InputNumber' }],
+    fields: [
+      { key: 'name', widget: 'Input' },
+      { key: 'count', widget: 'InputNumber' },
+    ],
     variants: validVariants(),
     ...overrides,
   });
@@ -379,7 +384,10 @@ describe('form display variants (SUI-033)', () => {
   });
 
   it('rejects a defaultVariant that resolves to nothing', () => {
-    const issues = validateFormPresentation(formWithVariants({ defaultVariant: 'dense' }), 'operation.form');
+    const issues = validateFormPresentation(
+      formWithVariants({ defaultVariant: 'dense' }),
+      'operation.form',
+    );
     expect(issues).toHaveLength(1);
     expect(issues[0]).toEqual({
       field: 'operation.form.defaultVariant',
@@ -389,9 +397,10 @@ describe('form display variants (SUI-033)', () => {
 
     const noVariants = { jsonSchema: SCHEMA, defaultVariant: 'compact' };
     expect(
-      validateFormPresentation(noVariants as unknown as FormPresentationSpec, 'operation.form').some(
-        (issue) => issue.code === 'form_variant_default_unknown',
-      ),
+      validateFormPresentation(
+        noVariants as unknown as FormPresentationSpec,
+        'operation.form',
+      ).some((issue) => issue.code === 'form_variant_default_unknown'),
     ).toBe(true);
 
     expect(
@@ -408,7 +417,9 @@ describe('form display variants (SUI-033)', () => {
     expect(issues).toHaveLength(1);
     expect(issues[0]).toEqual({
       field: 'operation.form.variants[1].fields[0].key',
-      message: expect.stringContaining('form variant field "removed" cannot be resolved in jsonSchema'),
+      message: expect.stringContaining(
+        'form variant field "removed" cannot be resolved in jsonSchema',
+      ),
       code: 'form_variant_field_unknown',
     });
   });
@@ -426,8 +437,8 @@ describe('form display variants (SUI-033)', () => {
   });
 
   it('rejects call-affecting overrides on variant fields', () => {
-    // 浏览器端 JSON.parse 不丢键：白名单外的键直接计数
-    //（与 Go FormVariantFieldSpec.UnmarshalJSON 的 UnknownKeys 审计等价）。
+    // the browser-side JSON.parse keeps every key: keys outside the whitelist count directly
+    // (equivalent to Go FormVariantFieldSpec.UnmarshalJSON's UnknownKeys audit).
     const wired = JSON.parse(
       JSON.stringify({
         jsonSchema: SCHEMA,
@@ -435,7 +446,9 @@ describe('form display variants (SUI-033)', () => {
         variants: [
           {
             key: 'compact',
-            fields: [{ key: 'name', widget: 'Input', required: true, visible: false, defaultValue: 'x' }],
+            fields: [
+              { key: 'name', widget: 'Input', required: true, visible: false, defaultValue: 'x' },
+            ],
           },
         ],
       }),
@@ -451,11 +464,13 @@ describe('form display variants (SUI-033)', () => {
 
   it('applies widget and width rules to variant fields', () => {
     const form = formWithVariants();
-    (form.variants as Array<{ fields: Array<{ key: string; widget?: string; width?: number }> }>)[1].fields = [
-      { key: 'name', widget: 'Nonsense' },
-    ];
+    (
+      form.variants as Array<{ fields: Array<{ key: string; widget?: string; width?: number }> }>
+    )[1].fields = [{ key: 'name', widget: 'Nonsense' }];
     expect(
-      validateFormPresentation(form, 'operation.form').some((issue) => issue.code === 'form_widget_invalid'),
+      validateFormPresentation(form, 'operation.form').some(
+        (issue) => issue.code === 'form_widget_invalid',
+      ),
     ).toBe(true);
 
     const badType = formWithVariants();
@@ -480,35 +495,38 @@ describe('form display variants (SUI-033)', () => {
 
   it('validates variant groups against schema and merged declarations', () => {
     const dupGroup = formWithVariants();
-    (dupGroup.variants as Array<{ groups?: Array<{ key: string; fields: string[] }> }>)[1].groups = [
-      { key: 'base', fields: ['name'] },
-      { key: 'base', fields: ['count'] },
-    ];
+    (dupGroup.variants as Array<{ groups?: Array<{ key: string; fields: string[] }> }>)[1].groups =
+      [
+        { key: 'base', fields: ['name'] },
+        { key: 'base', fields: ['count'] },
+      ];
     expect(
       validateFormPresentation(dupGroup, 'operation.form').some(
         (issue) => issue.code === 'form_group_key_duplicate',
       ),
     ).toBe(true);
 
-    // 字段既不在基础 fields 也不在本变体 fields → 拒绝
+    // a field in neither the base fields nor this variant's fields -> rejected
     const undeclared = formWithVariants();
-    (undeclared.variants as Array<{ groups?: Array<{ key: string; fields: string[] }> }>)[1].groups = [
-      { key: 'g', fields: ['flag'] },
-    ];
+    (
+      undeclared.variants as Array<{ groups?: Array<{ key: string; fields: string[] }> }>
+    )[1].groups = [{ key: 'g', fields: ['flag'] }];
     const undeclaredIssues = validateFormPresentation(undeclared, 'operation.form');
     expect(undeclaredIssues.some((issue) => issue.code === 'form_group_field_unknown')).toBe(true);
     expect(
       undeclaredIssues.find((issue) => issue.code === 'form_group_field_unknown')?.message,
     ).toContain('not declared in form.fields or variant fields');
 
-    // 变体 fields 声明过的 key 允许进变体分组
+    // keys declared in the variant's fields are allowed into variant groups
     const declared = formWithVariants();
-    (declared.variants as Array<{ fields: Array<{ key: string; widget?: string }>; groups?: Array<{ key: string; fields: string[] }> }>)[1].fields = [
-      { key: 'flag', widget: 'Switch' },
-    ];
-    (declared.variants as Array<{ groups?: Array<{ key: string; fields: string[] }> }>)[1].groups = [
-      { key: 'g', fields: ['name', 'flag'] },
-    ];
+    (
+      declared.variants as Array<{
+        fields: Array<{ key: string; widget?: string }>;
+        groups?: Array<{ key: string; fields: string[] }>;
+      }>
+    )[1].fields = [{ key: 'flag', widget: 'Switch' }];
+    (declared.variants as Array<{ groups?: Array<{ key: string; fields: string[] }> }>)[1].groups =
+      [{ key: 'g', fields: ['name', 'flag'] }];
     expect(validateFormPresentation(declared, 'operation.form')).toEqual([]);
   });
 

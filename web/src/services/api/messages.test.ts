@@ -40,12 +40,12 @@ describe('messages API adapters', () => {
       expect(mockedRequest).toHaveBeenCalledWith('/api/v1/messages/unread-count');
     });
 
-    // 不可达 branch：getToken() 第 41 行 `typeof window !== 'undefined'` 的 else 分支
-    // （SSR/Node 守卫）。jest.config.ts 固定 testEnvironment: 'jsdom'，jsdom 全局 `window`
-    // 为 configurable:false 的 getter-only 访问器（Object.getOwnPropertyDescriptor 实测），
-    // 测试内赋值/delete/defineProperty 均无法使其变为 undefined；改用 node 环境又会因全局
-    // setupFiles（tests/setupTests.jsx 首行 Object.defineProperty(window,...)）抛
-    // ReferenceError 而无法加载。该分支在本套件结构性不可达，列为防御性豁免。
+    // the unreachable branch: the else arm of getToken()'s line-41 `typeof window !== 'undefined'`
+    // (the SSR/Node guard). jest.config.ts pins testEnvironment: 'jsdom', and jsdom's global `window`
+    // is a configurable:false getter-only accessor (verified with Object.getOwnPropertyDescriptor);
+    // assignment/delete/defineProperty inside a test cannot make it undefined; switching to the node environment
+    // instead fails to load because the global setupFiles (tests/setupTests.jsx's first line
+    // Object.defineProperty(window,...)) throws ReferenceError. The branch is structurally unreachable in this suite; listed as a defensive exemption.
   });
 
   describe('listMessages', () => {

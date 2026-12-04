@@ -1,10 +1,16 @@
 /**
- * utils/themeMode 单测：三档偏好（亮/暗/跟随系统）的读取/解析/持久化/订阅。
+ * The utils/themeMode unit test: reading/parsing/persistence/
+ * subscription of the three preference tiers (light/dark/follow
+ * the system).
  *
- * 契约：
- * - 未写入或脏值 → 'system'（跟随系统）；旧版只写过 light/dark，视为显式选择；
- * - setThemePref：localStorage 持久化 + data-theme 属性立即切换 + 订阅者广播；
- * - initThemeAttr：只写属性不落盘（从未选择的用户保持跟随系统）。
+ * Contract:
+ * - unwritten or dirty values -> 'system' (follow the system);
+ *   the legacy writer only wrote light/dark, treated as an
+ *   explicit choice;
+ * - setThemePref: localStorage persistence + the data-theme
+ *   attribute switching immediately + broadcasting to subscribers;
+ * - initThemeAttr: writes only the attribute, nothing persisted
+ *   (a user who never chose keeps following the system).
  */
 import {
   getResolvedTheme,
@@ -20,8 +26,8 @@ import {
   THEME_PRESET_STORAGE_KEY,
 } from './themeMode';
 
-// tests/setupTests.jsx 的 localStorage 是无状态 jest.fn 桩；本套件需要
-// 真实读写语义（偏好持久化是核心契约），换成 Map 背书的实现
+// tests/setupTests.jsx's localStorage is a stateless jest.fn stub; this suite needs
+// real read/write semantics (preference persistence is the core contract), swapped for a Map-backed implementation
 const storageBacking = new Map<string, string>();
 Object.defineProperty(window, 'localStorage', {
   value: {
@@ -74,7 +80,7 @@ describe('setThemePref', () => {
   it('持久化 + data-theme 立即生效 + 广播订阅者', () => {
     const listener = jest.fn();
     const unsubscribe = subscribeThemePref(listener);
-    // jsdom matchMedia mock matches=false → system 解析为 light
+    // the jsdom matchMedia mock with matches=false -> system resolves to light
     expect(setThemePref('dark')).toBe('dark');
     expect(window.localStorage.getItem(THEME_PREF_STORAGE_KEY)).toBe('dark');
     expect(html().getAttribute('data-theme')).toBe('dark');
@@ -160,11 +166,11 @@ describe('双维独立（主题套 × 明暗档）', () => {
 
 describe('initThemeAttr（主题套）', () => {
   it('按当前主题套写 data-preset 但不落盘', () => {
-    // 无偏好：init 写默认套（blue），不持久化
+    // no preference: init writes the default set (blue), nothing persisted
     expect(initThemeAttr()).toBe('light');
     expect(html().getAttribute('data-preset')).toBe('blue');
     expect(window.localStorage.getItem(THEME_PRESET_STORAGE_KEY)).toBeNull();
-    // 显式偏好：init 读回并落属性
+    // an explicit preference: init reads it back and sets the attribute
     setThemePreset('inkpink');
     expect(initThemeAttr()).toBe('light');
     expect(html().getAttribute('data-preset')).toBe('inkpink');

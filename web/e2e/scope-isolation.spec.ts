@@ -1,5 +1,6 @@
 /**
- * 场景 9: Scope 隔离 - 不同环境数据隔离
+ * Scenario 9: scope isolation - data isolation across
+ * environments
  */
 
 import { test, expect } from '@playwright/test';
@@ -21,13 +22,13 @@ test.describe('Scope 隔离', () => {
     await navigateToConsole(page, 'players', 'resource--players');
     await waitForPageReady(page);
 
-    // 验证页面正常加载
+    // verify the page loads normally
     await waitForTable(page);
     await expectTableVisible(page);
   });
 
   test('切换环境后页面重新加载', async ({ page }) => {
-    // 先在默认环境加载
+    // load in the default environment first
     await navigateToConsole(page, 'players', 'resource--players');
     await waitForPageReady(page);
     await waitForTable(page);
@@ -44,7 +45,7 @@ test.describe('Scope 隔离', () => {
   });
 
   test('不同环境数据不串', async ({ page }) => {
-    // 在第一个环境查看数据
+    // view the data in the first environment
     await navigateToConsole(page, 'players', 'resource--players');
     await waitForPageReady(page);
     await waitForTable(page);
@@ -61,7 +62,7 @@ test.describe('Scope 隔离', () => {
     expect((await stagingResponse).status()).toBe(200);
     await expect(page.getByText('玩家A')).toBeVisible();
 
-    // 先注册等待再切环境（reload 后的 list 请求可能极快发出）
+    // register the wait before switching environments (the post-reload list request can fire extremely fast)
     const defaultResponse = page.waitForResponse(
       (response) =>
         response.url().includes('/bindings/list/execute') &&

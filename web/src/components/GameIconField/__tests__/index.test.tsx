@@ -1,8 +1,11 @@
 /**
- * GameIconField（游戏图标字段）：URL 手填 / 文件上传双方式的行为面。
+ * GameIconField (the game icon field): the behavior surface of
+ * the two input modes, a hand-filled URL / a file upload.
  *
- * 上传走 antd Upload 的 input[type=file] 注入（同 AvatarModal 套件先例），
- * 服务层 uploadGameIcon 整体 mock；客户端预校验为导出的纯函数直测。
+ * Upload goes through antd Upload's input[type=file] injection
+ * (the same precedent as the AvatarModal suite); the service-layer
+ * uploadGameIcon is mocked wholesale; the client-side
+ * pre-validation is an exported pure function tested directly.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -15,8 +18,8 @@ jest.mock('@/services/api/games', () => ({
   GAME_ICON_MAX_BYTES: 2 * 1024 * 1024,
 }));
 
-// 同 AvatarModal 套件工厂：pages 词表查表 + defaultMessage 兜底；本组件的
-// components.gameIconField.* 词不进词表，回落 defaultMessage 即可。
+// the same factory as the AvatarModal suite: a pages-vocabulary lookup + the defaultMessage fallback; this component's
+// components.gameIconField.* words stay out of the vocabulary, so falling back to defaultMessage is enough.
 jest.mock('@umijs/max', () => {
   const pagesLocale = require('@/locales/zh-CN/pages').default as Record<string, string>;
   const fmt = (
@@ -74,7 +77,7 @@ describe('validateGameIconFile（客户端预校验纯函数）', () => {
   it('按 MIME 或 .svg 扩展名放行白名单类型', () => {
     expect(validateGameIconFile(new File(['x'], 'a.png', { type: 'image/png' }), fmt)).toBeNull();
     expect(validateGameIconFile(new File(['x'], 'b.webp', { type: 'image/webp' }), fmt)).toBeNull();
-    // MIME 缺失时按扩展名兜底（svg 常被浏览器标空或 text/plain）
+    // with the MIME missing, fall back by extension (browsers often mark svg empty or text/plain)
     expect(validateGameIconFile(new File(['x'], 'c.svg', { type: '' }), fmt)).toBeNull();
   });
 
@@ -86,7 +89,7 @@ describe('validateGameIconFile（客户端预校验纯函数）', () => {
       type: 'image/png',
     });
     expect(validateGameIconFile(big, fmt)).toContain('2MB');
-    // 恰好到上限放行
+    // exactly at the limit passes
     const exact = new File(['x'.repeat(GAME_ICON_MAX_BYTES)], 'exact.png', { type: 'image/png' });
     expect(validateGameIconFile(exact, fmt)).toBeNull();
   });

@@ -16,9 +16,9 @@ describe('expression: 形态判定', () => {
   it('单表达式形态识别', () => {
     expect(isSingleExpression('{{playerListTable.data.total}}')).toBe(true);
     expect(isSingleExpression('  {{ row.uid }}  ')).toBe(true);
-    expect(isSingleExpression('{{}}')).toBe(false); // 空表达式
+    expect(isSingleExpression('{{}}')).toBe(false); // the empty expression
     expect(isSingleExpression('固定文案')).toBe(false);
-    expect(isSingleExpression('玩家 {{row.uid}} 已处理')).toBe(false); // 模板混排 = V5.1 边界
+    expect(isSingleExpression('玩家 {{row.uid}} 已处理')).toBe(false); // template interleaving = the V5.1 boundary
   });
 });
 
@@ -57,12 +57,12 @@ describe('expression: 解析', () => {
     expect(parseExpression('{{playerListTable.data[1}}', VARS)).toMatchObject({ ok: false });
   });
   it('下标段后的非法字符（变量已命中，段间出现 . / [ 之外字符）', () => {
-    // [0] 之后跟 '-'：matchVariable 已命中变量，路径循环走到非法字符分支
+    // a '-' following [0]: matchVariable already matched the variable and the path loop reaches the illegal-character branch
     expect(parseExpression('{{playerListTable.data[0]-x}}', VARS)).toMatchObject({ ok: false });
     expect(parseExpression('{{row.uid|lower}}', VARS)).toMatchObject({ ok: false });
   });
   it('getIntl 抛错时错误文案回退 defaultMessage（umi 运行时外防御）', () => {
-    // spyOn 模块命名空间：expression.ts 经属性访问调用，spy 生效
+    // spyOn the module namespace: expression.ts is called via property access, so the spy takes effect
     const spy = jest.spyOn(UmiMax, 'getIntl').mockImplementation(() => {
       throw new Error('no intl runtime');
     });
@@ -124,7 +124,7 @@ describe('expression: 求值', () => {
     expect(resolveExpression('{{playerListTable.data.total}}', state)).toBe(3);
     expect(resolveExpression('固定文案', state)).toBe('固定文案');
     expect(resolveExpression('玩家 {{row.uid}} 已处理', state)).toBe('玩家 {{row.uid}} 已处理');
-    // 解析失败的表达式求值期回退字面量（编辑期已被诊断拦截）
+    // a failed-parse expression falls back to the literal at evaluation time (already blocked by diagnostics at edit time)
     expect(resolveExpression('{{unknownVar.x}}', state)).toBe('{{unknownVar.x}}');
   });
   it('refToText 反向展示', () => {

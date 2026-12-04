@@ -1,9 +1,11 @@
 /**
- * real-dashboard fixture lifecycle管理。
+ * The real-dashboard fixture lifecycle management.
  *
- * 命名 fixture "real-dashboard" 启动真实 Server + Agent + Go SDK + /players
- * OpenAPI provider，使用专用干净 scope（默认 e2e-game/e2e）。globalSetup 启动，
- * globalTeardown 通过 SIGTERM 让其仅清理自身 scope 后退出。
+ * The named fixture "real-dashboard" starts a real Server + Agent
+ * + Go SDK + /players OpenAPI provider inside a dedicated clean
+ * scope (default e2e-game/e2e). globalSetup starts it;
+ * globalTeardown SIGTERMs it so it cleans up only its own scope
+ * before exiting.
  */
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -90,7 +92,7 @@ export async function startRealFixture(): Promise<RealFixtureState> {
   fs.mkdirSync(binDir, { recursive: true });
   const serverBin = path.join(binDir, 'croupier-server');
 
-  // proxy.golang.org 偶发流错误会让单次 go build 失败：带退避重试以消化瞬时网络抖动
+  // proxy.golang.org's occasional stream errors fail a single go build: retry with backoff to absorb transient network jitter
   let buildStatus: number | null = 1;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const build = spawnSync('go', ['build', '-o', serverBin, './cmd/server'], {
@@ -117,9 +119,9 @@ export async function startRealFixture(): Promise<RealFixtureState> {
       stdio: ['ignore', 'pipe', 'inherit'],
       env: {
         ...process.env,
-        // 上传管线 E2E（upload-pipeline.spec.ts）需要 publishReview=auto 的
-        // 「保存即发布」链路；fixture scope env=e2e 的内置默认是 required，
-        // 这里显式注入 auto（可用同名环境变量覆盖）。
+        // the upload-pipeline E2E (upload-pipeline.spec.ts) needs the publishReview=auto
+        // "save means publish" chain; the fixture scope env=e2e's built-in default is required,
+        // so auto is injected explicitly here (overridable via the same-named environment variable).
         CROUPIER_E2E_PUBLISH_REVIEW: process.env.CROUPIER_E2E_PUBLISH_REVIEW ?? 'auto',
       },
     },
