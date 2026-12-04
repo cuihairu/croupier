@@ -3,8 +3,8 @@ import type { JSONValue } from '@/types/dashboard';
 import type { FunctionDescriptor } from '@/services/api/functions';
 import type { PageNode } from './model';
 
-// 展示元数据经 getIntl 求值（纯常量模块无法 useIntl，SelectLang 切语言整页
-// 刷新后重新求值，先例 services/api/bugs.ts）；CompositeView 枚举值是逻辑契约不动
+// display metadata is evaluated via getIntl (a pure-constants module cannot useIntl; a SelectLang switch refreshes the whole page
+// and re-evaluates afterward; precedent services/api/bugs.ts); the CompositeView enum values are a logical contract and stay untouched
 const intl = getIntl();
 
 export type CompositeView = 'table' | 'fields' | 'form' | 'actions';
@@ -52,23 +52,24 @@ export const VIEW_META: Record<CompositeView, { label: string; hint: string }> =
   },
 };
 
-/** 从 JSONValue 提取 object 形态（不满足返回 null）。 */
+/** Extracts an object shape from a JSONValue (returns null when unsatisfied). */
 function asObject(v: JSONValue | undefined): Record<string, JSONValue> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, JSONValue>) : null;
 }
 
-/** JSON Schema 顶层属性名列表（有序）。 */
+/** The list of JSON Schema top-level property names (ordered). */
 export function schemaProperties(schema: JSONValue | undefined): string[] {
   const props = asObject(asObject(schema)?.properties);
   if (!props) return [];
   return Object.keys(props);
 }
 
-/** 预览表格行字段推导（BUG-033）：列表形态 schema 的顶层属性是 items/total
- * 这类容器字段，不能当表格列渲染。行字段优先取第一个「数组-对象」字段的
- * 元素属性（与 mockData.generateMockOutput 的行生成、编译端 items selector
- * 语义同源）；无数组字段时退顶层标量属性（对象/数组值裸渲染会崩）；
- * 仍为空（无 schema/未注册）→ 返回 []，由调用方决定兜底。 */
+/** Preview table row-field derivation (BUG-033): a list-shaped schema's top-level properties are container
+ * fields like items/total and must not render as table columns. Row fields prefer the element properties of
+ * the first "array-of-object" field (semantically the same source as mockData.generateMockOutput's row
+ * generation and the compiler-side items selector); with no array field, top-level scalar properties are the
+ * fallback (bare-rendering object/array values would crash); if still empty (no schema/unregistered) -> [] is
+ * returned and the caller decides the backstop. */
 export function rowFieldsOf(schema: JSONValue | undefined): string[] {
   const props = asObject(asObject(schema)?.properties);
   if (!props) return [];
@@ -88,14 +89,14 @@ export function rowFieldsOf(schema: JSONValue | undefined): string[] {
     .map(([k]) => k);
 }
 
-/** JSON Schema 必填字段集合。 */
+/** The JSON Schema required-field set. */
 export function schemaRequired(schema: JSONValue | undefined): Set<string> {
   const req = asObject(schema)?.required;
   if (!Array.isArray(req)) return new Set();
   return new Set(req.filter((x): x is string => typeof x === 'string'));
 }
 
-/** 区块输入参数（来自函数 inputSchema）。 */
+/** Block input parameters (from the function's inputSchema). */
 export function sectionParams(fn: FunctionDescriptor | undefined): {
   name: string;
   required: boolean;
@@ -105,14 +106,15 @@ export function sectionParams(fn: FunctionDescriptor | undefined): {
   return schemaProperties(fn.inputSchema).map((name) => ({ name, required: req.has(name) }));
 }
 
-/** 区块输出字段（来自函数 outputSchema 顶层属性）。 */
+/** Block output fields (from the function's outputSchema top-level properties). */
 export function sectionOutputFields(fn: FunctionDescriptor | undefined): string[] {
   return schemaProperties(fn?.outputSchema);
 }
 
 /**
- * 联动字段核对：上游输出顶层字段与本区块输入参数做同名匹配
- * （运行时按同名字段合并进下游输入）。返回每条依赖的可匹配情况。
+ * Link-field verification: the upstream output's top-level fields are matched by name against this
+ * block's input parameters (at runtime, same-named fields merge into the downstream input). Returns
+ * the matchability of each dependency.
  */
 export function linkageCheck(
   deps: { key: string; title: string; outputs: string[] }[],
@@ -138,7 +140,7 @@ export function linkageCheck(
   });
 }
 
-/** 依据函数能力推导默认视图。 */
+/** Derives the default view from the function's capabilities. */
 export function defaultView(fn: FunctionDescriptor | undefined): CompositeView {
   const op = fn?.operation;
   if (op === 'list' || op === 'query' || op === 'search') return 'table';
@@ -146,7 +148,7 @@ export function defaultView(fn: FunctionDescriptor | undefined): CompositeView {
   return 'form';
 }
 
-/** 参数化候选（U6）：节点白名单 prop（展示类）可声明为模板参数。 */
+/** Parameterization candidates (U6): whitelisted node props (display-class) can be declared as template parameters. */
 export type ParamCandidate = {
   key: string;
   nodeId: string;
@@ -180,7 +182,7 @@ const PARAM_PROPS: Array<{ prop: ParamCandidate['prop']; label: string }> = [
   },
 ];
 
-/** 扫描节点子树的白名单 props 生成参数化候选（title 恒列出，其余存在才列）。 */
+/** Scans the node subtree's whitelisted props to build parameterization candidates (title is always listed; others only when present). */
 export function scanParamCandidates(nodes: PageNode[]): ParamCandidate[] {
   const out: ParamCandidate[] = [];
   const walk = (list: PageNode[]) => {

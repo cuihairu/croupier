@@ -90,8 +90,8 @@ const stTextMap: Record<string, IntlMessage> = {
   resolved: { id: 'pages.ticketsDetail.status.resolved', defaultMessage: '已解决' },
   closed: { id: 'pages.ticketsDetail.status.closed', defaultMessage: '已关闭' },
 };
-// 关联缺陷的严重度文案（#25）：与 bugs.ts 的 bugSeverityLabels 同词条，
-// 页面本地维护避免引入其模块级 getIntl 副作用
+// related-bug severity copy (#25): same entries as bugs.ts's bugSeverityLabels,
+// maintained locally on the page to avoid importing that module's getIntl side effects
 const sevTextMap: Record<string, IntlMessage> = {
   blocker: { id: 'services.bugs.severityLabel.blocker', defaultMessage: '阻断' },
   critical: { id: 'services.bugs.severityLabel.critical', defaultMessage: '严重' },
@@ -114,13 +114,13 @@ export default function TicketDetailPage() {
   const [transStatus, setTransStatus] = useState<string>('');
   const [transComment, setTransComment] = useState<string>('');
   const [editOpen, setEditOpen] = useState(false);
-  // #25 关联缺陷（多对多）：详情页展示并可增删
+  // #25 related bugs (many-to-many): shown on the detail page, with add/remove
   const [bugs, setBugs] = useState<TicketLinkedBug[]>([]);
   const [bugDraft, setBugDraft] = useState<number | null>(null);
   const [bugLinking, setBugLinking] = useState(false);
   const { initialState } = useModel('@@initialState');
 
-  // 处理文件上传
+  // handle file upload
   const handleUpload = async (file: File): Promise<void> => {
     try {
       const res = await uploadAsset(file);
@@ -187,7 +187,7 @@ export default function TicketDetailPage() {
     if (mid) load();
   }, [mid, load]);
 
-  // #25：按缺陷 ID 建立关联（多对多，缺陷侧同步可见）
+  // #25: create a link by bug ID (many-to-many, visible on the bug side in sync)
   const addBugLink = async () => {
     if (!bugDraft) return;
     setBugLinking(true);
@@ -215,7 +215,7 @@ export default function TicketDetailPage() {
     }
   };
 
-  // #25：解除关联（幂等，误删可重新添加）
+  // #25: remove a link (idempotent; a mistaken removal can be re-added)
   const removeBugLink = async (bugId: number) => {
     try {
       await unlinkTicketBug(mid, bugId);
@@ -309,8 +309,8 @@ export default function TicketDetailPage() {
     }
   };
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 ticket 记录
-  // 重新挂载（openEdit 的守卫保证打开时 ticket 已加载）
+  // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts from the latest ticket record
+  // (openEdit's guard guarantees the ticket is loaded when opening)
   const openEdit = () => {
     if (!ticket) return;
     setEditOpen(true);
@@ -707,8 +707,8 @@ export default function TicketDetailPage() {
                         <div>
                           {attachments.map((a: Attachment, idx: number) => {
                             const url = a.url as string;
-                            // C-006：附件 URL 走 http/https 白名单，
-                            // 非法 scheme（javascript:/data: 等）渲染为无链接文本。
+                            // C-006: attachment URLs go through the http/https whitelist;
+                            // illegal schemes (javascript:/data: etc.) render as linkless text.
                             const safeUrl = safeExternalHref(url);
                             const isImg = /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i.test(url);
                             return (
@@ -868,8 +868,8 @@ export default function TicketDetailPage() {
             }),
           },
         }}
-        // 预填收敛为打开时同步确定的 initialValues：表单只消费已注册字段，
-        // ticket 携带的 id/createdAt 等多余键不会进入提交值
+        // prefill converges to initialValues fixed synchronously at open time: the form consumes only registered fields,
+        // and extra keys carried by the ticket (id/createdAt etc.) never enter the submitted values
         initialValues={ticket ?? undefined}
         onFinish={onFinish}
       >
