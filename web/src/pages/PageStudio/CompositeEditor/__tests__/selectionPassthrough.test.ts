@@ -1,12 +1,24 @@
-/** D2 组合页表格行选择可配置：编辑器属性面 → 编译 → 发布 spec 透传。
+/** D2: the composite-page table row selection is
+ * configurable: the editor props panel -> compile ->
+ * the published spec pass-through.
  *
- * 覆盖路径：normalizeSelectionProp 纯函数（仅显式 multiple=true 才透传、
- * identityKey 空值丢弃并 trim）、compileTree（fnTable 启用落位
- * section.selection，关闭/缺失不下发，非表格组件忽略）、decompileToTree
- * （spec table.selection 回读为编辑态 props，未启用不还原关闭态对象）、
- * 回读→再编译的选择配置稳定性，以及 FnTable 属性面板的行选择配置面。
- * 组合页无资源语义上下文，生成器不推导行选择：漏配不会静默启用多选，
- * 缺省时发布态保持既有单选 radio（rowSelected 事件语义不变）。 */
+ * Covered paths: the normalizeSelectionProp pure
+ * function (only an explicit multiple=true passes
+ * through; an empty identityKey is dropped and
+ * trimmed), compileTree (an enabled fnTable lands in
+ * section.selection, off/missing sends nothing down,
+ * non-table components ignore it), decompileToTree
+ * (spec table.selection read back into editor-state
+ * props; when not enabled, no off-state object is
+ * restored), the read-back -> re-compile selection-
+ * config stability, and the FnTable props panel's row-
+ * selection config face.
+ * A composite page has no resource-semantic context, so
+ * the generator derives no row selection: a missing
+ * config never enables multi-select silently, and the
+ * default published state keeps the existing single-
+ * select radio (the rowSelected event semantics
+ * unchanged). */
 import type { FunctionDescriptor } from '@/services/api/functions';
 import { compileTree, decompileToTree, type SpecSectionLike } from '../compiler';
 import { normalizeSelectionProp } from '../compiler/normalize';

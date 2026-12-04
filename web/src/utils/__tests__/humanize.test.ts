@@ -1,8 +1,12 @@
 /**
- * utils/humanize：humanizeFieldKey 的分词矩阵。
+ * utils/humanize: the humanizeFieldKey tokenization
+ * matrix.
  *
- * schema title 缺失时的表单 label 兜底（todo.md F5）：分隔符归一、
- * camelCase 驼峰切分、连续分隔符折叠、中文原样保留、空串回退原 key。
+ * The form-label fallback when the schema title is
+ * missing (todo.md F5): separator normalization,
+ * camelCase splitting, consecutive-separator collapsing,
+ * CJK kept as-is, and an empty string falling back to
+ * the original key.
  */
 import { humanizeFieldKey } from '../humanize';
 

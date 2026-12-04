@@ -80,7 +80,7 @@ it('renders registered function instances with sdk source and invoke links', asy
   });
   render(<SidecarAgentsPage />);
 
-  // 实例列表（共享骨架）与函数注册区块同页渲染
+  // the instance list (the shared skeleton) and the function-registration block render on one page
   expect(await screen.findByText('函数注册')).toBeInTheDocument();
   expect(screen.getByText(/函数 scope · gameId=demo env=prod/)).toBeInTheDocument();
   expect(await screen.findByText('player.ban')).toBeInTheDocument();

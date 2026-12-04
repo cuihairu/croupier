@@ -1,10 +1,17 @@
 /**
- * ServerOptionsSelect：服务端聚合选项下拉的统一封装回归（#14/#21/#22/#23/
- * #26/#33/#34 族组件化）。核心契约——
- * 1. 选项全集来自 fetchOptions，string/object 归一，count 渲染「 (n)」；
- * 2. 全局 scope 切换自动重拉（不塌缩、不残留旧游戏选项）；
- * 3. 取数失败保留上次选项且不抛出；
- * 4. epoch 变化强制重拉（写后刷新）。
+ * ServerOptionsSelect: the unified-wrapper regression
+ * for the server-aggregated options dropdown (the
+ * #14/#21/#22/#23/#26/#33/#34 family
+ * componentization). Core contract:
+ * 1. the full option set comes from fetchOptions, with
+ *    string/object normalization and counts rendering
+ *    " (n)";
+ * 2. a global scope switch refetches automatically (no
+ *    collapse, no stale game options left behind);
+ * 3. a fetch failure keeps the previous options and
+ *    does not throw;
+ * 4. an epoch change forces a refetch (a refresh after
+ *    writes).
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';

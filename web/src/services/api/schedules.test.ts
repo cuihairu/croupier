@@ -1,7 +1,11 @@
 /**
- * /ops/schedules 适配层回归（#24 覆盖率补缺）：
- * 页面套件整模块 mock 了 '@/services/api/schedules'，适配器本身此前 0% 覆盖。
- * 六个函数均为纯透传（无分支），用例断言路由/方法/载荷逐一触达即全量覆盖。
+ * The /ops/schedules adapter regression (the #24
+ * coverage gap): the page suite mocks
+ * '@/services/api/schedules' as a whole module, so the
+ * adapter itself had 0% coverage before. All six
+ * functions are pure pass-throughs (no branches);
+ * asserting each route/method/payload is touched gives
+ * full coverage.
  */
 import { request } from '@umijs/max';
 import {

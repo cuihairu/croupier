@@ -1,8 +1,13 @@
 /**
- * 实时大屏 index 分支补齐：Alert 三态（error / stale / info）、阈值标红与
- * data 缺字段兜底、Toolbar 接线回调（自动刷新切换、两个阈值输入的数值与
- * 清空归零）。hook 以可变 holder mock，Toolbar 走真实实现以驱动 index 传入
- * 的回调；分组标题与 12 张指标卡由 index.test.tsx 覆盖。
+ * The realtime-dashboard index branch fill: the Alert's
+ * three states (error / stale / info), threshold red-
+ * highlighting and the missing-data-field fallback, and
+ * the Toolbar wiring callbacks (the auto-refresh toggle,
+ * the two threshold inputs' values and their clear-to-
+ * zero). The hook is mocked via a mutable holder; the
+ * Toolbar is real so it drives the callbacks the index
+ * passes in; the group titles and the 12 metric cards
+ * are covered by index.test.tsx.
  */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';

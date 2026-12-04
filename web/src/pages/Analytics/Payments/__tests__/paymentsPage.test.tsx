@@ -811,7 +811,7 @@ describe('AnalyticsPaymentsPage 币种维度 (DATA-004)', () => {
 
     // The combined total (55) never renders; the split does.
     // The suite's intl mock interpolates into defaultMessage, so the mixed
-    // branch renders the breakdown through the shared '收入: {revenue}' shape.
+    // branch renders the breakdown through the shared 'Revenue: {revenue}' shape.
     expect(screen.getByText('收入: USD 15 / EUR 40')).toBeInTheDocument();
     expect(screen.queryByText('收入: 55')).not.toBeInTheDocument();
 

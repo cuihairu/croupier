@@ -5,7 +5,7 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// Authorization 与顶栏 game/env scope 头都走全局请求拦截器，适配层只负责 URL。
+// Authorization and the top-bar game/env scope headers both go through the global request interceptor; the adapter layer only owns the URL.
 describe('opsProbe service', () => {
   beforeEach(() => {
     mockedRequest.mockReset();

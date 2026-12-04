@@ -1,5 +1,8 @@
-/** ErrorDetailList：统一错误体 details 的内联明细列表（保存/发布弹窗与
- * 组合页预览栏共用）。覆盖 map 形态、表单式数组形态与无 details 三种输入。 */
+/** ErrorDetailList: the inline detail list for a
+ * unified error body's details (shared by the
+ * save/publish dialogs and the composite-page preview
+ * bar). Covers the map shape, the form-style array
+ * shape, and no-details inputs. */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ErrorDetailList from '../ErrorDetailList';

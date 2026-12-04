@@ -131,7 +131,7 @@ describe('allowedAtRoot（根级放置约束：V1 全部组件可入根级）', 
     'tabs',
     'text',
   ] as ComponentType[])('%s → 根级可放置', (type) => {
-    // fnForm 走 `|| true` 右侧、其余走 `!== 'fnForm'` 左侧，两路均恒 true
+    // fnForm takes the `|| true` right side, the rest take the `!== 'fnForm'` left side -- both constant true
     expect(allowedAtRoot(type)).toBe(true);
   });
 });

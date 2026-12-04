@@ -138,7 +138,7 @@ describe('deriveBugLinkTitle', () => {
     expect(deriveBugLinkTitle('https://jira.example.com/browse/KEY-1', 'jira')).toBe(
       'jira.example.com/browse/KEY-1',
     );
-    // 根路径时不重复拼接 pathname
+    // no duplicate pathname concatenation at the root path
     expect(deriveBugLinkTitle('https://example.com/', 'web')).toBe('example.com');
   });
 

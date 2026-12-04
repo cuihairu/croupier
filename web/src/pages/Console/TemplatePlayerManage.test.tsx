@@ -1,8 +1,12 @@
-/** Console/TemplatePlayerManage：玩家管理 CRUD 模板预览页。
+/** Console/TemplatePlayerManage: the player-management
+ * CRUD template preview page.
  *
- * 页面本身是纯壳（渲染内置 demo 模板、不触发真实函数调用），
- * 模板组件重量级且有自己的行为（由其自身测试覆盖），
- * 这里 mock 后验证壳的挂载与透传。 */
+ * The page itself is a pure shell (it renders the
+ * built-in demo template and triggers no real function
+ * calls), the template component is heavyweight with
+ * behavior of its own (covered by its own tests), so
+ * this suite mocks it and verifies the shell's mounting
+ * and pass-through. */
 import { render, screen } from '@testing-library/react';
 import PlayerManageTemplate from '@/components/PageRenderer/templates/playerManage';
 import TemplatePlayerManagePage from './TemplatePlayerManage';

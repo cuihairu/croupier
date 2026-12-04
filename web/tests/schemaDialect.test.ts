@@ -53,7 +53,7 @@ describe('schemaDialect (SUI-009 前端侧，与 Go ClassifySchemaSupport/schema
     it('classifies multi-type unions (excluding null) as degraded', () => {
       expect(classifySchemaSupport({ type: ['string', 'integer'] })).toBe('degraded');
       expect(classifySchemaSupport({ type: ['string', 'integer', 'null'] })).toBe('degraded');
-      // null 不算多类型联合（["string","null"] 仍 supported）
+      // null does not count as a multi-type union (["string","null"] is still supported)
       expect(classifySchemaSupport({ type: ['string', 'null'] })).toBe('supported');
     });
 

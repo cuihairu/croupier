@@ -1,9 +1,14 @@
-/** U11 模板新鲜度比对门禁（纯函数）。
+/** The U11 template-freshness comparison gate (pure
+ * functions).
  *
- * 核心守护：提醒是增值信息，宁可漏报不可误报——
- * - 只有「双方都有 digest 且不一致」才算 stale；
- * - 旧快照（无 digest）/未迁移模板（无 digest）跳过，不误报；
- * - 模板已删除不算「有新版本」。 */
+ * The core guard: a reminder is value-added information
+ * -- prefer a missed report over a false one:
+ * - only "both sides have a digest and they differ"
+ *   counts as stale;
+ * - an old snapshot (no digest) / an unmigrated template
+ *   (no digest) is skipped, no false report;
+ * - a deleted template does not count as "having a newer
+ *   version". */
 import { computeStaleTemplateNames } from '../templateFreshness';
 import type { ComponentTemplateDTO } from '../ComponentLibrary';
 import type { ComponentTemplateUsage } from '@/types/dashboard';

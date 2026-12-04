@@ -1,7 +1,10 @@
-/** LandingRedirect（GUX-002/GUX-003 根路径按能力落地）覆盖。
+/** The LandingRedirect coverage (GUX-002/GUX-003: the
+ * root path lands by capability).
  *
- * 权限优先级：运营（/console/home）→ 开发（/functions/catalog）→
- * 平台（/system）→ 全不可见回退个人中心（/account）。
+ * The permission priority: ops (/console/home) -> dev
+ * (/functions/catalog) -> platform (/system) -> with
+ * everything invisible, falling back to the personal
+ * center (/account).
  */
 import { render } from '@testing-library/react';
 import { history, useAccess } from '@umijs/max';

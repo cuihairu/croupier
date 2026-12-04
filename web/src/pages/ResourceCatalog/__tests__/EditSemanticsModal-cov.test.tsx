@@ -1,7 +1,11 @@
 /**
- * EditSemanticsModal 覆盖补充：动作/任务/报表三组 Form.List 的增删行与预填默认值、
- * 函数下拉按 capability 过滤与 enabled=false 禁用、未知 capability 回退、必填校验文案、
- * functions 为 undefined 的兜底，以及 onOk/onCancel 传播。
+ * The EditSemanticsModal coverage fill: the add/remove
+ * rows and pre-filled defaults of the three Form.List
+ * groups (actions/tasks/reports), the function dropdown's
+ * capability filtering and the enabled=false disable,
+ * the unknown-capability fallback, the required-
+ * validation copy, the functions-undefined fallback,
+ * and the onOk/onCancel propagation.
  */
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Form } from 'antd';

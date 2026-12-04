@@ -116,7 +116,7 @@ describe('normalizeOpsNode', () => {
   });
 
   it('labels hostname/ip non-string -> empty string', () => {
-    // 故意喂非字符串运行时值（触发 typeof 守卫），经 unknown 双断言满足 labels 类型
+    // deliberately feeding a non-string runtime value (triggering the typeof guard), satisfying the labels type via the unknown double assertion
     const row = normalizeOpsNode(
       baseNode({ labels: { hostname: 123 as unknown as string, ip: null as unknown as string } }),
     );

@@ -1,9 +1,14 @@
 /**
- * 开放范围统计纯函数（computeAssignmentScopes）：白名单 map → 逐函数
- * open/total 计数。语义对齐后端执行闸门 EnsureFunctionAssigned：
- * - undefined（拉取失败）→ undefined（未知态）；
- * - 空 map（从未保存白名单）→ total=0（默认开放）；
- * - 重复函数 ID 跨环境累加；非数组/null 值安全跳过。
+ * The open-scope statistics pure function
+ * (computeAssignmentScopes): a whitelist map ->
+ * per-function open/total counts. Semantics align with
+ * the backend execution gate EnsureFunctionAssigned:
+ * - undefined (a fetch failure) -> undefined (unknown
+ *   state);
+ * - an empty map (no whitelist ever saved) -> total=0
+ *   (open by default);
+ * - a duplicated function ID accumulates across envs;
+ *   non-array/null values are safely skipped.
  */
 import { computeAssignmentScopes } from '../assignmentScope';
 

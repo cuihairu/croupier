@@ -35,7 +35,7 @@ describe('admin pending-function API adapters', () => {
       summary: { 'zh-CN': '封禁', 'en-US': 'Ban' },
       suggestedPermissions: { verbs: ['write'], scopes: ['player'] },
     });
-    // 空行兜底：functionId 空串、缺省本地化字段归一为 undefined
+    // the blank-row fallback: an empty-string functionId and missing localized fields normalize to undefined
     expect(rows[1]).toEqual({
       functionId: '',
       displayName: undefined,

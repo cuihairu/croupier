@@ -1,11 +1,18 @@
 /**
- * Dev / CI-CD 集成页回归（OPEN-ISSUES #58 批 2）
+ * The Dev / CI-CD integrations-page regression
+ * (OPEN-ISSUES #58 batch 2)
  *
- * ① 加载：integrations + builds 双拉取，注册类型闭集（kinds）渲染类型下拉；
- * ② 创建 payload：extra 空值过滤 + token 透传 + gameId/env 取 scope；
- * ③ 编辑：token 留空=保留（payload 带 token:''）；
- * ④ 测试连接/触发/刷新/删除交互；
- * ⑤ 边界：拉取失败页面不崩、端点校验。
+ * 1) load: the integrations + builds double fetch, and
+ *    the registered-type closed set (kinds) renders the
+ *    type dropdown;
+ * 2) the create payload: empty extra filtering + token
+ *    pass-through + gameId/env taken from the scope;
+ * 3) edit: an empty token = keep it (the payload
+ *    carries token:'');
+ * 4) the test-connection/trigger/refresh/delete
+ *    interactions;
+ * 5) boundaries: a fetch failure does not crash the
+ *    page, and endpoint validation.
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';

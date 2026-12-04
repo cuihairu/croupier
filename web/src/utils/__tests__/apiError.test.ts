@@ -1,8 +1,12 @@
 /**
- * utils/apiError：extractApiErrorCode 从 ResponseError.data 提取稳定错误码。
+ * utils/apiError: extractApiErrorCode pulls the stable
+ * error code from ResponseError.data.
  *
- * 响应契约（CLAUDE.md）：HTTP 状态表达错误类别，body.error 为 snake_case
- * 稳定码供前端分支；无结构化 body 时返回 ''（渲染层不得静默吞错）。
+ * The response contract (CLAUDE.md): the HTTP status
+ * expresses the error class, body.error is the
+ * snake_case stable code for frontend branching; with no
+ * structured body it returns '' (the render layer must
+ * not swallow errors silently).
  */
 import { extractApiErrorCode, isResultUnknownError } from '../apiError';
 

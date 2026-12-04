@@ -1,13 +1,21 @@
 /**
- * 外部服务清单卡单测（server-status-provider 批 S3）。
+ * The external-services inventory card unit test (the
+ * server-status-provider batch S3).
  *
- * 锁定契约：GET /site/external-services 只读快照 → 四服务三态 Tag
- * （已启用 / 配置未生效 / 未配置）、secretEnv 只报名与「已设置/未设置」
- * （data-secret 标注）、缺项逐条 code 透出、请求失败兜底 Alert。
+ * Locked contract: the GET /site/external-services read-
+ * only snapshot -> four services' three-state Tags
+ * (enabled / configured-but-inactive / not configured),
+ * secretEnv reporting the name only with a "set/not set"
+ * state (the data-secret annotation), missing items
+ * surfacing their code one by one, and the request-
+ * failure fallback Alert.
  *
- * mock 口径沿用同目录 ThirdPartyProbeCard.test.tsx：services 层 jest.mock、
- * @umijs/max 本地 mock（formatMessage 做 {key} 插值以还原动态服务名）；
- * 服务行以 data-service 定位。
+ * Mock conventions follow the same directory's
+ * ThirdPartyProbeCard.test.tsx: the services layer
+ * jest.mocked, @umijs/max a local mock (formatMessage
+ * does {key} interpolation to restore the dynamic
+ * service names); service rows are located by
+ * data-service.
  */
 import React from 'react';
 import { configure, render, screen } from '@testing-library/react';

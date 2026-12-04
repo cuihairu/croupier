@@ -1,6 +1,8 @@
 /**
- * thirdPartyProbe API adapter 覆盖收口（web 覆盖率巡检：probeThirdParty
- * 此前零测试触达）。契约：POST /api/v1/ops/probes/:channel + skipErrorHandler。
+ * The thirdPartyProbe API adapter coverage closure (the
+ * web coverage patrol: probeThirdParty had zero test
+ * touch before). Contract: POST
+ * /api/v1/ops/probes/:channel + skipErrorHandler.
  */
 import { request } from '@umijs/max';
 import { probeThirdParty, type ThirdPartyProbeView } from './thirdPartyProbe';

@@ -1,7 +1,9 @@
 /**
- * P0-0 验收测试：FormPresentationSpec -> renderer adapter
+ * The P0-0 acceptance test: the FormPresentationSpec ->
+ * renderer adapter
  *
- * 验证 FormPresentationSpec 能正确派生 renderer presentation config
+ * Verifies that a FormPresentationSpec derives the
+ * renderer presentation config correctly
  */
 
 import { deriveRuntimeSchema } from '@/components/SchemaFormRenderer';

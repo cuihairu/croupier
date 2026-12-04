@@ -1,9 +1,12 @@
 /**
  * @jest-environment node
  *
- * studio/shared SSR 守卫分支：node 环境下 window 未定义，currentFocusPageKey/
- * currentMountFlag/clearMountParam 安全退化（读参数空串/false、清参 no-op）。
- * jsdom 侧行为见 draftColumns.test.tsx。
+ * The studio/shared SSR-guard branch: with window
+ * undefined in a node environment, currentFocusPageKey/
+ * currentMountFlag/clearMountParam degrade safely
+ * (parameter reads give an empty string/false; clearing
+ * params is a no-op). For the jsdom-side behavior see
+ * draftColumns.test.tsx.
  */
 import { clearMountParam, currentFocusPageKey, currentMountFlag } from '../shared';
 

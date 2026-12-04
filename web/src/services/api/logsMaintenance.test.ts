@@ -1,6 +1,8 @@
 /**
- * logsMaintenance API adapter 覆盖收口（web 覆盖率巡检：saveLogsSettings /
- * cleanupLogs 此前零触达；fetchLogsMaintenance 的快照契约一并锁定）。
+ * The logsMaintenance API adapter coverage closure (the
+ * web coverage patrol: saveLogsSettings / cleanupLogs
+ * had zero touch before; fetchLogsMaintenance's
+ * snapshot contract is locked alongside).
  */
 import { request } from '@umijs/max';
 import {

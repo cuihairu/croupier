@@ -1,7 +1,11 @@
-/** FnTable.Preview 的 Table rowKey 直测：
- * rowKey 用行索引字符串（`(_, i) => String(i)`），但 Preview 不传 dataSource，
- * 生产路径 rc-table 从不调用它——这里 mock antd Table 捕获 props 后直接调用，
- * 断言索引 → 字符串映射（补 FN 覆盖缺口）。 */
+/** The direct test of FnTable.Preview's Table rowKey:
+ * rowKey uses the row-index string
+ * (`(_, i) => String(i)`), but Preview passes no
+ * dataSource and rc-table never calls it on the
+ * production path -- this suite mocks the antd Table,
+ * captures the props, and calls it directly, asserting
+ * the index -> string mapping (filling the FN coverage
+ * gap). */
 import React from 'react';
 import { render } from '@testing-library/react';
 import { fnTable } from '../FnTable';

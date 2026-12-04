@@ -1,10 +1,16 @@
 /**
- * DetailSections 覆盖补充：
- * - JsonViewer：pretty JSON 输出、data 为空兜底、复制成功/失败回调、beforeMount 主题分支；
- * - BasicInfoTab：null detail 兜底默认值、完整字段/异常健康标签、编辑态表单必填校验、
- *   标签分区显隐、状态开关回调；
- * - PermissionsTab：permError 提示、functionId 缺省禁用保存、permSaving loading、
- *   规则增删与必填校验、角色接口返回缺 items 的降级。
+ * The DetailSections coverage fill:
+ * - JsonViewer: pretty JSON output, the empty-data
+ *   fallback, the copy success/failure callbacks, and
+ *   the beforeMount theme branch;
+ * - BasicInfoTab: the null-detail default fallback, the
+ *   full-field/abnormal health tags, the edit-mode
+ *   form's required validation, the tag-section
+ *   visibility, and the status-switch callbacks;
+ * - PermissionsTab: the permError notice, the missing-
+ *   functionId save disable, permSaving loading, rule
+ *   add/remove and required validation, and the
+ *   degraded path when the roles API returns no items.
  */
 import type { ComponentProps } from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';

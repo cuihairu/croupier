@@ -1,8 +1,10 @@
 /**
- * utils/url：getServerOrigin 优先级链与 assetURL 拼接矩阵。
+ * utils/url: the getServerOrigin priority chain and the
+ * assetURL concatenation matrix.
  *
- * 优先级：window.CROUPIER_SERVER_ORIGIN > process.env.CROUPIER_SERVER_ORIGIN
- * > window.location.origin > localhost 兜底。
+ * The priority: window.CROUPIER_SERVER_ORIGIN >
+ * process.env.CROUPIER_SERVER_ORIGIN >
+ * window.location.origin > the localhost fallback.
  */
 import { assetURL, getServerOrigin, isAbsoluteUrl } from '../url';
 

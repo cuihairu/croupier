@@ -1,7 +1,11 @@
 /**
- * 目录页提示体系词条完整性：本批给目录/物料中心类页面补的定位文案
- * 必须在 zh-CN 与 en-US 词典同时存在且非空。tsc 抓不住词条漏配
- * （formatMessage 只要求 string id），漏配线上会直接显示 key 名。
+ * The directory-page hint-system entry completeness: the
+ * locator copy added in this batch for the directory/
+ * material-center pages must exist and be non-empty in
+ * both the zh-CN and en-US dictionaries. tsc cannot
+ * catch a missing entry (formatMessage only requires a
+ * string id), and a miss shows the raw key name in
+ * production.
  */
 import zhResourceCatalog from '../zh-CN/resourceCatalog';
 import enResourceCatalog from '../en-US/resourceCatalog';

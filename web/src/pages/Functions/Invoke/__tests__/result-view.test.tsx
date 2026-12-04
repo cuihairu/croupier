@@ -1,5 +1,6 @@
 /**
- * F10 验收测试：outputSchema 驱动结果渲染
+ * The F10 acceptance test: outputSchema-driven result
+ * rendering
  */
 import { render, screen, within } from '@testing-library/react';
 import InvocationResponse from '@/pages/Functions/Invoke/InvocationResponse';

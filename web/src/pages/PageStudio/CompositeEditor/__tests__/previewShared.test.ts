@@ -1,6 +1,9 @@
-/** previewShared（预览共享工具）覆盖：payloadOf 归一四形态（空/信封
- * result/data 优先/非对象回退自身）、itemsOf 数组与非数组、findIn 按递归
- * 查找（命中根/命中嵌套子树/未命中）。 */
+/** The previewShared (preview shared utilities)
+ * coverage: payloadOf's four normalization shapes
+ * (empty / envelope result-first / data-first / a non-
+ * object falling back to itself), itemsOf array vs non-
+ * array, and findIn's recursive lookup (root hit /
+ * nested-subtree hit / no hit). */
 import { payloadOf, itemsOf, findIn } from '../previewShared';
 import type { PageNode } from '../model';
 

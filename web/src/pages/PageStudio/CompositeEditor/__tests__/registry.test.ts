@@ -32,7 +32,7 @@ describe('editor v3 registry', () => {
     const modal: PageNode = { id: 'm1', type: 'modal', props: {} };
     expect(acceptsChild(modal, 'fnForm')).toBe(true);
     expect(acceptsChild(modal, 'fnTable')).toBe(false);
-    // 无 allowedChildren 定义（button）不接受任何子节点
+    // a button (no allowedChildren definition) accepts no child nodes
     registerComponent(stubDef('button'));
     const btn: PageNode = { id: 'b1', type: 'button', props: {} };
     expect(acceptsChild(btn, 'fnForm')).toBe(false);

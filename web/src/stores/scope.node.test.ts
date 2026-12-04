@@ -1,9 +1,11 @@
 /**
  * @jest-environment node
  *
- * 覆盖 scope.ts 的 SSR 分支：jsdom 下 window.window 为
- * [LegacyUnforgeable]，无法遮蔽为 undefined，只能在 node 环境触达
- * `typeof window === 'undefined'` 各分支。
+ * Covers scope.ts's SSR branches: under jsdom
+ * window.window is [LegacyUnforgeable] and cannot be
+ * shadowed to undefined, so the
+ * `typeof window === 'undefined'` branches are reachable
+ * only in a node environment.
  */
 import { getScope, isScopeReady, markScopeReady, setScope, subscribeScope } from './scope';
 

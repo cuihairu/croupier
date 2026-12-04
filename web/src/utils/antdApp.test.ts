@@ -64,7 +64,7 @@ describe('antdApp', () => {
       setAppApi(first);
       setAppApi(second);
 
-      clearAppApi(first); // 旧实例的卸载清理不得影响新注册
+      clearAppApi(first); // the old instance's unmount cleanup must not affect the new registration
       expect(getMessage()).toBe(second.message);
 
       clearAppApi(second);

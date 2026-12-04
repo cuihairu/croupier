@@ -1,9 +1,13 @@
 /**
- * utils/resultSpec：outputSchema → 结构化结果视图规格推导（F10）。
+ * utils/resultSpec: the outputSchema -> structured-
+ * result view spec derivation (F10).
  *
- * 分支矩阵：顶层 object+properties → 字段卡片；array+items.properties →
- * 表格列；title 缺失走 humanize 兜底（LocalizedText 契约形态）；其余形态
- * 返回 undefined → JSON viewer 兜底；isArrayOfObjects 数据形态判定。
+ * The branch matrix: a top-level object+properties ->
+ * field cards; array+items.properties -> table columns;
+ * a missing title takes the humanize fallback (the
+ * LocalizedText contract shape); other shapes return
+ * undefined -> the JSON viewer fallback; the
+ * isArrayOfObjects data-shape decision.
  */
 import { deriveResultSpec, isArrayOfObjects } from '../resultSpec';
 import type { JSONSchema } from '@/types/dashboard';

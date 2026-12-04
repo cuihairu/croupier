@@ -1,7 +1,11 @@
 /**
- * SUI-025 共享预期结果：与 internal/dashboard/generator/form_derivation_parity_test.go
- * 读取同一 fixture（testdata/form_presentation_parity.json），断言 Web 调试页与
- * Go 生成器默认表单派生一致（顶层字段顺序、控件、分组、layout hints）。
+ * The SUI-025 shared expected result: reading the same
+ * fixture as internal/dashboard/generator/
+ * form_derivation_parity_test.go (testdata/
+ * form_presentation_parity.json), asserting the web
+ * debug page and the Go generator derive the default
+ * form identically (top-level field order, controls,
+ * groups, layout hints).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
