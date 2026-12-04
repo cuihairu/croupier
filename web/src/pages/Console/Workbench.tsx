@@ -1,16 +1,16 @@
 /**
- * Console/Workbench - 运营工作台面板（GUX-003）
+ * Console/Workbench - the operations workbench panel (GUX-003)
  *
- * 按现有权限聚合四类工作面板（GUX-002 设计：工作区首页展示该角色的
- * 待办/异常/最近处理/常用入口）：
- * - 待办：审批待办（audit:read）+ 未读消息（登录即可）；
- * - 异常：契约失效页面（来自已加载的发布页清单，无额外请求）+ 运维告警（ops:read）；
- * - 最近处理：我的执行记录（execution-logs `mine=true`，无需审计权限）；
- * - 常用入口：按权限过滤的固定入口（模板页与审批/菜单管理）。
+ * Aggregates four kinds of work panels by existing permissions (the GUX-002 design: the workspace home shows this
+ * role's to-dos / anomalies / recent handling / frequent entries):
+ * - To-dos: approval to-dos (audit:read) + unread messages (login is enough);
+ * - Anomalies: contract-invalid pages (from the already-loaded publish page list, no extra requests) + ops alerts (ops:read);
+ * - Recent handling: my execution records (execution-logs `mine=true`, no audit permission needed);
+ * - Frequent entries: fixed entries filtered by permission (the template page and approvals/menu management).
  *
- * 面板语义：单面板失败只在该面板显示可定位错误并可重试，不拖垮整页；
- * 权限外面板整体不渲染（而非显示无权限提示）；数据缺失渲染真实空态。
- * 作用域切换时 scoped 请求（审批）经 useScope 依赖重拉。
+ * Panel semantics: one panel failing shows a locatable error in that panel only, with a retry, and never drags down
+ * the whole page; out-of-permission panels do not render at all (rather than showing a no-permission notice); missing
+ * data renders a real empty state. On scope switch, scoped requests (approvals) refetch via the useScope dependency.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,9 +43,9 @@ type ConsoleWorkbenchAccess = {
 
 type PanelState<T> = { loading: boolean; error: string; data: T | null };
 
-/** 面板数据加载：enabled=false 不发请求；scopeKey 变化重拉（scoped 数据跟随
- * 顶栏游戏/环境切换）；tick 供重试按钮复跑同一加载器。响应落地前经
- * useScopeFreshGuard 校验作用域代次——切 scope 后旧请求晚到不覆盖新数据。 */
+/** Panel data loading: enabled=false sends no request; a scopeKey change refetches (scoped data follows the top-bar
+ * game/environment switch); tick lets the retry button rerun the same loader. Before a response lands it passes
+ * useScopeFreshGuard to check the scope generation -- a stale request arriving late after a scope switch never overwrites newer data. */
 function usePanel<T>(
   enabled: boolean,
   load: () => Promise<T>,
@@ -70,7 +70,7 @@ function usePanel<T>(
         if (mounted && !fresh.isStale())
           setState({
             loading: false,
-            // AUD-030：不直出原始异常消息（本组件无 intl，直接用通用兜底文案）。
+            // AUD-030: never surface raw exception messages (this component has no intl; use the generic fallback copy directly).
             error: extractErrorMessage(err, '请求失败'),
             data: null,
           });
@@ -117,7 +117,7 @@ function entryButton(labelId: string, defaultMessage: string, path: string, icon
   );
 }
 
-/** 待办卡：审批待办 + 未读消息。 */
+/** The to-do card: approval to-dos + unread messages. */
 function TodoCard({ access, scopeKey }: { access: ConsoleWorkbenchAccess; scopeKey: string }) {
   const approvals = usePanel(
     Boolean(access.canAuditRead),
@@ -225,7 +225,7 @@ function TodoCard({ access, scopeKey }: { access: ConsoleWorkbenchAccess; scopeK
   );
 }
 
-/** 异常卡：契约失效页面（来自发布页清单）+ 运维告警（ops:read）。 */
+/** The anomaly card: contract-invalid pages (from the publish page list) + ops alerts (ops:read). */
 function AnomalyCard({
   access,
   scopeKey,
@@ -353,7 +353,7 @@ function AnomalyCard({
   );
 }
 
-/** 最近处理卡：我的执行记录（mine=true，无需审计权限；有审计权限才给入口链接）。 */
+/** The recent-handling card: my execution records (mine=true, no audit permission needed; the entry link appears only with audit permission). */
 function RecentCard({ access, scopeKey }: { access: ConsoleWorkbenchAccess; scopeKey: string }) {
   const logs = usePanel(
     true,
@@ -426,7 +426,7 @@ function RecentCard({ access, scopeKey }: { access: ConsoleWorkbenchAccess; scop
   );
 }
 
-/** 运营工作台首页：待办 / 异常 / 最近处理 + 常用入口。 */
+/** The operations workbench home: to-dos / anomalies / recent handling + frequent entries. */
 export default function ConsoleWorkbench({ pages }: { pages: PublishedPageSpec[] }) {
   const access = useAccess() as ConsoleWorkbenchAccess;
   const { scopeKey } = useScope();
@@ -437,7 +437,7 @@ export default function ConsoleWorkbench({ pages }: { pages: PublishedPageSpec[]
             'pages.console.workbench.entry.approvals',
             '审批中心',
             '/approvals',
-            // 图标为装饰件：aria-hidden 避免图标名（audit/menu）混入按钮可及名
+            // Icons are decorative: aria-hidden keeps icon names (audit/menu) out of the button's accessible name
             <AuditOutlined aria-hidden="true" key="icon" />,
           ),
         ]
