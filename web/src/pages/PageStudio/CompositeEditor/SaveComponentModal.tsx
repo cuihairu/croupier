@@ -8,10 +8,10 @@ import type { ComponentTemplateDTO } from './ComponentLibrary';
 
 const { Text } = Typography;
 
-/** 「保存为组件模板」弹窗：命名/分类/描述 + 参数化候选勾选（U6）+ 更新通道（V3）。
- * 收集逻辑（多选集合 → 候选扫描）在编辑器主页，此处仅承载表单与提交。
- * 保存方式两模式：另存新模板（POST 现状）/ 更新已有模板（PUT，builtin 不列——
- * 内置模板更新走「从契约重新生成」，且后端 Update 会强置 builtin=false）。 */
+/** The "save as component template" modal: naming/category/description + parameterization candidate checkboxes (U6) + the update channel (V3).
+ * The collection logic (multi-select set -> candidate scan) lives in the editor home; this modal only carries the form and submission.
+ * Two save modes: save as a new template (POST the current state) / update an existing template (PUT; builtins are not listed --
+ * builtin template updates go through "regenerate from contract", and the backend's Update force-clears builtin=false). */
 export default function SaveComponentModal({
   state,
   onClose,
@@ -19,7 +19,7 @@ export default function SaveComponentModal({
   state: null | {
     fnIds: string[];
     selectedNodes: PageNode[];
-    /** 参数化候选（U6）：白名单 prop 扫描结果。 */
+    /** The parameterization candidates (U6): the whitelist prop scan results. */
     paramCandidates: ParamCandidate[];
   };
   onClose: () => void;
@@ -36,15 +36,15 @@ export default function SaveComponentModal({
   }>();
   const mode = Form.useWatch('mode', form) ?? 'create';
   const targetKey = Form.useWatch('targetKey', form);
-  /** 当前 scope 的自定义模板（builtin 已滤除）；null=未加载。 */
+  /** The custom templates of the current scope (builtins filtered out); null = not loaded. */
   const [customTemplates, setCustomTemplates] = useState<ComponentTemplateDTO[] | null>(null);
 
-  // 弹窗关闭时重置拉取态：下次打开重新拉（模板可能刚被保存/删除）
+  // Reset the fetch state on modal close: refetch on next open (the templates may have just been saved/deleted)
   useEffect(() => {
     if (state === null) setCustomTemplates(null);
   }, [state]);
 
-  // 更新模式首次激活时拉取自定义模板列表
+  // Fetch the custom template list the first time update mode activates
   useEffect(() => {
     if (!state || mode !== 'update' || customTemplates !== null) return;
     let cancelled = false;
@@ -72,7 +72,7 @@ export default function SaveComponentModal({
     };
   }, [state, mode, customTemplates, message, intl]);
 
-  // 选中目标模板后预填名称/分类/描述（结构 tree/params 始终以当前画布选择覆盖）
+  // After picking the target template, prefill name/category/description (the structure tree/params are always overridden by the current canvas selection)
   useEffect(() => {
     if (mode !== 'update' || !targetKey || !customTemplates) return;
     const tpl = customTemplates.find((t) => t.key === targetKey);
@@ -108,7 +108,7 @@ export default function SaveComponentModal({
       return;
     }
     try {
-      // 勾选的候选 → 参数定义（default=当前值；实例化时可覆盖）
+      // Checked candidates -> parameter definitions (default = current value; overridable at instantiation)
       const picked = new Set((form.getFieldValue('paramKeys') as string[] | undefined) ?? []);
       const params = state.paramCandidates
         .filter((c) => picked.has(c.key))
@@ -130,8 +130,8 @@ export default function SaveComponentModal({
         tree: state.selectedNodes,
       };
       if (saveMode === 'update') {
-        // 更新通道：key 以 URL 为准（body 中同名重复，后端 Update 复用 CreateRequest
-        // 绑定校验，key 为 required 字段），tree/params/requiredFunctions 以当前画布选择覆盖
+        // Update channel: the key comes from the URL (a same-named duplicate in the body; the backend's Update reuses the CreateRequest
+        // binding validation, where key is a required field); tree/params/requiredFunctions are overridden by the current canvas selection
         await request(`/api/v1/component-templates/${encodeURIComponent(updateKey)}`, {
           method: 'PUT',
           data: { key: updateKey, ...body },

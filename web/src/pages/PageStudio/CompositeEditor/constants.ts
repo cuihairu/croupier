@@ -1,23 +1,24 @@
 import type { PageNode } from './model';
 
 /**
- * 常量（导入）共享模型与解析：常量表单的选项来自游戏配置表，
- * 导入一次存为组件模板，之后在组合页组件库中拖选即用。
+ * The constant (import) shared model and parsing: the constant form's options come from game config
+ * tables; import once, store as a component template, then drag-select it from the composite page's
+ * component library.
  */
 
 export type FieldOption = { value: string; label?: string };
 
 export type ConstantField = {
-  /** 变量名（下游 refreshOn/参数引用）；实例可改。 */
+  /** The variable name (referenced by downstream refreshOn/parameters); editable per instance. */
   key: string;
-  /** 显示名（下拉标签），= 导入配置里的常量名。 */
+  /** The display name (the dropdown label), equal to the constant name in the import config. */
   title: string;
   options: FieldOption[];
 };
 
 export type ImportMode = 'long' | 'wide';
 
-/** schema JSON → 常量字段列表（解析失败返回空）。 */
+/** schema JSON -> the constant field list (returns empty on parse failure). */
 export function schemaToFields(value: string | undefined): ConstantField[] {
   if (!value || !value.trim()) return [];
   try {
@@ -37,9 +38,9 @@ export function schemaToFields(value: string | undefined): ConstantField[] {
   }
 }
 
-/** 常量字段列表 → schema JSON（编辑器双向同步用）。 */
+/** The constant field list -> schema JSON (for the editor's two-way sync). */
 export function fieldsToSchemaJson(fields: ConstantField[]): string {
-  // 防御加固：空 key 跳过；重复 key 首个生效（后续同名静默塌缩会造成值丢失）
+  // Defensive hardening: skip empty keys; the first of duplicate keys wins (a later same-name silent collapse would lose values)
   const seen = new Set<string>();
   const properties = Object.fromEntries(
     fields
@@ -68,7 +69,7 @@ export function fieldsToSchemaJson(fields: ConstantField[]): string {
   return JSON.stringify({ type: 'object', properties }, null, 2);
 }
 
-/** 行 → 常量定义：长表按名称聚合，宽表每行一个常量。 */
+/** Rows -> constant definitions: long tables aggregate by name; wide tables yield one constant per row. */
 export function rowsToFields(rows: unknown[][], mode: ImportMode): ConstantField[] {
   const out: ConstantField[] = [];
   if (mode === 'long') {
@@ -105,7 +106,7 @@ export function rowsToFields(rows: unknown[][], mode: ImportMode): ConstantField
   return out;
 }
 
-/** JSON → 常量字段列表（对象 {名:[选项]} / 数组 [{name,options}] / 纯值数组）。 */
+/** JSON -> the constant field list (an object {name:[options]} / an array [{name,options}] / a plain value array). */
 export function jsonToFields(parsed: unknown): ConstantField[] {
   if (Array.isArray(parsed)) {
     const first = parsed[0];
@@ -155,7 +156,7 @@ export function jsonToFields(parsed: unknown): ConstantField[] {
   return [];
 }
 
-/** 由常量字段构造 staticForm 节点（导入存模板用）。 */
+/** Builds the staticForm node from the constant fields (for import-to-template storage). */
 export function staticFormNodeFromFields(
   fields: ConstantField[],
   title: string,
