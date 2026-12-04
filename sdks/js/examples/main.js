@@ -1,6 +1,6 @@
 const HotReloadableClient = require("./src/hotreload-client");
 
-// 基础配置
+// basic configuration
 const config = {
   agentAddr: "127.0.0.1:19091",
   autoReconnect: true,
@@ -9,25 +9,25 @@ const config = {
   healthCheckInterval: 30000,
   gracefulShutdownTimeout: 30000,
 
-  // 文件监听配置
+  // the file-watch configuration
   fileWatching: {
     enabled: true,
     watchDir: "./functions",
     patterns: ["*.js", "*.json"],
   },
 
-  // 工具集成
+  // the tool integrations
   tools: {
-    nodemon: true, // Nodemon支持
-    pm2: false, // PM2支持
-    moduleReload: true, // 模块缓存清除
+    nodemon: true, // Nodemon support
+    pm2: false, // PM2 support
+    moduleReload: true, // module-cache clearing
   },
 };
 
-// 创建热重载客户端
+// create the hot-reload client
 const client = new HotReloadableClient(config);
 
-// 游戏函数：玩家封禁
+// the game function: player ban
 const playerBanDescriptor = {
   id: "player.ban",
   version: "1.0.0",
@@ -36,7 +36,7 @@ const playerBanDescriptor = {
 function handlePlayerBan(payload) {
   console.log(`🚫 Processing player ban: ${JSON.stringify(payload)}`);
 
-  // 模拟处理延迟
+  // simulate the processing delay
   return new Promise((resolve) => {
     setTimeout(() => {
       resolve({
@@ -48,7 +48,7 @@ function handlePlayerBan(payload) {
   });
 }
 
-// 游戏函数：服务器状态
+// the game function: server status
 const serverStatusDescriptor = {
   id: "server.status",
   version: "1.0.0",
@@ -71,20 +71,20 @@ function handleServerStatus(payload) {
   };
 }
 
-// 启动服务
+// start the service
 async function main() {
   console.log("🔥 Starting Croupier Node.js Client with Hot Reload");
 
   try {
-    // 注册函数
+    // register the functions
     client
       .registerFunction(playerBanDescriptor, handlePlayerBan)
       .registerFunction(serverStatusDescriptor, handleServerStatus);
 
-    // 连接到Agent
+    // connect to the Agent
     await client.connect();
 
-    // 监听事件
+    // listen for events
     client.on("connected", () => {
       console.log("🎉 Client connected and ready");
     });
@@ -101,7 +101,7 @@ async function main() {
       console.error("❌ Connection error:", error.message);
     });
 
-    // 打印状态
+    // print the status
     setInterval(() => {
       const status = client.getReloadStatus();
       console.log("\n📊 Hot Reload Status:");
@@ -112,7 +112,7 @@ async function main() {
       console.log(`  Uptime: ${Math.floor(status.uptime)}s`);
     }, 30000);
 
-    // 演示热重载功能
+    // demo the hot-reload feature
     setTimeout(() => demonstrateHotReload(client), 10000);
 
     console.log("\n✅ Server is running!");
@@ -124,11 +124,11 @@ async function main() {
   }
 }
 
-// 演示热重载功能
+// demo the hot-reload feature
 async function demonstrateHotReload(client) {
   console.log("\n🔄 Demonstrating hot reload features...");
 
-  // 1. 函数重载演示
+  // 1. the function-reload demo
   setTimeout(async () => {
     console.log("\n1. Testing function reload...");
 
@@ -161,7 +161,7 @@ async function demonstrateHotReload(client) {
     }
   }, 5000);
 
-  // 2. 批量重载演示
+  // 2. the batch-reload demo
   setTimeout(async () => {
     console.log("\n2. Testing batch reload...");
 
@@ -205,7 +205,7 @@ async function demonstrateHotReload(client) {
   }, 10000);
 }
 
-// 启动应用
+// start the application
 if (require.main === module) {
   main().catch(console.error);
 }

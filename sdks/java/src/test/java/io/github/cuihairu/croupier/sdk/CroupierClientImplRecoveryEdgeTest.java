@@ -21,10 +21,13 @@ import java.util.function.BiFunction;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * CroupierClientImpl 边缘路径补测：
- * 重连守卫/退避中断/上限、控制面注册失败、handleLocalRequest 的 drain 与
- * 文件推送路由、drain 状态不可解析 body 与中断、startTask 校验失败、
- * 任务取消后 handler 抛错、escapeJson(null)。
+ * The CroupierClientImpl edge-path supplemental tests:
+ * the reconnect guard / backoff interruption / cap, the
+ * control-plane registration failure, handleLocalRequest's
+ * drain and file-push routing, the drain state's
+ * unparseable body and interruption, the startTask
+ * validation failure, the handler throwing after task
+ * cancellation, and escapeJson(null).
  */
 @DisplayName("CroupierClientImpl recovery and inbound edge paths")
 class CroupierClientImplRecoveryEdgeTest {
@@ -68,10 +71,10 @@ class CroupierClientImplRecoveryEdgeTest {
     @DisplayName("recoverConnection 的并发守卫直接返回")
     void recoverConnectionGuard() throws Exception {
         CroupierClientImpl client = new CroupierClientImpl(baseConfig());
-        // inflight 阻塞恢复线程，让 reconnecting 标志保持 true
+        // the inflight blocks the recovery thread, keeping the reconnecting flag true
         ((AtomicLong) field(client, "inflightCalls")).incrementAndGet();
         invokePrivate(client, "recoverConnection", new Class<?>[0], new Object[0]);
-        // 第二次进入：CAS 失败直接返回，不再创建恢复线程
+        // the second entry: the CAS fails and returns directly, creating no recovery thread
         invokePrivate(client, "recoverConnection", new Class<?>[0], new Object[0]);
         ((AtomicLong) field(client, "inflightCalls")).decrementAndGet();
         awaitFlagCleared((AtomicBoolean) field(client, "reconnecting"), 8000);
@@ -82,7 +85,7 @@ class CroupierClientImplRecoveryEdgeTest {
     @DisplayName("重连退避 sleep 可被中断且延迟被 maxDelayMs 封顶")
     void reconnectBackoffInterruptAndCap() throws Exception {
         ClientConfig config = baseConfig();
-        // 初次失败后退避 300ms；倍增后超过 maxDelayMs 触发封顶分支
+        // the first failure backs off 300ms; after doubling past maxDelayMs the cap branch triggers
         ReconnectConfig rc = ReconnectConfig.builder()
             .enabled(true)
             .initialDelayMs(300)
@@ -103,13 +106,13 @@ class CroupierClientImplRecoveryEdgeTest {
             @Override public void close() { }
         };
         CroupierClientImpl client = new CroupierClientImpl(config, factory);
-        // reconnectOnce 要求至少注册一个函数；恢复线程仅在 serving 状态下持续重试
+        // reconnectOnce requires at least one registered function; the recovery thread keeps retrying only while serving
         client.registerFunction(new FunctionDescriptor("demo.fn", "1.0.0"), (ctx, payload) -> "{}");
         ((AtomicBoolean) field(client, "serving")).set(true);
         invokePrivate(client, "recoverConnection", new Class<?>[0], new Object[0]);
         Thread recovery = awaitThreadByName("croupier-java-client-reconnect", 5000);
         assertNotNull(recovery, "recovery thread should start");
-        // 第一次尝试后进入 ~300ms 退避；等待第二次尝试（此后 delay 已被 maxDelayMs 封顶）
+        // after the first attempt it enters a ~300ms backoff; wait for the second attempt (the delay is capped by maxDelayMs from then on)
         long deadline = System.currentTimeMillis() + 10_000;
         while (connectCalls.get() < 2 && System.currentTimeMillis() < deadline) {
             Thread.sleep(10);
@@ -152,7 +155,7 @@ class CroupierClientImplRecoveryEdgeTest {
         CroupierClientImpl client = new CroupierClientImpl(config);
         ((AtomicLong) field(client, "inflightCalls")).incrementAndGet();
 
-        // drain 路由：回空确认
+        // the drain route: replies with an empty ack
         byte[] drainAck = (byte[]) invokePrivate(client, "handleLocalRequest",
             new Class<?>[]{int.class, int.class, byte[].class},
             new Object[]{Protocol.MSG_PROVIDER_DRAIN_REQUEST, 1,
@@ -160,14 +163,14 @@ class CroupierClientImplRecoveryEdgeTest {
                     new SdkWireMessages.ProviderDrainRequest("s-1", "restart", 100))});
         assertArrayEquals(SdkWireMessages.encodeProviderDrainResponse(), drainAck);
 
-        // 不可解析 drain body：仍回确认并触发恢复
+        // an unparseable drain body: still replies with the ack and triggers recovery
         byte[] badAck = (byte[]) invokePrivate(client, "handleLocalRequest",
             new Class<?>[]{int.class, int.class, byte[].class},
             new Object[]{Protocol.MSG_PROVIDER_DRAIN_REQUEST, 2,
                 new byte[]{0x0A, 0x05, 'x'}});
         assertArrayEquals(SdkWireMessages.encodeProviderDrainResponse(), badAck);
 
-        // 文件推送路由：staging 未就绪时回错误响应（路由本身被覆盖）
+        // the file-push route: replies with an error response when staging is not ready (the route itself is covered)
         byte[] fileData = "x".getBytes(StandardCharsets.UTF_8);
         byte[] pushRaw = (byte[]) invokePrivate(client, "handleLocalRequest",
             new Class<?>[]{int.class, int.class, byte[].class},
@@ -179,7 +182,7 @@ class CroupierClientImplRecoveryEdgeTest {
         assertFalse(pushResponse.ok);
         assertTrue(pushResponse.error.contains("transferId is required"));
 
-        // 等待 drain 线程进入等待循环后中断它（覆盖 InterruptedException 分支）
+        // wait for the drain thread to enter its wait loop, then interrupt it (covering the InterruptedException branch)
         Thread drainThread = awaitThreadByName("croupier-java-client-drain", 5000);
         assertNotNull(drainThread);
         Thread.sleep(100);
@@ -257,7 +260,7 @@ class CroupierClientImplRecoveryEdgeTest {
                 "slow.fn", "", "{}".getBytes(StandardCharsets.UTF_8), Map.of()))});
         String taskId = SdkWireMessages.decodeStartTaskResponse(started).taskId;
 
-        // handler 完成前取消任务
+        // cancel the task before the handler completes
         byte[] cancelBody = SdkWireMessages.encodeCancelTaskRequest(
             new SdkWireMessages.CancelTaskRequest(taskId));
         invokePrivate(client, "handleCancelTaskRequest",
@@ -269,7 +272,7 @@ class CroupierClientImplRecoveryEdgeTest {
         }
         assertTrue(handlerDone.get(), "handler should have run to its failure");
 
-        // 取消后流式读取应停在 cancelled 事件，而非 error
+        // after cancellation the streamed read should stop at the cancelled event, not error
         byte[] streamBody = SdkWireMessages.encodeTaskStreamRequest(
             new SdkWireMessages.TaskStreamRequest(taskId));
         byte[] event = (byte[]) invokePrivate(client, "handleStreamTaskRequest",
@@ -300,8 +303,8 @@ class CroupierClientImplRecoveryEdgeTest {
     @DisplayName("file push 默认暂存目录走相对路径守卫；写失败回错误响应")
     void filePushDefaultStagingAndWriteFailure(@org.junit.jupiter.api.io.TempDir Path tempDir)
             throws Exception {
-        // staging 未配置（null）→ 使用默认 ./croupier-staging（相对路径）；
-        // normalize 后的 target 与含 "." 前缀的 staging 不匹配 → 回 basename 错误
+        // staging unconfigured (null) -> the default ./croupier-staging (a relative path);
+        // the normalized target does not match the staging with a "." prefix -> a basename error
         ClientConfig defaultDirConfig = new ClientConfig("game-1", "svc-1");
         defaultDirConfig.setEnableFileTransfer(true);
         defaultDirConfig.setFileStagingDir(null);
@@ -314,11 +317,11 @@ class CroupierClientImplRecoveryEdgeTest {
         SdkWireMessages.FilePushResponse response = SdkWireMessages.decodeFilePushResponse(raw);
         assertFalse(response.ok, "relative default staging cannot pass the normalize guard");
         assertTrue(response.error.contains("bare basename"));
-        // 清理被 createDirectories 建出的空暂存目录
+        // clean up the empty staging directory created by createDirectories
         Files.deleteIfExists(Path.of("croupier-staging"));
         client.stop();
 
-        // staging 指向一个普通文件 → createDirectories 失败 → 错误响应
+        // staging points at a regular file -> createDirectories fails -> an error response
         Path blockingFile = tempDir.resolve("blocking");
         Files.writeString(blockingFile, "occupied");
         ClientConfig blockedConfig = new ClientConfig("game-1", "svc-1");
@@ -340,13 +343,13 @@ class CroupierClientImplRecoveryEdgeTest {
     void filePushGuardBranches(@org.junit.jupiter.api.io.TempDir Path tempDir) throws Exception {
         ClientConfig config = new ClientConfig("game-1", "svc-1");
         config.setEnableFileTransfer(true);
-        // maxFileSize 不设置（<=0）→ 走默认 10MB 分支
+        // maxFileSize unset (<=0) -> the default 10MB branch
         config.setFileStagingDir(tempDir.toString());
         CroupierClientImpl client = new CroupierClientImpl(config);
 
         byte[] data = "x".getBytes(StandardCharsets.UTF_8);
 
-        // 空 payload
+        // an empty payload
         byte[] emptyRaw = (byte[]) invokePrivate(client, "handleFilePushRequest",
             new Class<?>[]{byte[].class},
             new Object[]{SdkWireMessages.encodeFilePushRequest(new SdkWireMessages.FilePushRequest(
@@ -355,7 +358,7 @@ class CroupierClientImplRecoveryEdgeTest {
         assertFalse(emptyResponse.ok);
         assertTrue(emptyResponse.error.contains("file payload is empty"));
 
-        // 缺 sha
+        // a missing sha
         byte[] noShaRaw = (byte[]) invokePrivate(client, "handleFilePushRequest",
             new Class<?>[]{byte[].class},
             new Object[]{SdkWireMessages.encodeFilePushRequest(new SdkWireMessages.FilePushRequest(
@@ -364,7 +367,7 @@ class CroupierClientImplRecoveryEdgeTest {
         assertFalse(noShaResponse.ok);
         assertTrue(noShaResponse.error.contains("contentSha256 is required"));
 
-        // 默认 maxFileSize 分支下正常落盘
+        // lands on disk normally under the default maxFileSize branch
         byte[] okRaw = (byte[]) invokePrivate(client, "handleFilePushRequest",
             new Class<?>[]{byte[].class},
             new Object[]{SdkWireMessages.encodeFilePushRequest(new SdkWireMessages.FilePushRequest(

@@ -15,102 +15,102 @@
 namespace Croupier.Sdk.Models;
 
 /// <summary>
-/// 函数描述符
+/// The function descriptor
 /// </summary>
 public class FunctionDescriptor
 {
     /// <summary>
-    /// 函数唯一标识符
+    /// The function's unique identifier
     /// </summary>
     public string Id { get; set; } = string.Empty;
 
     /// <summary>
-    /// 函数版本
+    /// The function version
     /// </summary>
     public string Version { get; set; } = "1.0.0";
 
     /// <summary>
-    /// 业务资源或能力域标识
+    /// The business resource or capability-domain identifier
     /// </summary>
     public string? Resource { get; set; }
 
     /// <summary>
-    /// 业务动作标识
+    /// The business action identifier
     /// </summary>
     public string? Operation { get; set; }
 
     /// <summary>
-    /// 能力类型 (collection_query, item_query, create, update, delete, action, task, report)
+    /// The capability type (collection_query, item_query, create, update, delete, action, task, report)
     /// </summary>
     public string? Capability { get; set; }
 
     /// <summary>
-    /// 执行方式 (sync, task)。审批使用独立 ApprovalPolicy，不是 execution 枚举值。
+    /// The execution mode (sync, task). Approval uses a separate ApprovalPolicy, not an execution enum value.
     /// </summary>
     public string? Execution { get; set; }
 
     /// <summary>
-    /// 是否必须在执行前完成审批。
+    /// Whether approval must complete before execution.
     /// </summary>
     public bool ApprovalRequired { get; set; }
 
     /// <summary>
-    /// 可选审批流程标识。
+    /// The optional approval-flow identifier.
     /// </summary>
     public string? ApprovalPolicyKey { get; set; }
 
     /// <summary>
-    /// 风险级别 (safe, warning, high, danger)
+    /// The risk level (safe, warning, high, danger)
     /// </summary>
     public string? Risk { get; set; } = "warning";
 
     /// <summary>
-    /// 权限标识
+    /// The permission identifier
     /// </summary>
     public string? Permission { get; set; }
 
     /// <summary>
-    /// 是否启用
+    /// Whether it is enabled
     /// </summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// 简短摘要，用于函数目录和搜索
+    /// A short summary, for the function catalog and search
     /// </summary>
     public string? Summary { get; set; }
 
     /// <summary>
-    /// 函数描述
+    /// The function description
     /// </summary>
     public string? Description { get; set; }
 
     /// <summary>
-    /// 稳定操作 ID，默认可使用函数 ID
+    /// The stable operation ID; the function ID works as the default
     /// </summary>
     public string? OperationId { get; set; }
 
     /// <summary>
-    /// 是否已废弃
+    /// Whether it is deprecated
     /// </summary>
     public bool Deprecated { get; set; }
 
     /// <summary>
-    /// 输入参数 JSON Schema
+    /// The input-parameter JSON Schema
     /// </summary>
     public string? InputSchema { get; set; }
 
     /// <summary>
-    /// 输出结果 JSON Schema
+    /// The output-result JSON Schema
     /// </summary>
     public string? OutputSchema { get; set; }
 
     /// <summary>
-    /// 标签列表（与其他 SDK 的 string[] 对齐）
+    /// The tag list (aligned with the other SDKs' string[])
     /// </summary>
     public List<string>? Tags { get; set; }
 
     /// <summary>
-    /// 验证描述符是否有效
+    /// Validates whether the descriptor is valid
     /// </summary>
     public bool IsValid()
     {
