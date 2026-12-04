@@ -28,8 +28,8 @@ type Rule = OpsNotificationRule;
 export default function OpsNotificationsPage() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a new reference on every render; putting it straight into the useCallback deps
+  // would rebuild the request effect endlessly; forwarded through a ref the callback deps stay stable while still reading the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -271,9 +271,9 @@ export default function OpsNotificationsPage() {
   );
 }
 
-// 渠道/规则编辑弹窗：ModalForm + destroyOnHidden，弹窗每次关闭即卸载表单，
-// 重开按最新 initialValues 重挂载——新增/编辑切换不会残留上一条的 secret 等字段
-// （原 RuleModal 仅 setFieldsValue 无 reset，新增规则会预填上次编辑的值，此缺陷随之修复）
+// The channel/rule edit modal: ModalForm + destroyOnHidden; closing unmounts the form every time,
+// and reopening remounts with the latest initialValues -- switching add/edit never leaves the previous entry's secret and similar fields behind
+// (the original RuleModal only called setFieldsValue with no reset, so a new rule was prefilled with the last edited values; that defect is fixed here)
 const ChannelModal: React.FC<{
   open: boolean;
   value?: Channel;

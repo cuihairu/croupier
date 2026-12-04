@@ -6,16 +6,16 @@ import { useScope } from '@/hooks/useScopeReload';
 import { StandardFilterBar, StandardListSection } from '@/components';
 import OpsAgentsPage from './index';
 
-// 目标类别闭集（目标分类设计 §4.4，与 Ops/Nodes 探测汇总同口径）。
+// The closed set of target categories (target classification design §4.4, same scope as the Ops/Nodes probe summary).
 const TARGET_CATEGORY_GAME = 'game';
 const TARGET_CATEGORY_THIRD_PARTY = 'third_party';
 
 type CategoryFilter = '' | typeof TARGET_CATEGORY_GAME | typeof TARGET_CATEGORY_THIRD_PARTY;
 
-/** 最近探测结果区块（synthetics 页职责面第一片）：实例列表之下展示
- * 当前 scope 的最近上报，保留执行时类别快照列与「全部 / 游戏 /
- * 第三方服务」筛选；未分类（旧版 agent 上报无类别位）仅在「全部」中
- * 可见，不猜类别。 */
+/** The recent probe results section (the first slice of the synthetics page's responsibility face): below the
+ * instance list it shows the latest reports of the current scope, keeping the execution-time category snapshot
+ * column and the "all / game / third-party service" filter; unclassified (older agent reports carry no category
+ * slot) is visible only under "all", without guessing categories. */
 function SyntheticsProbeResults() {
   const intl = useIntl();
   const [rows, setRows] = useState<SyntheticsResult[]>([]);
@@ -24,8 +24,8 @@ function SyntheticsProbeResults() {
   const requestId = useRef(0);
   const { scope } = useScope();
 
-  // scope 变化 → load 引用变化 → 下面 effect 重拉；requestId 拒收旧 scope
-  // 的晚到响应（§5.2：B 页面不出现 A 的数据）。
+  // A scope change -> a load reference change -> the effect below re-pulls; requestId rejects stale-scope
+  // late responses (§5.2: page B never shows page A's data).
   const load = useCallback(() => {
     const currentRequestId = ++requestId.current;
     setRows([]);
@@ -139,7 +139,7 @@ function SyntheticsProbeResults() {
               v ? (
                 <Tag color={v === TARGET_CATEGORY_GAME ? 'blue' : 'purple'}>{categoryLabel(v)}</Tag>
               ) : (
-                // 未分类：旧版 agent 上报无类别位。缺失就显示缺失，不猜类别。
+                // Unclassified: older agent reports carry no category slot. Missing stays missing; categories are not guessed.
                 <Tooltip title="该行数据由旧版 agent 上报，未携带目标类别；升级后按配置补分类">
                   <Tag color="default">{categoryLabel(v)}</Tag>
                 </Tooltip>
