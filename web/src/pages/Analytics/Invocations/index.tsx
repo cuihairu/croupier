@@ -29,7 +29,7 @@ const DEFAULT_SUMMARY: InvocationsSummary = {
 };
 
 type WindowKey = '24h' | '30d';
-// key/hours/interval 是请求契约；label 是展示文案，经 textId/textDefault 由 intl 解析
+// key/hours/interval are the request contract; label is display copy, resolved via intl through textId/textDefault
 const WINDOW_CONFIG: Record<
   WindowKey,
   { hours: number; interval: string; labelId: string; labelDefault: string }
@@ -326,8 +326,8 @@ export default function AnalyticsInvocationsPage() {
               style={{ width: 260 }}
               onSearch={(v) => {
                 setFunctionId(v.trim());
-                // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                // Filter changes return to page 1: the double trigger of params changes and setPageInfo is
+                // merged by ProTable's internal debounce + abort, so out-of-order data cannot appear
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
             />
@@ -383,7 +383,7 @@ export default function AnalyticsInvocationsPage() {
                 const r = await fetchInvocationsList(params);
                 return { data: r?.items || [], total: Number(r?.total || 0), success: true };
               } catch {
-                // 原实现不本地弹错（try/finally 直接上抛，由全局请求拦截器 toast），保持该语义
+                // The original implementation showed no local error (try/finally rethrows, and the global request interceptor toasts); keep that semantic
                 return { data: [], total: 0, success: false };
               }
             }}

@@ -7,15 +7,15 @@ import { useRealtimeStream } from './useRealtimeStream';
 import Toolbar from './Toolbar';
 import StatCard from './StatCard';
 
-// 指标网格：auto-fit + minmax 自适应列数（宽屏 4 列、窄屏自动降列），
-// 取代固定 span 的 Row/Col（CSS Grid 惯用法先例 SdkDistribution）。
+// The metric grid: auto-fit + minmax adaptive column count (4 columns on wide screens, auto-reduced on narrow ones),
+// replacing fixed-span Row/Col (the CSS Grid idiom precedent is SdkDistribution).
 const statGridStyle: React.CSSProperties = {
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
   gap: DASHBOARD_PAGE_TOKENS.sectionGap,
 };
 
-/** 指标分组：主次指标分区块展示（实时活跃 / 规模与存量 / 收入转化）。 */
+/** Metric grouping: primary and secondary metrics shown in sections (realtime activity / scale and stock / revenue conversion). */
 function StatGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Space
@@ -56,7 +56,7 @@ export default function AnalyticsRealtimePage() {
     clearTrend,
   } = useRealtimeStream();
 
-  // 低于阈值时数值标红（色值取 antd token，不再硬编码）
+  // Values turn red below the threshold (the color comes from the antd token, no longer hardcoded)
   const belowThresholdStyle = (
     value: number,
     threshold: number,
