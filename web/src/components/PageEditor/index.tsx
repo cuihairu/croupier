@@ -1,11 +1,11 @@
 /**
- * PageEditor - 语义化页面编辑器
+ * PageEditor - the semantic page editor
  *
- * 根据页面类型自动选择对应的编辑器面板：
- * - ResourcePage: 资源页面编辑器
- * - OperationPage: 操作页面编辑器
- * - TaskPage: 任务页面编辑器
- * - ReportPage: 报表页面编辑器
+ * Picks the matching editor panel automatically by page type:
+ * - ResourcePage: the resource page editor
+ * - OperationPage: the operation page editor
+ * - TaskPage: the task page editor
+ * - ReportPage: the report page editor
  */
 
 import React from 'react';
@@ -27,15 +27,15 @@ const { Text } = Typography;
 // ---------------------------------------------------------------------------
 
 export interface PageEditorProps {
-  /** 当前 PageSpec */
+  /** The current PageSpec */
   value: PageSpec;
-  /** 值变化回调 */
+  /** The value-change callback */
   onChange: (value: PageSpec) => void;
-  /** 是否只读 */
+  /** Whether read-only */
   readonly?: boolean;
   /**
-   * 挂载菜单选择器插槽（调用方注入 TreeSelect 等）。渲染在「页面信息」
-   * 卡片的标题之后——菜单挂载是导航归属的唯一事实源（menu_items）。
+   * Slot for the menu-attachment selector (the caller injects TreeSelect etc.). Rendered after the "page info"
+   * card's title -- menu attachment is the single source of truth for navigation ownership (menu_items).
    */
   mountMenuSlot?: React.ReactNode;
 }
@@ -198,9 +198,9 @@ export default function PageEditor({
               onChange={(title) => onChange({ ...value, title })}
             />
           </Form.Item>
-          {/* 菜单挂载（menu_items）是导航归属唯一事实源；旧「分类 key」
-              （category.key 驱动菜单时代的编辑入口）已移除——协议字段仍随
-              存量数据透传，不再提供编辑。 */}
+          {/* Menu attachment (menu_items) is the single source of truth for navigation ownership; the old "category key"
+              (category.key drove the editing entry in the menu era) is removed -- the protocol field still passes
+              through with legacy data, but editing is no longer offered. */}
           {mountMenuSlot}
           <Form.Item
             label={intl.formatMessage({
@@ -247,7 +247,7 @@ export default function PageEditor({
   );
 }
 
-// 导出子编辑器
+// Export the sub-editors
 export { default as ResourcePageEditor } from './ResourcePageEditor';
 export { default as OperationPageEditor } from './OperationPageEditor';
 export { default as TaskPageEditor } from './TaskPageEditor';

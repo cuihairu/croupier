@@ -1,11 +1,11 @@
 /**
- * F4：Upload 系（Upload/ImageUpload/FileUpload 共用）与 KeyValue 自定义 RJSF 扩展。
+ * F4: the Upload family (shared by Upload/ImageUpload/FileUpload) and the KeyValue custom RJSF extension.
  *
- * 值语义：Upload 系为 URL 字符串（schema.type=string，单值）或 URL 字符串数组
- * （schema.type=array）；上传完成（status=done）后取 file.url ?? response?.url，
- * 无 action/失败（error 状态）不计入值。
- * KeyValue 值为 object——object 类型在 rjsf 中走 ObjectField（忽略 ui:widget），
- * 故注册为自定义 field（ui:field: 'keyValue'），见 applyFieldPresentation。
+ * Value semantics: the Upload family's value is a URL string (schema.type=string, single) or an array of URL strings
+ * (schema.type=array); once an upload finishes (status=done) it takes file.url ?? response?.url;
+ * entries without an action or with a failure (error status) never enter the value.
+ * KeyValue's value is an object -- the object type goes through rjsf's ObjectField (ui:widget ignored),
+ * so it registers as a custom field (ui:field: 'keyValue'); see applyFieldPresentation.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -36,7 +36,7 @@ function urlToName(url: string): string {
   return decodeURIComponent(last) || url;
 }
 
-/** antd Upload fileList → 组件值；仅收集 done 且可提取 URL 的文件。 */
+/** antd Upload fileList -> the component value; collects only files that are done and yield a URL. */
 export function uploadValueFromFileList(
   fileList: UploadFile[],
   multiple: boolean,
@@ -66,7 +66,7 @@ function valueToFileList(value: unknown, _multiple: boolean): UploadFile[] {
   }));
 }
 
-/** Upload：值为 URL（string 或 string[]）；上传端点等经 widgetProps.action 配置。 */
+/** Upload: the value is a URL (string or string[]); the upload endpoint etc. are configured via widgetProps.action. */
 export function UploadWidget({
   disabled,
   id,
@@ -79,7 +79,7 @@ export function UploadWidget({
 }: WidgetPropsAlias) {
   const intl = useIntl();
   const props = (options ?? {}) as GenericObjectType;
-  // SUI-009：type 数组（可空/联合）以主类型判定多值。
+  // SUI-009: for array types (nullable/unions), multi-value is decided by the primary type.
   const multiple = props.multiple === true || primarySchemaType(schema) === 'array';
   const action = typeof props.action === 'string' ? props.action : undefined;
   const listType = typeof props.listType === 'string' ? props.listType : 'text';
@@ -128,7 +128,7 @@ function rowsFromValue(value: unknown): KeyValueRow[] {
   }));
 }
 
-/** KeyValue：键值对编辑器 field；值为 object（输入按 string，游戏方按需解析）。 */
+/** KeyValue: the key-value editor field; the value is an object (input as strings; the game side parses as needed). */
 export function KeyValueField({
   disabled,
   fieldPathId,
@@ -221,12 +221,12 @@ export function KeyValueField({
   );
 }
 
-/** Upload widget 注册集（ui:widget: 'upload'）。 */
+/** The Upload widget registration set (ui:widget: 'upload'). */
 export const uploadWidgets = {
   upload: UploadWidget,
 } as const;
 
-/** KeyValue 自定义 field 注册集（ui:field: 'keyValue'）。 */
+/** The KeyValue custom field registration set (ui:field: 'keyValue'). */
 export const uploadFields = {
   keyValue: KeyValueField,
 } as const;
