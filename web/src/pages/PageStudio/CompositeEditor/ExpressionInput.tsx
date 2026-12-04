@@ -1,12 +1,12 @@
-/** 组合页 V5 T5.4：ExpressionInput——表达式输入 + 两级补全 + 即时校验。
+/** Composite page V5 T5.4: ExpressionInput -- expression input + two-level completion + instant validation.
  *
- * 设计 §5.1：
- * - 输入 `{{` 后弹出变量补全（变量名 + 标题 + 类型）；选中变量后继续补全
- *   路径（分支 → schema 字段，逐级深入）；
- * - 即时校验：未知变量/语法非法 → error（红框）；路径字段不在 schema →
- *   warning（黄框，schema 可能不完整，不阻断）；
- * - 不以 `{{` 开头 = 字面量（无校验）。
- * 补全按「文本尾部正在编辑的 token」计算（追加式插入，光标居尾的常规用法）。
+ * Design §5.1:
+ * - typing `{{` pops up variable completion (name + title + type); after a variable is picked, path
+ *   completion continues (branch -> schema field, level by level);
+ * - instant validation: unknown variable / invalid syntax -> error (red border); a path field not in the schema ->
+ *   warning (yellow border; the schema may be incomplete, not blocking);
+ * - not starting with `{{` = a literal (no validation).
+ * Completion is computed from "the token being edited at the tail of the text" (append-style insertion, the usual cursor-at-end usage).
  */
 import React, { useMemo, useState } from 'react';
 import { AutoComplete, Input, Typography } from 'antd';
@@ -22,22 +22,22 @@ import type { ExprPathNode, ExprVariable } from './exprVariables';
 const { Text } = Typography;
 
 export type ExpressionSuggestion = {
-  /** 插入的补全文本（替换尾部未完成 token）。 */
+  /** The inserted completion text (replaces the trailing unfinished token). */
   insert: string;
-  /** 展示文本。 */
+  /** Display text. */
   label: string;
-  /** 展示副文本（标题/类型）。 */
+  /** Display sub-text (title/type). */
   hint?: string;
 };
 
-/** 计算文本尾部 token 的补全候选。 */
+/** Computes completion candidates for the tail token of the text. */
 export function computeSuggestions(
   text: string,
   variables: ExprVariable[],
   rootsOf: (variable: string) => ExprPathNode[],
   rowFields?: string[],
 ): ExpressionSuggestion[] {
-  // 未闭合的 {{ —— 正在输入表达式
+  // unclosed {{ -- an expression is being typed
   const open = text.lastIndexOf('{{');
   if (open < 0 || text.indexOf('}}', open) >= 0) return [];
   const inner = text.slice(open + 2);
@@ -47,7 +47,7 @@ export function computeSuggestions(
   const known = [...names, ...(rowFields?.length ? [ROW_VARIABLE] : [])];
   const variable = matchVariable(inner, new Set(known));
   if (!variable) {
-    // 还在敲变量名：按前缀过滤变量列表
+    // still typing a variable name: filter the variable list by prefix
     const prefix = inner.toLowerCase();
     return variables
       .filter((v) => !prefix || v.name.toLowerCase().startsWith(prefix))
@@ -73,7 +73,7 @@ export function computeSuggestions(
       }));
   }
 
-  // 变量已确定：补全路径。按已敲的完整段走树，尾部未完成段过滤。
+  // variable decided: complete the path. Walk the tree by the completed segments typed so far, filtering the trailing unfinished segment.
   const rest = inner.slice(variable.length);
   let nodes: ExprPathNode[] =
     variable === ROW_VARIABLE ? (rowFields ?? []).map((f) => ({ segment: f })) : rootsOf(variable);
@@ -97,7 +97,7 @@ export function computeSuggestions(
     });
 }
 
-/** 校验：error = 语法/未知变量；warning = 路径字段不在 schema。 */
+/** Validation: error = syntax / unknown variable; warning = a path field not in the schema. */
 export function validateExpressionInput(
   text: string,
   variables: Set<string>,
@@ -107,7 +107,7 @@ export function validateExpressionInput(
   if (!isSingleExpression(text)) return undefined;
   const parsed = parseExpression(text, variables);
   if (!parsed.ok) {
-    // row 上下文未提供时不算未知变量错误（可能在行操作里）
+    // a missing row context does not count as an unknown-variable error (it may run inside a row action)
     if (text.trim().startsWith(`{{${ROW_VARIABLE}.`) && !rowFields?.length) return undefined;
     return { level: 'error', message: parsed.error };
   }
@@ -129,7 +129,7 @@ export function validateExpressionInput(
     }
     return undefined;
   }
-  // 路径走树：缺段 → warning（schema 可能不完整，不阻断保存）
+  // path walks the tree: a missing segment -> warning (the schema may be incomplete, not blocking the save)
   let nodes = rootsOf(variable);
   for (const seg of path) {
     const name = typeof seg === 'number' ? '' : seg;
@@ -156,11 +156,11 @@ export function validateExpressionInput(
 const ExpressionInput: React.FC<{
   value: string;
   onChange: (v: string) => void;
-  /** 页面变量列表（树内已命名组件）。 */
+  /** Page variable list (named components in the tree). */
   variables: ExprVariable[];
-  /** 变量 → 路径树根。 */
+  /** Variable -> path-tree root. */
   rootsOf: (variable: string) => ExprPathNode[];
-  /** 行上下文字段（行操作/行事件编辑时传入）。 */
+  /** Row-context field (passed when editing row actions / row events). */
   rowFields?: string[];
   placeholder?: string;
   style?: React.CSSProperties;

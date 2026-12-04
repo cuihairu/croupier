@@ -22,9 +22,10 @@ import {
   type ProfileData,
 } from './shared';
 
-/** Profile 页数据层：profile + 五类扩展数据（games/permissions/audit/login/messages）
- * 的一次性并行拉取与派生 memo。UI 编排状态（Tab/编辑态/弹窗）留在主页。
- * 表单回填不在本层——见下方 useProfileData 的说明。 */
+/** The Profile page's data layer: one-shot parallel fetch + derived memos for profile and
+ * five kinds of extension data (games/permissions/audit/login/messages). UI orchestration
+ * state (tabs/edit state/modals) stays on the home page.
+ * Form fill-back is not this layer's job -- see the useProfileData notes below. */
 export function useProfileData() {
   const { message } = App.useApp();
   const intl = useIntl();
@@ -34,11 +35,11 @@ export function useProfileData() {
   const [games, setGames] = useState<ProfileGame[]>([]);
   const [permissions, setPermissions] = useState<ProfilePermission[]>([]);
   const [permissionIds, setPermissionIds] = useState<string[]>([]);
-  // 逐角色授权明细：权限树需要知道「哪个角色授予了哪些操作」
+  // per-role grant details: the permission tree needs to know "which role granted which operations"
   const [roleGrants, setRoleGrants] = useState<RoleGrant[]>([]);
-  // 账号级通配：树整体按全绿呈现并给出说明，避免把「未显式授予」误读为「不可用」
+  // account-level wildcard: render the whole tree all-green with an explanation, so "not explicitly granted" is not misread as "unavailable"
   const [fullAccess, setFullAccess] = useState(false);
-  // 通知通道真实状态：后端判定「是否真的接入」，前端不再自行推断
+  // real notification-channel status: the backend decides "whether it is actually wired up"; the frontend no longer infers it
   const [notificationChannels, setNotificationChannels] = useState<NotificationChannelState[]>([]);
   const [permissionCatalog, setPermissionCatalog] = useState<PermissionRecord[]>([]);
   const [permissionCatalogAvailable, setPermissionCatalogAvailable] = useState(true);
@@ -73,7 +74,7 @@ export function useProfileData() {
             : Promise.resolve({ events: [] }),
           listMessages({ status: 'all', pageSize: 8 }),
           listPermissions({ page: 1, pageSize: 500 }),
-          // 通知通道状态放最后：失败时留空数组，前端显示「正在读取」而不是假状态
+          // notification-channel status goes last: on failure leave an empty array so the frontend shows "reading" instead of a fake status
           fetchMyNotificationChannels().then((r) => r?.channels || []),
         ]);
 
@@ -117,20 +118,20 @@ export function useProfileData() {
     try {
       const p = await getMyProfile();
       setProfile(p);
-      // 注意：这里刻意**不**回填表单。表单实例由主页 useForm 创建，而承载
-      // <Form> 的 InfoTab 位于 Tabs 的「资料」面板内——antd Tabs 惰性渲染，
-      // 未激活的面板根本不挂载。若在此处 setFieldsValue，当用户直接停在
-      // ?tab=security 等其它标签时，实例处于「未连接」状态，antd 会报
+      // note: form fill-back is deliberately NOT done here. The form instance is created by the home page's useForm, and the
+      // InfoTab carrying <Form> sits inside the Tabs "profile" panel -- antd Tabs renders lazily,
+      // an inactive panel never mounts. If setFieldsValue ran here, when the user lands directly on
+      // a different tab such as ?tab=security, the instance is "unconnected" and antd reports
       // "Instance created by `useForm` is not connected to any Form element"
-      // （docs/BUGS.md BUG-008）。回填改由 InfoTab 在自身挂载时完成——
-      // 那正是表单存在、且回填才有意义的时候。
+      // (docs/BUGS.md BUG-008). Fill-back is instead done by InfoTab when it mounts --
+      // which is exactly when the form exists and fill-back is meaningful.
       loadExtras(p.username);
     } catch {
       message.error(formatMessage('profile.load.error'));
     }
   }, [message, formatMessage, loadExtras]);
 
-  // 消息详情：打开未读消息即标记已读并刷新列表状态
+  // message details: opening an unread message marks it read and refreshes the list state
   const openMessage = useCallback((item: MessageItem) => {
     setDetailMessage(item);
     if (item.status !== 'read') {
@@ -147,7 +148,7 @@ export function useProfileData() {
     }
   }, []);
 
-  // 单条标为已读：不必打开详情（点「标为已读」不该顺带弹 Modal）
+  // mark one as read: no need to open the details (clicking "mark as read" should not pop a Modal along the way)
   const markMessageRead = useCallback((item: MessageItem) => {
     if (item.status === 'read') return;
     markMessagesRead([item.id])
@@ -223,14 +224,15 @@ export function useProfileData() {
   }, [permissions, permissionIds]);
 
   /**
-   * 权限树用的目录视图。
+   * The catalog view used by the permission tree.
    *
-   * 树的资源/操作候选集必须来自**全量权限目录**而不是已授权 id：只用已授权
-   * 的话，未授权项没有数据来源，页面看上去就像「全部都有权限」
-   * （docs/BUGS.md BUG-020）。
+   * The tree's resource/action candidate set must come from the **full permission catalog**,
+   * not the granted ids: with only granted ids, ungranted items have no data source and the
+   * page looks like "everything is permitted" (docs/BUGS.md BUG-020).
    *
-   * 注意 catalog 的 `resource`/`action` 列存的是 module 粒度，渲染时按 **id
-   * 前缀**分组（与后端 permissions.go 同一口径），因此这里只透传 id + 展示名。
+   * Note the catalog's `resource`/`action` columns store module granularity; rendering groups
+   * by **id prefix** (the same standard as the backend's permissions.go), so only id + display
+   * name are passed through here.
    */
   const permissionCatalogForTree = useMemo<PermissionCatalogEntry[]>(
     () =>
