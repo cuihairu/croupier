@@ -9,7 +9,7 @@ import VersionFloorSelect from './VersionFloorSelect';
 
 const { Text } = Typography;
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The module-level copy helper takes the minimal intl structure (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
@@ -21,15 +21,15 @@ type BuildColumnsOptions = {
   intl: IntlFormatter;
   columns: DirectoryPageSchema['columns'];
   rowActions: DirectoryPageSchema['rowActions'];
-  /** 当前数据集出现的全部函数版本（离散值，用于列过滤选项） */
+  /** All function versions appearing in the current dataset (discrete values, for the column filter options) */
   versions: string[];
-  /** #26：functionId → 历史版本列表（门槛下拉选项，服务端聚合） */
+  /** #26: functionId -> historical version list (threshold dropdown options, aggregated server-side) */
   versionIndex: Record<string, string[]>;
   onFloorChange: (functionId: string, minVersion: string | undefined) => void;
   onOpenDetail: (record: SummaryRow) => void;
   onOpenSchema: (id: string) => void;
   onInvoke: (record: SummaryRow) => void;
-  /** 点击「开放范围」摘要直达函数开放范围页 */
+  /** Clicking the "open scope" summary goes straight to the function open-scope page */
   onOpenAssignments: () => void;
 };
 
@@ -68,7 +68,7 @@ export const buildDirectoryColumns = ({
       } as ProColumns<SummaryRow>;
     }
     if (col.key === 'version') {
-      // 版本是独立且重要的信息：单独成列并支持按版本过滤（不再挤在函数 ID 后面）
+      // The version is independent, important information: it gets its own column with version filtering (no longer squeezed after the function ID)
       return {
         title: col.title,
         dataIndex: 'version',
@@ -79,9 +79,9 @@ export const buildDirectoryColumns = ({
       } as ProColumns<SummaryRow>;
     }
     if (col.key === 'minVersion') {
-      // 函数级最低 SDK 版本门槛（#26）：行内下拉直接修改，选项只来自
-      // 服务端函数历史版本索引——点击单元格即下拉选择，不再跳转设置面板
-      // 手输。清空下拉 = 清除门槛（走 DELETE）。
+      // Function-level minimum SDK version threshold (#26): edited by the inline dropdown; options come only from the
+      // server-side function historical-version index -- clicking the cell opens the dropdown; no more jumping to the settings panel
+      // to type by hand. Clearing the dropdown = clearing the threshold (via DELETE).
       return {
         title: col.title,
         dataIndex: 'minVersion',
@@ -172,8 +172,8 @@ export const buildDirectoryColumns = ({
       } as ProColumns<SummaryRow>;
     }
     if (col.key === 'assignments') {
-      // 开放范围摘要：open/total 环境白名单计数，点击直达「函数开放范围」页。
-      // total=0 → 该游戏未配置白名单（默认开放）；undefined → 白名单拉取失败。
+      // Open-scope summary: open/total environment whitelist counts; clicking goes straight to the "function open scope" page.
+      // total=0 -> this game has no whitelist configured (open by default); undefined -> the whitelist fetch failed.
       return {
         title: col.title,
         dataIndex: 'assignmentScope',

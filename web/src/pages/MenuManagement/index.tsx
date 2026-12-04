@@ -18,10 +18,10 @@ import MenuForm, { type MenuFormValues } from './MenuForm';
 import MenuTree, { type MenuMountedPage } from './MenuTree';
 import { type SortUpdate } from './sortUtils';
 
-// #7：菜单树行距。antd Tree 默认行高 24px 且行间零间隙，本页节点标题带
-// 标签/操作按钮（内容自然高度更高），默认密度下相邻行视觉粘连。行节点
-// 加垂直 padding 拉开呼吸空间；indent-unit 随行撑高，showLine 引导线不
-// 断线。样式挂在页面层（index）而非 MenuTree 组件，避免与并行改动耦合。
+// #7: menu-tree row spacing. The antd Tree default row height is 24px with zero row gaps; this page's node titles carry
+// tags/action buttons (naturally taller content), so adjacent rows visually stick together at the default density. Row nodes
+// get vertical padding for breathing room; the indent unit grows with the row so the showLine guides stay
+// unbroken. The styles live on the page layer (index) instead of the MenuTree component, avoiding coupling with parallel changes.
 const useStyles = createStyles(({ token }) => ({
   treeSpacing: {
     '.ant-tree-treenode': {
@@ -34,19 +34,19 @@ const useStyles = createStyles(({ token }) => ({
   },
 }));
 
-/** 挂载页映射所需的页面草稿拉取上限。
+/** The page-draft fetch cap the mount-page mapping needs.
  *
- * 菜单树要一次性拿到「菜单节点 ↔ 已挂载页面」的关联，需按最大窗口拉取草稿；
- * 取值与服务端硬上限对齐（internal/api/page/dto.go 的 maxPageDraftPageSize=200，
- * 超过即被服务端钳制，无意义继续加大）。
+ * The menu tree must fetch drafts over the largest window in one shot to get the "menu node <-> mounted page"
+ * association; the value aligns with the server's hard cap (maxPageDraftPageSize=200 in internal/api/page/dto.go --
+ * anything above is clamped server-side, so raising it further is meaningless).
  *
- * 已知边界：scope 内草稿超过该上限时，超出部分的 menuId 关联不会进入挂载选择器，
- * 属静默缺项——页面量级为「几十」时不触发；若 scope 内草稿可增长到数百，需改走
- * 服务端按 menuId 直查或分页拉全，而非提高本上限。
+ * Known boundary: when drafts in scope exceed this cap, the overflowing menuId associations never reach the mount
+ * selector -- a silent gap. It does not trigger at "tens" of pages; if in-scope drafts can grow to hundreds, switch to
+ * the server querying directly by menuId or fetching all pages, rather than raising this cap.
  */
 const ALL_DRAFTS_PAGE_SIZE = 200;
 
-/** MenuManagement 菜单管理页：树查看 + 新建/编辑/删除 + 拖拽排序。 */
+/** MenuManagement page: tree view + create/edit/delete + drag sorting. */
 export default function MenuManagementPage() {
   const intl = useIntl();
   const { message } = App.useApp();
@@ -84,12 +84,12 @@ export default function MenuManagementPage() {
           })),
       );
     } catch {
-      // 错误 toast 由全局 request 拦截器负责
+      // Error toasts are handled by the global request interceptor
     } finally {
       setLoading(false);
     }
   }, []);
-  // 菜单数据按全局 scope 过滤（/api/v1/menus），切游戏重拉（#38 族）
+  // Menu data is filtered by the global scope (/api/v1/menus); a game switch re-fetches (#38 family)
   useScopeReload(load);
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export default function MenuManagementPage() {
       await load();
       return true;
     } catch {
-      // 全局拦截器已提示；保持弹窗开启供用户修正
+      // The global interceptor already notified; keep the modal open for the user to fix
       return false;
     }
   };
@@ -161,7 +161,7 @@ export default function MenuManagementPage() {
       for (const update of updates) {
         const before = originalParent.get(update.id);
         if (before !== undefined && before !== update.parentId) {
-          // 跨父级移动：parentId=0 表示顶级（后端契约）
+          // Cross-parent move: parentId=0 means top level (the backend contract)
           await updateMenu(update.id, { parentId: update.parentId ?? 0 });
         }
         await updateMenuSort(update.id, update.sortOrder);
