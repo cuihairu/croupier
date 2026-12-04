@@ -1,4 +1,4 @@
-/// 登录页状态机（设计稿 §3.2 双步）。
+/// The login page state machine (the design §3.2 two-step flow).
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,14 +19,14 @@ class LoginSubmitting extends LoginUiState {
   const LoginSubmitting();
 }
 
-/// 第一步被 401 mfa_required 拒绝：展示动态码输入框
-/// （凭据保留在表单内存 state，不落盘）。
+/// Step one rejected with 401 mfa_required: shows the one-time-code input
+/// (credentials stay in the form's in-memory state; never persisted to disk).
 class LoginNeedTotp extends LoginUiState {
   const LoginNeedTotp({required this.message});
   final String message;
 }
 
-/// 平台策略阻止（改密 / TOTP 绑定未完成）：弹窗引导回 Web。
+/// Blocked by platform policy (password change / TOTP binding incomplete): a dialog guides the user back to the Web.
 class LoginBlocked extends LoginUiState {
   const LoginBlocked({required this.message});
   final String message;
@@ -64,7 +64,7 @@ class LoginController extends Notifier<LoginUiState> {
         totpCode: totpCode,
         serverUrl: serverUrl,
       );
-      // 会话已写入：invalidate 让 App 根重建切到已登录壳。
+      // The session is written: invalidate makes the app root rebuild into the logged-in shell.
       ref.invalidate(sessionFutureProvider);
       state = const LoginSuccess();
     } on MfaRequiredException catch (e) {

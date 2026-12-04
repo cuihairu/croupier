@@ -1,5 +1,5 @@
-/// 设备列表页（设计稿 §2.3）：整表 + 状态徽标四档 + label 芯片过滤 +
-/// 下拉刷新 + 前台 60s 定时刷新（离线推送未落地前的发现手段，§6.5）。
+/// The device list page (design §2.3): the full list + the four-state status badge + label chip filtering +
+/// pull-to-refresh + a foreground 60s periodic refresh (the discovery mechanism until offline push lands, §6.5).
 library;
 
 import 'dart:async';
@@ -26,7 +26,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // 前台 60s 周期刷新；后台时 tick 空转不请求。
+    // A foreground 60s periodic refresh; in the background the tick idles without requests.
     _ticker = Timer.periodic(const Duration(seconds: 60), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         ref.read(devicesControllerProvider.notifier).refresh();
@@ -46,7 +46,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // 回前台立即刷新一次（不等下一个 tick）。
+    // Refreshes once immediately on returning to the foreground (without waiting for the next tick).
     if (state == AppLifecycleState.resumed) {
       ref.read(devicesControllerProvider.notifier).refresh();
     }
@@ -139,7 +139,7 @@ class _DevicesPageState extends ConsumerState<DevicesPage>
   }
 }
 
-/// 状态徽标四档配色（设计稿 §2.3）：在线绿 / 排空灰 / 异常橙 / 离线红。
+/// The four-state badge colors (design §2.3): online green / draining gray / abnormal orange / offline red.
 Color _bandColor(DeviceBand band) => switch (band) {
   DeviceBand.online => Colors.green,
   DeviceBand.drained => Colors.grey,
