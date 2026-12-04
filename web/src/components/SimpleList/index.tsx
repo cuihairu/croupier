@@ -3,10 +3,10 @@ import { createStyles } from 'antd-style';
 import type { ReactNode } from 'react';
 import React from 'react';
 
-// antd 6 整体废弃了 List 组件（v7 移除，运行时告警见 docs/BUGS.md BUG-015）。
-// 本仓库对列表的全部用法都是「只读条目 + Meta + 少量操作」，用这个内部替身承载，
-// 视觉契约对齐 antd List 默认形态（分隔线 / 标题 / 次要描述 / 底部分页）。
-// 迁移完成后由 web/tests/antd6Deprecations.test.ts 的组件级守卫禁止再引入 antd List。
+// antd 6 deprecated the List component outright (removed in v7; the runtime warning is in docs/BUGS.md BUG-015).
+// every list usage in this repo is "read-only items + Meta + a few actions", carried by this internal stand-in,
+// with the visual contract aligned to the antd List default shape (separators / title / secondary description / bottom pagination).
+// after the migration, the component-level guard in web/tests/antd6Deprecations.test.ts forbids re-introducing antd List.
 
 const useStyles = createStyles(({ token }) => ({
   list: {
@@ -56,7 +56,7 @@ const useStyles = createStyles(({ token }) => ({
 
 export interface SimpleListItemProps extends Omit<React.LiHTMLAttributes<HTMLLIElement>, 'style'> {
   children?: ReactNode;
-  /** 条目右侧操作区（按钮/链接），对齐 antd List.Item 的 actions。 */
+  /** The item's right-side action area (buttons/links), aligned with antd List.Item's actions. */
   actions?: ReactNode[];
   style?: React.CSSProperties;
   onClick?: React.MouseEventHandler<HTMLLIElement>;
@@ -65,15 +65,15 @@ export interface SimpleListItemProps extends Omit<React.LiHTMLAttributes<HTMLLIE
 function ItemBase({ children, actions, style, onClick, ...rest }: SimpleListItemProps) {
   const { styles } = useStyles();
   return (
-    // 其余 DOM 属性（data-testid / data-* / aria-*）透传到根节点：
-    // 调用方需要按条目 id 定位并断言状态（如通知列表的未读标记），
-    // antd 的 List.Item 本身也是透传的，此前的实现把它们静默丢弃了。
+    // the remaining DOM attributes (data-testid / data-* / aria-*) pass through to the root node:
+    // callers need to locate items by id and assert state (e.g. the unread marker in the notification list),
+    // and antd's List.Item passes them through too; the previous implementation silently dropped them.
     <li className={styles.item} style={style} onClick={onClick} {...rest}>
       <div className={styles.content}>{children}</div>
       {actions && actions.length > 0 && (
         <div className={styles.actions}>
           {actions.map((action, i) => (
-            // 操作元素由调用方提供 key；此处以位置兜底
+            // action elements get their key from the caller; the position is the fallback here
             <React.Fragment key={i}>{action}</React.Fragment>
           ))}
         </div>
@@ -85,7 +85,7 @@ function ItemBase({ children, actions, style, onClick, ...rest }: SimpleListItem
 export interface SimpleListItemMetaProps {
   title?: ReactNode;
   description?: ReactNode;
-  /** 预留对齐 antd List.Item.Meta 的视觉位；当前调用方均未使用头像。 */
+  /** A reserved visual slot aligned with antd List.Item.Meta; no current caller uses an avatar. */
   avatar?: ReactNode;
 }
 
@@ -169,8 +169,8 @@ function SimpleListBase<T>({
   );
 }
 
-// 泛型函数组件不能直接挂命名空间属性，用类型断言补上 .Item / .Item.Meta，
-// 调用侧写法与原 antd List 一致（<SimpleList<T> renderItem={...}> +
+// generic function components cannot carry namespace properties directly; type assertions attach .Item / .Item.Meta,
+// so the call site reads the same as the original antd List (<SimpleList<T> renderItem={...>} +
 // <SimpleList.Item><SimpleList.Item.Meta /></SimpleList.Item>）。
 type ItemWithMeta = typeof ItemBase & { Meta: typeof MetaBase };
 

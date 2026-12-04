@@ -71,8 +71,8 @@ export function HistoryTab({ functionId }: { functionId: string }) {
     const loadHistory = async () => {
       setHistoryLoading(true);
       try {
-        // 真实调用记录（执行留痕）：操作人为发起调用的登录账号；
-        // 游戏侧 SDK 直连调用没有控制台身份，actor 为空展示 '-'
+        // real invocation records (execution trail): the actor is the signed-in account that issued the call;
+        // game-side SDK direct calls carry no console identity, so an empty actor displays '-'
         const resp = await listExecutionLogs({ functionId, page, pageSize });
         setHistoryData(resp.items ?? []);
         setTotal(resp.total ?? 0);
@@ -393,7 +393,7 @@ export function AnalyticsTab({ functionId }: { functionId: string }) {
               id: 'pages.functionsDetail.analytics.successRate',
               defaultMessage: '成功率',
             }),
-            // 零调用不显示伪造的成功率（后端已不再硬编码 100）：显示「—」
+            // zero invocations show no fabricated success rate (the backend no longer hardcodes 100): display "--"
             value: hasCalls ? analyticsData?.successRate || 0 : '—',
             suffix: hasCalls ? '%' : undefined,
             precision: hasCalls ? 2 : undefined,
@@ -598,7 +598,7 @@ export function WarningsTab({ functionId }: { functionId: string }) {
   );
 }
 
-// B2：函数契约变更历史（版本快照流 + 两版对比）
+// B2: function contract change history (version snapshot stream + two-version diff)
 const CHANGE_TYPE_TONE: Record<ContractVersionItem['changeType'], string> = {
   created: 'success',
   updated: 'processing',
@@ -634,8 +634,8 @@ export function VersionsTab({ functionId }: { functionId: string }) {
   const [diffResult, setDiffResult] = useState<ContractVersionDiffResult | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
 
-  // 版本门槛（函数级最低 SDK 版本）：与版本历史同页维护——它们共同
-  // 回答「这个函数的契约/版本现在以谁为准」。
+  // version floor (the function-level minimum SDK version): maintained on the same page as the version history -- together they
+  // answer "which contract/version is authoritative for this function right now".
   useEffect(() => {
     let cancelled = false;
     getFunctionVersionFloor(functionId)
@@ -669,8 +669,8 @@ export function VersionsTab({ functionId }: { functionId: string }) {
         }),
       );
     } catch (err) {
-      // AUD-030：不直出原始异常消息——优先取后端统一错误体 message，无则回落
-      // 通用请求失败文案（原始 err.message 只作最后回退，避免泄漏后端细节）。
+      // AUD-030: do not surface the raw exception message -- prefer the backend's unified error-body message, falling back
+      // to the generic request-failure copy (the raw err.message is the last resort, avoiding backend detail leaks).
       message.error(
         extractErrorMessage(
           err,
@@ -695,8 +695,8 @@ export function VersionsTab({ functionId }: { functionId: string }) {
         }),
       );
     } catch (err) {
-      // AUD-030：不直出原始异常消息——优先取后端统一错误体 message，无则回落
-      // 通用请求失败文案（原始 err.message 只作最后回退，避免泄漏后端细节）。
+      // AUD-030: do not surface the raw exception message -- prefer the backend's unified error-body message, falling back
+      // to the generic request-failure copy (the raw err.message is the last resort, avoiding backend detail leaks).
       message.error(
         extractErrorMessage(
           err,
@@ -758,8 +758,8 @@ export function VersionsTab({ functionId }: { functionId: string }) {
   };
 
   const seqOptions = rows.map((row) => ({ value: row.seq, label: `#${row.seq}` }));
-  // 版本门槛候选：本函数契约版本流中出现过的版本去重（#26 同口径——
-  // 杜绝手拼不存在的版本号）；当前 floor 值由 VersionFloorSelect 兜底补入。
+  // version floor candidates: deduplicated versions that appeared in this function's contract version stream (same standard as #26 --
+  // hand-assembled nonexistent version numbers are excluded); the current floor value is backfilled by VersionFloorSelect.
   const floorVersionOptions = Array.from(
     new Set(rows.map((row) => row.version).filter((v): v is string => Boolean(v))),
   );
