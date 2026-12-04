@@ -1,18 +1,18 @@
 /**
- * OTel trace 传播（一期·无依赖版）。
+ * OTel trace propagation (phase one, dependency-free).
  *
- * 平台在 invoke 的 handler context JSON 里携带 W3C `traceparent` 与冗余
- * 明文 `trace_id`（见 docs/architecture/sdk-otel-propagation.md）。本模块
- * 提供读取辅助——游戏方据此做日志关联，或接入自己的 OTel 体系
- * （SDK 不内置 exporter/自动埋点）。
+ * The platform carries the W3C `traceparent` plus a redundant plaintext `trace_id` in the invoke
+ * handler context JSON (see docs/architecture/sdk-otel-propagation.md). This module provides read
+ * helpers -- the game side can use them for log correlation, or hook into its own OTel setup
+ * (the SDK ships no exporter/automatic instrumentation).
  */
 
-/** 从 handler context JSON 提取 W3C traceparent（无则空串）。 */
+/** Extracts the W3C traceparent from the handler context JSON (empty string when absent). */
 export function traceParentFromContext(contextJson: string): string {
   return readTraceField(contextJson, "traceparent");
 }
 
-/** 从 handler context JSON 提取 trace_id 明文（无则空串）。 */
+/** Extracts the plaintext trace_id from the handler context JSON (empty string when absent). */
 export function traceIdFromContext(contextJson: string): string {
   return readTraceField(contextJson, "traceId");
 }
@@ -26,7 +26,7 @@ function readTraceField(contextJson: string, field: string): string {
       return typeof value === "string" ? value.trim() : "";
     }
   } catch {
-    // 非 JSON context：视作无 trace 字段
+    // A non-JSON context counts as having no trace fields
   }
   return "";
 }

@@ -7,15 +7,15 @@ import GameIcon, { GAME_ICON_SIZE } from '@/components/GameIcon';
 import { GAME_ICON_MAX_BYTES, uploadGameIcon } from '@/services/api/games';
 import type { UploadProps } from 'antd/es/upload/interface';
 
-/** 图标上传的 accept 口径；后端 sniffIconKind 按内容判定，此处仅预筛。 */
+/** The accept set for icon uploads; the backend sniffIconKind judges by content, this is only a pre-filter. */
 export const GAME_ICON_ACCEPT = '.png,.jpg,.jpeg,.webp,.svg';
 
 const GAME_ICON_ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']);
 
 /**
- * 图标文件的客户端预校验：类型白名单（MIME 或 .svg 扩展名）+ 大小上限。
- * 通过返回 null，否则返回可直接 message.error 的文案；最终仍以后端魔数
- * 嗅探为准，这里挡住明显误传、省一次往返。
+ * Client-side pre-validation of icon files: a type allowlist (MIME or the .svg extension) + a size cap.
+ * Returns null on pass, otherwise copy that can go straight into message.error; the backend's magic-number
+ * sniffing still has the final say -- this blocks obvious mistakes and saves a round trip.
  */
 export function validateGameIconFile(
   file: File,
@@ -38,11 +38,12 @@ export function validateGameIconFile(
 }
 
 /**
- * 游戏图标字段（受控表单组件）：URL 手填与本地文件上传双方式，上传成功
- * 自动把可访问 URL 回填进表单值，输入框前缀用 GameIcon 实时预览。
+ * The game icon field (a controlled form component): manual URL entry and local file upload; a successful
+ * upload automatically writes the accessible URL back into the form value, with the input's prefix
+ * previewing it live via GameIcon.
  *
- * 作为 Form.Item name="icon" 的直接子组件使用（value/onChange 协议），
- * 保存链路不需要感知上传的存在。
+ * Used as the direct child of a Form.Item name="icon" (the value/onChange protocol), so the save chain
+ * does not need to know the upload exists.
  */
 export default function GameIconField({
   value,
@@ -89,7 +90,7 @@ export default function GameIconField({
       );
       onSuccess?.(result);
     } catch (error) {
-      // AUD-030：不直出原始异常消息——优先取后端统一错误体 message。
+      // AUD-030: do not surface the raw exception message -- prefer the backend's unified error body message.
       message.error(
         extractErrorMessage(
           error,
