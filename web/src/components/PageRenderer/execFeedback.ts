@@ -1,19 +1,19 @@
 import { extractApiErrorCode, isResultUnknownError } from '@/utils/apiError';
 import type { PageExecutionResult } from '@/types/dashboard';
 
-/** 失败反馈：稳定错误码 + 用户可读文本 + 字段级明细（参数错误定位到字段）。 */
+/** Failure feedback: a stable error code + user-readable text + field-level details (parameter errors locate the field). */
 export interface ExecFailure {
   code: string;
   message: string;
   fieldErrors: Array<{ field: string; message: string }>;
-  /** 权限类失败的结构化原因（required/allowedRoles），不落字段明细。 */
+  /** Structured reason for permission-class failures (required/allowedRoles); no field details. */
   reason?: string;
-  /** 结果类别（D4 超时/网络中断）：unknown=请求可能已在服务端执行、结果未知，
-   * failed=服务端已应答（HTTP 错误）或本地失败、结果已知为未成功。 */
+  /** Result class (D4 timeout/network interruption): unknown = the request may already have executed on the server, result unknown,
+   * failed = the server answered (an HTTP error) or the local side failed, result known to be unsuccessful. */
   outcome: 'failed' | 'unknown';
 }
 
-/** 执行结果类别：审批待处理与任务已提交都不等于业务执行成功（D4）。 */
+/** Execution result class: approval pending and task submitted both do not mean the business executed successfully (D4). */
 export type ExecOutcome = 'approval' | 'task' | 'success';
 
 type ErrorLike = {
@@ -22,7 +22,7 @@ type ErrorLike = {
   response?: { data?: unknown };
 };
 
-/** umi request 抛出的 ResponseError：结构化体在 .data，部分封装挂在 .response.data。 */
+/** The ResponseError thrown by umi request: the structured body is in .data; some wrappers hang it on .response.data. */
 function errorBody(err: unknown): Record<string, unknown> | undefined {
   if (!err || typeof err !== 'object') return undefined;
   const like = err as ErrorLike;
@@ -30,7 +30,7 @@ function errorBody(err: unknown): Record<string, unknown> | undefined {
   return data && typeof data === 'object' ? (data as Record<string, unknown>) : undefined;
 }
 
-/** 字段级错误明细：details 支持 {字段: 文案} 映射与 [{field, message}] 数组两种形态。 */
+/** Field-level error details: details supports both a {field: text} mapping and a [{field, message}] array. */
 function fieldErrorsOf(details: unknown): ExecFailure['fieldErrors'] {
   if (!details || typeof details !== 'object') return [];
   if (Array.isArray(details)) {
@@ -65,7 +65,7 @@ function firstString(details: Record<string, unknown>, keys: string[]): string {
   return '';
 }
 
-/** 权限类失败把服务端 details 收敛为可读原因（不暴露原始 key）。 */
+/** Permission-class failures converge the server's details into a readable reason (the raw key is not exposed). */
 export function describePermissionReason(code: string, details: unknown): string | undefined {
   if (
     ![
@@ -78,8 +78,8 @@ export function describePermissionReason(code: string, details: unknown): string
   ) {
     return undefined;
   }
-  // 无效 scope：全局错误处理已清 scope 让 GameSelector 重选，这里给页内
-  // 反馈条一个同源原因行（不暴露原始 key）。
+  // invalid scope: global error handling already cleared the scope for GameSelector to re-pick; this gives the in-page
+  // feedback bar a reason line from the same source (the raw key is not exposed).
   if (['scope_not_authorized', 'invalid_game_scope', 'scope_required'].includes(code)) {
     return '当前选择的游戏环境无效，请重新选择';
   }
@@ -95,7 +95,7 @@ export function describePermissionReason(code: string, details: unknown): string
   return parts.length > 0 ? parts.join('；') : undefined;
 }
 
-/** 从执行异常提取失败反馈（400 参数错误、403 权限不足等）。 */
+/** Extracts failure feedback from execution exceptions (400 parameter errors, 403 permission denied, etc.). */
 export function describeExecFailure(err: unknown): ExecFailure {
   const body = errorBody(err);
   const code = extractApiErrorCode(err);
@@ -111,20 +111,20 @@ export function describeExecFailure(err: unknown): ExecFailure {
     message,
     reason,
     fieldErrors: reason ? [] : fieldErrorsOf(body?.details),
-    // 传输层失败（超时/网络中断）结果未知：可能已在服务端执行，不能按
-    // 「已失败」提示盲目重试（D4 只在幂等保证或确认未执行时安全重试）。
+    // transport-layer failure (timeout/network interruption) leaves the result unknown: it may already have executed on the server, so retrying blindly per the
+    // "failed" prompt is unsafe (D4: retry only with an idempotency guarantee or confirmation it never executed).
     outcome: isResultUnknownError(err) ? 'unknown' : 'failed',
   };
 }
 
-/** 结果体是否自带顶层 error 标记（执行器返回错误体而非抛异常）。 */
+/** Whether the result body itself carries a top-level error marker (the executor returned an error body instead of throwing). */
 export function isErrorExecResult(result: unknown): boolean {
   return !!result && typeof result === 'object' && !!(result as { error?: unknown }).error;
 }
 
-/** 执行结果分类：审批待处理 / 任务已提交 / 业务执行成功。
- * 顶层 error 标记与空结果不算成功（调用方先用 isErrorExecResult 区分）；
- * 空结果在 preview / 旧响应拒收时返回，同样不该触发 success 侧效应。 */
+/** Execution result classification: approval pending / task submitted / business executed successfully.
+ * A top-level error marker and an empty result do not count as success (callers distinguish with isErrorExecResult first);
+ * an empty result is returned for preview / rejected stale responses, and must not trigger success side effects either. */
 export function describeExecOutcome(result: unknown): ExecOutcome {
   const r = result as PageExecutionResult | null | undefined;
   if (!r || typeof r !== 'object') return 'success';

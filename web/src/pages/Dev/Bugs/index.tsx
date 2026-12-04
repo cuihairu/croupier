@@ -68,7 +68,7 @@ const { Paragraph, Text } = Typography;
 
 type LinkFormValue = { url: string; kind: BugLink['kind'] };
 
-/** 缺陷表单值：title 由 required rule 保证非空；links 由弹窗外部的链接编辑器 state 拼装 */
+/** Bug form values: title is guaranteed non-empty by a required rule; links are assembled from the link-editor state outside the modal */
 type BugFormValues = {
   title: string;
   content?: string;
@@ -99,8 +99,8 @@ function linkIcon(kind: string): React.ReactNode {
   }
 }
 
-// 关联工单的状态文案/配色（#25）：复用 /support/tickets 详情页的既有 intl id，
-// 缺陷侧只读展示，不需要独立词条。
+// status text/colors for related tickets (#25): reuse the existing intl ids from the /support/tickets detail page;
+// the bug side is read-only display and needs no separate entries.
 const linkedTicketStatusText: Record<string, { id: string; defaultMessage: string }> = {
   open: { id: 'pages.ticketsDetail.status.open', defaultMessage: '打开' },
   in_progress: { id: 'pages.ticketsDetail.status.inProgress', defaultMessage: '处理中' },
@@ -134,14 +134,14 @@ export default function DevBugsPage() {
   const [linkDraft, setLinkDraft] = useState<LinkFormValue>({ url: '', kind: 'github_issue' });
   const [pendingLinks, setPendingLinks] = useState<BugLink[]>([]);
   const [currentLinks, setCurrentLinks] = useState<BugLink[]>([]);
-  // #25 关联工单（多对多）：详情弹窗内展示并可增删，工单可点击跳转
+  // #25 related tickets (many-to-many): shown inside the detail modal with add/remove, tickets are clickable to navigate
   const [detailTickets, setDetailTickets] = useState<BugLinkedTicket[]>([]);
   const [detailTicketsLoading, setDetailTicketsLoading] = useState(false);
   const [ticketDraft, setTicketDraft] = useState<number | null>(null);
   const [ticketLinking, setTicketLinking] = useState(false);
   const location = useLocation();
   const actionRef = useRef<ActionType | undefined>(undefined);
-  // 刷新按钮的 loading 转由表格加载态驱动
+  // the refresh button's loading is now driven by the table's loading state
   const [tableLoading, setTableLoading] = useState(false);
 
   const reload = () => actionRef.current?.reload();
@@ -162,8 +162,8 @@ export default function DevBugsPage() {
     [users],
   );
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-  // 重新挂载，新增/编辑切换不会残留上一次的预填值
+  // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts with the latest initialValues,
+  // so switching between create/edit leaves no prefill from the previous one
   const openCreate = () => {
     setEditing(null);
     setPendingLinks([]);
@@ -260,7 +260,7 @@ export default function DevBugsPage() {
     try {
       setDetailTickets(await listBugTickets(bug.id));
     } catch {
-      // 关联工单列表加载失败不阻塞详情展示（重新打开可重试）
+      // a failed load of the related-ticket list does not block the detail display (reopen to retry)
     } finally {
       setDetailTicketsLoading(false);
     }
@@ -318,7 +318,7 @@ export default function DevBugsPage() {
     }
   };
 
-  // #25：工单详情页「可点击跳转」的落点 —— /dev/bugs?bugId=N 直接打开对应缺陷详情
+  // #25: the landing point of the ticket detail page's "clickable navigation" -- /dev/bugs?bugId=N opens the corresponding bug detail directly
   useEffect(() => {
     const query = (location as { query?: Record<string, string | undefined> }).query;
     const raw = query?.bugId;
@@ -328,7 +328,7 @@ export default function DevBugsPage() {
     getBug(bugId)
       .then((bug) => openDetail(bug))
       .catch(() => undefined);
-    // 仅按挂载时的 query 定位一次；openDetail 稳定引用闭包内的 setState
+    // locate once from the query at mount time only; openDetail is a stable reference to the setState in the closure
   }, [location]);
 
   const columns: ProColumns<BugItem>[] = [
@@ -496,8 +496,8 @@ export default function DevBugsPage() {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onSearch={() => {
-                // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                // filter changes return to page 1: the double trigger of params change and setPageInfo is merged by
+                // ProTable's internal debounce + abort, so out-of-order data cannot appear
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
               style={{ width: 200 }}
@@ -666,8 +666,8 @@ export default function DevBugsPage() {
             }),
           },
         }}
-        // status 默认 triage 原挂在 Form.Item initialValue 上，收敛到这里统一
-        // 预填来源，避免与编辑记录的 status 产生初始值优先级歧义
+        // the status default of triage used to sit on Form.Item initialValue; it is consolidated here into one
+        // prefill source, avoiding initial-value priority ambiguity against the edited record's status
         initialValues={editing ?? { status: 'triage' }}
         onFinish={onFinish}
       >
