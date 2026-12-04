@@ -1,4 +1,4 @@
-/// 审计控制器（设计稿 §2.4）：筛选条件 / 分页 / 只读检索。
+/// The audit controller (design §2.4): filter conditions / pagination / read-only search.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +7,7 @@ import '../../app/providers.dart';
 import '../../core/api/api_error.dart';
 import 'audit_service.dart';
 
-/// 筛选条件（点「查询」整体提交；kinds 多选逗号串透传）。
+/// Filter conditions (submitted as a whole on "search"; the multi-select kinds passes through as a comma string).
 class AuditFilters {
   const AuditFilters({
     this.actor = '',
@@ -25,7 +25,7 @@ class AuditFilters {
   final String ip;
   final String gameId;
 
-  /// 时间区间下/上界（日期当天 00:00:00 / 23:59:59 由页面归一）。
+  /// The time-range lower/upper bounds (00:00:00 / 23:59:59 of the date normalized by the page).
   final DateTime? start;
   final DateTime? end;
 
@@ -72,7 +72,7 @@ class AuditFilters {
   );
 }
 
-/// Set 深比较（避免为它引 collection 包）。
+/// Deep Set comparison (avoids pulling in the collection package just for this).
 class SetEquality {
   const SetEquality();
 
@@ -140,7 +140,7 @@ class AuditController extends Notifier<AuditState> {
     return AuditService(client: ref.read(apiClientFactoryProvider)(serverUrl));
   }
 
-  /// 应用新筛选并重查第一页。
+  /// Applies the new filters and re-queries page 1.
   Future<void> applyFilters(AuditFilters filters) async {
     if (filters == state.filters) return;
     state = state.copyWith(filters: filters);

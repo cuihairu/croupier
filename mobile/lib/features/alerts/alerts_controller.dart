@@ -1,5 +1,5 @@
-/// 告警控制器（设计稿 §2.2）：分页 / level/status 筛选 / 静默 /
-/// 静默规则列表。
+/// The alert controller (design §2.2): pagination / level/status filters / silencing /
+/// the silence-rule list.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +27,7 @@ class AlertsState {
   final int total;
   final int page;
 
-  /// '' = 全部。
+  /// '' = all.
   final String level;
   final String status;
 
@@ -111,7 +111,7 @@ class AlertsController extends Notifier<AlertsState> {
     await _fetch(reset: true);
   }
 
-  /// 静默后刷新列表（触发中的告警状态可能变化）。
+  /// Refreshes the list after silencing (a firing alert's state may have changed).
   Future<void> silence(
     String id, {
     required int durationMinutes,
@@ -125,7 +125,7 @@ class AlertsController extends Notifier<AlertsState> {
     await refresh();
   }
 
-  /// 静默规则（只读，弹层打开时加载）。
+  /// Silence rules (read-only, loaded when the sheet opens).
   Future<void> loadSilences() async {
     final service = await _serviceAsync();
     if (service == null) {
