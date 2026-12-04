@@ -1,7 +1,11 @@
-/** DataPanel（编辑态底部数据面板）覆盖：渲染门槛三路（无 node/无 fn/
- * 非 fn* 类型）、折叠态提示与展开切换、试跑成功（result.items 表格渲染——
- * 列截前 8·单元格空值兜底）、无 items 三态（result 无 items/裸 payload/
- * 数组 result/原始值 result → pre JSON）、试跑失败 error 展示。 */
+/** The DataPanel (the edit-state bottom data panel) coverage: the
+ * render gate's three paths (no node / no fn / a non-fn* type),
+ * the collapsed hint and expand toggle, a successful trial run
+ * (result.items table rendering -- columns truncated to the first
+ * 8 / empty cell values falling back), the no-items three states
+ * (a result without items / a bare payload / an array result / a
+ * primitive result -> pre JSON), and the failed run's error
+ * display. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import DataPanel from '../DataPanel';
@@ -45,9 +49,9 @@ describe('渲染门槛', () => {
     for (const t of ['fnTable', 'fnFields', 'fnForm'] as const) {
       const { unmount } = render(<DataPanel node={node(t)} fn={fn} />);
       expect(screen.getByText('数据')).toBeInTheDocument();
-      // setupTests 的 FormattedMessage mock 不做 values 插值：断言模板原文
+      // setupTests' FormattedMessage mock does no values interpolation: assert the template's original text
       expect(screen.getByText('试跑 {fnId}（{paramCount} 个参数，默认空跑）')).toBeInTheDocument();
-      // 折叠：内容区未渲染
+      // collapsed: the content area does not render
       expect(screen.queryByText('执行失败')).not.toBeInTheDocument();
       unmount();
     }
@@ -58,9 +62,9 @@ describe('面板交互与试跑', () => {
   it('点击标题行切换展开/收起', () => {
     render(<DataPanel node={node('fnTable')} fn={fn} />);
     fireEvent.click(screen.getByText('数据'));
-    // 展开后内容区存在（空 pre 尚无——无 data 时无内容，验证可再点执行）
+    // after expanding the content area exists (no empty pre yet -- no content without data; verify it can be clicked to run again)
     fireEvent.click(screen.getByText('数据'));
-    // 收起无异常
+    // collapsing raises nothing
     expect(screen.getByText('数据')).toBeInTheDocument();
   });
 
@@ -77,7 +81,7 @@ describe('面板交互与试跑', () => {
     fireEvent.click(screen.getByText('执行'));
     expect(await screen.findByText('张三')).toBeInTheDocument();
     expect(screen.getByText('p2')).toBeInTheDocument();
-    // 空值兜底空串（name: undefined 的单元格渲染空文本，不炸即可）
+    // empty values fall back to the empty string (a name: undefined cell renders empty text; not crashing is enough)
     expect(screen.queryByText('执行失败')).not.toBeInTheDocument();
   });
 
@@ -153,5 +157,5 @@ describe('面板交互与试跑', () => {
   });
 });
 
-// waitFor 显式使用以覆盖异步路径的 act 警告场景
+// waitFor used explicitly to cover the act-warning scenario on the async path
 void waitFor;

@@ -1,9 +1,15 @@
-/** draftColumns 覆盖补全（与 draftColumns.test.tsx 分工：该文件专注挂载菜单
- * 入口与 shared 的 URL 参数工具，本文件直测导出列定义的全部回调与 render：
- * 1) 六个数据列 render（pageKey/标题/分类/状态/版本/更新时间，含缺省兜底）；
- * 2) 操作列 draft 态发布分支（Popconfirm → onPublish）与非 draft 态取消发布；
- * 3) 编辑/预览两个图标按钮回调；
- * 4) ⋯ 下拉四项（重新生成走 modal.confirm onOk、版本历史、变更链、变更对比）。 */
+/** draftColumns coverage completion (division of labor with
+ * draftColumns.test.tsx: that file focuses on the mount-menu entry
+ * and shared's URL-param tools; this file directly tests all the
+ * exported column definitions' callbacks and render:
+ * 1) the six data columns' render (pageKey/title/category/status/
+ *    version/update time, including absent-value fallbacks);
+ * 2) the action column's draft-state publish branch (Popconfirm ->
+ *    onPublish) and the non-draft unpublish;
+ * 3) the edit/preview icon buttons' callbacks;
+ * 4) the ... dropdown's four items (regenerate going through
+ *    modal.confirm onOk, version history, the change chain, the
+ *    change diff). */
 import React from 'react';
 import { App } from 'antd';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -12,7 +18,7 @@ import type { PageSpecDraftSummary } from '@/types/dashboard';
 
 jest.mock('@umijs/max', () => ({
   __esModule: true,
-  // shared.ts 模块级调用 getIntl（pageTypeLabel 求值）
+  // shared.ts calls getIntl at module level (the pageTypeLabel evaluation)
   getIntl: () => ({
     locale: 'zh-CN',
     formatMessage: ({ defaultMessage }: { defaultMessage: string }) => defaultMessage,
@@ -75,7 +81,7 @@ const base: PageSpecDraftSummary = {
   updatedAt: '2026-09-19T02:03:04Z',
 };
 
-/** 渲染单列单元格（ProColumns.render 返回 ReactNode）。 */
+/** Render one column's cell (ProColumns.render returns a ReactNode). */
 function renderCell(node: React.ReactNode) {
   return render(
     <App>
@@ -84,7 +90,7 @@ function renderCell(node: React.ReactNode) {
   );
 }
 
-/** 渲染操作列单元格并返回 handlers/confirm。 */
+/** Render the action column's cell and return the handlers/confirm. */
 function renderActions(record: PageSpecDraftSummary) {
   const ctx = setup();
   const col = ctx.byKey('actions');
@@ -92,7 +98,7 @@ function renderActions(record: PageSpecDraftSummary) {
   return ctx;
 }
 
-/** Popconfirm 浮层（antd 默认英文 locale：OK / Cancel）。 */
+/** The Popconfirm overlay (antd's default en locale: OK / Cancel). */
 async function confirmPopconfirm(title: string) {
   const root = await waitFor(() => {
     const node = Array.from(document.querySelectorAll('.ant-popover')).find((n) =>
@@ -104,7 +110,7 @@ async function confirmPopconfirm(title: string) {
   fireEvent.click(within(root).getByRole('button', { name: 'OK' }));
 }
 
-/** 打开 ⋯ 下拉（每次点击菜单项后浮层关闭，需重开）。 */
+/** Open the ... dropdown (the overlay closes after each menu-item click; reopen as needed). */
 async function openDropdown() {
   const more = await waitFor(() => {
     const btn = document.querySelector('.anticon-more')?.closest('button');
@@ -194,7 +200,7 @@ describe('draftColumns 操作列：编辑/预览/发布与取消发布', () => {
 
   it('draft 态：发布 Popconfirm 确认 → onPublish(pageKey, draftRevision)', async () => {
     const { handlers } = renderActions(base);
-    // draft 态渲染发布（Rocket）而非取消发布（Stop）
+    // the draft state renders publish (Rocket) rather than unpublish (Stop)
     expect(screen.queryByRole('button', { name: /stop/i })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: /rocket/i }));
     await confirmPopconfirm('确认发布此页面？');

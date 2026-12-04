@@ -1,9 +1,12 @@
 /**
- * 3.1 回归：FormFieldSpec.required / defaultValue / validationRules 生效。
+ * 3.1 regression: FormFieldSpec.required / defaultValue /
+ * validationRules take effect.
  *
- * 此前 applyFieldPresentation 只消费 label/placeholder/widget 等，编辑器
- * （versioning manual-merge 写路径）发布的这三个字段被渲染器静默丢弃——
- * 配置「看起来成功」，运行时无声消失。
+ * applyFieldPresentation previously consumed only label/placeholder/
+ * widget and the like; these three fields published by the editor
+ * (the versioning manual-merge write path) were silently dropped by
+ * the renderer -- the configuration "looked successful" and
+ * vanished without a sound at runtime.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import SchemaFormRenderer, {
@@ -165,10 +168,10 @@ describe('validationRules → ajv 关键字映射', () => {
   });
 });
 
-// BUG-038 关联观察核实（原「待核实」升级）：AJV required 只查键存在，"" 是
-// 合法值——必填字符串字段输入后再清空（或默认空串）直接出网，游戏侧才报错
-// （demo inventory.grant templateId 15s 超时的前置一跳）。修复：required 且
-// type:string 且未显式声明 minLength 的字段派生时补 minLength:1。
+// BUG-038 the related observation verified (upgraded from "to verify"): AJV required only checks key presence; "" is
+// a legal value -- a required string field cleared after input (or defaulting empty) goes out on the wire and only the game side errors
+// (the hop preceding the demo inventory.grant templateId 15s timeout). Fix: a required
+// type:string field without an explicit minLength gains minLength:1 at derivation.
 describe('required 字符串 = 非空（空串穿透修复）', () => {
   const propsOf = (schema: Record<string, unknown>, key: string) =>
     ((schema.properties as Record<string, Record<string, unknown>>)[key] ?? {}) as Record<
@@ -177,7 +180,7 @@ describe('required 字符串 = 非空（空串穿透修复）', () => {
     >;
 
   test('派生 schema 给 required 字符串补 minLength:1（schema 来源与 fields 来源一致）', () => {
-    // demo inventory.grant 的真实 schema 形态：required 但无 minLength
+    // the demo inventory.grant's real schema shape: required but no minLength
     const fromSchema = specOf({
       jsonSchema: schemaOf({
         type: 'object',
@@ -192,7 +195,7 @@ describe('required 字符串 = 非空（空串穿透修复）', () => {
     const derived = deriveRuntimeSchema(fromSchema, {});
     expect(propsOf(derived.schema, 'templateId').minLength).toBe(1);
     expect(propsOf(derived.schema, 'playerId').minLength).toBe(1);
-    // 非字符串 required 不受影响
+    // non-string required fields are unaffected
     expect(propsOf(derived.schema, 'quantity').minLength).toBeUndefined();
 
     const fromFields = specOf({

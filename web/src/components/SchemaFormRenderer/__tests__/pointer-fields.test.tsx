@@ -1,7 +1,8 @@
 /**
- * SUI-019 呈现路径寻址（JSON Pointer）验收：
- * 对象子字段、数组项字段（`-`）、键名含点或斜杠（`~0`/`~1` 转义）、
- * 未知路径诊断，以及旧顶层裸 key 的兼容回归。
+ * SUI-019 presentation-path addressing (JSON Pointer) acceptance:
+ * object sub-fields, array item fields (`-`), keys containing dots
+ * or slashes (`~0`/`~1` escaping), unknown-path diagnostics, and
+ * the legacy top-level bare key's compatibility regression.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import SchemaFormRenderer, {
@@ -51,9 +52,9 @@ describe('对象子字段（JSON Pointer）', () => {
     const address = (schema.properties as Record<string, Record<string, unknown>>).address;
     const city = (address.properties as Record<string, Record<string, unknown>>).city;
     expect(city.title).toBe('城市');
-    // 必填字符串非空约束优先于派生的 minLength:1
+    // the required string's non-empty constraint wins over the derived minLength:1
     expect(city.minLength).toBe(2);
-    // required 并入字段所属宿主 schema（address），不动根
+    // required merges into the field's host schema (address), leaving the root alone
     expect(address.required).toEqual(['city']);
     expect(schema.required).toBeUndefined();
   });
@@ -72,7 +73,7 @@ describe('对象子字段（JSON Pointer）', () => {
     expect(label.label.title).toBe('标签');
     const branch = uiSchema['tags'] as Record<string, Record<string, Record<string, unknown>>>;
     expect(branch['-'].label).toMatchObject({ 'ui:disabled': true });
-    // 指针字段不参与 ui:order（rjsf 契约：仅根属性名）
+    // pointer fields stay out of ui:order (the rjsf contract: root property names only)
     expect(uiSchema['ui:order']).toBeUndefined();
   });
 });
@@ -90,9 +91,7 @@ describe('键名含点或斜杠', () => {
     });
     const { schema } = deriveRuntimeSchema(spec, {});
     const props = (schema.properties as Record<string, Record<string, unknown>>)['x/y'];
-    expect((props.properties as Record<string, Record<string, unknown>>)['a~b'].title).toBe(
-      '转义',
-    );
+    expect((props.properties as Record<string, Record<string, unknown>>)['a~b'].title).toBe('转义');
   });
 });
 
@@ -159,11 +158,9 @@ describe('兼容旧顶层裸 key', () => {
     });
     const { schema, uiSchema } = deriveRuntimeSchema(spec, {});
     expect(schema.required).toEqual(['note']);
-    expect((uiSchema['ui:order'] as string[])).toEqual(['note', '*']);
-    expect(
-      (uiSchema['note'] as Record<string, unknown>)['ui:widget'],
-    ).toBeUndefined();
-    // 嵌套必填在宿主 schema 上
+    expect(uiSchema['ui:order'] as string[]).toEqual(['note', '*']);
+    expect((uiSchema['note'] as Record<string, unknown>)['ui:widget']).toBeUndefined();
+    // the nested required lands on the host schema
     expect(
       (
         (schema.properties as Record<string, Record<string, unknown>>).address as Record<
@@ -213,10 +210,9 @@ describe('嵌套 required 非空约束（递归 walker）', () => {
     ).items as Record<string, Record<string, unknown>>;
     const name = (item.properties as Record<string, Record<string, unknown>>).name;
     expect(name.minLength).toBe(1);
-    // default 里形似 schema 的数据对象不被改写
-    const data = (schema.properties as Record<string, Record<string, unknown>>).items.default as Array<
-      Record<string, Record<string, unknown>>
-    >;
+    // a data object resembling a schema inside default is not rewritten
+    const data = (schema.properties as Record<string, Record<string, unknown>>).items
+      .default as Array<Record<string, Record<string, unknown>>>;
     expect(data[0].name.type).toBe('string');
   });
 });
@@ -251,11 +247,14 @@ describe('指针字段真实渲染', () => {
         onFinish={onFinish}
       />,
     );
-    // 嵌套对象子字段与数组项字段（uiSchema 的 '-' 分支）标签均可见
+    // the nested object sub-field and the array item field (uiSchema's '-' branch) labels are both visible
     expect(screen.getByLabelText('城市')).toBeTruthy();
     expect(screen.getByLabelText('标签')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('城市'), { target: { value: 'hz' } });
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
-    expect(onFinish).toHaveBeenCalledWith({ address: { city: 'hz' }, tags: [{ label: 'a', on: true }] });
+    expect(onFinish).toHaveBeenCalledWith({
+      address: { city: 'hz' },
+      tags: [{ label: 'a', on: true }],
+    });
   });
 });

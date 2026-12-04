@@ -1,10 +1,15 @@
-/** constants（常量共享模型）覆盖：schemaToFields（空/坏 JSON/无 properties/
- * title 缺省回退/enum·enumNames 映射与 label 兜底）、fieldsToSchemaJson
- * （空 key 跳过/重复 key 首个生效/trim/无 options 无 enum/label 与 value
- * 全等无 enumNames·不等带 enumNames）、rowsToFields（长表聚合按名去空保
- * 序·label 第三列/宽表逐行·无名跳过·空值过滤·全空跳过）、jsonToFields
- * 四形（对象元素数组·纯值数组 field1·名→选项对象·其他空）、
- * staticFormNodeFromFields（span 缺省与显式/schema 回填）。 */
+/** The constants (shared constant model) coverage: schemaToFields
+ * (empty / bad JSON / no properties / title fallback / the enum and
+ * enumNames mapping with the label fallback), fieldsToSchemaJson
+ * (empty keys skipped / duplicate keys first-wins / trim / no
+ * options no enum / label equal to value -> no enumNames,
+ * different -> enumNames), rowsToFields (long-table aggregation by
+ * name dropping empties keeping order / the label's third column /
+ * wide-table row by row / unnamed skipped / empty values filtered /
+ * all-empty skipped), jsonToFields' four shapes (an array of
+ * object elements / a pure-value array's field1 / names -> option
+ * objects / anything else empty), staticFormNodeFromFields (span
+ * defaulting and explicit / the schema backfill). */
 import {
   fieldsToSchemaJson,
   jsonToFields,
@@ -40,7 +45,7 @@ describe('schemaToFields', () => {
           { value: '2', label: '高级' },
         ],
       },
-      // 无 title → key；enumNames 缺位 → label 兜底 value
+      // no title -> the key; enumNames absent -> the label falls back to the value
       { key: 'zone', title: 'zone', options: [{ value: 'a', label: 'a' }] },
     ]);
   });
@@ -84,7 +89,7 @@ describe('fieldsToSchemaJson', () => {
       ]),
     ) as { properties: Record<string, Record<string, unknown>> };
     expect(diff.properties.k.enum).toEqual(['v', 'w']);
-    // label 缺位兜底 value
+    // a missing label falls back to the value
     expect(diff.properties.k.enumNames).toEqual(['显名', 'w']);
   });
 });
@@ -159,12 +164,12 @@ describe('jsonToFields', () => {
     expect(jsonToFields(['a', 1])).toEqual([
       { key: 'field1', title: 'field1', options: [{ value: 'a' }, { value: '1' }] },
     ]);
-    // 首元素是对象 → 走对象元素分支：name 空 → 过滤为空（不收拢 field1）
+    // the first element is an object -> the object-element branch: an empty name -> filtered out (not collapsed into field1)
     expect(jsonToFields([{ value: 'v' }])).toEqual([]);
     expect(jsonToFields([{ name: 'f', options: [{ value: 'v' }] }])).toEqual([
       { key: 'f', title: 'f', options: [{ value: 'v', label: '' }] },
     ]);
-    // 仅有 label 无 value：value 兜底空串
+    // a label without a value: the value falls back to the empty string
     expect(jsonToFields([{ name: 'f', options: [{ label: 'x' }] }])).toEqual([
       { key: 'f', title: 'f', options: [{ value: '', label: 'x' }] },
     ]);
@@ -185,9 +190,9 @@ describe('jsonToFields', () => {
           { value: '1' },
           { value: '2', label: '高级' },
           { value: '', label: '仅标签' },
-          // 无 label 键 → label 兜底空串
+          // no label key -> the label falls back to the empty string
           { value: '3', label: '' },
-          // null 的 typeof 是 object 但按纯值收拢
+          // null's typeof is object but it collapses as a plain value
           { value: 'null' },
         ],
       },

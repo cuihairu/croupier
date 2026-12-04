@@ -1,8 +1,10 @@
 /**
- * DetailTabs 的 AnalyticsTab / WarningsTab：
- * AnalyticsTab 拉取 getFunctionAnalytics 展示四张指标卡（失败静默归零）；
- * WarningsTab 拉取 listFunctionWarnings 展示告警行（失败空表），
- * 「查看全部」跳转函数告警页并携带 function_id。
+ * DetailTabs' AnalyticsTab / WarningsTab:
+ * AnalyticsTab fetches getFunctionAnalytics and shows the four
+ * metric cards (a failure silently zeroes out);
+ * WarningsTab fetches listFunctionWarnings and shows the warning
+ * rows (a failure gives an empty table), "view all" jumps to the
+ * function warnings page carrying function_id.
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -13,7 +15,7 @@ import { getFunctionAnalytics, listFunctionWarnings } from '@/services/api/funct
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(20000);
 
-// @umijs/max 用 setupTests 的全局 mock（history.push 即 jest.fn）
+// @umijs/max uses setupTests' global mock (history.push is a jest.fn)
 const mockHistoryPush = history.push as jest.Mock;
 
 jest.mock('@/services/api/functions', () => ({
@@ -43,7 +45,7 @@ describe('AnalyticsTab', () => {
     expect(screen.getByText('成功率')).toBeInTheDocument();
     expect(screen.getByText('平均延迟')).toBeInTheDocument();
     expect(screen.getByText('今日调用')).toBeInTheDocument();
-    // StatisticCard 数值拆分在多个 span（千分位），断言落整体文本
+    // StatisticCard splits the number across spans (thousands separators); assert on the whole text
     expect(document.body.textContent).toContain('97.5');
   });
 
@@ -58,7 +60,7 @@ describe('AnalyticsTab', () => {
 
     await waitFor(() => expect(mockAnalytics).toHaveBeenCalledWith('player.ban'));
     expect(await screen.findByText('成功率')).toBeInTheDocument();
-    // hasCalls=true → 走 `successRate || 0` 与 `< 95` 的红色分支
+    // hasCalls=true -> takes the successRate || 0 and < 95 red branches
     expect(document.body.textContent).not.toContain('—');
     expect(document.body.textContent).toContain('50');
   });
@@ -82,7 +84,7 @@ describe('AnalyticsTab', () => {
 
     await waitFor(() => expect(mockAnalytics).toHaveBeenCalledWith('player.ban'));
     expect(await screen.findByText('—')).toBeInTheDocument();
-    // 不应出现伪造的百分比数值
+    // no fabricated percentage number should appear
     expect(document.body.textContent).not.toContain('100');
   });
 });
@@ -121,7 +123,7 @@ describe('WarningsTab', () => {
     render(<WarningsTab functionId="player.ban" />);
 
     await waitFor(() => expect(mockWarnings).toHaveBeenCalled());
-    // antd Table 空态文案（默认 locale en 为 No data；title/描述多处出现）
+    // the antd Table empty-state copy (the default en locale shows No data; it appears in several title/description spots)
     const empties = await screen.findAllByText(/No data|暂无数据/);
     expect(empties.length).toBeGreaterThan(0);
   });
@@ -143,7 +145,7 @@ describe('WarningsTab', () => {
     await waitFor(() => expect(mockWarnings).toHaveBeenCalled());
     expect(await screen.findAllByText(/No data|暂无数据/)).not.toHaveLength(0);
 
-    // 空告警代码/版本 → Tag 与文本列兜底 '-'
+    // an empty warning code/version -> the Tag and text column fall back to '-'
     mockWarnings.mockResolvedValue({
       items: [
         {

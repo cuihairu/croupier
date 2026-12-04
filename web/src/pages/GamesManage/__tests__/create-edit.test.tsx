@@ -1,6 +1,8 @@
 /**
- * 新增/编辑游戏独立页面：表单提交载荷（icon 透传/清空回默认）、
- * 成功跳回列表 + games:changed 广播、编辑回显与标识只读。
+ * The create/edit game standalone pages: the form submit payload
+ * (the icon passing through / clearing back to the default),
+ * success jumping back to the list + the games:changed broadcast,
+ * the edit echo and the read-only identifier.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -111,7 +113,7 @@ describe('GamesManage 新增页', () => {
         expect.objectContaining({ name: 'DemoGame', gameId: 'demo-game' }),
       ),
     );
-    // gameId 清空后的载荷该字段为空串（后端归一为未提交）
+    // after clearing gameId the payload carries the field as an empty string (the backend normalizes it to not-submitted)
     mockUpsertGame.mockClear();
     fireEvent.change(screen.getByPlaceholderText('e.g. demo_game'), {
       target: { value: 'another' },
@@ -139,8 +141,8 @@ describe('GamesManage 新增页', () => {
     });
     fireEvent.click(screen.getByTestId('game-create-submit'));
 
-    // antd 把 rule message 渲染在 .ant-form-item-explain 内层节点，整串
-    // getByText 会因文案跨节点而失配，改按解释节点 textContent 断言。
+    // antd renders the rule message in an inner node of .ant-form-item-explain; a whole-string
+    // getByText mismatches because the copy spans nodes; assert by the explain node's textContent instead.
     await waitFor(() => {
       const explain = document.querySelector(
         '.ant-form-item-has-error .ant-form-item-explain',
@@ -167,13 +169,13 @@ describe('GamesManage 编辑页', () => {
 
     renderNode(<GameEditPage />);
 
-    // 回显
+    // the echo
     expect(await screen.findByDisplayValue('阿尔法')).toBeInTheDocument();
-    // 标识只读
+    // the identifier read-only
     const nameInput = screen.getByDisplayValue('alpha') as HTMLInputElement;
     expect(nameInput).toBeDisabled();
 
-    // 改显示名 + 填图标 → 保存
+    // change the display name + fill the icon -> save
     fireEvent.change(screen.getByDisplayValue('阿尔法'), {
       target: { value: '新显示名' },
     });

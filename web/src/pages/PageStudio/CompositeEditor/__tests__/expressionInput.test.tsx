@@ -1,4 +1,4 @@
-/** V5 T5.4：ExpressionInput 补全候选与即时校验测试。 */
+/** V5 T5.4: the ExpressionInput completion candidates and instant validation test. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ExpressionInput, { computeSuggestions, validateExpressionInput } from '../ExpressionInput';
@@ -61,7 +61,7 @@ describe('computeSuggestions', () => {
     const [s] = computeSuggestions('{{', bare, () => []);
     expect(s.hint).toBe('fnFields');
 
-    // 走到无 children 的节点（hit?.children ?? []）后继续深入 → break → 空候选
+    // walking into a node without children (hit?.children ?? []) and continuing deeper -> break -> empty candidates
     const flatRoots = () => [{ segment: 'bag', children: [{ segment: 'inner' }] }];
     const deep = computeSuggestions('{{rawVar.bag.inner.', bare, flatRoots);
     expect(deep).toEqual([]);
@@ -104,16 +104,16 @@ describe('validateExpressionInput', () => {
   });
 
   it('row 多段路径/无字段路径：不校验深层结构，返回 undefined', () => {
-    // path.length > 1：深层路径不做行字段校验（只校验第一段）
+    // path.length > 1: deep paths skip the row-field validation (only the first segment is validated)
     expect(
       validateExpressionInput('{{row.uid.meta.x}}', varNames, ['uid'], rootsOf),
     ).toBeUndefined();
-    // 无字段（裸 row）：field 空串，不构成 warning
+    // no field (a bare row): the field is an empty string and forms no warning
     expect(validateExpressionInput('{{row}}', varNames, ['uid'], rootsOf)).toBeUndefined();
   });
 
   it('路径中间段缺失后无候选（nodes 空）：不警告（schema 未知不阻断）', () => {
-    // 走到 data（无 children）后继续找不到段 → nodes.length === 0 → undefined
+    // walking into data (no children) and finding no further segment -> nodes.length === 0 -> undefined
     expect(
       validateExpressionInput('{{playerListTable.data.total.x}}', varNames, undefined, rootsOf),
     ).toBeUndefined();
@@ -187,13 +187,13 @@ describe('ExpressionInput 组件', () => {
       />,
     );
     fireEvent.focus(container.querySelector('input')!);
-    // 补全候选渲染在 dropdown（挂 body）：data/selectedRow 均有子级 → ▸
+    // the completion candidates render in the dropdown (mounted on body): both data and selectedRow have children -> the expand arrow
     expect(await screen.findAllByText('data')).toHaveLength(1);
     expect(screen.getByText('selectedRow')).toBeInTheDocument();
     expect(screen.getAllByText('▸').length).toBeGreaterThanOrEqual(2);
     fireEvent.blur(container.querySelector('input')!);
 
-    // 深入一层：data 下只有叶子 total（无 ▸）
+    // one level deeper: under data only the leaf total remains (no expand arrow)
     const { container: c2 } = render(
       <ExpressionInput
         value="{{playerListTable.data."

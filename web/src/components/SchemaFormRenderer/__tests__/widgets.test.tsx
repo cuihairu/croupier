@@ -1,13 +1,20 @@
 /**
- * widgets.tsx 本体分支全覆盖测试：
- * - TreeSelectWidget：treeData 归一化（label/title/value 兜底、disabled、children）、
- *   单/多选判定与值语义、远程选项源（F9，含 searchParam 搜索透传）
- * - CascaderWidget：cascaderOptions 归一化、changeOnSelect、取最后一级值
- * - RateWidget：count/allowHalf/value 缺省、onChange+onBlur 联动
- * - RemoteSelectWidget：无 remoteOptions 委托内置 SelectWidget、远程模式值归一化
+ * The widgets.tsx body's full-branch test:
+ * - TreeSelectWidget: treeData normalization (label/title/value
+ *   fallbacks, disabled, children), single/multi selection and
+ *   value semantics, remote option sources (F9, including
+ *   searchParam search pass-through);
+ * - CascaderWidget: cascaderOptions normalization, changeOnSelect,
+ *   taking the last level's value;
+ * - RateWidget: count/allowHalf/value defaults, the onChange+onBlur
+ *   linkage;
+ * - RemoteSelectWidget: without remoteOptions it delegates to the
+ *   built-in SelectWidget; remote-mode value normalization.
  *
- * 测试手法：mock antd 的 Select/TreeSelect/Cascader 为记录 props 的桩组件
- * （widgets.tsx 只透传 props 给它们，不依赖其内部交互），Rate 用真实组件。
+ * Technique: antd's Select/TreeSelect/Cascader are mocked as prop-
+ * recording stub components (widgets.tsx only passes props through
+ * to them and does not depend on their internals); Rate uses the
+ * real component.
  */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
@@ -39,7 +46,7 @@ type StubComponent = ((props: StubProps) => React.ReactElement) & {
   __registry: StubProps[];
 };
 
-// antd 桩：记录每次渲染收到的 props，供断言与直接回调触发
+// the antd stub: records the props received on each render, for assertions and direct callback triggering
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd');
   const registry: StubProps[] = [];
@@ -52,7 +59,7 @@ jest.mock('antd', () => {
   return { ...actual, Select: Stub, TreeSelect: Stub, Cascader: Stub };
 });
 
-// @rjsf/antd 桩：SelectWidget 可被测试临时置空（覆盖 Default 缺失的兜底分支）
+// the @rjsf/antd stub: SelectWidget can be temporarily blanked by tests (covering the Default-missing fallback branch)
 jest.mock('@rjsf/antd', () => {
   const actual = jest.requireActual('@rjsf/antd');
   const widgets = { ...actual.Widgets };
@@ -340,7 +347,7 @@ describe('TreeSelectWidget 远程模式（F9）', () => {
     await act(async () => {
       onSearch(null);
     });
-    // 空串关键词命中会话缓存：不重复调用
+    // an empty-string keyword hits the session cache: no repeated call
     expect(invokeFunction.mock.calls.length).toBe(callsBefore);
   });
 
@@ -709,7 +716,7 @@ describe('RemoteSelectWidget', () => {
     });
     expect(invokeFunction.mock.calls.length).toBe(before);
 
-    // 无 searchParam：本地过滤、无 onSearch
+    // without searchParam: local filtering, no onSearch
     render(
       <RemoteSelectWidget
         {...makeWidgetProps({ id: 'rs-nosearch', options: { remoteOptions: REMOTE } })}
@@ -772,8 +779,8 @@ describe('customWidgets 注册表', () => {
     expect(customWidgets.cascader).toBe(CascaderWidget);
     expect(customWidgets.rate).toBe(RateWidget);
     expect(customWidgets.select).toBe(RemoteSelectWidget);
-    // SUI-022：registry key 与 rjsf getWidget widgetMap 一致（format 缺省路径
-    // 与 x-widget 路径同一次注册全收）
+    // SUI-022: the registry keys match rjsf getWidget's widgetMap (the format-default path
+    // and the x-widget path collected by the same registration)
     expect(customWidgets.DateWidget).toBe(DateWidget);
     expect(customWidgets.DateTimeWidget).toBe(DateTimeWidget);
     expect(customWidgets.TimeWidget).toBe(TimeWidget);
