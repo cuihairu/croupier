@@ -1,10 +1,15 @@
 /**
- * SUI-022 纯函数验收：日期/时间序列化契约与时区种子归一。
+ * The SUI-022 pure-function acceptance: the date/time
+ * serialization contract and timezone-seed normalization.
  *
- * 测试以进程时区自洽断言（jest 进程级 TZ pin：TZ=UTC 与
- * TZ=America/New_York 各跑一轮，见交付说明）；serializeDateValue 用本地
- * 日历日、serializeDateTimeValue 用 dayjs `Z` token 的显式偏移，
- * serializeTimeValue 保留真实分秒。仅用 dayjs 核心 API（utc 插件未加载）。
+ * The tests assert self-consistently in the process
+ * timezone (a jest process-level TZ pin: TZ=UTC and
+ * TZ=America/New_York each run a round, see the delivery
+ * notes); serializeDateValue uses the local calendar day,
+ * serializeDateTimeValue uses dayjs's explicit `Z` token
+ * offset, and serializeTimeValue keeps the real
+ * minute/second. Only dayjs core APIs are used (the utc
+ * plugin is not loaded).
  */
 import dayjs from 'dayjs';
 import {
@@ -28,7 +33,7 @@ describe('SUI-022: 日期/时间值序列化', () => {
   it('serializeDateTimeValue：带显式偏移的 RFC3339 YYYY-MM-DDTHH:mm:ssZ', () => {
     const value = dayjs('2026-01-31T08:00:00');
     expect(serializeDateTimeValue(value)).toBe(`2026-01-31T08:00:00${LOCAL_TZ_OFFSET}`);
-    // 与内置 toISOString 的差异：本地墙钟被保留，不再平移成 UTC Z
+    // the difference from the built-in toISOString: the local wall clock is kept, no longer shifted into a UTC Z
     if (LOCAL_TZ_OFFSET !== '+00:00') {
       expect(serializeDateTimeValue(value)).not.toBe(value.toISOString());
     }
@@ -64,9 +69,7 @@ describe('SUI-022: 显示种子归一', () => {
 
   it('normalizeDateTimeSeed：naive 串保持本地墙钟原样；带偏移串保持瞬时原样', () => {
     expect(normalizeDateTimeSeed('2026-01-01T08:00:00')).toBe('2026-01-01T08:00:00');
-    expect(normalizeDateTimeSeed('2026-01-01T08:00:00+08:00')).toBe(
-      '2026-01-01T08:00:00+08:00',
-    );
+    expect(normalizeDateTimeSeed('2026-01-01T08:00:00+08:00')).toBe('2026-01-01T08:00:00+08:00');
     expect(normalizeDateTimeSeed('2026-01-01T00:00:00Z')).toBe('2026-01-01T00:00:00Z');
     expect(normalizeDateTimeSeed('')).toBe('');
   });
@@ -77,9 +80,9 @@ describe('SUI-022: 显示种子归一', () => {
     expect(naive?.format('Z')).toBe(LOCAL_TZ_OFFSET);
 
     const offset = parseDateTimeSeed('2026-01-31T08:00:00+08:00');
-    // 瞬时等价：+08:00 的 08:00 即 UTC 的 00:00（同一 valueOf，无需 utc 插件）
+    // instant equivalence: 08:00 at +08:00 is 00:00 in UTC (the same valueOf; the utc plugin not needed)
     expect(offset?.valueOf()).toBe(dayjs('2026-01-31T00:00:00Z').valueOf());
-    // 「保持瞬时」语义：显示折算到本地时区（naive 串才是墙钟原样）
+    // the "preserve the instant" semantics: the display converts to the local timezone (the naive string is the raw wall clock)
     expect(offset?.format('YYYY-MM-DDTHH:mm:ssZ')).toBe(
       dayjs('2026-01-31T00:00:00Z').format('YYYY-MM-DDTHH:mm:ssZ'),
     );

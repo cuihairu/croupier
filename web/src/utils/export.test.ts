@@ -1,7 +1,7 @@
 import { exportToCSV, exportToXLSX } from './export';
 
-// jsdom 未实现 URL.revokeObjectURL：文件级一次补齐并全程 stub（测试文件环境隔离，
-// 不做 restore）。createObjectURL 存在但 defineProperty 不可重定义，改用赋值。
+// jsdom does not implement URL.revokeObjectURL: patched once at file level and stubbed throughout (test-file environment isolation,
+// no restore). createObjectURL exists but its defineProperty is not redefinable, so assignment is used.
 type MockedURL = typeof URL & { revokeObjectURL: jest.Mock };
 let downloads: string[];
 
@@ -42,7 +42,7 @@ describe('exportToXLSX', () => {
       { sheet: '', rows: [] },
     ]);
 
-    // 'Player Stats!' → 小写 → 非法字符折叠为 _ → 尾部 _ 修剪 → player_stats
+    // 'Player Stats!' -> lowercased -> illegal chars folded to _ -> trailing _ trimmed -> player_stats
     expect(downloads).toEqual(['report_player_stats.csv', 'report_sheet.csv', 'report_sheet.csv']);
     expect(URL.createObjectURL).toHaveBeenCalledTimes(3);
     expect((URL as unknown as MockedURL).revokeObjectURL).toHaveBeenCalledTimes(3);
@@ -60,7 +60,7 @@ describe('exportToCSV', () => {
     const blob = (URL.createObjectURL as jest.Mock).mock.calls[0][0] as Blob;
     expect(blob.type).toBe('text/csv;charset=utf-8;');
     expect((URL as unknown as MockedURL).revokeObjectURL).toHaveBeenCalledWith('blob:mock');
-    // jsdom Blob 无 .text()：经 FileReader 读取序列化内容
+    // jsdom Blob has no .text(): read the serialized content through FileReader
     const text = await new Promise<string>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));

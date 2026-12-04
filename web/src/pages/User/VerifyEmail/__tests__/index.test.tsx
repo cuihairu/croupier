@@ -1,10 +1,14 @@
 /**
- * 邮箱验证结果页（OPEN-ISSUES #51c 第二批）
+ * The email-verification result page (OPEN-ISSUES #51c
+ * batch two).
  *
- * ① URL 带 token + verifyEmailToken 成功 → success Alert + 返回登录入口，
- *    点返回 → history.push('/user/login')；
- * ② token 无效（reject）→ invalid Alert（与过期/已用同文案，防探测）；
- * ③ URL 无 token → 直接 invalid，不发请求。
+ * 1) URL carries a token + verifyEmailToken succeeds -> a
+ *    success Alert + a back-to-login entry; clicking back
+ *    -> history.push("/user/login");
+ * 2) an invalid token (reject) -> the invalid Alert (same
+ *    copy as expired/used, anti-probing);
+ * 3) no token in the URL -> straight to invalid, no
+ *    request fired.
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -12,8 +16,8 @@ import React from 'react';
 jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
-// 本地覆写 @umijs/max（全局 setupTests 的 useSearchParams 恒空参），
-// 用 mockToken 控制 ?token= 形态；其余导出与全局 mock 同款口径。
+// a local @umijs/max override (the global setupTests' useSearchParams always gets empty args),
+// mockToken controls the ?token= shape; the other exports match the global mock's conventions.
 let mockToken = '';
 jest.mock('@umijs/max', () => ({
   __esModule: true,
@@ -66,7 +70,7 @@ describe('VerifyEmail 结果页（OPEN-ISSUES #51c 第二批）', () => {
     expect(
       await screen.findByText('验证链接无效或已过期，请在登录页重新发送验证邮件'),
     ).toBeInTheDocument();
-    // 失败态同样提供回登录入口
+    // the failure state also offers the back-to-login entry
     expect(screen.getByRole('button', { name: '返回登录' })).toBeInTheDocument();
   });
 

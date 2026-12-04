@@ -16,9 +16,9 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// 系统状态 API 适配层（opsStatus）：URL/options 契约 + 空响应兜底。
-// 该模块此前仅被页面测试整模块 jest.mock 掉，真实实现 0 直测（主树面
-// 最大缺口：42/124 语句未覆盖）。
+// the system-status API adapter (opsStatus): the URL/options contract + the empty-response fallback.
+// this module was previously only jest-mocked whole at the page level; the real implementation had zero direct tests (the
+// biggest gap on the main-tree face: 42/124 statements uncovered).
 describe('opsStatus API adapters', () => {
   beforeEach(() => mockedRequest.mockReset());
 
@@ -107,7 +107,7 @@ describe('opsStatus API adapters', () => {
       updatedAt: '2026-10-01T01:00:00Z',
       lengths: { tasks: 7 },
       groups,
-      // 服务端额外字段不透传，保持 DTO 收敛
+      // extra server fields do not pass through; the DTO stays narrow
       extra: 'ignored',
     });
 

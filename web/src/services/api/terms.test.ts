@@ -24,7 +24,7 @@ describe('services/api/terms listTerms', () => {
         domain: 'operation',
         termKey: 'ban',
         alias: '封禁',
-        // 裸串形态 → 双 locale 归一
+        // a bare string -> normalized to both locales
         display: '封禁操作',
       },
       {
@@ -32,7 +32,7 @@ describe('services/api/terms listTerms', () => {
         domain: 'resource',
         termKey: 'guild',
         alias: '公会',
-        // 遗留短 key → BCP47 归一
+        // a legacy short key -> normalized to BCP47
         display: { zh: '公会', en_us: 'Guild' },
       },
       {
@@ -40,14 +40,14 @@ describe('services/api/terms listTerms', () => {
         domain: 'operation',
         termKey: 'kick',
         alias: '踢出',
-        // display 缺失 → undefined
+        // a missing display -> undefined
       },
       {
         id: 5,
         domain: 'operation',
         termKey: 'mute',
         alias: '禁言',
-        // zh/en 均为空 → undefined
+        // both zh/en empty -> undefined
         display: {},
       },
     ]);

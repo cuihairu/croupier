@@ -5,9 +5,9 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// Authorization 由 requestErrorConfig 的请求拦截器统一注入
-// （含无 token 时的省略），适配层只负责 URL/method/参数形状。
-// 表格驱动：[名称, 调用, 期望 URL, 期望 options]
+// Authorization is injected uniformly by the requestErrorConfig request interceptor
+// (omitted when there is no token); the adapter layer only owns the URL/method/param shape.
+// table-driven: [name, call, expected URL, expected options]
 type Case = {
   name: string;
   call: () => Promise<unknown>;
@@ -69,7 +69,7 @@ describe('alerts API adapters', () => {
     const [calledUrl, calledOptions] = mockedRequest.mock.calls[0];
     expect(calledUrl).toBe(url);
     expect(calledOptions).toEqual(options);
-    // Authorization 由 requestErrorConfig 拦截器统一注入，适配层不携带 headers
+    // Authorization is injected by the requestErrorConfig interceptor; the adapter layer carries no headers
     expect(calledOptions).not.toHaveProperty('headers');
   });
 

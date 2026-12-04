@@ -1,16 +1,23 @@
 /**
- * 审计列表 rowKey 回归（docs/BUGS.md BUG-011）。
+ * The audit list rowKey regression (docs/BUGS.md
+ * BUG-011).
  *
- * 现象：`/admin/login-logs` 每页刷十余条
- * `Encountered two children with the same key`。
+ * Symptom: `/admin/login-logs` spews a dozen-plus
+ * `Encountered two children with the same key` per page.
  *
- * 根因：两个列表页都用 `rowKey={(r) => r.hash}`，但 `/api/v1/audit` 在当前部署
- * **不回填 `hash`**（实测 19 条记录 `hash` 全为空）。`normalizeAuditEvent` 又把
- * 缺失的 hash 兜底成 `''`，于是整页每一行的 rowKey 都是空串——React 无法区分
- * 各行，可能重复/漏渲染。
+ * Root cause: both list pages use
+ * `rowKey={(r) => r.hash}`, but `/api/v1/audit` in the
+ * current deployment does not backfill `hash` (measured:
+ * all 19 records have an empty `hash`).
+ * `normalizeAuditEvent` also falls a missing hash back to
+ * `""`, so every row's rowKey on the page is the empty
+ * string -- React cannot tell the rows apart and may
+ * render duplicates or drop rows.
  *
- * 修复：归一化时保留服务端唯一 `id`，并提供 `auditRowKey`：
- * id → hash → time|actor|kind|target → 行序号，保证同页内唯一。
+ * Fix: keep the server's unique `id` during normalization
+ * and provide `auditRowKey`:
+ * id -> hash -> time|actor|kind|target -> row index,
+ * unique within a page.
  */
 import { request } from '@umijs/max';
 import { auditRowKey, listAudit, type AuditEvent } from './audit';
@@ -19,7 +26,7 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-/** 构造一条服务端原始审计记录。 */
+/** Builds one raw server-side audit record. */
 function rawItem(id: string, hash?: string) {
   return {
     id,
@@ -61,7 +68,7 @@ describe('listAudit 归一化保留服务端唯一 id', () => {
 
   it('id 缺失时兜底为空串，不产生 undefined', async () => {
     mockedRequest.mockResolvedValue({
-      // 模拟类型漂移：服务端没给 id
+      // simulating type drift: the server gave no id
       items: [{ ...rawItem('x'), id: undefined as unknown as string }],
       total: 1,
       page: 1,
@@ -102,7 +109,7 @@ describe('auditRowKey 保证同页内唯一（BUG-011）', () => {
   });
 
   it('还原真实响应：整页 key 必须互不相同（修复前全是空串）', async () => {
-    // 服务端返回 19 条、hash 全部缺失——与实测的 /api/v1/audit 响应同形
+    // the server returns 19 records with all hash values missing -- same shape as the measured /api/v1/audit response
     mockedRequest.mockResolvedValue({
       items: Array.from({ length: 19 }, (_, i) => rawItem(`audit_${i}_x`)),
       total: 19,

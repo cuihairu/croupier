@@ -1,6 +1,10 @@
-/** resolveVariantPresentation（SUI-034）：SUI-031 协议 overlay 语义的合并
- * 实现——页面级属性整体替换/继承、fields 按 key 合并（变体赢、未声明属性
- * 保留基础）、变体独有 key 追加、jsonSchema 恒取基础、未知 key 兜底回基础。 */
+/** resolveVariantPresentation (SUI-034): the merge
+ * implementation of SUI-031's protocol overlay semantics
+ * -- page-level props replace/inherit wholesale, fields
+ * merge by key (the variant wins, undeclared props keep
+ * the base), the variant's own keys are appended,
+ * jsonSchema always takes the base, and unknown keys fall
+ * back to the base. */
 import { resolveVariantPresentation } from '../formVariants';
 import type { FormPresentationSpec } from '@/types/dashboard';
 
@@ -42,7 +46,7 @@ describe('resolveVariantPresentation', () => {
       label: { 'zh-CN': '玩家' },
       width: 6,
     });
-    // 未覆盖字段原样（引用保留）
+    // uncovered fields stay as-is (references kept)
     expect(merged.fields?.[1]).toBe(value.fields?.[1]);
   });
 
@@ -86,7 +90,7 @@ describe('resolveVariantPresentation', () => {
       { key: 'all', fields: ['playerId', 'reason'] },
     ]);
     expect(resolveVariantPresentation(value, 'groupsOnly').layout).toBe('vertical');
-    // 按钮：两组都未声明 → 继承
+    // the button: neither group declares it -> inherited
     expect(resolveVariantPresentation(value, 'layoutOnly').submitButton).toBe(value.submitButton);
   });
 
@@ -97,7 +101,7 @@ describe('resolveVariantPresentation', () => {
     };
     const merged = resolveVariantPresentation(value, 'compact');
     expect(merged.jsonSchema).toBe(value.jsonSchema);
-    // 合并结果里不出现变体专属调用键（required 等不在类型面，仅确认基础字段原样）
+    // the merged result carries no variant-only call keys (required etc. are not on the type face; this just confirms the base fields stay as-is)
     expect(merged.fields?.every((field) => field.required === undefined)).toBe(true);
   });
 });

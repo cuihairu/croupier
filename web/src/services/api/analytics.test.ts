@@ -30,10 +30,10 @@ import {
 } from './analytics';
 
 jest.mock('@umijs/max', () => ({ request: jest.fn() }));
-// 默认 scope 与既有用例一致；新 describe 内可变更为空 scope 覆盖注入分支
+// the default scope matches the existing cases; a new describe can switch to an empty scope to cover the injection branch
 const mockScope: { gameId?: string; env?: string } = { gameId: 'game-a', env: 'prod' };
 jest.mock('@/stores/scope', () => ({ getScope: () => ({ ...mockScope }) }));
-// jsdom 无 EventSource：mock 掉 SSE 构造以便断言参数映射
+// jsdom has no EventSource: mock the SSE constructor so the param mapping can be asserted
 jest.mock('../core/http', () => ({ createEventSource: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
@@ -566,7 +566,7 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
       rows: [{ dim: 'eu', groups: 5, baseline: 0, rate: 0 }],
     });
 
-    // 缺省 by -> channel（regions 段）；空 bySegment -> 空 rows
+    // a missing by -> channel (the regions section); an empty bySegment -> empty rows
     await expect(fetchAnalyticsAdoptionBreakdown()).resolves.toEqual({
       by: 'channel',
       rows: [],
@@ -578,7 +578,7 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
       },
     );
 
-    // 空 features 列表 -> feature 兜底为空串
+    // an empty features list -> feature falls back to the empty string
     mockedRequest.mockResolvedValueOnce({});
     await fetchAnalyticsAdoptionBreakdown({ features: '' });
     expect(mockedRequest).toHaveBeenLastCalledWith(
