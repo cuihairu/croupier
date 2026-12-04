@@ -1,8 +1,12 @@
 /**
- * 实例详情抽屉「变更历史」tab：
- * 1. 复用函数详情页 VersionsTab，按实例的 functionId 拉取契约版本历史；
- * 2. 抽屉切换到另一函数的实例时 VersionsTab 重挂载（key 绑定 functionId），
- *    页码等内部状态不残留——否则上一函数翻到第 2 页后会以第 2 页请求新函数。
+ * The instance-detail drawer's change-history tab:
+ * 1. reuses the function-detail page's VersionsTab, fetching the
+ *    contract version history by the instance's functionId;
+ * 2. when the drawer switches to another function's instance,
+ *    VersionsTab remounts (key bound to functionId) and internal state
+ *    like the page number does not linger -- otherwise after paging
+ *    the previous function to page 2 it would request the new function
+ *    with page 2.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -38,7 +42,7 @@ jest.mock('@/services/api/functions', () => ({
   diffContractVersions: jest.fn(),
   getContractVersion: jest.fn(),
   getFunctionAnalytics: jest.fn(),
-  // VersionsTab 挂载即拉函数级版本门槛（a92f2281e），mock 缺键会 TypeError
+  // VersionsTab fetches the function-level version floor on mount (a92f2281e); a missing key in the mock raises TypeError
   getFunctionVersionFloor: jest.fn().mockResolvedValue({ minVersion: '' }),
   listContractVersions: jest.fn(),
   listFunctionWarnings: jest.fn(),
@@ -95,7 +99,7 @@ describe('InstanceDetailDrawer 变更历史 tab', () => {
       </AntdApp>,
     );
 
-    // 详情拉取完成后 Tabs 才渲染，先等 tab 出现再点击
+    // the Tabs render only after the detail fetch completes; wait for the tab to appear before clicking
     fireEvent.click(await screen.findByText('变更历史'));
     await waitFor(() =>
       expect(mockList).toHaveBeenCalledWith('player.ban', { page: 1, pageSize: 10 }),
@@ -121,24 +125,24 @@ describe('InstanceDetailDrawer 变更历史 tab', () => {
       </AntdApp>,
     );
 
-    // 详情拉取完成后 Tabs 才渲染，先等 tab 出现再点击
+    // the Tabs render only after the detail fetch completes; wait for the tab to appear before clicking
     fireEvent.click(await screen.findByText('变更历史'));
     await waitFor(() =>
       expect(mockList).toHaveBeenCalledWith('player.ban', { page: 1, pageSize: 10 }),
     );
-    // 等首屏行渲染完成后分页器才在 DOM 里；Drawer 是 portal 渲染，
-    // 必须经 screen（document.body）查询，render 的 container 里没有抽屉内容
+    // the pager is in the DOM only after the first screen's rows render; the Drawer renders as a portal,
+    // so queries must go through screen (document.body); render's container holds no drawer content
     await screen.findByText('1.0.3');
 
-    // total=11 > pageSize=10 → 翻到第 2 页（分页 li 的 title 为页码）
+    // total=11 > pageSize=10 -> turn to page 2 (the pager li's title is the page number)
     fireEvent.click(screen.getByTitle('2'));
     await waitFor(() =>
       expect(mockList).toHaveBeenLastCalledWith('player.ban', { page: 2, pageSize: 10 }),
     );
 
-    // 不关抽屉直接换实例：换实例期间 Drawer loading 骨架会卸载重挂内容，
-    // Tabs 回到默认概览页——等内容回来后重新点开「变更历史」。
-    // 断言行为契约：新函数以第 1 页请求（页码不残留；若残留会以 page 2 请求）。
+    // switch instances without closing the drawer: during the switch the Drawer's loading skeleton unloads and remounts the content,
+    // and the Tabs return to the default overview tab -- reopen the change history once the content is back.
+    // asserting the behavioral contract: the new function requests page 1 (no page-number lingering; if it lingered it would request page 2).
     rerender(
       <AntdApp>
         <InstanceDetailDrawer

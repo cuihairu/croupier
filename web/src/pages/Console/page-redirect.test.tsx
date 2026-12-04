@@ -2,11 +2,11 @@ import { render, waitFor } from '@testing-library/react';
 import { useParams, history } from '@umijs/max';
 import ConsolePage from './Page';
 
-// canonical 重定向回归测试：canonical 由菜单树（menu_items 驱动的
-// ConsoleMenuSpec）仲裁——URL categoryKey 段与页面挂载菜单不一致时跳规范路径；
-// pageKey 切换后（同路由组件不重挂载）不得把新页面弹回上一个页面
-// （线上 bug：打开 /console/player/resource--player 后，任何其他挂载页
-//  都被 history.replace 弹回该页面）。
+// canonical-redirect regression: the canonical is arbitrated by the menu tree (the
+// menu_items-driven ConsoleMenuSpec) -- when the URL's categoryKey segment disagrees with the page's mount menu, jump to the canonical path;
+// after a pageKey switch (the same-route component does not remount) the new page must not be bounced back to the previous page
+// (the production bug: after opening /console/player/resource--player, every other mount page
+// was bounced back to that page by history.replace).
 
 jest.mock('@umijs/max', () => ({
   useParams: jest.fn(),
@@ -46,7 +46,7 @@ function playerSpec() {
   return { pageKey: 'resource--player', category: { key: 'player' }, title: {} };
 }
 
-/** 菜单树 fixture：player 挂 resource--player、mail 挂 operation--mail-send */
+/** The menu-tree fixture: player mounts resource--player, mail mounts operation--mail-send */
 function menuSpec() {
   return {
     items: [
@@ -99,7 +99,7 @@ describe('ConsolePage canonical 重定向守卫', () => {
     let resolveSecond: (v: unknown) => void = () => {};
     mockedGet.mockImplementation((key: string) => {
       if (key === 'resource--player') return Promise.resolve(playerSpec());
-      // 新页面请求挂起：模拟慢加载窗口——旧 bug 在此窗口内就弹回。
+      // the new page's request hangs: simulating the slow-load window -- the old bug bounced back right inside this window.
       return new Promise((resolve) => {
         resolveSecond = resolve;
       });
@@ -108,18 +108,18 @@ describe('ConsolePage canonical 重定向守卫', () => {
     const { rerender } = render(<ConsolePage />);
     await waitFor(() => expect(mockedGet).toHaveBeenCalledWith('resource--player'));
 
-    // 用户点击另一个挂载页：params 变化，组件复用（同路由模式）。
+    // the user clicks another mount page: params change, the component is reused (the same route pattern).
     mockedUseParams.mockReturnValue({
       categoryKey: 'mail',
       pageKey: 'operation--mail-send',
     });
     rerender(<ConsolePage />);
 
-    // 慢加载窗口内：不得出现指向旧页的 replace。
+    // inside the slow-load window: no replace pointing at the old page may appear.
     await new Promise((r) => setTimeout(r, 50));
     expect(mockedReplace).not.toHaveBeenCalledWith('/console/player/resource--player');
 
-    // 新页面数据到达（mail 与菜单树 canonical 一致）：无需重定向。
+    // the new page's data arrives (mail agrees with the menu tree's canonical): no redirect needed.
     resolveSecond({
       pageKey: 'operation--mail-send',
       title: {},

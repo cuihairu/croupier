@@ -1,4 +1,4 @@
-/** CompensationWizard 固定分步表单（D1 StepsForm/Steps/Progress 接入模板面）覆盖。 */
+/** Coverage of CompensationWizard's fixed-step form (the D1 StepsForm/Steps/Progress integration into the template face). */
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -6,8 +6,8 @@ import CompensationWizard from './compensationWizard';
 import { createMailCompensationDemoExecute } from './mailCompensation';
 import type { PageExecuteFn } from '@/types/dashboard';
 
-// 该套件在模板目录并行跑时因 antd StepsForm 渲染较重，单用例在高负载下
-// 可能逼近 jest 默认 5s 超时；放宽到套件级阈值避免 CI 抖动误报（同目录惯例）。
+// when run in parallel inside the templates directory this suite renders heavy antd StepsForms, and a case under high load
+// may approach jest's default 5s timeout; relaxed to a suite-level threshold to avoid CI flake false alarms (the directory convention).
 jest.setTimeout(30000);
 
 function activeStep() {
@@ -45,7 +45,7 @@ describe('CompensationWizard 固定分步配置', () => {
     expect(screen.getByText('目标与数量')).toBeInTheDocument();
     expect(screen.getByText('检查并提交')).toBeInTheDocument();
 
-    // 第一步必填标题为空时下一步不前进
+    // with the required step-one title empty, next does not advance
     fireEvent.click(nextButton());
     await waitFor(() => expect(screen.getByText('请输入标题/事由')).toBeInTheDocument());
 
@@ -109,8 +109,8 @@ describe('CompensationWizard 固定分步配置', () => {
     expect(document.querySelector('.ant-progress-status-exception')).toBeInTheDocument();
   });
 
-  // GUX-011：executor 未绑定是「不可用」而非普通失败——ExecutorUnboundAlert
-  // 取代错误 Alert，不出现提交失败标题与重试按钮
+  // GUX-011: an unbound executor is unavailable rather than an ordinary failure -- the ExecutorUnboundAlert
+  // replaces the error Alert; the submit-failed title and retry button never appear
   it('executor 未绑定：以 ExecutorUnboundAlert 呈现不可用', async () => {
     const onCreate = jest.fn();
     const execute: PageExecuteFn = async () => {
@@ -134,7 +134,7 @@ describe('CompensationWizard 固定分步配置', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  // GUX-011：目标步骤即时汇总——指定玩家选中人数即时可见，不杜撰服务端人数
+  // GUX-011: the target step's instant summary -- the selected player count is visible immediately, with no invented server-side count
   it('指定玩家目标即时汇总已选人数', async () => {
     render(<CompensationWizard execute={createMailCompensationDemoExecute()} />);
 
@@ -159,8 +159,8 @@ describe('CompensationWizard 固定分步配置', () => {
     expect(screen.queryByText('全服发放：实际目标人数以服务端为准')).not.toBeInTheDocument();
   });
 
-  // GUX-012/013：补偿路径提交前核对摘要（类型/标题/范围/数量/审批提示）+
-  // 审批回执（任务 ID + 审批单号）
+  // GUX-012/013: the compensation path's pre-submit review summary (type/title/scope/count/approval notice) +
+  // the approval receipt (task ID + approval number)
   it('补偿路径：提交前核对摘要与审批回执', async () => {
     const onCreate = jest.fn();
     const execute: PageExecuteFn = jest.fn(createMailCompensationDemoExecute());
@@ -200,7 +200,7 @@ describe('CompensationWizard 固定分步配置', () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  // GUX-013：邮件路径成功回执只带任务 ID（无审批单号，接口未返回不展示）
+  // GUX-013: the email path's success receipt carries only the task ID (no approval number; not shown when the API does not return one)
   it('邮件路径成功回执展示任务 ID', async () => {
     const execute: PageExecuteFn = jest.fn(createMailCompensationDemoExecute());
     render(<CompensationWizard execute={execute} />);

@@ -1,8 +1,12 @@
-/** ProposalInbox 发布确认弹窗（含挂载菜单选择）：
- * 发布按钮直开弹窗并拉菜单树；选菜单发布 → acceptAndPublish +
- * updatePageMenu + 成功提示含挂载说明；不选仅发布（不调 updatePageMenu）；
- * 无菜单显示引导 Alert；发布失败提示且弹窗保留；挂载失败成功 modal 提示
- * 可稍后重挂；pageExists 行「更多」含「挂载菜单」直达入口（focus+mount=1）。 */
+/** The ProposalInbox publish-confirm dialog (with the mount-menu picker):
+ * the publish button opens the dialog directly and fetches the menu
+ * tree; publishing with a menu -> acceptAndPublish + updatePageMenu +
+ * a success notice carrying the mount note; publishing without a menu
+ * (no updatePageMenu call); the guide Alert shows when there are no
+ * menus; a publish failure notices and the dialog stays; a mount
+ * failure after publish shows a modal saying remounting can be
+ * retried later; a pageExists row's more menu has the mount-menu
+ * direct entry (focus+mount=1). */
 import React from 'react';
 import { App as AntdApp } from 'antd';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -65,7 +69,7 @@ jest.mock('../urlFocus', () => ({
   clearProposalKeyParam: jest.fn(),
 }));
 
-// 重弹窗替身：避免真实渲染依赖
+// the dialog stand-in: avoids real-render dependencies
 jest.mock('../ProposalDetailModal', () => ({ __esModule: true, default: () => null }));
 jest.mock('../ProposalPreviewModal', () => ({ __esModule: true, default: () => null }));
 jest.mock('../ContractChangesPanel', () => ({ __esModule: true, default: () => null }));
@@ -147,7 +151,7 @@ describe('ProposalInbox 发布确认弹窗（含挂载菜单）', () => {
     mockedPublish.mockResolvedValue({ pageKey: 'players', publishedVersion: 1 } as never);
     await openPublishModal([proposal()]);
 
-    // 展开 TreeSelect 选择「玩家」
+    // expand the TreeSelect and pick players
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const option = await screen.findByText('玩家');
     fireEvent.click(option);
@@ -183,7 +187,7 @@ describe('ProposalInbox 发布确认弹窗（含挂载菜单）', () => {
     fireEvent.click(screen.getByRole('button', { name: /确\s*定|OK/ }));
     await waitFor(() => expect(mockedPublish).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText('发布失败，请重试')).toBeInTheDocument());
-    // 弹窗未关闭：标题仍在文档中
+    // the dialog did not close: the title is still in the document
     expect(screen.getByText('发布默认页面？')).toBeInTheDocument();
   });
 
@@ -203,7 +207,7 @@ describe('ProposalInbox 发布确认弹窗（含挂载菜单）', () => {
   it('pageExists 行「更多」含挂载菜单直达入口（focus + mount=1）', async () => {
     renderInbox([proposal({ pageExists: true, status: 'pending' })]);
 
-    // 「更多」下拉（⋯ 按钮）：等行渲染出 ⋯ 图标后点其宿主按钮
+    // the more dropdown (the ... button): wait for the row's ... icon then click its host button
     const moreBtn = await waitFor(() => {
       const icon = document.querySelector('.anticon-more');
       const btn = icon?.closest('button');
@@ -220,7 +224,7 @@ describe('ProposalInbox 发布确认弹窗（含挂载菜单）', () => {
   });
 
   it('发布成功且提案无分类：成功弹窗按钮为「打开运行控制台」并跳 /console', async () => {
-    // pageSpec 无 category → categoryKey 空串 → 打开运行控制台分支
+    // no category in pageSpec -> categoryKey an empty string -> the open-run-console branch
     mockedPublish.mockResolvedValue({ pageKey: 'players', publishedVersion: 1 } as never);
     await openPublishModal([
       proposal({ pageSpec: { type: 'resource' } as PageProposal['pageSpec'] }),
@@ -249,7 +253,7 @@ describe('ProposalInbox 定位与初始化分支', () => {
 
   it('focusPageKey 命中需要处理队列：自动切到该 Tab 并高亮行', async () => {
     renderInbox([proposal()], { focusPageKey: 'players' });
-    // 默认 Tab 即可直接发布；focus 命中 publishable 时行高亮类生效
+    // the default tab allows publishing directly; when focus hits a publishable row the highlight class applies
     const row = await screen.findByText('resource--players');
     await waitFor(() => expect(row.closest('tr')?.className).toContain('proposal-inbox-focus-row'));
   });
@@ -263,7 +267,7 @@ describe('ProposalInbox 定位与初始化分支', () => {
       clearProposalKeyParam: jest.Mock;
     };
     currentProposalKey.mockReturnValue('p-1');
-    // 持久 rejection：useIntl mock 每渲染新对象会让 effect 重跑，Once 队列会空
+    // persistent rejection: the useIntl mock returning a fresh object per render re-runs the effect and would drain the Once queue
     getProposal.mockRejectedValue(new Error('gone'));
     renderInbox([proposal()]);
     await waitFor(() => expect(getProposal).toHaveBeenCalledWith('p-1'));
@@ -310,7 +314,7 @@ describe('ProposalInbox 发布跳转与资源定位分支', () => {
     fireEvent.click(screen.getByRole('button', { name: /确\s*定|OK/ }));
     const pageBtn = await screen.findByRole('button', { name: /打开运行页/ });
     fireEvent.click(pageBtn);
-    // buildConsolePagePath 被 mock 为 '/console/page'
+    // buildConsolePagePath is mocked to '/console/page'
     await waitFor(() => expect(mockedNavigateTo).toHaveBeenCalledWith('/console/page'));
   });
 
@@ -334,7 +338,7 @@ describe('ProposalInbox 发布跳转与资源定位分支', () => {
 
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     fireEvent.click(await screen.findByText('玩家'));
-    // allowClear 清除 → onChange(undefined) → publishMenuId 回 null（仅发布不挂载）
+    // allowClear clearing -> onChange(undefined) -> publishMenuId back to null (publish only, no mount)
     const clearBtn = await waitFor(() => {
       const el = document.querySelector('.ant-select-clear');
       if (!el) throw new Error('clear icon not rendered');

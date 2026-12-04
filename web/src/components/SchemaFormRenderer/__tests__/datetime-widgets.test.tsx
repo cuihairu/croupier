@@ -1,13 +1,18 @@
 /**
- * SUI-022 验收：date / date-time / time widgets 端到端（真实 RJSF 引擎 +
- * 真实 SchemaFormRenderer + antd picker 桩记录 props）。
+ * SUI-022 acceptance: the date / date-time / time widgets end to end
+ * (a real RJSF engine + the real SchemaFormRenderer + antd picker
+ * stubs recording props).
  *
- * 桩只替换 DatePicker / TimePicker 的 DOM 交互（jsdom 下 picker 弹层不可靠），
- * 原样透传/记录 props；rjsf、validator-ajv8、registry 解析、提交投影全真实。
- * 通过触发桩捕获的 onChange 回调驱动 widget → rjsf formData → onFinish。
+ * The stubs only replace DatePicker / TimePicker's DOM interaction
+ * (the picker layer is unreliable under jsdom) and pass through/record
+ * props as-is; rjsf, validator-ajv8, registry resolution and the
+ * submit projection are all real. Drives widget -> rjsf formData ->
+ * onFinish by firing the onChange callbacks captured by the stubs.
  *
- * 时区边界：用例期望按进程时区用 dayjs 推导（任意 TZ 自洽）；精确字面量
- * 断言放在 TZ 守卫 describe，跑对应用时区才生效。进程级 TZ pin 各跑一轮：
+ * Timezone boundary: case expectations derive from the process
+ * timezone with dayjs (self-consistent under any TZ); exact-literal
+ * assertions live in a TZ-guarded describe and only run under the
+ * matching timezone. Process-level TZ pins, one round each:
  *   TZ=UTC npx jest --testPathPatterns datetime-widgets
  *   TZ=America/New_York npx jest --testPathPatterns datetime-widgets
  */
@@ -32,8 +37,7 @@ jest.mock('antd', () => {
       const value = props['value'];
       return React.createElement('input', {
         'data-testid': String(props['id'] ?? 'picker'),
-        'data-picker-value':
-          value && typeof value.format === 'function' ? value.format() : '',
+        'data-picker-value': value && typeof value.format === 'function' ? value.format() : '',
         readOnly: true,
       });
     };
@@ -64,7 +68,7 @@ function onChangeOf(props: StubProps): (value: unknown) => void {
   return handler as (value: unknown) => void;
 }
 
-/** 显示值（Dayjs | undefined）转可断言的 format 字符串。 */
+/** The display value (Dayjs | undefined) to an assertable format string. */
 function displayText(props: StubProps, pattern: string): string | undefined {
   const value = props['value'];
   if (!value || typeof value.format !== 'function') return undefined;
@@ -92,7 +96,8 @@ function resetStubs(): void {
 
 const LOCAL_OFFSET = dayjs('2026-01-31T08:00:00').format('Z');
 const resolvedTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const describeWhenTz = (tz: string): typeof describe => (resolvedTz === tz ? describe : describe.skip);
+const describeWhenTz = (tz: string): typeof describe =>
+  resolvedTz === tz ? describe : describe.skip;
 
 describe('SUI-022: date/date-time/time registry 覆盖（format 与 x-widget 双路径）', () => {
   beforeEach(resetStubs);
@@ -106,7 +111,7 @@ describe('SUI-022: date/date-time/time registry 覆盖（format 与 x-widget 双
     render(<SchemaFormRenderer spec={spec} hideSubmit />);
     expect(antdMock.DatePicker.__registry.length).toBeGreaterThanOrEqual(2);
     expect(antdMock.TimePicker.__registry.length).toBeGreaterThanOrEqual(1);
-    // date-time 走 showTime 面板；date 不带
+    // date-time uses the showTime panel; date does not
     expect(lastProps(antdMock.DatePicker, 'root_dt')['showTime']).toBe(true);
     expect(lastProps(antdMock.DatePicker, 'root_d')['showTime']).toBe(false);
   });
@@ -158,7 +163,7 @@ describe('SUI-022: 提交值与清空（真实 RJSF 提交路径）', () => {
     submitForm();
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     const submitted = onFinish.mock.calls[0][0] as Record<string, unknown>;
-    // 期望偏移由同一进程时区推导；UTC 下为 +00:00（toISOString 会给 .000Z，必不等）
+    // the expected offset derives from the same process timezone; under UTC it is +00:00 (toISOString would give .000Z, never equal)
     expect(submitted['at']).toBe(`2026-01-31T08:30:45${LOCAL_OFFSET}`);
   });
 
@@ -184,7 +189,7 @@ describe('SUI-022: 提交值与清空（真实 RJSF 提交路径）', () => {
       t: '08:37:19',
     });
 
-    // antd allowClear 清空传 null（内置实现透传 null 滞留 formData）
+    // antd allowClear clearing passes null (the built-in implementation passes null through and it lingers in formData)
     await act(async () => {
       onChangeOf(lastProps(antdMock.DatePicker, 'root_day'))(null);
       onChangeOf(lastProps(antdMock.DatePicker, 'root_at'))(null);
@@ -219,8 +224,8 @@ describe('SUI-022: 种子与跨日边界（按进程时区自洽断言）', () =
   it('(d) date 字段种入带 Z 的时刻：显示按 dayjs 本地日历日（跨日为显式边界）', async () => {
     const onFinish = jest.fn();
     const seed = '2026-01-01T00:00:00Z';
-    // 「保持瞬时」语义：显示 = 该时刻的本地日历日（UTC 时区 2026-01-01，
-    // America/New_York 2025-12-31——跨日是边界而非缺陷，见 datetime.ts 文档）
+    // the keep-the-instant semantics: the display = the local calendar day of that instant (under UTC 2026-01-01,
+    // America/New_York 2025-12-31 -- crossing midnight is a boundary, not a defect; see the datetime.ts docs)
     const expectedCalendarDate = dayjs(seed).format('YYYY-MM-DD');
     const spec = specWith({ day: { type: 'string', format: 'date', title: '日期' } });
     render(<SchemaFormRenderer spec={spec} initialValues={{ day: seed }} onFinish={onFinish} />);
@@ -228,7 +233,7 @@ describe('SUI-022: 种子与跨日边界（按进程时区自洽断言）', () =
       expectedCalendarDate,
     );
 
-    // 用户再选一次日期后提交本地日历日，不受种子时区影响
+    // after the user picks the date once more, the local calendar day is submitted, unaffected by the seeding timezone
     await act(async () => {
       onChangeOf(lastProps(antdMock.DatePicker, 'root_day'))(dayjs('2026-02-02T23:59:59'));
     });
@@ -239,7 +244,9 @@ describe('SUI-022: 种子与跨日边界（按进程时区自洽断言）', () =
 
   it('naive DB 风格种子按本地墙钟显示（不被静默平移）', () => {
     const spec = specWith({ at: { type: 'string', format: 'date-time', title: '时间' } });
-    render(<SchemaFormRenderer spec={spec} initialValues={{ at: '2026-01-31T08:00:00' }} hideSubmit />);
+    render(
+      <SchemaFormRenderer spec={spec} initialValues={{ at: '2026-01-31T08:00:00' }} hideSubmit />,
+    );
     expect(displayText(lastProps(antdMock.DatePicker, 'root_at'), 'YYYY-MM-DDTHH:mm:ss')).toBe(
       '2026-01-31T08:00:00',
     );
@@ -247,9 +254,7 @@ describe('SUI-022: 种子与跨日边界（按进程时区自洽断言）', () =
 
   it('time 字段种入 HH:mm 与 HH:mm:ss 均可回显', () => {
     const spec = specWith({ t: { type: 'string', format: 'time', title: '时刻' } });
-    render(
-      <SchemaFormRenderer spec={spec} initialValues={{ t: '09:05' }} hideSubmit />,
-    );
+    render(<SchemaFormRenderer spec={spec} initialValues={{ t: '09:05' }} hideSubmit />);
     expect(displayText(lastProps(antdMock.TimePicker, 'root_t'), 'HH:mm:ss')).toBe('09:05:00');
   });
 
@@ -261,8 +266,8 @@ describe('SUI-022: 种子与跨日边界（按进程时区自洽断言）', () =
 });
 
 // ---------------------------------------------------------------------------
-// TZ 守卫固化断言：仅在对应时区下生效（本地双轮验证：TZ=UTC /
-// TZ=America/New_York 各跑一次），CI 任意时区下自动 skip。
+// TZ-guarded pinned assertions: effective only under the matching timezone (verified locally in two rounds: TZ=UTC /
+// TZ=America/New_York once each); auto-skipped under any other CI timezone.
 // ---------------------------------------------------------------------------
 
 describeWhenTz('UTC')('TZ=UTC 固化：', () => {
@@ -283,9 +288,17 @@ describeWhenTz('UTC')('TZ=UTC 固化：', () => {
   it('date-time naive 种子再选提交 +00:00 墙钟保持', async () => {
     const onFinish = jest.fn();
     const spec = specWith({ at: { type: 'string', format: 'date-time', title: '时间' } });
-    render(<SchemaFormRenderer spec={spec} initialValues={{ at: '2026-01-31T08:00:00' }} onFinish={onFinish} />);
+    render(
+      <SchemaFormRenderer
+        spec={spec}
+        initialValues={{ at: '2026-01-31T08:00:00' }}
+        onFinish={onFinish}
+      />,
+    );
     await act(async () => {
-      onChangeOf(lastProps(antdMock.DatePicker, 'root_at'))(lastProps(antdMock.DatePicker, 'root_at')['value']);
+      onChangeOf(lastProps(antdMock.DatePicker, 'root_at'))(
+        lastProps(antdMock.DatePicker, 'root_at')['value'],
+      );
     });
     submitForm();
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
@@ -310,7 +323,9 @@ describeWhenTz('America/New_York')('TZ=America/New_York 固化：', () => {
       '2025-12-31',
     );
     await act(async () => {
-      onChangeOf(lastProps(antdMock.DatePicker, 'root_day'))(lastProps(antdMock.DatePicker, 'root_day')['value']);
+      onChangeOf(lastProps(antdMock.DatePicker, 'root_day'))(
+        lastProps(antdMock.DatePicker, 'root_day')['value'],
+      );
     });
     submitForm();
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
@@ -320,10 +335,18 @@ describeWhenTz('America/New_York')('TZ=America/New_York 固化：', () => {
   it('naive 种子墙钟保持：08:00 显示为 08:00，提交 -05:00 偏移', async () => {
     const onFinish = jest.fn();
     const spec = specWith({ at: { type: 'string', format: 'date-time', title: '时间' } });
-    render(<SchemaFormRenderer spec={spec} initialValues={{ at: '2026-01-31T08:00:00' }} onFinish={onFinish} />);
+    render(
+      <SchemaFormRenderer
+        spec={spec}
+        initialValues={{ at: '2026-01-31T08:00:00' }}
+        onFinish={onFinish}
+      />,
+    );
     expect(displayText(lastProps(antdMock.DatePicker, 'root_at'), 'HH:mm')).toBe('08:00');
     await act(async () => {
-      onChangeOf(lastProps(antdMock.DatePicker, 'root_at'))(lastProps(antdMock.DatePicker, 'root_at')['value']);
+      onChangeOf(lastProps(antdMock.DatePicker, 'root_at'))(
+        lastProps(antdMock.DatePicker, 'root_at')['value'],
+      );
     });
     submitForm();
     await waitFor(() => expect(onFinish).toHaveBeenCalled());

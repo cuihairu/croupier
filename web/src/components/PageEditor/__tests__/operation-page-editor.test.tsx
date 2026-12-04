@@ -1,7 +1,10 @@
-/** OperationPageEditor 覆盖：表单面板默认展开与状态 Tag、确认配置
- * （有/无 confirm 两分支、标题与描述编辑）、结果视图（字段卡片 dataType
- * 与标题编辑、重排传播、无字段时的成功/错误消息编辑即从无到有创建
- * resultView）、readonly 下拖拽手柄隐藏与表单选择器禁用。 */
+/** OperationPageEditor coverage: the form panel's default expansion and
+ * status Tag, the confirm config (the with/without confirm branches,
+ * title and description editing), the result view (field cards'
+ * dataType and title editing, reorder propagation, editing the
+ * success/error messages when no fields exist -- creating the
+ * resultView from nothing), and readonly's drag-handle hiding plus
+ * disabled form selectors. */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import OperationPageEditor from '../OperationPageEditor';
@@ -25,7 +28,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：条目 + 「重排」按钮（倒序回调），覆盖 onReorder 传播
+// the SortableList stand-in: items + a reorder button (reverse-order callback), covering the onReorder propagation
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -59,7 +62,7 @@ jest.mock('@/components/SortableList', () => {
   };
 });
 
-/** 面板头部（标题始终渲染，可断言状态 Tag；内容惰性渲染需先点击展开） */
+/** The panel header (the title always renders so the status Tag can be asserted; the content renders lazily -- click to expand first) */
 const headerOf = (title: string): HTMLElement => {
   const header = Array.from(document.querySelectorAll('.ant-collapse-header')).find((el) =>
     el.textContent?.includes(title),
@@ -68,15 +71,16 @@ const headerOf = (title: string): HTMLElement => {
   return header as HTMLElement;
 };
 
-/** 展开折叠面板（已展开则跳过），调用方用 findBy* 等待内容渲染 */
+/** Expand the collapse panel (skip if already expanded); the caller uses findBy* to await the content rendering */
 const openPanel = (title: string): void => {
   const header = headerOf(title);
   if (header.parentElement?.className.includes('ant-collapse-item-active')) return;
   fireEvent.click(header);
 };
 
-/** 按 label 文案定位 .ant-form-item（LocalizedTextEditor 不转发 id，
- * getByLabelText 关联不到控件，需作用域内再查 textbox） */
+/** Locate .ant-form-item by label copy (LocalizedTextEditor does not
+ * forward the id, so getByLabelText cannot associate the control;
+ * query the textbox again within the scope). */
 const itemOf = (labelText: string): HTMLElement => {
   const label = screen.getByText(labelText);
   const item = label.closest('.ant-form-item');
@@ -84,7 +88,7 @@ const itemOf = (labelText: string): HTMLElement => {
   return item as HTMLElement;
 };
 
-/** 打开 Select 下拉并点击匹配文案的选项（限定当前可见下拉） */
+/** Open the Select dropdown and click the option matching the text (limited to the currently visible dropdown) */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   let found: HTMLElement | undefined;
@@ -177,7 +181,7 @@ describe('OperationPageEditor：结果视图', () => {
     expect(headerOf('结果视图').textContent).toContain('1 字段');
     openPanel('结果视图');
     const card = (await screen.findByText('ok')).closest('.ant-card') as HTMLElement;
-    // dataType 下拉在卡片标题；其后是标题 LocalizedTextEditor 的语言选择
+    // the dataType dropdown sits in the card header; after it comes the title LocalizedTextEditor's language picker
     await pickOption(within(card).getAllByRole('combobox')[0], '数字');
     expect(onChange).toHaveBeenLastCalledWith({
       ...opSpec(),
@@ -238,10 +242,7 @@ describe('OperationPageEditor：表单分组（SUI-029）', () => {
   const groupedSpec = (): OperationPageSpec => ({
     form: {
       jsonSchema: {},
-      fields: [
-        { key: 'name', label: { 'zh-CN': '角色名' } },
-        { key: 'age' },
-      ],
+      fields: [{ key: 'name', label: { 'zh-CN': '角色名' } }, { key: 'age' }],
       groups: [
         { key: 'basic', title: { 'zh-CN': '基本信息' }, fields: ['name'] },
         { key: 'extra', fields: ['age'] },
@@ -255,7 +256,7 @@ describe('OperationPageEditor：表单分组（SUI-029）', () => {
       saved = next;
     });
     const { rerender } = render(<OperationPageEditor value={saved} onChange={onChange} />);
-    // 回读：key、字段归属、折叠开关原样呈现
+    // read-back: the key, the field membership and the collapse switch render as-is
     expect(await screen.findByDisplayValue('基本信息')).toBeInTheDocument();
     expect(screen.getByDisplayValue('basic')).toBeInTheDocument();
     expect(screen.getByDisplayValue('extra')).toBeInTheDocument();
@@ -263,22 +264,28 @@ describe('OperationPageEditor：表单分组（SUI-029）', () => {
     expect(fieldSelects[0].textContent).toContain('name');
     expect(fieldSelects[1].textContent).toContain('age');
 
-    // 编辑：折叠开关切换 + 分组字段换序 → 模拟保存（onChange 回调链）
+    // edit: toggle the collapse switch + reorder the group fields -> simulate save (the onChange callback chain)
     fireEvent.click(screen.getByTestId('group-collapsible-0'));
     expect(onChange).toHaveBeenLastCalledWith({
       ...saved,
-      form: { ...saved.form, groups: [{ ...saved.form?.groups?.[0], collapsible: true }, saved.form?.groups?.[1]] },
+      form: {
+        ...saved.form,
+        groups: [{ ...saved.form?.groups?.[0], collapsible: true }, saved.form?.groups?.[1]],
+      },
     });
     rerender(<OperationPageEditor value={saved} onChange={onChange} />);
     expect(screen.getByTestId('group-collapsible-0')).toBeChecked();
 
-    // 重排：分组顺序倒序后重渲染，新顺序成为回读顺序
+    // reorder: the group order reverses and re-renders; the new order becomes the read-back order
     const reorderButtons = screen.getAllByTestId('stub-reorder');
     fireEvent.click(reorderButtons[1]);
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
         form: expect.objectContaining({
-          groups: [expect.objectContaining({ key: 'extra' }), expect.objectContaining({ key: 'basic' })],
+          groups: [
+            expect.objectContaining({ key: 'extra' }),
+            expect.objectContaining({ key: 'basic' }),
+          ],
         }),
       }),
     );

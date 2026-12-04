@@ -1,21 +1,32 @@
 /**
- * 扩展事件抽屉单测（覆盖率巡检：EventsDrawer.tsx 286 行 0% → 收口，
- * Extensions 簇余量顺序首位）。
+ * The extension events drawer unit test (coverage inspection:
+ * EventsDrawer.tsx 286 lines 0% -> closed, first in the Extensions
+ * cluster's remaining order).
  *
- * 锁定契约：抽屉标题（displayName 兜底 extensionId）、概览三项（事件总数
- * 副本/级别/关键词 chips）、表格列渲染矩阵（时间 formatUnix 秒/毫秒自适应、
- * payload 空兜底 '-'）、无安装实例守卫（不发请求 + 默认空态文案）、关键词/
- * 级别筛选（trim 载荷、Alert 已生效条件单/组合拼接、筛选态空态文案切换、
- * 清空筛选双态复位 + 按钮禁用门）、切换安装实例重置筛选并按新 id 重拉、
- * request 失败静默翼（success:false 不弹错）、关闭态内容不挂载不拉取。
+ * Locked contracts: the drawer title (displayName falls back to
+ * extensionId), the overview's three items (the event total copy,
+ * the level/keyword chips), the table column render matrix (time
+ * formatUnix second/millisecond auto-adaptation, the empty payload
+ * fallback '-'), the no-installation guard (no request + the default
+ * empty-state copy), keyword/level filtering (trimmed payload, the
+ * Alert stating the effective conditions single/combined, the
+ * filtered empty-state copy switch, the clear-filters two-state reset
+ * + the button disable gate), switching the installation resets
+ * filters and re-fetches by the new id, the request-failure silent
+ * arm (success:false raises no error), and the closed state neither
+ * mounts content nor fetches.
  *
- * mock 口径：services/api/extensions 的 listExtensionEvents jest.mock；
- * adapter / formatUnix / SummaryOverview / ProTable 走真实实现；@umijs/max
- * 本地 mock（与 index.test 同款）。筛选断言一律锚「最后一次调用」——打开时
- * effect 的 reload 与首挂载请求会被 ProTable 内部 abort 合并，计数不具确定性。
+ * Mock conventions: services/api/extensions' listExtensionEvents
+ * jest.mocked; adapter / formatUnix / SummaryOverview / ProTable use
+ * the real implementations; the @umijs/max local mock (same as
+ * index.test). Filter assertions always anchor the last call -- the
+ * open-effect's reload and the first-mount request get merged by
+ * ProTable's internal abort, so call counts are not deterministic.
  *
- * 边界（诚实）：无不可达分支——`kw?.trim() || undefined` 的左翼（kw 恒
- * string）与 `installation?.id` 的 undefined 翼已由守卫用例覆盖。
+ * Boundary (honest): no unreachable branches -- the `kw?.trim() ||
+ * undefined` left arm (kw is always a string) and the
+ * `installation?.id` undefined arm are already covered by the guard
+ * cases.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -66,7 +77,7 @@ const ev1: ExtensionEventItem = {
   message: '安装成功',
   payload: '{"version":"1.4.0"}',
   createdBy: 'admin',
-  createdAt: 1727500000, // 秒级
+  createdAt: 1727500000, // seconds
 };
 const ev2: ExtensionEventItem = {
   eventType: 'health.failed',
@@ -74,28 +85,30 @@ const ev2: ExtensionEventItem = {
   message: '健康检查失败',
   payload: '',
   createdBy: 'system',
-  createdAt: 2727500000123, // 毫秒级（>1e12 直用）
+  createdAt: 2727500000123, // milliseconds (>1e12 used directly)
 };
 
 function renderDrawer(props?: Partial<React.ComponentProps<typeof EventsDrawer>>) {
   return render(<EventsDrawer open installation={installation} onClose={jest.fn()} {...props} />);
 }
 
-/** 关键词输入框 */
+/** The keyword input */
 function keywordInput() {
   return screen.getByPlaceholderText('筛选事件/内容/操作者') as HTMLInputElement;
 }
 
-/** 级别下拉：antd6 Select 无稳定 placeholder 形态（span/input 因版本而异），
- * 改锚抽屉内首个 .ant-select——工具栏 Space 在 DOM 序上先于表格分页的
- * size changer，首个即级别筛选 */
+/** The level dropdown: antd6's Select has no stable placeholder shape
+ * (span/input varies by version); anchor the drawer's first
+ * .ant-select instead -- in DOM order the toolbar's Space precedes
+ * the table pager's size changer, so the first one is the level
+ * filter */
 function levelSelectRoot() {
   const drawer = document.querySelector('.ant-drawer') as HTMLElement;
   expect(drawer).not.toBeNull();
   return drawer.querySelector('.ant-select') as HTMLElement;
 }
 
-/** 在级别下拉里选一个 option（可见 option 行无 role，点 content 冒泡） */
+/** Pick an option in the level dropdown (visible option rows have no role; click the content so it bubbles) */
 async function pickLevel(label: string) {
   fireEvent.mouseDown(levelSelectRoot());
   const dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
@@ -117,12 +130,12 @@ describe('扩展事件抽屉 首拉与渲染矩阵', () => {
     expect(await screen.findByText('install.succeeded')).toBeInTheDocument();
     expect(screen.getByText('扩展事件: ChatOps (#7)')).toBeInTheDocument();
 
-    // 概览三项：总数副本在 request 成功后同步 + 未筛选态两 chip
+    // the overview's three items: the total copy syncs after the request succeeds + the two unfiltered chips
     expect(screen.getByText('事件 2')).toBeInTheDocument();
     expect(screen.getByText('全部级别')).toBeInTheDocument();
     expect(screen.getByText('未设置关键词')).toBeInTheDocument();
 
-    // 列矩阵：时间（与组件同进程 toLocaleString 计算，秒级 ×1000 / 毫秒直用）
+    // the column matrix: time (computed with the component's same-process toLocaleString; seconds x1000 / milliseconds used directly)
     expect(screen.getByText(new Date(1727500000 * 1000).toLocaleString())).toBeInTheDocument();
     expect(screen.getByText(new Date(2727500000123).toLocaleString())).toBeInTheDocument();
     expect(screen.getByText('info')).toBeInTheDocument();
@@ -130,7 +143,7 @@ describe('扩展事件抽屉 首拉与渲染矩阵', () => {
     expect(screen.getByText('安装成功')).toBeInTheDocument();
     expect(screen.getByText('健康检查失败')).toBeInTheDocument();
     expect(screen.getByText('{"version":"1.4.0"}')).toBeInTheDocument();
-    expect(screen.getByText('-')).toBeInTheDocument(); // ev2 payload 空
+    expect(screen.getByText('-')).toBeInTheDocument(); // ev2's payload is empty
     expect(screen.getByText('admin')).toBeInTheDocument();
     expect(screen.getByText('system')).toBeInTheDocument();
 
@@ -219,7 +232,7 @@ describe('扩展事件抽屉 筛选', () => {
     );
     expect(screen.getByText('已生效条件：关键词 health / 级别 warn')).toBeInTheDocument();
 
-    // 清空前可用、清空后回禁用
+    // usable before clearing, back to disabled after
     const clear = screen.getByRole('button', { name: '清空筛选' });
     expect(clear).toBeEnabled();
     fireEvent.click(clear);

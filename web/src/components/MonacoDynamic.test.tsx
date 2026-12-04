@@ -1,13 +1,20 @@
-/** MonacoDynamic：动态加载 @monaco-editor/react 的降级与装配路径——
- * 加载失败 CodeEditor 降级 textarea（受控/只读/高度/无 onChange）、DiffEditor
- * 空态；加载成功后 default/具名 Editor 回退、props 装配与 options 合并、
- * onChange 包装（undefined → ''）；DiffEditor 的 DiffEditor 导出、
- * default.DiffEditor 回退与双双缺失空态；卸载后迟到解析不触发 setMonaco。
+/**
+ * MonacoDynamic: the degradation and assembly paths of dynamically
+ * loading @monaco-editor/react -- on load failure CodeEditor degrades
+ * to a textarea (controlled/readonly/height/no onChange) and DiffEditor
+ * an empty state; on load success the default/named Editor fallback,
+ * props assembly and options merge, and the onChange wrapper
+ * (undefined -> ''); DiffEditor's DiffEditor export, the
+ * default.DiffEditor fallback and the both-missing empty state; a late
+ * resolution after unmount does not trigger setMonaco.
  *
- * mock 手法：被 mock 的模块是一个可变导出的普通对象（不能是函数——源组件
- * `setMonaco(mod)` 会把函数当 useState 函数式更新调用），测试按需改写
- * default/Editor/DiffEditor 形态，或挂 then（thenable）让 await import 以
- * reject / 挂起 / 迟到 resolve。 */
+ * Mock technique: the mocked module is a plain object with mutable
+ * exports (it must not be a function -- the source component's
+ * `setMonaco(mod)` would call a function as a useState functional
+ * update); tests rewrite the default/Editor/DiffEditor shapes on
+ * demand, or attach a then (thenable) to make await import reject /
+ * hang / resolve late.
+ */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import * as monacoModule from '@monaco-editor/react';
@@ -25,11 +32,11 @@ interface MonacoMockModule {
   __make?: (testId: string) => MockEditor;
 }
 
-/** 静态 import 与组件内动态 import 共享 jest 模块注册表的同一 mock 对象，
- * 测试即可安全改写其形态。 */
+/** The static import and the component's dynamic import share the same mock
+ * object in jest's module registry, so tests can safely rewrite its shape. */
 const monaco = (): MonacoMockModule => monacoModule as unknown as MonacoMockModule;
 
-/** 读取 mock 编辑器渲染时收到的 props（函数已序列化为 "[fn]"）。 */
+/** Read the props the mock editor received at render time (functions are serialized as "[fn]"). */
 const dumpedProps = (testId: string): Record<string, unknown> =>
   JSON.parse(screen.getByTestId(testId).getAttribute('data-props') as string) as Record<
     string,
@@ -48,7 +55,7 @@ jest.mock('@monaco-editor/react', () => {
         { 'data-testid': testId, 'data-props': dump(props) },
         React.createElement('button', {
           'data-testid': `${testId}-fire-change`,
-          // 触发收到的 onChange（undefined 入参覆盖 v || '' 分支）
+          // trigger the received onChange (an undefined argument covers the v || '' branch)
           onClick: () => {
             const cb = props.onChange;
             if (typeof cb === 'function') {
@@ -75,7 +82,7 @@ beforeEach(() => {
   m.DiffEditor = m.__make?.('monaco-diff-editor');
 });
 
-/** 捕获渲染错误（模块对象非合法组件时 React 抛 invalid element type）。 */
+/** Capture the render error (React throws invalid element type when the module object is not a legal component). */
 class CaptureBoundary extends React.Component<
   { children: React.ReactNode },
   { error: Error | null }
@@ -152,7 +159,7 @@ describe('CodeEditor', () => {
       fontSize: 12,
     });
 
-    // mock 编辑器内部触发 onChange(undefined)：包装层兜底为 ''
+    // the mock editor fires onChange(undefined) internally: the wrapper backstops it to ''
     fireEvent.click(screen.getByTestId('monaco-default-editor-fire-change'));
     expect(onChange).toHaveBeenCalledWith('');
   });
@@ -181,7 +188,7 @@ describe('CodeEditor', () => {
         <CodeEditor value="fallback-via-module" />
       </CaptureBoundary>,
     );
-    // 等一个宏任务确保动态 import 已 resolve、加载后分支已执行
+    // wait one macrotask to ensure the dynamic import resolved and the post-load branch ran
     const caught = await screen.findByTestId('render-error', undefined, { timeout: 5000 });
     expect(caught.textContent).toMatch(/Element type is invalid/);
     errorSpy.mockRestore();
@@ -194,10 +201,10 @@ describe('CodeEditor', () => {
     };
     const { unmount, container } = render(<CodeEditor value="pending" />);
     expect(container.querySelector('textarea')).toBeInTheDocument();
-    // 先让微任务链跑到采纳 thenable（settle 已捕获、promise 仍挂起）
+    // first let the microtask chain run to the thenable adoption (settle captured, the promise still pending)
     await new Promise((resolve) => setTimeout(resolve, 0));
     unmount();
-    // 迟到的解析（非 thenable 值，避免再次采纳 thenable）
+    // the late resolution (a non-thenable value, avoiding another thenable adoption)
     (settle as (v: unknown) => void)({ resolved: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -260,7 +267,7 @@ describe('DiffEditor', () => {
       settle = onFulfilled;
     };
     const { unmount } = render(<DiffEditor left="l" right="r" />);
-    // 先让微任务链跑到采纳 thenable（settle 已捕获、promise 仍挂起）
+    // first let the microtask chain run to the thenable adoption (settle captured, the promise still pending)
     await new Promise((resolve) => setTimeout(resolve, 0));
     unmount();
     (settle as (v: unknown) => void)({ resolved: true });

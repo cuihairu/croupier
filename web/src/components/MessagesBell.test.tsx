@@ -1,24 +1,35 @@
 /**
- * 顶部未读消息铃单测（覆盖率补缺轮：components/MessagesBell.tsx 46 行 0% →
- * 收口——唯一消费方 app.tsx 无测试，本组件此前零覆盖）。
+ * The top unread-messages bell unit test (coverage gap round:
+ * components/MessagesBell.tsx 46 lines 0% -> closed -- the only
+ * consumer app.tsx has no test, and this component previously had
+ * zero coverage).
  *
- * 锁定契约：
- * - token 门：localStorage 无 token → unreadCount 一次都不发（登录前不空打）；
- * - 挂载双拉：prime poll() + loop() 首轮各一次（页签可见时共 2 次调用），
- *   成功 setCount(Number(r.count||0)) → Badge count 落 DOM；
- * - `r.count || 0` 右翼：resolve {} → count=0 → antd Badge showZero 默认
- *   false，计数徽标不渲染；
- * - reject → catch 静默（计数停留 0、不抛）；
- * - 5 分钟轮询：fake timers 推进 5*60*1000 → 下一轮 loop 触发重拉；
- * - 页签隐藏跳过：document.hidden=true 时轮询不发请求（后台页签不空打）；
- * - 卸载：timer 清除（推进不再重拉）+ alive 守卫（卸载后 resolve 不 setState）；
- * - 点击 → history.push('/admin/account/messages')。
+ * Locked contracts:
+ * - token gate: no token in localStorage -> unreadCount is never sent
+ *   (no blank shots before login);
+ * - double fetch on mount: prime poll() + loop() first round each once
+ *   (2 calls total while the tab is visible); success runs
+ *   setCount(Number(r.count||0)) -> the Badge count lands in the DOM;
+ * - the `r.count || 0` right wing: resolve {} -> count=0 -> the antd
+ *   Badge showZero default is false, so the count badge does not
+ *   render;
+ * - reject -> silent catch (the count stays 0, nothing thrown);
+ * - 5-minute polling: fake timers advance 5*60*1000 -> the next loop
+ *   round re-fetches;
+ * - hidden tab skips: document.hidden=true -> the poll sends no
+ *   request (background tabs do not blank-shot);
+ * - unmount: the timer is cleared (advancing no longer re-fetches) +
+ *   the alive guard (a resolve after unmount does not setState);
+ * - click -> history.push('/admin/account/messages').
  *
- * mock 口径：@/services/api 只 mock unreadCount；@umijs/max mock history
- * （坑实证 R26：jest.fn 必须定义在工厂内，测试侧经 mock 后模块导出取句柄，
- * 工厂内引用外层 const 是 TDZ）。localStorage 是 setupTests 的 jest.fn() 空壳
- * （getItem 恒 undefined，ExcelConfig 坑档）——本文件 Map 存储补真。
- * 页面不消费 App.useApp——无需 App 包裹。
+ * Mock conventions: @/services/api mocks only unreadCount; the
+ * @umijs/max mock's history (empirical pit R26: jest.fn must be
+ * defined inside the factory -- the test side takes the handle from
+ * the mocked module's exports; referencing an outer const inside the
+ * factory is a TDZ). localStorage is setupTests's jest.fn() empty
+ * shell (getItem always undefined, the ExcelConfig pit file) -- this
+ * file's Map storage makes it real. The page does not consume
+ * App.useApp -- no App wrapper needed.
  */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
@@ -37,7 +48,7 @@ jest.mock('@umijs/max', () => ({
 const mUnread = unreadCount as jest.MockedFunction<typeof unreadCount>;
 const mPush = history.push as jest.MockedFunction<typeof history.push>;
 
-/** Map 存储真 localStorage（setupTests 的壳无存储能力） */
+/** A Map-backed real localStorage (setupTests's shell has no storage capability) */
 const store = new Map<string, string>();
 
 beforeAll(() => {
@@ -66,7 +77,7 @@ afterEach(() => {
 describe('MessagesBell 未读轮询', () => {
   it('无 token：不发请求，无计数徽标', async () => {
     const { container } = render(<MessagesBell />);
-    await act(async () => {}); // 刷微任务
+    await act(async () => {}); // flush microtasks
 
     expect(mUnread).not.toHaveBeenCalled();
     expect(container.querySelector('.ant-badge-count')).toBeNull();
@@ -90,7 +101,7 @@ describe('MessagesBell 未读轮询', () => {
 
     const { container } = render(<MessagesBell />);
     await waitFor(() => expect(mUnread).toHaveBeenCalledTimes(2));
-    // antd Badge showZero 默认 false：count=0 不渲染计数
+    // the antd Badge showZero default is false: count=0 renders no count
     expect(container.querySelector('.ant-badge-count')).toBeNull();
   });
 
@@ -122,7 +133,7 @@ describe('MessagesBell 计时器与生命周期', () => {
     mUnread.mockResolvedValue({ count: 1 } as never);
 
     render(<MessagesBell />);
-    await act(async () => {}); // 刷 prime + loop 首轮
+    await act(async () => {}); // flush the prime + loop first round
     expect(mUnread).toHaveBeenCalledTimes(2);
 
     await act(async () => {
@@ -149,9 +160,9 @@ describe('MessagesBell 计时器与生命周期', () => {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
     });
-    expect(mUnread).toHaveBeenCalledTimes(2); // 跳过本轮
+    expect(mUnread).toHaveBeenCalledTimes(2); // skips this round
 
-    // 恢复可见 → 下一轮恢复拉取（loop 不因隐藏中断，仅跳过 body）
+    // visible again -> the next round resumes fetching (the loop is not interrupted by hiding; only the body is skipped)
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
     await act(async () => {
       await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
@@ -172,12 +183,12 @@ describe('MessagesBell 计时器与生命周期', () => {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
     });
-    expect(mUnread).toHaveBeenCalledTimes(2); // timer 已清
+    expect(mUnread).toHaveBeenCalledTimes(2); // the timer is cleared
 
-    // alive 守卫：挂载后立即卸载，resolve 落空不 setState（不抛即成立）
+    // the alive guard: unmount right after mount; the resolve lands nowhere and does not setState (holding if nothing is thrown)
     const second = render(<MessagesBell />);
     second.unmount();
     await act(async () => {});
-    expect(mUnread).toHaveBeenCalledTimes(4); // 第二渲染的 prime+loop 仍发出
+    expect(mUnread).toHaveBeenCalledTimes(4); // the second render's prime+loop still fires
   });
 });
