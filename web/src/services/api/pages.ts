@@ -10,7 +10,7 @@ import type {
 
 const BASE = '/api/v1/pages';
 
-/** 列表查询参数（#30）：过滤与分页全部下推服务端，前端禁止拉全量自算。 */
+/** List query params (#30): filtering and pagination are fully pushed down to the server; the frontend must not fetch everything and compute locally. */
 export type PageDraftListParams = {
   resourceKey?: string;
   status?: PageSpecDraft['status'];
@@ -19,7 +19,7 @@ export type PageDraftListParams = {
   pageSize?: number;
 };
 
-/** GET /pages/resources 聚合项：scope 内页面涉及资源及页面数（#13 下拉选项） */
+/** GET /pages/resources aggregate item: the resources involved by pages in the scope and their page counts (#13 dropdown options) */
 export interface PageResourceOption {
   resourceKey: string;
   pageCount: number;
@@ -27,7 +27,7 @@ export interface PageResourceOption {
 
 type PageDraftListResponse = {
   items?: PageSpecDraftSummary[];
-  /** total 是过滤后、分页前的命中总数（服务端给出，前端据此渲染分页器） */
+  /** total is the filtered, pre-pagination hit count (server-provided; the frontend renders the pager from it) */
   total?: number;
   page?: number;
   pageSize?: number;
@@ -106,7 +106,7 @@ type PageSyncSelectorsResponse = {
   draftRevision: number;
   syncedBindings: BindingSelectorSyncReport[];
   remainingDiagnostics?: Diagnostic[];
-  /** 自动化收口：完全适配且已发布时服务端自动接续发布 */
+  /** Automation convergence: when fully adapted and published, the server automatically continues the publish */
   autoPublished?: boolean;
   autoPublishError?: string;
 };
@@ -118,7 +118,7 @@ export type PageDraftListResult = {
   pageSize: number;
 };
 
-/** 草稿列表（#30）：服务端过滤（资源关联/状态/关键词）+ 服务端分页。 */
+/** Draft list (#30): server-side filtering (resource association / status / keyword) + server-side pagination. */
 export async function listPageDrafts(params?: PageDraftListParams): Promise<PageDraftListResult> {
   const response = await request<PageDraftListResponse>(BASE, {
     method: 'GET',
@@ -132,7 +132,7 @@ export async function listPageDrafts(params?: PageDraftListParams): Promise<Page
   };
 }
 
-/** 页面涉及资源聚合（#13）：过滤下拉的选项由服务端提供，不从列表推导。 */
+/** Page resource aggregation (#13): the filter dropdown options come from the server, not derived from the list. */
 export async function listPageResources(): Promise<PageResourceOption[]> {
   const response = await request<{ items?: PageResourceOption[] }>(`${BASE}/resources`, {
     method: 'GET',
@@ -160,8 +160,8 @@ export async function regeneratePageDraft(
   return request<PageRegenerateResponse>(`${BASE}/${encodeURIComponent(pageKey)}/regenerate`, {
     method: 'POST',
     data: { draftRevision },
-    // #31：409 冲突由页面接管（知情确认 + details.current 重试），
-    // 全局错误处理只 toast 会把可恢复冲突变成死胡同
+    // #31: the 409 conflict is handled by the page (informed confirm + retry with details.current),
+    // global error handling with only a toast would turn a recoverable conflict into a dead end
     skipErrorHandler: true,
   });
 }
@@ -214,15 +214,16 @@ export async function unpublishPage(pageKey: string): Promise<PageUnpublishRespo
   });
 }
 
-/** 挂载响应：pageKey + 当前 menuId（null=已解除）。 */
+/** Mount response: pageKey + the current menuId (null = unmounted). */
 export interface PageMenuResponse {
   pageKey: string;
   menuId: number | null;
 }
 
 /**
- * 挂载页面到菜单（menuId 非 null）或解除挂载（null）。
- * 挂载读 draft 表即时生效，无需重发页面；要求 pages:edit。
+ * Mounts the page into a menu (menuId non-null) or unmounts it (null).
+ * Mounting reads the draft table and takes effect immediately, no page resubmission needed;
+ * requires pages:edit.
  */
 export async function updatePageMenu(
   pageKey: string,
@@ -265,7 +266,7 @@ export async function rollbackPageDraft(
   });
 }
 
-// F：一键发布全部（ready/basic 提案走真实 accept-and-publish 链路）
+// F: one-click publish all (ready/basic proposals go through the real accept-and-publish chain)
 export type PageBulkResult = {
   total: number;
   published?: string[];
@@ -282,7 +283,7 @@ export async function bulkUnpublishPages(): Promise<PageBulkResult> {
   return request<PageBulkResult>('/api/v1/pages/bulk-unpublish', { method: 'POST' });
 }
 
-/** 一键重新发布契约变更队列：pageKeys 为空时处理 scope 内全部 stale 已发布页面。 */
+/** One-click republish of the contract-change queue: when pageKeys is empty, every stale published page in the scope is processed. */
 export async function bulkRepublishPages(pageKeys?: string[]): Promise<PageBulkResult> {
   return request<PageBulkResult>('/api/v1/pages/bulk-republish', {
     method: 'POST',
@@ -290,14 +291,14 @@ export async function bulkRepublishPages(pageKeys?: string[]): Promise<PageBulkR
   });
 }
 
-/** 批量 selector 同步中被跳过的页面（governance/版本等不可同步修复的漂移，诊断透传）。 */
+/** Pages skipped during bulk selector sync (governance/version and other drift that cannot be fixed by sync; diagnostics passed through). */
 export type PageBulkSyncSkipped = {
   pageKey: string;
   reason: string;
   manual?: Diagnostic[];
 };
 
-/** 批量 selector 同步结果：同步只写草稿，上线仍需 bulk-republish。 */
+/** Bulk selector sync result: the sync only writes drafts; going live still needs bulk-republish. */
 export type PageBulkSyncSelectorsResult = {
   total: number;
   synced?: string[];
@@ -305,7 +306,7 @@ export type PageBulkSyncSelectorsResult = {
   failed?: { pageKey: string; error: string }[];
 };
 
-/** 批量同步契约变更队列的 stale selector：pageKeys 为空时处理 scope 内全部契约变更页面。 */
+/** Stale selector for bulk-syncing the contract-change queue: when pageKeys is empty, every contract-change page in the scope is processed. */
 export async function bulkSyncPageSelectors(
   pageKeys?: string[],
 ): Promise<PageBulkSyncSelectorsResult> {

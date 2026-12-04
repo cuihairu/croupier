@@ -1,13 +1,13 @@
-/// 登录服务（设计稿 §3.2）：JWT + TOTP 双步。
+/// The login service (design doc §3.2): JWT + TOTP, two steps.
 ///
 /// 1. `POST /api/v1/auth/login` body `{username, password}`；
-/// 2. 401 且 `error == 'mfa_required'` → 抛 [MfaRequiredException]，
-///    UI 补动态码后携 `{username, password, totpCode}` 重试；
-/// 3. 成功 `{token, user, lastGameId, lastEnv, mustChangePassword?,
-///    mfaSetupRequired?}`：token 入 SessionStore，lastGameId/lastEnv
-///    预选 scope；mustChangePassword / mfaSetupRequired → 抛
-///    [LoginBlockedException] 终止登录并引导回 Web（移动端不做改密/绑定，
-///    见 §3.2——带 token 冷启动直进 App 是错误行为）。
+/// 2. a 401 with `error == 'mfa_required'` -> throws [MfaRequiredException],
+///    the UI retries with `{username, password, totpCode}` after the user enters the OTP;
+/// 3. on success `{token, user, lastGameId, lastEnv, mustChangePassword?,
+///    mfaSetupRequired?}`: the token goes into SessionStore, lastGameId/lastEnv
+///    preselect the scope; mustChangePassword / mfaSetupRequired -> throws
+///    [LoginBlockedException] to stop the login and route back to Web (the mobile app does no password change / binding,
+///    see §3.2 -- a cold start straight into the App with a token is wrong).
 library;
 
 import '../api/api_client.dart';
@@ -22,7 +22,7 @@ class MfaRequiredException implements Exception {
   String toString() => message;
 }
 
-/// 平台策略阻止登录：改密 / TOTP 绑定未完成，须回 Web 处理。
+/// Login blocked by platform policy: password change / TOTP binding incomplete; must be handled back in Web.
 class LoginBlockedException implements Exception {
   const LoginBlockedException(this.message);
   final String message;
@@ -57,9 +57,9 @@ class LoginService {
   final ApiClient client;
   final SessionStore sessionStore;
 
-  /// 双步登录。成功即写会话（token + 预选 scope）并返回结果；
-  /// 需要 TOTP 时抛 [MfaRequiredException]，改密/绑定未完成时抛
-  /// [LoginBlockedException]（不写会话），其余失败抛 [ApiError]。
+  /// Two-step login. On success it writes the session (token + preselected scope) and returns the result;
+  /// throws [MfaRequiredException] when TOTP is required, throws
+  /// [LoginBlockedException] (no session written) when password change / binding is incomplete, and [ApiError] on other failures.
   Future<LoginResult> login({
     required String username,
     required String password,
@@ -102,7 +102,7 @@ class LoginService {
       mfaSetupRequired: data['mfaSetupRequired'] == true,
     );
 
-    // 旗标=true 终止登录（§3.2）：不写会话，避免冷启动带 token 直进 App。
+    // flag=true stops the login (§3.2): no session is written, preventing a cold start straight into the App with a token.
     if (result.mustChangePassword || result.mfaSetupRequired) {
       throw LoginBlockedException(
         result.mustChangePassword
@@ -123,6 +123,6 @@ class LoginService {
     return result;
   }
 
-  /// 登出：整块清除会话。
+  /// Logout: clears the whole session.
   Future<void> logout() => sessionStore.clear();
 }
