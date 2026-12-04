@@ -1,6 +1,6 @@
-/// 分域详情页（MOB-ANA-001）：已建域走 facade query 拉域数据；
-/// ❌ 待建域直接渲染「数据源待建」占位（不发请求，诚实边界）。
-/// 加载/错误重试/空态齐全；数据渲染是通用形态（键值行 / 列表）。
+/// The per-domain detail page (MOB-ANA-001): a built domain pulls domain data through the facade query;
+/// an unbuilt domain renders the "data source not built" placeholder directly (no request; honest boundary).
+/// Loading/error retry/empty states are complete; data rendering is generic (key-value rows / lists).
 library;
 
 import 'dart:convert';
@@ -144,7 +144,7 @@ class _AnalyticsDomainPageState extends ConsumerState<AnalyticsDomainPage> {
   }
 }
 
-/// 通用数据渲染：Map → 键值行；List → 分块条目；标量 → 文本。
+/// Generic data rendering: Map -> key-value rows; List -> chunked entries; scalars -> text.
 class _DataView extends StatelessWidget {
   const _DataView({this.data});
 
