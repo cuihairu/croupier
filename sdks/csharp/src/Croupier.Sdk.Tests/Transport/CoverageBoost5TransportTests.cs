@@ -23,8 +23,8 @@ using Xunit;
 namespace Croupier.Sdk.Tests.Transport;
 
 /// <summary>
-/// TCPTransport 低覆盖分支补测：同步 Call、入站响应写失败、读循环一般异常、
-/// 入站队列饱和、入站限流器取消/释放后的异常吞并。
+/// TCPTransport low-coverage branch supplemental tests: the sync Call, the inbound response write failure, the read loop's general exception,
+/// the inbound queue saturation, and the exception swallowing after the inbound limiter's cancel/dispose.
 /// </summary>
 public sealed class CoverageBoost5TransportTests
 {
@@ -111,7 +111,7 @@ public sealed class CoverageBoost5TransportTests
             using var client = await server.AcceptTcpClientAsync();
             using var stream = client.GetStream();
             await WriteFrameAsync(stream, Protocol.MsgInvokeRequest, 91, Encoding.UTF8.GetBytes("{}"));
-            // 等待对端断开（写失败后 transport 保持存活但不再回帧）。
+            // wait for the peer to disconnect (after the write failure the transport stays alive but replies no more frames).
             var buffer = new byte[16];
             await stream.ReadAsync(buffer.AsMemory());
         });
@@ -119,8 +119,8 @@ public sealed class CoverageBoost5TransportTests
         using var transport = new TCPTransport($"127.0.0.1:{port}", timeoutMs: 5000, connectTimeoutMs: 3000);
         transport.SetInboundRequestHandler((msgId, reqId, body) =>
         {
-            // handler 执行期间 dispose 底层流，令响应写失败（HandleInboundRequest 的
-            // WriteFrameAsync catch 分支）。
+            // dispose the underlying stream while the handler is running, failing the response write (HandleInboundRequest's
+            // WriteFrameAsync catch branch).
             var streamField = typeof(TCPTransport).GetField("_stream",
                 BindingFlags.NonPublic | BindingFlags.Instance)!;
             ((NetworkStream)streamField.GetValue(transport)!).Dispose();
@@ -128,7 +128,7 @@ public sealed class CoverageBoost5TransportTests
         });
         transport.Connect();
 
-        // 不得抛异常；服务器最终看到连接关闭。
+        // must not throw; the server eventually sees the connection close.
         (await Task.WhenAny(serverTask, Task.Delay(TimeSpan.FromSeconds(5))) == serverTask)
             .Should().BeTrue();
     }
@@ -143,9 +143,9 @@ public sealed class CoverageBoost5TransportTests
         var resetTask = Task.Run(async () =>
         {
             using var client = await server.AcceptTcpClientAsync();
-            // 等待对端读循环就绪后再 RST，避免连接建立阶段即被复位导致 Connect 抛超时。
+            // RST only after the peer's read loop is ready, avoiding a reset during connection setup that would make Connect throw a timeout.
             await Task.Delay(200);
-            // Linger(true, 0) + Close 触发 RST，让对端读循环进入一般异常分支。
+            // Linger(true, 0) + Close triggers an RST, putting the peer's read loop into the general-exception branch.
             client.LingerState = new LingerOption(true, 0);
             client.Close();
         });
@@ -182,9 +182,9 @@ public sealed class CoverageBoost5TransportTests
         using var transport = new TCPTransport($"127.0.0.1:{port}", timeoutMs: 5000, connectTimeoutMs: 3000);
         transport.SetInboundRequestHandler((msgId, reqId, body) =>
             Task.FromResult<byte[]>(Encoding.UTF8.GetBytes("should-not-be-used")));
-        // 必须在 Connect 前置饱和：Connect 启动接收循环后服务器立即下发请求帧，
-        // 快机/CI 上接收循环可能先于本线程的 SetField 完成派发（历史 flaky 根因）。
-        // 连接过程无任何代码重置 _inboundQueued，前置注入在帧到达时依然成立。
+        // the saturation must be set up before Connect: once Connect starts the receive loop the server immediately sends a request frame;
+        // on a fast machine/CI the receive loop may finish dispatching before this thread's SetField (the historical flaky root cause).
+        // no code resets _inboundQueued during connection, so the pre-injection still holds when the frame arrives.
         SetField(transport, "_inboundQueued", int.MaxValue - 1);
         transport.Connect();
 
@@ -204,7 +204,7 @@ public sealed class CoverageBoost5TransportTests
             using var client = await server.AcceptTcpClientAsync();
             using var stream = client.GetStream();
             await WriteFrameAsync(stream, Protocol.MsgInvokeRequest, 93, Encoding.UTF8.GetBytes("{}"));
-            // 不应收到任何响应帧：等待读超时即视为通过。
+            // no response frame should arrive: a read timeout counts as passing.
             using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));
             var buffer = new byte[16];
             try
@@ -221,14 +221,14 @@ public sealed class CoverageBoost5TransportTests
         using var transport = new TCPTransport($"127.0.0.1:{port}", timeoutMs: 5000, connectTimeoutMs: 3000);
         transport.SetInboundRequestHandler((msgId, reqId, body) => Task.FromResult<byte[]>(body));
 
-        // 先占满限流器全部配额，使入站派发的 WaitAsync 必然排队等待而非立即放行。
-        // 否则快机上 handler 可能在 Dispose 之前完成并回写响应帧（历史 flaky 根因）。
+        // fill the limiter's whole quota first, so the inbound dispatch's WaitAsync necessarily queues instead of passing through immediately.
+        // otherwise on a fast machine the handler may complete and write the response frame before Dispose (the historical flaky root cause).
         var limiter = (SemaphoreSlim)GetField(transport, "_inboundLimiter");
         while (limiter.Wait(0)) { }
 
         transport.Connect();
-        // 释放限流器（不 cancel 令牌）：排队 lambda 的 WaitAsync 抛 ObjectDisposedException，
-        // 走 DispatchInbound 的 catch (Exception) 分支。
+        // dispose the limiter (without cancelling the token): the queued lambda's WaitAsync throws ObjectDisposedException,
+        // taking DispatchInbound's catch (Exception) branch.
         limiter.Dispose();
 
         var noResponse = await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
@@ -250,7 +250,7 @@ public sealed class CoverageBoost5TransportTests
         {
             using var client = await server.AcceptTcpClientAsync();
             using var stream = client.GetStream();
-            // 占满 limiter 的全部槽位，再多发一个令其排队等待 WaitAsync。
+            // fill all the limiter's slots, then send one more to make it queue on WaitAsync.
             for (var i = 0; i <= limiterSlots; i++)
             {
                 await WriteFrameAsync(stream, Protocol.MsgInvokeRequest, 200 + i,
@@ -273,11 +273,11 @@ public sealed class CoverageBoost5TransportTests
         transport.Connect();
 
         await handlerEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await Task.Delay(300); // 让第 limiterSlots+1 个请求进入 WaitAsync 排队。
+        await Task.Delay(300); // lets the limiterSlots+1-th request enter the WaitAsync queue.
         ((CancellationTokenSource)GetField(transport, "_readLoopCts")).Cancel();
         handlerRelease.TrySetResult();
 
-        // 不得崩溃：transport 仍可正常释放，读循环退出。
+        // must not crash: the transport can still be disposed normally and the read loop exits.
         var action = () => Task.Run(() => transport.Dispose());
         await action.Should().NotThrowAsync();
         await serverTask;

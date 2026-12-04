@@ -74,7 +74,7 @@ void main() {
     expect(find.textContaining('demo/prod'), findsOneWidget);
     expect(find.textContaining('共 1 条'), findsOneWidget);
 
-    // 点行展开：traceId + metadata JSON。
+    // tap the row to expand: traceId + metadata JSON.
     await tester.tap(find.text('approval_approve'));
     await tester.pumpAndSettle();
     expect(find.text('TraceID'), findsOneWidget);
@@ -106,10 +106,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('audit-kind-add')));
     await tester.pumpAndSettle();
-    // 新增的自定义 chip 默认选中、随提交带上（此处不点它：自定义 chip 的
-    // 再点语义是「移除」而非 toggle——移除行为由下方专门用例覆盖）。
+    // a newly added custom chip is selected by default and carried with the submit (do not tap it here: a custom chip's
+    // re-tap semantics are "remove", not a toggle -- the removal behavior is covered by a dedicated case below).
 
-    // apply 按钮在弹层视口下方，滚到可见再点。
+    // the apply button sits below the overlay viewport; scroll it into view before tapping.
     await tester.dragUntilVisible(
       find.byKey(const ValueKey('audit-filter-apply')),
       find.byType(ListView).last,
@@ -180,8 +180,8 @@ void main() {
   ) async {
     adapter.handler = (options, _) => jsonResponse(200, {
       'items': [
-        // metadata 显式空 map：令 `metadata == null || metadata.isEmpty`
-        // 的短路右侧求值（null 场景走短路，行覆盖缺 376）。
+        // an explicitly empty metadata map: makes the `metadata == null || metadata.isEmpty`
+        // short-circuit's right side evaluate (the null scenario takes the short circuit; line 376 was missing from coverage).
         {
           'id': 'au-bare',
           'action': 'invoke',
@@ -277,22 +277,22 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('audit-filter-range')));
     await tester.pumpAndSettle();
 
-    // 选择「今天」与「明天」——均在 end 月，且 ≤ lastDate(now+1)。
-    // 这样在月初/月末/跨月时均稳定可选，避免写死 15/20 导致的脆弱性。
+    // pick "today" and "tomorrow" -- both in the end month, and <= lastDate(now+1).
+    // this stays selectable across month starts/ends and month crossings, avoiding the fragility of hard-coding 15/20.
     final now = DateTime.now();
-    final todayStrTap = now.day.toString(); // picker 显示不带前导零
+    final todayStrTap = now.day.toString(); // the picker shows no leading zero
     final tomorrow = now.add(const Duration(days: 1));
     final tomorrowStrTap = tomorrow.day.toString();
-    final todayStr = todayStrTap.padLeft(2, '0'); // _rangeDate 会 zero-pad
+    final todayStr = todayStrTap.padLeft(2, '0'); // _rangeDate zero-pads
     final tomorrowStr = tomorrowStrTap.padLeft(2, '0');
 
-    // 跨月形态（now.day ≤ 7 时 start=now-7d 归一进上月，对话框开在上月页；
-    // 800×600 测试视口的双月竖排日历里「本月」网格滚出折叠线）：同名日格有
-    // 上月/本月两个，树序在后的 .last 是本月格，但它可能在视口外——直接 tap
-    // 落空（仅 root 命中）、区间从未被设置。先 ensureVisible 滚进视口再点。
-    // 本月网格与开框页相邻，ListView cacheExtent 必已构建，ensureVisible 可达。
+    // the month-crossing shape (when now.day <= 7, start=now-7d normalizes into the previous month, opening the dialog on the previous month's page;
+    // in the two-month vertical calendar of the 800x600 test viewport the "current month" grid scrolls past the fold): same-named day cells exist
+    // for both the previous and the current month; the .last in tree order is the current-month cell, but it may be outside the viewport -- a direct tap
+    // misses (only the root is hit) and the range is never set. ensureVisible to scroll it into view first, then tap.
+    // the current-month grid is adjacent to the opened page; the ListView cacheExtent has necessarily built it, so ensureVisible can reach it.
     Future<void> tapDayCell(String dayNo) async {
-      final cell = find.text(dayNo).last; // 树序在后 = 本月网格的同名格
+      final cell = find.text(dayNo).last; // later in tree order = the current-month grid's same-named cell
       await tester.ensureVisible(cell);
       await tester.pumpAndSettle();
       await tester.tap(cell);
@@ -302,11 +302,11 @@ void main() {
     await tester.pump();
     await tapDayCell(tomorrowStrTap);
     await tester.pump();
-    // M3 DateRangePickerDialog 确认按钮为 Save（saveButtonLabel）。
+    // the M3 DateRangePickerDialog confirm button is Save (saveButtonLabel).
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
 
-    // chip label 回填日期区间（_rangeDate 渲染，day 会 zero-pad）。
+    // the chip label carries the date range back (_rangeDate renders it; day is zero-padded).
     final month = now.month.toString().padLeft(2, '0');
     final todayFmt = '${now.year}-$month-$todayStr';
     final tomorrowMonth = tomorrow.month.toString().padLeft(2, '0');
@@ -338,7 +338,7 @@ void main() {
         'T23:59:59',
       ),
     );
-    // RFC3339 必须带时区 offset（否则服务端静默忽略）。
+    // RFC3339 must carry a timezone offset (otherwise the server silently ignores it).
     expect(RegExp(r'[+-]\d{2}:\d{2}$').hasMatch(start!), isTrue);
     expect(RegExp(r'[+-]\d{2}:\d{2}$').hasMatch(end!), isTrue);
   });
