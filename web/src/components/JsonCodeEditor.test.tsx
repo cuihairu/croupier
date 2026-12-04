@@ -1,25 +1,36 @@
 /**
- * JSON 编辑器装配层单测（覆盖率补缺轮：components/JsonCodeEditor.tsx 78 行
- * 0% → 收口——消费方 Invoke/RequestBodyEditor 与 Instances/DebugModal 的套件
- * 未触达本组件，v8 基线 0/0/0/0 实证）。
+ * The JSON editor assembly layer unit test (coverage gap round:
+ * components/JsonCodeEditor.tsx 78 lines 0% -> closed -- the
+ * consumers' suites (Invoke/RequestBodyEditor and Instances/
+ * DebugModal) never touched this component; the v8 baseline
+ * 0/0/0/0 is the evidence).
  *
- * 锁定契约：
- * - SUBLIME_THEME 常量 = 'croupier-sublime'（对外契约键，主题注册与
- *   CodeEditor theme 透传同源）；
- * - defineSublimeTheme 守卫链：monaco 为 null/undefined 直接返回不抛；
- *   首次调用 defineTheme 注册完整主题负载（rules 六 token + colors 十色键）；
- *   模块级 themeRegistered 记忆化——二次调用 no-op（只注册一次）；
- * - 默认导出 = CodeEditor 配置包装：value/onChange/height(默认 260)/readOnly
- *   透传、language='json'、theme=SUBLIME_THEME、beforeMount 绑定
- *   defineSublimeTheme（引用同一函数）、options 八键（lineNumbers on /
- *   folding / tabSize 2 / fontSize 13 / formatOnPaste / scrollBeyondLastLine /
- *   renderLineHighlight all / 等宽字体族）。
+ * Locked contracts:
+ * - the SUBLIME_THEME constant = 'croupier-sublime' (the external
+ *   contract key, same source as the theme registration and the
+ *   CodeEditor theme pass-through);
+ * - the defineSublimeTheme guard chain: monaco null/undefined
+ *   returns directly without throwing; the first call to defineTheme
+ *   registers the full theme payload (six rules tokens + ten colors
+ *   keys); the module-level themeRegistered memoizes -- the second
+ *   call is a no-op (registered only once);
+ * - the default export = the CodeEditor config wrapper: value/
+ *   onChange/height (default 260)/readOnly pass-through,
+ *   language='json', theme=SUBLIME_THEME, beforeMount bound to
+ *   defineSublimeTheme (the same function reference), and the eight
+ *   options keys (lineNumbers on / folding / tabSize 2 / fontSize 13 /
+ *   formatOnPaste / scrollBeyondLastLine / renderLineHighlight all /
+ *   a monospace font family).
  *
- * mock 口径：@/components/MonacoDynamic 的 CodeEditor mock 成捕获 props 的
- * 组件桩（monaco 在 jsdom 不可渲染，配置契约即本组件全部逻辑；主题注册经
- * defineSublimeTheme 直测覆盖）。坑实证 R26：jest.fn 在工厂内、测试侧经
- * mock 后模块导出取句柄。themeRegistered 为模块级单例——注册序列集中在
- * 同一用例内按序断言，防跨用例顺序依赖。
+ * Mock conventions: @/components/MonacoDynamic's CodeEditor mocked
+ * into a component stub that captures props (monaco cannot render
+ * under jsdom; the config contract is this component's entire
+ * logic; theme registration is covered by testing defineSublimeTheme
+ * directly). Empirical pit R26: jest.fn inside the factory; the
+ * test side takes the handle from the mocked module's exports.
+ * themeRegistered is a module-level singleton -- the registration
+ * sequence is asserted in order within a single case, preventing
+ * cross-case order dependence.
  */
 import React from 'react';
 import { render } from '@testing-library/react';
@@ -32,7 +43,7 @@ jest.mock('@/components/MonacoDynamic', () => ({
 
 const mCode = CodeEditor as unknown as jest.Mock;
 
-/** 记录 defineTheme 调用的 monaco 桩 */
+/** The monaco stub recording defineTheme calls */
 function fakeMonaco() {
   return { editor: { defineTheme: jest.fn() } };
 }
@@ -41,11 +52,11 @@ describe('SUBLIME_THEME 与主题注册', () => {
   it('常量契约 + 守卫链：null 不抛 → 首次注册完整负载 → 二次 no-op', () => {
     expect(SUBLIME_THEME).toBe('croupier-sublime');
 
-    // 翼一：!monaco 守卫（不抛、不调 defineTheme）
+    // arm one: the !monaco guard (no throw, no defineTheme call)
     expect(() => defineSublimeTheme(null)).not.toThrow();
     expect(() => defineSublimeTheme(undefined)).not.toThrow();
 
-    // 首次真实注册：完整主题负载
+    // the first real registration: the full theme payload
     const first = fakeMonaco();
     defineSublimeTheme(first);
     expect(first.editor.defineTheme).toHaveBeenCalledTimes(1);
@@ -61,7 +72,7 @@ describe('SUBLIME_THEME 与主题注册', () => {
     expect(name).toBe('croupier-sublime');
     expect(data.base).toBe('vs-dark');
     expect(data.inherit).toBe(true);
-    // 六类 token 规则（string/number/constant/keyword/comment/delimiter）
+    // the six token rules (string/number/constant/keyword/comment/delimiter)
     expect(data.rules.map((r) => r.token)).toEqual([
       'string',
       'number',
@@ -73,7 +84,7 @@ describe('SUBLIME_THEME 与主题注册', () => {
     expect(data.colors['editor.background']).toBe('#272822');
     expect(data.colors['editorCursor.foreground']).toBe('#F8F8F0');
 
-    // 记忆化：二次调用（含新 monaco 实例）no-op
+    // memoization: the second call (including a fresh monaco instance) is a no-op
     const second = fakeMonaco();
     defineSublimeTheme(second);
     expect(second.editor.defineTheme).not.toHaveBeenCalled();
@@ -91,10 +102,10 @@ describe('JsonCodeEditor 装配', () => {
     expect(props.value).toBe('{"a":1}');
     expect(props.onChange).toBe(onChange);
     expect(props.language).toBe('json');
-    expect(props.height).toBe(260); // 默认高
-    expect(props.readOnly).toBeUndefined(); // 未传
+    expect(props.height).toBe(260); // the default height
+    expect(props.readOnly).toBeUndefined(); // not passed
     expect(props.theme).toBe(SUBLIME_THEME);
-    expect(props.beforeMount).toBe(defineSublimeTheme); // 绑定同一引用
+    expect(props.beforeMount).toBe(defineSublimeTheme); // bound to the same reference
     expect(props.options).toEqual({
       lineNumbers: 'on',
       folding: true,

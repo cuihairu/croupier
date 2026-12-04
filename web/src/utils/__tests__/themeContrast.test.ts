@@ -1,20 +1,26 @@
 /**
- * SUI-044：风格的主题外观范围决策——可读性校验落在主题 token 上。
+ * SUI-044: the style's theme-appearance scope decision -- readability
+ * checks land on the theme tokens.
  *
- * 变体（SUI-031）只表达布局/呈现，不含颜色与字体；「密度」通过既有的
- * `layout`/`width`/`groups` 纯展示键表达。同一风格因此与主题无关——它
- * 继承当前主题套的 token。本测试把 `getAntdThemeConfig` 经 antd 6
- * `theme.getDesignToken` 解析为**渲染值**（暗色算法会对十六进制种子再跑
- * 一遍调色板派生，如 #4096ff → #3983dc、#b8556b → #9f4b5e，用种子值算
- * 对比度是错的），对四套组合（blue/inkpink × 亮/暗）断言表单实际渲染的
- * 文字/控件色对均 ≥4.5:1（WCAG AA 正文）。守门 `web/src/utils/antdThemeConfig.ts`
- * 的对比度红线：任何主题套/明暗改动若跌破 AA，此套件红。
+ * The variants (SUI-031) express only layout/presentation, no colors
+ * or fonts; density is expressed through the existing
+ * layout/width/groups pure-presentation keys. A style is therefore
+ * theme-independent -- it inherits the current theme set's tokens.
+ * This test resolves getAntdThemeConfig into rendered values through
+ * antd 6's theme.getDesignToken (the dark algorithm re-runs the
+ * palette derivation on hex seeds, e.g. #4096ff -> #3983dc and
+ * #b8556b -> #9f4b5e; computing contrast from the seed values is
+ * wrong), and asserts for the four combinations (blue/inkpink x
+ * light/dark) that the form's actually rendered text/control color
+ * pairs are all >=4.5:1 (WCAG AA body text). It guards the contrast
+ * red line of web/src/utils/antdThemeConfig.ts: a theme-set or
+ * light/dark change that falls below AA turns this suite red.
  */
 import { theme } from 'antd';
 import { getAntdThemeConfig } from '../antdThemeConfig';
 import type { ResolvedTheme, ThemePreset } from '../themeMode';
 
-/** 解析 CSS 颜色为 [r, g, b, alpha]（#rgb/#rrggbb 与 rgb()/rgba() 形态）。 */
+/** Parse a CSS color into [r, g, b, alpha] (the #rgb/#rrggbb and rgb()/rgba() shapes). */
 function toRgb(color: string): [number, number, number, number] {
   const value = color.trim();
   if (value.startsWith('#')) {
@@ -42,7 +48,7 @@ function toRgb(color: string): [number, number, number, number] {
   ];
 }
 
-/** 把半透明前景合成到不透明底上（表单容器浮在版面底色之上）。 */
+/** Composite a translucent foreground onto an opaque base (the form container floats above the layout's base color). */
 function composite(fg: string, bg: string): string {
   const [r, g, b, a] = toRgb(fg);
   const [br, bgG, bb] = toRgb(bg);
@@ -51,7 +57,7 @@ function composite(fg: string, bg: string): string {
   return `#${hex(mix(r, br))}${hex(mix(g, bgG))}${hex(mix(b, bb))}`;
 }
 
-/** WCAG 2.x 相对亮度与对比度。 */
+/** WCAG 2.x relative luminance and contrast. */
 function luminance(color: string): number {
   const [r, g, b] = toRgb(color).map((v) => {
     const s = v / 255;
@@ -79,16 +85,16 @@ interface ContrastCase {
   ratio: number;
 }
 
-/** 四套组合 × 表单实际渲染的色对，逐项算渲染值对比度。 */
+/** The four combinations x the form's actually rendered color pairs; compute each one's rendered-value contrast. */
 const CASES: ContrastCase[] = COMBINATIONS.flatMap(({ preset, resolved }) => {
-  // 与 <ThemeSync> 同一解析口径：主题配置 → getDesignToken 渲染值
+  // the same resolution conventions as <ThemeSync>: the theme config -> getDesignToken rendered values
   const config = getAntdThemeConfig(preset, resolved);
   const tokens = theme.getDesignToken(config);
-  // 主按钮在主题配置里有 Button 域独立降档（blue 亮色 #1677ff → #0958d9），
-  // getDesignToken 不展开组件 token，故取组件域声明值，未声明时用全局种子。
+  // the primary button has an independent Button-domain step-down in the theme config (blue light #1677ff -> #0958d9),
+  // and getDesignToken does not expand component tokens, so take the component domain's declared value, or the global seed when undeclared.
   const buttonSeed = config.components?.Button?.colorPrimary || tokens.colorPrimary;
-  // 表单容器底色：colorBgContainer（半透明时合成到版面底色上）；
-  // 版面底色取 colorBgLayout，缺省时按明暗取 antd 默认底
+  // the form container's base color: colorBgContainer (composited onto the layout base color when translucent);
+  // the layout base color takes colorBgLayout, falling back to antd's default base by light/dark when absent
   const pageBg = tokens.colorBgLayout || (resolved === 'dark' ? '#141414' : '#ffffff');
   const surface = composite(tokens.colorBgContainer, pageBg);
   const pairs: Array<[string, number]> = [

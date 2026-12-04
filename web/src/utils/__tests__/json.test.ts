@@ -1,10 +1,13 @@
 /**
- * utils/json 纯函数矩阵：
- * jsonParse（成功/失败回退默认值）、jsonStringify（循环引用回退 '{}'）、
- * deepMerge（非 plainObject 直接替换/嵌套递归/数组整体覆盖）、isValidJSON、
- * cloneDeep（原始值/Date/Array/plainObject/其他引用类型原样返回）、
- * parseInputSchema（字符串解析/补 type=object/非对象回退 null）、
- * deriveSchemaDefaults（default > example > enum 首项 > 类型占位，嵌套 object 递归）。
+ * The utils/json pure-function matrix:
+ * jsonParse (success/failure falls back to the default), jsonStringify
+ * (circular references fall back to '{}'), deepMerge (non-plainObject
+ * replaces directly / nested recursion / arrays overwrite wholesale),
+ * isValidJSON, cloneDeep (primitives/Date/Array/plainObject/other
+ * reference types returned as-is), parseInputSchema (string parsing /
+ * adds type=object / non-objects fall back to null),
+ * deriveSchemaDefaults (default > example > the enum's first item >
+ * the type placeholder, with nested-object recursion).
  */
 import {
   cloneDeep,
@@ -135,7 +138,7 @@ describe('parseInputSchema', () => {
   it('解析结果非对象（数字/null 字面量）回退 null；数组因 typeof object 被接受（现状）', () => {
     expect(parseInputSchema('42')).toBeNull();
     expect(parseInputSchema('null')).toBeNull();
-    // 数组也是 typeof 'object'，现行为接受、数组上补挂 type='object'——记录现状
+    // arrays are also typeof 'object'; the current behavior accepts them and attaches type='object' onto the array -- recording the status quo
     const arr = parseInputSchema('[1,2]') as unknown as { type?: string; length?: number };
     expect(Array.isArray(arr)).toBe(true);
     expect(arr.type).toBe('object');
@@ -221,7 +224,7 @@ describe('deriveSchemaDefaults', () => {
     });
   });
 
-  // SUI-017：根骨架跟随根类型——根数组与根标量不再套对象壳。
+  // SUI-017: the root skeleton follows the root type -- root arrays and root scalars no longer get an object shell.
   describe('SUI-017 根数组与标量的种子', () => {
     it('根数组按 items 派生一件示例元素；无 items 得空数组', () => {
       expect(
@@ -263,9 +266,9 @@ describe('deriveSchemaDefaults', () => {
   });
 });
 
-// SUI-018 默认值层：表单/JSON 初值只含 schema 声明的 default；示例、枚举
-// 首项与类型占位不入层（示例经「填入示例」显式填入，占位只作输入提示），
-// 可选字段未填写即保持缺省。
+// the SUI-018 defaults layer: the form/JSON initial values contain only the schema's declared defaults; examples, the enum's
+// first item and type placeholders do not enter the layer (examples go in explicitly via fill-from-example; placeholders only hint at input),
+// and unfilled optional fields stay absent.
 describe('deriveFormDefaults（SUI-018 默认值层）', () => {
   it('只收声明 default：example、enum 首项与类型占位都不入层', () => {
     expect(
@@ -338,13 +341,13 @@ describe('deriveFormDefaults（SUI-018 默认值层）', () => {
   });
 });
 
-// SUI-017 验收：根数组和标量经编辑（JSON 字符串）→ 取值（parse）→ 提交
-// （payload 序列化）往返后保持原 JSON 类型，覆盖空数组、false、0、显式 null
-// 和旧对象表单。
+// SUI-017 acceptance: root arrays and scalars go through edit (a JSON string) -> read (parse) -> submit
+// (payload serialization) and keep their original JSON type after the round trip, covering empty arrays, false, 0, explicit null
+// and the legacy object form.
 describe('SUI-017 根值类型往返', () => {
   const roundtrip = (schema: Parameters<typeof deriveSchemaDefaults>[0]) => {
     const seed = deriveSchemaDefaults(schema);
-    // 编辑：编辑器内容即序列化文本；取值：JSON.parse 还原类型
+    // edit: the editor content is the serialized text; read: JSON.parse restores the types
     const edited = JSON.parse(JSON.stringify(seed, null, 2));
     return { seed, edited };
   };

@@ -1,10 +1,15 @@
-/** ProposalColumns 行渲染变体（分支补齐）：提案列 pageKey 缺省/与
- * proposalKey 同源只显一行、未知 pageType 回退原文、quality 非
- * needs_review 不出「处理」、pending+非 ready/basic 不出「发布」、
- * pageExists 出「去编辑」、status 非 pending 无「更多」下拉；
- * + 诊断计数列、resourceKey/updatedAt 占位与坏值、quality/status 文案、
- * 发布/自定义编辑/拒绝/处理回调接线、标题本地化回退；
- * + buildBlockedColumns 阻断项行（头部回退、修复语义/查看目录跳转）。 */
+/** ProposalColumns row-rendering variants (branch completion): a
+ * proposal column's pageKey absent / same-source as proposalKey shows
+ * one row, an unknown pageType falls back to the raw text, a quality
+ * other than needs_review shows no handle entry, pending + non-ready/
+ * basic shows no publish, pageExists shows go-edit, a status other
+ * than pending has no more dropdown;
+ * + the diagnostic count column, resourceKey/updatedAt placeholders
+ * and bad values, the quality/status copy, the publish/customize-
+ * edit/reject/handle callback wiring, the title's localization
+ * fallback;
+ * + buildBlockedColumns blocked-item rows (the header fallback, the
+ * repair semantics / view-catalog jumps). */
 import React from 'react';
 import { App as AntdApp, Table } from 'antd';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -49,7 +54,7 @@ const proposal = (overrides: Partial<PageProposal> = {}): PageProposal => ({
 function renderTable(items: PageProposal[], handlers: Record<string, unknown> = {}) {
   const columns = buildProposalColumns({
     intl,
-    // modal 仅用于 reject/customize 的 confirm（渲染路径不触及），替身即可
+    // the modal is only for reject/customize's confirm (the render path never touches it); a stand-in suffices
     modal: { confirm: jest.fn() } as unknown as Parameters<typeof buildProposalColumns>[0]['modal'],
     onViewDetail: jest.fn(),
     onPreview: jest.fn(),
@@ -60,7 +65,7 @@ function renderTable(items: PageProposal[], handlers: Record<string, unknown> = 
     onJumpToDiagnostics: jest.fn(),
     ...handlers,
   } as Parameters<typeof buildProposalColumns>[0]);
-  // Table 直接渲染真实 antd 表格（含展开的行 DOM）
+  // Table renders the real antd table directly (including the expanded row DOM)
   return render(
     <AntdApp>
       <Table columns={columns} dataSource={items} rowKey="proposalKey" pagination={false} />
@@ -72,7 +77,7 @@ describe('ProposalColumns 行渲染变体', () => {
   it('pageKey 与 proposalKey 去前缀同源：只显示一行不重复', () => {
     renderTable([proposal()]);
     expect(screen.getAllByText('resource--players')).toHaveLength(1);
-    // pageKey（players）不再单独显示
+    // the pageKey (players) no longer displays separately
     expect(screen.queryByText('players')).not.toBeInTheDocument();
   });
 
@@ -142,7 +147,7 @@ describe('ProposalColumns 展示列与回调接线', () => {
         updatedAt: 'not-a-date',
       }),
     ]);
-    // 行1：resource - + updatedAt -；行2：坏时间戳原样展示
+    // row 1: resource - + updatedAt -; row 2: the bad timestamp shown as-is
     expect(screen.getAllByText('-')).toHaveLength(2);
     expect(screen.getByText('mail')).toBeInTheDocument();
     expect(screen.getByText('not-a-date')).toBeInTheDocument();
@@ -210,12 +215,12 @@ describe('ProposalColumns 展示列与回调接线', () => {
   it('quality=needs_review：「处理」行内直出并触发 onReview（#29 前置，不再藏下拉）', () => {
     const onReview = jest.fn();
     renderTable([proposal({ quality: 'needs_review' })], { onReview });
-    // 未打开「更多」下拉即可点击——入口前置
+    // clickable without opening the more dropdown -- the entry is fronted
     fireEvent.click(screen.getByRole('button', { name: /处理/ }));
     expect(onReview).toHaveBeenCalledWith(
       expect.objectContaining({ proposalKey: 'resource--players' }),
     );
-    // 打开下拉后菜单里不再有重复的「处理」项
+    // after opening the dropdown the menu no longer has a duplicate handle item
     fireEvent.click(document.querySelector('.anticon-more')?.closest('button') as HTMLElement);
     expect(screen.getAllByText('处理')).toHaveLength(1);
   });
@@ -273,14 +278,14 @@ describe('buildBlockedColumns 阻断项行', () => {
   it('头部展示 functionId 与 resourceKey；缺 functionId 回退 resourceKey', () => {
     renderBlocked([blocked(), blocked({ id: 8, functionId: undefined, resourceKey: 'mail' })]);
     expect(screen.getByText('player.kick')).toBeInTheDocument();
-    // 缺 functionId 时头部回退 resourceKey，与副行同文出现
+    // with functionId missing the header falls back to resourceKey, appearing with the same text as the sub-row
     expect(screen.getAllByText('mail')).toHaveLength(2);
   });
 
   it('两者皆缺：回退 issue-{id}；resourceKey 副行与 repairHint 缺省占位', () => {
     renderBlocked([blocked({ id: 9, functionId: undefined, resourceKey: undefined })]);
     expect(screen.getByText('issue-9')).toBeInTheDocument();
-    // 副行（无 resourceKey）与 repairHint 缺省各占位一次
+    // the sub-row (no resourceKey) and the repairHint fallback each placeholder once
     expect(screen.getAllByText('-')).toHaveLength(2);
   });
 

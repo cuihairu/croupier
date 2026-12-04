@@ -1,9 +1,11 @@
-/** U9 refreshOn 级联失败策略（cascadePolicy）覆盖。
+/** U9 refreshOn cascade-failure policy (cascadePolicy) coverage.
  *
- * 上游区块执行失败（onExecute reject → runSection 写入 error 标记）时，
- * 下游按 cascadePolicy 处理：pause（默认，不重跑 + 提示）/ keep（不重跑、
- * 静默保留旧数据）/ clear（不重跑、清空数据）；上游恢复（error→ok）后
- * 级联自动续跑。 */
+ * When an upstream section's execution fails (an onExecute reject ->
+ * runSection writes the error marker), the downstream handles it per
+ * cascadePolicy: pause (the default, no re-run + a notice) / keep (no
+ * re-run, silently keeps the old data) / clear (no re-run, clears the
+ * data); after the upstream recovers (error->ok) the cascade resumes
+ * automatically. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -73,13 +75,13 @@ describe('CompositeRenderer U9 级联失败策略', () => {
       expect(onExecute).toHaveBeenCalledWith('b-up', expect.objectContaining({})),
     );
     await waitFor(() => expect(warningSpy).toHaveBeenCalled());
-    // 下游不被联动触发（缺省 pause）
+    // the downstream is not linkage-triggered (the default pause)
     expect(onExecute).not.toHaveBeenCalledWith('b-down', expect.objectContaining({}));
   });
 
   it('pause 恢复：上游失败→成功（error→ok）后级联自动续跑', async () => {
     const sections: CompositeSection[] = [
-      // autoRun=false：两次手动点击构造 失败→恢复 序列
+      // autoRun=false: two manual clicks build the fail->recover sequence
       { key: 'upstream', bindingId: 'b-up', view: 'fields', title: { 'zh-CN': '上游' } },
       {
         key: 'downstream',
@@ -98,13 +100,13 @@ describe('CompositeRenderer U9 级联失败策略', () => {
     renderComposite(sections, onExecute);
 
     const buttons = await screen.findAllByRole('button', { name: '执行' });
-    fireEvent.click(buttons[0]); // 上游第一次：失败
+    fireEvent.click(buttons[0]); // the upstream's first click: fails
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-up', expect.objectContaining({})),
     );
     expect(onExecute).not.toHaveBeenCalledWith('b-down', expect.objectContaining({}));
 
-    fireEvent.click(buttons[0]); // 上游第二次：成功 → 级联恢复
+    fireEvent.click(buttons[0]); // the upstream's second click: succeeds -> the cascade recovers
     await waitFor(
       () => expect(onExecute).toHaveBeenCalledWith('b-down', expect.objectContaining({})),
       {
@@ -121,15 +123,15 @@ describe('CompositeRenderer U9 级联失败策略', () => {
     );
     renderComposite(upDown('clear'), onExecute);
 
-    // 先跑下游，产出旧数据
+    // run the downstream first, producing old data
     const buttons = await screen.findAllByRole('button', { name: '执行' });
     fireEvent.click(buttons[1]);
     expect(await screen.findByText('stale')).toBeInTheDocument();
 
-    // 上游失败 → 级联 clear 清空下游
+    // the upstream fails -> the cascade's clear empties the downstream
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(screen.queryByText('stale')).not.toBeInTheDocument());
-    // 下游未被重跑（clear = 不重跑，仅清数据）
+    // the downstream was not re-run (clear = no re-run, only clears the data)
     expect(onExecute.mock.calls.filter(([id]) => id === 'b-down')).toHaveLength(1);
   });
 
@@ -150,7 +152,7 @@ describe('CompositeRenderer U9 级联失败策略', () => {
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-up', expect.objectContaining({})),
     );
-    // 数据保留 + 无 warning 提示 + 不重跑
+    // the data kept + no warning notice + no re-run
     expect(screen.getByText('kept')).toBeInTheDocument();
     expect(warningSpy).not.toHaveBeenCalled();
     expect(onExecute.mock.calls.filter(([id]) => id === 'b-down')).toHaveLength(1);

@@ -1,8 +1,11 @@
 /**
- * ThemeToggle 顶栏主题菜单回归：月亮按钮点开「主题套 × 明暗」全组合菜单
- * （默认蓝/荷官墨粉 × 亮/暗 + 跟随系统），点击写两维偏好（即时生效 +
- * 持久化），当前选中态带勾（aria/勾图标随生效组合翻转）。偏好状态机在
- * utils/themeMode（双维）。
+ * The ThemeToggle top-bar theme menu regression: the moon button
+ * opens the full theme-set x light/dark combination menu (default
+ * blue / dealer ink-pink x light/dark + follow system); a click
+ * writes the two-axis preference (immediate effect + persistence),
+ * and the current selection carries the check (the aria/check icon
+ * flips with the effective combination). The preference state
+ * machine lives in utils/themeMode (two-axis).
  */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -15,7 +18,7 @@ import {
   THEME_PRESET_STORAGE_KEY,
 } from '@/utils/themeMode';
 
-// setupTests 的 localStorage 是无状态 jest.fn 桩；这里需要真实读写语义
+// setupTests's localStorage is a stateless jest.fn stub; real read/write semantics are needed here
 const storageBacking = new Map<string, string>();
 Object.defineProperty(window, 'localStorage', {
   value: {
@@ -28,8 +31,8 @@ Object.defineProperty(window, 'localStorage', {
   configurable: true,
 });
 
-// ThemeToggle 用 useIntl/FormattedMessage 取菜单文案（文案来自 locale，
-// 断言用 defaultMessage）
+// ThemeToggle takes the menu copy via useIntl/FormattedMessage (the copy comes from the locale;
+// assertions use defaultMessage)
 jest.mock('@umijs/max', () => ({
   FormattedMessage: ({ defaultMessage }: { defaultMessage?: string }) => <>{defaultMessage}</>,
   useIntl: () => ({
@@ -55,7 +58,7 @@ describe('ThemeToggle（主题菜单）', () => {
   it('点开菜单列出全部主题套 × 明暗组合与跟随系统', async () => {
     render(<ThemeToggle />);
     openMenu();
-    // antd Dropdown 渲染进 portal，用 document 查询
+    // the antd Dropdown renders into a portal; query via document
     const bodyText = await waitFor(() => {
       const t = document.body.textContent;
       if (!t?.includes('跟随系统')) throw new Error('not ready');
@@ -110,7 +113,7 @@ describe('ThemeToggle（主题菜单）', () => {
     });
     expect(item.querySelector('.anticon-check')).toBeTruthy();
 
-    // 点「默认蓝 · 亮色」完成迁移
+    // clicking default-blue light completes the migration
     const target = await waitFor(() => {
       const el = Array.from(document.querySelectorAll('.ant-dropdown-menu-item')).find((n) =>
         n.textContent?.includes('默认蓝 · 亮色'),
@@ -121,7 +124,7 @@ describe('ThemeToggle（主题菜单）', () => {
     act(() => {
       fireEvent.click(target);
     });
-    // 重新展开（菜单随选择关闭），确认勾指向默认蓝 · 亮色
+    // re-expand (the menu closes on selection) and confirm the check points at default blue light
     openMenu();
     await waitFor(() => {
       const items = Array.from(document.querySelectorAll('.ant-dropdown-menu-item'));
@@ -136,7 +139,7 @@ describe('ThemeToggle（主题菜单）', () => {
 
   it('点「跟随系统」只改明暗档，保留当前主题套', async () => {
     window.localStorage.setItem(THEME_PRESET_STORAGE_KEY, 'inkpink');
-    // 模拟应用启动链：app.tsx 渲染前 initThemeAttr() 把持久化套写上 data-preset
+    // simulating the app startup chain: before app.tsx renders, initThemeAttr() writes the persisted set onto data-preset
     initThemeAttr();
     render(<ThemeToggle />);
     openMenu();
@@ -152,7 +155,7 @@ describe('ThemeToggle（主题菜单）', () => {
     });
     expect(readThemePreset()).toBe('inkpink');
     expect(readThemePref()).toBe('system');
-    // jsdom matchMedia mock 为浅色 → 生效 light
+    // the jsdom matchMedia mock is light -> light takes effect
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(document.documentElement.getAttribute('data-preset')).toBe('inkpink');
   });

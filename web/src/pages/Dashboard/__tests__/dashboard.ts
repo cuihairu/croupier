@@ -1,13 +1,14 @@
 /**
  * Dashboard Mock API
  *
- * 覆盖 Console、Resource Catalog、Proposal、Contract、Versioning 等 API 端点。
+ * Covers the Console, Resource Catalog, Proposal, Contract,
+ * Versioning, and other API endpoints.
  */
 
 import { Request, Response } from 'express';
 
 // ---------------------------------------------------------------------------
-// Mock 数据
+// mock data
 // ---------------------------------------------------------------------------
 
 const mockPlayers = [
@@ -108,7 +109,7 @@ function buildResourcePage(resourceKey: string, options?: { readonly?: boolean }
               risk: 'high',
             },
           }),
-      // 详情视图对所有资源页开放（只读页也允许查看详情）
+      // the detail view is open to all resource pages (read-only pages may also view details)
       detailView: {
         fields: [
           { key: 'id', title: { 'zh-CN': 'ID' } },
@@ -362,7 +363,7 @@ function buildMockConsoleMenu() {
     const category: MockConsoleMenuItem = categories.get(categoryKey) || {
       key: categoryKey,
       path: `/console/${encodeURIComponent(categoryKey)}`,
-      // T-M8：分类名称由 menu_items.labels 提供，页面驱动菜单的分类标题回落为空。
+      // T-M8: category names come from menu_items.labels; page-driven menus' category titles fall back to empty.
       title: {},
       locale: false,
       order: index + 1,
@@ -382,7 +383,7 @@ function buildMockConsoleMenu() {
 }
 
 // ---------------------------------------------------------------------------
-// Umi Mock 导出格式
+// the Umi mock export format
 // ---------------------------------------------------------------------------
 
 export default {
@@ -415,7 +416,7 @@ export default {
     const { context } = req.body;
 
     if (pageKey.includes('orders')) {
-      // 只读工单资源：确定性两条记录
+      // the read-only ticket resource: two deterministic records
       const items = [
         { id: 'ord-1', name: '补单#1', level: 1, status: 'done' },
         { id: 'ord-2', name: '补单#2', level: 2, status: 'pending' },
@@ -436,7 +437,7 @@ export default {
         });
       }
     } else if (pageKey.includes('inventory')) {
-      // 只读背包资源：确定性两条记录
+      // the read-only inventory resource: two deterministic records
       const items = [
         { id: 'inv-1', name: '药水', level: 3, status: 'active' },
         { id: 'inv-2', name: '卷轴', level: 5, status: 'active' },
@@ -714,7 +715,7 @@ export default {
     });
   },
 
-  // OpenAPI Sources（契约对齐 GET /api/v1/openapi/sources）
+  // OpenAPI sources (contract-aligned GET /api/v1/openapi/sources)
   'GET /api/v1/openapi/sources': (req: Request, res: Response) => {
     res.send({
       items: [
@@ -783,7 +784,7 @@ export default {
     });
   },
 
-  // 契约对齐 GET /api/v1/proposals/inbox 真实 DTO：
+  // contract-aligned GET /api/v1/proposals/inbox real DTO:
   // { publishable, needsReview, blockedIssues, contractChanges, summary }
   'GET /api/v1/proposals/inbox': (req: Request, res: Response) => {
     res.send({

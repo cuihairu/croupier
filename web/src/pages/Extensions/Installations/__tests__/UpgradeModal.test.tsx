@@ -1,21 +1,29 @@
 /**
- * 升级扩展弹窗单测（覆盖率巡检：UpgradeModal.tsx 151 行 0% → 收口，
- * Extensions 簇余量顺序第二位）。
+ * The upgrade-extension dialog unit test (coverage inspection:
+ * UpgradeModal.tsx 151 lines 0% -> closed, second in the Extensions
+ * cluster's remaining order).
  *
- * 锁定契约：打开拉目录版本列表（loading 收尾）、当前版本补齐翼（releases
- * 不含 row.releaseVersion 且非空时前置补一项；releaseVersion 空不补）、
- * 空版本提交拦截（warning、不触达 upgradeExtension）、成功链（upgrade →
- * 成功 message → onClose → onUpgraded）、失败翼四分支（missing_dependency
- * /version_mismatch/dependency_cycle 的结构化文案 + unknown 兜底 message，
- * 三分支均保持弹窗开启）、关闭/空行守卫（不发请求）。
+ * Locked contracts: opening fetches the catalog's version list
+ * (loading settles), the current-version backfill arm (when releases
+ * lack row.releaseVersion and releases is non-empty, one item is
+ * fronted; an empty releaseVersion fronts nothing), the empty-version
+ * submit interception (a warning, upgradeExtension never reached),
+ * the success chain (upgrade -> a success message -> onClose ->
+ * onUpgraded), the failure arm's four branches (missing_dependency /
+ * version_mismatch / dependency_cycle's structured copy + the unknown
+ * fallback message; the three structured branches keep the dialog
+ * open), and the close/empty-row guard (no request sent).
  *
- * mock 口径：services/api/extensions 两函数 jest.mock；adapter /
- * mapExtensionError 走真实实现（与 index.test 同款）；@umijs/max 本地 mock。
- * App.useApp 的 message 在 <App> 包裹下真实渲染。
+ * Mock conventions: the two services/api/extensions functions
+ * jest.mocked; adapter / mapExtensionError use the real
+ * implementations (same as index.test); the @umijs/max local mock.
+ * App.useApp's message renders really under the <App> wrapper.
  *
- * 边界（诚实）：handleOk 的 `if (!row) return` 守卫经 UI 不可达（OK 按钮
- * 仅在弹窗 open 且 effect 已按 row 拉取后可点，row null 时同守卫已挡 effect），
- * 以 open=false 守卫用例的「不发请求」锁等价前提。
+ * Boundary (honest): handleOk's `if (!row) return` guard is
+ * UI-unreachable (the OK button is clickable only while the dialog
+ * is open and the effect has already fetched by row; when row is
+ * null the same guard already blocks the effect); the open=false
+ * guard case's no-request locks the equivalent premise.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -73,7 +81,7 @@ function renderModal(props?: Partial<React.ComponentProps<typeof UpgradeModal>>)
   return { ...utils, onClose, onUpgraded };
 }
 
-/** 在版本下拉里选一个 option（点可见 content 冒泡到 option onClick） */
+/** Pick an option in the version dropdown (click the visible content so it bubbles to the option's onClick) */
 async function pickVersion(label: string) {
   fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
   const dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
@@ -83,7 +91,7 @@ async function pickVersion(label: string) {
   );
 }
 
-/** 点弹窗 footer 主按钮（「确定」被 antd 双字插空，按选择器点） */
+/** Click the dialog footer's primary button (the OK label gets antd's two-character spacing, so click by selector) */
 function clickOk() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
   expect(ok).not.toBeNull();
@@ -121,7 +129,7 @@ describe('升级扩展弹窗 版本列表加载', () => {
 
     await pickVersion('1.5.0');
     await pickVersion('1.4.0');
-    // 下拉不出现补齐的重复项（补齐翼不触发：hasCurrent=true）
+    // the dropdown shows no backfilled duplicate (the backfill arm not triggered: hasCurrent=true)
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
     expect(
@@ -145,7 +153,7 @@ describe('升级扩展弹窗 版本列表加载', () => {
     renderModal();
     await waitFor(() => expect(mReleases).toHaveBeenCalledTimes(1));
 
-    await pickVersion('1.4.0'); // 补齐项可选即证在列
+    await pickVersion('1.4.0'); // the backfilled item being pickable proves it is listed
     await pickVersion('2.0.0');
   });
 
@@ -167,7 +175,7 @@ describe('升级扩展弹窗 版本列表加载', () => {
 
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
-    // 选项恰为 releases 原集：无补齐的当前版本（空 releaseVersion 不前置）
+    // the options are exactly releases' original set: no backfilled current version (an empty releaseVersion fronts nothing)
     expect(
       within(dropdown).getAllByText('2.0.0', { selector: '.ant-select-item-option-content' }),
     ).toHaveLength(1);
@@ -220,7 +228,7 @@ describe('升级扩展弹窗 提交链', () => {
     expect(await screen.findByText('升级失败，缺少依赖扩展：audit-log')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
 
-    // details 不带 dependency → 'unknown' 兜底臂
+    // details without dependency -> the unknown fallback arm
     mUpgrade.mockRejectedValue({
       response: { data: { details: { code: 'missing_dependency' } } },
     });
@@ -252,7 +260,7 @@ describe('升级扩展弹窗 提交链', () => {
       await screen.findByText('升级失败，依赖版本不匹配：chat-bridge，要求 2.0.0，当前 1.0.0'),
     ).toBeInTheDocument();
 
-    // details 三字段全缺 → unknown / - / - 兜底臂
+    // all three details fields missing -> the unknown / - / - fallback arm
     mUpgrade.mockRejectedValue({
       response: { data: { details: { code: 'version_mismatch' } } },
     });
@@ -275,7 +283,7 @@ describe('升级扩展弹窗 提交链', () => {
 
     expect(await screen.findByText('升级失败，检测到循环依赖：loop-ext')).toBeInTheDocument();
 
-    // details 不带 dependency → unknown 兜底臂
+    // details without dependency -> the unknown fallback arm
     mUpgrade.mockRejectedValue({
       response: { data: { details: { code: 'dependency_cycle' } } },
     });
