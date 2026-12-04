@@ -1,10 +1,13 @@
-/** CompositeRenderer 内联区块与运行时联动覆盖。
+/** CompositeRenderer inline-section and runtime wiring coverage.
  *
- * 覆盖路径：preview 禁执行、无表单区块默认执行按钮（success/error/null 三态）、
- * actions onSuccessRefresh 刷新、fields 区块与 click 事件、refreshOn 联动与
- * 上游字段合并、static 常量表单防抖并入 page_state（含卸载清理）、fnForm
- * 当前值防抖写入 values + 表达式消费、onFinish 提交链、动作链
- * navigate/showMessage、栅格 span 边界与卡片「执行」按钮。 */
+ * Coverage paths: preview forbids execution, form-less sections default to
+ * the execute button (success/error/null three states), actions
+ * onSuccessRefresh refreshes, the fields section and the click event, the
+ * refreshOn linkage and upstream-field merging, the static constant form
+ * debounce merged into page_state (including unmount cleanup), the fnForm
+ * current-value debounce writing values + expression consumption, the
+ * onFinish submit chain, the action chain navigate/showMessage, grid-span
+ * boundaries and the card "execute" button. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -13,8 +16,8 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 用例含 300ms 防抖真实等待，全量并行负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// cases contain real 300ms debounce waits, hitting the default 5s case budget under full parallel load
+// (always green when run isolated); relaxed the same way as heavy suites like Ops/Jobs
 jest.setTimeout(20000);
 
 type AppApi = ReturnType<typeof App.useApp>;
@@ -66,7 +69,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     const onExecute = jest.fn();
     renderComposite(sections, onExecute, { preview: true });
     expect(await screen.findByText('预览区块')).toBeInTheDocument();
-    // 无表单区块降级为执行按钮，点击在 preview 下不触发执行
+    // a form-less section degrades to an execute button; clicking under preview does not trigger execution
     fireEvent.click(screen.getByRole('button', { name: '预览表单' }));
     await sleep(100);
     expect(onExecute).not.toHaveBeenCalled();
@@ -146,7 +149,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
           : Promise.resolve({ data: { ok: 1 } }),
       );
     renderComposite(sections, onExecute);
-    // autoRun 首次执行
+    // autoRun's first execution
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-table', expect.objectContaining({})),
     );
@@ -155,7 +158,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-act', expect.objectContaining({})),
     );
-    // 成功后目标表格被刷新
+    // after success the target table is refreshed
     await waitFor(() => expect(onExecute).toHaveBeenCalledTimes(3));
   });
 
@@ -193,7 +196,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     renderComposite(sections, onExecute);
     await screen.findByText('bob');
     expect(screen.getByText('yes')).toBeInTheDocument();
-    // 点击 fields 区块 → navigate
+    // clicking the fields section -> navigate
     fireEvent.click(screen.getByText('bob'));
     expect(openSpy).toHaveBeenCalledWith('http://game.example/player', '_blank', 'noopener');
   });
@@ -223,7 +226,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
           : Promise.resolve({ data: { r: 1 } }),
       );
     renderComposite(sections, onExecute);
-    // 下游被联动触发，且后续轮次输入并入上游同名字段 q
+    // the downstream is triggered by linkage, and later rounds' inputs merge into the upstream same-named field q
     await waitFor(
       () =>
         expect(onExecute).toHaveBeenCalledWith(
@@ -255,7 +258,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     const utils = renderComposite(sections, onExecute, { onPageStateMerge });
     const nameInput = (await screen.findByLabelText('玩家名')) as HTMLInputElement;
     fireEvent.change(nameInput, { target: { value: 'alice' } });
-    // 400ms 防抖后并入：扁平值 + values 包装双形态
+    // merging after the 400ms debounce: flat values + values-wrapper dual form
     await waitFor(
       () =>
         expect(onPageStateMerge).toHaveBeenCalledWith('staticForm', {
@@ -265,7 +268,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
       { timeout: 1500 },
     );
 
-    // 卸载清理：再次输入后立即卸载，防抖不再触发合并
+    // unmount cleanup: unmount again right after another input; the debounce no longer triggers merging
     onPageStateMerge.mockClear();
     const again = await screen.findByLabelText('玩家名');
     fireEvent.change(again, { target: { value: 'bob' } });
@@ -328,7 +331,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
 
     const toInput = (await screen.findByLabelText('收件人')) as HTMLInputElement;
     fireEvent.change(toInput, { target: { value: 'bob@test' } });
-    // 等 300ms 防抖写入 values
+    // wait for the 300ms debounce to write values
     await sleep(450);
     fireEvent.click(screen.getByRole('button', { name: '取表单值' }));
     await waitFor(() =>
@@ -338,7 +341,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
       ),
     );
 
-    // onFinish：提交值并入 page_state（扁平 + values）并触发 success 事件
+    // onFinish: the submitted values merge into page_state (flat + values) and fire the success event
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
     await waitFor(() =>
       expect(onPageStateMerge).toHaveBeenCalledWith('queryForm', {
@@ -378,7 +381,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     const { app } = renderComposite(sections, onExecute, { onPageStateMerge });
     const infoSpy = jest.spyOn(app.current!.message, 'info');
 
-    // JSON 编辑器渲染（不是裸执行按钮）；带具体原因说明
+    // the JSON editor renders (not a bare execute button); carries a concrete reason description
     const editor = (await screen.findByTestId('json-root-editor')) as HTMLTextAreaElement;
     expect(JSON.parse(editor.value)).toEqual([]);
     expect(screen.getByTestId('json-root-reason').textContent).toContain('array');
@@ -386,15 +389,13 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
 
     fireEvent.change(editor, { target: { value: '["p1","p2"]' } });
     fireEvent.click(screen.getByTestId('json-root-submit'));
-    // 数组整值不对象展开：page_state 只落 values 单形态；执行 payload 原样
+    // a whole array value is not object-unwrapped: page_state only takes the values single form; the execute payload stays verbatim
     await waitFor(() =>
       expect(onPageStateMerge).toHaveBeenCalledWith('rootArrayForm', {
         values: ['p1', 'p2'],
       }),
     );
-    await waitFor(() =>
-      expect(onExecute).toHaveBeenCalledWith('b-array', { form: ['p1', 'p2'] }),
-    );
+    await waitFor(() => expect(onExecute).toHaveBeenCalledWith('b-array', { form: ['p1', 'p2'] }));
     await waitFor(() => expect(infoSpy).toHaveBeenCalledWith('array-done'));
   });
 
@@ -427,7 +428,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '提示并跳转' }));
     await waitFor(() => expect(infoSpy).toHaveBeenCalledWith('hello-chain'));
-    // navigate 打开一次（noopener）；缺 url 的步骤不重复开窗
+    // navigate opens once (noopener); steps missing url do not open another window
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(openSpy).toHaveBeenCalledWith('http://docs.example', '_blank', 'noopener');
   });
@@ -465,7 +466,7 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     window.open = openSpy as unknown as typeof window.open;
 
     fireEvent.click(screen.getByRole('button', { name: '危险跳转' }));
-    // 两个非法 scheme 步骤均被 safeExternalHref 拦截，window.open 不触发
+    // both illegal-scheme steps are blocked by safeExternalHref; window.open does not fire
     expect(openSpy).not.toHaveBeenCalled();
   });
 
@@ -497,9 +498,9 @@ describe('CompositeRenderer 内联区块与运行时联动', () => {
     const { container } = renderComposite(sections, onExecute);
     await screen.findByText('窄区块');
     expect(container.querySelector('.ant-col-8')).toBeInTheDocument();
-    // 30/0 均回落整行
+    // 30/0 both fall back to the whole row
     expect(container.querySelectorAll('.ant-col-24').length).toBe(2);
-    // 非 autoRun 且非 actions/toolbar：卡片 extra 渲染执行按钮
+    // not autoRun and not actions/toolbar: the card extra renders the execute button
     const runButtons = screen.getAllByRole('button', { name: /执\s*行/ });
     expect(runButtons.length).toBe(3);
     fireEvent.click(runButtons[0]);

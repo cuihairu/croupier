@@ -1,17 +1,22 @@
-/** ParamMappingEditor（显式参数映射编辑器）覆盖：无 fn/无参数渲染 null、
- * inputSchema 对象/字符串/坏 JSON 三态解析、required 星标、kind 切换四路
- * （auto 清空/literal 置空串/page_state 取首源/无 sources 空串兜底）、
- * 来源区块与字段双 Select 联动（换源重置首字段/换字段保源保缺省）、
- * 改名提示（field≠param 显示、同名不显示）、缺省值输入与清空置 undefined、
- * literal 值经 ExpressionInput 更新、sources 过滤（坏 schema/未注册函数/
- * 排除自身）。 */
+/**
+ * ParamMappingEditor (explicit parameter mapping editor) coverage: renders
+ * null with no fn / no params, parses inputSchema in object / string /
+ * bad-JSON states, required markers, the kind switch's four paths (auto
+ * clears / literal blanks the string / page_state takes the first source /
+ * empty string fallback when no sources), the source block and field double
+ * Select wiring (switching source resets the first field / switching field
+ * keeps the source and default), the rename hint (shown when field differs
+ * from param, hidden when equal), the default-value input and clearing to
+ * undefined, the literal value via ExpressionInput updates, and source
+ * filtering (bad schema / unregistered functions / excluding self).
+ */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ParamMappingEditor, { type InputAssignment } from '../ParamMappingEditor';
 import type { PageNode } from '../model';
 import type { FunctionDescriptor } from '@/services/api/functions';
 
-// ExpressionInput 替身：受控 input 透传 onChange
+// ExpressionInput stand-in: controlled input passing onChange through
 jest.mock('../ExpressionInput', () => ({
   __esModule: true,
   default: ({ value, onChange }: { value?: string; onChange: (v: string) => void }) => (
@@ -39,7 +44,7 @@ const banFn: FunctionDescriptor = {
   },
 };
 
-// outputSchema 为字符串形态（覆盖 JSON.parse 分支）
+// outputSchema is a string form (covering the JSON.parse branch)
 const strFn: FunctionDescriptor = {
   ...banFn,
   id: 'player.query',
@@ -52,14 +57,14 @@ const strFn: FunctionDescriptor = {
 const fnById = new Map([
   ['player.ban', banFn],
   ['player.query', strFn],
-  // outputSchema 坏 JSON：fieldsOf 走 catch 返回空
+  // outputSchema bad JSON: fieldsOf goes through catch and returns empty
   ['player.broken', { ...banFn, id: 'player.broken', outputSchema: 'not-json' }],
-  // outputSchema 对象但无 properties：?? {} 空侧
+  // outputSchema an object without properties: the `?? {}` empty side
   ['player.empty', { ...banFn, id: 'player.empty', outputSchema: { type: 'object' } }],
 ]);
 
-/** 来源节点：静态表单（对象 schema）/函数表（对象 outputSchema）/函数表
- * （字符串 outputSchema）/坏 JSON 静态表单/未注册函数/字符串 schema 静态表单 */
+/** The source node: static form (object schema) / function table (object outputSchema) / function table
+ * (string outputSchema) / bad-JSON static form / unregistered function / string-schema static form */
 const nodes = (): PageNode[] => [
   { id: 'self', type: 'fnForm', props: { functionId: 'player.ban' } },
   {
@@ -80,8 +85,8 @@ const nodes = (): PageNode[] => [
     type: 'staticForm',
     props: { staticSchema: JSON.stringify({ properties: { level: {} } }) },
   },
-  // 边角：无 functionId 的函数表（fieldsOf 走 ?? '' → 未命中）、无 properties 的
-  // 静态 schema（?? {} 空侧）、children 递归（sectionKey 空 + 与 s1 重复）
+  // edge cases: a function table without functionId (fieldsOf takes `?? ''` -> no hit), a schema without properties
+  // (the `?? {}` empty side), children recursion (empty sectionKey + duplicate of s1)
   { id: 's8', type: 'fnTable', props: { functionId: 'player.empty' } },
   { id: 's8b', type: 'fnTable', props: {} },
   { id: 's9', type: 'staticForm', props: { staticSchema: { type: 'object' } } },
@@ -97,7 +102,7 @@ const nodes = (): PageNode[] => [
 ];
 
 interface RenderOptions {
-  /** 显式传 undefined 表示「无 fn」（用 'fn' in options 区分缺省） */
+  /** Passing undefined explicitly means "no fn" (distinguish from missing via 'fn' in options) */
   fn?: FunctionDescriptor;
   value?: InputAssignment[];
   nodeList?: PageNode[];
@@ -119,11 +124,11 @@ function renderEditor(options: RenderOptions = {}) {
   return { onChange, ...utils };
 }
 
-/** 匹配 <code>playerId *</code> 整体文本（两个 JSX 文本节点，需按 textContent 匹配）。 */
+/** Match the full text of <code>playerId *</code> (two JSX text nodes; match via textContent). */
 const codeText = (text: string) => (content: string, el: HTMLElement | null) =>
   el?.tagName === 'CODE' && el.textContent === text;
 
-/** 点击 rc-select 的 option（content div 才派发，aria div 不派发）。 */
+/** Click an rc-select option (only the content div dispatches; the aria div does not). */
 const clickOption = async (label: string) => {
   const option = (await screen.findAllByText(label)).find((el) =>
     el.className.includes('ant-select-item-option'),
@@ -137,7 +142,7 @@ describe('渲染门槛与参数解析', () => {
     const { container } = renderEditor({ fn: undefined });
     expect(container.querySelector('.ant-space')).not.toBeInTheDocument();
 
-    // 无 properties
+    // no properties
     const empty = render(
       <ParamMappingEditor
         fn={{ ...banFn, inputSchema: { type: 'object' } }}
@@ -151,7 +156,7 @@ describe('渲染门槛与参数解析', () => {
     expect(empty.container.querySelector('.ant-space')).not.toBeInTheDocument();
     empty.unmount();
 
-    // 坏 JSON 字符串
+    // bad JSON string
     const broken = render(
       <ParamMappingEditor
         fn={{ ...banFn, inputSchema: 'not-json' }}
@@ -240,7 +245,7 @@ describe('page_state 双 Select 联动', () => {
   it('来源选项：坏 JSON / 未注册函数 / 自身不进列表；换源重置首字段', async () => {
     renderEditor({ value: pageState('uid') });
     fireEvent.mouseDown(screen.getByText('区块A'));
-    // 坏区块（坏 schema）、幽灵区块（未注册）、自身均不在；字符串 schema 的 s6 无 title → 用 id
+    // the bad block (bad schema), the ghost block (unregistered), and self are all absent; s6 of a string schema has no title -> use the id
     expect(await screen.findByText('区块B')).toBeInTheDocument();
     expect(screen.getByText('区块C')).toBeInTheDocument();
     expect(screen.getByText('s6')).toBeInTheDocument();
@@ -248,9 +253,9 @@ describe('page_state 双 Select 联动', () => {
     expect(screen.queryByText('幽灵区块')).not.toBeInTheDocument();
     expect(screen.queryByText('碎区块')).not.toBeInTheDocument();
 
-    // 换到区块C（player.query 字符串 outputSchema）→ 首字段 uid
+    // switching to block C (player.query string outputSchema) -> first field uid
     await clickOption('区块C');
-    // 直接断言（onChange 不回灌）：换源派发首字段重置
+    // assert directly (onChange does not echo back): switching source dispatches a first-field reset
   });
 
   it('换源派发 {新源 + 首字段}', async () => {
@@ -343,8 +348,8 @@ describe('page_state 双 Select 联动', () => {
       },
     ]);
 
-    // 缺源状态下换源：直接选中来源并派发首字段（227 行「换字段兜底空串」为
-    // UI 不可达防御——字段 options 依赖已选源，缺源时字段下拉恒空）
+    // switching source while the source is missing: select the source directly and dispatch the first field (the line-227 "field-fallback empty string"
+    // UI-unreachable defense -- field options depend on the selected source; with no source the field dropdown is always empty)
     fireEvent.mouseDown(screen.getByText('来源区块'));
     await clickOption('区块A');
     expect(onChange).toHaveBeenLastCalledWith([

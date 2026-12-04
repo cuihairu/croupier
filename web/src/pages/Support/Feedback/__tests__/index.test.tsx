@@ -1,14 +1,18 @@
 /**
- * Support/Feedback 页面回归：
- * 1. 「隐藏已转工单」Checkbox 默认勾选，ProTable request 传 excludeStatus='triaged'；
- * 2. 取消勾选后重查，excludeStatus 不再传（undefined）；
- * 3. 勾选但选择状态筛选时 excludeStatus 让位于 status；
- * 4. 关键词/分类筛选 + 查询按钮的参数透传（游戏过滤只认全局选择器，页内无游戏筛选）；
- * 5. 新建/编辑 ModalForm（destroyOnHidden 预填）提交成功与失败路径；
- * 6. 删除二次确认（App.useApp modal.confirm）；
- * 7. 转工单：新转成功 / 已转过幂等提示 / 失败 toast；
- * 8. 列表加载失败降级（toast + 空表）；
- * 9. canSupportManage=false 隐藏管理按钮。
+ * Support/Feedback page regression:
+ * 1. the "hide triaged" Checkbox defaults to checked; the ProTable request
+ *    passes excludeStatus='triaged';
+ * 2. unchecking re-queries without excludeStatus (undefined);
+ * 3. checked but a status filter selected: excludeStatus yields to status;
+ * 4. keyword/category filtering + query-button parameter pass-through (the
+ *    game filter only honors the global game selector);
+ * 5. the create/edit ModalForm (destroyOnHidden prefill) success and failure
+ *    submit paths;
+ * 6. delete with a second confirmation (App.useApp modal.confirm);
+ * 7. ticket conversion: new conversion success / already-converted idempotent
+ *    notice / failure toast;
+ * 8. list-load failure degradation (toast + empty table);
+ * 9. canSupportManage=false hides the management buttons.
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -25,15 +29,15 @@ import {
 } from '@/services/api/support';
 import { getMessage } from '@/utils/antdApp';
 
-// ProTable 重查带内部 debounce，coverage instrumentation 下更慢：放宽异步查询与用例超时
-// （隔离 coverage 跑 ~5s/用例，全量并行负载下放大至 20s+，预算给足 40s）
+// ProTable re-query has an internal debounce and is slower under coverage instrumentation: relax the async-query and test-case timeouts
+// (~5s per case isolated under coverage, amplified to 20s+ under full parallel load; budgeted at 40s)
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(40000);
 
 jest.mock('@umijs/max', () => ({
   useAccess: jest.fn(),
-  // 与 tests/setupTests.jsx 同语义：返回 defaultMessage；额外做 {placeholder}
-  // 插值（真实 intl 行为），供「已转工单 #{ticketId}」等 ICU 模板串断言
+  // same semantics as tests/setupTests.jsx: return defaultMessage; additionally handle {placeholder}
+  // interpolation (real intl behavior), for asserting ICU template strings like "triaged #{ticketId}"
   useIntl: () => ({
     formatMessage: ({ defaultMessage }, values) =>
       Object.entries(values || {}).reduce(
@@ -52,7 +56,7 @@ jest.mock('@/services/api/support', () => ({
   convertFeedbackToTicket: jest.fn(),
 }));
 
-// 页面经 getMessage() 使用 App 上下文 message；工厂闭包保证断言与组件拿到同一 jest.fn
+// the page uses the App-context message via getMessage(); the factory closure guarantees the assertion sees the same jest.fn the component gets
 jest.mock('@/utils/antdApp', () => {
   const success = jest.fn();
   const error = jest.fn();
@@ -112,8 +116,8 @@ const rowTriaged = makeRow({
   gameId: 'demo',
   env: 'dev',
 });
-// 全空字段行：覆盖 gameId/env/playerId 等列渲染与转工单 note 的回退分支，
-// updatedAt 显式缺失覆盖 formatDateTime(row.updatedAt ?? '') 的空值回退
+// all-empty-fields row: covers the gameId/env/playerId column rendering and the ticket-conversion note fallback branch,
+// updatedAt explicitly missing covers formatDateTime(row.updatedAt ?? '')'s null fallback
 const rowEmpty = makeRow({
   id: 3,
   status: 'new',
@@ -163,15 +167,15 @@ describe('SupportFeedbackPage', () => {
       size: 20,
       excludeStatus: 'triaged',
     });
-    // triaged 行按钮禁用并显示「已转工单」，new 行可转
+    // triaged rows have the button disabled and show "triaged"; new rows can convert
     expect(screen.getByRole('button', { name: '已转工单' })).toBeDisabled();
     expect(screen.getAllByRole('button', { name: '转工单' }).length).toBe(2);
     expect(screen.getAllByRole('button', { name: '转工单' })[0]).toBeEnabled();
-    // 管理员按钮（antd Button 对双汉字自动插空格，name 用正则）
+    // admin buttons (antd auto-inserts spaces in two-CJK-char buttons; name uses a regex)
     expect(screen.getByRole('button', { name: '新建反馈' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /编\s*辑/ })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: /删\s*除/ })).toHaveLength(3);
-    // 游戏/环境列
+    // the game/env columns
     expect(screen.getByText('demo/prod')).toBeInTheDocument();
     expect(screen.getByText('demo/dev')).toBeInTheDocument();
   });
@@ -199,13 +203,13 @@ describe('SupportFeedbackPage', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('p1')).toBeInTheDocument());
 
-    // 页面存在两个 Select（筛选状态 + 分页 sizeChanger）：排除分页的那个
+    // the page has two Selects (status filter + pagination sizeChanger): exclude the pagination one
     const statusSelect = screen
       .getAllByRole('combobox')
       .map((el) => el.closest('.ant-select') as HTMLElement)
       .find((sel) => !sel.classList.contains('ant-pagination-options-size-changer')) as HTMLElement;
     fireEvent.mouseDown(statusSelect);
-    // 下拉列表渲染在 body portal；虚拟列表另有同 role 占位，须按真实 option 类名定位
+    // the dropdown list renders in a body portal; virtual lists have same-role placeholders too, so locate by the real option class
     const option = await waitFor(() => {
       const el = document.querySelector('.ant-select-item-option[title="已分流"]');
       if (!el) throw new Error('状态选项未渲染');
@@ -233,7 +237,7 @@ describe('SupportFeedbackPage', () => {
     fireEvent.change(screen.getByPlaceholderText('分类'), { target: { value: 'bug' } });
     fireEvent.click(screen.getByRole('button', { name: /查\s*询/ }));
 
-    // 页内不再提供游戏筛选：游戏归属只认全局游戏选择器（请求头 scope）
+    // the page no longer provides a game filter: game ownership only honors the global game selector (the request-header scope)
     await waitFor(() =>
       expect(mockList).toHaveBeenLastCalledWith({
         q: 'p1',
@@ -262,7 +266,7 @@ describe('SupportFeedbackPage', () => {
         expect.objectContaining({ content: '新反馈内容', priority: 'normal', status: 'new' }),
       ),
     );
-    // onFinish 返回 true：ModalForm 自动关闭
+    // onFinish returns true: ModalForm auto-closes
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: '确 定' })).not.toBeInTheDocument(),
     );
@@ -311,7 +315,7 @@ describe('SupportFeedbackPage', () => {
     await waitFor(() => expect(screen.getByText('p1')).toBeInTheDocument());
 
     fireEvent.click(screen.getAllByRole('button', { name: /删\s*除/ })[0]);
-    // antd confirm 将 title 同时渲染于 modal-title 与 confirm-title，出现两次
+    // antd confirm renders the title in both modal-title and confirm-title, appearing twice
     expect((await screen.findAllByText('删除反馈')).length).toBeGreaterThan(0);
 
     const okBtn = document.querySelector('.ant-modal-confirm-btns .ant-btn-primary') as HTMLElement;
@@ -336,7 +340,7 @@ describe('SupportFeedbackPage', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '转工单' })[0]);
     await waitFor(() => expect(messageApi.error).toHaveBeenCalledWith('boom'));
 
-    // 全空字段行（playerId 为空）：转工单 note 回退「未知」
+    // all-empty-fields row (playerId empty): the ticket-conversion note falls back to "unknown"
     mockConvert.mockResolvedValueOnce({ ticketId: 'T-3', alreadyConverted: false });
     fireEvent.click(screen.getAllByRole('button', { name: '转工单' })[1]);
     await waitFor(() =>
@@ -362,7 +366,7 @@ describe('SupportFeedbackPage', () => {
 
     renderPage();
     await waitFor(() => expect(mockList).toHaveBeenCalledTimes(1));
-    // request 正常返回 success:true，但行数据回退为空（antd Empty 占位）
+    // the request returns success:true normally, but the row data falls back to empty (the antd Empty placeholder)
     await waitFor(() => expect(document.querySelector('.ant-empty')).toBeInTheDocument());
     expect(screen.queryByText('p1')).not.toBeInTheDocument();
   });

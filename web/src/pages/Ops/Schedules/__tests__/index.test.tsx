@@ -1,12 +1,16 @@
 /**
- * Ops/Schedules 页面回归（#24 概览区 + 来源分组 + 副标题独立成行）：
- * 1. 副标题经 PageContainer 的 content 渲染（独立一行），不再占用 subTitle
- *    （标题右侧同行）；
- * 2. 概览区统计：任务总数/启用中为 platform+host 双来源合计，
- *    平台调度/宿主机任务为来源分布；
- * 3. 来源分组 Tabs：平台调度（平台创建，可操作）/ 宿主机任务（agent 采集，
- *    只读展示），宿主机任务含不可达节点警示；
- * 4. host 采集失败时诚实降级：数字不归零，标注「宿主机采集不可用」。
+ * Ops/Schedules page regression (#24 overview area + source grouping +
+ * subtitle on its own line):
+ * 1. the subtitle renders through the PageContainer content (its own line),
+ *    no longer occupying subTitle (the title's right-side same line);
+ * 2. the overview-area stats: total tasks / enabled are the platform+host
+ *    dual-source totals; platform scheduling / host tasks are the source
+ *    breakdown;
+ * 3. the source-grouped Tabs: platform scheduling (platform-created,
+ *    actionable) / host tasks (agent-collected, read-only display), with the
+ *    host-tasks group including unreachable-node warnings;
+ * 4. honest degradation on host-collection failure: the numbers are not
+ *    zeroed and the group is labeled "host collection unavailable".
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -38,10 +42,10 @@ jest.mock('@umijs/max', () => ({
   history: { push: jest.fn(), back: jest.fn() },
 }));
 
-// 创建表单桩：测试用例在渲染前设置提交值，点击 create-submit 驱动 onFinish
+// create-form stub: test cases set the submit value before render; clicking create-submit drives onFinish
 let mockCreateFormValues: Record<string, unknown> = {};
 
-// PageContainer 捕获 props 供副标题断言（subTitle= 行内 vs content= 独立行）
+// PageContainer captures props for the subtitle assertion (subTitle= inline vs content= separate line)
 jest.mock('@ant-design/pro-components', () => ({
   PageContainer: ({
     children,
@@ -204,7 +208,7 @@ describe('Ops/Schedules 页面（#24 概览 + 来源分组）', () => {
     );
     await waitFor(() => expect(mockListNodesCronJobsAll).toHaveBeenCalled());
 
-    // 总数 = 平台 2 + 宿主机 2 = 4；启用 = active 1 + host enabled 1 = 2
+    // total = platform 2 + host 2 = 4; enabled = active 1 + host-enabled 1 = 2
     expect(statisticText('任务总数')).toContain('4');
     expect(statisticText('启用中')).toContain('2');
     expect(statisticText('平台调度')).toContain('2');
@@ -224,9 +228,9 @@ describe('Ops/Schedules 页面（#24 概览 + 来源分组）', () => {
     fireEvent.click(screen.getByRole('tab', { name: /宿主机任务/ }));
 
     await screen.findByText('/usr/bin/backup');
-    // 两行任务同属 linux-host：节点列各渲染一次
+    // both task rows belong to linux-host: the node column renders once each
     expect(screen.getAllByText('linux-host')).toHaveLength(2);
-    // 不可达节点警示列出节点与原因
+    // the unreachable-node warning lists the node and the reason
     expect(screen.getByText(/以下节点不可达/)).toBeTruthy();
     expect(screen.getByText(/down-host: 节点不在线/)).toBeTruthy();
   });
@@ -241,7 +245,7 @@ describe('Ops/Schedules 页面（#24 概览 + 来源分组）', () => {
     await waitFor(() => expect(mockListNodesCronJobsAll).toHaveBeenCalled());
 
     await waitFor(() => expect(statisticText('任务总数')).toContain('宿主机采集不可用'));
-    // 总数退化为平台数（host 不可知），不伪造 host=0 的合计
+    // the total degrades to the platform count (host unknown); no fabricated host=0 total
     expect(statisticText('任务总数')).toContain('2');
   });
 
@@ -269,13 +273,13 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
         <SchedulesPage />
       </App>,
     );
-    // 两行平台调度各渲染一次「立即触发」，取第一行（id=1）
+    // both platform-scheduling rows render "trigger now" once each; take the first (id=1)
     fireEvent.click((await screen.findAllByText('立即触发'))[0]);
     await waitFor(() => expect(mockTriggerScheduleNow).toHaveBeenCalledWith(1));
     expect(await screen.findByText('已派发任务 tr-9')).toBeInTheDocument();
   });
 
-  // extractErrorMessage 对带 message 的 Error 透传原文，仅对非对象拒绝回退默认文案
+  // extractErrorMessage passes a message-bearing Error's text through verbatim, falling back to default copy only for non-object rejects
   it('行操作：触发失败提示「触发失败」', async () => {
     mockTriggerScheduleNow.mockRejectedValue('agent offline');
     render(
@@ -287,7 +291,7 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
     expect(await screen.findByText('触发失败')).toBeInTheDocument();
   });
 
-  // —— 以下补覆盖率巡检缺口：未知状态兜底 tag、删除确认成功/失败、状态操作失败 ——
+  // -- the following closes the coverage-sweep gaps: unknown-state fallback tag, delete-confirm success/failure, status-op failure --
 
   it('未知状态：状态 tag 兜底渲染原始值', async () => {
     mockListSchedules.mockResolvedValue({
@@ -310,7 +314,7 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
       </App>,
     );
     await screen.findByText('odd-job');
-    // 非白名单状态不经翻译，直接展示原始字符串（default 分支）
+    // non-whitelisted statuses are not translated and show the raw string (the default branch)
     expect(screen.getByText('some_future_status')).toBeInTheDocument();
   });
 
@@ -327,7 +331,7 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
     await waitFor(() => expect(mockDeleteSchedule).toHaveBeenCalledWith(1));
     expect(await screen.findByText('已删除')).toBeInTheDocument();
-    // 删除后重拉列表
+    // re-fetch the list after delete
     await waitFor(() => expect(mockListSchedules.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
@@ -406,8 +410,8 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
     expect(screen.getByText('5/5')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('恢复'));
-    // 死信恢复必须经二次确认（antd v6 confirm 标题在 .ant-modal-title 与
-    // .ant-modal-confirm-title 各渲染一次，须用 AllBy 变体）
+    // dead-letter recovery requires a second confirmation (the antd v6 confirm title renders in .ant-modal-title and
+    // .ant-modal-confirm-title once each; use the AllBy variant)
     await screen.findAllByText('从死信恢复该调度？');
     fireEvent.click(
       document.querySelector('.ant-modal-confirm-btns .ant-btn-primary') as HTMLButtonElement,
@@ -445,7 +449,7 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
     await waitFor(() => expect(mockListScheduleRuns).toHaveBeenCalledWith(1, { pageSize: 50 }));
     expect(await screen.findByText('触发历史：nightly-cleanup')).toBeInTheDocument();
     expect(screen.getByText('tr-1')).toBeInTheDocument();
-    // ARCH-023：indeterminate 行渲染为橙色标签（派发结果未知，非确定失败）。
+    // ARCH-023: indeterminate rows render as an orange tag (dispatch result unknown, not a confirmed failure).
     expect(screen.getByText('indeterminate')).toBeInTheDocument();
     expect(document.querySelector('.ant-tag-orange')).toBeTruthy();
   });
@@ -516,13 +520,13 @@ describe('Ops/Schedules 行操作与弹窗流程', () => {
     await screen.findByText('nightly-cleanup');
 
     fireEvent.click(screen.getByTestId('create-submit'));
-    // SyntaxError 原文经 extractErrorMessage 直出 toast；文本随 Node 版本波动，只断言错误 toast 弹出
+    // the SyntaxError text surfaces via extractErrorMessage as a toast; the text varies with the Node version, so only assert that the error toast appears
     await waitFor(() => expect(document.querySelector('.ant-message-notice-error')).toBeTruthy());
     expect(mockCreateSchedule).not.toHaveBeenCalled();
   });
 
-  // payload 字段级校验：UI 路径在提交前拦在表单项下（ModalForm 桩绕过 antd
-  // 校验直调 onFinish，故对规则本体直测）；onFinish 的 toast 用例保留作解析兜底。
+  // payload field-level validation: the UI path blocks at the form items before submit (the ModalForm stub bypasses antd
+  // validation and calls onFinish directly, so the rules themselves are tested directly); the onFinish toast case is kept as a parse fallback.
   describe('payloadRule 字段级 JSON 校验', () => {
     const intl = {
       formatMessage: ({ defaultMessage }: { defaultMessage?: string }) => defaultMessage ?? '',

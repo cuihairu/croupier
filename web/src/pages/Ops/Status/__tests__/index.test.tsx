@@ -1,43 +1,49 @@
 /**
- * 运维状态页单测（覆盖率巡检：Ops/Status/index.tsx 437 行 0% → 收口，
- * 零测试页排行第七）。
+ * Ops status page unit test (coverage sweep: Ops/Status/index.tsx 437 lines
+ * at 0% -> closeout, the seventh of the zero-test cluster).
  *
- * 锁定契约：
- * - 挂载链：Promise.all([getOpsHealth, getOpsServices, getOpsMQ]) 三连拉
- *   + getOpsMaintenance best-effort 回填维护表单（enabled Boolean 化 /
- *   message || '' / allowAdmins !== false 默认 true）；maintenance 拉取
- *   失败静默吞（best-effort）；
- * - 健康检查表：ID/名称/类型/目标列 + 启用 Switch（toggleCheck →
- *   updateOpsHealth({enabled:true, checks: 映射后的 next})，本地
- *   setChecks 乐观更新；失败「更新失败」不回滚）+ 执行按钮
- *   （disabled=!enabled）+ 运行结果 Tag（ok → 绿 `${latencyMs}ms` /
- *   !ok → 红「异常」）；
- * - 执行链：runOpsHealthCheck(id) → ok 成功 toast `${id} 正常（Nms）` /
- *   !ok 错误 toast `${id} 异常：${error || '失败'}`（error 缺省右臂）；
- *   reject →「执行失败」；
- * - 服务状态表：status Tag 三态（up/healthy 绿、truthy 红、falsy default
- *   '-'）、addr/version 列；
- * - 消息队列卡：lengths 空对象 → 「暂无队列数据」；有流 → 表格
- *   （积压 v>10000 红 Tag / 其余默认 Tag）；
- * - 维护模式保存：Popconfirm 确认 → validateFields →
- *   updateOpsMaintenance(表单值) →「维护模式已更新」；失败「更新失败」；
- * - load 失败：Promise.all reject →「加载状态失败」（extractErrorMessage
- *   透传 Error.message）；
- * - 刷新按钮重拉三连。
+ * Locked contracts:
+ * - Mount chain: Promise.all([getOpsHealth, getOpsServices, getOpsMQ]) three
+ *   fetches + getOpsMaintenance best-effort backfill of the maintenance form
+ *   (enabled Boolean-ified / message || '' / allowAdmins !== false defaulting
+ *   true); the maintenance fetch fails silently (best-effort);
+ * - Health-check table: ID/name/type/target columns + the enabled Switch
+ *   (toggleCheck -> updateOpsHealth({enabled:true, checks: the mapped next}),
+ *   optimistic local setChecks; failure shows "update failed" without
+ *   rollback) + the run button (disabled=!enabled) + the run-result Tag
+ *   (ok -> green `${latencyMs}ms` / !ok -> red "abnormal");
+ * - Execution chain: runOpsHealthCheck(id) -> ok success toast `${id} normal
+ *   (Nms)` / !ok error toast `${id} abnormal: ${error || 'failed'}` (the
+ *   error default right arm); reject -> "execution failed";
+ * - Service status table: the status Tag's three states (up/healthy green,
+ *   truthy red, falsy default '-') + the addr/version columns;
+ * - Message-queue card: lengths empty object -> "no queue data"; with flows
+ *   -> a table (backlog v>10000 red Tag / others default Tag);
+ * - Maintenance-mode save: Popconfirm confirm -> validateFields ->
+ *   updateOpsMaintenance(form values) -> "maintenance mode updated"; failure
+ *   "update failed";
+ * - Load failure: Promise.all reject -> "failed to load status"
+ *   (extractErrorMessage passes Error.message through);
+ * - The refresh button re-runs the three fetches.
  *
- * mock 口径：services/api/opsStatus 七函数 jest.mock（在 service 边界
- * mock，模块内 || [] 归一不参与——直接回给已归一形态）；@umijs/max 本地
- * defaultMessage mock（formatMessage 支持 {id}/{latencyMs}/{error} 内插）；
- * antd/pro-components 真实实现。
+ * Mock scope: services/api/opsStatus seven-function jest.mock (mocked at the
+ * service boundary -- the in-module || [] normalization does not participate;
+ * results go back already normalized); @umijs/max local defaultMessage mock
+ * (formatMessage supports {id}/{latencyMs}/{error} interpolation); real
+ * antd / pro-components implementations.
  *
- * 全分支覆盖（100/100/100/100），无登记不可达。
+ * Full branch coverage (100/100/100/100), no registered unreachable branches.
  *
- * 坑实证（antd6 沿用）：Switch 交互用 fireEvent.click（role switch）；
- * Popconfirm 确认锚未隐藏 .ant-popover 内 .ant-btn-primary；带 icon 的
- * 双字中文 Button 的可访问名是「icon名 执 行」（如 play-circle 执行），
- * getByRole name 须用 /执\s*行/ 宽松正则；页内四张表——行锚文本跨全页
- * 查（querySelector('.ant-table') 只命中第一张）；mq 表在 lengths 空
- * 时整表不渲染（条件分支）。
+ * Verified pitfalls (antd6 carried over):
+ * - Switch interaction uses fireEvent.click (role switch);
+ * - the Popconfirm confirm anchor is not hidden under .ant-popover's
+ *   .ant-btn-primary;
+ * - a two-CJK-char Button with an icon's accessible name is the icon name
+ *   plus the button text (e.g. play-circle run); getByRole name needs the
+ *   lenient regex that tolerates whitespace;
+ * - the page's four tables -- a row's anchor text is queried across the whole
+ *   page (querySelector('.ant-table') only hits the first); the mq table is
+ *   not rendered at all when lengths is empty (a conditional branch).
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -96,7 +102,7 @@ const mUpdMaint = updateOpsMaintenance as jest.MockedFunction<typeof updateOpsMa
 const mServices = getOpsServices as jest.MockedFunction<typeof getOpsServices>;
 const mMQ = getOpsMQ as jest.MockedFunction<typeof getOpsMQ>;
 
-// 覆盖翼：启用 + 满字段
+// coverage arm: enabled + full fields
 const ck1: HealthCheck = {
   id: 'db',
   name: '数据库',
@@ -105,10 +111,10 @@ const ck1: HealthCheck = {
   kind: 'tcp',
   target: '127.0.0.1:5432',
 };
-// 覆盖翼：禁用（执行按钮 disabled）+ kind/target 缺省
+// coverage arm: disabled (run button disabled) + kind/target missing
 const ck2: HealthCheck = { id: 'redis', name: '缓存', enabled: false, type: 'tcp' };
 
-// 覆盖翼：up 绿 / healthy 绿 / truthy 红 / falsy default '-'
+// coverage arm: up green / healthy green / truthy red / falsy default '-'
 const svcs: OpsServiceItem[] = [
   { name: 'server', status: 'up', addr: '10.0.0.1:18780', version: '1.2.3' },
   { name: 'agent', status: 'healthy', addr: '10.0.0.2:19091' },
@@ -135,18 +141,18 @@ function renderPage() {
   );
 }
 
-/** 等三连拉落定（健康表首行出现） */
+/** Wait for the three fetches to settle (first health-table row appears) */
 async function waitLoad() {
   expect(await screen.findByText('数据库')).toBeInTheDocument();
   await waitFor(() => expect(mMQ).toHaveBeenCalled());
 }
 
-/** 表行（锚文本跨全部表查——页内四张表，名称全局唯一） */
+/** A table row (anchor text queried across all tables -- four tables on the page, names globally unique) */
 function rowOf(text: string) {
   return screen.getByText(text).closest('tr') as HTMLElement;
 }
 
-/** Popconfirm 确认 */
+/** Popconfirm confirm */
 async function confirmPopover() {
   const popover = await waitFor(() => {
     const visible = Array.from(document.querySelectorAll('.ant-popover')).find(
@@ -163,12 +169,12 @@ describe('运维状态 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // 健康表：ID/名称/类型/目标 + 启用态
+    // health table: ID/name/type/target + enabled state
     expect(within(rowOf('数据库')).getByText('tcp')).toBeInTheDocument();
     expect(within(rowOf('数据库')).getByText('127.0.0.1:5432')).toBeInTheDocument();
     expect(within(rowOf('数据库')).getByRole('switch')).toHaveClass('ant-switch-checked');
 
-    // 服务状态四态
+    // the service-status four states
     expect(within(rowOf('server')).getByText('up').closest('.ant-tag')).toHaveClass(
       'ant-tag-green',
     );
@@ -178,12 +184,12 @@ describe('运维状态 初始渲染', () => {
       'ant-tag-red',
     );
 
-    // MQ：流名 + 积压双档（5 默认 / 99999 红）
+    // MQ: flow name + backlog two tiers (5 default / 99999 red)
     expect(screen.getByText('orders')).toBeInTheDocument();
     expect(screen.getByText('5').closest('.ant-tag')).not.toHaveClass('ant-tag-red');
     expect(screen.getByText('99999').closest('.ant-tag')).toHaveClass('ant-tag-red');
 
-    // 维护表单回填（enabled false / message '' / allowAdmins true）
+    // maintenance-form backfill (enabled false / message '' / allowAdmins true)
     const maintSwitch = screen.getAllByRole('switch')[2];
     expect(maintSwitch).not.toHaveClass('ant-switch-checked');
     expect(screen.getByPlaceholderText('系统维护中，预计 30 分钟')).toHaveValue('');
@@ -191,13 +197,13 @@ describe('运维状态 初始渲染', () => {
 
   it('maintenance 拉取失败静默：表单保持 initialValues；MQ 空 → 暂无队列数据', async () => {
     mMaint.mockRejectedValueOnce(new Error('maint-x'));
-    mMQ.mockResolvedValueOnce({}); // lengths 缺省 → || {} 右臂
+    mMQ.mockResolvedValueOnce({}); // lengths missing -> the || {} right arm
     renderPage();
     await waitLoad();
 
-    // best-effort：无报错文案、页面不白屏
+    // best-effort: no error copy, the page does not blank
     expect(screen.queryByText('maint-x')).not.toBeInTheDocument();
-    // MQ 空对象 → 条件分支空态文案（表不渲染）
+    // MQ empty object -> the conditional branch's empty-state copy (table not rendered)
     expect(screen.getByText('暂无队列数据')).toBeInTheDocument();
   });
 
@@ -220,7 +226,7 @@ describe('运维状态 健康检查操作', () => {
       'ant-tag-green',
     );
 
-    // !ok 且 error 缺省 → `${id} 异常：失败`（|| 右臂）+ 红 异常 Tag
+    // !ok with error missing -> `${id} abnormal: failed` (the || right arm) + a red abnormal Tag
     mRun.mockResolvedValueOnce({ id: 'db', ok: false, latencyMs: 0 });
     fireEvent.click(within(rowOf('数据库')).getByRole('button', { name: /执\s*行/ }));
     expect(await screen.findByText('db 异常：失败')).toBeInTheDocument();
@@ -233,7 +239,7 @@ describe('运维状态 健康检查操作', () => {
     renderPage();
     await waitLoad();
 
-    // 禁用检查项：按钮 disabled，点击不触达
+    // disabled check item: the button is disabled and a click does not reach it
     const disabledBtn = within(rowOf('缓存')).getByRole('button', { name: /执\s*行/ });
     expect(disabledBtn).toBeDisabled();
     expect(within(rowOf('缓存')).queryByText(/ms/)).toBeNull();
@@ -254,7 +260,7 @@ describe('运维状态 健康检查操作', () => {
         checks: [ck1, { id: 'redis', name: '缓存', enabled: true, type: 'tcp' }],
       }),
     );
-    // 乐观更新：本地立即勾选
+    // optimistic update: the checkbox flips locally immediately
     await waitFor(() =>
       expect(within(rowOf('缓存')).getByRole('switch')).toHaveClass('ant-switch-checked'),
     );
@@ -270,7 +276,7 @@ describe('运维状态 维护模式', () => {
     renderPage();
     await waitLoad();
 
-    // 开启维护模式 + 填公告
+    // enable maintenance mode + fill the announcement
     fireEvent.click(screen.getAllByRole('switch')[2]);
     fireEvent.change(screen.getByPlaceholderText('系统维护中，预计 30 分钟'), {
       target: { value: '停机维护 10 分钟' },

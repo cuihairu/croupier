@@ -1,45 +1,59 @@
 /**
- * 数据仓库页单测（覆盖率补缺轮：Analytics/Warehouse/index.tsx 165 行 0% →
- * 收口，零测试簇排行现席）。
+ * Data warehouse page unit test (coverage gap round: Analytics/Warehouse/index.tsx
+ * 165 lines at 0% -> closeout, top of the zero-test cluster at the time).
  *
- * 锁定契约：
- * - 挂载：三拉并发 fetchWarehouseDAU({days:14}) / fetchWarehouseOnline(
- *   {minutes:60}) / fetchWarehouseRevenue({days:14}) → ready 形态——骨架
- *   消失、双 Line（DAU/分钟在线）+ 单 Column（日收入）挂载；
- * - 数据映射：DAU points flatMap 成双序列（type 'DAU' 与「新增」，值经
- *   Number(p.dau||0) / Number(p.newUsers||0)，0 落右翼）；online 的
- *   minute.slice(11,16) 截断 + 空串落 '' 左右双翼；revenue 的
- *   Number(p.revenueCents||0) 含 0 右翼——经图表 mock 的 data-points
- *   序列化断言完整映射数组；
- * - loading 瞬态：三拉 pending → Card 骨架（children 不挂载，无图表）；
- * - disabled 形态：三拉 reject {response:{status:503}} → Alert info
- *   （分析仓库未启用 + ClickHouse 描述）+ 无图表；
- * - error 形态与重试：reject {response:{status:500}}（resp 存在但非 503
- *   翼）/ reject null（`?.response` null 翼）/ reject Error（resp
- *   undefined 翼）均落 Alert error；重试链接 onClick={load} → 三拉重发
- *   且成功后回 ready；
- * - points 缺省：三拉 resolve {} → `?.points || []` 右翼 → 空数组入图。
+ * Locked contracts:
+ * - Mount: three concurrent fetches fetchWarehouseDAU({days:14}) /
+ *   fetchWarehouseOnline({minutes:60}) / fetchWarehouseRevenue({days:14}) ->
+ *   ready form -- skeleton gone, double Line (DAU/minutes-online) + single
+ *   Column (daily revenue) mounted;
+ * - Data mapping: DAU points flatMap into two series (type 'DAU' and
+ *   "new"), values via Number(p.dau||0) / Number(p.newUsers||0), 0 lands in
+ *   the right arm); online's minute.slice(11,16) truncation + empty string
+ *   lands in '' both arms; revenue's Number(p.revenueCents||0) including 0 in
+ *   the right arm -- asserted through the chart mock's data-points
+ *   serialization as the full mapped array;
+ * - loading transient: three fetches pending -> Card skeleton (children not
+ *   mounted, no charts);
+ * - disabled form: three fetches reject {response:{status:503}} -> Alert
+ *   info (analytics warehouse not enabled + ClickHouse description) + no
+ *   charts;
+ * - error form and retry: reject {response:{status:500}} (resp exists but
+ *   not the 503 arm) / reject null (the `?.response` null arm) / reject
+ *   Error (resp undefined arm) all land in Alert error; the retry link
+ *   onClick={load} -> the three fetches re-sent and return to ready on
+ *   success;
+ * - points default: three fetches resolve {} -> `?.points || []` right arm ->
+ *   the empty array into the chart.
  *
- * mock 口径：services/api/analytics 只 mock 三个 fetch（类型导入编译期
- * 擦除）；@ant-design/charts mock 成把 data 序列化进 data-points 的占位
- * div（图表 canvas 在 jsdom 不可渲染，数据契约才是本页逻辑）；@umijs/max
- * useIntl 走 zh-CN 真实词条表（页面 id 全部有 locale 词条，disabled/
- * error/retry 三组无 defaultMessage）；pro-components 仅桩 PageContainer。
- * 页面不消费 App.useApp——无需 App 包裹。
+ * Mock scope: services/api/analytics mocks only the three fetches (type
+ * imports erased at compile time); @ant-design/charts mocks as a placeholder
+ * div serializing data into data-points (the chart canvas cannot render in
+ * jsdom; the data contract is this page's logic); @umijs/max useIntl uses
+ * the zh-CN real catalog (every page id has a locale entry; the
+ * disabled/error/retry three groups carry no defaultMessage);
+ * pro-components stubs PageContainer only. The page does not consume
+ * App.useApp -- no App wrapper needed.
  *
- * 坑实证（antd 6.6.0 实测，两条）：
- * - Card loading 态以骨架替换 children（图表不挂载，断言「无图表」比断言
- *   骨架更稳，两者都断）；无 defaultMessage 的 intl id 在 mock 下回落词条
- *   表须自备 ZH map（Invocations 套件同款配方）；
- * - useIntl mock 必须返回稳定单例——本页 load 为 useCallback(..., [intl])
- *   且无 Cluster 页 intlRef 护栏，每渲新对象 → effect 每渲重建 →
- *   setStatus('loading') 无限循环（Maximum update depth exceeded）；
- *   生产侧 umi useIntl 实例恒定，仅 mock 侧需此约束。
+ * Verified pitfalls (antd 6.6.0 measured, two):
+ * - Card loading state replaces children with the skeleton (charts not
+ *   mounted; asserting "no charts" is more stable than asserting the
+ *   skeleton -- both break); an intl id without defaultMessage falls back to
+ *   the catalog under the mock, which must supply its own ZH map (the
+ *   Invocations suite's same recipe);
+ * - the useIntl mock must return a stable singleton -- this page's load is
+ *   useCallback(..., [intl]) and there is no Cluster-page intlRef guard, so a
+ *   fresh object per render rebuilds the effect every render ->
+ *   setStatus('loading') infinite loop (Maximum update depth exceeded);
+ *   the production umi useIntl instance is constant, so only the mock side
+ *   needs this constraint.
  *
- * 现状锁定 / 边界（诚实清单）：本页无登记不可达分支——`p.dau||0` 等
- * 四处数值缺省翼经 0 值真实覆盖（合法业务形态）；`p.minute ? slice : ''`
- * 双翼经完整时间戳/空串覆盖；`?.points || []` 双翼经数据/缺省响应覆盖；
- * catch 的三翼（503 / 非 503 有 resp / err 为 null）全部真实构造。
+ * Status-quo locks / boundaries (honest list): this page registers no
+ * unreachable branches -- the `p.dau||0` etc. four numeric default arms are
+ * genuinely covered via 0-value real data (a legal business form); `p.minute
+ * ? slice : ''` both arms are covered via full timestamps / empty string;
+ * `?.points || []` both arms via the data / default responses; catch's three
+ * arms (503 / non-503 with resp / err null) are all genuinely constructed.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -59,7 +73,7 @@ jest.mock('@/services/api/analytics', () => ({
   fetchWarehouseRevenue: jest.fn(),
 }));
 
-// 图表 canvas 在 jsdom 不可渲染——mock 成 data 序列化占位，数据契约可断言
+// the chart canvas cannot render in jsdom -- mocked as a data-serialization placeholder; the data contract is assertable
 jest.mock('@ant-design/charts', () => ({
   Line: ({ data }: { data?: unknown[] }) => (
     <div data-testid="mock-line" data-points={JSON.stringify(data ?? [])} />
@@ -69,12 +83,12 @@ jest.mock('@ant-design/charts', () => ({
   ),
 }));
 
-// zh-CN 真实词条（locales/zh-CN/pages.ts 同源摘录）；无 defaultMessage 的
-// id 依赖词条表，有 defaultMessage 的直接用之。
-// 坑实证：useIntl 必须返回稳定单例——本页 load 是 useCallback(..., [intl])
-// 且无 Cluster 页的 intlRef 护栏，每渲染新对象 → effect 每渲重建 →
-// setStatus('loading') 无限循环（Maximum update depth exceeded）；生产侧
-// umi useIntl 实例恒定故仅 mock 侧需此约束。
+// zh-CN real catalog (excerpted from locales/zh-CN/pages.ts); ids without defaultMessage
+// rely on the catalog; ids with defaultMessage use it directly.
+// verified pitfall: useIntl must return a stable singleton -- this page's load is useCallback(..., [intl])
+// with no Cluster-page intlRef guard, a fresh object per render -> the effect rebuilds every render ->
+// setStatus('loading') infinite loop (Maximum update depth exceeded); on the production side
+// the umi useIntl instance is constant, so only the mock side needs this constraint.
 jest.mock('@umijs/max', () => {
   const intl = {
     formatMessage: (opts: { id?: string; defaultMessage?: string }) =>
@@ -106,7 +120,7 @@ const mDAU = fetchWarehouseDAU as jest.MockedFunction<typeof fetchWarehouseDAU>;
 const mOnline = fetchWarehouseOnline as jest.MockedFunction<typeof fetchWarehouseOnline>;
 const mRevenue = fetchWarehouseRevenue as jest.MockedFunction<typeof fetchWarehouseRevenue>;
 
-// 0 值行落各 `|| 0` 右翼；空串 minute 落三元左假翼
+// 0-value rows land in each `|| 0` right arm; an empty-string minute lands in the ternary's left false arm
 const DAU_RESP = {
   points: [
     { date: '2026-09-01', dau: 120, newUsers: 3 },
@@ -159,7 +173,7 @@ describe('数据仓库 挂载与映射', () => {
     const lines = await screen.findAllByTestId('mock-line');
     expect(lines).toHaveLength(2);
     await waitFor(() => {
-      // DAU：每 point 展开双序列（DAU 原值 + 新增），0 落 || 0 右翼
+      // DAU: each point expands into two series (raw DAU + new), 0 lands in the || 0 right arm
       expect(pointsOf(lines[0])).toEqual([
         { date: '2026-09-01', value: 120, type: 'DAU' },
         { date: '2026-09-01', value: 3, type: '新增' },
@@ -168,14 +182,14 @@ describe('数据仓库 挂载与映射', () => {
       ]);
     });
 
-    // 分钟在线：slice(11,16) 截断；空串 minute 落 '' 翼；online 0 右翼
+    // minutes online: slice(11,16) truncation; empty-string minute lands in the '' arm; online 0 right arm
     expect(pointsOf(lines[1])).toEqual([
       { minute: '12:34', value: 88 },
       { minute: '', value: 0 },
     ]);
 
-    // 日收入：revenueCents 原值；0 落 || 0 右翼。DATA-004：每个点带自己的
-    // 币种（type），未申报币种落 '-'，不同币种分列不成一条合并总额。
+    // daily revenue: revenueCents verbatim; 0 lands in the || 0 right arm. DATA-004: each point carries its own
+    // currency (type), undeclared currencies land in '-', different currencies are not summed into one merged total.
     const column = await screen.findByTestId('mock-column');
     expect(pointsOf(column)).toEqual([
       { date: '2026-09-01', value: 9999, type: 'USD' },
@@ -183,7 +197,7 @@ describe('数据仓库 挂载与映射', () => {
       { date: '2026-09-02', value: 0, type: '-' },
     ]);
 
-    // ready 后骨架消失
+    // skeleton gone after ready
     expect(document.querySelector('.ant-skeleton')).toBeNull();
   });
 
@@ -228,7 +242,7 @@ describe('数据仓库 形态与失败', () => {
   });
 
   it('非 503（resp 存在 / err null / Error）→ error；重试链接重拉回 ready', async () => {
-    // 翼一：resp 存在但 status=500
+    // arm one: resp exists but status=500
     rejectAll({ response: { status: 500 } });
     const { unmount } = render(<AnalyticsWarehousePage />);
     expect(await screen.findByText('数据仓库查询失败')).toBeInTheDocument();
@@ -236,20 +250,20 @@ describe('数据仓库 形态与失败', () => {
     unmount();
     jest.clearAllMocks();
 
-    // 翼二：reject null → `?.response` null 翼 → error
+    // arm two: reject null -> the `?.response` null arm -> error
     rejectAll(null);
     const second = render(<AnalyticsWarehousePage />);
     expect(await screen.findByText('数据仓库查询失败')).toBeInTheDocument();
     second.unmount();
     jest.clearAllMocks();
 
-    // 翼三：reject Error（resp undefined）→ error + 重试闭环
+    // arm three: reject Error (resp undefined) -> error + retry closed loop
     rejectAll(new Error('warehouse down'));
     render(<AnalyticsWarehousePage />);
     expect(await screen.findByText('数据仓库查询失败')).toBeInTheDocument();
 
-    resolveAll(); // 重试后恢复
-    // 重试操作已从 <a> 改为语义化 link button（CR-FIX-19 a11y），角色随元素变为 button
+    resolveAll(); // recovered after retry
+    // the retry action moved from <a> to a semantic link button (CR-FIX-19 a11y); the role follows the element to button
     fireEvent.click(screen.getByRole('button', { name: /重试/ }));
     await waitFor(() => expect(mDAU).toHaveBeenCalledTimes(2));
     expect(await screen.findAllByTestId('mock-line')).toHaveLength(2);

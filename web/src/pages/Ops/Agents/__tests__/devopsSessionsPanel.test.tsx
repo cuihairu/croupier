@@ -11,14 +11,14 @@ import {
 import { listOpsAgentsByType } from '@/services/api/ops';
 import { getScope, setScope, type Scope } from '@/stores/scope';
 
-// antd Table/Modal/cssinjs 首渲染在本机高负载下可超 jest 默认 5s（CI 毫秒级）；
-// findBy*/waitFor 默认 1s 也不够（Modal/Select portal 经调度器延后渲染）。
+// antd Table/Modal/cssinjs first render can exceed jest's default 5s under this machine's high load (CI is milliseconds);
+// the 1s default of findBy*/waitFor is not enough either (Modal/Select portals render late via the scheduler).
 jest.setTimeout(60000);
 configure({ asyncUtilTimeout: 15000 });
 
-// antd v6 两汉字按钮自动插空格（「接 入」「关 闭」），查询一律用正则容空格；
-// Select 开拉靠 mouseDown（仓内 Certificates 先例），option 从非 hidden
-// dropdown 里点（IncidentReports 同款辅助的 Select 版）。
+// antd v6 auto-inserts spaces in two-CJK-char buttons ("access" / "close"); queries always use a space-tolerant regex;
+// Select open relies on mouseDown (repo Certificates precedent); options are clicked from the non-hidden
+// dropdown (the IncidentReports sibling helper, Select edition).
 const button = (name: RegExp) => screen.findByRole('button', { name });
 
 async function pickAgentOption(label: string) {
@@ -43,9 +43,9 @@ jest.mock('@/services/api/devopsSessions', () => ({
 jest.mock('@/services/api/ops', () => ({
   listOpsAgentsByType: jest.fn(),
 }));
-// 稳定 intl 引用（AUD-034 后组件经 useCallback([intl]) 依赖 intl 身份，
-// 每次渲染新建对象会触发 useEffect 无限重建）；formatMessage 为 jest.fn 以便
-// 断言 i18n 键提取（非内联硬编码）。
+// stable intl reference (after AUD-034 the component depends on intl identity via useCallback([intl]),
+// a fresh object per render rebuilds the useEffect endlessly); formatMessage is a jest.fn so
+// assertions target i18n key extraction (not inline hard-coding).
 const mockFormatMessage = jest.fn(
   ({ defaultMessage }: { defaultMessage?: string }, values?: Record<string, unknown>) =>
     Object.entries(values || {}).reduce(
@@ -61,7 +61,7 @@ jest.mock('@umijs/max', () => ({
   ),
   useIntl: () => mockIntl,
 }));
-// 终端本体由 devopsTerminal.test.tsx 单测覆盖；面板测试只验证会话编排。
+// the terminal itself is covered by devopsTerminal.test.tsx; the panel tests only verify session orchestration.
 jest.mock('../DevopsTerminal', () => ({
   __esModule: true,
   default: ({ sessionId }: { sessionId: string }) => (
@@ -119,7 +119,7 @@ describe('DevopsSessionsPanel', () => {
     renderPanel();
     await screen.findByText('当前 scope 下没有进行中的 SSH 会话。');
     const ids = mockFormatMessage.mock.calls.map((c) => c[0]?.id);
-    // 面板标题/刷新/开会话/空态/列标题/行动作 均走 i18n 键，而非内联字符串。
+    // the panel title / refresh / open-session / empty state / column headers / row actions all go through i18n keys, not inline strings.
     expect(ids).toContain('pages.opsAgents.sessions.title');
     expect(ids).toContain('pages.opsAgents.sessions.refresh');
     expect(ids).toContain('pages.opsAgents.sessions.open');
@@ -186,7 +186,7 @@ describe('DevopsSessionsPanel', () => {
     await waitFor(() => expect(mockedList.mock.calls.length).toBeGreaterThan(1));
   });
 
-  // 切 scope 后旧请求先返回也不能覆盖新 scope 的数据（requestId 守卫）。
+  // an old-scope request returning first must not overwrite the new scope's data (requestId guard).
   it('drops a stale session list response after a scope switch', async () => {
     const initial = getScope();
     const switchEnv = initial.env === 'demo-env' ? 'demo-env-b' : 'demo-env';
@@ -217,15 +217,15 @@ describe('DevopsSessionsPanel', () => {
       .mockResolvedValue([]);
 
     renderPanel();
-    // 第一次拉取（挂载）已发出；切 scope 触发第二次。
+    // the first fetch (mount) has been issued; switching scope triggers the second.
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(1));
     setScope({ ...initial, env: switchEnv }, { persist: false });
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(2));
 
-    // 新 scope 的结果先落地。
+    // the new scope's result lands first.
     resolveFresh([row('sess-fresh', '10.0.0.99', '2026-11-16 00:00:00')]);
     expect(await screen.findByText('sess-fresh')).toBeInTheDocument();
-    // 旧 scope 的请求随后返回：不得覆盖。
+    // the old scope's request returns afterward: it must not overwrite.
     resolveStale([row('sess-stale', '10.0.0.1', '2026-11-16 01:00:00')]);
     expect(await screen.findByText('sess-fresh')).toBeInTheDocument();
     expect(screen.queryByText('sess-stale')).not.toBeInTheDocument();
@@ -243,7 +243,7 @@ describe('DevopsSessionsPanel', () => {
     );
     renderPanel();
     const refresh = await screen.findByRole('button', { name: /刷\s?新/ });
-    // 初始拉取在途：刷新钮呈 loading（复用 loading 态，antd loading 钮不写 disabled 属性）。
+    // the initial fetch is in flight: the refresh button shows loading (reuses the loading state; antd loading buttons do not set the disabled attribute).
     await waitFor(() => expect(refresh.className).toContain('ant-btn-loading'));
     resolveList([]);
     await waitFor(() => expect(refresh.className).not.toContain('ant-btn-loading'));
@@ -281,12 +281,12 @@ describe('DevopsSessionsPanel', () => {
     );
     renderPanel();
     await screen.findByText('sess-a');
-    // 两行关闭按钮：点 sess-a 行的关闭。
+    // two rows' close buttons: click the close button in the sess-a row.
     const closeButtons = await screen.findAllByRole('button', { name: /关\s?闭/ });
     fireEvent.click(closeButtons[0]);
     fireEvent.click(await screen.findByRole('button', { name: '关闭会话' }));
     await waitFor(() => expect(mockedClose).toHaveBeenCalledWith('sess-a'));
-    // sess-a 行按钮呈 loading（按会话 ID 粒度），sess-b 行按钮禁用（防抖）。
+    // the sess-a row button shows loading (per-session-ID granularity); the sess-b row button is disabled (debounced).
     const rowA = screen.getByText('sess-a').closest('.ant-table-row') as HTMLElement;
     const rowB = screen.getByText('sess-b').closest('.ant-table-row') as HTMLElement;
     const btnA = within(rowA).getByRole('button', { name: /关\s?闭/ });
@@ -295,8 +295,8 @@ describe('DevopsSessionsPanel', () => {
     expect(btnB).toBeDisabled();
     resolveClose();
     await waitFor(() => expect(mockedList.mock.calls.length).toBeGreaterThan(1));
-    // 重渲染可能替换行节点：重新取 DOM 再断言 loading 已撤（antd Table 按 key 复用，
-    // 但刷新后节点引用不可靠）。
+    // a re-render may replace the row node: re-fetch the DOM and assert loading was cleared (antd Table reuses
+    // nodes by key, but node references after refresh are unreliable).
     await waitFor(() => {
       const freshRowA = within(
         screen.getByText('sess-a').closest('.ant-table-row') as HTMLElement,

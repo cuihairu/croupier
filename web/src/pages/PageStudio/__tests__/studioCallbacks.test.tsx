@@ -1,21 +1,28 @@
 /**
- * PageStudio 工作台主页（index.tsx）回调收口单测（round-6 覆盖率巡检）：
- * 补 studioActions.test.tsx 未触达的真实 UI 面——抽屉/弹窗关闭回调、
- * 挂载提交失败、mount=1 失效链接静默、版本列表空字段兜底、合并无效
- * revision 守卫、编辑器解除挂载两态文案、无草稿保存守卫、绑定过期
- * 一键同步入口、批量操作空结果兜底、状态过滤清空与 draftRevision=0
- * 兜底；手动合并改为真实渲染 MergeConflictModal（该组件此前全库无
- * 任何测试，桩边界解除后触达 handleManualMergeSubmit 全链）。
- * 服务 API 全部 mock（数据面），子组件不打桩（与 studioActions 相同，
- * 仅 PageEditor/PageRenderer 重组件叶子与 SelectorSyncReportModal——
- * 其已有独立套件——按既有口径替换）。
+ * PageStudio workbench main page (index.tsx) callback-closeout unit test
+ * (round-6 coverage sweep): covers the real UI surface studioActions.test.tsx
+ * did not reach -- drawer/modal close callbacks, submit failure on mount,
+ * the mount=1 dead-link silence, the version-list empty-field fallback, the
+ * merge-invalid revision guard, the editor unmount two-state copy, the
+ * no-draft save guard, the expired-binding one-click sync entry, batch-op
+ * empty-result fallback, status-filter clearing with draftRevision=0
+ * fallback; manual merge now renders the real MergeConflictModal (that
+ * component had no tests in the entire codebase before; after the stub
+ * boundary is lifted it reaches the full handleManualMergeSubmit chain).
+ * All service APIs are mocked (the data face); child components are not
+ * stubbed (same as studioActions -- only the heavy leaf PageEditor and
+ * PageRenderer, and SelectorSyncReportModal, which already has its own
+ * suite, are replaced per the existing convention).
  *
- * 剩余未覆盖分支登记（UI 不可达/桩边界，不写假用例）：
- * - 425-430 updateSelectedDraftSpec（PageEditor 桩不产生 spec 变更事件）；
- * - 694-698 / 1157-1159 handleSyncSelectorsApplied（SelectorSyncReportModal
- *   桩边界，组件自身已有独立套件覆盖）；
- * - 830-837 / 902-903 / 928-929 / 1175 各 handler 的「无页面」守卫——
- *   入口按钮只在选中页面后渲染，UI 无法触达。
+ * Remaining uncovered-branch registry (UI-unreachable / stub-boundary, no
+ * fabricated cases):
+ * - 425-430 updateSelectedDraftSpec (a PageEditor stub emits no spec-change
+ *   event);
+ * - 694-698 / 1157-1159 handleSyncSelectorsApplied (the SelectorSyncReportModal
+ *   stub boundary; the component itself has an independent suite covering it);
+ * - 830-837 / 902-903 / 928-929 / 1175 each handler's "no page" guard --
+ *   the entry buttons only render after a page is selected, so the UI cannot
+ *   reach them.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -95,12 +102,12 @@ jest.mock('@/components/ProposalInbox', () => ({
   ),
 }));
 jest.mock('@/components/PageWorkflowGuide', () => ({ __esModule: true, default: () => null }));
-// MergeConflictModal 本套件刻意不打桩：真实渲染以触达主页手动合并提交链
+// this suite deliberately does not stub MergeConflictModal: the real render reaches the main page's manual-merge submit chain
 jest.mock('@/components/SelectorSync/SelectorSyncReportModal', () => ({
   __esModule: true,
   default: () => null,
 }));
-// 编辑器/渲染器是重组件叶子且与本页回调契约无关（EditorModal.test.tsx 先例）
+// the editor/renderer are heavy leaf components unrelated to this page's callback contracts (the EditorModal.test.tsx precedent)
 jest.mock('@/components/PageEditor', () => ({
   __esModule: true,
   default: ({ mountMenuSlot }: { mountMenuSlot?: React.ReactNode }) => (
@@ -185,7 +192,7 @@ const diffData = (): DiffResponse => ({
   changes: [],
 });
 
-/** dry-run 冲突预览（真实 MergeConflictModal 渲染输入） */
+/** dry-run conflict preview (real MergeConflictModal render input) */
 const conflictPreview = (): MergeResponse => ({
   merged: 0,
   conflicts: 1,
@@ -208,7 +215,7 @@ const renderStudio = () =>
     </AntdApp>,
   );
 
-/** 行内操作按钮序：0 编辑 / 1 预览 / 2 发布或取消发布 / 3 挂载 / 4 更多。 */
+/** inline action button order: 0 edit / 1 preview / 2 publish or unpublish / 3 mount / 4 more. */
 const findRowBtn = async (pageKey: string, idx: number): Promise<HTMLElement> => {
   const strong = await screen.findByText(pageKey, { selector: 'strong' });
   const row = strong.closest('tr');
@@ -218,7 +225,7 @@ const findRowBtn = async (pageKey: string, idx: number): Promise<HTMLElement> =>
   return btn as HTMLElement;
 };
 
-/** 更多下拉里的菜单项（弹层挂在 body 下） */
+/** the menu items in the "more" dropdown (the popup layer is attached under body) */
 const openMore = async (pageKey: string, itemText: string): Promise<void> => {
   fireEvent.click(await findRowBtn(pageKey, 4));
   fireEvent.click(await screen.findByText(itemText));
@@ -240,7 +247,7 @@ const drawerClosed = async (): Promise<void> => {
   await waitFor(() => expect(document.querySelector('.ant-drawer-open')).toBeNull());
 };
 
-/** 按 placeholder 定位 antd v6 Select 根节点（placeholder 是 span 不是 input 属性） */
+/** Locate the antd v6 Select root by placeholder (the placeholder is a span, not an input attribute) */
 const selectByPlaceholder = (text: string): HTMLElement => {
   const ph = Array.from(document.querySelectorAll('.ant-select-placeholder')).find(
     (el) => el.textContent === text,
@@ -249,7 +256,7 @@ const selectByPlaceholder = (text: string): HTMLElement => {
   return ph.closest('.ant-select') as HTMLElement;
 };
 
-/** 打开下拉并点选指定文案的选项 */
+/** Open the dropdown and click the option with the specified copy */
 const pickOption = async (select: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(select.querySelector('input.ant-select-input')!);
   const option = await waitFor(() => {
@@ -367,7 +374,7 @@ describe('挂载菜单失败与失效链接', () => {
     (updatePageMenu as jest.Mock).mockRejectedValue(new Error('boom'));
     renderStudio();
     fireEvent.click(await findRowBtn('op.a', 3));
-    // 先 await 弹窗标题（间隔让 listMenus 解析挂载菜单树，empty 翻转为 false）
+    // first await the dialog title (the interval lets listMenus resolve and mount the menu tree; empty flips to false)
     await screen.findByText('挂载菜单：op.a');
     const modalRoot = modalRootOf('挂载菜单：op.a');
     fireEvent.click(modalRoot.querySelector('.ant-btn-primary')!);
@@ -381,7 +388,7 @@ describe('挂载菜单失败与失效链接', () => {
     window.history.pushState({}, '', '/?focus=ghost.a&mount=1');
     renderStudio();
     await screen.findByText('op.a', { selector: 'strong' });
-    // 草稿就绪后仍无 ghost.a（未 accept）：不打开挂载弹窗、不清理 mount 参数
+    // still no ghost.a after the draft is ready (not accepted): do not open the mount dialog or clear the mount params
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /仅保存草稿/ })).toBeInTheDocument(),
     );
@@ -429,8 +436,8 @@ describe('合并守卫与手动合并全链', () => {
     await waitFor(() => expect(drawerContent()).toContain('必须人工确认 1 个冲突字段'));
     fireEvent.click(screen.getByRole('button', { name: /合并变更/ }));
     fireEvent.click(await screen.findByRole('button', { name: /手动处理冲突/ }));
-    // 真实弹窗渲染：自动合并卡 + 冲突卡（draft/latest 双值）。
-    // 身后的 DiffDrawer 也渲染 query.params 文案，断言限定在弹窗根内。
+    // the real dialog renders: the auto-merge card + the conflict card (draft/latest dual values).
+    // the DiffDrawer behind it also renders query.params copy; the assertion is scoped inside the dialog root.
     expect(await screen.findByText('手动解决冲突')).toBeInTheDocument();
     expect(await screen.findByText('将自动合并 1 个展示字段')).toBeInTheDocument();
     const conflictRoot = modalRootOf('手动解决冲突');
@@ -438,7 +445,7 @@ describe('合并守卫与手动合并全链', () => {
     expect(conflictRoot.textContent).toContain('query.params');
     expect(conflictRoot.textContent).toContain('"a": 1');
     expect(conflictRoot.textContent).toContain('"a": 2');
-    // 未选择解决方式时确定钮禁用
+    // the confirm button is disabled until a resolution is chosen
     const okBtn = () =>
       Array.from(document.querySelectorAll('.ant-modal-footer .ant-btn')).find((b) =>
         b.textContent?.includes('应用合并结果'),
@@ -465,7 +472,7 @@ describe('合并守卫与手动合并全链', () => {
   it('手动合并提交失败：错误提示且弹窗保持打开（可改后重试）', async () => {
     (getPageDraft as jest.Mock).mockResolvedValue(fullDraft());
     (getDiff as jest.Mock).mockResolvedValue(diffData());
-    // 首调=dry-run 冲突预览成功；二调=manual 提交被拒（并发修改等）→ catch 分支
+    // first call = dry-run conflict preview success; second call = manual submit rejected (concurrent modification etc.) -> the catch branch
     (mergeChanges as jest.Mock)
       .mockResolvedValueOnce(conflictPreview())
       .mockRejectedValueOnce(new Error('revision conflict'));
@@ -483,7 +490,7 @@ describe('合并守卫与手动合并全链', () => {
     await waitFor(() => expect(okBtn().disabled).toBe(false));
     fireEvent.click(okBtn());
     expect(await screen.findByText('手动合并失败')).toBeInTheDocument();
-    // 失败路径不关弹窗（可修改后重试），且 dry-run+提交恰好两次调用
+    // the failure path does not close the dialog (retry after editing), and dry-run + submit are called exactly twice
     expect(screen.getByText('手动解决冲突')).toBeInTheDocument();
     expect(mergeChanges).toHaveBeenCalledTimes(2);
   }, 90000);
@@ -520,7 +527,7 @@ describe('合并守卫与手动合并全链', () => {
     fireEvent.click(screen.getByRole('button', { name: /合并变更/ }));
     fireEvent.click(await screen.findByRole('button', { name: /手动处理冲突/ }));
     expect(await screen.findByText('手动解决冲突')).toBeInTheDocument();
-    // 身后隐藏的 MergeModal 仍在 DOM（destroyOnHidden 未开），关闭钮须限定本弹窗
+    // the MergeModal behind it is still in the DOM (destroyOnHidden off); the close button must be scoped to this dialog
     fireEvent.click(modalRootOf('手动解决冲突').querySelector('.ant-modal-close')!);
     await waitFor(() => expect(screen.queryByText('手动解决冲突')).not.toBeInTheDocument());
   }, 90000);
@@ -570,7 +577,7 @@ describe('编辑器保存边界', () => {
         '玩家',
       ),
     );
-    // 清空挂载 TreeSelect（allowClear）→ menuId=null 提交解除挂载
+    // clear the mount TreeSelect (allowClear) -> submit menuId=null to unmount
     const treeSelect = document.querySelector('.ant-modal .ant-select') as HTMLElement;
     fireEvent.mouseEnter(treeSelect);
     fireEvent.click(treeSelect.querySelector('.ant-select-clear')!);

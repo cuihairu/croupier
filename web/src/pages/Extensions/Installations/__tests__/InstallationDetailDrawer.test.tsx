@@ -1,24 +1,33 @@
 /**
- * 安装详情抽屉单测（覆盖率巡检：Extensions 簇 0% → 行覆盖收口）。
+ * Installation detail drawer unit test (coverage sweep: the Extensions cluster
+ * was at 0% -> line-coverage closeout).
  *
- * 锁定契约：打开加载链（detail → adapter 兜底 → schema/config 各自失败静默
- * 兜底、配置/密文回显）、概览四项（启用态/健康/版本/绑定数，禁用与缺省兜底）、
- * 基本信息五行、Schema 预览（title 兜底 key、type Tag、required 标、description、
- * 无 schema 空态）、绑定表（行渲染 + 空态文案）、工具栏四动作（健康检查文案、
- * 测试连接、运行能力 Modal 两态、保存配置 JSON 双解析校验 + 载荷 + onSaved 链）、
- * canExtensionsManage=false 只读形态、关闭回调与 open/row 守卫。
+ * Locked contracts: the open-load chain (detail -> adapter fallback ->
+ * schema/config failing silently with fallbacks, config/ciphertext echo),
+ * overview four items (enabled/health/version/binding count, with disabled and
+ * missing defaults), the five basic-info rows, Schema preview (title falls
+ * back to the key, type Tag, required marker, description, empty state), the
+ * bindings table (row rendering + empty copy), the four toolbar actions
+ * (health-check copy, test connection, run-capability Modal two states, save
+ * config JSON dual validation + payload + onSaved chain), the
+ * canExtensionsManage=false read-only form, the close callback and the
+ * open/row guards.
  *
- * mock 口径：services/api/extensions 七个函数 jest.mock；adapters 走真实实现
- * （纯函数，检验 adapter 兜底翼的真实行为）；SummaryOverview 真实渲染
- * （纯展示，items 文本直出）。@umijs/max 本地 mock（FormattedMessage/useIntl
- * 带 values 插值、useAccess）。
+ * Mock scope: services/api/extensions seven-function jest.mock; adapters use
+ * the real implementations (pure functions, exercising the adapter fallback
+ * arms' real behavior); SummaryOverview renders for real (pure display,
+ * items text straight out). @umijs/max local mock (FormattedMessage/useIntl
+ * with values interpolation, useAccess).
  *
- * 边界（诚实）：
- * 1. 健康检查/测试连接/保存配置的 onClick `if (!target) return` true 翼经 UI
- *    不可达——按钮仅在 `!loading && target` 内容区外的 extra 里，但 target 未
- *    就绪时点击面板仍可触发；target 恒由加载链回填，不可达场景为 detail 接口
- *    reject 后 target 仍 undefined（用例不造假，登记）。
- * 2. 加载链 finally 的 cancelled=true 翼（卸载竞态）不造假断言。
+ * Boundaries (honest):
+ * 1. The health-check/test-connection/save-config onClick `if (!target) return`
+ *    true arm is unreachable via the UI -- the buttons only live in the extra
+ *    outside the `!loading && target` content area, but clicking the panel
+ *    before target is ready can still fire; target is always backfilled by the
+ *    load chain, so the unreachable case is target still undefined after the
+ *    detail request rejects (tests assert no fabricated paths, registered).
+ * 2. The load chain finally's cancelled=true arm (unmount race) asserts no
+ *    fabricated expectations.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -39,7 +48,7 @@ jest.mock('@/services/api/extensions', () => ({
   getExtensionCapabilities: jest.fn(),
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单，允许 mock 工厂延迟绑定
+// mock* prefix variables: the babel-jest hoist whitelist, allowing the mock factory to bind late
 const mockCanManage = jest.fn(() => true);
 
 jest.mock('@umijs/max', () => ({
@@ -147,7 +156,7 @@ function renderDrawer(over?: { open?: boolean; row?: ExtensionInstallationItem |
   return { ...utils, onClose, onSaved };
 }
 
-/** 打开抽屉并等待加载完成（标题出现即 target 就绪） */
+/** Open the drawer and wait for the load to finish (title visible = target ready) */
 async function openAndWait() {
   expect(await screen.findByText('安装详情: ChatOps')).toBeInTheDocument();
 }
@@ -169,19 +178,19 @@ describe('InstallationDetailDrawer 加载与渲染', () => {
     renderDrawer();
     await openAndWait();
 
-    // 概览四项（SummaryOverview items 文本直出）
+    // the four overview items (SummaryOverview items text straight out)
     expect(screen.getByText('已启用')).toBeInTheDocument();
     expect(screen.getByText('健康 healthy')).toBeInTheDocument();
     expect(screen.getByText('版本 1.4.0')).toBeInTheDocument();
     expect(screen.getByText('绑定 2')).toBeInTheDocument();
 
-    // 基本信息五行
+    // the five basic-info rows
     expect(screen.getByText('#7')).toBeInTheDocument();
     expect(screen.getByText('ChatOps (chatops)')).toBeInTheDocument();
     expect(screen.getByText('game:demo')).toBeInTheDocument();
     expect(screen.getByText('agent:agent-1')).toBeInTheDocument();
 
-    // Schema 预览：title 直出 + type Tag + required 标 + description；title 缺省兜底 key
+    // Schema preview: title verbatim + type Tag + required marker + description; title missing falls back to the key
     expect(screen.getByText('端点')).toBeInTheDocument();
     expect(screen.getByText('服务地址')).toBeInTheDocument();
     expect(screen.getByText('required')).toBeInTheDocument();
@@ -189,12 +198,12 @@ describe('InstallationDetailDrawer 加载与渲染', () => {
     expect(screen.getByText('number')).toBeInTheDocument();
     expect(screen.getByText('retries')).toBeInTheDocument();
 
-    // 配置/密文 JSON 回显（getExtensionConfig 优先，adapter 兜底不触达；
-    // getByDisplayValue 对 node.value 折叠空白但期望串不折叠，multiline JSON 用正则）
+    // config/ciphertext JSON echo (getExtensionConfig preferred, adapter fallback not reached;
+    // getByDisplayValue collapses whitespace on node.value but not on the expected string; multiline JSON uses a regex)
     expect(screen.getByDisplayValue(/"endpoint": "http:\/\/x"/)).toBeInTheDocument();
     expect(screen.getByDisplayValue(/"apiKey": "ref\/k"/)).toBeInTheDocument();
 
-    // 绑定表两行：Type/Key/Target/Status/Error
+    // the bindings table two rows: Type/Key/Target/Status/Error
     expect(screen.getByText('chat.echo')).toBeInTheDocument();
     expect(screen.getByText('fn://chat.echo')).toBeInTheDocument();
     expect(screen.getByText('boom')).toBeInTheDocument();
@@ -218,7 +227,7 @@ describe('InstallationDetailDrawer 加载与渲染', () => {
     expect(screen.getByText('版本 -')).toBeInTheDocument();
     expect(screen.getByText('agent:-')).toBeInTheDocument();
     expect(screen.getByText('绑定 0')).toBeInTheDocument();
-    // 绑定表空态文案
+    // the bindings-table empty-state copy
     expect(
       screen.getByText('当前没有运行绑定数据。如果安装未生效，先执行健康检查或重建绑定。'),
     ).toBeInTheDocument();
@@ -236,10 +245,10 @@ describe('InstallationDetailDrawer 加载与渲染', () => {
     renderDrawer();
 
     expect(await screen.findByText('当前没有可参考的 schema 数据')).toBeInTheDocument();
-    // config 接口失败 → adapter 兜底（detail 顶层 config/secretRefs）
+    // config request fails -> adapter fallback (detail top-level config/secretRefs)
     expect(screen.getByDisplayValue(/"from": "detail"/)).toBeInTheDocument();
     expect(screen.getByDisplayValue(/"k": "v"/)).toBeInTheDocument();
-    // adapter 兜底空对象翼：detail 也不带 → '{}' 文本
+    // adapter-fallback empty-object arm: detail carries none too -> the '{}' text
   });
 
   it('adapter 兜底空对象翼：detail 无 config/secretRefs 且接口失败 → 双 `{}` 回显', async () => {
@@ -278,7 +287,7 @@ describe('InstallationDetailDrawer 工具栏动作', () => {
     await waitFor(() => expect(mHealth).toHaveBeenCalledWith(7));
     expect(await screen.findByText('健康检查完成: ok')).toBeInTheDocument();
 
-    // 响应无 status：`?? 'unknown'` 右翼
+    // response without status: the `?? 'unknown'` right arm
     mHealth.mockResolvedValue({} as never);
     fireEvent.click(screen.getByRole('button', { name: '健康检查' }));
     expect(await screen.findByText('健康检查完成: unknown')).toBeInTheDocument();
@@ -306,7 +315,7 @@ describe('InstallationDetailDrawer 工具栏动作', () => {
       expect(modal.textContent).toContain('cap.broadcast');
     });
 
-    // 关闭后再次打开：响应无 capabilities 键（`|| []` 右翼）→ 空态文案
+    // reopen after close: response without a capabilities key (the `|| []` right arm) -> empty-state copy
     fireEvent.click(modal.querySelector('.ant-modal-close') as HTMLElement);
     mCaps.mockResolvedValue({} as never);
     fireEvent.click(screen.getByRole('button', { name: '查看运行能力' }));
@@ -336,13 +345,13 @@ describe('InstallationDetailDrawer 工具栏动作', () => {
     const configArea = screen.getByDisplayValue(/"endpoint": "http:\/\/x"/);
     const secretArea = screen.getByDisplayValue(/"apiKey": "ref\/k"/);
 
-    // config 非法翼
+    // the config invalid arm
     fireEvent.change(configArea, { target: { value: '{oops' } });
     fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
     expect(await screen.findByText('配置 JSON 格式错误')).toBeInTheDocument();
     expect(mUpdate).not.toHaveBeenCalled();
 
-    // config 合法 + secretRefs 非法翼
+    // config valid + secretRefs invalid arm
     fireEvent.change(configArea, { target: { value: '{"endpoint":"http://z"}' } });
     fireEvent.change(secretArea, { target: { value: 'not-json' } });
     fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
@@ -361,7 +370,7 @@ describe('InstallationDetailDrawer 分支补充', () => {
         }),
     );
     renderDrawer();
-    // extra 按钮在内容区就绪前即可见（Drawer 常驻渲染）
+    // the extra buttons are visible before the content area is ready (the Drawer renders persistently)
     await screen.findByRole('button', { name: '健康检查' });
 
     fireEvent.click(screen.getByRole('button', { name: '健康检查' }));
@@ -374,7 +383,7 @@ describe('InstallationDetailDrawer 分支补充', () => {
     expect(mUpdate).not.toHaveBeenCalled();
     expect(screen.queryByText('扩展能力列表')).not.toBeInTheDocument();
 
-    // 放行加载链：标题就绪，动作恢复可用
+    // let the load chain proceed: title ready, actions usable again
     resolveDetail({ installation: item, bindings });
     expect(await screen.findByText('安装详情: ChatOps')).toBeInTheDocument();
   });
@@ -425,7 +434,7 @@ describe('InstallationDetailDrawer 分支补充', () => {
     inst.unmount();
     resolveDetail({ installation: item, bindings });
     await new Promise((r) => setTimeout(r, 30));
-    expect(mSchema).toHaveBeenCalled(); // 加载链继续执行至 cancelled 检查后返回
+    expect(mSchema).toHaveBeenCalled(); // the load chain continues to the cancelled check before returning
   });
 });
 
