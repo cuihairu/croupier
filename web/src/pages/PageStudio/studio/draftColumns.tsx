@@ -17,18 +17,18 @@ import { formatDate, pageTypeLabel, statusColor } from './shared';
 
 const { Text } = Typography;
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The minimal intl structure accepted by the module-level copy helpers (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
     values?: Record<string, string | number>,
   ) => string;
-  /** 当前界面语言（BCP47），本地化文案渲染用 */
+  /** The current UI language (BCP47), used to render localized copy */
   locale: string;
 };
 
-/** 草稿列表列定义：操作列回调（发布/编辑/预览/重生成/版本/变更链/对比）
- * 由工作台主页注入；modal（regenerate 二次确认）随回调一起传入。 */
+/** The draft list column definitions: the action-column callbacks (publish/edit/preview/regenerate/versions/change chain/compare)
+ * are injected by the workbench home; modal (the regenerate confirmation) comes in with the callbacks. */
 export function buildDraftColumns(
   handlers: {
     onEdit: (pageKey: string, type: PageType) => void;
@@ -39,7 +39,7 @@ export function buildDraftColumns(
     onVersions: (pageKey: string) => void;
     onChangeChain: (pageKey: string) => void;
     onDiff: (pageKey: string) => void;
-    /** 挂载菜单（menu_items 驱动控制台导航；null=解除） */
+    /** The mounted menu (menu_items drives console navigation; null = unmount) */
     onMountMenu: (record: PageSpecDraftSummary) => void;
   },
   modal: { confirm: (config: { title: string; content: string; onOk: () => void }) => void },
@@ -83,8 +83,8 @@ export function buildDraftColumns(
       key: 'resources',
       width: 140,
       ellipsis: true,
-      // #30：页面→资源关联由服务端读取时计算（resourceKey ∪ binding 函数
-      // 契约资源），多资源页展开展示；旧 payload 缺 resources 时回退单列。
+      // #30: the page-to-resource association is computed server-side at read time (the resourceKey plus the binding functions'
+      // contract resources); multi-resource pages expand into several entries; a legacy payload without resources falls back to one column.
       render: (_, record) => {
         const resources =
           record.resources && record.resources.length > 0

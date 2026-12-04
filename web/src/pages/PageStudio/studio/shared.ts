@@ -1,10 +1,10 @@
 import { getIntl } from '@umijs/max';
 import type { PageSpecDraftSummary, PageType } from '@/types/dashboard';
 
-/** 页面工作台共享工具（列表列 / 版本历史 / 变更链共用）。 */
+/** Shared page-workbench helpers (used by the list columns / version history / change chain alike). */
 
-// 展示 label 经 getIntl 求值（工具函数无组件上下文；SelectLang 切语言整页
-// 刷新后重新求值，先例 services/api/bugs.ts）；PageType 枚举值是逻辑契约不动
+// Display labels resolve through getIntl (helpers have no component context; switching the language via SelectLang refreshes the
+// whole page and they re-resolve; precedent: services/api/bugs.ts); the PageType enum values are a logic contract and stay fixed
 const intl = getIntl();
 
 export function statusColor(status: PageSpecDraftSummary['status']) {
@@ -46,7 +46,7 @@ export function pageTypeLabel(type: PageType): string {
   }
 }
 
-/** URL ?focus= 参数：进入工作台时聚焦指定页面（ProposalInbox 联动）。 */
+/** The URL ?focus= parameter: focuses the given page when entering the workbench (the ProposalInbox linkage). */
 export function currentFocusPageKey(): string {
   if (typeof window === 'undefined') {
     return '';
@@ -54,7 +54,7 @@ export function currentFocusPageKey(): string {
   return new URLSearchParams(window.location.search).get('focus') || '';
 }
 
-/** URL ?mount=1 参数：配合 focus，进入工作台后自动打开该页面的挂载菜单弹窗。 */
+/** The URL ?mount=1 parameter: together with focus, opens that page's mount-menu dialog automatically after entering the workbench. */
 export function currentMountFlag(): boolean {
   if (typeof window === 'undefined') {
     return false;
@@ -62,7 +62,7 @@ export function currentMountFlag(): boolean {
   return new URLSearchParams(window.location.search).get('mount') === '1';
 }
 
-/** 消费一次后清除 mount 参数，避免刷新/返回时重复打开挂载弹窗。 */
+/** Clears the mount parameter after consuming it once, so a refresh/back never reopens the mount dialog. */
 export function clearMountParam(): void {
   if (typeof window === 'undefined') {
     return;
