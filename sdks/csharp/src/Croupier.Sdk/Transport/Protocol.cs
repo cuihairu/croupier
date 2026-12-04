@@ -189,10 +189,10 @@ public static class Protocol
     }
 
     /// <summary>
-    /// 控制消息（心跳/注册/drain）：双车道派发的控制车道成员，与
-    /// Go/JS/Java/Python 同一清单。控制帧走独立车道永不 fail-fast——
-    /// 业务队列打满不得饿死心跳，否则 Agent 误判会话死亡、过载升级
-    /// 为连接雪崩。
+    /// Control messages (heartbeat/register/drain): members of the control lane in the two-lane dispatch, the
+    /// same inventory as Go/JS/Java/Python. Control frames run on their own lane and never fail fast --
+    /// a full business queue must not starve heartbeats, or the agent misreads the session as dead and an overload escalates
+    /// into a connection avalanche.
     /// </summary>
     public static bool IsControlRequest(int msgId)
     {

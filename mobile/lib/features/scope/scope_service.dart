@@ -1,4 +1,4 @@
-/// Scope 服务（设计稿 §3.3）：游戏/环境列表 + 持久化所选 scope。
+/// The scope service (design §3.3): game/env lists + persisting the selected scope.
 library;
 
 import '../../core/api/api_client.dart';
@@ -25,8 +25,8 @@ class ScopeService {
   final ApiClient client;
   final SessionStore sessionStore;
 
-  /// 游戏列表（非 scoped 端点）。响应形态不合法时 fail-fast，
-  /// 不静默当空列表（对齐 Web 端 mock 兜底教训）。
+  /// The game list (a non-scoped endpoint). Fail-fast when the response shape is invalid,
+  /// never silently treating it as an empty list (aligned with the Web-side mock-fallback lesson).
   Future<List<ScopeGame>> fetchGames() async {
     final data = await client.get<Map<String, Object?>>(gamesPath);
     final raw = data['games'];
@@ -55,7 +55,7 @@ class ScopeService {
     return games;
   }
 
-  /// 持久化所选 scope（服务端兜底口径）。响应仅 {ok: true}，失败抛 ApiError。
+  /// Persists the selected scope (the server-side fallback). The response is just {ok: true}; failure throws ApiError.
   Future<void> saveScope(String gameId, String env) async {
     await client.put<Map<String, Object?>>(
       scopePath,
