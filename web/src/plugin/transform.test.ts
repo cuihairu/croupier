@@ -1,7 +1,7 @@
 import { applyTransform, getByPath, type Transform } from './transform';
 import type { JSONValue } from '@/types/dashboard';
 
-/** 测试用宽松构造：指令节点是开放形状，走 double-cast 进 Transform */
+/** The test's loose construction: the directive node is an open shape, entering Transform via a double cast */
 const t = (value: Record<string, unknown>): Transform => value as unknown as Transform;
 
 describe('applyTransform', () => {
@@ -69,7 +69,7 @@ describe('getByPath', () => {
   it('非 \w 键名走 else 分支直取；数组上取 dashed 键 → undefined', () => {
     expect(getByPath(obj, '$.dash-key')).toBe(1);
     expect(getByPath(obj, '$.dash-key.deeper')).toBeUndefined();
-    // cur 是数组（typeof object 但被 isObject 排除）→ else 分支中断
+    // cur is an array (typeof object but excluded by isObject) -> the else branch breaks out
     expect(getByPath(obj, '$.arr.x-y')).toBeUndefined();
   });
 });
@@ -89,7 +89,7 @@ describe('applyTransform template：字面量与路径拼接', () => {
       v: 7,
       k: 1,
     });
-    // 显式 undefined 值同样走兜底 return（非 directive / 非对象）
+    // an explicit undefined value also takes the fallback return (not a directive / not an object)
     expect(applyTransform(root, t({ template: { u: undefined, k: 1 } }))).toEqual({ k: 1 });
   });
 
@@ -176,7 +176,7 @@ describe('applyTransform template：forEach / map / pluck', () => {
   });
 
   it('forEach where：参数为标量自动包装 / 根相对参数 $$.', () => {
-    // 非数组参数 → [值]，与 undefined 比较恒不等 → []
+    // a non-array argument -> [value]; compared against undefined it never equals -> []
     expect(
       applyTransform(
         root,
@@ -187,7 +187,7 @@ describe('applyTransform template：forEach / map / pluck', () => {
         }),
       ),
     ).toEqual([]);
-    // 根相对：n < $$.scale（全部成立）
+    // root-relative: n < $$.scale (holds for all)
     expect(
       applyTransform(
         root,
@@ -219,7 +219,7 @@ describe('applyTransform template：forEach / map / pluck', () => {
   });
 
   it('forEach where：contains / match 参数缺失时按空串处理', () => {
-    // contains 两侧路径均未命中 → '' includes '' → 全部保留
+    // contains with both path lookups missing -> '' includes '' -> everything kept
     expect(
       applyTransform(
         root,
@@ -234,7 +234,7 @@ describe('applyTransform template：forEach / map / pluck', () => {
         }),
       ),
     ).toEqual(['x', 'y']);
-    // match 左参未命中 → '' 不匹配 'a'
+    // match with the left argument missing -> '' does not match 'a'
     expect(
       applyTransform(
         root,
@@ -249,7 +249,7 @@ describe('applyTransform template：forEach / map / pluck', () => {
         }),
       ),
     ).toEqual([]);
-    // match 右参缺失 → 空正则匹配任意串 → 全部保留
+    // match with the right argument missing -> the empty regex matches every string -> everything kept
     expect(
       applyTransform(
         root,
@@ -302,7 +302,7 @@ describe('applyTransform template：forEach / map / pluck', () => {
     expect(
       applyTransform(root, t({ template: { pluck: { path: '$.scale', value: '$.n' } } })),
     ).toEqual([]);
-    // 显式 undefined 值 → resolveValue 兜底 undefined → 过滤
+    // an explicit undefined value -> resolveValue backstops to undefined -> filtered out
     expect(
       applyTransform(root, t({ template: { pluck: { path: '$.items', value: undefined } } })),
     ).toEqual([]);

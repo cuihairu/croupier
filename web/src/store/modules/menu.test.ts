@@ -1,23 +1,34 @@
 /**
- * 登录态菜单全局 store 单测（覆盖率补缺轮：store/modules/menu.ts 73 行 0% →
- * 收口——唯一消费方 app.tsx 无测试，本模块此前零覆盖）。
+ * The logged-in menus' global store unit test (the coverage gap
+ * round: store/modules/menu.ts 73 lines 0% -> closed -- the sole
+ * consumer app.tsx has no test; this module previously had zero
+ * coverage).
  *
- * 锁定契约：
- * - 初始态：getCachedAccessibleMenus()=null（useSyncExternalStore 快照 null
- *   → hook loaded=false）；
- * - refresh 成功：listAccessibleMenus → cached 落位 + emit 通知订阅者；
- * - 缓存命中：非 force 且 cached 有值 → 直接回缓存、不发请求；
- * - force=true 绕过缓存重拉；
- * - 并发去重：inflight 共享——两次并发 refresh 仅 1 次 API 调用、同结果；
- * - settle 后 inflight 清空（finally）——后续 force 可再发；
- * - reject：错误透传、cached 保持 null（不写坏缓存）、inflight 清空可重试；
- * - resetAccessibleMenus：清缓存清 inflight + emit（登出/身份失效链）；
- * - 订阅/退订：退订后 emit 不再触发（返回值即 delete 结果）；
- * - useAccessibleMenus.refresh 恒走 force=true（有缓存也重拉）。
+ * Locked contracts:
+ * - the initial state: getCachedAccessibleMenus()=null (the
+ *   useSyncExternalStore snapshot null -> the hook loaded=false);
+ * - refresh success: listAccessibleMenus -> the cached placement +
+ *   emit notifying the subscribers;
+ * - a cache hit: non-force with a cached value -> returns the cache
+ *   directly, no request sent;
+ * - force=true bypasses the cache and re-pulls;
+ * - concurrent dedup: the inflight is shared -- two concurrent
+ *   refreshes make only 1 API call with the same result;
+ * - after settle the inflight clears (finally) -- a later force can
+ *   fire again;
+ * - reject: the error passes through, cached stays null (no cache
+ *   poisoning), the inflight clears so a retry is possible;
+ * - resetAccessibleMenus: clears the cache and the inflight + emit
+ *   (the logout/identity-invalidation chain);
+ * - subscribe/unsubscribe: after unsubscribing an emit no longer
+ *   fires (the return value is the delete result);
+ * - useAccessibleMenus.refresh always goes force=true (re-pulls
+ *   even with a cache).
  *
- * mock 口径：@/services/api/menu 只 mock listAccessibleMenus（类型导入编译期
- * 擦除）。模块级单例态——beforeEach 经 resetAccessibleMenus() 归零，防跨用例
- * 缓存毒化。
+ * Mock conventions: @/services/api/menu mocks only
+ * listAccessibleMenus (type imports erase at compile time).
+ * Module-level singleton state -- beforeEach zeroes it via
+ * resetAccessibleMenus(), preventing cross-case cache poisoning.
  */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import {
@@ -59,7 +70,7 @@ const TREE: MenuItem[] = [
 
 beforeEach(() => {
   jest.clearAllMocks();
-  resetAccessibleMenus(); // 单例态归零
+  resetAccessibleMenus(); // zero the singleton state
 });
 
 describe('菜单 store 缓存与刷新', () => {
@@ -75,7 +86,7 @@ describe('菜单 store 缓存与刷新', () => {
     expect(mList).toHaveBeenCalledTimes(1);
     expect(out).toBe(TREE);
     expect(getCachedAccessibleMenus()).toBe(TREE);
-    expect(seen).toEqual([TREE]); // emit 携带新缓存
+    expect(seen).toEqual([TREE]); // emit carries the new cache
     off();
   });
 
@@ -85,7 +96,7 @@ describe('菜单 store 缓存与刷新', () => {
 
     const again = await refreshAccessibleMenus();
     expect(again).toBe(TREE);
-    expect(mList).toHaveBeenCalledTimes(1); // 第二次未发请求
+    expect(mList).toHaveBeenCalledTimes(1); // the second call sent no request
   });
 
   it('force=true 绕过缓存重拉', async () => {
@@ -106,7 +117,7 @@ describe('菜单 store 缓存与刷新', () => {
     mList.mockReturnValueOnce(new Promise((r) => (release = r)) as never);
 
     const p1 = refreshAccessibleMenus();
-    const p2 = refreshAccessibleMenus(true); // 并发期 force 也共享 inflight
+    const p2 = refreshAccessibleMenus(true); // a force during the concurrent window also shares the inflight
     expect(mList).toHaveBeenCalledTimes(1);
 
     release(TREE);
@@ -129,7 +140,7 @@ describe('菜单 store 缓存与刷新', () => {
     await expect(refreshAccessibleMenus()).rejects.toThrow('boom');
     expect(getCachedAccessibleMenus()).toBeNull();
 
-    // finally 已清 inflight——重试正常发起且成功落缓存
+    // the finally has cleared the inflight -- the retry fires normally and lands the cache on success
     mList.mockResolvedValueOnce(TREE);
     const out = await refreshAccessibleMenus();
     expect(out).toBe(TREE);
@@ -178,11 +189,11 @@ describe('useAccessibleMenus hook', () => {
 
   it('hook refresh 恒 force：已有缓存仍重拉', async () => {
     mList.mockResolvedValueOnce(TREE);
-    await refreshAccessibleMenus(); // 预置缓存
+    await refreshAccessibleMenus(); // pre-seed the cache
     expect(mList).toHaveBeenCalledTimes(1);
 
     const { result } = renderHook(() => useAccessibleMenus());
-    expect(result.current.loaded).toBe(true); // 直接读到缓存
+    expect(result.current.loaded).toBe(true); // reads the cache directly
 
     const fresh = TREE.slice(1);
     mList.mockResolvedValueOnce(fresh);
@@ -190,7 +201,7 @@ describe('useAccessibleMenus hook', () => {
       await result.current.refresh();
     });
 
-    expect(mList).toHaveBeenCalledTimes(2); // force 绕过缓存
+    expect(mList).toHaveBeenCalledTimes(2); // force bypasses the cache
     await waitFor(() => expect(result.current.menus).toBe(fresh));
   });
 });

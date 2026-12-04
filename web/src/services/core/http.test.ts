@@ -17,7 +17,7 @@ const jsonResponse = (body: unknown, status = 200) =>
     ok: status >= 200 && status < 300,
     status,
     text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
-    // 与真实 Response 一致：json 走真解析，畸形体抛 SyntaxError
+    // consistent with a real Response: json does the real parsing; a malformed body throws SyntaxError
     json: async () => JSON.parse(typeof body === 'string' ? body : JSON.stringify(body)),
   }) as Response;
 
@@ -25,7 +25,7 @@ describe('fetchJSON', () => {
   let fetchSpy: jest.SpyInstance;
 
   beforeAll(() => {
-    // jsdom 无 global.fetch：补占位实现后再 spy（spyOn 需要属性已存在）
+    // jsdom has no global.fetch: add a placeholder implementation before spying (spyOn needs the property to exist)
     if (typeof global.fetch !== 'function') {
       Object.defineProperty(global, 'fetch', { value: async () => ({}), writable: true });
     }
@@ -83,7 +83,7 @@ describe('fetchJSON', () => {
   });
 
   it('localStorage access throwing (blocked storage) degrades to no Authorization header', async () => {
-    // 隐私模式/存储被策略禁用：getItem 抛错不能中断请求
+    // private mode / storage disabled by policy: a getItem throw must not interrupt the request
     (localStorage.getItem as unknown as jest.Mock).mockImplementationOnce(() => {
       throw new Error('SecurityError');
     });
@@ -101,7 +101,7 @@ describe('fetchJSON', () => {
 
     expect(mockedWaitFor).toHaveBeenCalledWith('/api/v1/pages');
     expect(mockedApply).toHaveBeenCalledTimes(1);
-    // scope header 由 applyScopeHeaders 假体注入的调用形参体现（Headers 实例）
+    // the scope header shows up in the call arguments injected by the applyScopeHeaders stand-in (a Headers instance)
     expect(mockedApply.mock.calls[0][0]).toBeInstanceOf(Headers);
   });
 
@@ -146,11 +146,11 @@ describe('createEventSource', () => {
   let sseFetchSpy: jest.SpyInstance;
 
   beforeAll(() => {
-    // jsdom 无 global.fetch：SSE 流走 fetch，先补占位实现再 spy
+    // jsdom has no global.fetch: the SSE stream goes through fetch; add a placeholder implementation before spying
     if (typeof global.fetch !== 'function') {
       Object.defineProperty(global, 'fetch', { value: async () => ({}), writable: true });
     }
-    // jsdom 未实现 TextEncoder/TextDecoder（帧解析依赖）：以 Node util 补齐
+    // jsdom does not implement TextEncoder/TextDecoder (the frame parsing depends on them); backfill from Node's util
     if (typeof global.TextDecoder === 'undefined') {
       Object.defineProperty(global, 'TextDecoder', { value: NodeTextDecoder, writable: true });
     }
@@ -168,7 +168,7 @@ describe('createEventSource', () => {
     sseFetchSpy?.mockRestore();
   });
 
-  // C-004：token 走 Authorization 头，绝不进 URL/日志/Referer。
+  // C-004: the token goes in the Authorization header and never into the URL/logs/Referer.
   const pendingFetch = () => (_url: unknown, init?: RequestInit) =>
     new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
@@ -262,8 +262,8 @@ describe('createEventSource', () => {
   });
 
   it('parses SSE frames with mixed line endings (CRLF/LF/CR)', async () => {
-    // 服务端混用行尾：\r\n\n（CRLF+LF）与纯 \r\r（CR）都应正常分帧，
-    // 不得延迟/粘连/漏解析。
+    // mixed server line endings: both \r\n\n (CRLF+LF) and pure \r\r (CR) must frame normally,
+    // with no delay, no gluing, no missed parses.
     const chunks = [
       'event: connected\r\ndata: {"status":"connected"}\r\n\n',
       'event: message\rdata: {"online":1}\r\r',

@@ -1,17 +1,24 @@
 /**
- * 账号安全策略子 Tab 单测。
+ * The account-security policy sub-tab unit test.
  *
- * 锁定契约：六键快照读（回填 + 未配置回零，唯一例外 approvalStepUpOtp
- * 默认开）/写（bool 开关与数字直提、空值/false/0 = 清除覆盖回默认全关，
- * defaultOn 键关闭时显式落 false 不清除）/加载与保存失败路径。
+ * Locked contracts: the six-key snapshot read (backfill + unconfigured
+ * back to zero, the sole exception approvalStepUpOtp defaulting on) /
+ * write (bool switches and numbers pass through directly; an empty
+ * value, false, 0 = clearing the override back to the all-off
+ * defaults; a defaultOn key explicitly writes false when turned off
+ * instead of clearing) / the load and save failure paths.
  *
- * mock 口径沿用 __tests__/index.test.tsx：services/api/sites 三方法 jest.mock、
- * @umijs/max 本地 mock。message 提示经真实 antd App 渲染进 portal，用 DOM
- * 文本断言；开关无 accessible name，按 DOM 序索引定位（approvalStepUpOtp
- * 在前，其后 mfaRequired）。
+ * Mock conventions follow __tests__/index.test.tsx: the three
+ * services/api/sites methods jest.mocked; the @umijs/max local mock.
+ * The message notice renders really into a portal through the antd
+ * App; assert by DOM text. The switches have no accessible name;
+ * locate by DOM order index (approvalStepUpOtp first, mfaRequired
+ * after it).
  *
- * 边界（诚实）：保存按钮在 Form.Item 之外的 Row 内（与 NotificationTab 不同，
- * 不能用 .ant-form-item 定位），按 .ant-row 定位并断言所在行含对应控件。
+ * Boundary (honest): the save button sits in a Row outside the
+ * Form.Item (unlike NotificationTab it cannot be located via
+ * .ant-form-item); locate by .ant-row and assert the row contains
+ * the corresponding control.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -67,14 +74,14 @@ function renderTab() {
   );
 }
 
-/** 控件所在 Row 内的「保存」按钮（按钮在 Form.Item 外；排除 Form.Item 内部的 ant-form-item-row） */
+/** The save button inside the control's Row (the button is outside the Form.Item; exclude the ant-form-item-row inside Form.Items) */
 function saveButtonOf(control: HTMLElement): HTMLElement {
   const row = control.closest('.ant-row:not(.ant-form-item-row)');
   expect(row).not.toBeNull();
   return within(row as HTMLElement).getByRole('button', { name: '保存' });
 }
 
-/** 按卡标题取卡片根节点（#56 起双卡并存：账号安全策略 + 出站安全与限制，查询须按卡收窄） */
+/** Take a card's root node by its title (since #56 two cards coexist: the account-security policy + outbound security and limits; queries must narrow to the card) */
 function cardOf(title: string): HTMLElement {
   const heading = screen.getByText(title);
   return heading.closest('.ant-card') as HTMLElement;
@@ -132,11 +139,11 @@ describe('SecurityTab 加载', () => {
   });
 
   it('加载失败：错误提示走 extractErrorMessage 兜底文案，表单落默认关闭态', async () => {
-    mFetch.mockRejectedValue(undefined); // 非 Error 对象：锁定 fallback 分支
+    mFetch.mockRejectedValue(undefined); // a non-Error object: locks the fallback branch
     renderTab();
 
     expect(await screen.findByText('加载账号安全策略失败')).toBeInTheDocument();
-    // 表单仍渲染（Card 只在 loading 期出骨架），字段未回填 = 默认全关
+    // the form still renders (the Card shows a skeleton only while loading); no field backfill = all-off defaults
     within(cardOf('账号安全策略'))
       .getAllByRole('switch')
       .forEach((sw) => expect(sw).not.toBeChecked());
@@ -169,10 +176,10 @@ describe('SecurityTab 保存（saveKey）', () => {
     expect(mSet).not.toHaveBeenCalled();
   });
 
-  // #61：defaultOn 键的保存语义与其余 bool 键相反——默认开，关闭必须显式
-  // 落 false（走 clear 会回到开、关不掉）。
+  // #61: a defaultOn key's save semantics invert the other bool keys -- default on; turning off must explicitly
+  // write false (clearing would return it to on and it could not be turned off).
   it('approvalStepUpOtp 关闭：显式 setSiteSetting(key, false)，不走 clear', async () => {
-    renderTab(); // baseSettings.approvalStepUpOtp = true（默认开）
+    renderTab(); // baseSettings.approvalStepUpOtp = true (the default-on)
     const stepUp = (await within(cardOf('账号安全策略')).findAllByRole('switch'))[0];
     expect(stepUp).toBeChecked();
     fireEvent.click(stepUp); // → false
@@ -210,7 +217,7 @@ describe('SecurityTab 保存（saveKey）', () => {
   it('数字 0 = 清除覆盖：走 clearSiteSetting 且不带 0', async () => {
     mFetch.mockResolvedValue({ ...baseSettings, passwordMaxAgeDays: 30 });
     renderTab();
-    const [, maxAge] = await screen.findAllByRole('spinbutton'); // DOM 序：minLength 在前
+    const [, maxAge] = await screen.findAllByRole('spinbutton'); // DOM order: minLength first
     expect(maxAge).toHaveValue('30');
     fireEvent.change(maxAge, { target: { value: '0' } });
     fireEvent.click(saveButtonOf(maxAge));

@@ -1,4 +1,4 @@
-/** utils/format 全量直测：此前仅经 LoginLogs/OperationLogs 间接覆盖。 */
+/** Full direct tests of utils/format: previously covered only indirectly via LoginLogs/OperationLogs. */
 import {
   formatBytes,
   formatDateTime,
@@ -11,9 +11,9 @@ describe('formatBytes', () => {
   it('按数量级选择单位与小数位', () => {
     expect(formatBytes(0)).toBe('0 B');
     expect(formatBytes(-5)).toBe('-');
-    expect(formatBytes(5)).toBe('5.00 B'); // value < 10 → 两位小数
-    expect(formatBytes(99)).toBe('99.0 B'); // 10 ≤ value < 100 → 一位小数
-    expect(formatBytes(512)).toBe('512 B'); // value ≥ 100 → 取整
+    expect(formatBytes(5)).toBe('5.00 B'); // value < 10 -> two decimals
+    expect(formatBytes(99)).toBe('99.0 B'); // 10 <= value < 100 -> one decimal
+    expect(formatBytes(512)).toBe('512 B'); // value >= 100 -> rounded
     expect(formatBytes(4096)).toBe('4.00 KB');
     expect(formatBytes(153600)).toBe('150 KB');
     expect(formatBytes(1048576)).toBe('1.00 MB');
@@ -48,7 +48,7 @@ describe('formatNumber / formatDateTime', () => {
     expect(formatDateTime('')).toBe('-');
     const formatted = formatDateTime('2024-01-01T12:00:00Z');
     expect(formatted).toMatch(/2024/);
-    expect(formatted).not.toBe('2024-01-01T12:00:00Z'); // 已本地化重排
+    expect(formatted).not.toBe('2024-01-01T12:00:00Z'); // already localized and re-ordered
   });
 
   it('withTz（D5）：追加显式浏览器时区标签 UTC±HH:MM，默认不带', () => {
@@ -56,19 +56,19 @@ describe('formatNumber / formatDateTime', () => {
     const withTz = formatDateTime('2024-01-01T12:00:00Z', true);
     expect(plain).not.toMatch(/\(UTC/);
     expect(withTz).toMatch(/\(UTC[+-]\d{2}:\d{2}\)$/);
-    // 同一输入的本地时间部分一致，仅追加标签
+    // the same input's local-time parts agree; only the label is appended
     expect(withTz.startsWith(plain)).toBe(true);
   });
 
   it('非法日期字符串 → 原值透传（catch 分支）', () => {
-    // 在 Node/某些环境下 toLocaleString 不抛异常而是返回 "Invalid Date"
-    // 这里只验证不抛异常且返回字符串
+    // under Node/certain environments toLocaleString does not throw but returns "Invalid Date"
+    // here only that it does not throw and returns a string is verified
     expect(typeof formatDateTime('not-a-date')).toBe('string');
     expect(typeof formatDateTime('invalid')).toBe('string');
   });
 
   it('toLocaleString 抛异常 → catch 回退原串', () => {
-    // 强制触发 catch：在无效 Date 上模拟 toLocaleString 抛错
+    // force the catch: simulate toLocaleString throwing on an invalid Date
     const origLocaleString = Date.prototype.toLocaleString;
     Date.prototype.toLocaleString = function () {
       throw new RangeError('Invalid time value');

@@ -1,5 +1,5 @@
 /**
- * F11 验收测试：异步任务进度内嵌面板
+ * The F11 acceptance test: the async task progress embedded panel
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TaskProgressPanel from '@/pages/Functions/Invoke/TaskProgressPanel';
@@ -43,7 +43,7 @@ describe('F11: TaskProgressPanel', () => {
     });
     expect(screen.getByTestId('task-status').textContent).toBe('已完成');
     expect(onCompleted).toHaveBeenCalledWith({ done: true });
-    // 终态后停止轮询
+    // polling stops after the terminal state
     const calls = fetchTaskResult.mock.calls.length;
     await act(async () => {
       jest.advanceTimersByTime(6000);
@@ -82,8 +82,8 @@ describe('F11: TaskProgressPanel', () => {
       .mockResolvedValueOnce({ state: 'succeeded', payload: null });
     const onCompleted = jest.fn();
     render(<TaskProgressPanel taskId="t5" onCompleted={onCompleted} />);
-    // 第一轮 rejected → catch 内重新安排 timer；需要先 flush 微任务让
-    // rejection 续体注册 timer，再推进时间触发第二轮
+    // the first round rejects -> the catch re-arms the timer; first flush the microtasks so the
+    // rejection continuation registers the timer, then advance time to trigger the second round
     await act(async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -106,7 +106,7 @@ describe('F11: TaskProgressPanel', () => {
     fetchTaskResult.mockResolvedValue({ state: 'unknown' });
     render(<TaskProgressPanel taskId="t-unknown" />);
     await waitFor(() => expect(screen.getByText('结果未知')).toBeTruthy());
-    // unknown 视为已解析（停止等待/轮询）：不显示取消按钮
+    // unknown counts as resolved (waiting/polling stops): the cancel button does not show
     await waitFor(() => expect(screen.queryByTestId('task-cancel')).toBeNull());
   });
 
@@ -117,7 +117,7 @@ describe('F11: TaskProgressPanel', () => {
     await act(async () => {});
     fireEvent.click(screen.getByTestId('task-cancel'));
     await waitFor(() => expect(cancelTask).toHaveBeenCalledWith('t7'));
-    // 取消失败不抛错、面板保留取消按钮（未终态），可重试
+    // a cancel failure neither throws nor removes the panel's cancel button (not terminal); retryable
     await waitFor(() =>
       expect(screen.getByTestId('task-progress-panel').textContent).toContain('取消任务'),
     );
@@ -130,7 +130,7 @@ describe('F11: TaskProgressPanel', () => {
     expect(fetchTaskResult).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByText('刷新'));
-    // 非终态下刷新按钮触发 effect 重跑：无需等 2s 轮询间隔
+    // in a non-terminal state the refresh button re-runs the effect: no need to wait out the 2s polling interval
     await waitFor(() => expect(fetchTaskResult).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('task-status').textContent).toBe('执行中');
   });
@@ -139,7 +139,7 @@ describe('F11: TaskProgressPanel', () => {
     render(<TaskProgressPanel taskId="" />);
     await act(async () => {});
     expect(fetchTaskResult).not.toHaveBeenCalled();
-    // 面板仍渲染（任务 id 空占位），状态为初始「查询中」
+    // the panel still renders (an empty task-id placeholder), the state is the initial querying
     expect(screen.getByTestId('task-status').textContent).toBe('查询中');
   });
 
@@ -148,7 +148,7 @@ describe('F11: TaskProgressPanel', () => {
     render(<TaskProgressPanel taskId="t-nostate" />);
     await act(async () => {});
     expect(fetchTaskResult).toHaveBeenCalledWith('t-nostate');
-    // state undefined → 回退空串 → 未知状态走「查询中」文案，不抛错
+    // state undefined -> falls back to the empty string -> the unknown state takes the querying copy, no throw
     expect(screen.getByTestId('task-status').textContent).toBe('查询中');
   });
 });

@@ -6,9 +6,9 @@ import { registerBuiltinComponents } from '../components/builtin';
 import type { FunctionDescriptor } from '@/services/api/functions';
 import type { PageNode } from '../model';
 
-// 仅替换 @dnd-kit/core 的 useDroppable（ModalPlaceholder/RootDropZone 的拖入高亮）：
-// 可控 __droppableState.over 与 droppable id 比较决定 isOver；其余导出保留真实实现
-// （本文件 CanvasNode 用例不依赖 dnd-kit hooks，dragHandleProps 由父级注入）。
+// only @dnd-kit/core's useDroppable is replaced (ModalPlaceholder/RootDropZone's drag-over highlight):
+// the controlled __droppableState.over compared against the droppable id decides isOver; the other exports keep the real implementations
+// (this file's CanvasNode cases do not depend on dnd-kit hooks; dragHandleProps is injected by the parent).
 jest.mock('@dnd-kit/core', () => {
   const actual = jest.requireActual('@dnd-kit/core');
   const state = { over: null as string | number | null };
@@ -216,7 +216,7 @@ describe('Canvas 空树根落区（RootDropZone）', () => {
     expect(screen.getByText('查看组合模板')).toBeInTheDocument();
     expect(screen.queryByText('node-content')).toBeNull();
 
-    // 非空树：渲染 children（SortableList 注入的根级节点）
+    // a non-empty tree: renders children (the root-level nodes injected by SortableList)
     rerender(
       <App>
         <Canvas {...canvasProps} tree={[modalNode]}>
@@ -273,7 +273,7 @@ describe('ModalPlaceholder 选中边框 / 拖入高亮 / children 兜底（useDr
     );
   }
 
-  /** 占位卡根节点（唯一 cursor:pointer 的 div）。 */
+  /** The placeholder card's root node (the only cursor:pointer div). */
   const cardOf = (title: string) =>
     screen.getByText(title).closest('div[style*="cursor: pointer"]') as HTMLElement;
 
@@ -324,11 +324,11 @@ describe('ModalPlaceholder 选中边框 / 拖入高亮 / children 兜底（useDr
       type: 'modal',
       props: { title: '混合弹窗' },
       children: [
-        // 非 fnForm 且无 functionId：Tag 显示类型原文、functionId 兜底空串、无摘要
+        // non-fnForm without a functionId: the Tag shows the raw type, functionId backstops to the empty string, no summary
         { id: 'k-btn', type: 'button', props: { title: '子按钮' } },
-        // fnForm 指向 fnById 未登记函数：显示「表单」+ functionId，摘要空
+        // an fnForm pointing at a function unregistered in fnById: shows form + the functionId, empty summary
         { id: 'k-ghost', type: 'fnForm', props: { functionId: 'ghost.fn' } },
-        // fnForm 指向已登记函数：摘要可见
+        // an fnForm pointing at a registered function: the summary is visible
         { id: 'k-known', type: 'fnForm', props: { functionId: 'mail.send' } },
       ],
     };
@@ -356,7 +356,7 @@ describe('RootDropZone 拖入高亮（useDroppable 受控）', () => {
     canvasWidthRef: { current: null },
   };
 
-  /** 根落区根节点（唯一 text-align:center 的 div）。 */
+  /** The root drop zone's root node (the only text-align:center div). */
   const zoneOf = () =>
     screen
       .getByText('从左侧点击或拖入组件，开始搭建页面')

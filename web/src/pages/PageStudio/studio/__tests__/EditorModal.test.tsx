@@ -1,6 +1,9 @@
-/** EditorModal（页面编辑弹窗）footer 挂载菜单选择：回显当前挂载、
- * 改动后才随保存提交（menuId null=解除挂载）、未改动不提交、
- * 无菜单禁用占位。保存/发布本体由工作台主页 handleSave 回调处理。 */
+/** The EditorModal (page-edit dialog) footer's mount-menu picker: echoes
+ * the current mount, submits with the save only after a change
+ * (menuId null = unmount), submits nothing when unchanged, and a
+ * disabled placeholder when there are no menus. Save/publish
+ * themselves are handled by the workbench main page's handleSave
+ * callback. */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -20,8 +23,8 @@ jest.mock('@umijs/max', () => ({
   FormattedMessage: ({ defaultMessage }: { defaultMessage?: string }) => <>{defaultMessage}</>,
 }));
 
-// 编辑器/预览是重组件且与本弹窗契约无关：替身只透传回调与挂载插槽
-// （mountMenuSlot 真实渲染，选择器已移入编辑器 body——2026-09 footer 不可见修复）
+// the editor/preview are heavy components unrelated to this dialog's contract: the stand-ins pass through only the callbacks and the mount slot
+// (mountMenuSlot renders really; the picker moved into the editor body -- the 2026-09 footer-invisibility fix)
 jest.mock('@/components/PageEditor', () => {
   const MockPageEditor: React.FC<{
     value: unknown;
@@ -86,7 +89,7 @@ function renderModal(props: Partial<Parameters<typeof EditorModal>[0]> = {}) {
 }
 
 async function selectMenu(optionText: string): Promise<void> {
-  // TreeSelect：mouseDown 触发下拉，弹层选项渲染在 body 下
+  // TreeSelect: mouseDown opens the dropdown; the layer's options render under body
   const selector = document.querySelector('.ant-select') as HTMLElement;
   fireEvent.mouseDown(selector);
   const option = await screen.findByText(optionText, {}, { timeout: 3000 });
@@ -112,18 +115,18 @@ describe('EditorModal 挂载菜单选择（body 内「页面信息」卡片）',
     const { onSave } = renderModal({ currentMenuId: 1 });
     await waitFor(() => expect(selectedText()).toContain('玩家'));
 
-    // 未改动：仅保存草稿不带 menuId（避免每次保存都调挂载 API）
+    // unchanged: a draft-only save carries no menuId (avoiding the mount API on every save)
     fireEvent.click(screen.getByRole('button', { name: /仅保存草稿/ }));
     expect(onSave).toHaveBeenCalledWith(undefined);
 
-    // 未改动：保存并发布只带 publishAfterSave
+    // unchanged: save-and-publish carries only publishAfterSave
     fireEvent.click(screen.getByRole('button', { name: /保存并发布/ }));
     expect(onSave).toHaveBeenLastCalledWith({ publishAfterSave: true });
   });
 
   it('未挂载打开：默认选中第一个菜单，直接保存即挂载（无需手选）', async () => {
     const { onSave } = renderModal();
-    // 默认值 = 第一个菜单（进入即有值，不再是空占位）
+    // the default value = the first menu (a value on entry, no longer an empty placeholder)
     await waitFor(() => expect(selectedText()).toContain('玩家'));
     fireEvent.click(screen.getByRole('button', { name: /仅保存草稿/ }));
     expect(onSave).toHaveBeenLastCalledWith({ menuId: 1 });
@@ -146,7 +149,7 @@ describe('EditorModal 挂载菜单选择（body 内「页面信息」卡片）',
 
   it('选择菜单后仅保存草稿 → onSave({ menuId })（draft 挂载发布后才上控制台）', async () => {
     const { onSave } = renderModal();
-    // 未挂载默认选中第一个菜单（玩家），改选运营验证改动路径
+    // with no mount the default selects the first menu (players); re-picking operations exercises the change path
     await selectMenu('运营');
     fireEvent.click(screen.getByRole('button', { name: /仅保存草稿/ }));
     expect(onSave).toHaveBeenLastCalledWith({ menuId: 2 });
@@ -256,7 +259,7 @@ describe('EditorModal 绑定过期告警', () => {
     expect(screen.getByText('页面绑定与函数契约不一致（发布会校验失败）')).toBeInTheDocument();
     expect(screen.getByText('fn.a')).toBeInTheDocument();
     expect(screen.getByText('：契约已变更')).toBeInTheDocument();
-    // 无 functionId → 回退 bindingId；无 message → 不追加冒号
+    // no functionId -> falls back to bindingId; no message -> no colon appended
     expect(screen.getByText('b-2')).toBeInTheDocument();
     expect(screen.queryByText('：')).not.toBeInTheDocument();
   });
