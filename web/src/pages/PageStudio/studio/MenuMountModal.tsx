@@ -6,19 +6,19 @@ import type { PageSpecDraftSummary } from '@/types/dashboard';
 import { toMenuTreeData, type MenuTreeDatum } from './menuTree';
 
 export interface MenuMountModalProps {
-  /** 打开中的页面（null=关闭）；draft 状态页面挂载后发布才上控制台。 */
+  /** The page being opened (null = closed); a draft page reaches the console only after being mounted and published. */
   page: PageSpecDraftSummary | null;
-  /** 当前 scope 的菜单树（listMenus）。 */
+  /** The current scope's menu tree (listMenus). */
   menus: MenuItem[];
   saving: boolean;
   onCancel: () => void;
-  /** 提交：menuId 为 null 表示解除挂载。 */
+  /** Submit: a null menuId means unmount. */
   onSubmit: (pageKey: string, menuId: number | null) => void;
 }
 
 /**
- * 页面挂载菜单弹窗：TreeSelect 单选（allowClear 解除挂载）。
- * 控制台导航由「菜单 + 挂载 + 已发布」三要素共同决定（menu_items 唯一驱动）。
+ * The page-mount-menu dialog: a single-select TreeSelect (allowClear unmounts).
+ * Console navigation is decided jointly by the three factors "menu + mount + published" (driven solely by menu_items).
  */
 const MenuMountModal: React.FC<MenuMountModalProps> = ({
   page,
@@ -37,7 +37,7 @@ const MenuMountModal: React.FC<MenuMountModalProps> = ({
 
   useEffect(() => {
     if (page) {
-      // 未挂载页面默认选中第一个菜单（进入即有默认值，清空即解除挂载）
+      // An unmounted page preselects the first menu (a default exists on entry; clearing it unmounts)
       form.setFieldsValue({ menuId: page.menuId ?? (menus.length > 0 ? menus[0].id : null) });
     }
   }, [page, form, menus]);
@@ -56,7 +56,7 @@ const MenuMountModal: React.FC<MenuMountModalProps> = ({
       )}
       confirmLoading={saving}
       onOk={async () => {
-        // 无菜单时 Form 未渲染，validateFields 返回空对象——直接关闭不提交
+        // With no menus the Form never renders and validateFields returns an empty object -- just close, nothing to submit
         if (empty) {
           onCancel();
           return;

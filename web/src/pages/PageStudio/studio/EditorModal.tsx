@@ -22,11 +22,12 @@ import { toMenuTreeData } from './menuTree';
 
 const { Text } = Typography;
 
-/** 页面编辑弹窗：左侧 PageEditor + 可开关的实时预览（预览不执行函数）；
- * 保存/发布由工作台主页回调（错误明细弹窗也在主页统一处理）。
- * 挂载菜单选择器经 mountMenuSlot 渲染在编辑器 body「页面信息」卡片内
- * （旧版放 footer，被 100vh 满高 body 挤出视口导致永远不可见——2026-09
- * 线上反馈根因）：改动过才随保存提交（menuId null=解除挂载）。 */
+/** The page edit dialog: the PageEditor on the left + a toggleable live preview (the preview never invokes functions);
+ * save/publish are callbacks of the workbench home (the error-detail dialog is handled on the home side too).
+ * The mount menu selector renders via mountMenuSlot inside the editor body's "page info" card
+ * (the old version put it in the footer, where the 100vh full-height body pushed it out of the viewport, making it permanently
+ * invisible -- the root cause behind the 2026-09 production feedback): it submits with the save only when changed
+ * (menuId null = unmount). */
 export default function EditorModal({
   open,
   pageKey,
@@ -46,9 +47,9 @@ export default function EditorModal({
   draft: PageSpecDraft | null;
   livePreview: boolean;
   saving: boolean;
-  /** 当前 scope 菜单树（listMenus）；空时挂载选择降级为占位提示。 */
+  /** The current scope's menu tree (listMenus); when empty, the mount selector degrades to a placeholder. */
   menus: MenuItem[];
-  /** 当前挂载的 menu_items.id（null/缺省=未挂载），打开时回显。 */
+  /** The currently mounted menu_items.id (null/absent = unmounted), echoed back on open. */
   currentMenuId?: number | null;
   onClose: () => void;
   onLivePreviewChange: (v: boolean) => void;
@@ -57,9 +58,9 @@ export default function EditorModal({
   onSyncSelectors: () => void;
 }) {
   const intl = useIntl();
-  // 未挂载时默认选中第一个菜单（进入即有默认值，可清空解除）；默认视为
-  // 已改动，保存即随提交挂载——否则显示默认值却不生效是误导。已挂载页面
-  // 回显原值且不算改动（未改动不随保存提交，避免每次保存都调挂载 API）。
+  // When unmounted, the first menu is preselected (a default exists on entry; clearing it unmounts); the default counts
+  // as changed, so saving mounts it along with the submit -- otherwise showing a default that has no effect is misleading. A mounted page
+  // echoes its original value and does not count as changed (unchanged values never submit with a save, avoiding a mount API call on every save).
   const firstMenuId = menus.length > 0 ? menus[0].id : null;
   const [menuId, setMenuId] = useState<number | null>(currentMenuId ?? firstMenuId);
   const [menuDirty, setMenuDirty] = useState(currentMenuId == null && firstMenuId != null);
