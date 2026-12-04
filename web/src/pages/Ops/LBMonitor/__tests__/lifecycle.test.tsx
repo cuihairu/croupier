@@ -1,17 +1,20 @@
 /**
- * LBMonitor 组件加载分支翼（reconciliation.test.tsx 锁 BUG-003 对账卡片，
- * 本文件锁其余加载路径分支）：
- * - 未配置 Prometheus：空态早退，LB 查询零发起，轮询/可见性重拉停止；
- * - LB 查询失败：message.error 降级，页面不白屏；
- * - nodes 拉取失败：吞错不打断 LB 图表；
- * - 不健康后端告警卡（UP=0 的 server）；
- * - 页签重新可见时触发重拉。
+ * LBMonitor component load-branch wings (reconciliation.test.tsx locks
+ * the BUG-003 reconciliation card; this file locks the other load-path
+ * branches):
+ * - Prometheus unconfigured: an empty-state early exit, zero LB queries,
+ *   polling/visibility re-fetches stopped;
+ * - the LB query failing: message.error degradation, no blank page;
+ * - the nodes fetch failing: the error is swallowed without interrupting
+ *   the LB charts;
+ * - the unhealthy-backend alert card (a server with UP=0);
+ * - a re-fetch triggered when the tab becomes visible again.
  */
 import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { App as AntdApp } from 'antd';
 
-// 组件内含 30s 轮询 + 多个异步加载，渲染与断言都偏慢
+// the component contains a 30s poll + several async loads; rendering and assertions both run slow
 jest.setTimeout(60000);
 
 const mockListOpsNodes = jest.fn();
@@ -24,9 +27,9 @@ jest.mock('@/services/api/ops', () => ({
   fetchClusterInfo: (...args: unknown[]) => mockFetchClusterInfo(...args),
 }));
 
-// 全局 setup 的 useIntl mock 不做 ICU 插值；本页文案大量带 {values} 模板
-//（「归属 {nodes} / LB 后端 {backends}」「不健康后端：{backends}」），按真实
-// intl 语义做插值断言
+// the global setup's useIntl mock does no ICU interpolation; this page's copy carries many {values} templates
+// ("ownership {nodes} / LB backends {backends}", "unhealthy backends: {backends}"); assert the interpolation by real
+// intl semantics
 jest.mock('@umijs/max', () => ({
   useIntl: () => ({
     formatMessage: (
@@ -41,12 +44,12 @@ jest.mock('@umijs/max', () => ({
   FormattedMessage: ({ defaultMessage }: { defaultMessage?: string }) => defaultMessage ?? '',
 }));
 jest.mock('@/services/api/lbStats', () => ({
-  // 必须透传入参：组件按 query 内容区分「会话数」与「server_status」两次调用
+  // params must pass through: the component distinguishes the sessions query from the server_status query by content, two calls
   queryLbStats: (args: { query: string }) => mockQueryLbStats(args),
 }));
 
-// message 断言走 useApp 注入口。引用必须稳定：组件 load 的 useCallback 依赖
-// [message]，mock 每次渲染返回新对象会让 effect 无限重建（测试 60s 挂死）。
+// message assertions go through the useApp injection point. The reference must be stable: the component's load useCallback depends on
+// [message]; a mock returning a fresh object every render would rebuild the effect forever (the test hangs at 60s).
 const stableMessageApi = {
   error: mockMessageError,
   success: jest.fn(),
@@ -64,7 +67,7 @@ jest.mock('antd', () => {
   return { ...actual, App: AppSpy };
 });
 
-// Line 图表依赖 canvas，jsdom 下无渲染实现；与被测分支无关，替换为占位。
+// the Line chart depends on canvas, which has no render implementation under jsdom; unrelated to the branches under test, replaced with a stub.
 jest.mock('@ant-design/charts', () => ({
   Line: () => <div data-testid="mock-line-chart" />,
 }));
@@ -86,8 +89,8 @@ beforeEach(() => {
         },
       });
     }
-    // haproxy_server_status：per-state 指标族，UP 且值为 1 = 健康；
-    // web-2 带 UP=0 行（不健康）+ DOWN 行（state 非 UP，不参与判定）
+    // haproxy_server_status: a per-state metric family; UP with value 1 = healthy;
+    // web-2 carries an UP=0 row (unhealthy) + a DOWN row (state not UP, not part of the judgment)
     return Promise.resolve({
       data: {
         result: [
@@ -126,7 +129,7 @@ describe('LBMonitor 加载分支翼', () => {
     });
     expect(mockQueryLbStats).not.toHaveBeenCalled();
 
-    // disabled 后 visibilitychange 不再触发重拉（后台零请求契约）
+    // once disabled, visibilitychange no longer triggers a re-fetch (the zero-background-request contract)
     const callsBefore = mockFetchClusterInfo.mock.calls.length;
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
@@ -156,7 +159,7 @@ describe('LBMonitor 加载分支翼', () => {
   it('不健康后端告警卡：UP=0 的 server 进告警文本，DOWN 行不参与判定', async () => {
     await renderPage();
     expect(await screen.findByText(/不健康后端：web-2/)).toBeInTheDocument();
-    // 不健康计数染色语义：统计卡数值 1
+    // the unhealthy-count coloring semantics: the stat card's value 1
     expect(screen.getAllByText('1').length).toBeGreaterThan(0);
   });
 

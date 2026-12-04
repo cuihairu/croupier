@@ -1,7 +1,8 @@
 /**
- * P0-0 验收测试：真实游戏 JSON Schema 表单验证
+ * P0-0 acceptance test: real game JSON Schema form validation
  *
- * 验证 SchemaFormRenderer 能正确处理游戏运营场景的复杂 JSON Schema
+ * Verifies that SchemaFormRenderer handles the complex JSON Schemas of
+ * game-ops scenarios correctly.
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -12,7 +13,7 @@ function specFromSchema(jsonSchema: JSONSchema): FormPresentationSpec {
   return { jsonSchema };
 }
 
-// 真实游戏 JSON Schema 示例
+// a real game JSON Schema example
 const PLAYER_BAN_SCHEMA = {
   type: 'object',
   properties: {
@@ -126,7 +127,7 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={specFromSchema(PLAYER_BAN_SCHEMA)} onFinish={onFinish} />);
 
-    // 验证必填字段渲染
+    // verify required-field rendering
     expect(screen.getByLabelText(/玩家ID/)).toBeTruthy();
     expect(screen.getByLabelText(/封禁原因/)).toBeTruthy();
     expect(screen.getByLabelText(/封禁时长/)).toBeTruthy();
@@ -136,7 +137,7 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={specFromSchema(PLAYER_BAN_SCHEMA)} onFinish={onFinish} />);
 
-    // 验证枚举字段
+    // verify enum fields
     const durationSelect = screen.getByLabelText(/封禁时长/);
     expect(durationSelect).toBeTruthy();
   });
@@ -145,11 +146,11 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={specFromSchema(PLAYER_BAN_SCHEMA)} onFinish={onFinish} />);
 
-    // 直接提交不填值
+    // submit directly without filling values
     const submitBtn = screen.getByRole('button', { name: /提\s*交|submit/i });
     fireEvent.click(submitBtn);
 
-    // 验证错误提示（F6 本地化后：required → 「title」为必填项）
+    // verify the error notice (after F6 localization: required -> the required-item copy for "title")
     await waitFor(() => {
       expect(screen.getAllByText(/必填项/).length).toBeGreaterThan(0);
     });
@@ -166,7 +167,7 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
       />,
     );
 
-    // 提交
+    // submit
     const submitBtn = screen.getByRole('button', { name: /提\s*交|submit/i });
     fireEvent.click(submitBtn);
 
@@ -179,7 +180,7 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={specFromSchema(MAIL_SEND_SCHEMA)} onFinish={onFinish} />);
 
-    // 验证数组字段
+    // verify array fields
     expect(screen.getAllByText(/收件人/).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(/主题/)).toBeTruthy();
     expect(screen.getByLabelText(/内容/)).toBeTruthy();
@@ -189,7 +190,7 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={specFromSchema(REWARD_GRANT_SCHEMA)} onFinish={onFinish} />);
 
-    // 验证嵌套字段
+    // verify nested fields
     expect(screen.getByLabelText(/玩家列表/)).toBeTruthy();
     expect(screen.getByText(/奖励配置/)).toBeTruthy();
     expect(screen.getByLabelText(/发放原因/)).toBeTruthy();
@@ -201,7 +202,7 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
       <SchemaFormRenderer spec={specFromSchema(ANALYTICS_QUERY_SCHEMA)} onFinish={onFinish} />,
     );
 
-    // 验证日期字段
+    // verify date fields
     expect(screen.getByLabelText(/开始日期/)).toBeTruthy();
     expect(screen.getByLabelText(/结束日期/)).toBeTruthy();
     expect(screen.getByText(/指标/)).toBeTruthy();
@@ -220,14 +221,14 @@ describe('P0-0: 真实游戏 JSON Schema 验证', () => {
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={specFromSchema(schema)} onFinish={onFinish} />);
 
-    // 填写无效值
+    // fill an invalid value
     fireEvent.change(screen.getByLabelText(/名称/), { target: { value: 'a' } });
 
-    // 提交
+    // submit
     const submitBtn = screen.getByRole('button', { name: /提\s*交|submit/i });
     fireEvent.click(submitBtn);
 
-    // F6 本地化后：minLength → 「至少需要 2 个字符」
+    // after F6 localization: minLength -> the at-least-2-characters copy
     await waitFor(() => {
       expect(screen.getAllByText(/至少需要 2 个字符/).length).toBeGreaterThan(0);
     });

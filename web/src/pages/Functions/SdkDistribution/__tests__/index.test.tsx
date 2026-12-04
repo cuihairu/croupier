@@ -1,10 +1,14 @@
 /*
- * Functions/SdkDistribution 实例元数据（BUG-028 后续 feature）回归测试
+ * Functions/SdkDistribution instance-metadata (the BUG-028 follow-up
+ * feature) regression test
  *
- * provider 注册时声明的用户元数据（如 serverId=s1）必须：
- * 1. 在「实例明细」表渲染为 k=v 标签（>3 个折叠为 +N，Tooltip 摘要）；
- * 2. 参与实例搜索——直接粘元数据值（"s1"）或键名/整对都能命中；
- * 3. #2：元数据过滤走服务端聚合下拉（meta-options），不可从过滤后列表推导。
+ * User metadata declared at provider registration (say serverId=s1) must:
+ * 1. render as k=v tags in the instance-detail table (more than 3
+ *    collapse into +N with a Tooltip summary);
+ * 2. participate in instance search -- pasting a metadata value ("s1")
+ *    directly, or a key name / the whole pair, all hit;
+ * 3. #2: metadata filtering goes through the server-side aggregate
+ *    dropdown (meta-options), not derivable from the filtered list.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -39,7 +43,7 @@ const { fetchSdkStats, fetchProviderMetaOptions } = jest.requireMock('@/services
   fetchProviderMetaOptions: jest.Mock;
 };
 
-// #2：meta-options 聚合（键→值→实例数），服务端 scoped
+// #2: the meta-options aggregate (key -> value -> instance count), server-scoped
 const META_OPTIONS = [
   { key: 'serverId', values: [{ value: 's1', count: 1 }] },
   { key: 'pod', values: [{ value: 'game-7c4d', count: 1 }] },
@@ -66,7 +70,7 @@ const INSTANCES = [
     sdkLanguage: 'js',
     sdkVersion: '1.5.0',
     metadata: undefined,
-    // 服务端零值归一回退后 firstSeen===lastSeen（旧快照无注册时间）
+    // after the server's zero-value normalization fallback, firstSeen===lastSeen (the old snapshot has no registration time)
     firstSeenUnix: 1789000001,
     lastSeenUnix: 1789000001,
   },
@@ -103,15 +107,15 @@ describe('SdkDistribution 实例元数据', () => {
     expect(screen.getByText('serverId=s1')).toBeInTheDocument();
     expect(screen.getByText('pod=game-7c4d')).toBeInTheDocument();
     expect(screen.getByText('region=cn-north')).toBeInTheDocument();
-    // 第 4 个键折叠进 +N，不再单独展开
+    // the 4th key collapses into +N instead of rendering separately
     expect(screen.getByText('+1')).toBeInTheDocument();
     expect(screen.queryByText('extra=x')).not.toBeInTheDocument();
-    // 无元数据实例显示占位
+    // instances without metadata show the placeholder
     expect(screen.getByText('prom-adapter')).toBeInTheDocument();
   });
 
-  // #38：SDK 实例按游戏隔离（服务端依 X-Game-ID/X-Env 过滤），
-  // 顶栏切换游戏后页面必须重拉，否则列表停留在旧游戏。
+  // #38: SDK instances are isolated by game (the server filters by X-Game-ID/X-Env),
+  // so after switching games in the top bar the page must re-fetch, or the list stays on the old game.
   it('切换全局游戏 scope 后重新拉取 sdk-stats', async () => {
     renderPage();
     await screen.findByText('game-demo');
@@ -127,7 +131,7 @@ describe('SdkDistribution 实例元数据', () => {
 
     const input = screen.getByPlaceholderText('搜索 provider / agent / 版本 / 元数据…');
     fireEvent.change(input, { target: { value: 's1' } });
-    // Input.Search 回车触发 onSearch（antd v6 搜索按钮类名不稳定，回车等效）
+    // Input.Search's Enter triggers onSearch (antd v6's search button class names are unstable; Enter is equivalent)
     fireEvent.keyDown(input, { key: 'Enter' });
 
     await waitFor(() => {
@@ -136,15 +140,15 @@ describe('SdkDistribution 实例元数据', () => {
     });
   });
 
-  // #44：注册时间列——进程窗口语义（在线会话内存态，重启从零计起），
-  // 与「最后活跃」对照可区分「实例活了多久」和「只是无响应」。
+  // #44: the registration-time column -- process-window semantics (an online session's in-memory state, counting from zero after restart);
+  // comparing against last-active distinguishes how long the instance has lived from merely being unresponsive.
   it('注册时间列：firstSeenUnix 渲染为可悬停时间（含零值归一回退）', async () => {
     renderPage();
     await screen.findByText('game-demo');
 
     expect(screen.getByText('注册时间')).toBeInTheDocument();
-    // 实例 1 的注册时间独立渲染；实例 2 是回退值 firstSeen===lastSeen，
-    // 同一时刻同时出现在「注册时间」「最后活跃」两列 → 文本重复，用 *AllBy*
+    // instance 1's registration time renders independently; instance 2 is the fallback firstSeen===lastSeen,
+    // the same moment appearing in both the registration-time and last-active columns -> duplicated text, so use *AllBy*
     expect(screen.getByText(new Date(1788900000 * 1000).toLocaleTimeString())).toBeInTheDocument();
     expect(screen.getAllByText(new Date(1789000001 * 1000).toLocaleTimeString()).length).toBe(2);
   });
@@ -176,7 +180,7 @@ describe('SdkDistribution 元数据过滤下拉（#2）', () => {
       expect(fetchSdkStats).toHaveBeenLastCalledWith({ metaKey: 'serverId', metaValue: undefined });
     });
 
-    // 值下拉跟随所选键（epoch 重拉后仅含该键的值）
+    // the value dropdown follows the chosen key (after the epoch re-fetch it holds only that key's values)
     const comboboxes = screen.getAllByRole('combobox');
     fireEvent.mouseDown(comboboxes[1]);
     await waitFor(() => {

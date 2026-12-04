@@ -1,5 +1,5 @@
 /**
- * F9 验收测试：远程选项源（x-options-source）
+ * F9 acceptance test: remote option sources (x-options-source)
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SchemaFormRenderer from '@/components/SchemaFormRenderer';
@@ -12,8 +12,8 @@ import {
 } from '@/components/SchemaFormRenderer/useRemoteOptions';
 import type { FormPresentationSpec, JSONSchema, RemoteOptionsSpec } from '@/types/dashboard';
 
-// 重 DOM 集成用例在 coverage instrumentation 负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// the heavy DOM integration case hits the default 5s case budget under coverage instrumentation load
+// (always green in isolation); relaxed the same way as heavy suites like Ops/Jobs
 jest.setTimeout(20000);
 
 jest.mock('@/services/api/functions', () => ({
@@ -53,7 +53,7 @@ describe('F9: selectByPointer / optionsFromResult', () => {
       { label: 'Alice', value: 'p1' },
       { label: 'Bob', value: 'p2' },
     ]);
-    // label 缺省用 value
+    // a missing label uses the value
     expect(
       optionsFromResult({ items: [{ id: 'p9' }] } as unknown as JSONValue, {
         functionId: 'x',
@@ -90,7 +90,7 @@ describe('F9: selectByPointer / optionsFromResult', () => {
   });
 
   test('labels/values 非数组（单值形态）：按单元素列表参与对齐', () => {
-    // labels 非数组：labelList=[3] 与 values 对齐取下标 0
+    // labels not an array: labelList=[3] aligns with values and takes index 0
     expect(
       optionsFromResult({ total: 3, items: [{ id: 'x' }] } as unknown as JSONValue, {
         functionId: 'x',
@@ -98,7 +98,7 @@ describe('F9: selectByPointer / optionsFromResult', () => {
         valuePath: '/items/*/id',
       }),
     ).toEqual([{ label: '3', value: 'x' }]);
-    // values 非数组：valueList=[2] 单值选项
+    // values not an array: valueList=[2], a single-value option
     expect(
       optionsFromResult({ total: 2, items: [{ id: 'x' }] } as unknown as JSONValue, {
         functionId: 'x',
@@ -119,8 +119,8 @@ describe('F9: selectByPointer / optionsFromResult', () => {
   });
 
   test('结果为 undefined（label/value 均未命中）：单元素 undefined 跳过，返回空选项', () => {
-    // labels/values 非数组且值为 undefined → valueList=[undefined] → continue 分支的
-    // undefined 侧（null 侧由上一用例覆盖）
+    // labels/values not arrays with an undefined value -> valueList=[undefined] -> the continue branch's
+    // undefined side (the null side is covered by the case above)
     expect(optionsFromResult(undefined, { functionId: 'x' })).toEqual([]);
   });
 });
@@ -172,7 +172,7 @@ describe('F9: useRemoteOptions', () => {
   });
 
   test('响应无 result 包装（裸 payload）：整体按数据解析', async () => {
-    // 服务端直返业务对象（无 { result: ... } 信封）→ response?.result ?? response 兜底
+    // the server returns the business object directly (no { result: ... } envelope) -> the response?.result ?? response fallback
     invokeFunction.mockResolvedValue({ items: [{ name: 'Alice', id: 'p1' }] });
     const spec: RemoteOptionsSpec = {
       functionId: 'player.list',
@@ -218,7 +218,7 @@ describe('F9: Select 集成渲染', () => {
 
   test('x-options-source → Select 渲染远程选项并可选值提交', async () => {
     invokeFunction.mockResolvedValue(PLAYER_RESULT);
-    // 走真实 hints 推导链（x-widget/x-options-source → FormPresentationSpec）
+    // goes through the real hints derivation chain (x-widget/x-options-source -> FormPresentationSpec)
     const spec = derivePresentationSpec(
       schemaOf({
         type: 'object',
@@ -247,12 +247,12 @@ describe('F9: Select 集成渲染', () => {
     await waitFor(() =>
       expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ playerId: 'p1' })),
     );
-    // 缓存后仅一次调用
+    // after caching only one call
     expect(invokeFunction).toHaveBeenCalledTimes(1);
   });
 
-  // U4：服务端派生产物（spec 侧 field.remoteOptions，Go buildFormFields 从
-  // x-options-source 派生）→ 渲染器直接消费——不走前端 derivePresentationSpec。
+  // U4: the server-derived artifact (spec-side field.remoteOptions, derived by the Go buildFormFields from
+  // x-options-source) -> the renderer consumes it directly -- the frontend derivePresentationSpec is not used.
   test('spec 侧 remoteOptions（服务端派生）→ Select 渲染远程选项', async () => {
     invokeFunction.mockResolvedValue(PLAYER_RESULT);
     const remote: RemoteOptionsSpec = {

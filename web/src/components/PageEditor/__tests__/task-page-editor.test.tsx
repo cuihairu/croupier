@@ -1,7 +1,9 @@
-/** TaskPageEditor 覆盖：任务视图开关（含 events/cancel binding 缺失禁用
- * 与提示、retry 恒禁用）、Lifecycle 绑定回退展示、启动表单面板计数与
- * form 透传、结果视图字段编辑与重排、readonly 下开关走 Form 禁用上下文
- * 与拖拽手柄隐藏。 */
+/** TaskPageEditor coverage: the task-view switch (including the disable +
+ * notice when events/cancel bindings are missing and retry always
+ * disabled), the Lifecycle binding fallback display, the launch-form
+ * panel count and form pass-through, the result view's field editing and
+ * reordering, and readonly routing the switch through the Form disabled
+ * context and hiding the drag handle. */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import TaskPageEditor from '../TaskPageEditor';
@@ -25,7 +27,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SortableList 替身：条目 + 「重排」按钮（倒序回调），覆盖 onReorder 传播
+// SortableList stand-in: items + a reorder button (reverse-order callback), covering onReorder propagation
 jest.mock('@/components/SortableList', () => {
   const R = require('react') as typeof import('react');
   interface StubProps {
@@ -59,7 +61,7 @@ jest.mock('@/components/SortableList', () => {
   };
 });
 
-/** 面板头部（标题与计数 Tag 始终渲染；内容惰性渲染需先展开） */
+/** Panel header (title and count Tag always render; content renders lazily and must be expanded first) */
 const headerOf = (title: string): HTMLElement => {
   const header = Array.from(document.querySelectorAll('.ant-collapse-header')).find((el) =>
     el.textContent?.includes(title),
@@ -74,7 +76,7 @@ const openPanel = (title: string): void => {
   fireEvent.click(header);
 };
 
-/** 按 label 文案定位 .ant-form-item（LocalizedTextEditor 不转发 id） */
+/** Locate the .ant-form-item by its label copy (LocalizedTextEditor does not forward ids) */
 const itemOf = (labelText: string): HTMLElement => {
   const label = screen.getByText(labelText);
   const item = label.closest('.ant-form-item');
@@ -82,10 +84,10 @@ const itemOf = (labelText: string): HTMLElement => {
   return item as HTMLElement;
 };
 
-/** 表单项内唯一 Switch（label 与开关同处一个 Form.Item） */
+/** The only Switch inside the form item (label and switch share one Form.Item) */
 const switchOf = (labelText: string): HTMLElement => within(itemOf(labelText)).getByRole('switch');
 
-/** 打开 Select 下拉并点击匹配文案的选项（限定当前可见下拉） */
+/** Open a Select dropdown and click the option matching the copy (scoped to the currently visible dropdown) */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   let found: HTMLElement | undefined;
@@ -108,7 +110,7 @@ const pickOption = async (combobox: HTMLElement, label: string): Promise<void> =
   fireEvent.click(found);
 };
 
-/** 全量绑定的任务视图（events/cancel/result 均已生成） */
+/** A fully bound task view (events/cancel/result all generated) */
 const taskViewFull: TaskViewSpec = {
   taskIdStateKey: 'jobId',
   statusBindingId: 'b-status',
@@ -123,7 +125,7 @@ const taskViewFull: TaskViewSpec = {
   retryable: false,
 };
 
-/** 缺失绑定的任务视图（events/cancel 未生成，state key 走回退） */
+/** A task view with missing bindings (events/cancel not generated; the state key takes the fallback) */
 const taskViewBare: TaskViewSpec = {
   taskIdStateKey: '',
   statusBindingId: '',
@@ -154,12 +156,12 @@ describe('TaskPageEditor：任务视图', () => {
     expect(switchOf('显示进度')).not.toBeChecked();
     expect(switchOf('显示事件')).toBeEnabled();
     expect(switchOf('允许取消')).toBeEnabled();
-    // retry：无真实 retry function → 恒禁用 + 提示
+    // retry: no real retry function -> always disabled + a notice
     expect(switchOf('允许重试')).toBeDisabled();
     expect(
       screen.getByText('当前未配置真实 retry function，不能生成重试入口。'),
     ).toBeInTheDocument();
-    // Lifecycle bindings：全量展示绑定 code
+    // Lifecycle bindings: all binding codes shown
     expect(screen.getByText('jobId')).toBeInTheDocument();
     expect(screen.getByText('b-status')).toBeInTheDocument();
     expect(screen.getByText('/status')).toBeInTheDocument();
@@ -191,7 +193,7 @@ describe('TaskPageEditor：任务视图', () => {
     expect(screen.getByText('未生成 events binding，不能开启事件展示。')).toBeInTheDocument();
     expect(switchOf('允许取消')).toBeDisabled();
     expect(screen.getByText('未生成 cancel binding，不能开启取消入口。')).toBeInTheDocument();
-    // taskIdStateKey 缺省回退 'taskId'；其余 5 项绑定回退「未配置」
+    // a missing taskIdStateKey falls back to 'taskId'; the other 5 bindings fall back to the unconfigured copy
     expect(screen.getByText('taskId')).toBeInTheDocument();
     expect(screen.getAllByText('未配置')).toHaveLength(5);
   });
@@ -205,7 +207,7 @@ describe('TaskPageEditor：启动表单', () => {
     expect(headerOf('启动表单').textContent).toContain('1 字段');
     openPanel('启动表单');
     expect(await screen.findByText(/这里只调整展示/)).toBeInTheDocument();
-    // FPE 的布局下拉在字段列表之前（DOM 序首个 combobox）
+    // the FPE's layout dropdown comes before the field list (the first combobox in DOM order)
     await pickOption(screen.getAllByRole('combobox')[0], '横向');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,
@@ -227,7 +229,7 @@ describe('TaskPageEditor：结果视图', () => {
     openPanel('结果视图');
     const card = (await screen.findByText('score')).closest('.ant-card') as HTMLElement;
     expect(card.querySelector('.anticon-holder')).toBeTruthy();
-    // dataType 下拉在卡片标题；其后是标题 LocalizedTextEditor 的语言选择
+    // the dataType dropdown sits in the card title; after it comes the title LocalizedTextEditor's language picker
     await pickOption(within(card).getAllByRole('combobox')[0], '布尔');
     expect(onChange).toHaveBeenLastCalledWith({
       ...value,

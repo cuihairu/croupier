@@ -1,9 +1,12 @@
-/** PageRenderer 统一入口（类型路由器）覆盖。
+/** PageRenderer unified entry (the type router) coverage.
  *
- * 覆盖路径：五种页面类型分发到对应子渲染器（含各类型缺配置的错误态）、
- * 未知类型兜底、executeWithPageState 的输出选择器落 page_state 与
- * 下一次执行的注入、onPageStateMerge 的 merge/replace 两模式、
- * pageKey 切换时重置 page_state。子渲染器 mock 为标识 stub 以聚焦路由编排。 */
+ * Covered paths: the five page types dispatching to their sub-renderers
+ * (including the error state when a type's config is missing), the
+ * unknown-type fallback, executeWithPageState's output selector landing
+ * in page_state and its injection into the next execution,
+ * onPageStateMerge's merge/replace modes, and page_state resetting when
+ * the pageKey switches. The sub-renderers are mocked as identity stubs
+ * to focus on the routing orchestration. */
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import PageRenderer from '../index';
@@ -71,7 +74,7 @@ const ok = (data?: unknown): PageExecutionResult => ({
   data,
 });
 
-// props 捕获助手：最近一次渲染收到的 props
+// the props-capture helper: the props from the most recent render
 const lastProps = (mock: { mock: { calls: unknown[][] } }) =>
   mock.mock.calls[mock.mock.calls.length - 1][0] as Record<string, unknown>;
 
@@ -213,8 +216,8 @@ describe('类型路由分发', () => {
 });
 
 describe('page_state 编排', () => {
-  // 输入投影只暴露被 path 引用的字段（空 path 会被 projectBindingContext 跳过）：
-  // 输入读 page_state.out./y，输出把 result.data./x 落到 out
+  // the input projection exposes only fields referenced by a path (an empty path is skipped by projectBindingContext):
+  // the input reads page_state.out./y; the output lands result.data./x into out
   const bindingWithIO: PageFunctionBinding = {
     id: 'b1',
     functionId: 'fn',
@@ -228,7 +231,7 @@ describe('page_state 编排', () => {
     },
   };
 
-  // 输入读 page_state.k 的 a/b 两字段（两条投影对同一 key 深合并，供 merge 用例观察）
+  // the input reads fields a/b of page_state.k (the two projections deep-merge into the same key, observed by the merge case)
   const bindingWithK: PageFunctionBinding = {
     id: 'b1',
     functionId: 'fn',
@@ -254,9 +257,9 @@ describe('page_state 编排', () => {
     }) as PageSpec;
 
   it('executeWithPageState：assignments 为 null 的 binding 投影为空上下文，不抛错', async () => {
-    // 真实线上形态：服务端 nil slice 序列化为 "assignments":null（上传即成页的
-    // 无参数 list 函数）。投影曾在此 TypeError，浏览器端连执行请求都发不出，
-    // 页面只剩通用错误 Alert（T11 E2E 实测回归）
+    // the real production shape: a server nil slice serializes to "assignments":null (a no-param list function that
+    // becomes a page on upload). The projection used to TypeError here; the browser could not even send the execution request,
+    // and the page was left with a generic error Alert (a T11 E2E regression, measured)
     const nullAssignments = {
       id: 'b1',
       functionId: 'fn',
@@ -285,15 +288,15 @@ describe('page_state 编排', () => {
     const props = lastProps(mockedComposite) as {
       onExecute: (b: string, c: { form?: unknown }) => Promise<PageExecutionResult>;
     };
-    // act 包裹：让 setState 的 updater（内含 pageStateRef 同步）被 React flush
+    // wrapped in act: let React flush the setState updater (which syncs pageStateRef inside)
     const first = await act(async () => props.onExecute('b1', { form: 1 }));
     expect(first.data).toEqual({ x: { y: 1 } });
-    // 第一次：page_state 为空 → 输入投影后无值可注（form 未被 selector 引用也被滤除）
+    // first pass: page_state is empty -> after input projection there is nothing to inject (a form not referenced by the selector is filtered too)
     expect(onExecute).toHaveBeenNthCalledWith(1, 'b1', {});
 
     onExecute.mockResolvedValueOnce(ok());
     await act(async () => props.onExecute('b1', {}));
-    // 第二次：上一次 output 落的 out./y 已按输入投影进入执行上下文
+    // second pass: the out./y landed by the previous output has entered the execution context via the input projection
     expect(onExecute).toHaveBeenNthCalledWith(2, 'b1', { pageState: { out: { y: 1 } } });
   });
 
@@ -321,7 +324,7 @@ describe('page_state 编排', () => {
       pageState: { k: { a: 1, b: 2 } } as never,
     });
 
-    // merge 遇到数组 prev → 不满足对象合并条件，整体覆盖（经 /0 投影观察）
+    // merge with an array prev -> the object-merge condition fails, so the whole thing is overwritten (observed via the /0 projection)
     act(() => {
       props.onPageStateMerge('k', ['old'], 'replace');
       props.onPageStateMerge('k', [1, 2], 'merge');
@@ -349,7 +352,7 @@ describe('page_state 编排', () => {
     rerender(
       <PageRenderer pageSpec={compositeSpec([bindingWithK])} onExecute={onExecute} preview />,
     );
-    // pageKey 相同（p1）→ 状态保留；随后切换 pageKey 验证重置
+    // the same pageKey (p1) -> state kept; then switch the pageKey to verify the reset
     await act(async () =>
       (lastProps(mockedComposite) as { onExecute: (b: string) => Promise<unknown> }).onExecute(
         'b1',
