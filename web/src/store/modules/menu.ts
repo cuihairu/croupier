@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react';
 import { listAccessibleMenus, type MenuItem } from '@/services/api/menu';
 
 /**
- * 登录态菜单树的全局状态（T-M7）：登录/切换 scope 后拉取
- * GET /api/v1/menus/accessible，缓存供侧边栏（app.tsx menu.request）与
- * 其他消费方共享。单例 store + subscribe + useSyncExternalStore，
- * 不引入新状态库（与仓库 initialState/useModel 习惯互补）。
+ * The global state of the logged-in menu tree (T-M7): after login/scope switch it fetches
+ * GET /api/v1/menus/accessible and caches it for the sidebar (app.tsx menu.request) and other
+ * consumers to share. A singleton store + subscribe + useSyncExternalStore,
+ * introducing no new state library (complementary to the repo's initialState/useModel habits).
  */
 
 let cached: MenuItem[] | null = null;
@@ -18,20 +18,20 @@ function emit(): void {
   }
 }
 
-/** 订阅缓存变化；返回取消订阅函数。 */
+/** Subscribes to cache changes; returns the unsubscribe function. */
 export function subscribeAccessibleMenus(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-/** 读取缓存快照（未加载过时为 null）。 */
+/** Reads the cache snapshot (null when never loaded). */
 export function getCachedAccessibleMenus(): MenuItem[] | null {
   return cached;
 }
 
 /**
- * 拉取可访问菜单树。并发调用共享同一次请求；force=true 绕过缓存
- * （scope 切换 / 菜单事件 / 登录后均应强刷）。
+ * Fetches the accessible menu tree. Concurrent calls share one request; force=true bypasses the cache
+ * (scope switches / menu events / post-login should all force a refresh).
  */
 export async function refreshAccessibleMenus(force = false): Promise<MenuItem[]> {
   if (!force && cached) return cached;
@@ -48,7 +48,7 @@ export async function refreshAccessibleMenus(force = false): Promise<MenuItem[]>
   return inflight;
 }
 
-/** 清空缓存（登出 / 身份失效时调用）。 */
+/** Clears the cache (called on logout / identity invalidation). */
 export function resetAccessibleMenus(): void {
   cached = null;
   inflight = null;
@@ -61,7 +61,7 @@ export interface AccessibleMenusState {
   refresh: () => Promise<MenuItem[]>;
 }
 
-/** React hook：订阅可访问菜单缓存。 */
+/** React hook: subscribes to the accessible-menu cache. */
 export function useAccessibleMenus(): AccessibleMenusState {
   const menus = useSyncExternalStore(subscribeAccessibleMenus, getCachedAccessibleMenus);
   return {
