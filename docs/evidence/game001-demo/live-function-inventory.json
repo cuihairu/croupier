@@ -1,0 +1,261 @@
+[
+ {
+  "functionId": "activity.activate",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "activity.create",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "activity.end",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "activity.get",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "activity.list",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "activity.publish_version",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "activity.rollback",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "ban.batch_unban",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "ban.create",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "ban.extend",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "ban.get",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "ban.list",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "ban.unban",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "inventory.consume",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": ""
+ },
+ {
+  "functionId": "inventory.grant",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": ""
+ },
+ {
+  "functionId": "mail.claim",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": ""
+ },
+ {
+  "functionId": "mail_task.cancel",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "mail_task.create",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "mail_task.get",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "mail_task.list",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "mail_task.retry_failed",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "mail_task.update",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "order.get",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "order.list",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "order.recredit",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.ban",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.batchban",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.batchrecharge",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.batchunban",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.create",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.delete",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.get",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.list",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.mail",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.recharge",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "player.update",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ },
+ {
+  "functionId": "report.generate",
+  "version": "1.0.0",
+  "risk": null,
+  "enabled": null,
+  "gameId": "demo-game"
+ }
+]

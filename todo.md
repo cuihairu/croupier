@@ -540,10 +540,11 @@
 
 ## 真实游戏接入
 
-- [ ] **GAME-001 · P1 · 资料调查 · 真实游戏权威数据与执行契约**
+- [x] **GAME-001 · P1 · 资料调查 · 真实游戏权威数据与执行契约**
   - 依赖：—。交付与验收：向接入方整理玩家/角色/封禁/订单/邮件/活动权威读写入口、身份映射、凭据与测试目标；核对现有 ownership/high-risk 设计，交付缺口矩阵。
   - 状态／条件：BLOCKED（2026-11-02 复核）：需接入方真实游戏契约/样本/测试账号；本沙箱无真实游戏接入方。缺接入方契约/样本/测试账号。
   - 复核（2026-11-06）：仍 BLOCKED——需接入方真实游戏契约/样本/测试账号；本沙箱无真实游戏接入方。本次补充评估此前未覆盖的真实游戏候选 `game-civilization`（`/home/cui/workspaces/game-civilization`，真实 GM 玩家/封禁/邮件/充值 API，`gm/src/main/java/net/game/gm/module/server/controller/PlayerController.java` 等）：其默认依赖为内网 `192.168.5.157:8848`（Nacos）/`192.168.5.143:3306`（MySQL）/`.143:6379`（Redis），当前均 `No route to host` 不可达；本机 `doggo-mysql`（13306）与 `cs-nacos`（8848）为无关实例（Nacos `v1/ns/service/list` 返回 `{"doms":[],"count":0}`，无 civilization 服务注册），项目无 `target/*.jar` 编译产物；即便修正配置可启动，其 GM 执行链（RSocket 经 Nacos 到 ServerService）无平台所需操作凭据/收据查询语义。缺接入方契约/样本/测试账号。
+  - 状态／条件（续）：**DONE · LOCAL VERIFIED（2026-12-04，DEMO 验证口径 2026-12-04 用户令）**：调查文档 docs/research/game001-demo-source-survey-2026-12-04.md（zh 镜像同步）——①demo 真源盘点：demo-game 活体权威面（35 契约六域：player 11/ban 6/mail_task 7/order 3/activity 7/report 1，drift 锁内）+ 第二提供方 examples/demo 的 inventory 2 函数 + kode KBEngine demo 资料源（README 明示 adapter 不启动服务端，仅实体建模参照）；②活体证据：线上栈函数清单 37 ID（经鉴权 REST 读出）+ 六域权威读回全通（player.list total=26 且 serverId s2/s3 字段在、player.get 20001 往返、ban.list total=12、mail_task.list total=4、order.list total=30、activity.list total=8，全部经 POST /functions/:id/invoke sync 严格 schema 校验链）；③平台设计对照：GAME-009/010 已批准交付（operationId/business_operation_credentials/未知结果收敛）、ADR 0002 TargetRef Proposed 待签核、既有 demo 验收证据（exactly-once 充值/ban 权威回读/already_credited/活动版本行）；④缺口矩阵：权威读写入口（DEMO 满足）vs 身份映射（ADR 签核→GAME-008）/执行凭据游戏侧持久去重（GAME-002 门）/测试目标（接入方 user-gated）/页面接线（GAME-002..006）/批次族（GAME-011/012）。证据：docs/evidence/game001-demo/（README + live-function-inventory.json + live-read-backs.txt）。剩余边界（诚实）：接入方私有协议/生产凭据/身份映射样本仍 user-gated（原始阻塞未变）；bootstrap 凭据运行时经 env 传入未入二进制/证据文件。
 
 - [ ] **GAME-002 · P1 · 实现 · 接入真实玩家工作台**
   - 依赖：GAME-001, GAME-008。交付与验收：复用现有玩家模板和发布链，列表/详情/操作以权威游戏回读及执行凭据验收，失败不显示成功。
@@ -957,7 +958,7 @@
 
 - [ ] **DATA-036 · P2 · 实现 · 按观察期提供实际 LTV**
   - 依赖：DATA-004, DATA-005。交付与验收：按注册 cohort 和币种核对净收入、人数、观察期和退款修正；跨期与欠成熟样本状态清晰。预测型分析沿既有外部分析路线。
-  - 状态／条件：未开始。
+  - 状态／条件：BLOCKED（2026-12-04 复核，维持）：两条腿都压在 DATA-001 未批准口径上——注册 cohort 信号不存在（`retention.go` 只读 RetentionModel 存量行，DATA-005 复核确认 `UpsertCohort` 无生产调用；pipeline A 无 user_register/first_seen 事件形态），收入腿的币种/订单状态/退款冲正口径归 DATA-004（同样 BLOCKED 于方案批准）。**这两项是设计决策门（user-gated），不属于 2026-12-04 DEMO 解锁令范围**（该令解锁的是「接入方真实游戏契约/样本/测试账号」类阻塞）；先自行发明 LTV 口径会在 DATA-004/005 落地时整体作废，与依赖结构冲突。已收窄的部分：DATA-034 交付的经济管道机器（有序准入、币种声明注册表、txn_id 去重、退款/冲正语义、props-only 无迁移模式）即 DATA-036 收入腿的直接复用面，口径批准后增量集中在 cohort 信号与窗口成熟度语义。
 
 - [x] **DATA-037 · P2 · 实现 · 会话时长分布**（879059d2e）
   - 依赖：DATA-025。交付与验收：仅对具备会话标识和明确结束或超时策略的输入产出时长分布。固定样本覆盖掉线、重复心跳及跨日会话。

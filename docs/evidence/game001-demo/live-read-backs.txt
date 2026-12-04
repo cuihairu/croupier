@@ -1,0 +1,9 @@
+live authoritative read-backs via POST /api/v1/functions/:id/invoke (demo-game/demo, 2026-12-04):
+  player.list -> items=2/total=26 (page sample; serverId s2/s3 present)
+  player.get(id=20001) -> OK id=20001
+  ban.list -> items=2 total=12
+  mail_task.list -> items=2 total=4
+  order.list -> items=2 total=30
+  activity.list -> items=2 total=8
+
+function inventory: 37 live-registered IDs = demo-game 35 + examples/demo inventory 2
