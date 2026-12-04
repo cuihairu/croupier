@@ -1,22 +1,21 @@
 /**
- * SUI-022：日期/时间表单值序列化与显示种子归一。
+ * SUI-022: date/time form-value serialization and display-seed normalization.
  *
- * 背景：@rjsf/antd 内置 DateWidget 的 onChange 用 toISOString() 序列化
- * date-time——本地时区被强制折算成 UTC `Z` 结尾，picker 所在的显式偏移
- * （+08:00）被丢弃；清空时透传 null，null 会滞留在 rjsf formData（只有
- * undefined 才会移除键），随后撞上 AJV `type: string`（schema 不允许 null
- * 时必炸）。@rjsf/core 的 TimeWidget（antd 主题未提供 time widget）用
- * `${value}:00` 字符串拼接，对 antd TimePicker 的 Dayjs 值会产出非法串。
+ * Background: @rjsf/antd's built-in DateWidget serializes date-time with toISOString() on onChange -- the local
+ * timezone is forcibly folded to a UTC `Z` suffix and the picker's explicit offset (+08:00) is discarded; clearing
+ * passes null through, null lingers in rjsf formData (only undefined removes a key), and then it hits AJV's
+ * `type: string` (which must explode when the schema forbids null). @rjsf/core's TimeWidget (the antd theme ships
+ * no time widget) concatenates `${value}:00`, producing an illegal string for antd TimePicker's Dayjs values.
  *
- * 本模块的序列化约定：
- * - date      → 本地日历日期 `YYYY-MM-DD`（无时间、无偏移）
- * - date-time → 带显式本地偏移的 RFC3339 `YYYY-MM-DDTHH:mm:ssZ`（dayjs 的
- *               `Z` token 输出 ±HH:MM，如 `2026-01-31T08:00:00+08:00`）。
- *               与 toISOString 的差异：保留 picker 的本地偏移，不再平移到
- *               UTC；串内瞬时值等价（偏移可无损换算），按 UTC 设计的消费方
- *               服务端解析后仍是同一时刻，精度到秒。
- * - time      → `HH:mm:ss`
- * 清空（null / undefined / 非法值）一律产出 undefined，键从提交值移除。
+ * This module's serialization contract:
+ * - date      -> local calendar date `YYYY-MM-DD` (no time, no offset)
+ * - date-time -> RFC3339 `YYYY-MM-DDTHH:mm:ssZ` with an explicit local offset (dayjs's `Z` token outputs
+ *               ±HH:MM, e.g. `2026-01-31T08:00:00+08:00`).
+ *               Difference from toISOString: the picker's local offset is preserved instead of shifting to UTC;
+ *               the instant inside the string is equivalent (offsets convert losslessly), and a consumer designed
+ *               around UTC still parses the server side to the same moment, second-precision.
+ * - time      -> `HH:mm:ss`
+ * Clearing (null / undefined / illegal values) always yields undefined and the key is removed from submitted values.
  */
 
 import dayjs, { type Dayjs } from 'dayjs';
@@ -25,41 +24,43 @@ const DATE_FORMAT = 'YYYY-MM-DD';
 const DATETIME_FORMAT = 'YYYY-MM-DDTHH:mm:ssZ';
 const TIME_FORMAT = 'HH:mm:ss';
 
-/** Dayjs → 本地日历日期 `YYYY-MM-DD`；空值/非法值 → undefined。 */
+/** Dayjs -> local calendar date `YYYY-MM-DD`; empty/illegal values -> undefined. */
 export function serializeDateValue(value: Dayjs | null | undefined): string | undefined {
   return value?.isValid() ? value.format(DATE_FORMAT) : undefined;
 }
 
-/** Dayjs → 带显式本地偏移的 RFC3339 `YYYY-MM-DDTHH:mm:ssZ`；空值/非法值 → undefined。 */
+/** Dayjs -> RFC3339 `YYYY-MM-DDTHH:mm:ssZ` with an explicit local offset; empty/illegal values -> undefined. */
 export function serializeDateTimeValue(value: Dayjs | null | undefined): string | undefined {
   return value?.isValid() ? value.format(DATETIME_FORMAT) : undefined;
 }
 
-/** Dayjs → `HH:mm:ss`；空值/非法值 → undefined。 */
+/** Dayjs -> `HH:mm:ss`; empty/illegal values -> undefined. */
 export function serializeTimeValue(value: Dayjs | null | undefined): string | undefined {
   return value?.isValid() ? value.format(TIME_FORMAT) : undefined;
 }
 
-/** 时区指示后缀：`Z`/`z` 结尾，或 `±HH:MM` / `±HHMM` 偏移结尾。 */
+/** Timezone-indicator suffix: ends with `Z`/`z`, or an ±HH:MM / ±HHMM offset. */
 const TZ_DESIGNATOR = /(?:[Zz]|[+-]\d{2}:?\d{2})$/;
 
-/** 种子串是否携带时区信息（`Z` 或显式偏移结尾）。 */
+/** Whether the seed string carries timezone info (ends with `Z` or an explicit offset). */
 export function hasTimezoneDesignator(value: string): boolean {
   return TZ_DESIGNATOR.test(value.trim());
 }
 
 /**
- * 显示种子归一：date/date-time 字段的回显种子（initialValues / defaultValue /
- * 上次提交值）进入 picker 前经过这里。
+ * Display-seed normalization: the echo seed of date/date-time fields (initialValues / defaultValue / the last
+ * submitted value) passes through here before entering the picker.
  *
- * - 无时区信息（DB 风格 naive 串，如 `2026-01-01T08:00:00`）：视为本地墙钟
- *   时间，保持原样交给 dayjs 本地解析——墙钟不被静默平移。
- * - 携带 `Z` / 偏移：保持瞬时值（dayjs 解析为瞬时，显示折算到浏览器本地时区，
- *   非 UTC 时区下日历日可能跨日——这是「保持瞬时」的显式边界，不是缺陷）。
+ * - No timezone info (a DB-style naive string like `2026-01-01T08:00:00`): treated as local wall-clock time and
+ *   handed to dayjs's local parsing as-is -- the wall clock is never silently shifted.
+ * - Carrying `Z` / an offset: the instant is preserved (dayjs parses to an instant and the display folds to the
+ *   browser's local timezone; under a non-UTC timezone the calendar day may cross midnight -- this is the explicit
+ *   boundary of "preserve the instant", not a defect).
  *
- * 两条路径现行处理一致（dayjs 默认解析语义恰好满足上述约定），显式分派以
- * 固化意图：本函数是唯一的可挂钩点，未来若需把 naive 种子改按 UTC 解释、
- * 或把带偏移种子折算到业务时区，只改这里，widget 不动。
+ * Both paths behave identically today (dayjs's default parsing semantics happen to satisfy the contract above);
+ * the explicit dispatch fixes the intent: this function is the single hook point. If naive seeds ever need to be
+ * interpreted as UTC, or offset-bearing seeds folded to a business timezone, change only here -- the widgets stay
+ * untouched.
  */
 export function normalizeDateTimeSeed(seed: string): string {
   const text = seed.trim();
@@ -67,7 +68,7 @@ export function normalizeDateTimeSeed(seed: string): string {
   return hasTimezoneDesignator(text) ? text : text;
 }
 
-/** 显示种子 → Dayjs：非字符串/空串/非法值 → undefined（picker 显示为空）。 */
+/** Display seed -> Dayjs: non-string/empty/illegal values -> undefined (the picker shows empty). */
 export function parseDateTimeSeed(value: unknown): Dayjs | undefined {
   if (typeof value !== 'string') return undefined;
   const text = normalizeDateTimeSeed(value);
@@ -76,7 +77,7 @@ export function parseDateTimeSeed(value: unknown): Dayjs | undefined {
   return next.isValid() ? next : undefined;
 }
 
-/** `HH:mm` / `HH:mm:ss` 种子 → 当日同刻 Dayjs（TimePicker 只消费时刻）；非法/越界 → undefined。 */
+/** `HH:mm` / `HH:mm:ss` seed -> a Dayjs at the same time of day (TimePicker consumes the time-of-day only); illegal/out-of-range -> undefined. */
 export function parseTimeSeed(value: unknown): Dayjs | undefined {
   if (typeof value !== 'string') return undefined;
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim());
@@ -84,7 +85,7 @@ export function parseTimeSeed(value: unknown): Dayjs | undefined {
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
   const seconds = Number(match[3] ?? '0');
-  // Date.setHours 会静默进位（25:99 → 次日 1:59），越界直接判非法
+  // Date.setHours silently carries over (25:99 -> 1:59 the next day); out-of-range values are judged illegal directly.
   if (hours > 23 || minutes > 59 || seconds > 59) return undefined;
   const next = dayjs().hour(hours).minute(minutes).second(seconds).millisecond(0);
   return next.isValid() ? next : undefined;

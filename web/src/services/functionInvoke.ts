@@ -1,5 +1,5 @@
 /**
- * 函数调用服务
+ * Function invocation service
  */
 
 import { getIntl } from '@umijs/max';
@@ -22,7 +22,7 @@ export interface InvokeFunctionResult<T = unknown> {
 }
 
 /**
- * 调用函数
+ * Invokes a function
  */
 export async function invokeFunction<T = unknown>(
   functionId: string,
@@ -31,7 +31,7 @@ export async function invokeFunction<T = unknown>(
 ): Promise<T> {
   try {
     if (options?.signal?.aborted) {
-      // name 'AbortError' 是调用方判断取消的逻辑契约，保持不动；仅 message 走 intl
+      // the name 'AbortError' is the caller's logical contract for detecting cancellation -- keep it; only the message goes through intl
       throw new DOMException(
         getIntl().formatMessage({
           id: 'services.functionInvoke.aborted',
@@ -49,7 +49,7 @@ export async function invokeFunction<T = unknown>(
 }
 
 /**
- * 批量调用函数
+ * Invokes functions in batch
  */
 export async function invokeFunctions(
   calls: Array<{ functionId: string; params: JSONValue }>,
@@ -69,7 +69,7 @@ export async function invokeFunctions(
 }
 
 /**
- * 创建可取消的函数调用
+ * Creates a cancellable function invocation
  */
 export function createCancellableInvoke<T = unknown>(
   functionId: string,
@@ -90,7 +90,7 @@ export function createCancellableInvoke<T = unknown>(
 }
 
 /**
- * 函数调用日志
+ * Function invocation logs
  */
 export interface FunctionInvokeLog {
   functionId: string;
@@ -105,7 +105,7 @@ const invokeLogs: FunctionInvokeLog[] = [];
 const MAX_LOGS = 100;
 
 /**
- * 记录函数调用
+ * Records a function invocation
  */
 export function logFunctionInvoke(log: FunctionInvokeLog) {
   invokeLogs.unshift(log);
@@ -115,21 +115,21 @@ export function logFunctionInvoke(log: FunctionInvokeLog) {
 }
 
 /**
- * 获取调用日志
+ * Fetches invocation logs
  */
 export function getFunctionInvokeLogs(limit = 20): FunctionInvokeLog[] {
   return invokeLogs.slice(0, limit);
 }
 
 /**
- * 清除调用日志
+ * Clears invocation logs
  */
 export function clearFunctionInvokeLogs() {
   invokeLogs.length = 0;
 }
 
 /**
- * 带日志的函数调用
+ * Function invocation with logging
  */
 export async function invokeWithLog<T = unknown>(
   functionId: string,
