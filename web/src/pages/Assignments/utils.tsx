@@ -38,7 +38,7 @@ export const renderHistoryDetail = (key: string, value: unknown) => {
         </Space>
       );
     }
-    // 展示文案经 getIntl() 在调用时解析（非组件模块无 intl 上下文，先例 Ops/Terms）
+    // Display copy is resolved via getIntl() at call time (a non-component module has no intl context; precedent Ops/Terms)
     return (
       <Tag>
         {getIntl().formatMessage(
@@ -54,10 +54,10 @@ export const renderHistoryDetail = (key: string, value: unknown) => {
   return String(value);
 };
 
-// #37：变更历史逐条明细的 diff 摘要。details 由后端 Update 写入
-// （before/after/added/removed/unknown），此前前端只按原始英文 key 平铺
-// 渲染，与「数量级记录」 complaint 无异——这里按语义分组：新增/移除/
-// 未识别逐项着色展示，全量 before/after 折叠为计数（展开查完整清单）。
+// #37: the diff summary of the change history's per-entry details. details is written by the backend Update
+// (before/after/added/removed/unknown); previously the frontend flattened raw English keys only
+// rendering, no different from a "magnitude record" complaint -- here we group by semantics: added/removed/
+// unrecognized are each colored and shown; the full before/after collapses into counts (expand for the complete list).
 const historyStrList = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((v) => String(v)) : [];
 

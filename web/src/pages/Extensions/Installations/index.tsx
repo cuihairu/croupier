@@ -22,12 +22,12 @@ import UpgradeModal from './UpgradeModal';
 
 const { Text } = Typography;
 
-/** 扩展安装页：列表 + 筛选 + 概览，详情/事件/升级三个 overlay 以受控组件组合。 */
+/** The extension installations page: list + filters + overview; the detail/events/upgrade overlays are composed as controlled components. */
 export default function ExtensionsInstallationsPage() {
   const access = useAccess();
   const intl = useIntl();
   const { message, modal } = App.useApp();
-  // 当前页数据副本：概览统计与「当前结果」计数依赖它，在 request 成功后同步
+  // A copy of the current page's data: the overview stats and the "current result" counts depend on it, synced after a successful request
   const [items, setItems] = useState<ExtensionInstallationItem[]>([]);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState<string | undefined>(undefined);
@@ -305,8 +305,8 @@ export default function ExtensionsInstallationsPage() {
                   })}
                   value={extensionID}
                   onChange={(e) => {
-                    // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                    // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                    // Filter changes return to page 1: the double trigger of params changes and setPageInfo is
+                    // merged by ProTable's internal debounce + abort, so out-of-order data cannot appear
                     setExtensionID(e.target.value);
                     actionRef.current?.setPageInfo?.({ current: 1 });
                   }}
@@ -394,7 +394,7 @@ export default function ExtensionsInstallationsPage() {
                 setTotal(vm.total);
                 return { data: vm.items, total: vm.total, success: true };
               } catch {
-                // 原实现不本地弹错（全局请求拦截器已 toast），保持该语义
+                // The original implementation showed no local error toast (the global request interceptor already toasts); keep that semantic
                 return { data: [], total: 0, success: false };
               }
             }}
