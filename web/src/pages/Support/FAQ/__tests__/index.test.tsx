@@ -1,11 +1,17 @@
 /**
- * Support/FAQ 列表页回归（#22 分类过滤选项服务端化）：
- * 1. 分类过滤不再是自由文本输入，选项来自服务端聚合接口
- *    （GET /api/v1/faqs/categories），渲染计数后缀，选择后作为 category
- *    查询参数下发（不从当前已过滤列表客户端推导）；
- * 2. 新建/编辑保存成功后分类选项重拉（epoch 写后刷新，计数随写更新）；
- * 3. 弹窗表单 Form.Item 子节点为单一元素——回归 `{' '}` 空白子元素导致
- *    rc-field-form 跳过注入（value/onChange 脱钩）的历史缺陷。
+ * The Support/FAQ list page regression (#22 category filter options
+ * server-side):
+ * 1. the category filter is no longer a free-text input; options come
+ *    from the server-side aggregate API (GET /api/v1/faqs/categories),
+ *    rendering count suffixes, and a selection is sent down as the
+ *    category query param (not derived client-side from the currently
+ *    filtered list);
+ * 2. after a create/edit save succeeds the category options re-fetch (an
+ *    epoch refresh after write, counts updating with the write);
+ * 3. the dialog form's Form.Item child is a single element -- a
+ *    regression against the historic defect where `{' '}` whitespace
+ *    children made rc-field-form skip injection (value/onChange
+ *    decoupled).
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -20,8 +26,8 @@ import {
   deleteFAQ,
 } from '@/services/api/support';
 
-// ProTable 重查带内部 debounce，coverage instrumentation 下更慢：放宽超时
-// （与 Support/Feedback 同法）
+// ProTable re-queries carry an internal debounce, slower under coverage instrumentation: relaxed timeout
+// (same approach as Support/Feedback)
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(40000);
 
@@ -69,8 +75,8 @@ const openDropdownOptions = async (): Promise<(string | null)[]> => {
   );
 };
 
-// 测试环境 antd Select 不渲染 placeholder 文本：过滤区下拉按 DOM 顺序定位
-// （渲染序 = 分类过滤 → 分页 pageSize 切换器，取第一个）
+// under test the antd Select renders no placeholder text: locate the filter-area dropdown by DOM order
+// (render order = category filter -> pageSize switcher; take the first)
 const categoryCombobox = (): HTMLElement => {
   const inputs = screen.getAllByRole('combobox');
   const input = inputs[0];
@@ -93,7 +99,7 @@ describe('Support/FAQ 列表页（#22 分类过滤选项服务端化）', () => 
     renderPage();
     await waitFor(() => expect(mockListFAQ).toHaveBeenCalled());
 
-    // 旧的 <Input placeholder="分类"> 已移除（占位文本不再以 input 形式存在）
+    // the old <Input placeholder="category"> is gone (the placeholder no longer exists as an input)
     expect(screen.queryByPlaceholderText('分类')).toBeNull();
   });
 
@@ -116,8 +122,8 @@ describe('Support/FAQ 列表页（#22 分类过滤选项服务端化）', () => 
     await waitFor(() => expect(mockCategories).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByText('新建 FAQ'));
-    // 回归点：Form.Item 子节点必须是单一元素——`{' '}<Input/>{' '}` 三段式会让
-    // rc-field-form 跳过注入（无 id/value/onChange），表单输入与 store 脱钩
+    // the regression point: a Form.Item child must be a single element -- a `{' '}<Input/>{' '}` three-part child makes
+    // rc-field-form skip injection (no id/value/onChange), decoupling the form input from the store
     const questionInput = await screen.findByLabelText('问题');
     fireEvent.change(questionInput, { target: { value: '如何退款？' } });
     const answerInput = await screen.findByLabelText('答案');
@@ -158,7 +164,7 @@ describe('Support/FAQ 列表页（#22 分类过滤选项服务端化）', () => 
     expect(mockCreateFAQ).not.toHaveBeenCalled();
   });
 
-  // —— 以下补覆盖率巡检缺口：删除/关键词与可见性筛选/查询/加载失败/创建失败 ——
+  // -- coverage-inspection gaps filled below: delete / keyword and visibility filters / query / load failure / create failure --
 
   it('创建 FAQ 失败：onFinish 返回 false，弹窗保持开启且不重拉分类选项', async () => {
     renderPage();
@@ -203,9 +209,9 @@ describe('Support/FAQ 列表页（#22 分类过滤选项服务端化）', () => 
       expect(lastCall.q).toBe('退款');
     });
 
-    // 可见性已从自由文本改为下拉（可见/隐藏），防误输任意字符串；
-    // 测试环境 antd Select 不渲染 placeholder 文本，按 combobox 序定位
-    // （渲染序 = 分类/可见，取第 2 个）
+    // visibility moved from free text to a dropdown (visible/hidden), guarding against arbitrary strings;
+    // under test the antd Select renders no placeholder text; locate by combobox order
+    // (render order = category/visibility; take the 2nd)
     const comboboxes = screen.getAllByRole('combobox');
     fireEvent.mouseDown(comboboxes[1]);
     fireEvent.click(

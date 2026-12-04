@@ -1,6 +1,8 @@
-/** 回归：SSE 数据帧不得触发重连。
- * 原缺陷：tryPersist 闭包依赖四条 pts state → pushRealtime→connect 引用
- * 每帧重建 → useEffect [connect] 每帧 closeStream+重连。 */
+/** Regression: SSE data frames must not trigger reconnects.
+ * The original defect: the tryPersist closure depended on four pts
+ * states, so pushRealtime->connect references rebuilt every frame and
+ * useEffect [connect] closed the stream and reconnected every frame.
+ */
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { openAnalyticsRealtimeEventSource } from '@/services/api/analytics';
 import { STALE_AFTER_MS } from '../types';
@@ -66,8 +68,8 @@ describe('useRealtimeStream', () => {
   it('连续数据帧不重建 SSE 连接', async () => {
     const { result } = renderHook(() => useRealtimeStream());
 
-    // mount 时 effect [connect] 与 [auto, connect] 各连一次（原版冗余）：
-    // 第一条立即被第二条关闭，活跃连接为最后一个实例。
+    // on mount, effect [connect] and [auto, connect] each connect once (the original redundancy):
+    // the first is closed immediately by the second; the live connection is the last instance.
     await waitFor(() => expect(FakeEventSource.instances.length).toBe(2));
     expect(FakeEventSource.instances[0].closed).toBe(true);
     const active = FakeEventSource.instances[1];
@@ -81,7 +83,7 @@ describe('useRealtimeStream', () => {
     act(() => active.emitMessage({ online: 12, active5M: 6 }));
     expect(result.current.data.online).toBe(12);
 
-    // 修复前：首帧 pts state 变化 → connect 引用重建 → effect 重连（实例 +1/帧）
+    // before the fix: the first frame's pts state change -> the connect reference rebuilt -> effect reconnect (+1 instance per frame)
     expect(FakeEventSource.instances.length).toBe(2);
     expect(active.closed).toBe(false);
     expect(result.current.ptsOnline.length).toBe(2);
@@ -251,11 +253,11 @@ describe('useRealtimeStream 补充分支', () => {
     act(() => jest.advanceTimersByTime(1));
     expect(result.current.streamStatus).toBe('stale');
 
-    // 新帧重置 stale 计时
+    // a new frame resets the stale timer
     act(() => active.emitMessage({ online: 1 }));
     expect(result.current.streamStatus).toBe('connected');
 
-    // error 态优先：stale 计时触发不覆盖 error
+    // the error state takes priority: the stale timer firing does not override the error
     act(() => active.emitError());
     act(() => jest.advanceTimersByTime(STALE_AFTER_MS * 2));
     expect(result.current.streamStatus).toBe('error');
@@ -304,10 +306,10 @@ describe('useRealtimeStream 补充分支', () => {
     const first = renderHook(() => useRealtimeStream());
     await waitFor(() => expect(FakeEventSource.instances.length).toBe(2));
     expect(first.result.current.thrOnline).toBe(5);
-    expect(first.result.current.thrA5).toBe(0); // Number('0') 为 falsy → 归零
+    expect(first.result.current.thrA5).toBe(0); // Number('0') is falsy -> normalized to zero
     first.unmount();
 
-    // 非数字字符串 → NaN → 归零
+    // a non-numeric string -> NaN -> normalized to zero
     (localStorage.getItem as unknown as jest.Mock).mockImplementation((k: string) =>
       k === 'realtime:thrOnline' ? 'not-a-number' : k === 'realtime:thrA5' ? '5' : null,
     );
@@ -344,7 +346,7 @@ describe('useRealtimeStream 补充分支', () => {
     expect(first.result.current.ptsA15).toEqual([]);
     expect(first.result.current.ptsRev5).toEqual([[3, 4]]);
 
-    // a5/a15 合法、online/rev5 缺失 → 各自独立恢复
+    // a5/a15 valid, online/rev5 missing -> each recovers independently
     sessionStorage.setItem('realtime:series', JSON.stringify({ a5: [[5, 6]], a15: [[7, 8]] }));
     const second = renderHook(() => useRealtimeStream());
     expect(second.result.current.ptsOnline).toEqual([]);
@@ -365,13 +367,13 @@ describe('useRealtimeStream 补充分支', () => {
     await waitFor(() => expect(FakeEventSource.instances.length).toBe(2));
     const active = FakeEventSource.instances[1];
 
-    // 场景 A：getItem 恒为空 → 非当前键回退 ptsRef（cur.*）
+    // scenario A: getItem always empty -> non-current keys fall back to ptsRef (cur.*)
     const getSpyEmpty = jest.spyOn(Storage.prototype, 'getItem').mockReturnValue(null);
     act(() => active.emitMessage({ online: 9 }));
     getSpyEmpty.mockRestore();
     expect(result.current.ptsOnline).toHaveLength(1);
 
-    // 场景 B：getItem 恒有全量序列 → 非当前键取 parsed.*
+    // scenario B: getItem always has the full sequence -> non-current keys take parsed.*
     const getSpyFull = jest
       .spyOn(Storage.prototype, 'getItem')
       .mockReturnValue(

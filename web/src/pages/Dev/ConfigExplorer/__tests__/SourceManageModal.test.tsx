@@ -1,30 +1,42 @@
 /**
- * 数据源管理弹窗单测（覆盖率巡检：Dev/ConfigExplorer/SourceManageModal.tsx
- * 400 行 0% → 收口，ConfigExplorer 簇第二件；入口页另见 index.test.tsx，
- * 其中本组件为桩替身）。
+ * The data-source management dialog unit test (coverage inspection:
+ * Dev/ConfigExplorer/SourceManageModal.tsx 400 lines 0% -> closed, the
+ * ConfigExplorer cluster's second piece; the entry page has its own
+ * index.test.tsx, where this component appears as a stub stand-in).
  *
- * 锁定契约：
- * - open 门控加载：open && gameId && env 才拉列表（open=false 不拉）；
- *   列表矩阵：名称/类型/读写 Tag（可写橙/只读默认）/操作列 编辑/删除；
- *   标题 `管理数据源（{gameId} / {env}）`；load 失败静默文案；
- * - 新增主链：默认值（name 空/type git/config git 模板）、name required
- *   拦截（必填）、config JSON 校验失败翼（必须是合法 JSON）、type 切换 →
- *   formRef.setFieldValue 联动刷 config 模板（redis 模板）、提交载荷
- *   （id: undefined + gameId/env 上下文补齐）、「已保存」+ 重拉 + onChanged；
- * - 编辑主链：回填（name/type/config 脱敏值）、type Select disabled、
- *   脱敏提示文案、提交载荷（id 透传）、「已保存」；
- * - 保存失败：Error.message 透传 / 非 Error 兜底「保存失败」，表单保持打开；
- * - 删除主链：deleteConfigSource(id) →「已删除」+ 重拉 + onChanged；失败
- *   「删除失败」静默。
+ * Locked contracts:
+ * - the open-gated load: only open && gameId && env fetches the list
+ *   (open=false does not); the list matrix: name/type/read-write Tags
+ *   (writable orange / read-only default) / the edit/delete action
+ *   column; the title `Manage data sources ({gameId} / {env})`; a
+ *   silent notice on load failure;
+ * - the create main chain: defaults (empty name / type git / the git
+ *   config template), the name-required interception (required), the
+ *   config JSON validation failure arm (must be valid JSON), a type
+ *   switch -> formRef.setFieldValue refreshing the config template in
+ *   tandem (the redis template), the submit payload (id: undefined +
+ *   gameId/env context filled in), saved + re-fetch + onChanged;
+ * - the edit main chain: backfill (name/type/config masked value), the
+ *   type Select disabled, the masking notice copy, the submit payload
+ *   (id passed through), saved;
+ * - save failure: Error.message passed through / a non-Error falling
+ *   back to the save-failed copy, the form staying open;
+ * - the delete main chain: deleteConfigSource(id) -> deleted + re-fetch
+ *   + onChanged; failure silently the delete-failed copy.
  *
- * mock 口径：services/api/configExplorer 三函数 jest.mock；@umijs/max 本地
- * mock（defaultMessage 即文案）；antd/pro-components 真实实现。
+ * Mock scope: the three services/api/configExplorer functions
+ * jest.mocked; a local @umijs/max mock (defaultMessage is the copy);
+ * antd/pro-components real implementations.
  *
- * 坑实证（antd6 沿用）：管理 Modal footer=null，嵌套 ModalForm 是页面唯一
- * 带 footer 的弹窗（主按钮锚 .ant-modal-footer .ant-btn-primary 全局唯一）；
- * 表单 type Select 是页面唯一 .ant-select（表格无下拉），mouseDown 根 + 点
- * 可见 option content；config TextArea 取页面唯一 textarea；ModalForm 标题
- * 与入口按钮同文本（添加数据源），锚 .ant-modal-title 逐个 textContent。
+ * Measured pits (carried over from antd6): the manage Modal has
+ * footer=null, and the nested ModalForm is the page's only dialog with
+ * a footer (the primary-button anchor .ant-modal-footer
+ * .ant-btn-primary is globally unique); the form's type Select is the
+ * page's only .ant-select (the table has no dropdowns) -- mouseDown
+ * the root and click the visible option content; the config TextArea
+ * takes the page's only textarea; the ModalForm title shares its text
+ * with the entry button (add data source), so anchor .ant-modal-title
+ * and read each textContent.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -117,7 +129,7 @@ function renderModal(open = true) {
   );
 }
 
-/** 等列表加载落定 */
+/** Wait for the list load to settle */
 async function waitLoad() {
   expect(await screen.findByText('git-main')).toBeInTheDocument();
   await waitFor(() => expect(mList).toHaveBeenCalledWith({ gameId: 'demo', env: 'prod' }));
@@ -127,14 +139,14 @@ function rowOf(text: string) {
   return screen.getByText(text).closest('tr') as HTMLElement;
 }
 
-/** 表单 footer 保存按钮（管理弹窗 footer=null，全局唯一主按钮） */
+/** The form footer's save button (the manage dialog has footer=null; the globally unique primary button) */
 function submitForm() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
   expect(ok).not.toBeNull();
   fireEvent.click(ok);
 }
 
-/** 表单 type Select 选 option（页面唯一 .ant-select） */
+/** Pick an option in the form's type Select (the page's only .ant-select) */
 async function pickTypeSelect(label: string) {
   await new Promise((r) => setTimeout(r, 60));
   const select = document.querySelector('.ant-select') as HTMLElement;
@@ -195,17 +207,17 @@ describe('数据源管理 新增', () => {
       expect(titles).toContain('添加数据源');
     });
 
-    // 默认值：type git + git 模板 config
+    // defaults: type git + the git template config
     expect(screen.getByDisplayValue(/repoUrl/)).toBeInTheDocument();
 
-    // 空 name 提交 → required 拦截，不触达服务
+    // an empty-name submit -> required interception, the service never reached
     submitForm();
     await waitFor(() =>
       expect(document.querySelector('.ant-form-item-explain-error')).not.toBeNull(),
     );
     expect(mUpsert).not.toHaveBeenCalled();
 
-    // 填 name + 清空 config → validator 空 value 短路 resolve（required 拦截）
+    // fill name + clear config -> the validator short-circuits resolve on an empty value (required interception)
     fireEvent.change(screen.getByPlaceholderText('如：数值表仓库 / skynet 配置总线'), {
       target: { value: '新数据源' },
     });
@@ -217,13 +229,13 @@ describe('数据源管理 新增', () => {
     );
     expect(mUpsert).not.toHaveBeenCalled();
 
-    // 非法 JSON → JSON 校验失败翼
+    // invalid JSON -> the JSON validation failure arm
     fireEvent.change(textarea, { target: { value: 'not-json' } });
     submitForm();
     expect(await screen.findByText('必须是合法 JSON')).toBeInTheDocument();
     expect(mUpsert).not.toHaveBeenCalled();
 
-    // type 切 redis → config 联动刷 redis 模板
+    // type switched to redis -> the config refreshes to the redis template in tandem
     await pickTypeSelect('Redis（skynet 配置总线）');
     await waitFor(() => expect(screen.getByDisplayValue(/addr/)).toBeInTheDocument());
 
@@ -288,9 +300,9 @@ describe('数据源管理 编辑与删除', () => {
 
     expect(screen.getByDisplayValue('git-main')).toBeInTheDocument();
     expect(screen.getByDisplayValue(/repoUrl/)).toBeInTheDocument();
-    // 编辑态 type Select 禁用
+    // in edit mode the type Select is disabled
     expect(document.querySelector('.ant-select')).toHaveClass('ant-select-disabled');
-    // 脱敏提示
+    // the masking notice
     expect(
       screen.getByText('凭据字段已脱敏显示；无需更换凭据时保持 ****** 原样提交即可沿用旧值。'),
     ).toBeInTheDocument();

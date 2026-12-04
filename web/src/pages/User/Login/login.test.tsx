@@ -6,7 +6,7 @@ import { history } from '@umijs/max';
 import type { Location } from 'history';
 import type { MemoryHistory } from 'history';
 
-// 全量套件并行时机器负载高，5s 默认超时会误报（与 CI 慢机同型），放宽
+// the full suite runs under high machine load in parallel; the 5s default timeout misreports (same shape as slow CI machines) - relaxed
 jest.setTimeout(30000);
 
 // @ts-ignore
@@ -29,9 +29,9 @@ declare const global: {
   __UMI_SET_INITIAL_STATE__?: jest.Mock;
 };
 
-// ---- 覆盖补齐所需的模块 mock（默认实现与真实链路等价，保证既有用例不受影响）----
+// ---- module mocks required by the coverage completion (the default implementations match the real chain, so existing cases are unaffected) ----
 
-// 会话/游戏列表：默认返回与 setupTests 的 request mock 等价的数据形态
+// session/game list: by default returns the same data shape as setupTests's request mock
 jest.mock('@/services/api', () => ({
   ...jest.requireActual('@/services/api'),
   createSession: jest.fn(async () => ({
@@ -41,7 +41,7 @@ jest.mock('@/services/api', () => ({
   fetchCurrentUserGames: jest.fn(async () => ({ games: [] })),
 }));
 
-// 登录方式：默认仅本地登录（与 request mock 对未知 URL 返回 {} 的旧行为一致）
+// login methods: local login only by default (matching the request mock's old behavior of returning {} for unknown URLs)
 jest.mock('@/services/api/sites', () => ({
   ...jest.requireActual('@/services/api/sites'),
   fetchLoginProviders: jest.fn(async () => ({
@@ -53,7 +53,7 @@ jest.mock('@/services/api/sites', () => ({
   })),
 }));
 
-// 初始状态装载：默认透传 fetcher 结果（含 currentUser）
+// initial state loading: passes the fetcher result through by default (currentUser included)
 jest.mock('@/services/initialState', () => ({
   loadAuthedInitialState: jest.fn(
     async (
@@ -62,16 +62,16 @@ jest.mock('@/services/initialState', () => ({
   ),
 }));
 
-// scope 写入打桩（保留 hydrateScope 等其余真实实现）
+// scope writes stubbed (keeping the other real implementations such as hydrateScope)
 jest.mock('@/stores/scope', () => ({
   ...jest.requireActual('@/stores/scope'),
   setScope: jest.fn(),
 }));
 
-// 消息实例按用例注入；默认 undefined（与真实无 App 上下文时一致）
+// the message instance is injected per case; undefined by default (matching real no-App-context behavior)
 jest.mock('@/utils/antdApp', () => ({ getMessage: jest.fn() }));
 
-// BRAND 拷贝为可变副本，便于用例切换兜底分支
+// BRAND is copied into a mutable copy so cases can switch the fallback branch
 jest.mock('@/config/branding', () => {
   const actual = jest.requireActual('@/config/branding');
   return { ...actual, BRAND: { ...actual.BRAND } };
@@ -84,7 +84,7 @@ const mockedLoadAuthed = jest.mocked(loadAuthedInitialState);
 const mockedSetScope = jest.mocked(setScope);
 const mockedGetMessage = jest.mocked(getMessage);
 
-// useModel 打桩：默认行为与 setupTests 的全局实现一致，用例内可覆写
+// useModel stubbed: the default behavior matches setupTests's global implementation; cases may override
 const useModelSpy = jest.spyOn(umiMax, 'useModel') as unknown as jest.Mock;
 const defaultUseModel = () => ({
   initialState: {
@@ -286,7 +286,7 @@ describe('Login Page 覆盖补齐（提交链路/品牌兜底/MFA/登录入口�
     await fillAndSubmit('admin', 'ant.design');
 
     const mfaInput = await screen.findByPlaceholderText('动态验证码或备用恢复码');
-    // maxLength 放宽到 12（BUG-013）：6 位限制曾把 10 位恢复码截断到无法提交
+    // maxLength relaxed to 12 (BUG-013): the 6-digit limit used to truncate a 10-digit recovery code into an un-submittable value
     expect(mfaInput.getAttribute('maxlength')).toBe('12');
     await fillAndSubmit('admin', 'ant.design', 'AB2CD3EF4G');
 
@@ -495,7 +495,7 @@ describe('Login Page 覆盖补齐（提交链路/品牌兜底/MFA/登录入口�
     expect(await screen.findByText('其他登录方式')).toBeTruthy();
     const sso = screen.getByRole('button', { name: /SSO\s*登录/ });
 
-    // jsdom 不支持真实导航，抑制其 "Not implemented: navigation" 噪音
+    // jsdom does not support real navigation; silence its "Not implemented: navigation" noise
     const originalError = console.error;
     console.error = () => {};
     try {
@@ -544,7 +544,7 @@ describe('Login Page 覆盖补齐（提交链路/品牌兜底/MFA/登录入口�
     expect(await screen.findByText('请联系管理员为你的账号重置密码。')).toBeTruthy();
     expect(screen.getByText(/如果你是管理员：在「权限 → 用户」中选择用户/)).toBeTruthy();
 
-    // antd Modal 关闭后 DOM 保留（destroyOnClose 默认 false），以 wrap 的 display 判定关闭
+    // an antd Modal keeps its DOM after closing (destroyOnClose defaults to false); judge closedness by wrap's display
     const modalWrap = () => document.querySelector('.ant-modal-wrap') as HTMLElement | null;
 
     fireEvent.click(screen.getByRole('button', { name: /Cancel|取\s*消/ }));

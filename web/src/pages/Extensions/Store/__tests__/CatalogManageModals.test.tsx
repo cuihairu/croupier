@@ -1,21 +1,33 @@
 /**
- * 目录管理弹窗单测（覆盖率巡检：CatalogManageModals.tsx 291 行 0% → 收口，
- * Extensions 簇余量顺序第四位；此前 Store 页套件未触达管理动作）。
+ * The catalog management dialogs unit test (coverage inspection:
+ * CatalogManageModals.tsx 291 lines 0% -> closed, fourth in the
+ * Extensions cluster's remaining order; the Store page suite previously
+ * never touched the management actions).
  *
- * 锁定契约——CatalogRegisterModal：打开 resetFields + 预填 kind=community/
- * status=active、extensionId required 拦截、pattern 规则（transform 先 trim
- * 再校验；提交载荷为原始值，trim 由父组件承担——两侧一致的注释口径）、
- * 默认值载荷与全字段载荷（kind/status 切换）、confirmLoading 透传。
- * ReleasePublishModal：标题 displayName 兜底 name 与 item undefined 空 setTitle
- * 翼、releaseChannel 预填 stable、version required + semver pattern（含预发布
- * 后缀通过形态）、manifest 自定义校验器四翼（空/纯空白 → 必填、非 JSON →
- * 格式错、数组 → 须为对象、合法对象通过）、全字段载荷提交。
+ * Locked contracts -- CatalogRegisterModal: opening resets fields +
+ * prefill kind=community/status=active, the extensionId required
+ * interception, the pattern rule (transform trims first then validates;
+ * the submit payload keeps the raw value, trimming is the parent's job
+ * -- the comment framing agrees on both sides), the default-value
+ * payload and the all-fields payload (kind/status switching),
+ * confirmLoading pass-through.
+ * ReleasePublishModal: the title's displayName-falls-back-to-name and
+ * the item-undefined empty setTitle arm, releaseChannel prefilled
+ * stable, version required + the semver pattern (pre-release suffixes
+ * pass), the manifest custom validator's four arms (empty/
+ * whitespace-only -> required, non-JSON -> format error, an array ->
+ * must be an object, a valid object passes), the all-fields payload
+ * submit.
  *
- * mock 口径：@umijs/max 本地 mock；组件零服务依赖（仅 type import）。
- * Select 交互锚 .ant-modal 内按 DOM 序定位（register 弹窗 kind 先于 status）。
+ * Mock scope: a local @umijs/max mock; the components have zero service
+ * dependencies (type imports only). Select interactions anchor inside
+ * .ant-modal by DOM order (in the register dialog kind precedes
+ * status).
  *
- * 边界（诚实）：校验失败经 onOk 的 validateFields().catch 吞掉——inline 报错
- * 属正常 UX，不产生 unhandled rejection（组件注释明示，吞掉是设计行为）。
+ * Boundary (honest): validation failures are swallowed by onOk's
+ * validateFields().catch -- inline errors are normal UX and produce no
+ * unhandled rejection (stated in the component's comments; swallowing
+ * is by design).
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -47,9 +59,10 @@ const item: ExtensionCatalogItem = {
   installed: false,
 };
 
-/** 弹窗内第 idx 个 Select 选 option（antd6：mouseDown 落 .ant-select 根，
- * 点可见 option content 冒泡；多次开关后 DOM 里会残留 hidden 的旧 dropdown，
- * 须取当前未隐藏的那个） */
+/** Pick an option in the dialog's idx-th Select (antd6: mouseDown lands
+ * on the .ant-select root, clicking the visible option content bubbles;
+ * after several open/close cycles hidden old dropdowns remain in the
+ * DOM -- take the one currently not hidden) */
 async function pickOption(modal: HTMLElement, selectIdx: number, label: string) {
   const select = modal.querySelectorAll('.ant-select')[selectIdx] as HTMLElement;
   fireEvent.mouseDown(select);
@@ -62,14 +75,14 @@ async function pickOption(modal: HTMLElement, selectIdx: number, label: string) 
   );
 }
 
-/** 点弹窗 footer 主按钮（「确定」被 antd 双字插空，按选择器点） */
+/** Click the dialog footer's primary button (the OK label gets antd's two-character spacing, so click by selector) */
 function clickOk() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLButtonElement;
   expect(ok).not.toBeNull();
   fireEvent.click(ok);
 }
 
-/** 等校验错误文案出现（inline 报错） */
+/** Wait for the validation error copy to appear (inline errors) */
 async function expectError(text: string) {
   expect(
     await screen.findByText(text, { selector: '.ant-form-item-explain-error' }),
@@ -83,8 +96,8 @@ describe('CatalogRegisterModal 登记扩展', () => {
     );
     const modal = (await screen.findByText('登记扩展到目录')).closest('.ant-modal') as HTMLElement;
     expect(modal).not.toBeNull();
-    // 预填显示断言锚 .ant-select 根的 textContent（antd6 选中项无稳定类名；
-    // 预填语义另由载荷用例的 kind/status 默认值双保险锁定）
+    // the prefill display assertion anchors the .ant-select root's textContent (antd6's selected item has no stable class name;
+    // the prefill semantics are separately locked by the payload cases' kind/status default values as a double guarantee)
     const selects = modal.querySelectorAll('.ant-select');
     await waitFor(() => expect(selects[0]?.textContent).toContain('community'));
     await waitFor(() => expect(selects[1]?.textContent).toContain('active'));
@@ -121,11 +134,11 @@ describe('CatalogRegisterModal 登记扩展', () => {
     });
     clickOk();
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    // 未触碰字段运行时为 undefined（antd store 空值），类型上的 string 由
-    // 父层兜底；此处锚语义关键字段
+    // untouched fields are undefined at runtime (the antd store's empty value); the type-level string is
+    // backstopped by the parent; here the semantic key fields are anchored
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
-        extensionId: '  com.example.x  ', // transform 只作用于校验，载荷保持原值
+        extensionId: '  com.example.x  ', // transform only applies to validation; the payload keeps the raw value
         kind: 'community',
         status: 'active',
       }),
@@ -183,7 +196,7 @@ describe('CatalogRegisterModal 登记扩展', () => {
 describe('ReleasePublishModal 发布版本', () => {
   function renderRelease(withItem?: { item?: ExtensionCatalogItem; onSubmit?: jest.Mock }) {
     const onSubmit = withItem?.onSubmit ?? jest.fn();
-    // item 显式透传（?? 默认会吞掉 undefined-item 用例）
+    // the item passed through explicitly (the ?? default would swallow the undefined-item case)
     const itemProp = withItem && 'item' in withItem ? withItem.item : item;
     const utils = render(
       <ReleasePublishModal
@@ -200,7 +213,7 @@ describe('ReleasePublishModal 发布版本', () => {
   it('标题 displayName；releaseChannel 预填 stable；item undefined 标题无后缀', async () => {
     const first = renderRelease();
     expect(await screen.findByText('发布版本: ChatOps')).toBeInTheDocument();
-    // 预填显示锚 .ant-select 根 textContent（类名无稳定形态，载荷用例双保险）
+    // the prefill display anchors the .ant-select root's textContent (no stable class-name shape; the payload cases are the double guarantee)
     await waitFor(() =>
       expect(document.querySelector('.ant-modal .ant-select')?.textContent).toContain('stable'),
     );

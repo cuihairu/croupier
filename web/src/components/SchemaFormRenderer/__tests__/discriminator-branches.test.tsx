@@ -1,12 +1,16 @@
 /**
- * SUI-042 验收测试：discriminator 分支选择
+ * SUI-042 acceptance test: discriminator branch selection
  *
- * - 解析器三态：无 discriminator → null（既有流程零变化）；可解析组合 →
- *   branches；不可解析（缺 propertyName / 分支缺 const-enum / 悬空 $ref /
- *   重复值 / 无变体）→ unresolved（原因）→ JSON 降级。
- * - 渲染层：分支选择器；切换分支只渲染所选分支字段（合并 schema 渲染与
- *   校验），切换裁剪表单值、共享键保留、discriminator 预置；提交 payload
- *   只含所选分支允许的键；所选分支必填字段拦截提交。
+ * - The resolver's three states: no discriminator -> null (the existing
+ *   flow unchanged); a resolvable combination -> branches; unresolvable
+ *   (missing propertyName / a branch missing const-enum / a dangling
+ *   $ref / duplicate values / no variants) -> unresolved (reason) ->
+ *   JSON degradation.
+ * - The render layer: a branch selector; switching branches renders only
+ *   the chosen branch's fields (merged-schema rendering and validation),
+ *   switching trims form values, keeps shared keys, presets the
+ *   discriminator; the submitted payload holds only keys the chosen
+ *   branch allows; the chosen branch's required fields block submission.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -24,7 +28,7 @@ import type { FormPresentationSpec, JSONSchema } from '@/types/dashboard';
 
 const schemaOf = (value: Record<string, unknown>): JSONSchema => value as unknown as JSONSchema;
 
-/** 战士/法师双分支多态根；shared 为两侧共享键，根本身不声明顶层 properties。 */
+/** A warrior/mage two-branch polymorphic root; shared holds the keys both sides share, and the root itself declares no top-level properties. */
 const polymorphicSchema: JSONSchema = schemaOf({
   type: 'object',
   discriminator: { propertyName: 'unitType' },
@@ -102,7 +106,7 @@ describe('SUI-042: resolveDiscriminatorBranches 解析器', () => {
       }),
     );
     expect(result?.status).toBe('unresolved');
-    // 悬空引用落入「分支无法定值」诊断；reason 必须给出可定位的分支序号
+    // the dangling reference falls into the branch-cannot-resolve diagnostic; the reason must give a locatable branch index
     expect((result as { reason: string }).reason).toContain('branch 1/1');
   });
 
@@ -208,7 +212,7 @@ describe('SUI-042: mergeBranchIntoSchema / pruneValuesToBranch', () => {
 describe('SUI-042: 交互——分支选择器与按分支渲染', () => {
   test('默认渲染首个分支字段；切换到另一分支只渲染其字段', async () => {
     render(<SchemaFormRenderer spec={baseSpec} />);
-    // 首屏：战士分支（weapon 可见，spell 不可见）
+    // first render: the warrior branch (weapon visible, spell not)
     expect(screen.getByLabelText('武器')).toBeTruthy();
     expect(screen.queryByLabelText('法术')).toBeNull();
 
@@ -251,18 +255,18 @@ describe('SUI-042: 交互——分支选择器与按分支渲染', () => {
       within(dropdown).getByText('Mage', { selector: '.ant-select-item-option-content' }),
     );
     await waitFor(() => expect(screen.getByLabelText('法术')).toBeTruthy());
-    // 共享键跨分支保留
+    // shared keys survive across branches
     expect((screen.getByLabelText('共享') as HTMLInputElement).value).toBe('s1');
 
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
     await waitFor(() => {
-      // 必填法术为空 → 校验拦截，不提交
+      // the required spell empty -> validation blocks, no submit
       expect(screen.queryAllByText('火球').length).toBeGreaterThanOrEqual(0);
     });
     fireEvent.change(screen.getByLabelText('法术'), { target: { value: '闪现' } });
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
     await waitFor(() => {
-      // 无 onFinish 时提交失败也触发校验态；此处以法术字段有值且武器字段消失为准
+      // without onFinish a failed submit still triggers the validation state; here the criterion is the spell field holding a value and the weapon field gone
       expect(screen.queryByLabelText('武器')).toBeNull();
     });
   });
@@ -281,7 +285,7 @@ describe('SUI-042: 交互——分支选择器与按分支渲染', () => {
         initialValues={{ unitType: 'mage', spell: '预填法术', shared: 'x' }}
       />,
     );
-    // 选中 Mage 分支：法术有初值，武器不可见
+    // the Mage branch selected: the spell has an initial value, the weapon not visible
     expect((screen.getByLabelText('法术') as HTMLInputElement).value).toBe('预填法术');
     expect(screen.queryByLabelText('武器')).toBeNull();
   });
@@ -310,8 +314,8 @@ describe('SUI-042: 交互——分支选择器与按分支渲染', () => {
       jsonSchema: schemaOf({
         type: 'object',
         discriminator: { propertyName: 'unitType' },
-        // 分支未声明 const/enum/mapping → unresolved；两分支互斥（weapon vs
-        // spell 必填）使下方输入恰好匹配 oneOf 第二支，schema 校验可过。
+        // neither branch declares const/enum/mapping -> unresolved; the two branches are mutually exclusive (weapon vs
+        // the required spell) so the input below exactly matches oneOf's second arm and schema validation passes.
         oneOf: [
           {
             type: 'object',
@@ -327,7 +331,7 @@ describe('SUI-042: 交互——分支选择器与按分支渲染', () => {
       }),
     };
     render(<SchemaFormRenderer spec={spec} onFinish={onFinish} />);
-    // 选择器不出现；JSON 降级编辑器与原因呈现
+    // no selector appears; the JSON degradation editor and the reason display
     expect(screen.queryByTestId('branch-select')).toBeNull();
     const reason = screen.getByTestId('json-root-reason');
     expect(reason.textContent).toContain('unitType');

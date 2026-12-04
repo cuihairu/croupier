@@ -1,17 +1,22 @@
 /**
- * @a11y- Dashboard 可访问性扫描（CR-FIX-19）。
+ * @a11y- Dashboard accessibility scan (CR-FIX-19).
  *
- * 两组门槛，全部基于 axe-core 对真实渲染 DOM 的评估：
- *  1) 关键页面全规则扫描（wcag2a / wcag2aa / wcag21aa）：critical/serious
- *     违例必须为空（白名单除外），明细落盘为 JSON 报告；
- *  2) 两套主题套（blue / inkpink）× 明暗（light / dark）共 4 组对比度专项
- *     （color-contrast 规则）：每组独立报告 + 同一阈值断言——
- *     WCAG AA 正文 4.5:1 / 大字与 UI 3:1 由 axe 规则判定。
+ * Two gates, all evaluated by axe-core against the real rendered DOM:
+ *  1) a full-rules scan of key pages (wcag2a / wcag2aa / wcag21aa):
+ *     critical/serious violations must be empty (whitelist aside), with
+ *     details written out as a JSON report;
+ *  2) the contrast-focused set (the color-contrast rule) for two theme
+ *     sets (blue / inkpink) x light/dark, 4 groups total: each group
+ *     gets an independent report + the same threshold assertion -- the
+ *     WCAG AA body 4.5:1 / large-text-and-UI 3:1 judgment belongs to
+ *     the axe rule.
  *
- * 报告落盘 `e2e/.a11y-reports/`（含逐节点 selector + 失败摘要），同时作为
- * Playwright 附件进 HTML 报告。白名单只收「已知且有意接受」的违例，每条
- * 必须带英文理由；未列入白名单的 critical/serious 违例让用例红，CI 里
- * @a11y- 进 real-dashboard 扫描列表。
+ * Reports land in `e2e/.a11y-reports/` (with per-node selectors +
+ * failure summaries) and also attach to the Playwright HTML report.
+ * The whitelist only admits known and intentionally accepted
+ * violations; each entry must carry an English reason; critical/serious
+ * violations outside the whitelist redden the case, and @a11y- joins
+ * the real-dashboard scan list in CI.
  */
 
 import fs from 'node:fs';
@@ -55,9 +60,11 @@ interface AxeViolation {
 }
 
 /**
- * 已知且有意接受的违例。键 = 规则 id，值 = { pattern, reason }（pattern 为
- * CSS selector 子串匹配，理由面向未来复核者）。新增白名单条目必须先有
- * 报告数据支撑（.a11y-reports/），并在注释中写清不接受修复的原因。
+ * Known and intentionally accepted violations. Key = rule id, value =
+ * { pattern, reason } (pattern is a CSS-selector substring match; the
+ * reason faces future reviewers). A new whitelist entry must first
+ * have report data backing it (.a11y-reports/) and state in a comment
+ * why the fix is not accepted.
  */
 const ACCEPTED: Record<string, Array<{ pattern: string; reason: string }>> = {
   'scrollable-region-focusable': [
@@ -125,7 +132,7 @@ async function saveReport(
     count: v.nodes.length,
     nodes: v.nodes.map((n) => ({
       target: n.target.join(' '),
-      // html 快照：定位未知违例源头用（axe 自动 id 如 #_r_15_ 无法反查组件）
+      // the html snapshot: for locating the source of an unknown violation (axe's auto ids like #_r_15_ cannot be traced back to a component)
       html: n.html,
       failureSummary: n.failureSummary,
       checks: (n.any ?? []).map((c) => ({ id: c.id, data: c.data })),
@@ -140,7 +147,7 @@ async function saveReport(
   });
 }
 
-/** 页面挂载硬断言：dev server 首跳有资源加载 overlay，必须等真实控件 */
+/** Hard mount assertion for the page: the dev server's first hop has a resource-loading overlay, so wait for a real control */
 async function assertPageMounted(page: Page, route: string): Promise<void> {
   if (route === '/user/login') {
     await expect(page.getByRole('button', { name: /登\s*录/ })).toBeVisible({
@@ -155,10 +162,10 @@ async function scanRoute(page: Page, route: string, tags: string[]): Promise<Axe
   await page.goto(route);
   await page.waitForLoadState('domcontentloaded');
   await assertPageMounted(page, route);
-  // 冻结动画/过渡后再采样，保证 axe 取到的是落地后的静态样式而非挂载
-  // 过渡中间值；断言本身不变。安装版 @axe-core/playwright 4.14 没有
-  // disableAnimations API（4.15+ 才有），手动注入等效冻结样式并等两帧
-  // 让样式重算落地。
+  // freeze animations/transitions before sampling so axe reads the settled static styles rather than mount
+  // transition mid-values; the assertions themselves are unchanged. The installed @axe-core/playwright 4.14 has
+  // no disableAnimations API (4.15+ only); inject equivalent freezing styles manually and wait two frames
+  // to let the style recalculation land.
   await page.addStyleTag({
     content: '*, *::before, *::after { animation: none !important; transition: none !important; }',
   });
@@ -174,7 +181,7 @@ async function scanRoute(page: Page, route: string, tags: string[]): Promise<Axe
 
 test.describe('dashboard a11y @a11y-', () => {
   test('login page passes WCAG A/AA scan @a11y-', async ({ page }, testInfo) => {
-    // 未认证 fresh context：real-dashboard 项目无 storageState，首页即登录页
+    // an unauthenticated fresh context: the real-dashboard project has no storageState, so the home page is the login page
     const violations = await scanRoute(page, '/user/login', ['wcag2a', 'wcag2aa', 'wcag21aa']);
     await saveReport(testInfo, 'axe-user-login', seriousViolations(violations));
     const bad = seriousViolations(violations);
@@ -187,7 +194,7 @@ test.describe('dashboard a11y @a11y-', () => {
     await login(page);
     const aggregate: AxeViolation[] = [];
     for (const route of A11Y_PAGES) {
-      if (route === '/user/login') continue; // 上一个用例已覆盖未认证形态
+      if (route === '/user/login') continue; // the previous case already covered the unauthenticated shape
       const violations = await scanRoute(page, route, ['wcag2a', 'wcag2aa', 'wcag21aa']);
       await saveReport(testInfo, `axe${route.replace(/\//g, '-')}`, seriousViolations(violations));
       aggregate.push(...seriousViolations(violations));
@@ -201,7 +208,7 @@ test.describe('dashboard a11y @a11y-', () => {
   for (const preset of THEME_PRESETS) {
     for (const mode of THEME_MODES) {
       test(`color contrast sweep ${preset}/${mode} @a11y-`, async ({ page }, testInfo) => {
-        // 主题双维偏好先于应用引导注入：themeMode 启动即读这两个键
+        // the theme's two-dimensional preference is injected before app bootstrap: themeMode reads these two keys at startup
         await page.addInitScript(
           ([presetKey, modeKey, p, m]) => {
             window.localStorage.setItem(presetKey, p);

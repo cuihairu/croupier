@@ -1,7 +1,11 @@
-/** FormVariantsEditor（SUI-034）：命名展示风格的新增（key 唯一顺延）、改名
- * 同步 defaultVariant、删除清理默认项、设/取消默认、逐字段列宽与控件覆盖
- * （清空还原整条移除）、预览走 resolveVariantPresentation 合并结果、readonly
- * 隐藏管理操作。风格与绑定的边界在提示文案中区分（本文件不涉及 selector）。 */
+/** FormVariantsEditor (SUI-034): adding a named display style (keys
+ * incrementing uniquely), renaming syncing defaultVariant, delete
+ * cleaning up the default entry, setting/unsetting the default,
+ * per-field column width and control overrides (clearing restores by
+ * removing the whole entry), the preview going through
+ * resolveVariantPresentation's merged result, readonly hiding the
+ * management actions. The style/binding boundary is distinguished in
+ * the notice copy (this file does not involve selectors). */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import FormVariantsEditor from '../FormVariantsEditor';
@@ -25,7 +29,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// SchemaFormRenderer 替身：把收到的 spec 挂到 DOM 供断言预览合并结果
+// the SchemaFormRenderer stand-in: mounts the received spec into the DOM for asserting the preview's merged result
 jest.mock('@/components/SchemaFormRenderer', () => {
   const R = require('react') as typeof import('react');
   return {
@@ -38,7 +42,7 @@ jest.mock('@/components/SchemaFormRenderer', () => {
   };
 });
 
-/** 打开 Select 下拉并点击匹配文案的选项 */
+/** Open a Select dropdown and click the option matching the copy */
 const pickOption = async (combobox: HTMLElement, label: string): Promise<void> => {
   fireEvent.mouseDown(combobox);
   let found: HTMLElement | undefined;
@@ -169,8 +173,8 @@ describe('FormVariantsEditor', () => {
   });
 
   it('列宽覆盖：写入变体字段；清空还原整条移除', async () => {
-    // 受控回环 harness：onChange 回写 state（模拟 PageEditor 持有 spec），
-    // 才能让「还原」按钮（依赖覆盖条目存在）出现在重渲染后的树里
+    // a controlled-loop harness: onChange writes back into state (as PageEditor holding the spec would),
+    // so the restore button (which depends on the override entry existing) appears in the re-rendered tree
     const calls: FormPresentationSpec[] = [];
     const Harness = () => {
       const [value, setValue] = React.useState<FormPresentationSpec>(baseWithVariants());
@@ -186,7 +190,7 @@ describe('FormVariantsEditor', () => {
     };
     render(<Harness />);
     await screen.findByText('命名展示风格');
-    // reason 无覆盖 → 输入列宽 4 后 compact.fields 变两条
+    // reason with no override -> after entering column width 4, compact.fields becomes two entries
     fireEvent.change(screen.getByTestId('variant-field-width-1-reason'), {
       target: { value: '4' },
     });
@@ -194,7 +198,7 @@ describe('FormVariantsEditor', () => {
       { key: 'playerId', width: 6 },
       { key: 'reason', width: 4 },
     ]);
-    // 还原 reason：条目移除、playerId 覆盖保留
+    // restore reason: the entry removed, the playerId override kept
     fireEvent.click(screen.getByTestId('variant-field-clear-1-reason'));
     expect(calls[1]?.variants?.[1]?.fields).toEqual([{ key: 'playerId', width: 6 }]);
     expect(calls[1]?.variants?.[0]?.fields).toEqual([{ key: 'playerId', width: 12 }]);
@@ -230,14 +234,14 @@ describe('FormVariantsEditor', () => {
       label: { 'zh-CN': '玩家' },
       width: 6,
     });
-    // 预览是显式风格选择：剥离 variants/defaultVariant，渲染器解析链
-    // （SUI-035）不得在已合并呈现上二次解析
+    // the preview is an explicit style choice: variants/defaultVariant are stripped; the renderer's resolution chain
+    // (SUI-035) must not re-resolve on top of the already-merged presentation
     expect(merged.variants).toBeUndefined();
     expect(merged.defaultVariant).toBeUndefined();
-    // 合并结果不改源
+    // the merge does not change the source
     expect(onChange).not.toHaveBeenCalled();
     expect(value.variants?.[1]?.fields).toEqual([{ key: 'playerId', width: 6 }]);
-    // 再点收起
+    // click collapse again
     fireEvent.click(screen.getByTestId('variant-preview-1'));
     expect(screen.queryByTestId('schema-renderer-stub')).not.toBeInTheDocument();
   });

@@ -1,13 +1,13 @@
 /**
- * F4 验收测试：Upload 系与 KeyValue widget
+ * F4 acceptance test: the Upload family and the KeyValue widget
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SchemaFormRenderer from '@/components/SchemaFormRenderer';
 import { uploadValueFromFileList } from '@/components/SchemaFormRenderer/widgets-upload';
 import type { FormPresentationSpec, JSONSchema } from '@/types/dashboard';
 
-// 重 DOM 套件（Upload/KeyValue 全链路）在 coverage instrumentation 负载下
-// 撞默认 5s 用例预算（隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// the heavy DOM suite (the full Upload/KeyValue chain) under coverage instrumentation load
+// hits the default 5s case budget (always green in isolation); relaxed the same way as heavy suites like Ops/Jobs
 jest.setTimeout(20000);
 
 const schemaOf = (value: Record<string, unknown>): JSONSchema => value as unknown as JSONSchema;
@@ -63,13 +63,13 @@ describe('F4: KeyValue widget', () => {
         onFinish={onFinish}
       />,
     );
-    // 既有行渲染
+    // existing rows render
     expect(screen.getByDisplayValue('env')).toBeTruthy();
     const valueInput = screen.getByDisplayValue('prod');
     expect(valueInput).toBeTruthy();
-    // 编辑值
+    // edit a value
     fireEvent.change(valueInput, { target: { value: 'prod2' } });
-    // 新增行并填写
+    // add a row and fill it
     fireEvent.click(screen.getByRole('button', { name: /添\s*加/ }));
     const rows = container.querySelectorAll('[data-testid^="keyValue-row-"]');
     expect(rows.length).toBe(2);
@@ -83,7 +83,7 @@ describe('F4: KeyValue widget', () => {
       ),
     );
 
-    // 删除首行
+    // delete the first row
     onFinish.mockClear();
     fireEvent.click(
       within(container.querySelectorAll('[data-testid^="keyValue-row-"]')[0]).getByText(/删\s*除/),
@@ -129,17 +129,17 @@ describe('F4: Upload widget', () => {
         onFinish={onFinish}
       />,
     );
-    // 列表显示既有文件名
+    // the list shows the existing file name
     expect(screen.getByText('a.png')).toBeTruthy();
-    // 点击移除
+    // click remove
     const remove = document.querySelector('.ant-upload-list-item-action .anticon-delete');
     expect(remove).toBeTruthy();
-    // antd Upload 移除经 Promise 微任务触发 rjsf onChange，需先 flush 再提交
+    // antd Upload's removal triggers rjsf's onChange through a Promise microtask; flush before submitting
     await act(async () => {
       fireEvent.click(remove as Element);
     });
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
-    // 移除后值为空串，required 字段不再放行空串出网（BUG-038 关联观察修复）
+    // after removal the value is an empty string; the required field no longer lets an empty string reach the network (a BUG-038-adjacent observation, fixed)
     await screen.findByText('「图标」不能为空');
     expect(onFinish).not.toHaveBeenCalled();
   });
