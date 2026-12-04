@@ -11,8 +11,8 @@ import { resolveDescriptorSchema } from './shared';
 
 const { Text } = Typography;
 
-/** 在线调试弹窗：按函数 Schema 派生参数模板；
- * 参数预览只做本地 JSON Schema 校验，执行定向到当前 Service ID 的实例。 */
+/** The online debug modal: derives the parameter template from the function's Schema;
+ * the parameter preview only does local JSON Schema validation, and execution targets instances of the current Service ID. */
 export default function DebugModal({
   open,
   instance,
@@ -29,8 +29,8 @@ export default function DebugModal({
   const [debugResult, setDebugResult] = useState<Record<string, JSONValue> | null>(null);
   const [debugLoading, setDebugLoading] = useState(false);
 
-  // 打开调试面板：拉取函数 schema 并按 SUI-018 默认值层派生初值
-  // （只含 schema 声明的 default；示例经「填入示例」显式填入）
+  // Opening the debug panel: fetch the function schema and derive initial values from the SUI-018 default layer
+  // (only schema-declared defaults; examples are filled in explicitly via "fill in examples")
   useEffect(() => {
     if (!open || !instance) return;
     let cancelled = false;
@@ -48,7 +48,7 @@ export default function DebugModal({
         const defaults = deriveFormDefaults(schema);
         setDebugPayload(JSON.stringify(defaults, null, 2));
       } catch {
-        // schema 拉取失败不阻断调试，保留空模板由用户手写
+        // A schema fetch failure does not block debugging; keep an empty template for hand-writing
       }
     })();
     return () => {
@@ -56,8 +56,8 @@ export default function DebugModal({
     };
   }, [open, instance]);
 
-  // SUI-018：显式填入示例模板（default > example > enum 首项 > 类型占位），
-  // 覆盖当前请求参数——示例不进初始值，只有用户点按钮才出现。
+  // SUI-018: fill in the example template explicitly (default > example > first enum item > type placeholder),
+  // overwriting the current request parameters -- examples never enter the initial values; they appear only when the user clicks the button.
   const fillExamples = () => {
     if (!debugSchema) return;
     setDebugPayload(JSON.stringify(deriveSchemaDefaults(debugSchema as JSONSchemaType), null, 2));
@@ -117,7 +117,7 @@ export default function DebugModal({
       }
     }
 
-    // 参数预览只做 JSON Schema 校验与目标预览，不发起真实调用。
+    // The parameter preview only does JSON Schema validation and target preview; it never issues a real call.
     if (dryRun) {
       setDebugResult({
         success: true,
@@ -134,7 +134,7 @@ export default function DebugModal({
 
     try {
       const result = await invokeFunction(instance.functionId, payload, {
-        // 定向到当前选中的实例，避免负载均衡落到其他 provider
+        // Target the currently selected instance so load balancing does not land on another provider
         route: 'targeted',
         targetServiceId,
       });

@@ -46,8 +46,8 @@ export default function DirectoryPage() {
     versionIndex,
   } = useDirectoryPage();
 
-  // #26：批量门槛弹窗的选项 = scope 内全部历史版本并集（含已勾选函数
-  // 的版本），semver 降序已由服务端保证，这里仅去重拼接。
+  // #26: the bulk floor modal's options = the union of all historical versions in scope (including versions of
+  // the checked functions); semver descending order is guaranteed by the server, so here we only dedupe and join.
   const batchVersionOptions = React.useMemo(() => {
     const seen = new Set<string>();
     Object.values(versionIndex).forEach((versions) => versions.forEach((v) => seen.add(v)));
@@ -55,8 +55,8 @@ export default function DirectoryPage() {
   }, [versionIndex]);
 
   const summary = React.useMemo(() => {
-    // 哨兵兜底值经 intl 求值：47/58 行的分组 key 会作为 topResourceLabel 直接
-    // 展示（tag.topResource 的 {label} 插值），43 行仅用于 distinct 计数
+    // The sentinel fallback values go through intl: the group keys on lines 47/58 surface directly as topResourceLabel
+    // (the {label} interpolation of tag.topResource); line 43 is used only for the distinct count
     const undeclaredLabel = intl.formatMessage({
       id: 'pages.functionsDirectory.desc.undeclared',
       defaultMessage: '未声明',
@@ -98,8 +98,8 @@ export default function DirectoryPage() {
       extra={headerActions}
     >
       <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-        {/* GUX-015：数据标签保留（实时计数），引导性内容收敛进下方按需帮助。
-            原 hero 渐变卡 + 双引导卡 + 双常驻 Alert 的「重复引导」不再默认占用首屏。 */}
+        {/* GUX-015: data labels are kept (live counts); directive content converges into the on-demand help below.
+            The original hero gradient card + two guide cards + two standing Alerts ("repeated guidance") no longer occupy the first screen by default. */}
         <Space wrap size={[8, 8]}>
           <Tag color="blue">
             <FormattedMessage
@@ -191,9 +191,9 @@ export default function DirectoryPage() {
           ]}
         />
 
-        {/* GUX-015：按需帮助（默认折叠）——分层职责、建议动作、检查要点与两则
-            常见误解收纳于此。原常驻 Alert「查看资源」与建议动作主按钮同目标，
-            收敛后只保留建议动作里的入口（重复引导即审查原观察）。 */}
+        {/* GUX-015: on-demand help (collapsed by default) -- layered responsibilities, suggested actions, checkpoints, and two
+            common misconceptions are collected here. The original standing Alert "view resources" and the suggested action's main button shared a target;
+            after convergence only the entry inside the suggested actions remains (repeated guidance was the review's original observation). */}
         <Collapse
           items={[
             {
@@ -311,8 +311,8 @@ export default function DirectoryPage() {
                       />
                     </Typography.Text>
                   </Space>
-                  {/* 互释文案：目录状态=全局总开关，开放范围=按环境白名单，两套独立语义。
-                      消除「函数目录状态与开放范围状态为什么不同步」的误解 */}
+                  {/* Cross-explaining copy: catalog status = the global master switch; open scope = the per-environment whitelist; two independent semantics.
+                      Clears up the misconception "why are the function catalog status and the open-scope status out of sync" */}
                   <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                     <Typography.Text strong>
                       <FormattedMessage
@@ -400,9 +400,9 @@ export default function DirectoryPage() {
               }
             />
           )}
-          {/* #4：函数按 (game, env) 隔离注册。切到没有函数的游戏时此前是
-              一张无声的空表（API 返回空列表，用户以为页面坏了）——显式
-              说明当前查询 scope 并引导用顶栏切换，而不是静默空白。 */}
+          {/* #4: functions register isolated by (game, env). Switching to a game with no functions used to show
+              a silent empty table (the API returned an empty list; users thought the page was broken) -- state
+              the current query scope explicitly and guide users to switch via the top bar, instead of a silent blank. */}
           {!loading && processedData.length === 0 && (
             <Alert
               type="warning"
