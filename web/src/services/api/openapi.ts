@@ -12,12 +12,12 @@ import type {
 
 /**
  * ============================================================================
- * OpenAPI 3.0.3 服务
+ * OpenAPI 3.0.3 service
  * ============================================================================
  */
 
 /**
- * OpenAPI 3.0.3 扩展字段类型
+ * OpenAPI 3.0.3 extension-field types
  */
 // Canonical frontend projection for OpenAPI operation extensions.
 // Source: croupier/internal/api/openapi/dto.go OpenAPISpecResponse.Spec
@@ -103,8 +103,8 @@ export interface OpenAPISourceOperation {
   bound: boolean;
   bindingId?: string;
   functionId?: string;
-  /** SUI-011：该 operation 请求契约可到达的兼容层级（direct/degraded/manual）；
-   * 缺少请求映射（manual）的具体原因随 source diagnostics（按 functionId 关联）。 */
+  /** SUI-011: the compatibility tier reachable by this operation's request contract (direct/degraded/manual);
+   * the concrete reason a request mapping is missing (manual) travels with the source diagnostics (keyed by functionId). */
   requestCompatibility?: string;
 }
 
@@ -138,8 +138,8 @@ export type OpenAPISourceListResponse = {
 };
 
 // Source: croupier/internal/api/openapi/dto.go OpenAPISourcePipelineSummary
-// 上传即成页管线摘要（D4/T5）：单请求内 解析→契约→组件模板→页面提案
-// 全链生成后的观测计数；仅 create/update 响应携带，GetSource 恒缺省。
+// Upload-to-page pipeline summary (D4/T5): within a single request, parse -> contract -> component template -> page proposal
+// observation counts after the full chain is generated; carried only by create/update responses, always absent from GetSource.
 export interface OpenAPISourcePipelineSummary {
   operations: number;
   contractsCreated: number;
@@ -150,7 +150,7 @@ export interface OpenAPISourcePipelineSummary {
 
 export type OpenAPISourceGetResponse = {
   source: OpenAPISourceDetail;
-  /** 上传即成页管线摘要（T5）：仅 create/update 响应携带，GetSource 恒缺省 */
+  /** Upload-to-page pipeline summary (T5): carried only by create/update responses, always absent from GetSource */
   summary?: OpenAPISourcePipelineSummary;
 };
 
@@ -174,8 +174,8 @@ export function normalizeFunctionOpenAPIResponse(
 }
 
 /**
- * 获取函数的 OpenAPI 规范
- * @param functionId 函数 ID
+ * Fetches the function's OpenAPI spec
+ * @param functionId the function ID
  * @returns OpenAPI Operation Object
  */
 export async function getFunctionOpenAPI(functionId: string) {
@@ -217,8 +217,8 @@ export async function listOpenAPISources() {
   return request<OpenAPISourceListResponse>('/api/v1/openapi/sources');
 }
 
-/** 运行时导入条目：Agent 侧 openapi provider（providers.yaml/扩展下发）注册的函数集合。
- * 对应 internal/api/openapi RuntimeSourcesListResponse / RuntimeProviderItem。 */
+/** Runtime import entries: the function set registered by the agent-side openapi provider (providers.yaml / extension push).
+ * Maps to internal/api/openapi RuntimeSourcesListResponse / RuntimeProviderItem. */
 export interface RuntimeProviderItem {
   providerId: string;
   name: string;
@@ -226,9 +226,9 @@ export interface RuntimeProviderItem {
   gameId: string;
   env: string;
   version?: string;
-  /** #27②③④：实例自报元数据、被调用方地址、导入时间与最新版本高水位
-   * （服务端已归一：firstSeenUnix 无观测回退 lastSeenUnix，latestVersion
-   * 空回退 version；底层为内存态，会话过期/重启后缺失）。 */
+  /** #27(2)(3)(4): instance self-reported metadata, callee address, import time, and the latest-version high-water mark
+   * (normalized server-side: firstSeenUnix falls back to lastSeenUnix without observation, empty latestVersion
+   * falls back to version; the underlying store is in-memory state, missing after session expiry/restart). */
   metadata?: Record<string, string>;
   serviceAddr?: string;
   firstSeenUnix: number;
@@ -290,8 +290,8 @@ export async function deleteOpenAPISourceBinding(sourceId: string, bindingId: st
 }
 
 /**
- * 将函数描述符转换为 OpenAPI 规范
- * @param descriptor 函数描述符
+ * Converts a function descriptor into an OpenAPI spec
+ * @param descriptor the function descriptor
  * @returns OpenAPI Operation Object
  */
 export function descriptorToOpenAPI(descriptor: {
@@ -371,9 +371,9 @@ export function descriptorToOpenAPI(descriptor: {
 }
 
 /**
- * 从 OpenAPI 扩展字段提取元数据
- * @param operation OpenAPI Operation
- * @returns 元数据对象
+ * Extracts metadata from OpenAPI extension fields
+ * @param operation the OpenAPI Operation
+ * @returns the metadata object
  */
 export function extractOpenAPIMetadata(operation: OpenAPIOperation): {
   resource?: string;

@@ -1,8 +1,8 @@
 import { request } from '@umijs/max';
 
 // Source: croupier/internal/api/ops/capture_gates.go CaptureGatesGetResponse
-// capture 闸规则发布态（config_versions 键 capture.gates，namespace=ops）。
-// version=0 表示当前 game/env scope 尚未发布过——capture-agent 保持文件规则。
+// capture gate-rule publish state (config_versions key capture.gates, namespace=ops).
+// version=0 means this game/env scope has never published -- capture-agent keeps file rules.
 export type CaptureGatesState = {
   key: string;
   version: number;
@@ -13,9 +13,9 @@ export type CaptureGatesState = {
 };
 
 // Source: croupier/internal/api/ops/capture_gates.go CaptureGatesPutRequest/Response
-// 发布为整份内容（非增量补丁），版本号由服务端递增。
-// baseVersion 乐观锁基线（编辑面加载时看到的最新版本）：发布期间被他人
-// 抢先发布则 409；缺省不启用。
+// Publishing is the whole content (not an incremental patch); the version number is incremented server-side.
+// baseVersion is the optimistic-lock baseline (the latest version seen when the editor loaded): if someone else
+// publishes first during the publish, it 409s; omitted disables the check.
 export type CaptureGatesPublishInput = {
   content: string;
   message?: string;
@@ -23,8 +23,8 @@ export type CaptureGatesPublishInput = {
 };
 
 // Source: croupier/internal/api/ops/capture_gates.go CaptureGatesVersionItem
-// 版本历史条目（新→旧）；不含内容——内容只在 latest GET 回显，回滚由服务端
-// 取历史内容再发一版。
+// Version-history entries (new -> old); no content -- content is only echoed by the latest GET, rollback re-publishes
+// the historical content as a new version server-side.
 export type CaptureGatesVersionItem = {
   version: number;
   message?: string;
@@ -39,7 +39,7 @@ export type CaptureGatesRollbackInput = {
 };
 
 // Source: croupier/internal/api/ops/capture_gates.go CaptureGatesValidateResponse
-// dry-run 校验通过时的各闸规则数预览（失败走 422，错误文本 = agent apply 同句）。
+// Per-gate rule-count preview when dry-run validation passes (failure goes 422; the error text matches the agent apply wording).
 export type CaptureGatesValidateResult = {
   valid: boolean;
   reconcile: number;
@@ -60,8 +60,8 @@ export async function listCaptureGatesVersions() {
   return request<CaptureGatesVersionItem[]>(`${BASE}/versions`);
 }
 
-// dry-run 发布预检：lint + config.ValidateGates（与 agent 生效同一校验实现）。
-// 不落库、无 scope 依赖。
+// dry-run publish pre-check: lint + config.ValidateGates (the same validation implementation the agent enforces).
+// No DB write, no scope dependency.
 export async function validateCaptureGates(content: string) {
   return request<CaptureGatesValidateResult>(`${BASE}/validate`, {
     method: 'POST',
@@ -69,7 +69,7 @@ export async function validateCaptureGates(content: string) {
   });
 }
 
-// 回滚 = 以历史版本内容再发一版（版本日志不可变）。
+// Rollback = re-publish a new version from the historical version's content (the version log is immutable).
 export async function rollbackCaptureGates(input: CaptureGatesRollbackInput) {
   return request<{ version: number }>(`${BASE}/rollback`, {
     method: 'POST',
