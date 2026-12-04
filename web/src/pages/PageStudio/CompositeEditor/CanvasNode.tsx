@@ -19,19 +19,19 @@ export interface CanvasNodeProps {
   fn: FunctionDescriptor | undefined;
   selected: boolean;
   depth: number;
-  /** 点击选中（透传鼠标事件：Shift+点击=多选切换，普通点击=单选）。 */
+  /** Click to select (passes mouse events through: Shift+click = multi-select toggle, plain click = single select). */
   onSelect: (e?: React.MouseEvent) => void;
   onDelete: () => void;
   onDuplicate: () => void;
   onSpanChange: (span: number) => void;
-  /** 选择父容器（嵌套向上导航）。 */
+  /** Selects the parent container (nested upward navigation). */
   onSelectParent?: () => void;
-  /** 上移/下移（右键菜单）。 */
+  /** Move up/down (context menu). */
   onMoveUp?: () => void;
   onMoveDown?: () => void;
-  /** 保存为组件（右键菜单）：多选集合含本节点时保存集合，否则保存本节点子树。 */
+  /** Save as component (context menu): when the multi-select set contains this node, save the set; otherwise save this node's subtree. */
   onSaveAsComponent?: () => void;
-  /** 容器子节点交互：选中/删除/同级移动。 */
+  /** Container child-node interactions: select/delete/sibling move. */
   selectedChildId?: string | null;
   onChildSelect?: (id: string) => void;
   onChildDelete?: (id: string) => void;
@@ -40,7 +40,7 @@ export interface CanvasNodeProps {
   canvasWidthRef: React.RefObject<HTMLDivElement | null>;
 }
 
-/** 画布节点：真实 Preview + 编辑装饰（选中框/拖拽手柄/右缘调宽/操作条）。 */
+/** The canvas node: a real Preview + editing decorations (selection frame/drag handle/right-edge resize/action bar). */
 export const CanvasNode: React.FC<CanvasNodeProps> = ({
   node,
   fn,
@@ -65,7 +65,7 @@ export const CanvasNode: React.FC<CanvasNodeProps> = ({
   const def = getComponent(node.type);
   const Comp = def?.Preview;
 
-  // 右缘拖拽调宽：px → 24 栅格
+  // Right-edge drag resize: px -> 24-grid
   const resizeRef = useRef<{ startX: number; startSpan: number } | null>(null);
   const onResizeDown = useCallback(
     (e: React.PointerEvent) => {
@@ -253,8 +253,8 @@ export const CanvasNode: React.FC<CanvasNodeProps> = ({
           }
         >
           <Comp node={node} fn={fn} />
-          {/* 子节点交互渲染仅 container（V1 单层容器）；tabs 的页 container 由
-              Tabs Preview 内部渲染（页签交互），modal 不经 CanvasNode 渲染。 */}
+          {/* Child-node interaction rendering applies only to container (V1 single-level container); a tabs page's container is
+              rendered inside the Tabs Preview (tab interactions), and modal never renders through CanvasNode. */}
           {node.type === 'container' && node.children && node.children.length > 0 && (
             <Row gutter={[8, 8]} style={{ marginTop: 8 }}>
               {node.children.map((c, ci) => {
@@ -306,10 +306,10 @@ export const CanvasNode: React.FC<CanvasNodeProps> = ({
                         ],
                       }}
                     >
-                      {/* 右键事件在此截断：rc-dropdown 的 contextMenu 处理器不
-                          stopPropagation，嵌套 Dropdown 会双开菜单叠加（子菜单
-                          被后渲染的主菜单盖住）。子块 div 本身是 Dropdown 的
-                          child，其 onContextMenu 会被 rc-dropdown 覆盖，须外层包装。 */}
+                      {/* The context-menu event is cut off here: rc-dropdown's contextMenu handler does not
+                          stopPropagation, so nested Dropdowns open two stacked menus (the submenu hidden
+                          under the later-rendered main menu). The child block div itself is the Dropdown's
+                          child, whose onContextMenu gets overridden by rc-dropdown; an outer wrapper is required. */}
                       <div
                         onContextMenu={(e) => e.stopPropagation()}
                         onClick={(e) => e.stopPropagation()}
@@ -364,7 +364,7 @@ export const CanvasNode: React.FC<CanvasNodeProps> = ({
             </Text>
           )}
         </Card>
-        {/* 右缘宽度手柄（tabs 编译为整行页签组，无栅格语义，不提供调宽） */}
+        {/* Right-edge width handle (tabs compile into a full-row tab group with no grid semantics, so resizing is not offered) */}
         {node.type !== 'tabs' && (
           <div
             onPointerDown={onResizeDown}

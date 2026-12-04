@@ -6,13 +6,13 @@ import { useIntl } from '@umijs/max';
 import { localizedText } from '@/utils/localizedText';
 import type { PageNode } from './model';
 
-// CanvasNode 拆分至 ./CanvasNode（编辑装饰/右键菜单/调宽手柄）；此处再导出
-// 保持 `import Canvas, { CanvasNode, ModalPlaceholder } from './Canvas'` 不变。
+// CanvasNode split into ./CanvasNode (editing decorations/context menu/width handles); this re-export
+// keeps `import Canvas, { CanvasNode, ModalPlaceholder } from './Canvas'` unchanged.
 export { CanvasNode } from './CanvasNode';
 
 const { Text } = Typography;
 
-/** 画布：根级栅格渲染 + 弹窗收纳区。拖拽上下文由父级提供（T2.2/T2.3）。 */
+/** The canvas: root-level grid rendering + a modal parking area. The drag context is provided by the parent (T2.2/T2.3). */
 export default function Canvas({
   tree,
   fnById,
@@ -29,12 +29,12 @@ export default function Canvas({
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
   onSpanChange: (id: string, span: number) => void;
-  /** 点击弹窗占位卡进入内部编辑（面包屑模式）。 */
+  /** Clicking the modal placeholder card enters internal editing (breadcrumb mode). */
   onEnterModal: (id: string) => void;
   canvasWidthRef: React.RefObject<HTMLDivElement | null>;
-  /** 空画布落区「查看组合模板」链接（页面级空态提供，弹窗级不显示）。 */
+  /** The empty-canvas dropzone's "view composite template" link (provided by the page-level empty state, not shown at modal level). */
   onShowTemplates?: () => void;
-  /** SortableList 渲染的根级节点（含拖拽手柄 props 注入）。 */
+  /** The root-level node rendered by SortableList (with drag-handle props injected). */
   children: React.ReactNode;
 }) {
   void onEnterModal;
@@ -45,7 +45,7 @@ export default function Canvas({
   return <>{tree.length === 0 ? <RootDropZone onShowTemplates={onShowTemplates} /> : children}</>;
 }
 
-/** 弹窗占位卡（栅格内）：droppable 拖入表单 + 双击/按钮进入内部编辑。 */
+/** The modal placeholder card (inside the grid): droppable form drag-in + double-click/button to enter internal editing. */
 export function ModalPlaceholder({
   modal,
   selected,
@@ -56,7 +56,7 @@ export function ModalPlaceholder({
   modal: PageNode;
   selected: boolean;
   fnById: Map<string, FunctionDescriptor>;
-  /** 点击选中（透传鼠标事件：Shift+点击=多选切换，普通点击=单选）。 */
+  /** Click to select (passes mouse events through: Shift+click = multi-select toggle, plain click = single select). */
   onSelect: (e?: React.MouseEvent) => void;
   onEnterModal: () => void;
 }) {
@@ -75,7 +75,7 @@ export function ModalPlaceholder({
         onEnterModal();
       }}
       style={{
-        // 主题强调色走 CSS 变量；用 longhand（jsdom 无法分解含 var() 的 shorthand）
+        // The theme accent color goes through CSS variables; use longhand (jsdom cannot decompose shorthand containing var())
         borderWidth: 1,
         borderStyle: selected ? 'solid' : 'dashed',
         borderColor: selected ? 'var(--brand-2)' : '#b37feb',
@@ -170,7 +170,7 @@ export function ModalPlaceholder({
   );
 }
 
-/** 空画布根落区：droppable('canvas-root')。 */
+/** The empty-canvas root dropzone: droppable('canvas-root'). */
 function RootDropZone({ onShowTemplates }: { onShowTemplates?: () => void }) {
   const intl = useIntl();
   const { setNodeRef, isOver } = useDroppable({ id: 'canvas-root' });
