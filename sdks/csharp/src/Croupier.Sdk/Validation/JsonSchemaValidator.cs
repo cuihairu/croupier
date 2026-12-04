@@ -17,21 +17,21 @@ using System.Text.Json;
 namespace Croupier.Sdk.Validation;
 
 /// <summary>
-/// 本地 JSON Schema（Draft-07 子集）校验器，与 Go SDK 的 Draft7 行为对齐，
-/// 覆盖常用关键字：
+/// A local JSON Schema (Draft-07 subset) validator, aligned with the Go SDK's Draft7 behavior,
+/// covering the commonly used keywords:
 /// type、enum、const、properties、required、additionalProperties、
 /// items、minItems、maxItems、uniqueItems、minimum、maximum、
 /// exclusiveMinimum、exclusiveMaximum、multipleOf、minLength、maxLength、
-/// pattern 以及本地 <c>$ref</c>（<c>#/...</c>）。
-/// 子集之外的关键字被忽略；Server 仍是权威校验方。
+/// pattern, and local <c>$ref</c> (<c>#/...</c>).
+/// Keywords outside the subset are ignored; the Server remains the authoritative validator.
 /// </summary>
 public static class JsonSchemaValidator
 {
     /// <summary>
-    /// 校验 JSON 文本 <paramref name="payload"/> 是否符合 schema 文本
+    /// Validates whether the JSON text <paramref name="payload"/> matches the schema text
     /// <paramref name="schemaJson"/>。
     /// </summary>
-    /// <returns>错误消息列表；为空表示通过。</returns>
+    /// <returns>The list of error messages; empty means it passed.</returns>
     public static IReadOnlyList<string> Validate(string payload, string schemaJson)
     {
         using var schemaDocument = JsonDocument.Parse(schemaJson);
@@ -40,9 +40,9 @@ public static class JsonSchemaValidator
     }
 
     /// <summary>
-    /// 校验 <paramref name="value"/> 是否符合 <paramref name="schema"/>。
+    /// Validates whether <paramref name="value"/> matches <paramref name="schema"/>.
     /// </summary>
-    /// <returns>错误消息列表；为空表示通过。</returns>
+    /// <returns>The list of error messages; empty means it passed.</returns>
     public static IReadOnlyList<string> Validate(JsonElement schema, JsonElement value)
     {
         var errors = new List<string>();
@@ -50,7 +50,7 @@ public static class JsonSchemaValidator
         return errors;
     }
 
-    /// <summary>是否通过校验。</summary>
+    /// <summary>Whether validation passed.</summary>
     public static bool IsValid(JsonElement schema, JsonElement value) => Validate(schema, value).Count == 0;
 
     private static void ValidateCore(
@@ -63,7 +63,7 @@ public static class JsonSchemaValidator
     {
         if (schema.ValueKind != JsonValueKind.Object)
         {
-            return; // 布尔 schema：true 放行；false 对 payload 场景不常见，按放行处理
+            return; // boolean schema: true passes; false is uncommon for the payload case and is treated as passing
         }
 
         if (schema.TryGetProperty("$ref", out var refElement)
@@ -146,7 +146,7 @@ public static class JsonSchemaValidator
         "null" => value.ValueKind == JsonValueKind.Null,
         "number" => value.ValueKind == JsonValueKind.Number,
         "integer" => value.ValueKind == JsonValueKind.Number && IsIntegral(value),
-        _ => true, // 未知类型名忽略（Server 权威校验）
+        _ => true, // unknown type names are ignored (the Server is the authoritative validator)
     };
 
     private static bool IsIntegral(JsonElement value)
@@ -265,7 +265,7 @@ public static class JsonSchemaValidator
             }
             catch (System.Text.RegularExpressions.RegexParseException)
             {
-                // 非法 pattern 忽略；Server 权威校验。
+                // invalid patterns are ignored; the Server is the authoritative validator.
             }
         }
     }

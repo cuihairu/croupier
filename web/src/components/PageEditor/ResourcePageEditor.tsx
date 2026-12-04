@@ -1,13 +1,13 @@
 /**
- * ResourcePageEditor - 资源页面语义化编辑器
+ * ResourcePageEditor - the semantic editor for resource pages
  *
- * 提供 ResourcePage 的语义化编辑功能，包括：
- * - 导航配置
- * - 列表视图配置（列、筛选、分页）
- * - 详情视图配置
- * - 创建/更新表单配置
- * - 删除确认配置
- * - 行操作/批量操作/工具栏操作配置
+ * Provides semantic editing for a ResourcePage, including:
+ * - navigation config
+ * - list-view config (columns, filters, pagination)
+ * - detail-view config
+ * - create/update form config
+ * - delete-confirmation config
+ * - row actions / bulk actions / toolbar actions config
  */
 
 import React, { useState, useCallback } from 'react';
@@ -47,11 +47,11 @@ const { Panel } = Collapse;
 // ---------------------------------------------------------------------------
 
 export interface ResourcePageEditorProps {
-  /** 当前 ResourcePageSpec */
+  /** The current ResourcePageSpec */
   value: ResourcePageSpec;
-  /** 值变化回调 */
+  /** The value-change callback */
   onChange: (value: ResourcePageSpec) => void;
-  /** 是否只读 */
+  /** Whether read-only */
   readonly?: boolean;
 }
 
@@ -67,7 +67,7 @@ export default function ResourcePageEditor({
   const intl = useIntl();
   const [activeKey, setActiveKey] = useState<string[]>(['navigation']);
 
-  // 更新列表视图
+  // update the list view
   const handleListViewChange = useCallback(
     (updates: Partial<ListViewSpec>) => {
       onChange({
@@ -81,7 +81,7 @@ export default function ResourcePageEditor({
     [value, onChange],
   );
 
-  // 添加列
+  // add a column
   const handleAddColumn = useCallback(() => {
     const newColumn: ColumnSpec = {
       key: `column_${(value.listView?.columns?.length || 0) + 1}`,
@@ -94,7 +94,7 @@ export default function ResourcePageEditor({
     });
   }, [value, handleListViewChange]);
 
-  // 删除列
+  // remove a column
   const handleDeleteColumn = useCallback(
     (index: number) => {
       const columns = [...(value.listView?.columns || [])];
@@ -104,7 +104,7 @@ export default function ResourcePageEditor({
     [value, handleListViewChange],
   );
 
-  // 更新列
+  // update a column
   const handleColumnChange = useCallback(
     (index: number, updates: Partial<ColumnSpec>) => {
       const columns = [...(value.listView?.columns || [])];
@@ -254,7 +254,7 @@ export default function ResourcePageEditor({
 
   return (
     <Collapse activeKey={activeKey} onChange={setActiveKey} bordered={false}>
-      {/* 导航配置 */}
+      {/* navigation config */}
       <Panel
         header={
           <Space>
@@ -279,7 +279,7 @@ export default function ResourcePageEditor({
         </div>
       </Panel>
 
-      {/* 列表视图配置 */}
+      {/* list-view config */}
       <Panel
         header={
           <Space>
@@ -447,7 +447,7 @@ export default function ResourcePageEditor({
         ) : null}
       </Panel>
 
-      {/* 操作配置 */}
+      {/* actions config */}
       <Panel
         header={
           <Space>
@@ -511,7 +511,7 @@ export default function ResourcePageEditor({
         </Space>
       </Panel>
 
-      {/* 表单配置 */}
+      {/* form config */}
       <Panel
         header={
           <Space>
