@@ -8,13 +8,15 @@ import type { NotificationChannelState } from './shared';
 const { Text } = Typography;
 
 /**
- * 通知渠道真实状态（站内 / 邮件 / 短信）。
+ * Real status of the notification channels (in-app / email / SMS).
  *
- * 唯一职责是**如实呈现后端判定的可用性**：未接入的通道必须标注「未接入」并
- * 禁用开关，绝不能出现「填了手机号就算已开启」这种由无关信号推出的假状态
- * （docs/BUGS.md BUG-016）。判定与渲染都在本文件，安全中心与消息通知页共用。
+ * The single responsibility is to present the backend-judged availability truthfully: a channel
+ * that is not wired up must be labeled "not wired up" with its toggle disabled; a fake status
+ * derived from unrelated signals ("a filled phone number counts as enabled") must never appear
+ * (docs/BUGS.md BUG-016). Both judgment and rendering live in this file, shared by the
+ * security-center and message-notification pages.
  */
-/** 把后端的稳定 reason 短语翻译成可展示文案；未知短语按通道给兜底。 */
+/** Translates the backend's stable reason phrases into display copy; unknown phrases fall back per channel. */
 function reasonText(
   ch: NotificationChannelState,
   formatMessage: (id: string, fallback: string) => string,
@@ -25,7 +27,7 @@ function reasonText(
     case 'in_app_disabled':
       return formatMessage('profile.channel.reason.inAppOff', '站内信已被管理员关闭');
     default:
-      // 'sms provider not configured' 及任何未来新增的未接入原因都落到通道级兜底
+      // 'sms provider not configured' and every future not-wired reason falls to the channel-level fallback
       return ch.key === 'sms'
         ? formatMessage('profile.channel.reason.smsMissing', '未接入短信服务')
         : formatMessage('profile.channel.reason.notConnected', '未接入该通知通道');
@@ -33,14 +35,17 @@ function reasonText(
 }
 
 /**
- * 依据后端上报的通道状态计算「通道能否送达通知」以及不可用时的原因文案。
+ * From the backend-reported channel status, compute whether the channel can deliver
+ * notifications, plus the reason text when it cannot.
  *
- * 判断顺序很关键：
- *   1. **先看 reason**：它承载的是「通道被关闭/未接入」这类平台侧事实。站内信
- *      的 `available` 恒为 true（消息表永远就绪），「被管理员关闭」只体现在
- *      reason 上——若先判 available，这条原因就永远不会展示。
- *   2. 再看 available：未接入服务商时为 false。
- *   3. 最后看用户是否填了接收目标：通道可用但没手机号/邮箱，同样收不到。
+ * The check order matters:
+ *   1) **reason first**: it carries platform-side facts such as "channel closed by admin /
+ *      not wired up". In-app mail's `available` is always true (the message table is always
+ *      ready) and "closed by the admin" only shows up in reason -- if available were checked
+ *      first, this reason would never be shown.
+ *   2) then available: false when the provider is not wired up.
+ *   3) finally whether the user filled a recipient: a usable channel without a phone number
+ *      / email still cannot deliver.
  */
 export function channelAvailability(
   ch: NotificationChannelState,
@@ -50,8 +55,8 @@ export function channelAvailability(
     return { enabled: false, reason: reasonText(ch, formatMessage) };
   }
   if (!ch.available) {
-    // available=false 却没带 reason：仍必须视为不可达（否则会出现无解释的灰开关），
-    // 只是原因退化为通道级兜底。
+    // available=false without a reason: it must still be treated as unreachable (otherwise an unexplained gray toggle appears),
+    // with the reason degrading to the channel-level fallback.
     return { enabled: false, reason: reasonText(ch, formatMessage) };
   }
   if (ch.requiresTarget && !ch.hasTarget) {
@@ -66,7 +71,7 @@ export function channelAvailability(
   return { enabled: true, reason: null };
 }
 
-/** 单个通知通道行：真实状态 + 不可用时明确说明原因。 */
+/** One notification-channel row: the real status, plus a clear reason when unavailable. */
 function ChannelRow({
   channel,
   formatMessage,
@@ -82,9 +87,9 @@ function ChannelRow({
       sms: formatMessage('profile.channel.sms', '短信通知'),
     }[channel.key] ?? channel.key;
 
-  // 开关只读呈现 `userEnabled`（当前来自平台级设置，没有用户侧写入口）。
-  // 可点击却没有任何效果的开关同样是假状态——等出现「用户通知偏好」写接口
-  // 时再把 disabled 去掉。
+  // the toggle renders `userEnabled` read-only (currently from platform-level settings; no user-side write entry).
+  // a clickable toggle with no effect is a fake status too -- once a "user notification preference" write API
+  // appears, remove the disabled attribute then.
   const switchNode = (
     <Switch
       checked={channel.userEnabled}
@@ -94,9 +99,9 @@ function ChannelRow({
     />
   );
 
-  // 状态标签三分支：不可达（warning：未接入/已关闭）、送达且开启（success）、
-  // 送达但未开启（default）。最后一支是关键——否则「SMTP 已配置但平台关了
-  // 邮件通知」会渲染成绿色「已开启」+ 未勾选的开关，自相矛盾。
+  // status tag three branches: unreachable (warning: not wired up / closed by admin), delivered and enabled (success),
+  // delivered but not enabled (default). The last branch is the key one -- otherwise "SMTP configured but the platform turned
+  // off email notifications" would render as a green "enabled" plus an unchecked toggle, self-contradictory.
   let status: ReactNode;
   if (!operational) {
     const text =
@@ -151,13 +156,14 @@ function ChannelRow({
 }
 
 /**
- * 渠道区块。showCard=false 时只渲染行列表（供消息通知页嵌在自己的 Card 里）。
+ * The channel block. With showCard=false only the row list renders (for the message-notification
+ * page to embed in its own Card).
  */
 export default function NotificationChannels({
   channels,
   showCard = true,
 }: {
-  /** 后端 GET /api/v1/profile/notification-channels 的 channels；未加载时为空数组 */
+  /** The channels from backend GET /api/v1/profile/notification-channels; an empty array when not loaded */
   channels: NotificationChannelState[];
   showCard?: boolean;
 }) {

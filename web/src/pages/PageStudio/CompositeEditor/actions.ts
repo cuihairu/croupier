@@ -1,20 +1,20 @@
 import { getIntl } from '@umijs/max';
 import type { PageNode } from './model';
 
-/** 事件动作：目标一律是节点 id。 */
+/** Event actions: the target is always a node id. */
 export type ActionKind =
   'openModal' | 'closeModal' | 'runBinding' | 'refreshNode' | 'navigate' | 'showMessage';
 
 export type ActionSpec = {
   kind: ActionKind;
-  /** 目标节点 id（openModal=弹窗；run/refresh=函数组件；其余可为空）。 */
+  /** The target node id (openModal=modal; run/refresh=function component; the rest may be empty). */
   target: string;
-  /** 动作参数：navigate={url}；showMessage={message}；run/refresh=参数映射。 */
+  /** Action params: navigate={url}; showMessage={message}; run/refresh=a parameter mapping. */
   params?: Record<string, string>;
   chain?: ActionStep[];
 };
 
-/** 动作链后续步骤。 */
+/** The next steps of an action chain. */
 export type ActionStep = {
   kind: ActionKind;
   target: string;
@@ -24,19 +24,19 @@ export type ActionStep = {
 export interface ActionDef {
   kind: ActionKind;
   label: string;
-  /** 可选目标节点（用于属性面板目标下拉过滤）。 */
+  /** Optional target node (for the property panel's target dropdown filter). */
   targetFilter: (nodes: PageNode[]) => PageNode[];
 }
 
-// 展示 label/placeholder 经 getIntl 模块级解析（先例 services/api/bugs.ts；
-// SelectLang 切换语言整页刷新重新求值）；kind/Map key 为动作契约标识不动。
+// display label/placeholder are resolved at module level via getIntl (precedent services/api/bugs.ts;
+// a SelectLang switch reloads the whole page and re-evaluates); kind/Map keys are action contract identifiers and stay unchanged.
 const intl = getIntl();
 
-/** 动作注册表：label/目标过滤/参数字段声明/是否需要目标。 */
+/** The action registry: labels, target filters, parameter field declarations, whether a target is required. */
 export const ACTIONS: Record<
   ActionKind,
   ActionDef & {
-    /** 动作自身的参数字段（如 navigate 的 url）。 */
+    /** The action's own parameter fields (e.g. navigate's url). */
     paramFields?: Array<{ key: string; label: string; placeholder: string }>;
     needsTarget: boolean;
   }
@@ -123,14 +123,14 @@ export const ACTIONS: Record<
   },
 };
 
-/** 组件事件注册（WinForms 式：每组件声明自己的事件集）。 */
+/** Component event registration (WinForms style: each component declares its own event set). */
 export interface ComponentEvent {
-  /** 事件名（props 键）。 */
+  /** The event name (a props key). */
   name: string;
   label: string;
 }
 
-/** 内置事件 → 各组件声明（builtin 注册处引用）。name 为 props 键契约不动。 */
+/** Built-in events -> each component's declaration (referenced by the builtin registration). name is a props key and stays fixed by contract. */
 export const EVENTS = {
   onClick: {
     name: 'onClick',
@@ -169,7 +169,7 @@ export const EVENTS = {
   },
 } satisfies Record<string, ComponentEvent>;
 
-/** 解析 props 中的动作字段（非法/需目标动作的目标丢失返回 null）。 */
+/** Parses the action fields in props (returns null for invalid actions, or a missing target on target-required actions). */
 export function parseAction(v: unknown): ActionSpec | null {
   if (!v || typeof v !== 'object') return null;
   const a = v as {
@@ -181,7 +181,7 @@ export function parseAction(v: unknown): ActionSpec | null {
   if (typeof a.kind !== 'string' || !(a.kind in ACTIONS)) return null;
   const def = ACTIONS[a.kind as ActionKind];
   const target = typeof a.target === 'string' ? a.target : '';
-  if (def.needsTarget && !target) return null; // 需目标的动作丢失目标才判非法
+  if (def.needsTarget && !target) return null; // only target-required actions are invalid when the target is missing
   return {
     kind: a.kind as ActionKind,
     target,
@@ -192,7 +192,7 @@ export function parseAction(v: unknown): ActionSpec | null {
   };
 }
 
-/** 目标节点摘要（下拉 label）。 */
+/** The target node summary (the dropdown label). */
 export function nodeSummary(n: PageNode): string {
   return String(n.props.title ?? n.props.functionId ?? n.type);
 }
