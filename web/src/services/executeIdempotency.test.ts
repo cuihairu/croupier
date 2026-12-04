@@ -1,7 +1,11 @@
 /**
- * 执行幂等键缓存语义（D4 安全重试）：
- * 同一提交意图（同页面/绑定/上下文）在未成功前复用同一 key；成功后清除，
- * 同内容再提交是新意图；过期/淘汰后生成新 key（新意图，允许真实重跑）。
+ * The execution idempotency-key cache semantics (the D4
+ * safe retry): the same submission intent (same
+ * page/binding/context) reuses the same key until it
+ * succeeds; after success it is cleared, and re-submitting
+ * the same content is a new intent; after expiry/eviction
+ * a new key is generated (a new intent, allowing a real
+ * re-run).
  */
 import {
   acquireExecuteIdempotencyKey,
@@ -52,13 +56,13 @@ describe('execute idempotency key cache', () => {
   it('过期后生成新 key（旧意图不再被追跑）', () => {
     const s = scope();
     const first = acquireExecuteIdempotencyKey(s, 1_000);
-    // 10 分钟保留窗口后（客户端刻意短于服务端占位窗口）
+    // after the 10-minute retention window (the client deliberately shorter than the server's hold window)
     const later = acquireExecuteIdempotencyKey(s, 1_000 + 10 * 60 * 1000 + 1);
     expect(later).not.toBe(first);
   });
 
   it('容量上限按插入序淘汰最旧作用域', () => {
-    // 生成 51 个作用域，第 1 个被淘汰；再取第 1 个得到新 key。
+    // generate 51 scopes so the 1st is evicted; fetching the 1st again yields a new key.
     const firstScope = scope('evict', 'b', 'k');
     const firstKey = acquireExecuteIdempotencyKey(firstScope, 1_000);
     for (let i = 0; i < 50; i += 1) {

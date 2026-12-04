@@ -1,13 +1,18 @@
 /**
- * 出站安全与限制卡单测（OPEN-ISSUES #56）。
+ * The outbound-security-and-limits card unit test
+ * (OPEN-ISSUES #56).
  *
- * 锁定契约：sec.* 三清单键读（回填）/写（文本直提、空值 = 清除覆盖回
- * 「不限」）/ssrfProtection 开关（开 = set true、关 = clear 回默认不拦
- * 截）/加载与保存失败路径。
+ * Locked contract: reading (backfill) and writing (direct
+ * text lift; an empty value = a clearing overwrite back
+ * to "unlimited") of the three sec.* list keys / the
+ * ssrfProtection switch (on = set true, off = clear back
+ * to the default no-interception) / the load and save
+ * failure paths.
  *
- * mock 口径沿用 SecurityTab.test.tsx：services/api/sites 四方法 jest.mock、
- * @umijs/max 本地 mock；message 提示经真实 antd App 渲染进 portal，用 DOM
- * 文本断言。
+ * Mock conventions follow SecurityTab.test.tsx: the four
+ * services/api/sites methods jest.mocked, @umijs/max a
+ * local mock; message toasts render into the portal
+ * through the real antd App, asserted via DOM text.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -55,7 +60,7 @@ function renderCard() {
   );
 }
 
-/** 输入框同compact组内的「保存」按钮 */
+/** The save button in the same compact group as the input */
 function saveButtonOf(control: HTMLElement): HTMLElement {
   const item = control.closest('.ant-form-item');
   expect(item).not.toBeNull();
@@ -98,7 +103,7 @@ describe('OutboundSecurityCard 加载', () => {
   });
 
   it('加载失败：错误提示走 extractErrorMessage 兜底文案', async () => {
-    mFetch.mockRejectedValue(undefined); // 非 Error 对象：锁定 fallback 分支
+    mFetch.mockRejectedValue(undefined); // a non-Error object: locking the fallback branch
     renderCard();
 
     expect(await screen.findByText('加载出站安全配置失败')).toBeInTheDocument();

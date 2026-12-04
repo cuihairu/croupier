@@ -1,4 +1,4 @@
-/** EditSemanticsModal 覆盖：渲染、回调、函数过滤。 */
+/** EditSemanticsModal coverage: rendering, callbacks, function filtering. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Form } from 'antd';
@@ -79,7 +79,7 @@ describe('EditSemanticsModal', () => {
 
   it('确认/取消按钮存在', () => {
     render(<Wrapper functions={fns} onOk={jest.fn()} onCancel={jest.fn()} />);
-    // Modal 渲染成功，OK/Cancel 按钮存在
+    // the Modal renders successfully with the OK/Cancel buttons present
     const buttons = screen.getAllByRole('button');
     expect(buttons.length).toBeGreaterThan(1);
   });
@@ -98,7 +98,7 @@ describe('EditSemanticsModal', () => {
 
   it('enabled=false 函数在 Select 中被禁用', () => {
     render(<Wrapper functions={fns} onOk={jest.fn()} onCancel={jest.fn()} />);
-    // 组件渲染成功即可，disabled 逻辑在 Select options 中
+    // the component rendering successfully is enough; the disabled logic lives in the Select options
     expect(screen.getByText('编辑语义')).toBeInTheDocument();
   });
 

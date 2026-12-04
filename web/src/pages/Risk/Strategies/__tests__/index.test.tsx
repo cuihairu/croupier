@@ -1,23 +1,42 @@
 /**
- * 风控策略页单测（CDC 平台化批阶段四首项）。
+ * The risk-strategy page unit test (the first item of the
+ * CDC platformization batch, phase four).
  *
- * 锁定契约：
- * - 挂载链：getCaptureGates + listCaptureGatesVersions + listOpsNodes
- *   并行拉取 → 版本表（新→旧，当前版本绿「当前」Tag + 说明/发布人/时间）；
- * - 未发布（version=0）→ 未发布 Alert + 空态文案，不渲染生效对账行；
- * - 生效对账：复用 captureGatesApply 汇总（全生效绿 / 部分金 tag+tooltip）；
- * - 回滚链：Popconfirm 确认 → rollbackCaptureGates({version}) → 成功 toast
- *   + 整页重载；回滚失败透传服务端消息；
- * - 行内约束：当前版本行回滚按钮 disabled（回滚当前版本=重发同内容，归
- *   面板发布入口）；同一次只允许一个进行中的回滚；
- * - 版本历史/节点对账失败 → 空表 + 不断主面（版本表不可得 ≠ 策略不可用）；
- * - 主面加载失败 → extractErrorMessage 透传。
+ * Locked contract:
+ * - the mount chain: getCaptureGates +
+ *   listCaptureGatesVersions + listOpsNodes pulled in
+ *   parallel -> the version table (new to old, the current
+ *   version with a green "current" Tag +
+ *   description/publisher/time);
+ * - unpublished (version=0) -> an unpublished Alert + the
+ *   empty-state copy, with no reconciliation rows rendered;
+ * - effect reconciliation: reuses the captureGatesApply
+ *   summary (all-effective green / partial gold
+ *   tag+tooltip);
+ * - the rollback chain: Popconfirm confirm ->
+ *   rollbackCaptureGates({version}) -> a success toast + a
+ *   full page reload; a rollback failure passes through
+ *   the server message;
+ * - in-row constraints: the current version row's rollback
+ *   button is disabled (rolling back the current version =
+ *   re-sending the same content, which belongs to the
+ *   panel's publish entry); only one rollback in flight at
+ *   a time;
+ * - version-history/node-reconciliation failure -> an
+ *   empty table + the main face unbroken (no version table
+ *   does not mean no strategies);
+ * - main-face load failure -> extractErrorMessage
+ *   pass-through.
  *
- * mock 口径：services/api/opsCapture 三函数 + services/api/ops 均
- * jest.mock（service 边界）；@umijs/max 本地 defaultMessage mock（含
- * {version}/{count} 内插）；antd 真实实现。
+ * Mock conventions: all three services/api/opsCapture
+ * functions + services/api/ops jest.mocked (the service
+ * boundary); @umijs/max a local defaultMessage mock (with
+ * {version}/{count} interpolation); antd renders for
+ * real.
  *
- * antd6 沿用坑：Popconfirm 确认锚 = 未隐藏 .ant-popover 内 .ant-btn-primary。
+ * The antd6 standing pit: the Popconfirm confirm anchor =
+ * the .ant-btn-primary inside the not-yet-hidden
+ * .ant-popover.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -200,7 +219,7 @@ describe('风控策略页 回滚', () => {
 
     const buttons = screen.getAllByRole('button', { name: /回\s*滚/ });
     expect(buttons.length).toBe(3);
-    // 表格渲染顺序 = 数据顺序（v3 当前行第一个）
+    // the table renders in data order (the v3 current row first)
     expect(buttons[0]).toBeDisabled();
     expect(buttons[1]).toBeEnabled();
     expect(buttons[2]).toBeEnabled();
@@ -210,7 +229,7 @@ describe('风控策略页 回滚', () => {
     renderPage();
     await waitTable();
 
-    // 点 v1（历史首行）所在行的回滚按钮
+    // click the rollback button on the v1 row (the first history row)
     const row = screen.getByText('v1').closest('.ant-table-row') as HTMLElement;
     const btn = row.querySelector('button') as HTMLElement;
     fireEvent.click(btn);

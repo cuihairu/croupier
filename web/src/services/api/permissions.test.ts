@@ -5,7 +5,7 @@ jest.mock('@umijs/max', () => ({ request: jest.fn() }));
 
 const mockedRequest = request as jest.MockedFunction<typeof request>;
 
-// 表格驱动的请求形状断言：[名称, 调用, 期望 URL, 期望 options（不含 Authorization）]
+// table-driven request-shape assertions: [name, call, expected URL, expected options (Authorization excluded)]
 type Case = {
   name: string;
   call: () => Promise<unknown>;
@@ -117,8 +117,8 @@ describe('permissions & role/admin API adapters', () => {
     mockedRequest.mockReset().mockResolvedValue(undefined);
   });
 
-  // Authorization 由 requestErrorConfig 的请求拦截器统一注入（含无 token 时的
-  // 省略），适配层只负责 URL/method/参数形状——不再手写 token/headers。
+  // Authorization is injected uniformly by the requestErrorConfig request interceptor (including the omission when
+  // there is no token); the adapter layer only owns the URL/method/param shape -- no hand-written token/headers.
   it.each(cases)('$name hits the right URL, method and payload', async ({ call, url, options }) => {
     await call();
     expect(mockedRequest).toHaveBeenCalledTimes(1);

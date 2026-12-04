@@ -30,8 +30,8 @@ const mockedChangeMyPassword = jest.mocked(changeMyPassword);
 const mockedGetMyPermissions = jest.mocked(getMyPermissions);
 const mockedGetMyGames = jest.mocked(getMyGames);
 
-// getMyPermissions 的真实实现恒返回 permissions: ProfilePermission[]；
-// auth.ts 的 `resp.permissions || []` 是对后端契约外的防御，需要越界形态触发。
+// the real getMyPermissions implementation always returns permissions: ProfilePermission[];
+// auth.ts's `resp.permissions || []` is a defense beyond the backend contract, needing an out-of-contract shape to trigger.
 type PermissionsResp = Awaited<ReturnType<typeof getMyPermissions>>;
 
 describe('auth session & profile API adapters', () => {
@@ -170,7 +170,7 @@ describe('auth session & profile API adapters', () => {
         roles: [],
         permissionIDs: undefined,
       });
-      // params 缺省时仍以显式 undefined 字段调用 canonical API
+      // with params missing, the canonical API is still called with the explicit undefined field
       expect(mockedGetMyPermissions).toHaveBeenCalledWith({
         gameId: undefined,
         env: undefined,

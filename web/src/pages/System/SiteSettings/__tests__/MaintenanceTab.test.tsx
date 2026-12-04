@@ -1,13 +1,20 @@
 /**
- * 运维/系统维护子 Tab 单测（OPEN-ISSUES #52）。
+ * The ops/system-maintenance sub-Tab unit test
+ * (OPEN-ISSUES #52).
  *
- * 锁定契约：运行快照渲染（版本/Git 提交/构建时间/启动时间/在线时长人性化）、
- * 文档链接按配置存在才渲染（#49 划归入口）、「检查更新」按钮三态结果
- * （未配置源→info / 已是最新→success / 发现新版本→warning）与失败路径。
+ * Locked contract: the run-snapshot rendering (version /
+ * git commit / build time / start time / humanized
+ * uptime), the docs link rendered only when configured
+ * (the #49 relocated entry), the check-for-updates
+ * button's three-state outcomes (no source configured ->
+ * info / already latest -> success / a new version found
+ * -> warning), and the failure path.
  *
- * mock 口径沿用同目录 SecurityTab.test.tsx：services 层 jest.mock、
- * @umijs/max 本地 mock；message 提示经真实 antd App 渲染进 portal，用
- * DOM 文本断言。
+ * Mock conventions follow the same directory's
+ * SecurityTab.test.tsx: the services layer jest.mocked,
+ * @umijs/max a local mock; message toasts render into
+ * the portal through the real antd App, asserted via DOM
+ * text.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -66,7 +73,7 @@ beforeEach(() => {
   mCfg.mockResolvedValue({ docsUrl: 'https://docs.example.com' } as Awaited<
     ReturnType<typeof fetchSiteConfig>
   >);
-  // 外部服务卡为运维 Tab 常驻子卡，默认空清单避免各用例断言被额外行干扰
+  // the external-services card is a resident sub-card of the ops Tab; an empty list by default keeps per-case assertions clear of extra rows
   mExt.mockResolvedValue({ services: [], source: 'file' });
 });
 
@@ -152,7 +159,7 @@ describe('MaintenanceTab', () => {
     mCheck.mockRejectedValue(new Error('boom'));
     renderTab();
     fireEvent.click(await screen.findByRole('button', { name: /检查更新/ }));
-    // 错误 toast 文本随环境波动，按 house 口径断言错误 notice 弹出
+    // the error toast text varies by environment; assert per the house convention that an error notice pops
     await waitFor(() => expect(document.querySelector('.ant-message-notice-error')).toBeTruthy());
   });
 

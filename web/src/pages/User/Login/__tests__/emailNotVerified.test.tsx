@@ -1,11 +1,16 @@
 /**
- * 登录流 403 email_not_verified 拦截与重发（OPEN-ISSUES #51c 第二批）
+ * The login-flow 403 email_not_verified interception and
+ * resend (OPEN-ISSUES #51c batch two).
  *
- * ① createSession 403 { error: 'email_not_verified' }：登录不进入应用，
- *    展示警示块（提示文案 + 邮箱输入 + 重发按钮）；
- * ② 填邮箱点重发：resendVerification(username, email) 收登录时用户名；
- * ③ 重发失败：错误提示，无未捕获异常；
- * ④ 邮箱为空：点重发不发请求。
+ * 1) createSession 403 { error: 'email_not_verified' }:
+ *    login does not enter the app; a warning block shows
+ *    (hint copy + the email input + the resend button);
+ * 2) filling the email and clicking resend:
+ *    resendVerification(username, email) receives the
+ *    username from login time;
+ * 3) a resend failure: an error toast, with no uncaught
+ *    exception;
+ * 4) an empty email: clicking resend fires no request.
  */
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -58,7 +63,7 @@ const msgApi = () => ({
   warning: jest.fn(),
 });
 
-// umi-request 错误形态：响应体挂在 data 上（extractErrorCode/errorPayloadOf 读这里）
+// the umi-request error shape: the response body hangs on data (extractErrorCode/errorPayloadOf read here)
 const emailNotVerifiedError = () => ({
   data: { error: 'email_not_verified', message: '邮箱尚未验证，请查收验证邮件或重新发送后再登录' },
 });
@@ -134,7 +139,7 @@ describe('Login 邮箱未验证拦截（OPEN-ISSUES #51c 第二批）', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '重发验证邮件' }));
 
-    // extractErrorMessage 优先取后端 message（'boom'），无 message 时回落固定文案
+    // extractErrorMessage prefers the backend message ('boom'); with no message it falls back to the fixed copy
     await waitFor(() => expect(mockedGetMessage().error).toHaveBeenCalledWith('boom'));
   });
 

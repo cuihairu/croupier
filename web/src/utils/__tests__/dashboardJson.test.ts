@@ -1,10 +1,15 @@
 /**
- * utils/dashboardJson：JSONValue 归一矩阵 + 表单解析三件套。
+ * utils/dashboardJson: the JSONValue normalization matrix
+ * + the form-parsing trio.
  *
- * isRecord/isJSONValue/toJSONValue/toJSONRecord/isJSONRecord 判定与归一；
- * parseOptionalJSON（空串 → undefined）、parseJSONObject（非 object 抛错、
- * 错误文案带 label）、parseOptionalJSONObject（空串短路）。getIntl 走 mock，
- * 断言 defaultMessage 透出（label 由调用方传入）。
+ * The isRecord/isJSONValue/toJSONValue/toJSONRecord/
+ * isJSONRecord predicates and normalization;
+ * parseOptionalJSON (an empty string -> undefined),
+ * parseJSONObject (a non-object throws, the error copy
+ * carries the label), parseOptionalJSONObject (the empty
+ * string short-circuits). getIntl is mocked; asserts the
+ * defaultMessage surfacing (the label is passed in by the
+ * caller).
  */
 jest.mock('@umijs/max', () => ({
   getIntl: () => ({
@@ -57,8 +62,8 @@ describe('toJSONValue / toJSONRecord', () => {
   });
 
   it('含不可序列化值（function）时走 JSON 往返序列化分支', () => {
-    // 现状：isRecord 无原型检查，Date 被 isJSONValue 判 true 原样透传；
-    // function 才会触发 JSON.parse(JSON.stringify(...)) 兜底（函数键被丢弃）。
+    // as-is today: isRecord has no prototype check, so a Date is judged true by isJSONValue and passes through;
+    // only a function triggers the JSON.parse(JSON.stringify(...)) fallback (function keys are dropped).
     const fn = () => 1;
     expect(toJSONValue({ a: fn })).toEqual({});
   });

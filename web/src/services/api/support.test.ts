@@ -60,7 +60,7 @@ const fullTicket = {
   updatedAt: '2026-01-02T00:00:00Z',
 };
 
-// content/category/priority/assignee 归一为 undefined，toEqual 视缺省等价
+// content/category/priority/assignee normalize to undefined; toEqual treats missing as equal
 const emptyTicket = {
   id: 0,
   playerId: '',
@@ -387,7 +387,7 @@ describe('support ticket filter options adapter (#21)', () => {
   });
 
   it('coerces option entries with missing name/count fields', async () => {
-    // nullish 兜底分支：缺 name → ''，缺 count → 0，非数组 categories → []
+    // the nullish fallback branches: a missing name -> '', a missing count -> 0, non-array categories -> []
     mockedRequest.mockResolvedValue({
       categories: [{ count: 3 }, 'bogus'],
       assignees: 42,
@@ -422,7 +422,7 @@ describe('FAQ category options adapter (#22)', () => {
   });
 
   it('falls back to an empty list when items is missing or malformed', async () => {
-    // mockReset 后 request 返回 undefined：整个响应缺失也要给出 []
+    // after mockReset the request returns undefined: a wholly missing response must still yield []
     await expect(listFAQCategories()).resolves.toEqual([]);
     mockedRequest.mockResolvedValue({ items: 'not-an-array' });
     await expect(listFAQCategories()).resolves.toEqual([]);

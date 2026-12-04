@@ -795,7 +795,7 @@ describe('subscribeTaskEvents', () => {
     expect(onEvent).toHaveBeenCalledWith(evt(2));
     expect(onDone).toHaveBeenCalled();
 
-    // done 之后不再轮询
+    // no more polling after done
     await jest.advanceTimersByTimeAsync(10000);
     expect(mockedRequest).toHaveBeenCalledTimes(2);
     sub.close();
@@ -827,7 +827,7 @@ describe('subscribeTaskEvents', () => {
     const sub = subscribeTaskEvents('t-1', { onEvent, onDone, onError });
     await jest.advanceTimersByTimeAsync(0);
 
-    // 单次失败：上报但重试（E8 前单次错误即永久停止）
+    // a single failure: report but retry (before E8 a single error stopped permanently)
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError).toHaveBeenCalledWith(err);
     await jest.advanceTimersByTimeAsync(1500);
@@ -851,7 +851,7 @@ describe('subscribeTaskEvents', () => {
     expect(onError).toHaveBeenCalledTimes(5);
     expect(mockedRequest).toHaveBeenCalledTimes(5);
 
-    // 超限后停止：不再发起新请求，也不再上报
+    // stops after the cap: no new requests fired and no more reports
     await jest.advanceTimersByTimeAsync(15000);
     expect(mockedRequest).toHaveBeenCalledTimes(5);
     expect(onError).toHaveBeenCalledTimes(5);

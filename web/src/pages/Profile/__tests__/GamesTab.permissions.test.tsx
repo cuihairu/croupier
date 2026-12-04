@@ -1,12 +1,16 @@
 /**
- * GamesTab 权限区回归（docs/BUGS.md BUG-018）。
+ * The GamesTab permissions-section regression
+ * (docs/BUGS.md BUG-018).
  *
- * 修复前后端把 `ProfileGame.Permissions` 硬编码成 `[]string{}`，对所有用户
- * 所有游戏恒为空——admin 的「游戏访问权限」因此永远是一块空白，既看不出是
- * 「全部权限」也看不出是「没有权限」。现在：
- *   - accessLevel=full → 绿色「全部权限」标签；
- *   - accessLevel=none → 灰色「无显式权限」+ 具体说明（不留白）；
- *   - 有真实权限 → 逐条标签。
+ * Before the fix the backend hardcoded
+ * `ProfileGame.Permissions` to `[]string{}`, empty for
+ * every user on every game -- the admin's game-access
+ * section was therefore always blank, showing neither "all
+ * permissions" nor "no permissions". Now:
+ *   - accessLevel=full -> a green all-permissions tag;
+ *   - accessLevel=none -> a gray no-explicit-permissions
+ *     tag + a concrete explanation (never blank);
+ *   - real permissions -> one tag each.
  */
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
@@ -24,7 +28,7 @@ describe('GamesTab 权限区', () => {
     renderTab([{ ...base, permissions: ['*'], accessLevel: 'full', permissionScope: 'role' }]);
     expect(screen.getByTestId('game-access-full-demo')).toHaveTextContent('全部权限');
     expect(screen.getByTestId('game-perm-demo-*')).toHaveTextContent('全部');
-    // 关键：不得再出现空白的权限区
+    // the key point: the blank permissions section must not reappear
     expect(
       within(screen.getByTestId('game-permissions-demo')).queryByText('无显式权限'),
     ).toBeNull();
@@ -39,7 +43,7 @@ describe('GamesTab 权限区', () => {
   });
 
   it('旧的空 permissions 且无 accessLevel：按 none 处理而不是空白', () => {
-    // 后端未升级时的兼容路径：不能因为缺字段就渲染出空区域
+    // the compatibility path when the backend is not yet upgraded: a missing field must not render an empty area
     renderTab([{ ...base, permissions: [] }]);
     expect(screen.getByTestId('game-access-none-demo')).toBeInTheDocument();
   });
