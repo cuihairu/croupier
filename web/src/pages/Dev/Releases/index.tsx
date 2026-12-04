@@ -39,7 +39,7 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-/** 版本表单值：gameId 由请求拦截器 X-Game-ID header 注入，表单不产生该字段 */
+/** The release form values: gameId is injected by the request interceptor's X-Game-ID header; the form does not produce this field */
 type ReleaseFormValues = {
   version: string;
   channel: string;
@@ -65,15 +65,15 @@ export default function DevReleasesPage() {
   const [grayTarget, setGrayTarget] = useState<Release | null>(null);
   const [grayValue, setGrayValue] = useState(10);
   const actionRef = useRef<ActionType | undefined>(undefined);
-  // 刷新按钮的 loading 转由表格加载态驱动
+  // The refresh button's loading is driven by the table's loading state instead
   const [tableLoading, setTableLoading] = useState(false);
 
   const reload = () => actionRef.current?.reload();
 
   const onFinish = async (v: ReleaseFormValues) => {
     try {
-      // createRelease 契约要求 gameId 必填，但实际路由依赖 X-Game-ID header；
-      // 原实现 body 即不含 gameId（Go json 解析缺省同为零值 ""），显式空串等价
+      // The createRelease contract requires gameId, but routing actually relies on the X-Game-ID header;
+      // the original body simply lacked gameId (Go's json parsing defaults to the same zero value ""); an explicit empty string is equivalent
       await createRelease({ ...v, gameId: '' });
       message.success(
         intl.formatMessage({
@@ -358,8 +358,8 @@ export default function DevReleasesPage() {
               value={status || undefined}
               onChange={(v) => {
                 setStatus(v || '');
-                // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                // Filter changes reset to page 1: the double trigger from the params change and setPageInfo is
+                // merged by ProTable's internal debounce + abort, so out-of-order data never appears
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
               allowClear
