@@ -22,7 +22,7 @@ type InitialStateWithAccess = {
   };
 };
 
-// 契约：GET /api/v1/functions/descriptors -> { functions: [...] }；兼容裸数组。
+// Contract: GET /api/v1/functions/descriptors -> { functions: [...] }; a bare array is also accepted.
 type DescriptorListResponse =
   | FunctionDescriptor[]
   | { functions?: FunctionDescriptor[] }
@@ -55,10 +55,10 @@ export default function useAssignmentsPage() {
   const { message } = App.useApp();
   const intl = useIntl();
   const [descs, setDescs] = useState<FunctionDescriptor[]>([]);
-  // #35 根因：此前直接读 localStorage('game_id') 并监听 `storage` 事件同步
-  // ——storage 事件只在**其他标签页**写入时触发，同标签页切顶栏游戏永远收
-  // 不到，页面数据停留旧游戏。改为订阅全局 scope store（GameSelector 唯一
-  // 写入方）；gameId 进入 load 的依赖，切换即重建回调并重拉。
+  // #35 root cause: the code read localStorage('game_id') directly and listened to the `storage` event to sync --
+  // the storage event fires only when **another tab** writes; switching the top-bar game within the same tab never
+  // received it, so page data stayed on the old game. Fixed by subscribing to the global scope store (GameSelector
+  // is the sole writer); gameId joined load's dependencies, so a switch rebuilds the callback and re-fetches.
   const { scope } = useScope();
   const gameId = scope.gameId;
   const [selected, setSelected] = useState<string[]>([]);
@@ -73,8 +73,8 @@ export default function useAssignmentsPage() {
   const [cloneModalVisible, setCloneModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState('list');
 
-  // 函数目录总开关状态（enabled=false → 本页标注「已禁用」且不可勾选）。
-  // 拉取失败降级为空集：全部按可勾选处理，不阻塞白名单维护。
+  // Function-catalog master-switch state (enabled=false -> this page labels it "disabled" and it cannot be checked).
+  // A failed fetch degrades to an empty set: everything is treated as checkable, not blocking whitelist maintenance.
   const [directoryDisabledIds, setDirectoryDisabledIds] = useState<Set<string>>(new Set());
 
   const options = useMemo(
@@ -100,7 +100,7 @@ export default function useAssignmentsPage() {
     try {
       const [d, summary] = await Promise.all([
         listDescriptors(),
-        // enabled 真值源与函数目录页一致（/api/v1/functions 摘要）
+        // The enabled truth source matches the function catalog page (the /api/v1/functions summary)
         getFunctionSummary().catch(() => []),
       ]);
       setDescs(toDescriptorArray(d as DescriptorListResponse));
@@ -125,7 +125,7 @@ export default function useAssignmentsPage() {
     }
   }, [gameId]);
 
-  // gameId（来自全局 scope）变化 → load 重建 → 此处重拉（#35）
+  // gameId (from the global scope) changes -> load rebuilds -> re-fetch here (#35)
   useEffect(() => {
     load().catch(() => {});
   }, [load]);
@@ -158,7 +158,7 @@ export default function useAssignmentsPage() {
 
   const onBatchAssign = useCallback(
     (resource: string, assign: boolean) => {
-      // 目录总开关禁用的函数不参与批量启用（勾选仍不可达）
+      // Functions disabled by the catalog master switch do not join batch enabling (checking stays unreachable)
       const ids = options
         .filter((o) => o.resource === resource && !o.directoryDisabled)
         .map((o) => o.value);

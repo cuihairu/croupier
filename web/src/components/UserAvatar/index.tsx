@@ -3,22 +3,22 @@ import { Avatar, theme } from 'antd';
 import { normalizeAvatarSrc } from '@/pages/Profile/shared';
 
 /**
- * 用户头像：真实头像优先，无头像时用**姓名首字母**占位。
+ * User avatar: the real avatar wins; with none, a placeholder built from the **name's initials**.
  *
- * 为什么不用一个通用图标占位（此前是 `<UserOutlined />`）：一屏上多个用户时
- * 图标占位完全无法区分是谁，而首字母至少能对上人；且不同用户首字母不同，
- * 天然避免「看起来像同一张假图」（docs/BUGS.md BUG-012）。
+ * Why not a generic icon placeholder (it used to be `<UserOutlined />`): with several users on one screen
+ * an icon placeholder gives no clue at all about who is who, while initials at least map to a person; and different
+ * users have different initials, naturally avoiding "looks like the same fake picture" (docs/BUGS.md BUG-012).
  *
- * 归一化只做一次：`src` 与「是否显示占位」必须用**同一个**判断值。此前
- * `src` 走 normalizeAvatarSrc、`icon` 却直接判原始值，遇到纯空白字符串就会
- * 既没有图也没有占位（渲染成空圆圈）。
+ * Normalization happens once: `src` and "whether to show the placeholder" must use the **same** judged value.
+ * Previously `src` went through normalizeAvatarSrc while `icon` judged the raw value directly, so a whitespace-only
+ * string produced neither an image nor a placeholder (rendered as an empty circle).
  */
 export type UserAvatarProps = {
-  /** 后端返回的头像地址；空串/空白/未设置都走首字母占位 */
+  /** The avatar URL returned by the backend; empty string/whitespace/unset all fall to the initials placeholder */
   src?: string | null;
-  /** 参与首字母计算的展示名（优先） */
+  /** The display name joining the initials computation (preferred) */
   name?: string | null;
-  /** 参与首字母计算的登录名（name 为空时回退） */
+  /** The login name joining the initials computation (fallback when name is empty) */
   username?: string | null;
   size?: number;
   className?: string;
@@ -27,13 +27,14 @@ export type UserAvatarProps = {
 };
 
 /**
- * 取占位文字：优先中文/日文等「首字」，英文取首字母大写，最多 2 个字符。
+ * Takes the placeholder text: for Chinese/Japanese etc. take the "first character"; for English take the capitalized
+ * first letter; at most 2 characters.
  *
- * 规则刻意保持简单可预期：
- * - 去掉首尾空白；
- * - 以空白分隔的多词名（"John Ronald Reuel Tolkien"）取首字母 → "JR"；
- * - 连续文本（"系统管理员"）取首字 → "系"；
- * - 全为空 → "?"。
+ * The rules are deliberately simple and predictable:
+ * - trim leading/trailing whitespace;
+ * - a multi-word name separated by whitespace ("John Ronald Reuel Tolkien") takes initials -> "JR";
+ * - continuous text ("Jane") takes the first character -> "J";
+ * - everything empty -> "?".
  */
 export function avatarInitials(name?: string | null, username?: string | null): string {
   const source = (name ?? '').trim() || (username ?? '').trim();
@@ -48,14 +49,15 @@ export function avatarInitials(name?: string | null, username?: string | null): 
       .toUpperCase();
   }
   const chars = Array.from(source);
-  // 连续文本：中文等取首字；纯 ASCII 单词取首字母。
+  // Continuous text: Chinese etc. take the first character; a pure-ASCII word takes the first letter.
   return chars.length > 1 && /^[A-Za-z]/.test(source)
     ? (chars[0] as string).toUpperCase()
     : (chars[0] as string);
 }
 
 /**
- * 首字母占位的视觉块。单独导出便于单测直接断言文字，不依赖 antd 渲染结构。
+ * The initials-placeholder visual block. Exported separately so unit tests can assert the text directly,
+ * without depending on antd's rendering structure.
  */
 export function AvatarFallback({
   initials,
@@ -107,11 +109,11 @@ const UserAvatar: React.FC<UserAvatarProps> = ({
       size={size}
       className={className}
       style={style}
-      // 有真实头像才传 src；空串会触发浏览器把 <img src=""> 当成当前页重新请求
+      // src is passed only with a real avatar; an empty string makes the browser treat <img src=""> as a request for the current page
       src={normalized}
       alt={alt}
-      // 无头像时用首字母块。src / 占位 二者共用同一个归一结果，避免二者判定
-      // 不一致导致渲染出空圆圈。
+      // With no avatar, use the initials block. src / placeholder share one normalized result, so the two judgments
+      // cannot disagree and render an empty circle.
       icon={normalized ? undefined : <AvatarFallback initials={initials} size={size} />}
       data-testid="user-avatar"
       data-avatar-src={normalized ?? ''}
