@@ -2,7 +2,7 @@ import { request } from '@umijs/max';
 
 // Source: internal/api/incident/dto.go + report.go
 
-// ---- 类别（incident_categories） ----
+// ---- Categories (incident_categories) ----
 
 export type CategoryAudience = {
   roles: string[];
@@ -43,7 +43,7 @@ export type CategoryListResponse = {
   total: number;
 };
 
-// ---- 事故（incidents） ----
+// ---- Incidents (incidents) ----
 
 export type IncidentItem = {
   id: number;
@@ -124,7 +124,7 @@ export type IncidentListResponse = {
   total: number;
 };
 
-// ---- 报表（incident-reports） ----
+// ---- Reports (incident-reports) ----
 
 export type CompareDelta = {
   value?: number | null;
@@ -263,7 +263,7 @@ export type ResponsibilityReport = {
   unattributed: UnattributedIncident[];
 };
 
-// ---- 类别 API ----
+// ---- Category APIs ----
 
 export async function fetchIncidentCategories(enabledOnly?: boolean) {
   return request<CategoryListResponse>('/api/v1/incident-categories', {
@@ -293,7 +293,7 @@ export async function deleteIncidentCategory(id: number) {
   return request<void>(`/api/v1/incident-categories/${id}`, { method: 'DELETE' });
 }
 
-// ---- 事故 API ----
+// ---- Incident APIs ----
 
 export async function fetchIncidents(params?: IncidentListParams) {
   return request<IncidentListResponse>('/api/v1/incidents', { params });
@@ -318,7 +318,7 @@ export async function transitionIncident(id: number, status: string, resolvedAt?
   });
 }
 
-// ---- 报表 API ----
+// ---- Report APIs ----
 
 export async function fetchIncidentReportSummary(period: string, periodKey?: string) {
   return request<ReportSummary>('/api/v1/incident-reports/summary', {
@@ -349,7 +349,7 @@ export async function fetchIncidentResponsibility(period: string, periodKey?: st
   });
 }
 
-// ---- 存量报表（调度生成 + 重推，§6 分发链） ----
+// ---- Legacy reports (schedule-generated + re-push, §6 distribution chain) ----
 
 export type PushStatusEntry = {
   slug: string;
