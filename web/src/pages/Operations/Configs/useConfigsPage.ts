@@ -17,8 +17,8 @@ import {
 export default function useConfigsPage() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // useIntl returns a fresh reference each render under the test mock; putting it directly in the useCallback deps would let the request
+  // effect rebuild endlessly; forwarded through a ref the callback deps are stable and the latest instance is still read at call time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -63,10 +63,10 @@ export default function useConfigsPage() {
     load();
   }, [load]);
 
-  // 全局 scope（顶栏 GameSelector）同步：页面保留 game/env 输入用于跨游戏
-  // 检索，但切游戏时默认跟随全局；load 依赖含 game/env，同步即触发重拉。
-  // （服务端按 X-Game-ID 头优先解析，手选值仅在无头场景生效——保持两值一致
-  // 才能所见即所得，#32 族）
+  // Syncing the global scope (the top-bar GameSelector): the page keeps its own game/env inputs for cross-game
+  // searching, but switching games follows the global value by default; load's deps include game/env, so the sync triggers a re-fetch.
+  // (the server resolves the X-Game-ID header first; a manually picked value only takes effect without the header -- keeping the two values
+  // in sync is what makes the view match the selection, #32 family)
   const { scope } = useScope();
   useEffect(() => {
     if (scope.gameId) setGame(scope.gameId);

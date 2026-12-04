@@ -6,7 +6,7 @@ import { listExtensionInstallations, listExtensionPages } from '@/services/api/e
 
 const { Text } = Typography;
 
-// 域入口元信息：文案以 id + defaultMessage 双字段承载，渲染处经 intl 解析
+// Domain-entry metadata: the copy is carried in two fields (id + defaultMessage) and resolved through intl at the render site
 type DomainMeta = {
   domain: string;
   extensionId: string;
@@ -63,8 +63,8 @@ export default function ExtensionDomainEntryPage() {
   const intl = useIntl();
   const location = useLocation();
   const meta = useMemo(() => resolveDomainMeta(location.pathname), [location.pathname]);
-  // load 是 useCallback + useEffect 链：intl 直接进依赖会在测试 mock（每次渲染新实例）下
-  // 造成无限重请求，故经 ref 取值（先例 Ops/Jobs）
+  // load is a useCallback + useEffect chain: putting intl directly in the deps would
+  // cause endless re-fetching under the test mock (a fresh instance per render), so it is read through a ref (precedent: Ops/Jobs)
   const intlRef = useRef(intl);
   intlRef.current = intl;
 
@@ -72,9 +72,9 @@ export default function ExtensionDomainEntryPage() {
   const [installedCount, setInstalledCount] = useState(0);
   const [pages, setPages] = useState<Array<{ title?: string; route?: string }>>([]);
 
-  // #46 批次 1：pages 端点按安装实例（installations/:id/pages）——先取该扩展的
-  // 安装列表，首个安装实例存在时才拉页面绑定；不再 .catch 静默（此前契约错位
-  // +吞错导致「扩展页面入口」恒空且无告警）。
+  // #46 batch 1: the pages endpoint is per installation (installations/:id/pages) -- first fetch this extension's
+  // installation list and only pull the page bindings when at least one installation exists; no more silent .catch (the earlier contract mismatch
+  // + swallowed errors left the "extension page entry" permanently empty with no warning).
   const load = useCallback(async () => {
     setLoading(true);
     try {
