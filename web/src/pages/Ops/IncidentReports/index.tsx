@@ -40,8 +40,8 @@ type PeriodType = 'week' | 'month' | 'quarter' | 'year';
 
 const PERIODS: PeriodType[] = ['week', 'month', 'quarter', 'year'];
 
-// 与后端口径一致（incident-reports.md §5.1）：周=ISO 周一 00:00 起。
-// 前端只做档位键的 ±1 期导航，区间解析以服务端为准。
+// Consistent with the backend's accounting (incident-reports.md §5.1): a week starts at ISO Monday 00:00.
+// The frontend only does +/-1 period navigation on the tier key; interval parsing is the server's call.
 function isoWeekOf(d: Dayjs): { year: number; week: number } {
   const date = new Date(Date.UTC(d.year(), d.month(), d.date()));
   const dayNum = date.getUTCDay() || 7;
@@ -58,7 +58,7 @@ function shiftPeriod(period: PeriodType, key: string, delta: number): string {
   if (period === 'week') {
     const m = /^(\d{4})-W(\d{1,2})$/.exec(key);
     if (!m) return '';
-    // ISO 首周锚点：1 月 4 日恒在 ISO 第 1 周
+    // ISO first-week anchor: January 4 is always in ISO week 1
     const d = dayjs(`${m[1]}-01-04`).add((Number(m[2]) - 1 + delta) * 7, 'day');
     const iso = isoWeekOf(d);
     return `${iso.year}-W${String(iso.week).padStart(2, '0')}`;
@@ -91,7 +91,7 @@ export default function IncidentReportsPage() {
   const step = useCallback(
     (delta: number) => {
       setPeriodKey((k) => {
-        if (!k) return k; // 当前周期没有键可步进，先读回接口给的 periodKey
+        if (!k) return k; // no key to step on for the current period; read back the periodKey the API provided first
         return shiftPeriod(period, k, delta);
       });
     },
@@ -239,7 +239,7 @@ function TrendSection({ period }: { period: PeriodType }) {
 
   useEffect(() => {
     let alive = true;
-    // 趋势窗口独立于报表档位：近 30 天/12 周/12 个月（后端缺省口径）
+    // The trend window is independent of the report tier: last 30 days / 12 weeks / 12 months (the backend's default accounting)
     const bucket =
       period === 'month' || period === 'quarter' || period === 'year' ? 'month' : 'day';
     fetchIncidentReportTrend({ bucket })
@@ -560,8 +560,8 @@ function ResponsibilitySection({ period, periodKey }: { period: PeriodType; peri
   );
 }
 
-// 存量报表（§6 调度生成 + 手动重推）：生成记录列表 + 分发回执摘要 +
-// 重推（按同 event_id 幂等折叠，不改 payload）。
+// Legacy reports (schedule-generated per §6 + manual re-push): the generation record list + the distribution receipt summary +
+// re-push (idempotently folded by the same event_id, payload unchanged).
 const HISTORY_PAGE_SIZE = 10;
 
 const LEVEL_COLORS: Record<string, string> = {

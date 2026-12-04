@@ -6,14 +6,14 @@ import {
 } from '@/components/PageRenderer/expression';
 import type { PaginationSpec } from '@/types/dashboard';
 
-// 纯函数模块无法 useIntl：经 getIntl 求值诊断文案（先例 services/api/bugs.ts）
+// A pure-function module cannot useIntl: diagnostic copy resolves via getIntl (precedent services/api/bugs.ts)
 const intl = getIntl();
 
-/** 行操作参数归一（编译侧独立步骤）。 */
+/** Row-action parameter normalization (a standalone compile-side step). */
 /**
- * 行操作参数归一（V5 §6）：{{row.字段}} → row.字段（沿用现状 row.字段 语义）；
- * 行上下文之外的变量表达式不被运行时支持（行操作参数只读当前行）——
- * 警告并按字面量保留，不静默丢弃。
+ * Row-action parameter normalization (V5 §6): {{row.field}} -> row.field (keeping the existing row.field semantics);
+ * variable expressions outside the row context are not supported by the runtime (row-action parameters read only the current row) --
+ * warn and keep them as literals, never silently drop.
  */
 export function normalizeRowActionParams(
   params: Record<string, string> | undefined,
@@ -31,7 +31,7 @@ export function normalizeRowActionParams(
         if (rest.length === 0) {
           out[param] = `row.${String(head)}`;
         } else {
-          // 嵌套行路径（{{row.a.b}}）：发布端只支持单段 row.字段，多段求值恒 undefined
+          // Nested row paths ({{row.a.b}}): the publish side only supports single-segment row.field; multi-segment evaluation is always undefined
           warnings.push(
             intl.formatMessage(
               {
@@ -54,7 +54,7 @@ export function normalizeRowActionParams(
         intl.formatMessage(
           {
             id: 'pages.pageStudio.compiler.warning.rowActionParamRowOnly',
-            // defaultMessage 里字面量 {{ }} 按 ICU 语法转义为 '{{' '}}'（渲染结果与原文一致）
+            // Literal {{ }} inside defaultMessage is escaped per ICU syntax as '{{' '}}' (the rendered result matches the original text)
             defaultMessage:
               "表格「{title}」行操作参数「{param}」的表达式「{value}」仅支持 '{{'row.字段'}}'，已按字面量保存",
           },
@@ -69,11 +69,11 @@ export function normalizeRowActionParams(
 
 const PAGINATION_MAX_SIZE = 200;
 
-/** 服务端分页归一（D3，编译侧）：只有显式 enabled=true 才透传，其余形态
- * （缺失/关闭/非对象/数组）一律按关闭处理——组合页不推导分页，误启用会让
- * 不消费 page/pageSize 的函数全量返回，出现每页内容相同、页数按上界虚高。
- * defaultSize/pageSizes 按渲染端同一钳制口径（[1,200]）归一：空值与非法值
- * 丢弃，重复值去重，条数升序。
+/** Server-side pagination normalization (D3, compile side): only an explicit enabled=true passes through; every other shape
+ * (missing/off/non-object/array) counts as off -- composite pages never infer pagination, and a mistaken enable makes
+ * functions that ignore page/pageSize return everything, giving identical content per page and a page count inflated to the upper bound.
+ * defaultSize/pageSizes normalize with the same clamp as the renderer ([1,200]): empty and illegal values
+ * are dropped, duplicates deduped, counts ascending.
  */
 export function normalizePaginationProp(raw: unknown): PaginationSpec | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -94,11 +94,11 @@ export function normalizePaginationProp(raw: unknown): PaginationSpec | undefine
   };
 }
 
-/** 行选择归一（D2，编译侧）：只有显式 multiple=true 才启用 checkbox 多选
- * 与选择栏；缺失/关闭/非对象/数组一律按未启用处理——组合页不推导行选择，
- * 保持既有单选 radio（rowSelected 事件语义不变）。identityKey 原样透传
- * 非空字符串，缺省时渲染端按 table.identityKey → 行下标顺序兜底（跨页
- * 保留选择需要稳定身份列，身份列缺失时跨页按键可能错位——由编辑器提示）。
+/** Row-selection normalization (D2, compile side): only an explicit multiple=true enables checkbox multi-select
+ * and the selection bar; missing/off/non-object/array all count as not enabled -- composite pages never infer row selection,
+ * keeping the existing single-select radio (the rowSelected event semantics unchanged). identityKey passes through
+ * non-empty strings as-is; when absent the renderer falls back from table.identityKey to row-index order (cross-page
+ * selection retention needs a stable identity column; without one, keys can misalign across pages -- the editor warns).
  */
 export function normalizeSelectionProp(
   raw: unknown,
