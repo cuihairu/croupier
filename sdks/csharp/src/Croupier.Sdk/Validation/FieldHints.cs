@@ -18,17 +18,17 @@ using Croupier.Sdk.Models;
 namespace Croupier.Sdk.Validation;
 
 /// <summary>
-/// F：x-ui 呈现 hints 便捷层（契约见 docs/architecture/presentation-hints.md）。
-/// 向函数描述符的 input schema 合并 x-* 呈现意图，供 Dashboard 生成更友好的表单。
+/// F: the x-ui presentation-hints convenience layer (the contract lives in docs/architecture/presentation-hints.md).
+/// Merges x-* presentation intent into a function descriptor's input schema so the Dashboard can generate friendlier forms.
 /// </summary>
 public static class FieldHints
 {
     /// <summary>
-    /// 向 input_schema 的 properties[field] 合并单个 x-* hint。
-    /// schema 为空时创建 object 骨架；重复设置覆盖；
-    /// hint 非法（非 x-/x_ 前缀）或 field 为空时抛 <see cref="ArgumentException"/>。
+    /// Merges a single x-* hint into properties[field] of the input schema.
+    /// Creates an object skeleton when the schema is empty; repeated calls overwrite;
+    /// throws <see cref="ArgumentException"/> when the hint is illegal (not x-/x_ prefixed) or the field is empty.
     /// </summary>
-    /// <returns>合并后的新描述符（不可变风格，原描述符不变）</returns>
+    /// <returns>The merged new descriptor (immutable style; the original descriptor is untouched)</returns>
     public static FunctionDescriptor SetFieldHint(FunctionDescriptor descriptor, string field,
         string hint, JsonElement value)
     {
@@ -40,7 +40,7 @@ public static class FieldHints
             throw new ArgumentException("field key is required for SetFieldHint", nameof(field));
         }
 
-        // 不可变风格：克隆描述符后再修改（避免污染调用方持有的原对象）
+        // Immutable style: clone the descriptor before mutating (keeps the caller's original object unpolluted)
         var workingDescriptor = JsonSerializer.Deserialize<FunctionDescriptor>(
             JsonSerializer.Serialize(descriptor));
         if (workingDescriptor == null)
@@ -68,7 +68,7 @@ public static class FieldHints
         return workingDescriptor;
     }
 
-    /// <summary>等价于 <see cref="SetFieldHint"/>(descriptor, field, "x-widget", widget)。</summary>
+    /// <summary>Equivalent to <see cref="SetFieldHint"/>(descriptor, field, "x-widget", widget).</summary>
     public static FunctionDescriptor SetFieldWidget(FunctionDescriptor descriptor, string field,
         string widget)
     {
