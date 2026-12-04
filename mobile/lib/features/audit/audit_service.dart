@@ -1,6 +1,6 @@
-/// 审计服务（设计稿 §2.4）：GET /audit 只读检索。
-/// 注意：audit 域**非 scoped**——游戏过滤走 gameId query 参数（§2.4）。
-/// start/end 必须 RFC3339（含时区 offset），否则服务端 time.Parse 静默忽略。
+/// The audit service (design doc §2.4): GET /audit read-only retrieval.
+/// Note: the audit domain is **not scoped** -- game filtering goes through the gameId query parameter (§2.4).
+/// start/end must be RFC3339 (with a timezone offset), or the server's time.Parse silently ignores them.
 library;
 
 import '../../core/api/api_client.dart';
@@ -29,7 +29,7 @@ class AuditItem {
   final String traceId;
   final String createdAt;
 
-  /// 原始 metadata 对象（展开行 JSON 折叠视图用）。
+  /// The raw metadata object (for the expanded row's collapsed JSON view).
   final Map<String, Object?>? metadata;
 
   static AuditItem? fromJson(Map<String, Object?> json) {
@@ -59,8 +59,8 @@ class AuditPage {
   final int total;
 }
 
-/// RFC3339（含时区 offset）：后端 time.Parse(time.RFC3339) 只认这种形态，
-/// 本地 DateTime.toIso8601String() 无 offset 会被静默忽略。
+/// RFC3339 (with a timezone offset): the backend's time.Parse(time.RFC3339) accepts only this shape,
+/// a local DateTime.toIso8601String() without an offset is silently ignored.
 String toRfc3339(DateTime t) {
   final off = t.timeZoneOffset;
   final sign = off.isNegative ? '-' : '+';
@@ -79,7 +79,7 @@ class AuditService {
 
   final ApiClient client;
 
-  /// 检索。filters 为已归一参数（空值不带）。
+  /// Retrieves. filters carries already-normalized parameters (empty values are omitted).
   Future<AuditPage> list({
     int page = 1,
     int pageSize = 20,

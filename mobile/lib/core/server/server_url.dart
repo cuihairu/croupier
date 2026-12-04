@@ -1,7 +1,7 @@
-/// 服务器地址校验与归一化：格式合法性 + 明确错误文案（不放行即抛回 UI）。
+/// Server address validation and normalization: format legality + explicit error copy (a rejected address throws back to the UI).
 library;
 
-/// 校验结果：[url] 非空 = 合法（已归一化）；否则 [error] 给用户可读文案。
+/// The validation result: a non-empty [url] = valid (normalized); otherwise [error] carries user-readable copy.
 class ServerUrlValidation {
   const ServerUrlValidation.ok(this.url) : error = null, assert(url != null);
 
@@ -13,11 +13,11 @@ class ServerUrlValidation {
   bool get isValid => url != null;
 }
 
-/// 校验并归一化服务器地址：
-/// - 空 → 「服务器地址不能为空」；
-/// - 无法解析 / 无主机 → 格式错误；
-/// - scheme 非 http(s) → 明确不支持；
-/// - 归一化：去首尾空白与结尾多余的 `/`（保留端口与路径前缀语义）。
+/// Validates and normalizes a server address:
+/// - empty -> "the server address must not be empty";
+/// - unparseable / no host -> format error;
+/// - a scheme other than http(s) -> an explicit unsupported error;
+/// - normalization: trims surrounding whitespace and redundant trailing `/` (port and path-prefix semantics kept).
 ServerUrlValidation validateServerUrl(String raw) {
   final text = raw.trim();
   if (text.isEmpty) {
