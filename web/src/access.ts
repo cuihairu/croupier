@@ -53,7 +53,7 @@ export default function access(
   const canPagePublish = hasAny('pages:publish');
   const canPageRollback = hasAny('pages:rollback');
   const canPageDelete = hasAny('pages:delete');
-  // 菜单管理（与后端 menu:* RBAC key 对齐）
+  // Menu management (aligned with the backend's menu:* RBAC keys)
   const canMenuRead = hasAny('menu:read', 'menu:create', 'menu:update', 'menu:delete', 'menu:sort');
   const canMenuManage = hasAny('menu:create', 'menu:update', 'menu:delete', 'menu:sort');
   const canConsoleRead = hasAny('console:read', 'pages:read', 'function:invoke');
@@ -93,8 +93,8 @@ export default function access(
   return {
     canSystemConfigRead,
     canAdmin: isAdmin,
-    // Game meta management：games:write 管游戏本体增删改，games:manage 管环境，
-    // 两者互不包含；games:read 只读。
+    // Game meta management: games:write governs game create/update/delete, games:manage governs environments,
+    // the two do not imply each other; games:read is read-only.
     canGamesManage: hasAny('games:manage'),
     canGamesWrite: hasAny('games:write'),
     canGamesRead: hasAny('games:read', 'games:manage', 'games:write'),
@@ -120,7 +120,7 @@ export default function access(
     canResourcesRead,
     canOpenAPISourcesRead,
     canOpenAPISourcesWrite,
-    // 运维管理（Ops）
+    // Operations management (Ops)
     canOpsRead:
       featureOn('ops') &&
       hasAny(
@@ -132,17 +132,17 @@ export default function access(
         'extensions:manage',
       ),
     canOpsManage: featureOn('ops') && hasAny('ops:manage'),
-    // Support (客服系统)
+    // Support (customer service system)
     canSupportRead: featureOn('support') && hasAny('support:read'),
     canSupportManage: featureOn('support') && hasAny('support:manage'),
-    // 研发协作（缺陷追踪/任务安排）
+    // Dev collaboration (bug tracking / task scheduling)
     canDevRead: featureOn('dev') && hasAny('dev:read', 'bugs:read', 'bugs:manage', 'support:read'),
     canDevManage: featureOn('dev') && hasAny('dev:manage', 'bugs:manage'),
-    // 数据分析
+    // Data analytics
     canAnalyticsRead: featureOn('analytics') && hasAny('analytics:read'),
     canAnalyticsManage: featureOn('analytics') && hasAny('analytics:manage'),
     canAnalyticsExport: featureOn('analytics') && hasAny('analytics:export'),
-    // 扩展商店与安装管理
+    // Extension store and install management
     canExtensionsRead:
       featureOn('extensions') &&
       hasAny(
@@ -156,7 +156,7 @@ export default function access(
     canExtensionsManage:
       featureOn('extensions') &&
       hasAny('extension:write', 'extensions:write', 'extension:manage', 'extensions:manage'),
-    // 权限管理相关权限（与后端的 RBAC key 对齐）
+    // Permission-management permissions (aligned with the backend's RBAC keys)
     canPermissionManage: hasAny('roles:read', 'roles:manage', 'users:read', 'users:manage'),
     canRoleManage: hasAny('roles:read', 'roles:manage'),
     canUserManage: hasAny('users:read', 'users:manage'),

@@ -1,10 +1,10 @@
 /**
- * OperationPageEditor - 操作页面语义化编辑器
+ * OperationPageEditor - the semantic editor for operation pages
  *
- * 提供 OperationPage 的语义化编辑功能，包括：
- * - 表单配置
- * - 确认配置
- * - 结果视图配置
+ * Provides semantic editing for an OperationPage, including:
+ * - Form configuration
+ * - Confirm configuration
+ * - Result view configuration
  */
 
 import React, { useState, useCallback } from 'react';
@@ -29,11 +29,11 @@ const { Panel } = Collapse;
 // ---------------------------------------------------------------------------
 
 export interface OperationPageEditorProps {
-  /** 当前 OperationPageSpec */
+  /** The current OperationPageSpec */
   value: OperationPageSpec;
-  /** 值变化回调 */
+  /** Change callback */
   onChange: (value: OperationPageSpec) => void;
-  /** 是否只读 */
+  /** Whether read-only */
   readonly?: boolean;
 }
 
@@ -49,7 +49,7 @@ export default function OperationPageEditor({
   const intl = useIntl();
   const [activeKey, setActiveKey] = useState<string[]>(['form']);
 
-  // 更新确认配置
+  // Update the confirm configuration
   const handleConfirmChange = useCallback(
     (updates: Partial<ConfirmActionSpec>) => {
       onChange({
@@ -63,7 +63,7 @@ export default function OperationPageEditor({
     [value, onChange],
   );
 
-  // 更新结果视图
+  // Update the result view configuration
   const handleResultViewChange = useCallback(
     (updates: Partial<ResultViewSpec>) => {
       onChange({
@@ -79,7 +79,7 @@ export default function OperationPageEditor({
 
   return (
     <Collapse activeKey={activeKey} onChange={setActiveKey} bordered={false}>
-      {/* 表单配置 */}
+      {/* Form configuration */}
       <Panel
         header={
           <Space>
@@ -112,7 +112,7 @@ export default function OperationPageEditor({
         />
       </Panel>
 
-      {/* 确认配置 */}
+      {/* Confirm configuration */}
       <Panel
         header={
           <Space>
@@ -176,7 +176,7 @@ export default function OperationPageEditor({
         </Form>
       </Panel>
 
-      {/* 结果视图配置 */}
+      {/* Result view configuration */}
       <Panel
         header={
           <Space>
