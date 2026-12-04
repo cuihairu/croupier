@@ -1,12 +1,12 @@
 /**
- * activityConfig - 活动配置业务模板（默认菜单 operation 类）
+ * activityConfig - the activity-config business template (default menu, operation class)
  *
- * 覆盖业务闭环：活动列表（类型/时区/起止/状态/当前版本）→ 详情（版本历史）
- * → 新建活动（create，显式时区）→ 发布新版本 / 上线 / 下线（行操作）→
- * 回滚版本（危险操作）。
+ * Covers the business loop: activity list (type/timezone/start-end/status/current version) ->
+ * details (version history) -> create activity (create, explicit timezone) -> publish new version /
+ * go live / take offline (row actions) -> roll back a version (dangerous operation).
  *
- * 内置 demo 执行器（内存数据），接入真实环境时将 onExecute 替换为
- * `executePageBinding` 即可。
+ * A demo executor is built in (in-memory data); to wire a real environment, replace onExecute with
+ * `executePageBinding`.
  *
  * @module components/PageRenderer/templates/activityConfig
  */
@@ -19,7 +19,7 @@ import type { PageSpec, PageExecuteFn, PageExecutionResult } from '@/types/dashb
 import { asRecord, createRequestIdFactory, type GameOpsDemoStore } from './gameOpsDemoData';
 import { gameOpsDemoRuntimeStore } from './gameOpsDemoRuntime';
 
-/** 活动配置页面规格 */
+/** The activity-config page spec */
 export const activityConfigPageSpec: PageSpec = {
   pageKey: 'template--activity-config',
   type: 'resource',
@@ -43,8 +43,8 @@ export const activityConfigPageSpec: PageSpec = {
           width: 120,
           fixed: 'left',
           render: 'copy',
-          // activity.list 契约只支持 name/type/status 过滤（GUX-017 实测发现），
-          // 身份列不进查询栏，避免出现「可输入但后端忽略」的装饰性条件。
+          // the activity.list contract supports only name/type/status filters (found in GUX-017 live testing),
+          // identity columns stay out of the query bar, avoiding decorative conditions the backend would silently ignore.
         },
         {
           key: 'name',
@@ -150,8 +150,8 @@ export const activityConfigPageSpec: PageSpec = {
           unit: { 'zh-CN': '版', 'en-US': 'versions' },
         },
       ],
-      // 查询栏可用条件须与 activity.list 入参契约一致（name contains / type / status
-      // 精确），同时作为列表绑定 selectors 校验的 form 来源清单（listQuerySchema）。
+      // the query bar's available conditions must match the activity.list input contract (name contains / type / status
+      // exact), while also serving as the form source list for list-binding selectors validation (listQuerySchema).
       filters: [
         { key: 'name', title: { 'zh-CN': '活动名称', 'en-US': 'Name' }, type: 'text' },
         {
@@ -276,7 +276,7 @@ export const activityConfigPageSpec: PageSpec = {
             type: 'string',
             title: '活动类型',
             enum: ['login_gift', 'rank_reward', 'shop_discount', 'holiday_event'],
-            // 表单下拉标签走平台契约 x-enum-options（GUX-017 实测发现）
+            // the form's dropdown labels go through the platform contract x-enum-options (found in GUX-017 live testing)
             'x-enum-options': [
               { value: 'login_gift', label: { 'zh-CN': '登录礼', 'en-US': 'Login Gift' } },
               { value: 'rank_reward', label: { 'zh-CN': '排行奖励', 'en-US': 'Rank Reward' } },
@@ -314,8 +314,8 @@ export const activityConfigPageSpec: PageSpec = {
       functionId: 'activity.list',
       usage: 'query',
       selectors: {
-        // 查询栏条件与分页入参透传给 activity.list；空映射会让查询栏成为
-        // 装饰（GUX-017 实测发现：点击查询后列表恒为全量）。
+        // the query-bar conditions and pagination inputs pass through to activity.list; an empty mapping turns the query bar
+        // into decoration (found in GUX-017 live testing: after clicking query the list always came back full).
         input: {
           assignments: [
             { target: '/current', source: { kind: 'form', path: '/current' } },
@@ -406,9 +406,10 @@ export const activityConfigPageSpec: PageSpec = {
 };
 
 /**
- * 创建活动配置 demo 执行器：内存实现 list/detail（含版本历史摘要）/
- * create 与发布新版本、上线、下线、回滚。状态机前置校验：
- * 上线要求已发布、下线要求进行中、回滚要求目标版本存在。
+ * Creates the activity-config demo executor: an in-memory implementation of list/detail (with a
+ * version-history summary)/create plus publish new version, go live, take offline, and roll back.
+ * State-machine pre-validation: going live requires published, taking offline requires running,
+ * and rolling back requires the target version to exist.
  */
 export function createActivityConfigDemoExecute(
   store: GameOpsDemoStore = gameOpsDemoRuntimeStore,
@@ -602,7 +603,7 @@ export function createActivityConfigDemoExecute(
 }
 
 /**
- * 活动配置模板页面：活动列表 + 版本历史详情 + 发布/上线/下线/回滚。
+ * The activity-config template page: activity list + version-history details + publish/go-live/take-offline/rollback.
  */
 const ActivityConfigTemplate: React.FC = () => {
   const intl = useIntl();

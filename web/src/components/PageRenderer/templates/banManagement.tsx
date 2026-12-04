@@ -1,12 +1,12 @@
 /**
- * banManagement - 封禁管理业务模板（默认菜单 ban 类）
+ * banManagement - the ban-management business template (default menu, ban class)
  *
- * 覆盖业务闭环：封禁列表（对象身份/原因/时长/到期/状态）→ 详情
- * （操作人/审批人）→ 新建封禁（create，原因枚举 + 时长小时数）→
- * 解封 / 延长时长（行操作）→ 批量解封（跨页选择核对）。
+ * Covers the business loop: ban list (subject identity/reason/duration/expiry/status) -> details
+ * (operator/approver) -> create ban (create, reason enum + duration hours) -> unban / extend
+ * duration (row actions) -> bulk unban (cross-page selection reconciliation).
  *
- * 内置 demo 执行器（内存数据），接入真实环境时将 onExecute 替换为
- * `executePageBinding` 即可。
+ * A demo executor is built in (in-memory data); to wire a real environment, replace onExecute with
+ * `executePageBinding`.
  *
  * @module components/PageRenderer/templates/banManagement
  */
@@ -24,7 +24,7 @@ import {
 } from './gameOpsDemoData';
 import { gameOpsDemoRuntimeStore } from './gameOpsDemoRuntime';
 
-/** 封禁管理页面规格 */
+/** The ban-management page spec */
 export const banManagementPageSpec: PageSpec = {
   pageKey: 'template--ban-management',
   type: 'resource',
@@ -48,8 +48,8 @@ export const banManagementPageSpec: PageSpec = {
           width: 140,
           fixed: 'left',
           render: 'copy',
-          // ban.list 契约只支持 nickname/reason/status 过滤（GUX-017 实测发现），
-          // 身份/归属列不进查询栏，避免出现「可输入但后端忽略」的装饰性条件。
+          // the ban.list contract supports only nickname/reason/status filters (found in GUX-017 live testing),
+          // identity/ownership columns stay out of the query bar, avoiding decorative conditions the backend would silently ignore.
         },
         {
           key: 'playerId',
@@ -142,8 +142,8 @@ export const banManagementPageSpec: PageSpec = {
           width: 100,
         },
       ],
-      // 查询栏可用条件须与 ban.list 入参契约一致（nickname contains / reason / status 精确），
-      // 同时作为列表绑定 selectors 校验的 form 来源清单（listQuerySchema）。
+      // the query bar's available conditions must match the ban.list input contract (nickname contains / reason / status exact),
+      // exact), while also serving as the form source list for list-binding selectors validation (listQuerySchema).
       filters: [
         { key: 'nickname', title: { 'zh-CN': '昵称', 'en-US': 'Nickname' }, type: 'text' },
         {
@@ -257,7 +257,7 @@ export const banManagementPageSpec: PageSpec = {
             type: 'string',
             title: '区服',
             enum: ['s1', 's2', 's3'],
-            // 表单下拉标签走平台契约 x-enum-options（GUX-017 实测发现）
+            // the form's dropdown labels go through the platform contract x-enum-options (found in GUX-017 live testing)
             'x-enum-options': [
               { value: 's1', label: { 'zh-CN': '电信一区', 'en-US': 'Telcom 1' } },
               { value: 's2', label: { 'zh-CN': '电信二区', 'en-US': 'Telcom 2' } },
@@ -288,8 +288,8 @@ export const banManagementPageSpec: PageSpec = {
       functionId: 'ban.list',
       usage: 'query',
       selectors: {
-        // 查询栏条件与分页入参透传给 ban.list；空映射会让查询栏成为
-        // 装饰（GUX-017 实测发现：点击查询后列表恒为全量）。
+        // the query-bar conditions and pagination inputs pass through to ban.list; an empty mapping turns the query bar
+        // into decoration (found in GUX-017 live testing: after clicking query the list always came back full).
         input: {
           assignments: [
             { target: '/current', source: { kind: 'form', path: '/current' } },
@@ -368,8 +368,9 @@ export const banManagementPageSpec: PageSpec = {
 };
 
 /**
- * 创建封禁管理 demo 执行器：内存实现 list/detail/create 与解封、
- * 延长时长、批量解封。非生效中记录解封/延期时报错（业务校验前置）。
+ * Creates the ban-management demo executor: an in-memory implementation of list/detail/create
+ * plus unban, extend duration, and bulk unban. Unbanning/extending a record that is not in force
+ * raises an error (business validation moved up front).
  */
 export function createBanManagementDemoExecute(
   store: GameOpsDemoStore = gameOpsDemoRuntimeStore,
@@ -534,7 +535,7 @@ export function createBanManagementDemoExecute(
 }
 
 /**
- * 封禁管理模板页面：封禁列表 + 详情 + 新建封禁 + 解封/延期 + 批量解封。
+ * The ban-management template page: ban list + details + create ban + unban/extend + bulk unban.
  */
 const BanManagementTemplate: React.FC = () => {
   const intl = useIntl();
