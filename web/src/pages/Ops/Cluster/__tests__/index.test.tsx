@@ -1,53 +1,69 @@
 /**
- * 集群拓扑页单测（覆盖率补缺轮：Ops/Cluster/index.tsx 214 行 0% → 收口，
- * 零测试簇排行现席）。
+ * Cluster topology page unit tests (coverage gap round: Ops/Cluster/index.tsx
+ * went from 214 lines at 0% to closed out; the then-top of the zero-test
+ * cluster list).
  *
- * 锁定契约：
- * - 挂载：fetchClusterInfo()（零参）→ enabled=true 形态——统计三卡
- *   （实例总数=total / 在线实例=aliveCount 且 aliveCount!==total 落红色
- *   #cf1322 翼 / Agent 连接分布=items.reduce 求和 + 后缀「个」）+
- *   实例列表六列矩阵 + 无单实例提示卡；
- * - 列渲染：实例（instanceId strong + self→blue Tag 当前实例，非 self 行
- *   无 Tag）、互联地址 `v || '-'`（空串落 '-'）、Epoch 原值、启动时间
- *   formatDateTime（合法串 toLocaleString zh-CN / 缺省 ?? '' → '-'）、
- *   Agent 连接 `v || 0`（0 原样）、状态 alive 双翼（在线 Badge success /
- *   离线 Badge error + Tooltip 租约过期）；
- * - 统计色双翼：aliveCount===total → #3f8600 绿（重渲对照）；
- * - enabled=false：单实例提示卡（cluster.enabled=false 文案）+ 统计行
- *   不渲染 + 实例列表仍渲染 items；
- * - 首拉未决（info=null 真实瞬态）：空表 + 提示卡按 `!info?.enabled`
- *   显示（undefined 翼）——`info?.items || []` 右翼同覆盖；
- * - 加载失败：reject Error → extractErrorMessage 取 e.message toast；
- *   reject 非 Error（字符串）→ fallback「加载集群信息失败」；
- * - 刷新：按钮（icon 可访问名带 aria-label 前缀）→ 第 2 次拉取；
- * - 10s 自动刷新：fake timers 推进 10_000 → interval 回调重拉（真实
- *   setInterval 10s 等不起，用 jest.advanceTimersByTime 驱动）。
+ * Contracts locked:
+ * - Mount: fetchClusterInfo() (zero args) -> the enabled=true shape -- three
+ *   stat cards (total instances = total / online instances = aliveCount, with
+ *   aliveCount!==total landing in the red #cf1322 arm / agent connection
+ *   distribution = items.reduce sum + the count-unit suffix) + the instance
+ *   list six-column matrix + no single-instance notice card;
+ * - Column render: instance (instanceId strong + self->blue Tag for the
+ *   current instance, non-self rows carry no Tag), interconnect address
+ *   `v || '-'` (empty string lands '-'), Epoch verbatim, start time
+ *   formatDateTime (a valid string toLocaleString zh-CN / missing ?? '' ->
+ *   '-'), agent connections `v || 0` (0 passes through), status alive both
+ *   arms (online Badge success / offline Badge error + a lease-expired Tooltip);
+ * - Stat color both arms: aliveCount===total -> #3f8600 green (re-render control);
+ * - enabled=false: single-instance notice card (the cluster.enabled=false
+ *   copy) + stat row not rendered + the instance list still renders items;
+ * - First fetch pending (the real info=null transient): empty table + the
+ *   notice card shown per `!info?.enabled` (the undefined arm) -- the
+ *   `info?.items || []` right arm covered by the same case;
+ * - Load failure: reject Error -> extractErrorMessage picks e.message toast;
+ *   reject non-Error (a string) -> the load-cluster-info-failed fallback;
+ * - Refresh: the button (its icon accessible name carries an aria-label
+ *   prefix) -> the second fetch;
+ * - 10s auto refresh: fake timers advance 10_000 -> the interval callback
+ *   re-fetches (a real 10s setInterval is untestable; driven via
+ *   jest.advanceTimersByTime).
  *
- * mock 口径：services/api/ops 只 mock fetchClusterInfo（类型导入编译期擦除）；
- * @umijs/max 本地 mock——本页 intl/FormattedMessage 全带 defaultMessage，
- * 取 `defaultMessage ?? id ?? ''` 使文案确定性可见；pro-components spread
- * requireActual（StatisticCard 真实渲染统计值/后缀/样式）+ PageContainer 桩；
- * antd App 真实包裹（App.useApp().message 真实例，页面默认导出不自包 App）。
- * 页面经 intlRef 转发 intl（useCallback 依赖只 [message]），mock 的 useIntl
- * 每渲染新实例也不会触发 effect 重建循环——页面注释已言明此设计。
+ * Mock setup: services/api/ops mocks only fetchClusterInfo (type imports are
+ * erased at compile time); a local @umijs/max mock -- this page's
+ * intl/FormattedMessage calls all carry defaultMessage, and
+ * `defaultMessage ?? id ?? ''` makes copy deterministically visible;
+ * pro-components spread requireActual (StatisticCard really renders
+ * values/suffixes/styles) + a PageContainer stub; a real antd App wrapper
+ * (a real App.useApp().message instance; the page's default export does not
+ * wrap itself in App). The page forwards intl via intlRef (useCallback deps
+ * are [message] only), so the mock's useIntl returning a fresh instance per
+ * render cannot trigger an effect rebuild loop -- the page comment documents
+ * this design.
  *
- * 坑实证（antd 6.6.0 实测，四条）：
- * - 带图标 Button 可访问名前缀拼 icon aria-label（「reload 刷新」），
- *   getByRole name 须宽松正则；
- * - Badge 状态色渲染在内部 dot（`.ant-badge-status-success` /
- *   `.ant-badge-status-error`），非外层类名（R49-4b 坑档同源）；Statistic
- *   值与后缀同在 `.ant-statistic-content`，聚合 textContent 断言「3个」；
- * - PageContainer 桩必须透传 extra——刷新按钮在 extra 槽位，只渲 children
- *   的桩会把按钮整体丢出 DOM（getByRole 恒空的根因）；
- * - jsdom 把内联 style 的 hex 色归一为 rgb() 形态（#cf1322 →
- *   "rgb(207, 19, 34)"），色值断言按归一形态写。
+ * Pitfalls verified against antd 6.6.0 (four):
+ * - An icon Button's accessible name concatenates the icon aria-label prefix
+ *   (a reload-plus-refresh-label string), so getByRole name needs a lenient
+ *   regex;
+ * - Badge status color renders on the inner dot (`.ant-badge-status-success` /
+ *   `.ant-badge-status-error`), not the outer class (same root as the R49-4b
+ *   pit note); the Statistic value and suffix share `.ant-statistic-content`,
+ *   so aggregate textContent asserts the 3-plus-count-unit string;
+ * - The PageContainer stub must forward extra -- the refresh button lives in
+ *   the extra slot, and a children-only stub drops the button from the DOM
+ *   entirely (the root cause of getByRole always coming up empty);
+ * - jsdom normalizes inline-style hex colors to rgb() form (#cf1322 ->
+ *   "rgb(207, 19, 34)"); write color assertions against the normalized form.
  *
- * 现状锁定 / 边界（诚实清单）：本页无登记不可达分支——`info?.items || []`
- * 右翼与 `!info?.enabled` 的 info-null 翼经「首拉未决瞬态」真实覆盖
- * （pending promise 渲染），`advertiseAddr || '-'`、`startedAt ?? ''`、
- * `agentCount || 0`、reduce 内 `|| 0` 各翼均类型合法真实构造（空串/
- * 缺省/0），catch 双翼经 Error/字符串 reject 触达。fake timers 用例内
- * 不用 waitFor（其轮询计时器也被 fake，会挂死），以 await act 刷微任务。
+ * Status-quo locks / boundaries (honest list): this page registers no
+ * unreachable branches -- the `info?.items || []` right arm and the info-null
+ * arm of `!info?.enabled` are genuinely covered via the first-fetch-pending
+ * transient (a pending promise render), and every arm of `advertiseAddr || '-'`,
+ * `startedAt ?? ''`, `agentCount || 0` and the reduce's `|| 0` is constructed
+ * with type-legal real values (empty string / missing / 0); both catch arms
+ * are reached via Error / string rejects. The fake-timers case avoids waitFor
+ * (its polling timers are faked too and would hang) and flushes microtasks
+ * with await act instead.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -62,7 +78,7 @@ jest.mock('@/services/api/ops', () => ({
   fetchClusterInfo: jest.fn(),
 }));
 
-// 本页 intl/FormattedMessage 全带 defaultMessage——回 defaultMessage 使文案可见
+// This page's intl/FormattedMessage calls all carry defaultMessage -- returning it makes copy visible
 jest.mock('@umijs/max', () => ({
   FormattedMessage: ({ defaultMessage }: { defaultMessage?: string }) => (
     <>{defaultMessage ?? ''}</>
@@ -72,8 +88,8 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// StatisticCard 依赖真实实现（统计值/后缀/styles.content 色渲染）；PageContainer
-// 桩须透传 extra——刷新按钮在 extra 槽位，只渲 children 会丢按钮
+// StatisticCard relies on the real implementation (values/suffixes/styles.content color rendering); the
+// PageContainer stub must forward extra -- the refresh button lives in the extra slot; a children-only stub drops the button
 jest.mock('@ant-design/pro-components', () => ({
   ...jest.requireActual('@ant-design/pro-components'),
   PageContainer: ({
@@ -92,7 +108,7 @@ jest.mock('@ant-design/pro-components', () => ({
 
 const mInfo = fetchClusterInfo as jest.MockedFunction<typeof fetchClusterInfo>;
 
-// enabled=true：total 3 / alive 2（不等 → 红翼）；agentCount 2+0+1=3
+// enabled=true: total 3 / alive 2 (unequal -> red arm); agentCount 2+0+1=3
 const FULL: ClusterInfo = {
   enabled: true,
   self: 'srv-a',
@@ -129,7 +145,7 @@ const FULL: ClusterInfo = {
   ],
 };
 
-/** 与页面同参数动态计算期望值（本机 TZ=UTC，勿硬编码格式化结果） */
+/** Compute expected values dynamically with the same args as the page (host TZ=UTC; never hard-code formatted results) */
 function fmtDateTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', {
     year: 'numeric',
@@ -167,9 +183,9 @@ describe('集群拓扑 挂载与渲染', () => {
     renderPage();
     await waitLoaded();
 
-    expect(mInfo).toHaveBeenCalledWith(); // 零参调用
+    expect(mInfo).toHaveBeenCalledWith(); // zero-arg call
 
-    // 统计三卡标题 + 值（suffix 与值同容器，聚合断言）
+    // The three stat cards' titles + values (suffix shares the value container; aggregate assertion)
     const titles = Array.from(document.querySelectorAll('.ant-statistic-title')).map(
       (el) => el.textContent,
     );
@@ -177,21 +193,21 @@ describe('集群拓扑 挂载与渲染', () => {
     const contents = Array.from(document.querySelectorAll('.ant-statistic-content'));
     expect(contents[0]?.textContent).toBe('3');
     expect(contents[1]?.textContent).toBe('2');
-    expect(contents[2]?.textContent).toBe('3个'); // 2+0+1 求和 + 后缀「个」
+    expect(contents[2]?.textContent).toBe('3个'); // 2+0+1 sum + the count-unit suffix
 
-    // aliveCount(2) !== total(3) → 红翼（jsdom 归一 rgb 形态）
+    // aliveCount(2) !== total(3) -> red arm (jsdom-normalized rgb form)
     expect((contents[1] as HTMLElement).style.color).toBe('rgb(207, 19, 34)');
 
-    // enabled=true → 单实例提示卡不渲染
+    // enabled=true -> the single-instance notice card does not render
     expect(screen.queryByText(/单实例部署/)).not.toBeInTheDocument();
 
-    // 列头（thead 收窄）
+    // Column headers (narrow to thead)
     const thead = document.querySelector('.ant-table-thead') as HTMLElement;
     for (const h of ['实例', '互联地址', 'Epoch', '启动时间', 'Agent 连接', '状态']) {
       expect(within(thead).getByText(h)).toBeInTheDocument();
     }
 
-    // srv-a：self → blue Tag 当前实例 + 在线 Badge + 格式化时间 + epoch
+    // srv-a: self -> blue Tag for the current instance + online Badge + formatted time + epoch
     const rowA = rowOf('srv-a');
     expect(within(rowA).getByText('当前实例').className).toContain('ant-tag-blue');
     expect(within(rowA).getByText('在线')).toBeInTheDocument();
@@ -199,18 +215,18 @@ describe('集群拓扑 挂载与渲染', () => {
     expect(within(rowA).getByText('7')).toBeInTheDocument();
     expect(within(rowA).getByText('10.0.0.1:7946')).toBeInTheDocument();
 
-    // srv-b：空互联地址 '-' + 缺省启动时间 '-'（同行双命中）+ agentCount 0 +
-    // 离线 Badge（else 翼）；非 self 行无当前实例 Tag
+    // srv-b: empty interconnect address '-' + missing start time '-' (double hit on the same row) + agentCount 0 +
+    // the offline Badge (else arm); non-self rows carry no current-instance Tag
     const rowB = rowOf('srv-b');
     expect(within(rowB).getAllByText('-')).toHaveLength(2);
     expect(within(rowB).getByText('0')).toBeInTheDocument();
     expect(within(rowB).getByText('离线')).toBeInTheDocument();
     expect(within(rowB).queryByText('当前实例')).not.toBeInTheDocument();
-    // Badge 状态色在内部 dot 类（坑档：非外层类名）
+    // Badge status color lives on the inner dot class (pit note: not the outer class)
     expect(rowB.querySelector('.ant-badge-status-error')).not.toBeNull();
     expect(rowA.querySelector('.ant-badge-status-success')).not.toBeNull();
 
-    // srv-c：第二在线行 + addr 原值
+    // srv-c: the second online row + addr verbatim
     const rowC = rowOf('srv-c');
     expect(within(rowC).getByText('10.0.0.3:7946')).toBeInTheDocument();
     expect(within(rowC).getByText('在线')).toBeInTheDocument();
@@ -257,7 +273,7 @@ describe('集群拓扑 形态与失败', () => {
     const { unmount } = renderPage();
     await waitLoaded();
 
-    // `info?.items || []` 右翼：无行数据 → Empty；`!info?.enabled` undefined 翼：提示卡
+    // The `info?.items || []` right arm: no rows -> Empty; the `!info?.enabled` undefined arm: the notice card
     expect(await screen.findByText(/单实例部署/)).toBeInTheDocument();
     expect(document.querySelector('.ant-table-tbody .ant-table-placeholder')).not.toBeNull();
     unmount();
@@ -287,16 +303,16 @@ describe('集群拓扑 形态与失败', () => {
     jest.useFakeTimers();
     try {
       const { unmount } = renderPage();
-      await act(async () => {}); // 刷首拉微任务
+      await act(async () => {}); // flush the first-fetch microtasks
       expect(mInfo).toHaveBeenCalledTimes(1);
 
       act(() => {
         jest.advanceTimersByTime(10_000);
       });
-      await act(async () => {}); // 刷 interval 回调的 load 微任务
+      await act(async () => {}); // flush the interval callback's load microtasks
       expect(mInfo).toHaveBeenCalledTimes(2);
 
-      unmount(); // clearInterval（无泄漏断言面，行为由 RTL 收尾）
+      unmount(); // clearInterval (no leak-assertion surface; RTL cleanup handles behavior)
     } finally {
       jest.useRealTimers();
     }

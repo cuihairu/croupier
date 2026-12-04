@@ -1,17 +1,19 @@
 /**
- * Ops/Notifications 事件通知页回归测试
+ * Ops/Notifications event-notification page regression tests
  *
- * 重点回归：
- * 1. 渠道/规则「删除」按钮必须经 Popconfirm 二次确认后才从 state 移除（本轮修复点）；
- * 2. ModalForm 新增/编辑（destroyOnHidden 重开重挂载，预填编辑值）、保存成功/失败、
- *    加载成功/失败等主交互路径。
+ * Key regressions:
+ * 1. the channel/rule delete buttons must go through a Popconfirm second
+ *    confirmation before removal from state (this round's fix);
+ * 2. ModalForm create/edit (destroyOnHidden remounts on reopen and prefills
+ *    the edited values), save success/failure, load success/failure -- the
+ *    main interaction paths.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App, ConfigProvider } from 'antd';
 import OpsNotificationsPage from '../index';
 
-// ModalForm/Table 在 jsdom 下渲染较重，放宽异步等待与单测超时
+// ModalForm/Table render heavy in jsdom; widen the async waits and the per-test timeout
 jest.setTimeout(30000);
 configure({ asyncUtilTimeout: 5000 });
 
@@ -43,13 +45,13 @@ const renderPage = () =>
     </App>,
   );
 
-/** 渠道 id 会同时出现在渠道表格和规则 channels 标签里，统一用 AllBy 断言存在/消失 */
+/** A channel id appears in both the channel table and a rule's channels tags; assert presence/absence with AllBy queries */
 const awaitTextPresent = (text: string) =>
   waitFor(() => expect(screen.getAllByText(text).length).toBeGreaterThan(0));
 const expectTextGone = (text: string) =>
   waitFor(() => expect(screen.queryAllByText(text)).toHaveLength(0));
 
-/** Popconfirm 弹层容器（antd 默认英文 locale：OK / Cancel） */
+/** The Popconfirm popover container (antd's default English locale: OK / Cancel) */
 const popconfirmRoot = async (title: string) => {
   await screen.findByText(title);
   const root = Array.from(document.querySelectorAll('.ant-popover')).find((node) =>
@@ -66,7 +68,7 @@ const clickPopconfirmOk = async (title: string) => {
   await expectTextGone(title);
 };
 
-/** 找到包含指定文本的表格行 */
+/** Find the table row containing the given text */
 const findRow = (text: string) => {
   const row = Array.from(document.querySelectorAll('.ant-table-row')).find((r) =>
     r.textContent?.includes(text),
@@ -75,13 +77,13 @@ const findRow = (text: string) => {
   return row as HTMLElement;
 };
 
-/** 规则表格是页面里最后一个 ant Table */
+/** The rules table is the page's last ant Table */
 const ruleTable = () => {
   const tables = document.querySelectorAll('.ant-table');
   return tables[tables.length - 1] as HTMLElement;
 };
 
-/** 渠道表格是页面里第一个 ant Table */
+/** The channels table is the page's first ant Table */
 const channelTable = () => document.querySelector('.ant-table') as HTMLElement;
 
 beforeEach(() => {
@@ -117,12 +119,12 @@ describe('Ops/Notifications 页面', () => {
     await awaitTextPresent('ding_main');
     fireEvent.click(within(findRow('feishu_main')).getByRole('button', { name: '删除' }));
 
-    // 弹出确认且未确认前行仍在
+    // The confirm popover is up and the row remains before confirmation
     await popconfirmRoot('确认删除该渠道？');
     expect(within(channelTable()).getByText('feishu_main')).toBeInTheDocument();
     await clickPopconfirmOk('确认删除该渠道？');
 
-    // 渠道表行减少；规则表里的 channels 标签不受影响（页面只删渠道 state）
+    // The channels table loses a row; the rules table's channels tags are unaffected (the page only removes channel state)
     await waitFor(() => expect(within(channelTable()).queryByText('feishu_main')).toBeNull());
     expect(channelTable().querySelectorAll('.ant-table-row')).toHaveLength(1);
     expect(within(ruleTable()).getAllByText('feishu_main').length).toBeGreaterThan(0);
@@ -134,7 +136,7 @@ describe('Ops/Notifications 页面', () => {
     fireEvent.click(within(findRow('feishu_main')).getByRole('button', { name: '删除' }));
     const root = await popconfirmRoot('确认删除该渠道？');
     fireEvent.click(within(root).getByRole('button', { name: 'Cancel' }));
-    // 未确认：渠道行原样保留
+    // Not confirmed: the channel row stays intact
     expect(within(channelTable()).getByText('feishu_main')).toBeInTheDocument();
     expect(channelTable().querySelectorAll('.ant-table-row')).toHaveLength(2);
   });
@@ -159,7 +161,7 @@ describe('Ops/Notifications 页面', () => {
 
     await screen.findByText('通知渠道');
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
-    // ID 为空被表单 required 拦截
+    // An empty ID is intercepted by the form's required rule
     expect(await screen.findByText('请输入渠道ID（用于规则引用）')).toBeInTheDocument();
     expect(screen.queryAllByText('ding_new')).toHaveLength(0);
 
@@ -190,7 +192,7 @@ describe('Ops/Notifications 页面', () => {
 
     await awaitTextPresent('https://oapi.example.com/updated');
     await expectTextGone('通知渠道');
-    // 编辑而非新增：行数不增
+    // Editing, not creating: the row count does not grow
     expect(document.querySelectorAll('.ant-table-row')).toHaveLength(4);
   });
 
@@ -199,7 +201,7 @@ describe('Ops/Notifications 页面', () => {
     await awaitTextPresent('ding_main');
     fireEvent.click(screen.getByRole('button', { name: '新增渠道' }));
     await screen.findByText('通知渠道');
-    // ModalForm footer 的取消按钮（非「确定」的那个）
+    // The ModalForm footer's cancel button (the one that is not the OK label)
     const footer = document.querySelector('.ant-modal-footer') as HTMLElement;
     const cancelBtn = Array.from(within(footer).getAllByRole('button')).find(
       (b) => b.textContent !== '确定',
@@ -215,7 +217,7 @@ describe('Ops/Notifications 页面', () => {
     fireEvent.click(screen.getByRole('button', { name: '新增规则' }));
 
     await screen.findByText('通知规则');
-    // channels 必填：空提交被拦截
+    // channels is required: an empty submit is intercepted
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
     await waitFor(() => {
       const errors = Array.from(document.querySelectorAll('.ant-form-item-explain-error')).map(
@@ -223,10 +225,10 @@ describe('Ops/Notifications 页面', () => {
       );
       expect(errors.some((t) => (t || '').includes('渠道'))).toBe(true);
     });
-    // 初始 rules 不含 certificate_expiring，提交后应为新增行
+    // The initial rules lack certificate_expiring; after submit it should be the added row
     expect(screen.queryAllByText('certificate_expiring')).toHaveLength(0);
 
-    // 多选渠道下拉（规则弹窗内唯一的 multiple Select；antd6 无 .ant-select-selector）
+    // The multi-select channels dropdown (the only multiple Select inside the rule modal; antd6 has no .ant-select-selector)
     const selector = document.querySelector('.ant-select-multiple');
     if (!selector) throw new Error('channels multiple select not found');
     fireEvent.mouseDown(selector as HTMLElement);
@@ -258,7 +260,7 @@ describe('Ops/Notifications 页面', () => {
     await screen.findByText('通知规则');
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
 
-    // 同 event 替换而非新增
+    // Same event replaces rather than adds
     await expectTextGone('通知规则');
     expect(within(ruleTable()).getAllByText('certificate_expired').length).toBe(1);
     expect(document.querySelectorAll('.ant-table-row')).toHaveLength(4);
@@ -288,7 +290,7 @@ describe('Ops/Notifications 页面', () => {
   it('响应整体缺失（resolve undefined）：渠道/规则回退空表（r?.x || [] 兜底）不崩', async () => {
     fetchOpsNotifications.mockResolvedValueOnce(undefined);
     renderPage();
-    // 渠道/规则两张表均为空态，且不触发加载失败提示（非 reject）
+    // Both the channels and rules tables render empty states, with no load-failure message (not a reject)
     const empties = await screen.findAllByText(/No data|暂无数据/);
     expect(empties.length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText('加载失败')).toBeNull();
@@ -301,7 +303,7 @@ describe('Ops/Notifications 页面', () => {
     });
     renderPage();
     await awaitTextPresent('dirty_rule');
-    // channels 列按空数组渲染：行内不出现渠道标签，也不崩
+    // The channels column renders from an empty array: no channel tags in the row, and no crash
     const row = findRow('dirty_rule');
     expect(within(row).queryByText('ding_main')).toBeNull();
     expect(row.textContent).toContain('dirty_rule');

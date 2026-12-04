@@ -1,15 +1,20 @@
 /**
- * UI-003（旧 D2/D5）发布态实页验收：真实资源页发布后，D5 默认呈现保留
- * 身份列/单位/时区/枚举语义；D2 批量确认（跨页选人、筛选变化、总量=每人
- * 数量×目标数、确认内容与实际提交一致）在真实 published binding 上成立。
+ * UI-003 (legacy D2/D5) published-state real-page acceptance: after a real
+ * resource page is published, D5 default presentation keeps the identity
+ * column / unit / timezone / enum semantics, and D2 batch confirmation
+ * (cross-page selection, filter changes, total = per-target amount x target
+ * count, confirmation content matching the actual submission) holds on a real
+ * published binding.
  *
- * 复用 real-dashboard fixture 的 /players OpenAPI provider（本 spec 的
- * fixture provider 已扩展 playerSchema：status enum、balanceGold unit、
- * lastLoginAt datetime、timezone；并新增 player.batchRecharge 批量动作，
- * amount 带 x-field-per-target）。发布链走真实 accept-and-publish。
+ * Reuses the /players OpenAPI provider of the real-dashboard fixture (this
+ * spec's fixture provider extends playerSchema: status enum, balanceGold
+ * unit, lastLoginAt datetime, timezone; and adds a player.batchRecharge batch
+ * action whose amount carries x-field-per-target). The publish chain uses the
+ * real accept-and-publish.
  *
- * 隔离：使用专用 players-provider 与 resource--players，发布后回收
- * （unpublish + DELETE source），不影响其他真实场景。
+ * Isolation: uses a dedicated players-provider and resource--players,
+ * reclaimed after publishing (unpublish + DELETE source); other real
+ * scenarios are unaffected.
  */
 
 import { test, expect } from '@playwright/test';
@@ -39,8 +44,8 @@ async function ensurePlayersSourceAndPublish(
   headers: OpenAPIHeaders,
 ): Promise<{ sourceId: string; pageURL: string }> {
   const state = readRealFixtureState();
-  // 幂等清理：先前运行可能已发布 resource--players 或遗留 players-provider。
-  // DeletePage 同时清草稿/已发布/提案，使 accept-and-publish 可从零重放。
+  // Idempotent cleanup: a previous run may have published resource--players or left a players-provider behind.
+  // DeletePage clears draft/published/proposal together so accept-and-publish can replay from zero.
   await request
     .delete(`${state.serverBaseURL}/api/v1/versioning/pages/resource--players`, { headers })
     .catch(() => {});
@@ -74,12 +79,12 @@ async function ensurePlayersSourceAndPublish(
     }
   }
 
-  // 拉取 provider OpenAPI 文档
+  // Fetch the provider OpenAPI document
   const docResp = await request.get(`${state.providerBaseURL}/openapi.json`);
   expect(docResp.status()).toBe(200);
   const spec = await docResp.json();
 
-  // 创建 source
+  // Create the source
   const createResp = await request.post(`${state.serverBaseURL}/api/v1/openapi/sources`, {
     headers,
     data: { name: 'players-provider', spec },
@@ -88,7 +93,7 @@ async function ensurePlayersSourceAndPublish(
   const sourceId = ((await createResp.json()) as { source: { sourceId: string } }).source.sourceId;
   expect(sourceId.length).toBeGreaterThan(0);
 
-  // 绑定全部 REST 操作
+  // Bind every REST operation
   const ops = [
     'player.list',
     'player.get',
@@ -103,15 +108,15 @@ async function ensurePlayersSourceAndPublish(
       `${state.serverBaseURL}/api/v1/openapi/sources/${sourceId}/bindings`,
       {
         headers,
-        // 运行时注册 functionId 恒小写（control_handler 折叠）；camelCase
-        // operationId 需折叠到同一字符集才能命中已注册 provider 函数。
+        // Runtime-registered functionIds are always lowercase (control_handler folds them); camelCase
+        // operationIds must fold to the same character set to hit the registered provider functions.
         data: { operationId, kind: 'provider', functionId: `players.${operationId.toLowerCase()}` },
       },
     );
     expect(bindResp.status()).toBe(200);
   }
 
-  // 发布 resource:players 提案（真实 accept-and-publish）
+  // Publish the resource:players proposal (real accept-and-publish)
   const publishResp = await request.post(
     `${state.serverBaseURL}/api/v1/proposals/resource%3Aplayers/accept-and-publish`,
     { headers },
@@ -130,7 +135,7 @@ async function cleanupSource(
   sourceId: string,
 ): Promise<void> {
   const state = readRealFixtureState();
-  // 清理容错：发布/回收失败不掩盖主断言（fixture 自身 teardown 亦回收 scope）。
+  // Cleanup is fault-tolerant: a publish/reclaim failure must not mask the main assertions (the fixture's own teardown reclaims the scope too).
   await request
     .delete(`${state.serverBaseURL}/api/v1/versioning/pages/resource--players`, { headers })
     .catch(() => {});
@@ -176,43 +181,43 @@ test.describe('UI-003 发布态批量确认与默认呈现', () => {
       await waitForPageReady(page);
       await waitForTable(page);
 
-      // D5 默认呈现：身份列/单位/时区/枚举在真实 published 页可见
+      // D5 default presentation: identity column/unit/timezone/enum visible on the real published page
       await expect(page.locator('th', { hasText: /玩家 ID|Player ID/ }).first()).toBeVisible();
       await expect(page.locator('th', { hasText: /金币余额|Gold Balance/ }).first()).toBeVisible();
       await expect(page.locator('th', { hasText: /时区|Timezone/ }).first()).toBeVisible();
-      // 单位后缀在单元格值旁渲染（antd 单元格 text）
+      // The unit suffix renders beside the cell value (antd cell text)
       const goldCell = page.locator('td', { hasText: /100/ }).first();
       await expect(goldCell).toBeVisible();
 
-      // D2 跨页选人：勾选第一行 → 选择栏出现
+      // D2 cross-page selection: check the first row -> the selection bar appears
       const firstRowCheck = page
         .locator('tr[data-row-key] .ant-checkbox-input:not([aria-label="Select all"])')
         .first();
       await firstRowCheck.check({ force: true });
       await expect(page.getByText(/已选择 1 项/).first()).toBeVisible();
 
-      // 触发批量充值（批量确认 + 每人数量）
+      // Trigger the batch recharge (batch confirmation + per-target amount)
       const batchBtn = page.getByRole('button', { name: /批量充值|Batch recharge/i }).first();
       await expect(batchBtn).toBeVisible();
       await batchBtn.click();
 
-      // 表单：每人数量输入
+      // Form: the per-target amount input
       const amountInput = page
         .getByRole('spinbutton', { name: /每人数量|amount|quantity/i })
         .first();
       await amountInput.fill('100');
 
-      // 确认弹窗：总量 = 100 × 1
+      // Confirmation modal: total = 100 x 1
       const confirmBtn = page
         .locator('.ant-modal .ant-btn-primary, .ant-drawer .ant-btn-primary')
         .filter({ hasText: /确|OK|Submit/ })
         .first();
       await confirmBtn.click();
-      // 合并确认框含目标数量 1 与总量 100（单位金）
+      // The merged confirmation holds target count 1 and total 100 (gold unit)
       await expect(page.getByRole('rowheader', { name: '目标数量' })).toBeVisible();
       await expect(page.getByRole('rowheader', { name: '总量' })).toBeVisible();
 
-      // 执行发布态 binding：捕获 POST 到 action.batch.recharge
+      // Execute the published binding: capture the POST to action.batch.recharge
       const executeRespPromise = page.waitForResponse(
         (response) =>
           response.url().includes('/bindings/action.batch.recharge/execute') &&
@@ -225,8 +230,8 @@ test.describe('UI-003 发布态批量确认与默认呈现', () => {
       await okBtn.click();
       const executeResp = await executeRespPromise;
       if (executeResp.status() !== 200) {
-        // 失败时携带响应体：409 需区分 binding_stale / executor_unbound /
-        // idempotency_* 根因（服务端结构化 error code 只在 body 里）。
+        // On failure carry the response body: a 409 must distinguish binding_stale / executor_unbound /
+        // idempotency_* root causes (the server's structured error codes live only in the body).
         const body = await executeResp.text().catch(() => '<unreadable>');
         throw new Error(`batch recharge execute failed: ${executeResp.status()} ${body}`);
       }

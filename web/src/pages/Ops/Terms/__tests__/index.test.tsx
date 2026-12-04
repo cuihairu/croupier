@@ -1,48 +1,62 @@
 /**
- * 术语字典页单测（覆盖率巡检：Ops/Terms/index.tsx 231 行 0% → 收口）。
+ * Term dictionary page unit tests (coverage sweep: Ops/Terms/index.tsx went
+ * from 231 lines at 0% to closed out).
  *
- * 锁定契约：
- * - 挂载：useEffect → load() → listTerms('resource')（默认域）；域切换 →
- *   setDomain 重建 load → effect 重跑 → listTerms('operation')；
- * - 渲染矩阵：Domain Tag resource 蓝 / 其余紫；显示文本走
- *   localizedText(display, intl.locale, termKey)（zh 命中 / zh 空串→en
- *   回退 / display 缺省→termKey 兜底）；语言列 Object.keys(display||{})
- *   .filter(真值).join(' / ')（双真值 / 空串过滤 / display 缺省 '-'）；
- * - 新增：initialValues {domain: 当前筛选域, order: 100}（destroyOnHidden
- *   保证重开按最新 initialValues 重挂载），required 三键拦截（不触达
- *   服务、弹窗保持）；提交 upsertTerm(全字段) →「保存成功」+ load() 重拉
- *   + 弹窗关闭；
- * - 编辑：initialValues=editing 整行回填；提交载荷只含表单注册键——
- *   id 不参与提交（TermFormValues = Omit<TermItem,'id'>）；
- * - 保存失败：onFinish catch → return false（弹窗保持开启、不重拉、
- *   无本地弹错——全局拦截器语义）；
- * - 删除：Popconfirm 确认 → deleteTerm(row.domain, row.alias) →「已删除」
- *   + load() 重拉；
- * - load 失败：message.error(extractErrorMessage(error, getIntl() 解析的
- *   「加载术语失败」))——Error.message 透传。
+ * Contracts locked:
+ * - Mount: useEffect -> load() -> listTerms('resource') (the default domain);
+ *   a domain switch -> setDomain rebuilds load -> the effect reruns ->
+ *   listTerms('operation');
+ * - Render matrix: Domain Tag resource blue / others purple; the display text
+ *   goes through localizedText(display, intl.locale, termKey) (zh hit / zh
+ *   empty string -> en fallback / display missing -> termKey fallback); the
+ *   languages column is Object.keys(display||{}).filter(truthy).join(' / ')
+ *   (two truthy / empty string filtered / display missing '-');
+ * - Create: initialValues {domain: the current filter domain, order: 100}
+ *   (destroyOnHidden guarantees remount with the latest initialValues on
+ *   reopen), the required trio intercepts (no service touched, modal stays);
+ *   submit upsertTerm(all fields) -> a saved toast + load() re-fetch + modal
+ *   closes;
+ * - Edit: initialValues = the editing row, fully backfilled; the submit
+ *   payload contains only form-registered keys -- id stays out of the submit
+ *   (TermFormValues = Omit<TermItem,'id'>);
+ * - Save failure: onFinish catch -> return false (modal stays open, no
+ *   re-fetch, no local error -- the global interceptor semantics);
+ * - Delete: Popconfirm confirm -> deleteTerm(row.domain, row.alias) -> a
+ *   deleted toast + load() re-fetch;
+ * - load failure: message.error(extractErrorMessage(error, the
+ *   load-terms-failed copy resolved via getIntl())) -- Error.message passes
+ *   through.
  *
- * mock 口径：services/api/terms 三函数 jest.mock（service 边界）；
- * @umijs/max 本地 mock——getIntl 必须与 useIntl 同一稳定实例（getErrorMessage
- * 经 getIntl() 在调用时解析，页内注释言明不稳定实例会与 useEffect 成无限
- * 请求循环）；LocalizedTextEditor 桩为受控 value/onChange 组件（按 zh-CN
- * 键读写，组件本体另有测试）；antd/pro-components 真实实现。
+ * Mock setup: the three services/api/terms functions via jest.mock (the
+ * service boundary); a local @umijs/max mock -- getIntl must be the same
+ * stable instance as useIntl (getErrorMessage resolves via getIntl() at call
+ * time; the page comment notes an unstable instance loops infinitely with the
+ * useEffect); the LocalizedTextEditor stub is a controlled value/onChange
+ * component (reads/writes by the zh-CN key; the component itself has its own
+ * tests); antd/pro-components are the real implementations.
  *
- * 登记不可达/边界（防御分支，不造假用例不删分支）：
- * - delete 的 onConfirm 无 catch：deleteTerm reject 会产生 unhandled
- *   rejection（页面原语义如此），不造假 reject 场景；
- * - line 82 `(row.display || {})[k]` 的 `|| {}` 右臂：display undefined 时
- *   上游 Object.keys(row.display || {}) 已得 []，filter 回调不执行——
- *   回调内二次归一右臂结构不可达（分支 96.55% 余量即此，3.45% 为 1/29）；
- * - 其余 ternary/?? 双臂（editing ?? 新增默认、locales 空数组、domain
- *   双色、display || {} 首处）均经 fixture 真实覆盖。
+ * Registered unreachable / boundaries (defensive branches; no fabricated
+ * cases, no branch deletions):
+ * - delete's onConfirm has no catch: a deleteTerm reject would produce an
+ *   unhandled rejection (the page's original semantics); no fabricated reject
+ *   scenarios;
+ * - line 82's `(row.display || {})[k]` `|| {}` right arm: when display is
+ *   undefined, upstream Object.keys(row.display || {}) already yielded [],
+ *   so the filter callback never runs -- the callback's second normalization
+ *   right arm is structurally unreachable (that is the 96.55% branch margin;
+ *   the 3.45% is 1/29);
+ * - the remaining ternary/?? both arms (editing ?? create defaults, the
+ *   locales empty array, the domain two colors, the first display || {})
+ *   are genuinely covered via fixtures.
  *
- * 坑实证（antd6 沿用）：rc-select 选项点击须 sleep ≥60ms 再 mouseDown、
- * 点 .ant-select-item-option-content；ModalForm 提交锚
- * .ant-modal-footer .ant-btn-primary（submitText「确定」双字中文渲染插
- * 空格）；Popconfirm 确认锚未隐藏 .ant-popover 内 .ant-btn-primary；
- * ModalForm 关闭后整体卸载——.ant-modal 从 DOM 消失（探针实证
- * modalCount=0，区别于普通 Modal 的 display:none 残留）；InputNumber 取
- * .ant-input-number input。
+ * Pitfalls carried over from antd6: rc-select option clicks need sleep >= 60ms
+ * then mouseDown and a click on .ant-select-item-option-content; the ModalForm
+ * submit anchors .ant-modal-footer .ant-btn-primary (the two-CJK-char submit
+ * label renders space-padded); the Popconfirm confirm anchors the primary
+ * button inside the non-hidden .ant-popover; after close ModalForm unmounts
+ * entirely -- .ant-modal disappears from the DOM (probe-verified modalCount=0,
+ * unlike a plain Modal's display:none leftover); InputNumber takes
+ * .ant-input-number input.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -71,7 +85,7 @@ jest.mock('@umijs/max', () => ({
   getIntl: () => mockIntl,
 }));
 
-// 桩：受控 value/onChange，按 BCP47 zh-CN 键读写
+// Stub: controlled value/onChange, reading/writing by the BCP47 zh-CN key
 jest.mock('@/components/LocalizedTextEditor', () => ({
   __esModule: true,
   default: ({
@@ -104,7 +118,7 @@ const ITEMS: TermItem[] = [
     display: { 'zh-CN': '玩家', 'en-US': 'Player' },
     order: 10,
   },
-  // 覆盖翼：domain 紫 + zh-CN 空串 → 显示走 en 回退、语言列过滤空值
+  // Covered arm: domain purple + an empty zh-CN string -> display takes the en fallback, the languages column filters the empty value
   {
     id: 2,
     domain: 'operation',
@@ -113,8 +127,8 @@ const ITEMS: TermItem[] = [
     display: { 'zh-CN': '', 'en-US': 'List' },
     order: 20,
   },
-  // 覆盖翼：display/order/id 全缺省 → 显示回退 termKey、语言 '-'、
-  // row.display || {} 右臂
+  // Covered arm: display/order/id all missing -> display falls back to termKey, languages '-',
+  // the row.display || {} right arm
   { domain: 'resource', termKey: 'plain', alias: 'plain-alias' },
 ];
 
@@ -133,7 +147,7 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定（首行别名出现） */
+/** Wait for the first fetch to settle (the first row's alias appears) */
 async function waitLoad() {
   await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
   expect(await screen.findByText('players')).toBeInTheDocument();
@@ -143,12 +157,12 @@ function rowOf(text: string) {
   return screen.getByText(text).closest('tr') as HTMLElement;
 }
 
-/** 弹窗标题（「新增术语」与页头按钮同文本，按 modal-title 锚） */
+/** The modal title (shares text with the page-header button; anchor by modal-title) */
 function modalTitle() {
   return document.querySelector('.ant-modal-title')?.textContent ?? '';
 }
 
-/** 打开下拉并点选可见选项文本（idx 为页内 .ant-select DOM 序） */
+/** Open a dropdown and click the visible option text (idx is the page's .ant-select DOM order) */
 async function pickOption(idx: number, label: string) {
   await new Promise((r) => setTimeout(r, 60));
   fireEvent.mouseDown(document.querySelectorAll('.ant-select')[idx] as HTMLElement);
@@ -164,7 +178,7 @@ async function pickOption(idx: number, label: string) {
   );
 }
 
-/** Popconfirm 确认（未隐藏实例内的主按钮——zh/en 文案两态通吃） */
+/** The Popconfirm confirm (the primary button inside the non-hidden instance -- works for both zh/en copy states) */
 async function confirmPopover() {
   const popover = await waitFor(() => {
     const visible = Array.from(document.querySelectorAll('.ant-popover')).find(
@@ -176,7 +190,7 @@ async function confirmPopover() {
   fireEvent.click(popover.querySelector('.ant-btn-primary') as HTMLElement);
 }
 
-/** ModalForm 提交（footer 主按钮，「确 定」双字中文插空格，按类名锚） */
+/** The ModalForm submit (the footer primary button; a two-CJK-char label renders space-padded; anchor by class) */
 function submitModal() {
   fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement);
 }
@@ -187,21 +201,21 @@ describe('术语字典 列表渲染与筛选', () => {
     await waitLoad();
     expect(mList.mock.calls[0][0]).toBe('resource');
 
-    // row1：蓝 Tag + zh 命中 + 双语言 + order
+    // row1: blue Tag + zh hit + two languages + order
     const r1 = rowOf('players');
     expect(within(r1).getByText('resource').closest('.ant-tag')).toHaveClass('ant-tag-blue');
     expect(within(r1).getByText('玩家')).toBeInTheDocument();
     expect(within(r1).getByText('zh-CN / en-US')).toBeInTheDocument();
     expect(within(r1).getByText('10')).toBeInTheDocument();
 
-    // row2：紫 Tag + zh 空串 → en 回退 + 空值 locale 被过滤
+    // row2: purple Tag + empty zh string -> en fallback + the empty locale filtered out
     const r2 = rowOf('list');
     expect(within(r2).getByText('operation').closest('.ant-tag')).toHaveClass('ant-tag-purple');
     expect(within(r2).getByText('List')).toBeInTheDocument();
     expect(within(r2).getByText('en-US')).toBeInTheDocument();
 
-    // row3：display 缺省 → termKey 兜底（Key 列与显示列同文本双命中）；
-    // locales '-' 与 Order 空值（ProTable 空单元格兜底）同文本双命中
+    // row3: display missing -> termKey fallback (the Key column and the display column share text, double hit);
+    // the '-' locales and the empty Order (ProTable's empty-cell fallback) share text, double hit
     const r3 = rowOf('plain-alias');
     expect(within(r3).getAllByText('plain')).toHaveLength(2);
     expect(within(r3).getAllByText('-')).toHaveLength(2);
@@ -230,7 +244,7 @@ describe('术语字典 新增与编辑', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '新增术语' }));
     await waitFor(() => expect(modalTitle()).toBe('新增术语'));
-    // 默认值：domain=当前筛选 resource、order=100、display 空
+    // Defaults: domain = the current resource filter, order=100, display empty
     expect(document.querySelector('.ant-modal .ant-select')?.textContent).toContain('Resource');
     expect(
       (document.querySelector('.ant-modal .ant-input-number input') as HTMLInputElement).value,
@@ -269,8 +283,8 @@ describe('术语字典 新增与编辑', () => {
     expect(await screen.findByText('保存成功')).toBeInTheDocument();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('tickets')).toBeInTheDocument();
-    // ModalForm 关闭后整体卸载（destroyOnHidden 下 .ant-modal 从 DOM 消失
-    // ——探针实证 modalCount=0，区别于普通 Modal 的 display:none 残留）
+    // After close ModalForm unmounts entirely (with destroyOnHidden .ant-modal disappears from the DOM
+    // -- probe-verified modalCount=0, unlike a plain Modal's display:none leftover)
     await waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
   });
 
@@ -294,7 +308,7 @@ describe('术语字典 新增与编辑', () => {
 
     fireEvent.click(within(rowOf('players')).getByText('编辑'));
     await waitFor(() => expect(modalTitle()).toBe('编辑术语'));
-    // 回填：termKey / alias / display / order
+    // Backfill: termKey / alias / display / order
     expect(screen.getByPlaceholderText('player / read')).toHaveValue('player');
     expect(screen.getByPlaceholderText('players / list')).toHaveValue('players');
     expect(screen.getByLabelText('display-editor')).toHaveValue('玩家');
@@ -326,7 +340,7 @@ describe('术语字典 新增与编辑', () => {
         order: 10,
       }),
     );
-    // id 不参与提交（TermFormValues = Omit<TermItem,'id'>，id 非 Form.Item）
+    // id stays out of the submit (TermFormValues = Omit<TermItem,'id'>; id is not a Form.Item)
     expect('id' in mUpsert.mock.calls[0][0]).toBe(false);
     expect(await screen.findByText('gamers')).toBeInTheDocument();
   });

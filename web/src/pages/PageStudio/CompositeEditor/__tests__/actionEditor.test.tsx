@@ -1,17 +1,21 @@
-/** ActionEditor（事件动作编辑器）覆盖：value 非法/合法解析与 rawKind 保留
- * （openModal 空目标渲染引导框）、kind 切换（无目标直发/有候选取首/无候选
- * 留空）、onClear 与目标清除、paramFields（navigate 地址）、目标已删除提示、
- * openModal 引导框（函数下拉 summary 两态/创建回调/未选禁用）、动作链
- * （添加 refreshNode 步骤/步骤 kind 切换重置目标/步骤目标切换/删除步骤）、
- * run·refresh 参数区（添加去重命名/参数名草稿改名——失焦与 Enter、撞名
- * error 态、空名不提交/参数值表达式更新/删除参数）。 */
+/** ActionEditor (event action editor) coverage: invalid/valid value parsing
+ * with rawKind preserved (openModal with an empty target renders the guide
+ * box), kind switching (no target sends directly / with candidates picks the
+ * first / no candidates leaves it empty), onClear and target clearing,
+ * paramFields (navigate address), the target-deleted notice, the openModal
+ * guide box (function dropdown summary two states / create callback /
+ * disabled until picked), action chains (adding a refreshNode step / step
+ * kind switch resets the target / step target switch / deleting a step),
+ * run-refresh param areas (add with dedupe rename / param name draft rename
+ * -- blur and Enter / name-collision error state / empty name not submitted /
+ * param value expression updates / deleting a param). */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import ActionEditor from '../ActionEditor';
 import type { PageNode } from '../model';
 import type { FunctionDescriptor } from '@/services/api/functions';
 
-// ExpressionInput 替身：受控 input 透传 onChange
+// ExpressionInput stand-in: a controlled input passing onChange through
 jest.mock('../ExpressionInput', () => ({
   __esModule: true,
   default: ({ value, onChange }: { value?: string; onChange: (v: string) => void }) => (
@@ -40,7 +44,7 @@ const nodes = (): PageNode[] => [
   { id: 'm1', type: 'modal', props: { title: '封禁弹窗' }, children: [] },
   { id: 't1', type: 'fnTable', props: { title: '玩家表', functionId: 'player.ban' } },
   { id: 'txt', type: 'text', props: { content: '说明' } },
-  // sectionKey 语义命名（nodeByVar 收集）+ 嵌套子节点递归 + 重复名跳过
+  // sectionKey semantic naming (nodeByVar collection) + nested child recursion + duplicate names skipped
   {
     id: 'c1',
     type: 'container',
@@ -61,7 +65,7 @@ interface RenderOptions {
 
 function renderEditor(options: RenderOptions = {}) {
   const onChange = jest.fn();
-  // 区分「未传 onCreateModal」（测可选回调空侧）与「默认 spy」
+  // Distinguish "onCreateModal not passed" (tests the optional callback's empty side) from "the default spy"
   const onCreateModal = 'onCreateModal' in options ? options.onCreateModal : jest.fn();
   const props = {
     value: options.value,
@@ -75,7 +79,7 @@ function renderEditor(options: RenderOptions = {}) {
   return { onChange, onCreateModal, ...utils };
 }
 
-/** 点击 rc-select 的 option（content div 才派发）。 */
+/** Click an rc-select option (only the content div dispatches). */
 const clickOption = async (label: string) => {
   const option = (await screen.findAllByText(label)).find((el) =>
     el.className.includes('ant-select-item-option'),
@@ -180,12 +184,12 @@ describe('kind 切换与目标', () => {
     const { onChange, container } = renderEditor({
       value: { kind: 'openModal', target: 'm1' },
     });
-    // 目标下拉旁的关闭按钮（Space.Compact 内 Button）
+    // The close button beside the target dropdown (a Button inside Space.Compact)
     const targetClose = container.querySelector('.ant-select + button') as HTMLElement;
     fireEvent.click(targetClose);
     expect(onChange).toHaveBeenCalledWith(null);
 
-    // 动作下拉的 allowClear（onClear）
+    // The action dropdown's allowClear (onClear)
     fireEvent.mouseDown(screen.getAllByText('封禁弹窗')[0]);
     const clear = container.querySelector('.ant-select-clear') as HTMLElement;
     fireEvent.mouseDown(clear);
@@ -209,7 +213,7 @@ describe('kind 切换与目标', () => {
   it('目标已删除：红字提示 + 目标下拉走 placeholder', () => {
     const { container } = renderEditor({ value: { kind: 'runBinding', target: 'gone' } });
     expect(screen.getByText('目标节点已被删除——请重新选择')).toBeInTheDocument();
-    // 目标下拉存在（notFoundContent 仅在展开时可见，验证 Select 容器存在即可）
+    // The target dropdown exists (notFoundContent is visible only while expanded; verifying the Select container exists suffices)
     expect(container.querySelector('.ant-select')).toBeInTheDocument();
   });
 });
@@ -325,7 +329,7 @@ describe('动作链', () => {
         ],
       },
     });
-    // 主目标与链步骤目标同显「玩家表」：取链区块内那个（DOM 顺序在后）
+    // The main target and the chain step target both show the player-table label: take the one inside the chain block (later in DOM order)
     fireEvent.mouseDown(screen.getAllByText('玩家表')[1]);
     await clickOption('日志表');
     expect(onChange).toHaveBeenLastCalledWith(
@@ -342,7 +346,7 @@ describe('动作链', () => {
 
   it('删除步骤：从链中剔除', () => {
     const { onChange } = withChain([{ kind: 'refreshNode', target: 't1' }]);
-    // 链区块第一个按钮即步骤行的删除按钮（Compact 内 kind/目标/删除）
+    // The chain block's first button is the step row's delete button (kind/target/delete inside the Compact)
     const compact = screen.getByText('后续动作（主动作完成后按序执行）').parentElement!;
     const delBtn = compact.querySelectorAll('button')[0];
     fireEvent.click(delBtn);
@@ -359,7 +363,7 @@ describe('动作链', () => {
 
   it('链步骤目标无效：目标下拉不显示有效值（玩家表仅主目标一处）', () => {
     withChain([{ kind: 'refreshNode', target: 'gone' }]);
-    // rc-select 无值时不回显目标 label——「玩家表」只出现在主动作下拉
+    // rc-select with no value echoes no target label -- the player-table label appears only in the main action dropdown
     expect(screen.getAllByText('玩家表')).toHaveLength(1);
   });
 
@@ -402,8 +406,8 @@ describe('动作链', () => {
     );
   });
 
-  // 注：链步骤 kind 切换无 openModal 目标留空路径——链 kind 下拉硬编码五项
-  // （run/refresh/closeModal/navigate/showMessage）不含 openModal，UI 不可达。
+  // Note: the chain step kind switch has no openModal-with-empty-target path -- the chain kind dropdown hardcodes five entries
+  // (run/refresh/closeModal/navigate/showMessage) without openModal, unreachable in the UI.
 });
 
 describe('链参数区（run/refresh 步骤）', () => {
@@ -469,12 +473,12 @@ describe('链参数区（run/refresh 步骤）', () => {
         ],
       },
     });
-    // 参数行删除按钮：与参数名输入同行（ant-space 内最右 text danger）
+    // The param row delete button: same row as the param name input (rightmost text danger inside ant-space)
     const inputs = screen.getAllByPlaceholderText('参数名');
     const row = inputs[inputs.length - 1].closest('.ant-space')!;
     const del = within(row as HTMLElement).getAllByRole('button')[0];
     fireEvent.click(del);
-    // 删除的是 refreshNode 步骤第二行参数 keep：首行 param 与兄弟步骤 keep0 保留
+    // What gets deleted is the refreshNode step's second-row param keep: the first-row param and the sibling step's keep0 survive
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({
         chain: [
@@ -498,7 +502,7 @@ describe('链参数区（run/refresh 步骤）', () => {
         chain: [{ kind: 'runBinding', target: 't1', params: { playerId: 'a', other: 'b' } }],
       }),
     );
-    // 草稿清除后回显旧名（onChange 不回灌）
+    // After the draft is cleared the old name echoes back (onChange does not write back)
     expect(paramInput().value).toBe('param');
   });
 
@@ -525,7 +529,7 @@ describe('链参数区（run/refresh 步骤）', () => {
     expect(input.className).toContain('status-error');
     fireEvent.blur(input);
     expect(onChange).not.toHaveBeenCalled();
-    // 草稿被清除：回显原名
+    // The draft was cleared: the original name echoes back
     expect(screen.getAllByPlaceholderText('参数名')[0]).toHaveValue('param');
   });
 
@@ -560,7 +564,7 @@ describe('链参数区（run/refresh 步骤）', () => {
         ],
       },
     });
-    const input = paramInput(); // 第一步骤的参数名输入
+    const input = paramInput(); // the first step's param name input
     expect(input.value).toBe('first');
     fireEvent.change(input, { target: { value: 'renamed' } });
     fireEvent.blur(input);
@@ -595,7 +599,7 @@ describe('动作链空链与无参数步骤兜底', () => {
         chain: [{ kind: 'refreshNode', target: 't1' }],
       },
     });
-    // 步骤已渲染（无参数行）
+    // The step has rendered (no param rows)
     expect(screen.getByText('+ 添加参数')).toBeInTheDocument();
     fireEvent.click(screen.getByText('+ 添加参数'));
     expect(onChange).toHaveBeenLastCalledWith({

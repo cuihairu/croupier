@@ -23,11 +23,11 @@ describe('varname: 命名规则', () => {
   it('变量名格式校验：camelCase、字母开头、ASCII', () => {
     expect(isValidVarName('playerListTable')).toBe(true);
     expect(isValidVarName('a')).toBe(true);
-    expect(isValidVarName('PlayerList')).toBe(false); // 大写开头
-    expect(isValidVarName('player.list')).toBe(false); // 点号
-    expect(isValidVarName('玩家表格')).toBe(false); // 中文
-    expect(isValidVarName('2fa')).toBe(false); // 数字开头
-    expect(isValidVarName('player_list')).toBe(false); // 下划线
+    expect(isValidVarName('PlayerList')).toBe(false); // starts with an uppercase letter
+    expect(isValidVarName('player.list')).toBe(false); // a dot
+    expect(isValidVarName('玩家表格')).toBe(false); // CJK
+    expect(isValidVarName('2fa')).toBe(false); // starts with a digit
+    expect(isValidVarName('player_list')).toBe(false); // an underscore
     expect(isValidVarName('')).toBe(false);
   });
 
@@ -36,8 +36,8 @@ describe('varname: 命名规则', () => {
     expect(camelize('send mail')).toBe('sendMail');
     expect(camelize('MailSend')).toBe('mailSend');
     expect(camelize('game-config_v2')).toBe('gameConfigV2');
-    expect(camelize('发邮件')).toBe(''); // 非 ASCII → 空
-    expect(camelize('2fa')).toBe(''); // 数字开头 → 空
+    expect(camelize('发邮件')).toBe(''); // non-ASCII -> empty
+    expect(camelize('2fa')).toBe(''); // starts with a digit -> empty
     expect(camelize('')).toBe('');
   });
 
@@ -48,7 +48,7 @@ describe('varname: 命名规则', () => {
     expect(baseVarName({ type: 'fnTable', functionId: 'game-config.mail.send' })).toBe(
       'gameConfigMailSendTable',
     );
-    // 无函数绑定的回退
+    // The fallback when no function is bound
     expect(baseVarName({ type: 'fnTable' })).toBe('table');
     expect(baseVarName({ type: 'fnForm' })).toBe('form');
     expect(baseVarName({ type: 'fnFields' })).toBe('fields');
@@ -89,11 +89,11 @@ describe('varname: 引用重写', () => {
     expect(
       rewriteVarRefsInString('{{playerListTable.selectedRow.uid}}', 'playerListTable', 'players'),
     ).toBe('{{players.selectedRow.uid}}');
-    // 更长标识符不受影响
+    // Longer identifiers are unaffected
     expect(
       rewriteVarRefsInString('{{playerListTable2.data.total}}', 'playerListTable', 'players'),
     ).toBe('{{playerListTable2.data.total}}');
-    // 一个串内多处引用
+    // Multiple references inside one string
     expect(rewriteVarRefsInString('{{a.x}} 与 {{a.y}}', 'a', 'b')).toBe('{{b.x}} 与 {{b.y}}');
   });
 
@@ -102,7 +102,7 @@ describe('varname: 引用重写', () => {
       'players.uid',
     );
     expect(rewriteVarRefsInString('playerListTable', 'playerListTable', 'players')).toBe('players');
-    // 非头部/更长标识符不动
+    // Non-head / longer identifiers stay untouched
     expect(rewriteVarRefsInString('playerListTable2.uid', 'playerListTable', 'players')).toBe(
       'playerListTable2.uid',
     );
@@ -132,19 +132,19 @@ describe('varname: 改名同步', () => {
     expect(renamed[0].props.sectionKey).toBe('playersTable');
     const form = renamed[1].children![0];
     const assignments = form.props.inputAssignments as Array<Record<string, unknown>>;
-    expect(assignments[0].sourceNodeId).toBe('t1'); // 节点 id 引用不受改名影响
+    expect(assignments[0].sourceNodeId).toBe('t1'); // the node id reference is unaffected by the rename
     expect(assignments[1].value).toBe('{{playersTable.selectedRow.nickname}}');
     expect((form.props.chainParams as Record<string, string>).uid).toBe(
       'playersTable.selectedRow.uid',
     );
-    // 原树不被修改（纯函数）
+    // The original tree is not mutated (pure function)
     expect(tree[0].props.sectionKey).toBe('playerListTable');
   });
 
   it('非法新名 / 冲突 / 同名 → 原样返回', () => {
     expect(renameVariable(tree, 'playerListTable', '中文名')).toBe(tree);
-    expect(renameVariable(tree, 'playerListTable', 'mailSendForm')).toBe(tree); // 冲突
-    expect(renameVariable(tree, 'playerListTable', 'playerListTable')).toBe(tree); // 同名
+    expect(renameVariable(tree, 'playerListTable', 'mailSendForm')).toBe(tree); // conflict
+    expect(renameVariable(tree, 'playerListTable', 'playerListTable')).toBe(tree); // same name
   });
 });
 
@@ -155,7 +155,7 @@ describe('assignVarNames（复制/落树语义）', () => {
       type: 'fnTable',
       props: { sectionKey: 'playerListTable', functionId: 'player.list' },
     };
-    // clone 已剥离 sectionKey 的副本，内部引用仍指向原变量
+    // The clone is a copy with sectionKey stripped; its inner references still point at the original variable
     const copy: PageNode = {
       id: 'n2',
       type: 'fnTable',
@@ -164,9 +164,9 @@ describe('assignVarNames（复制/落树语义）', () => {
     const existing = collectVarNames([original]);
     const [named] = assignVarNames([copy], existing);
     expect(named.props.sectionKey).toBe('playerListTable2');
-    // 原节点未受影响
+    // The original node is unaffected
     expect(original.props.sectionKey).toBe('playerListTable');
-    // 副本对原变量的引用保持指向原变量（复制语义 = 镜像原行为）
+    // The copy's references to the original variable keep pointing at it (copy semantics = mirroring the original behavior)
     expect(named.props.onRowSelected).toBe('{{playerListTable.selectedRow.uid}}');
   });
 
@@ -192,10 +192,10 @@ describe('assignVarNames（复制/落树语义）', () => {
     const existing = collectVarNames([pageNode]);
     const [named] = assignVarNames([tplNode], existing);
     expect(named.props.sectionKey).toBe('playerListTable2');
-    // 子树内部引用随树整体重写
+    // Subtree inner references are rewritten along with the whole tree
     const params = (named.props.onSuccess as { params: Record<string, string> }).params;
     expect(params.uid).toBe('{{playerListTable2.selectedRow.uid}}');
-    // 页面原节点引用不受影响
+    // The page's original node references are unaffected
     expect(pageNode.props.sectionKey).toBe('playerListTable');
   });
 });

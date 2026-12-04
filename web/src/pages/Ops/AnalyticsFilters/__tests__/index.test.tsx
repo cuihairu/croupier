@@ -1,49 +1,65 @@
 /**
- * 采样控制（Server 下发）页单测（覆盖率巡检：Ops/AnalyticsFilters/
- * index.tsx 281 行 0% → 收口，零测试页排行第十）。
+ * Sampling control (server-pushed) page unit tests (coverage sweep:
+ * Ops/AnalyticsFilters/index.tsx went from 281 lines at 0% to closed out;
+ * tenth place on the zero-test page list).
  *
- * 锁定契约：
- * - 挂载：listGamesMeta 一次；games 映射（gameId=String(name||'')、
- *   label 链 displayName→aliasName→name、envs 数组直取 / envMeta
- *   map(env?.env).filter(Boolean) 回退 / 双缺 → []、gameId 空 Filter 出列）；
- * - 游戏/环境联动：切游戏 → env 清空 + envs 选项重建；canQuery =
- *   gameId && env !== '' 双条件门（未齐时 加载/保存 双按钮 disabled）；
- * - 加载：fetchAnalyticsFilters({gameId, env}) → events||[]、
- *   paymentsEnabled !== false、sampleGlobal ?? 100 三归一；catch → 加载失败；
- * - 保存：saveAnalyticsFilters({gameId, env, events, paymentsEnabled,
- *   sampleGlobal}) → 已保存；catch → 保存失败（需要 analytics:manage 权限）；
- * - 交互面：全局采样 InputNumber（Number(v||0)，清空 → 0）、支付 Switch
- *   （允许上报/禁用（全部丢弃）+ 摘要 Tag 启用/禁用 双态）、事件白名单
- *   tags Select（增 tag → 事件数 N Tag；空 → 全部允许 Tag）；
- * - 摘要条：gameId/env 缺省 '-'、采样 Tag <100 gold / ≥100 green、
- *   支付 Tag 双态、事件数/全部允许 双臂。
+ * Contracts locked:
+ * - Mount: listGamesMeta once; the games mapping (gameId=String(name||''),
+ *   the label chain displayName->aliasName->name, envs array taken directly /
+ *   the envMeta map(env?.env).filter(Boolean) fallback / both missing -> [],
+ *   an empty gameId filtered out);
+ * - Game/environment linkage: switching games -> env cleared + envs options
+ *   rebuilt; canQuery = the gameId && env !== '' two-condition gate (the
+ *   load/save buttons stay disabled until both are set);
+ * - Load: fetchAnalyticsFilters({gameId, env}) -> three normalizations:
+ *   events||[], paymentsEnabled !== false, sampleGlobal ?? 100; catch -> the
+ *   load-failed toast;
+ * - Save: saveAnalyticsFilters({gameId, env, events, paymentsEnabled,
+ *   sampleGlobal}) -> a saved toast; catch -> the save-failed toast (needs
+ *   the analytics:manage permission);
+ * - Interaction surface: the global sampling InputNumber (Number(v||0);
+ *   clearing -> 0), the payments Switch (the allow-report / disable-all-drop
+ *   copy + the summary Tag's enabled/disabled two states), the event
+ *   whitelist tags Select (adding a tag -> an event-count Tag; empty -> the
+ *   allow-all Tag);
+ * - Summary bar: gameId/env missing '-', the sampling Tag <100 gold / >=100
+ *   green, the payments Tag two states, the event-count / allow-all two arms.
  *
- * mock 口径：services/api/analytics 两函数 + services/api/games 的
- * listGamesMeta jest.mock（service 边界，返回已归一 Game 形态）；
- * @umijs/max 本地 defaultMessage mock；antd 真实实现。
+ * Mock setup: the two services/api/analytics functions + games' listGamesMeta
+ * via jest.mock (the service boundary, returning the normalized Game shape);
+ * a local @umijs/max defaultMessage mock; real antd.
  *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - save 的 `if (!canQuery)` warning 早退体（77-84 行，8 语句）：保存按钮
- *   disabled={!canQuery}，jsdom 对 disabled 按钮不派发 click，未选齐前
- *   不可触达（load 的同位守卫语句在 canQuery=true 调用中恒过、非早退）；
- * - label 链尾 'Unknown' 右臂：Boolean(gameId) 过滤已保证幸存行 name 非空
- *   （String(name||'') 真值 ⇔ name 非空），g.name 恒真、轮不到 'Unknown'；
- * - `(r?.games || [])` 双右臂：listGamesMeta 契约恒返 {games: Game[]}
- *   （real impl 硬保证 Array.isArray 归一），resolve undefined/无 games 形态
- *   违反服务返回类型，构造即造假；
- * - `selectedGame?.envs` 的 ?. 右臂：gameId 只能来自 games 选项（Select
- *   options 即同一数组），选中值恒命中 find；
- * - listGamesMeta 的 catch{} 静默翼：reject 后 games 保持 []，DOM 与
- *   resolve {games:[]} 形态不可区分（无文案无白屏差异），不造假断言。
+ * Registered unreachable (defensive branches; no fabricated cases, no branch
+ * deletions):
+ * - save's `if (!canQuery)` early-return body (lines 77-84, 8 statements):
+ *   the save button is disabled={!canQuery} and jsdom does not dispatch
+ *   clicks on disabled buttons, so it is unreachable before the picks
+ *   complete (the load twin guard statement always passes in canQuery=true
+ *   calls, not an early return);
+ * - the label chain's trailing 'Unknown' right arm: the Boolean(gameId)
+ *   filter guarantees surviving rows have non-empty names (String(name||'')
+ *   truthy iff name non-empty), so g.name is always truthy and 'Unknown' is
+ *   never reached;
+ * - the `(r?.games || [])` both right arms: the listGamesMeta contract always
+ *   returns {games: Game[]} (the real impl hard-guarantees the Array.isArray
+ *   normalization); resolving undefined or a games-less shape violates the
+ *   service return type -- constructing one is fabrication;
+ * - `selectedGame?.envs`'s ?. right arm: gameId can only come from the games
+ *   options (the Select options are that same array), so the picked value
+ *   always hits the find;
+ * - listGamesMeta's catch{} silent arm: after a reject games stays [] and the
+ *   DOM is indistinguishable from the resolve {games:[]} shape (no copy, no
+ *   blank-screen delta); no fabricated assertions.
  *
- * 坑实证（antd6 沿用）：页内三个 .ant-select 按 DOM 序 [游戏, 环境, 事件
- * tags]；rc-select 选项点击须 sleep ≥60ms 再 mouseDown、点
- * .ant-select-item-option-content；Select 选中值有 aria-live 镜像双 DOM
- * （getByText 双命中），按 Select 根 textContent 聚合断言；摘要条的
- * FormattedMessage 与 {gameId||'-'} 是同级文本节点（无独立元素），按
- * .ant-card-body toHaveTextContent 聚合断言；两字中文 Button 自动插空格
- * （加 载 / 保 存），getByRole name 用 /加\s*载/ 正则；InputNumber 直改
- * 内层 input。
+ * Pitfalls carried over from antd6: the page's three .ant-select in DOM
+ * order [game, env, event tags]; rc-select option clicks need sleep >= 60ms
+ * then mouseDown and a click on .ant-select-item-option-content; a picked
+ * Select value has an aria-live mirrored second DOM (getByText double hits),
+ * so assert via the Select root's aggregated textContent; the summary bar's
+ * FormattedMessage and {gameId||'-'} are sibling text nodes (no standalone
+ * element), so assert via .ant-card-body toHaveTextContent; two-CJK-char
+ * Buttons get the automatic space (the load/save labels), so getByRole name
+ * uses the load-save regexes; InputNumber is driven via the inner input.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -79,9 +95,9 @@ const mFetch = fetchAnalyticsFilters as jest.MockedFunction<typeof fetchAnalytic
 const mSave = saveAnalyticsFilters as jest.MockedFunction<typeof saveAnalyticsFilters>;
 const mGames = listGamesMeta as jest.MockedFunction<typeof listGamesMeta>;
 
-// 覆盖翼：displayName 首选 / aliasName 次选 / name 兜底；envs 直取 /
-// envMeta 回退（含空 env 项与 null 条目过滤——env?.env 右臂）/ 双缺 [];
-// name 空 → 整行过滤
+// Covered arms: displayName first / aliasName second / name fallback; envs direct /
+// the envMeta fallback (with empty-env entries and null items filtered -- the env?.env right arm) / both missing [];
+// an empty name -> the whole row filtered out
 const GAMES = {
   games: [
     { id: 1, name: 'demo', displayName: 'Demo Game', envs: ['dev', 'prod'] },
@@ -115,12 +131,12 @@ function renderPage() {
   );
 }
 
-/** 页内三个 Select 按 DOM 序：[游戏, 环境, 事件 tags] */
+/** The page's three Selects in DOM order: [game, env, event tags] */
 function selectAt(idx: number) {
   return document.querySelectorAll('.ant-select')[idx] as HTMLElement;
 }
 
-/** 打开下拉并点选可见选项文本 */
+/** Open a dropdown and click the visible option text */
 async function pickOption(idx: number, label: string) {
   await new Promise((r) => setTimeout(r, 60));
   fireEvent.mouseDown(selectAt(idx));
@@ -136,7 +152,7 @@ async function pickOption(idx: number, label: string) {
   );
 }
 
-/** 选齐 game+env（canQuery 置真） */
+/** Pick both game+env (sets canQuery true) */
 async function selectGameEnv(gameLabel: string, envLabel: string) {
   await pickOption(0, gameLabel);
   await new Promise((r) => setTimeout(r, 120));
@@ -149,9 +165,9 @@ describe('采样控制 游戏映射与联动', () => {
     renderPage();
     await waitFor(() => expect(mGames).toHaveBeenCalledTimes(1));
 
-    // 打开游戏下拉：三个幸存项（无名牌被 Boolean(gameId) 过滤）
+    // Open the game dropdown: three surviving items (the nameless one filtered by Boolean(gameId))
     await pickOption(0, 'Demo Game');
-    // Demo Game 选中；重开看全量选项
+    // Demo Game picked; reopen to see the full option set
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.mouseDown(selectAt(0));
     const dropdown = await waitFor(() => {
@@ -174,8 +190,8 @@ describe('采样控制 游戏映射与联动', () => {
     expect(screen.getByRole('button', { name: /加\s*载/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /保\s*存/ })).toBeDisabled();
 
-    // 摘要缺省：当前 - | -（FormattedMessage 与插值是同级文本节点，按
-    // 卡片 body 聚合断言）；events 空 → 全部允许；sample 100 绿；支付启用绿
+    // Summary defaults: the current dash-dash pair (FormattedMessage and the interpolation are sibling text nodes; assert
+    // via the card body's aggregated text); events empty -> allow-all; sample 100 green; payments enabled green
     const body = document.querySelector('.ant-card-body') as HTMLElement;
     expect(body).toHaveTextContent('当前：- | -');
     expect(screen.getByText('全部允许').closest('.ant-tag')).not.toHaveClass('ant-tag-blue');
@@ -188,20 +204,20 @@ describe('采样控制 游戏映射与联动', () => {
     renderPage();
     await waitFor(() => expect(mGames).toHaveBeenCalledTimes(1));
 
-    // 选 demo（envs 直取 dev/prod）→ 选 prod
+    // Pick demo (envs direct: dev/prod) -> pick prod
     await selectGameEnv('Demo Game', 'prod');
     expect(screen.getByRole('button', { name: /加\s*载/ })).toBeEnabled();
 
-    // 切到 别名优先（envMeta 回退 → beta；空 env 项与 null 条目被过滤）
-    // ——antd6 Select 选中值有 aria-live 镜像双 DOM，按环境 Select 根聚合断言
+    // Switch to the alias-first game (the envMeta fallback -> beta; empty-env entries and null items filtered)
+    // -- the antd6 Select's picked value has an aria-live mirrored second DOM; assert via the env Select root's aggregated text
     await new Promise((r) => setTimeout(r, 300));
     await pickOption(0, '别名优先');
     await new Promise((r) => setTimeout(r, 120));
     await pickOption(1, 'beta');
     await waitFor(() => expect(selectAt(1).textContent).toContain('beta'));
 
-    // 切到 plain（envs 双缺 → selectedGame?.envs || [] 右臂）：env 已被
-    // 联动清空 + 环境下拉无选项 + canQuery 回 disabled
+    // Switch to plain (envs both missing -> the selectedGame?.envs || [] right arm): env is already
+    // cleared by the linkage + the env dropdown has no options + canQuery back to disabled
     await new Promise((r) => setTimeout(r, 300));
     await pickOption(0, 'plain');
     await new Promise((r) => setTimeout(r, 120));
@@ -227,7 +243,7 @@ describe('采样控制 加载与保存', () => {
     fireEvent.click(screen.getByRole('button', { name: /加\s*载/ }));
     await waitFor(() => expect(mFetch).toHaveBeenCalledWith({ gameId: 'demo', env: 'prod' }));
 
-    // events 2 → 事件数 Tag；支付 false → 红 禁用 + 禁用（全部丢弃）文案；
+    // events 2 -> the event-count Tag; payments false -> the red disabled Tag + the disable-all-drop copy;
     // sample 50 → gold
     expect(await screen.findByText('· 事件数')).toBeInTheDocument();
     expect(screen.getByText('2').closest('.ant-tag')).toHaveClass('ant-tag-blue');
@@ -258,7 +274,7 @@ describe('采样控制 加载与保存', () => {
     await waitFor(() => expect(mGames).toHaveBeenCalledTimes(1));
     await selectGameEnv('Demo Game', 'prod');
 
-    // 先加载落态，再改采样与支付，保存透传改动后形态
+    // Let the load settle first, then change sampling and payments; the save passes through the changed shape
     fireEvent.click(screen.getByRole('button', { name: /加\s*载/ }));
     await waitFor(() => expect(screen.getByText('50%')).toBeInTheDocument());
 
@@ -292,7 +308,7 @@ describe('采样控制 交互面', () => {
       expect(screen.getByText('30%').closest('.ant-tag')).toHaveClass('ant-tag-gold'),
     );
 
-    // 清空 → onChange(null) → Number(null || 0) → 0
+    // Clear -> onChange(null) -> Number(null || 0) -> 0
     fireEvent.change(input, { target: { value: '' } });
     await waitFor(() => expect(screen.getByText('0%')).toBeInTheDocument());
   });
