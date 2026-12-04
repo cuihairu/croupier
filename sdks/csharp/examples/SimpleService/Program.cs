@@ -16,9 +16,9 @@ using Croupier.Sdk;
 using Croupier.Sdk.Configuration;
 using Croupier.Sdk.Models;
 
-// 简单的服务示例：注册函数并处理调用
+// a simple service example: register functions and handle invocations
 
-// 从环境变量加载配置
+// load configuration from environment variables
 var configProvider = new EnvironmentConfigProvider();
 var config = configProvider.GetConfig();
 
@@ -31,13 +31,13 @@ Console.WriteLine($"Environment: {config.Env}");
 Console.WriteLine($"Agent Address: {config.AgentAddr}");
 Console.WriteLine();
 
-// 创建客户端
+// create the client
 using var client = new CroupierClient(config);
 
-// 注册函数处理器
+// register function handlers
 Console.WriteLine("Registering functions...");
 
-// 玩家信息查询
+// player info query
 var playerGetDescriptor = new FunctionDescriptor
 {
     Id = "player.get",
@@ -53,10 +53,10 @@ client.RegisterFunction(playerGetDescriptor, async (context, payload) =>
 {
     Console.WriteLine($"[player.get] Call: {context.CallId}, Payload: {payload}");
 
-    // 解析请求（简化版，实际应使用 JSON 库）
+    // parse the request (simplified; a real implementation should use a JSON library)
     // payload: {"playerId": "12345"}
 
-    // 模拟处理
+    // simulated handling
     await Task.Delay(10);
 
     var response = System.Text.Json.JsonSerializer.Serialize(new
@@ -78,7 +78,7 @@ client.RegisterFunction(playerGetDescriptor, async (context, payload) =>
 
 Console.WriteLine("  ✓ player.get");
 
-// 玩家封禁
+// player ban
 var playerBanDescriptor = new FunctionDescriptor
 {
     Id = "player.ban",
@@ -94,7 +94,7 @@ client.RegisterFunction(playerBanDescriptor, async (context, payload) =>
 {
     Console.WriteLine($"[player.ban] Call: {context.CallId}, Payload: {payload}, User: {context.UserId}");
 
-    // 模拟处理
+    // simulated handling
     await Task.Delay(20);
 
     var response = System.Text.Json.JsonSerializer.Serialize(new
@@ -110,7 +110,7 @@ client.RegisterFunction(playerBanDescriptor, async (context, payload) =>
 
 Console.WriteLine("  ✓ player.ban");
 
-// 钱包转账
+// wallet transfer
 var walletTransferDescriptor = new FunctionDescriptor
 {
     Id = "wallet.transfer",
@@ -126,7 +126,7 @@ client.RegisterFunction(walletTransferDescriptor, async (context, payload) =>
 {
     Console.WriteLine($"[wallet.transfer] Call: {context.CallId}");
 
-    // 模拟处理
+    // simulated handling
     await Task.Delay(30);
 
     var response = System.Text.Json.JsonSerializer.Serialize(new
@@ -145,7 +145,7 @@ client.RegisterFunction(walletTransferDescriptor, async (context, payload) =>
 Console.WriteLine("  ✓ wallet.transfer");
 Console.WriteLine();
 
-// 连接到 Agent
+// connect to the Agent
 Console.WriteLine("Connecting to Agent...");
 try
 {
@@ -166,7 +166,7 @@ Console.WriteLine("Service started. Press Ctrl+C to exit.");
 Console.WriteLine("========================================");
 Console.WriteLine();
 
-// 启动服务
+// start the service
 var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (sender, e) =>
 {

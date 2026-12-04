@@ -63,9 +63,9 @@ export async function fetchJSON<T = JSONValue>(path: string, init: JsonInit = {}
   return data;
 }
 
-/** SSE 流最小消费面：与 DOM EventSource 的用法子集结构兼容
- *（addEventListener / removeEventListener / close / onopen）。C-004：
- * 经 fetch 携带 Authorization 头，JWT 不再进 URL/日志/Referer。 */
+/** The minimal SSE-stream consumption surface: structurally compatible with the subset
+ * of the DOM EventSource usage (addEventListener / removeEventListener / close / onopen). C-004:
+ * Authorization is carried via the fetch header, so the JWT no longer lands in the URL/logs/Referer. */
 export interface SSEStream {
   addEventListener(type: string, listener: (event: MessageEvent) => void): void;
   removeEventListener(type: string, listener: (event: MessageEvent) => void): void;
@@ -78,9 +78,10 @@ type SSEListener = (event: MessageEvent) => void;
 
 const SSE_RECONNECT_DELAY_MS = 3000;
 
-/** 以 fetch 实现的 SSE 客户端：按 text/event-stream 帧解析（event / data /
- * retry 字段、空行分帧、`: ` 注释心跳）。连接被服务端关闭时自动重连；
- * HTTP 非 200 为致命（与 EventSource 一致），报错后停止重连。 */
+/** An SSE client built on fetch: parses text/event-stream frames (event / data /
+ * retry fields, blank-line framing, `: ` comment heartbeats). Reconnects automatically when the
+ * server closes the connection; a non-200 HTTP status is fatal (matching EventSource),
+ * and reconnection stops after the error is raised. */
 class FetchSSEStream implements SSEStream {
   private readonly listeners = new Map<string, Set<SSEListener>>();
   private controller: AbortController | null = null;
@@ -115,7 +116,7 @@ class FetchSSEStream implements SSEStream {
   }
 
   private emit(type: string, data: string): void {
-    // 监听方契约只读 data（消费侧按 MessageEvent 注解）；帧对象满足该面。
+    // the listener contract only reads data (the consumer side annotates as MessageEvent); the frame object satisfies that surface.
     const event = { data } as unknown as MessageEvent;
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
@@ -130,7 +131,7 @@ class FetchSSEStream implements SSEStream {
           signal: this.controller.signal,
         });
         if (resp.status !== 200) {
-          // 非 200 视为致命：报错后不再重连（EventSource 语义）。
+          // non-200 is fatal: no more reconnection after the error is raised (EventSource semantics).
           this.fireError();
           return;
         }
@@ -138,7 +139,7 @@ class FetchSSEStream implements SSEStream {
         this.emit('open', '');
         await this.readStream(resp);
       } catch {
-        // 网络错误或 close() 主动中止：统一走重连/退出判断。
+        // network errors or an explicit close() abort: both go through the same reconnect/exit decision.
       }
       if (this.closed) return;
       this.fireError();
@@ -170,12 +171,12 @@ class FetchSSEStream implements SSEStream {
     if (!reader) return;
     const decoder = new TextDecoder();
     let buffer = '';
-    // 归一化行尾：SSE 规范允许 CRLF / LF / CR 三种行分隔，服务端可能混用（如
-    // \r\n\n 或纯 \r），统一折成 \n 后按空行 \n\n 分帧，避免事件延迟/粘连/漏解析。
-    // AUD-012：归一化把 \r/\r\n 折成 \n 后，无法区分末尾 \n 原为「\r」还是「\n」。
-    // 若 chunk 以裸 \r 结尾，它可能是跨 chunk 的 \r\n 前半；下一 chunk 若以 \n
-    // 开头则与之合成一个 CRLF，此时须吞掉该 \n（已归一为 \n），否则会拼出假空
-    // 行错切事件。pendingCR 记录上一轮的尾 \r 已归一，待本 chunk 确认。
+    // normalize line endings: the SSE spec allows CRLF / LF / CR as line separators and the server may mix them (e.g.
+    // \r\n\n or bare \r); fold everything to \n and frame on blank \n\n lines, avoiding delayed/stuck/missed events.
+    // AUD-012: after normalization folds \r/\r\n into \n, a trailing \n no longer tells whether it was originally a \r or a \n.
+    // if a chunk ends with a bare \r, it may be the first half of a cross-chunk \r\n; if the next chunk starts with \n,
+    // the two combine into one CRLF and that \n must be swallowed (it was already normalized to \n); otherwise a fake blank
+    // line gets assembled and events are split wrongly. pendingCR records that the previous round's trailing \r was normalized, pending this chunk's confirmation.
     let pendingCR = false;
     for (;;) {
       const { done, value } = await reader.read();
@@ -197,7 +198,7 @@ class FetchSSEStream implements SSEStream {
     let event = 'message';
     const data: string[] = [];
     for (const line of frame.split('\n')) {
-      if (!line || line.startsWith(':')) continue; // 空行 / 注释心跳
+      if (!line || line.startsWith(':')) continue; // blank line / comment heartbeat
       const colon = line.indexOf(':');
       const field = colon === -1 ? line : line.slice(0, colon);
       let value = colon === -1 ? '' : line.slice(colon + 1);
@@ -228,8 +229,8 @@ export function createEventSource(
     });
   }
   urlObj.search = params.toString();
-  // C-004：EventSource 无法自定义 header，改走 fetch 流——JWT 经
-  // Authorization: Bearer 头传递，token 不再出现在 URL/日志/Referer。
+  // C-004: EventSource cannot set custom headers, so the flow goes through fetch -- the JWT travels via the
+  // Authorization: Bearer header; the token no longer appears in the URL/logs/Referer.
   if (typeof fetch !== 'function') {
     throw new Error('fetch is not available for SSE stream');
   }
