@@ -1,24 +1,25 @@
 /**
- * SUI-042：discriminator 分支选择。
+ * SUI-042: discriminator branch selection.
  *
- * OpenAPI 多态（`oneOf`/`anyOf` + `discriminator`）声明的分支由
- * discriminator 属性值决定；结构化表单按所选分支合并 schema、渲染该分支
- * 字段并校验，切换分支后只保留所选分支允许的值。分支无法明确解析的组合
- * 不猜语义，交回 JSON 降级（诊断说明具体原因）。
+ * The branches declared by OpenAPI polymorphism (`oneOf`/`anyOf` + `discriminator`) are decided
+ * by the discriminator property value; the structured form merges the schema for the selected
+ * branch, renders that branch's fields and validates them, and after a branch switch keeps only
+ * the values the selected branch allows. Combinations whose branch cannot be resolved
+ * unambiguously are not guessed; they fall back to JSON (with a diagnostic giving the reason).
  */
 import type { FormValues, JSONSchema, JSONValue } from '@/types/dashboard';
 
-/** 单个可解析分支：discriminator 值、展示标签与该分支自身的 schema。 */
+/** One resolvable branch: the discriminator value, the display label and the branch's own schema. */
 export interface DiscriminatorBranch {
-  /** discriminator 属性值（mapping 键或分支 const/enum 唯一项）。 */
+  /** The discriminator property value (a mapping key or the branch's sole const/enum item). */
   value: string;
-  /** 下拉展示标签：分支 title 优先，否则 discriminator 值。 */
+  /** The dropdown display label: the branch title first, otherwise the discriminator value. */
   label: string;
-  /** 分支 subschema（已从 `$ref` 解析或原样内联）。 */
+  /** The branch subschema (resolved from a `$ref` or inlined as-is). */
   schema: JSONSchema;
 }
 
-/** 解析结果三态：非多态根（null，走既有流程）/ 可解析 / 不可解析。 */
+/** Three-state resolution result: non-polymorphic root (null, existing flow) / resolvable / unresolvable. */
 export type DiscriminatorResolution =
   | { status: 'resolved'; propertyName: string; branches: DiscriminatorBranch[] }
   | { status: 'unresolved'; reason: string };
@@ -32,7 +33,7 @@ function isObjectNode(value: JSONValue | undefined): value is Record<string, JSO
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** 按指针在文档根内解析 `#/...` 引用（`$defs`/`definitions`/`components.schemas`）。 */
+/** Resolves `#/...` references inside the document root by pointer (`$defs`/`definitions`/`components.schemas`). */
 function resolveInlineRef(root: JSONSchema, ref: string): JSONSchema | null {
   if (!ref.startsWith('#/')) return null;
   let node: JSONValue = root;
@@ -44,7 +45,7 @@ function resolveInlineRef(root: JSONSchema, ref: string): JSONSchema | null {
   return isObjectNode(node) ? (node as JSONSchema) : null;
 }
 
-/** 读取分支 subschema 上 discriminator 属性的声明值（const 或唯一 enum 项）。 */
+/** Reads the declared discriminator value on the branch subschema (a const or the sole enum item). */
 function declaredBranchValue(schema: JSONSchema, propertyName: string): string | null {
   const props = schema.properties;
   if (!isObjectNode(props) || !isObjectNode(props[propertyName])) return null;
@@ -59,7 +60,7 @@ function declaredBranchValue(schema: JSONSchema, propertyName: string): string |
   return null;
 }
 
-/** 从分支 subschema 解析（value, schema）：mapping 引用解析失败视为不可解析分支。 */
+/** Resolves (value, schema) from the branch subschema: a mapping reference that fails to resolve marks the branch unresolvable. */
 function resolveBranchNode(
   root: JSONSchema,
   node: JSONValue,
@@ -67,7 +68,7 @@ function resolveBranchNode(
   mapping: Record<string, string>,
 ): { value: string; schema: JSONSchema } | null {
   if (typeof node === 'string') {
-    // 分支是 `$ref`：mapping[value] = ref 时按映射值命名；无映射则放弃（无法定值）。
+    // the branch is a `$ref`: when mapping[value] = ref, name it by the mapped value; with no mapping, give up (the value cannot be determined).
     const schema = resolveInlineRef(root, node);
     if (!schema) return null;
     const mapped = Object.entries(mapping).find(([, target]) => target === node);
@@ -90,10 +91,11 @@ function resolveBranchNode(
 }
 
 /**
- * 解析对象根的 discriminator 分支声明。根无 `oneOf`/`anyOf`+`discriminator`
- * 返回 null（非多态，走既有流程）；声明了 discriminator 但分支值无法明确
- * 解析（缺 propertyName、分支缺 const/enum、引用悬空、分支值冲突）时返回
- * unresolved 与具体原因——由调用方走 JSON 降级，不猜语义。
+ * Resolves the discriminator branch declaration of an object root. A root without
+ * `oneOf`/`anyOf`+`discriminator` returns null (non-polymorphic, existing flow); when a
+ * discriminator is declared but the branch values cannot be resolved unambiguously (missing
+ * propertyName, a branch without const/enum, a dangling reference, conflicting branch values),
+ * unresolved and the specific reason are returned -- the caller falls back to JSON, no guessing.
  */
 export function resolveDiscriminatorBranches(
   schema: JSONSchema | null | undefined,
@@ -152,9 +154,10 @@ export function resolveDiscriminatorBranches(
 }
 
 /**
- * 把所选分支合并进基础 schema（基础保留 title/description/基线属性，分支
- * 覆盖自己的 properties/required；`oneOf`/`anyOf`/`discriminator` 移除——
- * 渲染与校验只面向所选分支，见 pruneValuesToBranch）。深拷贝，不改输入。
+ * Merges the selected branch into the base schema (the base keeps title/description/baseline
+ * properties, the branch overrides its own properties/required; `oneOf`/`anyOf`/`discriminator`
+ * are removed -- rendering and validation target only the selected branch, see pruneValuesToBranch).
+ * Deep copy; the input is not mutated.
  */
 export function mergeBranchIntoSchema(
   base: JSONSchema,
@@ -190,9 +193,10 @@ export function mergeBranchIntoSchema(
 }
 
 /**
- * 切换分支后按合并 schema 裁剪表单值：只保留所选分支允许的顶层键，并预置
- * discriminator 属性为该分支的值（SUI-042：切换分支后只提交所选分支允许
- * 的值）。共享键（两侧都声明的属性）保留已填值。
+ * Prunes form values against the merged schema after a branch switch: keeps only the top-level
+ * keys the selected branch allows, and presets the discriminator property to that branch's
+ * value (SUI-042: after a branch switch only values the selected branch allows are submitted).
+ * Shared keys (properties declared on both sides) keep their filled values.
  */
 export function pruneValuesToBranch(
   values: FormValues,

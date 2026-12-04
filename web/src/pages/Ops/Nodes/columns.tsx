@@ -4,7 +4,7 @@ import { Button, Space, Tag } from 'antd';
 import { FormattedMessage } from '@umijs/max';
 import type { NodeRow } from './shared';
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** The module-level copy helper takes a minimal intl structure (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (
     descriptor: { id: string; defaultMessage: string },
@@ -21,7 +21,7 @@ type BuildNodeColumnsOptions = {
   onSupervisor: (record: NodeRow) => void;
 };
 
-// 主表格列 - 只显示关键信息
+// the main table columns - key information only
 export function buildNodeColumns({
   intl,
   onDetail,
@@ -48,8 +48,8 @@ export function buildNodeColumns({
       width: 80,
     },
     {
-      // 连接来源 IP 是 server 看到的 TCP 对端：agent 经 LB 接入时全部显示
-      // LB 地址（相同是正常现象）；区分 agent 用「自报 IP」「主机名」列。
+      // the connection source IP is the TCP peer as seen by the server: when agents come in through an LB they all show
+      // the LB address (identical addresses are normal); tell agents apart with the "self-reported IP" and "hostname" columns.
       title: intl.formatMessage({ id: 'pages.opsNodes.column.ip', defaultMessage: '连接来源 IP' }),
       dataIndex: 'ip',
       width: 140,
@@ -73,8 +73,8 @@ export function buildNodeColumns({
       render: (v: string) => v || '-',
     },
     {
-      // capture-agent 降级标注（注册 labels captureLineage=degraded，简档 §8.3）：
-      // 血缘闸启用但源无会话账号——告警链不误报，但归因粒度受限。
+      // capture-agent degraded marking (registration labels captureLineage=degraded, profile §8.3):
+      // lineage gate enabled but the source has no session account -- the alert chain does not false-positive, but attribution granularity is limited.
       title: intl.formatMessage({ id: 'pages.opsNodes.column.capture', defaultMessage: '捕获' }),
       dataIndex: ['labels', 'captureLineage'],
       width: 100,
@@ -114,8 +114,8 @@ export function buildNodeColumns({
         ),
     },
     {
-      // 三方对账（agent 视角）：agent 自报"我连着的实例"（注册响应带回，
-      // 心跳续报）。与归属列不一致 = 路由漂移/半开连接信号。
+      // three-way reconciliation (agent view): the agent self-reports "the instances I am connected to" (brought back by the registration response,
+      // refreshed by heartbeats). A mismatch with the ownership column = a routing-drift / half-open-connection signal.
       title: intl.formatMessage({
         id: 'pages.opsNodes.column.reportedOwner',
         defaultMessage: 'agent 自报',
@@ -229,9 +229,9 @@ export function buildNodeColumns({
               defaultMessage: '未知',
             }),
         };
-        // active/online 对运维语义等价（都健康在线），区别只在连接归属
-        // 实例——active=本实例直连，online=集群对端持有（HA 转发可达），
-        // 归属信息放 title 提示而不是状态文案。
+        // active/online are equivalent for ops semantics (both healthily online); the difference is only connection ownership
+        // instance -- active = directly connected to this instance, online = held by a cluster peer (reachable via HA forwarding),
+        // ownership details live in the title tooltip rather than the status copy.
         const owner = record.labels?.ownerInstance;
         if (v === 'online' && owner) {
           return (
@@ -253,8 +253,8 @@ export function buildNodeColumns({
       },
     },
     {
-      // Supervisor 监管聚合灯：ok=全部 RUNNING；warn=有非 RUNNING/超限标记；
-      // error=有 FAILED/BROKEN。running/total 为运行数/配置数，点击打开进程详情。
+      // Supervisor supervision aggregate light: ok = everything RUNNING; warn = a non-RUNNING/over-limit marker exists;
+      // error = a FAILED/BROKEN exists. running/total are the running/configured counts; clicking opens the process details.
       title: intl.formatMessage({ id: 'pages.opsNodes.column.supervisor', defaultMessage: '监管' }),
       dataIndex: 'supervisor',
       width: 110,
