@@ -1,15 +1,8 @@
-/**
- * 执行留痕页面测试（对齐 StandardPage 规范）：
- * 1. 结构：概览说明/推荐路径、筛选栏结果计数、清空筛选与已生效条件提示、
- *    空态二分（筛选无结果 vs 全空引导）、加载失败错误 Alert 与重试。
- * 2. 筛选扩展：更多筛选展开/收起、Trace ID、时间范围（起止/仅起始/清空）
- *    进入请求参数与摘要；函数ID/来源/状态摘要分支。
- * 3. 列渲染：页面/调用来源、成功/失败状态、页面 Key、空操作人占位。
- * 4. 详情抽屉：完整字段与脱敏载荷、失败原因提取（对象/字符串/非字符串）、
- *    截断提示、页面来源、加载失败 toast、行点击与抽屉关闭。
- * ProTable 用行为桩（params 变化重查、onRow 透传、locale.emptyText 空态），
- * RangePicker 用受控桩（jsdom 面板交互不可靠），参照 OperationLogs.test.tsx 先例。
- */
+/** Execution-trail page tests (aligned to the StandardPage spec):
+ * 1. structure: the overview description / recommended path, the filter bar's result count, clear filters and the active-conditions hint, the empty-state split (filtered-no-result vs all-empty guidance), the load-failure error Alert and the retry.
+ * 2. filter extension: the more-filters expand/collapse, Trace ID, the time range (start-end / start-only / clear) entering the request params and the summary; the function-ID/source/status summary branches.
+ * 3. column rendering: page / call source, success/failure status, page key, the empty-operator placeholder.
+ * 4. the detail drawer: the full fields and the masked payload, the failure-reason extraction (object/string/non-string), the truncation hint, the page source, the load-failure toast, row clicks and closing the drawer. ProTable uses a behavior stub (params changes re-query, onRow passthrough, locale.emptyText empty state), the RangePicker uses a controlled stub (jsdom panel interaction is unreliable), following the OperationLogs.test.tsx precedent. */
 import React from 'react';
 import { App as AntdApp } from 'antd';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -34,7 +27,7 @@ jest.mock('@umijs/max', () => {
         defaultMessage,
       ),
   );
-  // 稳定引用：组件树内任何 effect 依赖 intl 都不能因新对象无限重建
+  // a stable reference: every effect in the component tree that depends on intl must not rebuild endlessly on a fresh object
   const intl = { formatMessage };
   return {
     __esModule: true,
@@ -43,8 +36,8 @@ jest.mock('@umijs/max', () => {
   };
 });
 
-// RangePicker 在 jsdom 里带 showTime 的面板交互极不可靠，用受控桩替换：
-// 按钮分别触发 onChange 的起止完整 / 仅起始 / 清空三种取值形态
+// a RangePicker's showTime panel interaction is extremely unreliable under jsdom, replace it with a controlled stub:
+// the buttons each fire onChange's start-end-complete / start-only / clear shapes
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd');
   type StubDay = { toDate: () => Date };
@@ -74,10 +67,10 @@ jest.mock('@/services/api/executionLogs', () => ({
   getExecutionLog: jest.fn(),
 }));
 
-// ProTable 行为桩：挂载与 params 变化（筛选状态驱动）均以
-// {current,pageSize,...params} 触发一次 request；actionRef 提供可用的
-// reload（重试/查询/刷新按钮走它）；onRow 透传到行容器（行点击开详情）；
-// 空数据时透传 locale.emptyText 渲染，支撑空态二分断言。
+// the ProTable behavior stub: mount and params changes (driven by the filter state) both
+// fire one request with {current,pageSize,...params}; actionRef provides a working
+// reload (the retry/query/refresh buttons go through it); onRow is passed through to the row container (a row click opens the detail);
+// on empty data it passes locale.emptyText through to render, supporting the empty-state-split assertion.
 jest.mock('@ant-design/pro-components', () => {
   const React = require('react') as typeof import('react');
   const { useState, useRef, useEffect } = React;
@@ -110,7 +103,7 @@ jest.mock('@ant-design/pro-components', () => {
       });
     };
 
-    // 挂载首查 + params 变化重查（模拟真实 ProTable 对 params 的响应）
+    // mount first query + params-change re-query (simulating a real ProTable's response to params)
     const paramsKey = JSON.stringify(props.params ?? {});
     useEffect(() => {
       fire({ current: 1, pageSize: 20, ...(props.params || {}) });
@@ -202,7 +195,7 @@ function listResponse(
   return { items, total, page: 1, size: 20 };
 }
 
-/** 打开第 comboIndex 个 Select 下拉并点选 optionText（waitFor 内完成检索以容忍关旧开新的过渡帧） */
+/** open the comboIndex-th Select dropdown and click the optionText (the lookup completes inside waitFor to tolerate the close-old-open-new transition frames) */
 async function chooseSelectOption(comboIndex: number, optionText: string): Promise<void> {
   fireEvent.mouseDown(screen.getAllByRole('combobox')[comboIndex]);
   const option = await waitFor(() => {
@@ -219,7 +212,7 @@ async function chooseSelectOption(comboIndex: number, optionText: string): Promi
   fireEvent.click(option);
 }
 
-/** 与页面 toLocalInput 同语义的本地时间格式（避免依赖机器时区的字面量断言） */
+/** the same local-time format as the page's toLocalInput (avoiding a literal assertion dependent on the machine timezone) */
 function localStamp(value: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())} ${pad(
@@ -240,7 +233,7 @@ function lastListArgs(): Record<string, string | number | boolean | undefined> {
   return calls[calls.length - 1][0];
 }
 
-/** 操作人 Select 的 placeholder 定位：「操作人」文本与列头撞车，经 antd6 placeholder 类取。 */
+/** the operator Select's placeholder location: the operator text collides with the column header, take it through antd6's placeholder class. */
 function selectPlaceholder(text: string): HTMLElement {
   const hit = Array.from(document.querySelectorAll<HTMLElement>('.ant-select-placeholder')).find(
     (el) => el.textContent === text,
@@ -306,7 +299,7 @@ describe('执行留痕页面结构（StandardPage 对齐）', () => {
     );
 
     fireEvent.mouseDown(selectPlaceholder('操作人'));
-    // 选中操作人但结果为空 → 空态切换到「调整条件」分支
+    // an operator is selected but the result is empty -> the empty state switches to the adjust-conditions branch
     fireEvent.click(await screen.findByText('alice (12)'));
     await waitFor(() => {
       expect(screen.getByTestId('stub-empty')).toHaveTextContent(
@@ -323,7 +316,7 @@ describe('执行留痕页面结构（StandardPage 对齐）', () => {
 
     mockedList.mockClear();
     mockedList.mockResolvedValue({ items: [sampleItem], total: 1 } as never);
-    // antd zh-CN 对双字按钮自动插入空格（「重 试」），正则容忍空白
+    // antd zh-CN auto-inserts a space into a two-char button (the spaced retry label); the regex tolerates whitespace
     fireEvent.click(screen.getByRole('button', { name: /重\s*试/ }));
     await waitFor(() => {
       expect(mockedList).toHaveBeenCalledTimes(1);
@@ -360,7 +353,7 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
       expect(screen.queryByPlaceholderText('Trace ID')).not.toBeInTheDocument();
     });
     expect(screen.queryByTestId('range-stub')).not.toBeInTheDocument();
-    // 收起只是隐藏控件，已生效条件保留
+    // collapsing only hides the controls, the active conditions persist
     expect(screen.getByText('已生效条件：Trace tr-abc')).toBeInTheDocument();
   });
 
@@ -378,7 +371,7 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
       expect.objectContaining({ functionId: 'player.ban', source: 'page', status: 'error' }),
     );
 
-    // 切换来源/状态覆盖摘要与请求参数的另一侧分支
+    // switching source/status covers the other side of the summary and request-param branches
     await chooseSelectOption(1, '调用');
     await chooseSelectOption(2, '成功');
     await waitFor(() => {
@@ -451,14 +444,14 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
     expect(okRow.getByText('调用')).toBeInTheDocument();
     expect(okRow.getByText('player.kick')).toBeInTheDocument();
     expect(okRow.getByText('admin')).toBeInTheDocument();
-    expect(okRow.getByText('-')).toBeInTheDocument(); // pageKey 缺省占位
+    expect(okRow.getByText('-')).toBeInTheDocument(); // the pageKey default placeholder
     expect(okRow.getByText('demo/prod')).toBeInTheDocument();
 
     const failRow = within(rows[1]);
     expect(failRow.getByText('失败')).toBeInTheDocument();
     expect(failRow.getByText('页面')).toBeInTheDocument();
     expect(failRow.getByText('home.dash')).toBeInTheDocument();
-    expect(failRow.getByText('-')).toBeInTheDocument(); // 空操作人占位
+    expect(failRow.getByText('-')).toBeInTheDocument(); // the empty-operator placeholder
     expect(failRow.getByText('demo/dev')).toBeInTheDocument();
   });
 
@@ -526,7 +519,7 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
       responseBody: { error: 123 },
     });
     mockedList.mockResolvedValue(listResponse([errObject, errPlainString, errNonString]));
-    // 按 id 分派详情：三种失败形态各走一次
+    // detail dispatched by id: the three failure shapes each go through once
     mockedGetDetail.mockImplementation((id: number) =>
       Promise.resolve(
         (id === 1 ? errObject : id === 2 ? errPlainString : errNonString) as ExecutionLogDetail,
@@ -542,18 +535,18 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
     expect(within(drawer).getByText('失败原因')).toBeInTheDocument();
     expect(within(drawer).getAllByText(/quota exceeded/).length).toBeGreaterThanOrEqual(2);
     expect(within(drawer).getByText('（载荷已截断）')).toBeInTheDocument();
-    expect(within(drawer).getAllByText('（无）')).toHaveLength(1); // 仅请求载荷为空
-    expect(within(drawer).getAllByText('-')).toHaveLength(2); // 空操作人 + 空 Trace
+    expect(within(drawer).getAllByText('（无）')).toHaveLength(1); // only the request payload is empty
+    expect(within(drawer).getAllByText('-')).toHaveLength(2); // an empty operator + an empty Trace
     expect(within(drawer).getByText(/· 5ms/)).toBeInTheDocument();
 
-    // responseBody 为裸字符串：失败原因直接取字符串本身
+    // responseBody is a bare string: the failure reason takes the string itself
     fireEvent.click(within(rows[1]).getByRole('button', { name: /详\s*情/ }));
     expect(await screen.findByText('plain-text failure')).toBeInTheDocument();
     drawer = document.querySelector('.ant-drawer-open') as HTMLElement;
     expect(within(drawer).getByText('失败原因')).toBeInTheDocument();
     expect(within(drawer).getByText('tr-2')).toBeInTheDocument();
 
-    // responseBody.error 非字符串：不提取失败原因，仅展示响应载荷
+    // responseBody.error is not a string: no failure reason is extracted, only the response payload is shown
     fireEvent.click(within(rows[2]).getByRole('button', { name: /详\s*情/ }));
     expect(await screen.findByText(/"error": 123/)).toBeInTheDocument();
     drawer = document.querySelector('.ant-drawer-open') as HTMLElement;
@@ -564,8 +557,8 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
     mockedGetDetail.mockRejectedValue(new Error('detail boom'));
     renderPage();
     const rows = await screen.findAllByTestId('stub-row');
-    // 用行点击（单次触发 viewDetail）：按钮点击会冒泡到 onRow 产生双 toast，
-    // 而 findByText 的单数 getter 在多匹配时抛 multiple 错误、永远无法 resolve
+    // use a row click (viewDetail fired once): a button click bubbles to onRow producing a double toast,
+    // and findByText's singular getter throws a multiple-match error when several match, so it can never resolve
     fireEvent.click(rows[0]);
     expect(await screen.findByText('detail boom')).toBeInTheDocument();
     expect(document.querySelector('.ant-drawer-open')).toBeNull();
@@ -588,7 +581,7 @@ describe('执行留痕筛选扩展与详情抽屉', () => {
     expect(await screen.findByText('执行留痕 #1')).toBeInTheDocument();
     expect(mockedGetDetail).toHaveBeenCalledWith(1);
     const drawer = document.querySelector('.ant-drawer-open') as HTMLElement;
-    expect(within(drawer).getAllByText('（无）')).toHaveLength(2); // 请求/响应载荷均为空
+    expect(within(drawer).getAllByText('（无）')).toHaveLength(2); // both the request and response payloads are empty
 
     const afterRowClick = mockedList.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: /刷\s*新/ }));

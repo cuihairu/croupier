@@ -1,53 +1,15 @@
-/**
- * 函数详情页数据层 hook 单测（覆盖率补缺：useFunctionDetailPage.ts 498 行
- * 0% → 收口——v8 定向扫描确证 1-498 全零；域内既有 5 个测试全打
- * DetailSections/DetailTabs 子组件，无人 import 本 hook，import 面核验
- * 后认领）。
- *
- * 锁定契约：
- * - parsedInputSchema 七级回退链（detail.inputSchema → index.inputSchema
- *   → detail.schema → index.schema → detail.params → index.params →
- *   openapi bodySchema）与 parseMaybeJSON 四翼（字符串合法对象 / 字符串
- *   数组拒斥 / 坏 JSON 捕获 undefined / 非字符串对象直返 / falsy 短路）；
- * - effectiveResource 回退（direct → x-resource → ''）；
- * - toDescriptorArray 三翼（裸数组 / functions 信封 / descriptors 信封 /
- *   空对象兜底 []）；
- * - loadSourceOfTruth allSettled 四翼（双 fulfilled / descs rejected →
- *   null / openapi rejected → null）；
- * - loadDetail 成功归一链（displayName→id 本地化回退、summary→description
- *   描述链、resource||indexItem 回退、tags join 进 form、perm items
- *   非空直用 / 空时默认 function·invoke 行、permError 清空）；
- * - loadDetail 失败链（perm Error.message / 非 Error intl 兜底；detail
- *   400/404 降级：desc 命中 → 运行时形态 + runtimeNotSupported、
- *   desc 未命中 → 函数不存在、listDescriptors 再炸 → 加载函数详情失败；
- *   非 400/404 → 加载函数详情失败；functionId 缺省早退）；
- * - handlers 五链（save tags split/trim/filter + 成功/失败、statusToggle
- *   enable/disable 双翼 + 失败、copy 成功跳新 ID/失败、delete confirm
- *   onOk 成功跳目录/失败、savePermissions 成功/Error message/非 Error
- *   兜底）与 functionId 卫兵；
- * - contractDiagnostics 透传（indexDesc.diagnostics ?? []）。
- *
- * mock 口径：services 十函数全 jest.mock；antd 经 requireActual 保留组件
- * 真实，覆写 App.useApp（message/modal 走模块级共享桩 mockAppStubs，
- * beforeEach clearAllMocks 清零，断言直接 toHaveBeenCalledWith——规避
- * jsdom 下 antd message/modal DOM 残留跨用例串扰，坑 8b 同源；modal
- * .confirm 不渲染 DOM，onOk 回调取自 confirm.mock.calls[0][0] 手动驱动）
- * 与 Form.useForm（useRef 保持的内存 store——真实 useForm 实例未连接
- * <Form form={...}> 时 getFieldsValue()/validateFields() 返回 {}，
- * hook 单测无表单挂载面，setFieldsValue 合并/直返 store 等价替代）。
- * @umijs/max 工厂自含 makeIntl（values 插值）+ history.push 桩。
- *
- * 边界（诚实，登记结构不可达翼——三组，v8 分支 97.4% 的全部缺口）：
- * 1. loadSourceOfTruth 外层 try/catch（L188-191）——Promise.allSettled
- *    永不 reject，catch 体不可达（防御式）；
- * 2. effectiveResource 的 fromIndex / fromDetailDesc 两级（L128/L130）——
- *    loadDetail 归一时 `resource: detail.resource || indexItem?.resource`
- *    已把 index 值并入 functionDetail.resource，direct 级恒先命中
- *    （descriptor 即 detail 原对象，fromDetailDesc 同理被 direct 遮蔽），
- *    页面链不可达；
- * 3. jsonViewData.function.tags 的 `functionDetail.tags || []` 右翼
- *    （L147）——归一链恒产数组（空数组亦 truthy），undefined 形态不可达。
- */
+/** Function-detail-page data-layer hook unit tests (coverage backfill: useFunctionDetailPage.ts 498 lines at 0% -> closed - the v8 targeted scan confirms 1-498 all zero; the domain's five existing tests all hit DetailSections/DetailTabs subcomponents, nobody imports this hook, claimed after verifying the import surface).
+ * Locked contract:
+ * - the parsedInputSchema seven-level fallback chain (detail.inputSchema -> index.inputSchema -> detail.schema -> index.schema -> detail.params -> index.params -> openapi bodySchema) and parseMaybeJSON four wings (a legal string object / a string array rejected / bad JSON caught to undefined / a non-string object returned directly / a falsy short-circuit);
+ * - the effectiveResource fallback (direct -> x-resource -> '');
+ * - toDescriptorArray three wings (a bare array / a functions envelope / a descriptors envelope / an empty-object fallback []);
+ * - loadSourceOfTruth allSettled four wings (both fulfilled / descs rejected -> null / openapi rejected -> null);
+ * - loadDetail success normalization chain (displayName->id localization fallback, summary->description description chain, resource||indexItem fallback, tags joined into the form, perm items non-empty used directly / empty defaulting to the function:invoke row, permError cleared);
+ * - loadDetail failure chain (perm Error.message / non-Error intl fallback; detail 400/404 degradation: a descriptor hit -> runtime shape + runtimeNotSupported, no descriptor hit -> function does not exist, listDescriptors throwing again -> failed to load the function detail; non-400/404 -> failed to load the function detail; a missing functionId early-returns);
+ * - the five handler chains (save tags split/trim/filter + success/failure, statusToggle enable/disable two wings + failure, copy success navigates to the new ID/failure, delete confirm onOk success navigates to the catalog/failure, savePermissions success/Error message/non-Error fallback) and the functionId guard;
+ * - contractDiagnostics passthrough (indexDesc.diagnostics ?? []).
+ * Mock baseline: services ten functions all jest.mocked; antd keeps real components via requireActual, overwriting App.useApp (message/modal go through the module-level shared stub mockAppStubs, clearAllMocks in beforeEach, assertions call toHaveBeenCalledWith directly - avoiding antd message/modal DOM residue cross-case bleed under jsdom, same root as pitfall 8b; modal.confirm renders no DOM, the onOk callback is taken from confirm.mock.calls[0][0] and driven manually) and Form.useForm (a useRef-held memory store - a real useForm instance unattached to a <Form form={...}> returns {} from getFieldsValue()/validateFields(), and hook unit tests have no form-mount surface, so setFieldsValue merge/direct-return from the store is an equivalent substitute). @umijs/max factory self-contained makeIntl (values interpolation) + a history.push stub.
+ * Boundaries (honest, registered structurally unreachable wings - three groups, all of the v8 branch 97.4% gap): 1. loadSourceOfTruth's outer try/catch (L188-191) - Promise.allSettled never rejects, the catch body is unreachable (defensive); 2. effectiveResource's two levels fromIndex / fromDetailDesc (L128/L130) - loadDetail's normalization already merges the index value into functionDetail.resource via `resource: detail.resource || indexItem?.resource`, so the direct level always hits first (the descriptor is exactly the detail object, fromDetailDesc likewise shadowed by direct), unreachable from the page chain; 3. jsonViewData.function.tags' `functionDetail.tags || []` right arm (L147) - the normalization chain always produces an array (the empty array is also truthy), the undefined shape is unreachable. */
 import { renderHook, act, waitFor } from '@testing-library/react';
 import useFunctionDetailPage from '../useFunctionDetailPage';
 import {
@@ -67,18 +29,18 @@ import { history } from '@umijs/max';
 
 jest.setTimeout(30000);
 
-// 模块级共享桩：mock 工厂每次 useApp() 返回同一引用，断言可直达
-// （mock* 前缀变量：babel-jest hoist 白名单）
+// the module-level shared stub: the mock factory returns the same reference on every useApp(), so assertions reach it directly
+// (mock* prefixed variables: babel-jest hoist whitelist)
 const mockAppStubs = {
   message: { success: jest.fn(), error: jest.fn() },
   modal: { confirm: jest.fn() },
 };
 
-// antd：组件真实，覆写 App.useApp（message/modal 直桩断言）与
-// Form.useForm（受控 store）——antd 真实 useForm 实例在未连接
-// <Form form={...}> 时 getFieldsValue()/validateFields() 返回 {}，
-// hook 单测无表单挂载面，用 useRef 保持的内存 store 等价替代
-// （setFieldsValue 合并 / getFieldsValue / validateFields 直返 store）
+// antd: components real, overwriting App.useApp (message/modal asserted via direct stubs) and
+// Form.useForm (a controlled store) - antd's real useForm instance returns {} from
+// getFieldsValue()/validateFields() when unattached to
+// a <Form form={...}>; hook unit tests have no form-mount surface, so a useRef-held memory store is the equivalent substitute
+// (setFieldsValue merge / getFieldsValue / validateFields returning the store directly)
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd');
   const R = require('react');
@@ -156,7 +118,7 @@ const mSuccess = mockAppStubs.message.success;
 const mError = mockAppStubs.message.error;
 const mConfirm = mockAppStubs.modal.confirm;
 
-// 成功链默认 detail：displayName/summary 本地化齐备
+// the success-chain default detail: displayName/summary localization complete
 const baseDetail = {
   id: 'fn.main',
   displayName: { 'zh-CN': '主函数', 'en-US': 'Main' },
@@ -180,7 +142,7 @@ function renderDetailHook(functionId?: string) {
 
 type HookResult = ReturnType<typeof useFunctionDetailPage>;
 
-/** 等待主加载链 settle（functionDetail 就位） */
+/** wait for the main load chain to settle (functionDetail in place) */
 async function settleMain(result: { current: HookResult }) {
   await waitFor(() => expect(result.current.functionDetail).not.toBeNull());
 }
@@ -197,8 +159,8 @@ describe('解析与回退链', () => {
   it('parsedInputSchema：坏 JSON 拒斥后 detail.schema 命中（parse 三翼）', async () => {
     mDetail.mockResolvedValue({
       ...baseDetail,
-      inputSchema: '{bad json', // 坏 JSON → catch → undefined
-      schema: '{"type":"object","title":"S1"}', // 字符串合法对象 → 命中
+      inputSchema: '{bad json', // bad JSON -> catch -> undefined
+      schema: '{"type":"object","title":"S1"}', // a legal string object -> hit
     } as never);
     const { result } = renderDetailHook('fn.main');
     await settleMain(result);
@@ -246,7 +208,7 @@ describe('解析与回退链', () => {
     const { result } = renderDetailHook('fn.main');
     await settleMain(result);
     expect(result.current.parsedInputSchema).toEqual({ type: 'object', title: 'B' });
-    // resource 三前级全空（detail 空 + index 无）→ x-resource 命中
+    // resource's first three levels all empty (detail empty + index absent) -> x-resource hit
     expect(result.current.effectiveResource).toBe('mail');
   });
 
@@ -309,7 +271,7 @@ describe('解析与回退链', () => {
     expect(jv.function).toMatchObject({
       id: 'fn.main',
       name: '主函数',
-      resource: 'player', // detail.resource 优先
+      resource: 'player', // detail.resource takes priority
       enabled: true,
       tags: ['hot', 'read'],
     });
@@ -317,7 +279,7 @@ describe('解析与回退链', () => {
     expect(jv.openapiOperation).toEqual({ extensions: {}, requestBody: undefined });
 
     const fd = result.current.formDescriptor;
-    expect(fd.resource).toBe('idx-res'); // index.resource || detail.resource（index 覆盖）
+    expect(fd.resource).toBe('idx-res'); // index.resource || detail.resource (index overrides)
     expect(fd.operation).toBe('idx-op'); // index.operation || detail.operation
     expect(fd.id).toBe('fn.main');
   });
@@ -331,9 +293,9 @@ describe('loadDetail 主链', () => {
     await settleMain(result);
 
     const fd = result.current.functionDetail;
-    expect(fd?.name).toBe('fn.main'); // displayName 缺 → id 回退
-    expect(fd?.description).toBe('主函数摘要'); // summary 优先于 description
-    expect(fd?.resource).toBe('from-index'); // detail 空 → index 回退翼
+    expect(fd?.name).toBe('fn.main'); // displayName missing -> id fallback
+    expect(fd?.description).toBe('主函数摘要'); // summary takes priority over description
+    expect(fd?.resource).toBe('from-index'); // detail empty -> the index fallback wing
     expect(fd?.version).toBe('2.1.0');
     expect(fd?.descriptor).toMatchObject({ id: 'fn.main' });
     expect(fd?.health).toBe('healthy');
@@ -344,7 +306,7 @@ describe('loadDetail 主链', () => {
       resource: 'from-index',
       tags: 'hot, read',
     });
-    // perm 非空直用：items 原样入表单
+    // perm non-empty used directly: items enter the form as-is
     expect(result.current.permForm.getFieldsValue().items).toEqual(basePerms.items);
     expect(result.current.permError).toBe('');
     expect(result.current.loading).toBe(false);
@@ -397,7 +359,7 @@ describe('loadDetail 主链', () => {
         id: 'fn.main',
         resource: 'desc-res',
         operation: 'desc-op',
-        version: undefined, // → '1.0.0' 缺省翼
+        version: undefined, // -> '1.0.0' default wing
       },
     ] as never);
     const { result } = renderDetailHook('fn.main');
@@ -412,7 +374,7 @@ describe('loadDetail 主链', () => {
     });
     expect(result.current.permError).toBe('运行时注册的函数不支持权限管理');
     expect(result.current.permForm.getFieldsValue().items).toEqual([]);
-    // 降级链不再拉权限
+    // the degradation chain no longer fetches permissions
     expect(mGetPerm).not.toHaveBeenCalled();
   });
 
@@ -434,7 +396,7 @@ describe('loadDetail 主链', () => {
     await waitFor(() => expect(mError).toHaveBeenCalledWith('函数不存在'));
     expect(result.current.functionDetail).toBeNull();
 
-    // permForm 从未注入 → validateFields 返 {} → values?.items 右翼 []
+    // permForm never injected -> validateFields returns {} -> values?.items right arm []
     await act(async () => {
       await result.current.handleSavePermissions();
     });
@@ -490,7 +452,7 @@ describe('handlers', () => {
     });
     expect(mSuccess).toHaveBeenCalledWith('保存成功');
     expect(result.current.editing).toBe(false);
-    // 成功后 loadDetail 重入（getFunctionDetail 二次调用）
+    // after success loadDetail re-enters (a second getFunctionDetail call)
     await waitFor(() => expect(mDetail).toHaveBeenCalledTimes(2));
   });
 
@@ -519,7 +481,7 @@ describe('handlers', () => {
     });
     expect(mEnable).toHaveBeenCalledWith('fn.main');
     expect(mSuccess).toHaveBeenCalledWith('函数已启用');
-    await waitFor(() => expect(mDetail).toHaveBeenCalledTimes(2)); // loadDetail 重入
+    await waitFor(() => expect(mDetail).toHaveBeenCalledTimes(2)); // loadDetail re-entry
 
     await act(async () => {
       await result.current.handleStatusToggle(false);
@@ -559,7 +521,7 @@ describe('handlers', () => {
     await act(async () => {
       result.current.handleDelete();
     });
-    // confirm 直桩不渲染 DOM：配置对象含 onOk，删除在确认前不触发
+    // the direct confirm stub renders no DOM: the config object carries onOk, delete is not triggered before the confirm
     expect(mConfirm).toHaveBeenCalledWith(expect.objectContaining({ okType: 'danger' }));
     expect(mDelete).not.toHaveBeenCalled();
 
@@ -571,7 +533,7 @@ describe('handlers', () => {
     expect(mSuccess).toHaveBeenCalledWith('删除成功');
     expect(mPush).toHaveBeenCalledWith('/functions/catalog');
 
-    // 失败翼：onOk 内 deleteFunction 抛错 → 删除失败，不跳转
+    // failure wing: deleteFunction throwing inside onOk -> delete failed, no navigation
     mDelete.mockRejectedValueOnce(new Error('del fail'));
     mPush.mockClear();
     await act(async () => {
@@ -637,7 +599,7 @@ describe('contractDiagnostics', () => {
     ]);
     r1.unmount();
 
-    mDescs.mockResolvedValue([baseIndexDesc] as never); // 重置：diag 缺省翼
+    mDescs.mockResolvedValue([baseIndexDesc] as never); // reset: the diag default wing
     const r2 = renderDetailHook('fn.main');
     await settleMain(r2.result);
     expect(r2.result.current.contractDiagnostics).toEqual([]);

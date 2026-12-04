@@ -1,46 +1,17 @@
-/**
- * 调用统计页单测（覆盖率巡检：Analytics/Invocations/index.tsx 396 行 0% →
- * 收口，零测试页排行第九）。
- *
- * 锁定契约：
- * - 挂载链：Promise.all([fetchInvocationsSummary({hours:24}),
- *   fetchInvocationsTrend({interval:'hour'})])；窗口切「近 30 天」→
- *   hours 720 + interval 'day' 重拉；
- * - 摘要统计卡：total/failed 原值、成功率 (successRate*100).toFixed(1)
- *   + % 后缀、avg/p95 toFixed(1)；summary 整体缺省 → DEFAULT_SUMMARY
- *   （0/0.0 兜底）；
- * - Top 函数表：functionId/total/failed/avgDurationMs（v ? toFixed(1)
- *   : '-' 双臂）；
- * - 趋势数据装配：points flatMap 成 total/failed 双系列（p.total||0、
- *   p.failed||0 缺省右臂）、points 缺省 → 空数组；
- * - 调用明细（ProTable request）：{page,pageSize} 载荷、outcome/
- *   functionId 条件并入、{data: items||[], total: Number(total||0),
- *   success:true}；catch → {data:[],total:0,success:false}（不本地弹错，
- *   保持全局拦截器语义）——ProTable 对 success:false 不落地 data，
- *   明细表保留上次数据（useFetchData 早退实证）；
- * - 明细渲染矩阵：outcome success 绿「成功」/其余红「失败」Tag、
- *   durationMs 缺省 '-'、traceId 截前 16 位 code / 缺省 '-'、timestamp
- *   走 formatDateTime（缺省 '' 右臂）、error/actor 列；
- * - 筛选：函数 ID 搜索（trim 后 setFunctionId + 回第 1 页）、结果下拉
- *   （setOutcome + 回第 1 页）→ params 变化驱动 request 重查。
- *
- * mock 口径：services/api/analytics 三函数 jest.mock；@ant-design/charts
- * Column 打桩（jsdom 无 canvas）；@umijs/max 本地 mock（ZH 表 + defaultMessage
- * 兜底）；antd/pro-components 真实实现；formatDateTime 真实。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - request 的 current/pageSize 默认参右臂：ProTable 恒传显式值；
- * - loadSummary 无 try/catch——reject 时 unhandled（页面原语义如此，
- *   组件树上无错误边界时由测试避免该路径）。
- *
- * 坑实证（antd6 沿用）：ProTable request 在挂载即以 {current:1,
- * pageSize:20} 触发；Radio.Group button 形态锚 label 文本；Input.Search
- * 的搜索按钮类名是 .ant-input-search-btn（非 v5 的 -button）；Select
- * allowClear 清除须 mouseEnter+mouseMove 后点 .ant-select-clear；ProTable
- * 对 success:false 的响应早退不落地 data——明细表保留上次数据（useFetchData
- * 源码实证），且 'fn.a' 在 Top 函数表（summary 来源）与明细表同名——
- * 明细断言必须锚最后一张 .ant-table-container。
- */
+/** Invocation-statistics page unit tests (coverage sweep: Analytics/Invocations/index.tsx 396 lines at 0% -> closed, ninth on the zero-test-page ranking).
+ * Locked contract:
+ * - the mount chain: Promise.all([fetchInvocationsSummary({hours:24}), fetchInvocationsTrend({interval:'hour'})]); switching the window to the last 30 days -> refetch with hours 720 + interval 'day';
+ * - the summary statistics cards: total/failed raw values, success rate (successRate*100).toFixed(1) + a percent suffix, avg/p95 toFixed(1); the summary missing as a whole -> DEFAULT_SUMMARY (0/0.0 fallbacks);
+ * - the top-functions table: functionId/total/failed/avgDurationMs (v ? toFixed(1) : '-' two arms);
+ * - trend data assembly: points flatMapped into total/failed dual series (p.total||0, p.failed||0 default right arms), points missing -> an empty array;
+ * - the invocation detail (ProTable request): the {page,pageSize} payload, the outcome/functionId conditions merged in, {data: items||[], total: Number(total||0), success:true}; catch -> {data:[],total:0,success:false} (no local error popup, keeping the global interceptor semantics) - ProTable does not land data on success:false, so the detail table keeps its previous data (useFetchData early-return proven);
+ * - the detail render matrix: outcome success green / everything else a red failure Tag, durationMs default '-', traceId truncated to the first 16 chars as code / default '-', timestamp via formatDateTime (default '' right arm), the error/actor columns;
+ * - filtering: the function-ID search (setFunctionId after trim + return to page 1), the result dropdown (setOutcome + return to page 1) -> params changes drive a request re-query.
+ * Mock baseline: services/api/analytics three functions jest.mocked; @ant-design/charts Column stubbed (jsdom has no canvas); @umijs/max local mock (the ZH table + defaultMessage fallback); antd/pro-components real implementations; formatDateTime real.
+ * Registered unreachable (defensive branches, no fake cases, no deleting branches):
+ * - the request's current/pageSize default-arg right arms: ProTable always passes explicit values;
+ * - loadSummary has no try/catch - a reject is unhandled (the page's original semantics are like this, and the test avoids that path since there is no error boundary on the component tree).
+ * Pitfall evidence (antd6): the ProTable request fires on mount with {current:1, pageSize:20}; a Radio.Group button form anchors the label text; Input.Search's search-button class is .ant-input-search-btn (not v5's -button); a Select allowClear must be cleared by mouseEnter+mouseMove then clicking .ant-select-clear; a ProTable early-returns on a success:false response without landing data - the detail table keeps its previous data (proven in pro-table's useFetchData source), and 'fn.a' shares its name in both the top-functions table (summary-sourced) and the detail table - the detail assertion must anchor the last .ant-table-container. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -61,7 +32,7 @@ jest.mock('@ant-design/charts', () => ({
   Column: () => <div data-testid="mock-column-chart" />,
 }));
 
-// 无 defaultMessage 的 id 走 ZH 表，有 defaultMessage 的直接用之
+// an id with no defaultMessage goes through the ZH table, one with a defaultMessage uses it directly
 const ZH: Record<string, string> = {
   'pages.analytics.invocations.title': '调用统计',
 };
@@ -104,7 +75,7 @@ const SUMMARY: InvocationsSummary = {
   p95DurationMs: 45.6,
   topFunctions: [
     { functionId: 'fn.a', total: 100, failed: 1, avgDurationMs: 12.34 },
-    // 覆盖翼：avgDurationMs 0（falsy）→ '-'
+    // coverage wing: avgDurationMs 0 (falsy) -> '-'
     { functionId: 'fn.zero', total: 5, failed: 0, avgDurationMs: 0 },
   ],
 };
@@ -112,8 +83,8 @@ const SUMMARY: InvocationsSummary = {
 const T1 = '2026-09-20T08:00:00Z';
 const T2 = '2026-09-20T09:30:00Z';
 
-// 覆盖翼：成功/失败、durationMs 缺省（== null → '-'）、traceId 长（截 16）/
-// 缺省、error 列、timestamp 字段整体缺省（?? '' 右臂——wire 层可缺）
+// coverage wing: success/failure, durationMs default (== null -> '-'), traceId long (truncated to 16) /
+// default, the error column, the timestamp field missing as a whole (the ?? '' right arm - the wire layer may omit it)
 const ITEMS: InvocationItem[] = [
   {
     timestamp: T1,
@@ -147,7 +118,7 @@ beforeEach(() => {
   mTrend.mockResolvedValue({
     points: [
       { bucket: '2026-09-20T08:00:00Z', total: 10, failed: 2 },
-      // 覆盖翼：total/failed 缺省 → || 0 右臂
+      // coverage wing: total/failed default -> the || 0 right arm
       { bucket: '2026-09-20T09:00:00Z' },
     ],
   });
@@ -162,20 +133,20 @@ function renderPage() {
   );
 }
 
-/** 等 ProTable 首查落定 */
+/** wait for the ProTable first query to settle */
 async function waitLoad() {
   await waitFor(() => expect(mList).toHaveBeenCalled());
-  // fn.a 同时出现在 Top 函数表与明细表
+  // fn.a appears in both the top-functions table and the detail table
   expect((await screen.findAllByText('fn.a')).length).toBeGreaterThanOrEqual(2);
 }
 
-/** 明细表容器（页内多张表——Top 函数表在前，ProTable 明细恒为最后一张） */
+/** the detail-table container (several tables on the page - the top-functions table comes first, the ProTable detail is always the last one) */
 function detailTable() {
   const tables = document.querySelectorAll('.ant-table-container');
   return tables[tables.length - 1] as HTMLElement;
 }
 
-/** 明细表行（锚最后一张表的唯一文本，如 actor） */
+/** a detail-table row (anchor the last table's unique text, such as the actor) */
 function detailRow(anchor: string) {
   return within(detailTable()).getByText(anchor).closest('tr') as HTMLElement;
 }
@@ -185,23 +156,23 @@ describe('调用统计 摘要与趋势', () => {
     renderPage();
     await waitLoad();
 
-    // 摘要载荷
+    // the summary payload
     await waitFor(() => expect(mSummary).toHaveBeenCalledWith({ hours: 24 }));
     await waitFor(() => expect(mTrend).toHaveBeenCalledWith({ interval: 'hour' }));
 
-    // 统计卡五值（Statistic 把整数/小数拆 span，按 content 聚合断言）：
+    // the five statistics-card values (Statistic splits integer/decimal into spans, aggregate the assertion by content):
     // 1,234 / 33 / 97.3% / 12.3 / 45.6
     const stats = Array.from(document.querySelectorAll('.ant-statistic-content')).map(
       (e) => e.textContent,
     );
     expect(stats).toEqual(['1,234', '33', '97.3%', '12.3', '45.6']);
 
-    // Top 函数表：avg 12.3 与 0 → '-'
+    // top-functions table: avg 12.3 and 0 -> '-'
     expect(screen.getByText('12.3')).toBeInTheDocument();
     const zeroRow = screen.getByText('fn.zero').closest('tr') as HTMLElement;
     expect(within(zeroRow).getByText('-')).toBeInTheDocument();
 
-    // 明细渲染矩阵
+    // the detail render matrix
     expect(screen.getByText(formatDateTime(T1))).toBeInTheDocument();
     const okRow = detailRow('admin');
     expect(within(okRow).getByText('成功').closest('.ant-tag')).toHaveClass('ant-tag-success');
@@ -209,15 +180,15 @@ describe('调用统计 摘要与趋势', () => {
     const failRow = detailRow('op1');
     expect(within(failRow).getByText('失败').closest('.ant-tag')).toHaveClass('ant-tag-error');
     expect(within(failRow).getByText('boom')).toBeInTheDocument();
-    // durationMs 0 显式渲染；traceId 缺省 '-'
+    // durationMs 0 renders explicitly; traceId default '-'
     expect(within(failRow).getByText('-')).toBeInTheDocument();
 
-    // 缺省矩阵：timestamp 字段缺省（?? '' 右臂）、durationMs 缺省（== null
-    // → '-' 左臂）、traceId 缺省 '-'
+    // default matrix: the timestamp field missing (the ?? '' right arm), durationMs missing (== null
+    // -> the '-' left arm), traceId default '-'
     const bareRow = detailRow('op2');
     expect(within(bareRow).getAllByText('-').length).toBeGreaterThanOrEqual(1);
 
-    // 趋势卡标题（24h 默认）
+    // the trend card title (24h default)
     expect(screen.getByText('调用趋势（近 24 小时）')).toBeInTheDocument();
   });
 
@@ -238,7 +209,7 @@ describe('调用统计 摘要与趋势', () => {
     renderPage();
     await waitFor(() => expect(mList).toHaveBeenCalled());
 
-    // DEFAULT_SUMMARY：0 / 0 / 0.0% / 0.0 / 0.0（content 聚合断言）
+    // DEFAULT_SUMMARY: 0 / 0 / 0.0% / 0.0 / 0.0 (the content-aggregated assertion)
     await waitFor(() => {
       const stats = Array.from(document.querySelectorAll('.ant-statistic-content')).map(
         (e) => e.textContent,
@@ -254,9 +225,9 @@ describe('调用统计 明细查询与筛选', () => {
     await waitLoad();
     expect(mList.mock.calls[0][0]).toEqual({ page: 1, pageSize: 20 });
 
-    // reject：不弹错（catch 返回 success:false）——用筛选触发重查。
-    // ProTable 对 success:false 的响应直接 return、不落地 data——明细表
-    // 保留上次数据（pro-table useFetchData 实证），断言行仍在
+    // a reject: no error popup (the catch returns success:false) - trigger a re-query via the filter.
+    // a ProTable response with success:false returns directly without landing data - the detail table
+    // keeps its previous data (proven in pro-table's useFetchData), assert the rows are still there
     mList.mockRejectedValueOnce(new Error('list-down'));
     fireEvent.change(screen.getByPlaceholderText('按函数 ID 过滤'), {
       target: { value: 'fn.x' },
@@ -272,7 +243,7 @@ describe('调用统计 明细查询与筛选', () => {
     renderPage();
     await waitLoad();
 
-    // 输入带空白的函数 ID → trim 后过滤
+    // a function ID with whitespace -> filtered after trimming
     fireEvent.change(screen.getByPlaceholderText('按函数 ID 过滤'), {
       target: { value: '  fn.a  ' },
     });
@@ -281,7 +252,7 @@ describe('调用统计 明细查询与筛选', () => {
       expect(mList).toHaveBeenLastCalledWith({ page: 1, pageSize: 20, functionId: 'fn.a' }),
     );
 
-    // 结果下拉选「失败」
+    // pick failure in the result dropdown
     await new Promise((r) => setTimeout(r, 60));
     const select = document.querySelector('.ant-select') as HTMLElement;
     fireEvent.mouseDown(select);
@@ -304,7 +275,7 @@ describe('调用统计 明细查询与筛选', () => {
       }),
     );
 
-    // allowClear 清除 → onChange(undefined) → v || '' 右臂 → 载荷回到无 outcome
+    // an allowClear clear -> onChange(undefined) -> the v || '' right arm -> the payload returns to no outcome
     await new Promise((r) => setTimeout(r, 60));
     const selectRoot = document.querySelector('.ant-select') as HTMLElement;
     fireEvent.mouseEnter(selectRoot);

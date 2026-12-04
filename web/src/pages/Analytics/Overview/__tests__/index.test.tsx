@@ -1,24 +1,21 @@
-/**
- * Analytics/Overview 页面回归：
- * 1. KPI 卡渲染 fetchAnalyticsOverview 数据（antd Statistic 默认千分位）；
- * 2. fetchAnalyticsOverview 以空筛选参数 {} 调用；
- * 3. PageContainer extra「导出」按钮触发 exportToXLSX（summary + series 双表），
- *    含 series 三序列长度不齐时的取值回退（'' 补位）；
- * 4. 空数据时 '-' 占位与导出 fallback（|| 0 / ?? ''）；
- * 5. Spark 空序列（无 svg）与有数据（svg 路径）两条渲染路径。
- */
+/** Analytics/Overview page regression:
+ * 1. the KPI cards render the fetchAnalyticsOverview data (antd Statistic's default thousands separators);
+ * 2. fetchAnalyticsOverview is called with the empty filter params {};
+ * 3. the PageContainer extra export button triggers exportToXLSX (two sheets, summary + series), including the value fallback ('' padding) when the series' three sequence lengths are uneven;
+ * 4. the '-' placeholder and the export fallbacks (|| 0 / ?? '') on empty data;
+ * 5. Spark's two render paths: an empty sequence (no svg) and one with data (the svg path). */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
 import AnalyticsOverviewPage from '../index';
 import { fetchAnalyticsOverview } from '@/services/api/analytics';
 import { exportToXLSX } from '@/utils/export';
 
-// coverage instrumentation 下渲染更慢：放宽异步查询与用例超时
+// rendering is slower under coverage instrumentation: widen the async-query and per-case timeouts
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(20000);
 
 jest.mock('@umijs/max', () => {
-  // 与 tests/setupTests.jsx 同语义：返回 defaultMessage；额外做 {placeholder} 插值
+  // same semantics as tests/setupTests.jsx: returns defaultMessage; plus {placeholder} interpolation
   const formatMessage = jest.fn(
     ({ defaultMessage }: { defaultMessage: string }, values?: Record<string, unknown>) =>
       Object.entries(values || {}).reduce(
@@ -49,9 +46,7 @@ const formatMessageMock = (jest.requireMock('@umijs/max') as { __formatMessageMo
 
 type OverviewResponse = Awaited<ReturnType<typeof fetchAnalyticsOverview>>;
 
-/** 服务层返回类型将 registeredTotal 标注为恒 null（后端未接入），而页面
- * OverviewData 声明支持数值；此处 as 注入数值以覆盖 KPI 卡与导出取值分支。
- * WAU 与留存已由后端读链接入（DATA-027），retention 携带 ok/pending/no_source 状态。 */
+/** the service-layer return type annotates registeredTotal as always null (the backend is not wired), while the page's OverviewData declares numeric support; a numeric value is injected here via an assertion to cover the KPI card and the export value branch. WAU and retention are already wired to the backend read chain (DATA-027), and retention carries an ok/pending/no_source state. */
 const FULL_DATA = {
   dau: 321,
   wau: 654,
@@ -71,8 +66,8 @@ const FULL_DATA = {
   arpu: 2.5,
   arppu: 38.6,
   series: {
-    // newUsers 首点 x=0（falsy）：导出时 t 取值回退到 peakOnline；newUsers 最长（3 点）：
-    // 短序列行 po/rv 取 '' 回退；peakOnline 单点：覆盖 Spark x1===x0 / y1===y0 归一分支
+    // newUsers' first point has x=0 (falsy): the export takes t from peakOnline as a fallback; newUsers is longest (3 points):
+    // short-sequence rows take '' for po/rv as a fallback; a single-point peakOnline: covers Spark's x1===x0 / y1===y0 normalization branch
     newUsers: [
       [0, 10],
       [1760086400000, 20],
@@ -104,7 +99,7 @@ describe('AnalyticsOverviewPage', () => {
     await waitFor(() => expect(screen.getByText('DAU')).toBeInTheDocument());
     expect(mockFetchOverview).toHaveBeenCalledWith({});
 
-    // KPI 卡标题
+    // the KPI card titles
     for (const title of [
       'DAU',
       'WAU',
@@ -121,8 +116,8 @@ describe('AnalyticsOverviewPage', () => {
     ]) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
-    // KPI 数值（antd Statistic 按整数/小数拆 span，取 value 容器 textContent；
-    // 千分位走默认分组：1234 -> 1,234）
+    // the KPI values (antd Statistic splits integer/decimal into spans, take the value container's textContent;
+    // thousands grouping goes the default: 1234 -> 1,234)
     await waitFor(() => {
       const values = Array.from(container.querySelectorAll('.ant-statistic-content-value')).map(
         (el) => el.textContent,
@@ -142,7 +137,7 @@ describe('AnalyticsOverviewPage', () => {
         '12',
       ]);
     });
-    // 曲线卡标题 + 三条 sparkline（多点/单点均渲染 svg）
+    // the curve card title + three sparklines (multi-point and single-point both render an svg)
     for (const title of ['每日新增（曲线）', '每日峰值在线（曲线）', '每日收入（曲线）']) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
@@ -155,7 +150,7 @@ describe('AnalyticsOverviewPage', () => {
     render(<AnalyticsOverviewPage />);
     await waitFor(() => expect(screen.getByText('DAU')).toBeInTheDocument());
 
-    // antd Button 对双汉字自动插空格（"导 出"），name 用正则匹配
+    // antd Button auto-inserts a space into two CJK characters (the spaced export label); match the name by regex
     fireEvent.click(screen.getByRole('button', { name: /导\s*出/ }));
 
     await waitFor(() => expect(mockExportToXLSX).toHaveBeenCalledTimes(1));
@@ -182,8 +177,8 @@ describe('AnalyticsOverviewPage', () => {
         sheet: 'series',
         rows: [
           ['time', 'new_users', 'peak_online', 'revenue_cents'],
-          // 第 0 行 newUsers 的 t=0 为 falsy 回退到 peakOnline；第 1/2 行
-          // peakOnline/revenue 缺失分别取 '' 回退
+          // row 0's newUsers t=0 is falsy and falls back to peakOnline; rows 1/2
+          // missing peakOnline/revenue each take '' as a fallback
           ['1760000000000', '10', '100', '5000'],
           ['1760086400000', '20', '', '6000'],
           ['1760172800000', '30', '', ''],
@@ -196,14 +191,14 @@ describe('AnalyticsOverviewPage', () => {
     mockFetchOverview.mockResolvedValue({} as unknown as OverviewResponse);
     const { container } = render(<AnalyticsOverviewPage />);
 
-    // wau/registeredTotal/d1/d7/d30/payRate 均为 '-'，dau/mau 等为 0
+    // wau/registeredTotal/d1/d7/d30/payRate are all '-', dau/mau etc. are 0
     await waitFor(() => {
       const values = Array.from(container.querySelectorAll('.ant-statistic-content-value')).map(
         (el) => el.textContent,
       );
       expect(values).toEqual(['0', '-', '0', '0', '-', '0', '-', '0', '0', '-', '-', '-']);
     });
-    // 空序列：Spark 走零点占位分支，不渲染 svg
+    // an empty sequence: Spark takes the zero-point placeholder branch, no svg renders
     expect(container.querySelectorAll('svg')).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: /导\s*出/ }));
@@ -233,13 +228,13 @@ describe('AnalyticsOverviewPage', () => {
   });
 
   it('接口返回空：数据降级为 {}；标题与文案走 defaultMessage', async () => {
-    // defaultMessage 必填：mock 返回 defaultMessage，Card 标题即中文默认文案
+    // defaultMessage is required: the mock returns defaultMessage, and the Card title is the zh default copy
     mockFetchOverview.mockResolvedValue(undefined as unknown as OverviewResponse);
 
     const { container } = render(<AnalyticsOverviewPage />);
 
     await waitFor(() => expect(screen.getByText('概览 KPI')).toBeInTheDocument());
-    // setData({})：KPI 卡全部 0 / '-' 占位，曲线无 svg
+    // setData({}): all KPI cards 0 / '-' placeholders, the curve has no svg
     await waitFor(() => {
       const values = Array.from(container.querySelectorAll('.ant-statistic-content-value')).map(
         (el) => el.textContent,
@@ -272,9 +267,9 @@ describe('AnalyticsOverviewPage 留存状态展示（DATA-027）', () => {
     const values = Array.from(container.querySelectorAll('.ant-statistic-content-value')).map(
       (el) => el.textContent,
     );
-    // KPI 顺序：dau/wau/mau/newUsers/registeredTotal/revenue/payRate/arpu/arppu/d1/d7/d30
+    // the KPI order: dau/wau/mau/newUsers/registeredTotal/revenue/payRate/arpu/arppu/d1/d7/d30
     expect(values.slice(9)).toEqual(['0', '待成熟', '-']);
-    // 真实零值保留百分号；待成熟/无来源不显示百分号。
+    // a real zero keeps its percent sign; pending-maturity / no-source shows no percent sign.
     const suffixes = Array.from(container.querySelectorAll('.ant-statistic-content-suffix')).map(
       (el) => el.textContent,
     );
@@ -284,8 +279,8 @@ describe('AnalyticsOverviewPage 留存状态展示（DATA-027）', () => {
 
 describe('AnalyticsOverviewPage 峰值在线覆盖披露（DATA-028）', () => {
   it('峰值曲线卡下方展示时区、采样粒度与覆盖天数', async () => {
-    // beforeEach 的 mock 实现丢弃 values；本用例换成与 setupTests 同语义的
-    // 插值实现，以验证 timezone/granularity/covered/total 真实参与渲染
+    // beforeEach's mock implementation discards values; this case swaps in one with the same
+    // interpolation semantics as setupTests, to verify timezone/granularity/covered/total really participate in rendering
     formatMessageMock.mockImplementation(
       ({ defaultMessage }: { defaultMessage: string }, values?: Record<string, unknown>) =>
         Object.entries(values || {}).reduce(
@@ -306,8 +301,8 @@ describe('AnalyticsOverviewPage 峰值在线覆盖披露（DATA-028）', () => {
     render(<AnalyticsOverviewPage />);
 
     await waitFor(() => expect(screen.getByText('每日峰值在线（曲线）')).toBeInTheDocument());
-    // intl mock 用 defaultMessage 渲染并做 {placeholder} 插值；meta 行在数据
-    // 到达后才出现，须 waitFor
+    // the intl mock renders defaultMessage with {placeholder} interpolation; the meta row appears only after the data
+    // arrives, so waitFor is needed
     await waitFor(() => expect(screen.getByText('UTC · 1m 采样 · 5/7 天')).toBeInTheDocument());
   });
 
@@ -328,9 +323,9 @@ describe('AnalyticsOverviewPage 导出兜底补充', () => {
     mockFetchOverview.mockResolvedValue({
       ...FULL_DATA,
       series: {
-        // newUsers 1 点 / peakOnline 2 点 / revenue 3 点：
-        // 第 1 行 t 取 peakOnline；第 2 行两级都缺 → t 取 revenue；
-        // 第 1/2 行 newUsers[i] 不存在 → new_users 列 '' 回退
+        // newUsers 1 point / peakOnline 2 points / revenue 3 points:
+        // row 1 takes t from peakOnline; row 2 is missing both levels -> t takes revenue;
+        // rows 1/2 lack newUsers[i] -> the new_users column takes '' as a fallback
         newUsers: [[1760000000000, 10]],
         peakOnline: [
           [1760000000000, 100],

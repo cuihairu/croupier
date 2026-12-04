@@ -1,21 +1,8 @@
-/** SchemaFormRenderer 主入口（index.tsx）全覆盖。
- *
- * 覆盖路径：
- * - 纯函数：normalize 链（对象/数组/标量/null/函数兜底）、getFieldSchema、
- *   getEnumNames、shouldUseTextarea、resolveFieldTitle（嵌套路径/断链/空段/
- *   空 title）、localizeFormErrors（全模板 zh/en、params 缺省插值、未知关键字）、
- *   widgetToRjsf 全映射、applyFieldPresentation（label/description/enumOptions/
- *   disabled/placeholder/KeyValue/MultiSelect/remoteOptions/widgetProps/重复 key
- *   合并）、deriveRuntimeSchema（layout 四态、groups/widths、隐藏保值与 required
- *   摘除、ui:order、title 兜底链、jsonSchema 缺省兜底）
- * - 组件运行时：initialValues 重置（JSON 变化/回声跳过）、onChange 镜像与
- *   onValuesChange、提交剔除隐藏字段、onFinish/onValuesChange 缺省、
- *   hideSubmit/readonly 收起提交按钮、transformErrors 随 locale 切换
- *   （en-US / getLocale 空串回退 / 抛错回退 zh-CN）、imperative handle 的
- *   submit/validate/getValues（rjsf 实时值 / state 兜底 / 卸载后空引用兜底）。
- *
- * @rjsf/antd 以 class 替身接管：暴露可控 state（实时值/置空）与
- * submit/validateForm，驱动 index.tsx 中所有对 rjsf 实例的交互分支。 */
+/** SchemaFormRenderer main entry (index.tsx) full coverage.
+ * Coverage paths:
+ * - pure functions: the normalize chain (object/array/scalar/null/function fallback), getFieldSchema, getEnumNames, shouldUseTextarea, resolveFieldTitle (nested path / broken chain / empty segment / empty title), localizeFormErrors (all zh/en templates, params-default interpolation, unknown keywords), widgetToRjsf full mapping, applyFieldPresentation (label/description/enumOptions/disabled/placeholder/KeyValue/MultiSelect/remoteOptions/widgetProps/duplicate-key merge), deriveRuntimeSchema (layout four states, groups/widths, hidden-value retention and required removal, ui:order, the title fallback chain, jsonSchema default fallback)
+ * - component runtime: initialValues reset (on JSON change / skip on echo), the onChange mirror and onValuesChange, submit removing hidden fields, onFinish/onValuesChange defaults, hideSubmit/readonly collapsing the submit button, transformErrors switching with the locale (en-US / getLocale empty-string fallback / throwing falls back to zh-CN), the imperative handle's submit/validate/getValues (rjsf live values / state fallback / empty reference fallback after unmount).
+ * @rjsf/antd is taken over by a class stand-in: it exposes a controllable state (live values / clearing) and submit/validateForm, driving every interaction branch with the rjsf instance inside index.tsx. */
 import React, { createRef } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as umiMax from '@umijs/max';
@@ -28,7 +15,7 @@ import type { RJSFValidationError, RJSFSchema } from '@rjsf/utils';
 import type { FormPresentationSpec, JSONSchema } from '@/types/dashboard';
 
 // ---------------------------------------------------------------------------
-// @rjsf/antd 替身
+// the @rjsf/antd stand-in
 // ---------------------------------------------------------------------------
 
 interface FormStubProps {
@@ -144,7 +131,7 @@ jest.mock('@rjsf/antd', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 工具
+// utilities
 // ---------------------------------------------------------------------------
 
 const umiMock = umiMax as unknown as { getLocale?: () => string };
@@ -275,7 +262,7 @@ describe('localizeFormErrors', () => {
   });
 
   it('property 缺省 / required 缺 missingProperty：回退「该字段」', () => {
-    // minLength limit=1 是「必填字符串=非空」派生约束，走「不能为空」特化文案
+    // minLength limit=1 is the derived constraint 'required string = non-empty', going through the special cannot-be-empty copy
     const [noProperty] = localizeFormErrors(
       [errOf('minLength', undefined, { limit: 1 })],
       schema,
@@ -284,7 +271,7 @@ describe('localizeFormErrors', () => {
     expect(noProperty.message).toBe('「该字段」不能为空');
     const [noMissing] = localizeFormErrors([errOf('required', '')], schema, 'zh-CN');
     expect(noMissing.message).toBe('「该字段」为必填项');
-    // 通用 minLength（limit>1）仍走「至少 N 个字符」模板
+    // a generic minLength (limit>1) still goes through the 'at least N characters' template
     const [generic] = localizeFormErrors(
       [errOf('minLength', undefined, { limit: 3 })],
       schema,
@@ -423,11 +410,11 @@ describe('deriveRuntimeSchema：字段呈现（applyFieldPresentation）', () =>
     expect(propsOf(schema, 'a').title).toBe('甲字段');
     expect(propsOf(schema, 'a').description).toBe('甲说明');
     expect(propsOf(schema, 'c').enumNames).toEqual(['甲', '乙']);
-    // rjsf v5 optionsList 只认 ui:options.enumNames：缺了它下拉露原始枚举值（GUX-017）
+    // rjsf v5 optionsList only honors ui:options.enumNames: without it the dropdown exposes the raw enum values (GUX-017)
     expect(uiOf(uiSchema as Record<string, unknown>, 'c')).toMatchObject({
       'ui:options': { enumNames: ['甲', '乙'] },
     });
-    // key 不在 schema.properties 中的字段安全跳过
+    // fields whose key is not in schema.properties are safely skipped
     expect(schema.properties).not.toHaveProperty('d');
     expect(uiOf(uiSchema as Record<string, unknown>, 'd')).toEqual({});
   });
@@ -461,19 +448,16 @@ describe('deriveRuntimeSchema：字段呈现（applyFieldPresentation）', () =>
   });
 
   it('SUI-023：数值枚举用字符串选项值也能按值关联', () => {
-    const { schema } = build(
-      { level: { type: 'integer', enum: [0, 1, 2] } },
-      [
-        {
-          key: 'level',
-          enumOptions: [
-            { value: '2', label: { 'zh-CN': '高级' } },
-            { value: '0', label: { 'zh-CN': '普通' } },
-          ],
-        },
-      ],
-    );
-    // 1 无声明标签 → 回退原始值字符串，表长与值域同长
+    const { schema } = build({ level: { type: 'integer', enum: [0, 1, 2] } }, [
+      {
+        key: 'level',
+        enumOptions: [
+          { value: '2', label: { 'zh-CN': '高级' } },
+          { value: '0', label: { 'zh-CN': '普通' } },
+        ],
+      },
+    ]);
+    // 1 with no declared label -> fall back to the raw value string, the table length matches the value domain
     expect(propsOf(schema, 'level').enumNames).toEqual(['普通', '1', '高级']);
   });
 
@@ -524,15 +508,15 @@ describe('deriveRuntimeSchema：字段呈现（applyFieldPresentation）', () =>
       } as FormPresentationSpec,
       {},
     );
-    // x-enum-options 是平台 hints 契约：标签本地化并与 enum 对齐
+    // x-enum-options is the platform hints contract: the labels are localized and aligned with the enum
     expect(uiOf(uiSchema as Record<string, unknown>, 'type')).toMatchObject({
       'ui:options': { enumNames: ['邮件', '补偿'] },
     });
-    // schema.enumNames 按下标兜底
+    // schema.enumNames as an index-based fallback
     expect(uiOf(uiSchema as Record<string, unknown>, 'range')).toMatchObject({
       'ui:options': { enumNames: ['全服', '指定玩家'] },
     });
-    // 无标签声明的枚举保持裸值（不伪造标签）
+    // an enum with no declared labels keeps its bare values (labels are not fabricated)
     expect(uiOf(uiSchema as Record<string, unknown>, 'plain')).toEqual({});
   });
 
@@ -562,11 +546,11 @@ describe('deriveRuntimeSchema：字段呈现（applyFieldPresentation）', () =>
       } as FormPresentationSpec,
       {},
     );
-    // 数值枚举：hints 重排也按值关联，1 缺标签回退原始值
+    // numeric enum: hints reordering also associates by value, 1 falls back to the raw value when its label is missing
     expect(uiOf(uiSchema as Record<string, unknown>, 'level')).toMatchObject({
       'ui:options': { enumNames: ['普通', '1', '高级'] },
     });
-    // 布尔枚举：false 不被 falsy 判定或字符串过滤吞掉
+    // boolean enum: false is not swallowed by a falsy check or a string filter
     expect(uiOf(uiSchema as Record<string, unknown>, 'enabled')).toMatchObject({
       'ui:options': { enumNames: ['启用', '停用'] },
     });
@@ -582,11 +566,11 @@ describe('deriveRuntimeSchema：字段呈现（applyFieldPresentation）', () =>
               type: 'string',
               enum: ['on', 'off', 'unknown'],
               'x-enum-options': [
-                // 缺翻译：label 空 → 回退原始值
+                // missing translation: empty label -> fall back to the raw value
                 { value: 'on', label: {} },
-                // 值不在 enum 内：忽略，不影响对齐
+                // a value not in the enum: ignored, alignment unaffected
                 { value: 'ghost', label: { 'zh-CN': '幽灵' } },
-                // 仅 zh-CN：localizedText zh 优先即命中
+                // zh-CN only: localizedText hits on the zh preference
                 { value: 'off', label: { 'zh-CN': '关闭' } },
               ],
             },
@@ -631,22 +615,19 @@ describe('deriveRuntimeSchema：字段呈现（applyFieldPresentation）', () =>
 
   it('SUI-024：统一回退链——en-US 缺翻译回退 zh-CN，再回退 fallback 实参', () => {
     umiMock.getLocale = (): string => 'en-US';
-    const { schema } = build(
-      { mode: { type: 'string' } },
-      [
-        {
-          key: 'mode',
-          label: { 'zh-CN': '仅中文' },
-          description: {},
-          placeholder: undefined,
-        },
-      ],
-    );
+    const { schema } = build({ mode: { type: 'string' } }, [
+      {
+        key: 'mode',
+        label: { 'zh-CN': '仅中文' },
+        description: {},
+        placeholder: undefined,
+      },
+    ]);
     const props = propsOf(schema, 'mode');
-    // label 缺 en → zh-CN（互备）；description 空 → ''（回退到空 fallback 实参）
+    // a label missing en -> zh-CN (mutual backup); an empty description -> '' (falling back to the empty fallback argument)
     expect(props.title).toBe('仅中文');
     expect(props.description).toBe('');
-    // hint 标签缺翻译：枚举标签同链回退
+    // a missing hint-label translation: enum labels fall back down the same chain
     const hinted = deriveRuntimeSchema(
       {
         jsonSchema: schemaOf({
@@ -885,7 +866,7 @@ describe('deriveRuntimeSchema：条件隐藏与 required', () => {
     };
     const { hiddenKeys, schema, uiSchema } = deriveRuntimeSchema(spec, {});
     expect(hiddenKeys).toEqual(['ghost']);
-    // continue 仅跳过 ui:widget 注入；required 过滤仍执行
+    // continue only skips the ui:widget injection; the required filtering still runs
     expect(schema.required).toEqual([]);
     expect(uiOf(uiSchema as Record<string, unknown>, 'ghost')['ui:widget']).toBeUndefined();
   });
@@ -957,7 +938,7 @@ describe('deriveRuntimeSchema：分组、宽度与 title 兜底', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 组件运行时（@rjsf/antd 替身驱动）
+// component runtime (driven by the @rjsf/antd stand-in)
 // ---------------------------------------------------------------------------
 
 const visibleSpec: FormPresentationSpec = {
@@ -1039,14 +1020,14 @@ describe('SchemaFormRenderer 组件', () => {
       <SchemaFormRenderer spec={visibleSpec} initialValues={{ seed: 1 }} onFinish={jest.fn()} />,
     );
     expect(stub()).toHaveAttribute('data-formdata', '{"seed":1}');
-    // 同内容不同引用：不重置（此时点击 change 后的值不被覆盖）
+    // same content, different reference: no reset (a click change afterwards is not overwritten)
     clickStub('change');
     expect(stub()).toHaveAttribute('data-formdata', '{"mode":"batch","targetPlayer":"p9"}');
     rerender(
       <SchemaFormRenderer spec={visibleSpec} initialValues={{ seed: 1 }} onFinish={jest.fn()} />,
     );
     expect(stub()).toHaveAttribute('data-formdata', '{"mode":"batch","targetPlayer":"p9"}');
-    // 内容变化：同步新初值
+    // content changed: sync the new initial values
     rerender(
       <SchemaFormRenderer spec={visibleSpec} initialValues={{ seed: 2 }} onFinish={jest.fn()} />,
     );
@@ -1076,7 +1057,7 @@ describe('SchemaFormRenderer 组件', () => {
   });
 
   it('提交剔除隐藏字段并归一化值（undefined 键剔除、null/函数→null；SUI-022）', async () => {
-    // visibleSpec：formValues 为 {} 时 mode 不满足 visibleWhen → 隐藏
+    // visibleSpec: when formValues is {} the mode does not satisfy visibleWhen -> hidden
     const onFinish = jest.fn();
     render(<SchemaFormRenderer spec={visibleSpec} initialValues={{}} onFinish={onFinish} />);
     clickStub('set-state');
@@ -1089,7 +1070,7 @@ describe('SchemaFormRenderer 组件', () => {
       nil: null,
       arr: [1, 'a', { deep: 1 }],
       obj: { k: 'v' },
-      // SUI-022：miss 为 undefined——清空滞留形态直接剔除，不折成 null
+      // SUI-022: miss is undefined - a stale cleared form is removed outright, not folded into null
       fn: null,
     });
   });
@@ -1122,7 +1103,7 @@ describe('SchemaFormRenderer imperative handle', () => {
       nil: null,
       arr: [1, 'a', { deep: 1 }],
       obj: { k: 'v' },
-      // SUI-022：miss（undefined）键剔除
+      // SUI-022: the miss (undefined) key is removed
       fn: null,
     });
   });
@@ -1137,7 +1118,7 @@ describe('SchemaFormRenderer imperative handle', () => {
         onFinish={jest.fn()}
       />,
     );
-    // 替身初始 state 无 formData → 回退 currentValuesRef
+    // the stand-in's initial state has no formData -> fall back to currentValuesRef
     expect(ref.current?.getValues()).toEqual({ seed: 1 });
     clickStub('change');
     expect(ref.current?.getValues()).toEqual({ mode: 'batch', targetPlayer: 'p9' });

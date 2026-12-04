@@ -1,9 +1,4 @@
-/**
- * 资源目录页面定位提示体系：PageContainer 标题/副标题、SummaryOverview
- * 概览卡（统计项随数据派生）、边界 Alert 与「进入 Page Studio」跳转。
- * 提示层是纯展示，列表/搜索行为回归只做存在性断言，交互细节由组件自身
- * 测试覆盖。
- */
+/** Resource-catalog page locating-hint system: the PageContainer title/subtitle, the SummaryOverview overview card (statistics derived with the data), the boundary Alert and the enter-Page-Studio jump. The hint layer is pure presentation, the list/search regression only makes existence assertions, the interaction details are covered by the components' own tests. */
 import React from 'react';
 import { App as AntdApp, message } from 'antd';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -31,7 +26,7 @@ jest.mock('@umijs/max', () => {
     __esModule: true,
     useIntl: () => intl,
     getIntl: () => intl,
-    // 工厂内联创建：jest.mock 提升早于模块体 const 声明，外部引用会 TDZ 报错
+    // created inline in the factory: jest.mock hoisting precedes the module-body const declarations, an external reference would hit a TDZ error
     history: { push: jest.fn() },
     FormattedMessage: ({ defaultMessage }: { defaultMessage: string }) => defaultMessage,
   };
@@ -42,8 +37,8 @@ const umiMock = jest.requireMock('@umijs/max') as {
 };
 const mockHistoryPush = umiMock.history.push;
 
-// jsdom 下 PageContainer 依赖 ProLayout 的 RouteContext，mock 成透传渲染，
-// 同时把 title/subTitle 落到 DOM 便于断言。
+// under jsdom PageContainer depends on ProLayout's RouteContext, so mock it as a pass-through render,
+// and at the same time land title/subTitle in the DOM for assertions.
 jest.mock('@ant-design/pro-components', () => ({
   __esModule: true,
   PageContainer: ({
@@ -74,7 +69,7 @@ const mockUpdateSemantics = jest.fn();
 jest.mock('@/services/dashboard', () => ({
   __esModule: true,
   listResourceCatalog: (...args: unknown[]) => mockListResourceCatalog(...args),
-  // #14：分类下拉选项来自服务端聚合接口，不再由列表数据推导
+  // #14: the category dropdown's options come from the server aggregation interface, no longer derived from the list data
   listResourceCategories: (...args: unknown[]) => mockListResourceCategories(...args),
   getResourceDetail: (...args: unknown[]) => mockGetDetail(...args),
   getResourceSemanticConflicts: (...args: unknown[]) => mockGetConflicts(...args),
@@ -116,7 +111,7 @@ describe('ResourceCatalogPage 定位提示体系', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockListResourceCatalog.mockResolvedValue({ items: fixtureItems, total: 2 });
-    // fixtureItems 两条同属「玩家运营」→ 聚合接口一个分类
+    // both fixtureItems belong to player operations -> the aggregation interface returns one category
     mockListResourceCategories.mockResolvedValue({
       items: [{ categoryKey: '玩家运营', count: 2 }],
     });
@@ -138,9 +133,9 @@ describe('ResourceCatalogPage 定位提示体系', () => {
     await waitFor(() => expect(screen.getByText('资源概览')).toBeInTheDocument());
     expect(screen.getByText('总数 2')).toBeInTheDocument();
     expect(screen.getByText('分类 1')).toBeInTheDocument();
-    // 只有 player 声明了 semantics.version
+    // only player declares semantics.version
     expect(screen.getByText('已声明语义 1')).toBeInTheDocument();
-    // 只有 mail 有 warning 诊断
+    // only mail has a warning diagnostic
     expect(screen.getByText('诊断异常 1')).toBeInTheDocument();
     expect(
       screen.getByText(
@@ -257,7 +252,7 @@ describe('ResourceCatalogPage 列表列渲染', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockListResourceCatalog.mockResolvedValue({ items: colItems, total: colItems.length });
-    // #14：分类聚合由服务端给出全量（colItems 含 玩家运营×2 + 任务×1）
+    // #14: the category aggregation is served in full by the server (colItems carrying player-ops x2 + task x1)
     mockListResourceCategories.mockResolvedValue({
       items: [
         { categoryKey: '任务', count: 1 },
@@ -287,7 +282,7 @@ describe('ResourceCatalogPage 列表列渲染', () => {
     expect(player.getByText('无')).toBeInTheDocument();
 
     const mail = within(rowOf('mail'));
-    // 空 labels → 名称占位；无 semantics → 语义版本占位（行内 2 个 -）
+    // empty labels -> a name placeholder; no semantics -> a semantic-version placeholder (two - on the row)
     expect(mail.getAllByText('-')).toHaveLength(2);
     expect(mail.getByText('冲突')).toBeInTheDocument();
     expect(mail.getByText('0')).toBeInTheDocument();
@@ -299,8 +294,8 @@ describe('ResourceCatalogPage 列表列渲染', () => {
     expect(task.getByText('1 警告')).toBeInTheDocument();
   });
 
-  // #14：概览分类数与下拉选项都取服务端聚合接口（全量 distinct），
-  // 不再从（可能被分类过滤的）列表数据推导。
+  // #14: the overview category count and the dropdown options both come from the server aggregation interface (full distinct),
+  // no longer derived from the (possibly category-filtered) list data.
   it('分类统计取服务端聚合：概览「分类 2」', async () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('分类 2')).toBeInTheDocument());
@@ -333,13 +328,13 @@ describe('ResourceCatalogPage 列表列渲染', () => {
     renderPage();
     await waitFor(() => expect(mockListResourceCatalog).toHaveBeenCalledTimes(1));
 
-    // antd Select 占位渲染为 div（无 placeholder 属性），按文本定位
+    // antd Select's placeholder renders as a div (no placeholder attribute), locate by text
     const select = screen.getByText('选择分类').closest('.ant-select');
     expect(select).not.toBeNull();
     fireEvent.mouseDown(select as HTMLElement);
 
-    // 选项渲染在 body 下的下拉容器（表内也有「任务」同名单元格，必须限定下拉范围）
-    // #14：选项=服务端聚合全量（label 带资源数），顺序即服务端排序
+    // the options render in the dropdown container under body (the table also has a task cell with the same name, the dropdown scope must be restricted)
+    // #14: options = the server aggregation in full (the label carries the resource count), the order is the server's ordering
     await waitFor(() =>
       expect(
         Array.from(document.querySelectorAll('.ant-select-dropdown .ant-select-item-option')).map(
@@ -361,8 +356,8 @@ describe('ResourceCatalogPage 列表列渲染', () => {
   });
 
   it('#14 选中一个分类后下拉选项不塌缩（列表重查不影响选项）', async () => {
-    // 列表按分类过滤后只剩该分类数据；若选项从列表推导会塌缩成一项——
-    // 选项必须由服务端聚合接口独立提供。
+    // after the list is filtered by category only that category's data remains; if the options were derived from the list they would collapse to one -
+    // the options must be provided independently by the server aggregation interface.
     mockListResourceCatalog.mockResolvedValue({
       items: colItems.filter((item) => item.categoryKey === '任务'),
       total: 1,
@@ -389,7 +384,7 @@ describe('ResourceCatalogPage 列表列渲染', () => {
       }),
     );
 
-    // 重查后再次展开：仍为服务端全量两项
+    // expanding again after a re-query: still the server's full two options
     fireEvent.mouseDown(select as HTMLElement);
     await waitFor(() =>
       expect(
@@ -428,7 +423,7 @@ describe('ResourceCatalogPage 详情与编辑语义', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockListResourceCatalog.mockResolvedValue({ items: colItems, total: colItems.length });
-    // #14：分类聚合由服务端给出全量（colItems 含 玩家运营×2 + 任务×1）
+    // #14: the category aggregation is served in full by the server (colItems carrying player-ops x2 + task x1)
     mockListResourceCategories.mockResolvedValue({
       items: [
         { categoryKey: '任务', count: 1 },
@@ -461,7 +456,7 @@ describe('ResourceCatalogPage 详情与编辑语义', () => {
     expect(await screen.findByText('资源详情')).toBeInTheDocument();
 
     mockGetVersions.mockClear();
-    // 版本分页项渲染为 li[title="2"]（rc-pagination），点击触发 onChange 翻页
+    // a version pagination item renders as li[title="2"] (rc-pagination); the click fires onChange paging
     fireEvent.click(screen.getByTitle('2'));
     await waitFor(() =>
       expect(mockGetVersions).toHaveBeenCalledWith('player', { limit: 5, offset: 5 }),
@@ -489,7 +484,7 @@ describe('ResourceCatalogPage 详情与编辑语义', () => {
     expect(await screen.findByText('编辑语义')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByDisplayValue('id')).toBeInTheDocument());
 
-    // antd 对两字按钮插入空格（accessible name 为「保 存」）
+    // antd inserts a space into a two-CJK-char button (the accessible name is the spaced save label)
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
 
     await waitFor(() =>
@@ -499,11 +494,11 @@ describe('ResourceCatalogPage 详情与编辑语义', () => {
       ),
     );
     expect(msgSuccess).toHaveBeenCalledWith('语义更新成功');
-    // antd Modal 关闭后仍挂载 DOM（display:none），用角色查询验证已隐藏
+    // antd Modal stays mounted in the DOM after closing (display:none), verify it is hidden by a role query
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /保\s*存/ })).not.toBeInTheDocument(),
     );
-    // 保存后重拉详情与列表
+    // after saving, refetch the detail and the list
     await waitFor(() => expect(mockGetDetail).toHaveBeenCalledTimes(2));
     expect(mockListResourceCatalog).toHaveBeenCalledTimes(2);
   });
@@ -515,7 +510,7 @@ describe('ResourceCatalogPage 详情与编辑语义', () => {
 
     fireEvent.click(rowAction('player', '.anticon-edit'));
     await screen.findByText('编辑语义');
-    // antd 对两字按钮插入空格（accessible name 为「保 存」）
+    // antd inserts a space into a two-CJK-char button (the accessible name is the spaced save label)
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
 
     await waitFor(() => expect(msgError).toHaveBeenCalledWith('更新失败: save boom'));
@@ -531,7 +526,7 @@ describe('ResourceCatalogPage 冲突解决流', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockListResourceCatalog.mockResolvedValue({ items: colItems, total: colItems.length });
-    // #14：分类聚合由服务端给出全量（colItems 含 玩家运营×2 + 任务×1）
+    // #14: the category aggregation is served in full by the server (colItems carrying player-ops x2 + task x1)
     mockListResourceCategories.mockResolvedValue({
       items: [
         { categoryKey: '任务', count: 1 },
@@ -575,7 +570,7 @@ describe('ResourceCatalogPage 冲突解决流', () => {
     mockResolveConflict.mockResolvedValue(undefined);
     const modal = await openResolveModal();
 
-    // 默认预选平台确认（platform_review 优先级最高）
+    // the default pre-selected platform confirm (platform_review has the highest priority)
     const selector = within(modal).getByRole('combobox');
     fireEvent.mouseDown(selector);
     fireEvent.click(await screen.findByText('OpenAPI REST', {}, { timeout: 3000 }));
@@ -591,7 +586,7 @@ describe('ResourceCatalogPage 冲突解决流', () => {
       }),
     );
     expect(msgSuccess).toHaveBeenCalledWith('冲突已解决，相关 Proposal 已触发重算');
-    // antd Modal 关闭后仍挂载 DOM（display:none），用角色查询验证已隐藏
+    // antd Modal stays mounted in the DOM after closing (display:none), verify it is hidden by a role query
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: '确认选择' })).not.toBeInTheDocument(),
     );

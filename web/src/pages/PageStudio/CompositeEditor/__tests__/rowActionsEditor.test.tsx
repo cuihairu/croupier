@@ -1,9 +1,4 @@
-/** RowActionsEditor（行操作编辑器）覆盖：弹窗选项构造（title 缺省回退/
- * functionId 透出）、增删改行操作、targetSection 换选重置 params、danger
- * 开关、无弹窗时添加按钮禁用提示、参数映射（Select 形态/手输形态改名
- * 校验：空·同名·撞名不生效、失焦与回车提交、行字段值更新、条目删除、
- * 添加映射：无行字段禁用·全占用不加·空闲字段自动带入）、契约参数提取
- * （functionId 缺失/未注册回退空）。 */
+/** RowActionsEditor (the row-action editor) coverage: dialog option construction (a missing title falls back / the functionId passes through), adding/removing/editing row actions, re-picking targetSection resetting params, the danger switch, the add button disabled with a hint when there is no dialog, param mapping (the Select form / the hand-typed rename validation: empty, same name, and colliding names do not take effect, blur and Enter submit, row field value updates, entry deletion, adding a mapping: disabled with no row fields, none added when all are used, an idle field is brought in automatically), contract param extraction (a missing / unregistered functionId falls back to empty). */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { App } from 'antd';
@@ -11,10 +6,10 @@ import RowActionsEditor from '../RowActionsEditor';
 import type { PageNode } from '../model';
 import type { FunctionDescriptor } from '@/services/api/functions';
 
-// ExpressionInput 替身：受控 input 透传 onChange；挂载时调用 rootsOf 探针
-// （覆盖 RowActionsEditor 向 ParamMapping 注入的 rootsOf={() => []} 函数路径）
+// the ExpressionInput stand-in: a controlled input passing onChange through; it calls the rootsOf probe on mount
+// (covering the RowActionsEditor-injected rootsOf={() => []} function path into ParamMapping)
 jest.mock('../ExpressionInput', () => {
-  // 大写命名：react-hooks/rules-of-hooks 按函数名识别组件
+  // the capital-name convention: react-hooks/rules-of-hooks identifies components by function name
   const MockExpressionInput: React.FC<{
     value?: string;
     onChange: (v: string) => void;
@@ -56,14 +51,14 @@ const modalNode = (id: string, title: string | undefined, functionId: string): P
 });
 
 const nodes = (): PageNode[] => [
-  // 命中 fnById 的弹窗 + 无 title 弹窗 + 空 functionId 弹窗 + 非 modal 节点
+  // a dialog hitting fnById + a dialog with no title + a dialog with an empty functionId + a non-modal node
   modalNode('m1', '封禁弹窗', 'player.ban'),
   modalNode('m2', undefined, 'player.ban'),
   modalNode('m3', '空函数', ''),
   { id: 't1', type: 'fnTable', props: {} },
-  // 无 fnForm 子的 modal（不进选项）
+  // a modal with no fnForm child (not in the options)
   { id: 'm4', type: 'modal', props: { title: '坏弹窗' }, children: [] },
-  // fnForm 无 functionId 键（?? '' 的 undefined 侧；m3 是空串走左侧）
+  // an fnForm with no functionId key (the undefined side of ?? ''; m3 is an empty string taking the left side)
   {
     id: 'm5',
     type: 'modal',
@@ -111,12 +106,12 @@ describe('行操作编辑主体', () => {
       value: [{ label: '封禁', targetSection: '', params: {}, danger: false }],
     });
     fireEvent.mouseDown(screen.getByText('打开弹窗'));
-    // m1 带标题；m2 无标题回退；m3 空 functionId 括号空串；m4 不在
+    // m1 has a title; m2 has no title and falls back; m3's empty functionId gives an empty bracket; m4 is absent
     expect(await screen.findByText('封禁弹窗（player.ban）')).toBeInTheDocument();
     expect(screen.getByText('弹窗（player.ban）')).toBeInTheDocument();
     expect(screen.getByText('空函数（）')).toBeInTheDocument();
     expect(screen.queryByText('坏弹窗')).not.toBeInTheDocument();
-    // m5：fnForm props 无 functionId 键 → functionId ?? '' 兜底
+    // m5: fnForm props have no functionId key -> the functionId ?? '' fallback
     expect(screen.getByText('缺函数键（）')).toBeInTheDocument();
   });
 
@@ -125,7 +120,7 @@ describe('行操作编辑主体', () => {
     const second = { label: '乙', targetSection: 'm2', params: {}, danger: false };
     const { onChange } = renderEditor({ value: [first, second] });
     fireEvent.change(screen.getByDisplayValue('乙'), { target: { value: '丙' } });
-    // 非编辑条目（idx 0）走 map else 侧原样返回
+    // a non-edited entry (idx 0) takes the map's else side and returns as-is
     expect(onChange).toHaveBeenCalledWith([first, { ...second, label: '丙' }]);
   });
 
@@ -152,15 +147,15 @@ describe('行操作编辑主体', () => {
     const { onChange } = renderEditor({
       value: [{ label: '封禁', targetSection: 'm1', params: { playerId: 'uid' }, danger: false }],
     });
-    // label 输入
+    // the label input
     fireEvent.change(screen.getByDisplayValue('封禁'), { target: { value: '禁言' } });
     expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ label: '禁言' })]);
 
-    // danger 开关
+    // the danger switch
     fireEvent.click(screen.getByRole('switch'));
     expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ danger: true })]);
 
-    // 换选弹窗：params 重置
+    // re-picking the dialog: params reset
     fireEvent.mouseDown(screen.getByText('封禁弹窗（player.ban）'));
     const option = await screen.findAllByText('弹窗（player.ban）');
     fireEvent.click(option[0]);
@@ -168,7 +163,7 @@ describe('行操作编辑主体', () => {
       expect.objectContaining({ targetSection: 'm2', params: {} }),
     ]);
 
-    // 删除行操作
+    // deleting the row action
     fireEvent.click(screen.getByRole('button', { name: /删\s*除/ }));
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
@@ -197,7 +192,7 @@ describe('参数映射（ParamMapping）', () => {
 
   it('契约参数字段 → Select 形态；行字段值经 ExpressionInput 更新', async () => {
     const { onChange } = withMapping({ playerId: 'uid' });
-    // m1 → player.ban 契约有 playerId/reason → Select 显示参数名
+    // m1 -> the player.ban contract has playerId/reason -> the Select shows the param names
     expect(await screen.findByText('参数带入（表单参数 ← 行字段）')).toBeInTheDocument();
 
     const expr = screen.getByTestId('expr-input') as HTMLInputElement;
@@ -207,14 +202,14 @@ describe('参数映射（ParamMapping）', () => {
       expect.objectContaining({ params: { playerId: 'row.uid' } }),
     ]);
 
-    // Select 换参数名：保位改名（option 点击目标须为 content div——aria div 不派发）
+    // renaming the param in the Select: the position-preserving rename (the option click target must be the content div - the aria div does not dispatch)
     fireEvent.mouseDown(screen.getByText('playerId'));
     const reasonOption = (await screen.findAllByText('reason')).find((el) =>
       el.className.includes('ant-select-item-option'),
     ) as HTMLElement;
     fireEvent.mouseDown(reasonOption);
     fireEvent.click(reasonOption);
-    // 保位改名：值沿用原条目（ExpressionInput 的修改未回灌组件，仍是初始 uid）
+    // position-preserving rename: the value keeps the original entry (the ExpressionInput's edit has not flowed back into the component, still the initial uid)
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({ params: { reason: 'uid' } }),
     ]);
@@ -225,17 +220,17 @@ describe('参数映射（ParamMapping）', () => {
     await screen.findByText('参数带入（表单参数 ← 行字段）');
     const nameInput = screen.getByDisplayValue('foo') as HTMLInputElement;
 
-    // 空名：失焦不生效
+    // an empty name: blur does not take effect
     fireEvent.change(nameInput, { target: { value: '   ' } });
     fireEvent.blur(nameInput);
     expect(onChange).not.toHaveBeenCalled();
 
-    // 同名：不生效
+    // the same name: does not take effect
     fireEvent.change(nameInput, { target: { value: ' foo ' } });
     fireEvent.blur(nameInput);
     expect(onChange).not.toHaveBeenCalled();
 
-    // 合法改名：保位（顺序不变）
+    // a legal rename: position preserved (the order is unchanged)
     fireEvent.change(nameInput, { target: { value: 'bar' } });
     fireEvent.keyDown(nameInput, { key: 'Enter' });
     expect(onChange).toHaveBeenLastCalledWith([
@@ -244,30 +239,30 @@ describe('参数映射（ParamMapping）', () => {
   });
 
   it('手输形态撞名标红且不生效；删除条目', async () => {
-    // m3（functionId 空）→ paramFields=[]，参数名手输
+    // m3 (an empty functionId) -> paramFields=[], the param name is hand-typed
     const { onChange } = withMapping({ a: 'uid', b: 'nickname' }, ['uid', 'nickname'], 'm3');
     await screen.findByText('参数带入（表单参数 ← 行字段）');
 
-    // 第一个参数名改成 b（已存在）→ error 状态 + 失焦不生效
+    // the first param name becomes b (which exists) -> the error state + blur does not take effect
     const first = screen.getByDisplayValue('a') as HTMLInputElement;
     fireEvent.change(first, { target: { value: 'b' } });
     expect(first.className).toContain('status-error');
     fireEvent.blur(first);
     expect(onChange).not.toHaveBeenCalled();
 
-    // blur 从未输入过的参数名框：无草稿（draft undefined）直接 return
+    // blurring a param-name box never typed in: there is no draft (draft undefined) and it returns directly
     const second = screen.getByDisplayValue('b') as HTMLInputElement;
     fireEvent.blur(second);
     expect(onChange).not.toHaveBeenCalled();
 
-    // 合法改名 a→c：另一键 b 保位（rename map 的 else 侧）
+    // a legal rename a->c: the other key b keeps its position (the rename map's else side)
     fireEvent.change(first, { target: { value: 'c' } });
     fireEvent.blur(first);
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({ params: { c: 'uid', b: 'nickname' } }),
     ]);
 
-    // 删除第二条（× 按钮）——受控组件未回喂改名结果，仍基于初始 {a,b}
+    // delete the second one (the x button) - the controlled component has not fed the rename result back, still based on the initial {a,b}
     const removes = screen.getAllByRole('button', { name: '×' });
     fireEvent.click(removes[1]);
     expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ params: { a: 'uid' } })]);
@@ -281,7 +276,7 @@ describe('参数映射（ParamMapping）', () => {
   it('有空闲行字段：添加映射自动带入（参数名=行字段名）', () => {
     const { onChange } = withMapping({ playerId: 'uid' });
     fireEvent.click(screen.getByRole('button', { name: '+ 添加映射' }));
-    // 空闲行字段 = uid（used 只含参数名 playerId）
+    // an idle row field = uid (used contains only the param name playerId)
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({ params: { playerId: 'uid', uid: 'uid' } }),
     ]);

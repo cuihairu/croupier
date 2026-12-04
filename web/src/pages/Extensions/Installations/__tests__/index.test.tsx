@@ -1,23 +1,7 @@
-/**
- * 扩展安装页单测（覆盖率巡检：index.tsx 431 行 0% → 行覆盖收口）。
- *
- * 锁定契约：概览五项统计（items 派生：启用/禁用/健康/作用域去重）、列表 7 列
- * 渲染矩阵（displayName 兜底 extensionId、#id/installationKey、启用/禁用 Tag、
- * 健康三色兜底 '-'、scope/target 兜底 '-'、updatedAt falsy 兜底）、筛选栏
- * （扩展 ID 输入/状态下拉 → request 载荷、筛选生效 Alert + chips、清空筛选）、
- * 刷新、withReload 成功/失败两翼（extractErrorMessage 兜底）、启停回调按
- * row.enabled 分派 enable/disable、重建绑定、卸载 confirm 流（成功/依赖阻塞
- * blockers warning/普通错误透传 mapExtensionError）、三个 overlay 受控开合
- * 与 onUpgraded/onSaved → reload 链、canExtensionsManage=false 菜单禁用。
- *
- * mock 口径：services/api/extensions 五个函数 jest.mock；adapters/mapper/
- * extractErrorMessage/公共组件（SummaryOverview 等）走真实实现；三个 overlay
- * （EventsDrawer/UpgradeModal/InstallationDetailDrawer）mock 成桩组件——聚焦
- * 页面契约（open/row/onClose/onUpgraded/onSaved），详情抽屉本体已有独立套件，
- * 事件抽屉与升级弹窗留独立簇（登记于交付说明）。@umijs/max 本地 mock。
- *
- * 边界（诚实）：无不可达分支——页面全部行为经 UI 可达。
- */
+/** Extension-install page unit tests (coverage sweep: index.tsx 431 lines at 0% -> line-coverage closed).
+ * Locked contract: overview five-item statistics (items-derived: enabled/disabled/healthy/scope-dedup), list 7-column render matrix (displayName fallback to extensionId, #id/installationKey, enabled/disabled Tag, health three-color fallback '-', scope/target fallback '-', updatedAt falsy fallback), the filter bar (extension-ID input / status dropdown -> request payload, active-filter Alert + chips, clear filters), refresh, withReload success/failure two wings (extractErrorMessage fallback), the enable/disable callback dispatched by row.enabled, rebuild binding, the uninstall confirm flow (success / dependency-blocked blockers warning / plain error passthrough via mapExtensionError), the three overlays controlled open/close and the onUpgraded/onSaved -> reload chain, canExtensionsManage=false menu disabled.
+ * Mock baseline: services/api/extensions five functions jest.mocked; adapters/mapper/extractErrorMessage/shared components (SummaryOverview etc.) use real implementations; the three overlays (EventsDrawer/UpgradeModal/InstallationDetailDrawer) mocked as stub components - focusing on the page contract (open/row/onClose/onUpgraded/onSaved); the detail drawer body has its own independent suite, the events drawer and upgrade modal are left to their own cluster (registered in the delivery note). @umijs/max local mock.
+ * Boundaries (honest): no unreachable branches - every page behavior is reachable via the UI. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -77,7 +61,7 @@ jest.mock('../InstallationDetailDrawer', () => ({
     ) : null,
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单，允许 mock 工厂延迟绑定
+// mock* prefixed variables: babel-jest hoist whitelist, allowing mock factories to bind lazily
 const mockCanManage = jest.fn(() => true);
 
 jest.mock('@umijs/max', () => ({
@@ -155,7 +139,7 @@ const row1: ExtensionInstallationItem = {
   updatedAt: 1727500000,
 };
 
-// 覆盖兜底翼：enabled=false、healthStatus/targetId/updatedAt 空值
+// coverage fallback wing: enabled=false, healthStatus/targetId/updatedAt empty values
 const row2: ExtensionInstallationItem = {
   id: 8,
   installationKey: 'wiki-prod',
@@ -182,20 +166,20 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定（ProTable 20ms 防抖：先等 times(1) 再驱动筛选，避免合并计数） */
+/** wait for the first fetch to settle (ProTable 20ms debounce: wait times(1) first, then drive the filter, avoiding merged counts) */
 async function waitFirstLoad() {
   expect(await screen.findByText('ChatOps')).toBeInTheDocument();
   await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
 }
 
-/** 打开某行的「更多」下拉菜单（菜单渲染在 body portal） */
+/** open a row's more dropdown menu (the menu renders in a body portal) */
 async function openMoreMenu(rowTitle: string) {
   const row = screen.getByText(rowTitle).closest('tr') as HTMLElement;
   fireEvent.click(within(row).getByRole('button', { name: /更多/ }));
   return await screen.findByRole('menu');
 }
 
-/** 打开卸载确认框并点危险色确定按钮（antd6 confirm 标题双渲染，selector 收窄） */
+/** open the uninstall confirm dialog and click the danger confirm button (antd6 confirm titles render twice, narrow the selector) */
 async function confirmUninstall() {
   expect(
     await screen.findByText('确认卸载扩展', { selector: '.ant-modal-confirm-title' }),
@@ -222,14 +206,14 @@ describe('扩展安装页 列表与概览', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 概览五项（items 派生：2 行中 1 启用 1 禁用 1 健康、scope 去重 2）
+    // the overview five items (items-derived: of 2 rows 1 enabled 1 disabled 1 healthy, scope dedup 2)
     expect(screen.getByText('总数 2')).toBeInTheDocument();
     expect(screen.getByText('启用 1')).toBeInTheDocument();
     expect(screen.getByText('禁用 1')).toBeInTheDocument();
     expect(screen.getByText('健康 1')).toBeInTheDocument();
     expect(screen.getByText('作用域 2')).toBeInTheDocument();
 
-    // 列矩阵 row1
+    // column matrix row1
     expect(screen.getByText('ChatOps')).toBeInTheDocument();
     expect(screen.getByText('#7 / chatops-demo')).toBeInTheDocument();
     expect(screen.getByText('1.4.0')).toBeInTheDocument();
@@ -238,7 +222,7 @@ describe('扩展安装页 列表与概览', () => {
     expect(screen.getByText('game:demo')).toBeInTheDocument();
     expect(screen.getByText('agent:agent-1')).toBeInTheDocument();
 
-    // 列矩阵 row2：健康空→'-'、targetId 空→'agent_group:-'、updatedAt 0→'-'
+    // column matrix row2: empty health -> '-', empty targetId -> 'agent_group:-', updatedAt 0 -> '-'
     expect(screen.getByText('Wiki')).toBeInTheDocument();
     expect(screen.getByText('#8 / wiki-prod')).toBeInTheDocument();
     expect(screen.getByText('0.9.1')).toBeInTheDocument();
@@ -246,7 +230,7 @@ describe('扩展安装页 列表与概览', () => {
     expect(screen.getByText('agent_group:-')).toBeInTheDocument();
     expect(screen.getByText('system:global')).toBeInTheDocument();
 
-    // 结果计数 + 页头
+    // result count + page header
     expect(screen.getByText('当前结果 2 个安装实例')).toBeInTheDocument();
     expect(screen.getByText('扩展安装')).toBeInTheDocument();
   });
@@ -256,7 +240,7 @@ describe('扩展安装页 列表与概览', () => {
     renderPage();
 
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(1));
-    // 静默失败：无数据行、概览全零
+    // silent failure: no data rows, overview all zeros
     expect(await screen.findByText('总数 0')).toBeInTheDocument();
     expect(screen.getByText('启用 0')).toBeInTheDocument();
     expect(screen.getByText('作用域 0')).toBeInTheDocument();
@@ -277,11 +261,11 @@ describe('扩展安装页 筛选', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 无筛选态：无清空按钮、无 Alert
+    // no-filter state: no clear button, no Alert
     expect(screen.queryByRole('button', { name: '清空筛选' })).not.toBeInTheDocument();
     expect(screen.queryByText('当前正在查看筛选后的安装实例')).not.toBeInTheDocument();
 
-    // 输入扩展 ID（草稿态直接进提交态：params 变化触发第二次拉取）
+    // enter an extension ID (the draft state goes straight to the submit state: a params change triggers a second fetch)
     fireEvent.change(screen.getByPlaceholderText('扩展 ID'), { target: { value: 'chat' } });
     await waitFor(() =>
       expect(mList).toHaveBeenLastCalledWith(
@@ -289,13 +273,13 @@ describe('扩展安装页 筛选', () => {
       ),
     );
 
-    // 状态下拉选择 running（页面唯一 Select；antd6 无 .ant-select-selector，
-    // mouseDown 直接落 .ant-select 根；option 收窄到 dropdown portal 避开行内状态 Tag）
+    // pick running in the status dropdown (the page's only Select; antd6 has no .ant-select-selector,
+    // mouseDown lands directly on the .ant-select root; the option narrows to the dropdown portal to avoid the row's status Tag)
     fireEvent.mouseDown(document.querySelector('.ant-select') as HTMLElement);
     const dropdown = document.querySelector('.ant-select-dropdown') as HTMLElement;
     expect(dropdown).not.toBeNull();
-    // dropdown 内 a11y listbox 与可见 option 双份 DOM：onSelect 绑在可见 option 行，
-    // 点可见 content（冒泡到 .ant-select-item-option 的 onClick）
+    // the dropdown's a11y listbox and the visible option are two copies of the DOM: onSelect binds on the visible option row,
+    // click the visible content (bubbling to the .ant-select-item-option onClick)
     fireEvent.click(
       within(dropdown).getByText('running', { selector: '.ant-select-item-option-content' }),
     );
@@ -305,12 +289,12 @@ describe('扩展安装页 筛选', () => {
       ),
     );
 
-    // 筛选生效 Alert + chips
+    // active-filter Alert + chips
     expect(screen.getByText('当前正在查看筛选后的安装实例')).toBeInTheDocument();
     expect(screen.getByText('已生效条件：扩展 chat / 状态 running')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '清空筛选' })).toBeInTheDocument();
 
-    // 清空筛选：双态复位 + 回第 1 页
+    // clear filters: two-state reset + return to page 1
     fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
     await waitFor(() =>
       expect(mList).toHaveBeenLastCalledWith(
@@ -363,13 +347,13 @@ describe('扩展安装页 行动作（withReload 与卸载）', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 翼 1：Error 对象 → extractErrorMessage 取 message
+    // wing 1: an Error object -> extractErrorMessage takes the message
     mReconcile.mockRejectedValue(new Error('reconcile down'));
     let menu = await openMoreMenu('ChatOps');
     fireEvent.click(within(menu).getByRole('menuitem', { name: '重建当前绑定' }));
     expect(await screen.findByText('reconcile down')).toBeInTheDocument();
 
-    // 翼 2：非 Error → fallback 文案
+    // wing 2: non-Error -> fallback text
     mReconcile.mockRejectedValue(undefined);
     menu = await openMoreMenu('ChatOps');
     fireEvent.click(within(menu).getByRole('menuitem', { name: '重建当前绑定' }));
@@ -421,7 +405,7 @@ describe('扩展安装页 行动作（withReload 与卸载）', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('chat-bridge')).toBeInTheDocument();
     expect(screen.getByText('audit-log')).toBeInTheDocument();
-    // blockers 非空：不走 message.error 分支
+    // blockers non-empty: the message.error branch is not taken
     expect(screen.queryByText('blocked')).not.toBeInTheDocument();
   });
 
@@ -493,7 +477,7 @@ describe('扩展安装页 overlay 受控组合', () => {
     renderPage();
     await waitFirstLoad();
 
-    // 查看详情 → detail 桩 open（两行都有同名按钮，scope 到 row1 行）
+    // view details -> the detail stub opens (both rows have the same button, scope to row1)
     const rowChat = screen.getByText('ChatOps').closest('tr') as HTMLElement;
     fireEvent.click(within(rowChat).getByRole('button', { name: '查看详情' }));
     const detail = await screen.findByTestId('detail-drawer');
@@ -501,18 +485,18 @@ describe('扩展安装页 overlay 受控组合', () => {
     // onSaved → reload
     fireEvent.click(within(detail).getByRole('button', { name: '__detail-saved' }));
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
-    // onClose → 桩卸载
+    // onClose -> the stub unmounts
     fireEvent.click(within(detail).getByRole('button', { name: '__detail-close' }));
     await waitFor(() => expect(screen.queryByTestId('detail-drawer')).not.toBeInTheDocument());
 
-    // 查看事件 → events 桩 open + onClose 关闭
+    // view events -> the events stub opens + closes on onClose
     fireEvent.click(within(rowChat).getByRole('button', { name: '查看事件' }));
     const events = await screen.findByTestId('events-drawer');
     expect(events).toHaveAttribute('data-row', '7');
     fireEvent.click(within(events).getByRole('button', { name: '__events-close' }));
     await waitFor(() => expect(screen.queryByTestId('events-drawer')).not.toBeInTheDocument());
 
-    // 更多菜单「升级当前安装」→ upgrade 桩 open；onUpgraded → reload
+    // the more menu's upgrade-this-installation entry -> the upgrade stub opens; onUpgraded -> reload
     const menu = await openMoreMenu('ChatOps');
     fireEvent.click(within(menu).getByRole('menuitem', { name: '升级当前安装' }));
     const upgrade = await screen.findByTestId('upgrade-modal');
@@ -529,7 +513,7 @@ describe('扩展安装页 overlay 受控组合', () => {
     await waitFirstLoad();
 
     const menu = await openMoreMenu('ChatOps');
-    // antd menuitem 是 li：禁用形态是 aria-disabled（jest-dom toBeDisabled 不识别）
+    // an antd menuitem is an li: the disabled form is aria-disabled (jest-dom toBeDisabled does not recognize it)
     expect(within(menu).getByRole('menuitem', { name: '禁用当前安装' })).toHaveAttribute(
       'aria-disabled',
       'true',

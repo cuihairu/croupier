@@ -7,21 +7,21 @@ import { listAudit } from '@/services/api';
 import type { AuditEvent } from '@/services/api';
 import { exportToCSV } from '@/utils/export';
 
-// services/导出/格式化均为纯数据依赖，mock 掉以精确断言参数与产物
+// services/export/formatting are all pure data dependencies, mocked so arguments and outputs can be asserted precisely
 jest.mock('@/services/api', () => ({
   listAudit: jest.fn(),
-  // rowKey 依赖：整页 key 必须唯一（BUG-011）。用真实实现，避免桩把
-  // 「唯一性」这一被测性质一并抹掉。
+  // rowKey dependency: page-wide keys must be unique (BUG-011). Use the real implementation, so that the stub does not
+  // erase 'uniqueness' - the very property under test - along with it.
   auditRowKey: jest.requireActual('@/services/api/audit').auditRowKey,
 }));
 jest.mock('@/utils/export', () => ({ exportToCSV: jest.fn() }));
 jest.mock('@/utils/format', () => ({ formatDateTime: (t: string) => `T:${t}` }));
 
-// 全量并行高负载下曾撞默认 5s 超时（隔离跑恒绿）——放宽用例级预算
+// hit the default 5s timeout once under full parallel high load (always green in isolation) - widen the per-case budget
 jest.setTimeout(20000);
 
-// RangePicker 在 jsdom 里带 showTime 的面板交互极不可靠，
-// 用受控桩替换：三个按钮分别触发 onChange 的三种取值形态
+// a RangePicker's showTime panel interaction is extremely unreliable under jsdom,
+// replace it with a controlled stub: three buttons each fire one of onChange's three value shapes
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd');
   type RangeChange = (dates: [Dayjs | null, Dayjs | null] | null) => void;
@@ -81,17 +81,17 @@ const rows: AuditEvent[] = [
   mkRow(3, { meta: { ua: UA_MAC_FF, ip: '10.0.0.4', ipRegion: '局域网' } }),
   mkRow(4, { meta: { ua: UA_LINUX } }),
   mkRow(5, { meta: { ua: UA_OTHER } }),
-  // meta 整体缺失：覆盖 meta?. 可选链短路
+  // meta missing as a whole: covers the meta?. optional-chain short-circuit
   mkRow(7, { meta: undefined as unknown as Record<string, JSONValue> }),
-  // time 缺失 + 空 UA：覆盖 t ?? '' 与 ua || ''
+  // time missing + empty UA: covers t ?? '' and ua || ''
   mkRow(8, { time: undefined as unknown as string, meta: { ua: '' } }),
-  // 补足 22 行以触发分页（size=20）
+  // pad up to 22 rows to trigger pagination (size=20)
   ...Array.from({ length: 14 }, (_, k) =>
     mkRow(10 + k, { meta: { ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/110.0.0.0' } }),
   ),
 ];
 
-/** 过滤区 Tag（表体 kind/region 列也会渲染 ant-tag，需按 class 区分取过滤区第一个） */
+/** the filter-area Tag (the table body's kind/region columns also render ant-tag, so take the first by class in the filter area) */
 const filterTag = (name: string): HTMLElement => {
   const els = screen.getAllByText(name).filter((el) => el.classList.contains('ant-tag'));
   expect(els.length).toBeGreaterThanOrEqual(1);
@@ -112,18 +112,11 @@ describe('LoginLogsPage 登录日志', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  /**
-   * BUG-011 回归：整页行 key 必须唯一。
-   *
-   * 现场症状是控制台刷 `Encountered two children with the same key`：两个日志页
-   * 原本用 `rowKey={(r) => r.hash}`，而 `/api/v1/audit` 在当前部署不回填 `hash`
-   * （实测 19 条记录 `hash` 全空），于是整页 rowKey 都是空串。
-   *
-   * 这里直接断言 DOM 上的 row key 互不相同——比断言「没打日志」可靠（React 的
-   * duplicate-key 告警受全局去重影响，可能已被别处消费掉）。
-   */
+  /** BUG-011 regression: page-wide row keys must be unique.
+   * The symptom in the field was the console flooding with 'Encountered two children with the same key': the two log pages originally used `rowKey={(r) => r.hash}`, while `/api/v1/audit` does not backfill `hash` in the current deployment (19 records measured with `hash` all empty), so every page-wide rowKey was the empty string.
+   * Assert directly on the DOM that the row keys are pairwise distinct - more reliable than asserting 'no log was printed' (React's duplicate-key warning is subject to global dedupe and may already have been consumed elsewhere). */
   it('hash/id 全缺时行 key 仍互不相同（BUG-011）', async () => {
-    // 同形于真实响应：id 唯一但 hash 全空；再叠加一批 id/hash 都缺的极端行
+    // the same shape as the real response: ids unique but hashes all empty; plus a batch of extreme rows missing both id and hash
     const noHash = Array.from({ length: 12 }, (_, i) => mkRow(i, { id: `audit_${i}_z`, hash: '' }));
     const noIds = Array.from({ length: 4 }, (_, i) => mkRow(100 + i, { id: '', hash: '' }));
     mockedListAudit.mockResolvedValue({
@@ -201,12 +194,12 @@ describe('LoginLogsPage 登录日志', () => {
       expect.objectContaining({ kinds: 'login_rate_limited' }),
     );
 
-    // 全部取消 → want 回落 ['login']
+    // cancel all -> want falls back to ['login']
     fireEvent.click(filterTag('login_rate_limited'));
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(4));
     expect(mockedListAudit).toHaveBeenLastCalledWith(expect.objectContaining({ kinds: 'login' }));
 
-    // 重新加回 → prev.includes 为 false 的 [...prev, k] 分支
+    // add one back -> the [...prev, k] branch where prev.includes is false
     fireEvent.click(filterTag('login'));
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(5));
     expect(mockedListAudit).toHaveBeenLastCalledWith(expect.objectContaining({ kinds: 'login' }));
@@ -247,26 +240,26 @@ describe('LoginLogsPage 登录日志', () => {
     const { container } = render(<LoginLogsPage />);
     await waitFor(() => expect(tableRows(container)).toHaveLength(20));
 
-    // 仅 Android 一行
+    // a single Android row
     fireEvent.click(filterTag('Android'));
     expect(tableRows(container)).toHaveLength(1);
 
-    // 取消选择 → 全量
+    // cancel the selection -> the full set
     fireEvent.click(filterTag('Android'));
     expect(tableRows(container)).toHaveLength(20);
 
-    // 浏览器 Edge 一行（Windows/Edg）；设备列/浏览器列渲染的是纯文本非 ant-tag，
-    // filterTag 按 ant-tag class 精确命中过滤区标签
+    // a browser Edge row (Windows/Edg); the device/browser columns render plain text, not ant-tag,
+    // filterTag hits the filter-area tag exactly by its ant-tag class
     fireEvent.click(filterTag('Edge'));
     expect(tableRows(container)).toHaveLength(1);
     fireEvent.click(filterTag('Edge'));
     expect(tableRows(container)).toHaveLength(20);
 
-    // Other（未知 UA 一行，检测函数经客户端筛选路径执行）
+    // Other (an unknown-UA row, the detection function runs through the client-filtering path)
     fireEvent.click(filterTag('Other'));
     expect(tableRows(container)).toHaveLength(1);
 
-    // 清空设备/浏览器筛选按钮
+    // clear the device/browser filter buttons
     fireEvent.click(screen.getByRole('button', { name: '清空设备/浏览器筛选' }));
     expect(tableRows(container)).toHaveLength(20);
   });
@@ -277,7 +270,7 @@ describe('LoginLogsPage 登录日志', () => {
     expect(screen.getAllByText('本地').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('局域网').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('中国 广东').length).toBeGreaterThanOrEqual(1);
-    // formatDateTime mock 直通：T:<iso>；time 缺失 → T:
+    // the formatDateTime mock passes through: T:<iso>; time missing -> T:
     expect(screen.getAllByText(/^T:/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('T:')).toBeTruthy();
     expect(container).toBeTruthy();
@@ -286,7 +279,7 @@ describe('LoginLogsPage 登录日志', () => {
   it('导出 CSV：表头 + UA 解析出的 os/browser 列', async () => {
     render(<LoginLogsPage />);
     await waitFor(() => expect(mockedListAudit).toHaveBeenCalledTimes(1));
-    // 只筛 Android，避免 time 缺失行进入导出（toISOString 于 undefined 会抛错）
+    // filter to Android only, so rows with a missing time do not enter the export (toISOString on undefined would throw)
     fireEvent.click(filterTag('Android'));
     fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
     expect(mockedExport).toHaveBeenCalledTimes(1);
@@ -326,7 +319,7 @@ describe('LoginLogsPage 登录日志', () => {
     const expandIcons = container.querySelectorAll<HTMLButtonElement>('.ant-table-row-expand-icon');
     expect(expandIcons.length).toBeGreaterThan(0);
     fireEvent.click(expandIcons[0]);
-    // FormattedMessage mock 渲染 defaultMessage 字面量（不插值），断言模板出现即证明展开回调执行
+    // the FormattedMessage mock renders the defaultMessage literal (no interpolation); asserting the template appears proves the expansion callback ran
     expect(screen.getAllByText(/浏览器: \{browser\}/).length).toBeGreaterThanOrEqual(1);
     fireEvent.click(expandIcons[6]);
     expect(screen.getAllByText(/浏览器: \{browser\}/).length).toBeGreaterThanOrEqual(1);
@@ -376,19 +369,19 @@ describe('LoginLogsPage 登录日志', () => {
     const rows = filterRoot!.querySelectorAll(':scope > .ant-row');
     expect(rows.length).toBe(3);
 
-    // 第 1 行：操作者 / IP / 时间范围 / 查询 / 导出
+    // row 1: operator / IP / time range / query / export
     expect(rows[0].querySelector('input[placeholder="操作者"]')).toBeTruthy();
     expect(rows[0].querySelector('input[placeholder="IP"]')).toBeTruthy();
     expect(rows[0].querySelector('[data-testid="range-stub"]')).toBeTruthy();
     expect(within(rows[0] as HTMLElement).getByRole('button', { name: /查\s*询/ })).toBeTruthy();
     expect(within(rows[0] as HTMLElement).getByRole('button', { name: '导出 CSV' })).toBeTruthy();
 
-    // 第 2 行：登录类型 Tag 组（带「类型:」标签），不含输入框
+    // row 2: the login-type Tag group (with a type label), no input box
     expect(rows[1].textContent).toContain('类型');
     expect(rows[1].querySelector('input[placeholder="操作者"]')).toBeNull();
     expect(rows[1].querySelectorAll('.ant-tag').length).toBeGreaterThanOrEqual(3);
 
-    // 第 3 行：设备/浏览器 Tag 组 + 清空按钮，不含输入框
+    // row 3: the device/browser Tag group + the clear button, no input box
     expect(rows[2].textContent).toContain('设备');
     expect(rows[2].textContent).toContain('浏览器');
     expect(rows[2].querySelector('input[placeholder="操作者"]')).toBeNull();
