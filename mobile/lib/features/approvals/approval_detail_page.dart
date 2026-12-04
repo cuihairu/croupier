@@ -1,5 +1,5 @@
-/// 审批详情页（设计稿 §2.1）：元数据 + payloadPreview 折叠 +
-/// 两人规则只读横幅 + 批准/拒绝 + 409 竞态提示与自动刷新。
+/// The approval detail page (design §2.1): metadata + collapsed payloadPreview +
+/// a two-person-rule read-only banner + approve/reject + 409 race notice with auto refresh.
 library;
 
 import 'package:flutter/material.dart';
@@ -79,9 +79,9 @@ class _ApprovalDetailPageState extends ConsumerState<ApprovalDetailPage> {
     }
   }
 
-  /// step-up 专属流程（不走通用 _act）：otp_required 需弹窗收集动态码后
-  /// 重试，otp_invalid 重弹纠错，其余错误沿用 snackbar 文案。可重入
-  ///（绕过 _acting 守卫），守卫只在入口 [_approve] 一处。
+  /// The step-up-specific flow (not the generic _act): otp_required needs a dialog to collect the dynamic code and
+  /// retry, otp_invalid reopens the dialog for correction, and other errors keep the snackbar copy. Re-entrant
+  /// (bypasses the _acting guard); the guard lives only at the [_approve] entry.
   Future<void> _doApprove({String? otp}) async {
     try {
       await _service!.approve(widget.approvalId, otp: otp);
@@ -98,12 +98,12 @@ class _ApprovalDetailPageState extends ConsumerState<ApprovalDetailPage> {
         ).showSnackBar(SnackBar(content: Text('该审批已被处理：${e.message}')));
         await _reload();
       } else if (e.code == 'otp_required') {
-        // #75：高危审批必须带动态码
+        // #75: high-risk approvals must carry the dynamic code
         final code = await _promptOtp();
         if (code == null || code.trim().isEmpty) return;
         await _doApprove(otp: code.trim());
       } else if (e.code == 'otp_invalid' && otp != null) {
-        // 带码验证失败：先展示错误提示，再重弹纠错
+        // Code verification failed: show the error notice first, then reopen the dialog for correction
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e.message)));
@@ -111,7 +111,7 @@ class _ApprovalDetailPageState extends ConsumerState<ApprovalDetailPage> {
         if (code == null || code.trim().isEmpty) return;
         await _doApprove(otp: code.trim());
       } else {
-        // 含 otp_not_enrolled：后端 message 已本地化（引导回 Web 绑定）
+        // Includes otp_not_enrolled: the backend message is already localized (guides back to Web for binding)
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(e.message)));
@@ -201,7 +201,7 @@ class _ApprovalDetailPageState extends ConsumerState<ApprovalDetailPage> {
     } on ApiError catch (e) {
       if (!mounted) return;
       if (e.status == 409) {
-        // 竞态（已被他人处理）：冲突提示 + 自动刷新详情（§2.1）。
+        // Race (already handled by someone else): conflict notice + auto refresh of the details (§2.1).
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('该审批已被处理：${e.message}')));

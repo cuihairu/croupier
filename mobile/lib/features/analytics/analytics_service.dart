@@ -1,11 +1,11 @@
-/// 分析门面服务（MOB-ANA-001 §4）：GET summary 一次拉全部域摘要卡片 /
-/// POST query 统一分域查询。契约键 lowerCamelCase；解析 fail-fast
-/// （防 SPA HTML 兜底被当空卡组）。
+/// The analytics facade service (MOB-ANA-001 §4): GET summary pulls all domains' summary cards at once /
+/// POST query is the unified per-domain query. Contract keys lowerCamelCase; parsing fails fast
+/// (keeps a SPA HTML fallback from passing as an empty card set).
 library;
 
 import '../../core/api/api_client.dart';
 
-/// 域摘要卡片（对齐后端 DomainCard）。
+/// The domain summary card (aligned with the backend's DomainCard).
 class DomainCardData {
   const DomainCardData({
     required this.domain,
@@ -43,7 +43,7 @@ class DomainCardData {
   }
 }
 
-/// summary 聚合响应（对齐后端 FacadeSummaryResponse）。
+/// The summary aggregate response (aligned with the backend's FacadeSummaryResponse).
 class AnalyticsSummary {
   const AnalyticsSummary({
     required this.gameId,
@@ -66,8 +66,8 @@ class AnalyticsService {
 
   final ApiClient client;
 
-  /// 全域摘要卡组。domains 非 List → StateError（不静默当空卡组）；
-  /// 单卡形态不合法跳过（与 approvals 列表同语义）。
+  /// The full-domain summary card set. domains not a List -> StateError (never silently an empty card set);
+  /// single cards with an illegal shape are skipped (same semantics as the approvals list).
   Future<AnalyticsSummary> summary({
     required String gameId,
     String env = '',
@@ -96,8 +96,8 @@ class AnalyticsService {
     );
   }
 
-  /// 统一分域查询：POST {domain, filter:{gameId,env,...}, timeRange}。
-  /// 响应 {domain, data}；data 缺键视为形态不合法 fail-fast。
+  /// The unified per-domain query: POST {domain, filter:{gameId,env,...}, timeRange}.
+  /// Response {domain, data}; a missing data key counts as an illegal shape and fails fast.
   Future<Object?> query({
     required String domain,
     required String gameId,
