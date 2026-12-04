@@ -13,7 +13,9 @@ type WarehouseStatus = 'loading' | 'ready' | 'disabled' | 'error';
 
 type DAUSeries = Array<{ date: string; value: number; type: string }>;
 type OnlineSeries = Array<{ minute: string; value: number }>;
-type RevenueSeries = Array<{ date: string; value: number }>;
+// DATA-004: one bar series per currency; amounts of different currencies are
+// plotted side by side, never stacked into one total.
+type RevenueSeries = Array<{ date: string; value: number; type: string }>;
 
 export default function AnalyticsWarehousePage() {
   const intl = useIntl();
@@ -50,7 +52,14 @@ export default function AnalyticsWarehousePage() {
         })),
       );
       setRevenue(
-        (r?.points || []).map((p) => ({ date: p.date, value: Number(p.revenueCents || 0) })),
+        // DATA-004: daily_revenue rows are per (date, currency); label each
+        // point with its currency so the chart splits them into separate
+        // series instead of drawing one combined total.
+        (r?.points || []).map((p) => ({
+          date: p.date,
+          value: Number(p.revenueCents || 0),
+          type: p.currency || '-',
+        })),
       );
       setStatus('ready');
     } catch (err) {
@@ -154,7 +163,14 @@ export default function AnalyticsWarehousePage() {
                   defaultMessage: '日收入（近 14 天，单位：分）',
                 })}
               >
-                <Column data={revenue} xField="date" yField="value" height={260} />
+                <Column
+                  data={revenue}
+                  xField="date"
+                  yField="value"
+                  seriesField="type"
+                  group
+                  height={260}
+                />
               </Card>
             </Col>
           </Row>

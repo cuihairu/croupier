@@ -783,3 +783,63 @@ describe('DeltaSection（环比分析）', () => {
     await waitFor(() => expect(calcBtn().classList.contains('ant-btn-loading')).toBe(false));
   });
 });
+
+// --- DATA-004 currency dimension -------------------------------------------------------
+
+describe('AnalyticsPaymentsPage 币种维度 (DATA-004)', () => {
+  it('mixed 窗口：收入标签展示分币种明细而非合计，按日表带币种列且 (日期,币种) 成行', async () => {
+    mockSummary.mockResolvedValue({
+      totals: { revenue: 0, transactions: 3, users: 4 },
+      byChannel: [],
+      byPlatform: [],
+      byCountry: [],
+      byRegion: [],
+      byCity: [],
+      byProduct: [],
+      currencyState: 'mixed',
+      revenueByCurrency: [
+        { currency: 'USD', revenue: 15, transactions: 2, payers: 2 },
+        { currency: 'EUR', revenue: 40, transactions: 1, payers: 1 },
+      ],
+      items: [
+        { date: '2026-09-01', revenue: 10, transactions: 1, users: 1, currency: 'USD' },
+        { date: '2026-09-01', revenue: 40, transactions: 1, users: 1, currency: 'EUR' },
+        { date: '2026-09-02', revenue: 5, transactions: 1, users: 2, currency: 'USD' },
+      ],
+    });
+    await renderPage();
+
+    // The combined total (55) never renders; the split does.
+    // The suite's intl mock interpolates into defaultMessage, so the mixed
+    // branch renders the breakdown through the shared '收入: {revenue}' shape.
+    expect(screen.getByText('收入: USD 15 / EUR 40')).toBeInTheDocument();
+    expect(screen.queryByText('收入: 55')).not.toBeInTheDocument();
+
+    // One row per (date, currency); the currency column labels each row and
+    // an undisclosed currency renders the '-' fallback.
+    expect(screen.getByText('币种')).toBeInTheDocument();
+    const eurRow = screen
+      .getAllByText('2026-09-01')
+      .find((cell) => (cell.closest('tr')?.textContent || '').includes('EUR'));
+    expect(eurRow).toBeTruthy();
+    expect(eurRow?.closest('tr')?.textContent).toContain('40');
+  });
+
+  it('single 窗口：收入标签回退合计数字', async () => {
+    mockSummary.mockResolvedValue({
+      totals: { revenue: 123, transactions: 9, users: 5 },
+      byChannel: [],
+      byPlatform: [],
+      byCountry: [],
+      byRegion: [],
+      byCity: [],
+      byProduct: [],
+      currencyState: 'single',
+      currency: 'USD',
+      items: [{ date: '2026-09-01', revenue: 123, transactions: 9, users: 5, currency: 'USD' }],
+    });
+    await renderPage();
+
+    expect(screen.getByText('收入: 123')).toBeInTheDocument();
+  });
+});

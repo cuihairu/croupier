@@ -18,6 +18,7 @@ export default {
   'pages.analyticsPayments.chart.topProductsByRevenue': 'Top 商品（按收入）',
   'pages.analyticsPayments.chart.topProductsConversion': 'Top 商品（转化：成功 vs 总数）',
   'pages.analyticsPayments.column.amountCents': '金额(分)',
+  'pages.analyticsPayments.column.currency': '币种',
   'pages.analyticsPayments.column.channel': '渠道',
   'pages.analyticsPayments.column.date': '日期',
   'pages.analyticsPayments.column.order': '订单',
@@ -77,6 +78,7 @@ export default {
   'pages.analyticsPayments.section.skuTrend': 'SKU 转化趋势',
   'pages.analyticsPayments.summaryTag.payingUsers': '付费用户: {count}',
   'pages.analyticsPayments.summaryTag.revenue': '收入: {revenue}',
+  'pages.analyticsPayments.summaryTag.revenueMixed': '收入(多币种): {revenue}',
   'pages.analyticsPayments.summaryTag.transactions': '交易数: {count}',
   'pages.analyticsPayments.title': '支付分析',
 };

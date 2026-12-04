@@ -19,6 +19,7 @@ export default {
   'pages.analyticsPayments.chart.topProductsConversion':
     'Top Products (Conversion: Success vs Total)',
   'pages.analyticsPayments.column.amountCents': 'Amount (cents)',
+  'pages.analyticsPayments.column.currency': 'Currency',
   'pages.analyticsPayments.column.channel': 'Channel',
   'pages.analyticsPayments.column.date': 'Date',
   'pages.analyticsPayments.column.order': 'Order',
@@ -79,6 +80,7 @@ export default {
   'pages.analyticsPayments.section.skuTrend': 'SKU Conversion Trend',
   'pages.analyticsPayments.summaryTag.payingUsers': 'Paying Users: {count}',
   'pages.analyticsPayments.summaryTag.revenue': 'Revenue: {revenue}',
+  'pages.analyticsPayments.summaryTag.revenueMixed': 'Revenue (multi-currency): {revenue}',
   'pages.analyticsPayments.summaryTag.transactions': 'Transactions: {count}',
   'pages.analyticsPayments.title': 'Payment Analytics',
 };

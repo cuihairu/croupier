@@ -46,7 +46,7 @@ func TestPaymentAggregationDefersUntilBatchSend(t *testing.T) {
 		t.Fatalf("flush payment batch: %v", err)
 	}
 
-	rv := w.revAgg["2025-06-15|g1|e1"]
+	rv := w.revAgg["2025-06-15|g1|e1|"]
 	if rv == nil || rv.revenue != 100 {
 		t.Fatalf("successful batch did not commit revenue delta: %+v", rv)
 	}
@@ -860,7 +860,7 @@ func TestProcessMessage_ValidPayment(t *testing.T) {
 		t.Fatalf("flush payment batch: %v", err)
 	}
 
-	key := "2025-06-15|g1|prod"
+	key := "2025-06-15|g1|prod|USD"
 	rv, ok := w.revAgg[key]
 	if !ok {
 		t.Fatal("expected revAgg entry after payment")
@@ -1211,13 +1211,13 @@ func TestFlush_RevAgg_InvalidFormat(t *testing.T) {
 
 func TestFlush_RevAgg_ValidFormat(t *testing.T) {
 	w, _ := testWorker(t)
-	w.revAgg["2025-06-15|g1|e1"] = &revRow{revenue: 500, refunds: 50, failed: 2}
+	w.revAgg["2025-06-15|g1|e1|USD"] = &revRow{revenue: 500, refunds: 50, failed: 2}
 	err := w.flush(context.Background())
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 	// CH mock succeeds → entry should be deleted
-	if _, ok := w.revAgg["2025-06-15|g1|e1"]; ok {
+	if _, ok := w.revAgg["2025-06-15|g1|e1|USD"]; ok {
 		t.Error("expected revAgg entry to be deleted after successful flush")
 	}
 }
@@ -1225,12 +1225,12 @@ func TestFlush_RevAgg_ValidFormat(t *testing.T) {
 func TestFlush_RevAgg_SendError(t *testing.T) {
 	w, _ := testWorker(t)
 	getMockConn(t, w).batch = &mockBatch{sendErr: fmt.Errorf("send error")}
-	w.revAgg["2025-06-15|g1|e1"] = &revRow{revenue: 500, refunds: 50, failed: 2}
+	w.revAgg["2025-06-15|g1|e1|USD"] = &revRow{revenue: 500, refunds: 50, failed: 2}
 	err := w.flush(context.Background())
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
-	if _, ok := w.revAgg["2025-06-15|g1|e1"]; !ok {
+	if _, ok := w.revAgg["2025-06-15|g1|e1|USD"]; !ok {
 		t.Error("expected revAgg entry to remain after CH error")
 	}
 }
@@ -1537,7 +1537,7 @@ func TestProcessMessage_FullPaymentFlow(t *testing.T) {
 		t.Fatalf("flush payment batch: %v", err)
 	}
 
-	key := "2025-06-15|g1|prod"
+	key := "2025-06-15|g1|prod|USD"
 	rv := w.revAgg[key]
 	if rv.revenue != 500 {
 		t.Errorf("expected revenue=500, got %d", rv.revenue)

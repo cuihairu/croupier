@@ -366,10 +366,22 @@ export default function AnalyticsPaymentsPage() {
           <Tag color="blue">
             {intl.formatMessage(
               {
-                id: 'pages.analyticsPayments.summaryTag.revenue',
+                id:
+                  summary?.currencyState === 'mixed'
+                    ? 'pages.analyticsPayments.summaryTag.revenueMixed'
+                    : 'pages.analyticsPayments.summaryTag.revenue',
                 defaultMessage: '收入: {revenue}',
               },
-              { revenue: summary?.totals?.revenue || 0 },
+              // DATA-004: no combined revenue total exists on a mixed-currency
+              // window, so the tag discloses the split instead of one number.
+              {
+                revenue:
+                  summary?.currencyState === 'mixed'
+                    ? (summary?.revenueByCurrency || [])
+                        .map((row) => `${row.currency || '-'} ${row.revenue}`)
+                        .join(' / ')
+                    : summary?.totals?.revenue || 0,
+              },
             )}
           </Tag>
           <Tag color="gold">
@@ -401,7 +413,9 @@ export default function AnalyticsPaymentsPage() {
         >
           <Table
             size="small"
-            rowKey={(row) => row.date}
+            // DATA-004: one row per (date, currency) — dates repeat on a
+            // mixed window, so the key combines both.
+            rowKey={(row) => `${row.date}\u0000${row.currency ?? ''}`}
             dataSource={summary.items}
             pagination={false}
             columns={[
@@ -411,6 +425,14 @@ export default function AnalyticsPaymentsPage() {
                   defaultMessage: '日期',
                 }),
                 dataIndex: 'date',
+              },
+              {
+                title: intl.formatMessage({
+                  id: 'pages.analyticsPayments.column.currency',
+                  defaultMessage: '币种',
+                }),
+                dataIndex: 'currency',
+                render: (value: string) => value || '-',
               },
               {
                 title: intl.formatMessage({

@@ -91,19 +91,19 @@ func (b *revRecordingBatch) Close() error                  { return nil }
 // Helpers
 // ---------------------------------------------------------------------------
 
-const data021PaymentPayload = `{"ts":"2025-06-15T10:30:00Z","game_id":"g1","env":"e1","status":"success","amount_cents":100,"order_id":"o1"}`
+const data021PaymentPayload = `{"ts":"2025-06-15T10:30:00Z","game_id":"g1","env":"e1","status":"success","amount_cents":100,"order_id":"o1","currency":"USD"}`
 
-const data021RevKey = "2025-06-15|g1|e1"
+const data021RevKey = "2025-06-15|g1|e1|USD"
 
-// data021Revenue accumulates the daily_revenue rows across a set of recording
-// conns (the ReplacingMergeTree FINAL view: the surviving row per (d,game,env)
-// is the one with the greatest version).
+// data021Final accumulates the daily_revenue rows across a set of recording
+// conns (the ReplacingMergeTree FINAL view: the surviving row per
+// (d,game,env,currency) is the one with the greatest version).
 func data021Final(conn *revRecordingConn) (rev float64, ver uint64, found bool) {
 	for _, r := range conn.rowsFor("daily_revenue") {
-		// (d, game_id, env, revenue_cents, refunds_cents, failed, version)
-		v, _ := r.vals[6].(uint64)
+		// (d, game_id, env, currency, revenue_cents, refunds_cents, failed, version)
+		v, _ := r.vals[7].(uint64)
 		if !found || v > ver {
-			rev, ver, found = float64(r.vals[3].(uint64)), v, true
+			rev, ver, found = float64(r.vals[4].(uint64)), v, true
 		}
 	}
 	return
@@ -167,8 +167,9 @@ func TestRevenueRecovery_CrashAfterPaymentSendAndAck(t *testing.T) {
 	require.NoError(t, w2.flush(ctx))
 	rows := ch2.rowsFor("daily_revenue")
 	require.Len(t, rows, 1, "exactly one daily_revenue row")
-	assert.EqualValues(t, 100, rows[0].vals[3])
-	assert.EqualValues(t, rv.version, rows[0].vals[6], "the row carries the durable version")
+	assert.EqualValues(t, 100, rows[0].vals[4])
+	assert.Equal(t, "USD", rows[0].vals[3], "the row keeps the payment's currency")
+	assert.EqualValues(t, rv.version, rows[0].vals[7], "the row carries the durable version")
 	assert.Empty(t, data021DirtyRevenue(t, w2), "marker cleared after the row is durable")
 }
 
@@ -232,7 +233,7 @@ func TestRevenueRecovery_NewPaymentsAfterRestart(t *testing.T) {
 	w2.clickBatchSize = 0
 	w2.ensureGroups(ctx)
 
-	const later = `{"ts":"2025-06-15T11:00:00Z","game_id":"g1","env":"e1","status":"success","amount_cents":25,"order_id":"o2"}`
+	const later = `{"ts":"2025-06-15T11:00:00Z","game_id":"g1","env":"e1","status":"success","amount_cents":25,"order_id":"o2","currency":"USD"}`
 	id2 := w.rdb.XAdd(ctx, &redis.XAddArgs{Stream: w.streamPayments, Values: map[string]any{"data": later}}).Val()
 	require.NoError(t, w2.processMessage(ctx, w.streamPayments, redis.XMessage{ID: id2, Values: map[string]any{"data": []byte(later)}}))
 	require.NoError(t, w2.flushPaymentBatch(ctx))

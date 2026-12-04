@@ -42,17 +42,20 @@ func payments(ctx context.Context, svcCtx *svc.ServiceContext, req *PaymentsRequ
 		return nil, err
 	}
 
-	// DATA-057: ARPU and the pay rate require an active-user denominator.
-	// The previous fallback (denominator := payers on unconfigured source,
-	// query failure, or zero actives) fabricated a 100% pay rate and
-	// ARPU == ARPPU for every such window. Revenue, paying users and ARPPU
-	// stay verifiable regardless; ARPU/conversionRate are disclosed as
-	// unavailable (null) unless a usable sample exists.
+	// DATA-004: revenue is only combined within one currency. For a
+	// mixed-currency window Revenue/ARPPU stay 0 and the per-currency
+	// breakdown is the only valid view; clients must branch on
+	// currencyState before reading them.
 	metrics := PaymentsMetrics{
-		Revenue:      agg.Revenue,
-		Transactions: int(agg.Transactions),
-		PayingUsers:  int(agg.Payers),
-		ARPPU:        safeDivide(agg.Revenue, float64(agg.Payers)),
+		Revenue:           agg.Revenue,
+		Transactions:      int(agg.Transactions),
+		PayingUsers:       int(agg.Payers),
+		CurrencyState:     agg.CurrencyState,
+		Currency:          agg.Currency,
+		RevenueByCurrency: currencyAmounts(agg.ByCurrency),
+	}
+	if agg.CurrencyState != model.CurrencyStateMixed {
+		metrics.ARPPU = safeDivide(agg.Revenue, float64(agg.Payers))
 	}
 	switch {
 	case svcCtx.BehaviorModel == nil:
@@ -66,7 +69,12 @@ func payments(ctx context.Context, svcCtx *svc.ServiceContext, req *PaymentsRequ
 			metrics.ActiveSource = "no_active"
 		default:
 			arpuBase := float64(count)
-			arpu := safeDivide(agg.Revenue, arpuBase)
+			// ARPU is a money-per-person value: withheld for mixed-currency
+			// windows just like Revenue/ARPPU above.
+			var arpu float64
+			if agg.CurrencyState != model.CurrencyStateMixed {
+				arpu = safeDivide(agg.Revenue, arpuBase)
+			}
 			rate := safeDivide(float64(agg.Payers), arpuBase)
 			metrics.ActiveSource = "ok"
 			metrics.ActiveUsers = count
@@ -213,9 +221,41 @@ func paymentsSummary(ctx context.Context, svcCtx *svc.ServiceContext, req *Payme
 	} else {
 		items = summarizePayments(stats, groupBy)
 	}
+	state, currency, byCurrency := currencyStateOfStats(stats)
+	if state == model.CurrencyStateMixed {
+		// Payer heads are not additive across the day rows the breakdown was
+		// derived from, so the mixed disclosure takes the window-level
+		// aggregate's per-currency distinct counts (revenue/transactions are
+		// identical; only the payer column is refined).
+		agg, aggErr := svcCtx.PaymentsModel.AggregateRevenue(ctx, gameID, env, start, end)
+		if aggErr != nil {
+			return nil, aggErr
+		}
+		byCurrency = currencyAmounts(agg.ByCurrency)
+	}
 	return &PaymentsSummaryResponse{
-		Items: items,
+		Items:             items,
+		CurrencyState:     state,
+		Currency:          currency,
+		RevenueByCurrency: byCurrency,
 	}, nil
+}
+
+// currencyAmounts converts the model's per-currency breakdown to the API DTO.
+func currencyAmounts(rows []model.CurrencyRevenue) []CurrencyAmount {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make([]CurrencyAmount, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, CurrencyAmount{
+			Currency:     row.Currency,
+			Revenue:      row.Revenue,
+			Transactions: int(row.Transactions),
+			Payers:       int(row.Payers),
+		})
+	}
+	return out
 }
 
 func paymentsTransactions(ctx context.Context, svcCtx *svc.ServiceContext, req *PaymentsTransactionsRequest) (*PaymentsTransactionsResponse, error) {
@@ -308,12 +348,15 @@ func buildPaymentsTrends(stats []model.DailyRevenueStat) map[string]interface{} 
 
 	for _, stat := range stats {
 		date := stat.Day.Format("2006-01-02")
+		// DATA-004: one revenue point per (date, currency) — points of
+		// different currencies are never merged into one series value.
 		revenue = append(revenue, map[string]interface{}{
-			"date":    date,
-			"value":   stat.Revenue,
-			"payers":  stat.Payers,
-			"orders":  stat.Transactions,
-			"avgSale": safeDivide(stat.Revenue, float64(stat.Transactions)),
+			"date":     date,
+			"currency": stat.Currency,
+			"value":    stat.Revenue,
+			"payers":   stat.Payers,
+			"orders":   stat.Transactions,
+			"avgSale":  safeDivide(stat.Revenue, float64(stat.Transactions)),
 		})
 		transactions = append(transactions, map[string]interface{}{
 			"date":  date,
@@ -332,6 +375,52 @@ func buildPaymentsTrends(stats []model.DailyRevenueStat) map[string]interface{} 
 	}
 }
 
+// currencyStateOfStats classifies a day-row set for the summary/trend
+// responses (DATA-004). A mixed window carries no combined total; the derived
+// per-currency breakdown sums only additive day-row columns (revenue,
+// transactions). Payer counts are not additive across days, so the summary
+// handler refines them from the window-level aggregate before responding.
+func currencyStateOfStats(stats []model.DailyRevenueStat) (string, string, []CurrencyAmount) {
+	currencies := make([]string, 0, 2)
+	seen := make(map[string]struct{}, 2)
+	for _, stat := range stats {
+		if _, ok := seen[stat.Currency]; ok {
+			continue
+		}
+		seen[stat.Currency] = struct{}{}
+		currencies = append(currencies, stat.Currency)
+	}
+	switch len(currencies) {
+	case 0:
+		return model.CurrencyStateNone, "", nil
+	case 1:
+		return model.CurrencyStateSingle, currencies[0], nil
+	default:
+		byCurrency := make([]CurrencyAmount, 0, len(currencies))
+		for _, stat := range stats {
+			matched := false
+			for i := range byCurrency {
+				if byCurrency[i].Currency == stat.Currency {
+					byCurrency[i].Revenue += stat.Revenue
+					byCurrency[i].Transactions += int(stat.Transactions)
+					byCurrency[i].Payers += int(stat.Payers)
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				byCurrency = append(byCurrency, CurrencyAmount{
+					Currency:     stat.Currency,
+					Revenue:      stat.Revenue,
+					Transactions: int(stat.Transactions),
+					Payers:       int(stat.Payers),
+				})
+			}
+		}
+		return model.CurrencyStateMixed, "", byCurrency
+	}
+}
+
 func summarizePayments(stats []model.DailyRevenueStat, groupBy string) []PaymentsSummary {
 	if len(stats) == 0 {
 		return []PaymentsSummary{}
@@ -343,19 +432,20 @@ func summarizePayments(stats []model.DailyRevenueStat, groupBy string) []Payment
 
 	switch groupBy {
 	case "week":
-		return aggregateBy(stats, func(t time.Time) string {
+		return aggregateByCurrency(stats, func(t time.Time) string {
 			year, week := t.ISOWeek()
 			return fmt.Sprintf("%d-W%02d", year, week)
-		})
+		}, nil)
 	case "month":
-		return aggregateBy(stats, func(t time.Time) string {
+		return aggregateByCurrency(stats, func(t time.Time) string {
 			return t.Format("2006-01")
-		})
+		}, nil)
 	default:
 		items := make([]PaymentsSummary, 0, len(stats))
 		for _, stat := range stats {
 			items = append(items, PaymentsSummary{
 				Date:         stat.Day.Format("2006-01-02"),
+				Currency:     stat.Currency,
 				Revenue:      stat.Revenue,
 				Transactions: int(stat.Transactions),
 				Users:        int(stat.Payers),
@@ -365,38 +455,8 @@ func summarizePayments(stats []model.DailyRevenueStat, groupBy string) []Payment
 	}
 }
 
-func aggregateBy(stats []model.DailyRevenueStat, keyFn func(time.Time) string) []PaymentsSummary {
-	buckets := make(map[string]*PaymentsSummary)
-	order := []string{}
-	for _, stat := range stats {
-		key := keyFn(stat.Day)
-		if key == "" {
-			key = stat.Day.Format("2006-01-02")
-		}
-		if _, ok := buckets[key]; !ok {
-			buckets[key] = &PaymentsSummary{
-				Date: key,
-			}
-			order = append(order, key)
-		}
-		entry := buckets[key]
-		entry.Revenue += stat.Revenue
-		entry.Transactions += int(stat.Transactions)
-		entry.Users += int(stat.Payers)
-	}
-
-	items := make([]PaymentsSummary, 0, len(order))
-	for _, key := range order {
-		items = append(items, *buckets[key])
-	}
-	return items
-}
-
-// summarizePaymentsWithPayerDays aggregates day rows into week/month
-// buckets like aggregateBy, but the user count is the window-level distinct
-// payer count (DATA-056): payerDays are (day, user) pairs of the same scope,
-// deduped per bucket by user id, so a player paying on multiple days of the
-// same week counts once. Revenue/transactions stay the summed day semantics.
+// aggregateBy buckets day rows by period AND currency: rows of different
+// currencies stay separate items (DATA-004).
 func summarizePaymentsWithPayerDays(stats []model.DailyRevenueStat, payerDays []model.PayerDay, groupBy string) []PaymentsSummary {
 	groupBy = strings.ToLower(strings.TrimSpace(groupBy))
 	if groupBy != "week" && groupBy != "month" {
@@ -416,41 +476,62 @@ func summarizePaymentsWithPayerDays(stats []model.DailyRevenueStat, payerDays []
 		}
 	}
 
+	return aggregateByCurrency(stats, keyFn, payerDays)
+}
+
+// aggregateByCurrency folds day rows into (bucket, currency) items. When
+// payerDays is non-nil the user count per item is the bucket-local distinct
+// payer count within that item's currency (DATA-056 + DATA-004); otherwise
+// the day rows' payer counts are added.
+func aggregateByCurrency(stats []model.DailyRevenueStat, keyFn func(time.Time) string, payerDays []model.PayerDay) []PaymentsSummary {
 	buckets := make(map[string]*PaymentsSummary)
 	order := []string{}
+	bucketKey := func(date, currency string) string {
+		return date + "\x00" + currency
+	}
 	for _, stat := range stats {
 		key := keyFn(stat.Day)
 		if key == "" {
 			key = stat.Day.Format("2006-01-02")
 		}
-		if _, ok := buckets[key]; !ok {
-			buckets[key] = &PaymentsSummary{Date: key}
-			order = append(order, key)
+		bk := bucketKey(key, stat.Currency)
+		if _, ok := buckets[bk]; !ok {
+			buckets[bk] = &PaymentsSummary{
+				Date:     key,
+				Currency: stat.Currency,
+			}
+			order = append(order, bk)
 		}
-		entry := buckets[key]
+		entry := buckets[bk]
 		entry.Revenue += stat.Revenue
 		entry.Transactions += int(stat.Transactions)
+		if payerDays == nil {
+			entry.Users += int(stat.Payers)
+		}
 	}
-	// Bucket-local distinct payer identity: one user per bucket key, never
-	// counted twice for a second payment in the same week/month.
-	seen := make(map[string]map[string]struct{})
-	for _, pd := range payerDays {
-		key := keyFn(pd.Day)
-		if key == "" {
-			key = pd.Day.Format("2006-01-02")
+	if payerDays != nil {
+		// Bucket+currency-local distinct payer identity: one user per (bucket
+		// key, currency), never counted twice for a second payment in the
+		// same week/month.
+		seen := make(map[string]map[string]struct{})
+		for _, pd := range payerDays {
+			key := keyFn(pd.Day)
+			if key == "" {
+				key = pd.Day.Format("2006-01-02")
+			}
+			bk := bucketKey(key, pd.Currency)
+			users, ok := seen[bk]
+			if !ok {
+				users = make(map[string]struct{})
+				seen[bk] = users
+			}
+			users[pd.UserID] = struct{}{}
 		}
-		if _, ok := buckets[key]; !ok {
-			continue // pair outside the day rows (e.g. zero-amount day) — not in this window's buckets
+		for bk, users := range seen {
+			if entry, ok := buckets[bk]; ok {
+				entry.Users = len(users)
+			}
 		}
-		set := seen[key]
-		if set == nil {
-			set = make(map[string]struct{})
-			seen[key] = set
-		}
-		set[pd.UserID] = struct{}{}
-	}
-	for _, key := range order {
-		buckets[key].Users = len(seen[key])
 	}
 
 	items := make([]PaymentsSummary, 0, len(order))

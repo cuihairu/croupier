@@ -143,7 +143,7 @@ func TestWarehouseHandlersReturnPoints(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"online":9`)
 
 	conn = &fakeConn{rows: [][]any{
-		{time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(100), uint64(5), uint64(1)},
+		{time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC), "game-a", "prod", "USD", uint64(100), uint64(5), uint64(1)},
 	}}
 	withFakeConn(t, conn)
 	ctx, rec = newCoverageGinContext(http.MethodGet, "/api/v1/analytics/warehouse/revenue?gameId=game-a", "")
@@ -151,6 +151,7 @@ func TestWarehouseHandlersReturnPoints(t *testing.T) {
 	handler.WarehouseRevenue(ctx)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"revenueCents":100`)
+	assert.Contains(t, rec.Body.String(), `"currency":"USD"`)
 }
 
 func TestWarehouseHandlersMapErrors(t *testing.T) {

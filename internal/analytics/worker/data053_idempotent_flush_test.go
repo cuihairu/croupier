@@ -58,7 +58,7 @@ func TestFlushHold_RecoveryAfterWarehouseRecovers(t *testing.T) {
 	assert.Empty(t, w.paymentAcks)
 	assert.Empty(t, mustPending(t, w, w.streamPayments), "delivered row ACKs its message")
 	require.Len(t, good.rows, 1, "the held row lands exactly once")
-	rv := w.revAgg["2025-06-15|g1|e1"]
+	rv := w.revAgg["2025-06-15|g1|e1|"]
 	require.NotNil(t, rv)
 	assert.EqualValues(t, 100, rv.revenue, "revenue commits exactly once after recovery")
 	assert.False(t, mr.Exists("analytics:transfer:dead:"+w.streamPayments+":"+id))
@@ -117,9 +117,9 @@ func TestFlushHold_DeadLettersUndecodablePayload(t *testing.T) {
 // commit revenue exactly once.
 func TestCommitRevenue_DuplicateRefsCommitOnce(t *testing.T) {
 	w, _ := testWorker(t)
-	ref := ackRef{stream: w.streamPayments, id: "1-1", revKey: "2025-06-15|g1|e1", rev: &revRow{revenue: 100}}
-	w.commitRevenue([]ackRef{ref, {stream: w.streamPayments, id: "1-1", revKey: "2025-06-15|g1|e1", rev: &revRow{revenue: 100}}})
-	rv := w.revAgg["2025-06-15|g1|e1"]
+	ref := ackRef{stream: w.streamPayments, id: "1-1", revKey: "2025-06-15|g1|e1|USD", rev: &revRow{revenue: 100}}
+	w.commitRevenue([]ackRef{ref, {stream: w.streamPayments, id: "1-1", revKey: "2025-06-15|g1|e1|USD", rev: &revRow{revenue: 100}}})
+	rv := w.revAgg["2025-06-15|g1|e1|USD"]
 	require.NotNil(t, rv)
 	assert.EqualValues(t, 100, rv.revenue)
 }

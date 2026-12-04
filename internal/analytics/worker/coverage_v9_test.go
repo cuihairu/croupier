@@ -338,11 +338,11 @@ func TestFlushDailyRevenueErrorPathsV9(t *testing.T) {
 	// PrepareBatch failure.
 	w, _ := testWorker(t)
 	w.ch = &stubConnV9{mockConn: getMockConn(t, w), prepareErr: errors.New("pb")}
-	w.revAgg["2025-06-15|g1|e1"] = &revRow{revenue: 10}
+	w.revAgg["2025-06-15|g1|e1|USD"] = &revRow{revenue: 10}
 	if err := w.flush(ctx); err != nil {
 		t.Fatalf("flush = %v", err)
 	}
-	if _, ok := w.revAgg["2025-06-15|g1|e1"]; !ok {
+	if _, ok := w.revAgg["2025-06-15|g1|e1|USD"]; !ok {
 		t.Error("key should remain after PrepareBatch failure")
 	}
 
@@ -350,7 +350,7 @@ func TestFlushDailyRevenueErrorPathsV9(t *testing.T) {
 	w2, _ := testWorker(t)
 	w2.ch = &stubConnV9{mockConn: getMockConn(t, w2),
 		retBatch: &appendErrBatchV9{mockBatch: &mockBatch{}, appendErr: errors.New("ab")}}
-	w2.revAgg["2025-06-15|g1|e1"] = &revRow{revenue: 10}
+	w2.revAgg["2025-06-15|g1|e1|USD"] = &revRow{revenue: 10}
 	if err := w2.flush(ctx); err != nil {
 		t.Fatalf("flush = %v", err)
 	}

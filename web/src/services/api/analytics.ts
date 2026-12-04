@@ -29,6 +29,44 @@ function withAnalyticsScope(params?: AnalyticsParams): AnalyticsParams {
 
 // Overview KPI
 
+// DATA-004: how a money figure's currency dimension reads. "single" means the
+// window recorded one currency so a combined total is valid; "mixed" means the
+// combined total is withheld and revenueByCurrency is the only valid view;
+// "none" means the window has no revenue rows at all.
+export type AnalyticsCurrencyState = 'none' | 'single' | 'mixed';
+
+// One currency's slice of a money aggregate (DATA-004). Amounts of different
+// currencies are never added together, on the backend or in the UI.
+export type AnalyticsCurrencyAmount = {
+  currency: string;
+  revenue: number;
+  transactions: number;
+  payers: number;
+};
+
+function currencyState(state?: string | null): AnalyticsCurrencyState {
+  return state === 'single' || state === 'mixed' ? state : 'none';
+}
+
+// Revenue trend points arrive per (date, currency). Grouping them by currency
+// keeps each currency its own time series: the amounts stay comparable and are
+// never summed into one line. An empty currency is its own bucket (the record
+// declared no currency code).
+function groupRevenuePointsByCurrency(
+  points: Array<{ date?: string; revenue?: number; value?: number; currency?: string }>,
+): Array<{ currency: string; points: [string, number][] }> {
+  const buckets = new Map<string, [string, number][]>();
+  points.forEach((point) => {
+    const currency = point.currency || '';
+    const list = buckets.get(currency) || [];
+    list.push([point.date || '', Number(point.revenue ?? point.value ?? 0)]);
+    buckets.set(currency, list);
+  });
+  return Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, pts]) => ({ currency, points: pts }));
+}
+
 // RetentionMetric mirrors the backend retention figure (DATA-027): value is
 // only meaningful when status is "ok", and 0 is a real zero.
 export type AnalyticsRetentionMetric = {
@@ -74,6 +112,17 @@ export async function fetchAnalyticsOverview(params?: AnalyticsParams) {
       retentionD1?: AnalyticsRetentionMetric;
       retentionD7?: AnalyticsRetentionMetric;
       retentionD30?: AnalyticsRetentionMetric;
+      // DATA-027/DATA-004 shared disclosure family: revenue/arpu/arppu are
+      // only valid on a single-currency window ("single"). On "mixed" they
+      // arrive 0 and revenueByCurrency is the only valid revenue view.
+      currencyState?: string;
+      currency?: string;
+      revenueByCurrency?: Array<{
+        currency?: string;
+        revenue?: number;
+        transactions?: number;
+        payers?: number;
+      }>;
     };
     peakOnline?: {
       points?: Array<{ date?: string; value?: number }>;
@@ -82,7 +131,9 @@ export async function fetchAnalyticsOverview(params?: AnalyticsParams) {
     trends?: {
       newUsers?: Array<{ date?: string; value?: number }>;
       activeUsers?: Array<{ date?: string; value?: number }>;
-      revenue?: Array<{ date?: string; revenue?: number; value?: number }>;
+      // DATA-004: revenue points are per (date, currency); a mixed window has
+      // several points per date.
+      revenue?: Array<{ date?: string; revenue?: number; value?: number; currency?: string }>;
     };
   }>('/api/v1/analytics/overview', { params: analyticsRequestParams(params) });
   const metrics = response.metrics || {};
@@ -102,6 +153,14 @@ export async function fetchAnalyticsOverview(params?: AnalyticsParams) {
     d1: retentionValue(metrics.retentionD1),
     d7: retentionValue(metrics.retentionD7),
     d30: retentionValue(metrics.retentionD30),
+    currencyState: currencyState(metrics.currencyState),
+    currency: metrics.currency || '',
+    revenueByCurrency: (metrics.revenueByCurrency || []).map((row) => ({
+      currency: row.currency || '',
+      revenue: Number(row.revenue || 0),
+      transactions: Number(row.transactions || 0),
+      payers: Number(row.payers || 0),
+    })),
     retention: {
       d1: metrics.retentionD1 ?? null,
       d7: metrics.retentionD7 ?? null,
@@ -115,9 +174,17 @@ export async function fetchAnalyticsOverview(params?: AnalyticsParams) {
       peakOnline: (response.peakOnline?.points || []).map(
         (point) => [point.date || '', Number(point.value || 0)] as [string, number],
       ),
-      revenue: (trends.revenue || []).map(
-        (item) => [item.date || '', Number(item.revenue ?? item.value ?? 0)] as [string, number],
-      ),
+      // DATA-004: revenue points are per (date, currency). On a mixed window
+      // the single-currency series is withheld from the UI and the
+      // per-currency series below is the valid view.
+      revenue:
+        currencyState(metrics.currencyState) === 'mixed'
+          ? []
+          : (trends.revenue || []).map(
+              (item) =>
+                [item.date || '', Number(item.revenue ?? item.value ?? 0)] as [string, number],
+            ),
+      revenueSeriesByCurrency: groupRevenuePointsByCurrency(trends.revenue || []),
     },
     peakOnlineMeta: response.peakOnline?.meta ?? null,
   };
@@ -295,19 +362,51 @@ export async function fetchAnalyticsPaymentsSummary(params?: AnalyticsParams) {
   const source = analyticsRequestParams(params);
   if (source.groupBy == null) source.groupBy = 'day';
   const response = await request<{
-    items?: Array<{ date?: string; revenue?: number; transactions?: number; users?: number }>;
+    // DATA-004: buckets are per (date, currency). currencyState discloses
+    // whether a combined revenue total exists for the window ("single") or
+    // the per-bucket rows are the only valid view ("mixed").
+    items?: Array<{
+      date?: string;
+      revenue?: number;
+      transactions?: number;
+      users?: number;
+      currency?: string;
+    }>;
+    currencyState?: string;
+    currency?: string;
+    revenueByCurrency?: Array<{
+      currency?: string;
+      revenue?: number;
+      transactions?: number;
+      payers?: number;
+    }>;
   }>('/api/v1/analytics/payments/summary', { params: source });
   const items = (response.items || []).map((item) => ({
     date: item.date || '',
     revenue: Number(item.revenue || 0),
     transactions: Number(item.transactions || 0),
     users: Number(item.users || 0),
+    currency: item.currency || '',
   }));
+  const state = currencyState(response.currencyState);
   return {
+    currencyState: state,
+    currency: response.currency || '',
+    // DATA-004: on a mixed window the backend sends no combined revenue total
+    // — only this breakdown, so the UI shows the split instead of a sum.
+    revenueByCurrency: (response.revenueByCurrency || []).map((row) => ({
+      currency: row.currency || '',
+      revenue: Number(row.revenue || 0),
+      transactions: Number(row.transactions || 0),
+      payers: Number(row.payers || 0),
+    })),
     totals: {
-      revenue: items.reduce((sum, item) => sum + Number(item.revenue || 0), 0),
-      transactions: items.reduce((sum, item) => sum + Number(item.transactions || 0), 0),
-      users: items.reduce((sum, item) => sum + Number(item.users || 0), 0),
+      // A combined revenue total only exists on a single-currency window;
+      // summing the per-currency rows would add amounts of different
+      // currencies together, so the total is withheld on "mixed".
+      revenue: state === 'mixed' ? 0 : items.reduce((sum, item) => sum + item.revenue, 0),
+      transactions: items.reduce((sum, item) => sum + item.transactions, 0),
+      users: items.reduce((sum, item) => sum + item.users, 0),
     },
     byChannel: [],
     byPlatform: [],
@@ -560,6 +659,9 @@ export type WarehouseRevenuePoint = {
   revenueCents: number;
   refundsCents: number;
   failed: number;
+  // DATA-004: the row's recorded currency; rows of different currencies are
+  // never summed into one series by the chart (it splits by it).
+  currency?: string;
 };
 
 export async function fetchWarehouseDAU(params?: AnalyticsParams) {

@@ -59,7 +59,23 @@ export interface PaymentSummary {
   byRegion: RegionData[];
   byCity: CityData[];
   byProduct: ProductData[];
-  items: Array<{ date: string; revenue: number; transactions: number; users: number }>;
+  // DATA-004: currency dimension of the window's revenue. "mixed" means no
+  // combined totals.revenue exists — revenueByCurrency is the valid view.
+  currencyState?: string;
+  currency?: string;
+  revenueByCurrency?: Array<{
+    currency: string;
+    revenue: number;
+    transactions: number;
+    payers: number;
+  }>;
+  items: Array<{
+    date: string;
+    revenue: number;
+    transactions: number;
+    users: number;
+    currency?: string;
+  }>;
 }
 
 export interface Transaction {

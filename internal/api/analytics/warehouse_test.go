@@ -144,17 +144,19 @@ func TestWarehouseOnline_SumGroupByMinute(t *testing.T) {
 
 func TestWarehouseRevenue_ScanFields(t *testing.T) {
 	conn := &fakeConn{rows: [][]any{
-		{time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC), "game-a", "prod", uint64(9900), uint64(500), uint64(2)},
+		{time.Date(2026, 8, 24, 0, 0, 0, 0, time.UTC), "game-a", "prod", "USD", uint64(9900), uint64(500), uint64(2)},
 	}}
 	withFakeConn(t, conn)
 
 	resp, err := NewService(nil).WarehouseRevenue(warehouseScopeCtx("game-a", "prod"), &WarehouseRevenueRequest{Days: 7})
 	require.NoError(t, err)
 	require.Len(t, resp.Points, 1)
+	assert.Equal(t, "USD", resp.Points[0].Currency)
 	assert.Equal(t, uint64(9900), resp.Points[0].RevenueCents)
 	assert.Equal(t, uint64(500), resp.Points[0].RefundsCents)
 	assert.Equal(t, uint64(2), resp.Points[0].Failed)
 	assert.Contains(t, conn.query, "FROM analytics.daily_revenue FINAL")
+	assert.Contains(t, conn.query, "currency")
 }
 
 func TestWarehouse_DisabledReturnsSentinel(t *testing.T) {

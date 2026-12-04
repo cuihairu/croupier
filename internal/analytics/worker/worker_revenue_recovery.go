@@ -246,6 +246,25 @@ func (w *Worker) restoreAggRevenue(ctx context.Context) {
 		if _, exists := w.revAgg[revKey]; exists {
 			continue
 		}
+		// DATA-004 upgrade window: keys from before the currency dimension
+		// have three segments and hold a cross-currency sum that cannot be
+		// split. The 012 migration rebuilt daily_revenue history per currency
+		// from the payments detail (which retains the original currency), so
+		// the stale cumulative is superseded: drop the marker and progress
+		// fields instead of restoring a number the row layout can no longer
+		// represent. Any not-yet-committed payment redelivers and re-advances
+		// under its new four-segment key.
+		if strings.Count(revKey, "|") != 3 {
+			slog.Warn("agg revenue restore: legacy revKey without currency dropped", "key", revKey)
+			_ = w.rdb.SRem(ctx, w.aggDirtySet, aggDirtyRevenuePrefix+revKey).Err()
+			_ = w.rdb.HDel(ctx, w.revProgressSet,
+				revProgressKey(revKey, "rev"),
+				revProgressKey(revKey, "ref"),
+				revProgressKey(revKey, "fail"),
+				revProgressKey(revKey, "ver"),
+			).Err()
+			continue
+		}
 		// A hash with no component fields cannot be restored: writing the
 		// resulting zeros would overwrite the real ClickHouse rows (a fresh
 		// wall-clock version wins the ReplacingMergeTree comparison). Leave

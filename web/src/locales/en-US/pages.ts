@@ -181,7 +181,8 @@ export default {
   'pages.analytics.warehouse.title': 'Analytics Warehouse',
   'pages.analytics.warehouse.chart.dau': 'DAU / new users (last 14 days)',
   'pages.analytics.warehouse.chart.online': 'Online by minute (last 60 minutes)',
-  'pages.analytics.warehouse.chart.revenue': 'Daily revenue (last 14 days, in cents)',
+  'pages.analytics.warehouse.chart.revenue':
+    'Daily revenue (last 14 days, in cents, split by currency)',
   'pages.analytics.warehouse.disabled.title': 'Analytics warehouse not enabled',
   'pages.analytics.warehouse.disabled.description':
     'This deployment has no ClickHouse analytics pipeline configured (CLICKHOUSE_DSN). Set CLICKHOUSE_DSN on the server and enable the analytics profile, then retry.',

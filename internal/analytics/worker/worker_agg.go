@@ -286,13 +286,13 @@ func (w *Worker) flush(ctx context.Context) error {
 	// flush daily_revenue
 	for rk, rv := range revSnap {
 		sp := strings.Split(rk, "|")
-		if len(sp) != 3 {
+		if len(sp) != 4 {
 			// Bad key kept (original semantics: continue without delete, so a retry can fix
 			// it).
 			w.remergeRev(rk, rv)
 			continue
 		}
-		day, game, env := sp[0], sp[1], sp[2]
+		day, game, env, currency := sp[0], sp[1], sp[2], sp[3]
 		d, _ := time.Parse("2006-01-02", day)
 		// DATA-021: the snapshot row is a cumulative total, not an increment.
 		// Its durable version (Redis INCR, strictly monotonic per revKey
@@ -305,13 +305,15 @@ func (w *Worker) flush(ctx context.Context) error {
 		if ver == 0 {
 			ver = uint64(time.Now().Unix())
 		}
-		batch, err := w.ch.PrepareBatch(ctx, "INSERT INTO analytics.daily_revenue (d, game_id, env, revenue_cents, refunds_cents, failed, version)")
+		// DATA-004: currency is part of the row key — one row per
+		// (game, env, currency, day), never a cross-currency sum.
+		batch, err := w.ch.PrepareBatch(ctx, "INSERT INTO analytics.daily_revenue (d, game_id, env, currency, revenue_cents, refunds_cents, failed, version)")
 		if err != nil {
 			slog.Warn("ch daily_revenue", "err", err)
 			w.remergeRev(rk, rv)
 			continue
 		}
-		if err := batch.Append(d, game, env, rv.revenue, rv.refunds, rv.failed, ver); err != nil {
+		if err := batch.Append(d, game, env, currency, rv.revenue, rv.refunds, rv.failed, ver); err != nil {
 			slog.Warn("daily_revenue append", "err", err)
 			w.remergeRev(rk, rv)
 			continue

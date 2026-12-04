@@ -5,7 +5,11 @@ import { FormattedMessage, useIntl } from '@umijs/max';
 import { useThemeAccent } from '@/hooks/useThemePref';
 import { exportToXLSX } from '@/utils/export';
 import { fetchAnalyticsOverview } from '@/services/api/analytics';
-import type { AnalyticsPeakOnlineMeta, AnalyticsRetentionMetric } from '@/services/api/analytics';
+import type {
+  AnalyticsCurrencyAmount,
+  AnalyticsPeakOnlineMeta,
+  AnalyticsRetentionMetric,
+} from '@/services/api/analytics';
 
 interface OverviewData {
   dau?: number;
@@ -29,10 +33,19 @@ interface OverviewData {
   payRate?: number | null;
   arpu?: number;
   arppu?: number;
+  // DATA-004: revenue's currency dimension. "single" => a combined total is
+  // valid; "mixed" => the backend withholds revenue/arpu/arppu and
+  // revenueByCurrency is the only valid view; "none" => no revenue rows.
+  currencyState?: string;
+  currency?: string;
+  revenueByCurrency?: AnalyticsCurrencyAmount[];
   series?: {
     newUsers?: [string | number, number][];
     peakOnline?: [string | number, number][];
     revenue?: [string | number, number][];
+    // Per-currency revenue time series, split so amounts of different
+    // currencies are never drawn as one combined line.
+    revenueSeriesByCurrency?: Array<{ currency: string; points: [string, number][] }>;
   };
 }
 
@@ -68,9 +81,15 @@ export default function AnalyticsOverviewPage() {
       ['retention_d7', data?.d7 ?? ''],
       ['retention_d30', data?.d30 ?? ''],
       ['pay_rate', data?.payRate ?? ''],
-      ['arpu', data?.arpu || 0],
-      ['arppu', data?.arppu || 0],
-      ['revenue', data?.revenue || 0],
+      ['arpu', revenueMixed ? '' : data?.arpu || 0],
+      ['arppu', revenueMixed ? '' : data?.arppu || 0],
+      ['revenue', revenueMixed ? '' : data?.revenue || 0],
+      // One column per currency on a mixed window: the breakdown, never a
+      // combined total.
+      ...(data?.revenueByCurrency || []).map((row) => [
+        `revenue_${row.currency || 'unknown'}`,
+        row.revenue,
+      ]),
     ];
     const ser = data?.series || {};
     const seriesRows = [['time', 'new_users', 'peak_online', 'revenue_cents']];
@@ -116,6 +135,15 @@ export default function AnalyticsOverviewPage() {
   const d1View = retentionView(data?.retention?.d1);
   const d7View = retentionView(data?.retention?.d7);
   const d30View = retentionView(data?.retention?.d30);
+
+  // DATA-004: on a mixed-currency window the money figures are withheld
+  // (revenue/arpu/arppu are 0) — render a placeholder plus the per-currency
+  // breakdown instead of a false combined total.
+  const revenueMixed = data?.currencyState === 'mixed';
+  const currencyLabel = data?.currency || '';
+  const revenueBreakdownText = (data?.revenueByCurrency || [])
+    .map((row) => `${row.currency || '-'} ${row.revenue}`)
+    .join(' · ');
 
   // DATA-028: disclose the peak series' sampling granularity and covered day
   // range next to the chart, so gaps are visible instead of reading as zeros.
@@ -215,7 +243,11 @@ export default function AnalyticsOverviewPage() {
                     id: 'pages.analyticsOverview.stat.revenue',
                     defaultMessage: '收入',
                   }),
-                  value: data?.revenue || 0,
+                  // DATA-004: no combined number exists on a mixed window;
+                  // the per-currency breakdown is shown instead.
+                  value: revenueMixed ? '-' : data?.revenue || 0,
+                  suffix: revenueMixed ? '' : currencyLabel,
+                  description: revenueMixed ? revenueBreakdownText : undefined,
                 }}
               />
             </Col>
@@ -237,13 +269,13 @@ export default function AnalyticsOverviewPage() {
             <Col span={8}>
               <StatisticCard
                 loading={loading}
-                statistic={{ title: 'ARPU', value: data?.arpu || 0 }}
+                statistic={{ title: 'ARPU', value: revenueMixed ? '-' : data?.arpu || 0 }}
               />
             </Col>
             <Col span={8}>
               <StatisticCard
                 loading={loading}
-                statistic={{ title: 'ARPPU', value: data?.arppu || 0 }}
+                statistic={{ title: 'ARPPU', value: revenueMixed ? '-' : data?.arppu || 0 }}
               />
             </Col>
           </Row>

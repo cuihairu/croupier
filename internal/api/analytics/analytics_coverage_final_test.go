@@ -276,12 +276,13 @@ func TestDecodeTransactionsPayload_MarshalError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// aggregateBy: keyFn returning an empty string -> falls back to the date string key.
+// aggregateByCurrency: keyFn returning an empty string -> falls back to the
+// date string key.
 func TestAggregateBy_EmptyKeyFallsBackToDate(t *testing.T) {
 	day := time.Date(2026, 3, 14, 0, 0, 0, 0, time.UTC)
-	items := aggregateBy([]model.DailyRevenueStat{{Day: day, Revenue: 12.5}}, func(time.Time) string {
+	items := aggregateByCurrency([]model.DailyRevenueStat{{Day: day, Revenue: 12.5}}, func(time.Time) string {
 		return ""
-	})
+	}, nil)
 	require.Len(t, items, 1)
 	assert.Equal(t, "2026-03-14", items[0].Date)
 	assert.Equal(t, 12.5, items[0].Revenue)

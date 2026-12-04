@@ -434,9 +434,9 @@ func TestParseFloatValue_WhitespaceString(t *testing.T) {
 func TestAggregateBy_EmptyStats(t *testing.T) {
 	t.Parallel()
 
-	items := aggregateBy([]model.DailyRevenueStat{}, func(t time.Time) string {
+	items := aggregateByCurrency([]model.DailyRevenueStat{}, func(t time.Time) string {
 		return t.Format("2006-01-02")
-	})
+	}, nil)
 
 	if len(items) != 0 {
 		t.Fatalf("expected empty items, got %v", items)
@@ -453,10 +453,10 @@ func TestAggregateBy_MultipleBuckets(t *testing.T) {
 		{Day: date2, Revenue: 20, Transactions: 2, Payers: 2},
 	}
 
-	items := aggregateBy(stats, func(t time.Time) string {
+	items := aggregateByCurrency(stats, func(t time.Time) string {
 		year, week := t.ISOWeek()
 		return fmt.Sprintf("%d-W%02d", year, week)
-	})
+	}, nil)
 
 	if len(items) != 2 {
 		t.Fatalf("expected 2 aggregated items, got %d", len(items))

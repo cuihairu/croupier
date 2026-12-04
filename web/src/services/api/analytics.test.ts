@@ -189,6 +189,9 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
       d7: null,
       d30: null,
       retention: { d1: null, d7: null, d30: null },
+      currencyState: 'none',
+      currency: '',
+      revenueByCurrency: [],
       series: {
         newUsers: [['', 0]],
         peakOnline: [],
@@ -196,6 +199,16 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
           ['d', 5],
           ['d2', 7],
           ['', 0],
+        ],
+        revenueSeriesByCurrency: [
+          {
+            currency: '',
+            points: [
+              ['d', 5],
+              ['d2', 7],
+              ['', 0],
+            ],
+          },
         ],
       },
       peakOnlineMeta: null,
@@ -219,7 +232,10 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
       d7: null,
       d30: null,
       retention: { d1: null, d7: null, d30: null },
-      series: { newUsers: [], peakOnline: [], revenue: [] },
+      currencyState: 'none',
+      currency: '',
+      revenueByCurrency: [],
+      series: { newUsers: [], peakOnline: [], revenue: [], revenueSeriesByCurrency: [] },
       peakOnlineMeta: null,
     });
   });
@@ -789,7 +805,12 @@ describe('economy ledger API adapter (DATA-034)', () => {
   beforeEach(() => mockedRequest.mockReset());
 
   it('fetches the economy projection with scope and narrows', async () => {
-    mockedRequest.mockResolvedValue({ currencies: [], inventory: [], reconciliation: [], health: {} });
+    mockedRequest.mockResolvedValue({
+      currencies: [],
+      inventory: [],
+      reconciliation: [],
+      health: {},
+    });
 
     await expect(
       fetchEconomy({ days: 7, currency: 'gold', userId: '1001' }),
@@ -822,6 +843,132 @@ describe('economy ledger API adapter (DATA-034)', () => {
       'no_flow_data',
       'ledger_discrepancy',
       'unverifiable',
+    ]);
+  });
+});
+
+describe('analytics currency dimension (DATA-004)', () => {
+  beforeEach(() => mockedRequest.mockReset());
+
+  it('discloses a mixed overview window and withholds the combined series', async () => {
+    mockedRequest.mockResolvedValue({
+      metrics: {
+        revenue: 0,
+        currencyState: 'mixed',
+        revenueByCurrency: [
+          { currency: 'USD', revenue: 15, transactions: 2, payers: 2 },
+          { currency: 'EUR', revenue: 30, transactions: 1, payers: 1 },
+        ],
+      },
+      trends: {
+        revenue: [
+          { date: '2026-05-01', revenue: 10, currency: 'USD' },
+          { date: '2026-05-02', revenue: 5, currency: 'USD' },
+          { date: '2026-05-01', revenue: 30, currency: 'EUR' },
+        ],
+      },
+    });
+
+    const result = await fetchAnalyticsOverview();
+    expect(result.currencyState).toBe('mixed');
+    expect(result.revenueByCurrency).toEqual([
+      { currency: 'USD', revenue: 15, transactions: 2, payers: 2 },
+      { currency: 'EUR', revenue: 30, transactions: 1, payers: 1 },
+    ]);
+    // The combined sparkline is withheld: per-date points of two currencies
+    // would draw one meaningless line.
+    expect(result.series.revenue).toEqual([]);
+    // Each currency keeps its own time series instead.
+    expect(result.series.revenueSeriesByCurrency).toEqual([
+      {
+        currency: 'EUR',
+        points: [['2026-05-01', 30]],
+      },
+      {
+        currency: 'USD',
+        points: [
+          ['2026-05-01', 10],
+          ['2026-05-02', 5],
+        ],
+      },
+    ]);
+  });
+
+  it('keeps a single-currency overview series and names the currency', async () => {
+    mockedRequest.mockResolvedValue({
+      metrics: { revenue: 19.5, currencyState: 'single', currency: 'USD' },
+      trends: { revenue: [{ date: '2026-05-01', revenue: 19.5, currency: 'USD' }] },
+    });
+
+    const result = await fetchAnalyticsOverview();
+    expect(result.currencyState).toBe('single');
+    expect(result.currency).toBe('USD');
+    expect(result.series.revenue).toEqual([['2026-05-01', 19.5]]);
+    expect(result.series.revenueSeriesByCurrency).toEqual([
+      { currency: 'USD', points: [['2026-05-01', 19.5]] },
+    ]);
+  });
+
+  it('does not sum per-currency payment summary rows and forwards the breakdown', async () => {
+    mockedRequest.mockResolvedValue({
+      currencyState: 'mixed',
+      revenueByCurrency: [
+        { currency: 'USD', revenue: 15, transactions: 2, payers: 2 },
+        { currency: 'EUR', revenue: 40, transactions: 1, payers: 1 },
+      ],
+      items: [
+        { date: '2026-05-01', revenue: 10, transactions: 1, users: 1, currency: 'USD' },
+        { date: '2026-05-01', revenue: 5, transactions: 1, users: 1, currency: 'USD' },
+        { date: '2026-05-01', revenue: 40, transactions: 1, users: 1, currency: 'EUR' },
+      ],
+    });
+
+    const result = await fetchAnalyticsPaymentsSummary();
+    expect(result.currencyState).toBe('mixed');
+    // The combined total is withheld (0) — never 55 by adding the EUR row;
+    // the mixed tag renders revenueByCurrency instead.
+    expect(result.totals.revenue).toBe(0);
+    expect(result.totals.transactions).toBe(3);
+    // The backend's window-level breakdown passes through untouched.
+    expect(result.revenueByCurrency).toEqual([
+      { currency: 'USD', revenue: 15, transactions: 2, payers: 2 },
+      { currency: 'EUR', revenue: 40, transactions: 1, payers: 1 },
+    ]);
+    // Rows keep their currency for the (date, currency) table.
+    expect(result.items[2]).toMatchObject({ date: '2026-05-01', currency: 'EUR', revenue: 40 });
+  });
+
+  it('totals payment summary revenue on a single-currency window', async () => {
+    mockedRequest.mockResolvedValue({
+      currencyState: 'single',
+      currency: 'USD',
+      items: [
+        { date: '2026-05-01', revenue: 10, transactions: 1, users: 1, currency: 'USD' },
+        { date: '2026-05-02', revenue: 5, transactions: 1, users: 1, currency: 'USD' },
+      ],
+    });
+
+    const result = await fetchAnalyticsPaymentsSummary();
+    expect(result.currencyState).toBe('single');
+    expect(result.currency).toBe('USD');
+    expect(result.totals.revenue).toBe(15);
+    expect(result.revenueByCurrency).toEqual([]);
+  });
+
+  it('labels warehouse revenue points with their currency', async () => {
+    mockedRequest.mockResolvedValue({
+      points: [
+        { date: '2026-05-01', revenueCents: 1000, currency: 'USD' },
+        { date: '2026-05-01', revenueCents: 2000, currency: 'EUR' },
+        { date: '2026-05-02', revenueCents: 300 },
+      ],
+    });
+
+    const result = await fetchWarehouseRevenue({ days: 14 });
+    expect(result.points?.map((p) => [p.date, p.revenueCents, p.currency])).toEqual([
+      ['2026-05-01', 1000, 'USD'],
+      ['2026-05-01', 2000, 'EUR'],
+      ['2026-05-02', 300, undefined],
     ]);
   });
 });

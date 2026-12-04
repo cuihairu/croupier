@@ -34,9 +34,10 @@ CREATE TABLE IF NOT EXISTS analytics.daily_revenue (
     d             Date,
     game_id       LowCardinality(String),
     env           LowCardinality(String),
+    currency      LowCardinality(String),
     revenue_cents UInt64,
     refunds_cents UInt64,
     failed        UInt64,
     version       UInt64
 ) ENGINE = ReplacingMergeTree(version)
-ORDER BY (game_id, env, d);
+ORDER BY (game_id, env, currency, d);

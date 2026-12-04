@@ -21,7 +21,7 @@ import (
 //
 //	analytics.minute_online (m, game_id, env, online, version)   ReplacingMergeTree(version)
 //	analytics.daily_users   (d, game_id, env, dau, new_users, version) ReplacingMergeTree(version)
-//	analytics.daily_revenue (d, game_id, env, revenue_cents, …, version) ReplacingMergeTree(version)
+//	analytics.daily_revenue (d, game_id, env, currency, revenue_cents, …, version) ReplacingMergeTree(version)
 //
 // The server opens the connection lazily from CLICKHOUSE_DSN (the same
 // variable the worker uses). No DSN or unreachable ClickHouse maps to a
@@ -130,9 +130,13 @@ type WarehouseRevenueRequest struct {
 }
 
 type WarehouseRevenuePoint struct {
-	Date         string `json:"date"`
-	GameId       string `json:"gameId,omitempty"`
-	Env          string `json:"env,omitempty"`
+	Date   string `json:"date"`
+	GameId string `json:"gameId,omitempty"`
+	Env    string `json:"env,omitempty"`
+	// DATA-004: currency of this row's amounts (raw recorded code, ""
+	// = the source never declared one). Points of different currencies must
+	// not be summed together.
+	Currency     string `json:"currency,omitempty"`
 	RevenueCents uint64 `json:"revenueCents"`
 	RefundsCents uint64 `json:"refundsCents"`
 	Failed       uint64 `json:"failed"`
@@ -225,7 +229,7 @@ func (s *Service) WarehouseRevenue(ctx context.Context, req *WarehouseRevenueReq
 		return nil, err
 	}
 	rows, err := warehouseQuery(ctx, fmt.Sprintf(
-		"SELECT d, game_id, env, revenue_cents, refunds_cents, failed FROM analytics.daily_revenue FINAL WHERE d >= ?%s ORDER BY d",
+		"SELECT d, game_id, env, currency, revenue_cents, refunds_cents, failed FROM analytics.daily_revenue FINAL WHERE d >= ?%s ORDER BY d",
 		warehouseScopeSuffix(gameID, env),
 	), append([]any{since}, warehouseScopeArgs(gameID, env)...)...)
 	if err != nil {
@@ -236,13 +240,13 @@ func (s *Service) WarehouseRevenue(ctx context.Context, req *WarehouseRevenueReq
 	points := []WarehouseRevenuePoint{}
 	for rows.Next() {
 		var d time.Time
-		var gameID, env string
+		var gameID, env, currency string
 		var revenue, refunds, failed uint64
-		if err := rows.Scan(&d, &gameID, &env, &revenue, &refunds, &failed); err != nil {
+		if err := rows.Scan(&d, &gameID, &env, &currency, &revenue, &refunds, &failed); err != nil {
 			return nil, fmt.Errorf("%w: scan daily_revenue: %v", errWarehouseQuery, err)
 		}
 		points = append(points, WarehouseRevenuePoint{
-			Date: d.Format("2006-01-02"), GameId: gameID, Env: env,
+			Date: d.Format("2006-01-02"), GameId: gameID, Env: env, Currency: currency,
 			RevenueCents: revenue, RefundsCents: refunds, Failed: failed,
 		})
 	}

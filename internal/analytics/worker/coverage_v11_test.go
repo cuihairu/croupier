@@ -58,12 +58,12 @@ func TestAsRetryCountTypeArms(t *testing.T) {
 
 func TestRevenueDeltaFromPaymentArgsArms(t *testing.T) {
 	base := func(status any) []any {
-		return []any{"2026-11-09T10:00:00Z", "demo", "prod", nil, nil, uint64(500), nil, status, nil}
+		return []any{"2026-11-09T10:00:00Z", "demo", "prod", nil, nil, uint64(500), "USD", status, nil}
 	}
 
 	key, delta, ok := revenueDeltaFromPaymentArgs(base("success"))
 	require.True(t, ok)
-	require.Equal(t, "2026-11-09|demo|prod", key)
+	require.Equal(t, "2026-11-09|demo|prod|USD", key)
 	require.Equal(t, uint64(500), delta.revenue)
 
 	// refunded / failed status arms (failed goes through case normalization)
@@ -93,6 +93,8 @@ func TestRevenueDeltaFromPaymentArgsArms(t *testing.T) {
 	require.False(t, ok, "non-string env must be rejected")
 	_, _, ok = revenueDeltaFromPaymentArgs(mut(5, "500"))
 	require.False(t, ok, "non-uint64 amount must be rejected")
+	_, _, ok = revenueDeltaFromPaymentArgs(mut(6, 42))
+	require.False(t, ok, "non-string currency must be rejected")
 	_, _, ok = revenueDeltaFromPaymentArgs(mut(7, 42))
 	require.False(t, ok, "non-string status must be rejected")
 	_, _, ok = revenueDeltaFromPaymentArgs(base("pending"))

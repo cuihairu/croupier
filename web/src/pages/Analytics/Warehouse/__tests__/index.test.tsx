@@ -121,7 +121,8 @@ const ONLINE_RESP = {
 };
 const REVENUE_RESP = {
   points: [
-    { date: '2026-09-01', revenueCents: 9999, refundsCents: 0, failed: 0 },
+    { date: '2026-09-01', revenueCents: 9999, refundsCents: 0, failed: 0, currency: 'USD' },
+    { date: '2026-09-01', revenueCents: 500, refundsCents: 0, failed: 0, currency: 'EUR' },
     { date: '2026-09-02', revenueCents: 0, refundsCents: 5, failed: 1 },
   ],
 };
@@ -173,11 +174,13 @@ describe('数据仓库 挂载与映射', () => {
       { minute: '', value: 0 },
     ]);
 
-    // 日收入：revenueCents 原值；0 落 || 0 右翼
+    // 日收入：revenueCents 原值；0 落 || 0 右翼。DATA-004：每个点带自己的
+    // 币种（type），未申报币种落 '-'，不同币种分列不成一条合并总额。
     const column = await screen.findByTestId('mock-column');
     expect(pointsOf(column)).toEqual([
-      { date: '2026-09-01', value: 9999 },
-      { date: '2026-09-02', value: 0 },
+      { date: '2026-09-01', value: 9999, type: 'USD' },
+      { date: '2026-09-01', value: 500, type: 'EUR' },
+      { date: '2026-09-02', value: 0, type: '-' },
     ]);
 
     // ready 后骨架消失

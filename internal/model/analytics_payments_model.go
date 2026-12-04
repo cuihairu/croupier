@@ -113,41 +113,88 @@ func (m *PaymentsModel) ListProductTrends(ctx context.Context, gameID, env strin
 	return items, nil
 }
 
+// Currency revenue states for aggregate windows (DATA-004). Raw amounts of
+// different currencies must never be added together, so every money aggregate
+// carries one of:
+//
+//	CurrencyStateNone   — no successful payment rows in the window
+//	CurrencyStateSingle — all rows share one currency; Revenue is that total
+//	CurrencyStateMixed  — several currencies present; Revenue is 0 and the
+//	                      per-currency breakdown is the only honest view
+const (
+	CurrencyStateNone   = "none"
+	CurrencyStateSingle = "single"
+	CurrencyStateMixed  = "mixed"
+)
+
+// CurrencyRevenue is one currency's slice of an aggregate window. Currency is
+// the raw code as recorded ("" = the source never declared one); no exchange
+// rate or normalization is ever applied here.
+type CurrencyRevenue struct {
+	Currency     string
+	Revenue      float64
+	Transactions int64
+	Payers       int64
+}
+
 // RevenueAggregate summarizes revenue data for a period.
 type RevenueAggregate struct {
-	Revenue      float64
-	Payers       int64
-	Transactions int64
+	// Revenue is the combined total only when CurrencyState == single; it is
+	// 0 for none/mixed windows and must not be read without checking the
+	// state (a mixed-currency sum is a meaningless number).
+	Revenue       float64
+	Payers        int64
+	Transactions  int64
+	CurrencyState string
+	Currency      string
+	ByCurrency    []CurrencyRevenue
 }
 
-// DailyRevenueStat tracks revenue per day.
+// DailyRevenueStat tracks revenue per day and currency.
 type DailyRevenueStat struct {
 	Day          time.Time
+	Currency     string
 	Revenue      float64
 	Transactions int64
 	Payers       int64
 }
 
-// PayerDay is one distinct (day, user) paying pair — the raw material for
-// window-level payer dedup (DATA-056): summing DailyRevenueStat.Payers
-// across days double-counts a user who pays on two days of the same
-// week/month bucket.
+// PayerDay is one distinct (day, user, currency) paying pair — the raw
+// material for window-level payer dedup (DATA-056): summing
+// DailyRevenueStat.Payers across days double-counts a user who pays on two
+// days of the same week/month bucket. Currency keeps per-currency revenue
+// rows paired with their own payer counts; a user paying in two currencies
+// counts once in each currency's rows and once in the global payer count.
 type PayerDay struct {
-	Day    time.Time
-	UserID string
+	Day      time.Time
+	UserID   string
+	Currency string
 }
 
-// PayerDays returns the distinct (day, user_id) paying pairs within the
-// window, honoring the same scope and status filter as DailyRevenue.
+// currencyStateOf classifies a currency→rows breakdown for an aggregate.
+func currencyStateOf(byCurrency []CurrencyRevenue) (string, string) {
+	switch len(byCurrency) {
+	case 0:
+		return CurrencyStateNone, ""
+	case 1:
+		return CurrencyStateSingle, byCurrency[0].Currency
+	default:
+		return CurrencyStateMixed, ""
+	}
+}
+
+// PayerDays returns the distinct (day, user_id, currency) paying pairs within
+// the window, honoring the same scope and status filter as DailyRevenue.
 func (m *PaymentsModel) PayerDays(ctx context.Context, gameID, env string, start, end time.Time) ([]PayerDay, error) {
 	type row struct {
-		Day    string
-		UserID string
+		Day      string
+		UserID   string
+		Currency string
 	}
 
 	var rows []row
 	if err := m.scopedTransactions(ctx, gameID, env, start, end).
-		Select("DISTINCT DATE(occurred_at) AS day, user_id").
+		Select("DISTINCT DATE(occurred_at) AS day, user_id, currency").
 		Order("day ASC").
 		Scan(&rows).Error; err != nil {
 		return nil, err
@@ -159,47 +206,88 @@ func (m *PaymentsModel) PayerDays(ctx context.Context, gameID, env string, start
 		if err != nil {
 			day = time.Time{}
 		}
-		pairs = append(pairs, PayerDay{Day: day, UserID: r.UserID})
+		pairs = append(pairs, PayerDay{Day: day, UserID: r.UserID, Currency: r.Currency})
 	}
 	return pairs, nil
 }
 
-// AggregateRevenue returns revenue, paying users, and transaction counts for the window.
+// AggregateRevenue returns revenue, paying users, and transaction counts for
+// the window. Revenue is split per currency (DATA-004): raw amounts of
+// different currencies are never added together, so the combined Revenue is
+// only populated for single-currency windows and CurrencyState must be
+// checked before reading it. Payers/Transactions stay global counts — head
+// counts are currency-independent.
 func (m *PaymentsModel) AggregateRevenue(ctx context.Context, gameID, env string, start, end time.Time) (RevenueAggregate, error) {
-	query := m.scopedTransactions(ctx, gameID, env, start, end)
-
-	var row struct {
+	var rows []struct {
+		Currency     string
 		Revenue      float64
 		Payers       int64
 		Transactions int64
 	}
 
-	if err := query.
-		Select("COALESCE(SUM(amount),0) AS revenue, COUNT(DISTINCT user_id) AS payers, COUNT(*) AS transactions").
-		Scan(&row).Error; err != nil {
+	if err := m.scopedTransactions(ctx, gameID, env, start, end).
+		Select("currency, COALESCE(SUM(amount),0) AS revenue, COUNT(DISTINCT user_id) AS payers, COUNT(*) AS transactions").
+		Group("currency").
+		Order("currency ASC").
+		Scan(&rows).Error; err != nil {
 		return RevenueAggregate{}, err
 	}
 
-	return RevenueAggregate{
-		Revenue:      row.Revenue,
-		Payers:       row.Payers,
-		Transactions: row.Transactions,
-	}, nil
+	// Global distinct payers is NOT the sum of the per-currency counts: a
+	// user paying in two currencies appears once per currency but is one
+	// paying user. Transactions sum cleanly (every transaction has exactly
+	// one currency).
+	var global struct {
+		Payers int64
+	}
+	if err := m.scopedTransactions(ctx, gameID, env, start, end).
+		Select("COUNT(DISTINCT user_id) AS payers").
+		Scan(&global).Error; err != nil {
+		return RevenueAggregate{}, err
+	}
+
+	var transactions int64
+	byCurrency := make([]CurrencyRevenue, 0, len(rows))
+	for _, r := range rows {
+		transactions += r.Transactions
+		byCurrency = append(byCurrency, CurrencyRevenue{
+			Currency:     r.Currency,
+			Revenue:      r.Revenue,
+			Transactions: r.Transactions,
+			Payers:       r.Payers,
+		})
+	}
+
+	state, currency := currencyStateOf(byCurrency)
+	agg := RevenueAggregate{
+		Payers:        global.Payers,
+		Transactions:  transactions,
+		CurrencyState: state,
+		Currency:      currency,
+		ByCurrency:    byCurrency,
+	}
+	if state == CurrencyStateSingle {
+		agg.Revenue = byCurrency[0].Revenue
+	}
+	return agg, nil
 }
 
-// DailyRevenue aggregates revenue per day within the range.
+// DailyRevenue aggregates revenue per (day, currency) within the range.
+// Rows of different currencies are kept apart (DATA-004); callers must not
+// fold them into one series.
 func (m *PaymentsModel) DailyRevenue(ctx context.Context, gameID, env string, start, end time.Time) ([]DailyRevenueStat, error) {
 	type row struct {
 		Day          string
+		Currency     string
 		Revenue      float64
 		Transactions int64
 		Payers       int64
 	}
 
 	query := m.scopedTransactions(ctx, gameID, env, start, end).
-		Select("DATE(occurred_at) AS day, COALESCE(SUM(amount),0) AS revenue, COUNT(*) AS transactions, COUNT(DISTINCT user_id) AS payers").
-		Group("day").
-		Order("day ASC")
+		Select("DATE(occurred_at) AS day, currency, COALESCE(SUM(amount),0) AS revenue, COUNT(*) AS transactions, COUNT(DISTINCT user_id) AS payers").
+		Group("day, currency").
+		Order("day ASC, currency ASC")
 
 	var rows []row
 	if err := query.Scan(&rows).Error; err != nil {
@@ -214,6 +302,7 @@ func (m *PaymentsModel) DailyRevenue(ctx context.Context, gameID, env string, st
 		}
 		stats = append(stats, DailyRevenueStat{
 			Day:          day,
+			Currency:     r.Currency,
 			Revenue:      r.Revenue,
 			Transactions: r.Transactions,
 			Payers:       r.Payers,

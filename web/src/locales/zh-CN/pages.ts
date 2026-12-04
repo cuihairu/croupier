@@ -172,7 +172,7 @@ export default {
   'pages.analytics.warehouse.title': '数据仓库',
   'pages.analytics.warehouse.chart.dau': 'DAU / 新增用户（近 14 天）',
   'pages.analytics.warehouse.chart.online': '分钟在线（近 60 分钟）',
-  'pages.analytics.warehouse.chart.revenue': '日收入（近 14 天，单位：分）',
+  'pages.analytics.warehouse.chart.revenue': '日收入（近 14 天，单位：分，按币种分列）',
   'pages.analytics.warehouse.disabled.title': '分析仓库未启用',
   'pages.analytics.warehouse.disabled.description':
     '当前部署未配置 ClickHouse 分析管道（CLICKHOUSE_DSN）。请为 Server 设置 CLICKHOUSE_DSN 并启用 analytics profile 后重试。',

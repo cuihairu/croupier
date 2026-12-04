@@ -119,6 +119,18 @@ type OverviewRequest struct {
 	EndDate   string `json:"endDate"`
 }
 
+// CurrencyAmount is one currency's slice of a money aggregate (DATA-004).
+// Raw amounts of different currencies are never summed; windows containing
+// several currencies expose this breakdown and set currencyState "mixed"
+// instead of a combined number. Currency is the raw recorded code
+// ("" = never declared).
+type CurrencyAmount struct {
+	Currency     string  `json:"currency"`
+	Revenue      float64 `json:"revenue"`
+	Transactions int     `json:"transactions"`
+	Payers       int     `json:"payers"`
+}
+
 type OverviewMetrics struct {
 	DAU        int     `json:"dau"`
 	WAU        int     `json:"wau"`
@@ -128,6 +140,13 @@ type OverviewMetrics struct {
 	ARPU       float64 `json:"arpu"`
 	ARPPU      float64 `json:"arppu"`
 	PayingRate float64 `json:"payingRate"`
+	// DATA-004 currency split: Revenue/ARPU/ARPPU are only meaningful when
+	// CurrencyState is "single" (or 0-valued "none"). For "mixed" they are 0
+	// and the per-currency RevenueByCurrency breakdown is the only valid
+	// view — a cross-currency sum is never produced.
+	CurrencyState     string           `json:"currencyState"`
+	Currency          string           `json:"currency,omitempty"`
+	RevenueByCurrency []CurrencyAmount `json:"revenueByCurrency,omitempty"`
 	// RetentionD1/D7/D30 are computed from behavior events, not the empty
 	// cohort table. A nil pointer means the metric was never requested.
 	RetentionD1  *RetentionMetric `json:"retentionD1"`
@@ -272,6 +291,12 @@ type PaymentsMetrics struct {
 	Revenue      float64 `json:"revenue"`
 	Transactions int     `json:"transactions"`
 	PayingUsers  int     `json:"payingUsers"`
+	// DATA-004 currency split: Revenue/ARPPU are only meaningful when
+	// CurrencyState is "single" (or 0-valued "none"); for "mixed" they are 0
+	// and RevenueByCurrency is the only valid view.
+	CurrencyState     string           `json:"currencyState"`
+	Currency          string           `json:"currency,omitempty"`
+	RevenueByCurrency []CurrencyAmount `json:"revenueByCurrency,omitempty"`
 	// DATA-057: ARPU and conversion rate need an active-user denominator.
 	// They are null (absent denominator) unless activeSource == "ok"; a
 	// fabricated fallback previously turned every no-denominator window
@@ -336,13 +361,23 @@ type PaymentsSummaryRequest struct {
 
 type PaymentsSummary struct {
 	Date         string  `json:"date"`
+	Currency     string  `json:"currency"`
 	Revenue      float64 `json:"revenue"`
 	Transactions int     `json:"transactions"`
 	Users        int     `json:"users"`
 }
 
+// PaymentsSummaryResponse buckets are per (date, currency). CurrencyState
+// tells callers whether summing the items' Revenue is legitimate at all:
+// "single"/"none" yes, "mixed" no (group by currency instead — a
+// cross-currency sum is never produced, DATA-004).
 type PaymentsSummaryResponse struct {
-	Items []PaymentsSummary `json:"items"`
+	Items         []PaymentsSummary `json:"items"`
+	CurrencyState string            `json:"currencyState"`
+	Currency      string            `json:"currency,omitempty"`
+	// RevenueByCurrency is present on a "mixed" window: the per-currency
+	// breakdown the caller must use instead of any combined total (DATA-004).
+	RevenueByCurrency []CurrencyAmount `json:"revenueByCurrency,omitempty"`
 }
 
 type PaymentsTransactionsRequest struct {

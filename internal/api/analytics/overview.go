@@ -95,8 +95,14 @@ func overview(ctx context.Context, svcCtx *svc.ServiceContext, req *OverviewRequ
 		return nil, err
 	}
 
-	arpu := safeDivide(revenueAgg.Revenue, float64(activeUsers))
-	arppu := safeDivide(revenueAgg.Revenue, float64(revenueAgg.Payers))
+	// DATA-004: money-per-person values combine currencies only within one
+	// currency; a mixed-currency window exposes the per-currency breakdown
+	// instead of a combined ARPU/ARPPU.
+	var arpu, arppu float64
+	if revenueAgg.CurrencyState != model.CurrencyStateMixed {
+		arpu = safeDivide(revenueAgg.Revenue, float64(activeUsers))
+		arppu = safeDivide(revenueAgg.Revenue, float64(revenueAgg.Payers))
+	}
 	payingRate := safeDivide(float64(revenueAgg.Payers), float64(activeUsers))
 
 	activityStats, err := svcCtx.BehaviorModel.DailyActivity(ctx, gameID, env, start, end)
@@ -139,6 +145,11 @@ func overview(ctx context.Context, svcCtx *svc.ServiceContext, req *OverviewRequ
 			RetentionD1:  retentionD1,
 			RetentionD7:  retentionD7,
 			RetentionD30: retentionD30,
+			// DATA-004: revenue is split per currency; CurrencyState says
+			// whether the combined Revenue/ARPU/ARPPU numbers may be read.
+			CurrencyState:     revenueAgg.CurrencyState,
+			Currency:          revenueAgg.Currency,
+			RevenueByCurrency: currencyAmounts(revenueAgg.ByCurrency),
 		},
 		Trends:     trends,
 		PeakOnline: peakOnline,
@@ -812,8 +823,11 @@ func summarizeBehaviorStats(stats []model.BehaviorDailyStat, selector func(stat 
 func summarizeRevenueStats(stats []model.DailyRevenueStat) []map[string]interface{} {
 	points := make([]map[string]interface{}, 0, len(stats))
 	for _, stat := range stats {
+		// DATA-004: one point per (date, currency) — different currencies
+		// never merge into one series value.
 		points = append(points, map[string]interface{}{
 			"date":         stat.Day.Format("2006-01-02"),
+			"currency":     stat.Currency,
 			"revenue":      stat.Revenue,
 			"orders":       stat.Transactions,
 			"avgTicket":    safeDivide(stat.Revenue, float64(stat.Transactions)),

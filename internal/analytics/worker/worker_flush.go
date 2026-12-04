@@ -314,6 +314,12 @@ func revenueDeltaFromPaymentArgs(args []any) (string, *revRow, bool) {
 	if !ok {
 		return "", nil, false
 	}
+	// DATA-004: currency is part of the aggregate key. Raw amounts of
+	// different currencies are never folded into one daily_revenue row.
+	currency, ok := args[6].(string)
+	if !ok {
+		return "", nil, false
+	}
 	status, ok := args[7].(string)
 	if !ok {
 		return "", nil, false
@@ -329,7 +335,7 @@ func revenueDeltaFromPaymentArgs(args []any) (string, *revRow, bool) {
 	default:
 		return "", nil, false
 	}
-	return fmt.Sprintf("%s|%s|%s", ts[:10], game, env), delta, true
+	return fmt.Sprintf("%s|%s|%s|%s", ts[:10], game, env, currency), delta, true
 }
 
 // commitRevenue folds the payment rows' revenue deltas into revAgg. A source

@@ -20,7 +20,7 @@ func TestFlushDailyAggregatesAttempted(t *testing.T) {
 	// touchRevenue has been removed (since 896de78e, commitRevenue commits when the batch
 	// Send succeeds); fill revAgg directly here to cover the flush path that consumes
 	// daily_revenue.
-	w.revAgg[now.UTC().Format("2006-01-02")+"|e2e-game|dev"] = &revRow{revenue: 100}
+	w.revAgg[now.UTC().Format("2006-01-02")+"|e2e-game|dev|USD"] = &revRow{revenue: 100}
 
 	if len(w.touchedDays) != 1 {
 		t.Fatalf("touchedDays = %v", w.touchedDays)
