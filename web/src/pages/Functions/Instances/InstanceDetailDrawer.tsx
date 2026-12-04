@@ -8,8 +8,8 @@ import { VersionsTab } from '../DetailTabs';
 
 const { Text } = Typography;
 
-/** 实例详情抽屉：概览（注册元信息）+ 日志/调试入口。
- * 函数详情数据由抽屉内部拉取；日志与调试动作经回调上抛给页面打开对应弹窗。 */
+/** The instance details drawer: overview (registration metadata) + log/debug entries.
+ * The function's details data is fetched inside the drawer; log and debug actions surface to the page via callbacks to open the matching modal. */
 export default function InstanceDetailDrawer({
   open,
   instance,
@@ -25,8 +25,8 @@ export default function InstanceDetailDrawer({
 }) {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useEffect 依赖会让详情
-  // 拉取无限重建；经 ref 转发后依赖稳定，执行时仍读取最新实例
+  // Under a test mock useIntl returns a fresh reference each render; putting it straight into useEffect deps would make the details
+  // fetch rebuild endlessly; forwarding through a ref keeps deps stable while still reading the newest instance at run time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [instanceDetail, setInstanceDetail] = useState<InstanceDetail | null>(null);
@@ -191,8 +191,8 @@ export default function InstanceDetailDrawer({
                         defaultMessage: '状态',
                       })}
                     >
-                      {/* 列表层 normalize 已把后端 active 映射为 running；
-                          详情与列表保持同一判定，healthy 字段后端并不返回。 */}
+                      {/* The list layer's normalize already maps the backend's active to running;
+                          the detail view and the list share the same determination; the backend never returns a healthy field. */}
                       <Badge
                         status={
                           instanceDetail.instance.status === 'running'
@@ -306,9 +306,9 @@ export default function InstanceDetailDrawer({
                   />
                 </span>
               ),
-              // 复用函数详情页的契约版本历史（B2：列表/快照/两版对比）。
-              // key 绑定 functionId：抽屉切到另一函数的实例时重挂载，
-              // 避免上一函数的页码/对比选型残留进新函数的列表请求
+              // Reuses the function details page's contract version history (B2: list / snapshot / two-version comparison).
+              // The key binds functionId: when the drawer switches to another function's instance it remounts,
+              // keeping the previous function's page number / comparison selection out of the new function's list request
               children: (
                 <VersionsTab
                   key={instance?.functionId ?? ''}

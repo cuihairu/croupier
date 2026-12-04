@@ -17,8 +17,8 @@ import DebugModal from './DebugModal';
 export default () => {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under a test mock useIntl returns a fresh reference each render; putting it straight into useCallback deps would make the request
+  // effect rebuild endlessly; forwarding through a ref keeps callback deps stable while still reading the newest instance at run time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [instances, setInstances] = useState<FunctionInstanceRow[]>([]);
@@ -118,7 +118,7 @@ export default () => {
     fetchData();
   }, [fetchData]);
 
-  // #32：数据源按全局 scope（X-Game-ID/X-Env 头）过滤，切游戏必须重拉。
+  // #32: the data source filters by the global scope (the X-Game-ID/X-Env headers); a game switch must refetch.
   useScopeReload(fetchData);
 
   const processedData = useMemo(() => {
@@ -143,7 +143,7 @@ export default () => {
     }));
   }, [instances]);
 
-  // 函数下拉的说明来自契约 descriptor（summary/description + 契约版本）
+  // The function dropdown's description comes from the contract descriptor (summary/description + contract version)
   useEffect(() => {
     let cancelled = false;
     listDescriptors()
@@ -156,7 +156,7 @@ export default () => {
         setDescriptorMeta(map);
       })
       .catch(() => {
-        /* 说明缺失不阻断过滤功能 */
+        /* A missing description does not block the filter's function */
       });
     return () => {
       cancelled = true;
@@ -220,7 +220,7 @@ export default () => {
   }, [functionFilter, keyword, processedData, statusFilter]);
 
   const hasFilters = Boolean(keyword.trim() || statusFilter || functionFilter);
-  // 状态筛选的展示标签：running→运行中 / error→错误 / 其余→停止（与迁移前 ternary 一致）
+  // Status filter display labels: running -> running / error -> error / anything else -> stopped (consistent with the pre-migration ternary)
   const filterStatusText =
     statusFilter === 'running'
       ? intl.formatMessage({
@@ -286,7 +286,7 @@ export default () => {
     setDebugOpen(true);
   }, []);
 
-  // 详情抽屉内的「打开调试面板」：切换到调试弹窗并收起抽屉
+  // The "open debug panel" inside the details drawer: switch to the debug modal and collapse the drawer
   const handleDebugFromDetail = useCallback((record: FunctionInstance) => {
     setDetailOpen(false);
     setSelectedInstance(record);
