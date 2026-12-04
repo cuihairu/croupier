@@ -1,4 +1,4 @@
-/** V5 预览模拟数据：schema 遍历 + faker zh_CN 值生成测试。 */
+/** The V5 preview mock data: schema traversal + faker zh_CN value generation tests. */
 import { generateMockOutput, generateMockResponse } from '../mockData';
 import type { FunctionDescriptor } from '@/services/api/functions';
 import type { JSONValue } from '@/types/dashboard';
@@ -95,9 +95,9 @@ describe('generateMockOutput', () => {
         status: { type: 'string' },
         city: { type: 'string' },
         address: { type: 'string' },
-        level: { type: 'string' }, // string 型等级走 Lv.N 启发式（integer 走数值分支）
-        petName: { type: 'string' }, // (name)$ 结尾
-        whatever: { type: 'string' }, // 默认兜底：名词+序号
+        level: { type: 'string' }, // a string-typed level takes the Lv.N heuristic (integer takes the numeric branch)
+        petName: { type: 'string' }, // ending with (name)$
+        whatever: { type: 'string' }, // the default fallback: noun + index
       },
     } as JSONValue;
     const out = generateMockOutput(schema) as Record<string, unknown>;
@@ -129,11 +129,11 @@ describe('generateMockOutput', () => {
     const out = generateMockOutput(schema) as {
       meta: { tags: unknown[]; broken: unknown[]; emptyObj: unknown };
     };
-    // mockValueBySchema 的 array 分支：对象元素（string schema）→ 3 行标量
+    // mockValueBySchema's array branch: object elements (a string schema) -> 3 scalar rows
     expect(out.meta.tags).toHaveLength(3);
-    // items 非对象 → []
+    // a non-object items -> []
     expect(out.meta.broken).toEqual([]);
-    // object 无 properties → {}
+    // an object without properties -> {}
     expect(out.meta.emptyObj).toEqual({});
   });
 
@@ -156,8 +156,8 @@ describe('generateMockOutput', () => {
     const schema = {
       type: 'object',
       properties: {
-        bad: 'nope', // 字段 schema 本身非对象 → mockValueBySchema 走启发式兜底
-        badArr: { type: 'array', items: 'x' }, // 顶层数组 items 非对象 → element falsy
+        bad: 'nope', // the field schema itself is not an object -> mockValueBySchema takes the heuristic fallback
+        badArr: { type: 'array', items: 'x' }, // a top-level array's non-object items -> a falsy element
       },
     } as JSONValue;
     const out = generateMockOutput(schema) as Record<string, JSONValue>;
@@ -165,7 +165,7 @@ describe('generateMockOutput', () => {
     expect(out.badArr).toHaveLength(3);
     out.badArr.forEach((v) => expect(typeof v).toBe('string'));
 
-    // fn 存在但 outputSchema 无 properties → data undefined → 响应 undefined
+    // the fn exists but the outputSchema has no properties -> data undefined -> the response undefined
     const fn = { id: 'x', outputSchema: { type: 'string' } } as unknown as FunctionDescriptor;
     expect(generateMockResponse(fn)).toBeUndefined();
   });

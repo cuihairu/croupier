@@ -1,12 +1,18 @@
 /**
- * 事故登记页单测（docs/design/incident-reports.md §6）：
- * - 统计卡行：周汇总 compare 渲染 + open 计数；
- * - ProTable request 口径：传筛选（category/status/severity/source）+
- *   分页，行渲染状态 Tag 与归因列；
- * - 详情抽屉：认领 → transitionIncident(id,'acknowledged')，关闭后刷新；
- * - 登记弹窗：标题/类别必填，提交载荷含 refType/refId 与幂等键。
+ * The incident registration page unit test
+ * (docs/design/incident-reports.md section 6):
+ * - the stat-card row: the weekly summary's compare rendering + the
+ *   open count;
+ * - the ProTable request conventions: filters passed (category/
+ *   status/severity/source) + pagination, rows render the status Tag
+ *   and the attribution columns;
+ * - the detail drawer: claim -> transitionIncident(id,'acknowledged'),
+ *   refresh after closing;
+ * - the registration dialog: title/category required, the submit
+ *   payload carries refType/refId and the idempotency key.
  *
- * mock 口径：incident 服务全 mock；@umijs/max 走 defaultMessage。
+ * Mock conventions: the incident services all mocked; @umijs/max uses
+ * defaultMessage.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -114,13 +120,13 @@ describe('Incidents 页', () => {
     await waitFor(() => expect(screen.getByText('12')).toBeInTheDocument());
     await screen.findByText('支付回调堆积');
     expect(screen.getByText('alert')).toBeInTheDocument();
-    // open 行未归因提示
+    // the open row's unattributed notice
     await screen.findByText('未归因');
-    // open 计数来自 pageSize:1 探测
+    // the open count comes from the pageSize:1 probe
     await waitFor(() =>
       expect(mList).toHaveBeenCalledWith(expect.objectContaining({ status: 'open', pageSize: 1 })),
     );
-    // ProTable request：首屏无筛选
+    // the ProTable request: the first screen has no filters
     expect(mList).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }));
   });
 
@@ -131,26 +137,26 @@ describe('Incidents 页', () => {
     fireEvent.click(ack);
     await waitFor(() => expect(mTrans).toHaveBeenCalledWith(7, 'acknowledged'));
     await waitFor(() => {
-      // onChanged → 抽屉关闭 + 统计刷新
+      // onChanged -> the drawer closes + the stats refresh
       expect(screen.queryByRole('button', { name: /认\s*领/ })).toBeNull();
     });
-    expect(mSummary).toHaveBeenCalledTimes(2); // 挂载一次 + onChanged 一次
+    expect(mSummary).toHaveBeenCalledTimes(2); // once on mount + once on onChanged
   });
 
   it('登记弹窗：提交载荷带 refType/refId/幂等键', async () => {
     render(<IncidentsPage />);
     fireEvent.click(await screen.findByRole('button', { name: /登记事故/ }));
-    // antd6 Modal 标题双份渲染（aria 快照）
+    // the antd6 Modal title double-renders (the aria snapshot)
     expect((await screen.findAllByText('登记事故')).length).toBeGreaterThan(0);
-    // 填标题
+    // fill the title
     const titleInput = document.querySelector<HTMLInputElement>('.ant-modal input#title');
     fireEvent.change(titleInput!, { target: { value: '手工登记' } });
-    // 选类别（antd6 Select：点开后点选项）
+    // pick the category (antd6 Select: open then click the option)
     const selects = document.querySelectorAll<HTMLDivElement>('.ant-modal .ant-select');
     fireEvent.mouseDown(selects[0]);
     const opt = await screen.findByText('可用性', { selector: '.ant-select-item-option-content' });
     fireEvent.click(opt);
-    // refType 是 Select（第 5 个）：选 bug
+    // refType is a Select (the 5th): pick bug
     fireEvent.mouseDown(selects[4]);
     const refOpt = await screen.findByText('bug', { selector: '.ant-select-item-option-content' });
     fireEvent.click(refOpt);

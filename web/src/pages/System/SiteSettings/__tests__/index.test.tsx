@@ -1,16 +1,24 @@
 /**
- * 系统设置 / 系统信息页回归（主树最大零覆盖模块 2118 行的入口文件）。
+ * The system-settings / system-info page regression (the main tree's
+ * largest zero-coverage module, 2118 lines, entry file).
  *
- * 核心契约：配置三层（代码默认 ← 配置文件 ← 数据库覆盖最高）——
- * a. sources 里 source==='database' 的字段显示「数据库覆盖」徽标 + 「恢复」按钮；
- *    'config' 显示「跟随配置文件」；无来源不显示徽标。
- * b. 保存走 setSiteSetting(L3 key, trim 后的值)，成功后重拉列表；
- *    值为空/纯空白时不提交。
- * c. 「恢复」走 clearSiteSetting(L3 key)，成功后重拉。
- * d. 加载/保存失败页面不崩，不重拉。
+ * Core contract: the three configuration layers (code defaults <-
+ * config file <- database override, highest) --
+ * a. fields with source==='database' in sources show the database
+ *    override badge + a restore button; 'config' shows follows-the-
+ *    config-file; no source shows no badge.
+ * b. saving goes through setSiteSetting(L3 key, the trimmed value)
+ *    and re-fetches the list on success; empty/whitespace-only values
+ *    are not submitted.
+ * c. restore goes through clearSiteSetting(L3 key) and re-fetches on
+ *    success.
+ * d. load/save failures leave the page uncrashed and do not
+ *    re-fetch.
  *
- * 边界（诚实）：四个子 Tab（FeatureFlags/Auth/Notification/Observability）
- * 本轮以桩替换未覆盖，各自的服务 mock 矩阵留独立批次。
+ * Boundary (honest): the four sub-tabs (FeatureFlags/Auth/
+ * Notification/Observability) are stub-replaced this round and
+ * uncovered; each one's service mock matrix is left for a separate
+ * batch.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -46,7 +54,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// 四个子 Tab 桩替换：antd Tabs 非激活面板不挂载，桩仅为 hermetic 兜底
+// the four sub-tabs stub-replaced: antd Tabs does not mount inactive panels; the stubs are only a hermetic backstop
 jest.mock('../FeatureFlagsTab', () => () => <div data-testid="tab-features" />);
 jest.mock('../AuthTab', () => () => <div data-testid="tab-auth" />);
 jest.mock('../NotificationTab', () => () => <div data-testid="tab-notification" />);
@@ -102,13 +110,13 @@ describe('SiteSettings 系统信息', () => {
     expect(screen.getByDisplayValue('/logo.svg')).toBeInTheDocument();
     expect(screen.getByDisplayValue('京ICP备12345678号')).toBeInTheDocument();
 
-    // site.name=database：数据库覆盖徽标 + 恢复按钮
+    // site.name=database: the database-override badge + the restore button
     expect(screen.getByText('数据库覆盖')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '恢复' })).toBeInTheDocument();
-    // footer.icp=config：跟随配置文件徽标，无恢复按钮
+    // footer.icp=config: the follows-the-config-file badge, no restore button
     expect(screen.getByText('跟随配置文件')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '保存' })).toHaveLength(12);
-    // 系统信息扩展字段（OPEN-ISSUES #49）回填
+    // the system-info extended fields (OPEN-ISSUES #49) backfill
     expect(screen.getByDisplayValue('https://gm.example.com')).toBeInTheDocument();
     expect(screen.getByDisplayValue('https://tasks.example.com')).toBeInTheDocument();
     expect(screen.getByDisplayValue('https://docs.example.com')).toBeInTheDocument();
@@ -121,13 +129,13 @@ describe('SiteSettings 系统信息', () => {
     renderPage();
     const docs = await screen.findByDisplayValue('https://docs.example.com');
     fireEvent.change(docs, { target: { value: '  https://docs.new  ' } });
-    // 字段 DOM 序：siteName(0) logoUrl(1) faviconUrl(2) description(3)
+    // the fields' DOM order: siteName(0) logoUrl(1) faviconUrl(2) description(3)
     // serverUrl(4) taskPublicUrl(5) docsUrl(6)…
     fireEvent.click(screen.getAllByRole('button', { name: '保存' })[6]);
     await waitFor(() => expect(mSet).toHaveBeenCalledWith('site.docsUrl', 'https://docs.new'));
     expect(mFetch).toHaveBeenCalledTimes(2);
 
-    // 空值不提交（saveField 空值守卫），homeContent 保存钮为索引 7
+    // an empty value is not submitted (saveField's empty-value guard); the homeContent save button is index 7
     const home = screen.getByDisplayValue('欢迎接入');
     fireEvent.change(home, { target: { value: '   ' } });
     fireEvent.click(screen.getAllByRole('button', { name: '保存' })[7]);
@@ -141,10 +149,10 @@ describe('SiteSettings 系统信息', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '保存' })[0]);
 
     await waitFor(() => expect(mSet).toHaveBeenCalledWith('site.name', '新站名'));
-    // 成功后重拉（初始 1 次 + 保存后 1 次）
+    // re-fetch on success (1 initial + 1 after save)
     await waitFor(() => expect(mFetch).toHaveBeenCalledTimes(2));
 
-    // 清空后保存：空值守卫，不提交
+    // save after clearing: the empty-value guard, not submitted
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(screen.getAllByRole('button', { name: '保存' })[0]);
     expect(mSet).toHaveBeenCalledTimes(1);
@@ -198,7 +206,7 @@ describe('SiteSettings 系统信息', () => {
     renderPage();
     expect(await screen.findByDisplayValue('Croupier')).toBeInTheDocument();
     expect(screen.getByText('默认')).toBeInTheDocument();
-    // default 来源不提供恢复按钮
+    // the default source offers no restore button
     expect(screen.queryByRole('button', { name: '恢复' })).not.toBeInTheDocument();
   });
 

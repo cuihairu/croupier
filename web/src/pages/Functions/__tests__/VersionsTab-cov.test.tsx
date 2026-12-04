@@ -1,12 +1,15 @@
 /**
- * VersionsTab 残余分支（契约版本历史）：
- * 1. 门槛拉取失败 → 静默回退「未设置」；
- * 2. 保存/清除门槛失败的 Error 与非 Error 两种文案形态；
- * 3. 快照拉取失败 → 抽屉不开、不崩；
- * 4. 两版对比失败 → 不出告警；
- * 5. 非 breaking 对比 → 「变更兼容」info 告警；
- * 6. 快照含循环引用 → prettyJSON 的 stringify 异常兜底；
- * 7. 分页翻页 → setPage/setPageSize 接线。
+ * VersionsTab's remaining branches (the contract version history):
+ * 1. floor fetch failure -> a silent fallback to not-set;
+ * 2. the save/clear-floor failure's two copy shapes: Error and
+ *    non-Error;
+ * 3. snapshot fetch failure -> the drawer does not open, no crash;
+ * 4. a two-version comparison failure -> no warning;
+ * 5. a non-breaking comparison -> the changes-are-compatible info
+ *    warning;
+ * 6. a snapshot with circular references -> prettyJSON's stringify
+ *    exception fallback;
+ * 7. pagination -> the setPage/setPageSize wiring.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -91,7 +94,7 @@ describe('VersionsTab 残余分支', () => {
     mockGetFloor.mockRejectedValueOnce(new Error('floor down'));
     renderTab();
     expect(await screen.findByText('未设置')).toBeInTheDocument();
-    // 回退空值 → 下拉无选中项（门槛下拉恒为 DOM 首个 .ant-select）
+    // a fallback to the empty value -> the dropdown has no selection (the floor dropdown is always the DOM's first .ant-select)
     const floorSelect = document.querySelector('.ant-select') as HTMLElement;
     expect(floorSelect.querySelector('.ant-select-selection-item')).toBeNull();
   });
@@ -99,12 +102,12 @@ describe('VersionsTab 残余分支', () => {
   it('保存门槛失败（Error）→ 透出错误文案', async () => {
     mockPutFloor.mockRejectedValueOnce(new Error('floor boom'));
     renderTab();
-    // 门槛是下拉：从版本流候选里选一版（当前值 0.3.0 亦在候选内）
+    // the floor is a dropdown: pick one version from the version-stream candidates (the current value 0.3.0 is also among them)
     fireEvent.mouseDown(screen.getAllByRole('combobox')[0]);
     fireEvent.click(await screen.findByText('≥ v1.2.0'));
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     expect(await screen.findByText('floor boom')).toBeInTheDocument();
-    // finally 分支：保存中状态复位，按钮恢复可用
+    // the finally branch: the saving state resets and the button is enabled again
     await waitFor(() => expect(screen.getByRole('button', { name: /保\s*存/ })).toBeEnabled());
   });
 
@@ -148,7 +151,7 @@ describe('VersionsTab 残余分支', () => {
     renderTab();
     fireEvent.click((await screen.findAllByText('快照'))[0]);
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('player.ban', 3));
-    // stringify 抛错 → String(value) 兜底，抽屉仍能展示
+    // stringify throws -> the String(value) fallback, the drawer still renders
     expect(await screen.findByText('[object Object]')).toBeInTheDocument();
   });
 
@@ -157,7 +160,7 @@ describe('VersionsTab 残余分支', () => {
     renderTab();
     await screen.findByText('两版对比：');
 
-    // 门槛下拉为 DOM 首个 combobox，两版对比 from/to 顺延为 index 1/2
+    // the floor dropdown is the DOM's first combobox; the comparison's from/to follow as index 1/2
     const selects = screen.getAllByRole('combobox');
     fireEvent.mouseDown(selects[1]);
     let options = await screen.findAllByText('#1');
@@ -183,7 +186,7 @@ describe('VersionsTab 残余分支', () => {
     renderTab();
     await screen.findByText('两版对比：');
 
-    // 门槛下拉为 DOM 首个 combobox，两版对比 from/to 顺延为 index 1/2
+    // the floor dropdown is the DOM's first combobox; the comparison's from/to follow as index 1/2
     const selects = screen.getAllByRole('combobox');
     fireEvent.mouseDown(selects[1]);
     let options = await screen.findAllByText('#1');
@@ -217,7 +220,7 @@ describe('VersionsTab 残余分支', () => {
 
   it('门槛未变更 → 保存按钮禁用，点击不发请求', async () => {
     renderTab();
-    // 下拉只产出非空版本串（无手输空白），当前值与已保存值一致时按钮禁用
+    // the dropdown only produces non-empty version strings (no hand-typed blanks); the button disables when the current value equals the saved one
     const saveBtn = await screen.findByRole('button', { name: /保\s*存/ });
     await waitFor(() => expect(saveBtn).toBeDisabled());
     fireEvent.click(saveBtn);
@@ -246,7 +249,7 @@ describe('VersionsTab 残余分支', () => {
     unmount();
     rejectFloor(new Error('late floor failure'));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    // 卸载后 cancelled=true → catch 内 return，不再写 state（否则 React 警告）
+    // after unmount cancelled=true -> return inside catch, no more state writes (otherwise React warns)
     expect(mockGetFloor).toHaveBeenCalledTimes(1);
   });
 
@@ -286,7 +289,7 @@ describe('VersionsTab 残余分支', () => {
     renderTab();
     await screen.findByText('两版对比：');
 
-    // 门槛下拉为 DOM 首个 combobox，两版对比 from/to 顺延为 index 1/2
+    // the floor dropdown is the DOM's first combobox; the comparison's from/to follow as index 1/2
     const selects = screen.getAllByRole('combobox');
     fireEvent.mouseDown(selects[1]);
     let options = await screen.findAllByText('#1');

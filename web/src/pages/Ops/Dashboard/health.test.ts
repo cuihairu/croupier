@@ -1,9 +1,14 @@
 /**
- * OPS-011 运维大屏健康判定纯逻辑单测。
+ * The OPS-011 ops dashboard health-classification pure-logic unit
+ * test.
  *
- * 覆盖：阈值分类（60/85 三档）、探针失败→过载、离线/无数据判定、
- * 防抖（连续 3 周期越界才变色，normal 立即恢复）、离线置底排序、
- * 聚合带（在线率/平均负载只计有指标在线节点）、过期检测、今日计数。
+ * Covers: threshold classification (the 60/85 three tiers), probe
+ * failure -> overload, the offline/no-data determination, debouncing
+ * (three consecutive out-of-band periods to change color; normal
+ * recovers immediately), the offline-sinks-to-bottom ordering, the
+ * aggregate band (the online rate / average load count only
+ * metric-carrying online nodes), staleness detection, and today's
+ * counts.
  */
 import {
   buildFleetSummary,
@@ -60,7 +65,7 @@ describe('tierFromMetrics 阈值分类', () => {
   });
   it('cpu>=60 或 mem>=60 → pressure', () => {
     expect(tierFromMetrics(60, 40)).toBe('pressure');
-    expect(tierFromMetrics(40, 84)).toBe('pressure'); // 60-85 区间为压力
+    expect(tierFromMetrics(40, 84)).toBe('pressure'); // the 60-85 band is pressure
     expect(tierFromMetrics(70, 70)).toBe('pressure');
   });
   it('cpu>=85 或 mem>=85 → overload', () => {
@@ -172,7 +177,7 @@ describe('buildFleetSummary 聚合带', () => {
   const tierOf = (n: OpsNode) => tierOfNode(n);
   it('20 节点模拟：1 离线 2 过载 1 压力 → 计数与在线率正确', () => {
     const nodes: OpsNode[] = [];
-    // 16 正常
+    // 16 normal
     for (let i = 0; i < 16; i++) {
       nodes.push(
         node({
@@ -184,9 +189,9 @@ describe('buildFleetSummary 聚合带', () => {
         }),
       );
     }
-    // 1 离线
+    // 1 offline
     nodes.push(node({ id: 'off', hostname: 'h-off', status: 'offline' }));
-    // 2 过载
+    // 2 overloaded
     nodes.push(
       node({
         id: 'ov1',
@@ -205,7 +210,7 @@ describe('buildFleetSummary 聚合带', () => {
         memory: { usagePercent: 92 },
       }),
     );
-    // 1 压力
+    // 1 pressure
     nodes.push(
       node({
         id: 'pr1',
@@ -233,8 +238,8 @@ describe('buildFleetSummary 聚合带', () => {
     expect(s).toMatchObject({ totalNodes: 0, onlineRate: 0, avgCpu: null, avgMem: null });
   });
 
-  // 审核发现：旧实现只判 hasMetrics 未排除 offline——离线节点的陈旧 cpu/mem
-  // 污染平均负载。回归：offline 节点有指标也不计入均值。
+  // review finding: the old code checked only hasMetrics without excluding offline -- an offline node's stale cpu/mem
+  // polluted the average load. Regression: an offline node with metrics still does not count into the mean.
   it('offline 节点有陈旧指标 → 不计入 avgCpu/avgMem', () => {
     const nodes: OpsNode[] = [
       node({
@@ -255,7 +260,7 @@ describe('buildFleetSummary 聚合带', () => {
     const s = buildFleetSummary(nodes, (n) => tierOfNode(n), 0, 0);
     expect(s.totalNodes).toBe(2);
     expect(s.offlineCount).toBe(1);
-    // 旧实现会得 (40+99)/2=69.5；修复后只用在线节点 40/50。
+    // the old code would yield (40+99)/2=69.5; after the fix only the online nodes' 40/50 is used.
     expect(s.avgCpu).toBe(40);
     expect(s.avgMem).toBe(50);
   });
@@ -274,7 +279,7 @@ describe('isStale 数据过期', () => {
 });
 
 describe('countCreatedToday 今日计数', () => {
-  const now = new Date(2026, 10, 3, 12, 0, 0); // 2026-11-03 12:00 本地
+  const now = new Date(2026, 10, 3, 12, 0, 0); // 2026-11-03 12:00 local
   it('今日 → true', () => {
     expect(countCreatedToday('2026-11-03T08:00:00Z', now)).toBe(true);
   });

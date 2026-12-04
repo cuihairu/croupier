@@ -1,9 +1,14 @@
 /**
- * 游戏环境页：入口提示（定位副标题、作用域 Alert、Page Studio 跳转）+
- * 授权视图数据链（仅消费 /profile/games 授权列表、scope.gameId 绑定、
- * 未授权/未选游戏空态）+ 环境 CRUD（删除确认、新增必填与成功/失败、
- * 编辑回显提交）+ 游戏管理跳转入口（游戏新增/编辑已迁独立页面 /system/games）。
- * ModalForm 用 Form 替身复刻 open/onFinish/initialValues 契约。
+ * The games-environments page: the entry notices (the positioning
+ * subtitle, the scope Alert, the Page Studio jump) + the authorized
+ * view's data chain (consuming only the /profile/games authorized
+ * list, the scope.gameId binding, the unauthorized / no-game-selected
+ * empty states) + environment CRUD (delete confirmation, the create
+ * form's required and success/failure arms, the edit backfill
+ * submit) + the game-management jump entry (game create/edit have
+ * moved to the standalone page /system/games).
+ * ModalForm replicates the open/onFinish/initialValues contract with
+ * a Form stand-in.
  */
 import React from 'react';
 import { App as AntdApp, Form } from 'antd';
@@ -24,14 +29,14 @@ jest.mock('@umijs/max', () => {
       ),
   );
   const intl = { formatMessage };
-  // useAccess 的返回值由测试经 __setAccess 控制；工厂内自持状态，
-  // 规避 jest.mock 提升早于模块体声明的 TDZ 限制
+  // useAccess's return value is controlled by tests via __setAccess; the factory holds its own state,
+  // working around jest.mock's hoisting running ahead of module-body declarations (the TDZ limit)
   let access = { canGamesManage: false };
   return {
     __esModule: true,
     useIntl: () => intl,
     getIntl: () => intl,
-    // 工厂内联创建：jest.mock 提升早于模块体 const 声明，外部引用会 TDZ 报错
+    // created inline in the factory: jest.mock's hoisting runs ahead of module-body const declarations; an outer reference would raise TDZ
     history: { push: jest.fn() },
     FormattedMessage: ({ defaultMessage }: { defaultMessage: string }) => defaultMessage,
     useAccess: () => access,
@@ -46,8 +51,8 @@ const umiMock = jest.requireMock('@umijs/max') as {
   __setAccess: (next: { canGamesManage: boolean }) => void;
 };
 
-// jsdom 下 PageContainer 依赖 ProLayout 的 RouteContext，mock 成透传渲染；
-// ModalForm 以 antd Form 替身复刻：open 才挂载、onFinish 成功才 onOpenChange(false)
+// under jsdom PageContainer depends on ProLayout's RouteContext; mocked as pass-through rendering;
+// ModalForm replicates with an antd Form stand-in: mounts only when open, onOpenChange(false) only when onFinish succeeds
 jest.mock('@ant-design/pro-components', () => ({
   __esModule: true,
   PageContainer: ({
@@ -121,7 +126,7 @@ jest.mock('@/services/api/envs', () => ({
   deleteGameEnv: (...args: unknown[]) => mockDeleteGameEnv(...args),
 }));
 
-// 授权视图（/profile/games）：name = 业务 game_id，页面按 scope.gameId（同源）匹配
+// the authorized view (/profile/games): name = the business game_id; the page matches by scope.gameId (same source)
 const GAMES = [
   { name: 'alpha', aliasName: '甲' },
   { name: 'beta', aliasName: '乙' },
@@ -165,7 +170,7 @@ describe('GamesEnvs 入口提示', () => {
         '选定游戏/环境后，函数目录、资源目录与 Page Studio 中的数据都会按当前作用域过滤；要编排运营页面，仍需进入 Page Studio。',
       ),
     ).toBeInTheDocument();
-    // 回归：既有列表卡仍渲染
+    // regression: the existing list cards still render
     await waitFor(() => expect(screen.getByText('游戏环境')).toBeInTheDocument());
   });
 
@@ -195,7 +200,7 @@ describe('GamesEnvs 授权视图数据链', () => {
     await waitFor(() => expect(mockListMyGames).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockListGameEnvs).toHaveBeenCalledWith('alpha'));
     expect(await screen.findByText('dev')).toBeInTheDocument();
-    // 回归：页面不再消费全量 /games 列表（授权边界内的页面不呈现未授权游戏）
+    // regression: the page no longer consumes the full /games list (pages inside the authorization boundary present no unauthorized games)
     expect(mockListGamesMeta).not.toHaveBeenCalled();
   });
 
@@ -356,7 +361,7 @@ describe('GamesEnvs 环境 CRUD', () => {
     fireEvent.click(screen.getByTestId('modal-form-submit'));
 
     await waitFor(() => expect(mockAddGameEnv).toHaveBeenCalledTimes(1));
-    // onFinish 抛错由 onAdd 捕获返回 false → 弹窗不关
+    // an onFinish throw is caught by onAdd returning false -> the dialog stays open
     await waitFor(() => expect(screen.getByTestId('modal-form-title')).toBeInTheDocument());
     expect(screen.queryByText('Added')).not.toBeInTheDocument();
   });

@@ -1,6 +1,10 @@
-/** 编辑器顶栏「保存为组件」常驻按钮（V1 发现性，全页集成渲染）。
- * 回归点：此前按钮仅 multiIds.size > 0 才渲染——能力入口完全不可见。
- * 现在未多选时也常驻（disabled + Tooltip 教学），多选后启用并显示计数。 */
+/** The editor toolbar's always-present save-as-component button (the V1
+ * discoverability, full-page integration render).
+ * Regression point: the button previously rendered only when
+ * multiIds.size > 0 -- the capability entry was completely invisible.
+ * Now it is always present even without a multi-selection (disabled +
+ * a teaching Tooltip), and enables with a count after multi-select.
+ */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -12,7 +16,7 @@ jest.mock('@/services/api/functions', () => ({
   listDescriptors: jest.fn(async () => []),
 }));
 
-// 全页渲染（DndContext + PageContainer + 模板引导/函数面板 fetch），放宽预算
+// full-page render (DndContext + PageContainer + template-guide/function-panel fetches), relaxed budget
 jest.setTimeout(20000);
 const FIND = { timeout: 5000 } as const;
 
@@ -23,9 +27,9 @@ describe('顶栏「保存为组件」常驻按钮（V1 发现性）', () => {
         <CompositeEditorPage />
       </App>,
     );
-    // 空画布模板引导（request mock 返回 {} → 无组合模板）
+    // the empty-canvas template guide (the request mock returns {} -> no composite templates)
     await screen.findByText(/从模板开始/, undefined, FIND);
-    // name 用正则：antd 图标 aria-label（appstore）会拼进 accessible name
+    // the name uses a regex: the antd icon's aria-label (appstore) joins the accessible name
     const btn = screen.getByRole('button', { name: /保存为组件$/ });
     expect(btn).toBeDisabled();
   });
@@ -37,7 +41,7 @@ describe('顶栏「保存为组件」常驻按钮（V1 发现性）', () => {
       </App>,
     );
     await screen.findByText(/从模板开始/, undefined, FIND);
-    // hover 挂在外包 span 上（disabled button 不派发鼠标事件）
+    // hover lands on the wrapping span (a disabled button dispatches no mouse events)
     const btn = screen.getByRole('button', { name: /保存为组件$/ });
     fireEvent.mouseEnter(btn.parentElement as HTMLElement);
     await waitFor(() => expect(screen.getByText(/Shift\+点击 多选画布节点/)).toBeInTheDocument(), {
@@ -62,17 +66,17 @@ describe('顶栏「保存为组件」常驻按钮（V1 发现性）', () => {
         <CompositeEditorPage />
       </App>,
     );
-    // 空白起步：跳过模板引导，进入可编辑画布
+    // blank start: skip the template guide and enter the editable canvas
     fireEvent.click(await screen.findByRole('button', { name: '从空白开始' }, FIND));
-    // 左栏切到「函数」tab：函数树节点 label=operation||id 尾段（此处 'list'）
+    // the left column switches to the functions tab: a function-tree node's label = the operation||id tail segment (here 'list')
     fireEvent.click(await screen.findByRole('tab', { name: '函数' }, FIND));
     const fnNode = await screen.findByText('list', undefined, FIND);
     fireEvent.click(fnNode);
-    // 画布出现 fnTable 卡片（scaffold title 取 summary），Shift+点击入多选集合
-    // （卡片 title 与 Preview 内部标题同名，取第一个=卡片头，位于 onSelect 冒泡路径）
+    // the fnTable card appears on the canvas (the scaffold title takes the summary); Shift+click joins the multi-selection set
+    // (the card title shares its name with the Preview's internal title; take the first = the card header, on the onSelect bubble path)
     const cards = await screen.findAllByText('玩家列表', undefined, FIND);
     fireEvent.click(cards[0], { shiftKey: true });
-    // FormattedMessage 测试 mock 不做 ICU 插值 → 启用态文案为「保存为组件（{count}）」
+    // the FormattedMessage test mock does no ICU interpolation -> the enabled copy is the save-as-component ({count}) form
     const active = await screen.findByRole('button', { name: /保存为组件（\{count\}）/ }, FIND);
     expect(active).toBeEnabled();
   });

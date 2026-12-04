@@ -30,7 +30,7 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     await screen.findByDisplayValue('环境');
     const input = screen.getByDisplayValue('env');
     fireEvent.change(input, { target: { value: 'envKey' } });
-    // 输入阶段不提交（草稿），失焦校验通过才落 schema
+    // the input stage does not submit (a draft); only after blur validation passes does it land in the schema
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.blur(input);
     await waitFor(() => expect(onChange).toHaveBeenCalled());
@@ -44,12 +44,12 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     render(<ConstantFieldsEditor value={initial} onChange={onChange} />);
     await screen.findByDisplayValue('环境');
     const input = screen.getByDisplayValue('env');
-    fireEvent.change(input, { target: { value: 'currency' } }); // 与另一行重复
+    fireEvent.change(input, { target: { value: 'currency' } }); // duplicating another row
     expect(await screen.findByText(/变量名不能为空、且不能与其他常量重复/)).toBeInTheDocument();
     fireEvent.blur(input);
     await waitFor(() => expect(screen.queryByText(/变量名不能为空/)).not.toBeInTheDocument());
-    expect(onChange).not.toHaveBeenCalled(); // 非法值拒绝提交
-    expect(screen.getByDisplayValue('env')).toBeInTheDocument(); // 回退原值
+    expect(onChange).not.toHaveBeenCalled(); // the illegal value is refused submission
+    expect(screen.getByDisplayValue('env')).toBeInTheDocument(); // falls back to the original value
   });
 
   it('变量名清空：失焦拒绝提交（非空校验）', async () => {
@@ -71,7 +71,7 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     fireEvent.change(input, { target: { value: 'e' } });
     fireEvent.change(input, { target: { value: 'en' } });
     fireEvent.change(input, { target: { value: 'env2' } });
-    // 修复前：逐键提交改名 → React key 变化 → 行 remount 丢焦点
+    // before the fix: per-keystroke rename submits -> the React key changes -> the row remounts and loses focus
     expect(document.activeElement).toBe(input);
     expect((input as HTMLInputElement).value).toBe('env2');
   });
@@ -105,7 +105,7 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     fireEvent.click(screen.getByRole('button', { name: /添加常量/ }));
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     const schema = JSON.parse(onChange.mock.lastCall?.[0] as string);
-    // 已有「新常量」→ 新增行为「新常量2」，带默认选项
+    // an existing new-constant -> adding yields new-constant2, with default options
     expect(schema.properties['新常量2']).toBeDefined();
   });
 
@@ -138,7 +138,7 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     const area = screen.getAllByPlaceholderText(
       '每行一个选项：值 或 值|标签',
     )[0] as HTMLTextAreaElement;
-    // enum 形态（label===value）折叠为纯值
+    // the enum shape (label===value) collapses to the bare value
     expect(area.value).toBe('prod\nstage');
     fireEvent.change(area, { target: { value: 'p|生产\nstage' } });
     await waitFor(() => expect(onChange).toHaveBeenCalled());
@@ -185,7 +185,7 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     render(<ConstantFieldsEditor value={undefined} onChange={jest.fn()} />);
     expect(screen.getByText(/暂无常量/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
-    // 空字段时唯一的 textarea 即高级 JSON 面板，值兜底空串
+    // with no fields the only textarea is the advanced JSON panel; the value backstops to the empty string
     const jsonArea = screen.getByRole('textbox') as HTMLTextAreaElement;
     expect(jsonArea.value).toBe('');
   });
@@ -205,9 +205,9 @@ describe('ConstantFieldsEditor（实例字段编辑：显示名/变量名/选项
     );
     await screen.findByDisplayValue('字段');
     const areas = screen.getAllByPlaceholderText('每行一个选项：值 或 值|标签');
-    // label 空串：折叠为纯值
+    // an empty label: collapses to the bare value
     expect((areas[0] as HTMLTextAreaElement).value).toBe('x');
-    // label 存在且 ≠ 值：渲染为「值|标签」
+    // a label present and not equal to the value: renders as value|label
     expect((areas[1] as HTMLTextAreaElement).value).toBe('y|演示');
   });
 });

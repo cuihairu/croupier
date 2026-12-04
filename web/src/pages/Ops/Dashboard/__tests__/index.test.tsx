@@ -1,22 +1,30 @@
 /**
- * OPS-011 运维大屏组件单测。
+ * The OPS-011 ops dashboard component unit test.
  *
- * 锁定契约：
- * - 挂载链：listOpsNodes + fetchOpsAlerts + listOpsProvisionRuns 三源轮询
- *   （Promise.allSettled best-effort，单源失败不整体挂）；nodes 内含
- *   gameId/env 时 best-effort 拉 listSyntheticsResults（探针失败→过载信号）；
- * - 20 节点模拟（验收）：1 离线 2 过载 1 压力 → 灰/红/橙 Tag 计数正确，
- *   离线置底（DOM 顺序最后）；
- * - 聚合带：全网节点 20 / 在线率 95% / 今日扩缩容 / 活动告警数；
- * - 断流：nodes 拉取失败 → lastUpdated 为 null → 「数据过期」横幅显示；
- *   成功拉取 → 横幅不显示；
- * - 告警滚动条：活动告警渲染 severity Tag + summary 文本；全静默 → 暂无；
- * - 节点下钻：点击卡片 → Modal 打开（节点 ID/状态/CPU/内存）+
- *   getAgentMetricsHistory(agentId, {window:'hourly', limit:48}) 被调；
- * - 账号负载视图：边界占位（依赖调度编排账号分布数据，OPS-002）。
+ * Locked contracts:
+ * - the mount chain: listOpsNodes + fetchOpsAlerts +
+ *   listOpsProvisionRuns polled from three sources
+ *   (Promise.allSettled best-effort; one source failing does not sink
+ *   the whole); when nodes carry gameId/env, a best-effort
+ *   listSyntheticsResults (probe failure -> an overload signal);
+ * - the 20-node simulation (acceptance): 1 offline 2 overloaded 1
+ *   pressure -> the gray/red/orange Tag counts are correct, offline
+ *   sinks to the bottom (last in DOM order);
+ * - the aggregate band: 20 network nodes / 95% online rate / today's
+ *   scale-ups-and-downs / the active alert count;
+ * - stream interruption: the nodes fetch failing -> lastUpdated null
+ *   -> the data-stale banner shows; a successful fetch -> no banner;
+ * - the alert ticker: active alerts render a severity Tag + summary
+ *   text; all silent -> none;
+ * - node drill-down: clicking a card -> a Modal opens (node ID/
+ *   status/CPU/memory) + getAgentMetricsHistory(agentId,
+ *   {window:'hourly', limit:48}) gets called;
+ * - the account-load view: a boundary placeholder (depends on the
+ *   scheduling-orchestration account distribution data, OPS-002).
  *
- * mock 口径：services/api/ops 五函数 jest.mock（service 边界）；@umijs/max
- * 本地 defaultMessage mock + useLocation；antd/pro-components 真实实现。
+ * Mock conventions: the five services/api/ops functions jest.mocked
+ * (the service boundary); the @umijs/max local defaultMessage mock +
+ * useLocation; antd/pro-components real implementations.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -96,7 +104,7 @@ function mkNode(partial: PartialNode): OpsNode {
   } as OpsNode;
 }
 
-/** 20 节点模拟（验收形态）：16 正常 + 1 离线 + 2 过载 + 1 压力。 */
+/** The 20-node simulation (the acceptance shape): 16 normal + 1 offline + 2 overloaded + 1 pressure. */
 function fleet20(): OpsNode[] {
   const nodes: OpsNode[] = [];
   for (let i = 0; i < 16; i++) {
@@ -176,24 +184,24 @@ describe('OpsDashboardPage 20 节点模拟与聚合带', () => {
     render(<OpsDashboardPage />);
     await waitFor(() => expect(screen.getByText('全网节点')).toBeInTheDocument());
 
-    // 聚合带（Statistic value 与 suffix 是分离节点，按 value 文本断言）
-    expect(screen.getByText('20')).toBeInTheDocument(); // 全网节点
-    expect(screen.getByText('95')).toBeInTheDocument(); // 在线率 19/20
-    expect(screen.getByText('2')).toBeInTheDocument(); // 今日扩缩容（r1/r2 今日，r3 非今日）
-    // 状态计数 Tag：正常 16 / 压力 1 / 过载 2 / 离线 1
+    // the aggregate band (the Statistic's value and suffix are separate nodes; assert by the value text)
+    expect(screen.getByText('20')).toBeInTheDocument(); // all network nodes
+    expect(screen.getByText('95')).toBeInTheDocument(); // online rate 19/20
+    expect(screen.getByText('2')).toBeInTheDocument(); // today's scale events (r1/r2 today, r3 not today)
+    // the status-count Tags: normal 16 / pressure 1 / overloaded 2 / offline 1
     expect(screen.getByText('正常 16')).toBeInTheDocument();
     expect(screen.getByText('压力 1')).toBeInTheDocument();
     expect(screen.getByText('过载 2')).toBeInTheDocument();
     expect(screen.getByText('离线 1')).toBeInTheDocument();
 
-    // 节点卡健康档 Tag：16 正常 + 2 过载 + 1 压力 + 1 离线
+    // the node cards' health-tier Tags: 16 normal + 2 overloaded + 1 pressure + 1 offline
     const wall = screen.getByText('节点健康').closest('.ant-card') as HTMLElement;
     expect(within(wall).getAllByText('正常').length).toBe(16);
     expect(within(wall).getAllByText('过载').length).toBe(2);
     expect(within(wall).getAllByText('压力').length).toBe(1);
     expect(within(wall).getAllByText('离线').length).toBe(1);
 
-    // 离线置底：h-off 卡在 DOM 中排最后（每卡首个 <strong> 即 hostname）
+    // offline sinks to the bottom: the h-off card is last in DOM order (each card's first <strong> is its hostname)
     const cards = Array.from(wall.querySelectorAll('[data-testid^="node-card-"]'));
     const labels = cards.map((c) => c.querySelector('strong')?.textContent);
     expect(labels[labels.length - 1]).toBe('h-off');
@@ -222,7 +230,7 @@ describe('OpsDashboardPage 告警滚动条', () => {
     render(<OpsDashboardPage />);
     await waitFor(() => expect(screen.getByText('CPU 饱和')).toBeInTheDocument());
     expect(screen.queryByText('磁盘水位')).not.toBeInTheDocument(); // silenced
-    // 活动告警区块（聚合带 Statistic 标题 + 卡片标题各一处）
+    // the active-alerts block (one copy in the aggregate band's Statistic title + one in the card title)
     expect(screen.getAllByText('活动告警').length).toBeGreaterThan(0);
   });
   it('无活动告警 → 暂无提示', async () => {
