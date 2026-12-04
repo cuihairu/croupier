@@ -1,7 +1,7 @@
-/// 审计查询页（设计稿 §2.4，只读）：筛选区（actor/kind 芯片+自定义/env/ip/
-/// 时间区间/gameId）+ 行展开 metadata JSON 折叠 + traceId + 分页。
-/// 审计链 hash/prevHash 后端列表 DTO 不出参（§9 已记录），有值才显示的
-/// 语义按可选字段预留。
+/// The audit search page (design §2.4, read-only): the filter area (actor/kind chips + custom/env/ip/
+/// time range/gameId) + row expansion with collapsed metadata JSON + traceId + pagination.
+/// The audit chain hash/prevHash are absent from the backend list DTO (recorded in §9); the show-only-when-present
+/// semantics are reserved as optional fields.
 library;
 
 import 'dart:convert';
@@ -15,7 +15,7 @@ import 'audit_service.dart' show AuditItem;
 class AuditPage extends ConsumerStatefulWidget {
   const AuditPage({super.key});
 
-  /// kind 常用闭集（对齐 Web OperationLogs 词表精选）；支持自定义追加。
+  /// The common closed set of kinds (a curated alignment with the Web OperationLogs vocabulary); custom kinds can be appended.
   static const commonKinds = [
     'invoke',
     'start_job',

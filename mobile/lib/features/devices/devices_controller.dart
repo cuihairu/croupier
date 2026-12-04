@@ -1,4 +1,4 @@
-/// 设备列表控制器（设计稿 §2.3）：整表加载 / 刷新 / label 客户端过滤。
+/// The device list controller (design §2.3): full-list loading / refresh / client-side label filtering.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,7 +19,7 @@ class DevicesState {
   final bool loading;
   final String? error;
 
-  /// 选中的 label 芯片（'k=v' 形式），客户端过滤。
+  /// The selected label chips ('k=v' form), client-side filtering.
   final Set<String> selectedLabels;
 
   DevicesState copyWith({
@@ -37,7 +37,7 @@ class DevicesState {
     );
   }
 
-  /// 全部出现过的 label 芯片（去重排序）。
+  /// Every label chip ever seen (deduped and sorted).
   List<String> get allLabels {
     final chips = <String>{};
     for (final node in nodes) {
@@ -48,7 +48,7 @@ class DevicesState {
     return chips.toList()..sort();
   }
 
-  /// label 过滤后的设备列表（全部选中芯片都命中才保留）。
+  /// The label-filtered device list (a device is kept only when it matches every selected chip).
   List<NodeDevice> get filteredNodes {
     if (selectedLabels.isEmpty) return nodes;
     bool matches(NodeDevice node) {
@@ -98,7 +98,7 @@ class DevicesController extends Notifier<DevicesState> {
     }
   }
 
-  /// 切换 label 芯片选中态（客户端过滤，不重查）。
+  /// Toggles a label chip's selected state (client-side filtering; no re-query).
   void toggleLabel(String chip) {
     final next = {...state.selectedLabels};
     if (!next.remove(chip)) next.add(chip);
