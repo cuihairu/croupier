@@ -480,8 +480,8 @@ public final class SdkWireMessages {
         void writeTo(CodedOutputStream out) throws IOException;
     }
 
-    /** ProviderDrainRequest：Agent 请求 Provider 优雅下线。 */
-    // ===== F：控制面能力清单上传 =====
+    /** ProviderDrainRequest: the Agent asks the Provider to shut down gracefully. */
+    // ===== F: control-plane capability list upload =====
 
     public static final class ProviderMeta {
         public final String id;
@@ -566,7 +566,7 @@ public final class SdkWireMessages {
         });
     }
 
-    // ===== F：文件下发原语（hotpatch P1 传输层）=====
+    // ===== F: file delivery primitives (the hotpatch P1 transport layer) =====
 
     public static final class FilePushRequest {
         public final String transferId;
@@ -714,7 +714,7 @@ public final class SdkWireMessages {
         return new ProviderDrainRequest(sessionId, reason, retryAfterMs);
     }
 
-    /** ProviderDrainResponse：空消息确认帧。 */
+    /** ProviderDrainResponse: the empty-message acknowledgement frame. */
     public static byte[] encodeProviderDrainResponse() {
         return encode(out -> { });
     }
@@ -796,8 +796,8 @@ public final class SdkWireMessages {
         public final String sdkVersion;
         public final String sdkName;
         public final String protocolVersion;
-        // CR-FIX-11：握手元数据（含平台保留键 authToken——agent 校验后丢弃，
-        // 绝不入会话元数据）。字段 13，与 proto ProviderConnectRequest.metadata 对齐。
+        // CR-FIX-11: handshake metadata (includes the platform-reserved key authToken -- the agent validates then discards it;
+        // it never enters the session metadata). Field 13, aligned with the proto ProviderConnectRequest.metadata.
         public final Map<String, String> metadata;
 
         public ProviderConnectRequest(String serviceId, String version, String rpcAddr,

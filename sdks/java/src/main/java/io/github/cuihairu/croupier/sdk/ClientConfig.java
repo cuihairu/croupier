@@ -23,8 +23,8 @@ public class ClientConfig {
     // ========== Connection Settings ==========
     private int timeoutSeconds = 30; // connection timeout in seconds
     private boolean insecure = true; // use insecure connection (for development)
-    // 入站调用 worker 数。0（默认）= max(2, CPU)；1 = 串行模式：handler
-    // 顺序执行互不并发——单线程游戏服务器应设为 1。
+    // The number of inbound-call workers. 0 (default) = max(2, CPU); 1 = serial mode: handlers
+    // execute in order with no concurrency -- a single-threaded game server should set 1.
     private int inboundWorkers = 0;
 
     // ========== Heartbeat Configuration ==========
@@ -35,8 +35,8 @@ public class ClientConfig {
     private String certFile; // client certificate file path
     private String keyFile;  // client private key file path
     private String serverName; // Server name for TLS verification
-    // C-011：mTLS 私钥条目口令，必须由调用方显式提供（无默认口令）。
-    // 仅 certFile+keyFile 同时配置时必需；缺失时建厂 fail-closed。
+    // C-011: the mTLS private-key entry password; the caller must provide it explicitly (no default password).
+    // Required only when certFile+keyFile are both configured; the factory fails closed when missing.
     private String keyStorePassword;
 
     // ========== Authentication ==========
@@ -54,9 +54,9 @@ public class ClientConfig {
 
     // ========== File Transfer Configuration ==========
     private boolean enableFileTransfer = false;  // Enable file transfer functionality (default: false)
-    private boolean validateInputPayloads = false; // F：provider 侧入站校验（按函数声明 input schema），默认关闭
+    private boolean validateInputPayloads = false; // F: provider-side inbound validation (against the function-declared input schema); off by default
     private int maxFileSize = 10485760;         // Max file size in bytes (default: 10MB)
-    private String fileStagingDir = "./croupier-staging"; // F：下发文件仅落盘至此（不自动应用）
+    private String fileStagingDir = "./croupier-staging"; // F: delivered files only land on disk here (never auto-applied)
 
     // ========== Logging Configuration ==========
     private boolean disableLogging = false;  // Disable all logging
