@@ -8,11 +8,11 @@ import { spanSchema } from './shared';
 
 const { Text } = Typography;
 
-// 展示 name/propSchema 标题经 getIntl 解析（模块级求值，先例 Modal.tsx）；
-// scaffold 默认值为编辑树数据，保持中文不动。
+// The display name/propSchema titles resolve through getIntl (evaluated at module level; precedent: Modal.tsx);
+// the scaffold default values are edit-tree data and stay Chinese, untouched.
 const intl = getIntl();
 
-/** 未命名页签的默认标签（页签 N）。 */
+/** The default label for an unnamed tab (Tab N). */
 const pageLabel = (page: PageNode, idx: number): string =>
   typeof page.props.title === 'string' && page.props.title.trim()
     ? page.props.title
@@ -25,9 +25,9 @@ const pageLabel = (page: PageNode, idx: number): string =>
       );
 
 /**
- * 页签容器（V2 组合容器）：children=container（每 container 一页，
- * props.title=页签标签）。编译产物平铺为 display='tab' + group（同组渲染
- * 进同一 Tabs）+ tab（页签标签）的 sections；发布端按 group/tab 聚合还原。
+ * The tab container (a V2 composite container): children=container (one page per container,
+ * props.title = the tab label). The compile output flattens into sections with display='tab' + group
+ * (the same group renders into the same Tabs) + tab (the tab label); the publish side aggregates back by group/tab.
  */
 export const tabs: ComponentDef = {
   type: 'tabs',
@@ -60,8 +60,8 @@ export const tabs: ComponentDef = {
   }),
   scaffold: () => ({ span: 24 }),
   Preview: ({ node }) => {
-    // activeTab 是编辑期 UI 态：本地 state 只为触发重渲染，真值轻量写在
-    // node.props.activeTab（不进 undo/编译产物；drop 落 tabs 时读它定位激活页）。
+    // activeTab is edit-time UI state: the local state exists only to trigger re-renders; the real value is written lightly into
+    // node.props.activeTab (it never enters undo/compile output; when a drop lands on tabs, it is read to locate the active page).
     const [, bump] = useState(0);
     const pages = (node.children ?? []).filter((c) => c.type === 'container');
     const activeProp = typeof node.props.activeTab === 'string' ? node.props.activeTab : '';
