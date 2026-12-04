@@ -1,6 +1,9 @@
-/** 发布渲染端：编辑器把按钮编译到 table section 的 toolbar（compiler
- * compileButton），渲染端必须在表格卡片头部消费——否则按钮发布后消失。
- * 同时覆盖 dialog 分组聚合：toolbar 按钮 targetSection=group 名。 */
+/** The publish render side: the editor compiles buttons into the
+ * table section's toolbar (compiler compileButton), and the render
+ * side must consume them at the table card's header -- otherwise
+ * the buttons vanish after publishing. Also covers dialog group
+ * aggregation: toolbar buttons target the section named by the
+ * group. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -9,8 +12,8 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
-// （隔离跑恒绿），与 Ops/Jobs 等重 suite 同法放宽
+// the heavy-DOM suite hits the default 5s per-case budget under coverage instrumentation load
+// (isolated runs stay green); relaxed the same way as the Ops/Jobs heavy suites
 jest.setTimeout(20000);
 
 const sections: CompositeSection[] = [
@@ -28,9 +31,9 @@ const sections: CompositeSection[] = [
     },
     toolbar: {
       actions: [
-        // openModal 型：targetSection=弹窗 group 名
+        // the openModal kind: targetSection = the dialog group's name
         { label: { 'zh-CN': '发邮件' }, targetSection: 'mailModal' },
-        // 刷新型：chain 内 refreshNode
+        // the refresh kind: refreshNode inside the chain
         {
           label: { 'zh-CN': '刷新列表' },
           chain: [{ kind: 'refreshNode', target: 'playerListTable' }],
@@ -87,7 +90,7 @@ describe('CompositeRenderer 表格工具栏按钮', () => {
     await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: '发邮件' }));
-    // 弹窗标题来自 group 命中的第一个 dialog section
+    // the dialog title comes from the group's first matching dialog section
     await waitFor(() => expect(screen.getByText('发邮件表单')).toBeInTheDocument());
   });
 
@@ -96,7 +99,7 @@ describe('CompositeRenderer 表格工具栏按钮', () => {
       data: { items: [{ uid: 'u1', nickname: 'bob' }], total: 1 },
     });
     renderComposite(onExecute);
-    // autoRun 首次执行
+    // the autoRun's first execution
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-table', expect.objectContaining({})),
     );

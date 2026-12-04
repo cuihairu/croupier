@@ -1,9 +1,12 @@
-/** #94 container 卡片分组渲染覆盖。
+/** #94 the container card grouping render coverage.
  *
- * 覆盖路径：display='card' 区块按 group 聚合进同一 Card（整行）+ 卡片
- * 标题（cardTitle 缺省回退组名）、卡内区块垂直堆叠、卡内 autoRun 照常
- * 执行（不因分组被排除）、卡内 visibleWhen 条件过滤（执行不变）、
- * inline/card 两桶共存互不干扰。 */
+ * Covered paths: display='card' blocks aggregate into the same Card
+ * by group (a full row) + the card title (cardTitle falling back to
+ * the group name), blocks stacking vertically inside the card, the
+ * card's autoRun executing as usual (not excluded by the grouping),
+ * the card's visibleWhen conditional filtering (execution
+ * unchanged), and the inline/card two buckets coexisting without
+ * interference. */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -12,7 +15,7 @@ import type { CompositeSection } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
 
-// 全量并行高负载下曾撞默认 5s 超时（隔离跑恒绿）——放宽用例级预算
+// under full-suite parallel high load the default 5s timeout was hit (isolated runs stay green) -- relax the per-case budget
 jest.setTimeout(20000);
 
 function renderComposite(sections: CompositeSection[], onExecute: jest.Mock) {
@@ -70,14 +73,14 @@ describe('CompositeRenderer #94：卡片分组聚合', () => {
       data: { items: [{ uid: 'u1' }] },
     });
     renderComposite(sections, onExecute);
-    // 卡片标题：声明 cardTitle 用声明值；缺省回退组名 ops-zone
+    // the card title: a declared cardTitle uses the declared value; absent falls back to the group name ops-zone
     expect(screen.getByText('VIP 专区')).toBeInTheDocument();
     expect(screen.getByText('ops-zone')).toBeInTheDocument();
-    // inline 区块仍在卡片之外渲染
+    // inline blocks still render outside the card
     expect(screen.getByText('页首概览')).toBeInTheDocument();
-    // 卡内表格渲染真实数据（autoRun 结果）
+    // the in-card table renders real data (the autoRun result)
     await waitFor(() => expect(screen.getByText('u1')).toBeInTheDocument());
-    // 同卡内字段卡也在
+    // field cards inside the same card are there too
     expect(screen.getByText('VIP 详情')).toBeInTheDocument();
     expect(onExecute).toHaveBeenCalledWith('b-rank', expect.objectContaining({}));
   });
@@ -158,7 +161,7 @@ describe('CompositeRenderer #94：卡片分组聚合', () => {
     await waitFor(() =>
       expect(onExecute).toHaveBeenCalledWith('b-vip', expect.objectContaining({})),
     );
-    // 条件不满足：VIP 专属区块不渲染，但同卡常规区块在、卡片本身在（组名兜底标题）
+    // the condition unmet: the VIP-only block does not render, but the same card's regular block and the card itself remain (the group-name fallback title)
     expect(screen.queryByText('VIP 专属区块')).not.toBeInTheDocument();
     expect(screen.getByText('常规区块')).toBeInTheDocument();
     expect(screen.getByText('zone')).toBeInTheDocument();

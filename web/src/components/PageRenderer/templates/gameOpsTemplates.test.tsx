@@ -1,9 +1,13 @@
 /**
- * gameOpsTemplates 注册表 + Console/TemplateGameOps 壳覆盖。
+ * The gameOpsTemplates registry + the Console/TemplateGameOps shell
+ * coverage.
  *
- * 模板组件重量级且有自己的行为（由各自测试覆盖），这里 mock 后验证：
- * - 注册表覆盖五个默认菜单分类、key 唯一、PageSpec 归属一致；
- * - 壳按路径渲染对应模板、未知 key 兜底列表不猜默认模板。
+ * The template components are heavyweight with their own behavior
+ * (covered by their own tests); mocked here to verify:
+ * - the registry covers the five default menu categories, keys
+ *   unique, PageSpec ownership consistent;
+ * - the shell renders the matching template by path, and an unknown
+ *   key falls back to the list without guessing a default template.
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -24,7 +28,7 @@ const mockPush = jest.fn();
 let mockPathname = '/console/templates/player-manage';
 
 jest.mock('@umijs/max', () => {
-  // formatMessage 按 {key} 替换 values（与生产 Intl 行为一致，未声明的键原样输出）
+  // formatMessage substitutes values by {key} (matching production Intl; undeclared keys emit as-is)
   const formatMessage = (
     descriptor: { defaultMessage?: string },
     values?: Record<string, unknown>,
@@ -43,7 +47,7 @@ jest.mock('@umijs/max', () => {
       values?: Record<string, unknown>;
     }) => <span>{formatMessage({ defaultMessage }, values)}</span>,
     history: {
-      // 工厂在变量初始化前被提升调用，这里用 getter 延迟读取外层可变状态
+      // the factory is hoisted and called before variable initialization; a getter defers reading the outer mutable state
       get location() {
         return { pathname: mockPathname };
       },
@@ -111,7 +115,7 @@ describe('gameOpsTemplates 注册表', () => {
       expect(entry.capabilitiesNote['zh-CN']).toBeTruthy();
       expect(entry.capabilitiesNote['en-US']).toBeTruthy();
     }
-    // CRUD 能力轴固定为新建/编辑/删除，缺口查询不越界
+    // the CRUD capability axis is fixed to create/edit/delete; the gap query stays in bounds
     expect(gameOpsTemplateCrudRoles).toEqual(['create', 'update', 'delete']);
     for (const entry of gameOpsTemplates) {
       const roles = templateFunctionRoles(entry);
@@ -164,14 +168,14 @@ describe('Console/TemplateGameOps 壳', () => {
     mockPathname = '/console/templates/nope';
     render(<TemplateGameOpsPage />);
 
-    // 四类能力分类标题齐备（任务监控由邮件与补偿模板承接）
+    // the four capability category titles all present (task monitoring carried by the mail and compensation templates)
     for (const category of gameOpsTemplateCategories) {
       expect(screen.getAllByText(new RegExp(category.label['zh-CN'])).length).toBeGreaterThan(0);
     }
-    // 函数绑定以标签展示，玩家工作台与订单核查各出现一次
+    // function bindings display as tags, appearing once each in the player workbench and the order review
     expect(screen.getByText('player.list')).toBeInTheDocument();
     expect(screen.getByText('order.recredit')).toBeInTheDocument();
-    // 能力缺口显式提示（不提供：… + 模板能力说明）
+    // capability gaps get an explicit note (not provided: ... + the template capability description)
     expect(screen.getAllByText(/不提供：/).length).toBeGreaterThan(0);
     expect(screen.getByText(/不提供：create \/ update \/ delete/)).toBeInTheDocument();
   });

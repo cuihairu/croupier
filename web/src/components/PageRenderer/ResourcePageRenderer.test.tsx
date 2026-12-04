@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import ResourcePageRenderer from './ResourcePageRenderer';
 import type { PageFunctionBinding, ResourcePageSpec } from '@/types/dashboard';
 
-// 全量并行高负载下曾撞默认 5s 超时（隔离跑恒绿）——放宽用例级预算
+// under full-suite parallel high load the default 5s timeout was hit (isolated runs stay green) -- relax the per-case budget
 jest.setTimeout(20000);
 
 const resource: ResourcePageSpec = {
@@ -66,9 +66,9 @@ describe('ResourcePageRenderer', () => {
     expect(screen.getByText('p-1')).toBeInTheDocument();
   });
 
-  // 回归：identity 字段缺失的行（数据与契约列 key 失配等场景）rowKey 兜底
-  // 数据串——旧行为全空串 key，React 重复 key 在 diff 下产生幻影残留行
-  // （连点刷新行数递增）。
+  // regression: for rows missing the identity field (data/contract column key mismatches and the like) the rowKey falls back
+  // to the data string -- the old behavior was all-empty-string keys; React duplicate keys produced phantom leftover rows under diff
+  // (row count grew on rapid refresh clicks).
   test('identity 缺失的行不产生重复 rowKey', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     render(
@@ -171,7 +171,7 @@ describe('ResourcePageRenderer', () => {
     await screen.findByText('p-1');
     fireEvent.click(screen.getByRole('button', { name: /查看/ }));
 
-    // GUX-010 详情身份锚：抽屉顶部按 identityKey 复现行标识，描述项同值渲染
+    // GUX-010 the detail identity anchor: the drawer top re-renders the row identity by identityKey, the description items render the same values
     const p2Nodes = await screen.findAllByText('p-2');
     expect(p2Nodes).toHaveLength(2);
   });
@@ -237,10 +237,10 @@ describe('ResourcePageRenderer action-form row action', () => {
 
     render(<ResourcePageRenderer spec={spec} bindings={bindings} onExecute={onExecute} />);
 
-    // 数据行渲染后按钮才出现
+    // the button appears only after the data rows render
     await screen.findByText('p-1');
     fireEvent.click(screen.getByRole('button', { name: /封禁/ }));
-    // 弹出表单操作 Modal，含剥离 identity 后的 reason 字段
+    // the form-action Modal pops up, containing the reason field with identity stripped
     expect(await screen.findByText('Reason')).toBeInTheDocument();
   });
 });

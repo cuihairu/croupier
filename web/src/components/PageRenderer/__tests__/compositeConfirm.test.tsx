@@ -1,10 +1,14 @@
-/** D2 危险操作确认覆盖（确认内容 + 确认闭环半程）。
+/** D2 the dangerous-action confirmation coverage (the confirmation
+ * content + the confirm-loop's first half).
  *
- * 确认框按字段标题与枚举文案展示将提交的内容（不显示原始字段 key），
- * 动作链步骤逐行列目标；危险动作在确认前既不开弹窗也不执行动作链。
- * 非危险动作保持既有语义：带 target 开弹窗同时执行动作链（详情弹窗用链
- * 预载自身数据），无 target 直接执行动作链。
- */
+ * The confirm box shows what will be submitted by field titles and
+ * enum copy (not the raw field keys); the action-chain steps line
+ * up row by row; a dangerous action neither opens the dialog nor
+ * runs the chain before confirmation. Non-dangerous actions keep
+ * the existing semantics: with a target it opens the dialog and
+ * runs the chain at the same time (the detail dialog preloads its
+ * own data via the chain), without a target it runs the chain
+ * directly. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -18,7 +22,7 @@ import {
 import type { CompositeSection, FormPresentationSpec } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
-// SchemaFormRenderer 替身：暴露 initialValues（验证确认内容与弹窗预填一致）
+// the SchemaFormRenderer stand-in: exposes initialValues (verifying the confirmation content matches the dialog's prefill)
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
   default: ({ initialValues }: { initialValues?: Record<string, unknown> }) => (
@@ -26,7 +30,7 @@ jest.mock('@/components/SchemaFormRenderer', () => ({
   ),
 }));
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// the heavy-DOM suite hits the default 5s per-case budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 const BAN_FORM: FormPresentationSpec = {
@@ -99,7 +103,7 @@ describe('D2 确认内容构造', () => {
 });
 
 describe('D2 危险操作确认闭环', () => {
-  /** 表格执行器替身：返回单行数据供行操作断言。 */
+  /** The table executor stand-in: returns one data row for row-action assertions. */
   const rowsExecutor = () =>
     jest
       .fn()
@@ -146,13 +150,13 @@ describe('D2 危险操作确认闭环', () => {
         selector: '.ant-modal-title',
       })
     ).closest('.ant-modal-confirm') as HTMLElement;
-    // 确认内容：字段标题 + 枚举文案；原始字段 key 不出现在确认框里
+    // the confirmation content: field titles + enum copy; the raw field keys do not appear in the confirm box
     expect(confirm).toHaveTextContent('玩家 ID');
     expect(confirm).toHaveTextContent('封禁原因');
     expect(confirm).toHaveTextContent('处置类型');
     expect(confirm).toHaveTextContent('强制下线');
     expect(confirm).not.toHaveTextContent('playerId');
-    // 未确认前弹窗未开
+    // the dialog is not open before confirming
     expect(screen.queryByText('封禁玩家', { selector: '.ant-modal-title' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
@@ -267,7 +271,7 @@ describe('D2 危险操作确认闭环', () => {
       })
     ).closest('.ant-modal-confirm') as HTMLElement;
     expect(confirm).toHaveTextContent('runBinding → comp');
-    // 未确认前：弹窗未开、动作链未执行
+    // before confirming: the dialog not open, the action chain not run
     expect(screen.queryByText('补偿表单', { selector: '.ant-modal-title' })).toBeNull();
     expect(onExecute).not.toHaveBeenCalledWith('b-comp', expect.anything());
 

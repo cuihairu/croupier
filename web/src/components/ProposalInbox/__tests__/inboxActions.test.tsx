@@ -1,9 +1,15 @@
-/** ProposalInbox 行操作与工具栏动作（非发布链）：初始拉取参数、空态、
- * 搜索过滤、刷新重拉、创建组合页跳转、accept 三分支（auto 发布成功 /
- * 发布失败 / 静默跳编辑器）、拒绝二次确认、处理三分支（资源跳目录 /
- * 阻断诊断先预览 / 常规走 accept）、契约变更 Tab 渲染、
- * focusPageKey 命中需要处理队列自动切 Tab、
- * 诊断标签直达处理位置三分支（#29：资源目录 / 编辑器 focus / 提案详情）。 */
+/** The ProposalInbox row actions and toolbar actions (outside the
+ * publish chain): the initial fetch params, the empty state,
+ * search filtering, refresh re-pulling, the create-composite page
+ * jump, the accept three branches (auto-publish success / publish
+ * failure / silently jumping to the editor), reject's second
+ * confirmation, the handle three branches (resource jumps to the
+ * catalog / a blocking diagnostic previews first / the regular
+ * path goes through accept), the contract-change Tab rendering,
+ * focusPageKey hits auto-switching the Tab on the to-handle
+ * queue, and the diagnostic tag's three direct-to-handle-position
+ * branches (#29: the resource catalog / the editor focus / the
+ * proposal detail). */
 import React from 'react';
 import { App as AntdApp } from 'antd';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -63,7 +69,7 @@ jest.mock('../urlFocus', () => ({
 
 jest.mock('../ProposalDetailModal', () => ({ __esModule: true, default: () => null }));
 jest.mock('../ProposalPreviewModal', () => ({ __esModule: true, default: () => null }));
-// 契约变更面板替身：以记录数标记渲染，验证 Tab 激活时才挂载
+// the contract-change panel stand-in: renders a record-count marker, verifying it mounts only when the Tab activates
 jest.mock('../ContractChangesPanel', () => ({
   __esModule: true,
   default: ({ records }: { records: unknown[] }) => (
@@ -125,7 +131,7 @@ function renderInbox(data: Partial<ProposalInboxData>, focusPageKey = '') {
   );
 }
 
-/** 打开当前表格行的「更多」下拉（页面仅渲染单行时可用） */
+/** Open the current table row's more dropdown (usable when the page renders a single row) */
 async function openMoreMenu(): Promise<void> {
   const moreBtn = await waitFor(() => {
     const icon = document.querySelector('.anticon-more');
@@ -166,7 +172,7 @@ describe('ProposalInbox 工具栏与空态', () => {
 
     fireEvent.change(input, { target: { value: 'players' } });
     expect(await screen.findByText('resource--players')).toBeInTheDocument();
-    // 过滤只影响前端展示，不触发重新拉取
+    // filtering affects only the frontend display; it does not trigger a re-fetch
     expect(mockedList).toHaveBeenCalledTimes(1);
   });
 
@@ -213,7 +219,7 @@ describe('ProposalInbox accept 三分支（自定义编辑 → 确认）', () =>
   async function confirmAccept(): Promise<void> {
     await openMoreMenu();
     fireEvent.click(screen.getByText('自定义编辑'));
-    // confirm 弹窗同时渲染 ant-modal-title 与 ant-modal-confirm-title 两份标题
+    // the confirm dialog renders both titles: ant-modal-title and ant-modal-confirm-title
     await screen.findAllByText('接受为草稿并自定义页面？');
     confirmOk();
   }
@@ -230,7 +236,7 @@ describe('ProposalInbox accept 三分支（自定义编辑 → 确认）', () =>
     await waitFor(() =>
       expect(mockedNavigateTo).toHaveBeenCalledWith('/functions/pages?focus=players'),
     );
-    // accept 后重拉队列
+    // re-pull the queue after accept
     await waitFor(() => expect(mockedList).toHaveBeenCalledTimes(2));
   });
 
@@ -283,7 +289,7 @@ describe('ProposalInbox 拒绝与处理分支', () => {
   });
 
   async function openNeedsReview(): Promise<void> {
-    // 先切 Tab（默认可直接发布 Tab 为空时无「更多」按钮），再开行菜单
+    // switch the Tab first (with the default directly-publishable Tab empty there is no more button), then open the row menu
     fireEvent.click(screen.getByRole('tab', { name: /需要处理/ }));
     await openMoreMenu();
     await screen.findByText('处理');

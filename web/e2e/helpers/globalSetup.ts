@@ -37,7 +37,7 @@ async function prepareMockAuthState(config: FullConfig): Promise<void> {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
 
-  // 排查辅助：预热失败时输出浏览器 console（CI 上静态模式排障）
+  // troubleshooting aid: print the browser console when warmup fails (static-mode debugging on CI)
   const consoleErrors: string[] = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error' || msg.type() === 'warning') {
@@ -56,7 +56,7 @@ async function prepareMockAuthState(config: FullConfig): Promise<void> {
     await username.waitFor({ state: 'visible', timeout: 60000 });
     await username.fill('admin');
     await page.locator('input[type="password"]').fill('admin123');
-    // antd zh 下两字按钮自动插空格（「登 录」），hasText 正则容忍空格（先例 locale-switch.spec）
+    // under antd's zh locale two-character buttons get automatic spacing; the hasText regex tolerates the space (the locale-switch.spec precedent)
     await page
       .locator('button[type="submit"], button:has-text("Login")')
       .or(page.locator('button', { hasText: /登\s*录/ }))
@@ -67,8 +67,8 @@ async function prepareMockAuthState(config: FullConfig): Promise<void> {
       (url) => /\/(console|dashboard)/.test(url.pathname) || url.pathname === '/',
       { timeout: 30000 },
     );
-    // token + scope（game_id/env）都落盘后才保存：否则每个用例都要重新
-    // 等 GameSelector 解析 games，Console 页面会卡 loading。
+    // save only after both the token + scope (game_id/env) are persisted: otherwise every case would
+    // wait again for GameSelector to resolve games and the Console page would hang loading.
     await page.waitForFunction(
       () =>
         Boolean(window.localStorage.getItem('token')) &&
@@ -80,8 +80,8 @@ async function prepareMockAuthState(config: FullConfig): Promise<void> {
     await context.storageState({ path: mockAuthState });
     console.log('[mock-auth] pre-login state saved (token + scope)');
 
-    // 预热 Console 页面：触发 dev server 完成相关 chunk 编译，
-    // 避免首个访问页面的用例在导航阶段超时。
+    // warm up the Console page: make the dev server finish compiling the relevant chunks,
+    // so the first page-visiting case does not time out during navigation.
     for (const warmPath of [
       '/console/players/resource--players',
       '/console/system/operation--system.dangerous-op',
@@ -97,7 +97,7 @@ async function prepareMockAuthState(config: FullConfig): Promise<void> {
           return false;
         });
       if (!warmed) continue;
-      // 等“正在加载资源”占位消失且真实表格/表单出现（chunk 编译完成）
+      // wait for the loading placeholder to disappear and the real table/form to appear (chunk compilation done)
       await page
         .locator('.ant-pro-table, .ant-table, .ant-form, form')
         .first()

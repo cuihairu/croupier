@@ -1,14 +1,19 @@
-/** playerManage 模板页覆盖。
+/** The playerManage template page coverage.
  *
- * 覆盖路径：
- * - PageSpec 常量结构（列表列/行操作/批量操作/绑定形状）
- * - demo 执行器全分支：list（分页/筛选/非法分页参数兜底）、detail（命中/未命中/
- *   row 非对象）、create（全量/默认值兜底）、update（命中/未命中/字段缺省回退）、
- *   delete、action.ban、action.recharge（amount 缺省 0）、action.mail、
- *   action.batchBan/batchUnban（selection 数组化/非数组兜底）、未知 binding 兜底、
- *   requestId 递增
- * - 模板组件：PageContainer 标题（intl defaultMessage）、PageRenderer 收到
- *   pageSpec 与可用的 demo 执行器 */
+ * Covered paths:
+ * - the PageSpec constant shape (list columns / row actions / batch
+ *   actions / binding shapes);
+ * - the demo executor's full branches: list (pagination / filtering
+ *   / invalid paging params fallback), detail (hit / miss / a
+ *   non-object row), create (full / the defaults fallback), update
+ *   (hit / miss / missing-field fallback), delete, action.ban,
+ *   action.recharge (amount defaulting 0), action.mail,
+ *   action.batchBan/batchUnban (selection array-ized / non-array
+ *   fallback), the unknown binding fallback, requestId
+ *   incrementing;
+ * - the template component: the PageContainer title (intl
+ *   defaultMessage), PageRenderer receiving the pageSpec and a
+ *   working demo executor */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import PageRenderer from '@/components/PageRenderer';
@@ -53,7 +58,7 @@ jest.mock('@/components/PageRenderer', () => ({
 
 const mockedPageRenderer = PageRenderer as jest.MockedFunction<typeof PageRenderer>;
 
-/** 列表返回的数据形状（demo 执行器内存实现） */
+/** The data shape the list returns (the demo executor's in-memory implementation) */
 interface ListData {
   items: PlayerRow[];
   total: number;
@@ -108,7 +113,7 @@ describe('PageSpec 常量', () => {
       'edit',
       'ban',
     ]);
-    // D5 危险操作位置：danger 动作（封禁）排到行操作末尾。
+    // D5 the dangerous-action position: the danger action (ban) sorts to the end of the row actions.
     const rowActions = playerManagePageSpec.resource?.listView.rowActions ?? [];
     expect(rowActions.at(-1)).toMatchObject({ key: 'ban', type: 'danger' });
     expect(rowActions.slice(0, -1).every((a) => a.type !== 'danger')).toBe(true);
@@ -117,7 +122,7 @@ describe('PageSpec 常量', () => {
       'action.batchRecharge',
       'batchBan',
     ]);
-    // D5 危险操作位置：danger 批量动作（批量封禁）排到末尾。
+    // D5 the dangerous-action position: the danger batch action (batch ban) sorts to the end.
     const batchActions = playerManagePageSpec.resource?.listView.batchActions ?? [];
     expect(batchActions.at(-1)).toMatchObject({ key: 'batchBan', type: 'danger' });
     expect(batchActions.slice(0, -1).every((a) => a.type !== 'danger')).toBe(true);
@@ -181,12 +186,12 @@ describe('demo 执行器：list', () => {
 
   it('nickname/status 筛选与组合', async () => {
     const execute = newExecute();
-    // D5 身份列前置查询：精确命中一条
+    // D5 identity-column pre-positioned query: exactly one hit
     const byId = await listData(execute, { id: '20013' });
     expect(byId.items.map((p) => p.id)).toEqual(['20013']);
 
     const byNickname = await listData(execute, { nickname: '玩家2' });
-    // 玩家2号、玩家20~26号
+    // player no.2 and players no.20-26
     expect(byNickname.items.map((p) => p.id)).toEqual([
       '20002',
       '20020',
@@ -387,7 +392,7 @@ describe('模板组件', () => {
     expect(props.pageSpec).toBe(playerManagePageSpec);
     expect(typeof props.onExecute).toBe('function');
 
-    // 透传的执行器即 demo 实现
+    // the executor passed through is the demo implementation
     const result = await props.onExecute?.('list', ctx());
     const data = result?.data as ListData;
     expect(data.total).toBe(26);

@@ -1,9 +1,14 @@
-/** D2 先行片：危险动作打开弹窗后的「确认内容与实际提交一致」。
+/** The D2 leading fragment: after a dangerous action opens the
+ * dialog, "the confirmation content matches what is actually
+ * submitted".
  *
- * 危险动作在弹窗打开前已按预填参数确认一次，但弹窗内参数仍可编辑——用户在弹窗
- * 内改动后，实际提交内容已超出原确认范围，执行前按最终值重新确认；未改动则
- * 沿用原确认不重复打扰。取消重新确认则保持弹窗与已改参数，不执行。
- */
+ * The dangerous action was confirmed once with the prefill params
+ * before the dialog opened, but the params inside the dialog remain
+ * editable -- after the user edits them the actual submission
+ * exceeds the original confirmation, so re-confirm by the final
+ * values before executing; unchanged keeps the original
+ * confirmation without re-prompting. Canceling the reconfirmation
+ * keeps the dialog and the edited params without executing. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -12,7 +17,7 @@ import { confirmPayloadChanged } from '../confirmContent';
 import type { CompositeSection, FormPresentationSpec } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
-// SchemaFormRenderer 替身：可编辑输入 + 提交（覆盖「弹窗内改动参数」路径）
+// the SchemaFormRenderer stand-in: an editable input + submit (covering the edit-params-inside-the-dialog path)
 jest.mock('@/components/SchemaFormRenderer', () => {
   const SchemaFormMock = ({
     initialValues,
@@ -44,7 +49,7 @@ jest.mock('@/components/SchemaFormRenderer', () => {
   return { __esModule: true, default: SchemaFormMock };
 });
 
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// the heavy-DOM suite hits the default 5s per-case budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 const ROW = { uid: 'u1001', note: '违规', punish: 'kick' };
@@ -74,7 +79,7 @@ const BAN_FORM: FormPresentationSpec = {
 
 const CONFIRM = '.ant-modal-title';
 
-/** 行操作：参数映射为表格字段表达式（弹窗预填的来源）。 */
+/** The row action: params map into table field expressions (the source of the dialog's prefill). */
 const rowAction = (danger: boolean) => ({
   label: { 'zh-CN': '封禁' },
   targetSection: 'banForm',
@@ -104,7 +109,7 @@ const sections = (danger: boolean): CompositeSection[] => [
   },
 ];
 
-/** 执行器替身：列表返回单行，弹窗表单提交返回同步成功。 */
+/** The executor stand-in: the list returns one row, the dialog form's submit returns a synchronous success. */
 const makeExec = () =>
   jest.fn(async (bindingId: string) =>
     bindingId === 'b-list' ? { data: { items: [ROW] } } : { data: { ok: true } },
@@ -123,7 +128,7 @@ const renderComposite = (list: CompositeSection[], onExecute: jest.Mock): void =
   );
 };
 
-/** 危险行操作 → 确认 → 弹窗打开（后续用例在此处继续操作弹窗表单）。 */
+/** Dangerous row action -> confirm -> the dialog opens (later cases continue driving the dialog form from here). */
 const openDangerDialog = async (): Promise<void> => {
   await screen.findByText('u1001');
   fireEvent.click(screen.getByRole('button', { name: /封\s*禁/ }));
@@ -175,7 +180,7 @@ describe('D2 危险弹窗内改动的重新确认', () => {
     const confirm = (
       await screen.findByText('确认执行「封禁玩家」', { selector: CONFIRM })
     ).closest('.ant-modal-confirm') as HTMLElement;
-    // 重新确认展示最终值，原确认内容不残留
+    // the reconfirmation shows the final values; the original confirmation content leaves no residue
     expect(confirm).toHaveTextContent('恶意刷分');
     expect(confirm).not.toHaveTextContent('违规');
     expect(formPayloads(exec)).toHaveLength(0);
