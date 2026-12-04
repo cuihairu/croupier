@@ -1,18 +1,12 @@
-/** Console/index（运行控制台首页）分支覆盖。
- *
- * 覆盖面：
- * - 权限（canConsoleRead true/false、useAccess 返回 undefined）
- * - 数据加载（成功/Error 失败/非 Error 失败/加载中/卸载后 resolve/卸载后 reject）
- * - pages 非数组回退、menu 为 null、menu.items 为空数组
- * - 分类标题解析三分支（无 title / 字符串 title / LocalizedText 精确命中
- *   与 locale 缺失回退）
- * - 根视图 / categoryKey 过滤命中 / categoryKey 无匹配 Empty
- * - 契约失效 Tag（有/无 freshness、未发布页）、空分类占位、卡片点击跳转
- * - GUX-014 合并空态：全部菜单无页面 → 一张合并卡（区分无发布页/未挂载），
- *   逐菜单占位只在部分菜单有页面时保留；下一步按角色（canPageRead →
- *   页面工作台/菜单管理按钮，运营角色 → 联系管理员）；链接菜单不存在 →
- *   「菜单不存在或未发布」+ 返回首页
- */
+/** Console/index (operations console home) branch coverage.
+ * Coverage surface:
+ * - permissions (canConsoleRead true/false, useAccess returns undefined)
+ * - data loading (success/Error failure/non-Error failure/loading/unmount-then-resolve/unmount-then-reject)
+ * - pages non-array fallback, menu null, menu.items empty array
+ * - category-title parsing three branches (no title / string title / LocalizedText exact hit and locale-missing fallback)
+ * - root view / categoryKey filter hit / categoryKey no match Empty
+ * - contract-invalid Tag (with/without freshness, unpublished page), empty-category placeholder, card click navigation
+ * - GUX-014 merged empty state: all menus have no page -> one merged card (distinguishing no-published-page / not-mounted), per-menu placeholders kept only when some menus have pages; the next step is by role (canPageRead -> page workbench / menu management buttons, operations role -> contact admin); a link menu that does not exist -> 'menu does not exist or is not published' + return to home */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { history, useAccess, useParams } from '@umijs/max';
 import ConsoleIndex from './index';
@@ -28,8 +22,8 @@ import type {
 } from '@/types/dashboard';
 
 jest.mock('@umijs/max', () => {
-  // 与 Support/Tickets Detail.test.tsx 同语义：返回 defaultMessage 并做
-  // {placeholder} 插值（「契约失效 {count}」「分类 "{categoryKey}"」等断言依赖）
+  // same semantics as Support/Tickets Detail.test.tsx: returns defaultMessage and does
+  // {placeholder} interpolation (assertions like 'contract invalid {count}', 'category "{categoryKey}"' depend on it)
   const interpolate = (msg: string, values?: Record<string, unknown>): string =>
     Object.entries(values || {}).reduce(
       (acc, [key, val]) => acc.split(`{${key}}`).join(String(val)),
@@ -61,9 +55,9 @@ jest.mock('@/services/console', () => ({
   listPublishedPages: jest.fn(),
 }));
 
-// GUX-003：根视图挂载运营工作台，其面板请求在此收口（既有用例的 access
-// 只含 canConsoleRead，审批/告警面板隐藏，消息与执行记录面板返回空态）。
-// beforeEach 的 resetAllMocks 会清掉工厂级实现，空态返回值在 beforeEach 重设。
+// GUX-003: the root view mounts the operations workbench, its panel requests close out here (existing cases' access
+// only contains canConsoleRead, the approval/alert panels are hidden, the message and execution-record panels return an empty state).
+// beforeEach's resetAllMocks wipes the factory-level implementation, the empty-state return value is re-set in beforeEach.
 jest.mock('@/services/api/approvals', () => ({
   listApprovals: jest.fn(),
 }));
@@ -101,7 +95,7 @@ function deferred<T>(): {
   return { promise, resolve, reject };
 }
 
-/** menu fixture 允许运行时宽松形态（title 为 string/undefined 等），统一在此收口转换 */
+/** the menu fixture allows loose runtime shapes (title as string/undefined etc.), unified conversion happens here */
 const asMenu = (items: Array<Record<string, unknown>>): ConsoleMenuSpec =>
   ({ items }) as unknown as ConsoleMenuSpec;
 
@@ -128,11 +122,7 @@ const freshness = (bindingId: string, functionId?: string): BindingFreshnessDiag
   },
 });
 
-/** 主 fixture：4 个分类覆盖 getCategoryTitle 全部分支
- * - catA：LocalizedText 精确命中 zh-CN；三个子页覆盖 stale/fresh/未发布
- * - catB：title 缺失（回退 key）、children 为空数组
- * - catC：title 为字符串
- * - catD：LocalizedText 无 zh-CN（回退 localizedText → en-US） */
+/** main fixture: 4 categories covering all getCategoryTitle branches - catA: LocalizedText exact hit zh-CN; three sub-pages cover stale/fresh/unpublished - catB: title missing (fall back to key), children empty array - catC: title is a string - catD: LocalizedText without zh-CN (falls back to localizedText -> en-US) */
 const mainMenu = (): ConsoleMenuSpec =>
   asMenu([
     menuItem({
@@ -182,7 +172,7 @@ describe('Console/index 运行控制台首页', () => {
     setParams(undefined);
     mockedGetConsoleMenu.mockResolvedValue(asMenu([]));
     mockedListPublishedPages.mockResolvedValue([]);
-    // 工作台面板空态（resetAllMocks 清空实现后逐项重设）
+    // the workbench panel's empty state (resetAllMocks wipes the implementation, re-set item by item)
     mockedListApprovals.mockResolvedValue({ approvals: [], total: 0 });
     mockedUnreadCount.mockResolvedValue({ count: 0 });
     mockedListAlerts.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 5 });
@@ -227,35 +217,35 @@ describe('Console/index 运行控制台首页', () => {
 
     const { container } = render(<ConsoleIndex />);
 
-    // 概览区
+    // the overview area
     await waitFor(() => expect(screen.getByText('分类甲')).toBeInTheDocument());
     expect(screen.getByText('运行控制台')).toBeInTheDocument();
     expect(screen.getByText('已发布 2 个页面')).toBeInTheDocument();
     expect(screen.getByText('4 个菜单')).toBeInTheDocument();
 
-    // 子页卡片：契约失效 Tag（count 插值）与已发布 Tag（fresh / 未发布两种来源）
+    // sub-page cards: the contract-invalid Tag (count interpolated) and the published Tag (two sources: fresh / unpublished)
     expect(screen.getByText('契约失效 2')).toBeInTheDocument();
     expect(screen.getAllByText('已发布').length).toBeGreaterThanOrEqual(2);
 
-    // 分类标题：LocalizedText 精确命中 / title 缺失回退 key / 字符串 title / 无当前 locale 回退
+    // category title: LocalizedText exact hit / title missing falls back to key / string title / no-current-locale fallback
     expect(screen.getByText('分类甲')).toBeInTheDocument();
-    // GUX-015：分类卡不再并排展示内部 key 代码串；catB（无 title）仅经
-    // getCategoryTitle 的 key 兜底出现一次
+    // GUX-015: category cards no longer display the inner key code string side by side; catB (no title) appears only
+    // once via getCategoryTitle's key fallback
     expect(screen.getAllByText('catB').length).toBe(1);
     expect(screen.getByText('字符串分类')).toBeInTheDocument();
     expect(screen.getByText('Ops')).toBeInTheDocument();
 
-    // catB/catC/catD 均无子页：空分类占位（catB children=[]、catC/catD children 缺失）
+    // catB/catC/catD all have no sub-pages: the empty-category placeholder (catB children=[], catC/catD children missing)
     expect(screen.getAllByText('该菜单下暂无页面').length).toBe(3);
 
-    // 卡片点击跳转
+    // card click navigation
     fireEvent.click(screen.getByText('玩家管理'));
     expect(mockedHistoryPush).toHaveBeenCalledWith('/console/catA/page-stale');
 
-    // 根视图不渲染「分类未匹配」Empty
+    // the root view does not render the 'category unmatched' Empty
     expect(screen.queryByText(/下暂无已发布页面/)).not.toBeInTheDocument();
-    // 有分类数据时不渲染全量 Empty（GUX-003 后根视图还挂运营工作台，其面板
-    // 空态如「暂无执行记录」是合法 .ant-empty，全局 no-Empty 断言不再成立）
+    // no full Empty is rendered when category data exists (after GUX-003 the root view also mounts the operations workbench, whose panels
+    // return an empty state like 'no execution records yet')
     expect(screen.queryByText('暂无菜单')).not.toBeInTheDocument();
   });
 
@@ -288,10 +278,10 @@ describe('Console/index 运行控制台首页', () => {
 
     render(<ConsoleIndex />);
 
-    // 子菜单节点渲染为菜单组卡（Tag 带子项计数），不误标「已发布」
+    // sub-menu nodes render as menu-group cards (Tag carries the child count), not mis-marked 'published'
     await waitFor(() => expect(screen.getByText('菜单组 · 1 项')).toBeInTheDocument());
     expect(screen.getByText('审计中心')).toBeInTheDocument();
-    // 点击菜单组卡进入子菜单的 categoryKey 页
+    // clicking a menu-group card enters the sub-menu's categoryKey page
     fireEvent.click(screen.getByText('审计中心'));
     expect(mockedHistoryPush).toHaveBeenCalledWith('/console/sub-audit');
   });
@@ -327,7 +317,7 @@ describe('Console/index 运行控制台首页', () => {
 
     await waitFor(() => expect(screen.getByText('运行控制台 / 深层菜单')).toBeInTheDocument());
     expect(screen.getByText('深层页面')).toBeInTheDocument();
-    // 根级其他菜单不出现
+    // root-level other menus do not appear
     expect(screen.queryByText('运营')).not.toBeInTheDocument();
   });
 
@@ -383,7 +373,7 @@ describe('Console/index 运行控制台首页', () => {
       screen.getByText('链接指向的菜单可能已被删除、尚未创建，或没有已发布页面。'),
     ).toBeInTheDocument();
     expect(screen.queryByText('分类甲')).not.toBeInTheDocument();
-    // 分类视图的合并空态不出现（菜单存在且有页面，只是 key 未命中）
+    // the category view's merged empty state does not appear (the menu exists and has pages, only the key does not hit)
     expect(screen.queryByTestId('console-empty-state')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '返回控制台首页' }));
@@ -398,7 +388,7 @@ describe('Console/index 运行控制台首页', () => {
     render(<ConsoleIndex />);
 
     await waitFor(() => expect(screen.getByText('运行控制台 / catB')).toBeInTheDocument());
-    // 全局已有 2 个发布页但未挂载到 catB → notMounted 分支（带计数提示）
+    // the global 2 published pages exist but are not mounted to catB -> the notMounted branch (with a count hint)
     expect(screen.getByTestId('console-empty-state')).toBeInTheDocument();
     expect(screen.getByText('页面尚未挂载到菜单')).toBeInTheDocument();
     expect(
@@ -447,12 +437,12 @@ describe('Console/index 运行控制台首页', () => {
 
     render(<ConsoleIndex />);
 
-    // 合并空态替代逐菜单占位（不再每个菜单一张空卡）
+    // the merged empty state replaces the per-menu placeholder (no longer one empty card per menu)
     await waitFor(() => expect(screen.getByTestId('console-empty-state')).toBeInTheDocument());
     expect(screen.getByText('暂无已发布页面')).toBeInTheDocument();
     expect(screen.queryByText('该菜单下暂无页面')).not.toBeInTheDocument();
 
-    // 特权角色：去页面工作台 + 去菜单管理双入口
+    // privileged role: remove both the page-workbench and menu-management entries
     fireEvent.click(screen.getByRole('button', { name: '去页面工作台' }));
     expect(mockedHistoryPush).toHaveBeenCalledWith('/functions/pages');
     fireEvent.click(screen.getByRole('button', { name: '去菜单管理' }));
@@ -473,7 +463,7 @@ describe('Console/index 运行控制台首页', () => {
     expect(
       screen.getByText('已发布 2 个页面，但还没有挂载到任何菜单；挂载后会显示在这里。'),
     ).toBeInTheDocument();
-    // 已发布页存在 → 不引导去页面工作台发布，只引导挂载
+    // published pages exist -> do not guide to the page workbench to publish, only guide to mounting
     expect(screen.queryByRole('button', { name: '去页面工作台' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '去菜单管理' })).toBeInTheDocument();
   });

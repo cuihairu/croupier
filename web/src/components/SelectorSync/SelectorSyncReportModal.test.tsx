@@ -1,13 +1,4 @@
-/** SelectorSyncReportModal 覆盖：
- * dry-run 计划加载（open/pageKey 守卫、bindingIds 透传）、加载失败
- * （Error / 非 Error 两种 err 形态）与重试、空计划与字段缺省（|| 兜底）、
- * 完整报告渲染（7 种 action tag、high/low 置信度、changed/executionModeFixed/
- * functionId、输入/输出/需人工区块及 newTarget/newSource/required 缺省形态）、
- * 变更计数、剩余错误级诊断 warning（含 slice(0,8)）与清零 success、
- * Popconfirm 确认后 apply 成功（message.success/onApplied/按钮撤下）与
- * apply 失败（Error / 非 Error）、apply 的自动发布反馈三态
- * （autoPublished 成功 / autoPublishError=publish_permission_required /
- * autoPublishError 其它原因）。 */
+/** SelectorSyncReportModal coverage: dry-run plan loading (open/pageKey guards, bindingIds passthrough), load failure (Error / non-Error two err shapes) and retry, empty plan and field defaults (|| fallbacks), full report rendering (7 action tags, high/low confidence, changed/executionModeFixed/functionId, input/output/manual blocks and newTarget/newSource/required default shapes), change counts, remaining error-level diagnostic warnings (with slice(0,8)) and clearing to success, Popconfirm-confirmed apply success (message.success/onApplied/withdraw the button) and apply failure (Error / non-Error), apply's auto-publish feedback three states (autoPublished success / autoPublishError=publish_permission_required / autoPublishError other cause). */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { message } from 'antd';
@@ -41,7 +32,7 @@ const errorDiag = (code: string): Diagnostic => ({
   message: `错误-${code}`,
 });
 
-/** 完整报告：覆盖全部 action、置信度三态、required/newTarget/newSource 有无 */
+/** full report: cover all actions, three confidence states, required/newTarget/newSource present or not */
 const fullReport: BindingSelectorSyncReport[] = [
   {
     bindingId: 'bind-1',
@@ -108,7 +99,7 @@ const fullReport: BindingSelectorSyncReport[] = [
 const renderModal = (props?: Partial<React.ComponentProps<typeof SelectorSyncReportModal>>) =>
   render(<SelectorSyncReportModal open pageKey={PAGE_KEY} onClose={jest.fn()} {...props} />);
 
-/** Popconfirm 弹层 OK 按钮（antd 默认英文 locale） */
+/** the Popconfirm overlay's OK button (antd default English locale) */
 const clickPopconfirmOk = async (title: string) => {
   const root = await waitFor(() => {
     const node = Array.from(document.querySelectorAll('.ant-popover')).find((n) =>
@@ -167,7 +158,7 @@ describe('SelectorSyncReportModal：dry-run 计划加载', () => {
   });
 
   it('dry-run 抛非 Error：errorText 回落通用兜底文案（AUD-030）', async () => {
-    // AUD-030：非 Error 拒绝值不再直出 String(err)——extractErrorMessage 回落通用文案。
+    // AUD-030: a non-Error reject value no longer outputs String(err) directly - extractErrorMessage falls back to generic text.
     mockedSync.mockRejectedValueOnce('裸字符串错误');
     renderModal();
 
@@ -205,41 +196,41 @@ describe('SelectorSyncReportModal：报告渲染', () => {
     renderModal();
 
     expect(await screen.findByText('bind-1')).toBeInTheDocument();
-    // 动作 tag 全集（kept 在 bind-1 输入与 bind-2 输出各出现一次，用 AllBy）
+    // the action-tag full set (kept appears once in the bind-1 input and once in the bind-2 output, use AllBy)
     for (const label of ['保留', '重映射', '摘除', '补齐', '类型变化', '形状更新']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
     expect(screen.getAllByText('需人工处理').length).toBeGreaterThanOrEqual(2);
-    // 置信度（high 在输入/输出各一处，用 AllBy）
+    // confidence (high appears once in the input and once in the output, use AllBy)
     expect(screen.getAllByText('精确匹配').length).toBeGreaterThan(0);
     expect(screen.getByText('启发式')).toBeInTheDocument();
-    // binding 级标记
+    // binding-level marks
     expect(screen.getByText('有变更')).toBeInTheDocument();
     expect(screen.getAllByText('无变更').length).toBe(2);
     expect(screen.getByText('执行模式已修正')).toBeInTheDocument();
     expect(screen.getByText('player.list')).toBeInTheDocument();
-    // 区块标题与重映射箭头两侧（输出映射在 bind-1/bind-2 各一处）
+    // block titles and the remap arrow on both sides (the output mapping appears once in bind-1 and once in bind-2)
     expect(screen.getByText('输入映射')).toBeInTheDocument();
     expect(screen.getAllByText('输出映射').length).toBe(2);
     expect(screen.getByText('oldName')).toBeInTheDocument();
     expect(screen.getByText('newName')).toBeInTheDocument();
-    // 输出必填、空串占位（newSource:'' 三元为假不渲染 → 仅 source 一处）与非空 newSource
+    // output required, empty-string placeholder (newSource:'' ternary false does not render -> only the source side) and a non-empty newSource
     expect(screen.getByText('必需')).toBeInTheDocument();
     expect(screen.getAllByText('""').length).toBe(1);
     expect(screen.getByText('count.v2')).toBeInTheDocument();
-    // 人工项
+    // manual items
     expect(screen.getByText('M001')).toBeInTheDocument();
     expect(screen.getByText('人工项-1')).toBeInTheDocument();
-    // 变更计数（FormattedMessage 不插值，按字面断言）
+    // change counts (FormattedMessage does not interpolate, assert literally)
     expect(screen.getByText('{count} 个 binding 将被修改；其余保留原样')).toBeInTheDocument();
-    // 剩余错误级诊断 warning（只计 error，warning 被过滤）
+    // remaining error-level diagnostic warnings (only error is counted, warning is filtered)
     const alert = screen
       .getByText('同步后仍有 1 条错误级诊断，发布会继续被阻断；请处理「需人工处理」项后重试')
       .closest('.ant-alert');
     expect(alert).not.toBeNull();
     expect(within(alert as HTMLElement).getByText('E1')).toBeInTheDocument();
     expect(within(alert as HTMLElement).queryByText('W1')).toBeNull();
-    // 应用按钮可见
+    // the apply button is visible
     expect(screen.getByRole('button', { name: '应用同步到草稿' })).toBeInTheDocument();
   });
 
@@ -270,7 +261,7 @@ describe('SelectorSyncReportModal：应用同步', () => {
     mockedSync
       // dry-run
       .mockResolvedValueOnce(syncResponse({ syncedBindings: fullReport, remainingDiagnostics: [] }))
-      // apply（响应缺 syncedBindings/remainingDiagnostics → || 兜底为 []）
+      // apply (the response missing syncedBindings/remainingDiagnostics -> || falls back to [])
       .mockResolvedValueOnce(syncResponse({ dryRun: false, applied: true, draftRevision: 8 }));
     const onApplied = jest.fn();
     renderModal({ onApplied });
@@ -289,7 +280,7 @@ describe('SelectorSyncReportModal：应用同步', () => {
       expect(successSpy).toHaveBeenCalledWith('已应用到草稿（版本 8），请检查后手动发布'),
     );
     expect(onApplied).toHaveBeenCalledWith(8);
-    // Alert 与 message toast（spy 透传真实渲染）各一处
+    // Alert and message toast (spy passthrough real rendering) each once
     expect(
       screen.getAllByText('已应用到草稿（版本 8），请检查后手动发布').length,
     ).toBeGreaterThanOrEqual(1);
@@ -313,7 +304,7 @@ describe('SelectorSyncReportModal：应用同步', () => {
   });
 
   it('apply 失败（非 Error）：回落通用兜底文案拼接（AUD-030）', async () => {
-    // AUD-030：非 Error 拒绝值不再直出 String(err)——拼接段落回落通用文案。
+    // AUD-030: a non-Error reject value no longer outputs String(err) directly - the concatenated paragraph falls back to generic text.
     mockedSync
       .mockResolvedValueOnce(syncResponse({ syncedBindings: fullReport, remainingDiagnostics: [] }))
       .mockRejectedValueOnce('oops');
@@ -332,7 +323,7 @@ describe('SelectorSyncReportModal：应用同步', () => {
     renderModal({ onClose });
 
     await screen.findByText('没有需要同步的 binding');
-    // antd 双字按钮自动插空格，用正则容忍
+    // antd two-CJK-char buttons auto-insert a space, tolerate with a regex
     fireEvent.click(screen.getByRole('button', { name: /关\s*闭/ }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
@@ -351,9 +342,9 @@ describe('SelectorSyncReportModal：应用同步', () => {
     fireEvent.click(screen.getByRole('button', { name: '应用同步到草稿' }));
     await clickPopconfirmOk('应用同步到草稿？');
 
-    // 守卫返回：无第二次 syncPageSelectors、无成功提示，应用按钮保留
-    // （antd v6 Popconfirm 浮层 leave 动画在 jsdom 不卸载节点，闭合断言不可靠，
-    // 守卫语义由 sync 计数与按钮存留承载）
+    // guard returns: no second syncPageSelectors, no success hint, the apply button stays
+    // (antd v6 Popconfirm's overlay leave animation does not unmount the node under jsdom, the close assertion is unreliable,
+    // the guard semantics are carried by the sync count and the button's staying)
     await act(async () => {
       await Promise.resolve();
     });
@@ -376,7 +367,7 @@ describe('SelectorSyncReportModal：应用同步', () => {
     await waitFor(() =>
       expect(successSpy).toHaveBeenCalledWith('已应用到草稿（版本 9），请检查后手动发布'),
     );
-    // 成功 Alert 与 message toast 各渲染一处，用 AllBy 断言
+    // the success Alert and the message toast each render once, assert with AllBy
     expect(await screen.findAllByText('已应用到草稿（版本 9），请检查后手动发布')).not.toHaveLength(
       0,
     );
@@ -384,7 +375,7 @@ describe('SelectorSyncReportModal：应用同步', () => {
 });
 
 describe('SelectorSyncReportModal：apply 的自动发布反馈', () => {
-  /** dry-run 计划就绪 + 点击确认应用；apply 响应由调用方注入 */
+  /** dry-run plan ready + click confirm-apply; the apply response is injected by the caller */
   const applyWithResponse = async (applyResponse: Partial<SyncResp>) => {
     mockedSync
       .mockResolvedValueOnce(syncResponse({ syncedBindings: fullReport, remainingDiagnostics: [] }))
@@ -429,10 +420,10 @@ describe('SelectorSyncReportModal：apply 的自动发布反馈', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 判定为不可达的防御分支（放弃覆盖）：
-// - L336 / L368 / L410 的 `binding.input|output|manual || []` 右支：三处均在
-//   各自 `(binding.x || []).length > 0 ?` 守卫的真值侧内，守卫恒真时才进到
-//   map，`[]` 兜底永不求值；
-// - L378 `entry.newSource || '""'` 右支：位于 L375 `entry.newSource ?` 真值侧，
-//   渲染时 newSource 恒为真值。
+// judged as unreachable defensive branches (coverage abandoned):
+// - L336 / L368 / L410's `binding.input|output|manual || []` right branches: all three sit inside their
+// respective `(binding.x || []).length > 0 ?` guard's truthy side, the guard is always truthy before reaching
+// map, the `[]` fallback is never evaluated;
+// - L378 `entry.newSource || '""'` right branch: sits at L375 `entry.newSource ?`'s truthy side,
+// at render time newSource is always truthy.
 // ---------------------------------------------------------------------------

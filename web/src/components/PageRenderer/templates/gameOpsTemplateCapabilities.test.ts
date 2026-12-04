@@ -1,12 +1,6 @@
-/**
- * 业务模板能力分类与函数绑定（界面生成链 C1）覆盖。
- *
- * 断言依赖「注册表 functions ↔ pageSpec.bindings.functionId」两侧一致，
- * 故不 mock 模板模块（与 gameOpsTemplates.test.tsx 的壳层覆盖分工）。
- *
- * 覆盖：四类组织能力分类齐备且模板归类合法；函数绑定与 pageSpec bindings
- * 一一对应、无重复绑定；CRUD 能力缺口显式可查；能力说明双语非空。
- */
+/** Business-template capability classification and function binding (UI generation chain C1) coverage.
+ * The assertion depends on both sides of the 'registry functions <-> pageSpec.bindings.functionId' agreement, so the template module is not mocked (split of duty with gameOpsTemplates.test.tsx's shell-level coverage).
+ * Coverage: the four organizational-capability categories are all present with legal template placement; function bindings correspond one-to-one with pageSpec bindings, no duplicate bindings; CRUD capability gaps are explicitly queryable; capability descriptions are non-empty in both locales. */
 import type { PageFunctionBinding } from '@/types/dashboard';
 import {
   gameOpsTemplateCategories,
@@ -42,7 +36,7 @@ describe('业务模板四类能力分类', () => {
       for (const category of entry.categories) {
         expect(categoryKeys).toContain(category);
       }
-      // 声明顺序即分类表顺序，分组展示不重排
+      // Declaration order is the classification-table order; grouped display does not re-sort
       expect(
         [...entry.categories].sort((a, b) => categoryKeys.indexOf(a) - categoryKeys.indexOf(b)),
       ).toEqual(entry.categories);
@@ -53,7 +47,7 @@ describe('业务模板四类能力分类', () => {
     for (const group of grouped) {
       expect(group.entries.length).toBeGreaterThan(0);
     }
-    // 分组不丢模板：组内条目按「模板 × 所属分类数」计数
+    // No template dropped in a group: group entries are counted as 'template x number of categories it belongs to'
     expect(grouped.reduce((sum, group) => sum + group.entries.length, 0)).toBe(
       gameOpsTemplates.reduce((sum, entry) => sum + entry.categories.length, 0),
     );
@@ -117,12 +111,12 @@ describe('业务模板函数绑定', () => {
   });
 });
 
-// 共享 helper：模板列表列（D5/D1 能力断言共用）。
+// Shared helper: the template-list column (the D5/D1 capability assertions share it).
 const resourceColumns = (entry: (typeof gameOpsTemplates)[number]) =>
   entry.pageSpec.resource?.listView?.columns ?? [];
-// 模板默认呈现（D5）与详情面（D1）——五个模板统一走 ResourcePageSpec，
-// 默认能力（身份列固定可复制、前置筛选、危险操作定位、时间/单位/枚举语义）
-// 由模板配置声明、渲染器按显式语义消费，不靠字段名猜测。
+// Template default presentation (D5) and the detail surface (D1) - all five templates uniformly go through ResourcePageSpec,
+// identity column fixed + copyable, leading filter, dangerous-action anchoring, time/unit/enum semantics
+// declared by the template config and consumed by the renderer with explicit semantics, not guessed from field names.
 describe('业务模板默认呈现（D5）与详情面（D1）', () => {
   const resourceOf = (entry: (typeof gameOpsTemplates)[number]) => {
     if (entry.pageSpec.type !== 'resource') {
@@ -135,7 +129,7 @@ describe('业务模板默认呈现（D5）与详情面（D1）', () => {
     for (const entry of gameOpsTemplates) {
       const res = resourceOf(entry);
       expect(res.listView?.identityKey).toBeTruthy();
-      // 身份列固定 + 可复制：至少一列固定左且 render='copy'
+      // identity column fixed + copyable: at least one column fixed-left with render='copy'
       const copy = res.listView?.columns.filter((c) => c.render === 'copy');
       expect(copy?.length).toBeGreaterThan(0);
       const fixedCopy = copy?.some((c) => c.fixed === 'left');
@@ -160,23 +154,23 @@ describe('业务模板默认呈现（D5）与详情面（D1）', () => {
   it('定位危险操作：声明的 danger 动作落在列表动作区，破坏性封禁面为 danger', () => {
     for (const entry of gameOpsTemplates) {
       const res = resourceOf(entry);
-      // 列表动作区 = 定位可见区（行/批量/工具栏）。
+      // list action area = the visible-action zone (row/batch/toolbar).
       const listDanger = [
         ...(res.listView?.rowActions ?? []),
         ...(res.listView?.batchActions ?? []),
         ...(res.listView?.toolbarActions ?? []),
       ].filter((a) => a.type === 'danger');
-      // 非列表区（详情面动作、页面级动作）是「藏在深处」的候补区；
-      // 删除动作是 ConfirmActionSpec（无 type 字段，不可能是 danger）。
+      // outside the list area (detail-surface actions, page-level actions) are the 'hidden deep' candidate zone;
+      // a delete action is a ConfirmActionSpec (no type field, so it cannot be danger).
       const hiddenDanger = [...(res.detailView?.actions ?? []), ...(res.actions ?? [])].filter(
         (a) => a.type === 'danger',
       );
-      // 声明的 danger 动作必须落在列表动作区：深处不得藏任何 danger。
+      // a declared danger action must land in the list action area: no danger may be hidden deep.
       expect(hiddenDanger).toEqual([]);
-      // 列表中每个 danger 声明确实为 danger（与下方破坏性封禁面断言互证）。
+      // each danger declared in the list is really danger (mutually corroborated with the destructive-ban assertion below).
       expect(listDanger.every((a) => a.type === 'danger')).toBe(true);
     }
-    // 破坏性操作面（封禁）定位为 danger：玩家管理模板的封禁行操作
+    // the destructive-operation surface (ban) is positioned as danger: the ban row action on the player-management template
     const player = resourceOf(gameOpsTemplates.find((e) => e.key === 'player-manage')!);
     expect(player.listView?.rowActions?.some((a) => a.type === 'danger')).toBe(true);
   });
@@ -196,9 +190,9 @@ describe('业务模板默认呈现（D5）与详情面（D1）', () => {
   });
 
   it('数量/金额列单位显式声明（unit、标题单位或币种枚举列），版本/计数列豁免', () => {
-    // 金额/数量语义列（key 或标题匹配）必须显式标单位，不靠字段名猜测倍率；
-    // 版本、计数等无量纲列不适用。金额单位可由相邻币种枚举列声明（币种随行变化，
-    // 静态 unit 反而失真）。
+    // amount/quantity semantic columns (matched by key or title) must be explicitly marked with a unit, not guessed from the field name;
+    // version, count and other dimensionless columns are exempt. an amount unit may be carried by an adjacent currency enum column (the currency varies with the row,
+    // a static unit would misrepresent).
     const amountLike = (c: { key: string; title: { 'zh-CN'?: string } }): boolean =>
       /amount|gold|price|qty|quantity|balance|coin|compensat|fee|cost/i.test(c.key) ||
       /[金额金币每人数量总量]/u.test(String(c.title['zh-CN'] ?? ''));
@@ -213,7 +207,7 @@ describe('业务模板默认呈现（D5）与详情面（D1）', () => {
           Boolean(c.unit) || hasUnitWord(String(c.title['zh-CN'] ?? '')) || Boolean(currencyCol);
         expect(declared).toBe(true);
       }
-      // 至少存在一个数量/金额语义列（模板均有可量化数据面）
+      // at least one quantity/amount semantic column exists (the templates all have a quantifiable data surface)
       expect(numberCols.length).toBeGreaterThan(0);
     }
   });
@@ -226,11 +220,11 @@ describe('D5 模板默认呈现', () => {
       const list = entry.pageSpec.resource?.listView;
       expect(list).toBeDefined();
       const columns = list?.columns ?? [];
-      // 首个身份列：固定左列 + 可复制。
+      // the first identity column: fixed-left column + copyable.
       expect(columns[0]).toMatchObject({ fixed: 'left', render: 'copy' });
-      // 查询条件不再默认包含身份列：查询栏条件必须能被列表函数契约真实
-      // 过滤（listView.filters 声明 = listQuerySchema = selectors 校验来源），
-      // 身份列不可查询时不得保留装饰性 filterable（可输入但后端忽略）。
+      // query conditions no longer default to including the identity column: the query-bar condition must be really filterable per the list-function contract,
+      // filtered by the list (listView.filters declaration = listQuerySchema = the selectors validation source),
+      // when the identity column is not queryable it must not keep a decorative filterable (input-able but ignored by the backend).
       expect(columns[0].filterable).not.toBe(true);
       const filterableKeys = columns.filter((c) => c.filterable).map((c) => c.key);
       expect(filterableKeys.length).toBeGreaterThan(0);
@@ -238,7 +232,7 @@ describe('D5 模板默认呈现', () => {
       for (const key of filterableKeys) {
         expect(declared).toContain(key);
       }
-      // 列表绑定把查询条件与分页入参透传给列表函数，查询栏才真实生效。
+      // the list binding passes query conditions and pagination params to the list function, which is what makes the query bar really work.
       const binding = entry.pageSpec.bindings?.find((b) => b.id === 'list');
       const targets = binding?.selectors?.input?.assignments.map((a) => a.target) ?? [];
       expect(targets).toContain('/current');
@@ -255,7 +249,7 @@ describe('D5 模板默认呈现', () => {
       const actions = entry.pageSpec.resource?.listView?.rowActions ?? [];
       const dangerKeys = actions.filter((a) => a.type === 'danger').map((a) => a.key);
       const nonDanger = actions.filter((a) => a.type !== 'danger');
-      // danger 动作紧邻排最后，常态动作在前（不与 danger 交错）。
+      // danger actions sit last, normal actions first (not interleaved with danger).
       expect(nonDanger.length + dangerKeys.length).toBe(actions.length);
       if (dangerKeys.length > 0) {
         expect(actions.slice(-dangerKeys.length).map((a) => a.key)).toEqual(dangerKeys);
@@ -263,10 +257,10 @@ describe('D5 模板默认呈现', () => {
     }
   });
 
-  // D5 收尾：模板默认呈现的量纲列语义表。每列显式声明单位（x-field-unit
-  // 输出侧，列级 unit），不靠字段名猜测；金额列单位由独立 currency 列显式承载
-  // （orderReview.amount→currency 枚举）。时间列由渲染端附浏览器本地时区标签，
-  // 标题不硬编码 UTC。状态列走业务枚举标签（enum + render:tag）。
+  // D5 wrap-up: the dimensional-column semantics table for the template default presentation. every column explicitly declares a unit (x-field-unit
+  // output side, column-level unit), not guessed from the field name; an amount column's unit is carried by an independent currency column explicitly
+  // (orderReview.amount -> currency enum). a time column gets a browser-local-timezone label attached by the render side,
+  // the title does not hardcode UTC. a status column goes through a business enum label (enum + render:tag).
   const quantityUnits: Record<string, Record<string, { 'zh-CN': string; 'en-US': string }>> = {
     'player-manage': { balanceGold: { 'zh-CN': '金', 'en-US': 'gold' } },
     'ban-management': { durationHours: { 'zh-CN': '小时', 'en-US': 'hours' } },
@@ -311,8 +305,8 @@ describe('D5 模板默认呈现', () => {
   });
 
   it('保存回读与发布态默认表现一致：JSON 回读不丢失量纲/枚举语义', () => {
-    // 模拟模板 PageSpec 落库保存→回读（JSON 序列化/反序列化），列表列语义
-    // （unit/enum/render）必须原样保留；发布态渲染消费同一 spec 得一致呈现。
+    // the mock template PageSpec save->read round-trip (JSON serialize/deserialize); the list column semantics
+    // (unit/enum/render) must survive verbatim; the published-state render consumes the same spec with consistent presentation.
     for (const entry of gameOpsTemplates) {
       if (entry.pageSpec.type !== 'resource') continue;
       const saved = JSON.parse(JSON.stringify(entry.pageSpec)) as typeof entry.pageSpec;

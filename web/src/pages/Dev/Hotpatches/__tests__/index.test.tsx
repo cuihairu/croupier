@@ -1,51 +1,17 @@
-/**
- * 服务端热更新页单测（覆盖率巡检：Dev/Hotpatches/index.tsx 554 行 0% →
- * 收口，零测试页排行次席；骨架与 Dev/Releases 同族，坑档互通）。
- *
- * 锁定契约：
- * - 初始加载与表格矩阵：框架查表（skynet/KBEngine/JVM/Node.js/自定义）
- *   + 未知框架回退原文、关联缺陷 `#id`、状态 Tag（label/色查表 + 未知
- *   状态双回退）、灰度列三臂（rolling strong `${n}%` / 非 rolling n>0
- *   纯文本 / 其余 '-'）、补丁包列（packageKey 有值 → formatSize 三段位
- *   （size 缺省 '-'/KB/MB）/ 无值未上传）、首拉载荷（status/framework
- *   空串 + page/pageSize）；
- * - 状态机操作矩阵（canManage）：draft 无包仅传包（提交审批两条件臂
- *   false 侧）/ draft 有包传包+提交审批（Popconfirm 双人规则文案）、
- *   approved 开始灰度、rolling 放量+标记生效+回滚、failed 回滚、
- *   applied/rolled_back/未知态无操作；
- * - 灰度放量弹窗：标题 `节点灰度放量（当前 ${n}%）` + 提示文案 + Slider
- *   （step 5 键盘 ArrowRight → onChange；rolling 放量 min=当前值取
- *   max(rolloutPercent,10)）+ 确认放量 → transition(id,'roll',value) +
- *   关闭 + 重拉；footer 取消与右上 X 双关流不触达；
- * - 传包 Upload customRequest → uploadHotpatchPackage(id, file) →
- *   onSuccess + 「补丁包已上传（SHA-256 已登记）」+ 重拉；失败两翼；
- * - 创建热更单：ModalForm（title/bugId required 拦截（framework 默认
- *   skynet 过校验）、framework Select 切换自定义、InputNumber 数值）、
- *   载荷 `{...v, gameId: ''}`（gameId 走 X-Game-ID header 契约）、
- *   「热更单已创建（草稿），请上传补丁包」+ 重拉 + 关闭；失败两翼弹窗保持；
- * - 工具栏双筛选下拉（状态/框架）：值进 request + clear 复位 `v || ''`
- *   右翼 + 回第 1 页；load 失败两翼（Error.message / 非 Error「加载热更单
- *   失败」）、响应缺省（items/total || 右翼）空表、刷新重拉；
- * - canManage false：操作列全 '-'、无创建/状态机按钮。
- *
- * mock 口径：services/api/hotpatches 四函数 + 三张 label/color 表
- * jest.mock（真实模块顶层 getIntl）；@umijs/max 本地 mock（defaultMessage
- * 即文案 + useAccess 可控）；ProTable/Upload/antd/pro-components/
- * extractErrorMessage 走真实实现。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - request 回调 `statusFilter ?? ''`/`fw ?? ''` 右翼：params 键由
- *   useState 恒为 string（'' 或选中值），永非 null/undefined；
- * - 确认放量 onClick 的 `if (!rollTarget) return` 守卫：按钮仅在
- *   rollTarget 态（弹窗 open）渲染，闭包捕获恒非空。
- *
- * 坑实证（antd6 沿用，同 Releases 坑档）：Upload 同一 input 二次 change
- * 被 rc-upload 吞（value 复位去重），失败两翼须分渲染各自触发；
- * Popconfirm 确认锚未隐藏 .ant-popover 内 .ant-btn-primary（类名两态
- * 通吃）；ModalForm 提交锚 .ant-modal-footer .ant-btn-primary（双字中文
- * 插空格「创 建」）；带图标按钮 accessible name 前缀拼 icon aria-label
- * （「cloud-upload 传包」），role 查询用正则。
- */
+/** Server hot-update page unit tests (coverage sweep: Dev/Hotpatches/index.tsx 554 lines at 0% -> closed, second on the zero-test-page ranking; the skeleton is of the same family as Dev/Releases, pitfalls are shared).
+ * Locked contract:
+ * - initial load and table matrix: framework lookup table (skynet/KBEngine/JVM/Node.js/custom) + unknown-framework fallback to the raw text, associated-defect `#id`, status Tag (label/color lookup + unknown-status double fallback), rollout column three arms (rolling strong `${n}%` / non-rolling plain text n>0 / else '-'), patch-package column (packageKey has value -> formatSize three tiers (size default '-' / KB / MB) / no value -> not uploaded), first-fetch payload (status/framework empty string + page/pageSize);
+ * - status-machine operation matrix (canManage): draft with no package -> pass package only (both submit-approval condition arms on the false side) / draft with a package -> pass package + submit approval (Popconfirm two-person rule text), approved -> start rollout, rolling -> scale up + mark effective + roll back, failed -> roll back, applied/rolled_back/unknown -> no operation;
+ * - rollout-scale-up dialog: title `node rollout (${n}% currently)` + hint text + Slider (step 5, keyboard ArrowRight -> onChange) + confirm rollout -> transition(id,'roll',value) + close + refetch; the footer cancel and the top-right X double-close flows do not reach it;
+ * - upload via Upload customRequest -> uploadHotpatchPackage(id, file) -> onSuccess + 'patch package uploaded (SHA-256 registered)' + refetch; both failure wings;
+ * - create a hot-update ticket: ModalForm (title/bugId required rejection (framework default skynet passes validation), framework Select switch to custom, InputNumber numeric), payload `{...v, gameId: ''}` (gameId goes through the X-Game-ID header contract), 'hot-update ticket created (draft), please upload the patch package' + refetch + close; both failure wings keep the dialog open;
+ * - toolbar dual filter dropdowns (status/framework): the value enters the request and clear resets via `v || ''` right arm + returns to page 1; load failure two wings (Error.message / non-Error 'failed to load hot-update tickets'), response default (items/total || right arm) empty table, refresh refetches;
+ * - canManage false: the operation column is all '-', no create/state-machine buttons.
+ * Mock baseline: services/api/hotpatches four functions + three label/color tables jest.mocked (real module top-level getIntl); @umijs/max local mock (defaultMessage is the text + controllable useAccess); ProTable/Upload/antd/pro-components/extractErrorMessage use real implementations.
+ * Registered unreachable (defensive branches, no fake cases, no deleting branches):
+ * - the request callback's `statusFilter ?? ''`/`fw ?? ''` right arms: the params keys are always string via useState ('' or the selected value), never null/undefined;
+ * - the confirm-rollout onClick `if (!rollTarget) return` guard: the button only renders in the rollTarget state (dialog open), the closure capture is always non-empty.
+ * Pitfall evidence (antd6, same family as Releases): the Upload same input swallowed twice changes by rc-upload (value-reset dedupe), the two failure wings must each trigger separately; the Popconfirm confirm anchor is not hidden inside .ant-popover .ant-btn-primary (the class name covers both states); the ModalForm submit anchor .ant-modal-footer .ant-btn-primary (a two-CJK-char create button with a space inserted); an icon-button's accessible name prefixes the icon aria-label ('cloud-upload upload package'), role queries use a regex. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -85,7 +51,7 @@ jest.mock('@/services/api/hotpatches', () => ({
   },
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单；useAccess 每用例可控 canDevManage
+// mock* prefixed variables: babel-jest hoist whitelist; useAccess controllable per case canDevManage
 const mockIntl = {
   formatMessage: (opts: { defaultMessage?: string }, values?: Record<string, string | number>) => {
     let msg = opts.defaultMessage ?? '';
@@ -129,9 +95,9 @@ const mk = (
   ...over,
 });
 
-// 覆盖翼：draft 无 packageKey → 仅传包（提交审批两条件臂 false 侧）+ 未上传
+// coverage wing: draft with no packageKey -> pass package only (both submit-approval condition arms false side) + not uploaded
 const hp1 = mk({ id: 1, bugId: 101, status: 'draft' });
-// 覆盖翼：draft 有包 → 传包+提交审批；KB 段；rollout 30 纯文本
+// coverage wing: draft with package -> pass package + submit approval; the KB segment; rollout 30 plain text
 const hp2 = mk({
   id: 2,
   bugId: 102,
@@ -141,7 +107,7 @@ const hp2 = mk({
   size: 2048,
   rolloutPercent: 30,
 });
-// 覆盖翼：approved 开始灰度；MB 段
+// coverage wing: approved -> start rollout; the MB segment
 const hp3 = mk({
   id: 3,
   bugId: 103,
@@ -150,7 +116,7 @@ const hp3 = mk({
   packageKey: 'pkg/3',
   size: 2.5 * 1024 * 1024,
 });
-// 覆盖翼：rolling strong + size 缺省 '-'（packageKey 在）+ 放量/标记生效/回滚
+// coverage wing: rolling strong + size default '-' (packageKey present) + scale up/mark effective/roll back
 const hp4 = mk({
   id: 4,
   bugId: 104,
@@ -160,7 +126,7 @@ const hp4 = mk({
   size: undefined,
   rolloutPercent: 40,
 });
-// 覆盖翼：failed 仅回滚
+// coverage wing: failed -> roll back only
 const hp5 = mk({
   id: 5,
   bugId: 105,
@@ -168,11 +134,11 @@ const hp5 = mk({
   packageKey: 'pkg/5',
   size: 512,
 });
-// 覆盖翼：applied 无操作；custom 查表
+// coverage wing: applied -> no operation; custom lookup
 const hp6 = mk({ id: 6, bugId: 106, status: 'applied', framework: 'custom' });
-// 覆盖翼：rolled_back 无操作；未知框架回退原文
+// coverage wing: rolled_back -> no operation; unknown framework falls back to raw text
 const hp7 = mk({ id: 7, bugId: 107, status: 'rolled_back', framework: 'weird' });
-// 覆盖翼：未知状态 label/色双回退 + rolloutPercent undefined → '-'
+// coverage wing: unknown status label/color double fallback + rolloutPercent undefined -> '-'
 const hp8 = mk({ id: 8, bugId: 108, status: 'mystery', rolloutPercent: undefined as never });
 
 const items = [hp1, hp2, hp3, hp4, hp5, hp6, hp7, hp8];
@@ -194,7 +160,7 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定（锚关联缺陷列 #id） */
+/** wait for the first fetch to settle (anchor the associated-defect column #id) */
 async function waitLoad() {
   expect(await screen.findByText('#101')).toBeInTheDocument();
   await waitFor(() =>
@@ -202,14 +168,14 @@ async function waitLoad() {
   );
 }
 
-/** 表格行（锚关联缺陷 #id 文本） */
+/** table row (anchor the associated-defect #id text) */
 function rowOf(bug: string) {
   return within(document.querySelector('.ant-table') as HTMLElement)
     .getByText(bug)
     .closest('tr') as HTMLElement;
 }
 
-/** Popconfirm 确认（未隐藏 popover 内主按钮，锚类名两态通吃） */
+/** Popconfirm confirm (the not-hidden primary button inside the popover, the anchor class name covers both states) */
 async function confirmPopover() {
   const popover = await waitFor(() => {
     const visible = Array.from(document.querySelectorAll('.ant-popover')).find(
@@ -221,7 +187,7 @@ async function confirmPopover() {
   fireEvent.click(popover.querySelector('.ant-btn-primary') as HTMLElement);
 }
 
-/** 工具栏第 idx 个 Select 选 option（antd6：mouseDown 根 + 点可见 option content） */
+/** the toolbar's idx-th Select picks an option (antd6: mouseDown on root + click the visible option content) */
 async function pickToolbarSelect(idx: number, label: string) {
   await new Promise((r) => setTimeout(r, 60));
   const selects = document.querySelectorAll('.ant-card-extra .ant-select');
@@ -243,7 +209,7 @@ describe('服务端热更新 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // 框架查表 + 未知回退
+    // framework lookup + unknown fallback
     expect(within(rowOf('#101')).getByText('skynet (Lua)')).toBeInTheDocument();
     expect(within(rowOf('#102')).getByText('KBEngine (Python)')).toBeInTheDocument();
     expect(within(rowOf('#103')).getByText('JVM (Java)')).toBeInTheDocument();
@@ -251,7 +217,7 @@ describe('服务端热更新 初始渲染', () => {
     expect(within(rowOf('#106')).getByText('自定义')).toBeInTheDocument();
     expect(within(rowOf('#107')).getByText('weird')).toBeInTheDocument();
 
-    // 状态 Tag 色查表 + 未知状态 label/色双回退
+    // status Tag color lookup + unknown status label/color double fallback
     expect(within(rowOf('#103')).getByText('已审批').closest('.ant-tag')).toHaveClass(
       'ant-tag-purple',
     );
@@ -267,20 +233,20 @@ describe('服务端热更新 初始渲染', () => {
     );
     expect(within(rowOf('#108')).getByText('mystery')).toBeInTheDocument();
 
-    // 灰度列三臂
+    // rollout column three arms
     expect(within(rowOf('#104')).getByText('40%').closest('strong')).not.toBeNull();
     expect(within(rowOf('#102')).getByText('30%').closest('strong')).toBeNull();
     expect(within(rowOf('#101')).getByText('-')).toBeInTheDocument();
     expect(within(rowOf('#108')).getByText('-')).toBeInTheDocument(); // undefined > 0
 
-    // 补丁包列三段位 + 未上传
+    // patch-package column three tiers + not uploaded
     expect(within(rowOf('#102')).getByText('2.0 KB')).toBeInTheDocument();
     expect(within(rowOf('#103')).getByText('2.5 MB')).toBeInTheDocument();
-    expect(within(rowOf('#104')).getByText('-')).toBeInTheDocument(); // size 缺省
+    expect(within(rowOf('#104')).getByText('-')).toBeInTheDocument(); // size default
     expect(within(rowOf('#105')).getByText('0.5 KB')).toBeInTheDocument();
     expect(within(rowOf('#101')).getByText('未上传')).toBeInTheDocument();
 
-    // 工具栏
+    // toolbar
     expect(screen.getByRole('button', { name: /刷新/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /创建热更单/ })).toBeEnabled();
   });
@@ -289,10 +255,10 @@ describe('服务端热更新 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // draft 无包：仅传包，无提交审批
+    // draft with no package: pass package only, no submit approval
     expect(within(rowOf('#101')).getByRole('button', { name: /传包/ })).toBeInTheDocument();
     expect(within(rowOf('#101')).queryByRole('button', { name: /提交审批/ })).toBeNull();
-    // draft 有包：传包 + 提交审批
+    // draft with package: pass package + submit approval
     expect(within(rowOf('#102')).getByRole('button', { name: /传包/ })).toBeInTheDocument();
     expect(within(rowOf('#102')).getByRole('button', { name: /提交审批/ })).toBeInTheDocument();
 
@@ -301,7 +267,7 @@ describe('服务端热更新 初始渲染', () => {
     expect(within(rowOf('#104')).getByRole('button', { name: /标记生效/ })).toBeInTheDocument();
     expect(within(rowOf('#104')).getByRole('button', { name: /回滚/ })).toBeInTheDocument();
     expect(within(rowOf('#105')).getByRole('button', { name: /回滚/ })).toBeInTheDocument();
-    // applied/rolled_back/mystery 无任何操作
+    // applied/rolled_back/mystery: no operation at all
     expect(within(rowOf('#106')).queryByRole('button')).toBeNull();
     expect(within(rowOf('#107')).queryByRole('button')).toBeNull();
     expect(within(rowOf('#108')).queryByRole('button')).toBeNull();
@@ -345,7 +311,7 @@ describe('服务端热更新 筛选与刷新', () => {
       }),
     );
 
-    // clear → onChange(undefined) → `v || ''` 右翼复位
+    // clear -> onChange(undefined) -> `v || ''` right-arm reset
     const selects = document.querySelectorAll('.ant-card-extra .ant-select');
     fireEvent.mouseEnter(selects[0] as HTMLElement);
     fireEvent.click((selects[0] as HTMLElement).querySelector('.ant-select-clear') as HTMLElement);
@@ -400,7 +366,7 @@ describe('服务端热更新 创建', () => {
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('创建热更单'),
     );
 
-    // 空提交：title + bugId 双 required 拦截（framework 默认 skynet 过校验）
+    // empty submit: title + bugId double required rejection (framework default skynet passes validation)
     const submit = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
     fireEvent.click(submit);
     await waitFor(() =>
@@ -408,7 +374,7 @@ describe('服务端热更新 创建', () => {
     );
     expect(mCreate).not.toHaveBeenCalled();
 
-    // 填值：title + bugId 数值 + framework 切自定义
+    // fill values: title + bugId numeric + framework switched to custom
     fireEvent.change(screen.getByPlaceholderText('如：修复背包闪退'), {
       target: { value: '修复背包闪退' },
     });
@@ -488,7 +454,7 @@ describe('服务端热更新 传包', () => {
   });
 
   it('上传失败两翼：Error.message 透传 / 非 Error 兜底「上传失败」', async () => {
-    // 同一 input 二次 change 被 rc-upload 吞（value 复位去重），两翼分渲染
+    // the same input swallowed twice changes by rc-upload (value-reset dedupe), the two wings split renders
     mUpload.mockRejectedValueOnce(new Error('hp-up-x'));
     const first = renderPage();
     await waitLoad();
@@ -526,7 +492,7 @@ describe('服务端热更新 状态流转', () => {
     expect(await screen.findByText('状态已更新')).toBeInTheDocument();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
 
-    // 标记生效：直连按钮（无 Popconfirm）
+    // mark effective: the direct button (no Popconfirm)
     fireEvent.click(within(rowOf('#104')).getByRole('button', { name: /标记生效/ }));
     await waitFor(() => expect(mTransition).toHaveBeenLastCalledWith(4, 'applied', undefined));
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(3));
@@ -574,7 +540,7 @@ describe('服务端热更新 灰度放量弹窗', () => {
     );
     expect(screen.getByText(/按节点 hash 分桶/)).toBeInTheDocument();
 
-    // Slider 键盘 ArrowRight：10 → 15（step 5）
+    // Slider keyboard ArrowRight: 10 -> 15 (step 5)
     const handle = document.querySelector('.ant-slider-handle') as HTMLElement;
     fireEvent.keyDown(handle, { key: 'ArrowRight', keyCode: 39, which: 39 });
 
@@ -614,7 +580,7 @@ describe('服务端热更新 灰度放量弹窗', () => {
     await waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
     expect(mTransition).not.toHaveBeenCalled();
 
-    // 重开 → 右上 X：onCancel 关流
+    // reopen -> top-right X: onCancel closes the flow
     fireEvent.click(within(rowOf('#103')).getByRole('button', { name: /开始灰度/ }));
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe(

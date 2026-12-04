@@ -1,76 +1,21 @@
-/**
- * 角色管理页单测（覆盖率补缺轮：Permissions/RolesV2/index.tsx 312 行
- * 0% → 收口，零测试簇排行现席）。
- *
- * 锁定契约：
- * - 挂载：refresh(1, pageSize) → listRoles({page:1, pageSize:10})；
- *   卡片标题「角色管理」+ 新增按钮 + 列头（名称/描述/权限/操作）+
- *   showTotal `共 N 条`；
- * - 权限列：`(arr || []).slice(0, 6)` —— 夹具 8 权限行只上 6 个 Tag、
- *   行缺 permissions 字段（后端 JSON 省略形态）→ 空；
- * - 响应归一：`r.items || []`（缺 items → 空表）、`r.total ??
- *   (r.items || []).length`（缺 total → 回落 items 长度）；
- * - 分页：onChange(nextPage, nextSize) → setPage + setPageSize +
- *   refresh(nextPage, nextSize) 透传请求参数；
- * - 新增：openAdd（editing=null）→ 标题「新增角色」→ name 必填拦截
- *   （请输入名称，不触达服务）→ createRole({name, description,
- *   permissions: []}) → toast `已创建 #{id}` → 重拉 → 弹窗关闭；
- * - 编辑：openEdit → 标题「编辑角色」+ initialValues 回填 → 改值提交 →
- *   updateRole(id, {name, description}) → toast 已更新 → 重拉 → 关；
- *   失败（reject）→ onFinish false → 弹窗保持开启、无 success toast；
- * - 权限弹窗：openPerms → 标题 `编辑权限：{name}` + initialValues
- *   permissions 回显 → tags Select 追加 → updateRolePermissions(id, perms)
- *   → toast 权限已更新 → 重拉 → 关；失败 → 弹窗保持；
- * - 删除：Popconfirm 确认 → deleteRole(id) → toast 已删除 → 重拉。
- *
- * mock 口径：services/api/permissions 五函数 jest.mock；@/utils/antdApp
- * getMessage 桩（mockMessageApi.success 捕获 toast）；@umijs/max 本地
- * defaultMessage mock（{key} values replace，模板串已在调用点插值、
- * passthrough 即得原文）；pro-components spread requireActual 真实实现（ModalForm
- * 校验/destroyOnHidden 行为依赖本体）+ PageContainer 桩；antd 真实实现
- * （App 包裹）。
- *
- * 附带修定（回归锁定，已落生产代码）：两个 Form.Item（name/description）
- * 原为 `{' '}<Input />{' '}` 三元素数组子节点——antd Form.Item 源码
- * `Array.isArray(mergedChildren) && hasName` 分支只发 dev warning 并原样
- * 渲染，**不做 cloneElement 控制注入**（同 Round 40 RateLimits 缺陷）：
- * 输入脱管于 form store——新建时 name 恒 undefined 过不了 required
- * （新增角色不可用）、编辑时键入值不落 store（提交恒为初始值）、
- * label htmlFor 无 id 可指（getByLabelText 找不到 control）。
- * 修定 = 去掉 `{' '}` 恢复单子节点（套件曾对未修页面实跑取证：
- * 修前「回填显示」断言挂在 label 关联失败）；「键入值进载荷」
- * 「回填显示」两断言即回归锁。
- *
- * 坑实证（antd6/RTL 新档，四条）：
- * - 分页 `showSizeChanger: true` 的 size-changer Select 在主内容区、
- *   DOM 序先于 portal 弹窗——`document.querySelector('.ant-select')`
- *   打到 page-size 选择器（表象：tags 输入毫无反应、载荷恒 []），
- *   Select 锚必须限 `.ant-modal`；
- * - antd6 Pager 是 `<li title="2" onClick><a rel="nofollow">2</a></li>`——
- *   a 无 href 无 button/link role，getByRole('button',{name:'2'}) 恒空，
- *   翻页点击落 `.ant-pagination-item-N` 的 li 本体（onClick 挂 li）；
- * - total=0 时 antd Table 不渲染分页（showTotal `共 0 条` 不可见）——
- *   空态断言锚 `.ant-empty-description`，且 Empty 图标 svg 内
- *   `<title>No data</title>` 同文双命中须 selector 收窄；
- * - 弹窗标题与工具栏按钮同文本（新增角色）——标题断言锚
- *   `.ant-modal-title` textContent；同用例内多渲一次会多吃一个
- *   `mockResolvedValueOnce` 队列（unmount 取自首渲）。
- *
- * 现状锁定 / 边界（诚实清单，不造假用例不删防御分支）：
- * 1. submitPerms 的 `if (!editing) return false` 守卫——权限弹窗唯一
- *    打开路径 openPerms 先置 editing 再开窗，editing 恒非空，构造性
- *    不可达，登记。
- * 2. submitPerms 的 `v.permissions || []` 右翼——initialValues 恒设
- *    permissions 键、tags Select 清空回 []，undefined 形态违反表单
- *    值契约，登记。
- * 3. refresh 与 remove 无 catch——listRoles/deleteRole reject 成
- *    unhandled rejection（同族页面既有口径），不造假 reject 场景；
- *    create/update/updatePerms 三者有 catch→false，真实 reject 触达。
- * 4. description 经 payload 的 `description: v.description` 直传
- *    （无 nullish 算子、无分支差异）——已断言 undefined 态（新增失败：
- *    表单缺省键不存在）与显式值态（主链）；'' 显式清空态与前者走
- *    同一行代码，不另铺用例，登记。
- */
+/** Role-management page unit tests (coverage backfill round: Permissions/RolesV2/index.tsx 312 lines at 0% -> closed, top of the current zero-test cluster).
+ * Locked contract:
+ * - mount: refresh(1, pageSize) -> listRoles({page:1, pageSize:10}); card title 'role management' + add button + column headers (name/description/permissions/operations) + showTotal `total N`;
+ * - permissions column: `(arr || []).slice(0, 6)` - the fixture's 8 permission rows show only 6 Tags, a row missing the permissions field (the backend JSON omission shape) -> empty;
+ * - response normalization: `r.items || []` (missing items -> empty table), `r.total ?? (r.items || []).length` (missing total -> falls back to the items length);
+ * - pagination: onChange(nextPage, nextSize) -> setPage + setPageSize + refresh(nextPage, nextSize) passthrough of the request params;
+ * - add: openAdd (editing=null) -> title 'add role' -> name required rejection (enter a name, never reaches the service) -> createRole({name, description, permissions: []}) -> toast `created #{id}` -> refetch -> dialog close;
+ * - edit: openEdit -> title 'edit role' + initialValues backfill -> change values and submit -> updateRole(id, {name, description}) -> toast updated -> refetch -> close; failure (reject) -> onFinish false -> the dialog stays open, no success toast;
+ * - permissions dialog: openPerms -> title `edit permissions: {name}` + initialValues permissions backfill -> tags Select append -> updateRolePermissions(id, perms) -> toast permissions updated -> refetch -> close; failure -> the dialog stays;
+ * - delete: Popconfirm confirm -> deleteRole(id) -> toast deleted -> refetch.
+ * Mock baseline: services/api/permissions five functions jest.mocked; @/utils/antdApp getMessage stub (mockMessageApi.success captures the toast); @umijs/max local defaultMessage mock ({key} values replace, the template string is already interpolated at the call site, passthrough yields the original text); pro-components spread requireActual real implementation (ModalForm validation/destroyOnHidden behavior depends on the body) + PageContainer stub; antd real implementation (App wraps).
+ * Attached fixes (regression locks, landed in production code): the two Form.Items (name/description) were originally `{' '}<Input />{' '}` three-element array children - antd Form.Item's source `Array.isArray(mergedChildren) && hasName` branch only emits a dev warning and renders as-is, **does not do cloneElement controlled injection** (same Round 40 RateLimits defect): the input decouples from the form store - on create the name is always undefined and fails required (add role unusable), on edit the typed value does not land in the store (the submit is always the initial value), the label htmlFor has no id to point at (getByLabelText cannot find the control). The fix = remove the `{' '}` to restore a single child node (the suite once ran against the unfixed page for evidence: the 'backfill display' assertion hung on the label association failing); the 'typed value enters the payload' and 'backfill display' assertions are exactly the regression locks.
+ * Pitfall evidence (antd6/RTL new file, four items):
+ * - pagination `showSizeChanger: true`'s size-changer Select is in the main content area, DOM order before the portal dialog - `document.querySelector('.ant-select')` hits the page-size selector (symptom: the tags input has no reaction at all, the payload is always []), the Select anchor must be scoped to `.ant-modal`;
+ * - antd6's Pager is `<li title="2" onClick><a rel="nofollow">2</a></li>` - the a has no href and no button/link role, getByRole('button',{name:'2'}) is always empty, the paging click lands on the `.ant-pagination-item-N` li body (onClick hangs on the li);
+ * - total=0 means antd Table does not render pagination (showTotal `total 0` is not visible) - the empty-state assertion anchors `.ant-empty-description`, and the Empty icon svg's inner `<title>No data</title>` is a double hit with the same text, so the selector must be narrowed;
+ * - the dialog title and the toolbar button share the same text (add role) - the title assertion anchors `.ant-modal-title` textContent; rendering it once more in the same case eats one extra mockResolvedValueOnce queue (unmount taken from the first render).
+ * Current-state lock / boundaries (an honest list, no fake cases, no deleting defensive branches): 1. submitPerms' `if (!editing) return false` guard - the permissions dialog's only open path openPerms sets editing before opening the dialog, editing is always non-empty, constructively unreachable, registered. 2. submitPerms' `v.permissions || []` right arm - initialValues always sets the permissions key, the tags Select clearing returns [], the undefined shape violates the form-value contract, registered. 3. refresh and remove have no catch - listRoles/deleteRole rejects become unhandled rejections (same-family pages' existing convention), no fake reject scenario is fabricated; create/update/updatePerms have catch->false and really reach on real rejects. 4. description goes through the payload's `description: v.description` direct passthrough (no nullish operator, no branch difference) - both the undefined state (add failure: the form's default key absent) and the explicit-value state (the main chain) are asserted; the explicit '' clear state goes through the same line of code, no extra case is laid out, registered. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -95,7 +40,7 @@ jest.mock('@/services/api/permissions', () => ({
   updateRolePermissions: jest.fn(),
 }));
 
-// factory 只存引用、getMessage 调用时才读（TDZ 安全，UsersV2 同款）
+// the factory only stores the reference, getMessage reads it at call time (TDZ-safe, same as UsersV2)
 const mockMessageApi = { error: jest.fn(), success: jest.fn(), warning: jest.fn() };
 jest.mock('@/utils/antdApp', () => ({ getMessage: () => mockMessageApi }));
 
@@ -114,7 +59,7 @@ jest.mock('@umijs/max', () => ({
   }),
 }));
 
-// ModalForm 的 footer 校验/destroyOnHidden 依赖真实实现，仅 PageContainer 桩
+// ModalForm's footer validation/destroyOnHidden depend on the real implementation, only PageContainer is stubbed
 jest.mock('@ant-design/pro-components', () => ({
   ...jest.requireActual('@ant-design/pro-components'),
   PageContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -126,8 +71,8 @@ const mUpdate = updateRole as jest.MockedFunction<typeof updateRole>;
 const mDel = deleteRole as jest.MockedFunction<typeof deleteRole>;
 const mPerms = updateRolePermissions as jest.MockedFunction<typeof updateRolePermissions>;
 
-// 行 1：8 权限 → slice(0,6) 只上 6 个；行 2：空描述 + 空权限；
-// 行 3：缺 permissions 字段（后端 JSON 省略形态 → (arr || []) 右翼）
+// row 1: 8 permissions -> slice(0,6) shows only 6; row 2: empty description + empty permissions;
+// row 3: missing the permissions field (backend JSON omission shape -> (arr || []) right arm)
 const ROLES: RoleRecord[] = [
   {
     id: 1,
@@ -165,7 +110,7 @@ function renderPage() {
   );
 }
 
-/** 未隐藏 Popconfirm 的确认按钮（querySelector 落元素本体） */
+/** the not-hidden Popconfirm confirm button (querySelector lands on the element body) */
 async function popconfirmOk(): Promise<HTMLElement> {
   return waitFor(() => {
     const pop = Array.from(document.querySelectorAll('.ant-popover')).find(
@@ -178,7 +123,7 @@ async function popconfirmOk(): Promise<HTMLElement> {
   });
 }
 
-/** ModalForm 主提交按钮（双字中文自动插空格 → 正则收窄） */
+/** ModalForm's main submit button (a two-CJK-char text auto-inserts a space -> narrow by regex) */
 function footerOk() {
   const footer = document.querySelector('.ant-modal-footer') as HTMLElement;
   return within(footer).getByRole('button', { name: /确\s*定/ });
@@ -204,14 +149,14 @@ describe('角色管理 挂载与列表', () => {
 
     expect(screen.getByText('角色管理')).toBeInTheDocument();
     expect(await screen.findByText('共 3 条')).toBeInTheDocument();
-    // 列头断言收窄到 thead——「权限」与三行行内按钮同文本
+    // the column-header assertion narrows to thead - 'permissions' shares text with the three rows' inline buttons
     const thead = document.querySelector('.ant-table-thead') as HTMLElement;
     expect(within(thead).getByText('名称')).toBeInTheDocument();
     expect(within(thead).getByText('描述')).toBeInTheDocument();
     expect(within(thead).getByText('权限')).toBeInTheDocument();
     expect(within(thead).getByText('操作')).toBeInTheDocument();
 
-    // 三行 × (编辑/权限/删除)
+    // three rows x (edit/permissions/delete)
     expect(screen.getAllByRole('button', { name: /编\s*辑/ })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: /权\s*限/ })).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: /删\s*除/ })).toHaveLength(3);
@@ -226,7 +171,7 @@ describe('角色管理 挂载与列表', () => {
     expect(within(table).getByText('p6')).toBeInTheDocument();
     expect(within(table).queryByText('p7')).not.toBeInTheDocument();
     expect(within(table).queryByText('p8')).not.toBeInTheDocument();
-    // 行 2 空权限、行 3 缺字段——两行都无 Tag
+    // row 2 empty permissions, row 3 missing the field - neither row has a Tag
     expect(within(table).queryByText('ghost')).toBeInTheDocument();
   });
 
@@ -236,19 +181,19 @@ describe('角色管理 挂载与列表', () => {
       page: 1,
       pageSize: 10,
     } as never);
-    // unmount 取自首渲——中途再渲一次会多吃一个 mockResolvedValueOnce 队列
+    // unmount taken from the first render - rendering once more mid-way eats an extra mockResolvedValueOnce queue
     const { unmount } = renderPage();
     await waitList();
     expect(await screen.findByText('共 2 条')).toBeInTheDocument();
 
-    // 卸载重渲染（React 18 createRoot + RTL 自动 cleanup 在 afterEach，
-    // 同用例内显式 unmount 后再渲一次走 {} 右翼）
+    // unmount + re-render (React 18 createRoot + RTL automatic cleanup in afterEach,
+    // an explicit unmount in the same case then renders once more goes through the {} right arm)
     unmount();
     mList.mockResolvedValueOnce({} as never);
     renderPage();
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
-    // total=0 时 antd Table 不渲染分页（showTotal 随之不可见）——空态锚
-    // .ant-empty-description（与 Empty 图标 svg 内 <title>No data</title> 收窄）
+    // total=0 means antd Table does not render pagination (showTotal goes invisible with it) - the empty-state anchor
+    // .ant-empty-description (narrowed against the Empty icon svg's inner <title>No data</title>)
     expect(
       await screen.findByText('No data', { selector: '.ant-empty-description' }),
     ).toBeInTheDocument();
@@ -261,7 +206,7 @@ describe('角色管理 挂载与列表', () => {
     await waitList();
 
     // antd6 Pager：<li title="2" onClick><a rel="nofollow">2</a></li>——
-    // a 无 href 无 button/link role，点击落 li 本体（onClick 挂 li）
+    // the a has no href and no button/link role, the click lands on the li body (onClick hangs on the li)
     const page2 = document.querySelector('.ant-pagination-item-2') as HTMLElement;
     expect(page2).not.toBeNull();
     fireEvent.click(page2);
@@ -275,7 +220,7 @@ describe('角色管理 新增与编辑', () => {
     await waitList();
 
     fireEvent.click(screen.getByRole('button', { name: /新增角色/ }));
-    // 弹窗标题与工具栏「新增角色」按钮同文本——锚 .ant-modal-title 收窄
+    // the dialog title and the toolbar 'add role' button share text - anchor .ant-modal-title to narrow
     await waitFor(() => {
       expect(document.querySelector('.ant-modal-title')).toHaveTextContent('新增角色');
     });
@@ -292,7 +237,7 @@ describe('角色管理 新增与编辑', () => {
       }),
     );
     expect(mockMessageApi.success).toHaveBeenCalledWith('已创建 #7');
-    // 成功 → destroyOnHidden 卸载（.ant-modal 整体消失）+ 重拉
+    // success -> destroyOnHidden unmounts (.ant-modal disappears entirely) + refetch
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
   });
@@ -302,7 +247,7 @@ describe('角色管理 新增与编辑', () => {
     await waitList();
 
     fireEvent.click(screen.getByRole('button', { name: /新增角色/ }));
-    // 弹窗标题与工具栏「新增角色」按钮同文本——锚 .ant-modal-title 收窄
+    // the dialog title and the toolbar 'add role' button share text - anchor .ant-modal-title to narrow
     await waitFor(() => {
       expect(document.querySelector('.ant-modal-title')).toHaveTextContent('新增角色');
     });
@@ -317,12 +262,12 @@ describe('角色管理 新增与编辑', () => {
     renderPage();
     await waitList();
 
-    // admin 行的编辑按钮（三行同名按钮，按行锚定）
+    // the admin row's edit button (three same-name buttons, anchored by row)
     const row = (await screen.findByText('admin')).closest('tr') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: /编\s*辑/ }));
 
     expect(await screen.findByText('编辑角色')).toBeInTheDocument();
-    // 回填（控制态输入显示初始值——脱管时恒为空串，此断言即回归锁）
+    // backfill (a controlled-state input displays the initial value - always an empty string when decoupled, this assertion is exactly the regression lock)
     const nameInput = screen.getByLabelText('名称') as HTMLInputElement;
     expect(nameInput.value).toBe('admin');
     expect((screen.getByLabelText('描述') as HTMLInputElement).value).toBe('超级管理员');
@@ -359,7 +304,7 @@ describe('角色管理 新增与编辑', () => {
     await waitList();
 
     fireEvent.click(screen.getByRole('button', { name: /新增角色/ }));
-    // 弹窗标题与工具栏「新增角色」按钮同文本——锚 .ant-modal-title 收窄
+    // the dialog title and the toolbar 'add role' button share text - anchor .ant-modal-title to narrow
     await waitFor(() => {
       expect(document.querySelector('.ant-modal-title')).toHaveTextContent('新增角色');
     });
@@ -369,7 +314,7 @@ describe('角色管理 新增与编辑', () => {
     fireEvent.click(footerOk());
 
     await waitFor(() => expect(mCreate).toHaveBeenCalledTimes(1));
-    // description 未填：表单缺省键不存在 → payload 直传 undefined（边界 4 左态）
+    // description unfilled: the form's default key absent -> the payload passes undefined directly (boundary 4 left state)
     expect(mCreate).toHaveBeenCalledWith({
       name: 'x',
       description: undefined,
@@ -389,16 +334,16 @@ describe('角色管理 权限编辑', () => {
     fireEvent.click(within(row).getByRole('button', { name: /权\s*限/ }));
 
     expect(await screen.findByText('编辑权限：admin')).toBeInTheDocument();
-    // initialValues 回显（tags Select 选中项按根 textContent 聚合断言）。
-    // Select 锚须限 .ant-modal——分页 showSizeChanger 的 Select 在主内容区、
-    // DOM 序先于 portal 弹窗（首轮实证打错到 page-size 选择器）
+    // initialValues backfill (the tags Select selected item aggregates its assertion by root textContent).
+    // the Select anchor must be scoped to .ant-modal - the pagination showSizeChanger's Select is in the main content area,
+    // DOM order before the portal dialog (the first round empirically hit the page-size selector)
     await waitFor(() => {
       const select = document.querySelector('.ant-modal .ant-select') as HTMLElement;
       expect(select).not.toBeNull();
       expect(select.textContent).toContain('p1');
     });
 
-    // 追加一个 tag：Enter 提交后须等 token 落 store（rc-select 分词宏任务）
+    // append a tag: after Enter submits, wait for the token to land in the store (rc-select tokenizer macrotask)
     const select = document.querySelector('.ant-modal .ant-select') as HTMLElement;
     const input = select.querySelector('input') as HTMLInputElement;
     fireEvent.mouseDown(select);
@@ -448,8 +393,8 @@ describe('角色管理 删除', () => {
   });
 
   it('删除失败：deleteRole reject → 错误提示 + 不弹「已删除」', async () => {
-    // AUD-029：原实现 await 无 try/catch，异常被 Popconfirm onConfirm Promise
-    // 吞掉——失败既不刷新也不提示。断言失败分支走错误提示、成功 toast 不出现。
+    // AUD-029: the original implementation awaits with no try/catch, the exception is swallowed by the Popconfirm onConfirm Promise
+    // - failure neither refreshes nor hints. Assert the failure branch goes through the error hint, the success toast does not appear.
     mDel.mockRejectedValueOnce({
       response: { data: { message: '角色仍被用户绑定，无法删除' } },
     });

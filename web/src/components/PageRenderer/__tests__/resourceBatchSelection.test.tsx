@@ -1,13 +1,5 @@
-/** D2 批量操作目标可核对覆盖。
- *
- * 纯逻辑（batchSelection.ts）：行标识口径（identityKey>id>key>数据串）、筛选指纹
- * （分页不计、空值不计、键序无关）、变更判定（无选择/首查/同指纹/变指纹）、
- * 目标摘要（上限截断与超出计数）。
- * UI（ResourcePageRenderer + ProTable 契约级替身）：跨页保留选择时选择栏展示
- * 总数与本页可见数、目标清单入口列出全部对象、批量确认框展示目标标识与数量且
- * 与 onExecute 实际提交一致（含超出上限只报数）、单行确认展示目标对象、
- * 筛选变更后旧选择提示核对、清除后提示消失、翻页不计筛选变更。
- */
+/** D2 batch-operation target-verifiable coverage.
+ * Pure logic (batchSelection.ts): the row-identity convention (identityKey>id>key>data string), the filter fingerprint (pagination not counted, empty values not counted, key order irrelevant), the change decision (no selection / first query / same fingerprint / changed fingerprint), the target summary (upper-bound truncation and over-count). UI (ResourcePageRenderer + ProTable contract-level stub): the selection bar shows total and this-page-visible counts when selection is preserved across pages, the target-list entry lists all objects, the batch-confirm dialog shows the target identity and count matching the actual onExecute submission (including over-limit reporting count only), the single-row confirm shows the target object, the old-selection hint after a filter change, the hint disappearing after clear, paging not counting as a filter change. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -46,11 +38,11 @@ jest.mock('@/components/SchemaFormRenderer', () => {
   return { __esModule: true, default: Stub, formMockState };
 });
 
-// ProTable 契约级替身（只实现批量核对所需面）：
-// - request(params)：挂载即请求；真实 ProTable 在有查询表单时把筛选值并入
-//   params，替身用按钮按同一契约注入（apply-filter / goto-page-N）
-// - rowSelection.onChange(keys, rows)：preserveSelectedRowKeys 语义——key 集跨页
-//   保留，不在当前页的行对象从缓存取回（antd 实现同语义）
+// the ProTable contract-level stub (only implements the surface the batch reconciliation needs):
+// - request(params): requests on mount; the real ProTable merges filter values into
+// params when a query form exists, the stub injects them by button with the same contract (apply-filter / goto-page-N)
+// - rowSelection.onChange(keys, rows): preserveSelectedRowKeys semantics - the key set is preserved
+// across pages, row objects not on the current page are fetched back from the cache (antd has the same semantics)
 jest.mock('@ant-design/pro-components', () => {
   const ProTableStub = ({
     request,
@@ -258,8 +250,7 @@ const P = (id: string, name: string): Row => ({ id, name });
 const fourRows: Row[] = [P('p1', 'Alice'), P('p2', 'Bob'), P('p3', 'Carol'), P('p4', 'Dave')];
 const sixRows: Row[] = [...fourRows, P('p5', 'Eve'), P('p6', 'Frank')];
 
-/** 执行器替身：按 current/pageSize 真实切片；status 过滤命中时只回 p2（模拟 p1
- * 已不在新筛选的结果集里）。 */
+/** the executor stub: slices really by current/pageSize; when the status filter hits it returns only p2 (simulating p1 no longer in the new filter's result set). */
 const pagedExecutor =
   (all: Row[]) =>
   async (
@@ -292,10 +283,10 @@ async function renderBatch(options: { spec?: ResourcePageSpec; all?: Row[] } = {
   return { onExecute };
 }
 
-/** 确认弹窗内的断言作用域（portal 渲染，正文节点为 .ant-modal-confirm） */
+/** the assertion scope inside the confirm dialog (portal render, the body node is .ant-modal-confirm) */
 const inConfirm = () => within(document.querySelector('.ant-modal-confirm') as HTMLElement);
 
-/** 跨页勾选：第 1 页选 p1/p2，翻到第 2 页选 p3（p4 可选），翻到第 3 页选 p5/p6 */
+/** cross-page check: select p1/p2 on page 1, flip to page 2 and select p3 (p4 optional), flip to page 3 and select p5/p6 */
 async function selectAcrossPages(options: { page2: boolean[]; page3?: boolean[] }) {
   fireEvent.click(screen.getByTestId('row-check-p1'));
   fireEvent.click(screen.getByTestId('row-check-p2'));
@@ -316,7 +307,7 @@ async function selectAcrossPages(options: { page2: boolean[]; page3?: boolean[] 
 describe('D2 纯逻辑：行标识与筛选指纹', () => {
   it('rowIdentity 口径：identityKey > id > key，缺失兜底数据串', () => {
     expect(rowIdentity({ id: 'p1' })).toBe('p1');
-    expect(rowIdentity({ id: 'p1' }, 'uid')).toBe('p1'); // 无 uid 时回落 id
+    expect(rowIdentity({ id: 'p1' }, 'uid')).toBe('p1'); // fall back to id when there is no uid
     expect(rowIdentity({ uid: 'u9', id: 'p1' }, 'uid')).toBe('u9');
     expect(rowIdentity({ key: 'k1' })).toBe('k1');
     expect(rowIdentity({ id: null })).toBe(JSON.stringify({ id: null }));
@@ -328,7 +319,7 @@ describe('D2 纯逻辑：行标识与筛选指纹', () => {
     expect(selectionFilterFingerprint({ current: 2, pageSize: 20 })).toBe('');
     expect(selectionFilterFingerprint({ status: '', zone: null, tag: undefined })).toBe('');
     expect(selectionFilterFingerprint({ status: 'banned' })).toBe('status=banned');
-    // 同条件不同键序 → 同指纹（翻页后重放不误报）
+    // same condition, different key order -> same fingerprint (no false report after paging)
     expect(selectionFilterFingerprint({ status: 'banned', zone: 's1', current: 3 })).toBe(
       selectionFilterFingerprint({ zone: 's1', status: 'banned', current: 9, pageSize: 50 }),
     );
@@ -338,11 +329,11 @@ describe('D2 纯逻辑：行标识与筛选指纹', () => {
   });
 
   it('变更判定：无选择/首查/同指纹不计，变指纹且有选择才计', () => {
-    expect(isStaleSelection('a=1', 'b=2', 0)).toBe(false); // 无选择
-    expect(isStaleSelection(null, 'b=2', 3)).toBe(false); // 首次查询无上一指纹
-    expect(isStaleSelection('', '', 3)).toBe(false); // 同指纹（含翻页）
-    expect(isStaleSelection('', 'b=2', 3)).toBe(true); // 无筛选切到有筛选
-    expect(isStaleSelection('a=1', 'b=2', 3)).toBe(true); // 筛选变了且选择还在
+    expect(isStaleSelection('a=1', 'b=2', 0)).toBe(false); // no selection
+    expect(isStaleSelection(null, 'b=2', 3)).toBe(false); // first query with no previous fingerprint
+    expect(isStaleSelection('', '', 3)).toBe(false); // same fingerprint (including paging)
+    expect(isStaleSelection('', 'b=2', 3)).toBe(true); // no filter to with-filter
+    expect(isStaleSelection('a=1', 'b=2', 3)).toBe(true); // filter changed and selection still present
   });
 
   it('summarizeTargets：上限截断 + 超出计数', () => {
@@ -364,7 +355,7 @@ describe('D2 纯逻辑：行标识与筛选指纹', () => {
     expect(summarizeQuantityTotal(0, 5)).toBe(0);
     expect(summarizeQuantityTotal(2.5, 3)).toBeUndefined();
     expect(summarizeQuantityTotal('2.5', 3)).toBeUndefined();
-    // 空串/全空白串 Number('')=0 会伪装成合法 0，必须拒绝（REVIEW-002）。
+    // an empty / all-whitespace string Number('')=0 masquerades as a legal 0 and must be rejected (REVIEW-002).
     expect(summarizeQuantityTotal('', 3)).toBeUndefined();
     expect(summarizeQuantityTotal('   ', 3)).toBeUndefined();
     expect(summarizeQuantityTotal(undefined, 3)).toBeUndefined();
@@ -373,7 +364,7 @@ describe('D2 纯逻辑：行标识与筛选指纹', () => {
     expect(summarizeQuantityTotal('abc', 3)).toBeUndefined();
     expect(summarizeQuantityTotal(100, 0)).toBeUndefined();
     expect(summarizeQuantityTotal(100, 2.5)).toBeUndefined();
-    // REVIEW-005 安全整数/乘积溢出：非安全整数或乘积失真一律不给总量。
+    // REVIEW-005 safe-integer / product overflow: a non-safe-integer or distorted product always yields no total.
     expect(summarizeQuantityTotal(Number.MAX_SAFE_INTEGER, 1)).toBe(Number.MAX_SAFE_INTEGER);
     expect(summarizeQuantityTotal(Number.MAX_SAFE_INTEGER, 2)).toBeUndefined();
     expect(summarizeQuantityTotal(Number.MAX_SAFE_INTEGER + 1, 1)).toBeUndefined();
@@ -387,14 +378,14 @@ describe('D2 选择栏与目标清单', () => {
     await renderBatch();
     fireEvent.click(screen.getByTestId('row-check-p1'));
     await waitFor(() => expect(screen.getByText('已选择 1 项')).toBeInTheDocument());
-    // 同页选择：不出现本页可见数（无跨页无需提示）
+    // same-page selection: this-page-visible count does not appear (no cross-page, no hint needed)
     expect(screen.queryByTestId('selection-visible')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('goto-page-2'));
     await waitFor(() => expect(screen.getByTestId('row-check-p3')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('row-check-p3'));
     await waitFor(() => expect(screen.getByText('已选择 2 项')).toBeInTheDocument());
-    // p1 在第 1 页：本页可见只有 p3
+    // p1 is on page 1: this-page-visible only p3
     expect(screen.getByTestId('selection-visible')).toHaveTextContent('本页可见 1 项');
   });
 
@@ -409,7 +400,7 @@ describe('D2 选择栏与目标清单', () => {
     expect(within(table).getByText('p1')).toBeInTheDocument();
     expect(within(table).getByText('p2')).toBeInTheDocument();
     expect(within(table).getByText('p3')).toBeInTheDocument();
-    // 标识列在前（列标题 ID 在名称之前）
+    // the identity column is first (the ID column title precedes the name)
     expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('ID');
   });
 });
@@ -442,13 +433,13 @@ describe('D2 确认内容与实际提交一致', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /批量补偿/ }));
     await waitFor(() => expect(screen.getByTestId('schema-form-stub')).toBeInTheDocument());
-    // DrawerForm 替身提交时 getValues 返回表单 mock 值
+    // the DrawerForm stub's submit returns the form-mock values from getValues
     formMockState.values = { perAmount: 100 };
     fireEvent.click(
       within(screen.getByTestId('proform-shell')).getByRole('button', { name: 'OK' }),
     );
 
-    // 单次合并确认（审核发现：避免双重确认框）：总量条目与动作级目标清单同框。
+    // a single merged confirmation (review finding: avoid a double confirm dialog): the total-items entry and the action-level target list share one dialog.
     await waitFor(() => expect(screen.getAllByText('确认操作').length).toBeGreaterThan(0));
     const confirm = inConfirm();
     expect(confirm.getByText('每人数量')).toBeInTheDocument();
@@ -458,7 +449,7 @@ describe('D2 确认内容与实际提交一致', () => {
     expect(confirm.getAllByText('总量').length).toBeGreaterThan(0);
     expect(confirm.getByText('300 金')).toBeInTheDocument();
     expect(confirm.getByText('目标对象')).toBeInTheDocument();
-    // 只有单次确认框（不再出现总量与动作两个独立弹窗）。
+    // only one confirm dialog (the total and the action no longer appear as two independent dialogs).
     expect(screen.queryByText('核对跨目标总量')).not.toBeInTheDocument();
 
     fireEvent.click(confirm.getByRole('button', { name: 'OK' }));
@@ -561,7 +552,7 @@ describe('D2 确认内容与实际提交一致', () => {
     fireEvent.click(screen.getByRole('button', { name: /批量封禁/ }));
     await waitFor(() => expect(screen.getAllByText('确认操作').length).toBeGreaterThan(0));
     const confirm = inConfirm();
-    // 目标条目取自选择状态本身，与将要提交的 selection 同源
+    // the target entries come from the selection state itself, same source as the selection to be submitted
     expect(confirm.getByText('目标对象')).toBeInTheDocument();
     expect(confirm.getByText('p1、p2、p3')).toBeInTheDocument();
     expect(confirm.getByText('目标数量')).toBeInTheDocument();
@@ -580,7 +571,7 @@ describe('D2 确认内容与实际提交一致', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /批量封禁/ }));
     await waitFor(() => expect(screen.getAllByText('确认操作').length).toBeGreaterThan(0));
-    // 展示前 5 个标识值 + 超出部分只报数，完整清单走选择栏入口
+    // show the first 5 identity values + report the overage as count only, the full list goes through the selection-bar entry
     const confirm = inConfirm();
     expect(confirm.getByText('p1、p2、p3、p4、p5 等 6 项')).toBeInTheDocument();
     expect(confirm.getByText('6')).toBeInTheDocument();
@@ -591,13 +582,13 @@ describe('D2 确认内容与实际提交一致', () => {
 
   it('单行确认框展示该行目标对象', async () => {
     const { onExecute } = await renderBatch();
-    // 每行一个封禁按钮：取第一行
+    // one ban button per row: take the first row
     fireEvent.click(screen.getAllByRole('button', { name: '封禁' })[0]);
     await waitFor(() => expect(screen.getAllByText('确认操作').length).toBeGreaterThan(0));
     const confirm = inConfirm();
     expect(confirm.getByText('目标对象')).toBeInTheDocument();
     expect(confirm.getByText('p1')).toBeInTheDocument();
-    expect(confirm.queryByText('目标数量')).not.toBeInTheDocument(); // 单目标不给数量条目
+    expect(confirm.queryByText('目标数量')).not.toBeInTheDocument(); // a single target gets no count entry
 
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
     await waitFor(() => expect(onExecute).toHaveBeenCalledWith('b-row', { row: fourRows[0] }));

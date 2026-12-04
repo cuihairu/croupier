@@ -1,55 +1,17 @@
-/**
- * 版本发布页单测（覆盖率巡检：Dev/Releases/index.tsx 576 行 0% → 收口，
- * 零测试页排行首位）。
- *
- * 锁定契约：
- * - 初始加载与表格矩阵：渠道/平台 Tag（label 查表 + 未知平台回退原文）、
- *   类型查表 + 未知回退、状态 Tag（label 查表 + 未知回退原文）、灰度列
- *   三臂（gray 态 strong `${n}%` / 非 gray n>0 纯文本 / 其余 '-'）、
- *   资源包列（objectKey 有值 → formatSize 三段位 B 缺省 '-'/KB/MB +
- *   title=checksum / 无值 → 未上传）、首拉载荷（status/platform 空串 +
- *   page/pageSize）；
- * - 工具栏双筛选下拉（选项来自 label 表）：status/platform 精确值进
- *   request、clear → onChange(undefined) → `v || ''` 右翼复位 + 回第 1 页；
- * - 状态机操作矩阵（canManage）：draft 传包（Upload customRequest →
- *   uploadReleaseArtifact(id, file) → onSuccess + 「资源包已上传」+ 重拉）；
- *   uploading 内测（Popconfirm → transition(id,'testing')）；testing
- *   开始灰度（开灰度弹窗）；gray 放量（弹窗 min=当前灰度、值取
- *   max(grayPercent,10)）+ 全量（Popconfirm → 'full'）+ 废弃；full 回滚
- *   （Popconfirm danger）；draft/uploading/testing/gray 废弃、archived/
- *   rolled_back/未知态无操作；
- * - 灰度弹窗：标题 `灰度放量：{version}（当前 {n}%）` + 提示文案 + Slider
- *   （step 5，键盘 ArrowRight → onChange）+ 确认放量 → transition(id,
- *   'gray', value) + 关闭 + 重拉；取消 → 关闭不触达；确认后 `!grayTarget`
- *   守卫外的 doTransition 失败两翼（Error.message / 非 Error「操作失败」）；
- * - 创建版本：ModalForm（version/platform required 拦截、channel
- *   initialValue official、type initialValues full、platform/type Select）、
- *   载荷 `{...v, gameId: ''}`（gameId 走 X-Game-ID header 契约）、
- *   「版本已创建（草稿）」+ 重拉 + 关闭；失败两翼（Error.message /
- *   非 Error「创建失败」）弹窗保持；
- * - load 失败两翼（Error.message / 非 Error「加载版本列表失败」→ 空表）、
- *   响应缺省（items/total `||` 右翼 → 空表）、刷新按钮重拉；
- * - canManage false：操作列全 '-'、无创建/传包/状态机按钮。
- *
- * mock 口径：services/api/releases 四函数 + 三张 label/color 表 jest.mock
- * （真实模块顶层 getIntl，mock 面更小更稳）；@umijs/max 本地 mock
- * （defaultMessage 即文案 + useAccess 可控）；ProTable/Upload/antd/
- * pro-components/extractErrorMessage 走真实实现。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - request 回调 `statusFilter ?? ''`/`platformFilter ?? ''` 右翼：params
- *   键由 useState 恒为 string（'' 或选中值），永非 null/undefined；
- * - 确认放量 onClick 的 `if (!grayTarget) return` 守卫：按钮仅在
- *   grayTarget 态（弹窗 open）渲染，闭包捕获恒非空。
- *
- * 坑实证（antd6 沿用）：Popconfirm 确认按钮锚未隐藏 .ant-popover 内
- * .ant-btn-primary（本页 zh 文案，但锚类名两态通吃）；ModalForm 提交锚
- * .ant-modal-footer .ant-btn-primary（submitText 双字中文插空格「创 建」）；
- * 灰度弹窗取消是显式文案按钮（name=/取/）；带图标工具按钮 accessible
- * name 前缀拼 icon aria-label（「cloud-upload 传包」），role 查询用正则；
- * 工具栏双 Select 按 DOM 序 [status, platform]，mouseDown 根 + 点可见
- * option content；上传走 Upload 隐藏 input[type=file] 直接触发 change。
- */
+/** Version-release page unit tests (coverage sweep: Dev/Releases/index.tsx 576 lines at 0% -> closed, top of the zero-test-page ranking).
+ * Locked contract:
+ * - initial load and table matrix: channel/platform Tag (label lookup + unknown-platform fallback to raw text), type lookup + unknown fallback, status Tag (label lookup + unknown fallback to raw text), rollout column three arms (gray state strong `${n}%` / non-gray n>0 plain text / else '-'), resource-package column (objectKey has value -> formatSize three tiers B default '-' / KB / MB + title=checksum / no value -> not uploaded), first-fetch payload (status/platform empty string + page/pageSize);
+ * - toolbar dual filter dropdowns (options from the label tables): status/platform exact values enter the request, clear -> onChange(undefined) -> `v || ''` right-arm reset + return to page 1;
+ * - status-machine operation matrix (canManage): draft passes the package (Upload customRequest -> uploadReleaseArtifact(id, file) -> onSuccess + 'resource package uploaded' + refetch); uploading goes internal-test (Popconfirm -> transition(id,'testing')); testing starts rollout (open the rollout dialog); gray scales up (dialog min=current rollout, value max(grayPercent,10)) + full (Popconfirm -> 'full') + deprecate; full rolls back (Popconfirm danger); draft/uploading/testing/gray deprecate, archived/rolled_back/unknown -> no operation;
+ * - rollout dialog: title `rollout: {version} (current {n}%)` + hint text + Slider (step 5, keyboard ArrowRight -> onChange) + confirm rollout -> transition(id, 'gray', value) + close + refetch; cancel -> close without reaching; after confirm the doTransition outside the `!grayTarget` guard has two failure wings (Error.message / non-Error 'operation failed');
+ * - create version: ModalForm (version/platform required rejection, channel initialValue official, type initialValues full, platform/type Selects), payload `{...v, gameId: ''}` (gameId goes through the X-Game-ID header contract), 'version created (draft)' + refetch + close; both failure wings (Error.message / non-Error 'create failed') keep the dialog open;
+ * - load failure two wings (Error.message / non-Error 'failed to load version list' -> empty table), response default (items/total `||` right arm -> empty table), the refresh button refetches;
+ * - canManage false: the operation column is all '-', no create/package-upload/state-machine buttons.
+ * Mock baseline: services/api/releases four functions + three label/color tables jest.mocked (real module top-level getIntl, a smaller and steadier mock surface); @umijs/max local mock (defaultMessage is the text + controllable useAccess); ProTable/Upload/antd/pro-components/extractErrorMessage use real implementations.
+ * Registered unreachable (defensive branches, no fake cases, no deleting branches):
+ * - the request callback's `statusFilter ?? ''`/`platformFilter ?? ''` right arms: the params keys are always string via useState ('' or the selected value), never null/undefined;
+ * - the confirm-rollout onClick `if (!grayTarget) return` guard: the button only renders in the grayTarget state (dialog open), the closure capture is always non-empty.
+ * Pitfall evidence (antd6): the Popconfirm confirm button anchor is not hidden inside .ant-popover .ant-btn-primary (this page's zh text, but the anchor class name covers both states); the ModalForm submit anchor .ant-modal-footer .ant-btn-primary (a two-CJK-char create button with a space inserted); the rollout-dialog cancel is an explicit-text button (name= / take /); an icon tool-button's accessible name prefixes the icon aria-label ('cloud-upload upload package'), role queries use a regex; the toolbar dual Selects follow DOM order [status, platform], mouseDown on root + click the visible option content; upload triggers a change on the Upload hidden input[type=file] directly. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -86,7 +48,7 @@ jest.mock('@/services/api/releases', () => ({
   releasePlatformLabels: { ios: 'iOS', android: 'Android', pc: 'PC', webgl: 'WebGL' },
 }));
 
-// mock* 前缀变量：babel-jest hoist 白名单；useAccess 每用例可控 canDevManage
+// mock* prefixed variables: babel-jest hoist whitelist; useAccess controllable per case canDevManage
 const mockIntl = {
   formatMessage: (opts: { defaultMessage?: string }, values?: Record<string, string | number>) => {
     let msg = opts.defaultMessage ?? '';
@@ -131,9 +93,9 @@ const mk = (over: Partial<Release> & Pick<Release, 'id' | 'version' | 'status'>)
   ...over,
 });
 
-// 覆盖翼：draft 无 objectKey → 未上传；grayPercent 0 → '-'
+// coverage wing: draft with no objectKey -> not uploaded; grayPercent 0 -> '-'
 const rel1 = mk({ id: 1, version: '1.0.0', status: 'draft' });
-// 覆盖翼：uploading + KB 段 + grayPercent 30 纯文本 + ios 查表 + 热更
+// coverage wing: uploading + the KB segment + grayPercent 30 plain text + ios lookup + hot-update
 const rel2 = mk({
   id: 2,
   version: '1.1.0',
@@ -145,7 +107,7 @@ const rel2 = mk({
   checksum: 'sha-2',
   grayPercent: 30,
 });
-// 覆盖翼：testing + MB 段 + 未知平台回退 + 未知类型回退
+// coverage wing: testing + the MB segment + unknown-platform fallback + unknown-type fallback
 const rel3 = mk({
   id: 3,
   version: '1.2.0',
@@ -156,7 +118,7 @@ const rel3 = mk({
   size: 2.5 * 1024 * 1024,
   checksum: 'sha-3',
 });
-// 覆盖翼：gray 态 strong + size 缺省 '-'（objectKey 在）+ 强更 + 放量/全量/废弃
+// coverage wing: gray-state strong + size default '-' (objectKey present) + forced update + scale up/full/deprecate
 const rel4 = mk({
   id: 4,
   version: '1.3.0',
@@ -168,13 +130,13 @@ const rel4 = mk({
   checksum: 'sha-4',
   grayPercent: 40,
 });
-// 覆盖翼：full 态回滚；webgl 查表；无 objectKey
+// coverage wing: full-state rollback; webgl lookup; no objectKey
 const rel5 = mk({ id: 5, version: '1.4.0', status: 'full', platform: 'webgl' });
-// 覆盖翼：archived 无操作
+// coverage wing: archived -> no operation
 const rel6 = mk({ id: 6, version: '0.9.0', status: 'archived' });
-// 覆盖翼：rolled_back 红 Tag 无操作
+// coverage wing: rolled_back red Tag -> no operation
 const rel7 = mk({ id: 7, version: '0.8.0', status: 'rolled_back' });
-// 覆盖翼：未知状态 label/色双回退 + grayPercent undefined → '-'
+// coverage wing: unknown status label/color double fallback + grayPercent undefined -> '-'
 const rel8 = mk({ id: 8, version: '0.7.0', status: 'mystery', grayPercent: undefined as never });
 
 const releases = [rel1, rel2, rel3, rel4, rel5, rel6, rel7, rel8];
@@ -196,7 +158,7 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定 */
+/** wait for the first fetch to settle */
 async function waitLoad() {
   expect(await screen.findByText('1.0.0')).toBeInTheDocument();
   await waitFor(() =>
@@ -204,14 +166,14 @@ async function waitLoad() {
   );
 }
 
-/** 表格行（锚版本号文本） */
+/** table row (anchor the version-number text) */
 function rowOf(version: string) {
   return within(document.querySelector('.ant-table') as HTMLElement)
     .getByText(version)
     .closest('tr') as HTMLElement;
 }
 
-/** Popconfirm 确认（未隐藏 popover 内主按钮，锚类名两态通吃） */
+/** Popconfirm confirm (the not-hidden primary button inside the popover, the anchor class name covers both states) */
 async function confirmPopover() {
   const popover = await waitFor(() => {
     const visible = Array.from(document.querySelectorAll('.ant-popover')).find(
@@ -223,7 +185,7 @@ async function confirmPopover() {
   fireEvent.click(popover.querySelector('.ant-btn-primary') as HTMLElement);
 }
 
-/** 工具栏第 idx 个 Select 选 option（antd6：mouseDown 根 + 点可见 option content） */
+/** the toolbar's idx-th Select picks an option (antd6: mouseDown on root + click the visible option content) */
 async function pickToolbarSelect(idx: number, label: string) {
   await new Promise((r) => setTimeout(r, 60));
   const selects = document.querySelectorAll('.ant-card-extra .ant-select');
@@ -245,19 +207,19 @@ describe('版本发布 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // 平台查表（iOS/WebGL/PC）+ 未知平台回退原文
+    // platform lookup (iOS/WebGL/PC) + unknown-platform fallback to raw text
     expect(within(rowOf('1.1.0')).getByText('iOS')).toBeInTheDocument();
     expect(within(rowOf('1.4.0')).getByText('WebGL')).toBeInTheDocument();
     expect(within(rowOf('1.3.0')).getByText('PC')).toBeInTheDocument();
     expect(within(rowOf('1.2.0')).getByText('switch')).toBeInTheDocument();
 
-    // 类型查表（热更/整包/强更）+ 未知回退
+    // type lookup (hot-update/full-package/forced-update) + unknown fallback
     expect(within(rowOf('1.1.0')).getByText('热更')).toBeInTheDocument();
     expect(within(rowOf('1.0.0')).getByText('整包')).toBeInTheDocument();
     expect(within(rowOf('1.3.0')).getByText('强更')).toBeInTheDocument();
     expect(within(rowOf('1.2.0')).getByText('weird')).toBeInTheDocument();
 
-    // 状态 Tag 色查表 + 未知状态 label/色双回退
+    // status Tag color lookup + unknown status label/color double fallback
     expect(within(rowOf('1.3.0')).getByText('灰度').closest('.ant-tag')).toHaveClass(
       'ant-tag-orange',
     );
@@ -272,22 +234,22 @@ describe('版本发布 初始渲染', () => {
     );
     expect(within(rowOf('0.7.0')).getByText('mystery')).toBeInTheDocument();
 
-    // 灰度列三臂：gray strong / 非 gray n>0 纯文本 / 其余 '-'
+    // rollout column three arms: gray strong / non-gray n>0 plain text / else '-'
     expect(within(rowOf('1.3.0')).getByText('40%').closest('strong')).not.toBeNull();
     expect(within(rowOf('1.1.0')).getByText('30%').closest('strong')).toBeNull();
     expect(within(rowOf('1.0.0')).getByText('-')).toBeInTheDocument();
     expect(within(rowOf('0.7.0')).getByText('-')).toBeInTheDocument(); // undefined > 0
 
-    // 资源包列：KB/MB/'-' + title=checksum / 未上传
+    // resource-package column: KB/MB/'-' + title=checksum / not uploaded
     expect(within(rowOf('1.1.0')).getByText('2.0 KB')).toHaveAttribute('title', 'sha-2');
     expect(within(rowOf('1.2.0')).getByText('2.5 MB')).toHaveAttribute('title', 'sha-3');
     expect(within(rowOf('1.3.0')).getByText('-')).toHaveAttribute('title', 'sha-4');
     expect(within(rowOf('1.0.0')).getByText('未上传')).toBeInTheDocument();
 
-    // 更新时间列
+    // update-time column
     expect(within(rowOf('1.0.0')).getByText('2026-09-01T00:00:00Z')).toBeInTheDocument();
 
-    // 工具栏
+    // toolbar
     expect(screen.getByRole('button', { name: /刷新/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /创建版本/ })).toBeEnabled();
   });
@@ -304,7 +266,7 @@ describe('版本发布 初始渲染', () => {
     expect(within(rowOf('1.3.0')).getByRole('button', { name: /放量/ })).toBeInTheDocument();
     expect(within(rowOf('1.3.0')).getByRole('button', { name: '全量' })).toBeInTheDocument();
     expect(within(rowOf('1.4.0')).getByRole('button', { name: /回滚/ })).toBeInTheDocument();
-    // archived/rolled_back/mystery 无任何操作
+    // archived/rolled_back/mystery: no operation at all
     expect(within(rowOf('0.9.0')).queryByRole('button')).toBeNull();
     expect(within(rowOf('0.8.0')).queryByRole('button')).toBeNull();
     expect(within(rowOf('0.7.0')).queryByRole('button')).toBeNull();
@@ -319,7 +281,7 @@ describe('版本发布 初始渲染', () => {
     for (const v of ['1.0.0', '1.1.0', '1.3.0', '1.4.0']) {
       expect(within(rowOf(v)).queryByRole('button')).toBeNull();
     }
-    // 操作列 '-' 文案（灰度列 '-' 并存，合计 ≥ 行数）
+    // operation-column '-' text (the rollout column '-' coexists, total >= row count)
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(8);
   });
 });
@@ -349,7 +311,7 @@ describe('版本发布 筛选与刷新', () => {
       }),
     );
 
-    // clear → onChange(undefined) → `v || ''` 右翼复位
+    // clear -> onChange(undefined) -> `v || ''` right-arm reset
     const selects = document.querySelectorAll('.ant-card-extra .ant-select');
     fireEvent.mouseEnter(selects[0] as HTMLElement);
     fireEvent.click((selects[0] as HTMLElement).querySelector('.ant-select-clear') as HTMLElement);
@@ -371,7 +333,7 @@ describe('版本发布 筛选与刷新', () => {
     fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(2));
 
-    // 响应缺省 → 空表
+    // response default -> empty table
     mList.mockResolvedValue({} as never);
     fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
     await waitFor(() => expect(mList).toHaveBeenCalledTimes(3));
@@ -405,7 +367,7 @@ describe('版本发布 创建', () => {
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('创建版本'),
     );
 
-    // 空提交：version + platform 双 required 拦截
+    // empty submit: version + platform double required rejection
     const submit = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
     fireEvent.click(submit);
     await waitFor(() =>
@@ -413,7 +375,7 @@ describe('版本发布 创建', () => {
     );
     expect(mCreate).not.toHaveBeenCalled();
 
-    // 填值：version + platform 选 Android（channel/type 走 initialValue）
+    // fill values: version + platform pick Android (channel/type go through initialValue)
     fireEvent.change(screen.getByPlaceholderText('1.5.0'), { target: { value: '2.0.0' } });
     await new Promise((r) => setTimeout(r, 60));
     const modalSelects = document.querySelectorAll('.ant-modal .ant-select');
@@ -496,7 +458,7 @@ describe('版本发布 传包', () => {
   });
 
   it('上传失败两翼：Error.message 透传 / 非 Error 兜底「上传失败」', async () => {
-    // 同一 input 二次 change 被 rc-upload 吞（value 复位去重），两翼分渲染
+    // the same input swallowed twice changes by rc-upload (value-reset dedupe), the two wings split renders
     mUpload.mockRejectedValueOnce(new Error('up-x'));
     const first = renderPage();
     await waitLoad();
@@ -583,7 +545,7 @@ describe('版本发布 灰度放量弹窗', () => {
     );
     expect(screen.getByText(/放量只增不减/)).toBeInTheDocument();
 
-    // Slider 键盘 ArrowRight：10 → 15（step 5）
+    // Slider keyboard ArrowRight: 10 -> 15 (step 5)
     const handle = document.querySelector('.ant-slider-handle') as HTMLElement;
     fireEvent.keyDown(handle, { key: 'ArrowRight', keyCode: 39, which: 39 });
 
@@ -623,7 +585,7 @@ describe('版本发布 灰度放量弹窗', () => {
     await waitFor(() => expect(document.querySelector('.ant-modal')).toBeNull());
     expect(mTransition).not.toHaveBeenCalled();
 
-    // 重开 → 右上 X：onCancel 关流
+    // reopen -> top-right X: onCancel closes the flow
     fireEvent.click(within(rowOf('1.2.0')).getByRole('button', { name: /开始灰度/ }));
     await waitFor(() =>
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe(

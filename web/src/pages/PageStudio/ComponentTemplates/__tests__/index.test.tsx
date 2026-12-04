@@ -1,14 +1,11 @@
-/** ComponentTemplates 页（T7）：requiredFunctions 命中 unbound 契约的模板
- * 卡片标注「未绑定」Tag（不置灰，依赖函数 tooltip 说明）；bound 依赖与
- * 无依赖模板不标注。
- *
- * 补充覆盖（v8 branch/function 缺口）：
- * - 列表加载形态（裸数组遗留形态 / 缺 items 降级 / 失败 catch 提示）与刷新按钮
- * - 手动重建响应缺 regenerated 字段回显 0
- * - 分类排序兜底（未收录分类间 localeCompare、规范分类整体靠前）
- * - stale 模板「已过期」Tag
- * - 预览弹窗（标题/结构摘要 treeSummary/界面预览/JSON 切换/关闭重开/null tree 遗留数据）
- * - 导入常量弹窗页内联动（onSaved 提示+刷新 / onCancel 关闭并清空） */
+/** ComponentTemplates page (T7): a template whose requiredFunctions hits an unbound contract is marked with an 'unbound' Tag on the card (not grayed out, relying on the function tooltip explanation); bound-dependency and no-dependency templates are unmarked.
+ * Extra coverage (v8 branch/function gaps):
+ * - list load shapes (legacy bare-array shape / missing items degrade / failure-catch message) + refresh button
+ * - manual rebuild response missing the regenerated field echoes 0
+ * - category sort fallback (localeCompare between uncategorized categories, canonical categories overall first)
+ * - stale template 'expired' Tag
+ * - preview dialog (title/structure summary treeSummary/interface preview/JSON switch/close and reopen/null tree legacy data)
+ * - in-page import-constants dialog linkage (onSaved message+refresh / onCancel close and clear) */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -24,7 +21,7 @@ jest.mock('@/services/api/functions', () => ({
 const mockedList = listDescriptors as jest.Mock;
 const mockedRequest = request as unknown as jest.Mock;
 
-// 全页渲染（PageContainer + 组件库 fetch），放宽预算
+// full-page render (PageContainer + component-library fetch), widen the budget
 jest.setTimeout(20000);
 const FIND = { timeout: 5000 } as const;
 
@@ -58,11 +55,11 @@ describe('ComponentTemplates unbound 标注（T7）', () => {
         <ComponentTemplatesPage />
       </App>,
     );
-    // fnById 异步加载完成后标注出现（仅依赖 player.get 的模板）
+    // the fnById async load completing makes the annotation appear (only templates depending on player.get)
     await waitFor(() => expect(screen.getAllByText('未绑定')).toHaveLength(1), FIND);
-    // 依赖行两卡都渲染（FormattedMessage mock 不插值，{fns} 为字面量）
+    // both dependency cards render (the FormattedMessage mock does not interpolate, {fns} is a literal)
     expect(screen.getAllByText('依赖：{fns}')).toHaveLength(2);
-    // bound 依赖与无依赖卡片正常渲染、无标注
+    // bound-dependency and no-dependency cards render normally, unmarked
     expect(screen.getByText('模板-t-plain')).toBeInTheDocument();
     expect(screen.getByText('模板-t-bound')).toBeInTheDocument();
   });
@@ -93,7 +90,7 @@ describe('ComponentTemplates 创建入口与分类体系', () => {
     expect(history.push).toHaveBeenCalledWith(
       '/functions/pages/composite-editor?createComponent=1',
     );
-    // 「创建组合页」仍保留（建页面，非组件），不再承担主入口
+    // 'create composite page' is still kept (creates a page, not the main entry)
     expect(screen.getByText('创建组合页')).toBeInTheDocument();
   });
 
@@ -109,7 +106,7 @@ describe('ComponentTemplates 创建入口与分类体系', () => {
       if (typeof url === 'string' && url.includes('/api/v1/component-templates')) {
         return {
           items: [
-            // 乱序给：常量/组合组件/未收录/内置各类，断言渲染分组顺序稳定
+            // feed out-of-order: constants/composite component/uncategorized/built-in kinds, assert the render group order is stable
             catTpl('c-const', '常量'),
             catTpl('c-composite', '组合组件'),
             catTpl('c-other', '自由分类'),
@@ -128,15 +125,15 @@ describe('ComponentTemplates 创建入口与分类体系', () => {
     );
     await waitFor(() => expect(screen.getByText('模板-c-other')).toBeInTheDocument(), FIND);
     const titles = Array.from(container.querySelectorAll('h5')).map((h) => h.textContent ?? '');
-    // 计数后缀（0）来自 groupCount 插值 mock；只比对分组名顺序
+    // the count suffix (0) comes from the groupCount interpolation mock; only compare group-name order
     const order = titles.map((t) => t.replace(/（\d+）$/, ''));
     expect(order).toEqual(['函数组件', '查询组合', '资源管理', '组合组件', '常量', '自由分类']);
   });
 });
 
-// ==================== 覆盖率缺口补充（v8 branch/function）====================
+// ==================== coverage-gap supplement (v8 branch/function) ====================
 
-/** 新增用例的模板 fixture（可覆写字段） */
+/** the template fixture for the new cases (overridable fields) */
 const pageTpl = (key: string, overrides: Record<string, unknown> = {}) => ({
   key,
   name: `模板-${key}`,
@@ -145,7 +142,7 @@ const pageTpl = (key: string, overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** request stub：GET 返回固定 items，带 method 的写请求返回空对象 */
+/** request stub: GET returns fixed items, write requests with a method return an empty object */
 function stubTemplates(items: Array<Record<string, unknown>>) {
   mockedRequest
     .mockReset()
@@ -158,7 +155,7 @@ function stubTemplates(items: Array<Record<string, unknown>>) {
     });
 }
 
-/** 统计列表 GET 请求次数（无 method 的 component-templates 调用） */
+/** the statistics-list GET request count (component-templates calls without a method) */
 const pageGets = () =>
   mockedRequest.mock.calls.filter(
     ([url, init]) =>
@@ -219,7 +216,7 @@ describe('列表加载形态与失败（load 兜底分支）', () => {
     await waitFor(() => expect(screen.getByText('模板-t-reload')).toBeInTheDocument(), FIND);
     expect(pageGets()).toHaveLength(1);
 
-    // 纯图标按钮无可访问名，按图标类定位
+    // pure-icon buttons have no accessible name, locate by the icon class
     const reloadBtn = container.querySelector('.anticon-reload')?.closest('button');
     expect(reloadBtn).not.toBeNull();
     fireEvent.click(reloadBtn as HTMLButtonElement);
@@ -238,7 +235,7 @@ describe('手动重建计数字段缺省', () => {
     await waitFor(() => expect(screen.getByText('模板-t-regen')).toBeInTheDocument(), FIND);
 
     fireEvent.click(screen.getByRole('button', { name: /手动重建（兜底）/ }));
-    // stubTemplates 对带 method 的请求（POST regenerate）返回 {} → count 兜底 0
+    // stubTemplates returns {} for method-carrying requests (POST regenerate) -> count fallback 0
     await waitFor(
       () => expect(screen.getByText('已从 0 个契约重新生成内置组件')).toBeInTheDocument(),
       FIND,
@@ -255,7 +252,7 @@ describe('分类排序兜底分支', () => {
       builtin: false,
       category,
     });
-    // 乱序给两个未收录分类 + 两个规范分类，迫使比较器双向比较（已收录 vs 未收录）
+    // feed out-of-order two uncategorized categories + two canonical categories, forcing the comparator to compare both ways (canonical vs uncategorized)
     stubTemplates([
       cat('c-zeta', 'Zeta类'),
       cat('b-fn', '函数组件'),
@@ -270,7 +267,7 @@ describe('分类排序兜底分支', () => {
     await waitFor(() => expect(screen.getByText('模板-c-alpha')).toBeInTheDocument(), FIND);
     const titles = Array.from(container.querySelectorAll('h5')).map((h) => h.textContent ?? '');
     const order = titles.map((t) => t.replace(/（\d+）$/, ''));
-    // 规范分类按 CATEGORY_ORDER（函数组件 < 常量），未收录分类按字母序垫后
+    // canonical categories order by CATEGORY_ORDER (function component < constant), uncategorized categories pad after in alpha order
     expect(order).toEqual(['函数组件', '常量', 'Alpha类', 'Zeta类']);
   });
 });
@@ -288,7 +285,7 @@ describe('模板卡片标注（stale）', () => {
 });
 
 describe('预览弹窗', () => {
-  /** 覆盖 treeSummary 全部分支：functionId / title 回退 / 无 type 与无 fn 节点 */
+  /** cover all treeSummary branches: functionId / title fallback / no type and no fn nodes */
   const schemaJson = JSON.stringify({
     type: 'object',
     properties: { 阵营: { type: 'string', title: '阵营', enum: ['联盟', '部落'] } },
@@ -296,7 +293,7 @@ describe('预览弹窗', () => {
   const previewTreeNodes = [
     { id: 'n-fn', type: 'fnTable', props: { functionId: 'player.list' } },
     { id: 'n-sf', type: 'staticForm', props: { title: '阵营', staticSchema: schemaJson } },
-    // 遗留脏数据：缺 type → treeSummary 输出 '?'
+    // legacy dirty data: missing type -> treeSummary outputs '?'
     { id: 'n-bare', props: {} },
   ];
 
@@ -310,15 +307,15 @@ describe('预览弹窗', () => {
     await waitFor(() => expect(screen.getByText('模板-t-preview')).toBeInTheDocument(), FIND);
 
     fireEvent.click(screen.getByRole('button', { name: /预\s*览/ }));
-    // 弹窗标题取模板名（区分卡片同名文本：限定 .ant-modal-title）
+    // the dialog title takes the template name (distinguishing same-text card copy: scope to .ant-modal-title)
     await screen.findByText('模板-t-preview', { selector: '.ant-modal-title' }, FIND);
-    // FormattedMessage mock 不插值，结构摘要文本为字面量（treeSummary 已被求值调用）
+    // the FormattedMessage mock does not interpolate, the structure-summary text is a literal (treeSummary already evaluated the call)
     expect(screen.getByText('结构：{structure}')).toBeInTheDocument();
     expect(screen.getByText('界面预览')).toBeInTheDocument();
-    // 界面预览 tab：staticForm 实例化后渲染真实下拉
+    // the interface-preview tab: after staticForm instantiation a real dropdown renders
     expect(screen.getByRole('combobox')).toBeInTheDocument();
 
-    // 切 JSON 页签（Segmented onChange）→ 展示模板树 JSON 原文
+    // switch the JSON tab (Segmented onChange) -> show the raw template-tree JSON
     fireEvent.click(screen.getByText('JSON'));
     await waitFor(() => {
       const pre = document.querySelector('.ant-modal pre');
@@ -326,8 +323,8 @@ describe('预览弹窗', () => {
       expect(pre?.textContent).toContain('"title": "阵营"');
     }, FIND);
 
-    // 右上角 X 关闭（Modal onCancel → setPreviewKey(null)）→ 可再次打开
-    // Modal 渲染在 body portal，须从 document 查找（仓库既有先例同款）
+    // the top-right X closes (Modal onCancel -> setPreviewKey(null)) -> can open again
+    // the Modal renders in the body portal, must be found from document (repo existing precedent, same form)
     const closeIcon = document.querySelector('.ant-modal-close') as HTMLElement | null;
     expect(closeIcon).not.toBeNull();
     fireEvent.click(closeIcon as HTMLElement);
@@ -357,7 +354,7 @@ describe('预览弹窗', () => {
 });
 
 describe('导入常量弹窗（页内联动）', () => {
-  /** 打开页内导入常量弹窗并等待上传控件就绪 */
+  /** open the in-page import-constants dialog and wait for the upload control to be ready */
   async function openImportModal() {
     fireEvent.click(screen.getByRole('button', { name: /导入常量/ }));
     await waitFor(() => expect(document.querySelector('input[type=file]')).not.toBeNull(), FIND);
@@ -401,7 +398,7 @@ describe('导入常量弹窗（页内联动）', () => {
     const saveBtn = await screen.findByRole('button', { name: /全部保存（2 个组件）/ }, FIND);
     fireEvent.click(saveBtn);
 
-    // 页面 onSaved 回调：成功提示 + 重新 load（GET 计数 +1）
+    // the page onSaved callback: success hint + reload (GET count +1)
     await waitFor(
       () =>
         expect(
@@ -410,7 +407,7 @@ describe('导入常量弹窗（页内联动）', () => {
       FIND,
     );
     await waitFor(() => expect(pageGets()).toHaveLength(2), FIND);
-    // 每个常量独立 POST，key 前缀 consts--
+    // each constant posts independently, key prefix consts--
     expect(posts).toHaveLength(2);
     expect(String(posts[0]?.key)).toMatch(/^consts--/);
   });
@@ -434,9 +431,9 @@ describe('导入常量弹窗（页内联动）', () => {
       await screen.findByRole('button', { name: /全部保存（1 个组件）/ }, FIND),
     ).toBeInTheDocument();
 
-    // 弹窗底部取消 → 弹窗内部 reset + 页面 onCancel（importOpen 关闭）
+    // the dialog footer cancel -> dialog-internal reset + the page onCancel (importOpen closes)
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
-    // 重新打开：保存计数归零证明取消链路（reset + onCancel）完整执行
+    // reopen: the save count resetting to zero proves the cancel chain (reset + onCancel) fully ran
     fireEvent.click(screen.getByRole('button', { name: /导入常量/ }));
     expect(
       await screen.findByRole('button', { name: /全部保存（0 个组件）/ }, FIND),

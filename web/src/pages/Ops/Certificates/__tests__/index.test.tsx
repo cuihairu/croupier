@@ -1,48 +1,21 @@
-/**
- * HTTPS 证书监控页单测（覆盖率巡检：Ops/Certificates/index.tsx 460 行 0% →
- * 收口，零测试页排行第五）。
- *
- * 锁定契约：
- * - 首拉载荷 {page:1, size:10, status:''}；渲染矩阵：域名 `domain:port`
- *   双臂（port 缺省回 443）、颁发者/主体原文、validFrom/validTo/lastChecked
- *   走 formatDateTime（zh-CN toLocaleString）与缺省 '' 双臂；
- * - 剩余天数 Tag 三态（expired/负数红、expiring/≤30 金、其余绿；数值
- *   缺省 '- 天'）与状态 Tag 四色（expired 红/expiring 金/valid 绿/其余
- *   default）；
- * - getStatus 派生链：status 原样（小写化防御臂）/ 缺省按 daysLeft 派生
- *   （<0 expired、≤alertDays expiring、其余 valid）/ 无 daysLeft →
- *   pending；
- * - 状态筛选下拉：选值 → {page:1, status:选中} 重拉；clear → '' 复位；
- * - 分页：total>size 翻第 2 页 → {page:2} 载荷且稳定不回弹（回归锁定：
- *   原 effect 依赖含 page 的 load 身份，翻页即被拉回第 1 页——本轮修定）；
- * - 刷新按钮按当前页重拉；
- * - 重新检查：checkCertificate(id) → 已触发重新检查 + 重拉；失败
- *   「操作失败」；
- * - 检查全部：checkAllCertificates() → 已触发全量检查 + 重拉；失败
- *   「操作失败」；
- * - 移除监听：confirm 取消 → 不触达；确认 → deleteCertificate(id) →
- *   已移除 + 重拉；失败「移除失败」；
- * - 新增域名弹窗：ModalForm 默认值 port 443 / alertDays 30、domain
- *   required 拦截 → addCertificate 载荷 → 已添加 + 回第 1 页重拉 + 关闭；
- *   失败「添加失败」弹窗保持；
- * - load 失败：listCertificates reject →「加载失败」。
- *
- * mock 口径：services/api/ops 五函数 jest.mock；@umijs/max 本地 mock
- * （defaultMessage 即文案 + {days} 内插）；window.confirm spy；antd/
- * pro-components/真实 formatDateTime。
- *
- * 登记不可达（防御分支，不造假用例不删分支）：
- * - formatDateTime 的 try/catch catch 臂：new Date 对非法字符串不抛
- *   （返回 Invalid Date），jsdom toLocaleString 不抛；
- * - 分页 onChange 的 `s || size` 右臂：antd Table onChange 恒传数值
- *   pageSize，永非 falsy。
- *
- * 坑实证（antd6 沿用）：ModalForm 提交锚 .ant-modal-footer
- * .ant-btn-primary（确定）；工具栏 Select 在 .ant-card-extra，mouseDown
- * 根 + 点可见 option content，clear 走 mouseEnter + .ant-select-clear；
- * 移除按钮双字中文自动插空格（移 除监听？——「移除监听」四字不插，无碍）；
- * Table 翻页锚 .ant-pagination-item-2。
- */
+/** HTTPS certificate-monitor page unit tests (coverage sweep: Ops/Certificates/index.tsx 460 lines at 0% -> closed, fifth on the zero-test-page ranking).
+ * Locked contract:
+ * - first-fetch payload {page:1, size:10, status:''}; render matrix: domain `domain:port` two arms (port default 443), issuer/subject raw text, validFrom/validTo/lastChecked via formatDateTime (zh-CN toLocaleString) and default '' two arms;
+ * - days-left Tag three states (expired/negative red, expiring/<=30 gold, else green; numeric default '- days') and status Tag four colors (expired red / expiring gold / valid green / else default);
+ * - getStatus derivation chain: status as-is (lowercased defensive arm) / default derived from daysLeft (<0 expired, <=alertDays expiring, else valid) / no daysLeft -> pending;
+ * - status filter dropdown: pick a value -> refetch {page:1, status:picked}; clear -> '' reset;
+ * - pagination: total>size flip to page 2 -> {page:2} payload and stays stable (regression lock: the original effect's load identity included the page, so paging pulled it back to page 1 - fixed this round);
+ * - the refresh button refetches at the current page;
+ * - re-check: checkCertificate(id) -> 're-check triggered' + refetch; failure 'operation failed';
+ * - check all: checkAllCertificates() -> 'full check triggered' + refetch; failure 'operation failed';
+ * - remove listener: confirm cancel -> no reach; confirm -> deleteCertificate(id) -> removed + refetch; failure 'remove failed';
+ * - add-domain dialog: ModalForm defaults port 443 / alertDays 30, domain required rejection -> addCertificate payload -> added + refetch at page 1 + close; failure 'add failed' keeps the dialog open;
+ * - load failure: listCertificates rejects -> 'load failed'.
+ * Mock baseline: services/api/ops five functions jest.mocked; @umijs/max local mock (defaultMessage is the text + {days} interpolation); window.confirm spy; antd/pro-components/real formatDateTime.
+ * Registered unreachable (defensive branches, no fake cases, no deleting branches):
+ * - formatDateTime's try/catch catch arm: new Date on an illegal string does not throw (returns Invalid Date), jsdom toLocaleString does not throw;
+ * - the pagination onChange `s || size` right arm: antd Table onChange always passes a numeric pageSize, never falsy.
+ * Pitfall evidence (antd6): the ModalForm submit anchor .ant-modal-footer .ant-btn-primary (OK); the toolbar Select is in .ant-card-extra, mouseDown on root + click the visible option content, clear goes via mouseEnter + .ant-select-clear; the remove button's two-CJK-char text auto-inserts a space ('remove listener' - four chars, no insertion, no harm); the Table paging anchor .ant-pagination-item-2. */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from 'antd';
@@ -61,7 +34,7 @@ jest.mock('@/services/api/ops', () => ({
   deleteCertificate: jest.fn(),
 }));
 
-// defaultMessage 即文案 + {days} 内插
+// defaultMessage is the text + {days} interpolation
 const mockIntl = {
   formatMessage: (opts: { defaultMessage?: string }, values?: Record<string, string | number>) => {
     let msg = opts.defaultMessage ?? '';
@@ -103,7 +76,7 @@ const T1 = '2026-08-01T08:00:00Z';
 const T2 = '2026-09-10T08:00:00Z';
 const T3 = '2026-09-20T09:30:00Z';
 
-// 覆盖翼：valid + 满字段（日期/颁发者/主体）
+// coverage wing: valid + full fields (dates/issuer/subject)
 const c1 = mk({
   id: 1,
   domain: 'a.com',
@@ -115,30 +88,30 @@ const c1 = mk({
   validTo: T2,
   lastChecked: T3,
 });
-// 覆盖翼：expiring 金档（st 命中）
+// coverage wing: expiring gold tier (st hit)
 const c2 = mk({ id: 2, domain: 'b.com', port: 8443, status: 'expiring', daysLeft: 15 });
-// 覆盖翼：expired 红（st 命中）+ 负数天数 '-5 天'
+// coverage wing: expired red (st hit) + negative days '-5 days'
 const c3 = mk({ id: 3, domain: 'c.com', status: 'expired', daysLeft: -5 });
-// 覆盖翼：status 缺省 + daysLeft ≤ alertDays → 派生 expiring + 金档（v 命中）
+// coverage wing: status default + daysLeft <= alertDays -> derived expiring + gold tier (v hit)
 const c4 = mk({ id: 4, domain: 'd.com', daysLeft: 10, alertDays: 30 });
-// 覆盖翼：status 缺省 + 负数 → 派生 expired + 红档（v 命中）
+// coverage wing: status default + negative -> derived expired + red tier (v hit)
 const c5 = mk({ id: 5, domain: 'e.com', daysLeft: -1 });
-// 覆盖翼：status 缺省 + 大天数 → 派生 valid + 绿档
+// coverage wing: status default + large days -> derived valid + green tier
 const c6 = mk({ id: 6, domain: 'f.com', daysLeft: 200 });
-// 覆盖翼：status/daysLeft 双缺省 → pending + '- 天' 绿档
+// coverage wing: status/daysLeft both default -> pending + '- days' green tier
 const c7 = mk({ id: 7, domain: 'g.com' });
-// 覆盖翼：大写 status → toLowerCase 防御臂（状态列小写化；天数列按原文不命中金档）
+// coverage wing: uppercase status -> toLowerCase defensive arm (status column lowercased; the days column takes the raw text and does not hit the gold tier)
 const c8 = mk({ id: 8, domain: 'h.com', status: 'EXPIRING' as never, daysLeft: 100 });
-// 覆盖翼：port 缺省 → ':443'；errorMessage → 错误红 Tag + Tooltip；日期缺省 ''
+// coverage wing: port default -> ':443'; errorMessage -> error-red Tag + Tooltip; dates default ''
 const c9 = mk({
   id: 9,
   domain: 'i.com',
   port: undefined as never,
   errorMessage: 'handshake failed',
 });
-// 覆盖翼：expiring 态 + daysLeft 缺省 → 金档 `${v ?? ''} 天` null 臂
+// coverage wing: expiring state + daysLeft default -> gold tier `${v ?? ''} days` null arm
 const c10 = mk({ id: 10, domain: 'j.com', status: 'expiring' });
-// 覆盖翼：expired 态 + daysLeft 缺省 → 红档 `${v != null ? v : '-'}` null 臂
+// coverage wing: expired state + daysLeft default -> red tier `${v != null ? v : '-'}` null arm
 const c11 = mk({ id: 11, domain: 'k.com', status: 'expired' });
 
 const certs = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10];
@@ -160,20 +133,20 @@ function renderPage() {
   );
 }
 
-/** 等首拉落定 */
+/** wait for the first fetch to settle */
 async function waitLoad() {
   expect(await screen.findByText('a.com:443')).toBeInTheDocument();
   await waitFor(() => expect(mList).toHaveBeenCalledWith({ page: 1, size: 10, status: '' }));
 }
 
-/** 表格行（锚 domain:port 文本） */
+/** table row (anchor the domain:port text) */
 function rowOf(cell: string) {
   return within(document.querySelector('.ant-table') as HTMLElement)
     .getByText(cell)
     .closest('tr') as HTMLElement;
 }
 
-/** 工具栏状态 Select 选 option */
+/** toolbar status Select picks an option */
 async function pickStatusFilter(label: string) {
   await new Promise((r) => setTimeout(r, 60));
   const select = document.querySelector('.ant-card-extra .ant-select') as HTMLElement;
@@ -190,7 +163,7 @@ async function pickStatusFilter(label: string) {
   );
 }
 
-/** 弹窗 footer 确定按钮 */
+/** dialog footer OK button */
 function submitForm() {
   const ok = document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement;
   expect(ok).not.toBeNull();
@@ -202,7 +175,7 @@ describe('证书监控 初始渲染', () => {
     renderPage();
     await waitLoad();
 
-    // 域名双臂 + 颁发者/主体 + 日期（与 formatDateTime 同口径）
+    // domain two arms + issuer/subject + dates (same caliber as formatDateTime)
     expect(within(rowOf('b.com:8443')).getByText('b.com:8443')).toBeInTheDocument();
     expect(within(rowOf('i.com:443')).getByText('i.com:443')).toBeInTheDocument();
     expect(within(rowOf('a.com:443')).getByText('Leto CA')).toBeInTheDocument();
@@ -210,7 +183,7 @@ describe('证书监控 初始渲染', () => {
     const fmtT1 = formatDateTime(T1);
     expect(within(rowOf('a.com:443')).getByText(fmtT1)).toBeInTheDocument();
 
-    // 剩余天数三态：红（st/负数）、金（st/≤30）、绿（其余）、'- 天' 缺省
+    // days-left three states: red (st/negative), gold (st/<=30), green (else), '- days' default
     expect(within(rowOf('c.com:443')).getByText('-5 天').closest('.ant-tag')).toHaveClass(
       'ant-tag-red',
     );
@@ -233,7 +206,7 @@ describe('证书监控 初始渲染', () => {
       'ant-tag-green',
     );
 
-    // 状态四色 + 派生链 + 大写防御臂
+    // status four colors + derivation chain + uppercase defensive arm
     expect(within(rowOf('a.com:443')).getByText('valid').closest('.ant-tag')).toHaveClass(
       'ant-tag-green',
     );
@@ -246,7 +219,7 @@ describe('证书监控 初始渲染', () => {
     expect(within(rowOf('g.com:443')).getByText('pending').closest('.ant-tag')).not.toHaveClass(
       'ant-tag-gold',
     );
-    // 大写 EXPIRING → 状态列小写化 gold；天数列拿原文不命中金档（100 → 绿）
+    // uppercase EXPIRING -> status column lowercased gold; the days column takes the raw text and does not hit the gold tier (100 -> green)
     expect(within(rowOf('h.com:443')).getByText('expiring').closest('.ant-tag')).toHaveClass(
       'ant-tag-gold',
     );
@@ -254,11 +227,11 @@ describe('证书监控 初始渲染', () => {
       'ant-tag-green',
     );
 
-    // errorMessage → 红「错误」Tag + Tooltip title
+    // errorMessage -> red error Tag + Tooltip title
     const errTag = within(rowOf('i.com:443')).getByText('错误').closest('.ant-tag');
     expect(errTag).toHaveClass('ant-tag-red');
 
-    // expiring + daysLeft 缺省 → 金档空串天数
+    // expiring + daysLeft default -> gold-tier empty-string days
     expect(within(rowOf('j.com:443')).getByText('天').closest('.ant-tag')).toHaveClass(
       'ant-tag-gold',
     );
@@ -281,7 +254,7 @@ describe('证书监控 初始渲染', () => {
     renderPage();
     expect(await screen.findByText('加载失败')).toBeInTheDocument();
 
-    // 响应缺省（certificates/total/page/size 四 || 右臂）→ 空表不炸
+    // response default (certificates/total/page/size four || right arms) -> empty table, no crash
     mList.mockResolvedValueOnce({} as never);
     fireEvent.click(screen.getByRole('button', { name: /刷新/ }));
     await waitFor(() =>
@@ -300,7 +273,7 @@ describe('证书监控 筛选与分页', () => {
       expect(mList).toHaveBeenLastCalledWith({ page: 1, size: 10, status: 'expired' }),
     );
 
-    // clear → onChange(undefined) → '' 复位
+    // clear -> onChange(undefined) -> '' reset
     const select = document.querySelector('.ant-card-extra .ant-select') as HTMLElement;
     fireEvent.mouseEnter(select);
     fireEvent.click(select.querySelector('.ant-select-clear') as HTMLElement);
@@ -308,7 +281,7 @@ describe('证书监控 筛选与分页', () => {
   });
 
   it('分页翻第 2 页：{page:2} 载荷且稳定不回弹', async () => {
-    // 响应回显请求页（服务端契约），否则 mount 即被顶到第 2 页、点击落空
+    // the response echoes the requested page (the server contract), otherwise the mount jumps to page 2 and clicks land nowhere
     mList.mockImplementation(async (p?: { page?: number; size?: number; status?: string }) => ({
       certificates: certs,
       total: 25,
@@ -320,7 +293,7 @@ describe('证书监控 筛选与分页', () => {
 
     fireEvent.click(document.querySelector('.ant-pagination-item-2') as HTMLElement);
     await waitFor(() => expect(mList).toHaveBeenLastCalledWith({ page: 2, size: 10, status: '' }));
-    // 回归锁定：等一拍确认没有 effect 把页码拉回 1
+    // regression lock: wait one beat and confirm no effect pulls the page number back to 1
     await new Promise((r) => setTimeout(r, 150));
     expect(mList).toHaveBeenLastCalledWith({ page: 2, size: 10, status: '' });
   });
@@ -397,14 +370,14 @@ describe('证书监控 新增域名', () => {
       expect(document.querySelector('.ant-modal-title')?.textContent).toBe('新增域名'),
     );
 
-    // 空提交：domain required
+    // empty submit: domain required
     submitForm();
     await waitFor(() =>
       expect(document.querySelector('.ant-form-item-explain-error')).not.toBeNull(),
     );
     expect(mAdd).not.toHaveBeenCalled();
 
-    // 只填域名：port/alertDays 走默认值
+    // fill only the domain: port/alertDays go through defaults
     fireEvent.change(screen.getByPlaceholderText('example.com'), {
       target: { value: 'new.example.com' },
     });
