@@ -33,9 +33,9 @@ export interface FormVariantsEditorProps {
   readonly?: boolean;
 }
 
-/** SUI-034：命名展示风格管理。新增/改名/删除/设默认 + 逐风格预览。
- *  风格只覆盖纯展示属性（布局、列宽、控件、文案），绑定与 selector 不在
- *  风格里配置——「从选中行取 playerId」属于绑定操作，走 bindings.selectors。 */
+/** SUI-034: named display style management. Add/rename/delete/set-default + per-style previews.
+ *  Styles cover only pure display attributes (layout, column widths, widgets, copy); bindings and the selector are
+ *  not configured in the style -- "take playerId from the selected row" is a binding op and goes through bindings.selectors. */
 export default function FormVariantsEditor({
   value,
   onChange,
@@ -51,7 +51,7 @@ export default function FormVariantsEditor({
   const updateVariant = (index: number, updates: Partial<FormVariantSpec>) =>
     setVariants(variants.map((item, i) => (i === index ? { ...item, ...updates } : item)));
 
-  /** 新建风格 key 在当前表单内唯一（SUI-033 form_variant_key_conflict 前置）。 */
+  /** A new style key is unique within the current form (SUI-033 form_variant_key_conflict precondition). */
   const nextVariantKey = (): string => {
     const used = new Set(variants.map((item) => item.key));
     let index = variants.length + 1;
@@ -72,7 +72,7 @@ export default function FormVariantsEditor({
     onChange({ ...value, variants: next, defaultVariant: nextDefault || undefined });
   };
 
-  /** 改名同步 defaultVariant——默认项永远解析到已声明 key（SUI-033）。 */
+  /** Renaming syncs defaultVariant -- the default entry always resolves to a declared key (SUI-033). */
   const renameVariant = (index: number, key: string) => {
     const previous = variants[index]?.key;
     const wasDefault = previous !== undefined && value.defaultVariant === previous;
@@ -89,10 +89,10 @@ export default function FormVariantsEditor({
     onChange({ ...value, defaultVariant: next || undefined });
   };
 
-  /** 逐字段展示覆盖：width/widget。清空 = 继承基础（显式删除键，不留
-   *  undefined 值属性——merge spread 会以 undefined 覆盖基础值）；条目
-   *  失去全部覆盖属性时整条移除（key-only 空条目对协议合法但无编辑意义）。
-   *  API 导入的变体可能携带 label 等其他展示覆盖，保留、不丢。 */
+  /** Per-field display overrides: width/widget. Clearing = inherit the base (explicitly delete the key, no
+   *  undefined-valued property left -- a merge spread would overwrite the base value with undefined); an entry
+   *  that loses every override property is removed entirely (a key-only empty entry is protocol-legal but pointless).
+   *  Variants imported from the API may carry other display overrides such as label; keep them, do not drop. */
   const updateVariantField = (
     variantIndex: number,
     fieldKey: string,
@@ -394,8 +394,8 @@ export default function FormVariantsEditor({
                 </Form>
                 {previewKey === variant.key && (
                   <div data-testid={`variant-preview-pane-${index}`} style={{ marginTop: 12 }}>
-                    {/* 预览显式选择该风格：剥离 variants/defaultVariant，防止
-                        渲染器解析链（SUI-035）在已合并呈现上二次解析。 */}
+                    {/* The preview explicitly selects this style: strip variants/defaultVariant so the
+                        renderer's parse chain (SUI-035) does not re-parse over the already-merged rendering. */}
                     <SchemaFormRenderer
                       spec={{ ...merged, variants: undefined, defaultVariant: undefined }}
                       disabled

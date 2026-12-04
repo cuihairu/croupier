@@ -1,9 +1,9 @@
-/** D1 资源模板面写操作反馈：结果常驻可读，流程进度同源展示。
+/** D1 write-operation feedback for the resource-template face: results stay readable, flow progress in one place.
  *
- * ResourcePageRenderer 的创建/编辑/删除/行操作/批量操作共用本组件：
- * - 结果面用 Alert + Result，避免只靠会消失的 toast 追溯操作结果；
- * - 流程面用 Steps + Progress，展示「提交变更 → 同步列表」的当前阶段；
- * - 组件只消费渲染器传入的轻量状态，不发起请求、不改变刷新行为。
+ * Shared by ResourcePageRenderer for create/edit/delete/row ops/batch ops:
+ * - the result face uses Alert + Result, so operation results stay traceable instead of vanishing with a toast;
+ * - the flow face uses Steps + Progress, showing the current stage of "submit changes -> sync the list";
+ * - the component only consumes the lightweight state passed in by the renderer; it sends no requests and changes no refresh behavior.
  */
 
 import React from 'react';
@@ -13,7 +13,7 @@ import { useIntl } from '@umijs/max';
 
 export type ResourceMutationFeedbackState = 'running' | 'success' | 'error';
 
-/** GUX-013 执行回执：接口真实返回的可追溯标识（渲染器白名单提取，不猜字段）。 */
+/** GUX-013 execution receipt: traceable identifiers genuinely returned by the API (extracted via the renderer's allowlist, no field guessing). */
 export interface ResourceMutationReceiptEntry {
   label: string;
   value: string;
@@ -23,7 +23,7 @@ export interface ResourceMutationFeedbackProps {
   state: ResourceMutationFeedbackState;
   onClose: () => void;
   receipt?: ResourceMutationReceiptEntry[];
-  /** 业务错误文本（data.error）：失败态下常驻展示，不只靠会消失的 toast */
+  /** Business error text (data.error): stays visible in the failed state, not only via a vanishing toast */
   errorText?: string;
 }
 
@@ -140,11 +140,11 @@ const ResourceMutationFeedback: React.FC<ResourceMutationFeedbackProps> = ({
           />
         }
       />
-      {/* 业务错误随 200 透传（data.error）时错误文本常驻展示，不只靠 toast（GUX-017） */}
+      {/* Business errors passed through with a 200 (data.error) keep the error text visible, not only via toast (GUX-017) */}
       {!succeeded && errorText ? (
         <Alert type="warning" showIcon title={errorText} style={{ marginTop: 8 }} />
       ) : null}
-      {/* GUX-013 执行回执：只展示接口真实返回的可追溯标识，空数组不渲染 */}
+      {/* GUX-013 execution receipt: shows only traceable identifiers genuinely returned by the API; an empty array renders nothing */}
       {receipt && receipt.length > 0 && (
         <Descriptions
           size="small"
