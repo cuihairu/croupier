@@ -1,5 +1,5 @@
-/// 告警服务（设计稿 §2.2）：列表 / 静默 / 静默规则。
-/// 注意：alerts 域**非 scoped**（无 X-Game-ID 头语义，路由挂 protected 组）。
+/// The alert service (design §2.2): list / silence / silence rules.
+/// Note: the alerts domain is **not scoped** (no X-Game-ID header semantics; the routes hang off the protected group).
 library;
 
 import '../../core/api/api_client.dart';
@@ -82,7 +82,7 @@ class AlertService {
 
   final ApiClient client;
 
-  /// 告警列表（level/status 服务端过滤，页大小与 Web 同默认 20）。
+  /// The alert list (server-side level/status filtering; page size defaults to 20, same as the Web).
   Future<AlertPage> list({
     int page = 1,
     int pageSize = 20,
@@ -114,7 +114,7 @@ class AlertService {
     );
   }
 
-  /// 静默：duration 分钟数、reason 必填（服务端 400 兜底）。
+  /// Silence: duration in minutes and a required reason (a server-side 400 as the backstop).
   Future<void> silence(
     String id, {
     required int durationMinutes,
@@ -126,7 +126,7 @@ class AlertService {
     );
   }
 
-  /// 静默规则列表（只读展示）。
+  /// The silence-rule list (read-only display).
   Future<List<SilenceRule>> silences() async {
     final data = await client.get<Map<String, Object?>>('$basePath/silences');
     final raw = data['items'];

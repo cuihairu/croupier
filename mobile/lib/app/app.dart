@@ -1,6 +1,6 @@
-/// App 根装配：冷启动三态分流——
-/// 无存储块（从未配置地址）→ 设置向导；已配置未登录（token 空）→ 登录页
-/// （预填已存地址）；已登录 → 主壳（底部 Tab）。
+/// The app's root assembly: the cold-start splits three ways --
+/// no storage block (address never configured) -> setup wizard; configured but not logged in (empty token) -> login page
+/// (with the stored address prefilled); logged in -> the main shell (bottom tabs).
 library;
 
 import 'package:flutter/material.dart';
@@ -56,8 +56,8 @@ class CroupierApp extends ConsumerWidget {
   }
 }
 
-/// 已登录主壳：底部 Tab（§2.1 审批为默认着陆 Tab；
-/// 监控大盘 M2 起真页面，设备/告警/审计由大盘入口进入）。
+/// The logged-in main shell: bottom tabs (per §2.1 approvals is the default landing tab;
+/// the monitoring dashboard is a real page from M2 on; devices/alerts/audit enter through dashboard entry points).
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({required this.session, super.key});
 
