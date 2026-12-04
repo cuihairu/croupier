@@ -20,27 +20,27 @@ using Croupier.Sdk.Models;
 namespace Croupier.Sdk;
 
 /// <summary>
-/// OpenAPI 3 导入配置（与 Go SDK 的 ImportOptions 对齐）。
+/// The OpenAPI 3 import options (aligned with the Go SDK's ImportOptions).
 /// </summary>
 public sealed record OpenAPIImportOptions
 {
-    /// <summary>为每个导入的 resource 添加前缀（如 "game"）。</summary>
+    /// <summary>Prefix for each imported resource (e.g. "game").</summary>
     public string ResourcePrefix { get; init; } = string.Empty;
 
-    /// <summary>为每个导入的 tag 添加前缀。</summary>
+    /// <summary>Prefix for each imported tag.</summary>
     public string TagPrefix { get; init; } = string.Empty;
 
-    /// <summary>导入函数的默认超时（毫秒）。C# 描述符契约暂无 timeout 字段，仅保留选项位。</summary>
+    /// <summary>The default import timeout (ms). The C# descriptor contract has no timeout field yet; the option is kept as a placeholder.</summary>
     public int DefaultTimeoutMs { get; init; }
 
-    /// <summary>单个函数失败时是否继续导入其余函数。</summary>
+    /// <summary>Whether to keep importing the remaining functions when one fails.</summary>
     public bool ContinueOnError { get; init; }
 }
 
 /// <summary>
-/// OpenAPI 3 导入助手，等价于 Go SDK 的 RegisterFromOpenAPI：
-/// 解析 OpenAPI 3 文档，将每个 operation 转换为 FunctionDescriptor 并连同
-/// 调用方提供的 handler 注册到 <see cref="CroupierClient"/>。
+/// The OpenAPI 3 import helper, equivalent to the Go SDK's RegisterFromOpenAPI:
+/// parses the OpenAPI 3 document, converts each operation into a FunctionDescriptor, and registers it
+/// together with the caller-supplied handler on <see cref="CroupierClient"/>.
 /// </summary>
 public static class OpenAPIImporter
 {
@@ -50,15 +50,15 @@ public static class OpenAPIImporter
     };
 
     /// <summary>
-    /// 导入 OpenAPI 3 文档，将每个 operation 注册到 <paramref name="client"/>。
+    /// Imports an OpenAPI 3 document, registering each operation on <paramref name="client"/>.
     /// </summary>
-    /// <param name="client">目标 SDK 客户端。</param>
-    /// <param name="specJson">OpenAPI 3 JSON 文档。</param>
-    /// <param name="options">导入配置；可为 null。</param>
-    /// <param name="handlerResolver">为派生函数 ID 提供 handler；返回 null 表示未提供。</param>
-    /// <returns>已注册的函数 ID 列表。</returns>
-    /// <exception cref="ArgumentException">spec 非法。</exception>
-    /// <exception cref="InvalidOperationException">缺少 handler（未启用 ContinueOnError 时）。</exception>
+    /// <param name="client">The target SDK client.</param>
+    /// <param name="specJson">The OpenAPI 3 JSON document.</param>
+    /// <param name="options">The import options; may be null.</param>
+    /// <param name="handlerResolver">Supplies handlers for derived function IDs; returning null means none was provided.</param>
+    /// <returns>The list of registered function IDs.</returns>
+    /// <exception cref="ArgumentException">The spec is invalid.</exception>
+    /// <exception cref="InvalidOperationException">A handler is missing (when ContinueOnError is not enabled).</exception>
     public static IReadOnlyList<string> RegisterFromOpenAPI(
         CroupierClient client,
         string specJson,
@@ -131,7 +131,7 @@ public static class OpenAPIImporter
     }
 
     /// <summary>
-    /// 使用显式 handler 映射导入 OpenAPI 3 文档（等价 Go 的
+    /// Imports an OpenAPI 3 document with an explicit handler mapping (equivalent to the Go
     /// RegisterFromOpenAPIWithHandlers）。
     /// </summary>
     public static IReadOnlyList<string> RegisterFromOpenAPI(
@@ -318,7 +318,7 @@ public static class OpenAPIImporter
         return descriptor;
     }
 
-    /// <summary>浅层 OpenAPI schema → JSON Schema 转换（与 Go 对齐）。</summary>
+    /// <summary>Shallow OpenAPI schema -> JSON Schema conversion (aligned with Go).</summary>
     private static string? JsonContentSchema(JsonElement holder)
     {
         if (holder.ValueKind != JsonValueKind.Object
