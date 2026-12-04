@@ -1,12 +1,12 @@
 /**
- * mailCompensation - 邮件与补偿业务模板（默认菜单 mail 类）
+ * mailCompensation - Mail and compensation business template (default menu mail)
  *
- * 覆盖业务闭环：任务列表（邮件/补偿两类共用，type 区分）→ 详情
- * （目标人数快照、每人数量与总量、审批号）→ 新建邮件/补偿任务（create，
- * 补偿进入待审批态）→ 失败重试 / 撤回（行操作）。
+ * Covers the business loop: task list (mail/compensation share one list, split by type) -> detail
+ * (target count snapshot, per-target amount and total, approval ID) -> create mail/compensation task (create,
+ * compensation enters pending-approval state) -> retry failed / withdraw (row actions).
  *
- * 内置 demo 执行器（内存数据，gameOpsDemoData 共享仓库），接入真实环境时
- * 将 onExecute 替换为 `executePageBinding` 即可。
+ * Ships a built-in demo executor (in-memory data, gameOpsDemoData shared store); in a real environment
+ * replace onExecute with `executePageBinding`.
  *
  * @module components/PageRenderer/templates/mailCompensation
  */
@@ -20,7 +20,7 @@ import { asRecord, createRequestIdFactory, type GameOpsDemoStore } from './gameO
 import { gameOpsDemoRuntimeStore } from './gameOpsDemoRuntime';
 import CompensationWizard from './compensationWizard';
 
-/** 邮件与补偿任务页面规格 */
+/** Mail and compensation task page spec */
 export const mailCompensationPageSpec: PageSpec = {
   pageKey: 'template--mail-compensation',
   type: 'resource',
@@ -45,8 +45,9 @@ export const mailCompensationPageSpec: PageSpec = {
           width: 150,
           fixed: 'left',
           render: 'copy',
-          // mail_task.list 契约只支持 type/status 过滤（GUX-017 实测发现），
-          // ID 列不进查询栏，避免出现「可输入但后端忽略」的装饰性条件。
+          // The mail_task.list contract only supports type/status filtering (found in GUX-017 testing),
+          // so the ID column stays out of the query bar to avoid a decorative condition
+          // that is editable but silently ignored by the backend.
         },
         {
           key: 'type',
@@ -176,8 +177,8 @@ export const mailCompensationPageSpec: PageSpec = {
           width: 180,
         },
       ],
-      // 查询栏可用条件须与 mail_task.list 入参契约一致（type/status 精确），
-      // 同时作为列表绑定 selectors 校验的 form 来源清单（listQuerySchema）。
+      // Query-bar conditions must match the mail_task.list input contract (exact type/status),
+      // and also double as the form source list validated against list binding selectors (listQuerySchema).
       filters: [
         {
           key: 'type',
@@ -212,7 +213,7 @@ export const mailCompensationPageSpec: PageSpec = {
         {
           key: 'retryFailed',
           title: { 'zh-CN': '重试失败', 'en-US': 'Retry Failed' },
-          // GUX-009 动作层次：行内动作一律 link 态，主按钮强调留给工具栏。
+          // GUX-009 action hierarchy: inline row actions are always link style; primary emphasis stays in the toolbar.
           confirm: true,
           confirmTitle: { 'zh-CN': '重试失败投递', 'en-US': 'Retry Failed Deliveries' },
           confirmDescription: {
@@ -229,7 +230,7 @@ export const mailCompensationPageSpec: PageSpec = {
           bindingId: 'update',
         },
         {
-          // D5 危险操作位置：danger 动作排到行操作末尾，与常态动作明确分界。
+          // D5 dangerous action placement: danger actions go last in the row actions, clearly separated from routine ones.
           key: 'cancelTask',
           title: { 'zh-CN': '撤回', 'en-US': 'Withdraw' },
           type: 'danger',
@@ -311,8 +312,8 @@ export const mailCompensationPageSpec: PageSpec = {
             type: 'string',
             title: '任务类型',
             enum: ['mail', 'compensation'],
-            // 表单下拉标签走平台契约 x-enum-options（schemaHints）；
-            // 裸 enumNames 渲染器不消费，下拉会露原始值（GUX-017 实测发现）。
+            // Form select labels go through the platform contract x-enum-options (schemaHints);
+            // the renderer does not consume bare enumNames, so the select would leak raw values (found in GUX-017 testing).
             'x-enum-options': [
               { value: 'mail', label: { 'zh-CN': '邮件', 'en-US': 'Mail' } },
               { value: 'compensation', label: { 'zh-CN': '补偿', 'en-US': 'Compensation' } },
@@ -330,8 +331,8 @@ export const mailCompensationPageSpec: PageSpec = {
               { value: 'players', label: { 'zh-CN': '指定玩家', 'en-US': 'Players' } },
             ],
           },
-          // 与 mail_task.create 契约一致（integer）；发布选择器校验要求
-          // form 字段类型与函数入参可赋值（GUX-017 实测发现）。
+          // Matches the mail_task.create contract (integer); publish selector validation requires
+          // the form field type to be assignable to the function parameter (found in GUX-017 testing).
           perAmount: { type: 'integer', title: '补偿每人数量（金，邮件留空）' },
         },
         required: ['type', 'title'],
@@ -356,8 +357,8 @@ export const mailCompensationPageSpec: PageSpec = {
       functionId: 'mail_task.list',
       usage: 'query',
       selectors: {
-        // 查询栏条件与分页入参透传给 mail_task.list；空映射会让查询栏成为
-        // 装饰（GUX-017 实测发现：点击查询后列表恒为全量）。
+        // Query-bar conditions and paging inputs pass through to mail_task.list; an empty mapping would reduce the
+        // query bar to decoration (found in GUX-017 testing: after clicking query the list always returned the full set).
         input: {
           assignments: [
             { target: '/current', source: { kind: 'form', path: '/current' } },
@@ -387,9 +388,9 @@ export const mailCompensationPageSpec: PageSpec = {
       id: 'create',
       functionId: 'mail_task.create',
       usage: 'action',
-      // 发布校验要求每个 binding 都声明 selectors.input（GUX-017 实测发现）；
-      // form 侧字段以 resource.createForm 为准（targetPlayerIds 等契约字段
-      // 不进表单，留空由服务端兜底），映射与 playerManage.create 同款。
+      // Publish validation requires every binding to declare selectors.input (found in GUX-017 testing);
+      // form-side fields follow resource.createForm (contract fields such as targetPlayerIds
+      // stay out of the form and are filled in by the server), same mapping shape as playerManage.create.
       selectors: {
         input: {
           assignments: [
@@ -448,8 +449,9 @@ export const mailCompensationPageSpec: PageSpec = {
 };
 
 /**
- * 创建邮件与补偿 demo 执行器：内存实现 list/detail/create/update 与
- * 失败重试、撤回。补偿创建进入待审批态并落审批号，邮件直接进入发送完成。
+ * Creates the mail and compensation demo executor: in-memory implementation of
+ * list/detail/create/update plus failed retry and withdraw. Compensation creation enters the pending-approval
+ * state with an approval ID; mail goes straight to sent.
  */
 export function createMailCompensationDemoExecute(
   store: GameOpsDemoStore = gameOpsDemoRuntimeStore,
@@ -498,17 +500,19 @@ export function createMailCompensationDemoExecute(
             form.receiverRange === 'server' || form.receiverRange === 'players'
               ? form.receiverRange
               : 'all';
-          // D2 批量补偿：指定玩家且提供 targetPlayerIds 数组时按唯一玩家数计算
-          // 目标快照与补偿总量；否则回退单值 targetPlayerId（兼容单人路径）。
-          // 审核发现：players 范围但无任何目标标识（数组与单值皆空）时 fail-closed
-          // 拒绝创建——不允许落「声明 1 个目标但无目标标识」的失真快照（targetCount=1
-          // 且 targetPlayerIds=[]）；表单 required 门只部分缓解，这里作最后一道闸。
+          // D2 batch compensation: with the players range and a targetPlayerIds array, the target snapshot
+          // and compensation total are computed from the unique player count; otherwise fall back to the
+          // single targetPlayerId (single-player path compatibility).
+          // Review finding: players range without any target identifier (both array and single value empty)
+          // is fail-closed and creation is refused -- do not persist a distorted snapshot that
+          // "declares 1 target but has no target identifier" (targetCount=1 with targetPlayerIds=[]); the form
+          // required gate only partially mitigates this, so this is the last line of defense.
           const rawTargetIds = Array.isArray(form.targetPlayerIds)
             ? (form.targetPlayerIds as unknown[]).map(String)
             : [];
-          // 快照契约：仅 players 范围持久化目标数组（空数组=非玩家级）——从
-          // players 切回 all/server 后残留 ID 不写入非玩家级任务；legacy 单值
-          // targetPlayerId 反填数组，保证「指定玩家必有非空目标快照」。
+          // Snapshot contract: only the players range persists the target array (empty array = non-player scope) --
+          // leftover IDs after switching from players back to all/server are not written to non-player tasks; the legacy
+          // single targetPlayerId is backfilled into the array so "players scope always has a non-empty target snapshot".
           const targetPlayerIds =
             receiverRange === 'players'
               ? [
@@ -650,8 +654,8 @@ export function createMailCompensationDemoExecute(
 }
 
 /**
- * 邮件与补偿模板页面：任务列表 + 详情 + 新建（邮件即时发送/补偿进审批）+
- * 失败重试 + 撤回。
+ * Mail and compensation template page: task list + detail + create (mail sends immediately /
+ * compensation goes to approval) + failed retry + withdraw.
  */
 const MailCompensationTemplate: React.FC = () => {
   const intl = useIntl();
@@ -668,7 +672,7 @@ const MailCompensationTemplate: React.FC = () => {
         defaultMessage: '业务模板 · 任务列表 / 目标快照 / 审批 / 失败重试',
       })}
     >
-      {/* GUX-011：create 绑定函数传入回执区，executor 未绑定时展示去绑定入口 */}
+      {/* GUX-011: pass the create binding function into the receipt area; show a go-bind entry when the executor is unbound */}
       <CompensationWizard
         execute={execute}
         createFunctionId="mail_task.create"

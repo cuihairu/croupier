@@ -1,5 +1,5 @@
-/// 审批列表控制器（设计稿 §2.1）：分页 / 刷新 / 状态过滤 /
-/// scope 切换联动重查 / descMap 标签。
+/// Approval list controller (design spec §2.1): pagination / refresh / status filter /
+/// scope-switch-linked requery / descMap labels.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,7 +31,7 @@ class ApprovalsState {
   final bool loadingMore;
   final String? error;
 
-  /// functionId → 描述符（高危 / 两人复核标签）。
+  /// functionId → descriptor (high-risk / two-person-review labels).
   final Map<String, FunctionSpec> descs;
 
   bool get hasMore => items.length < total;
@@ -68,20 +68,22 @@ final approvalsControllerProvider =
 class ApprovalsController extends Notifier<ApprovalsState> {
   static const pageSize = 20;
 
-  /// 列表请求代次（AUD-064）：随作用域与状态筛选追踪。reset（首查/切
-  /// 筛选/切作用域/下拉刷新）开新代并使在途旧请求（含旧页 append）立即
-  /// 失效；loadMore 属当前代追加，不换代。被取代请求的响应/错误按代次
-  /// 丢弃，不写 state——旧分组的列表不并入新筛选。
+  /// List request generation (AUD-064): tracked alongside the scope and the status filter.
+  /// reset (first query / filter change / scope change / pull-to-refresh) opens a new
+  /// generation and invalidates in-flight older requests (including stale page appends)
+  /// immediately; loadMore appends within the current generation without bumping it.
+  /// Responses/errors from superseded requests are dropped by generation and never written
+  /// to state — a stale group's list is not merged into the new filter.
   int _listGen = 0;
 
-  /// 描述符请求代次（AUD-064）：作用域切换使在途旧 scope 描述符失效，
-  /// 迟到响应不回灌标签索引。
+  /// Descriptor request generation (AUD-064): a scope switch invalidates the in-flight
+  /// old-scope descriptors; late responses are not fed back into the label index.
   int _descGen = 0;
 
   @override
   ApprovalsState build() {
-    // scope 切换联动：approvals 是 scoped 端点，切后列表重查（§2.1），
-    // 描述符（同为 scoped）清旧重建。
+    // Scope-switch linkage: approvals is a scoped endpoint, so the list is requeried after
+    // a switch (§2.1); descriptors (also scoped) are cleared and rebuilt.
     ref.listen(scopeControllerProvider, (prev, next) {
       if (prev?.selected != next.selected && next.selected != null) {
         refresh();
@@ -109,16 +111,17 @@ class ApprovalsController extends Notifier<ApprovalsState> {
     return _fetch(reset: false);
   }
 
-  /// 切换状态过滤（pending/approved/rejected），重查第一页。
+  /// Switch the status filter (pending/approved/rejected) and requery the first page.
   Future<void> switchStatus(String status) async {
     if (status == state.status) return;
     state = state.copyWith(status: status);
     await _fetch(reset: true);
   }
 
-  /// 描述符索引（高危 / 两人复核标签数据源）。缺 scope 或请求失败都不阻塞
-  /// 列表——只是没有标签。响应落地前核对代次（AUD-064）：被新查询/作用域
-  /// 切换取代的旧响应不写标签。
+  /// Descriptor index (data source for the high-risk / two-person-review labels).
+  /// A missing scope or a failed request never blocks the list — there are simply no
+  /// labels. The generation is checked before the response lands (AUD-064): a stale
+  /// response superseded by a newer query/scope switch writes no labels.
   Future<void> loadDescriptors() async {
     final gen = ++_descGen;
     final service = await _specServiceAsync();
@@ -129,14 +132,14 @@ class ApprovalsController extends Notifier<ApprovalsState> {
       if (gen != _descGen) return;
       state = state.copyWith(descs: {for (final d in list) d.id: d});
     } on ApiError {
-      // 标签数据缺失不阻塞列表。
+      // Missing label data does not block the list.
     } on StateError {
-      // 同上。
+      // Same as above.
     }
   }
 
-  /// 作用域切换联动：清旧 scope 标签并按新 scope 重建（在途旧请求按代次
-  /// 丢弃，AUD-064）。
+  /// Scope-switch linkage: clear the old scope's labels and rebuild for the new scope
+  /// (in-flight stale requests are dropped by generation, AUD-064).
   Future<void> reloadDescriptors() async {
     ++_descGen;
     state = state.copyWith(descs: const {});
@@ -153,8 +156,9 @@ class ApprovalsController extends Notifier<ApprovalsState> {
   }
 
   Future<void> _fetch({required bool reset}) async {
-    // reset 开新代：在途旧请求（含旧页 append）立即失效（AUD-064）；
-    // 请求参数入口快照，不因后续筛选切换漂移。
+    // reset opens a new generation: in-flight older requests (including stale page
+    // appends) are invalidated immediately (AUD-064); request parameters are snapshotted
+    // at the entry point and do not drift with later filter changes.
     final gen = reset ? ++_listGen : _listGen;
     final status = state.status;
     final page = reset ? 1 : state.page + 1;

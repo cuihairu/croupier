@@ -14,18 +14,18 @@ import {
 import { planTemplateDrop } from './templateDrop';
 import type { AddFnEvent } from './ComponentPanel';
 
-/** 拖拽预览项（DragOverlay 渲染 + 落点指示）。 */
+/** Drag preview item (DragOverlay rendering + drop indicator). */
 export type CanvasDragItem =
   | null
   | { kind: 'basic'; basicType: string }
   | { kind: 'fn'; fn: AddFnEvent['fn']; componentType: AddFnEvent['componentType'] }
   | { kind: 'template'; tpl: ComponentTemplateDTO; missing: string[] };
 
-/** 画布拖拽 hook（面板→画布插入 / 画布内重排 / modal 收纳，T2.2/T2.3）：
- * - handleDragStart 记录面板拖拽项（DragOverlay/落点指示消费）
- * - handleDragEnd 分派：模板实例化按落点插入（planTemplateDrop 决策）、
- *   面板 basic/fn 节点构造与 modal-drop: 前缀落点、画布内 SortableList 重排
- * - applyTemplateInsert 是拖拽直接插入与带参模板弹窗确认后共用的插入入口 */
+/** Canvas drag hook (panel → canvas insert / in-canvas reorder / modal containment, T2.2/T2.3):
+ * - handleDragStart records the panel drag item (consumed by DragOverlay / the drop indicator)
+ * - handleDragEnd dispatches: template instantiation inserted at the drop target (planTemplateDrop decides),
+ *   panel basic/fn node construction and modal-drop: prefixed drop targets, in-canvas SortableList reorder
+ * - applyTemplateInsert is the shared insert entry for direct drag insert and post-confirm insert of parameterized template dialogs */
 export function useCanvasDnd({
   treeRef,
   editingModalRef,
@@ -46,9 +46,9 @@ export function useCanvasDnd({
   setTree: (action: SetStateAction<PageNode[]>) => void;
   setSelectedId: Dispatch<SetStateAction<string | null>>;
   setInsertTpl: Dispatch<SetStateAction<{ tpl: ComponentTemplateDTO; overId: string } | null>>;
-  /** 模板实例化成功后登记快照（U11：key+digest 进页面级保存体）。 */
+  /** Registers a snapshot after successful template instantiation (U11: key+digest goes into the page-level save payload). */
   onTemplateUsed?: (tpl: ComponentTemplateDTO) => void;
-  /** U7：实例化检出跨模板边界悬空引用（编辑器提示/重连）。 */
+  /** U7: instantiation reports dangling references across template boundaries (editor hint / reconnect). */
   onDanglingRefs?: (refs: DanglingTemplateRef[]) => void;
 }) {
   const { message } = App.useApp();
@@ -81,9 +81,9 @@ export function useCanvasDnd({
     }
   }, []);
 
-  /** 模板实例化并按落点插入（拖拽直接插入与带参弹窗确认后共用）：
-   * instantiateTemplate（id/引用重映射）→ assignVarNames 语义命名 →
-   * 函数契约登记 → planTemplateDrop 决定弹窗/容器/链式插入。 */
+  /** Instantiates a template and inserts it at the drop target (shared by direct drag insert and post-confirm of parameterized dialogs):
+   * instantiateTemplate (id/reference remap) → assignVarNames semantic naming →
+   * function contract registration → planTemplateDrop decides dialog / container / chained insert. */
   const applyTemplateInsert = useCallback(
     (tpl: ComponentTemplateDTO, values: Record<string, unknown>, overId: string) => {
       const instantiated = instantiateTemplateDetailed(tpl, values);
@@ -102,7 +102,8 @@ export function useCanvasDnd({
       if (plan.kind === 'modal' || plan.kind === 'container') {
         for (const node of nodes) addChild(plan.targetId, node);
       } else {
-        // 链式插入：每个节点插到前一个之后，保持模板顺序
+        // Chained insert: each node goes after the previous one, preserving
+        // template order
         let anchorId = plan.afterId;
         for (const node of nodes) {
           setTree((prev) => (anchorId ? insertAfter(prev, node, anchorId!) : [...prev, node]));
@@ -111,7 +112,8 @@ export function useCanvasDnd({
       }
       setSelectedId(nodes[0].id);
       onTemplateUsed?.(tpl);
-      // U7：跨模板边界悬空引用提示（插入完成后上报，编辑器弹重连 Modal）
+      // U7: dangling cross-template reference alert (reported after the
+      // insert completes; the editor pops a reconnect Modal)
       if (instantiated.dangling.length) onDanglingRefs?.(instantiated.dangling);
     },
     [
@@ -147,7 +149,8 @@ export function useCanvasDnd({
       const overId = String(over.id);
 
       if (data?.source === 'panel' && data.kind === 'template') {
-        // 模板拖入：实例化子树（id/引用重映射），按落点插入多节点
+        // Template drop: instantiate the subtree (id/reference remapping) and
+        // insert the resulting nodes at the drop target
         if (data.missing.length > 0) {
           message.warning(
             intl.formatMessage(
@@ -160,7 +163,8 @@ export function useCanvasDnd({
           );
           return;
         }
-        // 带参数模板（U6）：先弹参数表单再实例化——保留拖拽落点，确认后按落点插入
+        // Parameterized template (U6): pop the params form first, instantiate
+        // on confirm - the drop target is kept and used for the insert
         if (data.tpl.params?.length) {
           setInsertTpl({ tpl: data.tpl, overId });
           return;
@@ -170,10 +174,11 @@ export function useCanvasDnd({
       }
 
       if (data?.source === 'panel') {
-        // 构造新节点
+        // Build the new node
         let node: PageNode | null = null;
         if (data.kind === 'basic') {
-          // tabs 拖入自带 2 空页签（scaffoldProps 只产 props，子树构造层补齐）
+          // tabs drops come with 2 empty pages: scaffoldProps only yields
+          // props, so the subtree builder fills the children in
           node =
             data.basicType === 'tabs'
               ? scaffoldTabsNode()
@@ -190,7 +195,7 @@ export function useCanvasDnd({
             props: scaffoldProps(data.componentType, data.fn),
           };
         }
-        // 弹窗占位卡 drop：fnForm 装入 modal
+        // Modal placeholder-card drop: fnForm goes into the modal
         if (overId.startsWith('modal-drop:')) {
           const modalId = overId.slice('modal-drop:'.length);
           if (node.type === 'fnForm') addChild(modalId, node);
@@ -203,7 +208,8 @@ export function useCanvasDnd({
             );
           return;
         }
-        // 弹窗级编辑中：面板加入的节点落到当前弹窗 children（仅表单）
+        // While editing a modal: nodes added from the panel land in the
+        // current modal's children (forms only)
         if (editingModalRef.current) {
           if (node.type !== 'fnForm') {
             message.warning(
@@ -217,12 +223,15 @@ export function useCanvasDnd({
           addChild(editingModalRef.current, node);
           return;
         }
-        // 落点=容器节点 → 契约校验后装入 children；其余=节点之后；根=末尾
+        // Drop target is a container node: insert into children after the
+        // contract check; otherwise insert after the node; root means append
         const after = overId === 'canvas-root' ? undefined : findNode(treeRef.current, overId);
         if (after?.type === 'tabs') {
-          // 页签容器：组件装入当前激活页（props.activeTab UI 态，缺省首页）；
-          // 页即 container，沿用其 allowedChildren 契约校验。无页/不接受 →
-          // 回退为页签容器之后的兄弟插入（与容器回退一致）。
+          // Tab container: the component goes into the active page
+          // (props.activeTab UI state, defaults to the first page); a page is
+          // itself a container and reuses the same allowedChildren contract
+          // check. No page / contract rejected: fall back to a sibling insert
+          // after the tab container (same fallback as containers).
           const pages = (after.children ?? []).filter((p) => p.type === 'container');
           const activeProp = typeof after.props.activeTab === 'string' ? after.props.activeTab : '';
           const page = pages.find((p) => p.id === activeProp) ?? pages[0];
@@ -247,7 +256,8 @@ export function useCanvasDnd({
           if (acceptsChild(after, node.type)) {
             addChild(after.id, node);
           } else {
-            // 容器不接受该子类型（allowedChildren 契约）→ 回退为容器之后的兄弟插入
+            // Container rejects the child type (allowedChildren contract):
+            // fall back to a sibling insert after the container
             message.warning(
               intl.formatMessage(
                 {
@@ -272,7 +282,7 @@ export function useCanvasDnd({
         return;
       }
 
-      // 画布内重排（active id = sortable 节点 id）
+      // In-canvas reorder (active id = sortable node id)
       if (overId === 'canvas-root') return;
       const activeId = String(active.id);
       const dragList = editingModalRef.current

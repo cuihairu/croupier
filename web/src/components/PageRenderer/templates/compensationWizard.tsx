@@ -1,10 +1,11 @@
-/** 邮件与补偿模板的固定分步表单（D1 StepsForm 复用接入）。
+/** Fixed step form for the mail and compensation template (D1 StepsForm reuse integration).
  *
- * GUX-011/012/013 标杆流程：目标与数量步骤即时汇总实际目标（人数/区服/
- * 全服提示，不杜撰服务端才知道的量）；提交前核对步骤给出结构化摘要与
- * 审批提示；执行回执展示接口真实返回的可追溯标识（任务 ID / 审批单号），
- * 未返回的字段不展示；executor 未绑定时以 ExecutorUnboundAlert 解释不可用，
- * 不伪装成普通失败。
+ * GUX-011/012/013 reference flow: the targets-and-amount step summarizes the actual targets live
+ * (player count / server / all-server hints, never fabricating amounts only the server knows); the pre-submit
+ * review step gives a structured summary plus approval hints; the execution receipt shows the traceable
+ * identifiers really returned by the API (task ID / approval ID), and omits fields that were not
+ * returned; when the executor is unbound, ExecutorUnboundAlert explains the unavailability instead of
+ * posing as an ordinary failure.
  */
 
 import React, { useMemo, useState } from 'react';
@@ -56,10 +57,10 @@ const serverOptions = [
   { value: 's3', label: 'S3' },
 ];
 
-/** 固定流程表单：任务信息 → 目标与数量 → 提交前核对 → 执行回执。 */
+/** Fixed flow form: task info -> targets and amount -> pre-submit review -> execution receipt. */
 const CompensationWizard: React.FC<{
   execute: PageExecuteFn;
-  /** create 绑定指向的函数（executor 未绑定时在回执区展示定位入口） */
+  /** Function the create binding points to (shows a locate entry in the receipt area when the executor is unbound) */
   createFunctionId?: string;
   onCreate?: () => void;
 }> = ({ execute, createFunctionId, onCreate }) => {
@@ -67,13 +68,13 @@ const CompensationWizard: React.FC<{
   const [execution, setExecution] = useState<WizardExecutionState>({ status: 'idle' });
   const [range, setRange] = useState<CompensationWizardValues['receiverRange']>('all');
   const [type, setType] = useState<CompensationWizardValues['type']>('mail');
-  // 目标步骤即时汇总（GUX-011）：客户端能确定的部分即时显示，人数以服务端
-  // 为准的部分显式说明，不杜撰
+  // Live summary for the targets step (GUX-011): show what the client can determine immediately; parts that
+  // depend on the server are stated explicitly rather than fabricated
   const [livePlayerCount, setLivePlayerCount] = useState(0);
   const [liveServer, setLiveServer] = useState<string>();
   const [liveAmount, setLiveAmount] = useState<number>();
-  // 提交前核对（GUX-012）：前两步 onFinish 落值供 review 摘要展示；提交
-  // 仍以 StepsForm 汇总的完整表单值为准
+  // Pre-submit review (GUX-012): the first two steps land their onFinish values for the review summary;
+  // submission still relies on the complete form values aggregated by StepsForm
   const [capturedBasic, setCapturedBasic] = useState<Partial<CompensationWizardValues>>({});
   const [capturedTargets, setCapturedTargets] = useState<Partial<CompensationWizardValues>>({});
 
@@ -287,13 +288,13 @@ const CompensationWizard: React.FC<{
     } catch (error) {
       setExecution({
         status: 'error',
-        // AUD-030：不直出原始异常消息——优先取后端统一错误体 message。
+        // AUD-030: never surface the raw exception message -- prefer the backend unified error body message.
         message: extractErrorMessage(
           error,
           intl.formatMessage({ id: 'app.request.error.default', defaultMessage: '请求失败' }),
         ),
-        // GUX-011：executor 未绑定是「不可用」而非普通失败，回执区给
-        // ExecutorUnboundAlert 解释与去绑定入口
+        // GUX-011: an unbound executor is "unavailable", not an ordinary failure; the receipt area gets
+        // an ExecutorUnboundAlert explanation plus a go-bind entry
         unbound: extractApiErrorCode(error) === EXECUTOR_UNBOUND_CODE,
       });
       return false;
@@ -309,8 +310,8 @@ const CompensationWizard: React.FC<{
         ? 'active'
         : 'success';
 
-  // GUX-012 review 摘要：目标数只对指定玩家可确定；全服/区服不杜撰人数，
-  // 总量同理只在可确定时展示
+  // GUX-012 review summary: the target count is only determinable for the players scope; all-server/server
+  // scopes never fabricate a count, and the total is likewise shown only when determinable
   const capturedPlayerIds = capturedTargets.targetPlayerIds ?? [];
   const capturedPerAmount = capturedTargets.perAmount;
   const capturedTotal =
@@ -330,8 +331,8 @@ const CompensationWizard: React.FC<{
           onFinish={async (values) => {
             setCapturedBasic(values);
             if (values.type) setType(values.type);
-            // pro-components 按 onFinish 返回值放行下一步：同步 undefined 会被挡，
-            // 须显式 resolve true
+            // pro-components gates the next step on the onFinish return value: a synchronous undefined is blocked,
+            // so an explicit true must be resolved
             return true;
           }}
         >
@@ -404,8 +405,8 @@ const CompensationWizard: React.FC<{
               />
             </Form.Item>
           )}
-          {/* GUX-011 即时目标汇总：客户端可确定的部分即时可见，服务端才知道
-              的量显式说明，不杜撰 */}
+          {/* GUX-011 live target summary: what the client can determine is visible immediately; amounts
+              only the server knows are stated explicitly, never fabricated */}
           <Typography.Text type="secondary" style={{ display: 'block' }}>
             {range === 'all'
               ? labels.allHint
@@ -417,7 +418,7 @@ const CompensationWizard: React.FC<{
           </Typography.Text>
         </StepsForm.StepForm>
         <StepsForm.StepForm name="review" title={labels.review}>
-          {/* GUX-012 提交前核对：实际类型/标题/范围/目标/数量结构化汇总 */}
+          {/* GUX-012 pre-submit review: structured summary of actual type/title/range/targets/amount */}
           <Descriptions
             size="small"
             column={1}
@@ -482,7 +483,7 @@ const CompensationWizard: React.FC<{
       {execution.status !== 'idle' && (
         <div style={{ marginTop: 16 }}>
           {execution.status === 'error' && execution.unbound ? (
-            // GUX-011：无执行器=功能不可用，解释 + 去绑定入口，不做普通失败态
+            // GUX-011: no executor = feature unavailable; explain plus a go-bind entry, not an ordinary failure state
             <ExecutorUnboundAlert functionId={createFunctionId} />
           ) : (
             <>
@@ -510,7 +511,7 @@ const CompensationWizard: React.FC<{
                   ) : undefined
                 }
               />
-              {/* GUX-013 执行回执：只展示接口真实返回的可追溯标识 */}
+              {/* GUX-013 execution receipt: show only the traceable identifiers genuinely returned by the API */}
               {(execution.status === 'approval' && (execution.taskId || execution.approvalId)) ||
               (execution.status === 'success' && execution.taskId) ? (
                 <Descriptions size="small" column={1} bordered style={{ marginTop: 12 }}>

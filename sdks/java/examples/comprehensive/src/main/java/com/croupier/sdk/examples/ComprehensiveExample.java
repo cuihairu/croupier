@@ -36,7 +36,7 @@ public class ComprehensiveExample {
         public String handle(String context, String payload) throws Exception {
             logger.info("🔨 执行玩家封禁 - Context: {}, Payload: {}", context, payload);
 
-            // 模拟处理时间
+            // Simulate processing time
             Thread.sleep(100);
 
             return String.format(
@@ -129,7 +129,7 @@ public class ComprehensiveExample {
     private static void demonstrateBuilderPattern() {
         logger.info("\n=== 🏗️ Builder模式演示 ===");
 
-        // 1. 使用Builder模式创建FunctionDescriptor
+        // 1. Create a FunctionDescriptor with the builder pattern
         FunctionDescriptor banDesc = CroupierSDK.functionDescriptor("player.ban", "1.0.0")
                 .resource("player")
                 .risk("danger")
@@ -139,7 +139,7 @@ public class ComprehensiveExample {
 
         logger.info("✅ 创建高风险函数描述符: {}", banDesc.toString());
 
-        // 2. 创建不同类型的函数描述符
+        // 2. Create function descriptors of different types
         FunctionDescriptor itemDesc = CroupierSDK.functionDescriptor("inventory.grant", "1.0.0")
                 .resource("inventory")
                 .risk("warning")
@@ -159,11 +159,11 @@ public class ComprehensiveExample {
     private static void demonstrateConfigurationManagement() {
         logger.info("\n=== ⚙️ 配置管理演示 ===");
 
-        // 1. 默认配置
+        // 1. Default configuration
         ClientConfig defaultConfig = new ClientConfig("default-game", "default-service");
         logger.info("📋 默认配置: {}", defaultConfig.toString());
 
-        // 2. 开发环境配置
+        // 2. Development environment configuration
         ClientConfig devConfig = new ClientConfig("dev-game", "dev-service");
         devConfig.setAgentAddr("localhost:19090");
         devConfig.setEnv("development");
@@ -172,7 +172,7 @@ public class ComprehensiveExample {
         logger.info("📋 开发配置: Agent={}, 环境={}, 超时={}s",
                    devConfig.getAgentAddr(), devConfig.getEnv(), devConfig.getTimeoutSeconds());
 
-        // 3. 生产环境配置
+        // 3. Production environment configuration
         ClientConfig prodConfig = new ClientConfig("prod-game", "game-server-prod");
         prodConfig.setAgentAddr("agent.prod.example.com:19090");
         prodConfig.setEnv("production");
@@ -185,14 +185,14 @@ public class ComprehensiveExample {
         logger.info("📋 生产配置: 地址={}, TLS启用={}",
                    prodConfig.getAgentAddr(), !prodConfig.isInsecure());
 
-        // 4. 工厂方法演示
+        // 4. Factory method demo
         CroupierClient simpleClient = CroupierSDK.createClient("simple-game", "simple-service");
         CroupierClient configuredClient = CroupierSDK.createClient("configured-game", "service", "localhost:19090");
         CroupierClient fullClient = CroupierSDK.createClient(devConfig);
 
         logger.info("✅ 演示了3种客户端创建方式：简单、配置、完整");
 
-        // 清理
+        // Cleanup
         simpleClient.close();
         configuredClient.close();
         fullClient.close();
@@ -201,7 +201,7 @@ public class ComprehensiveExample {
     private static void demonstrateClientRegistration(CroupierClient client) throws CroupierException {
         logger.info("\n=== 📝 客户端函数注册演示 ===");
 
-        // 1. 注册高风险管理函数
+        // 1. Register a high-risk management function
         FunctionDescriptor banDesc = CroupierSDK.functionDescriptor("player.ban", "1.0.0")
                 .resource("player")
                 .risk("danger")
@@ -212,7 +212,7 @@ public class ComprehensiveExample {
         client.registerFunction(banDesc, new PlayerBanHandler());
         logger.info("✅ 成功注册玩家封禁函数 (高风险)");
 
-        // 2. 注册中风险物品发放函数
+        // 2. Register a medium-risk item grant function
         FunctionDescriptor itemDesc = CroupierSDK.functionDescriptor("inventory.grant", "1.0.0")
                 .resource("inventory")
                 .risk("warning")
@@ -223,7 +223,7 @@ public class ComprehensiveExample {
         client.registerFunction(itemDesc, new ItemCreateHandler());
         logger.info("✅ 成功注册道具创建函数 (低风险)");
 
-        // 3. 注册中等风险数据操作函数
+        // 3. Register a medium-risk data operation function
         FunctionDescriptor dataDesc = CroupierSDK.functionDescriptor("player.snapshot", "1.0.0")
                 .resource("player")
                 .risk("safe")
@@ -234,7 +234,7 @@ public class ComprehensiveExample {
         client.registerFunction(dataDesc, new PlayerDataHandler());
         logger.info("✅ 成功注册玩家数据函数 (中等风险)");
 
-        // 4. 注册公会管理函数
+        // 4. Register a guild management function
         FunctionDescriptor guildDesc = CroupierSDK.functionDescriptor("guild.manage", "1.0.0")
                 .resource("guild")
                 .risk("warning")
@@ -245,7 +245,7 @@ public class ComprehensiveExample {
         client.registerFunction(guildDesc, new GuildManageHandler());
         logger.info("✅ 成功注册公会管理函数");
 
-        // 5. 注册工具函数
+        // 5. Register a utility function
         FunctionDescriptor utilDesc = CroupierSDK.functionDescriptor("util.process", "1.0.0")
                 .resource("system")
                 .risk("safe")
@@ -262,7 +262,7 @@ public class ComprehensiveExample {
     private static void demonstrateAsyncOperations(CroupierClient client) {
         logger.info("\n=== ⚡ 异步操作演示 ===");
 
-        // 1. 异步连接
+        // 1. Async connect
         logger.info("🔌 开始异步连接...");
         CompletableFuture<Void> connectFuture = client.connect()
             .thenRun(() -> {
@@ -274,7 +274,7 @@ public class ComprehensiveExample {
                 return null;
             });
 
-        // 等待连接完成
+        // Wait for the connection to complete
         try {
             connectFuture.get(10, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -282,7 +282,7 @@ public class ComprehensiveExample {
             return;
         }
 
-        // 2. 异步服务启动
+        // 2. Async service start
         logger.info("🚀 开始异步服务...");
         CompletableFuture<Void> serviceFuture = client.serveAsync()
             .thenRun(() -> {
@@ -294,7 +294,7 @@ public class ComprehensiveExample {
                 return null;
             });
 
-        // 让服务运行一段时间
+        // Let the service run for a while
         try {
             Thread.sleep(3000);
             logger.info("⏳ 服务已运行3秒");
@@ -302,7 +302,7 @@ public class ComprehensiveExample {
             Thread.currentThread().interrupt();
         }
 
-        // 3. 停止服务
+        // 3. Stop the service
         logger.info("🛑 停止服务...");
         client.stop();
         logger.info("✅ 服务已停止");
@@ -312,7 +312,7 @@ public class ComprehensiveExample {
         logger.info("\n=== ⚠️ 错误处理演示 ===");
 
         try {
-            // 1. 演示重复注册错误
+            // 1. Demonstrate the duplicate registration error
             FunctionDescriptor desc = CroupierSDK.functionDescriptor("player.ban", "1.0.0")
                     .resource("player")
                     .risk("safe")
@@ -325,7 +325,7 @@ public class ComprehensiveExample {
         }
 
         try {
-            // 2. 演示无效描述符错误
+            // 2. Demonstrate the invalid descriptor error
             FunctionDescriptor invalidDesc = CroupierSDK.functionDescriptor("", "1.0.0")
                     .resource("test")
                     .build();
@@ -336,7 +336,7 @@ public class ComprehensiveExample {
             logger.info("✅ 预期的无效描述符错误: {}", e.getMessage());
         }
 
-        // 3. 演示空处理器错误
+        // 3. Demonstrate the null handler error
         try {
             FunctionDescriptor validDesc = CroupierSDK.functionDescriptor("test.function", "1.0.0")
                     .resource("test")
@@ -358,7 +358,7 @@ public class ComprehensiveExample {
         AtomicInteger successCount = new AtomicInteger(0);
         AtomicInteger errorCount = new AtomicInteger(0);
 
-        // 1. 并发注册多个函数
+        // 1. Register multiple functions concurrently
         for (int i = 1; i <= 3; i++) {
             final int index = i;
             CompletableFuture.runAsync(() -> {
@@ -381,7 +381,7 @@ public class ComprehensiveExample {
             }, executor);
         }
 
-        // 等待所有操作完成
+        // Wait for all operations to complete
         try {
             latch.await(10, TimeUnit.SECONDS);
             logger.info("📊 并发操作结果: 成功={}, 失败={}", successCount.get(), errorCount.get());
@@ -394,7 +394,7 @@ public class ComprehensiveExample {
     private static void demonstrateResourceManagement() {
         logger.info("\n=== 🗂️ 资源管理演示 ===");
 
-        // 1. 演示try-with-resources模式 (如果实现了AutoCloseable)
+        // 1. Demonstrate the try-with-resources pattern (if AutoCloseable is implemented)
         ClientConfig config = new ClientConfig("resource-test", "test-service");
         config.setInsecure(true);
 
@@ -402,7 +402,7 @@ public class ComprehensiveExample {
         try {
             logger.info("📂 创建客户端资源");
 
-            // 注册一个简单函数
+            // Register a simple function
             FunctionDescriptor desc = CroupierSDK.functionDescriptor("resource.test", "1.0.0")
                     .resource("test")
                     .build();
@@ -413,7 +413,7 @@ public class ComprehensiveExample {
         } catch (Exception e) {
             logger.error("❌ 资源使用失败", e);
         } finally {
-            // 2. 确保资源清理
+            // 2. Ensure the resources are cleaned up
             client.close();
             logger.info("🗑️ 资源已清理");
         }
@@ -429,34 +429,34 @@ public class ComprehensiveExample {
         CroupierClient client = CroupierSDK.createClient(config);
 
         try {
-            // 1. 注册函数
+            // 1. Register the function
             FunctionDescriptor desc = CroupierSDK.functionDescriptor("lifecycle.test", "1.0.0")
                     .resource("test")
                     .build();
             client.registerFunction(desc, new UtilityHandler());
             logger.info("✅ 生命周期阶段1: 函数注册完成");
 
-            // 2. 连接
+            // 2. Connect
             client.connect()
                 .thenRun(() -> logger.info("✅ 生命周期阶段2: 连接完成"))
                 .get(5, TimeUnit.SECONDS);
 
-            // 3. 启动服务
+            // 3. Start the service
             CompletableFuture<Void> serviceFuture = client.serveAsync()
                 .thenRun(() -> logger.info("✅ 生命周期阶段3: 服务启动"));
 
-            // 4. 运行一段时间
+            // 4. Run for a while
             Thread.sleep(2000);
             logger.info("✅ 生命周期阶段4: 服务运行");
 
-            // 5. 停止服务
+            // 5. Stop the service
             client.stop();
             logger.info("✅ 生命周期阶段5: 服务停止");
 
         } catch (Exception e) {
             logger.error("❌ 生命周期管理失败", e);
         } finally {
-            // 6. 清理资源
+            // 6. Clean up the resources
             client.close();
             logger.info("✅ 生命周期阶段6: 资源清理完成");
         }
@@ -465,11 +465,11 @@ public class ComprehensiveExample {
     private static void demonstrateStateMonitoring(CroupierClient client) {
         logger.info("\n=== 📊 状态监控演示 ===");
 
-        // 1. 初始状态
+        // 1. Initial state
         logger.info("📊 初始状态: 连接={}, 服务={}, 本地地址={}",
                    client.isConnected(), client.isServing(), "N/A");
 
-        // 2. 连接后状态
+        // 2. State after connecting
         try {
             client.connect().get(5, TimeUnit.SECONDS);
             logger.info("📊 连接后状态: 连接={}, 服务={}, 本地地址={}",
@@ -478,17 +478,17 @@ public class ComprehensiveExample {
             logger.error("状态监控 - 连接失败", e);
         }
 
-        // 3. 服务启动后状态
+        // 3. State after the service starts
         try {
             client.serveAsync();
-            Thread.sleep(1000); // 等待服务启动
+            Thread.sleep(1000); // Wait for the service to start
             logger.info("📊 服务后状态: 连接={}, 服务={}, 本地地址={}",
                        client.isConnected(), client.isServing(), "N/A");
         } catch (Exception e) {
             logger.error("状态监控 - 服务启动失败", e);
         }
 
-        // 4. 停止后状态
+        // 4. State after stopping
         client.stop();
         logger.info("📊 停止后状态: 连接={}, 服务={}, 本地地址={}",
                    client.isConnected(), client.isServing(), "N/A");
@@ -521,17 +521,17 @@ public class ComprehensiveExample {
         logger.info("===============================================");
 
         try {
-            // ==== 配置和创建演示 ====
+            // ==== Configuration and creation demos ====
 
-            // 1. Builder模式演示
+            // 1. Builder pattern demo
             demonstrateBuilderPattern();
 
-            // 2. 配置管理演示
+            // 2. Configuration management demo
             demonstrateConfigurationManagement();
 
-            // ==== 主要功能演示 ====
+            // ==== Core feature demos ====
 
-            // 创建主客户端
+            // Create the main client
             ClientConfig config = new ClientConfig("comprehensive-example", "demo-service-java");
             config.setAgentAddr("localhost:19090");
             config.setEnv("development");
@@ -544,30 +544,30 @@ public class ComprehensiveExample {
             CroupierClient client = CroupierSDK.createClient(config);
             setupGracefulShutdown(client);
 
-            // 3. 函数注册演示
+            // 3. Function registration demo
             demonstrateClientRegistration(client);
 
-            // 4. 错误处理演示
+            // 4. Error handling demo
             demonstrateErrorHandling(client);
 
-            // 5. 异步操作演示
+            // 5. Async operations demo
             demonstrateAsyncOperations(client);
 
-            // 6. 并发操作演示
+            // 6. Concurrent operations demo
             demonstrateConcurrentOperations(client);
 
-            // 7. 状态监控演示
+            // 7. State monitoring demo
             demonstrateStateMonitoring(client);
 
-            // ==== 高级功能演示 ====
+            // ==== Advanced feature demos ====
 
-            // 8. 资源管理演示
+            // 8. Resource management demo
             demonstrateResourceManagement();
 
-            // 9. 复杂生命周期演示
+            // 9. Complex lifecycle demo
             demonstrateComplexLifecycle();
 
-            // 最终清理
+            // Final cleanup
             client.close();
 
             logger.info("\n🎉 所有功能演示完成!");

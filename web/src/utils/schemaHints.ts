@@ -1,9 +1,10 @@
 /**
- * Descriptor 呈现 hints 推导器。
+ * Descriptor presentation hints derivation.
  *
- * 将 input_schema 字段上的 x-ui-* 扩展字段（契约见
- * docs/architecture/presentation-hints.md）推导为 FormPresentationSpec。
- * 纯函数；无 hints 时输出与历史行为等价的 { jsonSchema, layout: 'vertical' }。
+ * Derives the x-ui-* extension fields on input_schema properties (contract in
+ * docs/architecture/presentation-hints.md) into a FormPresentationSpec.
+ * Pure function; without hints the output equals the historical
+ * { jsonSchema, layout: 'vertical' }.
  */
 
 import { normalizeLocalizedText } from '@/services/api/functions-enhanced';
@@ -68,8 +69,9 @@ function isPlainObject(value: unknown): value is SchemaNode {
 }
 
 function asLocalizedText(value: unknown): LocalizedText | undefined {
-  // 裸字符串按平台契约双语展开（zh-CN/en-US），与 Go 生成器 hintLocalized 同规
-  // （SUI-025 共享预期结果 fixture 断言两侧一致）。
+  // Bare strings expand bilingually (zh-CN/en-US) per the platform contract,
+  // same rule as the Go generator's hintLocalized
+  // (the SUI-025 shared expectation fixture asserts both sides agree).
   if (typeof value === 'string') {
     const text = value.trim();
     return text ? { 'zh-CN': text, 'en-US': text } : undefined;
@@ -150,7 +152,8 @@ function asEnumOptions(value: unknown): EnumOption[] | undefined {
   const options: EnumOption[] = [];
   for (const item of value) {
     if (!isPlainObject(item)) continue;
-    // 取值域以 schema enum 为准，hints 只补标签：非 string value 一律跳过
+    // The value domain comes from the schema enum; hints only supply labels:
+    // non-string values are skipped outright
     if (typeof item.value !== 'string') continue;
     const label = asLocalizedText(item.label);
     if (!label) continue;
@@ -186,7 +189,8 @@ function schemaPrimaryType(node: SchemaNode): string {
   const raw = node['type'];
   if (typeof raw === 'string') return raw;
   if (Array.isArray(raw)) {
-    // 数组形态需全为 string（与 Go schemaTypeFromObject 同规），取首个非 null
+    // The array shape requires all entries to be strings (same rule as the Go
+    // schemaTypeFromObject); the first non-null is taken
     if (!raw.every((item) => typeof item === 'string')) return '';
     const first = (raw as string[]).find((item) => item !== 'null');
     return first ?? 'null';
@@ -199,10 +203,12 @@ function nodeHasEnum(value: JSONValue | undefined): boolean {
 }
 
 /**
- * 类型缺省控件（x-widget 缺省时），与 Go 生成器 defaultWidgetForSchema 同表：
- * integer/number→InputNumber、boolean→Switch、string 按格式/长度→DatePicker/
- * TimePicker/TextArea、数组项 enum→MultiSelect、enum→Select、其余交给渲染端
- * 默认。类型缺省不算 hint（不翻转 deriveLeaf 的 included）。
+ * Type-default widget (used when x-widget is absent), same table as the Go
+ * generator's defaultWidgetForSchema:
+ * integer/number→InputNumber, boolean→Switch, string by format/length→
+ * DatePicker/TimePicker/TextArea, array item enum→MultiSelect, enum→Select,
+ * and everything else is left to the renderer default. A type default does
+ * not count as a hint (it does not flip deriveLeaf's included).
  */
 function typeDefaultWidgetForSchema(schema: SchemaNode): FormWidget | undefined {
   switch (schemaPrimaryType(schema)) {
@@ -215,7 +221,10 @@ function typeDefaultWidgetForSchema(schema: SchemaNode): FormWidget | undefined 
       const format = typeof schema.format === 'string' ? schema.format : '';
       if (format === 'date' || format === 'date-time') return 'DatePicker';
       if (format === 'time') return 'TimePicker';
-      const maxLength = typeof schema.maxLength === 'number' && Number.isFinite(schema.maxLength) ? schema.maxLength : 0;
+      const maxLength =
+        typeof schema.maxLength === 'number' && Number.isFinite(schema.maxLength)
+          ? schema.maxLength
+          : 0;
       if (format === 'textarea' || maxLength > 120) return 'TextArea';
       break;
     }
@@ -233,7 +242,8 @@ function typeDefaultWidgetForSchema(schema: SchemaNode): FormWidget | undefined 
 
 interface FieldDerived {
   field: FormFieldSpec;
-  /** 有任一可用 hint（含 x-group）才进入 fields 输出 */
+  /** Only enters the fields output when at least one usable hint (including
+    x-group) is present */
   included: boolean;
   group?: string;
 }
@@ -314,7 +324,8 @@ function deriveLeaf(key: string, schema: SchemaNode): FieldDerived {
   const group = asGroupKey(schema['x-group']);
   if (group) included = true;
 
-  // SUI-025：x-widget 缺省时按类型补缺省控件（不算 hint，不翻转 included）
+  // SUI-025: when x-widget is absent, fill in the type-default widget (not a
+  // hint, does not flip included)
   if (!field.widget) {
     const typeDefault = typeDefaultWidgetForSchema(schema);
     if (typeDefault) field.widget = typeDefault;
@@ -322,20 +333,25 @@ function deriveLeaf(key: string, schema: SchemaNode): FieldDerived {
   return { field, included, group };
 }
 
-/** 嵌套呈现字段的递归深度上限（防御病态 schema）。 */
+/** Recursion depth cap for nested presentation fields (defends against
+    pathological schemas). */
 const NESTED_FIELD_DEPTH = 8;
 
-/** JSON Pointer 段转义（`~` → `~0`、`/` → `~1`，与 fieldPath 解析同规）。 */
+/** JSON Pointer segment escaping (`~` → `~0`, `/` → `~1`, same rule as
+    fieldPath parsing). */
 function escapePointerToken(key: string): string {
   return key.replace(/~/g, '~0').replace(/\//g, '~1');
 }
 
 /**
- * 收集叶子字段（SUI-019）：
- * - 顶层（`prefix` 为空）产出裸 key，与 Go 生成器 buildFormFields 的历史契约一致；
- * - 嵌套对象子字段与数组项字段以 JSON Pointer 标识（`/address/city`、`/tags/-/label`），
- *   只有携带 hints 的嵌套字段才进入 fields——无 hints 的嵌套结构仍由 rjsf 按
- *   schema 整体渲染（容器保持为整体字段，不静默拆分）。
+ * Collect leaf fields (SUI-019):
+ * - at the top level (empty `prefix`) emit bare keys, matching the historical
+ *   contract of the Go generator's buildFormFields;
+ * - nested object sub-fields and array item fields are identified by JSON
+ *   Pointer (`/address/city`, `/tags/-/label`); only nested fields carrying
+ *   hints enter fields — nested structures without hints are still rendered
+ *   by rjsf from the schema as a whole (the container stays a single field,
+ *   never silently split apart).
  */
 function collectFields(
   properties: Record<string, JSONValue>,
@@ -346,17 +362,20 @@ function collectFields(
   if (depth > NESTED_FIELD_DEPTH) return;
   for (const [key, child] of Object.entries(properties)) {
     if (!isPlainObject(child)) continue;
-    // 顶层用裸 key；其下子层指针从 `/<escaped-key>` 起算
+    // Top level uses bare keys; the pointer for each lower level starts from
+    // `/<escaped-key>`
     const identifier = prefix ? `${prefix}/${escapePointerToken(key)}` : key;
     const childPrefix = prefix ? identifier : `/${escapePointerToken(key)}`;
     const derived = deriveLeaf(identifier, child);
-    // 嵌套字段仅在携带 hints 时产出；顶层一律保留（保证 ui:order 完整）
+    // Nested fields are emitted only when they carry hints; top-level fields are
+    // always kept (to preserve ui:order integrity)
     if (!prefix || derived.included) out.push(derived);
     const childProperties = isPlainObject(child['properties']) ? child['properties'] : null;
     if (childProperties) collectFields(childProperties, out, childPrefix, depth + 1);
     const items = child['items'];
     if (isPlainObject(items)) {
-      // 数组项：`-` 段指向 items 的子属性（首项语义），渲染侧同解析
+      // Array items: the `-` segment points into items' sub-properties
+      // (first-item semantics); the renderer resolves it the same way
       const itemProperties = isPlainObject(items['properties']) ? items['properties'] : null;
       if (itemProperties) collectFields(itemProperties, out, `${childPrefix}/-`, depth + 1);
     }
@@ -383,8 +402,10 @@ function deriveGroups(root: SchemaNode, ordered: FieldDerived[]): FormGroupSpec[
     if (!group) continue;
     let target = byKey.get(group);
     if (!target) {
-      // 未声明的分组 key：按字段出现顺序自动补组，title 取 key 人性化。
-      // D7：归一为默认语言单 key，不再强制双写（渲染端按回退链取值）。
+      // Undeclared group keys: create groups automatically in field appearance
+      // order, with a humanized key as the title.
+      // D7: normalize to a single default-language key, no longer forcing a
+      // double write (the renderer reads via its fallback chain).
       const humanized = humanizeFieldKey(group);
       target = {
         key: group,
@@ -396,15 +417,16 @@ function deriveGroups(root: SchemaNode, ordered: FieldDerived[]): FormGroupSpec[
     }
     target.fields.push(field.key);
   }
-  // 无成员的声明组不渲染
+  // Declared groups with no members are not rendered
   const populated = groups.filter((group) => group.fields.length);
   return populated;
 }
 
 /**
- * 从 input_schema 推导 FormPresentationSpec。
- * 无任何 hints 时等价于历史行为：{ jsonSchema, layout: 'vertical' }；
- * 存在任一 hint 时 fields 收录全部顶层字段（保证 ui:order 完整）。
+ * Derive a FormPresentationSpec from input_schema.
+ * Without hints this equals the historical behavior:
+ * { jsonSchema, layout: 'vertical' }; when at least one hint is present,
+ * fields includes all top-level fields (preserving ui:order integrity).
  */
 function sortCollectedFields(collected: FieldDerived[]): FieldDerived[] {
   return collected
@@ -439,11 +461,14 @@ export function derivePresentationSpec(schema?: JSONSchema | null): FormPresenta
 }
 
 /**
- * SUI-025：默认派生（无配置时的标准纵向表单）。与 derivePresentationSpec 的
- * 区别仅在 fields 兜底：即使无任何 hints 也产出全部顶层字段（带类型缺省
- * 控件），供渲染端在 spec 未携带 fields 时合成标准表单——与 Go 生成器发布页
- * （deriveFormPresentation + DefaultFormPresentation）表现一致。嵌套字段仍
- * 仅在有 hints 时产出；Go 侧同源契约见 testdata/form_presentation_parity.json。
+ * SUI-025: default derivation (the standard vertical form when no config
+ * exists). It differs from derivePresentationSpec only in the fields
+ * fallback: even without hints it emits all top-level fields (with
+ * type-default widgets), so the renderer can synthesize the standard form
+ * when the spec carries no fields — matching the Go generator's published
+ * page (deriveFormPresentation + DefaultFormPresentation). Nested fields are
+ * still emitted only when they carry hints; the Go-side source contract is
+ * in testdata/form_presentation_parity.json.
  */
 export function deriveDefaultPresentationSpec(schema?: JSONSchema | null): FormPresentationSpec {
   const spec = derivePresentationSpec(schema);

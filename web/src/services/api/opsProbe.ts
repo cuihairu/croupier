@@ -1,58 +1,71 @@
 import { request } from '@umijs/max';
 
 // Source: croupier/internal/api/ops/probe_summary.go ProbeSummaryResponse/Row
-// 探针在线汇总状态矩阵（agent-health-recovery-review §13.2）：
-// 一行 = 目标 × 执行位置；只呈现事实（窗口开合 + 聚合计数 + 最近失败原因），
-// 不出单一合成分——探测是事实不是渐变分数。
+// Probe online summary status matrix (agent-health-recovery-review §13.2):
+// one row = target × execution position; rows only present facts (window
+// open/close + aggregate counts + most recent failure reason), with no
+// single composite score — probing reports facts, not a gradient score.
 //
-// 两视角并存：agent 视角来自最近一份 MetricsReport 的 probe_stats 快照，
-// server 视角（agentId='server'）来自 server 本机探针面当前状态。
+// Two perspectives coexist: the agent perspective comes from the probe_stats
+// snapshot in the most recent MetricsReport, while the server perspective
+// (agentId='server') comes from the current state of the server's local
+// probe surface.
 
 // Source: croupier/internal/api/ops/probe_summary.go ProbeSummaryRow
 export type ProbeSummaryRow = {
   agentId: string;
   target: string;
-  /** 视角声明（readiness / liveness），缺省由内核按目标类型推导。 */
+  /** Perspective declaration (readiness / liveness); defaults are derived by
+      the kernel per target type. */
   semantics?: string;
-  /** 目标归属 scope；空 = 平台级行。 */
+  /** Target ownership scope; empty = platform-level row. */
   gameId?: string;
   env?: string;
-  /** 探活结果（内核两态）。 */
+  /** Liveness result (kernel two-state). */
   available: boolean;
-  /** 故障窗口是否开着；开着即 unavailable。 */
+  /** Whether the failure window is open; open means unavailable. */
   windowOpen: boolean;
-  /** 开着的窗口已持续毫秒数。 */
+  /** How many milliseconds an open window has lasted. */
   windowDurationMs?: number;
   checked: number;
   failed: number;
-  /** 0-1 比率；checked=0 视为缺失（服务端不给该行造 1）。 */
+  /** 0-1 ratio; checked=0 is treated as missing (the server does not
+      fabricate a 1 for that row). */
   successRate: number;
   lastReason?: string;
-  /** 数据新鲜度锚点（RFC3339）；server 视角 = 快照时点。 */
+  /** Data-freshness anchor (RFC3339); server perspective = snapshot time. */
   lastReportAt?: string;
-  /** checker 类型（http|tcp|db|protocol）；旧版 agent 未上报时缺省。 */
+  /** checker type (http|tcp|db|protocol); defaults when older agents do not
+      report it. */
   probeType?: string;
-  /** 游戏协议适配器名（仅 type=protocol 且走适配器时非空）。 */
+  /** Game protocol adapter name (non-empty only for type=protocol through the
+      adapter). */
   protocol?: string;
-  /** 最近一次失败的阶段标记（协议 Detailing 出口；无 phase 的 checker 为空）。 */
+  /** Stage marker of the most recent failure (protocol Detailing exit; empty
+      for checkers without a phase). */
   phase?: string;
-  /** 目标声明了协议期望但只落在 http/tcp/db 层（reachable-unverified 触发位）。 */
+  /** Target declared protocol expectations but only landed at the http/tcp/db
+      layer (reachable-unverified trigger bit). */
   protocolExpected?: boolean;
-  /** 目标归属类别（game|third_party）；空 = 未分类（旧版 agent，仅诊断呈现）。 */
+  /** Target ownership category (game|third_party); empty = unclassified
+      (older agents, diagnostic presentation only). */
   targetCategory?: string;
 };
 
 // Source: croupier/internal/api/ops/probe_summary.go ProbeSummaryResponse
 export type ProbeSummaryResult = {
-  /** 在线趋势数据是否已接入；false = 灰态「未接入在线数据」。 */
+  /** Whether online-trend data is integrated; false = grey "no online data"
+      state. */
   onlineDataIntegrated: boolean;
   rows: ProbeSummaryRow[];
 };
 
-// scope（X-Game-ID/X-Env）由全局请求拦截器注入，与告警列表同口径：
-// 带 scope 返回同 scope 行 + 平台级行，不带 scope 返回全部。
-// targetCategory 类别筛选（目标分类设计 §4.4）：空 = 全部；game|third_party
-// 由服务端按 scope+类别聚合；未分类行不计入任一类别筛选。
+// scope (X-Game-ID/X-Env) is injected by the global request interceptor, same
+// basis as the alert lists: with scope, rows for that scope + platform-level
+// rows are returned; without scope, everything is returned.
+// targetCategory filtering (target-category design §4.4): empty = all;
+// game|third_party are aggregated server-side by scope+category; unclassified
+// rows count toward no category filter.
 export async function getOpsProbeSummary(targetCategory?: string) {
   const params: Record<string, string> = {};
   if (targetCategory) {

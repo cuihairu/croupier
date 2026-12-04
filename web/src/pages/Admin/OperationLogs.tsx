@@ -13,7 +13,7 @@ import { useScope } from '@/hooks/useScopeReload';
 import { exportToCSV } from '@/utils/export';
 import { formatDateTime } from '@/utils/format';
 
-/** 过滤区小标签：控件分组可视化，全部走 i18n（禁止硬编码中文）。 */
+/** Filter-area mini labels: visual grouping of controls, all via i18n (no hardcoded Chinese). */
 function FilterLabel({ id, defaultMessage }: { id: string; defaultMessage: string }) {
   return (
     <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
@@ -25,16 +25,16 @@ function FilterLabel({ id, defaultMessage }: { id: string; defaultMessage: strin
 export default function OperationLogsPage() {
   const intl = useIntl();
   const actionRef = useRef<ActionType | undefined>(undefined);
-  // 仅为「导出 CSV」保留当前页数据，由 request 成功时更新
+  // Keeps the current page data solely for the "Export CSV" button, updated when request succeeds
   const [rows, setRows] = useState<AuditEvent[]>([]);
   const [actor, setActor] = useState<string>(
     () => new URLSearchParams(location.search).get('actor') || '',
   );
   const [ip, setIP] = useState<string>('');
-  // Approvals 详情抽屉等入口经 URL 预置 kind（如 ?kind=approval_approve）：
-  // 带参时聚焦单事件类型，否则回默认全集
+  // Entries like the Approvals detail drawer pre-seed kind via URL (e.g. ?kind=approval_approve):
+  // focus a single event type when params are present, otherwise return to the default full set
   const presetKind = useMemo(() => new URLSearchParams(location.search).get('kind') || '', []);
-  // 默认展示常见操作类事件，不含登录
+  // Default view shows common operation-type events, excluding logins
   const defaultKinds = useMemo(
     () => [
       'invoke',
@@ -61,16 +61,17 @@ export default function OperationLogsPage() {
   );
   const [kinds, setKinds] = useState<string[]>(() => (presetKind ? [presetKind] : defaultKinds));
   const [timeRange, setTimeRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
-  // #43：游戏/环境过滤接入全局 scope——初值取当前 scope，顶栏切换后同步
-  // 覆盖本地输入（用户可见、可手改，直至下一次 scope 变化再覆盖）。
-  // gameId/env 在 ProTable params 里，params 变化即自动重发 request。
+  // #43: game/env filter wired into the global scope - initial value from the current scope, then synced
+  // after the top bar switches, overwriting local input (visible, manually editable, until the next
+  // scope change).
+  // gameId/env live in the ProTable params, so a params change automatically re-issues the request.
   const { scope, scopeKey } = useScope();
   const [gameId, setGameId] = useState<string>(() => scope.gameId || '');
   const [env, setEnv] = useState<string>(() => scope.env || '');
   useEffect(() => {
     setGameId(scope.gameId || '');
     setEnv(scope.env || '');
-    // scopeKey 是联动信号（gameId:env 派生），随 scope 字段一起变化
+    // scopeKey is the linkage signal (derived from gameId:env), changes along with the scope fields
   }, [scopeKey, scope.gameId, scope.env]);
 
   const exportCSV = () => {
@@ -174,9 +175,9 @@ export default function OperationLogsPage() {
         id: 'pages.adminLogs.operationLog.column.game',
         defaultMessage: '游戏',
       }),
-      // #18：归一化层（services/api/audit.ts normalizeAuditEvent）输出
-      // camelCase 键（meta.gameId/meta.traceId），此前列读 snake_case 恒空。
-      // 平台级事件（如登录）无游戏上下文时显示平台默认 scope。
+      // #18: the normalization layer (services/api/audit.ts normalizeAuditEvent) outputs
+      // camelCase keys (meta.gameId/meta.traceId); earlier column reads of snake_case were always empty.
+      // Platform-level events (e.g. logins) without game context show the platform default scope.
       render: (_: unknown, r: AuditEvent) => String(r?.meta?.gameId || 'default'),
     },
     {
@@ -209,9 +210,11 @@ export default function OperationLogsPage() {
           defaultMessage: '操作日志',
         })}
       >
-        {/* 过滤区分行：输入/时间一行 → 操作按钮一行 → 类型 Tag（窄屏 Col 自动换行）。
-            #16：原先 md 列宽合计 27>24，按钮被挤到行尾、输入框压窄——拆成
-            独立两行，输入行占满 24 栅格。 */}
+        {/* Filter area split into rows: inputs/time on one row -> action buttons on one row -> type
+            Tags (narrow screens wrap Cols automatically).
+            #16: previously the md column widths summed to 27>24, squeezing buttons to the row end and
+            narrowing the input fields - split into independent two rows, the input row filling the
+            24-column grid. */}
         <div data-testid="operation-log-filters">
           <Row gutter={[12, 12]} align="bottom" style={{ marginBottom: 12 }}>
             <Col xs={24} sm={12} md={5}>
@@ -275,8 +278,8 @@ export default function OperationLogsPage() {
                 type="primary"
                 block
                 onClick={() => {
-                  // 回第 1 页并重查：已在第 1 页时 setPageInfo 不触发请求，
-                  // 由 reload 兜底；非第 1 页时双触发经 debounce + abort 合并
+                  // Go back to page 1 and re-query: when already on page 1, setPageInfo doesn't trigger
+                  // a request (covered by reload); off page 1 the double trigger is merged via debounce + abort
                   actionRef.current?.setPageInfo?.({ current: 1 });
                   actionRef.current?.reload();
                 }}
@@ -340,8 +343,8 @@ export default function OperationLogsPage() {
             if (range && range[1]) params.end = range[1].toISOString();
             try {
               const r = await listAudit(params);
-              // 行 key 在此处落定，不在 rowKey 回调里用 index 兜底——
-              // antd 6 已废弃该参数（docs/BUGS.md BUG-011）。
+              // The row key lands here; not an index fallback in the rowKey callback - antd 6 deprecated
+              // that parameter (docs/BUGS.md BUG-011).
               const withKeys = (r.events || []).map((e, i) => ({
                 ...e,
                 __rowKey: auditRowKey(e, i),
@@ -349,7 +352,7 @@ export default function OperationLogsPage() {
               setRows(withKeys);
               return { data: withKeys, total: r.total || 0, success: true };
             } catch {
-              // 原实现无本地弹错（依赖全局请求拦截器 toast），保持静默
+              // The original implementation had no local error toast (it relied on the global request-interceptor toast); kept silent
               return { data: [], total: 0, success: false };
             }
           }}

@@ -37,11 +37,11 @@ import { extractErrorMessage } from '@/utils/errors';
 
 const { Text } = Typography;
 
-/** 字段来源标签：database=UI 覆盖，config=配置文件，default=未配置 */
+/** Field source tag: database = UI override, config = config file, default = not configured */
 function SourceTag({ source }: { source?: string }) {
   const intl = useIntl();
   if (!source) return null;
-  // key 为来源枚举（行为契约）；展示文案经 textId/textDefault 走 intl
+  // key is the source enum (a behavioral contract); display text goes through intl via textId/textDefault
   const meta: Record<string, { color: string; textId: string; textDefault: string }> = {
     database: {
       color: 'blue',
@@ -93,7 +93,7 @@ type OIDCFormValues = {
   defaultRoles: string;
 };
 
-/** 保存一组键值：空字符串清除覆盖（回落配置文件），secret 留空跳过。 */
+/** Saves a set of key-values: an empty string clears the override (falls back to the config file); an empty secret is skipped. */
 async function saveKeys(
   entries: Array<{ key: string; value: unknown; isSecret?: boolean }>,
 ): Promise<number> {
@@ -112,7 +112,7 @@ async function saveKeys(
 
 type LocalFormValues = { enabled: boolean };
 
-/** 本地账号密码登录开关（OPEN-ISSUES #51a）：显式覆盖 auth.local.enabled=false 才停用。 */
+/** Local username/password login switch (OPEN-ISSUES #51a): disabled only by an explicit auth.local.enabled=false override. */
 function LocalCard({
   snapshot,
   onReload,
@@ -142,8 +142,8 @@ function LocalCard({
         }),
       );
     } catch (error) {
-      if ((error as { errorFields?: unknown }).errorFields) return; // 表单校验错误已提示
-      // 后端防锁死守卫拒绝（全部登录方式关闭）时经此提示，设置已被回滚
+      if ((error as { errorFields?: unknown }).errorFields) return; // form validation errors already surfaced
+      // A backend dead-lock-guard rejection (all login methods disabled) surfaces here; the settings were rolled back
       message.error(
         extractErrorMessage(
           error,
@@ -312,7 +312,7 @@ function LDAPCard({
         );
       }
     } catch (error) {
-      if ((error as { errorFields?: unknown }).errorFields) return; // 表单校验错误已提示
+      if ((error as { errorFields?: unknown }).errorFields) return; // form validation errors already surfaced
       message.error(
         extractErrorMessage(
           error,
@@ -478,7 +478,7 @@ function LDAPCard({
               }
               tooltip={intl.formatMessage({
                 id: 'pages.systemSiteSettings.auth.userFilterTooltip',
-                // 字面量 {username} 按 ICU 语法转义（真实 intl 渲染为 {username}）
+                // The literal {username} is escaped per ICU syntax (real intl renders it as {username})
                 defaultMessage:
                   "占位符 '{'username'}' 会替换为登录输入；留空走 userDnTemplate（配置文件）",
               })}
@@ -871,7 +871,7 @@ type GitHubFormValues = {
   successUrl: string;
 };
 
-/** GitHub OAuth 登录（OPEN-ISSUES #51a）：复用 OIDC 的 state/JIT 建号链路。 */
+/** GitHub OAuth login (OPEN-ISSUES #51a): reuses OIDC's state/JIT account-creation chain. */
 function GitHubCard({
   snapshot,
   onReload,
@@ -909,7 +909,7 @@ function GitHubCard({
         { key: 'auth.github.successUrl', value: v.successUrl?.trim() ?? '' },
       ]);
       await onReload();
-      // 启用但凭证不全时后端会拒绝并回滚本次保存（错误信息已说明缺哪项）
+      // When enabled with incomplete credentials the backend rejects and rolls back this save (the error message names the missing field)
       message.success(
         intl.formatMessage({
           id: 'pages.systemSiteSettings.auth.saved.github',
@@ -1135,9 +1135,10 @@ type ExternalOAuthFormValues = {
   successUrl: string;
 };
 
-/** 微信扫码 + 自定义 OAuth2（OPEN-ISSUES #51 第三批）：两卡同构，字段集按
- * provider 切换（微信 5 键 / 自定义 OAuth 13 键）。保存链路与 GitHub 相同：
- * 启用但凭证不全时后端拒绝并回滚（防锁死守卫在 RefreshIdentityProviders）。 */
+/** WeChat QR login + custom OAuth2 (OPEN-ISSUES #51 third batch): the two cards are isomorphic,
+ * with the field set switching by provider (WeChat 5 keys / custom OAuth 13 keys). The save chain
+ * matches GitHub: when enabled with incomplete credentials the backend rejects and rolls back
+ * (dead-lock guard lives in RefreshIdentityProviders). */
 function ExternalOAuthCard({
   provider,
   snapshot,
@@ -1203,7 +1204,7 @@ function ExternalOAuthCard({
         { key: `${keyPrefix}.successUrl`, value: v.successUrl?.trim() ?? '' },
       ]);
       await onReload();
-      // 启用但凭证不全时后端会拒绝并回滚本次保存（错误信息已说明缺哪项）
+      // When enabled with incomplete credentials the backend rejects and rolls back this save (the error message names the missing field)
       message.success(
         intl.formatMessage({
           id: isWeChat
@@ -1294,8 +1295,8 @@ function ExternalOAuthCard({
                 }
                 rules={[{ required: true }]}
               >
-                {/* 占位符用大写 X（hex 集外），避免被 secret scanning 正则
-                    wx[0-9a-f]{16} 误判为真实 AppID（#1 false_positive） */}
+                {/* Placeholder uses uppercase X (outside the hex set) so the secret-scanning regex
+                    wx[0-9a-f]{16} does not mistake it for a real AppID (#1 false_positive) */}
                 <Input placeholder="wxXXXXXXXXXXXXXXXX" />
               </Form.Item>
             </Col>
@@ -1598,8 +1599,9 @@ type RegisterFormValues = {
   verificationRequired: boolean;
 };
 
-/** 自助注册（OPEN-ISSUES #51b/#51c）：默认关闭；注册的是本地账密账号。
- * 邮箱策略两键（域白名单/别名限制）随卡保存，注册链路每次实时读 L3。 */
+/** Self-service registration (OPEN-ISSUES #51b/#51c): off by default; registers a local
+ * username/password account. The two email-policy keys (domain whitelist/alias restriction) are
+ * saved with the card, and the registration chain reads L3 live on every attempt. */
 function RegisterCard({
   snapshot,
   emailPolicy,
@@ -1828,12 +1830,13 @@ function RegisterCard({
   );
 }
 
-/** 登录方式 Tab：本地开关 + LDAP 直连级联 + OIDC/GitHub 重定向 SSO（Harbor 模式热配置）。 */
+/** Login-methods Tab: local switch + LDAP direct-connection cascade + OIDC/GitHub redirect SSO (hot-configured in Harbor mode). */
 export default function AuthTab() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // useIntl returns a new reference on every render under the test mock; feeding it straight into
+  // useCallback deps would rebuild the request effect endlessly; via a ref the callback deps stay
+  // stable while still reading the latest instance at call time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [, setLoading] = useState(false);

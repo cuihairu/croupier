@@ -37,13 +37,13 @@ import { extractErrorMessage } from '@/utils/errors';
 import { formatDateTime } from '@/utils/format';
 import { isValidJSON } from '@/utils/json';
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** Minimal structure the module-level text helper accepts for intl (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (descriptor: { id: string; defaultMessage: string }) => string;
 };
 
-/** payload 字段级校验：可空；非空必须是合法 JSON 文本（提交前在表单项下标注，
- * onFinish 的 try/catch 保留作解析兜底）。导出供测试直测。 */
+/** payload field-level validation: nullable; when non-empty it must be valid JSON text (annotated
+ * below the form item before submit, and onFinish's try/catch stays as a parsing fallback). Exported for direct testing. */
 export function payloadRule(intl: IntlFormatter): Rule {
   const validator = (_rule: unknown, value: string | undefined): Promise<void> =>
     !value || value.trim() === '' || isValidJSON(value)
@@ -59,7 +59,7 @@ export function payloadRule(intl: IntlFormatter): Rule {
   return { validator };
 }
 
-/** 调度状态 → Tag 颜色/文案；未知状态回退展示原始值 */
+/** Schedule status -> Tag color/label; unknown statuses fall back to the raw value */
 function getStatusTagMeta(status: string, intl: IntlFormatter): { color: string; label: string } {
   if (status === 'active')
     return {
@@ -88,7 +88,7 @@ function getStatusTagMeta(status: string, intl: IntlFormatter): { color: string;
   return { color: 'default', label: status };
 }
 
-/** 触发记录（run-log）状态配色。ARCH-023 新增 indeterminate（派发结果未知）。 */
+/** Run-log status colors. ARCH-023 adds indeterminate (dispatch result unknown). */
 function runLogStatusColor(status: RunLogItem['status']): string {
   switch (status) {
     case 'dispatched':
@@ -96,7 +96,7 @@ function runLogStatusColor(status: RunLogItem['status']): string {
     case 'failed':
       return 'red';
     case 'indeterminate':
-      return 'orange'; // 派发结果未知：不得误读为确定失败
+      return 'orange'; // dispatch result unknown: must not be misread as a definite failure
     case 'approval_required':
       return 'gold';
     case 'claimed':
@@ -106,7 +106,7 @@ function runLogStatusColor(status: RunLogItem['status']): string {
   }
 }
 
-/** 调度表单值：payload 在表单中为 JSON 文本，提交前解析为对象 */
+/** Schedule form values: payload is JSON text in the form and is parsed into an object before submit */
 type ScheduleFormValues = {
   name: string;
   cronExpr: string;
@@ -118,8 +118,9 @@ type ScheduleFormValues = {
 export default function SchedulesPage() {
   const { message, modal } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // useIntl returns a new reference on every render under the test mock; going straight
+  // into useCallback deps would rebuild the request effect forever. Forwarded through a ref,
+  // the callback deps stay stable while still reading the latest instance at call time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -129,7 +130,7 @@ export default function SchedulesPage() {
   const [runsTarget, setRunsTarget] = useState<ScheduleItem | null>(null);
   const [runLogs, setRunLogs] = useState<RunLogItem[]>([]);
   const [runsLoading, setRunsLoading] = useState(false);
-  // #24：宿主机任务采集（platform=平台创建调度之外的第二来源）
+  // #24: host task collection (a second source beyond platform-created schedules)
   const [hostReports, setHostReports] = useState<NodeCronJobsReport[]>([]);
   const [hostLoading, setHostLoading] = useState(false);
   const [hostFailed, setHostFailed] = useState(false);
@@ -153,15 +154,15 @@ export default function SchedulesPage() {
       setLoading(false);
     }
   }, [message, statusFilter]);
-  // #24 族：定时任务按全局 scope（/api/v1/schedules 已显式带头）过滤，切游戏重拉
+  // #24 family: scheduled tasks filtered by the global scope (headers explicit on /api/v1/schedules), reloaded on game switch
   useScopeReload(load);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // #24：宿主机任务经服务端聚合接口（节点全量并行采集，服务端 30s 缓存）。
-  // host 数据无 game scope 语义（节点全局），不参与 useScopeReload。
+  // #24: host tasks via the server-side aggregation endpoint (nodes collected in full parallel, 30s server cache).
+  // Host data has no game-scope semantics (nodes are global) and does not participate in useScopeReload.
   const loadHost = useCallback(async () => {
     setHostLoading(true);
     try {
@@ -169,7 +170,7 @@ export default function SchedulesPage() {
       setHostReports(res?.items || []);
       setHostFailed(false);
     } catch {
-      // 采集链路（agent 离线等）是辅助面：失败保留上次数据，概览以「-」标注
+      // Collection pipeline (agent offline, etc.) is an auxiliary surface: on failure keep the last data and mark the overview with "-"
       setHostFailed(true);
     } finally {
       setHostLoading(false);
@@ -182,7 +183,7 @@ export default function SchedulesPage() {
 
   const hostJobs = hostReports.flatMap((r) => r.jobs);
   const hostUnreachable = hostReports.filter((r) => !r.ok);
-  // 概览统计：总数/启用为双来源合计；各来源分布单列（#24）
+  // Overview stats: total/enabled are the sum of both sources; per-source breakdown listed separately (#24)
   const platformActive = rows.filter((r) => r.status === 'active').length;
   const hostEnabledCount = hostJobs.filter((j) => j.enabled).length;
   const totalAll = rows.length + (hostFailed ? 0 : hostJobs.length);
@@ -227,7 +228,7 @@ export default function SchedulesPage() {
       load();
       return true;
     } catch (error) {
-      // 原语义：payload JSON 解析失败与请求失败统一本地 toast，弹窗保持开启
+      // Original semantics: payload JSON parse failures and request failures both surface as a local toast, dialog stays open
       message.error(
         extractErrorMessage(
           error,
@@ -445,7 +446,7 @@ export default function SchedulesPage() {
     apply();
   };
 
-  // #24：宿主机任务平铺行（节点信息随行展示；key 用节点+任务+命令组合兜底重复）
+  // #24: host tasks as flat rows (node info shown alongside each row; key combines node+task+command as a duplicate fallback)
   const hostRows: (NodeCronJob & { key: string; nodeId: string; nodeName: string })[] =
     hostReports.flatMap((r) =>
       r.jobs.map((j, idx) => ({
@@ -557,7 +558,7 @@ export default function SchedulesPage() {
 
   return (
     <PageContainer
-      // #24：副标题从 subTitle（标题右侧同行）改为 content（独立成行）
+      // #24: subtitle moved from subTitle (same line as the title, right side) to content (own line)
       content={intl.formatMessage({
         id: 'pages.opsSchedules.title.sub',
         defaultMessage: '五字段 cron 定时触发函数；连续失败达到上限自动进入死信',
@@ -602,8 +603,9 @@ export default function SchedulesPage() {
         </Button>,
       ]}
     >
-      {/* #24：概览区——总数/启用为双来源合计，来源分布（平台/宿主机）单列；
-          host 采集失败时相关数字以「-」诚实标注而非归零 */}
+      {/* #24: overview area - total/enabled are the sum of both sources, per-source breakdown
+          (platform/host) listed separately; when host collection fails the related numbers are
+          honestly marked with "-" instead of being zeroed. */}
       <Card size="small" style={{ marginBottom: 16 }}>
         <Space size={48} wrap>
           <Statistic

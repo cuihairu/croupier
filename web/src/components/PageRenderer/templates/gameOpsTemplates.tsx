@@ -1,18 +1,19 @@
 /**
- * gameOpsTemplates - 游戏运营业务模板注册表（界面生成链「业务模板为主入口」骨架）
+ * gameOpsTemplates - Game ops business template registry (UI generation chain skeleton with
+ * "business templates as the main entry")
  *
- * 单一目录把五个默认游戏业务分类（docs/design/default-game-menus.md 的
- * player/mail/ban/payment/operation）映射到对应业务模板页面：
- * 每个条目携带稳定的模板 key、默认菜单分类 key、双语文案、页面组件与
- * PageSpec 常量。控制台模板路由（/console/templates/<key>）与本注册表
- * 一一对应；后续模板 → 提案 → 发布 → 挂载默认菜单的链路复用同一份
- * PageSpec 常量，不再各自维护页面副本。
+ * A single catalog maps the five default game business categories (player/mail/ban/payment/operation
+ * from docs/design/default-game-menus.md) to their business template pages:
+ * each entry carries a stable template key, default menu category key, bilingual copy, page component and
+ * PageSpec constant. Console template routes (/console/templates/<key>) map one-to-one onto this registry;
+ * the later template -> proposal -> publish -> default-menu mounting chain reuses the same
+ * PageSpec constant instead of maintaining separate page copies.
  *
- * 边界（与 todo L7 口径一致）：
- * - 仅面向游戏运营业务页面，不是通用低代码平台；
- * - 模板页使用内置 demo 执行器做样式与交互联调，正式页面走
- *   PageSpec 发布链与 executePageBinding；
- * - 新业务页面先在此注册，再补路由与菜单挂载，避免散落定义。
+ * Boundaries (aligned with the todo L7 scope):
+ * - Only for game ops business pages, not a general low-code platform;
+ * - Template pages use the built-in demo executor for style and interaction tuning; production pages go
+ *   through the PageSpec publish chain and executePageBinding;
+ * - New business pages register here first, then get routes and menu mounting, avoiding scattered definitions.
  *
  * @module components/PageRenderer/templates/gameOpsTemplates
  */
@@ -26,14 +27,15 @@ import OrderReviewTemplate, { orderReviewPageSpec } from './orderReview';
 import ActivityConfigTemplate, { activityConfigPageSpec } from './activityConfig';
 
 /**
- * 模板能力分类（界面生成链 C1：按玩家查询 / 资源管理 / 补偿操作 / 任务监控
- * 四类组织模板选择）。一个模板可属于多类——邮件与补偿模板同时承载补偿操作与
- * 任务监控（mail_task.* 的 retry_failed / cancel 就是任务监控面）。
+ * Template capability categories (UI generation chain C1: template selection organized into
+ * player query / resource management / compensation / task monitoring). A template can belong to multiple
+ * categories -- the mail and compensation template carries both compensation and
+ * task monitoring (mail_task.* retry_failed / cancel is the task-monitoring face).
  */
 export type GameOpsTemplateCategory =
   'player-query' | 'resource-management' | 'compensation' | 'task-monitoring';
 
-/** 四类能力分类的稳定 key 与双语文案（模板选择按此分组展示） */
+/** Stable keys and bilingual copy for the four capability categories (template selection is grouped by these) */
 export const gameOpsTemplateCategories: Array<{
   key: GameOpsTemplateCategory;
   label: { 'zh-CN': string; 'en-US': string };
@@ -47,46 +49,46 @@ export const gameOpsTemplateCategories: Array<{
   { key: 'task-monitoring', label: { 'zh-CN': '任务监控', 'en-US': 'Task Monitoring' } },
 ];
 
-/** 模板函数绑定在模板中的角色（CRUD 能力轴） */
+/** Role of a template function binding within the template (CRUD capability axis) */
 export type GameOpsTemplateFunctionRole =
   'list' | 'get' | 'create' | 'update' | 'delete' | 'action';
 
-/** 模板函数绑定：游戏函数契约 id + 角色，是模板 → 提案 → 发布链的依赖声明 */
+/** Template function binding: game function contract id + role; the dependency declaration for the template -> proposal -> publish chain */
 export interface GameOpsTemplateFunction {
-  /** 游戏函数契约 id */
+  /** Game function contract id */
   id: string;
-  /** 该函数在模板中的角色 */
+  /** Role of this function within the template */
   role: GameOpsTemplateFunctionRole;
 }
 
-/** CRUD 能力轴（C1 验收口径：查询 → 详情 → 新建/编辑/删除确认 → 成功刷新） */
+/** CRUD capability axis (C1 acceptance scope: query -> detail -> create/edit/delete confirm -> success refresh) */
 export const gameOpsTemplateCrudRoles: GameOpsTemplateFunctionRole[] = [
   'create',
   'update',
   'delete',
 ];
 
-/** 游戏运营业务模板条目 */
+/** Game ops business template entry */
 export interface GameOpsTemplateEntry {
-  /** 模板 key，同时是控制台路由段（/console/templates/<key>） */
+  /** Template key, also the console route segment (/console/templates/<key>) */
   key: string;
-  /** 对应默认菜单分类稳定 key（configs/default-menus.json） */
+  /** Stable key of the matching default menu category (configs/default-menus.json) */
   menuKey: string;
-  /** 能力分类（至少一类，按 gameOpsTemplateCategories 顺序排列） */
+  /** Capability categories (at least one, ordered by gameOpsTemplateCategories) */
   categories: GameOpsTemplateCategory[];
   title: { 'zh-CN': string; 'en-US': string };
   description: { 'zh-CN': string; 'en-US': string };
-  /** 模板绑定的游戏函数（与 pageSpec.bindings.functionId 一一对应，禁止漂移） */
+  /** Game functions bound to the template (must map one-to-one onto pageSpec.bindings.functionId; drift is forbidden) */
   functions: GameOpsTemplateFunction[];
-  /** CRUD 能力覆盖说明：解释模板为何不提供新建/编辑/删除中的某些角色 */
+  /** CRUD coverage note: explains why the template omits some of the create/edit/delete roles */
   capabilitiesNote: { 'zh-CN': string; 'en-US': string };
-  /** 模板预览页组件（内置 demo 执行器） */
+  /** Template preview page component (built-in demo executor) */
   component: ComponentType;
-  /** 模板 PageSpec 常量（发布链消费同一份定义） */
+  /** Template PageSpec constant (the publish chain consumes the same definition) */
   pageSpec: PageSpec;
 }
 
-/** 五个默认游戏业务模板（顺序即默认菜单 order 10-50） */
+/** The five default game business templates (order matches default menu order 10-50) */
 export const gameOpsTemplates: GameOpsTemplateEntry[] = [
   {
     key: 'player-manage',
@@ -221,15 +223,15 @@ export const gameOpsTemplates: GameOpsTemplateEntry[] = [
   },
 ];
 
-/** 默认菜单分类稳定 key（与 configs/default-menus.json 前五类一致） */
+/** Stable keys of default menu categories (same as the first five categories in configs/default-menus.json) */
 export const gameOpsDefaultMenuKeys = ['player', 'mail', 'ban', 'payment', 'operation'] as const;
 
-/** 按模板 key 查找条目 */
+/** Find an entry by template key */
 export function findGameOpsTemplate(key: string): GameOpsTemplateEntry | undefined {
   return gameOpsTemplates.find((entry) => entry.key === key);
 }
 
-/** 模板绑定的角色集合（按 gameOpsTemplateCrudRoles 之前的声明顺序去重） */
+/** Set of roles bound to the template (deduplicated in declaration order, before gameOpsTemplateCrudRoles) */
 export function templateFunctionRoles(entry: GameOpsTemplateEntry): GameOpsTemplateFunctionRole[] {
   const roles: GameOpsTemplateFunctionRole[] = [];
   for (const fn of entry.functions) {
@@ -239,8 +241,9 @@ export function templateFunctionRoles(entry: GameOpsTemplateEntry): GameOpsTempl
 }
 
 /**
- * 缺能力的 CRUD 角色（C1：缺能力显式提示，不以生成节点存在替代可用流程）。
- * 返回新建/编辑/删除中模板未声明的角色，调用方据此向使用者提示能力缺口。
+ * CRUD roles the template lacks (C1: missing capabilities are surfaced explicitly, not papered over
+ * by the existence of generated nodes). Returns the create/edit/delete roles the template does not declare,
+ * so callers can report the capability gap to users.
  */
 export function missingTemplateCrudRoles(
   entry: GameOpsTemplateEntry,
@@ -249,7 +252,7 @@ export function missingTemplateCrudRoles(
   return gameOpsTemplateCrudRoles.filter((role) => !roles.includes(role));
 }
 
-/** 按能力分类分组模板（分类顺序即 gameOpsTemplateCategories 顺序） */
+/** Group templates by capability category (category order follows gameOpsTemplateCategories) */
 export function gameOpsTemplatesByCategory(): Array<{
   category: GameOpsTemplateCategory;
   label: { 'zh-CN': string; 'en-US': string };
@@ -262,5 +265,5 @@ export function gameOpsTemplatesByCategory(): Array<{
   }));
 }
 
-/** 控制台模板预览路由前缀 */
+/** Console template preview route prefix */
 export const gameOpsTemplateRoutePrefix = '/console/templates';

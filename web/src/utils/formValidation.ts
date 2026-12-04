@@ -1,32 +1,42 @@
 /**
- * SUI-021：表单呈现配置的保存/发布前校验。
+ * SUI-021: pre-save/pre-publish validation of form presentation config.
  *
- * 与 `internal/dashboard/spec/form_validation.go`（`ValidateFormPresentations`）逐项对齐，
- * 在提交草稿前把服务端会拒的配置提前拦下并给出可定位的错误。规则：
+ * Aligned item by item with `internal/dashboard/spec/form_validation.go`
+ * (`ValidateFormPresentations`): configs the server would reject are caught
+ * up front before the draft is submitted, with locatable errors. Rules:
  *
- * - 字段 key 非空且不重复；无法在 jsonSchema 中解析的字段报 `form_field_unknown`；
- * - 分组 key 非空且不重复；分组字段必须在 `form.fields` 中声明（未声明或解析不到）
- *   报 `form_group_field_unknown`；同一分组内字段不重复（`form_group_field_duplicate`）、
- *   同一字段不被两个分组认领（`form_group_field_conflict`）；
- * - 控件名必须在受控枚举内（`form_widget_invalid`），且控件接受的 schema 类型与
- *   字段类型匹配（`form_widget_incompatible`）——DateRange/RichText 仅声明未实现，
- *   不做兼容性检查；schema 类型未知/缺省时跳过检查；类型数组按任意匹配；
- * - 字段 width 必须在 0..12（`form_width_invalid`）。
+ * - field keys are non-empty and unique; a field that cannot be resolved in
+ *   jsonSchema reports `form_field_unknown`;
+ * - group keys are non-empty and unique; group fields must be declared in
+ *   `form.fields` (undeclared or unresolvable ones report
+ *   `form_group_field_unknown`); fields are not repeated within a group
+ *   (`form_group_field_duplicate`) and a field is not claimed by two groups
+ *   (`form_group_field_conflict`);
+ * - widget names must be inside the controlled enum (`form_widget_invalid`)
+ *   and the schema types a widget accepts must match the field type
+ *   (`form_widget_incompatible`) — DateRange/RichText are declared but not
+ *   implemented, so no compatibility check runs; unknown/absent schema types
+ *   skip the check; type arrays match loosely;
+ * - field width must be within 0..12 (`form_width_invalid`).
  *
- * SUI-033 命名展示变体（SUI-031 协议）：variant key 非空且唯一
- * （`form_variant_key_missing` / `form_variant_key_conflict`）、defaultVariant 必须
- * 解析到已声明变体（`form_variant_default_unknown`）、变体字段键必须能在
- * jsonSchema 解析（`form_variant_field_unknown`）、展示覆盖遵循与基础字段相同的
- * 控件/宽度规则、调用相关键覆盖非法（`form_variant_illegal_override`，与 Go 端
- * `FormVariantFieldSpec.UnmarshalJSON` 的 UnknownKeys 审计等价——浏览器 JSON
- * 解析不丢键，直接对白名单外键计数）。
+ * SUI-033 named presentation variants (SUI-031 protocol): variant keys are
+ * non-empty and unique (`form_variant_key_missing` /
+ * `form_variant_key_conflict`), defaultVariant must resolve to a declared
+ * variant (`form_variant_default_unknown`), variant field keys must resolve
+ * in jsonSchema (`form_variant_field_unknown`), presentation overrides follow
+ * the same widget/width rules as base fields, and call-related key overrides
+ * are illegal (`form_variant_illegal_override`, equivalent to the UnknownKeys
+ * audit in the Go side's `FormVariantFieldSpec.UnmarshalJSON` — browser JSON
+ * parsing does not drop keys, so out-of-whitelist keys are counted directly).
  *
- * 未知字段路径由 `fieldPath.ts` 的 `unknownFieldPaths` / `resolveFieldSchema` 统一判定
- * （含分组字段与 JSON Pointer 的 `~0`/`~1` 转义）。仅当 jsonSchema 为带非空
- * `properties` 的对象时才做字段解析；根数组/标量/无 properties 的 schema 跳过，
- * 避免对合法配置误报。
+ * Unknown field paths are decided uniformly by `unknownFieldPaths` /
+ * `resolveFieldSchema` from `fieldPath.ts` (covering group fields and JSON
+ * Pointer `~0`/`~1` escaping). Field resolution runs only when jsonSchema is
+ * an object with non-empty `properties`; root arrays/scalars/schemas without
+ * properties are skipped to avoid false positives on valid configs.
  *
- * 纯函数、无副作用、幂等：仅读取输入，可在保存与发布两条路径复用。
+ * Pure function, no side effects, idempotent: it only reads its input and can
+ * be reused on both the save and publish paths.
  */
 import type {
   FormFieldSpec,
@@ -40,14 +50,16 @@ import type {
 import { resolveFieldSchema, unknownFieldPaths, type SchemaNode } from './fieldPath';
 import { widgetCapability } from './widgetCapabilities';
 
-/** 单条校验问题：field 指向具体条目（如 `operation.form.fields[2].width`）。 */
+/** One validation issue: field points at the concrete entry (such as
+    `operation.form.fields[2].width`). */
 export interface FormValidationIssue {
   field: string;
   message: string;
   code: string;
 }
 
-/** 字段 schema 是否可解析：root 为对象且顶层 properties 非空。 */
+/** Whether the field schema is resolvable: root is an object with non-empty
+    top-level properties. */
 function hasObjectProperties(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return false;
   const properties = (schema as SchemaNode)['properties'];
@@ -59,7 +71,8 @@ function hasObjectProperties(schema: unknown): boolean {
   );
 }
 
-/** 字段 schema 类型（字符串或类型数组）；未知/缺省时 undefined。 */
+/** Field schema type (a string or a type array); undefined when
+    unknown/absent. */
 function schemaTypesOf(node: SchemaNode | null): string[] | undefined {
   if (!node) return undefined;
   const type = node['type'];
@@ -71,24 +84,27 @@ function schemaTypesOf(node: SchemaNode | null): string[] | undefined {
   return undefined;
 }
 
-/** 控件与 schema 类型兼容性：类型数组按任意匹配；未知类型或未实现控件跳过。 */
+/** Widget-to-schema-type compatibility: type arrays match loosely; unknown
+    types or unimplemented widgets are skipped. */
 function widgetCompatible(widget: FormWidget, types: string[] | undefined): boolean | undefined {
   if (types === undefined) return undefined;
   const capability = widgetCapability(widget);
-  // DateRange/RichText 仅声明未实现，能力表没有对应规则 → 跳过兼容性检查。
+  // DateRange/RichText are declared but unimplemented; the capability table has
+  // no rule for them, so the compatibility check is skipped.
   if (!capability) return undefined;
   return types.some((type) => capability.acceptedTypes.includes(type));
 }
 
-/** 按「对象且非数组」窄化任意值。 */
+/** Narrow an unknown value to "object and not array". */
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
 }
 
-/** 变体字段允许的展示覆盖键集（与 Go `variantFieldKnownKeys` 对齐，
- *  新增展示覆盖字段时两处同步）。 */
+/** Set of presentation-override keys allowed on variant fields (aligned with
+ *  the Go `variantFieldKnownKeys`; keep both sides in sync when adding a
+ *  presentation override field). */
 const variantFieldKnownKeys: ReadonlySet<string> = new Set([
   'key',
   'widget',
@@ -105,7 +121,8 @@ const variantFieldKnownKeys: ReadonlySet<string> = new Set([
   'widgetProps',
 ]);
 
-/** 变体字段上的非法覆盖键（白名单之外的键，排序保证诊断稳定）。 */
+/** Illegal override keys on variant fields (keys outside the whitelist;
+    sorted so diagnostics stay stable). */
 export function unknownVariantOverrideKeys(field: unknown): string[] {
   const record = asRecord(field);
   if (!record) return [];
@@ -114,8 +131,9 @@ export function unknownVariantOverrideKeys(field: unknown): string[] {
     .sort();
 }
 
-/** 未知字段判定：复用 fieldPath 的 unknownFieldPaths（含分组字段），返回
- *  `key：reason` → reason 的映射，便于按字段定位并原样带上解析失败原因。 */
+/** Unknown-field detection: reuses fieldPath's unknownFieldPaths (group
+ *  fields included) and returns a `key: reason` map so callers can locate
+ *  issues per field and carry the resolution failure reason verbatim. */
 function unknownReasons(
   fields: Array<{ key: string }>,
   groupFields: string[],
@@ -132,7 +150,7 @@ function unknownReasons(
   return result;
 }
 
-/** 校验单个 FormPresentationSpec。 */
+/** Validate a single FormPresentationSpec. */
 export function validateFormPresentation(
   spec: FormPresentationSpec,
   fieldPrefix: string,
@@ -150,7 +168,7 @@ export function validateFormPresentation(
       ? group.fields.filter((item): item is string => typeof item === 'string')
       : [],
   );
-  // 只跑一次共享诊断（与 renderer 的 SUI-019 告警同源）。
+  // Run the shared diagnostics once (same source as the renderer's SUI-019 warning).
   const unknown = resolvable
     ? unknownReasons(
         fields.map((field) => ({ key: typeof field?.key === 'string' ? field.key : '' })),
@@ -298,7 +316,8 @@ export function validateFormPresentation(
     });
   });
 
-  // 命名展示变体（SUI-031 协议，SUI-033 校验）——与 Go validateFormPresentation 对齐。
+  // Named display variants (SUI-031 protocol, SUI-033 validation) - aligned
+  // with the Go validateFormPresentation.
   const variants: FormVariantSpec[] = Array.isArray(spec.variants) ? spec.variants : [];
   const variantKeys = new Set<string>();
   variants.forEach((variant, index) => {
@@ -334,7 +353,8 @@ export function validateFormPresentation(
             : [];
         })
       : [];
-    // 变体字段键的 schema 解析（含变体分组字段），与基础字段共用同一判定。
+    // Schema resolution for variant field keys (variant group fields
+    // included), sharing the same detection as the base fields.
     const variantUnknown = resolvable
       ? unknownReasons(
           variantFields.map((item) => ({
@@ -457,8 +477,9 @@ export function validateFormPresentation(
           return;
         }
 
-        // 变体分组的字段引用目标：jsonSchema 可解析，且字段已在基础
-        // fields 或本变体 fields 声明（渲染按合并后的字段集）。
+        // Variant group field reference targets: jsonSchema must resolve and
+        // the field must be declared in the base fields or this variant's
+        // fields (rendering uses the merged field set).
         let reason = variantUnknown.get(rawKey) ?? '';
         if (!declaredKeys.has(key) && !seenVariantFields.has(key)) {
           reason = reason ? `${reason}; ` : '';
@@ -513,10 +534,11 @@ export function validateFormPresentation(
 }
 
 // ---------------------------------------------------------------------------
-// 遍历整页 PageSpec 的所有 FormPresentationSpec（与 Go ValidateFormPresentations 对齐）
+// Walk every FormPresentationSpec of a whole PageSpec (aligned with the Go
+// ValidateFormPresentations)
 // ---------------------------------------------------------------------------
 
-/** 把未知形态的表单对象归一成 FormPresentationSpec 后校验。 */
+/** Normalize a loosely shaped form object into a FormPresentationSpec, then validate. */
 function validateLooseForm(value: unknown, fieldPrefix: string, out: FormValidationIssue[]): void {
   const form = asRecord(value);
   if (!form) return;
@@ -543,7 +565,7 @@ function validateLooseForm(value: unknown, fieldPrefix: string, out: FormValidat
   out.push(...validateFormPresentation(spec, fieldPrefix));
 }
 
-/** 遍历一个 PageSpec-like 对象的所有表单位置（resource/operation/task/report/composite）。 */
+/** Walk all form locations of a PageSpec-like object (resource/operation/task/report/composite). */
 export function collectFormValidationIssues(page: unknown): FormValidationIssue[] {
   const issues: FormValidationIssue[] = [];
   const root = asRecord(page);

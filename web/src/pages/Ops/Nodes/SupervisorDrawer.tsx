@@ -34,7 +34,7 @@ import {
 } from '@/services/api/ops';
 import type { NodeRow } from './shared';
 
-/** 进程状态 → 徽标色（与 server 侧 supervisorStateString 闭集对应） */
+/** Process state -> badge color (matches the server-side supervisorStateString closed set) */
 const stateBadgeMap: Record<string, 'success' | 'error' | 'warning' | 'processing' | 'default'> = {
   running: 'success',
   failed: 'error',
@@ -46,7 +46,7 @@ const stateBadgeMap: Record<string, 'success' | 'error' | 'warning' | 'processin
   unknown: 'default',
 };
 
-/** 超限/异常标记 → Tag 色 */
+/** Limit/anomaly flags -> Tag color */
 const flagColorMap: Record<string, string> = {
   mem_over_limit: 'orange',
   cpu_over_limit: 'orange',
@@ -54,7 +54,7 @@ const flagColorMap: Record<string, string> = {
   breaker_tripped: 'red',
 };
 
-/** 监管事件类型 → Tag 色（闭集，未知落 default） */
+/** Supervisor event type -> Tag color (closed set; unknown falls back to default) */
 const eventColorMap: Record<string, string> = {
   breaker_tripped: 'red',
   detect_down: 'red',
@@ -71,7 +71,7 @@ const eventColorMap: Record<string, string> = {
   update_rolled_back: 'red',
 };
 
-/** 事件类型 → 本地化 descriptor（闭集；未知类型落原始串展示） */
+/** Event type -> localized descriptor (closed set; unknown types fall back to the raw string) */
 const eventLabelMap: Record<string, { id: string; defaultMessage: string }> = {
   detect_down: { id: 'pages.opsNodes.supervisor.event.detectDown', defaultMessage: '检测到宕机' },
   auto_restart: { id: 'pages.opsNodes.supervisor.event.autoRestart', defaultMessage: '自动拉起' },
@@ -115,7 +115,7 @@ const eventLabelMap: Record<string, { id: string; defaultMessage: string }> = {
   },
 };
 
-/** 模块级文案助手接收 intl 的最小结构（@umijs/max 未导出 IntlShape 类型） */
+/** Minimal structure the module-level text helper accepts for intl (@umijs/max does not export the IntlShape type) */
 type IntlFormatter = {
   formatMessage: (descriptor: { id: string; defaultMessage: string }) => string;
 };
@@ -149,7 +149,7 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(value >= 100 || unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-/** 事件时间戳（unix 秒）→ 与快照时间戳同族的 zh-CN 本地化展示 */
+/** Event timestamp (unix seconds) -> zh-CN localized display in the same family as the snapshot timestamp */
 function formatEventTime(tsUnix: number): string {
   if (tsUnix <= 0) return '-';
   return new Date(tsUnix * 1000).toLocaleString('zh-CN', {
@@ -162,8 +162,9 @@ function formatEventTime(tsUnix: number): string {
   });
 }
 
-/** Supervisor 进程监管抽屉：S1 只读快照 + S2 手工动作/事件日志/日志下载。
- * 进程动作成功后就地复拉快照；事件日志按需在切到该 tab 时拉一次。 */
+/** Supervisor process drawer: S1 read-only snapshot + S2 manual actions/event log/log download.
+ * After a process action succeeds the snapshot is re-fetched in place; the event log is
+ * fetched once on demand when switching to that tab. */
 export default function SupervisorDrawer({
   node,
   onClose,
@@ -181,7 +182,7 @@ export default function SupervisorDrawer({
   const [eventFilter, setEventFilter] = useState('');
   const [actingName, setActingName] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  // §10.4 更新二进制： Modal 打开期间暂存目标进程与两个入参（stagedPath/expectedSha256）
+  // §10.4 binary update: stages the target process and its two inputs (stagedPath/expectedSha256) while the Modal is open
   const [updateName, setUpdateName] = useState('');
   const [stagedPath, setStagedPath] = useState('');
   const [expectedSha256, setExpectedSha256] = useState('');
@@ -197,7 +198,7 @@ export default function SupervisorDrawer({
         const resp = await fetchAgentSupervisor(node.agentId);
         if (!cancelled) setData(resp);
       } catch {
-        // 错误信息由全局拦截器提示；面板展示空态
+        // Errors are surfaced by the global interceptor; the panel shows an empty state
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -207,7 +208,7 @@ export default function SupervisorDrawer({
     };
   }, [node, reloadKey]);
 
-  // 事件日志按需拉取：仅在 tab 打开且 node 非空时请求（node 空不发起任何点击以外的拉取）
+  // Event log fetched on demand: only when the tab is open and node is non-empty (an empty node triggers no fetch beyond clicks)
   useEffect(() => {
     if (!node || activeTab !== 'events') return;
     let cancelled = false;
@@ -227,7 +228,7 @@ export default function SupervisorDrawer({
     };
   }, [node, activeTab, reloadKey]);
 
-  // node 切换时重置 tab/事件/过滤（上一 agent 的事件不应残留）
+  // Reset tab/events/filter when the node changes (events from the previous agent must not linger)
   useEffect(() => {
     setActiveTab('processes');
     setEvents(null);
@@ -257,7 +258,7 @@ export default function SupervisorDrawer({
     [intl, message],
   );
 
-  // §10.4 更新：成功关 Modal 并复拉快照（指纹列可见 old→new）；失败保留 Modal 便于修正重提
+  // §10.4 update: on success close the Modal and re-fetch the snapshot (fingerprint column shows old->new); on failure keep the Modal open for a corrected resubmission
   const runUpdate = useCallback(async () => {
     if (!node) return;
     setUpdating(true);
@@ -294,7 +295,7 @@ export default function SupervisorDrawer({
   }, [intl, message, node, updateName, stagedPath, expectedSha256]);
 
   const updateModalOpen = updateName !== '';
-  // 与后端 fail-closed 对齐：stagedPath 非空 + 64 位小写 hex 才允许提交
+  // Aligned with the backend fail-closed check: submit only with a non-empty stagedPath and 64-char lowercase hex
   const canSubmitUpdate = stagedPath.trim() !== '' && /^[0-9a-f]{64}$/.test(expectedSha256.trim());
 
   const filterOptions = [
@@ -311,7 +312,7 @@ export default function SupervisorDrawer({
     })),
   ];
 
-  // 时间倒序（seq 降序，seq 相同回退 tsUnix 降序）；过滤闭集外的原始串
+  // Newest first (seq descending, ties fall back to tsUnix descending); raw strings outside the filter's closed set
   const eventsRows = (events?.events ?? [])
     .filter((e) => !eventFilter || e.event === eventFilter)
     .slice()
@@ -475,7 +476,7 @@ export default function SupervisorDrawer({
             render: (v: string, record) => (
               <Space size={4}>
                 <span>{v}</span>
-                {/* §10.1 受管对象类别：probe-adapter 以适配器标识区分（program 缺省不标） */}
+                {/* §10.1 managed object kind: probe-adapter is distinguished by its adapter id (program is untagged by default) */}
                 {record.kind === 'probe-adapter' ? (
                   <Tag color="purple">{`adapter:${record.adapterId || 'unknown'}`}</Tag>
                 ) : null}
@@ -534,7 +535,7 @@ export default function SupervisorDrawer({
             width: 70,
           },
           {
-            // §10.6 调度状态事前可见：下一次定时触发时间+动作；§10.2 暂停态覆盖展示
+            // §10.6 schedule state visible up front: next scheduled fire time + action; §10.2 paused state shown as an override
             title: intl.formatMessage({
               id: 'pages.opsNodes.supervisor.column.schedule',
               defaultMessage: '调度',
@@ -580,7 +581,7 @@ export default function SupervisorDrawer({
                 {record.snapshotProfile && record.snapshotProfile !== 'none' ? (
                   <Tag color="purple">{`snapshot:${record.snapshotProfile}`}</Tag>
                 ) : null}
-                {/* §10.4 指纹：与更新记录/告警 timeline 按 (进程, 时间, 指纹) 对齐 */}
+                {/* §10.4 fingerprint: aligned with the update records/alert timeline by (process, time, fingerprint) */}
                 {record.fingerprint ? (
                   <Tag color="blue">{`fp:${record.fingerprint.slice(0, 12)}`}</Tag>
                 ) : null}
@@ -602,7 +603,7 @@ export default function SupervisorDrawer({
             render: (_v: unknown, record) => {
               const busy = actingName === record.name;
               const suspended = record.scheduleSuspended;
-              // 无调度条目（快照未渲染字段）时暂停无对象可冻结，一并禁用避免空转调用
+              // With no schedule entry (field not rendered in the snapshot) there is nothing to freeze, so pause is disabled too to avoid a no-op call
               const noSchedule = record.nextScheduleAtUnix <= 0 && !suspended;
               return (
                 <Space size={4}>
@@ -679,8 +680,9 @@ export default function SupervisorDrawer({
                     </Button>
                   </Popconfirm>
                   {/*
-                    §10.2 暂停/恢复（暂停对象=调度）：cron 冻结，进程运行态不动。
-                    暂停走 Popconfirm（抑制自动化是中等风险），恢复直点（恢复自动化意图）。
+                    §10.2 pause/resume (the pause target is the schedule): the cron is frozen,
+                    the process run state is untouched. Pause goes through Popconfirm (suppressing
+                    automation is medium risk), resume is a direct click (intent to restore automation).
                   */}
                   <Popconfirm
                     title={intl.formatMessage(
@@ -734,8 +736,9 @@ export default function SupervisorDrawer({
                     })}
                   </Button>
                   {/*
-                    §10.4 更新：先停后换、失败回滚是服务端语义；面板只收集 stagedPath
-                    与内容哈希（64 位小写 hex fail-closed），提交后展示 old→新指纹。
+                    §10.4 update: stop-then-swap and rollback on failure are server-side semantics;
+                    the panel only collects stagedPath and the content hash (64-char lowercase hex,
+                    fail-closed), then shows the old->new fingerprint after submission.
                   */}
                   <Button
                     type="link"
@@ -810,8 +813,9 @@ export default function SupervisorDrawer({
         ]}
       />
       {/*
-        §10.4 更新 Modal：stagedPath 是 agent 主机上已暂存的文件路径，expectedSha256
-        是内容哈希；两者缺一则 OK 禁用（与服务端 fail-closed 校验一致）。
+        §10.4 update Modal: stagedPath is a file path already staged on the agent host and
+        expectedSha256 is the content hash; if either is missing the OK button is disabled
+        (consistent with the server-side fail-closed validation).
       */}
       <Modal
         title={intl.formatMessage(

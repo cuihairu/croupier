@@ -1,11 +1,11 @@
 /**
- * PlayerManageTemplate - 玩家管理 CRUD 模板页面
+ * PlayerManageTemplate - Player management CRUD template page
  *
- * 覆盖完整资源页面形态：列表（筛选/排序/分页/列设置）、详情抽屉、
- * 新建/编辑/删除、行操作（封禁/充值/邮件）与批量操作（批量封禁/解封）。
+ * Covers the full resource page shape: list (filter/sort/pagination/column settings), detail drawer,
+ * create/edit/delete, row actions (ban/recharge/mail) and batch actions (batch ban/unban).
  *
- * 内置 demo 执行器（内存数据），可直接渲染联调样式；接入真实环境时
- * 将 onExecute 替换为 `executePageBinding` 即可。
+ * Ships a built-in demo executor (in-memory data) so styles can be rendered and tuned directly; in a real
+ * environment replace onExecute with `executePageBinding`.
  *
  * @module components/PageRenderer/templates/playerManage
  */
@@ -28,7 +28,7 @@ import type {
 // PageSpec
 // ---------------------------------------------------------------------------
 
-/** 玩家管理资源页面规格 */
+/** Player management resource page spec */
 export const playerManagePageSpec: PageSpec = {
   pageKey: 'template--player-manage',
   type: 'resource',
@@ -52,8 +52,9 @@ export const playerManagePageSpec: PageSpec = {
           width: 120,
           fixed: 'left',
           render: 'copy',
-          // player.list 契约只支持 nickname/status 过滤（GUX-017 实测发现），
-          // ID 列不进查询栏，避免出现「可输入但后端忽略」的装饰性条件。
+          // The player.list contract only supports nickname/status filtering (found in GUX-017 testing),
+          // so the ID column stays out of the query bar to avoid a decorative condition
+          // that is editable but silently ignored by the backend.
         },
         {
           key: 'nickname',
@@ -100,8 +101,8 @@ export const playerManagePageSpec: PageSpec = {
           width: 180,
         },
       ],
-      // 查询栏可用条件须与 player.list 入参契约一致（nickname contains / status 精确），
-      // 同时作为列表绑定 selectors 校验的 form 来源清单（listQuerySchema）。
+      // Query-bar conditions must match the player.list input contract (nickname contains / exact status),
+      // and also double as the form source list validated against list binding selectors (listQuerySchema).
       filters: [
         { key: 'nickname', title: { 'zh-CN': '昵称', 'en-US': 'Nickname' }, type: 'text' },
         {
@@ -119,8 +120,8 @@ export const playerManagePageSpec: PageSpec = {
         {
           key: 'recharge',
           title: { 'zh-CN': '充值', 'en-US': 'Recharge' },
-          // GUX-009 动作层次：行内动作一律 link 态（主按钮强调保留给工具栏级
-          // 一次性动作），避免每行重复主按钮挤占数据列。
+          // GUX-009 action hierarchy: inline row actions are always link style (primary emphasis is reserved for
+          // toolbar-level one-off actions), avoiding a repeated primary button on every row squeezing the data columns.
           form: {
             jsonSchema: {
               type: 'object',
@@ -130,7 +131,7 @@ export const playerManagePageSpec: PageSpec = {
                   type: 'string',
                   title: '支付渠道',
                   enum: ['official', 'ios', 'android'],
-                  // 表单下拉标签走平台契约 x-enum-options（GUX-017 实测发现）
+                  // Form select labels go through the platform contract x-enum-options (found in GUX-017 testing)
                   'x-enum-options': [
                     { value: 'official', label: { 'zh-CN': '官方', 'en-US': 'Official' } },
                     { value: 'ios', label: { 'zh-CN': 'iOS', 'en-US': 'iOS' } },
@@ -167,7 +168,7 @@ export const playerManagePageSpec: PageSpec = {
           bindingId: 'update',
         },
         {
-          // D5 危险操作位置：danger 动作排到行操作末尾，与常态动作明确分界。
+          // D5 dangerous action placement: danger actions go last in the row actions, clearly separated from routine ones.
           key: 'ban',
           title: { 'zh-CN': '封禁', 'en-US': 'Ban' },
           type: 'danger',
@@ -198,8 +199,8 @@ export const playerManagePageSpec: PageSpec = {
           bindingId: 'action.batchUnban',
         },
         {
-          // 批量充值：与单笔充值同为 warning 级资源动作，放恢复类之后、危险
-          // 封禁之前；D5 危险操作位置仅对 danger 动作强制置末。
+          // Batch recharge: a warning-level resource action like the single recharge, placed after the recovery
+          // actions and before the dangerous ban; D5 dangerous action placement only forces danger actions last.
           key: 'action.batchRecharge',
           title: { 'zh-CN': '批量充值', 'en-US': 'Batch Recharge' },
           type: 'primary',
@@ -231,7 +232,7 @@ export const playerManagePageSpec: PageSpec = {
           bindingId: 'action.batchRecharge',
         },
         {
-          // D5 危险操作位置：danger 批量动作排到末尾，与恢复/资源类动作明确分界。
+          // D5 dangerous action placement: danger batch actions go last, clearly separated from recovery/resource actions.
           key: 'batchBan',
           title: { 'zh-CN': '批量封禁', 'en-US': 'Batch Ban' },
           type: 'danger',
@@ -312,8 +313,8 @@ export const playerManagePageSpec: PageSpec = {
       functionId: 'player.list',
       usage: 'query',
       selectors: {
-        // 查询栏条件与分页入参透传给 player.list；空映射会让查询栏成为
-        // 装饰（GUX-017 实测发现：点击查询后列表恒为全量）。
+        // Query-bar conditions and paging inputs pass through to player.list; an empty mapping would reduce the
+        // query bar to decoration (found in GUX-017 testing: after clicking query the list always returned the full set).
         input: {
           assignments: [
             { target: '/current', source: { kind: 'form', path: '/current' } },
@@ -488,7 +489,7 @@ export const playerManagePageSpec: PageSpec = {
 };
 
 // ---------------------------------------------------------------------------
-// Demo 执行器（内存数据，仅供模板预览/联调）
+// Demo executor (in-memory data, for template preview/interop only)
 // ---------------------------------------------------------------------------
 
 function asRecord(value: JSONValue | undefined): FormValues {
@@ -496,8 +497,9 @@ function asRecord(value: JSONValue | undefined): FormValues {
 }
 
 /**
- * 创建玩家管理 demo 执行器：内存实现 list/detail/create/update/delete
- * 与封禁/充值/邮件/批量操作，返回结构对齐 PageSpec selectors。
+ * Creates the player management demo executor: in-memory implementation of
+ * list/detail/create/update/delete plus ban/recharge/mail/batch actions, with return
+ * structures aligned to PageSpec selectors.
  */
 export function createPlayerManageDemoExecute(
   store: GameOpsDemoStore = gameOpsDemoRuntimeStore,
@@ -505,9 +507,9 @@ export function createPlayerManageDemoExecute(
   let requestSeq = 0;
   const nextRequestId = () => `demo-${++requestSeq}`;
 
-  // 投影后的 selection 行是对象数组（selector 按 /id 投影后为 {id}），
-  // 直接 map(String) 会得到 ['[object Object]']，无法匹配玩家 ID 却返回
-  // 成功；按 rowIdentity 同口径取行标识，兼容直调传裸 ID 的形态。
+  // Projected selection rows are arrays of objects (after the selector projects /id each row is {id});
+  // a direct map(String) would produce ['[object Object]'] and report success without matching
+  // any player ID; resolve row identity the same way rowIdentity does, also accepting bare IDs from direct calls.
   const selectionIds = (selection: JSONValue): string[] => {
     if (!Array.isArray(selection)) return [];
     return selection.map((item) => {
@@ -658,12 +660,12 @@ export function createPlayerManageDemoExecute(
 }
 
 // ---------------------------------------------------------------------------
-// 模板页面组件
+// Template page component
 // ---------------------------------------------------------------------------
 
 /**
- * 玩家管理 CRUD 模板页面：直接可渲染的完整示例，
- * 列表 + 详情 + 封禁 + 充值 + 邮件 + 批量操作。
+ * Player management CRUD template page: a directly renderable full example,
+ * list + detail + ban + recharge + mail + batch actions.
  */
 const PlayerManageTemplate: React.FC = () => {
   const intl = useIntl();

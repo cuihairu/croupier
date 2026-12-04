@@ -1,9 +1,9 @@
 /**
- * ResourceCatalogPage - 资源能力目录。
+ * ResourceCatalogPage - resource capability catalog.
  *
- * 这里只管理 FunctionContract 聚合后的 CapabilitySemantics：
- * identity、collection、lifecycle binding、语义来源和冲突决议。
- * 页面标题、菜单、列、按钮位置属于 Page Proposal/Page Studio。
+ * This page only manages the CapabilitySemantics aggregated from FunctionContract:
+ * identity, collection, lifecycle binding, semantics provenance and conflict resolution.
+ * Page title, menu, columns and button placement belong to Page Proposal/Page Studio.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -73,8 +73,9 @@ const { Text } = Typography;
 
 const ResourceCatalogPage: React.FC = () => {
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // useIntl returns a new reference on every render under the test mock; feeding it straight into
+  // useCallback deps rebuilds the request effect endlessly - via a ref the callback deps stay stable
+  // while still reading the latest instance at call time
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [loading, setLoading] = useState(false);
@@ -82,8 +83,8 @@ const ResourceCatalogPage: React.FC = () => {
   const [data, setData] = useState<ResourceCatalogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [category, setCategory] = useState<string>('');
-  // #14：分类下拉选项统一走 ServerOptionsSelect（服务端聚合 + scope 联动 +
-  // 写后 epoch 刷新）；此处仅保留概览统计所需的分类数。
+  // #14: category dropdown options uniformly via ServerOptionsSelect (server aggregation + scope
+  // linkage + post-write epoch refresh); only the category count needed by the overview stats stays here.
   const [categoryCount, setCategoryCount] = useState(0);
   const [categoriesEpoch, setCategoriesEpoch] = useState(0);
   const [query, setQuery] = useState<string>('');
@@ -91,7 +92,7 @@ const ResourceCatalogPage: React.FC = () => {
   const [semanticMeta, setSemanticMeta] = useState<ResourceSemanticConflicts>(emptySemanticMeta);
   const [semanticVersions, setSemanticVersions] =
     useState<ResourceSemanticVersions>(emptySemanticVersions);
-  // 语义版本服务端分页：版本历史可达上万条，必须按页拉取
+  // Semantic versions are paginated server-side: the version history can reach tens of thousands of rows, so it must be fetched page by page
   const [versionPage, setVersionPage] = useState(1);
   const [versionPageSize, setVersionPageSize] = useState(5);
   const [selectedConflict, setSelectedConflict] = useState<SemanticConflictInfo | null>(null);
@@ -129,8 +130,8 @@ const ResourceCatalogPage: React.FC = () => {
     fetchData();
   }, [fetchData]);
 
-  // #14/#38 族：目录列表按全局 scope 过滤（X-Game-ID/X-Env），切游戏重拉；
-  // 分类下拉选项的 scope 联动由 ServerOptionsSelect 内置。
+  // #14/#38 family: the catalog list is filtered by the global scope (X-Game-ID/X-Env) and reloaded
+  // on game switch; the category dropdown's scope linkage is built into ServerOptionsSelect.
   useScopeReload(fetchData);
 
   const fetchSemanticVersions = useCallback(
@@ -243,7 +244,7 @@ const ResourceCatalogPage: React.FC = () => {
       setEditVisible(false);
       await loadResourceDetail(selectedResource.resourceKey);
       fetchData();
-      // 审核可能改写分类：epoch 递增触发下拉选项（服务端聚合）重拉
+      // Reviewing may rewrite the category: bumping the epoch refetches the dropdown options (server aggregation)
       setCategoriesEpoch((n) => n + 1);
     } catch (error) {
       message.error(
@@ -325,9 +326,11 @@ const ResourceCatalogPage: React.FC = () => {
     history.push(`/functions/pages?resourceKey=${encodeURIComponent(resourceKey)}`);
   }, []);
 
-  // 概览卡统计：total/语义/诊断与列表同一份 data 派生；分类数取服务端聚合
-  // （列表可能带分类过滤，不能再从 data 推导——#14 的塌缩病灶）。
-  // 已声明语义 = semantics.version 存在；诊断异常 = diagnostics 含 error/warning 的资源数。
+  // Overview card stats: total/semantics/diagnostics derive from the same data as the list; the
+  // category count comes from the server aggregation (the list may carry a category filter, so it can
+  // no longer be inferred from data - #14's collapse failure mode).
+  // Declared semantics = semantics.version present; diagnostics abnormal = the number of resources
+  // whose diagnostics contain error/warning.
   const summary = useMemo(() => {
     const total = data.length;
     const semanticCount = data.filter((item) => item.semantics?.version).length;
@@ -579,8 +582,9 @@ const ResourceCatalogPage: React.FC = () => {
             defaultMessage: '资源目录只展示语义与候选，不承载页面 UI',
           })}
           description={
-            // 描述与按钮同置 description，用可换行 flex 而非 antd Alert 的
-            // action 插槽（action 固定右侧，窄屏把描述挤成一列，每词一行）。
+            // Description and button both live in description, using a wrapping flex instead of
+            // antd Alert's action slot (action is pinned to the right, which squeezes the
+            // description into one narrow column, one word per line).
             <div
               style={{
                 display: 'flex',
@@ -634,9 +638,9 @@ const ResourceCatalogPage: React.FC = () => {
                 id: 'pages.resourceCatalog.list.search.categoryPlaceholder',
                 defaultMessage: '选择分类',
               })}
-              // antd6 Select 内层 combobox input 不继承 placeholder 文本，
-              // axe label 规则（critical）要求可访问命名；顶栏 game/env
-              // 选择器同款做法（GameSelector aria-label）
+              // antd6 Select's inner combobox input does not inherit the placeholder text;
+              // the axe label rule (critical) requires an accessible name; same approach as the
+              // top bar's game/env selectors (GameSelector aria-label)
               aria-label={intl.formatMessage({
                 id: 'pages.resourceCatalog.list.search.categoryPlaceholder',
                 defaultMessage: '选择分类',

@@ -67,7 +67,7 @@ export { setFieldHint, setFieldWidget } from "./hints";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** 入站 invoke 请求解码结果（decodeInvokeRequest 返回）。 */
+/** Decoded inbound invoke request (returned by decodeInvokeRequest). */
 type InvokeRequestDecoded = {
   functionId: string;
   idempotencyKey: string;
@@ -289,12 +289,12 @@ export interface CroupierClient {
 export class BasicClient implements CroupierClient {
   private readonly config: Required<ClientConfig>;
   private handlers: Map<string, FunctionHandler> = new Map();
-  // drain 状态：收到 ProviderDrainRequest 后置位——拒绝新 Invoke，
-  // 在途调用清零后复用 scheduleReconnect 恢复会话（对齐 C# 参考实现）。
+  // drain state: set after receiving ProviderDrainRequest — rejects new Invokes;
+  // once in-flight calls reach zero, reuse scheduleReconnect to restore the session (aligned with the C# reference implementation).
   private draining = false;
   private inflightCalls = 0;
   private descriptors: Map<string, FunctionDescriptor> = new Map();
-  // F15：入站校验编译缓存（schema 原文 → 编译后的校验函数）
+  // F15: inbound validation compile cache (raw schema → compiled validation function)
   private readonly inboundAjv = new Ajv({ allErrors: true });
   private readonly inboundSchemaCache = new Map<
     string,
@@ -1060,10 +1060,10 @@ export class BasicClient implements CroupierClient {
       }
       this.transport = transport;
       this.sessionId = response.sessionId;
-      // 挂入站处理器：Agent 推送的 InvokeRequest/StartTask/CancelTask 经此分发。
-      // 首连与重连都走本函数，一处挂载覆盖两条路径。
+      // Attach the inbound handler: InvokeRequest/StartTask/CancelTask pushed by the Agent are dispatched here.
+      // Both first connect and reconnect pass through this function, so one attach covers both paths.
       transport.setHandler(this.handleInboundRequest);
-      // 审查发现 #2：fire-and-forget——控制面慢/不可达不得阻塞注册主路径
+      // Review finding #2: fire-and-forget — a slow/unreachable control plane must not block the registration main path
       this.maybeRegisterCapabilities().catch((error) => {
         if (!this.config.disableLogging) {
           console.warn("Failed to register capabilities:", error);
@@ -1112,8 +1112,8 @@ export class BasicClient implements CroupierClient {
   // === Inbound dispatch (Agent -> Provider push) ===
 
   /**
-   * 处理 Agent 主动推送的入站请求。TCPTransport 的读循环/worker 会调用本回调，
-   * 返回值作为响应帧回写；抛出的异常会被 transport 捕获并静默（不回帧）。
+   * Handles inbound requests actively pushed by the Agent. TCPTransport's read loop/worker invokes this callback;
+   * the return value is written back as the response frame; thrown exceptions are caught and swallowed by the transport (no frame sent).
    */
   private handleInboundRequest = async (
     msgId: number,
@@ -1135,15 +1135,15 @@ export class BasicClient implements CroupierClient {
     if (msgId === MSG_PROVIDER_FILE_PUSH_REQUEST) {
       return Buffer.from(this.handleFilePushRequest(body));
     }
-    // 未知入站消息：回空响应，避免 Agent 侧挂起等待超时。
+    // Unknown inbound message: return an empty response so the Agent side does not hang waiting for a timeout.
     return Buffer.alloc(0);
   };
 
   /**
-   * F：文件下发接收（hotpatch P1 传输层）。
-   * 安全链全部强制：总开关 → 大小上限 → 仅 basename（拒穿越）→
-   * sha256 校验 → 原子落盘暂存目录。**不自动应用**——应用由后续
-   * hotpatch runner 单独编排。任何失败回 {error} 响应。
+   * F: file push receive (hotpatch P1 transport layer).
+   * The full security chain is enforced: master switch → size cap → basename only (reject traversal) →
+   * sha256 check → atomic write to the staging directory. **Not applied automatically** — application is
+   * orchestrated separately by the hotpatch runner later. Any failure returns an {error} response.
    */
   private handleFilePushRequest(body: Buffer): Buffer {
     const fail = (error: string): Buffer => {
@@ -1171,8 +1171,8 @@ export class BasicClient implements CroupierClient {
         `unmarshal FilePushRequest: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    // istanbul ignore next -- protobufjs toObject({defaults:true}) 恒为缺失字段
-    // 填充默认值（""/空 bytes），?? fallback 仅为防御 protobufjs 行为变化
+    // istanbul ignore next -- protobufjs toObject({defaults:true}) always
+    // fills default values (""/empty bytes) for missing fields; ?? fallback only guards against protobufjs behavior changes
     const transferId = decoded.transferId ?? "";
     // istanbul ignore next
     const fileName = (decoded.fileName ?? "").trim();
@@ -1201,7 +1201,7 @@ export class BasicClient implements CroupierClient {
       return fail("checksum mismatch");
     }
 
-    // 原子落盘暂存目录（tmp + rename），仅暂存不自动应用
+    // Atomic write to the staging directory (tmp + rename); staging only, never applied automatically
     const stagingDir = this.config.fileStagingDir ?? "./croupier-staging";
     try {
       mkdirSync(stagingDir, { recursive: true });
@@ -1225,9 +1225,9 @@ export class BasicClient implements CroupierClient {
   }
 
   /**
-   * 处理 Agent 的优雅下线请求：置位 drain 状态（拒绝新 Invoke）、
-   * 异步等待在途调用清零后恢复会话；协议规定立即回空 ProviderDrainResponse 确认。
-   * 幂等：重复 drain 只回确认。
+   * Handles the Agent's graceful shutdown request: sets the drain state (rejects new Invokes) and
+   * asynchronously waits for in-flight calls to reach zero before restoring the session; the protocol
+   * requires an immediate empty ProviderDrainResponse acknowledgment. Idempotent: repeated drain only acks.
    */
   private handleDrainRequest(_body: Buffer): Buffer {
     if (!this.draining) {
@@ -1239,7 +1239,7 @@ export class BasicClient implements CroupierClient {
 
   private async drainAndRecover(): Promise<void> {
     try {
-      // 等待在途调用完成（最多 30 秒，超时后仅记录并继续）。
+      // Wait for in-flight calls to finish (at most 30s; after the timeout, only log and continue).
       const deadline = Date.now() + 30_000;
       while (this.inflightCalls > 0 && Date.now() < deadline) {
         await this.delay(100);
@@ -1279,13 +1279,13 @@ export class BasicClient implements CroupierClient {
         { defaults: true },
       ) as typeof decoded;
     } catch (error) {
-      // C-003：畸形帧按契约回错误帧而非让 transport 静默吞掉（对端挂死）。
+      // C-003: for malformed frames, return an error frame per contract instead of letting the transport swallow it silently (peer would hang).
       throw new Error(
         `malformed invoke request: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
-    // istanbul ignore next -- protobufjs defaults:true 恒填默认值（空
-    // bytes / 空 map），?? 仅为防御 protobufjs 行为变化
+    // istanbul ignore next -- protobufjs defaults:true always fills default
+    // values (empty bytes / empty map); ?? only guards against protobufjs behavior changes
     const payloadBytes = decoded.payload ?? new Uint8Array();
     // istanbul ignore next
     const metadata = decoded.metadata ?? {};
@@ -1306,7 +1306,7 @@ export class BasicClient implements CroupierClient {
   }
 
   private async handleInboundInvoke(body: Buffer): Promise<Buffer> {
-    // drain 期间拒绝新调用，等待 Agent 停止投递。
+    // Reject new calls while draining and wait for the Agent to stop dispatching.
     if (this.draining) {
       return this.encodeInvokeResponse(
         encoder.encode(JSON.stringify({ error: "provider is draining" })),
@@ -1321,8 +1321,9 @@ export class BasicClient implements CroupierClient {
   }
 
   /**
-   * F15：按函数声明的 input schema 校验入站 payload。开关关闭 / 未注册 /
-   * schema 缺失或非法时跳过（服务端仍是权威校验方）；失败返回 Error。
+   * F15: validate the inbound payload against the function's declared input schema. Skips when the
+   * switch is off / function is unregistered / schema is missing or invalid (the server remains the
+   * authoritative validator); returns an Error on failure.
    */
   private validateInboundPayload(
     functionId: string,
@@ -1338,7 +1339,7 @@ export class BasicClient implements CroupierClient {
       try {
         this.inboundSchemaCache.set(cacheKey, this.inboundAjv.compile(schema));
       } catch {
-        this.inboundSchemaCache.set(cacheKey, null); // 非法 schema：跳过
+        this.inboundSchemaCache.set(cacheKey, null); // Invalid schema: skip
       }
     }
     const validate = this.inboundSchemaCache.get(cacheKey);
@@ -1368,7 +1369,7 @@ export class BasicClient implements CroupierClient {
     try {
       req = this.decodeInvokeRequest(body);
     } catch (error) {
-      // C-003：畸形帧回错误帧，避免对端挂死等待响应。
+      // C-003: malformed frame → error frame, avoiding a peer hang waiting for a response.
       return this.encodeInvokeResponse(
         encoder.encode(
           JSON.stringify({
@@ -1382,7 +1383,7 @@ export class BasicClient implements CroupierClient {
     }
     const handler = this.handlers.get(req.functionId);
     if (!handler) {
-      // 未注册函数：回空 payload，Agent 侧按失败处理并 failover。
+      // Unregistered function: return an empty payload; the Agent side treats it as a failure and fails over.
       return this.encodeInvokeResponse(new Uint8Array());
     }
     const validationError = this.validateInboundPayload(
@@ -1414,7 +1415,7 @@ export class BasicClient implements CroupierClient {
     try {
       req = this.decodeInvokeRequest(body);
     } catch {
-      // C-003：畸形帧回空 task_id（Agent 侧按失败处理），避免对端挂死。
+      // C-003: malformed frame → empty task_id (the Agent side treats it as failure), avoiding a peer hang.
       return Buffer.from(
         StartTaskResponseMessage.encode(
           StartTaskResponseMessage.create({ taskId: "" }),
@@ -1430,7 +1431,7 @@ export class BasicClient implements CroupierClient {
       try {
         taskId = this.startTask(req.functionId, req.payload, req.metadata);
       } catch {
-        // handler 启动失败：回空 task_id，Agent 侧按失败处理。
+        // Handler failed to start: return an empty task_id; the Agent side treats it as a failure.
         taskId = "";
       }
     }
@@ -1449,7 +1450,7 @@ export class BasicClient implements CroupierClient {
         { defaults: true },
       ) as { taskId?: string };
     } catch {
-      // C-003：畸形帧回空响应（cancel 幂等，无 side effect），避免对端挂死。
+      // C-003: malformed frame → empty response (cancel is idempotent with no side effects), avoiding a peer hang.
       return this.encodeInvokeResponse(new Uint8Array());
     }
     if (decoded.taskId) {
@@ -1588,8 +1589,9 @@ export class BasicClient implements CroupierClient {
       sdkName: "croupier-js-sdk",
       protocolVersion: "1.0.0",
       transportSecurityMode: this.config.insecure ? "plaintext" : "tls",
-      // 握手鉴权（CR-FIX-11）：authToken 是平台保留键，agent 校验后丢弃，
-      // 绝不入会话元数据。与用户 instanceMetadata 合并，token 优先。
+      // Handshake auth (CR-FIX-11): authToken is a platform-reserved key; the agent
+      // validates and discards it, never putting it into session metadata. Merged with
+      // the user's instanceMetadata, with the token taking precedence.
       metadata: {
         ...(this.config.instanceMetadata ?? {}),
         ...(this.config.authToken?.trim()

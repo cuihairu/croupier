@@ -1,7 +1,8 @@
 /**
- * Dashboard API 服务。
+ * Dashboard API service.
  *
- * 提供 Resource Catalog、Versioning、Contract、Proposal 等 API 调用。
+ * Provides API calls for Resource Catalog, Versioning, Contract, Proposal,
+ * and more.
  */
 
 import { request } from '@umijs/max';
@@ -22,7 +23,7 @@ import type {
 
 const BASE_URL = '/api/v1';
 
-/** 列出资源目录 */
+/** List the resource catalog */
 export async function listResourceCatalog(params?: {
   category?: string;
   query?: string;
@@ -33,8 +34,11 @@ export async function listResourceCatalog(params?: {
   });
 }
 
-/** 列出资源分类聚合（distinct 分类 + 资源数，服务端短 TTL 内存缓存）。
- *  下拉选项必须来自这里而不是过滤后的列表——否则选中一个分类后选项塌缩成一项（#14）。 */
+/** List resource category aggregates (distinct categories + resource counts,
+ *  server-side short-TTL in-memory cache).
+ *  Dropdown options must come from here rather than the filtered list —
+ *  otherwise selecting one category collapses the options to a single item
+ *  (#14). */
 export async function listResourceCategories(): Promise<{
   items: ResourceCategoryOption[];
 }> {
@@ -43,14 +47,14 @@ export async function listResourceCategories(): Promise<{
   });
 }
 
-/** 获取资源详情 */
+/** Get resource details */
 export async function getResourceDetail(resourceKey: string): Promise<ResourceCatalogItem> {
   return request(`${BASE_URL}/resource-catalog/${resourceKey}`, {
     method: 'GET',
   });
 }
 
-/** 更新资源语义 */
+/** Update resource semantics */
 export async function updateResourceSemantics(
   resourceKey: string,
   data: UpdateResourceSemanticsRequest,
@@ -61,7 +65,7 @@ export async function updateResourceSemantics(
   });
 }
 
-/** 获取资源语义冲突和来源 */
+/** Get resource semantic conflicts and their sources */
 export async function getResourceSemanticConflicts(
   resourceKey: string,
 ): Promise<ResourceSemanticConflicts> {
@@ -70,7 +74,8 @@ export async function getResourceSemanticConflicts(
   });
 }
 
-/** 获取资源语义版本历史（服务端分页，默认最近 5 条） */
+/** Get resource semantic version history (server-side paging, default 5 most
+    recent) */
 export async function getResourceSemanticVersions(
   resourceKey: string,
   params?: { limit?: number; offset?: number },
@@ -81,7 +86,7 @@ export async function getResourceSemanticVersions(
   });
 }
 
-/** 解决资源语义冲突 */
+/** Resolve a resource semantic conflict */
 export async function resolveResourceSemanticConflict(
   resourceKey: string,
   field: string,
@@ -93,14 +98,14 @@ export async function resolveResourceSemanticConflict(
   });
 }
 
-/** 获取页面变更链 */
+/** Get the page change chain */
 export async function getChangeChain(pageKey: string): Promise<ChangeChain> {
   return request(`${BASE_URL}/versioning/pages/${pageKey}/chain`, {
     method: 'GET',
   });
 }
 
-/** 页面版本对比 */
+/** Page version diff */
 export async function getVersionDiff(
   pageKey: string,
   params: { fromVersion: number; toVersion: number },
@@ -111,7 +116,7 @@ export async function getVersionDiff(
   });
 }
 
-/** 合并页面变更 */
+/** Merge page changes */
 export async function mergeChanges(pageKey: string, data: MergeRequest): Promise<MergeResponse> {
   return request(`${BASE_URL}/versioning/pages/${pageKey}/merge`, {
     method: 'POST',
@@ -119,7 +124,7 @@ export async function mergeChanges(pageKey: string, data: MergeRequest): Promise
   });
 }
 
-/** 回滚草稿 */
+/** Roll back a draft */
 export async function rollbackDraft(
   pageKey: string,
   data: { version: number; reason?: string },
@@ -130,7 +135,7 @@ export async function rollbackDraft(
   });
 }
 
-/** 回滚发布 */
+/** Roll back a publication */
 export async function rollbackPublish(
   pageKey: string,
   data: { version: number; reason?: string },
@@ -141,7 +146,7 @@ export async function rollbackPublish(
   });
 }
 
-/** 重新生成提案 */
+/** Regenerate the proposal */
 export async function regenerateProposal(
   pageKey: string,
   data?: { force?: boolean },
@@ -152,7 +157,7 @@ export async function regenerateProposal(
   });
 }
 
-/** 重新发布 */
+/** Republish */
 export async function republish(
   pageKey: string,
   data?: { reason?: string },
@@ -163,21 +168,21 @@ export async function republish(
   });
 }
 
-/** 列出合约 */
+/** List contracts */
 export async function listContracts(): Promise<JSONValue[]> {
   return request(`${BASE_URL}/contracts`, {
     method: 'GET',
   });
 }
 
-/** 获取合约 */
+/** Get a contract */
 export async function getContract(functionId: string): Promise<JSONValue> {
   return request(`${BASE_URL}/contracts/${functionId}`, {
     method: 'GET',
   });
 }
 
-/** 列出提案 */
+/** List proposals */
 export async function listProposals(params?: {
   status?: string;
   resourceKey?: string;
@@ -188,7 +193,7 @@ export async function listProposals(params?: {
   });
 }
 
-/** 获取 Page Studio 三队列入口 */
+/** Get the Page Studio three-queue inbox */
 export async function listProposalInbox(params?: { resourceKey?: string }): Promise<ProposalInbox> {
   return request(`${BASE_URL}/proposals/inbox`, {
     method: 'GET',
@@ -196,15 +201,17 @@ export async function listProposalInbox(params?: { resourceKey?: string }): Prom
   });
 }
 
-/** 获取提案 */
+/** Get a proposal */
 export async function getProposal(proposalKey: string): Promise<PageProposal> {
   return request(`${BASE_URL}/proposals/${proposalKey}`, {
     method: 'GET',
   });
 }
 
-/** 接受提案（auto env 下落 draft 后自动接续发布：published/publishError
- *  透传接续发布结果，前端按字段分支提示） */
+/** Accept a proposal (in an auto env, the draft created is followed
+ *  automatically by publication: published/publishError pass the follow-up
+ *  publication result through, and the frontend branches on those fields
+ *  for the message) */
 export async function acceptProposal(
   proposalKey: string,
 ): Promise<{ message: string; published?: boolean; publishError?: string }> {
@@ -213,7 +220,7 @@ export async function acceptProposal(
   });
 }
 
-/** 接受并直接发布提案 */
+/** Accept and publish a proposal directly */
 export async function acceptAndPublishProposal(
   proposalKey: string,
 ): Promise<{ pageKey: string; draftRevision: number; publishedVersion: number }> {
@@ -222,7 +229,7 @@ export async function acceptAndPublishProposal(
   });
 }
 
-/** 拒绝提案 */
+/** Reject a proposal */
 export async function rejectProposal(proposalKey: string): Promise<{ message: string }> {
   return request(`${BASE_URL}/proposals/${proposalKey}/reject`, {
     method: 'POST',

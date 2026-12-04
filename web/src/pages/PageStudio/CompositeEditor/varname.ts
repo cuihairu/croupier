@@ -1,19 +1,19 @@
-/** 组合页编辑器 V5 T5.1：组件变量名模型——语义命名、自动去重、改名引用同步。
+/** Composite page editor V5 T5.1: component variable name model — semantic naming, automatic de-duplication, rename reference sync.
  *
- * 变量名即发布 spec 的区块 key（设计 D1），存储于 `props.sectionKey`
- * （编译器/compiler 已原生支持声明 key 固化与回读）。
- * 详见 docs/dashboard/composite-editor-v5-design.md §3。
+ * The variable name is the block key of the published spec (design D1), stored in `props.sectionKey`
+ * (the compiler already natively supports persisting and reading back declared keys).
+ * See docs/dashboard/composite-editor-v5-design.md §3.
  */
 import type { ComponentType, PageNode } from './model';
 
-/** 变量名格式：camelCase、ASCII、字母开头（要进表达式语法，禁止中文/点号/空格）。 */
+/** Variable name format: camelCase, ASCII, leading letter (enters expression syntax; CJK text, dots, spaces are forbidden). */
 export const VAR_NAME_RE = /^[a-z][a-zA-Z0-9]*$/;
 
 export function isValidVarName(name: string): boolean {
   return VAR_NAME_RE.test(name);
 }
 
-/** 非字母数字切段 → camelCase；非 ASCII 字母开头（如中文标题）返回 ''。 */
+/** Splits on non-alphanumeric segments → camelCase; returns '' when the leading char is a non-ASCII letter (e.g. a CJK title). */
 export function camelize(input: string): string {
   const parts = input.split(/[^a-zA-Z0-9]+/).filter(Boolean);
   if (!parts.length) return '';
@@ -28,21 +28,21 @@ export function camelize(input: string): string {
   return VAR_NAME_RE.test(out) ? out : '';
 }
 
-/** 命名来源：组件类型 + 可选函数契约 id / 标题。 */
+/** Naming source: component type + optional function contract id / title. */
 export type VarNameSource = {
   type: ComponentType;
   functionId?: string;
   title?: string;
 };
 
-/** 函数组件类型后缀（player.list 表格 → playerListTable）。 */
+/** Function component type suffix (player.list table → playerListTable). */
 const FN_TYPE_SUFFIX: Partial<Record<ComponentType, string>> = {
   fnTable: 'Table',
   fnForm: 'Form',
   fnFields: 'Fields',
 };
 
-/** 语义基名（§3.1，不含去重后缀）。 */
+/** Semantic base name (§3.1, without the de-duplication suffix). */
 export function baseVarName(src: VarNameSource): string {
   const suffix = FN_TYPE_SUFFIX[src.type];
   if (suffix) {
@@ -54,7 +54,7 @@ export function baseVarName(src: VarNameSource): string {
       const base = `${camelize(resource)}${op}${suffix}`;
       if (VAR_NAME_RE.test(base)) return base;
     }
-    // 无函数绑定的回退名
+    // Fallback name when no function is bound
     return suffix.charAt(0).toLowerCase() + suffix.slice(1);
   }
   switch (src.type) {
@@ -79,7 +79,7 @@ export function baseVarName(src: VarNameSource): string {
   }
 }
 
-/** 收集页面树中已占用的变量名（props.sectionKey）。 */
+/** Collects the variable names already taken in the page tree (props.sectionKey). */
 export function collectVarNames(nodes: PageNode[]): Set<string> {
   const out = new Set<string>();
   const walk = (list: PageNode[]) => {
@@ -93,7 +93,7 @@ export function collectVarNames(nodes: PageNode[]): Set<string> {
   return out;
 }
 
-/** 生成不重复变量名：base 冲突时追加最小可用数字后缀（base2、base3…）。 */
+/** Generates a unique variable name: on a base collision it appends the smallest available numeric suffix (base2, base3, ...). */
 export function generateVarName(src: VarNameSource, existing: Set<string>): string {
   const base = baseVarName(src);
   if (!existing.has(base)) return base;
@@ -103,29 +103,29 @@ export function generateVarName(src: VarNameSource, existing: Set<string>): stri
   }
 }
 
-/** 标识符词边界安全的变量名替换（不重写 oldName2 / xoldName 这类更长标识符）。 */
+/** Variable-name replacement that is safe at identifier word boundaries (does not rewrite longer identifiers like oldName2 / xoldName). */
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
- * 树内字符串叶子重写：
- * - `{{ }}` 表达式段内的变量引用（词边界安全）；
- * - 整串裸引用 `oldName` 或 `oldName.路径`（遗留链参数「key.字段」形态）。
- * 其余文本原样保留。
+ * Rewrites string leaves inside the tree:
+ * - variable references inside `{{ }}` expression segments (word-boundary safe);
+ * - whole-string bare references `oldName` or `oldName.path` (the legacy chain-param "key.field" shape).
+ * All other text is kept verbatim.
  */
 export function rewriteVarRefsInString(s: string, oldName: string, newName: string): string {
   const esc = escapeRegExp(oldName);
   const token = new RegExp(`(?<![A-Za-z0-9_$])${esc}(?![A-Za-z0-9_$])`, 'g');
   let out = s.replace(/\{\{[^}]*\}\}/g, (seg) => seg.replace(token, newName));
-  // 裸引用：整串恰为 oldName 或以 oldName. 开头
+  // Bare reference: the whole string is exactly oldName, or starts with oldName.
   if (!/\{\{/.test(out)) {
     out = out.replace(new RegExp(`^${esc}(?=\\.|$)`), newName);
   }
   return out;
 }
 
-/** 递归重写 props 中的全部字符串叶子（数组/对象内嵌套同样处理）。 */
+/** Recursively rewrites every string leaf inside props (nested arrays/objects included). */
 function rewriteValue(value: unknown, oldName: string, newName: string): unknown {
   if (typeof value === 'string') return rewriteVarRefsInString(value, oldName, newName);
   if (Array.isArray(value)) return value.map((v) => rewriteValue(v, oldName, newName));
@@ -140,8 +140,8 @@ function rewriteValue(value: unknown, oldName: string, newName: string): unknown
 }
 
 /**
- * 改名同步（纯函数）：节点自身变量名 + 全树表达式/裸引用一并重写。
- * newName 非法或与现有变量冲突时原样返回（调用方负责先校验并提示）。
+ * Rename sync (pure function): the node's own variable name plus the whole tree's expressions / bare references are rewritten together.
+ * Returns the input unchanged when newName is invalid or collides with an existing variable (the caller is responsible for validating and prompting first).
  */
 export function renameVariable(nodes: PageNode[], oldName: string, newName: string): PageNode[] {
   if (!isValidVarName(newName) || oldName === newName) return nodes;
@@ -165,15 +165,15 @@ export function renameVariable(nodes: PageNode[], oldName: string, newName: stri
 }
 
 /**
- * 落树命名（拖入/模板实例化时调用，传入**新增子树**）：
- * - 未命名的节点按 §3.1 生成语义变量名（含基础组件——可作动作目标，进补全列表）；
- * - 已命名但与页面现有变量冲突的节点重新生成，且子树内部对该旧名的引用
- *   一并重写（模板内部引用随树整体重写，§9）；
- * - 已命名且无冲突的保留（回读旧页面场景）。
- * 实现：冲突节点先记录（from→to）并保持旧 key，最后统一经 renameVariable
- * 翻转——它同时重写子树内引用与节点自身 key（先改 key 会让 renameVariable
- * 误判 newName 被占用而拒绝重写）。
- * 注意：只对新增/冲突子树调用——不要传整棵页面树。existing 会原地累加新名。
+ * Tree-landing naming (called on drop / template instantiation, given the **newly added subtree**):
+ * - unnamed nodes get semantic variable names per §3.1 (basic components included — they can be action targets and enter the completion list);
+ * - named nodes colliding with existing page variables are regenerated, and references to the old name
+ *   inside the subtree are rewritten as well (template-internal references follow the whole-tree rewrite, §9);
+ * - named nodes without collision are kept (the read-back-old-page scenario).
+ * Implementation: colliding nodes first record (from→to) and keep their old key; at the end everything flips through
+ * renameVariable — which rewrites both in-subtree references and the node's own key (changing the key first would make
+ * renameVariable wrongly treat newName as taken and refuse to rewrite).
+ * Note: call this only for added / colliding subtrees — do not pass the whole page tree. existing accumulates new names in place.
  */
 export function assignVarNames(nodes: PageNode[], existing: Set<string>): PageNode[] {
   const renames: Array<{ from: string; to: string }> = [];
@@ -198,10 +198,10 @@ export function assignVarNames(nodes: PageNode[], existing: Set<string>): PageNo
         );
         existing.add(name);
         if (declared) {
-          // 冲突节点：保持旧 key，记录改名（引用重写在统一阶段执行）
+          // Colliding node: keep the old key and record the rename (reference rewriting runs in the unified pass)
           renames.push({ from: declared, to: name });
         } else {
-          // 全新节点：直接落新名（无旧引用需重写）
+          // Brand-new node: land the new name directly (no old references to rewrite)
           props = { ...n.props, sectionKey: name };
         }
       } else {

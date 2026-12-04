@@ -42,12 +42,15 @@ const isDev = process.env.NODE_ENV === 'development';
 const loginPath = '/user/login';
 
 /**
- * 把 <AntdApp> 的 message/notification/modal 实例注册给非 React 模块
- * （utils/antdApp）。必须在包裹**全部路由**的层挂：登录页是
- * `layout: false`，不经过布局的 childrenRender——此前注册器只挂在已登录
- * 布局里，登录页上「登录成功/失败/MFA 提示」的 message 全部被静默丢弃，
- * antd 还会报 "notice in render" 告警（docs/BUGS.md BUG-022）。
- * 卸载时对称清理，避免残留指向已卸载 holder 的死实例。
+ * Register <AntdApp>'s message/notification/modal instances with non-React
+ * modules (utils/antdApp). It must be mounted on a layer wrapping **all
+ * routes**: the login page is `layout: false` and skips the layout's
+ * childrenRender — the registrar previously lived only inside the authed
+ * layout, so the login page's "login success/failure/MFA prompt" messages
+ * were all silently dropped and antd also reported a "notice in render"
+ * warning (docs/BUGS.md BUG-022).
+ * Clean up symmetrically on unmount so no dead instance keeps pointing at
+ * an unmounted holder.
  */
 const AppApiRegistrar: React.FC = () => {
   const inst = AntdApp.useApp();
@@ -59,22 +62,27 @@ const AppApiRegistrar: React.FC = () => {
 };
 
 /**
- * umi 运行时 innerProvider：包裹整个应用（含 layout:false 的登录页）。
+ * umi runtime innerProvider: wraps the whole application (including the
+ * layout:false login page).
  *
- * 挂载层选择（OPEN-ISSUES #41）：必须在 innerProvider 而不是 rootContainer。
- * umi 渲染链由外到内是 rootContainer（plugin-antd 的 theme ConfigProvider、
- * 本文件的包裹）→ i18nProvider（plugin-locale 的 _LocaleContainer，antd
- * locale=zh_CN 就在这里注入）→ innerProvider → 路由。AntdApp 的
- * modal/message holder 渲染在 AntdApp 所在的 React 层：挂 rootContainer
- * 时 holder 位于 _LocaleContainer 之外，confirm 弹窗按钮拿不到 zh_CN，
- * antd 落回默认英文（取消键渲染成 "Cancel"，page-studio e2e 的
- * 「取 消」定位因此 20s 超时，f56bfa8 引入）；innerProvider 恰好在
- * _LocaleContainer 之内，语言切换也随其响应式更新。
+ * Mount-layer choice (OPEN-ISSUES #41): it must be innerProvider, not
+ * rootContainer. umi's render chain, outside in, is rootContainer
+ * (plugin-antd's theme ConfigProvider, this file's wrapper) -> i18nProvider
+ * (plugin-locale's _LocaleContainer, where antd locale=zh_CN is injected)
+ * -> innerProvider -> routes. AntdApp's modal/message holder renders in the
+ * React layer AntdApp sits in: mounted on rootContainer, the holder lands
+ * outside _LocaleContainer, so confirm dialog buttons never see zh_CN and
+ * antd falls back to default English (the cancel key renders as "Cancel",
+ * and page-studio e2e's cancel-key locator therefore timed out after 20s,
+ * introduced by f56bfa8); innerProvider sits just inside _LocaleContainer,
+ * and locale switches update reactively with it.
  */
-// <ThemeSync />：主题切换生效器（antd algorithm/token 跟随 data-theme，
-// 详见组件头注）。必须在 innerProvider（ConfigProvider 之内、路由之外），
-// 且置于 {container} 之后——web/tests/appAntdRoot.test.ts 的正则合同以
-// 「首个 }」截断函数体，提前出现的 JSX 注释/组件花括号会截掉 {container}。
+// <ThemeSync />: the theme switch applicator (antd algorithm/token follows
+// data-theme, see the component header comment). It must live in
+// innerProvider (inside ConfigProvider, outside routes) and be placed after
+// {container} — the regex contract in web/tests/appAntdRoot.test.ts cuts the
+// function body at "the first }", so an earlier JSX comment/component brace
+// would truncate {container}.
 export const innerProvider = (container: React.ReactNode) => (
   <AntdApp>
     <AppApiRegistrar />
@@ -108,8 +116,9 @@ function normalizePermissionIDs(perms: PermissionResponse | undefined): string[]
  * @see  https://umijs.org/zh-CN/plugins/plugin-initial-state
  * */
 export async function getInitialState(): Promise<InitialState> {
-  // <html lang> 与生效 locale 同步（axe html-has-lang）：locale 切换经
-  // umi_locale 整页重载，引导期此处重设即可覆盖所有切换路径。
+  // Keep <html lang> in sync with the effective locale (axe html-has-lang):
+  // locale switches go through a full umi_locale page reload, so resetting it
+  // here during bootstrap covers every switch path.
   if (typeof getLocale === 'function') {
     document.documentElement.lang = getLocale();
   }
@@ -140,7 +149,8 @@ export async function getInitialState(): Promise<InitialState> {
         userid: currentUser.username,
         access: accessTokens.join(','),
         roles: roleNames,
-        // 此前漏传，顶栏头像恒为占位图标（docs/BUGS.md BUG-012）。
+        // Previously omitted: the top-bar avatar always fell back to the
+        // placeholder icon (docs/BUGS.md BUG-012).
         avatar: normalizeAvatarSrc(currentUser.avatar),
         nickname: currentUser.nickname || currentUser.username,
       };
@@ -149,7 +159,8 @@ export async function getInitialState(): Promise<InitialState> {
       if (status === 401 || status === 400) {
         localStorage.removeItem('token');
       }
-      // 身份失效：可访问菜单缓存一并失效，避免下个登录复用旧身份的菜单
+      // Identity is gone: invalidate the accessible-menu cache too, so the
+      // next login never reuses the previous identity's menus
       resetAccessibleMenus();
       history.push(loginPath);
       return undefined;
@@ -159,7 +170,7 @@ export async function getInitialState(): Promise<InitialState> {
   const { location } = history;
   if (location.pathname !== loginPath) {
     const authedState = await loadAuthedInitialState(fetchUserInfo);
-    // 站点配置（公开端点，fail-open 到构建期默认）
+    // Site config (public endpoint, fail-open to build-time defaults)
     let siteConfig: SiteConfig | undefined;
     try {
       siteConfig = await fetchSiteConfig();
@@ -167,8 +178,9 @@ export async function getInitialState(): Promise<InitialState> {
       siteConfig = undefined;
     }
 
-    // 壳层 token 跟启动期主题：defaultSettings 是静态亮色，暗色偏好用户
-    // 首帧就得拿到暗色 sider/header token（layoutTokenFor 见 defaultSettings）
+    // Shell tokens follow the boot-time theme: defaultSettings is statically
+    // light, so dark-preference users must get dark sider/header tokens in
+    // the first frame (layoutTokenFor, see defaultSettings)
     const bootTheme = initThemeAttr();
     return {
       fetchUserInfo,
@@ -189,7 +201,7 @@ export async function getInitialState(): Promise<InitialState> {
   };
 }
 
-// ProLayout 支持的api https://procomponents.ant.design/components/layout
+// ProLayout supported api https://procomponents.ant.design/components/layout
 export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) => {
   const isAuthed = !!initialState?.currentUser;
 
@@ -249,7 +261,8 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
   };
 
   return {
-    // 站点配置覆盖（logo/title），未配置回退构建期默认
+    // Site config overrides (logo/title); fall back to build-time defaults
+    // when not configured
     ...(initialState?.siteConfig?.logoUrl ? { logo: initialState.siteConfig.logoUrl } : {}),
     actionsRender: () => [<HeaderActions key="header-actions" />],
     splitMenus: false,
@@ -261,7 +274,8 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
         gameId: initialState?.scope?.gameId || '',
         env: initialState?.scope?.env || '',
         consoleMenuRevision: initialState?.consoleMenuRevision || 0,
-        // 语言切换时重新请求并按新 locale 解析动态菜单标签。
+        // Re-request on locale switch and resolve dynamic menu labels with
+        // the new locale.
         locale: typeof getLocale === 'function' ? getLocale() : '',
       },
       request: async (params, defaultMenuData) => {
@@ -271,9 +285,10 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
         try {
           const locale = getLocale();
           const consoleMenu = await getConsoleMenu(locale);
-          // /console 子树由 ConsoleMenuSpec 唯一驱动：后端已从 menu_items
-          // （menu.AccessibleTree 权限过滤）+ 挂载页面组装，前端不再叠加
-          // accessible 菜单合并层。
+          // The /console subtree is driven solely by ConsoleMenuSpec: the
+          // backend already assembles it from menu_items (permission-filtered
+          // by menu.AccessibleTree) plus mounted pages; the frontend no
+          // longer adds an accessible-menu merge layer.
           return buildMenuFromConsoleSpec(
             defaultMenuData as RuntimeMenuItem[],
             consoleMenu,
@@ -287,7 +302,8 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
     },
     avatarProps: {
       src: initialState?.currentUser?.avatar,
-      // 无头像时用姓名首字母占位，不再是清一色的通用图标（BUG-012）。
+      // Without an avatar, fall back to the person's initials instead of the
+      // generic icon everywhere (BUG-012).
       icon: initialState?.currentUser?.avatar ? undefined : (
         <AvatarFallback
           initials={avatarInitials(
@@ -320,12 +336,14 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
       : [],
     menuHeaderRender: undefined,
     childrenRender: (children) => {
-      // AntdApp 上下文已在 rootContainer 层全局提供（含登录页），此处不再重复包裹。
+      // AntdApp context is already provided globally at the rootContainer
+      // layer (login page included); do not wrap it again here.
       return (
         <>
           <ScopeMenuRefresher />
           {children}
-          {/* #17：登录后 popup 公告（shouldPopup）逐条弹窗确认，服务端 dismiss 持久化 */}
+          {/* #17: after login, popup announcements (shouldPopup) confirm one
+              by one, with server-side dismiss persistence */}
           {isAuthed && <AnnouncementPopup />}
           {isDev && (
             <SettingDrawer
@@ -348,15 +366,17 @@ export const layout: RunTimeLayoutConfig = ({ initialState, setInitialState }) =
 };
 
 /**
- * @name request 配置
- * @doc https://umijs.org/docs/max/request#配置
+ * @name request configuration
+ * @doc https://umijs.org/docs/max/request#configuration
  */
 /**
- * antd 运行时配置（plugin-antd modify 钩子——注意键名是 `antd`；早前导出的
- * `theme` 不在插件键清单里，实际从未生效）：
- * - 启动期按当前主题套 × 生效明暗给出 algorithm/token，首帧即正确
- *   （非默认偏好用户不闪默认屏）；
- * - 之后的切换由 innerProvider 里的 <ThemeSync> 实时推送。
+ * antd runtime config (plugin-antd modify hook — note the key is `antd`;
+ * the `theme` exported earlier was not in the plugin key list, so it never
+ * actually took effect):
+ * - at boot, derive algorithm/token from the current theme times the
+ *   effective light/dark mode, so the first frame is already correct
+ *   (non-default-preference users never flash the default screen);
+ * - later switches are pushed live by <ThemeSync> in innerProvider.
  */
 export const antd = (memo: { theme?: ThemeConfig } & Record<string, unknown>) => ({
   ...memo,

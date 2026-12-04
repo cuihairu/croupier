@@ -4,7 +4,8 @@ import type { FunctionDescriptor } from './functions';
 
 export type { LocalizedText };
 
-/** 遗留短 key → BCP47 的读取兜底映射（仅读取侧，出口一律 BCP47 key）。 */
+/** Read-side fallback mapping from legacy short keys to BCP47 (read side only;
+    every output uses BCP47 keys). */
 const LEGACY_LOCALE_KEYS: Record<string, string> = {
   zh: 'zh-CN',
   zh_cn: 'zh-CN',
@@ -13,10 +14,13 @@ const LEGACY_LOCALE_KEYS: Record<string, string> = {
 };
 
 /**
- * 服务边界归一：任何本地化形态（BCP47 key、遗留短 key、裸字符串）归一为
- * BCP47 契约形态。D7 放宽后按输入 key 原样透传，不再强制输出双 key：
- * 裸字符串归一到系统默认语言 `zh-CN` 单 key；遗留短 key 读取兜底映射且
- * 不覆盖既有 canonical 值；其余 BCP47 key（如 ja-JP）原样保留不丢弃。
+ * Service-boundary normalization: every localized shape (BCP47 key, legacy
+ * short key, bare string) is normalized to the BCP47 contract shape. After
+ * the D7 relaxation, input keys pass through unchanged and no double key is
+ * forced on output: bare strings normalize to the single system-default
+ * `zh-CN` key; legacy short keys fall back to the mapping without overriding
+ * existing canonical values; all other BCP47 keys (such as ja-JP) are kept as
+ * is and never dropped.
  */
 export function normalizeLocalizedText(
   value?: LocalizedText | string | Record<string, string>,
@@ -97,8 +101,9 @@ export interface FunctionInstance {
   lastSeen?: string;
   gameId?: string;
   env?: string;
-  // 集群聚合标注：该实例条目归属的对端 server 实例（跨实例聚合时远端
-  // 条目携带）；本实例直连的 agent 为空。
+  // Cluster aggregation annotation: the peer server instance this instance
+  // entry belongs to (carried by remote entries when aggregating across
+  // instances); empty for agents connected directly to this instance.
   ownerInstance?: string;
   metadata?: Record<string, unknown>;
 }
@@ -287,7 +292,7 @@ function normalizeRegistryService(item: RawRegistryService): RegistryService {
 }
 
 /**
- * 获取函数摘要列表
+ * Get the function summary list
  */
 export async function getFunctionSummary(params?: {
   gameId?: string;
@@ -320,7 +325,7 @@ export async function getFunctionSummary(params?: {
 }
 
 /**
- * 获取函数详细信息
+ * Get function details
  */
 export async function getFunctionDetail(
   functionId: string,
@@ -336,7 +341,7 @@ export async function getFunctionDetail(
 }
 
 /**
- * 获取函数调用历史
+ * Get function invocation history
  */
 export async function getFunctionCalls(params?: {
   functionId?: string;
@@ -370,7 +375,7 @@ export async function getFunctionCalls(params?: {
 }
 
 /**
- * 获取单个调用详情
+ * Get details for a single invocation
  */
 export async function getFunctionCall(callId: string): Promise<FunctionCallRecord> {
   const item = await request<RawFunctionCallRecord>(`/api/v1/function-calls/${callId}`, {
@@ -380,14 +385,14 @@ export async function getFunctionCall(callId: string): Promise<FunctionCallRecor
 }
 
 /**
- * 取消正在运行的调用
+ * Cancel a running invocation
  */
 export async function cancelFunctionCall(callId: string): Promise<void> {
   return request(`/api/v1/function-calls/${callId}/cancel`, { method: 'POST' });
 }
 
 /**
- * 获取函数实例列表
+ * Get the function instance list
  */
 export async function getFunctionInstances(params?: {
   functionId?: string;
@@ -395,7 +400,7 @@ export async function getFunctionInstances(params?: {
   env?: string;
   status?: string;
 }): Promise<{ instances: FunctionInstance[]; total: number }> {
-  // 后端 API: GET /api/v1/functions/instances (all) or /api/v1/functions/:id/instances
+  // Backend API: GET /api/v1/functions/instances (all) or /api/v1/functions/:id/instances
   const { functionId, ...queryParams } = params || {};
   const url = functionId
     ? `/api/v1/functions/${encodeURIComponent(functionId)}/instances`
@@ -419,7 +424,7 @@ export async function getFunctionInstances(params?: {
 }
 
 /**
- * 获取注册表服务列表
+ * Get the registry service list
  */
 export async function getRegistryServices(params?: {
   gameId?: string;
@@ -440,7 +445,7 @@ export async function getRegistryServices(params?: {
 }
 
 /**
- * 批量操作函数
+ * Batch operate on functions
  */
 export async function batchUpdateFunctions(params: {
   functionIds: string[];
@@ -482,7 +487,7 @@ export async function batchUpdateFunctions(params: {
 }
 
 /**
- * 搜索函数
+ * Search functions
  */
 export async function searchFunctions(params: {
   query: string;
@@ -517,7 +522,7 @@ export async function searchFunctions(params: {
 }
 
 /**
- * 获取函数资源
+ * Get function resources
  */
 export async function getFunctionResources(params?: {
   gameId?: string;
@@ -533,7 +538,7 @@ export async function getFunctionResources(params?: {
 }
 
 /**
- * 获取函数标签
+ * Get function labels
  */
 export async function getFunctionTags(params?: {
   gameId?: string;
@@ -553,21 +558,21 @@ export async function getFunctionTags(params?: {
 
 /**
  * ============================================================================
- * OpenAPI 3.0.3 增强功能
+ * OpenAPI 3.0.3 enhancements
  * ============================================================================
  */
 
 /**
- * 获取函数的 OpenAPI 3.0.3 完整规范（增强版）
- * @param functionId 函数 ID
- * @returns 完整的 OpenAPI 3.0.3 Operation Object，包含扩展字段
+ * Get the full OpenAPI 3.0.3 specification for a function (enhanced version)
+ * @param functionId function ID
+ * @returns complete OpenAPI 3.0.3 Operation Object, including extension fields
  */
 export async function getFunctionOpenAPIDetail(functionId: string): Promise<{
   operationId: string;
   summary?: string;
   description?: string;
   tags?: string[];
-  // OpenAPI 扩展字段
+  // OpenAPI extension fields
   extensions?: {
     'x-resource'?: string;
     'x-risk'?: 'safe' | 'warning' | 'high' | 'danger';
@@ -575,7 +580,7 @@ export async function getFunctionOpenAPIDetail(functionId: string): Promise<{
     'x-enabled'?: boolean;
     'x-permission'?: string;
   };
-  // 请求/响应 schema
+  // Request/response schema
   requestBody?: JSONValue;
   responses?: JSONValue;
   parameters?: JSONValue[];
@@ -584,9 +589,9 @@ export async function getFunctionOpenAPIDetail(functionId: string): Promise<{
 }
 
 /**
- * 批量获取多个函数的 OpenAPI 规范
- * @param functionIds 函数 ID 列表
- * @returns OpenAPI Operation Object 映射
+ * Batch-fetch the OpenAPI specifications for multiple functions
+ * @param functionIds list of function IDs
+ * @returns mapping of OpenAPI Operation Objects
  */
 export async function batchGetFunctionOpenAPI(
   functionIds: string[],

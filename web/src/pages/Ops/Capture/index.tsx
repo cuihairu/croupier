@@ -36,8 +36,9 @@ import {
 const { TextArea } = Input;
 const { Text, Paragraph } = Typography;
 
-// 空骨架：三段闸的规则数组留空 = 只采不限（与配置文件语义一致），
-// 供运维复制后按游戏拓扑填规则，而不是对着空白 JSON 猜形状。
+// Empty skeleton: the three gate sections' rule arrays left empty = capture everything with no
+// restrictions (same semantics as the config file), so ops can copy it and fill rules per the
+// game topology instead of guessing the shape against a blank JSON.
 const GATES_TEMPLATE = `{
   "reconcile": {
     "rules": [
@@ -81,14 +82,15 @@ export default function OpsCapturePage() {
   const [validation, setValidation] = useState<CaptureGatesValidateResult | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [nodes, setNodes] = useState<OpsNode[]>([]);
-  // 编辑面双模式（todo 4297）：form=结构化表单（GatesFormEditor），json=裸
-  // JSON。content 字符串仍是唯一真值——表单只是 JSON 生产者：进表单模式时
-  // 从 content 解析（坏 JSON 拦在模式切换外留在 json 面），表单内每次编辑
-  // 立即序列化回 content；发布/校验链只认 content，零改动。
+  // Editor dual mode (todo 4297): form=structured form (GatesFormEditor), json=raw JSON.
+  // The content string remains the single source of truth - the form is only a JSON producer:
+  // entering form mode parses from content (bad JSON is blocked at the mode switch and stays on
+  // the json side), and every edit inside the form is serialized back into content immediately;
+  // the publish/validate chain only reads content, unchanged.
   const [mode, setMode] = useState<'form' | 'json'>('json');
   const [formState, setFormState] = useState<GatesFormState>(emptyGatesForm);
 
-  // 编辑内容变化即作废上一次校验结论（结论只对当时的 JSON 负责）。
+  // Any content change invalidates the previous validation verdict (a verdict only covers the JSON as it was).
   const updateContent = useCallback((next: string) => {
     setContent(next);
     setValidation(null);
@@ -138,9 +140,9 @@ export default function OpsCapturePage() {
     }
   }, [message, updateContent]);
 
-  // 生效对账数据源：节点 labels 由 agent 注册/重注册上报
-  // （captureGatesRevision=最近生效版本；role=capture 标识 capture-agent）。
-  // 对账失败不打断编辑面（节点列表不可得 ≠ 规则不可用）。
+  // Applied-reconciliation data source: node labels reported by the agent on register/re-register
+  // (captureGatesRevision = last applied version; role=capture marks a capture-agent).
+  // A failed reconciliation does not interrupt the editor (no node list does not mean the rules are unusable).
   const loadNodes = useCallback(async () => {
     try {
       const resp = await listOpsNodes();
@@ -158,8 +160,9 @@ export default function OpsCapturePage() {
   const publish = useCallback(async () => {
     setPublishing(true);
     try {
-      // 乐观锁基线=编辑面加载时看到的版本：被抢先发布则 409（服务端消息
-      // 透传），防两人基于同一旧内容互相覆盖；未发布过（version=0）不带锁。
+      // Optimistic-lock baseline = the version seen when the editor loaded: a preempted publish
+      // returns 409 (server message passed through), preventing two people from overwriting each
+      // other from the same stale content; never-published (version=0) carries no lock.
       const resp = await publishCaptureGates({
         content,
         baseVersion: state?.version || undefined,
@@ -189,9 +192,10 @@ export default function OpsCapturePage() {
     }
   }, [content, load, loadNodes, message, state?.version]);
 
-  // dry-run 预检：服务端 lint + config.ValidateGates（与 agent 生效同一校验
-  // 实现）。失败原因就地展示（错误文本即 agent apply 会报的同一句），不弹
-  // 全局 toast——校验是表单级反馈，留存在编辑面上比一闪而过的 toast 有用。
+  // dry-run precheck: server-side lint + config.ValidateGates (the same validation implementation
+  // the agent applies). Failure reasons are shown in place (the error text is the exact message
+  // agent apply would report) without a global toast - validation is form-level feedback, and
+  // staying on the editor is more useful than a toast that flashes by.
   const validate = useCallback(async () => {
     setValidating(true);
     try {
@@ -216,9 +220,10 @@ export default function OpsCapturePage() {
 
   const unpublished = !state || state.version === 0;
 
-  // desired vs applied（appliedRevision 上报链）：capture agent 自报的
-  // 生效版本与当前 desired 版本对账。汇总逻辑在 utils/captureGatesApply
-  // （/risk/strategies 风控策略页复用）；自报滞后正常（30s 拉取 + 重注册）。
+  // desired vs applied (appliedRevision reporting chain): the applied version self-reported by
+  // capture agents is reconciled against the current desired version. The summarization lives in
+  // utils/captureGatesApply (reused by the /risk/strategies page); self-report lag is normal
+  // (30s polling + re-registration).
   const applySummary = useMemo(
     () => summarizeGatesApply(nodes, state?.version ?? 0),
     [nodes, state?.version],

@@ -1,12 +1,14 @@
 /**
- * 权限树的数据层：把「角色 → 资源 → 操作」组装成可渲染的树。
+ * Data layer for the permission tree: assembles role -> resource -> action
+ * into a renderable tree.
  *
- * 与渲染组件分开是为了让判定逻辑可以纯函数测试——「某项到底算不算已授权」
- * 是这个页面唯一容易出错的判断（BUG-020）。
+ * Kept separate from the rendering component so the decision logic can be
+ * tested as pure functions - "whether an item counts as granted" is the only
+ * error-prone decision on this page (BUG-020).
  */
 
 export type PermissionCatalogEntry = {
-  /** 权限 id，形如 `resource:action` */
+  /** Permission id, in the form `resource:action` */
   id: string;
   name: string;
   description?: string;
@@ -20,16 +22,17 @@ export type RoleGrant = {
 
 export type ActionNode = {
   key: string;
-  /** 权限 id（`resource:action`）。资源节点为 `*` 通配时会是 `resource:*` */
+  /** Permission id (`resource:action`). When the resource node is the `*` wildcard it becomes `resource:*` */
   id: string;
   action: string;
   name: string;
   description?: string;
-  /** 该角色是否被授予了这一项 */
+  /** Whether this item is granted to the role */
   granted: boolean;
   /**
-   * 授予来源：非空表示这项权限并不在当前角色的授权里，而是被别的角色
-   * 或账号级通配（`*` / `admin:all`）覆盖。用于在灰项上说明「为什么也是绿的」。
+   * Grant source: non-empty means this permission is not in the current role's
+   * grants but is covered by another role or an account-level wildcard
+   * (`*` / `admin:all`). Used to explain on grayed-out items why they are also green.
    */
   grantedBy?: string;
 };
@@ -39,7 +42,7 @@ export type ResourceNode = {
   resource: string;
   name: string;
   actions: ActionNode[];
-  /** 该资源下已授权项数 / 总项数 */
+  /** Granted items / total items under this resource */
   grantedCount: number;
 };
 
@@ -49,22 +52,22 @@ export type RoleNode = {
   resources: ResourceNode[];
   grantedCount: number;
   actionCount: number;
-  /** 该角色没有任何显式权限 */
+  /** The role holds no explicit permission */
   empty: boolean;
 };
 
 export type PermissionTree = {
   roles: RoleNode[];
-  /** 全量已授权项数（跨角色去重后的并集口径） */
+  /** Total granted items (deduplicated union across roles) */
   totalGranted: number;
-  /** 全量条目数（跨角色计，同一权限被多角色授予则重复计入） */
+  /** Total items (counted across roles; a permission granted by multiple roles is counted repeatedly) */
   totalActions: number;
 };
 
-/** 通配 id：等价于全部权限。 */
+/** Wildcard id: equivalent to all permissions. */
 const GLOBAL_WILDCARDS = new Set(['*', 'admin:all']);
 
-/** 把权限 id 拆成资源与操作；与后端 rbac.SplitLogicalPermission 同语义。 */
+/** Splits a permission id into resource and action; same semantics as the backend rbac.SplitLogicalPermission. */
 export function splitPermissionId(id: string): { resource: string; action: string } {
   const normalized = (id || '').trim().toLowerCase();
   if (normalized === '' || GLOBAL_WILDCARDS.has(normalized)) {
@@ -72,7 +75,7 @@ export function splitPermissionId(id: string): { resource: string; action: strin
   }
   const idx = normalized.indexOf(':');
   if (idx < 0) {
-    // 无冒号：整串即资源，操作通配（与后端一致，不按 '.' 猜切分）
+    // No colon: the whole string is the resource with a wildcard action (matches the backend; no '.' guess-splitting)
     return { resource: normalized, action: '*' };
   }
   const rawResource = normalized.slice(0, idx).trim();
@@ -83,12 +86,12 @@ export function splitPermissionId(id: string): { resource: string; action: strin
   };
 }
 
-/** 账号级通配：`*` 与 `admin:all` 覆盖一切。 */
+/** Account-level wildcards: `*` and `admin:all` cover everything. */
 export function hasGlobalWildcard(permissionIds: readonly string[]): boolean {
   return permissionIds.some((id) => GLOBAL_WILDCARDS.has((id || '').trim().toLowerCase()));
 }
 
-/** 某角色是否持有 `resource:action`。`resource:all` 等价于该资源全部操作。 */
+/** Whether a role holds `resource:action`. `resource:all` equals every action of that resource. */
 export function roleGrants(
   rolePermissionIds: readonly string[],
   resource: string,
@@ -109,19 +112,21 @@ function titleCase(s: string): string {
 }
 
 /**
- * 构建角色 → 资源 → 操作 的树。
+ * Builds the role -> resource -> action tree.
  *
- * 关键设计：**资源轴来自权限目录**（catalog），而不是来自「已授权 id」。
- * 只用已授权 id 的话，灰掉的「未授权」操作根本没有数据来源，页面就只能列出
- * 已有的东西——看上去像「全部都有权限」，正是 BUG-020 要消灭的假象。
- * 目录缺失（catalog 为空）时退化为「只用已授权 id」，仍不会崩。
+ * Key design: **the resource axis comes from the permission catalog**, not from
+ * the granted ids. With granted ids alone, grayed-out "ungranted" actions would
+ * have no data source at all and the page could only list what already exists -
+ * looking like "everything is granted", exactly the illusion BUG-020 removes.
+ * When the catalog is missing (empty catalog), it degrades to granted ids only
+ * and still does not crash.
  */
 export function buildPermissionTree(
   roles: readonly RoleGrant[],
   catalog: readonly PermissionCatalogEntry[],
   fallbackMessage: (id: string) => string = (id) => id,
 ): PermissionTree {
-  // 资源 → 操作 → 元信息。目录优先（带 name/description）
+  // resource -> action -> meta info. Catalog entries take precedence (they carry name/description)
   const resourceActions = new Map<string, Map<string, PermissionCatalogEntry>>();
   for (const entry of catalog || []) {
     const id = (entry.id || '').trim();
@@ -136,7 +141,7 @@ export function buildPermissionTree(
     actions.set(action, { ...entry, id });
   }
 
-  // 账号级并集：用于「别的角色也授过」的说明与全量口径
+  // Account-level union: used for the "also granted by other roles" note and the totals
   const union = new Set<string>();
   for (const r of roles || []) {
     for (const id of r.permissionIds || []) {
@@ -151,7 +156,7 @@ export function buildPermissionTree(
     const roleIds = (grant.permissionIds || []).map((id) => (id || '').trim().toLowerCase());
     const roleHasWildcard = hasGlobalWildcard(roleIds);
 
-    // 该角色可见的资源 = 目录里的全部资源 + 该角色 id 里出现但目录没有的资源
+    // Resources visible to the role = all catalog resources + resources appearing in the role's ids but missing from the catalog
     const resourceNames = new Set<string>(resourceActions.keys());
     for (const id of roleIds) {
       const { resource } = splitPermissionId(id);
@@ -163,7 +168,7 @@ export function buildPermissionTree(
     let roleActions = 0;
     for (const resource of [...resourceNames].sort()) {
       const catalogActions = resourceActions.get(resource);
-      // 资源下的操作 = 目录里的 + 该角色持有的（目录缺失时只剩后者）
+      // Actions under a resource = catalog ones + ones the role holds (missing catalog leaves only the latter)
       const actionNames = new Set<string>(catalogActions ? catalogActions.keys() : []);
       for (const id of roleIds) {
         const split = splitPermissionId(id);
@@ -171,7 +176,7 @@ export function buildPermissionTree(
           actionNames.add(split.action);
         }
       }
-      // 持有 resource:* 时补一条通配操作，否则「该资源全部可操作」会看不见
+      // When resource:* is held, add a wildcard action entry, otherwise "all actions allowed on this resource" would stay invisible
       if (
         roleHasWildcard ||
         roleIds.includes(`${resource}:*`) ||
@@ -192,7 +197,7 @@ export function buildPermissionTree(
           name: meta?.name || fallbackMessage(id),
           description: meta?.description,
           granted,
-          // 没被当前角色授予、但并集里有 → 说明是被别的角色/通配覆盖
+          // Not granted by the current role but present in the union -> covered by another role/wildcard
           grantedBy: !granted && unionWildcard ? 'wildcard' : undefined,
         };
       });

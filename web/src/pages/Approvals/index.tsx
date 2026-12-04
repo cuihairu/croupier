@@ -47,8 +47,9 @@ const stateText = (state: Approval['state'], intl: ReturnType<typeof useIntl>) =
 
 export default function ApprovalsPage() {
   const intl = useIntl();
-  // 当前页数据副本：审批动作按 id 在当前页定位记录，在 request 成功后同步
-  // 全局 scope（GameSelector）订阅：见 useScopeReload 模块注释
+  // Local copy of the current page data: approval actions locate the record by id on this page and
+  // sync it after request succeeds
+  // Global scope (GameSelector) subscription: see the useScopeReload module comment
   const { scopeKey } = useScope();
   const [data, setData] = useState<Approval[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>('todo');
@@ -211,7 +212,7 @@ export default function ApprovalsPage() {
       .catch(() => {});
   }, []);
 
-  // deep-link：/approvals?approvalId=xxx 直接打开详情（站内信/申请人跳转入口）
+  // deep-link: /approvals?approvalId=xxx opens the detail directly (in-app message/applicant jump entry)
   useEffect(() => {
     const approvalId = new URLSearchParams(window.location.search).get('approvalId');
     if (approvalId) void view(approvalId);
@@ -225,10 +226,10 @@ export default function ApprovalsPage() {
         onChange={(key) => {
           const next = key as ViewMode;
           setViewMode(next);
-          // 待我审批聚焦 pending；我发起的/全部默认查全部状态
+          // "My pending" focuses on pending; "Initiated by me"/"All" default to all statuses
           setState(next === 'todo' ? 'pending' : '');
-          // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-          // ProTable 内部 debounce + abort 合并，不会出现错序数据
+          // Filter change returns to page 1: the double trigger from params change and setPageInfo
+          // is merged by ProTable's internal debounce + abort, so data never arrives out of order
           actionRef.current?.setPageInfo?.({ current: 1 });
         }}
         items={[
@@ -386,8 +387,8 @@ export default function ApprovalsPage() {
         search={false}
         options={false}
         toolBarRender={false}
-        // scopeKey：顶栏切游戏后触发 ProTable 重发请求（数据按全局 scope 过滤，
-        // request 不解构该键，不会进查询串）
+        // scopeKey: switching games in the top bar re-issues the ProTable request (data filtered by
+        // global scope; request does not destructure this key, so it never enters the query string)
         params={{ viewMode, state, functionId, gameId, env, actor, riskFilter, descs, scopeKey }}
         request={async ({
           current = 1,
@@ -401,7 +402,7 @@ export default function ApprovalsPage() {
           riskFilter: risk,
         }) => {
           const qs = new URLSearchParams();
-          // 我发起的：服务端强制按当前登录人过滤；其余视图按状态过滤
+          // Initiated by me: the server forces filtering by the current user; other views filter by status
           if (vm === 'mine') qs.set('mine', 'true');
           if (stateFilter) qs.set('status', stateFilter);
           if (fnFilter) qs.set('functionId', fnFilter);
@@ -414,11 +415,12 @@ export default function ApprovalsPage() {
           try {
             const json = await listApprovals(Object.fromEntries(qs));
             const rows = json.approvals || [];
-            // 审批动作按当前页记录定位，同步一份到本地 state
+            // Approval actions locate records on the current page; keep a copy synced into local state
             setData(rows);
-            // 原 filtered 语义：风险条件在服务端过滤外，再按 descriptor 风险
-            // 对当前页做客户端二次过滤（descs 进入 params，descriptors 晚到时
-            // 触发一次重查以对齐原“descMap 就绪后自动重算”的行为）
+            // Original filtered semantics: beyond the server-side filter on risk conditions, apply a
+            // second client-side pass over the current page by descriptor risk (descs enters params;
+            // when descriptors arrive late it triggers one re-query to match the original
+            // "recompute once descMap is ready" behavior)
             const wantRisk = (risk || '').trim().toLowerCase();
             const visible = wantRisk
               ? rows.filter((r) => {
@@ -542,7 +544,7 @@ export default function ApprovalsPage() {
                 <Button size="small" onClick={() => view(r.id)}>
                   <FormattedMessage id="pages.approvals.button.view" defaultMessage="查看" />
                 </Button>
-                {/* 我发起的视图只读：两人规则下申请人无权审批自己的申请 */}
+                {/* Initiated-by-me view is read-only: under the two-person rule the applicant may not approve their own request */}
                 {viewMode !== 'mine' && r.state === 'pending' && (
                   <Button size="small" type="primary" onClick={() => approve(r.id)}>
                     <FormattedMessage id="pages.approvals.button.approve" defaultMessage="通过" />
@@ -590,8 +592,8 @@ export default function ApprovalsPage() {
                   size="small"
                   onClick={() =>
                     history.push(
-                      // 只按审批人过滤，绝不回退到 actor（申请人）：
-                      // 拿申请人查 approval_approve 只会得到错误数据（BUG-025）
+                      // Filter only by approver, never fall back to actor (the applicant):
+                      // querying approval_approve by applicant returns wrong data (BUG-025)
                       `/admin/operation-logs?actor=${encodeURIComponent(current.approver || '')}&kind=approval_approve`,
                     )
                   }
@@ -607,7 +609,7 @@ export default function ApprovalsPage() {
                   size="small"
                   onClick={() =>
                     history.push(
-                      // 同上：只按审批人过滤（BUG-025）
+                      // Same as above: filter only by approver (BUG-025)
                       `/admin/operation-logs?actor=${encodeURIComponent(current.approver || '')}&kind=approval_reject`,
                     )
                   }

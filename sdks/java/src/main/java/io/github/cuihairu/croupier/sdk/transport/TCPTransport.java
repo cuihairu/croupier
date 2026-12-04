@@ -45,7 +45,8 @@ public class TCPTransport implements TransportClient {
     private final int timeoutMs;
     private javax.net.ssl.SSLSocketFactory socketFactory;
     private String serverName;
-    // 入站 worker 数覆盖：1 = 串行模式（单线程游戏服兼容）。<=0 用默认。
+    // Inbound worker count override: 1 = serial mode (compatible with
+    // single-threaded game servers). <=0 uses the default.
     private volatile int inboundWorkerOverride;
     private Socket socket;
     private InputStream inputStream;
@@ -72,8 +73,9 @@ public class TCPTransport implements TransportClient {
 
     /** Sets the inbound request listener; inbound dispatch is enabled only when set. */
     /**
-     * 覆盖入站 worker 数（须在 connect() 前调用）。1 = 串行模式：
-     * handler 顺序执行互不并发——单线程游戏服务器应设为 1。
+     * Overrides the inbound worker count (must be called before connect()).
+     * 1 = serial mode: handlers run sequentially without concurrency —
+     * single-threaded game servers should set this to 1.
      */
     public void setInboundWorkerCount(int workers) {
         this.inboundWorkerOverride = workers;
@@ -113,8 +115,9 @@ public class TCPTransport implements TransportClient {
     }
 
     /**
-     * TLS transport：通过 SSLSocketFactory 建立加密会话（insecure=false 时使用）。
-     * serverName 非 null 时启用端点名校验（防中间人）。
+     * TLS transport: establishes an encrypted session via an SSLSocketFactory
+     * (used when insecure=false). Enables endpoint name verification
+     * (anti-MITM) when serverName is non-null.
      */
     public TCPTransport(String host, int port, int timeoutMs,
                         javax.net.ssl.SSLSocketFactory socketFactory, String serverName) {
@@ -146,10 +149,11 @@ public class TCPTransport implements TransportClient {
         Socket nextSocket = null;
         try {
             if (socketFactory != null) {
-                // 显式控制握手超时：createSocket(host,port) 内部握手不可中断，
-                // 这里用无参 createSocket + connect(timeout) + startHandshake()。
-                // JSSE 对无 peer host 的裸 socket 会跳过主机名校验，
-                // 握手后用 verifyPeerName 显式比对 serverName。
+                // Control the handshake timeout explicitly: the handshake inside
+                // createSocket(host,port) cannot be interrupted, so use the
+                // no-arg createSocket + connect(timeout) + startHandshake() here.
+                // JSSE skips hostname verification on a bare socket without a peer
+                // host; after the handshake, compare serverName explicitly via verifyPeerName.
                 nextSocket = socketFactory.createSocket();
                 nextSocket.connect(new InetSocketAddress(host, port), timeoutMs);
                 nextSocket.setSoTimeout(timeoutMs);
@@ -189,8 +193,9 @@ public class TCPTransport implements TransportClient {
     }
 
     /**
-     * 校验证书 SAN(dNSName)/CN 覆盖 serverName（裸 SSLSocket 上 serverName
-     * 与连接主机不同时 JSSE 不会自动比对，需显式校验防中间人）。
+     * Verifies the certificate SAN(dNSName)/CN covers serverName (on a bare
+     * SSLSocket, JSSE does not compare automatically when serverName differs
+     * from the connect host; explicit verification is required to prevent MITM).
      */
     private static void verifyPeerName(javax.net.ssl.SSLSocket socket, String serverName) throws IOException {
         var session = socket.getSession();
@@ -346,9 +351,10 @@ public class TCPTransport implements TransportClient {
                 byte[] body = new byte[payload.length - PROTOCOL_HEADER_SIZE];
                 System.arraycopy(payload, PROTOCOL_HEADER_SIZE, body, 0, body.length);
 
-                // 响应优先按 pending reqId 匹配（保持既有语义：mock/旧对端
-                // 可能用非标准响应 msgId 回帧）；未命中 pending 且是请求帧
-                // 才走 inbound 分发（Agent -> Provider 调用）。
+                // Match responses against the pending reqId first (preserves existing
+                // semantics: mock/legacy peers may reply with a non-standard response
+                // msgId); inbound dispatch (Agent -> Provider calls) only runs when no
+                // pending entry matches and the frame is a request.
                 ResponseLatch latch = pendingResponses.get(reqId);
                 if (latch != null) {
                     latch.signal(body, msgId);
@@ -446,9 +452,11 @@ public class TCPTransport implements TransportClient {
             LOG.debug("No inbound listener for msgId {}", Integer.toHexString(msgId));
             return;
         }
-        // 控制消息（心跳/注册/drain）走独立单 worker 车道，永不 fail-fast：
-        // 业务队列打满（快速失败）不得饿死控制帧，否则 Agent 误判会话死亡
-        // 导致过载升级为连接雪崩（双车道，见 sdk-wire-protocol.md）。
+        // Control messages (heartbeat/register/drain) run on a dedicated
+        // single-worker lane that never fails fast: a full business queue
+        // (fast-fail) must not starve control frames, otherwise the Agent
+        // misjudges the session as dead and overload escalates into a
+        // connection avalanche (two lanes, see sdk-wire-protocol.md).
         if (Protocol.isControlRequest(msgId)) {
             ExecutorService cpool = controlPool();
             cpool.execute(() -> {
@@ -509,9 +517,11 @@ public class TCPTransport implements TransportClient {
             synchronized (this) {
                 pool = this.controlPool;
                 if (pool == null) {
-                    // 控制车道：单 worker + 无界队列，控制帧永不内联/拒绝。
-                    // 与 JS/Python 控制队列语义一致——业务饱和时心跳仍入队
-                    // 并由独立 worker 处理，读循环只投递不被阻塞。
+                    // Control lane: single worker + unbounded queue; control frames
+                    // are never inlined or rejected. Matches the JS/Python control
+                    // queue semantics — when the business side saturates, heartbeats
+                    // still enqueue and are handled by a dedicated worker; the read
+                    // loop only enqueues and is never blocked.
                     pool = new ThreadPoolExecutor(
                         1, 1, 60L, TimeUnit.SECONDS,
                         new java.util.concurrent.LinkedBlockingQueue<>(),
@@ -535,11 +545,13 @@ public class TCPTransport implements TransportClient {
                 pool = this.inboundPool;
                 if (pool == null) {
                     int workers = inboundWorkerCount();
-                    // 有界队列（容量 = workers * 4，与 dispatchInbound 的
-                    // 快速失败阈值一致）+ AbortPolicy：读循环只投递，绝不
-                    // 在调用线程内联执行 handler——否则单个慢业务 handler
-                    // 会阻塞读循环，控制帧（心跳）无法被读到。队列满时
-                    // execute 抛 RejectedExecutionException → 快速失败回空。
+                    // Bounded queue (capacity = workers * 4, consistent with the
+                    // dispatchInbound fast-fail threshold) + AbortPolicy: the read
+                    // loop only enqueues, never runs a handler inline on the calling
+                    // thread — otherwise a single slow business handler would block
+                    // the read loop and control frames (heartbeats) could not be
+                    // read. When the queue is full, execute throws
+                    // RejectedExecutionException → fast-fail with an empty response.
                     pool = new ThreadPoolExecutor(
                         workers, workers, 60L, TimeUnit.SECONDS,
                         new java.util.concurrent.ArrayBlockingQueue<>(workers * 4),

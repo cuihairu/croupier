@@ -1,12 +1,12 @@
-/** 编辑器预览栏（B1）：预览消费与「保存→发布」同一份生成链产出的 PageSpec，
+/** Editor preview bar (B1): preview consumes the PageSpec produced by the same generation chain as "save → publish".
  *
- * 经正式 PageRenderer/CompositeRenderer 渲染，**只替换执行适配器**——模拟执行器
- * 按绑定契约的 outputSchema 合成样例数据，页面结构、区块形态、联动/动作链、分页
- * 与真实页面同源，不再由 PreviewRuntime 另起一套渲染。
+ * Rendered through the official PageRenderer/CompositeRenderer, replacing only the execution adapter — the mock executor
+ * synthesizes sample data per the binding contract's outputSchema, so page structure, block shapes, linkage/action chains, and
+ * pagination all come from the same source as the real page; PreviewRuntime no longer runs a separate rendering pass.
  *
- * 预览请求不落库（无提案/草稿/审计），故不需要 pages:publish 权限。
- * 无法无损编译为 PageSpec 的画布（文本节点、非卡片容器等）或预览请求失败时，
- * 回退到旧 PreviewRuntime 渲染树结构，保证预览始终可用。
+ * Preview requests are not persisted (no proposal/draft/audit), so pages:publish permission is not required.
+ * When a canvas cannot be losslessly compiled to a PageSpec (text nodes, non-card containers, etc.) or the preview request
+ * fails, fall back to rendering the tree structure via the legacy PreviewRuntime so the preview is always available.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Spin, Switch, Tag, Typography } from 'antd';
@@ -31,14 +31,14 @@ import type { PageNode } from './model';
 
 const { Paragraph, Text } = Typography;
 
-/** 预览端点响应：pageSpec 为完整生成产物（GeneratedPageSpec），
- * 含 quality 与 diagnostics 生成元信息（渲染用 PageSpec 为其子集）。 */
+/** Preview endpoint response: pageSpec is the full generated artifact (GeneratedPageSpec),
+ * carrying quality and diagnostics generation metadata (the render-facing PageSpec is a subset of it). */
 type PreviewCompositeResponse = {
   pageKey: string;
   pageSpec: PageSpec & { quality?: string; diagnostics?: Diagnostic[] };
 };
 
-/** 生成质量文案：quality 为服务端机器码，展示须本地化而非英文码值。 */
+/** Generation-quality label: quality is a server-side machine code; the display must be localized rather than showing the raw English code value. */
 const QUALITY_LABEL: Record<string, { id: string; defaultMessage: string }> = {
   ready: {
     id: 'pages.pageStudio.preview.quality.ready',
@@ -72,27 +72,27 @@ export default function PreviewPane({
     (id: string, defaultMessage: string) => intl.formatMessage({ id, defaultMessage }),
     [intl],
   );
-  // fmt 随 intl 重建（Provider 重渲染/语言切换）。直接进 effect 依赖会形成
-  // setState → 重渲染 → 新 fmt → effect 重跑 → setState 的循环，故用 ref 取最新值。
+  // fmt is rebuilt with intl (Provider re-render / locale switch). Putting it directly into effect deps creates a
+  // setState → re-render → new fmt → effect re-run → setState loop, so a ref holds the latest value.
   const fmtRef = useRef(fmt);
   fmtRef.current = fmt;
 
   const [phase, setPhase] = useState<'loading' | 'ready' | 'blocked'>('loading');
   const [spec, setSpec] = useState<PreviewCompositeResponse | null>(null);
-  // error：预览请求被服务端拒绝时的原始错误对象；400 + validation_failed 的
-  // details 由 ErrorDetailList 逐条内联呈现（与保存/发布弹窗共用同一组件），
-  // 而不止一条笼统 message 让前端无从定位。
+  // error: the raw error object when the preview request is rejected by the server; details for 400 + validation_failed
+  // are rendered inline item-by-item by ErrorDetailList (the same component shared with the save/publish dialogs),
+  // instead of one generic message that leaves the frontend unable to locate the cause.
   const [failure, setFailure] = useState<{
     message: string;
     blockers: string[];
     error?: unknown;
   } | null>(null);
-  // 数据来源（B1）：mock = 按契约 outputSchema 合成样例数据（安全、无副作用）；
-  // real = 经服务端校验的草稿执行入口（与发布页同一执行门禁：权限/审批/契约快照）。
+  // Data source (B1): mock = sample data synthesized from the contract outputSchema (safe, no side effects);
+  // real = the server-validated draft execution entry (same execution gates as the published page: permissions/approvals/contract snapshot).
   const [dataSource, setDataSource] = useState<'mock' | 'real'>('mock');
   const dataSourceRef = useRef(dataSource);
   dataSourceRef.current = dataSource;
-  // 当前预览 spec 的生成输入：草稿执行请求须提交与预览端点同形的区块请求。
+  // Generation input of the current preview spec: the draft execution request must submit block requests of the same shape as the preview endpoint.
   const requestedRef = useRef<{
     pageKey: string;
     sections: Record<string, unknown>[];
@@ -101,7 +101,7 @@ export default function PreviewPane({
 
   const compiled = useMemo(() => compileTree(tree), [tree]);
 
-  // sections/blockers 每次 compileTree 都是新数组引用，effect 依赖须用序列化形态比较。
+  // sections/blockers get a fresh array reference on each compileTree, so effect deps must compare the serialized form.
   const requestKey = JSON.stringify({
     pageKey,
     sections: compiled.sections,
@@ -117,7 +117,7 @@ export default function PreviewPane({
       componentTemplates?: ComponentTemplateUsage[];
     };
     const key = body.pageKey.trim();
-    // 草稿执行按与预览同形的生成输入提交（区块请求 + 模板快照）
+    // Draft execution submits the same generation input shape as preview (block requests + template snapshot)
     requestedRef.current = {
       pageKey: key,
       sections: body.sections.map((s) => ({ ...s })),
@@ -172,7 +172,7 @@ export default function PreviewPane({
         setPhase('ready');
       })
       .catch((error: unknown) => {
-        // 新一次预览或退出预览取消了本次请求：不落报错
+        // A newer preview run or exiting preview cancelled this request: do not surface an error
         if (controller.signal.aborted) return;
         setFailure({
           message: extractErrorMessage(
@@ -188,8 +188,8 @@ export default function PreviewPane({
     return () => controller.abort();
   }, [requestKey]);
 
-  /** 模拟执行器：按绑定契约的 outputSchema 合成样例数据。
-   * 返回真实 kind 语义（sync），使联动/动作链/分页/成功回调按正式路径走通。 */
+  /** Mock executor: synthesizes sample data from the binding contract's outputSchema.
+   * Returns real kind semantics (sync) so linkage / action chains / pagination / success callbacks flow through the official path. */
   const mockExecute = useCallback(
     async (bindingId: string, _context: BindingExecutionContext): Promise<PageExecutionResult> => {
       const binding = spec?.pageSpec.bindings.find((b) => b.id === bindingId);
@@ -201,9 +201,9 @@ export default function PreviewPane({
     [spec, fnById],
   );
 
-  /** 真实预览执行器（B1）：走服务端校验的草稿执行入口——同一生成链重建
-   * 草稿 spec 并跑发布级校验后按契约门禁执行（权限 / 审批 / 契约快照），
-   * 不落库，浏览器不提交 functionId / route / scope。 */
+  /** Real preview executor (B1): goes through the server-validated draft execution entry — the same generation chain rebuilds
+   * the draft spec, runs publish-grade validation, then executes under the contract gates (permissions / approvals / contract snapshot);
+   * nothing is persisted, and the browser submits no functionId / route / scope. */
   const draftExecute = useCallback(
     async (bindingId: string, context: BindingExecutionContext): Promise<PageExecutionResult> => {
       const req = requestedRef.current;
@@ -218,8 +218,8 @@ export default function PreviewPane({
     [],
   );
 
-  // 执行器引用稳定：PageRenderer 的 executeWithPageState 依赖其引用，
-  // 频繁重建会打断在途执行；数据源按切换即时生效（同帧读到最新值）
+  // Executor reference must stay stable: PageRenderer's executeWithPageState depends on its identity,
+  // frequent rebuilds would interrupt in-flight executions; a data-source switch takes effect immediately (latest value read in the same frame)
   const onExecuteRef =
     useRef<(bindingId: string, context: BindingExecutionContext) => Promise<PageExecutionResult>>(
       mockExecute,
@@ -231,7 +231,7 @@ export default function PreviewPane({
     [],
   );
 
-  // 预览模式不接导出（模板导出走发布页）
+  // Preview mode does not wire up export (template export runs through the publish page)
   const onExport = useCallback(async () => undefined, []);
 
   if (phase === 'loading') {
@@ -258,7 +258,7 @@ export default function PreviewPane({
 
   if (phase === 'blocked') {
     const blockers = failure?.blockers ?? [];
-    // 服务端结构化拒绝（400 + validation_failed）的字段级原因
+    // Field-level reasons from a server-side structured rejection (400 + validation_failed)
     const hasDetails = failure ? hasErrorDetails(failure.error) : false;
     return (
       <div>
@@ -380,7 +380,7 @@ export default function PreviewPane({
         }}
       >
         <PageRenderer
-          // 数据源切换即重挂载：旧数据源的结果/分页/选中不残留到另一模式
+          // Remount on data-source switch: the old source's results / pagination / selection must not leak into the other mode
           key={dataSource}
           pageSpec={previewSpec}
           onExecute={onExecute}

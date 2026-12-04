@@ -1,7 +1,7 @@
 /**
- * Versioning API 服务
+ * Versioning API service
  *
- * 提供页面版本管理和冲突解决功能
+ * Provides page version management and conflict resolution
  */
 
 import { request } from '@umijs/max';
@@ -11,11 +11,11 @@ import type { JSONValue } from '@/types/dashboard';
 // Types
 // ---------------------------------------------------------------------------
 
-/** 变更类型 */
+/** Change type */
 export type ChangeType =
   'function_update' | 'semantic_update' | 'proposal_update' | 'draft_update' | 'publish';
 
-/** 变更项 */
+/** Change item */
 export interface ChangeItem {
   type: ChangeType;
   timestamp: string;
@@ -25,7 +25,7 @@ export interface ChangeItem {
   actor?: string;
 }
 
-/** 当前状态 */
+/** Current state */
 export interface CurrentState {
   functionVersion?: string;
   semanticVersion?: number;
@@ -34,7 +34,7 @@ export interface CurrentState {
   publishedVersion?: number;
 }
 
-/** 变更链 */
+/** Change chain */
 export interface ChangeChain {
   pageKey: string;
   resourceKey: string;
@@ -42,7 +42,7 @@ export interface ChangeChain {
   current: CurrentState;
 }
 
-/** 变更详情 */
+/** Change detail */
 export interface DiffChange {
   path: string;
   oldValue: JSONValue;
@@ -51,7 +51,7 @@ export interface DiffChange {
   isSemantic: boolean;
 }
 
-/** Diff 响应 */
+/** Diff response */
 export interface DiffResponse {
   changes: DiffChange[];
   summary: string;
@@ -59,19 +59,19 @@ export interface DiffResponse {
   conflictItems?: MergeConflictInfo[];
 }
 
-/** 合并策略 */
+/** Merge strategy */
 export type MergeStrategy = 'auto' | 'accept' | 'reject' | 'manual';
 
-/** 冲突解决方案 */
+/** Conflict resolution */
 export interface ConflictResolution {
   path: string;
   acceptNew: boolean;
   value?: JSONValue;
 }
 
-/** 合并请求 */
+/** Merge request */
 export interface MergeRequest {
-  /** 非 dry-run 写操作必须携带当前草稿 revision。 */
+  /** Non-dry-run write operations must carry the current draft revision. */
   expectedDraftRevision?: number;
   strategy: MergeStrategy;
   dryRun?: boolean;
@@ -79,7 +79,7 @@ export interface MergeRequest {
   reason?: string;
 }
 
-/** 合并响应 */
+/** Merge response */
 export interface MergeResponse {
   merged: number;
   conflicts: number;
@@ -106,15 +106,16 @@ export interface MergeConflictInfo {
   reason: string;
 }
 
-/** 回滚请求 */
+/** Rollback request */
 export interface RollbackRequest {
-  /** 回滚必须携带当前草稿 revision，避免覆盖并发编辑。 */
+  /** Rollbacks must carry the current draft revision, so concurrent edits
+      are not overwritten. */
   expectedDraftRevision: number;
   version?: number;
   reason?: string;
 }
 
-/** 回滚响应 */
+/** Rollback response */
 export interface RollbackResponse {
   pageKey: string;
   draftRevision: number;
@@ -127,7 +128,7 @@ export interface RollbackResponse {
 // ---------------------------------------------------------------------------
 
 /**
- * 获取变更链
+ * Get the change chain
  */
 export async function getChangeChain(pageKey: string): Promise<ChangeChain> {
   return request<ChangeChain>(`/api/v1/versioning/pages/${pageKey}/chain`, {
@@ -136,7 +137,7 @@ export async function getChangeChain(pageKey: string): Promise<ChangeChain> {
 }
 
 /**
- * 获取 Diff
+ * Get the diff
  */
 export async function getDiff(
   pageKey: string,
@@ -149,7 +150,7 @@ export async function getDiff(
 }
 
 /**
- * 合并变更
+ * Merge changes
  */
 export async function mergeChanges(pageKey: string, data: MergeRequest): Promise<MergeResponse> {
   return request<MergeResponse>(`/api/v1/versioning/pages/${pageKey}/merge`, {
@@ -159,7 +160,7 @@ export async function mergeChanges(pageKey: string, data: MergeRequest): Promise
 }
 
 /**
- * 回滚草稿
+ * Roll back a draft
  */
 export async function rollbackDraft(
   pageKey: string,
@@ -172,7 +173,7 @@ export async function rollbackDraft(
 }
 
 /**
- * 回滚发布
+ * Roll back a publication
  */
 export async function rollbackPublish(
   pageKey: string,
@@ -185,7 +186,7 @@ export async function rollbackPublish(
 }
 
 /**
- * 重新生成 Proposal
+ * Regenerate the proposal
  */
 export async function deleteVersioningPage(pageKey: string): Promise<void> {
   await request(`/api/v1/versioning/pages/${encodeURIComponent(pageKey)}`, {
@@ -200,7 +201,7 @@ export async function regenerateProposal(pageKey: string): Promise<{ message: st
 }
 
 /**
- * 重新发布
+ * Republish
  */
 export async function republish(pageKey: string): Promise<{ message: string }> {
   return request<{ message: string }>(`/api/v1/versioning/pages/${pageKey}/republish`, {

@@ -3,44 +3,44 @@ import type { JSONSchema } from '@/types/dashboard';
 import type { ComponentType, PageNode } from './model';
 import type { FunctionDescriptor } from '@/services/api/functions';
 
-/** 组件定义（amis plugin × Appsmith widget 杂交）：
- * scaffold=拖入即实例化的默认 props；propSchema=属性面板声明（rjsf 渲染）；
- * Preview=画布内真实组件预览。 */
+/** Component definition (a cross of amis plugin × Appsmith widget):
+ * scaffold=default props instantiated on drop; propSchema=property panel declaration (rendered via rjsf);
+ * Preview=real component preview inside the canvas. */
 export interface ComponentDef {
   type: ComponentType;
   name: string;
   icon: React.ReactNode;
-  /** 组件面板分组：函数组件由契约生成；基础组件直接拖入。 */
+  /** Component panel grouping: function components are generated from contracts; basic components are dragged in directly. */
   category: 'function' | 'basic';
-  /** 允许的父节点类型（空=任意非容器位置）。 */
+  /** Allowed parent node types (empty = arbitrary non-container position). */
   allowedParents?: ComponentType[];
-  /** 允许的子节点类型（仅容器类配置）。 */
+  /** Allowed child node types (configured for container types only). */
   allowedChildren?: ComponentType[];
-  /** 属性面板 JSON Schema（字段约定：title/span/事件用 format:'action'）。 */
+  /** Property panel JSON Schema (field conventions: title/span; events use format:'action'). */
   propSchema: (ctx: PropSchemaCtx) => JSONSchema;
-  /** 由函数契约生成默认 props（函数组件必填）。 */
+  /** Generates default props from the function contract (required for function components). */
   scaffold: (fn?: FunctionDescriptor) => Record<string, unknown>;
-  /** 画布预览组件。 */
+  /** Canvas preview component. */
   Preview: React.FC<PreviewProps>;
-  /** 组件事件集（WinForms 式：声明后自动出现在属性面板「动作」Tab）。 */
+  /** Component event set (WinForms style: declared events show up automatically in the property panel "Actions" tab). */
   events?: Array<{ name: string; label: string }>;
 }
 
 export interface PropSchemaCtx {
-  /** 全部节点（供事件目标下拉过滤）。 */
+  /** All nodes (for filtering the event target dropdown). */
   nodes: PageNode[];
-  /** 函数契约缓存。 */
+  /** Function contract cache. */
   fnById: Map<string, FunctionDescriptor>;
-  /** 当前节点绑定的函数（函数组件）。 */
+  /** Function bound to the current node (function components). */
   fn: FunctionDescriptor | undefined;
-  /** 当前 scope 全部函数（换绑下拉）。 */
+  /** All functions in the current scope (rebind dropdown). */
   allFns: FunctionDescriptor[];
 }
 
 export interface PreviewProps {
   node: PageNode;
   fn?: FunctionDescriptor;
-  /** 预览态允许交互（真实执行）。 */
+  /** Preview mode allows interaction (real execution). */
   interactive?: boolean;
 }
 
@@ -57,7 +57,7 @@ export function getComponent(type: ComponentType): ComponentDef | undefined {
   return registry.get(type);
 }
 
-/** scaffold 按契约实例化节点 props（拖入即骨架，amis 式）。 */
+/** Instantiates node props from the contract scaffold (skeleton on drop, amis style). */
 export function scaffoldProps(
   type: ComponentType,
   fn?: FunctionDescriptor,
@@ -69,16 +69,16 @@ export function allComponents(): ComponentDef[] {
   return Array.from(registry.values());
 }
 
-/** 子节点约束校验：父类型是否接受该子类型。 */
+/** Child constraint check: whether the parent type accepts this child type. */
 export function acceptsChild(parent: PageNode, childType: ComponentType): boolean {
   const def = getComponent(parent.type);
   if (!def?.allowedChildren) return false;
   return def.allowedChildren.includes(childType);
 }
 
-/** 是否可放置到根级（非容器 children）。 */
+/** Whether the node can be placed at root level (non-container children). */
 export function allowedAtRoot(type: ComponentType): boolean {
-  return type !== 'fnForm' || true; // V1：全部组件可入根级，modal 收纳区由画布处理
+  return type !== 'fnForm' || true; // V1: all components may sit at root level; the modal drop zone is handled by the canvas
 }
 
 export function resetRegistryForTest(): void {

@@ -45,20 +45,24 @@ type FormValues = {
 };
 
 /**
- * 系统公告（广播）管理页 —— admin-only。
+ * System announcement (broadcast) management page - admin-only.
  *
- * 此前「发送消息 / 广播」入口挂在**个人中心**的消息通知页顶部（`NotificationsTab`
- * 的 primary 按钮 + `BroadcastModal`），而个人中心是所有用户都有的页面，语义
- * 不对（docs/BUGS.md BUG-021）。后端 `/api/v1/admin/announcements` 这套接口一直
- * 存在却**没有任何前端入口**，等于公告功能此前不可用；本页就是它的落地面。
+ * The "send message / broadcast" entry used to sit at the top of the **personal center's**
+ * notification page (a primary button on `NotificationsTab` + `BroadcastModal`), but the
+ * personal center is a page every user has, which is semantically wrong (docs/BUGS.md
+ * BUG-021). The backend `/api/v1/admin/announcements` endpoints have existed all along with
+ * **no frontend entry at all**, so announcements were effectively unusable; this page is
+ * where that surface finally lands.
  *
- * 权限：路由 `access: 'canAdmin'`，与后端 admin 路由组的鉴权口径一致。
+ * Permission: route `access: 'canAdmin'`, consistent with the backend admin route group's
+ * authorization model.
  */
 export default function AnnouncementsPage() {
   const intl = useIntl();
   const { message } = App.useApp();
-  // 测试环境的 intl mock 每次渲染返回新引用；若 t 依赖它，load 也会每次变，
-  // 于是 useEffect([load]) 反复触发 → 无限重拉。经 ref 转发让 t 引用稳定。
+  // The intl mock in test environments returns a new reference every render; if t depended on
+  // it, load would change every render too, so useEffect([load]) would fire over and over ->
+  // infinite refetch. Forwarding through a ref keeps t's reference stable.
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const t = useCallback(
@@ -73,15 +77,16 @@ export default function AnnouncementsPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<FormValues>();
-  // #45：适用游戏过滤——初值取全局 scope 顶栏游戏，切游戏后同步覆盖（#43
-  // 同语义）；选「全部」看所有公告。绑定多选的选项来自 games 列表。
+  // #45: applicable-game filter - initial value comes from the top bar's global scope game and
+  // is overwritten in sync after a game switch (same semantics as #43); "all" shows every
+  // announcement. The multi-select's options come from the games list.
   const { scope, scopeKey } = useScope();
   const [gameFilter, setGameFilter] = useState<string>(() => scope.gameId || '');
   const [gameOptions, setGameOptions] = useState<{ value: string; label: string }[]>([]);
 
   useEffect(() => {
     setGameFilter(scope.gameId || '');
-    // scopeKey 是联动信号（gameId:env 派生），随 scope 字段一起变化
+    // scopeKey is the linkage signal (derived from gameId:env); it changes along with the scope fields
   }, [scopeKey, scope.gameId, scope.env]);
 
   useEffect(() => {
@@ -96,7 +101,7 @@ export default function AnnouncementsPage() {
         );
       })
       .catch(() => {
-        // 游戏列表加载失败不阻塞公告管理（下拉仅剩已绑定的手输值）
+        // A failed games-list load must not block announcement management (the dropdown keeps only the manually typed, already-bound values)
       });
     return () => {
       cancelled = true;
@@ -144,8 +149,8 @@ export default function AnnouncementsPage() {
   };
 
   const submit = async () => {
-    // validateFields 失败时会 reject；不接住就是 unhandled rejection
-    //（表单错误提示由 antd 自己渲染，这里只需安静返回）。
+    // validateFields rejects on failure; not catching it would be an unhandled rejection
+    // (antd renders the field errors itself, so this only needs to return quietly).
     let values: FormValues;
     try {
       values = await form.validateFields();
@@ -156,14 +161,15 @@ export default function AnnouncementsPage() {
       title: values.title,
       contentMd: values.contentMd,
       audience: values.audience,
-      // audience=all 时清掉 role，否则后端可能残留上一次的 role 过滤
+      // Clear role when audience=all, otherwise the backend may keep the previous role filter
       role: values.audience === 'role' ? values.role : undefined,
       popup: values.popup,
       active: values.active,
       startAt: values.range?.[0]?.toISOString(),
       endAt: values.range?.[1]?.toISOString(),
-      // #45：始终显式携带（空数组=清空绑定→全服可见），编辑时清空选择
-      // 才能真正落库为「全服」而非保留旧绑定
+      // #45: always send explicitly (empty array = clear bindings -> visible to the whole
+      // server); clearing the selection while editing is the only way to persist "whole server"
+      // instead of keeping the old bindings
       gameIds: values.gameIds ?? [],
     };
     setSaving(true);
@@ -248,9 +254,9 @@ export default function AnnouncementsPage() {
               title: t('pages.announcements.column.title', '标题'),
               dataIndex: 'title',
               render: (v: string, row) => (
-                // #15：副标题（内容预览）独立一行、单行省略（悬停看全文），
-                // 与标题留出呼吸间距——此前 size=0 零间距 + 80 字全量换行，
-                // 行内文字全部挤在一起。
+                // #15: subtitle (content preview) on its own line with single-line ellipsis
+                // (hover for the full text), breathing room from the title - previously size=0
+                // gave zero spacing and an 80-character full wrap crammed all the inline text together.
                 <Space orientation="vertical" size={4}>
                   <Text strong>{v}</Text>
                   <Text
@@ -277,7 +283,7 @@ export default function AnnouncementsPage() {
                 ),
             },
             {
-              // #45：绑定的游戏；未绑定=全服可见
+              // #45: bound games; unbound = visible to the whole server
               title: t('pages.announcements.column.games', '适用游戏'),
               dataIndex: 'gameIds',
               width: 180,
@@ -366,7 +372,7 @@ export default function AnnouncementsPage() {
         confirmLoading={saving}
         okText={t('pages.announcements.modal.ok', '保存')}
         cancelText={t('pages.announcements.modal.cancel', '取消')}
-        // 用 testid 而非文案定位：antd 6 的按钮文本可能被拆进子节点
+        // Locate by testid rather than button text: antd 6 may split button text into child nodes
         okButtonProps={{ 'data-testid': 'announcement-save' } as never}
         cancelButtonProps={{ 'data-testid': 'announcement-cancel' } as never}
         destroyOnHidden
@@ -419,7 +425,7 @@ export default function AnnouncementsPage() {
                 ]}
               />
             </Form.Item>
-            {/* audience=all 时隐藏：留着会让管理员以为 role 仍生效 */}
+            {/* Hidden when audience=all: leaving it visible would make admins think role still applies */}
             <Form.Item noStyle shouldUpdate={(prev, next) => prev.audience !== next.audience}>
               {({ getFieldValue }) =>
                 getFieldValue('audience') === 'role' ? (
@@ -463,8 +469,9 @@ export default function AnnouncementsPage() {
           >
             <DatePicker.RangePicker showTime />
           </Form.Item>
-          {/* #45：绑定游戏多选——未选=全服可见；编辑时显式携带（清空=
-              全服），选项来自 games 列表（与顶栏 scope 的 gameId 同口径） */}
+          {/* #45: bound-games multi-select - no selection = visible to the whole server; sent
+              explicitly while editing (clearing = whole server), options come from the games
+              list (same source as the top bar scope's gameId) */}
           <Form.Item
             name="gameIds"
             label={t('pages.announcements.field.gameIds', '适用游戏（可多选，不选=全服可见）')}
