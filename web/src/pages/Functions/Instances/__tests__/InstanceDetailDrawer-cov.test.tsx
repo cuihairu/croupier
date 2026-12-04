@@ -1,12 +1,18 @@
 /**
- * 实例详情抽屉残余分支：
- * 1. 函数详情拉取失败的三种形态（Error 带文案 / Error 空文案 → 兜底文案 /
- *    非 Error → 国际化「操作失败」）；
- * 2. 实例字段缺省回退（版本/SDK/Agent/Game/Env/心跳全空 → '-'，无归属实例
- *    → 「本实例」）与全字段（归属实例 Tag、status=error 徽标）；
- * 3. 状态三态徽标（running / error / 其它 → 停止）；
- * 4. 调试面板按钮回调、抽屉打开期间 instance 置空（VersionsTab key 的
- *    `instance?.functionId ?? ''` 兜底）、拉取未完成即卸载（cancelled 分支）。
+ * The instance detail drawer's remaining branches:
+ * 1. the three shapes of a failed function-detail fetch (an Error
+ *    with copy / an Error with empty copy -> the fallback copy /
+ *    a non-Error -> the localized "operation failed");
+ * 2. instance field default fallbacks (version/SDK/Agent/Game/Env/
+ *    heartbeat all empty -> '-', no owning instance -> "this
+ *    instance") and the full-field shape (an owning-instance Tag,
+ *    a status=error badge);
+ * 3. the status three-state badge (running / error / others ->
+ *    stopped);
+ * 4. the debug panel button callbacks, instance blanked while the
+ *    drawer is open (VersionsTab's key `instance?.functionId ?? ''`
+ *    fallback), and unmounting before the fetch finishes (the
+ *    cancelled branch).
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -57,7 +63,7 @@ const mockList = jest.mocked(listContractVersions);
 
 const noop = () => undefined;
 
-/** 全字段实例：归属实例存在、SDK/Agent/版本齐全、状态 error。 */
+/** The full-field instance: an owning instance present, SDK/Agent/versions complete, status error. */
 const fullInstance = (): FunctionInstance =>
   ({
     agentId: 'agent-1',
@@ -75,7 +81,7 @@ const fullInstance = (): FunctionInstance =>
     lastHeartbeat: '2026-09-24T10:00:00Z',
   }) as FunctionInstance;
 
-/** 全缺省实例：仅保留必填标识，其余字段不存在，状态非 running/error。 */
+/** The all-default instance: only the required identifiers kept, the other fields absent, status neither running nor error. */
 const bareInstance = (): FunctionInstance =>
   ({
     agentId: 'agent-2',
@@ -119,7 +125,7 @@ describe('InstanceDetailDrawer 详情拉取失败', () => {
     );
 
     expect(await screen.findByText('boom')).toBeInTheDocument();
-    // 失败后不渲染 Tabs
+    // after failure the Tabs do not render
     expect(screen.queryByText('概览')).not.toBeInTheDocument();
   });
 
@@ -202,7 +208,7 @@ describe('InstanceDetailDrawer 字段回退与状态徽标', () => {
     fireEvent.click(await screen.findByText('概览'));
     expect(screen.getByText('本实例')).toBeInTheDocument();
     expect(screen.getByText('停止')).toBeInTheDocument();
-    // version / sdkName / sdkVersion / agentVersion / lastHeartbeat / Game / Env 全 '-'
+    // version / sdkName / sdkVersion / agentVersion / lastHeartbeat / Game / Env all '-'
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(7);
     expect(screen.queryByText('运行中')).not.toBeInTheDocument();
   });
@@ -305,7 +311,7 @@ describe('InstanceDetailDrawer 动作回调与卸载', () => {
     unmount();
     resolveDetail({ functionId: 'player.ban' } as Awaited<ReturnType<typeof getFunctionDetail>>);
     await new Promise((resolve) => setTimeout(resolve, 30));
-    // 已卸载：不应因 setState 触发 React 告警（下面断言保证 effect 确实跑过）
+    // unmounted: a setState must not trigger a React warning (the assertion below guarantees the effect really ran)
     expect(mockGetDetail).toHaveBeenCalledTimes(1);
   });
 });

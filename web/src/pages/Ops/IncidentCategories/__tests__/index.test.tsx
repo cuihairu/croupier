@@ -1,11 +1,16 @@
 /**
- * 事故类别设置页单测（docs/design/incident-reports.md §6）：
- * - 内建类别删除 → Modal.warning 拦截（不删、不调 usage）；
- * - 自定义类别删除 → 先查 usage 再二次确认，确认后 deleteIncidentCategory；
- * - 编辑器：slug 正则校验（非法 slug 拦截提交）。
+ * The incident category settings page unit test
+ * (docs/design/incident-reports.md section 6):
+ * - deleting a built-in category -> intercepted by Modal.warning
+ *   (no delete, no usage call);
+ * - deleting a custom category -> queries usage first, then a
+ *   second confirmation; after confirm deleteIncidentCategory;
+ * - the editor: slug regex validation (an invalid slug blocks the
+ *   submit).
  *
- * mock 口径：incident 服务全 mock；@umijs/max 走 defaultMessage；
- * Modal.confirm 是静态 portal——按 document 查询。
+ * Mock conventions: the incident service fully mocked; @umijs/max
+ * goes through defaultMessage; Modal.confirm is a static portal --
+ * queried via document.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -79,12 +84,12 @@ beforeEach(() => {
 const clickDelete = async (name: string) => {
   const row = await screen.findByText(name);
   const rowEl = row.closest('tr');
-  // 行操作已改为可聚焦语义控件（a/Button link），取最后一个可点击元素
+  // row actions are now focusable semantic controls (a/Button link); take the last clickable element
   const actions = rowEl!.querySelectorAll('a, button');
   fireEvent.click(actions[actions.length - 1]);
 };
 
-/** 静态 Modal 跨用例残留会叠多个确认框——按钮查询限定最后一个 */
+/** Static Modal residue across cases stacks multiple confirm dialogs -- the button query is limited to the last one */
 const lastModalButton = (re: RegExp): HTMLButtonElement => {
   const confirms = document.querySelectorAll('.ant-modal-confirm');
   const btns = Array.from(
@@ -99,18 +104,18 @@ describe('IncidentCategories 页', () => {
   it('内建类别：删除被 Modal.warning 拦截，不调 usage/删除', async () => {
     render(<IncidentCategoriesPage />);
     await clickDelete('可用性');
-    // antd6 静态 Modal 标题在 aria 快照里渲染两份
+    // the antd6 static Modal title renders twice in the aria snapshot
     expect((await screen.findAllByText('内建类别不可删除')).length).toBeGreaterThan(0);
     expect(mUsage).not.toHaveBeenCalled();
     expect(mDelete).not.toHaveBeenCalled();
-    // 关掉警告弹窗（其唯一按钮即确认），避免残留污染后续用例
+    // close the warning dialog (its only button is the confirm) so residue does not pollute later cases
     fireEvent.click(lastModalButton(/./));
   });
 
   it('自定义类别：usage 统计 → 二次确认 → 删除', async () => {
     render(<IncidentCategoriesPage />);
     await clickDelete('性能');
-    // 第一层确认的正文即统计文案；usage 统计发生在其 onOk（点 OK）之后
+    // the first confirmation's body is the usage copy; the usage query happens in its onOk (after clicking OK)
     await screen.findByText('正在统计该类别下的存量数据…');
     fireEvent.click(lastModalButton(/删除并归并/));
     await waitFor(() => expect(mUsage).toHaveBeenCalledWith(2));

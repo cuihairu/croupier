@@ -1,13 +1,19 @@
-/** SortableList/SortableItem/DragHandle：列表渲染与 render-prop 契约（索引、
- * dragHandleProps 抓手样式）、键盘拖拽重排全链路（isDragging 半透明 + transform）、
- * handleDragEnd 四条守卫（over 为空 / 同 id / active 不在列表 / over 不在列表）、
- * externalDnd 注册到祖先 DndContext。
+/** SortableList/SortableItem/DragHandle: list rendering and the
+ * render-prop contract (indexes, dragHandleProps handle styling),
+ * the keyboard drag reorder full chain (isDragging translucence +
+ * transform), handleDragEnd's four guards (empty over / same id /
+ * active not in the list / over not in the list), and externalDnd
+ * registered into the ancestor DndContext.
  *
- * mock 手法：@dnd-kit/core 的 closestCenter 被替换为按 globalThis.__dndOver
- * 决定碰撞结果的桩——undefined 委托真实实现，null 返回空（over 为空），
- * 字符串伪造指定 id 的碰撞，使守卫分支在 jsdom（无真实布局）下也可确定触达。
- * 键盘传感器：激活键 Space 派发在手柄上（走 listeners 的 onKeyDown activator），
- * 移动/落点键在传感器 setTimeout 挂载后派发到 document。 */
+ * Mock technique: @dnd-kit/core's closestCenter is replaced by a
+ * stub deciding the collision result from globalThis.__dndOver --
+ * undefined delegates to the real implementation, null returns
+ * empty (over empty), a string forges a collision for the given
+ * id, so the guard branches are deterministically reached under
+ * jsdom (no real layout). Keyboard sensor: the activation key
+ * Space is dispatched on the handle (going through listeners'
+ * onKeyDown activator); the move/landing keys are dispatched to
+ * document after the sensor's setTimeout mount. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DndContext, KeyboardSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
@@ -50,30 +56,30 @@ const rowRenderer = (
   </div>
 );
 
-/** 设定伪造的碰撞目标：undefined=真实检测，null=无碰撞，字符串=指定 id。 */
+/** Sets the forged collision target: undefined = real detection, null = no collision, a string = the given id. */
 function setOver(over: string | null | undefined): void {
   (globalThis as { __dndOver?: string | null }).__dndOver = over;
 }
 
-/** 在手柄上按 Space 激活键盘拖拽（传感器随后异步把移动键监听挂到 document）。 */
+/** Press Space on the handle to activate keyboard dragging (the sensor then asynchronously mounts the move-key listeners on document). */
 async function startDrag(handleTestId: string): Promise<void> {
   fireEvent.keyDown(screen.getByTestId(handleTestId), { key: ' ', code: 'Space' });
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-/** 拖拽中按键（移动/落点）。 */
+/** Press a key while dragging (move/landing). */
 function pressDragKey(key: string, code: string): void {
   fireEvent.keyDown(document, { key, code });
 }
 
-/** 完整拖拽流：激活 → ArrowDown 移动一次（触发碰撞计算）→ Space 落点。 */
+/** The full drag flow: activate -> ArrowDown moves once (triggering collision computation) -> Space lands. */
 async function dragAndDrop(handleTestId: string): Promise<void> {
   await startDrag(handleTestId);
   pressDragKey('ArrowDown', 'ArrowDown');
   pressDragKey(' ', 'Space');
 }
 
-/** 渲染内部含 DndContext 的标准 SortableList。 */
+/** Renders a standard SortableList with a DndContext inside. */
 function renderList(onReorder: jest.Mock, extra?: React.ReactNode) {
   return render(
     <SortableList items={rows} getKey={(r) => r.key} onReorder={onReorder}>

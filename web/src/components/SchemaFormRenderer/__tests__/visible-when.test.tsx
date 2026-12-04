@@ -1,10 +1,15 @@
 /**
- * F8 验收测试：visibleWhen 条件隐藏不丢值
+ * The F8 acceptance test: visibleWhen conditional hiding loses
+ * no values.
  *
- * SUI-030：隐藏切换用例以「真实 UI 事件 + 显式回填等待」稳定——点击 Radio 后
- * 必须 waitFor 字段从 DOM 消失（或重现）再继续断言，消除派生 schema 重算与
- * antd 重渲染之间的异步窗口；jest 预算放宽到 20s，覆盖满载机器上 transformer
- * 与渲染排队（历史上默认 5s 曾在负载下误报超时）。
+ * SUI-030: the hide-toggle cases are stabilized with real UI
+ * events plus explicit backfill waits -- after clicking a Radio
+ * the test must waitFor the field to leave the DOM (or reappear)
+ * before continuing assertions, removing the async window between
+ * the derived schema recomputation and antd's re-render; the jest
+ * budget relaxed to 20s, covering transformer and render queuing
+ * on fully loaded machines (historically the default 5s
+ * misreported timeouts under load).
  */
 jest.setTimeout(20000);
 
@@ -41,10 +46,10 @@ describe('F8: deriveRuntimeSchema 隐藏策略', () => {
     const { schema, hiddenKeys } = deriveRuntimeSchema(spec, { mode: 'batch' });
     expect(hiddenKeys).toEqual(['targetPlayer']);
     const properties = schema.properties as Record<string, Record<string, unknown>>;
-    // 字段保留（保值），required 摘除
+    // the field is kept (value preserved), required stripped
     expect(properties.targetPlayer).toBeTruthy();
     expect(schema.required).toEqual(['mode']);
-    // 隐藏由 uiSchema 承担
+    // the hiding is carried by uiSchema
     const { uiSchema } = deriveRuntimeSchema(spec, { mode: 'batch' });
     expect((uiSchema.targetPlayer as Record<string, string>)['ui:widget']).toBe('hidden');
   });
@@ -66,11 +71,11 @@ describe('F8: 交互——切回恢复、提交剔除', () => {
         onFinish={onFinish}
       />,
     );
-    // 初始可见且带值
+    // initially visible and carrying a value
     const targetInput = screen.getByLabelText('目标玩家') as HTMLInputElement;
     expect(targetInput.value).toBe('p1');
 
-    // 切到 batch → 隐藏
+    // switch to batch -> hidden
     fireEvent.click(screen.getByRole('radio', { name: 'batch' }));
     await waitFor(() => {
       expect(screen.queryByLabelText('目标玩家')).toBeNull();
@@ -79,7 +84,7 @@ describe('F8: 交互——切回恢复、提交剔除', () => {
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     expect(onFinish.mock.calls[0][0]).toEqual({ mode: 'batch' });
 
-    // 切回 single → 等字段重新挂载并回填旧值再断言（避免读到重渲染前的 DOM）
+    // switch back to single -> assert only after the field remounts and backfills the old value (avoiding the pre-re-render DOM)
     fireEvent.click(screen.getByRole('radio', { name: 'single' }));
     await waitFor(() => {
       const restored = screen.getByLabelText('目标玩家') as HTMLInputElement;

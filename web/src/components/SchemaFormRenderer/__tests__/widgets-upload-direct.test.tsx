@@ -1,11 +1,18 @@
-/** widgets-upload.tsx 直渲（UploadWidget / KeyValueField 不经 RJSF 集成链）：
- * 覆盖 toValueArray/urlToName/valueToFileList 的值归一分支（数组含空串被过滤、
- * 尾斜杠 URL 无文件名回退整 URL、非字符串非数组值兜底空列表）、UploadWidget
- * options 透传（缺省 {} 兜底、listType 三态、multiple 两路判定、类型卫兵、
- * handleChange 值提取）、KeyValueField 的 idSchema 兜底、非字符串行值 JSON
- * 序列化、placeholder 覆盖、外部 formData 变更同步 effect、onChange 第二参
- * path 语义。测试手法：mock antd Upload 为记录 props 的桩（渲染 children 以
- * 断言按钮文案），Input/Button/Space 用真实组件。 */
+/** The widgets-upload.tsx direct render (UploadWidget /
+ * KeyValueField bypassing the RJSF integration chain): covers
+ * toValueArray / urlToName / valueToFileList's value-normalization
+ * branches (an array containing empty strings filtered, a
+ * trailing-slash URL without a filename falling back to the whole
+ * URL, non-string non-array values falling back to an empty list),
+ * UploadWidget's options pass-through (a missing {} fallback,
+ * listType's three states, multiple's two-path decision, the type
+ * guard, handleChange value extraction), KeyValueField's idSchema
+ * fallback, non-string row values JSON-serialized, placeholder
+ * overrides, the external formData change sync effect, and
+ * onChange's second path argument semantics. Technique: antd's
+ * Upload is mocked as a prop-recording stub (rendering children
+ * so the button copy can be asserted); Input/Button/Space use
+ * real components. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { KeyValueField, UploadWidget } from '../widgets-upload';
@@ -17,7 +24,7 @@ type UploadStub = ((props: StubProps) => React.ReactElement) & {
   __registry: StubProps[];
 };
 
-// antd 桩：Upload 记录每次渲染收到的 props，其余导出保持真实
+// the antd stub: Upload records the props received on each render; the other exports stay real
 jest.mock('antd', () => {
   const actual = jest.requireActual('antd');
   const registry: StubProps[] = [];
@@ -32,7 +39,7 @@ jest.mock('antd', () => {
 
 const antdMock = jest.requireMock('antd') as { Upload: UploadStub };
 
-/** 取指定 testid 的最近一次 Upload 桩渲染 props。 */
+/** Takes the most recent Upload stub render props for the given testid. */
 function uploadProps(testid: string): StubProps {
   const found = antdMock.Upload.__registry.filter((p) => p['data-testid'] === testid);
   if (!found.length) throw new Error(`no upload stub render captured for ${testid}`);
@@ -225,7 +232,7 @@ describe('UploadWidget options 透传', () => {
     expect(screen.getByText('点击上传')).toBeTruthy();
     unmount();
     render(<UploadWidget {...makeWidgetProps({ id: 'up-noph' })} />);
-    // antd 双字按钮自动插空格
+    // antd auto-inserts a space between the two characters of a two-character button
     expect(screen.getByText(/上\s*传/)).toBeTruthy();
   });
 
@@ -266,7 +273,7 @@ describe('KeyValueField 直渲', () => {
     render(<KeyValueField {...kvProps({ formData: { n: 5, obj: { x: 1 }, s: 'str' } })} />);
     expect(screen.getByTestId('keyValue')).toBeTruthy();
     expect(screen.getByTestId('keyValue-row-0')).toBeTruthy();
-    // typeof v === 'string' ? v : JSON.stringify(v) 两路
+    // the two paths of typeof v === 'string' ? v : JSON.stringify(v)
     expect(screen.getByDisplayValue('5')).toBeTruthy();
     expect(screen.getByDisplayValue('{"x":1}')).toBeTruthy();
     expect(screen.getByDisplayValue('str')).toBeTruthy();
@@ -310,7 +317,7 @@ describe('KeyValueField 直渲', () => {
     rerender(<KeyValueField {...kvProps({ formData: { b: '2' } })} />);
     expect(screen.getByDisplayValue('b')).toBeTruthy();
     expect(screen.queryByDisplayValue('a')).toBeNull();
-    // 新对象同值 → external === committed，行保持
+    // a new object with equal values -> external === committed, the row stays
     rerender(<KeyValueField {...kvProps({ formData: { b: '2' } })} />);
     expect(screen.getByDisplayValue('b')).toBeTruthy();
   });

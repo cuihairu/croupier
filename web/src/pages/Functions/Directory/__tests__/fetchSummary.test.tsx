@@ -1,8 +1,14 @@
 /**
- * 函数目录数据管道（hook 级）：descriptors 三形态契约（裸数组/{functions}/{descriptors}/
- * 异常降级）、summary 为唯一真值源 + descriptor 仅增强、tags 空数组时才允许 descriptor
- * 兜底、floors 拉取失败降级空表、整页加载失败 message.error、详情抽屉 instances 拉取
- * 失败兜底 0。批量门槛交互见 batchFloor.test.tsx，抽屉动作路由见 drawerActions.test.tsx。
+ * The function catalog data pipeline (hook level): the descriptors
+ * three-shape contract (a bare array / {functions} /
+ * {descriptors} / exception degradation), summary as the only
+ * source of truth + descriptors only enhancing, the descriptor
+ * fallback allowed only when tags is an empty array, a floors
+ * fetch failure degrading to an empty table, a whole-page load
+ * failure message.error, and the detail drawer's instances fetch
+ * failure falling back to 0. The batch-gate interactions live in
+ * batchFloor.test.tsx; the drawer action routing in
+ * drawerActions.test.tsx.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -23,8 +29,8 @@ jest.mock('@umijs/max', () => {
         defaultMessage,
       ),
   );
-  // 必须返回稳定引用：useDirectoryPage 的拉数 effect 依赖 intl，
-  // 每次渲染新建对象会无限重建（Maximum update depth）。
+  // must return a stable reference: useDirectoryPage's fetch effect depends on intl,
+  // a new object per render would rebuild without end (Maximum update depth).
   const intl = { formatMessage };
   return {
     __esModule: true,
@@ -45,7 +51,7 @@ jest.mock('@/services/api/functions-enhanced', () => ({
   getFunctionSummary: jest.fn(),
 }));
 
-// listFunctionVersionHistory 在 reload 里被 .then() 消费，必须 resolve（否则同步抛错）
+// listFunctionVersionHistory is consumed with .then() inside reload; it must resolve (otherwise it throws synchronously)
 jest.mock('@/services/api/functions', () => ({
   listFunctionVersionFloors: jest.fn(),
   listFunctionVersionHistory: jest.fn().mockResolvedValue({}),
@@ -54,7 +60,7 @@ jest.mock('@/services/api/functions', () => ({
   deleteFunctionVersionFloor: jest.fn(),
 }));
 
-// PageSchemaRenderer 依赖图过重，测试目标是数据管道 hook 行为——按行为最小化复刻。
+// PageSchemaRenderer's dependency graph is too heavy; the test targets the data-pipeline hook behavior -- replicated minimally by behavior.
 jest.mock('@/components/page-schema/PageSchemaRenderer', () => ({
   renderSchemaActions: () => null,
 }));
@@ -216,7 +222,7 @@ describe('函数目录数据管道', () => {
       open: 2,
       total: 2,
     });
-    // 不在任何白名单：0/2（未开放）
+    // in no whitelist: 0/2 (not opened)
     expect(rows.find((r) => r.id === 'other.fn')?.assignmentScope).toEqual({
       open: 0,
       total: 2,

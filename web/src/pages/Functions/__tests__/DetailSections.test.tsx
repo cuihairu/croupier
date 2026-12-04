@@ -1,8 +1,10 @@
 /**
- * DetailSections 的 PermissionsTab：
- * roles 下拉选项必须来自角色 API（listRoles），加载失败降级为 tags 自由输入；
- * gameId/env 是后端 DTO 不存在的死字段，表单不得再渲染（§12.7 断链，见
- * docs/architecture/game-environment-scope.md）。
+ * DetailSections' PermissionsTab:
+ * the roles dropdown options must come from the roles API
+ * (listRoles); a load failure degrades to free-form tags input.
+ * gameId/env are dead fields absent from the backend DTO -- the
+ * form must no longer render them (the section 12.7 broken link,
+ * see docs/architecture/game-environment-scope.md).
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, configure } from '@testing-library/react';
@@ -21,7 +23,7 @@ const mockListRoles = jest.mocked(listRoles);
 function Harness() {
   const [form] = Form.useForm();
   React.useEffect(() => {
-    // 与 useFunctionDetailPage 一致：加载后至少灌入一条默认规则行
+    // same as useFunctionDetailPage: after load at least one default rule row is fed in
     form.setFieldsValue({ items: [{ resource: 'function', actions: ['invoke'], roles: [] }] });
   }, [form]);
   return (
@@ -54,14 +56,14 @@ describe('PermissionsTab', () => {
     render(<Harness />);
     await waitFor(() => expect(mockListRoles).toHaveBeenCalledWith({ pageSize: 200 }));
 
-    // roles 是表单中最后一个 Select（actions 在前），展开后应出现角色选项
+    // roles is the form's last Select (actions come first); the role options should appear when expanded
     const combos = await screen.findAllByRole('combobox');
     expect(combos.length).toBe(2); // actions + roles
     const rolesRoot = combos[combos.length - 1].closest('.ant-select') as HTMLElement;
     expect(rolesRoot).not.toBeNull();
     fireEvent.mouseDown(rolesRoot);
     fireEvent.click(rolesRoot);
-    // antd v6 的 option 是双层节点（role=option 外层 + content 内层），用 AllByText
+    // antd v6's option is a two-layer node (role=option outer + content inner); use AllByText
     const opts = await screen.findAllByText('game-master');
     expect(opts.length).toBeGreaterThan(0);
   });
@@ -70,10 +72,10 @@ describe('PermissionsTab', () => {
     mockListRoles.mockRejectedValue(new Error('boom'));
     render(<Harness />);
     await waitFor(() => expect(mockListRoles).toHaveBeenCalled());
-    // 断链字段已移除：不应再出现 gameId / env 输入框
+    // the broken-link fields are removed: the gameId / env inputs should no longer appear
     expect(screen.queryByText('gameId')).not.toBeInTheDocument();
     expect(screen.queryByText('env')).not.toBeInTheDocument();
-    // 保存按钮仍存在（表单可用）
+    // the save button still exists (the form is usable)
     expect(await screen.findByText('保存权限')).toBeInTheDocument();
   });
 });

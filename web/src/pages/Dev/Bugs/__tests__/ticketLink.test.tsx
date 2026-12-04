@@ -1,9 +1,14 @@
-/** Dev/Bugs 缺陷 ↔ 工单 关联（#25 多对多）回归：
- * 1. /dev/bugs?bugId=N 深链直接打开对应缺陷详情（工单侧跳转的落点）；
- * 2. 详情弹窗「关联工单」区：摘要可点击跳转 /support/tickets/:id；
- * 3. 按工单 ID 添加关联：linkBugTicket 调用 + 列表刷新；
- * 4. 解除关联：确认后 unlinkBugTicket 调用且行消失；
- * 5. 只读角色：列表可见，无添加/解除入口。 */
+/** The Dev/Bugs bug <-> ticket association (#25 many-to-many)
+ * regression:
+ * 1. the /dev/bugs?bugId=N deep link opens the matching bug detail
+ *    directly (the landing point of the ticket-side jump);
+ * 2. the detail dialog's "linked tickets" area: a summary clickable,
+ *    jumping to /support/tickets/:id;
+ * 3. adding a link by ticket ID: the linkBugTicket call + a list
+ *    refresh;
+ * 4. unlinking: after confirm the unlinkBugTicket call and the row
+ *    disappears;
+ * 5. a read-only role: the list visible, no add/unlink entries. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -26,7 +31,7 @@ jest.mock('@umijs/max', () => ({
   history: { push: jest.fn(), back: jest.fn() },
   useLocation: jest.fn(),
   useAccess: jest.fn(),
-  // bugs.ts 模块顶层经 getIntl() 求值枚举文案
+  // bugs.ts evaluates the enum copy via getIntl() at module top level
   getIntl: () => ({ formatMessage: ({ defaultMessage }) => defaultMessage }),
 }));
 
@@ -37,7 +42,7 @@ jest.mock('@/services/api/permissions', () => ({
 
 jest.mock('@ant-design/pro-components', () => ({
   PageContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
-  // 列表行为非本套件关注点（关联交互全部位于详情弹窗）
+  // list behavior is not this suite's concern (all association interactions live in the detail dialog)
   ProTable: () => null,
   ModalForm: () => null,
 }));
@@ -89,11 +94,11 @@ describe('Dev/Bugs 关联工单（#25）', () => {
     mockedUseLocation.mockReturnValue({ query: { bugId: '7' } } as ReturnType<typeof useLocation>);
     renderBugs();
 
-    // 深链触发 getBug + 详情弹窗标题
+    // the deep link triggers getBug + the detail dialog's title
     await waitFor(() => expect(mockedGetBug).toHaveBeenCalledWith(7));
     expect(await screen.findByText('#7 副本加载超时')).toBeInTheDocument();
 
-    // 关联工单摘要 → 跳转 /support/tickets/:id
+    // the linked-ticket summary -> jumps to /support/tickets/:id
     const ticketLink = await screen.findByText('#3 玩家投诉掉线');
     fireEvent.click(ticketLink);
     expect(mockedHistoryPush).toHaveBeenCalledWith('/support/tickets/3');
@@ -117,7 +122,7 @@ describe('Dev/Bugs 关联工单（#25）', () => {
 
     const input = screen.getByPlaceholderText('工单 ID') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '12' } });
-    // 图标使可访问名带 "plus " 前缀
+    // the icon puts a "plus " prefix on the accessible name
     fireEvent.click(screen.getByRole('button', { name: /添加关联/ }));
 
     await waitFor(() => expect(mockedLinkBugTicket).toHaveBeenCalledWith(7, 12));

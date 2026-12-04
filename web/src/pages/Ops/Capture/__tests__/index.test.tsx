@@ -1,28 +1,39 @@
 /**
- * capture 闸规则下发页单测。
+ * The capture gate-rules publish page unit test.
  *
- * 锁定契约：
- * - 挂载链：getCaptureGates → 版本 Tag（未发布 →「未发布（agent 用文件规
- *   则）」默认 Tag；已发布 → 绿「版本 N」+ updatedAt·createdBy）；content
- *   回填 textarea；
- * - 模板插入：点击插入模板 → textarea 填 GATES_TEMPLATE 骨架（含
- *   item-ledger 与 allowAccounts 锚文本）；
- * - 发布链：Popconfirm 确认 → publishCaptureGates({content}) → 成功 toast
- *   「已发布版本 N…」+ 重拉（getCaptureGates 第二次调用）；
- * - 发布失败 →「发布失败」toast（extractErrorMessage 透传）；
- * - 加载失败 → extractErrorMessage 透传「加载闸规则失败」右臂（透传
- *   Error.message）；
- * - 发布按钮在 content 为空时 disabled；重载按钮重拉；
- * - 结构化表单（todo 4297）：Segmented 切 form/json，表单是 JSON 生产者
- *   （回填/编辑/增删行都同步回 content，发布与校验链只认 content）；坏
- *   JSON 拦在模式切换外留 JSON 面；表单模式下插入模板同步表单态。
+ * Locked contract:
+ * - the mount chain: getCaptureGates -> the version Tag (not
+ *   published -> the default "not published (agents use file
+ *   rules)" Tag; published -> a green "version N" +
+ *   updatedAt/createdBy); content backfills the textarea;
+ * - template insertion: clicking insert template -> the textarea
+ *   fills with the GATES_TEMPLATE skeleton (containing the
+ *   item-ledger and allowAccounts anchor text);
+ * - the publish chain: Popconfirm confirm -> publishCaptureGates
+ *   ({content}) -> a success toast "published version N..." + a
+ *   re-fetch (getCaptureGates' second call);
+ * - a publish failure -> the "publish failed" toast
+ *   (extractErrorMessage pass-through);
+ * - a load failure -> extractErrorMessage passes through the
+ *   "failed to load gate rules" right arm (passing through
+ *   Error.message);
+ * - the publish button disabled while content is empty; the reload
+ *   button re-fetches;
+ * - the structured form (todo 4297): Segmented switches form/json;
+ *   the form is the JSON producer (backfill/edit/row add-remove
+ *   all sync back into content; the publish and validation chains
+ *   only read content); bad JSON is stopped outside the mode
+ *   switch, leaving the JSON face; inserting a template in form
+ *   mode syncs the form state.
  *
- * mock 口径：services/api/opsCapture 双函数 jest.mock（service 边界）；
- * @umijs/max 本地 defaultMessage mock（formatMessage 支持 {version} 内插）；
- * antd/pro-components 真实实现。
+ * Mock conventions: services/api/opsCapture's two functions are
+ * jest.mocked (the service boundary); @umijs/max a local
+ * defaultMessage mock (formatMessage supports {version}
+ * interpolation); antd/pro-components real implementations.
  *
- * antd6 沿用坑：Popconfirm 确认锚 = 未隐藏 .ant-popover 内
- * .ant-btn-primary；TextArea 用 placeholder 查询。
+ * The recurring antd6 trap: the Popconfirm confirm anchor = the
+ * .ant-btn-primary inside the not-hidden .ant-popover; the
+ * TextArea is queried by placeholder.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -106,7 +117,7 @@ beforeEach(() => {
     lineage: 1,
     eventOps: 2,
   });
-  // 默认两台 capture agent 均已上报生效版本 3（与 published.version 对齐）
+  // both default capture agents have reported effective version 3 (aligned with published.version)
   mNodes.mockResolvedValue({
     nodes: [
       { id: 'cap-1', labels: { role: 'capture', captureGatesRevision: '3' } },
@@ -181,7 +192,7 @@ describe('capture 闸规则页 编辑与发布', () => {
     ) as HTMLTextAreaElement;
     expect(area.value).toContain('"item-ledger"');
     expect(area.value).toContain('"allowAccounts"');
-    // 模板非空 → 发布按钮解除禁用
+    // the template is non-empty -> the publish button's disable lifts
     expect(screen.getByRole('button', { name: /发\s*布/ })).toBeEnabled();
   });
 
@@ -251,7 +262,7 @@ describe('capture 闸规则页 生效对账（appliedRevision）', () => {
     } as never);
     renderPage();
     expect(await screen.findByText('1/3 台已生效（其余未上报或滞后）')).toBeInTheDocument();
-    // 非 capture 节点不进对账（下面这台 role 缺失，总数仍为 3）
+    // non-capture nodes stay out of the reconciliation (the node below lacks role; the total stays 3)
   });
 
   it('节点对账失败：退化为「scope 内无在线 capture-agent」不打断编辑面', async () => {
@@ -300,8 +311,8 @@ describe('capture 闸规则页 dry-run 校验（config.ValidateGates 同真值�
     fireEvent.click(await screen.findByRole('button', { name: '校验' }));
     expect(await screen.findByText(/校验通过/)).toBeInTheDocument();
 
-    // 注意：fireEvent.change 的值必须与 React state 现值不同——同串会被
-    // React value tracker 去重，onChange 根本不触发（假阴性陷阱）。
+    // note: fireEvent.change's value must differ from React state's current value -- the same string gets
+    // deduplicated by React's value tracker and onChange never fires (the false-negative trap).
     fireEvent.change(screen.getByPlaceholderText(/capture.gates JSON/), {
       target: { value: '{"reconcile":{"rules":[{"name":"tweak"}]}}' },
     });
