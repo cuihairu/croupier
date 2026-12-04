@@ -1,7 +1,7 @@
 /**
- * Console API 服务
+ * Console API service
  *
- * 运行控制台专用 API，从 PublishedPageSpec 读取数据。
+ * APIs dedicated to the run console; reads data from PublishedPageSpec.
  */
 
 import { request } from '@umijs/max';
@@ -33,7 +33,7 @@ type ConsolePageResponse = {
 
 type ConsoleExecuteBindingResponse = {
   result?: PageExecutionResult;
-  /** 幂等重放：结果取自服务端已落地记录而非本次新下发。 */
+  /** Idempotent replay: the result comes from the server's landed record, not a fresh dispatch this time. */
   replayed?: boolean;
 };
 
@@ -75,7 +75,7 @@ type ApprovalGetResponse =
       approval?: ApprovalDetailResponse;
     };
 
-/** 获取运行控制台菜单 */
+/** Fetches the run-console menu */
 export async function getConsoleMenu(lang?: string): Promise<ConsoleMenuSpec> {
   return request<ConsoleMenuSpec>(`${BASE}/menu`, {
     method: 'GET',
@@ -83,7 +83,7 @@ export async function getConsoleMenu(lang?: string): Promise<ConsoleMenuSpec> {
   });
 }
 
-/** 获取已发布页面列表 */
+/** Fetches the published page list */
 export async function listPublishedPages(): Promise<PublishedPageSpec[]> {
   const response = await request<ConsolePagesResponse>(`${BASE}/pages`, {
     method: 'GET',
@@ -91,7 +91,7 @@ export async function listPublishedPages(): Promise<PublishedPageSpec[]> {
   return Array.isArray(response?.items) ? response.items : [];
 }
 
-/** 获取单个已发布页面 */
+/** Fetches a single published page */
 export async function getPublishedPage(pageKey: string): Promise<PublishedPageSpec> {
   const response = await request<ConsolePageResponse>(
     `${BASE}/pages/${encodeURIComponent(pageKey)}`,
@@ -106,10 +106,11 @@ export async function getPublishedPage(pageKey: string): Promise<PublishedPageSp
 }
 
 /**
- * 意图闭环判定：仅同步结果算执行已完成，释放该作用域的幂等键——之后同内容
- * 提交是新的意图（新 key 真实执行）。审批待处理与任务已提交结果未落定，保留
- * key：同内容重复提交在保留窗口内由服务端重放同一审批单/任务号，而非新建
- * （窗口到期后按新意图处理）。
+ * Intent-settled decision: only a synchronous result counts as execution finished, releasing that scope's idempotency
+ * key -- the same content submitted after that is a new intent (a new key really executes). With approval pending or a
+ * task submitted but its result unsettled, the key is kept: repeated same-content submits within the retention window
+ * are replayed by the server as the same approval/ticket number instead of creating a new one (past the window they
+ * count as a new intent).
  */
 function finishExecuteIntent(scopeKey: string, result: PageExecutionResult): void {
   if (result.kind === 'sync') {
@@ -117,9 +118,9 @@ function finishExecuteIntent(scopeKey: string, result: PageExecutionResult): voi
   }
 }
 
-/** 受控执行已发布页面 binding，浏览器不传 functionId/route/scope。
- * 同一提交意图（同页面/绑定/上下文且上一次未成功）复用同一 Idempotency-Key：
- * 服务端重放已落地结果或判结果未知，不重复下发副作用。 */
+/** Controlled execution of a published page binding; the browser sends no functionId/route/scope.
+ * The same submit intent (same page/binding/context and the previous one not yet successful) reuses the same
+ * Idempotency-Key: the server replays the landed result or judges the result unknown, never dispatching side effects twice. */
 export async function executePageBinding(
   pageKey: string,
   bindingId: string,
@@ -142,10 +143,10 @@ export async function executePageBinding(
   return response.replayed ? { ...response.result, replayed: true } : response.result;
 }
 
-/** 草稿预览执行（B1）：请求体与组合页预览端点同形（页面 key + 区块请求 +
- * 模板快照），服务端按同一生成链重建草稿 PageSpec 并跑发布级 selector 校验，
- * 再走与已发布页面相同的执行门禁（权限 / 审批 / 契约快照）后下发执行；
- * 不落库，浏览器不提交 functionId / route / scope。幂等语义与已发布执行一致。 */
+/** Draft preview execution (B1): the request body has the same shape as the composite-page preview endpoint (page key +
+ * block requests + template snapshot); the server rebuilds the draft PageSpec through the same generation chain, runs
+ * publish-grade selector validation, then passes the same execution gates as a published page (permissions / approvals /
+ * contract snapshots) before dispatching execution; nothing is persisted, the browser submits no functionId / route / scope, and idempotency matches published-page execution. */
 export async function executeDraftCompositeBinding(
   pageKey: string,
   bindingId: string,
@@ -176,7 +177,7 @@ export async function executeDraftCompositeBinding(
   return response.replayed ? { ...response.result, replayed: true } : response.result;
 }
 
-/** 查询异步任务状态，供 TaskPageRenderer 轮询使用 */
+/** Queries async task status, for TaskPageRenderer polling */
 export async function queryTaskStatus(taskId: string): Promise<TaskStatusResult> {
   const [detail, events] = await Promise.all([
     request<TaskDetailResponse>(`/api/v1/tasks/${encodeURIComponent(taskId)}`, {
@@ -197,14 +198,14 @@ export async function queryTaskStatus(taskId: string): Promise<TaskStatusResult>
   };
 }
 
-/** 取消异步任务 */
+/** Cancels an async task */
 export async function cancelTask(taskId: string): Promise<void> {
   await request<void>(`/api/v1/tasks/${encodeURIComponent(taskId)}/cancel`, {
     method: 'POST',
   });
 }
 
-/** 查询审批状态，供 Operation/Task 页面展示等待态 */
+/** Queries approval status, for Operation/Task pages to show the waiting state */
 export async function queryApprovalStatus(approvalId: string): Promise<ApprovalStatusResult> {
   const response = await request<ApprovalGetResponse>(
     `/api/v1/approvals/${encodeURIComponent(approvalId)}`,

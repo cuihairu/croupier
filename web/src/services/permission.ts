@@ -1,5 +1,5 @@
 /**
- * 权限验证服务
+ * Permission verification service
  */
 
 import { useModel } from '@umijs/max';
@@ -10,7 +10,7 @@ interface CurrentUser {
 }
 
 /**
- * 解析权限字符串为 Set
+ * Parses a permission string into a Set
  */
 function parsePermissions(access: string | undefined): Set<string> {
   return new Set(
@@ -22,7 +22,7 @@ function parsePermissions(access: string | undefined): Set<string> {
 }
 
 /**
- * 检查是否有指定权限（纯函数，接受 access 参数）
+ * Checks one specified permission (pure function, takes an access argument)
  */
 function checkPermission(access: string | undefined, permission: string): boolean {
   if (!permission) return true;
@@ -30,7 +30,7 @@ function checkPermission(access: string | undefined, permission: string): boolea
 }
 
 /**
- * 检查是否有任意一个权限（纯函数）
+ * Checks whether one of the permissions holds (pure function)
  */
 function checkAnyPermission(access: string | undefined, permissions: string[]): boolean {
   if (!permissions || permissions.length === 0) return true;
@@ -39,7 +39,7 @@ function checkAnyPermission(access: string | undefined, permissions: string[]): 
 }
 
 /**
- * 检查是否有所有权限（纯函数）
+ * Checks whether all permissions hold (pure function)
  */
 function checkAllPermissions(access: string | undefined, permissions: string[]): boolean {
   if (!permissions || permissions.length === 0) return true;
@@ -48,7 +48,7 @@ function checkAllPermissions(access: string | undefined, permissions: string[]):
 }
 
 /**
- * 根据权限过滤项目（纯函数）
+ * Filters items by permission (pure function)
  */
 export function filterByPermission<T extends { permissions?: string[] }>(
   items: T[],
@@ -61,7 +61,7 @@ export function filterByPermission<T extends { permissions?: string[] }>(
 }
 
 /**
- * 获取当前用户的 access 字符串（Hook）
+ * Fetches the current user's access string (hook)
  */
 export function useCurrentUserAccess(): string {
   const { initialState } = useModel('@@initialState');
@@ -70,7 +70,7 @@ export function useCurrentUserAccess(): string {
 }
 
 /**
- * 权限验证 Hook
+ * Permission check hook
  */
 export function usePermission(permission: string): boolean {
   const access = useCurrentUserAccess();
@@ -78,7 +78,7 @@ export function usePermission(permission: string): boolean {
 }
 
 /**
- * 批量权限验证 Hook
+ * Batch permission check hook
  */
 export function usePermissions(permissions: string[]): boolean[] {
   const access = useCurrentUserAccess();
@@ -86,7 +86,7 @@ export function usePermissions(permissions: string[]): boolean[] {
 }
 
 /**
- * 权限验证 Hook（任意一个）
+ * Permission check hook (one of)
  */
 export function useAnyPermission(permissions: string[]): boolean {
   const access = useCurrentUserAccess();
@@ -94,7 +94,7 @@ export function useAnyPermission(permissions: string[]): boolean {
 }
 
 /**
- * 权限验证 Hook（所有）
+ * Permission check hook (all)
  */
 export function useAllPermissions(permissions: string[]): boolean {
   const access = useCurrentUserAccess();
