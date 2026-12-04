@@ -7,9 +7,9 @@ import { spanSchema, visibleWhenSchema } from './shared';
 
 const { Text } = Typography;
 
-// 常量表单（staticForm）：字段由编辑器设计期 JSON 定义（常量下拉等），
-// 不绑定函数；值并入页面状态供 refreshOn/动作链消费。
-// DEFAULT_STATIC_SCHEMA 与 scaffold/default 值为落库 payload（PageSpec 契约），保持不动。
+// The constant form (staticForm): fields are defined by the editor's design-time JSON (constant dropdowns and so on),
+// binds no function; values merge into the page state for refreshOn/the action chain to consume.
+// DEFAULT_STATIC_SCHEMA and the scaffold/default values are the persisted payload (the PageSpec contract); leave them untouched.
 const DEFAULT_STATIC_SCHEMA = JSON.stringify(
   {
     type: 'object',
@@ -21,7 +21,7 @@ const DEFAULT_STATIC_SCHEMA = JSON.stringify(
   2,
 );
 
-// 展示 name/propSchema 标题经 getIntl 解析（模块级求值，先例 services/api/bugs.ts）。
+// Display titles for name/propSchema are resolved via getIntl (module-level evaluation; precedent services/api/bugs.ts).
 const intl = getIntl();
 
 export const staticFormDef: ComponentDef = {
@@ -60,7 +60,7 @@ export const staticFormDef: ComponentDef = {
   Preview: ({ node }) => <StaticFormPreview node={node} />,
 };
 
-/** 常量表单画布预览：按 schema 渲染枚举→下拉、布尔→开关、其余→输入框。 */
+/** The constant-form canvas preview: renders enums as dropdowns, booleans as switches, the rest as inputs, per the schema. */
 const StaticFormPreview: React.FC<{ node: PageNode }> = ({ node }) => {
   const intl = useIntl();
   const raw = node.props.staticSchema;

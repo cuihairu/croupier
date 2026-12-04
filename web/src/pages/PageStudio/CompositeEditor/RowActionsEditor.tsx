@@ -16,7 +16,7 @@ type RowActionDraft = {
   danger: boolean;
 };
 
-/** 行操作编辑器：行尾按钮 → 打开弹窗表单，行字段映射进表单参数。 */
+/** The row-action editor: row-end buttons open the modal form; row fields map into the form parameters. */
 export default function RowActionsEditor({
   value,
   nodes,
@@ -150,7 +150,7 @@ export default function RowActionsEditor({
   );
 }
 
-/** 从 modal 的 fnForm 契约提取表单参数字段名。 */
+/** Extracts the form parameter field names from the modal's fnForm contract. */
 function getParamFields(
   modal: PageNode | undefined,
   fnById: Map<string, FunctionDescriptor>,
@@ -160,7 +160,7 @@ function getParamFields(
   return schemaProperties(fnById.get(fid)?.inputSchema);
 }
 
-/** 参数映射编辑：行字段 → 弹窗表单参数。paramFields 为空时参数名手输。 */
+/** Parameter mapping editing: row fields -> modal form parameters. When paramFields is empty, parameter names are typed by hand. */
 function ParamMapping({
   mapping,
   rowFields,
@@ -173,11 +173,11 @@ function ParamMapping({
   onChange: (m: Record<string, string>) => void;
 }) {
   const intl = useIntl();
-  // 参数名手输草稿（按已提交参数名键控）：失焦校验（非空/防撞）后保位改名
+  // The hand-typed parameter name draft (keyed by the submitted parameter name): validated on blur (non-empty/no collisions) before renaming in place
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>({});
   const entries = Object.entries(mapping);
 
-  /** 保位改名：trim 后非空、不与其他参数撞名才生效（条目顺序不变）。 */
+  /** Rename in place: takes effect only when trim leaves it non-empty and it collides with no other parameter (entry order unchanged). */
   const renameParam = (from: string, raw: string) => {
     const to = raw.trim();
     if (!to || to === from || mapping[to] !== undefined) return;
