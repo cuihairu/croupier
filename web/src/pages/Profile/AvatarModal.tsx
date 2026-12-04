@@ -11,7 +11,7 @@ import type { UploadProps } from 'antd/es/upload/interface';
 
 type AvatarFormValues = { avatar: string };
 
-/** 头像弹窗：拖拽上传（自动持久化）或手填 URL；open 时回填当前头像。 */
+/** The avatar modal: drag-upload (auto-persisted) or a manually filled URL; backfills the current avatar on open. */
 export default function AvatarModal({
   open,
   avatar,
@@ -22,9 +22,9 @@ export default function AvatarModal({
 }: {
   open: boolean;
   avatar?: string;
-  /** 参与头像首字母占位的展示名 */
+  /** The display name feeding the avatar's initial-letter placeholder */
   displayName?: string;
-  /** 参与头像首字母占位的登录名 */
+  /** The login name feeding the avatar's initial-letter placeholder */
   username?: string;
   onClose: () => void;
   onPersisted: () => Promise<void>;
@@ -32,8 +32,8 @@ export default function AvatarModal({
   const { message } = App.useApp();
   const intl = useIntl();
   const formatMessage = useCallback((id: string) => intl.formatMessage({ id }), [intl]);
-  // 上传成功后需要命令式把 URL 回填进 avatar 字段；formRef 指向当前挂载的表单
-  // 实例（destroyOnHidden 下每次打开都是新实例，不会持有陈旧 store）
+  // After a successful upload the URL must be imperatively written back into the avatar field; formRef points at the currently
+  // mounted form instance (under destroyOnHidden every open is a new instance, so it never holds a stale store)
   const formRef = useRef<FormInstance<AvatarFormValues> | undefined>(undefined);
   const [uploading, setUploading] = useState(false);
 
@@ -81,11 +81,11 @@ export default function AvatarModal({
       width={520}
       submitter={{
         searchConfig: { submitText: formatMessage('profile.avatar.modal.submit') },
-        // 对齐原 confirmLoading={uploading}：仅上传期间提交按钮 loading
-        // （原实现表单提交期间按钮无 loading，此处保持一致）
+        // Aligned with the original confirmLoading={uploading}: the submit button loads only during upload
+        // (the original implementation had no button loading during form submission; keep that consistent here)
         submitButtonProps: { loading: uploading },
       }}
-      // open 时同步预填当前头像，替代原 useEffect setFieldsValue
+      // Prefill the current avatar synchronously on open, replacing the original useEffect setFieldsValue
       initialValues={{ avatar: avatar || '' }}
       onFinish={async (values) => {
         try {
@@ -102,7 +102,7 @@ export default function AvatarModal({
           const avatarValue = getFieldValue('avatar') || avatar;
           return (
             <div className="avatar-upload-preview">
-              {/* 与个人中心 hero 共用同一组件：src / 占位 用同一归一结果 */}
+              {/* Shares the same component with the profile hero: src / placeholder use the same normalized result */}
               <UserAvatar size={72} src={avatarValue} name={displayName} username={username} />
               <div>
                 <div className="avatar-upload-preview__title">
