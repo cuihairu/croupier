@@ -617,3 +617,96 @@ export async function fetchWarehouseSessions(params?: AnalyticsParams) {
     params: analyticsRequestParams(params),
   });
 }
+
+// In-game economy ledger (DATA-034).
+// Source: croupier/internal/api/analytics/economy.go
+export type EconomyDayFlow = {
+  date: string;
+  sourceTotal: number;
+  sinkTotal: number;
+  transferIn: number;
+  transferOut: number;
+  netFlow: number;
+  supplyDelta: number;
+  sourceCount: number;
+  sinkCount: number;
+  transferCount: number;
+};
+
+export type EconomyReason = {
+  reason: string;
+  kind: string;
+  total: number;
+  count: number;
+};
+
+export type EconomyCurrencyRollup = {
+  currency: string;
+  days?: EconomyDayFlow[];
+  reasons?: EconomyReason[];
+  sourceTotal: number;
+  sinkTotal: number;
+  transferIn: number;
+  transferOut: number;
+  netFlow: number;
+  supplyDelta: number;
+};
+
+export type EconomyInventoryPoint = {
+  at: string;
+  balance: number;
+  snapshotId: string;
+};
+
+export type EconomyInventory = {
+  currency: string;
+  userId: string;
+  balance: number;
+  balanceAsOf: string;
+  snapshotId: string;
+  history?: EconomyInventoryPoint[];
+};
+
+export type EconomyReconciliation = {
+  userId: string;
+  currency: string;
+  verdict: 'balanced' | 'no_flow_data' | 'ledger_discrepancy' | 'unverifiable';
+  openingBalance?: number;
+  closingBalance?: number;
+  openingAt?: string;
+  closingAt?: string;
+  netFlow: number;
+  expectedClosing?: number;
+};
+
+export type EconomyHealth = {
+  windowDays: number;
+  scannedFlows: number;
+  scannedSnapshots: number;
+  sampled: boolean;
+  invalidRows: number;
+  transportDuplicates: number;
+  duplicateTxnIds: number;
+  duplicateSnapshotIds: number;
+  clientSourceExcluded: number;
+  unregisteredCurrency: number;
+  orphanReversals: number;
+  ledgerDiscrepancies: number;
+  registeredCurrencies: number;
+  invalidDeclarations?: string[];
+  inventoryTruncated: number;
+  reconciliationTruncated: number;
+};
+
+export type EconomyResponse = {
+  currencies?: EconomyCurrencyRollup[];
+  inventory?: EconomyInventory[];
+  reconciliation?: EconomyReconciliation[];
+  health?: EconomyHealth;
+};
+
+export async function fetchEconomy(params?: AnalyticsParams) {
+  return request<EconomyResponse>('/api/v1/analytics/warehouse/economy', {
+    params: analyticsRequestParams(params),
+  });
+}

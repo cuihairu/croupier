@@ -15,6 +15,7 @@ import {
   fetchAnalyticsRealtime,
   fetchAnalyticsRetention,
   fetchAnalyticsTransactions,
+  fetchEconomy,
   fetchInvocationsList,
   fetchInvocationsSummary,
   fetchInvocationsTrend,
@@ -781,5 +782,46 @@ describe('analytics API adapters (param/scope normalization matrix)', () => {
     expect(mockedRequest).toHaveBeenNthCalledWith(4, '/api/v1/analytics/warehouse/sessions', {
       params: { gameId: 'game-a', env: 'prod', days: 30 },
     });
+  });
+});
+
+describe('economy ledger API adapter (DATA-034)', () => {
+  beforeEach(() => mockedRequest.mockReset());
+
+  it('fetches the economy projection with scope and narrows', async () => {
+    mockedRequest.mockResolvedValue({ currencies: [], inventory: [], reconciliation: [], health: {} });
+
+    await expect(
+      fetchEconomy({ days: 7, currency: 'gold', userId: '1001' }),
+    ).resolves.toMatchObject({ health: {} });
+    expect(mockedRequest).toHaveBeenCalledWith('/api/v1/analytics/warehouse/economy', {
+      params: {
+        gameId: 'game-a',
+        env: 'prod',
+        days: 7,
+        currency: 'gold',
+        userId: '1001',
+      },
+    });
+  });
+
+  it('passes through the reconciliation verdict union untouched', async () => {
+    const verdicts: Array<{
+      verdict: 'balanced' | 'no_flow_data' | 'ledger_discrepancy' | 'unverifiable';
+    }> = [
+      { verdict: 'balanced' },
+      { verdict: 'no_flow_data' },
+      { verdict: 'ledger_discrepancy' },
+      { verdict: 'unverifiable' },
+    ];
+    mockedRequest.mockResolvedValue({ reconciliation: verdicts });
+
+    const resp = await fetchEconomy({ days: 3 });
+    expect(resp.reconciliation?.map((r) => r.verdict)).toEqual([
+      'balanced',
+      'no_flow_data',
+      'ledger_discrepancy',
+      'unverifiable',
+    ]);
   });
 });

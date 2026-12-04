@@ -45,6 +45,7 @@ const (
 	DomainInvocations = "invocations"
 	DomainLevels      = "levels"
 	DomainWarehouse   = "warehouse"
+	DomainEconomy     = "economy"
 )
 
 // Domain card statuses.
@@ -68,8 +69,9 @@ var facadeSummaryConcurrency = 4
 
 // PendingDomains lists the domains judged ❌ (missing) in design doc §3, whose data
 // sources are not built yet: the facade declares the route but honestly reports
-// pending_data_source and never returns synthetic data.
-var PendingDomains = []string{"economy", "social", "stability", "anticheat", "campaign"}
+// pending_data_source and never returns synthetic data. economy left the list
+// when DATA-034 wired the ledger projection (internal/api/analytics/economy.go).
+var PendingDomains = []string{"social", "stability", "anticheat", "campaign"}
 
 // Per-domain query interfaces: *Service implements them implicitly; the facade
 // depends on the interfaces, not on the implementations.
@@ -98,6 +100,9 @@ type (
 	WarehouseQueryer interface {
 		WarehouseDAU(ctx context.Context, req *WarehouseDAURequest) (*WarehouseDAUResponse, error)
 	}
+	EconomyQueryer interface {
+		Economy(ctx context.Context, req *EconomyRequest) (*EconomyResponse, error)
+	}
 )
 
 // Facade aggregates the per-domain query interfaces (a nil domain = that domain's
@@ -111,6 +116,7 @@ type Facade struct {
 	Invocations InvocationsQueryer
 	Levels      LevelsQueryer
 	Warehouse   WarehouseQueryer
+	Economy     EconomyQueryer
 }
 
 // NewFacade wires the facade with the production *Service (it implements every Queryer implicitly).
@@ -124,6 +130,7 @@ func NewFacade(service *Service) *Facade {
 		Invocations: service,
 		Levels:      service,
 		Warehouse:   service,
+		Economy:     service,
 	}
 }
 
@@ -179,6 +186,7 @@ func (f *Facade) Summary(ctx context.Context, gameId, env string) *FacadeSummary
 	entries = append(entries, entry{DomainInvocations, f.summaryInvocations(gameId, env)})
 	entries = append(entries, entry{DomainLevels, f.summaryLevels(gameId, env)})
 	entries = append(entries, entry{DomainWarehouse, f.summaryWarehouse(gameId, env)})
+	entries = append(entries, entry{DomainEconomy, f.summaryEconomy(gameId, env)})
 
 	// The result channel is buffered so an abandoned query goroutine can still
 	// deliver and exit after the wait moved on.
@@ -322,6 +330,15 @@ func (f *Facade) summaryWarehouse(gameId, env string) func(context.Context) (int
 	}
 }
 
+func (f *Facade) summaryEconomy(gameId, env string) func(context.Context) (interface{}, error) {
+	if f.Economy == nil {
+		return nil
+	}
+	return func(ctx context.Context) (interface{}, error) {
+		return f.Economy.Economy(ctx, &EconomyRequest{GameId: gameId, Env: env})
+	}
+}
+
 // FacadeTimeRange is the time window of AnalyticsQuery (same source as the domain
 // requests' startDate/endDate).
 type FacadeTimeRange struct {
@@ -405,6 +422,7 @@ var facadeDomainSpecs = map[string]facadeDomainSpec{
 	DomainInvocations: {metrics: []string{"total", "failed", "successRate", "avgDurationMs", "p95DurationMs", "topFunctions"}, filters: []string{"gameId", "env"}, timeRange: timeWindowLookback},
 	DomainLevels:      {metrics: []string{"levels", "sample"}, filters: []string{"gameId", "env"}, timeRange: timeWindowDateRange},
 	DomainWarehouse:   {metrics: []string{"points"}, filters: []string{"gameId", "env", "days"}, timeRange: timeWindowFixed},
+	DomainEconomy:     {metrics: []string{"currencies", "inventory", "reconciliation", "health"}, filters: []string{"gameId", "env", "days", "currency", "userId"}, timeRange: timeWindowFixed},
 }
 
 func (s facadeDomainSpec) hasMetric(key string) bool {
@@ -576,6 +594,12 @@ func (f *Facade) Query(ctx context.Context, q *AnalyticsQuery) (interface{}, err
 			days = atoiSafe(v)
 		}
 		data, err = f.warehouseQueryer().WarehouseDAU(ctx, &WarehouseDAURequest{GameId: gameId, Env: env, Days: days})
+	case DomainEconomy:
+		days := 0
+		if v := q.filter("days"); v != "" {
+			days = atoiSafe(v)
+		}
+		data, err = f.economyQueryer().Economy(ctx, &EconomyRequest{GameId: gameId, Env: env, Days: days, Currency: q.filter("currency"), UserId: q.filter("userId")})
 	default:
 		if isPendingDomain(domain) {
 			return nil, &errorx.CodeError{Code: http.StatusUnprocessableEntity, Message: "数据源待建：" + domain, StableCode: "domain_pending"}
@@ -650,6 +674,13 @@ func (f *Facade) warehouseQueryer() WarehouseQueryer {
 	return f.Warehouse
 }
 
+func (f *Facade) economyQueryer() EconomyQueryer {
+	if f.Economy == nil {
+		return unavailableEconomy{}
+	}
+	return f.Economy
+}
+
 func atoiSafe(v string) int {
 	n := 0
 	for _, r := range v {
@@ -712,6 +743,12 @@ func (unavailableLevels) Levels(context.Context, *LevelsRequest) (*LevelsRespons
 type unavailableWarehouse struct{}
 
 func (unavailableWarehouse) WarehouseDAU(context.Context, *WarehouseDAURequest) (*WarehouseDAUResponse, error) {
+	return nil, unavailableError{}
+}
+
+type unavailableEconomy struct{}
+
+func (unavailableEconomy) Economy(context.Context, *EconomyRequest) (*EconomyResponse, error) {
 	return nil, unavailableError{}
 }
 

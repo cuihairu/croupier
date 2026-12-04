@@ -525,3 +525,18 @@ func (h *Handler) WarehouseSessions(c *gin.Context) {
 	}
 	response.Success(c, resp)
 }
+
+// Economy handles GET /analytics/warehouse/economy (DATA-034).
+func (h *Handler) Economy(c *gin.Context) {
+	var req EconomyRequest
+	if err := bindAnalyticsRequest(c, &req); err != nil {
+		response.Error(c, err)
+		return
+	}
+	resp, err := h.service.Economy(c.Request.Context(), &req)
+	if err != nil {
+		warehouseError(c, err)
+		return
+	}
+	response.Success(c, resp)
+}

@@ -169,6 +169,10 @@ type RegistryConfig struct {
 	AssignmentsPath      string `json:"assignmentsPath,omitempty" yaml:"assignmentsPath,omitempty"`
 	AnalyticsFiltersPath string `json:"analyticsFiltersPath,omitempty" yaml:"analyticsFiltersPath,omitempty"`
 	RateLimitsPath       string `json:"rateLimitsPath,omitempty" yaml:"rateLimitsPath,omitempty"`
+	// EconomyCurrenciesPath locates the economy currency registry document
+	// (DATA-034, docs/design/economy-events-contract.md §4.1): per (game, env)
+	// declared currency codes. Empty falls back to <schemas.dir>/economy_currencies.json.
+	EconomyCurrenciesPath string `json:"economyCurrenciesPath,omitempty" yaml:"economyCurrenciesPath,omitempty"`
 	// SDKVersionMinimums sets the minimum SDK version registrable per language
 	// (language -> semver, e.g. go: "0.2.0"); providers reporting lower versions
 	// skip exclusive function registration (warn only). Keys are case-insensitive;

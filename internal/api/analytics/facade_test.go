@@ -95,6 +95,17 @@ func (s stubWarehouse) WarehouseDAU(context.Context, *WarehouseDAURequest) (*War
 	return &WarehouseDAUResponse{Points: []WarehouseDAUPoint{{Date: "2026-11-11"}}}, nil
 }
 
+type stubEconomy struct{ err error }
+
+func (s stubEconomy) Economy(context.Context, *EconomyRequest) (*EconomyResponse, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &EconomyResponse{
+		Currencies: []EconomyCurrencyRollup{{Currency: "gold", NetFlow: 65}},
+	}, nil
+}
+
 func allOK() *Facade {
 	return &Facade{
 		Overview:    stubOverview{},
@@ -105,6 +116,7 @@ func allOK() *Facade {
 		Invocations: &stubInvocations{},
 		Levels:      stubLevels{},
 		Warehouse:   stubWarehouse{},
+		Economy:     stubEconomy{},
 	}
 }
 
@@ -124,9 +136,10 @@ func TestFacadeSummaryAggregatesAllDomains(t *testing.T) {
 	assert.Equal(t, "prod", resp.Env)
 	assert.NotEmpty(t, resp.GeneratedAt)
 
-	// All 8 built domains report ok, plus the 5 unbuilt domains report pending_data_source.
+	// All 9 built domains report ok (economy joined when DATA-034 wired the
+	// ledger projection), plus the 4 unbuilt domains report pending_data_source.
 	require.Len(t, resp.Domains, 13)
-	for _, domain := range []string{DomainOverview, DomainBehavior, DomainPayments, DomainRetention, DomainRealtime, DomainInvocations, DomainLevels, DomainWarehouse} {
+	for _, domain := range []string{DomainOverview, DomainBehavior, DomainPayments, DomainRetention, DomainRealtime, DomainInvocations, DomainLevels, DomainWarehouse, DomainEconomy} {
 		card := cardOf(resp, domain)
 		require.NotNil(t, card, domain)
 		assert.Equal(t, CardStatusOK, card.Status, domain)
@@ -249,8 +262,10 @@ func TestFacadeQueryValidation(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown domain")
 
-	// Unbuilt-domain determination.
-	assert.True(t, isPendingDomain("economy"))
+	// Unbuilt-domain determination (economy left the pending set when
+	// DATA-034 wired its ledger projection).
+	assert.False(t, isPendingDomain("economy"))
+	assert.True(t, isPendingDomain("social"))
 	assert.True(t, isPendingDomain("campaign"))
 	assert.False(t, isPendingDomain(DomainOverview))
 }
@@ -283,8 +298,15 @@ func TestFacadeHandlers(t *testing.T) {
 	assert.Contains(t, rec3.Body.String(), `"domain":"overview"`)
 	assert.Contains(t, rec3.Body.String(), `"dau":42`)
 
+	// query: the economy domain routes to its stub (built since DATA-034).
+	c4e, rec4e := newFacadeContext(http.MethodPost, "/api/v1/analytics/facade/query", `{"domain":"economy","filter":{"gameId":"demo","env":"prod","currency":"gold","days":"7"}}`)
+	h.FacadeQuery(c4e)
+	require.Equal(t, http.StatusOK, rec4e.Code)
+	assert.Contains(t, rec4e.Body.String(), `"domain":"economy"`)
+	assert.Contains(t, rec4e.Body.String(), `"currency":"gold"`)
+
 	// query: unbuilt domain -> 422 domain_pending.
-	c4, rec4 := newFacadeContext(http.MethodPost, "/api/v1/analytics/facade/query", `{"domain":"economy","filter":{"gameId":"demo"}}`)
+	c4, rec4 := newFacadeContext(http.MethodPost, "/api/v1/analytics/facade/query", `{"domain":"social","filter":{"gameId":"demo"}}`)
 	h.FacadeQuery(c4)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec4.Code)
 	assert.Contains(t, rec4.Body.String(), "domain_pending")

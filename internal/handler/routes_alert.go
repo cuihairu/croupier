@@ -85,6 +85,7 @@ func registerAnalyticsRoutes(g *gin.RouterGroup, ctx *svc.ServiceContext) {
 	g.GET("/warehouse/online", analyticsHandler.WarehouseOnline)
 	g.GET("/warehouse/revenue", analyticsHandler.WarehouseRevenue)
 	g.GET("/warehouse/sessions", analyticsHandler.WarehouseSessions)
+	g.GET("/warehouse/economy", analyticsHandler.Economy)
 	g.GET("/realtime", analyticsHandler.Realtime)
 	g.GET("/realtime/series", analyticsHandler.RealtimeSeries)
 	g.POST("/ingest", analyticsHandler.Ingest)

@@ -138,6 +138,12 @@ tag:
    边界：healthz 旧字段 `events_pending`/`payments_pending` 语义改为未派发+未 ACK 之和（未知时 null），不再是 XLEN； 裁剪策略（什么可以清）仍归 DATA-048； Kafka 完全没有积压读数。
 - 请求体上限先于鉴权读取生效（DATA-046）：ingest 两个采集端点在鉴权层读到任何字节之前应用同一实际上限（`ANALYTICS_INGEST_MAX_BODY_MB`）——声明长度超限的请求不读 body 直接拒绝，无 `Content-Length` 的分块上传经 `http.MaxBytesReader` 在上限处停止读取；过大请求在签名验证之前返回稳定 `413 body_too_large`，不再为验签把整包缓冲进内存。鉴权摘要与业务解码消费同一份有界字节；处理器侧的超限判定改按错误类型（`http.MaxBytesError`）而非消息文本匹配。边界：恰好等于上限的 body 正常通过；metrics 中间件的声明长度预检保留为次级分支；配置上限为 0 时所有 body 在门外被拒。
 - 边界：payments 表无去重列，相同支付行重发仍会追加第二条原始行，依赖按 `order_id` 的读取口径对账（DATA-004/051/056 跟踪）。
+- 游戏内通货账本可查询（DATA-034）：`/analytics/warehouse/economy` 把 economy 契约（docs/design/economy-events-contract.md，DATA-033）投影到既有管道 A——对 `analytics.events` 的 props-only 查询（`economy.source`/`economy.sink`/`economy.transfer`/`economy.inventory_snapshot`），不新增 economy 专列、不改 worker。
+-   - 准入管道有序且全程披露：形态违规计入 `invalidRows`（绝不矫正）；`source=client` 行排除（`clientSourceExcluded`）；币种注册表文档（`economy_currencies.json`，解析顺序 registry 键 → schemas 目录 → CWD；空注册表 = 全部未注册）之外的币种排除（`unregisteredCurrency`）；传输重复按 `event_id` 收敛（最早行生效）、业务重复按 `txn_id`/`snapshot_id` 首条生效——每个桶都计入 `health`，各桶之和等于有效行数。
+-   - 输出：按币种按 UTC 业务日的收支汇总（`sourceTotal`/`sinkTotal`/`transferIn`/`transferOut`/`netFlow`/`supplyDelta`——transfer 只移 custody 不动 supply；`system:*` 不是玩家）附按 reason 明细；每 (用户, 币种) 的权威库存取最新快照（仅在有快照处给 history）；对账结论拒绝猜测：`balanced`（两端快照齐且 opening + net = closing）、`no_flow_data`（余额相同但零活动——绝报成 "balanced"）、`ledger_discrepancy`、`unverifiable`（余额只在有快照处出现，缺测永不为零）。
+-   - 修正是普通腿（原始腿与反转腿都留存）；指向未知 `txn_id` 的反转计入 `orphanReversals`，同时仍按自身移动计数。
+-   - 扫描有界（`maxEconomyFlowRows`/`maxEconomySnapshotRows` 各 50000；opening 快照回看 90 天），触顶标记 `sampled`；inventory/reconciliation 列表上限 1000 对，溢出计入 `health`；`gameId`/`env` 来自当前作用域（请求参数只能收窄），`currency`/`userId` 只切展示面、不动 health。
+-   - 边界：注册表是游戏随接入交付的声明数据——绝不把野外见到的币种自动注册；v1 只有 UTC 业务日（时区配置属后续工作）；economy 事件只在游戏方埋了才存在（demo 栈尚未埋 economy 事件，接入方声明币种并发出事件族之前端点返回空集合）。
 
 ## 启动顺序
 
