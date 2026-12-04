@@ -21,7 +21,7 @@ import SecurityTab from './SecurityTab';
 
 const { Text } = Typography;
 
-/** 展示文案经 intl 解析（FIELD_KEYS 的 value 是 L3 设置键，行为契约不迁移） */
+/** Display copy is resolved via intl (each FIELD_KEYS value is an L3 settings key; the behavior contract is not migrated) */
 type FieldMsg = { id: string; defaultMessage: string };
 
 type FieldKey =
@@ -38,7 +38,7 @@ type FieldKey =
   | 'footer.copyright'
   | 'footer.icp';
 
-// 表单字段与 L3 key 的映射（footer.links 走独立编辑，P1 暂用 JSON 输入）
+// The mapping of form fields to L3 keys (footer.links has its own editor; P1 uses a JSON input for now)
 const FIELD_KEYS: Record<string, FieldKey> = {
   siteName: 'site.name',
   logoUrl: 'site.logoUrl',
@@ -57,15 +57,15 @@ const FIELD_KEYS: Record<string, FieldKey> = {
 export default function SiteSettingsPage() {
   const { message } = App.useApp();
   const intl = useIntl();
-  // useIntl 在测试 mock 下每次渲染返回新引用，直接进 useCallback 依赖会让请求
-  // effect 无限重建；经 ref 转发后回调依赖稳定，执行时仍读取最新实例
+  // Under the test mock useIntl returns a new reference on every render; putting it straight into the useCallback deps
+  // would rebuild the request effect endlessly; forwarded through a ref the callback deps stay stable while still reading the latest instance
   const intlRef = useRef(intl);
   intlRef.current = intl;
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [sources, setSources] = useState<Record<string, SettingSource>>({});
-  // 记录每个字段的 L3 是否被覆盖（决定显示「恢复跟随配置文件」）
+  // Tracks whether each field's L3 is overridden (decides whether to show "restore to follow the config file")
   const [overridden, setOverridden] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {

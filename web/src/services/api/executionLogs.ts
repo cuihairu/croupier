@@ -1,6 +1,6 @@
 import { request } from '@umijs/max';
 
-/** 执行留痕列表项（不含载荷，载荷走详情） */
+/** One execution-log list entry (no payloads; payloads live in the detail) */
 export type ExecutionLogItem = {
   id: number;
   gameId: string;
@@ -30,27 +30,27 @@ export type ExecutionLogListResponse = {
   size: number;
 };
 
-/** 查询执行留痕（mine=true 只看自己的记录，无需审计权限） */
+/** Queries execution logs (mine=true shows only your own records; no audit permission needed) */
 export async function listExecutionLogs(
   params: Record<string, string | number | boolean | undefined>,
 ): Promise<ExecutionLogListResponse> {
   return request<ExecutionLogListResponse>('/api/v1/execution-logs/', { params });
 }
 
-/** 执行留痕详情（含脱敏后的请求/响应载荷） */
+/** The execution-log detail (with masked request/response payloads) */
 export async function getExecutionLog(id: number): Promise<ExecutionLogDetail> {
   return request<ExecutionLogDetail>(`/api/v1/execution-logs/${id}`);
 }
 
-/** 服务端聚合选项行（#33：操作人过滤下拉） */
+/** One server-aggregated option row (#33: the operator filter dropdown) */
 export type ExecutionLogOperatorOption = {
   value: string;
   label?: string;
   count?: number;
 };
 
-/** 执行留痕操作人聚合选项（#33：GET /api/v1/execution-logs/operator-options）。
- *  需 admin:all / audit:read 权限（与列表非 mine 分支一致）。 */
+/** The execution-log operator aggregation options (#33: GET /api/v1/execution-logs/operator-options).
+ *  Requires admin:all / audit:read permission (consistent with the list's non-mine branch). */
 export async function listExecutionLogOperators(): Promise<ExecutionLogOperatorOption[]> {
   const res = await request<{ items?: ExecutionLogOperatorOption[] }>(
     '/api/v1/execution-logs/operator-options',
