@@ -4,18 +4,18 @@ type GateReportNode = {
   labels?: Record<string, string>;
 };
 
-// 生效对账汇总（appliedRevision 上报链）：capture agent 注册 labels 里
-// 自报的生效版本（captureGatesRevision）与 desired 版本比对。
-// Source: agents/capture/runner buildPayload 写 labels captureGatesRevision
-// / role=capture。滞后正常（30s 轮询 + 重注册），不作强一致读。
+// Effective-state reconciliation summary (the appliedRevision report chain): in the capture agent's registration labels,
+// the self-reported effective version (captureGatesRevision) is compared with the desired version.
+// Source: agents/capture/runner buildPayload writes labels captureGatesRevision
+// / role=capture. Lag is normal (30s polling + re-registration); never read it as strongly consistent.
 export type CaptureGatesApplySummary<T extends GateReportNode = GateReportNode> = {
-  /** 面板 desired 版本（config_versions 最新版） */
+  /** The panel's desired version (the latest config_versions revision) */
   desired: number;
-  /** scope 内在线 capture-agent 数 */
+  /** Number of online capture agents within the scope */
   total: number;
-  /** 已自报 desired 版本 */
+  /** Self-reported the desired version */
   applied: T[];
-  /** 未自报或自报旧版本（含从未上报） */
+  /** Not self-reported, or reported an older version (including never reported) */
   stale: T[];
 };
 

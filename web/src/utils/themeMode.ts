@@ -1,16 +1,16 @@
 /**
- * 控制台主题单一事实源：主题套（preset）× 明暗档（mode）两维偏好。
+ * The single source of truth for the console theme: a two-dimensional preference of theme preset x light/dark mode.
  *
- * - 主题套：'blue'（拂晓蓝，出厂默认）| 'inkpink'（荷官墨粉，可选保留）。
- *   偏好持久化在 localStorage（key `croupier-theme-preset`），未写入/脏值
- *   一律视为 'blue'——主题改造只「加主题」不「换主题」，默认主题恒为蓝。
- * - 明暗档：'light' | 'dark' | 'system'，key `croupier-theme`（沿用历史键；
- *   旧版本只写过 light/dark，语义天然兼容；未写入时视为跟随系统）。
- * - 生效动作 = 写 <html data-preset>（主题套 CSS 变量开关）与
- *   <html data-theme>（明暗 CSS 变量开关）；antd 组件侧 algorithm/token 由
- *   <ThemeSync> 与 app.tsx 的 antd 运行时导出按 (preset, mode) 另行同步。
- * - 跟随系统档按 prefers-color-scheme 在「当前主题套」内解析亮暗；storage
- *   事件让多标签页两维偏好一致。
+ * - Preset: 'blue' (dawn blue, the factory default) | 'inkpink' (dealer ink pink, kept as an option).
+ *   The preference persists in localStorage (key `croupier-theme-preset`); unwritten/dirty values
+ *   always count as 'blue' -- the theme work only "adds themes", never "switches themes"; the default stays blue.
+ * - Mode: 'light' | 'dark' | 'system', key `croupier-theme` (the historical key is kept;
+ *   old versions only ever wrote light/dark, so the semantics are naturally compatible; unwritten counts as follow-system).
+ * - Applying = writing <html data-preset> (the preset CSS variable switch) and
+ *   <html data-theme> (the light/dark CSS variable switch); the antd component side's algorithm/token is synced separately
+ *   by <ThemeSync> and app.tsx's antd runtime export according to (preset, mode).
+ * - The follow-system mode resolves light/dark within the "current preset" via prefers-color-scheme; the
+ *   storage event keeps the two-dimensional preference consistent across tabs.
  */
 export type ThemePreset = 'blue' | 'inkpink';
 export type ThemePref = 'light' | 'dark' | 'system';
@@ -38,7 +38,7 @@ export function readThemePref(): ThemePref {
     const raw = window.localStorage.getItem(THEME_PREF_STORAGE_KEY);
     return THEME_PREFS.includes(raw as ThemePref) ? (raw as ThemePref) : 'system';
   } catch {
-    // 隐私模式等 localStorage 不可用：退回默认档，不抛错
+    // When localStorage is unavailable (private mode etc.): fall back to the default mode without throwing
     return 'system';
   }
 }
@@ -90,7 +90,7 @@ function ensureSystemWatch(): void {
   };
   if (typeof mql.addEventListener === 'function') mql.addEventListener('change', onChange);
   else mql.addListener(onChange);
-  // 跨标签页同步：其他页签改两维偏好，本页跟随
+  // Cross-tab sync: when another tab changes the two-dimensional preference, this page follows
   window.addEventListener('storage', (e) => {
     if (e.key !== THEME_PREF_STORAGE_KEY && e.key !== THEME_PRESET_STORAGE_KEY) return;
     writeAttr('data-theme', getResolvedTheme());
@@ -100,8 +100,8 @@ function ensureSystemWatch(): void {
 }
 
 /**
- * 启动期初始化（global.tsx 早期调用，避免非默认偏好用户先看到默认闪屏）。
- * 只写属性与监听，不落盘——「从未选择过」的用户保持默认（蓝 × 跟随系统）。
+ * Startup initialization (called early in global.tsx so users with non-default preferences never see the default flash first).
+ * Only writes attributes and listeners, never persists -- users who "never chose" keep the defaults (blue x follow-system).
  */
 export function initThemeAttr(): ResolvedTheme {
   writeAttr('data-preset', readThemePreset());
@@ -111,13 +111,13 @@ export function initThemeAttr(): ResolvedTheme {
   return resolved;
 }
 
-/** 设置明暗档：持久化 + 立即生效 + 广播订阅者（设置页/顶栏共用入口） */
+/** Set the light/dark mode: persist + apply immediately + broadcast to subscribers (shared entry for the settings page and top bar) */
 export function setThemePref(pref: ThemePref): ResolvedTheme {
   ensureSystemWatch();
   try {
     window.localStorage.setItem(THEME_PREF_STORAGE_KEY, pref);
   } catch {
-    // 持久化失败仍切换本页生效值
+    // On persist failure still switch this page's effective value
   }
   const resolved = resolveTheme(pref);
   writeAttr('data-theme', resolved);
@@ -125,13 +125,13 @@ export function setThemePref(pref: ThemePref): ResolvedTheme {
   return resolved;
 }
 
-/** 设置主题套：持久化 + data-preset 立即生效 + 广播订阅者 */
+/** Set the preset: persist + apply via data-preset immediately + broadcast to subscribers */
 export function setThemePreset(preset: ThemePreset): ThemePreset {
   ensureSystemWatch();
   try {
     window.localStorage.setItem(THEME_PRESET_STORAGE_KEY, preset);
   } catch {
-    // 持久化失败仍切换本页生效值
+    // On persist failure still switch this page's effective value
   }
   writeAttr('data-preset', preset);
   notify();
