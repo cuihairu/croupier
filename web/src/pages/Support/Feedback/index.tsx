@@ -43,7 +43,7 @@ interface AccessState {
 export default function SupportFeedbackPage() {
   const intl = useIntl();
   const actionRef = useRef<ActionType | undefined>(undefined);
-  // 全局 scope（GameSelector）订阅：见 useScopeReload 模块注释
+  // Global scope (GameSelector) subscription: see the useScopeReload module comment
   const { scopeKey } = useScope();
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
@@ -54,8 +54,8 @@ export default function SupportFeedbackPage() {
   const { modal } = App.useApp();
   const access: AccessState = useAccess?.() || {};
 
-  // destroyOnHidden 使弹窗每次关闭即卸载表单，重开时按最新 initialValues
-  // 重新挂载，新增/编辑切换不会残留上一次的预填值
+  // destroyOnHidden unmounts the form each time the modal closes; on reopen it remounts from the latest initialValues,
+  // so switching between create/edit never keeps the previous prefill values
   const openAdd = () => {
     setEditing(null);
     setOpen(true);
@@ -74,7 +74,7 @@ export default function SupportFeedbackPage() {
       actionRef.current?.reload();
       return true;
     } catch {
-      // 原实现无本地弹错（全局请求拦截器已 toast），失败时弹窗保持开启
+      // The original implementation had no local error popup (the global request interceptor already toasts); on failure the modal stays open
       return false;
     }
   };
@@ -267,8 +267,8 @@ export default function SupportFeedbackPage() {
               value={status}
               onChange={(v) => {
                 setStatus(v);
-                // 筛选变化回第 1 页：params 变化与 setPageInfo 的双触发由
-                // ProTable 内部 debounce + abort 合并，不会出现错序数据
+                // Filter changes go back to page 1: the double trigger of params change and setPageInfo is merged by
+                // ProTable's internal debounce + abort, so out-of-order data cannot appear
                 actionRef.current?.setPageInfo?.({ current: 1 });
               }}
               allowClear
@@ -306,8 +306,8 @@ export default function SupportFeedbackPage() {
             <Button
               type="primary"
               onClick={() => {
-                // 回第 1 页并重查：已在第 1 页时 setPageInfo 不触发请求，
-                // 由 reload 兜底；非第 1 页时双触发经 debounce + abort 合并
+                // Back to page 1 and re-query: when already on page 1, setPageInfo does not trigger a request,
+                // so reload covers it; from another page, the double trigger merges through debounce + abort
                 actionRef.current?.setPageInfo?.({ current: 1 });
                 actionRef.current?.reload();
               }}
@@ -332,8 +332,8 @@ export default function SupportFeedbackPage() {
           search={false}
           options={false}
           toolBarRender={false}
-          // scopeKey：顶栏切游戏后触发 ProTable 重发请求（同 #38 族）。
-          // 游戏过滤只认全局游戏选择器（请求头注入），不再提供页内游戏筛选。
+          // scopeKey: after switching games in the top bar, triggers ProTable to re-send the request (same #38 family).
+          // Game filtering only trusts the global game selector (injected via request header); no in-page game filter is offered.
           params={{ q, category, status, pendingOnly, scopeKey }}
           request={async ({
             current = 1,
@@ -350,7 +350,7 @@ export default function SupportFeedbackPage() {
                 status: statusFilter ?? '',
                 page: current,
                 size: pageSize,
-                // 分诊队列定位：默认隐藏已转工单的反馈，避免与工单列表重复
+                // Triage-queue positioning: feedback already converted to tickets is hidden by default, avoiding duplication with the ticket list
                 excludeStatus: pendingOnlyFlag && !statusFilter ? 'triaged' : undefined,
               });
               return {

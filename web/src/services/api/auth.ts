@@ -23,10 +23,10 @@ export type SessionResponse = {
   user: SessionUser;
   lastGameId?: string;
   lastEnv?: string;
-  /** 账号被标记「登录后必须修改密码」或密码已过有效期（OPEN-ISSUES #20）；
-   *  true 时前端强制走改密流程，改密成功后需重新登录 */
+  /** The account is flagged "must change password after login" or the password has expired (OPEN-ISSUES #20);
+   *  when true the frontend forces the change-password flow, and after a successful change a fresh login is required */
   mustChangePassword?: boolean;
-  // 账号安全策略强制 TOTP：本地账号未绑定且 security.mfaRequired 开启
+  // The account security policy enforces TOTP: the local account is unbound and security.mfaRequired is on
   mfaSetupRequired?: boolean;
 };
 
@@ -38,9 +38,9 @@ export type CurrentUser = {
   email?: string;
   roles: string[];
   /**
-   * 头像地址。此前 CurrentUser 不带该字段，而 layout 的 avatarProps 读的是
-   * initialState.currentUser.avatar —— 于是右上角头像恒为占位图标，永远不显示
-   * 用户真实头像（docs/BUGS.md BUG-012）。
+   * Avatar URL. CurrentUser previously did not carry this field, while the layout's avatarProps read
+   * initialState.currentUser.avatar -- so the top-right avatar was always the placeholder icon and never showed
+   * the user's real avatar (docs/BUGS.md BUG-012).
    */
   avatar?: string;
 };
@@ -64,7 +64,7 @@ function toCurrentUser(profile: MeProfile): CurrentUser {
     nickname: profile.nickname || profile.displayName,
     email: profile.email,
     roles: profile.roles || [],
-    // 透传头像，layout 顶栏才能显示真实头像而非恒定占位（BUG-012）。
+    // Pass the avatar through so the layout's top bar shows the real avatar instead of a constant placeholder (BUG-012).
     avatar: profile.avatar,
   };
 }
@@ -72,13 +72,13 @@ function toCurrentUser(profile: MeProfile): CurrentUser {
 export async function createSession(params: {
   username: string;
   password: string;
-  /** MFA 已启用账号的二次验证码（TOTP 6 位）；登录 401+mfa_required 后重试携带 */
+  /** The second-factor code of an MFA-enabled account (6-digit TOTP); retried with it after a login 401+mfa_required */
   totpCode?: string;
 }): Promise<SessionResponse> {
   return request<SessionResponse>('/api/v1/auth/login', {
     method: 'POST',
     data: params,
-    // 登录页自管错误展示（含 401+mfa_required 分支），跳过全局 401 跳转
+    // The login page manages its own error display (including the 401+mfa_required branch), skipping the global 401 redirect
     skipErrorHandler: true,
   });
 }
@@ -163,14 +163,14 @@ export async function fetchCurrentUserGames(): Promise<CurrentUserGamesResponse>
   return getMyGames();
 }
 
-// ---- 两步验证（TOTP MFA，仅本地账号） ----
+// ---- two-step verification (TOTP MFA, local accounts only) ----
 
 export interface MfaStatus {
   enabled: boolean;
   local: boolean;
-  /** 剩余未使用的备用恢复码数量（0 表示未启用或已全部用尽） */
+  /** Number of unused backup recovery codes left (0 means not enabled or all used up) */
   recoveryCodesRemaining?: number;
-  /** 每次绑定签发的恢复码总数 */
+  /** Total recovery codes issued at each binding */
   recoveryCodeTotal?: number;
 }
 
@@ -178,11 +178,11 @@ export interface MfaSetupResult {
   secret: string;
   otpauthUrl: string;
   alreadyEnabled: boolean;
-  /** 写入 otpauth:// 的签发方，前端用于二维码下方说明 */
+  /** The issuer written into otpauth://, which the frontend uses for the caption under the QR code */
   issuer?: string;
 }
 
-/** 确认启用后的一次性返回：明文恢复码只在此刻出现一次（库里仅存哈希） */
+/** One-time return after confirming enablement: plaintext recovery codes appear only here and now (only hashes are stored) */
 export interface MfaConfirmResult {
   recoveryCodes?: string[];
 }
