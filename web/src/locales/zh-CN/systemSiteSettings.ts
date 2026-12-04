@@ -1,4 +1,4 @@
-// pages.systemSiteSettings.* — System/SiteSettings 各 Tab
+// pages.systemSiteSettings.* -- the System/SiteSettings tabs
 export default {
   'pages.systemSiteSettings.action.reset': '恢复',
   'pages.systemSiteSettings.action.save': '保存',
@@ -269,7 +269,7 @@ export default {
   'pages.systemSiteSettings.security.cardTitle': '账号安全策略',
   'pages.systemSiteSettings.tab.security': '账号安全',
 
-  // 出站安全与限制（OPEN-ISSUES #56）
+  // Outbound security and limits (OPEN-ISSUES #56)
   'pages.systemSiteSettings.outbound.title': '出站安全与限制',
   'pages.systemSiteSettings.outbound.hint':
     '限制平台对外发起的 HTTP 请求（通知 webhook、检查更新）。全部默认关闭：关闭时 outbound 行为与既往完全一致。',
@@ -292,7 +292,7 @@ export default {
   'pages.systemSiteSettings.outbound.error.loadFailed': '加载出站安全配置失败',
   'pages.systemSiteSettings.outbound.error.saveFailed': '保存失败',
 
-  // 运维/系统维护（OPEN-ISSUES #52）
+  // Ops/system maintenance (OPEN-ISSUES #52)
   'pages.systemSiteSettings.maintenance.buildTime': '构建时间',
   'pages.systemSiteSettings.maintenance.checkNow': '检查更新',
   'pages.systemSiteSettings.maintenance.docs': '文档（关于）',
@@ -309,7 +309,7 @@ export default {
   'pages.systemSiteSettings.maintenance.uptime': '在线时长',
   'pages.systemSiteSettings.maintenance.version': '运行版本',
 
-  // 运维/第三方服务健康探针（OPEN-ISSUES #57）
+  // Ops/third-party service health probes (OPEN-ISSUES #57)
   'pages.systemSiteSettings.maintenance.probe.title': '第三方服务健康探针',
   'pages.systemSiteSettings.maintenance.probe.hint':
     '对已配置的第三方目标手动探活：webhook 渠道为只读 GET（不发送通知消息），SMTP 为 TCP+EHLO（不发信不认证）。',
