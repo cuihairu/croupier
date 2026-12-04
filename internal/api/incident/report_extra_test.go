@@ -32,8 +32,11 @@ func TestReportTrend_DefaultWindowsAndBuckets(t *testing.T) {
 	s := setupService(t)
 	ctx := context.Background()
 	qa := mustCategory(t, s, model.IncidentCatQA)
-	wed := time.Date(2026, 11, 4, 10, 0, 0, 0, time.Local)
-	seedIncident(t, s, qa.ID, wed, wed.Add(2*time.Hour), "", "", model.IncidentRespOperator, "op-1")
+	// Seed inside the default day window (last 30 days) regardless of when
+	// this runs: a pinned date detonates the test once now-30d slides past it.
+	yesterday := time.Now().AddDate(0, 0, -1)
+	seed := time.Date(yesterday.Year(), yesterday.Month(), yesterday.Day(), 10, 0, 0, 0, time.Local)
+	seedIncident(t, s, qa.ID, seed, seed.Add(2*time.Hour), "", "", model.IncidentRespOperator, "op-1")
 
 	// Empty bucket defaults to day; this-year data against the last-year
 	// window -> YoY missing
@@ -42,18 +45,20 @@ func TestReportTrend_DefaultWindowsAndBuckets(t *testing.T) {
 	require.Equal(t, BucketDay, resp.Bucket)
 	require.True(t, resp.YoyMissing, "this-year seed leaves last-year window empty")
 	require.Len(t, resp.Points, 1)
+	require.Equal(t, bucketKey(BucketDay, seed), resp.Points[0].Bucket)
 
 	// week default window = the last 12 weeks; month = the last 12 months
+	// (the single seed owns the first non-empty bucket at every granularity)
 	resp, err = s.ReportTrend(ctx, BucketWeek, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, BucketWeek, resp.Bucket)
-	require.Equal(t, "2026-11-02", resp.Points[0].Bucket)
+	require.Equal(t, bucketKey(BucketWeek, seed), resp.Points[0].Bucket)
 	require.GreaterOrEqual(t, len(resp.Points), 1)
 
 	resp, err = s.ReportTrend(ctx, BucketMonth, nil, nil)
 	require.NoError(t, err)
 	require.Equal(t, BucketMonth, resp.Bucket)
-	require.Equal(t, "2026-11", resp.Points[0].Bucket)
+	require.Equal(t, bucketKey(BucketMonth, seed), resp.Points[0].Bucket)
 }
 
 func TestReportTrend_TwoCategoriesSortedByID(t *testing.T) {
