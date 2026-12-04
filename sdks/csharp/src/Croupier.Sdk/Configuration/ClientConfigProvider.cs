@@ -18,34 +18,34 @@ using Croupier.Sdk.Models;
 namespace Croupier.Sdk.Configuration;
 
 /// <summary>
-/// 客户端配置提供者接口
+/// The client configuration provider interface
 /// </summary>
 public interface ICroupierConfigProvider
 {
     /// <summary>
-    /// 获取客户端配置
+    /// Gets the client configuration
     /// </summary>
     ClientConfig GetConfig();
 }
 
 /// <summary>
-/// 环境变量配置提供者
+/// The environment-variable configuration provider
 /// </summary>
 public class EnvironmentConfigProvider : ICroupierConfigProvider
 {
     private readonly string? _prefix;
 
     /// <summary>
-    /// 创建环境变量配置提供者
+    /// Creates the environment-variable configuration provider
     /// </summary>
-    /// <param name="prefix">环境变量前缀（默认: CROUPIER_）</param>
+    /// <param name="prefix">The environment-variable prefix (default: CROUPIER_)</param>
     public EnvironmentConfigProvider(string? prefix = null)
     {
         _prefix = prefix ?? "CROUPIER_";
     }
 
     /// <summary>
-    /// 获取配置
+    /// Gets the configuration
     /// </summary>
     public ClientConfig GetConfig()
     {
@@ -105,23 +105,23 @@ public class EnvironmentConfigProvider : ICroupierConfigProvider
 }
 
 /// <summary>
-/// JSON 文件配置提供者
+/// The JSON-file configuration provider
 /// </summary>
 public class JsonFileConfigProvider : ICroupierConfigProvider
 {
     private readonly string _filePath;
 
     /// <summary>
-    /// 创建 JSON 文件配置提供者
+    /// Creates the JSON-file configuration provider
     /// </summary>
-    /// <param name="filePath">JSON 配置文件路径</param>
+    /// <param name="filePath">The JSON configuration file path</param>
     public JsonFileConfigProvider(string filePath)
     {
         _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
     }
 
     /// <summary>
-    /// 获取配置
+    /// Gets the configuration
     /// </summary>
     public ClientConfig GetConfig()
     {
@@ -130,9 +130,9 @@ public class JsonFileConfigProvider : ICroupierConfigProvider
 
         var json = File.ReadAllText(_filePath);
 
-        // AUD-104: 标准JSON解析（System.Text.Json）。原先用逐属性正则截取，
-        // 含逗号的字符串值会被截断、Headers 这类嵌套对象会因反射赋值失败抛
-        // ArgumentException、转义序列不处理，且语法错误没有可定位诊断。
+        // AUD-104: standard JSON parsing (System.Text.Json). The previous per-property regex extraction caused
+        // truncated string values containing commas, nested objects like Headers to fail reflection assignment and throw,
+        // left escape sequences unhandled, and gave no locatable diagnostics for syntax errors.
         var options = new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
@@ -146,7 +146,7 @@ public class JsonFileConfigProvider : ICroupierConfigProvider
         }
         catch (JsonException ex)
         {
-            // 语法与类型错误都带文件路径和行列定位，便于直接指向配置文件问题。
+            // syntax and type errors both carry the file path and line/column, pointing straight at the config-file problem.
             throw new FormatException(
                 $"Invalid configuration JSON in {_filePath} (line {ex.LineNumber}, position {ex.BytePositionInLine}): {ex.Message}",
                 ex);
@@ -155,23 +155,23 @@ public class JsonFileConfigProvider : ICroupierConfigProvider
 }
 
 /// <summary>
-/// 内存配置提供者
+/// The in-memory configuration provider
 /// </summary>
 public class MemoryConfigProvider : ICroupierConfigProvider
 {
     private readonly ClientConfig _config;
 
     /// <summary>
-    /// 创建内存配置提供者
+    /// Creates the in-memory configuration provider
     /// </summary>
-    /// <param name="config">配置对象</param>
+    /// <param name="config">The configuration object</param>
     public MemoryConfigProvider(ClientConfig config)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
     }
 
     /// <summary>
-    /// 获取配置
+    /// Gets the configuration
     /// </summary>
     public ClientConfig GetConfig() => _config;
 }

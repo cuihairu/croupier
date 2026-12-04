@@ -385,9 +385,9 @@ function mailClaim(store: DemoStore): FunctionHandler {
 
 function enrichDescriptor(desc: FunctionDescriptor): FunctionDescriptor {
   const tags = desc.tags || ([desc.resource, desc.operation].filter(Boolean) as string[]);
-  // 六语言 demo 共享同一契约槽位：summary/description 兜底文案必须与
-  // Go 基准逐字一致（`{resource} {operation}` / `... operations.`），
-  // 任何语言漂移都会让心跳重注册互相覆盖展示字段并翻转页面 stale。
+  // the six-language demos share the same contract slots: the summary/description fallback copy must be
+  // verbatim identical to the Go baseline (`{resource} {operation}` / `... operations.`);
+  // drift in one language would make heartbeat re-registration overwrite the display fields and flip pages stale.
   return {
     ...desc,
     tags,
@@ -403,12 +403,12 @@ function enrichDescriptor(desc: FunctionDescriptor): FunctionDescriptor {
 
 // Schemas describe the handlers' real wire contract with camelCase JSON
 // keys. snake_case is only allowed inside databases, never on the wire.
-// 与 Go/Python/Java/C#/C++ demo 契约逐一对齐（六语言共享同一契约槽位，
-// 任一语言的简形状/包装形态都会在其他 SDK 重连时覆盖正确 schema，
-// 造成页面绑定反复 stale——线上实证）。基准 = Go demo main.go；
-// scripts/check_demo_contract_parity.py 在 CI 逐槽比对六语言，改这里
-// 必须六语言同步。schema 统一 JSON.parse 字面量：字段集/约束与源码文本
-// 一眼可对，杜绝 helper 组合出的隐性漂移。
+// aligned one by one with the Go/Python/Java/C#/C++ demo contracts (the six languages share the same contract slots;
+// a simplified/wrapped shape from one language overwrites the correct schema when another SDK reconnects,
+// repeatedly flipping page bindings stale -- confirmed in production). The baseline is the Go demo main.go;
+// scripts/check_demo_contract_parity.py compares the six languages slot by slot in CI, so changes here
+// must land in all six languages together. Schemas uniformly use JSON.parse literals: the field set/constraints can be checked
+// at a glance against the source text, preventing hidden drift from helper composition.
 const PLAYER_SCHEMA: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"level":{"type":"integer"},"vip":{"type":"integer"},"gold":{"type":"integer"},"status":{"type":"string"},"server":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"},"lastLoginAt":{"type":"string","format":"date-time"},"profile":{"type":"object"}}}');
 const ORDER_SCHEMA: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"id":{"type":"string"},"playerId":{"type":"string"},"productId":{"type":"string"},"amount":{"type":"integer"},"currency":{"type":"string"},"status":{"type":"string"},"channel":{"type":"string"},"createdAt":{"type":"string","format":"date-time"},"updatedAt":{"type":"string","format":"date-time"},"attributes":{"type":"object"}}}');
 const LEADERBOARD_SCHEMA: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"id":{"type":"string"},"playerId":{"type":"string"},"playerName":{"type":"string"},"score":{"type":"integer"},"rank":{"type":"integer"},"updatedAt":{"type":"string","format":"date-time"}}}');
@@ -417,10 +417,10 @@ const MAIL_SCHEMA: Record<string, unknown> = JSON.parse('{"type":"object","prope
 const DELETE_SCHEMA: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"id":{"type":"string"},"deleted":{"type":"boolean"}},"required":["id","deleted"]}');
 const RESET_SCHEMA: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"reset":{"type":"boolean"}},"required":["reset"]}');
 
-// 列表分页输出与 Go demo demoCollectionSchema 对齐（items 为具体记录 schema）。
+// the list pagination output aligns with the Go demo demoCollectionSchema (items is a concrete record schema).
 const COLLECTION = (item: Record<string, unknown>) => JSON.parse('{"type":"object","properties":{"items":{"type":"array","items":' + JSON.stringify(item) + '},"total":{"type":"integer"},"page":{"type":"integer"},"pageSize":{"type":"integer"}},"required":["items","total","page","pageSize"]}');
 
-// 复用输入片段：分页 / playerId 过滤 / 按 ID 查询（与五语言共享同一形态）。
+// reused input fragments: pagination / playerId filter / query by ID (the same shape shared with the other five languages).
 const PAGINATION_IN: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"page":{"type":"integer","minimum":1},"pageSize":{"type":"integer","minimum":1,"maximum":100}}}');
 const PLAYER_SCOPED_PAGINATION_IN: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"playerId":{"type":"string"},"page":{"type":"integer","minimum":1},"pageSize":{"type":"integer","minimum":1,"maximum":100}}}');
 const PLAYER_SCOPED_PAGINATION_REQUIRED_IN: Record<string, unknown> = JSON.parse('{"type":"object","properties":{"playerId":{"type":"string"},"page":{"type":"integer","minimum":1},"pageSize":{"type":"integer","minimum":1,"maximum":100}},"required":["playerId"]}');
@@ -502,10 +502,10 @@ async function main(): Promise<void> {
 
   const store = new DemoStore();
 
-  // capability/risk 必须使用平台契约词表：
+  // capability/risk must use the platform contract vocabulary:
   //   capability: collection_query|item_query|create|update|delete|action|task|report
-  //   risk:       safe|warning|high|danger（low/medium 是废弃别名，注册时会被丢弃）
-  // 缺 capability 会导致资源语义建模失败，resource 页面提案无法生成。
+  //   risk:       safe|warning|high|danger (low/medium are deprecated aliases, dropped at registration)
+  // a missing capability breaks resource semantic modeling, so resource page proposals cannot be generated.
   const fns: Array<[string, string, string, string, string, FunctionHandler]> = [
     ["player.create", "player", "warning", "create", "create", playerCreate(store)],
     ["player.get", "player", "safe", "get", "item_query", playerGet(store)],
