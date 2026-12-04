@@ -1,6 +1,6 @@
-/// 性能快照服务（设计稿 §2.2）：GET /ops/performance（scoped）。
-/// 响应契约：{settings, runtime, host, overload}——移动端只消费
-/// runtime / host / overload 三块；settings 为服务端参数回显不展示。
+/// The performance snapshot service (design §2.2): GET /ops/performance (scoped).
+/// The response contract: {settings, runtime, host, overload} -- the mobile side consumes only
+/// the runtime / host / overload blocks; settings is a server-side parameter echo and is not shown.
 library;
 
 import '../../core/api/api_client.dart';
@@ -16,8 +16,8 @@ class PerformanceSnapshot {
   final PerformanceHost host;
   final PerformanceOverload overload;
 
-  /// 形态不合法返 null（runtime/host/overload 任一缺块即视为非法，
-  /// 防非契约体被当快照渲染）；块内单字段缺失按零值容错。
+  /// Returns null on an invalid shape (a missing runtime/host/overload block makes it invalid,
+  /// so a non-contract body never renders as a snapshot); a missing single field inside a block tolerates the zero value.
   static PerformanceSnapshot? fromJson(Map<String, Object?> json) {
     final runtime = json['runtime'];
     final host = json['host'];
@@ -130,7 +130,7 @@ class PerformanceService {
 
   final ApiClient client;
 
-  /// 快照。响应形态不合法 fail-fast（防 SPA HTML 兜底当快照）。
+  /// snapshot. An invalid response shape fails fast (so SPA HTML fallback never renders as a snapshot).
   Future<PerformanceSnapshot> fetch() async {
     final data = await client.get<Map<String, Object?>>(path);
     final parsed = PerformanceSnapshot.fromJson(data);

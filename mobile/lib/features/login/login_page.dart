@@ -1,4 +1,4 @@
-/// 登录页（设计稿 §2 / §3.2）：双步表单，TOTP 输入框按需出现。
+/// The login page (design §2 / §3.2): a two-step form; the TOTP input appears on demand.
 library;
 
 import 'package:flutter/material.dart';
@@ -10,8 +10,8 @@ import 'login_controller.dart';
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key, this.initialServerUrl});
 
-  /// 冷启动分流传入的已存地址（会话存储块里的 serverUrl），
-  /// 优先级低于设置页「更换地址」的内存预填值。
+  /// The stored address passed in by the cold-start split (the serverUrl in the session storage block);
+  /// lower priority than the in-memory prefill from the settings page's "change address".
   final String? initialServerUrl;
 
   @override
@@ -19,9 +19,9 @@ class LoginPage extends ConsumerStatefulWidget {
 }
 
 class _LoginPageState extends ConsumerState<LoginPage> {
-  // Android 模拟器访问宿主机回环地址的约定别名；用户可改。
-  // 设置页「更换服务器地址」会经 pendingServerUrlProvider 预填；
-  // 向导保存的地址走 initialServerUrl。
+  // The conventional alias for the Android emulator to reach the host's loopback address; user-editable.
+  // The settings page's "change server address" prefills via pendingServerUrlProvider;
+  // the address saved by the wizard goes through initialServerUrl.
   late final TextEditingController _server = TextEditingController(
     text:
         ref.read(pendingServerUrlProvider) ??
