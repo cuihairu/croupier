@@ -1,16 +1,16 @@
 import { createClient, FunctionDescriptor, FunctionHandler } from "../src";
 
-// 创建基础客户端配置
+// create the base client config
 const config = {
   agentAddr: "127.0.0.1:19091",
   timeout: 30000,
   retryAttempts: 3,
 };
 
-// 创建客户端
+// create the client
 const client = createClient(config);
 
-// 定义游戏函数
+// define the game functions
 const playerBanHandler: FunctionHandler = async (
   context: string,
   payload: string,
@@ -22,7 +22,7 @@ const playerBanHandler: FunctionHandler = async (
     const playerId = data.playerId;
     const reason = data.reason || "No reason provided";
 
-    // 模拟玩家封禁逻辑
+    // simulated player-ban logic
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     return JSON.stringify({
@@ -31,7 +31,7 @@ const playerBanHandler: FunctionHandler = async (
       action: "banned",
       reason: reason,
       banned_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), // 24小时后解封
+      expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), // unban after 24 hours
     });
   } catch (error) {
     return JSON.stringify({
@@ -52,7 +52,7 @@ const walletTransferHandler: FunctionHandler = async (
     const data = JSON.parse(payload);
     const { fromPlayerId, toPlayerId, amount, currency = "gold" } = data;
 
-    // 模拟转账逻辑
+    // simulated transfer logic
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     return JSON.stringify({
@@ -62,7 +62,7 @@ const walletTransferHandler: FunctionHandler = async (
       toPlayerId,
       amount: parseFloat(amount),
       currency,
-      fee: parseFloat(amount) * 0.02, // 2% 手续费
+      fee: parseFloat(amount) * 0.02, // 2% fee
       net_amount: parseFloat(amount) * 0.98,
       processed_at: new Date().toISOString(),
     });
@@ -85,7 +85,7 @@ const shopBuyHandler: FunctionHandler = async (
     const data = JSON.parse(payload);
     const { playerId, itemId, quantity = 1 } = data;
 
-    // 模拟商店购买逻辑
+    // simulated shop-purchase logic
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     const items = {
@@ -127,7 +127,7 @@ const shopBuyHandler: FunctionHandler = async (
   }
 };
 
-// 定义函数描述符
+// define the function descriptors
 const playerBanDescriptor: FunctionDescriptor = {
   id: "player.ban",
   version: "1.0.0",
@@ -183,13 +183,13 @@ async function main(): Promise<void> {
   console.log("📡 File transfer ready for server hot reload support");
 
   try {
-    // 注意：基础客户端功能尚未完全实现
-    // 此示例展示未来API的使用方式
+    // note: the base client features are not fully implemented yet
+    // this example shows how the future API will be used
     console.log(
       "⚠️ Basic client is a placeholder - implementation in progress",
     );
 
-    // 函数注册示例（将来实现）
+    // function registration example (to be implemented later)
     console.log("📝 Function registration interfaces defined:");
     console.log(`  - ${playerBanDescriptor.id}: ${playerBanDescriptor.name}`);
     console.log(
@@ -204,7 +204,7 @@ async function main(): Promise<void> {
   }
 }
 
-// 启动演示
+// start the demo
 main().catch((error) => {
   console.error("💥 Unhandled error:", error);
   process.exit(1);
