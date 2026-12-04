@@ -1,10 +1,16 @@
 /**
- * requestErrorConfig 全局 errorHandler 的会话/scope 分流测试。
+ * The requestErrorConfig global errorHandler's
+ * session/scope routing test.
  *
- * 审计发现：console 绑定执行带 skipErrorHandler: true，导致 403 scope 与
- * 401 绕过全局处理。修复后 skipErrorHandler 仅让普通错误保留给页内反馈，
- * 会话/scope 级错误仍走全局处理（清 scope 重选 / 清 token 跳登录），且
- * 处理完成后继续上抛原错误供页内 catch 呈现。
+ * Audit finding: the console binding executed with
+ * skipErrorHandler: true, so 403 scope and 401 bypassed
+ * the global handling. After the fix, skipErrorHandler
+ * only keeps ordinary errors for in-page feedback;
+ * session/scope-level errors still go through the global
+ * handling (clearing the scope for a re-pick / clearing
+ * the token to jump to login), and after handling
+ * completes the original error is re-thrown for the
+ * in-page catch to present.
  */
 import { getIntl, history } from '@umijs/max';
 import { errorConfig } from './requestErrorConfig';
@@ -33,7 +39,7 @@ jest.mock('@/utils/antdApp', () => ({
   getNotification: () => undefined,
 }));
 
-// 隔离真实 scope 存储副作用：模块顶层已 hydrate，这里 mock 掉 setScope 记录调用
+// isolating the real scope-storage side effect: the module top level has already hydrated, so mock setScope here and record the calls
 const mockSetScope = jest.fn();
 jest.mock('@/stores/scope', () => ({
   getScope: jest.fn(() => ({ gameId: 'demo', env: 'prod' })),

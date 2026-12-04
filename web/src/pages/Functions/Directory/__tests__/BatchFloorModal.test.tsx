@@ -1,7 +1,11 @@
 /**
- * BatchFloorModal 组件行为（#26 改下拉后）：空选择禁用提交（批量清除走
- * 独立按钮，弹窗内不允许空值）、只能选历史版本选项、提交回调带所选值、
- * 文案含选中数量、重开重置选择。
+ * The BatchFloorModal component behavior (after #26
+ * moved to a dropdown): an empty selection disables the
+ * submit (the batch clear goes through a separate
+ * button; the dialog allows no empty values), only
+ * historical-version options can be picked, the submit
+ * callback carries the picked value, the copy includes
+ * the picked count, and reopening resets the selection.
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -49,7 +53,7 @@ function renderModal(open: boolean, options: string[] = VERSION_OPTIONS) {
 }
 
 async function chooseOption(label: string) {
-  // antd Select：点击 combobox 打开下拉，再点选项
+  // the antd Select: click the combobox to open the dropdown, then click an option
   fireEvent.mouseDown(screen.getByRole('combobox'));
   await waitFor(() => {
     expect(screen.getByTitle(label)).toBeInTheDocument();

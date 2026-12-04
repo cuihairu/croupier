@@ -1,8 +1,13 @@
 /**
- * PageStudio #30 搜索/状态下推 + 服务端分页：
- * 关键词回车触发带 keyword 的请求（并回到第 1 页）、状态下拉触发带 status
- * 的请求、翻页带 page 参数——列表查询完全由服务端执行，前端不拉全量自算；
- * 「涉及资源」列展示服务端计算的页面→资源关联（多资源页展开）。
+ * PageStudio #30: search/status pushdown + server-side
+ * pagination: pressing Enter on the keyword fires a
+ * request carrying keyword (and returns to page 1), the
+ * status dropdown fires a request carrying status,
+ * paging carries the page arg -- the list query is
+ * executed entirely by the server, the frontend never
+ * pulls the full set to compute by itself; the "involved
+ * resources" column shows the server-computed page ->
+ * resource associations (multi-resource pages expand).
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -128,7 +133,7 @@ describe('PageStudio 服务端搜索/状态/分页（#30）', () => {
     renderStudio();
     await waitFor(() => expect(mockedListDrafts).toHaveBeenCalled());
 
-    // 工具栏第一个 combobox 是状态过滤（资源过滤在第二个）
+    // the toolbar's first combobox is the status filter (the resource filter is the second)
     fireEvent.mouseDown(screen.getAllByRole('combobox')[0]);
     const option = await waitFor(() => {
       const el = Array.from(

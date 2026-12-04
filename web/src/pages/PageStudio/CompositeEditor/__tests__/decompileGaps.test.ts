@@ -1,18 +1,33 @@
-/** decompileToTree 缺口补齐：decompile.test.ts 覆盖主干与不可还原警告，
- * 本文件专补以下回读分支：
- * 1) visibleWhen 缺 key → 条件丢弃警告（L101 `c.key ?? ''` 兜底侧）；
- * 2) cascadePolicy 白名单命中 → 还原到节点 props（L177 三元真侧）；
- * 3) events.action 带 params / chain 步骤不带 params（L350 真侧、L356 假侧）；
- * 4) toolbar 动作无弹窗目标但带单步参数链 → 按钮 onClick（L506 真侧、L507 假侧）。
+/** The decompileToTree gap fill: decompile.test.ts covers
+ * the trunk and the unrestorable warnings; this file
+ * covers exactly the following read-back branches:
+ * 1) visibleWhen missing its key -> the condition-dropped
+ *    warning (the L101 `c.key ?? ''` fallback side);
+ * 2) a cascadePolicy whitelist hit -> restored to the node
+ *    props (the L177 ternary true side);
+ * 3) events.action carrying params / a chain step carrying
+ *    no params (L350 true side, L356 false side);
+ * 4) a toolbar action with no modal target but a single-
+ *    step param chain -> the button onClick (L506 true
+ *    side, L507 false side).
  *
- * 残差口径更正（round-9 实证）：全量/多套件 coverage 汇总会对 decompile.ts
- * 报出幻影未覆盖行（如 58-59/64-67/92/101/177/278-279/371/449/454）——v8
- * provider 跨套件块合并丢块所致：只跑本文件+decompile.test.ts 时该文件为
- * stmts 99.81% / br 95.63%（唯一残差 L447），混入第二个 importer
- * （compileContract）反而降到 br 95.33% 且多出 101/177 等已覆盖幻影行。
- * 真实残差仅 L447（owningList 的 walk 找不到表格时兜底 ?? nodes）：
- * toolbarButtons 在 restoreTableNode 遍历同一棵树时收集，tableId 必在树内，
- * 构造性不可达，不硬凑。后续勿再按全量 sweep 残差对本文件立补测项。 */
+ * Residual accounting correction (proven in round 9):
+ * the full/multi-suite coverage aggregate reports phantom
+ * uncovered lines for decompile.ts (e.g.
+ * 58-59/64-67/92/101/177/278-279/371/449/454) -- caused
+ * by the v8 provider dropping blocks when merging across
+ * suites: running only this file + decompile.test.ts
+ * gives stmts 99.81% / br 95.63% (the sole residual
+ * L447), while mixing in a second importer
+ * (compileContract) drops br to 95.33% and adds phantom
+ * already-covered lines such as 101/177. The real
+ * residual is only L447 (owningList's walk falling back
+ * to ?? nodes when no table is found): toolbarButtons is
+ * collected while restoreTableNode walks the same tree,
+ * so tableId is necessarily inside the tree --
+ * constructively unreachable, not forced. Do not raise
+ * new fill-test items for this file based on full-sweep
+ * residuals again. */
 import { decompileToTree, type SpecSectionLike } from '../compiler';
 
 describe('decompileToTree 缺口分支', () => {
@@ -22,7 +37,7 @@ describe('decompileToTree 缺口分支', () => {
         key: 'player.list',
         functionId: 'player.list',
         view: 'table',
-        // kind/path 合法但缺 key → 判定不可还原
+        // a legal kind/path but a missing key -> judged unrestorable
         visibleWhen: { kind: 'equals', path: '/data/total', value: '10' },
       },
     ];

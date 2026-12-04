@@ -1,6 +1,10 @@
-/** P0 回归锁定：配置表单（SchemaFormRenderer）的编辑必须真实传播到
- * onPatch——SchemaFormRenderer 的 onValuesChange 契约第一参恒为 {}，
- * 消费端取第二参。若取错参数，编辑视觉生效但从不落树（保存全丢）。 */
+/** The P0 regression lock: an edit in the config form
+ * (the SchemaFormRenderer) must actually propagate to
+ * onPatch -- SchemaFormRenderer's onValuesChange contract
+ * has {} as its first arg forever, and consumers take
+ * the second. Taking the wrong arg makes the edit look
+ * live but never land in the tree (the whole save is
+ * lost). */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
 import PropsPanel from '../PropsPanel';
@@ -42,7 +46,7 @@ describe('PropsPanel 配置表单编辑传播（P0 回归）', () => {
 
     await waitFor(() => expect(onPatch).toHaveBeenCalled());
     const last = onPatch.mock.calls[onPatch.mock.calls.length - 1][0] as Record<string, unknown>;
-    // 关键断言：不是空对象，且含修改后的值
+    // the key assertion: not an empty object, and it contains the modified value
     expect(Object.keys(last).length).toBeGreaterThan(0);
     expect(last.content).toBe('新文案');
   });

@@ -64,14 +64,14 @@ it('renders probe results under the shared agent skeleton with category tags', a
   });
   render(<SyntheticsAgentsPage />);
 
-  // 实例列表（共享骨架）与探测结果区块同页渲染
+  // the instance list (the shared skeleton) and the probe-result block render on one page
   expect(await screen.findByText('最近探测结果')).toBeInTheDocument();
   expect(screen.getByText(/结果 scope · gameId=demo env=prod/)).toBeInTheDocument();
   expect(await screen.findByText('game-db')).toBeInTheDocument();
   expect(screen.getByText('pay-api')).toBeInTheDocument();
   expect(screen.getByText('legacy-svc')).toBeInTheDocument();
 
-  // 类别列：game / third_party 有类别位；无类别位 → 未分类，不猜类别
+  // the category column: game / third_party have a category slot; no slot -> uncategorized, never guessing the category
   expect(screen.getAllByText('游戏').length).toBeGreaterThan(0);
   expect(screen.getAllByText('第三方服务').length).toBeGreaterThan(0);
   expect(screen.getAllByText('未分类').length).toBeGreaterThan(0);

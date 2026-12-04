@@ -1,6 +1,8 @@
 /**
- * gatesForm 纯数据层单测：parse 容错 / serialize 恒四段 / 往返一致 /
- * 坏 JSON 抛错 / HH:mm 展示钳制。
+ * The gatesForm pure-data-layer unit test: parse
+ * tolerance / serialize always four segments /
+ * round-trip consistency / bad JSON throws / HH:mm
+ * display clamping.
  */
 import { emptyGatesForm, minutesToHHmm, parseGatesForm, serializeGatesForm } from '../gatesForm';
 
@@ -104,7 +106,7 @@ describe('parseGatesForm', () => {
       emptyGatesForm(),
     );
 
-    // 类型漂移不炸表单（手写 JSON 容错）
+    // type drift does not blow up the form (hand-written JSON tolerance)
     const drifted = parseGatesForm(
       `{"reconcile":{"rules":[{"name":"x","windowSec":"300","severity":"oops",
         "exemptKeys":"not-array","maxPending":null}]},

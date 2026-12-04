@@ -1,4 +1,4 @@
-/** 资源目录 shared.ts 纯函数：语义展示/冲突来源/表单转换/提交载荷压缩。 */
+/** The resource-catalog shared.ts pure functions: semantic display / conflict sources / form transforms / submit-payload compaction. */
 import {
   bindingFreshnessSummary,
   compactSemanticsPayload,
@@ -189,7 +189,7 @@ describe('compactSemanticsPayload', () => {
         },
       ],
     });
-    // 空串/非正数不落入载荷
+    // an empty string / a non-positive number does not land in the payload
     expect(payload.identityPath).toBeUndefined();
     expect(payload.itemQueryId).toBeUndefined();
     expect(payload.deleteId).toBeUndefined();

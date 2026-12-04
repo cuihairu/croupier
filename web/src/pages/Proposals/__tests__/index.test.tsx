@@ -1,20 +1,33 @@
 /**
- * 旧链接兼容跳转页单测（覆盖率补缺轮：Proposals/index.tsx 13 行 0% →
- * 收口，全站最后一个零测试页面目录——此后 web/src/pages 无零测试页）。
+ * The legacy-link redirect page unit test (the coverage
+ * gap round: Proposals/index.tsx 13 lines 0% -> closed,
+ * the last zero-test page directory site-wide -- from
+ * now on web/src/pages has no zero-test page).
  *
- * 锁定契约：
- * - 挂载即 history.replace(`/functions/pages${location.search}`)——旧
- *   /proposals 链接带 query 原样转译到页面工作台入口；
- * - 组件渲染 null（无 DOM 输出）；
- * - location.search 变化 → effect 依赖触发二次 replace（新 query 转译）。
+ * Locked contract:
+ * - on mount,
+ *   history.replace(`/functions/pages${location.search}`)
+ *   -- an old /proposals link's query is translated
+ *   as-is to the page-workbench entry;
+ * - the component renders null (no DOM output);
+ * - a location.search change -> the effect deps trigger
+ *   a second replace (the new query translated).
  *
- * mock 口径：@umijs/max mock history.replace + useLocation（search 可变）；
- * 页面无 UI 依赖（无 antd/pro-components/App 消费）。坑实证：jest.mock
- * 工厂随 import 链在 const 声明前执行（TDZ）——jest.fn 须定义在工厂内、
- * 测试侧经 mock 后模块自身导出取句柄（mock 前缀变量救不了工厂内引用）。
+ * Mock conventions: @umijs/max mocks history.replace +
+ * useLocation (search mutable); the page has no UI
+ * dependencies (no antd/pro-components/App
+ * consumption). Proven pit: the jest.mock factory
+ * executes along the import chain before the const
+ * declarations (TDZ) -- the jest.fn must be defined
+ * inside the factory, and the test side grabs the
+ * handle via the mocked module's own exports (a
+ * mock-prefixed variable cannot save a reference inside
+ * the factory).
  *
- * 现状锁定 / 边界：无登记不可达分支——13 行直线逻辑，effect 依赖双态
- * （初始/变更）均真实构造。
+ * Current-state lock / boundary: no registered
+ * unreachable branches -- 13 lines of straight-line
+ * logic; both effect dep states (initial/changed) are
+ * really constructed.
  */
 import React from 'react';
 import { render, waitFor } from '@testing-library/react';
@@ -40,7 +53,7 @@ describe('旧链接兼容跳转 /proposals → /functions/pages', () => {
 
     await waitFor(() => expect(mReplace).toHaveBeenCalledWith('/functions/pages?a=1'));
     expect(mReplace).toHaveBeenCalledTimes(1);
-    expect(container.firstChild).toBeNull(); // 组件无 DOM 输出
+    expect(container.firstChild).toBeNull(); // the component has no DOM output
   });
 
   it('search 变化 → effect 依赖触发二次 replace（新 query）', async () => {

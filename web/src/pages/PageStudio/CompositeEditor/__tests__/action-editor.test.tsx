@@ -38,7 +38,7 @@ function setup(props?: {
   return { onChange, ...utils };
 }
 
-/** 打开第一个下拉（兼容 antd v5/v6 的选择器 DOM）。 */
+/** Opens the first dropdown (compatible with the antd v5/v6 selector DOM). */
 function openFirstSelect() {
   const sel = document.querySelector('.ant-select');
   expect(sel).toBeTruthy();
@@ -88,7 +88,7 @@ describe('ActionEditor（按钮动作编排）', () => {
     const { onChange } = setup();
     openFirstSelect();
     fireEvent.click(screen.getByText('打开弹窗'));
-    // 目标下拉自动选中第一个弹窗 m1
+    // the target dropdown auto-selects the first modal m1
     expect(onChange).toHaveBeenCalledWith({ kind: 'openModal', target: 'm1' });
   });
 

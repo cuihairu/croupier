@@ -1,9 +1,13 @@
 /*
- * OpenAPI Sources 运行时导入区块回归测试（#27①②③④）
+ * The OpenAPI Sources runtime-import block regression
+ * test (#27 items 1-4)
  *
- * 运行时导入表必须补齐注册链观测列：实例元数据（k=v 标签 +N 折叠）、
- * 目标地址（被调用方 IP:端口）、注册版本/最新版本、导入时间；来源 Agent
- * 列可点击跳转 Ops 节点页深链定位。
+ * The runtime-import table must complete the
+ * registration-chain observation columns: instance
+ * metadata (k=v tags + N collapsed), the target address
+ * (the callee IP:port), the registered/latest versions,
+ * the import time; the source Agent column is clickable
+ * and deep-links to the Ops nodes page locator.
  */
 import React from 'react';
 import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -118,7 +122,7 @@ describe('OpenAPISources 运行时导入（#27①②③④）', () => {
     renderPage();
     await screen.findByText('players');
 
-    // 注册版本如实展示；最新版本（高水位 1.4.0 ≠ 注册版本 1.1.0）高亮提示
+    // the registered version is shown as-is; the latest version (the high-water mark 1.4.0 vs the registered 1.1.0) gets a highlighted hint
     expect(screen.getByText('1.1.0')).toBeInTheDocument();
     expect(screen.getByText('1.4.0')).toBeInTheDocument();
     expect(

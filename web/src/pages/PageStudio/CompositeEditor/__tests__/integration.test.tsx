@@ -30,7 +30,7 @@ describe('完整用户流程集成测试：选中按钮→属性面板→动作T
         />
       </App>,
     );
-    // 应该有两个 Tab
+    // there should be two Tabs
     expect(screen.getByText('配置')).toBeInTheDocument();
     expect(screen.getByText('动作')).toBeInTheDocument();
   });
@@ -49,7 +49,7 @@ describe('完整用户流程集成测试：选中按钮→属性面板→动作T
         />
       </App>,
     );
-    // useEffect 自动切到 actions tab 后，应显示事件的标签
+    // after the useEffect auto-switches to the actions tab, the event's label should show
     expect(screen.getByText(/点击/)).toBeInTheDocument();
   });
 

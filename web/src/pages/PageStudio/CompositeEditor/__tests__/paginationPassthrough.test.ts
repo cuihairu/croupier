@@ -1,12 +1,22 @@
-/** D3 组合页表格服务端分页可配置：编辑器属性面 → 编译 → 发布 spec 透传。
+/** D3: the composite-page table's server-side pagination
+ * is configurable: the editor props panel -> compile ->
+ * the published spec pass-through.
  *
- * 覆盖路径：normalizePaginationProp 纯函数（仅显式启用才透传、每页条数钳制
- * 到 [1,200]、去重排序、空值丢弃）、compileTree（fnTable 启用落位
- * section.pagination，关闭/缺失不下发，非表格组件忽略）、decompileToTree
- *（spec table.pagination 回读为编辑态 props，未配置不还原关闭态对象）、
- * 回读→再编译的分页配置稳定性，以及 FnTable 属性面板的分页配置面。
- * 组合页无资源语义上下文，生成器不推导分页：漏配不会静默启用，误配也只
- * 在显式勾选启用时才生效。 */
+ * Covered paths: the normalizePaginationProp pure
+ * function (only an explicit enable passes through,
+ * per-page count clamped to [1,200], dedup + sort, empty
+ * values dropped), compileTree (an enabled fnTable lands
+ * in section.pagination, off/missing sends nothing down,
+ * non-table components ignore it), decompileToTree (spec
+ * table.pagination read back into editor-state props;
+ * when unconfigured, no off-state object is restored),
+ * the read-back -> re-compile pagination-config
+ * stability, and the FnTable props panel's
+ * pagination-config face.
+ * A composite page has no resource-semantic context, so
+ * the generator derives no pagination: a missing config
+ * never enables silently, and a wrong config only takes
+ * effect when enable is explicitly checked. */
 import { compileTree, decompileToTree, type SpecSectionLike } from '../compiler';
 import { normalizePaginationProp } from '../compiler/normalize';
 import { nodeId, type PageNode } from '../model';
@@ -43,7 +53,7 @@ describe('normalizePaginationProp（服务端分页归一）', () => {
     expect(normalizePaginationProp({ enabled: true, pageSizes: [0, -5, 'abc', null] })).toEqual({
       enabled: true,
     });
-    // 字符串入参（数字控件可能回字符串）按数字归一
+    // a string input (a number control may return a string) normalizes as a number
     expect(
       normalizePaginationProp({ enabled: true, defaultSize: '15', pageSizes: ['20', 'abc', '10'] }),
     ).toEqual({

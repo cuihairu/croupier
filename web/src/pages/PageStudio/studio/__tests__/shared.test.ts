@@ -1,6 +1,8 @@
 /**
- * studio/shared 纯函数：statusColor / formatDate / pageTypeLabel 与
- * jsdom 侧 currentFocusPageKey 正例（SSR 守卫负例见 sharedNode.test.ts）。
+ * The studio/shared pure functions: statusColor /
+ * formatDate / pageTypeLabel and the jsdom-side
+ * currentFocusPageKey positive case (the SSR-guard
+ * negative case lives in sharedNode.test.ts).
  */
 import {
   clearMountParam,
@@ -13,7 +15,7 @@ import {
 
 jest.mock('@umijs/max', () => ({
   __esModule: true,
-  // shared.ts 模块级调用 getIntl（无组件上下文的 label 求值先例）
+  // shared.ts calls getIntl at module level (the precedent of evaluating a label with no component context)
   getIntl: () => ({
     locale: 'zh-CN',
     formatMessage: ({ defaultMessage }: { defaultMessage: string }) => defaultMessage,

@@ -1,11 +1,17 @@
 /**
- * 第三方服务健康探针卡单测（OPEN-ISSUES #57）。
+ * The third-party service health-probe card unit test
+ * (OPEN-ISSUES #57).
  *
- * 锁定契约：六渠道逐个「探测」→ POST /ops/probes/:channel → 三态结果
- * （未配置 / 健康·延迟·状态 / 异常·错误透出）与请求失败兜底。
+ * Locked contract: probing each of the six channels one
+ * by one -> POST /ops/probes/:channel -> the three-state
+ * result (not configured / healthy-latency-status /
+ * failing-with-surfaced-error) and the request-failure
+ * fallback.
  *
- * mock 口径沿用同目录 SecurityTab.test.tsx：services 层 jest.mock、
- * @umijs/max 本地 mock；结果 Tag 以 data-channel 定位。
+ * Mock conventions follow the same directory's
+ * SecurityTab.test.tsx: the services layer jest.mocked,
+ * @umijs/max a local mock; the result Tag is located by
+ * data-channel.
  */
 import React from 'react';
 import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -39,7 +45,7 @@ function renderCard() {
   );
 }
 
-/** 渠道所在行（label 与探测按钮/结果 Tag 同一水平 Space） */
+/** The row holding the channel (the label and the probe button/result Tag share one horizontal Space) */
 function rowOf(label: string): HTMLElement {
   const heading = screen.getByText(label);
   return heading.closest('.ant-space-horizontal') as HTMLElement;

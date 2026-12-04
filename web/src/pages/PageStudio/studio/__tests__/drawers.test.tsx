@@ -1,9 +1,14 @@
 /**
- * studio 变更抽屉真实渲染单测（DiffDrawer / ChangeChainDrawer）：
- * 两组件此前无直接测试（仅经 studio 主页传递命中约 38%），本套件按
- * proposalModals.test.tsx 口径渲染真实组件——变更对比的自动合并/冲突
- * 卡、明细 changeType 配色与 pre JSON、变更链时间线与版本兜底，均为
- * 真实 antd 树断言（不 jest.mock 顶替组件本体）。
+ * The studio change drawers' real-render unit tests (the
+ * DiffDrawer / ChangeChainDrawer): the two components
+ * had no direct tests before (only ~38% hit indirectly
+ * through the studio home); this suite renders the real
+ * components per the proposalModals.test.tsx conventions
+ * -- the change diff's auto-merge/conflict cards, the
+ * detail changeType coloring and pre JSON, the
+ * change-chain timeline and its version fallback, all
+ * asserted against the real antd tree (no jest.mock
+ * replacing the components themselves).
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -21,7 +26,7 @@ jest.mock('@umijs/max', () => {
   );
   return {
     __esModule: true,
-    // shared.ts 于模块级调用 getIntl（changeChain → ./shared 链）
+    // shared.ts calls getIntl at module level (the changeChain -> ./shared chain)
     getIntl: () => ({ locale: 'zh-CN', formatMessage }),
     useIntl: () => ({ locale: 'zh-CN', formatMessage }),
     FormattedMessage: ({ defaultMessage }: { defaultMessage: string }) => <>{defaultMessage}</>,

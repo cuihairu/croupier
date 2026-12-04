@@ -1,7 +1,13 @@
-/** EditorModal 直播预览侧 onExecute 拒绝路径 + 告警列表 id 双空回退占位。
- * EditorModal.test.tsx 覆盖挂载/告警/开关主干；本文件只补两处缺口：
- * 1) livePreview 开时传给 PageRenderer 的 onExecute 必须抛「预览不执行函数」；
- * 2) bindingFreshness 条目 functionId/bindingId 皆空时列表项回退 '-'。 */
+/** The EditorModal live-preview onExecute rejection
+ * path + the alert list's both-ids-empty fallback
+ * placeholder. EditorModal.test.tsx covers the
+ * mount/alert/switch trunk; this file fills exactly two
+ * gaps:
+ * 1) with livePreview on, the onExecute passed to
+ *    PageRenderer must throw the preview-does-not-execute
+ *    copy;
+ * 2) when a bindingFreshness entry's functionId/bindingId
+ *    are both empty, the list item falls back to '-'. */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -30,7 +36,7 @@ jest.mock('@/components/PageEditor', () => {
   return { __esModule: true, default: MockPageEditor };
 });
 
-// 替身捕获真实回调：onExecute 由本测试显式调用以覆盖拒绝分支
+// the stub captures the real callback: onExecute is invoked explicitly by this test to cover the rejection branch
 interface RendererProps {
   pageSpec: unknown;
   preview?: boolean;

@@ -51,7 +51,7 @@ describe('audit API adapter', () => {
       hash: 'h1',
       prev: 'h0',
     });
-    // 顶层 traceId/gameId/env 在 metadata 缺失时回填进 meta
+    // top-level traceId/gameId/env backfill into meta when metadata is missing
     expect(res.events[0].meta).toMatchObject({
       traceId: 'trace-1',
       gameId: 'demo_game',
@@ -84,7 +84,7 @@ describe('audit API adapter', () => {
       target: '',
       hash: '',
       prev: '',
-      // metadata 与顶层字段均缺失：traceId/gameId/env/ua 等回退 undefined（键视同不存在）
+      // both metadata and the top-level fields missing: traceId/gameId/env/ua fall back to undefined (the keys count as absent)
       meta: { ipRegion: '' },
     });
   });
