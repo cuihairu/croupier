@@ -1,13 +1,17 @@
 /*
- * Assignments/columns.tsx 三个 build 纯函数专项测试
+ * Assignments/columns.tsx three build pure-function targeted tests
  *
- * buildAssignmentColumns：七类 listColumn key 分派（id Badge 二态/
- * name 结构/version Tag 回退/status 三臂含未知值 fallback/capability
- * 资源与操作二态/assignedAt 日期格式化/actions 兜底列）+ 行操作矩阵
- * （write 权限过滤、visibleWhen 二态、enable/disable/detail 三回调）；
- * buildCategoryColumns：resource/count/activeCount/activeRate 计算
- * （空组 0、100% success）+ 批量启停回调；buildRouteColumns：
- * id/name/capability 结构 + 查看函数回调。render 经 RTL 真渲染断言 DOM。
+ * buildAssignmentColumns: the seven listColumn key dispatches (the id
+ * Badge two states / the name structure / the version Tag fallback / the
+ * status three arms including the unknown-value fallback / the capability
+ * resource and operation two states / the assignedAt date formatting /
+ * the actions fallback column) + the row-action matrix (write-permission
+ * filtering, the visibleWhen two states, the enable/disable/detail three
+ * callbacks); buildCategoryColumns: the resource/count/activeCount/
+ * activeRate computation (empty group 0, 100% success) + the batch
+ * enable/disable callbacks; buildRouteColumns: the id/name/capability
+ * structure + the view-functions callback. Rendering asserts the DOM
+ * through RTL real renders.
  */
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
@@ -50,7 +54,7 @@ const ROW_ACTIONS: AssignmentPageSchema['rowActions'] = [
   { key: 'detail', tooltip: '详情', icon: 'setting' },
 ];
 
-/** 直接执行列 render 函数并渲染为 DOM（ProColumns render 由 pro-table 在单元格调用）。 */
+/** Execute the column render function directly and render it to DOM (ProColumns render is invoked by pro-table inside the cell). */
 const renderCell = (node: React.ReactNode) => render(<>{node}</>);
 
 const colOf = <T,>(cols: Array<{ title?: string; render?: unknown }>, title: string): T => {
@@ -97,7 +101,7 @@ describe('buildAssignmentColumns 列分派', () => {
     const render = col.render as Render;
     const active = render('v', ITEM(), 0, 'edit');
     const { container } = renderCell(active);
-    // antd 6：Badge 状态色渲染在内部 dot（.ant-badge-status-success）。
+    // antd 6: the Badge status color renders on the inner dot (.ant-badge-status-success).
     expect(container.querySelector('.ant-badge-status-success')).not.toBeNull();
     expect(within(container).getByText('fn.a')).toBeInTheDocument();
 
@@ -111,12 +115,12 @@ describe('buildAssignmentColumns 列分派', () => {
     expect((name as { ellipsis?: boolean }).ellipsis).toBe(true);
     const nameRender = name.render as Render;
 
-    // 普通行：名称原文，无删除线
+    // a normal row: the name verbatim, no strikethrough
     let { container } = renderCell(nameRender('函数A', ITEM(), 0, 'edit'));
     expect(within(container).getByText('函数A')).toBeInTheDocument();
     expect(container.querySelector('del')).toBeNull();
 
-    // 目录总开关禁用：secondary 置灰 + 删除线
+    // the directory master switch disabled: secondary greying + strikethrough
     ({ container } = renderCell(nameRender('函数A', ITEM({ directoryDisabled: true }), 0, 'edit')));
     expect(within(container).getByText('函数A')).toBeInTheDocument();
     expect(container.querySelector('.ant-typography-secondary')).not.toBeNull();
@@ -141,7 +145,7 @@ describe('buildAssignmentColumns 列分派', () => {
     expect(container.textContent).toContain('fn.a');
     expect(container.querySelector('.ant-tag-default')).not.toBeNull();
 
-    // 普通行无「已禁用」标记
+    // a normal row has no disabled mark
     const normal = renderCell(render('v', ITEM(), 0, 'edit'));
     expect(within(normal.container).queryByText('已禁用')).toBeNull();
   });
@@ -150,7 +154,7 @@ describe('buildAssignmentColumns 列分派', () => {
     const cols = buildList();
     const render = colOf<ListCol>(cols, '状态').render as Render;
 
-    // 每次 render 都向 document.body 追加新容器，断言须用 within 限定最新容器。
+    // every render appends a new container to document.body; assertions must scope to the latest container with within.
     let { container } = renderCell(render('active', ITEM(), 0, 'edit'));
     expect(within(container).getByText('已启用')).toBeInTheDocument();
     expect(container.querySelector('.ant-tag-success')).not.toBeNull();
@@ -159,7 +163,7 @@ describe('buildAssignmentColumns 列分派', () => {
     expect(within(container).getByText('未启用')).toBeInTheDocument();
     expect(container.querySelector('.ant-tag-default')).not.toBeNull();
 
-    // 未知 status（如 canary）→ config[text] 落空回退 disabled 臂。
+    // an unknown status (say canary) -> config[text] misses and falls back to the disabled arm.
     ({ container } = renderCell(render('canary', ITEM({ status: 'canary' }), 0, 'edit')));
     expect(within(container).getByText('未启用')).toBeInTheDocument();
     expect(container.querySelector('.ant-tag-default')).not.toBeNull();
@@ -191,7 +195,7 @@ describe('buildAssignmentColumns 列分派', () => {
     const cols = buildList();
     const render = colOf<ListCol>(cols, '分配时间').render as Render;
     renderCell(render('2026-09-30T08:00:00Z', ITEM(), 0, 'edit'));
-    // toLocaleString('zh-CN') 时区相关，只断日期前缀（UTC 与 UTC+8 同日）。
+    // toLocaleString('zh-CN') is timezone-dependent; assert only the date prefix (same day in UTC and UTC+8).
     expect(screen.getByText(/2026\/9\/30/)).toBeInTheDocument();
   });
 
@@ -206,7 +210,7 @@ describe('buildAssignmentColumns 列分派', () => {
 });
 
 describe('buildAssignmentColumns 行操作矩阵', () => {
-  /** 按钮为 icon-only + Tooltip（title 未 hover 不在 DOM）：以图标类名定位并点击。 */
+  /** The button is icon-only + a Tooltip (the title is not in the DOM until hover): locate by the icon class name and click. */
   const clickIcon = (container: HTMLElement, iconClass: string) => {
     const icon = container.querySelector(iconClass);
     expect(icon).not.toBeNull();
@@ -218,7 +222,7 @@ describe('buildAssignmentColumns 行操作矩阵', () => {
     const render = colOf<ListCol>(cols, '操作').render as Render;
     const { container } = renderCell(render(null, ITEM({ status: 'active' }), 0, 'edit'));
 
-    // enable（write + isActive）被过滤；detail（无 permission）保留 → 仅 1 按钮。
+    // enable (write + isActive) is filtered out; detail (no permission) stays -> only 1 button.
     expect(container.querySelectorAll('button')).toHaveLength(1);
     expect(container.querySelector('.anticon-setting')).not.toBeNull();
     expect(container.querySelector('.anticon-check-circle')).toBeNull();
@@ -248,14 +252,14 @@ describe('buildAssignmentColumns 行操作矩阵', () => {
   it('目录总开关禁用行：勾选类行操作隐藏，仅保留详情', () => {
     const cols = buildList();
     const render = colOf<ListCol>(cols, '操作').render as Render;
-    // active 行 + directoryDisabled：正常应见 enable/detail，禁用后只剩 detail
+    // an active row + directoryDisabled: normally enable/detail are visible; after disabling only detail remains
     const { container } = renderCell(
       render(null, ITEM({ status: 'active', directoryDisabled: true }), 0, 'edit'),
     );
     expect(container.querySelector('.anticon-check-circle')).toBeNull();
     expect(container.querySelector('.anticon-setting')).not.toBeNull();
 
-    // disabled 行 + directoryDisabled：disable 同样隐藏
+    // a disabled row + directoryDisabled: disable is likewise hidden
     const disabledBox = renderCell(
       render(null, ITEM({ status: 'disabled', directoryDisabled: true }), 0, 'edit'),
     );
@@ -335,7 +339,7 @@ describe('buildCategoryColumns', () => {
     };
     const render = rate.render as NonNullable<typeof rate.render>;
 
-    // antd 6：Progress 文本渲染在 .ant-progress-indicator（title 属性 + 文本）。
+    // antd 6: the Progress text renders in .ant-progress-indicator (the title attribute + text).
     let { container } = renderCell(
       render(null, GROUP({ items: [ITEM(), ITEM(), ITEM(), ITEM()], activeCount: 3 })),
     );

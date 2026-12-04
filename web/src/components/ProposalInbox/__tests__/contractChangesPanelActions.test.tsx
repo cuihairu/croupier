@@ -1,17 +1,22 @@
 /**
- * ContractChangesPanel 行级操作链路（一键重新发布之外）：
- * 重发布（有 draftRevision 走 publishPageDraft / 无则 republish）、
- * 重生成 Proposal（成功 modal / 失败显式 error 反馈）、
- * 删除页面（confirm → deleteVersioningPage）、
- * 自动合并（结果计数 modal）、处理冲突（预览失败提示 / dryRun 打开冲突
- * 弹窗并经 onSubmit 提交 manual 合并 / 提交失败提示 / 弹窗取消 /
- * 未打开弹窗时的防御性早退 / 草稿版本号缺失以 - 展示）。
- * 批量同步 Selector（bulkSyncPageSelectors 成功/skipped/failed/异常四态，
- * 明细仅取前 3 条）、一键同步报告弹窗的 onClose/onApplied 回调、
- * 行内编辑跳转（navigateTo 带 focus 参数）、一键重新发布边界（异常提示、
- * 响应缺 published 字段按 0 计）与渲染分支（未知 pageType 回显原文、
- * bindingFreshness 诊断计数、「变更原因」标签点击直达同步报告（#29）、
- * focusPageKey 行高亮、空队列按钮禁用）。
+ * ContractChangesPanel row-level operation chains (beyond the one-click
+ * republish): republish (with a draftRevision goes publishPageDraft /
+ * otherwise republish), regenerating the Proposal (a success modal / an
+ * explicit error notice on failure), deleting the page (confirm ->
+ * deleteVersioningPage), auto-merge (a result-count modal), conflict
+ * handling (a preview-failure notice / dryRun opens the conflict dialog
+ * and submits the manual merge via onSubmit / a submit-failure notice /
+ * dialog cancel / the defensive early-exit when the dialog is not open /
+ * a missing draft version number shown as -).
+ * The bulk-sync Selector (bulkSyncPageSelectors' success/skipped/failed/
+ * exception four states, details capped at the first 3 entries), the
+ * one-click sync report dialog's onClose/onApplied callbacks, the inline
+ * edit navigation (navigateTo with a focus param), the one-click
+ * republish edges (an exception notice, a response missing the published
+ * field counted as 0), and the render branches (an unknown pageType
+ * echoes the original text, the bindingFreshness diagnostic count, the
+ * change-reason tag clicking straight to the sync report (#29),
+ * focusPageKey row highlighting, empty-queue button disabling).
  */
 import React from 'react';
 import { App as AntdApp } from 'antd';
@@ -28,7 +33,7 @@ import type { ContractChangeInfo } from '@/types/dashboard';
 configure({ asyncUtilTimeout: 5000 });
 jest.setTimeout(20000);
 
-// MergeConflictModal 替身：捕获最近一次 props 供断言/触发 onSubmit
+// the MergeConflictModal stand-in: captures the latest props for assertions / to trigger onSubmit
 let mergeModalProps: {
   open: boolean;
   loading: boolean;
@@ -37,7 +42,7 @@ let mergeModalProps: {
   onSubmit: (payload: { conflicts: unknown[]; reason?: string }) => Promise<void>;
 } | null = null;
 
-// SelectorSyncReportModal 替身：捕获最近一次 props 供断言/触发 onClose、onApplied
+// the SelectorSyncReportModal stand-in: captures the latest props for assertions / to trigger onClose and onApplied
 let selectorSyncModalProps: {
   open: boolean;
   pageKey: string;
@@ -80,7 +85,7 @@ jest.mock('@/utils/consoleMenu', () => ({
   requestConsoleMenuRefresh: jest.fn(),
 }));
 
-// 行内「编辑」跳转用 window.location.assign（jsdom 未实现导航），mock 掉
+// the inline edit navigation uses window.location.assign (jsdom does not implement navigation); mock it
 jest.mock('../urlFocus', () => ({
   navigateTo: jest.fn(),
 }));
@@ -145,7 +150,7 @@ function renderPanel(records: ContractChangeInfo[], options?: { focusPageKey?: s
   return { onChanged };
 }
 
-/** 打开行内「更多」下拉并点击菜单项（「更多」= 行内最后一个 icon-only 按钮） */
+/** Open the inline more dropdown and click a menu item (the more control is the row's last icon-only button) */
 async function clickMenuItem(label: RegExp) {
   const row = document.querySelector('tr.ant-table-row');
   expect(row).not.toBeNull();
@@ -282,7 +287,7 @@ describe('处理冲突（手动合并）', () => {
       }),
     );
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
-    // 提交成功后弹窗关闭并清理状态
+    // after a successful submit the dialog closes and the state is cleaned up
     await waitFor(() => expect(mergeModalProps?.open ?? true).toBe(false));
   });
 
@@ -309,13 +314,13 @@ describe('处理冲突（手动合并）', () => {
     await waitFor(() => expect(screen.getByTestId('merge-conflict-modal')).toBeInTheDocument());
 
     await mergeModalProps!.onSubmit({ conflicts: [] });
-    // draftRevision 为空：成功提示中版本号兜底为 -（draftRevision || '-'）
+    // an empty draftRevision: the success notice's version number falls back to - (draftRevision || '-')
     await waitFor(() => expect(screen.getByText(/草稿已更新到版本 -/)).toBeInTheDocument());
   });
 
   it('未打开冲突弹窗时提交被防御性忽略（manualMergeRecord 早退）', async () => {
     renderPanel([makeRecord({})]);
-    // 未走过「处理冲突」预览：manualMergeRecord 为 null，onSubmit 应直接返回
+    // the handle-conflict preview never ran: manualMergeRecord is null, so onSubmit should return immediately
     expect(mergeModalProps).not.toBeNull();
     await mergeModalProps!.onSubmit({ conflicts: [] });
     expect(mockMergeChanges).not.toHaveBeenCalled();
@@ -333,7 +338,7 @@ describe('处理冲突（手动合并）', () => {
 
     mergeModalProps!.onCancel();
     await waitFor(() => expect(mergeModalProps?.open ?? true).toBe(false));
-    // 取消不产生合并调用
+    // cancelling produces no merge call
     expect(mockMergeChanges).toHaveBeenCalledTimes(1);
   });
 });
@@ -350,7 +355,7 @@ describe('批量同步 Selector', () => {
     } as PageBulkSyncSelectorsResult);
 
     fireEvent.click(screen.getByRole('button', { name: /批量同步 Selector/ }));
-    // 确认弹窗带上队列页面数（published + draft 全部计入）
+    // the confirm dialog carries the queue's page count (published + draft all counted)
     expect(await screen.findByText(/将把 2 个契约变更页面/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /OK|确\s*定/ }));
 
@@ -386,7 +391,7 @@ describe('批量同步 Selector', () => {
     fireEvent.click(screen.getByRole('button', { name: /批量同步 Selector/ }));
     fireEvent.click(await screen.findByRole('button', { name: /OK|确\s*定/ }));
 
-    // 明细拼接：manual 诊断 code 逗号连接，无有效 code 时回退 reason；只展示前 3 条
+    // detail composition: manual diagnostic codes joined by commas, falling back to the reason when no valid code exists; only the first 3 shown
     expect(
       await screen.findByText(/p1: input_schema_stale；p2: governance；p3: 版本漂移/),
     ).toBeInTheDocument();
@@ -454,13 +459,13 @@ describe('行内编辑与同步入口', () => {
     await waitFor(() => expect(selectorSyncModalProps?.open ?? false).toBe(true));
     expect(selectorSyncModalProps?.pageKey).toBe('resource--player');
 
-    // 同步落草稿后（onApplied）刷新契约变更队列
+    // after the sync lands a draft (onApplied) the contract-change queue refreshes
     selectorSyncModalProps!.onApplied(3);
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-    // onApplied 不关闭弹窗（报告仍可查看）
+    // onApplied does not close the dialog (the report stays viewable)
     expect(selectorSyncModalProps?.open ?? false).toBe(true);
 
-    // 关闭报告弹窗
+    // close the report dialog
     selectorSyncModalProps!.onClose();
     await waitFor(() => expect(selectorSyncModalProps?.open ?? true).toBe(false));
   });

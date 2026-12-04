@@ -1,13 +1,18 @@
-/** C1：游戏运营模板玩家工作台 CRUD fixture 级端到端验收。
+/** C1: game-ops template player-workbench CRUD fixture-level end-to-end
+ * acceptance.
  *
- * 不改 PageRenderer 主链路，直接用 gameOpsTemplates 注册表的 player-manage
- * 条目（PageSpec 常量）驱动 ResourcePageRenderer，配上独立 gameOpsDemo
- * 内存 fixture，走真实渲染交互链：
- * 列表查询 → 详情 → 新建 → 编辑 → 删除确认 → 成功刷新。
+ * Without touching the PageRenderer main chain, this drives
+ * ResourcePageRenderer directly with the player-manage entry (a PageSpec
+ * constant) of the gameOpsTemplates registry, paired with an independent
+ * gameOpsDemo in-memory fixture, walking the real render-interaction chain:
+ * list query -> detail -> create -> edit -> delete confirm -> refresh on
+ * success.
  *
- * 另含缺能力显式提示断言：玩家模板 CRUD 角色齐备，其余模板缺口由
- * missingTemplateCrudRoles 显式暴露（模板列表与采纳前可查），不以
- * 「树里没有节点」代替可用流程判定。
+ * Also asserts the explicit missing-capability notice: the player template
+ * has full CRUD roles, while the other templates' gaps are exposed
+ * explicitly by missingTemplateCrudRoles (visible in the template list and
+ * before adoption) instead of judging usability by the tree having no
+ * nodes.
  *
  * @module components/PageRenderer/templates/gameOpsCrudFixture
  */
@@ -178,12 +183,12 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
       </App>,
     );
 
-    // 1. 列表查询：默认分页第一页，fixture 首行可见
+    // 1. list query: the default pagination's first page, the fixture's first row visible
     await waitFor(() => expect(screen.getByText('玩家1号')).toBeInTheDocument());
     expect(screen.getByTestId('rows-loaded')).toHaveAttribute('data-count', '10');
     expect(onExecute).toHaveBeenCalledWith('list', { form: {} });
 
-    // 2. 详情：click 查看 → drawer 拉到同一 fixture 行
+    // 2. detail: click view -> the drawer pulls the same fixture row
     fireEvent.click(screen.getAllByRole('button', { name: /查\s*看/ })[0]);
     await waitFor(() => expect(screen.getByText('详情')).toBeInTheDocument());
     expect(screen.getByTestId('prodescriptions')).toBeInTheDocument();
@@ -196,7 +201,7 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    // 3. 新建：工具栏入口 → 表单提交 → 成功 → 表格刷新出现新行
+    // 3. create: the toolbar entry -> form submit -> success -> the table refreshes with the new row
     fireEvent.click(screen.getByRole('button', { name: /新\s*建/ }));
     await waitFor(() => expect(screen.getByTestId('proform-shell')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('schema-form-stub')).toBeInTheDocument());
@@ -208,9 +213,9 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
     });
     await waitFor(() => expect(screen.getByText('fixture-new')).toBeInTheDocument());
 
-    // 4. 编辑：行操作抽屉表单提交 → 成功 → 表格刷新显示新值。
-    // GUX-009 动作层次：行内入口 >4 时编辑/封禁/删除折叠进「更多」下拉，
-    // 菜单经 portal 渲染到 document，先开下拉再点菜单项。
+    // 4. edit: the row-action drawer's form submit -> success -> the table refreshes showing the new value.
+    // GUX-009 action hierarchy: with more than 4 row entries, edit/ban/delete collapse into the more dropdown,
+    // the menu renders to document via a portal; open the dropdown first, then click the menu item.
     fireEvent.click(screen.getAllByTestId('row-action-more')[0]);
     fireEvent.click(await screen.findByRole('menuitem', { name: /编\s*辑/ }));
     await waitFor(() => expect(screen.getByTestId('proform-shell')).toBeInTheDocument());
@@ -224,12 +229,12 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
     });
     await waitFor(() => expect(screen.getByText('fixture-edited')).toBeInTheDocument());
 
-    // 5. 删除：下拉菜单项触发 modal 确认（同一套 deleteAction 文案，确认
-    // 语义不降级）→ 确认 → 成功 → 刷新后新行消失、原首行回显
+    // 5. delete: the dropdown menu item triggers a modal confirm (the same deleteAction copy; the confirm
+    // semantics are not downgraded) -> confirm -> success -> after the refresh the new row is gone and the original first row is back
     expect(resourceSpec?.deleteAction).toMatchObject({ bindingId: 'delete', risk: 'high' });
     fireEvent.click(screen.getAllByTestId('row-action-more')[0]);
     fireEvent.click(await screen.findByRole('menuitem', { name: /删\s*除/ }));
-    // antd6 confirm 弹层：标题同时落在容器与内层 span，getByText 会双命中
+    // the antd6 confirm popup: the title lands in both the container and the inner span, so getByText double-matches
     await waitFor(() => expect(screen.getAllByText('删除玩家').length).toBeGreaterThan(0));
     expect(screen.getByText('删除后不可恢复，确认删除该玩家？')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /确认删除/ }));
@@ -240,9 +245,9 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
     await waitFor(() => expect(screen.queryByText('fixture-edited')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('玩家1号')).toBeInTheDocument());
 
-    // 6. 成功刷新：初始 + 新建/编辑/删除三次 reload，列表被真实重查四次
+    // 6. refresh on success: initial + create/edit/delete reloads, the list is really re-queried four times
     expect(onExecute.mock.calls.filter(([id]) => id === 'list')).toHaveLength(4);
-    // 重 DOM 套件：coverage instrumentation 与并行负载下整链超 30s，放宽预算防假红
+    // heavy DOM suite: the whole chain exceeds 30s under coverage instrumentation and parallel load; relax the budget against false reds
   }, 90000);
 
   it('缺 CRUD 角色显式提示：玩家齐备，其余模板缺口可查', () => {
@@ -277,7 +282,7 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
       </App>,
     );
 
-    // 详情：Drawer + ProDescriptions，字段标题取详情模板
+    // detail: Drawer + ProDescriptions; the field titles come from the detail template
     await waitFor(() => expect(screen.getAllByText('2026102301').length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByRole('button', { name: /查\s*看/ })[0]);
     await waitFor(() => expect(screen.getByText('详情')).toBeInTheDocument());
@@ -288,7 +293,7 @@ describe('C1 gameOps 玩家模板 CRUD fixture 端到端', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    // 补发行操作：D1 用 DrawerForm 壳，内部仍是 RJSF SchemaForm 收集动态参数
+    // the extra publish action: D1 uses a DrawerForm shell whose inside is still an RJSF SchemaForm collecting dynamic params
     fireEvent.click(screen.getAllByRole('button', { name: /补发奖励/ })[0]);
     await waitFor(() => expect(screen.getByTestId('proform-shell')).toBeInTheDocument());
     expect(screen.getByTestId('schema-form-stub')).toBeInTheDocument();

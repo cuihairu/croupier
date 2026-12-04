@@ -21,8 +21,8 @@ jest.mock('@/services/api', () => ({
 }));
 jest.mock('@/utils/antdApp', () => ({ getMessage: () => mockMessageApi }));
 
-// @umijs/max mock：formatMessage 直返 defaultMessage 便于中文断言；
-// history.push 为可断言 spy（审计跳转不再用 window.open，改应用内跳转）
+// the @umijs/max mock: formatMessage returns defaultMessage directly for easy CJK assertions;
+// history.push is an assertable spy (audit navigation no longer uses window.open; it navigates in-app)
 jest.mock('@umijs/max', () => ({
   FormattedMessage: ({
     defaultMessage,
@@ -43,9 +43,9 @@ jest.mock('@umijs/max', () => ({
   history: { push: jest.fn() },
 }));
 
-// ProTable 桩：挂载与 params 变化（视图/筛选/descs 晚到驱动）均以
-// {current,pageSize,...params} 触发 request；actionRef 提供 reload/setPageInfo
-// （审批动作与查询按钮走它）；行容器带 testid 供行数断言。
+// the ProTable stub: on both mount and params changes (driven by the view/filters/late-arriving descs) it fires request with
+// {current,pageSize,...params}; actionRef provides reload/setPageInfo
+// (the approval actions and the query button go through it); the row container carries a testid for row-count assertions.
 jest.mock('@ant-design/pro-components', () => {
   const React = require('react') as typeof import('react');
   type ColumnDef = {
@@ -187,7 +187,7 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
     payloadPreview: '{"p":2}',
   };
 
-  /** 打开第 comboIndex 个 Select 下拉并点选 optionText */
+  /** Open the comboIndex-th Select dropdown and pick optionText */
   async function chooseSelectOption(comboIndex: number, optionText: string): Promise<void> {
     fireEvent.mouseDown(screen.getAllByRole('combobox')[comboIndex]);
     const option = await waitFor(() => {
@@ -204,7 +204,7 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
     fireEvent.click(option);
   }
 
-  /** 等待抽屉打开并返回其容器 */
+  /** Wait for the drawer to open and return its container */
   async function openDrawer(): Promise<HTMLElement> {
     return waitFor(() => {
       const d = document.querySelector('.ant-drawer-open');
@@ -283,7 +283,7 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
     });
     render(<ApprovalsPage />);
     await waitFor(() => expect(screen.getAllByTestId('approval-row')).toHaveLength(4));
-    // descs 晚到进入 params 触发一次重查
+    // the late-arriving descs entering params triggers one re-query
     await waitFor(() => expect(mockedListApprovals.mock.calls.length).toBeGreaterThanOrEqual(2));
 
     await chooseSelectOption(1, '高');
@@ -339,7 +339,7 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
     });
     render(<ApprovalsPage />);
     await screen.findAllByTestId('approval-row');
-    // 等 descMap 就绪（descs 进 params 触发的重查已发生）
+    // wait for descMap to be ready (the re-query triggered by descs entering params has already happened)
     await waitFor(() => expect(mockedListApprovals.mock.calls.length).toBeGreaterThanOrEqual(2));
 
     (window.prompt as unknown as jest.Mock).mockReturnValueOnce('wrong-id');
@@ -458,10 +458,10 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
     render(<ApprovalsPage />);
     const rows = await screen.findAllByTestId('approval-row');
     expect(rows[0]).toHaveTextContent('mail.send');
-    // 等 descMap 就绪后风险/OTP 标签进入函数列
+    // after descMap is ready the risk/OTP tags enter the function column
     await waitFor(() => expect(rows[0]).toHaveTextContent('OTP'));
     expect(rows[0]).toHaveTextContent('high');
-    // 审批信息列：审批人 / 复核时间 + 两人复核标签
+    // the approval-info column: approver / review time + the two-person review tag
     expect(rows[0]).toHaveTextContent('bob / 2026-09-22T02:00:00Z');
     expect(rows[0]).toHaveTextContent('两人复核');
     expect(rows[0]).toHaveTextContent('demo/prod');
@@ -600,8 +600,8 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
   });
 
   it('已通过记录 approver 缺失但 actor 存在：批准审计不得回退到申请人（BUG-025）', async () => {
-    // 修复前 `approver || actor` 会拿申请人查 approval_approve——
-    // 用假数据场景锁定：申请人名下绝不产生批准/拒绝审计行。
+    // before the fix `approver || actor` would query approval_approve with the applicant --
+    // locked with a fake-data scenario: no approve/reject audit row may ever be created under the applicant.
     const noApprover = {
       ...pendingRow,
       id: 'ap-no-approver',
@@ -672,7 +672,7 @@ describe('ApprovalsPage 筛选、审批动作与错误路径', () => {
     await waitFor(() =>
       expect(mockedApproveApproval).toHaveBeenCalledWith({ id: 'ap-nofn2', otp: '' }),
     );
-    // 仅 OTP 一次 prompt，未触发高风险函数 ID 确认
+    // only one OTP prompt; the high-risk function ID confirm was not triggered
     expect(window.prompt).toHaveBeenCalledTimes(1);
   });
 

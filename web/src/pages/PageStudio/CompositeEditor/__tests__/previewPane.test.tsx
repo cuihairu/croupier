@@ -1,9 +1,14 @@
-/** B1 预览栏：预览消费与保存同一生成链产出的 PageSpec，经正式 PageRenderer 渲染，
- * 仅替换执行适配器（模拟数据）。
+/** B1 preview pane: the preview consumes the PageSpec produced by the
+ * same generation chain as saving, rendered through the official
+ * PageRenderer with only the executor adapter swapped (mock data).
  *
- * 覆盖：预览请求命中 preview 端点且请求体与保存同形（sections 由编译产物直接生成）；
- * spec 经真实渲染器出图（autoRun 区块由模拟执行器返回契约样例数据）；
- * 生成质量与诊断就地展示；请求失败与编译阻断均回退旧 PreviewRuntime 且预览不空白。
+ * Covers: the preview request hits the preview endpoint with a body
+ * shaped like saving's (sections come straight from the compiled
+ * artifact); the spec renders through the real renderer (autoRun blocks
+ * get contract sample data back from the mock executor); generation
+ * quality and diagnostics render in place; both a request failure and a
+ * compile block fall back to the old PreviewRuntime and the preview is
+ * not blank.
  */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -40,7 +45,7 @@ jest.mock('@umijs/max', () => {
     __esModule: true,
     history: { push: jest.fn() },
     request: req,
-    // actions.ts 在模块顶层 getIntl()，useIntl 供组件内使用
+    // actions.ts calls getIntl() at module top level; useIntl is for inside components
     getIntl: () => ({ formatMessage }),
     useIntl: () => ({ formatMessage }),
     FormattedMessage,
@@ -157,7 +162,7 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
     expect(data.sections).toHaveLength(1);
     expect(data.componentTemplates).toEqual([{ key: 'tpl--card', digest: 'd1' }]);
 
-    // 预览消费的是服务端产出的 spec：sections 直接取自编译产物，无客户端再拼装
+    // the preview consumes a server-produced spec: sections come straight from the compiled artifact, with no client-side re-assembly
     expect((data.sections[0] as { functionId: string }).functionId).toBe('order.list');
   });
 
@@ -165,8 +170,8 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
     mockedRequest.mockResolvedValue(responseOf(tree()));
     renderPane();
 
-    // fields 区块把结果对象的键作为 Descriptions 标签渲染——
-    // items/total 来自模拟执行器按 outputSchema 合成的数据，证明执行走的是真实渲染链路
+    // the fields block renders the result object's keys as Descriptions labels --
+    // items/total come from data the mock executor synthesized by outputSchema, proving execution goes through the real render chain
     await waitFor(() => expect(screen.getAllByText('items').length).toBeGreaterThan(0));
     expect(screen.getAllByText('total').length).toBeGreaterThan(0);
     expect(screen.getByText('页面规格预览')).toBeInTheDocument();
@@ -194,7 +199,7 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
     renderPane();
 
     expect(await screen.findByText(/contract not found/)).toBeInTheDocument();
-    // 阻断分支不展示生成规格标题
+    // the blocked branch does not show the generation-spec title
     expect(screen.queryByText('页面规格预览')).not.toBeInTheDocument();
   });
 
@@ -210,7 +215,7 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
 
     expect(await screen.findByText('sections[1].functionId')).toBeInTheDocument();
     expect(screen.getAllByText(/contract not found/).length).toBeGreaterThan(0);
-    // 阻断分支不展示生成规格标题
+    // the blocked branch does not show the generation-spec title
     expect(screen.queryByText('页面规格预览')).not.toBeInTheDocument();
   });
 
@@ -228,7 +233,7 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
 
     expect(await screen.findByText(/回退到画布结构预览/)).toBeInTheDocument();
     expect(screen.getAllByText(/说明文本/).length).toBeGreaterThan(0);
-    // 阻断时不得发起预览请求
+    // while blocked no preview request may be sent
     expect(mockedRequest).not.toHaveBeenCalled();
   });
 
@@ -252,12 +257,12 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
     renderPane();
 
     await waitFor(() => expect(screen.getByText('页面规格预览')).toBeInTheDocument());
-    // 默认模拟模式：只发预览请求，不发执行请求
+    // the default mock mode: only the preview request is sent, no execution request
     expect(mockedRequest.mock.calls.filter((c) => String(c[0]) === executeUrl)).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('switch'));
 
-    // 真实结果渲染出图；模拟数据的 items/total 被替换（同一渲染器、仅换执行适配器）
+    // the real result renders; the mock data's items/total are replaced (same renderer, only the executor adapter swapped)
     expect(await screen.findByText('orderId')).toBeInTheDocument();
     expect(screen.queryByText('items')).not.toBeInTheDocument();
 
@@ -279,7 +284,7 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
     expect(call[1].data?.bindingId).toBe('b-order.list');
     expect(call[1].data?.sections).toHaveLength(1);
     expect(call[1].data?.sections[0].functionId).toBe('order.list');
-    // 浏览器不提交 functionId / route / scope；上下文按契约 selector 投影
+    // the browser does not submit functionId / route / scope; the context is projected by the contract selector
     expect(call[1].data?.context).toEqual({});
     expect(Object.keys(call[1].data as Record<string, unknown>)).not.toEqual(
       expect.arrayContaining(['functionId', 'route', 'scope']),
@@ -287,7 +292,7 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
   });
 
   it('真实预览失败：区块内渲染失败反馈（草稿发布级校验的可读诊断）', async () => {
-    // form 视图（无表单规格 → 执行按钮形态）渲染执行反馈条
+    // the form view (no form spec -> the execute-button form) renders the execution feedback strip
     mockedRequest.mockImplementation(async (url: string) => {
       if (String(url).endsWith('/composite/preview')) return responseOf(tree(), {}, 'form');
       throw { data: { message: 'draft page fails publish validation' } };
@@ -297,8 +302,8 @@ describe('PreviewPane（B1 预览共用运行时）', () => {
     await waitFor(() => expect(screen.getByText('页面规格预览')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('switch'));
 
-    // 首次 autoRun 已被服务端拒绝（卡片仍在加载，按钮待重绘）；提交出口承载
-    // 区块内失败反馈（字段级定位 + 可读信息）
+    // the first autoRun was already rejected by the server (the card still loads; the button awaits redraw); the submit outlet carries
+    // the in-block failure feedback (field-level locating + readable message)
     const execButton = await screen.findByRole('button', { name: /订单详情/ });
     fireEvent.click(execButton);
 

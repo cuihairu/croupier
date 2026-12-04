@@ -1,22 +1,24 @@
 /**
  * @jest-environment node
  *
- * http 模块 SSR 守卫分支：node 环境下 window 未定义——getToken 返回
- * undefined（fetchJSON 不带 Authorization）、URL origin 回退
- * http://localhost（buildDownloadUrl / createEventSource）。
- * jsdom 侧行为由各页面测试覆盖。
+ * The http module's SSR guard branches: under node, window is undefined --
+ * getToken returns undefined (fetchJSON sends no Authorization) and the
+ * URL origin falls back to http://localhost (buildDownloadUrl /
+ * createEventSource).
+ * The jsdom-side behavior is covered by the page tests.
  */
 import { buildDownloadUrl, createEventSource, fetchJSON } from '../http';
 
 beforeAll(() => {
-  // node 环境无业务 fetch 依赖：替换为桩，只验证请求构造与分支走向
+  // under node there is no business fetch dependency: replace it with a stub verifying only request construction and branch routing
   globalThis.fetch = jest.fn(
     async () => new Response('{"ok":1}', { status: 200 }),
   ) as unknown as typeof fetch;
 });
 
-/** 驱动 SSEStream.readStream 走给定 chunk 序列，按事件类型收集 data。
- * fetch 桩永不 settle，仅靠 close() 的 abort 退出，connect 的重连不干扰。 */
+/** Drives SSEStream.readStream through the given chunk sequence, collecting
+ * data by event type. The fetch stub never settles; exit relies only on
+ * close()'s abort, and connect's reconnection does not interfere. */
 async function driveSSE(chunks: string[]): Promise<Record<string, string[]>> {
   globalThis.fetch = jest.fn(
     (_url: RequestInfo | URL, init?: RequestInit) =>
@@ -81,27 +83,27 @@ describe('services/core/http（SSR：无 window 守卫分支）', () => {
   });
 
   it('readStream：CRLF 跨 chunk 边界不误切帧（AUD-012）', async () => {
-    // 服务端把 `event: update\r\ndata: hello\r\n\r\n` 的 \r\n 从中间拆开：
-    // chunk1 以 \r 结尾、chunk2 以 \n 开头。旧实现先把悬垂 \r 归一化成 \n，
-    // 下一 chunk 的 \n 拼上即成假空行 \n\n，把 event 行单独切帧（无 data 不
-    // 发出），data 行落到下一帧变默认 message——update 事件就丢了。
+    // the server splits `event: update\r\ndata: hello\r\n\r\n`'s \r\n mid-sequence:
+    // chunk1 ends with \r and chunk2 starts with \n. The old implementation normalized the dangling \r into \n first,
+    // and concatenating the next chunk's \n produced a fake blank line \n\n, framing the event line alone (no data means nothing
+    // is emitted); the data line fell into the next frame and became a default message -- the update event was lost.
     const { update, message } = await driveSSE(['event: update\r', '\ndata: hello\r\n\r\n']);
     expect(update).toEqual(['hello']);
     expect(message).toEqual([]);
   });
 
   it('readStream：跨 chunk 分帧边界与纯 CR 行尾（AUD-012 补充）', async () => {
-    // 纯 CR 行尾且跨 chunk（\r 不是 CRLF 前半，是完整行尾）：
-    // `data: a\r` + `\r`（空行分隔）= 事件 a；`data: b\r\n\r\n` = 事件 b。
+    // a bare CR line ending across chunks (the \r is not the first half of a CRLF here; it is a complete line ending):
+    // `data: a\r` + `\r` (the blank-line separator) = event a; `data: b\r\n\r\n` = event b.
     const cr = await driveSSE(['data: a\r', '\rdata: b\r\n\r\n']);
     expect(cr.message).toEqual(['a', 'b']);
 
-    // LF 单块完整事件（无回归）。
+    // a complete LF event in a single chunk (no regression).
     const lf = await driveSSE(['event: e1\ndata: 1\n\n', 'event: e2\ndata: 2\n\n']);
     expect(lf.e1).toEqual(['1']);
     expect(lf.e2).toEqual(['2']);
 
-    // CRLF 边界恰在两个事件之间（帧分隔完整，不粘连）。
+    // the CRLF boundary falls exactly between two events (complete frame separation, no sticking).
     const between = await driveSSE([
       'event: a\r\ndata: 1\r\n\r',
       '\n\r\nevent: b\r\ndata: 2\r\n\r\n',
@@ -112,9 +114,9 @@ describe('services/core/http（SSR：无 window 守卫分支）', () => {
   });
 
   it('readStream：多行 data 的同一事件字节任意分块结果一致（AUD-012 验收）', async () => {
-    // 同一逻辑字节流 `event: e1\r\ndata: l1\r\ndata: l2\r\n\r\n`：
-    // 整块送达、CRLF 中腰拆开、逐字节送达必须产出完全一致的事件——
-    // 事件名 e1、多行 data 以 \n 连接为 "l1\nl2"，不丢不串。
+    // the same logical byte stream `event: e1\r\ndata: l1\r\ndata: l2\r\n\r\n`:
+    // delivered whole, split mid-CRLF, or byte by byte must produce exactly identical events --
+    // event name e1, multi-line data joined with \n into "l1\nl2", nothing lost or crossed.
     const wire = 'event: e1\r\ndata: l1\r\ndata: l2\r\n\r\n';
     const whole = await driveSSE([wire]);
     const torn = await driveSSE(['event: e1\r', '\ndata: l1\r\n', 'data: l2\r', '\n\r\n']);

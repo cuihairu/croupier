@@ -1,9 +1,12 @@
-/** 单条常量编辑（OPEN-ISSUES #6）：
- * - ConstantEditModal 编辑模式：staticSchema 回填、改选项/显示名 → PUT 更新、
- *   失败降级提示、空模板校验
- * - 新增模式：默认一行常量、逐字段拆分 POST（与导入通道同语义）、多字段拆分
- * - 页面集成：仅「用户自建常量模板」卡片出「编辑」；内置/组合组件不出；
- *   顶栏「新增常量」入口可打开弹窗 */
+/** Single-constant editing (OPEN-ISSUES #6):
+ * - ConstantEditModal edit mode: the staticSchema backfill, changing
+ *   options/display name -> a PUT update, the failure degradation notice,
+ *   the empty-template validation;
+ * - create mode: one default constant row, per-field split POSTs (the
+ *   same semantics as the import channel), multi-field splitting;
+ * - page integration: only user-built constant-template cards get an edit
+ *   entry; built-in/composite components do not; the top bar's
+ *   add-constant entry can open the dialog. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -56,7 +59,7 @@ describe('ConstantEditModal 编辑模式', () => {
         <ConstantEditModal open template={constTpl} onCancel={jest.fn()} onSaved={onSaved} />
       </App>,
     );
-    // 选项编辑区回填既有选项
+    // the options edit area backfills the existing options
     const options = screen.getByPlaceholderText(/每行一个选项/);
     expect((options as HTMLTextAreaElement).value).toContain('联盟');
     expect((options as HTMLTextAreaElement).value).toContain('部落');
@@ -180,10 +183,10 @@ describe('页面集成：编辑入口与新增入口', () => {
       </App>,
     );
     expect(await screen.findByText('阵营', undefined, FIND)).toBeInTheDocument();
-    // 编辑按钮恰好一个（内置常量/组合组件卡片无）
+    // exactly one edit button (built-in constant / composite component cards have none)
     expect(screen.getAllByRole('button', { name: /编辑$/ })).toHaveLength(1);
 
-    // 顶栏新增常量 → 弹窗以新增态打开
+    // the top bar's add constant -> the dialog opens in create mode
     fireEvent.click(screen.getByRole('button', { name: /新增常量/ }));
     expect(
       await screen.findByText('新增常量', { selector: '.ant-modal-title' }, FIND),
@@ -219,7 +222,7 @@ describe('ConstantEditModal 边界与关闭路径（round-7 覆盖率巡检）',
         <ConstantEditModal open template={noFormTpl} onCancel={jest.fn()} onSaved={jest.fn()} />
       </App>,
     );
-    // 无 staticForm 可回填 → fields 空 → 保存触发空模板校验（不发 PUT/POST）
+    // no staticForm to backfill -> fields empty -> saving triggers the empty-template validation (no PUT/POST sent)
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     expect(
       await screen.findByText('请至少保留一个常量（空模板无法渲染下拉）', undefined, FIND),
@@ -277,8 +280,8 @@ describe('ConstantEditModal 边界与关闭路径（round-7 覆盖率巡检）',
         },
       ]
     )[1].data;
-    // 多常量：displayName 回落模板显示名（localizedText 取 zh-CN），且 payloadBase
-    // 将同一 displayName 写入 zh-CN/en-US 两键
+    // multi-constant: displayName falls back to the template's display name (localizedText picks zh-CN), and payloadBase
+    // writes the same displayName into both the zh-CN and en-US keys
     expect(data.name['zh-CN']).toBe('旧合并模板');
     expect(data.name['en-US']).toBe('旧合并模板');
     expect(data.description['zh-CN']).toBe('常量组件（2 个常量）');
@@ -293,7 +296,7 @@ describe('ConstantEditModal 边界与关闭路径（round-7 覆盖率巡检）',
       </App>,
     );
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
-    // reject 的是字符串而非 Error → e instanceof Error 为假 → intl 兜底文案
+    // the rejection is a string rather than an Error -> e instanceof Error is false -> the intl fallback copy
     expect(await screen.findByText('保存失败', undefined, FIND)).toBeInTheDocument();
     expect(screen.queryByText(/consts--z1/)).not.toBeInTheDocument();
   });
@@ -307,12 +310,12 @@ describe('ConstantEditModal 边界与关闭路径（round-7 覆盖率巡检）',
     );
     const options = () => screen.getByPlaceholderText(/每行一个选项/) as HTMLTextAreaElement;
     await screen.findByText('编辑常量', { selector: '.ant-modal-title' }, FIND);
-    // 篡改脏状态 → footer 取消 → onCancel + 复位
+    // tamper into a dirty state -> the footer cancel -> onCancel + reset
     fireEvent.change(options(), { target: { value: '脏数据' } });
     fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }));
     expect(onCancel).toHaveBeenCalledTimes(1);
 
-    // 关闭后重开 → effect 重新按模板回填（证明 reset 生效）
+    // reopening after closing -> the effect backfills from the template again (proving the reset works)
     view.rerender(
       <App>
         <ConstantEditModal
@@ -330,7 +333,7 @@ describe('ConstantEditModal 边界与关闭路径（round-7 覆盖率巡检）',
     );
     await waitFor(() => expect(options().value).toContain('部落'), FIND);
 
-    // X 关闭（scope 到可见弹窗根，避免命中残留弹窗壳）
+    // the X close (scope to the visible dialog root to avoid stale dialog shells matching)
     const modalRoot = screen
       .getByText('编辑常量', { selector: '.ant-modal-title' })
       .closest('.ant-modal');
@@ -340,11 +343,14 @@ describe('ConstantEditModal 边界与关闭路径（round-7 覆盖率巡检）',
 });
 
 describe('ConstantEditModal 防御性容错（round-8 覆盖率收尾）', () => {
-  /** 模板树来自库内 JSON 持久化，历史/损坏行可能缺 tree 或含非节点垃圾项；
-   * constantSchemaOf 的防御分支（L27-31）按真实容错语义断言，非伪造路径。
-   * 注：displayName 的 `title || key` 回退臂（L119/136）经组件数据流不可达——
-   * init（L70）与编辑器 onChange（L223）都过 schemaToFields 归一（title 空时
-   * 已置换为 key），属 belt-and-braces，登记不硬凑。 */
+  /** The template tree comes from in-repo JSON persistence; historical or
+   * corrupt rows may miss the tree or hold non-node garbage entries;
+   * constantSchemaOf's defensive branches (L27-31) are asserted by their
+   * real fault-tolerance semantics, not fabricated paths.
+   * Note: displayName's `title || key` fallback arm (L119/136) is unreachable
+   * through the component data flow -- init (L70) and the editor onChange
+   * (L223) both normalize through schemaToFields (an empty title is already
+   * swapped for the key); it is belt-and-braces, registered, not forced. */
   const garbageTree = [
     null,
     'corrupted-row',
@@ -388,12 +394,12 @@ describe('ConstantEditModal 防御性容错（round-8 覆盖率收尾）', () =>
         <ConstantEditModal open template={dirtyTpl} onCancel={jest.fn()} onSaved={jest.fn()} />
       </App>,
     );
-    // 垃圾项被防御分支跳过（非节点/非 staticForm/props 非对象），有效项正常回填
+    // garbage entries are skipped by the defensive branches (non-node / non-staticForm / non-object props); valid entries backfill normally
     await screen.findByText('编辑常量', { selector: '.ant-modal-title' }, FIND);
     expect((screen.getByPlaceholderText(/每行一个选项/) as HTMLTextAreaElement).value).toContain(
       '部落',
     );
-    // 跳过垃圾后保存走正常 PUT，不误伤有效数据
+    // after skipping garbage, saving goes through the normal PUT without harming valid data
     fireEvent.click(screen.getByRole('button', { name: /保\s*存/ }));
     await waitFor(() => {
       const put = mockedRequest.mock.calls.find(
