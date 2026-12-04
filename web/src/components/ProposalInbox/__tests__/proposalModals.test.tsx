@@ -1,8 +1,12 @@
 /**
- * 提案详情/预览弹窗（ProposalDetailModal / ProposalPreviewModal）单测：
- * 此前两组件在所有套件中均被 jest.mock 替身顶替（0% 覆盖）——本套件渲染
- * 真实组件：详情弹窗的元信息 Descriptions、诊断表（级别配色/字段兜底）与
- * 预览弹窗的 PageSpec 渲染、空态、以及「预览不执行函数」的显式拒绝。
+ * The proposal detail/preview dialog (ProposalDetailModal /
+ * ProposalPreviewModal) unit test: both components were previously
+ * replaced by jest.mock stand-ins in every suite (0% coverage) --
+ * this suite renders the real components: the detail dialog's meta
+ * Descriptions, the diagnostics table (level coloring / field
+ * fallbacks), the preview dialog's PageSpec rendering and empty
+ * state, and the explicit refusal that "preview does not execute
+ * functions".
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -26,7 +30,7 @@ jest.mock('@umijs/max', () => {
   };
 });
 
-// PageRenderer 替身：透传 props 快照 + 可控的 onExecute 句柄
+// the PageRenderer stand-in: a pass-through props snapshot + a controllable onExecute handle
 let capturedExecute: (() => Promise<unknown>) | null = null;
 jest.mock('@/components/PageRenderer', () => ({
   __esModule: true,
@@ -81,7 +85,7 @@ describe('ProposalDetailModal（提案详情弹窗）', () => {
     const { rerender } = render(
       <ProposalDetailModal proposal={proposal()} open onClose={jest.fn()} />,
     );
-    // functionDigest/semanticsDigest 均未提供 → 两处「-」
+    // neither functionDigest nor semanticsDigest provided -> the two "-" placeholders
     expect(screen.getAllByText('-').length).toBe(2);
 
     rerender(
@@ -111,13 +115,13 @@ describe('ProposalDetailModal（提案详情弹窗）', () => {
     );
 
     expect(screen.getByText('input_schema_stale')).toBeInTheDocument();
-    // error/warning/info 三种级别 Tag（class 前缀 ant-tag-<color>）——info 行
-    // 在诊断表内断言，避免命中上方页面类型 Tag 的 ant-tag-blue
+    // the error/warning/info three-level Tags (class prefix ant-tag-<color>) -- the info row
+    // is asserted inside the diagnostics table, avoiding the page-type Tag's ant-tag-blue above
     expect(document.querySelector('.ant-tag-error')?.textContent).toBe('error');
     expect(document.querySelector('.ant-tag-warning')?.textContent).toBe('warning');
     const infoRow = screen.getByText('info_only').closest('tr');
     expect(infoRow?.querySelector('.ant-tag-blue')?.textContent).toBe('info');
-    // shape_drift 行缺 field → 「-」兜底
+    // a shape_drift row missing field -> the "-" fallback
     expect(screen.getAllByText('-').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('仅提示')).toBeInTheDocument();
   });

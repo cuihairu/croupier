@@ -1,10 +1,15 @@
 /**
- * SUI-027 验收：同页挂载同 schema 的两个表单时，label/错误/说明关联各自
- * 实例；同一实例重渲染时关联稳定。
+ * SUI-027 acceptance: when two forms with the same schema mount on
+ * one page, labels/errors/descriptions associate with their own
+ * instance; the association stays stable when the same instance
+ * re-renders.
  *
- * 真实 RJSF 引擎：断言两实例的控件 id 前缀互异（首个实例保持默认 `root`，
- * 并发实例领 `root-2`…），label htmlFor 指向本实例控件，卸载归还后串行
- * 渲染回到默认前缀（既有 `#root_*` 选择器不受影响）。
+ * Real RJSF engine: asserts the two instances' control id prefixes
+ * differ (the first instance keeps the default `root`, concurrent
+ * instances take `root-2`...), the label's htmlFor points at this
+ * instance's control, and after unmount returns the prefix, a
+ * serial render goes back to the default prefix (existing
+ * `#root_*` selectors unaffected).
  */
 import React from 'react';
 import { render, screen, act } from '@testing-library/react';
@@ -40,13 +45,13 @@ describe('SchemaFormRenderer unique field ids across instances (SUI-027)', () =>
 
     const first = nameInputOf(screen.getByTestId('first'));
     const second = nameInputOf(screen.getByTestId('second'));
-    // id 互异且覆盖两种前缀形态
+    // ids differ and cover both prefix shapes
     expect(first.id).not.toBe(second.id);
     expect([first.id, second.id]).toEqual(
       expect.arrayContaining([expect.stringMatching(/^root_/), expect.stringMatching(/^root-2_/)]),
     );
 
-    // label htmlFor 关联本实例控件（首实例 label 不指向第二实例输入框）
+    // the label's htmlFor associates this instance's control (the first instance's label does not point at the second instance's input)
     const firstLabel = screen.getByTestId('first').querySelector('label');
     expect(firstLabel?.getAttribute('for')).toBe(first.id);
     const secondLabel = screen.getByTestId('second').querySelector('label');
@@ -58,13 +63,13 @@ describe('SchemaFormRenderer unique field ids across instances (SUI-027)', () =>
   test('rerender keeps the instance id stable; unmount releases the prefix for reuse', () => {
     const harness = render(<SchemaFormRenderer spec={spec} hideSubmit />);
     const before = nameInputOf(harness.container).id;
-    // 同实例重渲染：前缀与控件 id 稳定
+    // same-instance re-render: the prefix and control ids stay stable
     harness.rerender(<SchemaFormRenderer spec={spec} hideSubmit />);
     expect(nameInputOf(harness.container).id).toBe(before);
     expect(before).toMatch(/^root_/);
     harness.unmount();
 
-    // 卸载归还后，新实例重新领取默认 `root`（串行渲染不漂移）
+    // after unmount returns it, a new instance claims the default `root` again (serial renders do not drift)
     const next = render(<SchemaFormRenderer spec={spec} hideSubmit />);
     expect(nameInputOf(next.container).id).toMatch(/^root_/);
     next.unmount();
@@ -89,7 +94,7 @@ describe('SchemaFormRenderer unique field ids across instances (SUI-027)', () =>
     const labelAfter = screen.getByTestId('host').querySelector('label');
     expect(inputAfter.id).toBe(inputBefore.id);
     expect(labelAfter?.getAttribute('for')).toBe(labelBefore?.getAttribute('for'));
-    // 初值变化照常回种（关联稳定不牺牲既有行为）
+    // initial-value changes still seed back as before (a stable association does not sacrifice existing behavior)
     expect(inputAfter.value).toBe('b');
     harness.unmount();
   });

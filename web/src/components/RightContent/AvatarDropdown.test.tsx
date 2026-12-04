@@ -1,7 +1,10 @@
-/** AvatarDropdown：初始态三分支（initialState/currentUser/name 缺失转 Spin）、
- * menu 开关（个人中心+divider / 仅退出登录）、菜单点击（logout 清态+replace 带
- * redirect / 其他键 push 账号页）、loginOut 的 pathname=/user/login 与 redirect
- * 参数跳转分支、localStorage.removeItem 异常吞噬、AvatarName 透出用户名。 */
+/** AvatarDropdown: the initial state's three branches
+ * (initialState/currentUser/a missing name turning into Spin),
+ * the menu toggle (profile + divider / logout only), menu clicks
+ * (logout clearing state + replace carrying redirect / other keys
+ * pushing the account page), loginOut's pathname=/user/login and
+ * redirect param jump branches, localStorage.removeItem exception
+ * swallowing, and AvatarName surfacing the username. */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { history } from '@umijs/max';
@@ -31,7 +34,7 @@ const mockedPush = jest.mocked(history.push);
 const mockedReplace = jest.mocked(history.replace);
 const setInitialState = jest.fn();
 
-/** 设定 useModel('@@initialState') 返回的模型态。 */
+/** Sets the model state returned by useModel('@@initialState'). */
 function setModel(initialState?: { currentUser?: CurrentUserLike }) {
   (globalThis as { __avatarModel?: UmiModelLike }).__avatarModel = {
     initialState,
@@ -39,13 +42,13 @@ function setModel(initialState?: { currentUser?: CurrentUserLike }) {
   };
 }
 
-/** hover 头像触发器打开下拉菜单。 */
+/** Hover the avatar trigger to open the dropdown menu. */
 async function openMenu(): Promise<void> {
   fireEvent.mouseEnter(screen.getByText('头像触发器'));
   await screen.findByText('退出登录', undefined, { timeout: 5000 });
 }
 
-/** 点击下拉菜单项。 */
+/** Click a dropdown menu item. */
 function clickMenuItem(label: string): void {
   const item = screen
     .getAllByText(label)
@@ -58,7 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // 恢复 jsdom 地址栏（loginOut 分支用 pushState 改写 pathname/search）
+  // restore the jsdom address bar (the loginOut branch rewrites pathname/search with pushState)
   window.history.pushState({}, '', '/');
   delete (globalThis as { __avatarModel?: UmiModelLike }).__avatarModel;
 });
@@ -153,7 +156,7 @@ describe('AvatarDropdown 菜单', () => {
     expect(setInitialState).toHaveBeenCalledTimes(1);
     const updater = setInitialState.mock.calls[0][0] as (s: unknown) => unknown;
     expect(updater({ a: 1 })).toEqual({ a: 1, currentUser: undefined });
-    // pathname '/' + 无 redirect：跳登录页并把当前地址写入 redirect 参数
+    // pathname '/' + no redirect: jump to the login page and write the current address into the redirect param
     expect(mockedReplace).toHaveBeenCalledWith({
       pathname: '/user/login',
       search: '?redirect=%2F',

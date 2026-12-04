@@ -1,11 +1,16 @@
-/** T8/D2 执行边界前端覆盖：
- * 1. extractApiErrorCode：umi ResponseError 形态（.data.error，回退
- *    .response.data.error）取稳定码，无结构化 body 返回 ''；
- * 2. executeErrorToastText：unbound 阻断给绑定指引文案，其余回退 fallback；
- * 3. ExecutorUnboundAlert：标题/描述/functionId + 「去绑定」跳 OpenAPI Sources；
- * 4. OperationPageRenderer：提交返回 409 executor_unbound → 结果区渲染
- *    「未绑定执行器」空态（不渲染通用失败 Result）；
- * 5. CompositeRenderer：区块执行 unbound 阻断 → 卡片内空态 + 空数据。 */
+/** The T8/D2 execution-boundary frontend coverage:
+ * 1. extractApiErrorCode: the umi ResponseError shape (.data.error,
+ *    falling back to .response.data.error) takes the stable code, a
+ *    body without structure returns '';
+ * 2. executeErrorToastText: the unbound block gives the binding
+ *    guidance copy, the rest fall back to fallback;
+ * 3. ExecutorUnboundAlert: title/description/functionId + a "go bind"
+ *    jump to OpenAPI Sources;
+ * 4. OperationPageRenderer: a submit returning 409 executor_unbound
+ *    -> the result area renders the "executor unbound" empty state
+ *    (the generic failure Result does not render);
+ * 5. CompositeRenderer: a block execution unbound block -> the
+ *    in-card empty state + empty data. */
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -24,7 +29,7 @@ import type {
   PageFunctionBinding,
 } from '@/types/dashboard';
 
-// umi request 对非 2xx 抛 ResponseError：.data 为响应体（error/message 契约）
+// umi request throws ResponseError on non-2xx: .data is the response body (the error/message contract)
 function responseError(status: number, body: Record<string, unknown>): Error {
   return Object.assign(new Error(`Request failed with status ${status}`), { data: body });
 }
@@ -33,7 +38,7 @@ const unboundError = () =>
 
 const pushMock = history.push as unknown as jest.Mock;
 
-// SchemaFormRenderer 替身：渲染提交按钮直接触发 onFinish（同 OperationPageRenderer.test）
+// the SchemaFormRenderer stand-in: the rendered submit button triggers onFinish directly (same as OperationPageRenderer.test)
 jest.mock('@/components/SchemaFormRenderer', () => ({
   __esModule: true,
   default: jest.fn(({ onFinish }: { onFinish: (v: Record<string, unknown>) => void }) => (
@@ -111,10 +116,10 @@ describe('OperationPageRenderer unbound 错误态（T8）', () => {
     );
     fireEvent.click(screen.getByTestId('form-submit'));
     await waitFor(() => expect(screen.getByText('未绑定执行器')).toBeInTheDocument());
-    // 引导文案与函数定位；「去绑定」入口在位
+    // the guidance copy and the function positioning; the "go bind" entry is in place
     expect(screen.getByText('fn-upload')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '去绑定' })).toBeInTheDocument();
-    // 不渲染通用失败 Result 的 subTitle（服务端 message 不作为空态主体）
+    // the generic failure Result's subTitle does not render (the server message is not the empty state's body)
     expect(screen.queryByText('Request failed with status 409')).not.toBeInTheDocument();
   });
 
@@ -154,7 +159,7 @@ describe('CompositeRenderer unbound 区块空态（T8）', () => {
         />
       </App>,
     );
-    // 非 autoRun 非 actions/toolbar：卡片 extra 渲染「执行」按钮（antd zh 双字间空格容忍）
+    // not autoRun, not actions/toolbar: the card extra renders the "run" button (tolerating the space antd zh puts between the two characters)
     fireEvent.click(await screen.findByRole('button', { name: /执\s*行/ }));
     await waitFor(() => expect(screen.getByText('未绑定执行器')).toBeInTheDocument());
     expect(screen.getByText('player.get')).toBeInTheDocument();

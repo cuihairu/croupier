@@ -1,13 +1,22 @@
 /**
- * SUI-014 验收测试：统一表单的提交取值接口
+ * The SUI-014 acceptance test: the unified form's submit-values
+ * interface
  *
- * - projectSubmitValues 是唯一提交投影（隐藏键按当前值剔除，其余键原样保留）
- * - 原生提交（onFinish）与命令式 getSubmitValues() 输出恒等（同一取值逻辑）
- * - 隐藏前后的编辑值可恢复（值保留在表单态，getValues 含隐藏字段）
- * - deriveRuntimeSchema.hiddenKeys 与 computeHiddenKeys 恒等（渲染与投影不漂移）
+ * - projectSubmitValues is the only submit projection (hidden keys
+ *   dropped per their current value, the other keys kept as-is)
+ * - native submit (onFinish) and the imperative getSubmitValues()
+ *   produce identical output (the same value-taking logic)
+ * - edited values from before/after hiding are recoverable (the
+ *   values stay in the form state; getValues includes hidden
+ *   fields)
+ * - deriveRuntimeSchema.hiddenKeys is identical to
+ *   computeHiddenKeys (rendering and projection do not drift)
  *
- * SUI-030：隐藏切换断言等待真实 UI 回填（onFinish 到达 / 字段值恢复）后才读值，
- * 消除点击与派生 schema 重算之间的竞态；jest 预算放宽到 20s（负载下 5s 曾误报）。
+ * SUI-030: the hide-toggle assertions wait for the real UI backfill
+ * (onFinish arriving / the field value restored) before reading
+ * values, removing the race between the click and the derived
+ * schema recomputation; the jest budget relaxed to 20s (5s once
+ * misfired under load).
  */
 jest.setTimeout(20000);
 
@@ -103,7 +112,7 @@ describe('SUI-014: 原生提交与 getSubmitValues 同一取值逻辑', () => {
       />,
     );
 
-    // 编辑隐藏前改值：命令式取值读实时值
+    // editing the value before hiding: the imperative read takes the live value
     fireEvent.change(screen.getByLabelText('目标玩家'), { target: { value: 'p2' } });
     expect(ref.current?.getSubmitValues()).toEqual({
       mode: 'single',
@@ -111,25 +120,25 @@ describe('SUI-014: 原生提交与 getSubmitValues 同一取值逻辑', () => {
       remark: 'note',
     });
 
-    // 切到 batch → 等字段从 DOM 消失（派生 schema 重算落地）再提交
+    // switch to batch -> wait for the field to leave the DOM (the derived schema recomputation landing) before submitting
     fireEvent.click(screen.getByRole('radio', { name: 'batch' }));
     await waitFor(() => {
       expect(screen.queryByLabelText('目标玩家')).toBeNull();
     });
-    // 原生提交与 getSubmitValues 输出恒等（都不含隐藏字段）
+    // native submit and getSubmitValues produce identical output (neither includes hidden fields)
     fireEvent.click(screen.getByRole('button', { name: /提\s*交/ }));
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     expect(onFinish.mock.calls[0][0]).toEqual({ mode: 'batch', remark: 'note' });
     expect(ref.current?.getSubmitValues()).toEqual(onFinish.mock.calls[0][0]);
 
-    // 隐藏字段的编辑值仍留在表单态（getValues 含隐藏字段），供恢复
+    // the hidden field's edited value still stays in the form state (getValues includes hidden fields) for recovery
     expect(ref.current?.getValues()).toEqual({
       mode: 'batch',
       targetPlayer: 'p2',
       remark: 'note',
     });
 
-    // 切回 single → 等编辑值真实回填 DOM 后再断言命令式取值
+    // switch back to single -> assert the imperative read only after the edited value is really backfilled into the DOM
     fireEvent.click(screen.getByRole('radio', { name: 'single' }));
     await waitFor(() => {
       const restored = screen.getByLabelText('目标玩家') as HTMLInputElement;

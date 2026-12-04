@@ -1,9 +1,12 @@
 /**
- * ProposalInbox URL focus 工具：
- * currentResourceKey/currentProposalKey 读 query 参数（缺省空串）、
- * clearProposalKeyParam 仅在存在 proposalKey 时 replaceState 收口 URL、
- * navigateTo 走 location.assign（jsdom Location 全属性 unforgeable 不可
- * 替换/spy，以 jsdom 导航层的 Not implemented 信号证明 assign 被调用）。
+ * The ProposalInbox URL focus tools:
+ * currentResourceKey/currentProposalKey read the query params
+ * (defaulting to an empty string); clearProposalKeyParam collapses
+ * the URL with replaceState only when a proposalKey exists;
+ * navigateTo goes through location.assign (a jsdom Location's
+ * properties are all unforgeable -- not replaceable/spyable -- so
+ * the jsdom navigation layer's Not implemented signal proves
+ * assign was called).
  */
 import {
   clearProposalKeyParam,
@@ -49,14 +52,14 @@ describe('navigateTo', () => {
   it('调用 location.assign（到达 jsdom 导航层触发 Not implemented 信号）', () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     navigateTo('/functions/pages?focus=k');
-    // jsdom 未实现导航：真实走到 assign 才会触发 Not implemented
-    // （pushState 不产生导航错误，该信号唯一来源即 assign 调用）
+    // jsdom does not implement navigation: Not implemented fires only when assign actually runs
+    // (pushState produces no navigation error; that signal's only source is the assign call)
     const logged = errorSpy.mock.calls.map((args) => args.join(' ')).join('\n');
     expect(logged).toContain('Not implemented: navigation');
     errorSpy.mockRestore();
   });
 });
 
-// 不可达分支说明：各函数的 `typeof window === 'undefined'` true 路径是 SSR
-// 防御守卫。jsdom 中 globalThis.window 为 non-configurable（重定义抛
-// "Cannot redefine property: window"），单测无法置为 undefined，故不可达。
+// the unreachable-branch note: each function's `typeof window === 'undefined'` true path is an SSR
+// defensive guard. In jsdom globalThis.window is non-configurable (redefining throws
+// "Cannot redefine property: window"), so a unit test cannot set it to undefined -- unreachable.

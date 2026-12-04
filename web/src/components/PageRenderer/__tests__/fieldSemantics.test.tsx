@@ -1,10 +1,12 @@
-/** D5 显式字段语义覆盖。
+/** The D5 explicit field semantics coverage.
  *
- * 确认框语义强调（identity 置前加粗、expiry 红字、amount 单位后缀）、
- * 组合页列语义渲染（unit 列头 + number 单元格后缀、enum→Tag、copy→可复制、
- * datetime→带浏览器时区标签）。资源页列 unit/tz 接线在
- * ResourcePageRenderer.test.tsx 追加（其 formatDateTime 已 mock 解耦时区）。
- */
+ * The confirm-dialog semantic emphasis (identity sorted first and
+ * bolded, expiry in red, amount with a unit suffix), the composite
+ * page column semantics rendering (a unit column header + number
+ * cell suffixes, enum->Tag, copy->copyable, datetime->with the
+ * browser timezone label). The resource page column unit/tz wiring
+ * lands in ResourcePageRenderer.test.tsx (whose formatDateTime is
+ * mocked, decoupling the timezone). */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { App } from 'antd';
@@ -14,7 +16,7 @@ import { describeConfirmEntries } from '../confirmContent';
 import type { CompositeSection, FormPresentationSpec } from '@/types/dashboard';
 
 jest.mock('@/services/api/functions', () => ({ invokeFunction: jest.fn() }));
-// 重 DOM 套件在 coverage instrumentation 负载下撞默认 5s 用例预算
+// the heavy-DOM suite hits the default 5s per-case budget under coverage instrumentation load
 jest.setTimeout(20000);
 
 const SEM_SPEC: FormPresentationSpec = {
@@ -63,16 +65,16 @@ describe('D5 确认框语义强调', () => {
         </div>
       </App>,
     );
-    // identity 置前：第一行条目是 playerId（原序中它最后）
+    // identity sorted first: the first row's entry is playerId (in the original order it comes last)
     const labels = Array.from(document.querySelectorAll('.ant-descriptions-item-label')).map(
       (el) => el.textContent,
     );
     expect(labels[0]).toContain('玩家 ID');
-    // identity 加粗
+    // identity bolded
     expect(document.querySelector('strong')?.textContent).toContain('p1');
-    // expiry 红字
+    // expiry in red
     expect(document.querySelector('.ant-typography-danger')?.textContent).toContain('2030-01-01');
-    // amount 单位后缀
+    // the amount's unit suffix
     expect(screen.getByText('100 金币')).toBeInTheDocument();
   });
 });

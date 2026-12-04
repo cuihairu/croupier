@@ -1,10 +1,16 @@
 /**
- * SUI-024 验收：表单文案跟随当前语言，且切换中英文不重置已填写数据。
+ * SUI-024 acceptance: the form copy follows the current language,
+ * and switching between Chinese and English does not reset entered
+ * data.
  *
- * 真实 RJSF 引擎 + 真实 antd Input/Select。reload=false 语言切换经 umi
- * plugin-locale 广播的 window 'languagechange' 事件触发派生重算（renderer
- * 订阅该事件）；formData 镜像即实时值，schema/uiSchema 换语言不回滚已填数据。
- * 测试经全局 @umijs/max 替身的 getLocale 可控 locale。
+ * Real RJSF engine + real antd Input/Select. A reload=false language
+ * switch triggers derived recomputation through the window
+ * 'languagechange' event broadcast by umi plugin-locale (the
+ * renderer subscribes to that event); the formData mirror is the
+ * live value -- schema/uiSchema changing language does not roll
+ * back entered data.
+ * Tests control the locale via the global @umijs/max stand-in's
+ * getLocale.
  */
 import React from 'react';
 import * as umiMax from '@umijs/max';
@@ -55,11 +61,13 @@ describe('SUI-024: 切换语言不重置已填写数据（真实 RJSF 提交路�
 
     switchLocale((): string => 'en-US');
 
-    // 字段标题换语言（schema title 来自 spec.jsonSchema 静态 zh——这里验证
-    // 枚举下拉标签换语言：x-enum-options 是 SUI-024 动态取 locale 的面）
+    // the field title changes language (the schema title comes from spec.jsonSchema's static zh -- here we verify
+    // the enum dropdown label changing language: x-enum-options is the SUI-024 surface that reads the locale dynamically)
     fireEvent.mouseDown(screen.getByRole('combobox'));
     await waitFor(() => {
-      expect(document.querySelectorAll('.ant-select-dropdown .ant-select-item-option').length).toBeGreaterThan(0);
+      expect(
+        document.querySelectorAll('.ant-select-dropdown .ant-select-item-option').length,
+      ).toBeGreaterThan(0);
     });
     const labels = Array.from(
       document.querySelectorAll('.ant-select-dropdown .ant-select-item-option'),
@@ -68,10 +76,10 @@ describe('SUI-024: 切换语言不重置已填写数据（真实 RJSF 提交路�
       .map((el) => el.textContent);
     expect(labels).toEqual(['Mail', 'Broadcast']);
 
-    // 已填写数据不重置
+    // entered data is not reset
     expect((screen.getByLabelText('名称') as HTMLInputElement).value).toBe('hello');
 
-    // 枚举点选 + 提交：镜像值完整（name 保留 + mode 原始枚举值）
+    // enum pick + submit: the mirror value is complete (name preserved + mode's raw enum value)
     await act(async () => {
       const target = Array.from(
         document.querySelectorAll('.ant-select-dropdown .ant-select-item-option'),
@@ -82,13 +90,15 @@ describe('SUI-024: 切换语言不重置已填写数据（真实 RJSF 提交路�
     await waitFor(() => expect(onFinish).toHaveBeenCalled());
     expect(onFinish.mock.calls[0][0]).toEqual({ name: 'hello', mode: 'broadcast' });
 
-    // 切回 zh-CN：标签复原（恢复缺省 locale 后新挂载）
+    // switching back to zh-CN: labels restored (a fresh mount after restoring the default locale)
     view.unmount();
     delete umiMock.getLocale;
     const second = render(<SchemaFormRenderer spec={spec} onFinish={jest.fn()} />);
     fireEvent.mouseDown(second.getByRole('combobox'));
     await waitFor(() => {
-      expect(document.querySelectorAll('.ant-select-dropdown .ant-select-item-option').length).toBeGreaterThan(0);
+      expect(
+        document.querySelectorAll('.ant-select-dropdown .ant-select-item-option').length,
+      ).toBeGreaterThan(0);
     });
     const zhLabels = Array.from(
       document.querySelectorAll('.ant-select-dropdown .ant-select-item-option'),
@@ -104,7 +114,9 @@ describe('SUI-024: 切换语言不重置已填写数据（真实 RJSF 提交路�
     const view = render(<SchemaFormRenderer spec={spec} onFinish={jest.fn()} />);
     fireEvent.mouseDown(view.getByRole('combobox'));
     await waitFor(() => {
-      expect(document.querySelectorAll('.ant-select-dropdown .ant-select-item-option').length).toBeGreaterThan(0);
+      expect(
+        document.querySelectorAll('.ant-select-dropdown .ant-select-item-option').length,
+      ).toBeGreaterThan(0);
     });
     const labels = Array.from(
       document.querySelectorAll('.ant-select-dropdown .ant-select-item-option'),
