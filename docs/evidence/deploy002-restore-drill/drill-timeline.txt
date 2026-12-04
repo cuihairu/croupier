@@ -1,0 +1,9 @@
+source dump point-in-time: 2026-12-04T04:41:18Z (deploy host UTC)
+dump command: pg_dump -U croupier --format=plain --no-owner --no-privileges croupier  (identical flags to internal/platform/backupexec dumpPostgres)
+DUMP_EXIT=0, duration 0.900s, size 24255688 bytes
+source sha256: a2240c370d7c90cc4f7708b0ea4b317c675c32f87704e0a964d6e8572ce443d7
+local sha256 (after scp transfer, 0.267s): a2240c370d7c90cc4f7708b0ea4b317c675c32f87704e0a964d6e8572ce443d7
+checksum match: YES (VerifyChecksum read-back equivalent)
+scratch: docker postgres:15 (Debian 15.20), 127.0.0.1-only port, CREATE DATABASE drill_scratch
+restore: psql -v ON_ERROR_STOP=1, RESTORE_EXIT=0, zero SQL errors
+clean-restore RTO (create db + replay full dump): 2.947s

@@ -1,0 +1,13 @@
+row-count diff source vs restored: exit 0 (all 113 tables identical, zero drift)
+
+credential tables check (format only, no values):
+  admins=4, password_hash_prefixes=$2a$,$2y$ (bcrypt), null_password_hash=0, otp_enabled=0
+  roles=41, games=5, audit_records=248, approvals=64
+
+side-effect hazard check:
+  approvals_by_state: approved=32 pending=16 rejected=16 (all states preserved verbatim)
+  backups_rows=0 (no backup has ever been produced by the stack - confirms DEPLOY-001 finding)
+  restored scratch db was never wired to any running server during or after the drill, so the
+  16 preserved pending approvals could not re-fire; container destroyed after drill.
+
+cleanup: scratch container removed; dump copies (source host + local) deleted - no real data retained.
