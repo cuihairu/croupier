@@ -94,10 +94,10 @@ static class H
         catch { return new(); }
     }
 
-    // 响应序列化统一 camelCase：record 属性名（Id/Name/...）按命名策略
-    // 输出为 id/name，与注册契约的 outputSchema（camelCase properties）对齐；
-    // 字典 key 已是 camelCase 字面量，策略不影响。此前无策略时输出 PascalCase，
-    // 多语言 demo 共享同一函数 ID 轮询下会导致前端列 key 全部失配（整行 -）。
+    // Response serialization is uniformly camelCase: record property names (Id/Name/...) go through the naming policy
+    // and output as id/name, aligned with the registered contract's outputSchema (camelCase properties);
+    // dictionary keys are already camelCase literals and the policy does not touch them. Without a policy the output was PascalCase,
+    // which under the multi-language demos' shared function-ID polling left every frontend column key mismatched (whole-row dashes).
     private static readonly JsonSerializerOptions RespJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -430,9 +430,9 @@ class Program
 
     // Schemas describe the handlers' real wire contract with camelCase JSON
     // keys. snake_case is only allowed inside databases, never on the wire.
-    // 与 Go/Python/Java/JS demo 契约逐一对齐（六语言共享同一契约槽位，
-    // 任一语言的简形状/包装形态都会在其他 SDK 重连时覆盖正确 schema，
-    // 造成页面绑定反复 stale——线上实证）。基准 = Go demo main.go。
+    // Aligned one-to-one with the Go/Python/Java/JS demo contracts (the six languages share the same contract slot;
+    // a simplified/wrapped shape from whichever language overwrites the correct schema when other SDKs reconnect,
+    // leaving page bindings repeatedly stale -- proven in production). The baseline is the Go demo's main.go.
     static readonly string SchemaObj = "{\"type\":\"object\"}";
     static readonly string SchemaStr = "{\"type\":\"string\"}";
     static readonly string SchemaInt = "{\"type\":\"integer\"}";
@@ -462,7 +462,7 @@ class Program
     static readonly string PaginationFields = "{\"page\":{\"type\":\"integer\",\"minimum\":1},\"pageSize\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100}}";
     static readonly string PlayerScopedFields = "{\"playerId\":" + SchemaStr + ",\"page\":{\"type\":\"integer\",\"minimum\":1},\"pageSize\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":100}}";
 
-    // 列表分页输出与 Go demo demoCollectionSchema 对齐（items 为具体记录 schema）。
+    // The list pagination output aligns with the Go demo's demoCollectionSchema (items is the concrete record schema).
     static string Collection(string itemFields) =>
         BuildObj("{\"items\":{\"type\":\"array\",\"items\":" + itemFields + "},\"total\":{\"type\":\"integer\"},\"page\":{\"type\":\"integer\"},\"pageSize\":{\"type\":\"integer\"}}",
             new[] { "items", "total", "page", "pageSize" });

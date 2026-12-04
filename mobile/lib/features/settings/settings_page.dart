@@ -1,7 +1,7 @@
-/// 设置页（M1 最小集 + 插单）：会话信息展示 + 服务器地址更换
-/// （格式校验 + 连通探测通过才放行；生效 = 新地址落盘 → 清会话回登录页，
-/// API 客户端工厂按新地址重建，登录页预填新地址）。
-/// ntfy 推送 / 生物门禁开关为 M2/M3 交付（设计稿 §2.3/§6）。
+/// The settings page (M1 minimal set + an inserted order): session info display + server address change
+/// (released only after format validation + a connectivity probe pass; taking effect = the new address is persisted -> sessions are cleared back to the login page,
+/// the API client factory is rebuilt on the new address, and the login page prefills the new address).
+/// The ntfy push / biometric-gate switches are M2/M3 deliverables (design §2.3/§6).
 library;
 
 import 'package:flutter/material.dart';
@@ -22,8 +22,8 @@ class SettingsPage extends ConsumerWidget {
     final newUrl = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        // busy/error 持有在 StatefulBuilder.builder 之外的闭包里——
-        // 放 builder 内会随每次 rebuild 重置。
+        // busy/error are held in closures outside StatefulBuilder.builder --
+        // putting them inside the builder resets them on every rebuild.
         var busy = false;
         String? error;
         return StatefulBuilder(
@@ -109,8 +109,8 @@ class SettingsPage extends ConsumerWidget {
       },
     );
     if (newUrl == null || newUrl.trim().isEmpty) return;
-    // 即时生效：新地址先落盘（探测已通过），再清会话回登录页；
-    // 清会话保留地址（配置与凭据分层），API 客户端工厂按新地址重建。
+    // Effective immediately: persist the new address first (the probe has passed), then clear sessions back to the login page;
+    // clearing sessions keeps the address (config and credentials are layered), and the API client factory is rebuilt on the new address.
     final store = ref.read(sessionStoreProvider);
     await store.saveServerUrl(newUrl.trim());
     await store.clear();
