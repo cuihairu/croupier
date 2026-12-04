@@ -46,9 +46,9 @@ public sealed class TCPTransport : IClientTransport
     private bool _connected;
     private int _requestId;
 
-    // 请求 ID 分配 + _pending 登记的互斥锁（纯同步临界区，锁内绝不 await，
-    // 与帧写锁 _writeLock 分离）。没有它，两个并发调用可读到同一个计数器
-    // 值、领到同一个 reqId 并互相覆盖在途等待者（AUD-073）。
+    // mutex for request-ID allocation + _pending registration (a purely synchronous critical section, never await inside the lock,
+    // kept separate from the frame-write lock _writeLock). Without it, two concurrent calls could read the same counter
+    // value, draw the same reqId, and overwrite each other's in-flight waiters (AUD-073).
     private readonly object _requestIdLock = new();
 
     private bool _isDisposed;
@@ -69,11 +69,11 @@ public sealed class TCPTransport : IClientTransport
         Math.Max(2, Environment.ProcessorCount), Math.Max(2, Environment.ProcessorCount));
     private int _inboundQueued;
 
-    // 控制车道限流器：单 worker 串行处理控制帧（心跳/注册/drain），
-    // 永不 reject——业务队列打满时控制帧照常可达。
+    // control-lane limiter: a single worker handles control frames (heartbeat/register/drain) serially and
+    // never rejects -- control frames stay reachable even when the business queue is full.
     private readonly SemaphoreSlim _controlLimiter = new(1, 1);
 
-    // 帧写串行化锁（多 handler 并发回写交错会损坏帧）。
+    // frame-write serialization lock (interleaved concurrent handler replies corrupt frames).
     private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     /// <summary>
@@ -282,9 +282,9 @@ public sealed class TCPTransport : IClientTransport
         }
         finally
         {
-            // 只移除本调用自己的 waiter（按 (id, tcs) 对移除）：读到响应时
-            // 读循环可能已把条目取走；理论上整整 2^31 次回绕后本调用仍未
-            // 返回时该 ID 可能已被复用给新的等待者，按键移除会误删它。
+            // remove only this call's own waiter (by the (id, tcs) pair): by the time a response is read the
+            // read loop may already have taken the entry; in theory, after a full 2^31 wraparound while this call is still
+            // pending, the ID could have been reused for a new waiter, and removing by key would delete the wrong one.
             ((ICollection<KeyValuePair<int, TaskCompletionSource<(int msgType, byte[] data)>>>)_pending)
                 .Remove(new KeyValuePair<int, TaskCompletionSource<(int msgType, byte[] data)>>(reqId, tcs));
         }
@@ -415,10 +415,10 @@ public sealed class TCPTransport : IClientTransport
 
     private void DispatchInbound(int msgId, int reqId, byte[] body, CancellationToken cancellationToken)
     {
-        // 双车道（CR-FIX-08）：控制消息（心跳/注册/drain）走独立单 worker
-        // 车道，永不 fail-fast——业务队列打满（快速失败）不得饿死控制帧，
-        // 否则 Agent 误判会话死亡，过载升级为连接雪崩。与 Go/JS/Java/
-        // Python 同规则（Protocol.IsControlRequest 同一清单）。
+        // two lanes (CR-FIX-08): control messages (heartbeat/register/drain) run on a separate single-worker
+        // lane and never fail-fast -- a full business queue (fast-fail) must not starve control frames,
+        // or the Agent would misjudge the session as dead and overload escalates into a connection avalanche. Same rule as Go/JS/Java/
+        // Python (the same checklist in Protocol.IsControlRequest).
         if (Protocol.IsControlRequest(msgId))
         {
             _ = Task.Run(async () =>
@@ -527,8 +527,8 @@ public sealed class TCPTransport : IClientTransport
 
     /// <summary>
     /// Write a length-prefixed frame to the stream.
-    /// 串行化写（header/payload/flush 三段 await 并发交错会损坏帧——
-    /// 多个入站 handler 并发回写时曾复现；对齐 Go MuxConn writeMu）。
+    /// serialized writes (interleaved concurrent awaits across the header/payload/flush segments corrupt frames --
+    /// reproduced when multiple inbound handlers replied concurrently; aligned with Go MuxConn writeMu).
     /// </summary>
     private async Task WriteFrameAsync(byte[] payload, CancellationToken cancellationToken)
     {

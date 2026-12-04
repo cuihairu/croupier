@@ -25,8 +25,9 @@ import { diagnosticSummary, formatDate, pageTypeColors, pageTypeLabels } from '.
 
 const { Text } = Typography;
 
-/** 契约变更队列整组：stale 草稿/已发布页面的重发布、重生成、合并、删除与手动冲突处理。
- * 动作 state 与 MergeConflictModal 内聚；完成后经 onChanged 通知主页刷新队列。 */
+/** The whole contract-change queue: republish, regenerate, merge, delete and manual conflict handling for
+ * stale draft/published pages. Action state is cohesive with MergeConflictModal; the home page is notified
+ * to refresh the queue via onChanged. */
 export default function ContractChangesPanel({
   records,
   loading,
@@ -75,8 +76,8 @@ export default function ContractChangesPanel({
             content: result.message,
           });
         } catch (e) {
-          // 生成失败（函数禁用/schema 非法等错误级诊断）必须显式反馈，
-          // 静默成功会让用户误以为报错已修复。
+          // generation failures (error-level diagnostics such as a disabled function or an invalid schema) must be surfaced explicitly;
+          // silent success would make users believe the reported error was already fixed.
           modal.error({
             title: intl.formatMessage({
               id: 'component.proposalInbox.contractChanges.action.regenerateFailedTitle',
@@ -90,8 +91,8 @@ export default function ContractChangesPanel({
               }),
             ),
           });
-          // 不再 rethrow：runContractAction 的 finally 已复位行内 loading，
-          // rethrow 只会在菜单 onClick 处产生 unhandled rejection。
+          // no rethrow: runContractAction's finally has already reset the inline loading state,
+          // and rethrowing would only produce an unhandled rejection at the menu onClick.
         }
       });
     },
@@ -255,8 +256,8 @@ export default function ContractChangesPanel({
     [intl, modal, runContractAction],
   );
 
-  // 一键重新发布：只针对已发布态的契约漂移页面（草稿态页面从未上线，
-  // 不应被批量发布），逐页「重生成 → 发布」由后端 bulk-republish 完成。
+  // one-click republish: only for published pages with contract drift (draft pages never went live,
+  // so they must not be bulk-published); the per-page "regenerate -> publish" is done by the backend bulk-republish.
   const publishedStaleKeys = useMemo(
     () => records.filter((record) => record.kind === 'published').map((record) => record.pageKey),
     [records],
@@ -292,7 +293,7 @@ export default function ContractChangesPanel({
           const published = res.published?.length ?? 0;
           const failed = res.failed ?? [];
           if (failed.length > 0) {
-            // 部分失败：拼前 3 条明细，让用户知道哪些页面需要单独处理
+            // partial failure: compose the first 3 details so users know which pages need separate handling
             const details = failed
               .slice(0, 3)
               .map((item) => `${item.pageKey}: ${item.error}`)
@@ -333,9 +334,9 @@ export default function ContractChangesPanel({
     });
   }, [intl, message, modal, onChanged, publishedStaleKeys]);
 
-  // 批量同步 selector：契约变更队列全部页面（published + draft）的草稿侧
-  // 收口。同步只更新草稿、不发布——governance/版本漂移页面会被跳过并
-  // 列出原因，上线仍需一键重发布。
+  // bulk selector sync: the draft-side convergence of every page in the contract-change queue (published + draft).
+  // The sync only updates drafts, never publishes -- pages with governance/version drift are skipped and
+  // listed with reasons; going live still needs a one-click republish.
   const handleBulkSyncSelectors = useCallback(() => {
     const targetKeys = records.map((record) => record.pageKey);
     if (targetKeys.length === 0) {
@@ -367,7 +368,7 @@ export default function ContractChangesPanel({
           const synced = res.synced?.length ?? 0;
           const skipped = res.skipped ?? [];
           const failed = res.failed ?? [];
-          // 部分跳过/失败：拼前 3 条明细，让用户知道哪些页面需要单独处理
+          // partial skip/failure: compose the first 3 details so users know which pages need separate handling
           const skippedDetails = skipped
             .slice(0, 3)
             .map(
@@ -510,8 +511,8 @@ export default function ContractChangesPanel({
       width: 180,
       render: (_, record) => {
         const diagnostics = record.bindingFreshness?.map((item) => item.diagnostic) || [];
-        // 点击变更原因标签直达处理位置：该页的 Selector 同步报告（漂移明细
-        // 与一键同步入口都在报告里）（OPEN-ISSUES #29）
+        // clicking the change-reason tag jumps to the handling place: the page's Selector sync report (the drift details
+        // and the one-click sync entry are both in the report) (OPEN-ISSUES #29)
         return diagnosticSummary(intl, diagnostics, () => setSyncPageKeyValue(record.pageKey));
       },
     },
@@ -712,7 +713,7 @@ export default function ContractChangesPanel({
         open={syncPageKeyValue !== ''}
         pageKey={syncPageKeyValue}
         onClose={() => setSyncPageKeyValue('')}
-        // 同步落草稿后队列的 stale 依据（草稿校验）可能变化，刷新队列
+        // after a sync lands in drafts the queue's stale basis (draft validation) may have changed; refresh the queue
         onApplied={() => {
           onChanged();
         }}
